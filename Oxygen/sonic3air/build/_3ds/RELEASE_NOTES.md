@@ -6,8 +6,8 @@
 The first numbered release of the unofficial **New 3DS / New 3DS XL / New 2DS XL** port of
 [Sonic 3 - Angel Island Revisited](https://sonic3air.org) (by Eukaryot & contributors), after 111 test builds.
 
-Sonic 3 & Knuckles, the A.I.R. way, in your pocket: A.I.R.'s options and extras, save states on the bottom screen,
-mods straight from GameBanana, and a few 3DS-only treats on top.
+Sonic 3 & Knuckles, the A.I.R. way, in your pocket: A.I.R.'s widescreen view filling the whole top screen, its options
+and extras, save states on the bottom screen, mods straight from GameBanana, and a few 3DS-only treats on top.
 
 
 ## Before you play
