@@ -27,6 +27,7 @@
 	#include <emscripten/html5.h>
 #endif
 #ifdef PLATFORM_3DS
+	#include <3ds.h>
 	#include "oxygen/platform/3ds/N3DSDialog.h"
 	#include "oxygen/platform/3ds/N3DSWebLink.h"
 #endif
@@ -180,6 +181,15 @@ void PlatformFunctions::preciseDelay(double milliseconds)
 {
 	// This function is based on work by Sewer56, and used with his permission here
 	//  -> For the original, see https://github.com/Sewer56/sonic3air
+
+#if defined(PLATFORM_3DS)
+	// 3DS: the kernel sleeps a thread for an exact number of nanoseconds, so no need for the loop below - which slept whole
+	// milliseconds and then spun on the clock (yielding and reading the time, with 64-bit divisions each time) for the
+	// rest; spinning drains the battery and keeps lower priority threads (like the file writer) from running meanwhile
+	if (milliseconds > 0.0)
+		svcSleepThread((s64)(milliseconds * 1000000.0));
+	return;
+#endif
 
 	const double timerGranularity = getTimerGranularityMilliseconds();	// As a side effect, this function sets the optimal timer granularity
 
