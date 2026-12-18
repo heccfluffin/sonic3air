@@ -21,8 +21,8 @@ public:
 			uint8 mPixels[64] = { 0 };
 		};
 		Pattern mFlipVariation[4];
-		uint8 mOriginalDataBackup[32];
-		mutable uint8 mLastUsedAtex = 0;	// Only for debug output
+		// Note: Nothing else in here, so a cache item is exactly 256 bytes, and finding a pattern's pixels is a simple shift
+		//  -> The original VRAM data and the debug atex are in separate arrays below (this mattered for the 3DS' software renderer)
 	};
 
 public:
@@ -37,6 +37,9 @@ public:
 	void dumpAsPaletteBitmap(PaletteBitmap& output) const;
 
 private:
+	static_assert(sizeof(CacheItem) == 256, "Pattern cache items are meant to be exactly 256 bytes");
 	CacheItem mPatternCache[0x800];
+	uint8 mOriginalDataBackup[0x800][32] = { { 0 } };
+	uint8 mLastUsedAtex[0x800] = { 0 };		// Only for debug output
 	BitArray<0x800> mChangeBits;	// One bit for each pattern, so we know which ones were changed in the last "refresh" call
 };

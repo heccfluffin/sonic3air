@@ -23,6 +23,14 @@
 #endif
 
 
+// 3DS: the plane pixel writers as functions of their own, not inlined into "renderPlane": there, too many other values
+// are in use, so the compiler reloaded the writers' constants from memory for every 4 pixels
+#if defined(PLATFORM_3DS)
+	#define PLANE_WRITER_INLINE __attribute__((noinline))
+#else
+	#define PLANE_WRITER_INLINE FORCE_INLINE
+#endif
+
 namespace detail
 {
 	class PixelBlockWriter
@@ -36,6 +44,7 @@ namespace detail
 
 		void newLine(int lineNumber, int position, int paletteIndex)
 		{
+			finish();
 			mLineNumber = lineNumber;
 			mPosition = position;
 			mPaletteIndex = paletteIndex;
@@ -54,17 +63,9 @@ namespace detail
 			{
 				mLastPatternBits = patternBits;
 
-				mCurrentPixelBlock = &vectorAdd((patternBits & 0x8000) ? mBufferedPlaneData->mPrioBlocks : mBufferedPlaneData->mNonPrioBlocks);
-				mCurrentPixelBlock->mStartCoords.set(x, mLineNumber);
-				mCurrentPixelBlock->mLinearPosition = mPosition + x;
-				mCurrentPixelBlock->mNumPixels = pixels;
-				mCurrentPixelBlock->mAtex = (patternIndex >> 9) & 0x30;
-				mCurrentPixelBlock->mPaletteIndex = mPaletteIndex;
+				startBlock(x, patternIndex);
 			}
-			else
-			{
-				mCurrentPixelBlock->mNumPixels += pixels;
-			}
+			mCurrentNumPixels += pixels;
 		}
 
 		FORCE_INLINE void addPixels8(int x, uint16 patternIndex)
@@ -89,17 +90,34 @@ namespace detail
 			{
 				mLastPatternBits = patternBits;
 
-				mCurrentPixelBlock = &vectorAdd((patternBits & 0x8000) ? mBufferedPlaneData->mPrioBlocks : mBufferedPlaneData->mNonPrioBlocks);
-				mCurrentPixelBlock->mStartCoords.set(x, mLineNumber);
-				mCurrentPixelBlock->mLinearPosition = mPosition + x;
-				mCurrentPixelBlock->mNumPixels = 8;
-				mCurrentPixelBlock->mAtex = (patternIndex >> 9) & 0x30;
-				mCurrentPixelBlock->mPaletteIndex = mPaletteIndex;
+				startBlock(x, patternIndex);
 			}
-			else
+			mCurrentNumPixels += 8;
+		}
+
+		// Writes the pixel count of the current block (kept in "mCurrentNumPixels" while adding pixels, so it isn't written to
+		// memory for every pattern); called at each new line, and needs to be called once at the end
+		FORCE_INLINE void finish()
+		{
+			if (nullptr != mCurrentPixelBlock)
 			{
-				mCurrentPixelBlock->mNumPixels += 8;
+				mCurrentPixelBlock->mNumPixels = mCurrentNumPixels;
+				mCurrentPixelBlock = nullptr;
 			}
+		}
+
+	private:
+		FORCE_INLINE void startBlock(int x, uint16 patternIndex)
+		{
+			// Note: Done before adding the next block, which can move the blocks in memory
+			finish();
+			const uint16 patternBits = (patternIndex & 0xe000);
+			mCurrentPixelBlock = &vectorAdd((patternBits & 0x8000) ? mBufferedPlaneData->mPrioBlocks : mBufferedPlaneData->mNonPrioBlocks);
+			mCurrentPixelBlock->mStartCoords.set(x, mLineNumber);
+			mCurrentPixelBlock->mLinearPosition = mPosition + x;
+			mCurrentPixelBlock->mAtex = (patternIndex >> 9) & 0x30;
+			mCurrentPixelBlock->mPaletteIndex = mPaletteIndex;
+			mCurrentNumPixels = 0;
 		}
 
 	public:
@@ -116,14 +134,11 @@ namespace detail
 		int mPaletteIndex = 0;
 
 		SoftwareRenderer::BufferedPlaneData::PixelBlock* mCurrentPixelBlock = nullptr;
+		int mCurrentNumPixels = 0;
 		uint16 mLastPatternBits = 0xffff;
 	};
 
-	// Writes plane pixels to the game screen: palette lookup for each pixel, skipping transparent ones (color index 0 of a palette line).
-	// Same result as a simple per-pixel loop, but processes 4 pixels at once where possible:
-	//  - The color indices of 4 pixels are read with a single aligned 32-bit load
-	//  - If all 4 are opaque (the common case for backgrounds), they get written without per-pixel checks,
-	//    which lets an in-order CPU like the 3DS's ARM11 overlap the loads instead of waiting on each one
+	// One plane pixel, unless transparent (color index 0 of a palette line)
 	template<bool WRITE_DEPTH>
 	FORCE_INLINE void writePlanePixel(const uint8* RESTRICT src, uint32* RESTRICT dstRGBA, uint8* RESTRICT dstDepth, const uint32* RESTRICT palette, int i)
 	{
@@ -139,27 +154,29 @@ namespace detail
 	// Like "writePlanePixels" below (without depth), but skipping groups of 4 pixels that are all covered by opaque pixels of
 	// an occluding plane, which gets drawn on top of them later anyway (see "SoftwareRenderer::findPlaneOccluder")
 	//  -> The occluder's content has the same layout as "src", so the same 4-byte alignment
-	FORCE_INLINE void writePlanePixelsOccluded(const uint8* RESTRICT src, const uint8* RESTRICT occluder, uint32* RESTRICT dstRGBA, const uint32* RESTRICT palette, int numPixels)
+	//  -> Pointers that move along instead of indices: fewer instructions per group on the 3DS' ARM11
+	PLANE_WRITER_INLINE void writePlanePixelsOccluded(const uint8* RESTRICT src, const uint8* RESTRICT occluder, uint32* RESTRICT dstRGBA, const uint32* RESTRICT palette, int numPixels)
 	{
-		int i = 0;
+		const uint8* const end = src + numPixels;
 
 		// Single pixels until the source is 4-byte aligned
-		const int head = std::min(numPixels, (int)((4 - ((size_t)src & 3)) & 3));
-		for (; i < head; ++i)
+		const uint8* headEnd = src + std::min(numPixels, (int)((4 - ((size_t)src & 3)) & 3));
+		for (; src < headEnd; ++src, ++occluder, ++dstRGBA)
 		{
-			if ((occluder[i] & 0x0f) == 0)
-				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i);
+			if ((*occluder & 0x0f) == 0)
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, 0);
 		}
 
 		// Groups of 4 pixels
-		for (; i + 4 <= numPixels; i += 4)
+		const uint8* const groupsEnd = src + ((end - src) & ~3);
+		for (; src < groupsEnd; src += 4, occluder += 4, dstRGBA += 4)
 		{
-			const uint32 covering = *(const uint32*)__builtin_assume_aligned(&occluder[i], 4) & 0x0f0f0f0f;
+			const uint32 covering = *(const uint32*)__builtin_assume_aligned(occluder, 4) & 0x0f0f0f0f;
 			const bool anyUncovered = (((covering - 0x01010101) & ~covering & 0x80808080) != 0);	// Any of the 4 bytes zero
 			if (!anyUncovered)
 				continue;
 
-			const uint32 indices = *(const uint32*)__builtin_assume_aligned(&src[i], 4);
+			const uint32 indices = *(const uint32*)__builtin_assume_aligned(src, 4);
 			const uint32 nibbles = indices & 0x0f0f0f0f;
 			const bool anyTransparent = (((nibbles - 0x01010101) & ~nibbles & 0x80808080) != 0);
 			if (!anyTransparent)
@@ -168,42 +185,52 @@ namespace detail
 				const uint32 color1 = palette[(indices >> 8) & 0xff];
 				const uint32 color2 = palette[(indices >> 16) & 0xff];
 				const uint32 color3 = palette[indices >> 24];
-				dstRGBA[i]     = color0;
-				dstRGBA[i + 1] = color1;
-				dstRGBA[i + 2] = color2;
-				dstRGBA[i + 3] = color3;
+				dstRGBA[0] = color0;
+				dstRGBA[1] = color1;
+				dstRGBA[2] = color2;
+				dstRGBA[3] = color3;
 			}
 			else if (nibbles != 0)
 			{
-				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i);
-				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i + 1);
-				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i + 2);
-				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i + 3);
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, 0);
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, 1);
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, 2);
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, 3);
 			}
 		}
 
 		// Remaining single pixels
-		for (; i < numPixels; ++i)
+		for (; src < end; ++src, ++occluder, ++dstRGBA)
 		{
-			if ((occluder[i] & 0x0f) == 0)
-				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i);
+			if ((*occluder & 0x0f) == 0)
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, 0);
 		}
 	}
 
+	// Writes plane pixels to the game screen: palette lookup for each pixel, skipping transparent ones (color index 0 of a palette line).
+	// Same result as a simple per-pixel loop, but processes 4 pixels at once where possible:
+	//  - The color indices of 4 pixels are read with a single aligned 32-bit load
+	//  - If all 4 are opaque (the common case for backgrounds), they get written without per-pixel checks,
+	//    which lets an in-order CPU like the 3DS's ARM11 overlap the loads instead of waiting on each one
 	template<bool WRITE_DEPTH>
-	FORCE_INLINE void writePlanePixels(const uint8* RESTRICT src, uint32* RESTRICT dstRGBA, uint8* RESTRICT dstDepth, const uint32* RESTRICT palette, int numPixels)
+	PLANE_WRITER_INLINE void writePlanePixels(const uint8* RESTRICT src, uint32* RESTRICT dstRGBA, uint8* RESTRICT dstDepth, const uint32* RESTRICT palette, int numPixels)
 	{
-		int i = 0;
+		const uint8* const end = src + numPixels;
 
 		// Single pixels until the source is 4-byte aligned
-		const int head = std::min(numPixels, (int)((4 - ((size_t)src & 3)) & 3));
-		for (; i < head; ++i)
-			writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, i);
+		const uint8* headEnd = src + std::min(numPixels, (int)((4 - ((size_t)src & 3)) & 3));
+		for (; src < headEnd; ++src, ++dstRGBA)
+		{
+			writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, 0);
+			if (WRITE_DEPTH)
+				++dstDepth;
+		}
 
 		// Groups of 4 pixels
-		for (; i + 4 <= numPixels; i += 4)
+		const uint8* const groupsEnd = src + ((end - src) & ~3);
+		for (; src < groupsEnd; src += 4, dstRGBA += 4)
 		{
-			const uint32 indices = *(const uint32*)__builtin_assume_aligned(&src[i], 4);
+			const uint32 indices = *(const uint32*)__builtin_assume_aligned(src, 4);
 			const uint32 nibbles = indices & 0x0f0f0f0f;
 			const bool anyTransparent = (((nibbles - 0x01010101) & ~nibbles & 0x80808080) != 0);	// Checks if any of the 4 bytes is zero
 			if (!anyTransparent)
@@ -212,32 +239,38 @@ namespace detail
 				const uint32 color1 = palette[(indices >> 8) & 0xff];
 				const uint32 color2 = palette[(indices >> 16) & 0xff];
 				const uint32 color3 = palette[indices >> 24];
-				dstRGBA[i]     = color0;
-				dstRGBA[i + 1] = color1;
-				dstRGBA[i + 2] = color2;
-				dstRGBA[i + 3] = color3;
+				dstRGBA[0] = color0;
+				dstRGBA[1] = color1;
+				dstRGBA[2] = color2;
+				dstRGBA[3] = color3;
 				if (WRITE_DEPTH)
 				{
-					dstDepth[i]     = 0x80;
-					dstDepth[i + 1] = 0x80;
-					dstDepth[i + 2] = 0x80;
-					dstDepth[i + 3] = 0x80;
+					dstDepth[0] = 0x80;
+					dstDepth[1] = 0x80;
+					dstDepth[2] = 0x80;
+					dstDepth[3] = 0x80;
 				}
 			}
 			else if (nibbles != 0)
 			{
 				// Mix of transparent and opaque pixels
-				writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, i);
-				writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, i + 1);
-				writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, i + 2);
-				writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, i + 3);
+				writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, 0);
+				writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, 1);
+				writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, 2);
+				writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, 3);
 			}
 			// Otherwise all 4 are transparent, nothing to do
+			if (WRITE_DEPTH)
+				dstDepth += 4;
 		}
 
 		// Remaining single pixels
-		for (; i < numPixels; ++i)
-			writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, i);
+		for (; src < end; ++src, ++dstRGBA)
+		{
+			writePlanePixel<WRITE_DEPTH>(src, dstRGBA, dstDepth, palette, 0);
+			if (WRITE_DEPTH)
+				++dstDepth;
+		}
 	}
 }
 
@@ -781,6 +814,7 @@ int SoftwareRenderer::prepareBufferedPlaneData(const PlaneGeometry& geometry)
 			}
 		}
 
+		pixelBlockWriter.finish();
 		bufferedPlaneData.mValid = true;
 	}
 
