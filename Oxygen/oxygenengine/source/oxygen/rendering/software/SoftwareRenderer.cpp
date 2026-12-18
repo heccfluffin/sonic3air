@@ -95,6 +95,41 @@ namespace detail
 			mCurrentNumPixels += 8;
 		}
 
+		// A run of full 8-pixel pattern lines, "count" patterns from "planeData": the same as "addPixels8" for each of them, but in
+		// a function of its own (3DS: not inlined), where everything it needs stays in registers
+		PLANE_WRITER_INLINE void addPixels8Run(int x, const uint16* planeData, int count)
+		{
+			static_assert(sizeof(PatternManager::CacheItem::Pattern) == 64, "Pattern size changed");
+			const uint8* const cacheBase = (const uint8*)mPatternCache + mPatternPixelOffset;
+			uint8* dst = &mContent[mPosition + x];
+			uint16 lastPatternBits = mLastPatternBits;
+			int numPixels = mCurrentNumPixels;
+			for (int k = 0; k < count; ++k)
+			{
+				const uint16 patternIndex = planeData[k];
+				const uint16 patternBits = (patternIndex & 0xe000);		// Includes priority bit and atex
+				if (patternBits != lastPatternBits)
+				{
+					mCurrentNumPixels = numPixels;
+					mLastPatternBits = patternBits;
+					lastPatternBits = patternBits;
+					startBlock(x + k * 8, patternIndex);
+					numPixels = 0;
+				}
+
+				// The pattern's pixels for this line: cache item (256 bytes) of the pattern, its flip variation (64 bytes each)
+				const uint8* src = cacheBase + ((size_t)(patternIndex & 0x07ff) << 8) + ((size_t)(patternIndex & 0x1800) >> 5);
+				uint32 pixels0, pixels1;
+				memcpy(&pixels0, src, 4);		// Single 32-bit loads and stores (the 3DS allows unaligned ones of these, not 64-bit)
+				memcpy(&pixels1, src + 4, 4);
+				memcpy(dst, &pixels0, 4);
+				memcpy(dst + 4, &pixels1, 4);
+				dst += 8;
+				numPixels += 8;
+			}
+			mCurrentNumPixels = numPixels;
+		}
+
 		// Writes the pixel count of the current block (kept in "mCurrentNumPixels" while adding pixels, so it isn't written to
 		// memory for every pattern); called at each new line, and needs to be called once at the end
 		FORCE_INLINE void finish()
@@ -878,15 +913,8 @@ int SoftwareRenderer::prepareBufferedPlaneData(const PlaneGeometry& geometry)
 					if (numPixels < 8)
 						break;
 
-					const uint16* planeDataPointer = &planeDataForThisLine[vx / 8];
-					const int localEndX = x + numPixels;
-					while (x < localEndX)
-					{
-						const uint16 patternIndex = *planeDataPointer;
-						pixelBlockWriter.addPixels8(x, patternIndex);
-						x += 8;
-						++planeDataPointer;
-					}
+					pixelBlockWriter.addPixels8Run(x, &planeDataForThisLine[vx / 8], numPixels / 8);
+					x += numPixels;
 					vx += numPixels;
 				}
 
