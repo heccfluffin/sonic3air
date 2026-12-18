@@ -88,7 +88,15 @@ struct BlitterHelper
 	static inline void blendPixelAlpha(uint8* dst, const uint8* src)
 	{
 		const int alpha = src[3];
-		if (alpha > 0)
+		if (alpha == 0xff)
+		{
+			// Fully opaque (most sprite pixels): the same result as below, i.e. the source's color and the destination's alpha,
+			// without the multiplications and divisions
+			//  -> Both point to whole 32-bit pixels (ABGR32, so red, green, blue are the lower 3 bytes)
+			uint32* dstPixel = (uint32*)dst;
+			*dstPixel = (*(const uint32*)src & 0x00ffffff) | (*dstPixel & 0xff000000);
+		}
+		else if (alpha > 0)
 		{
 			const int oneMinusAlpha = 255 - alpha;
 			dst[0] = (uint8)((src[0] * alpha + dst[0] * oneMinusAlpha) / 255);
