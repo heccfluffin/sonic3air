@@ -8,8 +8,53 @@
 
 #include "rmxbase.h"
 
+#if defined(PLATFORM_3DS)
+	// From libctru (declared here instead of including <3ds.h>, whose names would clash with rmxbase's)
+	extern "C"
+	{
+		void* linearMemAlign(size_t size, size_t alignment);
+		void linearFree(void* mem);
+		unsigned int osConvertVirtToPhys(const void* addr);
+	}
+#endif
+
 
 rmx::BitmapCodecList rmx::BitmapCodecList::mCodecs;
+
+
+namespace
+{
+	// Pixel memory of bitmaps
+	//  -> 3DS: big ones (like the game screen) come from linear memory, which the GPU's DMA can read: the frame can then get
+	//     copied for presenting by the GPU instead of the CPU (see N3DSGpuPresenter)
+#if defined(PLATFORM_3DS)
+	const constexpr size_t LINEAR_MIN_PIXELS = 0x10000;		// 256 KB
+
+	uint32* allocPixels(size_t numPixels)
+	{
+		if (numPixels >= LINEAR_MIN_PIXELS)
+		{
+			uint32* data = (uint32*)linearMemAlign(numPixels * sizeof(uint32), 0x80);
+			if (nullptr != data)
+				return data;
+		}
+		return new uint32[numPixels];
+	}
+
+	void freePixels(uint32* data)
+	{
+		if (nullptr == data)
+			return;
+		if (osConvertVirtToPhys(data) != 0)		// Linear memory (heap memory has no fixed physical address)
+			linearFree(data);
+		else
+			delete[] data;
+	}
+#else
+	inline uint32* allocPixels(size_t numPixels)	{ return new uint32[numPixels]; }
+	inline void freePixels(uint32* data)			{ delete[] data; }
+#endif
+}
 
 
 Bitmap::Bitmap()
@@ -46,7 +91,7 @@ void Bitmap::copy(const Bitmap& source)
 
 		mWidth = source.mWidth;
 		mHeight = source.mHeight;
-		mData = new uint32[mWidth*mHeight];
+		mData = allocPixels(mWidth*mHeight);
 	}
 	memcpy(mData, source.mData, mWidth*mHeight*4);
 }
@@ -70,7 +115,7 @@ void Bitmap::copy(const Bitmap& source, const Recti& rect)
 
 	mWidth = sx;
 	mHeight = sy;
-	mData = new uint32[mWidth*mHeight];
+	mData = allocPixels(mWidth*mHeight);
 	memcpyRect(mData, mWidth, &source.mData[px+py*source.mWidth], source.mWidth, mWidth, mHeight);
 }
 
@@ -82,7 +127,7 @@ void Bitmap::copy(const void* source, int wid, int hgt)
 
 	mWidth = wid;
 	mHeight = hgt;
-	mData = new uint32[mWidth*mHeight];
+	mData = allocPixels(mWidth*mHeight);
 	memcpy(mData, source, mWidth*mHeight*4);
 }
 
@@ -91,10 +136,10 @@ void Bitmap::create(int wid, int hgt)
 	if (nullptr != mData && mWidth == wid && mHeight == hgt)
 		return;
 
-	delete[] mData;
+	freePixels(mData);
 	mWidth = wid;
 	mHeight = hgt;
-	mData = new uint32[mWidth*mHeight];
+	mData = allocPixels(mWidth*mHeight);
 }
 
 void Bitmap::create(int wid, int hgt, uint32 color)
@@ -127,7 +172,7 @@ void Bitmap::createReusingMemory(int wid, int hgt, int& reservedSize, uint32 col
 void Bitmap::clear()
 {
 	if (nullptr != mData)
-		delete[] mData;
+		freePixels(mData);
 	mData = nullptr;
 	mWidth = 0;
 	mHeight = 0;
@@ -495,9 +540,9 @@ void Bitmap::resize(int wid, int hgt)
 		clear();
 		return;
 	}
-	uint32* mData2 = new uint32[wid*hgt];
+	uint32* mData2 = allocPixels(wid*hgt);
 	memcpyRect(mData2, wid, mData, mWidth, std::min(wid, mWidth), std::min(hgt, mHeight));
-	delete[] mData;
+	freePixels(mData);
 	mData = mData2;
 	mWidth = wid;
 	mHeight = hgt;
@@ -520,11 +565,11 @@ void Bitmap::mirrorHorizontal()
 {
 	if (nullptr == mData)
 		return;
-	uint32* mData2 = new uint32[mWidth*mHeight];
+	uint32* mData2 = allocPixels(mWidth*mHeight);
 	for (int y = 0; y < mHeight; ++y)
 		for (int x = 0; x < mWidth; ++x)
 			mData2[x+y*mWidth] = mData[(mWidth-x-1)+y*mWidth];
-	delete[] mData;
+	freePixels(mData);
 	mData = mData2;
 }
 
@@ -532,10 +577,10 @@ void Bitmap::mirrorVertical()
 {
 	if (nullptr == mData)
 		return;
-	uint32* mData2 = new uint32[mWidth*mHeight];
+	uint32* mData2 = allocPixels(mWidth*mHeight);
 	for (int y = 0; y < mHeight; ++y)
 		memcpy(&mData2[y*mWidth], &mData[(mHeight-y-1)*mWidth], mWidth*4);
-	delete[] mData;
+	freePixels(mData);
 	mData = mData2;
 }
 
@@ -685,7 +730,7 @@ void Bitmap::sampleDown(const Bitmap& source, bool roundup)
 	int nx = (sx == 1) ? 1 : roundup ? (sx+1)/2 : sx/2;
 	int ny = (sy == 1) ? 1 : roundup ? (sy+1)/2 : sy/2;
 	int max_x = (nx <= sx/2) ? nx : sx/2;
-	uint32* newData = new uint32[nx*ny];
+	uint32* newData = allocPixels(nx*ny);
 	for (int y = 0; y < ny; ++y)
 	{
 		uint32* src = &source.mData[y*2*sx];
@@ -704,7 +749,7 @@ void Bitmap::sampleDown(const Bitmap& source, bool roundup)
 		if (nx*2-1 >= sx)
 			dst[max_x] = ((dst[max_x] & 0xfefefefe) >> 1) + ((src[max_x*2] & 0xfefefefe) >> 1);
 	}
-	delete[] mData;
+	freePixels(mData);
 	mData = newData;
 	mWidth = nx;
 	mHeight = ny;

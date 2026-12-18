@@ -238,12 +238,27 @@ namespace n3ds
 			//     no matter in which vertical direction the texture rows are counted (see there)
 			const int firstRow = (TEXTURE_HEIGHT - height) / 2;
 			N3DS_PROFILE_BEGIN(PRESENT_COPY);
-			const u8* source = (const u8*)pixels;
-			for (int y = 0; y < height; ++y)
+			const int lineBytes = width * 4;
+			const bool dmaCopy = (osConvertVirtToPhys(pixels) != 0) && (((size_t)pixels & 0x0f) == 0) && ((lineBytes & 0x0f) == 0) && ((pitchBytes & 0x0f) == 0) && (pitchBytes >= lineBytes);
+			if (dmaCopy)
 			{
-				memcpy(&gStagingBuffer[(firstRow + y) * TEXTURE_WIDTH], source + y * pitchBytes, width * 4);
+				// The frame is in linear memory (big bitmaps are, see rmx's Bitmap): the GPU's DMA copies its lines into the staging
+				// buffer, with the gaps for the wider texture, instead of the CPU - which only needs to write its cache back first
+				//  -> Line sizes and gaps are in units of 16 bytes
+				GSPGPU_FlushDataCache(pixels, pitchBytes * height);
+				C3D_SyncTextureCopy((u32*)pixels, GX_BUFFER_DIM(lineBytes >> 4, (pitchBytes - lineBytes) >> 4),
+									&gStagingBuffer[firstRow * TEXTURE_WIDTH], GX_BUFFER_DIM(lineBytes >> 4, (TEXTURE_WIDTH * 4 - lineBytes) >> 4),
+									lineBytes * height, GX_TRANSFER_RAW_COPY(1));
 			}
-			GSPGPU_FlushDataCache(gStagingBuffer, TEXTURE_WIDTH * TEXTURE_HEIGHT * 4);
+			else
+			{
+				const u8* source = (const u8*)pixels;
+				for (int y = 0; y < height; ++y)
+				{
+					memcpy(&gStagingBuffer[(firstRow + y) * TEXTURE_WIDTH], source + y * pitchBytes, lineBytes);
+				}
+				GSPGPU_FlushDataCache(gStagingBuffer, TEXTURE_WIDTH * TEXTURE_HEIGHT * 4);
+			}
 			N3DS_PROFILE_END(PRESENT_COPY);
 
 			gCurrentTexture = 1 - gCurrentTexture;
