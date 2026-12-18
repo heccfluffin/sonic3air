@@ -37,8 +37,10 @@ public:
 	virtual void renderDebugDraw(int debugDrawMode, const Recti& rect) override;
 
 private:
-	void renderGeometry(const Geometry& geometry);
-	void renderPlane(const PlaneGeometry& geometry);
+	void renderGeometry(const Geometry& geometry, const PlaneGeometry* planeOccluder = nullptr);
+	void renderPlane(const PlaneGeometry& geometry, const PlaneGeometry* occluder = nullptr);
+	int prepareBufferedPlaneData(const PlaneGeometry& geometry);		// Index in "mBufferedPlaneData", -1 if none is free
+	const PlaneGeometry* findPlaneOccluder(const std::vector<Geometry*>& geometries, size_t index, bool usingSpriteMask) const;
 	void renderSprite(const SpriteGeometry& geometry);
 
 private:

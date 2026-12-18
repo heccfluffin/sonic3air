@@ -99,6 +99,7 @@ namespace n3ds
 				{ "   VDP refresh",     REFRESH,      true },
 				{ "   Geometry",        GEOMETRY,     true },
 				{ "   SW game screen",  SW_RENDER,    true },
+				{ "     Clear / alpha", SW_CLEAR,     false },	// Log & report only
 				{ "     Planes",        SW_PLANES,    true },
 				{ "       Plane tiles", SW_PLANE_BUILD, false },	// Log & report only
 				{ "       Plane pixels", SW_PLANE_WRITE, false },

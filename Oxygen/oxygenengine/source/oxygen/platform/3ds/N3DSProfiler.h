@@ -32,6 +32,7 @@ namespace n3ds
 			REFRESH,		//  - RenderParts refresh: emulated VDP state (planes, sprites, palettes) prepared for drawing
 			GEOMETRY,		//  - Collecting & sorting geometries
 			SW_RENDER,		//  - Software renderer: game screen
+			SW_CLEAR,		//    - Clearing the game screen and depth buffer, and the final alpha fix-up
 			SW_PLANES,		//    - Planes (background layers)
 			SW_PLANE_BUILD,	//      - Laying out the plane's tiles (8-bit color indices, once per plane and frame)
 			SW_PLANE_WRITE,	//      - Writing its pixels to the game screen (palette lookup, per priority)

@@ -136,6 +136,60 @@ namespace detail
 		}
 	}
 
+	// Like "writePlanePixels" below (without depth), but skipping groups of 4 pixels that are all covered by opaque pixels of
+	// an occluding plane, which gets drawn on top of them later anyway (see "SoftwareRenderer::findPlaneOccluder")
+	//  -> The occluder's content has the same layout as "src", so the same 4-byte alignment
+	FORCE_INLINE void writePlanePixelsOccluded(const uint8* RESTRICT src, const uint8* RESTRICT occluder, uint32* RESTRICT dstRGBA, const uint32* RESTRICT palette, int numPixels)
+	{
+		int i = 0;
+
+		// Single pixels until the source is 4-byte aligned
+		const int head = std::min(numPixels, (int)((4 - ((size_t)src & 3)) & 3));
+		for (; i < head; ++i)
+		{
+			if ((occluder[i] & 0x0f) == 0)
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i);
+		}
+
+		// Groups of 4 pixels
+		for (; i + 4 <= numPixels; i += 4)
+		{
+			const uint32 covering = *(const uint32*)__builtin_assume_aligned(&occluder[i], 4) & 0x0f0f0f0f;
+			const bool anyUncovered = (((covering - 0x01010101) & ~covering & 0x80808080) != 0);	// Any of the 4 bytes zero
+			if (!anyUncovered)
+				continue;
+
+			const uint32 indices = *(const uint32*)__builtin_assume_aligned(&src[i], 4);
+			const uint32 nibbles = indices & 0x0f0f0f0f;
+			const bool anyTransparent = (((nibbles - 0x01010101) & ~nibbles & 0x80808080) != 0);
+			if (!anyTransparent)
+			{
+				const uint32 color0 = palette[indices & 0xff];
+				const uint32 color1 = palette[(indices >> 8) & 0xff];
+				const uint32 color2 = palette[(indices >> 16) & 0xff];
+				const uint32 color3 = palette[indices >> 24];
+				dstRGBA[i]     = color0;
+				dstRGBA[i + 1] = color1;
+				dstRGBA[i + 2] = color2;
+				dstRGBA[i + 3] = color3;
+			}
+			else if (nibbles != 0)
+			{
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i);
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i + 1);
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i + 2);
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i + 3);
+			}
+		}
+
+		// Remaining single pixels
+		for (; i < numPixels; ++i)
+		{
+			if ((occluder[i] & 0x0f) == 0)
+				writePlanePixel<false>(src, dstRGBA, nullptr, palette, i);
+		}
+	}
+
 	template<bool WRITE_DEPTH>
 	FORCE_INLINE void writePlanePixels(const uint8* RESTRICT src, uint32* RESTRICT dstRGBA, uint8* RESTRICT dstDepth, const uint32* RESTRICT palette, int numPixels)
 	{
@@ -225,9 +279,22 @@ void SoftwareRenderer::renderGameScreen(const std::vector<Geometry*>& geometries
 	Bitmap& gameScreenBitmap = mGameScreenTexture.accessBitmap();
 
 	// Clear the screen
+	N3DS_PROFILE_BEGIN(SW_CLEAR);
 	gameScreenBitmap.clear(mRenderParts.getPaletteManager().getBackdropColor());
+#if defined(PLATFORM_3DS)
+	// Only the part of the depth buffer that the game screen uses (it's 512 x 256), and only if anything was written to it
+	if (!mEmptyDepthBuffer)
+	{
+		const int width = std::min(mGameResolution.x, 0x200);
+		const int height = std::min(mGameResolution.y, 0x100);
+		for (int y = 0; y < height; ++y)
+			memset(&mDepthBuffer[y * 0x200], 0, width);
+	}
+#else
 	memset(mDepthBuffer, 0, sizeof(mDepthBuffer));
+#endif
 	mEmptyDepthBuffer = true;
+	N3DS_PROFILE_END(SW_CLEAR);
 
 	mCurrentViewport.set(0, 0, mGameResolution.x, mGameResolution.y);
 	mFullViewport = true;
@@ -255,12 +322,19 @@ void SoftwareRenderer::renderGameScreen(const std::vector<Geometry*>& geometries
 				mGameScreenCopy = gameScreenBitmap;
 			}
 
+		#if defined(PLATFORM_3DS)
+			renderGeometry(*geometries[i], findPlaneOccluder(geometries, i, usingSpriteMask));
+		#else
 			renderGeometry(*geometries[i]);
+		#endif
 			lastRenderQueue = renderQueue;
 		}
 	}
 
 	// Set alpha channel to 0xff to make sure nothing gets lost due to alpha test
+	//  -> Not on the 3DS: nothing there uses the game screen's alpha (it's copied opaque, the GPU presenter has no alpha test
+	//     and no blending, screenshots are RGB), so this would be a pass over every pixel for nothing
+#if !defined(PLATFORM_3DS)
 	{
 		uint64* RESTRICT ptr = (uint64*)gameScreenBitmap.getData();
 		uint64* RESTRICT end = ptr + gameScreenBitmap.getPixelCount() / 2;
@@ -269,6 +343,7 @@ void SoftwareRenderer::renderGameScreen(const std::vector<Geometry*>& geometries
 			*ptr |= 0xff000000ff000000ull;
 		}
 	}
+#endif
 
 	mGameScreenTexture.bitmapUpdated();
 }
@@ -325,7 +400,7 @@ void SoftwareRenderer::renderDebugDraw(int debugDrawMode, const Recti& rect)
 	gameScreenBitmap.create(oldSize.x, oldSize.y);
 }
 
-void SoftwareRenderer::renderGeometry(const Geometry& geometry)
+void SoftwareRenderer::renderGeometry(const Geometry& geometry, const PlaneGeometry* planeOccluder)
 {
 	switch (geometry.getType())
 	{
@@ -335,7 +410,7 @@ void SoftwareRenderer::renderGeometry(const Geometry& geometry)
 		case Geometry::Type::PLANE:
 		{
 			N3DS_PROFILE_SCOPE(SW_PLANES);
-			renderPlane(static_cast<const PlaneGeometry&>(geometry));
+			renderPlane(static_cast<const PlaneGeometry&>(geometry), planeOccluder);
 			break;
 		}
 
@@ -413,7 +488,111 @@ void SoftwareRenderer::renderGeometry(const Geometry& geometry)
 	}
 }
 
-void SoftwareRenderer::renderPlane(const PlaneGeometry& geometry)
+const PlaneGeometry* SoftwareRenderer::findPlaneOccluder(const std::vector<Geometry*>& geometries, size_t index, bool usingSpriteMask) const
+{
+	// For plane B without priority: plane A gets drawn on top of it later in this frame, both its parts (with and without
+	// priority), so wherever plane A has an opaque pixel, plane B's pixel would only get overwritten. Plane B can skip those.
+	//  -> Only if nothing in between could see plane B's pixels or change what plane A covers: no blur, no viewport change,
+	//     no copy of the screen for sprite masking; and plane A's two parts are the same (same rect and scroll offsets),
+	//     covering at least plane B's rect, and lay out every pixel there (no "no repeat" scrolling, which leaves gaps)
+	const Geometry& geometry = *geometries[index];
+	if (geometry.getType() != Geometry::Type::PLANE)
+		return nullptr;
+	const PlaneGeometry& planeB = static_cast<const PlaneGeometry&>(geometry);
+	if (planeB.mPlaneIndex != PlaneManager::PLANE_B || planeB.mPriorityFlag)
+		return nullptr;
+
+	const PlaneGeometry* planeALow = nullptr;
+	const PlaneGeometry* planeAHigh = nullptr;
+	for (size_t k = index + 1; k < geometries.size(); ++k)
+	{
+		const Geometry& other = *geometries[k];
+		if (other.getType() == Geometry::Type::EFFECT_BLUR || other.getType() == Geometry::Type::VIEWPORT)
+			return nullptr;
+		if (usingSpriteMask && planeB.mRenderQueue < 0x8000 && other.mRenderQueue >= 0x8000)
+			return nullptr;
+		if (other.getType() == Geometry::Type::PLANE)
+		{
+			const PlaneGeometry& plane = static_cast<const PlaneGeometry&>(other);
+			if (plane.mPlaneIndex == PlaneManager::PLANE_A)
+			{
+				const PlaneGeometry*& slot = plane.mPriorityFlag ? planeAHigh : planeALow;
+				if (nullptr == slot)
+					slot = &plane;
+				if (nullptr != planeALow && nullptr != planeAHigh)
+					break;
+			}
+		}
+	}
+	if (nullptr == planeALow || nullptr == planeAHigh)
+		return nullptr;
+	if (planeALow->mScrollOffsets != planeAHigh->mScrollOffsets || planeALow->mActiveRect != planeAHigh->mActiveRect)
+		return nullptr;
+
+	const Recti& rectA = planeALow->mActiveRect;
+	const Recti& rectB = planeB.mActiveRect;
+	if (rectA.x > rectB.x || rectA.y > rectB.y || rectA.x + rectA.width < rectB.x + rectB.width || rectA.y + rectA.height < rectB.y + rectB.height)
+		return nullptr;
+	if (mRenderParts.getScrollOffsetsManager().getHorizontalScrollNoRepeat(planeALow->mScrollOffsets))
+		return nullptr;
+	return planeALow;
+}
+
+void SoftwareRenderer::renderPlane(const PlaneGeometry& geometry, const PlaneGeometry* occluder)
+{
+	const int bufferedPlaneDataIndex = prepareBufferedPlaneData(geometry);
+	if (bufferedPlaneDataIndex < 0)
+		return;
+
+	// Plane A's laid out tiles, if it covers this plane (see "findPlaneOccluder"); built now, plane A uses them later anyway
+	const BufferedPlaneData* occluderData = nullptr;
+	if (nullptr != occluder && !geometry.mPriorityFlag)
+	{
+		const int occluderIndex = prepareBufferedPlaneData(*occluder);
+		if (occluderIndex >= 0 && occluderIndex != bufferedPlaneDataIndex)
+			occluderData = &mBufferedPlaneData[occluderIndex];
+	}
+
+	Bitmap& gameScreenBitmap = mGameScreenTexture.accessBitmap();
+	const PaletteManager& paletteManager = mRenderParts.getPaletteManager();
+
+	// Write plane data to output
+	{
+		N3DS_PROFILE_SCOPE(SW_PLANE_WRITE);
+		BufferedPlaneData& bufferedPlaneData = mBufferedPlaneData[bufferedPlaneDataIndex];
+
+		const uint32* palettes[2] = { paletteManager.getMainPalette(0).getRawColors(), paletteManager.getMainPalette(1).getRawColors() };
+
+		const std::vector<BufferedPlaneData::PixelBlock>& blocks = geometry.mPriorityFlag ? bufferedPlaneData.mPrioBlocks : bufferedPlaneData.mNonPrioBlocks;
+		for (const BufferedPlaneData::PixelBlock& block : blocks)
+		{
+			const uint8* RESTRICT src = &bufferedPlaneData.mContent[block.mLinearPosition];
+			uint32* RESTRICT dstRGBA = &gameScreenBitmap.getData()[block.mLinearPosition];
+			const uint32* RESTRICT paletteWithAtex = &palettes[block.mPaletteIndex][block.mAtex];
+
+			// Note: The pixel count is copied into a local variable, as the compiler would otherwise reload it after every written pixel
+			const int numPixels = block.mNumPixels;
+			if (geometry.mPriorityFlag)
+			{
+				uint8* RESTRICT dstDepth = &mDepthBuffer[block.mStartCoords.x + block.mStartCoords.y * 0x200];
+				detail::writePlanePixels<true>(src, dstRGBA, dstDepth, paletteWithAtex, numPixels);
+			}
+			else if (nullptr != occluderData)
+			{
+				detail::writePlanePixelsOccluded(src, &occluderData->mContent[block.mLinearPosition], dstRGBA, paletteWithAtex, numPixels);
+			}
+			else
+			{
+				detail::writePlanePixels<false>(src, dstRGBA, nullptr, paletteWithAtex, numPixels);
+			}
+		}
+
+		if (!blocks.empty() && geometry.mPriorityFlag)
+			mEmptyDepthBuffer = false;
+	}
+}
+
+int SoftwareRenderer::prepareBufferedPlaneData(const PlaneGeometry& geometry)
 {
 	Bitmap& gameScreenBitmap = mGameScreenTexture.accessBitmap();
 
@@ -455,7 +634,7 @@ void SoftwareRenderer::renderPlane(const PlaneGeometry& geometry)
 				break;
 			}
 		}
-		RMX_CHECK(foundFittingBufferedPlaneDataIndex != -1, "No free buffered plane data structure found", return);
+		RMX_CHECK(foundFittingBufferedPlaneDataIndex != -1, "No free buffered plane data structure found", return -1);
 
 		BufferedPlaneData& bufferedPlaneData = mBufferedPlaneData[foundFittingBufferedPlaneDataIndex];
 		bufferedPlaneData.mPlaneIndex = geometry.mPlaneIndex;
@@ -605,36 +784,7 @@ void SoftwareRenderer::renderPlane(const PlaneGeometry& geometry)
 		bufferedPlaneData.mValid = true;
 	}
 
-	// Write plane data to output
-	{
-		N3DS_PROFILE_SCOPE(SW_PLANE_WRITE);
-		BufferedPlaneData& bufferedPlaneData = mBufferedPlaneData[foundFittingBufferedPlaneDataIndex];
-
-		const uint32* palettes[2] = { paletteManager.getMainPalette(0).getRawColors(), paletteManager.getMainPalette(1).getRawColors() };
-
-		const std::vector<BufferedPlaneData::PixelBlock>& blocks = geometry.mPriorityFlag ? bufferedPlaneData.mPrioBlocks : bufferedPlaneData.mNonPrioBlocks;
-		for (const BufferedPlaneData::PixelBlock& block : blocks)
-		{
-			const uint8* RESTRICT src = &bufferedPlaneData.mContent[block.mLinearPosition];
-			uint32* RESTRICT dstRGBA = &gameScreenBitmap.getData()[block.mLinearPosition];
-			const uint32* RESTRICT paletteWithAtex = &palettes[block.mPaletteIndex][block.mAtex];
-
-			// Note: The pixel count is copied into a local variable, as the compiler would otherwise reload it after every written pixel
-			const int numPixels = block.mNumPixels;
-			if (geometry.mPriorityFlag)
-			{
-				uint8* RESTRICT dstDepth = &mDepthBuffer[block.mStartCoords.x + block.mStartCoords.y * 0x200];
-				detail::writePlanePixels<true>(src, dstRGBA, dstDepth, paletteWithAtex, numPixels);
-			}
-			else
-			{
-				detail::writePlanePixels<false>(src, dstRGBA, nullptr, paletteWithAtex, numPixels);
-			}
-		}
-
-		if (!blocks.empty() && geometry.mPriorityFlag)
-			mEmptyDepthBuffer = false;
-	}
+	return foundFittingBufferedPlaneDataIndex;
 }
 
 void SoftwareRenderer::renderSprite(const SpriteGeometry& geometry)
