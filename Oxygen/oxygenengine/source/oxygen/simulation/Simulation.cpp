@@ -8,6 +8,9 @@
 
 #include "oxygen/pch.h"
 #include "oxygen/platform/3ds/N3DSProfiler.h"
+#if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSBenchmark.h"
+#endif
 #include "oxygen/simulation/Simulation.h"
 #include "oxygen/simulation/CodeExec.h"
 #include "oxygen/simulation/EmulatorInterface.h"
@@ -422,6 +425,15 @@ bool Simulation::generateFrame()
 				controlsIn.injectInputs(inputState.mInputFlags);
 			}
 		}
+
+	#if defined(PLATFORM_3DS)
+		// 3DS benchmark run: the same inputs on the same frames every time
+		{
+			uint16 benchmarkInput = 0;
+			if (n3ds::benchmark::getInput(benchmarkInput))
+				controlsIn.injectInput(0, benchmarkInput);
+		}
+	#endif
 
 		// Update input state
 		{

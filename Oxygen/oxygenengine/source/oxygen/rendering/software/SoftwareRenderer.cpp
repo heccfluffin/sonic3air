@@ -493,6 +493,7 @@ void SoftwareRenderer::renderPlane(const PlaneGeometry& geometry)
 		const uint16 positionMaskV = planeManager.getPlayfieldSizeInPixels().y - 1;
 		const int16 verticalScrollOffsetBias = scrollOffsetsManager.getVerticalScrollOffsetBias();
 
+		N3DS_PROFILE_SCOPE(SW_PLANE_BUILD);
 		detail::PixelBlockWriter pixelBlockWriter(bufferedPlaneData, mRenderParts.getPatternManager().getPatternCache());
 
 		for (int y = minY; y < maxY; ++y)
@@ -606,6 +607,7 @@ void SoftwareRenderer::renderPlane(const PlaneGeometry& geometry)
 
 	// Write plane data to output
 	{
+		N3DS_PROFILE_SCOPE(SW_PLANE_WRITE);
 		BufferedPlaneData& bufferedPlaneData = mBufferedPlaneData[foundFittingBufferedPlaneDataIndex];
 
 		const uint32* palettes[2] = { paletteManager.getMainPalette(0).getRawColors(), paletteManager.getMainPalette(1).getRawColors() };

@@ -100,6 +100,8 @@ namespace n3ds
 				{ "   Geometry",        GEOMETRY,     true },
 				{ "   SW game screen",  SW_RENDER,    true },
 				{ "     Planes",        SW_PLANES,    true },
+				{ "       Plane tiles", SW_PLANE_BUILD, false },	// Log & report only
+				{ "       Plane pixels", SW_PLANE_WRITE, false },
 				{ "     Sprites",       SW_SPRITES,   true },
 				{ "       VDP sprites", SW_SPR_VDP,   false },	// Log & report only (bottom screen is full)
 				{ "       Palette spr", SW_SPR_PALETTE, false },

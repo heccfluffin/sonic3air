@@ -32,6 +32,7 @@
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/Simulation.h"
 #if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSBenchmark.h"
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
 	#include "oxygen/platform/3ds/N3DSShop.h"
@@ -1238,6 +1239,10 @@ void Game::updateBonusGift()
 
 bool Game::isChallengeModeActive() const
 {
+	// Not in a benchmark run: no challenge progress, and no random surprises that would make the runs differ
+	if (n3ds::benchmark::isBenchmarkRun())
+		return false;
+
 	// "Undefined" after loading a save state
 	return (mMode == Mode::NORMAL_GAME || mMode == Mode::ACT_SELECT || mMode == Mode::UNDEFINED);
 }
@@ -1248,6 +1253,8 @@ void Game::updateLevelTracking()
 	EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
 	const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
 	const bool bonusStage = ((zoneAct >> 8) >= 0x13 && (zoneAct >> 8) <= 0x15);
+	if (n3ds::benchmark::isBenchmarkRun())
+		return;		// Sonic's steps and the challenges' tracking: not for a benchmark run
 	if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || ((int8)emulatorInterface.readMemory8(0xfffff711) == 0 && !bonusStage))		// global.level_started
 	{
 		mLastLightState = 0;		// A reloaded level (after losing a life) starts bright again: that's no light switch

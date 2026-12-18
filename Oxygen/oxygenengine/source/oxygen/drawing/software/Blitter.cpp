@@ -53,6 +53,59 @@ namespace
 		minX = clamp(minX, 0, width);
 		maxX = clamp(maxX, 0, width);
 	}
+
+	// One line of an indexed sprite, straight into the output: the same result as building the intermediate bitmap
+	// ("makeTempBitmapAsCopy") and merging it with "blendLineOpaque" / "blendLineOneBit" (with or without depth test),
+	// in one pass instead of two
+	template<bool ONE_BIT, bool DEPTH>
+	FORCE_INLINE void writeIndexedLine(uint32* RESTRICT dst, const uint8* RESTRICT src, const uint32* RESTRICT palette, size_t numEntries, int numPixels, const uint8* RESTRICT depthBuffer, uint8 depthTestValue)
+	{
+		int x = 0;
+		if (!ONE_BIT && !DEPTH && numEntries >= 0x100)
+		{
+			// Opaque, no depth test, every index inside the palette: 4 pixels at a time, no checks (like a fully opaque background)
+			for (; x + 4 <= numPixels; x += 4)
+			{
+				const uint32 color0 = palette[src[x]];
+				const uint32 color1 = palette[src[x + 1]];
+				const uint32 color2 = palette[src[x + 2]];
+				const uint32 color3 = palette[src[x + 3]];
+				dst[x]     = color0;
+				dst[x + 1] = color1;
+				dst[x + 2] = color2;
+				dst[x + 3] = color3;
+			}
+		}
+		for (; x < numPixels; ++x)
+		{
+			if (DEPTH && depthTestValue < depthBuffer[x])
+				continue;
+			const uint8 index = src[x];
+			const uint32 color = (index < numEntries) ? palette[index] : 0;
+			if (ONE_BIT)
+			{
+				if (color & 0x80000000)
+					dst[x] = color | 0xff000000;
+			}
+			else
+			{
+				dst[x] = color;
+			}
+		}
+	}
+
+	template<bool ONE_BIT, bool DEPTH>
+	void writeIndexedSegments(BitmapViewMutable<uint32>& outputView, const BitmapView<uint8>& input, Vec2i innerIndent, const Blitter::PaletteWrapper& palette,
+							  const std::vector<Blitter::PixelSegment>& pixelSegments, BitmapViewMutable<uint8>* depthView, uint8 depthTestValue)
+	{
+		for (const Blitter::PixelSegment& pixelSegment : pixelSegments)
+		{
+			uint32* dst = outputView.getPixelPointer(pixelSegment.mPosition);
+			const uint8* src = input.getPixelPointer(innerIndent.x + pixelSegment.mPosition.x, innerIndent.y + pixelSegment.mPosition.y);
+			const uint8* depth = DEPTH ? depthView->getPixelPointer(pixelSegment.mPosition) : nullptr;
+			writeIndexedLine<ONE_BIT, DEPTH>(dst, src, palette.mPalette, palette.mNumEntries, pixelSegment.mNumPixels, depth, depthTestValue);
+		}
+	}
 }
 
 
@@ -132,6 +185,30 @@ void Blitter::blitIndexed(const OutputWrapper& output, const IndexedSpriteWrappe
 	if (nullptr == options.mTransform)
 	{
 		const Vec2i innerIndent = outputBoundingBox.getPos() - position + sprite.mPivot;
+
+		// Opaque or one-bit transparency, without tint: straight into the output, without the intermediate bitmap
+		//  -> Same result, in one pass over the pixels instead of two (a full-screen background sprite saves a lot)
+		if (!needsIntermediateProcessing(options) && (options.mBlendMode == BlendMode::OPAQUE || options.mBlendMode == BlendMode::ONE_BIT))
+		{
+			BitmapViewMutable<uint32> outputView(output.mBitmapView, outputBoundingBox);
+			const bool oneBit = (options.mBlendMode == BlendMode::ONE_BIT);
+			if (nullptr == options.mDepthBuffer)
+			{
+				if (oneBit)
+					writeIndexedSegments<true, false>(outputView, sprite.mBitmapView, innerIndent, palette, mPixelSegments, nullptr, 0);
+				else
+					writeIndexedSegments<false, false>(outputView, sprite.mBitmapView, innerIndent, palette, mPixelSegments, nullptr, 0);
+			}
+			else
+			{
+				BitmapViewMutable<uint8> depthView(*options.mDepthBuffer, outputBoundingBox);
+				if (oneBit)
+					writeIndexedSegments<true, true>(outputView, sprite.mBitmapView, innerIndent, palette, mPixelSegments, &depthView, options.mDepthTestValue);
+				else
+					writeIndexedSegments<false, true>(outputView, sprite.mBitmapView, innerIndent, palette, mPixelSegments, &depthView, options.mDepthTestValue);
+			}
+			return;
+		}
 
 		// Copy only the actually used part from the input sprite into an intermediate bitmap
 		BitmapViewMutable<uint32> intermediate = makeTempBitmapAsCopy(sprite.mBitmapView, palette, outputBoundingBox.getSize(), innerIndent);

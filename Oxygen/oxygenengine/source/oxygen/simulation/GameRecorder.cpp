@@ -31,8 +31,9 @@ void GameRecorder::updateFromConfig()
 	}
 	else
 	{
-	#if defined(PLATFORM_ANDROID) || defined(PLATFORM_IOS) || defined(PLATFORM_WEB)
+	#if defined(PLATFORM_ANDROID) || defined(PLATFORM_IOS) || defined(PLATFORM_WEB) || defined(PLATFORM_3DS)
 		// Disable game recording unless explicitly enabled, as it can be really slow on mobile devices
+		//  -> 3DS: a full save state every 3 seconds, and the last 30 seconds of them kept in memory, which is scarce there
 		mIsRecording = false;
 	#else
 		mIsRecording = !config.mFailSafeMode;

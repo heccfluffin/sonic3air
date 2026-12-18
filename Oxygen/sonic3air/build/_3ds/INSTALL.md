@@ -342,6 +342,20 @@ Performance in emulators depends a lot on the emulator's CPU clock setting and o
 so it doesn't tell you how fast the game runs on a real console.
 
 
+## Benchmark (for testing performance)
+
+To measure how fast the game runs on your console, put an empty text file named `benchmark.txt` into
+`sdmc:/3ds/sonic3air/` and start the game. It then plays 30 seconds of 11 acts by itself (Angel Island 2 to Death Egg 1,
+always with the same inputs), saves the measurements and quits back to the HOME Menu after about 6 minutes. The results
+are in `savedata/profile_report.txt` and `savedata/profile_log.txt`. The file gets renamed to `benchmark_done.txt`,
+so the next start is a normal one again. It doesn't count as playing: your save games, journal and daily challenges
+aren't touched, and the Shadow Ambush and Egg Robo patrols stay away.
+
+You can also pick the acts: one per line, the zone and act number in hex and the seconds, like `0100 30` for
+Hydrocity 1 (zones count from `00` Angel Island, acts from `00`), and `characters 1` for Sonic alone
+(0 Sonic & Tails, 2 Tails, 3 Knuckles).
+
+
 ## Current state of the port
 
 - Test builds include a performance profiler (STATS on the bottom screen). It writes its numbers to

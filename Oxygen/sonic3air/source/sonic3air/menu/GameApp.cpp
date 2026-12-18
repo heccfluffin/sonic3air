@@ -35,6 +35,7 @@
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/Simulation.h"
 #if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSBenchmark.h"
 	#include "oxygen/platform/3ds/N3DSBottomScreen.h"
 	#include "oxygen/platform/3ds/N3DSFileWriter.h"
 	#include "oxygen/platform/3ds/N3DSNotificationLight.h"
@@ -92,10 +93,23 @@ void GameApp::initialize()
 	Simulation& simulation = Application::instance().getSimulation();
 	simulation.setRunning(false);
 
-	gotoPhase(Configuration::instance().mStartPhase);
-	if (Configuration::instance().mLoadLevel >= 0 && Configuration::instance().mLoadLevel <= 0xffff)
+#if defined(PLATFORM_3DS)
+	// A benchmark run (benchmark.txt on the SD card): straight into its first act, the rest follows in "update"
+	if (n3ds::benchmark::load())
 	{
-		Game::instance().startIntoLevel(Game::Mode::UNDEFINED, 0, Configuration::instance().mLoadLevel, Configuration::instance().mUseCharacters);
+		gotoPhase(3);
+		const int level = n3ds::benchmark::takeLevelToStart();
+		if (level >= 0)
+			Game::instance().startIntoLevel(Game::Mode::UNDEFINED, 0, (uint16)level, n3ds::benchmark::getCharacters());
+	}
+	else
+#endif
+	{
+		gotoPhase(Configuration::instance().mStartPhase);
+		if (Configuration::instance().mLoadLevel >= 0 && Configuration::instance().mLoadLevel <= 0xffff)
+		{
+			Game::instance().startIntoLevel(Game::Mode::UNDEFINED, 0, Configuration::instance().mLoadLevel, Configuration::instance().mUseCharacters);
+		}
 	}
 
 	if (nullptr == mApplicationContextMenu)
@@ -136,6 +150,24 @@ void GameApp::keyboard(const rmx::KeyboardEvent& ev)
 void GameApp::update(float timeElapsed)
 {
 #if defined(PLATFORM_3DS)
+	// Benchmark run: the next act, or quit once all were played (the profiler report gets written on the way out)
+	if (n3ds::benchmark::isFinished())
+	{
+		static bool quitting = false;
+		if (!quitting)
+		{
+			quitting = true;
+			n3ds::benchmark::finish();
+			FTX::System->quit();
+		}
+	}
+	else if (n3ds::benchmark::isActive())
+	{
+		const int level = n3ds::benchmark::takeLevelToStart();
+		if (level >= 0)
+			Game::instance().startIntoLevel(Game::Mode::UNDEFINED, 0, (uint16)level, n3ds::benchmark::getCharacters());
+	}
+
 	// A website shown: the menus wait until it's closed
 	if (updateWebLink(timeElapsed))
 	{
@@ -548,7 +580,8 @@ void GameApp::updateBottomScreen()
 
 	// Play time and the day's stamp; saved only while a level is being played, not in menus (which may read from the SD card)
 	const bool inLevel = (mCurrentState == State::INGAME) && (nullptr == mPauseMenu->getParent()) && simulation.isRunning() && emulatorInterface.readMemory8(0xfffff600) == 0x0c;
-	n3ds::journal::update(inLevel);
+	if (!n3ds::benchmark::isBenchmarkRun())		// A benchmark run doesn't count as playing (no play time, no stamp)
+		n3ds::journal::update(inLevel);
 
 	// Save file of the running game, from "global.active_saveslot": zero for "No Save", otherwise a pointer to the slot's data
 	int slot = -1;
