@@ -207,6 +207,74 @@ namespace detail
 		}
 	}
 
+	// For the plane that fills the screen instead of it being cleared (see "SoftwareRenderer::findFillingPlane"): like
+	// "writePlanePixelsOccluded", but transparent pixels get the backdrop color; "occluder" may be null
+	PLANE_WRITER_INLINE void writePlanePixelsFilling(const uint8* RESTRICT src, const uint8* RESTRICT occluder, uint32* RESTRICT dstRGBA, const uint32* RESTRICT palette, uint32 backdrop, int numPixels)
+	{
+		static const uint8 NO_OCCLUDER[4] = { 0, 0, 0, 0 };
+		const int occluderStep = (nullptr == occluder) ? 0 : 1;
+		if (nullptr == occluder)
+			occluder = NO_OCCLUDER;		// Aligned enough: only read byte-wise, or as 32 bits below where "occluderStep" is 0
+
+		const auto writePixel = [&](int i)
+		{
+			const uint8 colorIndex = src[i];
+			dstRGBA[i] = (colorIndex & 0x0f) ? palette[colorIndex] : backdrop;
+		};
+
+		const uint8* const end = src + numPixels;
+
+		// Single pixels until the source is 4-byte aligned
+		const uint8* headEnd = src + std::min(numPixels, (int)((4 - ((size_t)src & 3)) & 3));
+		for (; src < headEnd; ++src, occluder += occluderStep, ++dstRGBA)
+		{
+			if ((*occluder & 0x0f) == 0)
+				writePixel(0);
+		}
+
+		// Groups of 4 pixels
+		const uint8* const groupsEnd = src + ((end - src) & ~3);
+		for (; src < groupsEnd; src += 4, occluder += occluderStep * 4, dstRGBA += 4)
+		{
+			if (occluderStep != 0)
+			{
+				const uint32 covering = *(const uint32*)__builtin_assume_aligned(occluder, 4) & 0x0f0f0f0f;
+				const bool anyUncovered = (((covering - 0x01010101) & ~covering & 0x80808080) != 0);
+				if (!anyUncovered)
+					continue;
+			}
+
+			const uint32 indices = *(const uint32*)__builtin_assume_aligned(src, 4);
+			const uint32 nibbles = indices & 0x0f0f0f0f;
+			const bool anyTransparent = (((nibbles - 0x01010101) & ~nibbles & 0x80808080) != 0);
+			if (!anyTransparent)
+			{
+				const uint32 color0 = palette[indices & 0xff];
+				const uint32 color1 = palette[(indices >> 8) & 0xff];
+				const uint32 color2 = palette[(indices >> 16) & 0xff];
+				const uint32 color3 = palette[indices >> 24];
+				dstRGBA[0] = color0;
+				dstRGBA[1] = color1;
+				dstRGBA[2] = color2;
+				dstRGBA[3] = color3;
+			}
+			else
+			{
+				writePixel(0);
+				writePixel(1);
+				writePixel(2);
+				writePixel(3);
+			}
+		}
+
+		// Remaining single pixels
+		for (; src < end; ++src, occluder += occluderStep, ++dstRGBA)
+		{
+			if ((*occluder & 0x0f) == 0)
+				writePixel(0);
+		}
+	}
+
 	// Writes plane pixels to the game screen: palette lookup for each pixel, skipping transparent ones (color index 0 of a palette line).
 	// Same result as a simple per-pixel loop, but processes 4 pixels at once where possible:
 	//  - The color indices of 4 pixels are read with a single aligned 32-bit load
@@ -312,8 +380,16 @@ void SoftwareRenderer::renderGameScreen(const std::vector<Geometry*>& geometries
 	Bitmap& gameScreenBitmap = mGameScreenTexture.accessBitmap();
 
 	// Clear the screen
+	//  -> 3DS: not needed when plane B gets drawn first over the whole screen, as it fills the screen itself then (with the
+	//     backdrop color where it's transparent); clearing was a 358 KB memset every frame
 	N3DS_PROFILE_BEGIN(SW_CLEAR);
-	gameScreenBitmap.clear(mRenderParts.getPaletteManager().getBackdropColor());
+	mBackdropColor = mRenderParts.getPaletteManager().getBackdropColor().getABGR32();	// Same as "Bitmap::clear" with a color
+#if defined(PLATFORM_3DS)
+	mCurrentViewport.set(0, 0, mGameResolution.x, mGameResolution.y);
+	mFillingPlane = findFillingPlane(geometries);
+	if (nullptr == mFillingPlane)
+#endif
+		gameScreenBitmap.clear(mBackdropColor);
 #if defined(PLATFORM_3DS)
 	// Only the part of the depth buffer that the game screen uses (it's 512 x 256), and only if anything was written to it
 	if (!mEmptyDepthBuffer)
@@ -571,11 +647,33 @@ const PlaneGeometry* SoftwareRenderer::findPlaneOccluder(const std::vector<Geome
 	return planeALow;
 }
 
+const PlaneGeometry* SoftwareRenderer::findFillingPlane(const std::vector<Geometry*>& geometries) const
+{
+	// Plane B without priority as the very first thing drawn, over the whole screen, laying out every pixel (no "no repeat"
+	// scrolling): its pixels with priority are plane B with priority later, so here they get the backdrop color, like the
+	// transparent ones
+	if (geometries.empty() || geometries[0]->getType() != Geometry::Type::PLANE)
+		return nullptr;
+	const PlaneGeometry& plane = static_cast<const PlaneGeometry&>(*geometries[0]);
+	if (plane.mPlaneIndex != PlaneManager::PLANE_B || plane.mPriorityFlag)
+		return nullptr;
+	const Recti& rect = plane.mActiveRect;
+	if (rect.x > 0 || rect.y > 0 || rect.x + rect.width < mGameResolution.x || rect.y + rect.height < mGameResolution.y)
+		return nullptr;
+	if (mRenderParts.getScrollOffsetsManager().getHorizontalScrollNoRepeat(plane.mScrollOffsets))
+		return nullptr;
+	return &plane;
+}
+
 void SoftwareRenderer::renderPlane(const PlaneGeometry& geometry, const PlaneGeometry* occluder)
 {
 	const int bufferedPlaneDataIndex = prepareBufferedPlaneData(geometry);
 	if (bufferedPlaneDataIndex < 0)
+	{
+		if (&geometry == mFillingPlane)
+			mGameScreenTexture.accessBitmap().clear(mBackdropColor);	// The screen wasn't cleared, as this plane was meant to fill it
 		return;
+	}
 
 	// Plane A's laid out tiles, if it covers this plane (see "findPlaneOccluder"); built now, plane A uses them later anyway
 	const BufferedPlaneData* occluderData = nullptr;
@@ -595,6 +693,22 @@ void SoftwareRenderer::renderPlane(const PlaneGeometry& geometry, const PlaneGeo
 		BufferedPlaneData& bufferedPlaneData = mBufferedPlaneData[bufferedPlaneDataIndex];
 
 		const uint32* palettes[2] = { paletteManager.getMainPalette(0).getRawColors(), paletteManager.getMainPalette(1).getRawColors() };
+
+		if (&geometry == mFillingPlane)
+		{
+			// This plane fills the screen (it wasn't cleared): every pixel, the ones with priority get the backdrop color for now
+			for (const BufferedPlaneData::PixelBlock& block : bufferedPlaneData.mNonPrioBlocks)
+			{
+				const uint8* occluderContent = (nullptr == occluderData) ? nullptr : &occluderData->mContent[block.mLinearPosition];
+				detail::writePlanePixelsFilling(&bufferedPlaneData.mContent[block.mLinearPosition], occluderContent, &gameScreenBitmap.getData()[block.mLinearPosition],
+												&palettes[block.mPaletteIndex][block.mAtex], mBackdropColor, block.mNumPixels);
+			}
+			for (const BufferedPlaneData::PixelBlock& block : bufferedPlaneData.mPrioBlocks)
+			{
+				std::fill_n(&gameScreenBitmap.getData()[block.mLinearPosition], block.mNumPixels, mBackdropColor);
+			}
+			return;
+		}
 
 		const std::vector<BufferedPlaneData::PixelBlock>& blocks = geometry.mPriorityFlag ? bufferedPlaneData.mPrioBlocks : bufferedPlaneData.mNonPrioBlocks;
 		for (const BufferedPlaneData::PixelBlock& block : blocks)

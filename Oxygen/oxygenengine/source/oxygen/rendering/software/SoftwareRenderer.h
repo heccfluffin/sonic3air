@@ -41,6 +41,7 @@ private:
 	void renderPlane(const PlaneGeometry& geometry, const PlaneGeometry* occluder = nullptr);
 	int prepareBufferedPlaneData(const PlaneGeometry& geometry);		// Index in "mBufferedPlaneData", -1 if none is free
 	const PlaneGeometry* findPlaneOccluder(const std::vector<Geometry*>& geometries, size_t index, bool usingSpriteMask) const;
+	const PlaneGeometry* findFillingPlane(const std::vector<Geometry*>& geometries) const;
 	void renderSprite(const SpriteGeometry& geometry);
 
 private:
@@ -51,6 +52,8 @@ private:
 	bool mEmptyDepthBuffer = true;			// Stays true until first non-zero depth value was written
 
 	Recti mCurrentViewport;
+	const PlaneGeometry* mFillingPlane = nullptr;	// Plane B drawn first over the whole screen: it fills the screen, instead of clearing it first
+	uint32 mBackdropColor = 0;
 	bool mFullViewport = true;
 
 	struct BufferedPlaneData
