@@ -28,6 +28,7 @@ public:
 
 public:
 	SoftwareRenderer(RenderParts& renderParts, DrawerTexture& outputTexture);
+	~SoftwareRenderer();
 
 	virtual void initialize() override;
 	virtual void reset() override;
@@ -36,7 +37,16 @@ public:
 	virtual void renderGameScreen(const std::vector<Geometry*>& geometries) override;
 	virtual void renderDebugDraw(int debugDrawMode, const Recti& rect) override;
 
+	// Draws the game screen's lines minY to maxY - 1 only (all of them for the whole game screen); public for the core 2 worker
+	void renderBand(const std::vector<Geometry*>& geometries, int minY, int maxY);
+
 private:
+#if defined(PLATFORM_3DS)
+	// New 3DS: a second renderer draws the lower half of the game screen on CPU core 2, at the same time as this one draws the upper half
+	bool startBandRenderer(const std::vector<Geometry*>& geometries);
+	void finishBandRenderer();
+#endif
+
 	void renderGeometry(const Geometry& geometry, const PlaneGeometry* planeOccluder = nullptr);
 	void renderPlane(const PlaneGeometry& geometry, const PlaneGeometry* occluder = nullptr);
 	int prepareBufferedPlaneData(const PlaneGeometry& geometry);		// Index in "mBufferedPlaneData", -1 if none is free
@@ -52,6 +62,11 @@ private:
 	bool mEmptyDepthBuffer = true;			// Stays true until first non-zero depth value was written
 
 	Recti mCurrentViewport;
+	Recti mBandRect;		// The game screen lines this renderer draws: all of them, or half for a split frame (see "renderBand")
+#if defined(PLATFORM_3DS)
+	SoftwareRenderer* mBandRenderer = nullptr;	// Draws the lower half on core 2 (with its own buffers, writing to the same game screen)
+	bool mIsBandRenderer = false;
+#endif
 	const PlaneGeometry* mFillingPlane = nullptr;	// Plane B drawn first over the whole screen: it fills the screen, instead of clearing it first
 	uint32 mBackdropColor = 0;
 	bool mFullViewport = true;

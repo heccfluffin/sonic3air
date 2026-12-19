@@ -33,6 +33,7 @@ namespace n3ds
 			GEOMETRY,		//  - Collecting & sorting geometries
 			SW_RENDER,		//  - Software renderer: game screen
 			SW_CLEAR,		//    - Clearing the game screen and depth buffer, and the final alpha fix-up
+			SW_BAND_WAIT,	//    - Waiting for core 2 to finish drawing its half of the game screen (New 3DS)
 			SW_PLANES,		//    - Planes (background layers)
 			SW_PLANE_BUILD,	//      - Laying out the plane's tiles (8-bit color indices, once per plane and frame)
 			SW_PLANE_WRITE,	//      - Writing its pixels to the game screen (palette lookup, per priority)
@@ -83,6 +84,7 @@ namespace n3ds
 		void showStartupInfo();					// Shows the build on the bottom screen while the game loads
 		void showOnScreen();					// The bottom screen switched to the statistics: show them again from scratch
 		void finish();							// On exit: writes the summary of the current area to the log (in the background)
+		void ignoreThisThread();				// For other threads doing work timed on the main thread (the profiler isn't thread-safe)
 		void waitForWriter(unsigned int maxMilliseconds);	// At the very end of the exit: waits until everything is written
 
 		struct Scope
@@ -112,6 +114,7 @@ namespace n3ds
 #define N3DS_PROFILE_END_FRAME()		n3ds::profiler::endFrame()
 #define N3DS_PROFILE_STARTUP_INFO()		n3ds::profiler::showStartupInfo()
 #define N3DS_PROFILE_FINISH()			n3ds::profiler::finish()
+#define N3DS_PROFILE_IGNORE_THIS_THREAD()	n3ds::profiler::ignoreThisThread()
 #define N3DS_PROFILE_WAIT_FOR_WRITER()	n3ds::profiler::waitForWriter(3000)
 
 #else
@@ -128,5 +131,6 @@ namespace n3ds
 #define N3DS_PROFILE_STARTUP_INFO()
 #define N3DS_PROFILE_FINISH()
 #define N3DS_PROFILE_WAIT_FOR_WRITER()
+#define N3DS_PROFILE_IGNORE_THIS_THREAD()
 
 #endif

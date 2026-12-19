@@ -10,6 +10,9 @@
 #include "oxygen/platform/3ds/N3DSProfiler.h"
 #include "oxygen/rendering/software/SoftwareRenderer.h"
 #include "oxygen/rendering/software/SoftwareBlur.h"
+#if defined(PLATFORM_3DS)
+	#include <3ds.h>
+#endif
 #include "oxygen/rendering/Geometry.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/application/Configuration.h"
@@ -378,9 +381,70 @@ namespace detail
 }
 
 
+#if defined(PLATFORM_3DS)
+namespace
+{
+	// New 3DS: the thread on CPU core 2 that draws the lower half of the game screen (see "SoftwareRenderer::startBandRenderer")
+	struct BandWorker
+	{
+		bool mTriedToStart = false;
+		Thread mThread = nullptr;
+		LightEvent mStart;
+		LightEvent mDone;
+		SoftwareRenderer* mRenderer = nullptr;
+		const std::vector<Geometry*>* mGeometries = nullptr;
+		int mMinY = 0;
+		int mMaxY = 0;
+	};
+	BandWorker gBandWorker;
+
+	void bandWorkerFunc(void*)
+	{
+		N3DS_PROFILE_IGNORE_THIS_THREAD();		// Its time is counted on the main thread, as the wait for it
+		while (true)
+		{
+			LightEvent_Wait(&gBandWorker.mStart);
+			gBandWorker.mRenderer->renderBand(*gBandWorker.mGeometries, gBandWorker.mMinY, gBandWorker.mMaxY);
+			LightEvent_Signal(&gBandWorker.mDone);
+		}
+	}
+
+	bool ensureBandWorker()
+	{
+		if (gBandWorker.mTriedToStart)
+			return (nullptr != gBandWorker.mThread);
+		gBandWorker.mTriedToStart = true;
+
+		// Only on New 3DS, which has core 2 for the game (the old models are not supported anyway)
+		bool isNew3DS = false;
+		if (R_FAILED(APT_CheckNew3DS(&isNew3DS)) || !isNew3DS)
+			return false;
+
+		LightEvent_Init(&gBandWorker.mStart, RESET_ONESHOT);
+		LightEvent_Init(&gBandWorker.mDone, RESET_ONESHOT);
+
+		// Same priority as the main thread: above rmx's job workers on core 2 (like the sound synthesis), which have buffered audio
+		// to spare and continue right after
+		s32 priority = 0x30;
+		svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
+		gBandWorker.mThread = threadCreate(bandWorkerFunc, nullptr, 0x20000, priority, 2, true);
+		RMX_LOG_INFO((nullptr != gBandWorker.mThread) ? "Software renderer: drawing half of the game screen on core 2" : "Software renderer: could not start a thread on core 2, drawing on one core");
+		return (nullptr != gBandWorker.mThread);
+	}
+}
+#endif
+
+
 SoftwareRenderer::SoftwareRenderer(RenderParts& renderParts, DrawerTexture& outputTexture) :
 	Renderer(RENDERER_TYPE_ID, renderParts, outputTexture)
 {
+}
+
+SoftwareRenderer::~SoftwareRenderer()
+{
+#if defined(PLATFORM_3DS)
+	delete mBandRenderer;	// The worker isn't running at this point: it only runs while "renderGameScreen" waits for it
+#endif
 }
 
 void SoftwareRenderer::initialize()
@@ -414,34 +478,88 @@ void SoftwareRenderer::renderGameScreen(const std::vector<Geometry*>& geometries
 	startRendering();
 	Bitmap& gameScreenBitmap = mGameScreenTexture.accessBitmap();
 
+#if defined(PLATFORM_3DS)
+	// New 3DS: the lower half gets drawn on core 2 at the same time
+	if (startBandRenderer(geometries))
+	{
+		renderBand(geometries, 0, mGameResolution.y / 2);
+		finishBandRenderer();
+	}
+	else
+#endif
+	{
+		renderBand(geometries, 0, mGameResolution.y);
+	}
+
+	// Set alpha channel to 0xff to make sure nothing gets lost due to alpha test
+	//  -> Not on the 3DS: nothing there uses the game screen's alpha (it's copied opaque, the GPU presenter has no alpha test
+	//     and no blending, screenshots are RGB), so this would be a pass over every pixel for nothing
+#if !defined(PLATFORM_3DS)
+	{
+		uint64* RESTRICT ptr = (uint64*)gameScreenBitmap.getData();
+		uint64* RESTRICT end = ptr + gameScreenBitmap.getPixelCount() / 2;
+		for (; ptr < end; ++ptr)
+		{
+			*ptr |= 0xff000000ff000000ull;
+		}
+	}
+#endif
+
+	mGameScreenTexture.bitmapUpdated();
+}
+
+void SoftwareRenderer::renderBand(const std::vector<Geometry*>& geometries, int minY, int maxY)
+{
+#if defined(PLATFORM_3DS)
+	// The second renderer's own render time limit starts now (see "progressRendering"; otherwise it would stop drawing)
+	if (mIsBandRenderer)
+		startRendering();
+#endif
+	Bitmap& gameScreenBitmap = mGameScreenTexture.accessBitmap();
+	const Recti fullRect(0, 0, mGameResolution.x, mGameResolution.y);
+	mBandRect.set(0, minY, mGameResolution.x, maxY - minY);
+	mBandRect.intersect(fullRect);
+	const bool fullBand = (mBandRect == fullRect);
+
 	// Clear the screen
 	//  -> 3DS: not needed when plane B gets drawn first over the whole screen, as it fills the screen itself then (with the
 	//     backdrop color where it's transparent); clearing was a 358 KB memset every frame
 	N3DS_PROFILE_BEGIN(SW_CLEAR);
 	mBackdropColor = mRenderParts.getPaletteManager().getBackdropColor().getABGR32();	// Same as "Bitmap::clear" with a color
 #if defined(PLATFORM_3DS)
-	mCurrentViewport.set(0, 0, mGameResolution.x, mGameResolution.y);
+	mCurrentViewport = mBandRect;
 	mFillingPlane = findFillingPlane(geometries);
 	if (nullptr == mFillingPlane)
-#endif
-		gameScreenBitmap.clear(mBackdropColor);
-#if defined(PLATFORM_3DS)
-	// Only the part of the depth buffer that the game screen uses (it's 512 x 256), and only if anything was written to it
+	{
+		if (fullBand)
+		{
+			gameScreenBitmap.clear(mBackdropColor);
+		}
+		else
+		{
+			for (int y = mBandRect.y; y < mBandRect.y + mBandRect.height; ++y)
+				std::fill_n(gameScreenBitmap.getPixelPointer(0, y), mBandRect.width, mBackdropColor);
+		}
+	}
+
+	// Only the part of the depth buffer that this band uses (it's 512 x 256), and only if anything was written to it
+	//  -> Every frame draws the same band with this renderer, so nothing outside it was written either
 	if (!mEmptyDepthBuffer)
 	{
 		const int width = std::min(mGameResolution.x, 0x200);
-		const int height = std::min(mGameResolution.y, 0x100);
-		for (int y = 0; y < height; ++y)
+		const int endY = std::min(mBandRect.y + mBandRect.height, 0x100);
+		for (int y = mBandRect.y; y < endY; ++y)
 			memset(&mDepthBuffer[y * 0x200], 0, width);
 	}
 #else
+	gameScreenBitmap.clear(mBackdropColor);
 	memset(mDepthBuffer, 0, sizeof(mDepthBuffer));
 #endif
 	mEmptyDepthBuffer = true;
 	N3DS_PROFILE_END(SW_CLEAR);
 
-	mCurrentViewport.set(0, 0, mGameResolution.x, mGameResolution.y);
-	mFullViewport = true;
+	mCurrentViewport = mBandRect;
+	mFullViewport = fullBand;
 
 	for (int i = 0; i < MAX_BUFFER_PLANE_DATA; ++i)
 	{
@@ -449,6 +567,7 @@ void SoftwareRenderer::renderGameScreen(const std::vector<Geometry*>& geometries
 	}
 
 	// Check if sprite masking needed
+	//  -> Never in a split frame (see "startBandRenderer")
 	const bool usingSpriteMask = isUsingSpriteMask(geometries);
 
 	// Render geometries
@@ -474,23 +593,65 @@ void SoftwareRenderer::renderGameScreen(const std::vector<Geometry*>& geometries
 			lastRenderQueue = renderQueue;
 		}
 	}
+}
 
-	// Set alpha channel to 0xff to make sure nothing gets lost due to alpha test
-	//  -> Not on the 3DS: nothing there uses the game screen's alpha (it's copied opaque, the GPU presenter has no alpha test
-	//     and no blending, screenshots are RGB), so this would be a pass over every pixel for nothing
-#if !defined(PLATFORM_3DS)
+#if defined(PLATFORM_3DS)
+bool SoftwareRenderer::startBandRenderer(const std::vector<Geometry*>& geometries)
+{
+	// Only for frames where the two halves don't depend on each other: no blur (which reads neighboring pixels) and no sprite
+	// masking (which copies the whole screen in between)
+	if (mIsBandRenderer || mGameResolution.y < 64)
+		return false;
+	for (const Geometry* geometry : geometries)
 	{
-		uint64* RESTRICT ptr = (uint64*)gameScreenBitmap.getData();
-		uint64* RESTRICT end = ptr + gameScreenBitmap.getPixelCount() / 2;
-		for (; ptr < end; ++ptr)
+		if (geometry->getType() == Geometry::Type::EFFECT_BLUR)
+			return false;
+	}
+	if (isUsingSpriteMask(geometries))
+		return false;
+	if (!ensureBandWorker())
+		return false;
+
+	if (nullptr == mBandRenderer)
+	{
+		mBandRenderer = new SoftwareRenderer(mRenderParts, mGameScreenTexture);
+		mBandRenderer->mIsBandRenderer = true;
+	}
+	mBandRenderer->mGameResolution = mGameResolution;	// Not via "setGameResolution": the game screen bitmap is this renderer's business
+
+	// Things that get created or resolved on first use, which the two renderers must not do at the same time: here, before splitting
+	for (const Geometry* geometry : geometries)
+	{
+		if (geometry->getType() == Geometry::Type::SPRITE)
 		{
-			*ptr |= 0xff000000ff000000ull;
+			const renderitems::SpriteInfo& spriteInfo = static_cast<const SpriteGeometry*>(geometry)->mSpriteInfo;
+			if (spriteInfo.getType() == RenderItem::Type::PALETTE_SPRITE)
+			{
+				const renderitems::PaletteSpriteInfo& paletteSpriteInfo = static_cast<const renderitems::PaletteSpriteInfo&>(spriteInfo);
+				if (paletteSpriteInfo.mUseUpscaledSprite && nullptr != paletteSpriteInfo.mCacheItem)
+					static_cast<PaletteSprite*>(paletteSpriteInfo.mCacheItem->mSprite)->getUpscaledBitmap();
+			}
+		}
+		else if (geometry->getType() == Geometry::Type::TEXTURED_RECT)
+		{
+			static_cast<const TexturedRectGeometry*>(geometry)->mDrawerTexture.accessBitmap();
 		}
 	}
-#endif
 
-	mGameScreenTexture.bitmapUpdated();
+	gBandWorker.mRenderer = mBandRenderer;
+	gBandWorker.mGeometries = &geometries;
+	gBandWorker.mMinY = mGameResolution.y / 2;
+	gBandWorker.mMaxY = mGameResolution.y;
+	LightEvent_Signal(&gBandWorker.mStart);
+	return true;
 }
+
+void SoftwareRenderer::finishBandRenderer()
+{
+	N3DS_PROFILE_SCOPE(SW_BAND_WAIT);
+	LightEvent_Wait(&gBandWorker.mDone);
+}
+#endif
 
 void SoftwareRenderer::renderDebugDraw(int debugDrawMode, const Recti& rect)
 {
@@ -624,7 +785,7 @@ void SoftwareRenderer::renderGeometry(const Geometry& geometry, const PlaneGeome
 		{
 			const ViewportGeometry& vg = static_cast<const ViewportGeometry&>(geometry);
 			const Recti fullViewport(0, 0, mGameResolution.x, mGameResolution.y);
-			mCurrentViewport = fullViewport;
+			mCurrentViewport = mBandRect;		// The whole game screen, or this renderer's half of it
 			mCurrentViewport.intersect(vg.mRect);
 			mFullViewport = (mCurrentViewport == fullViewport);
 			break;
@@ -838,7 +999,7 @@ int SoftwareRenderer::prepareBufferedPlaneData(const PlaneGeometry& geometry)
 
 		if (geometry.mPlaneIndex == PlaneManager::PLANE_W)
 		{
-			static uint16 wScrollOffsetX;
+			thread_local uint16 wScrollOffsetX;		// Not shared between the two renderers of a split frame
 			wScrollOffsetX = (uint16)scrollOffsetsManager.getPlaneWScrollOffset().x;
 			scrollOffsetsH = &wScrollOffsetX;
 			scrollMaskH = 0;

@@ -100,6 +100,7 @@ namespace n3ds
 				{ "   Geometry",        GEOMETRY,     true },
 				{ "   SW game screen",  SW_RENDER,    true },
 				{ "     Clear / alpha", SW_CLEAR,     false },	// Log & report only
+				{ "     Wait core 2",   SW_BAND_WAIT, false },	// Log & report only
 				{ "     Planes",        SW_PLANES,    true },
 				{ "       Plane tiles", SW_PLANE_BUILD, false },	// Log & report only
 				{ "       Plane pixels", SW_PLANE_WRITE, false },
@@ -732,19 +733,33 @@ namespace n3ds
 			return svcGetSystemTick();
 		}
 
+		// Threads that do work timed on the main thread (like core 2 drawing half of the game screen): their sections are ignored
+		thread_local bool tIgnoreThisThread = false;
+
+		void ignoreThisThread()
+		{
+			tIgnoreThisThread = true;
+		}
+
 		void beginSection(Section section)
 		{
+			if (tIgnoreThisThread)
+				return;
 			++gFrameSectionCalls;
 			gSectionStart[section] = svcGetSystemTick();
 		}
 
 		void endSection(Section section)
 		{
+			if (tIgnoreThisThread)
+				return;
 			gFrameAccum[section] += svcGetSystemTick() - gSectionStart[section];
 		}
 
 		void addCount(Counter counter, uint32_t amount)
 		{
+			if (tIgnoreThisThread)
+				return;
 			gFrameCounts[counter] += amount;
 		}
 
