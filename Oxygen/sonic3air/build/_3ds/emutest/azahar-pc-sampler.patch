@@ -1,0 +1,48 @@
+diff --git a/src/core/core.cpp b/src/core/core.cpp
+index 9ddbbdb..4c1667f 100644
+--- a/src/core/core.cpp
++++ b/src/core/core.cpp
+@@ -63,6 +63,9 @@
+ #include "video_core/custom_textures/custom_tex_manager.h"
+ #include "video_core/gpu.h"
+ #include "video_core/renderer_base.h"
++#include <cstdio>
++#include <cstdlib>
++#include <unordered_map>
+ 
+ namespace Core {
+ 
+@@ -537,6 +540,33 @@ System::ResultStatus System::Load(Frontend::EmuWindow& emu_window, const std::st
+         }
+     }
+     kernel->SetCurrentProcess(process);
++
++    // LOCAL PATCH: PC sampling profiler for the game (env AZAHAR_PC_SAMPLE=<output file>): core 0's PC every 20000 cycles,
++    // with the return address (LR) too, so callers of small helpers can be seen; written every 4096 samples
++    if (const char* sampleFile = std::getenv("AZAHAR_PC_SAMPLE"); sampleFile && *sampleFile) {
++        static std::string s_file;
++        static std::unordered_map<u64, u64> s_samples;
++        static u64 s_count = 0;
++        static TimingEventType* s_event = nullptr;
++        s_file = sampleFile;
++        s_samples.clear();
++        s_count = 0;
++        s_event = timing->RegisterEvent("PcSampler", [this](std::uintptr_t, int cycles_late) {
++            ARM_Interface& core = GetCore(0);
++            const u64 key = (u64(core.GetPC()) << 32) | core.GetReg(14);
++            ++s_samples[key];
++            if ((++s_count & 4095) == 0) {
++                if (FILE* f = std::fopen(s_file.c_str(), "w")) {
++                    for (const auto& [k, n] : s_samples)
++                        std::fprintf(f, "%08x %08x %llu\n", u32(k >> 32), u32(k), (unsigned long long)n);
++                    std::fclose(f);
++                }
++            }
++            timing->ScheduleEvent(20000 - cycles_late, s_event, 0, 0);
++        });
++        timing->ScheduleEvent(20000, s_event, 0, 0);
++    }
++
+     title_id = 0;
+     if (app_loader->ReadProgramId(title_id) != Loader::ResultStatus::Success) {
+         LOG_ERROR(Core, "Failed to find title id for ROM (Error {})",
