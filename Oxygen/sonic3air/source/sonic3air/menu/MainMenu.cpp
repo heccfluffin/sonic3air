@@ -334,13 +334,13 @@ void MainMenu::render()
 		const std::string title = "UPDATED TO " + build.toStdString() + "!";
 		const char* hint = "What's New: 3DS menu, Journal";
 
-		// Flush with the screen's left edge (its frame's outer line just off-screen, like a tab coming out of the side), at the
-		// bottom of the game's picture or right above the pinned challenge; the band as wide as its texts need, plus the slant
+		// In the bottom left corner, flush with the screen's left and bottom edges (its frame's outer lines just off-screen, like a
+		// tab coming out of the corner), or right above the pinned challenge; the band as wide as its texts need, plus the slant
 		const int slantRows = 16;
 		const int textWidth = std::max(global::mOxyfontSmall.getWidth(title), global::mOxyfontTiny.getWidth(hint));
 		const int cardWidth = boxWidth + 6 + textWidth + 6 + slantRows;
 		const int x = -2 - roundToInt((1.0f - mVisibility) * (float)(cardWidth + 10));
-		const int y = pinnedCard ? 142 : 186;
+		const int y = pinnedCard ? 142 : ((int)mRect.height - height + 2);
 		const Color frameColor(34.0f / 255.0f, 34.0f / 255.0f, 34.0f / 255.0f, alpha * 0.92f);
 
 		// Picture box: a 2 pixel frame, blue inside

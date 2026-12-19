@@ -3,7 +3,7 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 2026
-- The update note in the main menu sits at the screen's edge, and its text always fits.
+- The update note in the main menu sits in the bottom left corner of the screen, and its text always fits.
 
 ## b113 | Dec 19, 2026
 - What's New: this page! It lists what changed in each build, newest first. Find it in the 3DS menu's Journal.
