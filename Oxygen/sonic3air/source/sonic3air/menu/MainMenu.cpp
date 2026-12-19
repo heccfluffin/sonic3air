@@ -319,19 +319,60 @@ void MainMenu::render()
 	}
 
 #if defined(PLATFORM_3DS)
-	// Just updated: a little note in the water on the left (above the pinned challenge, if there is one), until What's New was opened
+	// Just updated: a little card in the water on the left (above the pinned challenge, if there is one), until What's New was opened
+	//  -> In the style of the 3DS menu's cards (A.I.R.'s achievement frames): a framed picture box on the left, and a dark band
+	//     with a slanted end; the box says "NEW", with sparkles twinkling around it
 	if (n3ds::whatsnew::isUpdatedThisSession())
 	{
 		const n3ds::challenges::Data& challenges = n3ds::challenges::get();
 		const bool pinnedCard = (challenges.mPinned >= 0 && challenges.mPinned < challenges.mCount && !challenges.mChallenges[challenges.mPinned].mDone);
 		const float alpha = mVisibility;
-		const Recti card(6 - roundToInt((1.0f - mVisibility) * 200.0f), pinnedCard ? 148 : 199, 174, 28);
-		drawer.drawRect(Recti(card.x - 1, card.y - 1, card.width + 2, card.height + 2), Color(1.0f, 0.85f, 0.2f, alpha));
-		drawer.drawRect(card, Color(0.02f, 0.1f, 0.35f, alpha * 0.9f));
+		const int x = 6 - roundToInt((1.0f - mVisibility) * 200.0f);
+		const int y = pinnedCard ? 144 : 192;
+		const int height = 34;
+		const int boxWidth = 40;
+		const int cardWidth = 180;
+		const Color frameColor(34.0f / 255.0f, 34.0f / 255.0f, 34.0f / 255.0f, alpha * 0.92f);
+
+		// Picture box: a 2 pixel frame, blue inside
+		drawer.drawRect(Recti(x, y, boxWidth, 2), frameColor);
+		drawer.drawRect(Recti(x, y + height - 2, boxWidth, 2), frameColor);
+		drawer.drawRect(Recti(x, y + 2, 2, height - 4), frameColor);
+		drawer.drawRect(Recti(x + boxWidth - 2, y + 2, 2, height - 4), frameColor);
+		drawer.drawRect(Recti(x + 2, y + 2, boxWidth - 4, height - 4), Color(0.05f, 0.08f, 0.2f, alpha * 0.92f));
+
+		// Band: straight, then one pixel shorter per row for its last rows
+		const int bandLeft = x + boxWidth;
+		const int bandTop = y + 3;
+		const int rows = height - 5;
+		const int slantRows = 16;
+		const int bandWidth = cardWidth - boxWidth;
+		drawer.drawRect(Recti(bandLeft, bandTop, bandWidth, rows - slantRows), frameColor);
+		for (int k = 0; k < slantRows; ++k)
+			drawer.drawRect(Recti(bandLeft, bandTop + rows - slantRows + k, bandWidth - 1 - k, 1), frameColor);
+
+		// "NEW" in the box, and sparkles taking turns to twinkle
+		drawer.printText(global::mSonicFontB, Recti(x + boxWidth / 2, y + 12, 0, 10), "NEW", 5, Color(1.0f, 0.85f, 0.2f, alpha));
+		const float time = (float)FTX::getTime();
+		static const int SPARKLES[3][2] = { { 7, 7 }, { 33, 9 }, { 30, 27 } };
+		for (int k = 0; k < 3; ++k)
+		{
+			const float twinkle = std::max(0.0f, std::sin(time * 3.0f + (float)k * 2.1f));
+			if (twinkle <= 0.0f)
+				continue;
+			const int size = (twinkle > 0.6f) ? 2 : 1;
+			const Color sparkleColor(1.0f, 1.0f, 1.0f, alpha * twinkle);
+			const int sx = x + SPARKLES[k][0];
+			const int sy = y + SPARKLES[k][1];
+			drawer.drawRect(Recti(sx - size, sy, size * 2 + 1, 1), sparkleColor);
+			drawer.drawRect(Recti(sx, sy - size, 1, size * 2 + 1), sparkleColor);
+		}
+
+		// Texts
 		String build(n3ds::whatsnew::getShortBuildName());
 		build.upperCase();
-		drawer.printText(global::mOxyfontTiny, Recti(card.x + 5, card.y + 3, 0, 10), "UPDATED TO " + build.toStdString() + "!", 1, Color(1.0f, 0.85f, 0.2f, alpha));
-		drawer.printText(global::mOxyfontTiny, Recti(card.x + 5, card.y + 15, 0, 10), "See What's New: 3DS menu, Journal", 1, Color(1.0f, 1.0f, 1.0f, alpha));
+		drawer.printText(global::mOxyfontSmall, Recti(bandLeft + 6, y + 6, 0, 10), "UPDATED TO " + build.toStdString() + "!", 1, Color(1.0f, 0.85f, 0.2f, alpha));
+		drawer.printText(global::mOxyfontTiny, Recti(bandLeft + 6, y + 19, 0, 10), "What's New: 3DS menu, Journal", 1, Color(0.9f, 0.9f, 0.9f, alpha));
 	}
 
 	// The daily challenge pinned in the 3DS menu: a little card down in the water on the left, under the island
