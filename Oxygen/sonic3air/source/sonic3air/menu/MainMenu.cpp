@@ -327,11 +327,20 @@ void MainMenu::render()
 		const n3ds::challenges::Data& challenges = n3ds::challenges::get();
 		const bool pinnedCard = (challenges.mPinned >= 0 && challenges.mPinned < challenges.mCount && !challenges.mChallenges[challenges.mPinned].mDone);
 		const float alpha = mVisibility;
-		const int x = 6 - roundToInt((1.0f - mVisibility) * 200.0f);
-		const int y = pinnedCard ? 144 : 192;
 		const int height = 34;
 		const int boxWidth = 40;
-		const int cardWidth = 180;
+		String build(n3ds::whatsnew::getShortBuildName());
+		build.upperCase();
+		const std::string title = "UPDATED TO " + build.toStdString() + "!";
+		const char* hint = "What's New: 3DS menu, Journal";
+
+		// Flush with the screen's left edge (its frame's outer line just off-screen, like a tab coming out of the side), at the
+		// bottom of the game's picture or right above the pinned challenge; the band as wide as its texts need, plus the slant
+		const int slantRows = 16;
+		const int textWidth = std::max(global::mOxyfontSmall.getWidth(title), global::mOxyfontTiny.getWidth(hint));
+		const int cardWidth = boxWidth + 6 + textWidth + 6 + slantRows;
+		const int x = -2 - roundToInt((1.0f - mVisibility) * (float)(cardWidth + 10));
+		const int y = pinnedCard ? 142 : 186;
 		const Color frameColor(34.0f / 255.0f, 34.0f / 255.0f, 34.0f / 255.0f, alpha * 0.92f);
 
 		// Picture box: a 2 pixel frame, blue inside
@@ -345,7 +354,6 @@ void MainMenu::render()
 		const int bandLeft = x + boxWidth;
 		const int bandTop = y + 3;
 		const int rows = height - 5;
-		const int slantRows = 16;
 		const int bandWidth = cardWidth - boxWidth;
 		drawer.drawRect(Recti(bandLeft, bandTop, bandWidth, rows - slantRows), frameColor);
 		for (int k = 0; k < slantRows; ++k)
@@ -369,10 +377,8 @@ void MainMenu::render()
 		}
 
 		// Texts
-		String build(n3ds::whatsnew::getShortBuildName());
-		build.upperCase();
-		drawer.printText(global::mOxyfontSmall, Recti(bandLeft + 6, y + 6, 0, 10), "UPDATED TO " + build.toStdString() + "!", 1, Color(1.0f, 0.85f, 0.2f, alpha));
-		drawer.printText(global::mOxyfontTiny, Recti(bandLeft + 6, y + 19, 0, 10), "What's New: 3DS menu, Journal", 1, Color(0.9f, 0.9f, 0.9f, alpha));
+		drawer.printText(global::mOxyfontSmall, Recti(bandLeft + 6, y + 6, 0, 10), title, 1, Color(1.0f, 0.85f, 0.2f, alpha));
+		drawer.printText(global::mOxyfontTiny, Recti(bandLeft + 6, y + 19, 0, 10), hint, 1, Color(0.9f, 0.9f, 0.9f, alpha));
 	}
 
 	// The daily challenge pinned in the 3DS menu: a little card down in the water on the left, under the island
