@@ -170,6 +170,9 @@ target_link_libraries(oxygen s3air_3ds_bottom_screen_clock_data)
 # GameBanana mod browser (Mods menu): HTTPS with libcurl and mbedTLS, JPEG previews with libjpeg-turbo (devkitPro portlibs),
 # and Mozilla's root certificates for checking the servers (net/cacert.pem, from https://curl.se/docs/caextract.html)
 dkp_add_embedded_binary_library(s3air_3ds_cacert_data ${CMAKE_CURRENT_SOURCE_DIR}/net/cacert.pem)
+# What's New in the 3DS menu's Journal
+dkp_add_embedded_binary_library(s3air_3ds_whatsnew_data ${CMAKE_CURRENT_SOURCE_DIR}/whatsnew.txt)
+target_link_libraries(oxygen s3air_3ds_whatsnew_data)
 target_link_libraries(oxygen s3air_3ds_cacert_data curl mbedtls mbedx509 mbedcrypto turbojpeg ZLIB::ZLIB)
 # Mods as .rar and .7z (GameBanana and the Wi-Fi install): libarchive and what it decompresses with (devkitPro portlibs)
 target_link_libraries(oxygen archive bz2 lzma lz4 zstd ZLIB::ZLIB)

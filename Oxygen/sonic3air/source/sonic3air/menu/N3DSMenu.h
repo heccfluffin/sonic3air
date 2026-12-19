@@ -49,6 +49,7 @@ private:
 		POSTCARD,		// Looking at a postcard of the journal, big
 		STATS,			// The journal's numbers, all on one page
 		SWAP,			// Swapping postcards with a friend nearby, by local wireless
+		WHATSNEW,		// What's New: what changed in each build
 		FADE_TO_MENU
 	};
 
@@ -87,6 +88,8 @@ private:
 	void updateSwap(bool accept, bool back);
 	void renderSwap(float alpha);
 	void renderStats(float alpha);
+	void openWhatsNew();
+	void renderWhatsNew(float alpha);
 	void createRobotnik();
 	void updateJournalAnimations(float timeElapsed);
 	void createIcons();
@@ -145,6 +148,16 @@ private:
 	DrawerTexture mStampEmpty;
 	DrawerTexture mJournalIcons[NUM_JOURNAL_ICONS];
 	bool mHasJournalIcons = false;
+
+	// What's New: its text in lines as they're shown (laid out when the page opens), and how far it's scrolled down
+	struct WhatsNewLine
+	{
+		std::string mText;
+		std::string mRightText;		// The date, next to a build
+		enum class Kind { BUILD, POINT, POINT_CONTINUED, GAP } mKind = Kind::POINT;
+	};
+	std::vector<WhatsNewLine> mWhatsNewLines;
+	int mWhatsNewScroll = 0;
 
 	// Sonic's move sprites for the Drop Dash and Super Peel-Out secrets (animated)
 	DrawerTexture mDropDashFrames[2];

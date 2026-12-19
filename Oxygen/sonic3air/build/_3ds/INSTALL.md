@@ -224,7 +224,8 @@ arenas, drawn from your own ROM (71 postcards in all). Select the album and pres
 you open the Journal, a welcome postcard drops in. Each card also brings a little **medal** next to the clock on the
 bottom screen, a **voucher** (10 Play Coins off your next purchase in the 3DS menu, used by itself) and a **bonus box**:
 open it in the Journal with a Fire, Lightning or Bubble Shield or 50 rings inside (just rings if you have a starting
-shield), and you get it at the start of your next act in a normal game. **Stats** shows your play time, days, Sonic's
+shield), and you get it at the start of your next act in a normal game. **What's New** (in the Journal) lists what changed in each build, newest first; after an update, the main menu points
+you there once. **Stats** shows your play time, days, Sonic's
 steps (running around in the game), Play Coins spent, achievements, screenshots and postcards on one page. It's all saved in `savedata/3ds_journal.txt`.
 
 **Swap Postcards** (in the Journal) trades copies of postcards with a friend nearby, by **local wireless** like Download

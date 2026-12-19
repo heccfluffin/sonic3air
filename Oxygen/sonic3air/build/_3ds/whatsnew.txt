@@ -1,0 +1,108 @@
+# What's New - shown in the game: 3DS menu -> Journal -> What's New. Newest first.
+# "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
+# "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
+
+## next | Dec 2026
+- What's New: this page! It lists what changed in each build, newest first. Find it in the 3DS menu's Journal.
+- After an update, the main menu says so once, with a pointer to this page.
+
+## b112 | Dec 19, 2026
+- Runs a lot faster: the New 3DS's second CPU core now draws the lower half of the screen, at the same time as the main core draws the upper half.
+- Background pixels hidden behind the foreground aren't drawn any more, and the screen isn't cleared just to be painted over.
+- Death Egg's widescreen background draws about 4 times faster.
+- The GPU copies each finished frame instead of the CPU.
+- A.I.R.'s background rewind recording is off, like on phones: about 3 MB more free memory.
+- Waiting for the next frame sleeps instead of keeping the CPU busy, which saves battery.
+- A benchmark mode for testing speed (see the install guide).
+
+## b111 | Nov 28, 2026
+- Bonus boxes can be bought with Play Coins (15 each, on the Shield tab), as often as you like.
+- New Challenge (10 Play Coins, on the Challenge tab) swaps one of today's challenges for another one.
+
+## b110 | Nov 27, 2026
+- Mecha Sonic leads the Egg Robos: when Red Eye sounds the alarm, he rolls in and chases you. Three hits beat him.
+- Swap Postcards with a friend nearby by local wireless, right from the Journal.
+- The mod patcher copies safely (nothing half-copied), shows its progress and accepts more mods.
+
+## b109 | Nov 26, 2026
+- Mods that come as .rar or .7z can be installed too, from GameBanana and over Wi-Fi.
+- GameBanana shows INSTALLED and UPDATE! on mods, and all their preview pictures.
+- Mods unpack faster on slow SD cards.
+
+## b108 | Nov 24, 2026
+- Red Eye watches over a fixed post in every act.
+
+## b106 | Nov 24, 2026
+- Browse GameBanana's Sonic 3 A.I.R. mods right in the Mods menu and install them with one press.
+
+## b105 | Nov 24, 2026
+- Fixed a crash when turning on some mods.
+
+## b104 | Nov 24, 2026
+- Install mods over Wi-Fi from your phone or PC: scan the QR code and pick a file.
+- The mod patcher comes as a Windows program, no Python needed.
+
+## b103 | Nov 24, 2026
+- Fixes for the Egg Robos, the shadow and some bosses; web links show as QR codes.
+
+## b102 | Nov 24, 2026
+- Red Eye, the Death Egg's eye, joins the Egg Robo patrols as a security camera.
+- No more freeze when leaving the options.
+
+## b101 | Nov 24, 2026
+- Egg Robo patrols (a setting on the Challenge tab): Sky Sanctuary's Egg Robos hunt you in other zones.
+
+## b100 | Nov 24, 2026
+- A new HOME Menu icon.
+
+## b99 | Nov 24, 2026
+- The Shadow Ambush: now and then your shadow turns up and chases you through the act.
+- "Outrun your shadow" daily challenges.
+
+## b98 | Nov 24, 2026
+- Robotnik's words appear letter by letter.
+- Pin a daily challenge to the main menu with A.
+
+## b95 - b97 | Nov 23, 2026
+- Doctor Robotnik's Daily Challenge: three new challenges every day, in the 3DS menu's Challenge tab.
+- The Robotnik medal levels up as you beat them, from bronze all the way to emerald.
+- Lots of kinds of challenges, and Robotnik laughing, stomping and sulking.
+
+## b94 | Nov 23, 2026
+- Each full stamp card also brings a voucher (10 Play Coins off) and a bonus box (a shield or 50 rings).
+- The Journal counts Sonic's steps.
+
+## b93 | Nov 22, 2026
+- Saving is safer: a cut-off write can't damage your saves any more.
+- L and R switch tabs in the menus.
+
+## b90 - b92 | Nov 21, 2026
+- Postcards: every full stamp card brings one for the Journal's album - zone views, funny scenes and bosses, drawn from your own ROM.
+- Medals for full stamp cards next to the clock on the bottom screen.
+
+## b85 - b89 | Nov 21, 2026
+- New bottom screen themes by heccfluffin: Casino Night, Collision Chaos, Metallic Madness and Sandopolis.
+
+## b84 | Nov 21, 2026
+- The Journal: a stamp card for each day you play.
+
+## b75 - b83 | Nov 21, 2026
+- A clock, the battery and a Time of Day theme on the bottom screen.
+- Night mode: warmer colors on both screens after dark.
+- Screenshots with L + R, and the notification light.
+
+## b74 | Nov 21, 2026
+- Saving happens in the background, so the game doesn't stop for slow SD cards.
+
+## b65 - b73 | Nov 19, 2026
+- The 3DS menu: spend Play Coins on bottom screen themes, secrets and a starting shield.
+- Your own pictures as bottom screen themes.
+
+## b64 | Nov 19, 2026
+- The bottom screen shows the controls, with buttons for a save state per save file.
+
+## b57 - b63 | Nov 18, 2026
+- A loading screen from the moment the game opens, and a faster start.
+
+## b24 - b56 | Nov 17, 2026
+- The first test builds: drawing with the 3DS's GPU, the install guide, the Universal-Updater store, the HOME Menu banner with its "Ringle" sound, and lots of fixes for real hardware.

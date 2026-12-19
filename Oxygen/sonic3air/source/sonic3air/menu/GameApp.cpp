@@ -37,6 +37,7 @@
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSBenchmark.h"
 	#include "oxygen/platform/3ds/N3DSBottomScreen.h"
+	#include "oxygen/platform/3ds/N3DSWhatsNew.h"
 	#include "oxygen/platform/3ds/N3DSFileWriter.h"
 	#include "oxygen/platform/3ds/N3DSNotificationLight.h"
 	#include "oxygen/platform/3ds/N3DSScreenshot.h"
@@ -94,6 +95,9 @@ void GameApp::initialize()
 	simulation.setRunning(false);
 
 #if defined(PLATFORM_3DS)
+	// Updated since the last start? (For the notice in the main menu)
+	n3ds::whatsnew::checkForUpdate();
+
 	// A benchmark run (benchmark.txt on the SD card): straight into its first act, the rest follows in "update"
 	if (n3ds::benchmark::load())
 	{

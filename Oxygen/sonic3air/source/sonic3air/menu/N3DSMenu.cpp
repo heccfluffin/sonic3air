@@ -32,6 +32,7 @@
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
+#include "oxygen/platform/3ds/N3DSWhatsNew.h"
 
 #include <3ds.h>
 #include <dirent.h>
@@ -60,6 +61,7 @@ namespace
 	static constexpr uint32 JOURNAL_STAMPS = 0x600;
 	static constexpr uint32 JOURNAL_POSTCARDS = 0x608;		// The postcard album, flipped through with left / right
 	static constexpr uint32 JOURNAL_STATS = 0x609;			// Opens the page with all the numbers above
+	static constexpr uint32 JOURNAL_WHATSNEW = 0x60d;		// Opens What's New
 	static constexpr uint32 JOURNAL_BONUS = 0x60a;			// Bonus box, with the gift to choose as options
 	static constexpr uint32 JOURNAL_VOUCHERS = 0x60b;
 	static constexpr uint32 JOURNAL_SWAP = 0x60c;			// Swapping postcards by local wireless; the options are which one to share
@@ -704,6 +706,7 @@ GameMenuBase::BaseState N3DSMenu::getBaseState() const
 		case State::CONFIRM:	  return BaseState::SHOW;
 		case State::POSTCARD:	  return BaseState::SHOW;
 		case State::STATS:		  return BaseState::SHOW;
+		case State::WHATSNEW:	  return BaseState::SHOW;
 		case State::SWAP:		  return BaseState::SHOW;
 		case State::FADE_TO_MENU: return BaseState::FADE_OUT;
 		default:				  return BaseState::INACTIVE;
@@ -1302,6 +1305,7 @@ void N3DSMenu::rebuildTabs()
 		}
 		entries.addEntry("Vouchers", JOURNAL_VOUCHERS);
 		entries.addEntry("Stats", JOURNAL_STATS);
+		entries.addEntry("What's New", JOURNAL_WHATSNEW);
 		entries.addEntry("Back", BACK);
 		entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
 	}
@@ -1496,6 +1500,31 @@ void N3DSMenu::update(float timeElapsed)
 	if (mState == State::SWAP)
 	{
 		updateSwap(accept, back);
+	}
+	else if (mState == State::WHATSNEW)
+	{
+		// Up / Down a line, L / R (or Left / Right) a page; any other button back to the journal
+		const int pageLines = 14;
+		int scroll = mWhatsNewScroll;
+		if (keys.Down.justPressedOrRepeat())
+			++scroll;
+		if (keys.Up.justPressedOrRepeat())
+			--scroll;
+		if (keys.R.justPressedOrRepeat() || keys.Right.justPressedOrRepeat())
+			scroll += pageLines;
+		if (keys.L.justPressedOrRepeat() || keys.Left.justPressedOrRepeat())
+			scroll -= pageLines;
+		scroll = clamp(scroll, 0, std::max((int)mWhatsNewLines.size() - pageLines - 2, 0));
+		if (scroll != mWhatsNewScroll)
+		{
+			mWhatsNewScroll = scroll;
+			playMenuSound(0x5b);
+		}
+		if (accept || back)
+		{
+			playMenuSound(0xad);
+			mState = State::SHOW;
+		}
 	}
 	else if (mState == State::STATS)
 	{
@@ -1766,6 +1795,12 @@ void N3DSMenu::onAccept()
 			mState = State::STATS;
 			return;
 		}
+		if (data == JOURNAL_WHATSNEW)
+		{
+			playMenuSound(0x63);
+			openWhatsNew();
+			return;
+		}
 		if (data == JOURNAL_VOUCHERS)
 		{
 			playMenuSound(0x5b);
@@ -2005,7 +2040,7 @@ void N3DSMenu::render()
 
 	int anchorX = 200;
 	float alpha = 1.0f;
-	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP)
+	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::WHATSNEW)
 	{
 		anchorX += roundToInt((1.0f - mVisibility) * 300.0f);
 		alpha = mVisibility;
@@ -2538,6 +2573,18 @@ void N3DSMenu::render()
 							iconAlpha = (nullptr != shared) ? 1.0f : 0.4f;
 							break;
 						}
+						case JOURNAL_WHATSNEW:
+						{
+							// This build, and the first thing that's new in it
+							String build(n3ds::whatsnew::getShortBuildName());
+							build.upperCase();
+							status = build.toStdString();
+							statusColor = n3ds::whatsnew::isUpdatedThisSession() ? Color(1.0f, 0.85f, 0.2f, tabAlpha) : Color(0.6f, 0.9f, 1.0f, tabAlpha);
+							const std::vector<n3ds::whatsnew::Entry>& whatsNew = n3ds::whatsnew::getEntries();
+							description = (whatsNew.empty() || whatsNew[0].mPoints.empty()) ? std::string("What changed in each build of the port.")
+										: whatsNew[0].mPoints[0];
+							break;
+						}
 						case JOURNAL_VOUCHERS:
 							status = (journal.mVouchers == 0) ? std::string("NONE YET") : (journal.mVouchers == 1) ? std::string("1 VOUCHER") : (formatNumber(journal.mVouchers) + " VOUCHERS");
 							statusColor = (journal.mVouchers > 0) ? Color(1.0f, 0.85f, 0.2f, tabAlpha) : Color(0.6f, 0.6f, 0.7f, tabAlpha);
@@ -2549,6 +2596,13 @@ void N3DSMenu::render()
 					drawer.drawRect(imageRect, Color(0.05f, 0.08f, 0.2f, tabAlpha));
 					if (nullptr != icon)
 						drawer.drawRect(Recti(imageRect.x + 16, imageRect.y + 8, 32, 32), *const_cast<DrawerTexture*>(icon), Color(1.0f, 1.0f, 1.0f, tabAlpha * iconAlpha));
+					if (entry.mData == JOURNAL_WHATSNEW)
+					{
+						// A "NEW" sign, with a sparkle when the game was just updated
+						drawer.printText(global::mSonicFontB, Recti(imageRect.x + 32, imageRect.y + 17, 0, 10), "NEW", 5, Color(1.0f, 0.85f, 0.2f, tabAlpha));
+						if (n3ds::whatsnew::isUpdatedThisSession())
+							drawSparkle(drawer, imageRect.x + 52, imageRect.y + 10, 3, Color(1.0f, 1.0f, 1.0f, tabAlpha * (0.5f + 0.5f * std::sin((float)FTX::getTime() * 6.0f))));
+					}
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_MEDAL)
 				{
@@ -3184,6 +3238,8 @@ void N3DSMenu::render()
 		renderPostcard(alpha);
 	else if (mState == State::STATS)
 		renderStats(alpha);
+	else if (mState == State::WHATSNEW)
+		renderWhatsNew(alpha);
 	else if (mState == State::SWAP)
 		renderSwap(alpha);
 
@@ -3553,6 +3609,86 @@ void N3DSMenu::renderStats(float alpha)
 	}
 
 	drawer.printText(global::mOxyfontSmall, Recti(box.x + box.width - 10, box.y + 8, 0, 10), "B: Back", 3, Color(1.0f, 1.0f, 1.0f, alpha));
+}
+
+void N3DSMenu::openWhatsNew()
+{
+	// Lay out the text once: a line per build (with its date), and its points wrapped to the page's width
+	mWhatsNewLines.clear();
+	const int textWidth = 352;
+	for (const n3ds::whatsnew::Entry& entry : n3ds::whatsnew::getEntries())
+	{
+		if (!mWhatsNewLines.empty())
+			mWhatsNewLines.push_back({ "", "", WhatsNewLine::Kind::GAP });
+		String build(entry.mBuild);
+		build.upperCase();
+		mWhatsNewLines.push_back({ build.toStdString(), entry.mDate, WhatsNewLine::Kind::BUILD });
+		for (const std::string& point : entry.mPoints)
+		{
+			std::vector<std::string_view> lines;
+			utils::splitTextIntoLines(lines, point, global::mOxyfontTiny, textWidth - 10);
+			for (size_t k = 0; k < lines.size(); ++k)
+				mWhatsNewLines.push_back({ std::string(lines[k]), "", (k == 0) ? WhatsNewLine::Kind::POINT : WhatsNewLine::Kind::POINT_CONTINUED });
+		}
+	}
+	mWhatsNewScroll = 0;
+	n3ds::whatsnew::dismissUpdateNotice();
+	mState = State::WHATSNEW;
+}
+
+void N3DSMenu::renderWhatsNew(float alpha)
+{
+	Drawer& drawer = EngineMain::instance().getDrawer();
+
+	// Darken everything, then a box with the text, scrolled
+	drawer.drawRect(Recti(0, 0, (int)mRect.width, (int)mRect.height), Color(0.0f, 0.0f, 0.0f, 0.6f * alpha));
+	const Recti box(8, 6, 384, 228);
+	drawer.drawRect(Recti(box.x - 2, box.y - 2, box.width + 4, box.height + 4), Color(0.6f, 0.8f, 1.0f, alpha));
+	drawer.drawRect(box, Color(0.02f, 0.1f, 0.35f, alpha));
+	drawer.printText(global::mSonicFontB, Recti(200, box.y + 8, 0, 10), "WHAT'S NEW", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+	drawer.printText(global::mOxyfontSmall, Recti(box.x + box.width - 10, box.y + 8, 0, 10), "B: Back", 3, Color(1.0f, 1.0f, 1.0f, alpha));
+
+	const Recti textArea(box.x + 12, box.y + 26, box.width - 24, box.height - 32);
+	drawer.pushScissor(textArea);
+	int py = textArea.y;
+	for (size_t k = (size_t)std::max(mWhatsNewScroll, 0); k < mWhatsNewLines.size() && py < textArea.y + textArea.height; ++k)
+	{
+		const WhatsNewLine& line = mWhatsNewLines[k];
+		switch (line.mKind)
+		{
+			case WhatsNewLine::Kind::BUILD:
+				drawer.drawRect(Recti(textArea.x, py + 12, textArea.width - 8, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
+				drawer.printText(global::mOxyfontSmall, Recti(textArea.x, py + 1, 0, 10), line.mText, 1, Color(1.0f, 0.85f, 0.2f, alpha));
+				drawer.printText(global::mOxyfontTiny, Recti(textArea.x + textArea.width - 8, py + 2, 0, 10), line.mRightText, 3, Color(0.7f, 0.75f, 0.85f, alpha));
+				py += 15;
+				break;
+			case WhatsNewLine::Kind::POINT:
+				drawSparkle(drawer, textArea.x + 3, py + 5, 1, Color(0.6f, 0.9f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontTiny, Recti(textArea.x + 10, py, 0, 10), line.mText, 1, Color(1.0f, 1.0f, 1.0f, alpha));
+				py += 11;
+				break;
+			case WhatsNewLine::Kind::POINT_CONTINUED:
+				drawer.printText(global::mOxyfontTiny, Recti(textArea.x + 10, py, 0, 10), line.mText, 1, Color(1.0f, 1.0f, 1.0f, alpha));
+				py += 11;
+				break;
+			case WhatsNewLine::Kind::GAP:
+				py += 6;
+				break;
+		}
+	}
+	drawer.popScissor();
+
+	// Scroll bar on the right, when there's more than fits
+	const int lines = (int)mWhatsNewLines.size();
+	if (lines > 16)
+	{
+		const int barHeight = textArea.height;
+		const int thumbHeight = std::max(12, barHeight * 16 / lines);
+		const int maxScroll = std::max(lines - 16, 1);
+		const int thumbY = textArea.y + (barHeight - thumbHeight) * std::min(mWhatsNewScroll, maxScroll) / maxScroll;
+		drawer.drawRect(Recti(textArea.x + textArea.width - 3, textArea.y, 3, barHeight), Color(0.2f, 0.3f, 0.5f, alpha));
+		drawer.drawRect(Recti(textArea.x + textArea.width - 3, thumbY, 3, thumbHeight), Color(0.6f, 0.9f, 1.0f, alpha));
+	}
 }
 
 void N3DSMenu::renderConfirmation(float alpha)

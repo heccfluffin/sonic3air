@@ -19,6 +19,7 @@
 
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
+	#include "oxygen/platform/3ds/N3DSWhatsNew.h"
 	#include "oxygen/platform/3ds/N3DSShop.h"
 #endif
 #include "oxygen/application/Application.h"
@@ -318,6 +319,21 @@ void MainMenu::render()
 	}
 
 #if defined(PLATFORM_3DS)
+	// Just updated: a little note in the water on the left (above the pinned challenge, if there is one), until What's New was opened
+	if (n3ds::whatsnew::isUpdatedThisSession())
+	{
+		const n3ds::challenges::Data& challenges = n3ds::challenges::get();
+		const bool pinnedCard = (challenges.mPinned >= 0 && challenges.mPinned < challenges.mCount && !challenges.mChallenges[challenges.mPinned].mDone);
+		const float alpha = mVisibility;
+		const Recti card(6 - roundToInt((1.0f - mVisibility) * 200.0f), pinnedCard ? 148 : 199, 174, 28);
+		drawer.drawRect(Recti(card.x - 1, card.y - 1, card.width + 2, card.height + 2), Color(1.0f, 0.85f, 0.2f, alpha));
+		drawer.drawRect(card, Color(0.02f, 0.1f, 0.35f, alpha * 0.9f));
+		String build(n3ds::whatsnew::getShortBuildName());
+		build.upperCase();
+		drawer.printText(global::mOxyfontTiny, Recti(card.x + 5, card.y + 3, 0, 10), "UPDATED TO " + build.toStdString() + "!", 1, Color(1.0f, 0.85f, 0.2f, alpha));
+		drawer.printText(global::mOxyfontTiny, Recti(card.x + 5, card.y + 15, 0, 10), "See What's New: 3DS menu, Journal", 1, Color(1.0f, 1.0f, 1.0f, alpha));
+	}
+
 	// The daily challenge pinned in the 3DS menu: a little card down in the water on the left, under the island
 	{
 		const n3ds::challenges::Data& challenges = n3ds::challenges::get();
