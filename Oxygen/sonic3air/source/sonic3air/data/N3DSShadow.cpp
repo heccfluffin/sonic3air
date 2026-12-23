@@ -13,6 +13,7 @@
 #include "sonic3air/data/N3DSShadow.h"
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSBossFight.h"
+#include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/helper/GameUtils.h"
 
@@ -247,6 +248,8 @@ namespace n3ds
 				// Only while the character is in their normal state and not held by an object (like a tube or a cannon)
 				if (emulatorInterface.readMemory8(0xffffb005) != 0x02 || emulatorInterface.readMemory8(0xffffb02e) != 0)	// char.base_state, char.control_flags
 					return;
+				if (n3ds::fairplay::isInLoop())
+					return;
 
 				// Attacking him knocks him back: invincible or super, or Sonic's insta-shield or shield move, or Knuckles' glide
 				// (each of these sets "char.double_jump_state" to 1 while it's going on; Tails' flight too, but that can't hit)
@@ -338,13 +341,14 @@ namespace n3ds
 			const bool bossFight = n3ds::isBossFight();
 			if (bossFight && newFrame && !cutscene && gBossFrames < 120)
 				++gBossFrames;
-			if (bossFight || gBossFrames >= 120)
+			const bool dying = (emulatorInterface.readMemory8(0xffffb005) >= 0x06);		// char.base_state: nobody left to follow
+			if (bossFight || gBossFrames >= 120 || dying)
 			{
 				if (newFrame && gFade > 0)
 					gFade = std::max(gFade - 2, 0);
 				if (gFade > 0)
 					draw(emulatorInterface);
-				else if (!bossFight && gRecorded > 0)
+				else if (!bossFight && !dying && gRecorded > 0)
 					RMX_LOG_INFO("Shadow: gone, the boss is beaten");
 				if (gFade == 0)
 					gRecorded = 0;
@@ -368,7 +372,9 @@ namespace n3ds
 				gWaitingForMove = false;
 				RMX_LOG_INFO("Shadow: follows from " << gStartX << "," << gStartY << " (frame " << frameNumber << ")");
 			}
-			if (newFrame && !cutscene)
+			// The twins in the Doom challenge wait as well where the act makes the character wait
+			const bool waiting = n3ds::chaosmode::wantsTwins() && n3ds::fairplay::isWaiting();
+			if (newFrame && !cutscene && !waiting)
 			{
 				record(emulatorInterface);
 				if (gDelay < gTargetDelay)
@@ -442,6 +448,10 @@ namespace n3ds
 			{
 				const int speed = std::abs((int)(int16)emulatorInterface.readMemory16(0xffffb018));		// char.velocity.x
 				emulatorInterface.writeMemory16(0xffffb018, (uint16)(int16)(gPendingFromRight ? -speed : speed));
+
+				// Two of them right behind each other: they step back after a hit, so there's a chance to get the rings back
+				if (n3ds::chaosmode::wantsTwins())
+					gTargetDelay = std::min(gDelay + KNOCK_BACK_FRAMES, MAX_DELAY);
 			}
 		}
 

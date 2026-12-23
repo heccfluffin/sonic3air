@@ -993,6 +993,26 @@ namespace n3ds
 			return text;
 		}
 
+		float getProgressShare(const Challenge& challenge)
+		{
+			uint32_t target = challenge.mTarget;
+			switch (challenge.mType)
+			{
+				case Type::RINGS_IN_ZONE:
+				case Type::RINGS_AT_ONCE:
+				case Type::SONIC_STEPS:
+				case Type::BADNIKS:
+				case Type::MONITORS:
+				case Type::BALLOONS:
+				case Type::LIGHT_SWITCHES:
+				case Type::SCORE_IN_ACT:	break;
+				case Type::MOVES:			target = getMoveCount(challenge);	break;
+				case Type::ALL_SHIELDS:		target = 3;							break;
+				default:					return -1.0f;
+			}
+			return (target == 0) ? -1.0f : std::min((float)challenge.mProgress / (float)target, 1.0f);
+		}
+
 		const char* getTaunt(int index, bool beaten, uint32_t date)
 		{
 			static const char* const BEATEN[] =

@@ -269,8 +269,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
 - **Team Challenge** (optional): three big goals for you and a friend, just for today, like 150 badniks or 8,000 of
   Sonic's steps. Both of you press A on it at about the same time to team up over local wireless (no Internet needed),
   then each plays on their own, in a normal game or Act Select: what you both do counts together. Meet there again to
-  share your progress. Each of you has to do at least a quarter of a goal. A goal gives both of you 50 XP and a voucher,
-  and all three another 50 XP and a **bonus box**. You can be in one team a day; at midnight it's over, reached or not,
+  share your progress. Each of you has to do at least a quarter of a goal. A goal gives both of you 100 XP and a voucher,
+  and all three another 200 XP and a **bonus box**. You can be in one team a day; at midnight it's over, reached or not,
   so meet before that. Both consoles need the right date.
 - **Pinning:** press A on a challenge to pin it. It then shows on the main menu (bottom left) with your progress, until
   it's beaten. The notification light glows red when you beat one.
@@ -299,7 +299,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   In Super and Doom challenges, giant rings give 25 rings instead of leading to a special stage. With 100 rings, you can
   go Super (the usual button in the air); there's no Hyper form.
 - **Chaos Emeralds:** another way to go Super, without the Blue Spheres. Every Chaos Challenge you beat brings a Chaos
-  Emerald, a Super one two and a Doom one all seven (wins from before count too). With seven, choose one of your Data
+  Emerald, a Super one two (wins from before count too). With seven, choose one of your Data
   Select saves with Left / Right on the card and press A: it gets all the Chaos Emeralds it's missing, and everything else
   in it stays as it is. The next seven can go into another save. Super Emeralds still have to be earned in the game.
 - **Holidays:** on some days, the Chaos Challenge is a party, with a rule that's only there on that day:
@@ -327,7 +327,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   |---|---|
   | **Mecha Hunt**: Mecha Sonic drops in, again and again | Jump or roll into him, three times |
   | **Evil Twins**: two clones follow your every step | Keep moving, and don't run back into them |
-  | **Death Ray**: a red line aims at you, locks and fires | Get away from the line once it blinks |
+  | **Death Ray**: Red Eye hovers in, aims a red line at you, locks and fires | Get away from the line once it blinks |
   | **Meteor Shower**: from the sky, or rocks from the ceiling | Watch for the marks; jumping or rolling smashes them |
   | **Shy Ghosts**: up to three, from both sides | Look at them: they only come closer behind your back |
   | **Earthquakes**: three shocks | JUMP! On the ground they trip you and cost 10 rings |

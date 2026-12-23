@@ -77,7 +77,7 @@ namespace n3ds
 		static const int DOOM_EVERY_DAYS = 30;
 		static const uint32_t DOOM_REWARD_XP = 666;
 		static const uint32_t DOOM_REWARD_VOUCHERS = 6;
-		static const uint32_t DOOM_REWARD_EMERALDS = 7;		// The full set
+		static const uint32_t DOOM_REWARD_EMERALDS = 1;
 		static const uint32_t EMERALD_SET = 7;
 		static const uint32_t HOLIDAY_REWARD_XP = 500;		// It's a holiday! Easier than a Super challenge, and it brings more
 		static const uint32_t HOLIDAY_REWARD_VOUCHERS = 5;

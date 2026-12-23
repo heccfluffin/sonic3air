@@ -113,6 +113,9 @@ namespace n3ds
 		uint64_t getTime();			// The time "mLastSeen" is in
 		bool isOnAir();
 		bool isUnavailable();		// Wireless is off, or doesn't work
+		std::string getProblem();	// Why, for the player to read
+		bool isWirelessOff();		// Switched off in the HOME Menu (or with the switch)
+		std::string describeProblem(uint32_t result);	// The same for a failed call of the wireless service
 
 		// Whoever else needs local wireless (from their own thread) holds one of these: waits until this is off the air
 		struct WirelessHold

@@ -217,6 +217,7 @@ namespace n3ds
 			std::atomic<bool> gThreadRunning(false);
 			std::atomic<bool> gRadioOn(false);
 			std::atomic<bool> gUnavailable(false);
+			std::atomic<uint32_t> gLastResult(0);		// Of what failed last
 			std::atomic<int> gHolds(0);
 			aptHookCookie gAptHookCookie;
 
@@ -281,6 +282,7 @@ namespace n3ds
 				if (R_FAILED(result))
 				{
 					RMX_LOG_INFO("Friends: creating a network failed with " << rmx::hexString(result, 8));
+					gLastResult = (uint32_t)result;
 					return false;
 				}
 				// For a random time, so two consoles don't keep telling and listening in step
@@ -347,11 +349,12 @@ namespace n3ds
 					}
 					else
 					{
-						RMX_LOG_INFO("Friends: udsInit failed with " << rmx::hexString(result, 8));
+						RMX_LOG_INFO("Friends: udsInit failed with " << rmx::hexString(result, 8) << ", network state " << (int)OS_SharedConfig->network_state);
+						gLastResult = (uint32_t)result;
 					}
 					gUnavailable = !okay;
 					if (!okay)
-						retryAt = getTime() + 10 * 1000;
+						retryAt = getTime() + (isWirelessOff() ? 2 : 10) * 1000;		// Soon after it's switched on
 					gRadioOn = false;
 				}
 				free(scanBuffer);
@@ -473,6 +476,23 @@ namespace n3ds
 		bool isUnavailable()
 		{
 			return gUnavailable;
+		}
+
+		bool isWirelessOff()
+		{
+			return (OS_SharedConfig->network_state == 7);		// What the HOME Menu shows
+		}
+
+		std::string describeProblem(uint32_t result)
+		{
+			if (isWirelessOff())
+				return "Wireless communication is turned off. Turn it on in the HOME Menu: the settings icon at the top left.";
+			return "Local wireless isn't working right now (error " + rmx::hexString(result, 8, "") + "). Is wireless communication turned on?";
+		}
+
+		std::string getProblem()
+		{
+			return describeProblem(gLastResult);
 		}
 
 		WirelessHold::WirelessHold()

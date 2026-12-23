@@ -30,6 +30,12 @@ namespace n3ds
 
 		bool isMechaThere();		// Mecha Sonic
 
+		// Red Eye for others to use: "prepare" sets up one of its sprites and returns false once they're all there. "drawRedEyeAt" is on
+		// the screen, with its middle there; it looks at something "lookX" pixels to its right, and its laser starts at the nozzle.
+		static const int RED_EYE_NOZZLE = 28;		// This far below its middle
+		bool prepareRedEye();
+		void drawRedEyeAt(int x, int y, int lookX, int age, bool angry, bool charging);
+
 		// A sprite out of the ROM, from its art (compressed, or uncompressed and loaded a few patterns at a time) and its mappings;
 		// it needs a palette override to be drawn
 		uint64 createKosinskiSprite(uint32 artAddress, uint32 mappingsAddress, int frame);

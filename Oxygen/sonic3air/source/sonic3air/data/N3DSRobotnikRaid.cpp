@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSRobotnikRaid.h"
+#include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 
@@ -210,8 +211,8 @@ namespace n3ds
 
 			bool isCharacterFree()
 			{
-				// In the normal state and not held by an object (like a tube or a cannon)
-				return emu().readMemory8(0xffffb005) == 0x02 && emu().readMemory8(0xffffb02e) == 0;
+				// In the normal state and not held by an object (like a tube or a cannon), nor in a loop
+				return emu().readMemory8(0xffffb005) == 0x02 && emu().readMemory8(0xffffb02e) == 0 && !fairplay::isInLoop();
 			}
 
 			bool isUnbeatable()

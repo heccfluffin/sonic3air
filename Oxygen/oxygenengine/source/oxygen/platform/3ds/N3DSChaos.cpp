@@ -468,7 +468,7 @@ namespace n3ds
 				case Modifier::LIGHTS_OUT:		return "Bring your own light";
 				case Modifier::MECHA_HUNT:		return "Beat Mecha Sonic. He'll be back";
 				case Modifier::EVIL_TWINS:		return "Two clones on your trail";
-				case Modifier::DEATH_RAY:		return "Red line? Get out of there";
+				case Modifier::DEATH_RAY:		return "Red Eye takes aim. Dodge the beam";
 				case Modifier::METEORS:			return "Watch the sky, smash the rocks";
 				case Modifier::GHOSTS:			return "They only move while you look away";
 				case Modifier::QUAKES:			return "Rumbling? Jump!";

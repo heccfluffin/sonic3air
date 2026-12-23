@@ -447,7 +447,7 @@ namespace n3ds
 				else if (chaos::beat(gToday.mDate))
 				{
 					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, "Doom beaten",
-														   String(0, "+%u XP, %u Robotnik vouchers and all 7 Chaos Emeralds! Even Robotnik is impressed.", (unsigned)gToday.getXp(), (unsigned)gToday.getVouchers()).toStdString());
+														   String(0, "+%u XP, %u Robotnik vouchers and a Chaos Emerald! Even Robotnik is impressed.", (unsigned)gToday.getXp(), (unsigned)gToday.getVouchers()).toStdString());
 				}
 				gEscaped = 9 * 60;
 				gOfferFrames = OFFER_FRAMES;
@@ -591,6 +591,8 @@ namespace n3ds
 			if ((int8)emulatorInterface.readMemory8(0xfffff711) == 0)		// global.level_started: the level gets loaded again
 			{
 				robotnikraid::clear();
+				doom::clear();
+				festival::clear();
 				if (emulatorInterface.readMemory8(0xffffff97) == 0)		// global.in_extra_stage
 					gNewTry = true;		// Restarted from the pause menu; coming back from a bonus stage goes on with the same try
 
@@ -639,7 +641,12 @@ namespace n3ds
 				return;
 			if (baseState >= 0x06)
 			{
-				gNewTry = true;		// Lost a life
+				gNewTry = true;		// Lost a life: nobody left to go after, so off they all go
+				if (doom::isRunning())
+					doom::updateWhileDying();
+				festival::update(true);
+				if (has(Modifier::ROBOTNIK))
+					robotnikraid::update(true);
 				return;
 			}
 			if (gNewTry)

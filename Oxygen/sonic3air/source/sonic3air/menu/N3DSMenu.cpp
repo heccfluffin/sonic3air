@@ -3604,7 +3604,7 @@ void N3DSMenu::render()
 					{
 						status = String(0, "%d / %d", (int)count, (int)n3ds::chaos::EMERALD_SET).toStdString();
 						statusColor = Color(0.6f, 0.9f, 1.0f, tabAlpha);
-						description = "Another way to go Super: every Chaos Challenge you beat brings one, a Super one two, DOOM all seven. Then put them into one of your saves.";
+						description = "Another way to go Super: every Chaos Challenge you beat brings one, a Super one two. Then put all seven into one of your saves.";
 					}
 					else
 					{
@@ -3767,9 +3767,9 @@ void N3DSMenu::render()
 					else if (entry.mData == FRIENDS_NONE)
 					{
 						const bool unavailable = n3ds::friends::isUnavailable();
-						status = unavailable ? "NO WIRELESS" : std::string((size_t)std::fmod(FTX::getTime() * 2.0, 4.0), '.');
+						status = unavailable ? (n3ds::friends::isWirelessOff() ? "WIRELESS OFF" : "NO WIRELESS") : std::string((size_t)std::fmod(FTX::getTime() * 2.0, 4.0), '.');
 						statusColor = unavailable ? Color(1.0f, 0.5f, 0.4f, tabAlpha) : Color(0.4f, 1.0f, 1.0f, tabAlpha);
-						description = unavailable ? "Local wireless isn't working right now. Is wireless communication turned on?"
+						description = unavailable ? n3ds::friends::getProblem()
 												  : "Friends show up here if they have this page open, too, or are visible while playing. Local wireless, no Internet.";
 					}
 					else if (index < mFriends.size())

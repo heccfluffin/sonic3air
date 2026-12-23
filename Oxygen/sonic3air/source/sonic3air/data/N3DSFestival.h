@@ -25,6 +25,7 @@ namespace n3ds
 		bool isRunning();
 
 		void beginTry();						// A new life
+		void clear();							// All of it gone at once, e.g. while the act gets loaded again
 		void update(bool paused);				// Before each new frame of the game, while the character is alive (some things run the game's own scripts); paused in boss fights and cutscenes
 		void draw();							// After each frame of the game
 

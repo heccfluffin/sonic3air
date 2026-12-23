@@ -24,8 +24,8 @@ namespace n3ds
 	namespace team
 	{
 		static const int NUM_GOALS = 3;
-		static const uint32_t GOAL_XP = 50;			// For each goal, with a voucher (a hard daily challenge gives 30 XP)
-		static const uint32_t ALL_GOALS_XP = 50;	// For all three on top, with a bonus box
+		static const uint32_t GOAL_XP = 100;			// For each goal, with a voucher (as much as for the Chaos Challenge)
+		static const uint32_t ALL_GOALS_XP = 200;	// For all three on top, with a bonus box
 
 		enum class GoalType : uint8_t
 		{

@@ -160,6 +160,7 @@ namespace n3ds
 		// Texts
 		std::string describe(const Challenge& challenge);			// Like "Collect 50 rings in Hydrocity"
 		std::string describeProgress(const Challenge& challenge);	// Like "32 / 50", "Best: 3:12", or empty
+		float getProgressShare(const Challenge& challenge);			// From 0 to 1; -1 if it's not something to be counted (like a time)
 		const char* getTaunt(int index, bool beaten, uint32_t date);	// Robotnik's words for it
 		const char* getZoneName(uint8_t zone);
 		int getXpFor(int index);		// 10, 20, 30, 40 or 50

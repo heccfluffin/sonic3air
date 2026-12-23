@@ -330,7 +330,7 @@ namespace n3ds
 				if (R_FAILED(result))
 				{
 					RMX_LOG_INFO("Nearby: udsInit failed with " << rmx::hexString(result, 8));
-					finish(false, "Local wireless isn't available. Is wireless communication turned on?");
+					finish(false, friends::describeProblem((uint32_t)result));
 					return;
 				}
 

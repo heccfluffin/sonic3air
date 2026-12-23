@@ -38,6 +38,8 @@ namespace n3ds
 		void beginTry();						// A new life
 		Result update(bool bossFight);			// Before each new frame of the game, while the character is alive (hits run the game's own scripts)
 		void updateAlways();					// The same, also while losing a life: only what's on the screen
+		void updateWhileDying();				// Instead of "update": all that's still around goes away
+		void clear();							// At once, e.g. while the act gets loaded again
 		void onActCompleted();					// It all calms down; it's not over yet
 		void onSuperReady();					// Enough rings to go super
 		void draw();							// After each frame of the game

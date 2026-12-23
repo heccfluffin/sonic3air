@@ -741,7 +741,7 @@ namespace
 		frame.mZone = 1;
 		frame.mRings = 49;
 		onFrame(frame);
-		check(!data.mChallenges[0].mDone && describeProgress(data.mChallenges[0]) == "49 / 50 rings", "49 rings in Hydrocity: not yet (" + describeProgress(data.mChallenges[0]) + ")");
+		check(!data.mChallenges[0].mDone && describeProgress(data.mChallenges[0]) == "49 / 50 rings" && std::abs(getProgressShare(data.mChallenges[0]) - 0.98f) < 0.001f, "49 rings in Hydrocity: not yet (" + describeProgress(data.mChallenges[0]) + ")");
 		frame.mRings = 50;
 		onFrame(frame);
 		check(data.mChallenges[0].mDone && data.mXp == 50 && getLevel(data.mXp) == 2, "50 rings: beaten, 10 XP, medal level 2 (at 50 XP)");
@@ -752,7 +752,7 @@ namespace
 		setPinned(1);
 		check(data.mPinned == 1, "pinning Angel Island 1 in under 2:30");
 		actDone(0, 0, 10, 160, false);
-		check(!data.mChallenges[1].mDone && describeProgress(data.mChallenges[1]) == "Best: 2:40", "Angel Island 1 in 2:40 is too slow");
+		check(!data.mChallenges[1].mDone && describeProgress(data.mChallenges[1]) == "Best: 2:40" && getProgressShare(data.mChallenges[1]) < 0.0f, "Angel Island 1 in 2:40 is too slow");
 		actDone(0, 1, 10, 100, false);
 		check(!data.mChallenges[1].mDone, "... and act 2 doesn't count");
 		actDone(0, 0, 10, 140, false);
@@ -1660,7 +1660,7 @@ namespace
 			fake::setTime(2027, 1, 28, 0, 3);
 			check(!chaos::get().mIsDoom && !chaos::get().mEscaping, "the next day is a usual one");
 			check(chaos::beat(doom.mDate) && challenges::get().mXp == xpBefore + chaos::DOOM_REWARD_XP && journal::get().mVouchers >= vouchersBefore + chaos::DOOM_REWARD_VOUCHERS, "escaped after midnight: 666 XP and six vouchers all the same");
-			check(chaos::get().mEmeralds == 7 && chaos::takeEmeraldSet() && chaos::get().mEmeralds == 0 && !chaos::takeEmeraldSet(), "... and all seven Chaos Emeralds, to be put into a save once");
+			check(chaos::get().mEmeralds == 1 && !chaos::takeEmeraldSet(), "... and one Chaos Emerald, not enough for a save yet");
 		}
 
 		// Beating a Super challenge brings more
@@ -1695,7 +1695,8 @@ namespace
 		check(chaos::beat(second.mDate) && chaos::get().mStreak == 2 && !chaos::get().mBeaten, "started before midnight, beaten after it: counts for the day before, today's is still open");
 		fake::setTime(2026, 12, 28, 9, 0);
 		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 5, "after a day left out, the streak starts over; the total goes on");
-		check(chaos::get().mEmeralds == 9, "a Super challenge brings two Chaos Emeralds, a holiday one three, the usual ones one each");
+		check(chaos::get().mEmeralds == 10, "a Super challenge brings two Chaos Emeralds, a holiday one three, the usual ones and Doom one each");
+		check(chaos::takeEmeraldSet() && chaos::get().mEmeralds == 3 && !chaos::takeEmeraldSet(), "seven of them can be put into a save, once");
 		filewriter::waitUntilDone();
 	}
 

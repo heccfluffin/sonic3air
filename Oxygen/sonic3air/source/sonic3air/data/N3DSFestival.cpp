@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSFestival.h"
+#include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/Game.h"
@@ -369,7 +370,7 @@ namespace n3ds
 
 			void hurt(bool fromRight, const char* what)
 			{
-				if (!gWorld.mFree || gWorld.mUnbeatable)
+				if (!gWorld.mFree || gWorld.mUnbeatable || fairplay::isInLoop())
 					return;
 				RMX_LOG_INFO("Festival: hurt by " << what);
 				robotnikraid::hurtCharacter(fromRight);
@@ -1042,10 +1043,15 @@ namespace n3ds
 			gNextBad = 200;
 			gSpawned = 0;
 			gChiliDogs = 0;
+			clear();
+			gSanta.mTimer = 10;
+		}
+
+		void clear()
+		{
 			for (Thing& thing : gThings)
 				thing.mActive = false;
 			gSanta = Santa();
-			gSanta.mTimer = 10;
 		}
 
 		void update(bool paused)

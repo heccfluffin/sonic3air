@@ -13,6 +13,7 @@
 #include "sonic3air/data/N3DSDoom.h"
 #include "sonic3air/data/N3DSEggRobos.h"
 #include "sonic3air/data/N3DSEscapeZone.h"
+#include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/SharedResources.h"
@@ -65,6 +66,7 @@ namespace n3ds
 			const int RAY_FIRE_FRAMES = 34;
 			const int RAY_SHOTS = 3;
 			const int RAY_WIDTH = 60;
+			const float RED_EYE_Y = 32.0f;			// Where on the screen Red Eye hovers, who fires it
 			const int METEOR_FRAMES = 6 * 60;
 			const int GHOST_FRAMES = 11 * 60;
 			const int QUAKE_SHOCKS = 3;
@@ -181,6 +183,15 @@ namespace n3ds
 				bool mLeading = false;			// Aims at where the character is going
 			};
 
+			// Red Eye, the Death Egg's first boss: hovers at the top of the screen, right where the death ray comes from
+			struct RedEye
+			{
+				bool mActive = false;
+				float mX = 0.0f;				// In the act...
+				float mY = 0.0f;				// ...and on the screen
+				int mAge = 0;
+			};
+
 			struct Taxman
 			{
 				bool mActive = false;
@@ -220,6 +231,7 @@ namespace n3ds
 			Rock gRocks[MAX_ROCKS];
 			Ghost gGhosts[MAX_GHOSTS];
 			Ray gRay;
+			RedEye gRedEye;
 			Taxman gTaxman;
 			int gGlitchCount = 0;
 			bool gFlipX = false;
@@ -320,7 +332,7 @@ namespace n3ds
 
 			bool hurt(bool fromRight, const char* what)
 			{
-				if (!gWorld.mFree || gWorld.mUnbeatable)
+				if (!gWorld.mFree || gWorld.mUnbeatable || fairplay::isInLoop())
 					return false;
 				RMX_LOG_INFO("Doom: hit by " << what);
 				robotnikraid::hurtCharacter(fromRight);
@@ -387,7 +399,8 @@ namespace n3ds
 					gGhostKeys[gSpritesReady - NUM_ROCK_SPRITES] = eggrobos::createDplcSprite(0x16b4bc, 0x08f6dc, 0x1872b6, gSpritesReady - NUM_ROCK_SPRITES);
 				else
 				{
-					robotnikraid::prepareRobotnik();
+					if (!eggrobos::prepareRedEye())
+						robotnikraid::prepareRobotnik();
 					return;
 				}
 				++gSpritesReady;
@@ -545,7 +558,7 @@ namespace n3ds
 					if (firing < RAY_FIRE_FRAMES - 6)
 					{
 						shake(2.5f);
-						if (std::abs(dx) < RAY_WIDTH / 2 - 2)
+						if (std::abs(dx) < RAY_WIDTH / 2 - 2 && (float)(gWorld.mY - gWorld.mCameraY) > gRedEye.mY + (float)eggrobos::RED_EYE_NOZZLE)
 							hurt(dx > 0, "the death ray");
 					}
 					if (firing >= RAY_FIRE_FRAMES)
@@ -563,6 +576,29 @@ namespace n3ds
 						}
 					}
 				}
+			}
+
+			// Comes with the ray, stays above it, and flies off afterwards
+			void updateRedEye()
+			{
+				if (gRay.mActive)
+				{
+					if (!gRedEye.mActive)
+					{
+						gRedEye = RedEye();
+						gRedEye.mActive = true;
+						gRedEye.mY = -40.0f;
+					}
+					gRedEye.mX = gRay.mX;
+					const float bob = (gRay.mTimer < RAY_AIM_FRAMES) ? 3.0f * std::sin((float)gRedEye.mAge * 0.08f) : 0.0f;
+					gRedEye.mY += clamp((RED_EYE_Y + bob - gRedEye.mY) * 0.15f, -4.0f, 4.0f);
+				}
+				else if (gRedEye.mActive)
+				{
+					gRedEye.mY -= 2.5f;
+					gRedEye.mActive = (gRedEye.mY > -40.0f);
+				}
+				++gRedEye.mAge;
 			}
 
 			bool updateDeathRay()
@@ -681,7 +717,7 @@ namespace n3ds
 				{
 					playSound(SFX_CRASH);
 					shake(6.0f);
-					if (gWorld.mFree && !gWorld.mInAir && !gWorld.mUnbeatable)
+					if (gWorld.mFree && !gWorld.mInAir && !gWorld.mUnbeatable && !fairplay::isInLoop())
 						trip();
 					dropRockNearCharacter(false);
 					dropRockNearCharacter(false);
@@ -798,6 +834,9 @@ namespace n3ds
 				gDeckSize = 0;
 				for (int k = 0; k < NUM_ATTACKS; ++k)
 				{
+					// Sandopolis' second act has ghosts of its own, that's enough of them
+					if ((Attack)k == Attack::GHOSTS && emu().readMemory16(0xfffffe10) == 0x0801)
+						continue;
 					if (gToday.has((Modifier)((int)Modifier::DEATH_RAY + k)))
 						gDeck[gDeckSize++] = (Attack)k;
 				}
@@ -840,6 +879,7 @@ namespace n3ds
 			{
 				endGlitch();
 				gRay = Ray();
+				gRedEye = RedEye();
 				gTaxman = Taxman();
 				for (Ghost& ghost : gGhosts)
 					ghost.mActive = false;
@@ -875,7 +915,7 @@ namespace n3ds
 						--gPause;
 						return;
 					}
-					if (!gWorld.mFree || gDeckSize == 0)
+					if (!gWorld.mFree || gDeckSize == 0 || fairplay::isWaiting())
 						return;
 					if (gDeckPosition >= gDeckSize)
 						shuffleDeck();
@@ -1195,28 +1235,30 @@ namespace n3ds
 
 			void drawWorldParts(int width, int height, int pictureTop)
 			{
-				// The death ray: a thin line first, blinking when it's locked, and then the beam
+				// The death ray, out of Red Eye's nozzle: a thin line first, blinking when it's locked, and then the beam
 				if (gRay.mActive)
 				{
 					const float x = std::floor(gRay.mX) - (float)gWorld.mCameraX;
 					const int locked = gRay.mTimer - RAY_AIM_FRAMES;
 					const int firing = locked - getRayLockFrames();
+					const float top = std::max((float)pictureTop + std::floor(gRedEye.mY) + (float)eggrobos::RED_EYE_NOZZLE, 0.0f);
+					const float length = (float)height - top;
 					if (firing >= 0)
 					{
 						const float open = saturate(std::min((float)(firing + 1) / 5.0f, (float)(RAY_FIRE_FRAMES - firing) / 10.0f));
 						const float beamWidth = (float)RAY_WIDTH * (0.3f + 0.9f * open) + (float)((gAnimation & 1) * 4);
-						addPart(BEAM_RECT, x - beamWidth * 0.5f, 0.0f, beamWidth, (float)height, open, true);
-						addPart(BEAM_RECT, x - beamWidth * 0.9f, 0.0f, beamWidth * 1.8f, (float)height, open * 0.45f, true);
+						addPart(BEAM_RECT, x - beamWidth * 0.5f, top, beamWidth, length, open, true);
+						addPart(BEAM_RECT, x - beamWidth * 0.9f, top, beamWidth * 1.8f, length, open * 0.45f, true);
 					}
 					else if (locked >= 0)
 					{
 						const float strength = ((locked / 5) & 1) ? 0.95f : 0.45f;
-						addPart(RED_RECT, x - (float)RAY_WIDTH * 0.5f, 0.0f, (float)RAY_WIDTH, (float)height, 0.22f, true);
-						addPart(RED_RECT, x - 1.0f, 0.0f, 3.0f, (float)height, strength, true);
+						addPart(RED_RECT, x - (float)RAY_WIDTH * 0.5f, top, (float)RAY_WIDTH, length, 0.22f, true);
+						addPart(RED_RECT, x - 1.0f, top, 3.0f, length, strength, true);
 					}
 					else
 					{
-						addPart(RED_RECT, x, 0.0f, 1.0f, (float)height, 0.75f * saturate((float)gRay.mTimer / 20.0f), true);
+						addPart(RED_RECT, x, top, 1.0f, length, 0.75f * saturate((float)gRay.mTimer / 20.0f), true);
 					}
 				}
 
@@ -1348,7 +1390,11 @@ namespace n3ds
 			if (gEscapedFrames > 0)
 				return Result::NONE;
 			if (gEscape)
-				return updateEscape();
+			{
+				const Result result = updateEscape();
+				updateRedEye();
+				return result;
+			}
 			if (gActBeaten)
 			{
 				calmDown();
@@ -1364,7 +1410,24 @@ namespace n3ds
 			else if (gFrames >= (gShortIntro ? SHORT_ATTACKS_FRAME : ATTACKS_FRAME))
 				updateAttacks();
 			updateRocks();
+			updateRedEye();
 			return Result::NONE;
+		}
+
+		void updateWhileDying()
+		{
+			if (!gRunning || gEscapedFrames > 0)
+				return;
+			readWorld();
+			calmDown();
+			updateRocks();
+			updateRedEye();
+		}
+
+		void clear()
+		{
+			if (gRunning)
+				clearAttacks();
 		}
 
 		void updateAlways()
@@ -1435,6 +1498,12 @@ namespace n3ds
 			}
 			spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
 
+			if (gRedEye.mActive)
+			{
+				const int locked = gRay.mTimer - RAY_AIM_FRAMES;
+				const bool angry = (gRay.mActive && locked >= 0);
+				eggrobos::drawRedEyeAt(roundToInt(gRedEye.mX) - cameraX, roundToInt(gRedEye.mY), gWorld.mX - roundToInt(gRedEye.mX), gRedEye.mAge, angry, angry && locked < getRayLockFrames());
+			}
 			if (gTaxman.mActive)
 			{
 				const int face = (gTaxman.mHurt > 0) ? 2 : ((gTaxman.mAge / 8) & 1);
@@ -1566,7 +1635,9 @@ namespace n3ds
 			if (gRunning)
 			{
 				// Everything a bit darker and redder, also where there's no sky to be seen
-				const float strength = gEscape ? 0.0f : gSky;
+				float strength = gEscape ? 0.0f : gSky;
+				if (emu().readMemory16(0xfffffe10) == 0x0801)		// Less of it where the lights go out as well (level.palettefx.frame_4: how dark it is, up to 4)
+					strength *= 1.0f - 0.18f * (float)std::min<int>(emu().readMemory16(0xfffff656), 4);
 				color[0] -= 0.08f * strength;
 				color[1] -= 0.26f * strength;
 				color[2] -= 0.24f * strength;

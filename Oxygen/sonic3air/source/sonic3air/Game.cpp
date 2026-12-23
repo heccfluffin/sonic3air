@@ -307,8 +307,8 @@ uint32 Game::getSetting(uint32 settingId, bool ignoreGameMode) const
 	}
 
 #if defined(PLATFORM_3DS)
-	// The Chaos Challenge: as many tries as it takes
-	if (settingId == SharedDatabase::Setting::SETTING_INFINITE_LIVES && !ignoreGameMode && n3ds::chaosmode::isRunning())
+	// The Chaos Challenge: as many tries and as much time as it takes
+	if ((settingId == SharedDatabase::Setting::SETTING_INFINITE_LIVES || settingId == SharedDatabase::Setting::SETTING_INFINITE_TIME) && !ignoreGameMode && n3ds::chaosmode::isRunning())
 		return 1;
 #endif
 

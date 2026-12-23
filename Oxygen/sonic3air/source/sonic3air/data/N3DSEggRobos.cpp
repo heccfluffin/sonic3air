@@ -13,6 +13,7 @@
 #include "sonic3air/data/N3DSEggRobos.h"
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/data/N3DSChaosMode.h"
+#include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/audio/AudioOut.h"
 
 #include "oxygen/application/Application.h"
@@ -105,6 +106,8 @@ namespace n3ds
 			const int RED_EYE_FRAME_GLOW = 6;			// The laser charging, at the nozzle underneath
 			const int RED_EYE_FRAME_SPLASH = 8;			// 8 to 10: where the laser hits the floor
 			const int RED_EYE_FRAME_BEAM = 27;			// 27 to 34: the laser, 24 to 136 pixels long
+			const int NUM_RED_EYE_SPRITES = 17;			// All of these...
+			const int NUM_RED_EYE_BODY_SPRITES = 6;		// ...and without the laser
 			const int RED_EYE_REST_FRAMES = 5 * 60;		// After firing, before it watches again
 			const int RED_EYE_SWEEP = 64;				// How far it sweeps to each side of its post
 			const int RED_EYE_FOLLOW = 112;				// How far its laser follows the character from its post
@@ -112,7 +115,6 @@ namespace n3ds
 			const int RED_EYE_AWAKE_Y = 224;
 			const int RED_EYE_CHARGE_FRAMES = 60;		// The alarm and the glow at the nozzle: a second to get away
 			const int RED_EYE_FIRE_FRAMES = 150;
-			const int RED_EYE_NOZZLE = 28;				// The laser starts this far below its middle
 			const uint8 SFX_ALARM = 0x86;				// Launch Base's alarm
 			const uint8 SFX_RED_EYE_LASER = 0xc4;		// Its laser in the boss fight
 
@@ -184,6 +186,7 @@ namespace n3ds
 				TAUNT,		// Unfolding and standing there for a moment
 				CHASE,		// Rolling along the character's way
 				CHARGE,		// Revving a spindash
+				RETREAT,	// Bouncing back along the way after hitting the character, to where he can stand
 				DASH,		// Lunging along the way
 				KNOCKED,	// Thrown back along the way by a hit
 				EXPLODE,	// Beaten
@@ -211,6 +214,8 @@ namespace n3ds
 			{
 				int16 mX = 0;
 				int16 mY = 0;
+				int16 mStandingY = 0;		// Where the character's middle would be when standing there (it's lower while rolling)
+				bool mCanStand = false;		// On the ground, and not in a loop or on something that might have moved on
 			};
 
 			Mecha gMecha;
@@ -445,17 +450,20 @@ namespace n3ds
 				}
 			}
 
-			void setupRedEyeGraphics()
+			// Sets up the next of the first sprites, returns false if they're all there
+			bool setupNextRedEyeSprite(int numSprites)
 			{
 				EmulatorInterface& emulatorInterface = emu();
 				SpriteCollection& spriteCollection = SpriteCollection::instance();
 				// Its core, the eye, the glow at the nozzle, the laser and its splash on the floor, all as in the ROM
 				static const int FRAMES[] = { 0, 2, 3, 4, 5, 6, 8, 9, 10, 27, 28, 29, 30, 31, 32, 33, 34 };
-				for (int frame : FRAMES)
+				for (int k = 0; k < numSprites; ++k)
 				{
+					const int frame = FRAMES[k];
 					if (gRedEyeKeys[frame] != 0 && spriteCollection.hasSprite(gRedEyeKeys[frame]))
 						continue;
 					gRedEyeKeys[frame] = setupSprite(RED_EYE_ART_ADDRESS, RED_EYE_MAPPINGS_ADDRESS, frame);
+					return true;
 				}
 
 				if (!gRedEyeReady)
@@ -481,6 +489,12 @@ namespace n3ds
 					gRedEyePalette.writeRawColors(colors, 64);
 					gRedEyeReady = true;
 				}
+				return false;
+			}
+
+			void setupRedEyeGraphics()
+			{
+				while (setupNextRedEyeSprite(NUM_RED_EYE_SPRITES)) {}
 			}
 
 			void playSound(uint8 sfx)
@@ -536,7 +550,8 @@ namespace n3ds
 				EmulatorInterface& emulatorInterface = emu();
 				return emulatorInterface.readMemory8(0xffffb005) == 0x02 && emulatorInterface.readMemory8(0xffffb034) == 0 &&		// char.base_state, char.invuln.countdown
 					   emulatorInterface.readMemory8(0xffffb02e) == 0 && (emulatorInterface.readMemory8(0xffffb02b) & 0x02) == 0 &&	// char.control_flags, invincible
-					   emulatorInterface.readMemory8(0xfffffe19) == 0;		// super.active
+					   emulatorInterface.readMemory8(0xfffffe19) == 0 &&	// super.active
+					   !n3ds::fairplay::isInLoop();
 			}
 
 			// Popped like a badnik: the game's own explosion object (with its points, the score chain and a freed animal), and the
@@ -793,7 +808,7 @@ namespace n3ds
 				{
 					index = gPathCount - 1 - back;
 					const PathPoint& candidate = gPath[index % MECHA_PATH_SIZE];
-					found = (std::abs(candidate.mX - now.mX) >= MECHA_START_DISTANCE || std::abs(candidate.mY - now.mY) >= MECHA_START_DISTANCE);
+					found = candidate.mCanStand && (std::abs(candidate.mX - now.mX) >= MECHA_START_DISTANCE || std::abs(candidate.mY - now.mY) >= MECHA_START_DISTANCE);
 				}
 				if (!found)
 					return;
@@ -856,17 +871,20 @@ namespace n3ds
 				playSound(SFX_BOSS_HIT);
 
 				// The character bounces off, like off a boss
-				EmulatorInterface& emulatorInterface = emu();
-				const int16 speedX = (int16)emulatorInterface.readMemory16(0xffffb018);
-				const int16 speedY = (int16)emulatorInterface.readMemory16(0xffffb01a);
-				emulatorInterface.writeMemory16(0xffffb018, (uint16)(int16)((characterX < mecha.mX) ? -std::max<int>(std::abs(speedX), 0x200) : std::max<int>(std::abs(speedX), 0x200)));
-				emulatorInterface.writeMemory16(0xffffb01a, (uint16)(int16)std::min<int>(-std::abs(speedY), -0x300));
+				if (!n3ds::fairplay::isInLoop())
+				{
+					EmulatorInterface& emulatorInterface = emu();
+					const int16 speedX = (int16)emulatorInterface.readMemory16(0xffffb018);
+					const int16 speedY = (int16)emulatorInterface.readMemory16(0xffffb01a);
+					emulatorInterface.writeMemory16(0xffffb018, (uint16)(int16)((characterX < mecha.mX) ? -std::max<int>(std::abs(speedX), 0x200) : std::max<int>(std::abs(speedX), 0x200)));
+					emulatorInterface.writeMemory16(0xffffb01a, (uint16)(int16)std::min<int>(-std::abs(speedY), -0x300));
+				}
 
 				if (mecha.mHits >= MECHA_HITS)
 				{
 					setMechaState(MechaState::EXPLODE, MECHA_EXPLODE_FRAMES);
 					mecha.mX = (float)getPathPoint(mecha.mIndex).mX;
-					mecha.mY = (float)(getPathPoint(mecha.mIndex).mY + getMechaOffsetY(MechaState::TAUNT));
+					mecha.mY = (float)(getPathPoint(mecha.mIndex).mStandingY + getMechaOffsetY(MechaState::TAUNT));
 					sendSquadAway();
 					RMX_LOG_INFO("Mecha Sonic: beaten");
 				}
@@ -895,7 +913,7 @@ namespace n3ds
 						mecha.mX = (float)point.mX;
 						mecha.mVelocityY = std::min(mecha.mVelocityY + 0.25f, 8.0f);
 						mecha.mY += mecha.mVelocityY;
-						const float landY = (float)(point.mY + getMechaOffsetY(MechaState::TAUNT));
+						const float landY = (float)(point.mStandingY + getMechaOffsetY(MechaState::TAUNT));
 						if (mecha.mY >= landY)
 						{
 							mecha.mY = landY;
@@ -911,7 +929,7 @@ namespace n3ds
 						// Standing on his spot
 						const PathPoint& point = getPathPoint(mecha.mIndex);
 						mecha.mX = (float)point.mX;
-						mecha.mY = (float)(point.mY + getMechaOffsetY(mecha.mState));
+						mecha.mY = (float)(point.mStandingY + getMechaOffsetY(mecha.mState));
 						mecha.mFacing = (characterX >= mecha.mX) ? 1 : -1;
 						if (mecha.mState == MechaState::CHARGE && (mecha.mStateAge % 16) == 1)
 							playSound(SFX_SPINDASH_CHARGE);
@@ -934,14 +952,17 @@ namespace n3ds
 					case MechaState::CHASE:
 					case MechaState::DASH:
 					case MechaState::KNOCKED:
+					case MechaState::RETREAT:
 					{
-						// Along the way: forward (as fast as he goes, never ahead of the character), or thrown back
-						const float speed = (mecha.mState == MechaState::CHASE) ? MECHA_CHASE_SPEED : (mecha.mState == MechaState::DASH) ? MECHA_DASH_SPEED : -(float)MECHA_KNOCK_BACK / 20.0f;
+						// Along the way: forward (as fast as he goes, never ahead of the character), or thrown back. When it's time to
+						// stop but the character was in the air there, he goes on as fast as they did until he gets to where they landed
+						const bool wantsToStop = (mecha.mState == MechaState::CHASE) && (mecha.mTimer <= 1 || (newest - mecha.mIndex < 70.0f && mecha.mStateAge > 40));
+						const float speed = (mecha.mState == MechaState::CHASE) ? (wantsToStop ? 1.0f : MECHA_CHASE_SPEED) : (mecha.mState == MechaState::RETREAT) ? -2.0f : (mecha.mState == MechaState::DASH) ? MECHA_DASH_SPEED : -(float)MECHA_KNOCK_BACK / 20.0f;
 						const float before = mecha.mIndex;
 						mecha.mIndex = clamp(mecha.mIndex + speed, (float)oldestPathIndex(), newest);
 						const PathPoint& point = getPathPoint(mecha.mIndex);
 						const PathPoint& previous = getPathPoint(before);
-						if (point.mX != previous.mX && mecha.mState != MechaState::KNOCKED)
+						if (point.mX != previous.mX && speed > 0.0f)
 							mecha.mFacing = (point.mX > previous.mX) ? 1 : -1;
 						mecha.mX = (float)point.mX;
 						mecha.mY = (float)(point.mY + getMechaOffsetY(mecha.mState));
@@ -952,15 +973,24 @@ namespace n3ds
 							if (--mecha.mTimer <= 0)
 								setMechaState(MechaState::CHASE, MECHA_CHASE_FRAMES);
 						}
+						else if (mecha.mState == MechaState::RETREAT)
+						{
+							if (--mecha.mTimer <= 0 && point.mCanStand)
+								setMechaState(MechaState::TAUNT, MECHA_TAUNT_FRAMES + 20);		// A moment to get away
+							else if (mecha.mIndex <= (float)oldestPathIndex())
+								setMechaState(MechaState::CHASE, MECHA_CHASE_FRAMES);
+						}
 						else if (mecha.mState == MechaState::DASH)
 						{
 							if (--mecha.mTimer <= 0 || behind < 1.0f)
 								setMechaState(MechaState::CHASE, MECHA_CHASE_FRAMES);
 						}
-						else if (--mecha.mTimer <= 0 || (behind < 70.0f && mecha.mStateAge > 40))
+						else
 						{
 							// Close enough (or chasing long enough): stop and rev up
-							setMechaState(MechaState::CHARGE, MECHA_CHARGE_FRAMES);
+							mecha.mTimer = std::max(mecha.mTimer - 1, 0);
+							if (wantsToStop && point.mCanStand)
+								setMechaState(MechaState::CHARGE, MECHA_CHARGE_FRAMES);
 						}
 						break;
 					}
@@ -1012,7 +1042,7 @@ namespace n3ds
 				}
 
 				// Touching the character: hit by an attack (except mid-lunge, when it just bounces them off), else a hit for them
-				if (mecha.mState == MechaState::ARRIVE || mecha.mState == MechaState::KNOCKED || mecha.mFlash > 0)
+				if (mecha.mState == MechaState::ARRIVE || mecha.mState == MechaState::KNOCKED || mecha.mState == MechaState::RETREAT || mecha.mFlash > 0)
 					return;
 				const int dx = characterX - roundToInt(mecha.mX);
 				const int dy = characterY - roundToInt(mecha.mY);
@@ -1021,7 +1051,7 @@ namespace n3ds
 				{
 					if (isAttacking())
 					{
-						if (mecha.mState == MechaState::DASH)
+						if (mecha.mState == MechaState::DASH && !n3ds::fairplay::isInLoop())
 						{
 							EmulatorInterface& emulatorInterface = emu();
 							emulatorInterface.writeMemory16(0xffffb018, (uint16)(int16)((dx < 0) ? -0x400 : 0x400));
@@ -1038,7 +1068,7 @@ namespace n3ds
 					{
 						RMX_LOG_INFO("Mecha Sonic: hit the character");
 						hurtCharacter(dx < 0);
-						setMechaState(MechaState::TAUNT, MECHA_TAUNT_FRAMES + 30);		// A moment to get away
+						setMechaState(MechaState::RETREAT, 12);
 					}
 				}
 			}
@@ -1060,6 +1090,7 @@ namespace n3ds
 					case MechaState::CHASE:
 					case MechaState::DASH:
 					case MechaState::KNOCKED:
+					case MechaState::RETREAT:
 						frame = MECHA_FRAME_BALL + (mecha.mAge / ((mecha.mState == MechaState::DASH) ? 1 : 2)) % 3;
 						break;
 					case MechaState::TAUNT:
@@ -1069,7 +1100,7 @@ namespace n3ds
 						frame = MECHA_FRAME_CROUCH + (mecha.mStateAge / 2) % 3;
 						break;
 					case MechaState::EXPLODE:
-						frame = MECHA_FRAME_STAND;
+						frame = getPathPoint(mecha.mIndex).mCanStand ? MECHA_FRAME_STAND : MECHA_FRAME_JUMP;
 						break;
 					case MechaState::LEAVE:
 						frame = MECHA_FRAME_JUMP;
@@ -1361,26 +1392,48 @@ namespace n3ds
 				}
 			}
 
+			spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
+			drawRedEyeAt(x, y, eye.mLookX - roundToInt(eye.mX), eye.mAge, angry, eye.mState == EyeState::CHARGE);
+		}
+
+		void drawRedEyeAt(int x, int y, int lookX, int age, bool angry, bool charging)
+		{
+			if (!gRedEyeReady)
+				return;
+			EmulatorInterface& emulatorInterface = emu();
+			SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+			spriteManager.setCustomSpritePaletteOverride(&gRedEyePalette, &gRedEyePalette);
+			const uint16 atex = !angry ? 0x10 : ((age / 4) % 2) ? 0x30 : 0x20;
+			const auto draw = [&](int frame, int px, int py, bool flipX, uint16 renderQueue, const Color& tint)
+			{
+				if (gRedEyeKeys[frame] != 0)
+					spriteManager.drawCustomSprite(gRedEyeKeys[frame], Vec2i(px, py), atex, flipX ? 0x01 : 0x00, renderQueue, tint);
+			};
+
 			// Its core
 			draw(RED_EYE_FRAME_BODY, x, y, false, 0x9e04, Color::WHITE);
 
 			// The eye, following the character like in the boss fight (the ROM's table of how far it moves, and which frame); dimming
 			// for a blink now and then
-			const int dx = eye.mLookX - roundToInt(eye.mX);
-			const int index = (std::min(std::abs(dx), 0xa0) >> 3) & 0xfe;
+			const int index = (std::min(std::abs(lookX), 0xa0) >> 3) & 0xfe;
 			int eyeOffset = emulatorInterface.readMemory8(0x07edba + index);
 			const int eyeFrame = clamp((int)emulatorInterface.readMemory8(0x07edba + index + 1), 2, 5);
-			if (dx < 0)
+			if (lookX < 0)
 				eyeOffset = -eyeOffset;
 			Color eyeTint = Color::WHITE;
-			if (!angry && (eye.mAge % 180) < 8)
+			if (!angry && (age % 180) < 8)
 				eyeTint = Color(0.45f, 0.45f, 0.45f, 1.0f);
-			draw(eyeFrame, x + eyeOffset, y - 4, dx < 0, 0x9e05, eyeTint);
+			draw(eyeFrame, x + eyeOffset, y - 4, lookX < 0, 0x9e05, eyeTint);
 
 			// Charging: the glow at the nozzle, blinking
-			if (eye.mState == EyeState::CHARGE && (eye.mAge & 1))
+			if (charging && (age & 1))
 				draw(RED_EYE_FRAME_GLOW, x, y + 30, false, 0x9e06, Color::WHITE);
 			spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
+		}
+
+		bool prepareRedEye()
+		{
+			return setupNextRedEyeSprite(NUM_RED_EYE_BODY_SPRITES);
 		}
 
 		bool isMechaThere()
@@ -1452,6 +1505,12 @@ namespace n3ds
 			PathPoint& pathPoint = gPath[gPathCount % MECHA_PATH_SIZE];		// The character's way, for Mecha Sonic to follow
 			pathPoint.mX = (int16)characterX;
 			pathPoint.mY = (int16)characterY;
+			{
+				const uint8 flags = emulatorInterface.readMemory8(0xffffb02a);
+				const int8 rotation = (int8)emulatorInterface.readMemory8(0xffffb026);
+				pathPoint.mStandingY = (int16)(characterY + emulatorInterface.readMemory8(0xffffb01e) - 0x13);		// char.radius.y, and Sonic's when standing
+				pathPoint.mCanStand = (flags & 0x0a) == 0 && std::abs((int)rotation) <= 0x20 && emulatorInterface.readMemory8(0xffffb02e) == 0 && emulatorInterface.readMemory8(0xfffff7c6) == 0;		// Not with the gravity reversed
+			}
 			++gPathCount;
 			const int cameraX = emulatorInterface.readMemory16(0xffffee80);
 			const int cameraY = emulatorInterface.readMemory16(0xffffee84);
@@ -1469,7 +1528,7 @@ namespace n3ds
 					if (gMecha.mActive)
 						leaveMecha();
 				}
-				else if (!gMecha.mActive && gMechaPending == 0 && --gMechaReturn <= 0)
+				else if (!gMecha.mActive && gMechaPending == 0 && !n3ds::fairplay::isWaiting() && --gMechaReturn <= 0)
 				{
 					gMechaBeaten = false;
 					summonMecha();
