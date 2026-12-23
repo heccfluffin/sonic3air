@@ -11,7 +11,9 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSChaosIcons.h"
+#include "sonic3air/data/N3DSChaosToys.h"
 #include "sonic3air/data/N3DSFestival.h"
+#include "sonic3air/data/N3DSSlotMachine.h"
 
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
@@ -217,6 +219,256 @@ namespace n3ds
 							return toABGR(pixel.r * light / 100, pixel.g * light / 100, pixel.b * light / 100);
 						});
 						break;
+
+					case Modifier::RUBBER_SOLES:
+					{
+						// A ball, and its way so far: hop, hop, hop
+						crop(icon, SECRET("dropdash"), 14, 1);
+						Bitmap ball = icon;
+						changePixels(icon, [&](int x, int y, Pixel)
+						{
+							const int bx = (x - 23) * 11 / 7;
+							const int by = (y - 8) * 11 / 7;
+							if (bx * bx + by * by <= 11 * 11)
+							{
+								const Pixel pixel = fromABGR(ball.getPixel(clamp(17 + bx, 0, WIDTH - 1), clamp(12 + by, 0, HEIGHT - 1)));
+								return toABGR(pixel.r, pixel.g, pixel.b);
+							}
+							if (y >= 20)
+								return (y == 20) ? toABGR(255, 190, 220) : ((x + y) % 8 < 4) ? toABGR(225, 60, 130) : toABGR(180, 40, 110);
+							const float t = (float)(x % 11) / 11.0f;
+							const int hop = 19 - roundToInt((x < 11 ? 7.0f : 13.0f) * 4.0f * t * (1.0f - t));
+							if (x < 22 && std::abs(y - hop) <= 1 && (x & 1) == 0)
+								return toABGR(255, 255, 255);
+							return toABGR(50 + y * 3, 110 + y * 5, 205 + y);
+						});
+						break;
+					}
+
+					case Modifier::SUGAR_RUSH:
+						// A lollipop
+						changePixels(icon, [](int x, int y, Pixel)
+						{
+							const float dx = (float)x - 15.5f;
+							const float dy = (float)y - 9.5f;
+							const float distance = std::sqrt(dx * dx + dy * dy);
+							if (distance < 9.2f)
+							{
+								if (distance > 8.2f)
+									return toABGR(120, 20, 70);
+								if ((x == 11 || x == 12) && (y == 5 || y == 6))
+									return toABGR(255, 255, 255);
+								const float turn = std::atan2(dy, dx) / 6.2831853f + distance * 0.17f;
+								return ((int)std::floor(turn * 3.0f + 30.0f) % 3 == 0) ? toABGR(255, 245, 250) : ((int)std::floor(turn * 3.0f + 30.0f) % 3 == 1) ? toABGR(255, 80, 150) : toABGR(255, 200, 60);
+							}
+							if (y > 17 && (x == 15 || x == 16))
+								return toABGR(245, 245, 245);
+							return ((x / 4 + y / 4) & 1) ? toABGR(70, 190, 200) : toABGR(60, 170, 190);
+						});
+						break;
+
+					case Modifier::FLAPPY:
+						// A ball with little wings, over the clouds
+						crop(icon, SECRET("dropdash"), 14, 1);
+						{
+							Bitmap ball = icon;
+							changePixels(icon, [&](int x, int y, Pixel)
+							{
+								const int bx = (x - 16) * 11 / 7;
+								const int by = (y - 12) * 11 / 7;
+								if (bx * bx + by * by <= 11 * 11)
+								{
+									const Pixel pixel = fromABGR(ball.getPixel(clamp(17 + bx, 0, WIDTH - 1), clamp(12 + by, 0, HEIGHT - 1)));
+									return toABGR(pixel.r, pixel.g, pixel.b);
+								}
+								const int side = std::abs(x * 2 - 32) / 2 - 6;		// Away from the ball
+								if (side >= 0 && side < 9)
+								{
+									const int top = 10 - side + ((side > 5) ? (side - 5) * 2 : 0);
+									const int bottom = 13 - side / 3 + ((side % 3 == 1) ? 1 : 0);
+									if (y >= top && y <= bottom)
+										return (y == bottom) ? toABGR(150, 170, 215) : toABGR(255, 255, 255);
+								}
+								const int cloud = 21 - ((x * 5 / 8) % 7 < 4 ? 2 : 0);
+								return (y >= cloud) ? toABGR(235, 245, 255) : toABGR(70 + y * 4, 150 + y * 3, 240);
+							});
+						}
+						break;
+
+					case Modifier::CANNONBALL:
+						// Heavy, fast, and a trail of fire
+						changePixels(icon, [](int x, int y, Pixel)
+						{
+							const float dx = (float)x - 21.5f;
+							const float dy = (float)y - 11.5f;
+							const float distance = std::sqrt(dx * dx + dy * dy);
+							if (distance < 7.6f)
+							{
+								const float light = clamp(0.55f - (dx + dy) * 0.07f, 0.0f, 1.0f);
+								if ((x == 18 || x == 19) && (y == 8 || y == 9))
+									return toABGR(235, 240, 255);
+								return toABGR(24 + (int)(light * 80.0f), 26 + (int)(light * 84.0f), 40 + (int)(light * 100.0f));
+							}
+							if (dx < 0.0f)
+							{
+								const float width = 7.5f + dx * 0.24f + std::sin((float)x * 1.1f + dy * 0.6f) * 1.4f;
+								const float inside = 1.0f - std::fabs(dy) / std::max(width, 0.1f);
+								if (inside > 0.55f && x > 6)
+									return toABGR(255, 240, 130);
+								if (inside > 0.3f)
+									return toABGR(255, 165, 40);
+								if (inside > 0.0f)
+									return toABGR(225, 60, 25);
+							}
+							return toABGR(60, 34 + y, 60 + y * 2);
+						});
+						break;
+
+					case Modifier::SMOKE_POLES:
+						// The pole, its head and a cloud
+						changePixels(icon, [](int x, int y, Pixel)
+						{
+							static const uint8 PUFFS[5][3] = { { 6, 15, 5 }, { 13, 16, 5 }, { 9, 11, 5 }, { 3, 19, 4 }, { 15, 20, 4 } };		// Center, radius
+							for (const uint8* puff : PUFFS)
+							{
+								const int dx = x - puff[0];
+								const int dy = y - puff[1];
+								if (dx * dx + dy * dy <= puff[2] * puff[2])
+									return (dy > 1 && dx * dx + dy * dy > (puff[2] - 2) * (puff[2] - 2)) ? toABGR(250, 165, 245) : toABGR(255, 250, 255);
+							}
+							const int px = x - 20;
+							if (px >= 0 && px < 8 && y >= 12)
+							{
+								static const uint8 SHINE[8] = { 110, 170, 225, 255, 235, 185, 140, 95 };
+								return toABGR(SHINE[px] * 85 / 100, SHINE[px] * 85 / 100, SHINE[px]);
+							}
+							if (y >= 10 && y < 12 && px >= -2 && px < 10)
+								return (px & 2) ? toABGR(255, 230, 60) : toABGR(235, 50, 30);
+							if (y >= 3 && y < 10 && px >= 0 && px < 8 && (px + (9 - y)) > 1)
+								return (y < 5) ? toABGR(240, 60, 190) : (y == 6 && px < 4) ? toABGR(20, 20, 30) : toABGR(205, 205, 225);
+							return toABGR(80 + y * 5, 18 + y * 2, 24);
+						});
+						break;
+
+					case Modifier::HIGH_STAKES:
+						// Three in a row
+						changePixels(icon, [](int x, int y, Pixel)
+						{
+							if (y < 2 || y >= HEIGHT - 2)
+								return toABGR(240, 200, 60);
+							const int column = x % 11;
+							if (x >= 32 || column == 10)
+								return toABGR(120, 70, 20);
+							uint32 color = 0;
+							// Each at a bit more than half its size, by the columns that are there
+							if (y >= 4 && y < 20 && slotmachine::getSevenPixel(3 + column * 13 / 10, 1 + (y - 4), color))
+								return color;
+							const int edge = std::min(y - 2, HEIGHT - 3 - y);
+							return (edge < 3) ? toABGR(170 + edge * 25, 165 + edge * 25, 160 + edge * 25) : toABGR(250, 246, 236);
+						});
+						break;
+
+					case Modifier::BUMPERS:
+						icon.create(WIDTH, HEIGHT, toABGR(20, 14, 60));
+						for (int k = 0; k < 9; ++k)
+							icon.setPixel((k * 11 + 3) % WIDTH, (k * 7 + 2) % HEIGHT, toABGR(250, 220, 110));
+						chaostoys::paintBumper(icon.getData(), WIDTH, HEIGHT, 11, 14, 9.5f);
+						chaostoys::paintBumper(icon.getData(), WIDTH, HEIGHT, 26, 7, 5.5f);
+						break;
+
+					case Modifier::HOT_FLOOR:
+						// Flames out of the ground
+						changePixels(icon, [](int x, int y, Pixel)
+						{
+							if (y >= 19)
+								return ((x * 5 + y * 3) % 11 < 3) ? toABGR(255, 190, 40) : toABGR(120, 24, 16);
+							static const uint8 FLAMES[5][3] = { { 4, 9, 5 }, { 10, 15, 6 }, { 17, 11, 6 }, { 23, 17, 6 }, { 29, 10, 5 } };		// Center, height, half its width
+							float hottest = 0.0f;
+							for (const uint8* flame : FLAMES)
+							{
+								const float up = (float)(19 - y) / (float)flame[1];
+								if (up <= 1.0f)
+									hottest = std::max(hottest, 1.0f - std::fabs((float)x - (float)flame[0]) / ((float)flame[2] * std::sqrt(1.0f - up) + 0.01f) * 0.8f - up * 0.2f);
+							}
+							if (hottest > 0.65f)
+								return toABGR(255, 240, 120);
+							if (hottest > 0.4f)
+								return toABGR(255, 160, 30);
+							if (hottest > 0.12f)
+								return toABGR(225, 60, 20);
+							return toABGR(50 + y * 4, 12, 24);
+						});
+						break;
+
+					case Modifier::SEASICK:
+					{
+						// All wavy, and a bit green around the nose
+						crop(icon, SECRET("superpeelout"), 16, 2);
+						Bitmap picture = icon;
+						changePixels(icon, [&](int x, int y, Pixel)
+						{
+							const int shift = roundToInt(std::sin((float)y * 0.55f) * 3.0f) + (12 - y) / 4;
+							const Pixel pixel = fromABGR(picture.getPixel(clamp(x + shift, 0, WIDTH - 1), y));
+							return toABGR(pixel.r * 70 / 100, 35 + pixel.g * 85 / 100, pixel.b * 70 / 100);
+						});
+						break;
+					}
+
+					case Modifier::ROULETTE:
+						// The wheel, and its pointer at the top
+						changePixels(icon, [](int x, int y, Pixel)
+						{
+							const float dx = (float)x - 15.5f;
+							const float dy = (float)y - 13.0f;
+							const float distance = std::sqrt(dx * dx + dy * dy);
+							if (y < 6 && std::abs(x * 2 - 31) <= (5 - y) * 2)
+								return toABGR(255, 255, 255);
+							if (distance < 2.2f || (distance > 9.0f && distance < 10.6f))
+								return toABGR(255, 215, 80);
+							if (distance <= 9.0f)
+							{
+								static const uint8 SECTORS[8][3] = { { 235, 50, 60 }, { 255, 170, 40 }, { 250, 235, 70 }, { 70, 200, 80 }, { 50, 190, 220 }, { 60, 90, 230 }, { 160, 70, 220 }, { 240, 90, 180 } };
+								const uint8* sector = SECTORS[(int)std::floor(std::atan2(dy, dx) / 0.7853982f + 8.0f) & 7];
+								return toABGR(sector[0], sector[1], sector[2]);
+							}
+							return toABGR(24, 70 + y, 44);
+						});
+						break;
+
+					case Modifier::TOO_CLOSE:
+					{
+						// Right into the face
+						crop(icon, SECRET("title_sk"), 2, 4);
+						Bitmap picture = icon;
+						changePixels(icon, [&](int x, int y, Pixel)
+						{
+							const bool corner = (x < 7 || x >= WIDTH - 7) && (y < 6 || y >= HEIGHT - 6);
+							if (corner && (x == 1 || x == WIDTH - 2 || y == 1 || y == HEIGHT - 2) && x > 0 && y > 0 && x < WIDTH - 1 && y < HEIGHT - 1)
+								return toABGR(255, 255, 255);		// Like in a viewfinder
+							const Pixel pixel = fromABGR(picture.getPixel(4 + x / 2, 3 + y / 2));
+							return toABGR(pixel.r, pixel.g, pixel.b);
+						});
+						break;
+					}
+
+					case Modifier::JUST_ROBOTNIK:
+					{
+						// See-through, over the lights of Carnival Night
+						changePixels(icon, [](int x, int y, Pixel)
+						{
+							if ((x + y * 2) % 9 == 0 && y % 4 == 1)
+								return (x % 2) ? toABGR(255, 210, 70) : toABGR(255, 90, 170);
+							return ((x / 4 + y / 4) & 1) ? toABGR(46, 30, 110) : toABGR(34, 20, 86);
+						});
+						Bitmap background = icon;
+						copyPart(icon, L"data/sprites/objects/monitors.bmp", Recti(80, 48, 16, 16), 8, 4);
+						changePixels(icon, [&](int x, int y, Pixel pixel)
+						{
+							const Pixel behind = fromABGR(background.getPixel(x, y));
+							return toABGR((pixel.r * 7 + behind.r * 3) / 10, (pixel.g * 7 + behind.g * 3) / 10, (pixel.b * 7 + behind.b * 3) / 10);
+						});
+						break;
+					}
 
 					case Modifier::MECHA_HUNT:
 						// The metal one, on a red alert

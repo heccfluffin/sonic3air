@@ -14,8 +14,12 @@
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/data/N3DSDoom.h"
 #include "sonic3air/data/N3DSEscapeZone.h"
+#include "sonic3air/data/N3DSChaosToys.h"
+#include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSFestival.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
+#include "sonic3air/data/N3DSSlotMachine.h"
+#include "sonic3air/data/N3DSSmokePoles.h"
 #include "sonic3air/Game.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/GameApp.h"
@@ -53,11 +57,18 @@ namespace n3ds
 			const int HOLIDAY_SUPER_RINGS = 50;		// As usual: it's a holiday
 			const int HOLIDAY_START_RINGS = 20;
 			const int START_RINGS = 40;				// Ring timer
+			const int SOME_RINGS = 10;				// So the first mistake isn't the end already
 			const int RING_FRAMES = 100;			// A ring gone this often
 			const int NO_RINGS_FRAMES = 10 * 60;	// This long to find a new one
 			const int GUST_FRAMES = 5 * 60;
 			const int GUST_PAUSE = 90;
 			const int OFFER_FRAMES = 45 * 60;
+			const uint8 SFX_ROULETTE = 0x63;
+			const int ROULETTE_FRAMES = 15 * 60;
+			const int FLAP_FORCE = 0x440;			// A jump is 0x680
+			const uint8 SFX_FLAP = 0x62;
+			const int CANNONBALL_SPEED = 0xb00;
+			const float CLOSE_UP = 1.5f;
 
 			bool gRunning = false;
 			chaos::Daily gToday;			// As it was at the start (the day may change while playing)
@@ -86,6 +97,37 @@ namespace n3ds
 			bool gSuperReady = false;
 			bool gImageMade = false;
 			float gLight = 0.0f;			// The lights out circle's size right now
+			Modifier gRoulette = Modifier::_NUM;		// The extra rule right now
+			int gRouletteTime = 0;			// It's been there for this long
+			bool gWasInAir = false;			// Rubber soles: how it was in the last frame
+			bool gWasFlying = false;
+			int gFallSpeed = 0;
+			int gBreather = 0;				// Sugar rush: a moment without running, after running into a wall
+			float gSway = 0.0f;				// Seasick: how much of it
+			int gFlaps = 0;					// Flap flap: since the character left the ground
+			bool gJumpPressed = false;
+			float gZoom = 1.0f;				// Too close
+
+			// He's just there: always a bit behind
+			const uint8 MUSIC_CARNIVAL_NIGHT_1 = 0x07;
+			struct Follower
+			{
+				float mX = 0.0f, mY = 0.0f;
+				float mAlpha = 0.0f;		// See-through at any time, more or less
+				int mAge = 0;
+				bool mFacingRight = true;
+				bool mMusicChanged = false;
+				uint8 mOriginalMusic = 0;
+			};
+			Follower gFollower;
+
+			// What the roulette can come up with: nothing that attacks, so there's always just one kind of danger
+			const Modifier ROULETTE_RULES[] =
+			{
+				Modifier::MOON_GRAVITY, Modifier::TURBO, Modifier::ICE, Modifier::WIND, Modifier::HICCUPS, Modifier::RUBBER_SOLES, Modifier::SUGAR_RUSH, Modifier::FLAPPY,
+				Modifier::UPSIDE_DOWN, Modifier::MIRROR_WORLD, Modifier::MIRROR_CONTROLS, Modifier::DISCO, Modifier::LIGHTS_OUT, Modifier::SEASICK
+			};
+			const int NUM_ROULETTE_RULES = (int)(sizeof(ROULETTE_RULES) / sizeof(ROULETTE_RULES[0]));
 
 			EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
 
@@ -98,7 +140,7 @@ namespace n3ds
 				return (range == 0) ? 0 : ((state >> 4) % range);
 			}
 
-			inline bool has(Modifier modifier)  { return gToday.has(modifier); }
+			inline bool has(Modifier modifier)  { return gToday.has(modifier) || modifier == gRoulette; }
 			inline uint8 getZone()  { return doom::isEscape() ? (uint8)(escapezone::ZONE_ACT >> 8) : gToday.mZone; }
 
 			void callGameScript(const char* functionName, uint32 objectAddress = 0xffffb000)
@@ -202,12 +244,174 @@ namespace n3ds
 				gHiccup = 120;
 				gWind = 0;
 				gLight = 400.0f;
+				gRoulette = Modifier::_NUM;
+				gRouletteTime = 0;
+				gWasInAir = false;
+				gBreather = 0;
+				gSway = 0.0f;
+				gFlaps = 0;
+				gJumpPressed = true;		// In case it's held right now
+				gZoom = 1.0f;
+				gFollower.mAge = 0;
+				gFollower.mAlpha = 0.0f;
 				robotnikraid::clear();
+				chaostoys::clear();
+				smokepoles::clear();
+				slotmachine::beginTry();
 				if (doom::isRunning())
 					doom::beginTry();
 				festival::beginTry();
 				if (!gToday.mIsPractice)
 					chaos::addTry();
+			}
+
+			void updateRoulette()
+			{
+				if (!gToday.has(Modifier::ROULETTE) || gFrames < INTRO_FRAMES)
+					return;
+				if (gRoulette != Modifier::_NUM && ++gRouletteTime < ROULETTE_FRAMES)
+					return;
+
+				EmulatorInterface& emulatorInterface = emu();
+				if ((gRoulette == Modifier::TURBO || gRoulette == Modifier::ICE) && (emulatorInterface.readMemory8(0xffffb02b) & 0x04) == 0 && emulatorInterface.readMemory8(0xfffffe19) == 0)
+				{
+					// Back to how the game has it (global.move: speed cap, acceleration, deceleration)
+					const int shift = (emulatorInterface.readMemory8(0xffffb02a) & 0x40) ? 1 : 0;
+					emulatorInterface.writeMemory16(0xfffff760, (uint16)(0x0600 >> shift));
+					emulatorInterface.writeMemory16(0xfffff762, (uint16)(0x000c >> shift));
+					emulatorInterface.writeMemory16(0xfffff764, (uint16)(0x0080 >> shift));
+				}
+				Modifier next = gRoulette;
+				for (int tries = 0; tries < 50; ++tries)
+				{
+					next = ROULETTE_RULES[random((uint32)NUM_ROULETTE_RULES)];
+					const bool noGrip = (next == Modifier::ICE && gToday.has(Modifier::TURBO)) || (next == Modifier::TURBO && gToday.has(Modifier::ICE));		// Both change the same thing
+					if (next != gRoulette && !gToday.has(next) && !noGrip)
+						break;
+				}
+				gRoulette = next;
+				gRouletteTime = 0;
+				gHiccup = 30;
+				gLight = 400.0f;
+				gWind = 0;
+				AudioOut::instance().playAudioDirect(SFX_ROULETTE, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+				RMX_LOG_INFO("Chaos Roulette: " << chaos::getName(gRoulette));
+			}
+
+			// Bounces off the ground after a fall, a bit lower each time
+			void updateRubberSoles(uint8 baseState, bool isFree)
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				const uint8 flags = emulatorInterface.readMemory8(0xffffb02a);
+				const uint16 input = ControlsIn::instance().getGamepad(0).mCurrentInput;
+				const bool flatGround = std::abs((int)(int8)emulatorInterface.readMemory8(0xffffb026)) <= 0x18;
+				if (gWasInAir && !gWasFlying && (flags & 0x0a) == 0 && baseState == 0x02 && isFree && flatGround && (input & (uint16)ControlsIn::Button::DOWN) == 0 && !fairplay::isInLoop())
+				{
+					const bool held = (input & ((uint16)ControlsIn::Button::A | (uint16)ControlsIn::Button::B | (uint16)ControlsIn::Button::C)) != 0;
+					const int force = held ? clamp(gFallSpeed, 0x480, 0x800) : (gFallSpeed * 7 / 10);
+					if (gFallSpeed >= 0x200 && force >= 0x1c0)
+					{
+						// The bubble shield's bounce, but not with that one's speed. And the shield's own animation (if there's one) stays as it is.
+						const uint16 velocityX = emulatorInterface.readMemory16(0xffffb018);
+						const uint8 shield = emulatorInterface.readMemory8(0xffffcce8 + 0x20);
+						callGameScript("SonicLandingBubbleBounce");
+						emulatorInterface.writeMemory16(0xffffb018, velocityX);
+						emulatorInterface.writeMemory16(0xffffb01a, (uint16)(int16)-force);
+						emulatorInterface.writeMemory8(0xffffcce8 + 0x20, shield);
+					}
+				}
+				gWasInAir = (emulatorInterface.readMemory8(0xffffb02a) & 0x02) != 0;
+				gWasFlying = emulatorInterface.readMemory8(0xffffb038) != 0 && emulatorInterface.readMemory8(0xffffb02f) != 0;
+				gFallSpeed = (int16)emulatorInterface.readMemory16(0xffffb01a);
+			}
+
+			// Runs on by himself to where he's facing. Ducking or looking up stops him.
+			void updateSugarRush(uint8 baseState, bool isFree)
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				const uint8 flags = emulatorInterface.readMemory8(0xffffb02a);
+				const uint16 DIRECTIONS = (uint16)ControlsIn::Button::LEFT | (uint16)ControlsIn::Button::RIGHT | (uint16)ControlsIn::Button::UP | (uint16)ControlsIn::Button::DOWN;
+				const bool timeRuns = emulatorInterface.readMemory8(0xfffffe1e) != 0;		// hud.dirty.timer: not at the end of the act
+				if (flags & 0x20)
+					gBreather = 60;			// Pushing: a wall in the way
+				else if (gBreather > 0)
+					--gBreather;
+				if (gFrames < INTRO_FRAMES || gBossFight || !timeRuns || baseState != 0x02 || !isFree || gBreather > 0 || (flags & 0x02) != 0 || fairplay::isWaiting())
+					return;
+				if ((ControlsIn::instance().getGamepad(0).mCurrentInput & DIRECTIONS) == 0)
+					ControlsIn::instance().addInputFlags(0, (uint16)((flags & 0x01) ? ControlsIn::Button::LEFT : ControlsIn::Button::RIGHT));
+			}
+
+			// Another jump in the air, and another one, each a bit weaker than the one before
+			void updateFlapping(uint8 baseState, bool isFree, bool inAir, bool flying)
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				const uint16 JUMP = (uint16)ControlsIn::Button::A | (uint16)ControlsIn::Button::B | (uint16)ControlsIn::Button::C;
+				const bool pressed = (ControlsIn::instance().getGamepad(0).mCurrentInput & JUMP) != 0;
+				const bool newPress = pressed && !gJumpPressed;
+				gJumpPressed = pressed;
+				if (!inAir)
+					gFlaps = 0;
+				else if (newPress && !flying && baseState == 0x02 && isFree && !fairplay::isInLoop())
+				{
+					const int force = std::max(roundToInt((float)FLAP_FORCE * std::pow(0.93f, (float)gFlaps)), 0x180);
+					++gFlaps;
+					if ((int16)emulatorInterface.readMemory16(0xffffb01a) > -force)
+						emulatorInterface.writeMemory16(0xffffb01a, (uint16)(int16)-force);
+					AudioOut::instance().playAudioDirect(SFX_FLAP, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+				}
+			}
+
+			// Rolling on the ground gets faster and faster, but braking still works
+			void updateCannonball(uint8 baseState, bool isFree, uint8 flags)
+			{
+				if (baseState != 0x02 || !isFree || (flags & 0x06) != 0x04 || (flags & 0x20) != 0)		// Rolling, not in the air, not pushing
+					return;
+				const uint16 input = ControlsIn::instance().getGamepad(0).mCurrentInput;
+				const int speed = (int16)emu().readMemory16(0xffffb01c);
+				const bool braking = (input & (uint16)((speed > 0) ? ControlsIn::Button::LEFT : ControlsIn::Button::RIGHT)) != 0;
+				if (!braking && std::abs(speed) >= 0x80 && std::abs(speed) < CANNONBALL_SPEED)
+					emu().writeMemory16(0xffffb01c, (uint16)(int16)(speed + ((speed > 0) ? 0x18 : -0x18)));
+			}
+
+			void updateFollower(bool bossFight)
+			{
+				robotnikraid::prepareRobotnik();
+				EmulatorInterface& emulatorInterface = emu();
+				const float characterX = (float)emulatorInterface.readMemory16(0xffffb010);
+				const float characterY = (float)emulatorInterface.readMemory16(0xffffb014);
+				const bool facingLeft = (emulatorInterface.readMemory8(0xffffb02a) & 0x01) != 0;
+				const float targetX = characterX + (facingLeft ? 72.0f : -72.0f);
+				const float targetY = characterY - 34.0f;
+				if (++gFollower.mAge == 1 || std::fabs(targetX - gFollower.mX) > 420.0f || std::fabs(targetY - gFollower.mY) > 320.0f)
+				{
+					// Out of the screen, on the side they're coming from
+					gFollower.mX = characterX + (facingLeft ? 300.0f : -300.0f);
+					gFollower.mY = targetY;
+				}
+				gFollower.mX += clamp((targetX - gFollower.mX) * 0.04f, -11.0f, 11.0f);
+				gFollower.mY += clamp((targetY - gFollower.mY) * 0.05f, -9.0f, 9.0f);
+				if (std::fabs(characterX - gFollower.mX) > 8.0f)
+					gFollower.mFacingRight = (characterX > gFollower.mX);
+				gFollower.mAlpha += clamp((bossFight ? 0.0f : 0.5f) - gFollower.mAlpha, -0.02f, 0.02f);		// There's another one of him in there
+
+				// As the act's own music, so it also comes back after invincibility, an extra life or drowning (like in Doom)
+				const uint8 current = emulatorInterface.readMemory8(0xffffff91);		// level.default_music
+				if (current != MUSIC_CARNIVAL_NIGHT_1 && gFollower.mAge > 20 && !bossFight && emulatorInterface.readMemory8(0xfffff7aa) == 0 && emulatorInterface.readMemory8(0xfffffe1e) != 0)		// level.boss_encounter, hud.dirty.timer
+				{
+					gFollower.mOriginalMusic = current;
+					gFollower.mMusicChanged = true;
+					emulatorInterface.writeMemory8(0xffffff91, MUSIC_CARNIVAL_NIGHT_1);
+					callGameScript("chooseFittingMusic");
+					RMX_LOG_INFO("Chaos Challenge: he's just there (and so is the music, instead of " << rmx::hexString(current, 2) << ")");
+				}
+			}
+
+			void restoreMusic()
+			{
+				if (gFollower.mMusicChanged && emu().readMemory8(0xffffff91) == MUSIC_CARNIVAL_NIGHT_1)
+					emu().writeMemory8(0xffffff91, gFollower.mOriginalMusic);
+				gFollower.mMusicChanged = false;
 			}
 
 			void updateMovement(uint8 baseState, bool isFree)
@@ -250,6 +454,15 @@ namespace n3ds
 							emulatorInterface.writeMemory16(0xffffb018, (uint16)(int16)(velocity + gWind * 0x10));
 					}
 				}
+
+				if (has(Modifier::RUBBER_SOLES))
+					updateRubberSoles(baseState, isFree);
+				if (has(Modifier::SUGAR_RUSH))
+					updateSugarRush(baseState, isFree);
+				if (has(Modifier::FLAPPY))
+					updateFlapping(baseState, isFree, inAir, flying);
+				if (has(Modifier::CANNONBALL))
+					updateCannonball(baseState, isFree, flags);
 
 				if (has(Modifier::HICCUPS))
 				{
@@ -350,6 +563,42 @@ namespace n3ds
 				paintPanel(drawer, OFFER_Y, OFFER_HEIGHT, OFFER_Y);
 				drawer.printText(global::mOxyfontSmall, Recti(52, OFFER_Y + 3, 0, 10), "SELECT:", 1, gold);
 				drawer.printText(global::mOxyfontTiny, Recti(100, OFFER_Y + 3, 0, 10), "Back to Robotnik's challenges", 1, white);
+				if (gToday.has(Modifier::HIGH_STAKES))
+					slotmachine::paintTexts(drawer);
+			}
+
+			// All of the roulette's rules, for when it's their turn: on the picture's right side, in two columns
+			const int LABEL_WIDTH = 132;
+			const int LABEL_HEIGHT = 26;
+			inline Recti getRouletteLabel(int index)  { return Recti((index % 2) * (LABEL_WIDTH + 2), (index / 2) * (LABEL_HEIGHT + 1), LABEL_WIDTH, LABEL_HEIGHT); }
+
+			void paintRouletteLabels(Drawer& drawer)
+			{
+				for (int k = 0; k < NUM_ROULETTE_RULES; ++k)
+				{
+					const Recti rect = getRouletteLabel(k);
+					// Slanted like the other panels
+					for (int y = 0; y < LABEL_HEIGHT; y += 3)
+						drawer.drawRect(Recti(rect.x + (LABEL_HEIGHT - y) / 3, rect.y + y, rect.width - (LABEL_HEIGHT - y) / 3, std::min(3, LABEL_HEIGHT - y)), Color(0.0f, 0.0f, 0.0f, 131.0f / 255.0f));
+					chaosicons::draw(drawer, ROULETTE_RULES[k], rect.x + 11, rect.y + 1, 1.0f);
+					drawer.printText(global::mOxyfontSmall, Recti(rect.x + 11 + chaosicons::WIDTH + 6, rect.y + 8, 0, 10), chaos::getName(ROULETTE_RULES[k]), 1, chaosicons::getColor(ROULETTE_RULES[k], 1.0f));
+				}
+			}
+
+			void showRoulette(int width, int top)
+			{
+				int index = 0;
+				while (index < NUM_ROULETTE_RULES - 1 && ROULETTE_RULES[index] != gRoulette)
+					++index;
+				// Slides in with a new rule, and it blinks when the next one is about to come
+				const int left = ROULETTE_FRAMES - gRouletteTime;
+				const float in = saturate((float)gRouletteTime / 12.0f);
+				if (left < 120 && ((left / 10) & 1) != 0)
+					return;
+				const Recti rect = getRouletteLabel(index);
+				const int away = roundToInt((1.0f - in) * (1.0f - in) * (float)LABEL_WIDTH);
+				const int x = has(Modifier::MIRROR_WORLD) ? -away : (width - LABEL_WIDTH + away);		// The score is on the right side there
+				n3ds::gpu::addImagePart(doom::PICTURE_X + rect.x, rect.y, rect.width, rect.height, (float)x, (float)(top + 4));
 			}
 
 			void makeImage(Drawer& drawer)
@@ -359,10 +608,11 @@ namespace n3ds
 				const int PAINTED_WIDTH = n3ds::gpu::IMAGE_WIDTH;
 				const int PAINTED_HEIGHT = n3ds::gpu::IMAGE_HEIGHT;
 				std::vector<uint32> pixels((size_t)(PAINTED_WIDTH * PAINTED_HEIGHT), 0);
-				for (int half = 0; half < (gToday.mIsDoom ? 2 : 1); ++half)
+				const bool withRoulette = gToday.has(Modifier::ROULETTE);
+				for (int half = 0; half < ((gToday.mIsDoom || withRoulette) ? 2 : 1); ++half)
 				{
 					const int width = (half == 0) ? PANEL_WIDTH : doom::PICTURE_WIDTH;
-					const int height = (half == 0) ? (OFFER_Y + OFFER_HEIGHT) : doom::PICTURE_HEIGHT;
+					const int height = (half != 0) ? doom::PICTURE_HEIGHT : gToday.has(Modifier::HIGH_STAKES) ? 240 : (OFFER_Y + OFFER_HEIGHT);
 					Bitmap painted[2];
 					for (int k = 0; k < 2; ++k)
 					{
@@ -373,6 +623,8 @@ namespace n3ds
 						drawer.drawRect(rect, (k == 0) ? Color(0.0f, 0.0f, 0.0f) : Color(1.0f, 1.0f, 1.0f));
 						if (half == 0)
 							paintImage(drawer);
+						else if (withRoulette)
+							paintRouletteLabels(drawer);
 						else
 							doom::paintTexts(drawer);
 						drawer.setWindowRenderTarget(FTX::screenRect());
@@ -397,6 +649,10 @@ namespace n3ds
 				}
 				if (gToday.mIsDoom)
 					doom::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
+				else if (!gToday.isHoliday())
+					chaostoys::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
+				if (gToday.has(Modifier::HIGH_STAKES))
+					slotmachine::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
 				if (gToday.isHoliday())
 					festival::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
 				n3ds::gpu::setImage((const uint32_t*)pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
@@ -516,12 +772,16 @@ namespace n3ds
 			gStartingEscape = false;
 			gPracticeNext = false;
 			festival::start(gToday.mHoliday);
+			smokepoles::clear();
+			slotmachine::start();
+			gFollower = Follower();
 			gRunning = true;
 			gNewTry = true;
 			gFrames = 0;
 			gFreshLife = false;
 			gHasFrameNumber = false;
 			robotnikraid::clear();
+			gRoulette = Modifier::_NUM;
 			chaosicons::preload(gToday);
 			gImageMade = false;
 			std::string list;
@@ -533,7 +793,11 @@ namespace n3ds
 		void stop()
 		{
 			if (gRunning)
+			{
 				robotnikraid::clear();
+				smokepoles::clear();
+				restoreMusic();
+			}
 			doom::stop();
 			festival::stop();
 			if (gEmeraldsTaken)
@@ -544,6 +808,7 @@ namespace n3ds
 			}
 			gEmeraldsTaken = false;
 			gSuperReady = false;
+			gRoulette = Modifier::_NUM;
 			gRunning = false;
 			gOfferFrames = 0;
 			gLeaving = false;
@@ -591,6 +856,8 @@ namespace n3ds
 			if ((int8)emulatorInterface.readMemory8(0xfffff711) == 0)		// global.level_started: the level gets loaded again
 			{
 				robotnikraid::clear();
+				chaostoys::clear();
+				smokepoles::clear();
 				doom::clear();
 				festival::clear();
 				if (emulatorInterface.readMemory8(0xffffff97) == 0)		// global.in_extra_stage
@@ -657,6 +924,7 @@ namespace n3ds
 				updateEmeralds();
 				updateGiantRings();
 			}
+			updateRoulette();
 			updateMovement(baseState, isFree);
 			if (doom::isRunning())
 			{
@@ -675,6 +943,15 @@ namespace n3ds
 					setRings(std::max<int>(emulatorInterface.readMemory16(0xfffffe20), START_RINGS));
 				updateRingTimer(baseState);
 			}
+			if (gFreshLife && (has(Modifier::HOT_FLOOR) || has(Modifier::SMOKE_POLES)))
+				setRings(std::max<int>(emulatorInterface.readMemory16(0xfffffe20), SOME_RINGS));
+			if (has(Modifier::HIGH_STAKES))
+			{
+				if (gFreshLife)
+					setRings(std::max<int>(emulatorInterface.readMemory16(0xfffffe20), slotmachine::START_RINGS));
+				if (gFrames >= INTRO_FRAMES)
+					slotmachine::update(gBossFight);
+			}
 			if (festival::isRunning())
 			{
 				if (gFreshLife)
@@ -690,12 +967,33 @@ namespace n3ds
 			}
 			if (has(Modifier::ROBOTNIK))
 				robotnikraid::update(gBossFight || (int8)emulatorInterface.readMemory8(0xfffff7ca) != 0);
+			const bool quiet = gBossFight || gFrames < INTRO_FRAMES || (int8)emulatorInterface.readMemory8(0xfffff7ca) != 0 || emulatorInterface.readMemory8(0xfffffe1e) == 0;		// player1.control_override, hud.dirty.timer
+			if (has(Modifier::BUMPERS))
+				chaostoys::updateBumpers(quiet);
+			if (has(Modifier::HOT_FLOOR))
+				chaostoys::updateHotFloor(quiet);
+			if (has(Modifier::SMOKE_POLES) && smokepoles::update(quiet))
+			{
+				die();
+				return;
+			}
+			if (has(Modifier::JUST_ROBOTNIK))
+				updateFollower(gBossFight);
 		}
 
 		void onPostFrame()
 		{
 			if (gRunning && has(Modifier::ROBOTNIK))
 				robotnikraid::draw();
+			if (gRunning && has(Modifier::SMOKE_POLES))
+				smokepoles::draw();
+			if (gRunning && has(Modifier::JUST_ROBOTNIK) && gFollower.mAlpha > 0.0f)
+			{
+				const int x = roundToInt(gFollower.mX) - emu().readMemory16(0xffffee80);
+				const int y = roundToInt(gFollower.mY + std::sin((float)gFollower.mAge * 0.06f) * 4.0f) - emu().readMemory16(0xffffee84);
+				const bool laughing = (gFollower.mAge % 400) > 340 && ((gFollower.mAge / 6) & 1) != 0;		// Otherwise he just looks
+				robotnikraid::drawRobotnik(laughing ? 1 : 0, x, y, gFollower.mFacingRight, gFollower.mAlpha);
+			}
 			if (gRunning && doom::isRunning())
 				doom::draw();
 			if (gRunning)
@@ -716,6 +1014,16 @@ namespace n3ds
 					doom::onActCompleted();
 					gToEscape = 4 * 60;
 				}
+				return false;
+			}
+			if (has(Modifier::HIGH_STAKES) && !slotmachine::isPaid())
+			{
+				RMX_LOG_INFO("Chaos Challenge: not enough rings, so it doesn't count");
+				stop();
+				GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, "The house wins",
+													   String(0, "You never had %d rings at once, so this one doesn't count. Double or nothing?", slotmachine::GOAL).toStdString());
+				gOfferFrames = OFFER_FRAMES;
+				gSelectPressed = true;
 				return false;
 			}
 			const bool rewarded = chaos::beat(gToday.mDate);
@@ -747,6 +1055,21 @@ namespace n3ds
 			if (inLevel && doom::isRunning())
 				doom::getEffects(tint, flipX, flipY);
 			n3ds::gpu::setEffects(tint, flipX, flipY);
+			gSway = (screenEffects && has(Modifier::SEASICK)) ? std::min(gSway + 0.01f, 1.0f) : 0.0f;
+			const float seaTime = (float)gFrames * 0.03f;
+			n3ds::gpu::setSway(gSway * (0.055f * std::sin(seaTime) + 0.02f * std::sin(seaTime * 2.3f)), gSway * 3.0f, seaTime * 2.0f);
+			if (screenEffects && has(Modifier::TOO_CLOSE) && (inLevel || emu().readMemory8(0xfffff600) == 0x8c))		// Not the act's title card
+			{
+				gZoom = std::min(gZoom + 0.008f, CLOSE_UP);
+				const int x = (int16)(emu().readMemory16(0xffffb010) - emu().readMemory16(0xffffee80));
+				const int border = (height - VideoOut::instance().getScreenHeight()) / 2;
+				const int y = (int16)(emu().readMemory16(0xffffb014) - emu().readMemory16(0xffffee84)) + border;
+				n3ds::gpu::setZoom(gZoom, (float)x, (float)y, (float)border);
+			}
+			else
+			{
+				n3ds::gpu::setZoom(1.0f);
+			}
 			n3ds::gpu::clearStreaks();
 			n3ds::gpu::setLight(false);
 			n3ds::gpu::clearImageParts();
@@ -785,6 +1108,12 @@ namespace n3ds
 				festival::render(width, height, pictureTop, gFrames);
 				if (gWind != 0 && has(Modifier::WIND))
 					drawWind(width, height);
+				if (has(Modifier::BUMPERS) || has(Modifier::HOT_FLOOR))
+					chaostoys::render(pictureTop);
+				if (gRoulette != Modifier::_NUM)
+					showRoulette(width, pictureTop);
+				if (has(Modifier::HIGH_STAKES) && gFrames >= INTRO_FRAMES)
+					slotmachine::render(width, pictureTop, VideoOut::instance().getScreenHeight(), has(Modifier::MIRROR_WORLD));
 
 				if (effects && has(Modifier::LIGHTS_OUT))
 				{
@@ -804,6 +1133,13 @@ namespace n3ds
 				if (gFrames < INTRO_FRAMES && gFrames > 0 && !gToday.mIsDoom)
 					showIntro(width, pictureTop, gFrames, INTRO_FRAMES);
 
+				if (smokepoles::isCaught() && ((gFrames / 10) % 3) != 2)
+				{
+					// How to get rid of it, right over them
+					const int x = (int16)(emu().readMemory16(0xffffb010) - emu().readMemory16(0xffffee80));
+					const int y = (int16)(emu().readMemory16(0xffffb014) - emu().readMemory16(0xffffee84)) + pictureTop;
+					drawer.printText(global::mSonicFontC, Recti(clamp(x, 80, width - 80), std::max(y - 46, 40), 0, 18), "SHAKE IT OFF", 5, Color(1.0f, 0.75f, 0.95f));
+				}
 				if (gNoRings > 0)
 				{
 					const int seconds = (NO_RINGS_FRAMES - gNoRings + 59) / 60;

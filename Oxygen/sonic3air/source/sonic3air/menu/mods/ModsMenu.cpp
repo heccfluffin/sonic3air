@@ -89,7 +89,7 @@ void ModsMenu::onFadeIn()
 	mMenuBackground->showPreview(false, false);
 	mMenuBackground->startTransition(MenuBackground::Target::ALTER);
 
-	AudioOut::instance().setMenuMusic(0x2f);
+	AudioOut::instance().setExtraMenuMusic();
 
 	refreshControlsDisplay();
 }

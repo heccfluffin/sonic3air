@@ -424,11 +424,11 @@ namespace n3ds
 				}
 			}
 
-			void drawAt(int spriteId, int x, int y, bool mirrored, uint16 renderQueue)
+			void drawAt(int spriteId, int x, int y, bool mirrored, uint16 renderQueue, float alpha = 1.0f)
 			{
 				const uint64 key = gKeys[spriteId][mirrored ? 1 : 0];
 				if (key != 0)
-					RenderParts::instance().getSpriteManager().drawCustomSprite(key, Vec2i(x, y), 0, 0, renderQueue);
+					RenderParts::instance().getSpriteManager().drawCustomSprite(key, Vec2i(x, y), 0, 0, renderQueue, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 
 			inline int getHoverBob()  { return roundToInt(std::sin((float)gAge * 0.06f) * 4.0f); }
@@ -575,9 +575,9 @@ namespace n3ds
 				prepareNextSprite();
 		}
 
-		void drawRobotnik(int face, int x, int y, bool facingRight)
+		void drawRobotnik(int face, int x, int y, bool facingRight, float alpha)
 		{
-			drawAt(ROBOTNIK_TALK1 + face, x, y, facingRight, 0x9e12);
+			drawAt(ROBOTNIK_TALK1 + face, x, y, facingRight, 0x9e12, alpha);
 		}
 
 		bool isSolid(int x, int y)				{ return isSolidAt(x, y); }

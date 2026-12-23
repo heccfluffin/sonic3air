@@ -946,7 +946,7 @@ void N3DSMenu::onFadeIn()
 
 	const uint32 backgroundMs = msSince(backgroundTicks);
 	const uint64 musicTicks = svcGetSystemTick();
-	AudioOut::instance().setMenuMusic(0x2f);
+	AudioOut::instance().setExtraMenuMusic();
 	const uint32 musicMs = msSince(musicTicks);
 
 	const uint32 ms = msSince(startTicks);
@@ -3542,7 +3542,7 @@ void N3DSMenu::render()
 						const n3ds::chaos::Modifier modifier = daily.mModifiers[k];
 						n3ds::chaosicons::draw(drawer, modifier, left, py + 20, tabAlpha, (k == explained || explained < 0 || daily.mBeaten) ? light : 0.7f);
 
-						// The name in one or two lines (no room for five or six of them)
+						// The name in one or two lines, or even three (no room for five or six names)
 						if (many)
 							continue;
 						const std::string name = n3ds::chaos::getName(modifier);
@@ -3551,6 +3551,13 @@ void N3DSMenu::render()
 						if (space == std::string::npos)
 						{
 							drawer.printText(global::mOxyfontTiny, Recti(left + 37, py + 28, 0, 10), name, 1, nameColor);
+						}
+						else if (space > 11 && name.find(' ') < space)
+						{
+							const size_t firstSpace = name.find(' ');
+							drawer.printText(global::mOxyfontTiny, Recti(left + 37, py + 19, 0, 10), name.substr(0, firstSpace), 1, nameColor);
+							drawer.printText(global::mOxyfontTiny, Recti(left + 37, py + 28, 0, 10), name.substr(firstSpace + 1, space - firstSpace - 1), 1, nameColor);
+							drawer.printText(global::mOxyfontTiny, Recti(left + 37, py + 37, 0, 10), name.substr(space + 1), 1, nameColor);
 						}
 						else
 						{

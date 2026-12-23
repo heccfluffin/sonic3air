@@ -278,6 +278,27 @@ bool AudioCollection::loadFromJson(const std::wstring& basepath, const std::wstr
 	return true;
 }
 
+void AudioCollection::addMusicFile(const std::string& keyString, const std::wstring& filename, float volume, Package package)
+{
+	const uint64 key = rmx::getMurmur2_64(keyString);
+	AudioDefinition& audioDefinition = mAudioDefinitions[key];
+	audioDefinition.mKeyId = key;
+	audioDefinition.mKeyString = keyString;
+	audioDefinition.mType = AudioDefinition::Type::MUSIC;
+	audioDefinition.mChannel = 0;
+	audioDefinition.mSoundTestVisibility = AudioDefinition::Visibility::ALWAYS_HIDDEN;
+
+	SourceRegistration& sourceRegistration = vectorAdd(audioDefinition.mSources);
+	sourceRegistration.mAudioDefinition = &audioDefinition;
+	sourceRegistration.mPackage = package;
+	sourceRegistration.mType = SourceRegistration::Type::FILE;
+	sourceRegistration.mSourceFile = filename;
+	sourceRegistration.mIsLooping = true;
+	sourceRegistration.mVolume = volume;
+	++mNumSourcesByPackageType[(size_t)package];
+	++mChangeCounter;
+}
+
 void AudioCollection::determineActiveSourceRegistrations(bool preferOriginalSoundtrack)
 {
 	for (auto& [key, audioDefinition] : mAudioDefinitions)

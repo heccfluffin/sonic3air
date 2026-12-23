@@ -187,12 +187,18 @@ namespace n3ds
 					const int drawn = draw(day, MODIFIERS_PER_KIND, 0x3c6ef372u * (uint32_t)(kind + 1));
 					if (gDaily.mIsSuper && kind == 1)
 					{
-						// All of the dangers but two
-						static const uint8_t LEFT_OUT[10][2] = { { 0, 1 }, { 0, 2 }, { 0, 3 }, { 0, 4 }, { 1, 2 }, { 1, 3 }, { 1, 4 }, { 2, 3 }, { 2, 4 }, { 3, 4 } };
-						const uint8_t* leftOut = LEFT_OUT[draw(day / SUPER_EVERY_DAYS, 10, 0x77d1a3u)];
+						// Three of the dangers: any three, each set of them once before one comes again
+						int sets[MODIFIERS_PER_KIND * (MODIFIERS_PER_KIND - 1) * (MODIFIERS_PER_KIND - 2) / 6];
+						int numSets = 0;
+						for (int bits = 0; bits < (1 << MODIFIERS_PER_KIND); ++bits)
+						{
+							if (__builtin_popcount((unsigned)bits) == 3)
+								sets[numSets++] = bits;
+						}
+						const int bits = sets[draw(day / SUPER_EVERY_DAYS, numSets, 0x77d1a3u)];
 						for (int k = 0; k < MODIFIERS_PER_KIND; ++k)
 						{
-							if (k != leftOut[0] && k != leftOut[1])
+							if (bits & (1 << k))
 								gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(kind * MODIFIERS_PER_KIND + k);
 						}
 					}
@@ -419,16 +425,28 @@ namespace n3ds
 				case Modifier::ICE:				return "Slippery Floors";
 				case Modifier::WIND:			return "Stormy Winds";
 				case Modifier::HICCUPS:			return "Hiccups";
+				case Modifier::RUBBER_SOLES:	return "Rubber Soles";
+				case Modifier::SUGAR_RUSH:		return "Sugar Rush";
+				case Modifier::FLAPPY:			return "Flap Flap";
+				case Modifier::CANNONBALL:		return "Cannonball";
 				case Modifier::ONE_HIT:			return "One Hit";
 				case Modifier::EGG_ROBOS:		return "Egg Robo Swarm";
 				case Modifier::SHADOW:			return "Shadow Hunt";
 				case Modifier::RING_TIMER:		return "Ring Timer";
 				case Modifier::ROBOTNIK:		return "Robotnik's Toybox";
+				case Modifier::BUMPERS:			return "Loose Bumpers";
+				case Modifier::HOT_FLOOR:		return "Hot Floor";
+				case Modifier::SMOKE_POLES:		return "Where There's Smoke";
+				case Modifier::HIGH_STAKES:		return "High Stakes";
 				case Modifier::UPSIDE_DOWN:		return "Upside Down";
 				case Modifier::MIRROR_WORLD:	return "Mirror World";
 				case Modifier::MIRROR_CONTROLS:	return "Wrong Way";
 				case Modifier::DISCO:			return "Disco";
 				case Modifier::LIGHTS_OUT:		return "Lights Out";
+				case Modifier::SEASICK:			return "Seasick";
+				case Modifier::ROULETTE:		return "Chaos Roulette";
+				case Modifier::TOO_CLOSE:		return "Too Close";
+				case Modifier::JUST_ROBOTNIK:	return "He's Just There";
 				case Modifier::MECHA_HUNT:		return "Mecha Hunt";
 				case Modifier::EVIL_TWINS:		return "Evil Twins";
 				case Modifier::DEATH_RAY:		return "Death Ray";
@@ -456,16 +474,28 @@ namespace n3ds
 				case Modifier::ICE:				return "Everything is ice";
 				case Modifier::WIND:			return "Gusts carry you off in the air";
 				case Modifier::HICCUPS:			return "Hic! Jumps out of nowhere";
+				case Modifier::RUBBER_SOLES:	return "Boing! Hold jump to keep bouncing";
+				case Modifier::SUGAR_RUSH:		return "Can't stop running. Duck to stay put";
+				case Modifier::FLAPPY:			return "Tap jump in the air to flap";
+				case Modifier::CANNONBALL:		return "Roll, and you won't slow down";
 				case Modifier::ONE_HIT:			return "Rings won't save you";
 				case Modifier::EGG_ROBOS:		return "They're everywhere";
 				case Modifier::SHADOW:			return "Keep moving, he's right behind you";
 				case Modifier::RING_TIMER:		return "Your rings run out. Don't let them";
 				case Modifier::ROBOTNIK:		return "Bananas, bombs and more from above";
+				case Modifier::BUMPERS:			return "They got away from Carnival Night";
+				case Modifier::HOT_FLOOR:		return "Don't stand still, or it burns";
+				case Modifier::SMOKE_POLES:		return "They pinch back";
+				case Modifier::HIGH_STAKES:		return "Gamble (L) until you have 100 rings";
 				case Modifier::UPSIDE_DOWN:		return "The world is on its head";
 				case Modifier::MIRROR_WORLD:	return "Right is the new left";
 				case Modifier::MIRROR_CONTROLS:	return "Left goes right, right goes left";
 				case Modifier::DISCO:			return "Who touched the lights?";
 				case Modifier::LIGHTS_OUT:		return "Bring your own light";
+				case Modifier::SEASICK:			return "Who parked the island on a boat?";
+				case Modifier::ROULETTE:		return "Every 15 seconds, another rule";
+				case Modifier::TOO_CLOSE:		return "Personal space? Never heard of it";
+				case Modifier::JUST_ROBOTNIK:	return "He won't do a thing. Enjoy the music";
 				case Modifier::MECHA_HUNT:		return "Beat Mecha Sonic. He'll be back";
 				case Modifier::EVIL_TWINS:		return "Two clones on your trail";
 				case Modifier::DEATH_RAY:		return "Red Eye takes aim. Dodge the beam";

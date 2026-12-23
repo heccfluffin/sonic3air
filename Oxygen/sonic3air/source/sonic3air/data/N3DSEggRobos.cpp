@@ -142,6 +142,8 @@ namespace n3ds
 				int mBeamLength = 0;		// Down to the ground (or as long as the laser gets)
 				bool mBeamHitsGround = false;
 				int mBeamGrowth = 0;		// The laser comes out a frame at a time
+				bool mHasFired = false;		// Until then, its armor holds
+				int mBounced = 0;			// Frames until the character can bounce off it again
 			};
 
 			// Mecha Sonic, the squad's leader: when Red Eye sounds the alarm, he drops in where the character was a moment ago and
@@ -670,7 +672,7 @@ namespace n3ds
 							robo.mState = State::FLY_IN;
 							robo.mSide = side;
 							robo.mX = (float)((side > 0) ? (cameraX + screenWidth + 40) : (cameraX - 40));
-							robo.mY = (float)(y - 56);
+							robo.mY = std::min((float)(y - 56), (float)(emu().readMemory16(0xffffee84) - 32));		// From above, so they don't just run into it
 							robo.mFacing = (side > 0) ? -1 : 1;
 							robo.mTargetY = height;
 							RMX_LOG_INFO("Egg Robo: flying in from the " << ((side > 0) ? "right" : "left"));
@@ -1135,60 +1137,91 @@ namespace n3ds
 				return true;
 			}
 
-			// Its post in this act: above one of the act's checkpoints (they're on the main way through every act, so it's always
-			// somewhere the player passes), the middle one by position. The checkpoints come from the act's object list, which the
-			// game builds at 0x810000 when the act starts (6 bytes each: x, y with flags in the upper bits, type, subtype).
-			bool findRedEyePost(int& outX, int& outY)
+			// Its post in this act: somewhere along the way, with a good stretch of ground below. Badniks, springs and monitors tell where the
+			// player passes; they come from the act's object list, which the game builds at 0x810000 when the act starts (6 bytes each: x, y with
+			// flags in the upper bits, type, subtype). Never close to a checkpoint: that's where the character comes back after losing a life or
+			// from a bonus stage, and Red Eye would be right in front of them. And several screens away from where they are now.
+			bool findRedEyePost(int characterX, int characterY, int& outX, int& outY)
 			{
 				EmulatorInterface& emulatorInterface = emu();
-				std::vector<std::pair<int, int>> checkpoints;
+				std::vector<Vec2i> checkpoints;
+				std::vector<Vec2i> landmarks;
+				std::vector<Vec2i> loops;
 				for (uint32 address = 0x810000; address < 0x810000 + 6 * 4096; address += 6)
 				{
 					const uint16 x = emulatorInterface.readMemory16(address);
 					if (x == 0xffff)
 						break;
-					if (emulatorInterface.readMemory8(address + 4) == 0x34)		// Checkpoint / star post
-						checkpoints.emplace_back((int)x, (int)(emulatorInterface.readMemory16(address + 2) & 0x0fff));
+					const Vec2i position((int)x, (int)(emulatorInterface.readMemory16(address + 2) & 0x0fff));
+					const uint8 type = emulatorInterface.readMemory8(address + 4);
+					if (type == 0x34)			// Checkpoint / star post
+						checkpoints.push_back(position);
+					else if (type == 0x02)		// Path switch, at loops
+						loops.push_back(position);
+					else if (type == 0x01 || type == 0x07 || type >= 0x8c)		// Monitor, spring, badniks
+						landmarks.push_back(position);
 				}
-				if (checkpoints.empty())
-					return false;
-				std::sort(checkpoints.begin(), checkpoints.end());
-
-				// The middle one first, then the others going outward from it
-				const int count = (int)checkpoints.size();
-				const int middle = (count - 1) / 2;
-				for (int k = 0; k < count * 2; ++k)
+				const auto isNear = [](const Vec2i& position, int x, int y, int distanceX, int distanceY)
 				{
-					const int index = middle + ((k % 2) ? -(k + 1) / 2 : k / 2);
-					if (index < 0 || index >= count)
-						continue;
-					const int checkpointX = checkpoints[index].first;
-					const int checkpointY = checkpoints[index].second;
-					static const int OFFSETS[5] = { 0, -48, 48, -96, 96 };
-					for (const int offset : OFFSETS)
+					return std::abs(position.x - x) < distanceX && std::abs(position.y - y) < distanceY;
+				};
+
+				// A random one of all the good spots; if there aren't any, not quite that far away
+				static const int DISTANCES[3][2] = { { 1200, 960 }, { 1000, 640 }, { 800, 440 } };		// From the character, from checkpoints
+				for (const int* distances : DISTANCES)
+				{
+					int found = 0;
+					for (const Vec2i& landmark : landmarks)
 					{
-						// The ground there, then as high up as fits, with its laser still reaching the ground
-						const int x = checkpointX + offset;
-						int groundY = -1;
-						for (int y = checkpointY - 8; y <= checkpointY + 96; y += 4)
+						const int x = landmark.x;
+						if (isNear(Vec2i(characterX, characterY), x, landmark.y, distances[0], 640))
+							continue;
+						bool blocked = false;
+						for (const Vec2i& checkpoint : checkpoints)
+							blocked = blocked || isNear(checkpoint, x, landmark.y, distances[1], 320);
+						for (const Vec2i& loop : loops)
+							blocked = blocked || isNear(loop, x, landmark.y, 200, 200);
+						if (blocked)
+							continue;
+
+						// The ground there, going on to both sides without a pit or a steep slope
+						const auto findGround = [](int px, int py)
 						{
-							if (isSolid(x, y))
+							for (int y = py; y <= py + 128; y += 4)
 							{
-								groundY = y & ~3;
-								break;
+								if (isSolid(px, y))
+									return y & ~3;
 							}
-						}
+							return -1;
+						};
+						const int groundY = findGround(x, landmark.y - 8);
 						if (groundY < 0)
 							continue;
-						for (int height = 100; height >= 64; height -= 6)
+						for (int dx = -96; dx <= 96 && !blocked; dx += 24)
 						{
-							if (isClearForRedEye(x, groundY - height, groundY))
+							const int thatY = findGround(x + dx, groundY - 40);
+							blocked = (thatY < 0 || std::abs(thatY - groundY) > 36 || thatY <= groundY - 40);
+						}
+						if (blocked)
+							continue;
+						for (int height = 104; height >= 80; height -= 8)
+						{
+							// Also where it sweeps to
+							if (!isClearForRedEye(x, groundY - height, groundY) || !isClearForRedEye(x - 48, groundY - height, groundY - 40) || !isClearForRedEye(x + 48, groundY - height, groundY - 40))
+								continue;
+							++found;
+							if (random((uint32)found) == 0)
 							{
 								outX = x;
 								outY = groundY - height;
-								return true;
 							}
+							break;
 						}
+					}
+					if (found > 0)
+					{
+						RMX_LOG_INFO("Red Eye: " << found << " good spots in this act, at least " << distances[0] << " pixels away");
+						return true;
 					}
 				}
 				return false;
@@ -1275,6 +1308,7 @@ namespace n3ds
 						eye.mState = EyeState::FIRE;
 						eye.mTimer = RED_EYE_FIRE_FRAMES;
 						eye.mBeamGrowth = 0;
+						eye.mHasFired = true;
 						setupGraphics();
 						trySpawn(characterX, characterY, cameraX, screenWidth, 1);
 						trySpawn(characterX, characterY, cameraX, screenWidth, -1);
@@ -1308,8 +1342,31 @@ namespace n3ds
 				}
 
 				// It can be popped too, if the character gets up there
+				if (eye.mBounced > 0)
+					--eye.mBounced;
 				if (eye.mState != EyeState::LEAVE && std::abs(characterX - eyeX) < 40 && std::abs(characterY - roundToInt(eye.mY)) < 40 && isAttacking())
 				{
+					EmulatorInterface& emulatorInterface = emu();
+					const bool unstoppable = (emulatorInterface.readMemory8(0xffffb02b) & 0x02) != 0 || emulatorInterface.readMemory8(0xfffffe19) != 0;		// Invincible or super
+					if (!eye.mHasFired && !unstoppable)
+					{
+						// Its armor holds for as long as it hasn't fired: they bounce off, and now it's awake
+						if (eye.mBounced == 0)
+						{
+							eye.mBounced = 20;
+							emulatorInterface.writeMemory16(0xffffb018, (characterX < eyeX) ? 0xfd00 : 0x0300);
+							emulatorInterface.writeMemory16(0xffffb01a, (characterY < roundToInt(eye.mY)) ? 0xfc00 : 0x0100);
+							playSound(SFX_BOSS_HIT);
+							RMX_LOG_INFO("Red Eye: the character bounced off its armor");
+							if (eye.mState == EyeState::SCAN)
+							{
+								eye.mState = EyeState::CHARGE;
+								eye.mTimer = RED_EYE_CHARGE_FRAMES;
+								playSound(SFX_ALARM);
+							}
+						}
+						return;
+					}
 					Robo asRobo;
 					asRobo.mX = eye.mX;
 					asRobo.mY = eye.mY;
@@ -1459,6 +1516,8 @@ namespace n3ds
 				laser.mActive = false;
 			gRedEye.mActive = false;
 			gRedEyeGone = false;
+			gRedEyePostAct = 0xffff;		// Another spot, away from where the character comes back
+			gRedEyeHasPost = false;
 			gMecha.mActive = false;
 			gMechaBeaten = false;
 			gMechaPending = 0;
@@ -1588,7 +1647,7 @@ namespace n3ds
 			if (gRedEyePostAct != zoneAct && gActFrames > 2)
 			{
 				gRedEyePostAct = zoneAct;
-				gRedEyeHasPost = findRedEyePost(gRedEyePostX, gRedEyePostY);
+				gRedEyeHasPost = findRedEyePost(characterX, characterY, gRedEyePostX, gRedEyePostY);
 				if (gRedEyeHasPost)
 				{
 					RMX_LOG_INFO("Red Eye: its post in this act is at " << gRedEyePostX << ", " << gRedEyePostY);

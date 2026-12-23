@@ -37,6 +37,7 @@ public:
 	void playAudioDirect(uint64 sfxId, SoundRegType type, int contextBase = CONTEXT_INGAME, AudioReference* outAudioReference = nullptr);
 
 	void setMenuMusic(uint64 sfxId);
+	void setExtraMenuMusic();		// For the menus beyond the main menu: a song of their own if there's one, else the same music
 	void restartMenuMusic();
 	void moveMenuMusicToIngame();
 	void moveIngameMusicToMenu();

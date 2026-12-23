@@ -2,6 +2,23 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 23, 2026
+- Twelve new rules for the Chaos Challenge! Rubber Soles, Sugar Rush, Flap Flap, Cannonball, Loose Bumpers, Hot Floor, Seasick, Too Close, and Chaos Roulette, which brings another rule every 15 seconds.
+- Where There's Smoke: Lava Reef's Toxomisters put up their poles in any zone. Caught in the smoke? Shake it off, left and right.
+- High Stakes: the act only counts if you have 100 rings at once. Good that there's a slot machine: pull the lever with L!
+- He's Just There: Robotnik follows you, to the music of Carnival Night. That's it. That's all he does.
+- DOOM: Red Eye itself flies in to fire the Death Ray now. Four shots, faster and faster, and the beam drags towards you.
+- DOOM: when you lose a life, ghosts, meteors, clones and everything else clear off right away.
+- DOOM is fairer: nothing can hit you in a loop, a tunnel or while you hang on something (that could throw you into a wall), and Sandopolis 2 gives you a break where you have to wait.
+- DOOM brings one Chaos Emerald, like the others: you have to earn the set. There's no time limit in Chaos Challenges anymore.
+- Mecha Sonic only stops where there's ground, not in mid-air.
+- Red Eye and the Egg Robos: Red Eye waits far away from you and from star posts, and its armor holds until it has fired. Egg Robos come from above, not right into your way.
+- The rings in the escape from the Death Egg aren't inside the walls anymore.
+- Pin a challenge in the 3DS menu, and the pause menu shows how far along you are, with a bar.
+- Team Challenge: 100 XP for each goal and 200 for all three, up to 500 in total.
+- Your own menu music: put a song called menu.ogg into sdmc:/3ds/sonic3air/music, and it plays in the 3DS, Extras and Mods menus.
+- Friends: if wireless doesn't work, it says why - switched off, or the console's error number.
+
 ## b117 | Dec 23, 2026
 - Fixed: b116 crashed on the Challenge tab. The Team Challenge is back there too, it had turned into a second Doom Practice.
 - The Challenge tab runs about twice as smoothly, and all menus draw faster.

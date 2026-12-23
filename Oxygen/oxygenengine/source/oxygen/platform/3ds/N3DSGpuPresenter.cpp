@@ -79,6 +79,14 @@ namespace n3ds
 
 			float gShakeX = 0.0f;			// See "setShake"
 			float gShakeY = 0.0f;
+			bool gSwaying = false;			// See "setSway"
+			float gSwaySin = 0.0f;
+			float gSwayCos = 1.0f;
+			float gSwayWave = 0.0f;
+			float gSwayPhase = 0.0f;
+			float gZoom = 1.0f;				// See "setZoom"
+			float gZoomX = 0.0f;
+			float gZoomY = 0.0f;
 
 			constexpr int MAX_IMAGE_PARTS = 96;
 			ImagePart gImageParts[MAX_IMAGE_PARTS];		// See "setImage"
@@ -217,10 +225,28 @@ namespace n3ds
 				C3D_ImmSendAttrib(u, v, 0.0f, 0.0f);
 			}
 
+			// For everything that belongs to the game's picture; here y already goes upwards
+			void addSwayingVertex(float x, float y, float u, float v)
+			{
+				if (gZoom > 1.0f)
+				{
+					x = (float)(SCREEN_WIDTH / 2) + (x - gZoomX) * gZoom;
+					y = (float)(SCREEN_HEIGHT / 2) + (y - gZoomY) * gZoom;
+				}
+				if (gSwaying)
+				{
+					const float dx = x - (float)(SCREEN_WIDTH / 2) + gSwayWave * std::sin(y * 0.05f + gSwayPhase);
+					const float dy = y - (float)(SCREEN_HEIGHT / 2);
+					x = (float)(SCREEN_WIDTH / 2) + dx * gSwayCos - dy * gSwaySin;
+					y = (float)(SCREEN_HEIGHT / 2) + dx * gSwaySin + dy * gSwayCos;
+				}
+				addVertex(x, y, u, v);
+			}
+
 			// In pixels from the top left, mirrored just like the frame
 			void addOverlayVertex(float x, float y)
 			{
-				addVertex(gFlipX ? ((float)SCREEN_WIDTH - x) : x, gFlipY ? y : ((float)SCREEN_HEIGHT - y), 0.0f, 0.0f);
+				addSwayingVertex(gFlipX ? ((float)SCREEN_WIDTH - x) : x, gFlipY ? y : ((float)SCREEN_HEIGHT - y), 0.0f, 0.0f);
 			}
 
 			void setOverlayColor(u32 color)
@@ -338,12 +364,13 @@ namespace n3ds
 						y0 -= gShakeY;
 						y1 -= gShakeY;
 					}
-					addVertex(x0, y0, u0, v0);
-					addVertex(x1, y0, u1, v0);
-					addVertex(x0, y1, u0, v1);
-					addVertex(x0, y1, u0, v1);
-					addVertex(x1, y0, u1, v0);
-					addVertex(x1, y1, u1, v1);
+					void (*add)(float, float, float, float) = part.mInWorld ? &addSwayingVertex : &addVertex;
+					add(x0, y0, u0, v0);
+					add(x1, y0, u1, v0);
+					add(x0, y1, u0, v1);
+					add(x0, y1, u0, v1);
+					add(x1, y0, u1, v0);
+					add(x1, y1, u1, v1);
 				}
 				C3D_ImmDrawEnd();
 			}
@@ -411,6 +438,26 @@ namespace n3ds
 		{
 			gShakeX = x;
 			gShakeY = y;
+		}
+
+		void setSway(float angle, float wave, float phase)
+		{
+			gSwaying = (angle != 0.0f || wave != 0.0f);
+			gSwaySin = std::sin(angle);
+			gSwayCos = std::cos(angle);
+			gSwayWave = wave;
+			gSwayPhase = phase;
+		}
+
+		void setZoom(float zoom, float centerX, float centerY, float border)
+		{
+			// Not beyond the picture's edges; vertical positions go upwards here (see "addOverlayVertex")
+			gZoom = std::max(zoom, 1.0f);
+			const float halfWidth = (float)(SCREEN_WIDTH / 2) / gZoom;
+			const float halfHeight = (float)(SCREEN_HEIGHT / 2) / gZoom;
+			gZoomX = std::max(halfWidth, std::min(gFlipX ? ((float)SCREEN_WIDTH - centerX) : centerX, (float)SCREEN_WIDTH - halfWidth));
+			const float lowest = std::min(halfHeight + border, (float)(SCREEN_HEIGHT / 2));
+			gZoomY = std::max(lowest, std::min(gFlipY ? centerY : ((float)SCREEN_HEIGHT - centerY), (float)SCREEN_HEIGHT - lowest));
 		}
 
 		void clearStreaks()
@@ -557,6 +604,8 @@ namespace n3ds
 			updateImageTexture();
 			C3D_RenderTargetClear(gTarget, C3D_CLEAR_ALL, 0x000000FF, 0);
 			C3D_FrameDrawOn(gTarget);
+			const GPU_TEXTURE_FILTER_PARAM filter = (gZoom > 1.0f) ? GPU_LINEAR : GPU_NEAREST;		// Enlarged a bit, the pixels would all be of different sizes
+			C3D_TexSetFilter(&texture, filter, filter);
 			setupRenderState(texture);
 
 			// Texture coordinates, in texels:
@@ -587,10 +636,15 @@ namespace n3ds
 			const float yBottom = (float)(SCREEN_HEIGHT - targetY - targetHeight) - gShakeY;
 
 			C3D_ImmDrawBegin(GPU_TRIANGLE_STRIP);
-			addVertex(xLeft,  yTop,    u0, vTop);
-			addVertex(xRight, yTop,    u1, vTop);
-			addVertex(xLeft,  yBottom, u0, vBottom);
-			addVertex(xRight, yBottom, u1, vBottom);
+			const int rows = gSwaying ? 30 : 1;		// The waves need some more lines
+			for (int k = 0; k <= rows; ++k)
+			{
+				const float t = (float)k / (float)rows;
+				const float y = (k == rows) ? yBottom : (yTop + (yBottom - yTop) * t);
+				const float v = (k == rows) ? vBottom : (vTop + (vBottom - vTop) * t);
+				addSwayingVertex(xLeft, y, u0, v);
+				addSwayingVertex(xRight, y, u1, v);
+			}
 			C3D_ImmDrawEnd();
 			drawOverlays();
 			drawImageParts();

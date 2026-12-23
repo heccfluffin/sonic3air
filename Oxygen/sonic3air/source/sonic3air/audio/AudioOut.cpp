@@ -120,6 +120,32 @@ void AudioOut::setMenuMusic(uint64 sfxId)
 	}
 }
 
+void AudioOut::setExtraMenuMusic()
+{
+#if defined(PLATFORM_3DS)
+	// Players can put their own song there
+	static const wchar_t* const SONG_FILE = L"sdmc:/3ds/sonic3air/music/menu.ogg";
+	static const std::string SONG_KEY = "n3ds_extra_menu_music";
+	static int hasSong = -1;
+	if (hasSong < 0)
+	{
+		hasSong = FTX::FileSystem->exists(SONG_FILE) ? 1 : 0;
+		if (hasSong)
+		{
+			RMX_LOG_INFO("Menu music: using the song in music/menu.ogg");
+			mAudioCollection.addMusicFile(SONG_KEY, SONG_FILE, 0.7f, AudioCollection::Package::ORIGINAL);
+			determineActiveSourceRegistrations();
+		}
+	}
+	if (hasSong)
+	{
+		setMenuMusic(rmx::getMurmur2_64(SONG_KEY));
+		return;
+	}
+#endif
+	setMenuMusic(0x2f);
+}
+
 void AudioOut::restartMenuMusic()
 {
 	stopSoundContext(CONTEXT_MENU + CONTEXT_MUSIC);

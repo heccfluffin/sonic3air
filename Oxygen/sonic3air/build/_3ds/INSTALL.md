@@ -207,6 +207,8 @@ The main menu has a **3DS** entry (it can be hidden in Options → System). Ther
   **Night Mode** (free) gives both screens warmer colors, like a night light: off, after dark (8 pm to 6 am) or always.
 - **Your own pictures** as themes, for free: put 320 × 240 PNG pictures into `sdmc:/3ds/sonic3air/themes/`.
   The `README.txt` and `template.png` there show where the buttons and panels go.
+- **Your own menu music**, for free: put a song as `menu.ogg` (Ogg Vorbis) into `sdmc:/3ds/sonic3air/music/`, a folder you
+  create yourself. It plays in the 3DS, Extras and Mods menus instead of the usual music.
 - **Secrets** that you'd otherwise unlock by playing.
 - **A starting shield** you get at the start of each act and after losing a life.
 - **Bonus boxes** (15 Play Coins, buy as many as you like, on the Shield tab): the same boxes stamp cards give, opened
@@ -272,7 +274,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   share your progress. Each of you has to do at least a quarter of a goal. A goal gives both of you 100 XP and a voucher,
   and all three another 200 XP and a **bonus box**. You can be in one team a day; at midnight it's over, reached or not,
   so meet before that. Both consoles need the right date.
-- **Pinning:** press A on a challenge to pin it. It then shows on the main menu (bottom left) with your progress, until
+- **Pinning:** press A on a challenge to pin it. It then shows on the main menu and in the pause menu (bottom left) with your progress, until
   it's beaten. The notification light glows red when you beat one.
 - **New Challenge:** don't fancy one? Pick it with Left / Right on "New Challenge" and swap it for a different kind of
   challenge of the same difficulty, for 10 Play Coins (a voucher works too). Beaten ones can't be swapped, and the next
@@ -291,6 +293,10 @@ in zones you've already reached. They count in a normal game and in Act Select.
   | **Slippery Floors**: everything is ice | **Shadow Hunt**: your shadow chases you | **Wrong Way**: left and right change places |
   | **Stormy Winds**: gusts carry you off in the air | **Ring Timer**: your rings run out; with none left, you have 10 seconds to find one | **Disco**: colored lights |
   | **Hiccups**: jumps out of nowhere | **Robotnik's Toybox**: see below | **Lights Out**: only a circle of light around you |
+  | **Rubber Soles**: bounces off the ground; hold jump to keep going, or down to stop | **Loose Bumpers**: float in and bounce you around | **Seasick**: the whole world sways |
+  | **Sugar Rush**: keeps running by himself; hold down to stay put | **Hot Floor**: stand still for three seconds, and it burns | **Chaos Roulette**: another rule every 15 seconds |
+  | **Flap Flap**: jump again in the air, again and again, each time a bit weaker | **Where There's Smoke**: Lava Reef's Toxomisters on their poles. Their smoke slows you down and pinches your rings; shake it off by pressing left and right, or don't get near it (rolling and bubble shields keep it off) | **Too Close**: the camera moves in |
+  | **Cannonball**: rolling gets faster and faster | **High Stakes**: the act only counts if you have 100 rings at once. The slot machine takes half your rings for each spin (L), and in boss fights it's free | **He's Just There**: Robotnik follows you to the music of Carnival Night. He won't do a thing |
 
   In **Robotnik's Toybox** he flies along in his Egg Mobile and throws the items from Sonic 3's Competition mode at you:
   bombs, banana peels, springs, slow shoes (and, by mistake, speed shoes). Jump into him to chase him off for a while; he
@@ -349,10 +355,11 @@ Two surprises can also turn up while you play. Both are set on the Challenge tab
   wall is in between, aimed at where you're running to (a little up or down too). Three shots, then it flies off. Jump,
   roll or spindash into one to pop it like a badnik; an elemental shield bounces the laser off.
   - **Red Eye** guards every act: the Death Egg's first boss (as it is after breaking out of its pillar, in its own chrome
-    colors), as a security camera with a post of its own, hovering above the act's middle checkpoint. It sweeps to and
-    fro there, its eye following you. Get right below it and the alarm goes off: it flashes red with anger, its nozzle
+    colors), as a security camera with a post of its own somewhere along the way, a different one each time, several
+    screens away from you and from star posts. It sweeps to and fro there, its eye following you. Get right below it and the alarm goes off: it flashes red with anger, its nozzle
     glows for a second, and it fires its laser straight down (following you slowly, so keep running) while two Egg Robos
-    fly in from both sides. Then it goes back to its post and keeps watching. It can be popped too, if you get up there;
+    fly in from both sides. Then it goes back to its post and keeps watching. It can be popped too, if you get up there (but not before it
+    has fired once: until then, you bounce off its armor and wake it up);
     like a badnik, it's back if you lose a life.
   - **Mecha Sonic** leads the squad: when Red Eye sounds the alarm, he drops in, rolled up, somewhere you were a moment
     ago, unfolds and comes after you, rolling along your own way a bit faster than you ran it. Now and then he stops,

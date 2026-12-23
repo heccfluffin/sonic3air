@@ -55,7 +55,8 @@
 	#include "oxygen/simulation/SaveStateSerializer.h"
 	#include <lemon/runtime/Runtime.h>
 	#include "sonic3air/data/N3DSAmbush.h"
-#include "sonic3air/data/N3DSChaosMode.h"
+	#include "sonic3air/data/N3DSChaosMode.h"
+	#include "sonic3air/menu/N3DSPinnedChallenge.h"
 	#include "sonic3air/menu/GameMenuBase.h"
 	#include "oxygen/platform/3ds/N3DSQRCode.h"
 	#include "oxygen/platform/3ds/N3DSWebLink.h"
@@ -299,6 +300,37 @@ void GameApp::render()
 		const bool playing = (mCurrentState == State::INGAME) && Application::instance().getSimulation().getSpeed() > 0.0f && EmulatorInterface::instance().readMemory16(0xfffff63a) == 0;		// global.game.paused: the pause menu is part of the game's scripts
 		n3ds::chaosmode::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		drawer.performRendering();
+	}
+
+	// While paused, how far the pinned challenge is. It comes and goes along with the pause menu, whose script tells how visible that is
+	// (there's a hint in the same corner after a while). The script keeps it for itself whether the menu is hidden for a clean screenshot,
+	// so that's found out from the same buttons: Y hides it, and any button brings it back.
+	static bool menuHidden = false;
+	static uint16 lastInput = 0;
+	if (mCurrentState != State::INGAME || EmulatorInterface::instance().readMemory16(0xfffff63a) == 0)
+	{
+		menuHidden = false;
+		lastInput = 0xffff;
+	}
+	else if (!Game::instance().isInTimeAttackMode())
+	{
+		const uint16 input = ControlsIn::instance().getGamepad(0).mCurrentInput;
+		const uint16 pressed = input & ~lastInput;
+		lastInput = input;
+		const uint16 BUTTONS = (uint16)ControlsIn::Button::A | (uint16)ControlsIn::Button::B | (uint16)ControlsIn::Button::X | (uint16)ControlsIn::Button::Y | (uint16)ControlsIn::Button::START | (uint16)ControlsIn::Button::MODE;
+		if (menuHidden)
+			menuHidden = (pressed & BUTTONS) == 0;
+		else
+			menuHidden = (pressed & (uint16)ControlsIn::Button::Y) != 0;
+
+		LemonScriptRuntime& runtime = Application::instance().getSimulation().getCodeExec().getLemonScriptRuntime();
+		const float visibility = saturate(runtime.getGlobalVariableValue<float>("GamePause.visibility")) * (1.0f - saturate(runtime.getGlobalVariableValue<float>("GamePause.dialogVisibility")));
+		const float hint = saturate(runtime.getGlobalVariableValue<float>("GamePause.screenshotHint"));
+		if (visibility > 0.0f && !menuHidden)
+		{
+			n3ds::pinnedchallenge::drawCard(drawer, -roundToInt((1.0f - visibility) * 40.0f), (int)FTX::screenRect().height - 8 - roundToInt(hint * 18.0f), visibility);
+			drawer.performRendering();
+		}
 	}
 
 	renderWebLink(drawer);

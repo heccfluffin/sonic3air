@@ -24,7 +24,7 @@ namespace n3ds
 
 		// Shared with the Doom challenge
 		void prepareRobotnik();										// Unpacks one of his sprites, if any is missing
-		void drawRobotnik(int face, int x, int y, bool facingRight);	// On the screen; faces: 0 and 1 talking, 2 hurt
+		void drawRobotnik(int face, int x, int y, bool facingRight, float alpha = 1.0f);	// On the screen; faces: 0 and 1 talking, 2 hurt
 		bool isSolid(int x, int y);									// The level at a position, exact to the pixel
 		void hurtCharacter(bool fromRight);							// Between frames
 		void spawnExplosion(int x, int y);							// The game's own

@@ -38,6 +38,9 @@ namespace n3ds
 		void addStreak(float x, float y, float length);		// A thin white line, half transparent
 
 		void setShake(float x, float y);		// The game's picture moved by some pixels
+		void setSway(float angle, float wave = 0.0f, float phase = 0.0f);		// The game's picture turned by an angle, and wavy by some pixels; all 0 for none
+
+		void setZoom(float zoom, float centerX = 0.0f, float centerY = 0.0f, float border = 0.0f);		// The game's picture enlarged around a position on the screen (from the top left); 1 for the usual size. The border is how much is black above and below it
 
 		// A picture prepared once, up to 512 x 256 pixels in ABGR8888 with the colors already multiplied with their alpha. Parts of it get
 		// drawn over the finished frame for as long as they are in the list. Pixels with an alpha of 0 add their color as light.

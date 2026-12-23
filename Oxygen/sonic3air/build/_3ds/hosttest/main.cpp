@@ -1584,9 +1584,9 @@ namespace
 		check(valid, "a year of them: only acts that end with a results screen, and one modifier of each kind");
 		check(noRepeats, "... never the same act or modifier two days in a row");
 		printf("        %d acts, %d combinations of modifiers in a year\n", (int)acts.size(), (int)combinations.size());
-		check(acts.size() == 19 && modifiers[0].size() == 5 && modifiers[1].size() == 5 && modifiers[2].size() == 5 && combinations.size() > 60, "... and all of them turn up, in many combinations");
+		check(acts.size() == 19 && modifiers[0].size() == 9 && modifiers[1].size() == 9 && modifiers[2].size() == 9 && combinations.size() > 60, "... and all of them turn up, in many combinations");
 		printf("        %d Super challenges, with %d different sets of dangers\n", superDays, (int)superDangers.size());
-		check(superValid && superDays >= 28 && superDays <= 32 && superDangers.size() == 10, "... and about every 12 days a Super challenge, with three dangers at once");
+		check(superValid && superDays >= 28 && superDays <= 32 && superDangers.size() >= 20, "... and about every 12 days a Super challenge, with three dangers at once");
 
 		printf("        %d Doom challenges\n", doomDays);
 		check(doomValid && doomDays >= 11 && doomDays <= 13 && doomModifiers.size() == 8, "... and about once a month a Doom challenge, with its own rules only, all of which turn up");

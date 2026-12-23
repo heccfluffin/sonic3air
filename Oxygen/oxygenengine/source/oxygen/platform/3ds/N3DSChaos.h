@@ -33,18 +33,30 @@ namespace n3ds
 			ICE,
 			WIND,
 			HICCUPS,			// Jumps all by himself now and then
+			RUBBER_SOLES,		// Bounces off the ground
+			SUGAR_RUSH,			// Keeps running
+			FLAPPY,				// Jumps again in the air, like a bird that isn't good at it
+			CANNONBALL,			// Rolling gets faster and faster
 			// What's after you
 			ONE_HIT,
 			EGG_ROBOS,
 			SHADOW,
 			RING_TIMER,			// The rings run out, and then it's over
 			ROBOTNIK,			// Flies in and throws the items from Competition mode
+			BUMPERS,			// Float through the act and push him around
+			HOT_FLOOR,			// Don't stand still
+			SMOKE_POLES,		// Lava Reef's Toxomisters
+			HIGH_STAKES,		// 100 rings needed, and a slot machine to get them
 			// What went wrong
 			UPSIDE_DOWN,
 			MIRROR_WORLD,
 			MIRROR_CONTROLS,
 			DISCO,
 			LIGHTS_OUT,
+			SEASICK,			// The picture sways
+			ROULETTE,			// Another one of the rules every now and then
+			TOO_CLOSE,			// The camera moves in
+			JUST_ROBOTNIK,		// He follows, and that's all he does
 			// Only on Doom days: attacks, taking turns
 			MECHA_HUNT,			// Mecha Sonic drops in, again and again
 			EVIL_TWINS,			// Two shadows
@@ -66,7 +78,7 @@ namespace n3ds
 		enum class Holiday : uint8_t { NONE = 0, CHRISTMAS, NEW_YEAR, VALENTINE, EASTER, BIRTHDAY, HALLOWEEN, _NUM };
 
 		static const int NUM_KINDS = 3;
-		static const int MODIFIERS_PER_KIND = 5;
+		static const int MODIFIERS_PER_KIND = 9;
 		static const int NUM_MODIFIERS = 3;			// One of each kind, so they never get in each other's way
 		static const int NUM_SUPER_MODIFIERS = 5;	// The Super challenge: three dangers at once
 		static const int SUPER_EVERY_DAYS = 12;		// One Super challenge in each 12 days, on any one of them

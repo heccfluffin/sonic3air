@@ -90,6 +90,8 @@ public:
 	void clearPackage(Package package);
 	bool loadFromJson(const std::wstring& basepath, const std::wstring& filename, Package package);
 
+	void addMusicFile(const std::string& keyString, const std::wstring& filename, float volume, Package package);		// A single looping track, without a JSON file
+
 	void determineActiveSourceRegistrations(bool preferOriginalSoundtrack);
 
 	const AudioDefinition* getAudioDefinition(uint64 keyId) const;
