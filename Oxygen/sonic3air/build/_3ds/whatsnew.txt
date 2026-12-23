@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Dec 23, 2026
+## b118 | Dec 23, 2026
 - Twelve new rules for the Chaos Challenge! Rubber Soles, Sugar Rush, Flap Flap, Cannonball, Loose Bumpers, Hot Floor, Seasick, Too Close, and Chaos Roulette, which brings another rule every 15 seconds.
 - Where There's Smoke: Lava Reef's Toxomisters put up their poles in any zone. Caught in the smoke? Shake it off, left and right.
 - High Stakes: the act only counts if you have 100 rings at once. Good that there's a slot machine: pull the lever with L!
