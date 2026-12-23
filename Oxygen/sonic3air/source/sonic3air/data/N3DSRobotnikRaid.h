@@ -11,6 +11,8 @@
 
 #if defined(PLATFORM_3DS)
 
+#include <rmxbase.h>
+
 
 namespace n3ds
 {
@@ -19,6 +21,13 @@ namespace n3ds
 		void clear();					// Gone at once, items too
 		void update(bool bossFight);	// Before each new frame of the game, while the character is alive (hits run the game's own scripts)
 		void draw();					// After each frame of the game
+
+		// Shared with the Doom challenge
+		void prepareRobotnik();										// Unpacks one of his sprites, if any is missing
+		void drawRobotnik(int face, int x, int y, bool facingRight);	// On the screen; faces: 0 and 1 talking, 2 hurt
+		bool isSolid(int x, int y);									// The level at a position, exact to the pixel
+		void hurtCharacter(bool fromRight);							// Between frames
+		void spawnExplosion(int x, int y);							// The game's own
 	}
 }
 

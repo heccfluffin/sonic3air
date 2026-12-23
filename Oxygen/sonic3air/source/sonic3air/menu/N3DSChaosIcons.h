@@ -33,7 +33,7 @@ namespace n3ds
 		// Robotnik's face from the monitors, 16 x 16 pixels (as a sprite, it only shows with the palettes of a running game)
 		void drawRobotnik(Drawer& drawer, int x, int y, float alpha);
 
-		// One color for each kind of modifier: movement, danger, madness
+		// One color for each kind of modifier: movement, danger, madness, and Doom
 		Color getColor(chaos::Modifier modifier, float alpha, float brightness = 1.0f);
 	}
 }

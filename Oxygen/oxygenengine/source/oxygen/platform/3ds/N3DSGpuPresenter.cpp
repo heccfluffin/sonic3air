@@ -77,12 +77,10 @@ namespace n3ds
 			float gLightY = 0.0f;
 			float gLightRadius = 0.0f;
 
-			struct ImagePart
-			{
-				float mSourceX = 0.0f, mSourceY = 0.0f, mWidth = 0.0f, mHeight = 0.0f;
-				float mX = 0.0f, mY = 0.0f;
-			};
-			constexpr int MAX_IMAGE_PARTS = 8;
+			float gShakeX = 0.0f;			// See "setShake"
+			float gShakeY = 0.0f;
+
+			constexpr int MAX_IMAGE_PARTS = 96;
 			ImagePart gImageParts[MAX_IMAGE_PARTS];		// See "setImage"
 			int gNumImageParts = 0;
 			std::vector<uint32_t> gNewImage;			// Waiting for the GPU to be done with the old one
@@ -256,7 +254,7 @@ namespace n3ds
 					return;
 				if (!gHasImageTexture)
 				{
-					gHasImageTexture = C3D_TexInit(&gImageTexture, IMAGE_SIZE, IMAGE_SIZE, GPU_RGBA8);
+					gHasImageTexture = C3D_TexInit(&gImageTexture, IMAGE_WIDTH, IMAGE_HEIGHT, GPU_RGBA8);
 					if (!gHasImageTexture)
 					{
 						gNewImage.clear();
@@ -268,12 +266,12 @@ namespace n3ds
 
 				// Textures are made of 8 x 8 pixel tiles, with the pixels in there in Z-order, and their bytes the other way round
 				u32* output = (u32*)gImageTexture.data;
-				for (int y = 0; y < IMAGE_SIZE; ++y)
+				for (int y = 0; y < IMAGE_HEIGHT; ++y)
 				{
-					for (int x = 0; x < IMAGE_SIZE; ++x)
+					for (int x = 0; x < IMAGE_WIDTH; ++x)
 					{
 						const int inTile = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3);
-						output[((y >> 3) * (IMAGE_SIZE >> 3) + (x >> 3)) * 64 + inTile] = __builtin_bswap32(gNewImage[(size_t)(x + y * IMAGE_SIZE)]);
+						output[((y >> 3) * (IMAGE_WIDTH >> 3) + (x >> 3)) * 64 + inTile] = __builtin_bswap32(gNewImage[(size_t)(x + y * IMAGE_WIDTH)]);
 					}
 				}
 				C3D_TexFlush(&gImageTexture);
@@ -290,27 +288,56 @@ namespace n3ds
 				C3D_TexBind(0, &gImageTexture);
 				C3D_TexEnv* env = C3D_GetTexEnv(0);
 				C3D_TexEnvInit(env);
-				C3D_TexEnvSrc(env, C3D_RGB, GPU_TEXTURE0, GPU_CONSTANT, GPU_PRIMARY_COLOR);
-				C3D_TexEnvFunc(env, C3D_RGB, GPU_MODULATE);
-				C3D_TexEnvSrc(env, C3D_Alpha, GPU_TEXTURE0, GPU_PRIMARY_COLOR, GPU_PRIMARY_COLOR);
-				C3D_TexEnvFunc(env, C3D_Alpha, GPU_REPLACE);
-				C3D_TexEnvColor(env, gTint);		// For the night mode
+				C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, GPU_CONSTANT, GPU_PRIMARY_COLOR);
+				C3D_TexEnvFunc(env, C3D_Both, GPU_MODULATE);
 				for (int stage = 1; stage < 6; ++stage)
 					C3D_TexEnvInit(C3D_GetTexEnv(stage));
 
-				C3D_ImmDrawBegin(GPU_TRIANGLES);
+				u32 lastColor = 0;
 				for (int k = 0; k < gNumImageParts; ++k)
 				{
+					// The night mode's tint and the alpha, for parts in a row with the same one at once (all of it gets multiplied, as the
+					// picture's colors are multiplied with their alpha already)
 					const ImagePart& part = gImageParts[k];
-					const float size = (float)IMAGE_SIZE;
-					const float u0 = part.mSourceX / size;
-					const float u1 = (part.mSourceX + part.mWidth) / size;
-					const float v0 = 1.0f - part.mSourceY / size;		// The first line in memory is at the top end of the coordinates
-					const float v1 = 1.0f - (part.mSourceY + part.mHeight) / size;
-					const float x0 = part.mX;
-					const float x1 = part.mX + part.mWidth;
-					const float y0 = (float)SCREEN_HEIGHT - part.mY;
-					const float y1 = (float)SCREEN_HEIGHT - (part.mY + part.mHeight);
+					const u32 alpha = (u32)(std::min(std::max(part.mAlpha, 0.0f), 1.0f) * 255.0f + 0.5f);
+					u32 color = alpha << 24;
+					for (int shift = 0; shift < 24; shift += 8)
+						color |= ((((gTint >> shift) & 0xff) * alpha + 127) / 255) << shift;
+					if (k == 0 || color != lastColor)
+					{
+						if (k != 0)
+							C3D_ImmDrawEnd();
+						lastColor = color;
+						C3D_TexEnvColor(C3D_GetTexEnv(0), color);
+						C3D_DirtyTexEnv(C3D_GetTexEnv(0));
+						C3D_ImmDrawBegin(GPU_TRIANGLES);
+					}
+
+					const float u0 = part.mSourceX / (float)IMAGE_WIDTH;
+					const float u1 = (part.mSourceX + part.mSourceWidth) / (float)IMAGE_WIDTH;
+					const float v0 = 1.0f - part.mSourceY / (float)IMAGE_HEIGHT;		// The first line in memory is at the top end of the coordinates
+					const float v1 = 1.0f - (part.mSourceY + part.mSourceHeight) / (float)IMAGE_HEIGHT;
+					float x0 = part.mX;
+					float x1 = part.mX + part.mWidth;
+					float y0 = (float)SCREEN_HEIGHT - part.mY;
+					float y1 = (float)SCREEN_HEIGHT - (part.mY + part.mHeight);
+					if (part.mInWorld)
+					{
+						if (gFlipX)
+						{
+							x0 = (float)SCREEN_WIDTH - x0;
+							x1 = (float)SCREEN_WIDTH - x1;
+						}
+						if (gFlipY)
+						{
+							y0 = (float)SCREEN_HEIGHT - y0;
+							y1 = (float)SCREEN_HEIGHT - y1;
+						}
+						x0 += gShakeX;
+						x1 += gShakeX;
+						y0 -= gShakeY;
+						y1 -= gShakeY;
+					}
 					addVertex(x0, y0, u0, v0);
 					addVertex(x1, y0, u1, v0);
 					addVertex(x0, y1, u0, v1);
@@ -380,6 +407,12 @@ namespace n3ds
 			gLightRadius = radius;
 		}
 
+		void setShake(float x, float y)
+		{
+			gShakeX = x;
+			gShakeY = y;
+		}
+
 		void clearStreaks()
 		{
 			gNumStreaks = 0;
@@ -396,9 +429,9 @@ namespace n3ds
 
 		void setImage(const uint32_t* pixels, int width, int height)
 		{
-			gNewImage.assign((size_t)(IMAGE_SIZE * IMAGE_SIZE), 0);
-			for (int y = 0; y < std::min(height, IMAGE_SIZE); ++y)
-				memcpy(&gNewImage[(size_t)(y * IMAGE_SIZE)], pixels + y * width, (size_t)std::min(width, IMAGE_SIZE) * 4);
+			gNewImage.assign((size_t)(IMAGE_WIDTH * IMAGE_HEIGHT), 0);
+			for (int y = 0; y < std::min(height, IMAGE_HEIGHT); ++y)
+				memcpy(&gNewImage[(size_t)(y * IMAGE_WIDTH)], pixels + y * width, (size_t)std::min(width, IMAGE_WIDTH) * 4);
 		}
 
 		void clearImageParts()
@@ -408,9 +441,21 @@ namespace n3ds
 
 		void addImagePart(int sourceX, int sourceY, int width, int height, float x, float y)
 		{
-			if (gNumImageParts < MAX_IMAGE_PARTS)
+			ImagePart part;
+			part.mSourceX = (float)sourceX;
+			part.mSourceY = (float)sourceY;
+			part.mSourceWidth = part.mWidth = (float)width;
+			part.mSourceHeight = part.mHeight = (float)height;
+			part.mX = x;
+			part.mY = y;
+			addImagePart(part);
+		}
+
+		void addImagePart(const ImagePart& part)
+		{
+			if (gNumImageParts < MAX_IMAGE_PARTS && part.mAlpha > 0.0f)
 			{
-				gImageParts[gNumImageParts] = ImagePart { (float)sourceX, (float)sourceY, (float)width, (float)height, x, y };
+				gImageParts[gNumImageParts] = part;
 				++gNumImageParts;
 			}
 		}
@@ -536,10 +581,10 @@ namespace n3ds
 			if (gFlipY)
 				std::swap(vTop, vBottom);
 			//  - Screen positions: y goes upwards in the projection, so the screen's top line is at y = SCREEN_HEIGHT
-			const float xLeft   = (float)targetX;
-			const float xRight  = (float)(targetX + targetWidth);
-			const float yTop    = (float)(SCREEN_HEIGHT - targetY);
-			const float yBottom = (float)(SCREEN_HEIGHT - targetY - targetHeight);
+			const float xLeft   = (float)targetX + gShakeX;
+			const float xRight  = (float)(targetX + targetWidth) + gShakeX;
+			const float yTop    = (float)(SCREEN_HEIGHT - targetY) - gShakeY;
+			const float yBottom = (float)(SCREEN_HEIGHT - targetY - targetHeight) - gShakeY;
 
 			C3D_ImmDrawBegin(GPU_TRIANGLE_STRIP);
 			addVertex(xLeft,  yTop,    u0, vTop);

@@ -143,7 +143,7 @@ namespace n3ds
 			}
 
 			// The level's 16 x 16 block at a position (see N3DSEggRobos): the upper bits say how solid it is
-			bool isSolid(int x, int y)
+			bool isSolidAt(int x, int y)
 			{
 				EmulatorInterface& emulatorInterface = emu();
 				if (x < 0 || y < 0)
@@ -172,7 +172,7 @@ namespace n3ds
 			}
 
 			// Runs one of the game's script functions now, between frames; the game's registers are put back afterwards
-			void hurtCharacter(bool fromRight)
+			void hurtNow(bool fromRight)
 			{
 				EmulatorInterface& emulatorInterface = emu();
 				uint32 registers[16];
@@ -191,7 +191,7 @@ namespace n3ds
 			}
 
 			// The game's own explosion object, without a freed critter
-			void spawnExplosion(int x, int y)
+			void explodeAt(int x, int y)
 			{
 				EmulatorInterface& emulatorInterface = emu();
 				for (uint32 address = 0xffffb0de + 0x4a; address < 0xffffb0de + 0x4a * 0x5a; address += 0x4a)
@@ -285,7 +285,7 @@ namespace n3ds
 
 			void explode(Thrown& thrown)
 			{
-				spawnExplosion(roundToInt(thrown.mX), roundToInt(thrown.mY));
+				explodeAt(roundToInt(thrown.mX), roundToInt(thrown.mY));
 				thrown.mActive = false;
 			}
 
@@ -332,9 +332,9 @@ namespace n3ds
 					thrown.mX += thrown.mVelocityX;
 					thrown.mY += thrown.mVelocityY;
 					const int x = roundToInt(thrown.mX);
-					if (thrown.mVelocityY > 0.0f && isSolid(x, roundToInt(thrown.mY) + 8) && !isSolid(x, roundToInt(thrown.mY) - 8))
+					if (thrown.mVelocityY > 0.0f && isSolidAt(x, roundToInt(thrown.mY) + 8) && !isSolidAt(x, roundToInt(thrown.mY) - 8))
 					{
-						for (int k = 0; k < 16 && isSolid(x, roundToInt(thrown.mY) + 7); ++k)
+						for (int k = 0; k < 16 && isSolidAt(x, roundToInt(thrown.mY) + 7); ++k)
 							thrown.mY -= 1.0f;		// On top of the ground
 						if (thrown.mItem == Item::BOMB && thrown.mVelocityY > 2.0f)
 						{
@@ -352,13 +352,13 @@ namespace n3ds
 				{
 					thrown.mX += thrown.mVelocityX;
 					const int x = roundToInt(thrown.mX);
-					if (isSolid(x, roundToInt(thrown.mY) - 8))
+					if (isSolidAt(x, roundToInt(thrown.mY) - 8))
 						thrown.mVelocityX = -thrown.mVelocityX;		// A wall
-					for (int k = 0; k < 6 && isSolid(x, roundToInt(thrown.mY) + 7); ++k)
+					for (int k = 0; k < 6 && isSolidAt(x, roundToInt(thrown.mY) + 7); ++k)
 						thrown.mY -= 1.0f;
-					for (int k = 0; k < 6 && !isSolid(x, roundToInt(thrown.mY) + 8); ++k)
+					for (int k = 0; k < 6 && !isSolidAt(x, roundToInt(thrown.mY) + 8); ++k)
 						thrown.mY += 1.0f;
-					if (!isSolid(x, roundToInt(thrown.mY) + 8))
+					if (!isSolidAt(x, roundToInt(thrown.mY) + 8))
 						thrown.mOnGround = false;		// Off a ledge
 				}
 
@@ -381,7 +381,7 @@ namespace n3ds
 						explode(thrown);
 						logItem(Item::BOMB);
 						if (!isUnbeatable())
-							hurtCharacter(dx > 0);
+							hurtNow(dx > 0);
 						break;
 
 					case Item::BANANA:
@@ -566,6 +566,22 @@ namespace n3ds
 				drawAt((gHurt > 0) ? ROBOTNIK_HURT : talking ? ROBOTNIK_TALK2 : ROBOTNIK_TALK1, x, y, gFacingRight, 0x9e12);
 			}
 		}
+
+		void prepareRobotnik()
+		{
+			const int NEEDED = (ROBOTNIK_HURT + 1) * 2;
+			if (gSpritesReady < NEEDED || !SpriteCollection::instance().hasSprite(gKeys[0][0]))
+				prepareNextSprite();
+		}
+
+		void drawRobotnik(int face, int x, int y, bool facingRight)
+		{
+			drawAt(ROBOTNIK_TALK1 + face, x, y, facingRight, 0x9e12);
+		}
+
+		bool isSolid(int x, int y)				{ return isSolidAt(x, y); }
+		void hurtCharacter(bool fromRight)		{ hurtNow(fromRight); }
+		void spawnExplosion(int x, int y)		{ explodeAt(x, y); }
 	}
 }
 

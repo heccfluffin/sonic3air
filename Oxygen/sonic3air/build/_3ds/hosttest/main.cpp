@@ -1509,6 +1509,9 @@ namespace
 		bool valid = true, noRepeats = true, superValid = true;
 		int superDays = 0;
 		std::set<int> superDangers;
+		bool doomValid = true;
+		int doomDays = 0;
+		std::set<int> doomModifiers;
 		int lastAct = -1;
 		chaos::Modifier last[3] = { chaos::Modifier::_NUM, chaos::Modifier::_NUM, chaos::Modifier::_NUM };
 		static const int DAYS[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
@@ -1523,6 +1526,20 @@ namespace
 				noRepeats = noRepeats && act != lastAct;
 				lastAct = act;
 				acts.insert(act);
+				if (daily.mIsDoom)
+				{
+					// Mecha Sonic and the twins, and four attacks
+					++doomDays;
+					doomValid = doomValid && !daily.mIsSuper && daily.mNumModifiers == chaos::NUM_DOOM_MODIFIERS && daily.getXp() == chaos::DOOM_REWARD_XP && !daily.mEscaping;
+					doomValid = doomValid && daily.has(chaos::Modifier::MECHA_HUNT) && daily.has(chaos::Modifier::EVIL_TWINS);
+					for (int k = 0; k < daily.mNumModifiers; ++k)
+					{
+						doomValid = doomValid && daily.mModifiers[k] >= chaos::Modifier::MECHA_HUNT && daily.mModifiers[k] < chaos::Modifier::_NUM && (k == 0 || (int)daily.mModifiers[k] > (int)daily.mModifiers[k - 1]);
+						doomModifiers.insert((int)daily.mModifiers[k]);
+					}
+					last[0] = last[1] = last[2] = chaos::Modifier::_NUM;
+					continue;
+				}
 				if (daily.mIsSuper)
 				{
 					// One movement, three different dangers, one madness
@@ -1557,7 +1574,28 @@ namespace
 		printf("        %d acts, %d combinations of modifiers in a year\n", (int)acts.size(), (int)combinations.size());
 		check(acts.size() == 19 && modifiers[0].size() == 5 && modifiers[1].size() == 5 && modifiers[2].size() == 5 && combinations.size() > 60, "... and all of them turn up, in many combinations");
 		printf("        %d Super challenges, with %d different sets of dangers\n", superDays, (int)superDangers.size());
-		check(superValid && superDays >= 29 && superDays <= 32 && superDangers.size() == 10, "... and about every 12 days a Super challenge, with three dangers at once");
+		check(superValid && superDays >= 28 && superDays <= 32 && superDangers.size() == 10, "... and about every 12 days a Super challenge, with three dangers at once");
+
+		printf("        %d Doom challenges\n", doomDays);
+		check(doomValid && doomDays >= 11 && doomDays <= 13 && doomModifiers.size() == 8, "... and about once a month a Doom challenge, with its own rules only, all of which turn up");
+
+		// The reward of a Doom challenge only comes after the escape
+		fake::setTime(2027, 1, 27, 23, 58);
+		{
+			const chaos::Daily doom = chaos::get();
+			const uint32_t xpBefore = challenges::get().mXp;
+			const uint32_t vouchersBefore = journal::get().mVouchers;
+			check(doom.mIsDoom && !doom.mEscaping, "2027-01-27 is a Doom day");
+			chaos::reachEscape(doom.mDate);
+			check(chaos::get().mEscaping && !chaos::get().mBeaten && challenges::get().mXp == xpBefore, "the act is beaten: on to the escape, and no reward yet");
+			filewriter::waitUntilDone();
+			std::ifstream file("sdmc:/3ds/sonic3air/savedata/3ds_chaos.txt");
+			const std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+			check(content.find("escaping=1") != std::string::npos, "... which is saved");
+			fake::setTime(2027, 1, 28, 0, 3);
+			check(!chaos::get().mIsDoom && !chaos::get().mEscaping, "the next day is a usual one");
+			check(chaos::beat(doom.mDate) && challenges::get().mXp == xpBefore + chaos::DOOM_REWARD_XP && journal::get().mVouchers >= vouchersBefore + chaos::DOOM_REWARD_VOUCHERS, "escaped after midnight: 666 XP and six vouchers all the same");
+		}
 
 		// Beating a Super challenge brings more
 		for (int day = 1; day <= 24; ++day)
@@ -1588,7 +1626,7 @@ namespace
 		fake::setTime(2026, 12, 26, 0, 5);
 		check(chaos::beat(second.mDate) && chaos::get().mStreak == 2 && !chaos::get().mBeaten, "started before midnight, beaten after it: counts for the day before, today's is still open");
 		fake::setTime(2026, 12, 28, 9, 0);
-		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 4, "after a day left out, the streak starts over; the total goes on");
+		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 5, "after a day left out, the streak starts over; the total goes on");
 		filewriter::waitUntilDone();
 	}
 
@@ -1601,6 +1639,10 @@ namespace
 		const chaos::Daily& daily = chaos::get();
 		check(daily.mTries == 7 && daily.mBeaten && daily.mTotalBeaten == 12 && daily.mStreak == 3, "today's is still beaten after a restart");
 		check(!chaos::beat(20261224), "... and can't be won again");
+
+		// In the middle of a Doom challenge
+		fake::setTime(2026, 12, 26, 20, 0);
+		check(chaos::get().mIsDoom && !chaos::get().mEscaping, "the first Doom day is 2026-12-26");
 	}
 
 	void challengeSwap()

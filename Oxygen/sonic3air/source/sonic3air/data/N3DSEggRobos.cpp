@@ -169,6 +169,10 @@ namespace n3ds
 			const int MECHA_LIFETIME = 40 * 60;			// Then he gives up
 			const int MECHA_EXPLODE_FRAMES = 64;
 			const int MECHA_SQUAD_INTERVAL = 8 * 60;	// He calls in another Egg Robo this often
+			const int MECHA_DOOM_FIRST = 13 * 60;		// In the Doom challenge he's on his own, but he keeps coming back
+			const int MECHA_DOOM_MIN_AWAY = 17 * 60;
+			const int MECHA_DOOM_MAX_AWAY = 32 * 60;
+			const int MECHA_DOOM_LIFETIME = 24 * 60;
 			const uint8 SFX_SPINDASH_CHARGE = 0xab;
 			const uint8 SFX_SPINDASH_RELEASE = 0xb6;
 			const uint8 SFX_BOSS_HIT = 0x6e;
@@ -213,6 +217,7 @@ namespace n3ds
 			PathPoint gPath[MECHA_PATH_SIZE];
 			uint32 gPathCount = 0;
 			bool gMechaBeaten = false;			// In this act: he doesn't come back
+			int gMechaReturn = 0;				// The Doom challenge: frames until he comes (back)
 			int gMechaPending = 0;				// Called in: frames left to find a spot away from the character
 			uint64 gMechaKeys[22] = { 0 };
 			PaletteBase gMechaPalette;
@@ -992,14 +997,15 @@ namespace n3ds
 				}
 
 				// Too far behind (the recording doesn't go back that far), or he's been at it long enough: off he goes
-				if (mecha.mState != MechaState::ARRIVE && (mecha.mAge > MECHA_LIFETIME || (mecha.mIndex <= (float)oldestPathIndex() + 1.0f && gPathCount > (uint32)MECHA_PATH_SIZE)))
+				const bool alone = n3ds::chaosmode::wantsMecha();
+				if (mecha.mState != MechaState::ARRIVE && (mecha.mAge > (alone ? MECHA_DOOM_LIFETIME : MECHA_LIFETIME) || (mecha.mIndex <= (float)oldestPathIndex() + 1.0f && gPathCount > (uint32)MECHA_PATH_SIZE)))
 				{
 					leaveMecha();
 					return;
 				}
 
 				// His squad: another Egg Robo now and then
-				if (--mecha.mSquadTimer <= 0)
+				if (!alone && --mecha.mSquadTimer <= 0)
 				{
 					mecha.mSquadTimer = MECHA_SQUAD_INTERVAL;
 					trySpawn(characterX, characterY, cameraX, screenWidth);
@@ -1377,6 +1383,21 @@ namespace n3ds
 			spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
 		}
 
+		bool isMechaThere()
+		{
+			return gMecha.mActive && gMecha.mState != MechaState::LEAVE;
+		}
+
+		uint64 createKosinskiSprite(uint32 artAddress, uint32 mappingsAddress, int frame)
+		{
+			return setupSprite(artAddress, mappingsAddress, frame);
+		}
+
+		uint64 createDplcSprite(uint32 artAddress, uint32 dplcAddress, uint32 mappingsAddress, int frame)
+		{
+			return setupDplcSprite(artAddress, dplcAddress, mappingsAddress, frame);
+		}
+
 		void clear()
 		{
 			for (Robo& robo : gRobos)
@@ -1388,6 +1409,7 @@ namespace n3ds
 			gMecha.mActive = false;
 			gMechaBeaten = false;
 			gMechaPending = 0;
+			gMechaReturn = MECHA_DOOM_FIRST;
 			gPathCount = 0;
 			gHasFrameNumber = false;
 			gActFrames = 0;
@@ -1398,9 +1420,10 @@ namespace n3ds
 			EmulatorInterface& emulatorInterface = emu();
 			// In the Chaos Challenge only if they're part of it, and then lots of them
 			const int setting = n3ds::chaosmode::isRunning() ? (n3ds::chaosmode::wantsEggRobos() ? 4 : 0) : n3ds::challenges::getEggRoboSetting();
+			const bool onlyMecha = n3ds::chaosmode::wantsMecha();
 			const bool levelRunning = (emulatorInterface.readMemory8(0xfffff600) == 0x0c) && ((int8)emulatorInterface.readMemory8(0xfffff711) > 0);	// global.level_started
 			const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
-			if (!allowed || !levelRunning || zoneAct != gZoneAct || setting <= 0)
+			if (!allowed || !levelRunning || zoneAct != gZoneAct || (setting <= 0 && !onlyMecha))
 			{
 				if (gHasFrameNumber || gActFrames > 0)
 					clear();
@@ -1435,6 +1458,33 @@ namespace n3ds
 			const int screenWidth = VideoOut::instance().getScreenWidth();
 			const int screenHeight = VideoOut::instance().getScreenHeight();
 			const bool bossFight = n3ds::isBossFight();
+
+			if (onlyMecha)
+			{
+				const bool timeRuns = emulatorInterface.readMemory8(0xfffffe1e) != 0;		// hud.dirty.timer: not at the end of the act
+				if (bossFight || !timeRuns)
+				{
+					gMechaPending = 0;
+					gMechaReturn = std::max(gMechaReturn, 6 * 60);
+					if (gMecha.mActive)
+						leaveMecha();
+				}
+				else if (!gMecha.mActive && gMechaPending == 0 && --gMechaReturn <= 0)
+				{
+					gMechaBeaten = false;
+					summonMecha();
+					gMechaReturn = MECHA_DOOM_MIN_AWAY + (int)random(MECHA_DOOM_MAX_AWAY - MECHA_DOOM_MIN_AWAY);
+				}
+				if (gMechaPending > 0)
+				{
+					tryMechaArrival(cameraY);
+					if (gMechaPending == 0 && !gMecha.mActive)
+						gMechaReturn = 60;		// Nobody moved: he'll be back in a moment
+				}
+				if (gMecha.mActive)
+					updateMecha(characterX, characterY, cameraX, cameraY, screenWidth);
+				return;
+			}
 
 			// Now and then, a new one (never in boss fights, nor in the first seconds of an act)
 			static const int MIN_SECONDS[5] = { 0, 90, 45, 20, 6 };

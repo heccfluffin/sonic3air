@@ -37,6 +37,11 @@ public:
 	virtual void renderGameScreen(const std::vector<Geometry*>& geometries) override;
 	virtual void renderDebugDraw(int debugDrawMode, const Recti& rect) override;
 
+#if defined(PLATFORM_3DS)
+	// For the Doom challenge: the background (only plane B and what's behind it) goes dark red, 0 is off and 256 all the way
+	static void setDarkSky(int strength);
+#endif
+
 	// Draws the game screen's lines minY to maxY - 1 only (all of them for the whole game screen); public for the core 2 worker
 	void renderBand(const std::vector<Geometry*>& geometries, int minY, int maxY);
 

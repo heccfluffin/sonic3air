@@ -404,7 +404,7 @@ void Game::startIntoLevel(Mode mode, uint32 submode, uint16 zoneAndAct, uint8 ch
 	startIntoGameInternal();
 #if defined(PLATFORM_3DS)
 	if (chaosChallenge)
-		n3ds::chaosmode::start();
+		n3ds::chaosmode::start(characters);
 #endif
 	mLastZoneAndAct = zoneAndAct;
 	mLastCharacters = characters;

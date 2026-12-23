@@ -43,6 +43,15 @@ namespace n3ds
 			MIRROR_CONTROLS,
 			DISCO,
 			LIGHTS_OUT,
+			// Only on Doom days: attacks, taking turns
+			MECHA_HUNT,			// Mecha Sonic drops in, again and again
+			EVIL_TWINS,			// Two shadows
+			DEATH_RAY,
+			METEORS,
+			GHOSTS,				// Sandopolis' ghosts: they only come closer while nobody's looking
+			QUAKES,
+			GLITCH,				// The world flips for a moment
+			RING_TAX,			// Robotnik comes to collect the rings
 			_NUM
 		};
 		static const int NUM_KINDS = 3;
@@ -50,6 +59,13 @@ namespace n3ds
 		static const int NUM_MODIFIERS = 3;			// One of each kind, so they never get in each other's way
 		static const int NUM_SUPER_MODIFIERS = 5;	// The Super challenge: three dangers at once
 		static const int SUPER_EVERY_DAYS = 12;		// One Super challenge in each 12 days, on any one of them
+		static const int FIRST_DOOM = (int)Modifier::MECHA_HUNT;
+		static const int NUM_DOOM_KINDS = (int)Modifier::_NUM - FIRST_DOOM;
+		static const int NUM_DOOM_MODIFIERS = 6;	// The Doom challenge: Mecha Sonic, the twins and four more; and then the way out of the exploding Death Egg
+		static const int DOOM_EVERY_DAYS = 30;
+		static const uint32_t DOOM_REWARD_XP = 666;
+		static const uint32_t DOOM_REWARD_VOUCHERS = 6;
+		static const int MAX_MODIFIERS = 6;
 
 		struct Daily
 		{
@@ -57,16 +73,18 @@ namespace n3ds
 			uint8_t mZone = 0;			// In the game's numbering
 			uint8_t mAct = 0;
 			bool mIsSuper = false;
+			bool mIsDoom = false;
+			bool mEscaping = false;		// Doom: the act is beaten, only the escape is left (today)
 			int mNumModifiers = NUM_MODIFIERS;
-			Modifier mModifiers[NUM_SUPER_MODIFIERS] = { Modifier::MOON_GRAVITY, Modifier::ONE_HIT, Modifier::DISCO, Modifier::_NUM, Modifier::_NUM };		// In the order of their kinds
+			Modifier mModifiers[MAX_MODIFIERS] = { Modifier::MOON_GRAVITY, Modifier::ONE_HIT, Modifier::DISCO, Modifier::_NUM, Modifier::_NUM, Modifier::_NUM };		// In the order of their kinds
 			uint32_t mTries = 0;		// Today
 			bool mBeaten = false;		// Today
 			uint32_t mTotalBeaten = 0;	// Ever
 			uint32_t mStreak = 0;		// Days in a row, as of the last one beaten
 			uint32_t mLastBeaten = 0;	// YYYYMMDD
 
-			inline uint32_t getXp() const		{ return mIsSuper ? SUPER_REWARD_XP : REWARD_XP; }
-			inline uint32_t getVouchers() const	{ return mIsSuper ? SUPER_REWARD_VOUCHERS : REWARD_VOUCHERS; }
+			inline uint32_t getXp() const		{ return mIsDoom ? DOOM_REWARD_XP : mIsSuper ? SUPER_REWARD_XP : REWARD_XP; }
+			inline uint32_t getVouchers() const	{ return mIsDoom ? DOOM_REWARD_VOUCHERS : mIsSuper ? SUPER_REWARD_VOUCHERS : REWARD_VOUCHERS; }
 			inline bool has(Modifier modifier) const
 			{
 				for (int k = 0; k < mNumModifiers; ++k)
@@ -81,6 +99,7 @@ namespace n3ds
 		const Daily& get();			// Today's
 		void addTry();
 		bool beat(uint32_t date);	// Of the day the try was started on (it may be past midnight by now); true if this gave the reward
+		void reachEscape(uint32_t date);	// Doom: the act of that day is beaten, the escape can be started right away from now on
 		void save();				// Writes the file if something changed; also called at exit
 
 		const char* getName(Modifier modifier);		// Like "Moon gravity"

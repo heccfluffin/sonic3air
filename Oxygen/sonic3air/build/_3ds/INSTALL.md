@@ -296,6 +296,28 @@ in zones you've already reached. They count in a normal game and in Act Select.
   bombs, banana peels, springs, slow shoes (and, by mistake, speed shoes). Jump into him to chase him off for a while; he
   drops speed shoes when you do. He stays out of boss fights.
 
+  In Super and Doom challenges, giant rings give 25 rings instead of leading to a special stage. With 100 rings, you can
+  go Super (the usual button in the air); there's no Hyper form.
+- **Doom Challenge:** about once a month, the Chaos Challenge is DOOM. An alarm, a blood-red sky, Big Arms' theme, and
+  attacks that take turns, each with a warning. Survive one without getting hurt for 10 rings. They stop for boss fights.
+  Mecha Sonic and the twins are always there, plus four of the others:
+
+  | Attack | What to do |
+  |---|---|
+  | **Mecha Hunt**: Mecha Sonic drops in, again and again | Jump or roll into him, three times |
+  | **Evil Twins**: two clones follow your every step | Keep moving, and don't run back into them |
+  | **Death Ray**: a red line aims at you, locks and fires | Get away from the line once it blinks |
+  | **Meteor Shower**: from the sky, or rocks from the ceiling | Watch for the marks; jumping or rolling smashes them |
+  | **Shy Ghosts**: up to three, from both sides | Look at them: they only come closer behind your back |
+  | **Earthquakes**: three shocks | JUMP! On the ground they trip you and cost 10 rings |
+  | **Broken Reality**: the world flips for five seconds | Stay calm |
+  | **Ring Tax**: Robotnik hovers over you and takes your rings | Jump into him to get them back, and 10 more |
+
+  Beating the act isn't the end: the Death Egg is about to explode, and you have 60 seconds to get out, in a zone made
+  just for this, with a wall of fire behind you. If you don't make it, only the escape starts again, also if you come back
+  to it later that day. Get out for 666 XP and six vouchers. In Doom, being Super takes two rings a second, and it's not
+  possible in the escape.
+
 Two surprises can also turn up while you play. Both are set on the Challenge tab:
 
 - **Shadow Ambush** (off, 1% of acts - the default -, 5%, 25% or every act): a WARNING with an alarm, then the Doomsday

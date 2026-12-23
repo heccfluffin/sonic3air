@@ -29,6 +29,12 @@ public:
 	void loadRawData();
 	void applyRomInjections(uint8* rom, uint32 romSize) const;
 
+#if defined(PLATFORM_3DS)
+	// Data made by the game itself, used instead of anything loaded with that key (like a level layout from a mod)
+	void setOverride(uint64 key, const std::vector<uint8>& content);
+	void clearOverrides();
+#endif
+
 private:
 	void loadRawDataInDirectory(const std::wstring& path, bool isModded);
 
@@ -36,4 +42,12 @@ private:
 	std::unordered_map<uint64, std::vector<const RawData*>> mRawDataMap;
 	std::vector<const RawData*> mRomInjections;
 	ObjectPool<RawData> mRawDataPool;
+#if defined(PLATFORM_3DS)
+	struct Override
+	{
+		RawData mRawData;
+		std::vector<const RawData*> mList;
+	};
+	std::unordered_map<uint64, Override> mOverrides;
+#endif
 };

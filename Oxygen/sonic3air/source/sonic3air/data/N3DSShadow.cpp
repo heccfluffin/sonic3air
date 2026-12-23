@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSShadow.h"
+#include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/helper/GameUtils.h"
@@ -49,6 +50,7 @@ namespace n3ds
 			const int ATTACK_Y = 48;
 
 			const uint8 SFX_KNOCK_BACK = 0x3d;	// The pop of a badnik
+			const int TWIN_DISTANCE = 70;		// The Doom challenge: a second one, this many frames behind the first
 
 			struct Frame
 			{
@@ -99,6 +101,11 @@ namespace n3ds
 			inline const Frame& getShadowFrame()
 			{
 				return gFrames[(gRecorded - 1 - (uint32)gDelay) % BUFFER_SIZE];
+			}
+
+			inline bool isTwinVisible()
+			{
+				return n3ds::chaosmode::wantsTwins() && gRecorded > (uint32)(gDelay + TWIN_DISTANCE + 1);
 			}
 
 			void record(EmulatorInterface& emulatorInterface)
@@ -186,6 +193,24 @@ namespace n3ds
 					drawAt(emulatorInterface, gHistory[index], Color(1.8f, 0.3f, 0.3f, alpha), (uint16)(0x9ef0 + TRAIL_LENGTH - k), 0x5ad0000000ull + (uint64)k * 0x10);
 				}
 
+				// His twin, with a violet trail
+				if (isTwinVisible())
+				{
+					const uint32 index = gRecorded - 1 - (uint32)(gDelay + TWIN_DISTANCE);
+					const float twinVisibility = visibility * std::min((float)(gRecorded - (uint32)(gDelay + TWIN_DISTANCE)) / 30.0f, 1.0f);
+					const Frame& twin = gFrames[index % BUFFER_SIZE];
+					for (int k = 2; k >= 1; --k)
+					{
+						if (index < (uint32)(k * TRAIL_SPACING))
+							continue;
+						const uint32 oldIndex = index - (uint32)(k * TRAIL_SPACING);
+						const Frame& old = gFrames[oldIndex % BUFFER_SIZE];
+						if (std::abs((int)old.mX - (int)twin.mX) + std::abs((int)old.mY - (int)twin.mY) >= 4)
+							drawAt(emulatorInterface, oldIndex, Color(1.1f, 0.3f, 1.8f, (0.6f - 0.18f * (float)k) * twinVisibility), (uint16)(0x9eec + 2 - k), 0x5ad1000000ull + (uint64)k * 0x10);
+					}
+					drawAt(emulatorInterface, index, Color(0.8f, 0.65f, 1.0f, twinVisibility), 0x9eef, 0x5ad1000000ull, gHurt > 0);
+				}
+
 				// Himself
 				drawAt(emulatorInterface, gHistory[0], Color(1.0f, 1.0f, 1.0f, visibility), 0x9efc, 0x5ad0000000ull, gHurt > 0);
 				spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
@@ -202,12 +227,11 @@ namespace n3ds
 				AudioOut::instance().playAudioDirect(SFX_KNOCK_BACK, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
 			}
 
-			void checkTouch(EmulatorInterface& emulatorInterface, bool deadly)
+			void checkTouch(EmulatorInterface& emulatorInterface, bool deadly, const Frame& shadow)
 			{
 				if (gFade < FADE_FRAMES || gDelay < gTargetDelay || gCooldown > 0 || gPending != Pending::NONE)
 					return;
 
-				const Frame& shadow = getShadowFrame();
 				const int dx = (int16)(shadow.mX - emulatorInterface.readMemory16(0xffffb010));
 				int dy = (int16)(shadow.mY - emulatorInterface.readMemory16(0xffffb014));
 				if (emulatorInterface.readMemory16(0xffffee18) != 0)		// Level wraps vertically
@@ -374,7 +398,9 @@ namespace n3ds
 						gHistory[k] = gHistory[k - 1];
 					gHistory[0] = gRecorded - 1 - (uint32)gDelay;
 					gHistoryCount = std::min(gHistoryCount + 1, HISTORY);
-					checkTouch(emulatorInterface, deadly);
+					checkTouch(emulatorInterface, deadly, getShadowFrame());
+					if (isTwinVisible())
+						checkTouch(emulatorInterface, deadly, gFrames[(gRecorded - 1 - (uint32)(gDelay + TWIN_DISTANCE)) % BUFFER_SIZE]);
 				}
 				else
 				{

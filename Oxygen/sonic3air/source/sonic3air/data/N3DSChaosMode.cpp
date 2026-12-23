@@ -12,6 +12,8 @@
 
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSBossFight.h"
+#include "sonic3air/data/N3DSDoom.h"
+#include "sonic3air/data/N3DSEscapeZone.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/Game.h"
 #include "sonic3air/audio/AudioOut.h"
@@ -44,6 +46,9 @@ namespace n3ds
 			using chaos::Modifier;
 
 			const int INTRO_FRAMES = 240;			// The day's modifiers on screen; the screen effects start after it
+			const int DOOM_RULES_FRAMES = 330;		// There are six of them
+			const int GIANT_RING_RINGS = 25;
+			const int SUPER_RINGS = 100;
 			const int START_RINGS = 40;				// Ring timer
 			const int RING_FRAMES = 100;			// A ring gone this often
 			const int NO_RINGS_FRAMES = 10 * 60;	// This long to find a new one
@@ -66,6 +71,14 @@ namespace n3ds
 			int gOfferFrames = 0;			// After beating it: the way back to the challenges is open for this long
 			bool gSelectPressed = false;
 			bool gLeaving = false;
+			int gToEscape = 0;				// Doom: frames until the escape starts, after the act is beaten
+			bool gStartingEscape = false;
+			int gEscaped = 0;				// Doom: frames until the menu comes back by itself
+			uint8 gCharacters = 0;
+			bool gEmeraldsTaken = false;	// Super and Doom: these are what was there before
+			uint16 gEmeralds = 0;
+			uint8 gTradedEmeralds = 0;
+			bool gSuperReady = false;
 			bool gImageMade = false;
 			float gLight = 0.0f;			// The lights out circle's size right now
 
@@ -81,24 +94,95 @@ namespace n3ds
 			}
 
 			inline bool has(Modifier modifier)  { return gToday.has(modifier); }
+			inline uint8 getZone()  { return doom::isEscape() ? (uint8)(escapezone::ZONE_ACT >> 8) : gToday.mZone; }
 
-			void die()
+			void callGameScript(const char* functionName, uint32 objectAddress = 0xffffb000)
 			{
+				// Between frames, so the game's registers are put back afterwards
 				EmulatorInterface& emulatorInterface = emu();
 				uint32 registers[16];
 				for (size_t k = 0; k < 16; ++k)
 					registers[k] = emulatorInterface.getRegister(k);
-				emulatorInterface.getRegister(EmulatorInterface::Register::A0) = 0xffffb000;
+				emulatorInterface.getRegister(EmulatorInterface::Register::A0) = objectAddress;
 				emulatorInterface.getRegister(EmulatorInterface::Register::A2) = 0xffffb000;
-				Application::instance().getSimulation().getCodeExec().executeScriptFunction("Character.Die", false);
+				Application::instance().getSimulation().getCodeExec().executeScriptFunction(functionName, false);
 				for (size_t k = 0; k < 16; ++k)
 					emulatorInterface.getRegister(k) = registers[k];
 			}
+
+			inline void die()  { callGameScript("Character.Die"); }
 
 			void setRings(int rings)
 			{
 				emu().writeMemory16(0xfffffe20, (uint16)rings);								// ring_counter
 				emu().writeMemory8(0xfffffe1d, emu().readMemory8(0xfffffe1d) | 0x80);		// hud.dirty.rings
+			}
+
+			// Super and Doom: going super takes 100 rings (there are no emeralds in a challenge otherwise), and there's no hyper form.
+			// So the emeralds are only there while there are that many rings. And giant rings just give some more rings.
+			inline bool isHardcore()  { return gToday.mIsSuper || gToday.mIsDoom; }
+
+			void updateEmeralds()
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				if (!gEmeraldsTaken)
+				{
+					gEmeraldsTaken = true;
+					gEmeralds = emulatorInterface.readMemory16(0xffffffb0);			// global.chaos_emeralds, global.super_emeralds
+					gTradedEmeralds = emulatorInterface.readMemory8(0xffffffba);	// global.traded_emeralds
+				}
+				const uint16 rings = emulatorInterface.readMemory16(0xfffffe20);
+				if (emulatorInterface.readMemory8(0xfffffe19) != 0)		// super.active
+				{
+					// Doom takes the rings twice as fast; the last one is left for the game, which ends it then
+					if (gToday.mIsDoom && (gFrames % 60) == 0 && rings > 1)
+						setRings(rings - 1);
+					return;
+				}
+
+				const bool ready = (rings >= SUPER_RINGS && !doom::isEscape());
+				if (ready && !gSuperReady)
+				{
+					RMX_LOG_INFO("Chaos Challenge: ready to go super");
+					if (gToday.mIsDoom)
+						doom::onSuperReady();
+					AudioOut::instance().playAudioDirect(0x63, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+				}
+				gSuperReady = ready;
+				const bool isTails = (emulatorInterface.readMemory8(0xffffb038) == 1);		// His only super form takes all 14
+				emulatorInterface.writeMemory16(0xffffffb0, !ready ? 0 : isTails ? 0x0707 : 0x0700);
+				emulatorInterface.writeMemory8(0xffffffba, 0);
+			}
+
+			void updateGiantRings()
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				const int characterX = emulatorInterface.readMemory16(0xffffb010);
+				const int characterY = emulatorInterface.readMemory16(0xffffb014);
+				for (uint32 address = 0xffffb0de; address < 0xffffb0de + 0x4a * 0x5a; address += 0x4a)
+				{
+					const uint32 updateAddress = emulatorInterface.readMemory32(address);
+					if (updateAddress == 0x02cfa8 && gToday.mIsDoom && emulatorInterface.readMemory8(address + 0x05) == 0x08)
+					{
+						callGameScript("UnloadObject", address);		// The stars over a star post: there's no leaving Doom for a bonus stage
+						continue;
+					}
+					if (updateAddress != 0x061682 || emulatorInterface.readMemory8(address + 0x05) != 0x02 || emulatorInterface.readMemory8(address + 0x22) < 8)
+						continue;		// Not GiantRing.BaseUpdate, or not (or no longer) waiting there all grown
+					const int dx = characterX - emulatorInterface.readMemory16(address + 0x10);
+					const int dy = characterY - emulatorInterface.readMemory16(address + 0x14);
+					if (dx < -0x24 || dx >= 0x24 || dy < -0x34 || dy >= 0x34)		// A bit more than the ring's own size, to be faster than it
+						continue;
+
+					// Collected for good, and it goes away like after jumping into it
+					const uint32 flag = (uint32)1 << (emulatorInterface.readMemory8(address + 0x2c) & 0x1f);
+					emulatorInterface.writeMemory32(0xffffff92, emulatorInterface.readMemory32(0xffffff92) | flag);		// level.giantrings_clear
+					emulatorInterface.writeMemory8(address + 0x05, 0x04);
+					emulatorInterface.writeMemory8(address + 0x38, emulatorInterface.readMemory8(address + 0x38) | 0x20);
+					setRings(std::min(emulatorInterface.readMemory16(0xfffffe20) + GIANT_RING_RINGS, 999));
+					AudioOut::instance().playAudioDirect(0xb3, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+					RMX_LOG_INFO("Chaos Challenge: giant ring");
+				}
 			}
 
 			// A new life in the act. The game's own "level started" call doesn't come when restarting from a star post, so this goes
@@ -114,6 +198,8 @@ namespace n3ds
 				gWind = 0;
 				gLight = 400.0f;
 				robotnikraid::clear();
+				if (doom::isRunning())
+					doom::beginTry();
 				chaos::addTry();
 			}
 
@@ -215,11 +301,10 @@ namespace n3ds
 			const int PANEL_WIDTH = 240;
 			const int PANEL_HEIGHT = 140;
 			const int TITLE_HEIGHT = 20;
-			const int OFFER_Y = 160;			// In the picture
+			const int OFFER_Y = 200;			// In the picture; six rows are above it
 			const int OFFER_HEIGHT = 16;
-			const int IMAGE_HEIGHT = OFFER_Y + OFFER_HEIGHT;
 
-			inline int getRowHeight()		{ return gToday.mIsSuper ? 25 : 30; }		// Five of them have to fit in there; their frames touch
+			inline int getRowHeight()		{ return (gToday.mNumModifiers > chaos::NUM_MODIFIERS) ? 25 : 30; }		// Five or six of them have to fit in there; their frames touch
 			inline int getRowY(int row)		{ return (row < 0) ? 0 : (TITLE_HEIGHT + 1 + row * (getRowHeight() + 1)); }
 
 			void paintPanel(Drawer& drawer, int y, int height, int panelY)
@@ -240,7 +325,8 @@ namespace n3ds
 				const Color white(1.0f, 1.0f, 1.0f);
 				const Color gold(1.0f, 0.85f, 0.2f);
 				paintPanel(drawer, 0, TITLE_HEIGHT, 0);
-				drawer.printText(global::mSonicFontB, Recti(45, 0, 190, TITLE_HEIGHT), gToday.mIsSuper ? "Super Chaos" : "Chaos Challenge", 5, gToday.mIsSuper ? gold : Color(1.0f, 0.7f, 0.6f));
+				drawer.printText(global::mSonicFontB, Recti(45, 0, 190, TITLE_HEIGHT), gToday.mIsDoom ? "Doom Challenge" : gToday.mIsSuper ? "Super Chaos" : "Chaos Challenge", 5,
+								 gToday.mIsDoom ? Color(1.0f, 0.3f, 0.2f) : gToday.mIsSuper ? gold : Color(1.0f, 0.7f, 0.6f));
 
 				const int rowHeight = getRowHeight();
 				for (int k = 0; k < gToday.mNumModifiers; ++k)
@@ -262,40 +348,58 @@ namespace n3ds
 			void makeImage(Drawer& drawer)
 			{
 				// Painted on black and on white: the difference tells how see-through each pixel is, and the one on black is already the
-				// color multiplied with that
-				Bitmap painted[2];
-				for (int k = 0; k < 2; ++k)
+				// color multiplied with that. In two halves, as nothing can be painted beyond the screen's size.
+				const int PAINTED_WIDTH = n3ds::gpu::IMAGE_WIDTH;
+				const int PAINTED_HEIGHT = n3ds::gpu::IMAGE_HEIGHT;
+				std::vector<uint32> pixels((size_t)(PAINTED_WIDTH * PAINTED_HEIGHT), 0);
+				for (int half = 0; half < (gToday.mIsDoom ? 2 : 1); ++half)
 				{
-					DrawerTexture texture;
-					texture.setupAsRenderTarget(PANEL_WIDTH, IMAGE_HEIGHT);
-					const Recti rect(0, 0, PANEL_WIDTH, IMAGE_HEIGHT);
-					drawer.setRenderTarget(texture, rect);
-					drawer.drawRect(rect, (k == 0) ? Color(0.0f, 0.0f, 0.0f) : Color(1.0f, 1.0f, 1.0f));
-					paintImage(drawer);
-					drawer.setWindowRenderTarget(FTX::screenRect());
-					drawer.performRendering();
-					painted[k] = texture.accessBitmap();
-				}
-				if (painted[0].getWidth() != PANEL_WIDTH || painted[0].getHeight() != IMAGE_HEIGHT || painted[1].getPixelCount() != painted[0].getPixelCount())
-					return;
+					const int width = (half == 0) ? PANEL_WIDTH : doom::PICTURE_WIDTH;
+					const int height = (half == 0) ? (OFFER_Y + OFFER_HEIGHT) : doom::PICTURE_HEIGHT;
+					Bitmap painted[2];
+					for (int k = 0; k < 2; ++k)
+					{
+						DrawerTexture texture;
+						texture.setupAsRenderTarget(width, height);
+						const Recti rect(0, 0, width, height);
+						drawer.setRenderTarget(texture, rect);
+						drawer.drawRect(rect, (k == 0) ? Color(0.0f, 0.0f, 0.0f) : Color(1.0f, 1.0f, 1.0f));
+						if (half == 0)
+							paintImage(drawer);
+						else
+							doom::paintTexts(drawer);
+						drawer.setWindowRenderTarget(FTX::screenRect());
+						drawer.performRendering();
+						painted[k] = texture.accessBitmap();
+					}
+					if (painted[0].getWidth() != width || painted[0].getHeight() != height || painted[1].getPixelCount() != painted[0].getPixelCount())
+						return;
 
-				uint32* onBlack = painted[0].getData();
-				const uint32* onWhite = painted[1].getData();
-				for (int k = 0; k < painted[0].getPixelCount(); ++k)
-				{
-					const int through = (int)((onWhite[k] >> 8) & 0xff) - (int)((onBlack[k] >> 8) & 0xff);
-					onBlack[k] = (onBlack[k] & 0xffffff) | ((uint32)(255 - clamp(through, 0, 255)) << 24);
+					const uint32* onBlack = painted[0].getData();
+					const uint32* onWhite = painted[1].getData();
+					const int left = (half == 0) ? 0 : doom::PICTURE_X;
+					for (int y = 0; y < height; ++y)
+					{
+						for (int x = 0; x < width; ++x)
+						{
+							const int k = x + y * width;
+							const int through = (int)((onWhite[k] >> 8) & 0xff) - (int)((onBlack[k] >> 8) & 0xff);
+							pixels[(size_t)(left + x + y * PAINTED_WIDTH)] = (onBlack[k] & 0xffffff) | ((uint32)(255 - clamp(through, 0, 255)) << 24);
+						}
+					}
 				}
-				n3ds::gpu::setImage((const uint32_t*)onBlack, PANEL_WIDTH, IMAGE_HEIGHT);
+				if (gToday.mIsDoom)
+					doom::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
+				n3ds::gpu::setImage((const uint32_t*)pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
 			}
 
-			void showIntro(int width, int top)
+			void showIntro(int width, int top, int frames, int length)
 			{
-				const float out = saturate((float)(gFrames - (INTRO_FRAMES - 15)) / 15.0f);
+				const float out = saturate((float)(frames - (length - 15)) / 15.0f);
 				for (int k = -1; k < gToday.mNumModifiers; ++k)
 				{
 					// One after the other, sliding in from the side; and out again
-					const float in = saturate(((float)gFrames - ((k < 0) ? 0.0f : (10.0f + k * 12.0f))) / 15.0f);
+					const float in = saturate(((float)frames - ((k < 0) ? 0.0f : (10.0f + k * 12.0f))) / 15.0f);
 					const int offset = roundToInt(((1.0f - in) * (1.0f - in) + out * out) * (float)PANEL_WIDTH);
 					if (offset < PANEL_WIDTH)
 						n3ds::gpu::addImagePart(0, getRowY(k), PANEL_WIDTH, (k < 0) ? TITLE_HEIGHT : getRowHeight(), (float)(width - PANEL_WIDTH + offset), (float)(top + getRowY(k)));
@@ -321,6 +425,19 @@ namespace n3ds
 				gSelectPressed = pressed;
 				if (gOfferFrames > 0 && !gLeaving)
 					--gOfferFrames;
+			}
+
+			void onEscaped()
+			{
+				// The end of a Doom challenge
+				if (chaos::beat(gToday.mDate))
+				{
+					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, "Doom beaten",
+														   String(0, "+%u XP and %u Robotnik vouchers! Even Robotnik is impressed.", (unsigned)gToday.getXp(), (unsigned)gToday.getVouchers()).toStdString());
+				}
+				gEscaped = 9 * 60;
+				gOfferFrames = OFFER_FRAMES;
+				gSelectPressed = true;
 			}
 
 			void drawWind(int width, int height)
@@ -351,9 +468,21 @@ namespace n3ds
 			}
 		}
 
-		void start()
+		uint16 getStartZoneAct()
 		{
-			gToday = chaos::get();
+			const chaos::Daily& daily = chaos::get();
+			return (daily.mIsDoom && daily.mEscaping) ? escapezone::ZONE_ACT : (uint16)(((uint16)daily.mZone << 8) | daily.mAct);
+		}
+
+		void start(uint8 characters)
+		{
+			gToday = gStartingEscape ? gToday : chaos::get();		// The escape belongs to the day it all started, even if it's past midnight
+			gCharacters = characters;
+			gToEscape = 0;
+			gEscaped = 0;
+			if (gToday.mIsDoom)
+				doom::start(gToday, gStartingEscape || gToday.mEscaping);
+			gStartingEscape = false;
 			gRunning = true;
 			gNewTry = true;
 			gFrames = 0;
@@ -365,21 +494,34 @@ namespace n3ds
 			std::string list;
 			for (int k = 0; k < gToday.mNumModifiers; ++k)
 				list += std::string((k == 0) ? "" : ", ") + chaos::getName(gToday.mModifiers[k]);
-			RMX_LOG_INFO((gToday.mIsSuper ? "Super Chaos Challenge" : "Chaos Challenge") << ": zone " << (int)gToday.mZone << " act " << (gToday.mAct + 1) << " with " << list);
+			RMX_LOG_INFO((gToday.mIsDoom ? (doom::isEscape() ? "Doom escape" : "Doom challenge") : gToday.mIsSuper ? "Super Chaos Challenge" : "Chaos Challenge") << ": zone " << (int)gToday.mZone << " act " << (gToday.mAct + 1) << " with " << list);
 		}
 
 		void stop()
 		{
 			if (gRunning)
 				robotnikraid::clear();
+			doom::stop();
+			if (gEmeraldsTaken)
+			{
+				// For the acts after this
+				emu().writeMemory16(0xffffffb0, gEmeralds);
+				emu().writeMemory8(0xffffffba, gTradedEmeralds);
+			}
+			gEmeraldsTaken = false;
+			gSuperReady = false;
 			gRunning = false;
 			gOfferFrames = 0;
 			gLeaving = false;
+			gToEscape = 0;
+			gEscaped = 0;
 		}
 
 		bool isRunning()		{ return gRunning; }
 		bool wantsEggRobos()	{ return gRunning && has(Modifier::EGG_ROBOS); }
-		bool wantsShadow()		{ return gRunning && has(Modifier::SHADOW); }
+		bool wantsShadow()		{ return gRunning && (has(Modifier::SHADOW) || wantsTwins()); }
+		bool wantsTwins()		{ return gRunning && has(Modifier::EVIL_TWINS) && !doom::isEscape() && gToEscape == 0; }
+		bool wantsMecha()		{ return gRunning && has(Modifier::MECHA_HUNT) && !doom::isEscape() && gToEscape == 0; }
 
 		void onControls(bool allowed)
 		{
@@ -395,6 +537,7 @@ namespace n3ds
 			if (!allowed)
 			{
 				RMX_LOG_INFO("Chaos Challenge: left");
+				gStartingEscape = false;
 				stop();
 				return;
 			}
@@ -416,9 +559,23 @@ namespace n3ds
 				robotnikraid::clear();
 				if (emulatorInterface.readMemory8(0xffffff97) == 0)		// global.in_extra_stage
 					gNewTry = true;		// Restarted from the pause menu; coming back from a bonus stage goes on with the same try
+
+				// Sonic's long flight to Angel Island: skipped, just like with the START button
+				if (emulatorInterface.readMemory8(0xfffff600) == 0x0c && emulatorInterface.readMemory16(0xfffffe10) == 0 && emulatorInterface.readMemory8(0xfffffe2a) == 0)		// checkpoint.number
+				{
+					RMX_LOG_INFO("Chaos Challenge: the intro of the act gets skipped");
+					emulatorInterface.writeMemory32(0xfffffe22, 0);			// timer.alldata
+					emulatorInterface.writeMemory8(0xfffffe2a, 1);			// checkpoint.number
+					emulatorInterface.writeMemory16(0xfffffe2e, 0x13a0);	// checkpoint.x
+					emulatorInterface.writeMemory16(0xfffffe30, 0x041a);	// checkpoint.y
+					callGameScript("Checkpoint.SaveCurrentState");
+					emulatorInterface.writeMemory16(0xfffffe3c, 0x1308);	// checkpoint.camera.x
+					emulatorInterface.writeMemory16(0xfffffe3e, 0x0390);	// checkpoint.camera.y
+					emulatorInterface.writeMemory16(0xfffffe02, 1);			// level.restart
+				}
 			}
 			if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || (int8)emulatorInterface.readMemory8(0xfffff711) <= 0 ||		// global.level_started
-				emulatorInterface.readMemory8(0xffffee4e) != gToday.mZone)		// global.zone_act.apparent
+				(emulatorInterface.readMemory8(0xffffee4e) != getZone() && gToEscape == 0))		// global.zone_act.apparent
 				return;
 			const uint16 frameNumber = emulatorInterface.readMemory16(0xfffffe04);		// level.framecounter
 			const bool newFrame = !gHasFrameNumber || frameNumber != gFrameNumber;
@@ -429,6 +586,18 @@ namespace n3ds
 			++gFrames;		// (also while losing a life, for what's moving on the screen)
 			if ((gFrames % 16) == 1)
 				gBossFight = n3ds::isBossFight();
+			doom::updateAlways();
+			if (gToEscape > 0 && --gToEscape == 0)
+			{
+				RMX_LOG_INFO("Doom: on to the escape");
+				gStartingEscape = true;
+				GameApp::instance().getGameView().startFadingOut(0.6f);
+			}
+			if (gEscaped > 0 && --gEscaped == 0 && !gLeaving)
+			{
+				gLeaving = true;
+				GameApp::instance().getGameView().startFadingOut();
+			}
 
 			const uint8 baseState = emulatorInterface.readMemory8(0xffffb005);
 			const bool isFree = emulatorInterface.readMemory8(0xffffb02e) == 0 && (int8)emulatorInterface.readMemory8(0xfffff7ca) == 0;		// char.control_flags, player1.control_override
@@ -442,7 +611,22 @@ namespace n3ds
 			if (gNewTry)
 				beginTry();
 
+			if (isHardcore())
+			{
+				updateEmeralds();
+				updateGiantRings();
+			}
 			updateMovement(baseState, isFree);
+			if (doom::isRunning())
+			{
+				gFreshLife = false;
+				const doom::Result result = doom::update(gBossFight);
+				if (result == doom::Result::DIE)
+					die();
+				else if (result == doom::Result::ESCAPED)
+					onEscaped();
+				return;
+			}
 
 			if (has(Modifier::RING_TIMER))
 			{
@@ -465,12 +649,25 @@ namespace n3ds
 		{
 			if (gRunning && has(Modifier::ROBOTNIK))
 				robotnikraid::draw();
+			if (gRunning && doom::isRunning())
+				doom::draw();
 		}
 
 		bool onActCompleted(uint8 zone, uint8 act)
 		{
-			if (!gRunning || zone != gToday.mZone || act != gToday.mAct)
+			if (!gRunning || zone != gToday.mZone || act != gToday.mAct || doom::isEscape())
 				return false;
+			if (gToday.mIsDoom)
+			{
+				// No reward yet: first the results, and then there's a way out to be found
+				if (gToEscape == 0)
+				{
+					chaos::reachEscape(gToday.mDate);
+					doom::onActCompleted();
+					gToEscape = 4 * 60;
+				}
+				return false;
+			}
 			const bool rewarded = chaos::beat(gToday.mDate);
 			stop();
 			if (rewarded)
@@ -486,11 +683,16 @@ namespace n3ds
 
 		void render(Drawer& drawer, int width, int height, bool playing)
 		{
-			const bool inLevel = gRunning && playing && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && emu().readMemory8(0xffffee4e) == gToday.mZone;
+			const bool inLevel = gRunning && playing && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && (emu().readMemory8(0xffffee4e) == getZone() || gToEscape > 0);
 			const bool effects = inLevel && gFrames >= INTRO_FRAMES;		// So the messages can be read first
 			// The whole screen's effects stay on while the level fades out (game mode 0x8c)
 			const bool screenEffects = gRunning && playing && gFrames >= INTRO_FRAMES && (emu().readMemory8(0xfffff600) & 0x7f) == 0x0c && emu().readMemory8(0xffffee4e) == gToday.mZone;
-			n3ds::gpu::setEffects((screenEffects && has(Modifier::DISCO)) ? getDiscoTint() : 0xffffffff, screenEffects && has(Modifier::MIRROR_WORLD), screenEffects && has(Modifier::UPSIDE_DOWN));
+			uint32 tint = (screenEffects && has(Modifier::DISCO)) ? getDiscoTint() : 0xffffffff;
+			bool flipX = screenEffects && has(Modifier::MIRROR_WORLD);
+			bool flipY = screenEffects && has(Modifier::UPSIDE_DOWN);
+			if (inLevel && doom::isRunning())
+				doom::getEffects(tint, flipX, flipY);
+			n3ds::gpu::setEffects(tint, flipX, flipY);
 			n3ds::gpu::clearStreaks();
 			n3ds::gpu::setLight(false);
 			n3ds::gpu::clearImageParts();
@@ -501,6 +703,19 @@ namespace n3ds
 				makeImage(drawer);
 			}
 
+			if (gRunning && gStartingEscape && GameApp::instance().getGameView().isFadedOut())
+			{
+				const uint8 characters = gCharacters;
+				Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, escapezone::ZONE_ACT, characters, true);
+				GameApp::instance().getGameView().setFadedIn();
+				return;
+			}
+			if (doom::isRunning())
+			{
+				doom::render(width, height, pictureTop, inLevel);
+				if (inLevel && doom::isIntroOver() && doom::getRulesFrame() < DOOM_RULES_FRAMES)
+					showIntro(width, pictureTop, doom::getRulesFrame(), DOOM_RULES_FRAMES);
+			}
 			if (gLeaving && GameApp::instance().getGameView().isFadedOut())
 			{
 				stop();
@@ -531,8 +746,8 @@ namespace n3ds
 					}
 				}
 
-				if (gFrames < INTRO_FRAMES && gFrames > 0)
-					showIntro(width, pictureTop);
+				if (gFrames < INTRO_FRAMES && gFrames > 0 && !gToday.mIsDoom)
+					showIntro(width, pictureTop, gFrames, INTRO_FRAMES);
 
 				if (gNoRings > 0)
 				{

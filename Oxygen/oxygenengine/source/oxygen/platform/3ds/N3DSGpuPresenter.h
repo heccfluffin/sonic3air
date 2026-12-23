@@ -37,12 +37,24 @@ namespace n3ds
 		void clearStreaks();
 		void addStreak(float x, float y, float length);		// A thin white line, half transparent
 
-		// A picture prepared once, up to 256 x 256 pixels in ABGR8888 with the colors already multiplied with their alpha. Parts of it get
-		// drawn over the finished frame (never mirrored) for as long as they are in the list.
-		static const int IMAGE_SIZE = 256;
+		void setShake(float x, float y);		// The game's picture moved by some pixels
+
+		// A picture prepared once, up to 512 x 256 pixels in ABGR8888 with the colors already multiplied with their alpha. Parts of it get
+		// drawn over the finished frame for as long as they are in the list. Pixels with an alpha of 0 add their color as light.
+		static const int IMAGE_WIDTH = 512;
+		static const int IMAGE_HEIGHT = 256;
 		void setImage(const uint32_t* pixels, int width, int height);
 		void clearImageParts();
 		void addImagePart(int sourceX, int sourceY, int width, int height, float x, float y);
+
+		struct ImagePart
+		{
+			float mSourceX = 0.0f, mSourceY = 0.0f, mSourceWidth = 0.0f, mSourceHeight = 0.0f;
+			float mX = 0.0f, mY = 0.0f, mWidth = 0.0f, mHeight = 0.0f;		// Stretched to this size
+			float mAlpha = 1.0f;
+			bool mInWorld = false;			// At a place in the game's picture: goes along when that's mirrored or shaking
+		};
+		void addImagePart(const ImagePart& part);
 
 		// Releases all GPU resources and shuts down citro3d; call before the graphics system (gfx) gets shut down on exit.
 		// Presenting is not available anymore afterwards.

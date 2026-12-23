@@ -91,6 +91,26 @@ namespace n3ds
 				return draw(getDayNumber(date), SUPER_EVERY_DAYS, 0x5b9e12u) == 0;
 			}
 
+			bool isDoomDay(uint32_t date)
+			{
+				return draw(getDayNumber(date), DOOM_EVERY_DAYS, 0xd00a15u) == 0;
+			}
+
+			void chooseDoom(int day)
+			{
+				// Mecha Sonic and the twins are always there, and four of the other six
+				gDaily.mModifiers[0] = Modifier::MECHA_HUNT;
+				gDaily.mModifiers[1] = Modifier::EVIL_TWINS;
+				gDaily.mNumModifiers = 2;
+				static const uint8_t LEFT_OUT[15][2] = { { 0, 1 }, { 0, 2 }, { 0, 3 }, { 0, 4 }, { 0, 5 }, { 1, 2 }, { 1, 3 }, { 1, 4 }, { 1, 5 }, { 2, 3 }, { 2, 4 }, { 2, 5 }, { 3, 4 }, { 3, 5 }, { 4, 5 } };
+				const uint8_t* leftOut = LEFT_OUT[draw(day / DOOM_EVERY_DAYS, 15, 0x6d0063u)];
+				for (int k = 0; k < NUM_DOOM_KINDS - 2; ++k)
+				{
+					if (k != leftOut[0] && k != leftOut[1])
+						gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(FIRST_DOOM + 2 + k);
+				}
+			}
+
 			void choose(uint32_t date)
 			{
 				const int day = getDayNumber(date);
@@ -98,7 +118,16 @@ namespace n3ds
 				gDaily.mDate = date;
 				gDaily.mZone = ACTS[act][0];
 				gDaily.mAct = ACTS[act][1];
-				gDaily.mIsSuper = isSuperDay(date);
+				gDaily.mIsDoom = isDoomDay(date);
+				gDaily.mIsSuper = isSuperDay(date) && !gDaily.mIsDoom;
+				gDaily.mTries = 0;
+				gDaily.mBeaten = false;
+				gDaily.mEscaping = false;
+				if (gDaily.mIsDoom)
+				{
+					chooseDoom(day);
+					return;
+				}
 				gDaily.mNumModifiers = 0;
 				for (int kind = 0; kind < NUM_KINDS; ++kind)
 				{
@@ -119,15 +148,13 @@ namespace n3ds
 						gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(kind * MODIFIERS_PER_KIND + drawn);
 					}
 				}
-				gDaily.mTries = 0;
-				gDaily.mBeaten = false;
 			}
 
 			std::string toText()
 			{
-				char text[160];
-				snprintf(text, sizeof(text), "date=%u\ntries=%u\nbeaten=%d\ntotal=%u\nstreak=%u\nlast_beaten=%u\n", (unsigned)gDaily.mDate, (unsigned)gDaily.mTries,
-						 gDaily.mBeaten ? 1 : 0, (unsigned)gDaily.mTotalBeaten, (unsigned)gDaily.mStreak, (unsigned)gDaily.mLastBeaten);
+				char text[192];
+				snprintf(text, sizeof(text), "date=%u\ntries=%u\nbeaten=%d\nescaping=%d\ntotal=%u\nstreak=%u\nlast_beaten=%u\n", (unsigned)gDaily.mDate, (unsigned)gDaily.mTries,
+						 gDaily.mBeaten ? 1 : 0, gDaily.mEscaping ? 1 : 0, (unsigned)gDaily.mTotalBeaten, (unsigned)gDaily.mStreak, (unsigned)gDaily.mLastBeaten);
 				return text;
 			}
 
@@ -136,7 +163,7 @@ namespace n3ds
 				if (gLoaded)
 					return;
 				gLoaded = true;
-				unsigned int date = 0, tries = 0, beaten = 0;
+				unsigned int date = 0, tries = 0, beaten = 0, escaping = 0;
 				FILE* file = fopen(FILE_PATH, "r");
 				if (nullptr != file)
 				{
@@ -147,6 +174,7 @@ namespace n3ds
 						if (sscanf(line, "date=%u", &value) == 1)				date = value;
 						else if (sscanf(line, "tries=%u", &value) == 1)			tries = value;
 						else if (sscanf(line, "beaten=%u", &value) == 1)		beaten = value;
+						else if (sscanf(line, "escaping=%u", &value) == 1)		escaping = value;
 						else if (sscanf(line, "total=%u", &value) == 1)			gDaily.mTotalBeaten = value;
 						else if (sscanf(line, "streak=%u", &value) == 1)		gDaily.mStreak = value;
 						else if (sscanf(line, "last_beaten=%u", &value) == 1)	gDaily.mLastBeaten = value;
@@ -158,6 +186,7 @@ namespace n3ds
 				{
 					gDaily.mTries = tries;
 					gDaily.mBeaten = (beaten != 0);
+					gDaily.mEscaping = (escaping != 0 && gDaily.mIsDoom && !gDaily.mBeaten);
 				}
 				gSavedText = toText();
 			}
@@ -179,6 +208,16 @@ namespace n3ds
 			save();
 		}
 
+		void reachEscape(uint32_t date)
+		{
+			get();
+			if (gDaily.mDate == date && gDaily.mIsDoom && !gDaily.mBeaten)
+			{
+				gDaily.mEscaping = true;
+				save();
+			}
+		}
+
 		bool beat(uint32_t date)
 		{
 			get();
@@ -186,11 +225,17 @@ namespace n3ds
 				return false;
 			gDaily.mStreak = (gDaily.mLastBeaten != 0 && getDayNumber(date) - getDayNumber(gDaily.mLastBeaten) == 1) ? (gDaily.mStreak + 1) : 1;
 			gDaily.mLastBeaten = date;
-			gDaily.mBeaten = (gDaily.mDate == date);
+			if (gDaily.mDate == date)
+			{
+				gDaily.mBeaten = true;
+				gDaily.mEscaping = false;
+			}
 			++gDaily.mTotalBeaten;
-			const bool isSuper = isSuperDay(date);
-			challenges::addXp(isSuper ? SUPER_REWARD_XP : REWARD_XP);
-			journal::addVouchers(isSuper ? SUPER_REWARD_VOUCHERS : REWARD_VOUCHERS);
+			Daily that;
+			that.mIsDoom = isDoomDay(date);
+			that.mIsSuper = isSuperDay(date);		// Doom comes first
+			challenges::addXp(that.getXp());
+			journal::addVouchers(that.getVouchers());
 			n3ds::notificationlight::pulse(n3ds::notificationlight::Color::RED);
 			save();
 			RMX_LOG_INFO("Chaos Challenge: beaten, " << gDaily.mTotalBeaten << " in total, " << gDaily.mStreak << " in a row");
@@ -231,6 +276,14 @@ namespace n3ds
 				case Modifier::MIRROR_CONTROLS:	return "Wrong Way";
 				case Modifier::DISCO:			return "Disco";
 				case Modifier::LIGHTS_OUT:		return "Lights Out";
+				case Modifier::MECHA_HUNT:		return "Mecha Hunt";
+				case Modifier::EVIL_TWINS:		return "Evil Twins";
+				case Modifier::DEATH_RAY:		return "Death Ray";
+				case Modifier::METEORS:			return "Meteor Shower";
+				case Modifier::GHOSTS:			return "Shy Ghosts";
+				case Modifier::QUAKES:			return "Earthquakes";
+				case Modifier::GLITCH:			return "Broken Reality";
+				case Modifier::RING_TAX:		return "Ring Tax";
 				default:						return "";
 			}
 		}
@@ -254,6 +307,14 @@ namespace n3ds
 				case Modifier::MIRROR_CONTROLS:	return "Left goes right, right goes left";
 				case Modifier::DISCO:			return "Who touched the lights?";
 				case Modifier::LIGHTS_OUT:		return "Bring your own light";
+				case Modifier::MECHA_HUNT:		return "Beat Mecha Sonic. He'll be back";
+				case Modifier::EVIL_TWINS:		return "Two clones on your trail";
+				case Modifier::DEATH_RAY:		return "Red line? Get out of there";
+				case Modifier::METEORS:			return "Watch the sky, smash the rocks";
+				case Modifier::GHOSTS:			return "They only move while you look away";
+				case Modifier::QUAKES:			return "Rumbling? Jump!";
+				case Modifier::GLITCH:			return "Up is down. For a while";
+				case Modifier::RING_TAX:		return "Robotnik takes your rings. Hit him!";
 				default:						return "";
 			}
 		}

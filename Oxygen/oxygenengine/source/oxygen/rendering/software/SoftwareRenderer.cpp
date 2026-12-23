@@ -36,6 +36,23 @@
 
 namespace detail
 {
+#if defined(PLATFORM_3DS)
+	static volatile int gDarkSky = 0;		// See "setDarkSky"
+
+	// The brightness decides more than the color, in dark reds
+	static uint32 getDarkSkyColor(uint32 color, int strength)
+	{
+		const int r = (int)(color & 0xff);
+		const int g = (int)((color >> 8) & 0xff);
+		const int b = (int)((color >> 16) & 0xff);
+		const int light = (r * 77 + g * 150 + b * 29) >> 8;
+		const int newR = r + (((light * 130 + r * 40) / 256 + 6 - r) * strength) / 256;
+		const int newG = g + (((light * 30 + g * 12) / 256 - g) * strength) / 256;
+		const int newB = b + (((light * 34 + b * 20) / 256 + 4 - b) * strength) / 256;
+		return (color & 0xff000000) | ((uint32)newB << 16) | ((uint32)newG << 8) | (uint32)newR;
+	}
+#endif
+
 	class PixelBlockWriter
 	{
 	public:
@@ -508,6 +525,13 @@ void SoftwareRenderer::renderGameScreen(const std::vector<Geometry*>& geometries
 	mGameScreenTexture.bitmapUpdated();
 }
 
+#if defined(PLATFORM_3DS)
+void SoftwareRenderer::setDarkSky(int strength)
+{
+	detail::gDarkSky = clamp(strength, 0, 256);
+}
+#endif
+
 void SoftwareRenderer::renderBand(const std::vector<Geometry*>& geometries, int minY, int maxY)
 {
 #if defined(PLATFORM_3DS)
@@ -527,6 +551,8 @@ void SoftwareRenderer::renderBand(const std::vector<Geometry*>& geometries, int 
 	N3DS_PROFILE_BEGIN(SW_CLEAR);
 	mBackdropColor = mRenderParts.getPaletteManager().getBackdropColor().getABGR32();	// Same as "Bitmap::clear" with a color
 #if defined(PLATFORM_3DS)
+	if (detail::gDarkSky > 0)
+		mBackdropColor = detail::getDarkSkyColor(mBackdropColor, detail::gDarkSky);
 	mCurrentViewport = mBandRect;
 	mFillingPlane = findFillingPlane(geometries);
 	if (nullptr == mFillingPlane)
@@ -889,6 +915,19 @@ void SoftwareRenderer::renderPlane(const PlaneGeometry& geometry, const PlaneGeo
 		BufferedPlaneData& bufferedPlaneData = mBufferedPlaneData[bufferedPlaneDataIndex];
 
 		const uint32* palettes[2] = { paletteManager.getMainPalette(0).getRawColors(), paletteManager.getMainPalette(1).getRawColors() };
+	#if defined(PLATFORM_3DS)
+		uint32 darkPalettes[2][0x40];
+		const int darkSky = (geometry.mPlaneIndex == PlaneManager::PLANE_B) ? detail::gDarkSky : 0;
+		if (darkSky > 0)
+		{
+			for (int index = 0; index < 2; ++index)
+			{
+				for (int k = 0; k < 0x40; ++k)
+					darkPalettes[index][k] = detail::getDarkSkyColor(palettes[index][k], darkSky);
+				palettes[index] = darkPalettes[index];
+			}
+		}
+	#endif
 
 		if (&geometry == mFillingPlane)
 		{

@@ -14,10 +14,33 @@
 
 const std::vector<const RawDataCollection::RawData*>& RawDataCollection::getRawData(uint64 key) const
 {
+#if defined(PLATFORM_3DS)
+	if (!mOverrides.empty())
+	{
+		const auto overrideIt = mOverrides.find(key);
+		if (overrideIt != mOverrides.end())
+			return overrideIt->second.mList;
+	}
+#endif
 	static const std::vector<const RawData*> EMPTY;
 	const auto it = mRawDataMap.find(key);
 	return (it == mRawDataMap.end()) ? EMPTY : it->second;
 }
+
+#if defined(PLATFORM_3DS)
+void RawDataCollection::setOverride(uint64 key, const std::vector<uint8>& content)
+{
+	Override& entry = mOverrides[key];
+	entry.mRawData.mContent = content;
+	entry.mRawData.mIsModded = true;		// Counts as a mod's: used with either choice of level layouts
+	entry.mList.assign(1, &entry.mRawData);
+}
+
+void RawDataCollection::clearOverrides()
+{
+	mOverrides.clear();
+}
+#endif
 
 void RawDataCollection::clear()
 {

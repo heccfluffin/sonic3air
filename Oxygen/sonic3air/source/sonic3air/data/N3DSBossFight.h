@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/audio/AudioOut.h"
+#include "sonic3air/data/N3DSDoom.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 
 
@@ -31,6 +32,8 @@ namespace n3ds
 		const AudioPlayer& audioPlayer = AudioOut::instance().getAudioPlayer();
 		for (uint8 music : BOSS_MUSIC)
 		{
+			if (music == 0x30 && doom::hasOwnMusic())		// It's the Doom challenge's theme then
+				continue;
 			if (audioPlayer.isPlayingSfxIdQuietly(music))
 				return true;
 		}

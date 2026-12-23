@@ -16,6 +16,7 @@
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/MenuBackground.h"
+#include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/menu/N3DSChaosIcons.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/Game.h"
@@ -1888,8 +1889,7 @@ void N3DSMenu::update(float timeElapsed)
 		if (updateFadeOut(timeElapsed * 6.0f))
 		{
 			mState = State::INACTIVE;
-			const n3ds::chaos::Daily& daily = n3ds::chaos::get();
-			Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, (uint16)(((uint16)daily.mZone << 8) | daily.mAct), mChaosCharacters, true);
+			Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, n3ds::chaosmode::getStartZoneAct(), mChaosCharacters, true);
 			GameApp::instance().onStartGame();
 			mMenuBackground->setGameStartedMenu();
 		}
@@ -2896,6 +2896,9 @@ void N3DSMenu::render()
 					std::string line;
 					if (selectedChallenge >= 0)
 						line = n3ds::challenges::getTaunt(selectedChallenge, challenges.mChallenges[selectedChallenge].mDone, challenges.mDate);
+					else if (n3ds::chaos::get().mIsDoom)
+						line = n3ds::chaos::get().mBeaten ? "You... survived DOOM? My beautiful Death Egg! That's impossible!" :
+							   n3ds::chaos::get().mEscaping ? "The Death Egg is about to blow! And you're still in it. Hohoho!" : "Welcome to DOOMSDAY, hedgehog! Nobody has ever survived this one. Hohoho!";
 					else if (allBeaten)
 						line = "All of them?! Grr... Enjoy your medal. Tomorrow, you're MINE!";
 					else if (beatenToday > 0)
@@ -3286,6 +3289,7 @@ void N3DSMenu::render()
 						const int pan = 208 + roundToInt(std::sin(time * 0.6f) * 70.0f);
 						const int bob = daily.mBeaten ? 0 : roundToInt(std::sin(time * 2.3f) * 6.0f);
 						const Color tint = daily.mBeaten ? Color(0.45f, 0.45f, 0.45f, tabAlpha)
+														 : daily.mIsDoom ? Color(0.85f + 0.15f * std::sin(time * 3.0f), 0.28f, 0.25f, tabAlpha)
 														 : Color(0.8f + 0.2f * std::sin(time * 1.3f), 0.75f + 0.25f * std::sin(time * 1.3f + 2.1f), 0.8f + 0.2f * std::sin(time * 1.3f + 4.2f), tabAlpha);
 						drawer.pushScissor(imageRect);
 						drawer.drawSprite(Vec2i(imageRect.x - pan, imageRect.y - 28 + bob), spriteKey, spriteKey, tint);
@@ -3294,10 +3298,13 @@ void N3DSMenu::render()
 					if (daily.mBeaten)
 						drawer.drawRect(Recti(imageRect.x + 16, imageRect.y + 8, 32, 32), mBrokenMonitor, Color(1.0f, 1.0f, 1.0f, tabAlpha));
 
-					String title(0, "%s: %s %d", daily.mIsSuper ? "SUPER" : "CHAOS", n3ds::challenges::getZoneName(daily.mZone), daily.mAct + 1);
+					String title(0, "%s: %s %d", daily.mIsDoom ? "DOOM" : daily.mIsSuper ? "SUPER" : "CHAOS", n3ds::challenges::getZoneName(daily.mZone), daily.mAct + 1);
+					if (daily.mEscaping)
+						title = "DOOM: THE ESCAPE";
 					title.upperCase();
 					const Color goldColor(1.0f, 0.85f, 0.2f + 0.5f * std::max(std::sin(time * 4.0f), 0.0f), tabAlpha);
-					drawer.printText(global::mOxyfontRegular, Recti(px - 110, py + 7, 0, 10), title, 1, (daily.mIsSuper && !daily.mBeaten) ? goldColor : color);
+					const Color doomColor(1.0f, 0.18f + 0.35f * std::max(std::sin(time * 3.0f), 0.0f), 0.12f, tabAlpha);
+					drawer.printText(global::mOxyfontRegular, Recti(px - 110, py + 7, 0, 10), title, 1, (daily.mIsDoom && !daily.mBeaten) ? doomColor : (daily.mIsSuper && !daily.mBeaten) ? goldColor : color);
 					const std::string who = entry.hasSelected() ? entry.selected().mText : std::string("SONIC");
 					drawer.printText(global::mOxyfontSmall, Recti(px + 170, py + 8, 0, 10), daily.mBeaten ? std::string("BEATEN!") : isSelected ? ("< " + who + " >") : String(0, "+%u XP", (unsigned)daily.getXp()).toStdString(), 3,
 									 daily.mBeaten ? Color(0.5f, 1.0f, 0.6f, tabAlpha) : Color(0.9f, 0.6f, 1.0f, tabAlpha));
@@ -3306,12 +3313,13 @@ void N3DSMenu::render()
 					const int explained = isSelected ? ((int)(time / 3.0f) % daily.mNumModifiers) : -1;
 					for (int k = 0; k < daily.mNumModifiers; ++k)
 					{
-						const int left = px - 106 + k * (daily.mIsSuper ? 40 : 93);
+						const bool many = (daily.mNumModifiers > n3ds::chaos::NUM_MODIFIERS);
+						const int left = px - 106 + k * (many ? 40 : 93);
 						const n3ds::chaos::Modifier modifier = daily.mModifiers[k];
 						n3ds::chaosicons::draw(drawer, modifier, left, py + 20, tabAlpha, (k == explained || explained < 0 || daily.mBeaten) ? light : 0.7f);
 
-						// The name in one or two lines (no room for five of them)
-						if (daily.mIsSuper)
+						// The name in one or two lines (no room for five or six of them)
+						if (many)
 							continue;
 						const std::string name = n3ds::chaos::getName(modifier);
 						const size_t space = name.rfind(' ');
@@ -3329,9 +3337,9 @@ void N3DSMenu::render()
 					if (daily.mBeaten)
 						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), (daily.mStreak > 1) ? String(0, "%u days in a row! Come back tomorrow for more", (unsigned)daily.mStreak) : String("Come back tomorrow for more"), 1, color2);
 					else if (explained >= 0)
-						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), (daily.mIsSuper ? (std::string(n3ds::chaos::getName(daily.mModifiers[explained])) + ": ") : std::string()) + n3ds::chaos::getHint(daily.mModifiers[explained]), 1, color2);
+						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), ((daily.mNumModifiers > n3ds::chaos::NUM_MODIFIERS) ? (std::string(n3ds::chaos::getName(daily.mModifiers[explained])) + ": ") : std::string()) + n3ds::chaos::getHint(daily.mModifiers[explained]), 1, color2);
 					else
-						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : "Three wild rules, one act. Try as often as you like", 1, color2);
+						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.mEscaping ? "The act is beaten. 60 seconds to get out!" : daily.mIsDoom ? "Once a month: can you survive this? Six vouchers!" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : "Three wild rules, one act. Try as often as you like", 1, color2);
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_TEAM)
 				{

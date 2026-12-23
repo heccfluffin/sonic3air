@@ -3,6 +3,10 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 2026
+- DOOM challenge, about once a month, the first on Dec 26: a red sky, Big Arms' music, and Mecha Sonic, two clones, death rays, meteors, ghosts, earthquakes and more take turns at you. 666 XP and six vouchers!
+- Beating the act isn't enough: Doom ends with an escape. 60 seconds to get out of an exploding Death Egg, in a zone made just for this.
+- In Super and Doom challenges, giant rings give 25 rings instead of a special stage, and 100 rings let you go Super.
+- A Chaos Challenge in Angel Island 1 starts right away, without Sonic's long flight there.
 - Super challenge: about every 12 days, the Chaos Challenge has five rules at once, three of them out to get you. Beat it for 300 XP and three vouchers.
 - The Chaos Challenge has a picture for every rule, and its messages look like the rest of A.I.R. now.
 - Beaten the Chaos Challenge? SELECT takes you straight back to Robotnik's challenges.

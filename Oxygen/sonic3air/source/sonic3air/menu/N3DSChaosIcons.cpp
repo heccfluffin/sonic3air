@@ -217,6 +217,156 @@ namespace n3ds
 						});
 						break;
 
+					case Modifier::MECHA_HUNT:
+						// The metal one, on a red alert
+						crop(icon, ACHIEVEMENT("decoys"), 16, 0);
+						changePixels(icon, [](int, int, Pixel pixel)
+						{
+							if (pixel.b > 180 && pixel.r < 100 && pixel.g > 60)
+								return toABGR(150, 20, 24);
+							return toABGR(pixel.r, pixel.g, pixel.b);
+						});
+						break;
+
+					case Modifier::EVIL_TWINS:
+					{
+						// A gray one and a violet one
+						crop(icon, SECRET("superpeelout"), 18, 4);
+						Bitmap sonic = icon;
+						changePixels(icon, [&](int x, int y, Pixel)
+						{
+							const bool second = (x >= WIDTH / 2);
+							const Pixel pixel = fromABGR(sonic.getPixel((x % (WIDTH / 2)) + 8, y));
+							const int gray = (pixel.r * 3 + pixel.g * 6 + pixel.b) / 10;
+							if (pixel.b > pixel.r + 25 && pixel.b > pixel.g + 10 && pixel.g <= 150)
+								return second ? toABGR(gray + 40, gray / 2 + 10, gray + 90) : toABGR(gray + 14, gray + 14, gray + 20);
+							if (pixel.r > 140 && pixel.g > 140)
+								return toABGR(255, 60, 40);
+							return second ? toABGR(20 + gray * 35 / 100, 4, 20 + gray * 45 / 100) : toABGR(20 + gray * 50 / 100, gray * 6 / 100, 6);
+						});
+						break;
+					}
+
+					case Modifier::DEATH_RAY:
+						// Straight down, and somebody running
+						crop(icon, SECRET("superpeelout"), 16, 2);
+						changePixels(icon, [](int x, int y, Pixel pixel)
+						{
+							const int distance = std::abs(x * 2 - 13) / 2;
+							const int splash = std::max(0, y - 17) * 2;
+							if (distance <= 2 + splash / 3)
+								return toABGR(255, 255, 235);
+							if (distance <= 4 + splash / 2)
+								return toABGR(255, 120, 90);
+							if (distance <= 6 + splash / 2)
+								return toABGR(215, 20, 20);
+							return toABGR(35 + pixel.r * 55 / 100, pixel.g * 28 / 100, pixel.b * 38 / 100);
+						});
+						break;
+
+					case Modifier::METEORS:
+					{
+						// A ball on fire
+						crop(icon, SECRET("dropdash"), 14, 1);
+						Bitmap ball = icon;
+						changePixels(icon, [&](int x, int y, Pixel)
+						{
+							const auto inBall = [&](int cx, int cy, int radius, Pixel& pixel)
+							{
+								const int bx = (x - cx) * 11 / radius;
+								const int by = (y - cy) * 11 / radius;
+								if (bx * bx + by * by > 11 * 11)
+									return false;
+								pixel = fromABGR(ball.getPixel(clamp(17 + bx, 0, WIDTH - 1), clamp(12 + by, 0, HEIGHT - 1)));
+								return true;
+							};
+							Pixel pixel;
+							if (inBall(10, 15, 7, pixel) || inBall(25, 18, 4, pixel))
+								return toABGR(110 + pixel.b * 60 / 100, pixel.b * 45 / 100, pixel.r / 4);
+							// The tails, up to the right
+							const int along = (x - 10) + (15 - y);
+							const int aside = std::abs((x - 10) - (15 - y));
+							if (along > 0 && aside < 9 - along / 4)
+								return toABGR(255, std::max(210 - along * 6 - aside * 8, 30), 30);
+							const int along2 = (x - 25) + (18 - y);
+							const int aside2 = std::abs((x - 25) - (18 - y));
+							if (along2 > 0 && along2 < 18 && aside2 < 5 - along2 / 4)
+								return toABGR(255, 150 - along2 * 6, 20);
+							return toABGR(46 + y * 3, 6, 12);
+						});
+						break;
+					}
+
+					case Modifier::GHOSTS:
+					{
+						// Two of them, one peeking
+						static const char* const GHOST[11] = { "...#####...", "..#######..", ".#########.", ".#..###..#.", "##o.###o.##", "##..###..##", "###########", "####...####", "###########", "##.###.####", "#...#...##." };
+						changePixels(icon, [](int x, int y, Pixel)
+						{
+							const auto look = [](int gx, int gy) -> char
+							{
+								return (gx >= 0 && gx < 11 && gy >= 0 && gy < 11) ? GHOST[gy][gx] : ' ';
+							};
+							const char front = look(x - 4, y - 7);
+							const char back = look(x - 19, y - 3);
+							if (front == '#')
+								return toABGR(235, 240, 255);
+							if (front == 'o')
+								return toABGR(255, 40, 40);
+							if (front == '.' && y >= 10 && y <= 14)
+								return toABGR(20, 10, 40);
+							if (back == '#')
+								return toABGR(120, 120, 175);
+							if (back == 'o')
+								return toABGR(200, 30, 60);
+							return toABGR(30 + y, 12, 52 + y * 2);
+						});
+						break;
+					}
+
+					case Modifier::QUAKES:
+						// A crack through the ground
+						crop(icon, SECRET("dropdash"), 14, 23);
+						changePixels(icon, [&](int x, int y, Pixel)
+						{
+							const int zigzag = 15 + ((y / 3) % 2 == 0 ? (y % 3) * 2 - 2 : 2 - (y % 3) * 2);
+							const int ground = 8 + ((x < zigzag) ? x / 9 : 3 - x / 14);
+							const int gap = std::max(1, (HEIGHT - y) / 6);
+							if (y < ground)
+								return toABGR(92 + y * 9, 22 + y * 5, 24);
+							if (std::abs(x - zigzag) <= gap)
+								return (y > 15) ? toABGR(255, 90 + (y - 15) * 12, 20) : toABGR(28, 6, 8);
+							if (y < ground + 3)
+								return toABGR(110, 190, 60);
+							return ((x / 5 + y / 4) & 1) ? toABGR(150, 92, 48) : toABGR(118, 68, 36);
+						});
+						break;
+
+					case Modifier::GLITCH:
+					{
+						// Torn into strips, the colors apart
+						crop(icon, SECRET("superpeelout"), 16, 2);
+						Bitmap picture = icon;
+						changePixels(icon, [&](int x, int y, Pixel)
+						{
+							static const int8 SHIFTS[8] = { 0, 6, -4, 1, -8, 3, 9, -3 };
+							const int shift = SHIFTS[(y / 3) & 7];
+							const auto at = [&](int px)  { return fromABGR(picture.getPixel((px + WIDTH * 2) % WIDTH, y)); };
+							return toABGR(at(x + shift + 2).r, at(x + shift).g, at(x + shift - 2).b);
+						});
+						break;
+					}
+
+					case Modifier::RING_TAX:
+						// His face, and what he's after
+						crop(icon, ACHIEVEMENT("rings"), 10, 2);
+						changePixels(icon, [](int, int, Pixel pixel)
+						{
+							return (pixel.r > 150 && pixel.g > 110) ? toABGR(pixel.r, pixel.g, pixel.b) : toABGR(60 + pixel.r / 3, pixel.g / 5, pixel.b / 5);
+						});
+						copyPart(icon, L"data/sprites/objects/monitors.bmp", Recti(80, 48, 16, 16), 8, 4);
+						break;
+
 					default:
 						break;
 				}
@@ -272,8 +422,8 @@ namespace n3ds
 
 		Color getColor(Modifier modifier, float alpha, float brightness)
 		{
-			static const float COLORS[chaos::NUM_KINDS][3] = { { 0.5f, 0.95f, 1.0f }, { 1.0f, 0.55f, 0.45f }, { 0.75f, 1.0f, 0.5f } };
-			const float* color = COLORS[clamp((int)modifier / chaos::MODIFIERS_PER_KIND, 0, chaos::NUM_KINDS - 1)];
+			static const float COLORS[chaos::NUM_KINDS + 1][3] = { { 0.5f, 0.95f, 1.0f }, { 1.0f, 0.55f, 0.45f }, { 0.75f, 1.0f, 0.5f }, { 1.0f, 0.42f, 0.2f } };
+			const float* color = COLORS[clamp((int)modifier / chaos::MODIFIERS_PER_KIND, 0, chaos::NUM_KINDS)];		// The last one is Doom
 			return Color(color[0] * brightness, color[1] * brightness, color[2] * brightness, alpha);
 		}
 	}

@@ -28,6 +28,13 @@ namespace n3ds
 		// After each frame of the game: draws them
 		void onPostFrame();
 
+		bool isMechaThere();		// Mecha Sonic
+
+		// A sprite out of the ROM, from its art (compressed, or uncompressed and loaded a few patterns at a time) and its mappings;
+		// it needs a palette override to be drawn
+		uint64 createKosinskiSprite(uint32 artAddress, uint32 mappingsAddress, int frame);
+		uint64 createDplcSprite(uint32 artAddress, uint32 dplcAddress, uint32 mappingsAddress, int frame);
+
 		// Gone at once (like when the act changes)
 		void clear();
 	}

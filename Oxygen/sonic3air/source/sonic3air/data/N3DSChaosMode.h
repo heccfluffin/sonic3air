@@ -20,12 +20,15 @@ namespace n3ds
 {
 	namespace chaosmode
 	{
-		void start();			// Today's challenge begins (the act gets loaded right after)
+		void start(uint8 characters);	// Today's challenge begins (the act gets loaded right after)
+		uint16 getStartZoneAct();		// The act to load for it
 		void stop();
 		bool isRunning();		// Until it's beaten, or the act is left
 
 		bool wantsEggRobos();
 		bool wantsShadow();
+		bool wantsTwins();		// Two of him
+		bool wantsMecha();		// Mecha Sonic, without the Egg Robos
 
 		// Before each frame of the game; "allowed" while the game is still in the mode it was started in
 		void onControls(bool allowed);
