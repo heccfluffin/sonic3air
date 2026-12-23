@@ -52,7 +52,8 @@ private:
 		SWAP,			// Swapping postcards with a friend nearby, by local wireless
 		TEAM,			// Meeting the partner for the Team Challenge, by local wireless
 		WHATSNEW,		// What's New: what changed in each build
-		FADE_TO_MENU
+		FADE_TO_MENU,
+		FADE_TO_GAME	// Starting the Chaos Challenge
 	};
 
 	struct Tab
@@ -95,6 +96,7 @@ private:
 	void updateSwap(bool accept, bool back);
 	void renderSwap(float alpha);
 	void startTeamMeeting();
+	void startChaosChallenge();
 	void updateTeamMeeting(bool accept, bool back);
 	void renderTeamMeeting(float alpha);
 	void renderStats(float alpha);
@@ -131,6 +133,7 @@ private:
 
 	std::vector<n3ds::friends::Friend> mFriends;	// As shown on the Friends tab, one card each
 
+	uint8 mChaosCharacters = 1;		// Who plays the Chaos Challenge, as in the game: 0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles
 	int mSwapChallengeSlot = -1;	// The challenge chosen for "New Challenge" (bought after the confirmation)
 
 	int mPlayCoins = -1;			// -1 if they could not be read

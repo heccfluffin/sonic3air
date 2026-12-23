@@ -70,6 +70,8 @@ Spend the **Play Coins** you earn by walking with your 3DS:
 - Three new challenges every day (Expert and Robotnik's Special join as your **Robotnik medal** levels up),
   from ring hunts and time trials to outrunning your own shadow.
 - **Team Challenge:** three big goals a day for you and a friend nearby, with big rewards.
+- **Chaos Challenge:** one act a day with three wild rules, like moon gravity, a world on its head, or Robotnik in his
+  Egg Mobile throwing Competition mode's bombs and banana peels at you.
 - Pin one to the main menu to track it; beaten ones give XP and medal levels give vouchers.
 - Optional surprises: a **Shadow Ambush**, and **Egg Robo patrols** with **Red Eye** keeping watch and
   **Mecha Sonic** leading the squad. Both are set on the Challenge tab (patrols are off by default).

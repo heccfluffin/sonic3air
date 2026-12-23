@@ -277,6 +277,22 @@ in zones you've already reached. They count in a normal game and in Act Select.
 - **New Challenge:** don't fancy one? Pick it with Left / Right on "New Challenge" and swap it for a different kind of
   challenge of the same difficulty, for 10 Play Coins (a voucher works too). Beaten ones can't be swapped, and the next
   day brings new challenges as usual.
+- **Chaos Challenge:** one act a day, the same for everyone, with three rules turned upside down: one about how you move,
+  one that's out to get you and one that's plain madness. Pick a character with Left / Right on its card and press A.
+  Try as often as you like (lives don't run out); checkpoints work as usual. Reach the end of the act for 100 XP and a
+  Robotnik voucher, then the next one comes tomorrow. What can turn up:
+
+  | Moving | Danger | Madness |
+  |---|---|---|
+  | **Moon Gravity**: big, floaty jumps | **One Hit**: rings won't save you | **Upside Down**: the world on its head |
+  | **Turbo**: twice as fast | **Egg Robo Swarm**: one after the other, all act long | **Mirror World**: right is the new left |
+  | **Slippery Floors**: everything is ice | **Shadow Hunt**: your shadow chases you | **Wrong Way**: left and right change places |
+  | **Stormy Winds**: gusts carry you off in the air | **Ring Timer**: your rings run out; with none left, you have 10 seconds to find one | **Disco**: colored lights |
+  | **Hiccups**: jumps out of nowhere | **Robotnik's Toybox**: see below | **Lights Out**: only a circle of light around you |
+
+  In **Robotnik's Toybox** he flies along in his Egg Mobile and throws the items from Sonic 3's Competition mode at you:
+  bombs, banana peels, springs, slow shoes (and, by mistake, speed shoes). Jump into him to chase him off for a while; he
+  drops speed shoes when you do. He stays out of boss fights.
 
 Two surprises can also turn up while you play. Both are set on the Challenge tab:
 
@@ -299,7 +315,8 @@ Two surprises can also turn up while you play. Both are set on the Challenge tab
     boss (1000 points), and his Egg Robos retreat. Hitting him mid-lunge only bounces you off. While he's around, he calls
     in more Egg Robos; after 40 seconds he gives up and jumps off. Once beaten, he stays away for the rest of the act.
 
-Saved in `savedata/3ds_challenges.txt` (the Team Challenge in `savedata/3ds_team.txt`).
+Saved in `savedata/3ds_challenges.txt` (the Team Challenge in `savedata/3ds_team.txt`, the Chaos Challenge in
+`savedata/3ds_chaos.txt`).
 
 The **Friends** tab shows friends nearby and what they're doing, like "Playing Hydrocity 1 as Tails", by local wireless (no
 Internet needed).

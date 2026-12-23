@@ -15,6 +15,8 @@
 
 #include <3ds.h>
 #include <citro3d.h>
+#include <algorithm>
+#include <cmath>
 #include <string.h>
 #include <numeric>
 
@@ -56,6 +58,32 @@ namespace n3ds
 			C3D_RenderTarget* gTarget = nullptr;
 			DVLB_s* gShaderDvlb = nullptr;
 			u32 gTint = 0xFFFFFFFF;		// See "setTint", white for none
+			u32 gEffectTint = 0xFFFFFFFF;	// See "setEffects"
+			bool gFlipX = false;
+			bool gFlipY = false;
+
+			struct Streak
+			{
+				float mX = 0.0f;
+				float mY = 0.0f;
+				float mLength = 0.0f;
+			};
+			constexpr int MAX_STREAKS = 16;
+			Streak gStreaks[MAX_STREAKS];
+			int gNumStreaks = 0;
+			bool gLightEnabled = false;		// See "setLight"
+			float gLightX = 0.0f;
+			float gLightY = 0.0f;
+			float gLightRadius = 0.0f;
+
+			// Both colors, one on top of the other
+			u32 getTint()
+			{
+				u32 tint = 0xFF000000;
+				for (int shift = 0; shift < 24; shift += 8)
+					tint |= ((((gTint >> shift) & 0xff) * ((gEffectTint >> shift) & 0xff) + 127) / 255) << shift;
+				return tint;
+			}
 			shaderProgram_s gProgram;
 			int gProjectionLocation = -1;
 			C3D_Mtx gProjection;
@@ -156,13 +184,13 @@ namespace n3ds
 					// Stage 3: the tint (night mode), previous * constant color
 					C3D_TexEnv* env = C3D_GetTexEnv(3);
 					C3D_TexEnvInit(env);
-					if (gTint != 0xFFFFFFFF)
+					if (getTint() != 0xFFFFFFFF)
 					{
 						C3D_TexEnvSrc(env, C3D_RGB, GPU_PREVIOUS, GPU_CONSTANT, GPU_PRIMARY_COLOR);
 						C3D_TexEnvFunc(env, C3D_RGB, GPU_MODULATE);
 						C3D_TexEnvSrc(env, C3D_Alpha, GPU_PREVIOUS, GPU_PRIMARY_COLOR, GPU_PRIMARY_COLOR);
 						C3D_TexEnvFunc(env, C3D_Alpha, GPU_REPLACE);
-						C3D_TexEnvColor(env, gTint);
+						C3D_TexEnvColor(env, getTint());
 					}
 				}
 				for (int stage = 4; stage < 6; ++stage)
@@ -177,11 +205,108 @@ namespace n3ds
 				C3D_ImmSendAttrib(x, y, 0.5f, 0.0f);
 				C3D_ImmSendAttrib(u, v, 0.0f, 0.0f);
 			}
+
+			// In pixels from the top left, mirrored just like the frame
+			void addOverlayVertex(float x, float y)
+			{
+				addVertex(gFlipX ? ((float)SCREEN_WIDTH - x) : x, gFlipY ? y : ((float)SCREEN_HEIGHT - y), 0.0f, 0.0f);
+			}
+
+			void setOverlayColor(u32 color)
+			{
+				C3D_TexEnv* env = C3D_GetTexEnv(0);
+				C3D_TexEnvInit(env);
+				C3D_TexEnvSrc(env, C3D_Both, GPU_CONSTANT, GPU_PRIMARY_COLOR, GPU_PRIMARY_COLOR);
+				C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+				C3D_TexEnvColor(env, color);	// Format 0xAABBGGRR
+			}
+
+			void drawRing(float innerRadius, float outerRadius)
+			{
+				const int SEGMENTS = 48;
+				C3D_ImmDrawBegin(GPU_TRIANGLE_STRIP);
+				for (int k = 0; k <= SEGMENTS; ++k)
+				{
+					const float angle = (float)(k % SEGMENTS) * (6.2831853f / (float)SEGMENTS);
+					const float dx = std::cos(angle);
+					const float dy = std::sin(angle);
+					addOverlayVertex(gLightX + dx * innerRadius, gLightY + dy * innerRadius);
+					addOverlayVertex(gLightX + dx * outerRadius, gLightY + dy * outerRadius);
+				}
+				C3D_ImmDrawEnd();
+			}
+
+			void drawOverlays()
+			{
+				if (!gLightEnabled && gNumStreaks == 0)
+					return;
+
+				C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA, GPU_ONE, GPU_ZERO);
+				for (int stage = 1; stage < 6; ++stage)
+					C3D_TexEnvInit(C3D_GetTexEnv(stage));
+
+				if (gNumStreaks > 0)
+				{
+					setOverlayColor(0x73FFFFFF);
+					C3D_ImmDrawBegin(GPU_TRIANGLES);
+					for (int k = 0; k < gNumStreaks; ++k)
+					{
+						const Streak& streak = gStreaks[k];
+						const float x2 = streak.mX + streak.mLength;
+						const float y2 = streak.mY + 1.0f;
+						addOverlayVertex(streak.mX, streak.mY);
+						addOverlayVertex(x2, streak.mY);
+						addOverlayVertex(streak.mX, y2);
+						addOverlayVertex(streak.mX, y2);
+						addOverlayVertex(x2, streak.mY);
+						addOverlayVertex(x2, y2);
+					}
+					C3D_ImmDrawEnd();
+				}
+				if (gLightEnabled)
+				{
+					// The edge of the light is half dark
+					const float EDGE = 10.0f;
+					setOverlayColor(0x80000000);
+					drawRing(std::max(gLightRadius - EDGE, 0.0f), gLightRadius);
+					setOverlayColor(0xFF000000);
+					drawRing(gLightRadius, gLightRadius + 2000.0f);
+				}
+			}
 		}
 
 		void setTint(uint8_t red, uint8_t green, uint8_t blue)
 		{
 			gTint = 0xFF000000 | ((u32)blue << 16) | ((u32)green << 8) | (u32)red;		// Format 0xAABBGGRR
+		}
+
+		void setEffects(uint32_t tint, bool flipX, bool flipY)
+		{
+			gEffectTint = tint | 0xFF000000;
+			gFlipX = flipX;
+			gFlipY = flipY;
+		}
+
+		void setLight(bool enabled, float centerX, float centerY, float radius)
+		{
+			gLightEnabled = enabled;
+			gLightX = centerX;
+			gLightY = centerY;
+			gLightRadius = radius;
+		}
+
+		void clearStreaks()
+		{
+			gNumStreaks = 0;
+		}
+
+		void addStreak(float x, float y, float length)
+		{
+			if (gNumStreaks < MAX_STREAKS)
+			{
+				gStreaks[gNumStreaks] = Streak { x, y, length };
+				++gNumStreaks;
+			}
 		}
 
 		void shutdown()
@@ -290,10 +415,14 @@ namespace n3ds
 			const float offsetU = getOffset(width, targetWidth);
 			const float offsetV = getOffset(height, targetHeight);
 
-			const float u0 = offsetU / (float)TEXTURE_WIDTH;
-			const float u1 = ((float)width + offsetU) / (float)TEXTURE_WIDTH;
-			const float vTop    = ((float)firstRow + offsetV) / (float)TEXTURE_HEIGHT;
-			const float vBottom = ((float)(firstRow + height) + offsetV) / (float)TEXTURE_HEIGHT;
+			float u0 = offsetU / (float)TEXTURE_WIDTH;
+			float u1 = ((float)width + offsetU) / (float)TEXTURE_WIDTH;
+			float vTop    = ((float)firstRow + offsetV) / (float)TEXTURE_HEIGHT;
+			float vBottom = ((float)(firstRow + height) + offsetV) / (float)TEXTURE_HEIGHT;
+			if (gFlipX)
+				std::swap(u0, u1);
+			if (gFlipY)
+				std::swap(vTop, vBottom);
 			//  - Screen positions: y goes upwards in the projection, so the screen's top line is at y = SCREEN_HEIGHT
 			const float xLeft   = (float)targetX;
 			const float xRight  = (float)(targetX + targetWidth);
@@ -306,6 +435,7 @@ namespace n3ds
 			addVertex(xLeft,  yBottom, u0, vBottom);
 			addVertex(xRight, yBottom, u1, vBottom);
 			C3D_ImmDrawEnd();
+			drawOverlays();
 
 			// The buffer swap for the previous frame was requested when the GPU finished it (at the latest when "C3D_FrameBegin" returned),
 			// and only takes effect at the next screen refresh. Before this frame gets transferred into the framebuffer, make sure it was

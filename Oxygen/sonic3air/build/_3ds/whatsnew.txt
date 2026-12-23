@@ -5,6 +5,8 @@
 ## next | Dec 2026
 - Swap Ghosts, in Time Attack: trade your best run with a friend nearby over local wireless, then race their ghost, with their name on it.
 - Team Challenge, on the Challenge tab: three big daily goals for you and a friend. What you both do counts together, with vouchers, a bonus box and up to 200 XP to win.
+- Chaos Challenge, on the Challenge tab: one act a day with three wild rules, like moon gravity, upside down or lights out. Try as often as you like; beating it brings 100 XP and a voucher.
+- Robotnik's Toybox, one of its rules: he flies along in his Egg Mobile and throws Competition mode's items at you. Jump into him to chase him off.
 - Friends, a new tab: see who's nearby and what they're playing, like "Hydrocity 1 as Tails". Can also check in every 2 minutes while you play.
 - Pick a nickname for the game, on the Friends tab.
 - A new screen for finding friends: two 3DSes calling each other, and two Sonics running over once they're connected. Swap Postcards has it too.

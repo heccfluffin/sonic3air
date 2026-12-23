@@ -55,6 +55,7 @@
 	#include "oxygen/simulation/SaveStateSerializer.h"
 	#include <lemon/runtime/Runtime.h>
 	#include "sonic3air/data/N3DSAmbush.h"
+#include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/menu/GameMenuBase.h"
 	#include "oxygen/platform/3ds/N3DSQRCode.h"
 	#include "oxygen/platform/3ds/N3DSWebLink.h"
@@ -290,6 +291,13 @@ void GameApp::render()
 	if (mCurrentState == State::INGAME)
 	{
 		n3ds::ambush::render(drawer, (int)FTX::screenRect().width);
+		drawer.performRendering();
+	}
+
+	// The Chaos Challenge: its messages, and what it does to the screen (nothing while paused)
+	{
+		const bool playing = (mCurrentState == State::INGAME) && Application::instance().getSimulation().getSpeed() > 0.0f && mPauseMenu->getParent() != mGameView;
+		n3ds::chaosmode::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		drawer.performRendering();
 	}
 

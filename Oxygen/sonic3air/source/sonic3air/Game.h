@@ -56,7 +56,7 @@ public:
 	void startIntoTitleScreen();
 	void startIntoDataSelect();
 	void startIntoActSelect();
-	void startIntoLevel(Mode mode, uint32 submode, uint16 zoneAndAct, uint8 characters);
+	void startIntoLevel(Mode mode, uint32 submode, uint16 zoneAndAct, uint8 characters, bool chaosChallenge = false);
 	void restartLevel();
 	void restartAtCheckpoint();
 	void restartTimeAttack(bool skipFadeout);

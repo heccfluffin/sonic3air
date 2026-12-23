@@ -14,6 +14,7 @@
 #include "sonic3air/menu/N3DSMenu.h"
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
+#include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/MenuBackground.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/Game.h"
@@ -22,11 +23,13 @@
 #include "sonic3air/data/SharedDatabase.h"
 
 #include "oxygen/application/EngineMain.h"
+#include "oxygen/application/gameview/GameView.h"
 #include "oxygen/application/input/InputManager.h"
 #include "oxygen/helper/FileHelper.h"
 #include "oxygen/helper/Utils.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
+#include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
@@ -71,6 +74,7 @@ namespace
 	static constexpr uint32 JOURNAL_SWAP = 0x60c;			// Swapping postcards by local wireless; the options are which one to share
 	static constexpr uint32 CHALLENGE_MEDAL = 0x700;		// Doctor Robotnik's Daily Challenge: him, and the Robotnik medal
 	static constexpr uint32 CHALLENGE_FIRST = 0x701;		// Today's challenges, 0x701 to 0x705
+	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
 	static constexpr uint32 CHALLENGE_SWAP = 0x70c;			// A new challenge for one not beaten yet; the options are which one
 	static constexpr uint32 CHALLENGE_EGGROBOS = 0x70d;		// Egg Robo patrols, changed with left / right
@@ -682,20 +686,25 @@ namespace
 	}
 
 	// The zone a friend is in, as a sprite, or 0
-	uint64 getFriendPictureKey(const n3ds::friends::Note& note)
+	uint64 getZonePictureKey(uint8 zoneIndex, uint8 actIndex)
 	{
-		if (note.mActivity != n3ds::friends::Activity::PLAYING && note.mActivity != n3ds::friends::Activity::TIME_ATTACK)
-			return 0;
-		const SharedDatabase::Zone* zone = SharedDatabase::getZoneByInternalIndex(note.mZone);
+		const SharedDatabase::Zone* zone = SharedDatabase::getZoneByInternalIndex(zoneIndex);
 		if (nullptr == zone)
 			return 0;
-		for (int act = clamp((int)note.mAct + 1, 1, 2); act >= 1; --act)
+		for (int act = clamp((int)actIndex + 1, 1, 2); act >= 1; --act)
 		{
 			const uint64 key = rmx::getMurmur2_64(zone->mShortName.substr(0, 6) + "_act" + std::to_string(act) + "a");
 			if (SpriteCollection::instance().hasSprite(key))
 				return key;
 		}
 		return 0;
+	}
+
+	uint64 getFriendPictureKey(const n3ds::friends::Note& note)
+	{
+		if (note.mActivity != n3ds::friends::Activity::PLAYING && note.mActivity != n3ds::friends::Activity::TIME_ATTACK)
+			return 0;
+		return getZonePictureKey(note.mZone, note.mAct);
 	}
 
 	std::string describeFriend(const n3ds::friends::Note& note, bool nearby)
@@ -788,6 +797,7 @@ GameMenuBase::BaseState N3DSMenu::getBaseState() const
 		case State::SWAP:		  return BaseState::SHOW;
 		case State::TEAM:		  return BaseState::SHOW;
 		case State::FADE_TO_MENU: return BaseState::FADE_OUT;
+		case State::FADE_TO_GAME: return BaseState::FADE_OUT;
 		default:				  return BaseState::INACTIVE;
 	}
 }
@@ -1396,6 +1406,14 @@ void N3DSMenu::rebuildTabs()
 		entries.resize(1);
 		const n3ds::challenges::Data& challenges = n3ds::challenges::get(PlayerProgress::instance().mUnlocks.mFinishedZoneAct);
 		entries.addEntry("Robotnik Medal", CHALLENGE_MEDAL);
+		{
+			GameMenuEntry& entry = entries.addEntry("Chaos Challenge", CHALLENGE_CHAOS);
+			entry.addOption("SONIC", 1);
+			entry.addOption("TAILS", 2);
+			entry.addOption("KNUCKLES", 3);
+			entry.addOption("SONIC & TAILS", 0);
+			entry.setSelectedIndexByValue(mChaosCharacters);
+		}
 		for (int k = 0; k < challenges.mCount; ++k)
 			entries.addEntry(n3ds::challenges::getSlotName(k), CHALLENGE_FIRST + k);
 		if (challenges.mCount < n3ds::challenges::MAX_PER_DAY)
@@ -1784,6 +1802,11 @@ void N3DSMenu::update(float timeElapsed)
 				n3ds::challenges::setEggRoboSetting((int)mActiveMenu->selected().selected().mValue);
 				playMenuSound((mActiveMenu->selected().selected().mValue > 0) ? 0x5e : 0x5b);		// Switched on: their laser
 			}
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_CHAOS)
+			{
+				mChaosCharacters = (uint8)mActiveMenu->selected().selected().mValue;
+				playMenuSound(0x5b);
+			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == FRIENDS_VISIBLE)
 			{
 				n3ds::friends::setVisible(mActiveMenu->selected().selected().mValue != 0);
@@ -1856,6 +1879,17 @@ void N3DSMenu::update(float timeElapsed)
 		if (updateFadeOut(timeElapsed * 4.0f))
 		{
 			mState = State::INACTIVE;
+		}
+	}
+	else if (mState == State::FADE_TO_GAME)
+	{
+		if (updateFadeOut(timeElapsed * 6.0f))
+		{
+			mState = State::INACTIVE;
+			const n3ds::chaos::Daily& daily = n3ds::chaos::get();
+			Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, (uint16)(((uint16)daily.mZone << 8) | daily.mAct), mChaosCharacters, true);
+			GameApp::instance().onStartGame();
+			mMenuBackground->setGameStartedMenu();
 		}
 	}
 }
@@ -1964,6 +1998,11 @@ void N3DSMenu::onAccept()
 		{
 			playMenuSound(0x5b);
 			showMessage("Change the chance with Left and Right", false);
+			return;
+		}
+		if (data == CHALLENGE_CHAOS)
+		{
+			startChaosChallenge();
 			return;
 		}
 		if (data == CHALLENGE_TEAM)
@@ -3232,6 +3271,44 @@ void N3DSMenu::render()
 						}
 					}
 				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_CHAOS)
+				{
+					// The Chaos Challenge: a picture of its act (wobbling in odd colors), and the day's modifiers
+					const n3ds::chaos::Daily& daily = n3ds::chaos::get();
+					customText = true;
+					drawer.drawRect(imageRect, Color(0.10f, 0.03f, 0.14f, tabAlpha));
+					const uint64 spriteKey = getZonePictureKey(daily.mZone, daily.mAct);
+					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
+					if (spriteKey != 0)
+					{
+						const int pan = 208 + roundToInt(std::sin(time * 0.6f) * 70.0f);
+						const int bob = daily.mBeaten ? 0 : roundToInt(std::sin(time * 2.3f) * 6.0f);
+						const Color tint = daily.mBeaten ? Color(0.45f, 0.45f, 0.45f, tabAlpha)
+														 : Color(0.8f + 0.2f * std::sin(time * 1.3f), 0.75f + 0.25f * std::sin(time * 1.3f + 2.1f), 0.8f + 0.2f * std::sin(time * 1.3f + 4.2f), tabAlpha);
+						drawer.pushScissor(imageRect);
+						drawer.drawSprite(Vec2i(imageRect.x - pan, imageRect.y - 28 + bob), spriteKey, spriteKey, tint);
+						drawer.popScissor();
+					}
+					if (daily.mBeaten)
+						drawer.drawRect(Recti(imageRect.x + 16, imageRect.y + 8, 32, 32), mBrokenMonitor, Color(1.0f, 1.0f, 1.0f, tabAlpha));
+
+					String title(0, "CHAOS: %s %d", n3ds::challenges::getZoneName(daily.mZone), daily.mAct + 1);
+					title.upperCase();
+					drawer.printText(global::mOxyfontRegular, Recti(px - 110, py + 7, 0, 10), title, 1, color);
+					const std::string who = entry.hasSelected() ? entry.selected().mText : std::string("SONIC");
+					drawer.printText(global::mOxyfontSmall, Recti(px + 170, py + 8, 0, 10), daily.mBeaten ? std::string("BEATEN!") : isSelected ? ("< " + who + " >") : String(0, "+%u XP", (unsigned)n3ds::chaos::REWARD_XP).toStdString(), 3,
+									 daily.mBeaten ? Color(0.5f, 1.0f, 0.6f, tabAlpha) : Color(0.9f, 0.6f, 1.0f, tabAlpha));
+					static const float COLORS[n3ds::chaos::NUM_MODIFIERS][3] = { { 0.5f, 0.95f, 1.0f }, { 1.0f, 0.55f, 0.45f }, { 0.75f, 1.0f, 0.5f } };
+					for (int k = 0; k < n3ds::chaos::NUM_MODIFIERS; ++k)
+					{
+						const float light = daily.mBeaten ? 0.6f : 1.0f;
+						drawer.printText(global::mOxyfontTiny, Recti(px - 105, py + 21 + k * 11, 0, 10), n3ds::chaos::getName(daily.mModifiers[k]), 1, Color(COLORS[k][0] * light, COLORS[k][1] * light, COLORS[k][2] * light, tabAlpha));
+						if (!daily.mBeaten || k > 0)
+							drawer.printText(global::mOxyfontTiny, Recti(px - 14, py + 21 + k * 11, 0, 10), n3ds::chaos::getHint(daily.mModifiers[k]), 1, color2);
+						else
+							drawer.printText(global::mOxyfontTiny, Recti(px - 14, py + 21, 0, 10), (daily.mStreak > 1) ? String(0, "%u days in a row!", (unsigned)daily.mStreak) : String("A new one comes tomorrow"), 1, color2);
+					}
+				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_TEAM)
 				{
 					// The Team Challenge: two monitors side by side; with a partner, today's goals with both players' progress
@@ -3821,6 +3898,23 @@ void N3DSMenu::renderSwap(float alpha)
 	}
 
 	n3dsoverlay::drawSearching(drawer, getOverlayStatus(status), "Both of you: 3DS menu, Journal, Swap Postcards, A.", alpha);
+}
+
+void N3DSMenu::startChaosChallenge()
+{
+	if (n3ds::chaos::get().mBeaten)
+	{
+		const n3ds::profile::LocalTime now = n3ds::profile::getLocalTime();
+		const int minutesLeft = 24 * 60 - (now.mHour * 60 + now.mMinute);
+		playMenuSound(0xad);
+		showMessage(String(0, "Beaten for today! The next one comes in %d h %02d min", minutesLeft / 60, minutesLeft % 60).toStdString(), false);
+		return;
+	}
+	playMenuSound(0xaf);
+	n3ds::friends::setPageOpen(false);
+	GameApp::instance().getGameView().startFadingOut();
+	mState = State::FADE_TO_GAME;
+	updateThemePreview();
 }
 
 void N3DSMenu::startTeamMeeting()

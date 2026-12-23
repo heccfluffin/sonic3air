@@ -20,6 +20,7 @@
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
+#include "oxygen/platform/3ds/N3DSChaos.h"
 
 #include <algorithm>
 #include <chrono>
@@ -28,6 +29,7 @@
 #include <sys/stat.h>
 #include <thread>
 #include <map>
+#include <set>
 #include <memory>
 #include <unistd.h>
 #include <arpa/inet.h>
@@ -1494,6 +1496,78 @@ namespace
 		check(data.mGoals[1].mMine == 9 && data.mTeamsWon == 3, "a goal reached before isn't rewarded again");
 	}
 
+	void chaosChallenge()
+	{
+		// The Chaos Challenge: the same for everyone on a day, varied over the days, one reward a day, and the streak
+		using namespace n3ds;
+		FTX::FileSystem->createDirectory(L"sdmc:/3ds/sonic3air/savedata");
+		fake::setTime(2026, 12, 23, 12, 0);
+		challenges::get(0xffffff);
+		std::set<int> acts;
+		std::set<int> modifiers[3];
+		std::set<int> combinations;
+		bool valid = true, noRepeats = true;
+		int lastAct = -1;
+		chaos::Modifier last[3] = {};
+		static const int DAYS[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+		for (int month = 1; month <= 12; ++month)
+		{
+			for (int day = 1; day <= DAYS[month - 1]; ++day)
+			{
+				fake::setTime(2027, month, day, 12, 0);
+				const chaos::Daily& daily = chaos::get();
+				const int act = daily.mZone * 2 + daily.mAct;
+				valid = valid && daily.mZone <= 11 && daily.mZone != 10 && act != 0 && act != 19 && act != 23;
+				for (int k = 0; k < 3; ++k)
+				{
+					valid = valid && (int)daily.mModifiers[k] / chaos::MODIFIERS_PER_KIND == k;
+					noRepeats = noRepeats && (lastAct < 0 || daily.mModifiers[k] != last[k]);
+					modifiers[k].insert((int)daily.mModifiers[k]);
+					last[k] = daily.mModifiers[k];
+				}
+				noRepeats = noRepeats && act != lastAct;
+				lastAct = act;
+				acts.insert(act);
+				combinations.insert((int)daily.mModifiers[0] * 10000 + (int)daily.mModifiers[1] * 100 + (int)daily.mModifiers[2]);
+			}
+		}
+		check(valid, "a year of them: only acts that end with a results screen, and one modifier of each kind");
+		check(noRepeats, "... never the same act or modifier two days in a row");
+		printf("        %d acts, %d combinations of modifiers in a year\n", (int)acts.size(), (int)combinations.size());
+		check(acts.size() == 19 && modifiers[0].size() == 5 && modifiers[1].size() == 5 && modifiers[2].size() == 5 && combinations.size() > 60, "... and all of them turn up, in many combinations");
+
+		fake::setTime(2026, 12, 24, 23, 50);
+		const chaos::Daily first = chaos::get();
+		check(first.mZone < 12 && first.mTries == 0 && !first.mBeaten, "a new one today, not tried yet");
+		chaos::addTry();
+		chaos::addTry();
+		const uint32_t xp = challenges::get().mXp;
+		const uint32_t vouchers = journal::get().mVouchers;
+		check(chaos::get().mTries == 2 && chaos::beat(first.mDate) && chaos::get().mBeaten, "beaten at the second try");
+		check(challenges::get().mXp == xp + chaos::REWARD_XP && journal::get().mVouchers > vouchers, "... with its XP and a voucher");
+		check(!chaos::beat(first.mDate) && challenges::get().mXp == xp + chaos::REWARD_XP, "... only once a day");
+
+		fake::setTime(2026, 12, 25, 0, 5);
+		const chaos::Daily second = chaos::get();
+		check(!second.mBeaten && second.mTries == 0 && second.mStreak == 1, "the next day it's a new one, and the streak goes on");
+		fake::setTime(2026, 12, 26, 0, 5);
+		check(chaos::beat(second.mDate) && chaos::get().mStreak == 2 && !chaos::get().mBeaten, "started before midnight, beaten after it: counts for the day before, today's is still open");
+		fake::setTime(2026, 12, 28, 9, 0);
+		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 3, "after a day left out, the streak starts over; the total goes on");
+		filewriter::waitUntilDone();
+	}
+
+	void chaosReload()
+	{
+		using namespace n3ds;
+		FTX::FileSystem->createDirectory(L"sdmc:/3ds/sonic3air/savedata");
+		fake::setTime(2026, 12, 24, 20, 0);
+		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_chaos.txt") << "date=20261224\ntries=7\nbeaten=1\ntotal=12\nstreak=3\nlast_beaten=20261224\n";
+		const chaos::Daily& daily = chaos::get();
+		check(daily.mTries == 7 && daily.mBeaten && daily.mTotalBeaten == 12 && daily.mStreak == 3, "today's is still beaten after a restart");
+		check(!chaos::beat(20261224), "... and can't be won again");
+	}
+
 	void challengeSwap()
 	{
 		// Swapping a challenge (bought in the 3DS menu): another kind, the same slot, not one of today's; counted and kept
@@ -1976,7 +2050,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "friends", friendsNearby }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

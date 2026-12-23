@@ -37,16 +37,26 @@ ar rcs "$OUT/jsoncpp.a" "$OUT/json_reader.o" "$OUT/json_value.o" "$OUT/json_writ
 g++ $FLAGS -include "$HERE/fake/3ds.h" \
 	"$SRC/oxygen/platform/3ds/N3DSBottomScreen.cpp" "$SRC/oxygen/platform/3ds/N3DSShop.cpp" "$SRC/oxygen/platform/3ds/N3DSProfile.cpp" \
 	"$SRC/oxygen/platform/3ds/N3DSFileWriter.cpp" "$SRC/oxygen/platform/3ds/N3DSJournal.cpp" "$SRC/oxygen/platform/3ds/N3DSPostcardSwap.cpp" "$SRC/oxygen/platform/3ds/N3DSChallenges.cpp" \
-	"$SRC/oxygen/platform/3ds/N3DSNearby.cpp" "$SRC/oxygen/platform/3ds/N3DSGhostSwap.cpp" "$SRC/oxygen/platform/3ds/N3DSTeam.cpp" "$SRC/oxygen/platform/3ds/N3DSFriends.cpp" \
+	"$SRC/oxygen/platform/3ds/N3DSNearby.cpp" "$SRC/oxygen/platform/3ds/N3DSGhostSwap.cpp" "$SRC/oxygen/platform/3ds/N3DSTeam.cpp" "$SRC/oxygen/platform/3ds/N3DSChaos.cpp" "$SRC/oxygen/platform/3ds/N3DSFriends.cpp" \
 	"$SRC/oxygen/platform/3ds/N3DSModServer.cpp" "$SRC/oxygen/platform/3ds/N3DSQRCode.cpp" \
 	"$SRC/oxygen/platform/3ds/N3DSHttp.cpp" "$SRC/oxygen/platform/3ds/N3DSGameBanana.cpp" "$OUT/jsoncpp.a" "$OUT/ioapi.o" "$OUT/unzip.o" "$HERE/fake3ds.cpp" "$HERE/main.cpp" "$OUT/embedded.o" \
 	-Wl,--wrap=time -Wl,--wrap=write -lcurl -lturbojpeg -larchive -lz -pthread -o "$OUT/hosttest"
 
+# Each scenario has its own folder as the SD card, so a few of them run side by side; the output comes in order afterwards
+SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends nickname nicknamereload challengelights editedfiles modserver gamebanana"
+export OUT
+run_scenario() {
+	mkdir -p "$OUT/sd_$1/sdmc:"		# The SD card itself, which always exists on the 3DS
+	(cd "$OUT/sd_$1" && "$OUT/hosttest" "$1" "$OUT/shots") > "$OUT/$1.log" 2>&1 || touch "$OUT/$1.failed"
+}
+export -f run_scenario
+rm -f "$OUT"/*.failed
+printf '%s\n' $SCENARIOS | xargs -P 4 -I{} bash -c 'run_scenario {}'
 FAILED=0
-for scenario in clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload friends nickname nicknamereload challengelights editedfiles modserver gamebanana; do
+for scenario in $SCENARIOS; do
 	echo "== $scenario"
-	mkdir -p "$OUT/sd_$scenario/sdmc:"		# The SD card itself, which always exists on the 3DS
-	(cd "$OUT/sd_$scenario" && "$OUT/hosttest" "$scenario" "$OUT/shots") || FAILED=1
+	cat "$OUT/$scenario.log"
+	if [ -e "$OUT/$scenario.failed" ]; then FAILED=1; fi
 done
 
 python3 - "$OUT/shots" "$OUT/bottom_screen_tests.png" <<'PY'

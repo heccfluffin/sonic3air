@@ -38,6 +38,7 @@
 	#include "oxygen/platform/3ds/N3DSJournal.h"
 	#include "oxygen/platform/3ds/N3DSShop.h"
 	#include "sonic3air/data/N3DSAmbush.h"
+#include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/data/N3DSEggRobos.h"
 	#include "sonic3air/data/N3DSShadow.h"
 
@@ -305,6 +306,12 @@ uint32 Game::getSetting(uint32 settingId, bool ignoreGameMode) const
 		}
 	}
 
+#if defined(PLATFORM_3DS)
+	// The Chaos Challenge: as many tries as it takes
+	if (settingId == SharedDatabase::Setting::SETTING_INFINITE_LIVES && !ignoreGameMode && n3ds::chaosmode::isRunning())
+		return 1;
+#endif
+
 	if (nullptr != setting)
 	{
 		const uint32 value = ConfigurationImpl::instance().mActiveGameSettings->getValue(settingId);
@@ -386,7 +393,7 @@ void Game::startIntoActSelect()
 	startIntoGameInternal();
 }
 
-void Game::startIntoLevel(Mode mode, uint32 submode, uint16 zoneAndAct, uint8 characters)
+void Game::startIntoLevel(Mode mode, uint32 submode, uint16 zoneAndAct, uint8 characters, bool chaosChallenge)
 {
 	mMode = mode;
 	mSubMode = submode;
@@ -395,6 +402,10 @@ void Game::startIntoLevel(Mode mode, uint32 submode, uint16 zoneAndAct, uint8 ch
 	simulation.resetIntoGame("EntryFunctions.actSelect");
 
 	startIntoGameInternal();
+#if defined(PLATFORM_3DS)
+	if (chaosChallenge)
+		n3ds::chaosmode::start();
+#endif
 	mLastZoneAndAct = zoneAndAct;
 	mLastCharacters = characters;
 
@@ -568,9 +579,10 @@ void Game::onPostUpdateFrame()
 		const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
 		bool deadly = false;
 		const bool challengeShadow = isChallengeModeActive() && !mChallengeShadowTouched && n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
-		const bool ambushShadow = isChallengeModeActive() && n3ds::ambush::isChasing();		// He keeps coming after a touch
+		const bool ambushShadow = isChallengeModeActive() && (n3ds::ambush::isChasing() || n3ds::chaosmode::wantsShadow());		// He keeps coming after a touch
 		n3ds::shadow::onPostFrame(challengeShadow || ambushShadow, challengeShadow && deadly);
 		n3ds::eggrobos::onPostFrame();
+		n3ds::chaosmode::onPostFrame();
 	}
 #endif
 
@@ -627,8 +639,11 @@ void Game::onUpdateControls()
 		const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
 		const bool levelRunning = (emulatorInterface.readMemory8(0xfffff600) == 0x0c) && ((int8)emulatorInterface.readMemory8(0xfffff711) > 0);	// global.level_started
 		bool deadly = false;
-		const bool allowedHere = ((zoneAct >> 8) <= 0x0b) && !n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
+		const bool allowedHere = ((zoneAct >> 8) <= 0x0b) && !n3ds::chaosmode::isRunning() && !n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
 		n3ds::ambush::onControls(isChallengeModeActive(), levelRunning, zoneAct, allowedHere);
+
+		// The Chaos Challenge: only as long as the game is in the mode it was started in (a loaded save state, for one, isn't)
+		n3ds::chaosmode::onControls(mMode == Mode::ACT_SELECT);
 
 		// Egg Robo patrols, in the zones up to the Death Egg
 		n3ds::eggrobos::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b);
@@ -952,6 +967,10 @@ void Game::startIntoGameInternal()
 	else
 		simulation.disableSimulationFrequencyOverride();
 
+#if defined(PLATFORM_3DS)
+	n3ds::chaosmode::stop();	// Anything new that starts isn't the Chaos Challenge anymore (or it's started right after this)
+#endif
+
 	setSetting(SharedDatabase::Setting::SETTING_KNUCKLES_AND_TAILS, false);		// Not queried by scripts at all, but it can't hurt to set it to false nevertheless
 
 	SharedDatabase::resetAchievementValues();
@@ -1098,7 +1117,8 @@ void Game::onZoneActCompleted(uint16 zoneAndAct)
 		result.mShadowTouched = mChallengeShadowTouched;
 		result.mGhostsWoken = mChallengeGhostsWoken;
 		const bool goalReached = n3ds::team::onActCompleted(result);
-		if (n3ds::challenges::onActCompleted(result) || goalReached)
+		const bool chaosBeaten = n3ds::chaosmode::onActCompleted(result.mZone, result.mAct);
+		if (n3ds::challenges::onActCompleted(result) || goalReached || chaosBeaten)
 			AudioOut::instance().playAudioDirect(0x68, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
 	}
 

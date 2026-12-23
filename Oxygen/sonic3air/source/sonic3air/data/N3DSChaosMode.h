@@ -1,0 +1,45 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: the Chaos Challenge while it's being played - what its modifiers do to the game (what's drawn and saved for
+*	the day is in N3DSChaos)
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+#include <rmxbase.h>
+
+class Drawer;
+
+
+namespace n3ds
+{
+	namespace chaosmode
+	{
+		void start();			// Today's challenge begins (the act gets loaded right after)
+		void stop();
+		bool isRunning();		// Until it's beaten, or the act is left
+
+		bool wantsEggRobos();
+		bool wantsShadow();
+
+		// Before each frame of the game; "allowed" while the game is still in the mode it was started in
+		void onControls(bool allowed);
+
+		// After each frame of the game: draws what's in the level
+		void onPostFrame();
+
+		// True if this beat the challenge
+		bool onActCompleted(uint8 zone, uint8 act);
+
+		// Over the game's picture: the messages and the darkness; "playing" is false while paused or in a menu. Also sets what
+		// happens to the whole screen (on its head, colored)
+		void render(Drawer& drawer, int width, int height, bool playing);
+	}
+}
+
+#endif

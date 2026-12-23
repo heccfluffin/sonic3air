@@ -12,6 +12,7 @@
 
 #include "sonic3air/data/N3DSEggRobos.h"
 #include "sonic3air/data/N3DSBossFight.h"
+#include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/audio/AudioOut.h"
 
 #include "oxygen/application/Application.h"
@@ -1395,7 +1396,8 @@ namespace n3ds
 		void onControls(bool allowed)
 		{
 			EmulatorInterface& emulatorInterface = emu();
-			const int setting = n3ds::challenges::getEggRoboSetting();
+			// In the Chaos Challenge only if they're part of it, and then lots of them
+			const int setting = n3ds::chaosmode::isRunning() ? (n3ds::chaosmode::wantsEggRobos() ? 4 : 0) : n3ds::challenges::getEggRoboSetting();
 			const bool levelRunning = (emulatorInterface.readMemory8(0xfffff600) == 0x0c) && ((int8)emulatorInterface.readMemory8(0xfffff711) > 0);	// global.level_started
 			const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
 			if (!allowed || !levelRunning || zoneAct != gZoneAct || setting <= 0)
@@ -1435,9 +1437,9 @@ namespace n3ds
 			const bool bossFight = n3ds::isBossFight();
 
 			// Now and then, a new one (never in boss fights, nor in the first seconds of an act)
-			static const int MIN_SECONDS[4] = { 0, 90, 45, 20 };
-			static const int MAX_SECONDS[4] = { 0, 150, 75, 35 };
-			const int index = clamp(setting, 1, 3);
+			static const int MIN_SECONDS[5] = { 0, 90, 45, 20, 6 };
+			static const int MAX_SECONDS[5] = { 0, 150, 75, 35, 12 };
+			const int index = clamp(setting, 1, 4);
 			if (gSpawnTimer < 0)
 				gSpawnTimer = (MIN_SECONDS[index] + (int)random((uint32)(MAX_SECONDS[index] - MIN_SECONDS[index]))) * 60;
 			if (gSpawnTimer > 0)
