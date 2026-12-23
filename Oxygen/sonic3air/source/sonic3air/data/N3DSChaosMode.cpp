@@ -433,7 +433,7 @@ namespace n3ds
 				if (chaos::beat(gToday.mDate))
 				{
 					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, "Doom beaten",
-														   String(0, "+%u XP and %u Robotnik vouchers! Even Robotnik is impressed.", (unsigned)gToday.getXp(), (unsigned)gToday.getVouchers()).toStdString());
+														   String(0, "+%u XP, %u Robotnik vouchers and all 7 Chaos Emeralds! Even Robotnik is impressed.", (unsigned)gToday.getXp(), (unsigned)gToday.getVouchers()).toStdString());
 				}
 				gEscaped = 9 * 60;
 				gOfferFrames = OFFER_FRAMES;
@@ -674,7 +674,7 @@ namespace n3ds
 			{
 				// In A.I.R.'s own window for achievements
 				GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, gToday.mIsSuper ? "Super Chaos beaten" : "Chaos beaten",
-													   String(0, "+%u XP and %s! Come back tomorrow for more.", (unsigned)gToday.getXp(), gToday.mIsSuper ? "three Robotnik vouchers" : "a Robotnik voucher").toStdString());
+													   String(0, "+%u XP, %s! Come back tomorrow for more.", (unsigned)gToday.getXp(), gToday.mIsSuper ? "three Robotnik vouchers and two Chaos Emeralds" : "a Robotnik voucher and a Chaos Emerald").toStdString());
 			}
 			gOfferFrames = OFFER_FRAMES;
 			gSelectPressed = true;		// In case it's held right now

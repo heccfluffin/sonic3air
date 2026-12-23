@@ -1595,6 +1595,7 @@ namespace
 			fake::setTime(2027, 1, 28, 0, 3);
 			check(!chaos::get().mIsDoom && !chaos::get().mEscaping, "the next day is a usual one");
 			check(chaos::beat(doom.mDate) && challenges::get().mXp == xpBefore + chaos::DOOM_REWARD_XP && journal::get().mVouchers >= vouchersBefore + chaos::DOOM_REWARD_VOUCHERS, "escaped after midnight: 666 XP and six vouchers all the same");
+			check(chaos::get().mEmeralds == 7 && chaos::takeEmeraldSet() && chaos::get().mEmeralds == 0 && !chaos::takeEmeraldSet(), "... and all seven Chaos Emeralds, to be put into a save once");
 		}
 
 		// Beating a Super challenge brings more
@@ -1627,6 +1628,7 @@ namespace
 		check(chaos::beat(second.mDate) && chaos::get().mStreak == 2 && !chaos::get().mBeaten, "started before midnight, beaten after it: counts for the day before, today's is still open");
 		fake::setTime(2026, 12, 28, 9, 0);
 		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 5, "after a day left out, the streak starts over; the total goes on");
+		check(chaos::get().mEmeralds == 5, "a Super challenge brings two Chaos Emeralds, the usual ones one each");
 		filewriter::waitUntilDone();
 	}
 
@@ -1639,6 +1641,7 @@ namespace
 		const chaos::Daily& daily = chaos::get();
 		check(daily.mTries == 7 && daily.mBeaten && daily.mTotalBeaten == 12 && daily.mStreak == 3, "today's is still beaten after a restart");
 		check(!chaos::beat(20261224), "... and can't be won again");
+		check(daily.mEmeralds == 12, "wins from before there were emeralds count for them too");
 
 		// In the middle of a Doom challenge
 		fake::setTime(2026, 12, 26, 20, 0);

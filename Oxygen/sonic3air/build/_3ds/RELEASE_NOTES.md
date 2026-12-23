@@ -72,6 +72,7 @@ Spend the **Play Coins** you earn by walking with your 3DS:
 - **Team Challenge:** three big goals a day for you and a friend nearby, with big rewards.
 - **Chaos Challenge:** one act a day with three wild rules, like moon gravity, a world on its head, or Robotnik in his
   Egg Mobile throwing Competition mode's bombs and banana peels at you. Now and then, a Super one with five rules.
+- Win **Chaos Emeralds** in it: seven of them can go into any of your saves, another way to go Super.
 - **DOOM:** about once a month, the Chaos Challenge turns the sky red and sends Mecha Sonic, two clones, death rays,
   meteors, ghosts and earthquakes after you. And then you have 60 seconds to escape from the exploding Death Egg.
 - Pin one to the main menu to track it; beaten ones give XP and medal levels give vouchers.

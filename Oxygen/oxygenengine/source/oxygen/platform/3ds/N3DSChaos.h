@@ -20,7 +20,9 @@ namespace n3ds
 	{
 		static const uint32_t REWARD_XP = 100;		// As much as the first four daily challenges together, and more than a medal level
 		static const uint32_t REWARD_VOUCHERS = 1;
+		static const uint32_t REWARD_EMERALDS = 1;	// Seven of them can be put into a save, another way to go super than all those Blue Spheres
 		static const uint32_t SUPER_REWARD_XP = 300;
+		static const uint32_t SUPER_REWARD_EMERALDS = 2;
 		static const uint32_t SUPER_REWARD_VOUCHERS = 3;
 
 		enum class Modifier : uint8_t
@@ -65,6 +67,8 @@ namespace n3ds
 		static const int DOOM_EVERY_DAYS = 30;
 		static const uint32_t DOOM_REWARD_XP = 666;
 		static const uint32_t DOOM_REWARD_VOUCHERS = 6;
+		static const uint32_t DOOM_REWARD_EMERALDS = 7;		// The full set
+		static const uint32_t EMERALD_SET = 7;
 		static const int MAX_MODIFIERS = 6;
 
 		struct Daily
@@ -82,9 +86,11 @@ namespace n3ds
 			uint32_t mTotalBeaten = 0;	// Ever
 			uint32_t mStreak = 0;		// Days in a row, as of the last one beaten
 			uint32_t mLastBeaten = 0;	// YYYYMMDD
+			uint32_t mEmeralds = 0;		// Chaos Emeralds won and not put into a save yet
 
 			inline uint32_t getXp() const		{ return mIsDoom ? DOOM_REWARD_XP : mIsSuper ? SUPER_REWARD_XP : REWARD_XP; }
 			inline uint32_t getVouchers() const	{ return mIsDoom ? DOOM_REWARD_VOUCHERS : mIsSuper ? SUPER_REWARD_VOUCHERS : REWARD_VOUCHERS; }
+			inline uint32_t getEmeralds() const	{ return mIsDoom ? DOOM_REWARD_EMERALDS : mIsSuper ? SUPER_REWARD_EMERALDS : REWARD_EMERALDS; }
 			inline bool has(Modifier modifier) const
 			{
 				for (int k = 0; k < mNumModifiers; ++k)
@@ -100,6 +106,7 @@ namespace n3ds
 		void addTry();
 		bool beat(uint32_t date);	// Of the day the try was started on (it may be past midnight by now); true if this gave the reward
 		void reachEscape(uint32_t date);	// Doom: the act of that day is beaten, the escape can be started right away from now on
+		bool takeEmeraldSet();		// Seven emeralds go into a save; false if there aren't that many
 		void save();				// Writes the file if something changed; also called at exit
 
 		const char* getName(Modifier modifier);		// Like "Moon gravity"

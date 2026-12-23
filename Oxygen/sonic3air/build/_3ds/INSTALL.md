@@ -298,6 +298,10 @@ in zones you've already reached. They count in a normal game and in Act Select.
 
   In Super and Doom challenges, giant rings give 25 rings instead of leading to a special stage. With 100 rings, you can
   go Super (the usual button in the air); there's no Hyper form.
+- **Chaos Emeralds:** another way to go Super, without the Blue Spheres. Every Chaos Challenge you beat brings a Chaos
+  Emerald, a Super one two and a Doom one all seven (wins from before count too). With seven, choose one of your Data
+  Select saves with Left / Right on the card and press A: it gets all the Chaos Emeralds it's missing, and everything else
+  in it stays as it is. The next seven can go into another save. Super Emeralds still have to be earned in the game.
 - **Doom Challenge:** about once a month, the Chaos Challenge is DOOM. An alarm, a blood-red sky, Big Arms' theme, and
   attacks that take turns, each with a warning. Survive one without getting hurt for 10 rings. They stop for boss fights.
   Mecha Sonic and the twins are always there, plus four of the others:

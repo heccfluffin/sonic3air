@@ -152,9 +152,9 @@ namespace n3ds
 
 			std::string toText()
 			{
-				char text[192];
-				snprintf(text, sizeof(text), "date=%u\ntries=%u\nbeaten=%d\nescaping=%d\ntotal=%u\nstreak=%u\nlast_beaten=%u\n", (unsigned)gDaily.mDate, (unsigned)gDaily.mTries,
-						 gDaily.mBeaten ? 1 : 0, gDaily.mEscaping ? 1 : 0, (unsigned)gDaily.mTotalBeaten, (unsigned)gDaily.mStreak, (unsigned)gDaily.mLastBeaten);
+				char text[224];
+				snprintf(text, sizeof(text), "date=%u\ntries=%u\nbeaten=%d\nescaping=%d\ntotal=%u\nstreak=%u\nlast_beaten=%u\nemeralds=%u\n", (unsigned)gDaily.mDate, (unsigned)gDaily.mTries,
+						 gDaily.mBeaten ? 1 : 0, gDaily.mEscaping ? 1 : 0, (unsigned)gDaily.mTotalBeaten, (unsigned)gDaily.mStreak, (unsigned)gDaily.mLastBeaten, (unsigned)gDaily.mEmeralds);
 				return text;
 			}
 
@@ -164,6 +164,7 @@ namespace n3ds
 					return;
 				gLoaded = true;
 				unsigned int date = 0, tries = 0, beaten = 0, escaping = 0;
+				bool hasEmeralds = false;
 				FILE* file = fopen(FILE_PATH, "r");
 				if (nullptr != file)
 				{
@@ -178,9 +179,12 @@ namespace n3ds
 						else if (sscanf(line, "total=%u", &value) == 1)			gDaily.mTotalBeaten = value;
 						else if (sscanf(line, "streak=%u", &value) == 1)		gDaily.mStreak = value;
 						else if (sscanf(line, "last_beaten=%u", &value) == 1)	gDaily.mLastBeaten = value;
+						else if (sscanf(line, "emeralds=%u", &value) == 1)		{ gDaily.mEmeralds = value;  hasEmeralds = true; }
 					}
 					fclose(file);
 				}
+				if (!hasEmeralds)
+					gDaily.mEmeralds = gDaily.mTotalBeaten * REWARD_EMERALDS;	// From before there were any: those wins count as well
 				choose(today());
 				if (date == gDaily.mDate)
 				{
@@ -236,9 +240,20 @@ namespace n3ds
 			that.mIsSuper = isSuperDay(date);		// Doom comes first
 			challenges::addXp(that.getXp());
 			journal::addVouchers(that.getVouchers());
+			gDaily.mEmeralds += that.getEmeralds();
 			n3ds::notificationlight::pulse(n3ds::notificationlight::Color::RED);
 			save();
 			RMX_LOG_INFO("Chaos Challenge: beaten, " << gDaily.mTotalBeaten << " in total, " << gDaily.mStreak << " in a row");
+			return true;
+		}
+
+		bool takeEmeraldSet()
+		{
+			get();
+			if (gDaily.mEmeralds < EMERALD_SET)
+				return false;
+			gDaily.mEmeralds -= EMERALD_SET;
+			save();
 			return true;
 		}
 
