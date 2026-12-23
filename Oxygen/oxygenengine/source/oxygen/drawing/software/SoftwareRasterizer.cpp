@@ -226,6 +226,122 @@ namespace
 		}
 	}
 
+	FORCE_INLINE uint32 blendTexel(uint32 color, uint32 dst)
+	{
+		// The same calculation as in "processTexturedLineInternal", with red and blue at once
+		const uint32 alpha = color >> 24;
+		if (alpha == 0xff)
+			return color;
+		const uint32 multiplierA = (alpha << 8) / 255;
+		const uint32 multiplierB = 256 - multiplierA;
+		const uint32 redBlue = (((color & 0xff00ff) * multiplierA + (dst & 0xff00ff) * multiplierB) >> 8) & 0xff00ff;
+		const uint32 green = (((color & 0x00ff00) * multiplierA + (dst & 0x00ff00) * multiplierB) >> 8) & 0x00ff00;
+		return redBlue | green | 0xff000000;
+	}
+
+	FORCE_INLINE void copyTexels(uint32* RESTRICT output, const uint32* RESTRICT src, int count, bool alphaBlending)
+	{
+		int x = 0;
+		while (true)
+		{
+			// Eight at once as long as they're all opaque, which is all of them in the menus' backgrounds
+			for (; x + 8 <= count; x += 8)
+			{
+				const uint32 c0 = src[x], c1 = src[x+1], c2 = src[x+2], c3 = src[x+3], c4 = src[x+4], c5 = src[x+5], c6 = src[x+6], c7 = src[x+7];
+				if ((c0 & c1 & c2 & c3 & c4 & c5 & c6 & c7) < 0xff000000)
+					break;
+				output[x]   = c0;
+				output[x+1] = c1;
+				output[x+2] = c2;
+				output[x+3] = c3;
+				output[x+4] = c4;
+				output[x+5] = c5;
+				output[x+6] = c6;
+				output[x+7] = c7;
+			}
+			if (x >= count)
+				break;
+			const int end = std::min(x + 8, count);
+			for (; x < end; ++x)
+				output[x] = alphaBlending ? blendTexel(src[x], output[x]) : (src[x] | 0xff000000);
+		}
+	}
+
+	// For lines that stay in a single line of the texture (like the menus' backgrounds, which are only drawn as triangles because of
+	// their slanted edges): the texture coordinates don't need any floating point calculations for each pixel.
+	// Returns false if it's not such a line.
+	bool drawStraightTexturedLine(uint32* output, int numPixels, Vec2f currentUV, Vec2f diffUV, Vec2f scaleUV, const BitmapView<uint32>& texture, bool alphaBlending)
+	{
+		const float texelsPerPixel = diffUV.x * scaleUV.x;
+		if (!(texelsPerPixel > 0.01f && texelsPerPixel < 16.0f) || !(std::fabs(diffUV.y * scaleUV.y) * (float)numPixels < 0.2f))		// Also false for NaN
+			return false;
+		if (!(std::fabs(currentUV.x) < 1.0e4f && std::fabs(currentUV.y) < 1.0e4f))
+			return false;
+
+		// Only if it's well inside of the line, so rounding makes no difference
+		const float startX = (currentUV.x - floorTruncated(currentUV.x)) * scaleUV.x;
+		const float startY = (currentUV.y - floorTruncated(currentUV.y)) * scaleUV.y;
+		const int sampleY = (int)startY;
+		const float fractionY = startY - (float)sampleY;
+		const int width = texture.getSize().x;
+		if (fractionY < 0.25f || fractionY > 0.75f || startX >= (float)width || sampleY >= texture.getSize().y || width >= 0x4000)
+			return false;
+		const uint32* line = texture.getPixelPointer(0, sampleY);
+
+		// Does one texture pixel fill exactly one output pixel?
+		const float fractionX = startX - (float)(int)startX;
+		if (std::fabs(texelsPerPixel - 1.0f) * (float)numPixels < 0.2f && fractionX >= 0.25f && fractionX <= 0.75f)
+		{
+			int sampleX = (int)startX;
+			while (numPixels > 0)
+			{
+				// Up to the right end of the texture, where it starts over
+				const int count = std::min(numPixels, width - sampleX);
+				const uint32* src = &line[sampleX];
+				copyTexels(output, src, count, alphaBlending);
+				output += count;
+				numPixels -= count;
+				sampleX = 0;
+			}
+			return true;
+		}
+
+		// Otherwise go through it in 16.16 fixed point steps
+		const uint32 end = (uint32)width << 16;
+		const uint32 step = (uint32)(texelsPerPixel * 65536.0f + 0.5f);
+		uint32 position = std::min((uint32)(startX * 65536.0f), end - 1);
+		while (numPixels > 0)
+		{
+			const int count = std::min(numPixels, (int)((end - position + step - 1) / step));
+			if (step < 0x10000 && step > 0xe000)
+			{
+				// Stretched only a little: several texture pixels in a row can be copied, until one of them is there twice
+				const uint32 loss = 0x10000 - step;
+				for (int x = 0; x < count; )
+				{
+					const int run = std::min((int)((position & 0xffff) / loss) + 1, count - x);
+					copyTexels(&output[x], &line[position >> 16], run, alphaBlending);
+					position += step * (uint32)run;
+					x += run;
+				}
+			}
+			else
+			{
+				for (int x = 0; x < count; ++x)
+				{
+					const uint32 color = line[position >> 16];
+					output[x] = alphaBlending ? blendTexel(color, output[x]) : (color | 0xff000000);
+					position += step;
+				}
+			}
+			output += count;
+			numPixels -= count;
+			while (position >= end)
+				position -= end;
+		}
+		return true;
+	}
+
 	template<int USE_COLORS>
 	FORCE_INLINE void processTexturedLine(uint8* output, int numPixels, Color currentColor, Color diffColor, Vec2f currentUV, Vec2f diffUV, Vec2f scaleUV, const BitmapView<uint32>& texture, const Blitter::Options& options)
 	{
@@ -488,7 +604,8 @@ void SoftwareRasterizer::drawTrapezoid(const Vertex& vertex00, const Vertex& ver
 			{
 				processTexturedLine<1>(outputBytes, numPixels, vertexLeft.mColor, Color::TRANSPARENT, currentUV, diffUV, scaleUV, texture, mOptions);
 			}
-			else
+			else if (mOptions.mSamplingMode != SamplingMode::POINT || mOptions.mSwapRedBlueChannels ||
+					 !drawStraightTexturedLine(outputData, numPixels, currentUV, diffUV, scaleUV, texture, mOptions.mBlendMode == BlendMode::ALPHA))
 			{
 				processTexturedLine<0>(outputBytes, numPixels, vertexLeft.mColor, Color::TRANSPARENT, currentUV, diffUV, scaleUV, texture, mOptions);
 			}

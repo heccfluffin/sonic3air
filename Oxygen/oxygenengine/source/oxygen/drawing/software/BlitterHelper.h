@@ -54,16 +54,19 @@ struct BlitterHelper
 			(uint16)roundToInt(color.g * color.a * 255.0f),
 			(uint16)roundToInt(color.b * color.a * 255.0f)
 		};
-		const uint16 multiplicator = (uint16)(256 - roundToInt(color.a * 256.0f));
+		const uint32 multiplicator = (uint16)(256 - roundToInt(color.a * 256.0f));
+		const uint32 addRedBlue = (uint32)(additions[0] & 0xff) | ((uint32)(additions[2] & 0xff) << 16);
+		const uint32 addGreen = (uint32)(additions[1] & 0xff) << 8;
 		for (int line = 0; line < view.getSize().y; ++line)
 		{
-			uint8* dst = (uint8*)view.getLinePointer(line);
+			// For each of red, green, blue: ((dst * multiplicator) >> 8) + addition; red and blue at once
+			uint32* dst = view.getLinePointer(line);
 			for (int i = 0; i < view.getSize().x; ++i)
 			{
-				dst[0] = (uint8)(((dst[0] * multiplicator) >> 8) + additions[0]);
-				dst[1] = (uint8)(((dst[1] * multiplicator) >> 8) + additions[1]);
-				dst[2] = (uint8)(((dst[2] * multiplicator) >> 8) + additions[2]);
-				dst += 4;
+				const uint32 color = dst[i];
+				const uint32 redBlue = ((((color & 0x00ff00ff) * multiplicator) >> 8) & 0x00ff00ff) + addRedBlue;
+				const uint32 green = ((((color & 0x0000ff00) * multiplicator) >> 8) & 0x0000ff00) + addGreen;
+				dst[i] = (redBlue & 0x00ff00ff) | (green & 0x0000ff00) | (color & 0xff000000);
 			}
 		}
 	}
@@ -85,6 +88,47 @@ struct BlitterHelper
 		}
 	}
 
+	// Red and blue at once, then green: exactly (src * alpha + dst * (255 - alpha)) / 255, rounded down; keeps the destination's alpha
+	//  -> For x < 65535, x / 255 is the same as (x + 1 + (x >> 8)) >> 8, and nothing here gets larger than 255 * 255
+	static FORCE_INLINE uint32 blendColors(uint32 src, uint32 dst, uint32 alpha)
+	{
+		const uint32 oneMinusAlpha = 255 - alpha;
+		uint32 redBlue = (src & 0x00ff00ff) * alpha + (dst & 0x00ff00ff) * oneMinusAlpha;
+		redBlue = ((redBlue + 0x00010001 + ((redBlue >> 8) & 0x00ff00ff)) >> 8) & 0x00ff00ff;
+		uint32 green = ((src >> 8) & 0xff) * alpha + ((dst >> 8) & 0xff) * oneMinusAlpha;
+		green = (green + 1 + (green >> 8)) & 0x0000ff00;
+		return redBlue | green | (dst & 0xff000000);
+	}
+
+	// Alpha blending with a tint color, in one pass; the multipliers are for red, green, blue, alpha, where 0x100 is one.
+	// The same result as tinting an intermediate bitmap first ("Blitter::processIntermediateBitmap") and then using "blendLineAlpha",
+	// but see-through pixels (most of a text) take next to no time.
+	static inline void blendLineAlphaTinted(uint32* RESTRICT dst, const uint32* RESTRICT src, size_t numPixels, const int* mult)
+	{
+		uint32 lastColor = 0;		// Often there are several pixels in a row with the same color
+		uint32 lastTinted = 0;
+		for (size_t x = 0; x < numPixels; ++x)
+		{
+			const uint32 color = src[x];
+			if ((color >> 24) == 0)
+				continue;
+			if (color != lastColor)
+			{
+				lastColor = color;
+				const uint32 r = (uint32)clamp(((int)(color & 0xff) * mult[0]) >> 8, 0, 0xff);
+				const uint32 g = (uint32)clamp(((int)((color >> 8) & 0xff) * mult[1]) >> 8, 0, 0xff);
+				const uint32 b = (uint32)clamp(((int)((color >> 16) & 0xff) * mult[2]) >> 8, 0, 0xff);
+				const uint32 a = (uint32)clamp(((int)(color >> 24) * mult[3]) >> 8, 0, 0xff);
+				lastTinted = r | (g << 8) | (b << 16) | (a << 24);
+			}
+			const uint32 alpha = lastTinted >> 24;
+			if (alpha == 0xff)
+				dst[x] = (lastTinted & 0x00ffffff) | (dst[x] & 0xff000000);
+			else if (alpha > 0)
+				dst[x] = blendColors(lastTinted, dst[x], alpha);
+		}
+	}
+
 	static inline void blendPixelAlpha(uint8* dst, const uint8* src)
 	{
 		const int alpha = src[3];
@@ -98,22 +142,38 @@ struct BlitterHelper
 		}
 		else if (alpha > 0)
 		{
-			const int oneMinusAlpha = 255 - alpha;
-			dst[0] = (uint8)((src[0] * alpha + dst[0] * oneMinusAlpha) / 255);
-			dst[1] = (uint8)((src[1] * alpha + dst[1] * oneMinusAlpha) / 255);
-			dst[2] = (uint8)((src[2] * alpha + dst[2] * oneMinusAlpha) / 255);
+			// (source * alpha + destination * (255 - alpha)) / 255 for each of red, green, blue
+			uint32* dstPixel = (uint32*)dst;
+			*dstPixel = blendColors(*(const uint32*)src, *dstPixel, (uint32)alpha);
 		}
 	}
 
 	static inline void blendLineAlpha(uint32* dst_, const uint32* src_, size_t numPixels)
 	{
-		uint8* dst = (uint8*)dst_;
-		const uint8* src = (const uint8*)src_;
+		// The same as "blendPixelAlpha" for each pixel; see-through areas (like the menus' top bar) mostly have the same colors
+		// several times in a row, so the last result gets reused
+		uint32 lastSrc = 0;
+		uint32 lastDst = 0;
+		uint32 lastResult = 0;
 		for (size_t x = 0; x < numPixels; ++x)
 		{
-			blendPixelAlpha(dst, src);
-			dst += 4;
-			src += 4;
+			const uint32 src = src_[x];
+			const uint32 alpha = src >> 24;
+			if (alpha == 0xff)
+			{
+				dst_[x] = (src & 0x00ffffff) | (dst_[x] & 0xff000000);
+			}
+			else if (alpha > 0)
+			{
+				const uint32 dst = dst_[x];
+				if (src != lastSrc || dst != lastDst)
+				{
+					lastSrc = src;
+					lastDst = dst;
+					lastResult = blendColors(src, dst, alpha);
+				}
+				dst_[x] = lastResult;
+			}
 		}
 	}
 

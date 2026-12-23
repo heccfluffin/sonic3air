@@ -77,7 +77,7 @@ namespace
 	static constexpr uint32 CHALLENGE_MEDAL = 0x700;		// Doctor Robotnik's Daily Challenge: him, and the Robotnik medal
 	static constexpr uint32 CHALLENGE_FIRST = 0x701;		// Today's challenges, 0x701 to 0x705
 	static constexpr uint32 CHALLENGE_EMERALDS = 0x709;		// The Chaos Emeralds won there; the options are the saves they can go into
-	static constexpr uint32 CHALLENGE_PRACTICE = 0x70b;		// Doom practice; the options are the acts
+	static constexpr uint32 CHALLENGE_PRACTICE = 0x708;		// Doom practice; the options are the acts
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
 	static constexpr uint32 CHALLENGE_SWAP = 0x70c;			// A new challenge for one not beaten yet; the options are which one
@@ -89,6 +89,26 @@ namespace
 	static constexpr uint32 FRIENDS_NICKNAME = 0x80d;		// The name others see
 	static constexpr uint32 FRIENDS_NONE = 0x80e;			// Nobody nearby yet
 	static constexpr uint32 FRIENDS_VISIBLE = 0x80f;		// Setting: showing up at others' while playing
+
+	// Two cards with the same number would be drawn as the same one, which can crash: so that doesn't even compile
+	constexpr bool areAllDifferent(std::initializer_list<uint32> list)
+	{
+		for (const uint32* a = list.begin(); a != list.end(); ++a)
+		{
+			for (const uint32* b = a + 1; b != list.end(); ++b)
+			{
+				if (*a == *b)
+					return false;
+			}
+		}
+		return true;
+	}
+	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
+									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
+									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
+									CHALLENGE_EMERALDS, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									FRIENDS_FIRST, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
+	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
 	std::string formatNumber(uint32 value)
 	{
@@ -621,7 +641,7 @@ namespace
 	// 2 pixel border for the picture on the left, and a dark band for the texts, its right end slanted at the bottom
 	const int CARD_BOX_WIDTH = 68;
 	const int CARD_WIDTH = 362;
-	void drawCardFrame(Drawer& drawer, int x, int y, int height, float alpha, bool withBox = true)
+	void drawCardFrame(Drawer& drawer, int x, int y, int height, float alpha, bool withBox = true, int visibleTop = 0, int visibleBottom = 240)
 	{
 		const Color color(34.0f / 255.0f, 34.0f / 255.0f, 34.0f / 255.0f, alpha);
 		if (withBox)
@@ -641,7 +661,11 @@ namespace
 		const int fullWidth = CARD_WIDTH - (bandLeft - x);
 		drawer.drawRect(Recti(bandLeft, bandTop, fullWidth, rows - slantRows), color);
 		for (int k = 0; k < slantRows; ++k)
-			drawer.drawRect(Recti(bandLeft, bandTop + rows - slantRows + k, fullWidth - 1 - k, 1), color);
+		{
+			const int rowY = bandTop + rows - slantRows + k;
+			if (rowY >= visibleTop && rowY < visibleBottom)
+				drawer.drawRect(Recti(bandLeft, rowY, fullWidth - 1 - k, 1), color);
+		}
 	}
 
 	// How far right texts can go in a card's band at a row (relative to the card's top), with a bit of margin
@@ -2523,8 +2547,15 @@ void N3DSMenu::render()
 				const bool isTall = (tabIndex == Tab::Id::JOURNAL && entry.mData == JOURNAL_POSTCARDS) ||		// A taller card, for the whole picture
 									(tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_MEDAL);		// Or for Robotnik and his medal
 				const int cardHeight = isTall ? 94 : 58;
+
+				// Scrolled out of view: nothing to do (texts take a while, even if none of it can be seen)
+				if (!isSelected && (py + cardHeight + 20 < 30 || py - 20 > (int)mRect.height - 16))
+				{
+					py = localStartY + cardHeight;
+					continue;
+				}
 				const bool fullWidthCard = (tabIndex == Tab::Id::JOURNAL && (entry.mData == JOURNAL_STAMPS || entry.mData == JOURNAL_POSTCARDS));		// Drawn across the picture box
-				drawCardFrame(drawer, px - 185, py, cardHeight - 2, tabAlpha, !fullWidthCard);
+				drawCardFrame(drawer, px - 185, py, cardHeight - 2, tabAlpha, !fullWidthCard, 30, (int)mRect.height - 16);
 
 				// Picture on the left, and texts
 				const Recti imageRect(px - 183, py + 4, 64, 48);
@@ -3270,6 +3301,16 @@ void N3DSMenu::render()
 						const Color shadowColor(0.0f, 0.0f, 0.0f, 0.35f * tabAlpha);
 						const auto drawRounded = [&](const Recti& rect, const Color& color)
 						{
+							if (color.a >= 1.0f)
+							{
+								// Same picture, but without painting it three times over
+								drawer.drawRect(Recti(rect.x + 2, rect.y, rect.width - 4, 1), color);
+								drawer.drawRect(Recti(rect.x + 1, rect.y + 1, rect.width - 2, 1), color);
+								drawer.drawRect(Recti(rect.x, rect.y + 2, rect.width, rect.height - 4), color);
+								drawer.drawRect(Recti(rect.x + 1, rect.y + rect.height - 2, rect.width - 2, 1), color);
+								drawer.drawRect(Recti(rect.x + 2, rect.y + rect.height - 1, rect.width - 4, 1), color);
+								return;
+							}
 							drawer.drawRect(Recti(rect.x + 2, rect.y, rect.width - 4, rect.height), color);
 							drawer.drawRect(Recti(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2), color);
 							drawer.drawRect(Recti(rect.x, rect.y + 2, rect.width, rect.height - 4), color);
@@ -3286,7 +3327,25 @@ void N3DSMenu::render()
 								drawer.drawRect(Recti(bubble.x - i + offsetX, centerY - half + offsetY, 1, half * 2 + 1), color);
 							}
 						};
-						drawRounded(Recti(bubble.x + 1, bubble.y + 2, bubble.width + 2, bubble.height + 1), shadowColor);
+						{
+							const Recti shadow(bubble.x + 1, bubble.y + 2, bubble.width + 2, bubble.height + 1);
+							if (tabAlpha >= 1.0f)
+							{
+								// Only the edges on the right and at the bottom, the bubble covers the rest of it anyways
+								const int edgeX = bubble.x + bubble.width - 2;
+								const int edgeY = bubble.y + bubble.height - 2;
+								drawer.pushScissor(Recti(edgeX, shadow.y, shadow.x + shadow.width - edgeX, edgeY - shadow.y));
+								drawRounded(shadow, shadowColor);
+								drawer.popScissor();
+								drawer.pushScissor(Recti(shadow.x, edgeY, shadow.width, shadow.y + shadow.height - edgeY));
+								drawRounded(shadow, shadowColor);
+								drawer.popScissor();
+							}
+							else
+							{
+								drawRounded(shadow, shadowColor);
+							}
+						}
 						drawTail(1, 2, 1, shadowColor);
 						drawRounded(Recti(bubble.x - 1, bubble.y - 1, bubble.width + 2, bubble.height + 2), outlineColor);
 						drawTail(-1, 0, 1, outlineColor);
@@ -3874,6 +3933,8 @@ void N3DSMenu::render()
 		{
 			const Color color2 = (k == entry.mSelectedIndex) ? color : Color(0.9f, 0.9f, 0.9f, alpha * 0.8f);
 			const int px = roundToInt(((float)k - mActiveTabAnimated) * 220.0f) + center - 80;
+			if (px < -240 || px > (int)mRect.width + 80)		// Far out of view, also for a title wider than its space
+				continue;
 			drawer.printText(global::mSonicFontC, Recti(px, py, 160, 20), entry.mOptions[k].mText, 5, color2);
 		}
 		if (canGoLeft)

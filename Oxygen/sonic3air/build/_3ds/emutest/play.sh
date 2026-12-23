@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs the game in RetroArch + Azahar on a virtual display (:99). Commands:
 #   start                start the game (the CXI in $EMU_DIR/run/sonic3air.cxi)
-#   stop                 stop it
+#   stop                 stop it (and do the check below)
+#   check                did the game use memory that isn't there? That crashes a real 3DS, but not the emulator
 #   shot <name>          screenshot of the window to $RA_DIR/shots/<name>.png
 #   key <keysym> [ms]    press a key (RetroArch defaults: x=A z=B s=X a=Y Return=START Shift_R=SELECT arrows=D-Pad q=L w=R)
 # For local wireless, two of them can run and find each other: EMU_INSTANCE=1 and EMU_INSTANCE=2 (each on its own display, with its
@@ -24,7 +25,18 @@ case "$1" in
 		sleep 3
 		echo "started (log: $RA_DIR/retroarch.log)" ;;
 	stop)
-		pkill -f "retroarch --config $RA_DIR/"; echo stopped ;;
+		pkill -f "retroarch --config $RA_DIR/"; echo stopped
+		"$0" check ;;
+	check)
+		# Reads and writes through a null pointer (or any other address that's not there) crash a real 3DS, but the emulator only
+		# notes them in its log and goes on
+		COUNT=$(grep -c "unmapped" "$RA_DIR/retroarch.log" 2>/dev/null)
+		if [ "${COUNT:-0}" -gt 0 ]; then
+			echo "WOULD CRASH A REAL 3DS: $COUNT accesses to unmapped memory, from:"
+			grep -o "unmapped.*" "$RA_DIR/retroarch.log" | sort | uniq -c | sort -rn | head -10
+			exit 1
+		fi
+		echo "no accesses to unmapped memory" ;;
 	shot)
 		WID=$(xdotool search --class retroarch | tail -1)
 		[ -z "$WID" ] && { echo "no emulator window"; exit 1; }

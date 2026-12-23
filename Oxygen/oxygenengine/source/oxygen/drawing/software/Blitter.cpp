@@ -141,7 +141,23 @@ void Blitter::blitSprite(const OutputWrapper& output, const SpriteWrapper& sprit
 		const Vec2i innerIndent = outputBoundingBox.getPos() - position + sprite.mPivot;
 
 		// As an optimization, differentiate between whether intermediate processing is needed (and we thus need to make an actual copy of the sprite data) or not
-		if (needsIntermediateProcessing(options))
+		if (nullptr != options.mTintColor && nullptr == options.mAddedColor && !options.mSwapRedBlueChannels && options.mBlendMode == BlendMode::ALPHA && nullptr == options.mDepthBuffer)
+		{
+			// Texts and tinted pictures: straight into the output, without the intermediate bitmap (see "processIntermediateBitmap" for the tint)
+			const int mult[4] =
+			{
+				clamp((int)(options.mTintColor->r * 0x100 + 0.5f), -0x10000, 0x10000),
+				clamp((int)(options.mTintColor->g * 0x100 + 0.5f), -0x10000, 0x10000),
+				clamp((int)(options.mTintColor->b * 0x100 + 0.5f), -0x10000, 0x10000),
+				clamp((int)(options.mTintColor->a * 0x100 + 0.5f), -0x10000, 0x10000)
+			};
+			BitmapViewMutable<uint32> outputView(output.mBitmapView, outputBoundingBox);
+			for (const PixelSegment& pixelSegment : mPixelSegments)
+			{
+				BlitterHelper::blendLineAlphaTinted(outputView.getPixelPointer(pixelSegment.mPosition), sprite.mBitmapView.getPixelPointer(innerIndent.x + pixelSegment.mPosition.x, innerIndent.y + pixelSegment.mPosition.y), pixelSegment.mNumPixels, mult);
+			}
+		}
+		else if (needsIntermediateProcessing(options))
 		{
 			// Copy only the actually used part from the input sprite into an intermediate bitmap
 			BitmapViewMutable<uint32> intermediate = makeTempBitmapAsCopy(sprite.mBitmapView, outputBoundingBox.getSize(), innerIndent);

@@ -2,6 +2,10 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 23, 2026
+- Fixed: b116 crashed on the Challenge tab. The Team Challenge is back there too, it had turned into a second Doom Practice.
+- The Challenge tab runs about twice as smoothly, and all menus draw faster.
+
 ## b116 | Dec 23, 2026
 - Holidays! On Dec 24 and 25, Santa Robotnik flies over IceCap and drops presents: rings, shields, speed shoes... and coal. Jump into him, and he loses the whole sack.
 - New Year, Valentine's Day, Easter, Sonic's birthday and Halloween have their own Chaos Challenges too, each with a rule you won't see on any other day. They bring 500 XP, five vouchers, three Chaos Emeralds and a bonus box!

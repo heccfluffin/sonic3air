@@ -87,7 +87,12 @@ public:
 	void setInteractable(bool interactable);
 
 	inline bool hasSelected() const  { return mSelectedIndex < mOptions.size(); }
-	inline const Option& selected() const  { return mOptions[mSelectedIndex]; }
+	inline const Option& selected() const
+	{
+		// An entry without options has an empty one, instead of reading from a null pointer
+		static const Option EMPTY_OPTION;
+		return hasSelected() ? mOptions[mSelectedIndex] : EMPTY_OPTION;
+	}
 
 	bool setSelectedIndexByValue(uint32 value);
 	bool changeSelectedIndex(int change);
