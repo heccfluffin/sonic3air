@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSChaosIcons.h"
+#include "sonic3air/data/N3DSFestival.h"
 
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
@@ -367,6 +368,15 @@ namespace n3ds
 						copyPart(icon, L"data/sprites/objects/monitors.bmp", Recti(80, 48, 16, 16), 8, 4);
 						break;
 
+					case Modifier::SANTA:
+					case Modifier::FIREWORKS:
+					case Modifier::HEARTS:
+					case Modifier::EGG_HUNT:
+					case Modifier::BIRTHDAY:
+					case Modifier::TRICK_OR_TREAT:
+						festival::paintIcon(icon.getData(), WIDTH, HEIGHT, modifier);
+						break;
+
 					default:
 						break;
 				}
@@ -423,6 +433,8 @@ namespace n3ds
 		Color getColor(Modifier modifier, float alpha, float brightness)
 		{
 			static const float COLORS[chaos::NUM_KINDS + 1][3] = { { 0.5f, 0.95f, 1.0f }, { 1.0f, 0.55f, 0.45f }, { 0.75f, 1.0f, 0.5f }, { 1.0f, 0.42f, 0.2f } };
+			if ((int)modifier >= chaos::FIRST_HOLIDAY)
+				return Color(1.0f * brightness, 0.88f * brightness, 0.35f * brightness, alpha);
 			const float* color = COLORS[clamp((int)modifier / chaos::MODIFIERS_PER_KIND, 0, chaos::NUM_KINDS)];		// The last one is Doom
 			return Color(color[0] * brightness, color[1] * brightness, color[2] * brightness, alpha);
 		}

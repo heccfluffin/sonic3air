@@ -3,6 +3,9 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 2026
+- Holidays! On Dec 24 and 25, Santa Robotnik flies over IceCap and drops presents: rings, shields, speed shoes... and coal. Jump into him, and he loses the whole sack.
+- New Year, Valentine's Day, Easter, Sonic's birthday and Halloween have their own Chaos Challenges too, each with a rule you won't see on any other day. They bring 500 XP, five vouchers, three Chaos Emeralds and a bonus box!
+- Doom Practice, on the Challenge tab: try the new DOOM challenge at any time, in any act, or only its escape. There's nothing to win in it.
 - DOOM challenge, about once a month, the first on Dec 26: a red sky, Big Arms' music, and Mecha Sonic, two clones, death rays, meteors, ghosts, earthquakes and more take turns at you. 666 XP and six vouchers!
 - Beating the act isn't enough: Doom ends with an escape. 60 seconds to get out of an exploding Death Egg, in a zone made just for this.
 - Chaos Emeralds: another way to go Super, without the Blue Spheres! Every Chaos Challenge you beat brings one, a Super one two, DOOM all seven. Put a full set into any of your saves, on the Challenge tab. Earlier wins count.

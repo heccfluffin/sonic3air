@@ -77,6 +77,7 @@ namespace
 	static constexpr uint32 CHALLENGE_MEDAL = 0x700;		// Doctor Robotnik's Daily Challenge: him, and the Robotnik medal
 	static constexpr uint32 CHALLENGE_FIRST = 0x701;		// Today's challenges, 0x701 to 0x705
 	static constexpr uint32 CHALLENGE_EMERALDS = 0x709;		// The Chaos Emeralds won there; the options are the saves they can go into
+	static constexpr uint32 CHALLENGE_PRACTICE = 0x70b;		// Doom practice; the options are the acts
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
 	static constexpr uint32 CHALLENGE_SWAP = 0x70c;			// A new challenge for one not beaten yet; the options are which one
@@ -744,6 +745,23 @@ namespace
 				return key;
 		}
 		return 0;
+	}
+
+	const char* getHolidayLine()
+	{
+		// Robotnik's own way to celebrate
+		const n3ds::chaos::Daily& daily = n3ds::chaos::get();
+		using n3ds::chaos::Holiday;
+		switch (daily.mHoliday)
+		{
+			case Holiday::CHRISTMAS:	return daily.mBeaten ? "You popped my sack! Fine, keep the presents. Merry Christmas, rodent!" : "Ho-ho-HOHOHO! Santa Robotnik has presents for you! And a lot of coal!";
+			case Holiday::NEW_YEAR:		return daily.mBeaten ? "Next year I'll get you! It's my resolution. Every year." : "Happy New Year, hedgehog! I brought fireworks. Hold this one, will you?";
+			case Holiday::VALENTINE:	return daily.mBeaten ? "You broke my broken hearts?! How rude!" : "Roses are red, my mustache is wide, here come my hearts, there's nowhere to hide!";
+			case Holiday::EASTER:		return daily.mBeaten ? "You found them all?! I'm supposed to be the EGGman!" : "An egg hunt! My favorite! Mind the rotten ones. Hohoho!";
+			case Holiday::BIRTHDAY:		return daily.mBeaten ? "You ate all the chili dogs?! ...Happy birthday. Hmph!" : "Happy birthday, Sonic! I baked you a cake. It ticks. Hohoho!";
+			case Holiday::HALLOWEEN:	return daily.mBeaten ? "No candy left?! You're the real monster here!" : "Trick or treat, hedgehog? I choose TRICK! Hohoho!";
+			default:					return "";
+		}
 	}
 
 	uint64 getFriendPictureKey(const n3ds::friends::Note& note)
@@ -1477,6 +1495,21 @@ void N3DSMenu::rebuildTabs()
 					entry.setSelectedIndexByValue((uint32)mEmeraldSlot);
 			}
 		}
+		{
+			GameMenuEntry& entry = entries.addEntry("Doom Practice", CHALLENGE_PRACTICE);
+			entry.addOption("RANDOM ACT", 0);
+			entry.addOption("THE ESCAPE", 1);
+			for (int k = 0; k < n3ds::chaos::getNumActs(); ++k)
+			{
+				uint8 zone = 0;
+				uint8 act = 0;
+				n3ds::chaos::getAct(k, zone, act);
+				String text(0, "%s %d", n3ds::challenges::getZoneName(zone), act + 1);
+				text.upperCase();
+				entry.addOption(text.toStdString(), (uint32)(k + 2));
+			}
+			entry.setSelectedIndexByValue(mPracticeChoice);
+		}
 		for (int k = 0; k < challenges.mCount; ++k)
 			entries.addEntry(n3ds::challenges::getSlotName(k), CHALLENGE_FIRST + k);
 		if (challenges.mCount < n3ds::challenges::MAX_PER_DAY)
@@ -1870,6 +1903,11 @@ void N3DSMenu::update(float timeElapsed)
 				mChaosCharacters = (uint8)mActiveMenu->selected().selected().mValue;
 				playMenuSound(0x5b);
 			}
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_PRACTICE)
+			{
+				mPracticeChoice = mActiveMenu->selected().selected().mValue;
+				playMenuSound(0x5b);
+			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_EMERALDS)
 			{
 				mEmeraldSlot = (int)mActiveMenu->selected().selected().mValue;
@@ -2070,6 +2108,12 @@ void N3DSMenu::onAccept()
 		if (data == CHALLENGE_CHAOS)
 		{
 			startChaosChallenge();
+			return;
+		}
+		if (data == CHALLENGE_PRACTICE)
+		{
+			n3ds::chaosmode::preparePractice((mPracticeChoice == 0) ? n3ds::chaosmode::PRACTICE_RANDOM : (mPracticeChoice == 1) ? n3ds::chaosmode::PRACTICE_ESCAPE : (int)mPracticeChoice - 2);
+			fadeToChallenge();
 			return;
 		}
 		if (data == CHALLENGE_EMERALDS)
@@ -3010,6 +3054,10 @@ void N3DSMenu::render()
 					std::string line;
 					if (selectedChallenge >= 0)
 						line = n3ds::challenges::getTaunt(selectedChallenge, challenges.mChallenges[selectedChallenge].mDone, challenges.mDate);
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_PRACTICE)
+						line = "Practising for my DOOM challenge? Hohoho! It won't help you!";
+					else if (n3ds::chaos::get().isHoliday())
+						line = getHolidayLine();
 					else if (n3ds::chaos::get().mIsDoom)
 						line = n3ds::chaos::get().mBeaten ? "You... survived DOOM? My beautiful Death Egg! That's impossible!" :
 							   n3ds::chaos::get().mEscaping ? "The Death Egg is about to blow! And you're still in it. Hohoho!" : "Welcome to DOOMSDAY, hedgehog! Nobody has ever survived this one. Hohoho!";
@@ -3403,6 +3451,7 @@ void N3DSMenu::render()
 						const int pan = 208 + roundToInt(std::sin(time * 0.6f) * 70.0f);
 						const int bob = daily.mBeaten ? 0 : roundToInt(std::sin(time * 2.3f) * 6.0f);
 						const Color tint = daily.mBeaten ? Color(0.45f, 0.45f, 0.45f, tabAlpha)
+														 : daily.isHoliday() ? Color(1.0f, 1.0f, 1.0f, tabAlpha)
 														 : daily.mIsDoom ? Color(0.85f + 0.15f * std::sin(time * 3.0f), 0.28f, 0.25f, tabAlpha)
 														 : Color(0.8f + 0.2f * std::sin(time * 1.3f), 0.75f + 0.25f * std::sin(time * 1.3f + 2.1f), 0.8f + 0.2f * std::sin(time * 1.3f + 4.2f), tabAlpha);
 						drawer.pushScissor(imageRect);
@@ -3415,10 +3464,12 @@ void N3DSMenu::render()
 					String title(0, "%s: %s %d", daily.mIsDoom ? "DOOM" : daily.mIsSuper ? "SUPER" : "CHAOS", n3ds::challenges::getZoneName(daily.mZone), daily.mAct + 1);
 					if (daily.mEscaping)
 						title = "DOOM: THE ESCAPE";
+					if (daily.isHoliday())
+						title = String(0, "%s!", n3ds::chaos::getGreeting(daily.mHoliday));
 					title.upperCase();
 					const Color goldColor(1.0f, 0.85f, 0.2f + 0.5f * std::max(std::sin(time * 4.0f), 0.0f), tabAlpha);
 					const Color doomColor(1.0f, 0.18f + 0.35f * std::max(std::sin(time * 3.0f), 0.0f), 0.12f, tabAlpha);
-					drawer.printText(global::mOxyfontRegular, Recti(px - 110, py + 7, 0, 10), title, 1, (daily.mIsDoom && !daily.mBeaten) ? doomColor : (daily.mIsSuper && !daily.mBeaten) ? goldColor : color);
+					drawer.printText(global::mOxyfontRegular, Recti(px - 110, py + 7, 0, 10), title, 1, (daily.mIsDoom && !daily.mBeaten) ? doomColor : ((daily.mIsSuper || daily.isHoliday()) && !daily.mBeaten) ? goldColor : color);
 					const std::string who = entry.hasSelected() ? entry.selected().mText : std::string("SONIC");
 					drawer.printText(global::mOxyfontSmall, Recti(px + 170, py + 8, 0, 10), daily.mBeaten ? std::string("BEATEN!") : isSelected ? ("< " + who + " >") : String(0, "+%u XP", (unsigned)daily.getXp()).toStdString(), 3,
 									 daily.mBeaten ? Color(0.5f, 1.0f, 0.6f, tabAlpha) : Color(0.9f, 0.6f, 1.0f, tabAlpha));
@@ -3453,7 +3504,31 @@ void N3DSMenu::render()
 					else if (explained >= 0)
 						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), ((daily.mNumModifiers > n3ds::chaos::NUM_MODIFIERS) ? (std::string(n3ds::chaos::getName(daily.mModifiers[explained])) + ": ") : std::string()) + n3ds::chaos::getHint(daily.mModifiers[explained]), 1, color2);
 					else
-						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.mEscaping ? "The act is beaten. 60 seconds to get out!" : daily.mIsDoom ? "Once a month: can you survive this? Six vouchers!" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : "Three wild rules, one act. Try as often as you like", 1, color2);
+						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.isHoliday() ? "Only today: 5 vouchers, 3 emeralds and a bonus box!" : daily.mEscaping ? "The act is beaten. 60 seconds to get out!" : daily.mIsDoom ? "Once a month: can you survive this? Six vouchers!" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : "Three wild rules, one act. Try as often as you like", 1, color2);
+				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_PRACTICE)
+				{
+					// Doom practice: the act chosen, on red alert
+					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
+					const Color tint(0.85f + 0.15f * std::sin(time * 3.0f), 0.28f, 0.25f, tabAlpha);
+					drawer.drawRect(imageRect, Color(0.16f, 0.02f, 0.04f, tabAlpha));
+					uint8 zone = 0x0a;
+					uint8 act = 0;
+					if (mPracticeChoice >= 2)
+						n3ds::chaos::getAct((int)mPracticeChoice - 2, zone, act);
+					else if (mPracticeChoice == 0)
+						n3ds::chaos::getAct((int)(time / 0.6f) % n3ds::chaos::getNumActs(), zone, act);
+					const uint64 spriteKey = getZonePictureKey(zone, act);
+					if (spriteKey != 0)
+					{
+						drawer.pushScissor(imageRect);
+						drawer.drawSprite(Vec2i(imageRect.x - 208 - roundToInt(std::sin(time * 0.6f) * 70.0f), imageRect.y - 28), spriteKey, spriteKey, tint);
+						drawer.popScissor();
+					}
+					status = isSelected ? ("< " + entry.selected().mText + " >") : entry.selected().mText;
+					statusColor = Color(1.0f, 0.35f, 0.25f, tabAlpha);
+					description = (mPracticeChoice == 1) ? "Only the escape from the Death Egg: 60 seconds to get out! Nothing to win here, but you can try it at any time." :
+								  "Mecha Sonic, evil twins and four more attacks, at any time. Nothing to win here: the real one comes about once a month. Left / Right: where to.";
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_EMERALDS)
 				{
@@ -4083,6 +4158,12 @@ void N3DSMenu::startChaosChallenge()
 		showMessage(String(0, "Beaten for today! The next one comes in %d h %02d min", minutesLeft / 60, minutesLeft % 60).toStdString(), false);
 		return;
 	}
+	n3ds::chaosmode::cancelPractice();
+	fadeToChallenge();
+}
+
+void N3DSMenu::fadeToChallenge()
+{
 	playMenuSound(0xaf);
 	n3ds::friends::setPageOpen(false);
 	GameApp::instance().getGameView().startFadingOut();

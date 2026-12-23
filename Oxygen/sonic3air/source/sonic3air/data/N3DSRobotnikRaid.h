@@ -28,6 +28,8 @@ namespace n3ds
 		bool isSolid(int x, int y);									// The level at a position, exact to the pixel
 		void hurtCharacter(bool fromRight);							// Between frames
 		void spawnExplosion(int x, int y);							// The game's own
+		void bounceCharacter();										// As from a spring
+		void giveSpeedShoes(bool fast);								// Or slow ones
 	}
 }
 

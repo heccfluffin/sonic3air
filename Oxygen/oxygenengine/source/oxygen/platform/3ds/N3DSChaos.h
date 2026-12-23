@@ -54,21 +54,34 @@ namespace n3ds
 			QUAKES,
 			GLITCH,				// The world flips for a moment
 			RING_TAX,			// Robotnik comes to collect the rings
+			// Only on holidays, one for each (see N3DSFestival)
+			SANTA,				// Christmas: Robotnik drops presents, and some coal
+			FIREWORKS,			// New Year
+			HEARTS,				// Valentine's Day
+			EGG_HUNT,			// Easter
+			BIRTHDAY,			// Sonic's, on June 23
+			TRICK_OR_TREAT,		// Halloween
 			_NUM
 		};
+		enum class Holiday : uint8_t { NONE = 0, CHRISTMAS, NEW_YEAR, VALENTINE, EASTER, BIRTHDAY, HALLOWEEN, _NUM };
+
 		static const int NUM_KINDS = 3;
 		static const int MODIFIERS_PER_KIND = 5;
 		static const int NUM_MODIFIERS = 3;			// One of each kind, so they never get in each other's way
 		static const int NUM_SUPER_MODIFIERS = 5;	// The Super challenge: three dangers at once
 		static const int SUPER_EVERY_DAYS = 12;		// One Super challenge in each 12 days, on any one of them
 		static const int FIRST_DOOM = (int)Modifier::MECHA_HUNT;
-		static const int NUM_DOOM_KINDS = (int)Modifier::_NUM - FIRST_DOOM;
+		static const int FIRST_HOLIDAY = (int)Modifier::SANTA;
+		static const int NUM_DOOM_KINDS = FIRST_HOLIDAY - FIRST_DOOM;
 		static const int NUM_DOOM_MODIFIERS = 6;	// The Doom challenge: Mecha Sonic, the twins and four more; and then the way out of the exploding Death Egg
 		static const int DOOM_EVERY_DAYS = 30;
 		static const uint32_t DOOM_REWARD_XP = 666;
 		static const uint32_t DOOM_REWARD_VOUCHERS = 6;
 		static const uint32_t DOOM_REWARD_EMERALDS = 7;		// The full set
 		static const uint32_t EMERALD_SET = 7;
+		static const uint32_t HOLIDAY_REWARD_XP = 500;		// It's a holiday! Easier than a Super challenge, and it brings more
+		static const uint32_t HOLIDAY_REWARD_VOUCHERS = 5;
+		static const uint32_t HOLIDAY_REWARD_EMERALDS = 3;	// ... and a bonus box
 		static const int MAX_MODIFIERS = 6;
 
 		struct Daily
@@ -78,6 +91,8 @@ namespace n3ds
 			uint8_t mAct = 0;
 			bool mIsSuper = false;
 			bool mIsDoom = false;
+			bool mIsPractice = false;	// Doom at any time, without a reward
+			Holiday mHoliday = Holiday::NONE;
 			bool mEscaping = false;		// Doom: the act is beaten, only the escape is left (today)
 			int mNumModifiers = NUM_MODIFIERS;
 			Modifier mModifiers[MAX_MODIFIERS] = { Modifier::MOON_GRAVITY, Modifier::ONE_HIT, Modifier::DISCO, Modifier::_NUM, Modifier::_NUM, Modifier::_NUM };		// In the order of their kinds
@@ -88,9 +103,10 @@ namespace n3ds
 			uint32_t mLastBeaten = 0;	// YYYYMMDD
 			uint32_t mEmeralds = 0;		// Chaos Emeralds won and not put into a save yet
 
-			inline uint32_t getXp() const		{ return mIsDoom ? DOOM_REWARD_XP : mIsSuper ? SUPER_REWARD_XP : REWARD_XP; }
-			inline uint32_t getVouchers() const	{ return mIsDoom ? DOOM_REWARD_VOUCHERS : mIsSuper ? SUPER_REWARD_VOUCHERS : REWARD_VOUCHERS; }
-			inline uint32_t getEmeralds() const	{ return mIsDoom ? DOOM_REWARD_EMERALDS : mIsSuper ? SUPER_REWARD_EMERALDS : REWARD_EMERALDS; }
+			inline bool isHoliday() const		{ return mHoliday != Holiday::NONE; }
+			inline uint32_t getXp() const		{ return mIsDoom ? DOOM_REWARD_XP : isHoliday() ? HOLIDAY_REWARD_XP : mIsSuper ? SUPER_REWARD_XP : REWARD_XP; }
+			inline uint32_t getVouchers() const	{ return mIsDoom ? DOOM_REWARD_VOUCHERS : isHoliday() ? HOLIDAY_REWARD_VOUCHERS : mIsSuper ? SUPER_REWARD_VOUCHERS : REWARD_VOUCHERS; }
+			inline uint32_t getEmeralds() const	{ return mIsDoom ? DOOM_REWARD_EMERALDS : isHoliday() ? HOLIDAY_REWARD_EMERALDS : mIsSuper ? SUPER_REWARD_EMERALDS : REWARD_EMERALDS; }
 			inline bool has(Modifier modifier) const
 			{
 				for (int k = 0; k < mNumModifiers; ++k)
@@ -106,6 +122,13 @@ namespace n3ds
 		void addTry();
 		bool beat(uint32_t date);	// Of the day the try was started on (it may be past midnight by now); true if this gave the reward
 		void reachEscape(uint32_t date);	// Doom: the act of that day is beaten, the escape can be started right away from now on
+		Daily makeDoomPractice(int act, uint32_t random);	// Any of the acts, or a random one with -1; the attacks are drawn as well
+		int getNumActs();									// The acts there are for a challenge...
+		void getAct(int index, uint8_t& zone, uint8_t& act);
+
+		Holiday getHoliday(uint32_t date, int* outDay = nullptr);	// The second day of one is 1
+		const char* getGreeting(Holiday holiday);	// Like "Merry Christmas"
+
 		bool takeEmeraldSet();		// Seven emeralds go into a save; false if there aren't that many
 		void save();				// Writes the file if something changed; also called at exit
 

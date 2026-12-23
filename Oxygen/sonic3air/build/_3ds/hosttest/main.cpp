@@ -1512,6 +1512,8 @@ namespace
 		bool doomValid = true;
 		int doomDays = 0;
 		std::set<int> doomModifiers;
+		bool holidaysValid = true;
+		std::string holidays;
 		int lastAct = -1;
 		chaos::Modifier last[3] = { chaos::Modifier::_NUM, chaos::Modifier::_NUM, chaos::Modifier::_NUM };
 		static const int DAYS[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
@@ -1525,6 +1527,16 @@ namespace
 				valid = valid && daily.mZone <= 11 && daily.mZone != 10 && act != 0 && act != 19 && act != 23;
 				noRepeats = noRepeats && act != lastAct;
 				lastAct = act;
+				if (daily.isHoliday())
+				{
+					// The holiday's own modifier and two of the usual ones, and never Super or Doom
+					holidays += std::to_string(month * 100 + day) + "=" + std::to_string((int)daily.mHoliday) + " ";
+					holidaysValid = holidaysValid && !daily.mIsSuper && !daily.mIsDoom && daily.mNumModifiers == 3 && daily.getXp() == chaos::HOLIDAY_REWARD_XP && chaos::getGreeting(daily.mHoliday)[0] != 0;
+					holidaysValid = holidaysValid && (int)daily.mModifiers[0] == chaos::FIRST_HOLIDAY + (int)daily.mHoliday - 1 && (int)daily.mModifiers[1] < chaos::FIRST_DOOM && (int)daily.mModifiers[2] < chaos::FIRST_DOOM && daily.mModifiers[1] != daily.mModifiers[2];
+					holidaysValid = holidaysValid && std::string(chaos::getName(daily.mModifiers[0])).length() > 2 && std::string(chaos::getHint(daily.mModifiers[0])).length() > 10;
+					last[0] = last[1] = last[2] = chaos::Modifier::_NUM;
+					continue;
+				}
 				acts.insert(act);
 				if (daily.mIsDoom)
 				{
@@ -1534,7 +1546,7 @@ namespace
 					doomValid = doomValid && daily.has(chaos::Modifier::MECHA_HUNT) && daily.has(chaos::Modifier::EVIL_TWINS);
 					for (int k = 0; k < daily.mNumModifiers; ++k)
 					{
-						doomValid = doomValid && daily.mModifiers[k] >= chaos::Modifier::MECHA_HUNT && daily.mModifiers[k] < chaos::Modifier::_NUM && (k == 0 || (int)daily.mModifiers[k] > (int)daily.mModifiers[k - 1]);
+						doomValid = doomValid && daily.mModifiers[k] >= chaos::Modifier::MECHA_HUNT && (int)daily.mModifiers[k] < chaos::FIRST_HOLIDAY && (k == 0 || (int)daily.mModifiers[k] > (int)daily.mModifiers[k - 1]);
 						doomModifiers.insert((int)daily.mModifiers[k]);
 					}
 					last[0] = last[1] = last[2] = chaos::Modifier::_NUM;
@@ -1579,6 +1591,59 @@ namespace
 		printf("        %d Doom challenges\n", doomDays);
 		check(doomValid && doomDays >= 11 && doomDays <= 13 && doomModifiers.size() == 8, "... and about once a month a Doom challenge, with its own rules only, all of which turn up");
 
+		printf("        holidays: %s\n", holidays.c_str());
+		check(holidaysValid && holidays == "101=2 214=3 328=4 329=4 623=5 1031=6 1224=1 1225=1 1231=2 ", "the holidays of 2027 have their own challenges");
+		check(chaos::getHoliday(20260405) == chaos::Holiday::EASTER && chaos::getHoliday(20270328) == chaos::Holiday::EASTER && chaos::getHoliday(20280416) == chaos::Holiday::EASTER && chaos::getHoliday(20290401) == chaos::Holiday::EASTER &&
+			  chaos::getHoliday(20380425) == chaos::Holiday::EASTER && chaos::getHoliday(20270327) == chaos::Holiday::NONE && chaos::getHoliday(20270330) == chaos::Holiday::NONE, "Easter is found in any year");
+		{
+			// A Doom day never gets lost, also over many years: it moves behind the holiday
+			int counted = 0, days = 0;
+			bool never = true;
+			for (int year = 2026; year < 2040; ++year)
+			{
+				for (int month = 1; month <= 12; ++month)
+				{
+					for (int day = 1; day <= DAYS[month - 1]; ++day)
+					{
+						fake::setTime(year, month, day, 12, 0);
+						const chaos::Daily& daily = chaos::get();
+						++days;
+						counted += daily.mIsDoom ? 1 : 0;
+						never = never && !(daily.mIsDoom && daily.isHoliday());
+					}
+				}
+			}
+			printf("        %d Doom days in %d days\n", counted, days);
+			check(never && counted >= days / 30 - 6 && counted <= days / 30 + 6, "... and never on a holiday, but none are lost");
+		}
+
+		// Doom practice: any act, with the same rules as a real one, and without touching the day's challenge
+		{
+			fake::setTime(2027, 1, 12, 12, 0);
+			const chaos::Daily before = chaos::get();
+			std::set<int> practiceActs, practiceModifiers;
+			bool practiceValid = true;
+			uint32_t random = 12345;
+			for (int k = 0; k < 2000; ++k)
+			{
+				random = random * 1664525u + 1013904223u;
+				const chaos::Daily practice = chaos::makeDoomPractice(-1, random >> 3);
+				practiceActs.insert(practice.mZone * 2 + practice.mAct);
+				practiceValid = practiceValid && practice.mIsPractice && practice.mIsDoom && !practice.isHoliday() && practice.mNumModifiers == chaos::NUM_DOOM_MODIFIERS && practice.has(chaos::Modifier::MECHA_HUNT) && practice.has(chaos::Modifier::EVIL_TWINS);
+				for (int i = 0; i < practice.mNumModifiers; ++i)
+				{
+					practiceModifiers.insert((int)practice.mModifiers[i]);
+					practiceValid = practiceValid && (int)practice.mModifiers[i] < chaos::FIRST_HOLIDAY;
+				}
+			}
+			check(practiceValid && (int)practiceActs.size() == chaos::getNumActs() && practiceModifiers.size() == 8, "Doom practice: every act and every attack come up");
+			uint8_t zone = 0, act = 0;
+			chaos::getAct(7, zone, act);
+			const chaos::Daily chosen = chaos::makeDoomPractice(7, 99);
+			check(chosen.mZone == zone && chosen.mAct == act, "... or in the act that was chosen");
+			check(chaos::get().mZone == before.mZone && chaos::get().mAct == before.mAct && chaos::get().mTries == before.mTries && !chaos::get().mIsPractice, "... and the day's challenge stays as it was");
+		}
+
 		// The reward of a Doom challenge only comes after the escape
 		fake::setTime(2027, 1, 27, 23, 58);
 		{
@@ -1617,8 +1682,10 @@ namespace
 		chaos::addTry();
 		const uint32_t xp = challenges::get().mXp;
 		const uint32_t vouchers = journal::get().mVouchers;
+		const auto boxes = journal::get().mBonusBoxes;
 		check(chaos::get().mTries == 2 && chaos::beat(first.mDate) && chaos::get().mBeaten, "beaten at the second try");
-		check(challenges::get().mXp == xp + first.getXp() && journal::get().mVouchers > vouchers, "... with its XP and a voucher");
+		check(first.mHoliday == chaos::Holiday::CHRISTMAS && challenges::get().mXp == xp + 500 && journal::get().mVouchers >= vouchers + 5, "... at Christmas, with 500 XP and five vouchers");
+		check(journal::get().mBonusBoxes > boxes, "... and a bonus box");
 		check(!chaos::beat(first.mDate) && challenges::get().mXp == xp + first.getXp(), "... only once a day");
 
 		fake::setTime(2026, 12, 25, 0, 5);
@@ -1628,7 +1695,7 @@ namespace
 		check(chaos::beat(second.mDate) && chaos::get().mStreak == 2 && !chaos::get().mBeaten, "started before midnight, beaten after it: counts for the day before, today's is still open");
 		fake::setTime(2026, 12, 28, 9, 0);
 		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 5, "after a day left out, the streak starts over; the total goes on");
-		check(chaos::get().mEmeralds == 5, "a Super challenge brings two Chaos Emeralds, the usual ones one each");
+		check(chaos::get().mEmeralds == 9, "a Super challenge brings two Chaos Emeralds, a holiday one three, the usual ones one each");
 		filewriter::waitUntilDone();
 	}
 

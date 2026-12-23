@@ -302,6 +302,23 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Emerald, a Super one two and a Doom one all seven (wins from before count too). With seven, choose one of your Data
   Select saves with Left / Right on the card and press A: it gets all the Chaos Emeralds it's missing, and everything else
   in it stays as it is. The next seven can go into another save. Super Emeralds still have to be earned in the game.
+- **Holidays:** on some days, the Chaos Challenge is a party, with a rule that's only there on that day:
+  - **Christmas** (December 24 and 25), in IceCap: it's snowing, and Santa Robotnik flies over the act. His presents have
+    rings, a shield, speed shoes or invincibility in them, but there's coal as well. Jump into him, and he drops the lot.
+  - **New Year** (December 31 and January 1), in Carnival Night: rockets take off, and you can ride them. They burst into
+    stars worth 5 rings and sparks that hurt.
+  - **Valentine's Day** (February 14), in Marble Garden: hearts rise, 5 rings each. The broken ones follow you: jump on them.
+  - **Easter** (Sunday and Monday), in Mushroom Hill and Angel Island: catch the painted eggs before they roll away. A golden
+    one brings a shield as well, a rotten one makes you slow.
+  - **Sonic's birthday** (June 23), in Hydrocity: chili dogs on balloons, and every fifth one is so hot that you're
+    invincible. Get away from the cakes when they tick.
+  - **Halloween** (October 31), in Mushroom Hill by moonlight: smash the rolling pumpkins. It's trick or treat: candy, a
+    shield, speed shoes, invincibility, or a spiked badnik jumps out. Don't jump on that one, roll into it.
+
+  Holidays are easier than Super challenges and bring more: 500 XP, five vouchers, three Chaos Emeralds and a bonus box. You
+  start each try with 20 rings, and 50 are enough to go Super. A Doom day never falls on a holiday; it comes right after.
+- **Doom Practice:** a Doom Challenge (see below) at any time, in the act you choose, in a random one, or only the escape.
+  There's nothing to win, and it doesn't count as a try. You play as whoever is chosen for the Chaos Challenge.
 - **Doom Challenge:** about once a month, the Chaos Challenge is DOOM. An alarm, a blood-red sky, Big Arms' theme, and
   attacks that take turns, each with a warning. Survive one without getting hurt for 10 rings. They stop for boss fights.
   Mecha Sonic and the twins are always there, plus four of the others:

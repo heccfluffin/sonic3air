@@ -98,6 +98,7 @@ private:
 	void renderSwap(float alpha);
 	void startTeamMeeting();
 	void startChaosChallenge();
+	void fadeToChallenge();
 	const n3ds::saveemeralds::Save* getEmeraldSave();
 	void giveEmeralds();
 	void updateTeamMeeting(bool accept, bool back);
@@ -139,6 +140,7 @@ private:
 	uint8 mChaosCharacters = 1;		// Who plays the Chaos Challenge, as in the game: 0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles
 	std::vector<n3ds::saveemeralds::Save> mEmeraldSaves;	// The saves that could get the Chaos Emeralds won in the Chaos Challenge
 	int mEmeraldSlot = -1;			// The one chosen
+	uint32 mPracticeChoice = 0;		// For Doom practice: 0 is any act, 1 only the escape, then the acts
 	int mSwapChallengeSlot = -1;	// The challenge chosen for "New Challenge" (bought after the confirmation)
 
 	int mPlayCoins = -1;			// -1 if they could not be read

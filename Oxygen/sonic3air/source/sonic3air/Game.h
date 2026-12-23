@@ -157,7 +157,9 @@ private:
 
 	// Whether the character is in a level and can get a shield or rings right now (false in the outro, special stages and the like)
 	bool canGiveGiftNow() const;
+public:
 	bool giveShield(int shield);		// As in n3ds::shop::Shield; false if it can't be given
+private:
 
 	// Sonic's steps for the journal, and Doctor Robotnik's daily challenges: what happens in the level, every frame
 	void updateLevelTracking();

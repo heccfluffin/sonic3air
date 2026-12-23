@@ -582,6 +582,8 @@ namespace n3ds
 		bool isSolid(int x, int y)				{ return isSolidAt(x, y); }
 		void hurtCharacter(bool fromRight)		{ hurtNow(fromRight); }
 		void spawnExplosion(int x, int y)		{ explodeAt(x, y); }
+		void bounceCharacter()					{ bounceUp(); }
+		void giveSpeedShoes(bool fast)			{ giveShoes(fast); }
 	}
 }
 

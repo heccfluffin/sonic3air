@@ -14,6 +14,7 @@
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/data/N3DSDoom.h"
 #include "sonic3air/data/N3DSEscapeZone.h"
+#include "sonic3air/data/N3DSFestival.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/Game.h"
 #include "sonic3air/audio/AudioOut.h"
@@ -49,6 +50,8 @@ namespace n3ds
 			const int DOOM_RULES_FRAMES = 330;		// There are six of them
 			const int GIANT_RING_RINGS = 25;
 			const int SUPER_RINGS = 100;
+			const int HOLIDAY_SUPER_RINGS = 50;		// As usual: it's a holiday
+			const int HOLIDAY_START_RINGS = 20;
 			const int START_RINGS = 40;				// Ring timer
 			const int RING_FRAMES = 100;			// A ring gone this often
 			const int NO_RINGS_FRAMES = 10 * 60;	// This long to find a new one
@@ -73,6 +76,8 @@ namespace n3ds
 			bool gLeaving = false;
 			int gToEscape = 0;				// Doom: frames until the escape starts, after the act is beaten
 			bool gStartingEscape = false;
+			bool gPracticeNext = false;		// Doom practice, chosen in the menu
+			chaos::Daily gPractice;
 			int gEscaped = 0;				// Doom: frames until the menu comes back by itself
 			uint8 gCharacters = 0;
 			bool gEmeraldsTaken = false;	// Super and Doom: these are what was there before
@@ -118,9 +123,9 @@ namespace n3ds
 				emu().writeMemory8(0xfffffe1d, emu().readMemory8(0xfffffe1d) | 0x80);		// hud.dirty.rings
 			}
 
-			// Super and Doom: going super takes 100 rings (there are no emeralds in a challenge otherwise), and there's no hyper form.
+			// Super, Doom and holidays: going super takes 100 rings (or 50; there are no emeralds in a challenge otherwise), and there's no hyper form.
 			// So the emeralds are only there while there are that many rings. And giant rings just give some more rings.
-			inline bool isHardcore()  { return gToday.mIsSuper || gToday.mIsDoom; }
+			inline bool hasRingRules()  { return gToday.mIsSuper || gToday.mIsDoom || gToday.isHoliday(); }
 
 			void updateEmeralds()
 			{
@@ -140,7 +145,7 @@ namespace n3ds
 					return;
 				}
 
-				const bool ready = (rings >= SUPER_RINGS && !doom::isEscape());
+				const bool ready = (rings >= (gToday.isHoliday() ? HOLIDAY_SUPER_RINGS : SUPER_RINGS) && !doom::isEscape());
 				if (ready && !gSuperReady)
 				{
 					RMX_LOG_INFO("Chaos Challenge: ready to go super");
@@ -200,7 +205,9 @@ namespace n3ds
 				robotnikraid::clear();
 				if (doom::isRunning())
 					doom::beginTry();
-				chaos::addTry();
+				festival::beginTry();
+				if (!gToday.mIsPractice)
+					chaos::addTry();
 			}
 
 			void updateMovement(uint8 baseState, bool isFree)
@@ -325,8 +332,8 @@ namespace n3ds
 				const Color white(1.0f, 1.0f, 1.0f);
 				const Color gold(1.0f, 0.85f, 0.2f);
 				paintPanel(drawer, 0, TITLE_HEIGHT, 0);
-				drawer.printText(global::mSonicFontB, Recti(45, 0, 190, TITLE_HEIGHT), gToday.mIsDoom ? "Doom Challenge" : gToday.mIsSuper ? "Super Chaos" : "Chaos Challenge", 5,
-								 gToday.mIsDoom ? Color(1.0f, 0.3f, 0.2f) : gToday.mIsSuper ? gold : Color(1.0f, 0.7f, 0.6f));
+				drawer.printText(global::mSonicFontB, Recti(45, 0, 190, TITLE_HEIGHT), gToday.mIsPractice ? "Doom Practice" : gToday.mIsDoom ? "Doom Challenge" : gToday.isHoliday() ? chaos::getGreeting(gToday.mHoliday) : gToday.mIsSuper ? "Super Chaos" : "Chaos Challenge", 5,
+								 gToday.mIsDoom ? Color(1.0f, 0.3f, 0.2f) : (gToday.mIsSuper || gToday.isHoliday()) ? gold : Color(1.0f, 0.7f, 0.6f));
 
 				const int rowHeight = getRowHeight();
 				for (int k = 0; k < gToday.mNumModifiers; ++k)
@@ -390,6 +397,8 @@ namespace n3ds
 				}
 				if (gToday.mIsDoom)
 					doom::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
+				if (gToday.isHoliday())
+					festival::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
 				n3ds::gpu::setImage((const uint32_t*)pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
 			}
 
@@ -430,7 +439,12 @@ namespace n3ds
 			void onEscaped()
 			{
 				// The end of a Doom challenge
-				if (chaos::beat(gToday.mDate))
+				if (gToday.mIsPractice)
+				{
+					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, "Practice makes perfect",
+														   "You'd have made it! Nothing to win here, but on a real Doom day, all this counts.");
+				}
+				else if (chaos::beat(gToday.mDate))
 				{
 					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, "Doom beaten",
 														   String(0, "+%u XP, %u Robotnik vouchers and all 7 Chaos Emeralds! Even Robotnik is impressed.", (unsigned)gToday.getXp(), (unsigned)gToday.getVouchers()).toStdString());
@@ -454,6 +468,14 @@ namespace n3ds
 				}
 			}
 
+			uint32 getMoonlightTint()
+			{
+				// A violet night comes up slowly; dark, but everything can still be seen
+				const float night = saturate((float)(gFrames - INTRO_FRAMES) / 120.0f);
+				const auto channel = [night](float value)  { return (uint32)roundToInt((1.0f + (value - 1.0f) * night) * 255.0f); };
+				return 0xff000000 | (channel(0.95f) << 16) | (channel(0.52f) << 8) | channel(0.68f);
+			}
+
 			uint32 getDiscoTint()
 			{
 				// Soft colors, slowly going round
@@ -470,19 +492,30 @@ namespace n3ds
 
 		uint16 getStartZoneAct()
 		{
-			const chaos::Daily& daily = chaos::get();
+			const chaos::Daily& daily = gPracticeNext ? gPractice : chaos::get();
 			return (daily.mIsDoom && daily.mEscaping) ? escapezone::ZONE_ACT : (uint16)(((uint16)daily.mZone << 8) | daily.mAct);
 		}
 
+		void preparePractice(int act)
+		{
+			gPractice = chaos::makeDoomPractice(std::max(act, PRACTICE_RANDOM), (uint32)svcGetSystemTick());
+			gPractice.mEscaping = (act == PRACTICE_ESCAPE);
+			gPracticeNext = true;
+		}
+
+		void cancelPractice()  { gPracticeNext = false; }
+
 		void start(uint8 characters)
 		{
-			gToday = gStartingEscape ? gToday : chaos::get();		// The escape belongs to the day it all started, even if it's past midnight
+			gToday = gStartingEscape ? gToday : gPracticeNext ? gPractice : chaos::get();		// The escape belongs to the day it all started, even if it's past midnight
 			gCharacters = characters;
 			gToEscape = 0;
 			gEscaped = 0;
 			if (gToday.mIsDoom)
 				doom::start(gToday, gStartingEscape || gToday.mEscaping);
 			gStartingEscape = false;
+			gPracticeNext = false;
+			festival::start(gToday.mHoliday);
 			gRunning = true;
 			gNewTry = true;
 			gFrames = 0;
@@ -502,6 +535,7 @@ namespace n3ds
 			if (gRunning)
 				robotnikraid::clear();
 			doom::stop();
+			festival::stop();
 			if (gEmeraldsTaken)
 			{
 				// For the acts after this
@@ -611,7 +645,7 @@ namespace n3ds
 			if (gNewTry)
 				beginTry();
 
-			if (isHardcore())
+			if (hasRingRules())
 			{
 				updateEmeralds();
 				updateGiantRings();
@@ -634,6 +668,12 @@ namespace n3ds
 					setRings(std::max<int>(emulatorInterface.readMemory16(0xfffffe20), START_RINGS));
 				updateRingTimer(baseState);
 			}
+			if (festival::isRunning())
+			{
+				if (gFreshLife)
+					setRings(std::max<int>(emulatorInterface.readMemory16(0xfffffe20), HOLIDAY_START_RINGS));
+				festival::update(gBossFight || (int8)emulatorInterface.readMemory8(0xfffff7ca) != 0 || emulatorInterface.readMemory8(0xfffffe1e) == 0);		// player1.control_override, hud.dirty.timer
+			}
 			gFreshLife = false;
 
 			if (has(Modifier::ONE_HIT) && baseState == 0x04)		// base_state.HURT
@@ -651,6 +691,8 @@ namespace n3ds
 				robotnikraid::draw();
 			if (gRunning && doom::isRunning())
 				doom::draw();
+			if (gRunning)
+				festival::draw();
 		}
 
 		bool onActCompleted(uint8 zone, uint8 act)
@@ -662,7 +704,8 @@ namespace n3ds
 				// No reward yet: first the results, and then there's a way out to be found
 				if (gToEscape == 0)
 				{
-					chaos::reachEscape(gToday.mDate);
+					if (!gToday.mIsPractice)
+						chaos::reachEscape(gToday.mDate);
 					doom::onActCompleted();
 					gToEscape = 4 * 60;
 				}
@@ -673,7 +716,11 @@ namespace n3ds
 			if (rewarded)
 			{
 				// In A.I.R.'s own window for achievements
-				GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, gToday.mIsSuper ? "Super Chaos beaten" : "Chaos beaten",
+				if (gToday.isHoliday())
+					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, chaos::getGreeting(gToday.mHoliday),
+														   String(0, "+%u XP, five vouchers, three Chaos Emeralds and a Bonus Box! Enjoy the holiday.", (unsigned)gToday.getXp()).toStdString());
+				else
+					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, gToday.mIsSuper ? "Super Chaos beaten" : "Chaos beaten",
 													   String(0, "+%u XP, %s! Come back tomorrow for more.", (unsigned)gToday.getXp(), gToday.mIsSuper ? "three Robotnik vouchers and two Chaos Emeralds" : "a Robotnik voucher and a Chaos Emerald").toStdString());
 			}
 			gOfferFrames = OFFER_FRAMES;
@@ -687,7 +734,7 @@ namespace n3ds
 			const bool effects = inLevel && gFrames >= INTRO_FRAMES;		// So the messages can be read first
 			// The whole screen's effects stay on while the level fades out (game mode 0x8c)
 			const bool screenEffects = gRunning && playing && gFrames >= INTRO_FRAMES && (emu().readMemory8(0xfffff600) & 0x7f) == 0x0c && emu().readMemory8(0xffffee4e) == gToday.mZone;
-			uint32 tint = (screenEffects && has(Modifier::DISCO)) ? getDiscoTint() : 0xffffffff;
+			uint32 tint = (screenEffects && has(Modifier::DISCO)) ? getDiscoTint() : (screenEffects && gToday.mHoliday == chaos::Holiday::HALLOWEEN) ? getMoonlightTint() : 0xffffffff;
 			bool flipX = screenEffects && has(Modifier::MIRROR_WORLD);
 			bool flipY = screenEffects && has(Modifier::UPSIDE_DOWN);
 			if (inLevel && doom::isRunning())
@@ -728,6 +775,7 @@ namespace n3ds
 			if (inLevel)
 			{
 				Vec2i messagePosition(width / 2, 60);
+				festival::render(width, height, pictureTop, gFrames);
 				if (gWind != 0 && has(Modifier::WIND))
 					drawWind(width, height);
 

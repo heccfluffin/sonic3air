@@ -22,6 +22,10 @@ namespace n3ds
 	{
 		void start(uint8 characters);	// Today's challenge begins (the act gets loaded right after)
 		uint16 getStartZoneAct();		// The act to load for it
+		static const int PRACTICE_RANDOM = -1;
+		static const int PRACTICE_ESCAPE = -2;
+		void preparePractice(int act);	// Doom practice comes next instead of today's challenge: an act as in "chaos::getAct", a random one, or only the escape
+		void cancelPractice();
 		void stop();
 		bool isRunning();		// Until it's beaten, or the act is left
 

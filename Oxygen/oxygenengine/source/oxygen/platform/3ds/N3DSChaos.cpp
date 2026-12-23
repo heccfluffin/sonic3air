@@ -91,9 +91,55 @@ namespace n3ds
 				return draw(getDayNumber(date), SUPER_EVERY_DAYS, 0x5b9e12u) == 0;
 			}
 
+			uint32_t getDayBefore(uint32_t date)
+			{
+				const int year = (int)(date / 10000);
+				const int month = (int)(date / 100 % 100);
+				if (date % 100 > 1)
+					return date - 1;
+				if (month == 1)
+					return (uint32_t)((year - 1) * 10000 + 1231);
+				static const uint8_t LENGTHS[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+				const int length = LENGTHS[month - 2] + ((month == 3 && (year % 4) == 0) ? 1 : 0);
+				return (uint32_t)(year * 10000 + (month - 1) * 100 + length);
+			}
+
 			bool isDoomDay(uint32_t date)
 			{
-				return draw(getDayNumber(date), DOOM_EVERY_DAYS, 0xd00a15u) == 0;
+				// Not on holidays: then it comes right after them
+				if (getHoliday(date) != Holiday::NONE)
+					return false;
+				while (true)
+				{
+					if (draw(getDayNumber(date), DOOM_EVERY_DAYS, 0xd00a15u) == 0)
+						return true;
+					date = getDayBefore(date);
+					if (getHoliday(date) == Holiday::NONE)
+						return false;
+				}
+			}
+
+			void chooseHoliday(int day)
+			{
+				// The holiday's own modifier, and two others that suit it, in a fitting place
+				struct Festival { uint8_t mZone, mAct;  Modifier mOthers[2]; };
+				static const Festival FESTIVALS[(int)Holiday::_NUM][2] =
+				{
+					{ { 0, 1, { Modifier::ICE, Modifier::DISCO } },				{ 0, 1, { Modifier::ICE, Modifier::DISCO } } },					// (none)
+					{ { 5, 0, { Modifier::ICE, Modifier::HICCUPS } },			{ 5, 1, { Modifier::ICE, Modifier::MOON_GRAVITY } } },			// Christmas: IceCap
+					{ { 3, 0, { Modifier::TURBO, Modifier::DISCO } },			{ 3, 1, { Modifier::DISCO, Modifier::MIRROR_CONTROLS } } },		// New Year: Carnival Night. The morning after is a bit confusing
+					{ { 2, 0, { Modifier::MOON_GRAVITY, Modifier::UPSIDE_DOWN } }, { 2, 0, { Modifier::MOON_GRAVITY, Modifier::UPSIDE_DOWN } } },	// Valentine's Day: head over heels
+					{ { 7, 0, { Modifier::MOON_GRAVITY, Modifier::HICCUPS } },	{ 0, 1, { Modifier::HICCUPS, Modifier::TURBO } } },				// Easter: hopping like a bunny
+					{ { 1, 1, { Modifier::TURBO, Modifier::HICCUPS } },			{ 1, 1, { Modifier::TURBO, Modifier::HICCUPS } } },				// Sonic's birthday (that's from the chili)
+					{ { 7, 1, { Modifier::SHADOW, Modifier::MOON_GRAVITY } },		{ 7, 1, { Modifier::SHADOW, Modifier::MOON_GRAVITY } } }			// Halloween: Mushroom Hill in autumn colors, by moonlight
+				};
+				const Festival& festival = FESTIVALS[(int)gDaily.mHoliday][day & 1];
+				gDaily.mZone = festival.mZone;
+				gDaily.mAct = festival.mAct;
+				gDaily.mModifiers[0] = (Modifier)(FIRST_HOLIDAY + (int)gDaily.mHoliday - 1);
+				gDaily.mModifiers[1] = festival.mOthers[0];
+				gDaily.mModifiers[2] = festival.mOthers[1];
+				gDaily.mNumModifiers = 3;
 			}
 
 			void chooseDoom(int day)
@@ -118,14 +164,21 @@ namespace n3ds
 				gDaily.mDate = date;
 				gDaily.mZone = ACTS[act][0];
 				gDaily.mAct = ACTS[act][1];
+				int holidayDay = 0;
+				gDaily.mHoliday = getHoliday(date, &holidayDay);
 				gDaily.mIsDoom = isDoomDay(date);
-				gDaily.mIsSuper = isSuperDay(date) && !gDaily.mIsDoom;
+				gDaily.mIsSuper = isSuperDay(date) && !gDaily.mIsDoom && !gDaily.isHoliday();
 				gDaily.mTries = 0;
 				gDaily.mBeaten = false;
 				gDaily.mEscaping = false;
 				if (gDaily.mIsDoom)
 				{
 					chooseDoom(day);
+					return;
+				}
+				if (gDaily.isHoliday())
+				{
+					chooseHoliday(holidayDay);
 					return;
 				}
 				gDaily.mNumModifiers = 0;
@@ -236,15 +289,100 @@ namespace n3ds
 			}
 			++gDaily.mTotalBeaten;
 			Daily that;
+			that.mHoliday = getHoliday(date);
 			that.mIsDoom = isDoomDay(date);
 			that.mIsSuper = isSuperDay(date);		// Doom comes first
 			challenges::addXp(that.getXp());
 			journal::addVouchers(that.getVouchers());
 			gDaily.mEmeralds += that.getEmeralds();
+			if (that.isHoliday())
+				journal::addBonusBox();
 			n3ds::notificationlight::pulse(n3ds::notificationlight::Color::RED);
 			save();
 			RMX_LOG_INFO("Chaos Challenge: beaten, " << gDaily.mTotalBeaten << " in total, " << gDaily.mStreak << " in a row");
 			return true;
+		}
+
+		int getNumActs()  { return NUM_ACTS; }
+
+		void getAct(int index, uint8_t& zone, uint8_t& act)
+		{
+			index = std::max(0, std::min(index, NUM_ACTS - 1));
+			zone = ACTS[index][0];
+			act = ACTS[index][1];
+		}
+
+		Daily makeDoomPractice(int act, uint32_t random)
+		{
+			Daily practice;
+			practice.mDate = today();
+			practice.mIsDoom = true;
+			practice.mIsPractice = true;
+			getAct((act >= 0) ? act : (int)(random % (uint32_t)NUM_ACTS), practice.mZone, practice.mAct);
+			random /= (uint32_t)NUM_ACTS;
+
+			// As on a real Doom day: Mecha Sonic, the twins, and all but two of the others
+			const int others = NUM_DOOM_KINDS - 2;
+			const int first = (int)(random % (uint32_t)others);
+			const int second = (first + 1 + (int)(random / (uint32_t)others % (uint32_t)(others - 1))) % others;
+			practice.mNumModifiers = 0;
+			for (int k = 0; k < NUM_DOOM_KINDS; ++k)
+			{
+				if (k != first + 2 && k != second + 2)
+					practice.mModifiers[practice.mNumModifiers++] = (Modifier)(FIRST_DOOM + k);
+			}
+			return practice;
+		}
+
+		Holiday getHoliday(uint32_t date, int* outDay)
+		{
+			if (nullptr != outDay)
+				*outDay = 0;
+			struct Fixed { uint16_t mDay;  Holiday mHoliday;  int mNumber; };
+			static const Fixed FIXED[] =
+			{
+				{ 1224, Holiday::CHRISTMAS, 0 }, { 1225, Holiday::CHRISTMAS, 1 }, { 1231, Holiday::NEW_YEAR, 0 }, { 101, Holiday::NEW_YEAR, 1 },
+				{ 214, Holiday::VALENTINE, 0 }, { 623, Holiday::BIRTHDAY, 0 }, { 1031, Holiday::HALLOWEEN, 0 }
+			};
+			for (const Fixed& fixed : FIXED)
+			{
+				if (date % 10000 == fixed.mDay)
+				{
+					if (nullptr != outDay)
+						*outDay = fixed.mNumber;
+					return fixed.mHoliday;
+				}
+			}
+
+			// Easter Sunday (the usual calculation for the Gregorian calendar), and the Monday after it
+			const int year = (int)(date / 10000);
+			const int a = year % 19;
+			const int b = year / 100;
+			const int c = year % 100;
+			const int h = (19 * a + b - b / 4 - (b - (b + 8) / 25 + 1) / 3 + 15) % 30;
+			const int l = (32 + 2 * (b % 4) + 2 * (c / 4) - h - c % 4) % 7;
+			const int m = (a + 11 * h + 22 * l) / 451;
+			const uint32_t easter = (uint32_t)(year * 10000 + (h + l - 7 * m + 114) / 31 * 100 + (h + l - 7 * m + 114) % 31 + 1);
+			const int days = getDayNumber(date) - getDayNumber(easter);
+			if (days != 0 && days != 1)
+				return Holiday::NONE;
+			if (nullptr != outDay)
+				*outDay = days;
+			return Holiday::EASTER;
+		}
+
+		const char* getGreeting(Holiday holiday)
+		{
+			switch (holiday)
+			{
+				case Holiday::CHRISTMAS:	return "Merry Christmas";
+				case Holiday::NEW_YEAR:		return "Happy New Year";
+				case Holiday::VALENTINE:	return "Lovely Chaos";
+				case Holiday::EASTER:		return "Happy Easter";
+				case Holiday::BIRTHDAY:		return "Sonic's Birthday";
+				case Holiday::HALLOWEEN:	return "Happy Halloween";
+				default:					return "";
+			}
 		}
 
 		bool takeEmeraldSet()
@@ -299,6 +437,12 @@ namespace n3ds
 				case Modifier::QUAKES:			return "Earthquakes";
 				case Modifier::GLITCH:			return "Broken Reality";
 				case Modifier::RING_TAX:		return "Ring Tax";
+				case Modifier::SANTA:			return "Santa Robotnik";
+				case Modifier::FIREWORKS:		return "Fireworks";
+				case Modifier::HEARTS:			return "Heart Rain";
+				case Modifier::EGG_HUNT:		return "Egg Hunt";
+				case Modifier::BIRTHDAY:		return "Chili Party";
+				case Modifier::TRICK_OR_TREAT:	return "Trick or Treat";
 				default:						return "";
 			}
 		}
@@ -330,6 +474,12 @@ namespace n3ds
 				case Modifier::QUAKES:			return "Rumbling? Jump!";
 				case Modifier::GLITCH:			return "Up is down. For a while";
 				case Modifier::RING_TAX:		return "Robotnik takes your rings. Hit him!";
+				case Modifier::SANTA:			return "Presents! And coal. Mind the coal";
+				case Modifier::FIREWORKS:		return "Ride the rockets, dodge the sparks";
+				case Modifier::HEARTS:			return "Catch hearts, not the broken ones";
+				case Modifier::EGG_HUNT:		return "Catch them before they roll away";
+				case Modifier::BIRTHDAY:		return "Chili dogs for all! The cakes tick...";
+				case Modifier::TRICK_OR_TREAT:	return "Smash pumpkins! Not all have candy";
 				default:						return "";
 			}
 		}
