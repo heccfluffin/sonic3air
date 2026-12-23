@@ -451,6 +451,18 @@ namespace n3ds
 				}
 			}
 
+			void increaseXp(uint32_t xp)
+			{
+				const int levelBefore = getLevel(gData.mXp);
+				gData.mXp += xp;
+				const int levelsGained = getLevel(gData.mXp) - levelBefore;
+				if (levelsGained > 0)
+				{
+					n3ds::journal::addVouchers(levelsGained);		// A Robotnik voucher for every medal level
+					gLevelUpNotice = true;
+				}
+			}
+
 			void beat(int index)
 			{
 				Challenge& challenge = gData.mChallenges[index];
@@ -459,8 +471,7 @@ namespace n3ds
 				challenge.mDone = true;
 				if (gData.mPinned == index)
 					gData.mPinned = -1;
-				const int levelBefore = getLevel(gData.mXp);
-				gData.mXp += (uint32_t)getXpFor(index);
+				increaseXp((uint32_t)getXpFor(index));
 				++gData.mBeaten;
 				bool allDone = true;
 				for (int other = 0; other < gData.mCount; ++other)
@@ -468,12 +479,6 @@ namespace n3ds
 				if (allDone)
 					++gData.mPerfectDays;
 
-				const int levelsGained = getLevel(gData.mXp) - levelBefore;
-				if (levelsGained > 0)
-				{
-					n3ds::journal::addVouchers(levelsGained);		// A Robotnik voucher for every medal level
-					gLevelUpNotice = true;
-				}
 				gBeatenNotice = index;
 				n3ds::notificationlight::pulse(n3ds::notificationlight::Color::RED);
 				RMX_LOG_INFO("Daily challenge beaten: " << describe(challenge) << " (medal level " << getLevel(gData.mXp) << ", " << gData.mXp << " XP)");
@@ -550,6 +555,13 @@ namespace n3ds
 		{
 			load();
 			return gAmbushesSurvived;
+		}
+
+		void addXp(uint32_t xp)
+		{
+			load();
+			increaseXp(xp);
+			save();
 		}
 
 		void setAvailableMovesProvider(uint32_t (*provider)())

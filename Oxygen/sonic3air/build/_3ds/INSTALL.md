@@ -235,6 +235,13 @@ themselves, and each gets a copy of the other's postcard with their name on it (
 the album after your own and don't change how many you've collected from stamp cards. You can swap with the same person
 once a day, like StreetPass. (Real StreetPass isn't supported: homebrew can't safely set up its own StreetPass box yet.)
 
+**Swap Ghosts** (in Time Attack) works the same way: you and a friend nearby both pick an act and a character you have a
+time for, choose Swap Ghosts and press A. Each of you gets the other's best run there (the two don't have to be the same
+act), and the menu jumps to it. From then on your friend runs along as a blue ghost with their name above it whenever you
+play that act with that character, and the results tell you whether you beat them. Friends' times are listed below yours
+and never take one of your five places. Each act and character keeps the ghosts of the last three friends, each one's
+fastest. They're off if you've switched ghosts off in the options.
+
 The **Challenge** tab has **Doctor Robotnik's Daily Challenge**: three new challenges every day (easy, medium and hard),
 in zones you've already reached. They count in a normal game and in Act Select.
 
@@ -259,6 +266,12 @@ in zones you've already reached. They count in a normal game and in Act Select.
   every 5 levels, changing color every three).
 - **Extra challenges:** at level 10 an **Expert** challenge (40 XP) joins the daily ones, and at level 20
   **Robotnik's Special** (50 XP). In Robotnik's Special, your shadow starts 2 seconds behind and his touch is the end.
+- **Team Challenge** (optional): three big goals for you and a friend, just for today, like 150 badniks or 8,000 of
+  Sonic's steps. Both of you press A on it at about the same time to team up over local wireless (no Internet needed),
+  then each plays on their own, in a normal game or Act Select: what you both do counts together. Meet there again to
+  share your progress. Each of you has to do at least a quarter of a goal. A goal gives both of you 50 XP and a voucher,
+  and all three another 50 XP and a **bonus box**. You can be in one team a day; at midnight it's over, reached or not,
+  so meet before that. Both consoles need the right date.
 - **Pinning:** press A on a challenge to pin it. It then shows on the main menu (bottom left) with your progress, until
   it's beaten. The notification light glows red when you beat one.
 - **New Challenge:** don't fancy one? Pick it with Left / Right on "New Challenge" and swap it for a different kind of
@@ -286,7 +299,7 @@ Two surprises can also turn up while you play. Both are set on the Challenge tab
     boss (1000 points), and his Egg Robos retreat. Hitting him mid-lunge only bounces you off. While he's around, he calls
     in more Egg Robos; after 40 seconds he gives up and jumps off. Once beaten, he stays away for the rest of the act.
 
-Saved in `savedata/3ds_challenges.txt`.
+Saved in `savedata/3ds_challenges.txt` (the Team Challenge in `savedata/3ds_team.txt`).
 
 **Screenshots:** press L and R together to save the top screen as a PNG in `sdmc:/3ds/sonic3air/screenshots/`.
 

@@ -60,11 +60,13 @@ Spend the **Play Coins** you earn by walking with your 3DS:
 - A **stamp card** for each day you play. Every full card brings a **postcard** from your own ROM
   (71 to collect: zones, bosses and some funny ones), a medal on the bottom screen, a voucher and a bonus box.
 - **Swap Postcards** with a friend nearby over local wireless: no Internet needed.
+- **Swap Ghosts** in Time Attack the same way, and race your friend's best run.
 - **Stats:** play time, Sonic's steps, Play Coins spent and more, on one page.
 
 ### Doctor Robotnik's Daily Challenge
 - Three new challenges every day (Expert and Robotnik's Special join as your **Robotnik medal** levels up),
   from ring hunts and time trials to outrunning your own shadow.
+- **Team Challenge:** three big goals a day for you and a friend nearby, with big rewards.
 - Pin one to the main menu to track it; beaten ones give XP and medal levels give vouchers.
 - Optional surprises: a **Shadow Ambush**, and **Egg Robo patrols** with **Red Eye** keeping watch and
   **Mecha Sonic** leading the squad. Both are set on the Challenge tab (patrols are off by default).
@@ -77,7 +79,7 @@ Spend the **Play Coins** you earn by walking with your 3DS:
 - **New 3DS only.** It won't run on the Old 3DS / 2DS.
 - **Speed differs between zones.** Rendering is mostly done on the CPU, and performance work is ongoing.
 - **Some mods can't work on the 3DS:** custom shaders, and very big images or music, don't fit its memory.
-- **Swap Postcards** has only been tested between emulated consoles so far. Please report how it goes on real ones!
+- **Swap Postcards, Swap Ghosts and the Team Challenge** have only been tested between emulated consoles so far. Please report how it goes on real ones!
 - **StreetPass isn't supported.** Homebrew can't safely set up its own StreetPass box.
 
 

@@ -34,6 +34,16 @@ public:
 
 	inline void setMaxGhosts(int maxGhosts)  { mMaxGhosts = maxGhosts; }
 
+#if defined(PLATFORM_3DS)
+	// Ghosts of friends (swapped by local wireless): shown with their names, but never ranked among the player's own times
+	struct FriendResult
+	{
+		std::string mName;
+		int mHundreds = 0;
+	};
+	std::vector<FriendResult> getFriendResults() const;
+#endif
+
 private:
 	struct Frame
 	{
@@ -66,11 +76,13 @@ private:
 		bool   mVisible = true;
 		size_t mIndex = 0;			// Only valid during playback
 		std::vector<Frame> mFrames;
+		std::string mFriendName;	// Empty for the player's own recordings
 	};
 
 private:
 	void updateRecording(Recording& recording, uint16 frameNumber);
 	void updatePlayback(const Recording& recording, uint16 frameNumber);
+	bool loadPlayback(Recording& recording, const std::wstring& filename);
 
 	bool serializeRecording(VectorBinarySerializer& serializer, Recording& recording);
 
@@ -91,4 +103,5 @@ private:
 
 	Recording mCurrentRecording;
 	std::vector<Recording> mCurrentPlaybacks;
+	std::vector<Recording> mFriendPlaybacks;
 };

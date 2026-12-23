@@ -1,6 +1,6 @@
 #!/bin/bash
 # Sets up the 3DS emulator test environment on a fresh Linux (Ubuntu) machine: RetroArch, the Azahar 3DS emulator as a
-# libretro core (pinned, with the PC sampling profiler patch), makerom, the A.I.R. game data and a virtual SD card.
+# libretro core (pinned, with the PC sampling profiler patch and the one for local wireless between two of them), makerom, the A.I.R. game data and a virtual SD card.
 # Takes about half an hour, mostly building Azahar. Running it again skips what's there already.
 #
 # Usage: setup.sh [path to Sonic_Knuckles_wSonic3.bin] [path to dspfirm.cdc]
@@ -24,7 +24,7 @@ if [ ! -f "$EMU_DIR/azahar/build-libretro/bin/Release/azahar_libretro.so" ]; the
 		git -C "$EMU_DIR/azahar" remote add origin https://github.com/azahar-emu/azahar.git
 		git -C "$EMU_DIR/azahar" fetch -q --depth 1 origin "$AZAHAR_COMMIT"
 		git -C "$EMU_DIR/azahar" checkout -q FETCH_HEAD
-		git -C "$EMU_DIR/azahar" apply "$EMUTEST_DIR/azahar-pc-sampler.patch"
+		git -C "$EMU_DIR/azahar" apply "$EMUTEST_DIR/azahar-pc-sampler.patch" "$EMUTEST_DIR/azahar-room.patch"
 	fi
 	git -C "$EMU_DIR/azahar" submodule update --init --recursive --depth 1 -j 8
 	cmake -S "$EMU_DIR/azahar" -B "$EMU_DIR/azahar/build-libretro" -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_LIBRETRO=ON -DENABLE_QT=OFF \

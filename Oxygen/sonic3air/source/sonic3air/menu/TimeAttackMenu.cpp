@@ -22,6 +22,14 @@
 #include "oxygen/application/input/InputManager.h"
 #include "oxygen/simulation/Simulation.h"
 
+#if defined(PLATFORM_3DS)
+	#include "sonic3air/data/N3DSFriendGhosts.h"
+	#include "sonic3air/menu/N3DSNearbyOverlay.h"
+	#include "oxygen/platform/3ds/N3DSJournal.h"
+	#include "oxygen/platform/3ds/N3DSNearby.h"
+	#include "oxygen/platform/3ds/N3DSProfile.h"
+#endif
+
 
 namespace
 {
@@ -41,7 +49,7 @@ TimeAttackMenu::TimeAttackMenu(MenuBackground& menuBackground) :
 {
 	// Build up menu structure
 	{
-		mMenuEntries.reserve(4);
+		mMenuEntries.reserve(5);
 
 		mZoneEntry = &mMenuEntries.addEntry();
 		mActEntry = &mMenuEntries.addEntry();
@@ -72,6 +80,9 @@ TimeAttackMenu::TimeAttackMenu(MenuBackground& menuBackground) :
 		mCharacterEntry->addOption("Tails",    (uint32)CharacterOption::TAILS);
 		mCharacterEntry->addOption("Knuckles", (uint32)CharacterOption::KNUCKLES);
 
+	#if defined(PLATFORM_3DS)
+		mMenuEntries.addEntry("Swap Ghosts", 0x20);
+	#endif
 		mMenuEntries.addEntry("Back", 0x10);
 	}
 
@@ -153,6 +164,14 @@ void TimeAttackMenu::update(float timeElapsed)
 {
 	GameMenuBase::update(timeElapsed);
 
+#if defined(PLATFORM_3DS)
+	if (mGhostSwapActive)
+	{
+		const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
+		updateGhostSwap(keys.Start.justPressed() || keys.A.justPressed() || keys.X.justPressed(), keys.Back.justPressed() || keys.B.justPressed());
+	}
+	else
+#endif
 	// Don't react to input during transitions
 	if (mState == State::SHOW)
 	{
@@ -187,6 +206,12 @@ void TimeAttackMenu::update(float timeElapsed)
 				{
 					backToMainMenu();
 				}
+			#if defined(PLATFORM_3DS)
+				else if (selectedData == 0x20)
+				{
+					startGhostSwap();
+				}
+			#endif
 				else
 				{
 					triggerStartGame();
@@ -229,6 +254,16 @@ void TimeAttackMenu::update(float timeElapsed)
 				mBestTimes.emplace_back(TimeAttackData::getTimeString(entry.mTime, 1));
 			}
 		}
+
+	#if defined(PLATFORM_3DS)
+		mFriendTimes.clear();
+		const std::wstring directory = TimeAttackData::getSavePath(mBestTimesForZoneAct, mBestTimesForCharacters);
+		if (!directory.empty())
+		{
+			for (const n3ds::friendghosts::Entry& entry : n3ds::friendghosts::getEntries(directory))
+				mFriendTimes.emplace_back(entry.mName, TimeAttackData::getTimeString(entry.mTime, 1));
+		}
+	#endif
 	}
 
 	if (mState == State::APPEAR)
@@ -269,7 +304,11 @@ void TimeAttackMenu::render()
 	drawer.printText(global::mSonicFontC, Recti(anchorX, 4, 0, 18), "TIME ATTACK", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 
 	// Menu entries
+#if defined(PLATFORM_3DS)
+	const int positionY[] = { 116, 138, 160, 182, 208 };
+#else
 	const int positionY[] = { 116, 138, 160, 198 };
+#endif
 	for (size_t line = 0; line < mMenuEntries.size(); ++line)
 	{
 		const auto& entry = mMenuEntries[line];
@@ -303,14 +342,30 @@ void TimeAttackMenu::render()
 		drawer.printText(global::mOxyfontRegular, Recti(px - 160, py, 200, 10), text, 5, color);
 	}
 
+#if defined(PLATFORM_3DS)
+	const int timesY = 112, timesHeight = 14;		// Closer together, for the friends' times below
+#else
+	const int timesY = 118, timesHeight = 18;
+#endif
 	for (int i = 0; i < 5; ++i)
 	{
-		Recti rect(anchorX + 90, 118 + i * 18, 80, 18);
+		Recti rect(anchorX + 90, timesY + i * timesHeight, 80, 18);
 		if (i < (int)mBestTimes.size())
 			drawer.printText(global::mOxyfontRegular, rect, mBestTimes[i], 5, Color(1.0f, 1.0f, 1.0f, alpha));
 		else
 			drawer.printText(global::mOxyfontRegular, rect, "-' --\" --", 5, Color(0.9f, 0.9f, 0.9f, alpha));
 	}
+
+#if defined(PLATFORM_3DS)
+	// Friends' ghosts for this act and character, to race against
+	for (int i = 0; i < (int)mFriendTimes.size(); ++i)
+	{
+		const Color color(0.6f, 0.9f, 1.0f, alpha);
+		drawer.printText(global::mOxyfontTiny, Recti(anchorX + 90, 188 + i * 11, 80, 10), mFriendTimes[i].first + "  " + mFriendTimes[i].second, 5, color);
+	}
+	if (mGhostSwapActive)
+		renderGhostSwap();
+#endif
 
 	drawer.performRendering();
 }
@@ -340,3 +395,117 @@ void TimeAttackMenu::backToMainMenu()
 	mMenuBackground->openMainMenu();
 	mState = State::FADE_TO_MENU;
 }
+
+#if defined(PLATFORM_3DS)
+void TimeAttackMenu::startGhostSwap()
+{
+	// The best run in the act and with the character selected goes to the friend; what comes back may be from any act
+	const n3ds::ghostswap::Ghost ghost = n3ds::friendghosts::getOwnGhost((uint16)mActEntry->selected().mValue, (uint8)mCharacterEntry->selected().mValue, n3ds::profile::getNickname());
+	mGhostSwapSentOwn = !ghost.mRecording.empty();
+
+	n3ds::nearby::Request request;
+	request.mKind = n3ds::nearby::Kind::GHOST;
+	request.mMyId = n3ds::journal::getSwapId();
+	request.mMyName = n3ds::profile::getNickname();
+	request.mBlob = n3ds::ghostswap::encode(ghost);
+	n3ds::nearby::start(request);
+
+	playMenuSound(0x63);
+	mGhostSwapActive = true;
+	mGhostSwapHandled = false;
+	n3dsoverlay::begin();
+}
+
+void TimeAttackMenu::updateGhostSwap(bool accept, bool back)
+{
+	const n3ds::nearby::Status status = n3ds::nearby::getStatus();
+	if (status.mPhase != n3ds::nearby::Phase::DONE && back)
+	{
+		n3ds::nearby::stop();
+		playMenuSound(0xad);
+		mGhostSwapActive = false;
+		return;
+	}
+	if (!mGhostSwapHandled)
+	{
+		const bool showResult = n3dsoverlay::update(status) || (status.mPhase == n3ds::nearby::Phase::DONE && (accept || back));		// A or B skips the rest of the animation
+		if (n3dsoverlay::takeFoundNotice())
+			playMenuSound(0x33);		// Ring
+		if (!showResult)
+			return;
+		accept = back = false;
+
+		mGhostSwapHandled = true;
+		mGhostSwapSuccess = false;
+		mGhostSwapHeadline.clear();
+		mGhostSwapText = status.mMessage;
+		if (status.mSuccess)
+		{
+			n3ds::ghostswap::Ghost ghost;
+			if (!n3ds::ghostswap::decode(n3ds::nearby::getReceived(), ghost))
+			{
+				mGhostSwapText = "What came in isn't a ghost this version understands. Do you both have the same version of the game?";
+			}
+			else if (ghost.mRecording.empty())
+			{
+				mGhostSwapHeadline = "Swapped with " + ghost.mPlayerName + "!";
+				mGhostSwapText = ghost.mPlayerName + " has no time to share for the act and character chosen there" + (mGhostSwapSentOwn ? ", but got your ghost." : ", and neither do you here. Set one first!");
+			}
+			else
+			{
+				const n3ds::friendghosts::AddResult result = n3ds::friendghosts::addGhost(status.mPartnerId, ghost);
+				if (result == n3ds::friendghosts::AddResult::FAILED)
+				{
+					mGhostSwapText = ghost.mPlayerName + "'s ghost couldn't be saved.";
+				}
+				else
+				{
+					// Show it in the menu: its act and character get selected
+					mGhostSwapSuccess = true;
+					mActEntry->setSelectedIndexByValue(ghost.mZoneAndAct);
+					mZoneEntry->setSelectedIndexByValue(ghost.mZoneAndAct & 0xff00);
+					mPreferredAct = ghost.mZoneAndAct % 2;
+					const GameMenuEntry::Option* option = mCharacterEntry->getOptionByValue(ghost.mCategory);
+					const bool selectable = (nullptr != option && option->mVisible);
+					if (selectable)
+						mCharacterEntry->setSelectedIndexByValue(ghost.mCategory);
+					mBestTimesForZoneAct = 0xffff;		// Read again
+
+					const SharedDatabase::Zone* zone = SharedDatabase::getZoneByInternalIndex(ghost.mZoneAndAct >> 8);
+					std::string act = zone->mDisplayName;
+					if (zone->mActsTimeAttack > 1)
+						act += (ghost.mZoneAndAct & 1) ? " Act 2" : " Act 1";
+					const std::string character = (ghost.mCategory == 0x10) ? "Sonic" : (ghost.mCategory == 0x11) ? "Sonic - Max Control" : (ghost.mCategory == 0x20) ? "Tails" : "Knuckles";
+					mGhostSwapHeadline = "You got " + ghost.mPlayerName + "'s ghost!";
+					mGhostSwapText = act + " with " + character + ", in " + TimeAttackData::getTimeString(ghost.mFrames, 1) + ". ";
+					if (result == n3ds::friendghosts::AddResult::FASTER_ONE_KEPT)
+						mGhostSwapText = act + " with " + character + " - but the one you have from " + ghost.mPlayerName + " is at least as fast, so that one stays. ";
+					else if (!selectable)
+						mGhostSwapText += "You need to unlock Max Control to race it. ";
+					else
+						mGhostSwapText += "Race it whenever you play this act in Time Attack. ";
+					if (!mGhostSwapSentOwn)
+						mGhostSwapText += "You had no time to share this time.";
+				}
+			}
+		}
+		playMenuSound(mGhostSwapSuccess ? 0xb8 : 0xad);
+	}
+	if (accept || back)
+	{
+		playMenuSound(0xad);
+		mGhostSwapActive = false;
+	}
+}
+
+void TimeAttackMenu::renderGhostSwap()
+{
+	Drawer& drawer = EngineMain::instance().getDrawer();
+	const n3ds::nearby::Status status = n3ds::nearby::getStatus();
+	n3dsoverlay::drawBox(drawer, "SWAP GHOSTS", 1.0f);
+	if (!mGhostSwapHandled)
+		n3dsoverlay::drawSearching(drawer, status, mGhostSwapSentOwn ? "Both of you: Time Attack, Swap Ghosts, A." : "You have no time here to share, but can still get one.", 1.0f);
+	else
+		n3dsoverlay::drawResult(drawer, mGhostSwapHeadline, mGhostSwapText, mGhostSwapSuccess, 1.0f);
+}
+#endif

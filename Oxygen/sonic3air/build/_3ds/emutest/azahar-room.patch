@@ -1,0 +1,53 @@
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+index ccf6f59..bc4bcdd 100644
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -50,6 +50,11 @@
+ #include "core/hle/kernel/process.h"
+ #include "core/loader/loader.h"
+ #include "core/memory.h"
++#include <cstdlib>
++#include "network/network.h"
++#include "network/room.h"
++#include "network/room_member.h"
++#include "network/verify_user.h"
+ 
+ #ifdef HAVE_LIBRETRO_VFS
+ #include <streams/file_stream_transforms.h>
+@@ -507,11 +512,36 @@ void retro_reset() {
+     emu_instance->first_run_loop = true;
+ }
+ 
++// LOCAL PATCH: local wireless between two emulators on this machine. AZAHAR_ROOM_NICK joins a room at 127.0.0.1:24872 under that
++// name, AZAHAR_ROOM_HOST=1 opens it first.
++static void JoinTestRoom() {
++    const char* nick = std::getenv("AZAHAR_ROOM_NICK");
++    static bool s_done = false;
++    if (!nick || !*nick || s_done)
++        return;
++    s_done = true;
++    constexpr u16 port = 24872;
++    Network::Init();
++    if (std::getenv("AZAHAR_ROOM_HOST")) {
++        if (auto room = Network::GetRoom().lock()) {
++            const bool ok = room->Create("uds-test", "", "", port, "", 4, nick, "", 0,
++                                         std::make_unique<Network::VerifyUser::NullBackend>());
++            LOG_INFO(Frontend, "Test room created: {}", ok);
++        }
++    }
++    if (auto member = Network::GetRoomMember().lock()) {
++        member->Join(nick, std::string("console-") + nick, "127.0.0.1", port, 0,
++                     Network::NoPreferredMac, "");
++        LOG_INFO(Frontend, "Joining the test room as {}", nick);
++    }
++}
++
+ /**
+  * libretro callback; Called when a game is to be loaded.
+  */
+ bool retro_load_game(const struct retro_game_info* info) {
+     LOG_INFO(Frontend, "Starting Azahar RetroArch game...");
++    JoinTestRoom();
+ 
+ #if CITRA_ARCH(x86_64) && CITRA_HAS_SSE42
+     if (!Common::GetCPUCaps().sse4_2) {

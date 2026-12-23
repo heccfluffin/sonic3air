@@ -165,6 +165,7 @@ namespace n3ds
 		int getXpFor(int index);		// 10, 20, 30, 40 or 50
 		const char* getSlotName(int index);		// "Easy" to "Robotnik's Special"
 		int getSlotsForLevel(int level);
+		void addXp(uint32_t xp);		// From elsewhere (like the Team Challenge); a level gives a voucher as usual
 		// Medal levels: the first takes 50 XP, each one after it 10 more, up to 150 (a perfect first day already brings level 2).
 		// Each level gives a voucher.
 		int getLevel(uint32_t xp);					// 1 and up

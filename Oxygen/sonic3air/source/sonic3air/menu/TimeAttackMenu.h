@@ -45,6 +45,13 @@ private:
 	void startGame();
 	void backToMainMenu();
 
+#if defined(PLATFORM_3DS)
+	// Swapping ghosts with a friend nearby, by local wireless
+	void startGhostSwap();
+	void updateGhostSwap(bool accept, bool back);
+	void renderGhostSwap();
+#endif
+
 private:
 	MenuBackground* mMenuBackground = nullptr;
 
@@ -59,4 +66,14 @@ private:
 	std::vector<std::string> mBestTimes;
 	uint8 mBestTimesForCharacters = 0xff;
 	uint16 mBestTimesForZoneAct = 0xffff;
+
+#if defined(PLATFORM_3DS)
+	std::vector<std::pair<std::string, std::string>> mFriendTimes;	// Names and times of the friends' ghosts for this act and character
+	bool mGhostSwapActive = false;
+	bool mGhostSwapHandled = false;		// The result was looked at, and the friend's ghost saved
+	bool mGhostSwapSuccess = false;
+	bool mGhostSwapSentOwn = false;		// There was a run to share
+	std::string mGhostSwapHeadline;
+	std::string mGhostSwapText;
+#endif
 };

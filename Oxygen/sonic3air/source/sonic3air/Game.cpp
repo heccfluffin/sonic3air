@@ -34,6 +34,7 @@
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSBenchmark.h"
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
+#include "oxygen/platform/3ds/N3DSTeam.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
 	#include "oxygen/platform/3ds/N3DSShop.h"
 	#include "sonic3air/data/N3DSAmbush.h"
@@ -1096,7 +1097,8 @@ void Game::onZoneActCompleted(uint16 zoneAndAct)
 		result.mCharacters = (uint8)emulatorInterface.readMemory16(0xffffff08);		// global.characters
 		result.mShadowTouched = mChallengeShadowTouched;
 		result.mGhostsWoken = mChallengeGhostsWoken;
-		if (n3ds::challenges::onActCompleted(result))
+		const bool goalReached = n3ds::team::onActCompleted(result);
+		if (n3ds::challenges::onActCompleted(result) || goalReached)
 			AudioOut::instance().playAudioDirect(0x68, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
 	}
 
@@ -1385,7 +1387,8 @@ void Game::updateLevelTracking()
 		frame.mMovesUsed[k] = movesUsed[k];
 	frame.mSuper = (emulatorInterface.readMemory8(0xfffffe19) != 0 || emulatorInterface.readMemory8(0xfffff667) != 0);		// super.active, super.active.tails
 	frame.mEmeralds = std::max(emulatorInterface.readMemory8(0xffffffb0), emulatorInterface.readMemory8(0xffffffb1));	// global.chaos_emeralds, global.super_emeralds
-	if (n3ds::challenges::onFrame(frame))
+	const bool goalReached = n3ds::team::onFrame(frame);
+	if (n3ds::challenges::onFrame(frame) || goalReached)
 		AudioOut::instance().playAudioDirect(0x68, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
 }
 

@@ -49,6 +49,7 @@ private:
 		POSTCARD,		// Looking at a postcard of the journal, big
 		STATS,			// The journal's numbers, all on one page
 		SWAP,			// Swapping postcards with a friend nearby, by local wireless
+		TEAM,			// Meeting the partner for the Team Challenge, by local wireless
 		WHATSNEW,		// What's New: what changed in each build
 		FADE_TO_MENU
 	};
@@ -87,6 +88,9 @@ private:
 	void renderPostcard(float alpha);
 	void updateSwap(bool accept, bool back);
 	void renderSwap(float alpha);
+	void startTeamMeeting();
+	void updateTeamMeeting(bool accept, bool back);
+	void renderTeamMeeting(float alpha);
 	void renderStats(float alpha);
 	void openWhatsNew();
 	void renderWhatsNew(float alpha);
@@ -166,7 +170,10 @@ private:
 
 	// The postcard being looked at: its view of the zone picture, doubled in size when drawn
 	bool mSwapResultHandled = false;		// The swap's result went into the journal
-	float mSwapStartTime = 0.0f;
+	bool mTeamResultHandled = false;		// The same for the Team Challenge
+	bool mTeamMeetingSuccess = false;
+	std::string mTeamHeadline;
+	std::string mTeamText;
 	int mSelectSwappedPostcard = -1;		// After a swap: show the new one in the album
 	DrawerTexture mPostcardPicture;
 	bool mHasPostcardPicture = false;

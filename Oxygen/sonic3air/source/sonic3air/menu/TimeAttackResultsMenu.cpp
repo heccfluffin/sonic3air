@@ -154,6 +154,18 @@ void TimeAttackResultsMenu::render()
 			drawer.printText(global::mOxyfontRegular, Vec2i(px, py), text, 1);
 		}
 
+	#if defined(PLATFORM_3DS)
+		// Against the friends whose ghosts were there
+		for (int index = 0; index < (int)mFriendTimes.size(); ++index)
+		{
+			const auto& pair = mFriendTimes[index];
+			const bool beaten = (mYourTime < pair.second);
+			const String text = String(beaten ? "You beat " : (mYourTime == pair.second) ? "A tie with " : "Still ahead: ") + String(pair.first) + String("  ") + formatTime(pair.second);
+			const int px = 16 - roundToInt(std::max(0.6f + (float)index * 0.15f - mTime, 0.0f) * 750);
+			drawer.printText(global::mOxyfontRegular, Vec2i(px, 16 + index * 16), text, 1, beaten ? Color(0.5f, 1.0f, 0.6f) : Color(0.6f, 0.9f, 1.0f));
+		}
+	#endif
+
 		// Menu entries
 		for (size_t line = 0; line < mMenuEntries.size(); ++line)
 		{
@@ -180,7 +192,17 @@ void TimeAttackResultsMenu::setYourTime(int hundreds)
 	mYourTime = hundreds;
 	mBetterTimes.clear();
 	mWorseTimes.clear();
+#if defined(PLATFORM_3DS)
+	mFriendTimes.clear();
+#endif
 }
+
+#if defined(PLATFORM_3DS)
+void TimeAttackResultsMenu::addFriendTime(const std::string& name, int hundreds)
+{
+	mFriendTimes.emplace_back(name, hundreds);
+}
+#endif
 
 void TimeAttackResultsMenu::addOtherTime(int hundreds)
 {

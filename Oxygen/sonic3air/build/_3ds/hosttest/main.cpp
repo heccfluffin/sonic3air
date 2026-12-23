@@ -10,12 +10,15 @@
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSGameBanana.h"
+#include "oxygen/platform/3ds/N3DSGhostSwap.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSModServer.h"
+#include "oxygen/platform/3ds/N3DSNearby.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
+#include "oxygen/platform/3ds/N3DSTeam.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1033,6 +1036,280 @@ namespace
 		check(getRank(getLevel(4000000000u)).length() < 60, "and its rank name stays short: " + getRank(getLevel(4000000000u)));
 	}
 
+	// Two consoles exchanging a block each over a bad connection (packets lost, doubled, damaged and out of order), time simulated
+	bool exchangeBlobs(const std::vector<uint8_t>& blobA, const std::vector<uint8_t>& blobB, int lossPercent, uint32_t seed, uint64_t& outTime, size_t& outPackets, bool otherKind = false)
+	{
+		using namespace n3ds::nearby;
+		BlobExchange sides[2] = { BlobExchange(Kind::GHOST, 111, blobA), BlobExchange(otherKind ? Kind::TEAM : Kind::GHOST, 222, blobB) };
+		std::vector<std::vector<uint8_t>> inTheAir[2];
+		const auto random = [&seed](uint32_t range) { seed = seed * 1103515245u + 12345u; return (seed >> 8) % range; };
+		outPackets = 0;
+		for (outTime = 0; outTime < 60000; outTime += 10)
+		{
+			for (int side = 0; side < 2; ++side)
+			{
+				// Arriving packets, in any order
+				std::vector<std::vector<uint8_t>> arriving;
+				arriving.swap(inTheAir[side]);
+				while (!arriving.empty())
+				{
+					const size_t index = random((uint32_t)arriving.size());
+					const std::vector<uint8_t> packet = arriving[index];
+					arriving.erase(arriving.begin() + index);
+					if (random(100) < 5)
+					{
+						inTheAir[side].push_back(packet);		// Later, or once more
+						if (random(2) == 0)
+							continue;
+					}
+					sides[side].onPacket(packet.data(), packet.size(), outTime);
+				}
+				std::vector<std::vector<uint8_t>> packets;
+				sides[side].collectPackets(outTime, 3, packets);
+				for (std::vector<uint8_t>& packet : packets)
+				{
+					++outPackets;
+					if (packet.size() > 1400)
+						return false;
+					if ((int)random(100) < lossPercent)
+						continue;
+					if ((int)random(100) < lossPercent)
+						packet[random((uint32_t)packet.size())] ^= (uint8_t)(1 + random(255));		// Damaged
+					inTheAir[1 - side].push_back(packet);
+				}
+			}
+			if (sides[0].hasReceived() && sides[0].isDelivered() && sides[1].hasReceived() && sides[1].isDelivered())
+				return sides[0].getReceived() == blobB && sides[1].getReceived() == blobA && sides[0].getPartnerId() == 222 && sides[1].getPartnerId() == 111;
+		}
+		return false;
+	}
+
+	void nearbyLink()
+	{
+		const auto makeBlob = [](size_t size, uint32_t seed)
+		{
+			std::vector<uint8_t> blob(size);
+			for (uint8_t& byte : blob)
+			{
+				seed = seed * 1103515245u + 12345u;
+				byte = (uint8_t)(seed >> 16);
+			}
+			return blob;
+		};
+		uint64_t time = 0;
+		size_t packets = 0;
+		bool okay = exchangeBlobs(makeBlob(150000, 1), makeBlob(90000, 2), 0, 1, time, packets);
+		check(okay, "two ghosts exchanged over a good connection, in " + std::to_string(time) + " ms with " + std::to_string(packets) + " packets");
+		okay = exchangeBlobs(makeBlob(64, 3), makeBlob(64, 4), 0, 1, time, packets);
+		check(okay, "two small messages, in " + std::to_string(time) + " ms");
+		check(exchangeBlobs(makeBlob(1, 3), makeBlob(1024, 4), 0, 1, time, packets) && exchangeBlobs(makeBlob(1025, 3), makeBlob(2048, 4), 0, 1, time, packets), "sizes around a packet's");
+		okay = exchangeBlobs(makeBlob(n3ds::nearby::MAX_BLOB_SIZE, 3), makeBlob(40, 4), 0, 1, time, packets);
+		check(okay, "the biggest one possible, in " + std::to_string(time) + " ms");
+		int good = 0;
+		uint64_t longest = 0;
+		for (uint32_t seed = 1; seed <= 40; ++seed)
+		{
+			good += exchangeBlobs(makeBlob(30000 + seed * 777, seed), makeBlob(1 + seed * 997, seed + 99), 30, seed, time, packets) ? 1 : 0;
+			longest = std::max(longest, time);
+		}
+		check(good == 40, std::to_string(good) + " of 40 exchanges unharmed with 30% of the packets lost and 30% damaged, the longest in " + std::to_string(longest) + " ms");
+		check(!exchangeBlobs(makeBlob(64, 3), makeBlob(64, 4), 0, 1, time, packets, true), "a ghost swap and a team meeting don't mix");
+
+		// Made-up packets
+		n3ds::nearby::BlobExchange side(n3ds::nearby::Kind::GHOST, 1, makeBlob(5000, 1));
+		uint32_t seed = 7;
+		for (int k = 0; k < 20000; ++k)
+		{
+			seed = seed * 1103515245u + 12345u;
+			std::vector<uint8_t> junk = makeBlob((seed >> 8) % 1500, seed);
+			if (junk.size() > 8)
+				memcpy(junk.data(), "S3NB\x01\x01\x01", 7);
+			side.onPacket(junk.data(), junk.size(), k);
+		}
+		check(!side.hasReceived() && !side.isDelivered() && side.getPartnerId() == 0, "20,000 packets of junk are ignored");
+	}
+
+	std::vector<uint8_t> makeRecording(uint16_t zoneAndAct, uint8_t category, uint32_t frames, uint16_t sprite = 0x21)
+	{
+		std::vector<uint8_t> data = { 'S', '3', 'A', 'I', 'R', 'R', 'E', 'C', 0x06, 0x01, 0, 0, 5, 0x26, 2, 0,   1, 2, 3, 4, 1,   5, 6, 7, 8, 0 };
+		const auto put = [&data](uint32_t value, int bytes) { for (int k = 0; k < bytes; ++k) data.push_back((uint8_t)(value >> (k * 8))); };
+		put(zoneAndAct, 2);
+		put(category, 1);
+		put(frames, 4);
+		for (uint32_t k = 0; k < frames; ++k)
+		{
+			put(0, 2);
+			put(k, 4);
+			put(0x400, 4);
+			put((k == 0) ? 0x21 : sprite, 2);
+			put(0, 2);
+		}
+		return data;
+	}
+
+	void ghostSwap()
+	{
+		// The package with a ghost: written and read back, and anything that's not a proper recording is refused
+		using namespace n3ds::ghostswap;
+		Ghost ghost;
+		ghost.mPlayerName = "Tails";
+		ghost.mRecording = makeRecording(0x0201, 0x20, 2712);
+		Ghost back;
+		const bool decoded = decode(encode(ghost), back);
+		check(decoded && back.mPlayerName == "Tails" && back.mZoneAndAct == 0x0201 && back.mCategory == 0x20 && back.mFrames == 2712 && back.mRecording == ghost.mRecording,
+			  "a ghost is written and read back: act " + std::to_string(back.mZoneAndAct) + ", " + std::to_string(back.mFrames) + " frames");
+		Ghost empty;
+		empty.mPlayerName = "Sonic";
+		check(decode(encode(empty), back) && back.mRecording.empty() && back.mPlayerName == "Sonic", "a player without a run");
+
+		const auto refused = [&back](const std::vector<uint8_t>& recording)
+		{
+			Ghost bad;
+			bad.mRecording = recording;
+			return !decode(encode(bad), back);
+		};
+		std::vector<uint8_t> recording = ghost.mRecording;
+		recording.pop_back();
+		check(refused(recording), "a recording cut off is refused");
+		recording = ghost.mRecording;
+		recording[8] = 0x07;
+		check(refused(recording), "another format version too");
+		recording = ghost.mRecording;
+		recording[14] = 0xff;
+		recording[15] = 0xff;
+		check(refused(recording), "a wrong number of settings");
+		recording = ghost.mRecording;
+		recording[29] = recording[30] = recording[31] = recording[32] = 0xff;
+		check(refused(recording), "a wrong number of frames");
+		check(refused(makeRecording(0x4000, 0x10, 100)) && refused(makeRecording(0x0002, 0x10, 100)), "an act that doesn't exist");
+		check(refused(makeRecording(0x0000, 0x40, 100)) && refused(makeRecording(0x0000, 0x10, 0)) && refused(makeRecording(0x0000, 0x10, MAX_FRAMES + 1)), "a wrong character, no frames, too many frames");
+		check(!decode({ 1, 2, 3 }, back) && !decode({}, back), "something else entirely");
+
+		Ghost sprites;
+		sprites.mRecording = makeRecording(0x0000, 0x20, 100, 0x1234);
+		check(decode(encode(sprites), back) && back.mRecording == makeRecording(0x0000, 0x20, 100, 0x21), "sprites that don't exist keep the one before");
+		sprites.mRecording = makeRecording(0x0000, 0x10, 100, 0x103);
+		check(decode(encode(sprites), back) && back.mRecording == sprites.mRecording, "... but Sonic's Super Peel-Out is one that does");
+		sprites.mPlayerName = "Bad\nName\x01";
+		check(decode(encode(sprites), back) && back.mPlayerName == "BadName", "no line breaks in names");
+	}
+
+	void teamChallenge()
+	{
+		// This is one console; the other one's messages are put together here
+		using namespace n3ds;
+		using team::MeetingResult;
+		FTX::FileSystem->createDirectory(L"sdmc:/3ds/sonic3air/savedata");
+		fake::setTime(2026, 12, 24, 15, 30);
+		challenges::get(0xffffff);
+		const uint64_t ME = 1000, FRIEND = 2000, STRANGER = 3000;
+		check(!team::hasPartner(), "no team at first");
+
+		const auto theirMessage = [](uint32_t date, uint64_t partner, uint32_t a, uint32_t b, uint32_t c, const char* name)
+		{
+			std::vector<uint8_t> message(64, 0);
+			memcpy(&message[0], "S3TM\x01", 5);
+			const auto put = [&message](size_t position, uint64_t value, int bytes) { for (int k = 0; k < bytes; ++k) message[position + k] = (uint8_t)(value >> (k * 8)); };
+			put(8, date, 4);
+			put(12, a, 4);
+			put(16, b, 4);
+			put(20, c, 4);
+			put(24, partner, 8);
+			strncpy((char*)&message[32], name, 31);
+			return message;
+		};
+		std::string name;
+		int reached = 0;
+		check(team::onMessage(ME, FRIEND, theirMessage(20261223, 0, 0, 0, 0, "Tails"), name, reached) == MeetingResult::OTHER_DATE && !team::hasPartner(), "another date on the other console: no team");
+		check(team::onMessage(ME, FRIEND, theirMessage(20261224, STRANGER, 0, 0, 0, "Tails"), name, reached) == MeetingResult::HAS_PARTNER && !team::hasPartner(), "someone who's in a team already: no team");
+		check(team::onMessage(ME, FRIEND, { 1, 2, 3 }, name, reached) == MeetingResult::BROKEN && team::onMessage(ME, ME, theirMessage(20261224, 0, 0, 0, 0, "Me"), name, reached) == MeetingResult::BROKEN, "a broken message, or this console's own");
+
+		// Playing before there's a team doesn't count
+		challenges::Frame before;
+		before.mBadniksDestroyed = 50;
+		team::onFrame(before);
+		check(team::onMessage(ME, FRIEND, theirMessage(20261224, 0, 0, 0, 0, "Tails"), name, reached) == MeetingResult::PAIRED && team::hasPartner() && name == "Tails" && reached == 0, "teamed up with Tails");
+		const team::Data& data = team::get();
+		bool allNew = true;
+		std::string goals;
+		for (const team::Goal& goal : data.mGoals)
+		{
+			allNew = allNew && goal.mTarget > 0 && goal.mMine == 0 && goal.mPartners == 0 && !goal.mDone;
+			goals += "\n        " + team::describe(goal);
+		}
+		check(allNew && data.mGoals[0].mType != data.mGoals[1].mType && data.mGoals[1].mType != data.mGoals[2].mType && data.mGoals[0].mType != data.mGoals[2].mType, "three different goals:" + goals);
+		const std::vector<uint8_t> mine = team::makeMessage(ME, "Sonic");
+		check(mine.size() == 64 && mine[24] == (uint8_t)(FRIEND & 0xff) && mine[25] == (uint8_t)(FRIEND >> 8), "my message says who my partner is");
+		check(team::onMessage(ME, STRANGER, theirMessage(20261224, 0, 0, 0, 0, "Knuckles"), name, reached) == MeetingResult::HAS_PARTNER && data.mPartnerName == "Tails", "nobody else can join today");
+
+		// The goals, counted: set to known ones
+		team::Data& writable = const_cast<team::Data&>(data);
+		writable.mGoals[0] = { team::GoalType::BADNIKS, 120, 0, 0, false };
+		writable.mGoals[1] = { team::GoalType::STEPS, 6000, 0, 0, false };
+		writable.mGoals[2] = { team::GoalType::ACTS_NO_HIT, 4, 0, 0, false };
+		const uint32_t xpBefore = challenges::get().mXp;
+		const uint32_t vouchersBefore = journal::get().mVouchers;
+		const uint32_t boxesBefore = journal::get().mBonusBoxes;
+		challenges::Frame frame;
+		frame.mBadniksDestroyed = 1;
+		frame.mGroundSubpixels = journal::GAME_STEP_PIXELS * 256 / 2;
+		bool any = false;
+		for (int k = 0; k < 200; ++k)
+			any = team::onFrame(frame) || any;
+		check(!any && data.mGoals[0].mMine == 200 && data.mGoals[1].mMine == 100 && !data.mGoals[0].mDone, "200 badniks and 100 steps - but no goal is reached alone");
+		check(team::onMessage(ME, FRIEND, theirMessage(20261224, ME, 29, 5000, 1, "Tails"), name, reached) == MeetingResult::UPDATED && reached == 0, "met again: Tails has 29 badniks, one short of a quarter");
+		check(team::onMessage(ME, FRIEND, theirMessage(20261224, ME, 30, 4000, 1, "Tails"), name, reached) == MeetingResult::UPDATED && reached == 1 && data.mGoals[0].mDone && data.mGoals[1].mPartners == 5000,
+			  "30 badniks: goal reached (and progress never goes back)");
+		check(challenges::get().mXp == xpBefore + team::GOAL_XP && journal::get().mVouchers >= vouchersBefore + 1, "... with " + std::to_string(team::GOAL_XP) + " XP and a voucher");
+		check(team::onMessage(ME, FRIEND, theirMessage(20261224, ME, 300, 5000, 1, "Tails"), name, reached) == MeetingResult::UPDATED && reached == 0, "... once");
+
+		challenges::ActResult act;
+		act.mWasHit = true;
+		check(!team::onActCompleted(act) && data.mGoals[2].mMine == 0, "an act with a hit doesn't count for the acts without one");
+		act.mWasHit = false;
+		check(!team::onActCompleted(act) && !team::onActCompleted(act) && team::onActCompleted(act) && data.mGoals[2].mDone, "three acts without a hit and Tails' one: the goal is reached while playing");
+		frame.mBadniksDestroyed = 0;
+		frame.mGroundSubpixels = journal::GAME_STEP_PIXELS * 256 * 1399;
+		check(!team::onFrame(frame) && data.mGoals[1].mMine == 1499, "1,499 steps here, 5,000 there: a quarter isn't reached");
+		frame.mGroundSubpixels = journal::GAME_STEP_PIXELS * 256;
+		check(team::onFrame(frame) && team::areAllGoalsDone() && data.mTeamsWon == 1, "one more step: all three goals reached");
+		check(challenges::get().mXp == xpBefore + 3 * team::GOAL_XP + team::ALL_GOALS_XP && journal::get().mBonusBoxes == boxesBefore + 1, "... with more XP and a bonus box");
+		team::save();
+		filewriter::waitUntilDone();
+		const std::string saved = readFile("sdmc:/3ds/sonic3air/savedata/3ds_team.txt");
+		check(saved.find("date=20261224\npartner=00000000000007d0\n") == 0 && saved.find("name=Tails\n") != std::string::npos && saved.find("goal=0 200 300 1\n") != std::string::npos, "saved in its file");
+
+		fake::setTime(2026, 12, 25, 0, 1);
+		check(!team::hasPartner() && team::get().mTeamsWon == 1 && team::makeMessage(ME, "Sonic")[24] == 0, "the next day there's no team, but the won ones stay counted");
+
+		// Both consoles choose the same goals, on many days
+		int same = 0;
+		for (int day = 1; day <= 28; ++day)
+		{
+			fake::setTime(2027, 2, day, 12, 0);
+			const uint32_t date = 20270200 + day;
+			team::onMessage(ME, FRIEND, theirMessage(date, 0, 0, 0, 0, "Tails"), name, reached);
+			team::GoalType types[3] = { data.mGoals[0].mType, data.mGoals[1].mType, data.mGoals[2].mType };
+			writable.mDate = 0;		// The team is over: now as the other console
+			team::onMessage(FRIEND, ME, theirMessage(date, 0, 0, 0, 0, "Sonic"), name, reached);
+			same += (types[0] == data.mGoals[0].mType && types[1] == data.mGoals[1].mType && types[2] == data.mGoals[2].mType) ? 1 : 0;
+		}
+		check(same == 28, "the same goals on both consoles, on " + std::to_string(same) + " of 28 days");
+	}
+
+	void teamReload()
+	{
+		using namespace n3ds;
+		FTX::FileSystem->createDirectory(L"sdmc:/3ds/sonic3air/savedata");
+		fake::setTime(2026, 12, 24, 20, 0);
+		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_team.txt") << "date=20261224\npartner=00000000000007d0\nmeeting=930\nteams_won=3\nname=Big Tails\ngoal=0 45 30 0\ngoal=4 8 2 1\ngoal=3 9 99999999 0\n";
+		const team::Data& data = team::get();
+		check(data.mPartnerId == 2000 && data.mPartnerName == "Big Tails" && data.mTeamsWon == 3 && data.mLastMeeting == 930, "today's team is read back, also a name with a space");
+		check(data.mGoals[0].mTarget == 150 && data.mGoals[0].mMine == 45 && data.mGoals[0].mPartners == 30 && data.mGoals[1].mDone && data.mGoals[1].mType == team::GoalType::ACTS, "... with its goals");
+		team::onActCompleted(challenges::ActResult());
+		check(data.mGoals[1].mMine == 9 && data.mTeamsWon == 3, "a goal reached before isn't rewarded again");
+	}
+
 	void challengeSwap()
 	{
 		// Swapping a challenge (bought in the 3DS menu): another kind, the same slot, not one of today's; counted and kept
@@ -1515,7 +1792,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

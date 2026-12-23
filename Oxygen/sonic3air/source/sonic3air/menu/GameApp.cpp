@@ -507,6 +507,12 @@ void GameApp::showTimeAttackResults(int hundreds, const std::vector<int>& otherT
 		{
 			mTimeAttackResultsMenu->addOtherTime(time);
 		}
+#if defined(PLATFORM_3DS)
+		for (const PlayerRecorder::FriendResult& result : Game::instance().getPlayerRecorder().getFriendResults())
+		{
+			mTimeAttackResultsMenu->addFriendTime(result.mName, result.mHundreds);
+		}
+#endif
 		mTimeAttackResultsMenu->onFadeIn();
 
 		mGameView->addChild(*mTimeAttackResultsMenu);

@@ -14,11 +14,16 @@
 #include "sonic3air/ConfigurationImpl.h"
 
 #include "oxygen/application/input/ControlsIn.h"
+#include "oxygen/application/video/VideoOut.h"
 #include "oxygen/helper/JsonHelper.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/parts/SpriteManager.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/Simulation.h"
+
+#if defined(PLATFORM_3DS)
+	#include "sonic3air/data/N3DSFriendGhosts.h"
+#endif
 
 
 namespace
@@ -103,6 +108,7 @@ void PlayerRecorder::reset()
 
 	mCurrentRecording.mFrames.clear();
 	mCurrentPlaybacks.clear();
+	mFriendPlaybacks.clear();
 }
 
 void PlayerRecorder::setEmulatorInterface(EmulatorInterface& emulatorInterface)
@@ -133,6 +139,24 @@ void PlayerRecorder::initForDirectory(const std::wstring& directory, const std::
 			initPlayback(entry.mFilename);
 		}
 	}
+
+#if defined(PLATFORM_3DS)
+	// Friends' ghosts, unless ghosts are switched off altogether
+	mFriendPlaybacks.clear();
+	if (mMaxGhosts > 0)
+	{
+		for (const n3ds::friendghosts::Entry& entry : n3ds::friendghosts::getEntries(directory))
+		{
+			Recording recording;
+			if (loadPlayback(recording, entry.mFilename) && recording.mZoneAndAct == zoneAndAct && recording.mCategory == category)
+			{
+				recording.mFriendName = entry.mName;
+				recording.mIndex = 8 + mFriendPlaybacks.size();
+				mFriendPlaybacks.push_back(std::move(recording));
+			}
+		}
+	}
+#endif
 }
 
 void PlayerRecorder::initRecording(const std::wstring& filename, uint16 zoneAndAct, uint8 category)
@@ -148,6 +172,7 @@ void PlayerRecorder::initRecording(const std::wstring& filename, uint16 zoneAndA
 	mCurrentRecording.mFrames.clear();
 
 	// Save settings
+	mCurrentRecording.mSettings.clear();
 	const auto& settingsMap = SharedDatabase::getSettings();
 	for (const auto& pair : settingsMap)
 	{
@@ -165,27 +190,25 @@ void PlayerRecorder::initPlayback(const std::wstring& filename)
 	mState = State::WAITING;
 	if (!filename.empty())
 	{
-		std::vector<uint8> buffer;
-		if (FTX::FileSystem->readFile(mDirectory + L"/" + filename, buffer))
+		Recording& recording = vectorAdd(mCurrentPlaybacks);
+		recording.mVisible = ((int)mCurrentPlaybacks.size() <= mMaxGhosts);
+		recording.mIndex = mCurrentPlaybacks.size() - 1;
+		if (!loadPlayback(recording, filename))
 		{
-			Recording& recording = vectorAdd(mCurrentPlaybacks);
-			recording.mFilename = filename;
-			recording.mVisible = ((int)mCurrentPlaybacks.size() <= mMaxGhosts);
-			recording.mIndex = mCurrentPlaybacks.size() - 1;
-
-			bool success = false;
-			VectorBinarySerializer serializer(true, buffer);
-			if (serializeRecording(serializer, recording))
-			{
-				success = !recording.mFrames.empty();
-			}
-
-			if (!success)
-			{
-				mCurrentPlaybacks.pop_back();
-			}
+			mCurrentPlaybacks.pop_back();
 		}
 	}
+}
+
+bool PlayerRecorder::loadPlayback(Recording& recording, const std::wstring& filename)
+{
+	std::vector<uint8> buffer;
+	if (!FTX::FileSystem->readFile(mDirectory + L"/" + filename, buffer))
+		return false;
+
+	recording.mFilename = filename;
+	VectorBinarySerializer serializer(true, buffer);
+	return serializeRecording(serializer, recording) && !recording.mFrames.empty();
 }
 
 void PlayerRecorder::onPostUpdateFrame()
@@ -212,6 +235,10 @@ void PlayerRecorder::onPostUpdateFrame()
 
 		// Playback
 		for (const Recording& recording : mCurrentPlaybacks)
+		{
+			updatePlayback(recording, frameNumber);
+		}
+		for (const Recording& recording : mFriendPlaybacks)
 		{
 			updatePlayback(recording, frameNumber);
 		}
@@ -298,6 +325,20 @@ bool PlayerRecorder::onTimeAttackFinish(int& hundreds, std::vector<int>& otherTi
 }
 
 
+#if defined(PLATFORM_3DS)
+std::vector<PlayerRecorder::FriendResult> PlayerRecorder::getFriendResults() const
+{
+	std::vector<FriendResult> results;
+	for (const Recording& recording : mFriendPlaybacks)
+	{
+		FriendResult& result = vectorAdd(results);
+		result.mName = recording.mFriendName;
+		result.mHundreds = getHundreds(recording.mTime);
+	}
+	return results;
+}
+#endif
+
 void PlayerRecorder::updateRecording(Recording& recording, uint16 frameNumber)
 {
 	if (frameNumber == recording.mFrames.size())
@@ -375,6 +416,36 @@ void PlayerRecorder::updatePlayback(const Recording& recording, uint16 frameNumb
 		if (py >= levelHeightBitmask / 2)
 			py -= (levelHeightBitmask + 1);
 	}
+
+#if defined(PLATFORM_3DS)
+	if (!recording.mFriendName.empty())
+	{
+		// A friend's ghost has a blue tint, and its name above it
+		static const std::string FONT_KEY = "oxyfont_tiny";
+		static const uint64 FONT_KEY_HASH = rmx::getMurmur2_64(FONT_KEY);
+		const uint8 friendCharacter = (recording.mCategory >> 4) - 1;
+		const Vec2i friendVelocity = (frameNumber > 0) ? (frame.mPosition - recording.mFrames[frameNumber-1].mPosition) : Vec2i(0, 1);
+		const Color friendColor(0.8f, 1.5f, 2.2f, 0.75f);
+		s3air::drawPlayerSprite(emulatorInterface, friendCharacter, Vec2i(px, py), friendVelocity, frame.mSprite, frame.mFlags & 0x43, frame.mRotation, friendColor, &frameNumber, friendColor, 0x99990000 + recording.mIndex * 0x10);
+
+		// Off the screen, the ghost is a small one at the screen's border (see "s3air::drawPlayerSprite"), with the name next to it
+		const Vec2i screen(VideoOut::instance().getScreenWidth(), VideoOut::instance().getScreenHeight());
+		const float rx = (float)px / (float)(screen.x - 1) * 2.0f - 1.0f;
+		const float ry = (float)py / (float)(screen.y - 1) * 2.0f - 1.0f;
+		const float scale = std::max(std::max(std::abs(rx), std::abs(ry)) / 0.95f, 1.0f);
+		Vec2i textPosition(px, py - 34);
+		if (scale > 1.0f)
+		{
+			textPosition.x = roundToInt((1.0f + rx / scale) / 2.0f * (float)(screen.x - 1));
+			textPosition.y = roundToInt((1.0f + ry / scale) / 2.0f * (float)(screen.y - 1)) - 20;
+		}
+		const int alignment = (textPosition.x < 40) ? 1 : (textPosition.x > screen.x - 40) ? 3 : 2;		// Not over the edge
+		textPosition.x = clamp(textPosition.x, 4, screen.x - 4);
+		textPosition.y = clamp(textPosition.y, 2, screen.y - 12);
+		RenderParts::instance().getSpriteManager().addText(FONT_KEY, FONT_KEY_HASH, textPosition, recording.mFriendName, rmx::getMurmur2_64(recording.mFriendName), Color(0.6f, 0.9f, 1.0f, 0.9f), alignment, 0, 0x9f00, SpacesManager::Space::SCREEN, false);
+		return;
+	}
+#endif
 
 	const uint8 character = (recording.mCategory >> 4) - 1;
 	const Vec2i velocity = (frameNumber > 0) ? (frame.mPosition - recording.mFrames[frameNumber-1].mPosition) : Vec2i(0, 1);

@@ -12,6 +12,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSMenu.h"
+#include "sonic3air/menu/N3DSNearbyOverlay.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/MenuBackground.h"
 #include "sonic3air/menu/SharedResources.h"
@@ -32,6 +33,7 @@
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
+#include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSWhatsNew.h"
 
 #include <3ds.h>
@@ -67,6 +69,7 @@ namespace
 	static constexpr uint32 JOURNAL_SWAP = 0x60c;			// Swapping postcards by local wireless; the options are which one to share
 	static constexpr uint32 CHALLENGE_MEDAL = 0x700;		// Doctor Robotnik's Daily Challenge: him, and the Robotnik medal
 	static constexpr uint32 CHALLENGE_FIRST = 0x701;		// Today's challenges, 0x701 to 0x705
+	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
 	static constexpr uint32 CHALLENGE_SWAP = 0x70c;			// A new challenge for one not beaten yet; the options are which one
 	static constexpr uint32 CHALLENGE_EGGROBOS = 0x70d;		// Egg Robo patrols, changed with left / right
 	static constexpr uint32 CHALLENGE_AMBUSH = 0x70e;		// The shadow ambush's chance, changed with left / right
@@ -234,10 +237,10 @@ namespace
 		{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x76, 0 } }, 0x069e80, { { 0x06847c, 0x8466, 0, 0, 0, 0x200 } } },
 		{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x76, 0 } }, 0x069e80, { { 0x06847c, 0x8466, 1, 0, 0, 0x200 } } },
 		// Sonic running (his four running frames, in his own colors), for the shadow's icon: made gray like the shadow in the game
-		{ { { ArtLoad::Type::CHARACTER_FRAME, 0x148378, 0x21, 0x100000 } }, 0x0a8a3c, { { 0x146816, 0x0000, 0x21, 0, 0, 0x100 } } },
-		{ { { ArtLoad::Type::CHARACTER_FRAME, 0x148378, 0x22, 0x100000 } }, 0x0a8a3c, { { 0x146816, 0x0000, 0x22, 0, 0, 0x100 } } },
-		{ { { ArtLoad::Type::CHARACTER_FRAME, 0x148378, 0x23, 0x100000 } }, 0x0a8a3c, { { 0x146816, 0x0000, 0x23, 0, 0, 0x100 } } },
-		{ { { ArtLoad::Type::CHARACTER_FRAME, 0x148378, 0x24, 0x100000 } }, 0x0a8a3c, { { 0x146816, 0x0000, 0x24, 0, 0, 0x100 } } },
+		{ { { ArtLoad::Type::CHARACTER_FRAME, 0x148182, 0x21, 0x100000 } }, 0x0a8a3c, { { 0x146620, 0x0000, 0x21, 0, 0, 0x100 } } },
+		{ { { ArtLoad::Type::CHARACTER_FRAME, 0x148182, 0x22, 0x100000 } }, 0x0a8a3c, { { 0x146620, 0x0000, 0x22, 0, 0, 0x100 } } },
+		{ { { ArtLoad::Type::CHARACTER_FRAME, 0x148182, 0x23, 0x100000 } }, 0x0a8a3c, { { 0x146620, 0x0000, 0x23, 0, 0, 0x100 } } },
+		{ { { ArtLoad::Type::CHARACTER_FRAME, 0x148182, 0x24, 0x100000 } }, 0x0a8a3c, { { 0x146620, 0x0000, 0x24, 0, 0, 0x100 } } },
 	};
 	const int DUST_ROM_SPRITE = 12;		// The first of the four dust frames
 	const int ROBOTNIK_MAD_ROM_SPRITES[3] = { 16, 17, 10 };		// His mad animation's frames 0, 1 and 2
@@ -708,6 +711,7 @@ GameMenuBase::BaseState N3DSMenu::getBaseState() const
 		case State::STATS:		  return BaseState::SHOW;
 		case State::WHATSNEW:	  return BaseState::SHOW;
 		case State::SWAP:		  return BaseState::SHOW;
+		case State::TEAM:		  return BaseState::SHOW;
 		case State::FADE_TO_MENU: return BaseState::FADE_OUT;
 		default:				  return BaseState::INACTIVE;
 	}
@@ -1321,6 +1325,7 @@ void N3DSMenu::rebuildTabs()
 			entries.addEntry(n3ds::challenges::getSlotName(k), CHALLENGE_FIRST + k);
 		if (challenges.mCount < n3ds::challenges::MAX_PER_DAY)
 			entries.addEntry(n3ds::challenges::getSlotName(challenges.mCount), CHALLENGE_LOCKED);		// The next one to unlock, as a teaser
+		entries.addEntry("Team Challenge", CHALLENGE_TEAM);
 		{
 			// Swapping a challenge for a new one: the options are the ones not beaten yet
 			GameMenuEntry& entry = entries.addEntry("New Challenge", CHALLENGE_SWAP);
@@ -1500,6 +1505,10 @@ void N3DSMenu::update(float timeElapsed)
 	if (mState == State::SWAP)
 	{
 		updateSwap(accept, back);
+	}
+	else if (mState == State::TEAM)
+	{
+		updateTeamMeeting(accept, back);
 	}
 	else if (mState == State::WHATSNEW)
 	{
@@ -1743,6 +1752,11 @@ void N3DSMenu::onAccept()
 			showMessage("Change the chance with Left and Right", false);
 			return;
 		}
+		if (data == CHALLENGE_TEAM)
+		{
+			startTeamMeeting();
+			return;
+		}
 		if (data == CHALLENGE_SWAP)
 		{
 			const GameMenuEntry& entry = mActiveMenu->selected();
@@ -1844,7 +1858,7 @@ void N3DSMenu::onAccept()
 			playMenuSound(0x63);
 			n3ds::swap::start(n3ds::profile::getNickname());
 			mSwapResultHandled = false;
-			mSwapStartTime = (float)FTX::getTime();
+			n3dsoverlay::begin();
 			mState = State::SWAP;
 			return;
 		}
@@ -2040,7 +2054,7 @@ void N3DSMenu::render()
 
 	int anchorX = 200;
 	float alpha = 1.0f;
-	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::WHATSNEW)
+	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW)
 	{
 		anchorX += roundToInt((1.0f - mVisibility) * 300.0f);
 		alpha = mVisibility;
@@ -3003,6 +3017,48 @@ void N3DSMenu::render()
 						}
 					}
 				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_TEAM)
+				{
+					// The Team Challenge: two monitors side by side; with a partner, today's goals with both players' progress
+					const n3ds::team::Data& team = n3ds::team::get();
+					const bool allDone = n3ds::team::areAllGoalsDone();
+					drawer.drawRect(imageRect, Color(0.03f, 0.10f, 0.14f, tabAlpha));
+					for (int k = 0; k < 2; ++k)
+					{
+						const bool there = (k == 0) || (team.mPartnerId != 0);
+						drawer.drawRect(Recti(imageRect.x + 2 + k * 28, imageRect.y + 5, 32, 32), mEggmanMonitor, Color(1.0f, 1.0f, 1.0f, tabAlpha * (there ? 1.0f : 0.35f)));
+						if (allDone)
+							drawer.drawRect(Recti(imageRect.x + 2 + k * 28, imageRect.y + 5, 32, 32), mBrokenMonitor, Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					}
+					if (team.mPartnerId == 0)
+					{
+						status = String(0, "+%u XP", (unsigned)(n3ds::team::NUM_GOALS * n3ds::team::GOAL_XP + n3ds::team::ALL_GOALS_XP)).toStdString();
+						statusColor = Color(0.4f, 1.0f, 1.0f, tabAlpha);
+						description = "Three big goals for you and a friend: what you both do today counts together. Vouchers and a bonus box to win! A: Find a friend nearby.";
+					}
+					else
+					{
+						customText = true;
+						drawer.printText(global::mOxyfontRegular, Recti(px - 110, py + 7, 0, 10), "TEAM CHALLENGE", 1, color);
+						drawer.printText(global::mOxyfontSmall, Recti(px + 170, py + 8, 0, 10), allDone ? std::string("ALL DONE!") : ("WITH " + team.mPartnerName), 3,
+										 allDone ? Color(0.5f, 1.0f, 0.6f, tabAlpha) : Color(0.4f, 1.0f, 1.0f, tabAlpha));
+						for (int k = 0; k < n3ds::team::NUM_GOALS; ++k)
+						{
+							// A bar with this player's part and the partner's part, one after the other
+							const n3ds::team::Goal& goal = team.mGoals[k];
+							const int y = py + 21 + k * 11;
+							const Recti bar(px - 105, y + 2, 90, 5);
+							const int mine = std::min(roundToInt((float)goal.mMine * bar.width / goal.mTarget), bar.width);
+							const int partners = std::min(roundToInt((float)goal.mPartners * bar.width / goal.mTarget), bar.width - mine);
+							drawer.drawRect(bar, Color(0.0f, 0.03f, 0.12f, tabAlpha));
+							drawer.drawRect(Recti(bar.x, bar.y, mine, bar.height), goal.mDone ? Color(0.4f, 1.0f, 0.5f, tabAlpha) : Color(1.0f, 0.85f, 0.2f, tabAlpha));
+							drawer.drawRect(Recti(bar.x + mine, bar.y, partners, bar.height), goal.mDone ? Color(0.3f, 0.85f, 0.45f, tabAlpha) : Color(0.4f, 0.8f, 1.0f, tabAlpha));
+							const std::string text = goal.mDone ? (formatNumber(goal.mTarget) + " " + n3ds::team::getUnit(goal) + ": done!") :
+													 (formatNumber(goal.mMine) + " + " + formatNumber(goal.mPartners) + " of " + formatNumber(goal.mTarget) + " " + n3ds::team::getUnit(goal));
+							drawer.printText(global::mOxyfontTiny, Recti(px - 9, y, 0, 10), text, 1, goal.mDone ? Color(0.5f, 1.0f, 0.6f, tabAlpha) : color2);
+						}
+					}
+				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_SWAP)
 				{
 					// A new challenge instead of one not beaten yet: Robotnik's monitor, with arrows going round
@@ -3242,6 +3298,8 @@ void N3DSMenu::render()
 		renderWhatsNew(alpha);
 	else if (mState == State::SWAP)
 		renderSwap(alpha);
+	else if (mState == State::TEAM)
+		renderTeamMeeting(alpha);
 
 	drawer.performRendering();
 }
@@ -3388,22 +3446,39 @@ void N3DSMenu::renderPostcard(float alpha)
 	drawer.printText(global::mOxyfontSmall, Recti(200, (int)mRect.height - 12, 0, 10), hint, 5, Color(1.0f, 1.0f, 1.0f, alpha));
 }
 
+namespace
+{
+	// Swapping postcards has its own wireless code, but looks the same as the others
+	n3ds::nearby::Status getOverlayStatus(const n3ds::swap::Status& status)
+	{
+		n3ds::nearby::Status result;
+		result.mPhase = (status.mPhase == n3ds::swap::Phase::DONE) ? n3ds::nearby::Phase::DONE : (status.mPhase == n3ds::swap::Phase::SWAPPING) ? n3ds::nearby::Phase::EXCHANGING : n3ds::nearby::Phase::SEARCHING;
+		result.mSuccess = status.mSuccess;
+		result.mProgress = 0.5f;
+		result.mSecondsLeft = status.mSecondsLeft;
+		return result;
+	}
+}
+
 void N3DSMenu::updateSwap(bool accept, bool back)
 {
 	const n3ds::swap::Status status = n3ds::swap::getStatus();
-	if (status.mPhase != n3ds::swap::Phase::DONE)
+	if (status.mPhase != n3ds::swap::Phase::DONE && back)
 	{
-		if (back)
-		{
-			n3ds::swap::stop();
-			playMenuSound(0xad);
-			mState = State::SHOW;
-		}
+		n3ds::swap::stop();
+		playMenuSound(0xad);
+		mState = State::SHOW;
 		return;
 	}
-
 	if (!mSwapResultHandled)
 	{
+		const bool showResult = n3dsoverlay::update(getOverlayStatus(status)) || (status.mPhase == n3ds::swap::Phase::DONE && (accept || back));		// A or B skips the rest of the animation
+		if (n3dsoverlay::takeFoundNotice())
+			playMenuSound(0x33);		// Ring
+		if (!showResult)
+			return;
+		accept = back = false;
+
 		// Into the journal (once per partner and day), with a fanfare
 		mSwapResultHandled = true;
 		if (status.mSuccess && !n3ds::journal::hasSwappedToday(status.mPartnerId))
@@ -3439,21 +3514,16 @@ void N3DSMenu::renderSwap(float alpha)
 {
 	Drawer& drawer = EngineMain::instance().getDrawer();
 	const n3ds::swap::Status status = n3ds::swap::getStatus();
-	const float time = (float)FTX::getTime() - mSwapStartTime;
 
-	// Darken everything, then a box like the Stats page
-	drawer.drawRect(Recti(0, 0, (int)mRect.width, (int)mRect.height), Color(0.0f, 0.0f, 0.0f, 0.6f * alpha));
-	const Recti box(40, 30, 320, 160);
-	drawer.drawRect(Recti(box.x - 2, box.y - 2, box.width + 4, box.height + 4), Color(0.6f, 0.8f, 1.0f, alpha));
-	drawer.drawRect(box, Color(0.02f, 0.1f, 0.35f, alpha));
-	drawer.printText(global::mSonicFontB, Recti(200, box.y + 8, 0, 10), "SWAP POSTCARDS", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+	const Recti box = n3dsoverlay::BOX;
+	n3dsoverlay::drawBox(drawer, "SWAP POSTCARDS", alpha);
 
 	const Color white(1.0f, 1.0f, 1.0f, alpha);
 	const Color yellow(1.0f, 0.85f, 0.2f, alpha);
 	const Color soft(0.85f, 0.85f, 0.9f, alpha);
 	const int iconX = 200 - 16;
 	const int iconY = box.y + 30;
-	if (status.mPhase == n3ds::swap::Phase::DONE)
+	if (mSwapResultHandled)
 	{
 		if (status.mSuccess && mSelectSwappedPostcard >= 0)
 		{
@@ -3478,32 +3548,115 @@ void N3DSMenu::renderSwap(float alpha)
 		return;
 	}
 
-	// Looking for the other console: Tails' monitor with waves going out to both sides
-	if (mHasJournalIcons)
-		drawer.drawRect(Recti(iconX, iconY, 32, 32), mJournalIcons[1], white);
-	for (int k = 0; k < 3; ++k)
+	n3dsoverlay::drawSearching(drawer, getOverlayStatus(status), "Both of you: 3DS menu, Journal, Swap Postcards, A.", alpha);
+}
+
+void N3DSMenu::startTeamMeeting()
+{
+	const n3ds::team::Data& team = n3ds::team::get();
+	n3ds::nearby::Request request;
+	request.mKind = n3ds::nearby::Kind::TEAM;
+	request.mMyId = n3ds::journal::getSwapId();
+	request.mMyName = n3ds::profile::getNickname();
+	request.mBlob = n3ds::team::makeMessage(request.mMyId, request.mMyName);
+	request.mOnlyPartner = team.mPartnerId;
+	request.mOnlyPartnerName = team.mPartnerName;
+	n3ds::nearby::start(request);
+
+	playMenuSound(0x63);
+	mTeamResultHandled = false;
+	n3dsoverlay::begin();
+	mState = State::TEAM;
+}
+
+void N3DSMenu::updateTeamMeeting(bool accept, bool back)
+{
+	const n3ds::nearby::Status status = n3ds::nearby::getStatus();
+	if (status.mPhase != n3ds::nearby::Phase::DONE && back)
 	{
-		const float wave = std::fmod(time * 0.8f + (float)k / 3.0f, 1.0f);
-		const int distance = 22 + roundToInt(wave * 70.0f);
-		const int height = 6 + roundToInt(wave * 18.0f);
-		const Color waveColor(0.5f, 0.8f, 1.0f, alpha * (1.0f - wave));
-		drawer.drawRect(Recti(200 - distance - 2, iconY + 16 - height / 2, 2, height), waveColor);
-		drawer.drawRect(Recti(200 + distance, iconY + 16 - height / 2, 2, height), waveColor);
+		n3ds::nearby::stop();
+		playMenuSound(0xad);
+		mState = State::SHOW;
+		return;
 	}
-	const int dots = (int)(time * 3.0f) % 4;
-	if (status.mPhase == n3ds::swap::Phase::SWAPPING)
+	if (!mTeamResultHandled)
 	{
-		drawer.printText(global::mOxyfontRegular, Recti(200, box.y + 76, 0, 10), "Found someone! Swapping" + std::string((size_t)dots, '.'), 5, yellow);
+		const bool showResult = n3dsoverlay::update(status) || (status.mPhase == n3ds::nearby::Phase::DONE && (accept || back));		// A or B skips the rest of the animation
+		if (n3dsoverlay::takeFoundNotice())
+			playMenuSound(0x33);		// Ring
+		if (!showResult)
+			return;
+		accept = back = false;
+
+		mTeamResultHandled = true;
+		mTeamMeetingSuccess = false;
+		mTeamHeadline.clear();
+		mTeamText = status.mMessage;
+		int goalsReached = 0;
+		if (status.mSuccess)
+		{
+			using n3ds::team::MeetingResult;
+			std::string name;
+			const MeetingResult result = n3ds::team::onMessage(n3ds::journal::getSwapId(), status.mPartnerId, n3ds::nearby::getReceived(), name, goalsReached);
+			switch (result)
+			{
+				case MeetingResult::PAIRED:
+				{
+					mTeamMeetingSuccess = true;
+					mTeamHeadline = "You're a team with " + name + " today!";
+					mTeamText.clear();
+					for (const n3ds::team::Goal& goal : n3ds::team::get().mGoals)
+						mTeamText += (mTeamText.empty() ? "" : ", ") + n3ds::team::describe(goal).substr(0, n3ds::team::describe(goal).rfind(" together"));
+					mTeamText += ". Each of you does at least a quarter. Meet here again to share your progress!";
+					break;
+				}
+				case MeetingResult::UPDATED:
+				{
+					mTeamMeetingSuccess = true;
+					if (goalsReached > 0)
+					{
+						const bool allDone = n3ds::team::areAllGoalsDone();
+						mTeamHeadline = allDone ? "All goals reached! Great teamwork!" : (goalsReached == 1) ? "Goal reached!" : String(0, "%d goals reached!", goalsReached).toStdString();
+						mTeamText = String(0, "+%u XP and %d voucher%s", (unsigned)(goalsReached * n3ds::team::GOAL_XP + (allDone ? n3ds::team::ALL_GOALS_XP : 0)), goalsReached, (goalsReached == 1) ? "" : "s").toStdString() +
+									(allDone ? ", and a bonus box in the Journal tab. Robotnik can't believe it: two of you!" : ". Keep going, you two!");
+					}
+					else
+					{
+						mTeamHeadline = "Progress shared with " + name + "!";
+						mTeamText = n3ds::team::areAllGoalsDone() ? "All goals are reached already. See you tomorrow, for the next ones!" : "No new goal reached yet. Keep going, and meet here again later!";
+					}
+					break;
+				}
+				case MeetingResult::OTHER_DATE:
+					mTeamText = "The clocks of your two consoles show different days. The Team Challenge is for one day: check the date in the System Settings.";
+					break;
+				case MeetingResult::HAS_PARTNER:
+					mTeamText = "One of you already has another partner for today. Try again tomorrow!";
+					break;
+				default:
+					mTeamText = "That didn't work. Do you both have the same version of the game?";
+					break;
+			}
+		}
+		playMenuSound((goalsReached > 0) ? 0x68 : mTeamMeetingSuccess ? 0xb8 : 0xad);
+		rebuildTabs();
 	}
+	if (accept || back)
+	{
+		playMenuSound(0xad);
+		mState = State::SHOW;
+	}
+}
+
+void N3DSMenu::renderTeamMeeting(float alpha)
+{
+	Drawer& drawer = EngineMain::instance().getDrawer();
+	const n3ds::nearby::Status status = n3ds::nearby::getStatus();
+	n3dsoverlay::drawBox(drawer, "TEAM CHALLENGE", alpha);
+	if (!mTeamResultHandled)
+		n3dsoverlay::drawSearching(drawer, status, n3ds::team::hasPartner() ? ("Meet " + n3ds::team::get().mPartnerName + ": 3DS menu, Challenge, Team Challenge, A.") : std::string("Both of you: 3DS menu, Challenge, Team Challenge, A."), alpha);
 	else
-	{
-		drawer.printText(global::mOxyfontRegular, Recti(200, box.y + 76, 0, 10), "Looking for a friend nearby" + std::string((size_t)dots, '.'), 5, yellow);
-		drawer.printText(global::mOxyfontTiny, Recti(200, box.y + 96, 0, 10), "Both of you: 3DS menu, Journal, Swap Postcards, A.", 5, soft);
-		drawer.printText(global::mOxyfontTiny, Recti(200, box.y + 108, 0, 10), "Wireless on, consoles close together.", 5, soft);
-		if (status.mSecondsLeft > 0)
-			drawer.printText(global::mOxyfontTiny, Recti(200, box.y + 120, 0, 10), String(0, "%d seconds left", status.mSecondsLeft), 5, Color(0.6f, 0.9f, 1.0f, alpha));
-	}
-	drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 140, 0, 10), "B: Cancel", 5, white);
+		n3dsoverlay::drawResult(drawer, mTeamHeadline, mTeamText, mTeamMeetingSuccess, alpha);
 }
 
 void N3DSMenu::createRobotnik()

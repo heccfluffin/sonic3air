@@ -27,6 +27,9 @@ public:
 
 	void setYourTime(int hundreds);
 	void addOtherTime(int hundreds);
+#if defined(PLATFORM_3DS)
+	void addFriendTime(const std::string& name, int hundreds);
+#endif
 
 private:
 	GameMenuEntries mMenuEntries;
@@ -37,4 +40,7 @@ private:
 	int mYourTime = 0;
 	std::vector<int> mBetterTimes;
 	std::vector<int> mWorseTimes;
+#if defined(PLATFORM_3DS)
+	std::vector<std::pair<std::string, int>> mFriendTimes;	// Of the friends whose ghosts were there
+#endif
 };

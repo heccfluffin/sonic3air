@@ -24,5 +24,9 @@ into a list of functions.
 **Play by hand:** `play.sh start`, `play.sh key <key>` (x = A, z = B, Return = START, arrows, q / w = L / R),
 `play.sh shot <name>`, `play.sh stop`.
 
+**Two consoles, for local wireless:** build the emulator core with `azahar-room.patch` (`setup.sh` applies it), run
+`pair.sh` once to make the second one its own SD card, then `EMU_INSTANCE=1 play.sh start` and `EMU_INSTANCE=2 play.sh
+start` (the first one opens the room, so start it first). All `play.sh` commands take `EMU_INSTANCE`.
+
 Note: the emulator's timing counts instructions, not the real console's speed (it doesn't model the memory and caches), and
 its CPU cores take turns rather than running at the same time. It shows where the work is, the real 3DS how fast it is.
