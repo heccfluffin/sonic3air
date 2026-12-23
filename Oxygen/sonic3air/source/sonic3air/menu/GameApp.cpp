@@ -296,7 +296,7 @@ void GameApp::render()
 
 	// The Chaos Challenge: its messages, and what it does to the screen (nothing while paused)
 	{
-		const bool playing = (mCurrentState == State::INGAME) && Application::instance().getSimulation().getSpeed() > 0.0f && mPauseMenu->getParent() != mGameView;
+		const bool playing = (mCurrentState == State::INGAME) && Application::instance().getSimulation().getSpeed() > 0.0f && EmulatorInterface::instance().readMemory16(0xfffff63a) == 0;		// global.game.paused: the pause menu is part of the game's scripts
 		n3ds::chaosmode::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		drawer.performRendering();
 	}

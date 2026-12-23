@@ -293,7 +293,7 @@ namespace n3ds
 			}
 
 			// Wrong way: left and right change places
-			if (has(Modifier::MIRROR_CONTROLS))
+			if (has(Modifier::MIRROR_CONTROLS) && emu().readMemory16(0xfffff63a) == 0)		// Not in the pause menu (global.game.paused)
 			{
 				ControlsIn::Gamepad& gamepad = ControlsIn::instance().getGamepad(0);
 				const uint16 LEFT = (uint16)ControlsIn::Button::LEFT;
@@ -305,7 +305,11 @@ namespace n3ds
 			// Only with new frames of the game, in the level (not in a bonus or special stage), and not in cutscenes
 			EmulatorInterface& emulatorInterface = emu();
 			if ((int8)emulatorInterface.readMemory8(0xfffff711) == 0)		// global.level_started: the level gets loaded again
+			{
 				robotnikraid::clear();
+				if (emulatorInterface.readMemory8(0xffffff97) == 0)		// global.in_extra_stage
+					gNewTry = true;		// Restarted from the pause menu; coming back from a bonus stage goes on with the same try
+			}
 			if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || (int8)emulatorInterface.readMemory8(0xfffff711) <= 0 ||		// global.level_started
 				emulatorInterface.readMemory8(0xffffee4e) != gToday.mZone)		// global.zone_act.apparent
 				return;
