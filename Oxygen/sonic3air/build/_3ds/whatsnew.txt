@@ -2,6 +2,14 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 2026
+- Super challenge: about every 12 days, the Chaos Challenge has five rules at once, three of them out to get you. Beat it for 300 XP and three vouchers.
+- The Chaos Challenge has a picture for every rule, and its messages look like the rest of A.I.R. now.
+- Beaten the Chaos Challenge? SELECT takes you straight back to Robotnik's challenges.
+- No more save states during the Chaos Challenge. Nice try!
+- Fixed: Ring Timer's "Find a ring" countdown stayed on screen in boss fights.
+- The notices in the main menu are smaller and don't cover the zigzag line anymore.
+
 ## b115 | Dec 23, 2026
 - Swap Ghosts, in Time Attack: trade your best run with a friend nearby over local wireless, then race their ghost, with their name on it.
 - Team Challenge, on the Challenge tab: three big daily goals for you and a friend. What you both do counts together, with vouchers, a bonus box and up to 200 XP to win.

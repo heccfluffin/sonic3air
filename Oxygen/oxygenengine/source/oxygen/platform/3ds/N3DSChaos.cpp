@@ -86,6 +86,11 @@ namespace n3ds
 				return getCard(deck, position);
 			}
 
+			bool isSuperDay(uint32_t date)
+			{
+				return draw(getDayNumber(date), SUPER_EVERY_DAYS, 0x5b9e12u) == 0;
+			}
+
 			void choose(uint32_t date)
 			{
 				const int day = getDayNumber(date);
@@ -93,8 +98,27 @@ namespace n3ds
 				gDaily.mDate = date;
 				gDaily.mZone = ACTS[act][0];
 				gDaily.mAct = ACTS[act][1];
-				for (int kind = 0; kind < NUM_MODIFIERS; ++kind)
-					gDaily.mModifiers[kind] = (Modifier)(kind * MODIFIERS_PER_KIND + draw(day, MODIFIERS_PER_KIND, 0x3c6ef372u * (uint32_t)(kind + 1)));
+				gDaily.mIsSuper = isSuperDay(date);
+				gDaily.mNumModifiers = 0;
+				for (int kind = 0; kind < NUM_KINDS; ++kind)
+				{
+					const int drawn = draw(day, MODIFIERS_PER_KIND, 0x3c6ef372u * (uint32_t)(kind + 1));
+					if (gDaily.mIsSuper && kind == 1)
+					{
+						// All of the dangers but two
+						static const uint8_t LEFT_OUT[10][2] = { { 0, 1 }, { 0, 2 }, { 0, 3 }, { 0, 4 }, { 1, 2 }, { 1, 3 }, { 1, 4 }, { 2, 3 }, { 2, 4 }, { 3, 4 } };
+						const uint8_t* leftOut = LEFT_OUT[draw(day / SUPER_EVERY_DAYS, 10, 0x77d1a3u)];
+						for (int k = 0; k < MODIFIERS_PER_KIND; ++k)
+						{
+							if (k != leftOut[0] && k != leftOut[1])
+								gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(kind * MODIFIERS_PER_KIND + k);
+						}
+					}
+					else
+					{
+						gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(kind * MODIFIERS_PER_KIND + drawn);
+					}
+				}
 				gDaily.mTries = 0;
 				gDaily.mBeaten = false;
 			}
@@ -164,8 +188,9 @@ namespace n3ds
 			gDaily.mLastBeaten = date;
 			gDaily.mBeaten = (gDaily.mDate == date);
 			++gDaily.mTotalBeaten;
-			challenges::addXp(REWARD_XP);
-			journal::addVouchers(REWARD_VOUCHERS);
+			const bool isSuper = isSuperDay(date);
+			challenges::addXp(isSuper ? SUPER_REWARD_XP : REWARD_XP);
+			journal::addVouchers(isSuper ? SUPER_REWARD_VOUCHERS : REWARD_VOUCHERS);
 			n3ds::notificationlight::pulse(n3ds::notificationlight::Color::RED);
 			save();
 			RMX_LOG_INFO("Chaos Challenge: beaten, " << gDaily.mTotalBeaten << " in total, " << gDaily.mStreak << " in a row");

@@ -37,6 +37,13 @@ namespace n3ds
 		void clearStreaks();
 		void addStreak(float x, float y, float length);		// A thin white line, half transparent
 
+		// A picture prepared once, up to 256 x 256 pixels in ABGR8888 with the colors already multiplied with their alpha. Parts of it get
+		// drawn over the finished frame (never mirrored) for as long as they are in the list.
+		static const int IMAGE_SIZE = 256;
+		void setImage(const uint32_t* pixels, int width, int height);
+		void clearImageParts();
+		void addImagePart(int sourceX, int sourceY, int width, int height, float x, float y);
+
 		// Releases all GPU resources and shuts down citro3d; call before the graphics system (gfx) gets shut down on exit.
 		// Presenting is not available anymore afterwards.
 		void shutdown();

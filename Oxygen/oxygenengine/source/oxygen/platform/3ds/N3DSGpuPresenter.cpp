@@ -19,6 +19,7 @@
 #include <cmath>
 #include <string.h>
 #include <numeric>
+#include <vector>
 
 // Compiled vertex shader (build/_3ds/gpu/quad.v.pica), embedded at build time
 #include "s3air_3ds_shaders_shbin.h"
@@ -75,6 +76,18 @@ namespace n3ds
 			float gLightX = 0.0f;
 			float gLightY = 0.0f;
 			float gLightRadius = 0.0f;
+
+			struct ImagePart
+			{
+				float mSourceX = 0.0f, mSourceY = 0.0f, mWidth = 0.0f, mHeight = 0.0f;
+				float mX = 0.0f, mY = 0.0f;
+			};
+			constexpr int MAX_IMAGE_PARTS = 8;
+			ImagePart gImageParts[MAX_IMAGE_PARTS];		// See "setImage"
+			int gNumImageParts = 0;
+			std::vector<uint32_t> gNewImage;			// Waiting for the GPU to be done with the old one
+			C3D_Tex gImageTexture;
+			bool gHasImageTexture = false;
 
 			// Both colors, one on top of the other
 			u32 getTint()
@@ -236,6 +249,78 @@ namespace n3ds
 				C3D_ImmDrawEnd();
 			}
 
+			// Only while the GPU isn't drawing
+			void updateImageTexture()
+			{
+				if (gNewImage.empty())
+					return;
+				if (!gHasImageTexture)
+				{
+					gHasImageTexture = C3D_TexInit(&gImageTexture, IMAGE_SIZE, IMAGE_SIZE, GPU_RGBA8);
+					if (!gHasImageTexture)
+					{
+						gNewImage.clear();
+						return;
+					}
+					C3D_TexSetFilter(&gImageTexture, GPU_NEAREST, GPU_NEAREST);
+					C3D_TexSetWrap(&gImageTexture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+				}
+
+				// Textures are made of 8 x 8 pixel tiles, with the pixels in there in Z-order, and their bytes the other way round
+				u32* output = (u32*)gImageTexture.data;
+				for (int y = 0; y < IMAGE_SIZE; ++y)
+				{
+					for (int x = 0; x < IMAGE_SIZE; ++x)
+					{
+						const int inTile = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3);
+						output[((y >> 3) * (IMAGE_SIZE >> 3) + (x >> 3)) * 64 + inTile] = __builtin_bswap32(gNewImage[(size_t)(x + y * IMAGE_SIZE)]);
+					}
+				}
+				C3D_TexFlush(&gImageTexture);
+				gNewImage.clear();
+				gNewImage.shrink_to_fit();
+			}
+
+			void drawImageParts()
+			{
+				if (gNumImageParts == 0 || !gHasImageTexture)
+					return;
+
+				C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ONE_MINUS_SRC_ALPHA, GPU_ONE, GPU_ZERO);
+				C3D_TexBind(0, &gImageTexture);
+				C3D_TexEnv* env = C3D_GetTexEnv(0);
+				C3D_TexEnvInit(env);
+				C3D_TexEnvSrc(env, C3D_RGB, GPU_TEXTURE0, GPU_CONSTANT, GPU_PRIMARY_COLOR);
+				C3D_TexEnvFunc(env, C3D_RGB, GPU_MODULATE);
+				C3D_TexEnvSrc(env, C3D_Alpha, GPU_TEXTURE0, GPU_PRIMARY_COLOR, GPU_PRIMARY_COLOR);
+				C3D_TexEnvFunc(env, C3D_Alpha, GPU_REPLACE);
+				C3D_TexEnvColor(env, gTint);		// For the night mode
+				for (int stage = 1; stage < 6; ++stage)
+					C3D_TexEnvInit(C3D_GetTexEnv(stage));
+
+				C3D_ImmDrawBegin(GPU_TRIANGLES);
+				for (int k = 0; k < gNumImageParts; ++k)
+				{
+					const ImagePart& part = gImageParts[k];
+					const float size = (float)IMAGE_SIZE;
+					const float u0 = part.mSourceX / size;
+					const float u1 = (part.mSourceX + part.mWidth) / size;
+					const float v0 = 1.0f - part.mSourceY / size;		// The first line in memory is at the top end of the coordinates
+					const float v1 = 1.0f - (part.mSourceY + part.mHeight) / size;
+					const float x0 = part.mX;
+					const float x1 = part.mX + part.mWidth;
+					const float y0 = (float)SCREEN_HEIGHT - part.mY;
+					const float y1 = (float)SCREEN_HEIGHT - (part.mY + part.mHeight);
+					addVertex(x0, y0, u0, v0);
+					addVertex(x1, y0, u1, v0);
+					addVertex(x0, y1, u0, v1);
+					addVertex(x0, y1, u0, v1);
+					addVertex(x1, y0, u1, v0);
+					addVertex(x1, y1, u1, v1);
+				}
+				C3D_ImmDrawEnd();
+			}
+
 			void drawOverlays()
 			{
 				if (!gLightEnabled && gNumStreaks == 0)
@@ -309,6 +394,27 @@ namespace n3ds
 			}
 		}
 
+		void setImage(const uint32_t* pixels, int width, int height)
+		{
+			gNewImage.assign((size_t)(IMAGE_SIZE * IMAGE_SIZE), 0);
+			for (int y = 0; y < std::min(height, IMAGE_SIZE); ++y)
+				memcpy(&gNewImage[(size_t)(y * IMAGE_SIZE)], pixels + y * width, (size_t)std::min(width, IMAGE_SIZE) * 4);
+		}
+
+		void clearImageParts()
+		{
+			gNumImageParts = 0;
+		}
+
+		void addImagePart(int sourceX, int sourceY, int width, int height, float x, float y)
+		{
+			if (gNumImageParts < MAX_IMAGE_PARTS)
+			{
+				gImageParts[gNumImageParts] = ImagePart { (float)sourceX, (float)sourceY, (float)width, (float)height, x, y };
+				++gNumImageParts;
+			}
+		}
+
 		void shutdown()
 		{
 			// When the app gets closed from the HOME Menu, it doesn't own the GPU anymore: waiting for it could take forever.
@@ -319,6 +425,11 @@ namespace n3ds
 				C3D_FrameSync();
 				for (C3D_Tex& texture : gTextures)
 					C3D_TexDelete(&texture);
+				if (gHasImageTexture)
+				{
+					C3D_TexDelete(&gImageTexture);
+					gHasImageTexture = false;
+				}
 				if (nullptr != gStagingBuffer)
 				{
 					linearFree(gStagingBuffer);
@@ -398,6 +509,7 @@ namespace n3ds
 			N3DS_PROFILE_BEGIN(PRESENT_GPU_WAIT);
 			C3D_FrameBegin(0);
 			N3DS_PROFILE_END(PRESENT_GPU_WAIT);
+			updateImageTexture();
 			C3D_RenderTargetClear(gTarget, C3D_CLEAR_ALL, 0x000000FF, 0);
 			C3D_FrameDrawOn(gTarget);
 			setupRenderState(texture);
@@ -436,6 +548,7 @@ namespace n3ds
 			addVertex(xRight, yBottom, u1, vBottom);
 			C3D_ImmDrawEnd();
 			drawOverlays();
+			drawImageParts();
 
 			// The buffer swap for the previous frame was requested when the GPU finished it (at the latest when "C3D_FrameBegin" returned),
 			// and only takes effect at the next screen refresh. Before this frame gets transferred into the framebuffer, make sure it was

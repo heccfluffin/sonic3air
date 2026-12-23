@@ -192,7 +192,7 @@ While you play, the bottom screen shows:
 - **The controls** on the left.
 - **SAVE STATE / LOAD STATE** buttons. Tap them in a level to save your exact position and load it again later.
   Each save file has its own save state; the box below the buttons says whether the current one has a state.
-  Save states only work in levels, not in menus.
+  Save states only work in levels, not in menus, and not during the Chaos Challenge.
 - **The clock and the battery** in the title bar (a lightning bolt shows while charging).
 - **STATS** in the top right: performance numbers for test builds. Tap anywhere to go back.
 
@@ -280,7 +280,9 @@ in zones you've already reached. They count in a normal game and in Act Select.
 - **Chaos Challenge:** one act a day, the same for everyone, with three rules turned upside down: one about how you move,
   one that's out to get you and one that's plain madness. Pick a character with Left / Right on its card and press A.
   Try as often as you like (lives don't run out); checkpoints work as usual. Reach the end of the act for 100 XP and a
-  Robotnik voucher, then the next one comes tomorrow. What can turn up:
+  Robotnik voucher, then the next one comes tomorrow. Once it's beaten, SELECT takes you straight back to the Challenge
+  tab. Save states are switched off while it's running. About every 12 days, it's a **Super** challenge: five rules at
+  once, three of them dangers, for 300 XP and three vouchers. What can turn up:
 
   | Moving | Danger | Madness |
   |---|---|---|

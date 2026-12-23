@@ -1506,9 +1506,11 @@ namespace
 		std::set<int> acts;
 		std::set<int> modifiers[3];
 		std::set<int> combinations;
-		bool valid = true, noRepeats = true;
+		bool valid = true, noRepeats = true, superValid = true;
+		int superDays = 0;
+		std::set<int> superDangers;
 		int lastAct = -1;
-		chaos::Modifier last[3] = {};
+		chaos::Modifier last[3] = { chaos::Modifier::_NUM, chaos::Modifier::_NUM, chaos::Modifier::_NUM };
 		static const int DAYS[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
 		for (int month = 1; month <= 12; ++month)
 		{
@@ -1518,16 +1520,35 @@ namespace
 				const chaos::Daily& daily = chaos::get();
 				const int act = daily.mZone * 2 + daily.mAct;
 				valid = valid && daily.mZone <= 11 && daily.mZone != 10 && act != 0 && act != 19 && act != 23;
-				for (int k = 0; k < 3; ++k)
-				{
-					valid = valid && (int)daily.mModifiers[k] / chaos::MODIFIERS_PER_KIND == k;
-					noRepeats = noRepeats && (lastAct < 0 || daily.mModifiers[k] != last[k]);
-					modifiers[k].insert((int)daily.mModifiers[k]);
-					last[k] = daily.mModifiers[k];
-				}
 				noRepeats = noRepeats && act != lastAct;
 				lastAct = act;
 				acts.insert(act);
+				if (daily.mIsSuper)
+				{
+					// One movement, three different dangers, one madness
+					++superDays;
+					const int kinds[5] = { 0, 1, 1, 1, 2 };
+					superValid = superValid && daily.mNumModifiers == 5 && daily.getXp() == chaos::SUPER_REWARD_XP;
+					int dangers = 0;
+					for (int k = 0; k < 5; ++k)
+					{
+						superValid = superValid && (int)daily.mModifiers[k] / chaos::MODIFIERS_PER_KIND == kinds[k];
+						superValid = superValid && (k == 0 || (int)daily.mModifiers[k] > (int)daily.mModifiers[k - 1]);
+						if (kinds[k] == 1)
+							dangers |= 1 << (int)daily.mModifiers[k];
+					}
+					superDangers.insert(dangers);
+					last[0] = last[1] = last[2] = chaos::Modifier::_NUM;
+					continue;
+				}
+				valid = valid && daily.mNumModifiers == 3 && !daily.has(chaos::Modifier::_NUM);
+				for (int k = 0; k < 3; ++k)
+				{
+					valid = valid && (int)daily.mModifiers[k] / chaos::MODIFIERS_PER_KIND == k;
+					noRepeats = noRepeats && daily.mModifiers[k] != last[k];
+					modifiers[k].insert((int)daily.mModifiers[k]);
+					last[k] = daily.mModifiers[k];
+				}
 				combinations.insert((int)daily.mModifiers[0] * 10000 + (int)daily.mModifiers[1] * 100 + (int)daily.mModifiers[2]);
 			}
 		}
@@ -1535,6 +1556,20 @@ namespace
 		check(noRepeats, "... never the same act or modifier two days in a row");
 		printf("        %d acts, %d combinations of modifiers in a year\n", (int)acts.size(), (int)combinations.size());
 		check(acts.size() == 19 && modifiers[0].size() == 5 && modifiers[1].size() == 5 && modifiers[2].size() == 5 && combinations.size() > 60, "... and all of them turn up, in many combinations");
+		printf("        %d Super challenges, with %d different sets of dangers\n", superDays, (int)superDangers.size());
+		check(superValid && superDays >= 29 && superDays <= 32 && superDangers.size() == 10, "... and about every 12 days a Super challenge, with three dangers at once");
+
+		// Beating a Super challenge brings more
+		for (int day = 1; day <= 24; ++day)
+		{
+			fake::setTime(2028, 1, day, 12, 0);
+			if (!chaos::get().mIsSuper)
+				continue;
+			const uint32_t xpBefore = challenges::get().mXp;
+			const uint32_t vouchersBefore = journal::get().mVouchers;
+			check(chaos::beat(chaos::get().mDate) && challenges::get().mXp == xpBefore + chaos::SUPER_REWARD_XP && journal::get().mVouchers >= vouchersBefore + chaos::SUPER_REWARD_VOUCHERS, "a Super challenge brings 300 XP and three vouchers");
+			break;
+		}
 
 		fake::setTime(2026, 12, 24, 23, 50);
 		const chaos::Daily first = chaos::get();
@@ -1544,8 +1579,8 @@ namespace
 		const uint32_t xp = challenges::get().mXp;
 		const uint32_t vouchers = journal::get().mVouchers;
 		check(chaos::get().mTries == 2 && chaos::beat(first.mDate) && chaos::get().mBeaten, "beaten at the second try");
-		check(challenges::get().mXp == xp + chaos::REWARD_XP && journal::get().mVouchers > vouchers, "... with its XP and a voucher");
-		check(!chaos::beat(first.mDate) && challenges::get().mXp == xp + chaos::REWARD_XP, "... only once a day");
+		check(challenges::get().mXp == xp + first.getXp() && journal::get().mVouchers > vouchers, "... with its XP and a voucher");
+		check(!chaos::beat(first.mDate) && challenges::get().mXp == xp + first.getXp(), "... only once a day");
 
 		fake::setTime(2026, 12, 25, 0, 5);
 		const chaos::Daily second = chaos::get();
@@ -1553,7 +1588,7 @@ namespace
 		fake::setTime(2026, 12, 26, 0, 5);
 		check(chaos::beat(second.mDate) && chaos::get().mStreak == 2 && !chaos::get().mBeaten, "started before midnight, beaten after it: counts for the day before, today's is still open");
 		fake::setTime(2026, 12, 28, 9, 0);
-		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 3, "after a day left out, the streak starts over; the total goes on");
+		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 4, "after a day left out, the streak starts over; the total goes on");
 		filewriter::waitUntilDone();
 	}
 

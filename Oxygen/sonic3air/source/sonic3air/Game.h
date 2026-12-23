@@ -90,6 +90,8 @@ public:
 	void onGameRecordingHeaderLoaded(const std::string& buildString, const std::vector<uint8>& buffer);
 	void onGameRecordingHeaderSave(std::vector<uint8>& buffer);
 
+	void returnToMainMenu();		// Also a script binding
+
 private:
 	void checkActiveModsUsedFeatures();
 
@@ -114,7 +116,6 @@ private:
 	uint16 onTriggerNextZone(uint16 zoneAndAct);
 	uint16 onFadedOutLoadingZone(uint16 zoneAndAct);
 	bool onCharacterDied(uint8 playerIndex);
-	void returnToMainMenu();
 	void openOptionsMenu();
 
 	inline bool isNormalGame()	{ return isInNormalGameMode(); }

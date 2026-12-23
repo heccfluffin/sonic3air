@@ -739,11 +739,11 @@ void GameApp::updateBottomScreen()
 		}
 	}
 
-	// Save states only in levels and special stages of a normal game (game mode 0x0c / 0x34), not paused
+	// Save states only in levels and special stages of a normal game (game mode 0x0c / 0x34), not paused, and not in the Chaos Challenge
 	const uint8 gameMode = emulatorInterface.readMemory8(0xfffff600);
 	const Game::Mode mode = Game::instance().getMode();
 	const bool saveStatesAllowed = (mCurrentState == State::INGAME) && (nullptr == mPauseMenu->getParent()) && simulation.isRunning()
-								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0
+								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0 && !n3ds::chaosmode::isRunning()
 								&& (mode == Game::Mode::NORMAL_GAME || mode == Game::Mode::ACT_SELECT || mode == Game::Mode::UNDEFINED);	// Undefined after loading a state
 
 	const n3ds::bottomscreen::Request request = n3ds::bottomscreen::update(saveStatesAllowed, slot, cachedHasState);

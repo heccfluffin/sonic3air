@@ -13,13 +13,19 @@
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
+#include "sonic3air/Game.h"
 #include "sonic3air/audio/AudioOut.h"
+#include "sonic3air/menu/GameApp.h"
+#include "sonic3air/menu/N3DSChaosIcons.h"
 #include "sonic3air/menu/SharedResources.h"
 
 #include "oxygen/application/Application.h"
+#include "oxygen/application/gameview/GameView.h"
 #include "oxygen/application/input/ControlsIn.h"
+#include "oxygen/application/input/InputManager.h"
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
+#include "oxygen/drawing/DrawerTexture.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
 #include "oxygen/simulation/CodeExec.h"
@@ -38,17 +44,16 @@ namespace n3ds
 			using chaos::Modifier;
 
 			const int INTRO_FRAMES = 240;			// The day's modifiers on screen; the screen effects start after it
-			const int WON_FRAMES = 300;
 			const int START_RINGS = 40;				// Ring timer
 			const int RING_FRAMES = 100;			// A ring gone this often
 			const int NO_RINGS_FRAMES = 10 * 60;	// This long to find a new one
 			const int GUST_FRAMES = 5 * 60;
 			const int GUST_PAUSE = 90;
+			const int OFFER_FRAMES = 45 * 60;
 
 			bool gRunning = false;
 			chaos::Daily gToday;			// As it was at the start (the day may change while playing)
 			int gFrames = 0;				// Frames of the game since the act (re)started
-			int gWonFrames = 0;
 			bool gHasFrameNumber = false;
 			uint16 gFrameNumber = 0;
 			bool gFreshLife = false;		// The first frame of a try
@@ -58,6 +63,10 @@ namespace n3ds
 			int gHiccup = 0;				// Until the next one; negative while the button is held for him
 			int gWind = 0;					// -1 to the left, 1 to the right
 			bool gBossFight = false;
+			int gOfferFrames = 0;			// After beating it: the way back to the challenges is open for this long
+			bool gSelectPressed = false;
+			bool gLeaving = false;
+			bool gImageMade = false;
 			float gLight = 0.0f;			// The lights out circle's size right now
 
 			EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
@@ -178,7 +187,12 @@ namespace n3ds
 				EmulatorInterface& emulatorInterface = emu();
 				const int rings = emulatorInterface.readMemory16(0xfffffe20);
 				const bool timeRuns = emulatorInterface.readMemory8(0xfffffe1e) != 0;		// hud.dirty.timer: not at the end of the act
-				if (baseState != 0x02 || gBossFight || !timeRuns)
+				if (gBossFight || !timeRuns || baseState >= 0x06)
+				{
+					gNoRings = 0;		// Nothing to find any more, so the countdown's message has to go as well
+					return;
+				}
+				if (baseState != 0x02)
 					return;
 				if (rings > 0)
 				{
@@ -196,33 +210,117 @@ namespace n3ds
 				}
 			}
 
-			void drawBanner(Drawer& drawer, int width, int top, int height, const Color& color, float alpha)
+			// The banner with the day's rules, and the strip that's there after beating them: on the same see-through panel with a slanted side
+			// as the pause menu. Both are painted once into a picture, and then the GPU puts the pieces of it over the game (see "setImage").
+			const int PANEL_WIDTH = 240;
+			const int PANEL_HEIGHT = 140;
+			const int TITLE_HEIGHT = 20;
+			const int OFFER_Y = 160;			// In the picture
+			const int OFFER_HEIGHT = 16;
+			const int IMAGE_HEIGHT = OFFER_Y + OFFER_HEIGHT;
+
+			inline int getRowHeight()		{ return gToday.mIsSuper ? 25 : 30; }		// Five of them have to fit in there; their frames touch
+			inline int getRowY(int row)		{ return (row < 0) ? 0 : (TITLE_HEIGHT + 1 + row * (getRowHeight() + 1)); }
+
+			void paintPanel(Drawer& drawer, int y, int height, int panelY)
 			{
-				// The color over a black that's 72% there, in one go
-				const float share = color.a / (1.0f - 0.28f * (1.0f - color.a));
-				drawer.drawRect(Recti(0, top + 2, width, height - 4), Color(color.r * share, color.g * share, color.b * share, (1.0f - 0.28f * (1.0f - color.a)) * alpha));
-				const Color stripe(std::min(color.r * 2.2f + 0.15f, 1.0f), std::min(color.g * 2.2f + 0.15f, 1.0f), std::min(color.b * 2.2f + 0.15f, 1.0f), alpha);
-				drawer.drawRect(Recti(0, top, width, 2), stripe);
-				drawer.drawRect(Recti(0, top + height - 2, width, 2), stripe);
+				// The sprite is 240 x 140, its left side going from x = 47 at the top to 0. Below its end, it goes on in the same direction
+				// (moved down by 3 pixels for each one to the left).
+				constexpr uint64 PANEL = rmx::constMurmur2_64("pause_screen_lower");
+				const int shift = std::max((y - panelY + height - PANEL_HEIGHT + 2) / 3, 0);
+				drawer.pushScissor(Recti(0, y, PANEL_WIDTH, height));
+				drawer.drawSprite(Vec2i(-shift, panelY + shift * 3), PANEL);
+				drawer.popScissor();
+				if (shift > 0)
+					drawer.drawRect(Recti(PANEL_WIDTH - shift, y, shift, height), Color(0.0f, 0.0f, 0.0f, 131.0f / 255.0f));
 			}
 
-			void drawIntro(Drawer& drawer, int width, float alpha)
+			void paintImage(Drawer& drawer)
 			{
-				const int top = 58;
-				drawBanner(drawer, width, top, 62, Color(0.32f, 0.05f, 0.42f, 0.55f), alpha);
-				drawer.printText(global::mSonicFontC, Recti(0, top + 4, width, 18), "CHAOS CHALLENGE", 5, Color(1.0f, 0.85f, 0.25f, alpha));
-				static const float COLORS[chaos::NUM_MODIFIERS][3] = { { 0.5f, 0.95f, 1.0f }, { 1.0f, 0.55f, 0.45f }, { 0.75f, 1.0f, 0.5f } };
-				for (int k = 0; k < chaos::NUM_MODIFIERS; ++k)
+				const Color white(1.0f, 1.0f, 1.0f);
+				const Color gold(1.0f, 0.85f, 0.2f);
+				paintPanel(drawer, 0, TITLE_HEIGHT, 0);
+				drawer.printText(global::mSonicFontB, Recti(45, 0, 190, TITLE_HEIGHT), gToday.mIsSuper ? "Super Chaos" : "Chaos Challenge", 5, gToday.mIsSuper ? gold : Color(1.0f, 0.7f, 0.6f));
+
+				const int rowHeight = getRowHeight();
+				for (int k = 0; k < gToday.mNumModifiers; ++k)
 				{
-					// One after the other, sliding in from the side
-					const float in = saturate(((float)gFrames - 15.0f - k * 25.0f) / 12.0f);
-					if (in <= 0.0f)
-						continue;
-					const int offset = roundToInt((1.0f - in) * (1.0f - in) * (float)width) * ((k & 1) ? -1 : 1);
-					const int y = top + 25 + k * 11;
-					drawer.printText(global::mOxyfontSmall, Recti(width / 2 - 8 + offset, y, 0, 10), chaos::getName(gToday.mModifiers[k]), 3, Color(COLORS[k][0], COLORS[k][1], COLORS[k][2], alpha * in));
-					drawer.printText(global::mOxyfontTiny, Recti(width / 2 + 2 + offset, y, 0, 10), chaos::getHint(gToday.mModifiers[k]), 1, Color(1.0f, 1.0f, 1.0f, alpha * in));
+					const int y = getRowY(k);
+					const int left = 47 - (y + rowHeight) / 3 + 7;		// Following the slanted side
+					const chaos::Modifier modifier = gToday.mModifiers[k];
+					paintPanel(drawer, y, rowHeight, 0);
+					chaosicons::draw(drawer, modifier, left, y + (rowHeight - chaosicons::HEIGHT) / 2, 1.0f);
+					drawer.printText(global::mOxyfontSmall, Recti(left + chaosicons::WIDTH + 7, y + rowHeight / 2 - 10, 0, 10), chaos::getName(modifier), 1, chaosicons::getColor(modifier, 1.0f));
+					drawer.printText(global::mOxyfontTiny, Recti(left + chaosicons::WIDTH + 7, y + rowHeight / 2 + 2, 0, 10), chaos::getHint(modifier), 1, white);
 				}
+
+				paintPanel(drawer, OFFER_Y, OFFER_HEIGHT, OFFER_Y);
+				drawer.printText(global::mOxyfontSmall, Recti(52, OFFER_Y + 3, 0, 10), "SELECT:", 1, gold);
+				drawer.printText(global::mOxyfontTiny, Recti(100, OFFER_Y + 3, 0, 10), "Back to Robotnik's challenges", 1, white);
+			}
+
+			void makeImage(Drawer& drawer)
+			{
+				// Painted on black and on white: the difference tells how see-through each pixel is, and the one on black is already the
+				// color multiplied with that
+				Bitmap painted[2];
+				for (int k = 0; k < 2; ++k)
+				{
+					DrawerTexture texture;
+					texture.setupAsRenderTarget(PANEL_WIDTH, IMAGE_HEIGHT);
+					const Recti rect(0, 0, PANEL_WIDTH, IMAGE_HEIGHT);
+					drawer.setRenderTarget(texture, rect);
+					drawer.drawRect(rect, (k == 0) ? Color(0.0f, 0.0f, 0.0f) : Color(1.0f, 1.0f, 1.0f));
+					paintImage(drawer);
+					drawer.setWindowRenderTarget(FTX::screenRect());
+					drawer.performRendering();
+					painted[k] = texture.accessBitmap();
+				}
+				if (painted[0].getWidth() != PANEL_WIDTH || painted[0].getHeight() != IMAGE_HEIGHT || painted[1].getPixelCount() != painted[0].getPixelCount())
+					return;
+
+				uint32* onBlack = painted[0].getData();
+				const uint32* onWhite = painted[1].getData();
+				for (int k = 0; k < painted[0].getPixelCount(); ++k)
+				{
+					const int through = (int)((onWhite[k] >> 8) & 0xff) - (int)((onBlack[k] >> 8) & 0xff);
+					onBlack[k] = (onBlack[k] & 0xffffff) | ((uint32)(255 - clamp(through, 0, 255)) << 24);
+				}
+				n3ds::gpu::setImage((const uint32_t*)onBlack, PANEL_WIDTH, IMAGE_HEIGHT);
+			}
+
+			void showIntro(int width, int top)
+			{
+				const float out = saturate((float)(gFrames - (INTRO_FRAMES - 15)) / 15.0f);
+				for (int k = -1; k < gToday.mNumModifiers; ++k)
+				{
+					// One after the other, sliding in from the side; and out again
+					const float in = saturate(((float)gFrames - ((k < 0) ? 0.0f : (10.0f + k * 12.0f))) / 15.0f);
+					const int offset = roundToInt(((1.0f - in) * (1.0f - in) + out * out) * (float)PANEL_WIDTH);
+					if (offset < PANEL_WIDTH)
+						n3ds::gpu::addImagePart(0, getRowY(k), PANEL_WIDTH, (k < 0) ? TITLE_HEIGHT : getRowHeight(), (float)(width - PANEL_WIDTH + offset), (float)(top + getRowY(k)));
+				}
+			}
+
+			void showOffer(int width, int top)
+			{
+				const float in = saturate(std::min((float)(OFFER_FRAMES - gOfferFrames - 30), (float)gOfferFrames) / 15.0f);
+				if (in > 0.0f)
+					n3ds::gpu::addImagePart(0, OFFER_Y, PANEL_WIDTH, OFFER_HEIGHT, (float)(width - PANEL_WIDTH + roundToInt((1.0f - in) * (1.0f - in) * 200.0f)), (float)top);
+			}
+
+			void updateOffer()
+			{
+				const bool pressed = InputManager::instance().getController(0).Back.isPressed();
+				if (pressed && !gSelectPressed && !gLeaving && gOfferFrames < OFFER_FRAMES - 30)
+				{
+					RMX_LOG_INFO("Chaos Challenge: back to the challenges");
+					gLeaving = true;
+					GameApp::instance().getGameView().startFadingOut();
+				}
+				gSelectPressed = pressed;
+				if (gOfferFrames > 0 && !gLeaving)
+					--gOfferFrames;
 			}
 
 			void drawWind(int width, int height)
@@ -258,13 +356,16 @@ namespace n3ds
 			gToday = chaos::get();
 			gRunning = true;
 			gNewTry = true;
-			gWonFrames = 0;
 			gFrames = 0;
 			gFreshLife = false;
 			gHasFrameNumber = false;
 			robotnikraid::clear();
-			RMX_LOG_INFO("Chaos Challenge: zone " << (int)gToday.mZone << " act " << (gToday.mAct + 1) << " with " << chaos::getName(gToday.mModifiers[0]) << ", "
-						 << chaos::getName(gToday.mModifiers[1]) << ", " << chaos::getName(gToday.mModifiers[2]));
+			chaosicons::preload(gToday);
+			gImageMade = false;
+			std::string list;
+			for (int k = 0; k < gToday.mNumModifiers; ++k)
+				list += std::string((k == 0) ? "" : ", ") + chaos::getName(gToday.mModifiers[k]);
+			RMX_LOG_INFO((gToday.mIsSuper ? "Super Chaos Challenge" : "Chaos Challenge") << ": zone " << (int)gToday.mZone << " act " << (gToday.mAct + 1) << " with " << list);
 		}
 
 		void stop()
@@ -272,7 +373,8 @@ namespace n3ds
 			if (gRunning)
 				robotnikraid::clear();
 			gRunning = false;
-			gWonFrames = 0;
+			gOfferFrames = 0;
+			gLeaving = false;
 		}
 
 		bool isRunning()		{ return gRunning; }
@@ -281,8 +383,13 @@ namespace n3ds
 
 		void onControls(bool allowed)
 		{
-			if (gWonFrames > 0)
-				--gWonFrames;
+			if (gOfferFrames > 0)
+			{
+				if (allowed)
+					updateOffer();
+				else
+					stop();
+			}
 			if (!gRunning)
 				return;
 			if (!allowed)
@@ -366,7 +473,14 @@ namespace n3ds
 				return false;
 			const bool rewarded = chaos::beat(gToday.mDate);
 			stop();
-			gWonFrames = WON_FRAMES;
+			if (rewarded)
+			{
+				// In A.I.R.'s own window for achievements
+				GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, gToday.mIsSuper ? "Super Chaos beaten" : "Chaos beaten",
+													   String(0, "+%u XP and %s! Come back tomorrow for more.", (unsigned)gToday.getXp(), gToday.mIsSuper ? "three Robotnik vouchers" : "a Robotnik voucher").toStdString());
+			}
+			gOfferFrames = OFFER_FRAMES;
+			gSelectPressed = true;		// In case it's held right now
 			return rewarded;
 		}
 
@@ -379,6 +493,22 @@ namespace n3ds
 			n3ds::gpu::setEffects((screenEffects && has(Modifier::DISCO)) ? getDiscoTint() : 0xffffffff, screenEffects && has(Modifier::MIRROR_WORLD), screenEffects && has(Modifier::UPSIDE_DOWN));
 			n3ds::gpu::clearStreaks();
 			n3ds::gpu::setLight(false);
+			n3ds::gpu::clearImageParts();
+			const int pictureTop = (height - VideoOut::instance().getScreenHeight()) / 2;		// The game's picture is a bit lower than the screen
+			if (gRunning && !gImageMade)
+			{
+				gImageMade = true;		// While the act is still loading
+				makeImage(drawer);
+			}
+
+			if (gLeaving && GameApp::instance().getGameView().isFadedOut())
+			{
+				stop();
+				Game::instance().returnToMainMenu();
+				return;
+			}
+			if (gOfferFrames > 0 && playing)
+				showOffer(width, pictureTop);
 
 			if (inLevel)
 			{
@@ -402,7 +532,7 @@ namespace n3ds
 				}
 
 				if (gFrames < INTRO_FRAMES && gFrames > 0)
-					drawIntro(drawer, width, std::min(std::min((float)gFrames / 10.0f, (float)(INTRO_FRAMES - gFrames) / 15.0f), 1.0f));
+					showIntro(width, pictureTop);
 
 				if (gNoRings > 0)
 				{
@@ -410,14 +540,6 @@ namespace n3ds
 					const bool flash = ((gNoRings / 15) & 1) == 0;
 					drawer.printText(global::mSonicFontC, Recti(messagePosition.x, messagePosition.y, 0, 18), String(0, has(Modifier::LIGHTS_OUT) ? "RING  %d" : "FIND A RING  %d", seconds), 5, flash ? Color(1.0f, 0.3f, 0.25f) : Color(1.0f, 1.0f, 1.0f));
 				}
-			}
-
-			if (gWonFrames > 0 && playing)
-			{
-				const float alpha = std::min(std::min((float)(WON_FRAMES - gWonFrames) / 10.0f, (float)gWonFrames / 20.0f), 1.0f);
-				drawBanner(drawer, width, 20, 38, Color(0.08f, 0.3f, 0.1f, 0.6f), alpha);
-				drawer.printText(global::mSonicFontC, Recti(0, 24, width, 18), "CHAOS BEATEN", 5, Color(1.0f, 0.85f, 0.25f, alpha));
-				drawer.printText(global::mOxyfontTiny, Recti(0, 44, width, 10), String(0, "+%u XP and a Robotnik voucher. A new one comes tomorrow!", (unsigned)chaos::REWARD_XP), 5, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 		}
 	}

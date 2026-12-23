@@ -1,0 +1,282 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: little pictures for the Chaos Challenge's modifiers (see header)
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#include "sonic3air/pch.h"
+
+#if defined(PLATFORM_3DS)
+
+#include "sonic3air/menu/N3DSChaosIcons.h"
+
+#include "oxygen/drawing/Drawer.h"
+#include "oxygen/drawing/DrawerTexture.h"
+#include "oxygen/helper/FileHelper.h"
+
+
+namespace n3ds
+{
+	namespace chaosicons
+	{
+		namespace
+		{
+			using chaos::Modifier;
+
+			// The data folder is the official one that players copy themselves, so there can't be any new image files in it: these are cut
+			// out of the achievement and secret pictures (64 x 48) and some of the game's sprites
+			#define ACHIEVEMENT(name)	L"data/images/achievements/" name L".png"
+			#define SECRET(name)		L"data/images/secrets/" name L".png"
+
+			struct Icon
+			{
+				DrawerTexture mTexture;
+				bool mMade = false;
+			};
+			Icon gIcons[(size_t)Modifier::_NUM];
+
+			struct Pixel { int r, g, b; };
+
+			inline Pixel fromABGR(uint32 color)  { return Pixel { (int)(color & 0xff), (int)((color >> 8) & 0xff), (int)((color >> 16) & 0xff) }; }
+			inline uint32 toABGR(int r, int g, int b)
+			{
+				return 0xff000000 | ((uint32)clamp(b, 0, 255) << 16) | ((uint32)clamp(g, 0, 255) << 8) | (uint32)clamp(r, 0, 255);
+			}
+
+			// Copies a part of an image file over the icon, leaving out see-through pixels
+			void copyPart(Bitmap& icon, const wchar_t* filename, const Recti& part, int px, int py, bool flipX = false, bool flipY = false)
+			{
+				Bitmap image;
+				if (!FileHelper::loadBitmap(image, filename, false))
+					return;
+				for (int y = 0; y < part.height; ++y)
+				{
+					for (int x = 0; x < part.width; ++x)
+					{
+						const int sx = part.x + (flipX ? (part.width - 1 - x) : x);
+						const int sy = part.y + (flipY ? (part.height - 1 - y) : y);
+						const int dx = px + x;
+						const int dy = py + y;
+						if (sx < 0 || sy < 0 || sx >= image.getWidth() || sy >= image.getHeight() || dx < 0 || dy < 0 || dx >= WIDTH || dy >= HEIGHT)
+							continue;
+						const uint32 color = image.getPixel(sx, sy);
+						if ((color >> 24) >= 0x80)
+							icon.setPixel(dx, dy, color | 0xff000000);
+					}
+				}
+			}
+
+			inline void crop(Bitmap& icon, const wchar_t* filename, int x, int y, bool flipY = false)
+			{
+				copyPart(icon, filename, Recti(x, y, WIDTH, HEIGHT), 0, 0, false, flipY);
+			}
+
+			template<typename FUNC>
+			void changePixels(Bitmap& icon, FUNC func)
+			{
+				for (int y = 0; y < HEIGHT; ++y)
+					for (int x = 0; x < WIDTH; ++x)
+						icon.setPixel(x, y, func(x, y, fromABGR(icon.getPixel(x, y))));
+			}
+
+			void make(Bitmap& icon, Modifier modifier)
+			{
+				icon.create(WIDTH, HEIGHT, 0xff302020);
+				switch (modifier)
+				{
+					case Modifier::MOON_GRAVITY:
+					{
+						// Rolled up over the moon, among the stars
+						crop(icon, SECRET("dropdash"), 14, 1);
+						Bitmap ball = icon;
+						changePixels(icon, [&](int x, int y, Pixel)
+						{
+							static const uint8 STARS[7][2] = { { 3, 9 }, { 2, 2 }, { 21, 3 }, { 28, 2 }, { 25, 7 }, { 4, 17 }, { 17, 2 } };
+							for (const uint8* star : STARS)
+							{
+								if (x == star[0] && y == star[1])
+									return toABGR(255, 255, 255);
+							}
+							// The ball at half its size
+							const int bx = x * 2 - 20;
+							const int by = y * 2 - 20;
+							if (bx * bx + by * by <= 11 * 11 && y * 2 + 0 < HEIGHT + 8)
+							{
+								const Pixel pixel = fromABGR(ball.getPixel(clamp(17 + bx, 0, WIDTH - 1), clamp(12 + by, 0, HEIGHT - 1)));
+								return toABGR(pixel.r, pixel.g, pixel.b);
+							}
+							const int moon = (x - 25) * (x - 25) + (y - 25) * (y - 25);
+							if (moon < 15 * 15)
+							{
+								const bool crater = ((x - 23) * (x - 23) + (y - 15) * (y - 15) <= 4) || ((x - 29) * (x - 29) + (y - 20) * (y - 20) <= 6) || ((x - 18) * (x - 18) + (y - 21) * (y - 21) <= 2);
+								return (crater || moon > 13 * 13) ? toABGR(155, 160, 190) : toABGR(205, 210, 230);
+							}
+							return toABGR(8, 10, 32);
+						});
+						break;
+					}
+
+					case Modifier::TURBO:
+						crop(icon, SECRET("gamespeed"), 16, 6);
+						break;
+
+					case Modifier::ICE:
+						crop(icon, ACHIEVEMENT("snowboarding"), 18, 0);
+						break;
+
+					case Modifier::WIND:
+						// A squirrel, carried off
+						crop(icon, ACHIEVEMENT("animals"), 28, 8);
+						for (int x = 0; x < 9; ++x)
+							icon.setPixel(x, 3, toABGR(200, 225, 255));
+						for (int x = 22; x < 31; ++x)
+							icon.setPixel(x, 12, toABGR(200, 225, 255));
+						for (int x = 3; x < 15; ++x)
+							icon.setPixel(x, 20, toABGR(200, 225, 255));
+						break;
+
+					case Modifier::HICCUPS:
+						crop(icon, ACHIEVEMENT("hyperform"), 24, 4);
+						break;
+
+					case Modifier::ONE_HIT:
+						crop(icon, ACHIEVEMENT("electrocution"), 18, 12);
+						break;
+
+					case Modifier::EGG_ROBOS:
+						icon.create(WIDTH, HEIGHT, toABGR(12, 20, 60));
+						copyPart(icon, L"data/sprites/objects/eggrobo_fbz.png", Recti(32, 0, 32, 16), -14, 2);
+						copyPart(icon, L"data/sprites/objects/eggrobo_fbz.png", Recti(32, 0, 32, 16), 14, 2);
+						copyPart(icon, L"data/sprites/objects/eggrobo_fbz.png", Recti(64, 0, 32, 16), 0, 8);
+						break;
+
+					case Modifier::SHADOW:
+						// Sonic, but gray, with the rest in his red
+						crop(icon, SECRET("superpeelout"), 18, 4);
+						changePixels(icon, [](int, int, Pixel pixel)
+						{
+							const int gray = (pixel.r * 3 + pixel.g * 6 + pixel.b) / 10;
+							if (pixel.b > pixel.r + 25 && pixel.b > pixel.g + 10 && pixel.g <= 150)
+								return toABGR(gray * 9 / 10 + 14, gray * 9 / 10 + 14, gray + 15);
+							if (pixel.r > 140 && pixel.g > 140)
+								return toABGR(255, 60, 40);
+							return toABGR(20 + gray * 55 / 100, gray * 6 / 100, gray * 8 / 100);
+						});
+						break;
+
+					case Modifier::RING_TIMER:
+						crop(icon, ACHIEVEMENT("rings"), 10, 2);
+						break;
+
+					case Modifier::ROBOTNIK:
+						crop(icon, ACHIEVEMENT("monitors"), 32, 9);
+						break;
+
+					case Modifier::UPSIDE_DOWN:
+						crop(icon, SECRET("superpeelout"), 16, 2, true);
+						break;
+
+					case Modifier::MIRROR_WORLD:
+						// Half a Tails, twice
+						copyPart(icon, ACHIEVEMENT("staydry"), Recti(2, 8, WIDTH / 2, HEIGHT), 0, 0);
+						copyPart(icon, ACHIEVEMENT("staydry"), Recti(2, 8, WIDTH / 2, HEIGHT), WIDTH / 2, 0, true);
+						break;
+
+					case Modifier::MIRROR_CONTROLS:
+						// The two arrow keys, in each other's place
+						icon.create(WIDTH, HEIGHT, toABGR(150, 30, 30));
+						copyPart(icon, L"data/sprites/input/input_icons.png", Recti(208, 32, 16, 16), 0, 4);
+						copyPart(icon, L"data/sprites/input/input_icons.png", Recti(192, 32, 16, 16), 16, 4);
+						break;
+
+					case Modifier::DISCO:
+						// His pose for a high score is just right for it, with the lights on behind him
+						crop(icon, ACHIEVEMENT("score"), 24, 8);
+						changePixels(icon, [](int x, int y, Pixel pixel)
+						{
+							const int brightest = std::max(pixel.r, std::max(pixel.g, pixel.b));
+							const bool behind = (y < 4) || (x > 16 && brightest < 75) || (x > 20 && pixel.g > pixel.b + 5 && pixel.g > pixel.r) || (x > 24 && brightest < 170);
+							if (!behind)
+								return toABGR(pixel.r, pixel.g, pixel.b);
+							static const uint8 LIGHTS[5][3] = { { 255, 60, 170 }, { 255, 210, 40 }, { 60, 230, 110 }, { 50, 190, 255 }, { 180, 80, 255 } };
+							const uint8* light = LIGHTS[(x / 4 + y / 4 * 2) % 5];
+							return toABGR(light[0], light[1], light[2]);
+						});
+						break;
+
+					case Modifier::LIGHTS_OUT:
+						// Like the act itself will look
+						crop(icon, SECRET("superpeelout"), 16, 2);
+						changePixels(icon, [](int x, int y, Pixel pixel)
+						{
+							const int distance = (x - 16) * (x - 16) + (y - 12) * (y - 12);
+							const int light = (distance < 72) ? 100 : (distance < 110) ? 35 : 10;
+							return toABGR(pixel.r * light / 100, pixel.g * light / 100, pixel.b * light / 100);
+						});
+						break;
+
+					default:
+						break;
+				}
+			}
+
+			#undef ACHIEVEMENT
+			#undef SECRET
+
+			DrawerTexture& getTexture(Modifier modifier)
+			{
+				Icon& icon = gIcons[(size_t)modifier];
+				if (!icon.mMade)
+				{
+					icon.mMade = true;
+					make(icon.mTexture.accessBitmap(), modifier);
+					icon.mTexture.bitmapUpdated();
+				}
+				return icon.mTexture;
+			}
+		}
+
+		void preload(const chaos::Daily& daily)
+		{
+			for (int k = 0; k < daily.mNumModifiers; ++k)
+				getTexture(daily.mModifiers[k]);
+		}
+
+		void draw(Drawer& drawer, Modifier modifier, int x, int y, float alpha, float brightness)
+		{
+			if (modifier >= Modifier::_NUM)
+				return;
+			const Color frameColor(34.0f / 255.0f, 34.0f / 255.0f, 34.0f / 255.0f, alpha);		// Like the frames of A.I.R.'s achievements
+			drawer.drawRect(Recti(x - 2, y - 2, WIDTH + 4, 2), frameColor);
+			drawer.drawRect(Recti(x - 2, y + HEIGHT, WIDTH + 4, 2), frameColor);
+			drawer.drawRect(Recti(x - 2, y, 2, HEIGHT), frameColor);
+			drawer.drawRect(Recti(x + WIDTH, y, 2, HEIGHT), frameColor);
+			drawer.drawRect(Recti(x, y, WIDTH, HEIGHT), getTexture(modifier), Color(brightness, brightness, brightness, alpha));
+		}
+
+		void drawRobotnik(Drawer& drawer, int x, int y, float alpha)
+		{
+			static Icon icon;
+			if (!icon.mMade)
+			{
+				icon.mMade = true;
+				Bitmap& bitmap = icon.mTexture.accessBitmap();
+				bitmap.create(WIDTH, HEIGHT, 0);
+				copyPart(bitmap, L"data/sprites/objects/monitors.bmp", Recti(80, 48, 16, 16), 0, 0);
+				icon.mTexture.bitmapUpdated();
+			}
+			drawer.drawRect(Recti(x, y, WIDTH, HEIGHT), icon.mTexture, Color(1.0f, 1.0f, 1.0f, alpha));
+		}
+
+		Color getColor(Modifier modifier, float alpha, float brightness)
+		{
+			static const float COLORS[chaos::NUM_KINDS][3] = { { 0.5f, 0.95f, 1.0f }, { 1.0f, 0.55f, 0.45f }, { 0.75f, 1.0f, 0.5f } };
+			const float* color = COLORS[clamp((int)modifier / chaos::MODIFIERS_PER_KIND, 0, chaos::NUM_KINDS - 1)];
+			return Color(color[0] * brightness, color[1] * brightness, color[2] * brightness, alpha);
+		}
+	}
+}
+
+#endif

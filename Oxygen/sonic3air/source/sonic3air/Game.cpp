@@ -1126,7 +1126,7 @@ void Game::onZoneActCompleted(uint16 zoneAndAct)
 		result.mGhostsWoken = mChallengeGhostsWoken;
 		const bool goalReached = n3ds::team::onActCompleted(result);
 		const bool chaosBeaten = n3ds::chaosmode::onActCompleted(result.mZone, result.mAct);
-		if (n3ds::challenges::onActCompleted(result) || goalReached || chaosBeaten)
+		if ((n3ds::challenges::onActCompleted(result) || goalReached) && !chaosBeaten)		// That one's window brings its own sound
 			AudioOut::instance().playAudioDirect(0x68, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
 	}
 

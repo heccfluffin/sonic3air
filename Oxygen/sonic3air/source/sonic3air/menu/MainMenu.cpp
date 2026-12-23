@@ -10,6 +10,7 @@
 #include "sonic3air/menu/MainMenu.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/MenuBackground.h"
+#include "sonic3air/menu/N3DSChaosIcons.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/data/SharedDatabase.h"
@@ -319,28 +320,43 @@ void MainMenu::render()
 	}
 
 #if defined(PLATFORM_3DS)
+	// The daily challenge pinned in the 3DS menu, if there is one: its card is as high as its text needs
+	const n3ds::challenges::Data& dailyChallenges = n3ds::challenges::get();
+	const bool pinnedCard = (dailyChallenges.mPinned >= 0 && dailyChallenges.mPinned < dailyChallenges.mCount && !dailyChallenges.mChallenges[dailyChallenges.mPinned].mDone);
+	const int pinnedCardWidth = 160;
+	std::string pinnedText;
+	std::vector<std::string_view> pinnedLines;
+	int pinnedCardTop = (int)mRect.height;
+	if (pinnedCard)
+	{
+		pinnedText = n3ds::challenges::describe(dailyChallenges.mChallenges[dailyChallenges.mPinned]);
+		utils::splitTextIntoLines(pinnedLines, pinnedText, global::mOxyfontTiny, pinnedCardWidth - 16);
+		if (pinnedLines.size() > 3)
+			pinnedLines.resize(3);
+		pinnedCardTop -= 26 + (int)pinnedLines.size() * 10;
+	}
+
 	// Just updated: a little card in the water on the left (above the pinned challenge, if there is one), until What's New was opened
 	//  -> In the style of the 3DS menu's cards (A.I.R.'s achievement frames): a framed picture box on the left, and a dark band
 	//     with a slanted end; the box says "NEW", with sparkles twinkling around it
 	if (n3ds::whatsnew::isUpdatedThisSession())
 	{
-		const n3ds::challenges::Data& challenges = n3ds::challenges::get();
-		const bool pinnedCard = (challenges.mPinned >= 0 && challenges.mPinned < challenges.mCount && !challenges.mChallenges[challenges.mPinned].mDone);
 		const float alpha = mVisibility;
 		const int height = 34;
-		const int boxWidth = 40;
+		const int boxWidth = 34;
 		String build(n3ds::whatsnew::getShortBuildName());
 		build.upperCase();
-		const std::string title = "UPDATED TO " + build.toStdString() + "!";
-		const char* hint = "What's New: 3DS menu, Journal";
+		const std::string title = (build.length() <= 5) ? ("UPDATED TO " + build.toStdString() + "!") : std::string("UPDATED!");
+		const char* hint = "What's New: 3DS, Journal";
 
 		// In the bottom left corner, flush with the screen's left and bottom edges (its frame's outer lines just off-screen, like a
-		// tab coming out of the corner), or right above the pinned challenge; the band as wide as its texts need, plus the slant
-		const int slantRows = 16;
+		// tab coming out of the corner), or right above the pinned challenge; the band as wide as its texts need, plus the slant. All of it stays left of the zigzag line, which is
+		// at about x = 165 down there.
+		const int slantRows = 10;
 		const int textWidth = std::max(global::mOxyfontSmall.getWidth(title), global::mOxyfontTiny.getWidth(hint));
-		const int cardWidth = boxWidth + 6 + textWidth + 6 + slantRows;
+		const int cardWidth = boxWidth + 5 + textWidth + slantRows;
 		const int x = -2 - roundToInt((1.0f - mVisibility) * (float)(cardWidth + 10));
-		const int y = pinnedCard ? 142 : ((int)mRect.height - height + 2);
+		const int y = pinnedCard ? (pinnedCardTop - height - 1) : ((int)mRect.height - height + 2);
 		const Color frameColor(34.0f / 255.0f, 34.0f / 255.0f, 34.0f / 255.0f, alpha * 0.92f);
 
 		// Picture box: a 2 pixel frame, blue inside
@@ -362,7 +378,7 @@ void MainMenu::render()
 		// "NEW" in the box, and sparkles taking turns to twinkle
 		drawer.printText(global::mSonicFontB, Recti(x + boxWidth / 2, y + 12, 0, 10), "NEW", 5, Color(1.0f, 0.85f, 0.2f, alpha));
 		const float time = (float)FTX::getTime();
-		static const int SPARKLES[3][2] = { { 7, 7 }, { 33, 9 }, { 30, 27 } };
+		static const int SPARKLES[3][2] = { { 6, 7 }, { 28, 8 }, { 26, 27 } };
 		for (int k = 0; k < 3; ++k)
 		{
 			const float twinkle = std::max(0.0f, std::sin(time * 3.0f + (float)k * 2.1f));
@@ -377,39 +393,34 @@ void MainMenu::render()
 		}
 
 		// Texts
-		drawer.printText(global::mOxyfontSmall, Recti(bandLeft + 6, y + 6, 0, 10), title, 1, Color(1.0f, 0.85f, 0.2f, alpha));
-		drawer.printText(global::mOxyfontTiny, Recti(bandLeft + 6, y + 19, 0, 10), hint, 1, Color(0.9f, 0.9f, 0.9f, alpha));
+		drawer.printText(global::mOxyfontSmall, Recti(bandLeft + 5, y + 6, 0, 10), title, 1, Color(1.0f, 0.85f, 0.2f, alpha));
+		drawer.printText(global::mOxyfontTiny, Recti(bandLeft + 5, y + 19, 0, 10), hint, 1, Color(0.9f, 0.9f, 0.9f, alpha));
 	}
 
-	// The daily challenge pinned in the 3DS menu: a little card down in the water on the left, under the island
+	// The daily challenge pinned in the 3DS menu: the same kind of card in that corner, with Robotnik's face in the box
+	if (pinnedCard)
 	{
-		const n3ds::challenges::Data& challenges = n3ds::challenges::get();
-		if (challenges.mPinned >= 0 && challenges.mPinned < challenges.mCount && !challenges.mChallenges[challenges.mPinned].mDone)
-		{
-			const n3ds::challenges::Challenge& challenge = challenges.mChallenges[challenges.mPinned];
-			const float alpha = mVisibility;
-			const Recti card(6 - roundToInt((1.0f - mVisibility) * 200.0f), 181, 174, 46);		// The game's picture ends a few pixels above the screen's bottom
-			drawer.drawRect(Recti(card.x - 1, card.y - 1, card.width + 2, card.height + 2), Color(0.9f, 0.25f, 0.2f, alpha));
-			drawer.drawRect(card, Color(0.16f, 0.04f, 0.05f, alpha * 0.9f));
+		const n3ds::challenges::Challenge& challenge = dailyChallenges.mChallenges[dailyChallenges.mPinned];
+		const float alpha = mVisibility;
+		const int slantRows = 10;
+		const Recti card(-2 - roundToInt((1.0f - mVisibility) * 200.0f), pinnedCardTop, pinnedCardWidth, (int)mRect.height - pinnedCardTop + 2);
+		const Color frameColor(34.0f / 255.0f, 34.0f / 255.0f, 34.0f / 255.0f, alpha * 0.92f);
+		drawer.drawRect(Recti(card.x, card.y, card.width, card.height - slantRows), frameColor);
+		for (int k = 0; k < slantRows; ++k)
+			drawer.drawRect(Recti(card.x, card.y + card.height - slantRows + k, card.width - 1 - k, 1), frameColor);
 
-			// A pushpin in the corner, and which one it is
-			drawer.drawRect(Recti(card.x + card.width - 9, card.y - 3, 1, 4), Color(0.75f, 0.75f, 0.8f, alpha));
-			drawer.drawRect(Recti(card.x + card.width - 11, card.y - 6, 5, 4), Color(0.9f, 0.15f, 0.15f, alpha));
-			String slot(n3ds::challenges::getSlotName(challenges.mPinned));
-			slot.upperCase();
-			const std::string title = (challenges.mPinned == 4) ? (slot.toStdString() + String(0, " - %d XP", n3ds::challenges::getXpFor(challenges.mPinned)).toStdString())
-															   : ("ROBOTNIK'S " + slot.toStdString() + String(0, " - %d XP", n3ds::challenges::getXpFor(challenges.mPinned)).toStdString());
-			drawer.printText(global::mOxyfontTiny, Recti(card.x + 5, card.y + 3, 0, 10), title, 1, Color(1.0f, 0.85f, 0.2f, alpha));
+		// Which one it is, and Robotnik's monitor icon
+		n3ds::chaosicons::drawRobotnik(drawer, card.x + 5, card.y + 4, alpha);
+		String slot(n3ds::challenges::getSlotName(dailyChallenges.mPinned));
+		slot.upperCase();
+		drawer.printText(global::mOxyfontSmall, Recti(card.x + 25, card.y + 3, 0, 10), slot, 1, Color(1.0f, 0.7f, 0.6f, alpha));
+		drawer.printText(global::mOxyfontTiny, Recti(card.x + 25, card.y + 13, 0, 10), String(0, "%d XP", n3ds::challenges::getXpFor(dailyChallenges.mPinned)), 1, Color(1.0f, 0.85f, 0.2f, alpha));
+		const std::string progress = n3ds::challenges::describeProgress(challenge);
+		if (!progress.empty())
+			drawer.printText(global::mOxyfontTiny, Recti(card.x + card.width - 5, card.y + 13, 0, 10), progress, 3, Color(0.6f, 0.9f, 1.0f, alpha));
 
-			std::vector<std::string_view> lines;
-			const std::string description = n3ds::challenges::describe(challenge);
-			utils::splitTextIntoLines(lines, description, global::mOxyfontTiny, card.width - 10);
-			for (size_t k = 0; k < lines.size() && k < 2; ++k)
-				drawer.printText(global::mOxyfontTiny, Recti(card.x + 5, card.y + 14 + (int)k * 10, 0, 10), lines[k], 1, Color(1.0f, 1.0f, 1.0f, alpha));
-			const std::string progress = n3ds::challenges::describeProgress(challenge);
-			if (!progress.empty())
-				drawer.printText(global::mOxyfontTiny, Recti(card.x + card.width - 5, card.y + 34, 0, 10), progress, 3, Color(0.6f, 0.9f, 1.0f, alpha));
-		}
+		for (size_t k = 0; k < pinnedLines.size(); ++k)
+			drawer.printText(global::mOxyfontTiny, Recti(card.x + 6, card.y + 23 + (int)k * 10, 0, 10), pinnedLines[k], 1, Color(1.0f, 1.0f, 1.0f, alpha));
 	}
 #endif
 
