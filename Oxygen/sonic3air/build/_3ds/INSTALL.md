@@ -301,6 +301,20 @@ Two surprises can also turn up while you play. Both are set on the Challenge tab
 
 Saved in `savedata/3ds_challenges.txt` (the Team Challenge in `savedata/3ds_team.txt`).
 
+The **Friends** tab shows friends nearby and what they're doing, like "Playing Hydrocity 1 as Tails", by local wireless (no
+Internet needed).
+
+- **While the tab is open**, your 3DS looks for others all the time, and they can see you too. Someone waiting to swap ghosts
+  or looking for a team partner shows up as well: press A on a friend who has the tab open to team up.
+- **Visible while playing** (off by default) also tells friends what you're playing, wherever you are in the game. To save
+  the battery, the wireless only switches on for about 20 seconds every 2 minutes, by the 3DS's clock. If your clocks are
+  more than a few seconds apart, open the Friends tab once near each other: the consoles then get in step by themselves.
+  It pauses while the Mods menu is open or the game is online, as the Internet needs the wireless for itself.
+- **Your nickname** is what friends see in the list, swaps and teams, and how the game greets you: your 3DS's name, or
+  one you type in there (up to 12 letters, digits or signs). Leave it empty to go back to your 3DS's name.
+
+Only the nickname, what's being played, the medal's level and a random number that tells consoles apart are sent.
+
 **Screenshots:** press L and R together to save the top screen as a PNG in `sdmc:/3ds/sonic3air/screenshots/`.
 
 

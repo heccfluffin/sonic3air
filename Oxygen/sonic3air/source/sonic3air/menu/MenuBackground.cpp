@@ -433,6 +433,13 @@ void MenuBackground::open3DSMenu()
 }
 #endif
 
+#if defined(PLATFORM_3DS)
+bool MenuBackground::isModsMenuOpen() const
+{
+	return (mModsMenu->getBaseState() != GameMenuBase::BaseState::INACTIVE);
+}
+#endif
+
 void MenuBackground::openMods()
 {
 	openMenu(*mModsMenu);

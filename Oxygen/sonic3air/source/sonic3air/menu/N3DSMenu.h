@@ -13,6 +13,7 @@
 #include "sonic3air/menu/GameMenuBase.h"
 #include "oxygen/drawing/DrawerTexture.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
+#include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
 
 class MenuBackground;
@@ -62,7 +63,8 @@ private:
 			SECRETS	= 1,
 			SHIELD	= 2,
 			JOURNAL	= 3,
-			CHALLENGE = 4		// Doctor Robotnik's Daily Challenge
+			CHALLENGE = 4,		// Doctor Robotnik's Daily Challenge
+			FRIENDS = 5			// Who's nearby, and what they're playing
 		};
 		GameMenuEntries mMenuEntries;
 	};
@@ -77,6 +79,10 @@ private:
 
 private:
 	void rebuildTabs();
+	void rebuildFriendsTab();
+	void updateFriendsTab();
+	void onAcceptFriend(size_t index);
+	void askForNickname();
 	void goBack();
 	void onAccept();
 	void buySelected();
@@ -114,7 +120,7 @@ private:
 	MenuBackground* mMenuBackground = nullptr;
 
 	GameMenuEntries mTabMenuEntries;
-	static const int NUM_TABS = 5;
+	static const int NUM_TABS = 6;
 	Tab mTabs[NUM_TABS];
 	size_t mActiveTab = 0;
 	float mActiveTabAnimated = 0.0f;
@@ -122,6 +128,8 @@ private:
 
 	State mState = State::INACTIVE;
 	GameMenuScrolling mScrolling;
+
+	std::vector<n3ds::friends::Friend> mFriends;	// As shown on the Friends tab, one card each
 
 	int mSwapChallengeSlot = -1;	// The challenge chosen for "New Challenge" (bought after the confirmation)
 

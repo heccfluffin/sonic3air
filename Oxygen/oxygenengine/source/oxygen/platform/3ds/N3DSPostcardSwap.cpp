@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
+#include "oxygen/platform/3ds/N3DSFriends.h"
 
 #include <3ds.h>
 #include <string.h>
@@ -249,6 +250,7 @@ namespace n3ds
 
 			void run()
 			{
+				const friends::WirelessHold hold;		// Only one can use it at a time
 				Result result = udsInit(0x3000, nullptr);
 				if (R_FAILED(result))
 				{

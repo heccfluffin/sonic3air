@@ -30,6 +30,7 @@
 #include "oxygen/platform/CrashHandler.h"
 #include "oxygen/platform/PlatformFunctions.h"
 #include "oxygen/platform/3ds/N3DSProfiler.h"
+#include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
@@ -391,6 +392,7 @@ void EngineMain::run()
 	n3ds::filewriter::waitUntilDone();		// The settings, and maybe a save state, the game's save data or the 3DS menu's file
 	n3ds::nearby::stop();					// In case one of these is still looking for a friend (HOME menu, Close)
 	n3ds::swap::stop();
+	n3ds::friends::stop();
 	n3ds::log::setSynchronous();			// The exit steps from here on go to the log file directly
 	n3ds::notificationlight::off();			// In case it's still glowing
 	n3ds::exitguard::start(5);

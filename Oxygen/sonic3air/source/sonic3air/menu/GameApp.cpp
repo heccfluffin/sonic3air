@@ -41,7 +41,13 @@
 	#include "oxygen/platform/3ds/N3DSFileWriter.h"
 	#include "oxygen/platform/3ds/N3DSNotificationLight.h"
 	#include "oxygen/platform/3ds/N3DSScreenshot.h"
+	#include "oxygen/network/EngineServerClient.h"
+	#include "oxygen/platform/3ds/N3DSChallenges.h"
+	#include "oxygen/platform/3ds/N3DSFriends.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
+	#include "oxygen/platform/3ds/N3DSProfile.h"
+	#include "oxygen/platform/3ds/N3DSTeam.h"
+	#include "sonic3air/client/GameClient.h"
 	#include "sonic3air/version.inc"
 	#include "oxygen/rendering/parts/RenderParts.h"
 	#include "oxygen/simulation/CodeExec.h"
@@ -580,11 +586,53 @@ namespace
 	const size_t STATE_FOOTER_SIZE = 16;
 }
 
+void GameApp::updateFriends()
+{
+	// Friends nearby: what this player is doing, for the others to see (a few times a second is plenty)
+	static int frames = 0;
+	if ((frames++ % 10) != 0 || n3ds::benchmark::isBenchmarkRun())
+		return;
+
+	using n3ds::friends::Activity;
+	n3ds::friends::Note note;
+	note.mId = n3ds::journal::getSwapId();
+	note.mName = n3ds::profile::getNickname();
+	if (note.mName.empty())
+		note.mName = "A player";
+	note.mMedalLevel = (uint16)n3ds::challenges::getLevel(n3ds::challenges::get().mXp);
+	note.mTeamPartner = n3ds::team::get().mPartnerId;
+	const bool inGame = (mCurrentState == State::INGAME || mCurrentState == State::INGAME_OPTIONS || mCurrentState == State::TIME_ATTACK_RESULTS) && !Game::instance().isInMainMenuMode();
+	if (inGame)
+	{
+		EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
+		const uint8 gameMode = emulatorInterface.readMemory8(0xfffff600) & 0x7f;
+		const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
+		note.mZone = (uint8)(zoneAct >> 8);
+		note.mAct = (uint8)(zoneAct & 0xff);
+		note.mCharacters = (uint8)emulatorInterface.readMemory16(0xffffff08);		// global.characters
+		if (gameMode == 0x34 || gameMode == 0x48)
+			note.mActivity = Activity::SPECIAL_STAGE;
+		else if (gameMode == 0x0c)
+			note.mActivity = (note.mZone >= 0x13 && note.mZone <= 0x15) ? Activity::BONUS_STAGE : Game::instance().isInTimeAttackMode() ? Activity::TIME_ATTACK : Activity::PLAYING;
+	}
+	else if (n3ds::friends::isPageOpen())
+	{
+		note.mActivity = Activity::FRIENDS_PAGE;
+	}
+
+	// The Internet needs the wireless for itself: the mods menu (GameBanana, installing by Wi-Fi) and the game server
+	const EngineServerClient::ConnectionState connection = EngineServerClient::instance().getConnectionState();
+	const bool blocked = mMenuBackground->isModsMenuOpen() || GameClient::instance().getGhostSync().isActive() ||
+						 connection == EngineServerClient::ConnectionState::CONNECTING || connection == EngineServerClient::ConnectionState::WAIT_FOR_FEATURES;
+	n3ds::friends::update(note, blocked);
+}
+
 void GameApp::updateBottomScreen()
 {
 	// 3DS bottom screen: controls overview with touch buttons for a save state per save file
 	n3ds::filewriter::update();		// Files written in the background (save states, 3DS menu choices): report finished ones
 	n3ds::screenshot::update();		// L + R
+	updateFriends();
 	Simulation& simulation = Application::instance().getSimulation();
 	EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
 

@@ -17,9 +17,14 @@ namespace n3ds
 {
 	namespace profile
 	{
-		// The nickname from the 3DS system settings, or empty if it can't be shown with the game's fonts (only plain
-		// letters, digits and simple punctuation are kept as they are)
+		// The player's name: their own nickname for the game if they set one, otherwise the one from the 3DS system settings
+		// (or empty if that one can't be shown with the game's fonts, which only have plain letters, digits and punctuation)
 		const std::string& getNickname();
+
+		// The nickname for the game, up to 12 characters; empty goes back to the console's. What the fonts can't show is left out.
+		static const size_t MAX_NICKNAME_LENGTH = 12;
+		void setCustomNickname(const std::string& name);
+		bool hasCustomNickname();
 
 		// Birthday from the 3DS system settings; false if not set
 		bool getBirthday(int& outMonth, int& outDay);

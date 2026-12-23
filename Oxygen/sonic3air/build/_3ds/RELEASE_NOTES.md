@@ -63,6 +63,9 @@ Spend the **Play Coins** you earn by walking with your 3DS:
 - **Swap Ghosts** in Time Attack the same way, and race your friend's best run.
 - **Stats:** play time, Sonic's steps, Play Coins spent and more, on one page.
 
+### Friends
+- See **friends nearby** and what they're playing, by local wireless, with a nickname of your choice.
+
 ### Doctor Robotnik's Daily Challenge
 - Three new challenges every day (Expert and Robotnik's Special join as your **Robotnik medal** levels up),
   from ring hunts and time trials to outrunning your own shadow.
@@ -79,7 +82,7 @@ Spend the **Play Coins** you earn by walking with your 3DS:
 - **New 3DS only.** It won't run on the Old 3DS / 2DS.
 - **Speed differs between zones.** Rendering is mostly done on the CPU, and performance work is ongoing.
 - **Some mods can't work on the 3DS:** custom shaders, and very big images or music, don't fit its memory.
-- **Swap Postcards, Swap Ghosts and the Team Challenge** have only been tested between emulated consoles so far. Please report how it goes on real ones!
+- **Swap Postcards, Swap Ghosts, the Team Challenge and the Friends tab** have only been tested between emulated consoles so far. Please report how it goes on real ones!
 - **StreetPass isn't supported.** Homebrew can't safely set up its own StreetPass box.
 
 

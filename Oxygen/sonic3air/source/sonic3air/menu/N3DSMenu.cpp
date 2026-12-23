@@ -28,6 +28,7 @@
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
+#include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSPlayCoins.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
@@ -35,6 +36,7 @@
 #include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSWhatsNew.h"
+#include "oxygen/resources/SpriteCollection.h"
 
 #include <3ds.h>
 #include <dirent.h>
@@ -74,6 +76,11 @@ namespace
 	static constexpr uint32 CHALLENGE_EGGROBOS = 0x70d;		// Egg Robo patrols, changed with left / right
 	static constexpr uint32 CHALLENGE_AMBUSH = 0x70e;		// The shadow ambush's chance, changed with left / right
 	static constexpr uint32 CHALLENGE_LOCKED = 0x70f;		// The next challenge slot, unlocked by a higher medal level
+
+	static constexpr uint32 FRIENDS_FIRST = 0x800;			// Plus the index in "mFriends"
+	static constexpr uint32 FRIENDS_NICKNAME = 0x80d;		// The name others see
+	static constexpr uint32 FRIENDS_NONE = 0x80e;			// Nobody nearby yet
+	static constexpr uint32 FRIENDS_VISIBLE = 0x80f;		// Setting: showing up at others' while playing
 
 	std::string formatNumber(uint32 value)
 	{
@@ -673,6 +680,73 @@ namespace
 			drawSparkle(drawer, x, y, size, Color(1.0f, 1.0f, 0.75f, alpha * (1.0f - t)));
 		}
 	}
+
+	// The zone a friend is in, as a sprite, or 0
+	uint64 getFriendPictureKey(const n3ds::friends::Note& note)
+	{
+		if (note.mActivity != n3ds::friends::Activity::PLAYING && note.mActivity != n3ds::friends::Activity::TIME_ATTACK)
+			return 0;
+		const SharedDatabase::Zone* zone = SharedDatabase::getZoneByInternalIndex(note.mZone);
+		if (nullptr == zone)
+			return 0;
+		for (int act = clamp((int)note.mAct + 1, 1, 2); act >= 1; --act)
+		{
+			const uint64 key = rmx::getMurmur2_64(zone->mShortName.substr(0, 6) + "_act" + std::to_string(act) + "a");
+			if (SpriteCollection::instance().hasSprite(key))
+				return key;
+		}
+		return 0;
+	}
+
+	std::string describeFriend(const n3ds::friends::Note& note, bool nearby)
+	{
+		using n3ds::friends::Activity;
+		static const char* const CHARACTERS[5] = { "Sonic & Tails", "Sonic", "Tails", "Knuckles", "Knuckles & Tails" };
+		const std::string as = (note.mCharacters < 5) ? (std::string(" as ") + CHARACTERS[note.mCharacters]) : std::string();
+		std::string text;
+		switch (note.mActivity)
+		{
+			case Activity::PLAYING:
+			case Activity::TIME_ATTACK:
+			{
+				const SharedDatabase::Zone* zone = SharedDatabase::getZoneByInternalIndex(note.mZone);
+				std::string name = "Sonic 3 A.I.R.";
+				if (nullptr != zone)
+				{
+					name = zone->mDisplayName;
+					if (name.length() > 5 && name.compare(name.length() - 5, 5, " Zone") == 0)
+						name.resize(name.length() - 5);
+					name += ((zone->mActsNormal > 1 && note.mAct < 2) ? (" " + std::to_string(note.mAct + 1)) : std::string());
+				}
+				text = std::string((note.mActivity == Activity::TIME_ATTACK) ? "Time Attack in " : "Playing ") + name + as;
+				break;
+			}
+			case Activity::SPECIAL_STAGE:	 text = "In a special stage" + as;  break;
+			case Activity::BONUS_STAGE:		 text = "In a bonus stage" + as;  break;
+			case Activity::FRIENDS_PAGE:	 text = "Looking at the Friends page";  break;
+			case Activity::SWAPPING_GHOSTS:	 text = "Wants to swap Time Attack ghosts!";  break;
+			case Activity::FINDING_TEAM:	 text = "Looking for a team partner!";  break;
+			default:						 text = "In the menus";  break;
+		}
+		text += ((text.back() == '!') ? "" : ".");
+		if (!nearby)
+			return "Last seen: " + text;
+		if (note.mActivity == Activity::FINDING_TEAM || note.mActivity == Activity::FRIENDS_PAGE)
+		{
+			const uint64 myPartner = n3ds::team::get().mPartnerId;
+			if (myPartner == note.mId)
+				text += " A: Share your team's progress.";
+			else if (myPartner == 0 && (note.mTeamPartner == 0 || note.mTeamPartner == n3ds::journal::getSwapId()))
+				text += " A: Team up for the Team Challenge.";
+		}
+		else if (note.mActivity == Activity::SWAPPING_GHOSTS)
+		{
+			text += " Join in: Time Attack, Swap Ghosts.";
+		}
+		if (note.mMedalLevel > 0)
+			text += " Robotnik medal: level " + std::to_string(note.mMedalLevel) + ".";
+		return text;
+	}
 }
 
 
@@ -686,7 +760,8 @@ N3DSMenu::N3DSMenu(MenuBackground& menuBackground) :
 					.addOption("SECRETS", Tab::Id::SECRETS)
 					.addOption("SHIELD",  Tab::Id::SHIELD)
 					.addOption("JOURNAL", Tab::Id::JOURNAL)
-					.addOption("CHALLENGE", Tab::Id::CHALLENGE);
+					.addOption("CHALLENGE", Tab::Id::CHALLENGE)
+					.addOption("FRIENDS", Tab::Id::FRIENDS);
 
 	for (int i = 0; i < NUM_TABS; ++i)
 	{
@@ -1353,6 +1428,114 @@ void N3DSMenu::rebuildTabs()
 		entries.addEntry("Back", BACK);
 		entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
 	}
+
+	rebuildFriendsTab();
+}
+
+void N3DSMenu::rebuildFriendsTab()
+{
+	GameMenuEntries& entries = mTabs[Tab::Id::FRIENDS].mMenuEntries;
+	const int selected = entries.mSelectedEntryIndex;
+	entries.resize(1);
+	for (size_t k = 0; k < mFriends.size(); ++k)
+		entries.addEntry(mFriends[k].mNote.mName, FRIENDS_FIRST + (uint32)k);
+	if (mFriends.empty())
+		entries.addEntry("Looking for friends", FRIENDS_NONE);
+	GameMenuEntry& entry = entries.addEntry("Visible while playing", FRIENDS_VISIBLE);
+	entry.addOption("OFF", 0);
+	entry.addOption("ON", 1);
+	entry.setSelectedIndexByValue(n3ds::friends::isVisible() ? 1 : 0);
+	entries.addEntry("Your nickname", FRIENDS_NICKNAME);
+	entries.addEntry("Back", BACK);
+	entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
+}
+
+void N3DSMenu::updateFriendsTab()
+{
+	// While it's shown, this console is looking for others all the time
+	const bool open = (mActiveTab == Tab::Id::FRIENDS && mState != State::FADE_TO_MENU && mState != State::INACTIVE);
+	n3ds::friends::setPageOpen(open);
+	if (mState != State::SHOW)
+		return;
+
+	std::vector<n3ds::friends::Friend> friends = n3ds::friends::getFriends();
+	bool sameCards = (friends.size() == mFriends.size());
+	for (size_t k = 0; k < friends.size() && sameCards; ++k)
+		sameCards = (friends[k].mNote.mId == mFriends[k].mNote.mId && friends[k].mNote.mName == mFriends[k].mNote.mName);
+	if (sameCards)
+	{
+		mFriends.swap(friends);
+		return;
+	}
+
+	// Cards come, go or change places: the cursor stays on the one it's on
+	GameMenuEntries& entries = mTabs[Tab::Id::FRIENDS].mMenuEntries;
+	const uint32 selectedData = (entries.mSelectedEntryIndex > 0) ? entries.selected().mData : 0;
+	const uint64 selectedId = (selectedData >= FRIENDS_FIRST && selectedData < FRIENDS_FIRST + mFriends.size()) ? mFriends[selectedData - FRIENDS_FIRST].mNote.mId : 0;
+	const bool more = (friends.size() > mFriends.size());
+	mFriends.swap(friends);
+	rebuildFriendsTab();
+	for (size_t k = 1; k < entries.size() && selectedData != 0; ++k)
+	{
+		const uint32 data = entries[k].mData;
+		if ((selectedId != 0) ? (data >= FRIENDS_FIRST && data < FRIENDS_FIRST + mFriends.size() && mFriends[data - FRIENDS_FIRST].mNote.mId == selectedId) : (data == selectedData))
+			entries.mSelectedEntryIndex = (int)k;
+	}
+	if (more && open)
+		playMenuSound(0x33);		// Ring
+}
+
+void N3DSMenu::askForNickname()
+{
+	// The system keyboard (it takes over both screens until it's closed)
+	SwkbdState keyboard;
+	swkbdInit(&keyboard, SWKBD_TYPE_WESTERN, 2, (int)n3ds::profile::MAX_NICKNAME_LENGTH);
+	swkbdSetHintText(&keyboard, "Your nickname (empty: your 3DS's name)");
+	swkbdSetInitialText(&keyboard, n3ds::profile::getNickname().c_str());
+	swkbdSetValidation(&keyboard, SWKBD_ANYTHING, 0, 0);
+	char buffer[n3ds::profile::MAX_NICKNAME_LENGTH * 3 + 1] = { 0 };
+	if (swkbdInputText(&keyboard, buffer, sizeof(buffer)) != SWKBD_BUTTON_CONFIRM)
+		return;
+
+	const std::string before = n3ds::profile::getNickname();
+	const std::string typed = buffer;
+	n3ds::profile::setCustomNickname(typed);
+	const std::string& name = n3ds::profile::getNickname();
+	const bool nothingLeft = !typed.empty() && !n3ds::profile::hasCustomNickname();
+	playMenuSound(nothingLeft ? 0xad : 0x63);
+	if (nothingLeft)
+		showMessage("The game's fonts don't have those characters", true);
+	else if (!n3ds::profile::hasCustomNickname())
+		showMessage("Back to your 3DS's name", false);
+	else
+		showMessage((name == before) ? ("You're still " + name + "!") : ("Hello, " + name + "!"), false);
+}
+
+void N3DSMenu::onAcceptFriend(size_t index)
+{
+	if (index >= mFriends.size())
+		return;
+	using n3ds::friends::Activity;
+	const n3ds::friends::Note note = mFriends[index].mNote;
+	const uint64 myPartner = n3ds::team::get().mPartnerId;
+	std::string message;
+	if (!n3ds::friends::List::isNearby(mFriends[index], n3ds::friends::getTime()))
+		message = note.mName + " isn't nearby any more";
+	else if (note.mActivity == Activity::SWAPPING_GHOSTS)
+		message = "Join in: Time Attack, Swap Ghosts!";
+	else if (myPartner != 0 && myPartner != note.mId)
+		message = "You already have a team partner for today";
+	else if (note.mTeamPartner != 0 && note.mTeamPartner != n3ds::journal::getSwapId())
+		message = note.mName + " already has a team partner for today";
+	else if (note.mActivity != Activity::FINDING_TEAM && note.mActivity != Activity::FRIENDS_PAGE)
+		message = "To team up, both of you open this page";
+	if (message.empty())
+	{
+		startTeamMeeting();
+		return;
+	}
+	playMenuSound(0xad);
+	showMessage(message, false);
 }
 
 bool N3DSMenu::getItem(size_t tabIndex, uint32 data, Item& outItem) const
@@ -1501,6 +1684,7 @@ void N3DSMenu::update(float timeElapsed)
 	const bool back = (keys.Back.justPressed() || keys.B.justPressed());
 
 	updateJournalAnimations(timeElapsed);
+	updateFriendsTab();
 
 	if (mState == State::SWAP)
 	{
@@ -1599,6 +1783,11 @@ void N3DSMenu::update(float timeElapsed)
 			{
 				n3ds::challenges::setEggRoboSetting((int)mActiveMenu->selected().selected().mValue);
 				playMenuSound((mActiveMenu->selected().selected().mValue > 0) ? 0x5e : 0x5b);		// Switched on: their laser
+			}
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == FRIENDS_VISIBLE)
+			{
+				n3ds::friends::setVisible(mActiveMenu->selected().selected().mValue != 0);
+				playMenuSound(0x5b);
 			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_AMBUSH)
 			{
@@ -1739,6 +1928,31 @@ void N3DSMenu::onAccept()
 			n3ds::shop::save();
 			playMenuSound(0x63);
 			showMessage(name.substr(0, name.length() - 4) + " is now active", false);
+		}
+		return;
+	}
+
+	if (mActiveTab == Tab::Id::FRIENDS)
+	{
+		if (data == FRIENDS_VISIBLE)
+		{
+			GameMenuEntry& entry = mActiveMenu->selected();
+			entry.mSelectedIndex = (entry.mSelectedIndex + 1) % entry.mOptions.size();
+			n3ds::friends::setVisible(entry.selected().mValue != 0);
+			playMenuSound(0x5b);
+		}
+		else if (data == FRIENDS_NICKNAME)
+		{
+			askForNickname();
+		}
+		else if (data == FRIENDS_NONE)
+		{
+			playMenuSound(0x5b);
+			showMessage("Your friend opens this page, too: 3DS menu, Friends", false);
+		}
+		else
+		{
+			onAcceptFriend(data - FRIENDS_FIRST);
 		}
 		return;
 	}
@@ -2079,6 +2293,7 @@ void N3DSMenu::render()
 							   (tabIndex == Tab::Id::SECRETS) ? "Unlock secrets early with Play Coins" :
 							   (tabIndex == Tab::Id::JOURNAL) ? "Your days with Sonic 3 A.I.R. on this 3DS" :
 							   (tabIndex == Tab::Id::CHALLENGE) ? "Daily challenges from Doctor Robotnik" :
+							   (tabIndex == Tab::Id::FRIENDS) ? "Friends nearby and what they play" :
 							   shop.mOwnsShield ? "Start each act and life with this shield" : "Start each act and life with a shield";
 			py += 3;
 			drawer.printText(global::mSonicFontB, Recti(baseX, py, 0, 10), text, 5, Color(0.6f, 0.8f, 1.0f, tabAlpha));
@@ -3139,6 +3354,63 @@ void N3DSMenu::render()
 									  ((challenges.mPinned == index) ? "  Pinned to the main menu." : "  A: Pin it to the main menu.");
 					}
 				}
+				else if (tabIndex == Tab::Id::FRIENDS)
+				{
+					// Someone nearby: the zone they're in, or a monitor with Tails for a friend
+					drawer.drawRect(imageRect, Color(0.05f, 0.08f, 0.2f, tabAlpha));
+					const size_t index = (size_t)(entry.mData - FRIENDS_FIRST);
+					bool nearby = false;
+					bool hasPicture = false;
+					int icon = 1;		// Tails
+					if (entry.mData == FRIENDS_VISIBLE)
+					{
+						const bool on = entry.hasSelected() && (entry.selected().mValue != 0);
+						status = isSelected ? (on ? "< ON >" : "< OFF >") : (on ? "ON" : "OFF");
+						statusColor = on ? Color(0.4f, 1.0f, 1.0f, tabAlpha) : Color(0.6f, 0.6f, 0.7f, tabAlpha);
+						description = "Every 2 minutes, the wireless checks for friends and tells them what you're playing. Uses a bit more battery.";
+						nearby = on;
+					}
+					else if (entry.mData == FRIENDS_NICKNAME)
+					{
+						const std::string& name = n3ds::profile::getNickname();
+						status = name.empty() ? std::string("NOT SET") : name;
+						statusColor = Color(1.0f, 0.85f, 0.2f, tabAlpha);
+						description = n3ds::profile::hasCustomNickname() ? "What your friends see, and how the game greets you. A: Change it. Leave it empty for your 3DS's name."
+																		 : "What your friends see: your 3DS's name, unless you pick another one here. A: Pick a nickname.";
+						icon = 0;		// Sonic
+						nearby = true;
+					}
+					else if (entry.mData == FRIENDS_NONE)
+					{
+						const bool unavailable = n3ds::friends::isUnavailable();
+						status = unavailable ? "NO WIRELESS" : std::string((size_t)std::fmod(FTX::getTime() * 2.0, 4.0), '.');
+						statusColor = unavailable ? Color(1.0f, 0.5f, 0.4f, tabAlpha) : Color(0.4f, 1.0f, 1.0f, tabAlpha);
+						description = unavailable ? "Local wireless isn't working right now. Is wireless communication turned on?"
+												  : "Friends show up here if they have this page open, too, or are visible while playing. Local wireless, no Internet.";
+					}
+					else if (index < mFriends.size())
+					{
+						const n3ds::friends::Friend& other = mFriends[index];
+						const uint64 now = n3ds::friends::getTime();
+						nearby = n3ds::friends::List::isNearby(other, now);
+						const bool isPartner = (other.mNote.mId == n3ds::team::get().mPartnerId);
+						status = !nearby ? String(0, "%d MIN AGO", (int)((now - other.mLastSeen) / 60000)).toStdString() : isPartner ? "YOUR TEAM PARTNER" : "NEARBY";
+						statusColor = !nearby ? Color(0.6f, 0.6f, 0.7f, tabAlpha) : isPartner ? Color(1.0f, 0.85f, 0.2f, tabAlpha) : Color(0.5f, 1.0f, 0.6f, tabAlpha);
+						description = describeFriend(other.mNote, nearby);
+						const uint64 spriteKey = getFriendPictureKey(other.mNote);
+						if (spriteKey != 0)
+						{
+							hasPicture = true;
+							const float light = nearby ? 1.0f : 0.45f;
+							const int pan = 208 + roundToInt(std::sin(FTX::getTime() * 0.25) * 60.0);
+							drawer.pushScissor(imageRect);
+							drawer.drawSprite(Vec2i(imageRect.x - pan, imageRect.y - 28), spriteKey, spriteKey, Color(light, light, light, tabAlpha));
+							drawer.popScissor();
+						}
+					}
+					if (!hasPicture && mHasJournalIcons)
+						drawer.drawRect(Recti(imageRect.x + 16, imageRect.y + 8, 32, 32), mJournalIcons[icon], Color(1.0f, 1.0f, 1.0f, tabAlpha * (nearby ? 1.0f : 0.4f)));
+				}
 				else if (tabIndex == Tab::Id::SHIELD && entry.mData == BONUS_BUY)
 				{
 					// A bonus box to buy: the ring monitor, like the one in the journal
@@ -3887,6 +4159,7 @@ void N3DSMenu::goBack()
 	playMenuSound(0xad);
 	mMenuBackground->openMainMenu();
 	mState = State::FADE_TO_MENU;
+	n3ds::friends::setPageOpen(false);
 	updateThemePreview();		// Back to the active theme on the bottom screen
 }
 

@@ -11,9 +11,11 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSProfile.h"
+#include "oxygen/platform/3ds/N3DSFileWriter.h"
 
 #include <3ds.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 
@@ -23,17 +25,46 @@ namespace n3ds
 	{
 		namespace
 		{
+			const char* const FILE_PATH = "sdmc:/3ds/sonic3air/savedata/3ds_profile.txt";
+
 			bool gLoaded = false;
 			std::string gNickname;
+			std::string gCustomNickname;
 			int gBirthdayMonth = 0;
 			int gBirthdayDay = 0;
 			bool gUse12Hours = false;
+
+			std::string cleanNickname(const std::string& name)
+			{
+				std::string result;
+				for (const char ch : name)
+				{
+					if (ch >= 0x20 && ch <= 0x7e && result.length() < MAX_NICKNAME_LENGTH && !(ch == ' ' && result.empty()))
+						result += ch;
+				}
+				while (!result.empty() && result.back() == ' ')
+					result.pop_back();
+				return result;
+			}
 
 			void load()
 			{
 				if (gLoaded)
 					return;
 				gLoaded = true;
+
+				FILE* file = fopen(FILE_PATH, "r");
+				if (nullptr != file)
+				{
+					char line[128];
+					while (nullptr != fgets(line, sizeof(line), file))
+					{
+						if (strncmp(line, "nickname=", 9) == 0)
+							gCustomNickname = cleanNickname(line + 9);
+					}
+					fclose(file);
+				}
+
 				if (R_FAILED(cfguInit()))
 				{
 					RMX_LOG_INFO("3DS profile: could not read the system settings");
@@ -80,7 +111,25 @@ namespace n3ds
 		const std::string& getNickname()
 		{
 			load();
-			return gNickname;
+			return gCustomNickname.empty() ? gNickname : gCustomNickname;
+		}
+
+		void setCustomNickname(const std::string& name)
+		{
+			load();
+			gCustomNickname = cleanNickname(name);
+			const std::string text = "nickname=" + gCustomNickname + "\n";
+			n3ds::filewriter::writeFile(FILE_PATH, std::vector<uint8_t>(text.begin(), text.end()), [](bool success, uint32_t)
+			{
+				if (!success)
+					RMX_LOG_INFO("3DS profile: could not save " << FILE_PATH);
+			});
+		}
+
+		bool hasCustomNickname()
+		{
+			load();
+			return !gCustomNickname.empty();
 		}
 
 		bool getBirthday(int& outMonth, int& outDay)

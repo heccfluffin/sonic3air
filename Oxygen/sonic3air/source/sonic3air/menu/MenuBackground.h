@@ -56,6 +56,7 @@ public:
 	void openExtras();
 #if defined(PLATFORM_3DS)
 	void open3DSMenu();
+	bool isModsMenuOpen() const;
 #endif
 	void openMods();
 

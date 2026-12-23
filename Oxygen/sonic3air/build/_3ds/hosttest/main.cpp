@@ -9,6 +9,7 @@
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
+#include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSGameBanana.h"
 #include "oxygen/platform/3ds/N3DSGhostSwap.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
@@ -350,6 +351,38 @@ namespace
 		fake::setNickname(u"Zoë");		// "Zoë": the game's fonts can't show the "ë"
 		fake::setTime(2026, 11, 21, 9, 0);
 		check(n3ds::profile::getGreeting() == "Good morning!", "name the fonts can't show is left out: \"" + n3ds::profile::getGreeting() + "\"");
+	}
+
+	std::string readFile(const std::string& path);
+
+	void nickname()
+	{
+		using namespace n3ds::profile;
+		const std::string path = "sdmc:/3ds/sonic3air/savedata/3ds_profile.txt";
+		check(getNickname() == "Tester" && !hasCustomNickname(), "without a nickname: the console's name");
+		setCustomNickname("  Blue Blur  ");
+		n3ds::filewriter::waitUntilDone();
+		check(getNickname() == "Blue Blur" && hasCustomNickname() && readFile(path) == "nickname=Blue Blur\n", "a nickname is used and saved, without spaces around it");
+		setCustomNickname("Much Too Long A Name");
+		check(getNickname() == "Much Too Lon", "a long one is cut (\"" + getNickname() + "\")");
+		setCustomNickname("Zo\xc3\xab\n");
+		check(getNickname() == "Zo", "characters the fonts don't have are left out");
+		setCustomNickname("\xe3\x82\xbd");
+		check(getNickname() == "Tester" && !hasCustomNickname(), "with nothing left, it's the console's name again");
+		setCustomNickname("Miles=Tails");
+		n3ds::filewriter::waitUntilDone();
+	}
+
+	void nicknameReload()
+	{
+		mkdir("sdmc:/3ds", 0777);
+		mkdir("sdmc:/3ds/sonic3air", 0777);
+		mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
+		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_profile.txt") << "nickname=Miles=Tails\n";
+		check(n3ds::profile::getNickname() == "Miles=Tails", "the nickname is still there after a restart");
+		n3ds::profile::setCustomNickname("");
+		n3ds::filewriter::waitUntilDone();
+		check(n3ds::profile::getNickname() == "Tester", "empty goes back to the console's name");
 	}
 
 	std::string readFile(const std::string& path)
@@ -1297,6 +1330,157 @@ namespace
 		check(same == 28, "the same goals on both consoles, on " + std::to_string(same) + " of 28 days");
 	}
 
+	// How long until consoles that are on the air at the same time have seen each other, in minutes (-1: never within 3 hours).
+	// "clocks" is how far off each one's clock is, in seconds; "pageAt" when the first one opens the Friends page for half a minute.
+	int minutesToMeet(const std::vector<int>& clocks, int pageAt, int& outTogether)
+	{
+		using namespace n3ds::friends;
+		std::vector<Rhythm> rhythms(clocks.size());
+		std::vector<uint32_t> seen(clocks.size(), 0);
+		int met = -1;
+		outTogether = 0;		// Seconds that all are on the air at once, in the last 20 minutes
+		const uint64_t start = 3975000000000ull + 12345678;
+		for (int second = 0; second < 3 * 3600; ++second)
+		{
+			std::vector<uint64_t> clock;
+			std::vector<bool> onAir;
+			size_t numOnAir = 0;
+			for (size_t k = 0; k < clocks.size(); ++k)
+			{
+				clock.push_back(start + (uint64_t)((int64_t)(second + clocks[k]) * 1000));
+				onAir.push_back(rhythms[k].isOnAir(clock[k]) || (k == 0 && pageAt >= 0 && second >= pageAt && second < pageAt + 130));
+				numOnAir += onAir[k] ? 1 : 0;
+			}
+			if (numOnAir == clocks.size() && second >= 3 * 3600 - 1200)
+				++outTogether;
+			// One listens while the others tell
+			const size_t listener = (size_t)(second / 2) % clocks.size();
+			for (size_t k = 0; k < clocks.size() && onAir[listener]; ++k)
+			{
+				if (k == listener || !onAir[k])
+					continue;
+				Note note;
+				note.mId = 100 + k * 7;
+				note.mRhythm = rhythms[k].getPosition(clock[k]);
+				note.mHasRhythm = true;
+				rhythms[listener].onNote(100 + listener * 7, note, clock[listener]);
+				seen[listener] |= (1u << k);
+			}
+			bool all = true;
+			for (size_t k = 0; k < clocks.size(); ++k)
+				all = all && (seen[k] == (((1u << clocks.size()) - 1) & ~(1u << k)));
+			if (all && met < 0)
+				met = second / 60;
+		}
+		return met;
+	}
+
+	void friendsNearby()
+	{
+		using namespace n3ds::friends;
+		// The note
+		Note note;
+		note.mId = 0x1122334455667788ull;
+		note.mName = "K\xc3\xa4the";
+		note.mActivity = Activity::TIME_ATTACK;
+		note.mZone = 1;
+		note.mAct = 1;
+		note.mCharacters = 2;
+		note.mMedalLevel = 300;
+		note.mTeamPartner = 0x99;
+		note.mRhythm = 54321;
+		std::vector<uint8_t> data = makeNote(note);
+		Note got;
+		check(data.size() == NOTE_SIZE && data.size() <= 200 && readNote(data.data(), data.size(), got), "a note gets read");
+		check(got.mId == note.mId && got.mName == note.mName && got.mActivity == note.mActivity && got.mZone == 1 && got.mAct == 1 && got.mCharacters == 2 && got.mMedalLevel == 300 &&
+			  got.mTeamPartner == 0x99 && got.mRhythm == 54321 && got.mHasRhythm, "with everything in it");
+		int accepted = 0;
+		for (size_t size = 0; size < NOTE_SIZE; ++size)
+			accepted += readNote(data.data(), size, got) ? 1 : 0;
+		check(accepted == 0, "a note cut short is refused, at any length");
+		{
+			std::vector<uint8_t> bad = data;
+			bad[16] = 200;
+			check(!readNote(bad.data(), bad.size(), got), "an unknown activity is refused");
+			bad = data;
+			memcpy(&bad[24], "A\x01\xff\n\xc3", 5);
+			bad[29] = 0;
+			check(readNote(bad.data(), bad.size(), got) && got.mName == "A", "broken characters in a name are left out");
+			memset(&bad[24], 0xff, 32);
+			check(readNote(bad.data(), bad.size(), got) && got.mName == "A player", "a name of only those gets a stand-in");
+			bad[64] = bad[65] = bad[66] = 0xff;
+			check(readNote(bad.data(), bad.size(), got) && !got.mHasRhythm, "an impossible rhythm is ignored");
+			uint32_t random = 5;
+			for (int k = 0; k < 20000; ++k)
+			{
+				std::vector<uint8_t> junk = data;
+				for (int i = 0; i < 6; ++i)
+				{
+					random = random * 1103515245u + 12345u;
+					junk[6 + (random >> 8) % (junk.size() - 6)] = (uint8_t)(random >> 20);
+				}
+				if (readNote(junk.data(), junk.size(), got) && (got.mActivity >= Activity::_NUM || got.mName.empty() || got.mName.size() > 31))
+					++accepted;
+			}
+			check(accepted == 0, "20000 damaged notes: refused, or harmless");
+		}
+		{
+			// The beacon of someone waiting to swap ghosts or for a team partner
+			std::vector<uint8_t> beacon(data.begin(), data.begin() + 56);
+			beacon[5] = (uint8_t)n3ds::nearby::Kind::TEAM;
+			memset(&beacon[16], 0, 8);
+			check(readNote(beacon.data(), beacon.size(), got) && got.mActivity == Activity::FINDING_TEAM && got.mTeamPartner == 0 && !got.mHasRhythm, "someone looking for a team partner shows up, too");
+			beacon[5] = (uint8_t)n3ds::nearby::Kind::GHOST;
+			check(readNote(beacon.data(), beacon.size(), got) && got.mActivity == Activity::SWAPPING_GHOSTS, "and someone swapping ghosts");
+		}
+
+		// Meeting
+		int together = 0;
+		int minutes = minutesToMeet({ 0, 0 }, -1, together);
+		check(minutes >= 0 && minutes <= 2, "two consoles meet within 2 minutes (" + std::to_string(minutes) + ")");
+		check(together >= 190 && together <= 210, "then they're on the air for a sixth of the time (" + std::to_string(together) + " of 1200 seconds)");
+		minutes = minutesToMeet({ 0, 14 }, -1, together);
+		check(minutes >= 0 && minutes <= 4 && together >= 190, "with clocks 14 seconds apart, too, and get in step (" + std::to_string(together) + " seconds together)");
+		minutes = minutesToMeet({ 0, 60 }, -1, together);
+		check(minutes < 0, "a whole minute apart, they don't on their own");
+		minutes = minutesToMeet({ 0, 60 }, 600, together);
+		check(minutes >= 10 && minutes <= 12 && together >= 190, "but do once one has the Friends page open (at 10 minutes: " + std::to_string(minutes) + "), and stay in step");
+		minutes = minutesToMeet({ 0, 3000 + 60, -7200 - 45, 33 }, 600, together);
+		check(together >= 190, "four consoles with very different clocks end up in step (" + std::to_string(together) + " seconds together)");
+		minutes = minutesToMeet({ 12, 0, -12 }, -1, together);
+		check(minutes >= 0 && together >= 190, "three in a chain, too");
+
+		// The list
+		List list;
+		const auto makeFriend = [](uint64_t id, Activity activity)
+		{
+			Note friendNote;
+			friendNote.mId = id;
+			friendNote.mName = "Friend " + std::to_string(id);
+			friendNote.mActivity = activity;
+			friendNote.mMedalLevel = 7;
+			friendNote.mTeamPartner = 55;
+			return friendNote;
+		};
+		check(list.onNote(makeFriend(1, Activity::MENU), 1000) && !list.onNote(makeFriend(1, Activity::PLAYING), 2000) && list.getFriends().size() == 1 && list.getFriends()[0].mNote.mActivity == Activity::PLAYING, "someone new is noticed once, then kept up to date");
+		list.onNote(makeFriend(2, Activity::MENU), 200000);
+		list.update(200000);
+		check(list.getFriends()[0].mNote.mId == 1, "nobody changes places while they're there");
+		list.update(2000 + List::NEARBY_TIME);
+		check(list.getFriends().size() == 2 && list.getFriends()[0].mNote.mId == 2 && !List::isNearby(list.getFriends()[1], 2000 + List::NEARBY_TIME), "someone gone for 5 minutes moves to the end");
+		Note waiting = makeFriend(2, Activity::SWAPPING_GHOSTS);
+		waiting.mMedalLevel = 0;
+		waiting.mTeamPartner = 0;
+		list.onNote(waiting, 210000);
+		check(list.getFriends()[0].mNote.mMedalLevel == 7 && list.getFriends()[0].mNote.mTeamPartner == 55, "what a swap's beacon doesn't tell is kept");
+		check(list.onNote(makeFriend(1, Activity::MENU), 2000 + List::NEARBY_TIME * 2), "someone coming back is noticed again");
+		list.update(210000 + List::FORGET_TIME);
+		check(list.getFriends().size() == 1, "after an hour they're forgotten");
+		for (uint64_t id = 10; id < 40; ++id)
+			list.onNote(makeFriend(id, Activity::MENU), 5000000 + id);
+		check(list.getFriends().size() == List::MAX_FRIENDS && list.getFriends().back().mNote.mId == 39, "a crowd: the last 8 are kept");
+	}
+
 	void teamReload()
 	{
 		using namespace n3ds;
@@ -1792,7 +1976,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "friends", friendsNearby }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

@@ -62,6 +62,7 @@ private:
 	void gotoPhase(int phaseNumber);
 #if defined(PLATFORM_3DS)
 	void updateBottomScreen();
+	void updateFriends();
 	bool updateWebLink(float timeElapsed);
 	void renderWebLink(Drawer& drawer);
 #endif
