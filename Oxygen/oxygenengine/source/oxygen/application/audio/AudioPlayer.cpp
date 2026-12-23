@@ -94,6 +94,16 @@ void AudioPlayer::clearPlayback()
 	mAudioSourceManager.clear();
 }
 
+void AudioPlayer::preloadAudio(uint64 sfxId)
+{
+	SourceRegistration* sourceReg = mAudioCollection.getSourceRegistration(sfxId);
+	if (nullptr == sourceReg)
+		return;
+	AudioSourceBase* audioSource = mAudioSourceManager.getAudioSourceForPlayback(*sourceReg);
+	if (nullptr != audioSource && !audioSource->isDynamic())
+		audioSource->startup();
+}
+
 bool AudioPlayer::playAudio(uint64 sfxId, int contextId)
 {
 	PlayingSound* playingSound = playAudioInternal(mAudioCollection.getSourceRegistration(sfxId), contextId);

@@ -969,6 +969,14 @@ void Game::startIntoGameInternal()
 
 #if defined(PLATFORM_3DS)
 	n3ds::chaosmode::stop();	// Anything new that starts isn't the Chaos Challenge anymore (or it's started right after this)
+
+	// The sound effects that come from files: opening one takes a few frames, so do that now instead of in the middle of the game
+	{
+		AudioPlayer& audioPlayer = EngineMain::instance().getAudioOut().getAudioPlayer();
+		audioPlayer.preloadAudio(0x5b);			// A click, like from breaking bars and trapdoors
+		audioPlayer.preloadAudio(rmx::getMurmur2_64(String("dropdash_charge")));
+		audioPlayer.preloadAudio(rmx::getMurmur2_64(String("dropdash_release")));
+	}
 #endif
 
 	setSetting(SharedDatabase::Setting::SETTING_KNUCKLES_AND_TAILS, false);		// Not queried by scripts at all, but it can't hurt to set it to false nevertheless

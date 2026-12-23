@@ -37,6 +37,7 @@ SoundEmulation::~SoundEmulation()
 bool SoundEmulation::init(int samplerate, double framerate)
 {
 	// Initialize blip buffers
+	shutdown();		// Free the old ones, if this gets initialized again
 	blips[0] = blip_new(samplerate / 10);
 	blips[1] = blip_new(samplerate / 10);
 

@@ -1663,6 +1663,22 @@ namespace soundemulation
 		signed int n;
 		double o, m;
 
+		/* build DETUNE table; unlike the others, each chip has its own */
+		for (d = 0; d <= 3; d++)
+		{
+			for (i = 0; i <= 31; i++)
+			{
+				OPN.ST.dt_tab[d][i] = (int32)dt_tab[d * 32 + i];
+				OPN.ST.dt_tab[d + 4][i] = -OPN.ST.dt_tab[d][i];
+			}
+		}
+
+		/* the other tables are shared by all chips and always the same, so build them only once (each sound effect has a chip of its own) */
+		static bool sharedTablesReady = false;
+		if (sharedTablesReady)
+			return;
+		sharedTablesReady = true;
+
 		/* build Linear Power Table */
 		for (x = 0; x < TL_RES_LEN; x++)
 		{
@@ -1752,17 +1768,6 @@ namespace soundemulation
 				}
 			}
 		}
-
-		/* build DETUNE table */
-		for (d = 0; d <= 3; d++)
-		{
-			for (i = 0; i <= 31; i++)
-			{
-				OPN.ST.dt_tab[d][i] = (int32)dt_tab[d * 32 + i];
-				OPN.ST.dt_tab[d + 4][i] = -OPN.ST.dt_tab[d][i];
-			}
-		}
-
 	}
 
 

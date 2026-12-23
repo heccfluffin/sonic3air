@@ -39,6 +39,7 @@ public:
 	void shutdown();
 	void clearPlayback();
 
+	void preloadAudio(uint64 sfxId);	// Opens a sound's file already, so that doesn't take time when it gets played first
 	bool playAudio(uint64 sfxId, int contextId);
 	bool playAudio(uint64 sfxId, int contextId, int channelId);
 	void playOverride(uint64 sfxId, int contextId, int channelId, int overriddenChannel);
