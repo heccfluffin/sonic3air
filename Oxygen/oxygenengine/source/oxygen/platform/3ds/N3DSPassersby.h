@@ -81,6 +81,7 @@ namespace n3ds
 		Meeting onSeen(const friends::Note& note);
 		void onEvent(uint64_t id, Event event);
 		void update(float timeElapsed);
+		void save();		// Right now, if something changed (at exit)
 	}
 }
 

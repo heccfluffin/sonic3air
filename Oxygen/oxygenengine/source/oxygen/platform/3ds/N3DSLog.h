@@ -27,6 +27,9 @@ namespace n3ds
 		// From now on write each line directly (for the exit, so its last steps are on the SD card for sure);
 		// finishes all pending background writes first
 		void setSynchronous();
+
+		// Or this: writes what's left in one go and closes the file. Nothing after that gets into it
+		void finish();
 	}
 }
 

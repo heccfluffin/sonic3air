@@ -463,6 +463,25 @@ namespace n3ds
 			}
 		}
 
+		void finishUnpacking()
+		{
+			if (!gThreadRunning)
+				return;
+			gStopRequested = true;
+			gDownloadProgress.mCancel = true;
+			for (int k = 0; k < 12000 && gThreadRunning; ++k)		// Up to a minute, for a really big mod
+			{
+				Install install;
+				{
+					Locked lock;
+					install = gShared.mState.mInstall;
+				}
+				if (install != Install::UNPACKING && !(install == Install::DOWNLOADING && k < 200))		// A second for the download to notice
+					break;
+				svcSleepThread(5 * 1000 * 1000);
+			}
+		}
+
 		void stop()
 		{
 			if (!gThreadRunning)

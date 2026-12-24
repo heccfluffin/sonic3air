@@ -145,6 +145,10 @@ namespace n3ds
 		void start(const std::string& modsDirectory, const std::string& workDirectory);
 		void stop();		// Cancels what's running, waits for the thread to end
 
+		// At exit: a mod that's just being unpacked gets finished, or it would be half there (or an update would have removed the
+		// older version already). Everything else doesn't matter, a download gets cancelled.
+		void finishUnpacking();
+
 		State getState();
 
 		void requestList(Listing listing, const std::string& search, int page);		// Replaces a list request that's still waiting

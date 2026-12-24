@@ -14,6 +14,7 @@
 #include "oxygen/application/Application.h"
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSExitGuard.h"
+	#include "oxygen/platform/3ds/N3DSFriends.h"
 	#include "oxygen/platform/3ds/N3DSSplash.h"
 #endif
 #include "oxygen/application/Configuration.h"
@@ -150,6 +151,20 @@ void Application::deinitialize()
 {
 	RMX_LOG_INFO("");
 	RMX_LOG_INFO("--- SHUTDOWN ---");
+
+#if defined(PLATFORM_3DS)
+	n3ds::exitguard::step("game");
+	n3ds::exitguard::showExitMessage();
+	n3ds::friends::requestStop();			// It takes a moment, saving can go on meanwhile
+	if (n3ds::exitguard::canLeaveDirectly())
+	{
+		// Only what still has to be saved. The rest goes away along with the process, see "EngineMain::run"
+		EngineMain::getDelegate().shutdownGame();
+		EngineMain::instance().getAudioOut().getAudioPlayer().clearPlayback();
+		mSimulation->shutdown();
+		return;
+	}
+#endif
 
 	// Destroy game app here already, instead of using the auto-deletion of children
 	if (nullptr != mGameApp)

@@ -38,13 +38,19 @@
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSBenchmark.h"
 	#include "oxygen/platform/3ds/N3DSExitGuard.h"
 	#include "oxygen/platform/3ds/N3DSFileWriter.h"
 	#include "oxygen/platform/3ds/N3DSLog.h"
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
+	#include "oxygen/platform/3ds/N3DSGameBanana.h"
 	#include "oxygen/platform/3ds/N3DSNotificationLight.h"
+	#include "oxygen/platform/3ds/N3DSPassersby.h"
 	#include "oxygen/platform/3ds/N3DSSplash.h"
+	#include "oxygen_netcore/network/Sockets.h"
+
+	#include <3ds.h>
 #endif
 #if defined(PLATFORM_3DS) && defined(N3DS_GPU_PRESENT)
 	#include "oxygen/platform/3ds/N3DSGpuPresenter.h"
@@ -363,6 +369,18 @@ void EngineMain::run()
 
 	Application application;
 #if defined(PLATFORM_3DS)
+	// With the HOME button, everything gets saved already, in the background while the HOME Menu is there. So if the game gets closed
+	// from there, there's nothing left to write.
+	static aptHookCookie aptHookCookie;
+	aptHook(&aptHookCookie, [](APT_HookType hookType, void*)
+	{
+		if (hookType != APTHOOK_ONSUSPEND || n3ds::benchmark::isBenchmarkRun())
+			return;
+		EngineMain::instance().saveEverything();
+		n3ds::filewriter::hurry();
+		N3DS_PROFILE_FINISH();
+	}, nullptr);
+
 	// An error (C++ exception) during the game would otherwise tear everything down without any message.
 	// Instead, log it, show it, and exit the normal way below.
 	try
@@ -390,8 +408,56 @@ void EngineMain::run()
 	//  -> The watchdog starts only after saving: writing to the SD card can take several seconds on the 3DS, and the watchdog
 	//     must never end the process while a file is still being written
 	n3ds::exitguard::showExitMessage();
-	N3DS_PROFILE_FINISH();		// Gets written in the background meanwhile
+	n3ds::friends::requestStop();
 	n3ds::exitguard::step("saving settings");
+	saveEverything();
+	n3ds::filewriter::hurry();				// Written while the wireless gets switched off
+	n3ds::exitguard::step("local wireless");
+	n3ds::race::stop();						// Tells the other one
+	n3ds::nearby::stop();					// In case one of these is still looking for a friend (HOME menu, Close)
+	n3ds::swap::stop();
+	n3ds::friends::stop();
+	n3ds::notificationlight::off();			// In case it's still glowing
+	n3ds::exitguard::step("finishing a mod's installation");
+	n3ds::gamebanana::finishUnpacking();
+	n3ds::exitguard::step("finishing background file writes");
+	n3ds::filewriter::waitUntilDone();		// The settings, and maybe a save state, the game's save data or the 3DS menu's file
+	n3ds::filewriter::waitUntilDone();		// A finished one can lead to another (a screenshot gets counted in the journal)
+	N3DS_PROFILE_WAIT_FOR_WRITER();			// If it's in the middle of something. Its last report was made when leaving the act
+
+	if (n3ds::exitguard::canLeaveDirectly())
+	{
+		// Taking everything apart (all sprites, sounds, scripts...) takes a while and changes nothing: the system frees the memory at once.
+		// Only what the 3DS's other parts have to know about is ended properly.
+		n3ds::exitguard::start(5);
+		n3ds::exitguard::step("audio system");
+		FTX::Audio->exit();
+		if (Sockets::isInitialized())
+		{
+			n3ds::exitguard::step("network");
+			mInternal.mEngineServerClient.shutdownClient();
+			Sockets::shutdownSockets();
+		}
+	#if defined(N3DS_GPU_PRESENT)
+		n3ds::exitguard::step("GPU presenter");
+		n3ds::gpu::shutdown();
+	#endif
+		n3ds::exitguard::step("graphics");
+		gfxExit();
+		n3ds::exitguard::step("back to the HOME Menu");
+		n3ds::log::finish();
+		n3ds::exitguard::leave();
+	}
+
+	n3ds::log::setSynchronous();			// The exit steps from here on go to the log file directly
+	n3ds::exitguard::start(5);
+	n3ds::exitguard::step("application cleanup");
+#endif
+}
+
+#if defined(PLATFORM_3DS)
+void EngineMain::saveEverything()
+{
 	mInternal.mModManager.copyModSettingsToConfig();
 	Configuration::instance().saveSettings();
 	n3ds::journal::save();		// Play time since the last save
@@ -399,18 +465,10 @@ void EngineMain::run()
 	n3ds::team::save();			// ... and of the Team Challenge
 	n3ds::chaos::save();		// ... and the Chaos Challenge
 	n3ds::ringbank::save();
-	n3ds::exitguard::step("finishing background file writes");
-	n3ds::filewriter::waitUntilDone();		// The settings, and maybe a save state, the game's save data or the 3DS menu's file
-	n3ds::race::stop();						// Tells the other one
-	n3ds::nearby::stop();					// In case one of these is still looking for a friend (HOME menu, Close)
-	n3ds::swap::stop();
-	n3ds::friends::stop();
-	n3ds::log::setSynchronous();			// The exit steps from here on go to the log file directly
-	n3ds::notificationlight::off();			// In case it's still glowing
-	n3ds::exitguard::start(5);
-	n3ds::exitguard::step("application cleanup");
-#endif
+	n3ds::passersby::save();
+	PersistentData::instance().updatePersistentData();		// The game's save data and unlocks: normally handed over at the end of a frame
 }
+#endif
 
 void EngineMain::shutdown()
 {

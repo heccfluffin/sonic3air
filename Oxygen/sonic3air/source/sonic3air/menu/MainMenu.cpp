@@ -20,6 +20,7 @@
 
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
+	#include "oxygen/platform/3ds/N3DSFriends.h"
 	#include "oxygen/platform/3ds/N3DSWhatsNew.h"
 	#include "oxygen/platform/3ds/N3DSShop.h"
 #endif
@@ -491,6 +492,9 @@ void MainMenu::open3DSMenu()
 
 void MainMenu::exitGame()
 {
+#if defined(PLATFORM_3DS)
+	n3ds::friends::requestStop();		// While the picture fades out
+#endif
 	AudioOut::instance().fadeOutChannel(0, 0.25f);
 	GameApp::instance().getGameView().startFadingOut(0.25f);
 	mMenuBackground->startTransition(MenuBackground::Target::TITLE);

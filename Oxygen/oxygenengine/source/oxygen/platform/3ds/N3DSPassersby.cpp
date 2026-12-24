@@ -240,9 +240,19 @@ namespace n3ds
 			if (gSaveIn <= 0.0f)
 				return;
 			gSaveIn -= timeElapsed;
-			if (gSaveIn > 0.0f)
-				return;
+			if (gSaveIn <= 0.0f)
+			{
+				gSaveIn = 1.0f;		// Still to be saved
+				save();
+			}
+		}
+
+		void save()
+		{
+			const bool changed = gLog.takeChanged() || gSaveIn > 0.0f;
 			gSaveIn = 0.0f;
+			if (!gLoaded || !changed)
+				return;
 			const std::string text = gLog.toText();
 			n3ds::filewriter::writeFile(FILE_PATH, std::vector<uint8_t>(text.begin(), text.end()), [](bool success, uint32_t)
 			{

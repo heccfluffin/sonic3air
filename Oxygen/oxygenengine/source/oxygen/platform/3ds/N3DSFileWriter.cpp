@@ -74,8 +74,51 @@ namespace n3ds
 
 			const char* const TEMP_SUFFIX = ".new";
 
+			// If the file has this content already, or differs in a single sector only (512 bytes, like a counter in it): done with no
+			// write at all, or with that one sector, which gets written all at once or not at all. Reading is a lot quicker than writing
+			// on an SD card, and at the exit it's mostly about files that didn't change. False if it takes a real write.
+			bool updateInPlace(const std::string& path, const std::vector<uint8_t>& data)
+			{
+				if (data.empty() || data.size() > 0x10000)
+					return false;
+				const int fd = open(path.c_str(), O_RDWR);
+				if (fd < 0)
+					return false;
+				struct stat info;
+				bool success = (fstat(fd, &info) == 0 && (uint64_t)info.st_size == (uint64_t)data.size());
+				if (success)
+				{
+					std::vector<uint8_t> old(data.size());
+					size_t count = 0;
+					while (count < old.size())
+					{
+						const ssize_t result = read(fd, old.data() + count, old.size() - count);
+						if (result <= 0)
+							break;
+						count += (size_t)result;
+					}
+					success = (count == old.size());
+					const size_t first = success ? (size_t)(std::mismatch(old.begin(), old.end(), data.begin()).first - old.begin()) : 0;
+					if (success && first < data.size())
+					{
+						size_t last = data.size() - 1;
+						while (old[last] == data[last])
+							--last;
+						const size_t start = first / 512 * 512;
+						const size_t length = std::min<size_t>(512, data.size() - start);
+						success = (last < start + 512) && lseek(fd, (off_t)start, SEEK_SET) == (off_t)start && write(fd, data.data() + start, length) == (ssize_t)length;
+					}
+				}
+				if (close(fd) != 0)
+					success = false;
+				return success;
+			}
+
 			bool writeNow(const std::string& path, const std::vector<uint8_t>& data)
 			{
+				if (updateInPlace(path, data))
+					return true;
+
 				// A small file that's there already (like the challenges or the journal): written over in place. On a slow SD card
 				// each step on its directory takes long (creating a file, removing one, renaming); this way there's none of them,
 				// and it's still safe: no more than one sector (512 bytes) gets written, which happens all at once or not at all.
@@ -361,6 +404,17 @@ namespace n3ds
 			const bool busy = gWriting || !gQueue.empty();
 			LightLock_Unlock(&gLock);
 			return busy;
+		}
+
+		void hurry()
+		{
+			if (nullptr == gThread)
+				return;
+			LightLock_Lock(&gLock);
+			for (Job& job : gQueue)
+				job.mNotBefore = 0;
+			LightLock_Unlock(&gLock);
+			LightEvent_Signal(&gWakeEvent);
 		}
 
 		void waitUntilDone()

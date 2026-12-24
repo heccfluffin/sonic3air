@@ -264,6 +264,7 @@ namespace n3ds
 		// thread asks each frame if the wireless is wanted, closes the sockets then if nothing needs them, and tells how it is.
 		bool isWirelessWanted();
 		void setInternetOpen(bool open);
+		void requestStop();			// As soon as it's clear that the game exits: getting off the air takes a moment. There's no way back
 		void stop();				// At exit
 
 		std::vector<Friend> getFriends();

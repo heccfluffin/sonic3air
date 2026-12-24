@@ -24,5 +24,11 @@ namespace n3ds
 
 		// Shows "Saving..." on the bottom screen, so the exit doesn't look frozen while settings get written to the SD card
 		void showExitMessage();
+
+		// The short way out: tells the system that the program closes and ends the process, without taking the game apart first. The system
+		// frees all memory at once anyway. Files have to be written, and sound and graphics given back before that.
+		// Not possible if some old homebrew launcher waits for the program to return to it.
+		bool canLeaveDirectly();
+		void leave();
 	}
 }

@@ -524,6 +524,45 @@ namespace
 			check(readFile("sdmc:/3ds/sonic3air/same.txt") == "new", "changed content: written");
 		}
 
+		// A bigger file like the settings: read first, and only what's different gets written
+		{
+			const std::string settings = "sdmc:/3ds/sonic3air/bigger.txt";
+			std::vector<uint8_t> content(5000, 'x');
+			std::ofstream(settings, std::ios::binary) << std::string(content.begin(), content.end());
+			const auto write = [&]()
+			{
+				const int before = fake::getWriteCalls();
+				n3ds::filewriter::writeFile(settings, std::vector<uint8_t>(content));
+				n3ds::filewriter::waitUntilDone();
+				check(readFile(settings) == std::string(content.begin(), content.end()), "  the file has the right content");
+				return fake::getWriteCalls() - before;
+			};
+			struct stat before, after;
+			stat(settings.c_str(), &before);
+			check(write() == 0, "the same content as on the SD card since the last session: nothing written");
+			content[1500] = 'y';
+			content[1535] = 'z';
+			check(write() == 1, "a change in one sector: just that one");
+			content[4999] = '!';
+			check(write() == 1, "also in the last one, which isn't full");
+			stat(settings.c_str(), &after);
+			check(before.st_ino == after.st_ino && after.st_size == 5000, "... in place");
+			content[511] = 'a';
+			content[512] = 'b';
+			write();
+			stat(settings.c_str(), &before);
+			check(before.st_ino != after.st_ino && !std::ifstream(settings + ".new"), "changes in two sectors: the safe way, with a new file");
+			content.push_back('+');
+			write();
+			content.resize(3000);
+			write();
+			check(readFile(settings).size() == 3000, "and a different size, too");
+			n3ds::filewriter::writeFile(settings, std::vector<uint8_t>{ 'h', 'u', 'r', 'r', 'y' });
+			n3ds::filewriter::hurry();
+			svcSleepThread(200 * 1000 * 1000);
+			check(!n3ds::filewriter::isBusy() && readFile(settings) == "hurry", "in a hurry, it doesn't wait for a second");
+		}
+
 		// Quick changes to a small file (like options changed one after the other): one write a second later, with the newest
 		// content - and written over in place, no temporary file
 		{
@@ -1845,6 +1884,20 @@ namespace
 		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_passersby.txt") << "passersby 1\n000000000000004d 1 66738000 66738000 66738000 1 7 0 0 0 0 0 0 1 Cream\n";
 		const n3ds::passersby::Person* person = n3ds::passersby::get().find(77);
 		check(nullptr != person && person->mName == "Cream" && person->mMeetings == 1 && person->mRacesDrawn == 1, "the log is still there after a restart");
+
+		// Met someone and left the game right away
+		n3ds::friends::Note note;
+		note.mId = 78;
+		note.mName = "Vanilla";
+		n3ds::passersby::onSeen(note);
+		n3ds::passersby::update(0.016f);
+		n3ds::passersby::save();
+		n3ds::filewriter::waitUntilDone();
+		check(readFile("sdmc:/3ds/sonic3air/savedata/3ds_passersby.txt").find("Vanilla") != std::string::npos, "someone met just before leaving the game is saved");
+		const int before = fake::getWriteCalls();
+		n3ds::passersby::save();
+		n3ds::filewriter::waitUntilDone();
+		check(fake::getWriteCalls() == before, "... once");
 	}
 
 	void ringBank()
@@ -2798,6 +2851,24 @@ void gameBanana()
 		check(!cancelled.second.mInstallSuccess && cancelled.second.mInstallMessage == "Download cancelled." && !exists(workDir + "gamebanana_download.bin"),
 			  "online cancel: '" + cancelled.second.mInstallMessage + "', nothing left behind");
 		gamebanana::acknowledgeInstall();
+	}
+
+	// Leaving the game while a mod is being unpacked: it gets finished first
+	{
+		gamebanana::FileInfo file;
+		file.mName = "amy_galore.zip";		// The big one, so it takes a moment
+		file.mUrl = "https://gamebanana.com/dl/1752484";
+		gamebanana::requestInstall(file, file.mName);
+		gamebanana::Install install = gamebanana::Install::IDLE;
+		for (int k = 0; k < 60000 && install != gamebanana::Install::UNPACKING && install != gamebanana::Install::DONE; ++k)
+		{
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+			install = gamebanana::getState().mInstall;
+		}
+		const bool stillUnpacking = (install == gamebanana::Install::UNPACKING);
+		gamebanana::finishUnpacking();
+		const gamebanana::State state = gamebanana::getState();
+		check(state.mInstall == gamebanana::Install::DONE && state.mInstallSuccess, std::string("leaving while a mod is ") + (stillUnpacking ? "being unpacked" : "(just) installed") + ": it's complete");
 	}
 	gamebanana::stop();
 }

@@ -47,6 +47,9 @@ namespace n3ds
 		// Whether any write or job is waiting or running
 		bool isBusy();
 
+		// Small files wait a second for further changes, see the .cpp; this lets the ones queued now go right away
+		void hurry();
+
 		// Blocks until all writes are done; needed before reading or deleting a file that may still be written, and at exit
 		void waitUntilDone();
 

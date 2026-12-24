@@ -788,6 +788,11 @@ namespace n3ds
 			gInternetOpen = open;
 		}
 
+		void requestStop()
+		{
+			gExit = true;
+		}
+
 		void stop()
 		{
 			gExit = true;

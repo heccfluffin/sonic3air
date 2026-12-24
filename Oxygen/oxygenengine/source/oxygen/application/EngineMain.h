@@ -109,6 +109,9 @@ private:
 	bool startupEngine();
 	void run();
 	void shutdown();
+#if defined(PLATFORM_3DS)
+	void saveEverything();		// Settings, journal and so on: queues what changed for writing in the background
+#endif
 
 	void initDirectories();
 	bool initConfigAndSettings();

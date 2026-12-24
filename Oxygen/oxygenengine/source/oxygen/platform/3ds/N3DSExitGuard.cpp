@@ -13,6 +13,9 @@
 #include "oxygen/platform/3ds/N3DSExitGuard.h"
 
 #include <3ds.h>
+
+extern "C" void (*__system_retAddr)(void);		// From libctru: what it calls at the very end. "aptExit" sets it to what tells the system to go on
+
 #include <stdio.h>
 
 
@@ -25,6 +28,7 @@ namespace n3ds
 			volatile const char* gCurrentStep = "exit started";
 			Thread gWatchdogThread = nullptr;
 			unsigned int gTimeoutSeconds = 4;
+			uint64_t gStartTicks = 0;
 
 			void watchdogFunc(void*)
 			{
@@ -40,8 +44,7 @@ namespace n3ds
 				}
 				// Close the application properly towards the system first (like libctru's normal exit does), otherwise the
 				// system shows "An error has occurred, forcing the software to close" instead of just returning to the HOME Menu
-				aptExit();
-				svcExitProcess();
+				leave();
 			}
 		}
 
@@ -61,6 +64,11 @@ namespace n3ds
 
 		void showExitMessage()
 		{
+			static bool shown = false;
+			if (shown)
+				return;
+			shown = true;
+
 			// When the app gets closed from the HOME Menu, the screens belong to the system
 			if (!aptIsActive() || aptShouldClose())
 				return;
@@ -83,10 +91,27 @@ namespace n3ds
 			}
 		}
 
+		bool canLeaveDirectly()
+		{
+			return (nullptr == __system_retAddr);
+		}
+
+		void leave()
+		{
+			// The same as at the end of libctru's own exit
+			aptExit();
+			if (nullptr != __system_retAddr)
+				__system_retAddr();
+			svcExitProcess();
+			while (true) {}
+		}
+
 		void step(const char* name)
 		{
 			gCurrentStep = name;
-			RMX_LOG_INFO("Exit: " << name);
+			if (gStartTicks == 0)
+				gStartTicks = svcGetSystemTick();
+			RMX_LOG_INFO("Exit: " << (int)((svcGetSystemTick() - gStartTicks) * 1000 / SYSCLOCK_ARM11) << " ms: " << name);
 		}
 	}
 }

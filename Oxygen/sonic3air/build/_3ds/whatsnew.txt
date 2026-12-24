@@ -2,6 +2,10 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 24, 2026
+- Leaving the game is quicker, with EXIT and from the HOME Menu: it saves as soon as you press HOME, writes only what has changed, and no longer packs up everything it's about to throw away.
+- Safer, too: leaving waits for everything to be saved, including unlocks from the very last moment, people you've just met, and a mod that's still being installed.
+
 ## b121 | Dec 24, 2026
 - The Ring Bank, on the Sonic Gear: Robotnik "borrows" your rings for his newest machine. Every ring you collect falls into its tank, on its own. Once it's full, give it a few kicks...
 - It gives up eight different prizes, and goes on with bonus boxes and vouchers after that. Among them: three new color themes for the Gear, and two new pranks.

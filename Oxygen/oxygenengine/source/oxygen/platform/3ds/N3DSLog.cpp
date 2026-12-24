@@ -37,6 +37,7 @@ namespace n3ds
 		{
 			FILE* gFile = nullptr;				// Used by the background thread, or by the main thread once synchronous
 			bool gSynchronous = false;
+			bool gFinishing = false;			// No more background jobs (guarded by gPendingLock)
 
 			LightLock gPendingLock;
 			std::string gPending;				// Lines not written yet (guarded by gPendingLock)
@@ -89,7 +90,7 @@ namespace n3ds
 
 					LightLock_Lock(&gPendingLock);
 					gPending += line;
-					const bool queueJob = !gFlushQueued;
+					const bool queueJob = !gFlushQueued && !gFinishing;
 					gFlushQueued = true;
 					LightLock_Unlock(&gPendingLock);
 
@@ -121,6 +122,19 @@ namespace n3ds
 			gSynchronous = true;
 			n3ds::filewriter::waitUntilDone();
 			flushPending();		// Anything still left (e.g. if the background thread could not be started)
+		}
+
+		void finish()
+		{
+			LightLock_Lock(&gPendingLock);
+			gFinishing = true;
+			LightLock_Unlock(&gPendingLock);
+			n3ds::filewriter::waitUntilDone();
+			flushPending();
+			FILE* file = gFile;
+			gFile = nullptr;
+			if (nullptr != file)
+				fclose(file);
 		}
 	}
 }

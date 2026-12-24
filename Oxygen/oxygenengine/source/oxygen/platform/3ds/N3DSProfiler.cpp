@@ -671,8 +671,8 @@ namespace n3ds
 
 		void finish()
 		{
-			// On exit: hand the last summary and the report to the writer thread, so it gets written while the game shuts down
-			// (see "waitForWriter"); without the writer thread, directly
+			// When the HOME button gets pressed, as the game may be closed from there: hand the last summary and the report to the
+			// writer thread; without it, write them directly
 			const bool synchronous = (nullptr == gWriterThread);
 			writeAreaSummary(synchronous);
 			if (synchronous)
