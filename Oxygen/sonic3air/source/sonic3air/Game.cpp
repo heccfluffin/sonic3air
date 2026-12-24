@@ -41,6 +41,8 @@
 #include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/data/N3DSEggRobos.h"
 	#include "sonic3air/data/N3DSGiftDrop.h"
+	#include "sonic3air/data/N3DSLiveRace.h"
+	#include "sonic3air/data/N3DSPranks.h"
 	#include "sonic3air/data/N3DSShadow.h"
 
 	namespace
@@ -308,8 +310,8 @@ uint32 Game::getSetting(uint32 settingId, bool ignoreGameMode) const
 	}
 
 #if defined(PLATFORM_3DS)
-	// The Chaos Challenge: as many tries and as much time as it takes
-	if ((settingId == SharedDatabase::Setting::SETTING_INFINITE_LIVES || settingId == SharedDatabase::Setting::SETTING_INFINITE_TIME) && !ignoreGameMode && n3ds::chaosmode::isRunning())
+	// The Chaos Challenge, and races against friends: as many tries and as much time as it takes
+	if ((settingId == SharedDatabase::Setting::SETTING_INFINITE_LIVES || settingId == SharedDatabase::Setting::SETTING_INFINITE_TIME) && !ignoreGameMode && (n3ds::chaosmode::isRunning() || n3ds::liverace::isInAct()))
 		return 1;
 #endif
 
@@ -579,12 +581,15 @@ void Game::onPostUpdateFrame()
 	{
 		const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
 		bool deadly = false;
-		const bool challengeShadow = isChallengeModeActive() && !mChallengeShadowTouched && n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
-		const bool ambushShadow = isChallengeModeActive() && (n3ds::ambush::isChasing() || n3ds::chaosmode::wantsShadow());		// He keeps coming after a touch
+		const bool racing = n3ds::liverace::isInAct();
+		const bool challengeShadow = isChallengeModeActive() && !racing && !mChallengeShadowTouched && n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
+		const bool ambushShadow = isChallengeModeActive() && !racing && (n3ds::ambush::isChasing() || n3ds::chaosmode::wantsShadow());		// He keeps coming after a touch
 		n3ds::shadow::onPostFrame(challengeShadow || ambushShadow, challengeShadow && deadly);
 		n3ds::eggrobos::onPostFrame();
 		n3ds::chaosmode::onPostFrame();
 		n3ds::giftdrop::onPostFrame();
+		n3ds::pranks::onPostFrame();
+		n3ds::liverace::onPostFrame();
 	}
 #endif
 
@@ -641,17 +646,20 @@ void Game::onUpdateControls()
 		const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
 		const bool levelRunning = (emulatorInterface.readMemory8(0xfffff600) == 0x0c) && ((int8)emulatorInterface.readMemory8(0xfffff711) > 0);	// global.level_started
 		bool deadly = false;
-		const bool allowedHere = ((zoneAct >> 8) <= 0x0b) && !n3ds::chaosmode::isRunning() && !n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
+		const bool racing = n3ds::liverace::isInAct();		// Just the two of them then
+		const bool allowedHere = ((zoneAct >> 8) <= 0x0b) && !racing && !n3ds::chaosmode::isRunning() && !n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
 		n3ds::ambush::onControls(isChallengeModeActive(), levelRunning, zoneAct, allowedHere);
 
 		// The Chaos Challenge: only as long as the game is in the mode it was started in (a loaded save state, for one, isn't)
 		n3ds::chaosmode::onControls(mMode == Mode::ACT_SELECT);
 
-		// Gifts from friends nearby: not in Time Attack, nor in a Chaos Challenge, that would be too easy
-		n3ds::giftdrop::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !n3ds::chaosmode::isRunning());
+		// Gifts and pranks from friends nearby: not in Time Attack, a race or a Chaos Challenge, that would be too easy (or not)
+		const bool visitorsAllowed = isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !n3ds::chaosmode::isRunning() && !racing;
+		n3ds::giftdrop::onControls(visitorsAllowed);
+		n3ds::pranks::onControls(visitorsAllowed);
 
 		// Egg Robo patrols, in the zones up to the Death Egg
-		n3ds::eggrobos::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b);
+		n3ds::eggrobos::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing);
 	}
 
 	// The shadow's touch happens here, between frames
@@ -973,6 +981,7 @@ void Game::startIntoGameInternal()
 		simulation.disableSimulationFrequencyOverride();
 
 #if defined(PLATFORM_3DS)
+	n3ds::liverace::onGameStarts();
 	n3ds::chaosmode::stop();	// Anything new that starts isn't the Chaos Challenge anymore (or it's started right after this)
 
 	// The sound effects that come from files: opening one takes a few frames, so do that now instead of in the middle of the game
@@ -1115,6 +1124,7 @@ void Game::onZoneActCompleted(uint16 zoneAndAct)
 
 #if defined(PLATFORM_3DS)
 	// Doctor Robotnik's daily challenges: the act's time (the timer stops at the end), the rings, and whether there was a hit
+	n3ds::liverace::onActCompleted((uint8)(zoneAndAct >> 8), (uint8)(zoneAndAct & 0xff));
 	n3ds::challenges::get(mPlayerProgress.mUnlocks.mFinishedZoneAct);
 	if (isChallengeModeActive())
 	{
@@ -1188,6 +1198,8 @@ bool Game::isStartingShieldAllowed() const
 {
 	// Only in a normal game or Act Select (mode is "undefined" after loading a save state), not in Time Attack, Competition, Blue Sphere
 	if (mMode != Mode::NORMAL_GAME && mMode != Mode::ACT_SELECT && mMode != Mode::UNDEFINED)
+		return false;
+	if (n3ds::liverace::isInAct())		// Not everyone has one
 		return false;
 	const n3ds::shop::Data& shop = n3ds::shop::get();
 	return shop.mOwnsShield && shop.mSelectedShield != n3ds::shop::SHIELD_OFF;
@@ -1290,6 +1302,14 @@ void Game::updateLevelTracking()
 	const bool bonusStage = ((zoneAct >> 8) >= 0x13 && (zoneAct >> 8) <= 0x15);
 	if (n3ds::benchmark::isBenchmarkRun())
 		return;		// Sonic's steps and the challenges' tracking: not for a benchmark run
+	{
+		// Every ring collected, also those in special stages. A monitor has 10; more at once is something else, like a loaded save state
+		const uint8 gameMode = emulatorInterface.readMemory8(0xfffff600);
+		const uint16 rings = (gameMode == 0x0c) ? emulatorInterface.readMemory16(0xfffffe20) : (gameMode == 0x34) ? emulatorInterface.readMemory16(0xffffe43a) : 0;
+		if (rings > mLastRings && rings - mLastRings <= 10)
+			n3ds::journal::addRings(rings - mLastRings);
+		mLastRings = rings;
+	}
 	if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || ((int8)emulatorInterface.readMemory8(0xfffff711) == 0 && !bonusStage))		// global.level_started
 	{
 		mLastLightState = 0;		// A reloaded level (after losing a life) starts bright again: that's no light switch

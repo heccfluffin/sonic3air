@@ -8,6 +8,7 @@ SRC="$HERE/../../../../oxygenengine/source"
 ART="$HERE/../bottomscreen"
 OUT="$HERE/out"
 rm -rf "$OUT"
+export OUT
 mkdir -p "$OUT/gen" "$OUT/shots"
 
 # The embedded artwork, like devkitPro's bin2s does for the 3DS build
@@ -34,17 +35,39 @@ gcc -c -O1 -w -DUSE_FILE32API -I"$MINIZIP" "$MINIZIP/unzip.c" -o "$OUT/unzip.o"
 JSONCPP="$HERE/../../../../../librmx/source/rmxbase/_jsoncpp"
 for f in json_reader json_value json_writer; do g++ -c -O1 -w -std=c++17 -I"$JSONCPP" "$JSONCPP/$f.cpp" -o "$OUT/$f.o"; done
 ar rcs "$OUT/jsoncpp.a" "$OUT/json_reader.o" "$OUT/json_value.o" "$OUT/json_writer.o"
-g++ $FLAGS -include "$HERE/fake/3ds.h" \
-	"$SRC/oxygen/platform/3ds/N3DSBottomScreen.cpp" "$SRC/oxygen/platform/3ds/N3DSShop.cpp" "$SRC/oxygen/platform/3ds/N3DSProfile.cpp" \
-	"$SRC/oxygen/platform/3ds/N3DSFileWriter.cpp" "$SRC/oxygen/platform/3ds/N3DSJournal.cpp" "$SRC/oxygen/platform/3ds/N3DSPostcardSwap.cpp" "$SRC/oxygen/platform/3ds/N3DSChallenges.cpp" \
-	"$SRC/oxygen/platform/3ds/N3DSNearby.cpp" "$SRC/oxygen/platform/3ds/N3DSGhostSwap.cpp" "$SRC/oxygen/platform/3ds/N3DSTeam.cpp" "$SRC/oxygen/platform/3ds/N3DSChaos.cpp" "$SRC/oxygen/platform/3ds/N3DSFriends.cpp" \
-	"$SRC/oxygen/platform/3ds/N3DSModServer.cpp" "$SRC/oxygen/platform/3ds/N3DSQRCode.cpp" \
-	"$SRC/oxygen/platform/3ds/N3DSHttp.cpp" "$SRC/oxygen/platform/3ds/N3DSGameBanana.cpp" "$OUT/jsoncpp.a" "$OUT/ioapi.o" "$OUT/unzip.o" "$HERE/fake3ds.cpp" "$HERE/main.cpp" "$OUT/embedded.o" \
+# A few at a time; most of them take a moment
+SOURCES=(
+	"$SRC/oxygen/platform/3ds/N3DSBottomScreen.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSShop.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSProfile.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSFileWriter.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSJournal.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSPostcardSwap.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSChallenges.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSNearby.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSGhostSwap.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSTeam.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSChaos.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSFriends.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSRaceTalk.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSRace.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSPassersby.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSModServer.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSQRCode.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSHttp.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSGameBanana.cpp"
+	"$HERE/fake3ds.cpp" "$HERE/main.cpp"
+)
+export FLAGS HERE
+mkdir -p "$OUT/obj"
+compile() { g++ $FLAGS -include "$HERE/fake/3ds.h" -c "$1" -o "$OUT/obj/$(basename "$1" .cpp).o"; }
+export -f compile
+printf '%s\n' "${SOURCES[@]}" | xargs -P "$(nproc)" -I{} bash -c 'compile "{}"'
+g++ "$OUT"/obj/*.o "$OUT/jsoncpp.a" "$OUT/ioapi.o" "$OUT/unzip.o" "$OUT/embedded.o" \
 	-Wl,--wrap=time -Wl,--wrap=write -lcurl -lturbojpeg -larchive -lz -pthread -o "$OUT/hosttest"
 
 # Each scenario has its own folder as the SD card, so a few of them run side by side; the output comes in order afterwards
-SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends nickname nicknamereload challengelights editedfiles modserver gamebanana"
-export OUT
+SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race passersby passersbyreload nickname nicknamereload challengelights editedfiles modserver gamebanana"
 run_scenario() {
 	mkdir -p "$OUT/sd_$1/sdmc:"		# The SD card itself, which always exists on the 3DS
 	(cd "$OUT/sd_$1" && "$OUT/hosttest" "$1" "$OUT/shots") > "$OUT/$1.log" 2>&1 || touch "$OUT/$1.failed"

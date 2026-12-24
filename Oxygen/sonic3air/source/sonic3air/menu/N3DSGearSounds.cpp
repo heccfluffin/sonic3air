@@ -23,7 +23,9 @@ namespace n3ds
 	{
 		namespace
 		{
-			// A soft glass bell, struck once; or, with "mSweep", a pure tone that swoops up or down all the way
+			// A bright little chime that keeps its level for a while and then stops quickly; or, with "mSweep", a pure tone that swoops up
+			// or down all the way. They come out like from an old handheld: hardly any smoothing between the samples, so there's a bit of
+			// shine on top that was never played.
 			struct Note
 			{
 				uint8 mKey = 0;				// As on a keyboard: 69 is the A with 440 Hz; 0 ends the list
@@ -31,38 +33,45 @@ namespace n3ds
 				uint16 mRing = 0;			// How long it takes to fade away
 				int8 mSlide = 0;			// Starts this many keys away and quickly slides to its own
 				uint8 mVolume = 0;			// In percent
-				uint8 mGlass = 0;			// How bright it's struck, in percent
+				uint8 mGlass = 0;			// How much overtones it has, in percent
 				int8 mSide = 0;				// -100 is left, 100 is right
 				int8 mSweep = 0;			// How many keys it swoops up or down until its end
 			};
 			struct Recipe
 			{
 				uint8 mRoom = 0;			// How much of the reverb, in percent
-				uint8 mEchoTime = 0;		// In milliseconds; 0 for no echo
+				uint8 mEchoTime = 0;		// In milliseconds * 2; 0 for no echo
 				uint8 mEcho = 0;			// How loud each repeat still is, in percent
 				Note mNotes[12];
 			};
 
-			// All in E major, so they fit together when they overlap
+			// All in E major, so they fit together when they overlap. High up mostly: that's where the music leaves some room
 			const Recipe RECIPES[(int)Sound::_NUM] =
 			{
-				/* OPEN */		{ 24, 130, 34, { { 40, 0, 230, 0, 75, 0, 0, 44 }, { 76, 110, 240, 0, 45, 40, -50 }, { 80, 140, 240, 0, 45, 40, -25 }, { 83, 170, 260, 0, 48, 40, 0 },
-									{ 85, 200, 260, 0, 48, 40, 25 }, { 88, 230, 420, 0, 60, 45, 50 } } },
-				/* CLOSE */		{ 20, 120, 28, { { 88, 0, 180, 0, 45, 40, 50 }, { 83, 32, 200, 0, 45, 40, 25 }, { 80, 64, 200, 0, 45, 35, -10 }, { 76, 96, 300, 0, 55, 35, -40 },
-									{ 82, 50, 250, 0, 65, 0, 0, -44 } } },
-				/* TAP */		{ 0, 0, 0, { { 38, 0, 195, 0, 90, 0, 0, 47 } } },
-				/* POWER_ON */	{ 30, 170, 36, { { 33, 0, 480, 0, 80, 0, 0, 55 }, { 76, 270, 240, 0, 36, 35, -70 }, { 80, 302, 240, 0, 38, 35, -45 }, { 83, 334, 240, 0, 40, 35, -20 }, { 88, 366, 260, 0, 42, 35, 5 },
-									{ 92, 398, 260, 0, 44, 35, 30 }, { 95, 430, 280, 0, 46, 35, 55 }, { 64, 470, 700, 0, 55, 40, 0 }, { 76, 470, 700, 0, 55, 35, 0 }, { 83, 470, 700, 0, 45, 35, -50 }, { 88, 470, 700, 0, 40, 35, 50 } } },
-				/* POWER_OFF */	{ 24, 150, 28, { { 83, 0, 200, 0, 48, 40, 45 }, { 80, 40, 200, 0, 48, 40, 20 }, { 76, 80, 240, 0, 52, 35, -10 }, { 86, 110, 460, 0, 75, 0, 0, -54 } } },
-				/* REFUSED */	{ 8, 0, 0, { { 52, 0, 100, 0, 90, 50, 0 }, { 53, 0, 90, 0, 45, 30, 0 }, { 52, 125, 210, 0, 95, 50, 0, -5 }, { 53, 125, 170, 0, 45, 30, 0 } } },
-				/* SEND */		{ 22, 110, 42, { { 45, 0, 190, 0, 75, 0, -50, 44 }, { 83, 130, 200, 0, 55, 40, 0 }, { 88, 165, 360, 0, 62, 45, 50 } } },
-				/* TAKE_OFF */	{ 28, 140, 36, { { 38, 0, 680, 0, 80, 0, 0, 50 }, { 71, 150, 220, 0, 36, 35, -80 }, { 76, 210, 220, 0, 40, 35, -45 }, { 80, 270, 220, 0, 42, 40, -10 }, { 83, 330, 240, 0, 45, 40, 25 },
-									{ 85, 390, 240, 0, 48, 40, 55 }, { 88, 450, 480, 0, 55, 45, 80 } } },
-				/* MESSAGE */	{ 28, 190, 46, { { 71, 0, 260, 0, 60, 40, -40 }, { 78, 45, 280, 0, 62, 40, 0 }, { 83, 90, 480, 0, 68, 45, 40 }, { 59, 0, 380, 0, 45, 30, 0 } } },
-				/* GIFT */		{ 32, 210, 44, { { 64, 0, 260, 0, 40, 35, -80 }, { 68, 32, 260, 0, 42, 35, -60 }, { 71, 64, 260, 0, 44, 35, -40 }, { 76, 96, 260, 0, 46, 35, -20 }, { 80, 128, 260, 0, 48, 35, 0 },
-									{ 83, 160, 260, 0, 48, 35, 20 }, { 88, 192, 260, 0, 48, 35, 40 }, { 92, 224, 280, 0, 46, 35, 60 }, { 95, 256, 700, 0, 45, 30, 0 }, { 83, 256, 800, 0, 50, 35, -60 }, { 76, 256, 800, 0, 52, 35, 60 }, { 64, 256, 700, 0, 40, 35, 0 } } },
-				/* ARRIVED */	{ 26, 160, 40, { { 76, 0, 220, 0, 58, 40, -40 }, { 80, 45, 220, 0, 58, 40, 0 }, { 83, 90, 240, 0, 60, 40, 25 }, { 88, 135, 500, 0, 66, 45, 40 } } },
-				/* FRIEND */	{ 30, 240, 46, { { 83, 0, 440, 0, 68, 40, -40 }, { 88, 55, 480, 0, 60, 40, 40 }, { 71, 0, 340, 0, 45, 30, 0 } } }
+				/* OPEN      */	{ 14, 120, 20, { { 40, 0, 240, 0, 62, 0, 0, 46 }, { 88, 95, 170, 0, 40, 45, -70 }, { 92, 115, 170, 0, 40, 45, -46 }, { 95, 135, 170, 0, 40, 45, -23 }, { 97, 155, 170, 0, 40, 45, 0 }, { 100, 175, 170, 0, 40, 45, 23 },
+									{ 104, 195, 170, 0, 40, 45, 46 }, { 107, 215, 170, 0, 40, 45, 70 }, { 100, 235, 300, 0, 52, 50, 0 }, { 88, 235, 300, 0, 40, 40, 0 } } },
+				/* CLOSE     */	{ 12, 110, 16, { { 104, 0, 150, 0, 44, 45, -70 }, { 100, 22, 150, 0, 44, 45, -35 }, { 95, 44, 150, 0, 44, 45, 0 }, { 92, 66, 150, 0, 44, 45, 35 }, { 88, 88, 150, 0, 44, 45, 70 }, { 84, 50, 230, 0, 62, 0, 0, -46 } } },
+				/* TAP       */	{ 0, 0, 0, { { 38, 0, 240, 0, 95, 0, 0, 50 } } },
+				/* POWER_ON  */	{ 16, 125, 22, { { 33, 0, 430, 0, 75, 0, 0, 57 }, { 88, 250, 190, 0, 38, 45, -70 }, { 92, 278, 190, 0, 38, 45, -46 }, { 95, 306, 190, 0, 38, 45, -23 }, { 100, 334, 190, 0, 38, 45, 0 }, { 104, 362, 190, 0, 38, 45, 23 },
+									{ 107, 390, 190, 0, 38, 45, 46 }, { 112, 418, 190, 0, 38, 45, 70 }, { 76, 446, 420, 0, 48, 50, -40 }, { 88, 446, 420, 0, 48, 55, 40 }, { 95, 446, 420, 0, 36, 40, 0 } } },
+				/* POWER_OFF */	{ 12, 115, 14, { { 95, 0, 170, 0, 44, 45, -70 }, { 92, 40, 170, 0, 44, 45, 0 }, { 88, 80, 170, 0, 44, 45, 70 }, { 86, 100, 400, 0, 80, 0, 0, -55 } } },
+				/* REFUSED   */	{ 5, 0, 0, { { 52, 0, 95, 0, 90, 90, 0 }, { 53, 0, 95, 0, 55, 60, 0 }, { 52, 120, 200, 0, 95, 90, 0, -4 }, { 53, 120, 200, 0, 55, 60, 0, -4 } } },
+				/* SEND      */	{ 14, 115, 22, { { 45, 0, 190, 0, 70, 0, -40, 46 }, { 95, 115, 200, 0, 46, 45, -60 }, { 100, 133, 200, 0, 46, 45, -30 }, { 104, 151, 200, 0, 46, 45, 0 }, { 107, 169, 200, 0, 46, 45, 30 }, { 112, 187, 200, 0, 46, 45, 60 } } },
+				/* TAKE_OFF  */	{ 16, 120, 20, { { 38, 0, 620, 0, 78, 0, 0, 52 }, { 88, 150, 190, 0, 38, 45, -80 }, { 92, 202, 190, 0, 38, 45, -57 }, { 95, 254, 190, 0, 38, 45, -34 }, { 97, 306, 190, 0, 38, 45, -11 }, { 100, 358, 190, 0, 38, 45, 11 },
+									{ 104, 410, 190, 0, 38, 45, 34 }, { 107, 462, 190, 0, 38, 45, 57 }, { 112, 514, 190, 0, 38, 45, 80 } } },
+				/* MESSAGE   */	{ 14, 125, 24, { { 83, 0, 230, 0, 60, 80, -30 }, { 90, 60, 230, 0, 56, 70, 20 }, { 95, 120, 330, 0, 62, 75, 0 }, { 71, 0, 300, 0, 40, 50, 0 } } },
+				/* GIFT      */	{ 16, 130, 24, { { 76, 0, 190, 0, 40, 55, -80 }, { 80, 26, 190, 0, 40, 55, -60 }, { 83, 52, 190, 0, 40, 55, -40 }, { 88, 78, 190, 0, 40, 55, -20 }, { 92, 104, 190, 0, 40, 55, 0 }, { 95, 130, 190, 0, 40, 55, 20 },
+									{ 100, 156, 190, 0, 40, 55, 40 }, { 104, 182, 190, 0, 40, 55, 60 }, { 107, 208, 190, 0, 40, 55, 80 }, { 100, 234, 430, 0, 44, 50, 0 }, { 88, 234, 430, 0, 48, 65, -40 }, { 76, 234, 430, 0, 44, 60, 40 } } },
+				/* ARRIVED   */	{ 14, 125, 22, { { 92, 0, 190, 0, 54, 55, -50 }, { 95, 36, 190, 0, 54, 55, -16 }, { 100, 72, 190, 0, 54, 55, 16 }, { 104, 108, 190, 0, 54, 55, 50 }, { 100, 144, 330, 0, 58, 60, 0 }, { 88, 144, 330, 0, 42, 50, 0 } } },
+				/* FRIEND    */	{ 14, 130, 26, { { 88, 0, 170, 0, 58, 75, -30 }, { 95, 70, 170, 0, 56, 70, 30 }, { 88, 140, 170, 0, 52, 70, -30 }, { 100, 210, 330, 0, 60, 70, 0 }, { 76, 0, 300, 0, 36, 50, 0 } } },
+				/* PAGE      */	{ 8, 0, 0, { { 52, 0, 110, 0, 55, 0, 0, 36 }, { 88, 60, 130, 0, 50, 60, -20 }, { 95, 85, 190, 0, 54, 65, 20 } } },
+				/* COUNT     */	{ 8, 0, 0, { { 76, 0, 260, 0, 85, 85, 0 }, { 88, 0, 220, 0, 40, 60, 0 } } },
+				/* GO        */	{ 12, 115, 16, { { 88, 0, 560, 0, 75, 85, 0 }, { 83, 0, 560, 0, 48, 70, -50 }, { 95, 0, 560, 0, 42, 60, 50 }, { 100, 0, 480, 0, 32, 50, 0 } } },
+				/* WIN       */	{ 14, 130, 18, { { 76, 0, 130, 0, 58, 70, -40 }, { 80, 95, 130, 0, 58, 70, -10 }, { 83, 190, 130, 0, 60, 70, 20 }, { 88, 285, 190, 0, 64, 75, 40 }, { 83, 430, 120, 0, 54, 70, 0 }, { 88, 525, 560, 0, 64, 75, 0 },
+									{ 80, 525, 560, 0, 44, 60, -60 }, { 83, 525, 560, 0, 44, 60, 60 }, { 95, 540, 260, 0, 26, 40, -70 }, { 100, 570, 260, 0, 26, 40, -23 }, { 104, 600, 260, 0, 26, 40, 23 }, { 107, 630, 260, 0, 26, 40, 70 } } },
+				/* LOSE      */	{ 12, 0, 0, { { 71, 0, 190, 0, 66, 75, -20 }, { 70, 190, 190, 0, 66, 75, 0 }, { 69, 380, 190, 0, 66, 75, 20 }, { 68, 570, 620, 0, 72, 80, 0, -3 }, { 56, 570, 620, 0, 46, 60, 0, -3 } } },
+				/* SQUEAK    */	{ 4, 0, 0, { { 88, 0, 80, 0, 70, 60, 0, 9 }, { 97, 85, 110, 0, 80, 60, 0, -11 } } },
+				/* PRANK     */	{ 8, 0, 0, { { 45, 0, 150, 0, 85, 40, 0, 14 }, { 59, 140, 120, 0, 80, 40, -20, -9 }, { 50, 250, 120, 0, 70, 40, 20, 9 }, { 59, 360, 130, 0, 56, 40, -10, -7 }, { 52, 480, 160, 0, 42, 40, 0, 6 } } }
 			};
 
 			std::atomic<AudioBuffer*> gBuffers[(int)Sound::_NUM] = {};		// They stay: they might still be playing
@@ -79,7 +88,7 @@ namespace n3ds
 					for (int i = 0; i <= 1024; ++i)
 						table[i] = std::sin((float)i * 6.2831853f / 1024.0f);
 				}
-				const float position = (phase + 8.0f) * 1024.0f;		// Never negative that way
+				const float position = (phase + 1.0f) * 1024.0f;		// Never negative that way
 				const int index = (int)position;
 				const float part = position - (float)index;
 				return table[index & 1023] * (1.0f - part) + table[(index & 1023) + 1] * part;
@@ -94,46 +103,63 @@ namespace n3ds
 				const float right = 0.5f + (float)note.mSide / 400.0f;		// Never far from the middle
 				const float volumes[2] = { std::sqrt(1.0f - right * 0.8f - 0.1f) * volume, std::sqrt(right * 0.8f + 0.1f) * volume };
 
-				// Everything fades by the same share with each sample; the glass a lot quicker than the tone
-				const int hold = std::min(frequency * 50 / 1000, count / 5);		// A little moment before it starts to fade
-				const float fade = std::pow(0.004f, 1.0f / (float)(count - hold));
-				const float glassFade = std::pow(0.02f, 1.0f / ((float)count * 0.4f));
+				const bool sweeps = (note.mSweep != 0);
+				const int hold = count * (sweeps ? 75 : 45) / 100;		// At its full volume first
+				const float fade = std::pow(0.012f, 1.0f / (float)(count - hold));
 				const float slideFade = std::pow(0.01f, 1.0f / ((float)frequency * 0.045f));
-				const int attack = frequency * 5 / 1000;
-				const int release = frequency * 10 / 1000;
+				const int attack = frequency * 3 / 1000;
+				const int release = frequency * 12 / 1000;
+
+				// Overtones as in a chime. They take turns in being loud, and that's what makes it glitter. None that's too high for the sampling rate
+				static const float TIMES[4] = { 2.0f, 3.0f, 4.0f, 8.0f };
+				static const float SHARES[4] = { 0.62f, 0.42f, 0.14f, 0.20f };
+				float shares[4];
+				for (int k = 0; k < 4; ++k)
+					shares[k] = (target * TIMES[k] < 0.40f) ? (SHARES[k] * (float)note.mGlass / 100.0f) : 0.0f;
 
 				float level = 1.0f;
-				float glass = (target < 0.12f) ? ((float)note.mGlass / 100.0f * 0.22f) : 0.0f;		// Would be too high for the sampling rate otherwise
 				float slide = target * (std::pow(2.0f, (float)note.mSlide / 12.0f) - 1.0f);
-				const bool sweeps = (note.mSweep != 0);
-				const float sweep = std::pow(2.0f, (float)note.mSweep / 12.0f / (float)count);
-				const float shimmers = sweeps ? 0.0f : 0.12f;
+				const float sweep = std::pow(2.0f, (float)note.mSweep / 12.0f / (float)(count * 9 / 10));
 				float pitch = target;
 				float phase = 0.0f;
-				float glassPhase = 0.0f;
 				float shimmerPhase = 0.0f;
+				float turn = 0.0f;
+				const float turnStep = 4.5f / (float)frequency;
+				float turns[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 				for (int i = 0; i < count; ++i)
 				{
 					const float step = pitch + slide;
 					phase += step;
 					phase -= (float)(int)phase;
-					glassPhase += step * 3.0f;
-					glassPhase -= (float)(int)glassPhase;
-					shimmerPhase += step * 1.004f;		// A second one, slightly out of tune: makes it shimmer
+					shimmerPhase += step * 1.003f;		// A second one, slightly out of tune
 					shimmerPhase -= (float)(int)shimmerPhase;
+					if (i % 32 == 0)
+					{
+						for (int k = 0; k < 4; ++k)
+							turns[k] = shares[k] * (0.55f + 0.45f * fastSine(turn + (float)k * 0.31f));
+					}
+					turn += turnStep;
+					turn -= (float)(int)turn;
 
-					const float bell = fastSine(phase + fastSine(glassPhase) * glass);
-					const float shimmer = fastSine(shimmerPhase);
+					float tone = fastSine(phase);
+					float shimmer = 0.0f;
+					if (!sweeps || note.mGlass != 0)
+					{
+						for (int k = 0; k < 4; ++k)
+						{
+							if (shares[k] > 0.0f)
+								tone += fastSine(phase * TIMES[k]) * turns[k];
+						}
+						shimmer = fastSine(shimmerPhase) * 0.12f;
+					}
 					const float edge = std::min(std::min((float)i / (float)attack, (float)(count - i) / (float)release), 1.0f);
-					const float now = level * edge;
-					sides[0][(size_t)(start + i)] += (bell * 0.88f + shimmer * shimmers) * now * volumes[0];
-					sides[1][(size_t)(start + i)] += (bell * 0.88f - shimmer * shimmers) * now * volumes[1];
-					pitch *= sweep;
-					if (!sweeps)
-						level *= (i < hold) ? 1.0f : fade;
-					else if (i > count * 6 / 10)		// At its full volume first, then out softly
-						level = (float)(count - i) / ((float)count * 0.4f);
-					glass *= glassFade;
+					const float now = level * edge * 0.8f;
+					sides[0][(size_t)(start + i)] += (tone + shimmer) * now * volumes[0];
+					sides[1][(size_t)(start + i)] += (tone - shimmer) * now * volumes[1];
+					if (i > count / 10)
+						pitch *= sweep;
+					if (i >= hold)
+						level *= fade;
 					slide *= slideFade;
 				}
 			}
@@ -198,6 +224,8 @@ namespace n3ds
 				}
 			}
 
+			const float GRIT = 0.45f;
+
 			AudioBuffer* makeSound(const Recipe& recipe)
 			{
 				// Nothing in there is high enough to need the full rate
@@ -211,7 +239,7 @@ namespace n3ds
 					if (note.mKey != 0)
 						length = std::max(length, (int)(note.mStart + note.mRing) * frequency / 1000);
 				}
-				const int tail = frequency * (((recipe.mRoom != 0) ? 150 : 20) + recipe.mRoom * 10 + recipe.mEchoTime * 2) / 1000;
+				const int tail = frequency * (((recipe.mRoom != 0) ? 150 : 20) + recipe.mRoom * 9 + recipe.mEchoTime * 4) / 1000;
 				length += tail;
 
 				std::vector<float> sides[2] = { std::vector<float>((size_t)length, 0.0f), std::vector<float>((size_t)length, 0.0f) };
@@ -221,7 +249,7 @@ namespace n3ds
 						strike(sides, note, frequency);
 				}
 				if (recipe.mEchoTime != 0)
-					addEcho(sides, (int)recipe.mEchoTime * frequency / 1000, (float)recipe.mEcho / 100.0f);
+					addEcho(sides, (int)recipe.mEchoTime * 2 * frequency / 1000, (float)recipe.mEcho / 100.0f);
 				if (recipe.mRoom != 0)
 					addRoom(sides, (float)recipe.mRoom / 100.0f, frequency);
 
@@ -244,21 +272,28 @@ namespace n3ds
 						}
 					}
 				}
-				const float volume = std::min(14000.0f / peak, 5000.0f / std::sqrt(loudest));
-				const int held = std::max((frequency + 6000) / 12000, 1);		// Makes it 12 kHz
-				const float grit = 14000.0f * 0.9f / std::tanh(1.6f);
+				const float volume = std::min(1.15f / peak, 0.30f / std::sqrt(loudest));
+				const int held = std::max((frequency + 8000) / 16000, 1);		// Makes it 16 kHz
+				const float loudness = 24000.0f / std::tanh(1.5f);
 				std::vector<short> output[2] = { std::vector<short>((size_t)length), std::vector<short>((size_t)length) };
 				for (int side = 0; side < 2; ++side)
 				{
-					float gritty = 0.0f;
+					float before = 0.0f;
+					float now = 0.0f;
 					for (int i = 0; i < length; ++i)
 					{
 						const float end = std::min((float)(length - i) * 2.0f / (float)tail, 1.0f);
-						// A bit of grit, like from an old handheld: each sample is held for a moment, and the speaker slightly overdriven.
-						//  Don't round them to fewer bits as well: that's a hiss that stays while the sound fades, like wind.
-						if (i % held == 0)
-							gritty = std::tanh(sides[side][(size_t)i] * volume / 14000.0f * 1.6f) * grit;
-						output[side][(size_t)i] = (short)(gritty * end);
+						// A bit of grit, like from an old handheld: each sample is held for a moment (less than half of that gets smoothed), and
+						//  the speaker is slightly overdriven. Don't round them to fewer bits as well: that's a hiss that stays while the sound
+						//  fades, like wind.
+						const int part = i % held;
+						if (part == 0)
+						{
+							before = now;
+							now = std::tanh(sides[side][(size_t)i] * volume * 1.5f) * loudness;
+						}
+						const float smooth = before + (now - before) * ((float)(part + 1) / (float)held);
+						output[side][(size_t)i] = (short)((now * GRIT + smooth * (1.0f - GRIT)) * end);
 					}
 				}
 				AudioBuffer* buffer = new AudioBuffer();
@@ -322,10 +357,11 @@ namespace n3ds
 
 			rmx::AudioManager::PlaybackOptions options;
 			options.mAudioBuffer = buffer;
-			options.mVolume = 0.7f;
+			options.mVolume = 1.0f;
 			options.mAudioMixerId = (int)AudioOutBase::AudioMixerId::MENU_SOUND;
 			AudioReference reference;
 			FTX::Audio->addSound(options, reference);
+			AudioOut::instance().dipMusic(clamp(buffer->getLengthInSec() - 0.55f, 0.18f, 1.0f));		// Not for its echo as well
 		}
 	}
 }

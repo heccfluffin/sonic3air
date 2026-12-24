@@ -1,0 +1,33 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: pranks from friends nearby. They come while playing an act, look and sound silly for some seconds, and never cost
+*	anything: no rings, no lives. The one that looks like a gift comes with the gifts (see N3DSGiftDrop).
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+#include <rmxbase.h>
+
+class Drawer;
+
+
+namespace n3ds
+{
+	namespace pranks
+	{
+		const char* getName(uint8 prank);			// See n3ds::friends::Prank
+		const char* getDescription(uint8 prank);	// For the one who sends it
+
+		void add(uint8 prank, const std::string& from);		// Waits for a good moment in the next act
+		void onControls(bool allowed);						// Before each new frame of the game
+		void onPostFrame();									// After it: draws
+		void render(Drawer& drawer, int width, int height, bool playing);		// Over the picture. After the Chaos Challenge's, which sets the same effects
+	}
+}
+
+#endif

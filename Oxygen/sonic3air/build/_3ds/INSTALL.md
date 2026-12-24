@@ -386,18 +386,26 @@ Internet needed).
 - **Your nickname** is what friends see in the list, swaps and teams, and how the game greets you: your 3DS's name, or
   one you type in there (up to 12 letters, digits or signs). Leave it empty to go back to your 3DS's name.
 
-**The Sonic Gear** is the same on the touch screen, in the menus and while you play: tap the radar next to "CONTROLS".
+**The Sonic Gear** is the same on the touch screen, in the menus and while you play: tap the radar next to "CONTROLS". Its home
+screen has three flowers of hexagons, with OFF, SAVER and LIVE below. The small hexagons at the bottom left switch between eight
+color themes.
 
-- **The radar and the list** show who's nearby and what they're playing. **POWER** switches between OFF, LIVE and SAVER.
-- **Emotes:** tap one of the six faces, and it pops up on your friends' top screens.
-- **Gifts:** 10 rings or a shield. Tails brings it in the Tornado and drops it into your friend's act (not in Time Attack or
-  the Chaos Challenge; it waits until they're in an act). One gift every 3 minutes for each friend.
-- **BACK** returns to the controls and the save state buttons.
+- **Friends:** the radar and the list show who's nearby and what they're playing.
+  - **Emotes:** tap one of the six faces, and it pops up on your friends' top screens.
+  - **Gifts:** 10 rings or a shield. Tails brings it in the Tornado and drops it into your friend's act (not in Time Attack or
+    the Chaos Challenge; it waits until they're in an act). One gift every 3 minutes for each friend.
+  - **Pranks:** the first tap on one tells what it does, the second sends it. One every 2 minutes for each friend. They never
+    hurt anyone, and wait until bosses and loops are over. To not get any, set **Pranks** on the Friends tab to NO THANKS.
+- **Race:** choose one of 19 acts and who you play, then invite a friend. Once they say yes, both games start the act at the same
+  time, and you see each other as a ghost. The first one through wins. A race ends the game you're in, so save first. There are no
+  save states in it, and lives and time don't run out. Knuckles has his own way through some acts.
+- **Log:** who you've met, how often, and how your races went, along with all rings you've collected.
 - **With mods:** friends with mods show up as "with mods". A character or zone that only exists in a mod shows a stand-in face
   or "a level" on the other console, and gifts work there, too.
 
-Only the nickname, what's being played, whether mods are on, the medal's level, emotes, gifts and a random number that tells
-consoles apart are sent.
+Only the nickname, what's being played, whether mods are on, whether pranks are welcome, the medal's level, emotes, gifts, pranks,
+race invitations and a random number that tells consoles apart are sent; in a race also where your character is and how it looks.
+The Log stays on your SD card.
 
 **Screenshots:** press L and R together to save the top screen as a PNG in `sdmc:/3ds/sonic3air/screenshots/`.
 

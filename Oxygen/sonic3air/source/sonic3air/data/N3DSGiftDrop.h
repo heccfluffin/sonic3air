@@ -18,7 +18,8 @@ namespace n3ds
 {
 	namespace giftdrop
 	{
-		void add(uint8 gift, const std::string& from);		// See n3ds::friends::Gift; waits for a good moment in the next act
+		static const uint8 SURPRISE = 100;					// Not a gift: a prank that looks like one
+		void add(uint8 gift, const std::string& from);		// See n3ds::friends::Gift, or SURPRISE; waits for a good moment in the next act
 		void onControls(bool allowed);						// Before each new frame of the game
 		void onPostFrame();									// After it: draws
 		bool isWaiting();									// There's one that didn't get to the player yet

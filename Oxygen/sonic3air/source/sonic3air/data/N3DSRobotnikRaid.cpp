@@ -580,6 +580,37 @@ namespace n3ds
 			drawAt(ROBOTNIK_TALK1 + face, x, y, facingRight, 0x9e12, alpha);
 		}
 
+		void Visitor::update(float targetAlpha)
+		{
+			prepareRobotnik();
+			const float characterX = (float)emu().readMemory16(0xffffb010);
+			const float characterY = (float)emu().readMemory16(0xffffb014);
+			const bool facingLeft = (emu().readMemory8(0xffffb02a) & 0x01) != 0;
+			const float targetX = characterX + (facingLeft ? 72.0f : -72.0f);
+			const float targetY = characterY - 34.0f;
+			if (++mAge == 1 || std::fabs(targetX - mX) > 420.0f || std::fabs(targetY - mY) > 320.0f)
+			{
+				// Out of the screen, on the side they're coming from
+				mX = characterX + (facingLeft ? 300.0f : -300.0f);
+				mY = targetY;
+			}
+			mX += clamp((targetX - mX) * 0.04f, -11.0f, 11.0f);
+			mY += clamp((targetY - mY) * 0.05f, -9.0f, 9.0f);
+			if (std::fabs(characterX - mX) > 8.0f)
+				mFacingRight = (characterX > mX);
+			mAlpha += clamp(targetAlpha - mAlpha, -0.02f, 0.02f);
+		}
+
+		void Visitor::draw() const
+		{
+			if (mAlpha <= 0.0f)
+				return;
+			const int x = roundToInt(mX) - emu().readMemory16(0xffffee80);
+			const int y = roundToInt(mY + std::sin((float)mAge * 0.06f) * 4.0f) - emu().readMemory16(0xffffee84);
+			const bool laughing = (mAge % 400) > 340 && ((mAge / 6) & 1) != 0;		// Otherwise he just looks
+			drawRobotnik(laughing ? 1 : 0, x, y, mFacingRight, mAlpha);
+		}
+
 		bool isSolid(int x, int y)				{ return isSolidAt(x, y); }
 		void hurtCharacter(bool fromRight)		{ hurtNow(fromRight); }
 		void spawnExplosion(int x, int y)		{ explodeAt(x, y); }

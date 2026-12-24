@@ -167,6 +167,7 @@ private:
 	uint16 mChallengeZoneAct = 0xffff;		// The act being tracked
 	bool mChallengeHit = false;				// The character got hurt (or died) in it
 	bool mChallengeLowOnAir = false;		// The drowning countdown started in it
+	uint16 mLastRings = 0;					// To count all rings ever collected
 	uint16 mLastBonusCounter = 0;			// The game's chain counter for destroyed enemies, to count badniks
 	uint32 mLastScore = 0;
 	bool mChallengeShadowTouched = false;	// The shadow touched the character in this life

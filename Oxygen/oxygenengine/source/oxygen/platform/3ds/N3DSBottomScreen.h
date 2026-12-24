@@ -69,6 +69,7 @@ namespace n3ds
 		};
 		bool showPage(Page* page);		// nullptr for the controls. False if there's no memory for it
 		bool isShowingPage();
+		int getBattery(bool& outCharging);		// 0 to 5, or -1 if unknown
 		bool uses12Hours();				// Like American consoles, for a clock
 
 		// The light of the radar button

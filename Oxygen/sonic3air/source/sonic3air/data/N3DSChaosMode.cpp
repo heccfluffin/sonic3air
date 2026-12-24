@@ -112,10 +112,7 @@ namespace n3ds
 			const uint8 MUSIC_CARNIVAL_NIGHT_1 = 0x07;
 			struct Follower
 			{
-				float mX = 0.0f, mY = 0.0f;
-				float mAlpha = 0.0f;		// See-through at any time, more or less
-				int mAge = 0;
-				bool mFacingRight = true;
+				robotnikraid::Visitor mVisitor;
 				bool mMusicChanged = false;
 				uint8 mOriginalMusic = 0;
 			};
@@ -252,8 +249,8 @@ namespace n3ds
 				gFlaps = 0;
 				gJumpPressed = true;		// In case it's held right now
 				gZoom = 1.0f;
-				gFollower.mAge = 0;
-				gFollower.mAlpha = 0.0f;
+				gFollower.mVisitor.mAge = 0;
+				gFollower.mVisitor.mAlpha = 0.0f;
 				robotnikraid::clear();
 				chaostoys::clear();
 				smokepoles::clear();
@@ -376,28 +373,12 @@ namespace n3ds
 
 			void updateFollower(bool bossFight)
 			{
-				robotnikraid::prepareRobotnik();
 				EmulatorInterface& emulatorInterface = emu();
-				const float characterX = (float)emulatorInterface.readMemory16(0xffffb010);
-				const float characterY = (float)emulatorInterface.readMemory16(0xffffb014);
-				const bool facingLeft = (emulatorInterface.readMemory8(0xffffb02a) & 0x01) != 0;
-				const float targetX = characterX + (facingLeft ? 72.0f : -72.0f);
-				const float targetY = characterY - 34.0f;
-				if (++gFollower.mAge == 1 || std::fabs(targetX - gFollower.mX) > 420.0f || std::fabs(targetY - gFollower.mY) > 320.0f)
-				{
-					// Out of the screen, on the side they're coming from
-					gFollower.mX = characterX + (facingLeft ? 300.0f : -300.0f);
-					gFollower.mY = targetY;
-				}
-				gFollower.mX += clamp((targetX - gFollower.mX) * 0.04f, -11.0f, 11.0f);
-				gFollower.mY += clamp((targetY - gFollower.mY) * 0.05f, -9.0f, 9.0f);
-				if (std::fabs(characterX - gFollower.mX) > 8.0f)
-					gFollower.mFacingRight = (characterX > gFollower.mX);
-				gFollower.mAlpha += clamp((bossFight ? 0.0f : 0.5f) - gFollower.mAlpha, -0.02f, 0.02f);		// There's another one of him in there
+				gFollower.mVisitor.update(bossFight ? 0.0f : 0.5f);		// There's another one of him in there
 
 				// As the act's own music, so it also comes back after invincibility, an extra life or drowning (like in Doom)
 				const uint8 current = emulatorInterface.readMemory8(0xffffff91);		// level.default_music
-				if (current != MUSIC_CARNIVAL_NIGHT_1 && gFollower.mAge > 20 && !bossFight && emulatorInterface.readMemory8(0xfffff7aa) == 0 && emulatorInterface.readMemory8(0xfffffe1e) != 0)		// level.boss_encounter, hud.dirty.timer
+				if (current != MUSIC_CARNIVAL_NIGHT_1 && gFollower.mVisitor.mAge > 20 && !bossFight && emulatorInterface.readMemory8(0xfffff7aa) == 0 && emulatorInterface.readMemory8(0xfffffe1e) != 0)		// level.boss_encounter, hud.dirty.timer
 				{
 					gFollower.mOriginalMusic = current;
 					gFollower.mMusicChanged = true;
@@ -987,13 +968,8 @@ namespace n3ds
 				robotnikraid::draw();
 			if (gRunning && has(Modifier::SMOKE_POLES))
 				smokepoles::draw();
-			if (gRunning && has(Modifier::JUST_ROBOTNIK) && gFollower.mAlpha > 0.0f)
-			{
-				const int x = roundToInt(gFollower.mX) - emu().readMemory16(0xffffee80);
-				const int y = roundToInt(gFollower.mY + std::sin((float)gFollower.mAge * 0.06f) * 4.0f) - emu().readMemory16(0xffffee84);
-				const bool laughing = (gFollower.mAge % 400) > 340 && ((gFollower.mAge / 6) & 1) != 0;		// Otherwise he just looks
-				robotnikraid::drawRobotnik(laughing ? 1 : 0, x, y, gFollower.mFacingRight, gFollower.mAlpha);
-			}
+			if (gRunning && has(Modifier::JUST_ROBOTNIK))
+				gFollower.mVisitor.draw();
 			if (gRunning && doom::isRunning())
 				doom::draw();
 			if (gRunning)

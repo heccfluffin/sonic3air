@@ -37,6 +37,9 @@ public:
 	void onStartGame();
 	void openTitleScreen();
 	void openMainMenu();
+#if defined(PLATFORM_3DS)
+	void startRace(uint16 zoneAndAct, uint8 characters);
+#endif
 	void openOptionsMenuInGame();
 	void onFadedOutOptions();
 	void onGamePaused(bool canRestart);

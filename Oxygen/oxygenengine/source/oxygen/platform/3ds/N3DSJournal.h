@@ -79,6 +79,7 @@ namespace n3ds
 			uint32_t mThingsBought = 0;
 			uint32_t mScreenshots = 0;
 			uint64_t mGameSteps = 0;		// Taken by the character in the game
+			uint64_t mRings = 0;			// Collected in the game, in total
 			uint32_t mVouchers = 0;			// Not used yet
 			uint32_t mBonusBoxes = 0;		// Not opened yet
 			int mBonusReady = BONUS_NONE;	// From an opened box, waiting for the next act
@@ -143,6 +144,7 @@ namespace n3ds
 		// Counters
 		void addPurchase(int playCoins);		// What was actually paid
 		void addScreenshot();
+		void addRings(uint32_t rings);					// Collected this frame
 		void addGameDistance(uint32_t subpixels);		// Run on the ground this frame, in 1/256 pixels
 
 		std::string formatDate(uint32_t yyyymmdd);		// Like "21 Nov 2026"

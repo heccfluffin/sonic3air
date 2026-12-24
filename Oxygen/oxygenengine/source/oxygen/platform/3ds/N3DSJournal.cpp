@@ -67,10 +67,10 @@ namespace n3ds
 				char text[512];
 				snprintf(text, sizeof(text),
 						 "started=%u\nlast_day=%u\ndays_played=%u\nstamps=%d\ncards_completed=%u\nplay_seconds=%llu\nplay_coins_spent=%u\nthings_bought=%u\nscreenshots=%u\n"
-						 "rewarded_cards=%u\nvouchers=%u\nbonus_boxes=%u\nbonus_ready=%d\nwelcome_postcard=%d\ngame_steps=%llu\n",
+						 "rewarded_cards=%u\nvouchers=%u\nbonus_boxes=%u\nbonus_ready=%d\nwelcome_postcard=%d\ngame_steps=%llu\nrings=%llu\n",
 						 (unsigned)data.mStartedDate, (unsigned)data.mLastDayPlayed, (unsigned)data.mDaysPlayed, data.mStamps, (unsigned)data.mCardsCompleted,
 						 (unsigned long long)data.mPlaySeconds, (unsigned)data.mPlayCoinsSpent, (unsigned)data.mThingsBought, (unsigned)data.mScreenshots,
-						 (unsigned)data.mRewardedCards, (unsigned)data.mVouchers, (unsigned)data.mBonusBoxes, data.mBonusReady, data.mWelcomePostcard ? 1 : 0, (unsigned long long)data.mGameSteps);
+						 (unsigned)data.mRewardedCards, (unsigned)data.mVouchers, (unsigned)data.mBonusBoxes, data.mBonusReady, data.mWelcomePostcard ? 1 : 0, (unsigned long long)data.mGameSteps, (unsigned long long)data.mRings);
 				std::string result = text;
 				for (const Postcard& postcard : data.mPostcards)
 				{
@@ -235,6 +235,7 @@ namespace n3ds
 						else if (sscanf(line, "vouchers=%u", &value) == 1)			gData.mVouchers = value;
 						else if (sscanf(line, "bonus_boxes=%u", &value) == 1)		gData.mBonusBoxes = value;
 						else if (sscanf(line, "game_steps=%llu", &bigValue) == 1)	gData.mGameSteps = bigValue;
+						else if (sscanf(line, "rings=%llu", &bigValue) == 1)		gData.mRings = bigValue;
 						else if (sscanf(line, "welcome_postcard=%u", &value) == 1)	gData.mWelcomePostcard = (value != 0);
 						else if (sscanf(line, "bonus_ready=%u", &value) == 1)		gData.mBonusReady = (value < _NUM_BONUS_GIFTS) ? (int)value : BONUS_NONE;
 						else if (sscanf(line, "swap_id=%llx", &bigValue) == 1)		gData.mSwapId = bigValue;
@@ -631,6 +632,12 @@ namespace n3ds
 				gData.mGameSteps += gGameDistance / stepLength;
 				gGameDistance %= stepLength;
 			}
+		}
+
+		void addRings(uint32_t rings)
+		{
+			load();
+			gData.mRings += rings;		// Saved like the steps
 		}
 
 		void addScreenshot()

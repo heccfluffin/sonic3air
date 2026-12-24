@@ -11,11 +11,13 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSSplash.h"
+#include "oxygen/platform/3ds/N3DSPixelFont.h"
 #if defined(N3DS_GPU_PRESENT)
 	#include "oxygen/platform/3ds/N3DSGpuPresenter.h"
 #endif
 
 #include <3ds.h>
+#include <cmath>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -43,7 +45,103 @@ namespace n3ds
 
 			uint8* gPixels = nullptr;		// RGBA, i.e. the software drawer's ABGR8888 format
 			bool gOwnGraphics = false;
-			PrintConsole gConsole;
+
+			// ----- Bottom screen -----
+
+			const constexpr int BOTTOM_WIDTH = 320;
+
+			constexpr u32 rgb(u32 hex)  { return 0xff000000 | ((hex & 0xff) << 16) | (hex & 0xff00) | (hex >> 16 & 0xff); }
+
+			u32 mix(u32 a, u32 b, int share)		// Of 256, for b
+			{
+				const u32 rb = (((a & 0xff00ff) * (u32)(256 - share) + (b & 0xff00ff) * (u32)share) >> 8) & 0xff00ff;
+				const u32 g = (((a & 0x00ff00) * (u32)(256 - share) + (b & 0x00ff00) * (u32)share) >> 8) & 0x00ff00;
+				return 0xff000000 | rb | g;
+			}
+
+			void drawHexagon(u32* pixels, int centerX, int centerY, float size, u32 color, int lit)		// "lit" from 0 to 256, or -1 for just an outline
+			{
+				for (int y = std::max(centerY - (int)size, 0); y <= std::min(centerY + (int)size, HEIGHT - 1); ++y)
+				{
+					for (int x = std::max(centerX - (int)size, 0); x <= std::min(centerX + (int)size, BOTTOM_WIDTH - 1); ++x)
+					{
+						const float dx = std::fabs((float)(x - centerX));
+						const float dy = std::fabs((float)(y - centerY));
+						const float depth = size * 0.866f - std::max(dy, dx * 0.866f + dy * 0.5f);
+						if (depth < 0.0f)
+							continue;
+						u32& pixel = pixels[x + y * BOTTOM_WIDTH];
+						if (lit < 0)
+							pixel = (depth < 2.5f) ? mix(pixel, color, (depth < 1.0f || depth >= 2.0f) ? 30 : 70) : pixel;
+						else if (depth < 1.0f)
+							pixel = mix(pixel, mix(rgb(0), color, 90), 200);
+						else if (depth < 2.8f)
+							pixel = mix(mix(rgb(0), color, 110), mix(color, rgb(0xffffff), 80), lit);
+						else if (depth < 4.2f)
+							pixel = mix(rgb(0), color, 50);
+						else
+							pixel = mix(mix(mix(rgb(0), color, 30), color, lit * 7 / 8), rgb(0xffffff), std::max((centerY - y) * lit / 200, 0));
+					}
+				}
+			}
+
+			void printCentered(u32* pixels, int y, const char* text, u32 color, u32 outline)
+			{
+				pixelfont::draw((uint32_t*)pixels, BOTTOM_WIDTH, HEIGHT, (BOTTOM_WIDTH - pixelfont::getWidth(text)) / 2, y, text, color, outline);
+			}
+
+			void drawBottom(u32* pixels, int step)
+			{
+				const u32 line = rgb(0x3aa0ff);
+				for (int y = 0; y < HEIGHT; ++y)
+				{
+					u32 color = mix(rgb(0x030a1e), line, std::max(34 - y / 5, 6));
+					if (y % 2 == 1)
+						color = mix(color, rgb(0), 60);
+					for (int x = 0; x < BOTTOM_WIDTH; ++x)
+						pixels[x + y * BOTTOM_WIDTH] = color;
+				}
+				// The six around the middle, clockwise from the top; two for each part of the Gear. And empty ones everywhere else
+				static const int STEPS[6][2] = { { 0, -2 }, { 1, -1 }, { 1, 1 }, { 0, 2 }, { -1, 1 }, { -1, -1 } };		// In columns and half rows
+				static const u32 COLORS[6] = { rgb(0x2878ff), rgb(0x2878ff), rgb(0xffc818), rgb(0xffc818), rgb(0xf83850), rgb(0xf83850) };
+				const int centerX = 160;
+				const int centerY = 112;
+				for (int column = -5; column <= 5; ++column)
+				{
+					for (int row = -6; row <= 6; ++row)
+					{
+						const int y = centerY + row * 21;
+						if (((column + row) & 1) == 0 && std::abs(column) + std::abs(row) > 2 && y > 40 && y < 185)
+							drawHexagon(pixels, centerX + column * 36, y, 23.0f, line, -1);
+					}
+				}
+				for (int k = 0; k < 6; ++k)
+					drawHexagon(pixels, centerX + STEPS[k][0] * 36, centerY + STEPS[k][1] * 21, 23.0f, COLORS[k], (k < step) ? 230 : 20);
+
+				// A ring in the middle
+				drawHexagon(pixels, centerX, centerY, 23.0f, line, 40);
+				for (int y = -12; y <= 12; ++y)
+				{
+					for (int x = -12; x <= 12; ++x)
+					{
+						const float off = std::fabs(std::sqrt((float)(x * x + y * y)) - 8.0f);
+						if (off < 3.6f)
+							pixels[centerX + x + (centerY + y) * BOTTOM_WIDTH] = (off > 2.4f) ? rgb(0x402800) : (x + y < -6) ? rgb(0xfff8b0) : (x + y > 5) ? rgb(0xf0a018) : rgb(0xffdc30);
+					}
+				}
+
+				for (int x = 0; x < BOTTOM_WIDTH; ++x)
+				{
+					pixels[x + 26 * BOTTOM_WIDTH] = mix(rgb(0), line, 150);
+					pixels[x + 189 * BOTTOM_WIDTH] = mix(rgb(0), line, 150);
+				}
+				const u32 white = rgb(0xffffff);
+				const u32 light = mix(line, white, 130);
+				printCentered(pixels, 10, "SONIC 3 A.I.R. FOR NEW 3DS", white, rgb(0x0a2a60));
+				printCentered(pixels, 199, "UNOFFICIAL PORT BY HECCFLUFFIN", light, 0);
+				printCentered(pixels, 212, "ORIGINAL GAME: EUKARYOT & CONTRIBUTORS", light, 0);
+				printCentered(pixels, 226, "BUILD " S3AIR_3DS_BUILD_ID, mix(rgb(0), light, 150), 0);
+			}
 
 			bool decompress()
 			{
@@ -93,17 +191,54 @@ namespace n3ds
 				}
 			}
 
-			consoleInit(GFX_BOTTOM, &gConsole);
-			consoleSelect(&gConsole);
-			gConsole.cursorX = 1;
-			gConsole.cursorY = 14;
-			printf("               Loading...");
-
 			gfxFlushBuffers();
 			gfxScreenSwapBuffers(GFX_TOP, false);
-			gfxScreenSwapBuffers(GFX_BOTTOM, false);
+			showProgress(1);
 			gspWaitForVBlank();
 			markStartup(STAGE_LOADING_SCREEN);
+		}
+
+		void showProgress(int step)
+		{
+			if (!gOwnGraphics && !aptIsActive())		// The screen belongs to the system then
+				return;
+			u32* pixels = (u32*)malloc(BOTTOM_WIDTH * HEIGHT * 4);
+			if (nullptr == pixels)
+				return;
+			drawBottom(pixels, step);
+
+			// Later, it's the format the controls and the console use, so nothing needs to change for them
+			const GSPGPU_FramebufferFormat format = gOwnGraphics ? GSP_BGR8_OES : GSP_RGB565_OES;
+			if (gfxGetScreenFormat(GFX_BOTTOM) != format)
+				gfxSetScreenFormat(GFX_BOTTOM, format);
+			gfxSetDoubleBuffering(GFX_BOTTOM, false);
+			u16 width = 0;
+			u16 height = 0;
+			u8* framebuffer = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &width, &height);
+			if (nullptr != framebuffer && width == HEIGHT && height == BOTTOM_WIDTH)
+			{
+				for (int x = 0; x < BOTTOM_WIDTH; ++x)
+				{
+					for (int y = 0; y < HEIGHT; ++y)
+					{
+						const u32 color = pixels[x + y * BOTTOM_WIDTH];
+						const int index = x * HEIGHT + (HEIGHT - 1 - y);
+						if (format == GSP_BGR8_OES)
+						{
+							framebuffer[index * 3] = (u8)(color >> 16);
+							framebuffer[index * 3 + 1] = (u8)(color >> 8);
+							framebuffer[index * 3 + 2] = (u8)color;
+						}
+						else
+						{
+							((u16*)framebuffer)[index] = (u16)(((color & 0xf8) << 8) | ((color >> 5) & 0x7e0) | ((color >> 19) & 0x1f));
+						}
+					}
+				}
+				GSPGPU_FlushDataCache(framebuffer, (u32)width * height * ((format == GSP_BGR8_OES) ? 3 : 2));
+				gfxScreenSwapBuffers(GFX_BOTTOM, false);
+			}
+			free(pixels);
 		}
 
 		void markStartup(StartupStage stage)

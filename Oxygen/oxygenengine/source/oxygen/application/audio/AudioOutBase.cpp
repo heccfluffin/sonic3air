@@ -70,9 +70,29 @@ void AudioOutBase::realtimeUpdate(float secondsPassed)
 	}
 
 
+#if defined(PLATFORM_3DS)
+	if (mMusicDipTime > 0.0f || mMusicDip < 1.0f)
+	{
+		mMusicDipTime = std::max(mMusicDipTime - secondsPassed, 0.0f);
+		if (mMusicDipTime > 0.0f)
+			mMusicDip = std::max(mMusicDip - secondsPassed / 0.08f, 0.25f);		// Down quickly
+		else
+			mMusicDip = std::min(mMusicDip + secondsPassed / 0.6f, 1.0f);
+		FTX::Audio->setAudioMixerVolumeByID((int)AudioMixerId::INGAME_MUSIC, mMusicVolume * mMusicDip);
+		FTX::Audio->setAudioMixerVolumeByID((int)AudioMixerId::MENU_MUSIC, mMusicVolume * mMusicDip);
+	}
+#endif
+
 	// Update playback and streaming
 	mAudioPlayer.updatePlayback(secondsPassed);
 }
+
+#if defined(PLATFORM_3DS)
+void AudioOutBase::dipMusic(float seconds)
+{
+	mMusicDipTime = std::max(mMusicDipTime, seconds);
+}
+#endif
 
 void AudioOutBase::reloadRemasteredSoundtrack()
 {

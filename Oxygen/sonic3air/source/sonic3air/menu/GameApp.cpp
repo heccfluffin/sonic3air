@@ -60,6 +60,9 @@
 	#include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/menu/N3DSPinnedChallenge.h"
 	#include "sonic3air/menu/N3DSGear.h"
+	#include "sonic3air/data/N3DSLiveRace.h"
+	#include "sonic3air/data/N3DSPranks.h"
+	#include "oxygen/platform/3ds/N3DSPassersby.h"
 	#include "oxygen/application/modding/ModManager.h"
 	#include "sonic3air/menu/GameMenuBase.h"
 	#include "oxygen/platform/3ds/N3DSQRCode.h"
@@ -75,6 +78,77 @@ namespace
 {
 	static const constexpr float DISCLAIMER_FADE_IN_TIME  = 0.8f;
 	static const constexpr float DISCLAIMER_FADE_OUT_TIME = 0.2f;
+
+#if defined(PLATFORM_3DS)
+	// The words of "disclaimer.png", which is made for much bigger screens and can't be read on this one. '*' is the registered sign
+	const char* const DISCLAIMER_LINES[] =
+	{
+		"\"Sonic 3 - Angel Island Revisited\" or short \"Sonic 3 A.I.R.\"",
+		"is a non-profit fan game project.",
+		"It is not affiliated with SEGA* or Sonic Team* in any way.",
+		"",
+		"Sonic the Hedgehog is a trademark of SEGA*.",
+		"All copyrights regarding Sonic the Hedgehog, including characters,",
+		"names, terms, art, and music belong to SEGA*.",
+		"All registered trademarks belong to SEGA* and Sonic Team*.",
+		"",
+		"The developers of \"Sonic 3 A.I.R.\" have no intent to infringe",
+		"said copyrights and registered trademarks.",
+		"No financial gain is made from this project."
+	};
+
+	void drawDisclaimer(Drawer& drawer, float visibility)
+	{
+		const Rectf screen = FTX::screenRect();
+		const int centerX = (int)screen.width / 2;
+		int y = ((int)screen.height - 206) / 2;
+		drawer.drawRect(screen, Color::BLACK);
+		drawer.printText(global::mSonicFontC, Recti(centerX, y, 0, 18), "DISCLAIMER", 5, Color(1.0f, 0.15f, 0.12f, visibility));
+		y += 34;
+
+		static const char* const SIGN[7] = { "..###..", ".#...#.", "#.##..#", "#.##..#", "#.#.#.#", ".#...#.", "..###.." };		// The fonts don't have it
+		const Color white(1.0f, 1.0f, 1.0f, visibility);
+		Font& font = global::mOxyfontSmall;
+		for (const std::string line : DISCLAIMER_LINES)
+		{
+			if (line.empty())
+			{
+				y += 9;
+				continue;
+			}
+			std::vector<std::string> parts(1);
+			for (const char letter : line)
+			{
+				if (letter == '*')
+					parts.emplace_back();
+				else
+					parts.back() += letter;
+			}
+			int width = ((int)parts.size() - 1) * 9;
+			for (const std::string& part : parts)
+				width += font.getWidth(part);
+			int x = centerX - width / 2;
+			for (size_t k = 0; k < parts.size(); ++k)
+			{
+				if (k > 0)
+				{
+					for (int row = 0; row < 7; ++row)
+					{
+						for (int column = 0; column < 7; ++column)
+						{
+							if (SIGN[row][column] == '#')
+								drawer.drawRect(Recti(x + 1 + column, y - 1 + row, 1, 1), white);
+						}
+					}
+					x += 9;
+				}
+				drawer.printText(font, Recti(x, y, 0, 10), parts[k], 1, white);
+				x += font.getWidth(parts[k]);
+			}
+			y += 15;
+		}
+	}
+#endif
 }
 
 
@@ -267,6 +341,13 @@ void GameApp::render()
 {
 	Drawer& drawer = EngineMain::instance().getDrawer();
 
+#if defined(PLATFORM_3DS)
+	if (mDisclaimerVisibility > 0.0f)
+	{
+		drawDisclaimer(drawer, mDisclaimerVisibility);
+		drawer.performRendering();
+	}
+#else
 	if (mDisclaimerVisibility > 0.0f)
 	{
 		const Rectf rect = RenderUtils::getLetterBoxRect(FTX::screenRect(), (float)mDisclaimerTexture.getWidth() / (float)mDisclaimerTexture.getHeight());
@@ -276,6 +357,7 @@ void GameApp::render()
 		drawer.setSamplingMode(SamplingMode::POINT);
 		drawer.performRendering();
 	}
+#endif
 
 	GuiBase::render();
 
@@ -337,7 +419,12 @@ void GameApp::render()
 		}
 	}
 
-	// Emotes and gifts from friends nearby
+	// Pranks, races, and messages from friends nearby
+	{
+		const bool playing = (mCurrentState == State::INGAME) && Application::instance().getSimulation().getSpeed() > 0.0f && EmulatorInterface::instance().readMemory16(0xfffff63a) == 0;
+		n3ds::pranks::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
+		n3ds::liverace::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height);
+	}
 	n3ds::gear::render(drawer, (int)FTX::screenRect().width);
 	drawer.performRendering();
 
@@ -463,8 +550,32 @@ void GameApp::openTitleScreen()
 	gotoPhase(1);
 }
 
+#if defined(PLATFORM_3DS)
+void GameApp::startRace(uint16 zoneAndAct, uint8 characters)
+{
+	// From wherever the player is right now: any menu, or in a game
+	if (mPauseMenu->getParent() == mGameView)
+		mGameView->removeChild(*mPauseMenu);
+	if (mTimeAttackResultsMenu->getParent() == mGameView)
+		mGameView->removeChild(*mTimeAttackResultsMenu);
+	mPauseMenu->setEnabled(true);
+	mGameMenuManager->forceRemoveAll();
+	AudioOut::instance().stopSoundContext(AudioOut::CONTEXT_MENU + AudioOut::CONTEXT_MUSIC);
+	AudioOut::instance().stopSoundContext(AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_MUSIC);
+	AudioOut::instance().stopSoundContext(AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+	n3ds::friends::setPageOpen(false);
+
+	Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, zoneAndAct, characters);
+	Application::instance().getSimulation().setSimulationFrequencyOverride(60.0f);		// The same for both
+	onStartGame();
+}
+#endif
+
 void GameApp::openMainMenu()
 {
+#if defined(PLATFORM_3DS)
+	n3ds::liverace::onGameLeft();
+#endif
 	Application::instance().getSimulation().setRunning(false);
 	AudioOut::instance().stopSoundContext(AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_MUSIC);
 	AudioOut::instance().stopSoundContext(AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
@@ -697,7 +808,11 @@ void GameApp::updateBottomScreen(float timeElapsed)
 	n3ds::screenshot::update();		// L + R
 	updateFriends();
 	if (!n3ds::benchmark::isBenchmarkRun())
+	{
 		n3ds::gear::update(timeElapsed);
+		n3ds::liverace::update(timeElapsed);
+		n3ds::passersby::update(timeElapsed);
+	}
 	Simulation& simulation = Application::instance().getSimulation();
 	EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
 
@@ -796,11 +911,11 @@ void GameApp::updateBottomScreen(float timeElapsed)
 		}
 	}
 
-	// Save states only in levels and special stages of a normal game (game mode 0x0c / 0x34), not paused, and not in the Chaos Challenge
+	// Save states only in levels and special stages of a normal game (game mode 0x0c / 0x34), not paused, and not in the Chaos Challenge or a race
 	const uint8 gameMode = emulatorInterface.readMemory8(0xfffff600);
 	const Game::Mode mode = Game::instance().getMode();
 	const bool saveStatesAllowed = (mCurrentState == State::INGAME) && (nullptr == mPauseMenu->getParent()) && simulation.isRunning()
-								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0 && !n3ds::chaosmode::isRunning()
+								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0 && !n3ds::chaosmode::isRunning() && !n3ds::liverace::isInAct()
 								&& (mode == Game::Mode::NORMAL_GAME || mode == Game::Mode::ACT_SELECT || mode == Game::Mode::UNDEFINED);	// Undefined after loading a state
 
 	const n3ds::bottomscreen::Request request = n3ds::bottomscreen::update(saveStatesAllowed, slot, cachedHasState);
@@ -958,11 +1073,13 @@ void GameApp::gotoPhase(int phaseNumber)
 			mStateTimeout = 8.0f;
 			InputManager::instance().setTouchInputMode(InputManager::TouchInputMode::FULLSCREEN_START);
 
+		#if !defined(PLATFORM_3DS)
 			// Load disclaimer texture if not done already
 			if (!mDisclaimerTexture.isValid())
 			{
 				FileHelper::loadTexture(mDisclaimerTexture, L"data/images/menu/disclaimer.png");
 			}
+		#endif
 			break;
 		}
 

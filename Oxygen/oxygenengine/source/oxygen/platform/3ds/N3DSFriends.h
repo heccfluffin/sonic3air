@@ -15,6 +15,8 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "oxygen/platform/3ds/N3DSRaceTalk.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -35,6 +37,7 @@ namespace n3ds
 			FRIENDS_PAGE,		// Looking at who's nearby, too
 			SWAPPING_GHOSTS,	// Waiting for someone in Time Attack
 			FINDING_TEAM,		// Waiting for someone for the Team Challenge
+			RACING,				// Against someone nearby. Never in a note, only from the race's own network: b119 would refuse the note
 			_NUM
 		};
 
@@ -54,12 +57,23 @@ namespace n3ds
 			NUM_GIFTS
 		};
 
-		// An emote or a gift on its way
+		enum Prank : uint8_t
+		{
+			PRANK_BOX = 0,		// Looks just like a gift, until it's opened
+			PRANK_PIE,			// Onto the screen
+			PRANK_FLIP,			// The world on its head for a moment
+			PRANK_WOBBLE,		// Or at sea
+			PRANK_SQUEAK,		// Shoes that squeak with each jump
+			PRANK_VISIT,		// Robotnik comes to look at them
+			NUM_PRANKS
+		};
+
+		// An emote, a gift or a prank on its way
 		struct Message
 		{
-			enum class Kind : uint8_t { NONE = 0, EMOTE, GIFT };
+			enum class Kind : uint8_t { NONE = 0, EMOTE, GIFT, PRANK };
 			Kind mKind = Kind::NONE;
-			uint8_t mValue = 0;				// Which emote or gift
+			uint8_t mValue = 0;				// Which emote, gift or prank
 			uint32_t mNumber = 0;			// Random, for receipts
 			uint64_t mTo = 0;				// Whose ID; 0 for everyone (emotes only)
 		};
@@ -79,11 +93,15 @@ namespace n3ds
 			bool mTakesMessages = false;	// Builds before b119 don't
 			bool mLive = false;				// Is on the air all the time
 			bool mHasMods = false;			// Their stage or character may be a different one
+			bool mCanRace = false;			// Builds before b120 can't, and don't know pranks
+			bool mTakesPranks = false;		// A setting
+			racetalk::Sign mRace;			// An invitation to a race, or the answer to one
 			std::vector<Message> mMessages;		// Up to MAX_MESSAGES
 			std::vector<uint32_t> mReceipts;	// The numbers of messages that arrived, up to MAX_RECEIPTS
 		};
 
-		static const size_t NOTE_SIZE = 148;		// A beacon has room for 200
+		static const size_t NOTE_SIZE = 162;		// A beacon has room for 200
+		static const size_t B119_NOTE_SIZE = 148;	// Without races
 		static const size_t OLD_NOTE_SIZE = 72;		// Up to b118, without messages
 		static const size_t MAX_MESSAGES = 3;
 		static const size_t MAX_RECEIPTS = 8;
@@ -144,6 +162,7 @@ namespace n3ds
 			static const uint64_t GIFT_TIME = 5 * 60 * 1000;
 			static const uint64_t EMOTE_PAUSE = 1500;
 			static const uint64_t GIFT_PAUSE = 3 * 60 * 1000;		// For each friend
+			static const uint64_t PRANK_PAUSE = 2 * 60 * 1000;		// Also for each, and not the same as for gifts
 			static const size_t MAX_WAITING = 6;					// Of those that came in
 
 			struct Received
@@ -157,12 +176,12 @@ namespace n3ds
 			{
 				Message mMessage;
 				uint64_t mBy = 0;			// Who got it
-				bool mArrived = false;		// Otherwise it's a gift nobody took in time
+				bool mArrived = false;		// Otherwise it's a gift or prank nobody took in time
 			};
 
 		public:
 			bool send(Message::Kind kind, uint8_t value, uint64_t to, uint32_t number, uint64_t now);	// False if it's too early for another one
-			uint64_t getGiftWait(uint64_t to, uint64_t now) const;		// Until the next gift for this friend
+			uint64_t getWait(Message::Kind kind, uint64_t to, uint64_t now) const;		// Until the next gift or prank for this friend
 			void onNote(uint64_t myId, const Note& note, uint64_t now);
 			void update(uint64_t now);
 			void addTo(Note& mine) const;
@@ -177,15 +196,16 @@ namespace n3ds
 				uint64_t mSent = 0;
 				std::vector<uint64_t> mGotBy;
 			};
-			struct GiftSent
+			struct LastSent
 			{
+				Message::Kind mKind = Message::Kind::NONE;
 				uint64_t mTo = 0;
 				uint64_t mTime = 0;
 			};
 
 		private:
 			std::vector<Outgoing> mOutbox;
-			std::vector<GiftSent> mGiftsSent;
+			std::vector<LastSent> mLastSent;
 			std::vector<uint32_t> mReceipts;		// The latest last
 			std::vector<uint32_t> mKnown;			// More than there are receipts for, so nothing comes twice
 			std::vector<Received> mReceived;
@@ -196,13 +216,37 @@ namespace n3ds
 		// Setting (off by default)
 		Visibility getVisibility();
 		void setVisibility(Visibility visibility);
+		bool areWelcomePranks();		// Another one, on by default: others can only prank who wants that
+		void setWelcomePranks(bool welcome);
+		int getGearTheme();				// The colors of the Sonic Gear, see "gear::getTheme"
+		void setGearTheme(int theme);
 
 		// To a friend's ID, or 0 for everyone nearby (emotes only). False if it's too early for another one
 		bool sendEmote(uint8_t emote, uint64_t to);
 		bool sendGift(uint8_t gift, uint64_t to);
+		bool sendPrank(uint8_t prank, uint64_t to);
 		uint64_t getGiftWait(uint64_t to);
+		uint64_t getPrankWait(uint64_t to);
 		bool takeReceived(Mailbox::Received& outReceived);
 		bool takeDelivery(Mailbox::Delivery& outDelivery);
+
+		// Races: agreeing on one, see "racetalk::Talk"
+		struct Race
+		{
+			racetalk::State mState = racetalk::State::IDLE;
+			uint64_t mPartner = 0;
+			std::string mPartnerName;
+			uint8_t mAct = 0;
+			uint32_t mNumber = 0;
+			int mSecondsLeft = 0;
+			bool mIsHost = false;		// Only from "takeRaceStart"
+		};
+		bool inviteToRace(uint64_t to, uint8_t act);
+		void answerRace(bool accept);
+		void cancelRace();
+		Race getRace();
+		racetalk::News takeRaceNews(Race& outRace);
+		bool takeRaceStart(Race& outRace);		// Both agreed: time to connect (see N3DSRace)
 
 		// Called every frame. "blocked" is while the wireless is needed for something else, like the Internet
 		void update(const Note& mine, bool blocked);

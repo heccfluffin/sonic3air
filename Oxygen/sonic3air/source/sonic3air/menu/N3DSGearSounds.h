@@ -29,11 +29,18 @@ namespace n3ds
 			GIFT,			// A gift came in
 			ARRIVED,		// A friend got the gift
 			FRIEND,			// Someone new nearby
+			PAGE,			// Another page of the Gear
+			COUNT,			// 3, 2, 1 before a race
+			GO,
+			WIN,
+			LOSE,
+			SQUEAK,			// Of a prank's shoes
+			PRANK,			// Boing!
 			_NUM
 		};
 
 		void update(float timeElapsed);		// Call it each frame; the first time, it starts making the sounds in the background
-		void play(Sound sound);		// With the volume of the menus' sounds
+		void play(Sound sound);		// With the volume of the menus' sounds; the music steps back for a moment
 	}
 }
 

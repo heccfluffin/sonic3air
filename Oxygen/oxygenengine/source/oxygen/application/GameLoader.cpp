@@ -20,6 +20,9 @@
 #include "oxygen/resources/FontCollection.h"
 #include "oxygen/resources/ResourcesCache.h"
 #include "oxygen/simulation/PersistentData.h"
+#if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSSplash.h"
+#endif
 #if defined(PLATFORM_ANDROID)
 	#include "oxygen/platform/android/AndroidJavaInterface.h"
 #endif
@@ -145,10 +148,16 @@ GameLoader::UpdateResult GameLoader::updateLoading()
 
 			// Load sprites
 			RMX_LOG_INFO("Loading sprites");
+		#if defined(PLATFORM_3DS)
+			n3ds::splash::showProgress(3);
+		#endif
 			VideoOut::instance().getRenderResources().loadSprites();
 
 			// Load resources
 			RMX_LOG_INFO("Resource cache loading...");
+		#if defined(PLATFORM_3DS)
+			n3ds::splash::showProgress(4);
+		#endif
 			ResourcesCache::instance().loadAllResources();
 
 			// Load fonts
@@ -157,6 +166,9 @@ GameLoader::UpdateResult GameLoader::updateLoading()
 
 			// Load persistent data
 			RMX_LOG_INFO("Persistent data loading...");
+		#if defined(PLATFORM_3DS)
+			n3ds::splash::showProgress(5);
+		#endif
 			PersistentData::instance().loadFromBasePath(Configuration::instance().mPersistentDataBasePath);
 
 			// Load audio definitions

@@ -1,0 +1,21 @@
+{
+	"github": "heccfluffin/sonic3air",
+	"title": "Sonic 3 A.I.R. (New 3DS)",
+	"author": "heccfluffin",
+	"description": "Unofficial New 3DS port of Sonic 3 - Angel Island Revisited",
+	"long_description": "This port is **vibecoded**: its code is written by Claude, an AI.\n\nAn unofficial port of [Sonic 3 - Angel Island Revisited](https://sonic3air.org/) by Eukaryot & contributors to the New 3DS and New 2DS XL, with mods, daily challenges and local wireless races.\n\n**Before you start it, you need:**\n1. The `data` folder of Sonic 3 A.I.R. 26.03.28.0 for Windows, in `sdmc:/3ds/sonic3air/`\n2. Your own Sonic 3 & Knuckles ROM, `Sonic_Knuckles_wSonic3.bin`, in the same folder\n\nStep by step: [install guide](https://github.com/heccfluffin/sonic3air/blob/3ds-gpu-drawer/Oxygen/sonic3air/build/_3ds/INSTALL.md)\n\nIt doesn't run on the old 3DS, 3DS XL or 2DS.",
+	"website": "https://github.com/heccfluffin/sonic3air",
+	"systems": [
+		"3DS"
+	],
+	"categories": [
+		"game"
+	],
+	"image": "https://raw.githubusercontent.com/heccfluffin/sonic3air/3ds-gpu-drawer/Oxygen/sonic3air/build/_3ds/icon.png",
+	"icon": "https://raw.githubusercontent.com/heccfluffin/sonic3air/3ds-gpu-drawer/Oxygen/sonic3air/build/_3ds/icon.png",
+	"unique_ids": [
+		369569
+	],
+	"download_filter": "sonic3air\\.(cia|3dsx)$",
+	"script_message": "Vibecoded: its code is written by an AI.\nNow put into sdmc:/3ds/sonic3air/:\n1. The data folder of Sonic 3 A.I.R. 26.03.28.0\n2. Your ROM, Sonic_Knuckles_wSonic3.bin\nHow to: INSTALL.md at github.com/heccfluffin/sonic3air"
+}

@@ -14,6 +14,7 @@
 #include "oxygen/application/Application.h"
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSExitGuard.h"
+	#include "oxygen/platform/3ds/N3DSSplash.h"
 #endif
 #include "oxygen/application/Configuration.h"
 #include "oxygen/application/EngineMain.h"
@@ -1010,6 +1011,9 @@ bool Application::updateLoading()
 			{
 				// The simulation startup may fail, and this should lead to the application not starting at all
 				RMX_LOG_INFO("Simulation startup");
+			#if defined(PLATFORM_3DS)
+				n3ds::splash::showProgress(6);
+			#endif
 				if (!mSimulation->startup())
 				{
 					RMX_LOG_INFO("Simulation startup failed");

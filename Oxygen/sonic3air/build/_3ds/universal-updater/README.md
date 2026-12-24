@@ -33,3 +33,13 @@ replacing the previous one (job `test-release` in the workflow). It has its own 
 
 QR code: `test-store-qr.png`. In Universal-Updater, the test store shows up as "Sonic 3 A.I.R. for New 3DS (test builds)"
 and always offers the newest build. Test builds can be unstable; the normal store only offers tagged releases.
+
+## The public store (Universal-DB)
+
+`universal-db.json` is a draft of the entry for [Universal-DB](https://github.com/Universal-Team/db), the store Universal-Updater
+opens by default. It isn't submitted yet. There it goes into `source/apps/sonic3air-3ds.json`. Before that:
+
+- There has to be a normal release (v0.1.0), and the port has to be tested on a real New 3DS.
+- Apps written with AI are allowed if that's declared; the entry says so. The text of the pull request or issue itself must be
+  written by a person, not by an AI.
+- Screenshots (400 x 480, both screens) go into `docs/assets/images/screenshots/sonic3air-3ds` there.

@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSProfiler.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
+#include "oxygen/platform/3ds/N3DSSplash.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 #include <lemon/runtime/provider/NativizedOpcodeProvider.h>
 
@@ -698,15 +699,7 @@ namespace n3ds
 		void showStartupInfo()
 		{
 			// Before the game data and scripts get loaded: if anything fails there, at least the build is visible
-			initConsole();
-			gConsole.cursorX = 1;
-			gConsole.cursorY = 1;
-			printf("Sonic 3 A.I.R. for New 3DS\n");
-			printf("Unofficial port by heccfluffin\n");
-			printf("Original game: Eukaryot & contributors\n\n");
-			printf("Build %s\n\n", S3AIR_3DS_BUILD_ID);
-			printf("Loading...\n");
-			presentConsole();
+			n3ds::splash::showProgress(2);
 		}
 
 		void showOnScreen()

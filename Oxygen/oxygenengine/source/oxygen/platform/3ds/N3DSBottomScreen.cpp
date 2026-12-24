@@ -1074,6 +1074,12 @@ namespace n3ds
 			return (nullptr != gPage);
 		}
 
+		int getBattery(bool& outCharging)
+		{
+			outCharging = gClock.mCharging;
+			return gClock.mBattery;
+		}
+
 		bool uses12Hours()
 		{
 			return gUse12Hours;

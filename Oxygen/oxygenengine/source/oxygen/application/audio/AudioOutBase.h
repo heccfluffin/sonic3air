@@ -51,6 +51,9 @@ public:
 	virtual void reset() = 0;
 	virtual void resetGame() = 0;
 	virtual void realtimeUpdate(float secondsPassed);
+#if defined(PLATFORM_3DS)
+	void dipMusic(float seconds);		// Turns the music down for that long, so something else can be heard; it comes back softly
+#endif
 
 	AudioCollection& getAudioCollection()  { return mAudioCollection; }
 	AudioPlayer& getAudioPlayer()		   { return mAudioPlayer; }
@@ -87,5 +90,9 @@ protected:
 
 	float mGlobalVolume = 1.0f;
 	float mMusicVolume = 1.0f;
+#if defined(PLATFORM_3DS)
+	float mMusicDipTime = 0.0f;
+	float mMusicDip = 1.0f;
+#endif
 	float mSoundVolume = 1.0f;
 };

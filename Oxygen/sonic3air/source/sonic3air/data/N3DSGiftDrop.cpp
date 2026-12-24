@@ -14,7 +14,9 @@
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSFestival.h"
+#include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/menu/N3DSGear.h"
+#include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/Game.h"
@@ -176,6 +178,16 @@ namespace n3ds
 			{
 				const Gift gift = gGifts.front();
 				gGifts.erase(gGifts.begin());
+				if (gift.mKind == SURPRISE)
+				{
+					robotnikraid::spawnExplosion(emu().readMemory16(0xffffb010), emu().readMemory16(0xffffb014) - 16);
+					if (!fairplay::isInLoop() && !isBossFight())
+						robotnikraid::bounceCharacter();
+					gearsounds::play(gearsounds::Sound::PRANK);
+					RMX_LOG_INFO("Gifts: a surprise from " << gift.mFrom);
+					gear::showNotice(gift.mFrom, "got you! That was no gift.");
+					return;
+				}
 				bool shield = false;
 				if (gift.mKind == friends::GIFT_SHIELD && (emu().readMemory8(0xffffb02b) & 0x71) == 0 && emu().readMemory8(0xfffffe19) == 0)		// None yet, and not super
 				{
@@ -312,7 +324,7 @@ namespace n3ds
 				const int x = roundToInt(gGiftX) - (int)emu().readMemory16(0xffffee80) + roundToInt(std::sin((float)gGiftAge * 0.08f) * 3.0f);
 				const int y = roundToInt(gGiftY) - (int)emu().readMemory16(0xffffee84);
 				spriteManager.drawCustomSprite(gParachuteKey, Vec2i(x, y - 7), 0, 0, 0x9e11, Color::WHITE);
-				festival::drawPresent((gGifts.empty() || gGifts.front().mKind == friends::GIFT_RINGS) ? 0 : 2, x, y);
+				festival::drawPresent((gGifts.empty() || gGifts.front().mKind != friends::GIFT_SHIELD) ? 0 : 2, x, y);
 			}
 		}
 	}

@@ -88,6 +88,7 @@ namespace
 	static constexpr uint32 CHALLENGE_LOCKED = 0x70f;		// The next challenge slot, unlocked by a higher medal level
 
 	static constexpr uint32 FRIENDS_FIRST = 0x800;			// Plus the index in "mFriends"
+	static constexpr uint32 FRIENDS_PRANKS = 0x80c;			// Setting: whether they may play pranks on this player
 	static constexpr uint32 FRIENDS_NICKNAME = 0x80d;		// The name others see
 	static constexpr uint32 FRIENDS_NONE = 0x80e;			// Nobody nearby yet
 	static constexpr uint32 FRIENDS_VISIBLE = 0x80f;		// Setting: showing up at others' while playing
@@ -109,7 +110,7 @@ namespace
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
 									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
-									FRIENDS_FIRST, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
+									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
 	std::string formatNumber(uint32 value)
@@ -1629,6 +1630,12 @@ void N3DSMenu::rebuildFriendsTab()
 	entry.addOption("SAVER", (uint32)n3ds::friends::Visibility::SAVER);
 	entry.addOption("LIVE", (uint32)n3ds::friends::Visibility::LIVE);
 	entry.setSelectedIndexByValue((uint32)n3ds::friends::getVisibility());
+	{
+		GameMenuEntry& pranks = entries.addEntry("Pranks", FRIENDS_PRANKS);
+		pranks.addOption("NO THANKS", 0);
+		pranks.addOption("WELCOME", 1);
+		pranks.setSelectedIndexByValue(n3ds::friends::areWelcomePranks() ? 1 : 0);
+	}
 	entries.addEntry("Your nickname", FRIENDS_NICKNAME);
 	entries.addEntry("Back", BACK);
 	entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
@@ -2001,6 +2008,11 @@ void N3DSMenu::update(float timeElapsed)
 				n3ds::friends::setVisibility((n3ds::friends::Visibility)mActiveMenu->selected().selected().mValue);
 				playMenuSound(0x5b);
 			}
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == FRIENDS_PRANKS)
+			{
+				n3ds::friends::setWelcomePranks(mActiveMenu->selected().selected().mValue != 0);
+				playMenuSound(0x5b);
+			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_AMBUSH)
 			{
 				// The shadow ambush's chance: saved right away
@@ -2161,6 +2173,13 @@ void N3DSMenu::onAccept()
 			GameMenuEntry& entry = mActiveMenu->selected();
 			entry.mSelectedIndex = (entry.mSelectedIndex + 1) % entry.mOptions.size();
 			n3ds::friends::setVisibility((n3ds::friends::Visibility)entry.selected().mValue);
+			playMenuSound(0x5b);
+		}
+		else if (data == FRIENDS_PRANKS)
+		{
+			GameMenuEntry& entry = mActiveMenu->selected();
+			entry.mSelectedIndex = (entry.mSelectedIndex + 1) % entry.mOptions.size();
+			n3ds::friends::setWelcomePranks(entry.selected().mValue != 0);
 			playMenuSound(0x5b);
 		}
 		else if (data == FRIENDS_NICKNAME)
@@ -3877,6 +3896,17 @@ void N3DSMenu::render()
 									  "Turn it on to meet friends while you play. The radar button on the touch screen opens the Sonic Gear!";
 						nearby = on;
 					}
+					else if (entry.mData == FRIENDS_PRANKS)
+					{
+						const bool welcome = n3ds::friends::areWelcomePranks();
+						status = welcome ? "WELCOME" : "NO THANKS";
+						if (isSelected)
+							status = "< " + status + " >";
+						statusColor = welcome ? Color(0.4f, 1.0f, 1.0f, tabAlpha) : Color(0.6f, 0.6f, 0.7f, tabAlpha);
+						description = welcome ? "Friends nearby can play pranks on you: silly, over in seconds, and they never cost you anything."
+											  : "Nobody can play a prank on you. Yours still go to those who want them.";
+						nearby = welcome;
+					}
 					else if (entry.mData == FRIENDS_NICKNAME)
 					{
 						const std::string& name = n3ds::profile::getNickname();
@@ -4533,7 +4563,7 @@ void N3DSMenu::renderStats(float alpha)
 	{
 		const uint64 minutes = journal.mPlaySeconds / 60;
 		stats[0] = { "PLAY TIME", (minutes >= 60) ? String(0, "%u h %02u min", (unsigned)(minutes / 60), (unsigned)(minutes % 60)).toStdString() : String(0, "%u min", (unsigned)minutes).toStdString(),
-					 "Since the journal began", &mJournalIcons[0] };
+					 "Since " + n3ds::journal::formatDate(journal.mStartedDate), &mJournalIcons[0] };
 	}
 	stats[1] = { "DAYS PLAYED", formatNumber(journal.mDaysPlayed), "They don't need to be in a row", &mJournalIcons[1] };
 	stats[2] = { "SONIC'S STEPS", formatNumber((uint32)std::min<uint64>(journal.mGameSteps, 0xffffffff)), "Running around in the game", &mJournalIcons[2] };
@@ -4551,7 +4581,7 @@ void N3DSMenu::renderStats(float alpha)
 	stats[5] = { "SCREENSHOTS", formatNumber(journal.mScreenshots), "Taken with L + R", &mJournalIcons[5] };
 	stats[6] = { "POSTCARDS", String(0, "%d / %d", (int)journal.mPostcards.size(), n3ds::journal::getNumPossiblePostcards()).toStdString(),
 				 (journal.mCardsCompleted == 1) ? std::string("1 stamp card completed") : (formatNumber(journal.mCardsCompleted) + " stamp cards completed"), &mStampIcons[6] };
-	stats[7] = { "JOURNAL STARTED", n3ds::journal::formatDate(journal.mStartedDate), "Here's to many more days!", &mJournalIcons[6] };
+	stats[7] = { "RINGS COLLECTED", formatNumber((uint32)std::min<uint64>(journal.mRings, 0xffffffff)), "Counted since build b120", &mStampIcons[0] };
 
 	for (int k = 0; k < 8; ++k)
 	{

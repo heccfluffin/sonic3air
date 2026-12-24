@@ -28,11 +28,16 @@ CHANNELS = {
 			   'store_title': 'Sonic 3 A.I.R. for New 3DS by heccfluffin (test builds)', 'app_title': 'Sonic 3 A.I.R. (New 3DS, test build)'},
 }
 
-PROMPT = ('Sonic 3 A.I.R. needs files that can\'t be downloaded here:\n'
-		  '- the "data" folder of A.I.R. 26.03.28.0 (sonic3air.org)\n'
-		  '- your own ROM, named exactly Sonic_Knuckles_wSonic3.bin\n'
-		  'Both go to sdmc:/3ds/sonic3air/ - see INSTALL.md in the release.\n'
-		  'New 3DS / New 2DS XL only. Continue?')
+DISCLAIMER = 'This port is vibecoded: its code is written by Claude, an AI.'
+
+# Shown on the 3DS before the download starts, so: short lines, and what to do in order
+PROMPT = (DISCLAIMER + '\n'
+		  'New 3DS / New 2DS XL only. It also needs, on the SD card:\n'
+		  '1. "data" folder of Sonic 3 A.I.R. 26.03.28.0 (Windows)\n'
+		  '2. Your own ROM: Sonic_Knuckles_wSonic3.bin\n'
+		  'Both into sdmc:/3ds/sonic3air/. How to, with links:\n'
+		  'github.com/heccfluffin/sonic3air (INSTALL.md)\n'
+		  'Continue?')
 
 
 def main():
@@ -71,9 +76,10 @@ def main():
 		'version': args.version,
 		'category': ['game'],
 		'console': ['3DS'],
-		'description': ('Unofficial New 3DS / New 2DS XL port of Sonic 3 - Angel Island Revisited by heccfluffin. '
+		'description': (DISCLAIMER + '\n\nUnofficial New 3DS / New 2DS XL port of Sonic 3 - Angel Island Revisited by heccfluffin. '
 						'Needs your own Sonic 3 & Knuckles ROM (Steam) named Sonic_Knuckles_wSonic3.bin '
-						'and the data folder of A.I.R. 26.03.28.0 in sdmc:/3ds/sonic3air/. See INSTALL.md.'),
+						'and the data folder of A.I.R. 26.03.28.0, both in sdmc:/3ds/sonic3air/. '
+						'Step by step: INSTALL.md at github.com/heccfluffin/sonic3air'),
 		'license': 'gpl-3.0',
 		'last_updated': now,
 	}

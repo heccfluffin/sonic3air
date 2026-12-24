@@ -15,9 +15,12 @@
 #include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSModServer.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
+#include "oxygen/platform/3ds/N3DSPassersby.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
+#include "oxygen/platform/3ds/N3DSRace.h"
+#include "oxygen/platform/3ds/N3DSRaceTalk.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
@@ -1466,14 +1469,24 @@ namespace
 
 		// Gifts
 		now += 1000000;
-		check(!a.send(Kind::GIFT, GIFT_RINGS, 0, 600, now) && a.send(Kind::GIFT, GIFT_RINGS, B, 601, now) && !a.send(Kind::GIFT, GIFT_SHIELD, B, 602, now + 60000) && a.getGiftWait(B, now + 60000) == Mailbox::GIFT_PAUSE - 60000, "a gift is for someone, and one every 3 minutes for each");
+		check(!a.send(Kind::GIFT, GIFT_RINGS, 0, 600, now) && a.send(Kind::GIFT, GIFT_RINGS, B, 601, now) && !a.send(Kind::GIFT, GIFT_SHIELD, B, 602, now + 60000) && a.getWait(Kind::GIFT, B, now + 60000) == Mailbox::GIFT_PAUSE - 60000, "a gift is for someone, and one every 3 minutes for each");
 		check(a.send(Kind::GIFT, GIFT_SHIELD, C, 603, now) && !a.send(Kind::GIFT, GIFT_RINGS, 44, 604, now), "two can be on their way");
 		c.onNote(C, noteOf(a, A, "Amy"), now);
 		check(c.takeReceived(received) && received.mMessage.mKind == Kind::GIFT && received.mMessage.mValue == GIFT_SHIELD && !c.takeReceived(received), "each one gets their own gift only");
 		a.onNote(A, noteOf(c, C, "Cream"), now);
 		check(a.takeDelivery(delivery) && delivery.mBy == C && delivery.mArrived && !a.takeDelivery(delivery), "and the sender hears about it");
 		a.update(now + Mailbox::GIFT_TIME);
-		check(a.takeDelivery(delivery) && delivery.mBy == B && !delivery.mArrived && !a.isBusy() && a.getGiftWait(B, now + Mailbox::GIFT_TIME) == 0, "a gift nobody took comes back");
+		check(a.takeDelivery(delivery) && delivery.mBy == B && !delivery.mArrived && !a.isBusy() && a.getWait(Kind::GIFT, B, now + Mailbox::GIFT_TIME) == 0, "a gift nobody took comes back");
+
+		// Pranks: like gifts, with a pause of their own
+		now += 1000000;
+		check(a.send(Kind::GIFT, GIFT_RINGS, B, 610, now) && a.send(Kind::PRANK, PRANK_PIE, B, 611, now) && a.getWait(Kind::PRANK, B, now) == Mailbox::PRANK_PAUSE && !a.send(Kind::PRANK, PRANK_BOX, C, 612, now), "a prank right after a gift is fine, but only two of them can be on their way");
+		b.onNote(B, noteOf(a, A, "Amy"), now);
+		check(b.takeReceived(received) && received.mMessage.mKind == Kind::GIFT && b.takeReceived(received) && received.mMessage.mKind == Kind::PRANK && received.mMessage.mValue == PRANK_PIE, "both arrive");
+		a.onNote(A, noteOf(b, B, "Ben"), now);
+		check(a.takeDelivery(delivery) && delivery.mArrived && a.takeDelivery(delivery) && delivery.mArrived && delivery.mMessage.mKind == Kind::PRANK && !a.isBusy(), "and the sender hears about both");
+		a.update(now + Mailbox::PRANK_PAUSE);
+		check(a.getWait(Kind::PRANK, B, now + Mailbox::PRANK_PAUSE) == 0 && a.getWait(Kind::GIFT, B, now + Mailbox::PRANK_PAUSE) > 0, "the next prank can go out before the next gift");
 
 		// A lost receipt, and a full box
 		now += 1000000;
@@ -1525,6 +1538,314 @@ namespace
 		check(once, "with two of three notes lost, each of " + std::to_string(sent.size()) + " gifts arrives exactly once, and its sender knows");
 	}
 
+	void raceTalk()
+	{
+		using namespace n3ds::racetalk;
+		const uint64_t A = 11, B = 22, C = 33;
+		uint64_t now = 1000000;
+		const auto tell = [&now](const Talk& from, uint64_t fromId, Talk& to, uint64_t toId) { to.onSign(toId, fromId, from.getSign(now), now); };
+		const auto hostSign = [](const Talk& talk, uint64_t to) { Sign sign; sign.mPhase = Sign::Phase::HOST; sign.mNumber = talk.getNumber(); sign.mTo = to; return sign; };
+		bool isHost = false;
+		{
+			Talk a, b, c;
+			check(!a.invite(0, 3, 77, now) && a.invite(B, 3, 77, now) && !a.invite(C, 3, 78, now), "one invitation at a time, for someone");
+			tell(a, A, b, B);
+			tell(a, A, c, C);
+			check(b.getState() == State::INVITED && b.takeNews() == News::INVITED && b.takeNews() == News::NONE && b.getAct() == 3 && b.getPartner() == A && c.getState() == State::IDLE, "only the one it's for hears about it");
+			tell(b, B, a, A);
+			check(a.getState() == State::INVITING && b.accept(now), "no answer yet, then a yes");
+			tell(b, B, a, A);
+			check(a.getState() == State::READY_TO_HOST && a.takeStart(isHost, now) && isHost && !a.takeStart(isHost, now), "the one who invited opens the network");
+			tell(a, A, b, B);
+			check(b.getState() == State::JOINING, "notes that still go out don't look as if it was cancelled");
+			Sign wrong = hostSign(a, B);
+			wrong.mNumber = 5;
+			Talk other = b;
+			other.onSign(B, C, hostSign(a, B), now);
+			check(other.getState() == State::JOINING, "someone else's network isn't it");
+			b.onSign(B, A, hostSign(a, B), now);
+			check(b.takeStart(isHost, now) && !isHost && b.getState() == State::IDLE, "and the other one joins once it's there");
+			now += 60000;
+			tell(a, A, b, B);
+			check(b.getState() == State::IDLE && a.getSign(now).mPhase == Sign::Phase::NONE, "afterwards, it's quiet again");
+		}
+		{
+			Talk a, b;
+			a.invite(B, 3, 80, now);
+			tell(a, A, b, B);
+			b.decline(now);
+			tell(a, A, b, B);
+			check(b.getState() == State::IDLE, "declined once is enough");
+			tell(b, B, a, A);
+			check(a.getState() == State::IDLE && a.takeNews() == News::DECLINED, "the other one hears about it");
+			a.invite(B, 4, 81, now);
+			tell(a, A, b, B);
+			check(b.getState() == State::INVITED && b.getAct() == 4, "a new invitation gets through");
+			a.cancel(now);
+			tell(a, A, b, B);
+			check(b.getState() == State::IDLE && b.takeNews() == News::CANCELLED, "and goes away if it's cancelled");
+			a.invite(B, 4, 82, now);
+			now += Talk::INVITE_TIME;
+			a.update(now);
+			check(a.getState() == State::IDLE && a.takeNews() == News::NO_ANSWER, "no answer at all");
+			a.invite(B, 4, 83, now);
+			tell(a, A, b, B);
+			b.accept(now);
+			now += Talk::JOIN_TIME;
+			b.update(now);
+			check(b.getState() == State::IDLE && b.takeNews() == News::LOST, "or a yes, but then nobody's there");
+			tell(a, A, b, B);
+			check(b.getState() == State::IDLE, "that invitation doesn't come back");
+		}
+		{
+			// Both at the same time
+			Talk a, b;
+			a.invite(B, 3, 90, now);
+			b.invite(A, 9, 91, now);
+			tell(a, A, b, B);
+			tell(b, B, a, A);
+			check(a.getState() == State::READY_TO_HOST && b.getState() == State::JOINING && a.getAct() == 3 && b.getAct() == 3 && b.getNumber() == a.getNumber(), "both inviting each other is a yes, with the act of one of them");
+			Talk c, d;
+			c.invite(B, 3, 92, now);
+			d.invite(A, 9, 93, now);
+			tell(d, B, c, A);
+			check(c.getState() == State::INVITING, "in either order");
+			tell(c, A, d, B);
+			tell(d, B, c, A);
+			check(c.getState() == State::READY_TO_HOST && d.getState() == State::JOINING && d.getAct() == 3, "it's the same one's");
+		}
+	}
+
+	// Two consoles racing over wireless that loses, doubles and swaps packets. The second one starts late and one of them can be slower
+	struct RaceTest
+	{
+		n3ds::race::Session mSides[2];
+		uint64_t mGoTimes[2] = { 0, 0 };
+		uint32_t mShown[2] = { 0, 0 };		// Frames of the other one
+		int mBackwards = 0;
+		int mWrong = 0;
+		uint32_t mMostBehind = 0;
+		uint32_t mNumbers[2] = { 0, 0 };
+		uint64_t mNow = 5000;
+
+		explicit RaceTest(uint32_t number = 7) : mSides { n3ds::race::Session(true, 1, 2, number, 1), n3ds::race::Session(false, 2, 1, number, 3) } {}
+
+		// Finish times in frames (0 for never), and how long each frame takes on each side
+		void run(uint32_t finishA, uint32_t finishB, int lossPercent, double frameA, double frameB, uint64_t duration, uint32_t seed)
+		{
+			using namespace n3ds::race;
+			const uint32_t finishes[2] = { finishA, finishB };
+			const double frameTimes[2] = { frameA, frameB };
+			double nextFrame[2] = { 0.0, 0.0 };
+			struct InAir { uint64_t mTime; int mTo; std::vector<uint8_t> mData; };
+			std::vector<InAir> air;
+			uint32_t random = seed;
+			const auto roll = [&random](uint32_t range) { random = random * 1103515245u + 12345u; return (random >> 8) % range; };
+			const uint64_t start = mNow;
+			for (; mNow < start + duration; ++mNow)
+			{
+				for (int k = 0; k < 2; ++k)
+				{
+					Session& side = mSides[k];
+					if (mNow == start + (k == 0 ? 1200 : 3700))
+						side.setReady(mNow);
+					if (mGoTimes[k] == 0 && side.getCountdown(mNow) == 0)
+					{
+						mGoTimes[k] = mNow;
+						nextFrame[k] = (double)mNow;
+						side.go();
+					}
+					while (mGoTimes[k] != 0 && (double)mNow >= nextFrame[k])
+					{
+						nextFrame[k] += frameTimes[k];
+						Frame frame;
+						++mNumbers[k];
+						frame.mX = (uint16_t)(mNumbers[k] * 3);
+						frame.mSprite = (uint16_t)(100 + k);
+						side.addFrame(frame, (uint16_t)(0x100 + k));
+						if (finishes[k] != 0 && side.getTime() == finishes[k])
+							side.finish();
+						uint16_t zoneAndAct = 0;
+						uint32_t index = 0;
+						if (side.getNextFrame(frame, zoneAndAct, index))
+						{
+							mBackwards += (index < mShown[k]) ? 1 : 0;
+							mShown[k] = index;
+							mWrong += (frame.mX != (uint16_t)(index * 3) || frame.mSprite != 101 - k || zoneAndAct != 0x101 - k) ? 1 : 0;
+							if (mNumbers[k] > 300 && mNumbers[1 - k] > index)
+								mMostBehind = std::max(mMostBehind, mNumbers[1 - k] - index);
+						}
+					}
+					if ((mNow + k * 13) % 50 == 0)
+					{
+						const std::vector<uint8_t> packet = side.makePacket(mNow);
+						mWrong += (packet.size() > Session::MAX_PACKET_SIZE) ? 1 : 0;
+						if ((int)roll(100) >= lossPercent)
+							air.push_back({ mNow + 3 + ((lossPercent > 0 && roll(20) == 0) ? 120 : roll(15)), 1 - k, packet });
+						if (lossPercent > 0 && roll(10) == 0)
+							air.push_back({ mNow + 60, 1 - k, packet });
+					}
+				}
+				for (size_t k = 0; k < air.size(); )
+				{
+					if (air[k].mTime > mNow)
+					{
+						++k;
+						continue;
+					}
+					mSides[air[k].mTo].onPacket(air[k].mData.data(), air[k].mData.size(), mNow);
+					air.erase(air.begin() + k);
+				}
+			}
+		}
+	};
+
+	void liveRace()
+	{
+		using namespace n3ds::race;
+		raceTalk();
+		{
+			RaceTest race;
+			race.run(900, 1000, 0, 16.67, 16.67, 25000, 1);
+			const uint64_t difference = (race.mGoTimes[0] > race.mGoTimes[1]) ? (race.mGoTimes[0] - race.mGoTimes[1]) : (race.mGoTimes[1] - race.mGoTimes[0]);
+			check(race.mGoTimes[0] >= 5000 + 3700 + Session::COUNTDOWN && race.mGoTimes[1] != 0 && difference < 20, "both start together, once the slower one has loaded (" + std::to_string(difference) + " ms apart)");
+			check(race.mSides[0].getOutcome() == Outcome::WON && race.mSides[1].getOutcome() == Outcome::LOST && race.mSides[1].getOtherFinish() == 900 && race.mSides[0].getOtherFinish() == 1000 && race.mSides[0].getOtherCharacter() == 3, "the faster one wins, and both know the times");
+			check(race.mWrong == 0 && race.mBackwards == 0 && race.mShown[0] > 500 && race.mMostBehind < 20, "each sees the other one's way, " + std::to_string(race.mMostBehind) + " frames behind at most");
+		}
+		{
+			RaceTest race;
+			race.run(1000, 900, 50, 16.67, 16.67, 30000, 2);
+			check(race.mSides[0].getOutcome() == Outcome::LOST && race.mSides[1].getOutcome() == Outcome::WON && race.mWrong == 0 && race.mBackwards == 0 && race.mMostBehind < 60, "with half of the packets lost, some doubled and some late, too (" + std::to_string(race.mMostBehind) + " frames behind)");
+		}
+		{
+			// The second console is slower, but took fewer frames
+			RaceTest race;
+			race.run(1000, 950, 10, 16.67, 22.0, 40000, 3);
+			check(race.mSides[0].getOutcome() == Outcome::LOST && race.mSides[1].getOutcome() == Outcome::WON, "a console that's slower doesn't cost its player the race");
+			check(race.mWrong == 0 && race.mBackwards == 0, "and the ghosts still run fine");
+		}
+		{
+			RaceTest race;
+			race.run(1000, 1000, 10, 16.67, 16.67, 30000, 4);
+			check(race.mSides[0].getOutcome() == Outcome::DRAW && race.mSides[1].getOutcome() == Outcome::DRAW, "the very same frame is a draw");
+		}
+		{
+			RaceTest race;
+			race.run(600, 0, 10, 16.67, 16.67, 25000, 5);
+			check(race.mSides[0].getOutcome() == Outcome::WON && race.mSides[1].getOutcome() == Outcome::LOST && race.mSides[1].getFinish() == 0, "once one took longer than the winner, it's clear, even without an end");
+		}
+		{
+			RaceTest race;
+			race.run(0, 0, 0, 16.67, 16.67, 12000, 6);
+			check(race.mSides[0].getOutcome() == Outcome::NONE && race.mSides[1].getOutcome() == Outcome::NONE, "still open while both are on their way");
+			race.mSides[1].leave();
+			const std::vector<uint8_t> bye = race.mSides[1].makePacket(race.mNow);
+			race.mSides[0].onPacket(bye.data(), bye.size(), race.mNow);
+			check(race.mSides[0].hasOtherLeft() && race.mSides[0].getOutcome() == Outcome::WON, "giving up leaves the other one as the winner");
+			check(!race.mSides[0].isLost(race.mNow + 5000) && race.mSides[0].isLost(race.mNow + Session::LOST_AFTER), "silence for a while means the connection's gone");
+		}
+		{
+			RaceTest race;
+			race.run(0, 0, 0, 16.67, 16.67, 9000, 7);
+			const uint32_t before = race.mSides[0].getTime();
+			race.mSides[0].addWaiting(300);
+			check(race.mSides[0].getTime() == before + 300, "a pause doesn't stop the clock");
+
+			// Packets of others, and damaged ones
+			Session other(true, 1, 2, 8, 1);			// The race before this one
+			other.setReady(1);
+			const uint32_t known = race.mSides[1].getOtherFinish();
+			std::vector<uint8_t> packet = other.makePacket(1);
+			race.mSides[1].onPacket(packet.data(), packet.size(), race.mNow + 100000);
+			bool heard = !race.mSides[1].isLost(race.mNow + 100000);
+			uint32_t random = 9;
+			packet = race.mSides[0].makePacket(race.mNow);
+			for (int k = 0; k < 20000; ++k)
+			{
+				std::vector<uint8_t> junk = packet;
+				random = random * 1103515245u + 12345u;
+				junk[(random >> 8) % junk.size()] ^= (uint8_t)(1 + (random >> 24) % 255);
+				race.mSides[1].onPacket(junk.data(), junk.size(), race.mNow + 100000);
+				race.mSides[1].onPacket(packet.data(), (random >> 8) % packet.size(), race.mNow + 100000);
+			}
+			heard |= !race.mSides[1].isLost(race.mNow + 100000);
+			check(!heard && race.mSides[1].getOtherFinish() == known, "another race's packets and damaged ones are ignored");
+		}
+	}
+
+	void passersbyLog()
+	{
+		using namespace n3ds::passersby;
+		n3ds::friends::Note note;
+		Log log;
+		uint32_t now = 66738000;
+		const auto see = [&](uint64_t id, const char* name) { note.mId = id; note.mName = name; return log.onSeen(note, now); };
+		note.mCharacters = 2;
+		note.mMedalLevel = 5;
+		check(see(1, "Amy") == Meeting::FIRST && see(1, "Amy") == Meeting::NONE && log.takeChanged() && !log.takeChanged(), "someone new gets into the log, once");
+		now += 30;
+		check(see(1, "Amy") == Meeting::NONE && see(2, "Ben Blue") == Meeting::FIRST && log.getPeople()[0].mId == 2, "still there half an hour later: the same meeting. The latest one comes first");
+		now += 70;
+		note.mMedalLevel = 7;
+		check(see(1, "Amy Rose") == Meeting::AGAIN && log.getPeople()[0].mId == 1 && log.find(1)->mMeetings == 2 && log.find(1)->mName == "Amy Rose" && log.find(1)->mMedalLevel == 7 && log.find(1)->mFirstMet == 66738000, "gone for an hour, it's a new one; and the new name is kept");
+		note.mActivity = n3ds::friends::Activity::SWAPPING_GHOSTS;
+		note.mCharacters = 0;
+		see(1, "Amy Rose");
+		check(log.find(1)->mCharacters == 2, "beacons that don't tell the character don't change it");
+		log.onEvent(1, Event::GIFT_SENT);
+		log.onEvent(1, Event::PRANK_GOT);
+		log.onEvent(2, Event::RACE_WON);
+		log.onEvent(2, Event::RACE_WON);
+		log.onEvent(2, Event::RACE_LOST);
+		log.onEvent(9, Event::RACE_LOST);
+
+		Log copy;
+		copy.fromText(log.toText());
+		check(copy.toText() == log.toText() && copy.getPeople().size() == 2 && copy.find(2)->mRacesWon == 2 && copy.find(2)->mRacesLost == 1 && copy.find(2)->mName == "Ben Blue" && copy.find(1)->mGiftsSent == 1 && copy.find(1)->mPranksGot == 1, "saved and loaded, it's the same");
+		std::string text = log.toText();
+		copy.fromText(text.substr(0, text.size() - 5));
+		check(copy.getPeople().size() == 1, "a file cut short still gives the ones before");
+		copy.fromText("passersby 1\nnonsense\n\n" + text.substr(text.find('\n') + 1) + text.substr(text.find('\n') + 1));
+		check(copy.getPeople().size() == 2, "broken lines and doubles are left out");
+		copy.fromText("something else");
+		check(copy.getPeople().empty(), "and another file isn't read at all");
+
+		// A lot of people
+		see(1, "Amy Rose");
+		for (uint32_t k = 0; k < 500; ++k)
+		{
+			now += 100;
+			see(1000 + k, "Someone");
+			if (k % 20 == 0)
+				see(2, "Ben Blue");
+		}
+		check(log.getPeople().size() == Log::MAX_PEOPLE && nullptr != log.find(2) && log.find(2)->mMeetings > 20 && nullptr != log.find(1499), "with too many, the old ones met just once go, regulars stay");
+
+		check(describeDate(0) == "Jan 1, 1900" && describeDate(46378u * 1440) == "Dec 24, 2026" && describeDate(45350u * 1440 + 1439) == "Mar 1, 2024" && describeDate(45349u * 1440) == "Feb 29, 2024", "dates: " + describeDate(46378u * 1440));
+
+		// The real one
+		note.mActivity = n3ds::friends::Activity::MENU;
+		note.mId = 77;
+		note.mName = "Cream";
+		n3ds::passersby::onSeen(note);
+		n3ds::passersby::onEvent(77, Event::RACE_DRAWN);
+		for (int k = 0; k < 300; ++k)
+			n3ds::passersby::update(1.0f / 60.0f);
+		n3ds::filewriter::waitUntilDone();
+		copy.fromText(readFile("sdmc:/3ds/sonic3air/savedata/3ds_passersby.txt"));
+		check(nullptr != copy.find(77) && copy.find(77)->mName == "Cream" && copy.find(77)->mRacesDrawn == 1, "the log gets saved a moment after a change");
+	}
+
+	void passersbyReload()
+	{
+		mkdir("sdmc:/3ds", 0777);
+		mkdir("sdmc:/3ds/sonic3air", 0777);
+		mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
+		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_passersby.txt") << "passersby 1\n000000000000004d 1 66738000 66738000 66738000 1 7 0 0 0 0 0 0 1 Cream\n";
+		const n3ds::passersby::Person* person = n3ds::passersby::get().find(77);
+		check(nullptr != person && person->mName == "Cream" && person->mMeetings == 1 && person->mRacesDrawn == 1, "the log is still there after a restart");
+	}
+
 	void friendsNearby()
 	{
 		using namespace n3ds::friends;
@@ -1548,7 +1869,7 @@ namespace
 		for (size_t size = 0; size < OLD_NOTE_SIZE; ++size)
 			accepted += readNote(data.data(), size, got) ? 1 : 0;
 		check(accepted == 0, "a note cut short is refused, at any length");
-		for (size_t size = OLD_NOTE_SIZE; size < NOTE_SIZE; ++size)
+		for (size_t size = OLD_NOTE_SIZE; size < B119_NOTE_SIZE; ++size)
 			accepted += (!readNote(data.data(), size, got) || got.mTakesMessages || !got.mMessages.empty() || !got.mReceipts.empty()) ? 1 : 0;
 		check(accepted == 0, "cut short in the messages, it's a note without them");
 		{
@@ -1607,6 +1928,17 @@ namespace
 			check(readNote(fullData.data(), fullData.size(), got) && got.mTakesMessages && got.mLive && got.mHasMods && got.mMessages.size() == MAX_MESSAGES && got.mReceipts.size() == MAX_RECEIPTS &&
 				  got.mMessages[0].mKind == Message::Kind::EMOTE && got.mMessages[1].mValue == 1 && got.mMessages[2].mNumber == 0xf0000002u && got.mMessages[2].mTo == 0x8877665544332211ull && got.mReceipts[7] == 8 * 0x10203040u, "emotes, gifts and receipts arrive, as many as fit");
 			check(readNote(fullData.data(), OLD_NOTE_SIZE, got) && !got.mTakesMessages && got.mMessages.empty() && !got.mLive, "a note from b118 still works, without them");
+			full.mCanRace = true;
+			full.mTakesPranks = true;
+			full.mRace.mPhase = n3ds::racetalk::Sign::Phase::ACCEPT;
+			full.mRace.mAct = 7;
+			full.mRace.mNumber = 0xcafe1234u;
+			full.mRace.mTo = 0x8877665544332211ull;
+			fullData = makeNote(full);
+			check(fullData.size() <= 200 && readNote(fullData.data(), fullData.size(), got) && got.mCanRace && got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::ACCEPT && got.mRace.mAct == 7 && got.mRace.mNumber == 0xcafe1234u && got.mRace.mTo == 0x8877665544332211ull, "an answer about a race gets through");
+			check(readNote(fullData.data(), B119_NOTE_SIZE, got) && got.mTakesMessages && got.mLive && !got.mCanRace && !got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "a note from b119 works, without races and pranks");
+			fullData[148] = (uint8_t)n3ds::racetalk::Sign::Phase::HOST;		// Not for notes
+			check(readNote(fullData.data(), fullData.size(), got) && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "nobody can claim to be a race's network in a note");
 			fullData[74] = 9;						// A kind of a later build
 			fullData[74 + 14 + 1] = NUM_GIFTS;		// A gift of a later build
 			memset(&fullData[74 + 28 + 6], 0, 8);	// A gift for nobody in particular
@@ -2395,7 +2727,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

@@ -32,6 +32,7 @@
 #include "oxygen/platform/3ds/N3DSProfiler.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
+#include "oxygen/platform/3ds/N3DSRace.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
@@ -398,6 +399,7 @@ void EngineMain::run()
 	n3ds::chaos::save();		// ... and the Chaos Challenge
 	n3ds::exitguard::step("finishing background file writes");
 	n3ds::filewriter::waitUntilDone();		// The settings, and maybe a save state, the game's save data or the 3DS menu's file
+	n3ds::race::stop();						// Tells the other one
 	n3ds::nearby::stop();					// In case one of these is still looking for a friend (HOME menu, Close)
 	n3ds::swap::stop();
 	n3ds::friends::stop();

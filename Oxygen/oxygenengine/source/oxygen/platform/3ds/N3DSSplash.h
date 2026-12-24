@@ -13,8 +13,11 @@ namespace n3ds
 {
 	namespace splash
 	{
-		// Very early at startup: sets up the graphics itself and shows the loading screen (top) and "Loading..." (bottom)
+		// Very early at startup: sets up the graphics itself and shows the loading screen on both screens
 		void showEarly();
+
+		// The bottom screen's: hexagons like the Sonic Gear's, one of the six lights up with each step
+		void showProgress(int step);
 
 		// Before SDL's video gets initialized (SDL sets up the graphics itself): releases the graphics set up by "showEarly"
 		void endEarly();

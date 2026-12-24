@@ -31,11 +31,14 @@ namespace n3ds
 			// The start is the same as in N3DSNearby's beacons, with a kind of its own, so a single scan finds both:
 			// 0 magic, 4 version, 5 kind, 8 ID; then 16 activity, 17 zone, 18 act, 19 characters, 20 medal level,
 			// 24 name (31 and a zero), 56 today's team partner, 64 position in the rhythm. Since b119 also: 72 flags (1: live, 2: mods),
-			// 74 messages (3 x 14: kind, value, 2 number, 6 whom to), 116 receipts (8 x 4)
+			// 74 messages (3 x 14: kind, value, 2 number, 6 whom to), 116 receipts (8 x 4). Since b120: more flags (4: races and pranks, 8: takes
+			// pranks), 148 the race sign (phase, act, 2 number, 6 whom to)
 			const uint8_t MAGIC[4] = { 'S', '3', 'N', 'B' };
 			const uint8_t VERSION = 1;
 			const uint8_t KIND_NOTE = 3;
+			const uint8_t KIND_RACE = 4;		// N3DSRace's: like N3DSNearby's, and 56 the race's number
 			const size_t NEARBY_SIZE = 56;		// Of N3DSNearby's
+			const size_t RACE_SIZE = 60;
 
 			void put(uint8_t* data, uint64_t value, int bytes)	{ for (int k = 0; k < bytes; ++k) data[k] = (uint8_t)(value >> (k * 8)); }
 			uint64_t read(const uint8_t* data, int bytes)		{ uint64_t value = 0; for (int k = 0; k < bytes; ++k) value |= (uint64_t)data[k] << (k * 8); return value; }
@@ -79,7 +82,7 @@ namespace n3ds
 			memcpy(&data[24], note.mName.data(), std::min<size_t>(note.mName.size(), 31));
 			put(&data[56], note.mTeamPartner, 8);
 			put(&data[64], note.mRhythm, 4);
-			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0);
+			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0) | (note.mCanRace ? 4 : 0) | (note.mTakesPranks ? 8 : 0);
 			for (size_t k = 0; k < std::min(note.mMessages.size(), MAX_MESSAGES); ++k)
 			{
 				const Message& message = note.mMessages[k];
@@ -91,6 +94,10 @@ namespace n3ds
 			}
 			for (size_t k = 0; k < std::min(note.mReceipts.size(), MAX_RECEIPTS); ++k)
 				put(&data[116 + k * 4], note.mReceipts[k], 4);
+			data[148] = (uint8_t)note.mRace.mPhase;
+			data[149] = note.mRace.mAct;
+			put(&data[150], note.mRace.mNumber, 4);
+			put(&data[154], note.mRace.mTo, 8);
 			return data;
 		}
 
@@ -115,7 +122,7 @@ namespace n3ds
 				note.mTeamPartner = read(&data[56], 8);
 				note.mRhythm = (uint32_t)read(&data[64], 4);
 				note.mHasRhythm = (note.mRhythm < Rhythm::PERIOD);
-				if (size >= NOTE_SIZE)
+				if (size >= B119_NOTE_SIZE)
 				{
 					note.mTakesMessages = true;
 					note.mLive = (data[72] & 1) != 0;
@@ -130,7 +137,8 @@ namespace n3ds
 						message.mTo = read(&in[6], 8);
 						// Nothing this build doesn't know
 						const bool valid = (message.mKind == Message::Kind::EMOTE) ? (message.mValue < NUM_EMOTES) :
-										   (message.mKind == Message::Kind::GIFT) ? (message.mValue < NUM_GIFTS && message.mTo != 0) : false;
+										   (message.mKind == Message::Kind::GIFT) ? (message.mValue < NUM_GIFTS && message.mTo != 0) :
+										   (message.mKind == Message::Kind::PRANK) ? (message.mValue < NUM_PRANKS && message.mTo != 0) : false;
 						if (valid && message.mNumber != 0)
 							note.mMessages.push_back(message);
 					}
@@ -141,11 +149,31 @@ namespace n3ds
 							note.mReceipts.push_back(number);
 					}
 				}
+				if (size >= NOTE_SIZE && (data[72] & 4) != 0)
+				{
+					note.mCanRace = true;
+					note.mTakesPranks = (data[72] & 8) != 0;
+					if (data[148] < (uint8_t)racetalk::Sign::Phase::HOST)
+					{
+						note.mRace.mPhase = (racetalk::Sign::Phase)data[148];
+						note.mRace.mAct = data[149];
+						note.mRace.mNumber = (uint32_t)read(&data[150], 4);
+						note.mRace.mTo = read(&data[154], 8);
+					}
+				}
 			}
 			else if (data[5] == (uint8_t)nearby::Kind::GHOST || data[5] == (uint8_t)nearby::Kind::TEAM)
 			{
 				note.mActivity = (data[5] == (uint8_t)nearby::Kind::GHOST) ? Activity::SWAPPING_GHOSTS : Activity::FINDING_TEAM;
 				note.mTeamPartner = read(&data[16], 8);
+			}
+			else if (data[5] == KIND_RACE && size >= RACE_SIZE)
+			{
+				note.mActivity = Activity::RACING;
+				note.mCanRace = true;
+				note.mRace.mPhase = racetalk::Sign::Phase::HOST;
+				note.mRace.mTo = read(&data[16], 8);
+				note.mRace.mNumber = (uint32_t)read(&data[56], 4);
 			}
 			else
 			{
@@ -197,12 +225,15 @@ namespace n3ds
 				const bool wasAway = !isNearby(other, now);
 				const Note before = other.mNote;
 				other.mNote = note;
-				if (note.mActivity == Activity::SWAPPING_GHOSTS || note.mActivity == Activity::FINDING_TEAM)
+				if (note.mActivity == Activity::SWAPPING_GHOSTS || note.mActivity == Activity::FINDING_TEAM || note.mActivity == Activity::RACING)
 				{
 					other.mNote.mMedalLevel = before.mMedalLevel;		// Not in those beacons
-					if (note.mActivity == Activity::SWAPPING_GHOSTS)
+					other.mNote.mCharacters = before.mCharacters;
+					if (note.mActivity != Activity::FINDING_TEAM)
 						other.mNote.mTeamPartner = before.mTeamPartner;
 					other.mNote.mTakesMessages = before.mTakesMessages;
+					other.mNote.mCanRace = before.mCanRace;
+					other.mNote.mTakesPranks = before.mTakesPranks;
 				}
 				other.mLastSeen = now;
 				other.mNearbyTime = nearbyTime;
@@ -254,20 +285,21 @@ namespace n3ds
 				mOutbox.insert(mOutbox.begin(), outgoing);
 				return true;
 			}
-			const size_t numGifts = (size_t)std::count_if(mOutbox.begin(), mOutbox.end(), [](const Outgoing& other) { return other.mMessage.mKind == Message::Kind::GIFT; });
-			if (kind != Message::Kind::GIFT || to == 0 || numGifts >= MAX_MESSAGES - 1 || getGiftWait(to, now) > 0)
+			const size_t numForOne = (size_t)std::count_if(mOutbox.begin(), mOutbox.end(), [](const Outgoing& other) { return other.mMessage.mKind != Message::Kind::EMOTE; });
+			if ((kind != Message::Kind::GIFT && kind != Message::Kind::PRANK) || to == 0 || numForOne >= MAX_MESSAGES - 1 || getWait(kind, to, now) > 0)
 				return false;
 			mOutbox.push_back(outgoing);
-			mGiftsSent.push_back(GiftSent { to, now });
+			mLastSent.push_back(LastSent { kind, to, now });
 			return true;
 		}
 
-		uint64_t Mailbox::getGiftWait(uint64_t to, uint64_t now) const
+		uint64_t Mailbox::getWait(Message::Kind kind, uint64_t to, uint64_t now) const
 		{
-			for (const GiftSent& sent : mGiftsSent)
+			const uint64_t pause = (kind == Message::Kind::PRANK) ? PRANK_PAUSE : GIFT_PAUSE;
+			for (const LastSent& sent : mLastSent)
 			{
-				if (sent.mTo == to && now < sent.mTime + GIFT_PAUSE)
-					return sent.mTime + GIFT_PAUSE - now;
+				if (sent.mKind == kind && sent.mTo == to && now < sent.mTime + pause)
+					return sent.mTime + pause - now;
 			}
 			return 0;
 		}
@@ -329,13 +361,13 @@ namespace n3ds
 			for (size_t k = 0; k < mOutbox.size(); )
 			{
 				const Outgoing& outgoing = mOutbox[k];
-				const bool gift = (outgoing.mMessage.mKind == Message::Kind::GIFT);
-				if (now < outgoing.mSent + (gift ? GIFT_TIME : EMOTE_TIME))
+				const bool forOne = (outgoing.mMessage.mKind != Message::Kind::EMOTE);
+				if (now < outgoing.mSent + (forOne ? GIFT_TIME : EMOTE_TIME))
 				{
 					++k;
 					continue;
 				}
-				if (gift)
+				if (forOne)
 				{
 					// It didn't get there, so it doesn't count
 					Delivery delivery;
@@ -345,7 +377,7 @@ namespace n3ds
 				}
 				mOutbox.erase(mOutbox.begin() + k);
 			}
-			mGiftsSent.erase(std::remove_if(mGiftsSent.begin(), mGiftsSent.end(), [now](const GiftSent& sent) { return now >= sent.mTime + GIFT_PAUSE; }), mGiftsSent.end());
+			mLastSent.erase(std::remove_if(mLastSent.begin(), mLastSent.end(), [now](const LastSent& sent) { return now >= sent.mTime + GIFT_PAUSE; }), mLastSent.end());		// The longest pause
 		}
 
 		void Mailbox::addTo(Note& mine) const
@@ -385,13 +417,16 @@ namespace n3ds
 
 			LightLock gLock;
 			bool gLockReady = false;
-			Note gMine;						// These four with the lock
+			Note gMine;						// These five with the lock
 			List gList;
 			Rhythm gRhythm;
 			Mailbox gMailbox;
+			racetalk::Talk gTalk;
 
 			bool gSettingsLoaded = false;
 			std::atomic<Visibility> gVisibility(Visibility::OFF);
+			std::atomic<bool> gWelcomePranks(true);
+			int gGearTheme = 0;
 			std::atomic<bool> gGearOpen(false);
 			std::atomic<bool> gPageOpen(false);
 			std::atomic<bool> gBlocked(true);
@@ -456,6 +491,8 @@ namespace n3ds
 						continue;
 					gRhythm.onNote(gMine.mId, note, osGetTime());
 					gMailbox.onNote(gMine.mId, note, getTime());
+					if (note.mCanRace)
+						gTalk.onSign(gMine.mId, note.mId, note.mRace, getTime());
 					if (gList.onNote(note, getTime(), gMine.mLive))
 						RMX_LOG_INFO("Friends: " << note.mName << " is nearby");
 				}
@@ -500,6 +537,7 @@ namespace n3ds
 						mine = gMine;
 						mine.mRhythm = gRhythm.getPosition(osGetTime());
 						gMailbox.addTo(mine);
+						mine.mRace = gTalk.getSign(getTime());
 					}
 					const std::vector<uint8_t> data = makeNote(mine);
 					// The position in the rhythm changes all the time, that alone can wait for a moment
@@ -580,9 +618,40 @@ namespace n3ds
 					{
 						if (sscanf(line, "visible=%d", &value) == 1)
 							gVisibility = (Visibility)std::min(std::max(value, 0), (int)Visibility::LIVE);
+						if (sscanf(line, "pranks=%d", &value) == 1)
+							gWelcomePranks = (value != 0);
+						if (sscanf(line, "theme=%d", &value) == 1)
+							gGearTheme = std::max(value, 0);
 					}
 					fclose(file);
 				}
+			}
+
+			void saveSettings()
+			{
+				const std::string text = "visible=" + std::to_string((int)gVisibility.load()) + "\npranks=" + (gWelcomePranks ? "1" : "0") + "\ntheme=" + std::to_string(gGearTheme) + "\n";
+				n3ds::filewriter::writeFile(FILE_PATH, std::vector<uint8_t>(text.begin(), text.end()), [](bool success, uint32_t)
+				{
+					if (!success)
+						RMX_LOG_INFO("Friends: could not save " << FILE_PATH);
+				});
+			}
+
+			Race describeRace()		// With the lock
+			{
+				Race race;
+				race.mState = gTalk.getState();
+				race.mPartner = gTalk.getPartner();
+				race.mPartnerName = "Your friend";
+				for (const Friend& other : gList.getFriends())
+				{
+					if (other.mNote.mId == race.mPartner)
+						race.mPartnerName = other.mNote.mName;
+				}
+				race.mAct = gTalk.getAct();
+				race.mNumber = gTalk.getNumber();
+				race.mSecondsLeft = gTalk.getSecondsLeft(getTime());
+				return race;
 			}
 
 			uint32_t makeNumber()
@@ -618,12 +687,33 @@ namespace n3ds
 		{
 			loadSettings();
 			gVisibility = visibility;
-			const std::string text = "visible=" + std::to_string((int)visibility) + "\n";
-			n3ds::filewriter::writeFile(FILE_PATH, std::vector<uint8_t>(text.begin(), text.end()), [](bool success, uint32_t)
-			{
-				if (!success)
-					RMX_LOG_INFO("Friends: could not save " << FILE_PATH);
-			});
+			saveSettings();
+		}
+
+		bool areWelcomePranks()
+		{
+			loadSettings();
+			return gWelcomePranks;
+		}
+
+		void setWelcomePranks(bool welcome)
+		{
+			loadSettings();
+			gWelcomePranks = welcome;
+			saveSettings();
+		}
+
+		int getGearTheme()
+		{
+			loadSettings();
+			return gGearTheme;
+		}
+
+		void setGearTheme(int theme)
+		{
+			loadSettings();
+			gGearTheme = theme;
+			saveSettings();
 		}
 
 		void update(const Note& mine, bool blocked)
@@ -634,6 +724,9 @@ namespace n3ds
 				Locked lock;
 				gMine = mine;
 				gMine.mLive = (gVisibility == Visibility::LIVE);
+				gMine.mCanRace = true;
+				gMine.mTakesPranks = gWelcomePranks;
+				gTalk.update(getTime());
 				gList.update(getTime());
 				gMailbox.update(getTime());
 			}
@@ -717,11 +810,72 @@ namespace n3ds
 			return gMailbox.send(Message::Kind::GIFT, gift, to, makeNumber(), getTime());
 		}
 
+		bool sendPrank(uint8_t prank, uint64_t to)
+		{
+			prepare();
+			Locked lock;
+			return gMailbox.send(Message::Kind::PRANK, prank, to, makeNumber(), getTime());
+		}
+
 		uint64_t getGiftWait(uint64_t to)
 		{
 			prepare();
 			Locked lock;
-			return gMailbox.getGiftWait(to, getTime());
+			return gMailbox.getWait(Message::Kind::GIFT, to, getTime());
+		}
+
+		uint64_t getPrankWait(uint64_t to)
+		{
+			prepare();
+			Locked lock;
+			return gMailbox.getWait(Message::Kind::PRANK, to, getTime());
+		}
+
+		bool inviteToRace(uint64_t to, uint8_t act)
+		{
+			prepare();
+			Locked lock;
+			return gTalk.invite(to, act, makeNumber(), getTime());
+		}
+
+		void answerRace(bool accept)
+		{
+			prepare();
+			Locked lock;
+			if (accept)
+				gTalk.accept(getTime());
+			else
+				gTalk.decline(getTime());
+		}
+
+		void cancelRace()
+		{
+			prepare();
+			Locked lock;
+			gTalk.cancel(getTime());
+		}
+
+		Race getRace()
+		{
+			prepare();
+			Locked lock;
+			return describeRace();
+		}
+
+		racetalk::News takeRaceNews(Race& outRace)
+		{
+			prepare();
+			Locked lock;
+			outRace = describeRace();
+			return gTalk.takeNews();
+		}
+
+		bool takeRaceStart(Race& outRace)
+		{
+			prepare();
+			Locked lock;
+			outRace = describeRace();
+			return gTalk.takeStart(outRace.mIsHost, getTime());
 		}
 
 		bool takeReceived(Mailbox::Received& outReceived)
