@@ -65,6 +65,8 @@ namespace n3ds
 			PRANK_WOBBLE,		// Or at sea
 			PRANK_SQUEAK,		// Shoes that squeak with each jump
 			PRANK_VISIT,		// Robotnik comes to look at them
+			PRANK_RAIN,			// A little cloud that follows them. This one and the next are prizes of the Ring Bank
+			PRANK_GOLD,			// Rings that aren't real
 			NUM_PRANKS
 		};
 
@@ -95,12 +97,15 @@ namespace n3ds
 			bool mHasMods = false;			// Their stage or character may be a different one
 			bool mCanRace = false;			// Builds before b120 can't, and don't know pranks
 			bool mTakesPranks = false;		// A setting
+			bool mHasBank = false;			// Builds before b121 don't have the Ring Bank and its pranks
+			uint32_t mRings = 0;			// All they ever collected, for the Ring Bank
 			racetalk::Sign mRace;			// An invitation to a race, or the answer to one
 			std::vector<Message> mMessages;		// Up to MAX_MESSAGES
 			std::vector<uint32_t> mReceipts;	// The numbers of messages that arrived, up to MAX_RECEIPTS
 		};
 
-		static const size_t NOTE_SIZE = 162;		// A beacon has room for 200
+		static const size_t NOTE_SIZE = 166;		// A beacon has room for 200
+		static const size_t B120_NOTE_SIZE = 162;	// Without the Ring Bank
 		static const size_t B119_NOTE_SIZE = 148;	// Without races
 		static const size_t OLD_NOTE_SIZE = 72;		// Up to b118, without messages
 		static const size_t MAX_MESSAGES = 3;

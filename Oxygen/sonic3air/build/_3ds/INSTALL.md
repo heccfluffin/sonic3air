@@ -399,13 +399,17 @@ color themes.
 - **Race:** choose one of 19 acts and who you play, then invite a friend. Once they say yes, both games start the act at the same
   time, and you see each other as a ghost. The first one through wins. A race ends the game you're in, so save first. There are no
   save states in it, and lives and time don't run out. Knuckles has his own way through some acts.
+- **Bank:** the Ring Bank, Robotnik's machine. All rings you collect fall into its tank as well, you don't have to do anything for it.
+  When it's full, kick it three times: it breaks, and you get what's shown as the next prize. There are three color themes, two
+  pranks, a bonus box and vouchers, the last of the eight at 30,000 rings; after that, there's a bonus box or two vouchers every
+  10,000. Friends nearby bring the rings they collect as well (up to 100 the first time, and 2,000 a day from each). They keep theirs.
 - **Log:** who you've met, how often, and how your races went, along with all rings you've collected.
 - **With mods:** friends with mods show up as "with mods". A character or zone that only exists in a mod shows a stand-in face
   or "a level" on the other console, and gifts work there, too.
 
-Only the nickname, what's being played, whether mods are on, whether pranks are welcome, the medal's level, emotes, gifts, pranks,
+Only the nickname, what's being played, whether mods are on, whether pranks are welcome, the medal's level, how many rings you've collected, emotes, gifts, pranks,
 race invitations and a random number that tells consoles apart are sent; in a race also where your character is and how it looks.
-The Log stays on your SD card.
+The Log and the Ring Bank stay on your SD card.
 
 **Screenshots:** press L and R together to save the top screen as a PNG in `sdmc:/3ds/sonic3air/screenshots/`.
 

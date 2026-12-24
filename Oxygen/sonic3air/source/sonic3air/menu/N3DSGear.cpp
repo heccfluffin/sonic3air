@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSGear.h"
+#include "sonic3air/menu/N3DSGearBank.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
 #include "sonic3air/menu/N3DSEmotes.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
@@ -29,6 +30,7 @@
 #include "oxygen/platform/3ds/N3DSPassersby.h"
 #include "oxygen/platform/3ds/N3DSPixelFont.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
+#include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 
 #include <3ds.h>
@@ -57,6 +59,7 @@ namespace n3ds
 			// Main screen
 			const Recti FIELD_RECT(0, 26, 320, 150);
 			const Recti THEME_RECT(6, 204, 62, 30);
+			const Recti BANK_RECT(224, 176, 90, 24);
 			// Friends
 			const Recti RADAR_RECT(6, 30, 118, 118);
 			const Recti LIST_RECT(128, 30, 186, 118);
@@ -76,7 +79,13 @@ namespace n3ds
 			const Recti PREVIOUS_PEOPLE_RECT(6, 204, 46, 30);
 			const Recti NEXT_PEOPLE_RECT(110, 204, 46, 30);
 
+			// Ring Bank
+			const Recti TANK_RECT(8, 30, 90, 146);
+			const Recti ROBOTNIK_RECT(98, 30, 92, 146);
+			const Recti PRIZE_RECT(192, 30, 122, 146);
+
 			const uint32 WARNING_COLOR = rgb(0xffb0a0);
+			const uint32 GOLD_COLOR = rgb(0xffc828);
 
 			struct Popup
 			{
@@ -193,6 +202,8 @@ namespace n3ds
 					mPrankRow = false;
 					mEverything = true;
 					mTheme = clamp(friends::getGearTheme(), 0, NUM_THEMES - 1);
+					if (!ringbank::hasTheme(mTheme))
+						mTheme = 0;
 					mDraw.makeBackground(getTheme(mTheme));
 				}
 
@@ -201,6 +212,7 @@ namespace n3ds
 					mDraw.freeBackground();
 					mRadar = std::vector<uint32>();
 					mAngles = std::vector<uint8>();
+					mBank.release();
 				}
 
 				void setStatus(const std::string& text, uint32 color, float seconds = 4.0f)
@@ -237,12 +249,17 @@ namespace n3ds
 						if (now > other.mLastSeen + 10000 || other.mNote.mId == 0)
 							continue;
 						const passersby::Meeting meeting = passersby::onSeen(other.mNote);
+						const uint32 newRings = other.mNote.mHasBank ? ringbank::onFriend(other.mNote.mId, other.mNote.mRings) : 0;
 						if (meeting == passersby::Meeting::FIRST)
 							addPopup(other.mNote.mName, "Nice to meet you!", getFaceIndex(other.mNote.mCharacters, 0));
 						else if (meeting == passersby::Meeting::AGAIN)
 							addPopup(other.mNote.mName, String(0, "is here again! You met %d times.", (int)passersby::get().find(other.mNote.mId)->mMeetings).toStdString(), getFaceIndex(other.mNote.mCharacters, 0));
+						if (newRings >= 50)
+							addPopup(other.mNote.mName, "brought " + formatNumber(newRings) + " rings for the Ring Bank!", getFaceIndex(other.mNote.mCharacters, 1));
 					}
 				}
+
+				bool isBankOpen() const  { return mView == View::BANK; }
 
 				int countNearby() const
 				{
@@ -282,6 +299,7 @@ namespace n3ds
 						case View::FRIENDS:	 drawFriends(animate);  break;
 						case View::RACE:	 drawRace();  break;
 						case View::LOG:		 drawLog();  break;
+						case View::BANK:	 drawBank(animate);  break;
 					}
 					if (animate)
 						mAnimationTime = mTime;
@@ -289,14 +307,15 @@ namespace n3ds
 				}
 
 			private:
-				enum class View { HOME, FRIENDS, RACE, LOG };
+				enum class View { HOME, FRIENDS, RACE, LOG, BANK };
 
 				enum class Action
 				{
 					NONE, BACK, VIEW, THEME, POWER,											// Home
 					ROW, NEXT_PAGE, RADAR, EMOTE, GIFT, PRANKS, PRANK, RACE_THEM,			// Friends
 					PREVIOUS_ACT, NEXT_ACT, CHARACTER, RIVAL, INVITE, ACCEPT, DECLINE, CANCEL, GIVE_UP,		// Race
-					PERSON, PREVIOUS_PEOPLE, NEXT_PEOPLE									// Log
+					PERSON, PREVIOUS_PEOPLE, NEXT_PEOPLE,									// Log
+					KICK, WEAR, PRIZE_OK													// Ring Bank
 				};
 				struct Button
 				{
@@ -331,7 +350,7 @@ namespace n3ds
 				inline int getNumPeoplePages() const { return std::max(((int)passersby::get().getPeople().size() + NUM_PEOPLE_ROWS - 1) / NUM_PEOPLE_ROWS, 1); }
 				inline bool isPressed(Action action, int index = 0) const  { return mPressed.mAction == action && mPressed.mIndex == index; }
 				inline const Theme& theme() const	 { return getTheme(mTheme); }
-				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : theme().mLine; }
+				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK) ? GOLD_COLOR : theme().mLine; }
 
 				// The chosen friend, or the only one there is; 0 if it isn't clear who
 				uint64 getGiftTarget() const
@@ -406,6 +425,7 @@ namespace n3ds
 				static Recti getPowerRect(int index)		{ return Recti(76 + index * 56, 204, 54, 30); }
 				static Recti getRowRect(int row)			{ return Recti(LIST_RECT.x + 3, LIST_RECT.y + 1 + row * 29, LIST_RECT.width - 6, 29); }
 				static Recti getEmoteRect(int emote)		{ return Recti(6 + emote * 38, 170, 36, 28); }
+				static Recti getPrankRect(int prank)		{ return Recti(6 + prank * 57 / 2, 170, 27, 28); }
 				static Recti getGiftRect(int gift)			{ return Recti(6 + gift * 76, 202, 74, 32); }
 				static Recti getCharacterRect(int index, int y)		{ return Recti(6 + index * 104, y, 100, 36); }
 				static Recti getRivalRect(int index)		{ return Recti(6 + index * 104, 124, 100, 44); }
@@ -432,6 +452,7 @@ namespace n3ds
 						{
 							for (int k = 0; k < 3; ++k)
 								addButton(Action::VIEW, k, Recti(k * 108 - 2, 34, 108, 140));
+							addButton(Action::VIEW, (int)View::BANK - 1, Recti(BANK_RECT.x, BANK_RECT.y - 1, WIDTH - BANK_RECT.x, BANK_RECT.height + 3));
 							addButton(Action::THEME, 0, THEME_RECT);
 							for (int k = 0; k < 3; ++k)
 								addButton(Action::POWER, k, getPowerRect(k));
@@ -445,8 +466,8 @@ namespace n3ds
 								addButton(Action::NEXT_PAGE, 0, Recti(PAGE_RECT.x - 8, PAGE_RECT.y - 4, PAGE_RECT.width + 12, PAGE_RECT.height + 8));
 							for (int k = 0; k < MAX_ROWS && mPage * MAX_ROWS + k < (int)mFriends.size(); ++k)
 								addButton(Action::ROW, k, getRowRect(k));
-							for (int k = 0; k < friends::NUM_EMOTES; ++k)
-								addButton(mPrankRow ? Action::PRANK : Action::EMOTE, k, getEmoteRect(k));
+							for (int k = 0; k < (mPrankRow ? (int)friends::NUM_PRANKS : (int)friends::NUM_EMOTES); ++k)
+								addButton(mPrankRow ? Action::PRANK : Action::EMOTE, k, mPrankRow ? getPrankRect(k) : getEmoteRect(k));
 							for (int k = 0; k < friends::NUM_GIFTS; ++k)
 								addButton(Action::GIFT, k, getGiftRect(k));
 							addButton(Action::PRANKS, 0, getGiftRect(friends::NUM_GIFTS));
@@ -493,6 +514,24 @@ namespace n3ds
 							}
 							break;
 						}
+
+						case View::BANK:
+						{
+							const bool theme = (mBank.hasPrize() && mBank.getLastPrize().mKind == ringbank::Prize::Kind::THEME);
+							if (theme)
+								addButton(Action::WEAR, 0, ACCEPT_RECT);
+							if (mBank.hasPrize())
+							{
+								addButton(Action::PRIZE_OK, 0, theme ? DECLINE_RECT : INVITE_RECT);
+							}
+							else
+							{
+								// The machine itself works as well, of course
+								addButton(Action::KICK, 0, INVITE_RECT);
+								addButton(Action::KICK, 1, TANK_RECT);
+							}
+							break;
+						}
 					}
 				}
 
@@ -535,6 +574,8 @@ namespace n3ds
 					mStatusTime = 0.0f;
 					mPrankRow = false;
 					mArmed = -1;
+					if (view == View::BANK)
+						mBank.open();
 					gearsounds::play((view == View::HOME) ? Sound::CLOSE : Sound::PAGE);
 				}
 
@@ -569,10 +610,10 @@ namespace n3ds
 
 						case Action::THEME:
 						{
-							mTheme = (mTheme + 1) % NUM_THEMES;
-							friends::setGearTheme(mTheme);
-							mDraw.makeBackground(theme());
-							mEverything = true;
+							do
+								mTheme = (mTheme + 1) % NUM_THEMES;
+							while (!ringbank::hasTheme(mTheme));
+							setTheme(mTheme);
 							gearsounds::play(Sound::TAP);
 							setStatus(std::string("Theme: ") + theme().mName, rgb(0xffffff));
 							break;
@@ -662,6 +703,11 @@ namespace n3ds
 
 						case Action::PRANK:
 						{
+							if (!ringbank::hasPrank(index))
+							{
+								refuse("Locked: a prize of the Ring Bank, at " + formatNumber(ringbank::getPrize((uint32)ringbank::findPrize(ringbank::Prize::Kind::PRANK, index)).mRings) + " rings.");
+								break;
+							}
 							if (armed != index)
 							{
 								// The first tap tells what it is
@@ -677,6 +723,11 @@ namespace n3ds
 							if (nullptr != other && !other->mNote.mTakesPranks)
 							{
 								refuse(other->mNote.mName + (other->mNote.mCanRace ? " doesn't want any pranks." : " needs a newer build for pranks."));
+								break;
+							}
+							if (nullptr != other && !other->mNote.mHasBank && index >= friends::PRANK_RAIN)
+							{
+								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
 							}
 							const uint64 wait = friends::getPrankWait(target);
@@ -789,9 +840,50 @@ namespace n3ds
 							gearsounds::play(Sound::TAP);
 							break;
 
+						case Action::KICK:
+						{
+							if (!ringbank::isFull())
+							{
+								refuse("Robotnik: Hands off! It isn't even full yet!");
+								break;
+							}
+							mStatusTime = 0.0f;
+							if (mBank.kick())
+							{
+								RMX_LOG_INFO("Ring Bank: prize " << ringbank::get().getNumTaken() << ", " << BankMachine::getName(mBank.getLastPrize()));
+								gearsounds::play(Sound::PRANK);
+								gearsounds::play(Sound::WIN);
+								notificationlight::pulse(notificationlight::Color::PINK);
+							}
+							else
+							{
+								gearsounds::play(Sound::KICK);
+							}
+							break;
+						}
+
+						case Action::WEAR:
+							setTheme(mBank.getLastPrize().mValue);
+							mBank.closePrize();
+							gearsounds::play(Sound::ARRIVED);
+							break;
+
+						case Action::PRIZE_OK:
+							mBank.closePrize();
+							gearsounds::play(Sound::TAP);
+							break;
+
 						default:
 							break;
 					}
+				}
+
+				void setTheme(int newTheme)
+				{
+					mTheme = newTheme;
+					friends::setGearTheme(mTheme);
+					mDraw.makeBackground(theme());
+					mEverything = true;
 				}
 
 				void select(uint64 id)
@@ -877,7 +969,7 @@ namespace n3ds
 					if (!begin(TITLE, TITLE_RECT, (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
 						return;
 
-					static const char* const NAMES[4] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG" };
+					static const char* const NAMES[5] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK" };
 					const uint32 neon = getNeon(mView);
 					// The bar in the middle, with a line to each side
 					mDraw.fill(Recti(0, 23, WIDTH, 1), mix(rgb(0x000000), neon, 150));
@@ -1027,9 +1119,9 @@ namespace n3ds
 					}
 
 					const int nearby = countNearby();
-					const std::string rings = formatNumber(journal::get().mRings) + ((journal::get().mRings == 1) ? " ring collected" : " rings collected");
-					drawStatus(Recti(6, 180, 308, 16), (mRace.mState == racetalk::State::INVITED) ? (mRace.mPartnerName + " wants to race! Tap RACE.") :
-												  ((friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : (nearby == 0) ? std::string("Nobody nearby yet") : (nearby == 1) ? std::string("1 friend nearby") : (std::to_string(nearby) + " friends nearby")) + "  -  " + rings);
+					drawStatus(Recti(6, 180, 212, 16), (mRace.mState == racetalk::State::INVITED) ? (mRace.mPartnerName + " wants to race! Tap RACE.") :
+												  ((friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : (nearby == 0) ? std::string("Nobody nearby yet") : (nearby == 1) ? std::string("1 friend nearby") : (std::to_string(nearby) + " friends nearby")));
+					drawBankButton();
 
 					const Visibility visibility = friends::getVisibility();
 					if (begin(BOTTOM, Recti(0, 200, BACK_RECT.x - 2, 40), (uint64)visibility + getPressedHash(Action::THEME, Action::POWER)))
@@ -1050,6 +1142,25 @@ namespace n3ds
 						}
 					}
 					drawBack();
+				}
+
+				void drawBankButton()
+				{
+					uint64_t rings = 0;
+					uint64_t size = 1;
+					ringbank::get().getLevel(ringbank::getOwnRings(), rings, size);
+					const bool full = (rings >= size);
+					const bool pressed = isPressed(Action::VIEW, (int)View::BANK - 1);
+					const int width = BANK_RECT.width - 36;
+					const int filled = (int)(rings * (uint64)width / size);
+					const bool blink = full && std::fmod(mTime, 0.6f) < 0.3f;
+					if (!begin(SIDE, BANK_RECT, (uint64)filled + (pressed ? 1000 : 0) + (blink ? 2000 : 0) + (full ? 4000 : 0)))
+						return;
+					mDraw.drawPanel(BANK_RECT, GOLD_COLOR, pressed ? 256 : blink ? 200 : 50, 6);
+					mDraw.drawIcon(Icon::RINGS, BANK_RECT.x + 7, BANK_RECT.y + (pressed ? 5 : 4));
+					mDraw.drawLabel(Recti(BANK_RECT.x + 26, BANK_RECT.y + (pressed ? 1 : 0), width, BANK_RECT.height - 5), full ? "FULL!" : "BANK", rgb(0xffffff));
+					mDraw.fill(Recti(BANK_RECT.x + 26, BANK_RECT.y + BANK_RECT.height - 7, width, 3), rgb(0x04060c));
+					mDraw.fill(Recti(BANK_RECT.x + 26, BANK_RECT.y + BANK_RECT.height - 7, filled, 3), GOLD_COLOR);
 				}
 
 				// ----- Friends -----
@@ -1147,14 +1258,15 @@ namespace n3ds
 					const Recti all(6, 170, 226, 28);
 					if (!begin(EMOTES, all, getPressedHash(Action::EMOTE, Action::PRANK) + (mPrankRow ? 7 : 0) + (uint64)(mArmed + 1) * 11 + (uint64)emotes::getFace(mCharacters) * 1009))
 						return;
-					for (int k = 0; k < friends::NUM_EMOTES; ++k)
+					for (int k = 0; k < (mPrankRow ? (int)friends::NUM_PRANKS : (int)friends::NUM_EMOTES); ++k)
 					{
-						const Recti rect = getEmoteRect(k);
+						const Recti rect = mPrankRow ? getPrankRect(k) : getEmoteRect(k);
 						const bool pressed = isPressed(mPrankRow ? Action::PRANK : Action::EMOTE, k);
 						if (mPrankRow)
 						{
-							mDraw.drawPanel(rect, (mArmed == k) ? rgb(0xffd020) : rgb(0xf04838), pressed ? 256 : (mArmed == k) ? 150 : 50, 6);
-							mDraw.drawIcon((Icon)((int)Icon::PRANK_BOX + k), rect.x + 10, rect.y + (pressed ? 7 : 6));
+							const bool locked = !ringbank::hasPrank(k);
+							mDraw.drawPanel(rect, (mArmed == k) ? rgb(0xffd020) : locked ? rgb(0x707890) : rgb(0xf04838), pressed ? 256 : (mArmed == k) ? 150 : locked ? 20 : 50, 5);
+							mDraw.drawIcon(locked ? Icon::LOCK : (Icon)((int)Icon::PRANK_BOX + k), rect.x + 6, rect.y + (pressed ? 7 : 6), locked ? 190 : 256);
 						}
 						else
 						{
@@ -1615,6 +1727,83 @@ namespace n3ds
 					drawCard(lines, CARD_RECT.y + 50, 18);
 				}
 
+				// ----- Ring Bank -----
+
+				void drawBank(bool animate)
+				{
+					if (mBank.prepare())
+						mShown[FIELD] = 0;
+					if (animate)
+					{
+						mBank.step();
+						// He hovers all the time, the tank only needs a new picture when something moves
+						mShown[MIDDLE] = 0;
+					}
+					if (begin(FIELD, TANK_RECT, mBank.getTankHash()))
+						mBank.drawTank(mDraw, TANK_RECT, GOLD_COLOR);
+					if (begin(MIDDLE, ROBOTNIK_RECT, 1))
+						mBank.drawRobotnik(mDraw, ROBOTNIK_RECT, GOLD_COLOR);
+
+					const ringbank::Bank& bank = ringbank::get();
+					const uint64 own = ringbank::getOwnRings();
+					const uint64 total = bank.getTotal(own);
+					const bool won = mBank.hasPrize();
+					const ringbank::Prize prize = won ? mBank.getLastPrize() : ringbank::getPrize(bank.getNumTaken());
+					if (begin(UPPER, PRIZE_RECT, own * 1000003 + bank.getFromFriends() * 7919 + bank.getNumTaken() * 2 + (won ? 1 : 0)))
+					{
+						const Recti& rect = PRIZE_RECT;
+						const uint32 light = mix(GOLD_COLOR, rgb(0xffffff), 150);
+						mDraw.drawPanel(rect, GOLD_COLOR, won ? 110 : 24, 10);
+						mDraw.drawLabel(Recti(rect.x, rect.y + 7, rect.width, 12), won ? "YOU GOT" : "NEXT PRIZE", won ? rgb(0xffffff) : light);
+						BankMachine::drawPicture(mDraw, prize, rect.x + rect.width / 2, rect.y + 42);
+						mDraw.drawText(global::mOxyfontSmall, Recti(rect.x, rect.y + 62, rect.width, 14), BankMachine::getName(prize), 5, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 76, rect.width, 10), BankMachine::getDescription(prize), 5, light);
+						mDraw.fill(Recti(rect.x + 10, rect.y + 91, rect.width - 20, 1), mix(rgb(0x000000), GOLD_COLOR, 110));
+						const std::pair<const char*, std::string> lines[3] = { { "YOU", formatNumber(own) }, { "FRIENDS", formatNumber(bank.getFromFriends()) }, { "TOTAL", formatNumber(total) } };
+						for (int k = 0; k < 3; ++k)
+						{
+							const int y = rect.y + 96 + k * 14;
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 10, y, 50, 12), lines[k].first, 4, light);
+							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x + 40, y, rect.width - 50, 12), lines[k].second, 6, (k == 2) ? rgb(0xffe060) : rgb(0xffffff));
+						}
+					}
+
+					drawStatus(Recti(6, 180, 308, 16), "Robotnik: " + mBank.getLine());
+
+					uint64_t rings = 0;
+					uint64_t size = 1;
+					bank.getLevel(own, rings, size);
+					const bool full = (rings >= size);
+					const bool blink = full && std::fmod(mTime, 0.6f) < 0.3f;
+					if (begin(BOTTOM, Recti(6, 204, 236, 30), getPressedHash(Action::KICK, Action::PRIZE_OK) * 31 + rings * 1009 + size * 13 + (won ? 1 : 0) + (blink ? 2 : 0)))
+					{
+						if (won && prize.mKind == ringbank::Prize::Kind::THEME)
+						{
+							drawTextButton(ACCEPT_RECT, "USE IT NOW", rgb(0x40f080), isPressed(Action::WEAR));
+							drawTextButton(DECLINE_RECT, "LATER", theme().mLine, isPressed(Action::PRIZE_OK));
+						}
+						else if (won)
+						{
+							drawTextButton(INVITE_RECT, "NICE!", rgb(0x40f080), isPressed(Action::PRIZE_OK));
+						}
+						else if (full)
+						{
+							const bool pressed = isPressed(Action::KICK, 0) || isPressed(Action::KICK, 1);
+							mDraw.drawPanel(INVITE_RECT, rgb(0xff5030), pressed ? 256 : blink ? 190 : 110, 7);
+							mDraw.drawLabel(Recti(INVITE_RECT.x, INVITE_RECT.y + (pressed ? 1 : 0), INVITE_RECT.width, INVITE_RECT.height), "KICK IT!", rgb(0xffffff));
+						}
+						else
+						{
+							const int width = (int)(rings * (uint64)(INVITE_RECT.width - 12) / size);
+							mDraw.drawPanel(INVITE_RECT, GOLD_COLOR, 10, 7);
+							for (int y = INVITE_RECT.y + 6; y < INVITE_RECT.y + INVITE_RECT.height - 6; ++y)
+								mDraw.fill(Recti(INVITE_RECT.x + 6, y, width, 1), mix(rgb(0x100800), GOLD_COLOR, (y & 1) ? 120 : 150));
+							mDraw.drawLabel(INVITE_RECT, formatNumber(rings) + " / " + formatNumber(size), rgb(0xffffff));
+						}
+					}
+					drawBack();
+				}
+
 			public:
 				uint8 mCharacters = 0;			// This player's, for the emotes
 
@@ -1645,6 +1834,8 @@ namespace n3ds
 				friends::Race mRace;
 				RaceStep mLastStep = RaceStep::SETUP;
 				int mAct = 0;
+
+				BankMachine mBank;
 
 				uint64 mPerson = 0;				// In the log
 				int mPeoplePage = 0;
@@ -1821,6 +2012,20 @@ namespace n3ds
 			}
 
 			updateRaceNews();
+
+			{
+				static int wasFull = -1;
+				const bool full = ringbank::isFull();
+				if (full && wasFull == 0)
+				{
+					RMX_LOG_INFO("Ring Bank: full with " << ringbank::get().getTotal(ringbank::getOwnRings()) << " rings");
+					if (!gOpen || !gPage.isBankOpen())
+						addPopup("Robotnik", "My Ring Bank is FULL! Nobody kick it!", -1);
+					gearsounds::play(Sound::ARRIVED);
+					gNewsTime = std::max(gNewsTime, 4.0f);
+				}
+				wasFull = full ? 1 : 0;
+			}
 
 			gNewsTime = std::max(gNewsTime - timeElapsed, 0.0f);
 			const bool blink = std::fmod(gNewsTime, 0.5f) > 0.25f;

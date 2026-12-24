@@ -1,0 +1,299 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: the Ring Bank (see header)
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#include "oxygen/pch.h"
+
+#if defined(PLATFORM_3DS)
+
+#include "oxygen/platform/3ds/N3DSRingBank.h"
+#include "oxygen/platform/3ds/N3DSFileWriter.h"
+#include "oxygen/platform/3ds/N3DSFriends.h"
+#include "oxygen/platform/3ds/N3DSJournal.h"
+
+#include <3ds.h>
+#include <inttypes.h>
+#include <stdio.h>
+#include <algorithm>
+
+
+namespace n3ds
+{
+	namespace ringbank
+	{
+		namespace
+		{
+			const char* const FILE_PATH = "sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt";
+			const char* const FIRST_LINE = "ringbank 1";
+
+			// An act has 100 to 200 rings to collect: the first prize takes a few of them, the last one weeks
+			const Prize PRIZES[] =
+			{
+				{ Prize::Kind::THEME,	 8,						500 },
+				{ Prize::Kind::BOX,		 1,						1500 },
+				{ Prize::Kind::PRANK,	 friends::PRANK_RAIN,	3000 },
+				{ Prize::Kind::VOUCHERS, 2,						6000 },
+				{ Prize::Kind::THEME,	 9,						10000 },
+				{ Prize::Kind::PRANK,	 friends::PRANK_GOLD,	15000 },
+				{ Prize::Kind::VOUCHERS, 3,						22000 },
+				{ Prize::Kind::THEME,	 10,					30000 }
+			};
+			const uint32_t NUM_PRIZES = sizeof(PRIZES) / sizeof(PRIZES[0]);
+			const uint64_t MORE_EVERY = 10000;
+
+			Bank gBank;
+			bool gLoaded = false;
+			float gSaveIn = 0.0f;		// 0 for nothing to save
+
+			void load()
+			{
+				if (gLoaded)
+					return;
+				gLoaded = true;
+				FILE* file = fopen(FILE_PATH, "rb");
+				if (nullptr == file)
+					return;
+				std::string text(16 * 1024, 0);
+				text.resize(fread(&text[0], 1, text.size(), file));
+				fclose(file);
+				gBank.fromText(text);
+			}
+		}
+
+
+		Prize getPrize(uint32_t index)
+		{
+			if (index < NUM_PRIZES)
+				return PRIZES[index];
+			// Boxes and vouchers forever
+			const uint32_t more = index - NUM_PRIZES;
+			Prize prize;
+			prize.mKind = (more % 2 == 0) ? Prize::Kind::BOX : Prize::Kind::VOUCHERS;
+			prize.mValue = (more % 2 == 0) ? 1 : 2;
+			prize.mRings = PRIZES[NUM_PRIZES - 1].mRings + (uint64_t)(more + 1) * MORE_EVERY;
+			return prize;
+		}
+
+		int findPrize(Prize::Kind kind, int value)
+		{
+			for (uint32_t k = 0; k < NUM_PRIZES; ++k)
+			{
+				if (PRIZES[k].mKind == kind && PRIZES[k].mValue == value)
+					return (int)k;
+			}
+			return -1;
+		}
+
+
+		bool Bank::isFull(uint64_t own) const
+		{
+			return getTotal(own) >= getPrize(mTaken).mRings;
+		}
+
+		void Bank::getLevel(uint64_t own, uint64_t& outRings, uint64_t& outSize) const
+		{
+			const uint64_t start = (mTaken == 0) ? 0 : getPrize(mTaken - 1).mRings;
+			const uint64_t total = getTotal(own);
+			outSize = getPrize(mTaken).mRings - start;
+			outRings = (total <= start) ? 0 : std::min(total - start, outSize);
+		}
+
+		bool Bank::isTaken(Prize::Kind kind, int value) const
+		{
+			const int index = findPrize(kind, value);
+			return (index >= 0 && (uint32_t)index < mTaken);
+		}
+
+		uint32_t Bank::onFriend(uint64_t id, uint64_t rings, uint32_t day)
+		{
+			if (id == 0)
+				return 0;
+			auto it = std::find_if(mFriends.begin(), mFriends.end(), [id](const Friend& other) { return other.mId == id; });
+			uint32_t added = 0;
+			if (it == mFriends.end())
+			{
+				if (mFriends.size() >= MAX_FRIENDS)
+					mFriends.erase(mFriends.begin());
+				Friend newFriend;
+				newFriend.mId = id;
+				newFriend.mRings = rings;
+				newFriend.mDay = day;
+				added = newFriend.mToday = (uint32_t)std::min<uint64_t>(rings, FIRST_TIME);
+				mFriends.push_back(newFriend);
+				mChanged = true;
+			}
+			else
+			{
+				if (it->mRings == rings)
+					return 0;
+				Friend other = *it;
+				if (other.mDay != day)
+				{
+					other.mDay = day;
+					other.mToday = 0;
+				}
+				// Less than before: they started over
+				if (rings > other.mRings)
+					added = (uint32_t)std::min<uint64_t>(rings - other.mRings, (uint64_t)MAX_PER_DAY - std::min<uint32_t>(other.mToday, MAX_PER_DAY));
+				other.mToday += added;
+				other.mRings = rings;
+				mFriends.erase(it);
+				mFriends.push_back(other);
+				mChanged = true;
+			}
+			mFromFriends += added;
+			return added;
+		}
+
+		bool Bank::take(uint64_t own, Prize& outPrize)
+		{
+			if (!isFull(own))
+				return false;
+			outPrize = getPrize(mTaken);
+			++mTaken;
+			mChanged = true;
+			return true;
+		}
+
+		std::string Bank::toText() const
+		{
+			char line[120];
+			snprintf(line, sizeof(line), "%s\ntaken=%u\nfriends=%" PRIu64 "\n", FIRST_LINE, (unsigned)mTaken, mFromFriends);
+			std::string text = line;
+			for (const Friend& other : mFriends)
+			{
+				snprintf(line, sizeof(line), "%016" PRIx64 " %" PRIu64 " %u %u\n", other.mId, other.mRings, (unsigned)other.mDay, (unsigned)other.mToday);
+				text += line;
+			}
+			return text;
+		}
+
+		void Bank::fromText(const std::string& text)
+		{
+			*this = Bank();
+			if (text.compare(0, std::char_traits<char>::length(FIRST_LINE), FIRST_LINE) != 0)
+				return;
+			size_t position = 0;
+			while (position < text.size())
+			{
+				const size_t end = text.find('\n', position);
+				if (end == std::string::npos)
+					break;			// Cut off
+				const std::string line = text.substr(position, end - position);
+				position = end + 1;
+
+				unsigned values[2];
+				uint64_t number = 0;
+				Friend other;
+				if (sscanf(line.c_str(), "taken=%u", &values[0]) == 1)
+				{
+					mTaken = std::min<uint32_t>(values[0], 1000000);
+				}
+				else if (sscanf(line.c_str(), "friends=%" SCNu64, &number) == 1)
+				{
+					mFromFriends = std::min<uint64_t>(number, 1000000000000ull);
+				}
+				else if (sscanf(line.c_str(), "%" SCNx64 " %" SCNu64 " %u %u", &other.mId, &other.mRings, &values[0], &values[1]) == 4 && other.mId != 0 && mFriends.size() < MAX_FRIENDS &&
+						 std::none_of(mFriends.begin(), mFriends.end(), [&other](const Friend& known) { return known.mId == other.mId; }))
+				{
+					other.mDay = values[0];
+					other.mToday = std::min<uint32_t>(values[1], MAX_PER_DAY);
+					mFriends.push_back(other);
+				}
+			}
+		}
+
+		bool Bank::takeChanged()
+		{
+			const bool changed = mChanged;
+			mChanged = false;
+			return changed;
+		}
+
+
+		const Bank& get()
+		{
+			load();
+			return gBank;
+		}
+
+		uint64_t getOwnRings()
+		{
+			return journal::get().mRings;
+		}
+
+		bool isFull()
+		{
+			return get().isFull(getOwnRings());
+		}
+
+		uint32_t onFriend(uint64_t id, uint64_t rings)
+		{
+			load();
+			return gBank.onFriend(id, rings, (uint32_t)(osGetTime() / 86400000ull));
+		}
+
+		bool take(Prize& outPrize)
+		{
+			load();
+			if (!gBank.take(getOwnRings(), outPrize))
+				return false;
+			save();			// Before the prize, so nobody gets it twice
+			if (outPrize.mKind == Prize::Kind::VOUCHERS)
+			{
+				journal::addVouchers(outPrize.mValue);
+			}
+			else if (outPrize.mKind == Prize::Kind::BOX)
+			{
+				for (int k = 0; k < outPrize.mValue; ++k)
+					journal::addBonusBox();
+			}
+			return true;
+		}
+
+		bool hasTheme(int theme)
+		{
+			return findPrize(Prize::Kind::THEME, theme) < 0 || get().isTaken(Prize::Kind::THEME, theme);
+		}
+
+		bool hasPrank(int prank)
+		{
+			return findPrize(Prize::Kind::PRANK, prank) < 0 || get().isTaken(Prize::Kind::PRANK, prank);
+		}
+
+		void update(float timeElapsed)
+		{
+			if (!gLoaded)
+				return;
+			// A friend's rings come in all the time while they play, so this can wait: the SD card is slow. Nothing gets lost by that, the
+			// next time they just bring more
+			if (gBank.takeChanged() && gSaveIn <= 0.0f)
+				gSaveIn = 60.0f;
+			if (gSaveIn <= 0.0f)
+				return;
+			gSaveIn -= timeElapsed;
+			if (gSaveIn <= 0.0f)
+				save();
+		}
+
+		void save()
+		{
+			const bool changed = gBank.takeChanged() || gSaveIn != 0.0f;
+			gSaveIn = 0.0f;
+			if (!gLoaded || !changed)
+				return;
+			const std::string text = gBank.toText();
+			n3ds::filewriter::writeFile(FILE_PATH, std::vector<uint8_t>(text.begin(), text.end()), [](bool success, uint32_t)
+			{
+				if (!success)
+					RMX_LOG_INFO("Ring Bank: could not save " << FILE_PATH);
+			});
+		}
+	}
+}
+
+#endif

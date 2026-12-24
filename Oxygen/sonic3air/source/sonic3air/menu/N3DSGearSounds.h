@@ -36,6 +36,7 @@ namespace n3ds
 			LOSE,
 			SQUEAK,			// Of a prank's shoes
 			PRANK,			// Boing!
+			KICK,			// Against the Ring Bank
 			_NUM
 		};
 

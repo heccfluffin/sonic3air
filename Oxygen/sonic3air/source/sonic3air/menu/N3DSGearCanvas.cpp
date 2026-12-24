@@ -30,7 +30,10 @@ namespace n3ds
 				{ "Rose",			rgb(0x160610), rgb(0xff78c0), rgb(0xff50a8), rgb(0xffa0c8), rgb(0xb070ff) },
 				{ "Master Emerald",	rgb(0x02120a), rgb(0x40f090), rgb(0x18d870), rgb(0x40e8e8), rgb(0xb8f030) },
 				{ "Eggman",			rgb(0x100806), rgb(0xff7038), rgb(0xe82818), rgb(0xf0b818), rgb(0x9098a8) },
-				{ "Shadow",			rgb(0x060608), rgb(0xb8c0d0), rgb(0xe01828), rgb(0xe0e4f0), rgb(0x8858e0) }
+				{ "Shadow",			rgb(0x060608), rgb(0xb8c0d0), rgb(0xe01828), rgb(0xe0e4f0), rgb(0x8858e0) },
+				{ "Ring Rush",		rgb(0x140e02), rgb(0xffc828), rgb(0xffd838), rgb(0xff9018), rgb(0x40b8ff) },
+				{ "Carnival Night",	rgb(0x0c0418), rgb(0xb060ff), rgb(0xff3890), rgb(0x30d8ff), rgb(0xffe030) },
+				{ "Super Emerald",	rgb(0x0c0a14), rgb(0xf0f0ff), rgb(0xff5078), rgb(0x48ff90), rgb(0x58a0ff) }
 			};
 
 			// K outline, W white, G gray, D dark gray, R red, r dark red, Y yellow, O orange, B blue, b dark blue, S skin, P cream
@@ -251,6 +254,78 @@ namespace n3ds
 					"..KKKKWWWWKKKK..",
 					"...KSSSSSSSSK...",
 					"....KKKKKKKK...."
+				},
+				{	// PRANK_RAIN: a cloud in a bad mood
+					"................",
+					".....KKKK.......",
+					"...KKWWWWKKK....",
+					"..KWWWWWWWWWKK..",
+					".KWWWWWWWWWWWWK.",
+					"KGWKKWWWWWKKWWGK",
+					"KGWWWKWWWKWWWWGK",
+					"KGGWWKWWWKWWWGGK",
+					".KGGGGGKKKGGGGK.",
+					"..KKKKKKKKKKKK..",
+					"................",
+					"...B...B....B...",
+					"..KB..KB...KB...",
+					"................",
+					".....B....B.....",
+					"....KB...KB....."
+				},
+				{	// PRANK_GOLD: a ring with a crack
+					"................",
+					".....KKKKKK.....",
+					"...KKYYYYYYKK...",
+					"..KYYWWYYYKYOK..",
+					"..KYWYKKKKYKOK..",
+					".KYWYK....KYKOK.",
+					".KYYK......KYOK.",
+					".KYYK.RR.R.KYOK.",
+					".KYYK..RR..KYOK.",
+					".KYYK..RR..KYOK.",
+					".KYKYK.R.RKYOOK.",
+					"..KYKYKKKKYOOK..",
+					"..KYYKYYYYOOOK..",
+					"...KKOOOOOOKK...",
+					".....KKKKKK.....",
+					"................"
+				},
+				{	// LOCK
+					"................",
+					".....KKKKKK.....",
+					"....KGGGGGGK....",
+					"...KGGKKKKGGK...",
+					"...KGK....KDK...",
+					"...KGK....KDK...",
+					"...KGK....KDK...",
+					"..KKKKKKKKKKKK..",
+					"..KYYYYYYYYYOK..",
+					"..KYYYYKKYYYOK..",
+					"..KYYYYKKYYYOK..",
+					"..KYYYYKKYYYOK..",
+					"..KYYYYYYYYYOK..",
+					"..KOOOOOOOOOOK..",
+					"..KKKKKKKKKKKK..",
+					"................"
+				},
+				{	// VOUCHER
+					"................",
+					"................",
+					"................",
+					"KKKKKKKKKKKKKKKK",
+					"KPPPPPPKPPPPPPPK",
+					"KPPPPPPPPPYYYPPK",
+					".KPRRRRKPYKKKYPK",
+					".KPPPPPPPYKKYYPK",
+					".KPRRRPKPYKKKYPK",
+					".KPPPPPPPYKYYYPK",
+					"KPPRRRRKPPYYYPPK",
+					"KPPPPPPPPPPPPPPK",
+					"KKKKKKKKKKKKKKKK",
+					"................",
+					"................",
+					"................"
 				}
 			};
 
@@ -324,16 +399,16 @@ namespace n3ds
 
 		void Canvas::fill(const Recti& rect, uint32 color)
 		{
-			for (int y = std::max(rect.y, 0); y < std::min(rect.y + rect.height, HEIGHT); ++y)
+			for (int y = std::max(rect.y, mClip.y); y < std::min(rect.y + rect.height, mClip.y + mClip.height); ++y)
 			{
-				for (int x = std::max(rect.x, 0); x < std::min(rect.x + rect.width, WIDTH); ++x)
+				for (int x = std::max(rect.x, mClip.x); x < std::min(rect.x + rect.width, mClip.x + mClip.width); ++x)
 					mPixels[x + y * WIDTH] = color;
 			}
 		}
 
 		void Canvas::blend(int x, int y, uint32 color, int alpha)
 		{
-			if (alpha > 0 && x >= 0 && y >= 0 && x < WIDTH && y < HEIGHT)
+			if (alpha > 0 && x >= mClip.x && y >= mClip.y && x < mClip.x + mClip.width && y < mClip.y + mClip.height)
 				mPixels[x + y * WIDTH] = mix(mPixels[x + y * WIDTH], color, alpha + (alpha >> 7));
 		}
 
@@ -443,15 +518,15 @@ namespace n3ds
 			}
 		}
 
-		void Canvas::drawIcon(Icon icon, int x0, int y0, int strength)
+		void Canvas::drawIcon(Icon icon, int x0, int y0, int strength, int scale)
 		{
 			for (int y = 0; y < ICON_SIZE; ++y)
 			{
 				for (int x = 0; x < ICON_SIZE; ++x)
 				{
 					const uint32 color = getIconColor(ICONS[(int)icon][y][x]);
-					if (color != 0)
-						blend(x0 + x, y0 + y, color, std::min(strength, 255));
+					for (int k = 0; k < scale * scale && color != 0; ++k)
+						blend(x0 + x * scale + k % scale, y0 + y * scale + k / scale, color, std::min(strength, 255));
 				}
 			}
 		}

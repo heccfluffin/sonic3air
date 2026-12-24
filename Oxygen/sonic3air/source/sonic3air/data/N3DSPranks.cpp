@@ -18,10 +18,14 @@
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
 
+#include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
+#include "oxygen/rendering/parts/RenderParts.h"
+#include "oxygen/rendering/sprite/ComponentSprite.h"
+#include "oxygen/resources/SpriteCollection.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 
 
@@ -47,7 +51,9 @@ namespace n3ds
 				{ "TOPSY-TURVY",	"the world on its head, 5 seconds",		"turned your world on its head!",			360 },
 				{ "SEASICK",		"everything sways for a while",			"sends you out to sea!",					540 },
 				{ "SQUEAKY SHOES",	"each jump squeaks, 20 seconds",		"swapped your shoes. Try jumping!",			1200 },
-				{ "VISITOR",		"Robotnik drops by. Just to look",		"told Robotnik where you are!",				1080 }
+				{ "VISITOR",		"Robotnik drops by. Just to look",		"told Robotnik where you are!",				1080 },
+				{ "RAIN CLOUD",		"follows them, and only rains there",	"sent you a little cloud!",					1080 },
+				{ "FOOL'S GOLD",	"it rains rings! None are real",		"sends you a ring shower!",					660 }
 			};
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture
 
@@ -64,6 +70,27 @@ namespace n3ds
 			bool gWasInAir = false;
 			bool gPlaying = false;		// The act runs right now
 			robotnikraid::Visitor gVisitor;
+			std::string gFrom;
+
+			// The cloud and its rain, or the rings; in the level
+			struct Drop
+			{
+				float mX = 0.0f;
+				float mY = 0.0f;
+				float mSpeed = 0.0f;
+				int mAge = 0;
+				int mGone = 0;			// Frames since it hit something, 0 before that
+			};
+			std::vector<Drop> gDrops;
+			float gCloudX = 0.0f;
+			float gCloudY = 0.0f;
+			int gSoundWait = 0;
+			uint32 gRandom = 4711;
+			const int RAIN_FRAMES = 60;			// The cloud leaves in the last second
+			const int GOLD_FRAMES = 200;		// And no new rings in the last seconds
+
+			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, _NUM_PICTURES };
+			uint64 gKeys[_NUM_PICTURES] = {};
 
 			// Where the pie goes: around the middle, so there's always something to see
 			struct Splat { float mX, mY; int mStart; int mSize; float mSpeed; int mPicture; };
@@ -137,14 +164,204 @@ namespace n3ds
 				}
 			}
 
+			float roll()		// From 0 to 1
+			{
+				gRandom = gRandom * 1103515245u + 12345u;
+				return (float)((gRandom >> 8) & 0xffff) / 65536.0f;
+			}
+
+			void makePicture(int picture, Bitmap& bitmap)
+			{
+				if (picture == CLOUD)
+				{
+					// Round on top, flat below, and in a bad mood
+					bitmap.create(40, 24, 0);
+					static const float BLOBS[5][3] = { { 9.0f, 14.0f, 7.5f }, { 17.0f, 9.0f, 8.5f }, { 26.0f, 9.5f, 8.0f }, { 32.0f, 14.5f, 6.8f }, { 20.0f, 15.0f, 7.5f } };
+					for (int y = 0; y < 24; ++y)
+					{
+						for (int x = 0; x < 40; ++x)
+						{
+							float depth = -10.0f;
+							for (const float* blob : BLOBS)
+								depth = std::max(depth, blob[2] - std::sqrt(((float)x - blob[0]) * ((float)x - blob[0]) + ((float)y - blob[1]) * ((float)y - blob[1])));
+							depth = std::min(depth, 21.5f - (float)y);
+							if (depth < 0.0f)
+								continue;
+							const int light = 214 - y * 5;
+							bitmap.setPixel(x, y, (depth < 1.2f) ? 0xff402830 : (0xff000000 | (uint32)(std::min(light + 26, 255) << 16) | (uint32)(light << 8) | (uint32)(light - 8)));
+						}
+					}
+					static const char* const FACE[6] = { "K.........K", "KKK.....KKK", "..KW...WK..", "..KW...WK..", "...........", "...KKKKK..." };
+					for (int y = 0; y < 6; ++y)
+					{
+						for (int x = 0; x < 11; ++x)
+						{
+							if (FACE[y][x] != '.')
+								bitmap.setPixel(15 + x, 10 + y, (FACE[y][x] == 'K') ? 0xff301820 : 0xffffffff);
+						}
+					}
+				}
+				else if (picture == DROP)
+				{
+					bitmap.create(2, 6, 0);
+					for (int y = 0; y < 6; ++y)
+					{
+						for (int x = (y < 2) ? 1 : 0; x < 2; ++x)
+							bitmap.setPixel(x, y, (y < 2) ? 0xffffe0b0 : (x == 0) ? 0xfffff0d8 : 0xffff9848);
+					}
+				}
+				else if (picture == SPLASH)
+				{
+					bitmap.create(7, 4, 0);
+					static const int POINTS[6][2] = { { 0, 1 }, { 1, 2 }, { 3, 0 }, { 3, 3 }, { 5, 2 }, { 6, 1 } };
+					for (const int* point : POINTS)
+						bitmap.setPixel(point[0], point[1], 0xffffe8c8);
+				}
+				else if (picture >= RING_1 && picture <= RING_4)
+				{
+					// Turning; a bit too shiny to be true
+					static const float WIDTHS[4] = { 1.0f, 0.68f, 0.22f, 0.68f };
+					const float share = WIDTHS[picture - RING_1];
+					bitmap.create(16, 16, 0);
+					for (int y = 0; y < 16; ++y)
+					{
+						for (int x = 0; x < 16; ++x)
+						{
+							const float dx = ((float)x - 7.5f) / share;
+							const float dy = (float)y - 7.5f;
+							const float distance = std::sqrt(dx * dx + dy * dy);
+							if (distance > 7.8f || (distance < 3.8f && share > 0.3f))
+								continue;
+							const bool edge = (distance > 6.9f || distance < 4.6f);
+							bitmap.setPixel(x, y, edge ? 0xff0878c0 : (dx + dy < -4.0f) ? 0xffe0ffff : (dx + dy < 3.0f) ? 0xff30e0ff : 0xff18b0f0);
+						}
+					}
+				}
+				else
+				{
+					const int size = 9 - (picture - PUFF_1) * 2;		// A star that gets smaller
+					bitmap.create(size, size, 0);
+					const int middle = size / 2;
+					for (int k = 0; k < size; ++k)
+					{
+						bitmap.setPixel(middle, k, (k == middle) ? 0xffffffff : 0xffb0f0ff);
+						bitmap.setPixel(k, middle, (k == middle) ? 0xffffffff : 0xffb0f0ff);
+					}
+				}
+			}
+
+			void preparePictures()
+			{
+				if (gKeys[0] != 0 && SpriteCollection::instance().hasSprite(gKeys[0]))
+					return;
+				for (int k = 0; k < _NUM_PICTURES; ++k)
+				{
+					gKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_prank_%d", k));
+					SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(gKeys[k]);
+					ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+					makePicture(k, sprite.accessBitmap());
+					sprite.mOffset = Vec2i(-sprite.getBitmap().getWidth() / 2, -sprite.getBitmap().getHeight() / 2);
+					++item.mChangeCounter;
+				}
+			}
+
+			void updateRain(int left)
+			{
+				const float characterX = (float)emu().readMemory16(0xffffb010);
+				const float characterY = (float)emu().readMemory16(0xffffb014);
+				const float goalX = characterX + std::sin((float)gFrames * 0.05f) * 5.0f;
+				const float goalY = (left < RAIN_FRAMES) ? (characterY - 300.0f) : (characterY - 58.0f);
+				if (gFrames == 1 || std::fabs(gCloudX - goalX) > 420.0f || std::fabs(gCloudY - goalY) > 420.0f)
+				{
+					gCloudX = goalX + ((gFrames == 1) ? 260.0f : 0.0f);
+					gCloudY = goalY - 20.0f;
+				}
+				gCloudX += (goalX - gCloudX) * 0.10f;
+				gCloudY += (goalY - gCloudY) * ((left < RAIN_FRAMES) ? 0.03f : 0.14f);
+
+				if (gFrames > WARNING_FRAMES && left >= RAIN_FRAMES && gFrames % 3 == 0)
+				{
+					Drop drop;
+					drop.mX = gCloudX - 13.0f + roll() * 26.0f;
+					drop.mY = gCloudY + 11.0f;
+					drop.mSpeed = 2.5f;
+					gDrops.push_back(drop);
+				}
+				for (Drop& drop : gDrops)
+				{
+					if (drop.mGone > 0)
+					{
+						++drop.mGone;
+						continue;
+					}
+					drop.mSpeed = std::min(drop.mSpeed + 0.2f, 6.0f);
+					drop.mY += drop.mSpeed;
+					const bool onHead = (std::fabs(drop.mX - characterX) < 9.0f && drop.mY > characterY - 18.0f);
+					if (onHead || drop.mY > characterY + 17.0f)
+						drop.mGone = 1;
+				}
+				gDrops.erase(std::remove_if(gDrops.begin(), gDrops.end(), [](const Drop& drop) { return drop.mGone > 8; }), gDrops.end());
+			}
+
+			void updateGold(int left)
+			{
+				const float characterX = (float)emu().readMemory16(0xffffb010);
+				const float characterY = (float)emu().readMemory16(0xffffb014);
+				const float cameraX = (float)emu().readMemory16(0xffffee80);
+				const float cameraY = (float)emu().readMemory16(0xffffee84);
+				gSoundWait = std::max(gSoundWait - 1, 0);
+				if (gFrames > WARNING_FRAMES && left > GOLD_FRAMES && gFrames % 9 == 0)
+				{
+					Drop drop;
+					drop.mX = cameraX + 10.0f + roll() * (float)(VideoOut::instance().getScreenWidth() - 20);
+					drop.mY = cameraY - 10.0f;
+					drop.mSpeed = 1.2f + roll() * 0.9f;
+					drop.mAge = (int)(roll() * 32.0f);
+					gDrops.push_back(drop);
+				}
+				for (Drop& drop : gDrops)
+				{
+					++drop.mAge;
+					if (drop.mGone > 0)
+					{
+						++drop.mGone;
+						continue;
+					}
+					drop.mY += drop.mSpeed;
+					if (std::fabs(drop.mX - characterX) < 16.0f && std::fabs(drop.mY - characterY) < 24.0f)
+					{
+						drop.mGone = 1;
+						if (gSoundWait == 0)
+						{
+							gearsounds::play(Sound::SQUEAK);
+							gSoundWait = 24;
+						}
+					}
+				}
+				gDrops.erase(std::remove_if(gDrops.begin(), gDrops.end(), [cameraX, cameraY](const Drop& drop)
+				{
+					return drop.mGone > 15 || drop.mY > cameraY + 240.0f || std::fabs(drop.mX - cameraX - 200.0f) > 500.0f || drop.mY < cameraY - 400.0f;
+				}), gDrops.end());
+			}
+
+			void drawPicture(int picture, float x, float y, uint16 queue)
+			{
+				const Vec2i position(roundToInt(x) - (int)emu().readMemory16(0xffffee80), roundToInt(y) - (int)emu().readMemory16(0xffffee84));
+				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[picture], position, 0, 0, queue, Color::WHITE);
+			}
+
 			void start()
 			{
+				preparePictures();
+				gDrops.clear();
+				gSoundWait = 0;
 				const Waiting next = gWaiting.front();
 				gWaiting.erase(gWaiting.begin());
 				gCurrent = next.mPrank;
 				gFrames = 0;
 				gWasInAir = true;
 				gVisitor = robotnikraid::Visitor();
+				gFrom = next.mFrom;
 				gear::showNotice(next.mFrom, INFOS[gCurrent].mNotice);
 				gearsounds::play(Sound::PRANK);
 				RMX_LOG_INFO("Pranks: " << INFOS[gCurrent].mName << " from " << next.mFrom);
@@ -217,12 +434,22 @@ namespace n3ds
 
 			if (++gFrames >= INFOS[gCurrent].mFrames || bossFight)
 			{
+				if (gCurrent == friends::PRANK_GOLD && !bossFight)
+					gear::showNotice(gFrom, "Hehe! None of those were real.");
 				end();
 				return;
 			}
 			if (gCurrent == friends::PRANK_VISIT)
 			{
 				gVisitor.update((gFrames < INFOS[gCurrent].mFrames - 60) ? 0.8f : 0.0f);
+			}
+			else if (gCurrent == friends::PRANK_RAIN)
+			{
+				updateRain(INFOS[gCurrent].mFrames - gFrames);
+			}
+			else if (gCurrent == friends::PRANK_GOLD)
+			{
+				updateGold(INFOS[gCurrent].mFrames - gFrames);
 			}
 			else if (gCurrent == friends::PRANK_SQUEAK)
 			{
@@ -237,6 +464,19 @@ namespace n3ds
 		{
 			if (gPlaying && gCurrent == friends::PRANK_VISIT)
 				gVisitor.draw();
+			if (!gPlaying || gFrames == 0)
+				return;
+			if (gCurrent == friends::PRANK_RAIN)
+			{
+				for (const Drop& drop : gDrops)
+					drawPicture((drop.mGone > 0) ? SPLASH : DROP, drop.mX, drop.mY, 0x9e10);
+				drawPicture(CLOUD, gCloudX, gCloudY, 0x9e11);
+			}
+			else if (gCurrent == friends::PRANK_GOLD)
+			{
+				for (const Drop& drop : gDrops)
+					drawPicture((drop.mGone > 0) ? (PUFF_1 + std::min(drop.mGone / 6, 2)) : (RING_1 + (drop.mAge / 6) % 4), drop.mX, drop.mY, 0x9e10);
+			}
 		}
 
 		void render(Drawer& drawer, int width, int height, bool playing)

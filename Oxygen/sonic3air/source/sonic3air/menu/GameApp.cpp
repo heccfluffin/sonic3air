@@ -63,6 +63,7 @@
 	#include "sonic3air/data/N3DSLiveRace.h"
 	#include "sonic3air/data/N3DSPranks.h"
 	#include "oxygen/platform/3ds/N3DSPassersby.h"
+	#include "oxygen/platform/3ds/N3DSRingBank.h"
 	#include "oxygen/application/modding/ModManager.h"
 	#include "sonic3air/menu/GameMenuBase.h"
 	#include "oxygen/platform/3ds/N3DSQRCode.h"
@@ -763,6 +764,17 @@ void GameApp::updateFriends()
 	note.mMedalLevel = (uint16)n3ds::challenges::getLevel(n3ds::challenges::get().mXp);
 	note.mTeamPartner = n3ds::team::get().mPartnerId;
 	note.mHasMods = !ModManager::instance().getActiveMods().empty();
+	{
+		// For their Ring Bank. Not each ring on its own, a new note takes some work
+		static uint32 lastRings = 0;
+		static int lastTime = -10000;
+		if (frames > lastTime + 20 * 60)
+		{
+			lastTime = frames;
+			lastRings = (uint32)std::min<uint64>(n3ds::ringbank::getOwnRings(), 0xffffffff);
+		}
+		note.mRings = lastRings;
+	}
 	static uint8 lastCharacters = 0;		// Also for the menus
 	const bool inGame = (mCurrentState == State::INGAME || mCurrentState == State::INGAME_OPTIONS || mCurrentState == State::TIME_ATTACK_RESULTS) && !Game::instance().isInMainMenuMode();
 	if (inGame)
@@ -814,6 +826,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 		n3ds::gear::update(timeElapsed);
 		n3ds::liverace::update(timeElapsed);
 		n3ds::passersby::update(timeElapsed);
+		n3ds::ringbank::update(timeElapsed);
 	}
 	Simulation& simulation = Application::instance().getSimulation();
 	EmulatorInterface& emulatorInterface = EmulatorInterface::instance();

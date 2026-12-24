@@ -32,7 +32,8 @@ namespace n3ds
 			// 0 magic, 4 version, 5 kind, 8 ID; then 16 activity, 17 zone, 18 act, 19 characters, 20 medal level,
 			// 24 name (31 and a zero), 56 today's team partner, 64 position in the rhythm. Since b119 also: 72 flags (1: live, 2: mods),
 			// 74 messages (3 x 14: kind, value, 2 number, 6 whom to), 116 receipts (8 x 4). Since b120: more flags (4: races and pranks, 8: takes
-			// pranks), 148 the race sign (phase, act, 2 number, 6 whom to)
+			// pranks), 148 the race sign (phase, act, 2 number, 6 whom to).
+			// Since b121: 162 the rings collected
 			const uint8_t MAGIC[4] = { 'S', '3', 'N', 'B' };
 			const uint8_t VERSION = 1;
 			const uint8_t KIND_NOTE = 3;
@@ -98,6 +99,7 @@ namespace n3ds
 			data[149] = note.mRace.mAct;
 			put(&data[150], note.mRace.mNumber, 4);
 			put(&data[154], note.mRace.mTo, 8);
+			put(&data[162], note.mRings, 4);
 			return data;
 		}
 
@@ -149,7 +151,12 @@ namespace n3ds
 							note.mReceipts.push_back(number);
 					}
 				}
-				if (size >= NOTE_SIZE && (data[72] & 4) != 0)
+				if (size >= NOTE_SIZE)
+				{
+					note.mHasBank = true;
+					note.mRings = (uint32_t)read(&data[162], 4);
+				}
+				if (size >= B120_NOTE_SIZE && (data[72] & 4) != 0)
 				{
 					note.mCanRace = true;
 					note.mTakesPranks = (data[72] & 8) != 0;

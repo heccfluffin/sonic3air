@@ -37,10 +37,10 @@ namespace n3ds
 			uint32 mRace;
 			uint32 mLog;
 		};
-		static const int NUM_THEMES = 8;
+		static const int NUM_THEMES = 11;		// The last three are prizes of the Ring Bank
 		const Theme& getTheme(int index);
 
-		enum class Icon { FRIENDS, RACE, LOG, RINGS, SHIELD, PRANK, PRANK_BOX, PRANK_PIE, PRANK_FLIP, PRANK_WOBBLE, PRANK_SQUEAK, PRANK_VISIT, _NUM };
+		enum class Icon { FRIENDS, RACE, LOG, RINGS, SHIELD, PRANK, PRANK_BOX, PRANK_PIE, PRANK_FLIP, PRANK_WOBBLE, PRANK_SQUEAK, PRANK_VISIT, PRANK_RAIN, PRANK_GOLD, LOCK, VOUCHER, _NUM };
 
 		class Canvas
 		{
@@ -54,6 +54,8 @@ namespace n3ds
 
 		public:
 			void setPixels(uint32* pixels)  { mPixels = pixels; }
+			void setClip(const Recti& rect)  { mClip = rect; }		// For what is drawn with "fill", "blend" and everything that uses them
+			void resetClip()				 { mClip = Recti(0, 0, WIDTH, HEIGHT); }
 			void makeBackground(const Theme& theme);
 			void freeBackground();
 			void drawBackground(const Recti& rect);
@@ -65,7 +67,7 @@ namespace n3ds
 			void drawPanel(const Recti& rect, uint32 neon, int lit, int cut = 6, int corners = SLANTED);		// "lit" from 0 (just the frame) to 256 (bright)
 			void drawHexagon(float centerX, float centerY, float size, uint32 neon, int lit, bool glow);		// "size" from the center to a corner, on the left and the right
 			void drawPicture(const uint32* pixels, int size, int x, int y, int strength = 256);
-			void drawIcon(Icon icon, int x, int y, int strength = 256);
+			void drawIcon(Icon icon, int x, int y, int strength = 256, int scale = 1);
 			void drawText(Font& font, const Recti& rect, const std::string& text, int alignment, uint32 color);
 			void drawLabel(const Recti& rect, const std::string& text, uint32 color);		// Blocky capitals, right in the middle
 			void drawArrow(int centerX, int centerY, bool right, uint32 color);
@@ -74,6 +76,7 @@ namespace n3ds
 
 		private:
 			uint32* mPixels = nullptr;
+			Recti mClip = Recti(0, 0, WIDTH, HEIGHT);
 			std::vector<uint32> mBackground;
 			Bitmap mTextBitmap;
 		};

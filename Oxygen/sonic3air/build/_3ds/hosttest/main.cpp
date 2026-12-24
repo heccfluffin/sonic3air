@@ -16,6 +16,7 @@
 #include "oxygen/platform/3ds/N3DSModServer.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
 #include "oxygen/platform/3ds/N3DSPassersby.h"
+#include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
@@ -1846,6 +1847,90 @@ namespace
 		check(nullptr != person && person->mName == "Cream" && person->mMeetings == 1 && person->mRacesDrawn == 1, "the log is still there after a restart");
 	}
 
+	void ringBank()
+	{
+		using namespace n3ds::ringbank;
+		// The list of prizes: always more rings, and no theme or prank twice
+		bool rising = true;
+		for (uint32_t k = 1; k < 200; ++k)
+			rising = rising && getPrize(k).mRings > getPrize(k - 1).mRings;
+		check(rising, "each prize takes more rings than the one before");
+
+		Bank bank;
+		Prize prize;
+		uint64_t rings = 0, size = 0;
+		bank.getLevel(120, rings, size);
+		check(!bank.isFull(getPrize(0).mRings - 1) && !bank.take(getPrize(0).mRings - 1, prize) && rings == 120 && size == getPrize(0).mRings, "one ring short: nothing yet");
+		check(bank.take(getPrize(0).mRings, prize) && prize.mKind == getPrize(0).mKind && bank.isTaken(prize.mKind, prize.mValue) && !bank.isTaken(getPrize(2).mKind, getPrize(2).mValue) && !bank.take(getPrize(0).mRings, prize), "the first prize, once");
+		bank.getLevel(getPrize(0).mRings, rings, size);
+		check(rings == 0 && size == getPrize(1).mRings - getPrize(0).mRings, "then the tank is empty again");
+		bank.getLevel(1000000, rings, size);
+		check(rings == size, "it never has more in it than fits");
+		bank.getLevel(3, rings, size);
+		check(rings == 0, "with a journal that started over it's empty");
+		int prizes = 0;
+		while (bank.take(100000, prize))
+			++prizes;
+		check(prizes == 14 && !bank.isFull(100000), "a lot of rings at once: all the prizes, one after the other (" + std::to_string(prizes) + ")");
+
+		// Friends
+		Bank shared;
+		check(shared.onFriend(5, 30, 100) == 30 && shared.onFriend(6, 50000, 100) == Bank::FIRST_TIME && shared.getFromFriends() == 30 + Bank::FIRST_TIME, "someone new brings what they have, up to a limit");
+		check(shared.onFriend(5, 30, 100) == 0 && shared.onFriend(5, 45, 100) == 15 && shared.onFriend(0, 45, 100) == 0, "after that, only new ones count");
+		check(shared.onFriend(5, 10, 100) == 0 && shared.onFriend(5, 25, 100) == 15, "a friend who started over takes nothing away");
+		const uint32_t first = shared.onFriend(6, 51000, 100);
+		const uint32_t second = shared.onFriend(6, 90000, 100);
+		check(first == 1000 && first + second + Bank::FIRST_TIME == Bank::MAX_PER_DAY && shared.onFriend(6, 90100, 100) == 0 && shared.onFriend(6, 90200, 101) == 100, "there's a limit per day");
+		shared.take(5000, prize);
+
+		Bank copy;
+		copy.fromText(shared.toText());
+		check(copy.toText() == shared.toText() && copy.getNumTaken() == 1 && copy.getFromFriends() == shared.getFromFriends() && copy.onFriend(6, 90200, 101) == 0, "saved and loaded, it's the same");
+		copy.fromText("ringbank 1\ntaken=2\nnonsense\nfriends=77\n0000000000000005 1 2 3\n0000000000000005 9 9 9\nfriends=9");
+		check(copy.getNumTaken() == 2 && copy.getFromFriends() == 77 && copy.onFriend(5, 3, 2) == 2, "broken lines, doubles and a last line cut off are left out");
+		copy.fromText("something else\ntaken=5\n");
+		check(copy.getNumTaken() == 0, "another file isn't read at all");
+		for (uint64_t k = 1; k <= 500; ++k)
+		{
+			copy.onFriend(1000 + k, 10, 5);
+			copy.onFriend(7, 10 + k, 5);
+		}
+		check(copy.toText().size() < 16000 && copy.getFromFriends() == 500 * 10 + 510, "a lot of friends: the old ones go, regulars stay");
+
+		// The real one
+		n3ds::journal::addRings(480);
+		check(!isFull() && !hasTheme(8) && hasTheme(7) && !hasPrank(n3ds::friends::PRANK_RAIN) && hasPrank(n3ds::friends::PRANK_VISIT), "480 rings: nothing yet; what isn't a prize is there from the start");
+		check(onFriend(9, 20) == 20 && isFull() && take(prize) && hasTheme(8) && !isFull(), "and 20 of a friend: a new theme");
+		n3ds::journal::addRings(5500);
+		const uint32_t boxes = n3ds::journal::get().mBonusBoxes, vouchers = n3ds::journal::get().mVouchers;
+		take(prize);
+		take(prize);
+		take(prize);
+		check(n3ds::journal::get().mBonusBoxes == boxes + 1 && n3ds::journal::get().mVouchers == vouchers + 2 && hasPrank(n3ds::friends::PRANK_RAIN) && !hasPrank(n3ds::friends::PRANK_GOLD) && !take(prize), "a box, a prank and vouchers; the journal has them");
+		n3ds::filewriter::waitUntilDone();
+		copy.fromText(readFile("sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt"));
+		check(copy.getNumTaken() == 4 && copy.getFromFriends() == 20, "a prize gets saved right away");
+		onFriend(9, 25);
+		for (int k = 0; k < 30 * 60; ++k)
+			n3ds::ringbank::update(1.0f / 60.0f);
+		n3ds::filewriter::waitUntilDone();
+		copy.fromText(readFile("sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt"));
+		check(copy.getFromFriends() == 20, "a friend's rings can wait...");
+		n3ds::ringbank::save();
+		n3ds::filewriter::waitUntilDone();
+		copy.fromText(readFile("sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt"));
+		check(copy.getFromFriends() == 25, "... but not longer than until the exit");
+	}
+
+	void ringBankReload()
+	{
+		mkdir("sdmc:/3ds", 0777);
+		mkdir("sdmc:/3ds/sonic3air", 0777);
+		mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
+		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt") << "ringbank 1\ntaken=3\nfriends=1234\n0000000000000009 500 1 1\n";
+		check(n3ds::ringbank::get().getNumTaken() == 3 && n3ds::ringbank::get().getFromFriends() == 1234 && n3ds::ringbank::hasPrank(n3ds::friends::PRANK_RAIN) && n3ds::ringbank::onFriend(9, 510) == 10, "the Ring Bank is still there after a restart");
+	}
+
 	void friendsNearby()
 	{
 		using namespace n3ds::friends;
@@ -1937,6 +2022,10 @@ namespace
 			fullData = makeNote(full);
 			check(fullData.size() <= 200 && readNote(fullData.data(), fullData.size(), got) && got.mCanRace && got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::ACCEPT && got.mRace.mAct == 7 && got.mRace.mNumber == 0xcafe1234u && got.mRace.mTo == 0x8877665544332211ull, "an answer about a race gets through");
 			check(readNote(fullData.data(), B119_NOTE_SIZE, got) && got.mTakesMessages && got.mLive && !got.mCanRace && !got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "a note from b119 works, without races and pranks");
+			check(!got.mHasBank && readNote(fullData.data(), B120_NOTE_SIZE, got) && got.mCanRace && got.mTakesPranks && got.mRace.mAct == 7 && !got.mHasBank && got.mRings == 0, "a note from b120 still has them, without the Ring Bank");
+			full.mRings = 4000000001u;
+			fullData = makeNote(full);
+			check(fullData.size() <= 200 && readNote(fullData.data(), fullData.size(), got) && got.mHasBank && got.mRings == 4000000001u, "the rings of a friend get through");
 			fullData[148] = (uint8_t)n3ds::racetalk::Sign::Phase::HOST;		// Not for notes
 			check(readNote(fullData.data(), fullData.size(), got) && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "nobody can claim to be a race's network in a note");
 			fullData[74] = 9;						// A kind of a later build
@@ -2727,7 +2816,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())
