@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSPranks.h"
+#include "sonic3air/data/N3DSAmbush.h"
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSGiftDrop.h"
@@ -18,6 +19,8 @@
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
 
+#include "oxygen/application/Application.h"
+#include "sonic3air/audio/AudioOut.h"
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
@@ -26,7 +29,9 @@
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/sprite/ComponentSprite.h"
 #include "oxygen/resources/SpriteCollection.h"
+#include "oxygen/simulation/CodeExec.h"
 #include "oxygen/simulation/EmulatorInterface.h"
+#include "oxygen/simulation/Simulation.h"
 
 
 namespace n3ds
@@ -53,7 +58,8 @@ namespace n3ds
 				{ "SQUEAKY SHOES",	"each jump squeaks, 20 seconds",		"swapped your shoes. Try jumping!",			1200 },
 				{ "VISITOR",		"Robotnik drops by. Just to look",		"told Robotnik where you are!",				1080 },
 				{ "RAIN CLOUD",		"follows them, and only rains there",	"sent you a little cloud!",					1080 },
-				{ "FOOL'S GOLD",	"it rains rings! None are real",		"sends you a ring shower!",					660 }
+				{ "FOOL'S GOLD",	"it rains rings! None are real",		"sends you a ring shower!",					660 },
+				{ "SURPRISE TRIP",	"off to a special or bonus stage",		"booked you a surprise trip!",				900 }		// At most: usually he's gone much sooner
 			};
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture
 
@@ -367,6 +373,116 @@ namespace n3ds
 				RMX_LOG_INFO("Pranks: " << INFOS[gCurrent].mName << " from " << next.mFrom);
 			}
 
+			// ----- The surprise trip -----
+
+			// A bonus stage always sends the character back to the last star post. That one is moved here for the trip, and then put back
+			const uint32 CHECKPOINT_START = 0xfffffe2a;		// checkpoint.number and all that follows
+			const size_t CHECKPOINT_SIZE = 0x1d;
+			const uint32 CHECKPOINT_APPARENT = 0xffffff9a;
+			struct MovedCheckpoint
+			{
+				bool mActive = false;
+				uint8 mOriginal[CHECKPOINT_SIZE] = { 0 };
+				uint16 mOriginalApparent = 0;
+				uint32 mPlace = 0;				// Where it was moved to
+				uint16 mZoneAct = 0;
+			};
+			MovedCheckpoint gMoved;
+
+			void restoreCheckpoint()
+			{
+				if (!gMoved.mActive || emu().readMemory16(0xfffffe10) != gMoved.mZoneAct)
+					return;
+				gMoved.mActive = false;
+				// Still the same one? Not after starting another game, for example
+				if (emu().readMemory16(0xfffffe2c) != gMoved.mZoneAct || emu().readMemory32(0xfffffe2e) != gMoved.mPlace || emu().readMemory8(0xfffffe2b) != gMoved.mOriginal[0])
+					return;
+				for (size_t k = 0; k < CHECKPOINT_SIZE; ++k)
+					emu().writeMemory8(CHECKPOINT_START + (uint32)k, gMoved.mOriginal[k]);
+				emu().writeMemory16(CHECKPOINT_APPARENT, gMoved.mOriginalApparent);
+				RMX_LOG_INFO("Pranks: back from the trip, the star post is where it was");
+			}
+
+			void runForCharacter(const char* function)
+			{
+				uint32 registers[16];
+				for (size_t k = 0; k < 16; ++k)
+					registers[k] = emu().getRegister(k);
+				emu().getRegister(EmulatorInterface::Register::A0) = 0xffffb000;
+				Application::instance().getSimulation().getCodeExec().executeScriptFunction(function, false);
+				for (size_t k = 0; k < 16; ++k)
+					emu().getRegister(k) = registers[k];
+			}
+
+			// The clock starts a second earlier after coming back, and that goes wrong with zero seconds
+			void fixSeconds(uint32 address)
+			{
+				if (emu().readMemory8(address) == 0)
+					emu().writeMemory8(address, 1);
+			}
+
+			bool isGoodForTrip()
+			{
+				const uint16 zoneAct = emu().readMemory16(0xfffffe10);
+				return emu().readMemory8(0xffffb005) == 0x02 && emu().readMemory8(0xffffb02e) == 0 && (emu().readMemory8(0xffffb02a) & 0x0a) == 0 &&		// Standing on the ground, not on an object
+					   !fairplay::isInLoop() && !fairplay::isWaiting() && !ambush::isChasing() &&
+					   (zoneAct >> 8) <= 0x0a && emu().readMemory16(0xffffeeb2) == 0 &&							// Nothing that moves the level (level.special_scrolling)
+					   !(zoneAct == 0x0101 && emu().readMemory16(0xffffb010) < 0x1000);							// Nor the wall in Hydrocity 2
+			}
+
+			// False if there's nowhere to go
+			bool startTrip()
+			{
+				const uint16 zoneAct = emu().readMemory16(0xfffffe10);
+				const bool specialStage = (emu().readMemory8(0xffffffb0) < 7);			// global.chaos_emeralds: one is left to get
+				const bool bonusStage = (emu().readMemory8(0xfffffe2a) != 0);			// checkpoint.number: a star post to come back to
+				if (!specialStage && !bonusStage)
+					return false;
+
+				const uint32 dice = (uint32)(friends::getTime() / 3);
+				AudioOut::instance().playAudioDirect(0xaf, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+				runForCharacter("fn01bb7e");											// Objects come back later
+				const uint8 shields = emu().readMemory8(0xffffb02b) & 0x71;
+				if (specialStage && (!bonusStage || (dice % 5) < 3))
+				{
+					// As a giant ring does it (giantring.lemon), with its one-time star post right here
+					runForCharacter("fn02d1cc");
+					fixSeconds(0xfffffe54);
+					emu().writeMemory8(0xffffffbb, 0);			// global.sk_bluespheres: for a Chaos Emerald
+					emu().writeMemory8(0xfffffe48, 1);			// global.stage_type
+					emu().writeMemory8(0xffffff97, 1);			// global.in_extra_stage
+					emu().writeMemory8(0xfffff600, 0x34);		// global.game_mode
+					RMX_LOG_INFO("Pranks: off to a special stage");
+				}
+				else
+				{
+					// As the stars over a star post do it (checkpoint.lemon)
+					gMoved.mActive = true;
+					for (size_t k = 0; k < CHECKPOINT_SIZE; ++k)
+						gMoved.mOriginal[k] = emu().readMemory8(CHECKPOINT_START + (uint32)k);
+					gMoved.mOriginalApparent = emu().readMemory16(CHECKPOINT_APPARENT);
+					gMoved.mZoneAct = zoneAct;
+					runForCharacter("Checkpoint.SaveCurrentState");
+					fixSeconds(0xfffffe36);
+					const bool facingLeft = (emu().readMemory8(0xffffb02a) & 0x01) != 0;
+					emu().writeMemory16(0xfffffe2e, emu().readMemory16(0xffffb010));
+					emu().writeMemory16(0xfffffe30, (emu().readMemory16(0xffffb014) & 0x7fff) | (facingLeft ? 0x8000 : 0));
+					gMoved.mPlace = emu().readMemory32(0xfffffe2e);
+
+					const uint16 stage = 0x1300 + (uint16)((dice / 5) % 3) * 0x100;		// Gumball machine, glowing spheres, slot machine
+					emu().writeMemory8(0xfffffe48, 2);
+					emu().writeMemory16(0xfffffe10, stage);
+					emu().writeMemory16(0xffffee4e, stage);		// global.zone_act.apparent
+					emu().writeMemory8(0xfffffe2a, 0);
+					emu().writeMemory8(0xfffffe02, 1);			// level.restart
+					emu().writeMemory8(0xfffffe47, shields);
+					emu().writeMemory8(0xffffff96, shields);
+					emu().writeMemory8(0xffffff97, 1);
+					RMX_LOG_INFO("Pranks: off to bonus stage " << rmx::hexString(stage, 4));
+				}
+				return true;
+			}
+
 			void end()
 			{
 				gCurrent = -1;
@@ -406,7 +522,7 @@ namespace n3ds
 		void onControls(bool allowed)
 		{
 			gPlaying = false;
-			if (gWaiting.empty() && gCurrent < 0)
+			if (gWaiting.empty() && gCurrent < 0 && !gMoved.mActive)
 				return;
 
 			const bool inLevel = allowed && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0;		// global.level_started
@@ -420,10 +536,13 @@ namespace n3ds
 			if (emu().readMemory16(0xfffff63a) != 0)				// global.game.paused
 				return;
 			gPlaying = true;
+			restoreCheckpoint();
 
 			const bool bossFight = isBossFight();
 			if (gCurrent < 0)
 			{
+				if (gWaiting.empty())		// Only came here to put the star post back
+					return;
 				const bool free = (state == 0x02) && emu().readMemory8(0xffffb02e) == 0;
 				if (!free || fairplay::isInLoop() || fairplay::isWaiting() || bossFight || giftdrop::isWaiting())
 					gWait = std::max(gWait, 30);
@@ -436,6 +555,8 @@ namespace n3ds
 			{
 				if (gCurrent == friends::PRANK_GOLD && !bossFight)
 					gear::showNotice(gFrom, "Hehe! None of those were real.");
+				else if (gCurrent == friends::PRANK_WARP)
+					gear::showNotice(gFrom, "Trip canceled! Lucky you.");
 				end();
 				return;
 			}
@@ -450,6 +571,16 @@ namespace n3ds
 			else if (gCurrent == friends::PRANK_GOLD)
 			{
 				updateGold(INFOS[gCurrent].mFrames - gFrames);
+			}
+			else if (gCurrent == friends::PRANK_WARP)
+			{
+				if (gFrames >= WARNING_FRAMES + 40 && isGoodForTrip())
+				{
+					if (startTrip())
+						end();
+					else
+						gFrames = INFOS[gCurrent].mFrames;
+				}
 			}
 			else if (gCurrent == friends::PRANK_SQUEAK)
 			{

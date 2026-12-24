@@ -67,6 +67,7 @@ namespace n3ds
 			PRANK_VISIT,		// Robotnik comes to look at them
 			PRANK_RAIN,			// A little cloud that follows them. This one and the next are prizes of the Ring Bank
 			PRANK_GOLD,			// Rings that aren't real
+			PRANK_WARP,			// Off to a special or bonus stage
 			NUM_PRANKS
 		};
 
@@ -97,6 +98,7 @@ namespace n3ds
 			bool mHasMods = false;			// Their stage or character may be a different one
 			bool mCanRace = false;			// Builds before b120 can't, and don't know pranks
 			bool mTakesPranks = false;		// A setting
+			bool mTakesWarps = false;		// Builds before b124 don't know that prank
 			bool mHasBank = false;			// Builds before b121 don't have the Ring Bank and its pranks
 			uint32_t mRings = 0;			// All they ever collected, for the Ring Bank
 			racetalk::Sign mRace;			// An invitation to a race, or the answer to one
@@ -271,6 +273,8 @@ namespace n3ds
 		uint64_t getTime();			// The time "mLastSeen" is in
 		bool isOnAir();
 		bool isUnavailable();		// Wireless is off, or doesn't work
+		uint32_t startRadio(uint32_t sharedMemorySize);		// Like udsInit (and ended by udsExit), but never waits for a system module that isn't running
+		std::string getRadioReport();						// What the wireless did so far, in a few words
 		std::string getProblem();	// Why, for the player to read
 		bool isWirelessOff();		// Switched off in the HOME Menu (or with the switch)
 		std::string describeProblem(uint32_t result);	// The same for a failed call of the wireless service

@@ -40,7 +40,7 @@ namespace n3ds
 		static const int NUM_THEMES = 11;		// The last three are prizes of the Ring Bank
 		const Theme& getTheme(int index);
 
-		enum class Icon { FRIENDS, RACE, LOG, RINGS, SHIELD, PRANK, PRANK_BOX, PRANK_PIE, PRANK_FLIP, PRANK_WOBBLE, PRANK_SQUEAK, PRANK_VISIT, PRANK_RAIN, PRANK_GOLD, LOCK, VOUCHER, _NUM };
+		enum class Icon { FRIENDS, RACE, LOG, RINGS, SHIELD, PRANK, PRANK_BOX, PRANK_PIE, PRANK_FLIP, PRANK_WOBBLE, PRANK_SQUEAK, PRANK_VISIT, PRANK_RAIN, PRANK_GOLD, PRANK_WARP, LOCK, VOUCHER, _NUM };
 
 		class Canvas
 		{

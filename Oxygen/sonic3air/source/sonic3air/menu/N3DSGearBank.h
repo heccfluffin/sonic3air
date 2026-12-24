@@ -64,8 +64,9 @@ namespace n3ds
 			ringbank::Prize mPrize;
 			std::vector<Spark> mSparks;
 
-			static const int NUM_FACES = 4;		// Two while he talks, hurt, defeated
+			static const int NUM_FACES = 4;		// Two while he talks, two when he's mad
 			Bitmap mRobotnik[NUM_FACES];
+			Vec2i mOrigins[NUM_FACES];
 			int mPrepared = 0;
 			bool mHasRobotnik = true;
 		};

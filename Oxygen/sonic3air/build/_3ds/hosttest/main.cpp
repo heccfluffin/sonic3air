@@ -2068,12 +2068,13 @@ namespace
 			check(readNote(fullData.data(), OLD_NOTE_SIZE, got) && !got.mTakesMessages && got.mMessages.empty() && !got.mLive, "a note from b118 still works, without them");
 			full.mCanRace = true;
 			full.mTakesPranks = true;
+			full.mTakesWarps = true;
 			full.mRace.mPhase = n3ds::racetalk::Sign::Phase::ACCEPT;
 			full.mRace.mAct = 7;
 			full.mRace.mNumber = 0xcafe1234u;
 			full.mRace.mTo = 0x8877665544332211ull;
 			fullData = makeNote(full);
-			check(fullData.size() <= 200 && readNote(fullData.data(), fullData.size(), got) && got.mCanRace && got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::ACCEPT && got.mRace.mAct == 7 && got.mRace.mNumber == 0xcafe1234u && got.mRace.mTo == 0x8877665544332211ull, "an answer about a race gets through");
+			check(fullData.size() <= 200 && readNote(fullData.data(), fullData.size(), got) && got.mCanRace && got.mTakesPranks && got.mTakesWarps && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::ACCEPT && got.mRace.mAct == 7 && got.mRace.mNumber == 0xcafe1234u && got.mRace.mTo == 0x8877665544332211ull, "an answer about a race gets through");
 			check(readNote(fullData.data(), B119_NOTE_SIZE, got) && got.mTakesMessages && got.mLive && !got.mCanRace && !got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "a note from b119 works, without races and pranks");
 			check(!got.mHasBank && readNote(fullData.data(), B120_NOTE_SIZE, got) && got.mCanRace && got.mTakesPranks && got.mRace.mAct == 7 && !got.mHasBank && got.mRings == 0, "a note from b120 still has them, without the Ring Bank");
 			full.mRings = 4000000001u;

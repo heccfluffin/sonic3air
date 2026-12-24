@@ -425,7 +425,7 @@ namespace n3ds
 				static Recti getPowerRect(int index)		{ return Recti(76 + index * 56, 204, 54, 30); }
 				static Recti getRowRect(int row)			{ return Recti(LIST_RECT.x + 3, LIST_RECT.y + 1 + row * 29, LIST_RECT.width - 6, 29); }
 				static Recti getEmoteRect(int emote)		{ return Recti(6 + emote * 38, 170, 36, 28); }
-				static Recti getPrankRect(int prank)		{ return Recti(6 + prank * 57 / 2, 170, 27, 28); }
+				static Recti getPrankRect(int prank)		{ return Recti(6 + prank * 76 / 3, 170, 24, 28); }
 				static Recti getGiftRect(int gift)			{ return Recti(6 + gift * 76, 202, 74, 32); }
 				static Recti getCharacterRect(int index, int y)		{ return Recti(6 + index * 104, y, 100, 36); }
 				static Recti getRivalRect(int index)		{ return Recti(6 + index * 104, 124, 100, 44); }
@@ -725,7 +725,7 @@ namespace n3ds
 								refuse(other->mNote.mName + (other->mNote.mCanRace ? " doesn't want any pranks." : " needs a newer build for pranks."));
 								break;
 							}
-							if (nullptr != other && !other->mNote.mHasBank && index >= friends::PRANK_RAIN)
+							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps)))
 							{
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
@@ -1191,6 +1191,8 @@ namespace n3ds
 				{
 					const Visibility visibility = friends::getVisibility();
 					uint64 hash = rmx::getMurmur2_64(String(0, "%d %d %d", mPage, (int)visibility, (int)friends::isUnavailable() + (friends::isBlocked() ? 2 : 0) + (friends::isWirelessOff() ? 4 : 0)));
+					if (mFriends.empty())
+						hash = hash * 31 + rmx::getMurmur2_64(friends::getRadioReport());
 					for (const Friend& other : mFriends)
 					{
 						const friends::Note& note = other.mNote;
@@ -1216,10 +1218,10 @@ namespace n3ds
 						else if (noWireless)
 							lines = { "No wireless right now.", "The Friends page says", "why: 3DS menu, Friends." };
 						else
-							lines = { "Looking for friends...", "", "They need the Gear, too,", "or the Friends page." };
+							lines = { "Looking for friends...", "", "They need the Gear, too,", "or the Friends page.", "", friends::getRadioReport() };
 						const int top = LIST_RECT.y + (LIST_RECT.height - (int)lines.size() * 13) / 2;
 						for (size_t k = 0; k < lines.size(); ++k)
-							mDraw.drawText(global::mOxyfontSmall, Recti(LIST_RECT.x, top + (int)k * 13, LIST_RECT.width, 13), lines[k], 5, noWireless ? WARNING_COLOR : (k == 4) ? rgb(0xffe060) : rgb(0xd8e4ff));
+							mDraw.drawText(global::mOxyfontSmall, Recti(LIST_RECT.x, top + (int)k * 13, LIST_RECT.width, 13), lines[k], 5, noWireless ? WARNING_COLOR : (k == 5) ? rgb(0x8090b8) : (k == 4) ? rgb(0xffe060) : rgb(0xd8e4ff));
 						return;
 					}
 
@@ -1266,7 +1268,7 @@ namespace n3ds
 						{
 							const bool locked = !ringbank::hasPrank(k);
 							mDraw.drawPanel(rect, (mArmed == k) ? rgb(0xffd020) : locked ? rgb(0x707890) : rgb(0xf04838), pressed ? 256 : (mArmed == k) ? 150 : locked ? 20 : 50, 5);
-							mDraw.drawIcon(locked ? Icon::LOCK : (Icon)((int)Icon::PRANK_BOX + k), rect.x + 6, rect.y + (pressed ? 7 : 6), locked ? 190 : 256);
+							mDraw.drawIcon(locked ? Icon::LOCK : (Icon)((int)Icon::PRANK_BOX + k), rect.x + 4, rect.y + (pressed ? 7 : 6), locked ? 190 : 256);
 						}
 						else
 						{

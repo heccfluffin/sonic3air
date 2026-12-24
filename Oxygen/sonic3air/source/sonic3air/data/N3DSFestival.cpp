@@ -852,7 +852,9 @@ namespace n3ds
 				const float centerX = (float)(gWorld.mX - gWorld.mCameraX) + clamp((float)gWorld.mVelocityX * 30.0f / 256.0f, -90.0f, 90.0f);
 				const float targetX = clamp(centerX + (float)gSanta.mSide * 95.0f, 36.0f, (float)gWorld.mWidth - 36.0f);
 				gSanta.mX += clamp((targetX - gSanta.mX) * 0.05f, -4.0f, 4.0f);
-				gSanta.mY += clamp((52.0f + std::sin((float)gAnimation * 0.05f) * 8.0f - gSanta.mY) * 0.08f, -2.0f, 2.0f);
+				// Within reach of a jump. But when the character is high up on the screen, he makes room (quicker up than down)
+				const float height = clamp((float)(gWorld.mY - gWorld.mCameraY) - 50.0f, 26.0f, 52.0f);
+				gSanta.mY += clamp((height + std::sin((float)gAnimation * 0.05f) * 8.0f - gSanta.mY) * 0.08f, -4.0f, 2.0f);
 				if (--gSanta.mTimer <= 0)
 				{
 					// Three presents, and then some coal for the naughty hedgehog
@@ -875,8 +877,12 @@ namespace n3ds
 					gSanta.mLeaving = true;
 					for (int k = 0; k < 5; ++k)
 						dropPresent(false, (float)(k - 2) * 1.1f, randomFloat(-3.0f, -1.5f));
-					const int velocityY = (int16)emu().readMemory16(0xffffb01a);
-					emu().writeMemory16(0xffffb01a, (uint16)(int16)((dy > 0) ? -std::max(std::abs(velocityY), 0x400) : 0x200));
+					// A bounce from above. From below it goes right through him, so he never stops a jump
+					if (dy > 0)
+					{
+						const int velocityY = (int16)emu().readMemory16(0xffffb01a);
+						emu().writeMemory16(0xffffb01a, (uint16)(int16)-std::max(std::abs(velocityY), 0x400));
+					}
 				}
 			}
 
@@ -1116,8 +1122,11 @@ namespace n3ds
 				const bool facingRight = gSanta.mLeaving ? (gSanta.mSide > 0) : (gSanta.mX < (float)(gWorld.mX - gWorld.mCameraX));
 				const int x = roundToInt(gSanta.mX);
 				const int y = roundToInt(gSanta.mY);
-				robotnikraid::drawRobotnik((gSanta.mHurt > 0) ? 2 : ((gAnimation / 8) & 1), x, y, facingRight);
-				spriteManager.drawCustomSprite(gKeys[SANTA_HAT], Vec2i(x + (facingRight ? -2 : 2), y - 44), 0, facingRight ? 0x01 : 0x00, 0x9e13);
+				const bool hurt = (gSanta.mHurt > 0);
+				robotnikraid::drawRobotnik(hurt ? 2 : ((gAnimation / 8) & 1), x, y, facingRight);
+				// Down to his eyes. He leans forward, but not when he got hit: then he faces the screen, with his head further back
+				const int forward = hurt ? -2 : 4;
+				spriteManager.drawCustomSprite(gKeys[SANTA_HAT], Vec2i(x + (facingRight ? forward : -forward), y - 39), 0, facingRight ? 0x01 : 0x00, 0x9e13);
 			}
 		}
 

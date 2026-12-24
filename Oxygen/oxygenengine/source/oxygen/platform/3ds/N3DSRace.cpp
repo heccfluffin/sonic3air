@@ -358,7 +358,7 @@ namespace n3ds
 			void run()
 			{
 				const friends::WirelessHold hold;		// Only one can use it at a time
-				const Result result = udsInit(SHARED_MEMORY_SIZE, nullptr);
+				const Result result = (Result)friends::startRadio(SHARED_MEMORY_SIZE);
 				if (R_FAILED(result))
 				{
 					fail(friends::describeProblem((uint32_t)result));

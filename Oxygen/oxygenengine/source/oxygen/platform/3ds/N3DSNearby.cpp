@@ -326,7 +326,7 @@ namespace n3ds
 			void run()
 			{
 				const friends::WirelessHold hold;		// Only one can use it at a time
-				Result result = udsInit(SHARED_MEMORY_SIZE, nullptr);
+				Result result = (Result)friends::startRadio(SHARED_MEMORY_SIZE);
 				if (R_FAILED(result))
 				{
 					RMX_LOG_INFO("Nearby: udsInit failed with " << rmx::hexString(result, 8));

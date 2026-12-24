@@ -465,7 +465,11 @@ namespace n3ds
 						--gHiccup;
 					}
 					if (gHiccup == -1)
-						gHiccup = 100 + (int)random(160);
+					{
+						// Fewer of them on ice, where it takes a while to get going again
+						const bool icy = has(Modifier::ICE) || emulatorInterface.readMemory8(0xfffffe10) == 5;		// Ice Cap
+						gHiccup = icy ? (220 + (int)random(260)) : (100 + (int)random(160));
+					}
 				}
 			}
 

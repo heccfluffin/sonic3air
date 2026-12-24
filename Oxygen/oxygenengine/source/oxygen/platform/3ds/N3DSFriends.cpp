@@ -83,7 +83,7 @@ namespace n3ds
 			memcpy(&data[24], note.mName.data(), std::min<size_t>(note.mName.size(), 31));
 			put(&data[56], note.mTeamPartner, 8);
 			put(&data[64], note.mRhythm, 4);
-			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0) | (note.mCanRace ? 4 : 0) | (note.mTakesPranks ? 8 : 0);
+			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0) | (note.mCanRace ? 4 : 0) | (note.mTakesPranks ? 8 : 0) | (note.mTakesWarps ? 16 : 0);
 			for (size_t k = 0; k < std::min(note.mMessages.size(), MAX_MESSAGES); ++k)
 			{
 				const Message& message = note.mMessages[k];
@@ -160,6 +160,7 @@ namespace n3ds
 				{
 					note.mCanRace = true;
 					note.mTakesPranks = (data[72] & 8) != 0;
+					note.mTakesWarps = (data[72] & 16) != 0;
 					if (data[148] < (uint8_t)racetalk::Sign::Phase::HOST)
 					{
 						note.mRace.mPhase = (racetalk::Sign::Phase)data[148];
@@ -241,6 +242,7 @@ namespace n3ds
 					other.mNote.mTakesMessages = before.mTakesMessages;
 					other.mNote.mCanRace = before.mCanRace;
 					other.mNote.mTakesPranks = before.mTakesPranks;
+					other.mNote.mTakesWarps = before.mTakesWarps;
 				}
 				other.mLastSeen = now;
 				other.mNearbyTime = nearbyTime;
@@ -445,6 +447,10 @@ namespace n3ds
 			std::atomic<bool> gInternetOpen(true);		// Until the main thread says something else
 			std::atomic<uint32_t> gLastResult(0);		// Of what failed last
 			std::atomic<int> gHolds(0);
+			std::atomic<int> gNumCalls(0);				// For the report: how often this console told about itself, listened, and heard someone
+			std::atomic<int> gNumScans(0);
+			std::atomic<int> gNumHeard(0);
+			const uint32_t MODULE_NOT_RUNNING = 0xd8000bad;		// Not one of the system's own results
 			aptHookCookie gAptHookCookie;
 
 			struct Locked
@@ -479,13 +485,19 @@ namespace n3ds
 
 			inline bool shouldBeOnAir()  { return !gInternetOpen && isTimeForAir(); }
 
-			void scan(void* buffer, size_t bufferSize)
+			bool scan(void* buffer, size_t bufferSize)
 			{
 				udsNetworkScanInfo* networks = nullptr;
 				size_t totalNetworks = 0;
 				memset(buffer, 0, bufferSize);
-				if (R_FAILED(udsScanBeacons(buffer, bufferSize, &networks, &totalNetworks, WLAN_COMM_ID, 0, nullptr, false)))
-					return;
+				const Result result = udsScanBeacons(buffer, bufferSize, &networks, &totalNetworks, WLAN_COMM_ID, 0, nullptr, false);
+				if (R_FAILED(result))
+				{
+					RMX_LOG_INFO("Friends: listening failed with " << rmx::hexString(result, 8));
+					gLastResult = (uint32_t)result;
+					return false;
+				}
+				++gNumScans;
 				for (size_t k = 0; k < totalNetworks; ++k)
 				{
 					uint8_t data[NOTE_SIZE] = { 0 };
@@ -496,6 +508,7 @@ namespace n3ds
 					Locked lock;
 					if (note.mId == gMine.mId)
 						continue;
+					++gNumHeard;
 					gRhythm.onNote(gMine.mId, note, osGetTime());
 					gMailbox.onNote(gMine.mId, note, getTime());
 					if (note.mCanRace)
@@ -504,6 +517,7 @@ namespace n3ds
 						RMX_LOG_INFO("Friends: " << note.mName << " is nearby");
 				}
 				free(networks);
+				return true;
 			}
 
 			bool isAnyoneNearby()
@@ -529,6 +543,7 @@ namespace n3ds
 					gLastResult = (uint32_t)result;
 					return false;
 				}
+				++gNumCalls;
 				// For a random time, so two consoles don't keep telling and listening in step
 				random = random * 1103515245u + 12345u;
 				uint64_t until = getTime() + 1200 + ((random >> 8) % 1800);
@@ -579,23 +594,26 @@ namespace n3ds
 						gRadioOn = false;
 						continue;
 					}
-					const Result result = udsInit(SHARED_MEMORY_SIZE, nullptr);
+					const Result result = (Result)startRadio(SHARED_MEMORY_SIZE);
 					bool okay = R_SUCCEEDED(result);
 					if (okay)
 					{
 						int failures = 0;
 						while (shouldBeOnAir() && failures < 3)
 						{
-							scan(scanBuffer, scanBufferSize);
+							const bool heard = scan(scanBuffer, scanBufferSize);
 							if (!shouldBeOnAir())
 								break;
-							if (tell(random))
+							if (tell(random) && heard)
 								failures = 0;
 							else
 								++failures;
+							if (failures > 0)
+								svcSleepThread(200 * 1000 * 1000);
 						}
 						okay = (failures < 3);
 						udsExit();
+						RMX_LOG_INFO("Friends: " << getRadioReport());
 					}
 					else
 					{
@@ -733,6 +751,7 @@ namespace n3ds
 				gMine.mLive = (gVisibility == Visibility::LIVE);
 				gMine.mCanRace = true;
 				gMine.mTakesPranks = gWelcomePranks;
+				gMine.mTakesWarps = true;
 				gTalk.update(getTime());
 				gList.update(getTime());
 				gMailbox.update(getTime());
@@ -914,6 +933,29 @@ namespace n3ds
 			return gUnavailable || (gPageOpen && gBlocked);		// Nothing the player opened himself blocks it on that page: it's Ghost Sync or the like
 		}
 
+		uint32_t startRadio(uint32_t sharedMemorySize)
+		{
+			// Asking for a service nobody has registered (yet) waits until someone does, so maybe forever
+			for (const char* name : { "ndm:u", "nwm::UDS" })
+			{
+				bool registered = true;
+				if (R_SUCCEEDED(srvIsServiceRegistered(&registered, name)) && !registered)
+				{
+					RMX_LOG_INFO("Wireless: the system module for " << name << " isn't running");
+					return MODULE_NOT_RUNNING;
+				}
+			}
+			return (uint32_t)udsInit(sharedMemorySize, nullptr);
+		}
+
+		std::string getRadioReport()
+		{
+			std::string text = "Radio: " + std::to_string(gNumCalls) + " out, " + std::to_string(gNumScans) + " in, " + std::to_string(gNumHeard) + " heard";
+			if (gLastResult != 0)
+				text += ", " + rmx::hexString(gLastResult.load(), 8, "");
+			return text;
+		}
+
 		bool isWirelessOff()
 		{
 			return (OS_SharedConfig->network_state == 7);		// What the HOME Menu shows
@@ -925,6 +967,8 @@ namespace n3ds
 				return "Wireless communication is turned off. Turn it on in the HOME Menu: the settings icon at the top left.";
 			if (gInternetOpen)
 				return "The game is using the Internet, and a 3DS can't do both at once. Is Ghost Sync on? It's in the Options.";
+			if (result == MODULE_NOT_RUNNING)
+				return "The 3DS didn't start its wireless module for the game. Installing the newest .cia of it should fix that.";
 			return "Local wireless isn't working right now (error " + rmx::hexString(result, 8, "") + "). Is wireless communication turned on?";
 		}
 

@@ -291,6 +291,24 @@ namespace n3ds
 					".....KKKKKK.....",
 					"................"
 				},
+				{	// PRANK_WARP: a big ring with stars in it, and a blue sphere
+					"................",
+					".....KKKKKK.....",
+					"...KKYYYYYYKK...",
+					"..KYYWWYYYYYOK..",
+					"..KYWYKKKKYYOK..",
+					".KYWYKBBBBKYYOK.",
+					".KYYKBWWBBBKYOK.",
+					".KYYKBWBBBbKYOK.",
+					".KYYKBBBBBbKYOK.",
+					".KYYKBBBBbbKYOK.",
+					".KYYYKBbbbKYOOK.",
+					"..KYYYKKKKYOOK..",
+					"..KYYYYYYYOOOK..",
+					"...KKOOOOOOKK...",
+					".....KKKKKK.....",
+					"................"
+				},
 				{	// LOCK
 					"................",
 					".....KKKKKK.....",

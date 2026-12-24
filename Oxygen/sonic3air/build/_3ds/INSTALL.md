@@ -396,6 +396,9 @@ color themes.
     the Chaos Challenge; it waits until they're in an act). One gift every 3 minutes for each friend.
   - **Pranks:** the first tap on one tells what it does, the second sends it. One every 2 minutes for each friend. They never
     hurt anyone, and wait until bosses and loops are over. To not get any, set **Pranks** on the Friends tab to NO THANKS.
+    The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
+  - **Nobody shows up?** The last line of the list tells what the radio did: how often it told about you (out), listened (in) and heard
+    someone, and the last error, if there was one.
 - **Race:** choose one of 19 acts and who you play, then invite a friend. Once they say yes, both games start the act at the same
   time, and you see each other as a ghost. The first one through wins. A race ends the game you're in, so save first. There are no
   save states in it, and lives and time don't run out. Knuckles has his own way through some acts.

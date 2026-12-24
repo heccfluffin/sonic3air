@@ -251,7 +251,7 @@ namespace n3ds
 			void run()
 			{
 				const friends::WirelessHold hold;		// Only one can use it at a time
-				Result result = udsInit(0x3000, nullptr);
+				Result result = (Result)friends::startRadio(0x3000);
 				if (R_FAILED(result))
 				{
 					RMX_LOG_INFO("Postcard swap: udsInit failed with " << rmx::hexString(result, 8));

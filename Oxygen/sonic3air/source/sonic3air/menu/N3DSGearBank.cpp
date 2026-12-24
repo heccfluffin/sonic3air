@@ -25,10 +25,10 @@ namespace n3ds
 			using ArtLoad = romsprites::ArtLoad;
 			using RomSprite = romsprites::RomSprite;
 
-			// In the Egg Mobile, his head on top; as in the CHALLENGE tab
-			constexpr RomSprite robotnik(uint8 head)
+			// On foot, as he watches the Death Egg boss: two frames calm, two with his mustache flaring
+			constexpr RomSprite robotnik(uint8 frame)
 			{
-				return { { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x6b, 0 } }, 0x069e80, { { 0x06820c, 0x052e, 10, 0, 0, 0x280 }, { 0x06820c, 0x052e, head, 0, -28, 0x280 } } };
+				return { { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x76, 0 } }, 0x069e80, { { 0x06847c, 0x8466, frame, 0, 0, 0x200 } } };
 			}
 			const RomSprite ROBOTNIK[4] = { robotnik(0), robotnik(1), robotnik(2), robotnik(3) };
 
@@ -94,7 +94,7 @@ namespace n3ds
 		{
 			if (mPrepared >= NUM_FACES || !mHasRobotnik)
 				return false;
-			mHasRobotnik = romsprites::draw(ROBOTNIK[mPrepared], false, mRobotnik[mPrepared]);
+			mHasRobotnik = romsprites::draw(ROBOTNIK[mPrepared], false, mRobotnik[mPrepared], &mOrigins[mPrepared]);
 			if (!mHasRobotnik)
 				RMX_LOG_INFO("Ring Bank: Robotnik could not be drawn from the ROM");
 			++mPrepared;
@@ -294,35 +294,51 @@ namespace n3ds
 
 		void BankMachine::drawRobotnik(Canvas& canvas, const Recti& rect, uint32 neon)
 		{
-			// The hose from his Egg Mobile to the machine: he wants to be the first to have them
+			// He stands next to his machine, on a little podium so he looks taller. The hose keeps the rings coming
 			canvas.setClip(rect);
-			const float hover = std::sin((float)mTick * 0.19f) * 3.0f;
-			const float panic = (mShaking > 0) ? (((mTick & 1) != 0) ? 2.0f : -2.0f) : 0.0f;
-			const float centerX = (float)rect.x + (float)rect.width * 0.54f + panic;
-			const float bottom = (float)rect.y + 82.0f + hover;
-			const Vec2f start((float)rect.x - 2.0f, (float)(rect.y + rect.height - 16));
-			const Vec2f middle(centerX + 6.0f, (float)(rect.y + rect.height + 12));
-			const Vec2f end(centerX, bottom - 6.0f);
-			canvas.drawDisc(centerX, bottom - 32.0f, 40.0f, neon, 34);		// The lower half of it is nearly black
+			const float centerX = (float)rect.x + (float)rect.width * 0.54f;
+			const int bottom = rect.y + rect.height;
+			const int floorY = bottom - 28;
+			canvas.drawDisc(centerX, (float)(floorY - 30), 38.0f, neon, 34);		// His pants are nearly black
+			const Vec2f start((float)rect.x - 2.0f, (float)(bottom - 16));
+			const Vec2f middle((float)rect.x + 8.0f, (float)(bottom + 4));
+			const Vec2f end(centerX - 26.0f, (float)(bottom - 8));
 			for (int layer = 0; layer < 2; ++layer)
 			{
 				Vec2f last = start;
-				for (int k = 1; k <= 12; ++k)
+				for (int k = 1; k <= 8; ++k)
 				{
-					const float t = (float)k / 12.0f;
+					const float t = (float)k / 8.0f;
 					const Vec2f point = start * ((1.0f - t) * (1.0f - t)) + middle * (2.0f * t * (1.0f - t)) + end * (t * t);
 					canvas.drawLine(last, point, (layer == 0) ? 3.4f : 2.2f, (layer == 0) ? rgb(0x10121c) : (k & 1) ? rgb(0x687088) : rgb(0x9aa2b6));
 					last = point;
 				}
 			}
+			const auto drawStep = [&canvas, centerX](int width, int y, int height)
+			{
+				const int x = roundToInt(centerX) - width / 2;
+				canvas.fill(Recti(x - 1, y - 1, width + 2, height + 2), rgb(0x10121c));
+				canvas.fill(Recti(x, y, width, height), rgb(0x687088));
+				canvas.fill(Recti(x, y, width, 2), rgb(0xc4cad8));
+				canvas.fill(Recti(x, y + 2, width, 2), rgb(0x9aa2b6));
+			};
+			drawStep(66, bottom - 15, 13);
+			drawStep(48, floorY, 13);
+			for (int k = 0; k < 11; ++k)		// Warning stripes, as on his Egg Mobile
+			{
+				for (int y = 0; y < 5; ++y)
+					canvas.fill(Recti(roundToInt(centerX) - 30 + k * 6 - y, bottom - 9 + y, 3, 1), rgb(0xf0b818));
+			}
 
-			const bool upset = (mKicks > 0 || mShaking > 0);
-			const int face = mHasPrize ? 3 : upset ? 2 : ((mTick / 3) % 2);
+			// Calm, or mad: always lined up by the frames' origins, so his feet stay where they are
+			const bool upset = (mHasPrize || mKicks > 0 || mShaking > 0);
+			const int face = upset ? (2 + (mShaking > 0 ? mTick : mTick / 2) % 2) : ((mTick / 3) % 2);
 			if (mHasRobotnik && face < mPrepared && !mRobotnik[face].empty())
 			{
 				const Bitmap& bitmap = mRobotnik[face];
-				const int x0 = roundToInt(centerX) - bitmap.getWidth() / 2;
-				const int y0 = roundToInt(bottom) - bitmap.getHeight();
+				const int shaking = (mShaking > 0) ? (((mTick & 1) != 0) ? 1 : -1) : 0;
+				const int x0 = roundToInt(centerX) - mRobotnik[0].getWidth() / 2 + mOrigins[0].x - mOrigins[face].x + shaking;
+				const int y0 = floorY - mRobotnik[0].getHeight() + mOrigins[0].y - mOrigins[face].y;
 				for (int y = 0; y < bitmap.getHeight(); ++y)
 				{
 					for (int x = 0; x < bitmap.getWidth(); ++x)
