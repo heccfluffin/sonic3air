@@ -179,6 +179,8 @@ namespace n3ds
 				return (rename(tempPath.c_str(), path.c_str()) == 0);
 			}
 
+			volatile unsigned int gFinishedCount = 0;
+
 			void threadFunc(void*)
 			{
 				while (true)
@@ -234,6 +236,7 @@ namespace n3ds
 
 						LightLock_Lock(&gLock);
 						gFinished.push_back(std::move(job));
+						gFinishedCount = gFinishedCount + 1;
 						gWriting = false;
 						LightLock_Unlock(&gLock);
 					}
@@ -404,6 +407,11 @@ namespace n3ds
 			const bool busy = gWriting || !gQueue.empty();
 			LightLock_Unlock(&gLock);
 			return busy;
+		}
+
+		unsigned int getFinishedCount()
+		{
+			return gFinishedCount;
 		}
 
 		void hurry()

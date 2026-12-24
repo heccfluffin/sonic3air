@@ -153,6 +153,7 @@ void Application::deinitialize()
 	RMX_LOG_INFO("--- SHUTDOWN ---");
 
 #if defined(PLATFORM_3DS)
+	n3ds::exitguard::startLastResort();
 	n3ds::exitguard::step("game");
 	n3ds::exitguard::showExitMessage();
 	n3ds::friends::requestStop();			// It takes a moment, saving can go on meanwhile

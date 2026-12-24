@@ -409,6 +409,7 @@ void EngineMain::run()
 	//     must never end the process while a file is still being written
 	n3ds::exitguard::showExitMessage();
 	n3ds::friends::requestStop();
+	n3ds::exitguard::startLastResort();		// If it isn't running yet
 	n3ds::exitguard::step("saving settings");
 	saveEverything();
 	n3ds::filewriter::hurry();				// Written while the wireless gets switched off

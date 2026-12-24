@@ -11,12 +11,18 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSExitGuard.h"
+#include "oxygen/platform/3ds/N3DSFileWriter.h"
 
 #include <3ds.h>
 
 extern "C" void (*__system_retAddr)(void);		// From libctru: what it calls at the very end. "aptExit" sets it to what tells the system to go on
 
 #include <stdio.h>
+#include <string.h>
+
+#ifndef S3AIR_3DS_BUILD_ID
+	#define S3AIR_3DS_BUILD_ID "local"
+#endif
 
 
 namespace n3ds
@@ -29,6 +35,34 @@ namespace n3ds
 			Thread gWatchdogThread = nullptr;
 			unsigned int gTimeoutSeconds = 4;
 			uint64_t gStartTicks = 0;
+			bool gLeavingDirectly = false;
+
+			// With the build in it whose short way out hung. Another build may do better, it gets a new try
+			const char* const LONG_WAY_FILE = "sdmc:/3ds/sonic3air/savedata/3ds_exit_long_way.txt";
+
+			const unsigned int NO_PROGRESS_SECONDS = 120;
+			Thread gLastResortThread = nullptr;
+			volatile unsigned int gLastResortSeconds = NO_PROGRESS_SECONDS;		// Without any progress
+			volatile unsigned int gProgress = 0;
+
+			void lastResortFunc(void*)
+			{
+				unsigned int lastProgress = 0;
+				unsigned int quarters = 0;
+				while (quarters < gLastResortSeconds * 4)
+				{
+					svcSleepThread(250 * 1000 * 1000LL);
+					++quarters;
+					const unsigned int progress = gProgress + n3ds::filewriter::getFinishedCount();
+					if (progress != lastProgress)
+					{
+						lastProgress = progress;
+						quarters = 0;
+					}
+				}
+				// Nothing but this, as anything else may be what hangs. Files are safe: until a new one is complete, the old one stays
+				svcExitProcess();
+			}
 
 			void watchdogFunc(void*)
 			{
@@ -42,6 +76,15 @@ namespace n3ds
 					fprintf(file, "Exiting took longer than %u seconds, ended by the exit watchdog.\nHanging step: %s\n", gTimeoutSeconds, (const char*)gCurrentStep);
 					fclose(file);
 				}
+				if (gLeavingDirectly)
+				{
+					file = fopen(LONG_WAY_FILE, "w");
+					if (nullptr != file)
+					{
+						fputs(S3AIR_3DS_BUILD_ID, file);
+						fclose(file);
+					}
+				}
 				// Close the application properly towards the system first (like libctru's normal exit does), otherwise the
 				// system shows "An error has occurred, forcing the software to close" instead of just returning to the HOME Menu
 				leave();
@@ -54,12 +97,22 @@ namespace n3ds
 				return;
 
 			gTimeoutSeconds = seconds;
+			gLastResortSeconds = seconds + 3;		// In case the watchdog gets stuck, too
 			remove("sdmc:/3ds/sonic3air/savedata/exit_hang.txt");	// Only keep a note of the most recent exit
 			// Higher priority (lower value) than the main thread, so it gets to run even if the main thread is busy
 			s32 mainPriority = 0x30;
 			svcGetThreadPriority(&mainPriority, CUR_THREAD_HANDLE);
 			gWatchdogThread = threadCreate(watchdogFunc, nullptr, 0x4000, std::max(0x18, (int)mainPriority - 1), -2, true);
 			RMX_LOG_INFO("Exit: watchdog started (" << seconds << " s)");
+		}
+
+		void startLastResort()
+		{
+			if (nullptr != gLastResortThread)
+				return;
+			s32 mainPriority = 0x30;
+			svcGetThreadPriority(&mainPriority, CUR_THREAD_HANDLE);
+			gLastResortThread = threadCreate(lastResortFunc, nullptr, 0x1000, std::max(0x18, (int)mainPriority - 1), -2, true);
 		}
 
 		void showExitMessage()
@@ -93,7 +146,25 @@ namespace n3ds
 
 		bool canLeaveDirectly()
 		{
-			return (nullptr == __system_retAddr);
+			// Decided once per exit
+			static bool decided = false;
+			if (decided)
+				return gLeavingDirectly;
+			decided = true;
+
+			gLeavingDirectly = (nullptr == __system_retAddr);
+			FILE* file = gLeavingDirectly ? fopen(LONG_WAY_FILE, "r") : nullptr;
+			if (nullptr != file)
+			{
+				char build[64] = "";
+				if (nullptr != fgets(build, sizeof(build), file) && strcmp(build, S3AIR_3DS_BUILD_ID) == 0)
+				{
+					gLeavingDirectly = false;
+					RMX_LOG_INFO("Exit: the short way out hung before with this build, so this is the long one");
+				}
+				fclose(file);
+			}
+			return gLeavingDirectly;
 		}
 
 		void leave()
@@ -109,6 +180,7 @@ namespace n3ds
 		void step(const char* name)
 		{
 			gCurrentStep = name;
+			gProgress = gProgress + 1;
 			if (gStartTicks == 0)
 				gStartTicks = svcGetSystemTick();
 			RMX_LOG_INFO("Exit: " << (int)((svcGetSystemTick() - gStartTicks) * 1000 / SYSCLOCK_ARM11) << " ms: " << name);

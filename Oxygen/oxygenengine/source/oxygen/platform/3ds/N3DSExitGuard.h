@@ -19,6 +19,10 @@ namespace n3ds
 		// that hung to "savedata/exit_hang.txt" for debugging.
 		void start(unsigned int seconds);
 
+		// Call at the very beginning of the exit, before saving. If nothing at all gets done for two minutes (an SD card that doesn't
+		// answer any more), or if the watchdog above gets stuck itself, it ends the process the hard way, with no help from anything else.
+		void startLastResort();
+
 		// Records (and logs) the shutdown step that starts now
 		void step(const char* name);
 
@@ -27,7 +31,8 @@ namespace n3ds
 
 		// The short way out: tells the system that the program closes and ends the process, without taking the game apart first. The system
 		// frees all memory at once anyway. Files have to be written, and sound and graphics given back before that.
-		// Not possible if some old homebrew launcher waits for the program to return to it.
+		// Not possible if some old homebrew launcher waits for the program to return to it, and not done any more if it ever hung with this
+		// build: then the game takes the long way out, like it always did before.
 		bool canLeaveDirectly();
 		void leave();
 	}

@@ -47,6 +47,9 @@ namespace n3ds
 		// Whether any write or job is waiting or running
 		bool isBusy();
 
+		// Goes up with each finished write or background job: to see if there's still progress
+		unsigned int getFinishedCount();
+
 		// Small files wait a second for further changes, see the .cpp; this lets the ones queued now go right away
 		void hurry();
 
