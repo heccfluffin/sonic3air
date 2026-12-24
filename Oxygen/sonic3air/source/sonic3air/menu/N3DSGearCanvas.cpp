@@ -344,6 +344,114 @@ namespace n3ds
 					"................",
 					"................",
 					"................"
+				},
+				{	// UPGRADE_RADAR: a dish with waves
+					"................",
+					"..........B.B...",
+					".......B...B.B..",
+					"........B.B.B.B.",
+					"..KK.....B.B.B..",
+					".KGGK...K.B.B...",
+					".KWGGK.KYK......",
+					".KWGGGKKYK......",
+					".KGWGGGKK.......",
+					"..KGWGGGK.......",
+					"...KGGGGGK......",
+					"....KKGGGGK.....",
+					"....KDKKKKK.....",
+					"...KDDDK........",
+					"..KDDDDDK.......",
+					"..KKKKKKK......."
+				},
+				{	// UPGRADE_RADIO: with an antenna and a mustache for a speaker
+					"............KK..",
+					"...........KRRK.",
+					"..........KGKK..",
+					".........KGK....",
+					"..KKKKKKKKKKKKK.",
+					".KRRRRRRRRRRRRRK",
+					".KRKKKKKKKKKKKrK",
+					".KRKYYYYRYYYYKrK",
+					".KRKKKKKKKKKKKrK",
+					".KRROOKRRKOORRrK",
+					".KROOOOKKOOOORrK",
+					".KOOKOOOOOOKOOrK",
+					".KOKRRKOOKRRKOrK",
+					".KRRRRRKKRRRRRrK",
+					"..KKKKKKKKKKKKK.",
+					"................"
+				},
+				{	// UPGRADE_SAVINGS: a piggy bank with a ring going in
+					"......KKKK......",
+					".....KYYYYK.....",
+					".....KYKKYK.....",
+					".....KYKKYK.....",
+					"......KKKK...KK.",
+					"...KKKKKKKKKKSK.",
+					"..KSSSSKKSSSSSK.",
+					".KSWSSSSSSSKSSK.",
+					"KSWSSSSSSSSSSSSK",
+					"KSSSSSSSSSSSSKSK",
+					"KSSSSSSSSSSSSKSK",
+					"KSSSSSSSSSSSSSSK",
+					".KSSSSSSSSSSSKK.",
+					"..KSSKKKKKSSK...",
+					"..KSSK...KSSK...",
+					"..KKKK...KKKK..."
+				},
+				{	// UPGRADE_DISH: two of them
+					"................",
+					"................",
+					"..KK......KK....",
+					".KGGK..K.KGGK..K",
+					".KWGGKKYKKWGGKKY",
+					".KWGGGKK.KWGGGKK",
+					".KGWGGGK.KGWGGGK",
+					"..KGWGGGK.KGWGGG",
+					"...KKGGGK..KKGGG",
+					"....KKKK....KKKK",
+					"...KBK.....KBK..",
+					"...KBK.....KBK..",
+					"..KBBBK...KBBBK.",
+					"..KBBBKKKKKBBBK.",
+					"..KKKKKKKKKKKKK.",
+					"................"
+				},
+				{	// UPGRADE_LURE: a magnet
+					"..K..........K..",
+					".K.K...KK...K.K.",
+					"K...K.K..K.K...K",
+					"................",
+					"..KKKK....KKKK..",
+					"..KWWK....KWWK..",
+					"..KGGK....KGGK..",
+					"..KRRK....KRRK..",
+					"..KRRK....KRRK..",
+					"..KRRK....KRRK..",
+					"..KRWRK..KRRrK..",
+					"..KRWRRKKRRRrK..",
+					"...KRWWRRRRrK...",
+					"....KRRRRrrK....",
+					".....KKKKKK.....",
+					"................"
+				},
+				{	// UPGRADE_GOLD: a small badnik of gold, shining
+					"...W............",
+					"..WWW....KK.....",
+					"...W....KOOK....",
+					".....KKKKKKKK...",
+					"...KKYYYYYYOOKK.",
+					"..KYWWYYYYYYYOOK",
+					".KYWWYYYYYYYYYOK",
+					".KYWKKKYYYKKKYOK",
+					".KYYKWWKYKWWKYOK",
+					".KYYKWKKYKWKKYOK",
+					".KYYYKKYYYKKYYOK",
+					".KYYYYYYYYYYYOOK",
+					"..KOYYKKKKKYOOK.",
+					"W..KKOOOOOOOKK..",
+					"WW..KKKKKKKKK...",
+					"W..............."
 				}
 			};
 
@@ -578,6 +686,72 @@ namespace n3ds
 				const int half = right ? (4 - x) : (x + 4);
 				for (int y = -half * 3 / 4; y <= half * 3 / 4; ++y)
 					blend(centerX + x, centerY + y, color, 255);
+			}
+		}
+
+		void Canvas::drawBitmap(const Bitmap& bitmap, int x0, int y0, Look look, uint32 color)
+		{
+			const int width = bitmap.getWidth();
+			const int height = bitmap.getHeight();
+			const auto isSolid = [&](int x, int y)  { return x >= 0 && y >= 0 && x < width && y < height && (bitmap.getPixel(x, y) >> 24) != 0; };
+			for (int y = 0; y < height; ++y)
+			{
+				for (int x = 0; x < width; ++x)
+				{
+					uint32 pixel = bitmap.getPixel(x, y);
+					const int alpha = (int)(pixel >> 24);
+					if (alpha == 0)
+						continue;
+					if (look == Look::GOLD)
+					{
+						const int light = std::min((int)((pixel & 0xff) * 5 + (pixel >> 8 & 0xff) * 8 + (pixel >> 16 & 0xff) * 3) / 16 + 12, 255);
+						pixel = (light < 128) ? mix(rgb(0x301800), rgb(0xe89810), light * 2) : mix(rgb(0xe89810), rgb(0xfffce0), (light - 128) * 2);
+					}
+					else if (look == Look::SILHOUETTE)
+					{
+						const bool edge = !isSolid(x - 1, y) || !isSolid(x + 1, y) || !isSolid(x, y - 1) || !isSolid(x, y + 1);
+						pixel = edge ? mix(rgb(0x000000), color, 130) : mix(rgb(0x000000), color, 40);
+					}
+					blend(x0 + x, y0 + y, pixel, alpha);
+				}
+			}
+		}
+
+		void Canvas::drawDigits(int right, int y0, const std::string& text, uint32 color, bool ghosts)
+		{
+			// Which of the segments are on: top, upper left, upper right, middle, lower left, lower right, bottom
+			static const uint8 SEGMENTS[10] = { 0x77, 0x24, 0x5d, 0x6d, 0x2e, 0x6b, 0x7b, 0x25, 0x7f, 0x6f };
+			static const Recti BARS[7] = { Recti(1, 0, 4, 1), Recti(0, 1, 1, 4), Recti(5, 1, 1, 4), Recti(1, 5, 4, 1), Recti(0, 6, 1, 4), Recti(5, 6, 1, 4), Recti(1, 10, 4, 1) };
+			const uint32 off = mix(rgb(0x000000), color, 40);
+			int x = right;
+			for (int k = (int)text.length() - 1; k >= 0; --k)
+			{
+				if (text[k] == ',')
+				{
+					x -= 3;
+					fill(Recti(x, y0 + 10, 1, 1), color);
+					fill(Recti(x, y0 + 11, 1, 1), color);
+					continue;
+				}
+				x -= 8;
+				const int digit = (text[k] >= '0' && text[k] <= '9') ? (text[k] - '0') : -1;
+				for (int bar = 0; bar < 7; ++bar)
+				{
+					const bool on = (digit >= 0) && ((SEGMENTS[digit] >> bar) & 1);
+					if (!on && !ghosts)
+						continue;
+					const Recti& rect = BARS[bar];
+					fill(Recti(x + rect.x, y0 + rect.y, rect.width, rect.height), on ? color : off);
+					if (on)		// A bit of glow
+					{
+						const bool flat = (rect.width > 1);
+						for (int side = -1; side <= 1; side += 2)
+						{
+							for (int i = 0; i < 4; ++i)
+								blend(x + rect.x + (flat ? i : side), y0 + rect.y + (flat ? side : i), color, 60);
+						}
+					}
+				}
 			}
 		}
 	}

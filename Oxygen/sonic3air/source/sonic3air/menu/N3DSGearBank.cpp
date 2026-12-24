@@ -71,8 +71,11 @@ namespace n3ds
 		}
 
 
-		void BankMachine::open()
+		void BankMachine::open(uint32 neon)
 		{
+			makeRoom(neon);
+			mLine = chooseLine();
+			mSpoken = 0;
 			mLevel = 0.0f;
 			mKicks = 0;
 			mShaking = 0;
@@ -88,6 +91,7 @@ namespace n3ds
 			mPrepared = 0;
 			mHasRobotnik = true;
 			mSparks = std::vector<Spark>();
+			mRoom = std::vector<uint32>();
 		}
 
 		bool BankMachine::prepare()
@@ -114,6 +118,13 @@ namespace n3ds
 		void BankMachine::step()
 		{
 			++mTick;
+			const std::string line = chooseLine();
+			if (line != mLine)
+			{
+				mLine = line;
+				mSpoken = 0;
+			}
+			mSpoken = std::min(mSpoken + 2, mLine.length());
 			mShaking = std::max(mShaking - 1, 0);
 			mSinceBurst = std::min(mSinceBurst + 1, 1000);
 			const float goal = getGoal();
@@ -158,7 +169,7 @@ namespace n3ds
 			mHasPrize = false;
 		}
 
-		std::string BankMachine::getLine() const
+		std::string BankMachine::chooseLine() const
 		{
 			if (mHasPrize)
 			{
@@ -190,6 +201,88 @@ namespace n3ds
 			return (uint64)(mLevel * 8.0f) * 1000 + (uint64)mKicks * 10 + ((ringbank::isFull() && !mHasPrize) ? (uint64)((mTick / 5) % 2 + 1) : 0) + (moving ? (uint64)(mTick % 1000) * 1000000 : 0);
 		}
 
+		void BankMachine::makeRoom(uint32 neon)
+		{
+			// The vault: steel plates, the big round door right behind Robotnik, two spotlights, and a striped floor
+			const int width = Canvas::WIDTH;
+			mRoom.assign(width * ROOM_HEIGHT, 0);
+			const uint32 outline = rgb(0x0a0c14);
+			const int floorY = ROOM_HEIGHT - 17;
+			const float doorX = 147.0f;
+			const float doorY = 72.0f;
+			for (int y = 0; y < ROOM_HEIGHT; ++y)
+			{
+				for (int x = 0; x < width; ++x)
+				{
+					uint32 color;
+					if (y < floorY)
+					{
+						// Plates of 40 x 34 pixels, with an edge of light at the top left and a rivet in each corner
+						const int row = y / 34;
+						const int px = (x + (row & 1) * 20) % 40;
+						const int py = y % 34;
+						color = mix(rgb(0x2c3346), rgb(0x141824), py * 200 / 34);
+						if (px == 0 || py == 0)
+							color = outline;
+						else if (px == 1 || py == 1)
+							color = rgb(0x4a5570);
+						else if ((px == 4 || px == 5 || px == 35 || px == 36) && (py == 4 || py == 5 || py == 29 || py == 30))
+							color = (px == 4 || px == 35) && (py == 4 || py == 29) ? rgb(0x8490b0) : rgb(0x0e111a);
+						// Two cones of light from the ceiling
+						for (const float lampX : { 53.0f, doorX })
+						{
+							const float off = std::fabs((float)x - lampX) / (12.0f + (float)y * 0.42f);
+							if (off < 1.0f)
+								color = mix(color, neon, (int)((1.0f - off * off) * (70.0f - (float)y * 0.25f)));
+						}
+					}
+					else
+					{
+						const int depth = y - floorY;
+						const bool stripe = ((x + depth) / 8) % 2 == 0;
+						color = (depth == 0) ? rgb(0x8890a4) : (depth == 1) ? outline : (depth < 7) ? (stripe ? rgb(0xe0a818) : rgb(0x18181c)) : (depth == 7) ? outline : mix(rgb(0x3a4256), rgb(0x10131c), (depth - 8) * 28);
+					}
+
+					// The door, with a thick frame and bolts all around
+					const float dx = (float)x + 0.5f - doorX;
+					const float dy = (float)y + 0.5f - doorY;
+					const float distance = std::sqrt(dx * dx + dy * dy);
+					if (distance < 47.0f && y < floorY)
+					{
+						const float light = saturate(0.55f - (dx + dy) / 130.0f);
+						const uint32 steel = mix(rgb(0x434c64), rgb(0xc8d0e0), (int)(light * 256.0f));
+						const uint32 dark = mix(rgb(0x1c2130), rgb(0x68728c), (int)(light * 256.0f));
+						if (distance > 45.6f || (distance > 38.0f && distance < 39.6f) || (distance > 24.0f && distance < 25.2f))
+							color = outline;
+						else if (distance > 39.0f)
+						{
+							const float steps = (std::atan2(dy, dx) + 3.1415927f) / 6.2831853f * 16.0f;
+							const float off = (steps - std::floor(steps) - 0.5f) * 6.2831853f / 16.0f * 42.6f;
+							const float bolt = std::sqrt(off * off + (distance - 42.6f) * (distance - 42.6f));
+							color = (bolt < 1.6f) ? mix(neon, rgb(0xffffff), 70) : (bolt < 2.6f) ? outline : steel;
+						}
+						else if (distance > 25.0f)
+							color = mix(dark, steel, (std::sin(distance * 2.1f) > 0.0f) ? 70 : 30);
+						else
+							color = mix(dark, steel, 130);
+					}
+					if (y % 2 == 1)
+						color = mix(color, rgb(0x000000), 28);
+					mRoom[x + y * width] = color;
+				}
+			}
+		}
+
+		void BankMachine::drawRoom(Canvas& canvas, const Recti& rect) const
+		{
+			if (mRoom.empty())
+				return;
+			const int top = std::max(rect.y, ROOM_Y + 0);
+			const int bottom = std::min(rect.y + rect.height, ROOM_Y + ROOM_HEIGHT);
+			for (int y = top; y < bottom; ++y)
+				memcpy(&canvas.access(rect.x, y), &mRoom[rect.x + (y - ROOM_Y) * Canvas::WIDTH], (size_t)rect.width * 4);
+		}
+
 		void BankMachine::drawTank(Canvas& canvas, const Recti& rect, uint32 neon)
 		{
 			const int shake = (mShaking == 0) ? 0 : ((mTick & 1) ? 1 : -1) * std::min(1 + mShaking / 3, 3);
@@ -200,11 +293,21 @@ namespace n3ds
 			const uint32 dark = rgb(0x3a4052);
 			const uint32 outline = rgb(0x10121c);
 
+			// Where the pipe comes in, behind the lid
+			const int middleX = rect.x + rect.width / 2;
+			canvas.fill(Recti(middleX - 8, rect.y, rect.width / 2 + 8, 13), outline);
+			canvas.fill(Recti(middleX - 7, rect.y + 1, rect.width / 2 + 7, 11), metal);
+			canvas.fill(Recti(middleX - 7, rect.y + 2, rect.width / 2 + 7, 2), light);
+			canvas.fill(Recti(middleX - 7, rect.y + 9, rect.width / 2 + 7, 3), dark);
+			canvas.fill(Recti(middleX - 8, rect.y + 12, 16, 12), outline);
+			canvas.fill(Recti(middleX - 7, rect.y + 11, 14, 12), metal);
+			canvas.fill(Recti(middleX - 7, rect.y + 11, 3, 12), light);
+
 			// The glass, in the middle of a base and a lid
 			const Recti glass(rect.x + 5 + shake, rect.y + 26, rect.width - 10, rect.height - 50);
 			canvas.fill(glass, outline);
 			for (int y = 1; y < glass.height - 1; ++y)
-				canvas.fill(Recti(glass.x + 1, glass.y + y, glass.width - 2, 1), mix(mix(rgb(0x04080e), neon, 40), rgb(0x000000), (y & 1) ? 60 : 0));
+				canvas.fill(Recti(glass.x + 1, glass.y + y, glass.width - 2, 1), mix(mix(rgb(0x04080e), neon, 30 + y * 60 / glass.height), rgb(0x000000), (y & 1) ? 60 : 0));
 
 			const Recti inside(glass.x + 1, glass.y + 1, glass.width - 2, glass.height - 2);
 			const float stepX = (float)(inside.width - 12) / (float)(COLUMNS - 1);
@@ -294,25 +397,46 @@ namespace n3ds
 
 		void BankMachine::drawRobotnik(Canvas& canvas, const Recti& rect, uint32 neon)
 		{
-			// He stands next to his machine, on a little podium so he looks taller. The hose keeps the rings coming
+			// He stands in front of his vault, on a little podium so he looks taller
 			canvas.setClip(rect);
 			const float centerX = (float)rect.x + (float)rect.width * 0.54f;
 			const int bottom = rect.y + rect.height;
 			const int floorY = bottom - 28;
-			canvas.drawDisc(centerX, (float)(floorY - 30), 38.0f, neon, 34);		// His pants are nearly black
-			const Vec2f start((float)rect.x - 2.0f, (float)(bottom - 16));
-			const Vec2f middle((float)rect.x + 8.0f, (float)(bottom + 4));
-			const Vec2f end(centerX - 26.0f, (float)(bottom - 8));
+
+			// The door's wheel turns back and forth, as if he couldn't stop checking that it's locked
+			const Vec2f hub(147.5f, (float)(ROOM_Y + 72));
+			const float turn = std::sin((float)mTick * 0.035f) * 3.2f;
 			for (int layer = 0; layer < 2; ++layer)
 			{
-				Vec2f last = start;
-				for (int k = 1; k <= 8; ++k)
+				for (int k = 0; k < 5; ++k)
 				{
-					const float t = (float)k / 8.0f;
-					const Vec2f point = start * ((1.0f - t) * (1.0f - t)) + middle * (2.0f * t * (1.0f - t)) + end * (t * t);
-					canvas.drawLine(last, point, (layer == 0) ? 3.4f : 2.2f, (layer == 0) ? rgb(0x10121c) : (k & 1) ? rgb(0x687088) : rgb(0x9aa2b6));
-					last = point;
+					const float angle = turn + (float)k * 6.2831853f / 5.0f;
+					const Vec2f tip(hub.x + std::cos(angle) * 30.0f, hub.y + std::sin(angle) * 30.0f);
+					canvas.drawLine(hub, tip, (layer == 0) ? 2.9f : 1.7f, (layer == 0) ? rgb(0x0a0c14) : rgb(0xb88820));
+					canvas.drawDisc(tip.x, tip.y, (layer == 0) ? 4.6f : 3.4f, (layer == 0) ? rgb(0x0a0c14) : rgb(0xffd860));
 				}
+			}
+			canvas.drawDisc(centerX, (float)(floorY - 30), 34.0f, neon, 50);		// His pants are nearly black
+
+			// The pipe along the ceiling brings the rings to the tank, as long as there's some room left in it
+			const Recti pipe(rect.x, rect.y, rect.width, 13);
+			canvas.fill(pipe, rgb(0x0a0c14));
+			canvas.fill(Recti(pipe.x, pipe.y + 1, pipe.width, pipe.height - 2), mix(rgb(0x04080e), neon, 50));
+			const bool flowing = !ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS;
+			if (flowing)
+			{
+				for (int k = 0; k < 4; ++k)
+				{
+					const int x = pipe.x + pipe.width - ((mTick * 2 + k * 27) % 108);
+					drawSmallRing(canvas, x, pipe.y + 1, Recti(pipe.x, pipe.y + 1, pipe.width, pipe.height - 2));
+				}
+			}
+			canvas.fill(Recti(pipe.x, pipe.y + 2, pipe.width, 1), mix(rgb(0x000000), rgb(0xffffff), 120));
+			for (int x = pipe.x + 6; x < pipe.x + pipe.width; x += 30)
+			{
+				canvas.fill(Recti(x, pipe.y - 1, 6, pipe.height + 2), rgb(0x0a0c14));
+				canvas.fill(Recti(x + 1, pipe.y, 4, pipe.height), rgb(0x8890a4));
+				canvas.fill(Recti(x + 1, pipe.y, 1, pipe.height), rgb(0xd0d8e8));
 			}
 			const auto drawStep = [&canvas, centerX](int width, int y, int height)
 			{
@@ -332,7 +456,8 @@ namespace n3ds
 
 			// Calm, or mad: always lined up by the frames' origins, so his feet stay where they are
 			const bool upset = (mHasPrize || mKicks > 0 || mShaking > 0);
-			const int face = upset ? (2 + (mShaking > 0 ? mTick : mTick / 2) % 2) : ((mTick / 3) % 2);
+			const bool speaking = (mSpoken < mLine.length());		// He only moves his mouth while there's something to say
+			const int face = upset ? (2 + (mShaking > 0 ? mTick : mTick / 2) % 2) : speaking ? ((mTick / 3) % 2) : 0;
 			if (mHasRobotnik && face < mPrepared && !mRobotnik[face].empty())
 			{
 				const Bitmap& bitmap = mRobotnik[face];
@@ -348,6 +473,41 @@ namespace n3ds
 					}
 				}
 			}
+			canvas.resetClip();
+		}
+
+		void BankMachine::drawCase(Canvas& canvas, const Recti& rect, const Prize& prize, uint32 neon)
+		{
+			// Rays turn slowly behind the prize, which floats a bit
+			const float centerX = (float)rect.x + (float)rect.width * 0.5f;
+			const float centerY = (float)rect.y + (float)rect.height * 0.5f;
+			const float turn = (float)mTick * (mHasPrize ? 0.05f : 0.015f);
+			const uint32 dark = mix(rgb(0x04060c), neon, 26);
+			const int glow = mHasPrize ? 190 : 100;
+			for (int y = 0; y < rect.height; ++y)
+			{
+				for (int x = 0; x < rect.width; ++x)
+				{
+					const float dx = (float)(rect.x + x) - centerX;
+					const float dy = (float)(rect.y + y) - centerY;
+					const float steps = (std::atan2(dy, dx) + turn) / 6.2831853f * 10.0f;
+					const float ray = steps - std::floor(steps);
+					const float distance = (dx * dx + dy * dy * 2.0f) / 2600.0f;
+					canvas.access(rect.x + x, rect.y + y) = mix(dark, neon, (int)(saturate(1.0f - distance) * (float)glow * ((ray < 0.5f) ? 1.0f : 0.45f)));
+				}
+			}
+			canvas.setClip(rect);
+			drawPicture(canvas, prize, (int)centerX, (int)centerY + roundToInt(std::sin((float)mTick * 0.13f) * 2.0f));
+			for (int k = 0; k < 9; ++k)		// The shine of the glass wanders over it now and then
+			{
+				const int x = rect.x + (mTick * 5) % 400 + k;
+				canvas.drawLine(Vec2f((float)(x + 10), (float)rect.y), Vec2f((float)(x - 10), (float)(rect.y + rect.height)), 0.5f, rgb(0xffffff), 34);
+			}
+			const uint32 frame = mix(neon, rgb(0xffffff), 60);
+			canvas.fill(Recti(rect.x, rect.y, rect.width, 1), frame);
+			canvas.fill(Recti(rect.x, rect.y + rect.height - 1, rect.width, 1), frame);
+			canvas.fill(Recti(rect.x, rect.y, 1, rect.height), frame);
+			canvas.fill(Recti(rect.x + rect.width - 1, rect.y, 1, rect.height), frame);
 			canvas.resetClip();
 		}
 

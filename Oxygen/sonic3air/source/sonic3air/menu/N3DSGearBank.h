@@ -1,6 +1,6 @@
 /*
 *	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
-*	Nintendo 3DS port: the page of the Ring Bank in the Sonic Gear: Robotnik's machine with the tank, himself above it, and the prizes
+*	Nintendo 3DS port: the page of the Ring Bank in the Sonic Gear: Robotnik's machine with the tank, himself in front of the vault, and the prizes
 *
 *	Published under the GNU GPLv3 open source software license, see license.txt
 *	or https://www.gnu.org/licenses/gpl-3.0.en.html
@@ -25,7 +25,7 @@ namespace n3ds
 			static const int KICKS = 3;			// Until it gives up
 
 		public:
-			void open();						// The rings fall in again
+			void open(uint32 neon);				// The rings fall in again
 			void release();
 			bool prepare();						// Robotnik, from the ROM: a bit each time, so it doesn't stutter. True if something is new
 
@@ -35,11 +35,14 @@ namespace n3ds
 
 			inline bool hasPrize() const					{ return mHasPrize; }
 			inline const ringbank::Prize& getLastPrize() const	{ return mPrize; }
-			std::string getLine() const;		// What Robotnik says to all of this
+			const std::string& getLine() const  { return mLine; }		// What Robotnik says to all of this
+			std::string getSpokenLine() const	{ return mLine.substr(0, mSpoken); }		// What he got out so far
 
 			uint64 getTankHash() const;			// Changes if it looks different
+			void drawRoom(Canvas& canvas, const Recti& rect) const;		// Behind everything else, for any part of ROOM_RECT
 			void drawTank(Canvas& canvas, const Recti& rect, uint32 neon);
 			void drawRobotnik(Canvas& canvas, const Recti& rect, uint32 neon);
+			void drawCase(Canvas& canvas, const Recti& rect, const ringbank::Prize& prize, uint32 neon);		// With the prize in it
 
 			static std::string getName(const ringbank::Prize& prize);
 			static std::string getDescription(const ringbank::Prize& prize);
@@ -53,8 +56,16 @@ namespace n3ds
 			};
 
 			float getGoal() const;		// How many rings lie in the tank
+			std::string chooseLine() const;
+			void makeRoom(uint32 neon);
 
 		private:
+			static constexpr int ROOM_Y = 26;
+			static constexpr int ROOM_HEIGHT = 152;
+			std::vector<uint32> mRoom;
+
+			std::string mLine;
+			size_t mSpoken = 0;
 			float mLevel = 0.0f;
 			int mTick = 0;
 			int mKicks = 0;

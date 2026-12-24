@@ -388,7 +388,7 @@ Internet needed).
   one you type in there (up to 12 letters, digits or signs). Leave it empty to go back to your 3DS's name.
 
 **The Sonic Gear** is the same on the touch screen, in the menus and while you play: tap the radar next to "CONTROLS". Its home
-screen has three flowers of hexagons, with OFF, SAVER and LIVE below. The small hexagons at the bottom left switch between eight
+screen has three flowers of hexagons, with the radar, the radio and the bank below, and OFF, SAVER and LIVE at the bottom. The small hexagons at the bottom left switch between eight
 color themes.
 
 - **Friends:** the radar and the list show who's nearby and what they're playing.
@@ -407,13 +407,21 @@ color themes.
   When it's full, kick it three times: it breaks, and you get what's shown as the next prize. There are three color themes, two
   pranks, a bonus box and vouchers, the last of the eight at 30,000 rings; after that, there's a bonus box or two vouchers every
   10,000. Friends nearby bring the rings they collect as well (up to 100 the first time, and 2,000 a day from each). They keep theirs.
+  - **Upgrades:** the same rings also pay for new parts for the Gear. That takes nothing out of the tank, and nothing away from the prizes.
+    There's the **Badnik Radar** (300 rings), the **Egg Radio** (800), a **Savings Plan** that pays 50 rings each day you play (1,500), and for
+    the radar a **Second Dish** for one more signal a day (2,500), a **Badnik Lure** for rare ones (4,000) and a **Gold Detector** (8,000).
+- **Radar:** a wild badnik sends a signal each day, and a friend nearby brings one more. Tap SCAN, then keep your finger on the signal while it
+  drifts around, until it's locked. Nothing is lost if it doesn't work out: try again whenever you like. Most signals come from the zone you're
+  in. There are 40 badniks to collect, with a voucher for each complete zone and bonus boxes for all of them.
+- **Radio:** plays any zone's music in every act, instead of the act's own. Boss fights, invincibility and the like keep theirs, and so does the
+  Chaos Challenge.
 - **Log:** who you've met, how often, and how your races went, along with all rings you've collected.
 - **With mods:** friends with mods show up as "with mods". A character or zone that only exists in a mod shows a stand-in face
   or "a level" on the other console, and gifts work there, too.
 
 Only the nickname, what's being played, whether mods are on, whether pranks are welcome, the medal's level, how many rings you've collected, emotes, gifts, pranks,
 race invitations and a random number that tells consoles apart are sent; in a race also where your character is and how it looks.
-The Log and the Ring Bank stay on your SD card.
+The Log, the Ring Bank and the badniks stay on your SD card.
 
 **Screenshots:** press L and R together to save the top screen as a PNG in `sdmc:/3ds/sonic3air/screenshots/`.
 
@@ -456,6 +464,7 @@ which is limited on the console. The patcher unpacks zips for you.
 | The game crashes or shows an error after turning on a mod | First, make sure you have the newest build (mods using `? :` in their scripts crashed before b105). If it still happens, turn the mod off: in the Mods menu, or if the game doesn't get that far, with the mod patcher (Enable / Disable), or by deleting the mod's folder in `sdmc:/3ds/sonic3air/savedata/mods/`. Then report it with the log (see below) and the mod's name. |
 | GameBanana: "The secure connection failed" | Check that the 3DS's date and time are right (System Settings). The connection is checked with certificates, which only work with the right date. |
 | GameBanana: "Couldn't reach the server" / Wi-Fi install: "The 3DS isn't connected" | Turn on wireless and make sure there's an Internet connection set up in System Settings. For the Wi-Fi install, your phone or PC has to be in the same Wi-Fi. |
+| Friends: "Something else keeps the wireless busy" (`e06113f9`) | A 3DS can't be online and use local wireless at once. Plugins that are online while you play (like those that show your game on Discord) or the debugger in Luma's Rosalina menu can keep it busy: turn them off there (**Plugin Loader**, **Debugger options**), then turn the 3DS off and on again. |
 | Anything else | The game writes a log to `sdmc:/3ds/sonic3air/savedata/logfile.txt`. Include it when you report a problem. |
 
 

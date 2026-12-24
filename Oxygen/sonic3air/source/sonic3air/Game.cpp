@@ -43,6 +43,7 @@
 	#include "sonic3air/data/N3DSGiftDrop.h"
 	#include "sonic3air/data/N3DSLiveRace.h"
 	#include "sonic3air/data/N3DSPranks.h"
+	#include "sonic3air/data/N3DSRadio.h"
 	#include "sonic3air/data/N3DSShadow.h"
 
 	namespace
@@ -590,6 +591,7 @@ void Game::onPostUpdateFrame()
 		n3ds::giftdrop::onPostFrame();
 		n3ds::pranks::onPostFrame();
 		n3ds::liverace::onPostFrame();
+		n3ds::radio::onPostFrame(!racing && !n3ds::chaosmode::isRunning() && !n3ds::ambush::isChasing());
 	}
 #endif
 

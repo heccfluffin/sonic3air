@@ -14,6 +14,7 @@
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
+#include "oxygen/platform/3ds/N3DSProfile.h"
 
 #include <3ds.h>
 #include <inttypes.h>
@@ -44,6 +45,8 @@ namespace n3ds
 			};
 			const uint32_t NUM_PRIZES = sizeof(PRIZES) / sizeof(PRIZES[0]);
 			const uint64_t MORE_EVERY = 10000;
+
+			const uint32_t UPGRADE_PRICES[NUM_UPGRADES] = { 300, 800, 1500, 2500, 4000, 8000 };
 
 			Bank gBank;
 			bool gLoaded = false;
@@ -88,6 +91,51 @@ namespace n3ds
 			return -1;
 		}
 
+
+		uint32_t getUpgradePrice(Upgrade upgrade)
+		{
+			return UPGRADE_PRICES[(int)upgrade];
+		}
+
+		bool needsBadnikRadar(Upgrade upgrade)
+		{
+			return (upgrade == Upgrade::SECOND_DISH || upgrade == Upgrade::LURE || upgrade == Upgrade::GOLD_DETECTOR);
+		}
+
+
+		uint64_t Bank::getBalance(uint64_t own) const
+		{
+			const uint64_t total = getTotal(own);
+			return (total > mSpent) ? (total - mSpent) : 0;		// The journal may have started over
+		}
+
+		bool Bank::buy(Upgrade upgrade, uint64_t own)
+		{
+			if (has(upgrade) || getBalance(own) < getUpgradePrice(upgrade) || (needsBadnikRadar(upgrade) && !has(Upgrade::BADNIK_RADAR)))
+				return false;
+			mSpent += getUpgradePrice(upgrade);
+			mUpgrades |= (1u << (int)upgrade);
+			mChanged = true;
+			return true;
+		}
+
+		uint32_t Bank::payInterest(uint32_t date)
+		{
+			if (!has(Upgrade::SAVINGS) || date == mInterestDate)
+				return 0;
+			mInterestDate = date;
+			mInterest += INTEREST;
+			mChanged = true;
+			return INTEREST;
+		}
+
+		void Bank::setStation(int station)
+		{
+			if (mStation == station)
+				return;
+			mStation = station;
+			mChanged = true;
+		}
 
 		bool Bank::isFull(uint64_t own) const
 		{
@@ -161,9 +209,11 @@ namespace n3ds
 
 		std::string Bank::toText() const
 		{
-			char line[120];
+			char line[200];
 			snprintf(line, sizeof(line), "%s\ntaken=%u\nfriends=%" PRIu64 "\n", FIRST_LINE, (unsigned)mTaken, mFromFriends);
 			std::string text = line;
+			snprintf(line, sizeof(line), "upgrades=%u\nspent=%" PRIu64 "\ninterest=%" PRIu64 "\ninterestdate=%u\nstation=%d\n", (unsigned)mUpgrades, mSpent, mInterest, (unsigned)mInterestDate, mStation);
+			text += line;
 			for (const Friend& other : mFriends)
 			{
 				snprintf(line, sizeof(line), "%016" PRIx64 " %" PRIu64 " %u %u\n", other.mId, other.mRings, (unsigned)other.mDay, (unsigned)other.mToday);
@@ -188,6 +238,7 @@ namespace n3ds
 
 				unsigned values[2];
 				uint64_t number = 0;
+				int station = -1;
 				Friend other;
 				if (sscanf(line.c_str(), "taken=%u", &values[0]) == 1)
 				{
@@ -196,6 +247,26 @@ namespace n3ds
 				else if (sscanf(line.c_str(), "friends=%" SCNu64, &number) == 1)
 				{
 					mFromFriends = std::min<uint64_t>(number, 1000000000000ull);
+				}
+				else if (sscanf(line.c_str(), "upgrades=%u", &values[0]) == 1)
+				{
+					mUpgrades = values[0] & ((1u << NUM_UPGRADES) - 1);
+				}
+				else if (sscanf(line.c_str(), "spent=%" SCNu64, &number) == 1)
+				{
+					mSpent = std::min<uint64_t>(number, 1000000000000ull);
+				}
+				else if (sscanf(line.c_str(), "interest=%" SCNu64, &number) == 1)
+				{
+					mInterest = std::min<uint64_t>(number, 1000000000000ull);
+				}
+				else if (sscanf(line.c_str(), "interestdate=%u", &values[0]) == 1)
+				{
+					mInterestDate = values[0];
+				}
+				else if (sscanf(line.c_str(), "station=%d", &station) == 1)
+				{
+					mStation = std::max(station, -1);
 				}
 				else if (sscanf(line.c_str(), "%" SCNx64 " %" SCNu64 " %u %u", &other.mId, &other.mRings, &values[0], &values[1]) == 4 && other.mId != 0 && mFriends.size() < MAX_FRIENDS &&
 						 std::none_of(mFriends.begin(), mFriends.end(), [&other](const Friend& known) { return known.mId == other.mId; }))
@@ -253,6 +324,38 @@ namespace n3ds
 					journal::addBonusBox();
 			}
 			return true;
+		}
+
+		uint64_t getBalance()
+		{
+			return get().getBalance(getOwnRings());
+		}
+
+		bool has(Upgrade upgrade)
+		{
+			return get().has(upgrade);
+		}
+
+		bool buy(Upgrade upgrade)
+		{
+			load();
+			if (!gBank.buy(upgrade, getOwnRings()))
+				return false;
+			save();
+			return true;
+		}
+
+		uint32_t payInterest()
+		{
+			load();
+			const profile::LocalTime local = profile::getLocalTime();
+			return gBank.payInterest((uint32_t)(local.mYear * 10000 + local.mMonth * 100 + local.mDay));
+		}
+
+		void setStation(int station)
+		{
+			load();
+			gBank.setStation(station);
 		}
 
 		bool hasTheme(int theme)

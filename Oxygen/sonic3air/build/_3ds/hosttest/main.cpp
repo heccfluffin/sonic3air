@@ -17,6 +17,7 @@
 #include "oxygen/platform/3ds/N3DSNearby.h"
 #include "oxygen/platform/3ds/N3DSPassersby.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
+#include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
@@ -1950,6 +1951,18 @@ namespace
 		}
 		check(copy.toText().size() < 16000 && copy.getFromFriends() == 500 * 10 + 510, "a lot of friends: the old ones go, regulars stay");
 
+		// Upgrades
+		Bank shop;
+		check(!shop.buy(Upgrade::BADNIK_RADAR, getUpgradePrice(Upgrade::BADNIK_RADAR) - 1) && shop.getStation() == -1 && shop.payInterest(20261224) == 0, "one ring short of an upgrade; nothing pays or plays by itself");
+		check(!shop.buy(Upgrade::LURE, 100000) && shop.getBalance(100000) == 100000, "a lure is no use without the radar");
+		check(shop.buy(Upgrade::BADNIK_RADAR, 1000) && !shop.buy(Upgrade::BADNIK_RADAR, 1000) && shop.has(Upgrade::BADNIK_RADAR) && shop.getBalance(1000) == 1000 - getUpgradePrice(Upgrade::BADNIK_RADAR), "the radar, once, and it's paid");
+		check(shop.getTotal(1000) == 1000 && shop.isFull(1000), "buying takes nothing out of the tank");
+		check(shop.getBalance(5) == 0, "with a journal that started over there's nothing to spend, and not a lot of it");
+		check(shop.buy(Upgrade::SAVINGS, 5000) && shop.payInterest(20261224) == INTEREST && shop.payInterest(20261224) == 0 && shop.payInterest(20261225) == INTEREST && shop.getInterest() == 2 * INTEREST && shop.getTotal(0) == 2 * INTEREST, "interest, once a day");
+		shop.setStation(7);
+		copy.fromText(shop.toText());
+		check(copy.toText() == shop.toText() && copy.has(Upgrade::BADNIK_RADAR) && copy.has(Upgrade::SAVINGS) && !copy.has(Upgrade::RADIO) && copy.getStation() == 7 && copy.getBalance(5000) == shop.getBalance(5000) && copy.payInterest(20261225) == 0, "saved and loaded, the upgrades are the same");
+
 		// The real one
 		n3ds::journal::addRings(480);
 		check(!isFull() && !hasTheme(8) && hasTheme(7) && !hasPrank(n3ds::friends::PRANK_RAIN) && hasPrank(n3ds::friends::PRANK_VISIT), "480 rings: nothing yet; what isn't a prize is there from the start");
@@ -1982,6 +1995,95 @@ namespace
 		mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
 		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt") << "ringbank 1\ntaken=3\nfriends=1234\n0000000000000009 500 1 1\n";
 		check(n3ds::ringbank::get().getNumTaken() == 3 && n3ds::ringbank::get().getFromFriends() == 1234 && n3ds::ringbank::hasPrank(n3ds::friends::PRANK_RAIN) && n3ds::ringbank::onFriend(9, 510) == 10, "the Ring Bank is still there after a restart");
+	}
+
+	void badniksRadar()
+	{
+		using namespace n3ds::badniks;
+		int inZones[NUM_ZONES] = { 0 };
+		bool sane = true;
+		for (int k = 0; k < NUM_BADNIKS; ++k)
+		{
+			const Info& info = getInfo(k);
+			sane = sane && info.mZone < NUM_ZONES && std::string(info.mName).length() <= 16 && std::string(info.mNote).length() <= 60 && ((info.mRarity == Rarity::LEGEND) == (k == LEGEND));
+			++inZones[std::min<int>(info.mZone, NUM_ZONES - 1)];
+		}
+		check(sane && *std::min_element(inZones, inZones + NUM_ZONES) >= 1, "each zone has a badnik, and there's one legend");
+		check(getZone(3) == 3 && getZone(0x16) == 9 && getZone(0x0c) == 11 && getZone(0x13) == -1, "zones for the radar");
+
+		// Signals
+		Collection collection;
+		check(collection.getSignalsLeft(20261224, false) == 1 && collection.getSignalsLeft(20261224, true) == 2, "one signal a day, two with another dish");
+		const Signal signal = collection.getSignal(77, 20261224, 0, false, true);
+		check(signal.mIndex == collection.getSignal(77, 20261224, 0, false, true).mIndex, "trying again gives the same one");
+		check(collection.add(signal, 20261224).mIsNew && collection.getSignalsLeft(20261224, false) == 0 && collection.getSignalsLeft(20261224, true) == 1 && collection.getSignalsLeft(20261225, false) == 1, "caught, the next one comes tomorrow");
+		check(collection.onFriendNearby(20261224) && !collection.onFriendNearby(20261224) && collection.getSignalsLeft(20261224, false) == 1 && collection.getSignalsLeft(20261225, false) == 1, "a friend brings one a day");
+
+		// From here, rare ones, gold
+		int here = 0, rare = 0, rareWithLure = 0, gold = 0, noGold = 0, legends = 0;
+		const Collection empty;
+		for (uint32_t k = 0; k < 4000; ++k)
+		{
+			const Signal plain = empty.getSignal(k * 7919, 20260000 + k, 6, false, false);
+			const Signal better = empty.getSignal(k * 7919, 20260000 + k, 6, true, true);
+			here += (getInfo(plain.mIndex).mZone == 6) ? 1 : 0;
+			rare += (getInfo(plain.mIndex).mRarity == Rarity::RARE) ? 1 : 0;
+			rareWithLure += (getInfo(better.mIndex).mRarity == Rarity::RARE) ? 1 : 0;
+			gold += better.mGold ? 1 : 0;
+			noGold += plain.mGold ? 1 : 0;
+			legends += (plain.mIndex == LEGEND || better.mIndex == LEGEND) ? 1 : 0;
+		}
+		check(here > 3400 && here < 3800 && rareWithLure > rare * 2 && gold > 400 && gold < 600 && noGold == 0 && legends == 0, "most come from here (" + std::to_string(here) + "), " + std::to_string(rare) + " rare, " + std::to_string(rareWithLure) + " with a lure, " + std::to_string(gold) + " of gold, no legend yet");
+
+		// How long it takes to get all of them, with a signal a day in different zones
+		int longest = 0, sum = 0;
+		bool legendLast = true, zoneOnce = true;
+		for (uint64_t player = 1; player <= 50; ++player)
+		{
+			Collection mine;
+			int days = 0, zones = 0;
+			while (mine.getNumKinds() < NUM_BADNIKS && days < 5000)
+			{
+				const Signal next = mine.getSignal(player * 1234567, 20000000 + days, days % NUM_ZONES, false, false);
+				legendLast = legendLast && (next.mIndex != LEGEND || mine.getNumKinds() == NUM_BADNIKS - 1);
+				const Collection::Catch result = mine.add(next, 20000000 + days);
+				zones += result.mZoneDone ? 1 : 0;
+				legendLast = legendLast && (result.mAllDone == (result.mIsNew && mine.getNumKinds() == NUM_BADNIKS - 1));
+				++days;
+			}
+			zoneOnce = zoneOnce && (zones == NUM_ZONES);
+			longest = std::max(longest, days);
+			sum += days;
+		}
+		check(longest < 400 && legendLast && zoneOnce, "all of them take " + std::to_string(sum / 50) + " signals on average, " + std::to_string(longest) + " at most, the legend comes last");
+
+		// Saved and loaded
+		Collection copy;
+		collection.add({ 12, true }, 20261224);
+		copy.fromText(collection.toText());
+		check(copy.toText() == collection.toText() && copy.hasGold(12) && copy.getNumGold() == 1 && copy.getSignalsLeft(20261224, false) == 0, "saved and loaded, it's the same");
+		copy.fromText("badniks 1\ncaught=20261224 -5\n3 0 1\n99 4 0\n-1 4 0\n4 70000 0\njunk\n5 1 0");
+		check(copy.getNumKinds() == 1 && copy.getCount(4) == 9999 && copy.getSignalsLeft(20261224, false) == 1, "broken lines are left out");
+		copy.fromText("other\n4 1 0\n");
+		check(copy.getNumKinds() == 0, "another file isn't read at all");
+
+		// The real one needs the upgrade
+		check(n3ds::badniks::getSignalsLeft() == 0 && !n3ds::badniks::onFriendNearby(), "no radar, no signals");
+		n3ds::journal::addRings(400);
+		check(n3ds::ringbank::buy(n3ds::ringbank::Upgrade::BADNIK_RADAR) && n3ds::badniks::getSignalsLeft() == 1, "with the radar there's one");
+		n3ds::badniks::add(n3ds::badniks::getSignal(0));
+		n3ds::filewriter::waitUntilDone();
+		copy.fromText(readFile("sdmc:/3ds/sonic3air/savedata/3ds_badniks.txt"));
+		check(n3ds::badniks::getSignalsLeft() == 0 && copy.getNumKinds() == 1 && readFile("sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt").find("upgrades=1") != std::string::npos, "both are saved right away");
+	}
+
+	void badniksReload()
+	{
+		mkdir("sdmc:/3ds", 0777);
+		mkdir("sdmc:/3ds/sonic3air", 0777);
+		mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
+		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_badniks.txt") << "badniks 1\ncaught=20200101 1\nfriend=0\n5 3 0\n36 1 1\n";
+		check(n3ds::badniks::get().getNumKinds() == 2 && n3ds::badniks::get().hasGold(36) && n3ds::badniks::get().getCount(5) == 3, "the badniks are still there after a restart");
 	}
 
 	void friendsNearby()
@@ -2888,7 +2990,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

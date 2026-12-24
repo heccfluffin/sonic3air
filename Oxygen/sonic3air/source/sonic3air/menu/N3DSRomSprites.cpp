@@ -300,6 +300,27 @@ namespace n3ds
 						}
 						return true;
 					}
+
+					case ArtLoad::Type::OBJECT_FRAME:
+					{
+						// Nearly the same for bosses and badniks, just with other lists (objects/shared.lemon, Object.LoadSpritePatterns)
+						uint32 address = artLoad.mAddress + rom.read16(artLoad.mAddress + artLoad.mTarget * 2);
+						const int count = std::min<int>(rom.read16(address) + 1, 32);
+						uint16 target = 0;
+						for (int i = 0; i < count; ++i)
+						{
+							address += 2;
+							const uint16 entry = rom.read16(address);
+							const uint32 source = artLoad.mSource + (entry & 0x7ff0) * 2;
+							const int bytes = ((entry & 0x000f) + 1) * 0x20;
+							data.resize(bytes);
+							for (int k = 0; k < bytes; ++k)
+								data[k] = rom.read8(source + k);
+							vram.put(target, data);
+							target += bytes;
+						}
+						return true;
+					}
 				}
 				return false;
 			}

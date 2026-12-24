@@ -37,6 +37,10 @@ namespace n3ds
 			SQUEAK,			// Of a prank's shoes
 			PRANK,			// Boing!
 			KICK,			// Against the Ring Bank
+			PING,			// The Badnik Radar's beam
+			BLIP,			// Close to the signal
+			CATCH,			// Got one!
+			BUY,			// Rings change hands
 			_NUM
 		};
 

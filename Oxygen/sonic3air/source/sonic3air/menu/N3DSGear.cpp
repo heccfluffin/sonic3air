@@ -13,16 +13,19 @@
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearBank.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
+#include "sonic3air/menu/N3DSGearRadar.h"
 #include "sonic3air/menu/N3DSEmotes.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/data/N3DSGiftDrop.h"
 #include "sonic3air/data/N3DSLiveRace.h"
 #include "sonic3air/data/N3DSPranks.h"
+#include "sonic3air/data/N3DSRadio.h"
 #include "sonic3air/data/SharedDatabase.h"
 
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
+#include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
@@ -57,9 +60,11 @@ namespace n3ds
 			const Recti TITLE_RECT(0, 0, 320, 26);
 			const Recti BACK_RECT(248, 204, 66, 30);
 			// Main screen
-			const Recti FIELD_RECT(0, 26, 320, 150);
+			const Recti FIELD_RECT(0, 46, 320, 128);
 			const Recti THEME_RECT(6, 204, 62, 30);
-			const Recti BANK_RECT(224, 176, 90, 24);
+			const Recti RADAR_BUTTON_RECT(6, 176, 100, 24);
+			const Recti RADIO_BUTTON_RECT(110, 176, 100, 24);
+			const Recti BANK_RECT(214, 176, 100, 24);
 			// Friends
 			const Recti RADAR_RECT(6, 30, 118, 118);
 			const Recti LIST_RECT(128, 30, 186, 118);
@@ -83,9 +88,52 @@ namespace n3ds
 			const Recti TANK_RECT(8, 30, 90, 146);
 			const Recti ROBOTNIK_RECT(98, 30, 92, 146);
 			const Recti PRIZE_RECT(192, 30, 122, 146);
+			const Recti CASE_RECT(199, 48, 108, 44);
+			const Recti KICK_RECT(6, 204, 142, 30);
+			const Recti UPGRADES_RECT(152, 204, 92, 30);
+			// Badnik Radar
+			const Recti SCOPE_RECT(6, 30, 146, 146);
+			const Recti SIGNAL_RECT(158, 30, 156, 146);
+			// Egg Radio
+			const Recti DIAL_RECT(6, 30, 308, 72);
+			const Recti PREVIOUS_STATION_RECT(6, 30, 44, 72);
+			const Recti NEXT_STATION_RECT(270, 30, 44, 72);
+			const Recti SPEAKER_RECT(6, 108, 308, 66);
 
 			const uint32 WARNING_COLOR = rgb(0xffb0a0);
 			const uint32 GOLD_COLOR = rgb(0xffc828);
+			const uint32 RADAR_COLOR = rgb(0x38e078);
+			const uint32 RADIO_COLOR = rgb(0xff6838);
+
+			using ringbank::Upgrade;
+
+			struct UpgradeText
+			{
+				const char* mName;
+				const char* mDescription;
+			};
+			const UpgradeText UPGRADES[ringbank::NUM_UPGRADES] =
+			{
+				{ "Badnik Radar",	"Finds a wild badnik each day. Catch all 40!" },
+				{ "Egg Radio",		"Any zone's music in every act. Your host: ME!" },
+				{ "Savings Plan",	"I pay you 50 rings each day you play. Sigh." },
+				{ "Second Dish",	"One more badnik signal, every single day." },
+				{ "Badnik Lure",	"Rare badniks come a lot more often." },
+				{ "Gold Detector",	"Now and then, a badnik made of pure gold!" }
+			};
+
+			// The first one that isn't there yet, and could be bought right now; -1 for none
+			int findAffordableUpgrade()
+			{
+				const uint64 balance = ringbank::getBalance();
+				for (int k = 0; k < ringbank::NUM_UPGRADES; ++k)
+				{
+					const Upgrade upgrade = (Upgrade)k;
+					if (!ringbank::has(upgrade) && balance >= ringbank::getUpgradePrice(upgrade) && (!ringbank::needsBadnikRadar(upgrade) || ringbank::has(Upgrade::BADNIK_RADAR)))
+						return k;
+				}
+				return -1;
+			}
 
 			struct Popup
 			{
@@ -213,6 +261,8 @@ namespace n3ds
 					mRadar = std::vector<uint32>();
 					mAngles = std::vector<uint8>();
 					mBank.release();
+					mBadnikRadar.release();
+					mAlbum.release();
 				}
 
 				void setStatus(const std::string& text, uint32 color, float seconds = 4.0f)
@@ -254,6 +304,11 @@ namespace n3ds
 							addPopup(other.mNote.mName, "Nice to meet you!", getFaceIndex(other.mNote.mCharacters, 0));
 						else if (meeting == passersby::Meeting::AGAIN)
 							addPopup(other.mNote.mName, String(0, "is here again! You met %d times.", (int)passersby::get().find(other.mNote.mId)->mMeetings).toStdString(), getFaceIndex(other.mNote.mCharacters, 0));
+						if (badniks::onFriendNearby())
+						{
+							addPopup(other.mNote.mName, "brought a badnik along! See the radar.", getFaceIndex(other.mNote.mCharacters, 1));
+							gearsounds::play(Sound::PING);
+						}
 						if (newRings >= 50)
 							addPopup(other.mNote.mName, "brought " + formatNumber(newRings) + " rings for the Ring Bank!", getFaceIndex(other.mNote.mCharacters, 1));
 					}
@@ -275,6 +330,8 @@ namespace n3ds
 					mNow = friends::getTime();
 					mRace = friends::getRace();
 					makeButtons();
+					mFinger = Vec2i(touch.mX, touch.mY);
+					mFingerDown = touch.mHeld || touch.mDown;
 					handleTouch(touch);
 					if (mWantsToClose)
 						return Area();
@@ -300,6 +357,10 @@ namespace n3ds
 						case View::RACE:	 drawRace();  break;
 						case View::LOG:		 drawLog();  break;
 						case View::BANK:	 drawBank(animate);  break;
+						case View::UPGRADES: drawUpgrades();  break;
+						case View::RADAR:	 drawBadnikRadar(animate);  break;
+						case View::BADNIKS:	 drawAlbum(animate);  break;
+						case View::RADIO:	 drawRadio(animate);  break;
 					}
 					if (animate)
 						mAnimationTime = mTime;
@@ -307,7 +368,7 @@ namespace n3ds
 				}
 
 			private:
-				enum class View { HOME, FRIENDS, RACE, LOG, BANK };
+				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO };
 
 				enum class Action
 				{
@@ -315,7 +376,10 @@ namespace n3ds
 					ROW, NEXT_PAGE, RADAR, EMOTE, GIFT, PRANKS, PRANK, RACE_THEM,			// Friends
 					PREVIOUS_ACT, NEXT_ACT, CHARACTER, RIVAL, INVITE, ACCEPT, DECLINE, CANCEL, GIVE_UP,		// Race
 					PERSON, PREVIOUS_PEOPLE, NEXT_PEOPLE,									// Log
-					KICK, WEAR, PRIZE_OK													// Ring Bank
+					KICK, WEAR, PRIZE_OK,													// Ring Bank
+					UPGRADE, BUY,															// Upgrades
+					SCAN, BADNIK, PREVIOUS_BADNIKS, NEXT_BADNIKS,							// Badnik Radar
+					PREVIOUS_STATION, NEXT_STATION, RADIO_POWER, SURPRISE					// Egg Radio
 				};
 				struct Button
 				{
@@ -350,7 +414,7 @@ namespace n3ds
 				inline int getNumPeoplePages() const { return std::max(((int)passersby::get().getPeople().size() + NUM_PEOPLE_ROWS - 1) / NUM_PEOPLE_ROWS, 1); }
 				inline bool isPressed(Action action, int index = 0) const  { return mPressed.mAction == action && mPressed.mIndex == index; }
 				inline const Theme& theme() const	 { return getTheme(mTheme); }
-				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK) ? GOLD_COLOR : theme().mLine; }
+				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES) ? GOLD_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::RADIO) ? RADIO_COLOR : theme().mLine; }
 
 				// The chosen friend, or the only one there is; 0 if it isn't clear who
 				uint64 getGiftTarget() const
@@ -429,6 +493,8 @@ namespace n3ds
 				static Recti getGiftRect(int gift)			{ return Recti(6 + gift * 76, 202, 74, 32); }
 				static Recti getCharacterRect(int index, int y)		{ return Recti(6 + index * 104, y, 100, 36); }
 				static Recti getRivalRect(int index)		{ return Recti(6 + index * 104, 124, 100, 44); }
+				static Recti getUpgradeRect(int index)		{ return Recti(6 + (index % 3) * 104, 51 + (index / 3) * 63, 100, 60); }
+				static Recti getBadnikRect(int cell)		{ return Recti(6 + (cell % 5) * 62, 30 + (cell / 5) * 74, 60, 72); }
 				static Recti getPersonRect(int row)			{ return Recti(PEOPLE_RECT.x + 3, PEOPLE_RECT.y + 1 + row * 28, PEOPLE_RECT.width - 6, 28); }
 
 				// ----- Touch -----
@@ -451,7 +517,9 @@ namespace n3ds
 						case View::HOME:
 						{
 							for (int k = 0; k < 3; ++k)
-								addButton(Action::VIEW, k, Recti(k * 108 - 2, 34, 108, 140));
+								addButton(Action::VIEW, k, Recti(k * 108 - 2, 46, 108, 128));
+							addButton(Action::VIEW, (int)View::RADAR - 1, Recti(RADAR_BUTTON_RECT.x, RADAR_BUTTON_RECT.y - 1, RADAR_BUTTON_RECT.width, RADAR_BUTTON_RECT.height + 3));
+							addButton(Action::VIEW, (int)View::RADIO - 1, Recti(RADIO_BUTTON_RECT.x, RADIO_BUTTON_RECT.y - 1, RADIO_BUTTON_RECT.width, RADIO_BUTTON_RECT.height + 3));
 							addButton(Action::VIEW, (int)View::BANK - 1, Recti(BANK_RECT.x, BANK_RECT.y - 1, WIDTH - BANK_RECT.x, BANK_RECT.height + 3));
 							addButton(Action::THEME, 0, THEME_RECT);
 							for (int k = 0; k < 3; ++k)
@@ -527,9 +595,43 @@ namespace n3ds
 							else
 							{
 								// The machine itself works as well, of course
-								addButton(Action::KICK, 0, INVITE_RECT);
+								addButton(Action::KICK, 0, KICK_RECT);
 								addButton(Action::KICK, 1, TANK_RECT);
+								addButton(Action::VIEW, (int)View::UPGRADES - 1, UPGRADES_RECT);
 							}
+							break;
+						}
+
+						case View::UPGRADES:
+						{
+							for (int k = 0; k < ringbank::NUM_UPGRADES; ++k)
+								addButton(Action::UPGRADE, k, getUpgradeRect(k));
+							addButton(Action::BUY, 0, INVITE_RECT);
+							break;
+						}
+
+						case View::RADAR:
+						{
+							addButton(Action::SCAN, 0, ACCEPT_RECT);
+							addButton(Action::VIEW, (int)View::BADNIKS - 1, DECLINE_RECT);
+							break;
+						}
+
+						case View::BADNIKS:
+						{
+							for (int k = 0; k < BadnikAlbum::CELLS; ++k)
+								addButton(Action::BADNIK, k, getBadnikRect(k));
+							addButton(Action::PREVIOUS_BADNIKS, 0, PREVIOUS_PEOPLE_RECT);
+							addButton(Action::NEXT_BADNIKS, 0, NEXT_PEOPLE_RECT);
+							break;
+						}
+
+						case View::RADIO:
+						{
+							addButton(Action::PREVIOUS_STATION, 0, PREVIOUS_STATION_RECT);
+							addButton(Action::NEXT_STATION, 0, NEXT_STATION_RECT);
+							addButton(Action::RADIO_POWER, 0, ACCEPT_RECT);
+							addButton(Action::SURPRISE, 0, DECLINE_RECT);
 							break;
 						}
 					}
@@ -567,16 +669,29 @@ namespace n3ds
 					}
 				}
 
-				void openView(View view)
+				void openView(View view, bool back = false)
 				{
 					mView = view;
 					mEverything = true;
 					mStatusTime = 0.0f;
 					mPrankRow = false;
 					mArmed = -1;
+					mBank.release();
+					mAlbum.release();
+					if (view != View::RADAR)
+						mBadnikRadar.release();
 					if (view == View::BANK)
-						mBank.open();
-					gearsounds::play((view == View::HOME) ? Sound::CLOSE : Sound::PAGE);
+						mBank.open(GOLD_COLOR);
+					else if (view == View::RADAR)
+						mBadnikRadar.open();
+					else if (view == View::BADNIKS)
+						mAlbum.open();
+					else if (view == View::RADIO)
+						mStation = (radio::getStation() >= 0) ? radio::getStation() : mStation;
+					if (!back)
+						gearsounds::play(Sound::PAGE);
+					else
+						gearsounds::play(Sound::CLOSE);
 				}
 
 				void refuse(const std::string& why)
@@ -596,7 +711,7 @@ namespace n3ds
 						{
 							if (mView != View::HOME)
 							{
-								openView(View::HOME);
+								openView((mView == View::UPGRADES) ? View::BANK : (mView == View::BADNIKS) ? View::RADAR : View::HOME, true);
 								break;
 							}
 							gearsounds::play(Sound::CLOSE);
@@ -605,8 +720,21 @@ namespace n3ds
 						}
 
 						case Action::VIEW:
-							openView((View)(index + 1));
+						{
+							const View view = (View)(index + 1);
+							const Upgrade needed = (view == View::RADIO) ? Upgrade::RADIO : Upgrade::BADNIK_RADAR;
+							if ((view == View::RADIO || view == View::RADAR) && !ringbank::has(needed))
+							{
+								// Straight to where it's for sale
+								mUpgrade = (int)needed;
+								openView(View::UPGRADES);
+								break;
+							}
+							if (view == View::UPGRADES && findAffordableUpgrade() >= 0)
+								mUpgrade = findAffordableUpgrade();
+							openView(view);
 							break;
+						}
 
 						case Action::THEME:
 						{
@@ -873,9 +1001,102 @@ namespace n3ds
 							gearsounds::play(Sound::TAP);
 							break;
 
+						case Action::UPGRADE:
+							mUpgrade = index;
+							mStatusTime = 0.0f;
+							gearsounds::play(Sound::TAP);
+							break;
+
+						case Action::BUY:
+							buyUpgrade();
+							break;
+
+						case Action::SCAN:
+						{
+							if (mBadnikRadar.getState() != BadnikRadar::State::IDLE)
+							{
+								mBadnikRadar.stop();
+								gearsounds::play(Sound::TAP);
+							}
+							else if (badniks::getSignalsLeft() > 0)
+								mBadnikRadar.start();
+							else
+								refuse(!badniks::wasFriendNearby() ? "No more signals today. But a friend nearby brings one!" : !ringbank::has(Upgrade::SECOND_DISH) ? "No more signals today. A second dish would find more!" : "Those were all of them for today. See you tomorrow!");
+							break;
+						}
+
+						case Action::BADNIK:
+							mAlbum.select(index);
+							gearsounds::play(Sound::TAP);
+							break;
+
+						case Action::PREVIOUS_BADNIKS:
+						case Action::NEXT_BADNIKS:
+							mAlbum.turnPage((button.mAction == Action::NEXT_BADNIKS) ? 1 : -1);
+							mEverything = true;
+							gearsounds::play(Sound::TAP);
+							break;
+
+						case Action::PREVIOUS_STATION:
+						case Action::NEXT_STATION:
+							tuneIn((mStation + ((button.mAction == Action::NEXT_STATION) ? 1 : radio::NUM_STATIONS - 1)) % radio::NUM_STATIONS, radio::getStation() >= 0);
+							gearsounds::play(Sound::TAP);
+							break;
+
+						case Action::RADIO_POWER:
+						{
+							const bool on = (radio::getStation() < 0);
+							tuneIn(mStation, on);
+							gearsounds::play(on ? Sound::POWER_ON : Sound::POWER_OFF);
+							break;
+						}
+
+						case Action::SURPRISE:
+							tuneIn((mStation + 1 + (int)(svcGetSystemTick() / 7 % (radio::NUM_STATIONS - 1))) % radio::NUM_STATIONS, true);
+							gearsounds::play(Sound::POWER_ON);
+							break;
+
 						default:
 							break;
 					}
+				}
+
+				void tuneIn(int station, bool on)
+				{
+					mStation = station;
+					mStatusTime = 0.0f;
+					radio::setStation(on ? station : -1);
+				}
+
+				void buyUpgrade()
+				{
+					const Upgrade upgrade = (Upgrade)mUpgrade;
+					if (ringbank::has(upgrade))
+					{
+						// What it's for
+						if (upgrade == Upgrade::RADIO)
+							openView(View::RADIO);
+						else if (upgrade != Upgrade::SAVINGS)
+							openView(View::RADAR);
+						else
+							refuse("Robotnik: You already have it. Sadly.");
+						return;
+					}
+					if (ringbank::needsBadnikRadar(upgrade) && !ringbank::has(Upgrade::BADNIK_RADAR))
+					{
+						refuse("That one needs the Badnik Radar first.");
+						return;
+					}
+					const uint64 balance = ringbank::getBalance();
+					if (!ringbank::buy(upgrade))
+					{
+						refuse("You need " + formatNumber(ringbank::getUpgradePrice(upgrade) - balance) + " more rings for that.");
+						return;
+					}
+					RMX_LOG_INFO("Ring Bank: bought " << UPGRADES[mUpgrade].mName << ", " << ringbank::getBalance() << " rings left");
+					gearsounds::play(Sound::BUY);
+					notificationlight::pulse(notificationlight::Color::PINK);
+					setStatus(std::string("Robotnik: Sold! Enjoy the ") + UPGRADES[mUpgrade].mName + ". No refunds.", rgb(0x80ffa0), 5.0f);
 				}
 
 				void setTheme(int newTheme)
@@ -966,10 +1187,10 @@ namespace n3ds
 					const bool on = (friends::getVisibility() != Visibility::OFF);
 					const bool broken = on && (friends::isUnavailable() || friends::isBlocked());
 					const int bars = (!on || broken) ? 0 : std::min(countNearby() + 1, 4);
-					if (!begin(TITLE, TITLE_RECT, (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
+					if (!begin(TITLE, TITLE_RECT, (uint64)mView * 1000000000 + (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
 						return;
 
-					static const char* const NAMES[5] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK" };
+					static const char* const NAMES[9] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO" };
 					const uint32 neon = getNeon(mView);
 					// The bar in the middle, with a line to each side
 					mDraw.fill(Recti(0, 23, WIDTH, 1), mix(rgb(0x000000), neon, 150));
@@ -998,7 +1219,7 @@ namespace n3ds
 						mDraw.drawText(global::mOxyfontSmall, Recti(282, 3, 12, 10), "x", 5, rgb(0xff6050));
 				}
 
-				void drawStatus(const Recti& rect, const std::string& otherwise)
+				void drawStatus(const Recti& rect, const std::string& otherwise, int alignment = 5)
 				{
 					const std::string& text = (mStatusTime > 0.0f) ? mStatus : otherwise;
 					const uint32 color = (mStatusTime > 0.0f) ? mStatusColor : mix(getNeon(mView), rgb(0xffffff), 150);
@@ -1007,7 +1228,9 @@ namespace n3ds
 					mDraw.fill(rect, rgb(0x04060c));
 					mDraw.fill(Recti(rect.x, rect.y, rect.width, 1), mix(rgb(0x000000), getNeon(mView), 110));
 					mDraw.fill(Recti(rect.x, rect.y + rect.height - 1, rect.width, 1), mix(rgb(0x000000), getNeon(mView), 110));
-					mDraw.drawText(global::mOxyfontTiny, rect, fitText(global::mOxyfontTiny, text, rect.width - 6), 5, color);
+					if (mStatusTime > 0.0f)
+						alignment = 5;
+					mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 4, rect.y, rect.width - 8, rect.height), fitText(global::mOxyfontTiny, text, rect.width - 8), alignment, color);
 				}
 
 				void drawBack()
@@ -1072,7 +1295,7 @@ namespace n3ds
 							{
 								const int x = 52 + (column - 2) * FLOWER_STEP_X;
 								const int y = 98 + (row - 2) * FLOWER_STEP_Y + ((column & 1) ? FLOWER_STEP_Y / 2 : 0);
-								if (y > FIELD_RECT.y + 4 && y < FIELD_RECT.y + FIELD_RECT.height - 26)
+								if (y > FIELD_RECT.y + 14 && y < FIELD_RECT.y + FIELD_RECT.height - 26)
 									mDraw.drawHexagon((float)x, (float)y, 17.0f, theme().mLine, 0, false);
 							}
 						}
@@ -1119,8 +1342,9 @@ namespace n3ds
 					}
 
 					const int nearby = countNearby();
-					drawStatus(Recti(6, 180, 212, 16), (mRace.mState == racetalk::State::INVITED) ? (mRace.mPartnerName + " wants to race! Tap RACE.") :
+					drawStatus(Recti(6, 29, 308, 15), (mRace.mState == racetalk::State::INVITED) ? (mRace.mPartnerName + " wants to race! Tap RACE.") :
 												  ((friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : (nearby == 0) ? std::string("Nobody nearby yet") : (nearby == 1) ? std::string("1 friend nearby") : (std::to_string(nearby) + " friends nearby")));
+					drawFeatureButtons();
 					drawBankButton();
 
 					const Visibility visibility = friends::getVisibility();
@@ -1142,6 +1366,47 @@ namespace n3ds
 						}
 					}
 					drawBack();
+				}
+
+				void drawFeatureButtons()
+				{
+					// What the first two upgrades are for; before that, they're on sale
+					const int signals = badniks::getSignalsLeft();
+					const bool playing = radio::isPlaying();
+					const bool hasRadar = ringbank::has(Upgrade::BADNIK_RADAR);
+					const bool hasRadio = ringbank::has(Upgrade::RADIO);
+					const bool blink = (signals > 0) && std::fmod(mTime, 1.6f) < 0.25f;
+					const int note = playing ? (int)(mTime * 6.0f) % 4 : 0;
+					if (begin(UPPER, RADAR_BUTTON_RECT, (uint64)(blink ? 1 : 0) + (hasRadar ? 2 : 0) + (uint64)signals * 4 + getPressedHash(Action::VIEW, Action::VIEW)))
+					{
+						const bool pressed = isPressed(Action::VIEW, (int)View::RADAR - 1);
+						drawFeature(RADAR_BUTTON_RECT, "RADAR", Icon::UPGRADE_RADAR, RADAR_COLOR, hasRadar, pressed, blink ? 180 : 50);
+						if (signals > 0)
+						{
+							mDraw.drawDisc((float)(RADAR_BUTTON_RECT.x + 90), (float)(RADAR_BUTTON_RECT.y + 12), 5.4f, rgb(0x04060c));
+							mDraw.drawDisc((float)(RADAR_BUTTON_RECT.x + 90), (float)(RADAR_BUTTON_RECT.y + 12), 4.2f, blink ? rgb(0xffffff) : rgb(0xffc828));
+						}
+					}
+					if (begin(MIDDLE, RADIO_BUTTON_RECT, (uint64)note + (hasRadio ? 4 : 0) + (playing ? 8 : 0) + getPressedHash(Action::VIEW, Action::VIEW)))
+					{
+						const bool pressed = isPressed(Action::VIEW, (int)View::RADIO - 1);
+						drawFeature(RADIO_BUTTON_RECT, "RADIO", Icon::UPGRADE_RADIO, RADIO_COLOR, hasRadio, pressed, 50);
+						if (playing)
+						{
+							static const int HEIGHTS[4][3] = { { 3, 8, 5 }, { 7, 4, 9 }, { 5, 9, 3 }, { 9, 6, 7 } };
+							for (int k = 0; k < 3; ++k)
+								mDraw.fill(Recti(RADIO_BUTTON_RECT.x + 83 + k * 4, RADIO_BUTTON_RECT.y + 17 - HEIGHTS[note][k], 3, HEIGHTS[note][k]), rgb(0xffe060));
+						}
+					}
+				}
+
+				void drawFeature(const Recti& rect, const char* name, Icon icon, uint32 neon, bool available, bool pressed, int lit)
+				{
+					mDraw.drawPanel(rect, available ? neon : mix(neon, rgb(0x505868), 190), pressed ? 256 : available ? lit : 20, 6);
+					mDraw.drawIcon(icon, rect.x + 8, rect.y + (pressed ? 5 : 4), available ? 256 : 120);
+					mDraw.drawLabel(Recti(rect.x + 27, rect.y + (pressed ? 1 : 0), 50, rect.height), name, available ? rgb(0xffffff) : rgb(0x98a0b4));
+					if (!available)
+						mDraw.drawIcon(Icon::LOCK, rect.x + rect.width - 21, rect.y + (pressed ? 5 : 4), 220);
 				}
 
 				void drawBankButton()
@@ -1190,7 +1455,7 @@ namespace n3ds
 				void drawList()
 				{
 					const Visibility visibility = friends::getVisibility();
-					uint64 hash = rmx::getMurmur2_64(String(0, "%d %d %d", mPage, (int)visibility, (int)friends::isUnavailable() + (friends::isBlocked() ? 2 : 0) + (friends::isWirelessOff() ? 4 : 0)));
+					uint64 hash = rmx::getMurmur2_64(String(0, "%d %d %d", mPage, (int)visibility, (int)friends::isUnavailable() + (friends::isBlocked() ? 2 : 0) + (friends::isWirelessOff() ? 4 : 0) + (friends::isWirelessStuck() ? 8 : 0)));
 					if (mFriends.empty())
 						hash = hash * 31 + rmx::getMurmur2_64(friends::getRadioReport());
 					for (const Friend& other : mFriends)
@@ -1215,6 +1480,8 @@ namespace n3ds
 							lines = { "The Internet is in use,", "and a 3DS can't do", "both at once." };
 						else if (friends::isWirelessOff())
 							lines = { "Wireless is off.", "Turn it on in the", "HOME Menu." };
+						else if (friends::isWirelessStuck())
+							lines = { "Something else keeps the", "wireless busy, like a", "Discord plugin. Turn it", "off, restart the 3DS." };
 						else if (noWireless)
 							lines = { "No wireless right now.", "The Friends page says", "why: 3DS menu, Friends." };
 						else
@@ -1731,6 +1998,15 @@ namespace n3ds
 
 				// ----- Ring Bank -----
 
+				// Like "begin", in Robotnik's vault
+				bool beginInRoom(Part part, const Recti& rect, uint64 hash)
+				{
+					if (!begin(part, rect, hash))
+						return false;
+					mBank.drawRoom(mDraw, rect);
+					return true;
+				}
+
 				void drawBank(bool animate)
 				{
 					if (mBank.prepare())
@@ -1738,46 +2014,58 @@ namespace n3ds
 					if (animate)
 					{
 						mBank.step();
-						// He hovers all the time, the tank only needs a new picture when something moves
+						// He moves all the time, the tank only needs a new picture when something happens in it
 						mShown[MIDDLE] = 0;
+						mShown[EMOTES] = 0;
 					}
-					if (begin(FIELD, TANK_RECT, mBank.getTankHash()))
+					if (mShown[LIST] == 0)
+					{
+						mShown[LIST] = 1;
+						const Recti room(0, 26, WIDTH, 152);
+						mBank.drawRoom(mDraw, room);
+						join(mArea, room);
+					}
+					if (beginInRoom(FIELD, TANK_RECT, mBank.getTankHash()))
 						mBank.drawTank(mDraw, TANK_RECT, GOLD_COLOR);
-					if (begin(MIDDLE, ROBOTNIK_RECT, 1))
+					if (beginInRoom(MIDDLE, ROBOTNIK_RECT, 1))
 						mBank.drawRobotnik(mDraw, ROBOTNIK_RECT, GOLD_COLOR);
 
 					const ringbank::Bank& bank = ringbank::get();
 					const uint64 own = ringbank::getOwnRings();
-					const uint64 total = bank.getTotal(own);
+					const uint64 balance = bank.getBalance(own);
 					const bool won = mBank.hasPrize();
 					const ringbank::Prize prize = won ? mBank.getLastPrize() : ringbank::getPrize(bank.getNumTaken());
-					if (begin(UPPER, PRIZE_RECT, own * 1000003 + bank.getFromFriends() * 7919 + bank.getNumTaken() * 2 + (won ? 1 : 0)))
+					if (beginInRoom(UPPER, PRIZE_RECT, own * 1000003 + bank.getTotal(own) * 7919 + balance * 31 + bank.getNumTaken() * 2 + (won ? 1 : 0)))
 					{
 						const Recti& rect = PRIZE_RECT;
 						const uint32 light = mix(GOLD_COLOR, rgb(0xffffff), 150);
 						mDraw.drawPanel(rect, GOLD_COLOR, won ? 110 : 24, 10);
-						mDraw.drawLabel(Recti(rect.x, rect.y + 7, rect.width, 12), won ? "YOU GOT" : "NEXT PRIZE", won ? rgb(0xffffff) : light);
-						BankMachine::drawPicture(mDraw, prize, rect.x + rect.width / 2, rect.y + 42);
-						mDraw.drawText(global::mOxyfontSmall, Recti(rect.x, rect.y + 62, rect.width, 14), BankMachine::getName(prize), 5, rgb(0xffffff));
-						mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 76, rect.width, 10), BankMachine::getDescription(prize), 5, light);
-						mDraw.fill(Recti(rect.x + 10, rect.y + 91, rect.width - 20, 1), mix(rgb(0x000000), GOLD_COLOR, 110));
-						const std::pair<const char*, std::string> lines[3] = { { "YOU", formatNumber(own) }, { "FRIENDS", formatNumber(bank.getFromFriends()) }, { "TOTAL", formatNumber(total) } };
-						for (int k = 0; k < 3; ++k)
+						mDraw.drawLabel(Recti(rect.x, rect.y + 5, rect.width, 12), won ? "YOU GOT" : "NEXT PRIZE", won ? rgb(0xffffff) : light);
+						mDraw.drawText(global::mOxyfontSmall, Recti(rect.x, rect.y + 64, rect.width, 14), BankMachine::getName(prize), 5, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 77, rect.width, 10), BankMachine::getDescription(prize), 5, light);
+						const std::pair<const char*, std::string> lines[2] = { { "FROM YOU", formatNumber(own) }, { "FROM FRIENDS", formatNumber(bank.getFromFriends()) } };
+						for (int k = 0; k < 2; ++k)
 						{
-							const int y = rect.y + 96 + k * 14;
-							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 10, y, 50, 12), lines[k].first, 4, light);
-							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x + 40, y, rect.width - 50, 12), lines[k].second, 6, (k == 2) ? rgb(0xffe060) : rgb(0xffffff));
+							const int y = rect.y + 91 + k * 12;
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 9, y, 70, 12), lines[k].first, 4, light);
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 40, y, rect.width - 49, 12), lines[k].second, 6, rgb(0xffffff));
 						}
+						drawBalance(Recti(rect.x + 7, rect.y + 119, rect.width - 14, 19), balance);
+						mShown[EMOTES] = 0;
 					}
+					if (begin(EMOTES, CASE_RECT, 1))
+						mBank.drawCase(mDraw, CASE_RECT, prize, won ? rgb(0xffe060) : GOLD_COLOR);
 
-					drawStatus(Recti(6, 180, 308, 16), "Robotnik: " + mBank.getLine());
+					drawStatus(Recti(6, 181, 308, 16), "Robotnik: " + mBank.getSpokenLine(), 4);
 
 					uint64_t rings = 0;
 					uint64_t size = 1;
 					bank.getLevel(own, rings, size);
 					const bool full = (rings >= size);
 					const bool blink = full && std::fmod(mTime, 0.6f) < 0.3f;
-					if (begin(BOTTOM, Recti(6, 204, 236, 30), getPressedHash(Action::KICK, Action::PRIZE_OK) * 31 + rings * 1009 + size * 13 + (won ? 1 : 0) + (blink ? 2 : 0)))
+					const bool offer = (findAffordableUpgrade() >= 0);
+					const bool lamp = offer && std::fmod(mTime, 1.0f) < 0.5f;
+					if (begin(BOTTOM, Recti(6, 204, 240, 30), (getPressedHash(Action::KICK, Action::PRIZE_OK) + getPressedHash(Action::VIEW, Action::VIEW)) * 31 + rings * 1009 + size * 13 + (won ? 1 : 0) + (blink ? 2 : 0) + (offer ? 4 : 0) + (lamp ? 8 : 0)))
 					{
 						if (won && prize.mKind == ringbank::Prize::Kind::THEME)
 						{
@@ -1788,20 +2076,245 @@ namespace n3ds
 						{
 							drawTextButton(INVITE_RECT, "NICE!", rgb(0x40f080), isPressed(Action::PRIZE_OK));
 						}
-						else if (full)
-						{
-							const bool pressed = isPressed(Action::KICK, 0) || isPressed(Action::KICK, 1);
-							mDraw.drawPanel(INVITE_RECT, rgb(0xff5030), pressed ? 256 : blink ? 190 : 110, 7);
-							mDraw.drawLabel(Recti(INVITE_RECT.x, INVITE_RECT.y + (pressed ? 1 : 0), INVITE_RECT.width, INVITE_RECT.height), "KICK IT!", rgb(0xffffff));
-						}
 						else
 						{
-							const int width = (int)(rings * (uint64)(INVITE_RECT.width - 12) / size);
-							mDraw.drawPanel(INVITE_RECT, GOLD_COLOR, 10, 7);
-							for (int y = INVITE_RECT.y + 6; y < INVITE_RECT.y + INVITE_RECT.height - 6; ++y)
-								mDraw.fill(Recti(INVITE_RECT.x + 6, y, width, 1), mix(rgb(0x100800), GOLD_COLOR, (y & 1) ? 120 : 150));
-							mDraw.drawLabel(INVITE_RECT, formatNumber(rings) + " / " + formatNumber(size), rgb(0xffffff));
+							if (full)
+							{
+								const bool pressed = isPressed(Action::KICK, 0) || isPressed(Action::KICK, 1);
+								mDraw.drawPanel(KICK_RECT, rgb(0xff5030), pressed ? 256 : blink ? 190 : 110, 7);
+								mDraw.drawLabel(Recti(KICK_RECT.x, KICK_RECT.y + (pressed ? 1 : 0), KICK_RECT.width, KICK_RECT.height), "KICK IT!", rgb(0xffffff));
+							}
+							else
+							{
+								const int width = (int)(rings * (uint64)(KICK_RECT.width - 12) / size);
+								mDraw.drawPanel(KICK_RECT, GOLD_COLOR, 10, 7);
+								for (int y = KICK_RECT.y + 6; y < KICK_RECT.y + KICK_RECT.height - 6; ++y)
+									mDraw.fill(Recti(KICK_RECT.x + 6, y, width, 1), mix(rgb(0x100800), GOLD_COLOR, (y & 1) ? 120 : 150));
+								mDraw.drawLabel(KICK_RECT, formatNumber(rings) + " / " + formatNumber(size), rgb(0xffffff));
+							}
+							const bool pressed = isPressed(Action::VIEW, (int)View::UPGRADES - 1);
+							mDraw.drawPanel(UPGRADES_RECT, RADAR_COLOR, pressed ? 256 : offer ? 130 : 60, 7);
+							mDraw.drawLabel(Recti(UPGRADES_RECT.x, UPGRADES_RECT.y + (pressed ? 1 : 0), UPGRADES_RECT.width, UPGRADES_RECT.height), "UPGRADES", rgb(0xffffff));
+							if (offer)
+							{
+								mDraw.drawDisc((float)(UPGRADES_RECT.x + UPGRADES_RECT.width - 8), (float)(UPGRADES_RECT.y + 7), 4.6f, rgb(0x04060c));
+								mDraw.drawDisc((float)(UPGRADES_RECT.x + UPGRADES_RECT.width - 8), (float)(UPGRADES_RECT.y + 7), 3.4f, lamp ? rgb(0xffe060) : rgb(0x806010));
+							}
 						}
+					}
+					drawBack();
+				}
+
+				// The rings that can be spent, on a display
+				void drawBalance(const Recti& rect, uint64 balance)
+				{
+					mDraw.fill(rect, rgb(0x100806));
+					mDraw.fill(Recti(rect.x, rect.y, rect.width, 1), mix(rgb(0x000000), GOLD_COLOR, 130));
+					mDraw.fill(Recti(rect.x, rect.y + rect.height - 1, rect.width, 1), mix(rgb(0x000000), GOLD_COLOR, 130));
+					mDraw.drawIcon(Icon::RINGS, rect.x + 4, rect.y + (rect.height - 16) / 2);
+					const uint32 color = rgb(0xff8020);
+					mDraw.drawDigits(rect.x + rect.width - 6, rect.y + (rect.height - 11) / 2, formatNumber(balance), color);
+				}
+
+				// ----- Upgrades -----
+
+				void drawUpgrades()
+				{
+					const uint64 balance = ringbank::getBalance();
+					uint64 owned = 0;
+					for (int k = 0; k < ringbank::NUM_UPGRADES; ++k)
+						owned |= ringbank::has((Upgrade)k) ? (1ull << k) : 0;
+					const uint32 light = mix(GOLD_COLOR, rgb(0xffffff), 150);
+
+					const Recti top(6, 29, 308, 19);
+					if (begin(UPPER, top, balance * 31))
+					{
+						mDraw.fill(top, rgb(0x100806));
+						mDraw.drawLabel(Recti(top.x + 6, top.y, 110, top.height), "RINGS TO SPEND", light);
+						drawBalance(Recti(top.x + 176, top.y, top.width - 176, top.height), balance);
+					}
+
+					if (begin(LIST, Recti(6, 51, 308, 123), balance * 1000 + owned * 7 + (uint64)mUpgrade * 131 + getPressedHash(Action::UPGRADE, Action::UPGRADE)))
+					{
+						for (int k = 0; k < ringbank::NUM_UPGRADES; ++k)
+						{
+							const Upgrade upgrade = (Upgrade)k;
+							const Recti rect = getUpgradeRect(k);
+							const bool has = ringbank::has(upgrade);
+							const bool locked = !has && ringbank::needsBadnikRadar(upgrade) && !ringbank::has(Upgrade::BADNIK_RADAR);
+							const uint32 price = ringbank::getUpgradePrice(upgrade);
+							const bool chosen = (mUpgrade == k);
+							const uint32 neon = has ? RADAR_COLOR : locked ? rgb(0x606880) : GOLD_COLOR;
+							mDraw.drawPanel(rect, chosen ? mix(neon, rgb(0xffffff), 90) : neon, isPressed(Action::UPGRADE, k) ? 256 : chosen ? 130 : 20, 8);
+							mDraw.drawIcon((Icon)((int)Icon::UPGRADE_RADAR + k), rect.x + 7, rect.y + 5, locked ? 110 : 256, 2);
+							if (has)
+								mDraw.drawLabel(Recti(rect.x + 40, rect.y + 12, 58, 14), "OWNED", rgb(0x90ffb0));
+							else if (locked)
+								mDraw.drawIcon(Icon::LOCK, rect.x + 60, rect.y + 11, 230);
+							else
+								mDraw.drawDigits(rect.x + 93, rect.y + 14, formatNumber(price), (balance >= price) ? rgb(0xffc030) : rgb(0xc05030), false);
+							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x, rect.y + 41, rect.width, 14), UPGRADES[k].mName, 5, locked ? rgb(0xa0a8b8) : rgb(0xffffff));
+						}
+					}
+
+					drawStatus(Recti(6, 180, 308, 16), std::string("Robotnik: ") + UPGRADES[mUpgrade].mDescription);
+					if (begin(BOTTOM, INVITE_RECT, balance * 1000 + owned * 7 + (uint64)mUpgrade + getPressedHash(Action::BUY, Action::BUY)))
+					{
+						const Upgrade upgrade = (Upgrade)mUpgrade;
+						const uint32 price = ringbank::getUpgradePrice(upgrade);
+						const bool pressed = isPressed(Action::BUY);
+						if (ringbank::has(upgrade))
+							drawTextButton(INVITE_RECT, (upgrade == Upgrade::RADIO) ? "OPEN THE RADIO" : (upgrade == Upgrade::SAVINGS) ? "PAYS EVERY DAY" : "OPEN THE RADAR", RADAR_COLOR, pressed, upgrade != Upgrade::SAVINGS);
+						else if (ringbank::needsBadnikRadar(upgrade) && !ringbank::has(Upgrade::BADNIK_RADAR))
+							drawTextButton(INVITE_RECT, "NEEDS THE RADAR", GOLD_COLOR, pressed, false);
+						else if (balance < price)
+							drawTextButton(INVITE_RECT, formatNumber(price - balance) + " RINGS TO GO", GOLD_COLOR, pressed, false);
+						else
+							drawTextButton(INVITE_RECT, "BUY FOR " + formatNumber(price) + " RINGS", GOLD_COLOR, pressed);
+					}
+					drawBack();
+				}
+
+				// ----- Badnik Radar -----
+
+				void drawBadnikRadar(bool animate)
+				{
+					mBadnikRadar.prepare();
+					if (animate)
+					{
+						mBadnikRadar.step(SCOPE_RECT, mFingerDown && mTouched.mAction == Action::NONE, mFinger);
+						mBadnikRadar.drawScope(mDraw, SCOPE_RECT, RADAR_COLOR);
+						join(mArea, SCOPE_RECT);
+					}
+					if (begin(SIDE, SIGNAL_RECT, mBadnikRadar.getInfoHash()))
+						mBadnikRadar.drawInfo(mDraw, SIGNAL_RECT, RADAR_COLOR);
+					drawStatus(Recti(6, 180, 308, 16), mBadnikRadar.getStatus());
+
+					const BadnikRadar::State state = mBadnikRadar.getState();
+					const bool available = (badniks::getSignalsLeft() > 0);
+					if (begin(BOTTOM, Recti(6, 204, 236, 30), (uint64)state * 4 + (available ? 1 : 0) + getPressedHash(Action::SCAN, Action::SCAN) + getPressedHash(Action::VIEW, Action::VIEW)))
+					{
+						const bool pressed = isPressed(Action::SCAN);
+						if (state == BadnikRadar::State::IDLE)
+							drawTextButton(ACCEPT_RECT, available ? "SCAN!" : "NO SIGNAL", RADAR_COLOR, pressed, available);
+						else if (state == BadnikRadar::State::CAUGHT)
+							drawTextButton(ACCEPT_RECT, "NICE!", GOLD_COLOR, pressed);
+						else
+							drawTextButton(ACCEPT_RECT, "STOP", rgb(0xf04848), pressed);
+						drawTextButton(DECLINE_RECT, "COLLECTION", theme().mLine, isPressed(Action::VIEW, (int)View::BADNIKS - 1));
+					}
+					drawBack();
+				}
+
+				void drawAlbum(bool animate)
+				{
+					if (mAlbum.prepare())
+						mShown[LIST] = 0;
+					if (animate)
+					{
+						++mAlbumTick;
+						if (mAlbum.getSelected() >= 0 && mAlbumTick % 5 == 0)
+							mShown[LIST] = 0;
+					}
+					if (begin(LIST, Recti(6, 30, 308, 146), (uint64)(mAlbum.getPage() * 100 + mAlbum.getSelected() + 1) + getPressedHash(Action::BADNIK, Action::BADNIK)))
+					{
+						for (int k = 0; k < BadnikAlbum::CELLS; ++k)
+							mAlbum.drawCell(mDraw, getBadnikRect(k), k, mAlbumTick, isPressed(Action::BADNIK, k));
+					}
+					drawStatus(Recti(6, 180, 308, 16), mAlbum.getStatus());
+					if (begin(BOTTOM, Recti(6, 204, 236, 30), (uint64)mAlbum.getPage() + getPressedHash(Action::PREVIOUS_BADNIKS, Action::NEXT_BADNIKS)))
+					{
+						mDraw.drawPanel(PREVIOUS_PEOPLE_RECT, RADAR_COLOR, isPressed(Action::PREVIOUS_BADNIKS) ? 256 : 90, 8, Canvas::TOP_LEFT | Canvas::BOTTOM_LEFT);
+						mDraw.drawPanel(NEXT_PEOPLE_RECT, RADAR_COLOR, isPressed(Action::NEXT_BADNIKS) ? 256 : 90, 8, Canvas::TOP_RIGHT | Canvas::BOTTOM_RIGHT);
+						mDraw.drawArrow(PREVIOUS_PEOPLE_RECT.x + 22, PREVIOUS_PEOPLE_RECT.y + 14, false, rgb(0xffffff));
+						mDraw.drawArrow(NEXT_PEOPLE_RECT.x + 22, NEXT_PEOPLE_RECT.y + 14, true, rgb(0xffffff));
+						mDraw.drawLabel(Recti(56, 204, 50, 30), String(0, "%d/%d", mAlbum.getPage() + 1, BadnikAlbum::NUM_PAGES).toStdString(), rgb(0xffffff));
+					}
+					drawBack();
+				}
+
+				// ----- Egg Radio -----
+
+				void drawRadio(bool animate)
+				{
+					const bool on = (radio::getStation() >= 0);
+					const bool playing = on && radio::isPlaying();
+					const radio::Station& station = radio::getStation(mStation);
+					const uint32 glow = on ? rgb(0xffb040) : rgb(0x705040);
+
+					// The needle glides to the next station
+					if (animate)
+					{
+						const float goal = (float)mStation;
+						mNeedle += clamp((goal - mNeedle) * 0.35f, -4.0f, 4.0f);
+						if (std::fabs(goal - mNeedle) < 0.02f)
+							mNeedle = goal;
+					}
+					if (begin(UPPER, DIAL_RECT, (uint64)(mNeedle * 100.0f) * 100 + (uint64)mStation * 1000003 + (on ? 1 : 0) + getPressedHash(Action::PREVIOUS_STATION, Action::NEXT_STATION)))
+					{
+						mDraw.drawPanel(PREVIOUS_STATION_RECT, RADIO_COLOR, isPressed(Action::PREVIOUS_STATION) ? 256 : 90, 8, Canvas::TOP_LEFT | Canvas::BOTTOM_LEFT);
+						mDraw.drawPanel(NEXT_STATION_RECT, RADIO_COLOR, isPressed(Action::NEXT_STATION) ? 256 : 90, 8, Canvas::TOP_RIGHT | Canvas::BOTTOM_RIGHT);
+						mDraw.drawArrow(PREVIOUS_STATION_RECT.x + 21, PREVIOUS_STATION_RECT.y + 36, false, rgb(0xffffff));
+						mDraw.drawArrow(NEXT_STATION_RECT.x + 21, NEXT_STATION_RECT.y + 36, true, rgb(0xffffff));
+						const Recti display(DIAL_RECT.x + 47, DIAL_RECT.y, DIAL_RECT.width - 94, DIAL_RECT.height);
+						mDraw.fill(display, mix(rgb(0x000000), RADIO_COLOR, 150));
+						for (int y = 1; y < display.height - 1; ++y)
+							mDraw.fill(Recti(display.x + 1, display.y + y, display.width - 2, 1), mix(rgb(0x140a06), glow, (on ? 60 : 14) - y / 3 + ((y & 1) ? 0 : 6)));
+						const float frequency = 87.5f + (float)mStation * 0.65f;
+						mDraw.drawText(global::mOxyfontTiny, Recti(display.x + 8, display.y + 5, 80, 10), String(0, "%.1f MHz", frequency).toStdString(), 4, glow);
+						mDraw.drawText(global::mOxyfontTiny, Recti(display.x + 8, display.y + 5, display.width - 16, 10), on ? "ON AIR" : "OFF", 6, on ? rgb(0xff6050) : glow);
+						mDraw.drawText(global::mOxyfontRegular, Recti(display.x, display.y + 18, display.width, 18), station.mName, 5, on ? rgb(0xffffff) : rgb(0xb0a090));
+						// The scale
+						const int left = display.x + 12;
+						const float step = (float)(display.width - 24) / (float)(radio::NUM_STATIONS - 1);
+						for (int k = 0; k < radio::NUM_STATIONS; ++k)
+						{
+							const bool large = (k % 5 == 0);
+							mDraw.fill(Recti(left + roundToInt((float)k * step), display.y + (large ? 46 : 51), 1, large ? 14 : 9), mix(rgb(0x140a06), glow, 200));
+						}
+						const int x = left + roundToInt(mNeedle * step);
+						mDraw.fill(Recti(x - 1, display.y + 42, 3, 24), rgb(0xff4030));
+						mDraw.fill(Recti(x, display.y + 42, 1, 24), rgb(0xffc0a0));
+					}
+
+					// The speakers left and right, with the bars in between
+					if (animate)
+						mShown[MIDDLE] = 0;
+					if (begin(MIDDLE, SPEAKER_RECT, 1))
+					{
+						const Recti& rect = SPEAKER_RECT;
+						mDraw.drawPanel(rect, RADIO_COLOR, 14, 10);
+						const float beat = playing ? std::fabs(std::sin(mTime * 7.0f)) : 0.0f;
+						for (int side = 0; side < 2; ++side)
+						{
+							const float x = (float)(side ? (rect.x + rect.width - 36) : (rect.x + 36));
+							const float y = (float)rect.y + 33.0f;
+							mDraw.drawDisc(x, y, 26.0f, rgb(0x0a0c14));
+							mDraw.drawDisc(x, y, 24.5f, rgb(0x787f92));
+							mDraw.drawDisc(x, y, 22.0f, rgb(0x14161e));
+							mDraw.drawDisc(x, y, 17.0f + beat * 1.6f, rgb(0x343a4a));
+							mDraw.drawDisc(x, y, 8.0f + beat * 1.6f, mix(rgb(0x202430), RADIO_COLOR, on ? 200 : 60));
+							mDraw.drawDisc(x - 2.0f, y - 2.5f, 3.0f, rgb(0xffffff), 90);
+						}
+						const int bars = 18;
+						for (int k = 0; k < bars; ++k)
+						{
+							const float wave = std::sin(mTime * (3.1f + (float)(k * 7 % 5) * 0.9f) + (float)k * 1.7f) * 0.5f + 0.5f;
+							const float level = playing ? (0.15f + 0.85f * wave * (0.55f + 0.45f * std::sin(mTime * 9.0f + (float)k * 0.4f))) : 0.0f;
+							for (int j = 0; j < 9; ++j)
+							{
+								const uint32 color = (j >= 7) ? rgb(0xff4030) : (j >= 5) ? rgb(0xffc030) : rgb(0x40e070);
+								const bool lit = playing && ((float)j < level * 9.0f || j == 0);
+								mDraw.fill(Recti(rect.x + 74 + k * 9, rect.y + rect.height - 12 - j * 6, 7, 4), lit ? color : mix(rgb(0x06080e), color, 34));
+							}
+						}
+					}
+					drawStatus(Recti(6, 180, 308, 16), !on ? std::string("DJ Robotnik: Turn me on! The show must go on!") : playing ? (std::string("DJ Robotnik: ") + station.mLine) : std::string("It plays in an act. Boss fights keep their own music."));
+
+					if (begin(BOTTOM, Recti(6, 204, 236, 30), (on ? 1 : 0) + getPressedHash(Action::RADIO_POWER, Action::SURPRISE)))
+					{
+						drawTextButton(ACCEPT_RECT, on ? "TURN OFF" : "PLAY", on ? rgb(0xf04848) : rgb(0x40f080), isPressed(Action::RADIO_POWER));
+						drawTextButton(DECLINE_RECT, "SURPRISE ME", RADIO_COLOR, isPressed(Action::SURPRISE));
 					}
 					drawBack();
 				}
@@ -1838,6 +2351,14 @@ namespace n3ds
 				int mAct = 0;
 
 				BankMachine mBank;
+				int mUpgrade = 0;				// The chosen one
+				BadnikRadar mBadnikRadar;
+				BadnikAlbum mAlbum;
+				int mAlbumTick = 0;
+				int mStation = 0;				// Of the radio, also while it's off
+				float mNeedle = 0.0f;
+				Vec2i mFinger;
+				bool mFingerDown = false;
 
 				uint64 mPerson = 0;				// In the log
 				int mPeoplePage = 0;
@@ -2027,6 +2548,16 @@ namespace n3ds
 					gNewsTime = std::max(gNewsTime, 4.0f);
 				}
 				wasFull = full ? 1 : 0;
+
+				static float interestTime = 5.0f;
+				interestTime -= timeElapsed;
+				if (interestTime <= 0.0f)
+				{
+					interestTime = 10.0f;
+					const uint32 interest = ringbank::payInterest();
+					if (interest > 0)
+						addPopup("Robotnik", "Here's your interest: " + std::to_string(interest) + " rings. Hmpf!", -1);
+				}
 			}
 
 			gNewsTime = std::max(gNewsTime - timeElapsed, 0.0f);

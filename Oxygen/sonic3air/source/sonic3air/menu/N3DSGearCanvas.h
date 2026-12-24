@@ -40,7 +40,7 @@ namespace n3ds
 		static const int NUM_THEMES = 11;		// The last three are prizes of the Ring Bank
 		const Theme& getTheme(int index);
 
-		enum class Icon { FRIENDS, RACE, LOG, RINGS, SHIELD, PRANK, PRANK_BOX, PRANK_PIE, PRANK_FLIP, PRANK_WOBBLE, PRANK_SQUEAK, PRANK_VISIT, PRANK_RAIN, PRANK_GOLD, PRANK_WARP, LOCK, VOUCHER, _NUM };
+		enum class Icon { FRIENDS, RACE, LOG, RINGS, SHIELD, PRANK, PRANK_BOX, PRANK_PIE, PRANK_FLIP, PRANK_WOBBLE, PRANK_SQUEAK, PRANK_VISIT, PRANK_RAIN, PRANK_GOLD, PRANK_WARP, LOCK, VOUCHER, UPGRADE_RADAR, UPGRADE_RADIO, UPGRADE_SAVINGS, UPGRADE_DISH, UPGRADE_LURE, UPGRADE_GOLD, _NUM };		// The pranks and upgrades as they're numbered
 
 		class Canvas
 		{
@@ -71,6 +71,9 @@ namespace n3ds
 			void drawText(Font& font, const Recti& rect, const std::string& text, int alignment, uint32 color);
 			void drawLabel(const Recti& rect, const std::string& text, uint32 color);		// Blocky capitals, right in the middle
 			void drawArrow(int centerX, int centerY, bool right, uint32 color);
+			enum class Look { NORMAL, GOLD, SILHOUETTE };
+			void drawBitmap(const Bitmap& bitmap, int x, int y, Look look = Look::NORMAL, uint32 color = 0);		// The color is for the silhouette's edge
+			void drawDigits(int right, int y, const std::string& text, uint32 color, bool ghosts = true);			// Like on an old LED display, 7x11 each; up to there
 
 			inline uint32& access(int x, int y)  { return mPixels[x + y * WIDTH]; }
 
