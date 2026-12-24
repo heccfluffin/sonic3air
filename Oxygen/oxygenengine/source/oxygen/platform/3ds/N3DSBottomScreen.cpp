@@ -20,6 +20,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
+#include <algorithm>
+#include <cmath>
 
 #include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
@@ -105,13 +107,16 @@ namespace n3ds
 			const Rect SAVE_RECT  = { 206, 40, 314, 108 };
 			const Rect LOAD_RECT  = { 206, 116, 314, 184 };
 			const Rect STATS_RECT = { 252, 2, 318, 32 };		// A bit larger than the button itself, it's small
+			const Rect GEAR_RECT  = { 0, 0, 130, 36 };			// The title counts as well, the radar button is even smaller
+			const Rect GEAR_BUTTON = { 104, 5, 128, 29 };
 
 			enum Button
 			{
 				BUTTON_NONE = -1,
 				BUTTON_SAVE,
 				BUTTON_LOAD,
-				BUTTON_STATS
+				BUTTON_STATS,
+				BUTTON_GEAR
 			};
 
 			const char* STATS_SETTING_FILE = "sdmc:/3ds/sonic3air/savedata/bottom_screen_stats";	// Exists if the statistics are shown
@@ -134,6 +139,13 @@ namespace n3ds
 			Part gShownLoad = _NUM_PARTS;
 			Part gShownStats = _NUM_PARTS;
 			Part gShownStatus = _NUM_PARTS;
+			int gShownGear = -1;
+
+			GearLight gGearLight = GearLight::OFF;
+			Page* gPage = nullptr;
+			uint32_t* gCanvas = nullptr;			// For the page, only while there's one
+			int gLastTouchX = 0;
+			int gLastTouchY = 0;
 
 			// Status message
 			Part gStatusMessage = _NUM_PARTS;		// A temporary message, or _NUM_PARTS for the default
@@ -649,6 +661,92 @@ namespace n3ds
 					drawGlyph(GLYPH_BADGE, CLOCK_RECT.mX0 + 2 + i * step, CLOCK_GLYPH_Y, framebuffer);
 			}
 
+			// The radar button: round, with the light in its corner
+			void drawGearButton(bool pressed, u16* framebuffer)
+			{
+				const PartInfo& full = gParts[PART_FULL_SCREEN];
+				static const uint8 LIGHTS[4][3] = { { 70, 76, 96 }, { 60, 220, 90 }, { 255, 216, 40 }, { 255, 90, 70 } };
+				const uint8* light = LIGHTS[(int)gGearLight];
+				for (int y = GEAR_BUTTON.mY0; y < GEAR_BUTTON.mY1; ++y)
+				{
+					for (int x = GEAR_BUTTON.mX0; x < GEAR_BUTTON.mX1; ++x)
+					{
+						const uint8* src = &full.mPixels[(y * full.mWidth + x) * 2];
+						const uint16 background = (uint16)(src[0] | (src[1] << 8));
+						int sum[3] = { 0, 0, 0 };
+						for (int k = 0; k < 9; ++k)
+						{
+							const float px = (float)(x - GEAR_BUTTON.mX0) + ((float)(k % 3) + 0.5f) / 3.0f - 11.5f;
+							const float py = (float)(y - GEAR_BUTTON.mY0) + ((float)(k / 3) + 0.5f) / 3.0f - (pressed ? 12.0f : 11.5f);
+							const float distance = std::sqrt(px * px + py * py);
+							const float toLight = std::sqrt((px - 7.5f) * (px - 7.5f) + (py - 7.5f) * (py - 7.5f));
+							int r = ((background >> 11) & 0x1f) * 255 / 31;
+							int g = ((background >> 5) & 0x3f) * 255 / 63;
+							int b = (background & 0x1f) * 255 / 31;
+							if (toLight < 3.2f)
+							{
+								const int glow = (px - 6.6f) * (px - 6.6f) + (py - 6.6f) * (py - 6.6f) < 1.2f ? 70 : 0;
+								r = std::min(light[0] + glow, 255);  g = std::min(light[1] + glow, 255);  b = std::min(light[2] + glow, 255);
+							}
+							else if (toLight < 4.4f)
+							{
+								r = 16;  g = 18;  b = 34;
+							}
+							else if (distance < 8.6f)
+							{
+								// The screen: rings, and the beam up to the right
+								const bool ring = std::fabs(distance - 5.2f) < 0.45f || distance < 1.1f || std::fabs(px) < 0.35f || std::fabs(py) < 0.35f;
+								const bool beam = (px > 0.0f && py < 0.0f && -py > px * 0.35f);
+								const int base = pressed ? 26 : 0;
+								r = base + (ring ? 60 : beam ? 24 : 6);
+								g = base + (ring ? 190 : beam ? 120 : 44);
+								b = base + (ring ? 120 : beam ? 76 : 40);
+							}
+							else if (distance < 10.0f)
+							{
+								const int shine = std::min(std::max((int)(200.0f - py * 7.0f), 120), 255);
+								r = shine * 88 / 100;  g = shine * 92 / 100;  b = shine;
+							}
+							else if (distance < 11.2f)
+							{
+								r = 16;  g = 18;  b = 34;
+							}
+							sum[0] += r;  sum[1] += g;  sum[2] += b;
+						}
+						framebufferPixel(framebuffer, x, y) = dimmed((u16)(((sum[0] / 9) >> 3) << 11 | ((sum[1] / 9) >> 2) << 5 | ((sum[2] / 9) >> 3)));
+					}
+				}
+			}
+
+			// What the page changed
+			void showCanvas(const Page::Area& area)
+			{
+				if (gNeedsFullRedraw)
+					setupScreen();
+				u16 width = 0;
+				u16 height = 0;
+				u16* framebuffer = (u16*)gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &width, &height);
+				if (nullptr == framebuffer || width != SCREEN_HEIGHT || height != SCREEN_WIDTH)
+					return;
+				gNeedsFullRedraw = false;
+				const int x0 = std::min(std::max(area.mX, 0), SCREEN_WIDTH);
+				const int x1 = std::min(std::max(area.mX + area.mWidth, 0), SCREEN_WIDTH);
+				const int y0 = std::min(std::max(area.mY, 0), SCREEN_HEIGHT);
+				const int y1 = std::min(std::max(area.mY + area.mHeight, 0), SCREEN_HEIGHT);
+				if (x0 >= x1 || y0 >= y1)
+					return;
+				for (int x = x0; x < x1; ++x)
+				{
+					const uint32_t* src = &gCanvas[x + y0 * SCREEN_WIDTH];
+					u16* dst = &framebufferPixel(framebuffer, x, y0);
+					for (int y = y0; y < y1; ++y, src += SCREEN_WIDTH, --dst)
+						*dst = dimmed((u16)(((*src & 0xf8) << 8) | ((*src >> 5) & 0x07e0) | ((*src >> 19) & 0x001f)));
+				}
+				// Only the columns in question
+				GSPGPU_FlushDataCache(&framebuffer[x0 * SCREEN_HEIGHT], (u32)(x1 - x0) * SCREEN_HEIGHT * 2);
+				gfxScreenSwapBuffers(GFX_BOTTOM, false);
+			}
+
 			int gSlot = -1;					// Save file of the running game: 0 = "No Save", 1-8, or -1 if unknown
 			bool gSlotHasState = false;
 
@@ -677,10 +775,12 @@ namespace n3ds
 				const Part load = !saveStatesAllowed ? PART_LOAD_DISABLED : (gPressedButton == BUTTON_LOAD && gTouchOnPressedButton) ? PART_LOAD_PRESSED : PART_LOAD_NORMAL;
 				const Part stats = (gPressedButton == BUTTON_STATS && gTouchOnPressedButton) ? PART_STATS_PRESSED : PART_STATS_NORMAL;
 				const Part status = getStatusPart(saveStatesAllowed);
+				const bool gearPressed = (gPressedButton == BUTTON_GEAR && gTouchOnPressedButton);
+				const int gear = (int)gGearLight * 2 + (gearPressed ? 1 : 0);
 
 				const bool fullRedraw = gNeedsFullRedraw;
 				const bool clockChanged = gGlyphsValid && !(gClockShown && gClock == gShownClock);
-				if (!fullRedraw && !clockChanged && save == gShownSave && load == gShownLoad && stats == gShownStats && status == gShownStatus)
+				if (!fullRedraw && !clockChanged && save == gShownSave && load == gShownLoad && stats == gShownStats && status == gShownStatus && gear == gShownGear)
 					return;
 				if (fullRedraw)
 					setupScreen();
@@ -697,6 +797,7 @@ namespace n3ds
 					drawPart(PART_FULL_SCREEN, framebuffer);
 					gShownSave = gShownLoad = gShownStats = gShownStatus = _NUM_PARTS;
 					gClockShown = false;
+					gShownGear = -1;
 				}
 				// The parts overlap a little at their margins (for shadows), so draw changed ones in a fixed order
 				if (save != gShownSave)		drawPart(save, framebuffer);
@@ -709,6 +810,9 @@ namespace n3ds
 					gShownClock = gClock;
 					gClockShown = true;
 				}
+				if (gear != gShownGear)
+					drawGearButton(gearPressed, framebuffer);
+				gShownGear = gear;
 				gShownSave = save;
 				gShownLoad = load;
 				gShownStats = stats;
@@ -799,6 +903,8 @@ namespace n3ds
 					return BUTTON_LOAD;
 				if (STATS_RECT.contains(x, y))
 					return BUTTON_STATS;
+				if (GEAR_RECT.contains(x, y))
+					return BUTTON_GEAR;
 				return BUTTON_NONE;
 			}
 		}
@@ -862,6 +968,26 @@ namespace n3ds
 				}
 			}
 
+			if (nullptr != gPage)
+			{
+				Page::Touch pageTouch;
+				pageTouch.mDown = (touchDown & KEY_TOUCH) != 0;
+				pageTouch.mHeld = (touchHeld & KEY_TOUCH) != 0;
+				pageTouch.mReleased = !pageTouch.mHeld && (touchUp & KEY_TOUCH) != 0;
+				if (pageTouch.mHeld)
+				{
+					gLastTouchX = touch.px;
+					gLastTouchY = touch.py;
+				}
+				pageTouch.mX = gLastTouchX;
+				pageTouch.mY = gLastTouchY;
+				const bool everything = gNeedsFullRedraw;
+				const Page::Area area = gPage->updatePage(pageTouch, gCanvas, everything);
+				if (nullptr != gPage && area.mWidth > 0)		// It may have closed itself
+					showCanvas(area);
+				return Request::NONE;
+			}
+
 			if (touchDown & KEY_TOUCH)
 			{
 				gPressedButton = getButtonAt(touch.px, touch.py);
@@ -909,6 +1035,9 @@ namespace n3ds
 						break;
 					#endif
 
+					case BUTTON_GEAR:
+						return Request::OPEN_GEAR;
+
 					default:
 						break;
 				}
@@ -916,6 +1045,43 @@ namespace n3ds
 
 			drawControlsScreen(saveStatesAllowed);
 			return Request::NONE;
+		}
+
+		bool showPage(Page* page)
+		{
+			if (page == gPage)
+				return true;
+			if (nullptr != page && nullptr == gCanvas)
+			{
+				gCanvas = (uint32_t*)calloc(SCREEN_WIDTH * SCREEN_HEIGHT, 4);
+				if (nullptr == gCanvas)
+					return false;
+			}
+			gPage = page;
+			if (nullptr == page)
+			{
+				free(gCanvas);
+				gCanvas = nullptr;
+			}
+			gPressedButton = BUTTON_NONE;
+			gTouchOnPressedButton = false;
+			gNeedsFullRedraw = true;
+			return true;
+		}
+
+		bool isShowingPage()
+		{
+			return (nullptr != gPage);
+		}
+
+		bool uses12Hours()
+		{
+			return gUse12Hours;
+		}
+
+		void setGearLight(GearLight light)
+		{
+			gGearLight = light;
 		}
 
 		void showResult(Result result)
@@ -935,6 +1101,8 @@ namespace n3ds
 			if (!gInitialized)
 				return;
 			const std::string previous = n3ds::shop::get().mCustomTheme;
+			if (gRequestedTheme != n3ds::shop::THEME_CUSTOM || name != previous)
+				showPage(nullptr);		// To see it
 			n3ds::shop::get().mCustomTheme = name;		// Only for loading here; the caller decides whether to keep it
 			gDataValid = loadArtwork(n3ds::shop::THEME_CUSTOM);
 			n3ds::shop::get().mCustomTheme = previous;
@@ -944,6 +1112,8 @@ namespace n3ds
 		{
 			if (!gInitialized)
 				return;		// Gets loaded on initialization anyway
+			if (theme != gRequestedTheme)
+				showPage(nullptr);		// To see it
 			gDataValid = loadArtwork(theme);
 		}
 

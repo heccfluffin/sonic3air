@@ -1,0 +1,39 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: the Sonic Gear's little electronic chirps, made right here from a few notes each
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+
+namespace n3ds
+{
+	namespace gearsounds
+	{
+		enum class Sound
+		{
+			OPEN = 0,
+			CLOSE,
+			TAP,
+			POWER_ON,
+			POWER_OFF,
+			REFUSED,
+			SEND,			// An emote goes out
+			TAKE_OFF,		// A gift goes out
+			MESSAGE,		// An emote came in
+			GIFT,			// A gift came in
+			ARRIVED,		// A friend got the gift
+			FRIEND,			// Someone new nearby
+			_NUM
+		};
+
+		void play(Sound sound);		// With the volume of the menus' sounds
+	}
+}
+
+#endif

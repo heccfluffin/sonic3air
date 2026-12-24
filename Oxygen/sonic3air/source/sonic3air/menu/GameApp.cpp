@@ -59,6 +59,8 @@
 	#include "sonic3air/data/N3DSAmbush.h"
 	#include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/menu/N3DSPinnedChallenge.h"
+	#include "sonic3air/menu/N3DSGear.h"
+	#include "oxygen/application/modding/ModManager.h"
 	#include "sonic3air/menu/GameMenuBase.h"
 	#include "oxygen/platform/3ds/N3DSQRCode.h"
 	#include "oxygen/platform/3ds/N3DSWebLink.h"
@@ -185,7 +187,7 @@ void GameApp::update(float timeElapsed)
 	// A website shown: the menus wait until it's closed
 	if (updateWebLink(timeElapsed))
 	{
-		updateBottomScreen();
+		updateBottomScreen(timeElapsed);
 		return;
 	}
 #endif
@@ -226,7 +228,7 @@ void GameApp::update(float timeElapsed)
 	}
 
 #if defined(PLATFORM_3DS)
-	updateBottomScreen();
+	updateBottomScreen(timeElapsed);
 #endif
 
 	// GUI
@@ -334,6 +336,10 @@ void GameApp::render()
 			drawer.performRendering();
 		}
 	}
+
+	// Emotes and gifts from friends nearby
+	n3ds::gear::render(drawer, (int)FTX::screenRect().width);
+	drawer.performRendering();
 
 	renderWebLink(drawer);
 #endif
@@ -643,6 +649,8 @@ void GameApp::updateFriends()
 		note.mName = "A player";
 	note.mMedalLevel = (uint16)n3ds::challenges::getLevel(n3ds::challenges::get().mXp);
 	note.mTeamPartner = n3ds::team::get().mPartnerId;
+	note.mHasMods = !ModManager::instance().getActiveMods().empty();
+	static uint8 lastCharacters = 0;		// Also for the menus
 	const bool inGame = (mCurrentState == State::INGAME || mCurrentState == State::INGAME_OPTIONS || mCurrentState == State::TIME_ATTACK_RESULTS) && !Game::instance().isInMainMenuMode();
 	if (inGame)
 	{
@@ -651,7 +659,8 @@ void GameApp::updateFriends()
 		const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
 		note.mZone = (uint8)(zoneAct >> 8);
 		note.mAct = (uint8)(zoneAct & 0xff);
-		note.mCharacters = (uint8)emulatorInterface.readMemory16(0xffffff08);		// global.characters
+		const uint16 characters = emulatorInterface.readMemory16(0xffffff08);		// global.characters
+		lastCharacters = (characters <= 4) ? (uint8)characters : 0xff;				// A mod's own character
 		if (gameMode == 0x34 || gameMode == 0x48)
 			note.mActivity = Activity::SPECIAL_STAGE;
 		else if (gameMode == 0x0c)
@@ -661,6 +670,9 @@ void GameApp::updateFriends()
 	{
 		note.mActivity = Activity::FRIENDS_PAGE;
 	}
+
+	note.mCharacters = lastCharacters;
+	n3ds::gear::setCharacters(lastCharacters);
 
 	// The Internet needs the wireless for itself: the mods menu (GameBanana, installing by Wi-Fi) and the game server
 	const EngineServerClient::ConnectionState connection = EngineServerClient::instance().getConnectionState();
@@ -678,12 +690,14 @@ void GameApp::updateFriends()
 	n3ds::friends::setInternetOpen(Sockets::isInitialized());
 }
 
-void GameApp::updateBottomScreen()
+void GameApp::updateBottomScreen(float timeElapsed)
 {
 	// 3DS bottom screen: controls overview with touch buttons for a save state per save file
 	n3ds::filewriter::update();		// Files written in the background (save states, 3DS menu choices): report finished ones
 	n3ds::screenshot::update();		// L + R
 	updateFriends();
+	if (!n3ds::benchmark::isBenchmarkRun())
+		n3ds::gear::update(timeElapsed);
 	Simulation& simulation = Application::instance().getSimulation();
 	EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
 
@@ -790,7 +804,9 @@ void GameApp::updateBottomScreen()
 								&& (mode == Game::Mode::NORMAL_GAME || mode == Game::Mode::ACT_SELECT || mode == Game::Mode::UNDEFINED);	// Undefined after loading a state
 
 	const n3ds::bottomscreen::Request request = n3ds::bottomscreen::update(saveStatesAllowed, slot, cachedHasState);
-	if (request == n3ds::bottomscreen::Request::NONE)
+	if (request == n3ds::bottomscreen::Request::OPEN_GEAR)
+		n3ds::gear::open();
+	if (request != n3ds::bottomscreen::Request::SAVE_STATE && request != n3ds::bottomscreen::Request::LOAD_STATE)
 		return;
 
 	const std::wstring filename = getStateFilename(slot);

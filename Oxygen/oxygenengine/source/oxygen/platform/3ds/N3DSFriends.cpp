@@ -30,7 +30,8 @@ namespace n3ds
 		{
 			// The start is the same as in N3DSNearby's beacons, with a kind of its own, so a single scan finds both:
 			// 0 magic, 4 version, 5 kind, 8 ID; then 16 activity, 17 zone, 18 act, 19 characters, 20 medal level,
-			// 24 name (31 and a zero), 56 today's team partner, 64 position in the rhythm
+			// 24 name (31 and a zero), 56 today's team partner, 64 position in the rhythm. Since b119 also: 72 flags (1: live, 2: mods),
+			// 74 messages (3 x 14: kind, value, 2 number, 6 whom to), 116 receipts (8 x 4)
 			const uint8_t MAGIC[4] = { 'S', '3', 'N', 'B' };
 			const uint8_t VERSION = 1;
 			const uint8_t KIND_NOTE = 3;
@@ -78,6 +79,18 @@ namespace n3ds
 			memcpy(&data[24], note.mName.data(), std::min<size_t>(note.mName.size(), 31));
 			put(&data[56], note.mTeamPartner, 8);
 			put(&data[64], note.mRhythm, 4);
+			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0);
+			for (size_t k = 0; k < std::min(note.mMessages.size(), MAX_MESSAGES); ++k)
+			{
+				const Message& message = note.mMessages[k];
+				uint8_t* out = &data[74 + k * 14];
+				out[0] = (uint8_t)message.mKind;
+				out[1] = message.mValue;
+				put(&out[2], message.mNumber, 4);
+				put(&out[6], message.mTo, 8);
+			}
+			for (size_t k = 0; k < std::min(note.mReceipts.size(), MAX_RECEIPTS); ++k)
+				put(&data[116 + k * 4], note.mReceipts[k], 4);
 			return data;
 		}
 
@@ -92,7 +105,7 @@ namespace n3ds
 				return false;
 			if (data[5] == KIND_NOTE)
 			{
-				if (size < NOTE_SIZE || data[16] >= (uint8_t)Activity::_NUM)
+				if (size < OLD_NOTE_SIZE || data[16] >= (uint8_t)Activity::_NUM)
 					return false;
 				note.mActivity = (Activity)data[16];
 				note.mZone = data[17];
@@ -102,6 +115,32 @@ namespace n3ds
 				note.mTeamPartner = read(&data[56], 8);
 				note.mRhythm = (uint32_t)read(&data[64], 4);
 				note.mHasRhythm = (note.mRhythm < Rhythm::PERIOD);
+				if (size >= NOTE_SIZE)
+				{
+					note.mTakesMessages = true;
+					note.mLive = (data[72] & 1) != 0;
+					note.mHasMods = (data[72] & 2) != 0;
+					for (size_t k = 0; k < MAX_MESSAGES; ++k)
+					{
+						const uint8_t* in = &data[74 + k * 14];
+						Message message;
+						message.mKind = (Message::Kind)in[0];
+						message.mValue = in[1];
+						message.mNumber = (uint32_t)read(&in[2], 4);
+						message.mTo = read(&in[6], 8);
+						// Nothing this build doesn't know
+						const bool valid = (message.mKind == Message::Kind::EMOTE) ? (message.mValue < NUM_EMOTES) :
+										   (message.mKind == Message::Kind::GIFT) ? (message.mValue < NUM_GIFTS && message.mTo != 0) : false;
+						if (valid && message.mNumber != 0)
+							note.mMessages.push_back(message);
+					}
+					for (size_t k = 0; k < MAX_RECEIPTS; ++k)
+					{
+						const uint32_t number = (uint32_t)read(&data[116 + k * 4], 4);
+						if (number != 0)
+							note.mReceipts.push_back(number);
+					}
+				}
 			}
 			else if (data[5] == (uint8_t)nearby::Kind::GHOST || data[5] == (uint8_t)nearby::Kind::TEAM)
 			{
@@ -148,8 +187,9 @@ namespace n3ds
 		}
 
 
-		bool List::onNote(const Note& note, uint64_t now)
+		bool List::onNote(const Note& note, uint64_t now, bool live)
 		{
+			const uint64_t nearbyTime = (live && note.mLive) ? NEARBY_TIME_LIVE : NEARBY_TIME;
 			for (Friend& other : mFriends)
 			{
 				if (other.mNote.mId != note.mId)
@@ -162,8 +202,10 @@ namespace n3ds
 					other.mNote.mMedalLevel = before.mMedalLevel;		// Not in those beacons
 					if (note.mActivity == Activity::SWAPPING_GHOSTS)
 						other.mNote.mTeamPartner = before.mTeamPartner;
+					other.mNote.mTakesMessages = before.mTakesMessages;
 				}
 				other.mLastSeen = now;
+				other.mNearbyTime = nearbyTime;
 				return wasAway;
 			}
 
@@ -181,6 +223,7 @@ namespace n3ds
 			Friend other;
 			other.mNote = note;
 			other.mLastSeen = now;
+			other.mNearbyTime = nearbyTime;
 			mFriends.push_back(other);
 			return true;
 		}
@@ -190,6 +233,144 @@ namespace n3ds
 			mFriends.erase(std::remove_if(mFriends.begin(), mFriends.end(), [now](const Friend& other) { return now >= other.mLastSeen + FORGET_TIME; }), mFriends.end());
 			// In the order they came, so nobody jumps around under the cursor; only the ones who left go to the end
 			std::stable_sort(mFriends.begin(), mFriends.end(), [now](const Friend& a, const Friend& b) { return isNearby(a, now) && !isNearby(b, now); });
+		}
+
+
+		bool Mailbox::send(Message::Kind kind, uint8_t value, uint64_t to, uint32_t number, uint64_t now)
+		{
+			Outgoing outgoing;
+			outgoing.mMessage.mKind = kind;
+			outgoing.mMessage.mValue = value;
+			outgoing.mMessage.mTo = to;
+			outgoing.mMessage.mNumber = (number == 0) ? 1 : number;
+			outgoing.mSent = now;
+			if (kind == Message::Kind::EMOTE)
+			{
+				if (now < mNextEmote)
+					return false;
+				mNextEmote = now + EMOTE_PAUSE;
+				// Only the latest one counts, so there's always room for it
+				mOutbox.erase(std::remove_if(mOutbox.begin(), mOutbox.end(), [](const Outgoing& other) { return other.mMessage.mKind == Message::Kind::EMOTE; }), mOutbox.end());
+				mOutbox.insert(mOutbox.begin(), outgoing);
+				return true;
+			}
+			const size_t numGifts = (size_t)std::count_if(mOutbox.begin(), mOutbox.end(), [](const Outgoing& other) { return other.mMessage.mKind == Message::Kind::GIFT; });
+			if (kind != Message::Kind::GIFT || to == 0 || numGifts >= MAX_MESSAGES - 1 || getGiftWait(to, now) > 0)
+				return false;
+			mOutbox.push_back(outgoing);
+			mGiftsSent.push_back(GiftSent { to, now });
+			return true;
+		}
+
+		uint64_t Mailbox::getGiftWait(uint64_t to, uint64_t now) const
+		{
+			for (const GiftSent& sent : mGiftsSent)
+			{
+				if (sent.mTo == to && now < sent.mTime + GIFT_PAUSE)
+					return sent.mTime + GIFT_PAUSE - now;
+			}
+			return 0;
+		}
+
+		void Mailbox::onNote(uint64_t myId, const Note& note, uint64_t now)
+		{
+			// What the other one got from here
+			for (size_t k = 0; k < mOutbox.size(); )
+			{
+				Outgoing& outgoing = mOutbox[k];
+				const bool got = std::find(note.mReceipts.begin(), note.mReceipts.end(), outgoing.mMessage.mNumber) != note.mReceipts.end();
+				if (got && std::find(outgoing.mGotBy.begin(), outgoing.mGotBy.end(), note.mId) == outgoing.mGotBy.end())
+				{
+					outgoing.mGotBy.push_back(note.mId);
+					Delivery delivery;
+					delivery.mMessage = outgoing.mMessage;
+					delivery.mBy = note.mId;
+					delivery.mArrived = true;
+					mDeliveries.push_back(delivery);
+					if (outgoing.mMessage.mTo != 0)
+					{
+						mOutbox.erase(mOutbox.begin() + k);
+						continue;
+					}
+				}
+				++k;
+			}
+
+			// What's new for this console
+			for (const Message& message : note.mMessages)
+			{
+				if (message.mTo != myId && message.mTo != 0)
+					continue;
+				const bool known = std::find(mKnown.begin(), mKnown.end(), message.mNumber) != mKnown.end();
+				if (!known && mReceived.size() >= MAX_WAITING)
+					continue;		// No receipt then, so it comes again
+				// Once more if it's known: the receipt didn't get there yet
+				mReceipts.erase(std::remove(mReceipts.begin(), mReceipts.end(), message.mNumber), mReceipts.end());
+				mReceipts.push_back(message.mNumber);
+				if (mReceipts.size() > MAX_RECEIPTS)
+					mReceipts.erase(mReceipts.begin());
+				if (known)
+					continue;
+				mKnown.push_back(message.mNumber);
+				if (mKnown.size() > 64)
+					mKnown.erase(mKnown.begin());
+				Received received;
+				received.mMessage = message;
+				received.mFrom = note.mId;
+				received.mName = note.mName;
+				received.mCharacters = note.mCharacters;
+				mReceived.push_back(received);
+			}
+			(void)now;
+		}
+
+		void Mailbox::update(uint64_t now)
+		{
+			for (size_t k = 0; k < mOutbox.size(); )
+			{
+				const Outgoing& outgoing = mOutbox[k];
+				const bool gift = (outgoing.mMessage.mKind == Message::Kind::GIFT);
+				if (now < outgoing.mSent + (gift ? GIFT_TIME : EMOTE_TIME))
+				{
+					++k;
+					continue;
+				}
+				if (gift)
+				{
+					// It didn't get there, so it doesn't count
+					Delivery delivery;
+					delivery.mMessage = outgoing.mMessage;
+					delivery.mBy = outgoing.mMessage.mTo;
+					mDeliveries.push_back(delivery);
+				}
+				mOutbox.erase(mOutbox.begin() + k);
+			}
+			mGiftsSent.erase(std::remove_if(mGiftsSent.begin(), mGiftsSent.end(), [now](const GiftSent& sent) { return now >= sent.mTime + GIFT_PAUSE; }), mGiftsSent.end());
+		}
+
+		void Mailbox::addTo(Note& mine) const
+		{
+			for (size_t k = 0; k < std::min(mOutbox.size(), MAX_MESSAGES); ++k)
+				mine.mMessages.push_back(mOutbox[k].mMessage);
+			mine.mReceipts = mReceipts;
+		}
+
+		bool Mailbox::takeReceived(Received& outReceived)
+		{
+			if (mReceived.empty())
+				return false;
+			outReceived = mReceived.front();
+			mReceived.erase(mReceived.begin());
+			return true;
+		}
+
+		bool Mailbox::takeDelivery(Delivery& outDelivery)
+		{
+			if (mDeliveries.empty())
+				return false;
+			outDelivery = mDeliveries.front();
+			mDeliveries.erase(mDeliveries.begin());
+			return true;
 		}
 
 
@@ -204,12 +385,14 @@ namespace n3ds
 
 			LightLock gLock;
 			bool gLockReady = false;
-			Note gMine;						// These three with the lock
+			Note gMine;						// These four with the lock
 			List gList;
 			Rhythm gRhythm;
+			Mailbox gMailbox;
 
 			bool gSettingsLoaded = false;
-			std::atomic<bool> gVisible(false);
+			std::atomic<Visibility> gVisibility(Visibility::OFF);
+			std::atomic<bool> gGearOpen(false);
 			std::atomic<bool> gPageOpen(false);
 			std::atomic<bool> gBlocked(true);
 			std::atomic<bool> gSuspended(false);		// HOME menu, or the lid is closed
@@ -242,10 +425,12 @@ namespace n3ds
 			{
 				if (gExit || gBlocked || gSuspended || gHolds > 0)
 					return false;
-				if (gPageOpen)
+				if (gPageOpen || gVisibility == Visibility::LIVE)
 					return true;
-				if (!gVisible)
+				if (gVisibility == Visibility::OFF)
 					return false;
+				if (gGearOpen)
+					return true;
 				Locked lock;
 				return gRhythm.isOnAir(osGetTime());
 			}
@@ -270,10 +455,22 @@ namespace n3ds
 					if (note.mId == gMine.mId)
 						continue;
 					gRhythm.onNote(gMine.mId, note, osGetTime());
-					if (gList.onNote(note, getTime()))
+					gMailbox.onNote(gMine.mId, note, getTime());
+					if (gList.onNote(note, getTime(), gMine.mLive))
 						RMX_LOG_INFO("Friends: " << note.mName << " is nearby");
 				}
 				free(networks);
+			}
+
+			bool isAnyoneNearby()
+			{
+				Locked lock;
+				for (const Friend& other : gList.getFriends())
+				{
+					if (List::isNearby(other, getTime()))
+						return true;
+				}
+				return false;
 			}
 
 			bool tell(uint32_t& random)
@@ -290,7 +487,10 @@ namespace n3ds
 				}
 				// For a random time, so two consoles don't keep telling and listening in step
 				random = random * 1103515245u + 12345u;
-				const uint64_t until = getTime() + 1200 + ((random >> 8) % 1800);
+				uint64_t until = getTime() + 1200 + ((random >> 8) % 1800);
+				// While playing with nobody there, listening less often saves some battery
+				if (!gPageOpen && !gGearOpen && !isAnyoneNearby())
+					until += 2500;
 				std::vector<uint8_t> last;
 				while (shouldBeOnAir() && getTime() < until)
 				{
@@ -299,8 +499,10 @@ namespace n3ds
 						Locked lock;
 						mine = gMine;
 						mine.mRhythm = gRhythm.getPosition(osGetTime());
+						gMailbox.addTo(mine);
 					}
 					const std::vector<uint8_t> data = makeNote(mine);
+					// The position in the rhythm changes all the time, that alone can wait for a moment
 					if (data != last)
 						udsSetApplicationData(data.data(), data.size());
 					last = data;
@@ -377,10 +579,18 @@ namespace n3ds
 					while (nullptr != fgets(line, sizeof(line), file))
 					{
 						if (sscanf(line, "visible=%d", &value) == 1)
-							gVisible = (value != 0);
+							gVisibility = (Visibility)std::min(std::max(value, 0), (int)Visibility::LIVE);
 					}
 					fclose(file);
 				}
+			}
+
+			uint32_t makeNumber()
+			{
+				static uint32_t state = 0;
+				const uint64_t tick = svcGetSystemTick();
+				state = (state ^ (uint32_t)tick ^ (uint32_t)osGetTime()) * 2654435761u + (uint32_t)(tick >> 32) + 1;
+				return state ^ (state >> 15);
 			}
 
 			void prepare()
@@ -398,17 +608,17 @@ namespace n3ds
 			return svcGetSystemTick() / (SYSCLOCK_ARM11 / 1000);
 		}
 
-		bool isVisible()
+		Visibility getVisibility()
 		{
 			loadSettings();
-			return gVisible;
+			return gVisibility;
 		}
 
-		void setVisible(bool visible)
+		void setVisibility(Visibility visibility)
 		{
 			loadSettings();
-			gVisible = visible;
-			const std::string text = std::string("visible=") + (visible ? "1" : "0") + "\n";
+			gVisibility = visibility;
+			const std::string text = "visible=" + std::to_string((int)visibility) + "\n";
 			n3ds::filewriter::writeFile(FILE_PATH, std::vector<uint8_t>(text.begin(), text.end()), [](bool success, uint32_t)
 			{
 				if (!success)
@@ -423,12 +633,14 @@ namespace n3ds
 			{
 				Locked lock;
 				gMine = mine;
+				gMine.mLive = (gVisibility == Visibility::LIVE);
 				gList.update(getTime());
+				gMailbox.update(getTime());
 			}
 			gBlocked = blocked;
 
 			// The thread starts with the first use
-			if ((gVisible || gPageOpen) && !gThreadRunning && !gExit)
+			if ((gVisibility != Visibility::OFF || gPageOpen) && !gThreadRunning && !gExit)
 			{
 				gThreadRunning = true;
 				s32 mainPriority = 0x30;
@@ -456,9 +668,19 @@ namespace n3ds
 			return gPageOpen;
 		}
 
+		void setGearOpen(bool open)
+		{
+			gGearOpen = open;
+		}
+
+		bool isBlocked()
+		{
+			return gBlocked;
+		}
+
 		bool isWirelessWanted()
 		{
-			return gLockReady && (gHolds > 0 || ((gVisible || gPageOpen) && isTimeForAir()));
+			return gLockReady && (gHolds > 0 || isTimeForAir());
 		}
 
 		void setInternetOpen(bool open)
@@ -479,6 +701,41 @@ namespace n3ds
 				return std::vector<Friend>();
 			Locked lock;
 			return gList.getFriends();
+		}
+
+		bool sendEmote(uint8_t emote, uint64_t to)
+		{
+			prepare();
+			Locked lock;
+			return gMailbox.send(Message::Kind::EMOTE, emote, to, makeNumber(), getTime());
+		}
+
+		bool sendGift(uint8_t gift, uint64_t to)
+		{
+			prepare();
+			Locked lock;
+			return gMailbox.send(Message::Kind::GIFT, gift, to, makeNumber(), getTime());
+		}
+
+		uint64_t getGiftWait(uint64_t to)
+		{
+			prepare();
+			Locked lock;
+			return gMailbox.getGiftWait(to, getTime());
+		}
+
+		bool takeReceived(Mailbox::Received& outReceived)
+		{
+			prepare();
+			Locked lock;
+			return gMailbox.takeReceived(outReceived);
+		}
+
+		bool takeDelivery(Mailbox::Delivery& outDelivery)
+		{
+			prepare();
+			Locked lock;
+			return gMailbox.takeDelivery(outDelivery);
 		}
 
 		bool isOnAir()

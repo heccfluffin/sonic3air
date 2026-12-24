@@ -1026,6 +1026,12 @@ namespace n3ds
 			beginTry();
 		}
 
+		void drawPresent(int variant, int x, int y)
+		{
+			prepareSprites();
+			RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[PRESENT_FIRST + (variant & 3)], Vec2i(x, y), 0, 0, 0x9e12, Color::WHITE);
+		}
+
 		void stop()
 		{
 			gHoliday = Holiday::NONE;

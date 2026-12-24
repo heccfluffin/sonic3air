@@ -3,6 +3,10 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 24, 2026
+- The Sonic Gear! Tap the radar next to "CONTROLS" on the touch screen: it shows who's nearby and what they're playing, by local wireless.
+- Emotes: tap a face, and it pops up on your friends' screens. Your character makes the faces.
+- Gifts: send a friend 10 rings or a shield, and Tails drops it into their act from the Tornado. One every 3 minutes for each friend.
+- POWER on the Gear: LIVE looks for friends all the time and is the quickest, SAVER every 2 minutes is easier on the battery.
 - Super Chaos Challenges bring 400 XP instead of 300, but no Chaos Emeralds anymore. Holidays bring one instead of three. The ones you have stay yours.
 - DOOM brings a Super Emerald instead of a Chaos Emerald! Put it into a save that has handed in all 7 Chaos Emeralds at Hidden Palace, on the Challenge tab: one special stage less on the way to Hyper Sonic.
 - Friends, swapping and team challenges: the game kept the Internet open all the time, and a 3DS can't do local wireless along with that. Now it only opens it when it's needed. If "no wireless" still shows up, please tell the error number!

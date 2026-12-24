@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 
@@ -20,7 +21,8 @@ namespace n3ds
 		{
 			NONE,
 			SAVE_STATE,
-			LOAD_STATE
+			LOAD_STATE,
+			OPEN_GEAR		// The radar button in the title bar
 		};
 
 		enum class Result
@@ -37,6 +39,47 @@ namespace n3ds
 		// it has a save state. Returns what the player tapped; the caller performs it, then reports back with "showResult".
 		Request update(bool saveStatesAllowed, int slot, bool slotHasState);
 		void showResult(Result result);
+
+		// A page the game draws itself, instead of the controls
+		class Page
+		{
+		public:
+			struct Touch
+			{
+				bool mDown = false;			// Just now
+				bool mHeld = false;
+				bool mReleased = false;		// Just now, the position is the last one
+				int mX = 0;
+				int mY = 0;
+			};
+			struct Area
+			{
+				int mX = 0;
+				int mY = 0;
+				int mWidth = 0;
+				int mHeight = 0;
+			};
+
+		public:
+			virtual ~Page() {}
+
+			// Called each frame. "canvas" has 320 x 240 pixels in ABGR8888 (opaque) and keeps what's in it, "everything" means that it's
+			// new. Returns the part that changed, for the screen.
+			virtual Area updatePage(const Touch& touch, uint32_t* canvas, bool everything) = 0;
+		};
+		bool showPage(Page* page);		// nullptr for the controls. False if there's no memory for it
+		bool isShowingPage();
+		bool uses12Hours();				// Like American consoles, for a clock
+
+		// The light of the radar button
+		enum class GearLight
+		{
+			OFF,
+			ON,
+			FRIENDS,		// Someone's nearby
+			NEWS			// Something came in
+		};
+		void setGearLight(GearLight light);
 
 		// Switches to another bottom screen theme (see n3ds::shop::Theme), also for previews in the "3DS" menu
 		void setTheme(int theme);

@@ -29,6 +29,8 @@ namespace n3ds
 		void update(bool paused);				// Before each new frame of the game, while the character is alive (some things run the game's own scripts); paused in boss fights and cutscenes
 		void draw();							// After each frame of the game
 
+		void drawPresent(int variant, int x, int y);		// Just the picture of a present on the screen, at any time of the year; variants 0 to 3
+
 		void paintIcon(uint32* pixels, int width, int height, chaos::Modifier modifier);	// For the menu
 
 		// The snow and its likes: from the right half of the shared picture (see "gpu::setImage"), over the finished frame

@@ -378,14 +378,26 @@ Internet needed).
 
 - **While the tab is open**, your 3DS looks for others all the time, and they can see you too. Someone waiting to swap ghosts
   or looking for a team partner shows up as well: press A on a friend who has the tab open to team up.
-- **Visible while playing** (off by default) also tells friends what you're playing, wherever you are in the game. To save
-  the battery, the wireless only switches on for about 20 seconds every 2 minutes, by the 3DS's clock. If your clocks are
+- **Visible while playing** (off by default) also tells friends what you're playing, wherever you are in the game. **LIVE**
+  keeps the wireless on all the time: friends, emotes and gifts show up within seconds, but it uses more battery. **SAVER**
+  only switches it on for about 20 seconds every 2 minutes, by the 3DS's clock. If your clocks are
   more than a few seconds apart, open the Friends tab once near each other: the consoles then get in step by themselves.
   It pauses while the Mods menu is open or the game is online, as the Internet needs the wireless for itself.
 - **Your nickname** is what friends see in the list, swaps and teams, and how the game greets you: your 3DS's name, or
   one you type in there (up to 12 letters, digits or signs). Leave it empty to go back to your 3DS's name.
 
-Only the nickname, what's being played, the medal's level and a random number that tells consoles apart are sent.
+**The Sonic Gear** is the same on the touch screen, in the menus and while you play: tap the radar next to "CONTROLS".
+
+- **The radar and the list** show who's nearby and what they're playing. **POWER** switches between OFF, LIVE and SAVER.
+- **Emotes:** tap one of the six faces, and it pops up on your friends' top screens.
+- **Gifts:** 10 rings or a shield. Tails brings it in the Tornado and drops it into your friend's act (not in Time Attack or
+  the Chaos Challenge; it waits until they're in an act). One gift every 3 minutes for each friend.
+- **BACK** returns to the controls and the save state buttons.
+- **With mods:** friends with mods show up as "with mods". A character or zone that only exists in a mod shows a stand-in face
+  or "a level" on the other console, and gifts work there, too.
+
+Only the nickname, what's being played, whether mods are on, the medal's level, emotes, gifts and a random number that tells
+consoles apart are sent.
 
 **Screenshots:** press L and R together to save the top screen as a PNG in `sdmc:/3ds/sonic3air/screenshots/`.
 

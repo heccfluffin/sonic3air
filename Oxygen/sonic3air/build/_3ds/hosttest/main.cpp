@@ -252,20 +252,71 @@ namespace
 		check(!n3ds::shop::isNightModeActive(), "start = end: never on (instead of always)");
 	}
 
+	// A page of the game on the bottom screen, like the Sonic Gear
+	void gearPage()
+	{
+		struct TestPage : public n3ds::bottomscreen::Page
+		{
+			int mCalls = 0, mFull = 0, mDown = 0, mReleased = 0, mX = 0, mY = 0;
+			virtual Area updatePage(const Touch& touch, uint32_t* canvas, bool everything) override
+			{
+				++mCalls;
+				mFull += everything ? 1 : 0;
+				mDown += touch.mDown ? 1 : 0;
+				if (touch.mReleased)
+				{
+					++mReleased;
+					mX = touch.mX;
+					mY = touch.mY;
+				}
+				Area area;
+				if (everything)
+				{
+					for (int k = 0; k < 320 * 240; ++k)
+						canvas[k] = 0xff000000 | (uint32_t)((k % 320) * 255 / 319) | ((uint32_t)((k / 320) * 255 / 239) << 8);
+					area.mWidth = 320;
+					area.mHeight = 240;
+				}
+				return area;
+			}
+		} page;
+		using n3ds::bottomscreen::GearLight;
+		for (GearLight light : { GearLight::ON, GearLight::FRIENDS, GearLight::NEWS, GearLight::OFF })
+		{
+			n3ds::bottomscreen::setGearLight(light);
+			frames(2);
+			if (light != GearLight::NEWS)
+				shot("gear_button_" + std::to_string((int)light));
+		}
+		check(n3ds::bottomscreen::showPage(&page) && n3ds::bottomscreen::isShowingPage(), "a page opens");
+		frames(3);
+		shot("page");
+		tap(200, 100);
+		check(page.mCalls >= 4 && page.mFull == 1 && page.mDown == 1 && page.mReleased == 1 && page.mX == 200 && page.mY == 100, "it's drawn completely once, and gets the taps, where they were");
+		n3ds::bottomscreen::showPage(nullptr);
+		const int calls = page.mCalls;
+		frames(3);
+		shot("page_closed");
+		check(page.mCalls == calls && !n3ds::bottomscreen::isShowingPage() && tap(110, 15) == Request::OPEN_GEAR, "back to the controls");
+	}
+
 	void taps()
 	{
 		fake::setTime(2026, 11, 21, 14, 20);
 		frames(5);
 
 		// Tap everywhere (every 8 pixels) and see where the profiler opens
-		int openedInside = 0, openedOutside = 0, requests = 0;
+		int openedInside = 0, openedOutside = 0, requests = 0, gearInside = 0, gearOutside = 0;
 		std::string outsidePoints;
 		gLevel.mSaveStatesAllowed = false;		// So SAVE / LOAD don't start anything
 		for (int y = 1; y < 240; y += 8)
 		{
 			for (int x = 1; x < 320; x += 8)
 			{
-				if (tap(x, y) != Request::NONE)
+				const Request tapped = tap(x, y);
+				if (tapped == Request::OPEN_GEAR)
+					((x < 130 && y < 36) ? gearInside : gearOutside)++;
+				else if (tapped != Request::NONE)
 					++requests;
 				if (n3ds::bottomscreen::isShowingStats())
 				{
@@ -280,7 +331,9 @@ namespace
 		}
 		check(openedInside > 0, "STATS button opens the statistics (" + std::to_string(openedInside) + " tap points)");
 		check(openedOutside == 0, "no tap outside the STATS button opens them" + (outsidePoints.empty() ? std::string() : (": " + outsidePoints)));
+		check(gearInside > 0 && gearOutside == 0, "tapping the title opens the Sonic Gear, nothing else does");
 		check(requests == 0, "outside of levels, no tap starts a save or load");
+		gearPage();
 
 		// In a level: SAVE and LOAD
 		gLevel.mSaveStatesAllowed = true;
@@ -1377,6 +1430,101 @@ namespace
 		return met;
 	}
 
+	void mailbox()
+	{
+		using namespace n3ds::friends;
+		typedef Message::Kind Kind;
+		const uint64_t A = 11, B = 22, C = 33;
+		Mailbox a, b, c;
+		uint64_t now = 1000000;
+		const auto noteOf = [](const Mailbox& box, uint64_t id, const char* name)
+		{
+			Note note;
+			note.mId = id;
+			note.mName = name;
+			note.mCharacters = 2;
+			box.addTo(note);
+			const std::vector<uint8_t> data = makeNote(note);
+			Note got;
+			readNote(data.data(), data.size(), got);
+			return got;
+		};
+		Mailbox::Received received;
+		Mailbox::Delivery delivery;
+
+		// An emote for everyone
+		check(a.send(Kind::EMOTE, 3, 0, 501, now) && a.isBusy() && !a.send(Kind::EMOTE, 1, 0, 502, now + 500), "an emote goes out, the next one has to wait a moment");
+		b.onNote(B, noteOf(a, A, "Amy"), now);
+		b.onNote(B, noteOf(a, A, "Amy"), now + 1000);
+		c.onNote(C, noteOf(a, A, "Amy"), now + 1000);
+		check(b.takeReceived(received) && received.mName == "Amy" && received.mFrom == A && received.mCharacters == 2 && received.mMessage.mValue == 3 && !b.takeReceived(received) && c.takeReceived(received), "everyone nearby gets it, just once");
+		a.onNote(A, noteOf(b, B, "Ben"), now + 2000);
+		a.onNote(A, noteOf(b, B, "Ben"), now + 2000);
+		check(a.takeDelivery(delivery) && delivery.mBy == B && delivery.mArrived && !a.takeDelivery(delivery) && a.isBusy(), "the receipt counts once, and it stays out for others");
+		a.update(now + Mailbox::EMOTE_TIME);
+		check(!a.isBusy() && !a.takeDelivery(delivery), "until it's old");
+
+		// Gifts
+		now += 1000000;
+		check(!a.send(Kind::GIFT, GIFT_RINGS, 0, 600, now) && a.send(Kind::GIFT, GIFT_RINGS, B, 601, now) && !a.send(Kind::GIFT, GIFT_SHIELD, B, 602, now + 60000) && a.getGiftWait(B, now + 60000) == Mailbox::GIFT_PAUSE - 60000, "a gift is for someone, and one every 3 minutes for each");
+		check(a.send(Kind::GIFT, GIFT_SHIELD, C, 603, now) && !a.send(Kind::GIFT, GIFT_RINGS, 44, 604, now), "two can be on their way");
+		c.onNote(C, noteOf(a, A, "Amy"), now);
+		check(c.takeReceived(received) && received.mMessage.mKind == Kind::GIFT && received.mMessage.mValue == GIFT_SHIELD && !c.takeReceived(received), "each one gets their own gift only");
+		a.onNote(A, noteOf(c, C, "Cream"), now);
+		check(a.takeDelivery(delivery) && delivery.mBy == C && delivery.mArrived && !a.takeDelivery(delivery), "and the sender hears about it");
+		a.update(now + Mailbox::GIFT_TIME);
+		check(a.takeDelivery(delivery) && delivery.mBy == B && !delivery.mArrived && !a.isBusy() && a.getGiftWait(B, now + Mailbox::GIFT_TIME) == 0, "a gift nobody took comes back");
+
+		// A lost receipt, and a full box
+		now += 1000000;
+		Mailbox d, e;
+		for (uint32_t k = 0; k < 40; ++k)
+		{
+			now += 2000;
+			d.send(Kind::EMOTE, (uint8_t)(k % NUM_EMOTES), 0, 700 + k, now);
+			e.onNote(B, noteOf(d, A, "Amy"), now);
+		}
+		size_t numReceived = 0;
+		while (e.takeReceived(received))
+			++numReceived;
+		check(numReceived == Mailbox::MAX_WAITING, "with nobody taking them, only a few wait");
+		Note eNote = noteOf(e, B, "Ben");
+		check(eNote.mReceipts.size() == Mailbox::MAX_WAITING && std::find(eNote.mReceipts.begin(), eNote.mReceipts.end(), 739u) == eNote.mReceipts.end(), "what wasn't taken has no receipt");
+		e.onNote(B, noteOf(d, A, "Amy"), now);
+		check(e.takeReceived(received) && received.mMessage.mNumber == 739, "so it comes again");
+
+		// Three consoles sending wildly while two of three notes get lost: every gift arrives once, and is known to have arrived
+		uint32_t random = 77;
+		const auto roll = [&random](uint32_t range) { random = random * 1103515245u + 12345u; return (random >> 8) % range; };
+		Mailbox boxes[3];
+		const uint64_t ids[3] = { A, B, C };
+		std::map<uint32_t, int> sent, arrived, confirmed;
+		uint32_t number = 1000;
+		for (int second = 0; second < 4 * 3600; ++second)
+		{
+			now += 1000;
+			const uint32_t from = roll(3);
+			const uint32_t to = (from + 1 + roll(2)) % 3;
+			if (second < 4 * 3600 - 400 && roll(30) == 0 && boxes[from].send(Kind::GIFT, (uint8_t)roll(NUM_GIFTS), ids[to], ++number, now))
+				sent[number] = 1;
+			const uint32_t speaker = roll(3);
+			for (uint32_t k = 0; k < 3; ++k)
+			{
+				boxes[k].update(now);
+				if (k != speaker && roll(3) == 0)
+					boxes[k].onNote(ids[k], noteOf(boxes[speaker], ids[speaker], "x"), now);
+				while (boxes[k].takeReceived(received))
+					++arrived[received.mMessage.mNumber];
+				while (boxes[k].takeDelivery(delivery))
+					confirmed[delivery.mMessage.mNumber] += delivery.mArrived ? 1 : 100;
+			}
+		}
+		bool once = (sent.size() > 100 && arrived.size() == sent.size() && confirmed.size() == sent.size());
+		for (const auto& pair : arrived)
+			once = once && pair.second == 1 && confirmed[pair.first] == 1;
+		check(once, "with two of three notes lost, each of " + std::to_string(sent.size()) + " gifts arrives exactly once, and its sender knows");
+	}
+
 	void friendsNearby()
 	{
 		using namespace n3ds::friends;
@@ -1397,9 +1545,12 @@ namespace
 		check(got.mId == note.mId && got.mName == note.mName && got.mActivity == note.mActivity && got.mZone == 1 && got.mAct == 1 && got.mCharacters == 2 && got.mMedalLevel == 300 &&
 			  got.mTeamPartner == 0x99 && got.mRhythm == 54321 && got.mHasRhythm, "with everything in it");
 		int accepted = 0;
-		for (size_t size = 0; size < NOTE_SIZE; ++size)
+		for (size_t size = 0; size < OLD_NOTE_SIZE; ++size)
 			accepted += readNote(data.data(), size, got) ? 1 : 0;
 		check(accepted == 0, "a note cut short is refused, at any length");
+		for (size_t size = OLD_NOTE_SIZE; size < NOTE_SIZE; ++size)
+			accepted += (!readNote(data.data(), size, got) || got.mTakesMessages || !got.mMessages.empty() || !got.mReceipts.empty()) ? 1 : 0;
+		check(accepted == 0, "cut short in the messages, it's a note without them");
 		{
 			std::vector<uint8_t> bad = data;
 			bad[16] = 200;
@@ -1436,6 +1587,37 @@ namespace
 			check(readNote(beacon.data(), beacon.size(), got) && got.mActivity == Activity::SWAPPING_GHOSTS, "and someone swapping ghosts");
 		}
 
+		{
+			// Emotes, gifts and receipts in a note
+			Note full = note;
+			full.mLive = true;
+			full.mHasMods = true;
+			for (uint32_t k = 0; k < 5; ++k)
+			{
+				Message message;
+				message.mKind = (k == 0) ? Message::Kind::EMOTE : Message::Kind::GIFT;
+				message.mValue = (uint8_t)(k == 1 ? 1 : 0);
+				message.mNumber = 0xf0000000u + k;
+				message.mTo = (k == 0) ? 0 : 0x8877665544332211ull;
+				full.mMessages.push_back(message);
+			}
+			for (uint32_t k = 1; k < 12; ++k)
+				full.mReceipts.push_back(k * 0x10203040u);
+			std::vector<uint8_t> fullData = makeNote(full);
+			check(readNote(fullData.data(), fullData.size(), got) && got.mTakesMessages && got.mLive && got.mHasMods && got.mMessages.size() == MAX_MESSAGES && got.mReceipts.size() == MAX_RECEIPTS &&
+				  got.mMessages[0].mKind == Message::Kind::EMOTE && got.mMessages[1].mValue == 1 && got.mMessages[2].mNumber == 0xf0000002u && got.mMessages[2].mTo == 0x8877665544332211ull && got.mReceipts[7] == 8 * 0x10203040u, "emotes, gifts and receipts arrive, as many as fit");
+			check(readNote(fullData.data(), OLD_NOTE_SIZE, got) && !got.mTakesMessages && got.mMessages.empty() && !got.mLive, "a note from b118 still works, without them");
+			fullData[74] = 9;						// A kind of a later build
+			fullData[74 + 14 + 1] = NUM_GIFTS;		// A gift of a later build
+			memset(&fullData[74 + 28 + 6], 0, 8);	// A gift for nobody in particular
+			check(readNote(fullData.data(), fullData.size(), got) && got.mMessages.empty(), "what this build doesn't know is left out");
+			full.mCharacters = 255;
+			full.mZone = 200;
+			fullData = makeNote(full);
+			check(readNote(fullData.data(), fullData.size(), got) && got.mCharacters == 255 && got.mZone == 200, "a mod's own character and zone go through");
+		}
+		mailbox();
+
 		// Meeting
 		int together = 0;
 		int minutes = minutesToMeet({ 0, 0 }, -1, together);
@@ -1470,6 +1652,15 @@ namespace
 		check(list.getFriends()[0].mNote.mId == 1, "nobody changes places while they're there");
 		list.update(2000 + List::NEARBY_TIME);
 		check(list.getFriends().size() == 2 && list.getFriends()[0].mNote.mId == 2 && !List::isNearby(list.getFriends()[1], 2000 + List::NEARBY_TIME), "someone gone for 5 minutes moves to the end");
+		{
+			List liveList;
+			Note liveNote = makeFriend(9, Activity::PLAYING);
+			liveNote.mLive = true;
+			liveList.onNote(liveNote, 1000, true);
+			check(List::isNearby(liveList.getFriends()[0], 40000) && !List::isNearby(liveList.getFriends()[0], 50000), "both LIVE: someone who left is gone after 45 seconds");
+			liveList.onNote(liveNote, 1000, false);
+			check(List::isNearby(liveList.getFriends()[0], 250000), "but not if this console only listens every 2 minutes");
+		}
 		Note waiting = makeFriend(2, Activity::SWAPPING_GHOSTS);
 		waiting.mMedalLevel = 0;
 		waiting.mTeamPartner = 0;

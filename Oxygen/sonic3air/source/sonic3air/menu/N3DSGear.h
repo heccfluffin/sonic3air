@@ -1,0 +1,35 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: the Sonic Gear, a page for the bottom screen while playing: a radar with the friends nearby, emotes and gifts
+*	for them, and a switch for the wireless. Also shows on the top screen what comes in.
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+#include <rmxbase.h>
+#include "oxygen/platform/3ds/N3DSFriends.h"
+
+class Drawer;
+
+
+namespace n3ds
+{
+	namespace gear
+	{
+		void open();
+		void setCharacters(uint8 characters);					// This player's, for the emotes' faces
+		void update(float timeElapsed);							// Each frame, before the bottom screen
+		void render(Drawer& drawer, int width);					// Over everything else on the top screen
+		void showNotice(const std::string& name, const std::string& text);		// The name of a friend, and what happened
+
+		// Like "Hydrocity 1"; empty for a zone the game doesn't know, e.g. from a mod
+		std::string getZoneText(uint8 zone, uint8 act);
+	}
+}
+
+#endif

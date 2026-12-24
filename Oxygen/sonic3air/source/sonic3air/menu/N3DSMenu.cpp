@@ -14,6 +14,7 @@
 #include "sonic3air/menu/N3DSMenu.h"
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
+#include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/MenuBackground.h"
 #include "sonic3air/data/N3DSChaosMode.h"
@@ -843,16 +844,10 @@ namespace
 			case Activity::PLAYING:
 			case Activity::TIME_ATTACK:
 			{
-				const SharedDatabase::Zone* zone = SharedDatabase::getZoneByInternalIndex(note.mZone);
-				std::string name = "Sonic 3 A.I.R.";
-				if (nullptr != zone)
-				{
-					name = zone->mDisplayName;
-					if (name.length() > 5 && name.compare(name.length() - 5, 5, " Zone") == 0)
-						name.resize(name.length() - 5);
-					name += ((zone->mActsNormal > 1 && note.mAct < 2) ? (" " + std::to_string(note.mAct + 1)) : std::string());
-				}
-				text = std::string((note.mActivity == Activity::TIME_ATTACK) ? "Time Attack in " : "Playing ") + name + as;
+				std::string name = n3ds::gear::getZoneText(note.mZone, note.mAct);
+				if (name.empty())
+					name = "a level";		// One of a mod
+				text = std::string((note.mActivity == Activity::TIME_ATTACK) ? "Time Attack in " : "Playing ") + name + as + (note.mHasMods ? ", with mods" : "");
 				break;
 			}
 			case Activity::SPECIAL_STAGE:	 text = "In a special stage" + as;  break;
@@ -1631,8 +1626,9 @@ void N3DSMenu::rebuildFriendsTab()
 		entries.addEntry("Looking for friends", FRIENDS_NONE);
 	GameMenuEntry& entry = entries.addEntry("Visible while playing", FRIENDS_VISIBLE);
 	entry.addOption("OFF", 0);
-	entry.addOption("ON", 1);
-	entry.setSelectedIndexByValue(n3ds::friends::isVisible() ? 1 : 0);
+	entry.addOption("SAVER", (uint32)n3ds::friends::Visibility::SAVER);
+	entry.addOption("LIVE", (uint32)n3ds::friends::Visibility::LIVE);
+	entry.setSelectedIndexByValue((uint32)n3ds::friends::getVisibility());
 	entries.addEntry("Your nickname", FRIENDS_NICKNAME);
 	entries.addEntry("Back", BACK);
 	entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
@@ -1645,6 +1641,14 @@ void N3DSMenu::updateFriendsTab()
 	n3ds::friends::setPageOpen(open);
 	if (mState != State::SHOW)
 		return;
+
+	// The Sonic Gear's POWER button changes it, too
+	for (size_t k = 0; k < mTabs[Tab::Id::FRIENDS].mMenuEntries.size(); ++k)
+	{
+		GameMenuEntry& entry = mTabs[Tab::Id::FRIENDS].mMenuEntries[k];
+		if (entry.mData == FRIENDS_VISIBLE)
+			entry.setSelectedIndexByValue((uint32)n3ds::friends::getVisibility());
+	}
 
 	std::vector<n3ds::friends::Friend> friends = n3ds::friends::getFriends();
 	bool sameCards = (friends.size() == mFriends.size());
@@ -1994,7 +1998,7 @@ void N3DSMenu::update(float timeElapsed)
 			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == FRIENDS_VISIBLE)
 			{
-				n3ds::friends::setVisible(mActiveMenu->selected().selected().mValue != 0);
+				n3ds::friends::setVisibility((n3ds::friends::Visibility)mActiveMenu->selected().selected().mValue);
 				playMenuSound(0x5b);
 			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_AMBUSH)
@@ -2156,7 +2160,7 @@ void N3DSMenu::onAccept()
 		{
 			GameMenuEntry& entry = mActiveMenu->selected();
 			entry.mSelectedIndex = (entry.mSelectedIndex + 1) % entry.mOptions.size();
-			n3ds::friends::setVisible(entry.selected().mValue != 0);
+			n3ds::friends::setVisibility((n3ds::friends::Visibility)entry.selected().mValue);
 			playMenuSound(0x5b);
 		}
 		else if (data == FRIENDS_NICKNAME)
@@ -3862,10 +3866,15 @@ void N3DSMenu::render()
 					int icon = 1;		// Tails
 					if (entry.mData == FRIENDS_VISIBLE)
 					{
-						const bool on = entry.hasSelected() && (entry.selected().mValue != 0);
-						status = isSelected ? (on ? "< ON >" : "< OFF >") : (on ? "ON" : "OFF");
+						const n3ds::friends::Visibility visibility = n3ds::friends::getVisibility();
+						const bool on = (visibility != n3ds::friends::Visibility::OFF);
+						status = !on ? "OFF" : (visibility == n3ds::friends::Visibility::LIVE) ? "LIVE" : "SAVER";
+						if (isSelected)
+							status = "< " + status + " >";
 						statusColor = on ? Color(0.4f, 1.0f, 1.0f, tabAlpha) : Color(0.6f, 0.6f, 0.7f, tabAlpha);
-						description = "Every 2 minutes, the wireless checks for friends and tells them what you're playing. Uses a bit more battery.";
+						description = (visibility == n3ds::friends::Visibility::LIVE) ? "Always looking for friends, so emotes and gifts come in seconds. Uses more battery." :
+									  (visibility == n3ds::friends::Visibility::SAVER) ? "Looks for friends every 2 minutes, that's easy on the battery." :
+									  "Turn it on to meet friends while you play. The radar button on the touch screen opens the Sonic Gear!";
 						nearby = on;
 					}
 					else if (entry.mData == FRIENDS_NICKNAME)

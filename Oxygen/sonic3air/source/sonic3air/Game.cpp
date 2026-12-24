@@ -40,6 +40,7 @@
 	#include "sonic3air/data/N3DSAmbush.h"
 #include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/data/N3DSEggRobos.h"
+	#include "sonic3air/data/N3DSGiftDrop.h"
 	#include "sonic3air/data/N3DSShadow.h"
 
 	namespace
@@ -583,6 +584,7 @@ void Game::onPostUpdateFrame()
 		n3ds::shadow::onPostFrame(challengeShadow || ambushShadow, challengeShadow && deadly);
 		n3ds::eggrobos::onPostFrame();
 		n3ds::chaosmode::onPostFrame();
+		n3ds::giftdrop::onPostFrame();
 	}
 #endif
 
@@ -644,6 +646,9 @@ void Game::onUpdateControls()
 
 		// The Chaos Challenge: only as long as the game is in the mode it was started in (a loaded save state, for one, isn't)
 		n3ds::chaosmode::onControls(mMode == Mode::ACT_SELECT);
+
+		// Gifts from friends nearby: not in Time Attack, nor in a Chaos Challenge, that would be too easy
+		n3ds::giftdrop::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !n3ds::chaosmode::isRunning());
 
 		// Egg Robo patrols, in the zones up to the Death Egg
 		n3ds::eggrobos::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b);

@@ -2,9 +2,10 @@
 *	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
 *	Nintendo 3DS port: friends nearby and what they're playing, by local wireless (no Internet needed). Each console tells
 *	what its player is doing in a small note (in the beacon of a network nobody joins) and listens for the others' notes.
-*	To save the battery, that only happens for some seconds every 2 minutes. Both have to be at it at the same time, so it goes
+*	To save the battery, that can happen for just some seconds every 2 minutes. Both have to be at it at the same time, so it goes
 *	by the 3DS's clock, and consoles that met follow each other's rhythm from then on, however far off their clocks are. While
-*	the Friends page is open, it goes on all the time.
+*	the Friends page is open, or as LIVE is chosen, it goes on all the time.
+*	The notes also carry emotes and gifts to the others, and receipts for the ones that came, so a lost note doesn't matter.
 *
 *	Published under the GNU GPLv3 open source software license, see license.txt
 *	or https://www.gnu.org/licenses/gpl-3.0.en.html
@@ -37,6 +38,32 @@ namespace n3ds
 			_NUM
 		};
 
+		// When to tell others and look for them while playing (on the Friends page, it's always)
+		enum class Visibility : uint8_t
+		{
+			OFF = 0,
+			SAVER,				// Every 2 minutes
+			LIVE				// All the time
+		};
+
+		static const uint8_t NUM_EMOTES = 6;
+		enum Gift : uint8_t
+		{
+			GIFT_RINGS = 0,
+			GIFT_SHIELD,
+			NUM_GIFTS
+		};
+
+		// An emote or a gift on its way
+		struct Message
+		{
+			enum class Kind : uint8_t { NONE = 0, EMOTE, GIFT };
+			Kind mKind = Kind::NONE;
+			uint8_t mValue = 0;				// Which emote or gift
+			uint32_t mNumber = 0;			// Random, for receipts
+			uint64_t mTo = 0;				// Whose ID; 0 for everyone (emotes only)
+		};
+
 		struct Note
 		{
 			uint64_t mId = 0;				// The journal's swap ID
@@ -49,9 +76,17 @@ namespace n3ds
 			uint64_t mTeamPartner = 0;		// Today's, 0 for none
 			uint32_t mRhythm = 0;			// Where in the 2 minutes the sender is
 			bool mHasRhythm = false;
+			bool mTakesMessages = false;	// Builds before b119 don't
+			bool mLive = false;				// Is on the air all the time
+			bool mHasMods = false;			// Their stage or character may be a different one
+			std::vector<Message> mMessages;		// Up to MAX_MESSAGES
+			std::vector<uint32_t> mReceipts;	// The numbers of messages that arrived, up to MAX_RECEIPTS
 		};
 
-		static const size_t NOTE_SIZE = 72;		// A beacon has room for 200
+		static const size_t NOTE_SIZE = 148;		// A beacon has room for 200
+		static const size_t OLD_NOTE_SIZE = 72;		// Up to b118, without messages
+		static const size_t MAX_MESSAGES = 3;
+		static const size_t MAX_RECEIPTS = 8;
 		std::vector<uint8_t> makeNote(const Note& note);
 		bool readNote(const uint8_t* data, size_t size, Note& outNote);		// Also understands the beacons of "N3DSNearby"
 
@@ -79,6 +114,7 @@ namespace n3ds
 		{
 			Note mNote;
 			uint64_t mLastSeen = 0;			// In milliseconds, of the time passed to the list
+			uint64_t mNearbyTime = 0;		// How long they count as nearby after that
 		};
 
 		// Who was seen, the ones there now first
@@ -87,26 +123,93 @@ namespace n3ds
 		public:
 			static const size_t MAX_FRIENDS = 8;
 			static const uint64_t NEARBY_TIME = 5 * 60 * 1000;			// Missing two check-ins is nothing special
+			static const uint64_t NEARBY_TIME_LIVE = 45 * 1000;			// If both are on the air all the time
 			static const uint64_t FORGET_TIME = 60 * 60 * 1000;
 
 		public:
-			bool onNote(const Note& note, uint64_t now);		// True for someone who wasn't nearby before
+			bool onNote(const Note& note, uint64_t now, bool live = false);		// True for someone who wasn't nearby before; "live" if this console is
 			void update(uint64_t now);
 			inline const std::vector<Friend>& getFriends() const  { return mFriends; }
-			static bool isNearby(const Friend& other, uint64_t now)  { return now < other.mLastSeen + NEARBY_TIME; }
+			static bool isNearby(const Friend& other, uint64_t now)  { return now < other.mLastSeen + other.mNearbyTime; }
 
 		private:
 			std::vector<Friend> mFriends;
 		};
 
-		// Setting: tell others while playing, too, not only on the Friends page (off by default)
-		bool isVisible();
-		void setVisible(bool visible);
+		// What goes out and what came in. All times in milliseconds
+		class Mailbox
+		{
+		public:
+			static const uint64_t EMOTE_TIME = 150 * 1000;			// Long enough to meet someone who's only on the air every 2 minutes
+			static const uint64_t GIFT_TIME = 5 * 60 * 1000;
+			static const uint64_t EMOTE_PAUSE = 1500;
+			static const uint64_t GIFT_PAUSE = 3 * 60 * 1000;		// For each friend
+			static const size_t MAX_WAITING = 6;					// Of those that came in
+
+			struct Received
+			{
+				Message mMessage;
+				uint64_t mFrom = 0;
+				std::string mName;
+				uint8_t mCharacters = 0;
+			};
+			struct Delivery
+			{
+				Message mMessage;
+				uint64_t mBy = 0;			// Who got it
+				bool mArrived = false;		// Otherwise it's a gift nobody took in time
+			};
+
+		public:
+			bool send(Message::Kind kind, uint8_t value, uint64_t to, uint32_t number, uint64_t now);	// False if it's too early for another one
+			uint64_t getGiftWait(uint64_t to, uint64_t now) const;		// Until the next gift for this friend
+			void onNote(uint64_t myId, const Note& note, uint64_t now);
+			void update(uint64_t now);
+			void addTo(Note& mine) const;
+			bool isBusy() const  { return !mOutbox.empty(); }
+			bool takeReceived(Received& outReceived);
+			bool takeDelivery(Delivery& outDelivery);
+
+		private:
+			struct Outgoing
+			{
+				Message mMessage;
+				uint64_t mSent = 0;
+				std::vector<uint64_t> mGotBy;
+			};
+			struct GiftSent
+			{
+				uint64_t mTo = 0;
+				uint64_t mTime = 0;
+			};
+
+		private:
+			std::vector<Outgoing> mOutbox;
+			std::vector<GiftSent> mGiftsSent;
+			std::vector<uint32_t> mReceipts;		// The latest last
+			std::vector<uint32_t> mKnown;			// More than there are receipts for, so nothing comes twice
+			std::vector<Received> mReceived;
+			std::vector<Delivery> mDeliveries;
+			uint64_t mNextEmote = 0;
+		};
+
+		// Setting (off by default)
+		Visibility getVisibility();
+		void setVisibility(Visibility visibility);
+
+		// To a friend's ID, or 0 for everyone nearby (emotes only). False if it's too early for another one
+		bool sendEmote(uint8_t emote, uint64_t to);
+		bool sendGift(uint8_t gift, uint64_t to);
+		uint64_t getGiftWait(uint64_t to);
+		bool takeReceived(Mailbox::Received& outReceived);
+		bool takeDelivery(Mailbox::Delivery& outDelivery);
 
 		// Called every frame. "blocked" is while the wireless is needed for something else, like the Internet
 		void update(const Note& mine, bool blocked);
 		void setPageOpen(bool open);
 		bool isPageOpen();
+		void setGearOpen(bool open);		// The Sonic Gear on the bottom screen: on the air as well, unless the visibility is OFF
+		bool isBlocked();
 
 		// The 3DS has either the Internet or local wireless: nothing goes on the air here while the game's sockets are open. So the main
 		// thread asks each frame if the wireless is wanted, closes the sockets then if nothing needs them, and tells how it is.
