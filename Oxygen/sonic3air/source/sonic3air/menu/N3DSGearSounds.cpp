@@ -245,13 +245,20 @@ namespace n3ds
 					}
 				}
 				const float volume = std::min(14000.0f / peak, 5000.0f / std::sqrt(loudest));
+				const int held = std::max((frequency + 6000) / 12000, 1);		// Makes it 12 kHz
+				const float grit = 14000.0f * 0.9f / std::tanh(1.6f);
 				std::vector<short> output[2] = { std::vector<short>((size_t)length), std::vector<short>((size_t)length) };
 				for (int side = 0; side < 2; ++side)
 				{
+					float gritty = 0.0f;
 					for (int i = 0; i < length; ++i)
 					{
 						const float end = std::min((float)(length - i) * 2.0f / (float)tail, 1.0f);
-						output[side][(size_t)i] = (short)(sides[side][(size_t)i] * volume * end);
+						// A bit of grit, like from an old handheld: each sample is held for a moment, and the speaker slightly overdriven.
+						//  Don't round them to fewer bits as well: that's a hiss that stays while the sound fades, like wind.
+						if (i % held == 0)
+							gritty = std::tanh(sides[side][(size_t)i] * volume / 14000.0f * 1.6f) * grit;
+						output[side][(size_t)i] = (short)(gritty * end);
 					}
 				}
 				AudioBuffer* buffer = new AudioBuffer();
