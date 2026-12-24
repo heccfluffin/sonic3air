@@ -1036,7 +1036,7 @@ namespace n3ds
 														   String(0, "+%u XP, five vouchers, three Chaos Emeralds and a Bonus Box! Enjoy the holiday.", (unsigned)gToday.getXp()).toStdString());
 				else
 					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, gToday.mIsSuper ? "Super Chaos beaten" : "Chaos beaten",
-													   String(0, "+%u XP, %s! Come back tomorrow for more.", (unsigned)gToday.getXp(), gToday.mIsSuper ? "three Robotnik vouchers and two Chaos Emeralds" : "a Robotnik voucher and a Chaos Emerald").toStdString());
+													   String(0, "+%u XP, %s! Come back tomorrow for more.", (unsigned)gToday.getXp(), gToday.mIsSuper ? "three Robotnik vouchers" : "a Robotnik voucher and a Chaos Emerald").toStdString());
 			}
 			gOfferFrames = OFFER_FRAMES;
 			gSelectPressed = true;		// In case it's held right now

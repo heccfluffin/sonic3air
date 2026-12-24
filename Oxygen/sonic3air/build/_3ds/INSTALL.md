@@ -284,7 +284,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Try as often as you like (lives don't run out); checkpoints work as usual. Reach the end of the act for 100 XP and a
   Robotnik voucher, then the next one comes tomorrow. Once it's beaten, SELECT takes you straight back to the Challenge
   tab. Save states are switched off while it's running. About every 12 days, it's a **Super** challenge: five rules at
-  once, three of them dangers, for 300 XP and three vouchers. What can turn up:
+  once, three of them dangers, for 400 XP and three vouchers. What can turn up:
 
   | Moving | Danger | Madness |
   |---|---|---|
@@ -305,7 +305,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   In Super and Doom challenges, giant rings give 25 rings instead of leading to a special stage. With 100 rings, you can
   go Super (the usual button in the air); there's no Hyper form.
 - **Chaos Emeralds:** another way to go Super, without the Blue Spheres. Every Chaos Challenge you beat brings a Chaos
-  Emerald, a Super one two (wins from before count too). With seven, choose one of your Data
+  Emerald, except for Super ones, which are about the XP (wins from before count too). With seven, choose one of your Data
   Select saves with Left / Right on the card and press A: it gets all the Chaos Emeralds it's missing, and everything else
   in it stays as it is. The next seven can go into another save. Super Emeralds still have to be earned in the game.
 - **Holidays:** on some days, the Chaos Challenge is a party, with a rule that's only there on that day:

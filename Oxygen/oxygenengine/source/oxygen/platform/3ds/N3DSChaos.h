@@ -21,8 +21,8 @@ namespace n3ds
 		static const uint32_t REWARD_XP = 100;		// As much as the first four daily challenges together, and more than a medal level
 		static const uint32_t REWARD_VOUCHERS = 1;
 		static const uint32_t REWARD_EMERALDS = 1;	// Seven of them can be put into a save, another way to go super than all those Blue Spheres
-		static const uint32_t SUPER_REWARD_XP = 300;
-		static const uint32_t SUPER_REWARD_EMERALDS = 2;
+		static const uint32_t SUPER_REWARD_XP = 400;
+		static const uint32_t SUPER_REWARD_EMERALDS = 0;		// It's about the XP
 		static const uint32_t SUPER_REWARD_VOUCHERS = 3;
 
 		enum class Modifier : uint8_t

@@ -1671,7 +1671,7 @@ namespace
 				continue;
 			const uint32_t xpBefore = challenges::get().mXp;
 			const uint32_t vouchersBefore = journal::get().mVouchers;
-			check(chaos::beat(chaos::get().mDate) && challenges::get().mXp == xpBefore + chaos::SUPER_REWARD_XP && journal::get().mVouchers >= vouchersBefore + chaos::SUPER_REWARD_VOUCHERS, "a Super challenge brings 300 XP and three vouchers");
+			check(chaos::beat(chaos::get().mDate) && challenges::get().mXp == xpBefore + chaos::SUPER_REWARD_XP && journal::get().mVouchers >= vouchersBefore + chaos::SUPER_REWARD_VOUCHERS, "a Super challenge brings 400 XP and three vouchers");
 			break;
 		}
 
@@ -1695,8 +1695,8 @@ namespace
 		check(chaos::beat(second.mDate) && chaos::get().mStreak == 2 && !chaos::get().mBeaten, "started before midnight, beaten after it: counts for the day before, today's is still open");
 		fake::setTime(2026, 12, 28, 9, 0);
 		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 5, "after a day left out, the streak starts over; the total goes on");
-		check(chaos::get().mEmeralds == 10, "a Super challenge brings two Chaos Emeralds, a holiday one three, the usual ones and Doom one each");
-		check(chaos::takeEmeraldSet() && chaos::get().mEmeralds == 3 && !chaos::takeEmeraldSet(), "seven of them can be put into a save, once");
+		check(chaos::get().mEmeralds == 8, "a Super challenge brings no Chaos Emeralds, a holiday one three, the usual ones and Doom one each");
+		check(chaos::takeEmeraldSet() && chaos::get().mEmeralds == 1 && !chaos::takeEmeraldSet(), "seven of them can be put into a save, once");
 		filewriter::waitUntilDone();
 	}
 

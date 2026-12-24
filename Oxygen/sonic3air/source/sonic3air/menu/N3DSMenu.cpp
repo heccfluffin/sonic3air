@@ -3611,7 +3611,7 @@ void N3DSMenu::render()
 					{
 						status = String(0, "%d / %d", (int)count, (int)n3ds::chaos::EMERALD_SET).toStdString();
 						statusColor = Color(0.6f, 0.9f, 1.0f, tabAlpha);
-						description = "Another way to go Super: every Chaos Challenge you beat brings one, a Super one two. Then put all seven into one of your saves.";
+						description = "Another way to go Super: every Chaos Challenge you beat brings one, except Super ones. Then put all seven into one of your saves.";
 					}
 					else
 					{
