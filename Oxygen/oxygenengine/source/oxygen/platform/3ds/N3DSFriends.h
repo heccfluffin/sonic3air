@@ -273,6 +273,7 @@ namespace n3ds
 		uint64_t getTime();			// The time "mLastSeen" is in
 		bool isOnAir();
 		bool isUnavailable();		// Wireless is off, or doesn't work
+		bool isWirelessStuck();		// Something else keeps it for itself, until the 3DS is restarted
 		uint32_t startRadio(uint32_t sharedMemorySize);		// Like udsInit (and ended by udsExit), but never waits for a system module that isn't running
 		std::string getRadioReport();						// What the wireless did so far, in a few words
 		std::string getProblem();	// Why, for the player to read

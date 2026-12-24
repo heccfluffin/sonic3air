@@ -451,6 +451,13 @@ namespace n3ds
 			std::atomic<int> gNumScans(0);
 			std::atomic<int> gNumHeard(0);
 			const uint32_t MODULE_NOT_RUNNING = 0xd8000bad;		// Not one of the system's own results
+			const uint32_t ALREADY_IN_USE = 0xe06113f9;			// "Already initialized", though not by this game: something else keeps the wireless for itself, like
+																// a plugin that's online, or Rosalina's debugger (https://github.com/LumaTeam/Luma3DS/issues/2180)
+			std::atomic<int> gNumRescues(0);			// How often it took a "freeWireless" to get going
+			std::atomic<int> gOwnerState(-1);			// Who had it: the network daemon's exclusive state, and the state of the Internet connection
+			std::atomic<int> gOwnerWifi(-1);
+			std::atomic<bool> gSwitchedOffAndOn(false);
+			std::atomic<int> gNumRefusals(0);			// How often not even that helped
 			aptHookCookie gAptHookCookie;
 
 			struct Locked
@@ -467,6 +474,87 @@ namespace n3ds
 					gSuspended = false;
 				else if (hook == APTHOOK_ONEXIT)
 					gExit = true;
+			}
+
+			void releaseStuckSession()
+			{
+				// Only while this game has no session of its own. That's what "udsExit" sends as well, just without the bookkeeping around it
+				Handle service = 0;
+				if (R_FAILED(srvGetServiceHandle(&service, "nwm::UDS")))
+					return;
+				u32* commands = getThreadCommandBuffer();
+				commands[0] = IPC_MakeHeader(0x3, 0, 0);		// Shutdown
+				const Result result = svcSendSyncRequest(service);
+				RMX_LOG_INFO("Wireless: it's in use already, ending that: " << rmx::hexString((uint32_t)(R_FAILED(result) ? result : commands[1]), 8));
+				svcCloseHandle(service);
+			}
+
+			inline bool isRegistered(const char* service)
+			{
+				bool registered = false;
+				return R_SUCCEEDED(srvIsServiceRegistered(&registered, service)) && registered;
+			}
+
+			void waitUnlessExit(int milliseconds)
+			{
+				for (; milliseconds > 0 && !gExit; milliseconds -= 50)
+					svcSleepThread(50 * 1000 * 1000);
+			}
+
+			void noteOwner()		// For the report
+			{
+				ndmExclusiveState state = NDM_EXCLUSIVE_STATE_NONE;
+				if (R_SUCCEEDED(ndmuInit()))
+				{
+					if (R_SUCCEEDED(NDMU_GetExclusiveState(&state)))
+						gOwnerState = (int)state;
+					ndmuExit();
+				}
+				u32 wifi = 0;
+				if (isRegistered("ac:u") && R_SUCCEEDED(acInit()))
+				{
+					if (R_SUCCEEDED(ACU_GetWifiStatus(&wifi)))
+						gOwnerWifi = (int)wifi;
+					acExit();
+				}
+			}
+
+			// A few ways to get the wireless back from whoever has it, from gentle to firm
+			void freeWireless(int step)
+			{
+				if (step == 0)
+				{
+					releaseStuckSession();
+					waitUnlessExit(100);
+				}
+				else if (step == 1 && gNumRefusals < 3)
+				{
+					// Whatever is online (and polite) lets go a few seconds after a game asked for local wireless, but only if it keeps asking
+					if (R_SUCCEEDED(ndmuInit()))
+					{
+						const Result result = NDMU_EnterExclusiveState(NDM_EXCLUSIVE_STATE_LOCAL_COMMUNICATIONS);
+						RMX_LOG_INFO("Wireless: asking for it, " << rmx::hexString((uint32_t)result, 8));
+						waitUnlessExit(4500);
+						if (R_SUCCEEDED(result))
+							NDMU_LeaveExclusiveState();
+						ndmuExit();
+					}
+				}
+				else if (step == 2 && !gSwitchedOffAndOn && (gHolds > 0 || gPageOpen || gGearOpen) && isRegistered("nwm::EXT"))
+				{
+					// Off and on again, like the switch does it: that ends all connections. Only once, and while the player is waiting for it
+					gSwitchedOffAndOn = true;
+					if (R_SUCCEEDED(nwmExtInit()))
+					{
+						RMX_LOG_INFO("Wireless: switching it off and on again");
+						NWMEXT_ControlWirelessEnabled(false);
+						svcSleepThread(500 * 1000 * 1000);
+						for (int tries = 0; tries < 5 && R_FAILED(NWMEXT_ControlWirelessEnabled(true)); ++tries)
+							svcSleepThread(200 * 1000 * 1000);
+						nwmExtExit();
+						waitUnlessExit(300);
+					}
+				}
 			}
 
 			bool isTimeForAir()
@@ -493,7 +581,7 @@ namespace n3ds
 				const Result result = udsScanBeacons(buffer, bufferSize, &networks, &totalNetworks, WLAN_COMM_ID, 0, nullptr, false);
 				if (R_FAILED(result))
 				{
-					RMX_LOG_INFO("Friends: listening failed with " << rmx::hexString(result, 8));
+					RMX_LOG_INFO("Friends: listening failed with " << rmx::hexString((uint32_t)result, 8));
 					gLastResult = (uint32_t)result;
 					return false;
 				}
@@ -539,7 +627,7 @@ namespace n3ds
 				const Result result = udsCreateNetwork(&network, PASSPHRASE, sizeof(PASSPHRASE), &bindContext, 1, RECEIVE_BUFFER_SIZE);
 				if (R_FAILED(result))
 				{
-					RMX_LOG_INFO("Friends: creating a network failed with " << rmx::hexString(result, 8));
+					RMX_LOG_INFO("Friends: creating a network failed with " << rmx::hexString((uint32_t)result, 8));
 					gLastResult = (uint32_t)result;
 					return false;
 				}
@@ -598,6 +686,8 @@ namespace n3ds
 					bool okay = R_SUCCEEDED(result);
 					if (okay)
 					{
+						gUnavailable = false;		// Right away: this can go on for as long as the game runs
+						gLastResult = 0;
 						int failures = 0;
 						while (shouldBeOnAir() && failures < 3)
 						{
@@ -617,7 +707,7 @@ namespace n3ds
 					}
 					else
 					{
-						RMX_LOG_INFO("Friends: udsInit failed with " << rmx::hexString(result, 8) << ", network state " << (int)OS_SharedConfig->network_state);
+						RMX_LOG_INFO("Friends: udsInit failed with " << rmx::hexString((uint32_t)result, 8) << ", network state " << (int)OS_SharedConfig->network_state);
 						gLastResult = (uint32_t)result;
 					}
 					gUnavailable = !okay;
@@ -945,7 +1035,28 @@ namespace n3ds
 					return MODULE_NOT_RUNNING;
 				}
 			}
-			return (uint32_t)udsInit(sharedMemorySize, nullptr);
+			Result result = udsInit(sharedMemorySize, nullptr);
+			if ((uint32_t)result == ALREADY_IN_USE)
+			{
+				noteOwner();
+				for (int step = 0; step < 3 && (uint32_t)result == ALREADY_IN_USE && !gExit; ++step)
+				{
+					freeWireless(step);
+					// It takes a moment until it's back after switching it off
+					for (int tries = 0; tries < ((step == 2) ? 8 : 1) && R_FAILED(result) && !gExit; ++tries)
+					{
+						if (tries > 0)
+							waitUnlessExit(300);
+						result = udsInit(sharedMemorySize, nullptr);
+					}
+					RMX_LOG_INFO("Wireless: try " << (step + 1) << " to free it, " << rmx::hexString((uint32_t)result, 8));
+				}
+				if (R_SUCCEEDED(result))
+					++gNumRescues;
+				else
+					++gNumRefusals;
+			}
+			return (uint32_t)result;
 		}
 
 		std::string getRadioReport()
@@ -953,12 +1064,19 @@ namespace n3ds
 			std::string text = "Radio: " + std::to_string(gNumCalls) + " out, " + std::to_string(gNumScans) + " in, " + std::to_string(gNumHeard) + " heard";
 			if (gLastResult != 0)
 				text += ", " + rmx::hexString(gLastResult.load(), 8, "");
+			if (gNumRescues > 0)
+				text += ", " + std::to_string(gNumRescues) + " freed";
 			return text;
 		}
 
 		bool isWirelessOff()
 		{
 			return (OS_SharedConfig->network_state == 7);		// What the HOME Menu shows
+		}
+
+		bool isWirelessStuck()
+		{
+			return gUnavailable && (gLastResult == ALREADY_IN_USE);
 		}
 
 		std::string describeProblem(uint32_t result)
@@ -969,6 +1087,9 @@ namespace n3ds
 				return "The game is using the Internet, and a 3DS can't do both at once. Is Ghost Sync on? It's in the Options.";
 			if (result == MODULE_NOT_RUNNING)
 				return "The 3DS didn't start its wireless module for the game. Installing the newest .cia of it should fix that.";
+			if (result == ALREADY_IN_USE)
+				return "Something else keeps the wireless busy: a Discord plugin? Luma's debugger? Turn it off, then restart the 3DS. (" +
+					   rmx::hexString(result, 8, "") + "/" + std::to_string(gOwnerState) + "/" + std::to_string(gOwnerWifi) + ")";
 			return "Local wireless isn't working right now (error " + rmx::hexString(result, 8, "") + "). Is wireless communication turned on?";
 		}
 
