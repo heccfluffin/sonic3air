@@ -1033,7 +1033,7 @@ namespace n3ds
 				// In A.I.R.'s own window for achievements
 				if (gToday.isHoliday())
 					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, chaos::getGreeting(gToday.mHoliday),
-														   String(0, "+%u XP, five vouchers, three Chaos Emeralds and a Bonus Box! Enjoy the holiday.", (unsigned)gToday.getXp()).toStdString());
+														   String(0, "+%u XP, five vouchers, a Chaos Emerald and a Bonus Box! Enjoy the holiday.", (unsigned)gToday.getXp()).toStdString());
 				else
 					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, gToday.mIsSuper ? "Super Chaos beaten" : "Chaos beaten",
 													   String(0, "+%u XP, %s! Come back tomorrow for more.", (unsigned)gToday.getXp(), gToday.mIsSuper ? "three Robotnik vouchers" : "a Robotnik voucher and a Chaos Emerald").toStdString());

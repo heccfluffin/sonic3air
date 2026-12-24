@@ -1695,8 +1695,7 @@ namespace
 		check(chaos::beat(second.mDate) && chaos::get().mStreak == 2 && !chaos::get().mBeaten, "started before midnight, beaten after it: counts for the day before, today's is still open");
 		fake::setTime(2026, 12, 28, 9, 0);
 		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 5, "after a day left out, the streak starts over; the total goes on");
-		check(chaos::get().mEmeralds == 8, "a Super challenge brings no Chaos Emeralds, a holiday one three, the usual ones and Doom one each");
-		check(chaos::takeEmeraldSet() && chaos::get().mEmeralds == 1 && !chaos::takeEmeraldSet(), "seven of them can be put into a save, once");
+		check(chaos::get().mEmeralds == 4 && !chaos::takeEmeraldSet(), "a Super challenge brings no Chaos Emeralds, all others one each; four can't be put into a save");
 		filewriter::waitUntilDone();
 	}
 
@@ -1710,6 +1709,7 @@ namespace
 		check(daily.mTries == 7 && daily.mBeaten && daily.mTotalBeaten == 12 && daily.mStreak == 3, "today's is still beaten after a restart");
 		check(!chaos::beat(20261224), "... and can't be won again");
 		check(daily.mEmeralds == 12, "wins from before there were emeralds count for them too");
+		check(chaos::takeEmeraldSet() && daily.mEmeralds == 5 && !chaos::takeEmeraldSet(), "seven of them can be put into a save, once");
 
 		// In the middle of a Doom challenge
 		fake::setTime(2026, 12, 26, 20, 0);

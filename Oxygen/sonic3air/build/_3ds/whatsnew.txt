@@ -3,7 +3,7 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 24, 2026
-- Super Chaos Challenges bring 400 XP instead of 300, but no Chaos Emeralds anymore. The ones you have stay yours.
+- Super Chaos Challenges bring 400 XP instead of 300, but no Chaos Emeralds anymore. Holidays bring one instead of three. The ones you have stay yours.
 
 ## b118 | Dec 23, 2026
 - Twelve new rules for the Chaos Challenge! Rubber Soles, Sugar Rush, Flap Flap, Cannonball, Loose Bumpers, Hot Floor, Seasick, Too Close, and Chaos Roulette, which brings another rule every 15 seconds.

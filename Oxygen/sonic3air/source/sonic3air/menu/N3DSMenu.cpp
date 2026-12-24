@@ -3570,7 +3570,7 @@ void N3DSMenu::render()
 					else if (explained >= 0)
 						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), ((daily.mNumModifiers > n3ds::chaos::NUM_MODIFIERS) ? (std::string(n3ds::chaos::getName(daily.mModifiers[explained])) + ": ") : std::string()) + n3ds::chaos::getHint(daily.mModifiers[explained]), 1, color2);
 					else
-						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.isHoliday() ? "Only today: 5 vouchers, 3 emeralds and a bonus box!" : daily.mEscaping ? "The act is beaten. 60 seconds to get out!" : daily.mIsDoom ? "Once a month: can you survive this? Six vouchers!" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : "Three wild rules, one act. Try as often as you like", 1, color2);
+						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.isHoliday() ? "Only today: 5 vouchers, an emerald and a bonus box!" : daily.mEscaping ? "The act is beaten. 60 seconds to get out!" : daily.mIsDoom ? "Once a month: can you survive this? Six vouchers!" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : "Three wild rules, one act. Try as often as you like", 1, color2);
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_PRACTICE)
 				{

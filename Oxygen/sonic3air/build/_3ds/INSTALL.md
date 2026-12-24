@@ -321,7 +321,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   - **Halloween** (October 31), in Mushroom Hill by moonlight: smash the rolling pumpkins. It's trick or treat: candy, a
     shield, speed shoes, invincibility, or a spiked badnik jumps out. Don't jump on that one, roll into it.
 
-  Holidays are easier than Super challenges and bring more: 500 XP, five vouchers, three Chaos Emeralds and a bonus box. You
+  Holidays are easier than Super challenges and bring more: 500 XP, five vouchers, a Chaos Emerald and a bonus box. You
   start each try with 20 rings, and 50 are enough to go Super. A Doom day never falls on a holiday; it comes right after.
 - **Doom Practice:** a Doom Challenge (see below) at any time, in the act you choose, in a random one, or only the escape.
   There's nothing to win, and it doesn't count as a try. You play as whoever is chosen for the Chaos Challenge.

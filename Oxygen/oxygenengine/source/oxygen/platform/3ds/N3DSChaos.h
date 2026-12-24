@@ -93,7 +93,7 @@ namespace n3ds
 		static const uint32_t EMERALD_SET = 7;
 		static const uint32_t HOLIDAY_REWARD_XP = 500;		// It's a holiday! Easier than a Super challenge, and it brings more
 		static const uint32_t HOLIDAY_REWARD_VOUCHERS = 5;
-		static const uint32_t HOLIDAY_REWARD_EMERALDS = 3;	// ... and a bonus box
+		static const uint32_t HOLIDAY_REWARD_EMERALDS = 1;	// ... and a bonus box
 		static const int MAX_MODIFIERS = 6;
 
 		struct Daily
