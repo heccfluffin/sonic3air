@@ -184,27 +184,28 @@ namespace n3ds
 				gDaily.mNumModifiers = 0;
 				for (int kind = 0; kind < NUM_KINDS; ++kind)
 				{
-					const int drawn = draw(day, MODIFIERS_PER_KIND, 0x3c6ef372u * (uint32_t)(kind + 1));
+					const int count = getNumOfKind(kind);
+					const int drawn = draw(day, count, 0x3c6ef372u * (uint32_t)(kind + 1));
 					if (gDaily.mIsSuper && kind == 1)
 					{
 						// Three of the dangers: any three, each set of them once before one comes again
-						int sets[MODIFIERS_PER_KIND * (MODIFIERS_PER_KIND - 1) * (MODIFIERS_PER_KIND - 2) / 6];
+						int sets[128];
 						int numSets = 0;
-						for (int bits = 0; bits < (1 << MODIFIERS_PER_KIND); ++bits)
+						for (int bits = 0; bits < (1 << count) && numSets < 128; ++bits)
 						{
 							if (__builtin_popcount((unsigned)bits) == 3)
 								sets[numSets++] = bits;
 						}
 						const int bits = sets[draw(day / SUPER_EVERY_DAYS, numSets, 0x77d1a3u)];
-						for (int k = 0; k < MODIFIERS_PER_KIND; ++k)
+						for (int k = 0; k < count; ++k)
 						{
 							if (bits & (1 << k))
-								gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(kind * MODIFIERS_PER_KIND + k);
+								gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(KIND_STARTS[kind] + k);
 						}
 					}
 					else
 					{
-						gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(kind * MODIFIERS_PER_KIND + drawn);
+						gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(KIND_STARTS[kind] + drawn);
 					}
 				}
 			}
@@ -459,6 +460,7 @@ namespace n3ds
 				case Modifier::ROULETTE:		return "Chaos Roulette";
 				case Modifier::TOO_CLOSE:		return "Too Close";
 				case Modifier::JUST_ROBOTNIK:	return "He's Just There";
+				case Modifier::FACE_CAM:		return "Robotnik Reacts";
 				case Modifier::MECHA_HUNT:		return "Mecha Hunt";
 				case Modifier::EVIL_TWINS:		return "Evil Twins";
 				case Modifier::DEATH_RAY:		return "Death Ray";
@@ -508,6 +510,7 @@ namespace n3ds
 				case Modifier::ROULETTE:		return "Every 15 seconds, another rule";
 				case Modifier::TOO_CLOSE:		return "Personal space? Never heard of it";
 				case Modifier::JUST_ROBOTNIK:	return "He won't do a thing. Enjoy the music";
+				case Modifier::FACE_CAM:		return "Live! And he found the buttons";
 				case Modifier::MECHA_HUNT:		return "Beat Mecha Sonic. He'll be back";
 				case Modifier::EVIL_TWINS:		return "Two clones on your trail";
 				case Modifier::DEATH_RAY:		return "Red Eye takes aim. Dodge the beam";

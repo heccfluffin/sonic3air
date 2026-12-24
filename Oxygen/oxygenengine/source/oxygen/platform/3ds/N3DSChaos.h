@@ -57,6 +57,7 @@ namespace n3ds
 			ROULETTE,			// Another one of the rules every now and then
 			TOO_CLOSE,			// The camera moves in
 			JUST_ROBOTNIK,		// He follows, and that's all he does
+			FACE_CAM,			// He watches from a corner of the screen, and reacts (see N3DSFaceCam)
 			// Only on Doom days: attacks, taking turns
 			MECHA_HUNT,			// Mecha Sonic drops in, again and again
 			EVIL_TWINS,			// Two shadows
@@ -78,7 +79,15 @@ namespace n3ds
 		enum class Holiday : uint8_t { NONE = 0, CHRISTMAS, NEW_YEAR, VALENTINE, EASTER, BIRTHDAY, HALLOWEEN, _NUM };
 
 		static const int NUM_KINDS = 3;
-		static const int MODIFIERS_PER_KIND = 9;
+		static const int KIND_STARTS[NUM_KINDS + 1] = { (int)Modifier::MOON_GRAVITY, (int)Modifier::ONE_HIT, (int)Modifier::UPSIDE_DOWN, (int)Modifier::MECHA_HUNT };
+		inline int getNumOfKind(int kind)	{ return KIND_STARTS[kind + 1] - KIND_STARTS[kind]; }
+		inline int getKind(Modifier modifier)		// NUM_KINDS for Doom's and the holidays' own
+		{
+			int kind = 0;
+			while (kind < NUM_KINDS && (int)modifier >= KIND_STARTS[kind + 1])
+				++kind;
+			return kind;
+		}
 		static const int NUM_MODIFIERS = 3;			// One of each kind, so they never get in each other's way
 		static const int NUM_SUPER_MODIFIERS = 5;	// The Super challenge: three dangers at once
 		static const int SUPER_EVERY_DAYS = 12;		// One Super challenge in each 12 days, on any one of them

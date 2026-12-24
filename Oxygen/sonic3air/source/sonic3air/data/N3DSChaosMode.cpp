@@ -15,6 +15,7 @@
 #include "sonic3air/data/N3DSDoom.h"
 #include "sonic3air/data/N3DSEscapeZone.h"
 #include "sonic3air/data/N3DSChaosToys.h"
+#include "sonic3air/data/N3DSFaceCam.h"
 #include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSFestival.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
@@ -138,6 +139,7 @@ namespace n3ds
 			}
 
 			inline bool has(Modifier modifier)  { return gToday.has(modifier) || modifier == gRoulette; }
+			inline bool isWindy()  { return has(Modifier::WIND) || has(Modifier::FACE_CAM); }		// He has a fan
 			inline uint8 getZone()  { return doom::isEscape() ? (uint8)(escapezone::ZONE_ACT >> 8) : gToday.mZone; }
 
 			void callGameScript(const char* functionName, uint32 objectAddress = 0xffffb000)
@@ -255,6 +257,7 @@ namespace n3ds
 				chaostoys::clear();
 				smokepoles::clear();
 				slotmachine::beginTry();
+				facecam::beginTry();
 				if (doom::isRunning())
 					doom::beginTry();
 				festival::beginTry();
@@ -422,18 +425,20 @@ namespace n3ds
 					emulatorInterface.writeMemory16(0xfffff764, (uint16)((turbo ? 0x0100 : 0x0014) >> shift));
 				}
 
+				if (has(Modifier::FACE_CAM) && !has(Modifier::WIND))
+					gWind = facecam::getWind();
 				if (has(Modifier::WIND))
 				{
 					// A gust to one side, a moment of calm, then to the other side
 					const int time = gFrames % ((GUST_FRAMES + GUST_PAUSE) * 2);
 					const int phase = time % (GUST_FRAMES + GUST_PAUSE);
 					gWind = (phase < GUST_PAUSE || gFrames < INTRO_FRAMES) ? 0 : (time < GUST_FRAMES + GUST_PAUSE) ? 1 : -1;
-					if (gWind != 0 && baseState == 0x02 && isFree && inAir)
-					{
-						const int velocity = (int16)emulatorInterface.readMemory16(0xffffb018);
-						if (velocity * gWind < 0x700)
-							emulatorInterface.writeMemory16(0xffffb018, (uint16)(int16)(velocity + gWind * 0x10));
-					}
+				}
+				if (gWind != 0 && isWindy() && baseState == 0x02 && isFree && inAir)
+				{
+					const int velocity = (int16)emulatorInterface.readMemory16(0xffffb018);
+					if (velocity * gWind < 0x700)
+						emulatorInterface.writeMemory16(0xffffb018, (uint16)(int16)(velocity + gWind * 0x10));
 				}
 
 				if (has(Modifier::RUBBER_SOLES))
@@ -594,7 +599,8 @@ namespace n3ds
 				const int PAINTED_HEIGHT = n3ds::gpu::IMAGE_HEIGHT;
 				std::vector<uint32> pixels((size_t)(PAINTED_WIDTH * PAINTED_HEIGHT), 0);
 				const bool withRoulette = gToday.has(Modifier::ROULETTE);
-				for (int half = 0; half < ((gToday.mIsDoom || withRoulette) ? 2 : 1); ++half)
+				const bool withFaceCam = gToday.has(Modifier::FACE_CAM);
+				for (int half = 0; half < ((gToday.mIsDoom || withRoulette || withFaceCam) ? 2 : 1); ++half)
 				{
 					const int width = (half == 0) ? PANEL_WIDTH : doom::PICTURE_WIDTH;
 					const int height = (half != 0) ? doom::PICTURE_HEIGHT : gToday.has(Modifier::HIGH_STAKES) ? 240 : (OFFER_Y + OFFER_HEIGHT);
@@ -610,6 +616,8 @@ namespace n3ds
 							paintImage(drawer);
 						else if (withRoulette)
 							paintRouletteLabels(drawer);
+						else if (withFaceCam)
+							facecam::paintTexts(drawer);
 						else
 							doom::paintTexts(drawer);
 						drawer.setWindowRenderTarget(FTX::screenRect());
@@ -636,6 +644,8 @@ namespace n3ds
 					doom::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
 				else if (!gToday.isHoliday())
 					chaostoys::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
+				if (withFaceCam)
+					facecam::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
 				if (gToday.has(Modifier::HIGH_STAKES))
 					slotmachine::paintPixels(pixels.data(), PAINTED_WIDTH, PAINTED_HEIGHT);
 				if (gToday.isHoliday())
@@ -717,14 +727,14 @@ namespace n3ds
 				return 0xff000000 | (channel(0.95f) << 16) | (channel(0.52f) << 8) | channel(0.68f);
 			}
 
-			uint32 getDiscoTint()
+			uint32 getDiscoTint(float strength = 1.0f)
 			{
 				// Soft colors, slowly going round
 				const float phase = (float)gFrames * 0.02f;
 				uint32 tint = 0xff000000;
 				for (int k = 0; k < 3; ++k)
 				{
-					const float value = 0.72f + 0.28f * std::sin(phase + (float)k * 2.094f);
+					const float value = 1.0f - strength * (0.28f - 0.28f * std::sin(phase + (float)k * 2.094f));
 					tint |= (uint32)roundToInt(value * 255.0f) << (k * 8);
 				}
 				return tint;
@@ -759,6 +769,7 @@ namespace n3ds
 			festival::start(gToday.mHoliday);
 			smokepoles::clear();
 			slotmachine::start();
+			facecam::start();
 			gFollower = Follower();
 			gRunning = true;
 			gNewTry = true;
@@ -843,6 +854,7 @@ namespace n3ds
 				robotnikraid::clear();
 				chaostoys::clear();
 				smokepoles::clear();
+				facecam::clear();
 				doom::clear();
 				festival::clear();
 				if (emulatorInterface.readMemory8(0xffffff97) == 0)		// global.in_extra_stage
@@ -899,6 +911,8 @@ namespace n3ds
 				festival::update(true);
 				if (has(Modifier::ROBOTNIK))
 					robotnikraid::update(true);
+				if (has(Modifier::FACE_CAM))
+					facecam::updateWhileDying();
 				return;
 			}
 			if (gNewTry)
@@ -945,6 +959,17 @@ namespace n3ds
 			}
 			gFreshLife = false;
 
+			const bool quiet = gBossFight || gFrames < INTRO_FRAMES || (int8)emulatorInterface.readMemory8(0xfffff7ca) != 0 || emulatorInterface.readMemory8(0xfffffe1e) == 0;		// player1.control_override, hud.dirty.timer
+			if (has(Modifier::FACE_CAM))
+			{
+				facecam::Situation situation;
+				situation.mBossFight = gBossFight;
+				situation.mQuiet = quiet;
+				situation.mFinished = emulatorInterface.readMemory8(0xfffffe1e) == 0;
+				situation.mOwnThrower = has(Modifier::ROBOTNIK);
+				situation.mWindy = has(Modifier::WIND);
+				facecam::update(situation);
+			}
 			if (has(Modifier::ONE_HIT) && baseState == 0x04)		// base_state.HURT
 			{
 				die();
@@ -952,7 +977,6 @@ namespace n3ds
 			}
 			if (has(Modifier::ROBOTNIK))
 				robotnikraid::update(gBossFight || (int8)emulatorInterface.readMemory8(0xfffff7ca) != 0);
-			const bool quiet = gBossFight || gFrames < INTRO_FRAMES || (int8)emulatorInterface.readMemory8(0xfffff7ca) != 0 || emulatorInterface.readMemory8(0xfffffe1e) == 0;		// player1.control_override, hud.dirty.timer
 			if (has(Modifier::BUMPERS))
 				chaostoys::updateBumpers(quiet);
 			if (has(Modifier::HOT_FLOOR))
@@ -970,6 +994,8 @@ namespace n3ds
 		{
 			if (gRunning && has(Modifier::ROBOTNIK))
 				robotnikraid::draw();
+			else if (gRunning && has(Modifier::FACE_CAM))
+				facecam::draw();
 			if (gRunning && has(Modifier::SMOKE_POLES))
 				smokepoles::draw();
 			if (gRunning && has(Modifier::JUST_ROBOTNIK))
@@ -1030,6 +1056,8 @@ namespace n3ds
 			// The whole screen's effects stay on while the level fades out (game mode 0x8c)
 			const bool screenEffects = gRunning && playing && gFrames >= INTRO_FRAMES && (emu().readMemory8(0xfffff600) & 0x7f) == 0x0c && emu().readMemory8(0xffffee4e) == gToday.mZone;
 			uint32 tint = (screenEffects && has(Modifier::DISCO)) ? getDiscoTint() : (screenEffects && gToday.mHoliday == chaos::Holiday::HALLOWEEN) ? getMoonlightTint() : 0xffffffff;
+			if (screenEffects && has(Modifier::FACE_CAM) && facecam::getDisco() > 0.0f)
+				tint = getDiscoTint(facecam::getDisco());
 			bool flipX = screenEffects && has(Modifier::MIRROR_WORLD);
 			bool flipY = screenEffects && has(Modifier::UPSIDE_DOWN);
 			if (inLevel && doom::isRunning())
@@ -1038,9 +1066,10 @@ namespace n3ds
 			gSway = (screenEffects && has(Modifier::SEASICK)) ? std::min(gSway + 0.01f, 1.0f) : 0.0f;
 			const float seaTime = (float)gFrames * 0.03f;
 			n3ds::gpu::setSway(gSway * (0.055f * std::sin(seaTime) + 0.02f * std::sin(seaTime * 2.3f)), gSway * 3.0f, seaTime * 2.0f);
-			if (screenEffects && has(Modifier::TOO_CLOSE) && (inLevel || emu().readMemory8(0xfffff600) == 0x8c))		// Not the act's title card
+			const bool looksCloser = has(Modifier::FACE_CAM) && facecam::getZoom() > 1.0f;
+			if (screenEffects && (has(Modifier::TOO_CLOSE) || looksCloser) && (inLevel || emu().readMemory8(0xfffff600) == 0x8c))		// Not the act's title card
 			{
-				gZoom = std::min(gZoom + 0.008f, CLOSE_UP);
+				gZoom = looksCloser ? facecam::getZoom() : std::min(gZoom + 0.008f, CLOSE_UP);
 				const int x = (int16)(emu().readMemory16(0xffffb010) - emu().readMemory16(0xffffee80));
 				const int border = (height - VideoOut::instance().getScreenHeight()) / 2;
 				const int y = (int16)(emu().readMemory16(0xffffb014) - emu().readMemory16(0xffffee84)) + border;
@@ -1086,10 +1115,12 @@ namespace n3ds
 			{
 				Vec2i messagePosition(width / 2, 60);
 				festival::render(width, height, pictureTop, gFrames);
-				if (gWind != 0 && has(Modifier::WIND))
+				if (gWind != 0 && isWindy())
 					drawWind(width, height);
 				if (has(Modifier::BUMPERS) || has(Modifier::HOT_FLOOR))
 					chaostoys::render(pictureTop);
+				if (has(Modifier::FACE_CAM) && gFrames >= INTRO_FRAMES)
+					facecam::render(width, height, pictureTop);
 				if (gRoulette != Modifier::_NUM)
 					showRoulette(width, pictureTop);
 				if (has(Modifier::HIGH_STAKES) && gFrames >= INTRO_FRAMES)

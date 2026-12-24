@@ -470,6 +470,23 @@ namespace n3ds
 						break;
 					}
 
+					case Modifier::FACE_CAM:
+					{
+						// On a screen with lines, on air
+						changePixels(icon, [](int x, int y, Pixel)  { return toABGR(20 + (x + y) / 3, 16, 46 + y); });
+						copyPart(icon, L"data/sprites/objects/monitors.bmp", Recti(80, 48, 16, 16), 8, 5);
+						changePixels(icon, [](int x, int y, Pixel pixel)
+						{
+							const int dx = x - 27;
+							const int dy = y - 4;
+							if (dx * dx + dy * dy <= 5)
+								return toABGR(255, 40, 40);
+							const int light = (y & 1) ? 78 : 100;
+							return toABGR(pixel.r * light / 100, pixel.g * light / 100, pixel.b * light / 100);
+						});
+						break;
+					}
+
 					case Modifier::MECHA_HUNT:
 						// The metal one, on a red alert
 						crop(icon, ACHIEVEMENT("decoys"), 16, 0);
@@ -687,7 +704,7 @@ namespace n3ds
 			static const float COLORS[chaos::NUM_KINDS + 1][3] = { { 0.5f, 0.95f, 1.0f }, { 1.0f, 0.55f, 0.45f }, { 0.75f, 1.0f, 0.5f }, { 1.0f, 0.42f, 0.2f } };
 			if ((int)modifier >= chaos::FIRST_HOLIDAY)
 				return Color(1.0f * brightness, 0.88f * brightness, 0.35f * brightness, alpha);
-			const float* color = COLORS[clamp((int)modifier / chaos::MODIFIERS_PER_KIND, 0, chaos::NUM_KINDS)];		// The last one is Doom
+			const float* color = COLORS[chaos::getKind(modifier)];		// The last one is Doom
 			return Color(color[0] * brightness, color[1] * brightness, color[2] * brightness, alpha);
 		}
 	}

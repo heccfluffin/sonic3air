@@ -2227,7 +2227,7 @@ namespace
 					int dangers = 0;
 					for (int k = 0; k < 5; ++k)
 					{
-						superValid = superValid && (int)daily.mModifiers[k] / chaos::MODIFIERS_PER_KIND == kinds[k];
+						superValid = superValid && chaos::getKind(daily.mModifiers[k]) == kinds[k];
 						superValid = superValid && (k == 0 || (int)daily.mModifiers[k] > (int)daily.mModifiers[k - 1]);
 						if (kinds[k] == 1)
 							dangers |= 1 << (int)daily.mModifiers[k];
@@ -2239,7 +2239,7 @@ namespace
 				valid = valid && daily.mNumModifiers == 3 && !daily.has(chaos::Modifier::_NUM);
 				for (int k = 0; k < 3; ++k)
 				{
-					valid = valid && (int)daily.mModifiers[k] / chaos::MODIFIERS_PER_KIND == k;
+					valid = valid && chaos::getKind(daily.mModifiers[k]) == k;
 					noRepeats = noRepeats && daily.mModifiers[k] != last[k];
 					modifiers[k].insert((int)daily.mModifiers[k]);
 					last[k] = daily.mModifiers[k];
@@ -2250,7 +2250,7 @@ namespace
 		check(valid, "a year of them: only acts that end with a results screen, and one modifier of each kind");
 		check(noRepeats, "... never the same act or modifier two days in a row");
 		printf("        %d acts, %d combinations of modifiers in a year\n", (int)acts.size(), (int)combinations.size());
-		check(acts.size() == 19 && modifiers[0].size() == 9 && modifiers[1].size() == 9 && modifiers[2].size() == 9 && combinations.size() > 60, "... and all of them turn up, in many combinations");
+		check(acts.size() == 19 && modifiers[0].size() == 9 && modifiers[1].size() == 9 && modifiers[2].size() == 10 && combinations.size() > 60, "... and all of them turn up, in many combinations");
 		printf("        %d Super challenges, with %d different sets of dangers\n", superDays, (int)superDangers.size());
 		check(superValid && superDays >= 28 && superDays <= 32 && superDangers.size() >= 20, "... and about every 12 days a Super challenge, with three dangers at once");
 

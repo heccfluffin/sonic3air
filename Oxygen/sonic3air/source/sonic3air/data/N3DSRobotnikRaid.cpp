@@ -540,6 +540,27 @@ namespace n3ds
 			gFacingRight = (gState == State::LEAVE) ? (gSide > 0) : (gScreenX < characterScreenX);
 		}
 
+		void updateItems()
+		{
+			const int characterX = emu().readMemory16(0xffffb010);
+			const int characterY = emu().readMemory16(0xffffb014);
+			if ((++gAge % 4) == 0)
+				prepareNextSprite();
+			updateSlipping();
+			for (Thrown& thrown : gThrown)
+			{
+				if (thrown.mActive)
+					updateThrown(thrown, characterX, characterY);
+			}
+		}
+
+		void throwRandomItem(int x, int y)
+		{
+			while (prepareNextSprite()) {}		// Usually, they are there already
+			gNextItem = pickItem();
+			throwItem(emu().readMemory16(0xffffb010), emu().readMemory16(0xffffb014), (float)(emu().readMemory16(0xffffee80) + x), (float)(emu().readMemory16(0xffffee84) + y));
+		}
+
 		void draw()
 		{
 			if (gSpritesReady == 0)

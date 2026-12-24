@@ -297,6 +297,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   | **Sugar Rush**: keeps running by himself; hold down to stay put | **Hot Floor**: stand still for three seconds, and it burns | **Chaos Roulette**: another rule every 15 seconds |
   | **Flap Flap**: jump again in the air, again and again, each time a bit weaker | **Where There's Smoke**: Lava Reef's Toxomisters on their poles. Their smoke slows you down and pinches your rings; shake it off by pressing left and right, or don't get near it (rolling and bubble shields keep it off) | **Too Close**: the camera moves in |
   | **Cannonball**: rolling gets faster and faster | **High Stakes**: the act only counts if you have 100 rings at once. The slot machine takes half your rings for each spin (L), and in boss fights it's free | **He's Just There**: Robotnik follows you to the music of Carnival Night. He won't do a thing |
+  | | | **Robotnik Reacts**: he watches live from the window of his Lava Reef machine and comments on everything. Now and then he presses a button: he throws something, turns on lights or a fan, comes closer, takes a photo, scares you or gives you 10 rings. During bosses he's busy |
 
   In **Robotnik's Toybox** he flies along in his Egg Mobile and throws the items from Sonic 3's Competition mode at you:
   bombs, banana peels, springs, slow shoes (and, by mistake, speed shoes). Jump into him to chase him off for a while; he

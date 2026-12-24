@@ -21,6 +21,8 @@ namespace n3ds
 		void clear();					// Gone at once, items too
 		void update(bool bossFight);	// Before each new frame of the game, while the character is alive (hits run the game's own scripts)
 		void draw();					// After each frame of the game
+		void updateItems();				// Instead of "update" when he doesn't fly in: only what was thrown with this
+		void throwRandomItem(int x, int y);		// At the character, from a position on the screen
 
 		// Shared with the Doom challenge
 		void prepareRobotnik();										// Unpacks one of his sprites, if any is missing
