@@ -568,6 +568,8 @@ void GameApp::startRace(uint16 zoneAndAct, uint8 characters)
 	Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, zoneAndAct, characters);
 	Application::instance().getSimulation().setSimulationFrequencyOverride(60.0f);		// The same for both
 	onStartGame();
+	if (mMenuBackground->getParent() != mGameView)
+		mRemoveChild = nullptr;		// From the title screen or a game: or else, it would remove the next menu as soon as that opens
 }
 #endif
 
