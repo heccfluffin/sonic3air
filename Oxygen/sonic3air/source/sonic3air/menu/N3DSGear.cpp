@@ -979,6 +979,8 @@ namespace n3ds
 
 		void update(float timeElapsed)
 		{
+			gearsounds::update(timeElapsed);
+
 			// Something else, like the preview of a theme, can close it as well
 			if (gOpen && (gPage.mWantsToClose || !bottomscreen::isShowingPage()))
 			{

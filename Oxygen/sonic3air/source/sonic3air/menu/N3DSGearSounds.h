@@ -1,6 +1,6 @@
 /*
 *	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
-*	Nintendo 3DS port: the Sonic Gear's little electronic chirps, made right here from a few notes each
+*	Nintendo 3DS port: the Sonic Gear's little electronic bells and chirps, made right here from a few notes each
 *
 *	Published under the GNU GPLv3 open source software license, see license.txt
 *	or https://www.gnu.org/licenses/gpl-3.0.en.html
@@ -32,6 +32,7 @@ namespace n3ds
 			_NUM
 		};
 
+		void update(float timeElapsed);		// Call it each frame; the first time, it starts making the sounds in the background
 		void play(Sound sound);		// With the volume of the menus' sounds
 	}
 }
