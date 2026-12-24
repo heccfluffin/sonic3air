@@ -72,7 +72,7 @@ namespace n3ds
 					save.mEmeralds = countEmeralds(states);
 					save.mSuperEmeralds = countStates(states, SUPER);
 					save.mHandedIn = (save.mSuperEmeralds + countStates(states, HANDED_IN) > 0);
-					if (forSuper ? (countStates(states, HANDED_IN) == 0) : (save.mEmeralds >= NUM_EMERALDS))
+					if (forSuper ? (save.mEmeralds < NUM_EMERALDS || countStates(states, HANDED_IN) == 0) : (save.mEmeralds >= NUM_EMERALDS))
 						continue;
 
 					static const char* const CHARACTERS[5] = { "Sonic & Tails", "Sonic", "Tails", "Knuckles", "Knuckles & Tails" };
@@ -128,6 +128,8 @@ namespace n3ds
 			if (bytes[0] & 0x80)
 				return 0;
 			uint16 states = (uint16)((bytes[6] << 8) | bytes[7]);
+			if (countEmeralds(states) < NUM_EMERALDS)
+				return 0;
 			for (int k = 0; k < NUM_EMERALDS; ++k)
 			{
 				if (getState(states, k) != HANDED_IN)

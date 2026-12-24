@@ -107,6 +107,11 @@ namespace n3ds
 		void update(const Note& mine, bool blocked);
 		void setPageOpen(bool open);
 		bool isPageOpen();
+
+		// The 3DS has either the Internet or local wireless: nothing goes on the air here while the game's sockets are open. So the main
+		// thread asks each frame if the wireless is wanted, closes the sockets then if nothing needs them, and tells how it is.
+		bool isWirelessWanted();
+		void setInternetOpen(bool open);
 		void stop();				// At exit
 
 		std::vector<Friend> getFriends();
@@ -117,7 +122,7 @@ namespace n3ds
 		bool isWirelessOff();		// Switched off in the HOME Menu (or with the switch)
 		std::string describeProblem(uint32_t result);	// The same for a failed call of the wireless service
 
-		// Whoever else needs local wireless (from their own thread) holds one of these: waits until this is off the air
+		// Whoever else needs local wireless (from their own thread) holds one of these: waits until this is off the air and the Internet is closed
 		struct WirelessHold
 		{
 			WirelessHold();

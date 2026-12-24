@@ -4,7 +4,8 @@
 
 ## next | Dec 24, 2026
 - Super Chaos Challenges bring 400 XP instead of 300, but no Chaos Emeralds anymore. Holidays bring one instead of three. The ones you have stay yours.
-- DOOM brings a Super Emerald instead of a Chaos Emerald! Put it into a save that has handed in its Chaos Emeralds at Hidden Palace, on the Challenge tab: one special stage less on the way to Hyper Sonic.
+- DOOM brings a Super Emerald instead of a Chaos Emerald! Put it into a save that has handed in all 7 Chaos Emeralds at Hidden Palace, on the Challenge tab: one special stage less on the way to Hyper Sonic.
+- Friends, swapping and team challenges: the game kept the Internet open all the time, and a 3DS can't do local wireless along with that. Now it only opens it when it's needed. If "no wireless" still shows up, please tell the error number!
 
 ## b118 | Dec 23, 2026
 - Twelve new rules for the Chaos Challenge! Rubber Soles, Sugar Rush, Flap Flap, Cannonball, Loose Bumpers, Hot Floor, Seasick, Too Close, and Chaos Roulette, which brings another rule every 15 seconds.

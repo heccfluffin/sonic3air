@@ -37,6 +37,14 @@ void GameClient::updateClient(float timeElapsed)
 		}
 	}
 
+#if defined(PLATFORM_3DS)
+	else if (EngineServerClient::instance().getConnectionState() == EngineServerClient::ConnectionState::NOT_CONNECTED)
+	{
+		// The connection was closed for local wireless: with the next one, the features are read again
+		mEvaluatedServerFeatures = false;
+	}
+#endif
+
 	// Regular update for the sub-systems
 	mGhostSync.performUpdate();
 	mUpdateCheck.performUpdate();

@@ -1095,6 +1095,12 @@ void ModsMenu::openWifi()
 	mWifiQrSize = 0;
 	updateWifiModList();
 
+	mWifiRetryTime = 0.0f;
+	startWifiServer();
+}
+
+void ModsMenu::startWifiServer()
+{
 	Sockets::startupSockets();
 	const uint32 ip = (uint32)gethostid();		// The 3DS's own address in the Wi-Fi (0 without a connection)
 	const std::string appData = WString(Configuration::instance().mAppDataPath).toStdString();
@@ -1161,6 +1167,15 @@ void ModsMenu::updateWifi(float timeElapsed)
 	{
 		playMenuSound(0x63);
 		activateInstalledMod(folder);
+	}
+
+	// After local wireless was used, it takes the 3DS some seconds to get back into the Wi-Fi
+	mWifiRetryTime += timeElapsed;
+	if (mWifiRetryTime >= 1.0f)
+	{
+		mWifiRetryTime = 0.0f;
+		if (n3ds::modserver::getStatus().mState == n3ds::modserver::Status::State::NO_WIFI)
+			startWifiServer();
 	}
 
 	const n3ds::modserver::Status status = n3ds::modserver::getStatus();

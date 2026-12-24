@@ -684,6 +684,9 @@ void UDPSocket::close()
 	}
 #else
 	int result = shutdown(mInternal->mSocket, SHUT_RDWR);
+#if defined(PLATFORM_3DS)
+	result = 0;		// It fails for a socket that isn't connected, but it still has to be closed
+#endif
 	if (result == 0)
 	{
 		result = ::close(mInternal->mSocket);

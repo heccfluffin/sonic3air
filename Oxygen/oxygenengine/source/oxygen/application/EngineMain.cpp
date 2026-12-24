@@ -339,7 +339,13 @@ bool EngineMain::startupEngine()
 	// Networking
 	RMX_LOG_INFO("Networking initialization...");
 	const bool useIPv6 = false;
+#if defined(PLATFORM_3DS)
+	// A 3DS has either the Internet or local wireless, and this would take the wireless for as long as the game runs.
+	// So it's only opened when something connects to the server.
+	(void)useIPv6;
+#else
 	mInternal.mEngineServerClient.setupClient(useIPv6);
+#endif
 
 	// Done
 	RMX_LOG_INFO("Engine startup successful");

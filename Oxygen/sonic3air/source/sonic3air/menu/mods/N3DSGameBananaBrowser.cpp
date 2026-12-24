@@ -169,6 +169,20 @@ void GameBananaBrowser::update(float timeElapsed)
 
 	if (!mOnline)
 	{
+	#if !defined(N3DS_GAMEBANANA_TEST_URL)
+		// After local wireless was used, it takes the 3DS some seconds to get back into the Wi-Fi
+		mRetryTime += timeElapsed;
+		if (mRetryTime >= 1.0f)
+		{
+			mRetryTime = 0.0f;
+			mOnline = (gethostid() != 0);
+			if (mOnline)
+			{
+				requestPage(mListing, 1);
+				return;
+			}
+		}
+	#endif
 		if (keys.A.justPressed())
 		{
 		#if !defined(N3DS_GAMEBANANA_TEST_URL)

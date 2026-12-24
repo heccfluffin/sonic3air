@@ -217,6 +217,7 @@ namespace n3ds
 			std::atomic<bool> gThreadRunning(false);
 			std::atomic<bool> gRadioOn(false);
 			std::atomic<bool> gUnavailable(false);
+			std::atomic<bool> gInternetOpen(true);		// Until the main thread says something else
 			std::atomic<uint32_t> gLastResult(0);		// Of what failed last
 			std::atomic<int> gHolds(0);
 			aptHookCookie gAptHookCookie;
@@ -237,7 +238,7 @@ namespace n3ds
 					gExit = true;
 			}
 
-			bool shouldBeOnAir()
+			bool isTimeForAir()
 			{
 				if (gExit || gBlocked || gSuspended || gHolds > 0)
 					return false;
@@ -248,6 +249,8 @@ namespace n3ds
 				Locked lock;
 				return gRhythm.isOnAir(osGetTime());
 			}
+
+			inline bool shouldBeOnAir()  { return !gInternetOpen && isTimeForAir(); }
 
 			void scan(void* buffer, size_t bufferSize)
 			{
@@ -453,6 +456,16 @@ namespace n3ds
 			return gPageOpen;
 		}
 
+		bool isWirelessWanted()
+		{
+			return gLockReady && (gHolds > 0 || ((gVisible || gPageOpen) && isTimeForAir()));
+		}
+
+		void setInternetOpen(bool open)
+		{
+			gInternetOpen = open;
+		}
+
 		void stop()
 		{
 			gExit = true;
@@ -475,7 +488,7 @@ namespace n3ds
 
 		bool isUnavailable()
 		{
-			return gUnavailable;
+			return gUnavailable || (gPageOpen && gBlocked);		// Nothing the player opened himself blocks it on that page: it's Ghost Sync or the like
 		}
 
 		bool isWirelessOff()
@@ -487,6 +500,8 @@ namespace n3ds
 		{
 			if (isWirelessOff())
 				return "Wireless communication is turned off. Turn it on in the HOME Menu: the settings icon at the top left.";
+			if (gInternetOpen)
+				return "The game is using the Internet, and a 3DS can't do both at once. Is Ghost Sync on? It's in the Options.";
 			return "Local wireless isn't working right now (error " + rmx::hexString(result, 8, "") + "). Is wireless communication turned on?";
 		}
 
@@ -498,7 +513,7 @@ namespace n3ds
 		WirelessHold::WirelessHold()
 		{
 			++gHolds;
-			for (int k = 0; k < 600 && gRadioOn; ++k)		// Up to 6 seconds
+			for (int k = 0; k < 600 && (gRadioOn || gInternetOpen); ++k)		// Up to 6 seconds
 				svcSleepThread(10 * 1000 * 1000);
 		}
 

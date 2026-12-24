@@ -62,6 +62,7 @@ private:
 #if defined(PLATFORM_3DS)
 	// Installing mods over Wi-Fi (see N3DSModServer.h)
 	void openWifi();
+	void startWifiServer();
 	void updateWifi(float timeElapsed);
 	void renderWifi(Drawer& drawer);
 	void activateInstalledMod(const std::string& folder);
@@ -113,6 +114,7 @@ private:
 
 #if defined(PLATFORM_3DS)
 	bool mWifiOpen = false;
+	float mWifiRetryTime = 0.0f;
 	float mWifiTime = 0.0f;
 	int mWifiInstalls = 0;
 	std::string mWifiAddress;			// For which the QR code was made

@@ -2218,7 +2218,7 @@ void N3DSMenu::onAccept()
 				return;
 			}
 			playMenuSound(0xad);
-			showMessage("Hand your Chaos Emeralds in at Hidden Palace first", false);
+			showMessage("Hand all 7 Chaos Emeralds in at Hidden Palace first", false);
 			return;
 		}
 		if (data == CHALLENGE_TEAM)
@@ -3726,7 +3726,7 @@ void N3DSMenu::render()
 						drawSparkle(drawer, imageRect.x + 50, imageRect.y + 32, (twinkle == 7 || twinkle == 8) ? 3 : 2, Color(1.0f, 1.0f, 0.8f, tabAlpha));
 					status = (nullptr == save) ? ((count > 1) ? String(0, "%u WAITING", (unsigned)count).toStdString() : std::string("WAITING")) : isSelected ? ("< " + entry.selected().mText + " >") : entry.selected().mText;
 					statusColor = Color(1.0f, 0.85f, 0.2f + 0.5f * std::max((float)std::sin(FTX::getTime() * 4.0f), 0.0f), tabAlpha);
-					description = (nullptr == save) ? std::string("Won from DOOM! For a save that has handed in its Chaos Emeralds at Hidden Palace (giant rings, from Mushroom Hill on).") :
+					description = (nullptr == save) ? std::string("Won from DOOM! For a save with all 7 Chaos Emeralds, handed in at Hidden Palace (giant rings, from Mushroom Hill on).") :
 								  ("Won from DOOM! Choose a save with Left / Right, then A puts it in. This one: " + save->mPlace + ", " +
 								   String(0, "%d of 7 Super Emeralds so far.", save->mSuperEmeralds).toStdString());
 				}

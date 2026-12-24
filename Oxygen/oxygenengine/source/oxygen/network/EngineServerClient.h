@@ -55,6 +55,9 @@ public:
 
 	bool setupClient(bool useIPv6);
 	void shutdownClient();
+#if defined(PLATFORM_3DS)
+	void releaseNetwork();		// Closes the connection and all of the socket service, for local wireless; the next "connectToServer" opens it again
+#endif
 	void updateClient(float timeElapsed);
 
 	inline ConnectionState getConnectionState() const  { return mConnectionState; }

@@ -90,6 +90,20 @@ void EngineServerClient::shutdownClient()
 	mConnectionManager.terminateAllConnections();
 }
 
+#if defined(PLATFORM_3DS)
+void EngineServerClient::releaseNetwork()
+{
+	if (!Sockets::isInitialized())
+		return;
+	mConnectionManager.terminateAllConnections();
+	mServerConnection.clear();
+	mUDPSocket.close();
+	Sockets::shutdownSockets();
+	mConnectionState = ConnectionState::NOT_CONNECTED;
+	RMX_LOG_INFO("Network: closed, for local wireless");
+}
+#endif
+
 void EngineServerClient::updateClient(float timeElapsed)
 {
 	// First update the server connection
@@ -195,6 +209,16 @@ bool EngineServerClient::onReceivedPacket(ReceivedPacketEvaluation& evaluation)
 
 void EngineServerClient::startConnectingToServer()
 {
+#if defined(PLATFORM_3DS)
+	// Opened only when it's needed, see "releaseNetwork"
+	if ((!Sockets::isInitialized() || !mUDPSocket.isValid()) && !setupClient(mUseIPv6))
+	{
+		mLastConnectionAttemptTimestamp = ConnectionManager::getCurrentTimestamp();
+		mConnectionState = ConnectionState::FAILED;
+		return;
+	}
+#endif
+
 	SocketAddress serverAddress;
 	{
 		const Configuration::GameServerBase& config = Configuration::instance().mGameServerBase;

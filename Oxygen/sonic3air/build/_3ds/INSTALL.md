@@ -308,7 +308,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Emerald, except for Super ones, which are about the XP, and Doom (wins from before count too). With seven, choose one of your Data
   Select saves with Left / Right on the card and press A: it gets all the Chaos Emeralds it's missing, and everything else
   in it stays as it is. The next seven can go into another save.
-- **Super Emeralds:** only a Doom Challenge brings one. It can go into a save that has handed in its Chaos Emeralds at
+- **Super Emeralds:** only a Doom Challenge brings one. It can go into a save that has handed in all seven Chaos Emeralds at
   Hidden Palace (through a giant ring, from Mushroom Hill on), and it's one special stage less to do there. Other saves
   aren't offered: with a Super Emerald in it, a save can't go Super again until it has all seven.
 - **Holidays:** on some days, the Chaos Challenge is a party, with a rule that's only there on that day:

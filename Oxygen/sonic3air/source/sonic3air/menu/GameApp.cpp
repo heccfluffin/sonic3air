@@ -42,12 +42,14 @@
 	#include "oxygen/platform/3ds/N3DSNotificationLight.h"
 	#include "oxygen/platform/3ds/N3DSScreenshot.h"
 	#include "oxygen/network/EngineServerClient.h"
+	#include "oxygen/network/netplay/NetplayManager.h"
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
 	#include "oxygen/platform/3ds/N3DSFriends.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
 	#include "oxygen/platform/3ds/N3DSProfile.h"
 	#include "oxygen/platform/3ds/N3DSTeam.h"
 	#include "sonic3air/client/GameClient.h"
+	#include "sonic3air/ConfigurationImpl.h"
 	#include "sonic3air/version.inc"
 	#include "oxygen/rendering/parts/RenderParts.h"
 	#include "oxygen/simulation/CodeExec.h"
@@ -662,9 +664,18 @@ void GameApp::updateFriends()
 
 	// The Internet needs the wireless for itself: the mods menu (GameBanana, installing by Wi-Fi) and the game server
 	const EngineServerClient::ConnectionState connection = EngineServerClient::instance().getConnectionState();
-	const bool blocked = mMenuBackground->isModsMenuOpen() || GameClient::instance().getGhostSync().isActive() ||
-						 connection == EngineServerClient::ConnectionState::CONNECTING || connection == EngineServerClient::ConnectionState::WAIT_FOR_FEATURES;
+	const UpdateCheck::State updateCheck = GameClient::instance().getUpdateCheck().getState();
+	NetplayManager& netplayManager = NetplayManager::instance();
+	const bool blocked = mMenuBackground->isModsMenuOpen() || ConfigurationImpl::instance().mGameServerImpl.mGhostSync.mEnabled ||
+						 connection == EngineServerClient::ConnectionState::CONNECTING || connection == EngineServerClient::ConnectionState::WAIT_FOR_FEATURES ||
+						 (connection == EngineServerClient::ConnectionState::READY && (updateCheck == UpdateCheck::State::SEND_QUERY || updateCheck == UpdateCheck::State::WAITING_FOR_RESPONSE)) ||
+						 nullptr != netplayManager.getNetplayHost() || nullptr != netplayManager.getNetplayClient();
 	n3ds::friends::update(note, blocked);
+
+	// Only one of the two works at a time, so the Internet goes when local wireless is wanted (what needs it opens it again)
+	if (!blocked && Sockets::isInitialized() && n3ds::friends::isWirelessWanted())
+		EngineServerClient::instance().releaseNetwork();
+	n3ds::friends::setInternetOpen(Sockets::isInitialized());
 }
 
 void GameApp::updateBottomScreen()

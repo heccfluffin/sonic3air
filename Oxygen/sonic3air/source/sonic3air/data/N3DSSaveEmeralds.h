@@ -36,7 +36,7 @@ namespace n3ds
 		// Gives a save the Chaos Emeralds it's missing, and leaves everything else in it as it was. Only to be called while no game is running.
 		bool fill(int slot);
 
-		// The saves a Super Emerald can go into: only those with a Chaos Emerald handed in at Hidden Palace, and no Super Emerald for it yet.
+		// The saves a Super Emerald can go into: only those with all seven Chaos Emeralds, and one of them handed in at Hidden Palace with no Super Emerald for it yet.
 		// With a single Super Emerald, the game takes all the Chaos Emeralds for handed in, so in any other save it would end the Super form.
 		std::vector<Save> getSavesForSuper();
 

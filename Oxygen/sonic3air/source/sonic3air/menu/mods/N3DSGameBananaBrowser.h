@@ -69,6 +69,7 @@ private:
 
 private:
 	bool mOpen = false;
+	float mRetryTime = 0.0f;
 	float mTime = 0.0f;
 	bool mOnline = true;
 	int mInstalls = 0;
