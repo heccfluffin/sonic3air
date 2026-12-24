@@ -1660,7 +1660,12 @@ namespace
 			fake::setTime(2027, 1, 28, 0, 3);
 			check(!chaos::get().mIsDoom && !chaos::get().mEscaping, "the next day is a usual one");
 			check(chaos::beat(doom.mDate) && challenges::get().mXp == xpBefore + chaos::DOOM_REWARD_XP && journal::get().mVouchers >= vouchersBefore + chaos::DOOM_REWARD_VOUCHERS, "escaped after midnight: 666 XP and six vouchers all the same");
-			check(chaos::get().mEmeralds == 1 && !chaos::takeEmeraldSet(), "... and one Chaos Emerald, not enough for a save yet");
+			check(chaos::get().mSuperEmeralds == 1 && chaos::get().mEmeralds == 0, "... and a Super Emerald, but no Chaos Emerald");
+			filewriter::waitUntilDone();
+			std::ifstream after("sdmc:/3ds/sonic3air/savedata/3ds_chaos.txt");
+			const std::string saved((std::istreambuf_iterator<char>(after)), std::istreambuf_iterator<char>());
+			check(saved.find("super_emeralds=1\n") != std::string::npos && saved.find("\nemeralds=0\n") != std::string::npos, "... which are saved");
+			check(chaos::takeSuperEmerald() && chaos::get().mSuperEmeralds == 0 && !chaos::takeSuperEmerald(), "... it can be put into a save, once");
 		}
 
 		// Beating a Super challenge brings more
@@ -1695,7 +1700,7 @@ namespace
 		check(chaos::beat(second.mDate) && chaos::get().mStreak == 2 && !chaos::get().mBeaten, "started before midnight, beaten after it: counts for the day before, today's is still open");
 		fake::setTime(2026, 12, 28, 9, 0);
 		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 5, "after a day left out, the streak starts over; the total goes on");
-		check(chaos::get().mEmeralds == 4 && !chaos::takeEmeraldSet(), "a Super challenge brings no Chaos Emeralds, all others one each; four can't be put into a save");
+		check(chaos::get().mEmeralds == 3 && chaos::get().mSuperEmeralds == 0 && !chaos::takeEmeraldSet(), "Super and Doom challenges bring no Chaos Emeralds, all others one each; three can't be put into a save");
 		filewriter::waitUntilDone();
 	}
 
@@ -1704,11 +1709,12 @@ namespace
 		using namespace n3ds;
 		FTX::FileSystem->createDirectory(L"sdmc:/3ds/sonic3air/savedata");
 		fake::setTime(2026, 12, 24, 20, 0);
-		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_chaos.txt") << "date=20261224\ntries=7\nbeaten=1\ntotal=12\nstreak=3\nlast_beaten=20261224\n";
+		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_chaos.txt") << "date=20261224\ntries=7\nbeaten=1\ntotal=12\nstreak=3\nlast_beaten=20261224\nsuper_emeralds=2\n";
 		const chaos::Daily& daily = chaos::get();
 		check(daily.mTries == 7 && daily.mBeaten && daily.mTotalBeaten == 12 && daily.mStreak == 3, "today's is still beaten after a restart");
 		check(!chaos::beat(20261224), "... and can't be won again");
 		check(daily.mEmeralds == 12, "wins from before there were emeralds count for them too");
+		check(daily.mSuperEmeralds == 2, "Super Emeralds are still there after a restart");
 		check(chaos::takeEmeraldSet() && daily.mEmeralds == 5 && !chaos::takeEmeraldSet(), "seven of them can be put into a save, once");
 
 		// In the middle of a Doom challenge

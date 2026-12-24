@@ -305,9 +305,12 @@ in zones you've already reached. They count in a normal game and in Act Select.
   In Super and Doom challenges, giant rings give 25 rings instead of leading to a special stage. With 100 rings, you can
   go Super (the usual button in the air); there's no Hyper form.
 - **Chaos Emeralds:** another way to go Super, without the Blue Spheres. Every Chaos Challenge you beat brings a Chaos
-  Emerald, except for Super ones, which are about the XP (wins from before count too). With seven, choose one of your Data
+  Emerald, except for Super ones, which are about the XP, and Doom (wins from before count too). With seven, choose one of your Data
   Select saves with Left / Right on the card and press A: it gets all the Chaos Emeralds it's missing, and everything else
-  in it stays as it is. The next seven can go into another save. Super Emeralds still have to be earned in the game.
+  in it stays as it is. The next seven can go into another save.
+- **Super Emeralds:** only a Doom Challenge brings one. It can go into a save that has handed in its Chaos Emeralds at
+  Hidden Palace (through a giant ring, from Mushroom Hill on), and it's one special stage less to do there. Other saves
+  aren't offered: with a Super Emerald in it, a save can't go Super again until it has all seven.
 - **Holidays:** on some days, the Chaos Challenge is a party, with a rule that's only there on that day:
   - **Christmas** (December 24 and 25), in IceCap: it's snowing, and Santa Robotnik flies over the act. His presents have
     rings, a shield, speed shoes or invincibility in them, but there's coal as well. Jump into him, and he drops the lot.
@@ -342,7 +345,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
 
   Beating the act isn't the end: the Death Egg is about to explode, and you have 60 seconds to get out, in a zone made
   just for this, with a wall of fire behind you. If you don't make it, only the escape starts again, also if you come back
-  to it later that day. Get out for 666 XP and six vouchers. In Doom, being Super takes two rings a second, and it's not
+  to it later that day. Get out for 666 XP, six vouchers and a Super Emerald. In Doom, being Super takes two rings a second, and it's not
   possible in the escape.
 
 Two surprises can also turn up while you play. Both are set on the Challenge tab:

@@ -703,7 +703,7 @@ namespace n3ds
 				else if (chaos::beat(gToday.mDate))
 				{
 					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, "Doom beaten",
-														   String(0, "+%u XP, %u Robotnik vouchers and a Chaos Emerald! Even Robotnik is impressed.", (unsigned)gToday.getXp(), (unsigned)gToday.getVouchers()).toStdString());
+														   String(0, "+%u XP, %u Robotnik vouchers and a Super Emerald! Even Robotnik is impressed.", (unsigned)gToday.getXp(), (unsigned)gToday.getVouchers()).toStdString());
 				}
 				gEscaped = 9 * 60;
 				gOfferFrames = OFFER_FRAMES;

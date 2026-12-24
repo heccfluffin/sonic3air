@@ -211,9 +211,9 @@ namespace n3ds
 
 			std::string toText()
 			{
-				char text[224];
-				snprintf(text, sizeof(text), "date=%u\ntries=%u\nbeaten=%d\nescaping=%d\ntotal=%u\nstreak=%u\nlast_beaten=%u\nemeralds=%u\n", (unsigned)gDaily.mDate, (unsigned)gDaily.mTries,
-						 gDaily.mBeaten ? 1 : 0, gDaily.mEscaping ? 1 : 0, (unsigned)gDaily.mTotalBeaten, (unsigned)gDaily.mStreak, (unsigned)gDaily.mLastBeaten, (unsigned)gDaily.mEmeralds);
+				char text[288];
+				snprintf(text, sizeof(text), "date=%u\ntries=%u\nbeaten=%d\nescaping=%d\ntotal=%u\nstreak=%u\nlast_beaten=%u\nemeralds=%u\nsuper_emeralds=%u\n", (unsigned)gDaily.mDate, (unsigned)gDaily.mTries,
+						 gDaily.mBeaten ? 1 : 0, gDaily.mEscaping ? 1 : 0, (unsigned)gDaily.mTotalBeaten, (unsigned)gDaily.mStreak, (unsigned)gDaily.mLastBeaten, (unsigned)gDaily.mEmeralds, (unsigned)gDaily.mSuperEmeralds);
 				return text;
 			}
 
@@ -239,6 +239,7 @@ namespace n3ds
 						else if (sscanf(line, "streak=%u", &value) == 1)		gDaily.mStreak = value;
 						else if (sscanf(line, "last_beaten=%u", &value) == 1)	gDaily.mLastBeaten = value;
 						else if (sscanf(line, "emeralds=%u", &value) == 1)		{ gDaily.mEmeralds = value;  hasEmeralds = true; }
+						else if (sscanf(line, "super_emeralds=%u", &value) == 1)	gDaily.mSuperEmeralds = value;
 					}
 					fclose(file);
 				}
@@ -301,6 +302,7 @@ namespace n3ds
 			challenges::addXp(that.getXp());
 			journal::addVouchers(that.getVouchers());
 			gDaily.mEmeralds += that.getEmeralds();
+			gDaily.mSuperEmeralds += that.getSuperEmeralds();
 			if (that.isHoliday())
 				journal::addBonusBox();
 			n3ds::notificationlight::pulse(n3ds::notificationlight::Color::RED);
@@ -397,6 +399,16 @@ namespace n3ds
 			if (gDaily.mEmeralds < EMERALD_SET)
 				return false;
 			gDaily.mEmeralds -= EMERALD_SET;
+			save();
+			return true;
+		}
+
+		bool takeSuperEmerald()
+		{
+			get();
+			if (gDaily.mSuperEmeralds == 0)
+				return false;
+			--gDaily.mSuperEmeralds;
 			save();
 			return true;
 		}

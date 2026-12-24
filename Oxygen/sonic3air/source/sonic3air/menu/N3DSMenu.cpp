@@ -77,6 +77,7 @@ namespace
 	static constexpr uint32 CHALLENGE_MEDAL = 0x700;		// Doctor Robotnik's Daily Challenge: him, and the Robotnik medal
 	static constexpr uint32 CHALLENGE_FIRST = 0x701;		// Today's challenges, 0x701 to 0x705
 	static constexpr uint32 CHALLENGE_EMERALDS = 0x709;		// The Chaos Emeralds won there; the options are the saves they can go into
+	static constexpr uint32 CHALLENGE_SUPER_EMERALD = 0x707;	// Only there with a Super Emerald to give, won in a Doom challenge
 	static constexpr uint32 CHALLENGE_PRACTICE = 0x708;		// Doom practice; the options are the acts
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
@@ -106,7 +107,7 @@ namespace
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -727,6 +728,42 @@ namespace
 		}
 		if (there)
 			drawer.drawRect(Recti(x + 4, y + 1, 3, 2), Color(1.0f, 1.0f, 1.0f, alpha * 0.85f));
+	}
+
+	// A Super Emerald, 31 x 24 pixels: big and flat, with a wide bright table on top, and its light wandering
+	void drawSuperEmerald(Drawer& drawer, int x, int y, int index, float alpha)
+	{
+		static const uint8 COLORS[7][3] = { { 40, 200, 90 }, { 240, 60, 60 }, { 70, 110, 255 }, { 250, 210, 50 }, { 60, 215, 240 }, { 190, 80, 240 }, { 205, 215, 230 } };
+		const uint8* rgb = COLORS[index % 7];
+		const auto shade = [rgb, alpha](float light)
+		{
+			const float white = std::max(light - 1.0f, 0.0f);
+			return Color(std::min(rgb[0] / 255.0f * light + white * 0.4f, 1.0f), std::min(rgb[1] / 255.0f * light + white * 0.4f, 1.0f), std::min(rgb[2] / 255.0f * light + white * 0.4f, 1.0f), alpha);
+		};
+		const int WIDTH = 31;
+		const int GIRDLE = 8;		// The widest row
+		const int HEIGHT = 24;
+		const float glow = 0.12f * std::sin(FTX::getTime() * 3.0f);
+		for (int row = 0; row < HEIGHT; ++row)
+		{
+			const int inset = (row < GIRDLE) ? (GIRDLE - row) : (row - GIRDLE);
+			const int left = x + std::min(inset, WIDTH / 2);
+			const int width = std::max(WIDTH - inset * 2, 1);
+			drawer.drawRect(Recti(left, y + row, width, 1), shade(0.35f));
+			if (row == 0 || width <= 2)
+				continue;
+			// Three facets above and below the girdle, the middle one the brightest
+			const int inner = width - 2;
+			const int side = (row < GIRDLE) ? (1 + row * 6 / GIRDLE) : (inner / 3);
+			const bool upper = (row < GIRDLE);
+			drawer.drawRect(Recti(left + 1, y + row, inner, 1), shade((upper ? 1.35f : 0.95f) + glow));
+			drawer.drawRect(Recti(left + 1, y + row, side, 1), shade((upper ? 1.05f : 1.2f) - glow));
+			drawer.drawRect(Recti(left + 1 + inner - side, y + row, side, 1), shade((upper ? 0.8f : 0.6f)));
+			if (row == GIRDLE)
+				drawer.drawRect(Recti(left + 1, y + row, inner, 1), shade(1.6f));
+		}
+		drawer.drawRect(Recti(x + 11, y + 2, 5, 2), Color(1.0f, 1.0f, 1.0f, alpha * 0.85f));
+		drawer.drawRect(Recti(x + 10, y + 4, 2, 1), Color(1.0f, 1.0f, 1.0f, alpha * 0.6f));
 	}
 
 	void drawSparkle(Drawer& drawer, int x, int y, int size, const Color& color)
@@ -1519,6 +1556,19 @@ void N3DSMenu::rebuildTabs()
 					entry.setSelectedIndexByValue((uint32)mEmeraldSlot);
 			}
 		}
+		if (n3ds::chaos::get().mSuperEmeralds > 0)
+		{
+			GameMenuEntry& entry = entries.addEntry("Super Emerald", CHALLENGE_SUPER_EMERALD);
+			mSuperEmeraldSaves = n3ds::saveemeralds::getSavesForSuper();
+			for (const n3ds::saveemeralds::Save& save : mSuperEmeraldSaves)
+			{
+				String text(0, "SAVE %d: %s", save.mSlot + 1, save.mCharacters.c_str());
+				text.upperCase();
+				entry.addOption(text.toStdString(), (uint32)save.mSlot);
+			}
+			if (mSuperEmeraldSlot >= 0)
+				entry.setSelectedIndexByValue((uint32)mSuperEmeraldSlot);
+		}
 		{
 			GameMenuEntry& entry = entries.addEntry("Doom Practice", CHALLENGE_PRACTICE);
 			entry.addOption("RANDOM ACT", 0);
@@ -1937,6 +1987,11 @@ void N3DSMenu::update(float timeElapsed)
 				mEmeraldSlot = (int)mActiveMenu->selected().selected().mValue;
 				playMenuSound(0x5b);
 			}
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_SUPER_EMERALD)
+			{
+				mSuperEmeraldSlot = (int)mActiveMenu->selected().selected().mValue;
+				playMenuSound(0x5b);
+			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == FRIENDS_VISIBLE)
 			{
 				n3ds::friends::setVisible(mActiveMenu->selected().selected().mValue != 0);
@@ -2143,7 +2198,7 @@ void N3DSMenu::onAccept()
 		if (data == CHALLENGE_EMERALDS)
 		{
 			const uint32 count = n3ds::chaos::get().mEmeralds;
-			if (count >= n3ds::chaos::EMERALD_SET && nullptr != getEmeraldSave())
+			if (count >= n3ds::chaos::EMERALD_SET && nullptr != getEmeraldSave(data))
 			{
 				playMenuSound(0x63);
 				mState = State::CONFIRM;
@@ -2152,6 +2207,18 @@ void N3DSMenu::onAccept()
 			playMenuSound(0xad);
 			showMessage((count >= n3ds::chaos::EMERALD_SET) ? std::string("No save needs them! Start one in Normal Game first") :
 						String(0, "%d more! Beat Chaos Challenges to win them", (int)(n3ds::chaos::EMERALD_SET - count)).toStdString(), false);
+			return;
+		}
+		if (data == CHALLENGE_SUPER_EMERALD)
+		{
+			if (nullptr != getEmeraldSave(data))
+			{
+				playMenuSound(0x63);
+				mState = State::CONFIRM;
+				return;
+			}
+			playMenuSound(0xad);
+			showMessage("Hand your Chaos Emeralds in at Hidden Palace first", false);
 			return;
 		}
 		if (data == CHALLENGE_TEAM)
@@ -2364,12 +2431,15 @@ void N3DSMenu::onAccept()
 	mState = State::CONFIRM;
 }
 
-const n3ds::saveemeralds::Save* N3DSMenu::getEmeraldSave()
+const n3ds::saveemeralds::Save* N3DSMenu::getEmeraldSave(uint32 card)
 {
-	GameMenuEntry* entry = mTabs[Tab::Id::CHALLENGE].mMenuEntries.getEntryByData(CHALLENGE_EMERALDS);
+	// The save chosen for the Chaos Emeralds or the Super Emerald; none for all other cards
+	if (card != CHALLENGE_EMERALDS && card != CHALLENGE_SUPER_EMERALD)
+		return nullptr;
+	GameMenuEntry* entry = mTabs[Tab::Id::CHALLENGE].mMenuEntries.getEntryByData(card);
 	if (nullptr == entry || !entry->hasSelected())
 		return nullptr;
-	for (const n3ds::saveemeralds::Save& save : mEmeraldSaves)
+	for (const n3ds::saveemeralds::Save& save : (card == CHALLENGE_SUPER_EMERALD) ? mSuperEmeraldSaves : mEmeraldSaves)
 	{
 		if (save.mSlot == (int)entry->selected().mValue)
 			return &save;
@@ -2377,9 +2447,28 @@ const n3ds::saveemeralds::Save* N3DSMenu::getEmeraldSave()
 	return nullptr;
 }
 
-void N3DSMenu::giveEmeralds()
+void N3DSMenu::giveEmeralds(uint32 card)
 {
-	const n3ds::saveemeralds::Save* save = getEmeraldSave();
+	const n3ds::saveemeralds::Save* save = getEmeraldSave(card);
+	if (card == CHALLENGE_SUPER_EMERALD)
+	{
+		const int count = (nullptr == save || n3ds::chaos::get().mSuperEmeralds == 0) ? 0 : n3ds::saveemeralds::addSuper(save->mSlot);
+		if (count == 0)
+		{
+			playMenuSound(0xad);
+			showMessage("That didn't work, nothing was changed", true);
+		}
+		else
+		{
+			n3ds::chaos::takeSuperEmerald();
+			playMenuSound((count >= n3ds::saveemeralds::NUM_EMERALDS) ? 0x68 : 0xb8);
+			showMessage(((count >= n3ds::saveemeralds::NUM_EMERALDS) ? String(0, "Save %d has all 7 Super Emeralds! Get 50 rings, and off you go", save->mSlot + 1) :
+						 String(0, "Save %d has %d of 7 Super Emeralds now", save->mSlot + 1, count)).toStdString(), false);
+		}
+		rebuildTabs();
+		return;
+	}
+
 	if (nullptr == save || n3ds::chaos::get().mEmeralds < n3ds::chaos::EMERALD_SET || !n3ds::saveemeralds::fill(save->mSlot))
 	{
 		playMenuSound(0xad);
@@ -2389,7 +2478,7 @@ void N3DSMenu::giveEmeralds()
 	{
 		n3ds::chaos::takeEmeraldSet();
 		playMenuSound(0x68);		// "Can now be Super"
-		showMessage(String(0, "Save %d has all 7 Chaos Emeralds! 50 rings and you're Super", save->mSlot + 1).toStdString(), false);
+		showMessage(String(0, save->mHandedIn ? "Save %d has all 7! Hand the new ones in at Hidden Palace" : "Save %d has all 7 Chaos Emeralds! 50 rings and you're Super", save->mSlot + 1).toStdString(), false);
 	}
 	rebuildTabs();
 }
@@ -2399,9 +2488,9 @@ void N3DSMenu::buySelected()
 	mState = State::SHOW;
 
 	const uint32 data = mActiveMenu->selected().mData;
-	if (mActiveTab == Tab::Id::CHALLENGE && data == CHALLENGE_EMERALDS)
+	if (mActiveTab == Tab::Id::CHALLENGE && (data == CHALLENGE_EMERALDS || data == CHALLENGE_SUPER_EMERALD))
 	{
-		giveEmeralds();
+		giveEmeralds(data);
 		return;
 	}
 	Item item;
@@ -3570,7 +3659,7 @@ void N3DSMenu::render()
 					else if (explained >= 0)
 						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), ((daily.mNumModifiers > n3ds::chaos::NUM_MODIFIERS) ? (std::string(n3ds::chaos::getName(daily.mModifiers[explained])) + ": ") : std::string()) + n3ds::chaos::getHint(daily.mModifiers[explained]), 1, color2);
 					else
-						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.isHoliday() ? "Only today: 5 vouchers, an emerald and a bonus box!" : daily.mEscaping ? "The act is beaten. 60 seconds to get out!" : daily.mIsDoom ? "Once a month: can you survive this? Six vouchers!" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : "Three wild rules, one act. Try as often as you like", 1, color2);
+						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.isHoliday() ? "Only today: 5 vouchers, an emerald and a bonus box!" : daily.mEscaping ? "The act is beaten. 60 seconds to get out!" : daily.mIsDoom ? "Once a month! To win: 6 vouchers and a Super Emerald" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : "Three wild rules, one act. Try as often as you like", 1, color2);
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_PRACTICE)
 				{
@@ -3611,17 +3700,35 @@ void N3DSMenu::render()
 					{
 						status = String(0, "%d / %d", (int)count, (int)n3ds::chaos::EMERALD_SET).toStdString();
 						statusColor = Color(0.6f, 0.9f, 1.0f, tabAlpha);
-						description = "Another way to go Super: every Chaos Challenge you beat brings one, except Super ones. Then put all seven into one of your saves.";
+						description = "Another way to go Super: every Chaos Challenge you beat brings one, except Super ones and DOOM. Put all seven into one of your saves.";
 					}
 					else
 					{
-						const n3ds::saveemeralds::Save* save = getEmeraldSave();
+						const n3ds::saveemeralds::Save* save = getEmeraldSave(entry.mData);
 						status = (nullptr == save) ? std::string("ALL SEVEN!") : isSelected ? ("< " + entry.selected().mText + " >") : entry.selected().mText;
 						statusColor = Color(1.0f, 0.85f, 0.2f + 0.5f * std::max((float)std::sin(FTX::getTime() * 4.0f), 0.0f), tabAlpha);
 						description = (nullptr == save) ? std::string("All seven are here! But there's no save to put them into: start one in Normal Game first. They'll wait for you.") :
 									  ("All seven are here! Choose a save with Left / Right, then A puts them in. This one: " + save->mPlace + ", " +
 									   String(0, "%d of 7 emeralds so far.", save->mEmeralds).toStdString());
 					}
+				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_SUPER_EMERALD)
+				{
+					// A Super Emerald won in a Doom challenge, in the color of the next one for the chosen save
+					const n3ds::saveemeralds::Save* save = getEmeraldSave(entry.mData);
+					const uint32 count = n3ds::chaos::get().mSuperEmeralds;
+					drawer.drawRect(imageRect, Color(0.10f, 0.03f, 0.14f, tabAlpha));
+					drawSuperEmerald(drawer, imageRect.x + 16, imageRect.y + 12 + roundToInt(std::sin(FTX::getTime() * 2.5f) * 2.0f), (nullptr == save) ? 0 : save->mSuperEmeralds, tabAlpha);
+					const int twinkle = (int)(FTX::getTime() * 5.0f) % 12;
+					if (twinkle < 4)
+						drawSparkle(drawer, imageRect.x + 14, imageRect.y + 12, (twinkle == 1 || twinkle == 2) ? 3 : 2, Color(1.0f, 1.0f, 0.8f, tabAlpha));
+					else if (twinkle >= 6 && twinkle < 10)
+						drawSparkle(drawer, imageRect.x + 50, imageRect.y + 32, (twinkle == 7 || twinkle == 8) ? 3 : 2, Color(1.0f, 1.0f, 0.8f, tabAlpha));
+					status = (nullptr == save) ? ((count > 1) ? String(0, "%u WAITING", (unsigned)count).toStdString() : std::string("WAITING")) : isSelected ? ("< " + entry.selected().mText + " >") : entry.selected().mText;
+					statusColor = Color(1.0f, 0.85f, 0.2f + 0.5f * std::max((float)std::sin(FTX::getTime() * 4.0f), 0.0f), tabAlpha);
+					description = (nullptr == save) ? std::string("Won from DOOM! For a save that has handed in its Chaos Emeralds at Hidden Palace (giant rings, from Mushroom Hill on).") :
+								  ("Won from DOOM! Choose a save with Left / Right, then A puts it in. This one: " + save->mPlace + ", " +
+								   String(0, "%d of 7 Super Emeralds so far.", save->mSuperEmeralds).toStdString());
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_TEAM)
 				{
@@ -4535,7 +4642,7 @@ void N3DSMenu::renderWhatsNew(float alpha)
 void N3DSMenu::renderConfirmation(float alpha)
 {
 	Drawer& drawer = EngineMain::instance().getDrawer();
-	const n3ds::saveemeralds::Save* emeraldSave = (mActiveTab == Tab::Id::CHALLENGE && mActiveMenu->selected().mData == CHALLENGE_EMERALDS) ? getEmeraldSave() : nullptr;
+	const n3ds::saveemeralds::Save* emeraldSave = (mActiveTab == Tab::Id::CHALLENGE) ? getEmeraldSave(mActiveMenu->selected().mData) : nullptr;
 	Item item;
 	if (nullptr == emeraldSave && !getItem(mActiveTab, mActiveMenu->selected().mData, item))
 		return;
@@ -4549,11 +4656,12 @@ void N3DSMenu::renderConfirmation(float alpha)
 	const Color blink(1.0f, 1.0f - std::fabs(std::fmod(FTX::getTime(), 1.0f) - 0.5f) * 2.0f, 0.0f, alpha);
 	if (nullptr != emeraldSave)
 	{
-		// The Chaos Emeralds go into a save
-		drawer.printText(global::mSonicFontB, Recti(200, box.y + 10, 0, 10), String(0, "All seven for save %d?", emeraldSave->mSlot + 1), 5, Color(1.0f, 1.0f, 1.0f, alpha));
+		// The Chaos Emeralds or a Super Emerald go into a save
+		const bool isSuper = (mActiveMenu->selected().mData == CHALLENGE_SUPER_EMERALD);
+		drawer.printText(global::mSonicFontB, Recti(200, box.y + 10, 0, 10), String(0, isSuper ? "Super Emerald for save %d?" : "All seven for save %d?", emeraldSave->mSlot + 1), 5, Color(1.0f, 1.0f, 1.0f, alpha));
 		drawer.printText(global::mOxyfontRegular, Recti(200, box.y + 30, 0, 10), emeraldSave->mCharacters + ", " + emeraldSave->mPlace, 5, Color(1.0f, 0.85f, 0.2f, alpha));
-		drawer.printText(global::mOxyfontTiny, Recti(200, box.y + 44, 0, 10), "It's for keeps: they can't be taken out again", 5, Color(0.8f, 0.9f, 1.0f, alpha));
-		drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 56, 0, 10), "A: Put them in        B: Cancel", 5, blink);
+		drawer.printText(global::mOxyfontTiny, Recti(200, box.y + 44, 0, 10), isSuper ? "It's for keeps: it can't be taken out again" : "It's for keeps: they can't be taken out again", 5, Color(0.8f, 0.9f, 1.0f, alpha));
+		drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 56, 0, 10), isSuper ? "A: Put it in        B: Cancel" : "A: Put them in        B: Cancel", 5, blink);
 		return;
 	}
 

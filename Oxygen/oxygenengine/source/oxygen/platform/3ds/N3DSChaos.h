@@ -89,7 +89,7 @@ namespace n3ds
 		static const int DOOM_EVERY_DAYS = 30;
 		static const uint32_t DOOM_REWARD_XP = 666;
 		static const uint32_t DOOM_REWARD_VOUCHERS = 6;
-		static const uint32_t DOOM_REWARD_EMERALDS = 1;
+		static const uint32_t DOOM_REWARD_SUPER_EMERALDS = 1;	// Instead of a Chaos Emerald: nothing else brings them
 		static const uint32_t EMERALD_SET = 7;
 		static const uint32_t HOLIDAY_REWARD_XP = 500;		// It's a holiday! Easier than a Super challenge, and it brings more
 		static const uint32_t HOLIDAY_REWARD_VOUCHERS = 5;
@@ -114,11 +114,13 @@ namespace n3ds
 			uint32_t mStreak = 0;		// Days in a row, as of the last one beaten
 			uint32_t mLastBeaten = 0;	// YYYYMMDD
 			uint32_t mEmeralds = 0;		// Chaos Emeralds won and not put into a save yet
+			uint32_t mSuperEmeralds = 0;	// The same for Super Emeralds, from Doom challenges
 
 			inline bool isHoliday() const		{ return mHoliday != Holiday::NONE; }
 			inline uint32_t getXp() const		{ return mIsDoom ? DOOM_REWARD_XP : isHoliday() ? HOLIDAY_REWARD_XP : mIsSuper ? SUPER_REWARD_XP : REWARD_XP; }
 			inline uint32_t getVouchers() const	{ return mIsDoom ? DOOM_REWARD_VOUCHERS : isHoliday() ? HOLIDAY_REWARD_VOUCHERS : mIsSuper ? SUPER_REWARD_VOUCHERS : REWARD_VOUCHERS; }
-			inline uint32_t getEmeralds() const	{ return mIsDoom ? DOOM_REWARD_EMERALDS : isHoliday() ? HOLIDAY_REWARD_EMERALDS : mIsSuper ? SUPER_REWARD_EMERALDS : REWARD_EMERALDS; }
+			inline uint32_t getEmeralds() const	{ return mIsDoom ? 0 : isHoliday() ? HOLIDAY_REWARD_EMERALDS : mIsSuper ? SUPER_REWARD_EMERALDS : REWARD_EMERALDS; }
+			inline uint32_t getSuperEmeralds() const	{ return mIsDoom ? DOOM_REWARD_SUPER_EMERALDS : 0; }
 			inline bool has(Modifier modifier) const
 			{
 				for (int k = 0; k < mNumModifiers; ++k)
@@ -142,6 +144,7 @@ namespace n3ds
 		const char* getGreeting(Holiday holiday);	// Like "Merry Christmas"
 
 		bool takeEmeraldSet();		// Seven emeralds go into a save; false if there aren't that many
+		bool takeSuperEmerald();	// One Super Emerald goes into a save; false if there is none
 		void save();				// Writes the file if something changed; also called at exit
 
 		const char* getName(Modifier modifier);		// Like "Moon gravity"
