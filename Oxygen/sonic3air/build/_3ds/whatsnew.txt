@@ -2,6 +2,9 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 24, 2026
+- The Sonic Gear's sounds are softer: lower, rounder and not as loud.
+
 ## b123 | Dec 24, 2026
 - Extra safety nets for leaving the game: should closing it ever get stuck, it ends by itself after a few seconds, and takes the old, slower way out from then on.
 

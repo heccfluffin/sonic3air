@@ -23,9 +23,8 @@ namespace n3ds
 	{
 		namespace
 		{
-			// A bright little chime that keeps its level for a while and then stops quickly; or, with "mSweep", a pure tone that swoops up
-			// or down all the way. They come out like from an old handheld: hardly any smoothing between the samples, so there's a bit of
-			// shine on top that was never played.
+			// A round little chime, close to a pure tone, that keeps its level for a while and then stops quickly; or, with "mSweep", a tone
+			// that swoops up or down all the way. They come out a bit like from an old handheld, with only a touch of its shine on top.
 			struct Note
 			{
 				uint8 mKey = 0;				// As on a keyboard: 69 is the A with 440 Hz; 0 ends the list
@@ -45,32 +44,33 @@ namespace n3ds
 				Note mNotes[12];
 			};
 
-			// All in E major, so they fit together when they overlap. High up mostly: that's where the music leaves some room
+			// All in E major, so they fit together when they overlap. In the middle mostly: higher up, the 3DS's small speakers get
+			// sharp, and lower down they hardly play anything
 			const Recipe RECIPES[(int)Sound::_NUM] =
 			{
-				/* OPEN      */	{ 14, 120, 20, { { 40, 0, 240, 0, 62, 0, 0, 46 }, { 88, 95, 170, 0, 40, 45, -70 }, { 92, 115, 170, 0, 40, 45, -46 }, { 95, 135, 170, 0, 40, 45, -23 }, { 97, 155, 170, 0, 40, 45, 0 }, { 100, 175, 170, 0, 40, 45, 23 },
-									{ 104, 195, 170, 0, 40, 45, 46 }, { 107, 215, 170, 0, 40, 45, 70 }, { 100, 235, 300, 0, 52, 50, 0 }, { 88, 235, 300, 0, 40, 40, 0 } } },
-				/* CLOSE     */	{ 12, 110, 16, { { 104, 0, 150, 0, 44, 45, -70 }, { 100, 22, 150, 0, 44, 45, -35 }, { 95, 44, 150, 0, 44, 45, 0 }, { 92, 66, 150, 0, 44, 45, 35 }, { 88, 88, 150, 0, 44, 45, 70 }, { 84, 50, 230, 0, 62, 0, 0, -46 } } },
+				/* OPEN      */	{ 14, 120, 20, { { 40, 0, 240, 0, 62, 0, 0, 46 }, { 76, 95, 170, 0, 40, 45, -70 }, { 80, 115, 170, 0, 40, 45, -46 }, { 83, 135, 170, 0, 40, 45, -23 }, { 85, 155, 170, 0, 40, 45, 0 }, { 88, 175, 170, 0, 40, 45, 23 },
+									{ 92, 195, 170, 0, 40, 45, 46 }, { 95, 215, 170, 0, 40, 45, 70 }, { 88, 235, 300, 0, 52, 50, 0 }, { 76, 235, 300, 0, 40, 40, 0 } } },
+				/* CLOSE     */	{ 12, 110, 16, { { 92, 0, 150, 0, 44, 45, -70 }, { 88, 22, 150, 0, 44, 45, -35 }, { 83, 44, 150, 0, 44, 45, 0 }, { 80, 66, 150, 0, 44, 45, 35 }, { 76, 88, 150, 0, 44, 45, 70 }, { 84, 50, 230, 0, 62, 0, 0, -46 } } },
 				/* TAP       */	{ 0, 0, 0, { { 38, 0, 240, 0, 95, 0, 0, 50 } } },
-				/* POWER_ON  */	{ 16, 125, 22, { { 33, 0, 430, 0, 75, 0, 0, 57 }, { 88, 250, 190, 0, 38, 45, -70 }, { 92, 278, 190, 0, 38, 45, -46 }, { 95, 306, 190, 0, 38, 45, -23 }, { 100, 334, 190, 0, 38, 45, 0 }, { 104, 362, 190, 0, 38, 45, 23 },
-									{ 107, 390, 190, 0, 38, 45, 46 }, { 112, 418, 190, 0, 38, 45, 70 }, { 76, 446, 420, 0, 48, 50, -40 }, { 88, 446, 420, 0, 48, 55, 40 }, { 95, 446, 420, 0, 36, 40, 0 } } },
-				/* POWER_OFF */	{ 12, 115, 14, { { 95, 0, 170, 0, 44, 45, -70 }, { 92, 40, 170, 0, 44, 45, 0 }, { 88, 80, 170, 0, 44, 45, 70 }, { 86, 100, 400, 0, 80, 0, 0, -55 } } },
-				/* REFUSED   */	{ 5, 0, 0, { { 52, 0, 95, 0, 90, 90, 0 }, { 53, 0, 95, 0, 55, 60, 0 }, { 52, 120, 200, 0, 95, 90, 0, -4 }, { 53, 120, 200, 0, 55, 60, 0, -4 } } },
-				/* SEND      */	{ 14, 115, 22, { { 45, 0, 190, 0, 70, 0, -40, 46 }, { 95, 115, 200, 0, 46, 45, -60 }, { 100, 133, 200, 0, 46, 45, -30 }, { 104, 151, 200, 0, 46, 45, 0 }, { 107, 169, 200, 0, 46, 45, 30 }, { 112, 187, 200, 0, 46, 45, 60 } } },
-				/* TAKE_OFF  */	{ 16, 120, 20, { { 38, 0, 620, 0, 78, 0, 0, 52 }, { 88, 150, 190, 0, 38, 45, -80 }, { 92, 202, 190, 0, 38, 45, -57 }, { 95, 254, 190, 0, 38, 45, -34 }, { 97, 306, 190, 0, 38, 45, -11 }, { 100, 358, 190, 0, 38, 45, 11 },
-									{ 104, 410, 190, 0, 38, 45, 34 }, { 107, 462, 190, 0, 38, 45, 57 }, { 112, 514, 190, 0, 38, 45, 80 } } },
-				/* MESSAGE   */	{ 14, 125, 24, { { 83, 0, 230, 0, 60, 80, -30 }, { 90, 60, 230, 0, 56, 70, 20 }, { 95, 120, 330, 0, 62, 75, 0 }, { 71, 0, 300, 0, 40, 50, 0 } } },
-				/* GIFT      */	{ 16, 130, 24, { { 76, 0, 190, 0, 40, 55, -80 }, { 80, 26, 190, 0, 40, 55, -60 }, { 83, 52, 190, 0, 40, 55, -40 }, { 88, 78, 190, 0, 40, 55, -20 }, { 92, 104, 190, 0, 40, 55, 0 }, { 95, 130, 190, 0, 40, 55, 20 },
-									{ 100, 156, 190, 0, 40, 55, 40 }, { 104, 182, 190, 0, 40, 55, 60 }, { 107, 208, 190, 0, 40, 55, 80 }, { 100, 234, 430, 0, 44, 50, 0 }, { 88, 234, 430, 0, 48, 65, -40 }, { 76, 234, 430, 0, 44, 60, 40 } } },
-				/* ARRIVED   */	{ 14, 125, 22, { { 92, 0, 190, 0, 54, 55, -50 }, { 95, 36, 190, 0, 54, 55, -16 }, { 100, 72, 190, 0, 54, 55, 16 }, { 104, 108, 190, 0, 54, 55, 50 }, { 100, 144, 330, 0, 58, 60, 0 }, { 88, 144, 330, 0, 42, 50, 0 } } },
-				/* FRIEND    */	{ 14, 130, 26, { { 88, 0, 170, 0, 58, 75, -30 }, { 95, 70, 170, 0, 56, 70, 30 }, { 88, 140, 170, 0, 52, 70, -30 }, { 100, 210, 330, 0, 60, 70, 0 }, { 76, 0, 300, 0, 36, 50, 0 } } },
-				/* PAGE      */	{ 8, 0, 0, { { 52, 0, 110, 0, 55, 0, 0, 36 }, { 88, 60, 130, 0, 50, 60, -20 }, { 95, 85, 190, 0, 54, 65, 20 } } },
-				/* COUNT     */	{ 8, 0, 0, { { 76, 0, 260, 0, 85, 85, 0 }, { 88, 0, 220, 0, 40, 60, 0 } } },
-				/* GO        */	{ 12, 115, 16, { { 88, 0, 560, 0, 75, 85, 0 }, { 83, 0, 560, 0, 48, 70, -50 }, { 95, 0, 560, 0, 42, 60, 50 }, { 100, 0, 480, 0, 32, 50, 0 } } },
-				/* WIN       */	{ 14, 130, 18, { { 76, 0, 130, 0, 58, 70, -40 }, { 80, 95, 130, 0, 58, 70, -10 }, { 83, 190, 130, 0, 60, 70, 20 }, { 88, 285, 190, 0, 64, 75, 40 }, { 83, 430, 120, 0, 54, 70, 0 }, { 88, 525, 560, 0, 64, 75, 0 },
-									{ 80, 525, 560, 0, 44, 60, -60 }, { 83, 525, 560, 0, 44, 60, 60 }, { 95, 540, 260, 0, 26, 40, -70 }, { 100, 570, 260, 0, 26, 40, -23 }, { 104, 600, 260, 0, 26, 40, 23 }, { 107, 630, 260, 0, 26, 40, 70 } } },
+				/* POWER_ON  */	{ 16, 125, 22, { { 33, 0, 430, 0, 75, 0, 0, 57 }, { 76, 250, 190, 0, 38, 45, -70 }, { 80, 278, 190, 0, 38, 45, -46 }, { 83, 306, 190, 0, 38, 45, -23 }, { 88, 334, 190, 0, 38, 45, 0 }, { 92, 362, 190, 0, 38, 45, 23 },
+									{ 95, 390, 190, 0, 38, 45, 46 }, { 100, 418, 190, 0, 38, 45, 70 }, { 76, 446, 420, 0, 48, 50, -40 }, { 76, 446, 420, 0, 48, 55, 40 }, { 83, 446, 420, 0, 36, 40, 0 } } },
+				/* POWER_OFF */	{ 12, 115, 14, { { 83, 0, 170, 0, 44, 45, -70 }, { 80, 40, 170, 0, 44, 45, 0 }, { 76, 80, 170, 0, 44, 45, 70 }, { 86, 100, 400, 0, 80, 0, 0, -55 } } },
+				/* REFUSED   */	{ 5, 0, 0, { { 64, 0, 95, 0, 90, 90, 0 }, { 65, 0, 95, 0, 55, 60, 0 }, { 64, 120, 200, 0, 95, 90, 0, -4 }, { 65, 120, 200, 0, 55, 60, 0, -4 } } },
+				/* SEND      */	{ 14, 115, 22, { { 45, 0, 190, 0, 70, 0, -40, 46 }, { 83, 115, 200, 0, 46, 45, -60 }, { 88, 133, 200, 0, 46, 45, -30 }, { 92, 151, 200, 0, 46, 45, 0 }, { 95, 169, 200, 0, 46, 45, 30 }, { 100, 187, 200, 0, 46, 45, 60 } } },
+				/* TAKE_OFF  */	{ 16, 120, 20, { { 38, 0, 620, 0, 78, 0, 0, 52 }, { 76, 150, 190, 0, 38, 45, -80 }, { 80, 202, 190, 0, 38, 45, -57 }, { 83, 254, 190, 0, 38, 45, -34 }, { 85, 306, 190, 0, 38, 45, -11 }, { 88, 358, 190, 0, 38, 45, 11 },
+									{ 92, 410, 190, 0, 38, 45, 34 }, { 95, 462, 190, 0, 38, 45, 57 }, { 100, 514, 190, 0, 38, 45, 80 } } },
+				/* MESSAGE   */	{ 14, 125, 24, { { 83, 0, 230, 0, 60, 80, -30 }, { 78, 60, 230, 0, 56, 70, 20 }, { 83, 120, 330, 0, 62, 75, 0 }, { 71, 0, 300, 0, 40, 50, 0 } } },
+				/* GIFT      */	{ 16, 130, 24, { { 76, 0, 190, 0, 40, 55, -80 }, { 80, 26, 190, 0, 40, 55, -60 }, { 83, 52, 190, 0, 40, 55, -40 }, { 76, 78, 190, 0, 40, 55, -20 }, { 80, 104, 190, 0, 40, 55, 0 }, { 83, 130, 190, 0, 40, 55, 20 },
+									{ 88, 156, 190, 0, 40, 55, 40 }, { 92, 182, 190, 0, 40, 55, 60 }, { 95, 208, 190, 0, 40, 55, 80 }, { 88, 234, 430, 0, 44, 50, 0 }, { 76, 234, 430, 0, 48, 65, -40 }, { 76, 234, 430, 0, 44, 60, 40 } } },
+				/* ARRIVED   */	{ 14, 125, 22, { { 80, 0, 190, 0, 54, 55, -50 }, { 83, 36, 190, 0, 54, 55, -16 }, { 88, 72, 190, 0, 54, 55, 16 }, { 92, 108, 190, 0, 54, 55, 50 }, { 88, 144, 330, 0, 58, 60, 0 }, { 76, 144, 330, 0, 42, 50, 0 } } },
+				/* FRIEND    */	{ 14, 130, 26, { { 76, 0, 170, 0, 58, 75, -30 }, { 83, 70, 170, 0, 56, 70, 30 }, { 76, 140, 170, 0, 52, 70, -30 }, { 88, 210, 330, 0, 60, 70, 0 }, { 76, 0, 300, 0, 36, 50, 0 } } },
+				/* PAGE      */	{ 8, 0, 0, { { 52, 0, 110, 0, 55, 0, 0, 36 }, { 76, 60, 130, 0, 50, 60, -20 }, { 83, 85, 190, 0, 54, 65, 20 } } },
+				/* COUNT     */	{ 8, 0, 0, { { 76, 0, 260, 0, 85, 85, 0 }, { 76, 0, 220, 0, 40, 60, 0 } } },
+				/* GO        */	{ 12, 115, 16, { { 76, 0, 560, 0, 75, 85, 0 }, { 83, 0, 560, 0, 48, 70, -50 }, { 83, 0, 560, 0, 42, 60, 50 }, { 88, 0, 480, 0, 32, 50, 0 } } },
+				/* WIN       */	{ 14, 130, 18, { { 76, 0, 130, 0, 58, 70, -40 }, { 80, 95, 130, 0, 58, 70, -10 }, { 83, 190, 130, 0, 60, 70, 20 }, { 76, 285, 190, 0, 64, 75, 40 }, { 83, 430, 120, 0, 54, 70, 0 }, { 76, 525, 560, 0, 64, 75, 0 },
+									{ 80, 525, 560, 0, 44, 60, -60 }, { 83, 525, 560, 0, 44, 60, 60 }, { 83, 540, 260, 0, 26, 40, -70 }, { 88, 570, 260, 0, 26, 40, -23 }, { 92, 600, 260, 0, 26, 40, 23 }, { 95, 630, 260, 0, 26, 40, 70 } } },
 				/* LOSE      */	{ 12, 0, 0, { { 71, 0, 190, 0, 66, 75, -20 }, { 70, 190, 190, 0, 66, 75, 0 }, { 69, 380, 190, 0, 66, 75, 20 }, { 68, 570, 620, 0, 72, 80, 0, -3 }, { 56, 570, 620, 0, 46, 60, 0, -3 } } },
-				/* SQUEAK    */	{ 4, 0, 0, { { 88, 0, 80, 0, 70, 60, 0, 9 }, { 97, 85, 110, 0, 80, 60, 0, -11 } } },
+				/* SQUEAK    */	{ 4, 0, 0, { { 83, 0, 80, 0, 70, 60, 0, 9 }, { 92, 85, 110, 0, 80, 60, 0, -11 } } },
 				/* PRANK     */	{ 8, 0, 0, { { 45, 0, 150, 0, 85, 40, 0, 14 }, { 59, 140, 120, 0, 80, 40, -20, -9 }, { 50, 250, 120, 0, 70, 40, 20, 9 }, { 59, 360, 130, 0, 56, 40, -10, -7 }, { 52, 480, 160, 0, 42, 40, 0, 6 } } },
 				/* KICK      */	{ 14, 0, 0, { { 38, 0, 150, 0, 95, 30, 0, -10 }, { 70, 0, 260, 0, 60, 100, -20 }, { 76, 4, 200, 0, 46, 100, 20 }, { 81, 90, 140, 0, 30, 90, -40 }, { 81, 170, 110, 0, 20, 90, 40 } } }
 			};
@@ -108,12 +108,12 @@ namespace n3ds
 				const int hold = count * (sweeps ? 75 : 45) / 100;		// At its full volume first
 				const float fade = std::pow(0.012f, 1.0f / (float)(count - hold));
 				const float slideFade = std::pow(0.01f, 1.0f / ((float)frequency * 0.045f));
-				const int attack = frequency * 3 / 1000;
-				const int release = frequency * 12 / 1000;
+				const int attack = frequency * 6 / 1000;
+				const int release = frequency * 20 / 1000;
 
 				// Overtones as in a chime. They take turns in being loud, and that's what makes it glitter. None that's too high for the sampling rate
-				static const float TIMES[4] = { 2.0f, 3.0f, 4.0f, 8.0f };
-				static const float SHARES[4] = { 0.62f, 0.42f, 0.14f, 0.20f };
+				static const float TIMES[4] = { 2.0f, 3.0f, 4.0f, 6.0f };
+				static const float SHARES[4] = { 0.34f, 0.16f, 0.05f, 0.03f };
 				float shares[4];
 				for (int k = 0; k < 4; ++k)
 					shares[k] = (target * TIMES[k] < 0.40f) ? (SHARES[k] * (float)note.mGlass / 100.0f) : 0.0f;
@@ -153,7 +153,8 @@ namespace n3ds
 						}
 						shimmer = fastSine(shimmerPhase) * 0.12f;
 					}
-					const float edge = std::min(std::min((float)i / (float)attack, (float)(count - i) / (float)release), 1.0f);
+					float edge = std::min(std::min((float)i / (float)attack, (float)(count - i) / (float)release), 1.0f);
+					edge = edge * edge * (3.0f - 2.0f * edge);		// No corners, they click
 					const float now = level * edge * 0.8f;
 					sides[0][(size_t)(start + i)] += (tone + shimmer) * now * volumes[0];
 					sides[1][(size_t)(start + i)] += (tone - shimmer) * now * volumes[1];
@@ -198,7 +199,7 @@ namespace n3ds
 						{
 							const float input = dry[side][(size_t)i] * 0.7f + dry[1 - side][(size_t)i] * 0.3f;
 							const float output = line[(size_t)position];
-							soft += (output - soft) * 0.70f;
+							soft += (output - soft) * 0.45f;
 							line[(size_t)position] = input + soft * 0.72f;
 							room[(size_t)i] += output;
 							if (++position == size)
@@ -225,7 +226,21 @@ namespace n3ds
 				}
 			}
 
-			const float GRIT = 0.45f;
+			const float GRIT = 0.15f;
+
+			// Takes off the top, gently: half as loud from about 5.5 kHz on, and less and less above that
+			void soften(std::vector<float>& side, int frequency)
+			{
+				const float part = 1.0f - std::exp(-6.2831853f * 5500.0f / (float)frequency);
+				float first = 0.0f;
+				float second = 0.0f;
+				for (float& value : side)
+				{
+					first += (value - first) * part;
+					second += (first - second) * part;
+					value = second;
+				}
+			}
 
 			AudioBuffer* makeSound(const Recipe& recipe)
 			{
@@ -254,18 +269,24 @@ namespace n3ds
 				if (recipe.mRoom != 0)
 					addRoom(sides, (float)recipe.mRoom / 100.0f, frequency);
 
-				// All of them about as loud, and no click where the room ends
+				soften(sides[0], frequency);
+				soften(sides[1], frequency);
+
+				// All of them about as loud to the ear, which hardly notices the low parts, and no click where the room ends
+				const float earPart = 1.0f - std::exp(-6.2831853f * 600.0f / (float)frequency);
 				float peak = 0.01f;
 				float loudest = 0.0001f;		// Of all the parts of 1/20 second
 				const int part = frequency / 20;
 				for (int side = 0; side < 2; ++side)
 				{
 					float sum = 0.0f;
+					float low = 0.0f;
 					for (int i = 0; i < length; ++i)
 					{
 						const float value = sides[side][(size_t)i];
 						peak = std::max(peak, std::fabs(value));
-						sum += value * value;
+						low += (value - low) * earPart;
+						sum += (value - low) * (value - low);
 						if ((i + 1) % part == 0)
 						{
 							loudest = std::max(loudest, sum / (float)part);
@@ -273,9 +294,9 @@ namespace n3ds
 						}
 					}
 				}
-				const float volume = std::min(1.15f / peak, 0.30f / std::sqrt(loudest));
+				const float volume = std::min(0.85f / peak, 0.20f / std::sqrt(loudest));
 				const int held = std::max((frequency + 8000) / 16000, 1);		// Makes it 16 kHz
-				const float loudness = 24000.0f / std::tanh(1.5f);
+				const float loudness = 24000.0f;
 				std::vector<short> output[2] = { std::vector<short>((size_t)length), std::vector<short>((size_t)length) };
 				for (int side = 0; side < 2; ++side)
 				{
@@ -285,13 +306,13 @@ namespace n3ds
 					{
 						const float end = std::min((float)(length - i) * 2.0f / (float)tail, 1.0f);
 						// A bit of grit, like from an old handheld: each sample is held for a moment (less than half of that gets smoothed), and
-						//  the speaker is slightly overdriven. Don't round them to fewer bits as well: that's a hiss that stays while the sound
+						//  loud peaks get rounded off. Don't round them to fewer bits as well: that's a hiss that stays while the sound
 						//  fades, like wind.
 						const int part = i % held;
 						if (part == 0)
 						{
 							before = now;
-							now = std::tanh(sides[side][(size_t)i] * volume * 1.5f) * loudness;
+							now = std::tanh(sides[side][(size_t)i] * volume) * loudness;
 						}
 						const float smooth = before + (now - before) * ((float)(part + 1) / (float)held);
 						output[side][(size_t)i] = (short)((now * GRIT + smooth * (1.0f - GRIT)) * end);
