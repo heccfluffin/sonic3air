@@ -23,7 +23,7 @@ namespace n3ds
 	{
 		namespace
 		{
-			// A soft glass bell, struck once
+			// A soft glass bell, struck once; or, with "mSweep", a pure tone that swoops up or down all the way
 			struct Note
 			{
 				uint8 mKey = 0;				// As on a keyboard: 69 is the A with 440 Hz; 0 ends the list
@@ -33,30 +33,36 @@ namespace n3ds
 				uint8 mVolume = 0;			// In percent
 				uint8 mGlass = 0;			// How bright it's struck, in percent
 				int8 mSide = 0;				// -100 is left, 100 is right
+				int8 mSweep = 0;			// How many keys it swoops up or down until its end
 			};
 			struct Recipe
 			{
 				uint8 mRoom = 0;			// How much of the reverb, in percent
-				Note mNotes[8];
+				uint8 mEchoTime = 0;		// In milliseconds; 0 for no echo
+				uint8 mEcho = 0;			// How loud each repeat still is, in percent
+				Note mNotes[12];
 			};
 
-			// All of them from the same five notes, so they fit together when they overlap
+			// All in E major, so they fit together when they overlap
 			const Recipe RECIPES[(int)Sound::_NUM] =
 			{
-				/* OPEN */		{ 34, { { 64, 0, 420, 0, 45, 20, 0 }, { 76, 0, 260, -5, 70, 50, -40 }, { 83, 70, 300, 0, 75, 55, 10 }, { 88, 140, 480, 0, 80, 60, 45 } } },
-				/* CLOSE */		{ 28, { { 88, 0, 200, 0, 65, 45, 40 }, { 83, 65, 220, 0, 65, 40, 0 }, { 76, 130, 360, 0, 70, 35, -40 } } },
-				/* TAP */		{ 16, { { 88, 0, 90, 7, 75, 45, 0 }, { 76, 0, 60, 0, 40, 20, 0 } } },
-				/* POWER_ON */	{ 42, { { 52, 0, 900, -12, 60, 25, 0 }, { 64, 40, 300, 0, 55, 40, -60 }, { 71, 120, 320, 0, 60, 45, -25 }, { 76, 200, 340, 0, 65, 50, 0 },
-									{ 83, 280, 380, 0, 70, 55, 25 }, { 88, 360, 800, 0, 75, 65, 60 }, { 92, 360, 800, 0, 45, 50, -60 } } },
-				/* POWER_OFF */	{ 36, { { 88, 0, 260, 0, 60, 45, 40 }, { 80, 80, 280, 0, 60, 40, 10 }, { 76, 160, 300, 0, 60, 35, -20 }, { 64, 260, 620, 7, 75, 25, 0 } } },
-				/* REFUSED */	{ 18, { { 59, 0, 130, 0, 90, 40, 0 }, { 60, 0, 110, 0, 40, 20, 0 }, { 55, 120, 240, 0, 95, 40, 0 }, { 56, 120, 200, 0, 40, 20, 0 } } },
-				/* SEND */		{ 30, { { 83, 0, 140, 0, 70, 50, -50 }, { 90, 70, 380, -4, 80, 60, 50 } } },
-				/* TAKE_OFF */	{ 40, { { 64, 0, 260, -7, 65, 35, -80 }, { 71, 90, 260, -5, 65, 40, -40 }, { 76, 180, 260, -5, 70, 45, 0 }, { 83, 270, 300, -5, 70, 55, 40 }, { 88, 360, 640, -7, 75, 60, 80 } } },
-				/* MESSAGE */	{ 38, { { 90, 0, 220, 0, 75, 60, -45 }, { 83, 100, 220, 0, 70, 50, 0 }, { 95, 210, 620, 0, 80, 65, 45 }, { 83, 210, 520, 0, 40, 30, -20 } } },
-				/* GIFT */		{ 44, { { 64, 0, 700, 0, 55, 25, 0 }, { 76, 0, 260, 0, 65, 50, -60 }, { 80, 85, 260, 0, 65, 50, -30 }, { 83, 170, 280, 0, 70, 55, 0 },
-									{ 88, 255, 320, 0, 75, 60, 30 }, { 92, 380, 900, 0, 70, 65, 60 }, { 95, 380, 900, 0, 60, 60, -60 } } },
-				/* ARRIVED */	{ 38, { { 76, 0, 240, 0, 70, 50, -30 }, { 83, 90, 260, 0, 70, 55, 10 }, { 92, 180, 640, 0, 80, 60, 40 } } },
-				/* FRIEND */	{ 42, { { 95, 0, 300, 0, 70, 60, -50 }, { 88, 130, 700, 0, 70, 50, 50 }, { 100, 130, 500, 0, 30, 40, 0 } } }
+				/* OPEN */		{ 26, 130, 36, { { 50, 0, 190, 0, 55, 0, 0, 38 }, { 88, 70, 240, 0, 50, 45, -50 }, { 92, 100, 240, 0, 50, 45, -25 }, { 95, 130, 260, 0, 55, 50, 0 },
+									{ 97, 160, 260, 0, 55, 50, 25 }, { 100, 190, 420, 0, 65, 50, 50 } } },
+				/* CLOSE */		{ 22, 120, 30, { { 100, 0, 180, 0, 50, 45, 50 }, { 95, 32, 200, 0, 50, 45, 25 }, { 92, 64, 200, 0, 50, 40, -10 }, { 88, 96, 300, 0, 60, 40, -40 },
+									{ 83, 60, 210, 0, 55, 0, 0, -36 } } },
+				/* TAP */		{ 10, 0, 0, { { 56, 0, 125, 0, 85, 0, 0, 34 }, { 100, 80, 110, 0, 22, 40, 0 } } },
+				/* POWER_ON */	{ 34, 170, 38, { { 40, 0, 430, 0, 70, 0, 0, 48 }, { 76, 240, 240, 0, 40, 40, -70 }, { 80, 275, 240, 0, 42, 40, -45 }, { 83, 310, 240, 0, 45, 45, -20 }, { 88, 345, 260, 0, 48, 45, 5 },
+									{ 92, 380, 260, 0, 50, 50, 30 }, { 95, 415, 280, 0, 52, 50, 55 }, { 100, 450, 700, 0, 60, 50, 0 }, { 88, 450, 700, 0, 45, 35, -50 }, { 92, 450, 700, 0, 40, 35, 50 } } },
+				/* POWER_OFF */	{ 28, 150, 28, { { 95, 0, 200, 0, 50, 45, 45 }, { 92, 40, 200, 0, 50, 45, 20 }, { 88, 80, 240, 0, 55, 40, -10 }, { 88, 110, 430, 0, 65, 0, 0, -50 } } },
+				/* REFUSED */	{ 12, 0, 0, { { 59, 0, 110, 0, 90, 45, 0 }, { 60, 0, 90, 0, 40, 20, 0 }, { 56, 110, 230, 0, 95, 45, 0, -7 }, { 57, 110, 180, 0, 40, 20, 0 } } },
+				/* SEND */		{ 24, 110, 42, { { 60, 0, 150, 0, 60, 0, -50, 36 }, { 95, 95, 200, 0, 60, 50, 0 }, { 100, 130, 340, 0, 65, 55, 50 } } },
+				/* TAKE_OFF */	{ 30, 140, 36, { { 45, 0, 620, 0, 65, 0, 0, 46 }, { 83, 150, 220, 0, 35, 40, -80 }, { 88, 210, 220, 0, 40, 45, -45 }, { 92, 270, 220, 0, 42, 45, -10 }, { 95, 330, 240, 0, 45, 50, 25 },
+									{ 97, 390, 240, 0, 48, 50, 55 }, { 100, 450, 480, 0, 55, 50, 80 } } },
+				/* MESSAGE */	{ 30, 170, 44, { { 90, 0, 220, 0, 65, 55, -50 }, { 95, 45, 240, 0, 65, 55, 0 }, { 102, 90, 460, 0, 65, 50, 50 }, { 83, 0, 380, 0, 45, 25, 0 } } },
+				/* GIFT */		{ 36, 190, 42, { { 52, 0, 260, 0, 45, 0, 0, 36 }, { 76, 0, 240, 0, 45, 40, -80 }, { 80, 32, 240, 0, 45, 45, -60 }, { 83, 64, 240, 0, 48, 45, -40 }, { 88, 96, 240, 0, 50, 45, -20 }, { 92, 128, 260, 0, 50, 50, 0 },
+									{ 95, 160, 260, 0, 52, 50, 20 }, { 97, 192, 260, 0, 52, 50, 40 }, { 100, 224, 280, 0, 55, 50, 60 }, { 104, 256, 700, 0, 55, 40, 0 }, { 95, 256, 800, 0, 50, 40, -60 }, { 88, 256, 800, 0, 50, 35, 60 } } },
+				/* ARRIVED */	{ 28, 150, 40, { { 88, 0, 220, 0, 60, 50, -40 }, { 92, 45, 220, 0, 60, 50, 0 }, { 95, 90, 240, 0, 62, 50, 25 }, { 100, 135, 500, 0, 68, 50, 40 } } },
+				/* FRIEND */	{ 34, 230, 46, { { 95, 0, 420, 0, 70, 45, -40 }, { 100, 50, 460, 0, 60, 45, 40 }, { 83, 0, 300, 0, 35, 20, 0 } } }
 			};
 
 			std::atomic<AudioBuffer*> gBuffers[(int)Sound::_NUM] = {};		// They stay: they might still be playing
@@ -96,14 +102,17 @@ namespace n3ds
 				const int release = frequency * 10 / 1000;
 
 				float level = 1.0f;
-				float glass = (float)note.mGlass / 100.0f * 0.30f;
+				float glass = (target < 0.12f) ? ((float)note.mGlass / 100.0f * 0.30f) : 0.0f;		// Would be too high for the sampling rate otherwise
 				float slide = target * (std::pow(2.0f, (float)note.mSlide / 12.0f) - 1.0f);
+				const bool sweeps = (note.mSweep != 0);
+				const float sweep = std::pow(2.0f, (float)note.mSweep / 12.0f / (float)count);
+				float pitch = target;
 				float phase = 0.0f;
 				float glassPhase = 0.0f;
 				float shimmerPhase = 0.0f;
 				for (int i = 0; i < count; ++i)
 				{
-					const float step = target + slide;
+					const float step = pitch + slide;
 					phase += step;
 					phase -= (float)(int)phase;
 					glassPhase += step * 3.0f;
@@ -117,9 +126,25 @@ namespace n3ds
 					const float now = level * edge;
 					sides[0][(size_t)(start + i)] += (bell * 0.8f + shimmer * 0.2f) * now * volumes[0];
 					sides[1][(size_t)(start + i)] += (bell * 0.8f - shimmer * 0.2f) * now * volumes[1];
-					level *= fade;
+					pitch *= sweep;
+					if (!sweeps)
+						level *= fade;
+					else if (i > count * 6 / 10)		// At its full volume first, then out softly
+						level = (float)(count - i) / ((float)count * 0.4f);
 					glass *= glassFade;
 					slide *= slideFade;
+				}
+			}
+
+			// Repeats that get quieter and change sides each time
+			void addEcho(std::vector<float>* sides, int delay, float amount)
+			{
+				for (size_t i = (size_t)delay; i < sides[0].size(); ++i)
+				{
+					const float left = sides[0][i - (size_t)delay];
+					const float right = sides[1][i - (size_t)delay];
+					sides[0][i] += (right * 0.8f + left * 0.2f) * amount;
+					sides[1][i] += (left * 0.8f + right * 0.2f) * amount;
 				}
 			}
 
@@ -184,7 +209,7 @@ namespace n3ds
 					if (note.mKey != 0)
 						length = std::max(length, (int)(note.mStart + note.mRing) * frequency / 1000);
 				}
-				const int tail = frequency * (200 + recipe.mRoom * 10) / 1000;
+				const int tail = frequency * (150 + recipe.mRoom * 10 + recipe.mEchoTime * 2) / 1000;
 				length += tail;
 
 				std::vector<float> sides[2] = { std::vector<float>((size_t)length, 0.0f), std::vector<float>((size_t)length, 0.0f) };
@@ -193,22 +218,37 @@ namespace n3ds
 					if (note.mKey != 0)
 						strike(sides, note, frequency);
 				}
+				if (recipe.mEchoTime != 0)
+					addEcho(sides, (int)recipe.mEchoTime * frequency / 1000, (float)recipe.mEcho / 100.0f);
 				addRoom(sides, (float)recipe.mRoom / 100.0f, frequency);
 
 				// All of them about as loud, and no click where the room ends
 				float peak = 0.01f;
+				float loudest = 0.0001f;		// Of all the parts of 1/20 second
+				const int part = frequency / 20;
 				for (int side = 0; side < 2; ++side)
 				{
-					for (float value : sides[side])
+					float sum = 0.0f;
+					for (int i = 0; i < length; ++i)
+					{
+						const float value = sides[side][(size_t)i];
 						peak = std::max(peak, std::fabs(value));
+						sum += value * value;
+						if ((i + 1) % part == 0)
+						{
+							loudest = std::max(loudest, sum / (float)part);
+							sum = 0.0f;
+						}
+					}
 				}
+				const float volume = std::min(14000.0f / peak, 5000.0f / std::sqrt(loudest));
 				std::vector<short> output[2] = { std::vector<short>((size_t)length), std::vector<short>((size_t)length) };
 				for (int side = 0; side < 2; ++side)
 				{
 					for (int i = 0; i < length; ++i)
 					{
 						const float end = std::min((float)(length - i) * 2.0f / (float)tail, 1.0f);
-						output[side][(size_t)i] = (short)(sides[side][(size_t)i] / peak * end * 14000.0f);
+						output[side][(size_t)i] = (short)(sides[side][(size_t)i] * volume * end);
 					}
 				}
 				AudioBuffer* buffer = new AudioBuffer();
