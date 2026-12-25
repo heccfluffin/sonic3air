@@ -157,6 +157,15 @@ namespace n3ds
 			return true;
 		}
 
+		bool Bank::spend(uint32_t rings, uint64_t own)
+		{
+			if (getBalance(own) < rings)
+				return false;
+			mSpent += rings;
+			mChanged = true;
+			return true;
+		}
+
 		uint32_t Bank::payInterest(uint32_t date)
 		{
 			if (!has(Upgrade::SAVINGS) || date == mInterestDate)
@@ -653,6 +662,12 @@ namespace n3ds
 				return false;
 			save();
 			return true;
+		}
+
+		bool spend(uint32_t rings)
+		{
+			load();
+			return gBank.spend(rings, getOwnRings());		// "update" saves it
 		}
 
 		bool buyGadget(Gadget gadget)

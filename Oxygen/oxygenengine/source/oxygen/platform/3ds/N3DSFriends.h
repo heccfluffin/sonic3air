@@ -115,6 +115,7 @@ namespace n3ds
 			bool mTakesRaids = false;		// Builds before b129 don't have them
 			uint32_t mDailyScore = 0;		// Their best in the heist of the day
 			uint16_t mDailyDate = 0;		// Month and day of that
+			uint16_t mPet = 0;				// Their badnik, see "n3ds::pet::Look"; 0 for none
 			racetalk::Sign mRace;			// An invitation to a race, or the answer to one
 			std::vector<Message> mMessages;		// Up to MAX_MESSAGES
 			std::vector<uint32_t> mReceipts;	// The numbers of messages that arrived, up to MAX_RECEIPTS

@@ -22,6 +22,7 @@
 #include "oxygen/platform/3ds/N3DSGoldVault.h"
 #include "oxygen/platform/3ds/N3DSRingRush.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
+#include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
@@ -2380,6 +2381,99 @@ namespace
 		check(n3ds::badniks::get().getNumKinds() == 2 && n3ds::badniks::get().hasGold(36) && n3ds::badniks::get().getCount(5) == 3, "the badniks are still there after a restart");
 	}
 
+	void petRules()
+	{
+		using namespace n3ds::pet;
+		n3ds::badniks::Collection collection;
+		collection.add({ 27, false }, 20261224);
+		collection.add({ 18, true }, 20261224);
+		Keeper keeper;
+		check(!keeper.getLook().isValid() && !keeper.adopt(3, collection) && !keeper.adopt(-1, collection) && !keeper.adopt(99, collection) && keeper.care(Care::MEAL, 20261224) == 0, "only a badnik that was caught can be a pet");
+		check(keeper.adopt(27, collection) && keeper.getLook().mKind == 27 && keeper.getLook().mLevel == 1 && keeper.isFollowing(), "Butterdroid moves in, and comes along");
+		check(keeper.setColor(Color::GREEN, collection) && !keeper.setColor(Color::GOLD, collection) && keeper.getLook().mColor == Color::GREEN, "a green one! Gold is only for the golden ones");
+		check(keeper.setHat(Hat::BOW, 7) && !keeper.setHat(Hat::CROWN, 7) && !keeper.setHat(Hat::SANTA, 7) && keeper.setHat(Hat::SANTA, 12), "a bow is there right away, the crown isn't, and Santa's hat only in December");
+
+		uint32_t sum = 0;
+		for (int k = 0; k < 50; ++k)
+			sum += keeper.care(Care::MEAL, 20261224);
+		check(sum == 30 && keeper.getMealsLeft(20261224) == 0 && keeper.getMealsLeft(20261225) == 3 && keeper.getLook().mLevel == 2, "three meals a day, and that makes it level 2");
+		check(keeper.visit(77, 20261224) && !keeper.visit(77, 20261224) && keeper.visit(78, 20261224) && !keeper.visit(0, 20261224) && keeper.visit(77, 20261225), "each friend's pet counts once a day");
+		int days = 0;
+		while (keeper.getLook().mLevel < MAX_LEVEL && days < 100)
+		{
+			++days;
+			for (int k = 0; k < 50; ++k)
+			{
+				for (int kind = 0; kind < (int)Care::VISIT; ++kind)
+					keeper.care((Care)kind, 20270100 + days);
+			}
+		}
+		check(days >= 3 && days <= 7, "best friends within a week");
+		check(keeper.setHat(Hat::CROWN, 1), "and there's the crown");
+		check(keeper.getDaysAway(20270100 + days) == 0 && keeper.getDaysAway(20270200 + days) == 31 && Keeper().getDaysAway(20270101) == 0, "it knows how long it was alone");
+
+		keeper.adopt(18, collection);
+		check(keeper.getLook().mLevel == 1 && keeper.setColor(Color::GOLD, collection) && keeper.adopt(27, collection) && keeper.getLook().mLevel == MAX_LEVEL && keeper.getLook().mColor == Color::GREEN, "each has its own friendship and color");
+		Keeper copy;
+		copy.fromText(keeper.toText());
+		check(copy.toText() == keeper.toText() && copy.getLook() == keeper.getLook(), "saved and loaded, it's the same");
+		copy.fromText("pet 1\ncurrent=99 0\ntoday=20270101 -5 99 0 0 0\n27 4294967295 77 -1\n18 0 11 6\n-4 1 1 1\n400 1 1 1\n12 5 1");
+		copy.validate(collection, 6);
+		check(!copy.getLook().isValid() && !copy.isFollowing() && copy.getMealsLeft(20270101) == 3 && copy.getPet(27).mColor == Color::NORMAL && copy.getPet(18).mHat == Hat::NONE && copy.getPet(18).mColor == Color::GOLD && copy.getPet(12).mFriendship == 0, "nonsense in the file does no harm");
+		copy.fromText("something else");
+		check(!copy.getLook().isValid(), "another file isn't read");
+
+		// What friends get to see
+		bool same = true;
+		int valid = 0;
+		for (int kind = 0; kind < n3ds::badniks::NUM_BADNIKS; ++kind)
+		{
+			for (int k = 0; k < NUM_COLORS * NUM_HATS * MAX_LEVEL; ++k)
+			{
+				Look look;
+				look.mKind = kind;
+				look.mColor = (Color)(k % NUM_COLORS);
+				look.mHat = (Hat)(k / NUM_COLORS % NUM_HATS);
+				look.mLevel = (uint8_t)(1 + k / NUM_COLORS / NUM_HATS);
+				same = same && Look::unpack(look.pack()) == look && look.pack() != 0;
+			}
+		}
+		for (int data = 0; data < 0x10000; ++data)
+			valid += Look::unpack((uint16_t)data).isValid() ? 1 : 0;
+		check(same && !Look::unpack(0).isValid() && valid == n3ds::badniks::NUM_BADNIKS * NUM_COLORS * NUM_HATS * MAX_LEVEL, "every look fits into two bytes, and nothing else is taken for one");
+		n3ds::friends::Note note;
+		note.mId = 5;
+		note.mName = "Ray";
+		note.mPet = keeper.getLook().pack();
+		const std::vector<uint8_t> data = n3ds::friends::makeNote(note);
+		n3ds::friends::Note other;
+		check(n3ds::friends::readNote(data.data(), data.size(), other) && Look::unpack(other.mPet) == keeper.getLook(), "and goes along with the note");
+
+		// The real one
+		n3ds::journal::addRings(400);
+		n3ds::ringbank::buy(n3ds::ringbank::Upgrade::BADNIK_RADAR);
+		const int caught = n3ds::badniks::getSignal(0).mIndex;
+		n3ds::badniks::add(n3ds::badniks::getSignal(0));
+		const uint64_t balance = n3ds::ringbank::getBalance();
+		check(!adopt((caught + 1) % 40) && adopt(caught) && setColor(Color::PINK) && care(Care::MEAL) == 10 && n3ds::ringbank::spend(10) && !n3ds::ringbank::spend(100000) && n3ds::ringbank::getBalance() == balance - 10, "the first pet, and its first meal");
+		for (int k = 0; k < 70; ++k)
+			n3ds::pet::update(0.1f);
+		n3ds::filewriter::waitUntilDone();
+		copy.fromText(readFile("sdmc:/3ds/sonic3air/savedata/3ds_pet.txt"));
+		check(copy.getLook() == get().getLook() && copy.getPet(caught).mFriendship == 10, "it's saved a moment later");
+	}
+
+	void petsReload()
+	{
+		fake::setTime(2026, 12, 24, 12, 0);
+		mkdir("sdmc:/3ds", 0777);
+		mkdir("sdmc:/3ds/sonic3air", 0777);
+		mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
+		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_badniks.txt") << "badniks 1\ncaught=20200101 1\nfriend=0\n27 3 0\n";
+		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_pet.txt") << "pet 1\ncurrent=27 1\ntoday=20261214 3 0 0 0 0\nvisitors=0 0 0\n27 120 4 1\n";
+		check(n3ds::pet::get().getLook().mKind == 27 && n3ds::pet::get().getLook().mColor == n3ds::pet::Color::GREEN && n3ds::pet::get().getLook().mLevel == 3 && n3ds::pet::getDaysAway() == 10 && n3ds::pet::getMealsLeft() == 3, "the green Butterdroid waited the whole time");
+	}
+
 	std::string describe(const n3ds::heists::Plan& plan)
 	{
 		std::string text = std::to_string(plan.mHeist) + " " + std::to_string((int)plan.mTwist) + " " + std::to_string((int)plan.mBoss);
@@ -3501,7 +3595,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

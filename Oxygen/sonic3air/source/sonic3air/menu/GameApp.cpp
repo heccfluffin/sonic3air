@@ -67,6 +67,7 @@
 	#include "sonic3air/data/N3DSLiveRace.h"
 	#include "sonic3air/data/N3DSPranks.h"
 	#include "oxygen/platform/3ds/N3DSPassersby.h"
+	#include "oxygen/platform/3ds/N3DSPet.h"
 	#include "oxygen/platform/3ds/N3DSRingBank.h"
 	#include "oxygen/application/modding/ModManager.h"
 	#include "sonic3air/menu/GameMenuBase.h"
@@ -808,6 +809,7 @@ void GameApp::updateFriends()
 		}
 		note.mRings = lastRings;
 		note.mDailyScore = n3ds::ringbank::getDailyBest();
+		note.mPet = n3ds::pet::get().getLook().pack();
 		const n3ds::profile::LocalTime local = n3ds::profile::getLocalTime();
 		note.mDailyDate = (uint16)(local.mMonth * 100 + local.mDay);
 	}
@@ -880,6 +882,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 		n3ds::liverace::update(timeElapsed);
 		n3ds::passersby::update(timeElapsed);
 		n3ds::ringbank::update(timeElapsed);
+		n3ds::pet::update(timeElapsed);
 	}
 	Simulation& simulation = Application::instance().getSimulation();
 	EmulatorInterface& emulatorInterface = EmulatorInterface::instance();

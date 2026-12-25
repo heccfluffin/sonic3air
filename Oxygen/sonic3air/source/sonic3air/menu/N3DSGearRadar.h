@@ -32,6 +32,8 @@ namespace n3ds
 			void draw(Canvas& canvas, int centerX, int centerY, int maxWidth, int maxHeight, int frame, Canvas::Look look = Canvas::Look::NORMAL, uint32 color = 0, bool enlarge = false) const;
 		};
 
+		bool getBadnikHead(int index, Vec2i& outPosition);		// Where a hat goes, from the origin; false if it isn't known
+
 		uint32 getRarityColor(badniks::Rarity rarity);
 		const char* getRarityName(badniks::Rarity rarity);
 

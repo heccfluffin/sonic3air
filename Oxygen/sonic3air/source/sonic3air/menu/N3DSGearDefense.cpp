@@ -186,21 +186,6 @@ namespace n3ds
 				}
 			}
 
-			// The top of the head, from the sprite's origin: it's the same for both frames, even if wings or weights are up there
-			struct HeadPlace
-			{
-				uint8 mBadnik;
-				int8 mX;
-				int8 mY;
-			};
-			const HeadPlace HEADS[] =
-			{
-				{ 1, -4, -8 }, { 16, -2, -5 }, { 18, -1, -15 }, { 17, 3, -9 }, { 25, 2, -12 }, { 3, -3, -7 }, { 4, -8, -9 }, { 26, 0, -7 }, { 22, 0, -9 },
-				{ 5, -5, -8 }, { 15, 0, -7 }, { 24, -5, -5 }, { 27, -7, 2 }, { 8, -9, -9 }, { 30, -6, -8 }, { 36, -5, -23 },
-				{ 0, 0, -20 }, { 2, -2, -18 }, { 6, -3, -5 }, { 7, 0, -4 }, { 9, -6, -3 }, { 10, 0, -19 }, { 11, 3, -10 }, { 12, 0, -8 }, { 13, 0, -10 }, { 14, -2, -9 }, { 19, 0, -22 },
-				{ 20, 5, -10 }, { 21, 0, -18 }, { 23, 0, -5 }, { 28, 0, -6 }, { 31, 3, -9 }, { 32, 0, -4 }, { 33, 0, -7 }, { 34, 0, -8 }, { 35, -4, -5 }, { 37, -2, -10 }, { 38, 0, -10 }
-			};
-
 			// What a real robber needs. The rings look out at the top
 			const int SACK_WIDTH = 19;
 			const int SACK_HEIGHT = 15;
@@ -594,11 +579,9 @@ namespace n3ds
 					const Bitmap& bitmap = picture.mFrames[frame];
 					Vec2i& hat = mHats[k][variant][frame];
 					hat = Vec2i(bitmap.getWidth() / 2, 0);
-					for (const HeadPlace& place : HEADS)
-					{
-						if (place.mBadnik == picture.mIndex)
-							hat = picture.mOrigins[frame] + Vec2i(place.mX, place.mY);
-					}
+					Vec2i head;
+					if (getBadnikHead(picture.mIndex, head))
+						hat = picture.mOrigins[frame] + head;
 					// The sack sits a bit further back, on whatever is there
 					Vec2i& back = mBacks[k][variant][frame];
 					back = Vec2i(bitmap.getWidth() * 7 / 10, bitmap.getHeight() / 2);

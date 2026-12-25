@@ -464,6 +464,12 @@ color themes.
 - **Radar:** a wild badnik sends a signal each day, and a friend nearby brings one more. Tap SCAN, then keep your finger on the signal while it
   drifts around, until it's locked. Nothing is lost if it doesn't work out: try again whenever you like. Most signals come from the zone you're
   in. There are 40 badniks to collect, with a voucher for each complete zone and bonus boxes for all of them.
+  - **Pet:** a badnik you've caught can live with you: PET on the radar's page, then choose one and tap ADOPT. Stroke it with your finger, tap
+    next to it to throw a ring, or FEED it (10 rings from the Ring Bank, up to three meals a day). COLOR paints it, HAT dresses it up, and COMES / STAYS
+    tells whether it follows you through the acts. That's how you become friends, and with each of the five levels there's another hat. From level 2 on it
+    finds a ring now and then, at level 3 it learns a trick, and from level 4 on it brings back up to 10 of the rings you lose, once in each act. It never
+    gets sad or runs away, and you can change pets at any time: each one remembers its friend. In Time Attack and races it stays at home, and in the
+    Chaos Challenge and Ring Rush it's only there to look cute. With a friend nearby, their pet comes to visit.
 - **Radio:** plays any zone's music in every act, instead of the act's own. Boss fights, invincibility and the like keep theirs, and so does the
   Chaos Challenge.
 - **Log:** who you've met, how often, and how your races went, along with all rings you've collected.
@@ -471,8 +477,8 @@ color themes.
   or "a level" on the other console, and gifts work there, too.
 
 Only the nickname, what's being played, whether mods are on, whether pranks are welcome, the medal's level, how many rings you've collected, emotes, gifts, pranks,
-raids and how they ended, the best score in the heist of the day, race invitations and a random number that tells consoles apart are sent; in a race also where your character is and how it looks.
-The Log, the Ring Bank and the badniks stay on your SD card.
+raids and how they ended, the best score in the heist of the day, what your pet looks like, race invitations and a random number that tells consoles apart are sent; in a race also where your character is and how it looks.
+The Log, the Ring Bank, the badniks and how you get along with your pet stay on your SD card.
 
 **Switching things off:** everything this version adds to the game is optional. In the main menu, **Options → System → 3DS Extras** has a switch for each: the 3DS
 menu, the Sonic Gear, Robotnik's challenges, the shadow ambush, the Egg Robos, the bank alarm, being visible to friends, their pranks and raids, and the card

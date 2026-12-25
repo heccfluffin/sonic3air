@@ -76,6 +76,7 @@ namespace n3ds
 			memcpy(&data[0], MAGIC, 4);
 			data[4] = VERSION;
 			data[5] = KIND_NOTE;
+			put(&data[6], note.mPet, 2);
 			put(&data[8], note.mId, 8);
 			data[16] = (uint8_t)note.mActivity;
 			data[17] = note.mZone;
@@ -164,6 +165,7 @@ namespace n3ds
 				if (size >= NOTE_SIZE)
 				{
 					note.mTeamDay = data[73];
+					note.mPet = (uint16_t)read(&data[6], 2);
 					for (int k = 0; k < 3; ++k)
 						note.mTeamProgress[k] = (uint16_t)read(&data[172 + k * 2], 2);
 				}

@@ -95,6 +95,7 @@ namespace n3ds
 			uint32_t onFriend(uint64_t id, uint64_t rings, uint32_t day);		// Their total; returns how many of them are new
 			bool take(uint64_t own, Prize& outPrize);
 			bool buy(Upgrade upgrade, uint64_t own);
+			bool spend(uint32_t rings, uint64_t own);		// For something small, like a pet's meal
 			uint32_t getDailyPay() const;
 			uint32_t payInterest(uint32_t date);			// YYYYMMDD; once a day, otherwise 0
 			uint32_t getRingsPerMinute() const;				// The bank makes a few by itself: more with more vaults, and with Robotnik's interest
@@ -171,6 +172,7 @@ namespace n3ds
 		uint64_t getBalance();
 		bool has(Upgrade upgrade);
 		bool buy(Upgrade upgrade);
+		bool spend(uint32_t rings);
 		uint32_t payInterest();					// What Robotnik just had to pay, or 0
 		void setStation(int station);
 		bool setCurrentVault(int vault);
