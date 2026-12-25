@@ -332,6 +332,16 @@ lemon::AnyBaseValue LemonScriptRuntime::getGlobalVariableValue(lemon::FlyweightS
 	return outValue;
 }
 
+uint8* LemonScriptRuntime::accessGlobalVariableMemory(lemon::FlyweightString variableName, size_t& outBytes)
+{
+	outBytes = 0;
+	lemon::Variable* variable = mProgram.getGlobalVariableByHash(variableName.getHash());
+	if (nullptr == variable || !variable->isA<lemon::GlobalVariable>())
+		return nullptr;
+	outBytes = variable->getDataType()->getBytes();
+	return reinterpret_cast<uint8*>(mInternal.mRuntime.accessGlobalVariableValue(variable->as<lemon::GlobalVariable>()));
+}
+
 void LemonScriptRuntime::setGlobalVariableValue(lemon::FlyweightString variableName, lemon::AnyBaseValue value, const lemon::DataTypeDefinition* dataType)
 {
 	lemon::Variable* variable = mProgram.getGlobalVariableByHash(variableName.getHash());

@@ -46,7 +46,7 @@ namespace n3ds
 		class Actor
 		{
 		public:
-			void set(Character character, bool withMoves);		// Without them, just walking, running, standing and cheering
+			void set(Character character, bool withMoves, const std::string& extraCharacter = std::string());		// Without them, just walking, running, standing and cheering. The last one is for those of a mod, which move like Sonic (see "extrachars")
 			void release();
 			bool prepare();				// One frame each time. False if they're all there
 			inline Character getCharacter() const  { return mCharacter; }
@@ -55,6 +55,7 @@ namespace n3ds
 
 		private:
 			Character mCharacter = Character::SONIC;
+			std::string mExtraCharacter;
 			size_t mPrepared = 0;
 			std::vector<SpriteFrame> mFrames;
 			std::vector<SpriteFrame> mTails;

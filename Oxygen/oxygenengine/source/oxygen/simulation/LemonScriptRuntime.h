@@ -64,6 +64,9 @@ public:
 	lemon::AnyBaseValue getGlobalVariableValue(lemon::FlyweightString variableName, const lemon::DataTypeDefinition* dataType);
 	void setGlobalVariableValue(lemon::FlyweightString variableName, lemon::AnyBaseValue value, const lemon::DataTypeDefinition* dataType);
 
+	// For arrays: the variable's own memory, or a null pointer. Only valid until the scripts get loaded again
+	uint8* accessGlobalVariableMemory(lemon::FlyweightString variableName, size_t& outBytes);
+
 	template<typename T>
 	T getGlobalVariableValue(lemon::FlyweightString variableName)
 	{

@@ -69,9 +69,9 @@ li { padding: 8px 12px; background: #18244a; border-radius: 8px; margin-bottom: 
 .tag { font-size: 13px; color: #8fe08f; white-space: nowrap; } .tag.off { color: #8090b0; }
 </style></head><body><main>
 <h1>Sonic 3 A.I.R. for New 3DS</h1>
-<p>Install a mod: pick its <b>.zip</b>, <b>.rar</b> or <b>.7z</b> (the download from GameBanana or wherever it's from). It goes straight to the 3DS's SD card, gets unpacked and turned on.</p>
+<p>Install a mod: pick its <b>.zip</b>, <b>.rar</b> or <b>.7z</b> (the download from GameBanana or wherever it's from). It goes straight to the 3DS's SD card, gets unpacked and turned on.<br>You can also send a song as an <b>.ogg</b> file: it plays while you browse mods on GameBanana.</p>
 <div id="drop"><p>Drop a mod's .zip, .rar or .7z here, or</p><p><button id="pick">Choose a file...</button></p>
-<input id="file" type="file" accept=".zip,.rar,.7z,application/zip,application/x-rar-compressed,application/vnd.rar,application/x-7z-compressed" hidden>
+<input id="file" type="file" accept=".zip,.rar,.7z,.ogg,audio/ogg,application/zip,application/x-rar-compressed,application/vnd.rar,application/x-7z-compressed" hidden>
 <div id="bar"><div id="fill"></div></div><div id="msg"></div></div>
 <h2>Mods on the 3DS</h2><ul id="mods"><li>...</li></ul>
 <p>Turn mods on and off and change their order in the game's Mods menu. The highest one wins when two change the same thing.</p>
@@ -88,7 +88,7 @@ async function loadMods() {
 }
 function upload(file) {
   if (busy || !file) return;
-  if (!/\.(zip|rar|7z)$/i.test(file.name)) { msg('That\'s not a .zip, .rar or .7z file, which is what mods come as.', 'bad'); return; }
+  if (!/\.(zip|rar|7z|ogg)$/i.test(file.name)) { msg('That\'s not a .zip, .rar or .7z file, which is what mods come as (or an .ogg song).', 'bad'); return; }
   busy = true; $('pick').disabled = true; $('bar').style.display = 'block'; $('fill').style.width = '0';
   msg('Sending ' + esc(file.name) + '...');
   const xhr = new XMLHttpRequest();
@@ -223,20 +223,26 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				return text.length() >= length && text.compare(text.length() - length, length, suffix) == 0;
 			}
 
-			// The mod's name from its mod.json ("Metadata" -> "Name"), without a JSON library: good enough for a list
-			std::string readModName(const std::string& modJsonPath, const std::string& fallback)
+			const char* const SONG_PATH = "sdmc:/3ds/sonic3air/music/menu.ogg";
+
+			std::string readModJson(const std::string& modJsonPath)
 			{
 				FILE* file = fopen(modJsonPath.c_str(), "rb");
 				if (nullptr == file)
-					return fallback;
+					return std::string();
 				std::string content;
 				char buffer[1024];
 				size_t count;
 				while ((count = fread(buffer, 1, sizeof(buffer), file)) > 0 && content.size() < 64 * 1024)
 					content.append(buffer, count);
 				fclose(file);
+				return content;
+			}
 
-				size_t pos = content.find("\"Name\"");
+			// Like the mod's name ("Metadata" -> "Name"), without a JSON library: good enough for a list
+			std::string readValue(const std::string& content, const char* key, const std::string& fallback)
+			{
+				size_t pos = content.find(key);
 				if (pos == std::string::npos)
 					return fallback;
 				pos = content.find(':', pos);
@@ -467,9 +473,9 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 					}
 				}
 
-				std::string root;
+				std::vector<std::string> roots;
 				std::string error;
-				if (!findModRoot(entries, root, error))
+				if (!findModRoots(entries, roots, error))
 				{
 					result.mMessage = error;
 					return result;
@@ -483,24 +489,56 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 					}
 				}
 
-				// The folder name: the mod's own folder if it has one, else the archive's name
-				std::string folderName;
-				if (!root.empty())
+				// The folder names: the mod's own folder if it has one, else the archive's name
+				struct ModToInstall
 				{
-					const std::string withoutSlash = root.substr(0, root.size() - 1);
-					const size_t slash = withoutSlash.rfind('/');
-					folderName = (slash == std::string::npos) ? withoutSlash : withoutSlash.substr(slash + 1);
-				}
-				else
+					std::string mRoot;
+					std::string mFolder;
+					bool mReplaced = false;
+					std::string mJson;
+				};
+				std::vector<ModToInstall> mods;
+				for (const std::string& root : roots)
 				{
-					folderName = uploadName;
-					const std::string lower = lowercase(folderName);
-					if (endsWith(lower, ".zip") || endsWith(lower, ".rar"))
-						folderName.resize(folderName.size() - 4);
-					else if (endsWith(lower, ".7z"))
-						folderName.resize(folderName.size() - 3);
+					ModToInstall mod;
+					mod.mRoot = root;
+					if (!root.empty())
+					{
+						const std::string withoutSlash = root.substr(0, root.size() - 1);
+						const size_t slash = withoutSlash.rfind('/');
+						mod.mFolder = (slash == std::string::npos) ? withoutSlash : withoutSlash.substr(slash + 1);
+					}
+					else
+					{
+						mod.mFolder = uploadName;
+						const std::string lower = lowercase(mod.mFolder);
+						if (endsWith(lower, ".zip") || endsWith(lower, ".rar"))
+							mod.mFolder.resize(mod.mFolder.size() - 4);
+						else if (endsWith(lower, ".7z"))
+							mod.mFolder.resize(mod.mFolder.size() - 3);
+					}
+					mod.mFolder = cleanFolderName(mod.mFolder);
+
+					// Like "Sonic/mod" and "Tails/mod": the SD card doesn't tell capital letters from small ones either
+					const std::string name = mod.mFolder;
+					const auto isUsed = [&mods](const std::string& folder)
+					{
+						return std::any_of(mods.begin(), mods.end(), [&folder](const ModToInstall& other) { return lowercase(other.mFolder) == lowercase(folder); });
+					};
+					for (int number = 2; isUsed(mod.mFolder); ++number)
+						mod.mFolder = name + " (" + std::to_string(number) + ")";
+					mods.push_back(mod);
 				}
-				folderName = cleanFolderName(folderName);
+				const auto findMod = [&mods](const std::string& path) -> int
+				{
+					for (size_t k = 0; k < mods.size(); ++k)
+					{
+						const std::string& root = mods[k].mRoot;
+						if (path.size() > root.size() && path.compare(0, root.size(), root) == 0)
+							return (int)k;
+					}
+					return -1;		// Not part of any, like a readme next to them
+				};
 
 				// Unpack into a folder of its own first ("installDir", ending with '/'); only a complete mod takes the place of an older version
 				removeRecursively(installDir.substr(0, installDir.size() - 1));
@@ -512,7 +550,7 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				int total = 0;
 				for (const std::string& entry : entries)
 				{
-					if (entry.compare(0, root.size(), root) == 0 && entry.size() > root.size() && entry.back() != '/')
+					if (entry.back() != '/' && findMod(entry) >= 0)
 						++total;
 				}
 				if (progress)
@@ -538,10 +576,11 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				while (success && reader->nextEntry(path, isFile, isOther))
 				{
 					std::replace(path.begin(), path.end(), '\\', '/');
-					if (!isFile || path.compare(0, root.size(), root) != 0 || path.size() <= root.size())
+					const int modIndex = isFile ? findMod(path) : -1;
+					if (modIndex < 0)
 						continue;
-					const std::string relative = path.substr(root.size());
-					const std::string target = installDir + relative;
+					const std::string relative = path.substr(mods[modIndex].mRoot.size());
+					const std::string target = installDir + std::to_string(modIndex) + "/" + relative;		// A numbered folder for each mod
 					createDirectoriesOnce(target, createdFolders);
 
 					FILE* out = fopen(target.c_str(), "wb");
@@ -624,34 +663,52 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 
 				// In place: an older version of the same mod is moved aside first and only deleted once the new one is in its place,
 				// so a failed move never leaves neither version
-				const std::string destination = modsDirectory + folderName;
-				const std::string newFolder = installDir.substr(0, installDir.size() - 1);
-				const std::string oldFolder = newFolder + "_replaced";		// Next to the unpacking folder, on the same SD card
-				struct stat existing;
-				const bool replaced = (stat(destination.c_str(), &existing) == 0);
+				const std::string installFolder = installDir.substr(0, installDir.size() - 1);
+				const std::string oldFolder = installFolder + "_replaced";		// Next to the unpacking folder, on the same SD card
 				createDirectories(modsDirectory);
-				if (replaced)
+				std::string names;
+				for (size_t k = 0; k < mods.size(); ++k)
 				{
-					removeRecursively(oldFolder);		// From an earlier install that was cut off
-					if (rename(destination.c_str(), oldFolder.c_str()) != 0)
+					ModToInstall& mod = mods[k];
+					const std::string destination = modsDirectory + mod.mFolder;
+					const std::string newFolder = installDir + std::to_string(k);
+					struct stat existing;
+					mod.mReplaced = (stat(destination.c_str(), &existing) == 0);
+					bool moved = true;
+					if (mod.mReplaced)
 					{
-						removeRecursively(newFolder);
-						result.mMessage = "Couldn't replace the older version of this mod. The older version is still there.";
-						return result;
+						removeRecursively(oldFolder);		// From an earlier install that was cut off
+						if (rename(destination.c_str(), oldFolder.c_str()) != 0)
+						{
+							result.mMessage = "Couldn't replace the older version of this mod. The older version is still there.";
+							moved = false;
+						}
 					}
+					if (moved && rename(newFolder.c_str(), destination.c_str()) != 0)
+					{
+						if (mod.mReplaced)
+							rename(oldFolder.c_str(), destination.c_str());		// Put the older version back
+						result.mMessage = "Couldn't move the mod into the mods folder.";
+						moved = false;
+					}
+					if (!moved)
+					{
+						if (result.mFolders.empty())
+						{
+							removeRecursively(installFolder);
+							return result;
+						}
+						result.mWarnings.push_back("\"" + mod.mFolder + "\" is missing: " + result.mMessage);
+						continue;
+					}
+					if (mod.mReplaced)
+						removeRecursively(oldFolder);
+					result.mFolders.push_back(mod.mFolder);
+					mod.mJson = readModJson(destination + "/mod.json");
+					names += (names.empty() ? "" : ", ") + readValue(mod.mJson, "\"Name\"", mod.mFolder);
 				}
-				if (rename(newFolder.c_str(), destination.c_str()) != 0)
-				{
-					if (replaced)
-						rename(oldFolder.c_str(), destination.c_str());		// Put the older version back
-					removeRecursively(newFolder);
-					result.mMessage = "Couldn't move the mod into the mods folder.";
-					return result;
-				}
-				if (replaced)
-					removeRecursively(oldFolder);
+				removeRecursively(installFolder);
 
-				const std::string modName = readModName(destination + "/mod.json", folderName);
 				const uint32_t totalMs = msSince(startTicks);
 				if (totalMs >= 1000)
 				{
@@ -660,9 +717,62 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 								 " folders " << writeMs << " ms, moving into place " << msSince(moveTicks) << " ms");
 				}
 				result.mSuccess = true;
-				result.mFolder = folderName;
-				result.mMessage = std::string(replaced ? "Updated " : "Installed ") + "\"" + modName + "\" and turned it on. (" +
-								  std::to_string(done) + " files, " + std::to_string((int)(totalSize / (1024 * 1024))) + "." + std::to_string((int)(totalSize % (1024 * 1024) * 10 / (1024 * 1024))) + " MB)";
+				if (mods.size() == 1)
+				{
+					result.mFolder = mods[0].mFolder;
+					result.mMessage = std::string(mods[0].mReplaced ? "Updated " : "Installed ") + "\"" + names + "\" and turned it on. (";
+				}
+				else
+				{
+					if (names.size() > 90)
+						names = names.substr(0, 87) + "...";
+
+					// Those that need another one from the same archive belong together (like characters, and the framework they're made for):
+					// they all get turned on, in the right order. Otherwise they're often versions of the same thing, so that's up to the player.
+					const auto needs = [](const ModToInstall& mod, const ModToInstall& other)
+					{
+						const std::string id = readValue(other.mJson, "\"UniqueID\"", other.mFolder);
+						return &mod != &other && mod.mJson.find("\"IsRequired\"") != std::string::npos && mod.mJson.find("\"" + id + "\"") != std::string::npos;
+					};
+					std::vector<const ModToInstall*> left;
+					for (const ModToInstall& mod : mods)
+					{
+						if (!mod.mJson.empty())
+							left.push_back(&mod);
+					}
+					bool together = false;
+					std::vector<std::string> ordered;
+					while (!left.empty())
+					{
+						size_t next = 0;
+						for (size_t k = 0; k < left.size(); ++k)
+						{
+							const bool waits = std::any_of(left.begin(), left.end(), [&](const ModToInstall* other) { return needs(*left[k], *other); });
+							together = together || waits;
+							if (!waits)
+							{
+								next = k;
+								break;
+							}
+						}
+						ordered.push_back(left[next]->mFolder);
+						left.erase(left.begin() + next);
+					}
+					if (together)
+					{
+						result.mFolders = ordered;
+						result.mTurnOnAll = true;
+					}
+				}
+				if (result.mTurnOnAll)
+				{
+					result.mMessage = "Installed " + std::to_string(result.mFolders.size()) + " mods that belong together and turned them on: " + names + ". (";
+				}
+				else if (mods.size() > 1)
+				{
+					result.mMessage = "Installed " + std::to_string(result.mFolders.size()) + " mods: " + names + ". Turn on the ones you want in the Mods menu. (";
+				}
+				result.mMessage += std::to_string(done) + " files, " + std::to_string((int)(totalSize / (1024 * 1024))) + "." + std::to_string((int)(totalSize % (1024 * 1024) * 10 / (1024 * 1024))) + " MB)";
 				if (shaders > 0)
 					result.mWarnings.push_back("Uses " + std::to_string(shaders) + " custom shader file(s). The 3DS has no OpenGL, so these effects won't show (e.g. " + firstShader + ").");
 				if (!bigImages.empty())
@@ -676,6 +786,28 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 					result.mWarnings.push_back("Contains " + std::to_string((int)(audioSize / (1024 * 1024))) + " MB of audio. Music mods this big may stutter or run out of memory.");
 				if (totalSize > MAX_TOTAL_SIZE)
 					result.mWarnings.push_back("The mod is " + std::to_string((int)(totalSize / (1024 * 1024))) + " MB in total, which is a lot for the 3DS.");
+				return result;
+			}
+
+			InstallResult installSong(const std::string& path)
+			{
+				InstallResult result;
+				char magic[4] = { 0 };
+				if (FILE* file = fopen(path.c_str(), "rb"))
+				{
+					if (fread(magic, 1, 4, file) != 4)
+						magic[0] = 0;
+					fclose(file);
+				}
+				if (memcmp(magic, "OggS", 4) != 0)
+				{
+					result.mMessage = "That's not an Ogg Vorbis song. Other kinds have to be converted to .ogg first.";
+					return result;
+				}
+				createDirectories("sdmc:/3ds/sonic3air/music/");
+				unlink(SONG_PATH);
+				result.mSuccess = (rename(path.c_str(), SONG_PATH) == 0);
+				result.mMessage = result.mSuccess ? "Got your song! It plays while you browse mods on GameBanana." : "Couldn't move the song to the music folder.";
 				return result;
 			}
 
@@ -853,7 +985,10 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				const std::string uploadName = fileName;
 				n3ds::filewriter::runInBackground("unpacking a mod", [result, zipPath, uploadName]()
 				{
-					*result = installZip(zipPath, uploadName, gModsDirectory, gWorkDirectory + "wifi_install/", &setUnpackProgress);
+					if (endsWith(lowercase(uploadName), ".ogg"))
+						*result = installSong(zipPath);
+					else
+						*result = installZip(zipPath, uploadName, gModsDirectory, gWorkDirectory + "wifi_install/", &setUnpackProgress);
 					unlink(zipPath.c_str());
 				},
 				[result]()
@@ -867,7 +1002,10 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 					if (result->mSuccess)
 					{
 						++gShared.mStatus.mInstalls;
-						gShared.mInstalled.push_back(result->mFolder);
+						if (result->mTurnOnAll)
+							gShared.mInstalled.insert(gShared.mInstalled.end(), result->mFolders.begin(), result->mFolders.end());
+						else if (!result->mFolders.empty())
+							gShared.mInstalled.push_back(result->mFolder);
 					}
 				});
 			}
@@ -958,8 +1096,8 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 						sendJson(socket, 400, "{\"message\":\"Nothing was sent.\"}");
 					else if (contentLength > MAX_UPLOAD_SIZE)
 						sendJson(socket, 413, "{\"message\":\"That's bigger than 1 GB - too big for a 3DS mod.\"}");
-					else if (!endsWith(lowercase(fileName), ".zip") && !endsWith(lowercase(fileName), ".rar") && !endsWith(lowercase(fileName), ".7z"))
-						sendJson(socket, 400, "{\"message\":\"Only .zip, .rar or .7z files, please.\"}");
+					else if (!endsWith(lowercase(fileName), ".zip") && !endsWith(lowercase(fileName), ".rar") && !endsWith(lowercase(fileName), ".7z") && !endsWith(lowercase(fileName), ".ogg"))
+						sendJson(socket, 400, "{\"message\":\"Only .zip, .rar or .7z files, please (or an .ogg song).\"}");
 					else
 					{
 						if (expectContinue)
@@ -1176,11 +1314,11 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 			return result;
 		}
 
-		bool findModRoot(const std::vector<std::string>& entries, std::string& outRoot, std::string& outError)
+		bool findModRoots(const std::vector<std::string>& entries, std::vector<std::string>& outRoots, std::string& outError)
 		{
-			// The shallowest mod.json, no more than 3 folders deep (zips often have an extra folder around the mod)
-			int bestDepth = 99;
-			int countAtBest = 0;
+			// All folders with a mod.json, no more than 3 folders deep (zips often have an extra folder around the mod, or around several)
+			static const size_t MAX_MODS = 50;
+			std::vector<std::string> folders;
 			for (const std::string& entry : entries)
 			{
 				const size_t slash = entry.rfind('/');
@@ -1190,28 +1328,26 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				const std::string folder = (slash == std::string::npos) ? std::string() : entry.substr(0, slash + 1);
 				if (folder.compare(0, 9, "__MACOSX/") == 0)
 					continue;
-				const int depth = (int)std::count(folder.begin(), folder.end(), '/');
-				if (depth > 3)
-					continue;
-				if (depth < bestDepth)
-				{
-					bestDepth = depth;
-					countAtBest = 1;
-					outRoot = folder;
-				}
-				else if (depth == bestDepth)
-				{
-					++countAtBest;
-				}
+				if (std::count(folder.begin(), folder.end(), '/') <= 3)
+					folders.push_back(folder);
 			}
-			if (countAtBest == 0)
+
+			// A mod.json inside of another mod belongs to that one. Sorted, the outer folder comes first
+			std::sort(folders.begin(), folders.end());
+			outRoots.clear();
+			for (const std::string& folder : folders)
+			{
+				if (outRoots.empty() || folder.compare(0, outRoots.back().size(), outRoots.back()) != 0)
+					outRoots.push_back(folder);
+			}
+			if (outRoots.empty())
 			{
 				outError = "No mod.json found - this doesn't look like a Sonic 3 A.I.R. mod.";
 				return false;
 			}
-			if (countAtBest > 1)
+			if (outRoots.size() > MAX_MODS)
 			{
-				outError = "This zip has several mods in it. Please unpack it on your PC and zip and upload them one by one.";
+				outError = "There are " + std::to_string(outRoots.size()) + " mods in it, that's too many at once. Please unpack it on your PC.";
 				return false;
 			}
 			return true;

@@ -21,6 +21,7 @@ namespace
 		OPEN_MANUAL		 = 0xfff1,
 		INSTALL_OVER_WIFI = 0xfff2,
 		BROWSE_GAMEBANANA = 0xfff3,
+		UNPACK_ARCHIVES	 = 0xfff4,
 		GO_BACK			 = 0xffff,
 	};
 }
@@ -38,6 +39,7 @@ void ModsStartPage::initialize()
 #if defined(PLATFORM_3DS)
 	mMenuEntries.addEntry("Browse mods on GameBanana", (uint32)Option::BROWSE_GAMEBANANA);
 	mMenuEntries.addEntry("Install mods over Wi-Fi", (uint32)Option::INSTALL_OVER_WIFI);
+	mMenuEntries.addEntry("Unpack mods from the SD card", (uint32)Option::UNPACK_ARCHIVES);
 	mMenuEntries.addEntry("Read the manual (on your phone)", (uint32)Option::OPEN_MANUAL);
 #else
 	mMenuEntries.addEntry("Open Manual in web browser", (uint32)Option::OPEN_MANUAL);
@@ -76,6 +78,11 @@ bool ModsStartPage::update(float timeElapsed)
 					case Option::INSTALL_OVER_WIFI:
 						GameMenuBase::playMenuSound(0x63);
 						mWifiRequested = true;
+						break;
+
+					case Option::UNPACK_ARCHIVES:
+						GameMenuBase::playMenuSound(0x63);
+						mArchivesRequested = true;
 						break;
 
 					case Option::BROWSE_GAMEBANANA:
@@ -149,6 +156,10 @@ void ModsStartPage::render(Drawer& drawer, float visibility)
 		color.a *= visibility;
 
 		drawer.printText(global::mOxyfontRegular, rect, entry.mText, 1, color);
+	#if defined(PLATFORM_3DS)
+		rect.y += 19;
+	#else
 		rect.y += 22;
+	#endif
 	}
 }

@@ -1,0 +1,82 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: made-up acts - new acts for the game's own zones, built from the pieces of their real ones (which come from
+*	the ROM; there's nothing of them in here but their numbers)
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+#include <stdint.h>
+#include <string>
+#include <vector>
+
+
+namespace n3ds
+{
+	namespace madeact
+	{
+		static const int PIECE = 128;
+		static const int BLOCK = 16;
+		static const int NUM_ROWS = 32;
+
+		struct Object
+		{
+			int mX = 0, mY = 0;
+			uint8_t mType = 0;			// In the zone's object list
+			uint8_t mSubtype = 0;
+			bool mFlipped = false;
+		};
+		struct Ring
+		{
+			int mX = 0, mY = 0;
+		};
+
+		enum class Room : uint8_t
+		{
+			HILLS = 0, STEPS_UP, STEPS_DOWN, LEAP, BIG_JUMP, LOOP, PLATFORMS, HIGH_ROAD, TOWER, CANYON, SPIKES, BADNIKS, SPEEDWAY, NOOK, TOYS, TREASURE,
+			_NUM
+		};
+		static const int NUM_ROOMS = (int)Room::_NUM;
+
+		struct Act
+		{
+			uint32_t mSeed = 0;
+			uint8_t mZone = 0;			// In the game's numbering
+			uint8_t mAct = 0;
+			std::string mName;
+			int mStartX = 0, mStartY = 0;		// Where the character's feet are
+			int mGateX = 0, mGateY = 0;			// The star post at the end
+			int mColumns = 0;
+			int mBottom = 0;			// The camera's lower border
+			std::vector<uint16_t> mBlocks;		// The foreground: 16 x 16 pixels each, "mColumns * 8" in a row
+			std::vector<int16_t> mGround;		// For each pixel from the left; -1 where there's more than one way (loops)
+			std::vector<Object> mObjects;		// Both of them sorted by where they are
+			std::vector<Ring> mRings;
+			std::vector<Room> mRooms;
+
+			// How the game wants it
+			std::vector<uint8_t> mLayout;
+			std::vector<uint8_t> mPieces;		// New pieces, 128 bytes each...
+			std::vector<uint8_t> mPieceNumbers;	// ... and which of the zone's own ones they take the place of (not needed in this act)
+
+			inline int getWidth() const  { return mColumns * PIECE; }
+			inline bool isValid() const  { return mColumns > 0; }
+		};
+
+		int getNumThemes();
+		void getTheme(int index, uint8_t& zone, uint8_t& act);
+
+		// Always the same act for the same seed. Always one that can be finished; not valid only if this isn't the right ROM
+		Act build(int theme, uint32_t seed, const uint8_t* rom, size_t romSize);
+		std::string makeName(int theme, uint32_t seed);			// Also without a ROM
+
+		bool isPlayable(const Act& act, std::string* outProblem = nullptr);		// Walks through all of it
+	}
+}
+
+#endif

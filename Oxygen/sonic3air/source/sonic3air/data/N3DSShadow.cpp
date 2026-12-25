@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSShadow.h"
+#include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/data/N3DSFairPlay.h"
@@ -60,7 +61,7 @@ namespace n3ds
 				uint16 mSprite = 0;			// Like the Time Attack ghosts: the animation sprite, with the drop dash and peel-out ones
 				uint8  mRotation = 0;
 				uint8  mFlags = 0;			// 0x01 flip x, 0x02 flip y, 0x40 drawn in front (priority)
-				uint8  mCharacter = 0;		// 0 Sonic, 1 Tails, 2 Knuckles
+				uint8  mCharacter = 0;		// 0 Sonic, 1 Tails, 2 Knuckles, 3 and more for those of a mod
 			};
 
 			enum class Pending
@@ -120,6 +121,8 @@ namespace n3ds
 				if (emulatorInterface.readMemory16(0xffffb00a) & 0x8000)		// char.sprite_attributes: priority
 					frame.mFlags |= 0x40;
 				frame.mCharacter = std::min<uint8>(emulatorInterface.readMemory8(0xffffb038), 2);	// char.character
+				if (frame.mCharacter == 0 && extrachars::getPlaying() >= 0)
+					frame.mCharacter = (uint8)(3 + extrachars::getPlaying());
 				++gRecorded;
 			}
 
@@ -175,7 +178,7 @@ namespace n3ds
 					return;
 
 				const Frame& shadow = getShadowFrame();
-				updateGrayPalettes(shadow.mCharacter);
+				updateGrayPalettes((shadow.mCharacter >= 3) ? 0 : shadow.mCharacter);
 				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 				spriteManager.setCustomSpritePaletteOverride(&gGrayPalettes[0], &gGrayPalettes[1]);
 

@@ -14,6 +14,7 @@
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
+#include "oxygen/platform/3ds/N3DSMadeAct.h"
 #include "oxygen/platform/3ds/N3DSNotificationLight.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 
@@ -171,6 +172,13 @@ namespace n3ds
 				gDaily.mTries = 0;
 				gDaily.mBeaten = false;
 				gDaily.mEscaping = false;
+				gDaily.mIsMade = !gDaily.mIsDoom && !gDaily.isHoliday() && draw(day, MADE_EVERY_DAYS, 0x4d61de5u) == 0;
+				if (gDaily.mIsMade)
+				{
+					gDaily.mTheme = draw(day / MADE_EVERY_DAYS, madeact::getNumThemes(), 0x7e3a1fu);
+					gDaily.mSeed = date * 2654435761u;
+					madeact::getTheme(gDaily.mTheme, gDaily.mZone, gDaily.mAct);
+				}
 				if (gDaily.mIsDoom)
 				{
 					chooseDoom(day);
@@ -340,6 +348,19 @@ namespace n3ds
 				if (k != first + 2 && k != second + 2)
 					practice.mModifiers[practice.mNumModifiers++] = (Modifier)(FIRST_DOOM + k);
 			}
+			return practice;
+		}
+
+		Daily makeMadePractice(int theme, uint32_t random)
+		{
+			Daily practice;
+			practice.mDate = today();
+			practice.mIsPractice = true;
+			practice.mIsMade = true;
+			practice.mTheme = (theme >= 0 && theme < madeact::getNumThemes()) ? theme : (int)(random % (uint32_t)madeact::getNumThemes());
+			practice.mSeed = random;
+			practice.mNumModifiers = 0;
+			madeact::getTheme(practice.mTheme, practice.mZone, practice.mAct);
 			return practice;
 		}
 

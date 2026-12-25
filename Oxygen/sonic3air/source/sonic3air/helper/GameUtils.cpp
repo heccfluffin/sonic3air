@@ -8,6 +8,7 @@
 
 #include "sonic3air/pch.h"
 #include "sonic3air/helper/GameUtils.h"
+#include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/SharedDatabase.h"
 
 #include "oxygen/application/video/VideoOut.h"
@@ -51,6 +52,11 @@ namespace s3air
 
 	void drawPlayerSprite(EmulatorInterface& emulatorInterface, uint8 characterIndex, const Vec2i& position, float moveDirectionRadians, uint16 animationSprite, uint8 flags, uint8 rotation, Color color, const uint16* globalFrameNumber, Color offscreenColor, uint64 spriteTagBaseValue)
 	{
+	#if defined(PLATFORM_3DS)
+		// From 3 on, they're from a mod, and based on Sonic
+		const int extraCharacter = (int)characterIndex - 3;
+		characterIndex = (characterIndex >= 3) ? 0 : characterIndex;
+	#endif
 		const uint8 atex = 0x40 + characterIndex * 0x20;
 		int px = position.x;
 		int py = position.y;
@@ -119,6 +125,15 @@ namespace s3air
 			{
 				key = rmx::getMurmur2_64(String(0, "character_knuckles_0x%02x", animationSprite));
 			}
+
+		#if defined(PLATFORM_3DS)
+			if (extraCharacter >= 0)
+			{
+				const uint64 extraKey = n3ds::extrachars::getSpriteKey(extraCharacter, animationSprite);
+				if (extraKey != 0)
+					key = extraKey;
+			}
+		#endif
 
 			if (!SpriteCollection::instance().hasSprite(key))
 			{

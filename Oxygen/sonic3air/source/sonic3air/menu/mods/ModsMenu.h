@@ -12,7 +12,8 @@
 #include "sonic3air/menu/mods/ModResources.h"
 #include "sonic3air/menu/mods/ModsStartPage.h"
 #if defined(PLATFORM_3DS)
-	#include "sonic3air/menu/mods/N3DSGameBananaBrowser.h"
+	#include "sonic3air/menu/mods/N3DSArchivePicker.h"
+#include "sonic3air/menu/mods/N3DSGameBananaBrowser.h"
 #endif
 
 class MenuBackground;
@@ -62,6 +63,8 @@ private:
 #if defined(PLATFORM_3DS)
 	// Installing mods over Wi-Fi (see N3DSModServer.h)
 	void openWifi();
+	void openArchives(bool afterWifi = false);
+	void updateArchives(float timeElapsed);
 	void startWifiServer();
 	void updateWifi(float timeElapsed);
 	void renderWifi(Drawer& drawer);
@@ -113,6 +116,7 @@ private:
 	bool mInMovementMode = false;
 
 #if defined(PLATFORM_3DS)
+	ArchivePicker mArchives;			// Mods' archives that are on the SD card already
 	bool mWifiOpen = false;
 	float mWifiRetryTime = 0.0f;
 	float mWifiTime = 0.0f;

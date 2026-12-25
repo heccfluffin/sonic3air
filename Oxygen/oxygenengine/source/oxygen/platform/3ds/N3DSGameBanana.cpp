@@ -265,7 +265,7 @@ namespace n3ds
 				gShared.mInstalledMods.swap(found);
 			}
 
-			void finishInstall(bool success, const std::string& message, const std::vector<std::string>& warnings, const std::string& folder)
+			void finishInstall(bool success, const std::string& message, const std::vector<std::string>& warnings, const std::vector<std::string>& folders)
 			{
 				RMX_LOG_INFO("GameBanana: " << message);
 				Locked lock;
@@ -275,14 +275,14 @@ namespace n3ds
 				state.mInstallMessage = message;
 				state.mInstallWarnings = warnings;
 				if (success)
-					gShared.mInstalled.push_back(folder);
+					gShared.mInstalled.insert(gShared.mInstalled.end(), folders.begin(), folders.end());
 			}
 
 			void doInstall(const FileInfo& file, const std::string& modName, uint32_t modId, int64_t modUpdated)
 			{
 				if (const char* problem = getFileProblem(file))
 				{
-					finishInstall(false, problem, {}, "");
+					finishInstall(false, problem, {}, {});
 					return;
 				}
 
@@ -295,7 +295,7 @@ namespace n3ds
 				const http::Result result = http::download(file.mUrl, zipPath, &gDownloadProgress);
 				if (!result.mSuccess)
 				{
-					finishInstall(false, (result.mError == "Cancelled.") ? "Download cancelled." : "The download failed: " + result.mError, {}, "");
+					finishInstall(false, (result.mError == "Cancelled.") ? "Download cancelled." : "The download failed: " + result.mError, {}, {});
 					return;
 				}
 
@@ -313,14 +313,17 @@ namespace n3ds
 					note.mModId = modId;
 					note.mFileId = file.mId;
 					note.mModUpdated = modUpdated;
-					note.mFolder = installed.mFolder;
-					writeInstalledNote(gModsDirectory + installed.mFolder, note);
-					Locked lock;
-					for (auto it = gShared.mInstalledMods.begin(); it != gShared.mInstalledMods.end(); )
-						it = (it->second.mFolder == note.mFolder) ? gShared.mInstalledMods.erase(it) : std::next(it);		// Replaced
-					gShared.mInstalledMods[modId] = note;
+					for (const std::string& folder : installed.mFolders)
+					{
+						note.mFolder = folder;
+						writeInstalledNote(gModsDirectory + folder, note);
+						Locked lock;
+						for (auto it = gShared.mInstalledMods.begin(); it != gShared.mInstalledMods.end(); )
+							it = (it->second.mFolder == note.mFolder) ? gShared.mInstalledMods.erase(it) : std::next(it);		// Replaced
+						gShared.mInstalledMods[modId] = note;
+					}
 				}
-				finishInstall(installed.mSuccess, installed.mMessage, installed.mWarnings, installed.mFolder);
+				finishInstall(installed.mSuccess, installed.mMessage, installed.mWarnings, installed.mTurnOnAll ? installed.mFolders : std::vector<std::string>(1, installed.mFolder));
 			}
 
 			void threadFunc(void*)

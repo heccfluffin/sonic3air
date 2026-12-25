@@ -178,7 +178,7 @@ void ExtrasMenu::onFadeIn()
 		}
 	}
 
-	AudioOut::instance().setExtraMenuMusic();
+	AudioOut::instance().setMenuMusic(0x2f);
 }
 
 bool ExtrasMenu::canBeRemoved()

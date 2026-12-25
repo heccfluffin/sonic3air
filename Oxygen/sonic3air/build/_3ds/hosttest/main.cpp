@@ -30,6 +30,7 @@
 #include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
+#include "oxygen/platform/3ds/N3DSMadeAct.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1974,6 +1975,12 @@ namespace
 		check(shop.buy(Upgrade::BADNIK_RADAR, 1000) && !shop.buy(Upgrade::BADNIK_RADAR, 1000) && shop.has(Upgrade::BADNIK_RADAR) && shop.getBalance(1000) == 1000 - getUpgradePrice(Upgrade::BADNIK_RADAR), "the radar, once, and it's paid");
 		check(shop.getTotal(1000) == 1000 && shop.isFull(1000), "buying takes nothing out of the tank");
 		check(shop.getBalance(5) == 0, "with a journal that started over there's nothing to spend, and not a lot of it");
+		{
+			Bank idle;
+			idle.onMinute();
+			const bool one = (idle.getRingsPerMinute() == 1 && idle.getInterest() == 1 && !idle.takeChanged());
+			check(one && idle.buyVault(1, 100000) && idle.buy(Upgrade::SAVINGS, 100000) && idle.getRingsPerMinute() == 3, "the bank makes a ring a minute, and more with a second vault and savings");
+		}
 		check(shop.buy(Upgrade::SAVINGS, 5000) && shop.payInterest(20261224) == INTEREST && shop.payInterest(20261224) == 0 && shop.payInterest(20261225) == INTEREST && shop.getInterest() == 2 * INTEREST && shop.getTotal(0) == 2 * INTEREST, "interest, once a day");
 		shop.setStation(7);
 
@@ -2658,9 +2665,9 @@ namespace
 				fake::setTime(2027, month, day, 12, 0);
 				const chaos::Daily& daily = chaos::get();
 				const int act = daily.mZone * 2 + daily.mAct;
-				valid = valid && daily.mZone <= 11 && daily.mZone != 10 && act != 0 && act != 19 && act != 23;
-				noRepeats = noRepeats && act != lastAct;
-				lastAct = act;
+				valid = valid && (daily.mIsMade || (daily.mZone <= 11 && daily.mZone != 10 && act != 0 && act != 19 && act != 23));
+				noRepeats = noRepeats && (act != lastAct || daily.mIsMade);
+				lastAct = daily.mIsMade ? -1 : act;		// Those are never the same
 				if (daily.isHoliday())
 				{
 					// The holiday's own modifier and two of the usual ones, and never Super or Doom
@@ -2671,7 +2678,8 @@ namespace
 					last[0] = last[1] = last[2] = chaos::Modifier::_NUM;
 					continue;
 				}
-				acts.insert(act);
+				if (!daily.mIsMade)
+					acts.insert(act);
 				if (daily.mIsDoom)
 				{
 					// Mecha Sonic and the twins, and four attacks
@@ -2776,6 +2784,32 @@ namespace
 			const chaos::Daily chosen = chaos::makeDoomPractice(7, 99);
 			check(chosen.mZone == zone && chosen.mAct == act, "... or in the act that was chosen");
 			check(chaos::get().mZone == before.mZone && chaos::get().mAct == before.mAct && chaos::get().mTries == before.mTries && !chaos::get().mIsPractice, "... and the day's challenge stays as it was");
+		}
+
+		// The Act Machine
+		{
+			std::set<std::string> names;
+			std::set<int> themes;
+			int made = 0;
+			bool valid = true;
+			uint32_t random = 777;
+			for (int k = 0; k < 300; ++k)
+			{
+				fake::setTime(2028, 1 + (k / 28) % 12, 1 + k % 28, 12, 0);
+				const chaos::Daily& daily = chaos::get();
+				valid = valid && (!daily.mIsMade || (!daily.mIsDoom && !daily.isHoliday()));
+				made += daily.mIsMade ? 1 : 0;
+				random = random * 1664525u + 1013904223u;
+				const chaos::Daily practice = chaos::makeMadePractice(-1, random >> 3);
+				uint8_t zone = 0, act = 0;
+				madeact::getTheme(practice.mTheme, zone, act);
+				themes.insert(practice.mTheme);
+				names.insert(madeact::makeName(practice.mTheme, practice.mSeed));
+				valid = valid && practice.mIsMade && practice.mIsPractice && practice.mNumModifiers == 0 && practice.mZone == zone && practice.mAct == act;
+			}
+			printf("        %d made-up acts in 300 days, like \"%s\"\n", made, names.begin()->c_str());
+			check(valid && made > 60 && made < 140 && (int)themes.size() == madeact::getNumThemes() && names.size() > 60, "made-up acts: about every third day, from all of their zones, never on holidays or Doom days");
+			check(chaos::makeMadePractice(4, 5).mTheme == 4 && !madeact::build(0, 1, nullptr, 0).isValid(), "... from the zone that was chosen, and none without a ROM");
 		}
 
 		// The reward of a Doom challenge only comes after the escape
@@ -2979,13 +3013,14 @@ void modServer()
 
 	// The checks for what's in a zip
 	{
-		std::string root, error;
-		check(modserver::findModRoot({ "mod.json", "sprites/a.png" }, root, error) && root.empty(), "mod.json at the top: the zip is the mod");
-		bool found = modserver::findModRoot({ "Cool Mod/", "Cool Mod/mod.json", "Cool Mod/sprites/a.png", "__MACOSX/Cool Mod/mod.json" }, root, error);
-		check(found && root == "Cool Mod/", "mod.json in an extra folder: that folder is the mod ('" + root + "')");
-		found = modserver::findModRoot({ "A/mod.json", "B/mod.json" }, root, error);
-		check(!found, "two mods in one zip: refused (" + error + ")");
-		found = modserver::findModRoot({ "readme.txt" }, root, error);
+		std::vector<std::string> roots;
+		std::string error;
+		check(modserver::findModRoots({ "mod.json", "sprites/a.png", "extra/mod.json" }, roots, error) && roots.size() == 1 && roots[0].empty(), "mod.json at the top: the zip is the mod");
+		bool found = modserver::findModRoots({ "Cool Mod/", "Cool Mod/mod.json", "Cool Mod/sprites/a.png", "__MACOSX/Cool Mod/mod.json" }, roots, error);
+		check(found && roots.size() == 1 && roots[0] == "Cool Mod/", "mod.json in an extra folder: that folder is the mod");
+		found = modserver::findModRoots({ "Pack/readme.txt", "Pack/B/mod.json", "Pack/A/mod.json", "Pack/A/old/mod.json", "C/mod.json" }, roots, error);
+		check(found && roots.size() == 3 && roots[0] == "C/" && roots[1] == "Pack/A/" && roots[2] == "Pack/B/", "several mods in one zip are all found, and one inside another belongs to that one");
+		found = modserver::findModRoots({ "readme.txt" }, roots, error);
 		check(!found, "no mod.json: refused (" + error + ")");
 		check(!modserver::isSafeZipPath("../evil.txt") && !modserver::isSafeZipPath("a/../../b") && !modserver::isSafeZipPath("/abs") &&
 			  !modserver::isSafeZipPath("sdmc:/x") && modserver::isSafeZipPath("a/b..c/d.png"), "unsafe paths in zips are refused");
@@ -3016,6 +3051,16 @@ void modServer()
 		run("cd sevenzip_src && 7z a -bd -y ../seven.7z 'Seven Mod' >/dev/null");
 		const modserver::InstallResult result = modserver::installZip("seven.7z", "seven.7z", "sdmc:/3ds/sonic3air/mods7z/", "sdmc:/3ds/sonic3air/seven_install/", nullptr);
 		check(result.mSuccess && result.mFolder == "Seven Mod" && exists("sdmc:/3ds/sonic3air/mods7z/Seven Mod/sprites/big.bin"), "a .7z mod unpacks: " + result.mMessage);
+		run("mkdir -p 'many_src/Pack/One/a' many_src/Pack/Two many_src/Pack/Sub/one && for m in One Two Sub/one; do printf '{\\\"Metadata\\\":{\\\"Name\\\":\\\"Mod %s\\\"}}' $m > many_src/Pack/$m/mod.json; done && echo hi > many_src/Pack/One/a/b.txt && echo hi > many_src/Pack/readme.txt && cd many_src && 7z a -bd -y -tzip ../many.zip Pack >/dev/null");
+		for (int k = 0; k < 2; ++k)
+		{
+			const modserver::InstallResult many = modserver::installZip("many.zip", "many.zip", "sdmc:/3ds/sonic3air/mods7z/", "sdmc:/3ds/sonic3air/seven_install/", nullptr);
+			check(many.mSuccess && many.mFolder.empty() && many.mFolders.size() == 3 && many.mWarnings.empty() && exists("sdmc:/3ds/sonic3air/mods7z/One/a/b.txt") && exists("sdmc:/3ds/sonic3air/mods7z/Two/mod.json") &&
+				  exists("sdmc:/3ds/sonic3air/mods7z/one (2)/mod.json") && !exists("sdmc:/3ds/sonic3air/seven_install") && !exists("sdmc:/3ds/sonic3air/seven_install_replaced"), "three mods in one .zip" + std::string((k == 1) ? ", once more over the old ones: " : ": ") + many.mMessage);
+		}
+		run("mkdir -p pack_src/Amy pack_src/Framework && printf '{\\\"Metadata\\\":{\\\"Name\\\":\\\"Amy\\\",\\\"UniqueID\\\":\\\"amy\\\"},\\\"OtherMods\\\":{\\\"frame-work\\\":{\\\"IsRequired\\\":\\\"1\\\"}}}' > pack_src/Amy/mod.json && printf '{\\\"Metadata\\\":{\\\"Name\\\":\\\"Framework\\\",\\\"UniqueID\\\":\\\"frame-work\\\"}}' > pack_src/Framework/mod.json && cd pack_src && 7z a -bd -y -tzip ../pack.zip . >/dev/null");
+		const modserver::InstallResult pack = modserver::installZip("pack.zip", "pack.zip", "sdmc:/3ds/sonic3air/mods7z/", "sdmc:/3ds/sonic3air/seven_install/", nullptr);
+		check(pack.mSuccess && pack.mTurnOnAll && pack.mFolders.size() == 2 && pack.mFolders[0] == "Framework" && pack.mFolders[1] == "Amy", "mods that need each other get turned on, the needed one first: " + pack.mMessage);
 		run("head -c 1000 /dev/urandom > notanarchive.zip");
 		const modserver::InstallResult bad = modserver::installZip("notanarchive.zip", "notanarchive.zip", "sdmc:/3ds/sonic3air/mods7z/", "sdmc:/3ds/sonic3air/seven_install/", nullptr);
 		check(!bad.mSuccess && bad.mMessage.find(".rar or .7z") != std::string::npos, "a file that's no archive: " + bad.mMessage);
@@ -3090,6 +3135,11 @@ void modServer()
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
 	check(!status.mLastSuccess && status.mLastMessage.find("No mod.json") != std::string::npos, "a zip without a mod: refused (" + status.mLastMessage + ")");
+	run("printf 'OggS1234' > song.ogg");
+	run("curl -s -X POST --data-binary @song.ogg -H 'X-File-Name: song.ogg' " + base + "upload");
+	for (int k = 0; k < 100 && !exists("sdmc:/3ds/sonic3air/music/menu.ogg"); ++k)
+		usleep(50000);
+	check(exists("sdmc:/3ds/sonic3air/music/menu.ogg"), "a song for the mod browser: " + modserver::getStatus().mLastMessage);
 	check(run("curl -s -X POST --data-binary @upload_test3.zip -H 'X-File-Name: picture.png' " + base + "upload").find("Only .zip") != std::string::npos, "only .zip files");
 
 	modserver::stop();

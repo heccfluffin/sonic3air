@@ -14,6 +14,7 @@
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/audio/AudioOut.h"
+#include "sonic3air/data/N3DSExtraCharacters.h"
 
 #include "oxygen/application/Application.h"
 #include "oxygen/application/input/InputManager.h"
@@ -393,7 +394,7 @@ namespace n3ds
 				mDate = (uint32)(local.mYear * 10000 + local.mMonth * 100 + local.mDay);
 				for (int k = 0; k <= (int)Role::BOSS; ++k)
 					mPictures[k].set(heists::getBadnik(heists::SQUAD_KINDS[k], mDate));		// The same ones all day
-				mActor.set((characters == 2) ? Character::TAILS : (characters == 3 || characters == 4) ? Character::KNUCKLES : Character::SONIC, true);
+				mActor.set((characters == 2) ? Character::TAILS : (characters == 3 || characters == 4) ? Character::KNUCKLES : Character::SONIC, true, (characters >= 2 && characters <= 4) ? std::string() : extrachars::getLastKey());
 				mPreparedCritters = 0;
 				mRandom = mDate ^ (uint32)(svcGetSystemTick() >> 8);
 			}

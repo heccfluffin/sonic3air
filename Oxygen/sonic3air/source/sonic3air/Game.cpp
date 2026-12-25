@@ -44,7 +44,9 @@
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 	#include "sonic3air/data/N3DSEggRobos.h"
 	#include "sonic3air/data/N3DSGiftDrop.h"
-	#include "sonic3air/data/N3DSLiveRace.h"
+	#include "sonic3air/data/N3DSExtraCharacters.h"
+#include "sonic3air/data/N3DSLiveRace.h"
+#include "sonic3air/data/N3DSMadeZone.h"
 	#include "sonic3air/data/N3DSPranks.h"
 	#include "sonic3air/data/N3DSRadio.h"
 	#include "sonic3air/data/N3DSShadow.h"
@@ -416,6 +418,9 @@ void Game::startIntoLevel(Mode mode, uint32 submode, uint16 zoneAndAct, uint8 ch
 #endif
 	mLastZoneAndAct = zoneAndAct;
 	mLastCharacters = characters;
+#if defined(PLATFORM_3DS)
+	characters = n3ds::extrachars::select(characters);
+#endif
 
 	mEmulatorInterface->writeMemory16(0xfffffe10, zoneAndAct);
 	mEmulatorInterface->writeMemory16(0xffffff0a, characters);
@@ -1132,7 +1137,7 @@ void Game::onZoneActCompleted(uint16 zoneAndAct)
 {
 	const uint8 bitNumber = (zoneAndAct >> 7) + (zoneAndAct & 1);
 	const uint32 bitValue = (1 << bitNumber);
-	const uint8 character = clamp(mLastCharacters, 1, 3) - 1;
+	const uint8 character = (mLastCharacters > 4) ? 0 : (clamp(mLastCharacters, 1, 3) - 1);		// Mods' characters count as Sonic
 
 	mPlayerProgress.mUnlocks.mFinishedZoneAct |= bitValue;
 	mPlayerProgress.mUnlocks.mFinishedZoneActByCharacter[character] |= bitValue;
@@ -1188,6 +1193,9 @@ uint16 Game::onTriggerNextZone(uint16 zoneAndAct)
 
 uint16 Game::onFadedOutLoadingZone(uint16 zoneAndAct)
 {
+#if defined(PLATFORM_3DS)
+	n3ds::madezone::onLoading(zoneAndAct);
+#endif
 	return zoneAndAct;
 }
 

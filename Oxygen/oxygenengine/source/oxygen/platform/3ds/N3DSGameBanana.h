@@ -161,7 +161,7 @@ namespace n3ds
 		bool getInstalledMod(uint32_t modId, InstalledMod& outMod);		// Once the thread has looked at the mods folder
 		void cancelInstall();
 		void acknowledgeInstall();
-		bool takeInstalledMod(std::string& outFolder);		// Once for each successful install, for the game to turn it on
+		bool takeInstalledMod(std::string& outFolder);		// Once for each successful install, for the game to turn it on; empty after several mods at once (see modserver::InstallResult)
 
 		// The pieces, also used by the host test
 		void setBaseUrl(const std::string& baseUrl);		// Default "https://gamebanana.com"; the host and emulator tests use a local server

@@ -57,7 +57,8 @@
 	#include "oxygen/simulation/LemonScriptRuntime.h"
 	#include "oxygen/simulation/SaveStateSerializer.h"
 	#include <lemon/runtime/Runtime.h>
-	#include "sonic3air/data/N3DSAmbush.h"
+	#include "sonic3air/data/N3DSExtraCharacters.h"
+#include "sonic3air/data/N3DSAmbush.h"
 	#include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/data/N3DSRushMode.h"
 	#include "sonic3air/menu/N3DSPinnedChallenge.h"
@@ -792,6 +793,7 @@ void GameApp::updateFriends()
 		note.mAct = (uint8)(zoneAct & 0xff);
 		const uint16 characters = emulatorInterface.readMemory16(0xffffff08);		// global.characters
 		lastCharacters = (characters <= 4) ? (uint8)characters : 0xff;				// A mod's own character
+		n3ds::extrachars::update();
 		if (gameMode == 0x34 || gameMode == 0x48)
 			note.mActivity = Activity::SPECIAL_STAGE;
 		else if (gameMode == 0x0c)

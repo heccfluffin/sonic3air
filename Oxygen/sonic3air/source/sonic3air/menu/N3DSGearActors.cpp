@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSGearActors.h"
+#include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 
 
@@ -65,9 +66,10 @@ namespace n3ds
 			return MOVES[(int)character];
 		}
 
-		void Actor::set(Character character, bool withMoves)
+		void Actor::set(Character character, bool withMoves, const std::string& extraCharacter)
 		{
 			release();
+			mExtraCharacter = extraCharacter;
 			mCharacter = character;
 			const Moves& moves = getMoves(character);
 			const auto add = [this](const uint8* frames, size_t count)
@@ -113,7 +115,11 @@ namespace n3ds
 		bool Actor::prepare()
 		{
 			if (mPrepared < mFrames.size())
-				drawFrame(ARTS[(int)mCharacter], mFrames[mPrepared]);
+			{
+				SpriteFrame& frame = mFrames[mPrepared];
+				if (mExtraCharacter.empty() || !extrachars::drawFrame(mExtraCharacter, frame.mFrame, frame.mBitmap, frame.mOrigin))
+					drawFrame(ARTS[(int)mCharacter], frame);
+			}
 			else if (mPrepared < mFrames.size() + mTails.size())
 				drawFrame(TAILS_ART, mTails[mPrepared - mFrames.size()]);
 			else

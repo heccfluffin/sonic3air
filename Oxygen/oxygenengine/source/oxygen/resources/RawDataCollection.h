@@ -31,7 +31,7 @@ public:
 
 #if defined(PLATFORM_3DS)
 	// Data made by the game itself, used instead of anything loaded with that key (like a level layout from a mod)
-	void setOverride(uint64 key, const std::vector<uint8>& content);
+	void setOverride(uint64 key, const std::vector<uint8>& content, void (*onUsed)() = nullptr);		// The function gets called each time right before it's used
 	void clearOverrides();
 #endif
 
@@ -47,6 +47,7 @@ private:
 	{
 		RawData mRawData;
 		std::vector<const RawData*> mList;
+		void (*mOnUsed)() = nullptr;
 	};
 	std::unordered_map<uint64, Override> mOverrides;
 #endif

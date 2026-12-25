@@ -62,6 +62,8 @@ namespace n3ds
 			Bank gBank;
 			bool gLoaded = false;
 			float gSaveIn = 0.0f;		// 0 for nothing to save
+			float gMinute = 0.0f;
+			int gUnsavedMinutes = 0;
 
 			void load()
 			{
@@ -160,6 +162,19 @@ namespace n3ds
 			mInterest += INTEREST;
 			mChanged = true;
 			return INTEREST;
+		}
+
+		uint32_t Bank::getRingsPerMinute() const
+		{
+			uint32_t rings = has(Upgrade::SAVINGS) ? 1 : 0;
+			for (int k = 0; k < NUM_VAULTS; ++k)
+				rings += ownsVault(k) ? 1 : 0;
+			return rings;
+		}
+
+		void Bank::onMinute()
+		{
+			mInterest += getRingsPerMinute();
 		}
 
 		void Bank::setStation(int station)
@@ -733,8 +748,16 @@ namespace n3ds
 
 		void update(float timeElapsed)
 		{
-			if (!gLoaded)
-				return;
+			load();
+			gMinute += std::min(timeElapsed, 1.0f);		// Not for the time it was asleep
+			if (gMinute >= 60.0f)
+			{
+				gMinute -= 60.0f;
+				gBank.onMinute();
+				if (++gUnsavedMinutes >= 10 && gSaveIn <= 0.0f)
+					gSaveIn = 1.0f;
+			}
+
 			// A friend's rings come in all the time while they play, so this can wait: the SD card is slow. Nothing gets lost by that, the
 			// next time they just bring more
 			if (gBank.takeChanged() && gSaveIn <= 0.0f)
@@ -748,8 +771,9 @@ namespace n3ds
 
 		void save()
 		{
-			const bool changed = gBank.takeChanged() || gSaveIn != 0.0f;
+			const bool changed = gBank.takeChanged() || gSaveIn != 0.0f || gUnsavedMinutes > 0;
 			gSaveIn = 0.0f;
+			gUnsavedMinutes = 0;
 			if (!gLoaded || !changed)
 				return;
 			const std::string text = gBank.toText();

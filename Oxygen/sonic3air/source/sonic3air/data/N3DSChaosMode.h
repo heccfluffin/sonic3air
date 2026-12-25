@@ -25,6 +25,7 @@ namespace n3ds
 		static const int PRACTICE_RANDOM = -1;
 		static const int PRACTICE_ESCAPE = -2;
 		void preparePractice(int act);	// Doom practice comes next instead of today's challenge: an act as in "chaos::getAct", a random one, or only the escape
+		void prepareMadeAct(int theme);	// The same for the Act Machine: a new made-up act of a theme (see N3DSMadeAct), or any with -1
 		void cancelPractice();
 		void stop();
 		void skipLevelIntro();					// For both, while the level gets loaded: Sonic's long flight to Angel Island

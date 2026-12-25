@@ -154,16 +154,16 @@ void AudioOut::setMenuMusic(uint64 sfxId)
 	}
 }
 
-void AudioOut::setExtraMenuMusic()
+void AudioOut::setModBrowserMusic()
 {
 #if defined(PLATFORM_3DS)
 	// Players can put their own song there
 	static const wchar_t* const SONG_FILE = L"sdmc:/3ds/sonic3air/music/menu.ogg";
 	static const std::string SONG_KEY = "n3ds_extra_menu_music";
-	static int hasSong = -1;
-	if (hasSong < 0)
+	static bool hasSong = false;
+	if (!hasSong)
 	{
-		hasSong = FTX::FileSystem->exists(SONG_FILE) ? 1 : 0;
+		hasSong = FTX::FileSystem->exists(SONG_FILE);		// It can also come over Wi-Fi at any time
 		if (hasSong)
 		{
 			RMX_LOG_INFO("Menu music: using the song in music/menu.ogg");
@@ -177,7 +177,7 @@ void AudioOut::setExtraMenuMusic()
 		return;
 	}
 #endif
-	setMenuMusic(0x2f);
+	setMenuMusic(0x2d);		// The one of Competition mode's menu
 }
 
 void AudioOut::restartMenuMusic()

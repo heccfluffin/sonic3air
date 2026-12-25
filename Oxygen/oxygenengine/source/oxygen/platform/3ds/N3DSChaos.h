@@ -96,6 +96,7 @@ namespace n3ds
 		static const int NUM_DOOM_KINDS = FIRST_HOLIDAY - FIRST_DOOM;
 		static const int NUM_DOOM_MODIFIERS = 6;	// The Doom challenge: Mecha Sonic, the twins and four more; and then the way out of the exploding Death Egg
 		static const int DOOM_EVERY_DAYS = 30;
+		static const int MADE_EVERY_DAYS = 3;		// One made-up act in each 3 days (not on holidays or Doom days)
 		static const uint32_t DOOM_REWARD_XP = 666;
 		static const uint32_t DOOM_REWARD_VOUCHERS = 6;
 		static const uint32_t DOOM_REWARD_SUPER_EMERALDS = 1;	// Instead of a Chaos Emerald: nothing else brings them
@@ -112,7 +113,10 @@ namespace n3ds
 			uint8_t mAct = 0;
 			bool mIsSuper = false;
 			bool mIsDoom = false;
-			bool mIsPractice = false;	// Doom at any time, without a reward
+			bool mIsPractice = false;	// Doom or a made-up act at any time, without a reward
+			bool mIsMade = false;		// On a made-up act (see N3DSMadeAct); the zone and act are where its pieces come from
+			int mTheme = 0;
+			uint32_t mSeed = 0;
 			Holiday mHoliday = Holiday::NONE;
 			bool mEscaping = false;		// Doom: the act is beaten, only the escape is left (today)
 			int mNumModifiers = NUM_MODIFIERS;
@@ -146,6 +150,7 @@ namespace n3ds
 		bool beat(uint32_t date);	// Of the day the try was started on (it may be past midnight by now); true if this gave the reward
 		void reachEscape(uint32_t date);	// Doom: the act of that day is beaten, the escape can be started right away from now on
 		Daily makeDoomPractice(int act, uint32_t random);	// Any of the acts, or a random one with -1; the attacks are drawn as well
+		Daily makeMadePractice(int theme, uint32_t random);	// A made-up act, any of the themes with -1; without any modifiers
 		int getNumActs();									// The acts there are for a challenge...
 		void getAct(int index, uint8_t& zone, uint8_t& act);
 

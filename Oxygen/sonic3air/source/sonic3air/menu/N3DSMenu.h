@@ -147,6 +147,7 @@ private:
 	std::vector<n3ds::saveemeralds::Save> mSuperEmeraldSaves;	// The same for the Super Emeralds from Doom challenges
 	int mSuperEmeraldSlot = -1;
 	bool mStartingRush = false;		// The act that gets started is the Ring Rush's
+	uint32 mMachineChoice = 0;		// For the Act Machine: 0 is any zone, then the themes of the made-up acts
 	uint32 mPracticeChoice = 0;		// For Doom practice: 0 is any act, 1 only the escape, then the acts
 	int mSwapChallengeSlot = -1;	// The challenge chosen for "New Challenge" (bought after the confirmation)
 

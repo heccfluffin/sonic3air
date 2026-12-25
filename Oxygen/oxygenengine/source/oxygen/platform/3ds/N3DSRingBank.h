@@ -96,6 +96,8 @@ namespace n3ds
 			bool take(uint64_t own, Prize& outPrize);
 			bool buy(Upgrade upgrade, uint64_t own);
 			uint32_t payInterest(uint32_t date);			// YYYYMMDD; once a day, otherwise 0
+			uint32_t getRingsPerMinute() const;				// The bank makes a few by itself: more with more vaults, and with Robotnik's interest
+			void onMinute();								// Of playing. Doesn't count as a change to save, as it's so little
 			void setStation(int station);
 			inline const Vault& getVault(int vault) const	{ return mVaults[vault]; }
 			inline bool ownsVault(int vault) const			{ return mVaults[vault].mLevel > 0; }
@@ -192,7 +194,7 @@ namespace n3ds
 		bool hasPrank(int prank);
 		int findPrize(Prize::Kind kind, int value);		// Its index, or -1
 
-		void update(float timeElapsed);			// Saves now and then
+		void update(float timeElapsed);			// Saves now and then, and counts the minutes
 		void save();							// Also at exit
 	}
 }

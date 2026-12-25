@@ -89,7 +89,7 @@ void ModsMenu::onFadeIn()
 	mMenuBackground->showPreview(false, false);
 	mMenuBackground->startTransition(MenuBackground::Target::ALTER);
 
-	AudioOut::instance().setExtraMenuMusic();
+	AudioOut::instance().setMenuMusic(0x2f);
 
 	refreshControlsDisplay();
 }
@@ -292,6 +292,11 @@ void ModsMenu::update(float timeElapsed)
 		if (mWifiOpen)
 		{
 			updateWifi(timeElapsed);
+			return;
+		}
+		if (mArchives.isOpen())
+		{
+			updateArchives(timeElapsed);
 			return;
 		}
 		if (mGameBanana.isOpen())
@@ -539,6 +544,11 @@ void ModsMenu::update(float timeElapsed)
 				mModsStartPage.mWifiRequested = false;
 				openWifi();
 			}
+			else if (mModsStartPage.mArchivesRequested)
+			{
+				mModsStartPage.mArchivesRequested = false;
+				openArchives();
+			}
 			else if (mModsStartPage.mGameBananaRequested)
 			{
 				mModsStartPage.mGameBananaRequested = false;
@@ -651,6 +661,7 @@ void ModsMenu::render()
 	#if defined(PLATFORM_3DS)
 		renderWifi(drawer);
 		mGameBanana.render(drawer);
+		mArchives.render(drawer);
 	#endif
 		return;
 	}
@@ -881,6 +892,7 @@ void ModsMenu::render()
 #if defined(PLATFORM_3DS)
 	renderWifi(drawer);
 	mGameBanana.render(drawer);
+		mArchives.render(drawer);
 #endif
 	drawer.performRendering();
 }
@@ -1006,7 +1018,7 @@ void ModsMenu::refreshControlsDisplay()
 	if (!mInMovementMode && !keys.X.isPressed())
 	{
 		mGameMenuControlsDisplay.addControl("GameBanana", true, "@input_icon_button_start");
-		mGameMenuControlsDisplay.addControl("Wi-Fi install", true, "@input_icon_button_back");
+		mGameMenuControlsDisplay.addControl("Install more", true, "@input_icon_button_back");
 	}
 #endif
 
@@ -1137,7 +1149,7 @@ void ModsMenu::activateInstalledMod(const std::string& folder)
 	// Like the PC mod patcher: a new mod gets turned on, with the highest priority
 	ModManager& modManager = ModManager::instance();
 	modManager.rescanMods();
-	const std::wstring localDirectory = WString(folder).toStdWString();
+	const std::wstring localDirectory = WString(folder).toStdWString();		// Empty after several mods at once: those are for the player to turn on
 	for (Mod* mod : modManager.getAllMods())
 	{
 		if (mod->mLocalDirectory != localDirectory)
@@ -1187,6 +1199,17 @@ void ModsMenu::updateWifi(float timeElapsed)
 		mWifiQrModules = code.mModules;
 	}
 
+	// X: the SD card may have archives already
+	const bool isUnpacking = (status.mState == n3ds::modserver::Status::State::UNPACKING || status.mState == n3ds::modserver::Status::State::RECEIVING);
+	if (mWifiTime > 0.2f && InputManager::instance().getController(0).X.justPressed() && !isUnpacking)
+	{
+		n3ds::modserver::stop();
+		mWifiOpen = false;
+		playMenuSound(0x63);
+		openArchives(true);
+		return;
+	}
+
 	// B: done (not while a mod is being unpacked, that has to finish first)
 	const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
 	if (mWifiTime > 0.2f && (keys.B.justPressed() || keys.Back.justPressed() || keys.Start.justPressed()) && status.mState != n3ds::modserver::Status::State::UNPACKING)
@@ -1197,6 +1220,26 @@ void ModsMenu::updateWifi(float timeElapsed)
 		if (mWifiInstalls > 0)
 			reloadAfterInstalls();
 	}
+}
+
+void ModsMenu::openArchives(bool afterWifi)
+{
+	if (!afterWifi)
+	{
+		applyModChanges();
+		mWifiInstalls = 0;
+	}
+	mArchives.open(WString(ModManager::instance().getModsBasePath()).toStdString(), WString(Configuration::instance().mAppDataPath).toStdString());
+}
+
+void ModsMenu::updateArchives(float timeElapsed)
+{
+	mArchives.update(timeElapsed);
+	std::string folder;
+	while (mArchives.takeInstalledMod(folder))
+		activateInstalledMod(folder);
+	if (!mArchives.isOpen() && mWifiInstalls > 0)
+		reloadAfterInstalls();
 }
 
 void ModsMenu::reloadAfterInstalls()
@@ -1214,6 +1257,7 @@ void ModsMenu::openGameBanana()
 	mWifiInstalls = 0;
 	const std::string appData = WString(Configuration::instance().mAppDataPath).toStdString();
 	mGameBanana.open(WString(ModManager::instance().getModsBasePath()).toStdString(), appData);
+	AudioOut::instance().setModBrowserMusic();
 }
 
 void ModsMenu::updateGameBanana(float timeElapsed)
@@ -1225,8 +1269,12 @@ void ModsMenu::updateGameBanana(float timeElapsed)
 	while (mGameBanana.takeInstalledMod(folder))
 		activateInstalledMod(folder);
 
-	if (!mGameBanana.isOpen() && mWifiInstalls > 0)
-		reloadAfterInstalls();
+	if (!mGameBanana.isOpen())
+	{
+		AudioOut::instance().setMenuMusic(0x2f);
+		if (mWifiInstalls > 0)
+			reloadAfterInstalls();
+	}
 }
 
 void ModsMenu::renderWifi(Drawer& drawer)
@@ -1331,7 +1379,7 @@ void ModsMenu::renderWifi(Drawer& drawer)
 	}
 
 	const bool busy = (status.mState == n3ds::modserver::Status::State::UNPACKING);
-	drawer.printText(global::mOxyfontTiny, Recti(panel.x + panel.width - 12, panel.y + panel.height - 14, 0, 10), busy ? "Please wait..." : "B: done", 3, gray);
+	drawer.printText(global::mOxyfontTiny, Recti(panel.x + panel.width - 12, panel.y + panel.height - 14, 0, 10), busy ? "Please wait..." : "X: from the SD card instead    B: done", 3, gray);
 	drawer.performRendering();
 }
 #endif

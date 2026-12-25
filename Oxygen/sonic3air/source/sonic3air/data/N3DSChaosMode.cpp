@@ -18,6 +18,7 @@
 #include "sonic3air/data/N3DSFaceCam.h"
 #include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSFestival.h"
+#include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/data/N3DSSlotMachine.h"
 #include "sonic3air/data/N3DSSmokePoles.h"
@@ -34,6 +35,7 @@
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
+#include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
 #include "oxygen/simulation/CodeExec.h"
@@ -90,7 +92,8 @@ namespace n3ds
 			bool gStartingEscape = false;
 			bool gPracticeNext = false;		// Doom practice, chosen in the menu
 			chaos::Daily gPractice;
-			int gEscaped = 0;				// Doom: frames until the menu comes back by itself
+			int gEscaped = 0;				// Doom and made-up acts: frames until the menu comes back by itself
+			bool gMadeItThere = false;		// Through the gate of a made-up act
 			uint8 gCharacters = 0;
 			bool gEmeraldsTaken = false;	// Super and Doom: these are what was there before
 			uint16 gEmeralds = 0;
@@ -519,6 +522,17 @@ namespace n3ds
 				}
 			}
 
+			std::string getMadeActTitle()		// Like "Mossy Ridge"
+			{
+				std::string name = madezone::getName();
+				for (size_t k = 1; k < name.length(); ++k)
+				{
+					if (name[k] >= 'A' && name[k] <= 'Z' && name[k - 1] != ' ')
+						name[k] = (char)(name[k] + 32);
+				}
+				return name;
+			}
+
 			// The banner with the day's rules, and the strip that's there after beating them: on the same see-through panel with a slanted side
 			// as the pause menu. Both are painted once into a picture, and then the GPU puts the pieces of it over the game (see "setImage").
 			const int PANEL_WIDTH = 240;
@@ -527,6 +541,7 @@ namespace n3ds
 			const int OFFER_Y = 200;			// In the picture; six rows are above it
 			const int OFFER_HEIGHT = 16;
 
+			inline int getNumRows()			{ return gToday.mNumModifiers + (gToday.mIsMade ? 1 : 0); }		// A made-up act's name comes first
 			inline int getRowHeight()		{ return (gToday.mNumModifiers > chaos::NUM_MODIFIERS) ? 25 : 30; }		// Five or six of them have to fit in there; their frames touch
 			inline int getRowY(int row)		{ return (row < 0) ? 0 : (TITLE_HEIGHT + 1 + row * (getRowHeight() + 1)); }
 
@@ -548,13 +563,22 @@ namespace n3ds
 				const Color white(1.0f, 1.0f, 1.0f);
 				const Color gold(1.0f, 0.85f, 0.2f);
 				paintPanel(drawer, 0, TITLE_HEIGHT, 0);
-				drawer.printText(global::mSonicFontB, Recti(45, 0, 190, TITLE_HEIGHT), gToday.mIsPractice ? "Doom Practice" : gToday.mIsDoom ? "Doom Challenge" : gToday.isHoliday() ? chaos::getGreeting(gToday.mHoliday) : gToday.mIsSuper ? "Super Chaos" : "Chaos Challenge", 5,
+				drawer.printText(global::mSonicFontB, Recti(45, 0, 190, TITLE_HEIGHT), (gToday.mIsPractice && gToday.mIsMade) ? "Act Machine" : gToday.mIsPractice ? "Doom Practice" : gToday.mIsDoom ? "Doom Challenge" : gToday.isHoliday() ? chaos::getGreeting(gToday.mHoliday) : gToday.mIsSuper ? "Super Chaos" : "Chaos Challenge", 5,
 								 gToday.mIsDoom ? Color(1.0f, 0.3f, 0.2f) : (gToday.mIsSuper || gToday.isHoliday()) ? gold : Color(1.0f, 0.7f, 0.6f));
 
 				const int rowHeight = getRowHeight();
+				const int firstRow = getNumRows() - gToday.mNumModifiers;
+				if (firstRow > 0)
+				{
+					const int y = getRowY(0);
+					const int left = 47 - (y + rowHeight) / 3 + 7;
+					paintPanel(drawer, y, rowHeight, 0);
+					drawer.printText(global::mSonicFontC, Recti(left + 4, y + rowHeight / 2 - 12, 0, 18), madezone::getName(), 1, Color(0.6f, 0.95f, 1.0f));
+					drawer.printText(global::mOxyfontTiny, Recti(left + 4, y + rowHeight / 2 + 5, 0, 10), String(0, "Built from %s. Nobody has ever been here!", challenges::getZoneName(gToday.mZone)), 1, white);
+				}
 				for (int k = 0; k < gToday.mNumModifiers; ++k)
 				{
-					const int y = getRowY(k);
+					const int y = getRowY(firstRow + k);
 					const int left = 47 - (y + rowHeight) / 3 + 7;		// Following the slanted side
 					const chaos::Modifier modifier = gToday.mModifiers[k];
 					paintPanel(drawer, y, rowHeight, 0);
@@ -669,7 +693,7 @@ namespace n3ds
 			void showIntro(int width, int top, int frames, int length)
 			{
 				const float out = saturate((float)(frames - (length - 15)) / 15.0f);
-				for (int k = -1; k < gToday.mNumModifiers; ++k)
+				for (int k = -1; k < getNumRows(); ++k)
 				{
 					// One after the other, sliding in from the side; and out again
 					const float in = saturate(((float)frames - ((k < 0) ? 0.0f : (10.0f + k * 12.0f))) / 15.0f);
@@ -698,6 +722,53 @@ namespace n3ds
 				gSelectPressed = pressed;
 				if (gOfferFrames > 0 && !gLeaving)
 					--gOfferFrames;
+			}
+
+			bool isHouseWinning()
+			{
+				if (!has(Modifier::HIGH_STAKES) || slotmachine::isPaid())
+					return false;
+				RMX_LOG_INFO("Chaos Challenge: not enough rings, so it doesn't count");
+				GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, "The house wins",
+													   String(0, "You never had %d rings at once, so this one doesn't count. Double or nothing?", slotmachine::GOAL).toStdString());
+				return true;
+			}
+
+			bool giveReward()
+			{
+				if (!chaos::beat(gToday.mDate))
+					return false;
+				// In A.I.R.'s own window for achievements
+				if (gToday.isHoliday())
+					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, chaos::getGreeting(gToday.mHoliday),
+														   String(0, "+%u XP, five vouchers, a Chaos Emerald and a Bonus Box! Enjoy the holiday.", (unsigned)gToday.getXp()).toStdString());
+				else
+					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, gToday.mIsSuper ? "Super Chaos beaten" : "Chaos beaten",
+														   String(0, "+%u XP, %s! Come back tomorrow for more.", (unsigned)gToday.getXp(), gToday.mIsSuper ? "three Robotnik vouchers" : "a Robotnik voucher and a Chaos Emerald").toStdString());
+				return true;
+			}
+
+			void onMadeActGate()
+			{
+				gMadeItThere = true;
+				madezone::onGate();
+				robotnikraid::clear();
+				emu().writeMemory8(0xfffffe1e, 0);		// hud.dirty.timer: the time stops
+				AudioOut::instance().playAudioDirect(0x63, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+				const int seconds = emu().readMemory8(0xfffffe23) * 60 + emu().readMemory8(0xfffffe24);
+				RMX_LOG_INFO("Act Machine: through the gate after " << seconds << " seconds");
+				if (gToday.mIsPractice)
+				{
+					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, getMadeActTitle() + " beaten",
+														   String(0, "%d:%02d, and you're the first one ever to get through it! The machine is warming up for the next one.", seconds / 60, seconds % 60).toStdString());
+				}
+				else if (!isHouseWinning())
+				{
+					giveReward();
+				}
+				gEscaped = 8 * 60;
+				gOfferFrames = OFFER_FRAMES;
+				gSelectPressed = true;
 			}
 
 			void onEscaped()
@@ -767,6 +838,12 @@ namespace n3ds
 			gPracticeNext = true;
 		}
 
+		void prepareMadeAct(int theme)
+		{
+			gPractice = chaos::makeMadePractice(theme, (uint32)svcGetSystemTick());
+			gPracticeNext = true;
+		}
+
 		void cancelPractice()  { gPracticeNext = false; }
 
 		void start(uint8 characters)
@@ -775,6 +852,9 @@ namespace n3ds
 			gCharacters = characters;
 			gToEscape = 0;
 			gEscaped = 0;
+			gMadeItThere = false;
+			if (gToday.mIsMade && !madezone::install(gToday.mTheme, gToday.mSeed))
+				gToday.mIsMade = false;		// Then it's the zone's own act
 			if (gToday.mIsDoom)
 				doom::start(gToday, gStartingEscape || gToday.mEscaping);
 			gStartingEscape = false;
@@ -796,7 +876,7 @@ namespace n3ds
 			std::string list;
 			for (int k = 0; k < gToday.mNumModifiers; ++k)
 				list += std::string((k == 0) ? "" : ", ") + chaos::getName(gToday.mModifiers[k]);
-			RMX_LOG_INFO((gToday.mIsDoom ? (doom::isEscape() ? "Doom escape" : "Doom challenge") : gToday.mIsSuper ? "Super Chaos Challenge" : "Chaos Challenge") << ": zone " << (int)gToday.mZone << " act " << (gToday.mAct + 1) << " with " << list);
+			RMX_LOG_INFO((gToday.mIsDoom ? (doom::isEscape() ? "Doom escape" : "Doom challenge") : gToday.mIsSuper ? "Super Chaos Challenge" : "Chaos Challenge") << ": zone " << (int)gToday.mZone << " act " << (gToday.mAct + 1) << (gToday.mIsMade ? " (made up)" : "") << " with " << list);
 		}
 
 		void stop()
@@ -809,6 +889,7 @@ namespace n3ds
 			}
 			doom::stop();
 			festival::stop();
+			madezone::remove();
 			if (gEmeraldsTaken)
 			{
 				// For the acts after this
@@ -903,6 +984,7 @@ namespace n3ds
 			gFrameNumber = frameNumber;
 			if (!newFrame)
 				return;
+			madezone::update();
 			++gFrames;		// (also while losing a life, for what's moving on the screen)
 			if ((gFrames % 16) == 1)
 				gBossFight = n3ds::isBossFight();
@@ -921,8 +1003,13 @@ namespace n3ds
 
 			const uint8 baseState = emulatorInterface.readMemory8(0xffffb005);
 			const bool isFree = emulatorInterface.readMemory8(0xffffb02e) == 0 && (int8)emulatorInterface.readMemory8(0xfffff7ca) == 0;		// char.control_flags, player1.control_override
-			if (baseState < 0x02)
+			if (baseState < 0x02 || gMadeItThere)
 				return;
+			if (gToday.mIsMade && baseState < 0x06 && madezone::isAtGate(emulatorInterface.readMemory16(0xffffb010)))
+			{
+				onMadeActGate();
+				return;
+			}
 			if (baseState >= 0x06)
 			{
 				gNewTry = true;		// Lost a life: nobody left to go after, so off they all go
@@ -1024,11 +1111,13 @@ namespace n3ds
 				doom::draw();
 			if (gRunning)
 				festival::draw();
+			if (gRunning && gToday.mIsMade)
+				madezone::draw();
 		}
 
 		bool onActCompleted(uint8 zone, uint8 act)
 		{
-			if (!gRunning || zone != gToday.mZone || act != gToday.mAct || doom::isEscape())
+			if (!gRunning || gToday.mIsMade || zone != gToday.mZone || act != gToday.mAct || doom::isEscape())
 				return false;
 			if (gToday.mIsDoom)
 			{
@@ -1042,28 +1131,15 @@ namespace n3ds
 				}
 				return false;
 			}
-			if (has(Modifier::HIGH_STAKES) && !slotmachine::isPaid())
+			if (isHouseWinning())
 			{
-				RMX_LOG_INFO("Chaos Challenge: not enough rings, so it doesn't count");
 				stop();
-				GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, "The house wins",
-													   String(0, "You never had %d rings at once, so this one doesn't count. Double or nothing?", slotmachine::GOAL).toStdString());
 				gOfferFrames = OFFER_FRAMES;
 				gSelectPressed = true;
 				return false;
 			}
-			const bool rewarded = chaos::beat(gToday.mDate);
+			const bool rewarded = giveReward();
 			stop();
-			if (rewarded)
-			{
-				// In A.I.R.'s own window for achievements
-				if (gToday.isHoliday())
-					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, chaos::getGreeting(gToday.mHoliday),
-														   String(0, "+%u XP, five vouchers, a Chaos Emerald and a Bonus Box! Enjoy the holiday.", (unsigned)gToday.getXp()).toStdString());
-				else
-					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, gToday.mIsSuper ? "Super Chaos beaten" : "Chaos beaten",
-													   String(0, "+%u XP, %s! Come back tomorrow for more.", (unsigned)gToday.getXp(), gToday.mIsSuper ? "three Robotnik vouchers" : "a Robotnik voucher and a Chaos Emerald").toStdString());
-			}
 			gOfferFrames = OFFER_FRAMES;
 			gSelectPressed = true;		// In case it's held right now
 			return rewarded;

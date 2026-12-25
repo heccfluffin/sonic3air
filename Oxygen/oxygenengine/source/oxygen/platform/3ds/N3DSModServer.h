@@ -53,7 +53,9 @@ namespace n3ds
 		{
 			bool mSuccess = false;
 			std::string mMessage;					// For the player
-			std::string mFolder;					// The mod's folder in the mods folder
+			std::string mFolder;					// The mod's folder in the mods folder; empty if there were several mods, as it's up to the player which ones to turn on
+			std::vector<std::string> mFolders;		// All of them, in the order to turn them on
+			bool mTurnOnAll = false;				// Several, but they need each other
 			std::vector<std::string> mWarnings;
 		};
 
@@ -69,7 +71,7 @@ namespace n3ds
 
 		Status getStatus();
 
-		// A mod that got installed: its folder name in the mods folder (once each)
+		// A mod that got installed: its folder name in the mods folder (once each), or an empty one after several at once
 		bool takeInstalledMod(std::string& outFolder);
 
 		// The mods for the web page's list, as JSON: [{"name": "...", "folder": "...", "active": true}, ...]
@@ -78,7 +80,7 @@ namespace n3ds
 
 		// The checks on unpacking, also used by the host test: the zip's entries (paths with '/'), which of them is the mod's
 		// root folder ("" or like "Wrapper/"), and the folder name it gets
-		bool findModRoot(const std::vector<std::string>& entries, std::string& outRoot, std::string& outError);
+		bool findModRoots(const std::vector<std::string>& entries, std::vector<std::string>& outRoots, std::string& outError);		// Archives can have several mods in them
 		std::string cleanFolderName(const std::string& name);
 		bool isSafeZipPath(const std::string& path);
 	}
