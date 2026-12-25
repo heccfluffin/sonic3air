@@ -467,6 +467,7 @@ void EngineMain::saveEverything()
 	n3ds::chaos::save();		// ... and the Chaos Challenge
 	n3ds::ringbank::save();
 	n3ds::passersby::save();
+	n3ds::friends::saveSeen();
 	PersistentData::instance().updatePersistentData();		// The game's save data and unlocks: normally handed over at the end of a frame
 }
 #endif

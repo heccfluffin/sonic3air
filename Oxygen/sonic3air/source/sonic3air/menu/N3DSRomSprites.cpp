@@ -428,6 +428,8 @@ namespace n3ds
 			for (int line = 2; line < 4; ++line)
 				for (int i = 0; i < 16; ++i)
 					palettes[line][i] = 0xff000000 | (i * 0x101010);
+			if (sprite.mPaletteLine2 != 0)
+				readPaletteLine(rom, sprite.mPaletteLine2, palettes[2]);
 
 			// All pieces of all parts, placed (and flipped) like the game does
 			struct Placed { Piece piece; uint16 priority; int order; };

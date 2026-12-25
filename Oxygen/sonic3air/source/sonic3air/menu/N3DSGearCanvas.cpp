@@ -363,6 +363,96 @@ namespace n3ds
 					".KKKKKKKKKKKKKK.",
 					"................"
 				},
+				{	// PRANK_VINES
+					"......KKKK......",
+					".....KEEEEK.....",
+					"....KEeKKEEK....",
+					"....KEK..KEK....",
+					"....KEK.KEEK....",
+					".....K..KEeK....",
+					"...KK..KEEK.....",
+					"..KEEKKEEK......",
+					".KEeEEEEK.......",
+					"KEEKKEEKKK......",
+					".KK.KEeKEEK.KK..",
+					".....KEEKEEKEEK.",
+					"......KEEKKEEKK.",
+					"...KKKKEEEEEKK..",
+					".KKOOOOKKKKOOOK.",
+					"KOOOOOOOOOOOOOOK"
+				},
+				{	// PRANK_BOUNCE: his face, on the way up
+					"....KKKKKKK.....",
+					"...KSSSSSSSK....",
+					"..KSWWSSSSSSK...",
+					"..KSSSSSSSSSK...",
+					"..KKKKKKKKKKK...",
+					"..KBBWKKBBWKK...",
+					"..KSKKSSKKSSK...",
+					".OO.KSRRSSK.OO..",
+					"OOOOKKRRKKOOOOO.",
+					".OOOOOKKOOOOOO..",
+					"..KOOWWWWOOOK...",
+					"...KKSSSSKKK....",
+					".....KKKK.......",
+					"..W...WW...W....",
+					"..WW......WW....",
+					"...WWW.WWWW....."
+				},
+				{	// PRANK_SPRINGS
+					"..KKKKKKKKKKKK..",
+					".KRRWWWWRRRRRRK.",
+					".KrrrrrrrrrrrrK.",
+					"..KKKKKKKKKKKK..",
+					"....KGGK........",
+					".....KGGGKK.....",
+					".......KKGGGK...",
+					"........KGGK....",
+					".....KKGGGK.....",
+					"...KGGGKK.......",
+					"....KGGK........",
+					".....KGGGKK.....",
+					".......KKGGGK...",
+					"..KKKKKKKKKKKK..",
+					".KYYWWYYYYYYYYK.",
+					".KKKKKKKKKKKKKK."
+				},
+				{	// PRANK_WEIGHT
+					"......KKKK......",
+					".....KGKKGK.....",
+					".....KK..KK.....",
+					"...KKKKKKKKKK...",
+					"..KGGDDDDDDDDK..",
+					"..KGDDDDDDDDDK..",
+					".KGDWDDWWDDWWDK.",
+					".KGWWDWDDWWDDWK.",
+					".KGDWDWDDWWDDWK.",
+					".KGDWDWDDWWDDWK.",
+					"KGDWWWDWWDDWWDDK",
+					"KGDDDDDDDDDDDDDK",
+					"KKKKKKKKKKKKKKKK",
+					"................",
+					".KKKKKKKKKKKKKK.",
+					"KBBBBBBSSBBBRRRK"
+				},
+				{	// PRANK_SHRINK: from big to small
+					"...KKKK.........",
+					"..KBBBBK........",
+					".KBBBBBBK.......",
+					"KBBWWWWBBK......",
+					"KBBWKWKBBK..R...",
+					"KBBWKWKBBK..RR..",
+					".KBSSSSBK.RRRRR.",
+					"..KSSSSK....RR..",
+					".KBBSSBBK...R...",
+					"KBKBSSBKBK......",
+					"KWKBSSBKWK..KK..",
+					".K.KBBK.K..KBBK.",
+					"...KBBK....KWWK.",
+					"..KKKKKK...KSSK.",
+					".KRRKKRRK..KBBK.",
+					".KWWKKWWK..KRRK."
+				},
 				{	// LOCK
 					"................",
 					".....KKKKKK.....",
@@ -777,6 +867,8 @@ namespace n3ds
 					case 'b':  return rgb(0x2050b0);
 					case 'S':  return rgb(0xffc898);
 					case 'P':  return rgb(0xf0dcb0);
+					case 'E':  return rgb(0x48c838);
+					case 'e':  return rgb(0xa0f060);
 					default:   return 0;
 				}
 			}

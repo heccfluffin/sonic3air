@@ -109,13 +109,17 @@ namespace n3ds
 			const int RED_EYE_FRAME_BEAM = 27;			// 27 to 34: the laser, 24 to 136 pixels long
 			const int NUM_RED_EYE_SPRITES = 17;			// All of these...
 			const int NUM_RED_EYE_BODY_SPRITES = 6;		// ...and without the laser
-			const int RED_EYE_REST_FRAMES = 5 * 60;		// After firing, before it watches again
+			const int RED_EYE_REST_FRAMES = 3 * 60;		// After firing, before it watches again
 			const int RED_EYE_SWEEP = 64;				// How far it sweeps to each side of its post
-			const int RED_EYE_FOLLOW = 112;				// How far its laser follows the character from its post
+			const int RED_EYE_FOLLOW = 208;				// How far its laser follows the character from its post
 			const int RED_EYE_AWAKE_X = 320;			// It only watches (and shows) with the character this close
 			const int RED_EYE_AWAKE_Y = 224;
 			const int RED_EYE_CHARGE_FRAMES = 60;		// The alarm and the glow at the nozzle: a second to get away
-			const int RED_EYE_FIRE_FRAMES = 150;
+			const int RED_EYE_FIRE_FRAMES = 200;
+			const float RED_EYE_AIM_SPEED = 2.6f;		// While it charges...
+			const float RED_EYE_BEAM_SPEED = 3.4f;		// ...and as fast as the laser gets in the end: they have to run
+			const int RED_EYE_HITS = 4;					// As a small boss
+			const int RED_EYE_FLASH_FRAMES = 32;
 			const uint8 SFX_ALARM = 0x86;				// Launch Base's alarm
 			const uint8 SFX_RED_EYE_LASER = 0xc4;		// Its laser in the boss fight
 
@@ -142,9 +146,12 @@ namespace n3ds
 				int mLookX = 0;				// Where the character is, for the eye to follow
 				int mBeamLength = 0;		// Down to the ground (or as long as the laser gets)
 				bool mBeamHitsGround = false;
+				float mSpeed = 0.0f;		// Of the laser, sideways
 				int mBeamGrowth = 0;		// The laser comes out a frame at a time
 				bool mHasFired = false;		// Until then, its armor holds
 				int mBounced = 0;			// Frames until the character can bounce off it again
+				int mHits = 0;
+				int mFlash = 0;
 			};
 
 			// Mecha Sonic, the squad's leader: when Red Eye sounds the alarm, he drops in where the character was a moment ago and
@@ -1302,6 +1309,13 @@ namespace n3ds
 				{
 					// The alarm, and its laser charging; then it fires, and the Egg Robos come from both sides
 					const int elapsed = RED_EYE_CHARGE_FRAMES - eye.mTimer;
+					if (eye.mTimer > 14)		// Then it holds still, so there's a moment to get out of there
+					{
+						const float ahead = (float)(int16)emu().readMemory16(0xffffb018) / 256.0f * 18.0f;
+						eye.mX += clamp((float)characterX + ahead - eye.mX, -RED_EYE_AIM_SPEED, RED_EYE_AIM_SPEED);
+						eye.mX = clamp(eye.mX, (float)(eye.mHomeX - RED_EYE_FOLLOW), (float)(eye.mHomeX + RED_EYE_FOLLOW));
+					}
+					eye.mSpeed = 0.0f;
 					if (elapsed > 0 && elapsed % 30 == 0)
 						playSound(SFX_ALARM);
 					if (--eye.mTimer <= 0)
@@ -1319,18 +1333,21 @@ namespace n3ds
 				}
 				else if (eye.mState == EyeState::FIRE)
 				{
-					// The laser comes out, then follows the character slowly (they can outrun it)
+					// The laser comes out, then chases the character
 					const int elapsed = RED_EYE_FIRE_FRAMES - eye.mTimer;
 					eye.mBeamGrowth = std::min(eye.mBeamGrowth + 1, 8);		// The longest of its 8 laser frames
 					if (elapsed % 32 == 0)
 						playSound(SFX_RED_EYE_LASER);
 					if (elapsed % 30 == 15)
 						playSound(SFX_ALARM);
-					eye.mX += clamp((float)(characterX - eye.mX) * 0.05f, -0.75f, 0.75f);
+					// It speeds up, and goes too far when they turn around: that's the way to trick it
+					const float limit = std::min(1.2f + (float)elapsed * 0.022f, RED_EYE_BEAM_SPEED);
+					eye.mSpeed = clamp(eye.mSpeed + ((characterX > eye.mX) ? 0.09f : -0.09f), -limit, limit);
+					eye.mX += eye.mSpeed;
 					eye.mX = clamp(eye.mX, (float)(eye.mHomeX - RED_EYE_FOLLOW), (float)(eye.mHomeX + RED_EYE_FOLLOW));		// It doesn't leave its post
 
 					const int reach = std::min(eye.mBeamLength, 24 + 16 * eye.mBeamGrowth);
-					if (std::abs(characterX - roundToInt(eye.mX)) < 12 && characterY > beamTop && characterY < beamTop + reach + 16 && canBeHurt())
+					if (std::abs(characterX - roundToInt(eye.mX)) < 15 && characterY > beamTop && characterY < beamTop + reach + 16 && canBeHurt())
 					{
 						RMX_LOG_INFO("Red Eye: the laser hit the character");
 						hurtCharacter(characterX < eye.mX);
@@ -1345,7 +1362,9 @@ namespace n3ds
 				// It can be popped too, if the character gets up there
 				if (eye.mBounced > 0)
 					--eye.mBounced;
-				if (eye.mState != EyeState::LEAVE && std::abs(characterX - eyeX) < 40 && std::abs(characterY - roundToInt(eye.mY)) < 40 && isAttacking())
+				if (eye.mFlash > 0)
+					--eye.mFlash;
+				if (eye.mState != EyeState::LEAVE && eye.mFlash == 0 && std::abs(characterX - eyeX) < 40 && std::abs(characterY - roundToInt(eye.mY)) < 40 && isAttacking())
 				{
 					EmulatorInterface& emulatorInterface = emu();
 					const bool unstoppable = (emulatorInterface.readMemory8(0xffffb02b) & 0x02) != 0 || emulatorInterface.readMemory8(0xfffffe19) != 0;		// Invincible or super
@@ -1366,6 +1385,20 @@ namespace n3ds
 								playSound(SFX_ALARM);
 							}
 						}
+						return;
+					}
+					if (++eye.mHits < RED_EYE_HITS)
+					{
+						// The way every boss does it: it flashes, and they're thrown back the way they came
+						eye.mFlash = RED_EYE_FLASH_FRAMES;
+						if (!unstoppable)
+						{
+							emulatorInterface.writeMemory16(0xffffb018, (uint16)-(int16)emulatorInterface.readMemory16(0xffffb018));
+							emulatorInterface.writeMemory16(0xffffb01a, (uint16)-(int16)emulatorInterface.readMemory16(0xffffb01a));
+							emulatorInterface.writeMemory16(0xffffb01c, (uint16)-(int16)emulatorInterface.readMemory16(0xffffb01c));
+						}
+						playSound(SFX_BOSS_HIT);
+						RMX_LOG_INFO("Red Eye: hit " << eye.mHits << " of " << RED_EYE_HITS);
 						return;
 					}
 					Robo asRobo;
@@ -1414,6 +1447,27 @@ namespace n3ds
 			}
 		}
 
+		// Everything goes white or black: that's in the palettes
+		bool isScreenFading()
+		{
+			// The first two lines are the character's and the one of the rings and badniks: never all white or all black
+			const PaletteBase& palette = RenderParts::instance().getPaletteManager().getMainPalette(0);
+			int white = 0, black = 0, count = 0;
+			for (int k = 1; k < 0x20; ++k)
+			{
+				if ((k & 15) == 0)
+					continue;
+				const uint32 color = palette.getEntry(k);
+				const int r = (int)(color & 0xff), g = (int)((color >> 8) & 0xff), b = (int)((color >> 16) & 0xff);
+				++count;
+				if (std::min(std::min(r, g), b) > 0xd0)
+					++white;
+				if (std::max(std::max(r, g), b) < 0x28)
+					++black;
+			}
+			return white >= count * 3 / 4 || black >= count * 3 / 4;
+		}
+
 		void drawRedEye()
 		{
 			EmulatorInterface& emulatorInterface = emu();
@@ -1451,10 +1505,10 @@ namespace n3ds
 			}
 
 			spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
-			drawRedEyeAt(x, y, eye.mLookX - roundToInt(eye.mX), eye.mAge, angry, eye.mState == EyeState::CHARGE);
+			drawRedEyeAt(x, y, eye.mLookX - roundToInt(eye.mX), eye.mAge, angry, eye.mState == EyeState::CHARGE, eye.mFlash > 0 && (eye.mFlash & 2) != 0);
 		}
 
-		void drawRedEyeAt(int x, int y, int lookX, int age, bool angry, bool charging)
+		void drawRedEyeAt(int x, int y, int lookX, int age, bool angry, bool charging, bool flash)
 		{
 			if (!gRedEyeReady)
 				return;
@@ -1469,7 +1523,7 @@ namespace n3ds
 			};
 
 			// Its core
-			draw(RED_EYE_FRAME_BODY, x, y, false, 0x9e04, Color::WHITE);
+			draw(RED_EYE_FRAME_BODY, x, y, false, 0x9e04, flash ? Color(2.5f, 2.5f, 2.5f) : Color::WHITE);
 
 			// The eye, following the character like in the boss fight (the ROM's table of how far it moves, and which frame); dimming
 			// for a blink now and then
@@ -1682,9 +1736,11 @@ namespace n3ds
 				any = any || robo.mActive;
 			for (const Laser& laser : gLasers)
 				any = any || laser.mActive;
+			EmulatorInterface& emulatorInterface = emu();
+			if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || isScreenFading())
+				return;			// Their colors don't fade with everything else's: off to a special stage, for example
 			if (gRedEye.mActive && gRedEyeReady)
 				drawRedEye();
-			EmulatorInterface& emulatorInterface = emu();
 			const int cameraX = emulatorInterface.readMemory16(0xffffee80);
 			const int cameraY = emulatorInterface.readMemory16(0xffffee84);
 			if (gMecha.mActive && gMechaReady)

@@ -302,6 +302,51 @@ namespace n3ds
 			std::stable_sort(mFriends.begin(), mFriends.end(), [now](const Friend& a, const Friend& b) { return isNearby(a, now) && !isNearby(b, now); });
 		}
 
+		std::vector<uint8_t> List::save(uint64_t now, uint64_t clock) const
+		{
+			std::vector<uint8_t> data = { 'S', '3', 'F', 'S' };
+			for (const Friend& other : mFriends)
+			{
+				Note note = other.mNote;
+				note.mMessages.clear();			// Those were for back then
+				note.mReceipts.clear();
+				note.mRace = racetalk::Sign();
+				const std::vector<uint8_t> bytes = makeNote(note);
+				const size_t start = data.size();
+				data.resize(start + 10);
+				put(&data[start], clock - std::min(clock, now - std::min(now, other.mLastSeen)), 8);
+				put(&data[start + 8], bytes.size(), 2);
+				data.insert(data.end(), bytes.begin(), bytes.end());
+			}
+			return data;
+		}
+
+		void List::load(const std::vector<uint8_t>& data, uint64_t now, uint64_t clock)
+		{
+			if (data.size() < 4 || memcmp(data.data(), "S3FS", 4) != 0)
+				return;
+			size_t position = 4;
+			while (position + 10 <= data.size() && mFriends.size() < MAX_FRIENDS)
+			{
+				uint64_t seen = read(&data[position], 8);
+				if (seen > clock && seen - clock < CLOCK_SLACK)
+					seen = clock;		// Somebody set the clock back a bit
+				const size_t size = (size_t)read(&data[position + 8], 2);
+				position += 10;
+				if (position + size > data.size())
+					break;
+				Friend other;
+				const bool good = readNote(&data[position], size, other.mNote);
+				position += size;
+				if (!good || seen > clock || clock - seen >= FORGET_TIME || clock - seen > now)
+					continue;
+				if (std::any_of(mFriends.begin(), mFriends.end(), [&other](const Friend& known) { return known.mNote.mId == other.mNote.mId; }))
+					continue;
+				other.mLastSeen = now - (clock - seen);
+				mFriends.push_back(other);
+			}
+		}
+
 
 		bool Mailbox::send(Message::Kind kind, uint8_t value, uint64_t to, uint32_t number, uint64_t now)
 		{
@@ -496,6 +541,9 @@ namespace n3ds
 			std::atomic<int> gNumRescues(0);			// How often it took a "freeWireless" to get going
 			std::atomic<int> gOwnerState(-1);			// Who had it: the network daemon's exclusive state, and the state of the Internet connection
 			std::atomic<int> gOwnerWifi(-1);
+			std::atomic<bool> gRefresh(false);
+			bool gSeenLoaded = false;
+			const char* const SEEN_PATH = "sdmc:/3ds/sonic3air/savedata/3ds_friends_seen.bin";
 			std::atomic<bool> gSwitchedOffAndOn(false);
 			std::atomic<int> gNumRefusals(0);			// How often not even that helped
 			std::atomic<uint64_t> gInternetClosedAt(0);	// This game's own connection: the 3DS needs a moment to hang up
@@ -542,6 +590,38 @@ namespace n3ds
 				for (; milliseconds > 0 && !gExit; milliseconds -= 50)
 					svcSleepThread(50 * 1000 * 1000);
 			}
+
+			// Between asking for the wireless and getting it, whatever the 3DS does in the background must not go online again: that's where it
+			// was lost. Only for that moment; the local wireless keeps them off by itself afterwards
+			struct QuietBackground
+			{
+				QuietBackground()
+				{
+					mOpen = R_SUCCEEDED(ndmuInit());
+					if (!mOpen)
+						return;
+					const Result first = NDMU_SuspendScheduler(1);
+					const Result second = NDMU_SuspendDaemons(NDM_DAEMON_MASK_ALL);
+					mScheduler = R_SUCCEEDED(first);
+					mDaemons = R_SUCCEEDED(second);
+					RMX_LOG_INFO("Wireless: background off, " << rmx::hexString((uint32_t)first, 8) << " " << rmx::hexString((uint32_t)second, 8));
+				}
+
+				~QuietBackground()
+				{
+					if (!mOpen)
+						return;
+					if (mDaemons)
+						NDMU_ResumeDaemons(NDM_DAEMON_MASK_ALL);
+					if (mScheduler)
+						NDMU_ResumeScheduler();
+					ndmuExit();
+				}
+
+				bool mOpen = false;
+				bool mScheduler = false;
+				bool mDaemons = false;
+			};
 
 			void noteOwner()		// For the report
 			{
@@ -594,7 +674,6 @@ namespace n3ds
 						for (int tries = 0; tries < 5 && R_FAILED(NWMEXT_ControlWirelessEnabled(true)); ++tries)
 							svcSleepThread(200 * 1000 * 1000);
 						nwmExtExit();
-						waitUnlessExit(300);
 					}
 				}
 			}
@@ -621,7 +700,7 @@ namespace n3ds
 				return gRhythm.isOnAir(osGetTime(), someoneNearby);
 			}
 
-			inline bool shouldBeOnAir()  { return !gInternetOpen && isTimeForAir(); }
+			inline bool shouldBeOnAir()  { return !gInternetOpen && !gRefresh && isTimeForAir(); }
 
 			bool scan(void* buffer, size_t bufferSize)
 			{
@@ -726,6 +805,22 @@ namespace n3ds
 				uint64_t retryAt = 0;
 				while (!gExit && nullptr != scanBuffer)
 				{
+					if (gRefresh)
+					{
+						// The wireless was off just now, if it was on at all. As if nothing had happened yet
+						waitUnlessExit(300);
+						retryAt = 0;
+						gUnavailable = false;
+						gLastResult = 0;
+						gSwitchedOffAndOn = false;
+						gNumRefusals = 0;
+						{
+							Locked lock;
+							gTalkingUntil = std::max(gTalkingUntil, getTime() + 40 * 1000);		// Also with the SAVER
+						}
+						gRefresh = false;
+						RMX_LOG_INFO("Friends: starting over");
+					}
 					if (getTime() < retryAt || !shouldBeOnAir() || osGetTime() < gInternetClosedAt + HANG_UP_TIME)
 					{
 						svcSleepThread(100 * 1000 * 1000);
@@ -845,7 +940,8 @@ namespace n3ds
 
 		uint64_t getTime()
 		{
-			return svcGetSystemTick() / (SYSCLOCK_ARM11 / 1000);
+			// Plus a week, so there's room for what was before the 3DS got switched on
+			return svcGetSystemTick() / (SYSCLOCK_ARM11 / 1000) + 7 * 24 * 60 * 60 * 1000ull;
 		}
 
 		Visibility getVisibilitySetting()
@@ -908,6 +1004,18 @@ namespace n3ds
 				gMine.mKnowsMorePranks = true;
 				gMine.mTakesRaids = gear && features::isOn(features::Feature::RAIDS);
 				gTalk.update(getTime());
+				if (!gSeenLoaded)
+				{
+					gSeenLoaded = true;
+					std::vector<uint8_t> data(4096);
+					FILE* file = fopen(SEEN_PATH, "rb");
+					if (nullptr != file)
+					{
+						data.resize(fread(&data[0], 1, data.size(), file));
+						fclose(file);
+						gList.load(data, getTime(), osGetTime());
+					}
+				}
 				gList.update(getTime());
 				gMailbox.update(getTime());
 			}
@@ -950,6 +1058,37 @@ namespace n3ds
 		bool isBlocked()
 		{
 			return gBlocked;
+		}
+
+		void refresh()
+		{
+			if (gThreadRunning)
+				gRefresh = true;
+		}
+
+		bool isRefreshing()
+		{
+			return gRefresh;
+		}
+
+		void saveSeen()
+		{
+			if (!gLockReady || !gSeenLoaded)
+				return;
+			std::vector<uint8_t> data;
+			{
+				Locked lock;
+				data = gList.save(getTime(), osGetTime());
+			}
+			static std::vector<uint8_t> last;
+			if (data.size() <= 4 && last.empty())
+				return;
+			last = data;
+			n3ds::filewriter::writeFile(SEEN_PATH, std::move(data), [](bool success, uint32_t)
+			{
+				if (!success)
+					RMX_LOG_INFO("Friends: could not save " << SEEN_PATH);
+			});
 		}
 
 		bool isWirelessWanted()
@@ -1142,14 +1281,15 @@ namespace n3ds
 			if ((uint32_t)result == ALREADY_IN_USE)
 			{
 				noteOwner();
+				QuietBackground quietBackground;
 				for (int step = 0; step < 3 && (uint32_t)result == ALREADY_IN_USE && !gExit; ++step)
 				{
 					freeWireless(step);
 					// It takes a moment until it's back after switching it off
-					for (int tries = 0; tries < ((step == 2) ? 8 : 1) && R_FAILED(result) && !gExit; ++tries)
+					for (int tries = 0; tries < ((step == 2) ? 30 : 5) && R_FAILED(result) && !gExit; ++tries)
 					{
 						if (tries > 0)
-							waitUnlessExit(300);
+							waitUnlessExit(100);
 						result = udsInit(sharedMemorySize, nullptr);
 					}
 					RMX_LOG_INFO("Wireless: try " << (step + 1) << " to free it, " << rmx::hexString((uint32_t)result, 8));
@@ -1157,7 +1297,10 @@ namespace n3ds
 				if (R_SUCCEEDED(result))
 					++gNumRescues;
 				else
+				{
 					++gNumRefusals;
+					noteOwner();		// What's left after all of that
+				}
 			}
 			return (uint32_t)result;
 		}
@@ -1194,7 +1337,8 @@ namespace n3ds
 				return "The 3DS is still holding on to the Internet from before. Wait a moment, or close and restart the game. (" +
 					   rmx::hexString(result, 8, "") + "/" + std::to_string(gOwnerState) + "/" + std::to_string(gOwnerWifi) + "/net)";
 			if (result == ALREADY_IN_USE)
-				return "Something else keeps the wireless busy: a Discord plugin? Luma's debugger? Turn it off, then restart the 3DS. (" +
+				return std::string((gOwnerWifi > 0) ? "The 3DS stays connected to Wi-Fi in the background. Tap the round arrow in the Gear's FRIENDS radar, or restart the 3DS. ("
+												   : "Something else keeps the wireless busy: a Discord plugin? Luma's debugger? Turn it off, then restart the 3DS. (") +
 					   rmx::hexString(result, 8, "") + "/" + std::to_string(gOwnerState) + "/" + std::to_string(gOwnerWifi) + ")";
 			return "Local wireless isn't working right now (error " + rmx::hexString(result, 8, "") + "). Is wireless communication turned on?";
 		}

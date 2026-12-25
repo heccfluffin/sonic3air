@@ -73,6 +73,7 @@ namespace n3ds
 			const float SHORT_JUMP = 3.0f;
 
 			const int GRAB_TICKS = 44;
+			const int FALLEN_TICKS = 62;			// Someone like Knuckles, after a hit
 			const int LOOT = 3;
 			const int BOSS_LOOT = 6;
 			const int BOSS_HITS = 3;
@@ -958,7 +959,7 @@ namespace n3ds
 			mPlayer.mDrop = 0;
 			playSound(SFX_HURT);
 			static const char* const LINES[3] = { "Get up! I'm not paying you to lie around!", "Jump ON them! Do I have to explain everything?", "I built that one. Good, isn't it? I mean, oh no!" };
-			mBank->say(LINES[random(3)]);
+			mBank->say(LINES[random(isHero() ? 2 : 3)]);		// He didn't build Knuckles
 		}
 
 
@@ -1235,6 +1236,16 @@ namespace n3ds
 			++thief.mTicks;
 			thief.mFlash = std::max(thief.mFlash - 1, 0);
 			thief.mClang = std::max(thief.mClang - 1, 0);
+			if (thief.mKnock != 0.0f)
+			{
+				thief.mX = clamp(thief.mX + thief.mKnock, 12.0f, 308.0f);
+				if (thief.mOnFloor && thief.mFlash < FALLEN_TICKS - 4)
+				{
+					thief.mKnock *= 0.8f;
+					if (std::fabs(thief.mKnock) < 0.2f)
+						thief.mKnock = 0.0f;
+				}
+			}
 			const Body body = getBody(thief);
 			const bool flies = isFlying(thief);
 			const bool special = (thief.mRole == Role::SPECIAL);
@@ -1498,6 +1509,14 @@ namespace n3ds
 			}
 			thief.mFlash = 34;
 			playSound(SFX_BOSS_HIT);
+			if (thief.mRole == Role::SPECIAL && isHero())
+			{
+				// As in Hidden Palace: thrown back, flat on the floor, and up again
+				thief.mFlash = FALLEN_TICKS;
+				thief.mKnock = (mPlayer.mX < thief.mX) ? 2.3f : -2.3f;
+				thief.mSpeedY = -3.8f;
+				thief.mOnFloor = false;
+			}
 			if (thief.mRole == Role::SPECIAL)
 			{
 				if (thief.mLoot > 0)
@@ -1667,7 +1686,7 @@ namespace n3ds
 				mChosen = 1;
 				gearsounds::play(gearsounds::Sound::PAGE);
 				static const char* const LINES[3] = { "Take one! Just ONE! They're not cheap!", "My secret stash. You didn't see this.", "Quick, before the next ones come!" };
-				mBank->say(LINES[random(3)]);
+				mBank->say(LINES[random(isHero() ? 2 : 3)]);		// He didn't build Knuckles
 			}
 		}
 
@@ -1943,11 +1962,11 @@ namespace n3ds
 				const int y = roundToInt(thief.mY);
 				const int stride = thief.mTicks;
 				const bool beaten = (thief.mState == State::BEATEN);
-				const uint8 frame = (beaten && thief.mTicks < 46) || thief.mFlash > 14 ? moves.mHurt : beaten ? moves.mRun[(stride / 3) % 4] : (thief.mState == State::GRABBING) ? moves.mStand :
+				const uint8 frame = (beaten && thief.mTicks < 46) || (thief.mFlash > 0 && !thief.mOnFloor) || thief.mFlash > 22 ? moves.mHurt : (thief.mFlash > 0) ? moves.mDuck : beaten ? moves.mRun[(stride / 3) % 4] : (thief.mState == State::GRABBING) ? moves.mStand :
 									!thief.mOnFloor ? ((thief.mMove == 0 && mRival.getCharacter() == Character::KNUCKLES) ? moves.mSpecial[0] : moves.mRoll[(stride / 3) % 4]) : moves.mRun[(stride / 4) % 4];
 				if (thief.mLoot > 0 || (thief.mState == State::GRABBING && mRings > 0))
 					drawLoot(canvas, thief, Vec2i(x + (thief.mToRight ? -9 : 9), y - 1), Vec2i(x, y + 14));
-				mRival.draw(canvas, x, y, frame, !thief.mToRight, 2, flash);
+				mRival.draw(canvas, x, y, frame, (thief.mFlash > 0 && thief.mKnock != 0.0f) ? (thief.mKnock > 0.0f) : !thief.mToRight, 2, 0);
 				if (mIsChristmas && frame != moves.mHurt && thief.mOnFloor)
 				{
 					const Vec2i top = mRival.getTop(frame);		// They face to the right

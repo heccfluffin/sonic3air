@@ -49,6 +49,7 @@ namespace n3ds
 				int16 mY;
 				Layer mLayer;
 				bool mFlipped = false;
+				uint16 mAttributes = 0;		// If they aren't the same: other colors
 			};
 			struct Look
 			{
@@ -88,7 +89,7 @@ namespace n3ds
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377dfc, 0xab00, 0 }, 0x0a929c, 0x3605c2, 0x2558, { 0, 0 }, { { { 1, 2 }, 0, 12, Layer::FRONT } } },		// Corkey
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x3607ec, 0, 0x377ebe }, 0x0a929c, 0x36065a, 0xa000, { 0, 4 }, { } },		// Flybot767
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x165f02, 0xa8a0, 0 }, 0x0a943c, 0x08d9f2, 0x0545, { 0, 1 }, { } },		// Madmole
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x166234, 0xada0, 0 }, 0x0a943c, 0x08dcf8, 0x256d, { 1, 3 }, { { { 0, 0 }, 0, 0, Layer::FRONT } } },		// Mushmeanie
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x166234, 0xada0, 0 }, 0x0a943c, 0x08dcf8, 0x256d, { 1, 3 }, { { { 0, 0 }, 0, 0, Layer::FRONT, false, 0x456d } } },		// Mushmeanie, and its hat
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x08e160, 0, 0x16652a }, 0x0a943c, 0x08e12e, 0xa000, { 0, 3 }, { } },		// Butterdroid
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x166386, 0xa700, 0 }, 0x0a943c, 0x08dfda, 0xa538, { 2, 2 }, { { { 7, 8 }, 0, 0, Layer::BEHIND }, { { 5, 5 }, 0, 14, Layer::BEHIND }, { { 5, 5 }, 0, 21, Layer::BEHIND }, { { 5, 5 }, 0, 28, Layer::BEHIND }, { { 6, 6 }, 0, 35, Layer::BEHIND } } },		// Dragonfly
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x08e4b8, 0, 0x166a8a }, 0x0a943c, 0x08e546, 0xa000, { 0, 6 }, { } },		// Cluckoid
@@ -112,12 +113,13 @@ namespace n3ds
 				if (look.mLoad.mType == ArtLoad::Type::OBJECT_FRAME)
 					sprite.mLoads[0].mTarget = look.mFrames[frame];
 				sprite.mPaletteLine1 = look.mPalette;
+				sprite.mPaletteLine2 = look.mPalette + 0x20;		// A level's palette lines are next to each other
 				size_t count = 0;
-				const auto add = [&](uint8 mappingFrame, int16 x, int16 y, uint16 priority, bool flipped = false)
+				const auto add = [&](uint8 mappingFrame, int16 x, int16 y, uint16 priority, bool flipped = false, uint16 attributes = 0)
 				{
 					romsprites::SpritePart& part = sprite.mParts[count++];
 					part.mMapping = look.mMapping;
-					part.mAttributes = look.mAttributes ^ (flipped ? 0x0800 : 0);		// Only right for frames that are in the middle
+					part.mAttributes = ((attributes != 0) ? attributes : look.mAttributes) ^ (flipped ? 0x0800 : 0);		// Only right for frames that are in the middle
 					part.mFrame = mappingFrame;
 					part.mX = x;
 					part.mY = y;
@@ -127,7 +129,7 @@ namespace n3ds
 				for (const Part& part : look.mParts)
 				{
 					if (part.mLayer != Layer::NONE)
-						add(part.mFrames[frame], part.mX, part.mY, (part.mLayer == Layer::BEHIND) ? 0x280 : 0x180, part.mFlipped);
+						add(part.mFrames[frame], part.mX, part.mY, (part.mLayer == Layer::BEHIND) ? 0x280 : 0x180, part.mFlipped, part.mAttributes);
 				}
 				return romsprites::draw(sprite, false, outBitmap, &outOrigin);
 			}

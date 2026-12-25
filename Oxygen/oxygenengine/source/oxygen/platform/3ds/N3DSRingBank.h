@@ -42,7 +42,7 @@ namespace n3ds
 			_NUM
 		};
 		static const int NUM_UPGRADES = (int)Upgrade::_NUM;
-		static const uint32_t INTEREST = 50;			// Rings for each day of playing
+		static const uint32_t INTEREST = 100;			// Rings for each day of playing, and more with each vault and its upgrades
 		static const uint32_t LUCKY_RING = 25;			// What the one in the pipe is worth, and a bit more with a better vault
 		static const int HEIST_RINGS = 30;				// What the badniks are after in the Vault Defense
 		static const uint32_t JACKPOT = 25;				// For each golden robber
@@ -95,6 +95,7 @@ namespace n3ds
 			uint32_t onFriend(uint64_t id, uint64_t rings, uint32_t day);		// Their total; returns how many of them are new
 			bool take(uint64_t own, Prize& outPrize);
 			bool buy(Upgrade upgrade, uint64_t own);
+			uint32_t getDailyPay() const;
 			uint32_t payInterest(uint32_t date);			// YYYYMMDD; once a day, otherwise 0
 			uint32_t getRingsPerMinute() const;				// The bank makes a few by itself: more with more vaults, and with Robotnik's interest
 			void onMinute();								// Of playing. Doesn't count as a change to save, as it's so little

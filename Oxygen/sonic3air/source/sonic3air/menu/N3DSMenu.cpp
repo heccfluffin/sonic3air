@@ -4115,7 +4115,8 @@ void N3DSMenu::render()
 						const uint64 now = n3ds::friends::getTime();
 						nearby = n3ds::friends::List::isNearby(other, now);
 						const bool isPartner = (other.mNote.mId == n3ds::team::get().mPartnerId);
-						status = !nearby ? String(0, "%d MIN AGO", (int)((now - other.mLastSeen) / 60000)).toStdString() : isPartner ? "YOUR TEAM PARTNER" : "NEARBY";
+						const int minutesAgo = (int)((now - other.mLastSeen) / 60000);
+						status = !nearby ? String(0, (minutesAgo < 60) ? "%d MIN AGO" : "%d H AGO", (minutesAgo < 60) ? minutesAgo : (minutesAgo / 60)).toStdString() : isPartner ? "YOUR TEAM PARTNER" : "NEARBY";
 						statusColor = !nearby ? Color(0.6f, 0.6f, 0.7f, tabAlpha) : isPartner ? Color(1.0f, 0.85f, 0.2f, tabAlpha) : Color(0.5f, 1.0f, 0.6f, tabAlpha);
 						description = describeFriend(other.mNote, nearby);
 						const uint64 spriteKey = getFriendPictureKey(other.mNote);

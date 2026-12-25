@@ -78,6 +78,7 @@ namespace n3ds
 				int mLoot = 0;
 				int mHits = 1;
 				int mFlash = 0;
+				float mKnock = 0.0f;		// Thrown back that fast
 				int mSize = 2;				// In halves
 				bool mShield = false;		// In front of them
 				int mClang = 0;				// Ticks after a hit on that

@@ -65,12 +65,17 @@ namespace n3ds
 				{ "SEASICK",		"everything sways for a while",			"sends you out to sea!",					540 },
 				{ "SQUEAKY SHOES",	"every step squeaks, 25 seconds",		"swapped your shoes. Take a few steps!",	1500 },
 				{ "VISITOR",		"Robotnik drops by. Just to look",		"told Robotnik where you are!",				1080 },
-				{ "RAIN CLOUD",		"follows them, and only rains there",	"sent you a little cloud!",					1080 },
+				{ "RAIN CLOUD",		"follows them, and only rains there. Then: ZAP!",	"sent you a little cloud!",			1500 },
 				{ "FOOL'S GOLD",	"it rains rings! None are real",		"sends you a ring shower!",					660 },
 				{ "SURPRISE TRIP",	"off to a special or bonus stage",		"booked you a trip! Dodge the ring!",		3600 },		// These two at most: usually it's over much sooner
 				{ "BANISHMENT",		"nowhere, for 2 minutes, if it hits",	"wants to BANISH you! Dodge the hole!",		3600 },
 				{ "DISGUISE",		"nobody will know them, for a minute",	"brought you a perfect disguise!",			3600 },
-				{ "FALSE ALARM",	"sirens, a warning... and nothing",		"",											420 }
+				{ "FALSE ALARM",	"sirens, a warning... and nothing",		"",											420 },
+				{ "STICKY VINES",	"they grab whoever stands around",		"planted something. Don't stand still!",	1500 },
+				{ "BOUNCY EGGMAN",	"boing, boing, boing, for 25 seconds",	"sent Eggman. He's VERY happy today!",		1560 },
+				{ "SPRING FEVER",	"springs pop out under their feet",		"hid a few springs. Mind your step!",		1200 },
+				{ "1000 TONS",		"makes them flat. Very flat",			"dropped something. LOOK UP!",				900 },
+				{ "SHRINK RAY",		"tiny for half a minute",				"thinks you're too tall!",					1860 }
 			};
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture
 
@@ -151,8 +156,53 @@ namespace n3ds
 			const int RAIN_FRAMES = 60;			// The cloud leaves in the last second
 			const int GOLD_FRAMES = 200;		// And no new rings in the last seconds
 
-			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, NOTE, GLASSES, HOLE_1, HOLE_2, HOLE_3, HOLE_4, EXIT, GIANT_1, GIANT_LAST = GIANT_1 + 11, SIGN_1, SIGN_2, BULB_1, BULB_2, _NUM_PICTURES };
+			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, NOTE, GLASSES, HOLE_1, HOLE_2, HOLE_3, HOLE_4, EXIT, GIANT_1, GIANT_LAST = GIANT_1 + 11, SIGN_1, SIGN_2, BULB_1, BULB_2, CLOUD_ANGRY, VINE, SPRING, SPRING_OUT, WEIGHT, _NUM_PICTURES };
 			uint64 gKeys[_NUM_PICTURES] = {};
+
+			// The cloud's lightning
+			struct Bolt
+			{
+				int mWait = 200;		// Until it gets ready
+				int mCharge = 0;		// Frames until it strikes
+				int mStrike = 0;		// Frames since that
+				float mX = 0.0f, mTop = 0.0f, mBottom = 0.0f;
+				float mShape[12] = {};
+			};
+			Bolt gBolt;
+			const int CHARGE_FRAMES = 50;
+			const int STRIKE_FRAMES = 16;
+			int gShocked = 0;
+
+			struct Vine
+			{
+				enum class Phase { AWAY, SPROUT, HOLD, SNAP };
+				Phase mPhase = Phase::AWAY;
+				int mTicks = 0;
+				float mX = 0.0f, mY = 0.0f;			// Where it grows
+				float mEndX = 0.0f, mEndY = 0.0f;
+			};
+			Vine gVine;
+
+			struct Trap				// A spring or a weight
+			{
+				int mTicks = -1;	// -1: not there
+				float mX = 0.0f, mY = 0.0f, mGround = 0.0f, mSpeed = 0.0f;
+				int mUsed = 0;
+			};
+			Trap gTrap;
+			int gTrapWait = 0;
+			int gFlat = 0;			// Frames since the weight hit, 0 if it didn't
+			const int FLAT_FRAMES = 110;
+
+			struct Bouncer
+			{
+				Vec2f mFrom, mTo, mPosition, mCenter;
+				Vec2f mSize = Vec2f(1.0f, 1.0f);
+				float mFromSize = 1.0f, mToSize = 1.0f;
+				int mTicks = 0;
+				int mSpot = 0;
+			};
+			Bouncer gBouncer;
 
 			// Where the pie goes: around the middle, so there's always something to see
 			struct Splat { float mX, mY; int mStart; int mSize; float mSpeed; int mPicture; };
@@ -239,8 +289,77 @@ namespace n3ds
 
 			void makePicture(int picture, Bitmap& bitmap, Vec2i& outOrigin)
 			{
-				if (picture == CLOUD)
+				const auto drawFromRom = [&](uint32 art, uint16 target, uint32 mapping, uint16 attributes, uint8 frame, uint32 palette)
 				{
+					romsprites::RomSprite sprite;
+					sprite.mLoads[0].mType = romsprites::ArtLoad::Type::NEMESIS;
+					sprite.mLoads[0].mAddress = art;
+					sprite.mLoads[0].mTarget = target;
+					sprite.mPaletteLine1 = palette;
+					sprite.mParts[0].mMapping = mapping;
+					sprite.mParts[0].mAttributes = attributes;
+					sprite.mParts[0].mFrame = frame;
+					if (!romsprites::draw(sprite, false, bitmap, &outOrigin))
+						bitmap.create(1, 1, 0);
+				};
+				if (picture == VINE)
+				{
+					// Of Mushroom Hill's sticky vines, with that zone's colors
+					drawFromRom(0x14e846, 0x68e0, 0x03ed10, 0x240a, 0, 0x0a945c);
+				}
+				else if (picture == SPRING || picture == SPRING_OUT)
+				{
+					drawFromRom(0x37fb50, 0x9040, 0x02375c, 0x04a4, (picture == SPRING) ? 0 : 2, 0x0a8b7c);
+				}
+				else if (picture == WEIGHT)
+				{
+					// As every cartoon has it
+					static const char* const TEXT[7] =
+					{
+						".#...##...##...##......#..",
+						"##..#..#.#..#.#..#....###.",
+						".#..#..#.#..#.#..#.....#..",
+						".#..#..#.#..#.#..#.....#..",
+						".#..#..#.#..#.#..#.....#..",
+						".#..#..#.#..#.#..#.....#..",
+						"###..##...##...##......##."
+					};
+					bitmap.create(56, 44, 0);
+					for (int y = 0; y < 44; ++y)
+					{
+						for (int x = 0; x < 56; ++x)
+						{
+							if (y < 11)
+							{
+								// The ring on top
+								const float distance = std::sqrt(((float)x - 27.5f) * ((float)x - 27.5f) + ((float)y - 7.0f) * ((float)y - 7.0f));
+								if (distance < 7.2f && distance > 2.6f)
+									bitmap.setPixel(x, y, (distance > 6.0f || distance < 3.7f) ? 0xff181010 : (x < 27) ? 0xffb0a098 : 0xff706058);
+								continue;
+							}
+							const int slope = (43 - y) / 3;
+							const int left = slope, right = 55 - slope;
+							if (x < left || x > right)
+								continue;
+							const bool edge = (x <= left + 1 || x >= right - 1 || y <= 12 || y >= 42);
+							const bool shine = (x <= left + 4 || y <= 14);
+							const bool shade = (x >= right - 5 || y >= 38);
+							bitmap.setPixel(x, y, edge ? 0xff181010 : shine ? 0xffa89890 : shade ? 0xff403430 : 0xff645450);
+						}
+					}
+					for (int y = 0; y < 14; ++y)
+					{
+						for (int x = 0; x < 26; ++x)
+						{
+							if (TEXT[y / 2][x] == '#')
+								bitmap.setPixel(15 + x, 20 + y, (y < 6) ? 0xffffffff : 0xffd8e8f0);
+						}
+					}
+					outOrigin = Vec2i(28, 44);
+				}
+				else if (picture == CLOUD || picture == CLOUD_ANGRY)
+				{
+					const bool angry = (picture == CLOUD_ANGRY);
 					// Round on top, flat below, and in a bad mood
 					bitmap.create(40, 24, 0);
 					static const float BLOBS[5][3] = { { 9.0f, 14.0f, 7.5f }, { 17.0f, 9.0f, 8.5f }, { 26.0f, 9.5f, 8.0f }, { 32.0f, 14.5f, 6.8f }, { 20.0f, 15.0f, 7.5f } };
@@ -254,7 +373,7 @@ namespace n3ds
 							depth = std::min(depth, 21.5f - (float)y);
 							if (depth < 0.0f)
 								continue;
-							const int light = 214 - y * 5;
+							const int light = (angry ? 130 : 214) - y * 5;
 							bitmap.setPixel(x, y, (depth < 1.2f) ? 0xff402830 : (0xff000000 | (uint32)(std::min(light + 26, 255) << 16) | (uint32)(light << 8) | (uint32)(light - 8)));
 						}
 					}
@@ -264,7 +383,7 @@ namespace n3ds
 						for (int x = 0; x < 11; ++x)
 						{
 							if (FACE[y][x] != '.')
-								bitmap.setPixel(15 + x, 10 + y, (FACE[y][x] == 'K') ? 0xff301820 : 0xffffffff);
+								bitmap.setPixel(15 + x, 10 + y, (FACE[y][x] == 'K') ? 0xff301820 : angry ? 0xff40d8ff : 0xffffffff);
 						}
 					}
 				}
@@ -527,11 +646,359 @@ namespace n3ds
 				}
 			}
 
+			// The ground below a position, or nothing in reach
+			bool findGround(int x, int fromY, int reach, float& outY)
+			{
+				for (int y = fromY; y < fromY + reach; y += 2)
+				{
+					if (robotnikraid::isSolid(x, y))
+					{
+						outY = (float)y;
+						return true;
+					}
+				}
+				return false;
+			}
+
+			bool isUntouchable()
+			{
+				return emu().readMemory8(0xffffb034) != 0 || (emu().readMemory8(0xffffb02b) & 0x02) != 0 || emu().readMemory8(0xfffffe19) != 0;		// Blinking, invincible, super
+			}
+
+			bool isOnGround()	{ return (emu().readMemory8(0xffffb02a) & 0x02) == 0; }
+			bool isFree()		{ return emu().readMemory8(0xffffb005) == 0x02 && emu().readMemory8(0xffffb02e) == 0 && !fairplay::isInLoop(); }
+
+			void changeRings(int difference)
+			{
+				const int rings = clamp((int)emu().readMemory16(0xfffffe20) + difference, 0, 999);
+				emu().writeMemory16(0xfffffe20, (uint16)rings);
+				emu().writeMemory8(0xfffffe1d, 1);
+			}
+
+			void updateBolt(int left, float characterX, float characterY)
+			{
+				if (gShocked > 0)
+					--gShocked;
+				if (gBolt.mStrike > 0)
+				{
+					if (++gBolt.mStrike > STRIKE_FRAMES)
+					{
+						gBolt = Bolt();
+						gBolt.mWait = 170;
+					}
+					return;
+				}
+				if (gBolt.mCharge > 0)
+				{
+					if (gBolt.mCharge % 16 == 0)
+						gearsounds::play(Sound::AIM);
+					if (--gBolt.mCharge > 0)
+						return;
+					// Straight down
+					gBolt.mStrike = 1;
+					gBolt.mTop = gCloudY + 10.0f;
+					gBolt.mBottom = gBolt.mTop + 200.0f;
+					findGround(roundToInt(gBolt.mX), roundToInt(gBolt.mTop) + 20, 200, gBolt.mBottom);
+					for (float& shape : gBolt.mShape)
+						shape = (roll() - 0.5f) * 22.0f;
+					playSound(0x45);
+					if (std::fabs(characterX - gBolt.mX) > 17.0f || characterY < gBolt.mTop - 10.0f || characterY > gBolt.mBottom + 24.0f || !isFree())
+						return;
+					if ((emu().readMemory8(0xffffb02b) & 0x20) != 0)
+					{
+						changeRings(10);			// The lightning shield likes that
+						playSound(0x33);
+						gear::showNotice(gFrom, "charged your shield? +10 rings! Oops.");
+					}
+					else if (!isUntouchable())
+					{
+						gShocked = 70;
+						const int rings = emu().readMemory16(0xfffffe20);
+						if (rings > 0)
+						{
+							changeRings(-std::min(rings, 5));
+							playSound(0xb9);
+						}
+						emu().writeMemory16(0xffffb01a, 0xfc00);
+						emu().writeMemory8(0xffffb02a, (emu().readMemory8(0xffffb02a) | 0x02) & ~0x28);
+						emu().writeMemory8(0xffffb040, 0);
+					}
+					return;
+				}
+				if (left > RAIN_FRAMES + 80 && --gBolt.mWait <= 0)
+				{
+					gBolt.mCharge = CHARGE_FRAMES;
+					gBolt.mX = characterX + (float)(int16)emu().readMemory16(0xffffb018) / 256.0f * 14.0f;		// A bit ahead
+				}
+			}
+
+			void updateVines(int left)
+			{
+				const float x = (float)emu().readMemory16(0xffffb010);
+				const float y = (float)emu().readMemory16(0xffffb014);
+				const int speed = (int16)emu().readMemory16(0xffffb01c);
+				Vine& vine = gVine;
+				++vine.mTicks;
+				switch (vine.mPhase)
+				{
+					case Vine::Phase::AWAY:
+						// Whoever comes down or stands around has one right below
+						if (gFrames > WARNING_FRAMES && left > 100 && vine.mTicks > 45 && isOnGround() && isFree() && std::abs(speed) < 0x500 && (emu().readMemory8(0xffffb02a) & 0x08) == 0)
+						{
+							vine.mPhase = Vine::Phase::SPROUT;
+							vine.mTicks = 0;
+							vine.mX = x;
+							vine.mY = y + 18.0f;
+							gearsounds::play(Sound::AIM);
+						}
+						break;
+
+					case Vine::Phase::SPROUT:
+						if (vine.mTicks < 26)
+							break;
+						if (std::fabs(x - vine.mX) < 26.0f && std::fabs(y + 18.0f - vine.mY) < 40.0f && isFree())
+						{
+							vine.mPhase = Vine::Phase::HOLD;
+							playSound(0x4a);
+						}
+						else
+						{
+							vine.mPhase = Vine::Phase::SNAP;		// Got nothing
+							vine.mEndX = vine.mX;
+							vine.mEndY = vine.mY - 26.0f;
+						}
+						vine.mTicks = 0;
+						break;
+
+					case Vine::Phase::HOLD:
+					{
+						const float dx = x - vine.mX;
+						const float dy = y + 10.0f - vine.mY;
+						const float distance = std::sqrt(dx * dx + dy * dy);
+						vine.mEndX = x;
+						vine.mEndY = y + 8.0f;
+						if (distance > 92.0f || !isFree() || left < 60)
+						{
+							// It lets go, and flies back
+							vine.mPhase = Vine::Phase::SNAP;
+							vine.mTicks = 0;
+							playSound(0x7b);
+							break;
+						}
+						if (distance > 20.0f)
+						{
+							const float pull = std::min((distance - 20.0f) * 0.035f, 2.4f);
+							const uint32 position = emu().readMemory32(0xffffb010) - (uint32)(int)(dx / distance * pull * 65536.0f);
+							emu().writeMemory32(0xffffb010, position);
+						}
+						else if (vine.mTicks > 90 && vine.mTicks % 24 == 0 && emu().readMemory16(0xfffffe20) > 0)
+						{
+							changeRings(-1);		// It feeds on rings
+							gearsounds::play(Sound::SQUEAK_STEP);
+						}
+						break;
+					}
+
+					case Vine::Phase::SNAP:
+						if (vine.mTicks > 18)
+						{
+							vine.mPhase = Vine::Phase::AWAY;
+							vine.mTicks = 0;
+						}
+						break;
+				}
+			}
+
+			float elastic(float time)		// Past the goal and back a few times
+			{
+				return (time <= 0.0f) ? 0.0f : (time >= 1.0f) ? 1.0f : (1.0f + std::pow(2.0f, -8.0f * time) * std::sin((time * 8.0f - 0.75f) * 2.0944f));
+			}
+
+			void updateBouncer(int left)
+			{
+				robotnikraid::prepareRobotnik();
+				Bouncer& bouncer = gBouncer;
+				const Vec2f character((float)emu().readMemory16(0xffffb010), (float)emu().readMemory16(0xffffb014));
+				const bool leaving = (left < 50);
+				if (gFrames == 1)
+				{
+					bouncer = Bouncer();
+					bouncer.mCenter = character;
+					bouncer.mPosition = bouncer.mFrom = bouncer.mTo = Vec2f(0.0f, -260.0f);
+					bouncer.mTicks = -20;
+				}
+				bouncer.mCenter.x += (character.x - bouncer.mCenter.x) * 0.35f;
+				bouncer.mCenter.y += (character.y - bouncer.mCenter.y) * 0.35f;
+				const int EVERY = 44;
+				if (++bouncer.mTicks >= EVERY || bouncer.mTicks == 0 || left == 50)
+				{
+					// The next spot around them. Now and then right in the face
+					bouncer.mTicks = 0;
+					bouncer.mFrom = bouncer.mPosition;
+					bouncer.mFromSize = bouncer.mToSize;
+					++bouncer.mSpot;
+					const float angle = (float)bouncer.mSpot * 2.4f + roll() * 0.8f;
+					const bool close = (bouncer.mSpot % 6 == 0);
+					bouncer.mTo = leaving ? Vec2f(roll() * 100.0f - 50.0f, -300.0f) : close ? Vec2f((emu().readMemory8(0xffffb02a) & 0x01) ? -44.0f : 44.0f, -14.0f) : Vec2f(std::cos(angle) * 104.0f, std::sin(angle) * 52.0f - 22.0f);
+					bouncer.mToSize = close ? 1.6f : (0.75f + roll() * 0.5f);
+					gearsounds::play(Sound::PRANK);
+				}
+				const float share = elastic((float)bouncer.mTicks / 40.0f);
+				const Vec2f before = bouncer.mPosition;
+				bouncer.mPosition.x = bouncer.mFrom.x + (bouncer.mTo.x - bouncer.mFrom.x) * share;
+				bouncer.mPosition.y = bouncer.mFrom.y + (bouncer.mTo.y - bouncer.mFrom.y) * share;
+				// Long in the direction he goes, and wobbling when he gets there
+				const float size = bouncer.mFromSize + (bouncer.mToSize - bouncer.mFromSize) * share;
+				const float vx = std::min(std::fabs(bouncer.mPosition.x - before.x) * 0.03f, 0.45f);
+				const float vy = std::min(std::fabs(bouncer.mPosition.y - before.y) * 0.03f, 0.45f);
+				const float wobble = 0.10f * std::sin((float)gFrames * 0.45f);
+				bouncer.mSize = Vec2f(size * clamp(1.0f + vx - vy + wobble, 0.55f, 1.6f), size * clamp(1.0f + vy - vx - wobble, 0.55f, 1.6f));
+			}
+
+			void updateSprings(int left)
+			{
+				const float x = (float)emu().readMemory16(0xffffb010);
+				const float y = (float)emu().readMemory16(0xffffb014);
+				Trap& spring = gTrap;
+				if (spring.mTicks < 0)
+				{
+					if (gFrames < WARNING_FRAMES + 20 || left < 90 || --gTrapWait > 0 || !isOnGround() || !isFree())
+						return;
+					const float ahead = x + (float)(int16)emu().readMemory16(0xffffb01c) / 256.0f * 26.0f;
+					if (!findGround(roundToInt(ahead), roundToInt(y) - 20, 90, spring.mGround))
+					{
+						gTrapWait = 10;
+						return;
+					}
+					spring.mTicks = 0;
+					spring.mUsed = 0;
+					spring.mX = ahead;
+					return;
+				}
+				++spring.mTicks;
+				if (spring.mTicks == 26)
+					playSound(0x51);
+				if (spring.mUsed > 0)
+				{
+					++spring.mUsed;
+				}
+				else if (spring.mTicks >= 26 && isFree() && isOnGround() && std::fabs(x - spring.mX) < 18.0f && std::fabs(y + 18.0f - spring.mGround) < 22.0f)
+				{
+					spring.mUsed = 1;
+					robotnikraid::bounceCharacter();
+				}
+				if (spring.mUsed > 50 || (spring.mUsed == 0 && spring.mTicks > 110))
+				{
+					spring.mTicks = -1;
+					gTrapWait = 24 + (int)(roll() * 50.0f);
+				}
+			}
+
+			void updateWeight(int left)
+			{
+				const float x = (float)emu().readMemory16(0xffffb010);
+				const float y = (float)emu().readMemory16(0xffffb014);
+				Trap& weight = gTrap;
+				if (gFlat > 0)
+				{
+					if (gFlat < 60 && isFree())
+					{
+						// Flat things don't run
+						emu().writeMemory16(0xffffb018, 0);
+						emu().writeMemory16(0xffffb01c, 0);
+						ControlsIn::instance().removeInputFlags(0, 0x007f);
+					}
+					if (++gFlat == 62)
+						gearsounds::play(Sound::PRANK);
+					if (gFlat > FLAT_FRAMES)
+						gFlat = 0;
+				}
+				if (weight.mTicks < 0)
+				{
+					if (gFrames < WARNING_FRAMES || left < 170 || --gTrapWait > 0 || gFlat > 0)
+						return;
+					weight.mTicks = 0;
+					weight.mUsed = 0;
+					weight.mX = x;
+					weight.mGround = y + 18.0f;
+				}
+				++weight.mTicks;
+				if (weight.mUsed == 0)
+				{
+					if (weight.mTicks < 64)
+					{
+						// The shadow follows them, but not quite fast enough
+						weight.mX += clamp(x + (float)(int16)emu().readMemory16(0xffffb018) / 256.0f * 8.0f - weight.mX, -5.0f, 5.0f);
+						float ground = y + 18.0f;
+						findGround(roundToInt(weight.mX), roundToInt(y) - 24, 160, ground);
+						weight.mGround = ground;
+						weight.mY = weight.mGround - 330.0f;
+						weight.mSpeed = 3.0f;
+						if (weight.mTicks % 16 == 1)
+							gearsounds::play(Sound::AIM);
+						return;
+					}
+					if (weight.mTicks < 84)
+						return;
+					weight.mSpeed = std::min(weight.mSpeed + 0.9f, 15.0f);
+					const float before = weight.mY;
+					weight.mY += weight.mSpeed;
+					const bool below = (y + 18.0f > before && y - 18.0f < weight.mY && std::fabs(x - weight.mX) < 28.0f && isFree() && !isUntouchable());
+					if (below && !isOnGround())
+						emu().writeMemory16(0xffffb01a, (uint16)(int16)(weight.mSpeed * 256.0f));		// Down they go, too
+					if (weight.mY < weight.mGround)
+						return;
+					weight.mY = weight.mGround;
+					weight.mUsed = 1;
+					playSound(0x5f);
+					if (below || (std::fabs(x - weight.mX) < 28.0f && std::fabs(y + 18.0f - weight.mGround) < 30.0f && isFree() && !isUntouchable()))
+						gFlat = 1;
+					return;
+				}
+				if (++weight.mUsed > 44)
+				{
+					weight.mTicks = -1;
+					gTrapWait = 80;
+				}
+			}
+
+			// How the character looks. Their sprites were put there by the game just now, whichever character it is
+			void changeCharacter(const Vec2f& scale, const Color* tint)
+			{
+				const Vec2i position((int)emu().readMemory16(0xffffb010) - (int)emu().readMemory16(0xffffee80), (int)emu().readMemory16(0xffffb014) - (int)emu().readMemory16(0xffffee84));
+				const uint16 atex = 0x40 + std::min<uint16>(emu().readMemory8(0xffffb038), 2) * 0x20;
+				const SpriteManager& sprites = RenderParts::instance().getSpriteManager();
+				const auto change = [&](RenderItem* item)
+				{
+					if (item->getType() != RenderItem::Type::PALETTE_SPRITE)
+						return;
+					renderitems::PaletteSpriteInfo& sprite = *static_cast<renderitems::PaletteSpriteInfo*>(item);
+					if ((sprite.mAtex & 0x1e0) != atex || std::abs(sprite.mPosition.x - position.x) > 12 || std::abs(sprite.mPosition.y - position.y) > 12)
+						return;
+					if (scale != Vec2f(1.0f, 1.0f))
+					{
+						// With the feet staying where they are
+						const Transform2D& old = sprite.mTransformation;
+						sprite.mTransformation.setByMatrix(old.mMatrix[0] * scale.x, old.mMatrix[1] * scale.x, old.mMatrix[2] * scale.y, old.mMatrix[3] * scale.y);
+						sprite.mPosition.y += roundToInt((1.0f - scale.y) * 19.0f);
+					}
+					if (nullptr != tint)
+						sprite.mTintColor = *tint;
+				};
+				for (RenderItem* item : sprites.getAddedItems())
+					change(item);
+				for (int context = 0; context < RenderItem::NUM_LIFETIME_CONTEXTS; ++context)
+				{
+					for (RenderItem* item : sprites.getRenderItems((RenderItem::LifetimeContext)context))
+						change(item);
+				}
+			}
+
 			void updateRain(int left)
 			{
 				const float characterX = (float)emu().readMemory16(0xffffb010);
 				const float characterY = (float)emu().readMemory16(0xffffb014);
-				const float goalX = characterX + std::sin((float)gFrames * 0.05f) * 5.0f;
+				const float goalX = (gBolt.mCharge > 0 || gBolt.mStrike > 0) ? gBolt.mX : (characterX + std::sin((float)gFrames * 0.05f) * 5.0f);
 				const float goalY = (left < RAIN_FRAMES) ? (characterY - 300.0f) : (characterY - 58.0f);
 				if (gFrames == 1 || std::fabs(gCloudX - goalX) > 420.0f || std::fabs(gCloudY - goalY) > 420.0f)
 				{
@@ -541,6 +1008,7 @@ namespace n3ds
 				gCloudX += (goalX - gCloudX) * 0.10f;
 				gCloudY += (goalY - gCloudY) * ((left < RAIN_FRAMES) ? 0.03f : 0.14f);
 
+				updateBolt(left, characterX, characterY);
 				if (gFrames > WARNING_FRAMES && left >= RAIN_FRAMES && gFrames % 3 == 0)
 				{
 					Drop drop;
@@ -612,8 +1080,172 @@ namespace n3ds
 				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[picture], position, 0, 0, queue, Color::WHITE);
 			}
 
+			void drawScaled(int picture, float x, float y, uint16 queue, const Vec2f& scale, const Color& color = Color::WHITE)
+			{
+				const Vec2i position(roundToInt(x) - (int)emu().readMemory16(0xffffee80), roundToInt(y) - (int)emu().readMemory16(0xffffee84));
+				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[picture], position, 0, 0x40, queue, color, 0.0f, scale);
+			}
+
+			void drawBar(float left, float top, float width, float height, const Color& color, uint16 queue)
+			{
+				const Recti rect(roundToInt(left) - (int)emu().readMemory16(0xffffee80), roundToInt(top) - (int)emu().readMemory16(0xffffee84), std::max(roundToInt(width), 1), std::max(roundToInt(height), 1));
+				RenderParts::instance().getSpriteManager().addRectangle(rect, color, queue, SpacesManager::Space::SCREEN, false);
+			}
+
+			void drawBolt()
+			{
+				if (gBolt.mStrike > 0 && (gBolt.mStrike & 3) != 3)
+				{
+					// Zigzag from the cloud to the ground: a wide glow, then the white inside
+					for (int layer = 0; layer < 2; ++layer)
+					{
+						const float width = layer ? 2.0f : 6.0f;
+						const Color color = layer ? Color(1.0f, 1.0f, 0.9f) : Color(1.0f, 0.85f, 0.2f, 0.85f);
+						float last = gBolt.mX;
+						for (int k = 0; k < 12; ++k)
+						{
+							const float height = (gBolt.mBottom - gBolt.mTop) / 12.0f;
+							const float next = (k == 11) ? gBolt.mX : (gBolt.mX + gBolt.mShape[k]);
+							const float top = gBolt.mTop + (float)k * height;
+							const int STEPS = 5;
+							for (int i = 0; i < STEPS; ++i)
+								drawBar(last + (next - last) * (float)i / (float)STEPS - width * 0.5f, top + height * (float)i / (float)STEPS, width, height / (float)STEPS + 1.0f, color, 0x9e12 + layer);
+							last = next;
+						}
+					}
+				}
+				if (gShocked > 0)
+				{
+					// As in cartoons: dark, bright, dark, bright. Then covered in soot
+					const Color flash = (gShocked > 40) ? (((gShocked / 4) & 1) ? Color(0.1f, 0.1f, 0.15f) : Color(1.8f, 1.8f, 0.9f)) : Color(0.35f, 0.32f, 0.32f);
+					changeCharacter(Vec2f(1.0f, 1.0f), &flash);
+				}
+			}
+
+			void drawVine()
+			{
+				const Vine& vine = gVine;
+				if (vine.mPhase == Vine::Phase::AWAY)
+					return;
+				const int SEGMENTS = 9;
+				if (vine.mPhase == Vine::Phase::SPROUT)
+				{
+					// Looks around for something to hold on to
+					const float grown = saturate((float)vine.mTicks / 22.0f);
+					for (int k = 0; k < 4; ++k)
+					{
+						const float share = (float)k / 3.0f * grown;
+						drawPicture(VINE, vine.mX + std::sin((float)vine.mTicks * 0.35f + share * 2.0f) * 9.0f * share, vine.mY + 2.0f - share * 30.0f, 0xae00);
+					}
+					return;
+				}
+				const float back = (vine.mPhase == Vine::Phase::SNAP) ? saturate(1.0f - (float)vine.mTicks / 18.0f) : 1.0f;
+				const float whip = (vine.mPhase == Vine::Phase::SNAP) ? (std::sin((float)vine.mTicks * 0.9f) * 14.0f * back) : (std::sin((float)vine.mTicks * 0.2f) * 2.0f);
+				for (int k = 0; k < SEGMENTS; ++k)
+				{
+					const float share = (float)k / (float)(SEGMENTS - 1);
+					const float bend = std::sin(share * 3.1416f) * whip;
+					drawPicture(VINE, vine.mX + (vine.mEndX - vine.mX) * share * back, vine.mY + (vine.mEndY - vine.mY) * share * back + bend, 0xae00);
+				}
+				if (vine.mPhase == Vine::Phase::HOLD)
+				{
+					// And twice around whoever it holds, tighter and tighter
+					const float grown = saturate((float)vine.mTicks / 24.0f);
+					const float width = 15.0f - 2.0f * saturate((float)vine.mTicks / 200.0f) + std::sin((float)vine.mTicks * 0.13f) * 1.0f;
+					const int COILS = 17;
+					for (int k = 0; k < COILS; ++k)
+					{
+						const float share = (float)k / (float)(COILS - 1);
+						if (share > grown)
+							break;
+						const float angle = share * 2.0f * 6.2832f;
+						drawPicture(VINE, vine.mEndX + std::cos(angle) * width, vine.mEndY + 6.0f - share * 20.0f + std::sin(angle) * 3.5f, (std::sin(angle) < -0.1f) ? 0x9e10 : 0xae00);
+					}
+				}
+			}
+
+			void drawTrap()
+			{
+				const Trap& trap = gTrap;
+				if (gCurrent == friends::PRANK_WEIGHT && gFlat > 0)
+				{
+					// Flat as a pancake, and then back in shape with a wobble
+					float height = 0.16f;
+					if (gFlat >= 60)
+						height = 0.16f + 0.84f * elastic((float)(gFlat - 60) / 44.0f);
+					changeCharacter(Vec2f(clamp(1.0f + (1.0f - height) * 0.75f, 0.6f, 1.7f), std::max(height, 0.1f)), nullptr);
+				}
+				if (trap.mTicks < 0)
+					return;
+				if (gCurrent == friends::PRANK_SPRINGS)
+				{
+					if (trap.mTicks < 26)
+					{
+						// Something is moving down there
+						for (int k = 0; k < 3; ++k)
+						{
+							const int age = (trap.mTicks + k * 5) % 15;
+							drawPicture(PUFF_1 + age / 5, trap.mX + (float)((k - 1) * 9) + (float)(k - 1) * (float)age * 0.5f, trap.mGround - 2.0f - (float)age * 0.6f, 0xae00);
+						}
+						return;
+					}
+					const bool out = (trap.mUsed > 0 && trap.mUsed < 14);
+					const float up = elastic((float)(trap.mTicks - 26) / 24.0f) * ((trap.mUsed > 40) ? (1.0f - (float)(trap.mUsed - 40) / 11.0f) : (trap.mTicks > 100 && trap.mUsed == 0) ? (float)(111 - trap.mTicks) / 11.0f : 1.0f);
+					const float height = std::max(up, 0.05f);
+					drawScaled(out ? SPRING_OUT : SPRING, trap.mX, trap.mGround - (out ? 8.0f : 8.0f * height), 0xae00, Vec2f(clamp(2.0f - height, 0.8f, 1.3f), height));
+					return;
+				}
+				// The weight, and its shadow before that
+				const float fall = saturate(1.0f - (trap.mGround - trap.mY) / 330.0f);
+				if (trap.mUsed == 0)
+				{
+					const float near = (trap.mTicks < 84) ? (0.35f + 0.35f * (float)trap.mTicks / 84.0f) : (0.7f + 0.3f * fall);
+					const float width = 60.0f * near;
+					const bool blink = (trap.mTicks >= 64 && ((trap.mTicks / 4) & 1));
+					for (int k = 0; k < 4; ++k)
+					{
+						static const float WIDTHS[4] = { 0.7f, 1.0f, 0.94f, 0.6f };
+						drawBar(trap.mX - width * WIDTHS[k] * 0.5f, trap.mGround - 3.0f + (float)k * 2.0f, width * WIDTHS[k], 2.0f, blink ? Color(0.9f, 0.0f, 0.0f, 0.65f) : Color(0.0f, 0.0f, 0.0f, 0.45f), 0xae00);
+					}
+				}
+				if (trap.mTicks >= 84)
+				{
+					const int landed = trap.mUsed;
+					const float squash = (landed > 0 && landed < 14) ? (std::sin((float)landed * 0.75f) * 0.16f * (1.0f - (float)landed / 14.0f)) : 0.0f;
+					const float alpha = (landed > 34) ? (1.0f - (float)(landed - 34) / 11.0f) : 1.0f;
+					const float sink = (gFlat > 0 && landed > 0) ? -5.0f : 0.0f;		// There's someone below
+					drawScaled(WEIGHT, trap.mX + ((landed > 0 && landed < 8) ? ((landed & 2) ? 1.0f : -1.0f) : 0.0f), trap.mY + 1.0f + sink, 0xaf00, Vec2f(1.0f + squash, 1.0f - squash), Color(1.0f, 1.0f, 1.0f, alpha));
+					if (landed > 0 && landed < 18)
+					{
+						for (int k = -2; k <= 2; ++k)
+						{
+							if (k != 0)
+								drawPicture(PUFF_1 + landed / 6, trap.mX + (float)k * (14.0f + (float)landed * 1.4f), trap.mGround - 4.0f - (float)landed * ((k & 1) ? 0.9f : 0.3f), 0xaf01);
+						}
+					}
+				}
+			}
+
+			void drawShrunk()
+			{
+				// In steps with a flicker in between, the way it's done in video games
+				const int since = gFrames - WARNING_FRAMES;
+				const int left = INFOS[gCurrent].mFrames - gFrames;
+				if (since < 0)
+					return;
+				static const float STEPS[8] = { 1.0f, 0.8f, 1.0f, 0.62f, 0.8f, 0.48f, 0.62f, 0.45f };
+				const float scale = (left < 48) ? STEPS[clamp(left / 6, 0, 7)] : STEPS[std::min(since / 6, 7)];
+				changeCharacter(Vec2f(scale, scale), nullptr);
+			}
+
 			void start()
 			{
+				gBolt = Bolt();
+				gShocked = 0;
+				gVine = Vine();
+				gTrap = Trap();
+				gTrapWait = 0;
+				gFlat = 0;
 				preparePictures();
 				gDrops.clear();
 				gSoundWait = 0;
@@ -1271,6 +1903,31 @@ namespace n3ds
 			{
 				updateGold(INFOS[gCurrent].mFrames - gFrames);
 			}
+			else if (gCurrent == friends::PRANK_VINES)
+			{
+				updateVines(INFOS[gCurrent].mFrames - gFrames);
+			}
+			else if (gCurrent == friends::PRANK_BOUNCE)
+			{
+				updateBouncer(INFOS[gCurrent].mFrames - gFrames);
+			}
+			else if (gCurrent == friends::PRANK_SPRINGS)
+			{
+				updateSprings(INFOS[gCurrent].mFrames - gFrames);
+			}
+			else if (gCurrent == friends::PRANK_WEIGHT)
+			{
+				updateWeight(INFOS[gCurrent].mFrames - gFrames);
+			}
+			else if (gCurrent == friends::PRANK_SHRINK)
+			{
+				if (gFrames == WARNING_FRAMES || gFrames == INFOS[gCurrent].mFrames - 48)
+					playSound(0xaf);
+				const bool inAir = !isOnGround();
+				if (inAir && !gWasInAir && gFrames > WARNING_FRAMES)
+					gearsounds::play(Sound::SQUEAK_STEP);		// Small ones have small voices
+				gWasInAir = inAir;
+			}
 			else if (gCurrent == friends::PRANK_WARP || gCurrent == friends::PRANK_BANISH)
 			{
 				if (gFrames < WARNING_FRAMES / 2)
@@ -1391,7 +2048,27 @@ namespace n3ds
 			{
 				for (const Drop& drop : gDrops)
 					drawPicture((drop.mGone > 0) ? SPLASH : DROP, drop.mX, drop.mY, 0x9e10);
-				drawPicture(CLOUD, gCloudX, gCloudY, 0x9e11);
+				const bool angry = (gBolt.mCharge > 0 || gBolt.mStrike > 0);
+				drawPicture(angry ? CLOUD_ANGRY : CLOUD, gCloudX + ((angry && (gFrames & 2)) ? 1.5f : 0.0f), gCloudY, 0x9e14);
+				drawBolt();
+			}
+			else if (gCurrent == friends::PRANK_VINES)
+			{
+				drawVine();
+			}
+			else if (gCurrent == friends::PRANK_BOUNCE)
+			{
+				const int x = roundToInt(gBouncer.mCenter.x + gBouncer.mPosition.x) - (int)emu().readMemory16(0xffffee80);
+				const int y = roundToInt(gBouncer.mCenter.y + gBouncer.mPosition.y) - (int)emu().readMemory16(0xffffee84);
+				robotnikraid::drawRobotnik((gFrames / 7) & 1, x, y, (gBouncer.mPosition.x < 0.0f), 1.0f, gBouncer.mSize);
+			}
+			else if (gCurrent == friends::PRANK_SPRINGS || gCurrent == friends::PRANK_WEIGHT)
+			{
+				drawTrap();
+			}
+			else if (gCurrent == friends::PRANK_SHRINK)
+			{
+				drawShrunk();
 			}
 			else if (gCurrent == friends::PRANK_GOLD)
 			{

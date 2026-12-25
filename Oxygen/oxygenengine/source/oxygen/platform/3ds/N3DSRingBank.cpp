@@ -44,9 +44,12 @@ namespace n3ds
 				{ Prize::Kind::THEME,	 8,						500 },
 				{ Prize::Kind::BOX,		 1,						1500 },
 				{ Prize::Kind::PRANK,	 friends::PRANK_RAIN,	3000 },
+				{ Prize::Kind::PRANK,	 friends::PRANK_SPRINGS, 4500 },
 				{ Prize::Kind::VOUCHERS, 2,						6000 },
+				{ Prize::Kind::PRANK,	 friends::PRANK_WEIGHT,	8000 },
 				{ Prize::Kind::THEME,	 9,						10000 },
 				{ Prize::Kind::PRANK,	 friends::PRANK_GOLD,	15000 },
+				{ Prize::Kind::PRANK,	 friends::PRANK_BOUNCE,	18000 },
 				{ Prize::Kind::VOUCHERS, 3,						22000 },
 				{ Prize::Kind::THEME,	 10,					30000 }
 			};
@@ -159,9 +162,23 @@ namespace n3ds
 			if (!has(Upgrade::SAVINGS) || date == mInterestDate)
 				return 0;
 			mInterestDate = date;
-			mInterest += INTEREST;
+			const uint32_t pay = getDailyPay();
+			mInterest += pay;
 			mChanged = true;
-			return INTEREST;
+			return pay;
+		}
+
+		uint32_t Bank::getDailyPay() const
+		{
+			uint32_t pay = INTEREST;
+			for (int k = 0; k < NUM_VAULTS; ++k)
+			{
+				if (!ownsVault(k))
+					continue;
+				pay += (k == 0) ? 0 : 50;
+				pay += std::min<uint32_t>(std::max<uint32_t>(mVaults[k].mLevel, 1) - 1, 30) * 10;
+			}
+			return pay;
 		}
 
 		uint32_t Bank::getRingsPerMinute() const
@@ -409,7 +426,7 @@ namespace n3ds
 		std::string Bank::toText() const
 		{
 			char line[200];
-			snprintf(line, sizeof(line), "%s\ntaken=%u\nfriends=%" PRIu64 "\n", FIRST_LINE, (unsigned)mTaken, mFromFriends);
+			snprintf(line, sizeof(line), "%s\nprizes=%u\nfriends=%" PRIu64 "\n", FIRST_LINE, (unsigned)mTaken, mFromFriends);
 			std::string text = line;
 			snprintf(line, sizeof(line), "upgrades=%u\nspent=%" PRIu64 "\ninterest=%" PRIu64 "\ninterestdate=%u\nstation=%d\n", (unsigned)mUpgrades, mSpent, mInterest, (unsigned)mInterestDate, mStation);
 			text += line;
@@ -454,7 +471,13 @@ namespace n3ds
 				Friend other;
 				if (sscanf(line.c_str(), "taken=%u", &values[0]) == 1)
 				{
-					mTaken = std::min<uint32_t>(values[0], 1000000);
+					// Up to b130 there were fewer: nobody loses one they had, and those in between are theirs now, too
+					static const uint32_t NOW[9] = { 0, 1, 2, 3, 5, 7, 8, 10, 11 };
+					mTaken = (values[0] < 9) ? NOW[values[0]] : (std::min<uint32_t>(values[0], 1000000) + 3);
+				}
+				else if (sscanf(line.c_str(), "prizes=%u", &values[0]) == 1)
+				{
+					mTaken = std::min<uint32_t>(values[0], 1000010);
 				}
 				else if (sscanf(line.c_str(), "friends=%" SCNu64, &number) == 1)
 				{

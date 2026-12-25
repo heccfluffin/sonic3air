@@ -72,6 +72,7 @@ namespace n3ds
 			// Friends
 			const Recti RADAR_RECT(6, 30, 118, 118);
 			const Recti LIST_RECT(128, 30, 186, 118);
+			const Recti REFRESH_RECT(RADAR_RECT.x + RADAR_RECT.width - 25, RADAR_RECT.y + RADAR_RECT.height - 25, 24, 24);		// In the corner of the radar
 			const Recti PAGE_RECT(276, 33, 34, 13);
 			const Recti RACE_THEM_RECT(238, 170, 76, 28);
 			// Race
@@ -132,7 +133,7 @@ namespace n3ds
 			{
 				{ "Badnik Radar",	"Finds a wild badnik each day. Catch all 40!" },
 				{ "Egg Radio",		"Any zone's music in every act. Your host: ME!" },
-				{ "Savings Plan",	"I pay you 50 rings each day you play. Sigh." },
+				{ "Savings Plan",	"I pay you rings each day you play. More with more vaults!" },
 				{ "Second Dish",	"One more badnik signal, every single day." },
 				{ "Badnik Lure",	"Rare badniks come a lot more often." },
 				{ "Gold Detector",	"Now and then, a badnik made of pure gold!" }
@@ -291,6 +292,12 @@ namespace n3ds
 					default:						 text = "In the menus";  break;
 				}
 				return note.mHasMods ? (text + " (mods)") : text;
+			}
+
+			std::string describeAgo(uint64 time)
+			{
+				const int minutes = (int)(time / 60000);
+				return (minutes < 1) ? std::string("Just now") : (minutes < 60) ? (std::to_string(minutes) + " min ago") : (std::to_string(minutes / 60) + " h ago");
 			}
 
 			std::string formatNumber(uint64 number)		// With commas
@@ -488,7 +495,7 @@ namespace n3ds
 				enum class Action
 				{
 					NONE, BACK, VIEW, THEME, POWER,											// Home
-					ROW, NEXT_PAGE, RADAR, EMOTE, GIFT, PRANKS, PRANK, RACE_THEM,			// Friends
+					ROW, NEXT_PAGE, RADAR, REFRESH, EMOTE, GIFT, PRANKS, PRANK, RACE_THEM,			// Friends
 					PREVIOUS_ACT, NEXT_ACT, CHARACTER, RIVAL, INVITE, ACCEPT, DECLINE, CANCEL, GIVE_UP,		// Race
 					PERSON, PREVIOUS_PEOPLE, NEXT_PEOPLE,									// Log
 					KICK, WEAR, PRIZE_OK,													// Ring Bank
@@ -696,6 +703,7 @@ namespace n3ds
 
 						case View::FRIENDS:
 						{
+							addButton(Action::REFRESH, 0, Recti(REFRESH_RECT.x - 5, REFRESH_RECT.y - 5, REFRESH_RECT.width + 7, REFRESH_RECT.height + 7));
 							addButton(Action::RADAR, 0, RADAR_RECT);
 							if (getNumPages() > 1)
 								addButton(Action::NEXT_PAGE, 0, Recti(PAGE_RECT.x - 8, PAGE_RECT.y - 4, PAGE_RECT.width + 12, PAGE_RECT.height + 8));
@@ -1039,6 +1047,25 @@ namespace n3ds
 							const size_t k = (size_t)(mPage * MAX_ROWS + index);
 							if (k < mFriends.size())
 								select(mFriends[k].mNote.mId);
+							break;
+						}
+
+						case Action::REFRESH:
+						{
+							if (friends::getVisibility() == Visibility::OFF)
+							{
+								refuse("The Gear is off. Go BACK and tap LIVE!");
+								break;
+							}
+							if (friends::isBlocked() || mRace.mState != racetalk::State::IDLE)
+							{
+								refuse("Not right now, the wireless is busy.");
+								break;
+							}
+							friends::refresh();
+							mRefreshTime = mTime;
+							gearsounds::play(Sound::PING);
+							setStatus("Wireless off and on again... looking for friends!", rgb(0x80ffa0), 6.0f);
 							break;
 						}
 
@@ -1955,7 +1982,7 @@ namespace n3ds
 						else if (friends::isWirelessOff())
 							lines = { "Wireless is off.", "Turn it on in the", "HOME Menu." };
 						else if (friends::isWirelessStuck())
-							lines = { "Something else keeps the", "wireless busy, like a", "Discord plugin. Turn it", "off, restart the 3DS." };
+							lines = { "Something keeps the", "wireless busy. Tap the", "round arrow! No luck?", "Restart the 3DS." };
 						else if (noWireless)
 							lines = { "No wireless right now.", "The Friends page says", "why: 3DS menu, Friends." };
 						else
@@ -1986,7 +2013,7 @@ namespace n3ds
 						const int textX = rect.x + 36;
 						const int textWidth = rect.width - 41;
 						mDraw.drawText(global::mOxyfontSmall, Recti(textX, rect.y + 3, textWidth, 12), fitText(global::mOxyfontSmall, other.mNote.mName, textWidth - (pageButton ? 38 : 0)), 1, !nearby ? rgb(0x9098a8) : partner ? rgb(0xffe060) : rgb(0xffffff));
-						const std::string what = nearby ? describe(other.mNote) : String(0, "%d min ago", (int)((mNow - other.mLastSeen) / 60000)).toStdString();
+						const std::string what = nearby ? describe(other.mNote) : describeAgo(mNow - other.mLastSeen) + ": " + describe(other.mNote);
 						mDraw.drawText(global::mOxyfontTiny, Recti(textX, rect.y + 16, textWidth, 10), fitText(global::mOxyfontTiny, what, textWidth), 1, nearby ? mix(neon, rgb(0xffffff), 160) : rgb(0x7880a0));
 					}
 					if (getNumPages() > 1)
@@ -2147,6 +2174,31 @@ namespace n3ds
 						mDraw.drawDisc(centerX, centerY, 5.6f, rgb(0x081028));
 						mDraw.drawDisc(centerX, centerY, 4.6f, (face == emotes::Face::TAILS) ? rgb(0xffa820) : (face == emotes::Face::KNUCKLES) ? rgb(0xff3838) : rgb(0x4080ff));
 						mDraw.drawDisc(centerX - 1.4f, centerY - 1.6f, 1.2f, rgb(0xffffff), 190);
+					}
+					{
+						// Off and on again: a round arrow, which turns while that goes on
+						const float centerX = (float)REFRESH_RECT.x + 12.0f;
+						const float centerY = (float)REFRESH_RECT.y + 12.0f;
+						const bool busy = friends::isRefreshing() || (mTime >= mRefreshTime && mTime < mRefreshTime + 2.5f);
+						const bool pressed = isPressed(Action::REFRESH);
+						const float turn = busy ? (mTime * 7.0f) : 0.0f;
+						mDraw.drawDisc(centerX, centerY, 11.6f, rgb(0x04060c));
+						mDraw.drawDisc(centerX, centerY, 10.6f, mix(rgb(0x081028), theme().mFriends, (pressed || busy) ? 200 : 110));
+						Vec2f last;
+						for (int k = 0; k <= 12; ++k)
+						{
+							const float angle = turn + 0.5f + (float)k / 12.0f * 4.9f;
+							const Vec2f point(centerX + std::cos(angle) * 5.6f, centerY + std::sin(angle) * 5.6f);
+							if (k > 0)
+								mDraw.drawLine(last, point, 1.0f, rgb(0xffffff));
+							last = point;
+						}
+						const float end = turn + 0.5f + 4.9f;
+						const Vec2f along(-std::sin(end), std::cos(end));
+						const Vec2f out(std::cos(end), std::sin(end));
+						const Vec2f tip = last + along * 3.6f;
+						for (int k = -3; k <= 3; ++k)
+							mDraw.drawLine(last + out * (float)k, tip, 0.7f, rgb(0xffffff));
 					}
 					join(mArea, RADAR_RECT);
 				}
@@ -2584,7 +2636,8 @@ namespace n3ds
 								mDraw.drawPanel(KICK_RECT, GOLD_COLOR, 10, 7);
 								for (int y = KICK_RECT.y + 6; y < KICK_RECT.y + KICK_RECT.height - 6; ++y)
 									mDraw.fill(Recti(KICK_RECT.x + 6, y, width, 1), mix(rgb(0x100800), GOLD_COLOR, (y & 1) ? 120 : 150));
-								mDraw.drawLabel(KICK_RECT, formatNumber(rings) + " / " + formatNumber(size), rgb(0xffffff));
+								mDraw.drawLabel(Recti(KICK_RECT.x, KICK_RECT.y - 4, KICK_RECT.width, KICK_RECT.height), formatNumber(rings) + " / " + formatNumber(size), rgb(0xffffff));
+								mDraw.drawText(global::mOxyfontTiny, Recti(KICK_RECT.x, KICK_RECT.y + 17, KICK_RECT.width, 9), "+" + std::to_string(bank.getRingsPerMinute()) + " A MINUTE", 5, rgb(0xffe890));
 							}
 							const bool pressed = isPressed(Action::VIEW, (int)View::UPGRADES - 1);
 							mDraw.drawPanel(UPGRADES_RECT, RADAR_COLOR, pressed ? 256 : offer ? 130 : 60, 7);
@@ -2801,7 +2854,7 @@ namespace n3ds
 						const uint32 price = ringbank::getUpgradePrice(upgrade);
 						const bool pressed = isPressed(Action::BUY);
 						if (ringbank::has(upgrade))
-							drawTextButton(INVITE_RECT, (upgrade == Upgrade::RADIO) ? "OPEN THE RADIO" : (upgrade == Upgrade::SAVINGS) ? "PAYS EVERY DAY" : "OPEN THE RADAR", RADAR_COLOR, pressed, upgrade != Upgrade::SAVINGS);
+							drawTextButton(INVITE_RECT, (upgrade == Upgrade::RADIO) ? std::string("OPEN THE RADIO") : (upgrade == Upgrade::SAVINGS) ? ("PAYS " + std::to_string(ringbank::get().getDailyPay()) + " RINGS A DAY") : "OPEN THE RADAR", RADAR_COLOR, pressed, upgrade != Upgrade::SAVINGS);
 						else if (ringbank::needsBadnikRadar(upgrade) && !ringbank::has(Upgrade::BADNIK_RADAR))
 							drawTextButton(INVITE_RECT, "NEEDS THE RADAR", GOLD_COLOR, pressed, false);
 						else if (balance < price)
@@ -3265,6 +3318,7 @@ namespace n3ds
 				uint64 mShown[_NUM_PARTS] = { 0 };		// What each part showed last
 				uint64 mNow = 0;
 				float mTime = 0.0f;
+				float mRefreshTime = -100.0f;
 				float mAnimationTime = -1.0f;
 
 				std::vector<Button> mButtons;

@@ -336,8 +336,10 @@ namespace n3ds
 				return mSaid;
 			if (mHasPrize)
 			{
+				if ((ringbank::get().getNumTaken() & 1) != 0)
+					return "No, my beautiful non-fungible rings! They've been stolen!";
 				static const char* const LINES[4] = { "You broke it! Again! Do you know what a capsule costs?", "My rings! My beautiful rings! And that was MINE!", "THIEF! That was for my birthday!", "Fine, take it. I'll just fill it up again. With YOUR rings!" };
-				return LINES[ringbank::get().getNumTaken() % 4];
+				return LINES[(ringbank::get().getNumTaken() / 2) % 4];
 			}
 			if (mKicks == 1)
 				return "OW! Hands off! And feet off, too!";

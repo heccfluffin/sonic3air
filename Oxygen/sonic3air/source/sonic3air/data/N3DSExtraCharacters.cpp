@@ -59,7 +59,8 @@ namespace n3ds
 			const size_t length = (size_t)getRuntime().getGlobalVariableValue<int64>("ECF_charList_length");
 			for (size_t k = 1; k <= length && k < MAX_CHARACTERS; ++k)
 			{
-				const std::string_view* text = LemonScriptRuntime::tryResolveStringHash(list[k]);
+				const lemon::FlyweightString* string = getRuntime().getInternalLemonRuntime().resolveStringByKey(list[k]);		// Not "tryResolveStringHash", that one only works while a script is running
+				const std::string_view* text = (nullptr == string) ? nullptr : &string->getStringRef();
 				if (nullptr == text || text->empty())
 					break;
 				ExtraCharacter character;

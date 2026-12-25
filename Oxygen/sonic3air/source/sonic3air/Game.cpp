@@ -594,7 +594,8 @@ void Game::onPostUpdateFrame()
 		const bool racing = n3ds::liverace::isInAct();
 		const bool challengeShadow = isChallengeModeActive() && !racing && !mChallengeShadowTouched && n3ds::features::isOn(n3ds::features::Feature::CHALLENGES) && n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
 		const bool ambushShadow = isChallengeModeActive() && !racing && (n3ds::ambush::isChasing() || n3ds::chaosmode::wantsShadow());		// He keeps coming after a touch
-		n3ds::shadow::onPostFrame(challengeShadow || ambushShadow, challengeShadow && deadly);
+		const bool fading = n3ds::eggrobos::isScreenFading();		// On the way to a special stage, nobody stays behind on the white screen
+		n3ds::shadow::onPostFrame((challengeShadow || ambushShadow) && !fading, challengeShadow && deadly);
 		n3ds::eggrobos::onPostFrame();
 		n3ds::chaosmode::onPostFrame();
 		n3ds::rushmode::onPostFrame();

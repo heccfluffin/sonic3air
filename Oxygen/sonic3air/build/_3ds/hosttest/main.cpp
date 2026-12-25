@@ -1964,7 +1964,7 @@ namespace
 		int prizes = 0;
 		while (bank.take(100000, prize))
 			++prizes;
-		check(prizes == 14 && !bank.isFull(100000), "a lot of rings at once: all the prizes, one after the other (" + std::to_string(prizes) + ")");
+		check(prizes == 17 && !bank.isFull(100000), "a lot of rings at once: all the prizes, one after the other (" + std::to_string(prizes) + ")");
 
 		// Friends
 		Bank shared;
@@ -2004,6 +2004,13 @@ namespace
 			check(one && idle.buyVault(1, 100000) && idle.buy(Upgrade::SAVINGS, 100000) && idle.getRingsPerMinute() == 3, "the bank makes a ring a minute, and more with a second vault and savings");
 		}
 		check(shop.buy(Upgrade::SAVINGS, 5000) && shop.payInterest(20261224) == INTEREST && shop.payInterest(20261224) == 0 && shop.payInterest(20261225) == INTEREST && shop.getInterest() == 2 * INTEREST && shop.getTotal(0) == 2 * INTEREST, "interest, once a day");
+		{
+			Bank owner;
+			owner.buyVault(1, 1000000);
+			for (int k = 0; k < 3; ++k)
+				owner.upgradeVault(1, 1000000);
+			check(owner.getDailyPay() == INTEREST + 50 + 30, "Robotnik pays more with more vaults and better ones");
+		}
 		shop.setStation(7);
 
 		// The Vault Defense and the lucky ring
@@ -2079,10 +2086,11 @@ namespace
 		take(prize);
 		take(prize);
 		take(prize);
-		check(n3ds::journal::get().mBonusBoxes == boxes + 1 && n3ds::journal::get().mVouchers == vouchers + 2 && hasPrank(n3ds::friends::PRANK_RAIN) && !hasPrank(n3ds::friends::PRANK_GOLD) && !take(prize), "a box, a prank and vouchers; the journal has them");
+		take(prize);
+		check(n3ds::journal::get().mBonusBoxes == boxes + 1 && n3ds::journal::get().mVouchers == vouchers + 2 && hasPrank(n3ds::friends::PRANK_RAIN) && hasPrank(n3ds::friends::PRANK_SPRINGS) && !hasPrank(n3ds::friends::PRANK_WEIGHT) && !hasPrank(n3ds::friends::PRANK_GOLD) && !take(prize), "a box, a prank and vouchers; the journal has them");
 		n3ds::filewriter::waitUntilDone();
 		copy.fromText(readFile("sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt"));
-		check(copy.getNumTaken() == 4 && copy.getFromFriends() == 20, "a prize gets saved right away");
+		check(copy.getNumTaken() == 5 && copy.getFromFriends() == 20, "a prize gets saved right away");
 		onFriend(9, 25);
 		for (int k = 0; k < 30 * 60; ++k)
 			n3ds::ringbank::update(1.0f / 60.0f);
@@ -2102,6 +2110,14 @@ namespace
 		mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
 		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt") << "ringbank 1\ntaken=3\nfriends=1234\n0000000000000009 500 1 1\n";
 		check(n3ds::ringbank::get().getNumTaken() == 3 && n3ds::ringbank::get().getFromFriends() == 1234 && n3ds::ringbank::hasPrank(n3ds::friends::PRANK_RAIN) && n3ds::ringbank::onFriend(9, 510) == 10, "the Ring Bank is still there after a restart");
+		using n3ds::ringbank::Prize;
+		n3ds::ringbank::Bank old;
+		old.fromText("ringbank 1\ntaken=5\n");
+		check(old.isTaken(Prize::Kind::THEME, 9) && old.isTaken(Prize::Kind::PRANK, n3ds::friends::PRANK_WEIGHT) && !old.isTaken(Prize::Kind::PRANK, n3ds::friends::PRANK_GOLD), "prizes from before there were more of them are kept");
+		old.fromText("ringbank 1\ntaken=8\n");
+		check(old.isTaken(Prize::Kind::THEME, 10) && old.getNumTaken() == 11, "all of them, too");
+		old.fromText(old.toText());
+		check(old.getNumTaken() == 11, "and that happens only once");
 	}
 
 	void goldVaults()
@@ -2640,7 +2656,28 @@ namespace
 		check(list.getFriends()[0].mNote.mMedalLevel == 7 && list.getFriends()[0].mNote.mTeamPartner == 55, "what a swap's beacon doesn't tell is kept");
 		check(list.onNote(makeFriend(1, Activity::MENU), 2000 + List::NEARBY_TIME * 2), "someone coming back is noticed again");
 		list.update(210000 + List::FORGET_TIME);
-		check(list.getFriends().size() == 1, "after an hour they're forgotten");
+		check(list.getFriends().size() == 1, "after a day they're forgotten");
+		{
+			// Quitting and coming back 20 minutes later
+			const uint64_t week = 7 * 24 * 60 * 60 * 1000ull;
+			List before, after;
+			before.onNote(makeFriend(1, Activity::PLAYING), week + 1000, true);
+			before.onNote(makeFriend(2, Activity::MENU), week + 61000, true);
+			const std::vector<uint8_t> saved = before.save(week + 121000, 5000000000ull);
+			after.load(saved, week + 3000, 5000000000ull + 20 * 60000);
+			after.update(week + 3000);
+			check(after.getFriends().size() == 2 && after.getFriends()[0].mNote.mActivity == Activity::PLAYING && !List::isNearby(after.getFriends()[0], week + 3000) && (week + 3000 - after.getFriends()[0].mLastSeen) / 60000 == 22 && (week + 3000 - after.getFriends()[1].mLastSeen) / 60000 == 21, "friends and what they did are still there after quitting, not as nearby");
+			check(after.onNote(makeFriend(1, Activity::MENU), week + 4000), "and get noticed when they show up again");
+			List late, broken;
+			late.load(saved, week + 3000, 5000000000ull + List::FORGET_TIME);
+			List winter, past;
+			winter.load(saved, week + 3000, 5000000000ull - 60 * 60000);
+			past.load(saved, week + 3000, 5000000000ull - 5 * 60 * 60000);
+			check(winter.getFriends().size() == 2 && winter.getFriends()[0].mLastSeen == week + 3000 && !List::isNearby(winter.getFriends()[0], week + 3000) && past.getFriends().empty(), "the clock was set back by an hour: they are still there, but not nearby");
+			for (size_t size = 0; size < saved.size(); ++size)
+				broken.load(std::vector<uint8_t>(saved.begin(), saved.begin() + size), week, 5000000000ull);
+			check(late.getFriends().empty() && broken.getFriends().size() == 1, "not a day later; a file that got cut off does no harm");
+		}
 		for (uint64_t id = 10; id < 40; ++id)
 			list.onNote(makeFriend(id, Activity::MENU), 5000000 + id);
 		check(list.getFriends().size() == List::MAX_FRIENDS && list.getFriends().back().mNote.mId == 39, "a crowd: the last 8 are kept");

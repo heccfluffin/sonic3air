@@ -71,6 +71,11 @@ namespace n3ds
 			PRANK_BANISH,		// Somewhere without a way out, for 2 minutes. This one and the next are only known since b131
 			PRANK_DISGUISE,		// A mustache, and glasses
 			PRANK_ALARM,		// For nothing at all
+			PRANK_VINES,		// Mushroom Hill's sticky vines, wherever they stand
+			PRANK_BOUNCE,		// Robotnik again, but bouncy
+			PRANK_SPRINGS,		// Out of the ground
+			PRANK_WEIGHT,		// 1000 tons
+			PRANK_SHRINK,		// Very small for a while
 			NUM_PRANKS
 		};
 
@@ -162,11 +167,14 @@ namespace n3ds
 			static const size_t MAX_FRIENDS = 8;
 			static const uint64_t NEARBY_TIME = 5 * 60 * 1000;			// Missing two check-ins is nothing special
 			static const uint64_t NEARBY_TIME_LIVE = 45 * 1000;			// If both are on the air all the time
-			static const uint64_t FORGET_TIME = 60 * 60 * 1000;
+			static const uint64_t FORGET_TIME = 24 * 60 * 60 * 1000;
+			static const uint64_t CLOCK_SLACK = 2 * 60 * 60 * 1000;		// The clock may have been set back a bit, e.g. for winter time
 
 		public:
 			bool onNote(const Note& note, uint64_t now, bool live = false);		// True for someone who wasn't nearby before; "live" if this console is
 			void update(uint64_t now);
+			std::vector<uint8_t> save(uint64_t now, uint64_t clock) const;		// For the next time the game runs. "clock" goes on while it doesn't
+			void load(const std::vector<uint8_t>& data, uint64_t now, uint64_t clock);		// Nobody of them counts as nearby
 			inline const std::vector<Friend>& getFriends() const  { return mFriends; }
 			static bool isNearby(const Friend& other, uint64_t now)  { return now < other.mLastSeen + other.mNearbyTime; }
 
@@ -285,6 +293,9 @@ namespace n3ds
 		bool isPageOpen();
 		void setGearOpen(bool open);		// The Sonic Gear on the bottom screen: on the air as well, unless the visibility is OFF
 		bool isBlocked();
+		void refresh();					// Off the air and on again right away, whatever went wrong before
+		bool isRefreshing();
+		void saveSeen();				// At exit: who was seen, with their last status
 
 		// The 3DS has either the Internet or local wireless: nothing goes on the air here while the game's sockets are open. So the main
 		// thread asks each frame if the wireless is wanted, closes the sockets then if nothing needs them, and tells how it is.

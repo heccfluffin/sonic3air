@@ -34,7 +34,8 @@ namespace n3ds
 		// the screen, with its middle there; it looks at something "lookX" pixels to its right, and its laser starts at the nozzle.
 		static const int RED_EYE_NOZZLE = 28;		// This far below its middle
 		bool prepareRedEye();
-		void drawRedEyeAt(int x, int y, int lookX, int age, bool angry, bool charging);
+		void drawRedEyeAt(int x, int y, int lookX, int age, bool angry, bool charging, bool flash = false);
+		bool isScreenFading();		// To white or black, by the palettes
 
 		// A sprite out of the ROM, from its art (compressed, or uncompressed and loaded a few patterns at a time) and its mappings;
 		// it needs a palette override to be drawn
