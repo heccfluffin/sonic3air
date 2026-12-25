@@ -24,6 +24,9 @@ namespace n3ds
 		const char* getDescription(uint8 prank);	// For the one who sends it
 
 		void add(uint8 prank, const std::string& from);		// Waits for a good moment in the next act
+		void update(bool inGame, bool inMainMenu);			// Not while a frame of the game is made
+		bool isAway();										// In a stage somebody sent the player to
+		bool isBanished();
 		void onControls(bool allowed);						// Before each new frame of the game
 		void onPostFrame();									// After it: draws
 		void render(Drawer& drawer, int width, int height, bool playing);		// Over the picture. After the Chaos Challenge's, which sets the same effects

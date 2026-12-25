@@ -231,6 +231,29 @@ bool Simulation::loadState(const std::wstring& filename, bool showError)
 	return true;
 }
 
+bool Simulation::saveStateToMemory(std::vector<uint8>& outState)
+{
+	outState.clear();
+	return SaveStateSerializer(*this, RenderParts::instance()).saveState(outState);
+}
+
+bool Simulation::loadStateFromMemory(const std::vector<uint8>& state)
+{
+	VideoOut::instance().reset();
+	EngineMain::instance().getAudioOut().reset();
+	if (!SaveStateSerializer(*this, RenderParts::instance()).loadState(state))
+		return false;
+
+	mCodeExec.reinitRuntime(nullptr, CodeExec::CallStackInitPolicy::USE_EXISTING);
+	mFrameNumber = 0;
+	mCurrentTargetFrame = 0.0;
+	mLastCorrectionFrame = 0;
+	mStepsLimit = -1;
+	mBreakConditions.clearAll();
+	mGameRecorder.clear();
+	return true;
+}
+
 void Simulation::saveState(const std::wstring& filename)
 {
 	SaveStateSerializer serializer(*this, RenderParts::instance());

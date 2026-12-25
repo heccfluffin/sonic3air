@@ -68,6 +68,9 @@ namespace n3ds
 			PRANK_RAIN,			// A little cloud that follows them. This one and the next are prizes of the Ring Bank
 			PRANK_GOLD,			// Rings that aren't real
 			PRANK_WARP,			// Off to a special or bonus stage
+			PRANK_BANISH,		// Somewhere without a way out, for 2 minutes. This one and the next are only known since b131
+			PRANK_DISGUISE,		// A mustache, and glasses
+			PRANK_ALARM,		// For nothing at all
 			NUM_PRANKS
 		};
 
@@ -98,6 +101,7 @@ namespace n3ds
 			bool mHasMods = false;			// Their stage or character may be a different one
 			bool mCanRace = false;			// Builds before b120 can't, and don't know pranks
 			bool mTakesPranks = false;		// A setting
+			bool mKnowsMorePranks = false;	// Builds before b131 don't: PRANK_BANISH and what comes after it
 			bool mTakesWarps = false;		// Builds before b124 don't know that prank
 			bool mHasBank = false;			// Builds before b121 don't have the Ring Bank and its pranks
 			uint32_t mRings = 0;			// All they ever collected, for the Ring Bank
@@ -173,7 +177,9 @@ namespace n3ds
 			static const uint64_t GIFT_TIME = 5 * 60 * 1000;
 			static const uint64_t EMOTE_PAUSE = 1500;
 			static const uint64_t GIFT_PAUSE = 3 * 60 * 1000;		// For each friend
-			static const uint64_t PRANK_PAUSE = 2 * 60 * 1000;		// Also for each, and not the same as for gifts
+			static const uint64_t PRANK_PAUSE = 60 * 1000;			// Also for each, and not the same as for gifts
+			static const uint64_t BIG_PRANK_PAUSE = 3 * 60 * 1000;	// After a trip or a banishment
+			static const uint64_t BANISH_PAUSE = 10 * 60 * 1000;	// Until the next banishment. Anything else is fine sooner
 			static const uint64_t RAID_PAUSE = 5 * 60 * 1000;
 			static const size_t MAX_WAITING = 6;					// Of those that came in
 
@@ -193,7 +199,7 @@ namespace n3ds
 
 		public:
 			bool send(Message::Kind kind, uint8_t value, uint64_t to, uint32_t number, uint64_t now);	// False if it's too early for another one
-			uint64_t getWait(Message::Kind kind, uint64_t to, uint64_t now) const;		// Until the next gift or prank for this friend
+			uint64_t getWait(Message::Kind kind, uint64_t to, uint64_t now, uint8_t value = 0) const;		// Until the next gift or this prank for this friend
 			void onNote(uint64_t myId, const Note& note, uint64_t now);
 			void update(uint64_t now);
 			void addTo(Note& mine) const;
@@ -211,12 +217,13 @@ namespace n3ds
 			struct LastSent
 			{
 				Message::Kind mKind = Message::Kind::NONE;
+				uint8_t mValue = 0;
 				uint64_t mTo = 0;
 				uint64_t mTime = 0;
 			};
 
 		private:
-			static uint64_t getPause(Message::Kind kind);
+			static uint64_t getPause(Message::Kind kind, uint8_t sent, uint8_t next);
 
 			std::vector<Outgoing> mOutbox;
 			std::vector<LastSent> mLastSent;
@@ -243,7 +250,7 @@ namespace n3ds
 		bool sendRaid(uint8_t squad, uint64_t to);
 		bool sendRaidResult(uint8_t result, uint64_t to);		// False if there's no room right now
 		uint64_t getGiftWait(uint64_t to);
-		uint64_t getPrankWait(uint64_t to);
+		uint64_t getPrankWait(uint64_t to, uint8_t prank = 0);
 		uint64_t getRaidWait(uint64_t to);
 		bool takeReceived(Mailbox::Received& outReceived);
 		bool takeDelivery(Mailbox::Delivery& outDelivery);

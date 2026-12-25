@@ -35,6 +35,8 @@ namespace n3ds
 			WIN,
 			LOSE,
 			SQUEAK,			// Of a prank's shoes
+			SQUEAK_STEP,
+			AIM,			// A prank's ring gets ready to dash
 			PRANK,			// Boing!
 			KICK,			// Against the Ring Bank
 			PING,			// The Badnik Radar's beam

@@ -556,7 +556,7 @@ void GameApp::openTitleScreen()
 }
 
 #if defined(PLATFORM_3DS)
-void GameApp::startRace(uint16 zoneAndAct, uint8 characters)
+void GameApp::leaveMenus()
 {
 	// From wherever the player is right now: any menu, or in a game
 	if (mPauseMenu->getParent() == mGameView)
@@ -569,12 +569,25 @@ void GameApp::startRace(uint16 zoneAndAct, uint8 characters)
 	AudioOut::instance().stopSoundContext(AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_MUSIC);
 	AudioOut::instance().stopSoundContext(AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
 	n3ds::friends::setPageOpen(false);
+}
 
+void GameApp::startRace(uint16 zoneAndAct, uint8 characters)
+{
+	leaveMenus();
 	Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, zoneAndAct, characters);
 	Application::instance().getSimulation().setSimulationFrequencyOverride(60.0f);		// The same for both
 	onStartGame();
 	if (mMenuBackground->getParent() != mGameView)
 		mRemoveChild = nullptr;		// From the title screen or a game: or else, it would remove the next menu as soon as that opens
+}
+
+void GameApp::startSurpriseTrip()
+{
+	leaveMenus();
+	Game::instance().startIntoBlueSphere();
+	onStartGame();
+	if (mMenuBackground->getParent() != mGameView)
+		mRemoveChild = nullptr;
 }
 #endif
 
@@ -832,6 +845,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 	if (!n3ds::benchmark::isBenchmarkRun())
 	{
 		n3ds::gear::update(timeElapsed);
+		n3ds::pranks::update(mCurrentState == State::INGAME || mCurrentState == State::INGAME_OPTIONS, mCurrentState == State::MAIN_MENU && !mMenuBackground->isModsMenuOpen());
 		n3ds::liverace::update(timeElapsed);
 		n3ds::passersby::update(timeElapsed);
 		n3ds::ringbank::update(timeElapsed);
@@ -938,7 +952,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 	const uint8 gameMode = emulatorInterface.readMemory8(0xfffff600);
 	const Game::Mode mode = Game::instance().getMode();
 	const bool saveStatesAllowed = n3ds::features::isOn(n3ds::features::Feature::SAVE_BUTTONS) && (mCurrentState == State::INGAME) && (nullptr == mPauseMenu->getParent()) && simulation.isRunning()
-								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0 && !n3ds::chaosmode::isRunning() && !n3ds::rushmode::isRunning() && !n3ds::liverace::isInAct()
+								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0 && !n3ds::chaosmode::isRunning() && !n3ds::rushmode::isRunning() && !n3ds::liverace::isInAct() && !n3ds::pranks::isAway()
 								&& (mode == Game::Mode::NORMAL_GAME || mode == Game::Mode::ACT_SELECT || mode == Game::Mode::UNDEFINED);	// Undefined after loading a state
 
 	const n3ds::bottomscreen::Request request = n3ds::bottomscreen::update(saveStatesAllowed, slot, cachedHasState);

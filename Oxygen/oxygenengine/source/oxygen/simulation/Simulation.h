@@ -51,6 +51,8 @@ public:
 	void reloadLastState();
 	bool loadState(const std::wstring& filename, bool showError = true);
 	void saveState(const std::wstring& filename);
+	bool saveStateToMemory(std::vector<uint8>& outState);
+	bool loadStateFromMemory(const std::vector<uint8>& state);		// Not between "saveStateToMemory" and the end of a frame
 
 	bool triggerFullScriptsReload();
 

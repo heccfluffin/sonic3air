@@ -1217,6 +1217,20 @@ namespace n3ds
 				return act.mLayout.size() <= 0x1000;
 			}
 
+			void finishAct(Act& act, const Builder& builder)
+			{
+				act.mColumns = (int)builder.mColumns.size();
+				act.mBlocks.resize((size_t)(act.mColumns * BLOCKS * NUM_ROWS * BLOCKS));
+				for (int column = 0; column < act.mColumns; ++column)
+				{
+					for (int y = 0; y < NUM_ROWS * BLOCKS; ++y)
+					{
+						for (int x = 0; x < BLOCKS; ++x)
+							act.mBlocks[(size_t)(y * act.mColumns * BLOCKS + column * BLOCKS + x)] = builder.mColumns[(size_t)column][(size_t)(x + y * BLOCKS)];
+					}
+				}
+			}
+
 			Act tryBuild(const Theme& theme, uint32_t seed, const Zone& zone)
 			{
 				Act act;
@@ -1259,16 +1273,7 @@ namespace n3ds
 				act.mGateY = builder.ground(act.mGateX);
 				builder.addObject(act.mGateX, act.mGateY - 24, STAR_POST, (uint8_t)(starPosts + 2));
 
-				act.mColumns = (int)builder.mColumns.size();
-				act.mBlocks.resize((size_t)(act.mColumns * BLOCKS * NUM_ROWS * BLOCKS));
-				for (int column = 0; column < act.mColumns; ++column)
-				{
-					for (int y = 0; y < NUM_ROWS * BLOCKS; ++y)
-					{
-						for (int x = 0; x < BLOCKS; ++x)
-							act.mBlocks[(size_t)(y * act.mColumns * BLOCKS + column * BLOCKS + x)] = builder.mColumns[(size_t)column][(size_t)(x + y * BLOCKS)];
-					}
-				}
+				finishAct(act, builder);
 
 				// None of the rings inside of something
 				const auto isInGround = [&](const Ring& ring)
@@ -1300,6 +1305,73 @@ namespace n3ds
 		std::string makeName(int theme, uint32_t seed)
 		{
 			return getName(getThemes()[(size_t)std::max(0, std::min(theme, getNumThemes() - 1))], seed);
+		}
+
+		Act buildPrison(Prison prison, int themeIndex, uint32_t seed, const uint8_t* rom, size_t romSize)
+		{
+			const Theme& theme = getThemes()[(size_t)std::max(0, std::min(themeIndex, getNumThemes() - 1))];
+			Zone zone(rom, romSize);
+			if (!zone.load(theme))
+				return Act();
+			for (uint32_t tries = 0; tries < 20; ++tries)
+			{
+				Act act;
+				act.mSeed = seed;
+				act.mZone = theme.mZone;
+				act.mAct = theme.mAct;
+				act.mBottom = std::min((theme.mLowestRow + 2) * PIECE, NUM_ROWS * PIECE);
+				Builder builder(act, theme, zone, seed + tries * 0x9e3779b9u);
+				const Flat& first = builder.mRandom.pick(theme.mFlats);
+				if (prison == Prison::HALLWAY)
+				{
+					const int PERIOD = 16;		// In pieces: 2048 pixels are a multiple of the size of what's on screen, so moving by that doesn't show
+					builder.mY = (theme.mHighestRow + theme.mLowestRow) / 2 * PIECE + first.mHeight;
+					builder.flat(PERIOD, true);
+					if ((int)builder.mColumns.size() != PERIOD || !act.mObjects.empty())
+						continue;
+					for (int k = 0; k < PERIOD * 3; ++k)
+					{
+						builder.mColumns.push_back(builder.mColumns[(size_t)k]);
+						for (int x = 0; x < PIECE; ++x)
+							act.mGround.push_back(act.mGround[(size_t)(k * PIECE + x)]);
+					}
+					act.mLoopWidth = PERIOD * PIECE;
+					act.mLoopFrom = act.mLoopWidth;
+					act.mStartX = act.mLoopWidth + 400;
+					act.mName = "NOWHERE";
+				}
+				else
+				{
+					// Two walls that are too high, and springs for all the fun there is
+					builder.mY = theme.mHighestRow * PIECE + first.mHeight;
+					builder.flat(6, true);
+					if (!builder.dropDown(330))
+						continue;
+					const int from = builder.getX();
+					builder.flat(3, true);
+					const int low = builder.mY;
+					const size_t numObjects = act.mObjects.size();
+					if (!builder.goUp(330) || low - builder.mY < 256)
+						continue;
+					const int to = builder.getX() - PIECE;
+					builder.flat(6, true);
+					if (numObjects > 0 && !act.mObjects.empty())
+						continue;
+					act.mObjects.clear();
+					for (int x = from + 48; x < to - 40; x += 96)
+						builder.addObject(x, builder.ground(x) - 8, SPRING, YELLOW_UP);
+					act.mLoopFrom = from;
+					act.mLoopWidth = to - from;
+					act.mStartX = from + 96;
+					act.mName = "TIME-OUT";
+				}
+				act.mStartY = builder.ground(act.mStartX);
+				act.mGateX = 0x7fff;		// There's none
+				finishAct(act, builder);
+				if (makeLayout(act, zone))
+					return act;
+			}
+			return Act();
 		}
 
 		bool isPlayable(const Act& act, std::string* outProblem)

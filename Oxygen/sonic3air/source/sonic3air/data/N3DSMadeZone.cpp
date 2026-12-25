@@ -27,6 +27,7 @@ namespace n3ds
 		{
 			madeact::Act gAct;
 			int gFrames = 0;
+			int gGateX = 0;
 			int gGateFrames = 0;		// Since the character went through
 
 			EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
@@ -55,15 +56,8 @@ namespace n3ds
 			}
 		}
 
-		bool install(int theme, uint32 seed)
+		void setUp()
 		{
-			remove();
-			gAct = madeact::build(theme, seed, emu().getRom(), emu().getRomSize());
-			if (!gAct.isValid())
-			{
-				RMX_LOG_INFO("Act Machine: couldn't build an act");
-				return false;
-			}
 			std::vector<uint8> objects;
 			for (const madeact::Object& object : gAct.mObjects)
 			{
@@ -91,9 +85,65 @@ namespace n3ds
 			rawDataCollection.setOverride(rmx::getMurmur2_64(prefix + "_rings"), rings);
 			gFrames = 0;
 			gGateFrames = 0;
-			RMX_LOG_INFO("Act Machine: \"" << gAct.mName << "\" from " << seed << " for " << prefix << ", " << gAct.mColumns << " columns, " << gAct.mRooms.size() << " rooms, "
+			gGateX = gAct.mGateX;
+			RMX_LOG_INFO("Act Machine: \"" << gAct.mName << "\" from " << gAct.mSeed << " for " << prefix << ", " << gAct.mColumns << " columns, " << gAct.mRooms.size() << " rooms, "
 						 << gAct.mPieceNumbers.size() << " new pieces, " << gAct.mObjects.size() << " objects, " << gAct.mRings.size() << " rings, gate at " << gAct.mGateX);
+		}
+
+		bool install(int theme, uint32 seed)
+		{
+			remove();
+			gAct = madeact::build(theme, seed, emu().getRom(), emu().getRomSize());
+			if (!gAct.isValid())
+			{
+				RMX_LOG_INFO("Act Machine: couldn't build an act");
+				return false;
+			}
+			setUp();
 			return true;
+		}
+
+		bool installPrison(int prison, uint32 seed)
+		{
+			remove();
+			for (uint32 k = 0; k < 8 && !gAct.isValid(); ++k)
+				gAct = madeact::buildPrison((madeact::Prison)prison, (int)((seed + k) % (uint32)madeact::getNumThemes()), seed, emu().getRom(), emu().getRomSize());
+			if (!gAct.isValid())
+				return false;
+			setUp();
+			return true;
+		}
+
+		bool holdInPrison()
+		{
+			if (gAct.mLoopWidth == 0)
+				return false;
+			const int x = emu().readMemory16(0xffffb010);
+			int move = 0;
+			if (x < gAct.mLoopFrom)
+				move = gAct.mLoopWidth;
+			else if (x >= gAct.mLoopFrom + gAct.mLoopWidth)
+				move = -gAct.mLoopWidth;
+			if (move == 0)
+				return false;
+			if (gAct.mLoopWidth < 2048)
+			{
+				// Out of the cell? Back into it, from above
+				emu().writeMemory16(0xffffb010, (uint16)(gAct.mLoopFrom + gAct.mLoopWidth / 2));
+				emu().writeMemory16(0xffffb018, 0);
+				return true;
+			}
+			for (uint32 character : { 0xffffb000u, 0xffffb04au })
+				emu().writeMemory16(character + 0x10, (uint16)(emu().readMemory16(character + 0x10) + move));
+			emu().writeMemory16(0xffffee80, (uint16)(emu().readMemory16(0xffffee80) + move));
+			emu().writeMemory16(0xffffee78, (uint16)(emu().readMemory16(0xffffee78) + move));
+			return true;
+		}
+
+		void moveGate(int x)
+		{
+			gGateX = x;
+			gAct.mGateY = (x >= 0 && x < (int)gAct.mGround.size()) ? gAct.mGround[(size_t)x] : gAct.mStartY;
 		}
 
 		void remove()
@@ -170,7 +220,7 @@ namespace n3ds
 				return;
 			const int cameraX = emu().readMemory16(0xffffee80);
 			const int cameraY = (int16)emu().readMemory16(0xffffee84);
-			const int x = gAct.mGateX - cameraX;
+			const int x = gGateX - cameraX;
 			const int y = gAct.mGateY - 40 - cameraY;
 			if (x < -160 || x > VideoOut::instance().getScreenWidth() + 160 || y < -120 || y > 340)
 				return;

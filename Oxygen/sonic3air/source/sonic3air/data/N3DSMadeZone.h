@@ -19,6 +19,9 @@ namespace n3ds
 	namespace madezone
 	{
 		bool install(int theme, uint32 seed);	// Before the act gets loaded. False if it can't be built (not the right ROM)
+		bool installPrison(int prison, uint32 seed);		// See "madeact::Prison"; in any zone
+		bool holdInPrison();							// Before each frame, after "update". True if the character had to be moved
+		void moveGate(int x);							// The way out, always a bit further
 		void remove();
 		bool isInstalled();
 		uint16 getZoneAct();

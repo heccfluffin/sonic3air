@@ -39,6 +39,7 @@ public:
 	void openMainMenu();
 #if defined(PLATFORM_3DS)
 	void startRace(uint16 zoneAndAct, uint8 characters);
+	void startSurpriseTrip();		// Out of the main menu, into a Blue Sphere stage
 #endif
 	void openOptionsMenuInGame();
 	void onFadedOutOptions();
@@ -65,6 +66,7 @@ private:
 	void gotoPhase(int phaseNumber);
 #if defined(PLATFORM_3DS)
 	void updateBottomScreen(float timeElapsed);
+	void leaveMenus();
 	void updateFriends();
 	bool updateWebLink(float timeElapsed);
 	void renderWebLink(Drawer& drawer);

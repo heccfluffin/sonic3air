@@ -660,7 +660,8 @@ void Game::onUpdateControls()
 		bool deadly = false;
 		const bool racing = n3ds::liverace::isInAct();		// Just the two of them then
 		const bool rushing = n3ds::rushmode::isRunning();
-		const bool allowedHere = ((zoneAct >> 8) <= 0x0b) && !racing && !rushing && !n3ds::chaosmode::isRunning() && !n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
+		const bool banished = n3ds::pranks::isBanished();		// Nobody else gets in there
+		const bool allowedHere = ((zoneAct >> 8) <= 0x0b) && !racing && !rushing && !banished && !n3ds::chaosmode::isRunning() && !n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
 		n3ds::ambush::onControls(isChallengeModeActive(), levelRunning, zoneAct, allowedHere);
 
 		// The Chaos Challenge: only as long as the game is in the mode it was started in (a loaded save state, for one, isn't)
@@ -669,11 +670,11 @@ void Game::onUpdateControls()
 
 		// Gifts and pranks from friends nearby: not in Time Attack, a race or a Chaos Challenge, that would be too easy (or not)
 		const bool visitorsAllowed = isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !n3ds::chaosmode::isRunning() && !racing && !rushing;
-		n3ds::giftdrop::onControls(visitorsAllowed);
+		n3ds::giftdrop::onControls(visitorsAllowed && !banished);
 		n3ds::pranks::onControls(visitorsAllowed);
 
 		// Egg Robo patrols, in the zones up to the Death Egg
-		n3ds::eggrobos::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !rushing);
+		n3ds::eggrobos::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !rushing && !banished);
 	}
 
 	// The shadow's touch happens here, between frames
@@ -1274,7 +1275,7 @@ void Game::updateStartingShield()
 void Game::updateBonusGift()
 {
 	const int gift = n3ds::journal::get().mBonusReady;
-	if (gift == n3ds::journal::BONUS_NONE || n3ds::rushmode::isRunning() || !n3ds::features::isOn(n3ds::features::Feature::EXTRAS))		// It waits
+	if (gift == n3ds::journal::BONUS_NONE || n3ds::rushmode::isRunning() || n3ds::pranks::isBanished() || !n3ds::features::isOn(n3ds::features::Feature::EXTRAS))		// It waits
 		return;
 
 	// Only in a normal game or Act Select, and after the starting shield (so a shield gift on top of it turns into rings)
@@ -1341,7 +1342,7 @@ void Game::updateLevelTracking()
 		if (rings > mLastRings && rings - mLastRings <= 10 && !rushing)
 			n3ds::journal::addRings(rings - mLastRings);
 		mLastRings = rings;
-		if (rushing)
+		if (rushing || n3ds::pranks::isBanished())		// What happens in there doesn't count
 			return;
 	}
 	{

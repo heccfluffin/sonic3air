@@ -316,7 +316,7 @@ namespace n3ds
 					mPressed = Button();
 					mStatusTime = 0.0f;
 					mView = View::HOME;
-					mPrankRow = false;
+					mPrankRow = 0;
 					mEverything = true;
 					mTheme = clamp(friends::getGearTheme(), 0, NUM_THEMES - 1);
 					if (!ringbank::hasTheme(mTheme))
@@ -346,6 +346,27 @@ namespace n3ds
 				{
 					const Friend* other = findFriend(id);
 					return (nullptr != other) ? other->mNote.mName : std::string("Your friend");
+				}
+
+				// Whether it can go off right away
+				std::string getPrankNews(uint64 id, uint8 prank, const std::string& name) const
+				{
+					const Friend* other = findFriend(id);
+					if (nullptr == other)
+						return "It got to " + name + ". Listen closely...";
+					switch (other->mNote.mActivity)
+					{
+						case Activity::PLAYING:
+							return "It got to " + name + ". Listen closely...";
+						case Activity::MENU:
+						case Activity::FRIENDS_PAGE:
+							if (prank == friends::PRANK_WARP && other->mNote.mKnowsMorePranks)
+								return "It got to " + name + ", right in the menu. Hehe...";
+							break;
+						default:
+							break;
+					}
+					return name + " has it! It goes off once they're in a level.";
 				}
 
 				void updateFriends(float timeElapsed)
@@ -630,7 +651,11 @@ namespace n3ds
 				static Recti getPowerRect(int index)		{ return Recti(76 + index * 56, 204, 54, 30); }
 				static Recti getRowRect(int row)			{ return Recti(LIST_RECT.x + 3, LIST_RECT.y + 1 + row * 29, LIST_RECT.width - 6, 29); }
 				static Recti getEmoteRect(int emote)		{ return Recti(6 + emote * 38, 170, 36, 28); }
-				static Recti getPrankRect(int prank)		{ return Recti(6 + prank * 76 / 3, 170, 24, 28); }
+				static const int PRANKS_PER_ROW = 6;
+				static const int NUM_PRANK_ROWS = ((int)friends::NUM_PRANKS + PRANKS_PER_ROW - 1) / PRANKS_PER_ROW;
+				inline int getFirstOfRow() const			{ return (mPrankRow > 0) ? ((mPrankRow - 1) * PRANKS_PER_ROW) : 0; }
+				inline int getEndOfRow() const				{ return (mPrankRow > 0) ? std::min(mPrankRow * PRANKS_PER_ROW, (int)friends::NUM_PRANKS) : (int)friends::NUM_EMOTES; }
+				static Recti getPrankRect(int prank)		{ return getEmoteRect(prank % PRANKS_PER_ROW); }
 				static Recti getGiftRect(int gift)			{ return Recti(6 + gift * 76, 202, 74, 32); }
 				static Recti getCharacterRect(int index, int y)		{ return Recti(6 + index * 104, y, 100, 36); }
 				static Recti getRivalRect(int index)		{ return Recti(6 + index * 104, 124, 100, 44); }
@@ -676,7 +701,7 @@ namespace n3ds
 								addButton(Action::NEXT_PAGE, 0, Recti(PAGE_RECT.x - 8, PAGE_RECT.y - 4, PAGE_RECT.width + 12, PAGE_RECT.height + 8));
 							for (int k = 0; k < MAX_ROWS && mPage * MAX_ROWS + k < (int)mFriends.size(); ++k)
 								addButton(Action::ROW, k, getRowRect(k));
-							for (int k = 0; k < (mPrankRow ? (int)friends::NUM_PRANKS : (int)friends::NUM_EMOTES); ++k)
+							for (int k = getFirstOfRow(); k < getEndOfRow(); ++k)
 								addButton(mPrankRow ? Action::PRANK : Action::EMOTE, k, mPrankRow ? getPrankRect(k) : getEmoteRect(k));
 							for (int k = 0; k < friends::NUM_GIFTS; ++k)
 								addButton(Action::GIFT, k, getGiftRect(k));
@@ -882,7 +907,7 @@ namespace n3ds
 					mView = view;
 					mEverything = true;
 					mStatusTime = 0.0f;
-					mPrankRow = false;
+					mPrankRow = 0;
 					mArmed = -1;
 					mDefense.stop();
 					mBank.release();
@@ -1066,10 +1091,10 @@ namespace n3ds
 						}
 
 						case Action::PRANKS:
-							mPrankRow = !mPrankRow;
+							mPrankRow = (mPrankRow + 1) % (NUM_PRANK_ROWS + 1);
 							gearsounds::play(Sound::TAP);
-							if (mPrankRow)
-								setStatus("Pick a prank! They're harmless, promise.", rgb(0xffe060));
+							if (mPrankRow > 0)
+								setStatus((mPrankRow == 1) ? "Pick a prank! Tap PRANK again for more." : "And these. Harmless! Well, mostly.", rgb(0xffe060));
 							else
 								mStatusTime = 0.0f;
 							break;
@@ -1098,15 +1123,15 @@ namespace n3ds
 								refuse(other->mNote.mName + (other->mNote.mCanRace ? " doesn't want any pranks." : " needs a newer build for pranks."));
 								break;
 							}
-							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps)))
+							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks)))
 							{
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
 							}
-							const uint64 wait = friends::getPrankWait(target);
+							const uint64 wait = friends::getPrankWait(target, (uint8)index);
 							if (wait > 0 || !friends::sendPrank((uint8)index, target))
 							{
-								refuse((wait > 0) ? String(0, "Let them calm down first. Next prank in %d:%02d.", (int)(wait / 60000), (int)(wait / 1000 % 60)).toStdString() : std::string("Too much is on its way already."));
+								refuse((wait > 0) ? String(0, (index == friends::PRANK_BANISH) ? "The hole needs a break. Next banishment in %d:%02d." : "Let them calm down first. Next prank in %d:%02d.", (int)(wait / 60000), (int)(wait / 1000 % 60)).toStdString() : std::string("Too much is on its way already."));
 								break;
 							}
 							gearsounds::play(Sound::SEND);
@@ -1974,9 +1999,9 @@ namespace n3ds
 				void drawEmotes()
 				{
 					const Recti all(6, 170, 226, 28);
-					if (!begin(EMOTES, all, getPressedHash(Action::EMOTE, Action::PRANK) + (mPrankRow ? 7 : 0) + (uint64)(mArmed + 1) * 11 + (uint64)emotes::getFace(mCharacters) * 1009))
+					if (!begin(EMOTES, all, getPressedHash(Action::EMOTE, Action::PRANK) + (uint64)mPrankRow * 7 + (uint64)(mArmed + 1) * 31 + (uint64)emotes::getFace(mCharacters) * 1009))
 						return;
-					for (int k = 0; k < (mPrankRow ? (int)friends::NUM_PRANKS : (int)friends::NUM_EMOTES); ++k)
+					for (int k = getFirstOfRow(); k < getEndOfRow(); ++k)
 					{
 						const Recti rect = mPrankRow ? getPrankRect(k) : getEmoteRect(k);
 						const bool pressed = isPressed(mPrankRow ? Action::PRANK : Action::EMOTE, k);
@@ -1984,7 +2009,7 @@ namespace n3ds
 						{
 							const bool locked = !ringbank::hasPrank(k);
 							mDraw.drawPanel(rect, (mArmed == k) ? rgb(0xffd020) : locked ? rgb(0x707890) : rgb(0xf04838), pressed ? 256 : (mArmed == k) ? 150 : locked ? 20 : 50, 5);
-							mDraw.drawIcon(locked ? Icon::LOCK : (Icon)((int)Icon::PRANK_BOX + k), rect.x + 4, rect.y + (pressed ? 7 : 6), locked ? 190 : 256);
+							mDraw.drawIcon(locked ? Icon::LOCK : (Icon)((int)Icon::PRANK_BOX + k), rect.x + 10, rect.y + (pressed ? 7 : 6), locked ? 190 : 256);
 						}
 						else
 						{
@@ -1998,7 +2023,7 @@ namespace n3ds
 				{
 					const uint64 giftWait = (target != 0) ? friends::getGiftWait(target) : 0;
 					const uint64 prankWait = (target != 0) ? friends::getPrankWait(target) : 0;
-					if (!begin(GIFTS, Recti(6, 202, 228, 32), getPressedHash(Action::GIFT, Action::PRANKS) + (target == 0 ? 10 : 0) + ((giftWait + 999) / 1000) * 100 + ((prankWait + 999) / 1000) * 100000 + (mPrankRow ? 7 : 0)))
+					if (!begin(GIFTS, Recti(6, 202, 228, 32), getPressedHash(Action::GIFT, Action::PRANKS) + (target == 0 ? 10 : 0) + ((giftWait + 999) / 1000) * 100 + ((prankWait + 999) / 1000) * 100000 + (uint64)mPrankRow * 7))
 						return;
 					static const char* const NAMES[3] = { "RINGS", "SHIELD", "PRANK" };
 					static const Icon ICONS[3] = { Icon::RINGS, Icon::SHIELD, Icon::PRANK };
@@ -2008,7 +2033,7 @@ namespace n3ds
 						const Recti rect = getGiftRect(k);
 						const bool pressed = (k == 2) ? isPressed(Action::PRANKS) : isPressed(Action::GIFT, k);
 						const uint64 wait = (k == 2) ? prankWait : giftWait;
-						const uint64 pause = (k == 2) ? Mailbox::PRANK_PAUSE : Mailbox::GIFT_PAUSE;
+						const uint64 pause = (k == 2) ? std::max<uint64>(Mailbox::PRANK_PAUSE, (prankWait > Mailbox::PRANK_PAUSE) ? Mailbox::BIG_PRANK_PAUSE : 0) : Mailbox::GIFT_PAUSE;
 						const bool ready = (target != 0 && wait == 0);
 						mDraw.drawPanel(rect, ready ? neons[k] : mix(neons[k], rgb(0x505868), 180), (pressed || (k == 2 && mPrankRow)) ? 230 : ready ? 90 : 30, 7);
 						mDraw.drawIcon(ICONS[k], rect.x + 8, rect.y + (wait > 0 ? 6 : 8), ready ? 256 : 130);
@@ -3167,7 +3192,7 @@ namespace n3ds
 				float mFriendsTime = 0.0f;
 				uint64 mSelected = 0;			// 0 for everyone
 				int mPage = 0;
-				bool mPrankRow = false;
+				int mPrankRow = 0;			// None (the faces are there), or 1 and up
 
 				friends::Race mRace;
 				RaceStep mLastStep = RaceStep::SETUP;
@@ -3536,7 +3561,7 @@ namespace n3ds
 				if (delivery.mArrived)
 				{
 					passersby::onEvent(delivery.mBy, prank ? passersby::Event::PRANK_SENT : passersby::Event::GIFT_SENT);
-					gPage.setStatus(prank ? ("It got to " + name + ". Listen closely...") : (name + " got your gift!"), rgb(0x80ffa0));
+					gPage.setStatus(prank ? gPage.getPrankNews(delivery.mBy, delivery.mMessage.mValue, name) : (name + " got your gift!"), rgb(0x80ffa0));
 					gearsounds::play(Sound::ARRIVED);
 				}
 				else

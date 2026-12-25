@@ -85,7 +85,7 @@ namespace n3ds
 			memcpy(&data[24], note.mName.data(), std::min<size_t>(note.mName.size(), 31));
 			put(&data[56], note.mTeamPartner, 8);
 			put(&data[64], note.mRhythm, 4);
-			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0) | (note.mCanRace ? 4 : 0) | (note.mTakesPranks ? 8 : 0) | (note.mTakesWarps ? 16 : 0) | (note.mTakesRaids ? 32 : 0);
+			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0) | (note.mCanRace ? 4 : 0) | (note.mTakesPranks ? 8 : 0) | (note.mTakesWarps ? 16 : 0) | (note.mTakesRaids ? 32 : 0) | (note.mKnowsMorePranks ? 64 : 0);
 			for (size_t k = 0; k < std::min(note.mMessages.size(), MAX_MESSAGES); ++k)
 			{
 				const Message& message = note.mMessages[k];
@@ -174,6 +174,7 @@ namespace n3ds
 					note.mCanRace = true;
 					note.mTakesPranks = (data[72] & 8) != 0;
 					note.mTakesWarps = (data[72] & 16) != 0;
+					note.mKnowsMorePranks = (data[72] & 64) != 0;
 					if (data[148] < (uint8_t)racetalk::Sign::Phase::HOST)
 					{
 						note.mRace.mPhase = (racetalk::Sign::Phase)data[148];
@@ -256,6 +257,7 @@ namespace n3ds
 					other.mNote.mCanRace = before.mCanRace;
 					other.mNote.mTakesPranks = before.mTakesPranks;
 					other.mNote.mTakesWarps = before.mTakesWarps;
+					other.mNote.mKnowsMorePranks = before.mKnowsMorePranks;
 					other.mNote.mTakesRaids = before.mTakesRaids;
 					other.mNote.mDailyScore = before.mDailyScore;
 					other.mNote.mDailyDate = before.mDailyDate;
@@ -311,28 +313,33 @@ namespace n3ds
 				return true;
 			}
 			const size_t numForOne = (size_t)std::count_if(mOutbox.begin(), mOutbox.end(), [](const Outgoing& other) { return other.mMessage.mKind != Message::Kind::EMOTE; });
-			if (kind == Message::Kind::NONE || to == 0 || numForOne >= MAX_MESSAGES - 1 || getWait(kind, to, now) > 0)
+			if (kind == Message::Kind::NONE || to == 0 || numForOne >= MAX_MESSAGES - 1 || getWait(kind, to, now, value) > 0)
 				return false;
 			mOutbox.push_back(outgoing);
-			if (getPause(kind) > 0)
-				mLastSent.push_back(LastSent { kind, to, now });
+			if (getPause(kind, value, value) > 0)
+				mLastSent.push_back(LastSent { kind, value, to, now });
 			return true;
 		}
 
-		uint64_t Mailbox::getPause(Message::Kind kind)
+		uint64_t Mailbox::getPause(Message::Kind kind, uint8_t sent, uint8_t next)
 		{
+			if (kind == Message::Kind::PRANK && sent == PRANK_BANISH && next == PRANK_BANISH)
+				return BANISH_PAUSE;
+			if (kind == Message::Kind::PRANK && (sent == PRANK_BANISH || sent == PRANK_WARP))
+				return BIG_PRANK_PAUSE;
 			return (kind == Message::Kind::PRANK) ? PRANK_PAUSE : (kind == Message::Kind::RAID) ? RAID_PAUSE : (kind == Message::Kind::RAID_RESULT) ? 0 : GIFT_PAUSE;
 		}
 
-		uint64_t Mailbox::getWait(Message::Kind kind, uint64_t to, uint64_t now) const
+		uint64_t Mailbox::getWait(Message::Kind kind, uint64_t to, uint64_t now, uint8_t value) const
 		{
-			const uint64_t pause = getPause(kind);
+			uint64_t wait = 0;
 			for (const LastSent& sent : mLastSent)
 			{
-				if (sent.mKind == kind && sent.mTo == to && now < sent.mTime + pause)
-					return sent.mTime + pause - now;
+				const uint64_t until = sent.mTime + getPause(kind, sent.mValue, value);
+				if (sent.mKind == kind && sent.mTo == to && now < until)
+					wait = std::max(wait, until - now);
 			}
-			return 0;
+			return wait;
 		}
 
 		void Mailbox::onNote(uint64_t myId, const Note& note, uint64_t now)
@@ -408,7 +415,7 @@ namespace n3ds
 				}
 				mOutbox.erase(mOutbox.begin() + k);
 			}
-			mLastSent.erase(std::remove_if(mLastSent.begin(), mLastSent.end(), [now](const LastSent& sent) { return now >= sent.mTime + getPause(sent.mKind); }), mLastSent.end());
+			mLastSent.erase(std::remove_if(mLastSent.begin(), mLastSent.end(), [now](const LastSent& sent) { return now >= sent.mTime + getPause(sent.mKind, sent.mValue, sent.mValue); }), mLastSent.end());
 		}
 
 		void Mailbox::addTo(Note& mine) const
@@ -876,6 +883,7 @@ namespace n3ds
 				gMine.mCanRace = gear;
 				gMine.mTakesPranks = gear && gWelcomePranks;
 				gMine.mTakesWarps = true;
+				gMine.mKnowsMorePranks = true;
 				gMine.mTakesRaids = gear && features::isOn(features::Feature::RAIDS);
 				gTalk.update(getTime());
 				gList.update(getTime());
@@ -1011,11 +1019,11 @@ namespace n3ds
 			return gMailbox.getWait(Message::Kind::GIFT, to, getTime());
 		}
 
-		uint64_t getPrankWait(uint64_t to)
+		uint64_t getPrankWait(uint64_t to, uint8_t prank)
 		{
 			prepare();
 			Locked lock;
-			return gMailbox.getWait(Message::Kind::PRANK, to, getTime());
+			return gMailbox.getWait(Message::Kind::PRANK, to, getTime(), prank);
 		}
 
 		bool inviteToRace(uint64_t to, uint8_t act)

@@ -19,7 +19,15 @@
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
 
+#include "sonic3air/ConfigurationImpl.h"
+#include "sonic3air/Game.h"
+#include "sonic3air/data/N3DSMadeZone.h"
+#include "sonic3air/menu/GameApp.h"
+#include "sonic3air/menu/N3DSRomSprites.h"
+#include "sonic3air/menu/SharedResources.h"
+
 #include "oxygen/application/Application.h"
+#include "oxygen/application/input/ControlsIn.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
@@ -55,11 +63,14 @@ namespace n3ds
 				{ "CREAM PIE",		"splat, right onto the screen",			"threw a pie at you!",						420 },
 				{ "TOPSY-TURVY",	"the world on its head, 5 seconds",		"turned your world on its head!",			360 },
 				{ "SEASICK",		"everything sways for a while",			"sends you out to sea!",					540 },
-				{ "SQUEAKY SHOES",	"each jump squeaks, 20 seconds",		"swapped your shoes. Try jumping!",			1200 },
+				{ "SQUEAKY SHOES",	"every step squeaks, 25 seconds",		"swapped your shoes. Take a few steps!",	1500 },
 				{ "VISITOR",		"Robotnik drops by. Just to look",		"told Robotnik where you are!",				1080 },
 				{ "RAIN CLOUD",		"follows them, and only rains there",	"sent you a little cloud!",					1080 },
 				{ "FOOL'S GOLD",	"it rains rings! None are real",		"sends you a ring shower!",					660 },
-				{ "SURPRISE TRIP",	"off to a special or bonus stage",		"booked you a surprise trip!",				900 }		// At most: usually he's gone much sooner
+				{ "SURPRISE TRIP",	"off to a special or bonus stage",		"booked you a trip! Dodge the ring!",		3600 },		// These two at most: usually it's over much sooner
+				{ "BANISHMENT",		"nowhere, for 2 minutes, if it hits",	"wants to BANISH you! Dodge the hole!",		3600 },
+				{ "DISGUISE",		"nobody will know them, for a minute",	"brought you a perfect disguise!",			3600 },
+				{ "FALSE ALARM",	"sirens, a warning... and nothing",		"",											420 }
 			};
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture
 
@@ -88,14 +99,58 @@ namespace n3ds
 				int mGone = 0;			// Frames since it hit something, 0 before that
 			};
 			std::vector<Drop> gDrops;
+			int gStepWait = 0;
+
+			// The ring or the hole that comes for the character: it drifts around, takes aim and dashes. Dodge that a few times, and it gives up
+			enum class Hunt { DRIFT, AIM, DASH, CAUGHT };
+			struct Hunter
+			{
+				Hunt mPhase = Hunt::DRIFT;
+				int mTicks = 0;
+				int mAge = 0;
+				int mDashes = 0;
+				Vec2f mPosition;
+				Vec2f mSpeed;
+				float mAngle = 0.0f;
+			};
+			Hunter gHunter;
+			const int FIRST_DRIFT = 230;
+			const int NEXT_DRIFT = 90;
+			const int AIM_FRAMES = 44;
+			const int DASH_FRAMES = 40;
+			const int CAUGHT_FRAMES = 46;
+			const int MAX_DASHES = 4;
+
+			// Somewhere else: the game as it was gets kept, and it goes on from there afterwards
+			struct Away
+			{
+				bool mActive = false;
+				bool mBanished = false;			// Otherwise in a special or bonus stage
+				bool mLeft = false;				// Really there by now
+				bool mComeBack = false;			// As soon as possible
+				uint16 mZoneAct = 0;
+				bool mWasInAir = false;
+				Vec2i mSafePlace;
+				int mFrames = 0;
+				int mKind = 0;					// Where to: see BANISHMENTS
+				bool mBonusStage = false;
+				int mNoExitTicks = 0;			// Since START was pressed there
+				float mGate = 0.0f;
+				std::vector<uint8> mState;
+			};
+			Away gAway;
+			Vec2i gSafePlace;
+			const int BANISH_FRAMES = 120 * 60;
+			enum Banishment { HALLWAY = 0, CELL, COMPANY, NUM_BANISHMENTS };
 			float gCloudX = 0.0f;
 			float gCloudY = 0.0f;
 			int gSoundWait = 0;
+			bool gGo = false;			// Caught: off it goes
 			uint32 gRandom = 4711;
 			const int RAIN_FRAMES = 60;			// The cloud leaves in the last second
 			const int GOLD_FRAMES = 200;		// And no new rings in the last seconds
 
-			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, _NUM_PICTURES };
+			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, NOTE, GLASSES, HOLE_1, HOLE_2, HOLE_3, HOLE_4, EXIT, GIANT_1, GIANT_LAST = GIANT_1 + 11, _NUM_PICTURES };
 			uint64 gKeys[_NUM_PICTURES] = {};
 
 			// Where the pie goes: around the middle, so there's always something to see
@@ -170,13 +225,18 @@ namespace n3ds
 				}
 			}
 
+			void playSound(uint8 sound)
+			{
+				AudioOut::instance().playAudioDirect(sound, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+			}
+
 			float roll()		// From 0 to 1
 			{
 				gRandom = gRandom * 1103515245u + 12345u;
 				return (float)((gRandom >> 8) & 0xffff) / 65536.0f;
 			}
 
-			void makePicture(int picture, Bitmap& bitmap)
+			void makePicture(int picture, Bitmap& bitmap, Vec2i& outOrigin)
 			{
 				if (picture == CLOUD)
 				{
@@ -223,6 +283,114 @@ namespace n3ds
 					for (const int* point : POINTS)
 						bitmap.setPixel(point[0], point[1], 0xffffe8c8);
 				}
+				else if (picture == NOTE)
+				{
+					static const char* const SHAPE[9] = { "...KKKK", "...KYYK", "...KKYK", "...K.KK", "...K...", ".KKK...", "KYYK...", "KYYK...", ".KK...." };
+					bitmap.create(7, 9, 0);
+					for (int y = 0; y < 9; ++y)
+					{
+						for (int x = 0; x < 7; ++x)
+						{
+							if (SHAPE[y][x] != '.')
+								bitmap.setPixel(x, y, (SHAPE[y][x] == 'K') ? 0xff401800 : 0xff40e8ff);
+						}
+					}
+				}
+				else if (picture == GLASSES)
+				{
+					// The classic: glasses, a big nose, and a mustache that seems familiar
+					static const char* const SHAPE[13] =
+					{
+						"..BBB......BBB..",
+						"................",
+						".KKKKK....KKKKK.",
+						"KWWWWWKKKKWWWWWK",
+						"KWWKKWK..KWWKKWK",
+						"KWWKKWK..KWWKKWK",
+						".KKKKKPPPPKKKKK.",
+						"......PpPPp.....",
+						".BB..KPPPPpK..BB",
+						"BBBBBBBKKKBBBBBB",
+						".BBBBBBBBBBBBBB.",
+						"..BBBBBb.bBBBB..",
+						"...bbb.....bb..."
+					};
+					bitmap.create(16, 13, 0);
+					for (int y = 0; y < 13; ++y)
+					{
+						for (int x = 0; x < 16; ++x)
+						{
+							const char pixel = SHAPE[y][x];
+							if (pixel != '.')
+								bitmap.setPixel(x, y, (pixel == 'K') ? 0xff181010 : (pixel == 'W') ? 0xfffff8f0 : (pixel == 'P') ? 0xffa0b8ff : (pixel == 'p') ? 0xff6888e8 : (pixel == 'B') ? 0xff1c48a0 : 0xff102860);
+						}
+					}
+				}
+				else if (picture >= HOLE_1 && picture <= HOLE_4)
+				{
+					// A whirl into nothing: dark in the middle, with arms in purple around it
+					const int SIZE = 72;
+					bitmap.create(SIZE, SIZE, 0);
+					for (int y = 0; y < SIZE; ++y)
+					{
+						for (int x = 0; x < SIZE; ++x)
+						{
+							const float dx = (float)x - 35.5f;
+							const float dy = (float)y - 35.5f;
+							const float distance = std::sqrt(dx * dx + dy * dy);
+							if (distance > 35.5f)
+								continue;
+							const float turn = std::atan2(dy, dx) * 4.0f / 6.2831853f + distance * 0.055f - (float)(picture - HOLE_1) * 0.25f;
+							const float arm = turn - std::floor(turn);
+							const float bright = (1.0f - std::fabs(arm * 2.0f - 1.0f)) * saturate((distance - 13.0f) / 9.0f);
+							const float edge = saturate((35.5f - distance) / 9.0f);
+							if (edge < 0.99f && bright * edge < 0.26f)
+								continue;
+							const int level = (distance < 14.0f) ? 0 : (int)(bright * 4.0f);		// Few colors, as in the game's own sprites
+							static const uint32 COLORS[5] = { 0xff180008, 0xff480828, 0xff901858, 0xffe03898, 0xffffa8f0 };
+							const bool rim = (distance >= 13.0f && distance < 14.5f);
+							bitmap.setPixel(x, y, rim ? 0xffd848c0 : COLORS[level]);
+						}
+					}
+				}
+				else if (picture == EXIT)
+				{
+					static const char* const LETTERS[7] =
+					{
+						"GGGGG.G...G.GGG.GGGGG",
+						"G.....G...G..G....G..",
+						"G......G.G...G....G..",
+						"GGGG....G....G....G..",
+						"G......G.G...G....G..",
+						"G.....G...G..G....G..",
+						"GGGGG.G...G.GGG...G.."
+					};
+					bitmap.create(33, 17, 0);
+					for (int y = 0; y < 17; ++y)
+					{
+						for (int x = 0; x < 33; ++x)
+						{
+							const bool edge = (x == 0 || y == 0 || x == 32 || y == 16);
+							const bool light = (x >= 6 && x < 27 && y >= 5 && y < 12 && LETTERS[y - 5][x - 6] == 'G');
+							bitmap.setPixel(x, y, edge ? 0xffe8f8e8 : light ? 0xfff0fff0 : 0xff309818);
+						}
+					}
+				}
+				else if (picture >= GIANT_1 && picture <= GIANT_LAST)
+				{
+					// The game's own giant ring
+					romsprites::RomSprite sprite;
+					sprite.mLoads[0].mType = romsprites::ArtLoad::Type::OBJECT_FRAME;
+					sprite.mLoads[0].mAddress = 0x061abe;
+					sprite.mLoads[0].mTarget = (uint16)(picture - GIANT_1);
+					sprite.mLoads[0].mSource = 0x0d8766;
+					sprite.mPaletteLine1 = 0x0a8b7c;
+					sprite.mParts[0].mMapping = 0x0619e0;
+					sprite.mParts[0].mAttributes = 0x2000;
+					sprite.mParts[0].mFrame = (uint8)(picture - GIANT_1);
+					if (!romsprites::draw(sprite, false, bitmap, &outOrigin))
+						bitmap.create(1, 1, 0);
+				}
 				else if (picture >= RING_1 && picture <= RING_4)
 				{
 					// Turning; a bit too shiny to be true
@@ -265,8 +433,11 @@ namespace n3ds
 					gKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_prank_%d", k));
 					SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(gKeys[k]);
 					ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
-					makePicture(k, sprite.accessBitmap());
-					sprite.mOffset = Vec2i(-sprite.getBitmap().getWidth() / 2, -sprite.getBitmap().getHeight() / 2);
+					Vec2i origin(-1, -1);
+					makePicture(k, sprite.accessBitmap(), origin);
+					if (origin.x < 0)
+						origin = Vec2i(sprite.getBitmap().getWidth() / 2, sprite.getBitmap().getHeight() / 2);
+					sprite.mOffset = Vec2i(-origin.x, -origin.y);
 					++item.mChangeCounter;
 				}
 			}
@@ -367,11 +538,16 @@ namespace n3ds
 				gFrames = 0;
 				gWasInAir = true;
 				gVisitor = robotnikraid::Visitor();
+				gHunter = Hunter();
+				gStepWait = 0;
 				gFrom = next.mFrom;
-				gear::showNotice(next.mFrom, INFOS[gCurrent].mNotice);
+				if (INFOS[gCurrent].mNotice[0] != 0)
+					gear::showNotice(next.mFrom, INFOS[gCurrent].mNotice);
 				gearsounds::play(Sound::PRANK);
 				RMX_LOG_INFO("Pranks: " << INFOS[gCurrent].mName << " from " << next.mFrom);
 			}
+
+			uint8 gMusicBefore = 0;
 
 			// ----- The surprise trip -----
 
@@ -421,13 +597,288 @@ namespace n3ds
 					emu().writeMemory8(address, 1);
 			}
 
-			bool isGoodForTrip()
+			bool canGoAnywhere()
+			{
+				if (gCurrent == friends::PRANK_BANISH)
+				{
+					// Not again and again, no matter from how many friends
+					static uint64 last = 0;
+					const uint64 now = friends::getTime();
+					if (last != 0 && now < last + friends::Mailbox::BANISH_PAUSE)
+						return false;
+					last = now;
+					return true;
+				}
+				return emu().readMemory8(0xffffffb0) < 7 || emu().readMemory8(0xfffffe2a) != 0;
+			}
+
+			// ----- Away and back -----
+
+			bool leave(bool banished)
+			{
+				gAway = Away();
+				gAway.mActive = true;
+				gAway.mBanished = banished;
+				gAway.mZoneAct = emu().readMemory16(0xfffffe10);
+				gAway.mWasInAir = (emu().readMemory8(0xffffb02a) & 0x02) != 0;
+				gAway.mSafePlace = gSafePlace;
+				if (!Application::instance().getSimulation().saveStateToMemory(gAway.mState))
+					gAway.mState.clear();
+				RMX_LOG_INFO("Pranks: kept the game as it is, " << (int)(gAway.mState.size() / 1024) << " KB");
+				return !gAway.mState.empty();
+			}
+
+			bool startBanishment()
+			{
+				const uint32 dice = (uint32)(friends::getTime() / 7);
+				const int kind = (int)(dice % NUM_BANISHMENTS);
+				if (gAway.mState.empty() || !madezone::installPrison((kind == CELL) ? 1 : 0, dice / NUM_BANISHMENTS))
+				{
+					madezone::remove();
+					return false;
+				}
+				gAway.mKind = kind;
+				const uint16 zoneAct = madezone::getZoneAct();
+				emu().writeMemory32(0xffffe660, 0);				// global.active_saveslot: nothing of this gets saved
+				emu().writeMemory16(0xfffffe10, zoneAct);
+				emu().writeMemory16(0xffffee4e, zoneAct);
+				emu().writeMemory8(0xfffffe2a, 0);
+				emu().writeMemory16(0xfffffe20, 0);				// The rings wait outside
+				emu().writeMemory16(0xfffffe02, 0x0100);		// level.restart
+				RMX_LOG_INFO("Pranks: banished, " << kind);
+				return true;
+			}
+
+			// The game goes on from where it was, but what was won in the stage counts
+			void comeBack()
+			{
+				struct Range { uint32 mAddress; uint32 mSize; };
+				static const Range ALWAYS[] = { { 0xffffe600, 0x50 }, { 0xffffe6ac, 0x50 }, { 0x801100, 0x100 }, { 0xffffffa6, 4 } };		// The save data, as for a save state (see "GameApp")
+				static const Range WON[] = { { 0xffffffb0, 11 }, { 0xfffffe12, 1 }, { 0xfffffe18, 1 }, { 0xfffffe26, 4 } };				// Emeralds, lives, continues, score
+				std::vector<Range> ranges(std::begin(ALWAYS), std::end(ALWAYS));
+				if (!gAway.mBanished)
+					ranges.insert(ranges.end(), std::begin(WON), std::end(WON));
+				if (gAway.mBonusStage)
+					ranges.push_back(Range { 0xfffffe20, 2 });
+				const uint8 shields = gAway.mBonusStage ? (emu().readMemory8(0xffffff96) & 0x71) : 0;
+				std::vector<uint8> kept;
+				for (const Range& range : ranges)
+				{
+					for (uint32 k = 0; k < range.mSize; ++k)
+						kept.push_back(emu().readMemory8(range.mAddress + k));
+				}
+
+				const Away away = std::move(gAway);
+				gAway = Away();
+				madezone::remove();
+				if (!Application::instance().getSimulation().loadStateFromMemory(away.mState))
+				{
+					RMX_LOG_INFO("Pranks: coming back FAILED");		// Not much that could be done; the game is still where it was
+					return;
+				}
+				size_t index = 0;
+				for (const Range& range : ranges)
+				{
+					for (uint32 k = 0; k < range.mSize; ++k)
+						emu().writeMemory8(range.mAddress + k, kept[index++]);
+				}
+				if (away.mWasInAir && away.mSafePlace.x > 0)
+				{
+					// Where there was ground the last time, and down onto it from just above
+					emu().writeMemory16(0xffffb010, (uint16)away.mSafePlace.x);
+					emu().writeMemory16(0xffffb014, (uint16)(away.mSafePlace.y - 6));
+				}
+				emu().writeMemory16(0xffffb018, 0);
+				emu().writeMemory16(0xffffb01a, 0);
+				emu().writeMemory16(0xffffb01c, 0);
+				emu().writeMemory8(0xffffb02e, 0);
+				emu().writeMemory8(0xffffb034, 150);			// Nothing hurts for a moment
+				emu().writeMemory8(0xfffffe1d, 1);
+				if (shields != 0 && (emu().readMemory8(0xffffb02b) & 0x01) == 0)
+					Game::instance().giveShield((shields & 0x10) ? 2 : (shields & 0x20) ? 3 : (shields & 0x40) ? 4 : 1);
+				runForCharacter("chooseFittingMusic");
+				gear::showNotice(gFrom, away.mBanished ? "let you out. Until next time!" : "hopes you had a nice trip!");
+				gWait = 600;
+				RMX_LOG_INFO("Pranks: back at " << emu().readMemory16(0xffffb010) << "," << emu().readMemory16(0xffffb014) << (away.mWasInAir ? " (was in the air)" : ""));
+			}
+
+			void updateBanishment()
+			{
+				madezone::update();
+				madezone::holdInPrison();
+				ControlsIn& controls = ControlsIn::instance();
+				if (controls.getGamepad(0).isPressed(ControlsIn::Button::START))
+				{
+					// No way out of the pause menu either
+					controls.removeInputFlags(0, (uint16)ControlsIn::Button::START);
+					if (gAway.mNoExitTicks == 0)
+					{
+						gAway.mNoExitTicks = 150;
+						gearsounds::play(Sound::REFUSED);
+					}
+				}
+				gAway.mNoExitTicks = std::max(gAway.mNoExitTicks - 1, 0);
+				emu().writeMemory8(0xfffffe1e, 0);				// The clock doesn't run here
+
+				const int x = emu().readMemory16(0xffffb010);
+				if (gAway.mKind == HALLWAY)
+				{
+					// An exit! It's right there... and it stays right there
+					const float goal = (float)x + 150.0f + 70.0f * std::sin((float)gAway.mFrames * 0.012f);
+					if (gAway.mFrames < 300)
+						gAway.mGate = 0.0f;
+					else if (gAway.mGate == 0.0f || std::fabs(goal - gAway.mGate) > 1000.0f)
+						gAway.mGate = goal + 260.0f;
+					else
+						gAway.mGate += clamp(goal - gAway.mGate, -14.0f, 24.0f) * ((goal > gAway.mGate) ? 0.22f : 0.012f);
+				}
+				else if (gAway.mKind == COMPANY)
+				{
+					gVisitor.update((gAway.mFrames > 120) ? 0.9f : 0.0f);
+				}
+				if (++gAway.mFrames >= BANISH_FRAMES)
+					gAway.mComeBack = true;
+			}
+
+			// ----- The hunt -----
+
+			bool isGoodForLeaving()		// Also in the air
 			{
 				const uint16 zoneAct = emu().readMemory16(0xfffffe10);
-				return emu().readMemory8(0xffffb005) == 0x02 && emu().readMemory8(0xffffb02e) == 0 && (emu().readMemory8(0xffffb02a) & 0x0a) == 0 &&		// Standing on the ground, not on an object
-					   !fairplay::isInLoop() && !fairplay::isWaiting() && !ambush::isChasing() &&
-					   (zoneAct >> 8) <= 0x0a && emu().readMemory16(0xffffeeb2) == 0 &&							// Nothing that moves the level (level.special_scrolling)
-					   !(zoneAct == 0x0101 && emu().readMemory16(0xffffb010) < 0x1000);							// Nor the wall in Hydrocity 2
+				return emu().readMemory8(0xffffb005) == 0x02 && emu().readMemory8(0xffffb02e) == 0 && !fairplay::isInLoop() && !fairplay::isWaiting() && !ambush::isChasing() &&
+					   gSafePlace.x > 0 && (zoneAct >> 8) <= 0x0a && emu().readMemory16(0xffffeeb2) == 0 && !(zoneAct == 0x0101 && emu().readMemory16(0xffffb010) < 0x1000);
+			}
+
+			void updateHunt()
+			{
+				const Vec2f character((float)emu().readMemory16(0xffffb010), (float)emu().readMemory16(0xffffb014));
+				const Vec2f speed((float)(int16)emu().readMemory16(0xffffb018) / 256.0f, (float)(int16)emu().readMemory16(0xffffb01a) / 256.0f);
+				const float screen = (float)VideoOut::instance().getScreenWidth();
+				Hunter& hunter = gHunter;
+				if (hunter.mAge++ == 0)
+				{
+					hunter.mPosition = character + Vec2f(screen * 0.62f, -84.0f);
+					playSound(0xb3);
+				}
+				if ((hunter.mPosition - character).sqrLen() > 640.0f * 640.0f)
+					hunter.mPosition = character + Vec2f((speed.x < 0.0f) ? 300.0f : -300.0f, -60.0f);
+				++hunter.mTicks;
+
+				switch (hunter.mPhase)
+				{
+					case Hunt::DRIFT:
+					{
+						// As if it was only passing by
+						hunter.mAngle += 0.021f;
+						const Vec2f goal = character + Vec2f(std::cos(hunter.mAngle) * 118.0f, -58.0f + std::sin(hunter.mAngle * 1.7f) * 34.0f);
+						hunter.mPosition += (goal - hunter.mPosition) * ((hunter.mDashes == 0) ? 0.028f : 0.06f) + speed * 0.72f;
+						if (hunter.mTicks > ((hunter.mDashes == 0) ? FIRST_DRIFT : NEXT_DRIFT) && isGoodForLeaving())
+						{
+							hunter.mPhase = Hunt::AIM;
+							hunter.mTicks = 0;
+							gearsounds::play(Sound::AIM);
+						}
+						break;
+					}
+
+					case Hunt::AIM:
+					{
+						// It takes a run-up
+						Vec2f away = hunter.mPosition - character;
+						const float distance = std::max(away.length(), 1.0f);
+						hunter.mPosition += speed + away * (((distance < 150.0f) ? 1.5f : 0.0f) / distance);
+						if (hunter.mTicks >= AIM_FRAMES)
+						{
+							// To where the character will be. A little bit of steering later on
+							const float SPEED = 10.5f + (float)hunter.mDashes * 0.8f;
+							const Vec2f target = character + speed * clamp(distance / SPEED, 0.0f, 16.0f);
+							const Vec2f way = target - hunter.mPosition;
+							hunter.mSpeed = way * (SPEED / std::max(way.length(), 1.0f)) + Vec2f(speed.x * 0.35f, 0.0f);
+							hunter.mPhase = Hunt::DASH;
+							hunter.mTicks = 0;
+							++hunter.mDashes;
+							playSound(0xb6);
+						}
+						break;
+					}
+
+					case Hunt::DASH:
+					{
+						const Vec2f way = character - hunter.mPosition;
+						const float distance = std::max(way.length(), 1.0f);
+						hunter.mPosition += hunter.mSpeed;
+						if (hunter.mTicks < 14)
+							hunter.mSpeed += way * (0.28f / distance);
+						if (distance < 27.0f && isGoodForLeaving())
+						{
+							hunter.mPhase = Hunt::CAUGHT;
+							hunter.mTicks = 0;
+							playSound((gCurrent == friends::PRANK_BANISH) ? 0xaf : 0xb3);
+							if (!leave(gCurrent == friends::PRANK_BANISH) && gCurrent == friends::PRANK_BANISH)
+							{
+								hunter.mPhase = Hunt::DRIFT;		// No memory for that: better not
+								gFrames = INFOS[gCurrent].mFrames;
+								gAway = Away();
+							}
+							break;
+						}
+						if (hunter.mTicks >= DASH_FRAMES)
+						{
+							hunter.mPhase = Hunt::DRIFT;
+							hunter.mTicks = 0;
+							hunter.mAngle = std::atan2(hunter.mPosition.y - character.y + 58.0f, hunter.mPosition.x - character.x);
+							if (hunter.mDashes >= MAX_DASHES)
+							{
+								gearsounds::play(Sound::ARRIVED);
+								gear::showNotice(gFrom, (gCurrent == friends::PRANK_BANISH) ? "can't believe it. You're too fast for the hole!" : "has to cancel your trip. You're too fast!");
+								gFrames = 100000;
+							}
+						}
+						break;
+					}
+
+					case Hunt::CAUGHT:
+					{
+						// Around and around, and in
+						emu().writeMemory8(0xffffb02e, 0x81);
+						const float share = saturate((float)hunter.mTicks / (float)CAUGHT_FRAMES);
+						hunter.mAngle += 0.18f + share * 0.3f;
+						const float radius = 24.0f * (1.0f - share);
+						emu().writeMemory16(0xffffb010, (uint16)roundToInt(hunter.mPosition.x + std::cos(hunter.mAngle) * radius));
+						emu().writeMemory16(0xffffb014, (uint16)roundToInt(hunter.mPosition.y + std::sin(hunter.mAngle) * radius));
+						emu().writeMemory32(0xffffb018, 0);
+						if (hunter.mTicks >= CAUGHT_FRAMES)
+							gGo = true;
+						break;
+					}
+				}
+			}
+
+			void drawHunter()
+			{
+				const Hunter& hunter = gHunter;
+				if (hunter.mAge == 0)
+					return;
+				static const uint8 TURNING[8] = { 6, 7, 8, 9, 10, 11, 10, 9 };
+				const bool isRing = (gCurrent == friends::PRANK_WARP);
+				const int appear = hunter.mAge / 5;
+				const int frame = (hunter.mPhase == Hunt::DRIFT) ? (hunter.mAge / 6) : (hunter.mAge / 2);
+				const int picture = isRing ? (GIANT_1 + ((appear < 6) ? appear : TURNING[frame & 7])) : (HOLE_1 + (frame & 3));
+				Vec2f position = hunter.mPosition;
+				if (hunter.mPhase == Hunt::AIM)
+					position.x += (hunter.mTicks & 2) ? 2.0f : -2.0f;
+				float scale = isRing ? 1.0f : saturate((float)hunter.mAge / 40.0f);
+				if (hunter.mPhase == Hunt::CAUGHT)
+					scale *= 1.0f + 0.4f * std::sin(saturate((float)hunter.mTicks / (float)CAUGHT_FRAMES) * 3.1416f);
+				SpriteManager& sprites = RenderParts::instance().getSpriteManager();
+				const Vec2i camera((int)emu().readMemory16(0xffffee80), (int)emu().readMemory16(0xffffee84));
+				if (hunter.mPhase == Hunt::DASH)
+				{
+					// Afterimages
+					for (int k = 3; k > 0; --k)
+						sprites.drawCustomSprite(gKeys[picture], Vec2i(roundToInt(position.x - hunter.mSpeed.x * (float)k * 1.6f) - camera.x, roundToInt(position.y - hunter.mSpeed.y * (float)k * 1.6f) - camera.y), 0, 0x40, 0x9e0f, Color(1.0f, 1.0f, 1.0f, 0.5f - (float)k * 0.12f), 0.0f, scale);
+				}
+				sprites.drawCustomSprite(gKeys[picture], Vec2i(roundToInt(position.x) - camera.x, roundToInt(position.y) - camera.y), 0, 0x40, (hunter.mPhase == Hunt::CAUGHT) ? 0x2000 : 0x9e10, Color::WHITE, 0.0f, scale);
 			}
 
 			// False if there's nowhere to go
@@ -453,11 +904,13 @@ namespace n3ds
 					emu().writeMemory8(0xffffff97, 1);			// global.in_extra_stage
 					emu().writeMemory8(0xfffff600, 0x34);		// global.game_mode
 					RMX_LOG_INFO("Pranks: off to a special stage");
+					gAway.mBonusStage = false;
 				}
 				else
 				{
+					gAway.mBonusStage = true;
 					// As the stars over a star post do it (checkpoint.lemon)
-					gMoved.mActive = true;
+					gMoved.mActive = gAway.mState.empty();		// Otherwise all of it will be as it was
 					for (size_t k = 0; k < CHECKPOINT_SIZE; ++k)
 						gMoved.mOriginal[k] = emu().readMemory8(CHECKPOINT_START + (uint32)k);
 					gMoved.mOriginalApparent = emu().readMemory16(CHECKPOINT_APPARENT);
@@ -486,6 +939,7 @@ namespace n3ds
 			void end()
 			{
 				gCurrent = -1;
+				gGo = false;
 				gWait = 600;		// Not one after the other
 			}
 		}
@@ -519,9 +973,74 @@ namespace n3ds
 			gWait = std::max(gWait, 90);
 		}
 
+		bool isAway()		{ return gAway.mActive; }
+		bool isBanished()	{ return gAway.mActive && gAway.mBanished; }
+
+		void update(bool inGame, bool inMainMenu)
+		{
+			if (gAway.mActive && gAway.mComeBack && inGame)
+			{
+				gCurrent = -1;
+				gGo = false;
+				comeBack();
+				return;
+			}
+			if (!inGame && gAway.mActive)
+			{
+				// The game was left from there
+				if (gAway.mBanished)
+					madezone::remove();
+				gAway = Away();
+				gGo = false;
+			}
+
+			// A trip also works from the main menu
+			static int menuFrames = 0;
+			const auto it = inMainMenu ? std::find_if(gWaiting.begin(), gWaiting.end(), [](const Waiting& waiting) { return waiting.mPrank == friends::PRANK_WARP; }) : gWaiting.end();
+			if (it == gWaiting.end())
+			{
+				menuFrames = 0;
+				return;
+			}
+			if (++menuFrames == 60)
+			{
+				gear::showNotice(it->mFrom, "booked you a surprise trip! Hold on tight...");
+				gearsounds::play(Sound::PRANK);
+			}
+			else if (menuFrames >= 270)
+			{
+				menuFrames = 0;
+				gWaiting.erase(it);
+				RMX_LOG_INFO("Pranks: a trip from the menu");
+				GameApp::instance().startSurpriseTrip();
+			}
+		}
+
 		void onControls(bool allowed)
 		{
 			gPlaying = false;
+			if (gAway.mActive && (gCurrent < 0 || gGo))
+			{
+				const uint8 gameMode = emu().readMemory8(0xfffff600) & 0x7f;
+				const uint16 where = emu().readMemory16(0xfffffe10);
+				if (gAway.mBanished)
+				{
+					if (gameMode == 0x0c && where == madezone::getZoneAct() && (int8)emu().readMemory8(0xfffff711) > 0)
+					{
+						gAway.mLeft = true;
+						updateBanishment();
+					}
+				}
+				else if (gameMode == 0x34 || (where >> 8) >= 0x13)
+				{
+					gAway.mLeft = true;
+				}
+				else if (gAway.mLeft && gameMode == 0x0c && where == gAway.mZoneAct)
+				{
+					gAway.mComeBack = true;
+				}
+				return;
+			}
 			if (gWaiting.empty() && gCurrent < 0 && !gMoved.mActive)
 				return;
 
@@ -530,6 +1049,9 @@ namespace n3ds
 			if (!inLevel || (state != 0x02 && state != 0x04))		// Normal or hurt
 			{
 				gCurrent = -1;
+				gGo = false;
+				gSafePlace = Vec2i();
+				gAway = Away();
 				gWait = std::max(gWait, 200);
 				return;
 			}
@@ -537,6 +1059,8 @@ namespace n3ds
 				return;
 			gPlaying = true;
 			restoreCheckpoint();
+			if ((emu().readMemory8(0xffffb02a) & 0x0a) == 0 && emu().readMemory8(0xffffb02e) == 0 && state == 0x02)
+				gSafePlace = Vec2i(emu().readMemory16(0xffffb010), emu().readMemory16(0xffffb014));		// Solid ground, and not on top of something
 
 			const bool bossFight = isBossFight();
 			if (gCurrent < 0)
@@ -551,11 +1075,19 @@ namespace n3ds
 				return;
 			}
 
-			if (++gFrames >= INFOS[gCurrent].mFrames || bossFight)
+			if ((++gFrames >= INFOS[gCurrent].mFrames && !gGo && gHunter.mPhase != Hunt::CAUGHT) || (bossFight && gHunter.mPhase != Hunt::CAUGHT))
 			{
+				const bool gotAway = (gFrames >= 100000);
+				if (gCurrent == friends::PRANK_ALARM)
+				{
+					emu().writeMemory8(0xffffff91, gMusicBefore);
+					runForCharacter("chooseFittingMusic");
+				}
 				if (gCurrent == friends::PRANK_GOLD && !bossFight)
 					gear::showNotice(gFrom, "Hehe! None of those were real.");
-				else if (gCurrent == friends::PRANK_WARP)
+				else if (gCurrent == friends::PRANK_ALARM && !bossFight)
+					gear::showNotice(gFrom, "HAHA! You should have seen your face!");
+				else if ((gCurrent == friends::PRANK_WARP || gCurrent == friends::PRANK_BANISH) && !gotAway)
 					gear::showNotice(gFrom, "Trip canceled! Lucky you.");
 				end();
 				return;
@@ -572,32 +1104,119 @@ namespace n3ds
 			{
 				updateGold(INFOS[gCurrent].mFrames - gFrames);
 			}
-			else if (gCurrent == friends::PRANK_WARP)
+			else if (gCurrent == friends::PRANK_WARP || gCurrent == friends::PRANK_BANISH)
 			{
-				if (gFrames >= WARNING_FRAMES + 40 && isGoodForTrip())
+				if (gFrames < WARNING_FRAMES / 2)
+					return;
+				if (gHunter.mAge == 0 && !canGoAnywhere())
 				{
-					if (startTrip())
+					gFrames = INFOS[gCurrent].mFrames;
+					return;
+				}
+				updateHunt();
+				if (gGo)
+				{
+					if ((gCurrent == friends::PRANK_WARP) ? startTrip() : startBanishment())
 						end();
 					else
-						gFrames = INFOS[gCurrent].mFrames;
+					{
+						// Nowhere to go after all
+						gAway.mComeBack = !gAway.mState.empty();
+						gCurrent = -1;
+						if (!gAway.mComeBack)
+						{
+							gAway = Away();
+							emu().writeMemory8(0xffffb02e, 0);
+						}
+					}
 				}
+			}
+			else if (gCurrent == friends::PRANK_ALARM)
+			{
+				if (gFrames == 1)
+				{
+					gMusicBefore = emu().readMemory8(0xffffff91);			// level.default_music
+					emu().writeMemory8(0xffffff91, 0x2e);
+					runForCharacter("chooseFittingMusic");
+				}
+				if (gFrames < 300 && gFrames % 60 == 1)
+					playSound(0x86);
 			}
 			else if (gCurrent == friends::PRANK_SQUEAK)
 			{
-				const bool inAir = (emu().readMemory8(0xffffb02a) & 0x02) != 0;
-				if (inAir && !gWasInAir && (int16)emu().readMemory16(0xffffb01a) < 0)
-					gearsounds::play(Sound::SQUEAK);
+				const uint8 flags = emu().readMemory8(0xffffb02a);
+				const bool inAir = (flags & 0x02) != 0;
+				const int speed = std::abs((int)(int16)emu().readMemory16(0xffffb01c));		// Along the ground
+				gStepWait = std::max(gStepWait - 1, 0);
+				const bool jumped = (inAir && !gWasInAir && (int16)emu().readMemory16(0xffffb01a) < 0);
+				const bool landed = (!inAir && gWasInAir);
+				const bool step = (!inAir && (flags & 0x04) == 0 && speed > 0x60 && gStepWait == 0);		// Not while rolling
+				if (gFrames > 10 && (jumped || landed || step))
+				{
+					gearsounds::play(jumped ? Sound::SQUEAK : Sound::SQUEAK_STEP);
+					gStepWait = std::max(24 - speed / 0x90, 11);
+					Drop note;
+					note.mX = (float)emu().readMemory16(0xffffb010) - 6.0f + roll() * 12.0f;
+					note.mY = (float)emu().readMemory16(0xffffb014) + 14.0f;
+					note.mSpeed = (roll() - 0.5f) * 1.6f;
+					gDrops.push_back(note);
+				}
 				gWasInAir = inAir;
+				for (Drop& drop : gDrops)
+				{
+					++drop.mAge;
+					drop.mX += drop.mSpeed;
+					drop.mY -= 1.4f;
+				}
+				gDrops.erase(std::remove_if(gDrops.begin(), gDrops.end(), [](const Drop& drop) { return drop.mAge > 34; }), gDrops.end());
 			}
 		}
 
 		void onPostFrame()
 		{
+			if (gAway.mActive && gAway.mBanished && gAway.mLeft)
+			{
+				if ((emu().readMemory8(0xfffff600) & 0x7f) != 0x0c || (int8)emu().readMemory8(0xfffff711) <= 0)
+					return;
+				if (gAway.mKind == COMPANY)
+					gVisitor.draw();
+				if (gAway.mGate != 0.0f)
+				{
+					madezone::moveGate(roundToInt(gAway.mGate));
+					madezone::draw();
+					const int bob = roundToInt(std::sin((float)gAway.mFrames * 0.08f) * 3.0f);
+					drawPicture(EXIT, gAway.mGate, (float)(emu().readMemory16(0xffffb014) - 62 + bob), 0x9e10);
+				}
+				return;
+			}
 			if (gPlaying && gCurrent == friends::PRANK_VISIT)
 				gVisitor.draw();
 			if (!gPlaying || gFrames == 0)
 				return;
-			if (gCurrent == friends::PRANK_RAIN)
+			if (gCurrent == friends::PRANK_WARP || gCurrent == friends::PRANK_BANISH)
+			{
+				drawHunter();
+			}
+			else if (gCurrent == friends::PRANK_SQUEAK)
+			{
+				for (const Drop& drop : gDrops)
+					drawPicture(NOTE, drop.mX, drop.mY, 0x9e10);
+			}
+			else if (gCurrent == friends::PRANK_DISGUISE)
+			{
+				// Not while rolled up. It comes down from above at first, and drops off at the end
+				const uint8 flags = emu().readMemory8(0xffffb02a);
+				const int left = INFOS[gCurrent].mFrames - gFrames;
+				if ((flags & 0x04) == 0 || left < 40)
+				{
+					const bool facingLeft = (flags & 0x01) != 0;
+					const uint8 character = emu().readMemory8(0xffffb038);
+					const int fall = (gFrames < 45) ? -((45 - gFrames) * 3) : (left < 40) ? ((40 - left) * (40 - left) / 8) : 0;
+					const Vec2i position((int)emu().readMemory16(0xffffb010) + (facingLeft ? -5 : 5) - (int)emu().readMemory16(0xffffee80), (int)emu().readMemory16(0xffffb014) - ((character == 1) ? 2 : 6) + fall - (int)emu().readMemory16(0xffffee84));
+					RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[GLASSES], position, 0, facingLeft ? 0x41 : 0x40, 0x9e10, Color::WHITE);
+				}
+			}
+			else if (gCurrent == friends::PRANK_RAIN)
 			{
 				for (const Drop& drop : gDrops)
 					drawPicture((drop.mGone > 0) ? SPLASH : DROP, drop.mX, drop.mY, 0x9e10);
@@ -612,8 +1231,55 @@ namespace n3ds
 
 		void render(Drawer& drawer, int width, int height, bool playing)
 		{
-			if (!playing || !gPlaying || gCurrent < 0 || gFrames < WARNING_FRAMES)
+			if (playing && gAway.mActive && gAway.mBanished && gAway.mLeft && gAway.mFrames > 0)
+			{
+				// How much longer, for everyone who wants to know. (That's one person)
+				const int left = std::max(BANISH_FRAMES - gAway.mFrames, 0) / 60 + 1;
+				static const char* const TEXTS[NUM_BANISHMENTS] = { "The exit is just ahead. Keep running!", "Sit in there and think about it. Boing.", "At least you have company." };
+				const float in = saturate((float)gAway.mFrames / 20.0f);
+				const int y = height - roundToInt(in * 30.0f);
+				drawer.drawRect(Recti(0, y, width, 30), Color(0.05f, 0.0f, 0.10f, 0.78f));
+				drawer.drawRect(Recti(0, y, width, 1), Color(0.85f, 0.3f, 0.9f));
+				drawer.printText(global::mOxyfontRegular, Recti(10, y + 4, 0, 10), "BANISHED BY " + gFrom, 1, Color(1.0f, 0.75f, 1.0f));
+				drawer.printText(global::mOxyfontTiny, Recti(10, y + 18, 0, 10), (gAway.mNoExitTicks > 0) ? "There's no way out! (The HOME button still works, of course)" : TEXTS[gAway.mKind], 1, (gAway.mNoExitTicks > 0) ? Color(1.0f, 0.5f, 0.4f) : Color::WHITE);
+				drawer.printText(global::mSonicFontC, Recti(width - 10, y + 6, 0, 18), String(0, "%d:%02d", left / 60, left % 60).toStdString(), 3, Color(1.0f, 0.9f, 0.4f));
 				return;
+			}
+			if (playing && gPlaying && gCurrent == friends::PRANK_ALARM)
+			{
+				// It looks as serious as it can
+				const float pulse = 0.5f - 0.5f * std::cos((float)gFrames * 0.105f);
+				const float alpha = saturate((float)gFrames / 10.0f) * saturate((float)(320 - gFrames) / 20.0f);
+				drawer.drawRect(Recti(0, 0, width, height), Color(1.0f, 0.0f, 0.0f, 0.20f * pulse * alpha));
+				const int top = 58;
+				drawer.drawRect(Recti(0, top, width, 40), Color(0.0f, 0.0f, 0.0f, 0.75f * alpha));
+				for (int x = -40 + (gFrames & 31); x < width; x += 32)
+				{
+					for (int k = 0; k < 6; ++k)
+					{
+						drawer.drawRect(Recti(x + k, top + k - 6, 16, 1), Color(1.0f, 0.8f, 0.0f, alpha));
+						drawer.drawRect(Recti(x + k, top + 40 + k, 16, 1), Color(1.0f, 0.8f, 0.0f, alpha));
+					}
+				}
+				static const char* const DANGERS[4] = { "SOMETHING HUGE IS COMING", "THE DEATH EGG IS FALLING", "ALL RINGS WILL EXPLODE", "ROBOTNIK LOST HIS PANTS" };
+				drawer.printText(global::mSonicFontC, Recti(0, top + 5, width, 18), "WARNING!", 5, Color(1.0f, 0.3f + 0.4f * pulse, 0.2f, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(0, top + 25, width, 10), DANGERS[std::min(gFrames / 75, 3)], 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				return;
+			}
+			if (!playing || !gPlaying || gCurrent < 0 || gFrames < WARNING_FRAMES)
+			{
+				// The pie on its way
+				if (playing && gPlaying && gCurrent == friends::PRANK_PIE && gFrames > WARNING_FRAMES - 34)
+				{
+					makePie();
+					const float way = (float)(gFrames - WARNING_FRAMES + 34) / 34.0f;
+					const float size = 10.0f + way * way * 170.0f;
+					const float x = (float)width * (0.86f - 0.36f * way);
+					const float y = (float)height * (0.62f - 0.7f * way + 0.62f * way * way);
+					drawer.drawRect(Rectf(x - size * 0.5f, y - size * 0.5f, size, size), gPie[(gFrames / 5) % 3], Color::WHITE);
+				}
+				return;
+			}
 			const int frames = gFrames - WARNING_FRAMES;
 			const int left = INFOS[gCurrent].mFrames - gFrames;
 			switch (gCurrent)

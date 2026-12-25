@@ -58,6 +58,7 @@ namespace n3ds
 			std::vector<Object> mObjects;		// Both of them sorted by where they are
 			std::vector<Ring> mRings;
 			std::vector<Room> mRooms;
+			int mLoopFrom = 0, mLoopWidth = 0;	// Only in a prison
 
 			// How the game wants it
 			std::vector<uint8_t> mLayout;
@@ -74,6 +75,10 @@ namespace n3ds
 		// Always the same act for the same seed. Always one that can be finished; not valid only if this isn't the right ROM
 		Act build(int theme, uint32_t seed, const uint8_t* rom, size_t romSize);
 		std::string makeName(int theme, uint32_t seed);			// Also without a ROM
+
+		// Places without a way out, for a prank: the hallway repeats itself, so whoever's in it can be moved by that much at any time
+		enum class Prison : uint8_t { HALLWAY = 0, CELL };
+		Act buildPrison(Prison prison, int theme, uint32_t seed, const uint8_t* rom, size_t romSize);
 
 		bool isPlayable(const Act& act, std::string* outProblem = nullptr);		// Walks through all of it
 	}
