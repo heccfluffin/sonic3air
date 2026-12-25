@@ -410,12 +410,22 @@ color themes.
   - **Upgrades:** the same rings also pay for new parts for the Gear. That takes nothing out of the capsule, and nothing away from the prizes.
     There's the **Badnik Radar** (300 rings), the **Egg Radio** (800), a **Savings Plan** that pays 50 rings each day you play (1,500), and for
     the radar a **Second Dish** for one more signal a day (2,500), a **Badnik Lure** for rare ones (4,000) and a **Gold Detector** (8,000).
-  - **Vault Defense:** DEFEND starts a little game for the buttons: badniks sneak in from both sides, take rings out of the capsule and run.
+  - **Vault Defense:** DEFEND, then the vault's own heist, starts a little game for the buttons: badniks sneak in from both sides, take rings out of the capsule and run.
     Jump on them, or roll into the ones with spikes, before they get out. You play as the character you have in the game (Sonic has his
     drop dash, Tails flies and dives with down, Knuckles glides), START pauses, and an act that's running waits until you're back. The bonus is two rings for
     each one saved, and 40 more if none is missing: 100 for a perfect first heist. A better try later that day pays the difference.
-    Save half of the rings, and the robbers come back stronger: faster, more of them, up to five waves. Lose all, and they get careless.
+    Save half of the rings, and the robbers come back stronger: faster, more of them, more waves. Lose all, and they get careless.
     Each heist makes the bonus 10% bigger.
+    After each wave but the last, take one of three **power-ups** (with the buttons or a tap); they last until the heist is over. From the
+    third heist on, each has a **twist**, never the same twice in a row; a golden robber's jackpot is 25 rings on top of the best try's bonus. Every
+    fifth heist has a **boss** instead: a giant Rhinobot (not from the front!), Knuckles (or Sonic, if you play as Knuckles) or Mecha Sonic. From
+    the sixth on, some robbers wear **helmets** and take another hit; from the tenth on, some carry a **shield**: get them from behind, from
+    above, or with a full spin dash.
+  - **Heist of the day:** the same waves, twist and boss for everybody with the same date, in any of the four vaults (you don't need to own it),
+    without gadgets. Up to 200 rings for the best try. Friends nearby see each other's best score.
+  - **Raid a friend:** choose three badniks, one for each wave, and a friend nearby (one raid every 5 minutes each). They get an alarm, and five minutes to
+    open the Gear and defend their vault, with their gadgets. Nobody loses rings from their bank: the defender gets two for each one
+    saved, you get two for each one stolen, for up to six raids a day in total. Whoever has **Pranks** set to NO THANKS isn't raided.
   - **Vaults:** tap Robotnik, or the bar on the page of the upgrades. Three more are for sale: the **Sky Deck** (5,000 rings), where gusts of
     wind push everyone around, the **Engine Room** (10,000) with a lift, and the **Cargo Belt** (20,000), whose floor moves. Each has its own
     capsule, robbers, record and daily bonus, 25%, 50% and 75% bigger than the first one's. You can move between yours at any time.
@@ -439,7 +449,7 @@ color themes.
   or "a level" on the other console, and gifts work there, too.
 
 Only the nickname, what's being played, whether mods are on, whether pranks are welcome, the medal's level, how many rings you've collected, emotes, gifts, pranks,
-race invitations and a random number that tells consoles apart are sent; in a race also where your character is and how it looks.
+raids and how they ended, the best score in the heist of the day, race invitations and a random number that tells consoles apart are sent; in a race also where your character is and how it looks.
 The Log, the Ring Bank and the badniks stay on your SD card.
 
 **Screenshots:** press L and R together to save the top screen as a PNG in `sdmc:/3ds/sonic3air/screenshots/`.

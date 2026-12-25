@@ -28,7 +28,7 @@ namespace n3ds
 			static const int KICKS = 3;			// Until it gives up
 
 		public:
-			void open();						// The rings fall in again
+			void open(int vault = -1);		// -1 for the player's current one						// The rings fall in again
 			void release();
 			bool prepare();						// Robotnik, from the ROM: a bit each time, so it doesn't stutter. True if something is new
 

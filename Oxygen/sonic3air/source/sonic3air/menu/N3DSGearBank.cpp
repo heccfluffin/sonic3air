@@ -157,9 +157,9 @@ namespace n3ds
 		}
 
 
-		void BankMachine::open()
+		void BankMachine::open(int vault)
 		{
-			mVault = ringbank::get().getCurrentVault();
+			mVault = (vault >= 0) ? vault : ringbank::get().getCurrentVault();
 			makeRoom();
 			loadRings();
 			makePile();
@@ -761,7 +761,8 @@ namespace n3ds
 					}
 				}
 
-				canvas.drawLabel(Recti(hatchX, ROOM_Y + 24, 64, 14), "LV " + std::to_string(ringbank::get().getVault(mVault).mLevel), rgb(0xfcfcfc));
+				if (ringbank::get().ownsVault(mVault))		// The heist of the day can be in any
+					canvas.drawLabel(Recti(hatchX, ROOM_Y + 24, 64, 14), "LV " + std::to_string(ringbank::get().getVault(mVault).mLevel), rgb(0xfcfcfc));
 
 				// Rings roll through the pipe, as long as there's some room left for them. They go behind its clamps
 				if (!isDefended() && !ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS)

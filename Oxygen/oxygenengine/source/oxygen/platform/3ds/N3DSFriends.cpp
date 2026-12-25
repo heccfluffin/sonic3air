@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSFriends.h"
+#include "oxygen/platform/3ds/N3DSHeists.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
 
@@ -33,7 +34,7 @@ namespace n3ds
 			// 24 name (31 and a zero), 56 today's team partner, 64 position in the rhythm. Since b119 also: 72 flags (1: live, 2: mods),
 			// 74 messages (3 x 14: kind, value, 2 number, 6 whom to), 116 receipts (8 x 4). Since b120: more flags (4: races and pranks, 8: takes
 			// pranks), 148 the race sign (phase, act, 2 number, 6 whom to).
-			// Since b121: 162 the rings collected
+			// Since b121: 162 the rings collected. Since b129: a flag (32: takes raids), 166 the score of the heist of the day, 170 its date
 			const uint8_t MAGIC[4] = { 'S', '3', 'N', 'B' };
 			const uint8_t VERSION = 1;
 			const uint8_t KIND_NOTE = 3;
@@ -83,7 +84,7 @@ namespace n3ds
 			memcpy(&data[24], note.mName.data(), std::min<size_t>(note.mName.size(), 31));
 			put(&data[56], note.mTeamPartner, 8);
 			put(&data[64], note.mRhythm, 4);
-			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0) | (note.mCanRace ? 4 : 0) | (note.mTakesPranks ? 8 : 0) | (note.mTakesWarps ? 16 : 0);
+			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0) | (note.mCanRace ? 4 : 0) | (note.mTakesPranks ? 8 : 0) | (note.mTakesWarps ? 16 : 0) | (note.mTakesRaids ? 32 : 0);
 			for (size_t k = 0; k < std::min(note.mMessages.size(), MAX_MESSAGES); ++k)
 			{
 				const Message& message = note.mMessages[k];
@@ -100,6 +101,8 @@ namespace n3ds
 			put(&data[150], note.mRace.mNumber, 4);
 			put(&data[154], note.mRace.mTo, 8);
 			put(&data[162], note.mRings, 4);
+			put(&data[166], note.mDailyScore, 4);
+			put(&data[170], note.mDailyDate, 2);
 			return data;
 		}
 
@@ -137,10 +140,13 @@ namespace n3ds
 						message.mValue = in[1];
 						message.mNumber = (uint32_t)read(&in[2], 4);
 						message.mTo = read(&in[6], 8);
+						int squad[heists::SQUAD_SIZE];
 						// Nothing this build doesn't know
 						const bool valid = (message.mKind == Message::Kind::EMOTE) ? (message.mValue < NUM_EMOTES) :
 										   (message.mKind == Message::Kind::GIFT) ? (message.mValue < NUM_GIFTS && message.mTo != 0) :
-										   (message.mKind == Message::Kind::PRANK) ? (message.mValue < NUM_PRANKS && message.mTo != 0) : false;
+										   (message.mKind == Message::Kind::PRANK) ? (message.mValue < NUM_PRANKS && message.mTo != 0) :
+										   (message.mKind == Message::Kind::RAID) ? (heists::readSquad(message.mValue, squad) && message.mTo != 0) :
+										   (message.mKind == Message::Kind::RAID_RESULT) ? (heists::isRaidResult(message.mValue) && message.mTo != 0) : false;
 						if (valid && message.mNumber != 0)
 							note.mMessages.push_back(message);
 					}
@@ -152,6 +158,12 @@ namespace n3ds
 					}
 				}
 				if (size >= NOTE_SIZE)
+				{
+					note.mTakesRaids = (data[72] & 32) != 0;
+					note.mDailyScore = (uint32_t)read(&data[166], 4);
+					note.mDailyDate = (uint16_t)read(&data[170], 2);
+				}
+				if (size >= B121_NOTE_SIZE)
 				{
 					note.mHasBank = true;
 					note.mRings = (uint32_t)read(&data[162], 4);
@@ -243,6 +255,9 @@ namespace n3ds
 					other.mNote.mCanRace = before.mCanRace;
 					other.mNote.mTakesPranks = before.mTakesPranks;
 					other.mNote.mTakesWarps = before.mTakesWarps;
+					other.mNote.mTakesRaids = before.mTakesRaids;
+					other.mNote.mDailyScore = before.mDailyScore;
+					other.mNote.mDailyDate = before.mDailyDate;
 				}
 				other.mLastSeen = now;
 				other.mNearbyTime = nearbyTime;
@@ -295,16 +310,22 @@ namespace n3ds
 				return true;
 			}
 			const size_t numForOne = (size_t)std::count_if(mOutbox.begin(), mOutbox.end(), [](const Outgoing& other) { return other.mMessage.mKind != Message::Kind::EMOTE; });
-			if ((kind != Message::Kind::GIFT && kind != Message::Kind::PRANK) || to == 0 || numForOne >= MAX_MESSAGES - 1 || getWait(kind, to, now) > 0)
+			if (kind == Message::Kind::NONE || to == 0 || numForOne >= MAX_MESSAGES - 1 || getWait(kind, to, now) > 0)
 				return false;
 			mOutbox.push_back(outgoing);
-			mLastSent.push_back(LastSent { kind, to, now });
+			if (getPause(kind) > 0)
+				mLastSent.push_back(LastSent { kind, to, now });
 			return true;
+		}
+
+		uint64_t Mailbox::getPause(Message::Kind kind)
+		{
+			return (kind == Message::Kind::PRANK) ? PRANK_PAUSE : (kind == Message::Kind::RAID) ? RAID_PAUSE : (kind == Message::Kind::RAID_RESULT) ? 0 : GIFT_PAUSE;
 		}
 
 		uint64_t Mailbox::getWait(Message::Kind kind, uint64_t to, uint64_t now) const
 		{
-			const uint64_t pause = (kind == Message::Kind::PRANK) ? PRANK_PAUSE : GIFT_PAUSE;
+			const uint64_t pause = getPause(kind);
 			for (const LastSent& sent : mLastSent)
 			{
 				if (sent.mKind == kind && sent.mTo == to && now < sent.mTime + pause)
@@ -386,7 +407,7 @@ namespace n3ds
 				}
 				mOutbox.erase(mOutbox.begin() + k);
 			}
-			mLastSent.erase(std::remove_if(mLastSent.begin(), mLastSent.end(), [now](const LastSent& sent) { return now >= sent.mTime + GIFT_PAUSE; }), mLastSent.end());		// The longest pause
+			mLastSent.erase(std::remove_if(mLastSent.begin(), mLastSent.end(), [now](const LastSent& sent) { return now >= sent.mTime + getPause(sent.mKind); }), mLastSent.end());
 		}
 
 		void Mailbox::addTo(Note& mine) const
@@ -842,6 +863,7 @@ namespace n3ds
 				gMine.mCanRace = true;
 				gMine.mTakesPranks = gWelcomePranks;
 				gMine.mTakesWarps = true;
+				gMine.mTakesRaids = true;
 				gTalk.update(getTime());
 				gList.update(getTime());
 				gMailbox.update(getTime());
@@ -936,6 +958,27 @@ namespace n3ds
 			prepare();
 			Locked lock;
 			return gMailbox.send(Message::Kind::PRANK, prank, to, makeNumber(), getTime());
+		}
+
+		bool sendRaid(uint8_t squad, uint64_t to)
+		{
+			prepare();
+			Locked lock;
+			return gMailbox.send(Message::Kind::RAID, squad, to, makeNumber(), getTime());
+		}
+
+		bool sendRaidResult(uint8_t result, uint64_t to)
+		{
+			prepare();
+			Locked lock;
+			return gMailbox.send(Message::Kind::RAID_RESULT, result, to, makeNumber(), getTime());
+		}
+
+		uint64_t getRaidWait(uint64_t to)
+		{
+			prepare();
+			Locked lock;
+			return gMailbox.getWait(Message::Kind::RAID, to, getTime());
 		}
 
 		uint64_t getGiftWait(uint64_t to)

@@ -774,6 +774,9 @@ void GameApp::updateFriends()
 			lastRings = (uint32)std::min<uint64>(n3ds::ringbank::getOwnRings(), 0xffffffff);
 		}
 		note.mRings = lastRings;
+		note.mDailyScore = n3ds::ringbank::getDailyBest();
+		const n3ds::profile::LocalTime local = n3ds::profile::getLocalTime();
+		note.mDailyDate = (uint16)(local.mMonth * 100 + local.mDay);
 	}
 	static uint8 lastCharacters = 0;		// Also for the menus
 	const bool inGame = (mCurrentState == State::INGAME || mCurrentState == State::INGAME_OPTIONS || mCurrentState == State::TIME_ATTACK_RESULTS) && !Game::instance().isInMainMenuMode();

@@ -74,9 +74,9 @@ namespace n3ds
 		// An emote, a gift or a prank on its way
 		struct Message
 		{
-			enum class Kind : uint8_t { NONE = 0, EMOTE, GIFT, PRANK };
+			enum class Kind : uint8_t { NONE = 0, EMOTE, GIFT, PRANK, RAID, RAID_RESULT };		// The last two since b129
 			Kind mKind = Kind::NONE;
-			uint8_t mValue = 0;				// Which emote, gift or prank
+			uint8_t mValue = 0;				// Which emote, gift or prank; the squad or the result, see "n3ds::heists"
 			uint32_t mNumber = 0;			// Random, for receipts
 			uint64_t mTo = 0;				// Whose ID; 0 for everyone (emotes only)
 		};
@@ -101,12 +101,16 @@ namespace n3ds
 			bool mTakesWarps = false;		// Builds before b124 don't know that prank
 			bool mHasBank = false;			// Builds before b121 don't have the Ring Bank and its pranks
 			uint32_t mRings = 0;			// All they ever collected, for the Ring Bank
+			bool mTakesRaids = false;		// Builds before b129 don't have them
+			uint32_t mDailyScore = 0;		// Their best in the heist of the day
+			uint16_t mDailyDate = 0;		// Month and day of that
 			racetalk::Sign mRace;			// An invitation to a race, or the answer to one
 			std::vector<Message> mMessages;		// Up to MAX_MESSAGES
 			std::vector<uint32_t> mReceipts;	// The numbers of messages that arrived, up to MAX_RECEIPTS
 		};
 
-		static const size_t NOTE_SIZE = 166;		// A beacon has room for 200
+		static const size_t NOTE_SIZE = 172;		// A beacon has room for 200
+		static const size_t B121_NOTE_SIZE = 166;	// Without the heist of the day
 		static const size_t B120_NOTE_SIZE = 162;	// Without the Ring Bank
 		static const size_t B119_NOTE_SIZE = 148;	// Without races
 		static const size_t OLD_NOTE_SIZE = 72;		// Up to b118, without messages
@@ -170,6 +174,7 @@ namespace n3ds
 			static const uint64_t EMOTE_PAUSE = 1500;
 			static const uint64_t GIFT_PAUSE = 3 * 60 * 1000;		// For each friend
 			static const uint64_t PRANK_PAUSE = 2 * 60 * 1000;		// Also for each, and not the same as for gifts
+			static const uint64_t RAID_PAUSE = 5 * 60 * 1000;
 			static const size_t MAX_WAITING = 6;					// Of those that came in
 
 			struct Received
@@ -211,6 +216,8 @@ namespace n3ds
 			};
 
 		private:
+			static uint64_t getPause(Message::Kind kind);
+
 			std::vector<Outgoing> mOutbox;
 			std::vector<LastSent> mLastSent;
 			std::vector<uint32_t> mReceipts;		// The latest last
@@ -232,8 +239,11 @@ namespace n3ds
 		bool sendEmote(uint8_t emote, uint64_t to);
 		bool sendGift(uint8_t gift, uint64_t to);
 		bool sendPrank(uint8_t prank, uint64_t to);
+		bool sendRaid(uint8_t squad, uint64_t to);
+		bool sendRaidResult(uint8_t result, uint64_t to);		// False if there's no room right now
 		uint64_t getGiftWait(uint64_t to);
 		uint64_t getPrankWait(uint64_t to);
+		uint64_t getRaidWait(uint64_t to);
 		bool takeReceived(Mailbox::Received& outReceived);
 		bool takeDelivery(Mailbox::Delivery& outDelivery);
 

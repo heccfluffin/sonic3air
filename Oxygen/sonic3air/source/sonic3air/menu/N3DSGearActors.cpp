@@ -122,13 +122,13 @@ namespace n3ds
 			return true;
 		}
 
-		void Actor::draw(Canvas& canvas, int x, int y, uint8 frame, bool flip) const
+		void Actor::draw(Canvas& canvas, int x, int y, uint8 frame, bool flip, int size, int flash) const
 		{
 			for (const SpriteFrame& other : mFrames)
 			{
 				if (other.mFrame == frame)
 				{
-					drawSprite(canvas, other, x, y, flip);
+					drawSprite(canvas, other, x, y, flip, flash, size);
 					return;
 				}
 			}
@@ -146,25 +146,63 @@ namespace n3ds
 			return romsprites::draw(sprite, false, outFrame.mBitmap, &outFrame.mOrigin);
 		}
 
-		void drawSprite(Canvas& canvas, const Bitmap& bitmap, int left, int top, bool flip, int flash)
+		void drawSprite(Canvas& canvas, const Bitmap& bitmap, int left, int top, bool flip, int flash, int size, uint32 tint)
 		{
 			const int width = bitmap.getWidth();
+			const auto finish = [&](uint32 pixel)
+			{
+				if (tint != 0)
+				{
+					const int light = std::min((int)((pixel & 0xff) * 5 + (pixel >> 8 & 0xff) * 8 + (pixel >> 16 & 0xff) * 3) / 16 + 12, 255);
+					pixel = (light < 128) ? mix(mix(rgb(0x000000), tint, 50), tint, light * 2) : mix(tint, rgb(0xfffcf0), (light - 128) * 2);
+				}
+				return (flash > 0) ? mix(pixel, rgb(0xfcfcfc), flash) : pixel;
+			};
+			if (size == 1)
+			{
+				// Each pixel is made of four
+				for (int y = 0; y + 1 < bitmap.getHeight(); y += 2)
+				{
+					const uint32* rows[2] = { bitmap.getPixelPointer(0, y), bitmap.getPixelPointer(0, y + 1) };
+					for (int x = 0; x + 1 < width; x += 2)
+					{
+						uint32 red = 0, green = 0, blue = 0, count = 0;
+						for (int k = 0; k < 4; ++k)
+						{
+							const uint32 pixel = rows[k >> 1][x + (k & 1)];
+							if ((pixel >> 24) == 0)
+								continue;
+							red += pixel & 0xff;
+							green += pixel >> 8 & 0xff;
+							blue += pixel >> 16 & 0xff;
+							++count;
+						}
+						if (count >= 2)
+							canvas.blend(left + (flip ? ((width - 1 - x) / 2) : (x / 2)), top + y / 2, finish(0xff000000 | (blue / count << 16) | (green / count << 8) | (red / count)), 255);
+					}
+				}
+				return;
+			}
+			const int scale = std::max(size / 2, 1);
 			for (int y = 0; y < bitmap.getHeight(); ++y)
 			{
 				const uint32* pixels = bitmap.getPixelPointer(0, y);
 				for (int x = 0; x < width; ++x)
 				{
-					const uint32 pixel = pixels[flip ? (width - 1 - x) : x];
-					if ((pixel >> 24) != 0)
-						canvas.blend(left + x, top + y, (flash > 0) ? mix(pixel, rgb(0xfcfcfc), flash) : pixel, 255);
+					uint32 pixel = pixels[flip ? (width - 1 - x) : x];
+					if ((pixel >> 24) == 0)
+						continue;
+					pixel = finish(pixel);
+					for (int k = 0; k < scale * scale; ++k)
+						canvas.blend(left + x * scale + k % scale, top + y * scale + k / scale, pixel, 255);
 				}
 			}
 		}
 
-		void drawSprite(Canvas& canvas, const SpriteFrame& frame, int x, int y, bool flip, int flash)
+		void drawSprite(Canvas& canvas, const SpriteFrame& frame, int x, int y, bool flip, int flash, int size)
 		{
 			if (!frame.mBitmap.empty())
-				drawSprite(canvas, frame.mBitmap, x - (flip ? (frame.mBitmap.getWidth() - frame.mOrigin.x) : frame.mOrigin.x), y - frame.mOrigin.y, flip, flash);
+				drawSprite(canvas, frame.mBitmap, x - (flip ? (frame.mBitmap.getWidth() - frame.mOrigin.x) : frame.mOrigin.x) * size / 2, y - frame.mOrigin.y * size / 2, flip, flash, size);
 		}
 	}
 }

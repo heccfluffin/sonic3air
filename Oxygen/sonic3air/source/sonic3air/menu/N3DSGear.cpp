@@ -30,6 +30,7 @@
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
+#include "oxygen/platform/3ds/N3DSHeists.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSNotificationLight.h"
 #include "oxygen/platform/3ds/N3DSPassersby.h"
@@ -112,6 +113,12 @@ namespace n3ds
 			const uint32 GOLD_COLOR = rgb(0xffc828);
 			const uint32 RADAR_COLOR = rgb(0x38e078);
 			const uint32 RADIO_COLOR = rgb(0xff6838);
+			const uint32 RAID_COLOR = rgb(0xff5030);
+			// Raids
+			const Recti SQUAD_RECT(6, 30, 308, 96);
+			const Recti TARGET_RECT(6, 131, 308, 43);
+			const Recti PREVIOUS_TARGET_RECT(6, 131, 44, 43);
+			const Recti NEXT_TARGET_RECT(270, 131, 44, 43);
 
 			using ringbank::Upgrade;
 
@@ -161,6 +168,40 @@ namespace n3ds
 			float gAlarmTime = 0.0f;					// Since then
 
 			inline bool isAlarm()  { return gAlarmVault >= 0 && gAlarmTime >= ALARM_DELAY; }
+
+			// A friend's badniks. They wait a while for someone to defend the vault
+			const float RAID_DELAY = 1.0f;
+			const float RAID_TIME = 300.0f;
+			struct Raid
+			{
+				uint64 mFrom = 0;						// 0 for none
+				std::string mName;
+				uint8 mSquad = 0;
+				float mTime = 0.0f;
+				bool mIsFighting = false;
+			};
+			Raid gRaid;
+			struct RaidAnswer
+			{
+				uint64 mTo = 0;
+				uint8 mResult = 0;
+				float mTime = 0.0f;
+			};
+			std::vector<RaidAnswer> gRaidAnswers;		// They go out as soon as there's room
+			std::vector<uint64> gRaidsSent;				// Whose results are welcome
+
+			inline bool isRaid()  { return gRaid.mFrom != 0 && gRaid.mTime >= RAID_DELAY; }
+
+			void answerRaid(uint64 to, int result)
+			{
+				RaidAnswer answer;
+				answer.mTo = to;
+				answer.mResult = (uint8)result;
+				gRaidAnswers.push_back(answer);
+			}
+
+			// How each kind of badnik gets to the rings
+			const char* const SQUAD_NAMES[6] = { "RUNNER", "SNEAKER", "HOPPER", "FLIER", "SPIKES", "EGG ROBO" };
 
 			struct Popup
 			{
@@ -344,6 +385,7 @@ namespace n3ds
 
 				bool isBankOpen() const  { return mView == View::BANK; }
 				bool isDefending() const { return mView == View::DEFENSE && mDefense.isRunning(); }
+				bool takeRaidResult(int& outStolen)  { return mDefense.takeRaidResult(outStolen); }
 
 				void openBank(const std::string& line)
 				{
@@ -375,7 +417,7 @@ namespace n3ds
 					if (mView == View::DEFENSE)
 					{
 						mDefense.update(clamp(mTime - mDefenseTime, 0.0f, 0.1f), hidKeysHeld());
-						if (mDefense.isAlarm() && (int)mDefense.getPhase() >= (int)VaultDefense::Phase::OVER)
+						if (mDefense.getKind() == VaultDefense::Kind::ALARM && (int)mDefense.getPhase() >= (int)VaultDefense::Phase::OVER)
 							gAlarmVault = -1;		// That's settled
 						mDefenseTime = mTime;
 						if (mDefense.wantsToLeave() || liverace::isActive())
@@ -410,6 +452,8 @@ namespace n3ds
 						case View::DEFENSE:	 drawDefense();  break;
 						case View::VAULTS:	 drawVaults();  break;
 						case View::GADGETS:	 drawGadgets();  break;
+						case View::HEISTS:	 drawHeists();  break;
+						case View::RAID:	 drawRaid();  break;
 					}
 					if (animate)
 						mAnimationTime = mTime;
@@ -417,7 +461,7 @@ namespace n3ds
 				}
 
 			private:
-				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS };
+				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS, HEISTS, RAID };
 
 				enum class Action
 				{
@@ -426,7 +470,8 @@ namespace n3ds
 					PREVIOUS_ACT, NEXT_ACT, CHARACTER, RIVAL, INVITE, ACCEPT, DECLINE, CANCEL, GIVE_UP,		// Race
 					PERSON, PREVIOUS_PEOPLE, NEXT_PEOPLE,									// Log
 					KICK, WEAR, PRIZE_OK,													// Ring Bank
-					AGAIN, DONE,															// Vault Defense
+					AGAIN, DONE, PERK, HEIST,												// Vault Defense
+					SQUAD, PREVIOUS_TARGET, NEXT_TARGET, SEND_RAID,							// Raids
 					VAULT, BUY_VAULT, MOVE_IN, BETTER_VAULT,								// Vaults
 					GADGET, BUY_GADGET,														// Gadgets
 					UPGRADE, BUY,															// Upgrades
@@ -466,9 +511,52 @@ namespace n3ds
 				inline int getNumPeoplePages() const { return std::max(((int)passersby::get().getPeople().size() + NUM_PEOPLE_ROWS - 1) / NUM_PEOPLE_ROWS, 1); }
 				inline bool isPressed(Action action, int index = 0) const  { return mPressed.mAction == action && mPressed.mIndex == index; }
 				inline const Theme& theme() const	 { return getTheme(mTheme); }
-				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS) ? GOLD_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::RADIO) ? RADIO_COLOR : theme().mLine; }
+				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS || view == View::HEISTS) ? GOLD_COLOR : (view == View::RAID) ? RAID_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::RADIO) ? RADIO_COLOR : theme().mLine; }
 
 				// The chosen friend, or the only one there is; 0 if it isn't clear who
+				// Whose vault can get some visitors
+				std::vector<const Friend*> getRaidTargets() const
+				{
+					std::vector<const Friend*> targets;
+					for (const Friend& other : mFriends)
+					{
+						if (friends::List::isNearby(other, friends::getTime()) && other.mNote.mTakesMessages && other.mNote.mTakesRaids)
+							targets.push_back(&other);
+					}
+					return targets;
+				}
+				int getTargetIndex(const std::vector<const Friend*>& targets) const
+				{
+					for (size_t k = 0; k < targets.size(); ++k)
+					{
+						if (targets[k]->mNote.mId == mTarget)
+							return (int)k;
+					}
+					return 0;
+				}
+
+				static uint32 getToday()
+				{
+					const profile::LocalTime local = profile::getLocalTime();
+					return (uint32)(local.mYear * 10000 + local.mMonth * 100 + local.mDay);
+				}
+
+				// The best friend in the heist of the day, or nobody
+				const friends::Note* getBestOfTheDay() const
+				{
+					const uint16 date = heists::getShortDate(getToday());
+					const friends::Note* best = nullptr;
+					for (const Friend& other : mFriends)
+					{
+						if (other.mNote.mDailyDate == date && other.mNote.mDailyScore > ((nullptr != best) ? best->mDailyScore : 0))
+							best = &other.mNote;
+					}
+					return best;
+				}
+
+				static Recti getHeistRect(int index)  { return Recti(6, 30 + index * 49, 308, 46); }
+				static Recti getSquadRect(int index)  { return Recti(6 + index * 104, 30, 100, 96); }
+
 				uint64 getGiftTarget() const
 				{
 					if (mSelected != 0)
@@ -651,7 +739,7 @@ namespace n3ds
 								addButton(Action::KICK, 0, KICK_RECT);
 								addButton(Action::KICK, 1, TANK_RECT);
 								addButton(Action::VIEW, (int)View::VAULTS - 1, ROBOTNIK_RECT);
-								addButton(Action::VIEW, (int)View::DEFENSE - 1, DEFEND_RECT);
+								addButton(Action::VIEW, (int)((isAlarm() || isRaid()) ? View::DEFENSE : View::HEISTS) - 1, DEFEND_RECT);
 								addButton(Action::VIEW, (int)View::UPGRADES - 1, UPGRADES_RECT);
 							}
 							break;
@@ -664,6 +752,8 @@ namespace n3ds
 								addButton(Action::AGAIN, 0, ACCEPT_RECT);
 								addButton(Action::DONE, 0, DECLINE_RECT);
 							}
+							for (int k = 0; k < 3 && mDefense.getPhase() == VaultDefense::Phase::CHOICE; ++k)
+								addButton(Action::PERK, k, VaultDefense::getPerkRect(k));
 							break;
 						}
 
@@ -676,6 +766,19 @@ namespace n3ds
 							addButton(Action::BUY, 0, INVITE_RECT);
 							break;
 						}
+
+						case View::HEISTS:
+							for (int k = 0; k < 3; ++k)
+								addButton(Action::HEIST, k, getHeistRect(k));
+							break;
+
+						case View::RAID:
+							for (int k = 0; k < heists::SQUAD_SIZE; ++k)
+								addButton(Action::SQUAD, k, getSquadRect(k));
+							addButton(Action::PREVIOUS_TARGET, 0, PREVIOUS_TARGET_RECT);
+							addButton(Action::NEXT_TARGET, 0, NEXT_TARGET_RECT);
+							addButton(Action::SEND_RAID, 0, INVITE_RECT);
+							break;
 
 						case View::GADGETS:
 							for (int k = 0; k < ringbank::NUM_GADGETS; ++k)
@@ -785,15 +888,35 @@ namespace n3ds
 					mAlbum.release();
 					for (std::vector<uint32>& card : mVaultCards)
 						card = std::vector<uint32>();
+					for (BadnikPicture& picture : mSquadPictures)
+						picture.set(-1);
 					if (view != View::RADAR)
 						mBadnikRadar.release();
 					if (view == View::BANK)
 						mBank.open();
 					else if (view == View::DEFENSE)
 					{
-						mBank.open();
+						VaultDefense::Setup setup;
+						setup.mKind = isAlarm() ? VaultDefense::Kind::ALARM : isRaid() ? VaultDefense::Kind::RAID : mWantsDaily ? VaultDefense::Kind::DAILY : VaultDefense::Kind::HEIST;
+						mWantsDaily = false;
+						if (setup.mKind == VaultDefense::Kind::RAID)
+						{
+							setup.mSquad = gRaid.mSquad;
+							setup.mFrom = gRaid.mName;
+							gRaid.mIsFighting = true;
+						}
+						else if (setup.mKind == VaultDefense::Kind::DAILY)
+						{
+							const friends::Note* best = getBestOfTheDay();
+							if (nullptr != best)
+							{
+								setup.mRival = best->mName;
+								setup.mRivalScore = best->mDailyScore;
+							}
+						}
+						mBank.open((setup.mKind == VaultDefense::Kind::DAILY) ? heists::getDailyVault(getToday(), ringbank::NUM_VAULTS) : -1);
 						mBank.startDefense();
-						mDefense.start(mBank, mCharacters, isAlarm());
+						mDefense.start(mBank, mCharacters, setup);
 						mDefenseTime = mTime;
 					}
 					else if (view == View::RADAR)
@@ -827,7 +950,7 @@ namespace n3ds
 						{
 							if (mView != View::HOME)
 							{
-								openView((mView == View::UPGRADES || mView == View::DEFENSE || mView == View::VAULTS) ? View::BANK : (mView == View::BADNIKS) ? View::RADAR : (mView == View::GADGETS) ? View::UPGRADES : View::HOME, true);
+								openView((mView == View::UPGRADES || mView == View::DEFENSE || mView == View::VAULTS || mView == View::HEISTS) ? View::BANK : (mView == View::RAID) ? View::HEISTS : (mView == View::BADNIKS) ? View::RADAR : (mView == View::GADGETS) ? View::UPGRADES : View::HOME, true);
 								break;
 							}
 							gearsounds::play(Sound::CLOSE);
@@ -1112,9 +1235,87 @@ namespace n3ds
 						}
 
 						case Action::AGAIN:
-							mDefense.start(mBank, mCharacters, false);
+							mDefense.again();
 							gearsounds::play(Sound::TAP);
 							break;
+
+						case Action::PERK:
+							mDefense.choosePerk(index);
+							break;
+
+						case Action::HEIST:
+							if (index == 2)
+							{
+								openView(View::RAID);
+								break;
+							}
+							if (liverace::isActive() || liverace::isInAct())
+							{
+								refuse("Robotnik: You're in a RACE! My vault can wait. I hope.");
+								break;
+							}
+							mWantsDaily = (index == 1);
+							openView(View::DEFENSE);
+							break;
+
+						case Action::SQUAD:
+						{
+							// Only one Egg Robo, they're expensive
+							int& kind = mSquad[index];
+							kind = (kind + 1) % 6;
+							for (int k = 0; k < heists::SQUAD_SIZE && kind == 5; ++k)
+							{
+								if (k != index && mSquad[k] == 5)
+									kind = 0;
+							}
+							gearsounds::play(Sound::TAP);
+							break;
+						}
+
+						case Action::PREVIOUS_TARGET:
+						case Action::NEXT_TARGET:
+						{
+							const std::vector<const Friend*> targets = getRaidTargets();
+							if (targets.empty())
+							{
+								refuse("Nobody with a vault is nearby right now.");
+								break;
+							}
+							const int count = (int)targets.size();
+							mTarget = targets[(size_t)((getTargetIndex(targets) + ((button.mAction == Action::NEXT_TARGET) ? 1 : count - 1)) % count)]->mNote.mId;
+							gearsounds::play(Sound::TAP);
+							break;
+						}
+
+						case Action::SEND_RAID:
+						{
+							if (!canSend())
+								break;
+							const std::vector<const Friend*> targets = getRaidTargets();
+							if (targets.empty())
+							{
+								refuse("Nobody here can be raided. It takes the latest build!");
+								break;
+							}
+							const friends::Note& target = targets[(size_t)getTargetIndex(targets)]->mNote;
+							const uint64 wait = friends::getRaidWait(target.mId);
+							if (wait > 0)
+							{
+								refuse("The badniks need a break: " + std::to_string((wait + 59999) / 60000) + " more min.");
+								break;
+							}
+							if (!friends::sendRaid(heists::makeSquad(mSquad), target.mId))
+							{
+								refuse("Too much on the way already. In a moment!");
+								break;
+							}
+							RMX_LOG_INFO("Gear: raid " << (int)heists::makeSquad(mSquad) << " goes to " << target.mName);
+							if (std::find(gRaidsSent.begin(), gRaidsSent.end(), target.mId) == gRaidsSent.end())
+								gRaidsSent.push_back(target.mId);
+							setStatus("Off they go to " + target.mName + "'s vault! Hehehe...", rgb(0xffe060), 6.0f);
+							gearsounds::play(Sound::SEND);
+							break;
+						}
 
 						case Action::DONE:
 							openView(View::BANK, true);
@@ -1391,7 +1592,7 @@ namespace n3ds
 					if (!begin(TITLE, TITLE_RECT, (uint64)mView * 1000000000 + (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
 						return;
 
-					static const char* const NAMES[12] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS" };
+					static const char* const NAMES[14] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND" };
 					const uint32 neon = getNeon(mView);
 					// The bar in the middle, with a line to each side
 					mDraw.fill(Recti(0, 23, WIDTH, 1), mix(rgb(0x000000), neon, 150));
@@ -1424,14 +1625,48 @@ namespace n3ds
 				{
 					const std::string& text = (mStatusTime > 0.0f) ? mStatus : otherwise;
 					const uint32 color = (mStatusTime > 0.0f) ? mStatusColor : mix(getNeon(mView), rgb(0xffffff), 150);
-					if (!begin(STATUS, rect, rmx::getMurmur2_64(text) + color))
+					// What's too long moves along, so nothing gets cut off
+					const int hidden = global::mOxyfontTiny.getWidth(text) - (rect.width - 8);
+					int shift = 0;
+					const bool twoRows = (hidden > 0 && rect.height >= 22);
+					if (hidden > 0 && !twoRows)
+					{
+						if (mMovingText != text)
+						{
+							mMovingText = text;
+							mMovingSince = mTime;
+						}
+						const float way = (float)(hidden + 4) / 38.0f;
+						shift = roundToInt(clamp(std::fmod(mTime - mMovingSince, way + 3.6f) - 1.8f, 0.0f, way) * 38.0f);
+					}
+					if (!begin(STATUS, rect, rmx::getMurmur2_64(text) + color + (uint64)(shift / 2) * 7919))
 						return;
 					mDraw.fill(rect, rgb(0x04060c));
 					mDraw.fill(Recti(rect.x, rect.y, rect.width, 1), mix(rgb(0x000000), getNeon(mView), 110));
 					mDraw.fill(Recti(rect.x, rect.y + rect.height - 1, rect.width, 1), mix(rgb(0x000000), getNeon(mView), 110));
 					if (mStatusTime > 0.0f)
 						alignment = 5;
-					mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 4, rect.y, rect.width - 8, rect.height), fitText(global::mOxyfontTiny, text, rect.width - 8), alignment, color);
+					if (twoRows)
+					{
+						// The first space after the middle, or the last one that still fits
+						size_t split = text.find(' ', text.length() / 2);
+						if (split == std::string::npos || global::mOxyfontTiny.getWidth(text.substr(0, split)) > rect.width - 8)
+							split = text.rfind(' ', text.length() / 2);
+						if (split != std::string::npos)
+						{
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 4, rect.y + 2, rect.width - 8, rect.height / 2 - 2), text.substr(0, split), 5, color);
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 4, rect.y + rect.height / 2, rect.width - 8, rect.height / 2 - 2), text.substr(split + 1), 5, color);
+							return;
+						}
+					}
+					if (hidden > 0)
+					{
+						mDraw.setClip(Recti(rect.x + 4, rect.y + 1, rect.width - 8, rect.height - 2));
+						mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 4 - shift / 2 * 2, rect.y, hidden + rect.width, rect.height), text, 4, color);
+						mDraw.resetClip();
+						return;
+					}
+					mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 4, rect.y, rect.width - 8, rect.height), text, alignment, color);
 				}
 
 				void drawBack()
@@ -1627,8 +1862,8 @@ namespace n3ds
 					const int width = BANK_RECT.width - 36;
 					const int filled = (int)(rings * (uint64)width / size);
 					const bool blink = full && std::fmod(mTime, 0.6f) < 0.3f;
-					const bool alarm = isAlarm();
-					const bool heist = !alarm && ringbank::isAnyHeistOpen();
+					const bool alarm = isAlarm() || isRaid();
+					const bool heist = !alarm && (ringbank::isAnyHeistOpen() || ringbank::isDailyOpen());
 					const bool lamp = (heist || alarm) && std::fmod(mTime, 1.0f) < 0.5f;
 					if (!begin(SIDE, BANK_RECT, (uint64)filled + (pressed ? 1000 : 0) + (blink ? 2000 : 0) + (full ? 4000 : 0) + (heist ? 8000 : 0) + (lamp ? 16000 : 0) + (alarm ? 32000 : 0)))
 						return;
@@ -2295,8 +2530,8 @@ namespace n3ds
 					const bool full = (rings >= size);
 					const bool blink = full && std::fmod(mTime, 0.6f) < 0.3f;
 					const bool offer = (findAffordableUpgrade() >= 0);
-					const bool alarm = isAlarm();
-					const bool heist = !alarm && ringbank::isHeistOpen(bank.getCurrentVault());
+					const bool alarm = isAlarm() || isRaid();
+					const bool heist = !alarm && (ringbank::isHeistOpen(bank.getCurrentVault()) || ringbank::isDailyOpen());
 					const bool lamp = (offer || heist || alarm) && std::fmod(mTime, 1.0f) < 0.5f;
 					if (begin(BOTTOM, Recti(6, 204, 240, 30), (getPressedHash(Action::KICK, Action::PRIZE_OK) + getPressedHash(Action::VIEW, Action::VIEW)) * 31 + rings * 1009 + size * 13 + (won ? 1 : 0) + (blink ? 2 : 0) + (offer ? 4 : 0) + (lamp ? 8 : 0) + (heist ? 16 : 0) + (alarm ? 32 : 0)))
 					{
@@ -2328,7 +2563,7 @@ namespace n3ds
 							const bool pressed = isPressed(Action::VIEW, (int)View::UPGRADES - 1);
 							mDraw.drawPanel(UPGRADES_RECT, RADAR_COLOR, pressed ? 256 : offer ? 130 : 60, 7);
 							mDraw.drawLabel(Recti(UPGRADES_RECT.x, UPGRADES_RECT.y + (pressed ? 1 : 0), UPGRADES_RECT.width, UPGRADES_RECT.height), "UPGRADES", rgb(0xffffff));
-							const bool defends = isPressed(Action::VIEW, (int)View::DEFENSE - 1);
+							const bool defends = isPressed(Action::VIEW, (int)View::DEFENSE - 1) || isPressed(Action::VIEW, (int)View::HEISTS - 1);
 							mDraw.drawPanel(DEFEND_RECT, rgb(0xff5030), (defends || (alarm && lamp)) ? 256 : heist ? 130 : 60, 7);
 							mDraw.drawLabel(Recti(DEFEND_RECT.x, DEFEND_RECT.y + (defends ? 1 : 0), DEFEND_RECT.width, DEFEND_RECT.height), alarm ? "HURRY!" : "DEFEND", rgb(0xffffff));
 							if (heist)
@@ -2522,6 +2757,150 @@ namespace n3ds
 						drawTextButton(INVITE_RECT, best ? "AS GOOD AS IT GETS" : !affordable ? (formatNumber(price - balance) + " RINGS TO GO") : ((level == 0) ? "BUY FOR " : ("LEVEL " + std::to_string(level + 1) + " FOR ")) + formatNumber(price) + " RINGS",
 									   best ? RADAR_COLOR : GOLD_COLOR, isPressed(Action::BUY_GADGET), !best && affordable);
 					}
+					drawBack();
+				}
+
+				// ----- Heists -----
+
+				// A piece of a vault's picture
+				void drawVaultPiece(const Recti& rect, const std::vector<uint32>& card)
+				{
+					for (int y = 0; y < rect.height && !card.empty(); ++y)
+					{
+						for (int x = 0; x < std::min(rect.width, VAULT_CARD_WIDTH); ++x)
+						{
+							const int fade = std::max((x - rect.width + 40) * 6, 0);
+							mDraw.blend(rect.x + x, rect.y + y, card[(size_t)(x + (y + (VAULT_CARD_HEIGHT - rect.height) / 2) * VAULT_CARD_WIDTH)], std::max(255 - fade, 0));
+						}
+					}
+				}
+
+				bool prepareSquad()
+				{
+					const uint32 today = getToday();
+					for (int k = 0; k < 6; ++k)
+					{
+						mSquadPictures[k].set(heists::getBadnik(heists::SQUAD_KINDS[k], today));
+						if (mSquadPictures[k].prepare())
+							return true;
+					}
+					return false;
+				}
+				int countSquad() const
+				{
+					int count = 0;
+					for (const BadnikPicture& picture : mSquadPictures)
+						count += picture.mPrepared;
+					return count;
+				}
+
+				void drawHeists()
+				{
+					const ringbank::Bank& bank = ringbank::get();
+					const int vaults[2] = { bank.getCurrentVault(), heists::getDailyVault(getToday(), ringbank::NUM_VAULTS) };
+					int cards = 0;
+					while (cards < 2 && !mVaultCards[vaults[cards]].empty())
+						++cards;
+					if (cards < 2)
+						drawVaultCard(vaults[cards], VAULT_CARD_WIDTH, VAULT_CARD_HEIGHT, mVaultCards[vaults[cards]]);
+					else
+						prepareSquad();
+
+					const ringbank::Vault& vault = bank.getVault(vaults[0]);
+					const uint32 best = ringbank::getDailyBest();
+					const friends::Note* rival = getBestOfTheDay();
+					const std::vector<const Friend*> targets = getRaidTargets();
+					uint64 hash = (uint64)cards * 7 + (uint64)countSquad() * 31 + (uint64)best * 1009 + ((nullptr != rival) ? (uint64)rival->mDailyScore * 7919 : 0) + targets.size() * 100003 + vault.mHeist * 1000003;
+					if (!targets.empty())
+						hash += targets[0]->mNote.mId;
+					if (begin(LIST, Recti(6, 30, 308, 146), hash * 31 + getPressedHash(Action::HEIST, Action::HEIST)))
+					{
+						for (int k = 0; k < 3; ++k)
+						{
+							const Recti rect = getHeistRect(k);
+							const uint32 neon = (k == 0) ? GOLD_COLOR : (k == 1) ? rgb(0x48b8ff) : RAID_COLOR;
+							const bool open = (k == 0) ? ringbank::isHeistOpen(vaults[0]) : (k == 1) ? ringbank::isDailyOpen() : !targets.empty();
+							mDraw.drawPanel(rect, neon, isPressed(Action::HEIST, k) ? 256 : open ? 70 : 24, 8);
+							const Recti picture(rect.x + 5, rect.y + 4, 118, rect.height - 8);
+							if (k < 2)
+							{
+								drawVaultPiece(picture, mVaultCards[vaults[k]]);
+							}
+							else
+							{
+								for (int j = 0; j < 3; ++j)
+									mSquadPictures[mSquad[j]].draw(mDraw, picture.x + 20 + j * 37, picture.y + picture.height / 2, 34, 32, 0);
+							}
+							std::string title, first, second;
+							if (k == 0)
+							{
+								title = "HEIST " + std::to_string(vault.mHeist) + ((vault.mHeist % heists::BOSS_EVERY == 0) ? ": BOSS!" : "");
+								first = std::string("In your ") + getVaultTheme(vaults[0]).mName + " vault";
+								second = open ? ("Bonus: up to " + formatNumber(ringbank::getHeistBonus(ringbank::HEIST_RINGS, vaults[0], vault.mLevel, vault.mHeist)) + " rings") : ("Paid today. Record: " + formatNumber(vault.mBestScore));
+							}
+							else if (k == 1)
+							{
+								title = "HEIST OF THE DAY";
+								first = (nullptr != rival) ? (rival->mName + ": " + formatNumber(rival->mDailyScore)) : std::string("The same one for everybody");
+								second = (best > 0) ? ("You: " + formatNumber(best)) : std::string("Bonus: up to 200 rings");
+							}
+							else
+							{
+								title = "RAID A FRIEND";
+								first = "Send badniks to their vault";
+								second = targets.empty() ? std::string("Nobody nearby right now") : (targets[0]->mNote.mName + ((targets.size() > 1) ? (" and " + std::to_string(targets.size() - 1) + " more nearby") : std::string(" is nearby!")));
+							}
+							const int x = rect.x + 128;
+							const int width = rect.x + rect.width - 8 - x;
+							mDraw.drawLabel(Recti(x, rect.y + 5, pixelfont::getWidth(title.c_str()), 12), title, rgb(0xffffff));
+							mDraw.drawText(global::mOxyfontTiny, Recti(x, rect.y + 19, width, 11), fitText(global::mOxyfontTiny, first, width), 4, mix(neon, rgb(0xffffff), 170));
+							mDraw.drawText(global::mOxyfontTiny, Recti(x, rect.y + 31, width, 11), fitText(global::mOxyfontTiny, second, width), 4, open ? rgb(0xffe060) : rgb(0xa0a8b8));
+						}
+					}
+					drawStatus(Recti(6, 181, 308, 16), "Robotnik: Three ways to protect... or to ROB! Hohoho!");
+					if (begin(BOTTOM, Recti(6, 204, 236, 30), bank.getInterest() + 1))
+						drawBalance(Recti(6, 208, 132, 22), ringbank::getBalance());
+					drawBack();
+				}
+
+				void drawRaid()
+				{
+					prepareSquad();
+					uint64 hash = (uint64)countSquad();
+					for (const int kind : mSquad)
+						hash = hash * 7 + (uint64)kind;
+					const int frame = (int)(mTime * 3.0f) & 1;
+					if (begin(LIST, SQUAD_RECT, (hash * 2 + frame) * 31 + getPressedHash(Action::SQUAD, Action::SQUAD)))
+					{
+						for (int k = 0; k < heists::SQUAD_SIZE; ++k)
+						{
+							const Recti rect = getSquadRect(k);
+							mDraw.drawPanel(rect, RAID_COLOR, isPressed(Action::SQUAD, k) ? 256 : 40, 9);
+							mDraw.drawLabel(Recti(rect.x, rect.y + 6, rect.width, 12), "WAVE " + std::to_string(k + 1), rgb(0xffd0c0));
+							mSquadPictures[mSquad[k]].draw(mDraw, rect.x + rect.width / 2, rect.y + 47, 80, 50, frame);
+							mDraw.drawLabel(Recti(rect.x, rect.y + 78, rect.width, 12), SQUAD_NAMES[mSquad[k]], rgb(0xffffff));
+						}
+					}
+
+					const std::vector<const Friend*> targets = getRaidTargets();
+					const friends::Note* target = targets.empty() ? nullptr : &targets[(size_t)getTargetIndex(targets)]->mNote;
+					const uint64 wait = (nullptr != target) ? friends::getRaidWait(target->mId) : 0;
+					if (begin(MIDDLE, TARGET_RECT, ((nullptr != target) ? target->mId : 1) * 31 + targets.size() + getPressedHash(Action::PREVIOUS_TARGET, Action::NEXT_TARGET)))
+					{
+						mDraw.drawPanel(PREVIOUS_TARGET_RECT, RAID_COLOR, isPressed(Action::PREVIOUS_TARGET) ? 256 : 60, 8, Canvas::TOP_LEFT | Canvas::BOTTOM_LEFT);
+						mDraw.drawPanel(NEXT_TARGET_RECT, RAID_COLOR, isPressed(Action::NEXT_TARGET) ? 256 : 60, 8, Canvas::TOP_RIGHT | Canvas::BOTTOM_RIGHT);
+						mDraw.drawArrow(PREVIOUS_TARGET_RECT.x + 21, PREVIOUS_TARGET_RECT.y + 21, false, rgb(0xffffff));
+						mDraw.drawArrow(NEXT_TARGET_RECT.x + 21, NEXT_TARGET_RECT.y + 21, true, rgb(0xffffff));
+						const Recti middle(TARGET_RECT.x + 47, TARGET_RECT.y, TARGET_RECT.width - 94, TARGET_RECT.height);
+						mDraw.fill(middle, mix(rgb(0x000000), RAID_COLOR, 110));
+						mDraw.fill(Recti(middle.x + 1, middle.y + 1, middle.width - 2, middle.height - 2), rgb(0x100806));
+						mDraw.drawText(global::mOxyfontRegular, Recti(middle.x + 4, middle.y + 5, middle.width - 8, 18), fitText(global::mOxyfontRegular, (nullptr != target) ? (target->mName + "'s vault") : std::string("Nobody nearby"), middle.width - 8), 5, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontTiny, Recti(middle.x + 4, middle.y + 26, middle.width - 8, 11), (nullptr != target) ? "They get an alarm and defend it" : "Waiting for someone with the Sonic Gear", 5, mix(RAID_COLOR, rgb(0xffffff), 170));
+					}
+					drawStatus(Recti(6, 181, 308, 16), "Tap a badnik to change it. Your share: 2 rings for each one stolen.");
+					const int minutes = (int)((wait + 59999) / 60000);
+					if (begin(BOTTOM, INVITE_RECT, (uint64)minutes * 7 + ((nullptr != target) ? 1 : 0) + getPressedHash(Action::SEND_RAID, Action::SEND_RAID)))
+						drawTextButton(INVITE_RECT, (minutes > 0) ? ("BACK IN " + std::to_string(minutes) + " MIN") : std::string("SEND THE RAID!"), RAID_COLOR, isPressed(Action::SEND_RAID), nullptr != target && minutes == 0);
 					drawBack();
 				}
 
@@ -2752,7 +3131,7 @@ namespace n3ds
 							}
 						}
 					}
-					drawStatus(Recti(6, 180, 308, 16), !on ? std::string("DJ Robotnik: Turn me on! The show must go on!") : playing ? (std::string("DJ Robotnik: ") + station.mLine) : std::string("It plays in an act. Boss fights keep their own music."));
+					drawStatus(Recti(6, 177, 308, 24), !on ? std::string("DJ Robotnik: Turn me on! The show must go on!") : playing ? (std::string("DJ Robotnik: ") + station.mLine) : std::string("It plays in an act. Boss fights keep their own music."));
 
 					if (begin(BOTTOM, Recti(6, 204, 236, 30), (on ? 1 : 0) + getPressedHash(Action::RADIO_POWER, Action::SURPRISE)))
 					{
@@ -2798,6 +3177,10 @@ namespace n3ds
 				VaultDefense mDefense;
 				int mVault = 0;					// The chosen one
 				int mGadget = 0;				// This one, too
+				bool mWantsDaily = false;		// The heist of the day, not the vault's own
+				int mSquad[heists::SQUAD_SIZE] = { 0, 3, 5 };
+				uint64 mTarget = 0;
+				BadnikPicture mSquadPictures[6];
 				std::vector<uint32> mVaultCards[ringbank::NUM_VAULTS];
 				float mDefenseTime = 0.0f;
 				int mUpgrade = 0;				// The chosen one
@@ -2817,6 +3200,8 @@ namespace n3ds
 				std::string mStatus;
 				uint32 mStatusColor = 0;
 				float mStatusTime = 0.0f;
+				std::string mMovingText;		// The one that's too long
+				float mMovingSince = 0.0f;
 			};
 
 			GearPage gPage;
@@ -2849,6 +3234,93 @@ namespace n3ds
 					gAlarmVault = -1;
 					addPopup("Robotnik", "Too late. They took my LUNCH, too!", -1);
 				}
+			}
+
+			void updateRaid(float timeElapsed)
+			{
+				// The ones that left with an answer
+				int stolen = 0;
+				if (gPage.takeRaidResult(stolen) && gRaid.mFrom != 0)
+				{
+					RMX_LOG_INFO("Gear: " << gRaid.mName << "'s raid is over, " << stolen << " rings stolen");
+					answerRaid(gRaid.mFrom, stolen);
+					gRaid = Raid();
+				}
+				for (size_t k = 0; k < gRaidAnswers.size(); ++k)
+				{
+					RaidAnswer& answer = gRaidAnswers[k];
+					answer.mTime += timeElapsed;
+					if (friends::sendRaidResult(answer.mResult, answer.mTo) || answer.mTime > 600.0f)
+					{
+						gRaidAnswers.erase(gRaidAnswers.begin() + k);
+						break;
+					}
+				}
+
+				if (gRaid.mFrom == 0 || (gOpen && gPage.isDefending()))
+					return;
+				if (gRaid.mIsFighting)			// It was over before it started
+				{
+					answerRaid(gRaid.mFrom, 10);
+					gRaid = Raid();
+					return;
+				}
+				const float before = gRaid.mTime;
+				gRaid.mTime += timeElapsed;
+				if (gRaid.mTime < RAID_DELAY)
+					return;
+				if (before < RAID_DELAY)
+				{
+					notificationlight::pulse(notificationlight::Color::PINK);
+					addPopup(gRaid.mName, gOpen ? "is raiding your vault! DEFEND it!" : "is raiding your vault! Open the Gear!", -1);
+				}
+				const float since = gRaid.mTime - RAID_DELAY;
+				if (since < 2.7f && (before < RAID_DELAY || std::floor(since / 0.9f) != std::floor((before - RAID_DELAY) / 0.9f)))
+					AudioOut::instance().playAudioDirect(0x86, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_MENU + AudioOut::CONTEXT_SOUND);
+				gNewsTime += (gNewsTime < 0.5f) ? 1.0f : 0.0f;
+				if (since >= RAID_TIME)
+				{
+					RMX_LOG_INFO("Gear: nobody defended the vault against " << gRaid.mName);
+					addPopup("Robotnik", gRaid.mName + "'s badniks went home. BORED!", -1);
+					answerRaid(gRaid.mFrom, heists::RAID_NOBODY_CAME);
+					gRaid = Raid();
+				}
+			}
+
+			void onRaid(const Mailbox::Received& received)
+			{
+				RMX_LOG_INFO("Gear: raid " << (int)received.mMessage.mValue << " from " << received.mName);
+				if (!friends::areWelcomePranks() || gRaid.mFrom != 0)
+				{
+					answerRaid(received.mFrom, heists::RAID_BUSY);
+					return;
+				}
+				passersby::onEvent(received.mFrom, passersby::Event::PRANK_GOT);
+				gRaid = Raid();
+				gRaid.mFrom = received.mFrom;
+				gRaid.mName = received.mName;
+				gRaid.mSquad = received.mMessage.mValue;
+			}
+
+			void onRaidResult(const Mailbox::Received& received)
+			{
+				const auto it = std::find(gRaidsSent.begin(), gRaidsSent.end(), received.mFrom);
+				if (it == gRaidsSent.end())
+					return;
+				gRaidsSent.erase(it);
+				const uint8 result = received.mMessage.mValue;
+				RMX_LOG_INFO("Gear: result of the raid from " << received.mName << ": " << (int)result);
+				if (result == heists::RAID_BUSY)
+				{
+					addPopup(received.mName, "is being robbed already! Try later.", -1);
+					return;
+				}
+				const int stolen = (result == heists::RAID_NOBODY_CAME) ? 5 : (int)result;
+				const uint32 paid = ringbank::payRaid((uint32)stolen * 2);
+				const std::string share = (paid > 0) ? (" +" + std::to_string(paid) + " for you!") : std::string();
+				addPopup(received.mName, (result == heists::RAID_NOBODY_CAME) ? ("wasn't home." + share) : (stolen == 0) ? std::string("kept every single ring! Grr!") : ("lost " + std::to_string(stolen) + " of 30 rings!" + share), getFaceIndex(received.mCharacters, (stolen == 0) ? 0 : 1));
+				gPage.setStatus((stolen == 0) ? (received.mName + " beat your raid! Every ring is still there.") : ("Your badniks are back with " + std::to_string(stolen) + " rings!" + share), (stolen == 0) ? WARNING_COLOR : rgb(0x80ffa0), 8.0f);
+				gearsounds::play((stolen == 0) ? Sound::LOSE : Sound::WIN);
 			}
 
 			void updateRaceNews()
@@ -2955,6 +3427,10 @@ namespace n3ds
 				ringbank::setCurrentVault(gAlarmVault);
 				gPage.openBank("HELP! They're in the vault! Don't just stand there!");
 			}
+			else if (isRaid())
+			{
+				gPage.openBank(gRaid.mName + "'s badniks are at the door! DO something!");
+			}
 			friends::setGearOpen(true);
 			gearsounds::play(Sound::OPEN);
 		}
@@ -2994,6 +3470,14 @@ namespace n3ds
 					gPage.setStatus(received.mName + ": " + text, rgb(0xffe060));
 					gearsounds::play(Sound::MESSAGE);
 				}
+				else if (received.mMessage.mKind == Message::Kind::RAID)
+				{
+					onRaid(received);
+				}
+				else if (received.mMessage.mKind == Message::Kind::RAID_RESULT)
+				{
+					onRaidResult(received);
+				}
 				else if (received.mMessage.mKind == Message::Kind::PRANK && received.mMessage.mValue != friends::PRANK_BOX)
 				{
 					RMX_LOG_INFO("Gear: prank " << (int)received.mMessage.mValue << " from " << received.mName);
@@ -3021,7 +3505,17 @@ namespace n3ds
 			}
 
 			Mailbox::Delivery delivery;
-			if (friends::takeDelivery(delivery) && (delivery.mMessage.mKind == Message::Kind::GIFT || delivery.mMessage.mKind == Message::Kind::PRANK))
+			const bool delivered = friends::takeDelivery(delivery);
+			if (delivered && delivery.mMessage.mKind == Message::Kind::RAID)
+			{
+				const std::string name = gPage.getNameOf(delivery.mBy);
+				gPage.setStatus(delivery.mArrived ? ("Your badniks are at " + name + "'s vault! Now wait...") : (name + " was gone. The badniks are back."), delivery.mArrived ? rgb(0x80ffa0) : WARNING_COLOR, 6.0f);
+				if (delivery.mArrived)
+					gearsounds::play(Sound::ARRIVED);
+				else
+					gRaidsSent.erase(std::remove(gRaidsSent.begin(), gRaidsSent.end(), delivery.mBy), gRaidsSent.end());
+			}
+			if (delivered && (delivery.mMessage.mKind == Message::Kind::GIFT || delivery.mMessage.mKind == Message::Kind::PRANK))
 			{
 				const bool prank = (delivery.mMessage.mKind == Message::Kind::PRANK);
 				const std::string name = gPage.getNameOf(delivery.mBy);
@@ -3064,6 +3558,7 @@ namespace n3ds
 			}
 
 			updateAlarm(timeElapsed);
+			updateRaid(timeElapsed);
 			gNewsTime = std::max(gNewsTime - timeElapsed, 0.0f);
 			const bool blink = std::fmod(gNewsTime, 0.5f) > 0.25f;
 			bottomscreen::setGearLight((gNewsTime > 0.0f && blink) ? bottomscreen::GearLight::NEWS : (friends::getVisibility() == Visibility::OFF) ? bottomscreen::GearLight::OFF :
@@ -3083,9 +3578,11 @@ namespace n3ds
 
 		void render(Drawer& drawer, int width)
 		{
-			if (isAlarm() && gAlarmTime < ALARM_DELAY + ALARM_BANNER_TIME)
+			const bool raid = !isAlarm() && isRaid();
+			const float alarmTime = raid ? (gRaid.mTime - RAID_DELAY) : (gAlarmTime - ALARM_DELAY);
+			if ((isAlarm() || raid) && alarmTime < ALARM_BANNER_TIME)
 			{
-				const float time = gAlarmTime - ALARM_DELAY;
+				const float time = alarmTime;
 				const float alpha = saturate(std::min(time / 0.15f, (ALARM_BANNER_TIME - time) / 0.25f));
 				const bool flash = std::fmod(time, 0.5f) < 0.25f;
 				const int top = 58;
@@ -3093,8 +3590,8 @@ namespace n3ds
 				drawer.drawRect(Recti(0, top + 2, width, 32), Color(0.55f, 0.0f, 0.0f, (flash ? 0.6f : 0.25f) * alpha));
 				drawer.drawRect(Recti(0, top, width, 2), Color(1.0f, 0.2f, 0.1f, alpha));
 				drawer.drawRect(Recti(0, top + 34, width, 2), Color(1.0f, 0.2f, 0.1f, alpha));
-				drawer.printText(global::mSonicFontC, Recti(0, top + 3, width, 18), "BANK ALARM", 5, flash ? Color(1.0f, 0.3f, 0.25f, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
-				drawer.printText(global::mOxyfontTiny, Recti(0, top + 22, width, 10), String(0, "THE %s IS BEING ROBBED! OPEN THE SONIC GEAR", ALARM_NAMES[gAlarmVault]), 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				drawer.printText(global::mSonicFontC, Recti(0, top + 3, width, 18), raid ? "RAID ALARM" : "BANK ALARM", 5, flash ? Color(1.0f, 0.3f, 0.25f, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontTiny, Recti(0, top + 22, width, 10), raid ? String(gRaid.mName + "'s badniks want your rings! Open the Sonic Gear!") : String(0, "THE %s IS BEING ROBBED! OPEN THE SONIC GEAR", ALARM_NAMES[gAlarmVault]), 5, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 
 			if (gPopups.empty())

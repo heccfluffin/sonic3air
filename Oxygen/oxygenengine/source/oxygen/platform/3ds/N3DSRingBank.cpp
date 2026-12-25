@@ -217,10 +217,43 @@ namespace n3ds
 			return ownsVault(vault) && (mVaults[vault].mDate != date || mVaults[vault].mPaid == 0);
 		}
 
-		uint32_t Bank::payHeist(int index, uint32_t date, int saved, uint32_t score, bool isAlarm)
+		uint32_t Bank::payDaily(uint32_t date, int saved, uint32_t score)
+		{
+			if (mDailyDate != date)
+			{
+				mDailyDate = date;
+				mDailyPaid = 0;
+				mDailyBest = 0;
+			}
+			const int rings = std::min(std::max(saved, 0), HEIST_RINGS);
+			const uint32_t bonus = (uint32_t)rings * 4 + ((rings >= HEIST_RINGS) ? 80 : 0);
+			const uint32_t paid = (bonus > mDailyPaid) ? (bonus - mDailyPaid) : 0;
+			mDailyPaid += paid;
+			mDailyBest = std::max(mDailyBest, score);
+			mInterest += paid;
+			mChanged = true;
+			return paid;
+		}
+
+		uint32_t Bank::payRaid(uint32_t date, uint32_t rings)
+		{
+			if (mRaidDate != date)
+			{
+				mRaidDate = date;
+				mRaids = 0;
+			}
+			if (rings == 0 || mRaids >= MAX_PAID_RAIDS)
+				return 0;
+			++mRaids;
+			mInterest += rings;
+			mChanged = true;
+			return rings;
+		}
+
+		uint32_t Bank::payHeist(int index, uint32_t date, int saved, uint32_t score, bool isAlarm, int jackpots)
 		{
 			Vault& vault = mVaults[index];
-			const uint32_t bonus = getHeistBonus(std::min(saved, HEIST_RINGS), index, vault.mLevel, vault.mHeist);
+			const uint32_t bonus = getHeistBonus(std::min(saved, HEIST_RINGS), index, vault.mLevel, vault.mHeist) + (uint32_t)std::max(jackpots, 0) * JACKPOT;
 			uint32_t paid = 0;
 			if (isAlarm)
 			{
@@ -339,7 +372,7 @@ namespace n3ds
 			std::string text = line;
 			snprintf(line, sizeof(line), "upgrades=%u\nspent=%" PRIu64 "\ninterest=%" PRIu64 "\ninterestdate=%u\nstation=%d\n", (unsigned)mUpgrades, mSpent, mInterest, (unsigned)mInterestDate, mStation);
 			text += line;
-			snprintf(line, sizeof(line), "lucky=%u\n", (unsigned)mLuckyDate);
+			snprintf(line, sizeof(line), "lucky=%u\ndaily=%u %u %u\nraids=%u %u\n", (unsigned)mLuckyDate, (unsigned)mDailyDate, (unsigned)mDailyPaid, (unsigned)mDailyBest, (unsigned)mRaidDate, (unsigned)mRaids);
 			text += line;
 			for (int k = 0; k < NUM_VAULTS; ++k)
 			{
@@ -425,6 +458,17 @@ namespace n3ds
 				{
 					if (index >= 0 && index < NUM_VAULTS && ownsVault(index))
 						mCurrentVault = index;
+				}
+				else if (sscanf(line.c_str(), "daily=%u %u %u", &values[0], &values[1], &values[2]) == 3)
+				{
+					mDailyDate = values[0];
+					mDailyPaid = values[1];
+					mDailyBest = values[2];
+				}
+				else if (sscanf(line.c_str(), "raids=%u %u", &values[0], &values[1]) == 2)
+				{
+					mRaidDate = values[0];
+					mRaids = values[1];
 				}
 				else if (sscanf(line.c_str(), "lucky=%u", &values[0]) == 1)
 				{
@@ -561,10 +605,36 @@ namespace n3ds
 			return false;
 		}
 
-		uint32_t payHeist(int vault, int saved, uint32_t score, bool isAlarm)
+		uint32_t payHeist(int vault, int saved, uint32_t score, bool isAlarm, int jackpots)
 		{
 			load();
-			const uint32_t paid = gBank.payHeist(vault, getToday(), saved, score, isAlarm);
+			const uint32_t paid = gBank.payHeist(vault, getToday(), saved, score, isAlarm, jackpots);
+			save();
+			return paid;
+		}
+
+		uint32_t payDaily(int saved, uint32_t score)
+		{
+			load();
+			const uint32_t paid = gBank.payDaily(getToday(), saved, score);
+			save();
+			return paid;
+		}
+
+		uint32_t getDailyBest()
+		{
+			return get().getDailyBest(getToday());
+		}
+
+		bool isDailyOpen()
+		{
+			return get().isDailyOpen(getToday());
+		}
+
+		uint32_t payRaid(uint32_t rings)
+		{
+			load();
+			const uint32_t paid = gBank.payRaid(getToday(), rings);
 			save();
 			return paid;
 		}

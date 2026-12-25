@@ -45,6 +45,8 @@ namespace n3ds
 		static const uint32_t INTEREST = 50;			// Rings for each day of playing
 		static const uint32_t LUCKY_RING = 25;			// What the one in the pipe is worth, and a bit more with a better vault
 		static const int HEIST_RINGS = 30;				// What the badniks are after in the Vault Defense
+		static const uint32_t JACKPOT = 25;				// For each golden robber
+		static const uint32_t MAX_PAID_RAIDS = 6;		// A day, both ways together
 
 		// Robotnik has some more vaults for sale. Each can be made better without an end, and has robbers of its own: they come back
 		// stronger each time they get beaten
@@ -102,7 +104,11 @@ namespace n3ds
 			bool buyVault(int vault, uint64_t own);			// And right in
 			bool upgradeVault(int vault, uint64_t own);
 			bool isHeistOpen(int vault, uint32_t date) const;		// Nothing paid yet that day
-			uint32_t payHeist(int vault, uint32_t date, int saved, uint32_t score, bool isAlarm);		// The best try of the day counts: a better one pays the rest. An alarm pays twice as much, on top of that
+			uint32_t payHeist(int vault, uint32_t date, int saved, uint32_t score, bool isAlarm, int jackpots = 0);		// The best try of the day counts: a better one pays the rest. An alarm pays twice as much, on top of that
+			uint32_t payDaily(uint32_t date, int saved, uint32_t score);		// The heist of the day: the best try pays as well
+			inline uint32_t getDailyBest(uint32_t date) const	{ return (mDailyDate == date) ? mDailyBest : 0; }		// The score
+			inline bool isDailyOpen(uint32_t date) const		{ return mDailyDate != date || mDailyPaid == 0; }
+			uint32_t payRaid(uint32_t date, uint32_t rings);	// For either side. Only the first few of the day pay
 			uint32_t getLuckyRing() const;
 			inline int getGadgetLevel(Gadget gadget) const  { return mGadgets[(int)gadget]; }		// 0 for not bought yet
 			bool buyGadget(Gadget gadget, uint64_t own);	// Or its next level
@@ -133,6 +139,11 @@ namespace n3ds
 			int mCurrentVault = 0;
 			int mGadgets[NUM_GADGETS] = { 0, 0, 0, 0 };
 			uint32_t mLuckyDate = 0;
+			uint32_t mDailyDate = 0;
+			uint32_t mDailyPaid = 0;
+			uint32_t mDailyBest = 0;
+			uint32_t mRaidDate = 0;
+			uint32_t mRaids = 0;				// Paid ones on that day
 			uint32_t mTaken = 0;
 			std::vector<Friend> mFriends;		// The one seen last at the end
 			bool mChanged = false;
@@ -155,7 +166,11 @@ namespace n3ds
 		bool buyGadget(Gadget gadget);
 		bool isHeistOpen(int vault);			// Today, and it's this player's
 		bool isAnyHeistOpen();
-		uint32_t payHeist(int vault, int saved, uint32_t score, bool isAlarm);
+		uint32_t payHeist(int vault, int saved, uint32_t score, bool isAlarm, int jackpots = 0);
+		uint32_t payDaily(int saved, uint32_t score);
+		uint32_t getDailyBest();
+		bool isDailyOpen();
+		uint32_t payRaid(uint32_t rings);
 		bool isLuckyRingOpen();
 		uint32_t payLuckyRing();
 

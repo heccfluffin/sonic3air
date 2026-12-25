@@ -17,6 +17,7 @@
 #include "oxygen/platform/3ds/N3DSNearby.h"
 #include "oxygen/platform/3ds/N3DSPassersby.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
+#include "oxygen/platform/3ds/N3DSHeists.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
@@ -1529,6 +1530,18 @@ namespace
 		a.update(now + Mailbox::PRANK_PAUSE);
 		check(a.getWait(Kind::PRANK, B, now + Mailbox::PRANK_PAUSE) == 0 && a.getWait(Kind::GIFT, B, now + Mailbox::PRANK_PAUSE) > 0, "the next prank can go out before the next gift");
 
+		// Raids
+		now += 1000000;
+		check(!a.send(Kind::RAID, 7, 0, 650, now) && a.send(Kind::RAID, 7, B, 651, now) && !a.send(Kind::RAID, 8, B, 652, now + Mailbox::RAID_PAUSE - 1) && a.getWait(Kind::RAID, B, now) == Mailbox::RAID_PAUSE && a.getWait(Kind::GIFT, B, now) == 0, "a raid is for someone, and not all the time");
+		b.onNote(B, noteOf(a, A, "Amy"), now);
+		check(b.takeReceived(received) && received.mMessage.mKind == Kind::RAID && received.mMessage.mValue == 7 && b.send(Kind::RAID_RESULT, 12, A, 653, now) && b.getWait(Kind::RAID_RESULT, A, now) == 0 && b.getWait(Kind::RAID, A, now) == 0, "the result goes right back");
+		a.onNote(A, noteOf(b, B, "Ben"), now);
+		check(a.takeDelivery(delivery) && delivery.mMessage.mKind == Kind::RAID && delivery.mArrived && a.takeReceived(received) && received.mMessage.mKind == Kind::RAID_RESULT && received.mMessage.mValue == 12 && received.mFrom == B, "and arrives");
+		b.onNote(B, noteOf(a, A, "Amy"), now);
+		check(b.takeDelivery(delivery) && !b.isBusy(), "with nothing left on the way");
+		a.update(now + Mailbox::GIFT_PAUSE);
+		check(a.getWait(Kind::RAID, B, now + Mailbox::GIFT_PAUSE) == Mailbox::RAID_PAUSE - Mailbox::GIFT_PAUSE, "the pause isn't forgotten too early");
+
 		// A lost receipt, and a full box
 		now += 1000000;
 		Mailbox d, e;
@@ -1971,6 +1984,21 @@ namespace
 		check(shop.getVault(0).mBestScore == 1500 && shop.isHeistOpen(0, 20261226) && !shop.isHeistOpen(1, 20261226) && shop.payHeist(0, 20261226, 15, 4000, false) == 36 && shop.getVault(0).mBestScore == 4000 && shop.getInterest() == before + 366, "the next day it pays again, and the record stays");
 		check(shop.isLuckyRingOpen(20261225) && shop.payLuckyRing(20261225) == LUCKY_RING && shop.payLuckyRing(20261225) == 0 && !shop.isLuckyRingOpen(20261225) && shop.payLuckyRing(20261226) == LUCKY_RING, "one lucky ring a day");
 
+		// The heist of the day, jackpots and raids
+		{
+			Bank day;
+			check(day.isDailyOpen(20261225) && day.payDaily(20261225, 0, 900) == 0 && day.isDailyOpen(20261225) && day.payDaily(20261225, 10, 700) == 40 && day.payDaily(20261225, 5, 100) == 0 && day.payDaily(20261225, 30, 9000) == 160 && !day.isDailyOpen(20261225), "the heist of the day pays 200 rings at most");
+			check(day.getDailyBest(20261225) == 9000 && day.getDailyBest(20261226) == 0 && day.payDaily(20261226, -4, 50) == 0 && day.getDailyBest(20261226) == 50, "its record is a new one each day");
+			check(day.payHeist(0, 20261226, 10, 1, false, 2) == 20 + 2 * JACKPOT && day.payHeist(0, 20261226, 10, 1, false, 2) == 0, "a jackpot counts for the best try, too, so nobody can collect it again and again");
+			uint32_t paid = 0;
+			for (int k = 0; k < 10; ++k)
+				paid += day.payRaid(20261226, 60);
+			check(paid == 60 * MAX_PAID_RAIDS && day.payRaid(20261227, 0) == 0 && day.payRaid(20261227, 12) == 12, "only a few raids a day pay");
+			Bank dayAgain;
+			dayAgain.fromText(day.toText());
+			check(dayAgain.toText() == day.toText() && dayAgain.getDailyBest(20261226) == 50, "all of that is saved");
+		}
+
 		// More vaults
 		{
 			Bank rich;
@@ -2122,6 +2150,114 @@ namespace
 		check(n3ds::badniks::get().getNumKinds() == 2 && n3ds::badniks::get().hasGold(36) && n3ds::badniks::get().getCount(5) == 3, "the badniks are still there after a restart");
 	}
 
+	std::string describe(const n3ds::heists::Plan& plan)
+	{
+		std::string text = std::to_string(plan.mHeist) + " " + std::to_string((int)plan.mTwist) + " " + std::to_string((int)plan.mBoss);
+		for (const std::vector<n3ds::heists::Robber>& wave : plan.mWaves)
+		{
+			text += " ";
+			for (const n3ds::heists::Robber& robber : wave)
+				text += std::string(robber.mTogether ? "+" : "") + robber.mKind + (robber.mShield ? "|" : "") + ((robber.mHelmet > 0) ? std::to_string(robber.mHelmet) : std::string());
+		}
+		return text;
+	}
+
+	void heistRules()
+	{
+		using namespace n3ds::heists;
+		// The first heist is the easy one
+		check(describe(makePlan(1, 5, Twist::NONE)) == "1 0 0 rwrhwr fhrfwfhr srfhsfrwB" && describe(makePlan(-3, 9, Twist::NONE)) == "1 0 0 rwrhwr fhrfwfhr srfhsfrwB", "the first heist is always the same, without any surprises");
+		int strength[121] = { 0 };
+		bool valid = true, bosses = true, repeats = false;
+		int twists[NUM_TWISTS] = { 0 };
+		Twist last = Twist::NONE;
+		for (int heist = 1; heist <= 120; ++heist)
+		{
+			for (uint32_t seed = 0; seed < 50; ++seed)
+			{
+				const Plan plan = makePlan(heist, seed * 977 + heist, last);
+				int numBosses = 0, numGolden = 0;
+				for (const std::vector<Robber>& wave : plan.mWaves)
+				{
+					valid = valid && !wave.empty() && !wave[0].mTogether && wave[0].mKind != 'G';
+					for (const Robber& robber : wave)
+					{
+						strength[heist] += 1 + robber.mHelmet + (robber.mShield ? 1 : 0);
+						numBosses += (robber.mKind == 'X') ? 1 : 0;
+						numGolden += (robber.mKind == 'G') ? 1 : 0;
+						valid = valid && ((robber.mKind != 'B' && robber.mKind != 'X' && robber.mKind != 'G' && robber.mKind != 's') || (robber.mHelmet == 0 && !robber.mShield));
+					}
+				}
+				const bool special = (heist % BOSS_EVERY == 0);
+				bosses = bosses && numBosses == (special ? 1 : 0) && (plan.mBoss != Boss::EGG_ROBO) == special && (!special || plan.mTwist == Twist::NONE);
+				valid = valid && numGolden == ((plan.mTwist == Twist::GOLDEN) ? (int)plan.mWaves.size() : 0) && (heist >= 3 || plan.mTwist == Twist::NONE) && (special || heist < 3 || plan.mTwist != Twist::NONE);
+				repeats = repeats || (plan.mTwist != Twist::NONE && plan.mTwist == last);
+				++twists[(int)plan.mTwist];
+				if (plan.mTwist != Twist::NONE)
+					last = plan.mTwist;
+			}
+		}
+		check(valid, "120 heists, 50 times each: all of them make sense");
+		check(bosses, "every fifth one has a special boss, just one, and no twist on top");
+		check(!repeats && *std::min_element(twists + 1, twists + NUM_TWISTS) > 300, "all twists come, and never the same one twice in a row");
+		check(strength[1] < strength[6] && strength[6] < strength[11] && strength[11] < strength[21] && strength[21] < strength[31] && strength[31] < strength[61] && strength[61] < strength[101] && strength[101] < strength[120],
+			  "it keeps getting harder (" + std::to_string(strength[1] / 50) + ", " + std::to_string(strength[11] / 50) + ", " + std::to_string(strength[31] / 50) + ", " + std::to_string(strength[101] / 50) + " hits)");
+
+		// The heist of the day
+		std::vector<std::string> days;
+		bool complete = true;
+		int vaults[4] = { 0 };
+		for (uint32_t day = 1; day <= 30; ++day)
+		{
+			const Plan plan = makeDailyPlan(20260100 + day);
+			complete = complete && describe(plan) == describe(makeDailyPlan(20260100 + day)) && plan.mTwist != Twist::NONE && plan.mBoss != Boss::EGG_ROBO && plan.mWaves.back().back().mKind == 'X' && plan.mWaves.size() == 4;
+			days.push_back(describe(plan));
+			++vaults[getDailyVault(20260100 + day, 4)];
+		}
+		std::sort(days.begin(), days.end());
+		check(complete && std::unique(days.begin(), days.end()) == days.end(), "the heist of the day is the same for everyone, and a new one each day");
+		check(*std::min_element(vaults, vaults + 4) >= 2, "it's in every vault now and then");
+
+		// Power-ups
+		bool offers = true;
+		int offered[NUM_PERKS] = { 0 };
+		for (uint32_t seed = 0; seed < 1000; ++seed)
+		{
+			uint32_t owned = 0;
+			for (int wave = 0; wave < 5; ++wave)
+			{
+				Perk perks[3], again[3];
+				makeOffer(seed, wave, owned, wave % 2 == 0, perks);
+				makeOffer(seed, wave, owned, wave % 2 == 0, again);
+				for (int k = 0; k < 3; ++k)
+				{
+					offers = offers && perks[k] == again[k] && perks[k] != perks[(k + 1) % 3] && (owned & (1u << (int)perks[k])) == 0 && (perks[k] != Perk::SPARE || wave % 2 == 0);
+					++offered[(int)perks[k]];
+				}
+				owned |= 1u << (int)perks[seed % 3];
+			}
+		}
+		check(offers && *std::min_element(offered, offered + NUM_PERKS) > 500, "three different power-ups each time, none of them twice");
+
+		// Raids
+		int kinds[SQUAD_SIZE] = { 0, 0, 0 };
+		int numValid = 0;
+		bool same = true;
+		for (int k = 0; k < 256; ++k)
+		{
+			if (!readSquad((uint8_t)k, kinds))
+				continue;
+			++numValid;
+			same = same && makeSquad(kinds) == k;
+			const Plan plan = makeRaidPlan((uint8_t)k, 500, 3);
+			same = same && plan.mWaves.size() == 3 && plan.mHeist == 20;
+			for (int wave = 0; wave < 3; ++wave)
+				same = same && std::any_of(plan.mWaves[wave].begin(), plan.mWaves[wave].end(), [&](const Robber& robber) { return robber.mKind == SQUAD_KINDS[kinds[wave]]; });
+		}
+		check(same && numValid == 125 + 75, "every squad gets there as it was sent, with one Egg Robo at most (" + std::to_string(numValid) + ")");
+		check(isRaidResult(0) && isRaidResult(30) && !isRaidResult(31) && !isRaidResult(253) && isRaidResult(RAID_NOBODY_CAME) && isRaidResult(RAID_BUSY), "nobody can claim more rings than there were");
+	}
+
 	void friendsNearby()
 	{
 		using namespace n3ds::friends;
@@ -2216,8 +2352,17 @@ namespace
 			check(readNote(fullData.data(), B119_NOTE_SIZE, got) && got.mTakesMessages && got.mLive && !got.mCanRace && !got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "a note from b119 works, without races and pranks");
 			check(!got.mHasBank && readNote(fullData.data(), B120_NOTE_SIZE, got) && got.mCanRace && got.mTakesPranks && got.mRace.mAct == 7 && !got.mHasBank && got.mRings == 0, "a note from b120 still has them, without the Ring Bank");
 			full.mRings = 4000000001u;
+			full.mTakesRaids = true;
+			full.mDailyScore = 123456;
+			full.mDailyDate = 1225;
 			fullData = makeNote(full);
 			check(fullData.size() <= 200 && readNote(fullData.data(), fullData.size(), got) && got.mHasBank && got.mRings == 4000000001u, "the rings of a friend get through");
+			check(got.mTakesRaids && got.mDailyScore == 123456 && got.mDailyDate == 1225 && readNote(fullData.data(), B121_NOTE_SIZE, got) && got.mHasBank && got.mRings == 4000000001u && !got.mTakesRaids && got.mDailyScore == 0, "the heist of the day as well; a note from b128 works without it");
+			fullData[74] = (uint8_t)Message::Kind::RAID;
+			fullData[75] = 216;						// No such squad
+			fullData[74 + 28] = (uint8_t)Message::Kind::RAID_RESULT;
+			fullData[74 + 28 + 1] = 31;				// More than there are
+			check(readNote(fullData.data(), fullData.size(), got) && got.mMessages.size() == 1, "raids and results that can't be are left out");
 			fullData[148] = (uint8_t)n3ds::racetalk::Sign::Phase::HOST;		// Not for notes
 			check(readNote(fullData.data(), fullData.size(), got) && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "nobody can claim to be a race's network in a note");
 			fullData[74] = 9;						// A kind of a later build
@@ -3026,7 +3171,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

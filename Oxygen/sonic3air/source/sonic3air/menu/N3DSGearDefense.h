@@ -15,6 +15,8 @@
 #include "sonic3air/menu/N3DSGearBank.h"
 #include "sonic3air/menu/N3DSGearRadar.h"
 
+#include "oxygen/platform/3ds/N3DSHeists.h"
+
 
 namespace n3ds
 {
@@ -23,10 +25,20 @@ namespace n3ds
 		class VaultDefense
 		{
 		public:
-			enum class Phase { OFF, LOADING, PLAYING, OVER, RESULT };
+			enum class Phase { OFF, LOADING, PLAYING, CHOICE, OVER, RESULT };		// In "CHOICE", it's time for a power-up
+			enum class Kind { HEIST, ALARM, DAILY, RAID };
+			struct Setup
+			{
+				Kind mKind = Kind::HEIST;
+				uint8 mSquad = 0;			// For a raid: who comes, see "n3ds::heists"
+				std::string mFrom;			// And whose they are
+				std::string mRival;			// For the heist of the day: the best friend nearby, if there's one
+				uint32 mRivalScore = 0;
+			};
 
 		public:
-			void start(BankMachine& bank, uint8 characters, bool isAlarm);		// Also for another try
+			void start(BankMachine& bank, uint8 characters, const Setup& setup);		// Also for another try
+			void again();				// The next one, or the same if it's the one of the day
 			void stop();				// The buttons, the music and the game go back to where they were
 			void update(float seconds, uint32 heldKeys);			// Those of the 3DS
 			bool takeChanged();			// There's something new to draw
@@ -38,14 +50,17 @@ namespace n3ds
 			inline bool wantsToLeave() const  { return mWantsToLeave; }
 			inline int getRings() const		{ return mRings; }
 			inline int getWave() const		{ return mWave; }
-			inline int getNumWaves() const	{ return (int)mWaves.size(); }
-			inline bool isAlarm() const		{ return mIsAlarm; }
+			inline int getNumWaves() const	{ return (int)mPlan.mWaves.size(); }
+			inline Kind getKind() const		{ return mSetup.mKind; }
+			bool takeRaidResult(int& outStolen);		// Once after each raid, also if the player left
+			static Recti getPerkRect(int index)	{ return Recti(8 + index * 104, 62, 96, 88); }		// Those three to choose from
+			void choosePerk(int index);
 			inline int getScore() const		{ return mScore; }
 			std::string getHint() const;	// How to play, empty after a while
 
 		private:
-			enum class Role : uint8 { RUNNER, WALKER, HOPPER, FLIER, SPIKY, BOSS, _NUM };
-			enum class State : uint8 { COMING, GRABBING, FLEEING, GONE };
+			enum class Role : uint8 { RUNNER, WALKER, HOPPER, FLIER, SPIKY, BOSS, SPECIAL, _NUM };		// The last one is one of the special bosses
+			enum class State : uint8 { COMING, GRABBING, FLEEING, BEATEN, GONE };
 			enum class Mode : uint8 { NORMAL, BALL, CHARGE, FLYING, GLIDING, HURT };
 
 			struct Thief
@@ -63,6 +78,13 @@ namespace n3ds
 				int mLoot = 0;
 				int mHits = 1;
 				int mFlash = 0;
+				int mSize = 2;				// In halves
+				bool mShield = false;		// In front of them
+				int mClang = 0;				// Ticks after a hit on that
+				bool mGolden = false;
+				int mVisits = 0;			// A special boss comes back that many times
+				int mMove = 0;				// What Mecha Sonic is up to
+				int mMoveTicks = 0;
 			};
 			struct Player
 			{
@@ -105,6 +127,19 @@ namespace n3ds
 				std::string mText;
 				uint32 mColor = 0;
 			};
+			struct Bird
+			{
+				Vec2f mPosition;
+				bool mToRight = false;
+				int mTicks = 0;				// It's tired for so long
+			};
+			struct Body
+			{
+				float mSpeed;
+				int mHalfWidth;				// To be hit
+				int mHalfHeight;
+				int mPoints;
+			};
 			struct Blast
 			{
 				float mX = 0.0f;
@@ -114,7 +149,17 @@ namespace n3ds
 
 		private:
 			int random(int range);
-			void makeWaves();
+			void restart();
+			void applyPerk(heists::Perk perk);
+			inline bool has(heists::Perk perk) const	{ return (mPerks & (1u << (int)perk)) != 0; }
+			inline bool isTwist(heists::Twist twist) const	{ return mPlan.mTwist == twist; }
+			float getGravity(float gravity) const	{ return isTwist(heists::Twist::MOON) ? (gravity * 0.5f) : gravity; }
+			Body getBody(const Thief& thief) const;
+			bool isHero() const			{ return mPlan.mBoss == heists::Boss::KNUCKLES; }		// The special boss
+			int getVaultLevel() const;
+			float getTopSpeed() const;
+			bool isFlying(const Thief& thief) const;
+			float getHalf(const Thief& thief) const;		// Of their height
 			float getSpeed() const;			// Of the robbers
 			int getGrabTicks() const;
 			int getLoot(const Thief& thief) const;		// What fits into the sack
@@ -125,11 +170,16 @@ namespace n3ds
 			void step(uint32 held, uint32 pressed);
 			void stepPlayer(uint32 held, uint32 pressed);
 			void stepThief(Thief& thief);
+			void stepMechaSonic(Thief& thief, float speed);
+			bool stepBeaten(Thief& thief);
 			void stepWaves();
 			void stepThings();
 			void checkHits();
-			void spawn(Role role);
-			void pop(Thief& thief, bool byGadget = false);
+			void spawn(const heists::Robber& robber);
+			void hit(Thief& thief, bool byGadget);		// Off with the helmet, or it's popped
+			void pop(Thief& thief, bool byGadget);
+			void spillRings(Thief& thief, int count, float spread, float up);
+			void stepBird(Bird& bird, int level);
 			void stepGadgets();
 			float getOilReach() const;		// 0 without any
 			void hurt(float fromX);
@@ -141,6 +191,12 @@ namespace n3ds
 			void drawThief(Canvas& canvas, const Thief& thief) const;
 			void drawLoot(Canvas& canvas, const Thief& thief, const Vec2i& back, const Vec2i& bottom) const;
 			void drawPlayer(Canvas& canvas) const;
+			void drawShieldOf(Canvas& canvas, const Thief& thief, int frontX, int middleY) const;
+			std::string getBossName() const;
+			void drawDarkness(Canvas& canvas, const Recti& room) const;
+			void drawBossBar(Canvas& canvas, const Recti& room) const;
+			void drawChoice(Canvas& canvas, const Recti& room) const;
+			void drawFireRing(Canvas& canvas) const;
 			void drawResult(Canvas& canvas, const Recti& room) const;
 
 		private:
@@ -158,7 +214,20 @@ namespace n3ds
 			float mGameSpeed = 1.0f;
 			uint32 mRandom = 1;
 
+			Setup mSetup;
+			heists::Plan mPlan;
+			heists::Twist mLastTwist = heists::Twist::NONE;
+			int mLoadingTicks = 0;
+			uint32 mPerks = 0;				// A bit for each
+			heists::Perk mOffer[3] = { heists::Perk::FIRE, heists::Perk::FIRE, heists::Perk::FIRE };
+			int mChosen = 1;
+			int mFireTicks = 0;				// Until it burns again
+			int mJackpots = 0;
+			int mRaidStolen = -1;			// -1 for nothing to tell
+			int mBossHits = 1;				// All of them at the start
+
 			Actor mActor;
+			Actor mRival;					// If it's one of the heroes who comes for the rings
 			BadnikPicture mPictures[(int)Role::_NUM];
 			Vec2i mHats[(int)Role::_NUM][2];		// Where one would sit, on each frame
 			Vec2i mBacks[(int)Role::_NUM][2];		// The same for the sack
@@ -167,9 +236,8 @@ namespace n3ds
 			int mPreparedCritters = 0;
 
 			Player mPlayer;
+			uint32 mDate = 0;				// Today
 			int mHeist = 1;					// Which one it is in this vault: they get better
-			bool mIsAlarm = false;			// Pays more
-			std::vector<std::string> mWaves;
 			int mGimmickTicks = 0;
 			float mWind = 0.0f;				// -1 to 1
 			float mBelt = 0.0f;				// Pixels per tick
@@ -179,9 +247,7 @@ namespace n3ds
 			int mZapTicks = 0;				// The beam
 			Vec2f mZapFrom;
 			Vec2f mZapTo;
-			Vec2f mBird;
-			bool mBirdToRight = false;
-			int mBirdTicks = 0;				// It's tired for so long
+			Bird mBirds[2];
 			int mShieldTicks = 0;			// Until it's back
 			std::vector<Thief> mThieves;
 			std::vector<LooseRing> mLooseRings;
@@ -192,6 +258,8 @@ namespace n3ds
 			int mWave = 0;
 			int mSpawned = 0;
 			int mSpawnIn = 0;
+			heists::Random mSpawns = heists::Random(1);		// Where they come from; the same each time for the heist of the day
+			int mLastSides = 0;				// How many came from the same side: negative for the left
 			int mScore = 0;
 			int mPopped = 0;
 

@@ -2,6 +2,15 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 25, 2026
+- Heists are never the same twice! After each wave, take one of three power-ups: a fire shield, a ring magnet, a giant spin, another Flicky, and more. They stay until the heist is over.
+- From the third heist on, each one has a twist: lights out, moon gravity, tiny robbers, a golden one with a jackpot, a slippery floor, hopping robbers, or double trouble.
+- Every fifth heist has a boss: a giant Rhinobot, Mecha Sonic, or Knuckles, who only wants to "borrow" a few rings.
+- The robbers learn: later ones wear helmets that take another hit, or carry a shield. Get behind it, jump on them, or break it with a full spin dash. It keeps getting harder, forever.
+- Heist of the day: the same one for everybody, without gadgets. Friends nearby see each other's best score.
+- Raid a friend's vault! Pick three badniks and send them over local wireless. Your friend gets an alarm and defends the vault. Nobody loses their rings, but both of you get a share.
+- Egg Radio: DJ Robotnik's longer lines aren't cut off anymore. Any other message that's too long for the Sonic Gear's status line moves along.
+
 ## b128 | Dec 25, 2026
 - The robbers in the Vault Defense come prepared now: they stuff the rings into a sack, ring by ring, and run off with it. The flying ones have it on a rope.
 - The flying robbers wear their Christmas hats on their heads, not on their wings.
