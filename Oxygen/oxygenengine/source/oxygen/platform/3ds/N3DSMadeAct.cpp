@@ -481,8 +481,28 @@ namespace n3ds
 							addObject(getX() - PIECE + linked.mX, row * PIECE + linked.mY, linked.mType, linked.mSubtype);
 					}
 				}
-				const Flat* chooseFlat(int height)
+				bool hasLinked(int piece) const
 				{
+					for (const Linked& linked : mTheme.mLinked)
+					{
+						if (linked.mPiece == piece)
+							return true;
+					}
+					return false;
+				}
+				const Flat* chooseFlat(int height, bool plain = false)		// Plain: nothing on it that's in the way
+				{
+					if (plain)
+					{
+						std::vector<const Flat*> flats;
+						for (const Flat& flat : mTheme.mFlats)
+						{
+							if (flat.mHeight == height && !hasLinked(flat.mPiece))
+								flats.push_back(&flat);
+						}
+						if (!flats.empty())
+							return mRandom.pick(flats);
+					}
 					int total = 0;
 					for (const Flat& flat : mTheme.mFlats)
 						total += (flat.mHeight == height) ? flat.mWeight : 0;
@@ -530,12 +550,12 @@ namespace n3ds
 							addSlope(-direction);
 					}
 				}
-				void flat(int count = 1)
+				void flat(int count = 1, bool plain = false)
 				{
 					makeFlat();
 					for (int k = 0; k < count; ++k)
 					{
-						const Flat* flat = chooseFlat(getHeight());
+						const Flat* flat = chooseFlat(getHeight(), plain);
 						if (nullptr == flat)
 							return;
 						addGround(flat->mPiece, flat->mAbove, mY / PIECE);
@@ -601,7 +621,7 @@ namespace n3ds
 						return false;
 					if (mY - best > STEP)
 					{
-						flat();
+						flat(1, true);
 						addObject(getX() - 44, mY - 8, SPRING, (mY - best > YELLOW_REACH) ? RED_UP : YELLOW_UP);
 					}
 					addCliff(best, corner, mY, true);
@@ -1321,6 +1341,16 @@ namespace n3ds
 				}
 				if (!hasSpring)
 					return fail("a wall", x);
+			}
+			for (const Object& spring : act.mObjects)
+			{
+				if (spring.mType != SPRING || (spring.mSubtype != RED_UP && spring.mSubtype != YELLOW_UP))
+					continue;
+				for (const Object& other : act.mObjects)
+				{
+					if (&other != &spring && std::abs(other.mX - spring.mX) < 36 && other.mY < spring.mY + 16 && other.mY > spring.mY - 40)
+						return fail("something on a spring", spring.mX);
+				}
 			}
 			// Nothing in the way of the springs: only platforms, those can be jumped through. And nothing dangerous right at the start or at the star posts
 			for (const Object& object : act.mObjects)

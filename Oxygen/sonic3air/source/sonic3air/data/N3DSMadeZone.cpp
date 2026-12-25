@@ -155,6 +155,8 @@ namespace n3ds
 			const uint16 bottom = (uint16)(gAct.mBottom - 240);
 			emulatorInterface.writeMemory16(0xffffee12, bottom);	// move_area.bottom
 			emulatorInterface.writeMemory16(0xffffee1a, bottom);
+			if (gAct.mZone == 2)
+				emulatorInterface.writeMemory16(0xffffeed6, 0x14);	// The floor that breaks away in Marble Garden, for the same reason as the next one
 			if (gAct.mZone == 7)
 				emulatorInterface.writeMemory8(0xffffeed2, 0xff);	// Mushroom Hill's own events, like the boss: they're at places that are something else here
 		}
