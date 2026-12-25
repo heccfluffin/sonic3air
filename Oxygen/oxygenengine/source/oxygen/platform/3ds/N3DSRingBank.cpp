@@ -31,6 +31,12 @@ namespace n3ds
 			const char* const FILE_PATH = "sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt";
 			const char* const FIRST_LINE = "ringbank 1";
 
+			uint32_t getToday()
+			{
+				const profile::LocalTime local = profile::getLocalTime();
+				return (uint32_t)(local.mYear * 10000 + local.mMonth * 100 + local.mDay);
+			}
+
 			// An act has 100 to 200 rings to collect: the first prize takes a few of them, the last one weeks
 			const Prize PRIZES[] =
 			{
@@ -67,6 +73,11 @@ namespace n3ds
 			}
 		}
 
+
+		uint32_t getHeistBonus(int saved)
+		{
+			return (uint32_t)std::max(saved, 0) * 2 + ((saved >= HEIST_RINGS) ? 40 : 0);		// 100 if nothing is missing
+		}
 
 		Prize getPrize(uint32_t index)
 		{
@@ -135,6 +146,32 @@ namespace n3ds
 				return;
 			mStation = station;
 			mChanged = true;
+		}
+
+		uint32_t Bank::payHeist(uint32_t date, int saved, uint32_t score)
+		{
+			if (mHeistDate != date)
+			{
+				mHeistDate = date;
+				mHeistPaid = 0;
+			}
+			const uint32_t bonus = getHeistBonus(std::min(saved, HEIST_RINGS));
+			const uint32_t paid = (bonus > mHeistPaid) ? (bonus - mHeistPaid) : 0;
+			mHeistPaid += paid;
+			mInterest += paid;
+			mBestScore = std::max(mBestScore, score);
+			mChanged = true;
+			return paid;
+		}
+
+		uint32_t Bank::payLuckyRing(uint32_t date)
+		{
+			if (mLuckyDate == date)
+				return 0;
+			mLuckyDate = date;
+			mInterest += LUCKY_RING;
+			mChanged = true;
+			return LUCKY_RING;
 		}
 
 		bool Bank::isFull(uint64_t own) const
@@ -214,6 +251,8 @@ namespace n3ds
 			std::string text = line;
 			snprintf(line, sizeof(line), "upgrades=%u\nspent=%" PRIu64 "\ninterest=%" PRIu64 "\ninterestdate=%u\nstation=%d\n", (unsigned)mUpgrades, mSpent, mInterest, (unsigned)mInterestDate, mStation);
 			text += line;
+			snprintf(line, sizeof(line), "heist=%u %u %u\nlucky=%u\n", (unsigned)mHeistDate, (unsigned)mHeistPaid, (unsigned)mBestScore, (unsigned)mLuckyDate);
+			text += line;
 			for (const Friend& other : mFriends)
 			{
 				snprintf(line, sizeof(line), "%016" PRIx64 " %" PRIu64 " %u %u\n", other.mId, other.mRings, (unsigned)other.mDay, (unsigned)other.mToday);
@@ -236,7 +275,7 @@ namespace n3ds
 				const std::string line = text.substr(position, end - position);
 				position = end + 1;
 
-				unsigned values[2];
+				unsigned values[3];
 				uint64_t number = 0;
 				int station = -1;
 				Friend other;
@@ -267,6 +306,16 @@ namespace n3ds
 				else if (sscanf(line.c_str(), "station=%d", &station) == 1)
 				{
 					mStation = std::max(station, -1);
+				}
+				else if (sscanf(line.c_str(), "heist=%u %u %u", &values[0], &values[1], &values[2]) == 3)
+				{
+					mHeistDate = values[0];
+					mHeistPaid = values[1];
+					mBestScore = values[2];
+				}
+				else if (sscanf(line.c_str(), "lucky=%u", &values[0]) == 1)
+				{
+					mLuckyDate = values[0];
 				}
 				else if (sscanf(line.c_str(), "%" SCNx64 " %" SCNu64 " %u %u", &other.mId, &other.mRings, &values[0], &values[1]) == 4 && other.mId != 0 && mFriends.size() < MAX_FRIENDS &&
 						 std::none_of(mFriends.begin(), mFriends.end(), [&other](const Friend& known) { return known.mId == other.mId; }))
@@ -348,8 +397,33 @@ namespace n3ds
 		uint32_t payInterest()
 		{
 			load();
-			const profile::LocalTime local = profile::getLocalTime();
-			return gBank.payInterest((uint32_t)(local.mYear * 10000 + local.mMonth * 100 + local.mDay));
+			return gBank.payInterest(getToday());
+		}
+
+		bool isHeistOpen()
+		{
+			return get().isHeistOpen(getToday());
+		}
+
+		uint32_t payHeist(int saved, uint32_t score)
+		{
+			load();
+			const uint32_t paid = gBank.payHeist(getToday(), saved, score);
+			save();
+			return paid;
+		}
+
+		bool isLuckyRingOpen()
+		{
+			return get().isLuckyRingOpen(getToday());
+		}
+
+		uint32_t payLuckyRing()
+		{
+			load();
+			const uint32_t paid = gBank.payLuckyRing(getToday());
+			save();
+			return paid;
 		}
 
 		void setStation(int station)

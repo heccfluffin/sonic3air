@@ -13,6 +13,7 @@
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearBank.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
+#include "sonic3air/menu/N3DSGearDefense.h"
 #include "sonic3air/menu/N3DSGearRadar.h"
 #include "sonic3air/menu/N3DSEmotes.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
@@ -89,8 +90,10 @@ namespace n3ds
 			const Recti ROBOTNIK_RECT(98, 30, 92, 146);
 			const Recti PRIZE_RECT(192, 30, 122, 146);
 			const Recti CASE_RECT(199, 48, 108, 44);
-			const Recti KICK_RECT(6, 204, 142, 30);
-			const Recti UPGRADES_RECT(152, 204, 92, 30);
+			const Recti VISIT_RECT(0, 30, 190, 146);		// Where someone can walk by
+			const Recti KICK_RECT(6, 204, 100, 30);
+			const Recti DEFEND_RECT(110, 204, 62, 30);
+			const Recti UPGRADES_RECT(176, 204, 68, 30);
 			// Badnik Radar
 			const Recti SCOPE_RECT(6, 30, 146, 146);
 			const Recti SIGNAL_RECT(158, 30, 156, 146);
@@ -258,6 +261,7 @@ namespace n3ds
 				void release()
 				{
 					mDraw.freeBackground();
+					mDefense.stop();
 					mRadar = std::vector<uint32>();
 					mAngles = std::vector<uint8>();
 					mBank.release();
@@ -335,6 +339,13 @@ namespace n3ds
 					handleTouch(touch);
 					if (mWantsToClose)
 						return Area();
+					if (mView == View::DEFENSE)
+					{
+						mDefense.update(clamp(mTime - mDefenseTime, 0.0f, 0.1f), hidKeysHeld());
+						mDefenseTime = mTime;
+						if (mDefense.wantsToLeave() || liverace::isActive())
+							openView(View::BANK, true);
+					}
 					makeButtons();			// Something may have changed
 
 					mArea = Area();
@@ -361,6 +372,7 @@ namespace n3ds
 						case View::RADAR:	 drawBadnikRadar(animate);  break;
 						case View::BADNIKS:	 drawAlbum(animate);  break;
 						case View::RADIO:	 drawRadio(animate);  break;
+						case View::DEFENSE:	 drawDefense();  break;
 					}
 					if (animate)
 						mAnimationTime = mTime;
@@ -368,7 +380,7 @@ namespace n3ds
 				}
 
 			private:
-				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO };
+				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE };
 
 				enum class Action
 				{
@@ -377,6 +389,7 @@ namespace n3ds
 					PREVIOUS_ACT, NEXT_ACT, CHARACTER, RIVAL, INVITE, ACCEPT, DECLINE, CANCEL, GIVE_UP,		// Race
 					PERSON, PREVIOUS_PEOPLE, NEXT_PEOPLE,									// Log
 					KICK, WEAR, PRIZE_OK,													// Ring Bank
+					AGAIN, DONE,															// Vault Defense
 					UPGRADE, BUY,															// Upgrades
 					SCAN, BADNIK, PREVIOUS_BADNIKS, NEXT_BADNIKS,							// Badnik Radar
 					PREVIOUS_STATION, NEXT_STATION, RADIO_POWER, SURPRISE					// Egg Radio
@@ -414,7 +427,7 @@ namespace n3ds
 				inline int getNumPeoplePages() const { return std::max(((int)passersby::get().getPeople().size() + NUM_PEOPLE_ROWS - 1) / NUM_PEOPLE_ROWS, 1); }
 				inline bool isPressed(Action action, int index = 0) const  { return mPressed.mAction == action && mPressed.mIndex == index; }
 				inline const Theme& theme() const	 { return getTheme(mTheme); }
-				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES) ? GOLD_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::RADIO) ? RADIO_COLOR : theme().mLine; }
+				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE) ? GOLD_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::RADIO) ? RADIO_COLOR : theme().mLine; }
 
 				// The chosen friend, or the only one there is; 0 if it isn't clear who
 				uint64 getGiftTarget() const
@@ -597,7 +610,18 @@ namespace n3ds
 								// The machine itself works as well, of course
 								addButton(Action::KICK, 0, KICK_RECT);
 								addButton(Action::KICK, 1, TANK_RECT);
+								addButton(Action::VIEW, (int)View::DEFENSE - 1, DEFEND_RECT);
 								addButton(Action::VIEW, (int)View::UPGRADES - 1, UPGRADES_RECT);
+							}
+							break;
+						}
+
+						case View::DEFENSE:
+						{
+							if (mDefense.getPhase() == VaultDefense::Phase::RESULT)
+							{
+								addButton(Action::AGAIN, 0, ACCEPT_RECT);
+								addButton(Action::DONE, 0, DECLINE_RECT);
 							}
 							break;
 						}
@@ -652,6 +676,17 @@ namespace n3ds
 					const Vec2i position(touch.mX, touch.mY);
 					if (touch.mDown)
 					{
+						// The lucky ring is too quick for a button
+						if (mView == View::BANK && mBank.hasLuckyRing() && mBank.getLuckyRect().contains(position))
+						{
+							mBank.takeLuckyRing();
+							const uint32 rings = ringbank::payLuckyRing();
+							RMX_LOG_INFO("Ring Bank: got the lucky ring, " << rings << " rings");
+							gearsounds::play(Sound::GIFT);
+							addPopup("Lucky ring!", "+" + std::to_string(rings) + " rings for the Ring Bank", -1);
+							mPressed = mTouched = Button();
+							return;
+						}
 						mPressed = mTouched = findButton(position);
 					}
 					else if (touch.mHeld)
@@ -676,12 +711,20 @@ namespace n3ds
 					mStatusTime = 0.0f;
 					mPrankRow = false;
 					mArmed = -1;
+					mDefense.stop();
 					mBank.release();
 					mAlbum.release();
 					if (view != View::RADAR)
 						mBadnikRadar.release();
 					if (view == View::BANK)
 						mBank.open();
+					else if (view == View::DEFENSE)
+					{
+						mBank.open();
+						mBank.startDefense();
+						mDefense.start(mBank, mCharacters);
+						mDefenseTime = mTime;
+					}
 					else if (view == View::RADAR)
 						mBadnikRadar.open();
 					else if (view == View::BADNIKS)
@@ -711,7 +754,7 @@ namespace n3ds
 						{
 							if (mView != View::HOME)
 							{
-								openView((mView == View::UPGRADES) ? View::BANK : (mView == View::BADNIKS) ? View::RADAR : View::HOME, true);
+								openView((mView == View::UPGRADES || mView == View::DEFENSE) ? View::BANK : (mView == View::BADNIKS) ? View::RADAR : View::HOME, true);
 								break;
 							}
 							gearsounds::play(Sound::CLOSE);
@@ -728,6 +771,11 @@ namespace n3ds
 								// Straight to where it's for sale
 								mUpgrade = (int)needed;
 								openView(View::UPGRADES);
+								break;
+							}
+							if (view == View::DEFENSE && (liverace::isActive() || liverace::isInAct()))
+							{
+								refuse("Robotnik: You're in a RACE! My vault can wait. I hope.");
 								break;
 							}
 							if (view == View::UPGRADES && findAffordableUpgrade() >= 0)
@@ -990,6 +1038,15 @@ namespace n3ds
 							break;
 						}
 
+						case Action::AGAIN:
+							mDefense.start(mBank, mCharacters);
+							gearsounds::play(Sound::TAP);
+							break;
+
+						case Action::DONE:
+							openView(View::BANK, true);
+							break;
+
 						case Action::WEAR:
 							setTheme(mBank.getLastPrize().mValue);
 							mBank.closePrize();
@@ -1190,7 +1247,7 @@ namespace n3ds
 					if (!begin(TITLE, TITLE_RECT, (uint64)mView * 1000000000 + (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
 						return;
 
-					static const char* const NAMES[9] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO" };
+					static const char* const NAMES[10] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE" };
 					const uint32 neon = getNeon(mView);
 					// The bar in the middle, with a line to each side
 					mDraw.fill(Recti(0, 23, WIDTH, 1), mix(rgb(0x000000), neon, 150));
@@ -1409,6 +1466,13 @@ namespace n3ds
 						mDraw.drawIcon(Icon::LOCK, rect.x + rect.width - 21, rect.y + (pressed ? 5 : 4), 220);
 				}
 
+				// In the corner of a button, when there's something to get
+				void drawLamp(const Recti& rect, bool lit)
+				{
+					mDraw.drawDisc((float)(rect.x + rect.width - 8), (float)(rect.y + 7), 4.6f, rgb(0x04060c));
+					mDraw.drawDisc((float)(rect.x + rect.width - 8), (float)(rect.y + 7), 3.4f, lit ? rgb(0xffe060) : rgb(0x806010));
+				}
+
 				void drawBankButton()
 				{
 					uint64_t rings = 0;
@@ -1419,13 +1483,17 @@ namespace n3ds
 					const int width = BANK_RECT.width - 36;
 					const int filled = (int)(rings * (uint64)width / size);
 					const bool blink = full && std::fmod(mTime, 0.6f) < 0.3f;
-					if (!begin(SIDE, BANK_RECT, (uint64)filled + (pressed ? 1000 : 0) + (blink ? 2000 : 0) + (full ? 4000 : 0)))
+					const bool heist = ringbank::isHeistOpen();
+					const bool lamp = heist && std::fmod(mTime, 1.0f) < 0.5f;
+					if (!begin(SIDE, BANK_RECT, (uint64)filled + (pressed ? 1000 : 0) + (blink ? 2000 : 0) + (full ? 4000 : 0) + (heist ? 8000 : 0) + (lamp ? 16000 : 0)))
 						return;
 					mDraw.drawPanel(BANK_RECT, GOLD_COLOR, pressed ? 256 : blink ? 200 : 50, 6);
 					mDraw.drawIcon(Icon::RINGS, BANK_RECT.x + 7, BANK_RECT.y + (pressed ? 5 : 4));
 					mDraw.drawLabel(Recti(BANK_RECT.x + 26, BANK_RECT.y + (pressed ? 1 : 0), width, BANK_RECT.height - 5), full ? "FULL!" : "BANK", rgb(0xffffff));
 					mDraw.fill(Recti(BANK_RECT.x + 26, BANK_RECT.y + BANK_RECT.height - 7, width, 3), rgb(0x04060c));
 					mDraw.fill(Recti(BANK_RECT.x + 26, BANK_RECT.y + BANK_RECT.height - 7, filled, 3), GOLD_COLOR);
+					if (heist)
+						drawLamp(BANK_RECT, lamp);
 				}
 
 				// ----- Friends -----
@@ -2025,10 +2093,28 @@ namespace n3ds
 						mBank.drawRoom(mDraw, room);
 						join(mArea, room);
 					}
+					const bool visited = mBank.hasVisitor();
+					if (animate && (visited || mVisited))
+					{
+						mBank.drawRoom(mDraw, VISIT_RECT);
+						join(mArea, VISIT_RECT);
+						mShown[FIELD] = 0;
+						mShown[MIDDLE] = 0;
+						mVisited = visited;
+					}
+					bool covered = false;
 					if (beginInRoom(FIELD, TANK_RECT, mBank.getTankHash()))
+					{
 						mBank.drawTank(mDraw, TANK_RECT);
+						covered = true;
+					}
 					if (beginInRoom(MIDDLE, ROBOTNIK_RECT, 1))
+					{
 						mBank.drawRobotnik(mDraw, ROBOTNIK_RECT);
+						covered = true;
+					}
+					if (covered)
+						mBank.drawVisitor(mDraw);
 
 					const ringbank::Bank& bank = ringbank::get();
 					const uint64 own = ringbank::getOwnRings();
@@ -2064,8 +2150,9 @@ namespace n3ds
 					const bool full = (rings >= size);
 					const bool blink = full && std::fmod(mTime, 0.6f) < 0.3f;
 					const bool offer = (findAffordableUpgrade() >= 0);
-					const bool lamp = offer && std::fmod(mTime, 1.0f) < 0.5f;
-					if (begin(BOTTOM, Recti(6, 204, 240, 30), (getPressedHash(Action::KICK, Action::PRIZE_OK) + getPressedHash(Action::VIEW, Action::VIEW)) * 31 + rings * 1009 + size * 13 + (won ? 1 : 0) + (blink ? 2 : 0) + (offer ? 4 : 0) + (lamp ? 8 : 0)))
+					const bool heist = ringbank::isHeistOpen();
+					const bool lamp = (offer || heist) && std::fmod(mTime, 1.0f) < 0.5f;
+					if (begin(BOTTOM, Recti(6, 204, 240, 30), (getPressedHash(Action::KICK, Action::PRIZE_OK) + getPressedHash(Action::VIEW, Action::VIEW)) * 31 + rings * 1009 + size * 13 + (won ? 1 : 0) + (blink ? 2 : 0) + (offer ? 4 : 0) + (lamp ? 8 : 0) + (heist ? 16 : 0)))
 					{
 						if (won && prize.mKind == ringbank::Prize::Kind::THEME)
 						{
@@ -2095,11 +2182,55 @@ namespace n3ds
 							const bool pressed = isPressed(Action::VIEW, (int)View::UPGRADES - 1);
 							mDraw.drawPanel(UPGRADES_RECT, RADAR_COLOR, pressed ? 256 : offer ? 130 : 60, 7);
 							mDraw.drawLabel(Recti(UPGRADES_RECT.x, UPGRADES_RECT.y + (pressed ? 1 : 0), UPGRADES_RECT.width, UPGRADES_RECT.height), "UPGRADES", rgb(0xffffff));
+							const bool defends = isPressed(Action::VIEW, (int)View::DEFENSE - 1);
+							mDraw.drawPanel(DEFEND_RECT, rgb(0xff5030), defends ? 256 : heist ? 130 : 60, 7);
+							mDraw.drawLabel(Recti(DEFEND_RECT.x, DEFEND_RECT.y + (defends ? 1 : 0), DEFEND_RECT.width, DEFEND_RECT.height), "DEFEND", rgb(0xffffff));
+							if (heist)
+								drawLamp(DEFEND_RECT, lamp);
 							if (offer)
+								drawLamp(UPGRADES_RECT, lamp);
+						}
+					}
+					drawBack();
+				}
+
+				// ----- Vault Defense -----
+
+				void drawDefense()
+				{
+					const Recti room(0, 26, WIDTH, 152);
+					if (mDefense.takeChanged() || mShown[LIST] == 0)
+					{
+						mShown[LIST] = 1;
+						mDefense.draw(mDraw, room);
+						join(mArea, room);
+					}
+					const std::string hint = mDefense.getHint();
+					drawStatus(Recti(6, 181, 308, 16), hint.empty() ? ("Robotnik: " + mBank.getSpokenLine()) : hint, hint.empty() ? 4 : 5);
+
+					const bool result = (mDefense.getPhase() == VaultDefense::Phase::RESULT);
+					const Recti bottom(6, 204, 240, 30);
+					if (begin(BOTTOM, bottom, getPressedHash(Action::AGAIN, Action::DONE) + (result ? 1 : 0) + (uint64)mDefense.getRings() * 1009 + (uint64)mDefense.getWave() * 100003 + (uint64)mDefense.getScore() * 1000003))
+					{
+						if (result)
+						{
+							drawTextButton(ACCEPT_RECT, "AGAIN", rgb(0x40f080), isPressed(Action::AGAIN));
+							drawTextButton(DECLINE_RECT, "DONE", theme().mLine, isPressed(Action::DONE));
+						}
+						else
+						{
+							mDraw.drawPanel(bottom, GOLD_COLOR, 10, 7);
+							const int rings = mDefense.getRings();
+							mDraw.drawIcon(Icon::RINGS, bottom.x + 8, bottom.y + 7);
+							mDraw.drawDigits(bottom.x + 48, bottom.y + 10, std::to_string(rings), (rings <= 9) ? rgb(0xff4030) : rgb(0xff8020));
+							for (int k = 0; k < VaultDefense::NUM_WAVES; ++k)
 							{
-								mDraw.drawDisc((float)(UPGRADES_RECT.x + UPGRADES_RECT.width - 8), (float)(UPGRADES_RECT.y + 7), 4.6f, rgb(0x04060c));
-								mDraw.drawDisc((float)(UPGRADES_RECT.x + UPGRADES_RECT.width - 8), (float)(UPGRADES_RECT.y + 7), 3.4f, lamp ? rgb(0xffe060) : rgb(0x806010));
+								const bool lit = (k <= mDefense.getWave());
+								mDraw.drawDisc((float)(bottom.x + 72 + k * 13), (float)(bottom.y + 15), 4.6f, rgb(0x04060c));
+								mDraw.drawDisc((float)(bottom.x + 72 + k * 13), (float)(bottom.y + 15), 3.6f, lit ? rgb(0xff5030) : rgb(0x401810));
 							}
+							mDraw.drawText(global::mOxyfontTiny, Recti(bottom.x + 118, bottom.y, 40, bottom.height), "SCORE", 4, mix(GOLD_COLOR, rgb(0xffffff), 150));
+							mDraw.drawDigits(bottom.x + bottom.width - 10, bottom.y + 10, formatNumber((uint64)mDefense.getScore()), rgb(0xff8020));
 						}
 					}
 					drawBack();
@@ -2351,6 +2482,9 @@ namespace n3ds
 				int mAct = 0;
 
 				BankMachine mBank;
+				bool mVisited = false;			// Someone has to be wiped away
+				VaultDefense mDefense;
+				float mDefenseTime = 0.0f;
 				int mUpgrade = 0;				// The chosen one
 				BadnikRadar mBadnikRadar;
 				BadnikAlbum mAlbum;

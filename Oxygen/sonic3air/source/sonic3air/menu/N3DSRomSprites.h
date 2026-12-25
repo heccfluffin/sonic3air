@@ -44,6 +44,7 @@ namespace n3ds
 			uint32 mPaletteLine1 = 0;
 			SpritePart mParts[8];
 			uint32 mSuperColors = 0;	// If set: colors 2 to 4 of palette line 0 come from here (like Super Sonic's gold)
+			uint32 mPaletteLine0 = 0;	// If set: instead of Sonic's and Tails' colors, for Knuckles
 		};
 
 		// Draws the whole sprite into the bitmap (sized to fit it, see-through around it); false if the ROM data doesn't look right

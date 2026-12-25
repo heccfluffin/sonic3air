@@ -91,6 +91,40 @@ void AudioOut::realtimeUpdate(float secondsPassed)
 		}
 	}
 }
+
+void AudioOut::beginInterlude(uint64 sfxId, bool pauseGame)
+{
+	if (mInterlude)
+		return;
+	mInterlude = true;
+	AudioReference audioRef;
+	mInterludeInMenu = mAudioPlayer.getAudioRefByContext(CONTEXT_MENU + CONTEXT_MUSIC, audioRef);
+	mInterludeBefore = mMenuMusicId;
+	mInterludePausedGame = pauseGame;
+	if (pauseGame)
+	{
+		pauseSoundContext(CONTEXT_INGAME + CONTEXT_MUSIC);
+		pauseSoundContext(CONTEXT_INGAME + CONTEXT_SOUND);
+	}
+	setMenuMusic(sfxId);
+}
+
+void AudioOut::endInterlude()
+{
+	if (!mInterlude)
+		return;
+	mInterlude = false;
+	stopSoundContext(CONTEXT_MENU + CONTEXT_MUSIC);
+	if (mInterludeInMenu)
+		setMenuMusic(mInterludeBefore);
+	else
+		mMenuMusicId = mInterludeBefore;
+	if (mInterludePausedGame)
+	{
+		resumeSoundContext(CONTEXT_INGAME + CONTEXT_MUSIC);
+		resumeSoundContext(CONTEXT_INGAME + CONTEXT_SOUND);
+	}
+}
 #endif
 
 void AudioOut::resetGame()

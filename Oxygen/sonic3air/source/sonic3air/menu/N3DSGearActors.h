@@ -1,0 +1,71 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: who can walk around on the pages of the Sonic Gear: Sonic, Tails and Knuckles, and the little animals out of the
+*	badniks, frame by frame from the player's ROM
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+#include "sonic3air/menu/N3DSGearCanvas.h"
+
+
+namespace n3ds
+{
+	namespace gear
+	{
+		enum class Character : uint8 { SONIC, TAILS, KNUCKLES };
+
+		// The game's own frame numbers
+		struct Moves
+		{
+			uint8 mStand;
+			uint8 mDuck;
+			uint8 mHurt;
+			uint8 mWalk[8];
+			uint8 mRun[4];
+			uint8 mRoll[4];
+			uint8 mCharge[4];		// The spin dash
+			uint8 mCheer[4];
+			uint8 mSpecial[2];		// Flying or gliding
+		};
+		const Moves& getMoves(Character character);
+
+		struct SpriteFrame
+		{
+			uint16 mFrame = 0;
+			Bitmap mBitmap;
+			Vec2i mOrigin;
+		};
+
+		// All frames someone needs. They face to the right, as in the game
+		class Actor
+		{
+		public:
+			void set(Character character, bool withMoves);		// Without them, just walking, running, standing and cheering
+			void release();
+			bool prepare();				// One frame each time. False if they're all there
+			inline Character getCharacter() const  { return mCharacter; }
+			void draw(Canvas& canvas, int x, int y, uint8 frame, bool flip) const;
+			void drawTails(Canvas& canvas, int x, int y, int tick, bool flying, bool flip) const;		// Behind him. Nothing for the others
+
+		private:
+			Character mCharacter = Character::SONIC;
+			size_t mPrepared = 0;
+			std::vector<SpriteFrame> mFrames;
+			std::vector<SpriteFrame> mTails;
+		};
+
+		bool drawCritter(bool isFlicky, uint8 frame, SpriteFrame& outFrame);		// 2 for falling out, then 0 and 1; they face to the left
+
+		// Flash is how much brighter it is, of 256
+		void drawSprite(Canvas& canvas, const Bitmap& bitmap, int left, int top, bool flip = false, int flash = 0);
+		void drawSprite(Canvas& canvas, const SpriteFrame& frame, int x, int y, bool flip = false, int flash = 0);
+	}
+}
+
+#endif

@@ -1,0 +1,1102 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: the Vault Defense (see header)
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#include "sonic3air/pch.h"
+
+#if defined(PLATFORM_3DS)
+
+#include "sonic3air/menu/N3DSGearDefense.h"
+#include "sonic3air/menu/N3DSGearSounds.h"
+#include "sonic3air/menu/SharedResources.h"
+#include "sonic3air/audio/AudioOut.h"
+
+#include "oxygen/application/Application.h"
+#include "oxygen/application/input/InputManager.h"
+#include "oxygen/platform/3ds/N3DSPixelFont.h"
+#include "oxygen/platform/3ds/N3DSProfile.h"
+#include "oxygen/platform/3ds/N3DSRingBank.h"
+#include "oxygen/simulation/Simulation.h"
+
+#include <3ds.h>
+
+
+namespace n3ds
+{
+	namespace gear
+	{
+		namespace
+		{
+			const uint8 MUSIC = 0x18;				// Of the minibosses
+			const uint8 SFX_RING = 0x33;
+			const uint8 SFX_HURT = 0x37;
+			const uint8 SFX_ROLL = 0x3c;
+			const uint8 SFX_POP = 0x3d;
+			const uint8 SFX_GRAB = 0x4a;
+			const uint8 SFX_CLICK = 0x5b;
+			const uint8 SFX_JUMP = 0x62;
+			const uint8 SFX_BOSS_HIT = 0x6e;
+			const uint8 SFX_CHARGE = 0xab;
+			const uint8 SFX_RELEASE = 0xb6;
+			const uint8 SFX_SPILL = 0xb9;
+
+			void playSound(uint8 sfx)
+			{
+				AudioOut::instance().playAudioDirect(sfx, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_MENU + AudioOut::CONTEXT_SOUND);
+			}
+
+			const uint32 KEYS_JUMP = KEY_A | KEY_B | KEY_X | KEY_Y;
+
+			// On the screen
+			const float FLOOR = 161.0f;
+			const float CAPSULE_X = 160.0f;
+			const float CAPSULE_TOP = 60.0f;
+			const float LEFT_END = 12.0f;
+			const float RIGHT_END = 308.0f;
+
+			// As in the game, but it's a small room: a bit slower, and quicker to get going and to stop
+			const float ACCELERATION = 0.12f;
+			const float BRAKING = 0.5f;
+			const float TOP_SPEED = 3.5f;
+			const float GRAVITY = 0.21875f;
+			const float JUMP_SPEED = 6.0f;
+			const float SHORT_JUMP = 3.0f;
+
+			const int GRAB_TICKS = 44;
+			const int LOOT = 3;
+			const int BOSS_LOOT = 6;
+			const int BOSS_HITS = 3;
+			const int SAFE_TICKS = 110;
+			const int BANNER_TICKS = 80;
+			const int LOADING_TICKS = 170;
+
+			// See "badniks::getInfo". One of each comes that day
+			const uint8 RUNNERS[3] = { 1, 16, 18 };			// Rhinobot, Technosqueek, Penguinator
+			const uint8 WALKERS[4] = { 17, 25, 3, 4 };		// Blaster, Madmole, Caterkiller Jr., Blastoid
+			const uint8 HOPPERS[2] = { 26, 22 };			// Mushmeanie, Ribot
+			const uint8 FLIERS[4] = { 5, 15, 24, 27 };		// Buggernaut, Batbot, Flybot767, Butterdroid
+			const uint8 SPIKIES[2] = { 8, 30 };				// Turbo Spiker, Skorp
+			const uint8 EGG_ROBO = 36;
+
+			// Who comes in which wave: runner, walker, hopper, flier, spiky, boss
+			const char* const WAVES[VaultDefense::NUM_WAVES] = { "rwrhwr", "fhrfwfhr", "srfhsfrwB" };
+			const int SPAWN_TICKS[VaultDefense::NUM_WAVES] = { 105, 88, 80 };
+
+			struct Kind
+			{
+				float mSpeed;
+				int mHalfWidth;			// To be hit
+				int mHalfHeight;
+				int mPoints;
+			};
+			const Kind KINDS[6] = { { 1.35f, 13, 11, 100 }, { 0.6f, 14, 12, 100 }, { 0.9f, 11, 12, 100 }, { 1.0f, 13, 11, 100 }, { 0.75f, 14, 13, 200 }, { 0.85f, 22, 24, 1000 } };
+
+			const uint32 GOLD = rgb(0xffc828);
+			const uint32 WHITE = rgb(0xffffff);
+
+			// A small one for the merry robbers. Its bottom middle sits on the head
+			const char* const HAT[8] =
+			{
+				".....RR....",
+				"...RRRRR...",
+				"..RRRRRRR..",
+				".RRrRRRRRR.",
+				".WWrrRRRRR.",
+				".WWWWWWWWWW",
+				"..WwWWWWWWw",
+				"...wwwwwww."
+			};
+
+			void drawHat(Canvas& canvas, int x, int y, bool flip)
+			{
+				for (int row = 0; row < 8; ++row)
+				{
+					for (int column = 0; column < 11; ++column)
+					{
+						const char pixel = HAT[row][flip ? (10 - column) : column];
+						if (pixel != '.')
+							canvas.blend(x - 5 + column, y - 6 + row, (pixel == 'R') ? rgb(0xfc2424) : (pixel == 'r') ? rgb(0x900000) : (pixel == 'W') ? rgb(0xfcfcfc) : rgb(0xb4b4d8), 255);
+					}
+				}
+			}
+
+			std::string formatScore(int number)
+			{
+				std::string text = std::to_string(number);
+				for (int k = (int)text.length() - 3; k > 0; k -= 3)
+					text.insert((size_t)k, ",");
+				return text;
+			}
+		}
+
+
+		int VaultDefense::random(int range)
+		{
+			mRandom = mRandom * 1103515245u + 12345u;
+			return (int)((mRandom >> 16) & 0x7fff) % range;
+		}
+
+		void VaultDefense::start(BankMachine& bank, uint8 characters)
+		{
+			mBank = &bank;
+			if (mPhase == Phase::OFF)
+			{
+				// Nobody else gets the buttons now, and the act (if there is one) waits
+				InputManager::instance().captureButtons();
+				Simulation& simulation = Application::instance().getSimulation();
+				mGameHeld = (simulation.getSpeed() > 0.0f);
+				if (mGameHeld)
+				{
+					mGameSpeed = simulation.getSpeed();
+					simulation.setSpeed(0.0f);
+				}
+				AudioOut::instance().beginInterlude(MUSIC, mGameHeld);
+
+				const profile::LocalTime local = profile::getLocalTime();
+				mIsChristmas = (local.mMonth == 12 && local.mDay >= 15 && local.mDay <= 27);
+				mRandom = (uint32)(local.mYear * 10000 + local.mMonth * 100 + local.mDay);		// The same ones all day
+				for (int k = 0; k < 8; ++k)
+					random(2);
+				mPictures[(int)Role::RUNNER].set(RUNNERS[random(3)]);
+				mPictures[(int)Role::WALKER].set(WALKERS[random(4)]);
+				mPictures[(int)Role::HOPPER].set(HOPPERS[random(2)]);
+				mPictures[(int)Role::FLIER].set(FLIERS[random(4)]);
+				mPictures[(int)Role::SPIKY].set(SPIKIES[random(2)]);
+				mPictures[(int)Role::BOSS].set(EGG_ROBO);
+				mActor.set((characters == 2) ? Character::TAILS : (characters == 3 || characters == 4) ? Character::KNUCKLES : Character::SONIC, true);
+				mPreparedCritters = 0;
+				mRandom ^= (uint32)(svcGetSystemTick() >> 8);
+			}
+			mPhase = Phase::LOADING;
+			mPhaseTicks = 0;
+			mTime = 0.0f;
+			mPressed = 0;
+			mPaused = false;
+			mChanged = true;
+			mWantsToLeave = false;
+			mPlayer = Player();
+			mPlayer.mX = 110.0f;
+			mPlayer.mY = FLOOR - 19.0f;
+			mThieves.clear();
+			mLooseRings.clear();
+			mFreed.clear();
+			mNotes.clear();
+			mBlasts.clear();
+			mRings = ringbank::HEIST_RINGS;
+			mWave = 0;
+			mSpawned = 0;
+			mSpawnIn = BANNER_TICKS;
+			mScore = 0;
+			mPopped = 0;
+			mBank->setVault(mRings, ringbank::HEIST_RINGS);
+			mBank->say("ALARM! My own badniks are robbing me! Do something!");
+			mBank->upset(12);
+		}
+
+		void VaultDefense::stop()
+		{
+			if (mPhase == Phase::OFF)
+				return;
+			mPhase = Phase::OFF;
+			InputManager::instance().releaseButtons();
+			AudioOut::instance().endInterlude();
+			Simulation& simulation = Application::instance().getSimulation();
+			if (mGameHeld && simulation.getSpeed() <= 0.0f)		// Unless something else started it again
+				simulation.setSpeed(mGameSpeed);
+			mGameHeld = false;
+			mActor.release();
+			for (BadnikPicture& picture : mPictures)
+				picture.set(-1);
+			for (auto& frames : mCritters)
+				for (SpriteFrame& frame : frames)
+					frame.mBitmap = Bitmap();
+			mThieves = std::vector<Thief>();
+			mLooseRings = std::vector<LooseRing>();
+			mFreed = std::vector<Critter>();
+			mNotes = std::vector<Note>();
+			mBlasts = std::vector<Blast>();
+		}
+
+		bool VaultDefense::prepare()
+		{
+			// One thing each time. The player first, who is there already
+			if (mActor.prepare())
+				return true;
+			for (int k = 0; k < (int)Role::_NUM; ++k)
+			{
+				if (!mPictures[k].prepare())
+					continue;
+				const int frame = mPictures[k].mPrepared - 1;
+				if (frame >= 0 && frame < 2)
+				{
+					// The highest point, more or less in the middle
+					const Bitmap& bitmap = mPictures[k].mFrames[frame];
+					Vec2i& hat = mHats[k][frame];
+					hat = Vec2i(bitmap.getWidth() / 2, 0);
+					bool found = false;
+					for (int y = 0; y < bitmap.getHeight() && !found; ++y)
+					{
+						for (int offset = 0; offset < bitmap.getWidth() / 3 && !found; ++offset)
+						{
+							for (const int x : { bitmap.getWidth() / 2 - offset, bitmap.getWidth() / 2 + offset })
+							{
+								if (!found && (bitmap.getPixel(x, y) >> 24) != 0)
+								{
+									hat = Vec2i(x, y);
+									found = true;
+								}
+							}
+						}
+					}
+				}
+				return true;
+			}
+			if (mPreparedCritters < 6)
+			{
+				drawCritter(mPreparedCritters >= 3, (uint8)(mPreparedCritters % 3), mCritters[mPreparedCritters / 3][mPreparedCritters % 3]);
+				++mPreparedCritters;
+				return true;
+			}
+			return mBank->prepare();
+		}
+
+		std::string VaultDefense::getHint() const
+		{
+			if (mPaused)
+				return "Paused. START to go on.";
+			if (mPhase == Phase::LOADING)
+			{
+				if (mPhaseTicks < LOADING_TICKS / 2)
+					return "Run and jump! In the air, A again: " + std::string((mActor.getCharacter() == Character::TAILS) ? "fly" : (mActor.getCharacter() == Character::KNUCKLES) ? "glide" : "hold it for a drop dash");
+				return "Hold DOWN and tap A for a spin dash. START: pause";
+			}
+			return std::string();
+		}
+
+		void VaultDefense::update(float seconds, uint32 heldKeys)
+		{
+			if (mPhase == Phase::OFF)
+				return;
+			mPressed |= heldKeys & ~mHeld;
+			mHeld = heldKeys;
+			const bool loading = prepare();
+			if ((mPressed & KEY_START) != 0 && (mPhase == Phase::PLAYING || mPaused))
+			{
+				mPaused = !mPaused;
+				mPressed = 0;
+				mChanged = true;
+				playSound(SFX_CLICK);
+			}
+			if (mPaused)
+				return;
+
+			mTime = std::min(mTime + seconds, 0.1f);		// It never has to catch up a lot
+			while (mTime >= 1.0f / 60.0f)
+			{
+				mTime -= 1.0f / 60.0f;
+				if (mPhase == Phase::LOADING && loading && mPhaseTicks >= LOADING_TICKS - 1)
+					break;
+				step(mHeld, mPressed);
+				mPressed = 0;
+				if (mTick % 2 == 0)
+					mChanged = true;
+			}
+		}
+
+		bool VaultDefense::takeChanged()
+		{
+			const bool changed = mChanged;
+			mChanged = false;
+			return changed;
+		}
+
+		void VaultDefense::step(uint32 held, uint32 pressed)
+		{
+			++mTick;
+			++mPhaseTicks;
+			if (mTick % 4 == 0)
+				mBank->step();
+			switch (mPhase)
+			{
+				case Phase::LOADING:
+					if (mPhaseTicks >= LOADING_TICKS)
+					{
+						mPhase = Phase::PLAYING;
+						mPhaseTicks = 0;
+					}
+					break;
+				case Phase::PLAYING:
+					stepWaves();
+					break;
+				case Phase::OVER:
+					held = pressed = 0;
+					if (mPhaseTicks >= 130)
+					{
+						mPhase = Phase::RESULT;
+						mPhaseTicks = 0;
+					}
+					break;
+				case Phase::RESULT:
+					if (mPhaseTicks > 40 && (pressed & (KEY_A | KEY_START)) != 0)
+					{
+						start(*mBank, 0);
+						return;
+					}
+					if (mPhaseTicks > 40 && (pressed & KEY_B) != 0)
+						mWantsToLeave = true;
+					held = pressed = 0;
+					break;
+				default:
+					break;
+			}
+			stepPlayer(held, pressed);
+			for (Thief& thief : mThieves)
+				stepThief(thief);
+			checkHits();
+			stepThings();
+			mThieves.erase(std::remove_if(mThieves.begin(), mThieves.end(), [](const Thief& thief) { return thief.mState == State::GONE; }), mThieves.end());
+			mBank->setVault(mRings, ringbank::HEIST_RINGS);
+		}
+
+
+		// ----- The player -----
+
+		float VaultDefense::getRadius() const
+		{
+			return (mPlayer.mMode == Mode::BALL || mPlayer.mMode == Mode::CHARGE) ? 14.0f : (mPlayer.mMode == Mode::GLIDING) ? 10.0f : 19.0f;
+		}
+
+		void VaultDefense::setMode(Mode mode)
+		{
+			// The feet stay where they are
+			const float before = getRadius();
+			mPlayer.mMode = mode;
+			mPlayer.mY += before - getRadius();
+		}
+
+		void VaultDefense::stepPlayer(uint32 held, uint32 pressed)
+		{
+			Player& player = mPlayer;
+			const bool jumps = (pressed & KEYS_JUMP) != 0;
+			const bool holdsJump = (held & KEYS_JUMP) != 0;
+			const bool down = (held & KEY_DOWN) != 0;
+			const int direction = ((held & KEY_RIGHT) ? 1 : 0) - ((held & KEY_LEFT) ? 1 : 0);
+			if (player.mSafe > 0 && player.mMode != Mode::HURT)
+				--player.mSafe;
+			player.mDucking = false;
+
+			const auto jump = [&]()
+			{
+				setMode(Mode::BALL);
+				player.mOnGround = false;
+				player.mSpeedY = -JUMP_SPEED;
+				player.mUsedMove = false;
+				player.mDrop = 0;
+				playSound(SFX_JUMP);
+			};
+			const auto dash = [&](float speed)
+			{
+				setMode(Mode::BALL);
+				player.mSpeedX = player.mToRight ? speed : -speed;
+				playSound(SFX_RELEASE);
+			};
+
+			if (player.mOnGround)
+			{
+				player.mCombo = 0;
+				if (player.mMode == Mode::CHARGE)
+				{
+					player.mCharge -= player.mCharge / 48.0f;
+					if (!down)
+					{
+						dash(4.5f + player.mCharge * 0.3f);
+					}
+					else if (jumps)
+					{
+						player.mCharge = std::min(player.mCharge + 2.0f, 8.0f);
+						playSound(SFX_CHARGE);
+					}
+				}
+				else if (player.mMode == Mode::BALL)
+				{
+					const float slower = (direction != 0 && (direction > 0) != (player.mSpeedX > 0.0f)) ? 0.18f : 0.045f;
+					player.mSpeedX = (player.mSpeedX > 0.0f) ? std::max(player.mSpeedX - slower, 0.0f) : std::min(player.mSpeedX + slower, 0.0f);
+					if (std::fabs(player.mSpeedX) < 0.5f)
+						setMode(Mode::NORMAL);
+					if (jumps)
+						jump();
+				}
+				else
+				{
+					if (down && std::fabs(player.mSpeedX) > 0.9f)
+					{
+						setMode(Mode::BALL);
+						playSound(SFX_ROLL);
+					}
+					else if (down)
+					{
+						player.mDucking = true;
+						player.mSpeedX = 0.0f;
+						if (jumps)
+						{
+							setMode(Mode::CHARGE);
+							player.mCharge = 2.0f;
+							playSound(SFX_CHARGE);
+						}
+					}
+					else
+					{
+						if (direction != 0)
+						{
+							const bool braking = (player.mSpeedX * (float)direction < 0.0f);
+							player.mSpeedX += (float)direction * (braking ? BRAKING : ACCELERATION);
+							player.mToRight = (direction > 0);
+							if (!braking && std::fabs(player.mSpeedX) > TOP_SPEED)
+								player.mSpeedX = std::max(std::fabs(player.mSpeedX) - 0.2f, TOP_SPEED) * (float)direction;
+						}
+						else
+						{
+							player.mSpeedX = (player.mSpeedX > 0.0f) ? std::max(player.mSpeedX - 0.2f, 0.0f) : std::min(player.mSpeedX + 0.2f, 0.0f);
+						}
+						if (jumps)
+							jump();
+					}
+				}
+			}
+			else
+			{
+				float gravity = GRAVITY;
+				if (player.mMode == Mode::HURT)
+				{
+					gravity = 0.1875f;
+				}
+				else if (player.mMode == Mode::GLIDING)
+				{
+					const float wanted = player.mToRight ? 4.0f : -4.0f;
+					if (direction != 0)
+						player.mToRight = (direction > 0);
+					player.mSpeedX += clamp(wanted - player.mSpeedX, -0.22f, 0.22f);
+					player.mSpeedY += clamp(0.55f - player.mSpeedY, -0.25f, 0.125f);
+					gravity = 0.0f;
+					if (!holdsJump)
+						setMode(Mode::NORMAL);			// Falls
+				}
+				else
+				{
+					if (direction != 0)
+					{
+						player.mSpeedX = clamp(player.mSpeedX + (float)direction * ACCELERATION * 2.0f, -std::max(TOP_SPEED, std::fabs(player.mSpeedX)), std::max(TOP_SPEED, std::fabs(player.mSpeedX)));
+						player.mToRight = (direction > 0);
+					}
+					if (player.mMode == Mode::FLYING)
+					{
+						gravity = 0.045f;
+						if (jumps && player.mFlight > 0)
+							player.mUsedMove = true;		// Up for a moment
+						if (player.mUsedMove)
+						{
+							gravity = -0.11f;
+							if (player.mSpeedY < -1.4f || player.mFlight <= 0)
+								player.mUsedMove = false;
+						}
+						--player.mFlight;
+						if (player.mY < 62.0f)
+							player.mSpeedY = std::max(player.mSpeedY, 0.0f);
+					}
+					else if (player.mMode == Mode::BALL)
+					{
+						if (!holdsJump && player.mSpeedY < -SHORT_JUMP && player.mCombo == 0)
+							player.mSpeedY = -SHORT_JUMP;
+						if (jumps && !player.mUsedMove)
+						{
+							player.mUsedMove = true;
+							if (mActor.getCharacter() == Character::TAILS)
+							{
+								setMode(Mode::FLYING);
+								player.mFlight = 260;
+								player.mSpeedY = std::max(player.mSpeedY, -1.0f);
+							}
+							else if (mActor.getCharacter() == Character::KNUCKLES)
+							{
+								setMode(Mode::GLIDING);
+								player.mSpeedX = player.mToRight ? 3.6f : -3.6f;
+								player.mSpeedY = std::max(player.mSpeedY, 0.0f);
+							}
+							else
+							{
+								player.mDrop = 1;
+							}
+						}
+						if (player.mDrop > 0)
+						{
+							player.mDrop = holdsJump ? (player.mDrop + 1) : 0;
+							if (player.mDrop == 14)
+								playSound(SFX_CHARGE);
+						}
+					}
+				}
+				player.mSpeedY = std::min(player.mSpeedY + gravity, 8.0f);
+			}
+
+			player.mX += player.mSpeedX;
+			if (player.mX < LEFT_END || player.mX > RIGHT_END)
+			{
+				player.mX = clamp(player.mX, LEFT_END, RIGHT_END);
+				player.mSpeedX = 0.0f;
+			}
+			if (!player.mOnGround)
+			{
+				player.mY += player.mSpeedY;
+				if (player.mY + getRadius() >= FLOOR && player.mSpeedY >= 0.0f)
+				{
+					player.mOnGround = true;
+					player.mSpeedY = 0.0f;
+					if (player.mMode == Mode::HURT)
+						player.mSpeedX = 0.0f;
+					const bool drops = (player.mMode == Mode::BALL && player.mDrop >= 14);
+					player.mDrop = 0;
+					setMode(Mode::NORMAL);
+					player.mY = FLOOR - getRadius();
+					if (drops)
+						dash(5.5f);
+				}
+			}
+			player.mStride += std::max(std::fabs(player.mSpeedX), 1.0f) * 0.09f;
+			if (player.mOnGround && player.mSpeedX == 0.0f)
+				player.mStride = 0.0f;
+		}
+
+		void VaultDefense::hurt(float fromX)
+		{
+			setMode(Mode::HURT);
+			mPlayer.mOnGround = false;
+			mPlayer.mSpeedX = (mPlayer.mX < fromX) ? -1.8f : 1.8f;
+			mPlayer.mSpeedY = -3.6f;
+			mPlayer.mSafe = SAFE_TICKS;
+			mPlayer.mDrop = 0;
+			playSound(SFX_HURT);
+			static const char* const LINES[3] = { "Get up! I'm not paying you to lie around!", "Jump ON them! Do I have to explain everything?", "I built that one. Good, isn't it? I mean, oh no!" };
+			mBank->say(LINES[random(3)]);
+		}
+
+
+		// ----- The robbers -----
+
+		void VaultDefense::spawn(Role role)
+		{
+			Thief thief;
+			thief.mRole = role;
+			thief.mSide = (random(2) == 0) ? -1 : 1;
+			// Not three times in a row from the same side
+			if (mThieves.size() >= 2 && mThieves.back().mSide == thief.mSide && mThieves[mThieves.size() - 2].mSide == thief.mSide)
+				thief.mSide = -thief.mSide;
+			thief.mToRight = (thief.mSide < 0);
+			thief.mX = (thief.mSide < 0) ? -26.0f : 346.0f;
+			thief.mGoal = CAPSULE_X + (float)(thief.mSide * (22 + random(10)));
+			if (role == Role::FLIER)
+				thief.mY = (float)(74 + random(30));
+			else if (role == Role::BOSS)
+				thief.mY = 104.0f;
+			else
+				thief.mY = FLOOR - (float)getPicture(thief).mFrames[0].getHeight() * 0.5f;
+			thief.mHits = (role == Role::BOSS) ? BOSS_HITS : 1;
+			mThieves.push_back(thief);
+			if (role == Role::BOSS)
+			{
+				mBank->say("Egg Robo?! Not you, too! You're FIRED!");
+				mBank->upset(25);
+			}
+			else if (role == Role::SPIKY && mSpawned <= 1)
+			{
+				mBank->say("Careful, spikes on top! Roll or spin dash into it!");
+			}
+		}
+
+		void VaultDefense::stepThief(Thief& thief)
+		{
+			++thief.mTicks;
+			thief.mFlash = std::max(thief.mFlash - 1, 0);
+			const Kind& kind = KINDS[(int)thief.mRole];
+			const bool flies = (thief.mRole == Role::FLIER || thief.mRole == Role::BOSS);
+			const float ground = FLOOR - (float)getPicture(thief).mFrames[0].getHeight() * 0.5f;
+			const float speed = kind.mSpeed * (1.0f + 0.12f * (float)mWave);
+			switch (thief.mState)
+			{
+				case State::COMING:
+				{
+					const float distance = thief.mGoal - thief.mX;
+					if (thief.mFlash == 0)
+						thief.mX += clamp(distance, -speed, speed);
+					thief.mToRight = (distance > 0.0f);
+					if (flies)
+					{
+						// Down to the capsule in waves
+						const float goalY = (thief.mRole == Role::BOSS) ? 98.0f : 80.0f;
+						thief.mY += clamp(goalY - thief.mY, -0.4f, 0.4f) + std::sin((float)thief.mTicks * 0.09f) * 0.75f;
+					}
+					if (std::fabs(distance) < 1.0f && (flies || thief.mY >= ground - 0.5f))
+					{
+						thief.mState = State::GRABBING;
+						thief.mTicks = 0;
+						thief.mToRight = (thief.mX < CAPSULE_X);
+						playSound(SFX_GRAB);
+					}
+					break;
+				}
+
+				case State::GRABBING:
+				{
+					if (thief.mTicks % 12 == 0)
+						mBank->shake(2);
+					if (thief.mTicks >= GRAB_TICKS)
+					{
+						const int loot = std::min((thief.mRole == Role::BOSS) ? BOSS_LOOT : LOOT, mRings);
+						mRings -= loot;
+						thief.mLoot = loot;
+						thief.mState = State::FLEEING;
+						thief.mTicks = 0;
+						thief.mToRight = (thief.mSide > 0);
+						if (random(3) == 0)			// Right through to the other side
+							thief.mToRight = !thief.mToRight;
+						if (loot > 0)
+							playSound(SFX_SPILL);
+						mBank->upset(10);
+					}
+					break;
+				}
+
+				case State::FLEEING:
+				{
+					thief.mX += thief.mToRight ? speed : -speed;
+					if (flies)
+						thief.mY += clamp(((thief.mRole == Role::BOSS) ? 92.0f : 74.0f) - thief.mY, -0.5f, 0.5f) + std::sin((float)thief.mTicks * 0.09f) * 0.75f;
+					if (thief.mX < -30.0f || thief.mX > 350.0f)
+					{
+						thief.mState = State::GONE;
+						if (thief.mLoot > 0)
+						{
+							addNote((thief.mX < 0.0f) ? 16.0f : 304.0f, thief.mY - 8.0f, "-" + std::to_string(thief.mLoot), rgb(0xff6050));
+							playSound(SFX_CLICK);
+							static const char* const LINES[4] = { "He got away! With MY rings! OUR rings, I mean!", "After him! Oh, too late.", "Those were my favorites!", "Why did I make them so good at this?" };
+							mBank->say(LINES[random(4)]);
+							mBank->upset(15);
+						}
+					}
+					break;
+				}
+
+				default:
+					break;
+			}
+
+			if (thief.mRole == Role::HOPPER)
+			{
+				thief.mSpeedY += 0.2f;
+				thief.mY += thief.mSpeedY;
+				if (thief.mY >= ground)
+				{
+					thief.mY = ground;
+					thief.mSpeedY = (thief.mState == State::GRABBING || (thief.mState == State::COMING && std::fabs(thief.mGoal - thief.mX) < 14.0f)) ? 0.0f : ((thief.mTicks & 1) ? -4.6f : -3.6f);
+				}
+			}
+		}
+
+		void VaultDefense::checkHits()
+		{
+			if (mPhase != Phase::PLAYING)
+				return;
+			Player& player = mPlayer;
+			for (Thief& thief : mThieves)
+			{
+				if (thief.mState == State::GONE || thief.mFlash > 0)
+					continue;
+				const Kind& kind = KINDS[(int)thief.mRole];
+				const float reachY = (player.mMode == Mode::GLIDING) ? 9.0f : (player.mDucking || player.mMode == Mode::BALL || player.mMode == Mode::CHARGE) ? 12.0f : 17.0f;
+				const float dx = thief.mX - player.mX;
+				const float dy = thief.mY - (player.mDucking ? (player.mY + 7.0f) : player.mY);
+				if (std::fabs(dx) > (float)kind.mHalfWidth + 9.0f || std::fabs(dy) > (float)kind.mHalfHeight + reachY)
+					continue;
+				if (player.mMode == Mode::HURT)
+					continue;
+				const bool fromAbove = !player.mOnGround && dy > 6.0f;
+				const bool attacks = (player.mMode == Mode::BALL || player.mMode == Mode::CHARGE || player.mMode == Mode::GLIDING || (player.mMode == Mode::FLYING && dy < -8.0f));		// His tails are above him
+				if (!attacks || (thief.mRole == Role::SPIKY && fromAbove && player.mSpeedY > 0.0f))
+				{
+					if (player.mSafe == 0)
+					{
+						hurt(thief.mX);
+						return;
+					}
+					continue;
+				}
+
+				// Bounces off, as in the game
+				if (!player.mOnGround && player.mMode == Mode::BALL)
+				{
+					if (thief.mRole == Role::BOSS)
+					{
+						player.mSpeedX = -player.mSpeedX;
+						player.mSpeedY = -player.mSpeedY;
+					}
+					else if (player.mSpeedY < 0.0f)
+						player.mSpeedY += 1.0f;
+					else if (fromAbove || dy > 0.0f)
+						player.mSpeedY = -std::max(player.mSpeedY, 3.6f);
+					else
+						player.mSpeedY -= 1.0f;
+					player.mUsedMove = false;
+					player.mDrop = 0;
+				}
+				else if (thief.mRole == Role::BOSS)
+				{
+					player.mSpeedX = -player.mSpeedX * 0.6f;
+				}
+
+				if (--thief.mHits > 0)
+				{
+					thief.mFlash = 34;
+					playSound(SFX_BOSS_HIT);
+					continue;
+				}
+				pop(thief);
+			}
+		}
+
+		void VaultDefense::pop(Thief& thief)
+		{
+			thief.mState = State::GONE;
+			++mPopped;
+			++mPlayer.mCombo;
+			static const int COMBOS[4] = { 1, 2, 5, 10 };
+			const int points = KINDS[(int)thief.mRole].mPoints * COMBOS[std::min(mPlayer.mCombo, 4) - 1];
+			mScore += points;
+			addNote(thief.mX, thief.mY - 6.0f, std::to_string(points), (mPlayer.mCombo > 1) ? rgb(0xffe060) : WHITE);
+			playSound(SFX_POP);
+
+			const int blasts = (thief.mRole == Role::BOSS) ? 7 : 1;
+			for (int k = 0; k < blasts; ++k)
+			{
+				Blast blast;
+				blast.mX = thief.mX + ((k == 0) ? 0.0f : (float)(random(50) - 25));
+				blast.mY = thief.mY + ((k == 0) ? 0.0f : (float)(random(44) - 22));
+				blast.mTicks = -k * 5;
+				mBlasts.push_back(blast);
+			}
+			Critter critter;
+			critter.mX = thief.mX;
+			critter.mY = thief.mY;
+			critter.mSpeedY = -4.0f;
+			critter.mIsFlicky = (random(2) == 0);
+			mFreed.push_back(critter);
+
+			// The loot flies back by itself
+			for (int k = 0; k < thief.mLoot; ++k)
+			{
+				LooseRing ring;
+				ring.mPosition = Vec2f(thief.mX, thief.mY);
+				ring.mSpeed = Vec2f((float)(k * 2 - thief.mLoot + 1) * 0.9f, -3.2f - (float)(k % 2));
+				ring.mTicks = -k * 4;
+				mLooseRings.push_back(ring);
+			}
+			thief.mLoot = 0;
+			if (random(4) == 0 || mPlayer.mCombo == 3)
+			{
+				static const char* const LINES[4] = { "Ha! Take that, me!", "That one cost me 300 rings to build. Sniff.", "Yes! YES! I mean... that was adequate.", "Bad badnik! No oil for you tonight!" };
+				mBank->say((mPlayer.mCombo >= 3) ? "Three at once?! So THAT'S how you always do it!" : LINES[random(4)]);
+			}
+		}
+
+		void VaultDefense::stepWaves()
+		{
+			const std::string wave = WAVES[mWave];
+			if (mSpawned < (int)wave.length())
+			{
+				if (--mSpawnIn <= 0 || (mSpawned > 0 && mThieves.empty() && mSpawnIn > 25))		// Nobody has to wait for them
+				{
+					if (mSpawnIn > 25)
+					{
+						mSpawnIn = 25;
+						return;
+					}
+					const char who = wave[(size_t)mSpawned++];
+					spawn((who == 'r') ? Role::RUNNER : (who == 'w') ? Role::WALKER : (who == 'h') ? Role::HOPPER : (who == 'f') ? Role::FLIER : (who == 's') ? Role::SPIKY : Role::BOSS);
+					mSpawnIn = SPAWN_TICKS[mWave];
+				}
+			}
+			const bool carriesNone = std::none_of(mThieves.begin(), mThieves.end(), [](const Thief& thief) { return thief.mLoot > 0; });
+			if (mRings == 0 && mLooseRings.empty() && carriesNone)
+			{
+				finish();
+				return;
+			}
+			if (mSpawned >= (int)wave.length() && mThieves.empty() && mLooseRings.empty())
+			{
+				if (mWave + 1 >= NUM_WAVES)
+				{
+					finish();
+					return;
+				}
+				++mWave;
+				mSpawned = 0;
+				mSpawnIn = BANNER_TICKS;
+				mPhaseTicks = 0;
+				gearsounds::play(gearsounds::Sound::COUNT);
+				mBank->say((mWave == 1) ? "They can FLY?! Oh, right. I gave them wings." : "The last ones! Hold on! I'd help, but... no.");
+			}
+		}
+
+		void VaultDefense::finish()
+		{
+			mSaved = mRings;
+			mScore += mSaved * 100 + ((mSaved >= ringbank::HEIST_RINGS) ? 5000 : 0);
+			mWasPaid = !ringbank::isHeistOpen();
+			mNewBest = (mSaved > 0 && (uint32)mScore > ringbank::get().getBestScore());
+			mPaid = ringbank::payHeist(mSaved, (uint32)mScore);
+			RMX_LOG_INFO("Vault Defense: " << mSaved << " rings saved, " << mPopped << " popped, score " << mScore << ", " << mPaid << " rings paid");
+			mPhase = Phase::OVER;
+			mPhaseTicks = 0;
+			mBank->say((mSaved == 0) ? "ALL GONE! ...Good thing that was only the top layer." : (mSaved >= ringbank::HEIST_RINGS) ? "Not ONE ring missing! I could hug you! I won't." :
+					   (mSaved >= 15) ? "Most of them are still here. You may live. Today." : "That's all that's left? My piggy bank did better!");
+			gearsounds::play((mSaved == 0) ? gearsounds::Sound::LOSE : gearsounds::Sound::WIN);
+		}
+
+		void VaultDefense::stepThings()
+		{
+			for (LooseRing& ring : mLooseRings)
+			{
+				if (++ring.mTicks <= 0)
+					continue;
+				if (ring.mTicks < 24)
+				{
+					ring.mSpeed.y += 0.2f;
+				}
+				else
+				{
+					const Vec2f way = Vec2f(CAPSULE_X, CAPSULE_TOP) - ring.mPosition;
+					const float distance = std::sqrt(way.x * way.x + way.y * way.y);
+					const float speed = std::min(2.0f + (float)(ring.mTicks - 24) * 0.25f, 9.0f);
+					if (distance <= speed + 2.0f)
+					{
+						ring.mTicks = 10000;
+						if (mPhase == Phase::PLAYING)
+							mRings = std::min(mRings + 1, (int)ringbank::HEIST_RINGS);
+						playSound(SFX_RING);
+						continue;
+					}
+					ring.mSpeed = way * (speed / distance);
+				}
+				ring.mPosition += ring.mSpeed;
+				ring.mPosition.y = std::min(ring.mPosition.y, FLOOR - 8.0f);
+			}
+			mLooseRings.erase(std::remove_if(mLooseRings.begin(), mLooseRings.end(), [](const LooseRing& ring) { return ring.mTicks >= 10000; }), mLooseRings.end());
+
+			for (Critter& critter : mFreed)
+			{
+				critter.mX += critter.mSpeedX;
+				critter.mY += critter.mSpeedY;
+				critter.mSpeedY += (critter.mLanded && critter.mIsFlicky) ? 0.09375f : GRAVITY;
+				if (critter.mY >= FLOOR - 12.0f && critter.mSpeedY > 0.0f)
+				{
+					critter.mY = FLOOR - 12.0f;
+					if (!critter.mLanded)
+						critter.mSpeedX = ((critter.mX < CAPSULE_X) ? -1.0f : 1.0f) * (critter.mIsFlicky ? 2.4f : 2.0f);		// The shortest way out
+					critter.mLanded = true;
+					critter.mSpeedY = critter.mIsFlicky ? -3.0f : -3.5f;
+				}
+			}
+			mFreed.erase(std::remove_if(mFreed.begin(), mFreed.end(), [](const Critter& critter) { return critter.mX < -16.0f || critter.mX > 336.0f; }), mFreed.end());
+
+			for (Note& note : mNotes)
+			{
+				++note.mTicks;
+				note.mY -= (note.mTicks < 24) ? 0.8f : 0.0f;
+			}
+			mNotes.erase(std::remove_if(mNotes.begin(), mNotes.end(), [](const Note& note) { return note.mTicks > 48; }), mNotes.end());
+			for (Blast& blast : mBlasts)
+				++blast.mTicks;
+			mBlasts.erase(std::remove_if(mBlasts.begin(), mBlasts.end(), [](const Blast& blast) { return blast.mTicks >= 24; }), mBlasts.end());
+		}
+
+		void VaultDefense::addNote(float x, float y, const std::string& text, uint32 color)
+		{
+			Note note;
+			note.mX = x;
+			note.mY = std::max(y, 48.0f);
+			note.mText = text;
+			note.mColor = color;
+			mNotes.push_back(note);
+		}
+
+
+		// ----- Pictures -----
+
+		void VaultDefense::draw(Canvas& canvas, const Recti& room)
+		{
+			if (nullptr == mBank)
+				return;
+			mBank->drawRoom(canvas, room);
+			mBank->drawRobotnik(canvas, Recti(205, room.y + 4, 115, room.height - 6));
+			mBank->drawTank(canvas, Recti(115, room.y + 4, 90, room.height - 6));
+
+			canvas.setClip(Recti(0, room.y + 1, Canvas::WIDTH, room.height - 1));
+			for (const Critter& critter : mFreed)
+			{
+				const SpriteFrame& frame = mCritters[critter.mIsFlicky ? 1 : 0][critter.mLanded ? ((mTick / 4) % 2) : 2];
+				drawSprite(canvas, frame, roundToInt(critter.mX), roundToInt(critter.mY), critter.mSpeedX > 0.0f);
+			}
+			for (const Thief& thief : mThieves)
+				drawThief(canvas, thief);
+			drawPlayer(canvas);
+			const Recti everywhere(0, room.y + 1, Canvas::WIDTH, room.height - 1);
+			for (const LooseRing& ring : mLooseRings)
+			{
+				if (ring.mTicks > 0)
+					mBank->drawRing(canvas, roundToInt(ring.mPosition.x) - 8, roundToInt(ring.mPosition.y) - 8, (mTick / 3) & 7, everywhere);
+			}
+			for (const Blast& blast : mBlasts)
+			{
+				if (blast.mTicks < 0)
+					continue;
+				const Bitmap& bitmap = mBank->getExplosion(std::min(blast.mTicks / 4, 5));
+				drawSprite(canvas, bitmap, roundToInt(blast.mX) - bitmap.getWidth() / 2, roundToInt(blast.mY) - bitmap.getHeight() / 2);
+			}
+			for (const Note& note : mNotes)
+				canvas.drawLabel(Recti(clamp(roundToInt(note.mX) - 24, 0, Canvas::WIDTH - 48), roundToInt(note.mY) - 5, 48, 10), note.mText, note.mColor);
+
+			// What's going on, right in the middle
+			std::string text;
+			uint32 color = rgb(0xffe060);
+			if (mPaused)
+				text = "PAUSE";
+			else if (mPhase == Phase::LOADING)
+				text = ((mPhaseTicks / 12) % 4 == 3) ? "" : "ALARM! ROBBERY!";
+			else if (mPhase == Phase::PLAYING && mPhaseTicks < BANNER_TICKS - 8)
+				text = (mWave + 1 == NUM_WAVES) ? "LAST WAVE!" : ("WAVE " + std::to_string(mWave + 1));
+			else if (mPhase == Phase::OVER && mPhaseTicks > 20)
+				text = (mSaved == 0) ? "CLEANED OUT!" : (mSaved >= ringbank::HEIST_RINGS) ? "PERFECT!" : "VAULT SAFE!";
+			if (mPhase == Phase::LOADING && !mPaused)
+				color = rgb(0xff6050);
+			if (!text.empty())
+			{
+				const int y = room.y + 62;
+				for (int row = 0; row < 22; ++row)
+				{
+					const uint32 back = (row == 0 || row == 21) ? mix(rgb(0x000000), color, 170) : rgb(0x04060c);
+					for (int x = 0; x < Canvas::WIDTH; ++x)
+						canvas.blend(x, y + row, back, (row == 0 || row == 21) ? 255 : 170);
+				}
+				canvas.drawLabel(Recti(0, y, Canvas::WIDTH, 22), text, color);
+			}
+			canvas.resetClip();
+			if (mPhase == Phase::RESULT)
+				drawResult(canvas, room);
+		}
+
+		void VaultDefense::drawThief(Canvas& canvas, const Thief& thief) const
+		{
+			const BadnikPicture& picture = getPicture(thief);
+			const bool flies = (thief.mRole == Role::FLIER || thief.mRole == Role::BOSS);
+			const int frame = (thief.mRole == Role::HOPPER) ? ((thief.mSpeedY < 0.0f) ? 1 : 0) : ((mTick / (flies ? 4 : 8)) % 2);
+			const Bitmap& first = picture.mFrames[0];
+			const Bitmap& bitmap = picture.mFrames[(frame < picture.mPrepared && !picture.mFrames[frame].empty()) ? frame : 0];
+			if (first.empty())
+				return;
+			// They look to the left. Both frames are lined up by their origins
+			const Vec2i offset = (&bitmap == &first) ? Vec2i(0, 0) : (picture.mOrigins[0] - picture.mOrigins[1]);
+			int x = roundToInt(thief.mX) - first.getWidth() / 2;
+			int y = roundToInt(thief.mY) - first.getHeight() / 2;
+			if (thief.mState == State::GRABBING)
+				x += ((thief.mTicks / 3) & 1) ? 1 : -1;
+			else if (!flies && thief.mRole != Role::HOPPER)
+				y -= (thief.mTicks / 6) & 1;
+			const bool flip = thief.mToRight;
+			drawSprite(canvas, bitmap, x + (flip ? (first.getWidth() - offset.x - bitmap.getWidth()) : offset.x), y + offset.y, flip, (thief.mFlash > 0 && (thief.mFlash / 3) % 2 == 0) ? 180 : 0);
+			if (mIsChristmas)
+			{
+				const Vec2i hat = mHats[(int)thief.mRole][(&bitmap == &first) ? 0 : 1] + offset;
+				drawHat(canvas, x + (flip ? (first.getWidth() - 1 - hat.x) : hat.x), y + hat.y, flip);
+			}
+
+			// What they carry, right above them
+			const Recti everywhere(0, 27, Canvas::WIDTH, 151);
+			for (int k = 0; k < std::min(thief.mLoot, 3); ++k)
+				mBank->drawRing(canvas, roundToInt(thief.mX) - 8 + (k - 1) * 7, y - 15 - ((k == 1) ? 4 : 0) + (int)((mTick / 8 + k) & 1), 0, everywhere);
+			if (thief.mState == State::COMING && (thief.mX < 6.0f || thief.mX > 314.0f) && ((mTick / 6) & 1) == 0)
+				canvas.drawLabel(Recti((thief.mX < 160.0f) ? 4 : 308, clamp(roundToInt(thief.mY) - 6, 50, 150), 8, 12), "!", rgb(0xff6050));
+		}
+
+		void VaultDefense::drawPlayer(Canvas& canvas) const
+		{
+			const Player& player = mPlayer;
+			if (player.mMode != Mode::HURT && player.mSafe > 0 && (player.mSafe / 4) % 2 == 0)
+				return;
+			const Moves& moves = getMoves(mActor.getCharacter());
+			const int x = roundToInt(player.mX);
+			const int y = roundToInt(player.mY);
+			const bool flip = !player.mToRight;
+			const bool cheers = (mPhase == Phase::OVER || mPhase == Phase::RESULT) && mSaved > 0 && player.mOnGround && player.mMode == Mode::NORMAL;
+			uint8 frame = moves.mStand;
+			switch (player.mMode)
+			{
+				case Mode::BALL:		frame = moves.mRoll[(mTick / 3) % 4];  break;
+				case Mode::CHARGE:		frame = moves.mCharge[(mTick / 2) % 4];  break;
+				case Mode::HURT:		frame = moves.mHurt;  break;
+				case Mode::GLIDING:		frame = moves.mSpecial[0];  break;
+				case Mode::FLYING:		frame = moves.mSpecial[0];  break;
+				default:
+				{
+					if (cheers)
+						frame = moves.mCheer[(mTick / 9) % 4];
+					else if (!player.mOnGround)
+						frame = (mActor.getCharacter() == Character::KNUCKLES) ? moves.mSpecial[1] : moves.mWalk[2];
+					else if (player.mDucking)
+						frame = moves.mDuck;
+					else if (std::fabs(player.mSpeedX) >= TOP_SPEED - 0.4f)
+						frame = moves.mRun[(int)(player.mStride * 1.4f) % 4];
+					else if (player.mSpeedX != 0.0f)
+						frame = moves.mWalk[(int)player.mStride % 8];
+					break;
+				}
+			}
+			if (player.mMode == Mode::FLYING)
+				mActor.drawTails(canvas, x, y, mTick, true, flip);
+			else if (frame == moves.mStand && player.mMode == Mode::NORMAL)
+				mActor.drawTails(canvas, x, y, mTick, false, flip);
+			mActor.draw(canvas, x, y, frame, flip);
+		}
+
+		void VaultDefense::drawResult(Canvas& canvas, const Recti& room) const
+		{
+			const Recti rect(66, room.y + 16, 188, 118);
+			for (int y = 0; y < rect.height; ++y)
+				canvas.fill(Recti(rect.x + 4, rect.y + y, rect.width - 8, 1), rgb(0x04060c));
+			canvas.drawPanel(rect, GOLD, 24, 10);
+			const bool perfect = (mSaved >= ringbank::HEIST_RINGS);
+			canvas.drawLabel(Recti(rect.x, rect.y + 6, rect.width, 14), (mSaved == 0) ? "CLEANED OUT!" : perfect ? "PERFECT!" : "VAULT SAFE!", (mSaved == 0) ? rgb(0xff6050) : rgb(0xffe060));
+			const std::pair<std::string, std::string> lines[4] =
+			{
+				{ "Rings saved", std::to_string(mSaved) + " / " + std::to_string((int)ringbank::HEIST_RINGS) },
+				{ "Badniks popped", std::to_string(mPopped) },
+				{ "Score", formatScore(mScore) },
+				{ mNewBest ? "NEW RECORD!" : "Record", formatScore((int)ringbank::get().getBestScore()) }
+			};
+			for (int k = 0; k < 4; ++k)
+			{
+				const uint32 color = (k == 3 && mNewBest) ? (((mPhaseTicks / 10) & 1) ? WHITE : rgb(0xffe060)) : rgb(0xd8e4ff);
+				const Recti line(rect.x + 14, rect.y + 25 + k * 14, rect.width - 28, 14);
+				canvas.drawText(global::mOxyfontSmall, line, lines[k].first, 4, color);
+				canvas.drawText(global::mOxyfontSmall, line, lines[k].second, 6, (k == 3 && mNewBest) ? color : WHITE);
+			}
+			const Recti bonus(rect.x + 8, rect.y + 86, rect.width - 16, 24);
+			canvas.fill(bonus, mix(rgb(0x000000), GOLD, (mPaid > 0) ? 90 : 30));
+			const std::string text = (mPaid > 0) ? ((mWasPaid ? "+" : "Bonus: +") + std::to_string(mPaid) + (mWasPaid ? " more rings!" : " rings!")) : (mSaved == 0) ? "No bonus. Try again!" : "Today's bonus is paid already";
+			canvas.drawText(global::mOxyfontSmall, bonus, text, 5, (mPaid > 0) ? WHITE : rgb(0xc8b078));
+		}
+	}
+}
+
+#endif

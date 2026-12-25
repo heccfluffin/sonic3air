@@ -1960,8 +1960,15 @@ namespace
 		check(shop.getBalance(5) == 0, "with a journal that started over there's nothing to spend, and not a lot of it");
 		check(shop.buy(Upgrade::SAVINGS, 5000) && shop.payInterest(20261224) == INTEREST && shop.payInterest(20261224) == 0 && shop.payInterest(20261225) == INTEREST && shop.getInterest() == 2 * INTEREST && shop.getTotal(0) == 2 * INTEREST, "interest, once a day");
 		shop.setStation(7);
+
+		// The Vault Defense and the lucky ring
+		const uint64_t before = shop.getInterest();
+		check(getHeistBonus(0) == 0 && getHeistBonus(29) == 58 && getHeistBonus(HEIST_RINGS) == 100 && getHeistBonus(-3) == 0, "each ring saved counts, and all of them a lot more");
+		check(shop.isHeistOpen(20261225) && shop.payHeist(20261225, 0, 300) == 0 && shop.isHeistOpen(20261225) && shop.payHeist(20261225, 10, 1500) == 20 && !shop.isHeistOpen(20261225) && shop.payHeist(20261225, 5, 900) == 0 && shop.payHeist(20261225, 30, 1200) == 80 && shop.payHeist(20261225, 99, 100) == 0, "the best defense of the day pays, not each one");
+		check(shop.getBestScore() == 1500 && shop.isHeistOpen(20261226) && shop.payHeist(20261226, 30, 4000) == 100 && shop.getBestScore() == 4000 && shop.getInterest() == before + 200, "the next day it pays again, and the record stays");
+		check(shop.isLuckyRingOpen(20261225) && shop.payLuckyRing(20261225) == LUCKY_RING && shop.payLuckyRing(20261225) == 0 && !shop.isLuckyRingOpen(20261225) && shop.payLuckyRing(20261226) == LUCKY_RING, "one lucky ring a day");
 		copy.fromText(shop.toText());
-		check(copy.toText() == shop.toText() && copy.has(Upgrade::BADNIK_RADAR) && copy.has(Upgrade::SAVINGS) && !copy.has(Upgrade::RADIO) && copy.getStation() == 7 && copy.getBalance(5000) == shop.getBalance(5000) && copy.payInterest(20261225) == 0, "saved and loaded, the upgrades are the same");
+		check(copy.toText() == shop.toText() && copy.has(Upgrade::BADNIK_RADAR) && copy.has(Upgrade::SAVINGS) && !copy.has(Upgrade::RADIO) && copy.getStation() == 7 && copy.getBalance(5000) == shop.getBalance(5000) && copy.payInterest(20261225) == 0 && copy.getBestScore() == 4000 && !copy.isHeistOpen(20261226) && copy.payHeist(20261226, 30, 1) == 0 && !copy.isLuckyRingOpen(20261226), "saved and loaded, the upgrades are the same");
 
 		// The real one
 		n3ds::journal::addRings(480);

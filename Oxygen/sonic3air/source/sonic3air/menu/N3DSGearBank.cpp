@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSGearBank.h"
+#include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/data/N3DSPranks.h"
 
@@ -82,6 +83,24 @@ namespace n3ds
 				{ false, 0x08a0, 0x0380, Recti(0, FLOOR_Y, 320, 17), 0, 0xff181014 },	// The grating as the floor
 				{ false, 0x10c0, 0x0680, Recti(HATCH_X, PODIUM_Y, 64, 24), 0, 0 }		// One more piece of it, so he looks taller
 			};
+
+			// Wider, with the capsule in the middle, and room to the left and right
+			const int DEFENSE_SHIFT = 160 - CAPSULE_X;
+			const romsprites::LevelPiece DEFENSE_ROOM[] =
+			{
+				{ true,  0x0000, 0x01b8, Recti(0, 0, 320, 152), 60, 0 },
+				{ false, 0x0900, 0x0400, Recti(96, 7, 128, 128), 76, 0 },
+				{ false, 0x0900, 0x0400, Recti(224, 7, 96, 128), 76, 0 },
+				{ false, 0x1160, 0x06b0, Recti(HATCH_X + DEFENSE_SHIFT, HATCH_Y, 64, 64), 0, 0 },
+				{ false, 0x08a0, 0x0380, Recti(0, FLOOR_Y, 320, 17), 0, 0xff181014 },
+				{ false, 0x10c0, 0x0680, Recti(HATCH_X + DEFENSE_SHIFT, PODIUM_Y, 64, 24), 0, 0 }
+			};
+
+			const uint32 GOLDEN_CAPSULE = 4;			// Which one is the first of them
+			const uint32 EMERALD_CAPSULE = 8;
+			const int EGG_ROBO = 36;					// See "badniks::getInfo"
+			const int VISIT_LENGTHS[4] = { 0, 82, 122, 175 };
+			const int LUCKY_SPEED = 2;
 
 			const float FALL = 5.0f;		// The last few rings in the capsule are still falling
 			const int DROP_PERIOD = 32;
@@ -162,6 +181,19 @@ namespace n3ds
 			mSinceBurst = 1000;
 			mHasPrize = false;
 			mSparks.clear();
+			mSaid.clear();
+			mSaidTicks = 0;
+			mUpset = 0;
+			chooseVisitor();
+		}
+
+		void BankMachine::startDefense()
+		{
+			mShift = DEFENSE_SHIFT;
+			mVisitor = Visitor::NONE;
+			mLuckyIn = 0;
+			makeRoom();
+			mLevel = 1000.0f;		// All of them are there already
 		}
 
 		void BankMachine::release()
@@ -179,6 +211,12 @@ namespace n3ds
 			mHasCapsule = true;
 			mSparks = std::vector<Spark>();
 			mRoom = std::vector<uint32>();
+			mShift = 0;
+			mVisitor = Visitor::NONE;
+			mVisitTicks = 0;
+			mLuckyRing = 0;
+			mActor.release();
+			mEggRobo.set(-1);
 		}
 
 		bool BankMachine::prepare()
@@ -194,16 +232,25 @@ namespace n3ds
 			if (mPrepared < NUM_CAPSULE_FRAMES)
 			{
 				mHasCapsule = romsprites::draw(CAPSULE[mPrepared], false, mCapsule[mPrepared]) && mHasCapsule;
+				if (mHasCapsule && mPrepared < EXPLOSION)
+					paintCapsule(mCapsule[mPrepared]);
 				if (!mHasCapsule)
 					RMX_LOG_INFO("Ring Bank: the capsule could not be drawn from the ROM");
 				++mPrepared;
 				return true;
+			}
+			if (mVisitor != Visitor::NONE && !mVisitorReady)
+			{
+				mVisitorReady = (mVisitor == Visitor::EGG_ROBO) ? !mEggRobo.prepare() : !mActor.prepare();
+				return !mVisitorReady;
 			}
 			return false;
 		}
 
 		float BankMachine::getGoal() const
 		{
+			if (isDefended())
+				return (mVaultRings <= 0) ? 0.0f : (std::ceil((float)mVaultRings * (float)mPile.size() / (float)mVaultSize) + FALL);
 			uint64_t rings = 0;
 			uint64_t size = 1;
 			ringbank::get().getLevel(ringbank::getOwnRings(), rings, size);
@@ -223,6 +270,10 @@ namespace n3ds
 			}
 			mSpoken = std::min(mSpoken + 2, mLine.length());
 			mShaking = std::max(mShaking - 1, 0);
+			mUpset = std::max(mUpset - 1, 0);
+			if (mSaidTicks > 0 && --mSaidTicks == 0)
+				mSaid.clear();
+			stepVisitor();
 			mSinceBurst = std::min(mSinceBurst + 1, 1000);
 			const float goal = getGoal();
 			if (mSinceBurst > BURST_TICKS && !mHasPrize)		// It stays empty until the prize is taken
@@ -270,6 +321,8 @@ namespace n3ds
 
 		std::string BankMachine::chooseLine() const
 		{
+			if (isDefended())
+				return mSaid;
 			if (mHasPrize)
 			{
 				static const char* const LINES[4] = { "You broke it! Again! Do you know what a capsule costs?", "My rings! My beautiful rings! And that was MINE!", "THIEF! That was for my birthday!", "Fine, take it. I'll just fill it up again. With YOUR rings!" };
@@ -279,6 +332,8 @@ namespace n3ds
 				return "OW! Hands off! And feet off, too!";
 			if (mKicks >= 2)
 				return "NOT THE BUTTON! It can't take another one!";
+			if (!mSaid.empty())
+				return mSaid;
 			uint64_t rings = 0;
 			uint64_t size = 1;
 			ringbank::get().getLevel(ringbank::getOwnRings(), rings, size);
@@ -307,7 +362,7 @@ namespace n3ds
 			mRoom.assign(width * ROOM_HEIGHT, rgb(0x100818));
 			const uint64 startTicks = svcGetSystemTick();
 			Bitmap bitmap;
-			if (romsprites::drawLevelPieces(FLYING_BATTERY, 0, ROOM, sizeof(ROOM) / sizeof(ROOM[0]), width, ROOM_HEIGHT, bitmap))
+			if (romsprites::drawLevelPieces(FLYING_BATTERY, 0, isDefended() ? DEFENSE_ROOM : ROOM, sizeof(ROOM) / sizeof(ROOM[0]), width, ROOM_HEIGHT, bitmap))
 			{
 				for (int y = 0; y < ROOM_HEIGHT; ++y)
 					for (int x = 0; x < width; ++x)
@@ -322,7 +377,7 @@ namespace n3ds
 			// The pipe along the ceiling: first glass, then metal, and down to the capsule
 			for (int y = 0; y < PIPE_SIZE; ++y)
 			{
-				for (int x = ELBOW_X; x < width; ++x)
+				for (int x = ELBOW_X; x < width - mShift; ++x)
 				{
 					const bool outside = (y == 0 || y == PIPE_SIZE - 1);
 					uint32 color = outside ? OUTLINE : (y == 1) ? rgb(0x6c90d8) : (y == PIPE_SIZE - 2) ? rgb(0x244890) : rgb(0x000024);
@@ -334,26 +389,26 @@ namespace n3ds
 						const bool corner = (fromLeft < ELBOW_SIZE && fromLeft * PIPE_SIZE < y * ELBOW_SIZE);
 						color = (fromLeft + y == 3) ? OUTLINE : corner ? getMetal(fromLeft, ELBOW_SIZE) : getMetal(y, PIPE_SIZE);
 					}
-					mRoom[x + (PIPE_Y + y) * width] = color;
+					mRoom[mShift + x + (PIPE_Y + y) * width] = color;
 				}
 			}
 			for (int y = PIPE_Y + PIPE_SIZE; y < GLASS_Y; ++y)
 			{
 				for (int x = 0; x < ELBOW_SIZE; ++x)
-					mRoom[ELBOW_X + x + y * width] = getMetal(x, ELBOW_SIZE);
+					mRoom[mShift + ELBOW_X + x + y * width] = getMetal(x, ELBOW_SIZE);
 			}
 			for (const int clamp : CLAMPS)
 			{
 				for (int y = 0; y < PIPE_SIZE + 2; ++y)
 				{
 					for (int x = 0; x < CLAMP_SIZE; ++x)
-						mRoom[clamp + x + (PIPE_Y - 1 + y) * width] = (x == 0 || x == CLAMP_SIZE - 1) ? OUTLINE : getClamp(y, PIPE_SIZE + 2);
+						mRoom[mShift + clamp + x + (PIPE_Y - 1 + y) * width] = (x == 0 || x == CLAMP_SIZE - 1) ? OUTLINE : getClamp(y, PIPE_SIZE + 2);
 				}
 			}
 			for (int y = 0; y < 5; ++y)
 			{
 				for (int x = -1; x <= ELBOW_SIZE; ++x)
-					mRoom[ELBOW_X + x + (PIPE_Y + PIPE_SIZE + y) * width] = (y == 0 || y == 4) ? OUTLINE : getClamp(x + 1, ELBOW_SIZE + 2);
+					mRoom[mShift + ELBOW_X + x + (PIPE_Y + PIPE_SIZE + y) * width] = (y == 0 || y == 4) ? OUTLINE : getClamp(x + 1, ELBOW_SIZE + 2);
 			}
 		}
 
@@ -443,7 +498,7 @@ namespace n3ds
 		{
 			// Once the heap is there, one more comes in from time to time
 			const int phase = mTick % DROP_PERIOD;
-			return (phase < DROP_TICKS && mLevel >= FALL && mLevel >= getGoal() && !ringbank::isFull() && !mHasPrize) ? (phase + 1) : 0;
+			return (phase < DROP_TICKS && mLevel >= FALL && mLevel >= getGoal() && !isDefended() && !ringbank::isFull() && !mHasPrize) ? (phase + 1) : 0;
 		}
 
 		int BankMachine::getGlint() const
@@ -481,9 +536,9 @@ namespace n3ds
 			if (mPrepared <= BUTTON || !mHasCapsule)
 				return;
 			const int shake = (mShaking == 0) ? 0 : ((mTick & 1) ? 1 : -1) * std::min(1 + mShaking / 3, 3);
-			const bool full = ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS;
+			const bool full = !isDefended() && ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS;
 			const bool blink = full && (mTick / 5) % 2 == 0;
-			const int centerX = CAPSULE_X + shake;
+			const int centerX = CAPSULE_X + mShift + shake;
 			const int glassTop = ROOM_Y + GLASS_Y;
 			const int glassBottom = ROOM_Y + GLASS_BOTTOM;
 			canvas.setClip(rect);
@@ -620,7 +675,8 @@ namespace n3ds
 		{
 			// The room is there already. The middle of the hatch turns back and forth, as if he couldn't stop checking that it's locked
 			canvas.setClip(rect);
-			const bool upset = (mHasPrize || mKicks > 0 || mShaking > 0);
+			const int hatchX = HATCH_X + mShift;
+			const bool upset = (mHasPrize || mKicks > 0 || mShaking > 0 || mUpset > 0);
 			if (!mRoom.empty())
 			{
 				const float turn = upset ? ((float)mTick * 0.39269908f) : (std::floor(std::sin((float)mTick * 0.035f) * 16.0f) * 0.19634954f);		// In steps, like a sprite
@@ -634,18 +690,53 @@ namespace n3ds
 						const float dy = (float)y + 0.5f;
 						if (dx * dx + dy * dy >= 21.0f * 21.0f)
 							continue;
-						const int sourceX = HATCH_X + 32 + (int)std::floor(dx * cosine + dy * sine);
+						const int sourceX = hatchX + 32 + (int)std::floor(dx * cosine + dy * sine);
 						const int sourceY = HATCH_Y + 32 + (int)std::floor(dy * cosine - dx * sine);
-						canvas.blend(HATCH_X + 32 + x, ROOM_Y + HATCH_Y + 32 + y, mRoom[sourceX + sourceY * Canvas::WIDTH], 255);
+						canvas.blend(hatchX + 32 + x, ROOM_Y + HATCH_Y + 32 + y, mRoom[sourceX + sourceY * Canvas::WIDTH], 255);
 					}
 				}
 
 				// Rings roll through the pipe, as long as there's some room left for them. They go behind its clamps
-				if (!ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS)
+				if (!isDefended() && !ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS)
 				{
 					const Recti glass(PIPE_GLASS_X, ROOM_Y + PIPE_Y + 1, rect.x + rect.width - PIPE_GLASS_X, PIPE_SIZE - 2);
 					for (int k = 0; k < 4; ++k)
 						drawRing(canvas, rect.x + rect.width - ((mTick * 2 + k * 30) % 120), glass.y, ((mTick + k * 3) / 2) & 7, glass);
+					if (mLuckyRing > 0)
+					{
+						// It shines in all colors, and leaves a trail of sparks
+						static const uint32 COLORS[4] = { rgb(0xfc90d8), rgb(0x90fcfc), rgb(0x90fc90), rgb(0xfcfcfc) };
+						const Recti place = getLuckyRect();
+						const int x = place.x + place.width / 2 - 8;
+						canvas.setClip(glass);
+						for (int column = -26; column <= 26; ++column)
+						{
+							for (int row = 0; row < glass.height; ++row)
+								canvas.blend(x + 8 + column, glass.y + row, COLORS[mTick / 2 % 4], 200 - std::abs(column) * 7);
+						}
+						for (int k = 0; k < 4; ++k)
+						{
+							const int sparkX = x + 18 + k * 9 + (mTick * 5 + k * 3) % 5;
+							const int sparkY = glass.y + 3 + (mTick * 3 + k * 7) % 10;
+							const int size = ((mTick + k) % 3 == 0) ? 2 : 1;
+							for (int i = -size; i <= size; ++i)
+							{
+								canvas.blend(sparkX + i, sparkY, COLORS[(mTick + k) % 4], 255);
+								canvas.blend(sparkX, sparkY + i, COLORS[(mTick + k) % 4], 255);
+							}
+						}
+						const Bitmap& ring = mRings[(mTick / 2) & 7];
+						for (int row = 0; row < ring.getHeight(); ++row)
+						{
+							for (int column = 0; column < ring.getWidth(); ++column)
+							{
+								const uint32 pixel = ring.getPixel(column, row);
+								if ((pixel >> 24) != 0)
+									canvas.blend(x - 1 + column, glass.y - 1 + row, mix(pixel, COLORS[mTick / 2 % 4], ((pixel & 0xff) > 0x80) ? 170 : 40), 255);
+							}
+						}
+						canvas.setClip(rect);
+					}
 					for (int x = glass.x; x < glass.x + glass.width; ++x)
 						canvas.blend(x, glass.y + 1, rgb(0xd8fcfc), 120);
 					for (const int clamp : CLAMPS)
@@ -659,14 +750,237 @@ namespace n3ds
 
 			// Calm, or mad: always lined up by the frames' origins, so his feet stay where they are
 			const bool speaking = (mSpoken < mLine.length());		// He only moves his mouth while there's something to say
-			const int face = upset ? (2 + (mShaking > 0 ? mTick : mTick / 2) % 2) : speaking ? ((mTick / 3) % 2) : 0;
+			const int face = upset ? (2 + (mShaking > 0 || mUpset > 0 ? mTick : mTick / 2) % 2) : speaking ? ((mTick / 3) % 2) : 0;
 			if (mHasRobotnik && face < mPreparedFaces && !mRobotnik[face].empty())
 			{
-				const int shaking = (mShaking > 0) ? (((mTick & 1) != 0) ? 1 : -1) : 0;
-				canvas.drawBitmap(mRobotnik[face], HATCH_X + 32 - mRobotnik[0].getWidth() / 2 + mOrigins[0].x - mOrigins[face].x + shaking, ROOM_Y + PODIUM_Y - mRobotnik[0].getHeight() + mOrigins[0].y - mOrigins[face].y);
+				const int shaking = (mShaking > 0 || mUpset > 0) ? (((mTick & 1) != 0) ? 1 : -1) : 0;
+				canvas.drawBitmap(mRobotnik[face], hatchX + 32 - mRobotnik[0].getWidth() / 2 + mOrigins[0].x - mOrigins[face].x + shaking, ROOM_Y + PODIUM_Y - mRobotnik[0].getHeight() + mOrigins[0].y - mOrigins[face].y);
 			}
 			canvas.resetClip();
 			drawBurst(canvas, rect);		// Some of it flies up to here
+		}
+
+		// ----- Visitors -----
+
+		void BankMachine::chooseVisitor()
+		{
+			// Not each time, so it stays something special
+			uint32 random = (uint32)(svcGetSystemTick() >> 8);
+			const auto next = [&random](int range)  { random = random * 1103515245 + 12345; return (int)((random >> 16) & 0x7fff) % range; };
+			mVisitor = Visitor::NONE;
+			mVisitorReady = false;
+			mVisitTicks = 0;
+			mVisitIn = 50 + next(100);
+			mLuckyRing = 0;
+			mLuckyIn = (ringbank::isLuckyRingOpen() && next(100) < 40) ? (75 + next(250)) : 0;
+			if (next(100) < 65)
+			{
+				mVisitor = (Visitor)(1 + next(3));
+				if (mVisitor == Visitor::EGG_ROBO)
+					mEggRobo.set(EGG_ROBO);
+				else
+					mActor.set((mVisitor == Visitor::TAILS) ? Character::TAILS : Character::KNUCKLES, false);
+			}
+		}
+
+		void BankMachine::stepVisitor()
+		{
+			if (isDefended())
+				return;
+			const bool calm = (!mHasPrize && mKicks == 0 && mSinceBurst > BURST_TICKS);
+
+			if (mLuckyRing > 0)
+			{
+				mLuckyRing += LUCKY_SPEED;
+				if (mLuckyRing > 192 - PIPE_GLASS_X + 24 || ringbank::isFull() || !calm)
+					mLuckyRing = 0;
+			}
+			else if (mLuckyIn > 0 && calm && !ringbank::isFull() && --mLuckyIn == 0)
+			{
+				mLuckyRing = 1;
+				gearsounds::play(gearsounds::Sound::PING);
+			}
+
+			if (mVisitor == Visitor::NONE || !mVisitorReady)
+				return;
+			if (mVisitTicks == 0 && (!calm || --mVisitIn > 0))
+				return;
+			++mVisitTicks;
+			const int tick = mVisitTicks;
+			switch (mVisitor)
+			{
+				case Visitor::TAILS:
+				{
+					// Just wants to have a look at how it works
+					mVisitorX = (tick < 14) ? (float)(-24 + tick * 3) : (tick < 64) ? 15.0f : (float)(15 - (tick - 64) * 5);
+					if (tick == 30)
+						mSaid = "Is somebody there? I heard... tails.";
+					if (tick == 54)
+					{
+						mSaid = "FOX! Fingers off my technology! SHOO!";
+						mUpset = 16;
+						gearsounds::play(gearsounds::Sound::SQUEAK);
+					}
+					break;
+				}
+
+				case Visitor::KNUCKLES:
+				{
+					mVisitorX = (tick < 41) ? (float)(-24 + tick * 3) : (tick < 98) ? 99.0f : (float)(99 - (tick - 98) * 6);
+					if (tick == 48)
+						mSaid = "Knuckles! Guard this for me. It's, uh... an emerald.";
+					if (tick == 84)
+						mSaid = "No, you can't see it. No, it isn't round. GUARD!";
+					break;
+				}
+
+				default:
+				{
+					// Sweeps up the ring dust, back and forth
+					const int sweep = (tick - 24) % 80;
+					mVisitorX = (tick < 24) ? (float)(-44 + tick * 3) : (tick > 144) ? (float)(28 - (tick - 144) * 3) : (float)(28 + ((sweep < 40) ? sweep : (80 - sweep)) * 3 / 2);
+					if (tick == 30)
+						mSaid = "Egg Robo! There's ring dust EVERYWHERE!";
+					if (tick == 100)
+						mSaid = "You missed a spot. And the airship is next.";
+					break;
+				}
+			}
+			if (tick >= VISIT_LENGTHS[(int)mVisitor])
+			{
+				mVisitor = Visitor::NONE;
+				mVisitTicks = 0;
+				mSaid.clear();
+			}
+		}
+
+		void BankMachine::drawVisitor(Canvas& canvas) const
+		{
+			if (!hasVisitor())
+				return;
+			canvas.setClip(Recti(0, ROOM_Y + 4, 190, ROOM_HEIGHT - 6));
+			const int x = roundToInt(mVisitorX);
+			const int tick = mVisitTicks;
+			const int floor = ROOM_Y + FLOOR_Y;
+			if (mVisitor == Visitor::EGG_ROBO)
+			{
+				const bool toRight = (tick < 24) || (tick <= 144 && (tick - 24) % 80 < 40);
+				const int bob = roundToInt(std::sin((float)tick * 0.35f) * 2.0f);
+				const int side = toRight ? 1 : -1;
+				const int y = floor - 40 + bob;
+				// The broom, held out in front
+				const int tipX = x + side * (27 + (tick / 2) % 3 * 3);
+				for (int k = -1; k <= 1; ++k)
+					canvas.drawLine(Vec2f((float)(x + side * 17 + k), (float)(y - 12)), Vec2f((float)(tipX + k), (float)(floor - 7)), 0.6f, (k == 0) ? rgb(0xb46c24) : OUTLINE);
+				for (int row = 0; row < 7; ++row)
+				{
+					for (int column = -3 - row / 2; column <= 3 + row / 2; ++column)
+						canvas.blend(tipX + column, floor - 7 + row, (row == 0) ? rgb(0x902400) : ((column + 8) % 2 == 0) ? rgb(0xfcd848) : rgb(0xd89000), 255);
+				}
+				for (int k = 0; k < 2; ++k)
+				{
+					const int age = (tick + k * 4) % 8;
+					if (age < 6)
+						drawPuff(canvas, tipX + side * (6 + age * 2 + k * 3), floor - 3 - age, 1 + age / 3, rgb(0xd8d8fc), rgb(0x9090b4));
+				}
+				const int frame = (tick / 2) % 2;
+				const Bitmap& bitmap = mEggRobo.mFrames[frame];
+				if (!bitmap.empty() && !mEggRobo.mFrames[0].empty())
+				{
+					// Both frames lined up by their origins
+					const int width = mEggRobo.mFrames[0].getWidth();
+					const int offsetX = mEggRobo.mOrigins[0].x - mEggRobo.mOrigins[frame].x;
+					const int left = toRight ? (width - offsetX - bitmap.getWidth()) : offsetX;
+					drawSprite(canvas, bitmap, x - width / 2 + left, y - mEggRobo.mFrames[0].getHeight() / 2 + mEggRobo.mOrigins[0].y - mEggRobo.mOrigins[frame].y, toRight);
+				}
+			}
+			else
+			{
+				const Moves& moves = getMoves(mActor.getCharacter());
+				const bool isTails = (mVisitor == Visitor::TAILS);
+				const int arrived = isTails ? 14 : 41;
+				const int leaves = isTails ? 64 : 98;
+				const int y = floor - 19;
+				if (tick < arrived)
+				{
+					mActor.draw(canvas, x, y, moves.mWalk[tick / 2 % 8], false);
+				}
+				else if (tick >= leaves)
+				{
+					mActor.draw(canvas, x, y, moves.mRun[tick % 4], true);
+				}
+				else if (isTails && tick >= 54)
+				{
+					const int jump = std::max(12 - (tick - 58) * (tick - 58), 0);		// What a fright
+					mActor.draw(canvas, x, y - jump, moves.mHurt, false);
+				}
+				else
+				{
+					const bool impatient = (!isTails && tick >= 62);
+					mActor.drawTails(canvas, x, y, tick * 4, false, !isTails);
+					mActor.draw(canvas, x, y, impatient ? moves.mCheer[tick / 3 % 4] : moves.mStand, !isTails && tick < 72);
+				}
+			}
+			canvas.resetClip();
+		}
+
+		Recti BankMachine::getLuckyRect() const
+		{
+			return Recti(192 - mLuckyRing - 18, ROOM_Y - 2, 36, PIPE_SIZE + 16);
+		}
+
+		void BankMachine::takeLuckyRing()
+		{
+			if (mLuckyRing == 0)
+				return;
+			mLuckyRing = 0;
+			mSaid = "My LUCKY RING! I was saving that one! Give it back!";
+			mSaidTicks = 70;
+			mUpset = 30;
+		}
+
+		// ----- Capsules -----
+
+		int BankMachine::getTier() const
+		{
+			const uint32 taken = ringbank::get().getNumTaken();
+			return (taken >= EMERALD_CAPSULE) ? 2 : (taken >= GOLDEN_CAPSULE) ? 1 : 0;
+		}
+
+		void BankMachine::paintCapsule(Bitmap& bitmap) const
+		{
+			const int tier = getTier();
+			if (tier == 0)
+				return;
+			// From dark to light, in the ROM's own steps of colors. Each emerald is another one of the seven
+			static const uint32 GOLD[4] = { rgb(0x482400), rgb(0xb46c00), rgb(0xfcd800), rgb(0xfcfcb4) };
+			static const uint32 EMERALDS[7][4] =
+			{
+				{ rgb(0x003600), rgb(0x009024), rgb(0x24fc48), rgb(0xd8fcd8) },
+				{ rgb(0x480048), rgb(0xb400b4), rgb(0xfc6cfc), rgb(0xfcd8fc) },
+				{ rgb(0x000048), rgb(0x0048d8), rgb(0x48b4fc), rgb(0xd8fcfc) },
+				{ rgb(0x480000), rgb(0xd80000), rgb(0xfc6c48), rgb(0xfcd8d8) },
+				{ rgb(0x004848), rgb(0x009090), rgb(0x24fcfc), rgb(0xfcfcfc) },
+				{ rgb(0x482400), rgb(0xd86c00), rgb(0xfcb424), rgb(0xfcfcb4) },
+				{ rgb(0x484848), rgb(0x9090b4), rgb(0xd8d8fc), rgb(0xfcfcfc) }
+			};
+			const uint32* colors = (tier == 1) ? GOLD : EMERALDS[(ringbank::get().getNumTaken() - EMERALD_CAPSULE) % 7];
+			for (int y = 0; y < bitmap.getHeight(); ++y)
+			{
+				for (int x = 0; x < bitmap.getWidth(); ++x)
+				{
+					const uint32 pixel = bitmap.getPixel(x, y);
+					const int r = (int)(pixel & 0xff);
+					const int g = (int)(pixel >> 8 & 0xff);
+					const int b = (int)(pixel >> 16 & 0xff);
+					// Only the bare metal, not the stripes and lamps; the outline stays as well
+					if ((pixel >> 24) == 0 || std::abs(r - g) > 20 || b < r || b - r > 80 || b < 0x40)
+						continue;
+					const int light = clamp((r + g + b) / 3 - 40, 0, 209);
+					const int step = std::min(light / 70, 2);
+					bitmap.setPixel(x, y, mix(colors[step], colors[step + 1], (light - step * 70) * 256 / 70));
+				}
+			}
 		}
 
 		void BankMachine::drawCase(Canvas& canvas, const Recti& rect, const Prize& prize, uint32 neon)

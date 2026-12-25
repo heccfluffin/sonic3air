@@ -416,7 +416,7 @@ namespace n3ds
 			}
 
 			uint32 palettes[4][16];
-			readPaletteLine(rom, MAIN_PALETTE, palettes[0]);
+			readPaletteLine(rom, (sprite.mPaletteLine0 != 0) ? sprite.mPaletteLine0 : MAIN_PALETTE, palettes[0]);
 			if (sprite.mSuperColors != 0)
 			{
 				uint32 superColors[16];

@@ -54,6 +54,10 @@ public:
 	void finishKeepingMusicSoon();
 
 	void realtimeUpdate(float secondsPassed) override;
+
+	// Other music for a while, on top of a menu or a game that stands still; afterwards everything goes on where it was
+	void beginInterlude(uint64 sfxId, bool pauseGame);
+	void endInterlude();
 #endif
 
 	void onSoundtrackPreferencesChanged();
@@ -79,5 +83,9 @@ private:
 #if defined(PLATFORM_3DS)
 	bool mKeepMusicOnReset = false;
 	float mKeepMusicTimeout = 0.0f;
+	bool mInterlude = false;
+	bool mInterludePausedGame = false;
+	bool mInterludeInMenu = false;
+	uint64 mInterludeBefore = 0;
 #endif
 };

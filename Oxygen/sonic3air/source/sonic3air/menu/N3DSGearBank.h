@@ -10,7 +10,9 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "sonic3air/menu/N3DSGearActors.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
+#include "sonic3air/menu/N3DSGearRadar.h"
 
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 
@@ -32,6 +34,24 @@ namespace n3ds
 			void step();						// 15 times a second
 			bool kick();						// True if that was the last one it needed: there's a prize now
 			void closePrize();
+
+			// Now and then someone comes by, or a lucky ring comes through the pipe
+			inline bool hasVisitor() const		{ return mVisitor != Visitor::NONE && mVisitTicks > 0; }
+			void drawVisitor(Canvas& canvas) const;			// In front of everything else
+			bool hasLuckyRing() const			{ return mLuckyRing > 0; }
+			Recti getLuckyRect() const;						// Easy to hit
+			void takeLuckyRing();
+
+			// For the Vault Defense: the same capsule and hatch in a wider room, and so many rings in it. What he says comes from there, too
+			void startDefense();
+			inline bool isDefended() const		{ return mShift != 0; }
+			inline int getShift() const			{ return mShift; }
+			void setVault(int rings, int size)	{ mVaultRings = rings;  mVaultSize = size; }
+			void say(const std::string& line)	{ mSaid = line; }
+			void upset(int ticks)				{ mUpset = std::max(mUpset, ticks); }
+			void shake(int ticks)				{ mShaking = std::max(mShaking, ticks); }
+			const Bitmap& getExplosion(int frame) const		{ return mCapsule[EXPLOSION + frame]; }		// 0 to 5
+			void drawRing(Canvas& canvas, int x, int y, int frame, const Recti& clip) const;
 
 			inline bool hasPrize() const					{ return mHasPrize; }
 			inline const ringbank::Prize& getLastPrize() const	{ return mPrize; }
@@ -64,7 +84,11 @@ namespace n3ds
 			int getDrop() const;		// 0 for none, or how far the next ring from the pipe has fallen
 			int getGlint() const;		// 0 for none, or how far it is
 			void drawBurst(Canvas& canvas, const Recti& clip) const;
-			void drawRing(Canvas& canvas, int x, int y, int frame, const Recti& clip) const;
+			enum class Visitor { NONE, TAILS, KNUCKLES, EGG_ROBO };
+			void chooseVisitor();
+			void stepVisitor();
+			int getTier() const;		// Of the capsule: 0 for silver, 1 for gold, 2 for one like a Super Emerald
+			void paintCapsule(Bitmap& bitmap) const;
 
 		private:
 			static constexpr int ROOM_Y = 26;
@@ -81,6 +105,24 @@ namespace n3ds
 			bool mHasPrize = false;
 			ringbank::Prize mPrize;
 			std::vector<Spark> mSparks;
+
+			int mShift = 0;				// How far everything but the walls is moved to the right
+			int mVaultRings = 0;
+			int mVaultSize = 1;
+			std::string mSaid;
+			int mSaidTicks = 0;			// Left, 0 for until something else happens
+			int mUpset = 0;				// Ticks left: just him, not the capsule
+
+			Visitor mVisitor = Visitor::NONE;
+			bool mVisitorReady = false;
+			int mVisitIn = 0;			// Ticks until then
+			int mVisitTicks = 0;		// Since then
+			float mVisitorX = 0.0f;
+			Actor mActor;
+			BadnikPicture mEggRobo;
+
+			int mLuckyIn = 0;			// Ticks until then, 0 for not at all
+			int mLuckyRing = 0;			// How far it is
 
 			enum CapsuleFrame { CLOSED, OPENED, BUTTON, PIECE_1, PIECE_2, PIECE_3, EXPLOSION, NUM_CAPSULE_FRAMES = EXPLOSION + 6 };
 			Bitmap mCapsule[NUM_CAPSULE_FRAMES];

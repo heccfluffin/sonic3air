@@ -176,7 +176,19 @@ public:
 	inline bool isUsingControlsLR() const  { return mUsingControlsLR; }
 	void handleActiveModsChanged();
 
+#if defined(PLATFORM_3DS)
+	// While something on the bottom screen is played with the buttons, nothing else gets to see them. Afterwards not before all
+	// of them were released, so the last press doesn't count for the menu or the game.
+	inline void captureButtons()		{ mButtonCapture = ButtonCapture::ON; }
+	inline void releaseButtons()		{ if (mButtonCapture == ButtonCapture::ON) mButtonCapture = ButtonCapture::ENDING; }
+#endif
+
 private:
+#if defined(PLATFORM_3DS)
+	enum class ButtonCapture { OFF, ON, ENDING };
+	ButtonCapture mButtonCapture = ButtonCapture::OFF;
+#endif
+
 	enum class WaitInputState
 	{
 		NONE,

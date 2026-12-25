@@ -1,0 +1,172 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: who can walk around on the pages of the Sonic Gear (see header)
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#include "sonic3air/pch.h"
+
+#if defined(PLATFORM_3DS)
+
+#include "sonic3air/menu/N3DSGearActors.h"
+#include "sonic3air/menu/N3DSRomSprites.h"
+
+
+namespace n3ds
+{
+	namespace gear
+	{
+		namespace
+		{
+			using ArtLoad = romsprites::ArtLoad;
+			using RomSprite = romsprites::RomSprite;
+
+			const Moves MOVES[3] =
+			{
+				{ 0xba, 0x9c, 0x8d, { 7, 8, 1, 2, 3, 4, 5, 6 }, { 0x21, 0x22, 0x23, 0x24 }, { 0x97, 0x98, 0x99, 0x9a }, { 0x87, 0x86, 0x89, 0x8b }, { 0xb2, 0xb1, 0xb2, 0xb3 }, { 0x96, 0x96 } },
+				{ 0xad, 0x99, 0x8a, { 7, 8, 1, 2, 3, 4, 5, 6 }, { 0x21, 0x22, 0x23, 0x24 }, { 0x96, 0x97, 0x98, 0x97 }, { 0x86, 0x87, 0x88, 0x87 }, { 0x9a, 0x9b, 0x9a, 0x9b }, { 0xa0, 0xa0 } },
+				{ 0x56, 0x9c, 0x8d, { 7, 8, 1, 2, 3, 4, 5, 6 }, { 0x21, 0x22, 0x23, 0x24 }, { 0x96, 0x97, 0x98, 0x99 }, { 0x87, 0x86, 0x89, 0x8b }, { 0xb3, 0xb2, 0xb3, 0xb4 }, { 0xc0, 0xcb } }
+			};
+
+			struct Art
+			{
+				uint32 mPieces;
+				uint32 mSource;
+				uint32 mMapping;
+				uint32 mPalette;
+			};
+			const uint32 KNUCKLES_COLORS = 0x0a8afc;
+			const Art ARTS[3] =
+			{
+				{ 0x148182, 0x100000, 0x146620, 0 },
+				{ 0x14a08a, 0x3200e0, 0x148eb8, 0 },
+				{ 0x14bd0a, 0x1200e0, 0x14a8d6, KNUCKLES_COLORS }
+			};
+			const Art TAILS_ART = { 0x344d74, 0x336620, 0x344bb8, 0 };		// An object of their own
+			const uint8 TAILS_FRAMES[7] = { 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28 };		// The last two are for flying
+
+			bool drawFrame(const Art& art, SpriteFrame& frame)
+			{
+				RomSprite sprite = { { { ArtLoad::Type::CHARACTER_FRAME, art.mPieces, frame.mFrame, art.mSource } }, 0x0a8a3c, { { art.mMapping, 0x0000, (uint8)frame.mFrame, 0, 0, 0x100 } } };
+				sprite.mPaletteLine0 = art.mPalette;
+				if (romsprites::draw(sprite, false, frame.mBitmap, &frame.mOrigin))
+					return true;
+				RMX_LOG_INFO("Gear: frame " << rmx::hexString(frame.mFrame, 2) << " could not be drawn from the ROM");
+				frame.mBitmap = Bitmap();
+				return false;
+			}
+		}
+
+
+		const Moves& getMoves(Character character)
+		{
+			return MOVES[(int)character];
+		}
+
+		void Actor::set(Character character, bool withMoves)
+		{
+			release();
+			mCharacter = character;
+			const Moves& moves = getMoves(character);
+			const auto add = [this](const uint8* frames, size_t count)
+			{
+				for (size_t k = 0; k < count; ++k)
+				{
+					const uint8 number = frames[k];
+					if (std::any_of(mFrames.begin(), mFrames.end(), [number](const SpriteFrame& frame) { return frame.mFrame == number; }))
+						continue;
+					mFrames.emplace_back();
+					mFrames.back().mFrame = number;
+				}
+			};
+			add(&moves.mStand, 1);
+			add(moves.mWalk, 8);
+			add(moves.mRun, 4);
+			add(moves.mCheer, 4);
+			add(&moves.mHurt, 1);
+			if (withMoves)
+			{
+				add(&moves.mDuck, 1);
+				add(moves.mRoll, 4);
+				add(moves.mCharge, 4);
+				add(moves.mSpecial, 2);
+			}
+			if (character == Character::TAILS)
+			{
+				for (const uint8 number : TAILS_FRAMES)
+				{
+					mTails.emplace_back();
+					mTails.back().mFrame = number;
+				}
+			}
+		}
+
+		void Actor::release()
+		{
+			mPrepared = 0;
+			mFrames = std::vector<SpriteFrame>();
+			mTails = std::vector<SpriteFrame>();
+		}
+
+		bool Actor::prepare()
+		{
+			if (mPrepared < mFrames.size())
+				drawFrame(ARTS[(int)mCharacter], mFrames[mPrepared]);
+			else if (mPrepared < mFrames.size() + mTails.size())
+				drawFrame(TAILS_ART, mTails[mPrepared - mFrames.size()]);
+			else
+				return false;
+			++mPrepared;
+			return true;
+		}
+
+		void Actor::draw(Canvas& canvas, int x, int y, uint8 frame, bool flip) const
+		{
+			for (const SpriteFrame& other : mFrames)
+			{
+				if (other.mFrame == frame)
+				{
+					drawSprite(canvas, other, x, y, flip);
+					return;
+				}
+			}
+		}
+
+		void Actor::drawTails(Canvas& canvas, int x, int y, int tick, bool flying, bool flip) const
+		{
+			if (!mTails.empty())
+				drawSprite(canvas, mTails[flying ? (5 + (tick / 2) % 2) : ((tick / 8) % 5)], x, y, flip);
+		}
+
+		bool drawCritter(bool isFlicky, uint8 frame, SpriteFrame& outFrame)
+		{
+			const RomSprite sprite = { { { ArtLoad::Type::NEMESIS, isFlicky ? 0x1931d6u : 0x1935a8u, 0 } }, 0x0a8a3c, { { isFlicky ? 0x02cebau : 0x02ced8u, 0x0000, frame, 0, 0, 0x100 } } };
+			return romsprites::draw(sprite, false, outFrame.mBitmap, &outFrame.mOrigin);
+		}
+
+		void drawSprite(Canvas& canvas, const Bitmap& bitmap, int left, int top, bool flip, int flash)
+		{
+			const int width = bitmap.getWidth();
+			for (int y = 0; y < bitmap.getHeight(); ++y)
+			{
+				const uint32* pixels = bitmap.getPixelPointer(0, y);
+				for (int x = 0; x < width; ++x)
+				{
+					const uint32 pixel = pixels[flip ? (width - 1 - x) : x];
+					if ((pixel >> 24) != 0)
+						canvas.blend(left + x, top + y, (flash > 0) ? mix(pixel, rgb(0xfcfcfc), flash) : pixel, 255);
+				}
+			}
+		}
+
+		void drawSprite(Canvas& canvas, const SpriteFrame& frame, int x, int y, bool flip, int flash)
+		{
+			if (!frame.mBitmap.empty())
+				drawSprite(canvas, frame.mBitmap, x - (flip ? (frame.mBitmap.getWidth() - frame.mOrigin.x) : frame.mOrigin.x), y - frame.mOrigin.y, flip, flash);
+		}
+	}
+}
+
+#endif

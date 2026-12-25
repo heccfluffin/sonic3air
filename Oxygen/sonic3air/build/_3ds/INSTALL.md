@@ -410,6 +410,12 @@ color themes.
   - **Upgrades:** the same rings also pay for new parts for the Gear. That takes nothing out of the capsule, and nothing away from the prizes.
     There's the **Badnik Radar** (300 rings), the **Egg Radio** (800), a **Savings Plan** that pays 50 rings each day you play (1,500), and for
     the radar a **Second Dish** for one more signal a day (2,500), a **Badnik Lure** for rare ones (4,000) and a **Gold Detector** (8,000).
+  - **Vault Defense:** DEFEND starts a little game for the buttons: badniks sneak in from both sides, take rings out of the capsule and run.
+    Jump on them, or roll into the ones with spikes, before they get out. You play as the character you have in the game (Sonic has his
+    drop dash, Tails flies, Knuckles glides), START pauses, and an act that's running waits until you're back. The bonus is two rings for
+    each one saved, and 40 more if none is missing: up to 100 a day. A better try later that day pays the difference.
+  - **Lucky ring:** when a shining ring comes through the pipe, tap it: that's 25 rings, once a day.
+  - **Capsules:** after 4 prizes you get a golden one, after 8 one like a Super Emerald, in another color each time.
 - **Radar:** a wild badnik sends a signal each day, and a friend nearby brings one more. Tap SCAN, then keep your finger on the signal while it
   drifts around, until it's locked. Nothing is lost if it doesn't work out: try again whenever you like. Most signals come from the zone you're
   in. There are 40 badniks to collect, with a voucher for each complete zone and bonus boxes for all of them.

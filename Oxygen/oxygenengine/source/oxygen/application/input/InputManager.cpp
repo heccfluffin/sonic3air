@@ -408,6 +408,19 @@ void InputManager::updateInput(float timeElapsed)
 			control->mPrevState = control->mState;
 			control->mState = isPressed(*control);
 		}
+	#if defined(PLATFORM_3DS)
+		if (mButtonCapture != ButtonCapture::OFF)
+		{
+			bool anyPressed = false;
+			for (Control* control : mAllControls)
+			{
+				anyPressed = anyPressed || control->mState;
+				control->mState = false;
+			}
+			if (!anyPressed && mButtonCapture == ButtonCapture::ENDING)
+				mButtonCapture = ButtonCapture::OFF;
+		}
+	#endif
 
 		// Update input feeders
 		for (InputFeeder* inputFeeder : mInputFeeders)
