@@ -13,6 +13,7 @@
 #include "sonic3air/menu/N3DSGearActors.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
 #include "sonic3air/menu/N3DSGearRadar.h"
+#include "sonic3air/menu/N3DSGearVaults.h"
 
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 
@@ -45,6 +46,8 @@ namespace n3ds
 			// For the Vault Defense: the same capsule and hatch in a wider room, and so many rings in it. What he says comes from there, too
 			void startDefense();
 			inline bool isDefended() const		{ return mShift != 0; }
+			inline int getVault() const			{ return mVault; }
+			void setMotion(int sky, int belt, int liftY)  { mSkyMotion = sky;  mBeltMotion = belt;  mLiftY = liftY; }		// The last one in the room's coordinates
 			inline int getShift() const			{ return mShift; }
 			void setVault(int rings, int size)	{ mVaultRings = rings;  mVaultSize = size; }
 			void say(const std::string& line)	{ mSaid = line; }
@@ -87,12 +90,17 @@ namespace n3ds
 			enum class Visitor { NONE, TAILS, KNUCKLES, EGG_ROBO };
 			void chooseVisitor();
 			void stepVisitor();
-			int getTier() const;		// Of the capsule: 0 for silver, 1 for gold, 2 for one like a Super Emerald
+			int getTier() const;		// Of the capsule: 0 for silver, 1 for gold, 2 for one like a Super Emerald, 3 for a vault's own
 			void paintCapsule(Bitmap& bitmap) const;
 
 		private:
 			static constexpr int ROOM_Y = 26;
 			static constexpr int ROOM_HEIGHT = 152;
+			int mVault = 0;
+			std::vector<uint32> mMoving;	// See "VaultPicture"
+			int mSkyMotion = 0;
+			int mBeltMotion = 0;
+			int mLiftY = 0;
 			std::vector<uint32> mRoom;
 
 			std::string mLine;

@@ -1963,12 +1963,31 @@ namespace
 
 		// The Vault Defense and the lucky ring
 		const uint64_t before = shop.getInterest();
-		check(getHeistBonus(0) == 0 && getHeistBonus(29) == 58 && getHeistBonus(HEIST_RINGS) == 100 && getHeistBonus(-3) == 0, "each ring saved counts, and all of them a lot more");
-		check(shop.isHeistOpen(20261225) && shop.payHeist(20261225, 0, 300) == 0 && shop.isHeistOpen(20261225) && shop.payHeist(20261225, 10, 1500) == 20 && !shop.isHeistOpen(20261225) && shop.payHeist(20261225, 5, 900) == 0 && shop.payHeist(20261225, 30, 1200) == 80 && shop.payHeist(20261225, 99, 100) == 0, "the best defense of the day pays, not each one");
-		check(shop.getBestScore() == 1500 && shop.isHeistOpen(20261226) && shop.payHeist(20261226, 30, 4000) == 100 && shop.getBestScore() == 4000 && shop.getInterest() == before + 200, "the next day it pays again, and the record stays");
+		check(getHeistBonus(0, 0, 1, 1) == 0 && getHeistBonus(29, 0, 1, 1) == 58 && getHeistBonus(HEIST_RINGS, 0, 1, 1) == 100 && getHeistBonus(-3, 0, 1, 1) == 0, "each ring saved counts, and all of them a lot more");
+		check(getHeistBonus(HEIST_RINGS, 2, 3, 4) == 190, "a better vault and better robbers pay more");
+		check(shop.isHeistOpen(0, 20261225) && shop.payHeist(0, 20261225, 0, 300, false) == 0 && shop.isHeistOpen(0, 20261225) && shop.payHeist(0, 20261225, 10, 1500, false) == 20 && !shop.isHeistOpen(0, 20261225) && shop.payHeist(0, 20261225, 5, 900, false) == 0, "the best defense of the day pays, not each one");
+		check(shop.getVault(0).mHeist == 1 && shop.payHeist(0, 20261225, 30, 1200, false) == 80 && shop.getVault(0).mHeist == 2 && shop.payHeist(0, 20261225, 99, 100, false) == 10 && shop.getVault(0).mHeist == 3, "beaten robbers come back stronger");
+		check(shop.payHeist(0, 20261225, 0, 1, false) == 0 && shop.getVault(0).mHeist == 2 && shop.payHeist(0, 20261225, 30, 1, true) == 220 && shop.payHeist(0, 20261225, 14, 1, false) == 0 && shop.getVault(0).mHeist == 3, "and weaker when they got everything; an alarm pays twice, on top");
+		check(shop.getVault(0).mBestScore == 1500 && shop.isHeistOpen(0, 20261226) && !shop.isHeistOpen(1, 20261226) && shop.payHeist(0, 20261226, 15, 4000, false) == 36 && shop.getVault(0).mBestScore == 4000 && shop.getInterest() == before + 366, "the next day it pays again, and the record stays");
 		check(shop.isLuckyRingOpen(20261225) && shop.payLuckyRing(20261225) == LUCKY_RING && shop.payLuckyRing(20261225) == 0 && !shop.isLuckyRingOpen(20261225) && shop.payLuckyRing(20261226) == LUCKY_RING, "one lucky ring a day");
+
+		// More vaults
+		{
+			Bank rich;
+			check(rich.ownsVault(0) && !rich.ownsVault(1) && !rich.setCurrentVault(1) && !rich.buyVault(1, 4999) && !rich.upgradeVault(1, 90000), "the first vault is there, the others cost something");
+			check(rich.buyVault(1, 5600) && !rich.buyVault(1, 50000) && rich.getCurrentVault() == 1 && rich.getBalance(5600) == 600 && rich.isHeistOpen(1, 20261225), "a new vault, right in");
+			check(rich.upgradeVault(1, 5600) && !rich.upgradeVault(1, 5600) && rich.upgradeVault(1, 5750) && rich.getVault(1).mLevel == 3 && rich.getBalance(5750) == 0 && rich.getLuckyRing() == LUCKY_RING + 10, "each level costs more than the one before");
+			for (int k = 0; k < 500; ++k)
+				rich.upgradeVault(1, 1000000000);
+			check(rich.getVault(1).mLevel == 503, "and there's always another one");
+			Bank again;
+			again.fromText(rich.toText());
+			check(again.getCurrentVault() == 1 && again.getVault(1).mLevel == 503 && again.ownsVault(0) && !again.ownsVault(2) && again.toText() == rich.toText(), "the vaults are saved");
+			again.fromText("ringbank 1\nvault=0 0 0 0 0 0\nvault=9 1 1 1 1 1\nvault=-1 1 1 1 1 1\ncurrent=3\n");
+			check(again.getVault(0).mLevel == 1 && again.getVault(0).mHeist == 1 && again.getCurrentVault() == 0, "nonsense in the file does no harm");
+		}
 		copy.fromText(shop.toText());
-		check(copy.toText() == shop.toText() && copy.has(Upgrade::BADNIK_RADAR) && copy.has(Upgrade::SAVINGS) && !copy.has(Upgrade::RADIO) && copy.getStation() == 7 && copy.getBalance(5000) == shop.getBalance(5000) && copy.payInterest(20261225) == 0 && copy.getBestScore() == 4000 && !copy.isHeistOpen(20261226) && copy.payHeist(20261226, 30, 1) == 0 && !copy.isLuckyRingOpen(20261226), "saved and loaded, the upgrades are the same");
+		check(copy.toText() == shop.toText() && copy.has(Upgrade::BADNIK_RADAR) && copy.has(Upgrade::SAVINGS) && !copy.has(Upgrade::RADIO) && copy.getStation() == 7 && copy.getBalance(5000) == shop.getBalance(5000) && copy.payInterest(20261225) == 0 && copy.getVault(0).mBestScore == 4000 && !copy.isHeistOpen(0, 20261226) && copy.payHeist(0, 20261226, 5, 1, false) == 0 && !copy.isLuckyRingOpen(20261226), "saved and loaded, the upgrades are the same");
 
 		// The real one
 		n3ds::journal::addRings(480);

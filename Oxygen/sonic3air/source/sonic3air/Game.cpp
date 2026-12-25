@@ -45,6 +45,7 @@
 	#include "sonic3air/data/N3DSPranks.h"
 	#include "sonic3air/data/N3DSRadio.h"
 	#include "sonic3air/data/N3DSShadow.h"
+	#include "sonic3air/menu/N3DSGear.h"
 
 	namespace
 	{
@@ -1146,6 +1147,9 @@ void Game::onZoneActCompleted(uint16 zoneAndAct)
 		if ((n3ds::challenges::onActCompleted(result) || goalReached) && !chaosBeaten)		// That one's window brings its own sound
 			AudioOut::instance().playAudioDirect(0x68, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
 	}
+
+	if (!isInTimeAttackMode())
+		n3ds::gear::onActCompleted();
 
 	// Outran the shadow of an ambush: a Robotnik voucher
 	if (n3ds::ambush::onActCompleted())

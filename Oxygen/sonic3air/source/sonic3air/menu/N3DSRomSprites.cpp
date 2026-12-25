@@ -677,7 +677,7 @@ namespace n3ds
 			return true;
 		}
 
-		bool drawLevelPieces(uint8 zone, uint8 act, const LevelPiece* pieces, size_t count, int width, int height, Bitmap& outBitmap)
+		bool drawLevelPieces(uint8 zone, uint8 act, const LevelPiece* pieces, size_t count, int width, int height, Bitmap& outBitmap, uint32 empty)
 		{
 			Rom rom;
 			if (!getRom(rom))
@@ -689,7 +689,7 @@ namespace n3ds
 			if (!loadLevel(rom, view, level))
 				return false;
 
-			outBitmap.create(width, height, 0xff000000);
+			outBitmap.create(width, height, empty);
 			Bitmap part;
 			for (size_t k = 0; k < count; ++k)
 			{

@@ -78,7 +78,7 @@ namespace n3ds
 			uint32 mFill = 0;			// If set: the color behind it, instead of what's there already
 		};
 
-		bool drawLevelPieces(uint8 zone, uint8 act, const LevelPiece* pieces, size_t count, int width, int height, Bitmap& outBitmap);
+		bool drawLevelPieces(uint8 zone, uint8 act, const LevelPiece* pieces, size_t count, int width, int height, Bitmap& outBitmap, uint32 empty = 0xff000000);
 	}
 }
 

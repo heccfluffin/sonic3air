@@ -23,11 +23,10 @@ namespace n3ds
 		class VaultDefense
 		{
 		public:
-			static const int NUM_WAVES = 3;
 			enum class Phase { OFF, LOADING, PLAYING, OVER, RESULT };
 
 		public:
-			void start(BankMachine& bank, uint8 characters);		// Also for another try
+			void start(BankMachine& bank, uint8 characters, bool isAlarm);		// Also for another try
 			void stop();				// The buttons, the music and the game go back to where they were
 			void update(float seconds, uint32 heldKeys);			// Those of the 3DS
 			bool takeChanged();			// There's something new to draw
@@ -39,6 +38,8 @@ namespace n3ds
 			inline bool wantsToLeave() const  { return mWantsToLeave; }
 			inline int getRings() const		{ return mRings; }
 			inline int getWave() const		{ return mWave; }
+			inline int getNumWaves() const	{ return (int)mWaves.size(); }
+			inline bool isAlarm() const		{ return mIsAlarm; }
 			inline int getScore() const		{ return mScore; }
 			std::string getHint() const;	// How to play, empty after a while
 
@@ -54,6 +55,7 @@ namespace n3ds
 				float mX = 0.0f;			// The middle
 				float mY = 0.0f;
 				float mSpeedY = 0.0f;
+				bool mOnFloor = false;
 				float mGoal = 0.0f;
 				int mSide = 1;				// Where they came from: -1 for the left
 				bool mToRight = false;
@@ -112,6 +114,11 @@ namespace n3ds
 
 		private:
 			int random(int range);
+			void makeWaves();
+			float getSpeed() const;			// Of the robbers
+			float getLiftY() const;			// On the screen
+			float findSurface(float x, float feet, float newFeet) const;		// Where they land, or a negative value
+			void stepGimmick();
 			bool prepare();
 			void step(uint32 held, uint32 pressed);
 			void stepPlayer(uint32 held, uint32 pressed);
@@ -154,6 +161,13 @@ namespace n3ds
 			int mPreparedCritters = 0;
 
 			Player mPlayer;
+			int mHeist = 1;					// Which one it is in this vault: they get better
+			bool mIsAlarm = false;			// Pays more
+			std::vector<std::string> mWaves;
+			int mGimmickTicks = 0;
+			float mWind = 0.0f;				// -1 to 1
+			float mBelt = 0.0f;				// Pixels per tick
+			float mBeltMotion = 0.0f;
 			std::vector<Thief> mThieves;
 			std::vector<LooseRing> mLooseRings;
 			std::vector<Critter> mFreed;

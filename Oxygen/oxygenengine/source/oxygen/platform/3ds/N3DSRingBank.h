@@ -43,9 +43,23 @@ namespace n3ds
 		};
 		static const int NUM_UPGRADES = (int)Upgrade::_NUM;
 		static const uint32_t INTEREST = 50;			// Rings for each day of playing
-		static const uint32_t LUCKY_RING = 25;			// What the one in the pipe is worth
+		static const uint32_t LUCKY_RING = 25;			// What the one in the pipe is worth, and a bit more with a better vault
 		static const int HEIST_RINGS = 30;				// What the badniks are after in the Vault Defense
-		uint32_t getHeistBonus(int saved);
+
+		// Robotnik has some more vaults for sale. Each can be made better without an end, and has robbers of its own: they come back
+		// stronger each time they get beaten
+		static const int NUM_VAULTS = 4;
+		struct Vault
+		{
+			uint32_t mLevel = 0;			// 0 for not bought yet
+			uint32_t mHeist = 1;			// Which one is next
+			uint32_t mDate = 0;				// Of the last bonus
+			uint32_t mPaid = 0;				// On that day
+			uint32_t mBestScore = 0;
+		};
+		uint32_t getVaultPrice(int vault);
+		uint32_t getLevelPrice(uint32_t level);			// For the next one
+		uint32_t getHeistBonus(int saved, int vault, uint32_t level, uint32_t heist);
 		uint32_t getUpgradePrice(Upgrade upgrade);
 		bool needsBadnikRadar(Upgrade upgrade);			// It's no use without that one
 
@@ -58,6 +72,7 @@ namespace n3ds
 			static const size_t MAX_FRIENDS = 100;
 
 		public:
+			inline Bank()  { mVaults[0].mLevel = 1; }		// That one's his own
 			inline uint64_t getFromFriends() const  { return mFromFriends; }
 			inline uint32_t getNumTaken() const		{ return mTaken; }		// Prizes
 			inline uint64_t getInterest() const		{ return mInterest; }
@@ -74,9 +89,15 @@ namespace n3ds
 			bool buy(Upgrade upgrade, uint64_t own);
 			uint32_t payInterest(uint32_t date);			// YYYYMMDD; once a day, otherwise 0
 			void setStation(int station);
-			inline bool isHeistOpen(uint32_t date) const	{ return mHeistDate != date || mHeistPaid == 0; }		// Nothing paid yet that day
-			inline uint32_t getBestScore() const			{ return mBestScore; }
-			uint32_t payHeist(uint32_t date, int saved, uint32_t score);		// The best try of the day counts: a better one pays the rest
+			inline const Vault& getVault(int vault) const	{ return mVaults[vault]; }
+			inline bool ownsVault(int vault) const			{ return mVaults[vault].mLevel > 0; }
+			inline int getCurrentVault() const				{ return mCurrentVault; }
+			bool setCurrentVault(int vault);
+			bool buyVault(int vault, uint64_t own);			// And right in
+			bool upgradeVault(int vault, uint64_t own);
+			bool isHeistOpen(int vault, uint32_t date) const;		// Nothing paid yet that day
+			uint32_t payHeist(int vault, uint32_t date, int saved, uint32_t score, bool isAlarm);		// The best try of the day counts: a better one pays the rest. An alarm pays twice as much, on top of that
+			uint32_t getLuckyRing() const;
 			inline bool isLuckyRingOpen(uint32_t date) const  { return mLuckyDate != date; }
 			uint32_t payLuckyRing(uint32_t date);			// Once a day
 
@@ -100,9 +121,8 @@ namespace n3ds
 			uint64_t mSpent = 0;
 			uint32_t mUpgrades = 0;				// A bit for each
 			int mStation = -1;
-			uint32_t mHeistDate = 0;
-			uint32_t mHeistPaid = 0;			// On that day
-			uint32_t mBestScore = 0;
+			Vault mVaults[NUM_VAULTS];
+			int mCurrentVault = 0;
 			uint32_t mLuckyDate = 0;
 			uint32_t mTaken = 0;
 			std::vector<Friend> mFriends;		// The one seen last at the end
@@ -120,8 +140,12 @@ namespace n3ds
 		bool buy(Upgrade upgrade);
 		uint32_t payInterest();					// What Robotnik just had to pay, or 0
 		void setStation(int station);
-		bool isHeistOpen();						// Today
-		uint32_t payHeist(int saved, uint32_t score);
+		bool setCurrentVault(int vault);
+		bool buyVault(int vault);
+		bool upgradeVault(int vault);
+		bool isHeistOpen(int vault);			// Today, and it's this player's
+		bool isAnyHeistOpen();
+		uint32_t payHeist(int vault, int saved, uint32_t score, bool isAlarm);
 		bool isLuckyRingOpen();
 		uint32_t payLuckyRing();
 

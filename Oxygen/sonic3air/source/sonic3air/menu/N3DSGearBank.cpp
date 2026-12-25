@@ -84,17 +84,8 @@ namespace n3ds
 				{ false, 0x10c0, 0x0680, Recti(HATCH_X, PODIUM_Y, 64, 24), 0, 0 }		// One more piece of it, so he looks taller
 			};
 
-			// Wider, with the capsule in the middle, and room to the left and right
-			const int DEFENSE_SHIFT = 160 - CAPSULE_X;
-			const romsprites::LevelPiece DEFENSE_ROOM[] =
-			{
-				{ true,  0x0000, 0x01b8, Recti(0, 0, 320, 152), 60, 0 },
-				{ false, 0x0900, 0x0400, Recti(96, 7, 128, 128), 76, 0 },
-				{ false, 0x0900, 0x0400, Recti(224, 7, 96, 128), 76, 0 },
-				{ false, 0x1160, 0x06b0, Recti(HATCH_X + DEFENSE_SHIFT, HATCH_Y, 64, 64), 0, 0 },
-				{ false, 0x08a0, 0x0380, Recti(0, FLOOR_Y, 320, 17), 0, 0xff181014 },
-				{ false, 0x10c0, 0x0680, Recti(HATCH_X + DEFENSE_SHIFT, PODIUM_Y, 64, 24), 0, 0 }
-			};
+			// Everything's further to the right there, with room on both sides
+			const int DEFENSE_SHIFT = VAULT_SHIFT;
 
 			const uint32 GOLDEN_CAPSULE = 4;			// Which one is the first of them
 			const uint32 EMERALD_CAPSULE = 8;
@@ -168,6 +159,7 @@ namespace n3ds
 
 		void BankMachine::open()
 		{
+			mVault = ringbank::get().getCurrentVault();
 			makeRoom();
 			loadRings();
 			makePile();
@@ -184,6 +176,11 @@ namespace n3ds
 			mSaid.clear();
 			mSaidTicks = 0;
 			mUpset = 0;
+			if (getVaultTheme(mVault).mWelcome[0] != 0)
+			{
+				mSaid = getVaultTheme(mVault).mWelcome;
+				mSaidTicks = 75;
+			}
 			chooseVisitor();
 		}
 
@@ -192,6 +189,9 @@ namespace n3ds
 			mShift = DEFENSE_SHIFT;
 			mVisitor = Visitor::NONE;
 			mLuckyIn = 0;
+			mSaid.clear();
+			mSaidTicks = 0;
+			setMotion(0, 0, 0);
 			makeRoom();
 			mLevel = 1000.0f;		// All of them are there already
 		}
@@ -211,6 +211,7 @@ namespace n3ds
 			mHasCapsule = true;
 			mSparks = std::vector<Spark>();
 			mRoom = std::vector<uint32>();
+			mMoving = std::vector<uint32>();
 			mShift = 0;
 			mVisitor = Visitor::NONE;
 			mVisitTicks = 0;
@@ -362,7 +363,17 @@ namespace n3ds
 			mRoom.assign(width * ROOM_HEIGHT, rgb(0x100818));
 			const uint64 startTicks = svcGetSystemTick();
 			Bitmap bitmap;
-			if (romsprites::drawLevelPieces(FLYING_BATTERY, 0, isDefended() ? DEFENSE_ROOM : ROOM, sizeof(ROOM) / sizeof(ROOM[0]), width, ROOM_HEIGHT, bitmap))
+			mMoving.clear();
+			if (mVault != 0 || isDefended())
+			{
+				VaultPicture picture;
+				if (!drawVault(mVault, isDefended(), picture))
+					RMX_LOG_INFO("Ring Bank: the vault could not be drawn from the ROM");
+				mRoom.swap(picture.mRoom);
+				mMoving.swap(picture.mMoving);
+				RMX_LOG_INFO("Ring Bank: vault " << mVault << " drawn from the ROM in " << (uint32)((svcGetSystemTick() - startTicks) * 1000 / SYSCLOCK_ARM11) << " ms");
+			}
+			else if (romsprites::drawLevelPieces(FLYING_BATTERY, 0, ROOM, sizeof(ROOM) / sizeof(ROOM[0]), width, ROOM_HEIGHT, bitmap))
 			{
 				for (int y = 0; y < ROOM_HEIGHT; ++y)
 					for (int x = 0; x < width; ++x)
@@ -372,6 +383,26 @@ namespace n3ds
 			else
 			{
 				RMX_LOG_INFO("Ring Bank: the room could not be drawn from the ROM");
+			}
+
+			// The ring around the hatch shows how good the vault is
+			const uint32 level = ringbank::get().getVault(mVault).mLevel;
+			if (getHatchColor(level, 0) != 0)
+			{
+				for (int y = 0; y < 64; ++y)
+				{
+					for (int x = 0; x < 64; ++x)
+					{
+						const int distance = (x * 2 - 63) * (x * 2 - 63) + (y * 2 - 63) * (y * 2 - 63);		// Twice as large, squared
+						uint32& pixel = mRoom[HATCH_X + mShift + x + (HATCH_Y + y) * width];
+						const int r = (int)(pixel & 0xff);
+						const int g = (int)(pixel >> 8 & 0xff);
+						const int b = (int)(pixel >> 16 & 0xff);
+						if (distance > 64 * 64 || distance < 42 * 42 || r < b + 40)
+							continue;
+						pixel = getHatchColor(level, std::min((r + g + b) * 256 / 600, 255));
+					}
+				}
 			}
 
 			// The pipe along the ceiling: first glass, then metal, and down to the capsule
@@ -527,8 +558,42 @@ namespace n3ds
 				return;
 			const int top = std::max(rect.y, ROOM_Y + 0);
 			const int bottom = std::min(rect.y + rect.height, ROOM_Y + ROOM_HEIGHT);
+			const Gimmick gimmick = mMoving.empty() ? Gimmick::NONE : getVaultTheme(mVault).mGimmick;
 			for (int y = top; y < bottom; ++y)
-				memcpy(&canvas.access(rect.x, y), &mRoom[rect.x + (y - ROOM_Y) * Canvas::WIDTH], (size_t)rect.width * 4);
+			{
+				const uint32* room = &mRoom[rect.x + (y - ROOM_Y) * Canvas::WIDTH];
+				uint32* target = &canvas.access(rect.x, y);
+				if (gimmick == Gimmick::WIND)
+				{
+					const uint32* sky = &mMoving[(size_t)((y - ROOM_Y) * SKY_WIDTH)];
+					for (int x = 0; x < rect.width; ++x)
+						target[x] = ((room[x] >> 24) != 0) ? room[x] : sky[(rect.x + x + mSkyMotion) & (SKY_WIDTH - 1)];
+				}
+				else if (gimmick == Gimmick::BELT && y - ROOM_Y >= VAULT_FLOOR_Y)
+				{
+					const uint32* belt = &mMoving[(size_t)((y - ROOM_Y - VAULT_FLOOR_Y) * BELT_WIDTH)];
+					for (int x = 0; x < rect.width; ++x)
+						target[x] = belt[(rect.x + x - mBeltMotion) & (BELT_WIDTH - 1)];
+				}
+				else
+				{
+					memcpy(target, room, (size_t)rect.width * 4);
+				}
+			}
+			if (gimmick == Gimmick::LIFT)
+			{
+				// It hangs on two rods
+				for (int y = 0; y < mLiftY + LIFT_HEIGHT; ++y)
+				{
+					const bool rods = (y < mLiftY);
+					const uint32* source = &mMoving[(size_t)((rods ? (y % LIFT_HEIGHT) : (y - mLiftY)) * BELT_WIDTH + (rods ? LIFT_ROD_X : 0))];
+					for (int x = 0; x < (rods ? 32 : LIFT_WIDTH); ++x)
+					{
+						if ((source[x] >> 24) != 0)
+							canvas.blend(LIFT_X + (rods ? 8 : 0) + x, ROOM_Y + y, source[x], 255);
+					}
+				}
+			}
 		}
 
 		void BankMachine::drawTank(Canvas& canvas, const Recti& rect)
@@ -695,6 +760,8 @@ namespace n3ds
 						canvas.blend(hatchX + 32 + x, ROOM_Y + HATCH_Y + 32 + y, mRoom[sourceX + sourceY * Canvas::WIDTH], 255);
 					}
 				}
+
+				canvas.drawLabel(Recti(hatchX, ROOM_Y + 24, 64, 14), "LV " + std::to_string(ringbank::get().getVault(mVault).mLevel), rgb(0xfcfcfc));
 
 				// Rings roll through the pipe, as long as there's some room left for them. They go behind its clamps
 				if (!isDefended() && !ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS)
@@ -943,6 +1010,8 @@ namespace n3ds
 
 		int BankMachine::getTier() const
 		{
+			if (mVault != 0)
+				return 3;
 			const uint32 taken = ringbank::get().getNumTaken();
 			return (taken >= EMERALD_CAPSULE) ? 2 : (taken >= GOLDEN_CAPSULE) ? 1 : 0;
 		}
@@ -964,7 +1033,7 @@ namespace n3ds
 				{ rgb(0x482400), rgb(0xd86c00), rgb(0xfcb424), rgb(0xfcfcb4) },
 				{ rgb(0x484848), rgb(0x9090b4), rgb(0xd8d8fc), rgb(0xfcfcfc) }
 			};
-			const uint32* colors = (tier == 1) ? GOLD : EMERALDS[(ringbank::get().getNumTaken() - EMERALD_CAPSULE) % 7];
+			const uint32* colors = (tier == 3) ? getVaultTheme(mVault).mCapsule : (tier == 1) ? GOLD : EMERALDS[(ringbank::get().getNumTaken() - EMERALD_CAPSULE) % 7];
 			for (int y = 0; y < bitmap.getHeight(); ++y)
 			{
 				for (int x = 0; x < bitmap.getWidth(); ++x)
