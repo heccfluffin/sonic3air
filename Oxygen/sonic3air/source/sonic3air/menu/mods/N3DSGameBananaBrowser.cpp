@@ -11,6 +11,9 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/mods/N3DSGameBananaBrowser.h"
+#include "sonic3air/version.inc"
+
+#include "oxygen/helper/Utils.h"
 #include "sonic3air/menu/GameMenuBase.h"
 #include "sonic3air/menu/SharedResources.h"
 
@@ -300,6 +303,7 @@ void GameBananaBrowser::updateList(float timeElapsed)
 		else if (keys.A.justPressed())
 		{
 			GameMenuBase::playMenuSound(0x63);
+			mCameFrom.clear();
 			openDetails(mState.mMods[mSelected]);
 			return;
 		}
@@ -357,6 +361,21 @@ void GameBananaBrowser::openDetails(const ModSummary& mod)
 	mState = getState();
 }
 
+const Requirement* GameBananaBrowser::getNextNeeded() const
+{
+	const Requirement* first = nullptr;
+	for (const Requirement& requirement : mState.mDetails.mRequirements)
+	{
+		InstalledMod installed;
+		if (requirement.mModId == 0 || requirement.mModId == mState.mDetails.mId)
+			continue;
+		if (!getInstalledMod(requirement.mModId, installed))
+			return &requirement;
+		first = (nullptr == first) ? &requirement : first;
+	}
+	return first;
+}
+
 void GameBananaBrowser::updateDetails(float timeElapsed)
 {
 	const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
@@ -365,7 +384,16 @@ void GameBananaBrowser::updateDetails(float timeElapsed)
 	if (keys.B.justPressed() || keys.Back.justPressed())
 	{
 		GameMenuBase::playMenuSound(0xad);
-		mView = View::LIST;
+		if (mCameFrom.empty())
+		{
+			mView = View::LIST;
+		}
+		else
+		{
+			const ModSummary last = mCameFrom.back();
+			mCameFrom.pop_back();
+			openDetails(last);
+		}
 		return;
 	}
 
@@ -415,6 +443,18 @@ void GameBananaBrowser::updateDetails(float timeElapsed)
 		mSelectedFile = (mSelectedFile + (keys.Right.justPressed() ? 1 : files - 1)) % files;
 		mConfirmFlagged = false;
 		GameMenuBase::playMenuSound(0x5b);
+	}
+
+	const Requirement* needed = getNextNeeded();
+	if (keys.X.justPressed() && nullptr != needed)
+	{
+		GameMenuBase::playMenuSound(0x63);
+		ModSummary mod;
+		mod.mId = needed->mModId;
+		mod.mName = needed->mName;
+		mCameFrom.push_back(mDetailsMod);
+		openDetails(mod);
+		return;
 	}
 
 	if (keys.A.justPressed() && files > 0)
@@ -539,6 +579,26 @@ void GameBananaBrowser::wrapDescription()
 		text = details.mSummary;
 	if (text.empty())
 		text = "(No description)";
+	std::string needs;
+	for (const Requirement& requirement : details.mRequirements)
+	{
+		InstalledMod installed;
+		needs += "Needs: " + requirement.mName;
+		if (requirement.mIsGame)
+		{
+			// Usually the game's version, and this port has that of the original it's made from
+			const size_t digit = requirement.mName.find_first_of("0123456789");
+			const uint32 version = (digit == std::string::npos) ? 0 : utils::getVersionNumberFromString(requirement.mName.substr(digit));
+			needs += (version == 0) ? " (Sonic 3 A.I.R. itself)" : (version <= BUILD_NUMBER) ? " (Sonic 3 A.I.R. itself, you have it)" : " (a newer Sonic 3 A.I.R. than this one!)";
+		}
+		else if (requirement.mModId != 0)
+		{
+			needs += getInstalledMod(requirement.mModId, installed) ? " (installed)" : " (press X to see it)";
+		}
+		needs += '\n';
+	}
+	if (!needs.empty())
+		text = needs + '\n' + text;
 	// Line by line, so empty lines stay
 	size_t start = 0;
 	while (start <= text.size())
@@ -838,6 +898,8 @@ void GameBananaBrowser::renderDetails(Drawer& drawer, float alpha)
 	std::string controls = (nullptr == problem) ? ((isInstalled && installed.mFileId == file.mId) ? "A: install again   " : isInstalled ? "A: update   " : "A: install   ") : "";
 	if (details.mFiles.size() > 1)
 		controls += "Left / right: file   ";
+	if (nullptr != getNextNeeded())
+		controls += "X: needed mod   ";
 	controls += "B: back";
 	drawer.printText(global::mOxyfontSmall, Recti(392, FOOTER_Y, 0, 10), controls, 3, yellow);
 }

@@ -46,8 +46,8 @@ namespace n3ds
 		static const int SKY_WIDTH = 512;				// It starts over after that
 		static const int BELT_WIDTH = 128;
 		static const int VAULT_FLOOR_Y = 135;
-		static const int LIFT_X = 52;
-		static const int LIFT_WIDTH = 48;
+		static const int LIFT_X = 48;
+		static const int LIFT_WIDTH = 64;
 		static const int LIFT_HEIGHT = 32;
 		static const int LIFT_ROD_X = 64;				// Next to the lift in "mMoving"
 

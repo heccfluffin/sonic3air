@@ -58,6 +58,13 @@ namespace n3ds
 			bool mFlagged = false;			// GameBanana's virus scan or file check didn't say "clean" / "ok"
 		};
 
+		struct Requirement
+		{
+			std::string mName;				// As the author wrote it, like "v26.03.28.0" for the game itself
+			uint32_t mModId = 0;			// If it's another mod on GameBanana
+			bool mIsGame = false;			// Sonic 3 A.I.R. itself
+		};
+
 		struct ModDetails
 		{
 			uint32_t mId = 0;
@@ -74,6 +81,7 @@ namespace n3ds
 			int64_t mDateUpdated = 0;
 			bool mObsolete = false;
 			std::vector<FileInfo> mFiles;
+			std::vector<Requirement> mRequirements;
 			std::vector<std::string> mImageUrls;	// Preview pictures (220 pixels wide)
 		};
 

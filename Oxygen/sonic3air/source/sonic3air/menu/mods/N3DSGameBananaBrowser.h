@@ -58,6 +58,7 @@ private:
 	void requestPage(n3ds::gamebanana::Listing listing, int page);
 	void askForSearch();
 	void openDetails(const n3ds::gamebanana::ModSummary& mod);
+	const n3ds::gamebanana::Requirement* getNextNeeded() const;		// The first mod it needs that isn't installed (or just the first one)
 	void startInstall();
 	Picture* getPicture(const std::string& url, int maxWidth);
 
@@ -89,6 +90,7 @@ private:
 	int mSelectedFile = 0;
 	int mDescriptionScroll = 0;
 	std::vector<std::wstring> mDescriptionLines;
+	std::vector<n3ds::gamebanana::ModSummary> mCameFrom;	// The mods it went through, following what they need
 	uint32_t mWrappedFor = 0;
 	bool mConfirmFlagged = false;					// Asked once more for a file GameBanana's check didn't call clean
 	int mPictureIndex = 0;							// Which of the mod's preview pictures is shown

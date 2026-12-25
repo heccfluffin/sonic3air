@@ -764,6 +764,29 @@ namespace n3ds
 			outDetails.mDateUpdated = std::max(getNumber(root, "_tsDateUpdated"), outDetails.mDateAdded);
 			outDetails.mObsolete = root["_bIsObsolete"].isBool() && root["_bIsObsolete"].asBool();
 
+			// Pairs of a name and an address
+			const Json::Value& requirements = root["_aRequirements"];
+			if (requirements.isArray())
+			{
+				for (const Json::Value& entry : requirements)
+				{
+					if (!entry.isArray() || entry.size() < 1 || !entry[0u].isString() || outDetails.mRequirements.size() >= 6)
+						continue;
+					Requirement requirement;
+					requirement.mName = toDisplayText(entry[0u].asString());
+					std::string url = (entry.size() >= 2 && entry[1u].isString()) ? entry[1u].asString() : std::string();
+					for (char& c : url)
+						c = (char)tolower((unsigned char)c);
+					const char* const MOD_ADDRESS = "gamebanana.com/mods/";
+					const size_t pos = url.find(MOD_ADDRESS);
+					if (pos != std::string::npos)
+						requirement.mModId = (uint32_t)strtoul(url.c_str() + pos + strlen(MOD_ADDRESS), nullptr, 10);
+					requirement.mIsGame = (url.find("eukaryot/sonic3air") != std::string::npos || url.find("sonic3air.org") != std::string::npos);
+					if (!requirement.mName.empty())
+						outDetails.mRequirements.push_back(requirement);
+				}
+			}
+
 			const Json::Value& files = root["_aFiles"];
 			if (files.isArray())
 			{

@@ -135,31 +135,51 @@ namespace n3ds
 			const uint32 GOLD = rgb(0xffc828);
 			const uint32 WHITE = rgb(0xffffff);
 
-			// A small one for the merry robbers. Its bottom middle sits on the head
-			const char* const HAT[8] =
+			// For the merry robbers. Its bottom middle sits on the head, and the bobble hangs down at the back (they look to the left)
+			const int HAT_WIDTH = 14;
+			const int HAT_HEIGHT = 9;
+			const char* const HAT[HAT_HEIGHT] =
 			{
-				".....RR....",
-				"...RRRRR...",
-				"..RRRRRRR..",
-				".RRrRRRRRR.",
-				".WWrrRRRRR.",
-				".WWWWWWWWWW",
-				"..WwWWWWWWw",
-				"...wwwwwww."
+				".....RRRR.....",
+				"...RHHRRRRR...",
+				"..RHRRRRRRRR..",
+				"..RHRRRRRrRRr.",
+				"..RRRRRRrr.WWW",
+				".WWWWWWWWWWWWW",
+				"WWWWWWWWWWWwWw",
+				"WWWWWWWWWWWWw.",
+				".wwwwwwwwwww.."
 			};
 
-			void drawHat(Canvas& canvas, int x, int y, bool flip)
+			void drawHat(Canvas& canvas, int x, int y, bool flip, int size = 2)
 			{
-				for (int row = 0; row < 8; ++row)
+				// As in "drawSprite", the size is in halves
+				const int width = HAT_WIDTH * size / 2;
+				const int height = HAT_HEIGHT * size / 2;
+				const int left = flip ? (x + 6 * size / 2 - width + 1) : (x - 6 * size / 2);
+				for (int row = 0; row < height; ++row)
 				{
-					for (int column = 0; column < 11; ++column)
+					for (int column = 0; column < width; ++column)
 					{
-						const char pixel = HAT[row][flip ? (10 - column) : column];
+						const char pixel = HAT[row * 2 / size][(flip ? (width - 1 - column) : column) * 2 / size];
 						if (pixel != '.')
-							canvas.blend(x - 5 + column, y - 6 + row, (pixel == 'R') ? rgb(0xfc2424) : (pixel == 'r') ? rgb(0x900000) : (pixel == 'W') ? rgb(0xfcfcfc) : rgb(0xb4b4d8), 255);
+							canvas.blend(left + column, y - height + 2 * size / 2 + row, (pixel == 'R') ? rgb(0xfc2424) : (pixel == 'H') ? rgb(0xfc7868) : (pixel == 'r') ? rgb(0xa80010) : (pixel == 'W') ? rgb(0xfcfcfc) : rgb(0xa8a8d0), 255);
 					}
 				}
 			}
+
+			// The top of the head, from the sprite's origin: it's the same for both frames, even if wings or weights are up there
+			struct HeadPlace
+			{
+				uint8 mBadnik;
+				int8 mX;
+				int8 mY;
+			};
+			const HeadPlace HEADS[] =
+			{
+				{ 1, -4, -8 }, { 16, -2, -5 }, { 18, -1, -15 }, { 17, 3, -9 }, { 25, 2, -12 }, { 3, -3, -7 }, { 4, -8, -9 }, { 26, 0, -7 }, { 22, 0, -9 },
+				{ 5, -5, -8 }, { 15, 0, -7 }, { 24, -5, -5 }, { 27, -7, 2 }, { 8, -9, -9 }, { 30, -6, -8 }, { 36, -5, -23 }
+			};
 
 			// What a real robber needs. The rings look out at the top
 			const int SACK_WIDTH = 19;
@@ -518,39 +538,13 @@ namespace n3ds
 				const int frame = mPictures[k].mPrepared - 1;
 				if (frame >= 0 && frame < 2)
 				{
-					// The highest point, more or less in the middle. Wings don't count, every other pixel is empty there
 					const Bitmap& bitmap = mPictures[k].mFrames[frame];
-					const auto isSolid = [&bitmap](int x, int y)
-					{
-						if (x < 1 || x >= bitmap.getWidth() - 1 || y >= bitmap.getHeight() - 1)
-							return false;
-						return (bitmap.getPixel(x, y) >> 24) != 0 && (bitmap.getPixel(x - 1, y) >> 24) != 0 && (bitmap.getPixel(x + 1, y) >> 24) != 0 && (bitmap.getPixel(x, y + 1) >> 24) != 0;
-					};
 					Vec2i& hat = mHats[k][frame];
 					hat = Vec2i(bitmap.getWidth() / 2, 0);
-					bool found = false;
-					for (int y = 0; y < bitmap.getHeight() && !found; ++y)
+					for (const HeadPlace& place : HEADS)
 					{
-						for (int offset = 0; offset < bitmap.getWidth() / 3 && !found; ++offset)
-						{
-							for (const int x : { bitmap.getWidth() / 2 - offset, bitmap.getWidth() / 2 + offset })
-							{
-								if (!found && isSolid(x, y))
-								{
-									hat = Vec2i(x, y);
-									found = true;
-								}
-							}
-						}
-					}
-					if (frame == 1 && k == (int)Role::FLIER)
-					{
-						// Some wings are solid: when they're up, they're higher than the head
-						const Vec2i offset = mPictures[k].mOrigins[0] - mPictures[k].mOrigins[1];
-						if (mHats[k][0].y < hat.y + offset.y)
-							mHats[k][0] = hat + offset;
-						else
-							hat = mHats[k][0] - offset;
+						if (place.mBadnik == mPictures[k].mIndex)
+							hat = mPictures[k].mOrigins[frame] + Vec2i(place.mX, place.mY);
 					}
 					// The sack sits a bit further back, on whatever is there
 					Vec2i& back = mBacks[k][frame];
@@ -1953,7 +1947,10 @@ namespace n3ds
 					drawLoot(canvas, thief, Vec2i(x + (thief.mToRight ? -9 : 9), y - 1), Vec2i(x, y + 14));
 				mRival.draw(canvas, x, y, frame, !thief.mToRight, 2, flash);
 				if (mIsChristmas && frame != moves.mHurt && thief.mOnFloor)
-					drawHat(canvas, x + (thief.mToRight ? -2 : 2), y - 17, !thief.mToRight);
+				{
+					const Vec2i top = mRival.getTop(frame);		// They face to the right
+					drawHat(canvas, x + (thief.mToRight ? top.x : -top.x), y + top.y + 2, thief.mToRight);
+				}
 				return;
 			}
 
@@ -2024,7 +2021,7 @@ namespace n3ds
 			if (thief.mHits > 1 && thief.mRole != Role::BOSS && thief.mRole != Role::SPECIAL)
 				drawHelmet(canvas, headX, headY, flip);
 			else if (mIsChristmas && !mecha)
-				drawHat(canvas, headX, headY, flip);
+				drawHat(canvas, headX, headY, flip, thief.mSize);
 			if (thief.mShield)
 				drawShieldOf(canvas, thief, x + (flip ? scaled(first.getWidth()) : 0), roundToInt(thief.mY));
 			if (thief.mGolden && (mTick / 3) % 6 < 3)
@@ -2249,7 +2246,7 @@ namespace n3ds
 			switch (player.mMode)
 			{
 				case Mode::BALL:		frame = moves.mRoll[(mTick / 3) % 4];  break;
-				case Mode::CHARGE:		frame = moves.mCharge[(mTick / 2) % 4];  break;
+				case Mode::CHARGE:		frame = moves.mCharge[(mTick / 2) % 10];  break;
 				case Mode::HURT:		frame = moves.mHurt;  break;
 				case Mode::GLIDING:		frame = moves.mSpecial[0];  break;
 				case Mode::FLYING:		frame = moves.mSpecial[0];  break;
@@ -2272,9 +2269,20 @@ namespace n3ds
 				mActor.drawTails(canvas, x, y, mTick, true, flip);
 			else if (frame == moves.mStand && player.mMode == Mode::NORMAL)
 				mActor.drawTails(canvas, x, y, mTick, false, flip);
+			if (player.mMode == Mode::CHARGE && player.mOnGround)
+			{
+				// Dust flies off behind him, the more the harder he spins
+				for (int k = 0; k < 4 + (int)player.mCharge / 2; ++k)
+				{
+					const int age = (mTick + k * 7) % 20;
+					const int away = 10 + age + (k * 5) % 7;
+					const int size = (age < 5) ? 2 : (age < 13) ? 3 : 2;
+					canvas.drawDisc((float)(x + (flip ? away : -away)), (float)(y + 17 - age * (2 + k % 3) / 5), (float)size, (k & 1) ? rgb(0xfcfcfc) : rgb(0xd8d8e8), 230 - age * 8);
+				}
+			}
 			// The mega spin is twice as big, but it doesn't sink into the floor
 			const bool mega = has(heists::Perk::MEGA) && (player.mMode == Mode::BALL || player.mMode == Mode::CHARGE);
-			mActor.draw(canvas, x, mega ? (y - 13) : y, frame, flip, mega ? 4 : 2);
+			mActor.draw(canvas, x, mega ? (y - mActor.getBottom(frame)) : y, frame, flip, mega ? 4 : 2);
 		}
 
 		void VaultDefense::drawResult(Canvas& canvas, const Recti& room) const

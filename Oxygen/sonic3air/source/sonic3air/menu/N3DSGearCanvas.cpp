@@ -941,8 +941,47 @@ namespace n3ds
 			}
 		}
 
+		void Canvas::drawRows(const Bitmap& bitmap, int firstRow, int rows, int x0, int y0, const Recti* clip, bool flip)
+		{
+			const int width = bitmap.getWidth();
+			int left = std::max(mClip.x, 0);
+			int top = std::max(mClip.y, 0);
+			int right = std::min(mClip.x + mClip.width, (int)WIDTH);
+			int bottom = std::min(mClip.y + mClip.height, (int)HEIGHT);
+			if (nullptr != clip)
+			{
+				left = std::max(left, clip->x);
+				top = std::max(top, clip->y);
+				right = std::min(right, clip->x + clip->width);
+				bottom = std::min(bottom, clip->y + clip->height);
+			}
+			const int fromX = std::max(left - x0, 0);
+			const int toX = std::min(right - x0, width);
+			const int fromY = std::max(top - y0, 0);
+			const int toY = std::min(std::min(bottom - y0, rows), bitmap.getHeight() - firstRow);
+			for (int y = fromY; y < toY; ++y)
+			{
+				const uint32* source = bitmap.getPixelPointer(0, firstRow + y);
+				uint32* target = &mPixels[x0 + (y0 + y) * WIDTH];
+				for (int x = fromX; x < toX; ++x)
+				{
+					const uint32 pixel = source[flip ? (width - 1 - x) : x];
+					const uint32 alpha = pixel >> 24;
+					if (alpha == 0xff)
+						target[x] = pixel;
+					else if (alpha != 0)
+						target[x] = mix(target[x], pixel, (int)(alpha + (alpha >> 7)));
+				}
+			}
+		}
+
 		void Canvas::drawBitmap(const Bitmap& bitmap, int x0, int y0, Look look, uint32 color)
 		{
+			if (look == Look::NORMAL)
+			{
+				drawRows(bitmap, 0, bitmap.getHeight(), x0, y0);
+				return;
+			}
 			const int width = bitmap.getWidth();
 			const int height = bitmap.getHeight();
 			const auto isSolid = [&](int x, int y)  { return x >= 0 && y >= 0 && x < width && y < height && (bitmap.getPixel(x, y) >> 24) != 0; };

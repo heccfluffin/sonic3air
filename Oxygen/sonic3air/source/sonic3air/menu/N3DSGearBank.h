@@ -102,9 +102,12 @@ namespace n3ds
 			int mBeltMotion = 0;
 			int mLiftY = 0;
 			std::vector<uint32> mRoom;
+			Bitmap mTurned;					// The middle of the hatch
+			float mTurn = 0.0f;
 
 			std::string mLine;
 			size_t mSpoken = 0;
+			int mSpokenTicks = 0;		// Since he said all of it
 			float mLevel = 0.0f;
 			int mTick = 0;
 			int mKicks = 0;

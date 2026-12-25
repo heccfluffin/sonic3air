@@ -481,6 +481,8 @@ namespace n3ds
 			std::atomic<int> gOwnerWifi(-1);
 			std::atomic<bool> gSwitchedOffAndOn(false);
 			std::atomic<int> gNumRefusals(0);			// How often not even that helped
+			std::atomic<uint64_t> gInternetClosedAt(0);	// This game's own connection: the 3DS needs a moment to hang up
+			const uint64_t HANG_UP_TIME = 2500;
 			aptHookCookie gAptHookCookie;
 
 			struct Locked
@@ -695,7 +697,7 @@ namespace n3ds
 				uint64_t retryAt = 0;
 				while (!gExit && nullptr != scanBuffer)
 				{
-					if (getTime() < retryAt || !shouldBeOnAir())
+					if (getTime() < retryAt || !shouldBeOnAir() || osGetTime() < gInternetClosedAt + HANG_UP_TIME)
 					{
 						svcSleepThread(100 * 1000 * 1000);
 						continue;
@@ -927,6 +929,16 @@ namespace n3ds
 
 		void setInternetOpen(bool open)
 		{
+			if (gInternetOpen && !open)
+			{
+				// After browsing or installing mods, everything that can help to get the wireless back is worth another try
+				static bool first = true;
+				if (!first)
+					gInternetClosedAt = osGetTime();
+				first = false;
+				gSwitchedOffAndOn = false;
+				gNumRefusals = 0;
+			}
 			gInternetOpen = open;
 		}
 
@@ -1089,6 +1101,8 @@ namespace n3ds
 					return MODULE_NOT_RUNNING;
 				}
 			}
+			while (osGetTime() < gInternetClosedAt + HANG_UP_TIME && !gExit)		// For the races and swaps, which come here directly
+				svcSleepThread(50 * 1000 * 1000);
 			Result result = udsInit(sharedMemorySize, nullptr);
 			if ((uint32_t)result == ALREADY_IN_USE)
 			{
@@ -1141,6 +1155,9 @@ namespace n3ds
 				return "The game is using the Internet, and a 3DS can't do both at once. Is Ghost Sync on? It's in the Options.";
 			if (result == MODULE_NOT_RUNNING)
 				return "The 3DS didn't start its wireless module for the game. Installing the newest .cia of it should fix that.";
+			if (result == ALREADY_IN_USE && gInternetClosedAt != 0)
+				return "The 3DS is still holding on to the Internet from before. Wait a moment, or close and restart the game. (" +
+					   rmx::hexString(result, 8, "") + "/" + std::to_string(gOwnerState) + "/" + std::to_string(gOwnerWifi) + "/net)";
 			if (result == ALREADY_IN_USE)
 				return "Something else keeps the wireless busy: a Discord plugin? Luma's debugger? Turn it off, then restart the 3DS. (" +
 					   rmx::hexString(result, 8, "") + "/" + std::to_string(gOwnerState) + "/" + std::to_string(gOwnerWifi) + ")";

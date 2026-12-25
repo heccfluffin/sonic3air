@@ -26,11 +26,11 @@ namespace n3ds
 			{
 				{ "The Vault",	 "Where it all began. Mine, and only a bit yours.", "", Gimmick::NONE, { 0, 0, 0, 0 }, { { 0, 0, 0 }, { 0, 0, 0 } } },
 				{ "Sky Deck",	 "Out in the clouds. Mind the wind! No refunds.", "What a view! Worth every ring. Every one of YOURS.", Gimmick::WIND,
-				  { rgb(0x242448), rgb(0x6c6cb4), rgb(0xb4b4fc), rgb(0xfcfcfc) }, { { 16, 80, 88 }, { 290, 60, 72 } } },
+				  { rgb(0x242448), rgb(0x6c6cb4), rgb(0xb4b4fc), rgb(0xfcfcfc) }, { { 16, 96, 88 }, { 290, 60, 72 } } },
 				{ "Engine Room", "Nice and warm, with a lift that never stops.", "Don't touch the pipes. Or the lift. Or anything.", Gimmick::LIFT,
-				  { rgb(0x480000), rgb(0x902400), rgb(0xfc6c24), rgb(0xfcd890) }, { { 0, 34, 92 }, { 0, 0, 0 } } },
+				  { rgb(0x480000), rgb(0x902400), rgb(0xfc6c24), rgb(0xfcd890) }, { { 0, 32, 92 }, { 0, 0, 0 } } },
 				{ "Cargo Belt",	 "The floor moves! That's modern. And expensive.", "Stand still, and you'll still get somewhere. Genius!", Gimmick::BELT,
-				  { rgb(0x240048), rgb(0x6c2490), rgb(0xb46cfc), rgb(0xfcd8fc) }, { { 0, 96, 90 }, { 290, 60, 72 } } }
+				  { rgb(0x240048), rgb(0x6c2490), rgb(0xb46cfc), rgb(0xfcd8fc) }, { { 0, 112, 90 }, { 290, 60, 72 } } }
 			};
 
 			const uint8 FLYING_BATTERY = 4;
@@ -56,7 +56,7 @@ namespace n3ds
 				{ false, 0x0b80, 0x0180, Recti(208, 7, 219, 128), 40, 0 },						// The hull of the airship
 				{ false, 0x0b00, 0x0200, Recti(0, VAULT_FLOOR_Y, FULL, 17), 0, 0 },
 				HATCH_PIECES,
-				{ false, 0x1000, 0x0180, Recti(16, 88, 80, 32), 0, 0 },
+				{ false, 0x1000, 0x0180, Recti(16, 88, 96, 32), 0, 0 },
 				{ false, 0x1000, 0x0180, Recti(290, 72, 30, 32), 0, 0 }
 			};
 			const LevelPiece ENGINE[] =
@@ -68,7 +68,7 @@ namespace n3ds
 				HATCH_PIECES,
 				{ false, 0x1000, 0x0180, Recti(0, EXTRA, LIFT_WIDTH, LIFT_HEIGHT), 0, 0 },
 				{ false, 0x0a30, 0x0700, Recti(LIFT_ROD_X, EXTRA, 32, LIFT_HEIGHT), 0, 0 },
-				{ false, 0x1000, 0x0180, Recti(0, 92, 34, 32), 0, 0 }
+				{ false, 0x1020, 0x0180, Recti(0, 92, 32, 32), 0, 0 }
 			};
 			const LevelPiece BELT[] =
 			{
@@ -78,7 +78,7 @@ namespace n3ds
 				{ false, 0x1000, 0x0180, Recti(0, VAULT_FLOOR_Y, FULL, 17), 0, 0xff181014 },
 				HATCH_PIECES,
 				{ false, 0x1000, 0x0180, Recti(0, EXTRA, BELT_WIDTH, 17), 0, 0xff181014 },
-				{ false, 0x1000, 0x0180, Recti(0, 90, 96, 32), 0, 0 },
+				{ false, 0x1010, 0x0180, Recti(0, 90, 112, 32), 0, 0 },
 				{ false, 0x1000, 0x0180, Recti(290, 72, 30, 32), 0, 0 }
 			};
 
@@ -88,19 +88,40 @@ namespace n3ds
 				size_t mCount;
 				size_t mOnlyDefended;		// The last ones, they would look odd behind the bank's panel
 				int mHeight;
+				Vec2i mEnds[2];				// The girders only have a left end in the zone. These places get a mirrored one, to the left of here. Without an x: not there
+				Vec2i mLeftEnd;				// To be mirrored
 			};
+			const int END_WIDTH = 16;
+			const int GIRDER_HEIGHT = 32;
 			const Scene SCENES[ringbank::NUM_VAULTS] =
 			{
-				{ FIRST,  sizeof(FIRST) / sizeof(FIRST[0]),	  0, VAULT_HEIGHT },
-				{ SKY,	  sizeof(SKY) / sizeof(SKY[0]),		  1, EXTRA + VAULT_HEIGHT },
-				{ ENGINE, sizeof(ENGINE) / sizeof(ENGINE[0]), 0, EXTRA + LIFT_HEIGHT },
-				{ BELT,	  sizeof(BELT) / sizeof(BELT[0]),	  1, EXTRA + 17 }
+				{ FIRST,  sizeof(FIRST) / sizeof(FIRST[0]),	  0, VAULT_HEIGHT, { Vec2i(0, 0), Vec2i(0, 0) }, Vec2i(0, 0) },
+				{ SKY,	  sizeof(SKY) / sizeof(SKY[0]),		  1, EXTRA + VAULT_HEIGHT, { Vec2i(112, 88), Vec2i(0, 0) }, Vec2i(16, 88) },
+				{ ENGINE, sizeof(ENGINE) / sizeof(ENGINE[0]), 0, EXTRA + LIFT_HEIGHT, { Vec2i(LIFT_WIDTH, EXTRA), Vec2i(32, 92) }, Vec2i(0, EXTRA) },
+				{ BELT,	  sizeof(BELT) / sizeof(BELT[0]),	  1, EXTRA + 17, { Vec2i(112, 90), Vec2i(0, 0) }, Vec2i(290, 72) }
 			};
 
 			bool drawScene(int vault, bool isDefended, Bitmap& bitmap)
 			{
 				const Scene& scene = SCENES[vault];
-				return romsprites::drawLevelPieces(FLYING_BATTERY, 0, scene.mPieces, scene.mCount - (isDefended ? 0 : scene.mOnlyDefended), WIDTH, scene.mHeight, bitmap, 0);
+				if (!romsprites::drawLevelPieces(FLYING_BATTERY, 0, scene.mPieces, scene.mCount - (isDefended ? 0 : scene.mOnlyDefended), WIDTH, scene.mHeight, bitmap, 0))
+					return false;
+				for (const Vec2i& end : scene.mEnds)
+				{
+					for (int y = 0; end.x > 0 && y < GIRDER_HEIGHT; ++y)
+					{
+						// The corner is cut off, and there may be some background: that stays as it is
+						const uint32 around = bitmap.getPixel(scene.mLeftEnd.x, scene.mLeftEnd.y + GIRDER_HEIGHT - 1);
+						for (int x = 0; x < END_WIDTH; ++x)
+						{
+							const uint32 pixel = bitmap.getPixel(scene.mLeftEnd.x + x, scene.mLeftEnd.y + y);
+							const bool inCorner = (x + (GIRDER_HEIGHT - 1 - y) < 5);
+							if (!inCorner || ((pixel >> 24) != 0 && pixel != around))
+								bitmap.setPixel(end.x - 1 - x, end.y + y, pixel);
+						}
+					}
+				}
+				return true;
 			}
 
 			inline uint32 getScenePixel(const Bitmap& bitmap, int vault, int x, int y)

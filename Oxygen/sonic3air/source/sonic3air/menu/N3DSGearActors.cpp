@@ -26,9 +26,9 @@ namespace n3ds
 
 			const Moves MOVES[3] =
 			{
-				{ 0xba, 0x9c, 0x8d, { 7, 8, 1, 2, 3, 4, 5, 6 }, { 0x21, 0x22, 0x23, 0x24 }, { 0x97, 0x98, 0x99, 0x9a }, { 0x87, 0x86, 0x89, 0x8b }, { 0xb2, 0xb1, 0xb2, 0xb3 }, { 0x96, 0x96 } },
-				{ 0xad, 0x99, 0x8a, { 7, 8, 1, 2, 3, 4, 5, 6 }, { 0x21, 0x22, 0x23, 0x24 }, { 0x96, 0x97, 0x98, 0x97 }, { 0x86, 0x87, 0x88, 0x87 }, { 0x9a, 0x9b, 0x9a, 0x9b }, { 0xa0, 0xa0 } },
-				{ 0x56, 0x9c, 0x8d, { 7, 8, 1, 2, 3, 4, 5, 6 }, { 0x21, 0x22, 0x23, 0x24 }, { 0x96, 0x97, 0x98, 0x99 }, { 0x87, 0x86, 0x89, 0x8b }, { 0xb3, 0xb2, 0xb3, 0xb4 }, { 0xc0, 0xcb } }
+				{ 0xba, 0x9c, 0x8d, { 7, 8, 1, 2, 3, 4, 5, 6 }, { 0x21, 0x22, 0x23, 0x24 }, { 0x97, 0x98, 0x99, 0x9a }, { 0x86, 0x87, 0x86, 0x88, 0x86, 0x89, 0x86, 0x8a, 0x86, 0x8b }, { 0xb2, 0xb1, 0xb2, 0xb3 }, { 0x96, 0x96 } },
+				{ 0xad, 0x99, 0x8a, { 7, 8, 1, 2, 3, 4, 5, 6 }, { 0x21, 0x22, 0x23, 0x24 }, { 0x96, 0x97, 0x98, 0x97 }, { 0x86, 0x87, 0x88, 0x86, 0x87, 0x88, 0x86, 0x87, 0x88, 0x87 }, { 0x9a, 0x9b, 0x9a, 0x9b }, { 0xa0, 0xa0 } },
+				{ 0x56, 0x9c, 0x8d, { 7, 8, 1, 2, 3, 4, 5, 6 }, { 0x21, 0x22, 0x23, 0x24 }, { 0x96, 0x97, 0x98, 0x99 }, { 0x86, 0x87, 0x86, 0x88, 0x86, 0x89, 0x86, 0x8a, 0x86, 0x8b }, { 0xb3, 0xb2, 0xb3, 0xb4 }, { 0xc0, 0xcb } }
 			};
 
 			struct Art
@@ -92,7 +92,7 @@ namespace n3ds
 			{
 				add(&moves.mDuck, 1);
 				add(moves.mRoll, 4);
-				add(moves.mCharge, 4);
+				add(moves.mCharge, 10);
 				add(moves.mSpecial, 2);
 			}
 			if (character == Character::TAILS)
@@ -119,6 +119,30 @@ namespace n3ds
 				SpriteFrame& frame = mFrames[mPrepared];
 				if (mExtraCharacter.empty() || !extrachars::drawFrame(mExtraCharacter, frame.mFrame, frame.mBitmap, frame.mOrigin))
 					drawFrame(ARTS[(int)mCharacter], frame);
+				const Bitmap& bitmap = frame.mBitmap;
+				frame.mBottom = 0;
+				for (int k = bitmap.getPixelCount() - 1; k >= 0 && frame.mBottom == 0; --k)
+				{
+					if ((bitmap.getData()[k] >> 24) != 0)
+						frame.mBottom = k / bitmap.getWidth() - frame.mOrigin.y;
+				}
+				bool found = false;
+				for (int row = 0; row < bitmap.getHeight() && !found; ++row)
+				{
+					// Not just the tip of a spike
+					int first = -1;
+					int last = -1;
+					for (int x = 0; x < bitmap.getWidth(); ++x)
+					{
+						if ((bitmap.getPixel(x, row) >> 24) == 0)
+							continue;
+						first = (first < 0) ? x : first;
+						last = x;
+					}
+					found = (first >= 0 && last - first >= 5);
+					if (found)
+						frame.mTop = Vec2i((first + last + 1) / 2, row) - frame.mOrigin;
+				}
 			}
 			else if (mPrepared < mFrames.size() + mTails.size())
 				drawFrame(TAILS_ART, mTails[mPrepared - mFrames.size()]);
@@ -140,6 +164,26 @@ namespace n3ds
 			}
 		}
 
+		int Actor::getBottom(uint8 frame) const
+		{
+			for (const SpriteFrame& other : mFrames)
+			{
+				if (other.mFrame == frame)
+					return other.mBottom;
+			}
+			return 0;
+		}
+
+		Vec2i Actor::getTop(uint8 frame) const
+		{
+			for (const SpriteFrame& other : mFrames)
+			{
+				if (other.mFrame == frame)
+					return other.mTop;
+			}
+			return Vec2i(0, -16);
+		}
+
 		void Actor::drawTails(Canvas& canvas, int x, int y, int tick, bool flying, bool flip) const
 		{
 			if (!mTails.empty())
@@ -154,6 +198,11 @@ namespace n3ds
 
 		void drawSprite(Canvas& canvas, const Bitmap& bitmap, int left, int top, bool flip, int flash, int size, uint32 tint)
 		{
+			if (size == 2 && flash <= 0 && tint == 0)
+			{
+				canvas.drawRows(bitmap, 0, bitmap.getHeight(), left, top, nullptr, flip);
+				return;
+			}
 			const int width = bitmap.getWidth();
 			const auto finish = [&](uint32 pixel)
 			{
@@ -185,6 +234,35 @@ namespace n3ds
 						}
 						if (count >= 2)
 							canvas.blend(left + (flip ? ((width - 1 - x) / 2) : (x / 2)), top + y / 2, finish(0xff000000 | (blue / count << 16) | (green / count << 8) | (red / count)), 255);
+					}
+				}
+				return;
+			}
+			if (size == 4)
+			{
+				// Twice as large, with the edges rounded off: each corner takes the color of its neighbors if these two are the same
+				const int height = bitmap.getHeight();
+				for (int y = 0; y < height; ++y)
+				{
+					const uint32* row = bitmap.getPixelPointer(0, y);
+					const uint32* above = bitmap.getPixelPointer(0, std::max(y - 1, 0));
+					const uint32* below = bitmap.getPixelPointer(0, std::min(y + 1, height - 1));
+					for (int x = 0; x < width; ++x)
+					{
+						const uint32 middle = row[x];
+						const uint32 a = above[x];
+						const uint32 b = below[x];
+						const uint32 l = row[std::max(x - 1, 0)];
+						const uint32 r = row[std::min(x + 1, width - 1)];
+						if ((middle >> 24) == 0 && ((a | b) >> 24) == 0)
+							continue;
+						const bool different = (a != b && l != r);
+						const uint32 corners[4] = { (different && l == a) ? a : middle, (different && r == a) ? a : middle, (different && l == b) ? b : middle, (different && r == b) ? b : middle };
+						for (int k = 0; k < 4; ++k)
+						{
+							if ((corners[k] >> 24) != 0)
+								canvas.blend(left + (flip ? (width * 2 - 1 - x * 2 - (k & 1)) : (x * 2 + (k & 1))), top + y * 2 + (k >> 1), finish(corners[k]), 255);
+						}
 					}
 				}
 				return;

@@ -29,7 +29,7 @@ namespace n3ds
 			uint8 mWalk[8];
 			uint8 mRun[4];
 			uint8 mRoll[4];
-			uint8 mCharge[4];		// The spin dash
+			uint8 mCharge[10];	// The spin dash
 			uint8 mCheer[4];
 			uint8 mSpecial[2];		// Flying or gliding
 		};
@@ -40,6 +40,8 @@ namespace n3ds
 			uint16 mFrame = 0;
 			Bitmap mBitmap;
 			Vec2i mOrigin;
+			Vec2i mTop;				// The top of the head, from there, too
+			int mBottom = 0;		// The lowest row with something in it, from the origin
 		};
 
 		// All frames someone needs. They face to the right, as in the game
@@ -51,6 +53,8 @@ namespace n3ds
 			bool prepare();				// One frame each time. False if they're all there
 			inline Character getCharacter() const  { return mCharacter; }
 			void draw(Canvas& canvas, int x, int y, uint8 frame, bool flip, int size = 2, int flash = 0) const;
+			int getBottom(uint8 frame) const;
+			Vec2i getTop(uint8 frame) const;
 			void drawTails(Canvas& canvas, int x, int y, int tick, bool flying, bool flip) const;		// Behind him. Nothing for the others
 
 		private:

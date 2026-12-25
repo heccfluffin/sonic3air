@@ -74,6 +74,7 @@ namespace n3ds
 			void drawArrow(int centerX, int centerY, bool right, uint32 color);
 			enum class Look { NORMAL, GOLD, SILHOUETTE };
 			void drawBitmap(const Bitmap& bitmap, int x, int y, Look look = Look::NORMAL, uint32 color = 0);		// The color is for the silhouette's edge
+			void drawRows(const Bitmap& bitmap, int firstRow, int rows, int x, int y, const Recti* clip = nullptr, bool flip = false);		// The plain pixels, as fast as possible
 			void drawDigits(int right, int y, const std::string& text, uint32 color, bool ghosts = true);			// Like on an old LED display, 7x11 each; up to there
 
 			inline uint32& access(int x, int y)  { return mPixels[x + y * WIDTH]; }

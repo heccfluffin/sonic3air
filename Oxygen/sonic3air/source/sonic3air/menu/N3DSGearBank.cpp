@@ -118,6 +118,11 @@ namespace n3ds
 			// Some rows of a sprite; "flash" makes it brighter (of 256)
 			void drawRows(Canvas& canvas, const Bitmap& bitmap, int firstRow, int rows, int x0, int y0, int flash = 0)
 			{
+				if (flash <= 0)
+				{
+					canvas.drawRows(bitmap, firstRow, rows, x0, y0);
+					return;
+				}
 				for (int y = 0; y < rows && firstRow + y < bitmap.getHeight(); ++y)
 				{
 					for (int x = 0; x < bitmap.getWidth(); ++x)
@@ -211,6 +216,7 @@ namespace n3ds
 			mHasCapsule = true;
 			mSparks = std::vector<Spark>();
 			mRoom = std::vector<uint32>();
+			mTurned = Bitmap();
 			mMoving = std::vector<uint32>();
 			mShift = 0;
 			mVisitor = Visitor::NONE;
@@ -264,10 +270,14 @@ namespace n3ds
 		{
 			++mTick;
 			const std::string line = chooseLine();
-			if (line != mLine)
+			// A lot happens in a heist, but he always gets to finish, with a moment to read it. After that, it's whatever is the newest
+			mSpokenTicks = (mSpoken < mLine.length()) ? 0 : (mSpokenTicks + 1);
+			const bool waits = (isDefended() && !mLine.empty() && mSpokenTicks < 14);
+			if (line != mLine && !waits)
 			{
 				mLine = line;
 				mSpoken = 0;
+				mSpokenTicks = 0;
 			}
 			mSpoken = std::min(mSpoken + 2, mLine.length());
 			mShaking = std::max(mShaking - 1, 0);
@@ -361,6 +371,7 @@ namespace n3ds
 			// A room on the Flying Battery, put together from pieces of the level in the ROM
 			const int width = Canvas::WIDTH;
 			mRoom.assign(width * ROOM_HEIGHT, rgb(0x100818));
+			mTurned = Bitmap();
 			const uint64 startTicks = svcGetSystemTick();
 			Bitmap bitmap;
 			mMoving.clear();
@@ -541,15 +552,7 @@ namespace n3ds
 		void BankMachine::drawRing(Canvas& canvas, int x0, int y0, int frame, const Recti& clip) const
 		{
 			const Bitmap& ring = mRings[frame & 15];
-			for (int y = 0; y < ring.getHeight(); ++y)
-			{
-				for (int x = 0; x < ring.getWidth(); ++x)
-				{
-					const uint32 pixel = ring.getPixel(x, y);
-					if ((pixel >> 24) != 0 && clip.contains(Vec2i(x0 - 1 + x, y0 - 1 + y)))
-						canvas.blend(x0 - 1 + x, y0 - 1 + y, pixel, 255);
-				}
-			}
+			canvas.drawRows(ring, 0, ring.getHeight(), x0 - 1, y0 - 1, &clip);
 		}
 
 		void BankMachine::drawRoom(Canvas& canvas, const Recti& rect) const
@@ -565,9 +568,25 @@ namespace n3ds
 				uint32* target = &canvas.access(rect.x, y);
 				if (gimmick == Gimmick::WIND)
 				{
+					// Only a few longer stretches of each: the sky first, then what's in front of it
 					const uint32* sky = &mMoving[(size_t)((y - ROOM_Y) * SKY_WIDTH)];
-					for (int x = 0; x < rect.width; ++x)
-						target[x] = ((room[x] >> 24) != 0) ? room[x] : sky[(rect.x + x + mSkyMotion) & (SKY_WIDTH - 1)];
+					const int from = (rect.x + mSkyMotion) & (SKY_WIDTH - 1);
+					const int count = std::min(SKY_WIDTH - from, rect.width);
+					memcpy(target, &sky[from], (size_t)count * 4);
+					if (count < rect.width)
+						memcpy(target + count, sky, (size_t)(rect.width - count) * 4);
+					const uint32* const end = room + rect.width;
+					const uint32* pixel = room;
+					while (pixel < end)
+					{
+						while (pixel < end && (*pixel >> 24) == 0)
+							++pixel;
+						const uint32* first = pixel;
+						while (pixel < end && (*pixel >> 24) != 0)
+							++pixel;
+						if (pixel != first)
+							memcpy(target + (first - room), first, (size_t)(pixel - first) * 4);
+					}
 				}
 				else if (gimmick == Gimmick::BELT && y - ROOM_Y >= VAULT_FLOOR_Y)
 				{
@@ -583,6 +602,7 @@ namespace n3ds
 			if (gimmick == Gimmick::LIFT)
 			{
 				// It hangs on two rods
+				const int rodsX = (LIFT_WIDTH - 32) / 2;
 				for (int y = 0; y < mLiftY + LIFT_HEIGHT; ++y)
 				{
 					const bool rods = (y < mLiftY);
@@ -590,7 +610,7 @@ namespace n3ds
 					for (int x = 0; x < (rods ? 32 : LIFT_WIDTH); ++x)
 					{
 						if ((source[x] >> 24) != 0)
-							canvas.blend(LIFT_X + (rods ? 8 : 0) + x, ROOM_Y + y, source[x], 255);
+							canvas.access(LIFT_X + (rods ? rodsX : 0) + x, ROOM_Y + y) = source[x];
 					}
 				}
 			}
@@ -745,9 +765,17 @@ namespace n3ds
 			if (!mRoom.empty())
 			{
 				const float turn = upset ? ((float)mTick * 0.39269908f) : (std::floor(std::sin((float)mTick * 0.035f) * 16.0f) * 0.19634954f);		// In steps, like a sprite
+				// It mostly stands still, so what was turned last is kept
 				const float cosine = std::cos(turn);
 				const float sine = std::sin(turn);
-				for (int y = -22; y < 22; ++y)
+				const bool isNew = (mTurned.empty() || mTurn != turn);
+				if (isNew)
+				{
+					mTurn = turn;
+					mTurned.create(44, 44);
+					mTurned.clear(0);
+				}
+				for (int y = -22; isNew && y < 22; ++y)
 				{
 					for (int x = -22; x < 22; ++x)
 					{
@@ -757,9 +785,10 @@ namespace n3ds
 							continue;
 						const int sourceX = hatchX + 32 + (int)std::floor(dx * cosine + dy * sine);
 						const int sourceY = HATCH_Y + 32 + (int)std::floor(dy * cosine - dx * sine);
-						canvas.blend(hatchX + 32 + x, ROOM_Y + HATCH_Y + 32 + y, mRoom[sourceX + sourceY * Canvas::WIDTH], 255);
+						mTurned.setPixel(x + 22, y + 22, mRoom[sourceX + sourceY * Canvas::WIDTH]);
 					}
 				}
+				canvas.drawRows(mTurned, 0, 44, hatchX + 10, ROOM_Y + HATCH_Y + 10);
 
 				if (ringbank::get().ownsVault(mVault))		// The heist of the day can be in any
 					canvas.drawLabel(Recti(hatchX, ROOM_Y + 24, 64, 14), "LV " + std::to_string(ringbank::get().getVault(mVault).mLevel), rgb(0xfcfcfc));
