@@ -32,6 +32,12 @@ namespace n3ds
 			SLOW,
 			BOOM,				// Popped badniks take others with them
 			HOLES,				// In the sacks
+			SPARK,				// Zaps who comes close
+			BUBBLE,				// Takes a hit now and then
+			STARS,				// Invincible at the start of each wave
+			SUPER,				// The same after two at once
+			EXTRA_LIFE,			// Some rings are back once the capsule is empty
+			EGGMAN,				// His own monitor, but this time it does something good
 			_NUM
 		};
 		static const int NUM_PERKS = (int)Perk::_NUM;
@@ -57,7 +63,7 @@ namespace n3ds
 
 		struct Robber
 		{
-			// 'r' runner, 'w' walker, 'h' hopper, 'f' flier, 's' spiky, 'B' Egg Robo, 'X' the boss, 'G' the golden one
+			// 'r' runner, 'w' walker, 'h' hopper, 'f' flier, 's' spiky, 't' shoots from a distance, 'B' Egg Robo, 'X' the boss, 'G' the golden one
 			char mKind = 'r';
 			uint8_t mHelmet = 0;		// So many hits more
 			bool mShield = false;		// In front
@@ -94,6 +100,10 @@ namespace n3ds
 
 		// The badniks of the day, see "badniks::getInfo"; for the kinds r, w, h, f, s and B
 		int getBadnik(char kind, uint32_t date);
+
+		// Three different ones out of all zones for a heist, also for the kind t
+		static const int NUM_VARIANTS = 3;
+		void getBadniks(char kind, uint32_t seed, int (&outBadniks)[NUM_VARIANTS]);
 
 		// A raid: three badniks, each leads a wave. Fits into a byte
 		static const char SQUAD_KINDS[6] = { 'r', 'w', 'h', 'f', 's', 'B' };

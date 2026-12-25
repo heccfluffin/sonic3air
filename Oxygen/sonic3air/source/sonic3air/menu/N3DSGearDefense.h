@@ -53,19 +53,20 @@ namespace n3ds
 			inline int getNumWaves() const	{ return (int)mPlan.mWaves.size(); }
 			inline Kind getKind() const		{ return mSetup.mKind; }
 			bool takeRaidResult(int& outStolen);		// Once after each raid, also if the player left
-			static Recti getPerkRect(int index)	{ return Recti(8 + index * 104, 62, 96, 88); }		// Those three to choose from
+			static Recti getPerkRect(int index)	{ return Recti(8 + index * 104, 48, 96, 124); }		// Those three to choose from
 			void choosePerk(int index);
 			inline int getScore() const		{ return mScore; }
 			std::string getHint() const;	// How to play, empty after a while
 
 		private:
-			enum class Role : uint8 { RUNNER, WALKER, HOPPER, FLIER, SPIKY, BOSS, SPECIAL, _NUM };		// The last one is one of the special bosses
-			enum class State : uint8 { COMING, GRABBING, FLEEING, BEATEN, GONE };
+			enum class Role : uint8 { RUNNER, WALKER, HOPPER, FLIER, SPIKY, BOSS, SPECIAL, SHOOTER, _NUM };		// "SPECIAL" is one of the special bosses
+			enum class State : uint8 { COMING, GRABBING, FLEEING, SHOOTING, BEATEN, GONE };
 			enum class Mode : uint8 { NORMAL, BALL, CHARGE, FLYING, GLIDING, HURT };
 
 			struct Thief
 			{
 				Role mRole = Role::RUNNER;
+				int mVariant = 0;			// Which one of them
 				State mState = State::COMING;
 				float mX = 0.0f;			// The middle
 				float mY = 0.0f;
@@ -110,6 +111,16 @@ namespace n3ds
 				Vec2f mPosition;
 				Vec2f mSpeed;
 				int mTicks = 0;
+				bool mLost = false;			// It got shot out of the capsule: gone in a moment, unless someone catches it
+			};
+			struct Shot
+			{
+				Vec2f mPosition;
+				Vec2f mSpeed;
+				int mTicks = 0;
+				int mBadnik = 0;
+				bool mAtVault = false;		// Or at the player
+				bool mKnockedAway = false;
 			};
 			struct Critter
 			{
@@ -177,6 +188,11 @@ namespace n3ds
 			void stepThings();
 			void checkHits();
 			void spawn(const heists::Robber& robber);
+			void shoot(const Thief& thief, bool atVault);
+			void stepShots();
+			bool shieldHolds(float fromX);		// True if it took the hit
+			int getShieldLevel() const;
+			inline bool isStarry() const	{ return mStarTicks > 0; }		// Nothing hurts
 			void hit(Thief& thief, bool byGadget);		// Off with the helmet, or it's popped
 			void pop(Thief& thief, bool byGadget);
 			void spillRings(Thief& thief, int count, float spread, float up);
@@ -188,7 +204,7 @@ namespace n3ds
 			float getRadius() const;
 			void finish();
 			void addNote(float x, float y, const std::string& text, uint32 color);
-			const BadnikPicture& getPicture(const Thief& thief) const  { return mPictures[(int)thief.mRole]; }
+			const BadnikPicture& getPicture(const Thief& thief) const  { return mPictures[(int)thief.mRole][thief.mVariant]; }
 			void drawThief(Canvas& canvas, const Thief& thief) const;
 			void drawLoot(Canvas& canvas, const Thief& thief, const Vec2i& back, const Vec2i& bottom) const;
 			void drawPlayer(Canvas& canvas) const;
@@ -197,6 +213,7 @@ namespace n3ds
 			void drawDarkness(Canvas& canvas, const Recti& room) const;
 			void drawBossBar(Canvas& canvas, const Recti& room) const;
 			void drawChoice(Canvas& canvas, const Recti& room) const;
+			void drawShots(Canvas& canvas) const;
 			void drawFireRing(Canvas& canvas) const;
 			void drawResult(Canvas& canvas, const Recti& room) const;
 
@@ -222,16 +239,22 @@ namespace n3ds
 			uint32 mPerks = 0;				// A bit for each
 			heists::Perk mOffer[3] = { heists::Perk::FIRE, heists::Perk::FIRE, heists::Perk::FIRE };
 			int mChosen = 1;
+			SpriteFrame mMonitors[3];		// With what's on offer
 			int mFireTicks = 0;				// Until it burns again
+			int mSparkTicks = 0;
+			int mStarTicks = 0;				// How long it lasts
+			bool mIsSuper = false;			// The golden kind of it
+			bool mUsedLife = false;
+			bool mSawShooter = false;
 			int mJackpots = 0;
 			int mRaidStolen = -1;			// -1 for nothing to tell
 			int mBossHits = 1;				// All of them at the start
 
 			Actor mActor;
 			Actor mRival;					// If it's one of the heroes who comes for the rings
-			BadnikPicture mPictures[(int)Role::_NUM];
-			Vec2i mHats[(int)Role::_NUM][2];		// Where one would sit, on each frame
-			Vec2i mBacks[(int)Role::_NUM][2];		// The same for the sack
+			BadnikPicture mPictures[(int)Role::_NUM][heists::NUM_VARIANTS];
+			Vec2i mHats[(int)Role::_NUM][heists::NUM_VARIANTS][2];		// Where one would sit, on each frame
+			Vec2i mBacks[(int)Role::_NUM][heists::NUM_VARIANTS][2];		// The same for the sack
 			bool mIsChristmas = false;
 			SpriteFrame mCritters[2][3];
 			int mPreparedCritters = 0;
@@ -252,6 +275,7 @@ namespace n3ds
 			int mShieldTicks = 0;			// Until it's back
 			std::vector<Thief> mThieves;
 			std::vector<LooseRing> mLooseRings;
+			std::vector<Shot> mShots;
 			std::vector<Critter> mFreed;
 			std::vector<Note> mNotes;
 			std::vector<Blast> mBlasts;

@@ -152,13 +152,13 @@ namespace n3ds
 			return true;
 		}
 
-		void Actor::draw(Canvas& canvas, int x, int y, uint8 frame, bool flip, int size, int flash) const
+		void Actor::draw(Canvas& canvas, int x, int y, uint8 frame, bool flip, int size, int flash, uint32 tint) const
 		{
 			for (const SpriteFrame& other : mFrames)
 			{
 				if (other.mFrame == frame)
 				{
-					drawSprite(canvas, other, x, y, flip, flash, size);
+					drawSprite(canvas, other, x, y, flip, flash, size, tint);
 					return;
 				}
 			}
@@ -289,10 +289,10 @@ namespace n3ds
 			}
 		}
 
-		void drawSprite(Canvas& canvas, const SpriteFrame& frame, int x, int y, bool flip, int flash, int size)
+		void drawSprite(Canvas& canvas, const SpriteFrame& frame, int x, int y, bool flip, int flash, int size, uint32 tint)
 		{
 			if (!frame.mBitmap.empty())
-				drawSprite(canvas, frame.mBitmap, x - (flip ? (frame.mBitmap.getWidth() - frame.mOrigin.x) : frame.mOrigin.x) * size / 2, y - frame.mOrigin.y * size / 2, flip, flash, size);
+				drawSprite(canvas, frame.mBitmap, x - (flip ? (frame.mBitmap.getWidth() - frame.mOrigin.x) : frame.mOrigin.x) * size / 2, y - frame.mOrigin.y * size / 2, flip, flash, size, tint);
 		}
 	}
 }

@@ -48,6 +48,7 @@ namespace n3ds
 			const uint8 SFX_RELEASE = 0xb6;
 			const uint8 SFX_SPILL = 0xb9;
 			const uint8 SFX_FIRE = 0x3e;
+			const uint8 SFX_THROW = 0x51;
 
 			void playSound(uint8 sfx)
 			{
@@ -90,6 +91,14 @@ namespace n3ds
 			// The special bosses
 			const int FIRE_TICKS = 360;
 			const int BOSS_VISITS = 3;
+
+			// The ones that shoot
+			const int SHOT_TICKS = 64;				// To the capsule
+			const float SHOT_GRAVITY = 0.12f;
+			const int NUM_SHOTS = 5;				// Then they've had enough
+			const int SPARK_TICKS = 210;
+			const int STAR_TICKS = 600;
+			const int SUPER_TICKS = 480;
 			const int MECHA_WAITS = 46;				// Before he dashes, so everyone can get out of the way
 			const int MECHA_RESTS = 70;				// Afterwards
 			const uint8 RHINOBOT = 1;
@@ -113,8 +122,16 @@ namespace n3ds
 				{ "SPARE",	"Eight rings go",	"back inside",		rgb(0xffc828) },
 				{ "SLOW",	"All robbers",		"get slower",		rgb(0xb080ff) },
 				{ "BOOM",	"Badniks blow",		"up others",		rgb(0xffa020) },
-				{ "HOLES",	"Sacks hold",		"one ring less",	rgb(0xd8b46c) }
+				{ "HOLES",	"Sacks hold",		"one ring less",	rgb(0xd8b46c) },
+				{ "SPARK",	"Zaps robbers",		"close to you",		rgb(0x60c8ff) },
+				{ "BUBBLE",	"Takes a hit, and",	"comes back later",	rgb(0x58a0ff) },
+				{ "STARS",	"Invincible when",	"a wave starts",	rgb(0xfff080) },
+				{ "SUPER",	"Pop two in one",	"jump: go super",	rgb(0xffd000) },
+				{ "1 UP",	"All rings gone?",	"Ten come back",	rgb(0x58e070) },
+				{ "EGGMAN",	"A nice one, just",	"once: score x 2",	rgb(0xff4038) }
 			};
+			// Which of the game's monitors it comes in. For 0, an icon of our own is on the screen
+			const uint8 MONITORS[heists::NUM_PERKS] = { 6, 0, 0, 0, 5, 0, 4, 0, 0, 0, 7, 8, 9, 10, 0, 3 };
 
 			struct TwistText
 			{
@@ -179,7 +196,9 @@ namespace n3ds
 			const HeadPlace HEADS[] =
 			{
 				{ 1, -4, -8 }, { 16, -2, -5 }, { 18, -1, -15 }, { 17, 3, -9 }, { 25, 2, -12 }, { 3, -3, -7 }, { 4, -8, -9 }, { 26, 0, -7 }, { 22, 0, -9 },
-				{ 5, -5, -8 }, { 15, 0, -7 }, { 24, -5, -5 }, { 27, -7, 2 }, { 8, -9, -9 }, { 30, -6, -8 }, { 36, -5, -23 }
+				{ 5, -5, -8 }, { 15, 0, -7 }, { 24, -5, -5 }, { 27, -7, 2 }, { 8, -9, -9 }, { 30, -6, -8 }, { 36, -5, -23 },
+				{ 0, 0, -20 }, { 2, -2, -18 }, { 6, -3, -5 }, { 7, 0, -4 }, { 9, -6, -3 }, { 10, 0, -19 }, { 11, 3, -10 }, { 12, 0, -8 }, { 13, 0, -10 }, { 14, -2, -9 }, { 19, 0, -22 },
+				{ 20, 5, -10 }, { 21, 0, -18 }, { 23, 0, -5 }, { 28, 0, -6 }, { 31, 3, -9 }, { 32, 0, -4 }, { 33, 0, -7 }, { 34, 0, -8 }, { 35, -4, -5 }, { 37, -2, -10 }, { 38, 0, -10 }
 			};
 
 			// What a real robber needs. The rings look out at the top
@@ -281,7 +300,7 @@ namespace n3ds
 
 		float VaultDefense::getTopSpeed() const
 		{
-			return has(heists::Perk::SHOES) ? (TOP_SPEED * 1.3f) : TOP_SPEED;
+			return TOP_SPEED * (has(heists::Perk::SHOES) ? 1.3f : 1.0f) * ((isStarry() && mIsSuper) ? 1.2f : 1.0f);
 		}
 
 		int VaultDefense::getGrabTicks() const
@@ -312,7 +331,14 @@ namespace n3ds
 					return Body { 1.5f, 11, 18, 5000 };
 				return Body { 0.9f, 15, 20, 5000 };
 			}
-			Body body = BODIES[(int)thief.mRole];
+			Body body = (thief.mRole == Role::SHOOTER) ? Body { 0.9f, 14, 13, 150 } : BODIES[(int)thief.mRole];
+			if (thief.mRole != Role::BOSS)
+			{
+				// Some are quite tall, or wide
+				const Bitmap& bitmap = getPicture(thief).mFrames[0];
+				body.mHalfWidth = clamp(bitmap.getWidth() / 2 - 6, body.mHalfWidth, 20);
+				body.mHalfHeight = clamp(bitmap.getHeight() / 2 - 5, body.mHalfHeight, 24);
+			}
 			if (thief.mSize == 1)
 			{
 				body.mSpeed *= 1.25f;
@@ -413,8 +439,6 @@ namespace n3ds
 				const profile::LocalTime local = profile::getLocalTime();
 				mIsChristmas = (local.mMonth == 12 && local.mDay >= 15 && local.mDay <= 27);
 				mDate = (uint32)(local.mYear * 10000 + local.mMonth * 100 + local.mDay);
-				for (int k = 0; k <= (int)Role::BOSS; ++k)
-					mPictures[k].set(heists::getBadnik(heists::SQUAD_KINDS[k], mDate));		// The same ones all day
 				mActor.set((characters == 2) ? Character::TAILS : (characters == 3 || characters == 4) ? Character::KNUCKLES : Character::SONIC, true, (characters >= 2 && characters <= 4) ? std::string() : extrachars::getLastKey());
 				mPreparedCritters = 0;
 				mRandom = mDate ^ (uint32)(svcGetSystemTick() >> 8);
@@ -440,7 +464,23 @@ namespace n3ds
 			mHeist = mPlan.mHeist;
 			mSpawns = heists::Random(mPlan.mSeed + 1);
 			mLastSides = 0;
-			mPictures[(int)Role::SPECIAL].set((mPlan.mBoss == heists::Boss::RHINOBOT) ? RHINOBOT : (mPlan.mBoss == heists::Boss::MECHA_SONIC) ? MECHA_SONIC : -1);
+			{
+				// Someone else each time, from all zones. A raid brings those that were sent
+				static const char KINDS[(int)Role::_NUM + 1] = "rwhfsBXt";
+				for (int k = 0; k < (int)Role::_NUM; ++k)
+				{
+					int badniks[heists::NUM_VARIANTS];
+					heists::getBadniks(KINDS[k], mPlan.mSeed, badniks);
+					for (int variant = 0; variant < heists::NUM_VARIANTS; ++variant)
+					{
+						if (k == (int)Role::BOSS || k == (int)Role::SPECIAL)
+							mPictures[k][variant].set((k == (int)Role::BOSS && variant == 0) ? badniks[0] : -1);
+						else
+							mPictures[k][variant].set((mSetup.mKind == Kind::RAID && k < (int)Role::BOSS) ? heists::getBadnik(KINDS[k], mDate) : badniks[variant]);
+					}
+				}
+			}
+			mPictures[(int)Role::SPECIAL][0].set((mPlan.mBoss == heists::Boss::RHINOBOT) ? RHINOBOT : (mPlan.mBoss == heists::Boss::MECHA_SONIC) ? MECHA_SONIC : -1);
 			if (isHero())
 				mRival.set((mActor.getCharacter() == Character::KNUCKLES) ? Character::SONIC : Character::KNUCKLES, true);
 			else
@@ -459,6 +499,7 @@ namespace n3ds
 			mPlayer.mY = FLOOR - 19.0f;
 			mThieves.clear();
 			mLooseRings.clear();
+			mShots.clear();
 			mFreed.clear();
 			mNotes.clear();
 			mBlasts.clear();
@@ -475,6 +516,10 @@ namespace n3ds
 			mShieldTicks = 0;
 			mPerks = 0;
 			mFireTicks = 0;
+			mSparkTicks = SPARK_TICKS;
+			mStarTicks = 0;
+			mUsedLife = false;
+			mSawShooter = false;
 			mJackpots = 0;
 			mBossHits = 1;
 			mGimmickTicks = 0;
@@ -515,13 +560,17 @@ namespace n3ds
 			mGameHeld = false;
 			mActor.release();
 			mRival.release();
-			for (BadnikPicture& picture : mPictures)
-				picture.set(-1);
+			for (auto& pictures : mPictures)
+				for (BadnikPicture& picture : pictures)
+					picture.set(-1);
+			for (SpriteFrame& monitor : mMonitors)
+				monitor.mBitmap = Bitmap();
 			for (auto& frames : mCritters)
 				for (SpriteFrame& frame : frames)
 					frame.mBitmap = Bitmap();
 			mThieves = std::vector<Thief>();
 			mLooseRings = std::vector<LooseRing>();
+			mShots = std::vector<Shot>();
 			mFreed = std::vector<Critter>();
 			mNotes = std::vector<Note>();
 			mBlasts = std::vector<Blast>();
@@ -532,23 +581,26 @@ namespace n3ds
 			// One thing each time. The player first, who is there already
 			if (mActor.prepare() || mRival.prepare())
 				return true;
-			for (int k = 0; k < (int)Role::_NUM; ++k)
+			for (int index = 0; index < (int)Role::_NUM * heists::NUM_VARIANTS; ++index)
 			{
-				if (!mPictures[k].prepare())
+				const int k = index / heists::NUM_VARIANTS;
+				const int variant = index % heists::NUM_VARIANTS;
+				BadnikPicture& picture = mPictures[k][variant];
+				if (!picture.prepare())
 					continue;
-				const int frame = mPictures[k].mPrepared - 1;
+				const int frame = picture.mPrepared - 1;
 				if (frame >= 0 && frame < 2)
 				{
-					const Bitmap& bitmap = mPictures[k].mFrames[frame];
-					Vec2i& hat = mHats[k][frame];
+					const Bitmap& bitmap = picture.mFrames[frame];
+					Vec2i& hat = mHats[k][variant][frame];
 					hat = Vec2i(bitmap.getWidth() / 2, 0);
 					for (const HeadPlace& place : HEADS)
 					{
-						if (place.mBadnik == mPictures[k].mIndex)
-							hat = mPictures[k].mOrigins[frame] + Vec2i(place.mX, place.mY);
+						if (place.mBadnik == picture.mIndex)
+							hat = picture.mOrigins[frame] + Vec2i(place.mX, place.mY);
 					}
 					// The sack sits a bit further back, on whatever is there
-					Vec2i& back = mBacks[k][frame];
+					Vec2i& back = mBacks[k][variant][frame];
 					back = Vec2i(bitmap.getWidth() * 7 / 10, bitmap.getHeight() / 2);
 					for (int y = bitmap.getHeight() / 2; y >= 0; --y)
 					{
@@ -686,6 +738,9 @@ namespace n3ds
 					stepThief(thief);
 			}
 			checkHits();
+			stepShots();
+			if (mPhase == Phase::PLAYING && mStarTicks > 0)
+				--mStarTicks;
 			if (has(heists::Perk::FIRE) && mFireTicks > 0 && mPhase == Phase::PLAYING && --mFireTicks == 0)
 				playSound(SFX_FIRE);
 			if (has(heists::Perk::MAGNET) && mTick % 16 == 0)
@@ -1014,7 +1069,27 @@ namespace n3ds
 			if (has(heists::Perk::BIRD))
 				stepBird(mBirds[1], 2);
 
-			if (mGadgets[(int)Gadget::SHIELD] > 0 && mShieldTicks > 0 && playing && --mShieldTicks == 0)
+			if (has(heists::Perk::SPARK) && playing)
+			{
+				mSparkTicks = std::max(mSparkTicks - 1, 0);
+				if (mSparkTicks == 0)
+				{
+					for (Thief& thief : mThieves)
+					{
+						if (thief.mState >= State::BEATEN || thief.mFlash > 0 || std::fabs(thief.mX - mPlayer.mX) > 74.0f || std::fabs(thief.mY - mPlayer.mY) > 74.0f || thief.mX < 6.0f || thief.mX > 314.0f)
+							continue;
+						mSparkTicks = SPARK_TICKS;
+						mZapTicks = 14;
+						mZapFrom = Vec2f(mPlayer.mX, mPlayer.mY);
+						mZapTo = Vec2f(thief.mX, thief.mY);
+						playSound(SFX_ZAP);
+						hit(thief, true);
+						break;
+					}
+				}
+			}
+
+			if (getShieldLevel() > 0 && mShieldTicks > 0 && playing && --mShieldTicks == 0)
 				playSound(SFX_BUBBLE);
 		}
 
@@ -1077,6 +1152,7 @@ namespace n3ds
 				case 'h':  thief.mRole = Role::HOPPER;  break;
 				case 'f':  thief.mRole = Role::FLIER;  break;
 				case 's':  thief.mRole = Role::SPIKY;  break;
+				case 't':  thief.mRole = Role::SHOOTER;  break;
 				case 'B':  thief.mRole = Role::BOSS;  break;
 				case 'X':  thief.mRole = Role::SPECIAL;  break;
 				case 'G':  thief.mGolden = true;  break;
@@ -1094,6 +1170,9 @@ namespace n3ds
 			thief.mGoal = CAPSULE_X + (float)(thief.mSide * (22 + mSpawns.next(10)));
 			const int height = mSpawns.next(30);
 			const bool highWay = (mSpawns.next(5) < 2);
+			const int variant = mSpawns.next(heists::NUM_VARIANTS);
+			if (thief.mRole != Role::BOSS && thief.mRole != Role::SPECIAL)
+				thief.mVariant = variant;
 			thief.mHits = 1 + robber.mHelmet;
 			thief.mShield = robber.mShield;
 			if (thief.mRole == Role::BOSS)
@@ -1133,6 +1212,14 @@ namespace n3ds
 					if (leadsHere && highWay && thief.mSize < 4)
 						ground = 26.0f + (float)platform.mY;
 				}
+				if (thief.mRole == Role::SHOOTER)
+				{
+					// They stay at the edge, next to each other
+					int others = 0;
+					for (const Thief& other : mThieves)
+						others += (other.mRole == Role::SHOOTER && other.mSide == thief.mSide) ? 1 : 0;
+					thief.mGoal = (thief.mSide < 0) ? (float)(24 + others * 26) : (float)(296 - others * 26);
+				}
 				thief.mY = ground - getHalf(thief);
 			}
 			mThieves.push_back(thief);
@@ -1152,6 +1239,11 @@ namespace n3ds
 			{
 				mBank->say("A GOLDEN one! That's worth a fortune! GET IT!");
 				playSound(SFX_RING);
+			}
+			else if (thief.mRole == Role::SHOOTER && !mSawShooter)
+			{
+				mSawShooter = true;
+				mBank->say("That one won't come closer. It SHOOTS! Get it!");
 			}
 			else if (thief.mShield && random(3) == 0)
 			{
@@ -1289,6 +1381,15 @@ namespace n3ds
 						const float goalY = (thief.mRole == Role::BOSS || special) ? 98.0f : 80.0f;
 						thief.mY += clamp(goalY - thief.mY, -0.4f, 0.4f) + std::sin((float)thief.mTicks * 0.09f) * 0.75f;
 					}
+					if (thief.mRole == Role::SHOOTER)
+					{
+						if (std::fabs(distance) < 1.0f)
+						{
+							thief.mState = State::SHOOTING;
+							thief.mTicks = 0;
+						}
+						break;
+					}
 					if (std::fabs(distance) < 1.0f && (flies || thief.mOnFloor))
 					{
 						thief.mState = State::GRABBING;
@@ -1316,6 +1417,25 @@ namespace n3ds
 						if (loot > 0)
 							playSound(SFX_SPILL);
 						mBank->upset(10);
+					}
+					break;
+				}
+
+				case State::SHOOTING:
+				{
+					// At the capsule, then at the player, and so on
+					const int pause = std::max(150 - mHeist * 2, 90);
+					const int shot = thief.mTicks / pause;
+					const bool atVault = (shot % 2 == 0);
+					thief.mX += clamp(thief.mGoal - thief.mX, -0.6f, 0.6f);
+					thief.mToRight = ((atVault ? CAPSULE_X : mPlayer.mX) > thief.mX);
+					if (thief.mTicks % pause == pause - 1 && mPhase == Phase::PLAYING)
+						shoot(thief, atVault);
+					if (shot >= NUM_SHOTS)
+					{
+						thief.mState = State::FLEEING;
+						thief.mTicks = 0;
+						thief.mToRight = (thief.mSide > 0);
 					}
 					break;
 				}
@@ -1423,7 +1543,7 @@ namespace n3ds
 				const bool attacks = (player.mMode == Mode::BALL || player.mMode == Mode::CHARGE || player.mMode == Mode::GLIDING || (player.mMode == Mode::FLYING && dy < -8.0f));		// His tails are above him
 				const bool dashes = (special && mPlan.mBoss == heists::Boss::MECHA_SONIC && thief.mState == State::COMING && thief.mMove < 6 && thief.mMove % 3 == 2 && thief.mMoveTicks == 0);
 				const bool horn = (special && mPlan.mBoss == heists::Boss::RHINOBOT && !fromAbove && (dx < 0.0f) == thief.mToRight && thief.mState != State::GRABBING);
-				if (!attacks || (thief.mRole == Role::SPIKY && fromAbove && player.mSpeedY > 0.0f && !mega) || dashes || (horn && player.mMode != Mode::CHARGE))
+				if (!isStarry() && (!attacks || (thief.mRole == Role::SPIKY && fromAbove && player.mSpeedY > 0.0f && !mega) || dashes || (horn && player.mMode != Mode::CHARGE)))
 				{
 					if (player.mSafe > 0)
 						continue;
@@ -1436,23 +1556,14 @@ namespace n3ds
 						hit(thief, true);
 						return;
 					}
-					if (mGadgets[(int)ringbank::Gadget::SHIELD] > 0 && mShieldTicks == 0)
-					{
-						// The bubble takes it
-						mShieldTicks = 1980 - mGadgets[(int)ringbank::Gadget::SHIELD] * 240;
-						player.mSafe = 60;
-						player.mSpeedX = (player.mX < thief.mX) ? -2.0f : 2.0f;
-						playSound(SFX_BOUNCE);
-						addNote(player.mX, player.mY - 24.0f, "PLOP!", rgb(0x90d8ff));
-						return;
-					}
-					hurt(thief.mX);
+					if (!shieldHolds(thief.mX))
+						hurt(thief.mX);
 					return;
 				}
 
 				if (thief.mShield && !fromAbove && (dx < 0.0f) == thief.mToRight && thief.mState != State::GRABBING)
 				{
-					if (mega || (player.mOnGround && std::fabs(player.mSpeedX) >= 5.2f))
+					if (mega || isStarry() || (player.mOnGround && std::fabs(player.mSpeedX) >= 5.2f))
 					{
 						thief.mShield = false;			// Nothing holds that
 						addNote(thief.mX, thief.mY - 22.0f, "CRASH!", rgb(0xffe060));
@@ -1498,6 +1609,123 @@ namespace n3ds
 				}
 				hit(thief, false);
 			}
+		}
+
+		int VaultDefense::getShieldLevel() const
+		{
+			return mGadgets[(int)ringbank::Gadget::SHIELD] + (has(heists::Perk::BUBBLE) ? 3 : 0);
+		}
+
+		bool VaultDefense::shieldHolds(float fromX)
+		{
+			if (getShieldLevel() == 0 || mShieldTicks > 0)
+				return false;
+			mShieldTicks = std::max(1980 - getShieldLevel() * 240, 420);
+			mPlayer.mSafe = 60;
+			mPlayer.mSpeedX = (mPlayer.mX < fromX) ? -2.0f : 2.0f;
+			playSound(SFX_BOUNCE);
+			addNote(mPlayer.mX, mPlayer.mY - 24.0f, "PLOP!", rgb(0x90d8ff));
+			return true;
+		}
+
+		void VaultDefense::shoot(const Thief& thief, bool atVault)
+		{
+			Shot shot;
+			shot.mBadnik = getPicture(thief).mIndex;
+			shot.mAtVault = atVault;
+			shot.mPosition = Vec2f(thief.mX + (thief.mToRight ? 10.0f : -10.0f), thief.mY - 6.0f);
+			if (atVault)
+			{
+				// In a nice arc, right to the glass
+				const Vec2f way = Vec2f(CAPSULE_X, 100.0f) - shot.mPosition;
+				shot.mSpeed = Vec2f(way.x / (float)SHOT_TICKS, way.y / (float)SHOT_TICKS - SHOT_GRAVITY * (float)SHOT_TICKS * 0.5f);
+			}
+			else
+			{
+				const Vec2f way = Vec2f(mPlayer.mX, mPlayer.mY) - shot.mPosition;
+				const float distance = std::max(std::sqrt(way.x * way.x + way.y * way.y), 1.0f);
+				shot.mSpeed = way * (std::min(1.9f + 0.03f * (float)mHeist, 2.8f) / distance);
+			}
+			mShots.push_back(shot);
+			playSound(SFX_THROW);
+		}
+
+		void VaultDefense::stepShots()
+		{
+			if (mPhase != Phase::PLAYING)
+			{
+				mShots.clear();
+				return;
+			}
+			const bool attacks = (mPlayer.mMode == Mode::BALL || mPlayer.mMode == Mode::CHARGE || mPlayer.mMode == Mode::GLIDING || isStarry());
+			const float reach = (attacks && has(heists::Perk::MEGA)) ? 28.0f : 17.0f;
+			for (Shot& shot : mShots)
+			{
+				++shot.mTicks;
+				if (shot.mAtVault || shot.mKnockedAway)
+					shot.mSpeed.y += SHOT_GRAVITY;
+				shot.mPosition += shot.mSpeed;
+				const Vec2f& position = shot.mPosition;
+				if (shot.mKnockedAway)
+				{
+					// Back to where it came from
+					for (Thief& thief : mThieves)
+					{
+						const Body body = getBody(thief);
+						if (thief.mState < State::BEATEN && thief.mFlash == 0 && std::fabs(thief.mX - position.x) < (float)body.mHalfWidth + 6.0f && std::fabs(thief.mY - position.y) < (float)body.mHalfHeight + 6.0f)
+						{
+							addNote(thief.mX, thief.mY - 30.0f, "RETURNED!", rgb(0xffe060));
+							hit(thief, true);
+							shot.mTicks = 10000;
+							break;
+						}
+					}
+				}
+				else if (std::fabs(position.x - mPlayer.mX) < reach && std::fabs(position.y - mPlayer.mY) < reach + ((getRadius() > 15.0f && !mPlayer.mDucking) ? 6.0f : 0.0f) && mPlayer.mMode != Mode::HURT)
+				{
+					if (attacks)
+					{
+						const float away = (shot.mSpeed.x > 0.0f) ? -1.0f : 1.0f;
+						shot.mSpeed = Vec2f(away * 4.6f, -2.0f);
+						shot.mKnockedAway = true;
+						mScore += 50;
+						addNote(position.x, position.y - 12.0f, "50", WHITE);
+						playSound(SFX_BOUNCE);
+					}
+					else if (mPlayer.mSafe == 0)
+					{
+						if (!shieldHolds(position.x))
+							hurt(position.x);
+						shot.mTicks = 10000;
+					}
+				}
+				else if (shot.mAtVault && std::fabs(position.x - CAPSULE_X) < 16.0f && position.y > 60.0f)
+				{
+					// A ring falls out. Whoever is quick can still catch it
+					shot.mTicks = 10000;
+					Blast blast;
+					blast.mX = position.x;
+					blast.mY = position.y;
+					mBlasts.push_back(blast);
+					mBank->shake(8);
+					mBank->upset(6);
+					playSound(SFX_BOSS_HIT);
+					if (mRings > 0)
+					{
+						--mRings;
+						LooseRing ring;
+						ring.mPosition = position;
+						ring.mSpeed = Vec2f((shot.mSpeed.x > 0.0f) ? -1.6f : 1.6f, -2.6f);
+						ring.mLost = true;
+						mLooseRings.push_back(ring);
+						if (random(4) == 0)
+							mBank->say("My beautiful glass! Catch that ring!");
+					}
+				}
+				if (position.x < -20.0f || position.x > 340.0f || position.y > FLOOR - 2.0f)
+					shot.mTicks = 10000;
+			}
+			mShots.erase(std::remove_if(mShots.begin(), mShots.end(), [](const Shot& shot) { return shot.mTicks >= 1000; }), mShots.end());
 		}
 
 		void VaultDefense::hit(Thief& thief, bool byGadget)
@@ -1549,7 +1777,7 @@ namespace n3ds
 			if (!byGadget)
 				++mPlayer.mCombo;
 			static const int COMBOS[4] = { 1, 2, 5, 10 };
-			const int points = getBody(thief).mPoints * (byGadget ? 1 : std::min(COMBOS[clamp(mPlayer.mCombo, 1, 4) - 1], (thief.mRole == Role::SPECIAL) ? 2 : 10)) / (byGadget ? 2 : 1);		// The player gets more for it
+			const int points = getBody(thief).mPoints * (has(heists::Perk::EGGMAN) ? 2 : 1) * (byGadget ? 1 : std::min(COMBOS[clamp(mPlayer.mCombo, 1, 4) - 1], (thief.mRole == Role::SPECIAL) ? 2 : 10)) / (byGadget ? 2 : 1);		// The player gets more for it
 			mScore += points;
 			addNote(thief.mX, thief.mY - 6.0f, thief.mGolden ? std::string("JACKPOT!") : std::to_string(points), (thief.mGolden || (!byGadget && mPlayer.mCombo > 1)) ? rgb(0xffe060) : WHITE);
 			playSound(hero ? SFX_BOSS_HIT : SFX_POP);
@@ -1597,6 +1825,15 @@ namespace n3ds
 				mBank->say((mPlayer.mCombo >= 3) ? "Three at once?! So THAT'S how you always do it!" : LINES[random(8)]);
 			}
 
+			if (!byGadget && mPlayer.mCombo >= 2 && has(heists::Perk::SUPER) && mStarTicks < 60)
+			{
+				mStarTicks = SUPER_TICKS;
+				mIsSuper = true;
+				addNote(mPlayer.mX, mPlayer.mY - 28.0f, "SUPER!", rgb(0xffe060));
+				playSound(SFX_RELEASE);
+				mBank->say("You turned GOLD?! In MY vault?! How much are you worth?");
+			}
+
 			if (has(heists::Perk::BOOM) && !hero)
 			{
 				Blast blast;
@@ -1628,8 +1865,13 @@ namespace n3ds
 			++mWave;
 			mSpawned = 0;
 			mSpawnIn = BANNER_TICKS;
+			if (has(heists::Perk::STARS))
+			{
+				mStarTicks = STAR_TICKS;
+				mIsSuper = false;
+			}
 			gearsounds::play(gearsounds::Sound::COUNT);
-			mBank->say((mWave == 1) ? "They can FLY?! Oh, right. I gave them wings." : (mWave + 1 == getNumWaves()) ? "The last ones! Hold on! I'd help, but... no." : (random(3) == 0) ? "You know what they say: the more, the merrier!" : "Still more of them? How many did I BUILD?!");
+			mBank->say((perk == heists::Perk::EGGMAN) ? "You took MINE?! Nobody ever takes mine! I'm so happy!" : (mWave == 1) ? "They can FLY?! Oh, right. I gave them wings." : (mWave + 1 == getNumWaves()) ? "The last ones! Hold on! I'd help, but... no." : (random(3) == 0) ? "You know what they say: the more, the merrier!" : "Still more of them? How many did I BUILD?!");
 		}
 
 		void VaultDefense::applyPerk(heists::Perk perk)
@@ -1669,6 +1911,15 @@ namespace n3ds
 			const bool carriesNone = std::none_of(mThieves.begin(), mThieves.end(), [](const Thief& thief) { return thief.mLoot > 0; });
 			if (mRings == 0 && mLooseRings.empty() && carriesNone)
 			{
+				if (has(heists::Perk::EXTRA_LIFE) && !mUsedLife)
+				{
+					mUsedLife = true;
+					mRings = 10;
+					addNote(CAPSULE_X, CAPSULE_TOP + 20.0f, "1 UP!", rgb(0x70f088));
+					gearsounds::play(gearsounds::Sound::GIFT);
+					mBank->say("A second chance! I always keep ten rings in my sock.");
+					return;
+				}
 				finish();
 				return;
 			}
@@ -1681,6 +1932,11 @@ namespace n3ds
 				}
 				// A moment to breathe, and to choose
 				heists::makeOffer(mPlan.mSeed, mWave, mPerks, mRings < ringbank::HEIST_RINGS, mOffer);
+				for (int k = 0; k < 3; ++k)
+				{
+					if (!drawMonitor(MONITORS[(int)mOffer[k]], mMonitors[k]))
+						mMonitors[k].mBitmap = Bitmap();
+				}
 				mPhase = Phase::CHOICE;
 				mPhaseTicks = 0;
 				mChosen = 1;
@@ -1730,6 +1986,27 @@ namespace n3ds
 			{
 				if (++ring.mTicks <= 0)
 					continue;
+				if (ring.mLost)
+				{
+					ring.mSpeed.y += 0.14f;
+					ring.mPosition += ring.mSpeed;
+					if (ring.mPosition.y > FLOOR - 8.0f)
+					{
+						ring.mPosition.y = FLOOR - 8.0f;
+						ring.mSpeed.y *= -0.8f;
+					}
+					if (ring.mTicks > 14 && mPlayer.mMode != Mode::HURT && std::fabs(ring.mPosition.x - mPlayer.mX) < 18.0f && std::fabs(ring.mPosition.y - mPlayer.mY) < 24.0f)
+					{
+						ring.mLost = false;			// Caught! It goes back
+						ring.mTicks = 24;
+					}
+					else if (ring.mTicks > 170 || ring.mPosition.x < -10.0f || ring.mPosition.x > 330.0f)
+					{
+						ring.mTicks = 10000;
+						addNote(clamp(ring.mPosition.x, 16.0f, 304.0f), ring.mPosition.y - 8.0f, "-1", rgb(0xff6050));
+					}
+					continue;
+				}
 				if (ring.mTicks < 24)
 				{
 					ring.mSpeed.y += 0.2f;
@@ -1841,9 +2118,10 @@ namespace n3ds
 			}
 			for (const Thief& thief : mThieves)
 				drawThief(canvas, thief);
+			drawShots(canvas);
 			drawFireRing(canvas);
 			drawPlayer(canvas);
-			if (mGadgets[(int)ringbank::Gadget::SHIELD] > 0 && mShieldTicks == 0 && mPlayer.mMode != Mode::HURT)
+			if (getShieldLevel() > 0 && mShieldTicks == 0 && mPlayer.mMode != Mode::HURT)
 			{
 				const float radius = 23.0f + std::sin((float)mTick * 0.1f);
 				for (int y = -25; y <= 25; ++y)
@@ -1866,18 +2144,18 @@ namespace n3ds
 				canvas.drawIcon(Icon::GADGET_ZAPPER, (int)ZAPPER.x - 8, y - 8);
 				if (mZapperTicks < 60 && ((mTick / 5) & 1) == 0)
 					canvas.drawDisc(ZAPPER.x + 0.5f, (float)y + 7.0f, 2.5f, rgb(0xb4fcfc));
-				if (mZapTicks > 0)
+			}
+			if (mZapTicks > 0)
+			{
+				Vec2f from = mZapFrom;
+				for (int k = 1; k <= 6; ++k)
 				{
-					Vec2f from = mZapFrom;
-					for (int k = 1; k <= 6; ++k)
-					{
-						Vec2f to = mZapFrom + (mZapTo - mZapFrom) * ((float)k / 6.0f);
-						if (k < 6)
-							to += Vec2f((float)((mTick * 7 + k * 5) % 11 - 5), (float)((mTick * 5 + k * 7) % 9 - 4));
-						canvas.drawLine(from, to, 2.0f, rgb(0x2490fc), 170);
-						canvas.drawLine(from, to, 0.8f, rgb(0xd8fcfc));
-						from = to;
-					}
+					Vec2f to = mZapFrom + (mZapTo - mZapFrom) * ((float)k / 6.0f);
+					if (k < 6)
+						to += Vec2f((float)((mTick * 7 + k * 5) % 11 - 5), (float)((mTick * 5 + k * 7) % 9 - 4));
+					canvas.drawLine(from, to, 2.0f, rgb(0x2490fc), 170);
+					canvas.drawLine(from, to, 0.8f, rgb(0xd8fcfc));
+					from = to;
 				}
 			}
 			for (int k = 0; k < 2; ++k)
@@ -1900,7 +2178,7 @@ namespace n3ds
 			const Recti everywhere(0, room.y + 1, Canvas::WIDTH, room.height - 1);
 			for (const LooseRing& ring : mLooseRings)
 			{
-				if (ring.mTicks > 0)
+				if (ring.mTicks > 0 && !(ring.mLost && ring.mTicks > 110 && (ring.mTicks & 4) != 0))
 					mBank->drawRing(canvas, roundToInt(ring.mPosition.x) - 8, roundToInt(ring.mPosition.y) - 8, (mTick / 3) & 7, everywhere);
 			}
 			for (const Blast& blast : mBlasts)
@@ -1951,7 +2229,9 @@ namespace n3ds
 
 		void VaultDefense::drawThief(Canvas& canvas, const Thief& thief) const
 		{
-			const int flash = (thief.mFlash > 0 && (thief.mFlash / 3) % 2 == 0) ? 180 : 0;
+			const int pause = std::max(150 - mHeist * 2, 90);
+			const bool aims = (thief.mState == State::SHOOTING && thief.mTicks % pause > pause - 30);
+			const int flash = (thief.mFlash > 0 && (thief.mFlash / 3) % 2 == 0) ? 180 : (aims && (mTick / 4) % 2 == 0) ? 110 : 0;
 			if (thief.mState == State::COMING && (thief.mX < 6.0f || thief.mX > 314.0f) && ((mTick / 6) & 1) == 0)
 				canvas.drawLabel(Recti((thief.mX < 160.0f) ? 4 : 308, clamp(roundToInt(thief.mY) - 6, 50, 150), 8, 12), "!", (thief.mRole == Role::SPECIAL || thief.mGolden) ? rgb(0xffe060) : rgb(0xff6050));
 
@@ -1996,7 +2276,7 @@ namespace n3ds
 			const int index = (&bitmap == &first) ? 0 : 1;
 			if (thief.mLoot > 0 || thief.mGolden || (thief.mState == State::GRABBING && mRings > 0))
 			{
-				const Vec2i back = mBacks[(int)thief.mRole][index] + offset;
+				const Vec2i back = mBacks[(int)thief.mRole][thief.mVariant][index] + offset;
 				const int backX = x + scaled(flip ? (first.getWidth() - 1 - back.x) : back.x);
 				drawLoot(canvas, thief, Vec2i(backX, y + scaled(back.y)), Vec2i((x + scaled(first.getWidth()) / 2 + backX) / 2, y + scaled(first.getHeight()) - 5));
 			}
@@ -2036,7 +2316,7 @@ namespace n3ds
 			}
 			drawSprite(canvas, bitmap, left, top, flip, (warns && (mTick / 3) % 2 == 0) ? 150 : flash, thief.mSize, thief.mGolden ? rgb(0xe89810) : 0);
 
-			const Vec2i head = mHats[(int)thief.mRole][index] + offset;
+			const Vec2i head = mHats[(int)thief.mRole][thief.mVariant][index] + offset;
 			const int headX = x + scaled(flip ? (first.getWidth() - 1 - head.x) : head.x);
 			const int headY = y + scaled(head.y);
 			if (thief.mHits > 1 && thief.mRole != Role::BOSS && thief.mRole != Role::SPECIAL)
@@ -2095,6 +2375,39 @@ namespace n3ds
 					const bool lit = (k < thief.mHits);
 					canvas.fill(Recti(rect.x + 2 + k * 9, rect.y + 2, 8, 4), lit ? ((thief.mFlash > 0 && (mTick & 4) != 0) ? WHITE : rgb(0xff5030)) : rgb(0x401810));
 				}
+			}
+		}
+
+		void VaultDefense::drawShots(Canvas& canvas) const
+		{
+			for (const Shot& shot : mShots)
+			{
+				const float x = shot.mPosition.x;
+				const float y = shot.mPosition.y;
+				struct Style { uint32 mEdge, mColor, mLight; float mSize; };
+				const Style style = (shot.mBadnik == 0) ? Style { rgb(0x902000), rgb(0xfc9000), rgb(0xfcfc90), 4.0f } :		// Bloominator's seeds
+									(shot.mBadnik == 2) ? Style { rgb(0x381800), rgb(0x906024), rgb(0xd8a860), 4.5f } :		// Coconuts
+									(shot.mBadnik == 13) ? Style { rgb(0x9048a0), rgb(0xf0b0e8), rgb(0xffffff), 4.0f } :		// Pearls
+									(shot.mBadnik == 35) ? Style { rgb(0xc878d0), rgb(0xf8d8fc), rgb(0xffffff), 6.0f } :		// Gas
+									(shot.mBadnik == 10) ? Style { rgb(0x303048), rgb(0xa8a8c8), rgb(0xffffff), 3.5f } :		// Spikes
+														   Style { rgb(0x0048b0), rgb(0x40b8fc), rgb(0xe8fcfc), 4.0f };
+				if (shot.mBadnik == 35)
+				{
+					for (int k = 3; k > 0; --k)
+						canvas.drawDisc(x - shot.mSpeed.x * (float)k * 3.0f, y - shot.mSpeed.y * (float)k * 3.0f, 5.5f - (float)k, style.mColor, 150 - k * 30);
+				}
+				if (shot.mBadnik == 10)
+				{
+					// Points where it flies
+					const float length = std::max(std::sqrt(shot.mSpeed.x * shot.mSpeed.x + shot.mSpeed.y * shot.mSpeed.y), 0.1f);
+					const Vec2f way = shot.mSpeed * (8.0f / length);
+					canvas.drawLine(shot.mPosition - way, shot.mPosition + way, 2.6f, style.mEdge);
+					canvas.drawLine(shot.mPosition - way, shot.mPosition + way * 0.8f, 1.4f, style.mColor);
+					continue;
+				}
+				canvas.drawDisc(x, y, style.mSize + 1.0f, style.mEdge);
+				canvas.drawDisc(x, y, style.mSize, style.mColor);
+				canvas.drawDisc(x - style.mSize * 0.35f, y - style.mSize * 0.35f, style.mSize * 0.4f, style.mLight);
 			}
 		}
 
@@ -2168,7 +2481,7 @@ namespace n3ds
 				for (int x = 0; x < Canvas::WIDTH; ++x)
 					pixels[x] = 0xff000000 | ((pixels[x] >> 2) & 0x3f3f3f);
 			}
-			canvas.drawLabel(Recti(0, room.y + 12, Canvas::WIDTH, 14), "TAKE ONE!", rgb(0xffe060));
+			canvas.drawLabel(Recti(0, room.y + 5, Canvas::WIDTH, 14), "TAKE ONE!", rgb(0xffe060));
 			for (int k = 0; k < 3; ++k)
 			{
 				// They drop in one after the other
@@ -2180,10 +2493,33 @@ namespace n3ds
 					continue;
 				const PerkText& perk = PERKS[(int)mOffer[k]];
 				canvas.drawPanel(rect, perk.mColor, chosen ? (130 + roundToInt(std::sin((float)mTick * 0.12f) * 40.0f)) : 34, 9);
-				canvas.drawIcon((Icon)((int)Icon::PERK_FIRE + (int)mOffer[k]), rect.x + rect.width / 2 - 16, rect.y + 8, 256, 2);
-				canvas.drawLabel(Recti(rect.x, rect.y + 44, rect.width, 12), perk.mName, WHITE);
-				canvas.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 59, rect.width, 11), perk.mFirst, 5, chosen ? WHITE : rgb(0xc8d0e8));
-				canvas.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 70, rect.width, 11), perk.mSecond, 5, chosen ? WHITE : rgb(0xc8d0e8));
+				{
+					// It comes in one of the game's own monitors, twice as large
+					const int middle = rect.x + rect.width / 2;
+					drawSprite(canvas, mMonitors[k], middle, rect.y + 40, false, 0, 4);
+					const bool ownIcon = (MONITORS[(int)mOffer[k]] == 0 && mOffer[k] != heists::Perk::EXTRA_LIFE);
+					if (ownIcon || mOffer[k] == heists::Perk::EXTRA_LIFE)
+					{
+						const Recti screen(middle - 14, rect.y + 16, 28, 26);
+						canvas.setClip(Recti::getIntersection(screen, Recti(0, room.y + 1, Canvas::WIDTH, room.height - 1)));
+						canvas.fill(screen, rgb(0x101030));
+						if (ownIcon)
+						{
+							canvas.drawIcon((Icon)((int)Icon::PERK_FIRE + (int)mOffer[k]), middle - 16, screen.y - 3, 256, 2);
+						}
+						else
+						{
+							// The face of who's playing
+							const uint8 frame = getMoves(mActor.getCharacter()).mStand;
+							const Vec2i top = mActor.getTop(frame);
+							mActor.draw(canvas, middle - top.x * 2 - 4, screen.y + 1 - top.y * 2, frame, false, 4);
+						}
+						canvas.resetClip();
+					}
+				}
+				canvas.drawLabel(Recti(rect.x, rect.y + 78, rect.width, 12), perk.mName, WHITE);
+				canvas.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 93, rect.width, 11), perk.mFirst, 5, chosen ? WHITE : rgb(0xc8d0e8));
+				canvas.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 104, rect.width, 11), perk.mSecond, 5, chosen ? WHITE : rgb(0xc8d0e8));
 			}
 		}
 
@@ -2303,7 +2639,18 @@ namespace n3ds
 			}
 			// The mega spin is twice as big, but it doesn't sink into the floor
 			const bool mega = has(heists::Perk::MEGA) && (player.mMode == Mode::BALL || player.mMode == Mode::CHARGE);
-			mActor.draw(canvas, x, mega ? (y - mActor.getBottom(frame)) : y, frame, flip, mega ? 4 : 2);
+			const bool ends = (mStarTicks < 90 && (mStarTicks / 6) % 2 == 0);		// Soon over
+			const bool golden = (isStarry() && mIsSuper && !ends);
+			mActor.draw(canvas, x, mega ? (y - mActor.getBottom(frame)) : y, frame, flip, mega ? 4 : 2, golden ? (30 + ((mTick / 4) % 4) * 14) : 0, golden ? rgb(0xf0b000) : 0);
+			if (isStarry() && !ends)
+			{
+				for (int k = 0; k < 5; ++k)
+				{
+					const float angle = (float)mTick * 0.16f + (float)k * 1.2566f;
+					const float distance = 17.0f + std::sin((float)(mTick + k * 11) * 0.23f) * 6.0f;
+					drawGlint(canvas, x + roundToInt(std::cos(angle) * distance), y + roundToInt(std::sin(angle) * distance), 1 + (mTick / 3 + k) % 3);
+				}
+			}
 		}
 
 		void VaultDefense::drawResult(Canvas& canvas, const Recti& room) const

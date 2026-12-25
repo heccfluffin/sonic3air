@@ -52,7 +52,7 @@ namespace n3ds
 			void release();
 			bool prepare();				// One frame each time. False if they're all there
 			inline Character getCharacter() const  { return mCharacter; }
-			void draw(Canvas& canvas, int x, int y, uint8 frame, bool flip, int size = 2, int flash = 0) const;
+			void draw(Canvas& canvas, int x, int y, uint8 frame, bool flip, int size = 2, int flash = 0, uint32 tint = 0) const;
 			int getBottom(uint8 frame) const;
 			Vec2i getTop(uint8 frame) const;
 			void drawTails(Canvas& canvas, int x, int y, int tick, bool flying, bool flip) const;		// Behind him. Nothing for the others
@@ -72,7 +72,7 @@ namespace n3ds
 		// Flash is how much brighter it is, of 256
 		// Size is in halves: 1 is half as large, 4 is twice as large. A tint other than 0 colors it
 		void drawSprite(Canvas& canvas, const Bitmap& bitmap, int left, int top, bool flip = false, int flash = 0, int size = 2, uint32 tint = 0);
-		void drawSprite(Canvas& canvas, const SpriteFrame& frame, int x, int y, bool flip = false, int flash = 0, int size = 2);
+		void drawSprite(Canvas& canvas, const SpriteFrame& frame, int x, int y, bool flip = false, int flash = 0, int size = 2, uint32 tint = 0);
 	}
 }
 

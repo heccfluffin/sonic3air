@@ -208,7 +208,7 @@ The main menu has a **3DS** entry (it can be hidden in Options → System). Ther
 - **Your own pictures** as themes, for free: put 320 × 240 PNG pictures into `sdmc:/3ds/sonic3air/themes/`.
   The `README.txt` and `template.png` there show where the buttons and panels go.
 - **Your own menu music**, for free: put a song as `menu.ogg` (Ogg Vorbis) into `sdmc:/3ds/sonic3air/music/`, a folder you
-  create yourself. It plays in the 3DS, Extras and Mods menus instead of the usual music.
+  create yourself. It plays in the 3DS, Extras and Mods menus and in the mod browser instead of the usual music.
 - **Secrets** that you'd otherwise unlock by playing.
 - **A starting shield** you get at the start of each act and after losing a life.
 - **Bonus boxes** (15 Play Coins, buy as many as you like, on the Shield tab): the same boxes stamp cards give, opened
@@ -270,8 +270,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
   **Robotnik's Special** (50 XP). In Robotnik's Special, your shadow starts 2 seconds behind and his touch is the end.
 - **Team Challenge** (optional): three big goals for you and a friend, just for today, like 150 badniks or 8,000 of
   Sonic's steps. Both of you press A on it at about the same time to team up over local wireless (no Internet needed),
-  then each plays on their own, in a normal game or Act Select: what you both do counts together. Meet there again to
-  share your progress. Each of you has to do at least a quarter of a goal. A goal gives both of you 100 XP and a voucher,
+  then each plays on their own, in a normal game or Act Select: what you both do counts together. While you're near each other
+  with the Sonic Gear on, your progress is shared by itself. Each of you has to do at least a quarter of a goal. A goal gives both of you 100 XP and a voucher,
   and all three another 200 XP and a **bonus box**. You can be in one team a day; at midnight it's over, reached or not,
   so meet before that. Both consoles need the right date.
 - **Pinning:** press A on a challenge to pin it. It then shows on the main menu and in the pause menu (bottom left) with your progress, until
@@ -321,6 +321,11 @@ in zones you've already reached. They count in a normal game and in Act Select.
   - **Golden Vaults:** about every other rush has one, and rarely it's nothing but vaults. A vault is built anew each time, from 16 usual
     and 10 rare, crazy kinds of rooms (pictures made of rings, a tower, a giant fall...), in yellow gold, rose gold, white gold or emerald.
     Some have a twist: Moon Gravity, a Ring Storm, or Rainbow Gold. The game walks through each one before you do, so there's always a way to the gate.
+- **Act Machine:** builds a new act each time, from the pieces of a real one: Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden,
+  Lava Reef or Death Egg. Left / Right picks the zone, or leaves it to the machine. Get to the gate at the end. There's nothing to win, it's just for fun,
+  and the game makes sure there's always a way through.
+- **Extra characters:** with the Extra Character Framework from GameBanana and characters for it (like Mighty, Ray or Amy) turned on, you can pick
+  them with Left / Right for the Chaos Challenge and Ring Rush. They defend the vaults of the Ring Bank, too, if you've played as them last.
 - **Holidays:** on some days, the Chaos Challenge is a party, with a rule that's only there on that day:
   - **Christmas** (December 24 and 25), in IceCap: it's snowing, and Santa Robotnik flies over the act. His presents have
     rings, a shield, speed shoes or invincibility in them, but there's coal as well. Jump into him, and he drops the lot.
@@ -371,7 +376,7 @@ Two surprises can also turn up while you play. Both are set on the Challenge tab
     colors), as a security camera with a post of its own somewhere along the way, a different one each time, several
     screens away from you and from star posts. It sweeps to and fro there, its eye following you. Get right below it and the alarm goes off: it flashes red with anger, its nozzle
     glows for a second, and it fires its laser straight down (following you slowly, so keep running) while two Egg Robos
-    fly in from both sides. Then it goes back to its post and keeps watching. It can be popped too, if you get up there (but not before it
+    fly in from both sides. Then it goes back to its post and keeps watching. It can be destroyed too, if you get up there four times (but not before it
     has fired once: until then, you bounce off its armor and wake it up);
     like a badnik, it's back if you lose a life.
   - **Mecha Sonic** leads the squad: when Red Eye sounds the alarm, he drops in, rolled up, somewhere you were a moment
@@ -404,18 +409,25 @@ color themes.
   - **Emotes:** tap one of the six faces, and it pops up on your friends' top screens.
   - **Gifts:** 10 rings or a shield. Tails brings it in the Tornado and drops it into your friend's act (not in Time Attack or
     the Chaos Challenge; it waits until they're in an act). One gift every 3 minutes for each friend.
-  - **Pranks:** the first tap on one tells what it does, the second sends it. One every 2 minutes for each friend. They never
+  - **Pranks:** the first tap on one tells what it does, the second sends it. One a minute for each friend (three after the big ones). They never
     hurt anyone, and wait until bosses and loops are over. To not get any, set **Pranks** on the Friends tab to NO THANKS.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
+    Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A
+    **Banishment** takes two minutes (and can be sent to the same friend again after ten); then they're back where they were, or at a safe place close by.
+  - **The round arrow** next to the radar starts the wireless over, if someone should be there but isn't, or if it says that something
+    keeps the wireless busy.
+  - Friends stay on the list for a day with what they did last, also after leaving the game.
   - **Nobody shows up?** The last line of the list tells what the radio did: how often it told about you (out), listened (in) and heard
     someone, and the last error, if there was one.
 - **Race:** choose one of 19 acts and who you play, then invite a friend. Once they say yes, both games start the act at the same
   time, and you see each other as a ghost. The first one through wins. A race ends the game you're in, so save first. There are no
   save states in it, and lives and time don't run out. Knuckles has his own way through some acts.
 - **Bank:** the Ring Bank, Robotnik's vault on the Flying Battery. All rings you collect fall into its capsule as well, you don't have to do anything for it.
-  When it's full, kick it three times: it pops open, and you get what's shown as the next prize. There are three color themes, two
-  pranks, a bonus box and vouchers, the last of the eight at 30,000 rings; after that, there's a bonus box or two vouchers every
+  When it's full, kick it three times: it pops open, and you get what's shown as the next prize. There are three color themes, five
+  pranks, a bonus box and vouchers, the last of the eleven at 30,000 rings; after that, there's a bonus box or two vouchers every
   10,000. Friends nearby bring the rings they collect as well (up to 100 the first time, and 2,000 a day from each). They keep theirs.
+  The bank also earns a ring by itself each minute, one more for each vault you bought and for the Savings Plan, and Robotnik pays 100 rings for each day you play, 50 more for each vault you bought
+  and 10 for each upgrade of a vault.
   - **Upgrades:** the same rings also pay for new parts for the Gear. That takes nothing out of the capsule, and nothing away from the prizes.
     There's the **Badnik Radar** (300 rings), the **Egg Radio** (800), a **Savings Plan** that pays 50 rings each day you play (1,500), and for
     the radar a **Second Dish** for one more signal a day (2,500), a **Badnik Lure** for rare ones (4,000) and a **Gold Detector** (8,000).
@@ -425,7 +437,8 @@ color themes.
     each one saved, and 40 more if none is missing: 100 for a perfect first heist. A better try later that day pays the difference.
     Save half of the rings, and the robbers come back stronger: faster, more of them, more waves. Lose all, and they get careless.
     Each heist makes the bonus 10% bigger.
-    After each wave but the last, take one of three **power-ups** (with the buttons or a tap); they last until the heist is over. From the
+    After each wave but the last, take one of three **power-ups** (with the buttons or a tap); they last until the heist is over. The badniks come from all zones, others each time.
+    From the second heist on, some stay at the edge and shoot at the capsule or at you: roll into their shots to send them back, and catch the ring that falls out. From the
     third heist on, each has a **twist**, never the same twice in a row; a golden robber's jackpot is 25 rings on top of the best try's bonus. Every
     fifth heist has a **boss** instead: a giant Rhinobot (not from the front!), Knuckles (or Sonic, if you play as Knuckles) or Mecha Sonic. From
     the sixth on, some robbers wear **helmets** and take another hit; from the tenth on, some carry a **shield**: get them from behind, from
@@ -492,7 +505,10 @@ in place until the new one is completely copied.
 You can also copy mod folders to `sdmc:/3ds/sonic3air/savedata/mods/` yourself and enable them in the game's Mods menu.
 
 Prefer unpacked mod folders over `.zip` files on the 3DS: the game keeps everything it reads from a zip in RAM,
-which is limited on the console. The patcher unpacks zips for you.
+which is limited on the console. The patcher unpacks zips for you, and so does the game: copy the `.zip`, `.rar` or `.7z` files to
+`sdmc:/3ds/sonic3air/savedata/mods/` and choose **Unpack mods from the SD card** in the Mods menu. Archives with several mods in them work, too.
+
+Some mods need another one, for example a framework: the browser shows it as **Needs:** on the mod's page. Install that one as well.
 
 
 ## Troubleshooting

@@ -31,6 +31,17 @@ namespace n3ds
 			const uint8_t SPIKIES[2] = { 8, 30 };			// Turbo Spiker, Skorp
 			const uint8_t EGG_ROBO = 36;
 
+			// All zones have someone who's good at it. In the order of the kinds r, w, h, f, s and t
+			const std::vector<uint8_t> EVERYONE[6] =
+			{
+				{ 1, 16, 18, 31 },							// Rhinobot, Technosqueek, Penguinator, Rock'n
+				{ 17, 25, 3, 20, 34 },						// Blaster, Madmole, Caterkiller Jr., Snale Blaster, Iwamodoki
+				{ 26, 22, 12, 32, 6 },						// Mushmeanie, Ribot, Mantis, Sandworm, Mega Chopper
+				{ 5, 15, 24, 27, 11, 14, 23, 28, 33, 9 },	// Buggernaut, Batbot, Flybot767, Butterdroid, Bubbles, Sparkle, Corkey, Dragonfly, Fireworm, Jawz
+				{ 8, 30, 19, 21, 37, 38, 7 },				// Turbo Spiker, Skorp, Star Pointer, Orbinaut, Spikebonker, Chainspike, Pointdexter
+				{ 0, 4, 2, 13, 35, 10 }						// Bloominator, Blastoid, Monkey Dude, Clamer, Toxomister, Spiker
+			};
+
 			uint32_t scramble(uint32_t value)
 			{
 				value ^= value >> 16;
@@ -105,6 +116,12 @@ namespace n3ds
 				std::string wave = WAVES[std::min(k, 2)];
 				for (int extra = std::min(more / 2, 8) + std::min(std::max(more - 16, 0) / 6, 20); extra > 0; --extra)
 					wave.insert((size_t)random.next((int)wave.length() + 1), 1, "rhwfs"[random.next((k > 0) ? 5 : 3)]);
+				if (plan.mHeist >= 2 && (k > 0 || plan.mHeist >= 6))
+				{
+					// Those stay back and shoot
+					for (int shooters = 1 + std::min(more / 10, 2); shooters > 0; --shooters)
+						wave.insert((size_t)(1 + random.next((int)wave.length())), 1, 't');
+				}
 				if (k == count - 1)
 				{
 					wave += isSpecial ? 'X' : 'B';
@@ -166,6 +183,25 @@ namespace n3ds
 				case 'f':  return FLIERS[(day >> 12) % 4];
 				case 's':  return SPIKIES[(day >> 16) % 2];
 				default:   return EGG_ROBO;
+			}
+		}
+
+		void getBadniks(char kind, uint32_t seed, int (&outBadniks)[NUM_VARIANTS])
+		{
+			const size_t index = std::string("rwhfst").find(kind);
+			if (index == std::string::npos)
+			{
+				for (int& badnik : outBadniks)
+					badnik = EGG_ROBO;
+				return;
+			}
+			std::vector<uint8_t> all = EVERYONE[index];
+			Random random(scramble(seed + (uint32_t)index * 104729u));
+			for (int& badnik : outBadniks)
+			{
+				const size_t chosen = (size_t)random.next((int)all.size());
+				badnik = all[chosen];
+				all.erase(all.begin() + chosen);
 			}
 		}
 

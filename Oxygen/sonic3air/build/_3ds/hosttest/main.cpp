@@ -2433,6 +2433,32 @@ namespace
 		check(strength[1] < strength[6] && strength[6] < strength[11] && strength[11] < strength[21] && strength[21] < strength[31] && strength[31] < strength[61] && strength[61] < strength[101] && strength[101] < strength[120],
 			  "it keeps getting harder (" + std::to_string(strength[1] / 50) + ", " + std::to_string(strength[11] / 50) + ", " + std::to_string(strength[31] / 50) + ", " + std::to_string(strength[101] / 50) + " hits)");
 
+		// Everyone gets a turn, from all zones
+		bool different = true, shooters = true;
+		int zones = 0;
+		for (uint32_t seed = 0; seed < 200; ++seed)
+		{
+			for (const char kind : std::string("rwhfst"))
+			{
+				int badniks[NUM_VARIANTS], again[NUM_VARIANTS];
+				getBadniks(kind, seed, badniks);
+				getBadniks(kind, seed, again);
+				for (int k = 0; k < NUM_VARIANTS; ++k)
+				{
+					different = different && badniks[k] == again[k] && badniks[k] != badniks[(k + 1) % NUM_VARIANTS] && badniks[k] >= 0 && badniks[k] < n3ds::badniks::NUM_BADNIKS;
+					zones |= 1 << n3ds::badniks::getInfo(badniks[k]).mZone;
+				}
+			}
+			const std::string text = describe(makePlan(2 + (int)seed, seed, Twist::NONE));
+			shooters = shooters && std::count(text.begin(), text.end(), 't') >= 2 && std::count(text.begin(), text.end(), 't') <= 40;
+		}
+		check(different, "three different badniks for each kind, the same ones for the same seed");
+		int expected = 0;
+		for (int k = 0; k < n3ds::badniks::LEGEND; ++k)
+			expected |= (k == 36) ? 0 : (1 << n3ds::badniks::getInfo(k).mZone);		// The Egg Robo is there anyway
+		check(zones == expected, "they come from all zones with badniks (" + std::to_string(zones) + ")");
+		check(shooters, "from the second heist on, some of them shoot");
+
 		// The heist of the day
 		std::vector<std::string> days;
 		bool complete = true;

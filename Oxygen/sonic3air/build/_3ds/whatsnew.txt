@@ -3,6 +3,23 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 25, 2026
+- Act Machine: Robotnik's machine builds a new act each time you start it, from the pieces of seven zones. Nobody has ever seen it before! It's checked from start to gate. You'll find it in the CHALLENGE tab.
+- Vault Defense: badniks from all zones are after the rings now, different ones in each heist. Some stay at the edge and shoot at the capsule, or at you: roll into the shots to send them back, and catch the rings that fall out.
+- Six more power-ups between the waves: Spark, Bubble, Stars, Super, 1 Up and... Eggman. They come in the game's own monitors.
+- Knuckles as a vault's boss is thrown back like in his own fight, the spin dash looks right, platforms aren't cut off, and it runs faster.
+- Pranks, pranks, pranks: Banishment (there are several places nobody wants to be), Disguise, False Alarm, Sticky Vines, Shrink Ray. Spring Fever, 1000 Tons and Bouncy Eggman are prizes in the Ring Bank. The Rain Cloud has lightning now. The big ones can be dodged, if you're quick.
+- Afterwards, you're back where you were, or at a safe place close by. Flying Battery's sky stays the right one. Squeaky Shoes squeak.
+- Local wireless: a round arrow on the Gear's FRIENDS page starts it over, and if something else keeps it busy, the game tries harder to get it back. Everything sent arrives faster.
+- Friends stay on the list for a day with what they did last, also after leaving the game.
+- Team Challenge: smaller goals, a hit with a shield doesn't count as one, and your progress is shared by itself while you're near each other.
+- The Ring Bank earns a few rings each minute, and Robotnik pays more each day: 100, and more with each vault and its upgrades.
+- Red Eye takes four hits, and its beam is a real danger. Mecha Sonic doesn't stay behind on the way to a special stage any more.
+- Mods: archives with several mods in them work, "Unpack mods from the SD card" takes the ones you copied there yourself, and the browser tells what else a mod needs.
+- The characters of the Extra Character Framework can be picked for the Chaos Challenge and Ring Rush, and they defend your vaults, too.
+- The mod browser has its own music, or yours: put a song as menu.ogg into sdmc:/3ds/sonic3air/music/.
+- The game could run out of memory with long pieces of music, like those of some mods. They're played right from the SD card now.
+
+## b130 | Dec 25, 2026
 - Ring Rush! Once 5,000 rings are in your Ring Bank, Robotnik opens his golden acts: three in a row, full of rings, against the clock. Find the gate in each one. You'll find it in the CHALLENGE tab.
 - Star posts give you more time, every badnik bursts into 10 rings, and the flashing rings start something: ring rain, a ring magnet, double rings or golden shoes. Your best rush of the day goes into the Ring Bank, ring for ring.
 - Golden Vaults: about every other rush leads into a place that nobody has ever seen, not even us. It's built anew each time from 26 kinds of rooms, in four metals, with a name of its own. Every vault is checked from start to gate before you get in.
