@@ -83,11 +83,11 @@ namespace n3ds
 				{ false, 0x10c0, 0x0680, Recti(HATCH_X, PODIUM_Y, 64, 24), 0, 0 }		// One more piece of it, so he looks taller
 			};
 
-			// The rings in the capsule
-			const int COLUMNS = 4;
-			const int ROWS = 10;
-			const int MAX_RINGS = COLUMNS * ROWS;
-			const float FALL = 4.0f;		// The last few are still falling
+			const float FALL = 5.0f;		// The last few rings in the capsule are still falling
+			const int DROP_PERIOD = 32;
+			const int DROP_TICKS = 9;
+			const int GLINT_PERIOD = 18;
+			const int GLINT_TICKS = 5;
 			const int BURST_TICKS = 30;
 
 			const uint32 OUTLINE = rgb(0x242424);
@@ -151,6 +151,9 @@ namespace n3ds
 		{
 			makeRoom();
 			loadRings();
+			makePile();
+			while (mPrepared <= BUTTON)		// The capsule is there right away, the rest follows bit by bit
+				prepare();
 			mLine = chooseLine();
 			mSpoken = 0;
 			mLevel = 0.0f;
@@ -169,7 +172,9 @@ namespace n3ds
 				bitmap = Bitmap();
 			for (Bitmap& bitmap : mRings)
 				bitmap = Bitmap();
+			mPile = std::vector<Resting>();
 			mPrepared = 0;
+			mPreparedFaces = 0;
 			mHasRobotnik = true;
 			mHasCapsule = true;
 			mSparks = std::vector<Spark>();
@@ -178,23 +183,23 @@ namespace n3ds
 
 		bool BankMachine::prepare()
 		{
+			if (mPrepared > BUTTON && mPreparedFaces < NUM_FACES && mHasRobotnik)
+			{
+				mHasRobotnik = romsprites::draw(ROBOTNIK[mPreparedFaces], false, mRobotnik[mPreparedFaces], &mOrigins[mPreparedFaces]);
+				if (!mHasRobotnik)
+					RMX_LOG_INFO("Ring Bank: Robotnik could not be drawn from the ROM");
+				++mPreparedFaces;
+				return true;
+			}
 			if (mPrepared < NUM_CAPSULE_FRAMES)
 			{
 				mHasCapsule = romsprites::draw(CAPSULE[mPrepared], false, mCapsule[mPrepared]) && mHasCapsule;
 				if (!mHasCapsule)
 					RMX_LOG_INFO("Ring Bank: the capsule could not be drawn from the ROM");
+				++mPrepared;
+				return true;
 			}
-			else
-			{
-				const int face = mPrepared - NUM_CAPSULE_FRAMES;
-				if (face >= NUM_FACES || !mHasRobotnik)
-					return false;
-				mHasRobotnik = romsprites::draw(ROBOTNIK[face], false, mRobotnik[face], &mOrigins[face]);
-				if (!mHasRobotnik)
-					RMX_LOG_INFO("Ring Bank: Robotnik could not be drawn from the ROM");
-			}
-			++mPrepared;
-			return true;
+			return false;
 		}
 
 		float BankMachine::getGoal() const
@@ -204,7 +209,7 @@ namespace n3ds
 			ringbank::get().getLevel(ringbank::getOwnRings(), rings, size);
 			if (rings == 0)
 				return 0.0f;
-			return std::max(std::floor((float)rings * (float)MAX_RINGS / (float)size), 1.0f) + FALL;
+			return std::max(std::floor((float)rings * (float)mPile.size() / (float)size), 1.0f) + FALL;
 		}
 
 		void BankMachine::step()
@@ -292,7 +297,7 @@ namespace n3ds
 		uint64 BankMachine::getTankHash() const
 		{
 			const bool moving = (mShaking > 0 || !mSparks.empty() || mKicks > 0);
-			return (uint64)(mLevel * 8.0f) * 1000 + (uint64)mKicks * 10 + ((ringbank::isFull() && !mHasPrize) ? (uint64)((mTick / 5) % 2 + 1) : 0) + (moving ? (uint64)(mTick % 1000) * 1000000 : 0);
+			return (uint64)(mLevel * 8.0f) * 1000 + (uint64)mKicks * 10 + ((ringbank::isFull() && !mHasPrize) ? (uint64)((mTick / 5) % 2 + 1) : 0) + (uint64)(getGlint() * 16 + getDrop()) * 2000000000 + (moving ? (uint64)(mTick % 1000) * 1000000 : 0);
 		}
 
 		void BankMachine::makeRoom()
@@ -362,6 +367,7 @@ namespace n3ds
 			{
 				const auto isSolid = [&](int x, int y)  { return x >= 0 && y >= 0 && x < 16 && y < 16 && (rings.getPixel(k * 16 + x, y) & 0xffffff) != 0; };
 				mRings[k].create(18, 18, 0);
+				mRings[k + 8].create(18, 18, 0);
 				for (int y = 0; y < 18; ++y)
 				{
 					for (int x = 0; x < 18; ++x)
@@ -370,14 +376,85 @@ namespace n3ds
 							mRings[k].setPixel(x, y, rings.getPixel(k * 16 + x - 1, y - 1) | 0xff000000);
 						else if (isSolid(x - 2, y - 1) || isSolid(x, y - 1) || isSolid(x - 1, y - 2) || isSolid(x - 1, y))
 							mRings[k].setPixel(x, y, rgb(0x482400));
+						mRings[k + 8].setPixel(y, x, mRings[k].getPixel(x, y));
 					}
 				}
 			}
 		}
 
+		void BankMachine::makePile()
+		{
+			// A heap like in a real treasure chamber: most of them lie flat, some lean or stand, and each one rolls to where there's room
+			static const int FRAMES[7] = { 10, 14, 10, 14, 9, 15, 0 };
+			const int width = GLASS_SIZE * 2 - 6;
+			const int height = GLASS_BOTTOM - GLASS_Y;
+			int heights[GLASS_SIZE * 2] = { 0 };
+			uint32 random = 7;
+			const auto next = [&random](int range)  { random = random * 1103515245 + 12345; return (int)((random >> 16) & 0x7fff) % range; };
+			mPile.clear();
+			for (int misses = 0; misses < 12 && mPile.size() < 100; )
+			{
+				Resting resting;
+				resting.mFrame = FRAMES[next(7)];
+				const Bitmap& ring = mRings[resting.mFrame];
+				if (ring.empty())
+					break;
+				int left = 18, right = 0, top = 18, bottom = 0;
+				for (int y = 0; y < 18; ++y)
+				{
+					for (int x = 0; x < 18; ++x)
+					{
+						if ((ring.getPixel(x, y) >> 24) == 0)
+							continue;
+						left = std::min(left, x);
+						right = std::max(right, x + 1);
+						top = std::min(top, y);
+						bottom = std::max(bottom, y + 1);
+					}
+				}
+				int bestX = 0;
+				int bestHeight = 1000;
+				for (int k = 0; k < 5; ++k)
+				{
+					const int x = next(width - (right - left) + 3) - 1;
+					int ground = 0;
+					for (int column = std::max(x + 5, 0); column < std::min(x + right - left - 5, width); ++column)
+						ground = std::max(ground, heights[column]);
+					if (ground < bestHeight)
+					{
+						bestHeight = ground;
+						bestX = x;
+					}
+				}
+				if (bestHeight + bottom - top > height - 2)
+				{
+					++misses;
+					continue;
+				}
+				for (int column = std::max(bestX + 5, 0); column < std::min(bestX + right - left - 5, width); ++column)
+					heights[column] = bestHeight + std::max((bottom - top) / 3, 3);
+				resting.mX = bestX - left + 1;			// For "drawRing", which doesn't count the outline
+				resting.mY = height - bestHeight - bottom + 2;
+				mPile.push_back(resting);
+			}
+		}
+
+		int BankMachine::getDrop() const
+		{
+			// Once the heap is there, one more comes in from time to time
+			const int phase = mTick % DROP_PERIOD;
+			return (phase < DROP_TICKS && mLevel >= FALL && mLevel >= getGoal() && !ringbank::isFull() && !mHasPrize) ? (phase + 1) : 0;
+		}
+
+		int BankMachine::getGlint() const
+		{
+			const int phase = mTick % GLINT_PERIOD;
+			return (phase < GLINT_TICKS && mLevel >= FALL + 1.0f) ? (phase + 1) : 0;
+		}
+
 		void BankMachine::drawRing(Canvas& canvas, int x0, int y0, int frame, const Recti& clip) const
 		{
-			const Bitmap& ring = mRings[frame & 7];
+			const Bitmap& ring = mRings[frame & 15];
 			for (int y = 0; y < ring.getHeight(); ++y)
 			{
 				for (int x = 0; x < ring.getWidth(); ++x)
@@ -401,7 +478,7 @@ namespace n3ds
 
 		void BankMachine::drawTank(Canvas& canvas, const Recti& rect)
 		{
-			if (mPrepared < NUM_CAPSULE_FRAMES || !mHasCapsule)
+			if (mPrepared <= BUTTON || !mHasCapsule)
 				return;
 			const int shake = (mShaking == 0) ? 0 : ((mTick & 1) ? 1 : -1) * std::min(1 + mShaking / 3, 3);
 			const bool full = ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS;
@@ -437,16 +514,35 @@ namespace n3ds
 				}
 
 				const Recti inside(centerX - GLASS_SIZE + 3, glassTop, GLASS_SIZE * 2 - 6, glassBottom - glassTop);
-				for (int k = 0; k < MAX_RINGS && (float)k < mLevel; ++k)
+				const int count = std::min((int)(getGoal() - FALL), (int)mPile.size());
+				const int drop = getDrop();
+				if (drop > 0)		// Disappears behind the others
+					drawRing(canvas, inside.x + 3 + (mTick / DROP_PERIOD * 13) % 34, glassTop - 16 + drop * drop, mTick & 7, Recti(inside.x, inside.y, inside.width, inside.height - 6));
+				for (int k = 0; k < count && (float)k < mLevel; ++k)
 				{
-					const int row = k / COLUMNS;
-					const int column = (k * 3) % COLUMNS;		// Not neatly from the left to the right
-					const int x = inside.x + column * 12 + ((row & 1) ? 2 : 0);
-					int y = glassBottom - 16 - row * 11 / 2 - (k * 5) % 3;
+					const Resting& resting = mPile[k];
+					int y = glassTop + resting.mY;
 					const float falling = saturate(1.0f - (mLevel - (float)k) / FALL);
 					if (falling > 0.0f)
 						y += roundToInt((float)(glassTop - 17 - y) * falling);
-					drawRing(canvas, x, y, (falling > 0.0f) ? (mTick + k * 3) : 0, inside);
+					drawRing(canvas, inside.x + resting.mX, y, (falling > 0.0f) ? ((mTick + k * 3) & 7) : resting.mFrame, inside);
+				}
+
+				// One of them glints now and then, usually near the top
+				const int glint = getGlint();
+				if (glint > 0)
+				{
+					const int landed = clamp((int)(mLevel - FALL), 1, (int)mPile.size());
+					const Resting& resting = mPile[landed - 1 - (mTick / GLINT_PERIOD * 7) % std::min(landed, 16)];
+					const int x = inside.x + resting.mX + 5;
+					const int y = glassTop + resting.mY + ((resting.mFrame < 8) ? 2 : 5);
+					const int size = 3 - std::abs(glint - 3);
+					for (int k = -size - 1; k <= size + 1; ++k)
+					{
+						const uint32 color = (std::abs(k) <= size) ? rgb(0xfcfcfc) : rgb(0xfcfc90);
+						canvas.blend(x + k, y, color, 255);
+						canvas.blend(x, y + k, color, 255);
+					}
 				}
 
 				// The shine on it, and what the kicks did
@@ -504,7 +600,7 @@ namespace n3ds
 				const int x = CAPSULE_X + roundToInt(spark.mPosition.x);
 				const int y = glassTop + 34 + roundToInt(spark.mPosition.y);
 				if (spark.mPiece < 0)
-					drawRing(canvas, x - 8, y - 8, mTick + roundToInt(spark.mSpeed.x), clip);
+					drawRing(canvas, x - 8, y - 8, (mTick + roundToInt(spark.mSpeed.x)) & 7, clip);
 				else if ((mTick & 1) == 0 || mSinceBurst < 12)
 					drawRows(canvas, mCapsule[spark.mPiece], 0, 32, x - mCapsule[spark.mPiece].getWidth() / 2, y - 8);
 			}
@@ -549,7 +645,7 @@ namespace n3ds
 				{
 					const Recti glass(PIPE_GLASS_X, ROOM_Y + PIPE_Y + 1, rect.x + rect.width - PIPE_GLASS_X, PIPE_SIZE - 2);
 					for (int k = 0; k < 4; ++k)
-						drawRing(canvas, rect.x + rect.width - ((mTick * 2 + k * 30) % 120), glass.y, (mTick + k * 3) / 2, glass);
+						drawRing(canvas, rect.x + rect.width - ((mTick * 2 + k * 30) % 120), glass.y, ((mTick + k * 3) / 2) & 7, glass);
 					for (int x = glass.x; x < glass.x + glass.width; ++x)
 						canvas.blend(x, glass.y + 1, rgb(0xd8fcfc), 120);
 					for (const int clamp : CLAMPS)
@@ -564,7 +660,7 @@ namespace n3ds
 			// Calm, or mad: always lined up by the frames' origins, so his feet stay where they are
 			const bool speaking = (mSpoken < mLine.length());		// He only moves his mouth while there's something to say
 			const int face = upset ? (2 + (mShaking > 0 ? mTick : mTick / 2) % 2) : speaking ? ((mTick / 3) % 2) : 0;
-			if (mHasRobotnik && NUM_CAPSULE_FRAMES + face < mPrepared && !mRobotnik[face].empty())
+			if (mHasRobotnik && face < mPreparedFaces && !mRobotnik[face].empty())
 			{
 				const int shaking = (mShaking > 0) ? (((mTick & 1) != 0) ? 1 : -1) : 0;
 				canvas.drawBitmap(mRobotnik[face], HATCH_X + 32 - mRobotnik[0].getWidth() / 2 + mOrigins[0].x - mOrigins[face].x + shaking, ROOM_Y + PODIUM_Y - mRobotnik[0].getHeight() + mOrigins[0].y - mOrigins[face].y);

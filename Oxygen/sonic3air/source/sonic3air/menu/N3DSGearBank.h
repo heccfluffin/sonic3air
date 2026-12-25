@@ -60,6 +60,9 @@ namespace n3ds
 			std::string chooseLine() const;
 			void makeRoom();
 			void loadRings();
+			void makePile();
+			int getDrop() const;		// 0 for none, or how far the next ring from the pipe has fallen
+			int getGlint() const;		// 0 for none, or how far it is
 			void drawBurst(Canvas& canvas, const Recti& clip) const;
 			void drawRing(Canvas& canvas, int x, int y, int frame, const Recti& clip) const;
 
@@ -81,13 +84,21 @@ namespace n3ds
 
 			enum CapsuleFrame { CLOSED, OPENED, BUTTON, PIECE_1, PIECE_2, PIECE_3, EXPLOSION, NUM_CAPSULE_FRAMES = EXPLOSION + 6 };
 			Bitmap mCapsule[NUM_CAPSULE_FRAMES];
-			Bitmap mRings[8];			// Turning
+			Bitmap mRings[16];			// Turning; the second half lies flat
+			struct Resting				// Where a ring in the capsule ends up
+			{
+				int mX = 0;
+				int mY = 0;
+				int mFrame = 0;
+			};
+			std::vector<Resting> mPile;
 			bool mHasCapsule = true;
 
 			static const int NUM_FACES = 4;		// Two while he talks, two when he's mad
 			Bitmap mRobotnik[NUM_FACES];
 			Vec2i mOrigins[NUM_FACES];
-			int mPrepared = 0;
+			int mPrepared = 0;			// Of the capsule's frames
+			int mPreparedFaces = 0;
 			bool mHasRobotnik = true;
 		};
 	}
