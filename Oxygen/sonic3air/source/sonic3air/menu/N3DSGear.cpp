@@ -95,7 +95,8 @@ namespace n3ds
 			const Recti KICK_RECT(6, 204, 100, 30);
 			const Recti DEFEND_RECT(110, 204, 62, 30);
 			const Recti UPGRADES_RECT(176, 204, 68, 30);
-			const Recti VAULTS_BAR_RECT(6, 141, 308, 33);
+			const Recti VAULTS_BAR_RECT(6, 141, 152, 33);
+			const Recti GADGETS_BAR_RECT(162, 141, 152, 33);
 			const int VAULT_CARD_WIDTH = 148;				// The picture on it
 			const int VAULT_CARD_HEIGHT = 56;
 			// Badnik Radar
@@ -127,6 +128,15 @@ namespace n3ds
 				{ "Second Dish",	"One more badnik signal, every single day." },
 				{ "Badnik Lure",	"Rare badniks come a lot more often." },
 				{ "Gold Detector",	"Now and then, a badnik made of pure gold!" }
+			};
+
+			// For the Vault Defense
+			const UpgradeText GADGETS[ringbank::NUM_GADGETS] =
+			{
+				{ "Egg Zapper",		"Hovers there and zaps a robber now and then." },
+				{ "Sticky Oil",		"Robbers get slow at the capsule. Ew, my floor!" },
+				{ "Flicky Patrol",	"A bird that steals the rings back. From MY badniks!" },
+				{ "Bubble Shield",	"Takes a hit for you, then it needs a while." }
 			};
 
 			// The first one that isn't there yet, and could be bought right now; -1 for none
@@ -399,6 +409,7 @@ namespace n3ds
 						case View::RADIO:	 drawRadio(animate);  break;
 						case View::DEFENSE:	 drawDefense();  break;
 						case View::VAULTS:	 drawVaults();  break;
+						case View::GADGETS:	 drawGadgets();  break;
 					}
 					if (animate)
 						mAnimationTime = mTime;
@@ -406,7 +417,7 @@ namespace n3ds
 				}
 
 			private:
-				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS };
+				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS };
 
 				enum class Action
 				{
@@ -417,6 +428,7 @@ namespace n3ds
 					KICK, WEAR, PRIZE_OK,													// Ring Bank
 					AGAIN, DONE,															// Vault Defense
 					VAULT, BUY_VAULT, MOVE_IN, BETTER_VAULT,								// Vaults
+					GADGET, BUY_GADGET,														// Gadgets
 					UPGRADE, BUY,															// Upgrades
 					SCAN, BADNIK, PREVIOUS_BADNIKS, NEXT_BADNIKS,							// Badnik Radar
 					PREVIOUS_STATION, NEXT_STATION, RADIO_POWER, SURPRISE					// Egg Radio
@@ -454,7 +466,7 @@ namespace n3ds
 				inline int getNumPeoplePages() const { return std::max(((int)passersby::get().getPeople().size() + NUM_PEOPLE_ROWS - 1) / NUM_PEOPLE_ROWS, 1); }
 				inline bool isPressed(Action action, int index = 0) const  { return mPressed.mAction == action && mPressed.mIndex == index; }
 				inline const Theme& theme() const	 { return getTheme(mTheme); }
-				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS) ? GOLD_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::RADIO) ? RADIO_COLOR : theme().mLine; }
+				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS) ? GOLD_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::RADIO) ? RADIO_COLOR : theme().mLine; }
 
 				// The chosen friend, or the only one there is; 0 if it isn't clear who
 				uint64 getGiftTarget() const
@@ -660,9 +672,16 @@ namespace n3ds
 							for (int k = 0; k < ringbank::NUM_UPGRADES; ++k)
 								addButton(Action::UPGRADE, k, getUpgradeRect(k));
 							addButton(Action::VIEW, (int)View::VAULTS - 1, VAULTS_BAR_RECT);
+							addButton(Action::VIEW, (int)View::GADGETS - 1, GADGETS_BAR_RECT);
 							addButton(Action::BUY, 0, INVITE_RECT);
 							break;
 						}
+
+						case View::GADGETS:
+							for (int k = 0; k < ringbank::NUM_GADGETS; ++k)
+								addButton(Action::GADGET, k, getVaultRect(k));
+							addButton(Action::BUY_GADGET, 0, INVITE_RECT);
+							break;
 
 						case View::VAULTS:
 						{
@@ -808,7 +827,7 @@ namespace n3ds
 						{
 							if (mView != View::HOME)
 							{
-								openView((mView == View::UPGRADES || mView == View::DEFENSE || mView == View::VAULTS) ? View::BANK : (mView == View::BADNIKS) ? View::RADAR : View::HOME, true);
+								openView((mView == View::UPGRADES || mView == View::DEFENSE || mView == View::VAULTS) ? View::BANK : (mView == View::BADNIKS) ? View::RADAR : (mView == View::GADGETS) ? View::UPGRADES : View::HOME, true);
 								break;
 							}
 							gearsounds::play(Sound::CLOSE);
@@ -1101,6 +1120,34 @@ namespace n3ds
 							openView(View::BANK, true);
 							break;
 
+						case Action::GADGET:
+							mGadget = index;
+							mStatusTime = 0.0f;
+							gearsounds::play(Sound::TAP);
+							break;
+
+						case Action::BUY_GADGET:
+						{
+							const ringbank::Gadget gadget = (ringbank::Gadget)mGadget;
+							const int level = ringbank::get().getGadgetLevel(gadget);
+							const uint64 balance = ringbank::getBalance();
+							if (level >= ringbank::MAX_GADGET_LEVEL)
+							{
+								refuse("Robotnik: It can't get any better. I built it!");
+								break;
+							}
+							if (!ringbank::buyGadget(gadget))
+							{
+								refuse("You need " + formatNumber(ringbank::getGadgetPrice(gadget, level) - balance) + " more rings for that.");
+								break;
+							}
+							RMX_LOG_INFO("Ring Bank: gadget " << mGadget << " is level " << (level + 1) << " now, " << ringbank::getBalance() << " rings left");
+							gearsounds::play(Sound::BUY);
+							notificationlight::pulse(notificationlight::Color::PINK);
+							setStatus(std::string("Robotnik: ") + GADGETS[mGadget].mName + ((level == 0) ? ": SOLD! It works in every vault." : (level + 1 == ringbank::MAX_GADGET_LEVEL) ? ": as good as it gets!" : ": better than ever!"), rgb(0x80ffa0), 5.0f);
+							break;
+						}
+
 						case Action::VAULT:
 							mVault = index;
 							mStatusTime = 0.0f;
@@ -1344,7 +1391,7 @@ namespace n3ds
 					if (!begin(TITLE, TITLE_RECT, (uint64)mView * 1000000000 + (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
 						return;
 
-					static const char* const NAMES[11] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS" };
+					static const char* const NAMES[12] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS" };
 					const uint32 neon = getNeon(mView);
 					// The bar in the middle, with a line to each side
 					mDraw.fill(Recti(0, 23, WIDTH, 1), mix(rgb(0x000000), neon, 150));
@@ -2387,18 +2434,17 @@ namespace n3ds
 						}
 					}
 
-					// The way to the vaults
-					const int vault = ringbank::get().getCurrentVault();
-					const uint32 level = ringbank::get().getVault(vault).mLevel;
-					if (begin(LOWER, VAULTS_BAR_RECT, level * 16 + (uint64)vault * 2 + getPressedHash(Action::VIEW, Action::VIEW)))
+					// More to buy
+					if (begin(LOWER, Recti(6, 141, 308, 33), getPressedHash(Action::VIEW, Action::VIEW)))
 					{
-						const bool pressed = isPressed(Action::VIEW, (int)View::VAULTS - 1);
-						const Recti& rect = VAULTS_BAR_RECT;
-						mDraw.drawPanel(rect, GOLD_COLOR, pressed ? 256 : 70, 8);
-						mDraw.drawIcon(Icon::RINGS, rect.x + 10, rect.y + 8);
-						mDraw.drawLabel(Recti(rect.x + 30, rect.y, 60, rect.height), "VAULTS", rgb(0xffffff));
-						mDraw.drawText(global::mOxyfontSmall, Recti(rect.x + 98, rect.y, 180, rect.height), std::string(getVaultTheme(vault).mName) + ", level " + std::to_string(level), 4, light);
-						mDraw.drawArrow(rect.x + rect.width - 16, rect.y + rect.height / 2, true, rgb(0xffffff));
+						for (int k = 0; k < 2; ++k)
+						{
+							const Recti& rect = (k == 0) ? VAULTS_BAR_RECT : GADGETS_BAR_RECT;
+							mDraw.drawPanel(rect, GOLD_COLOR, isPressed(Action::VIEW, (int)((k == 0) ? View::VAULTS : View::GADGETS) - 1) ? 256 : 70, 8);
+							mDraw.drawIcon((k == 0) ? Icon::RINGS : Icon::GADGET_ZAPPER, rect.x + 12, rect.y + 8);
+							mDraw.drawLabel(Recti(rect.x + 34, rect.y, 84, rect.height), (k == 0) ? "VAULTS" : "GADGETS", rgb(0xffffff));
+							mDraw.drawArrow(rect.x + rect.width - 16, rect.y + rect.height / 2, true, rgb(0xffffff));
+						}
 					}
 
 					drawStatus(Recti(6, 180, 308, 16), std::string("Robotnik: ") + UPGRADES[mUpgrade].mDescription);
@@ -2415,6 +2461,66 @@ namespace n3ds
 							drawTextButton(INVITE_RECT, formatNumber(price - balance) + " RINGS TO GO", GOLD_COLOR, pressed, false);
 						else
 							drawTextButton(INVITE_RECT, "BUY FOR " + formatNumber(price) + " RINGS", GOLD_COLOR, pressed);
+					}
+					drawBack();
+				}
+
+				// ----- Gadgets -----
+
+				void drawGadgets()
+				{
+					const ringbank::Bank& bank = ringbank::get();
+					const uint64 balance = ringbank::getBalance();
+					const uint32 light = mix(GOLD_COLOR, rgb(0xffffff), 150);
+					const Recti top(6, 29, 308, 19);
+					if (begin(UPPER, top, balance * 31))
+					{
+						mDraw.fill(top, rgb(0x100806));
+						mDraw.drawLabel(Recti(top.x + 6, top.y, 110, top.height), "RINGS TO SPEND", light);
+						drawBalance(Recti(top.x + 176, top.y, top.width - 176, top.height), balance);
+					}
+
+					uint64 hash = balance * 1009 + (uint64)mGadget;
+					for (int k = 0; k < ringbank::NUM_GADGETS; ++k)
+						hash = hash * 7 + (uint64)bank.getGadgetLevel((ringbank::Gadget)k);
+					if (begin(LIST, Recti(6, 51, 308, 123), hash * 31 + getPressedHash(Action::GADGET, Action::GADGET)))
+					{
+						for (int k = 0; k < ringbank::NUM_GADGETS; ++k)
+						{
+							const Recti rect = getVaultRect(k);
+							const int level = bank.getGadgetLevel((ringbank::Gadget)k);
+							const bool chosen = (mGadget == k);
+							const uint32 neon = (level > 0) ? RADAR_COLOR : GOLD_COLOR;
+							mDraw.drawPanel(rect, chosen ? mix(neon, rgb(0xffffff), 90) : neon, isPressed(Action::GADGET, k) ? 256 : chosen ? 130 : 20, 8);
+							mDraw.drawIcon((Icon)((int)Icon::GADGET_ZAPPER + k), rect.x + 9, rect.y + 14, 256, 2);
+							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x + 50, rect.y + 6, 98, 14), GADGETS[k].mName, 4, rgb(0xffffff));
+							for (int pip = 0; pip < ringbank::MAX_GADGET_LEVEL; ++pip)
+							{
+								const Recti box(rect.x + 51 + pip * 18, rect.y + 25, 15, 7);
+								mDraw.fill(box, rgb(0x10141c));
+								mDraw.fill(Recti(box.x + 1, box.y + 1, box.width - 2, box.height - 2), (pip < level) ? rgb(0x60ff90) : rgb(0x303848));
+							}
+							if (level >= ringbank::MAX_GADGET_LEVEL)
+							{
+								mDraw.drawLabel(Recti(rect.x + 50, rect.y + 38, 90, 14), "MAX", rgb(0x90ffb0));
+							}
+							else
+							{
+								const uint32 price = ringbank::getGadgetPrice((ringbank::Gadget)k, level);
+								mDraw.drawDigits(rect.x + 139, rect.y + 40, formatNumber(price), (balance >= price) ? rgb(0xffc030) : rgb(0xc05030), false);
+							}
+						}
+					}
+
+					drawStatus(Recti(6, 180, 308, 16), std::string("Robotnik: ") + GADGETS[mGadget].mDescription);
+					if (begin(BOTTOM, INVITE_RECT, hash * 31 + getPressedHash(Action::BUY_GADGET, Action::BUY_GADGET)))
+					{
+						const int level = bank.getGadgetLevel((ringbank::Gadget)mGadget);
+						const uint32 price = ringbank::getGadgetPrice((ringbank::Gadget)mGadget, level);
+						const bool best = (level >= ringbank::MAX_GADGET_LEVEL);
+						const bool affordable = (balance >= price);
+						drawTextButton(INVITE_RECT, best ? "AS GOOD AS IT GETS" : !affordable ? (formatNumber(price - balance) + " RINGS TO GO") : ((level == 0) ? "BUY FOR " : ("LEVEL " + std::to_string(level + 1) + " FOR ")) + formatNumber(price) + " RINGS",
+									   best ? RADAR_COLOR : GOLD_COLOR, isPressed(Action::BUY_GADGET), !best && affordable);
 					}
 					drawBack();
 				}
@@ -2691,6 +2797,7 @@ namespace n3ds
 				bool mVisited = false;			// Someone has to be wiped away
 				VaultDefense mDefense;
 				int mVault = 0;					// The chosen one
+				int mGadget = 0;				// This one, too
 				std::vector<uint32> mVaultCards[ringbank::NUM_VAULTS];
 				float mDefenseTime = 0.0f;
 				int mUpgrade = 0;				// The chosen one

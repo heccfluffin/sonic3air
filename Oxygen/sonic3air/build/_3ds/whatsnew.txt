@@ -8,10 +8,12 @@
 - Every heist you beat makes the next one harder: more badniks, quicker ones, more waves. It never ends, and the bonus grows with it.
 - Three more vaults for sale: the windy Sky Deck, the Engine Room with its lift, and the Cargo Belt, where the floor moves. Each has its own look and capsule, and its own bonus each day. Tap Robotnik, or open UPGRADES.
 - Every vault can be made better, again and again, without an end: harder to rob, bigger bonuses, a finer hatch.
+- Gadgets for the Vault Defense, with five levels each: an Egg Zapper, Sticky Oil, a Flicky that steals the rings back, and a Bubble Shield. You'll find them next to the vaults in UPGRADES.
 - Bank alarm! Rarely, after beating an act, robbers break into one of your vaults. Open the Sonic Gear and stop them for double the bonus.
 - Keep an eye on the pipe in the Ring Bank: now and then a lucky ring rolls through. Tap it for 25 rings or more, once a day.
 - Robotnik gets visitors in his vault. He's not happy about all of them.
 - The more prizes you've had from the Ring Bank, the finer its capsule: gold from the 4th, then one for each Super Emerald.
+- The Badnik Radar's four badniks from Angel Island have their real colors now. They wore the green ones of the intro.
 
 ## b126 | Dec 24, 2026
 - Upgrades in the Ring Bank! Robotnik sells new parts for the Sonic Gear, for the rings you've collected. The prizes in the tank stay as they are: buying doesn't take anything out of it.

@@ -58,12 +58,13 @@ namespace n3ds
 				uint8 mFrames[2];
 				Part mParts[5];
 			};
+			// The palettes are those of the first acts. Only Angel Island's is a different one: its first act starts with that of the intro
 			const Look LOOKS[badniks::NUM_BADNIKS] =
 			{
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x367dca, 0xa540, 0 }, 0x0a8b1c, 0x3616c0, 0x252a, { 0, 2 }, { } },		// Bloominator
-				{ { ArtLoad::Type::OBJECT_FRAME, 0x36156e, 0, 0x36732a }, 0x0a8b1c, 0x3615a8, 0x2000, { 0, 0 }, { } },		// Rhinobot
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36800c, 0xa900, 0 }, 0x0a8b1c, 0x361776, 0x2548, { 0, 1 }, { { { 3, 3 }, -12, 0, Layer::FRONT }, { { 3, 3 }, -18, -4, Layer::FRONT }, { { 3, 3 }, -23, -9, Layer::FRONT }, { { 4, 4 }, -28, -15, Layer::FRONT } } },		// Monkey Dude
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x3681fe, 0xabe0, 0 }, 0x0a8b1c, 0x361a18, 0xa55f, { 0, 0 }, { { { 1, 1 }, 11, 0, Layer::BEHIND }, { { 1, 1 }, 23, 0, Layer::BEHIND }, { { 1, 1 }, 35, 0, Layer::BEHIND }, { { 2, 2 }, 45, 0, Layer::BEHIND } } },		// Caterkiller Jr.
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x367dca, 0xa540, 0 }, 0x0a8b7c, 0x3616c0, 0x252a, { 0, 2 }, { } },		// Bloominator
+				{ { ArtLoad::Type::OBJECT_FRAME, 0x36156e, 0, 0x36732a }, 0x0a8b7c, 0x3615a8, 0x2000, { 0, 0 }, { } },		// Rhinobot
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36800c, 0xa900, 0 }, 0x0a8b7c, 0x361776, 0x2548, { 0, 1 }, { { { 3, 3 }, -12, 0, Layer::FRONT }, { { 3, 3 }, -18, -4, Layer::FRONT }, { { 3, 3 }, -23, -9, Layer::FRONT }, { { 4, 4 }, -28, -15, Layer::FRONT } } },		// Monkey Dude
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x3681fe, 0xabe0, 0 }, 0x0a8b7c, 0x361a18, 0xa55f, { 0, 0 }, { { { 1, 1 }, 11, 0, Layer::BEHIND }, { { 1, 1 }, 23, 0, Layer::BEHIND }, { { 1, 1 }, 35, 0, Layer::BEHIND }, { { 2, 2 }, 45, 0, Layer::BEHIND } } },		// Caterkiller Jr.
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36a7c6, 0xa720, 0 }, 0x0a8d9c, 0x360dd0, 0xa539, { 0, 1 }, { } },		// Blastoid
 				{ { ArtLoad::Type::NEMESIS, 0x36a3e0, 0x8980, 0 }, 0x0a8d9c, 0x360eb4, 0xa44c, { 1, 2 }, { } },		// Buggernaut
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36a6c4, 0xa9a0, 0 }, 0x0a8d9c, 0x360f26, 0x254d, { 0, 1 }, { } },		// Mega Chopper

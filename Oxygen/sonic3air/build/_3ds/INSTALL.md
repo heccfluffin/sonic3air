@@ -421,6 +421,10 @@ color themes.
     capsule, robbers, record and daily bonus, 25%, 50% and 75% bigger than the first one's. You can move between yours at any time.
     Each vault can also be made better, without a last level, for 250 rings times its level: 5% more bonus, robbers need longer at the
     capsule, and the lucky ring is worth 5 more. The ring around the hatch gets a new color every five levels.
+  - **Gadgets:** four helpers for the Vault Defense, on the page of the upgrades. They work in every vault and have five levels; each costs
+    its first price times the level. The **Egg Zapper** (1,000 rings) zaps a robber every few seconds, **Sticky Oil** (500) slows down the
+    ones on the floor near the capsule, the **Flicky Patrol** (1,200) snatches rings back from a robber on the run, and the
+    **Bubble Shield** (800) takes a hit for you and then comes back after a while.
   - **Bank alarm:** after beating an act there's a chance of 1 in 100 that one of your vaults is being robbed. Open the Gear within ten minutes
     and defend it: that pays twice the bonus, on top of the daily one. Ignoring it costs nothing. There's none in Time Attack or a race.
   - **Lucky ring:** when a shining ring comes through the pipe, tap it: that's 25 rings, once a day, and more in a better vault.

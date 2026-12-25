@@ -127,7 +127,9 @@ namespace n3ds
 			void stepThings();
 			void checkHits();
 			void spawn(Role role);
-			void pop(Thief& thief);
+			void pop(Thief& thief, bool byGadget = false);
+			void stepGadgets();
+			float getOilReach() const;		// 0 without any
 			void hurt(float fromX);
 			void setMode(Mode mode);
 			float getRadius() const;
@@ -168,6 +170,15 @@ namespace n3ds
 			float mWind = 0.0f;				// -1 to 1
 			float mBelt = 0.0f;				// Pixels per tick
 			float mBeltMotion = 0.0f;
+			int mGadgets[4] = { 0, 0, 0, 0 };		// Levels, see "ringbank::Gadget"
+			int mZapperTicks = 0;			// Until the next one
+			int mZapTicks = 0;				// The beam
+			Vec2f mZapFrom;
+			Vec2f mZapTo;
+			Vec2f mBird;
+			bool mBirdToRight = false;
+			int mBirdTicks = 0;				// It's tired for so long
+			int mShieldTicks = 0;			// Until it's back
 			std::vector<Thief> mThieves;
 			std::vector<LooseRing> mLooseRings;
 			std::vector<Critter> mFreed;

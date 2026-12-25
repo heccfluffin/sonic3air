@@ -53,6 +53,7 @@ namespace n3ds
 			const uint64_t MORE_EVERY = 10000;
 
 			const uint32_t VAULT_PRICES[NUM_VAULTS] = { 0, 5000, 10000, 20000 };
+			const uint32_t GADGET_PRICES[NUM_GADGETS] = { 1000, 500, 1200, 800 };		// Times the level
 			const uint32_t MAX_LEVEL = 1000000;			// Nobody gets there
 
 			const uint32_t UPGRADE_PRICES[NUM_UPGRADES] = { 300, 800, 1500, 2500, 4000, 8000 };
@@ -85,6 +86,11 @@ namespace n3ds
 		uint32_t getLevelPrice(uint32_t level)
 		{
 			return level * 250;
+		}
+
+		uint32_t getGadgetPrice(Gadget gadget, int level)
+		{
+			return GADGET_PRICES[(int)gadget] * (uint32_t)(level + 1);
 		}
 
 		uint32_t getHeistBonus(int saved, int vault, uint32_t level, uint32_t heist)
@@ -189,6 +195,18 @@ namespace n3ds
 			if (level == 0 || level >= MAX_LEVEL || getBalance(own) < getLevelPrice(level))
 				return false;
 			mSpent += getLevelPrice(level);
+			++level;
+			mChanged = true;
+			return true;
+		}
+
+		bool Bank::buyGadget(Gadget gadget, uint64_t own)
+		{
+			int& level = mGadgets[(int)gadget];
+			const uint32_t price = getGadgetPrice(gadget, level);
+			if (level >= MAX_GADGET_LEVEL || getBalance(own) < price)
+				return false;
+			mSpent += price;
 			++level;
 			mChanged = true;
 			return true;
@@ -329,7 +347,7 @@ namespace n3ds
 				snprintf(line, sizeof(line), "vault=%d %u %u %u %u %u\n", k, (unsigned)vault.mLevel, (unsigned)vault.mHeist, (unsigned)vault.mDate, (unsigned)vault.mPaid, (unsigned)vault.mBestScore);
 				text += line;
 			}
-			snprintf(line, sizeof(line), "current=%d\n", mCurrentVault);
+			snprintf(line, sizeof(line), "current=%d\ngadgets=%d %d %d %d\n", mCurrentVault, mGadgets[0], mGadgets[1], mGadgets[2], mGadgets[3]);
 			text += line;
 			for (const Friend& other : mFriends)
 			{
@@ -397,6 +415,11 @@ namespace n3ds
 						vault.mPaid = values[3];
 						vault.mBestScore = values[4];
 					}
+				}
+				else if (sscanf(line.c_str(), "gadgets=%u %u %u %u", &values[0], &values[1], &values[2], &values[3]) == 4)
+				{
+					for (int k = 0; k < NUM_GADGETS; ++k)
+						mGadgets[k] = (int)std::min<unsigned>(values[k], MAX_GADGET_LEVEL);
 				}
 				else if (sscanf(line.c_str(), "current=%d", &index) == 1)
 				{
@@ -509,6 +532,15 @@ namespace n3ds
 		{
 			load();
 			if (!gBank.upgradeVault(vault, getOwnRings()))
+				return false;
+			save();
+			return true;
+		}
+
+		bool buyGadget(Gadget gadget)
+		{
+			load();
+			if (!gBank.buyGadget(gadget, getOwnRings()))
 				return false;
 			save();
 			return true;

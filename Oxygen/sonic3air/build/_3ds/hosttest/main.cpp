@@ -1980,6 +1980,16 @@ namespace
 			for (int k = 0; k < 500; ++k)
 				rich.upgradeVault(1, 1000000000);
 			check(rich.getVault(1).mLevel == 503, "and there's always another one");
+			Bank handy;
+			check(!handy.buyGadget(Gadget::OIL, 499) && handy.buyGadget(Gadget::OIL, 500) && !handy.buyGadget(Gadget::OIL, 1499) && handy.buyGadget(Gadget::OIL, 1500) && handy.getGadgetLevel(Gadget::OIL) == 2 && handy.getBalance(1500) == 0, "gadgets, level by level");
+			for (int k = 0; k < 9; ++k)
+				handy.buyGadget(Gadget::OIL, 100000);
+			check(handy.getGadgetLevel(Gadget::OIL) == MAX_GADGET_LEVEL && handy.getBalance(100000) == 100000 - 500 * 15 && handy.getGadgetLevel(Gadget::ZAPPER) == 0, "and they end at the top, without paying more");
+			Bank handyAgain;
+			handyAgain.fromText(handy.toText());
+			check(handyAgain.getGadgetLevel(Gadget::OIL) == MAX_GADGET_LEVEL && handyAgain.toText() == handy.toText(), "the gadgets are saved");
+			handyAgain.fromText("ringbank 1\ngadgets=99 1 -1 0\n");
+			check(handyAgain.getGadgetLevel(Gadget::ZAPPER) == MAX_GADGET_LEVEL && handyAgain.getGadgetLevel(Gadget::FLICKY) <= MAX_GADGET_LEVEL, "never above the top");
 			Bank again;
 			again.fromText(rich.toText());
 			check(again.getCurrentVault() == 1 && again.getVault(1).mLevel == 503 && again.ownsVault(0) && !again.ownsVault(2) && again.toText() == rich.toText(), "the vaults are saved");

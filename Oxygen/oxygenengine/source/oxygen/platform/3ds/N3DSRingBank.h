@@ -59,6 +59,12 @@ namespace n3ds
 		};
 		uint32_t getVaultPrice(int vault);
 		uint32_t getLevelPrice(uint32_t level);			// For the next one
+
+		// Help for the Vault Defense, in all vaults
+		enum class Gadget { ZAPPER, OIL, FLICKY, SHIELD };
+		static const int NUM_GADGETS = 4;
+		static const int MAX_GADGET_LEVEL = 5;
+		uint32_t getGadgetPrice(Gadget gadget, int level);		// For the next one
 		uint32_t getHeistBonus(int saved, int vault, uint32_t level, uint32_t heist);
 		uint32_t getUpgradePrice(Upgrade upgrade);
 		bool needsBadnikRadar(Upgrade upgrade);			// It's no use without that one
@@ -98,6 +104,8 @@ namespace n3ds
 			bool isHeistOpen(int vault, uint32_t date) const;		// Nothing paid yet that day
 			uint32_t payHeist(int vault, uint32_t date, int saved, uint32_t score, bool isAlarm);		// The best try of the day counts: a better one pays the rest. An alarm pays twice as much, on top of that
 			uint32_t getLuckyRing() const;
+			inline int getGadgetLevel(Gadget gadget) const  { return mGadgets[(int)gadget]; }		// 0 for not bought yet
+			bool buyGadget(Gadget gadget, uint64_t own);	// Or its next level
 			inline bool isLuckyRingOpen(uint32_t date) const  { return mLuckyDate != date; }
 			uint32_t payLuckyRing(uint32_t date);			// Once a day
 
@@ -123,6 +131,7 @@ namespace n3ds
 			int mStation = -1;
 			Vault mVaults[NUM_VAULTS];
 			int mCurrentVault = 0;
+			int mGadgets[NUM_GADGETS] = { 0, 0, 0, 0 };
 			uint32_t mLuckyDate = 0;
 			uint32_t mTaken = 0;
 			std::vector<Friend> mFriends;		// The one seen last at the end
@@ -143,6 +152,7 @@ namespace n3ds
 		bool setCurrentVault(int vault);
 		bool buyVault(int vault);
 		bool upgradeVault(int vault);
+		bool buyGadget(Gadget gadget);
 		bool isHeistOpen(int vault);			// Today, and it's this player's
 		bool isAnyHeistOpen();
 		uint32_t payHeist(int vault, int saved, uint32_t score, bool isAlarm);

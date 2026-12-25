@@ -36,6 +36,9 @@ namespace n3ds
 			const uint8 SFX_HURT = 0x37;
 			const uint8 SFX_ROLL = 0x3c;
 			const uint8 SFX_POP = 0x3d;
+			const uint8 SFX_BUBBLE = 0x3f;
+			const uint8 SFX_BOUNCE = 0x44;
+			const uint8 SFX_ZAP = 0x45;
 			const uint8 SFX_GRAB = 0x4a;
 			const uint8 SFX_CLICK = 0x5b;
 			const uint8 SFX_JUMP = 0x62;
@@ -55,6 +58,7 @@ namespace n3ds
 			const float FLOOR = 161.0f;
 			const float CAPSULE_X = 160.0f;
 			const float CAPSULE_TOP = 60.0f;
+			const Vec2f ZAPPER(104.0f, 50.0f);
 			const float LEFT_END = 12.0f;
 			const float RIGHT_END = 308.0f;
 
@@ -272,6 +276,13 @@ namespace n3ds
 			mNotes.clear();
 			mBlasts.clear();
 			mRings = ringbank::HEIST_RINGS;
+			for (int k = 0; k < ringbank::NUM_GADGETS; ++k)
+				mGadgets[k] = ringbank::get().getGadgetLevel((ringbank::Gadget)k);
+			mZapperTicks = 300;
+			mZapTicks = 0;
+			mBird = Vec2f(CAPSULE_X, CAPSULE_TOP - 10.0f);
+			mBirdTicks = 0;
+			mShieldTicks = 0;
 			makeWaves();
 			mGimmickTicks = 0;
 			mWind = 0.0f;
@@ -447,6 +458,7 @@ namespace n3ds
 			for (Thief& thief : mThieves)
 				stepThief(thief);
 			checkHits();
+			stepGadgets();
 			stepThings();
 			mThieves.erase(std::remove_if(mThieves.begin(), mThieves.end(), [](const Thief& thief) { return thief.mState == State::GONE; }), mThieves.end());
 			mBank->setVault(mRings, ringbank::HEIST_RINGS);
@@ -711,6 +723,101 @@ namespace n3ds
 		}
 
 
+		// ----- The gadgets -----
+
+		float VaultDefense::getOilReach() const
+		{
+			const int level = mGadgets[(int)ringbank::Gadget::OIL];
+			return (level > 0) ? (float)(34 + level * 4) : 0.0f;
+		}
+
+		void VaultDefense::stepGadgets()
+		{
+			using ringbank::Gadget;
+			mZapTicks = std::max(mZapTicks - 1, 0);
+			const bool playing = (mPhase == Phase::PLAYING);
+
+			const int zapper = mGadgets[(int)Gadget::ZAPPER];
+			if (zapper > 0 && playing)
+			{
+				mZapperTicks = std::max(mZapperTicks - 1, 0);
+				if (mZapperTicks == 0)
+				{
+					// Whoever has rings, or else the one closest to them
+					Thief* best = nullptr;
+					float bestDistance = 0.0f;
+					for (Thief& thief : mThieves)
+					{
+						if (thief.mState == State::GONE || thief.mFlash > 0 || thief.mX < 14.0f || thief.mX > 306.0f)
+							continue;
+						const float distance = std::fabs(thief.mX - CAPSULE_X) + ((thief.mLoot > 0) ? 0.0f : 200.0f);
+						if (nullptr == best || distance < bestDistance)
+						{
+							best = &thief;
+							bestDistance = distance;
+						}
+					}
+					if (nullptr != best)
+					{
+						mZapperTicks = 780 - zapper * 100;
+						mZapTicks = 14;
+						mZapFrom = ZAPPER + Vec2f(0.0f, 7.0f);
+						mZapTo = Vec2f(best->mX, best->mY);
+						playSound(SFX_ZAP);
+						if (--best->mHits > 0)
+							best->mFlash = 34;
+						else
+							pop(*best, true);
+					}
+				}
+			}
+
+			const int bird = mGadgets[(int)Gadget::FLICKY];
+			if (bird > 0)
+			{
+				mBirdTicks = std::max(mBirdTicks - 1, 0);
+				Thief* target = nullptr;
+				if (playing && mBirdTicks == 0)
+				{
+					for (Thief& thief : mThieves)
+					{
+						if (thief.mState == State::FLEEING && thief.mLoot > 0 && thief.mX > 0.0f && thief.mX < 320.0f && (nullptr == target || std::fabs(thief.mX - mBird.x) < std::fabs(target->mX - mBird.x)))
+							target = &thief;
+					}
+				}
+				const Vec2f goal = (nullptr != target) ? Vec2f(target->mX, target->mY - 10.0f) : Vec2f(CAPSULE_X + std::sin((float)mTick * 0.017f) * 70.0f, 50.0f + std::sin((float)mTick * 0.05f) * 5.0f);
+				const Vec2f way = goal - mBird;
+				const float distance = std::sqrt(way.x * way.x + way.y * way.y);
+				const float speed = (nullptr != target) ? (2.6f + (float)bird * 0.2f) : 1.6f;
+				if (std::fabs(way.x) > 1.0f)
+					mBirdToRight = (way.x > 0.0f);
+				if (distance > speed)
+					mBird += way * (speed / distance);
+				else
+					mBird = goal;
+				if (nullptr != target && distance < 12.0f)
+				{
+					// Got them! The robber gets away with nothing
+					mBirdTicks = 720 - bird * 90;
+					for (int k = 0; k < target->mLoot; ++k)
+					{
+						LooseRing ring;
+						ring.mPosition = Vec2f(target->mX, target->mY - 10.0f);
+						ring.mSpeed = Vec2f((float)(k * 2 - target->mLoot + 1) * 0.6f, -2.6f);
+						ring.mTicks = -k * 4;
+						mLooseRings.push_back(ring);
+					}
+					target->mLoot = 0;
+					addNote(target->mX, target->mY - 20.0f, "TWEET!", rgb(0x90d8ff));
+					playSound(SFX_SPILL);
+				}
+			}
+
+			if (mGadgets[(int)Gadget::SHIELD] > 0 && mShieldTicks > 0 && playing && --mShieldTicks == 0)
+				playSound(SFX_BUBBLE);
+		}
+
+
 		// ----- The robbers -----
 
 		void VaultDefense::spawn(Role role)
@@ -760,7 +867,9 @@ namespace n3ds
 			const Kind& kind = KINDS[(int)thief.mRole];
 			const bool flies = (thief.mRole == Role::FLIER || thief.mRole == Role::BOSS);
 			const float half = (float)getPicture(thief).mFrames[0].getHeight() * 0.5f;
-			const float speed = kind.mSpeed * getSpeed();
+			float speed = kind.mSpeed * getSpeed();
+			if (!flies && thief.mOnFloor && std::fabs(thief.mX - CAPSULE_X) < getOilReach())
+				speed *= 0.92f - 0.07f * (float)mGadgets[(int)ringbank::Gadget::OIL];
 			// A better vault is harder to open, and better robbers are quicker with it
 			const int grabTicks = GRAB_TICKS + std::min(((int)ringbank::get().getVault(mBank->getVault()).mLevel - 1) * 4, 60) - std::min(mHeist - 1, 16);
 			if (flies)
@@ -872,6 +981,16 @@ namespace n3ds
 				const bool attacks = (player.mMode == Mode::BALL || player.mMode == Mode::CHARGE || player.mMode == Mode::GLIDING || (player.mMode == Mode::FLYING && dy < -8.0f));		// His tails are above him
 				if (!attacks || (thief.mRole == Role::SPIKY && fromAbove && player.mSpeedY > 0.0f))
 				{
+					if (player.mSafe == 0 && mGadgets[(int)ringbank::Gadget::SHIELD] > 0 && mShieldTicks == 0)
+					{
+						// The bubble takes it
+						mShieldTicks = 1980 - mGadgets[(int)ringbank::Gadget::SHIELD] * 240;
+						player.mSafe = 60;
+						player.mSpeedX = (player.mX < thief.mX) ? -2.0f : 2.0f;
+						playSound(SFX_BOUNCE);
+						addNote(player.mX, player.mY - 24.0f, "PLOP!", rgb(0x90d8ff));
+						return;
+					}
 					if (player.mSafe == 0)
 					{
 						hurt(thief.mX);
@@ -912,15 +1031,16 @@ namespace n3ds
 			}
 		}
 
-		void VaultDefense::pop(Thief& thief)
+		void VaultDefense::pop(Thief& thief, bool byGadget)
 		{
 			thief.mState = State::GONE;
 			++mPopped;
-			++mPlayer.mCombo;
+			if (!byGadget)
+				++mPlayer.mCombo;
 			static const int COMBOS[4] = { 1, 2, 5, 10 };
-			const int points = KINDS[(int)thief.mRole].mPoints * COMBOS[std::min(mPlayer.mCombo, 4) - 1];
+			const int points = KINDS[(int)thief.mRole].mPoints * (byGadget ? 1 : COMBOS[std::min(mPlayer.mCombo, 4) - 1]) / (byGadget ? 2 : 1);		// The player gets more for it
 			mScore += points;
-			addNote(thief.mX, thief.mY - 6.0f, std::to_string(points), (mPlayer.mCombo > 1) ? rgb(0xffe060) : WHITE);
+			addNote(thief.mX, thief.mY - 6.0f, std::to_string(points), (!byGadget && mPlayer.mCombo > 1) ? rgb(0xffe060) : WHITE);
 			playSound(SFX_POP);
 
 			const int blasts = (thief.mRole == Role::BOSS) ? 7 : 1;
@@ -949,7 +1069,12 @@ namespace n3ds
 				mLooseRings.push_back(ring);
 			}
 			thief.mLoot = 0;
-			if (random(4) == 0 || mPlayer.mCombo == 3)
+			if (byGadget)
+			{
+				if (random(3) == 0)
+					mBank->say("ZAP! My invention! See? I AM a genius!");
+			}
+			else if (random(4) == 0 || mPlayer.mCombo == 3)
 			{
 				static const char* const LINES[4] = { "Ha! Take that, me!", "That one cost me 300 rings to build. Sniff.", "Yes! YES! I mean... that was adequate.", "Bad badnik! No oil for you tonight!" };
 				mBank->say((mPlayer.mCombo >= 3) ? "Three at once?! So THAT'S how you always do it!" : LINES[random(4)]);
@@ -1091,6 +1216,23 @@ namespace n3ds
 			mBank->drawTank(canvas, Recti(115, room.y + 4, 90, room.height - 6));
 
 			canvas.setClip(Recti(0, room.y + 1, Canvas::WIDTH, room.height - 1));
+			if (getOilReach() > 0.0f)
+			{
+				// A flat puddle with a bit of shine
+				const int reach = roundToInt(getOilReach());
+				for (int x = -reach; x <= reach; ++x)
+				{
+					// It drips over the edge here and there
+					const float depth = std::sqrt(std::max(1.0f - (float)(x * x) / (float)(reach * reach), 0.0f));
+					const int top = 1 - roundToInt(depth * 3.0f);
+					const int bottom = 1 + roundToInt(depth * (5.0f + std::sin((float)x * 0.45f) * 2.0f + std::sin((float)x * 0.17f + (float)mTick * 0.02f) * 2.0f));
+					for (int y = top; y <= bottom; ++y)
+					{
+						const bool shines = ((y == top + 1 && ((x + 400) % 23) < 9) || (y == top + 3 && ((x + 407) % 31) < 5));
+						canvas.blend((int)CAPSULE_X + x, (int)FLOOR + y, shines ? rgb(0xc8a0fc) : (y == top || y == bottom) ? rgb(0x6c48b4) : rgb(0x241848), 255);
+					}
+				}
+			}
 			for (const Critter& critter : mFreed)
 			{
 				const SpriteFrame& frame = mCritters[critter.mIsFlicky ? 1 : 0][critter.mLanded ? ((mTick / 4) % 2) : 2];
@@ -1099,6 +1241,45 @@ namespace n3ds
 			for (const Thief& thief : mThieves)
 				drawThief(canvas, thief);
 			drawPlayer(canvas);
+			if (mGadgets[(int)ringbank::Gadget::SHIELD] > 0 && mShieldTicks == 0 && mPlayer.mMode != Mode::HURT)
+			{
+				const float radius = 23.0f + std::sin((float)mTick * 0.1f);
+				for (int y = -25; y <= 25; ++y)
+				{
+					for (int x = -25; x <= 25; ++x)
+					{
+						const float distance = std::sqrt((float)(x * x + y * y));
+						if (distance > radius)
+							continue;
+						const bool edge = (distance > radius - 1.5f);
+						const bool shines = (!edge && distance > radius - 6.0f && distance < radius - 3.5f && x < -4 && y < -4);
+						if (edge || shines || ((x + y + mTick / 4) & 7) == 0)
+							canvas.blend(roundToInt(mPlayer.mX) + x, roundToInt(mPlayer.mY) + y, shines ? WHITE : rgb(0x78c8fc), edge ? 200 : shines ? 220 : 60);
+					}
+				}
+			}
+			if (mGadgets[(int)ringbank::Gadget::ZAPPER] > 0)
+			{
+				const int y = roundToInt(ZAPPER.y + std::sin((float)mTick * 0.05f) * 2.0f);
+				canvas.drawIcon(Icon::GADGET_ZAPPER, (int)ZAPPER.x - 8, y - 8);
+				if (mZapperTicks < 60 && ((mTick / 5) & 1) == 0)
+					canvas.drawDisc(ZAPPER.x + 0.5f, (float)y + 7.0f, 2.5f, rgb(0xb4fcfc));
+				if (mZapTicks > 0)
+				{
+					Vec2f from = mZapFrom;
+					for (int k = 1; k <= 6; ++k)
+					{
+						Vec2f to = mZapFrom + (mZapTo - mZapFrom) * ((float)k / 6.0f);
+						if (k < 6)
+							to += Vec2f((float)((mTick * 7 + k * 5) % 11 - 5), (float)((mTick * 5 + k * 7) % 9 - 4));
+						canvas.drawLine(from, to, 2.0f, rgb(0x2490fc), 170);
+						canvas.drawLine(from, to, 0.8f, rgb(0xd8fcfc));
+						from = to;
+					}
+				}
+			}
+			if (mGadgets[(int)ringbank::Gadget::FLICKY] > 0)
+				drawSprite(canvas, mCritters[1][(mTick / ((mBirdTicks > 0) ? 8 : 4)) % 2], roundToInt(mBird.x), roundToInt(mBird.y), mBirdToRight);
 			if (std::fabs(mWind) > 0.05f)
 			{
 				// Streaks of wind
