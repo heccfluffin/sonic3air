@@ -116,6 +116,8 @@ namespace n3ds
 			int random(int range);
 			void makeWaves();
 			float getSpeed() const;			// Of the robbers
+			int getGrabTicks() const;
+			int getLoot(const Thief& thief) const;		// What fits into the sack
 			float getLiftY() const;			// On the screen
 			float findSurface(float x, float feet, float newFeet) const;		// Where they land, or a negative value
 			void stepGimmick();
@@ -137,6 +139,7 @@ namespace n3ds
 			void addNote(float x, float y, const std::string& text, uint32 color);
 			const BadnikPicture& getPicture(const Thief& thief) const  { return mPictures[(int)thief.mRole]; }
 			void drawThief(Canvas& canvas, const Thief& thief) const;
+			void drawLoot(Canvas& canvas, const Thief& thief, const Vec2i& back, const Vec2i& bottom) const;
 			void drawPlayer(Canvas& canvas) const;
 			void drawResult(Canvas& canvas, const Recti& room) const;
 
@@ -158,6 +161,7 @@ namespace n3ds
 			Actor mActor;
 			BadnikPicture mPictures[(int)Role::_NUM];
 			Vec2i mHats[(int)Role::_NUM][2];		// Where one would sit, on each frame
+			Vec2i mBacks[(int)Role::_NUM][2];		// The same for the sack
 			bool mIsChristmas = false;
 			SpriteFrame mCritters[2][3];
 			int mPreparedCritters = 0;

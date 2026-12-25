@@ -132,6 +132,50 @@ namespace n3ds
 				}
 			}
 
+			// What a real robber needs. The rings look out at the top
+			const int SACK_WIDTH = 19;
+			const int SACK_HEIGHT = 15;
+			const char* const SACK[SACK_HEIGHT] =
+			{
+				"...KKKKKKKKKKKKK...",
+				"..KHHLKHHLLKLLMDK..",
+				"...KLLLLLLLLMMDK...",
+				"....KRrRRrRRrRK....",
+				"...KDDMMMMMMDDDK...",
+				"..KLLHHLLLLLMMMDK..",
+				".KLHHHLLLLLLLMMMDK.",
+				"KLHHHLLLYYYLLLMMMDK",
+				"KLHHLLLYLLLYLLMMMDK",
+				"KLHLLLLYLLLYLLMMMDK",
+				"KLLLLLLYLLLYLMMMDDK",
+				"KMLLLLLLYYYLLMMMDDK",
+				".KMLLLLLLLLMMMMDDK.",
+				"..KMMMMMMMMMMDDDK..",
+				"...KKKKKKKKKKKKK..."
+			};
+
+			void drawSack(Canvas& canvas, int x0, int y0)
+			{
+				for (int y = 0; y < SACK_HEIGHT; ++y)
+				{
+					for (int x = 0; x < SACK_WIDTH; ++x)
+					{
+						const char pixel = SACK[y][x];
+						if (pixel != '.')
+							canvas.blend(x0 + x, y0 + y, (pixel == 'K') ? rgb(0x482400) : (pixel == 'D') ? rgb(0x6c4824) : (pixel == 'M') ? rgb(0x906c48) : (pixel == 'L') ? rgb(0xd8b46c) : (pixel == 'H') ? rgb(0xfcd8b4) : (pixel == 'R') ? rgb(0xfc2424) : (pixel == 'r') ? rgb(0x900000) : rgb(0x904800), 255);
+					}
+				}
+			}
+
+			void drawGlint(Canvas& canvas, int x, int y, int size)
+			{
+				for (int k = -size; k <= size; ++k)
+				{
+					canvas.blend(x + k, y, rgb(0xfcfcd8), 255);
+					canvas.blend(x, y + k, rgb(0xfcfcd8), 255);
+				}
+			}
+
 			std::string formatScore(int number)
 			{
 				std::string text = std::to_string(number);
@@ -172,6 +216,17 @@ namespace n3ds
 		float VaultDefense::getSpeed() const
 		{
 			return std::min((1.0f + 0.12f * (float)std::min(mWave, 3)) * (1.0f + 0.04f * (float)(mHeist - 1)), 2.2f);		// Never faster than the player
+		}
+
+		int VaultDefense::getGrabTicks() const
+		{
+			// A better vault is harder to open, and better robbers are quicker with it
+			return GRAB_TICKS + std::min(((int)ringbank::get().getVault(mBank->getVault()).mLevel - 1) * 4, 60) - std::min(mHeist - 1, 16);
+		}
+
+		int VaultDefense::getLoot(const Thief& thief) const
+		{
+			return std::min((thief.mRole == Role::BOSS) ? BOSS_LOOT : (LOOT + std::min((mHeist - 1) / 6, 3)), mRings);
 		}
 
 		float VaultDefense::getLiftY() const
@@ -333,8 +388,14 @@ namespace n3ds
 				const int frame = mPictures[k].mPrepared - 1;
 				if (frame >= 0 && frame < 2)
 				{
-					// The highest point, more or less in the middle
+					// The highest point, more or less in the middle. Wings don't count, every other pixel is empty there
 					const Bitmap& bitmap = mPictures[k].mFrames[frame];
+					const auto isSolid = [&bitmap](int x, int y)
+					{
+						if (x < 1 || x >= bitmap.getWidth() - 1 || y >= bitmap.getHeight() - 1)
+							return false;
+						return (bitmap.getPixel(x, y) >> 24) != 0 && (bitmap.getPixel(x - 1, y) >> 24) != 0 && (bitmap.getPixel(x + 1, y) >> 24) != 0 && (bitmap.getPixel(x, y + 1) >> 24) != 0;
+					};
 					Vec2i& hat = mHats[k][frame];
 					hat = Vec2i(bitmap.getWidth() / 2, 0);
 					bool found = false;
@@ -344,12 +405,32 @@ namespace n3ds
 						{
 							for (const int x : { bitmap.getWidth() / 2 - offset, bitmap.getWidth() / 2 + offset })
 							{
-								if (!found && (bitmap.getPixel(x, y) >> 24) != 0)
+								if (!found && isSolid(x, y))
 								{
 									hat = Vec2i(x, y);
 									found = true;
 								}
 							}
+						}
+					}
+					if (frame == 1 && k == (int)Role::FLIER)
+					{
+						// Some wings are solid: when they're up, they're higher than the head
+						const Vec2i offset = mPictures[k].mOrigins[0] - mPictures[k].mOrigins[1];
+						if (mHats[k][0].y < hat.y + offset.y)
+							mHats[k][0] = hat + offset;
+						else
+							hat = mHats[k][0] - offset;
+					}
+					// The sack sits a bit further back, on whatever is there
+					Vec2i& back = mBacks[k][frame];
+					back = Vec2i(bitmap.getWidth() * 7 / 10, bitmap.getHeight() / 2);
+					for (int y = bitmap.getHeight() / 2; y >= 0; --y)
+					{
+						for (int x = std::max(back.x - 3, 0); x <= std::min(back.x + 3, bitmap.getWidth() - 1); ++x)
+						{
+							if ((bitmap.getPixel(x, y) >> 24) != 0)
+								back.y = y;
 						}
 					}
 				}
@@ -870,8 +951,6 @@ namespace n3ds
 			float speed = kind.mSpeed * getSpeed();
 			if (!flies && thief.mOnFloor && std::fabs(thief.mX - CAPSULE_X) < getOilReach())
 				speed *= 0.92f - 0.07f * (float)mGadgets[(int)ringbank::Gadget::OIL];
-			// A better vault is harder to open, and better robbers are quicker with it
-			const int grabTicks = GRAB_TICKS + std::min(((int)ringbank::get().getVault(mBank->getVault()).mLevel - 1) * 4, 60) - std::min(mHeist - 1, 16);
 			if (flies)
 				thief.mX += mWind * 0.35f;
 			else if (thief.mOnFloor)
@@ -904,9 +983,9 @@ namespace n3ds
 				{
 					if (thief.mTicks % 12 == 0)
 						mBank->shake(2);
-					if (thief.mTicks >= grabTicks)
+					if (thief.mTicks >= getGrabTicks())
 					{
-						const int loot = std::min((thief.mRole == Role::BOSS) ? BOSS_LOOT : (LOOT + std::min((mHeist - 1) / 6, 3)), mRings);
+						const int loot = getLoot(thief);
 						mRings -= loot;
 						thief.mLoot = loot;
 						thief.mState = State::FLEEING;
@@ -1354,6 +1433,12 @@ namespace n3ds
 			else if (!flies && thief.mRole != Role::HOPPER)
 				y -= (thief.mTicks / 6) & 1;
 			const bool flip = thief.mToRight;
+			if (thief.mLoot > 0 || (thief.mState == State::GRABBING && mRings > 0))
+			{
+				const Vec2i back = mBacks[(int)thief.mRole][(&bitmap == &first) ? 0 : 1] + offset;
+				const int backX = x + (flip ? (first.getWidth() - 1 - back.x) : back.x);
+				drawLoot(canvas, thief, Vec2i(backX, y + back.y), Vec2i((x + first.getWidth() / 2 + backX) / 2, y + first.getHeight() - 5));
+			}
 			drawSprite(canvas, bitmap, x + (flip ? (first.getWidth() - offset.x - bitmap.getWidth()) : offset.x), y + offset.y, flip, (thief.mFlash > 0 && (thief.mFlash / 3) % 2 == 0) ? 180 : 0);
 			if (mIsChristmas)
 			{
@@ -1361,12 +1446,74 @@ namespace n3ds
 				drawHat(canvas, x + (flip ? (first.getWidth() - 1 - hat.x) : hat.x), y + hat.y, flip);
 			}
 
-			// What they carry, right above them
-			const Recti everywhere(0, 27, Canvas::WIDTH, 151);
-			for (int k = 0; k < std::min(thief.mLoot, 3); ++k)
-				mBank->drawRing(canvas, roundToInt(thief.mX) - 8 + (k - 1) * 7, y - 15 - ((k == 1) ? 4 : 0) + (int)((mTick / 8 + k) & 1), 0, everywhere);
 			if (thief.mState == State::COMING && (thief.mX < 6.0f || thief.mX > 314.0f) && ((mTick / 6) & 1) == 0)
 				canvas.drawLabel(Recti((thief.mX < 160.0f) ? 4 : 308, clamp(roundToInt(thief.mY) - 6, 50, 150), 8, 12), "!", rgb(0xff6050));
+		}
+
+		void VaultDefense::drawLoot(Canvas& canvas, const Thief& thief, const Vec2i& back, const Vec2i& bottom) const
+		{
+			// On the back, or on a rope below the ones that fly. It's heavy, so it always moves a bit later
+			const bool flies = (thief.mRole == Role::FLIER || thief.mRole == Role::BOSS);
+			const bool runs = (thief.mState == State::FLEEING);
+			Vec2i top;			// The middle of the sack's opening
+			if (flies)
+			{
+				const float angle = std::sin((float)mTick * 0.11f + (float)thief.mSide) * 0.22f + (runs ? (thief.mToRight ? -0.35f : 0.35f) : 0.0f);
+				const float length = 26.0f;			// With the rings that look out
+				top = Vec2i(bottom.x + roundToInt(std::sin(angle) * length), bottom.y + roundToInt(std::cos(angle) * length));
+				for (const int side : { -6, 6 })
+					canvas.drawLine(Vec2f((float)bottom.x, (float)bottom.y), Vec2f((float)(top.x + side), (float)top.y + 1.0f), 1.3f, rgb(0xd8b46c));
+			}
+			else
+			{
+				const int sway = (thief.mRole == Role::HOPPER) ? roundToInt(clamp(thief.mSpeedY * -0.9f, -3.0f, 4.0f)) : runs ? ((thief.mTicks / 6 + 1) & 1) * 2 : 0;
+				top = Vec2i(back.x, back.y - SACK_HEIGHT + 3 + sway);
+			}
+
+			// How many are in there already, and the next one on its way
+			const Recti everywhere(0, 27, Canvas::WIDTH, 151);
+			int inside = thief.mLoot;
+			if (thief.mState == State::GRABBING)
+			{
+				const int loot = getLoot(thief);
+				const float progress = saturate((float)thief.mTicks / (float)getGrabTicks()) * ((float)loot + 0.2f);
+				inside = std::min((int)progress, loot);
+				if (inside < loot)
+				{
+					const float way = progress - (float)inside;
+					const Vec2f from(CAPSULE_X + ((thief.mX < CAPSULE_X) ? -18.0f : 18.0f), flies ? 74.0f : 112.0f);
+					const Vec2f to((float)top.x, (float)top.y);
+					const Vec2f position = from + (to - from) * way - Vec2f(0.0f, std::sin(way * 3.1415927f) * 16.0f);
+					mBank->drawRing(canvas, roundToInt(position.x) - 8, roundToInt(position.y) - 8, (mTick / 3) & 7, everywhere);
+				}
+			}
+
+			// A second row when there's a lot of them
+			static const Vec2i SPOTS[6] = { Vec2i(-5, 0), Vec2i(5, -1), Vec2i(0, -3), Vec2i(-4, -8), Vec2i(4, -9), Vec2i(0, -13) };
+			for (int k = std::min(inside, 6) - 1; k >= 0; --k)
+				mBank->drawRing(canvas, top.x - 8 + SPOTS[k].x, top.y - 7 + SPOTS[k].y - (runs ? ((thief.mTicks / 6 + k) & 1) : 0), 0, everywhere);
+			drawSack(canvas, top.x - SACK_WIDTH / 2, top.y);
+
+			// All that gold...
+			if (inside > 0)
+			{
+				const int glint = (mTick / 4) % 14;
+				if (glint < 3)
+				{
+					const Vec2i& spot = SPOTS[(mTick / 56) % std::min(inside, 6)];
+					drawGlint(canvas, top.x + spot.x + 3, top.y + spot.y - 4, (glint == 1) ? 3 : 1);
+				}
+			}
+			if (runs)
+			{
+				for (int k = 0; k < 3; ++k)
+				{
+					const int age = (thief.mTicks + k * 9) % 27;
+					const int behind = 8 + age;
+					if (age < 22)
+						drawGlint(canvas, top.x + (thief.mToRight ? -behind : behind), top.y - 3 + (k * 5) % 9 + age / 4, (age < 8) ? 1 : 0);
+				}
+			}
 		}
 
 		void VaultDefense::drawPlayer(Canvas& canvas) const
