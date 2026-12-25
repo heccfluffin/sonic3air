@@ -19,6 +19,8 @@
 #include "oxygen/platform/3ds/N3DSPassersby.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/platform/3ds/N3DSHeists.h"
+#include "oxygen/platform/3ds/N3DSGoldVault.h"
+#include "oxygen/platform/3ds/N3DSRingRush.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
@@ -1985,6 +1987,17 @@ namespace
 		check(shop.getVault(0).mBestScore == 1500 && shop.isHeistOpen(0, 20261226) && !shop.isHeistOpen(1, 20261226) && shop.payHeist(0, 20261226, 15, 4000, false) == 36 && shop.getVault(0).mBestScore == 4000 && shop.getInterest() == before + 366, "the next day it pays again, and the record stays");
 		check(shop.isLuckyRingOpen(20261225) && shop.payLuckyRing(20261225) == LUCKY_RING && shop.payLuckyRing(20261225) == 0 && !shop.isLuckyRingOpen(20261225) && shop.payLuckyRing(20261226) == LUCKY_RING, "one lucky ring a day");
 
+		// The Ring Rush: ring for ring, but only the best one of the day
+		{
+			Bank rush;
+			check(rush.payRush(20261225, 300) == 300 && rush.payRush(20261225, 250) == 0 && rush.payRush(20261225, 420) == 120 && rush.getRushToday(20261225) == 420 && rush.getInterest() == 420, "the best Ring Rush of the day gets paid");
+			check(rush.payRush(20261226, 100) == 100 && rush.getRushBest() == 420 && rush.getNumRushes() == 4 && rush.getRushToday(20261226) == 100 && rush.getRushToday(20261225) == 0, "and the next day it pays again");
+			check(!rush.announceRush(4000) && rush.announceRush(4600) && !rush.announceRush(9000), "it's announced once, with 5,000 rings");
+			Bank rushAgain;
+			rushAgain.fromText(rush.toText());
+			check(rushAgain.toText() == rush.toText() && rushAgain.getRushBest() == 420 && !rushAgain.announceRush(9000), "all of that is saved, too");
+		}
+
 		// The heist of the day, jackpots and raids
 		{
 			Bank day;
@@ -2060,6 +2073,155 @@ namespace
 		mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
 		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_ringbank.txt") << "ringbank 1\ntaken=3\nfriends=1234\n0000000000000009 500 1 1\n";
 		check(n3ds::ringbank::get().getNumTaken() == 3 && n3ds::ringbank::get().getFromFriends() == 1234 && n3ds::ringbank::hasPrank(n3ds::friends::PRANK_RAIN) && n3ds::ringbank::onFriend(9, 510) == 10, "the Ring Bank is still there after a restart");
+	}
+
+	void goldVaults()
+	{
+		using namespace n3ds::goldvault;
+		int rooms[NUM_ROOMS] = { 0 };
+		int twists[NUM_TWISTS] = { 0 };
+		int metals[NUM_METALS] = { 0 };
+		int withCrazy = 0;
+		bool good = true, same = true, sorted = true;
+		size_t fewest = 100000;
+		std::set<std::string> names;
+		for (uint32_t seed = 0; seed < 3000; ++seed)
+		{
+			const Vault vault = build(seed * 2654435761u);
+			good = good && isPlayable(vault) && getSeconds(vault) >= 60 && getSeconds(vault) <= 90;
+			for (const Room room : vault.mRooms)
+				++rooms[(int)room];
+			++twists[(int)vault.mTwist];
+			++metals[vault.mMetal];
+			withCrazy += vault.mCrazyX.empty() ? 0 : 1;
+			fewest = std::min(fewest, vault.mRings.size());
+			names.insert(vault.mName);
+			for (size_t k = 1; k < vault.mRings.size(); ++k)
+				sorted = sorted && vault.mRings[k - 1].mX <= vault.mRings[k].mX;
+			for (size_t k = 1; k < vault.mObjects.size(); ++k)
+				sorted = sorted && vault.mObjects[k - 1].mX <= vault.mObjects[k].mX;
+			if (seed < 50)
+			{
+				const Vault again = build(seed * 2654435761u);
+				same = same && again.mName == vault.mName && again.mRings.size() == vault.mRings.size() && again.getWidth() == vault.getWidth() && again.mGateX == vault.mGateX;
+			}
+		}
+		check(good, "each vault can be played from the start to the gate");
+		check(same, "the same seed makes the same vault");
+		check(sorted, "rings and objects are in the order the game needs");
+		check(fewest > 120, "plenty of rings in each");
+		check(*std::min_element(rooms, rooms + NUM_ROOMS) > 100, "every kind of room comes up");
+		check(*std::min_element(twists, twists + NUM_TWISTS) > 200 && *std::min_element(metals, metals + NUM_METALS) > 200, "all twists and metals");
+		check(withCrazy > 1800 && withCrazy < 2700 && names.size() > 150, "most have something crazy, and a name of their own");
+
+		// One that's broken doesn't get through
+		Vault vault = build(1);
+		vault.mColumns[10].mFloorRow -= 4;
+		check(!isPlayable(vault), "a wall in the way gets noticed");
+		vault = build(1);
+		vault.mRings[5].mY = getFloor(vault.mColumns[(size_t)(vault.mRings[5].mX / PIECE)], 64) + 40;
+		check(!isPlayable(vault), "a ring in the ground too");
+	}
+
+	void ringRushRules()
+	{
+		using namespace n3ds::ringrush;
+		// The plans: three different zones each time, and every act comes up. And vaults, in about every other one
+		std::vector<int> used((size_t)getNumActs(), 0);
+		bool good = true;
+		int withVault = 0, onlyVaults = 0;
+		for (uint32_t k = 0; k < 3000; ++k)
+		{
+			const Plan plan = makePlan(k * 7919);
+			const int vaults = (int)std::count(plan.mActs, plan.mActs + NUM_ROUNDS, VAULT);
+			withVault += (vaults > 0) ? 1 : 0;
+			onlyVaults += (vaults == NUM_ROUNDS) ? 1 : 0;
+			good = good && vaults != 2;
+			for (int a = 0; a < NUM_ROUNDS; ++a)
+			{
+				if (plan.mActs[a] == VAULT)
+					continue;
+				good = good && plan.mActs[a] >= 0 && plan.mActs[a] < getNumActs();
+				++used[(size_t)plan.mActs[a]];
+				for (int b = 0; b < a; ++b)
+					good = good && (plan.mActs[b] == VAULT || getAct(plan.mActs[a]).mZone != getAct(plan.mActs[b]).mZone);
+			}
+		}
+		check(good, "three different zones in each rush");
+		check(*std::min_element(used.begin(), used.end()) > 200, "every act comes up");
+		check(withVault > 1500 && withVault < 1900 && onlyVaults > 90 && onlyVaults < 270, "about every other rush has a vault, and a few nothing else");
+
+		// Where the rings are: always the same for a seed, inside of their cell, and one flashing ring each three screens
+		int counts[(int)Pattern::_NUM] = { 0 };
+		int rings = 0;
+		bool inside = true;
+		for (int y = 0; y < 16; ++y)
+		{
+			for (int x = 0; x < 160; ++x)
+			{
+				const Pattern pattern = getPattern(1234, x, y);
+				inside = inside && pattern == getPattern(1234, x, y) && (int)pattern < (int)Pattern::_NUM;
+				++counts[(int)pattern];
+				Spot spots[MAX_SPOTS];
+				const int count = getSpots(pattern, spots);
+				inside = inside && count <= MAX_SPOTS;
+				rings += count;
+				for (int k = 0; k < count; ++k)
+					inside = inside && spots[k].mColumn < NUM_COLUMNS && std::abs((int)spots[k].mX) <= CELL_SIZE / 2 - 8 && spots[k].mUp >= 10 && spots[k].mUp <= 80;
+			}
+		}
+		check(inside, "the rings stay in their cells");
+		check(std::all_of(counts, counts + (int)Pattern::_NUM, [](int count) { return count > 50; }) && rings > 160 * 16 * 5, "all patterns come up, and there are plenty of rings");
+		check(getPattern(1, 0, 3) != Pattern::FRENZY && getPattern(2, 1, 3) != Pattern::FRENZY && getPattern(3, 2, 3) != Pattern::FRENZY, "no flashing ring right at the start");
+
+		// A whole rush
+		Rush rush;
+		check(rush.getState() == Rush::State::FINISHED && rush.addRings(5) == 0, "nothing counts before it starts");
+		rush.start(makePlan(5));
+		rush.beginAct();
+		check(rush.getState() == Rush::State::PLAYING && rush.getRound() == 0 && rush.getSeconds() == rush.getCurrentAct().mSeconds, "the first act");
+		check(rush.addRings(50) == 50 && rush.hit() == SPILLED_RINGS && rush.getRings() == 18 && rush.hit() == 18 && rush.hit() == 0, "a hit costs what the game throws around");
+		rush.addRings(101);
+		check(rush.loseLife() == 50 && rush.getRings() == 51, "a life costs half of them");
+		const int before = rush.getFrames();
+		rush.onStarPost();
+		check(rush.getFrames() == std::min(before + POST_SECONDS * 60, MAX_SECONDS * 60), "star posts give more time");
+		Frenzy last = Frenzy::NONE;
+		bool twice = false;
+		for (uint32_t k = 0; k < 100; ++k)
+		{
+			const Frenzy next = rush.startFrenzy(k * 31);
+			twice = twice || next == last || next == Frenzy::NONE;
+			last = next;
+		}
+		check(!twice, "never the same frenzy twice in a row");
+		for (uint32_t k = 0; k < 200 && rush.getFrenzy() != Frenzy::DOUBLE; ++k)
+			rush.startFrenzy(k * 31);
+		check(rush.addRings(10) == 20, "double rings");
+		for (int k = 0; k < FRENZY_FRAMES; ++k)
+			rush.tick();
+		check(rush.getFrenzy() == Frenzy::NONE && rush.addRings(10) == 10, "until it's over");
+		rush.beginAct();
+		check(rush.getRound() == 0, "no next act before the gate");
+		const int rest = rush.getSeconds();
+		const int had = rush.getRings();
+		rush.onGoal();
+		check(rush.getState() == Rush::State::GOAL && rush.getTimeBonus() == rest && rush.getRings() == had + rest && rush.addRings(1) == 0, "the seconds left turn into rings");
+		rush.beginAct();
+		check(rush.getRound() == 1 && rush.getState() == Rush::State::PLAYING, "the second act");
+		int frames = 0;
+		while (!rush.tick())
+			++frames;
+		check(frames + 1 == rush.getCurrentAct().mSeconds * 60 && rush.getState() == Rush::State::TIME_UP && rush.getRings() == had + rest, "when the time is up, the rings stay");
+		rush.beginAct();
+		check(rush.getState() == Rush::State::TIME_UP && !rush.tick() && rush.hit() == 0 && rush.loseLife() == 0, "and it's over");
+		rush.start(makePlan(6));
+		for (int k = 0; k < NUM_ROUNDS; ++k)
+		{
+			rush.beginAct();
+			rush.onGoal();
+		}
+		check(rush.getState() == Rush::State::FINISHED && rush.getRound() == NUM_ROUNDS - 1, "all three beaten");
 	}
 
 	void featureSwitches()
@@ -3194,7 +3356,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

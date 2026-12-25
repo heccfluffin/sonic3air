@@ -23,6 +23,10 @@ namespace n3ds
 		void install();			// Before the act gets loaded
 		void remove();
 
+		// The same for acts that come from somewhere else (NUM_ROWS rows of "columns" pieces each); lists as in the ROM, without their ends
+		static const int NUM_ROWS = 32;		// Like Death Egg 1
+		void installPieces(const std::vector<uint8>& pieces, int columns, std::vector<uint8> objects, const std::vector<uint8>& ringPositions);
+
 		int getWidth();			// In pixels
 		int getGateX();			// Out in the open: made it
 	}

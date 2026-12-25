@@ -39,6 +39,7 @@ namespace n3ds
 			void draw() const;					// After it
 		};
 		bool isSolid(int x, int y);									// The level at a position, exact to the pixel
+		bool isBlockSolid(int x, int y);							// Anything solid in the block of 16 x 16 there
 		void hurtCharacter(bool fromRight);							// Between frames
 		void spawnExplosion(int x, int y);							// The game's own
 		void bounceCharacter();										// As from a spring

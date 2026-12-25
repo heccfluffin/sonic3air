@@ -200,24 +200,27 @@ namespace n3ds
 				emulatorInterface.writeMemory8(0xffffffba, 0);
 			}
 
-			void updateGiantRings()
+			int takeTouchedGiantRings(bool removeStars)
 			{
+				int taken = 0;
 				EmulatorInterface& emulatorInterface = emu();
 				const int characterX = emulatorInterface.readMemory16(0xffffb010);
 				const int characterY = emulatorInterface.readMemory16(0xffffb014);
+				const int moreX = std::abs((int)(int16)emulatorInterface.readMemory16(0xffffb018)) >> 8;		// Where they are after the next frame counts
+				const int moreY = std::abs((int)(int16)emulatorInterface.readMemory16(0xffffb01a)) >> 8;
 				for (uint32 address = 0xffffb0de; address < 0xffffb0de + 0x4a * 0x5a; address += 0x4a)
 				{
 					const uint32 updateAddress = emulatorInterface.readMemory32(address);
-					if (updateAddress == 0x02cfa8 && gToday.mIsDoom && emulatorInterface.readMemory8(address + 0x05) == 0x08)
+					if (updateAddress == 0x02cfa8 && removeStars && emulatorInterface.readMemory8(address + 0x05) == 0x08)
 					{
 						callGameScript("UnloadObject", address);		// The stars over a star post: there's no leaving Doom for a bonus stage
 						continue;
 					}
-					if (updateAddress != 0x061682 || emulatorInterface.readMemory8(address + 0x05) != 0x02 || emulatorInterface.readMemory8(address + 0x22) < 8)
-						continue;		// Not GiantRing.BaseUpdate, or not (or no longer) waiting there all grown
+					if (updateAddress != 0x061682 || emulatorInterface.readMemory8(address + 0x05) != 0x02 || emulatorInterface.readMemory8(address + 0x22) < 6)
+						continue;		// Not GiantRing.BaseUpdate, or not (or no longer) waiting there. It lets the character in as soon as it's all grown (8), so be faster
 					const int dx = characterX - emulatorInterface.readMemory16(address + 0x10);
 					const int dy = characterY - emulatorInterface.readMemory16(address + 0x14);
-					if (dx < -0x24 || dx >= 0x24 || dy < -0x34 || dy >= 0x34)		// A bit more than the ring's own size, to be faster than it
+					if (dx < -0x24 - moreX || dx >= 0x24 + moreX || dy < -0x34 - moreY || dy >= 0x34 + moreY)		// A bit more than the ring's own size, to be faster than it
 						continue;
 
 					// Collected for good, and it goes away like after jumping into it
@@ -225,8 +228,18 @@ namespace n3ds
 					emulatorInterface.writeMemory32(0xffffff92, emulatorInterface.readMemory32(0xffffff92) | flag);		// level.giantrings_clear
 					emulatorInterface.writeMemory8(address + 0x05, 0x04);
 					emulatorInterface.writeMemory8(address + 0x38, emulatorInterface.readMemory8(address + 0x38) | 0x20);
-					setRings(std::min(emulatorInterface.readMemory16(0xfffffe20) + GIANT_RING_RINGS, 999));
+					++taken;
 					AudioOut::instance().playAudioDirect(0xb3, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+				}
+				return taken;
+			}
+
+			void updateGiantRings()
+			{
+				const int taken = takeTouchedGiantRings(gToday.mIsDoom);
+				if (taken > 0)
+				{
+					setRings(std::min(emu().readMemory16(0xfffffe20) + GIANT_RING_RINGS * taken, 999));
 					RMX_LOG_INFO("Chaos Challenge: giant ring");
 				}
 			}
@@ -812,6 +825,25 @@ namespace n3ds
 			gEscaped = 0;
 		}
 
+		void skipLevelIntro()
+		{
+			EmulatorInterface& emulatorInterface = emu();
+			// Sonic's long flight to Angel Island: skipped, just like with the START button
+			if (emulatorInterface.readMemory8(0xfffff600) == 0x0c && emulatorInterface.readMemory16(0xfffffe10) == 0 && emulatorInterface.readMemory8(0xfffffe2a) == 0)		// checkpoint.number
+			{
+				RMX_LOG_INFO("The intro of the act gets skipped");
+				emulatorInterface.writeMemory32(0xfffffe22, 0);			// timer.alldata
+				emulatorInterface.writeMemory8(0xfffffe2a, 1);			// checkpoint.number
+				emulatorInterface.writeMemory16(0xfffffe2e, 0x13a0);	// checkpoint.x
+				emulatorInterface.writeMemory16(0xfffffe30, 0x041a);	// checkpoint.y
+				callGameScript("Checkpoint.SaveCurrentState");
+				emulatorInterface.writeMemory16(0xfffffe3c, 0x1308);	// checkpoint.camera.x
+				emulatorInterface.writeMemory16(0xfffffe3e, 0x0390);	// checkpoint.camera.y
+				emulatorInterface.writeMemory16(0xfffffe02, 1);			// level.restart
+			}
+		}
+
+		int takeGiantRings(bool removeStars)	{ return takeTouchedGiantRings(removeStars); }
 		bool isRunning()		{ return gRunning; }
 		bool wantsEggRobos()	{ return gRunning && has(Modifier::EGG_ROBOS); }
 		bool wantsShadow()		{ return gRunning && (has(Modifier::SHADOW) || wantsTwins()); }
@@ -860,19 +892,7 @@ namespace n3ds
 				if (emulatorInterface.readMemory8(0xffffff97) == 0)		// global.in_extra_stage
 					gNewTry = true;		// Restarted from the pause menu; coming back from a bonus stage goes on with the same try
 
-				// Sonic's long flight to Angel Island: skipped, just like with the START button
-				if (emulatorInterface.readMemory8(0xfffff600) == 0x0c && emulatorInterface.readMemory16(0xfffffe10) == 0 && emulatorInterface.readMemory8(0xfffffe2a) == 0)		// checkpoint.number
-				{
-					RMX_LOG_INFO("Chaos Challenge: the intro of the act gets skipped");
-					emulatorInterface.writeMemory32(0xfffffe22, 0);			// timer.alldata
-					emulatorInterface.writeMemory8(0xfffffe2a, 1);			// checkpoint.number
-					emulatorInterface.writeMemory16(0xfffffe2e, 0x13a0);	// checkpoint.x
-					emulatorInterface.writeMemory16(0xfffffe30, 0x041a);	// checkpoint.y
-					callGameScript("Checkpoint.SaveCurrentState");
-					emulatorInterface.writeMemory16(0xfffffe3c, 0x1308);	// checkpoint.camera.x
-					emulatorInterface.writeMemory16(0xfffffe3e, 0x0390);	// checkpoint.camera.y
-					emulatorInterface.writeMemory16(0xfffffe02, 1);			// level.restart
-				}
+				skipLevelIntro();
 			}
 			if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || (int8)emulatorInterface.readMemory8(0xfffff711) <= 0 ||		// global.level_started
 				(emulatorInterface.readMemory8(0xffffee4e) != getZone() && gToEscape == 0))		// global.zone_act.apparent

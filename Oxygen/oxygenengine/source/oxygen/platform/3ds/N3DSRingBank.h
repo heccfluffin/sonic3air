@@ -109,6 +109,11 @@ namespace n3ds
 			inline uint32_t getDailyBest(uint32_t date) const	{ return (mDailyDate == date) ? mDailyBest : 0; }		// The score
 			inline bool isDailyOpen(uint32_t date) const		{ return mDailyDate != date || mDailyPaid == 0; }
 			uint32_t payRaid(uint32_t date, uint32_t rings);	// For either side. Only the first few of the day pay
+			uint32_t payRush(uint32_t date, uint32_t rings);	// Ring for ring, but only the best Ring Rush of the day counts, as with a heist
+			inline uint32_t getRushBest() const					{ return mRushBest; }
+			inline uint32_t getRushToday(uint32_t date) const	{ return (mRushDate == date) ? mRushPaid : 0; }
+			inline uint32_t getNumRushes() const				{ return mRushes; }
+			bool announceRush(uint64_t own);					// True once, as soon as it's unlocked
 			uint32_t getLuckyRing() const;
 			inline int getGadgetLevel(Gadget gadget) const  { return mGadgets[(int)gadget]; }		// 0 for not bought yet
 			bool buyGadget(Gadget gadget, uint64_t own);	// Or its next level
@@ -144,6 +149,11 @@ namespace n3ds
 			uint32_t mDailyBest = 0;
 			uint32_t mRaidDate = 0;
 			uint32_t mRaids = 0;				// Paid ones on that day
+			uint32_t mRushDate = 0;
+			uint32_t mRushPaid = 0;
+			uint32_t mRushBest = 0;
+			uint32_t mRushes = 0;
+			bool mRushAnnounced = false;
 			uint32_t mTaken = 0;
 			std::vector<Friend> mFriends;		// The one seen last at the end
 			bool mChanged = false;
@@ -171,6 +181,10 @@ namespace n3ds
 		uint32_t getDailyBest();
 		bool isDailyOpen();
 		uint32_t payRaid(uint32_t rings);
+		uint32_t payRush(uint32_t rings);
+		uint32_t getRushToday();
+		bool isRushUnlocked();
+		bool announceRush();
 		bool isLuckyRingOpen();
 		uint32_t payLuckyRing();
 

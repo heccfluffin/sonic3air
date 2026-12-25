@@ -27,6 +27,8 @@ namespace n3ds
 		void preparePractice(int act);	// Doom practice comes next instead of today's challenge: an act as in "chaos::getAct", a random one, or only the escape
 		void cancelPractice();
 		void stop();
+		void skipLevelIntro();					// For both, while the level gets loaded: Sonic's long flight to Angel Island
+		int takeGiantRings(bool removeStars);	// Also for the Ring Rush: those the character touches go away without leading anywhere. Returns how many; the stars over a star post can go as well
 		bool isRunning();		// Until it's beaten, or the act is left
 
 		bool wantsEggRobos();

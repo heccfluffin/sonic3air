@@ -172,6 +172,21 @@ namespace n3ds
 				return (height > 0) ? (line >= 16 - height) : (height < 0) ? (line < -height) : false;
 			}
 
+			bool isAnythingSolidAt(int x, int y)
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				if (x < 0 || y < 0)
+					return true;
+				const int heightInChunks = emulatorInterface.readMemory16(0xffff8004);
+				if ((x >> 7) >= emulatorInterface.readMemory16(0xffff8000) || (y >> 7) >= std::max(heightInChunks, 1))
+					return true;		// Nothing there to go to
+				const uint32 row = emulatorInterface.readMemory16(0xffff8008 + ((y >> 7) & 0x1f) * 4);
+				const uint8 chunk = emulatorInterface.readMemory8(0xffff0000 + row + (x >> 7));
+				const uint32 chunkData = 0xffff0000 + emulatorInterface.readMemory16(0x00f02a + chunk * 2);
+				const uint16 block = emulatorInterface.readMemory16(chunkData + ((y >> 4) & 7) * 16 + ((x >> 4) & 7) * 2);
+				return (block & 0xf000) != 0 && emulatorInterface.readMemory8(emulatorInterface.readMemory32(0xfffff796) + (block & 0x03ff) * 2) != 0;
+			}
+
 			// Runs one of the game's script functions now, between frames; the game's registers are put back afterwards
 			void hurtNow(bool fromRight)
 			{
@@ -633,6 +648,7 @@ namespace n3ds
 		}
 
 		bool isSolid(int x, int y)				{ return isSolidAt(x, y); }
+		bool isBlockSolid(int x, int y)			{ return isAnythingSolidAt(x, y); }
 		void hurtCharacter(bool fromRight)		{ hurtNow(fromRight); }
 		void spawnExplosion(int x, int y)		{ explodeAt(x, y); }
 		void bounceCharacter()					{ bounceUp(); }

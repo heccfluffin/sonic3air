@@ -13,11 +13,13 @@
 
 #include "sonic3air/menu/N3DSMenu.h"
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
+#include "sonic3air/menu/N3DSSpark.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/MenuBackground.h"
 #include "sonic3air/data/N3DSChaosMode.h"
+#include "sonic3air/data/N3DSRushMode.h"
 #include "sonic3air/menu/N3DSChaosIcons.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/Game.h"
@@ -34,6 +36,8 @@
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
+#include "oxygen/platform/3ds/N3DSRingBank.h"
+#include "oxygen/platform/3ds/N3DSRingRush.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
@@ -73,6 +77,7 @@ namespace
 	static constexpr uint32 JOURNAL_POSTCARDS = 0x608;		// The postcard album, flipped through with left / right
 	static constexpr uint32 JOURNAL_STATS = 0x609;			// Opens the page with all the numbers above
 	static constexpr uint32 JOURNAL_WHATSNEW = 0x60d;		// Opens What's New
+	static constexpr uint32 JOURNAL_CREDITS = 0x60e;		// Who made this
 	static constexpr uint32 JOURNAL_BONUS = 0x60a;			// Bonus box, with the gift to choose as options
 	static constexpr uint32 JOURNAL_VOUCHERS = 0x60b;
 	static constexpr uint32 JOURNAL_SWAP = 0x60c;			// Swapping postcards by local wireless; the options are which one to share
@@ -80,6 +85,7 @@ namespace
 	static constexpr uint32 CHALLENGE_FIRST = 0x701;		// Today's challenges, 0x701 to 0x705
 	static constexpr uint32 CHALLENGE_EMERALDS = 0x709;		// The Chaos Emeralds won there; the options are the saves they can go into
 	static constexpr uint32 CHALLENGE_SUPER_EMERALD = 0x707;	// Only there with a Super Emerald to give, won in a Doom challenge
+	static constexpr uint32 CHALLENGE_RUSH = 0x706;			// The Ring Rush; the options are who plays it
 	static constexpr uint32 CHALLENGE_PRACTICE = 0x708;		// Doom practice; the options are the acts
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
@@ -108,9 +114,9 @@ namespace
 		return true;
 	}
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
-									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
+									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -916,6 +922,7 @@ GameMenuBase::BaseState N3DSMenu::getBaseState() const
 		case State::POSTCARD:	  return BaseState::SHOW;
 		case State::STATS:		  return BaseState::SHOW;
 		case State::WHATSNEW:	  return BaseState::SHOW;
+		case State::CREDITS:	  return BaseState::SHOW;
 		case State::SWAP:		  return BaseState::SHOW;
 		case State::TEAM:		  return BaseState::SHOW;
 		case State::FADE_TO_MENU: return BaseState::FADE_OUT;
@@ -1526,6 +1533,7 @@ void N3DSMenu::rebuildTabs()
 		entries.addEntry("Vouchers", JOURNAL_VOUCHERS);
 		entries.addEntry("Stats", JOURNAL_STATS);
 		entries.addEntry("What's New", JOURNAL_WHATSNEW);
+		entries.addEntry("Who made this", JOURNAL_CREDITS);
 		entries.addEntry("Back", BACK);
 		entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
 	}
@@ -1544,6 +1552,17 @@ void N3DSMenu::rebuildTabs()
 			entry.addOption("KNUCKLES", 3);
 			entry.addOption("SONIC & TAILS", 0);
 			entry.setSelectedIndexByValue(mChaosCharacters);
+		}
+		{
+			GameMenuEntry& entry = entries.addEntry("Ring Rush", CHALLENGE_RUSH);
+			if (n3ds::ringbank::isRushUnlocked())
+			{
+				entry.addOption("SONIC", 1);
+				entry.addOption("TAILS", 2);
+				entry.addOption("KNUCKLES", 3);
+				entry.addOption("SONIC & TAILS", 0);
+				entry.setSelectedIndexByValue(mChaosCharacters);
+			}
 		}
 		{
 			// Only with the full set, there's a save to choose
@@ -1927,6 +1946,10 @@ void N3DSMenu::update(float timeElapsed)
 			mState = State::SHOW;
 		}
 	}
+	else if (mState == State::CREDITS)
+	{
+		updateCredits(timeElapsed, accept, back);
+	}
 	else if (mState == State::STATS)
 	{
 		if (accept || back)
@@ -1992,9 +2015,15 @@ void N3DSMenu::update(float timeElapsed)
 				n3ds::challenges::setEggRoboSetting((int)mActiveMenu->selected().selected().mValue);
 				playMenuSound((mActiveMenu->selected().selected().mValue > 0) ? 0x5e : 0x5b);		// Switched on: their laser
 			}
-			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_CHAOS)
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && (mActiveMenu->selected().mData == CHALLENGE_CHAOS || mActiveMenu->selected().mData == CHALLENGE_RUSH))
 			{
 				mChaosCharacters = (uint8)mActiveMenu->selected().selected().mValue;
+				for (size_t k = 0; k < mActiveMenu->size(); ++k)
+				{
+					GameMenuEntry& other = (*mActiveMenu)[k];
+					if ((other.mData == CHALLENGE_CHAOS || other.mData == CHALLENGE_RUSH) && !other.mOptions.empty())
+						other.setSelectedIndexByValue(mChaosCharacters);
+				}
 				playMenuSound(0x5b);
 			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_PRACTICE)
@@ -2096,7 +2125,16 @@ void N3DSMenu::update(float timeElapsed)
 		if (updateFadeOut(timeElapsed * 6.0f))
 		{
 			mState = State::INACTIVE;
-			Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, n3ds::chaosmode::getStartZoneAct(), mChaosCharacters, true);
+			if (mStartingRush)
+			{
+				n3ds::rushmode::prepare(mChaosCharacters);
+				Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, n3ds::rushmode::getStartZoneAct(), mChaosCharacters);
+			}
+			else
+			{
+				Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, n3ds::chaosmode::getStartZoneAct(), mChaosCharacters, true);
+			}
+			mStartingRush = false;
 			GameApp::instance().onStartGame();
 			mMenuBackground->setGameStartedMenu();
 		}
@@ -2221,6 +2259,18 @@ void N3DSMenu::onAccept()
 			startChaosChallenge();
 			return;
 		}
+		if (data == CHALLENGE_RUSH)
+		{
+			if (!n3ds::ringbank::isRushUnlocked())
+			{
+				playMenuSound(0xad);
+				showMessage(String(0, "It opens at %s rings in the Ring Bank.", formatNumber(n3ds::ringrush::UNLOCK_RINGS).c_str()).toStdString(), false);
+				return;
+			}
+			mStartingRush = true;
+			fadeToChallenge();
+			return;
+		}
 		if (data == CHALLENGE_PRACTICE)
 		{
 			n3ds::chaosmode::preparePractice((mPracticeChoice == 0) ? n3ds::chaosmode::PRACTICE_RANDOM : (mPracticeChoice == 1) ? n3ds::chaosmode::PRACTICE_ESCAPE : (int)mPracticeChoice - 2);
@@ -2314,6 +2364,15 @@ void N3DSMenu::onAccept()
 		{
 			playMenuSound(0x63);
 			openWhatsNew();
+			return;
+		}
+		if (data == JOURNAL_CREDITS)
+		{
+			playMenuSound(0x63);
+			mCreditsTime = 0.0f;
+			mSparkJump = 0.0f;
+			mSparkJumps = 0;
+			mState = State::CREDITS;
 			return;
 		}
 		if (data == JOURNAL_VOUCHERS)
@@ -2612,7 +2671,7 @@ void N3DSMenu::render()
 
 	int anchorX = 200;
 	float alpha = 1.0f;
-	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW)
+	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS)
 	{
 		anchorX += roundToInt((1.0f - mVisibility) * 300.0f);
 		alpha = mVisibility;
@@ -3165,6 +3224,10 @@ void N3DSMenu::render()
 										: whatsNew[0].mPoints[0];
 							break;
 						}
+						case JOURNAL_CREDITS:
+							status = "A HUMAN AND AN AI";
+							description = "The people behind the game and its remaster, and the two behind this 3DS port.";
+							break;
 						case JOURNAL_VOUCHERS:
 							status = (journal.mVouchers == 0) ? std::string("NONE YET") : (journal.mVouchers == 1) ? std::string("1 VOUCHER") : (formatNumber(journal.mVouchers) + " VOUCHERS");
 							statusColor = (journal.mVouchers > 0) ? Color(1.0f, 0.85f, 0.2f, tabAlpha) : Color(0.6f, 0.6f, 0.7f, tabAlpha);
@@ -3176,6 +3239,11 @@ void N3DSMenu::render()
 					drawer.drawRect(imageRect, Color(0.05f, 0.08f, 0.2f, tabAlpha));
 					if (nullptr != icon)
 						drawer.drawRect(Recti(imageRect.x + 16, imageRect.y + 8, 32, 32), *const_cast<DrawerTexture*>(icon), Color(1.0f, 1.0f, 1.0f, tabAlpha * iconAlpha));
+					if (entry.mData == JOURNAL_CREDITS)
+					{
+						const int step = isSelected ? (1 + ((int)(FTX::getTime() * 8.0) & 1)) : n3dsspark::STANDING;
+						drawer.drawRect(Recti(imageRect.x + 11, imageRect.y, 42, 48), *const_cast<DrawerTexture*>(&getSparkTexture(step)), Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					}
 					if (entry.mData == JOURNAL_WHATSNEW)
 					{
 						// A "NEW" sign, with a sparkle when the game was just updated
@@ -3206,6 +3274,8 @@ void N3DSMenu::render()
 					std::string line;
 					if (selectedChallenge >= 0)
 						line = n3ds::challenges::getTaunt(selectedChallenge, challenges.mChallenges[selectedChallenge].mDone, challenges.mDate);
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_RUSH)
+						line = n3ds::ringbank::isRushUnlocked() ? "Go on, fill my bank! I mean... YOUR bank. Hohoho! The clock is ticking!" : "My golden acts? They're for good customers of my bank only. Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_PRACTICE)
 						line = "Practising for my DOOM challenge? Hohoho! It won't help you!";
 					else if (n3ds::chaos::get().isHoliday())
@@ -3693,6 +3763,40 @@ void N3DSMenu::render()
 					else
 						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.isHoliday() ? "Only today: 5 vouchers, an emerald and a bonus box!" : daily.mEscaping ? "The act is beaten. 60 seconds to get out!" : daily.mIsDoom ? "Once a month! To win: 6 vouchers and a Super Emerald" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : "Three wild rules, one act. Try as often as you like", 1, color2);
 				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_RUSH)
+				{
+					// Ring Rush: one act after the other in gold, and rings raining down
+					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
+					const bool unlocked = n3ds::ringbank::isRushUnlocked();
+					const float light = unlocked ? 1.0f : 0.35f;
+					drawer.drawRect(imageRect, Color(0.12f, 0.06f, 0.16f, tabAlpha));
+					const n3ds::ringrush::Act& act = n3ds::ringrush::getAct((int)(time / 2.0f) % n3ds::ringrush::getNumActs());
+					const uint64 spriteKey = getZonePictureKey(act.mZone, act.mAct);
+					drawer.pushScissor(imageRect);
+					if (spriteKey != 0)
+						drawer.drawSprite(Vec2i(imageRect.x - 208 - roundToInt(std::sin(time * 0.6f) * 70.0f), imageRect.y - 28), spriteKey, spriteKey, Color(1.0f * light, 0.82f * light, 0.2f * light, tabAlpha));
+					for (int k = 0; k < 9 && unlocked; ++k)
+					{
+						const int y = (int)std::fmod(time * (float)(34 + (k * 17) % 23) + (float)(k * 31), (float)(imageRect.height + 24)) - 12;
+						const uint64 ringKey = rmx::getMurmur2_64(String(0, "ring_0%d", ((int)(time * 14.0f) + k) & 7));
+						drawer.drawSprite(Vec2i(imageRect.x + 5 + (k * 29) % (imageRect.width - 8), imageRect.y + y), ringKey, ringKey, Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					}
+					drawer.popScissor();
+					if (unlocked)
+					{
+						const uint32 best = n3ds::ringbank::get().getRushBest();
+						status = isSelected ? ("< " + entry.selected().mText + " >") : (best > 0) ? ("BEST: " + formatNumber(best)) : std::string("NEW!");
+						statusColor = Color(1.0f, 0.85f, 0.3f, tabAlpha);
+						description = "Three golden acts against the clock, sometimes with a vault that nobody has ever seen! Your best rush of the day goes into the Ring Bank.";
+					}
+					else
+					{
+						const uint64 total = n3ds::ringbank::get().getTotal(n3ds::ringbank::getOwnRings());
+						status = formatNumber((uint32)total) + " / " + formatNumber(n3ds::ringrush::UNLOCK_RINGS);
+						statusColor = Color(0.8f, 0.7f, 0.5f, tabAlpha);
+						description = "Something golden is waiting here. It opens once there are 5,000 rings in the Ring Bank. Every ring you collect in the game counts!";
+					}
+				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_PRACTICE)
 				{
 					// Doom practice: the act chosen, on red alert
@@ -4116,6 +4220,8 @@ void N3DSMenu::render()
 		renderStats(alpha);
 	else if (mState == State::WHATSNEW)
 		renderWhatsNew(alpha);
+	else if (mState == State::CREDITS)
+		renderCredits(alpha);
 	else if (mState == State::SWAP)
 		renderSwap(alpha);
 	else if (mState == State::TEAM)
@@ -4685,6 +4791,93 @@ void N3DSMenu::renderWhatsNew(float alpha)
 		drawer.drawRect(Recti(textArea.x + textArea.width - 3, textArea.y, 3, barHeight), Color(0.2f, 0.3f, 0.5f, alpha));
 		drawer.drawRect(Recti(textArea.x + textArea.width - 3, thumbY, 3, thumbHeight), Color(0.6f, 0.9f, 1.0f, alpha));
 	}
+}
+
+const DrawerTexture& N3DSMenu::getSparkTexture(int frame)
+{
+	if (!mHasSparkTextures)
+	{
+		mHasSparkTextures = true;
+		const int SCALE = 2;		// So its pixels stay sharp
+		for (int k = 0; k < n3dsspark::NUM_FRAMES; ++k)
+		{
+			Bitmap& bitmap = mSparkTextures[k].accessBitmap();
+			bitmap.create(n3dsspark::WIDTH * SCALE, n3dsspark::HEIGHT * SCALE);
+			for (int y = 0; y < bitmap.getHeight(); ++y)
+			{
+				for (int x = 0; x < bitmap.getWidth(); ++x)
+					bitmap.setPixel(x, y, n3dsspark::getPixel(k, x / SCALE, y / SCALE));
+			}
+			mSparkTextures[k].bitmapUpdated();
+		}
+	}
+	return mSparkTextures[frame];
+}
+
+void N3DSMenu::updateCredits(float timeElapsed, bool accept, bool back)
+{
+	mCreditsTime += timeElapsed;
+	mSparkJump = std::max(mSparkJump - timeElapsed, 0.0f);
+	if (back)
+	{
+		playMenuSound(0xad);
+		mState = State::SHOW;
+	}
+	else if (accept && mSparkJump <= 0.0f)
+	{
+		mSparkJump = 0.6f;
+		++mSparkJumps;
+		playMenuSound((mSparkJumps == 5) ? 0x63 : 0x62);
+	}
+}
+
+void N3DSMenu::renderCredits(float alpha)
+{
+	Drawer& drawer = EngineMain::instance().getDrawer();
+	drawer.drawRect(Recti(0, 0, (int)mRect.width, (int)mRect.height), Color(0.0f, 0.0f, 0.0f, 0.6f * alpha));
+	const Recti box(8, 6, 384, 228);
+	drawer.drawRect(Recti(box.x - 2, box.y - 2, box.width + 4, box.height + 4), Color(0.6f, 0.8f, 1.0f, alpha));
+	drawer.drawRect(box, Color(0.02f, 0.1f, 0.35f, alpha));
+	drawer.printText(global::mSonicFontB, Recti(200, box.y + 8, 0, 10), "WHO MADE THIS", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+	drawer.printText(global::mOxyfontSmall, Recti(box.x + box.width - 10, box.y + 8, 0, 10), "B: Back", 3, Color(1.0f, 1.0f, 1.0f, alpha));
+
+	struct Credit
+	{
+		const char* mWhat;
+		const char* mWho;
+		const char* mNote;
+	};
+	static const Credit CREDITS[4] =
+	{
+		{ "SONIC 3 & KNUCKLES", "SEGA and Sonic Team", "The game itself. This is a fan project, not one of theirs" },
+		{ "SONIC 3 A.I.R.", "Eukaryot and contributors", "The remaster that all of this is built on" },
+		{ "3DS PORT: IDEAS, DIRECTION AND TESTING", "heccfluffin", "Dreamed it up, and tries it out on real consoles" },
+		{ "3DS PORT: CODE", "Claude, an AI made by Anthropic", "Wrote it, tested it, and hid a spark or two in it" }
+	};
+	for (int k = 0; k < 4; ++k)
+	{
+		// One after the other
+		const float in = saturate((mCreditsTime - (float)k * 0.12f) * 5.0f);
+		const int x = box.x + 14 - roundToInt((1.0f - in) * (1.0f - in) * 60.0f);
+		const int y = box.y + 26 + k * 42;
+		drawer.printText(global::mOxyfontTiny, Recti(x, y, 0, 10), CREDITS[k].mWhat, 1, Color(0.6f, 0.9f, 1.0f, alpha * in));
+		drawer.printText(global::mOxyfontRegular, Recti(x, y + 10, 0, 10), CREDITS[k].mWho, 1, Color(1.0f, 0.85f, 0.2f, alpha * in));
+		drawer.printText(global::mOxyfontTiny, Recti(x, y + 24, 0, 10), CREDITS[k].mNote, 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
+	}
+	drawer.drawRect(Recti(box.x + 12, box.y + 195, box.width - 24, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
+	drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 201, 0, 10), "And you, for playing it. Thank you!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+
+	// The spark runs in, and then waits for somebody to press A
+	const float run = saturate(mCreditsTime / 1.1f);
+	const float jump = (mSparkJump > 0.0f) ? std::sin(mSparkJump / 0.6f * 3.1416f) : 0.0f;
+	const int x = box.x + box.width - 62 - roundToInt((1.0f - run) * 70.0f);
+	const int y = box.y + 145 - roundToInt(jump * 34.0f);
+	const int frame = (run < 1.0f) ? (1 + ((int)(mCreditsTime * 12.0f) & 1)) : (jump > 0.0f) ? n3dsspark::RUNNING_1 : n3dsspark::STANDING;
+	drawer.drawRect(Recti(x, y, 42, 48), *const_cast<DrawerTexture*>(&getSparkTexture(frame)), Color(1.0f, 1.0f, 1.0f, alpha * std::min(run * 3.0f, 1.0f)));
+	if (mSparkJumps >= 5)
+		drawer.printText(global::mOxyfontTiny, Recti(box.x + box.width - 10, box.y + 92, 0, 10), "Hi! Look for me in the vaults, too", 3, Color(1.0f, 0.75f, 0.55f, alpha));
+	else if (jump > 0.0f)
+		drawSparkle(drawer, x + 46, y + 8, 2, Color(1.0f, 1.0f, 0.75f, alpha * jump));
 }
 
 void N3DSMenu::renderConfirmation(float alpha)

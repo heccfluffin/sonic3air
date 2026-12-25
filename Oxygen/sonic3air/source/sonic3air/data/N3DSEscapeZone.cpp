@@ -79,7 +79,6 @@ namespace n3ds
 			};
 
 			const int NUM_COLUMNS = (int)(sizeof(COLUMNS) / sizeof(COLUMNS[0]));
-			const int NUM_ROWS = 32;		// Like Death Egg 1
 			const int OPEN_COLUMNS = 8;		// The last ones, under the open sky
 			const uint8 CHUNK_AIR = 0x00;
 			const uint8 CHUNK_GIRDERS = 0x01;
@@ -93,30 +92,15 @@ namespace n3ds
 
 		void install()
 		{
-			// Layout: sizes of foreground and background, pointers to the rows of both (the layout is at 0x8000 in RAM), then the rows
-			std::vector<uint8> layout;
-			const int BACKGROUND_COLUMNS = 3;
-			const int BACKGROUND_ROWS = 2;
-			add16(layout, NUM_COLUMNS);
-			add16(layout, BACKGROUND_COLUMNS);
-			add16(layout, NUM_ROWS);
-			add16(layout, BACKGROUND_ROWS);
-			const int rowsStart = 0x8000 + 8 + NUM_ROWS * 4;
-			for (int row = 0; row < NUM_ROWS; ++row)
-			{
-				add16(layout, rowsStart + row * NUM_COLUMNS);
-				add16(layout, (row < BACKGROUND_ROWS) ? (rowsStart + NUM_ROWS * NUM_COLUMNS + row * BACKGROUND_COLUMNS) : 0);
-			}
+			std::vector<uint8> pieces;
 			for (int row = 0; row < NUM_ROWS; ++row)
 			{
 				for (const Column& column : COLUMNS)
 				{
-					layout.push_back((row == column.mFloorRow) ? column.mFloor : (row > column.mFloorRow || row < column.mCeilingRow) ? CHUNK_GIRDERS :
+					pieces.push_back((row == column.mFloorRow) ? column.mFloor : (row > column.mFloorRow || row < column.mCeilingRow) ? CHUNK_GIRDERS :
 									 (row == column.mCeilingRow) ? column.mCeiling : CHUNK_AIR);
 				}
 			}
-			layout.resize(layout.size() + BACKGROUND_ROWS * BACKGROUND_COLUMNS, CHUNK_AIR);		// A.I.R. draws the background as a picture of its own
-
 			std::vector<uint8> objects;
 			for (const ObjectEntry& entry : OBJECTS)
 			{
@@ -125,16 +109,39 @@ namespace n3ds
 				objects.push_back(entry.mType);
 				objects.push_back(entry.mSubtype);
 			}
-			add16(objects, 0xffff);
-
 			std::vector<uint8> rings;
-			add16(rings, 0);
-			add16(rings, 0);
 			for (const uint16 (&ring)[2] : RINGS)
 			{
 				add16(rings, ring[0]);
 				add16(rings, ring[1]);
 			}
+			installPieces(pieces, NUM_COLUMNS, objects, rings);
+		}
+
+		void installPieces(const std::vector<uint8>& pieces, int columns, std::vector<uint8> objects, const std::vector<uint8>& ringPositions)
+		{
+			// Layout: sizes of foreground and background, pointers to the rows of both (the layout is at 0x8000 in RAM), then the rows
+			std::vector<uint8> layout;
+			const int BACKGROUND_COLUMNS = 3;
+			const int BACKGROUND_ROWS = 2;
+			add16(layout, columns);
+			add16(layout, BACKGROUND_COLUMNS);
+			add16(layout, NUM_ROWS);
+			add16(layout, BACKGROUND_ROWS);
+			const int rowsStart = 0x8000 + 8 + NUM_ROWS * 4;
+			for (int row = 0; row < NUM_ROWS; ++row)
+			{
+				add16(layout, rowsStart + row * columns);
+				add16(layout, (row < BACKGROUND_ROWS) ? (rowsStart + NUM_ROWS * columns + row * BACKGROUND_COLUMNS) : 0);
+			}
+			layout.insert(layout.end(), pieces.begin(), pieces.end());
+			layout.resize(layout.size() + BACKGROUND_ROWS * BACKGROUND_COLUMNS, CHUNK_AIR);		// A.I.R. draws the background as a picture of its own
+			add16(objects, 0xffff);
+
+			std::vector<uint8> rings;
+			add16(rings, 0);
+			add16(rings, 0);
+			rings.insert(rings.end(), ringPositions.begin(), ringPositions.end());
 			add16(rings, 0xffff);
 			add16(rings, 0xffff);
 

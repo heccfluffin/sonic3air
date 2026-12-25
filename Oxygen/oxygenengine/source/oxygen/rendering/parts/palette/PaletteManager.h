@@ -43,6 +43,14 @@ public:
 	void applyGlobalComponentTint(Vec4f& color) const;
 	void applyGlobalComponentTint(Vec4f& tintColor, Vec4f& addedColor) const;
 
+#if defined(PLATFORM_3DS)
+	// 3DS: the level's colors (the last two of the four lines) all in gold, for the Ring Rush
+	static const int NUM_METALS = 4;			// From 1 on: yellow gold, rose gold, white gold, emerald
+	static const int METAL_RAINBOW = 8;			// And from here on through the rainbow in steps, starting with gold
+	static const int NUM_RAINBOW_STEPS = 24;
+	void setGolden(int metal);					// 0 for none
+#endif
+
 	void serializeSaveState(VectorBinarySerializer& serializer, uint8 formatVersion);
 
 public:
@@ -51,6 +59,9 @@ public:
 private:
 	Palette mMainPalette[2];		// [0] = Standard palette, [1] = Underwater palette (in S3AIR)
 	uint16 mBackdropColorIndex = 0;
+#if defined(PLATFORM_3DS)
+	int mGolden = 0;
+#endif
 
 	bool mUsesGlobalComponentTint = false;
 	Vec4f mGlobalComponentTintColor = Vec4f(1.0f, 1.0f, 1.0f, 1.0f);	// Not using the Color class to be able to have negative channel values as well (especially for added color)

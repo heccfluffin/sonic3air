@@ -10,6 +10,55 @@
 #include "oxygen/rendering/parts/palette/PaletteManager.h"
 
 
+#if defined(PLATFORM_3DS)
+namespace
+{
+	inline bool isLevelColor(uint16 colorIndex)  { return colorIndex >= 0x20 && colorIndex < 0x40; }
+
+	uint32 makeGolden(uint32 color, int metal)
+	{
+		// By how bright it is: there's nothing left of its own color
+		static const int STEPS[PaletteManager::NUM_METALS][6][3] =
+		{
+			{ { 20, 6, 22 }, { 102, 42, 16 }, { 194, 110, 8 }, { 247, 176, 14 }, { 255, 218, 80 }, { 255, 249, 200 } },
+			{ { 24, 6, 28 }, { 112, 34, 46 }, { 200, 84, 72 }, { 250, 150, 112 }, { 255, 204, 170 }, { 255, 243, 228 } },
+			{ { 12, 10, 32 }, { 58, 56, 94 }, { 126, 130, 166 }, { 198, 206, 222 }, { 246, 240, 216 }, { 255, 255, 248 } },
+			{ { 4, 14, 28 }, { 8, 70, 54 }, { 16, 142, 78 }, { 62, 214, 104 }, { 178, 248, 130 }, { 242, 255, 208 } }
+		};
+		const int brightness = ((int)(color & 0xff) * 5 + (int)((color >> 8) & 0xff) * 8 + (int)((color >> 16) & 0xff) * 3) * 5 / 16;		// 0 to 1275
+		const int step = std::min(brightness / 255, 4);
+		const int part = brightness - step * 255;
+		const int (&steps)[6][3] = STEPS[(metal <= PaletteManager::NUM_METALS) ? (metal - 1) : 0];
+		int gold[3];
+		for (int k = 0; k < 3; ++k)
+			gold[k] = steps[step][k] + (steps[step + 1][k] - steps[step][k]) * part / 255;
+
+		if (metal >= PaletteManager::METAL_RAINBOW)
+		{
+			// The same three values, going around: strongest in red, then in green, then in blue
+			static const uint8 ORDERS[7][3] = { { 0, 1, 2 }, { 1, 0, 2 }, { 2, 0, 1 }, { 2, 1, 0 }, { 1, 2, 0 }, { 0, 2, 1 }, { 0, 1, 2 } };
+			const int stepsEach = PaletteManager::NUM_RAINBOW_STEPS / 6;
+			const int position = (metal - PaletteManager::METAL_RAINBOW) % PaletteManager::NUM_RAINBOW_STEPS;
+			const uint8* from = ORDERS[position / stepsEach];
+			const uint8* to = ORDERS[position / stepsEach + 1];
+			const int original[3] = { gold[0], gold[1], gold[2] };
+			for (int k = 0; k < 3; ++k)
+				gold[k] = (original[from[k]] * (stepsEach - position % stepsEach) + original[to[k]] * (position % stepsEach)) / stepsEach;
+		}
+		return (color & 0xff000000) | (uint32)gold[0] | ((uint32)gold[1] << 8) | ((uint32)gold[2] << 16);
+	}
+}
+
+void PaletteManager::setGolden(int metal)
+{
+	if (mGolden == metal)
+		return;
+	mGolden = metal;
+	mMainPalette[0].invalidatePackedColorCache();		// The game writes them all again in its next frame
+	mMainPalette[1].invalidatePackedColorCache();
+}
+#endif
+
 Color PaletteManager::unpackColor(uint16 packedColor)
 {
 	// Differentiate between:
@@ -65,6 +114,10 @@ const Palette& PaletteManager::getMainPalette(int paletteIndex) const
 void PaletteManager::writePaletteEntry(int paletteIndex, uint16 colorIndex, uint32 color)
 {
 	RMX_CHECK(colorIndex < MAIN_PALETTE_SIZE, "Invalid color index " << colorIndex, return);
+#if defined(PLATFORM_3DS)
+	if (mGolden != 0 && isLevelColor(colorIndex))
+		color = makeGolden(color, mGolden);
+#endif
 	if (paletteIndex == 0)
 	{
 		mMainPalette[0].setPaletteEntry(colorIndex, color);
@@ -112,6 +165,10 @@ void PaletteManager::writePaletteEntryPacked(int paletteIndex, uint16 colorIndex
 					  | (CONV[(packed >> 5) & 0x07] << 8)
 					  | (CONV[(packed >> 9) & 0x07] << 16);
 	}
+#if defined(PLATFORM_3DS)
+	if (mGolden != 0 && isLevelColor(colorIndex))
+		color = makeGolden(color, mGolden);
+#endif
 
 	if (paletteIndex == 0)
 	{

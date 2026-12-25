@@ -40,6 +40,8 @@
 	#include "oxygen/platform/3ds/N3DSShop.h"
 	#include "sonic3air/data/N3DSAmbush.h"
 #include "sonic3air/data/N3DSChaosMode.h"
+#include "sonic3air/data/N3DSRushMode.h"
+#include "oxygen/platform/3ds/N3DSRingBank.h"
 	#include "sonic3air/data/N3DSEggRobos.h"
 	#include "sonic3air/data/N3DSGiftDrop.h"
 	#include "sonic3air/data/N3DSLiveRace.h"
@@ -314,7 +316,7 @@ uint32 Game::getSetting(uint32 settingId, bool ignoreGameMode) const
 
 #if defined(PLATFORM_3DS)
 	// The Chaos Challenge, and races against friends: as many tries and as much time as it takes
-	if ((settingId == SharedDatabase::Setting::SETTING_INFINITE_LIVES || settingId == SharedDatabase::Setting::SETTING_INFINITE_TIME) && !ignoreGameMode && (n3ds::chaosmode::isRunning() || n3ds::liverace::isInAct()))
+	if ((settingId == SharedDatabase::Setting::SETTING_INFINITE_LIVES || settingId == SharedDatabase::Setting::SETTING_INFINITE_TIME) && !ignoreGameMode && (n3ds::chaosmode::isRunning() || n3ds::rushmode::isRunning() || n3ds::liverace::isInAct()))
 		return 1;
 #endif
 
@@ -590,10 +592,11 @@ void Game::onPostUpdateFrame()
 		n3ds::shadow::onPostFrame(challengeShadow || ambushShadow, challengeShadow && deadly);
 		n3ds::eggrobos::onPostFrame();
 		n3ds::chaosmode::onPostFrame();
+		n3ds::rushmode::onPostFrame();
 		n3ds::giftdrop::onPostFrame();
 		n3ds::pranks::onPostFrame();
 		n3ds::liverace::onPostFrame();
-		n3ds::radio::onPostFrame(!racing && !n3ds::chaosmode::isRunning() && !n3ds::ambush::isChasing());
+		n3ds::radio::onPostFrame(!racing && !n3ds::chaosmode::isRunning() && !n3ds::rushmode::isRunning() && !n3ds::ambush::isChasing());
 	}
 #endif
 
@@ -651,19 +654,21 @@ void Game::onUpdateControls()
 		const bool levelRunning = (emulatorInterface.readMemory8(0xfffff600) == 0x0c) && ((int8)emulatorInterface.readMemory8(0xfffff711) > 0);	// global.level_started
 		bool deadly = false;
 		const bool racing = n3ds::liverace::isInAct();		// Just the two of them then
-		const bool allowedHere = ((zoneAct >> 8) <= 0x0b) && !racing && !n3ds::chaosmode::isRunning() && !n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
+		const bool rushing = n3ds::rushmode::isRunning();
+		const bool allowedHere = ((zoneAct >> 8) <= 0x0b) && !racing && !rushing && !n3ds::chaosmode::isRunning() && !n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
 		n3ds::ambush::onControls(isChallengeModeActive(), levelRunning, zoneAct, allowedHere);
 
 		// The Chaos Challenge: only as long as the game is in the mode it was started in (a loaded save state, for one, isn't)
 		n3ds::chaosmode::onControls(mMode == Mode::ACT_SELECT);
+		n3ds::rushmode::onControls(mMode == Mode::ACT_SELECT);
 
 		// Gifts and pranks from friends nearby: not in Time Attack, a race or a Chaos Challenge, that would be too easy (or not)
-		const bool visitorsAllowed = isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !n3ds::chaosmode::isRunning() && !racing;
+		const bool visitorsAllowed = isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !n3ds::chaosmode::isRunning() && !racing && !rushing;
 		n3ds::giftdrop::onControls(visitorsAllowed);
 		n3ds::pranks::onControls(visitorsAllowed);
 
 		// Egg Robo patrols, in the zones up to the Death Egg
-		n3ds::eggrobos::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing);
+		n3ds::eggrobos::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !rushing);
 	}
 
 	// The shadow's touch happens here, between frames
@@ -987,6 +992,7 @@ void Game::startIntoGameInternal()
 #if defined(PLATFORM_3DS)
 	n3ds::liverace::onGameStarts();
 	n3ds::chaosmode::stop();	// Anything new that starts isn't the Chaos Challenge anymore (or it's started right after this)
+	n3ds::rushmode::onGameStarts();
 
 	// The sound effects that come from files: opening one takes a few frames, so do that now instead of in the middle of the game
 	{
@@ -1045,6 +1051,12 @@ void Game::setAchievementComplete(uint32 achievementId)
 	const bool hasDebugModeActive = getSetting(SharedDatabase::Setting::SETTING_DEBUG_MODE, true) != 0;
 	if (hasDebugModeActive && !EngineMain::getDelegate().useDeveloperFeatures())
 		return;
+
+#if defined(PLATFORM_3DS)
+	// Hundreds of rings are nothing special in there
+	if (n3ds::rushmode::isRunning())
+		return;
+#endif
 
 	if (mPlayerProgress.mAchievements.getAchievementState(achievementId) == 0)
 	{
@@ -1127,6 +1139,9 @@ void Game::onZoneActCompleted(uint16 zoneAndAct)
 	mPlayerProgress.save();
 
 #if defined(PLATFORM_3DS)
+	if (n3ds::rushmode::onActCompleted())
+		return;
+
 	// Doctor Robotnik's daily challenges: the act's time (the timer stops at the end), the rings, and whether there was a hit
 	n3ds::liverace::onActCompleted((uint8)(zoneAndAct >> 8), (uint8)(zoneAndAct & 0xff));
 	n3ds::challenges::get(mPlayerProgress.mUnlocks.mFinishedZoneAct);
@@ -1251,7 +1266,7 @@ void Game::updateStartingShield()
 void Game::updateBonusGift()
 {
 	const int gift = n3ds::journal::get().mBonusReady;
-	if (gift == n3ds::journal::BONUS_NONE || !n3ds::features::isOn(n3ds::features::Feature::EXTRAS))		// It waits
+	if (gift == n3ds::journal::BONUS_NONE || n3ds::rushmode::isRunning() || !n3ds::features::isOn(n3ds::features::Feature::EXTRAS))		// It waits
 		return;
 
 	// Only in a normal game or Act Select, and after the starting shield (so a shield gift on top of it turns into rings)
@@ -1314,9 +1329,19 @@ void Game::updateLevelTracking()
 		// Every ring collected, also those in special stages. A monitor has 10; more at once is something else, like a loaded save state
 		const uint8 gameMode = emulatorInterface.readMemory8(0xfffff600);
 		const uint16 rings = (gameMode == 0x0c) ? emulatorInterface.readMemory16(0xfffffe20) : (gameMode == 0x34) ? emulatorInterface.readMemory16(0xffffe43a) : 0;
-		if (rings > mLastRings && rings - mLastRings <= 10)
+		const bool rushing = n3ds::rushmode::isRunning();		// That brings its rings to the bank by itself, and there are no challenges in it
+		if (rings > mLastRings && rings - mLastRings <= 10 && !rushing)
 			n3ds::journal::addRings(rings - mLastRings);
 		mLastRings = rings;
+		if (rushing)
+			return;
+	}
+	{
+		// With enough rings in the bank, there's a new mode
+		static uint32 frames = 0;
+		if ((++frames % 128) == 0 && isChallengeModeActive() && !n3ds::chaosmode::isRunning() && n3ds::features::isOn(n3ds::features::Feature::CHALLENGES) &&
+			(int8)emulatorInterface.readMemory8(0xfffff711) > 0 && n3ds::ringbank::announceRush())
+			GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::SECRET, "Ring Rush unlocked!", "5,000 rings in the bank! Three golden acts full of rings are waiting: 3DS menu, Challenge.");
 	}
 	if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || ((int8)emulatorInterface.readMemory8(0xfffff711) == 0 && !bonusStage))		// global.level_started
 	{

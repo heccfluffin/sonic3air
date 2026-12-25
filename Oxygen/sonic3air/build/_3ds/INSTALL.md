@@ -227,7 +227,7 @@ you open the Journal, a welcome postcard drops in. Each card also brings a littl
 bottom screen, a **voucher** (10 Play Coins off your next purchase in the 3DS menu, used by itself) and a **bonus box**:
 open it in the Journal with a Fire, Lightning or Bubble Shield or 50 rings inside (just rings if you have a starting
 shield), and you get it at the start of your next act in a normal game. **What's New** (in the Journal) lists what changed in each build, newest first; after an update, the main menu points
-you there once. **Stats** shows your play time, days, Sonic's
+you there once. **Who made this** shows who's behind the game and this port. **Stats** shows your play time, days, Sonic's
 steps (running around in the game), Play Coins spent, achievements, screenshots and postcards on one page. It's all saved in `savedata/3ds_journal.txt`.
 
 **Swap Postcards** (in the Journal) trades copies of postcards with a friend nearby, by **local wireless** like Download
@@ -312,6 +312,15 @@ in zones you've already reached. They count in a normal game and in Act Select.
 - **Super Emeralds:** only a Doom Challenge brings one. It can go into a save that has handed in all seven Chaos Emeralds at
   Hidden Palace (through a giant ring, from Mushroom Hill on), and it's one special stage less to do there. Other saves
   aren't offered: with a Super Emerald in it, a save can't go Super again until it has all seven.
+- **Ring Rush:** opens once 5,000 rings have gone into the Ring Bank, all in all. Three golden acts in a row, full of rings, and the
+  clock runs backwards. Reach the gate (a star post with rings circling around it) in each one before the time is up; the seconds left turn into rings.
+  Pick a character with Left / Right on its card and press A. As often as you like, and there are no save states in it.
+  - Star posts on the way give 15 more seconds, badniks 10 rings, big rings 10 and giant rings 50. A hit costs up to 32 rings, losing a life half of them.
+  - The **flashing rings** start something for ten seconds: Ring Rain, a Ring Magnet, Double Rings, or Golden Shoes that leave a trail of rings.
+  - Your best rush of the day goes into the Ring Bank, ring for ring: a better one later that day pays the difference.
+  - **Golden Vaults:** about every other rush has one, and rarely it's nothing but vaults. A vault is built anew each time, from 16 usual
+    and 10 rare, crazy kinds of rooms (pictures made of rings, a tower, a giant fall...), in yellow gold, rose gold, white gold or emerald.
+    Some have a twist: Moon Gravity, a Ring Storm, or Rainbow Gold. The game walks through each one before you do, so there's always a way to the gate.
 - **Holidays:** on some days, the Chaos Challenge is a party, with a rule that's only there on that day:
   - **Christmas** (December 24 and 25), in IceCap: it's snowing, and Santa Robotnik flies over the act. His presents have
     rings, a shield, speed shoes or invincibility in them, but there's coal as well. Jump into him, and he drops the lot.

@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSRingBank.h"
+#include "oxygen/platform/3ds/N3DSRingRush.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
@@ -250,6 +251,31 @@ namespace n3ds
 			return rings;
 		}
 
+		uint32_t Bank::payRush(uint32_t date, uint32_t rings)
+		{
+			if (mRushDate != date)
+			{
+				mRushDate = date;
+				mRushPaid = 0;
+			}
+			const uint32_t paid = (rings > mRushPaid) ? (rings - mRushPaid) : 0;
+			mRushPaid += paid;
+			mRushBest = std::max(mRushBest, rings);
+			++mRushes;
+			mInterest += paid;
+			mChanged = true;
+			return paid;
+		}
+
+		bool Bank::announceRush(uint64_t own)
+		{
+			if (mRushAnnounced || getTotal(own) < ringrush::UNLOCK_RINGS)
+				return false;
+			mRushAnnounced = true;
+			mChanged = true;
+			return true;
+		}
+
 		uint32_t Bank::payHeist(int index, uint32_t date, int saved, uint32_t score, bool isAlarm, int jackpots)
 		{
 			Vault& vault = mVaults[index];
@@ -374,6 +400,8 @@ namespace n3ds
 			text += line;
 			snprintf(line, sizeof(line), "lucky=%u\ndaily=%u %u %u\nraids=%u %u\n", (unsigned)mLuckyDate, (unsigned)mDailyDate, (unsigned)mDailyPaid, (unsigned)mDailyBest, (unsigned)mRaidDate, (unsigned)mRaids);
 			text += line;
+			snprintf(line, sizeof(line), "rush=%u %u %u %u %u\n", (unsigned)mRushDate, (unsigned)mRushPaid, (unsigned)mRushBest, (unsigned)mRushes, mRushAnnounced ? 1u : 0u);
+			text += line;
 			for (int k = 0; k < NUM_VAULTS; ++k)
 			{
 				const Vault& vault = mVaults[k];
@@ -464,6 +492,14 @@ namespace n3ds
 					mDailyDate = values[0];
 					mDailyPaid = values[1];
 					mDailyBest = values[2];
+				}
+				else if (sscanf(line.c_str(), "rush=%u %u %u %u %u", &values[0], &values[1], &values[2], &values[3], &values[4]) == 5)
+				{
+					mRushDate = values[0];
+					mRushPaid = values[1];
+					mRushBest = values[2];
+					mRushes = values[3];
+					mRushAnnounced = (values[4] != 0);
 				}
 				else if (sscanf(line.c_str(), "raids=%u %u", &values[0], &values[1]) == 2)
 				{
@@ -637,6 +673,33 @@ namespace n3ds
 			const uint32_t paid = gBank.payRaid(getToday(), rings);
 			save();
 			return paid;
+		}
+
+		uint32_t payRush(uint32_t rings)
+		{
+			load();
+			const uint32_t paid = gBank.payRush(getToday(), rings);
+			save();
+			return paid;
+		}
+
+		uint32_t getRushToday()
+		{
+			return get().getRushToday(getToday());
+		}
+
+		bool isRushUnlocked()
+		{
+			return get().getTotal(getOwnRings()) >= ringrush::UNLOCK_RINGS;
+		}
+
+		bool announceRush()
+		{
+			load();
+			if (!gBank.announceRush(getOwnRings()))
+				return false;
+			save();
+			return true;
 		}
 
 		bool isLuckyRingOpen()

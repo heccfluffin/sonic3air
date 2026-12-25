@@ -59,6 +59,7 @@
 	#include <lemon/runtime/Runtime.h>
 	#include "sonic3air/data/N3DSAmbush.h"
 	#include "sonic3air/data/N3DSChaosMode.h"
+	#include "sonic3air/data/N3DSRushMode.h"
 	#include "sonic3air/menu/N3DSPinnedChallenge.h"
 	#include "sonic3air/menu/N3DSGear.h"
 	#include "sonic3air/data/N3DSLiveRace.h"
@@ -387,6 +388,7 @@ void GameApp::render()
 	{
 		const bool playing = (mCurrentState == State::INGAME) && Application::instance().getSimulation().getSpeed() > 0.0f && EmulatorInterface::instance().readMemory16(0xfffff63a) == 0;		// global.game.paused: the pause menu is part of the game's scripts
 		n3ds::chaosmode::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
+		n3ds::rushmode::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		drawer.performRendering();
 	}
 
@@ -934,7 +936,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 	const uint8 gameMode = emulatorInterface.readMemory8(0xfffff600);
 	const Game::Mode mode = Game::instance().getMode();
 	const bool saveStatesAllowed = n3ds::features::isOn(n3ds::features::Feature::SAVE_BUTTONS) && (mCurrentState == State::INGAME) && (nullptr == mPauseMenu->getParent()) && simulation.isRunning()
-								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0 && !n3ds::chaosmode::isRunning() && !n3ds::liverace::isInAct()
+								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0 && !n3ds::chaosmode::isRunning() && !n3ds::rushmode::isRunning() && !n3ds::liverace::isInAct()
 								&& (mode == Game::Mode::NORMAL_GAME || mode == Game::Mode::ACT_SELECT || mode == Game::Mode::UNDEFINED);	// Undefined after loading a state
 
 	const n3ds::bottomscreen::Request request = n3ds::bottomscreen::update(saveStatesAllowed, slot, cachedHasState);

@@ -53,6 +53,7 @@ private:
 		SWAP,			// Swapping postcards with a friend nearby, by local wireless
 		TEAM,			// Meeting the partner for the Team Challenge, by local wireless
 		WHATSNEW,		// What's New: what changed in each build
+		CREDITS,		// Who made this
 		FADE_TO_MENU,
 		FADE_TO_GAME	// Starting the Chaos Challenge
 	};
@@ -106,6 +107,9 @@ private:
 	void renderStats(float alpha);
 	void openWhatsNew();
 	void renderWhatsNew(float alpha);
+	void updateCredits(float timeElapsed, bool accept, bool back);
+	void renderCredits(float alpha);
+	const DrawerTexture& getSparkTexture(int frame);
 	void createRobotnik();
 	void updateJournalAnimations(float timeElapsed);
 	void createIcons();
@@ -142,6 +146,7 @@ private:
 	int mEmeraldSlot = -1;			// The one chosen
 	std::vector<n3ds::saveemeralds::Save> mSuperEmeraldSaves;	// The same for the Super Emeralds from Doom challenges
 	int mSuperEmeraldSlot = -1;
+	bool mStartingRush = false;		// The act that gets started is the Ring Rush's
 	uint32 mPracticeChoice = 0;		// For Doom practice: 0 is any act, 1 only the escape, then the acts
 	int mSwapChallengeSlot = -1;	// The challenge chosen for "New Challenge" (bought after the confirmation)
 
@@ -182,6 +187,12 @@ private:
 	};
 	std::vector<WhatsNewLine> mWhatsNewLines;
 	int mWhatsNewScroll = 0;
+
+	DrawerTexture mSparkTextures[3];
+	bool mHasSparkTextures = false;
+	float mCreditsTime = 0.0f;
+	float mSparkJump = 0.0f;		// Seconds left of it
+	int mSparkJumps = 0;
 
 	// Sonic's move sprites for the Drop Dash and Super Peel-Out secrets (animated)
 	DrawerTexture mDropDashFrames[2];

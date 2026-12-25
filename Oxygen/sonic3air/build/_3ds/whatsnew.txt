@@ -3,6 +3,14 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 25, 2026
+- Ring Rush! Once 5,000 rings are in your Ring Bank, Robotnik opens his golden acts: three in a row, full of rings, against the clock. Find the gate in each one. You'll find it in the CHALLENGE tab.
+- Star posts give you more time, every badnik bursts into 10 rings, and the flashing rings start something: ring rain, a ring magnet, double rings or golden shoes. Your best rush of the day goes into the Ring Bank, ring for ring.
+- Golden Vaults: about every other rush leads into a place that nobody has ever seen, not even us. It's built anew each time from 26 kinds of rooms, in four metals, with a name of its own. Every vault is checked from start to gate before you get in.
+- Rarely, a vault goes crazy: pictures made of rings, a giant fall, a tower, a bank full of monitors, a stampede... or moon gravity, a ring storm, or gold in all colors of the rainbow.
+- Who made this? There's a page for that now, in the Journal. Somebody small lives there.
+- Super and Doom Challenge: a giant ring could still pull you into a special stage when you ran into it quickly. It gives you its rings now, as it should.
+
+## b129 | Dec 25, 2026
 - Heists are never the same twice! After each wave, take one of three power-ups: a fire shield, a ring magnet, a giant spin, another Flicky, and more. They stay until the heist is over.
 - From the third heist on, each one has a twist: lights out, moon gravity, tiny robbers, a golden one with a jackpot, a slippery floor, hopping robbers, or double trouble.
 - Every fifth heist has a boss: a giant Rhinobot, Mecha Sonic, or Knuckles, who only wants to "borrow" a few rings.
