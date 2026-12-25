@@ -3000,7 +3000,7 @@ namespace n3ds
 							if (k == 0)
 							{
 								title = "HEIST " + std::to_string(vault.mHeist) + ((vault.mHeist % heists::BOSS_EVERY == 0) ? ": BOSS!" : "");
-								first = std::string("In your ") + getVaultTheme(vaults[0]).mName + " vault";
+								first = std::string("In your ") + ((vaults[0] == 0) ? "first" : getVaultTheme(vaults[0]).mName) + " vault";
 								second = open ? ("Bonus: up to " + formatNumber(ringbank::getHeistBonus(ringbank::HEIST_RINGS, vaults[0], vault.mLevel, vault.mHeist)) + " rings") : ("Paid today. Record: " + formatNumber(vault.mBestScore));
 							}
 							else if (k == 1)

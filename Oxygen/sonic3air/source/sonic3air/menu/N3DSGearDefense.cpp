@@ -2200,7 +2200,7 @@ namespace n3ds
 				text = "PAUSE";
 			else if (mPhase == Phase::LOADING)
 				text = (mPhaseTicks < LOADING_TICKS / 2) ? (((mPhaseTicks / 12) % 4 == 3) ? "" : (mSetup.mKind == Kind::DAILY) ? "HEIST OF THE DAY!" : (mSetup.mKind == Kind::RAID) ? "A RAID!" : "ALARM! ROBBERY!") :
-					   (mPhaseTicks < LOADING_TICKS) ? (getVaultTheme(mBank->getVault()).mName + ((mSetup.mKind == Kind::DAILY) ? std::string(" Vault") : (std::string(" - Heist ") + std::to_string(mHeist)))) :
+					   (mPhaseTicks < LOADING_TICKS) ? (getVaultTheme(mBank->getVault()).mName + ((mSetup.mKind == Kind::DAILY) ? std::string((mBank->getVault() == 0) ? "" : " Vault") : (std::string(" - Heist ") + std::to_string(mHeist)))) :
 					   (mPlan.mTwist != heists::Twist::NONE && (mPlan.mBoss == heists::Boss::EGG_ROBO || (mPhaseTicks / 40) % 2 == 0)) ? TWISTS[(int)mPlan.mTwist].mName : getBossName();
 			else if (mPhase == Phase::PLAYING && mPhaseTicks < BANNER_TICKS - 8)
 				text = (mWave + 1 == getNumWaves()) ? "LAST WAVE!" : ("WAVE " + std::to_string(mWave + 1));
