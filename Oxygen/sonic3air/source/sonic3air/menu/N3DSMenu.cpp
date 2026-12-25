@@ -31,6 +31,7 @@
 #include "oxygen/helper/FileHelper.h"
 #include "oxygen/helper/Utils.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
@@ -937,6 +938,14 @@ void N3DSMenu::setBaseState(BaseState baseState)
 void N3DSMenu::onFadeIn()
 {
 	mState = State::APPEAR;
+
+	// Robotnik's challenges can be switched off
+	mTabMenuEntries[0].mOptions[Tab::Id::CHALLENGE].mVisible = n3ds::features::isOn(n3ds::features::Feature::CHALLENGES);
+	if (mActiveTab == Tab::Id::CHALLENGE && !mTabMenuEntries[0].mOptions[mActiveTab].mVisible)
+	{
+		mTabMenuEntries[0].mSelectedIndex = mActiveTab = Tab::Id::THEMES;
+		mActiveMenu = &mTabMenuEntries;
+	}
 
 	const uint64 startTicks = svcGetSystemTick();
 	const auto msSince = [](uint64 ticks)  { return (uint32)((svcGetSystemTick() - ticks) * 1000 / SYSCLOCK_ARM11); };
@@ -4072,7 +4081,7 @@ void N3DSMenu::render()
 		const bool isSelected = (mActiveMenu == &mTabMenuEntries);
 		const Color color = isSelected ? Color(1.0f, 1.0f, 0.0f, alpha) : Color(1.0f, 1.0f, 1.0f, alpha);
 		const bool canGoLeft  = (entry.mSelectedIndex > 0);
-		const bool canGoRight = (entry.mSelectedIndex < entry.mOptions.size() - 1);
+		const bool canGoRight = (entry.getNextVisibleIndex() != entry.mSelectedIndex);
 
 		const int center = anchorX;
 		int arrowDistance = 100;
@@ -4086,7 +4095,7 @@ void N3DSMenu::render()
 		{
 			const Color color2 = (k == entry.mSelectedIndex) ? color : Color(0.9f, 0.9f, 0.9f, alpha * 0.8f);
 			const int px = roundToInt(((float)k - mActiveTabAnimated) * 220.0f) + center - 80;
-			if (px < -240 || px > (int)mRect.width + 80)		// Far out of view, also for a title wider than its space
+			if (!entry.mOptions[k].mVisible || px < -240 || px > (int)mRect.width + 80)		// Far out of view, also for a title wider than its space
 				continue;
 			drawer.printText(global::mSonicFontC, Recti(px, py, 160, 20), entry.mOptions[k].mText, 5, color2);
 		}

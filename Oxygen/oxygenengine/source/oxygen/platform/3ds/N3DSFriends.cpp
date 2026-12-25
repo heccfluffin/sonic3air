@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSFriends.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSHeists.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
@@ -457,6 +458,7 @@ namespace n3ds
 			std::atomic<Visibility> gVisibility(Visibility::OFF);
 			std::atomic<bool> gWelcomePranks(true);
 			int gGearTheme = 0;
+			std::atomic<bool> gExtrasOn(true);		// All of the 3DS extras can be switched off
 			std::atomic<bool> gGearOpen(false);
 			std::atomic<bool> gPageOpen(false);
 			std::atomic<bool> gBlocked(true);
@@ -581,6 +583,8 @@ namespace n3ds
 			bool isTimeForAir()
 			{
 				if (gExit || gBlocked || gSuspended || gHolds > 0)
+					return false;
+				if (!gExtrasOn)
 					return false;
 				if (gPageOpen || gVisibility == Visibility::LIVE)
 					return true;
@@ -813,10 +817,15 @@ namespace n3ds
 			return svcGetSystemTick() / (SYSCLOCK_ARM11 / 1000);
 		}
 
-		Visibility getVisibility()
+		Visibility getVisibilitySetting()
 		{
 			loadSettings();
 			return gVisibility;
+		}
+
+		Visibility getVisibility()
+		{
+			return features::isOn(features::Feature::EXTRAS) ? getVisibilitySetting() : Visibility::OFF;
 		}
 
 		void setVisibility(Visibility visibility)
@@ -859,11 +868,13 @@ namespace n3ds
 			{
 				Locked lock;
 				gMine = mine;
+				gExtrasOn = features::isOn(features::Feature::EXTRAS);
 				gMine.mLive = (gVisibility == Visibility::LIVE);
-				gMine.mCanRace = true;
-				gMine.mTakesPranks = gWelcomePranks;
+				const bool gear = features::isOn(features::Feature::SONIC_GEAR);
+				gMine.mCanRace = gear;
+				gMine.mTakesPranks = gear && gWelcomePranks;
 				gMine.mTakesWarps = true;
-				gMine.mTakesRaids = true;
+				gMine.mTakesRaids = gear && features::isOn(features::Feature::RAIDS);
 				gTalk.update(getTime());
 				gList.update(getTime());
 				gMailbox.update(getTime());
@@ -871,7 +882,7 @@ namespace n3ds
 			gBlocked = blocked;
 
 			// The thread starts with the first use
-			if ((gVisibility != Visibility::OFF || gPageOpen) && !gThreadRunning && !gExit)
+			if (gExtrasOn && (gVisibility != Visibility::OFF || gPageOpen) && !gThreadRunning && !gExit)
 			{
 				gThreadRunning = true;
 				s32 mainPriority = 0x30;

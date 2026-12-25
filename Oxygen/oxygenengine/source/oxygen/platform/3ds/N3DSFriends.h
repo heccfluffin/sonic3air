@@ -228,7 +228,8 @@ namespace n3ds
 		};
 
 		// Setting (off by default)
-		Visibility getVisibility();
+		Visibility getVisibility();			// OFF as well while the 3DS extras are off
+		Visibility getVisibilitySetting();
 		void setVisibility(Visibility visibility);
 		bool areWelcomePranks();		// Another one, on by default: others can only prank who wants that
 		void setWelcomePranks(bool welcome);

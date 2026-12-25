@@ -9,6 +9,7 @@
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSGameBanana.h"
 #include "oxygen/platform/3ds/N3DSGhostSwap.h"
@@ -2061,6 +2062,28 @@ namespace
 		check(n3ds::ringbank::get().getNumTaken() == 3 && n3ds::ringbank::get().getFromFriends() == 1234 && n3ds::ringbank::hasPrank(n3ds::friends::PRANK_RAIN) && n3ds::ringbank::onFriend(9, 510) == 10, "the Ring Bank is still there after a restart");
 	}
 
+	void featureSwitches()
+	{
+		using namespace n3ds::features;
+		mkdir("sdmc:/3ds", 0777);
+		mkdir("sdmc:/3ds/sonic3air", 0777);
+		mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
+		const char* path = "sdmc:/3ds/sonic3air/savedata/3ds_features.txt";
+		std::ofstream(path) << "raids=0\nsomething_new=0\nnonsense\n";
+		check(!isOn(Feature::RAIDS), "a feature that was switched off stays off after a restart");
+		check(isOn(Feature::EXTRAS) && isOn(Feature::SONIC_GEAR) && isOn(Feature::CHALLENGES) && isOn(Feature::BANK_ALARM) && isOn(Feature::UPDATE_NOTICE) && isOn(Feature::SAVE_BUTTONS) && isOn(Feature::SCREENSHOTS), "... and all the others are on");
+		getSwitch(Feature::EXTRAS) = false;
+		check(!isOn(Feature::SONIC_GEAR) && !isOn(Feature::CHALLENGES) && !isOn(Feature::UPDATE_NOTICE), "without the extras, none of them is there");
+		check(isOn(Feature::SAVE_BUTTONS) && isOn(Feature::SCREENSHOTS), "... save states and screenshots have their own switches");
+		save();
+		n3ds::filewriter::waitUntilDone();
+		std::ifstream file(path);
+		const std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+		check(content.find("extras=0\n") != std::string::npos && content.find("raids=0\n") != std::string::npos && content.find("sonic_gear=1\n") != std::string::npos, "the switches get saved");
+		getSwitch(Feature::EXTRAS) = true;
+		check(isOn(Feature::SONIC_GEAR) && !isOn(Feature::RAIDS), "with the extras back, everything is as it was chosen");
+	}
+
 	void badniksRadar()
 	{
 		using namespace n3ds::badniks;
@@ -3171,7 +3194,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

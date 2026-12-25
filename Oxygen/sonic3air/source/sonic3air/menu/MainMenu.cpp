@@ -20,6 +20,7 @@
 
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 	#include "oxygen/platform/3ds/N3DSFriends.h"
 	#include "oxygen/platform/3ds/N3DSWhatsNew.h"
 	#include "oxygen/platform/3ds/N3DSShop.h"
@@ -69,7 +70,7 @@ void MainMenu::buildMenuEntries()
 
 	#if defined(PLATFORM_3DS)
 		// Can be hidden in the options
-		mShowing3DSMenu = n3ds::shop::get().mShowMenu;
+		mShowing3DSMenu = n3ds::shop::get().mShowMenu && n3ds::features::isOn(n3ds::features::Feature::EXTRAS);
 		if (mShowing3DSMenu)
 			mMenuEntries.addEntry("3DS",	 mainmenu::MENU_3DS);
 	#endif
@@ -117,7 +118,7 @@ void MainMenu::onFadeIn()
 
 #if defined(PLATFORM_3DS)
 	// The "3DS" entry may have been switched on or off in the options
-	if (mShowing3DSMenu != n3ds::shop::get().mShowMenu)
+	if (mShowing3DSMenu != (n3ds::shop::get().mShowMenu && n3ds::features::isOn(n3ds::features::Feature::EXTRAS)))
 	{
 		const uint32 selectedData = mMenuEntries.selected().mData;
 		buildMenuEntries();
@@ -329,7 +330,7 @@ void MainMenu::render()
 	// Just updated: a little card in the water on the left (above the pinned challenge, if there is one), until What's New was opened
 	//  -> In the style of the 3DS menu's cards (A.I.R.'s achievement frames): a framed picture box on the left, and a dark band
 	//     with a slanted end; the box says "NEW", with sparkles twinkling around it
-	if (n3ds::whatsnew::isUpdatedThisSession())
+	if (n3ds::whatsnew::isUpdatedThisSession() && n3ds::features::isOn(n3ds::features::Feature::UPDATE_NOTICE))
 	{
 		const float alpha = mVisibility;
 		const int height = 34;

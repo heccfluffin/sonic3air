@@ -38,6 +38,7 @@ public:
 	virtual void render() override;
 
 	void setupOptionsMenu(bool enteredFromIngame);
+	void refresh3DSOptions();		// Only used on 3DS
 	void removeControllerSetupMenu();
 
 	const AudioCollection::AudioDefinition* getSoundTestAudioDefinition(uint32 index) const;

@@ -425,7 +425,7 @@ color themes.
     without gadgets. Up to 200 rings for the best try. Friends nearby see each other's best score.
   - **Raid a friend:** choose three badniks, one for each wave, and a friend nearby (one raid every 5 minutes each). They get an alarm, and five minutes to
     open the Gear and defend their vault, with their gadgets. Nobody loses rings from their bank: the defender gets two for each one
-    saved, you get two for each one stolen, for up to six raids a day in total. Whoever has **Pranks** set to NO THANKS isn't raided.
+    saved, you get two for each one stolen, for up to six raids a day in total. Raids can be switched off (see below).
   - **Vaults:** tap Robotnik, or the bar on the page of the upgrades. Three more are for sale: the **Sky Deck** (5,000 rings), where gusts of
     wind push everyone around, the **Engine Room** (10,000) with a lift, and the **Cargo Belt** (20,000), whose floor moves. Each has its own
     capsule, robbers, record and daily bonus, 25%, 50% and 75% bigger than the first one's. You can move between yours at any time.
@@ -451,6 +451,11 @@ color themes.
 Only the nickname, what's being played, whether mods are on, whether pranks are welcome, the medal's level, how many rings you've collected, emotes, gifts, pranks,
 raids and how they ended, the best score in the heist of the day, race invitations and a random number that tells consoles apart are sent; in a race also where your character is and how it looks.
 The Log, the Ring Bank and the badniks stay on your SD card.
+
+**Switching things off:** everything this version adds to the game is optional. In the main menu, **Options → System → 3DS Extras** has a switch for each: the 3DS
+menu, the Sonic Gear, Robotnik's challenges, the shadow ambush, the Egg Robos, the bank alarm, being visible to friends, their pranks and raids, and the card
+about updates. **All 3DS Extras** switches them off together, starting shield and bonus box included, for just the game. Nothing you've collected is lost: it's
+all there again when you switch them back on. The save state buttons on the touch screen and the screenshots have their own switches below.
 
 **Screenshots:** press L and R together to save the top screen as a PNG in `sdmc:/3ds/sonic3air/screenshots/`.
 

@@ -12,6 +12,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSProfiler.h"
 
@@ -140,6 +141,7 @@ namespace n3ds
 			Part gShownStats = _NUM_PARTS;
 			Part gShownStatus = _NUM_PARTS;
 			int gShownGear = -1;
+			const int NO_GEAR = -2;			// Switched off
 
 			GearLight gGearLight = GearLight::OFF;
 			Page* gPage = nullptr;
@@ -776,8 +778,10 @@ namespace n3ds
 				const Part stats = (gPressedButton == BUTTON_STATS && gTouchOnPressedButton) ? PART_STATS_PRESSED : PART_STATS_NORMAL;
 				const Part status = getStatusPart(saveStatesAllowed);
 				const bool gearPressed = (gPressedButton == BUTTON_GEAR && gTouchOnPressedButton);
-				const int gear = (int)gGearLight * 2 + (gearPressed ? 1 : 0);
+				const int gear = !features::isOn(features::Feature::SONIC_GEAR) ? NO_GEAR : ((int)gGearLight * 2 + (gearPressed ? 1 : 0));
 
+				if (gShownGear != -1 && (gear == NO_GEAR) != (gShownGear == NO_GEAR))
+					gNeedsFullRedraw = true;		// The title bar is without the button then
 				const bool fullRedraw = gNeedsFullRedraw;
 				const bool clockChanged = gGlyphsValid && !(gClockShown && gClock == gShownClock);
 				if (!fullRedraw && !clockChanged && save == gShownSave && load == gShownLoad && stats == gShownStats && status == gShownStatus && gear == gShownGear)
@@ -810,7 +814,7 @@ namespace n3ds
 					gShownClock = gClock;
 					gClockShown = true;
 				}
-				if (gear != gShownGear)
+				if (gear != gShownGear && gear != NO_GEAR)
 					drawGearButton(gearPressed, framebuffer);
 				gShownGear = gear;
 				gShownSave = save;
@@ -897,13 +901,11 @@ namespace n3ds
 
 			Button getButtonAt(int x, int y)
 			{
-				if (SAVE_RECT.contains(x, y))
-					return BUTTON_SAVE;
-				if (LOAD_RECT.contains(x, y))
-					return BUTTON_LOAD;
+				if (SAVE_RECT.contains(x, y) || LOAD_RECT.contains(x, y))
+					return !features::isOn(features::Feature::SAVE_BUTTONS) ? BUTTON_NONE : SAVE_RECT.contains(x, y) ? BUTTON_SAVE : BUTTON_LOAD;
 				if (STATS_RECT.contains(x, y))
 					return BUTTON_STATS;
-				if (GEAR_RECT.contains(x, y))
+				if (GEAR_RECT.contains(x, y) && features::isOn(features::Feature::SONIC_GEAR))
 					return BUTTON_GEAR;
 				return BUTTON_NONE;
 			}

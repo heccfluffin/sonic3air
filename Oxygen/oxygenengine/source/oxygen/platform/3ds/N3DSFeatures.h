@@ -1,0 +1,36 @@
+/*
+*	Nintendo 3DS port: switches for everything this port adds to the game (Options -> System).
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+namespace n3ds
+{
+	namespace features
+	{
+		enum class Feature
+		{
+			EXTRAS,				// All of the ones up to UPDATE_NOTICE at once: without it, it's just the game
+			SONIC_GEAR,			// The radar button on the bottom screen, and all that's behind it
+			CHALLENGES,			// Robotnik's daily challenges, the Chaos Challenge and the medal
+			BANK_ALARM,
+			RAIDS,				// Friends may send their badniks
+			UPDATE_NOTICE,		// The little card in the main menu
+			SAVE_BUTTONS,		// SAVE and LOAD on the bottom screen
+			SCREENSHOTS,		// L + R
+			_NUM
+		};
+
+		// Whether it's there right now; needs EXTRAS as well, except for the two buttons that aren't extras
+		bool isOn(Feature feature);
+
+		// The switch itself, for the options
+		bool& getSwitch(Feature feature);
+
+		void save();		// Writes the file only if something changed
+	}
+}
+
+#endif

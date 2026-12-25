@@ -9,6 +9,7 @@
 - The robbers learn: later ones wear helmets that take another hit, or carry a shield. Get behind it, jump on them, or break it with a full spin dash. It keeps getting harder, forever.
 - Heist of the day: the same one for everybody, without gadgets. Friends nearby see each other's best score.
 - Raid a friend's vault! Pick three badniks and send them over local wireless. Your friend gets an alarm and defends the vault. Nobody loses their rings, but both of you get a share.
+- Don't want something? Every extra of the 3DS version can be switched off now, one by one or all at once: Options, System, 3DS Extras.
 - Egg Radio: DJ Robotnik's longer lines aren't cut off anymore. Any other message that's too long for the Sonic Gear's status line moves along.
 
 ## b128 | Dec 25, 2026

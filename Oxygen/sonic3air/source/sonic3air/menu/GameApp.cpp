@@ -36,6 +36,7 @@
 #include "oxygen/simulation/Simulation.h"
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSBenchmark.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 	#include "oxygen/platform/3ds/N3DSBottomScreen.h"
 	#include "oxygen/platform/3ds/N3DSWhatsNew.h"
 	#include "oxygen/platform/3ds/N3DSFileWriter.h"
@@ -932,7 +933,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 	// Save states only in levels and special stages of a normal game (game mode 0x0c / 0x34), not paused, and not in the Chaos Challenge or a race
 	const uint8 gameMode = emulatorInterface.readMemory8(0xfffff600);
 	const Game::Mode mode = Game::instance().getMode();
-	const bool saveStatesAllowed = (mCurrentState == State::INGAME) && (nullptr == mPauseMenu->getParent()) && simulation.isRunning()
+	const bool saveStatesAllowed = n3ds::features::isOn(n3ds::features::Feature::SAVE_BUTTONS) && (mCurrentState == State::INGAME) && (nullptr == mPauseMenu->getParent()) && simulation.isRunning()
 								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0 && !n3ds::chaosmode::isRunning() && !n3ds::liverace::isInAct()
 								&& (mode == Game::Mode::NORMAL_GAME || mode == Game::Mode::ACT_SELECT || mode == Game::Mode::UNDEFINED);	// Undefined after loading a state
 

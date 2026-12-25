@@ -169,6 +169,8 @@ jobs:
           and your own Sonic 3 & Knuckles ROM from Steam, named exactly \`Sonic_Knuckles_wSonic3.bin\`,
           both in \`sdmc:/3ds/sonic3air/\`. No game content is included here.
 
+          Every extra of this version (touch screen gadgets, challenges, features with friends) is optional and can be switched off in the options.
+
           - \`sonic3air.cia\`: install with FBI (recommended)
           - \`sonic3air.3dsx\`: for the Homebrew Launcher
           - \`s3air_3ds_modpatcher.exe\`: sets up the game files and installs mods with the SD card in a Windows PC
@@ -229,6 +231,8 @@ jobs:
 
           Needs the \`data\` folder of A.I.R. **26.03.28.0** and your own Sonic 3 & Knuckles ROM from Steam in \`sdmc:/3ds/sonic3air/\`,
           see INSTALL.md. No game content is included here.
+
+          Every extra of this version (touch screen gadgets, challenges, features with friends) is optional and can be switched off in the options.
 
           **Universal-Updater:** add a new UniStore in Universal-Updater on the 3DS and scan this QR code, or enter
           https://github.com/$GITHUB_REPOSITORY/releases/download/test-build/sonic3air-3ds-test.unistore

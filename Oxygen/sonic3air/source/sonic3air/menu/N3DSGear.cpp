@@ -28,6 +28,7 @@
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSHeists.h"
@@ -3290,7 +3291,7 @@ namespace n3ds
 			void onRaid(const Mailbox::Received& received)
 			{
 				RMX_LOG_INFO("Gear: raid " << (int)received.mMessage.mValue << " from " << received.mName);
-				if (!friends::areWelcomePranks() || gRaid.mFrom != 0)
+				if (!features::isOn(features::Feature::RAIDS) || gRaid.mFrom != 0)
 				{
 					answerRaid(received.mFrom, heists::RAID_BUSY);
 					return;
@@ -3370,7 +3371,7 @@ namespace n3ds
 			random ^= random >> 17;
 			random ^= random << 5;
 			random ^= (uint32)(svcGetSystemTick() >> 4);
-			if (gAlarmVault >= 0 || (random >> 4) % ALARM_CHANCE != 0 || liverace::isActive())
+			if (gAlarmVault >= 0 || !features::isOn(features::Feature::SONIC_GEAR) || !features::isOn(features::Feature::BANK_ALARM) || (random >> 4) % ALARM_CHANCE != 0 || liverace::isActive())
 				return;
 			int vaults[ringbank::NUM_VAULTS];
 			int count = 0;
@@ -3440,7 +3441,8 @@ namespace n3ds
 			gearsounds::update(timeElapsed);
 
 			// Something else, like the preview of a theme, can close it as well
-			if (gOpen && (gPage.mWantsToClose || !bottomscreen::isShowingPage()))
+			const bool switchedOn = features::isOn(features::Feature::SONIC_GEAR);
+			if (gOpen && (gPage.mWantsToClose || !switchedOn || !bottomscreen::isShowingPage()))
 			{
 				bottomscreen::showPage(nullptr);
 				gPage.release();
@@ -3448,6 +3450,18 @@ namespace n3ds
 				friends::setGearOpen(false);
 			}
 
+			if (!switchedOn)
+			{
+				// What friends send goes nowhere
+				Mailbox::Received received;
+				friends::takeReceived(received);
+				Mailbox::Delivery delivery;
+				friends::takeDelivery(delivery);
+				gPopups.clear();
+				gAlarmVault = -1;
+				gRaid = Raid();
+				return;
+			}
 			gPage.updateFriends(timeElapsed);
 
 			// Someone came (the Friends page has its own sound for that)

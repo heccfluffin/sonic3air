@@ -17,6 +17,7 @@
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/helper/Utils.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 
 
 namespace n3ds
@@ -30,6 +31,8 @@ namespace n3ds
 
 			const challenges::Challenge* getPinned()
 			{
+				if (!features::isOn(features::Feature::CHALLENGES))
+					return nullptr;
 				const challenges::Data& data = challenges::get();
 				if (data.mPinned < 0 || data.mPinned >= data.mCount || data.mChallenges[data.mPinned].mDone)
 					return nullptr;

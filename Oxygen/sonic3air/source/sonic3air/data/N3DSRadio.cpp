@@ -14,6 +14,7 @@
 
 #include "oxygen/application/Application.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/simulation/CodeExec.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/Simulation.h"
@@ -95,7 +96,7 @@ namespace n3ds
 
 		int getStation()
 		{
-			const int station = ringbank::has(ringbank::Upgrade::RADIO) ? ringbank::get().getStation() : -1;
+			const int station = (ringbank::has(ringbank::Upgrade::RADIO) && features::isOn(features::Feature::SONIC_GEAR)) ? ringbank::get().getStation() : -1;
 			return (station < NUM_STATIONS) ? station : -1;
 		}
 

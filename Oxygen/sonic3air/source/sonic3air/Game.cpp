@@ -33,6 +33,7 @@
 #include "oxygen/simulation/Simulation.h"
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSBenchmark.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
@@ -584,7 +585,7 @@ void Game::onPostUpdateFrame()
 		const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
 		bool deadly = false;
 		const bool racing = n3ds::liverace::isInAct();
-		const bool challengeShadow = isChallengeModeActive() && !racing && !mChallengeShadowTouched && n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
+		const bool challengeShadow = isChallengeModeActive() && !racing && !mChallengeShadowTouched && n3ds::features::isOn(n3ds::features::Feature::CHALLENGES) && n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
 		const bool ambushShadow = isChallengeModeActive() && !racing && (n3ds::ambush::isChasing() || n3ds::chaosmode::wantsShadow());		// He keeps coming after a touch
 		n3ds::shadow::onPostFrame(challengeShadow || ambushShadow, challengeShadow && deadly);
 		n3ds::eggrobos::onPostFrame();
@@ -1142,9 +1143,10 @@ void Game::onZoneActCompleted(uint16 zoneAndAct)
 		result.mCharacters = (uint8)emulatorInterface.readMemory16(0xffffff08);		// global.characters
 		result.mShadowTouched = mChallengeShadowTouched;
 		result.mGhostsWoken = mChallengeGhostsWoken;
-		const bool goalReached = n3ds::team::onActCompleted(result);
 		const bool chaosBeaten = n3ds::chaosmode::onActCompleted(result.mZone, result.mAct);
-		if ((n3ds::challenges::onActCompleted(result) || goalReached) && !chaosBeaten)		// That one's window brings its own sound
+		const bool challenges = n3ds::features::isOn(n3ds::features::Feature::CHALLENGES);
+		const bool goalReached = challenges && n3ds::team::onActCompleted(result);
+		if (challenges && (n3ds::challenges::onActCompleted(result) || goalReached) && !chaosBeaten)		// That one's window brings its own sound
 			AudioOut::instance().playAudioDirect(0x68, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
 	}
 
@@ -1205,7 +1207,7 @@ bool Game::isStartingShieldAllowed() const
 	// Only in a normal game or Act Select (mode is "undefined" after loading a save state), not in Time Attack, Competition, Blue Sphere
 	if (mMode != Mode::NORMAL_GAME && mMode != Mode::ACT_SELECT && mMode != Mode::UNDEFINED)
 		return false;
-	if (n3ds::liverace::isInAct())		// Not everyone has one
+	if (n3ds::liverace::isInAct() || !n3ds::features::isOn(n3ds::features::Feature::EXTRAS))		// Not everyone has one
 		return false;
 	const n3ds::shop::Data& shop = n3ds::shop::get();
 	return shop.mOwnsShield && shop.mSelectedShield != n3ds::shop::SHIELD_OFF;
@@ -1249,7 +1251,7 @@ void Game::updateStartingShield()
 void Game::updateBonusGift()
 {
 	const int gift = n3ds::journal::get().mBonusReady;
-	if (gift == n3ds::journal::BONUS_NONE)
+	if (gift == n3ds::journal::BONUS_NONE || !n3ds::features::isOn(n3ds::features::Feature::EXTRAS))		// It waits
 		return;
 
 	// Only in a normal game or Act Select, and after the starting shield (so a shield gift on top of it turns into rings)
@@ -1428,7 +1430,7 @@ void Game::updateLevelTracking()
 		}
 	}
 
-	if (!isChallengeModeActive())
+	if (!isChallengeModeActive() || !n3ds::features::isOn(n3ds::features::Feature::CHALLENGES))
 		return;
 	n3ds::challenges::Frame frame;
 	frame.mZone = (uint8)(zoneAct >> 8);

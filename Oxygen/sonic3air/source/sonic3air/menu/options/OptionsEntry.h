@@ -145,6 +145,18 @@ namespace option
 		//LBZ_CUPELEVATOR,		// Left out of options as it's just too minor
 
 		SHOW_3DS_MENU,			// 3DS only: the "3DS" entry in the main menu
+		N3DS_EXTRAS,			// 3DS only, as the ones below: what the port adds
+		N3DS_SONIC_GEAR,
+		N3DS_CHALLENGES,
+		N3DS_SHADOW_AMBUSH,
+		N3DS_EGG_ROBOS,
+		N3DS_BANK_ALARM,
+		N3DS_VISIBILITY,
+		N3DS_PRANKS,
+		N3DS_RAIDS,
+		N3DS_UPDATE_NOTICE,
+		N3DS_SAVE_BUTTONS,
+		N3DS_SCREENSHOTS,
 
 		_CHECK_FOR_UPDATE,
 		RELEASE_CHANNEL,

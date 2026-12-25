@@ -39,6 +39,7 @@ ar rcs "$OUT/jsoncpp.a" "$OUT/json_reader.o" "$OUT/json_value.o" "$OUT/json_writ
 SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSBottomScreen.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSShop.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSFeatures.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSProfile.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSFileWriter.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSJournal.cpp"
@@ -70,7 +71,7 @@ g++ "$OUT"/obj/*.o "$OUT/jsoncpp.a" "$OUT/ioapi.o" "$OUT/unzip.o" "$OUT/embedded
 	-Wl,--wrap=time -Wl,--wrap=write -lcurl -lturbojpeg -larchive -lz -pthread -o "$OUT/hosttest"
 
 # Each scenario has its own folder as the SD card, so a few of them run side by side; the output comes in order afterwards
-SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race passersby passersbyreload ringbank ringbankreload heists badniks badniksreload nickname nicknamereload challengelights editedfiles modserver gamebanana"
+SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race passersby passersbyreload ringbank ringbankreload heists features badniks badniksreload nickname nicknamereload challengelights editedfiles modserver gamebanana"
 run_scenario() {
 	mkdir -p "$OUT/sd_$1/sdmc:"		# The SD card itself, which always exists on the 3DS
 	(cd "$OUT/sd_$1" && "$OUT/hosttest" "$1" "$OUT/shots") > "$OUT/$1.log" 2>&1 || touch "$OUT/$1.failed"

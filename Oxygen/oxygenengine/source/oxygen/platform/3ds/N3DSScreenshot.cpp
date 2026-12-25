@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSScreenshot.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
@@ -85,7 +86,7 @@ namespace n3ds
 			// L and R together; the second of them just pressed, so holding both doesn't take more
 			const u32 held = hidKeysHeld();
 			const u32 down = hidKeysDown();
-			if ((held & KEY_L) && (held & KEY_R) && (down & (KEY_L | KEY_R)) && !gSaving)
+			if ((held & KEY_L) && (held & KEY_R) && (down & (KEY_L | KEY_R)) && !gSaving && features::isOn(features::Feature::SCREENSHOTS))
 				gRequested = true;
 		}
 

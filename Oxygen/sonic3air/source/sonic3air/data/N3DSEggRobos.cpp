@@ -19,6 +19,7 @@
 #include "oxygen/application/Application.h"
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/parts/SpriteManager.h"
 #include "oxygen/rendering/parts/palette/Palette.h"
@@ -1531,7 +1532,7 @@ namespace n3ds
 		{
 			EmulatorInterface& emulatorInterface = emu();
 			// In the Chaos Challenge only if they're part of it, and then lots of them
-			const int setting = n3ds::chaosmode::isRunning() ? (n3ds::chaosmode::wantsEggRobos() ? 4 : 0) : n3ds::challenges::getEggRoboSetting();
+			const int setting = n3ds::chaosmode::isRunning() ? (n3ds::chaosmode::wantsEggRobos() ? 4 : 0) : n3ds::features::isOn(n3ds::features::Feature::EXTRAS) ? n3ds::challenges::getEggRoboSetting() : 0;
 			const bool onlyMecha = n3ds::chaosmode::wantsMecha();
 			const bool levelRunning = (emulatorInterface.readMemory8(0xfffff600) == 0x0c) && ((int8)emulatorInterface.readMemory8(0xfffff711) > 0);	// global.level_started
 			const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);

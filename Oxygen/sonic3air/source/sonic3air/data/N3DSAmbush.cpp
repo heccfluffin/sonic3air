@@ -15,6 +15,7 @@
 
 #include "oxygen/application/Application.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/simulation/CodeExec.h"
@@ -77,7 +78,7 @@ namespace n3ds
 			bool rollTheDice()
 			{
 				const int chance = n3ds::challenges::getAmbushChance();
-				if (chance <= 0)
+				if (chance <= 0 || !n3ds::features::isOn(n3ds::features::Feature::EXTRAS))
 					return false;
 				static uint32 random = (uint32)svcGetSystemTick() | 1;
 				random ^= random << 13;

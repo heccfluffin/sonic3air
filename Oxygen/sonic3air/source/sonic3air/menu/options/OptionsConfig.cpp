@@ -111,11 +111,69 @@ void OptionsConfig::buildSystem()
 #endif
 
 #if defined(PLATFORM_3DS)
-	CATEGORY("3DS")
+	CATEGORY("3DS Extras")
 	{
+		// Everything the port adds can be switched off, one by one or all at once
+		configBuilder.addSetting("All 3DS Extras", option::N3DS_EXTRAS)
+			.addOption("Off: just the game", 0)
+			.addOption("On", 1);
+
 		configBuilder.addSetting("3DS Menu", option::SHOW_3DS_MENU)
 			.addOption("Hidden", 0)
 			.addOption("Shown", 1);
+
+		configBuilder.addSetting("Sonic Gear", option::N3DS_SONIC_GEAR)
+			.addOption("Off", 0)
+			.addOption("On", 1);
+
+		configBuilder.addSetting("Robotnik's Challenges", option::N3DS_CHALLENGES)
+			.addOption("Off", 0)
+			.addOption("On", 1);
+
+		configBuilder.addSetting("Shadow Ambush", option::N3DS_SHADOW_AMBUSH)
+			.addOption("Off", 0)
+			.addOption("1% of acts", 1)
+			.addOption("5% of acts", 5)
+			.addOption("25% of acts", 25)
+			.addOption("Every act", 100);
+
+		configBuilder.addSetting("Egg Robo Patrols", option::N3DS_EGG_ROBOS)
+			.addOption("Off", 0)
+			.addOption("Rare", 1)
+			.addOption("Sometimes", 2)
+			.addOption("Often", 3);
+
+		configBuilder.addSetting("Bank Alarm", option::N3DS_BANK_ALARM)
+			.addOption("Off", 0)
+			.addOption("On", 1);
+
+		configBuilder.addSetting("Visible to Friends", option::N3DS_VISIBILITY)
+			.addOption("Off", 0)
+			.addOption("Saver", 1)
+			.addOption("Live", 2);
+
+		configBuilder.addSetting("Pranks by Friends", option::N3DS_PRANKS)
+			.addOption("Off", 0)
+			.addOption("On", 1);
+
+		configBuilder.addSetting("Raids by Friends", option::N3DS_RAIDS)
+			.addOption("Off", 0)
+			.addOption("On", 1);
+
+		configBuilder.addSetting("What's New Card", option::N3DS_UPDATE_NOTICE)
+			.addOption("Off", 0)
+			.addOption("On", 1);
+	}
+
+	CATEGORY("3DS Buttons")
+	{
+		configBuilder.addSetting("Touch Save States", option::N3DS_SAVE_BUTTONS)
+			.addOption("Off", 0)
+			.addOption("On", 1);
+
+		configBuilder.addSetting("L+R Screenshots", option::N3DS_SCREENSHOTS)
+			.addOption("Off", 0)
+			.addOption("On", 1);
 	}
 #endif
 

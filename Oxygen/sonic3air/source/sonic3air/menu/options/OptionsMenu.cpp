@@ -20,6 +20,9 @@
 
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSShop.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
+#include "oxygen/platform/3ds/N3DSChallenges.h"
+#include "oxygen/platform/3ds/N3DSFriends.h"
 #endif
 #include "oxygen/application/Application.h"
 #include "oxygen/application/EngineMain.h"
@@ -95,6 +98,41 @@ namespace
 	};
 }
 
+#if defined(PLATFORM_3DS)
+namespace
+{
+	// Settings that can be changed elsewhere as well and have their own files: copies for as long as this menu is open
+	struct OtherSettings
+	{
+		int mAmbush = 0;
+		int mEggRobos = 0;
+		int mVisibility = 0;
+		bool mPranks = false;
+
+		void load()
+		{
+			mAmbush = n3ds::challenges::getAmbushChance();
+			mEggRobos = n3ds::challenges::getEggRoboSetting();
+			mVisibility = (int)n3ds::friends::getVisibilitySetting();
+			mPranks = n3ds::friends::areWelcomePranks();
+		}
+
+		void apply() const
+		{
+			if (mAmbush != n3ds::challenges::getAmbushChance())
+				n3ds::challenges::setAmbushChance(mAmbush);
+			if (mEggRobos != n3ds::challenges::getEggRoboSetting())
+				n3ds::challenges::setEggRoboSetting(mEggRobos);
+			if (mVisibility != (int)n3ds::friends::getVisibilitySetting())
+				n3ds::friends::setVisibility((n3ds::friends::Visibility)mVisibility);
+			if (mPranks != n3ds::friends::areWelcomePranks())
+				n3ds::friends::setWelcomePranks(mPranks);
+		}
+	};
+	OtherSettings gOtherSettings;
+}
+#endif
+
 
 OptionsMenu::OptionsMenu(MenuBackground& menuBackground) :
 	mMenuBackground(&menuBackground)
@@ -115,6 +153,19 @@ OptionsMenu::OptionsMenu(MenuBackground& menuBackground) :
 		setupOptionEntryBool(option::SHOW_CONTROLS_DISPLAY,		&config.mShowControlsDisplay);
 	#if defined(PLATFORM_3DS)
 		setupOptionEntryBool(option::SHOW_3DS_MENU,				&n3ds::shop::get().mShowMenu);
+		using n3ds::features::Feature;
+		setupOptionEntryBool(option::N3DS_EXTRAS,				&n3ds::features::getSwitch(Feature::EXTRAS));
+		setupOptionEntryBool(option::N3DS_SONIC_GEAR,			&n3ds::features::getSwitch(Feature::SONIC_GEAR));
+		setupOptionEntryBool(option::N3DS_CHALLENGES,			&n3ds::features::getSwitch(Feature::CHALLENGES));
+		setupOptionEntryBool(option::N3DS_BANK_ALARM,			&n3ds::features::getSwitch(Feature::BANK_ALARM));
+		setupOptionEntryBool(option::N3DS_RAIDS,				&n3ds::features::getSwitch(Feature::RAIDS));
+		setupOptionEntryBool(option::N3DS_UPDATE_NOTICE,		&n3ds::features::getSwitch(Feature::UPDATE_NOTICE));
+		setupOptionEntryBool(option::N3DS_SAVE_BUTTONS,			&n3ds::features::getSwitch(Feature::SAVE_BUTTONS));
+		setupOptionEntryBool(option::N3DS_SCREENSHOTS,			&n3ds::features::getSwitch(Feature::SCREENSHOTS));
+		setupOptionEntryInt(option::N3DS_SHADOW_AMBUSH,			&gOtherSettings.mAmbush);
+		setupOptionEntryInt(option::N3DS_EGG_ROBOS,				&gOtherSettings.mEggRobos);
+		setupOptionEntryInt(option::N3DS_VISIBILITY,			&gOtherSettings.mVisibility);
+		setupOptionEntryBool(option::N3DS_PRANKS,				&gOtherSettings.mPranks);
 	#endif
 		setupOptionEntryInt(option::SCRIPT_OPTIMIZATION,		&config.mScriptOptimizationLevel);
 		setupOptionEntryBool(option::DEV_MODE,					&config.mDevMode.mEnableAtStartup);
@@ -304,6 +355,10 @@ void OptionsMenu::setBaseState(BaseState baseState)
 
 void OptionsMenu::onFadeIn()
 {
+#if defined(PLATFORM_3DS)
+	gOtherSettings.load();		// Before the entries get their values below
+#endif
+
 	mState = State::APPEAR;
 
 	mMenuBackground->showPreview(false, false);
@@ -620,6 +675,12 @@ void OptionsMenu::update(float timeElapsed)
 									{
 										EngineMain::instance().setVSyncMode((Configuration::FrameSyncType)selectedEntry.selected().mValue);
 									}
+								#if defined(PLATFORM_3DS)
+									else if (selectedData == option::N3DS_EXTRAS)
+									{
+										refresh3DSOptions();
+									}
+								#endif
 								}
 								if (mEnteredFromIngame && !mShowedAudioWarningMessage && selectedData >= option::TITLE_THEME && selectedData <= option::OUTRO_MUSIC)
 								{
@@ -996,6 +1057,19 @@ void OptionsMenu::render()
 	GameMenuBase::render();
 }
 
+#if defined(PLATFORM_3DS)
+void OptionsMenu::refresh3DSOptions()
+{
+	// With all extras off, there's nothing to choose
+	const bool extras = n3ds::features::getSwitch(n3ds::features::Feature::EXTRAS);
+	for (option::Option extra : { option::SHOW_3DS_MENU, option::N3DS_SONIC_GEAR, option::N3DS_CHALLENGES, option::N3DS_SHADOW_AMBUSH, option::N3DS_EGG_ROBOS, option::N3DS_BANK_ALARM,
+								  option::N3DS_VISIBILITY, option::N3DS_PRANKS, option::N3DS_RAIDS, option::N3DS_UPDATE_NOTICE })
+	{
+		mOptionEntries[extra].mGameMenuEntry->setVisible(extras);
+	}
+}
+#endif
+
 void OptionsMenu::setupOptionsMenu(bool enteredFromIngame)
 {
 	mEnteredFromIngame = enteredFromIngame;
@@ -1020,6 +1094,7 @@ void OptionsMenu::setupOptionsMenu(bool enteredFromIngame)
 		if (nullptr != mOptionEntries[hidden].mGameMenuEntry)
 			mOptionEntries[hidden].mGameMenuEntry->setVisible(false);
 	}
+	refresh3DSOptions();
 #endif
 
 	// Hide Mods and System tabs
@@ -1450,6 +1525,8 @@ void OptionsMenu::goBack()
 	Configuration::instance().saveSettings();
 #if defined(PLATFORM_3DS)
 	n3ds::shop::save();		// For the "3DS Menu" option (only written if changed)
+	n3ds::features::save();
+	gOtherSettings.apply();
 #endif
 
 	// Apply script optimization level if it got changed
