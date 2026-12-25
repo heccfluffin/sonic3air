@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Dec 25, 2026
+## b127 | Dec 25, 2026
 - The Ring Bank has moved into the Flying Battery: your rings are kept in one of Robotnik's capsules, with the vault's hatch behind him. All of it is drawn from your ROM. The rings pile up in a glinting heap. When it's full, kick it until it pops open!
 - Vault Defense: Robotnik's own badniks are robbing the Ring Bank! Tap DEFEND and stop them as your own character, with the buttons, in three waves with an Egg Robo at the end. Save the rings for a bonus each day, and play as often as you like. Your act waits meanwhile.
 - Every heist you beat makes the next one harder: more badniks, quicker ones, more waves. It never ends, and the bonus grows with it.
