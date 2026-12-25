@@ -681,7 +681,7 @@ namespace n3ds
 					if (view != View::RADAR)
 						mBadnikRadar.release();
 					if (view == View::BANK)
-						mBank.open(GOLD_COLOR);
+						mBank.open();
 					else if (view == View::RADAR)
 						mBadnikRadar.open();
 					else if (view == View::BADNIKS)
@@ -2026,9 +2026,9 @@ namespace n3ds
 						join(mArea, room);
 					}
 					if (beginInRoom(FIELD, TANK_RECT, mBank.getTankHash()))
-						mBank.drawTank(mDraw, TANK_RECT, GOLD_COLOR);
+						mBank.drawTank(mDraw, TANK_RECT);
 					if (beginInRoom(MIDDLE, ROBOTNIK_RECT, 1))
-						mBank.drawRobotnik(mDraw, ROBOTNIK_RECT, GOLD_COLOR);
+						mBank.drawRobotnik(mDraw, ROBOTNIK_RECT);
 
 					const ringbank::Bank& bank = ringbank::get();
 					const uint64 own = ringbank::getOwnRings();

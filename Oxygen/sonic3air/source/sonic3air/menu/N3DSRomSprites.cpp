@@ -676,6 +676,42 @@ namespace n3ds
 				drawLayer(level, false, view.mForegroundX, view.mForegroundY, outBitmap);
 			return true;
 		}
+
+		bool drawLevelPieces(uint8 zone, uint8 act, const LevelPiece* pieces, size_t count, int width, int height, Bitmap& outBitmap)
+		{
+			Rom rom;
+			if (!getRom(rom))
+				return false;
+			LevelView view;
+			view.mZone = zone;
+			view.mAct = act;
+			Level level;
+			if (!loadLevel(rom, view, level))
+				return false;
+
+			outBitmap.create(width, height, 0xff000000);
+			Bitmap part;
+			for (size_t k = 0; k < count; ++k)
+			{
+				const LevelPiece& piece = pieces[k];
+				part.create(piece.mTarget.width, piece.mTarget.height, piece.mFill);
+				drawLayer(level, piece.mBackground, piece.mSourceX, piece.mSourceY, part);
+				const uint32 share = (uint32)(256 - piece.mShade);
+				for (int y = 0; y < part.getHeight(); ++y)
+				{
+					for (int x = 0; x < part.getWidth(); ++x)
+					{
+						const uint32 pixel = part.getPixel(x, y);
+						const int targetX = piece.mTarget.x + x;
+						const int targetY = piece.mTarget.y + y;
+						if ((pixel >> 24) == 0 || targetX < 0 || targetY < 0 || targetX >= width || targetY >= height)
+							continue;
+						*outBitmap.getPixelPointer(targetX, targetY) = 0xff000000 | ((((pixel & 0xff00ff) * share) >> 8) & 0xff00ff) | ((((pixel & 0x00ff00) * share) >> 8) & 0x00ff00);
+					}
+				}
+			}
+			return true;
+		}
 	}
 }
 

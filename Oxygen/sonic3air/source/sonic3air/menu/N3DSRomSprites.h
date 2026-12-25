@@ -65,6 +65,19 @@ namespace n3ds
 		};
 
 		bool drawLevel(const LevelView& view, int width, int height, Bitmap& outBitmap);
+
+		// A scene put together from pieces of one act, each drawn over the ones before
+		struct LevelPiece
+		{
+			bool mBackground = false;	// From the background layer
+			int16 mSourceX = 0;			// In the level
+			int16 mSourceY = 0;
+			Recti mTarget;				// In the bitmap
+			int mShade = 0;				// Of 256, how much darker
+			uint32 mFill = 0;			// If set: the color behind it, instead of what's there already
+		};
+
+		bool drawLevelPieces(uint8 zone, uint8 act, const LevelPiece* pieces, size_t count, int width, int height, Bitmap& outBitmap);
 	}
 }
 

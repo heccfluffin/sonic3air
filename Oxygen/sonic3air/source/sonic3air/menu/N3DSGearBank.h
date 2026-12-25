@@ -1,6 +1,6 @@
 /*
 *	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
-*	Nintendo 3DS port: the page of the Ring Bank in the Sonic Gear: Robotnik's machine with the tank, himself in front of the vault, and the prizes
+*	Nintendo 3DS port: the page of the Ring Bank in the Sonic Gear: a room on the Flying Battery with a capsule for the rings, Robotnik in front of the vault's hatch, and the prizes
 *
 *	Published under the GNU GPLv3 open source software license, see license.txt
 *	or https://www.gnu.org/licenses/gpl-3.0.en.html
@@ -25,7 +25,7 @@ namespace n3ds
 			static const int KICKS = 3;			// Until it gives up
 
 		public:
-			void open(uint32 neon);				// The rings fall in again
+			void open();						// The rings fall in again
 			void release();
 			bool prepare();						// Robotnik, from the ROM: a bit each time, so it doesn't stutter. True if something is new
 
@@ -40,8 +40,8 @@ namespace n3ds
 
 			uint64 getTankHash() const;			// Changes if it looks different
 			void drawRoom(Canvas& canvas, const Recti& rect) const;		// Behind everything else, for any part of ROOM_RECT
-			void drawTank(Canvas& canvas, const Recti& rect, uint32 neon);
-			void drawRobotnik(Canvas& canvas, const Recti& rect, uint32 neon);
+			void drawTank(Canvas& canvas, const Recti& rect);
+			void drawRobotnik(Canvas& canvas, const Recti& rect);
 			void drawCase(Canvas& canvas, const Recti& rect, const ringbank::Prize& prize, uint32 neon);		// With the prize in it
 
 			static std::string getName(const ringbank::Prize& prize);
@@ -49,15 +49,19 @@ namespace n3ds
 			static void drawPicture(Canvas& canvas, const ringbank::Prize& prize, int centerX, int centerY);
 
 		private:
-			struct Spark		// A ring that flies out
+			struct Spark		// A ring that flies out, or a piece of the capsule
 			{
+				int mPiece = -1;
 				Vec2f mPosition;
 				Vec2f mSpeed;
 			};
 
 			float getGoal() const;		// How many rings lie in the tank
 			std::string chooseLine() const;
-			void makeRoom(uint32 neon);
+			void makeRoom();
+			void loadRings();
+			void drawBurst(Canvas& canvas, const Recti& clip) const;
+			void drawRing(Canvas& canvas, int x, int y, int frame, const Recti& clip) const;
 
 		private:
 			static constexpr int ROOM_Y = 26;
@@ -74,6 +78,11 @@ namespace n3ds
 			bool mHasPrize = false;
 			ringbank::Prize mPrize;
 			std::vector<Spark> mSparks;
+
+			enum CapsuleFrame { CLOSED, OPENED, BUTTON, PIECE_1, PIECE_2, PIECE_3, EXPLOSION, NUM_CAPSULE_FRAMES = EXPLOSION + 6 };
+			Bitmap mCapsule[NUM_CAPSULE_FRAMES];
+			Bitmap mRings[8];			// Turning
+			bool mHasCapsule = true;
 
 			static const int NUM_FACES = 4;		// Two while he talks, two when he's mad
 			Bitmap mRobotnik[NUM_FACES];

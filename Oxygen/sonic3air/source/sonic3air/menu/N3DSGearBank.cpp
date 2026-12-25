@@ -14,6 +14,10 @@
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/data/N3DSPranks.h"
 
+#include "oxygen/helper/FileHelper.h"
+
+#include <3ds.h>
+
 
 namespace n3ds
 {
@@ -32,48 +36,121 @@ namespace n3ds
 			}
 			const RomSprite ROBOTNIK[4] = { robotnik(0), robotnik(1), robotnik(2), robotnik(3) };
 
-			// The rings in the tank
-			const int COLUMNS = 7;
-			const int ROWS = 14;
-			const int MAX_RINGS = COLUMNS * ROWS;
-			const float FALL = 9.0f;		// The last few are still falling
-			const int BURST_TICKS = 30;
-
-			// Y yellow, y dark yellow, W the shine, K outline
-			const char* const SMALL_RING[11] =
+			// The capsules on the Flying Battery really have rings in them. Whole, open, the button on top, and three pieces that fly off
+			constexpr RomSprite capsule(uint8 frame)
 			{
-				"...KKKKK...",
-				".KKYYYYYKK.",
-				".KYWWYYYyK.",
-				"KYWYKKKYYyK",
-				"KYYK...KYyK",
-				"KYYK...KYyK",
-				"KYYK...KYyK",
-				"KYYYKKKYyyK",
-				".KYYYYYyyK.",
-				".KKyyyyyKK.",
-				"...KKKKK..."
+				return { { { ArtLoad::Type::NEMESIS, 0x0dd990, 0x9280 } }, 0x0a8a3c, { { 0x086bfc, 0x8494, frame, 0, 0, 0x200 } } };
+			}
+			// The explosions of a boss
+			constexpr RomSprite explosion(uint8 frame)
+			{
+				return { { { ArtLoad::Type::NEMESIS, 0x0d73ce, 0xa000 } }, 0x0a8a3c, { { 0x083ffc, 0x8500, frame, 0, 0, 0x100 } } };
+			}
+			const RomSprite CAPSULE[12] =
+			{
+				capsule(0), capsule(1), capsule(5), capsule(2), capsule(3), capsule(4),
+				explosion(0), explosion(1), explosion(2), explosion(3), explosion(4), explosion(5)
 			};
 
-			void drawSmallRing(Canvas& canvas, int x0, int y0, const Recti& clip)
+			// Everything in the room, in its own coordinates
+			const int FLOOR_Y = 135;
+			const int PODIUM_Y = 111;
+			const int CAPSULE_X = 53;			// The middle
+			const int DOME_Y = 26;
+			const int DOME_HEIGHT = 16;
+			const int BASE_HEIGHT = 25;
+			const int GLASS_Y = DOME_Y + DOME_HEIGHT;
+			const int GLASS_BOTTOM = FLOOR_Y + 1 - BASE_HEIGHT;
+			const int GLASS_SIZE = 30;			// To each side
+			const int HATCH_X = 115;
+			const int HATCH_Y = 39;
+			const int PIPE_Y = 4;
+			const int PIPE_SIZE = 18;
+			const int PIPE_GLASS_X = 98;		// Solid metal up to there
+			const int ELBOW_X = 70;
+			const int ELBOW_SIZE = 14;
+			const int CLAMPS[3] = { 98, 138, 178 };
+			const int CLAMP_SIZE = 7;
+
+			const uint8 FLYING_BATTERY = 4;
+			const romsprites::LevelPiece ROOM[] =
 			{
-				for (int y = 0; y < 11; ++y)
+				{ true,  0x0000, 0x01b8, Recti(0, 0, 320, 152), 60, 0 },				// The wall far behind
+				{ false, 0x0900, 0x0400, Recti(83, 7, 128, 128), 76, 0 },				// Two of the big riveted plates
+				{ false, 0x0900, 0x0400, Recti(211, 7, 109, 128), 76, 0 },
+				{ false, 0x1160, 0x06b0, Recti(HATCH_X, HATCH_Y, 64, 64), 0, 0 },		// A round hatch fits right into the opening
+				{ false, 0x08a0, 0x0380, Recti(0, FLOOR_Y, 320, 17), 0, 0xff181014 },	// The grating as the floor
+				{ false, 0x10c0, 0x0680, Recti(HATCH_X, PODIUM_Y, 64, 24), 0, 0 }		// One more piece of it, so he looks taller
+			};
+
+			// The rings in the capsule
+			const int COLUMNS = 4;
+			const int ROWS = 10;
+			const int MAX_RINGS = COLUMNS * ROWS;
+			const float FALL = 4.0f;		// The last few are still falling
+			const int BURST_TICKS = 30;
+
+			const uint32 OUTLINE = rgb(0x242424);
+
+			// Metal pipes in bands of color, like the game's own
+			uint32 getMetal(int position, int size)
+			{
+				static const uint32 BANDS[14] = { OUTLINE, rgb(0x906c90), rgb(0xd8b4d8), rgb(0xfcd8fc), rgb(0xfcd8fc), rgb(0xd8b4d8), rgb(0xb490b4), rgb(0xb490b4), rgb(0x906c90), rgb(0x906c90), rgb(0x6c486c), rgb(0x6c486c), rgb(0x482448), OUTLINE };
+				return (position == size - 1) ? OUTLINE : BANDS[position * 14 / size];
+			}
+
+			uint32 getClamp(int position, int size)
+			{
+				static const uint32 BANDS[10] = { OUTLINE, rgb(0xfc9000), rgb(0xfcfcfc), rgb(0xfcfcfc), rgb(0xfcb46c), rgb(0xfc9000), rgb(0xfc9000), rgb(0xb44800), rgb(0x902400), OUTLINE };
+				return (position == size - 1) ? OUTLINE : BANDS[position * 10 / size];
+			}
+
+			// Some rows of a sprite; "flash" makes it brighter (of 256)
+			void drawRows(Canvas& canvas, const Bitmap& bitmap, int firstRow, int rows, int x0, int y0, int flash = 0)
+			{
+				for (int y = 0; y < rows && firstRow + y < bitmap.getHeight(); ++y)
 				{
-					for (int x = 0; x < 11; ++x)
+					for (int x = 0; x < bitmap.getWidth(); ++x)
 					{
-						const char letter = SMALL_RING[y][x];
-						if (letter == '.' || !clip.contains(Vec2i(x0 + x, y0 + y)))
-							continue;
-						canvas.access(x0 + x, y0 + y) = (letter == 'K') ? rgb(0x603808) : (letter == 'W') ? rgb(0xffffe0) : (letter == 'Y') ? rgb(0xffd828) : rgb(0xe89818);
+						const uint32 pixel = bitmap.getPixel(x, firstRow + y);
+						if ((pixel >> 24) != 0)
+							canvas.blend(x0 + x, y0 + y, (flash > 0) ? mix(pixel, rgb(0xfcfcfc), flash) : pixel, 255);
 					}
+				}
+			}
+
+			// With hard edges, as in the game
+			void drawPuff(Canvas& canvas, int centerX, int centerY, int radius, uint32 color, uint32 edge)
+			{
+				for (int y = -radius; y <= radius; ++y)
+				{
+					for (int x = -radius; x <= radius; ++x)
+					{
+						const int distance = x * x + y * y;
+						if (distance <= radius * radius + 1)
+							canvas.blend(centerX + x, centerY + y, (distance < (radius - 1) * (radius - 1)) ? color : edge, 255);
+					}
+				}
+			}
+
+			void drawCrack(Canvas& canvas, int x, int y, int toX, int toY)
+			{
+				const int steps = std::max(std::max(std::abs(toX - x), std::abs(toY - y)), 1);
+				for (int k = 0; k <= steps; ++k)
+				{
+					const int px = x + (toX - x) * k / steps;
+					const int py = y + (toY - y) * k / steps;
+					canvas.blend(px + 1, py + 1, rgb(0x000048), 255);
+					canvas.blend(px, py, rgb(0xfcfcfc), 255);
 				}
 			}
 		}
 
 
-		void BankMachine::open(uint32 neon)
+		void BankMachine::open()
 		{
-			makeRoom(neon);
+			makeRoom();
+			loadRings();
 			mLine = chooseLine();
 			mSpoken = 0;
 			mLevel = 0.0f;
@@ -88,19 +165,34 @@ namespace n3ds
 		{
 			for (Bitmap& bitmap : mRobotnik)
 				bitmap = Bitmap();
+			for (Bitmap& bitmap : mCapsule)
+				bitmap = Bitmap();
+			for (Bitmap& bitmap : mRings)
+				bitmap = Bitmap();
 			mPrepared = 0;
 			mHasRobotnik = true;
+			mHasCapsule = true;
 			mSparks = std::vector<Spark>();
 			mRoom = std::vector<uint32>();
 		}
 
 		bool BankMachine::prepare()
 		{
-			if (mPrepared >= NUM_FACES || !mHasRobotnik)
-				return false;
-			mHasRobotnik = romsprites::draw(ROBOTNIK[mPrepared], false, mRobotnik[mPrepared], &mOrigins[mPrepared]);
-			if (!mHasRobotnik)
-				RMX_LOG_INFO("Ring Bank: Robotnik could not be drawn from the ROM");
+			if (mPrepared < NUM_CAPSULE_FRAMES)
+			{
+				mHasCapsule = romsprites::draw(CAPSULE[mPrepared], false, mCapsule[mPrepared]) && mHasCapsule;
+				if (!mHasCapsule)
+					RMX_LOG_INFO("Ring Bank: the capsule could not be drawn from the ROM");
+			}
+			else
+			{
+				const int face = mPrepared - NUM_CAPSULE_FRAMES;
+				if (face >= NUM_FACES || !mHasRobotnik)
+					return false;
+				mHasRobotnik = romsprites::draw(ROBOTNIK[face], false, mRobotnik[face], &mOrigins[face]);
+				if (!mHasRobotnik)
+					RMX_LOG_INFO("Ring Bank: Robotnik could not be drawn from the ROM");
+			}
 			++mPrepared;
 			return true;
 		}
@@ -131,7 +223,7 @@ namespace n3ds
 			if (mSinceBurst > BURST_TICKS && !mHasPrize)		// It stays empty until the prize is taken
 				mLevel = (mLevel < goal) ? std::min(mLevel + std::max((goal - mLevel) * 0.05f, 1.0f), goal) : goal;
 			else
-				mLevel = std::max(mLevel - 12.0f, 0.0f);
+				mLevel = std::max(mLevel - 8.0f, 0.0f);
 			for (Spark& spark : mSparks)
 			{
 				spark.mPosition += spark.mSpeed;
@@ -155,10 +247,12 @@ namespace n3ds
 			mShaking = 14;
 			mSinceBurst = 0;
 			mSparks.clear();
+			static const int SPEEDS[14][2] = { { -7, 11 }, { 5, 14 }, { 1, 9 }, { -3, 15 }, { 7, 10 }, { -5, 8 }, { 3, 12 }, { -1, 13 }, { 9, 13 }, { -4, 12 }, { 6, 8 }, { 0, 15 }, { -8, 14 }, { 2, 7 } };
 			for (int k = 0; k < 14; ++k)
 			{
 				Spark spark;
-				spark.mSpeed = Vec2f((float)((k * 37) % 15 - 7), -9.0f - (float)((k * 53) % 7));
+				spark.mPiece = (k >= 9) ? (PIECE_1 + k % 3) : -1;
+				spark.mSpeed = Vec2f((float)SPEEDS[k][0], -(float)SPEEDS[k][1]);
 				mSparks.push_back(spark);
 			}
 			return true;
@@ -173,13 +267,13 @@ namespace n3ds
 		{
 			if (mHasPrize)
 			{
-				static const char* const LINES[4] = { "You broke it! Again! Do you know what a valve costs?", "My rings! My beautiful rings! And that was MINE!", "THIEF! That was for my birthday!", "Fine, take it. I'll just fill it up again. With YOUR rings!" };
+				static const char* const LINES[4] = { "You broke it! Again! Do you know what a capsule costs?", "My rings! My beautiful rings! And that was MINE!", "THIEF! That was for my birthday!", "Fine, take it. I'll just fill it up again. With YOUR rings!" };
 				return LINES[ringbank::get().getNumTaken() % 4];
 			}
 			if (mKicks == 1)
 				return "OW! Hands off! And feet off, too!";
 			if (mKicks >= 2)
-				return "NOT THE VALVE! It can't take another one!";
+				return "NOT THE BUTTON! It can't take another one!";
 			uint64_t rings = 0;
 			uint64_t size = 1;
 			ringbank::get().getLevel(ringbank::getOwnRings(), rings, size);
@@ -191,7 +285,7 @@ namespace n3ds
 				return "More! Each ring you find is safe with me. Hohoho!";
 			if (ringbank::get().getNumTaken() == 0)
 				return "Welcome to my Ring Bank! I only borrow your rings.";
-			static const char* const LINES[3] = { "Good as new! This time it won't break. Promise!", "I made the tank bigger. For no special reason.", "Your rings are borrowed for science. MY science!" };
+			static const char* const LINES[3] = { "Good as new! This time it won't break. Promise!", "I got a bigger capsule. For no special reason.", "Your rings are borrowed for science. MY science!" };
 			return LINES[ringbank::get().getNumTaken() % 3];
 		}
 
@@ -201,74 +295,96 @@ namespace n3ds
 			return (uint64)(mLevel * 8.0f) * 1000 + (uint64)mKicks * 10 + ((ringbank::isFull() && !mHasPrize) ? (uint64)((mTick / 5) % 2 + 1) : 0) + (moving ? (uint64)(mTick % 1000) * 1000000 : 0);
 		}
 
-		void BankMachine::makeRoom(uint32 neon)
+		void BankMachine::makeRoom()
 		{
-			// The vault: steel plates, the big round door right behind Robotnik, two spotlights, and a striped floor
+			// A room on the Flying Battery, put together from pieces of the level in the ROM
 			const int width = Canvas::WIDTH;
-			mRoom.assign(width * ROOM_HEIGHT, 0);
-			const uint32 outline = rgb(0x0a0c14);
-			const int floorY = ROOM_HEIGHT - 17;
-			const float doorX = 147.0f;
-			const float doorY = 72.0f;
-			for (int y = 0; y < ROOM_HEIGHT; ++y)
+			mRoom.assign(width * ROOM_HEIGHT, rgb(0x100818));
+			const uint64 startTicks = svcGetSystemTick();
+			Bitmap bitmap;
+			if (romsprites::drawLevelPieces(FLYING_BATTERY, 0, ROOM, sizeof(ROOM) / sizeof(ROOM[0]), width, ROOM_HEIGHT, bitmap))
 			{
-				for (int x = 0; x < width; ++x)
-				{
-					uint32 color;
-					if (y < floorY)
-					{
-						// Plates of 40 x 34 pixels, with an edge of light at the top left and a rivet in each corner
-						const int row = y / 34;
-						const int px = (x + (row & 1) * 20) % 40;
-						const int py = y % 34;
-						color = mix(rgb(0x2c3346), rgb(0x141824), py * 200 / 34);
-						if (px == 0 || py == 0)
-							color = outline;
-						else if (px == 1 || py == 1)
-							color = rgb(0x4a5570);
-						else if ((px == 4 || px == 5 || px == 35 || px == 36) && (py == 4 || py == 5 || py == 29 || py == 30))
-							color = (px == 4 || px == 35) && (py == 4 || py == 29) ? rgb(0x8490b0) : rgb(0x0e111a);
-						// Two cones of light from the ceiling
-						for (const float lampX : { 53.0f, doorX })
-						{
-							const float off = std::fabs((float)x - lampX) / (12.0f + (float)y * 0.42f);
-							if (off < 1.0f)
-								color = mix(color, neon, (int)((1.0f - off * off) * (70.0f - (float)y * 0.25f)));
-						}
-					}
-					else
-					{
-						const int depth = y - floorY;
-						const bool stripe = ((x + depth) / 8) % 2 == 0;
-						color = (depth == 0) ? rgb(0x8890a4) : (depth == 1) ? outline : (depth < 7) ? (stripe ? rgb(0xe0a818) : rgb(0x18181c)) : (depth == 7) ? outline : mix(rgb(0x3a4256), rgb(0x10131c), (depth - 8) * 28);
-					}
+				for (int y = 0; y < ROOM_HEIGHT; ++y)
+					for (int x = 0; x < width; ++x)
+						mRoom[x + y * width] = bitmap.getPixel(x, y);
+				RMX_LOG_INFO("Ring Bank: room drawn from the ROM in " << (uint32)((svcGetSystemTick() - startTicks) * 1000 / SYSCLOCK_ARM11) << " ms");
+			}
+			else
+			{
+				RMX_LOG_INFO("Ring Bank: the room could not be drawn from the ROM");
+			}
 
-					// The door, with a thick frame and bolts all around
-					const float dx = (float)x + 0.5f - doorX;
-					const float dy = (float)y + 0.5f - doorY;
-					const float distance = std::sqrt(dx * dx + dy * dy);
-					if (distance < 47.0f && y < floorY)
+			// The pipe along the ceiling: first glass, then metal, and down to the capsule
+			for (int y = 0; y < PIPE_SIZE; ++y)
+			{
+				for (int x = ELBOW_X; x < width; ++x)
+				{
+					const bool outside = (y == 0 || y == PIPE_SIZE - 1);
+					uint32 color = outside ? OUTLINE : (y == 1) ? rgb(0x6c90d8) : (y == PIPE_SIZE - 2) ? rgb(0x244890) : rgb(0x000024);
+					if (x < PIPE_GLASS_X)
 					{
-						const float light = saturate(0.55f - (dx + dy) / 130.0f);
-						const uint32 steel = mix(rgb(0x434c64), rgb(0xc8d0e0), (int)(light * 256.0f));
-						const uint32 dark = mix(rgb(0x1c2130), rgb(0x68728c), (int)(light * 256.0f));
-						if (distance > 45.6f || (distance > 38.0f && distance < 39.6f) || (distance > 24.0f && distance < 25.2f))
-							color = outline;
-						else if (distance > 39.0f)
-						{
-							const float steps = (std::atan2(dy, dx) + 3.1415927f) / 6.2831853f * 16.0f;
-							const float off = (steps - std::floor(steps) - 0.5f) * 6.2831853f / 16.0f * 42.6f;
-							const float bolt = std::sqrt(off * off + (distance - 42.6f) * (distance - 42.6f));
-							color = (bolt < 1.6f) ? mix(neon, rgb(0xffffff), 70) : (bolt < 2.6f) ? outline : steel;
-						}
-						else if (distance > 25.0f)
-							color = mix(dark, steel, (std::sin(distance * 2.1f) > 0.0f) ? 70 : 30);
-						else
-							color = mix(dark, steel, 130);
+						const int fromLeft = x - ELBOW_X;
+						if (fromLeft + y < 3)
+							continue;		// A round corner
+						const bool corner = (fromLeft < ELBOW_SIZE && fromLeft * PIPE_SIZE < y * ELBOW_SIZE);
+						color = (fromLeft + y == 3) ? OUTLINE : corner ? getMetal(fromLeft, ELBOW_SIZE) : getMetal(y, PIPE_SIZE);
 					}
-					if (y % 2 == 1)
-						color = mix(color, rgb(0x000000), 28);
-					mRoom[x + y * width] = color;
+					mRoom[x + (PIPE_Y + y) * width] = color;
+				}
+			}
+			for (int y = PIPE_Y + PIPE_SIZE; y < GLASS_Y; ++y)
+			{
+				for (int x = 0; x < ELBOW_SIZE; ++x)
+					mRoom[ELBOW_X + x + y * width] = getMetal(x, ELBOW_SIZE);
+			}
+			for (const int clamp : CLAMPS)
+			{
+				for (int y = 0; y < PIPE_SIZE + 2; ++y)
+				{
+					for (int x = 0; x < CLAMP_SIZE; ++x)
+						mRoom[clamp + x + (PIPE_Y - 1 + y) * width] = (x == 0 || x == CLAMP_SIZE - 1) ? OUTLINE : getClamp(y, PIPE_SIZE + 2);
+				}
+			}
+			for (int y = 0; y < 5; ++y)
+			{
+				for (int x = -1; x <= ELBOW_SIZE; ++x)
+					mRoom[ELBOW_X + x + (PIPE_Y + PIPE_SIZE + y) * width] = (y == 0 || y == 4) ? OUTLINE : getClamp(x + 1, ELBOW_SIZE + 2);
+			}
+		}
+
+		void BankMachine::loadRings()
+		{
+			// Each with an outline, so they can be told apart in the pile
+			Bitmap rings;
+			if (!FileHelper::loadBitmap(rings, L"data/sprites/objects/rings.bmp", false) || rings.getWidth() < 128 || rings.getHeight() < 16)
+				return;
+			for (int k = 0; k < 8; ++k)
+			{
+				const auto isSolid = [&](int x, int y)  { return x >= 0 && y >= 0 && x < 16 && y < 16 && (rings.getPixel(k * 16 + x, y) & 0xffffff) != 0; };
+				mRings[k].create(18, 18, 0);
+				for (int y = 0; y < 18; ++y)
+				{
+					for (int x = 0; x < 18; ++x)
+					{
+						if (isSolid(x - 1, y - 1))
+							mRings[k].setPixel(x, y, rings.getPixel(k * 16 + x - 1, y - 1) | 0xff000000);
+						else if (isSolid(x - 2, y - 1) || isSolid(x, y - 1) || isSolid(x - 1, y - 2) || isSolid(x - 1, y))
+							mRings[k].setPixel(x, y, rgb(0x482400));
+					}
+				}
+			}
+		}
+
+		void BankMachine::drawRing(Canvas& canvas, int x0, int y0, int frame, const Recti& clip) const
+		{
+			const Bitmap& ring = mRings[frame & 7];
+			for (int y = 0; y < ring.getHeight(); ++y)
+			{
+				for (int x = 0; x < ring.getWidth(); ++x)
+				{
+					const uint32 pixel = ring.getPixel(x, y);
+					if ((pixel >> 24) != 0 && clip.contains(Vec2i(x0 - 1 + x, y0 - 1 + y)))
+						canvas.blend(x0 - 1 + x, y0 - 1 + y, pixel, 255);
 				}
 			}
 		}
@@ -283,197 +399,178 @@ namespace n3ds
 				memcpy(&canvas.access(rect.x, y), &mRoom[rect.x + (y - ROOM_Y) * Canvas::WIDTH], (size_t)rect.width * 4);
 		}
 
-		void BankMachine::drawTank(Canvas& canvas, const Recti& rect, uint32 neon)
+		void BankMachine::drawTank(Canvas& canvas, const Recti& rect)
 		{
+			if (mPrepared < NUM_CAPSULE_FRAMES || !mHasCapsule)
+				return;
 			const int shake = (mShaking == 0) ? 0 : ((mTick & 1) ? 1 : -1) * std::min(1 + mShaking / 3, 3);
 			const bool full = ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS;
+			const bool blink = full && (mTick / 5) % 2 == 0;
+			const int centerX = CAPSULE_X + shake;
+			const int glassTop = ROOM_Y + GLASS_Y;
+			const int glassBottom = ROOM_Y + GLASS_BOTTOM;
 			canvas.setClip(rect);
-			const uint32 metal = rgb(0x8890a4);
-			const uint32 light = rgb(0xd0d8e8);
-			const uint32 dark = rgb(0x3a4052);
-			const uint32 outline = rgb(0x10121c);
 
-			// Where the pipe comes in, behind the lid
-			const int middleX = rect.x + rect.width / 2;
-			canvas.fill(Recti(middleX - 8, rect.y, rect.width / 2 + 8, 13), outline);
-			canvas.fill(Recti(middleX - 7, rect.y + 1, rect.width / 2 + 7, 11), metal);
-			canvas.fill(Recti(middleX - 7, rect.y + 2, rect.width / 2 + 7, 2), light);
-			canvas.fill(Recti(middleX - 7, rect.y + 9, rect.width / 2 + 7, 3), dark);
-			canvas.fill(Recti(middleX - 8, rect.y + 12, 16, 12), outline);
-			canvas.fill(Recti(middleX - 7, rect.y + 11, 14, 12), metal);
-			canvas.fill(Recti(middleX - 7, rect.y + 11, 3, 12), light);
-
-			// The glass, in the middle of a base and a lid
-			const Recti glass(rect.x + 5 + shake, rect.y + 26, rect.width - 10, rect.height - 50);
-			canvas.fill(glass, outline);
-			for (int y = 1; y < glass.height - 1; ++y)
-				canvas.fill(Recti(glass.x + 1, glass.y + y, glass.width - 2, 1), mix(mix(rgb(0x04080e), neon, 30 + y * 60 / glass.height), rgb(0x000000), (y & 1) ? 60 : 0));
-
-			const Recti inside(glass.x + 1, glass.y + 1, glass.width - 2, glass.height - 2);
-			const float stepX = (float)(inside.width - 12) / (float)(COLUMNS - 1);
-			const float stepY = (float)(inside.height - 13) / (float)(ROWS - 1);
-			for (int k = 0; k < MAX_RINGS && (float)k < mLevel; ++k)
+			if (mHasPrize)
 			{
-				const int row = k / COLUMNS;
-				const int column = (k * 3) % COLUMNS;		// Not neatly from the left to the right
-				const float x = (float)inside.x + (float)column * stepX + ((row & 1) ? stepX * 0.25f : -stepX * 0.12f);
-				float y = (float)(inside.y + inside.height - 11) - (float)row * stepY - (float)((k * 5) % 3);
-				const float falling = saturate(1.0f - (mLevel - (float)k) / FALL);
-				if (falling > 0.0f)
-					y += ((float)(inside.y - 10) - y) * falling;
-				drawSmallRing(canvas, roundToInt(x), roundToInt(y), inside);
-			}
-
-			// The shine on it, and what the kicks did
-			for (int y = 3; y < inside.height - 3; ++y)
-			{
-				for (int x = 0; x < 5; ++x)
-					canvas.blend(inside.x + 4 + x, inside.y + y, rgb(0xffffff), 46);
-				canvas.blend(inside.x + inside.width - 4, inside.y + y, rgb(0xffffff), 60);
-			}
-			if (mKicks > 0 || mHasPrize)
-			{
-				static const int CRACKS[2][5][2] = { { { 0, 58 }, { 13, 50 }, { 20, 60 }, { 33, 52 }, { 40, 57 } }, { { 13, 50 }, { 17, 34 }, { 30, 30 }, { 33, 14 }, { 44, 8 } } };
-				for (int crack = 0; crack < ((mKicks == 1) ? 1 : 2); ++crack)
+				// Broken open: just the two rods between the parts
+				for (int y = glassTop; y < glassBottom - 6; ++y)
 				{
-					for (int k = 0; k < 4; ++k)
-						canvas.drawLine(Vec2f((float)(inside.x + CRACKS[crack][k][0]), (float)(inside.y + CRACKS[crack][k][1])), Vec2f((float)(inside.x + CRACKS[crack][k + 1][0]), (float)(inside.y + CRACKS[crack][k + 1][1])), 0.7f, rgb(0xffffff));
-				}
-			}
-
-			// The base with its feet and bolts, and a gauge
-			const Recti base(rect.x + shake, rect.y + rect.height - 26, rect.width, 22);
-			canvas.fill(Recti(base.x + 8, base.y + 18, 12, 8), outline);
-			canvas.fill(Recti(base.x + base.width - 20, base.y + 18, 12, 8), outline);
-			canvas.fill(base, outline);
-			canvas.fill(Recti(base.x + 1, base.y + 1, base.width - 2, base.height - 2), metal);
-			canvas.fill(Recti(base.x + 1, base.y + 1, base.width - 2, 2), light);
-			canvas.fill(Recti(base.x + 1, base.y + base.height - 5, base.width - 2, 4), dark);
-			for (int k = 0; k < 2; ++k)
-				canvas.drawDisc((float)(base.x + 7 + k * (base.width - 15)), (float)(base.y + 9), 2.2f, dark);
-			const Recti gauge(base.x + 15, base.y + 6, base.width - 30, 8);
-			canvas.fill(gauge, outline);
-			for (int x = 1; x < gauge.width - 1; ++x)
-			{
-				// Black and yellow stripes for the danger zone
-				for (int y = 1; y < gauge.height - 1; ++y)
-				{
-					const float share = (float)x / (float)gauge.width;
-					const bool lit = (share < (mLevel - FALL) / (float)MAX_RINGS);
-					const uint32 color = (share > 0.8f) ? rgb(0xff4030) : (share > 0.5f) ? rgb(0xffc020) : rgb(0x40e070);
-					if (x % 4 != 0)
-						canvas.access(gauge.x + x, gauge.y + y) = lit ? color : mix(rgb(0x000000), color, 60);
-				}
-			}
-
-			// The lid: it hops with the pressure, and flies away in the end
-			int lift = (mShaking > 0) ? (mShaking & 3) : (full && (mTick / 5) % 2 == 0) ? 1 : 0;
-			if (mSinceBurst <= BURST_TICKS)
-				lift = (mSinceBurst < 12) ? (mSinceBurst * 14) : (BURST_TICKS - mSinceBurst) * 8;
-			const Recti lid(rect.x + 1 + shake, rect.y + 16 - lift, rect.width - 2, 12);
-			canvas.fill(Recti(lid.x + lid.width / 2 - 7, lid.y - 6, 14, 7), outline);
-			canvas.fill(Recti(lid.x + lid.width / 2 - 6, lid.y - 5, 12, 6), (full && (mTick / 5) % 2 == 0) ? rgb(0xff4030) : rgb(0x802018));		// The warning light
-			canvas.fill(lid, outline);
-			canvas.fill(Recti(lid.x + 1, lid.y + 1, lid.width - 2, lid.height - 2), metal);
-			canvas.fill(Recti(lid.x + 1, lid.y + 1, lid.width - 2, 2), light);
-			canvas.fill(Recti(lid.x + 1, lid.y + lid.height - 4, lid.width - 2, 3), dark);
-
-			// Steam where it isn't tight any more
-			if (mKicks > 0)
-			{
-				for (int k = 0; k < mKicks * 4; ++k)
-				{
-					const int age = (mTick + k * 5) % 8;
-					const float side = (k & 1) ? 1.0f : -1.0f;
-					canvas.drawDisc((float)(rect.x + rect.width / 2) + side * (float)(rect.width / 2 - 12 + age * 2), (float)(rect.y + 24 - age * 2), 1.5f + (float)age * 0.5f, rgb(0xffffff), 190 - age * 22);
-				}
-			}
-			for (const Spark& spark : mSparks)
-				drawSmallRing(canvas, rect.x + rect.width / 2 - 5 + roundToInt(spark.mPosition.x), rect.y + 20 + roundToInt(spark.mPosition.y), rect);
-			if (mSinceBurst < 5)
-				canvas.drawDisc((float)(rect.x + rect.width / 2), (float)(rect.y + 34), 12.0f + (float)mSinceBurst * 7.0f, rgb(0xffffff), 220 - mSinceBurst * 45);
-			canvas.resetClip();
-		}
-
-		void BankMachine::drawRobotnik(Canvas& canvas, const Recti& rect, uint32 neon)
-		{
-			// He stands in front of his vault, on a little podium so he looks taller
-			canvas.setClip(rect);
-			const float centerX = (float)rect.x + (float)rect.width * 0.54f;
-			const int bottom = rect.y + rect.height;
-			const int floorY = bottom - 28;
-
-			// The door's wheel turns back and forth, as if he couldn't stop checking that it's locked
-			const Vec2f hub(147.5f, (float)(ROOM_Y + 72));
-			const float turn = std::sin((float)mTick * 0.035f) * 3.2f;
-			for (int layer = 0; layer < 2; ++layer)
-			{
-				for (int k = 0; k < 5; ++k)
-				{
-					const float angle = turn + (float)k * 6.2831853f / 5.0f;
-					const Vec2f tip(hub.x + std::cos(angle) * 30.0f, hub.y + std::sin(angle) * 30.0f);
-					canvas.drawLine(hub, tip, (layer == 0) ? 2.9f : 1.7f, (layer == 0) ? rgb(0x0a0c14) : rgb(0xb88820));
-					canvas.drawDisc(tip.x, tip.y, (layer == 0) ? 4.6f : 3.4f, (layer == 0) ? rgb(0x0a0c14) : rgb(0xffd860));
-				}
-			}
-			canvas.drawDisc(centerX, (float)(floorY - 30), 34.0f, neon, 50);		// His pants are nearly black
-
-			// The pipe along the ceiling brings the rings to the tank, as long as there's some room left in it
-			const Recti pipe(rect.x, rect.y, rect.width, 13);
-			canvas.fill(pipe, rgb(0x0a0c14));
-			canvas.fill(Recti(pipe.x, pipe.y + 1, pipe.width, pipe.height - 2), mix(rgb(0x04080e), neon, 50));
-			const bool flowing = !ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS;
-			if (flowing)
-			{
-				for (int k = 0; k < 4; ++k)
-				{
-					const int x = pipe.x + pipe.width - ((mTick * 2 + k * 27) % 108);
-					drawSmallRing(canvas, x, pipe.y + 1, Recti(pipe.x, pipe.y + 1, pipe.width, pipe.height - 2));
-				}
-			}
-			canvas.fill(Recti(pipe.x, pipe.y + 2, pipe.width, 1), mix(rgb(0x000000), rgb(0xffffff), 120));
-			for (int x = pipe.x + 6; x < pipe.x + pipe.width; x += 30)
-			{
-				canvas.fill(Recti(x, pipe.y - 1, 6, pipe.height + 2), rgb(0x0a0c14));
-				canvas.fill(Recti(x + 1, pipe.y, 4, pipe.height), rgb(0x8890a4));
-				canvas.fill(Recti(x + 1, pipe.y, 1, pipe.height), rgb(0xd0d8e8));
-			}
-			const auto drawStep = [&canvas, centerX](int width, int y, int height)
-			{
-				const int x = roundToInt(centerX) - width / 2;
-				canvas.fill(Recti(x - 1, y - 1, width + 2, height + 2), rgb(0x10121c));
-				canvas.fill(Recti(x, y, width, height), rgb(0x687088));
-				canvas.fill(Recti(x, y, width, 2), rgb(0xc4cad8));
-				canvas.fill(Recti(x, y + 2, width, 2), rgb(0x9aa2b6));
-			};
-			drawStep(66, bottom - 15, 13);
-			drawStep(48, floorY, 13);
-			for (int k = 0; k < 11; ++k)		// Warning stripes, as on his Egg Mobile
-			{
-				for (int y = 0; y < 5; ++y)
-					canvas.fill(Recti(roundToInt(centerX) - 30 + k * 6 - y, bottom - 9 + y, 3, 1), rgb(0xf0b818));
-			}
-
-			// Calm, or mad: always lined up by the frames' origins, so his feet stay where they are
-			const bool upset = (mHasPrize || mKicks > 0 || mShaking > 0);
-			const bool speaking = (mSpoken < mLine.length());		// He only moves his mouth while there's something to say
-			const int face = upset ? (2 + (mShaking > 0 ? mTick : mTick / 2) % 2) : speaking ? ((mTick / 3) % 2) : 0;
-			if (mHasRobotnik && face < mPrepared && !mRobotnik[face].empty())
-			{
-				const Bitmap& bitmap = mRobotnik[face];
-				const int shaking = (mShaking > 0) ? (((mTick & 1) != 0) ? 1 : -1) : 0;
-				const int x0 = roundToInt(centerX) - mRobotnik[0].getWidth() / 2 + mOrigins[0].x - mOrigins[face].x + shaking;
-				const int y0 = floorY - mRobotnik[0].getHeight() + mOrigins[0].y - mOrigins[face].y;
-				for (int y = 0; y < bitmap.getHeight(); ++y)
-				{
-					for (int x = 0; x < bitmap.getWidth(); ++x)
+					for (const int rod : { -15, 11 })
 					{
-						const uint32 pixel = bitmap.getPixel(x, y);
-						canvas.blend(x0 + x, y0 + y, pixel, (int)(pixel >> 24));
+						for (int x = 0; x < 4; ++x)
+							canvas.blend(centerX + rod + x, y, ((y - glassTop) % 16 == 15) ? OUTLINE : (x == 1 || x == 2) ? rgb(0xb4b4d8) : rgb(0x6c6c90), 255);
 					}
 				}
 			}
+			else
+			{
+				// The glass, with what's behind it in blue
+				for (int y = glassTop; y < glassBottom; ++y)
+				{
+					for (int x = -GLASS_SIZE; x < GLASS_SIZE; ++x)
+					{
+						const int fromEdge = std::min(x + GLASS_SIZE, GLASS_SIZE - 1 - x);
+						uint32& pixel = canvas.access(centerX + x, y);
+						pixel = (fromEdge == 0 || fromEdge == 2) ? OUTLINE : (fromEdge == 1) ? rgb(0x9090b4) : mix(pixel, (fromEdge < 9) ? rgb(0x002448) : rgb(0x000024), 200);
+					}
+				}
+
+				const Recti inside(centerX - GLASS_SIZE + 3, glassTop, GLASS_SIZE * 2 - 6, glassBottom - glassTop);
+				for (int k = 0; k < MAX_RINGS && (float)k < mLevel; ++k)
+				{
+					const int row = k / COLUMNS;
+					const int column = (k * 3) % COLUMNS;		// Not neatly from the left to the right
+					const int x = inside.x + column * 12 + ((row & 1) ? 2 : 0);
+					int y = glassBottom - 16 - row * 11 / 2 - (k * 5) % 3;
+					const float falling = saturate(1.0f - (mLevel - (float)k) / FALL);
+					if (falling > 0.0f)
+						y += roundToInt((float)(glassTop - 17 - y) * falling);
+					drawRing(canvas, x, y, (falling > 0.0f) ? (mTick + k * 3) : 0, inside);
+				}
+
+				// The shine on it, and what the kicks did
+				for (int y = glassTop + 2; y < glassBottom - 2; ++y)
+				{
+					for (int x = 0; x < 6; ++x)
+					{
+						if (x != 4)
+							canvas.blend(centerX - 24 + x, y, rgb(0xd8fcfc), 88);
+					}
+					canvas.blend(centerX + 23, y, rgb(0xd8fcfc), 88);
+				}
+				static const int CRACKS[2][5][2] = { { { 0, 44 }, { 12, 37 }, { 19, 47 }, { 31, 40 }, { 38, 45 } }, { { 12, 37 }, { 17, 24 }, { 30, 21 }, { 33, 9 }, { 45, 4 } } };
+				for (int crack = 0; crack < mKicks; ++crack)
+				{
+					for (int k = 0; k < 4; ++k)
+						drawCrack(canvas, inside.x + CRACKS[crack][k][0], inside.y + CRACKS[crack][k][1], inside.x + CRACKS[crack][k + 1][0], inside.y + CRACKS[crack][k + 1][1]);
+				}
+			}
+
+			// The capsule's lower part; once it's open, with torn metal
+			const Bitmap& body = mCapsule[mHasPrize ? OPENED : CLOSED];
+			const int baseHeight = mHasPrize ? (BASE_HEIGHT + 6) : BASE_HEIGHT;
+			drawRows(canvas, body, body.getHeight() - baseHeight, baseHeight, centerX - body.getWidth() / 2, ROOM_Y + FLOOR_Y + 1 - baseHeight);
+
+			// The dome hops with the pressure, and jumps when it bursts. A kick pushes the button on top down
+			int lift = (mShaking > 0) ? (mShaking & 3) : blink ? 1 : 0;
+			if (mSinceBurst <= BURST_TICKS)
+				lift = (mSinceBurst < 5) ? (mSinceBurst * 3) : std::max(12 - (mSinceBurst - 5) * 2, 0);
+			const int domeY = ROOM_Y + DOME_Y - lift;
+			const bool pushed = (mShaking > 0 || mHasPrize);
+			drawRows(canvas, mCapsule[BUTTON], 0, 16, centerX - mCapsule[BUTTON].getWidth() / 2, domeY - 16 + (pushed ? 7 : 0), blink ? 130 : 0);
+			drawRows(canvas, body, 0, DOME_HEIGHT, centerX - body.getWidth() / 2, domeY);
+
+			// Steam where it isn't tight any more
+			for (int k = 0; k < mKicks * 4; ++k)
+			{
+				const int age = (mTick + k * 5) % 8;
+				const int side = (k & 1) ? 1 : -1;
+				if (age < 7)
+					drawPuff(canvas, CAPSULE_X + side * (28 + age * 2), glassTop - 2 - age * 2, 1 + age / 2, rgb(0xfcfcfc), (age < 4) ? rgb(0xd8d8fc) : rgb(0x9090b4));
+			}
 			canvas.resetClip();
+			drawBurst(canvas, rect);
+		}
+
+		void BankMachine::drawBurst(Canvas& canvas, const Recti& clip) const
+		{
+			if (mSinceBurst > BURST_TICKS || mPrepared < NUM_CAPSULE_FRAMES)
+				return;
+			canvas.setClip(clip);
+			const int glassTop = ROOM_Y + GLASS_Y;
+			for (const Spark& spark : mSparks)
+			{
+				const int x = CAPSULE_X + roundToInt(spark.mPosition.x);
+				const int y = glassTop + 34 + roundToInt(spark.mPosition.y);
+				if (spark.mPiece < 0)
+					drawRing(canvas, x - 8, y - 8, mTick + roundToInt(spark.mSpeed.x), clip);
+				else if ((mTick & 1) == 0 || mSinceBurst < 12)
+					drawRows(canvas, mCapsule[spark.mPiece], 0, 32, x - mCapsule[spark.mPiece].getWidth() / 2, y - 8);
+			}
+			for (int k = 0; k < 11; ++k)
+			{
+				const int frame = mSinceBurst - k;		// One after the other, all over the capsule
+				if (frame >= 0 && frame < 6)
+				{
+					const Bitmap& bitmap = mCapsule[EXPLOSION + frame];
+					canvas.drawBitmap(bitmap, CAPSULE_X - 30 + (k * 37) % 61 - bitmap.getWidth() / 2, glassTop + 4 + (k * 29) % 68 - bitmap.getHeight() / 2);
+				}
+			}
+			canvas.resetClip();
+		}
+
+		void BankMachine::drawRobotnik(Canvas& canvas, const Recti& rect)
+		{
+			// The room is there already. The middle of the hatch turns back and forth, as if he couldn't stop checking that it's locked
+			canvas.setClip(rect);
+			const bool upset = (mHasPrize || mKicks > 0 || mShaking > 0);
+			if (!mRoom.empty())
+			{
+				const float turn = upset ? ((float)mTick * 0.39269908f) : (std::floor(std::sin((float)mTick * 0.035f) * 16.0f) * 0.19634954f);		// In steps, like a sprite
+				const float cosine = std::cos(turn);
+				const float sine = std::sin(turn);
+				for (int y = -22; y < 22; ++y)
+				{
+					for (int x = -22; x < 22; ++x)
+					{
+						const float dx = (float)x + 0.5f;
+						const float dy = (float)y + 0.5f;
+						if (dx * dx + dy * dy >= 21.0f * 21.0f)
+							continue;
+						const int sourceX = HATCH_X + 32 + (int)std::floor(dx * cosine + dy * sine);
+						const int sourceY = HATCH_Y + 32 + (int)std::floor(dy * cosine - dx * sine);
+						canvas.blend(HATCH_X + 32 + x, ROOM_Y + HATCH_Y + 32 + y, mRoom[sourceX + sourceY * Canvas::WIDTH], 255);
+					}
+				}
+
+				// Rings roll through the pipe, as long as there's some room left for them. They go behind its clamps
+				if (!ringbank::isFull() && !mHasPrize && mSinceBurst > BURST_TICKS)
+				{
+					const Recti glass(PIPE_GLASS_X, ROOM_Y + PIPE_Y + 1, rect.x + rect.width - PIPE_GLASS_X, PIPE_SIZE - 2);
+					for (int k = 0; k < 4; ++k)
+						drawRing(canvas, rect.x + rect.width - ((mTick * 2 + k * 30) % 120), glass.y, (mTick + k * 3) / 2, glass);
+					for (int x = glass.x; x < glass.x + glass.width; ++x)
+						canvas.blend(x, glass.y + 1, rgb(0xd8fcfc), 120);
+					for (const int clamp : CLAMPS)
+					{
+						for (int y = 0; y < PIPE_SIZE + 2; ++y)
+							for (int x = 0; x < CLAMP_SIZE; ++x)
+								canvas.blend(clamp + x, ROOM_Y + PIPE_Y - 1 + y, mRoom[clamp + x + (PIPE_Y - 1 + y) * Canvas::WIDTH], 255);
+					}
+				}
+			}
+
+			// Calm, or mad: always lined up by the frames' origins, so his feet stay where they are
+			const bool speaking = (mSpoken < mLine.length());		// He only moves his mouth while there's something to say
+			const int face = upset ? (2 + (mShaking > 0 ? mTick : mTick / 2) % 2) : speaking ? ((mTick / 3) % 2) : 0;
+			if (mHasRobotnik && NUM_CAPSULE_FRAMES + face < mPrepared && !mRobotnik[face].empty())
+			{
+				const int shaking = (mShaking > 0) ? (((mTick & 1) != 0) ? 1 : -1) : 0;
+				canvas.drawBitmap(mRobotnik[face], HATCH_X + 32 - mRobotnik[0].getWidth() / 2 + mOrigins[0].x - mOrigins[face].x + shaking, ROOM_Y + PODIUM_Y - mRobotnik[0].getHeight() + mOrigins[0].y - mOrigins[face].y);
+			}
+			canvas.resetClip();
+			drawBurst(canvas, rect);		// Some of it flies up to here
 		}
 
 		void BankMachine::drawCase(Canvas& canvas, const Recti& rect, const Prize& prize, uint32 neon)

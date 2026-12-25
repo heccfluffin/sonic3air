@@ -403,11 +403,11 @@ color themes.
 - **Race:** choose one of 19 acts and who you play, then invite a friend. Once they say yes, both games start the act at the same
   time, and you see each other as a ghost. The first one through wins. A race ends the game you're in, so save first. There are no
   save states in it, and lives and time don't run out. Knuckles has his own way through some acts.
-- **Bank:** the Ring Bank, Robotnik's machine. All rings you collect fall into its tank as well, you don't have to do anything for it.
-  When it's full, kick it three times: it breaks, and you get what's shown as the next prize. There are three color themes, two
+- **Bank:** the Ring Bank, Robotnik's vault on the Flying Battery. All rings you collect fall into its capsule as well, you don't have to do anything for it.
+  When it's full, kick it three times: it pops open, and you get what's shown as the next prize. There are three color themes, two
   pranks, a bonus box and vouchers, the last of the eight at 30,000 rings; after that, there's a bonus box or two vouchers every
   10,000. Friends nearby bring the rings they collect as well (up to 100 the first time, and 2,000 a day from each). They keep theirs.
-  - **Upgrades:** the same rings also pay for new parts for the Gear. That takes nothing out of the tank, and nothing away from the prizes.
+  - **Upgrades:** the same rings also pay for new parts for the Gear. That takes nothing out of the capsule, and nothing away from the prizes.
     There's the **Badnik Radar** (300 rings), the **Egg Radio** (800), a **Savings Plan** that pays 50 rings each day you play (1,500), and for
     the radar a **Second Dish** for one more signal a day (2,500), a **Badnik Lure** for rare ones (4,000) and a **Gold Detector** (8,000).
 - **Radar:** a wild badnik sends a signal each day, and a friend nearby brings one more. Tap SCAN, then keep your finger on the signal while it
