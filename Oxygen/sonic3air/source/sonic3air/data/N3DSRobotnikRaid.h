@@ -26,7 +26,7 @@ namespace n3ds
 
 		// Shared with the Doom challenge
 		void prepareRobotnik();										// Unpacks one of his sprites, if any is missing
-		void drawRobotnik(int face, int x, int y, bool facingRight, float alpha = 1.0f);	// On the screen; faces: 0 and 1 talking, 2 hurt
+		void drawRobotnik(int face, int x, int y, bool facingRight, float alpha = 1.0f, const Vec2f& scale = Vec2f(1.0f, 1.0f), const Color& tint = Color::WHITE);	// On the screen; faces: 0 and 1 talking, 2 hurt
 		// He comes along, see-through, and looks. Nothing else
 		struct Visitor
 		{
@@ -34,9 +34,12 @@ namespace n3ds
 			float mAlpha = 0.0f;
 			int mAge = 0;
 			bool mFacingRight = true;
+			int mLaughAfter = 420;			// Frames until he can't hold it any longer
 
 			void update(float targetAlpha);		// Before each frame of the game
 			void draw() const;					// After it
+			static void drawLaughing(int time, int x, int y, bool facingRight, float alpha, float scale = 1.0f);	// As in the 3DS menu: "time" in frames, a round of it takes 84 of them
+			static const int LAUGH_FRAMES = 84;
 		};
 		bool isSolid(int x, int y);									// The level at a position, exact to the pixel
 		bool isBlockSolid(int x, int y);							// Anything solid in the block of 16 x 16 there

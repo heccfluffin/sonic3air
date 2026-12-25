@@ -1377,8 +1377,12 @@ void Game::updateLevelTracking()
 		mChallengeShadowTouched = false;
 		mChallengeGhostsWoken = false;
 	}
-	if (baseState == 0x04 || baseState == 0x06)
+	// A shield may take the hit: only rings that fly away count
+	const uint16 ringsNow = emulatorInterface.readMemory16(0xfffffe20);
+	if (baseState == 0x06 || (baseState == 0x04 && ringsNow < mRingsBeforeHit))
 		mChallengeHit = true;
+	else if (baseState != 0x04)
+		mRingsBeforeHit = ringsNow;
 	if ((emulatorInterface.readMemory8(0xffffb000 + 0x2a) & 0x40) != 0 && emulatorInterface.readMemory8(0xffffb000 + 0x2c) < 12)		// Underwater, and char.drown_countdown below 12: the countdown music
 		mChallengeLowOnAir = true;
 

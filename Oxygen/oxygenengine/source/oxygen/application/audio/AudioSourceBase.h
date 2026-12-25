@@ -43,6 +43,10 @@ public:
 
 	void setLastUsedTimestamp(float timestamp)	  { mLastUsedTimestamp = timestamp; }
 	virtual bool checkForUnload(float timestamp)  { return false; }
+#if defined(PLATFORM_3DS)
+	inline float getLastUsedTimestamp() const	  { return mLastUsedTimestamp; }
+	inline void setUnloadSoon()					  { mUnloadSoon = true; }		// To save memory: with the next check, unless it's being used
+#endif
 
 	virtual float mapAudioRefPositionToTrackPosition(float audioRefPosition) const  { return audioRefPosition; }
 
@@ -66,4 +70,7 @@ protected:
 	State mState = State::INACTIVE;
 	float mReadTime = 0.0f;
 	float mLastUsedTimestamp = 0.0f;
+#if defined(PLATFORM_3DS)
+	bool mUnloadSoon = false;
+#endif
 };

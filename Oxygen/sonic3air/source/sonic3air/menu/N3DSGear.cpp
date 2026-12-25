@@ -1025,7 +1025,7 @@ namespace n3ds
 								friends::setVisibility(next);
 							gearsounds::play(same ? Sound::TAP : (next == Visibility::OFF) ? Sound::POWER_OFF : (next == Visibility::LIVE) ? Sound::POWER_ON : Sound::TAP);
 							setStatus((next == Visibility::LIVE) ? "LIVE: always looking for friends. Uses more battery." :
-									  (next == Visibility::SAVER) ? "SAVER: looks for friends every 2 minutes only." : "OFF: nobody sees you, and you see nobody.", rgb(0xffffff), 5.0f);
+									  (next == Visibility::SAVER) ? "SAVER: looks around every 2 minutes, and more often once a friend is nearby." : "OFF: nobody sees you, and you see nobody.", rgb(0xffffff), 5.0f);
 							break;
 						}
 
@@ -2656,6 +2656,92 @@ namespace n3ds
 
 				// ----- Upgrades -----
 
+				// The game's own monitors, with something in them that fits
+				const SpriteFrame& getMonitor(uint8 frame)
+				{
+					SpriteFrame& monitor = mMonitors[frame];
+					if (monitor.mBitmap.getWidth() == 0 && !drawMonitor(frame, monitor))
+						monitor.mBitmap.create(1, 1, 0);
+					return monitor;
+				}
+
+				void drawUpgradePicture(int upgrade, int x, int y, bool locked)
+				{
+					static const uint8 FRAMES[ringbank::NUM_UPGRADES] = { 0, 3, 4, 0, 7, 10 };
+					const SpriteFrame& monitor = getMonitor(FRAMES[upgrade]);
+					const int left = x + 16 - monitor.mBitmap.getWidth() / 2;
+					const int top = y + 32 - monitor.mBitmap.getHeight();
+					drawSprite(mDraw, monitor.mBitmap, left, top, false, 0, 2, ((Upgrade)upgrade == Upgrade::GOLD_DETECTOR) ? rgb(0xf8b818) : 0);
+					const Recti screen(left + 6, top + 3, 16, 14);
+					if ((Upgrade)upgrade == Upgrade::BADNIK_RADAR || (Upgrade)upgrade == Upgrade::SECOND_DISH)
+					{
+						// Its picture tube shows the radar
+						for (int row = 0; row < screen.height; ++row)
+						{
+							for (int column = 0; column < screen.width; ++column)
+							{
+								const float dx = (float)column - 7.5f;
+								const float dy = (float)row - 6.5f;
+								const float distance = std::sqrt(dx * dx + dy * dy);
+								const bool ring = std::fabs(distance - 5.8f) < 0.5f || std::fabs(distance - 2.6f) < 0.4f;
+								const float angle = std::atan2(dy, dx) * 0.159155f + 1.12f;
+								const float sweep = (distance < 6.0f) ? (angle - std::floor(angle)) : 0.0f;
+								uint32 color = mix(rgb(0x002010), rgb(0x20c050), (int)(sweep * sweep * 220.0f));
+								if (ring)
+									color = mix(color, rgb(0x60ff90), 170);
+								mDraw.fill(Recti(screen.x + column, screen.y + row, 1, 1), color);
+							}
+						}
+						mDraw.fill(Recti(screen.x + 10, screen.y + 3, 2, 2), rgb(0xf83020));
+						if ((Upgrade)upgrade == Upgrade::SECOND_DISH)
+							mDraw.fill(Recti(screen.x + 4, screen.y + 9, 2, 2), rgb(0xffe038));
+					}
+					else if ((Upgrade)upgrade == Upgrade::RADIO)
+					{
+						static const char* const NOTE[9] = { "...KKKK", "...KYYK", "...KKYK", "...K.KK", "...K...", ".KKK...", "KYYK...", "KYYK...", ".KK...." };
+						for (int k = 0; k < 2; ++k)
+						{
+							for (int row = 0; row < 9; ++row)
+							{
+								for (int column = 0; column < 7; ++column)
+								{
+									if (NOTE[row][column] != '.')
+										mDraw.fill(Recti(left + ((k == 0) ? 23 : -3) + column, top + ((k == 0) ? -1 : 6) + row, 1, 1), (NOTE[row][column] == 'K') ? rgb(0x201008) : rgb(0xffe038));
+								}
+							}
+						}
+					}
+					if (locked)
+					{
+						for (int k = 0; k < 36 * 33; ++k)
+							mDraw.blend(x - 2 + k % 36, y + k / 36, rgb(0x141828), 150);
+					}
+				}
+
+				void drawGadgetPicture(int gadget, int x, int y)
+				{
+					switch ((ringbank::Gadget)gadget)
+					{
+						case ringbank::Gadget::FLICKY:
+						{
+							if (mFlickyPicture.mBitmap.getWidth() == 0 && !drawCritter(true, 0, mFlickyPicture))
+								mFlickyPicture.mBitmap.create(1, 1, 0);
+							const Bitmap& bitmap = mFlickyPicture.mBitmap;
+							drawSprite(mDraw, bitmap, x + 16 - bitmap.getWidth(), y + 16 - bitmap.getHeight(), true, 0, 4);
+							break;
+						}
+						case ringbank::Gadget::SHIELD:
+						{
+							const Bitmap& bitmap = getMonitor(8).mBitmap;
+							drawSprite(mDraw, bitmap, x + 16 - bitmap.getWidth() / 2, y + 32 - bitmap.getHeight());
+							break;
+						}
+						default:
+							mDraw.drawIcon((Icon)((int)Icon::GADGET_ZAPPER + gadget), x, y, 256, 2);
+							break;
+					}
+				}
+
 				void drawUpgrades()
 				{
 					const uint64 balance = ringbank::getBalance();
@@ -2684,7 +2770,7 @@ namespace n3ds
 							const bool chosen = (mUpgrade == k);
 							const uint32 neon = has ? RADAR_COLOR : locked ? rgb(0x606880) : GOLD_COLOR;
 							mDraw.drawPanel(rect, chosen ? mix(neon, rgb(0xffffff), 90) : neon, isPressed(Action::UPGRADE, k) ? 256 : chosen ? 130 : 20, 8);
-							mDraw.drawIcon((Icon)((int)Icon::UPGRADE_RADAR + k), rect.x + 7, rect.y + 5, locked ? 110 : 256, 2);
+							drawUpgradePicture(k, rect.x + 7, rect.y + 5, locked);
 							if (has)
 								mDraw.drawLabel(Recti(rect.x + 40, rect.y + 5, 58, 14), "OWNED", rgb(0x90ffb0));
 							else if (locked)
@@ -2753,7 +2839,7 @@ namespace n3ds
 							const bool chosen = (mGadget == k);
 							const uint32 neon = (level > 0) ? RADAR_COLOR : GOLD_COLOR;
 							mDraw.drawPanel(rect, chosen ? mix(neon, rgb(0xffffff), 90) : neon, isPressed(Action::GADGET, k) ? 256 : chosen ? 130 : 20, 8);
-							mDraw.drawIcon((Icon)((int)Icon::GADGET_ZAPPER + k), rect.x + 9, rect.y + 14, 256, 2);
+							drawGadgetPicture(k, rect.x + 9, rect.y + 14);
 							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x + 50, rect.y + 6, 98, 14), GADGETS[k].mName, 4, rgb(0xffffff));
 							for (int pip = 0; pip < ringbank::MAX_GADGET_LEVEL; ++pip)
 							{
@@ -3192,6 +3278,8 @@ namespace n3ds
 				float mFriendsTime = 0.0f;
 				uint64 mSelected = 0;			// 0 for everyone
 				int mPage = 0;
+				SpriteFrame mMonitors[12];
+				SpriteFrame mFlickyPicture;
 				int mPrankRow = 0;			// None (the faces are there), or 1 and up
 
 				friends::Race mRace;

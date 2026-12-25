@@ -104,6 +104,9 @@ namespace n3ds
 			put(&data[162], note.mRings, 4);
 			put(&data[166], note.mDailyScore, 4);
 			put(&data[170], note.mDailyDate, 2);
+			data[73] = note.mTeamDay;
+			for (int k = 0; k < 3; ++k)
+				put(&data[172 + k * 2], note.mTeamProgress[k], 2);
 			return data;
 		}
 
@@ -160,6 +163,12 @@ namespace n3ds
 				}
 				if (size >= NOTE_SIZE)
 				{
+					note.mTeamDay = data[73];
+					for (int k = 0; k < 3; ++k)
+						note.mTeamProgress[k] = (uint16_t)read(&data[172 + k * 2], 2);
+				}
+				if (size >= B130_NOTE_SIZE)
+				{
 					note.mTakesRaids = (data[72] & 32) != 0;
 					note.mDailyScore = (uint32_t)read(&data[166], 4);
 					note.mDailyDate = (uint16_t)read(&data[170], 2);
@@ -211,9 +220,9 @@ namespace n3ds
 			return (uint32_t)((clock + mOffset) % PERIOD);
 		}
 
-		bool Rhythm::isOnAir(uint64_t clock) const
+		bool Rhythm::isOnAir(uint64_t clock, bool someoneNearby) const
 		{
-			return (getPosition(clock) < ON_AIR) || (clock < mOldUntil && (clock + mOldOffset) % PERIOD < ON_AIR);
+			return (getPosition(clock) < ON_AIR) || (someoneNearby && getPosition(clock) % QUICK_PERIOD < QUICK_ON_AIR) || (clock < mOldUntil && (clock + mOldOffset) % PERIOD < ON_AIR);
 		}
 
 		void Rhythm::onNote(uint64_t myId, const Note& note, uint64_t clock)
@@ -467,6 +476,7 @@ namespace n3ds
 			int gGearTheme = 0;
 			std::atomic<bool> gExtrasOn(true);		// All of the 3DS extras can be switched off
 			std::atomic<bool> gGearOpen(false);
+			uint64_t gTalkingUntil = 0;		// With the lock: on the air until then
 			std::atomic<bool> gPageOpen(false);
 			std::atomic<bool> gBlocked(true);
 			std::atomic<bool> gSuspended(false);		// HOME menu, or the lid is closed
@@ -602,7 +612,13 @@ namespace n3ds
 				if (gGearOpen)
 					return true;
 				Locked lock;
-				return gRhythm.isOnAir(osGetTime());
+				const uint64_t now = getTime();
+				if (now < gTalkingUntil)			// Something came or goes: the rest of it will be quick
+					return true;
+				bool someoneNearby = false;
+				for (const Friend& other : gList.getFriends())
+					someoneNearby = someoneNearby || List::isNearby(other, now);
+				return gRhythm.isOnAir(osGetTime(), someoneNearby);
 			}
 
 			inline bool shouldBeOnAir()  { return !gInternetOpen && isTimeForAir(); }
@@ -632,7 +648,13 @@ namespace n3ds
 						continue;
 					++gNumHeard;
 					gRhythm.onNote(gMine.mId, note, osGetTime());
-					gMailbox.onNote(gMine.mId, note, getTime());
+					{
+						// More of it, or an answer, might come right after that. And the sender waits for the receipt
+						const size_t before = gMailbox.getNumReceived();
+						gMailbox.onNote(gMine.mId, note, getTime());
+						if (gMailbox.getNumReceived() > before)
+							gTalkingUntil = std::max(gTalkingUntil, getTime() + 25 * 1000);
+					}
 					if (note.mCanRace)
 						gTalk.onSign(gMine.mId, note.mId, note.mRace, getTime());
 					if (gList.onNote(note, getTime(), gMine.mLive))
@@ -974,6 +996,7 @@ namespace n3ds
 		{
 			prepare();
 			Locked lock;
+			gTalkingUntil = getTime() + 20 * 1000;
 			return gMailbox.send(Message::Kind::EMOTE, emote, to, makeNumber(), getTime());
 		}
 
@@ -981,6 +1004,7 @@ namespace n3ds
 		{
 			prepare();
 			Locked lock;
+			gTalkingUntil = getTime() + 60 * 1000;
 			return gMailbox.send(Message::Kind::GIFT, gift, to, makeNumber(), getTime());
 		}
 
@@ -988,6 +1012,7 @@ namespace n3ds
 		{
 			prepare();
 			Locked lock;
+			gTalkingUntil = getTime() + 60 * 1000;
 			return gMailbox.send(Message::Kind::PRANK, prank, to, makeNumber(), getTime());
 		}
 
@@ -995,6 +1020,7 @@ namespace n3ds
 		{
 			prepare();
 			Locked lock;
+			gTalkingUntil = getTime() + 60 * 1000;
 			return gMailbox.send(Message::Kind::RAID, squad, to, makeNumber(), getTime());
 		}
 
@@ -1002,6 +1028,7 @@ namespace n3ds
 		{
 			prepare();
 			Locked lock;
+			gTalkingUntil = getTime() + 60 * 1000;
 			return gMailbox.send(Message::Kind::RAID_RESULT, result, to, makeNumber(), getTime());
 		}
 

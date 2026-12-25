@@ -67,6 +67,8 @@ namespace n3ds
 
 		bool drawCritter(bool isFlicky, uint8 frame, SpriteFrame& outFrame);		// 2 for falling out, then 0 and 1; they face to the left
 
+		bool drawMonitor(uint8 frame, SpriteFrame& outFrame);						// As in the levels, with what's in it: 0 is static, 2 a 1-up, 3 Robotnik, 4 rings, 5 shoes, 6 to 8 shields, 9 stars, 10 an S
+
 		// Flash is how much brighter it is, of 256
 		// Size is in halves: 1 is half as large, 4 is twice as large. A tint other than 0 colors it
 		void drawSprite(Canvas& canvas, const Bitmap& bitmap, int left, int top, bool flip = false, int flash = 0, int size = 2, uint32 tint = 0);

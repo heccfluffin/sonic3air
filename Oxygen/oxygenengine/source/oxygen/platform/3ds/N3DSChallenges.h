@@ -32,8 +32,8 @@ namespace n3ds
 			RINGS_AT_ONCE,			// Have "mTarget" rings at once, anywhere (medium); never more than 100
 			ACT_UNDER_TIME,			// Finish the zone's act in less than "mTarget" seconds (medium, hard, expert, special)
 			FINISH_WITH_RINGS,		// Finish an act of the zone with at least "mTarget" rings (medium, expert, special)
-			NO_HIT_ACT,				// Finish an act of the zone without getting hit (hard)
-			FAST_NO_HIT,			// Finish the zone's act in less than "mTarget" seconds and without getting hit (expert, special)
+			NO_HIT_ACT,				// Finish an act of the zone without losing rings (hard); a shield may take a hit
+			FAST_NO_HIT,			// Finish the zone's act in less than "mTarget" seconds and without losing rings (expert, special)
 			BADNIKS,				// Destroy "mTarget" badniks today (easy, medium)
 			EXTRA_LIFE,				// Earn an extra life in the zone (medium)
 			BONUS_STAGE,			// Get into a bonus stage: Gumball Machine, Glowing Spheres or Slot Machine (medium)
@@ -141,7 +141,7 @@ namespace n3ds
 			uint8_t mAct = 0;
 			uint16_t mRings = 0;
 			uint32_t mSeconds = 0;
-			bool mWasHit = false;			// Got hurt or died in it
+			bool mWasHit = false;			// Lost rings to a hit, or died in it. Not if a shield took it
 			bool mLowOnAir = false;			// The drowning countdown started in it
 			uint8_t mCharacters = 0;		// As in the game: 0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles, 4 Knuckles & Tails
 			bool mShadowTouched = false;	// The shadow touched the character in it

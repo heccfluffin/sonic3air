@@ -88,6 +88,9 @@ public:
 
 	inline size_t getNumPlayingSounds() const  { return mPlayingSounds.size(); }
 	size_t getMemoryUsage() const;
+#if defined(PLATFORM_3DS)
+	inline void setMemoryLimit(size_t maximum)  { mMemoryLimit = maximum; }		// For decoded sounds; the ones playing always stay
+#endif
 
 	void loadPlaybackState(const SavedPlaybackState& playbackState);
 	void savePlaybackState(SavedPlaybackState& outPlaybackState) const;
@@ -194,6 +197,8 @@ private:
 	std::vector<PlayingSound> mPlayingSounds;
 #if defined(PLATFORM_3DS)
 	bool mKeepingSounds = false;
+	size_t mMemoryLimit = 12 * 1024 * 1024;
+	int mMemoryCheck = 0;
 	int mKeptSoundsCount = 0;
 #endif
 	std::vector<AutoStreamer> mAutoStreamers;

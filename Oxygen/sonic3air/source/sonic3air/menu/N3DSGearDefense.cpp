@@ -1322,8 +1322,9 @@ namespace n3ds
 						{
 							addNote((thief.mX < 0.0f) ? 16.0f : 304.0f, thief.mY - 8.0f, "-" + std::to_string(thief.mLoot), rgb(0xff6050));
 							playSound(SFX_CLICK);
-							static const char* const LINES[4] = { "He got away! With MY rings! OUR rings, I mean!", "After him! Oh, too late.", "Those were my favorites!", "Why did I make them so good at this?" };
-							mBank->say(LINES[random(4)]);
+							static const char* const LINES[9] = { "He got away! With MY rings! OUR rings, I mean!", "After him! Oh, too late.", "Those were my favorites!", "Why did I make them so good at this?",
+																  "No way! I can't believe this!", "NO! My beautiful rings!", "How DARE you!", "You'll pay for this! With interest!", "I'll get you next time! NEXT TIME!" };
+							mBank->say(LINES[random(9)]);
 							mBank->upset(15);
 						}
 						if (special && --thief.mVisits > 0 && mRings > 0)
@@ -1572,8 +1573,9 @@ namespace n3ds
 			}
 			else if (random(4) == 0 || mPlayer.mCombo == 3)
 			{
-				static const char* const LINES[4] = { "Ha! Take that, me!", "That one cost me 300 rings to build. Sniff.", "Yes! YES! I mean... that was adequate.", "Bad badnik! No oil for you tonight!" };
-				mBank->say((mPlayer.mCombo >= 3) ? "Three at once?! So THAT'S how you always do it!" : LINES[random(4)]);
+				static const char* const LINES[8] = { "Ha! Take that, me!", "That one cost me 300 rings to build. Sniff.", "Yes! YES! I mean... that was adequate.", "Bad badnik! No oil for you tonight!",
+													  "Get a load of THIS!", "Ho ho ho ho!", "What a pathetic waste of time! Theirs, I mean.", "Useless hunk of junk! I built it well, though." };
+				mBank->say((mPlayer.mCombo >= 3) ? "Three at once?! So THAT'S how you always do it!" : LINES[random(8)]);
 			}
 
 			if (has(heists::Perk::BOOM) && !hero)
@@ -1608,7 +1610,7 @@ namespace n3ds
 			mSpawned = 0;
 			mSpawnIn = BANNER_TICKS;
 			gearsounds::play(gearsounds::Sound::COUNT);
-			mBank->say((mWave == 1) ? "They can FLY?! Oh, right. I gave them wings." : (mWave + 1 == getNumWaves()) ? "The last ones! Hold on! I'd help, but... no." : "Still more of them? How many did I BUILD?!");
+			mBank->say((mWave == 1) ? "They can FLY?! Oh, right. I gave them wings." : (mWave + 1 == getNumWaves()) ? "The last ones! Hold on! I'd help, but... no." : (random(3) == 0) ? "You know what they say: the more, the merrier!" : "Still more of them? How many did I BUILD?!");
 		}
 
 		void VaultDefense::applyPerk(heists::Perk perk)
@@ -1698,7 +1700,7 @@ namespace n3ds
 			RMX_LOG_INFO("Vault Defense: vault " << vault << ", heist " << mHeist << KINDS[(int)mSetup.mKind] << ", twist " << (int)mPlan.mTwist << ", boss " << (int)mPlan.mBoss << ", " << mSaved << " rings saved, " << mPopped << " popped, score " << mScore << ", " << mPaid << " rings paid");
 			mPhase = Phase::OVER;
 			mPhaseTicks = 0;
-			mBank->say((mSaved == 0) ? "ALL GONE! ...Good thing that was only the top layer." : (mSaved >= ringbank::HEIST_RINGS) ? "Not ONE missing! But next time, they'll be better..." :
+			mBank->say((mSaved == 0) ? "No way! I can't believe this! ALL of my beautiful rings!" : (mSaved >= ringbank::HEIST_RINGS) ? "Not ONE missing! But next time, they'll be better..." :
 					   (mSaved * 2 >= ringbank::HEIST_RINGS) ? "Most are still here. They'll be back, and BETTER!" : "That's all that's left? My piggy bank did better!");
 			gearsounds::play((mSaved == 0) ? gearsounds::Sound::LOSE : gearsounds::Sound::WIN);
 		}

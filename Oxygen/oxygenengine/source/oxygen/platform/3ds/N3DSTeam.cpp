@@ -41,15 +41,15 @@ namespace n3ds
 				const char* mUnit;
 				const char* mText;
 			};
-			// About five acts for each of the two, if they share the work
+			// About three acts for each of the two, if they share the work
 			const GoalInfo GOALS[(int)GoalType::_NUM] =
 			{
-				{ 150,	"badniks",			"Destroy %u badniks" },
-				{ 60,	"monitors",			"Break %u monitors" },
-				{ 8000,	"steps",			"Run %u of Sonic's steps" },
-				{ 750,	"rings",			"Bring %u rings to the end of acts" },
-				{ 10,	"acts",				"Finish %u acts" },
-				{ 5,	"acts without a hit", "Finish %u acts without a hit" },
+				{ 100,	"badniks",			"Destroy %u badniks" },
+				{ 36,	"monitors",			"Break %u monitors" },
+				{ 5000,	"steps",			"Run %u of Sonic's steps" },
+				{ 450,	"rings",			"Bring %u rings to the end of acts" },
+				{ 6,	"acts",				"Finish %u acts" },
+				{ 3,	"acts, rings kept", "Finish %u acts without losing rings" },
 			};
 
 			Data gData;
@@ -59,6 +59,7 @@ namespace n3ds
 			uint32_t gStepDistance = 0;
 			uint64_t gNextDayCheck = 0;
 			uint64_t gNextSave = 0;
+			std::vector<std::string> gNews;
 
 			void put32(uint8_t* data, uint32_t value)	{ for (int k = 0; k < 4; ++k) data[k] = (uint8_t)(value >> (k * 8)); }
 			void put64(uint8_t* data, uint64_t value)	{ for (int k = 0; k < 8; ++k) data[k] = (uint8_t)(value >> (k * 8)); }
@@ -185,6 +186,9 @@ namespace n3ds
 						continue;
 					goal.mDone = true;
 					++reached;
+					char news[96];
+					snprintf(news, sizeof(news), "and you did it: %u %s! +%u XP", (unsigned)goal.mTarget, GOALS[(int)goal.mType].mUnit, (unsigned)GOAL_XP);
+					gNews.push_back(news);
 					challenges::addXp(GOAL_XP);
 					journal::addVouchers(1);
 					RMX_LOG_INFO("Team challenge: reached \"" << describe(goal) << "\" with " << gData.mPartnerName);
@@ -196,6 +200,7 @@ namespace n3ds
 						++gData.mTeamsWon;
 						challenges::addXp(ALL_GOALS_XP);
 						journal::addBonusBox();
+						gNews.push_back("and you reached ALL goals! Bonus box!");
 						RMX_LOG_INFO("Team challenge: all goals reached");
 					}
 					n3ds::notificationlight::pulse(n3ds::notificationlight::Color::RED);
@@ -310,9 +315,52 @@ namespace n3ds
 					gData.mGoals[k].mPartners = std::max(gData.mGoals[k].mPartners, std::min(get32(&message[12 + k * 4]), MAX_PROGRESS));
 			}
 			outGoalsReached = checkGoals();
+			gNews.clear();			// The menu shows it by itself
 			save();
 			RMX_LOG_INFO("Team challenge: " << (isNew ? "teamed up with " : "met ") << gData.mPartnerName);
 			return isNew ? MeetingResult::PAIRED : MeetingResult::UPDATED;
+		}
+
+		uint8_t getDay()
+		{
+			return (get().mPartnerId == 0) ? 0 : (uint8_t)(gData.mDate % 100);
+		}
+
+		uint16_t getProgress(int goal)
+		{
+			return (get().mPartnerId == 0) ? 0 : (uint16_t)std::min<uint32_t>(gData.mGoals[goal].mMine, 0xffff);
+		}
+
+		bool onProgress(uint64_t partnerId, uint8_t day, const uint16_t* progress)
+		{
+			if (day == 0 || partnerId == 0 || day != getDay() || partnerId != gData.mPartnerId)
+				return false;
+			bool changed = false;
+			for (int k = 0; k < NUM_GOALS; ++k)
+			{
+				// Never back: a note can be older than the last meeting
+				if (progress[k] > gData.mGoals[k].mPartners)
+				{
+					gData.mGoals[k].mPartners = progress[k];
+					changed = true;
+				}
+			}
+			if (!changed)
+				return false;
+			const n3ds::profile::LocalTime now = n3ds::profile::getLocalTime();
+			gData.mLastMeeting = now.mHour * 60 + now.mMinute;
+			gDirty = true;			// Saved with the next progress, or at exit
+			return checkGoals() > 0;
+		}
+
+		bool takeNews(std::string& outName, std::string& outText)
+		{
+			if (gNews.empty())
+				return false;
+			outName = gData.mPartnerName;
+			outText = gNews.front();
+			gNews.erase(gNews.begin());
+			return true;
 		}
 
 		bool onFrame(const challenges::Frame& frame)

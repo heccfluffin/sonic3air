@@ -14,6 +14,7 @@
 
 #include "oxygen/platform/PlatformFunctions.h"
 #if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSMemory.h"
 	#include "oxygen/platform/3ds/N3DSSplash.h"
 #endif
 
@@ -59,6 +60,7 @@ int main(int argc, char** argv)
 {
 #if defined(PLATFORM_3DS)
 	n3ds::splash::markStartup(n3ds::splash::STAGE_MAIN);
+	n3ds::memory::startup();
 #endif
 	EngineMain::earlySetup();
 	PlatformSpecifics::platformStartup();

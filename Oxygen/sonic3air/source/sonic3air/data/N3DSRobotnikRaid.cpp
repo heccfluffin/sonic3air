@@ -611,9 +611,11 @@ namespace n3ds
 				prepareNextSprite();
 		}
 
-		void drawRobotnik(int face, int x, int y, bool facingRight, float alpha)
+		void drawRobotnik(int face, int x, int y, bool facingRight, float alpha, const Vec2f& scale, const Color& tint)
 		{
-			drawAt(ROBOTNIK_TALK1 + face, x, y, facingRight, 0x9e12, alpha);
+			const uint64 key = gKeys[ROBOTNIK_TALK1 + face][facingRight ? 1 : 0];
+			if (key != 0)
+				RenderParts::instance().getSpriteManager().drawCustomSprite(key, Vec2i(x, y), 0, 0, 0x9e12, Color(tint.r, tint.g, tint.b, alpha), 0.0f, scale);
 		}
 
 		void Visitor::update(float targetAlpha)
@@ -643,8 +645,69 @@ namespace n3ds
 				return;
 			const int x = roundToInt(mX) - emu().readMemory16(0xffffee80);
 			const int y = roundToInt(mY + std::sin((float)mAge * 0.06f) * 4.0f) - emu().readMemory16(0xffffee84);
-			const bool laughing = (mAge % 400) > 340 && ((mAge / 6) & 1) != 0;		// Otherwise he just looks
-			drawRobotnik(laughing ? 1 : 0, x, y, mFacingRight, mAlpha);
+			// He just looks at first. Then it's too funny
+			const int laugh = (mAge < mLaughAfter) ? -1 : ((mAge - mLaughAfter) % 270);
+			if (laugh >= 0 && laugh < LAUGH_FRAMES)
+				drawLaughing(laugh, x, y, mFacingRight, mAlpha);
+			else
+				drawRobotnik(0, x, y, mFacingRight, mAlpha);
+		}
+
+		void Visitor::drawLaughing(int time, int x, int y, bool facingRight, float alpha, float scale)
+		{
+			// Three "Ho"s, with a hop each: stretched on the way up, squashed when he comes down, and shaking all the while
+			Vec2f size(scale, scale);
+			const int phase = time % 24;
+			if (time < 72 && phase < 12)
+			{
+				y -= roundToInt(std::sin((float)phase / 12.0f * 3.1416f) * 5.0f * scale);
+				size = Vec2f(scale * 0.97f, scale * 1.06f);
+			}
+			else if (time < 72 && phase < 17)
+			{
+				size = Vec2f(scale * 1.07f, scale * 0.93f);
+			}
+			x += ((time * 2 / 5) & 1) ? 1 : -1;
+			drawRobotnik((time / 5) & 1, x, y, facingRight, alpha, size);
+
+			// "HA!"
+			static uint64 key = 0;
+			if (key == 0 || !SpriteCollection::instance().hasSprite(key))
+			{
+				static const char* const SHAPE[9] =
+				{
+					"KKKKKKKKKKKKKKKK",
+					"KWWKWWKKWWWKKWWK",
+					"KWWKWWKWWKWWKWWK",
+					"KWWWWWKWWKWWKWWK",
+					"KWWWWWKWWWWWKWWK",
+					"KWWKWWKWWKWWKKKK",
+					"KWWKWWKWWKWWKWWK",
+					"KWWKWWKWWKWWKWWK",
+					"KKKKKKKKKKKKKKKK"
+				};
+				key = rmx::getMurmur2_64(String("n3ds_robotnik_ha"));
+				SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+				ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+				Bitmap& bitmap = sprite.accessBitmap();
+				bitmap.create(16, 9, 0);
+				for (int row = 0; row < 9; ++row)
+				{
+					for (int column = 0; column < 16; ++column)
+						bitmap.setPixel(column, row, (SHAPE[row][column] == 'K') ? 0xff101018 : (row < 4) ? 0xffffffff : 0xff60e8ff);
+				}
+				sprite.mOffset = Vec2i(-8, -4);
+				++item.mChangeCounter;
+			}
+			for (int k = 0; k < 3; ++k)
+			{
+				const int age = time - k * 24;
+				if (age < 0 || age > 34)
+					continue;
+				const int side = ((k & 1) != 0) ? -1 : 1;
+				const float fade = saturate((float)(34 - age) / 12.0f);
+				RenderParts::instance().getSpriteManager().drawCustomSprite(key, Vec2i(x + side * roundToInt((float)(16 + age / 3) * scale), y - roundToInt((float)(40 + age) * scale)), 0, 0, 0x9e13, Color(1.0f, 1.0f, 1.0f, alpha * fade), 0.0f, scale);
+			}
 		}
 
 		bool isSolid(int x, int y)				{ return isSolidAt(x, y); }

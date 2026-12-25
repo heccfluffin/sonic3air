@@ -25,6 +25,9 @@ public:
 	void updateStreaming(float currentTime);
 
 	size_t getMemoryUsage() const;
+#if defined(PLATFORM_3DS)
+	void limitMemoryUsage(size_t maximum, float currentTime);
+#endif
 
 private:
 	AudioSourceBase* addEmulationAudioSource(uint8 soundId, AudioSourceBase::CachingType cachingType, const std::wstring& filename = L"", uint32 sourceAddress = 0, uint32 contentOffset = 0);

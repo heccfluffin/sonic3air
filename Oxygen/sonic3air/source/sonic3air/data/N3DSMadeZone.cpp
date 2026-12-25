@@ -103,11 +103,11 @@ namespace n3ds
 			return true;
 		}
 
-		bool installPrison(int prison, uint32 seed)
+		bool installPrison(int prison, uint32 seed, int theme)
 		{
 			remove();
 			for (uint32 k = 0; k < 8 && !gAct.isValid(); ++k)
-				gAct = madeact::buildPrison((madeact::Prison)prison, (int)((seed + k) % (uint32)madeact::getNumThemes()), seed, emu().getRom(), emu().getRomSize());
+				gAct = madeact::buildPrison((madeact::Prison)prison, (theme >= 0 && k < 4) ? theme : (int)((seed + k) % (uint32)madeact::getNumThemes()), seed + k, emu().getRom(), emu().getRomSize());
 			if (!gAct.isValid())
 				return false;
 			setUp();
@@ -138,6 +138,11 @@ namespace n3ds
 			emu().writeMemory16(0xffffee80, (uint16)(emu().readMemory16(0xffffee80) + move));
 			emu().writeMemory16(0xffffee78, (uint16)(emu().readMemory16(0xffffee78) + move));
 			return true;
+		}
+
+		int getGround(int x)
+		{
+			return (x >= 0 && x < (int)gAct.mGround.size()) ? gAct.mGround[(size_t)x] : gAct.mStartY;
 		}
 
 		void moveGate(int x)

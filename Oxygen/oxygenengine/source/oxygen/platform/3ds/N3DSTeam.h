@@ -34,7 +34,7 @@ namespace n3ds
 			STEPS,				// Run Sonic's steps
 			RINGS,				// Bring rings to the end of acts
 			ACTS,				// Finish acts
-			ACTS_NO_HIT,		// Finish acts without getting hit
+			ACTS_NO_HIT,		// Finish acts without losing rings to a hit
 			_NUM
 		};
 
@@ -43,7 +43,7 @@ namespace n3ds
 			GoalType mType = GoalType::BADNIKS;
 			uint32_t mTarget = 0;		// For both together
 			uint32_t mMine = 0;
-			uint32_t mPartners = 0;		// As of the last time they met
+			uint32_t mPartners = 0;		// As far as it came over from them
 			bool mDone = false;
 		};
 
@@ -76,6 +76,12 @@ namespace n3ds
 			BROKEN				// Not a valid message
 		};
 		MeetingResult onMessage(uint64_t myId, uint64_t partnerId, const std::vector<uint8_t>& message, std::string& outName, int& outGoalsReached);
+
+		// The progress also comes along with the notes friends nearby send all the time (see "N3DSFriends.h"), without a meeting
+		uint8_t getDay();													// Of today's team, 0 without one
+		uint16_t getProgress(int goal);
+		bool onProgress(uint64_t partnerId, uint8_t day, const uint16_t* progress);		// True if a goal was reached with it
+		bool takeNews(std::string& outName, std::string& outText);			// A goal reached while playing, to be shown once
 
 		// The game tells the same as for the other daily challenges; true if a goal was reached just now
 		bool onFrame(const challenges::Frame& frame);

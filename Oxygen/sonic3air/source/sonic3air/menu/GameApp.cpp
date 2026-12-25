@@ -36,7 +36,7 @@
 #include "oxygen/simulation/Simulation.h"
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSBenchmark.h"
-#include "oxygen/platform/3ds/N3DSFeatures.h"
+	#include "oxygen/platform/3ds/N3DSFeatures.h"
 	#include "oxygen/platform/3ds/N3DSBottomScreen.h"
 	#include "oxygen/platform/3ds/N3DSWhatsNew.h"
 	#include "oxygen/platform/3ds/N3DSFileWriter.h"
@@ -48,6 +48,7 @@
 	#include "oxygen/platform/3ds/N3DSFriends.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
 	#include "oxygen/platform/3ds/N3DSProfile.h"
+	#include "oxygen/platform/3ds/N3DSMemory.h"
 	#include "oxygen/platform/3ds/N3DSTeam.h"
 	#include "sonic3air/client/GameClient.h"
 	#include "sonic3air/ConfigurationImpl.h"
@@ -780,6 +781,21 @@ void GameApp::updateFriends()
 		note.mName = "A player";
 	note.mMedalLevel = (uint16)n3ds::challenges::getLevel(n3ds::challenges::get().mXp);
 	note.mTeamPartner = n3ds::team::get().mPartnerId;
+	if (note.mTeamPartner != 0)
+	{
+		// Both parts of the Team Challenge find each other by themselves while the partner is nearby
+		note.mTeamDay = n3ds::team::getDay();
+		for (int k = 0; k < n3ds::team::NUM_GOALS; ++k)
+			note.mTeamProgress[k] = n3ds::team::getProgress(k);
+		for (const n3ds::friends::Friend& other : n3ds::friends::getFriends())
+		{
+			if (other.mNote.mId == note.mTeamPartner && other.mNote.mTeamPartner == note.mId)
+				n3ds::team::onProgress(other.mNote.mId, other.mNote.mTeamDay, other.mNote.mTeamProgress);
+		}
+		std::string name, text;
+		if (n3ds::team::takeNews(name, text))
+			n3ds::gear::showNotice(name, text);
+	}
 	note.mHasMods = !ModManager::instance().getActiveMods().empty();
 	{
 		// For their Ring Bank. Not each ring on its own, a new note takes some work
@@ -839,6 +855,21 @@ void GameApp::updateFriends()
 void GameApp::updateBottomScreen(float timeElapsed)
 {
 	// 3DS bottom screen: controls overview with touch buttons for a save state per save file
+	{
+		// If memory gets short, everything that's only kept to be quicker the next time goes
+		static int shortFrames = 0;
+		AudioPlayer& audioPlayer = AudioOut::instance().getAudioPlayer();
+		if (n3ds::memory::update())
+		{
+			RMX_LOG_INFO("Memory: decoded sounds take " << (audioPlayer.getMemoryUsage() / 1024) << " KB, letting go of them");
+			audioPlayer.setMemoryLimit(0);
+			shortFrames = 600;
+		}
+		else if (shortFrames > 0 && --shortFrames == 0)
+		{
+			audioPlayer.setMemoryLimit(6 * 1024 * 1024);
+		}
+	}
 	n3ds::filewriter::update();		// Files written in the background (save states, 3DS menu choices): report finished ones
 	n3ds::screenshot::update();		// L + R
 	updateFriends();

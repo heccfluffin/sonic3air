@@ -141,7 +141,8 @@ namespace n3ds
 			Away gAway;
 			Vec2i gSafePlace;
 			const int BANISH_FRAMES = 120 * 60;
-			enum Banishment { HALLWAY = 0, CELL, COMPANY, NUM_BANISHMENTS };
+			enum Banishment { HALLWAY = 0, CELL, COMPANY, ROBOTNIKLAND, NUM_BANISHMENTS };
+			const int CARNIVAL_NIGHT = 3;			// Of the Act Machine's themes
 			float gCloudX = 0.0f;
 			float gCloudY = 0.0f;
 			int gSoundWait = 0;
@@ -150,7 +151,7 @@ namespace n3ds
 			const int RAIN_FRAMES = 60;			// The cloud leaves in the last second
 			const int GOLD_FRAMES = 200;		// And no new rings in the last seconds
 
-			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, NOTE, GLASSES, HOLE_1, HOLE_2, HOLE_3, HOLE_4, EXIT, GIANT_1, GIANT_LAST = GIANT_1 + 11, _NUM_PICTURES };
+			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, NOTE, GLASSES, HOLE_1, HOLE_2, HOLE_3, HOLE_4, EXIT, GIANT_1, GIANT_LAST = GIANT_1 + 11, SIGN_1, SIGN_2, BULB_1, BULB_2, _NUM_PICTURES };
 			uint64 gKeys[_NUM_PICTURES] = {};
 
 			// Where the pie goes: around the middle, so there's always something to see
@@ -352,6 +353,90 @@ namespace n3ds
 							bitmap.setPixel(x, y, rim ? 0xffd848c0 : COLORS[level]);
 						}
 					}
+				}
+				else if (picture == BULB_1 || picture == BULB_2)
+				{
+					static const char* const SHAPE[5] = { ".KKK.", "KWCCK", "KCCCK", "KCCDK", ".KKK." };
+					bitmap.create(5, 5, 0);
+					for (int y = 0; y < 5; ++y)
+					{
+						for (int x = 0; x < 5; ++x)
+						{
+							const char pixel = SHAPE[y][x];
+							const bool red = (picture == BULB_2);
+							if (pixel != '.')
+								bitmap.setPixel(x, y, (pixel == 'K') ? 0xff201018 : (pixel == 'W') ? 0xffffffff : (pixel == 'C') ? (red ? 0xff4048f8 : 0xff40e8ff) : (red ? 0xff2020a8 : 0xff1898d8));
+						}
+					}
+				}
+				else if (picture == SIGN_1 || picture == SIGN_2)
+				{
+					// The gate of the best place on earth (says one person)
+					static const char* const LETTERS[8][7] =
+					{
+						{ "####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#" },		// R
+						{ ".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###." },		// O
+						{ "####.", "#...#", "#...#", "####.", "#...#", "#...#", "####." },		// B
+						{ "#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.." },		// T
+						{ "#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#" },		// N
+						{ "#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####" },		// I
+						{ "#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#" },		// K
+						{ "#....", "#....", "#....", "#....", "#....", "#....", "#####" }		// L
+					};
+					static const char* const LETTER_A[7] = { ".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#" };
+					static const char* const LETTER_D[7] = { "####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####." };
+					static const int WORD[12] = { 0, 1, 2, 1, 3, 4, 5, 6, 7, 8, 4, 9 };		// ROBOTNIKLAND
+					const int WIDTH = 164;
+					const int HEIGHT = 124;
+					const int BOARD = 30;
+					bitmap.create(WIDTH, HEIGHT, 0);
+					for (int y = 0; y < HEIGHT; ++y)
+					{
+						for (int x = 0; x < WIDTH; ++x)
+						{
+							if (y < BOARD)
+							{
+								const bool edge = (y < 1 || y >= BOARD - 1 || x < 1 || x >= WIDTH - 1);
+								const bool rim = (y < 6 || y >= BOARD - 6 || x < 6 || x >= WIDTH - 6);
+								bitmap.setPixel(x, y, edge ? 0xff180810 : rim ? 0xff20a0f0 : 0xff2818b0);
+							}
+							else if ((x >= 8 && x < 18) || (x >= WIDTH - 18 && x < WIDTH - 8))
+							{
+								// Striped posts
+								const int inside = (x < 20) ? (x - 8) : (x - (WIDTH - 18));
+								const bool edge = (inside == 0 || inside == 9);
+								bitmap.setPixel(x, y, edge ? 0xff180810 : (((inside + y) / 7) & 1) ? 0xfff0f0f8 : 0xff2828d0);
+							}
+						}
+					}
+					for (int k = 0; k < 12; ++k)
+					{
+						for (int y = 0; y < 14; ++y)
+						{
+							for (int x = 0; x < 10; ++x)
+							{
+								const char* row = (WORD[k] == 8) ? LETTER_A[y / 2] : (WORD[k] == 9) ? LETTER_D[y / 2] : LETTERS[WORD[k]][y / 2];
+								if (row[x / 2] != '#')
+									continue;
+								const int left = 11 + k * 12;
+								bitmap.setPixel(left + x + 1, 8 + y + 1, 0xff180810);
+								bitmap.setPixel(left + x, 8 + y, (y < 6) ? 0xffa0ffff : 0xff20d0ff);
+							}
+						}
+					}
+					for (int k = 0; k < 40; ++k)
+					{
+						// Light bulbs around it take turns
+						const int x = (k < 32) ? (3 + (k / 2) * 10) : ((k & 1) ? (WIDTH - 5) : 3);
+						const int y = (k < 32) ? ((k & 1) ? (BOARD - 5) : 2) : (6 + ((k - 32) / 2) * 5);
+						const bool on = (((k / 2 + (k & 1)) & 1) == (picture - SIGN_1));
+						for (int i = 0; i < 9; ++i)
+						{
+							if (x + i % 3 < WIDTH && y + i / 3 < BOARD)
+								bitmap.setPixel(x + i % 3, y + i / 3, on ? 0xfff0ffff : 0xff2060a0);
+						}
+					}
+					outOrigin = Vec2i(WIDTH / 2, HEIGHT);
 				}
 				else if (picture == EXIT)
 				{
@@ -632,7 +717,7 @@ namespace n3ds
 			{
 				const uint32 dice = (uint32)(friends::getTime() / 7);
 				const int kind = (int)(dice % NUM_BANISHMENTS);
-				if (gAway.mState.empty() || !madezone::installPrison((kind == CELL) ? 1 : 0, dice / NUM_BANISHMENTS))
+				if (gAway.mState.empty() || !madezone::installPrison((kind == CELL) ? 1 : 0, dice / NUM_BANISHMENTS, (kind == ROBOTNIKLAND) ? CARNIVAL_NIGHT : -1))
 				{
 					madezone::remove();
 					return false;
@@ -732,12 +817,90 @@ namespace n3ds
 					else
 						gAway.mGate += clamp(goal - gAway.mGate, -14.0f, 24.0f) * ((goal > gAway.mGate) ? 0.22f : 0.012f);
 				}
-				else if (gAway.mKind == COMPANY)
+				else if (gAway.mKind == COMPANY || gAway.mKind == ROBOTNIKLAND)
 				{
 					gVisitor.update((gAway.mFrames > 120) ? 0.9f : 0.0f);
+					if (gAway.mKind == ROBOTNIKLAND && gAway.mFrames == 0)
+					{
+						emu().writeMemory8(0xffffff91, 0x07);		// level.default_music: Carnival Night, what else
+						runForCharacter("chooseFittingMusic");
+					}
 				}
 				if (++gAway.mFrames >= BANISH_FRAMES)
 					gAway.mComeBack = true;
+			}
+
+			// Attractions along the way. It's always the same few, as the way starts over after a while
+			void drawRobotnikland()
+			{
+				const int cameraX = emu().readMemory16(0xffffee80);
+				const int cameraY = (int16)emu().readMemory16(0xffffee84);
+				const int width = VideoOut::instance().getScreenWidth();
+				const int time = gAway.mFrames;
+				SpriteManager& sprites = RenderParts::instance().getSpriteManager();
+				const auto getX = [&](int place)		// Of the one that's closest to the screen's middle
+				{
+					const int middle = cameraX + width / 2;
+					return middle + (((place - middle) % 2048) + 2048 + 1024) % 2048 - 1024;
+				};
+				const auto isVisible = [&](int x, int size)  { return x > cameraX - size && x < cameraX + width + size; };
+
+				const int gate = getX(560);
+				if (isVisible(gate, 90))
+					sprites.drawCustomSprite(gKeys[((time / 16) & 1) ? SIGN_2 : SIGN_1], Vec2i(gate - cameraX, madezone::getGround(gate) - cameraY), 0, 0, 0x1000, Color::WHITE);
+
+				// The big wheel, with him in every seat
+				const int wheel = getX(1040);
+				if (isVisible(wheel, 130))
+				{
+					const float turn = (float)time * 0.010f;
+					const int x = wheel - cameraX;
+					const int y = madezone::getGround(wheel) - 70 - cameraY;
+					for (int k = 0; k < 24; ++k)
+					{
+						const float angle = turn + (float)k * 0.2618f;
+						const uint64 key = gKeys[(((k + time / 10) & 1) != 0) ? BULB_1 : BULB_2];
+						sprites.drawCustomSprite(key, Vec2i(x + roundToInt(std::cos(angle) * 50.0f), y + roundToInt(std::sin(angle) * 50.0f)), 0, 0, 0x1000, Color::WHITE);
+						if (k % 4 == 0)
+						{
+							for (int step = 0; step < 4; ++step)
+								sprites.drawCustomSprite(key, Vec2i(x + roundToInt(std::cos(angle) * (float)(7 + step * 11)), y + roundToInt(std::sin(angle) * (float)(7 + step * 11))), 0, 0, 0x1000, Color(0.8f, 0.8f, 0.9f));
+						}
+					}
+					for (int k = 0; k < 6; ++k)
+					{
+						const float angle = turn + (float)k * 1.0472f;
+						const int seatX = x + roundToInt(std::cos(angle) * 50.0f);
+						const int seatY = y + roundToInt(std::sin(angle) * 50.0f) + 12;
+						const int laugh = (time + k * 45) % 270;
+						if (laugh < robotnikraid::Visitor::LAUGH_FRAMES)
+							robotnikraid::Visitor::drawLaughing(laugh, seatX, seatY, (k & 1) != 0, 1.0f, 0.46f);
+						else
+							robotnikraid::drawRobotnik(0, seatX, seatY, (k & 1) != 0, 1.0f, Vec2f(0.46f, 0.46f));
+					}
+				}
+
+				// Solid gold, twice as large as life
+				const int statue = getX(1520);
+				if (isVisible(statue, 90))
+				{
+					const int y = madezone::getGround(statue) - 40 - cameraY;
+					robotnikraid::drawRobotnik(0, statue - cameraX, y, false, 1.0f, Vec2f(2.0f, 2.0f), Color(1.0f, 0.80f, 0.15f));
+					for (int k = 0; k < 9; ++k)
+						sprites.drawCustomSprite(gKeys[(((k + time / 10) & 1) != 0) ? BULB_1 : BULB_2], Vec2i(statue - cameraX - 56 + k * 14, madezone::getGround(statue) - 3 - cameraY), 0, 0, 0x9e12, Color::WHITE);
+				}
+
+				// And a parade that never ends
+				const int parade = getX(2000);
+				if (isVisible(parade, 200))
+				{
+					for (int k = 0; k < 5; ++k)
+					{
+						const int x = parade - 128 + k * 64;
+						const int y = madezone::getGround(x) - 34 - std::abs(roundToInt(std::sin((float)time * 0.07f + (float)k * 0.8f) * 26.0f));
+						robotnikraid::drawRobotnik((time / 12 + k) & 1, x - cameraX, y - cameraY, ((time / 90) & 1) != 0, 1.0f, Vec2f(0.8f, 0.8f), (k == 2) ? Color::WHITE : (k & 1) ? Color(0.75f, 1.0f, 0.75f) : Color(0.75f, 0.85f, 1.0f));
+					}
+				}
 			}
 
 			// ----- The hunt -----
@@ -1039,6 +1202,10 @@ namespace n3ds
 				{
 					gAway.mComeBack = true;
 				}
+				else if (gameMode == 0x0c && where != gAway.mZoneAct && (int8)emu().readMemory8(0xfffff711) > 0)
+				{
+					gAway = Away();			// It went on somewhere else
+				}
 				return;
 			}
 			if (gWaiting.empty() && gCurrent < 0 && !gMoved.mActive)
@@ -1178,7 +1345,9 @@ namespace n3ds
 			{
 				if ((emu().readMemory8(0xfffff600) & 0x7f) != 0x0c || (int8)emu().readMemory8(0xfffff711) <= 0)
 					return;
-				if (gAway.mKind == COMPANY)
+				if (gAway.mKind == ROBOTNIKLAND)
+					drawRobotnikland();
+				if (gAway.mKind == COMPANY || gAway.mKind == ROBOTNIKLAND)
 					gVisitor.draw();
 				if (gAway.mGate != 0.0f)
 				{
@@ -1211,9 +1380,11 @@ namespace n3ds
 				{
 					const bool facingLeft = (flags & 0x01) != 0;
 					const uint8 character = emu().readMemory8(0xffffb038);
+					const bool isMoving = (flags & 0x02) != 0 || emu().readMemory16(0xffffb01c) != 0;
+					const int forward = isMoving ? 5 : -2;			// Leaning into it, or turned a bit
 					const int fall = (gFrames < 45) ? -((45 - gFrames) * 3) : (left < 40) ? ((40 - left) * (40 - left) / 8) : 0;
-					const Vec2i position((int)emu().readMemory16(0xffffb010) + (facingLeft ? -5 : 5) - (int)emu().readMemory16(0xffffee80), (int)emu().readMemory16(0xffffb014) - ((character == 1) ? 2 : 6) + fall - (int)emu().readMemory16(0xffffee84));
-					RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[GLASSES], position, 0, facingLeft ? 0x41 : 0x40, 0x9e10, Color::WHITE);
+					const Vec2i position((int)emu().readMemory16(0xffffb010) + (facingLeft ? -forward : forward) - (int)emu().readMemory16(0xffffee80), (int)emu().readMemory16(0xffffb014) - ((character == 1) ? 2 : 6) - (isMoving ? 2 : 0) + fall - (int)emu().readMemory16(0xffffee84));
+					RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[GLASSES], position, 0, facingLeft ? 0x41 : 0x40, 0xaf00, Color::WHITE);
 				}
 			}
 			else if (gCurrent == friends::PRANK_RAIN)
@@ -1235,13 +1406,14 @@ namespace n3ds
 			{
 				// How much longer, for everyone who wants to know. (That's one person)
 				const int left = std::max(BANISH_FRAMES - gAway.mFrames, 0) / 60 + 1;
-				static const char* const TEXTS[NUM_BANISHMENTS] = { "The exit is just ahead. Keep running!", "Sit in there and think about it. Boing.", "At least you have company." };
+				static const char* const TEXTS[NUM_BANISHMENTS] = { "The exit is just ahead. Keep running!", "Sit in there and think about it. Boing.", "At least you have company.", "" };
+				static const char* const PARK_TEXTS[6] = { "Welcome to ROBOTNIKLAND! Fun for all of me!", "Guests today: 1. A new record!", "The souvenir shop sells mustaches. 9,999 rings.", "All rides are closed. For you.", "Please don't feed the Robotniks.", "Opening hours: until I say so." };
 				const float in = saturate((float)gAway.mFrames / 20.0f);
 				const int y = height - roundToInt(in * 30.0f);
 				drawer.drawRect(Recti(0, y, width, 30), Color(0.05f, 0.0f, 0.10f, 0.78f));
 				drawer.drawRect(Recti(0, y, width, 1), Color(0.85f, 0.3f, 0.9f));
 				drawer.printText(global::mOxyfontRegular, Recti(10, y + 4, 0, 10), "BANISHED BY " + gFrom, 1, Color(1.0f, 0.75f, 1.0f));
-				drawer.printText(global::mOxyfontTiny, Recti(10, y + 18, 0, 10), (gAway.mNoExitTicks > 0) ? "There's no way out! (The HOME button still works, of course)" : TEXTS[gAway.mKind], 1, (gAway.mNoExitTicks > 0) ? Color(1.0f, 0.5f, 0.4f) : Color::WHITE);
+				drawer.printText(global::mOxyfontTiny, Recti(10, y + 18, 0, 10), (gAway.mNoExitTicks > 0) ? "There's no way out! (The HOME button still works, of course)" : (gAway.mKind == ROBOTNIKLAND) ? PARK_TEXTS[(gAway.mFrames / 360) % 6] : TEXTS[gAway.mKind], 1, (gAway.mNoExitTicks > 0) ? Color(1.0f, 0.5f, 0.4f) : Color::WHITE);
 				drawer.printText(global::mSonicFontC, Recti(width - 10, y + 6, 0, 18), String(0, "%d:%02d", left / 60, left % 60).toStdString(), 3, Color(1.0f, 0.9f, 0.4f));
 				return;
 			}

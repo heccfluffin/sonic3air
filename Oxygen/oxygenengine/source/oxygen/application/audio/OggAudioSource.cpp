@@ -51,6 +51,17 @@ bool OggAudioSource::load(const std::wstring& filename)
 		RMX_ERROR("Failed to load audio file '" << *WString(filename).toString() << "': File not found", );
 		return false;
 	}
+
+#if defined(PLATFORM_3DS)
+	// A song takes about 10 MB for each minute if all of it is kept decoded, which is more than the 3DS has to give. So from about
+	// 30 seconds on, only the part being played is in memory
+	if (!isDynamic() && mInputStream->getSize() > 512 * 1024)
+	{
+		mCachingType = CachingType::STREAMING_DYNAMIC;
+		mLoopStart = mIsLooping ? std::max(mLoopStart, 0) : -1;
+		mAudioBuffer.setPersistent(false);
+	}
+#endif
 	return true;
 }
 
@@ -142,6 +153,14 @@ bool OggAudioSource::checkForUnload(float timestamp)
 		#endif
 		}
 	}
+
+#if defined(PLATFORM_3DS)
+	if (mUnloadSoon)
+	{
+		mUnloadSoon = false;
+		mayUnload = (timestamp - mLastUsedTimestamp > 1.0f);
+	}
+#endif
 
 	if (mayUnload)
 	{

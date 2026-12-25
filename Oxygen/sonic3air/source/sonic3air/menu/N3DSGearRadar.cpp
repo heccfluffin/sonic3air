@@ -48,6 +48,7 @@ namespace n3ds
 				int16 mX;
 				int16 mY;
 				Layer mLayer;
+				bool mFlipped = false;
 			};
 			struct Look
 			{
@@ -71,7 +72,7 @@ namespace n3ds
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36ad8a, 0xab20, 0 }, 0x0a8d9c, 0x360e72, 0xa559, { 0, 2 }, { } },		// Pointdexter
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36a968, 0xa000, 0 }, 0x0a8d9c, 0x361212, 0x2500, { 0, 1 }, { { { 3, 3 }, 4, 0, Layer::BEHIND } } },		// Turbo Spiker
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36a552, 0xa720, 0 }, 0x0a8d9c, 0x361364, 0xa539, { 0, 1 }, { } },		// Jawz
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36e0c4, 0xa600, 0 }, 0x0a8f5c, 0x361cb8, 0x2530, { 0, 1 }, { } },		// Spiker
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36e0c4, 0xa600, 0 }, 0x0a8f5c, 0x361cb8, 0x2530, { 0, 1 }, { { { 3, 3 }, -16, 12, Layer::BEHIND, true }, { { 3, 3 }, 16, 12, Layer::BEHIND } } },		// Spiker, with what it shoots from on both sides
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x361c40, 0, 0x36d6a4 }, 0x0a8f5c, 0x361c68, 0xa000, { 0, 4 }, { } },		// Bubbles
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36b02c, 0xa9e0, 0 }, 0x0a8f5c, 0x361d26, 0x254f, { 0, 1 }, { } },		// Mantis
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x361a78, 0, 0x36ef18 }, 0x0a8fbc, 0x361abc, 0xa000, { 0, 6 }, { } },		// Clamer
@@ -112,11 +113,11 @@ namespace n3ds
 					sprite.mLoads[0].mTarget = look.mFrames[frame];
 				sprite.mPaletteLine1 = look.mPalette;
 				size_t count = 0;
-				const auto add = [&](uint8 mappingFrame, int16 x, int16 y, uint16 priority)
+				const auto add = [&](uint8 mappingFrame, int16 x, int16 y, uint16 priority, bool flipped = false)
 				{
 					romsprites::SpritePart& part = sprite.mParts[count++];
 					part.mMapping = look.mMapping;
-					part.mAttributes = look.mAttributes;
+					part.mAttributes = look.mAttributes ^ (flipped ? 0x0800 : 0);		// Only right for frames that are in the middle
 					part.mFrame = mappingFrame;
 					part.mX = x;
 					part.mY = y;
@@ -126,7 +127,7 @@ namespace n3ds
 				for (const Part& part : look.mParts)
 				{
 					if (part.mLayer != Layer::NONE)
-						add(part.mFrames[frame], part.mX, part.mY, (part.mLayer == Layer::BEHIND) ? 0x280 : 0x180);
+						add(part.mFrames[frame], part.mX, part.mY, (part.mLayer == Layer::BEHIND) ? 0x280 : 0x180, part.mFlipped);
 				}
 				return romsprites::draw(sprite, false, outBitmap, &outOrigin);
 			}

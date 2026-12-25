@@ -135,6 +135,14 @@ bool EmulationAudioSource::checkForUnload(float timestamp)
 		}
 	}
 
+#if defined(PLATFORM_3DS)
+	if (mUnloadSoon)
+	{
+		mUnloadSoon = false;
+		mayUnload = (timestamp - mLastUsedTimestamp > 1.0f);
+	}
+#endif
+
 	if (mayUnload)
 	{
 		if (isJobRegistered())

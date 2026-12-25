@@ -268,6 +268,11 @@ void AudioPlayer::updatePlayback(float timeElapsed)
 		}
 	}
 
+#if defined(PLATFORM_3DS)
+	if ((++mMemoryCheck % 30) == 0)
+		mAudioSourceManager.limitMemoryUsage(mMemoryLimit, currentTime);
+#endif
+
 	// Update streaming & unloading
 	mAudioSourceManager.updateStreaming(currentTime);
 

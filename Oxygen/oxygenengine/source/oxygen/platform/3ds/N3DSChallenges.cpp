@@ -899,7 +899,7 @@ namespace n3ds
 				case Type::SONIC_STEPS:			snprintf(text, sizeof(text), "Run %u steps", (unsigned)challenge.mTarget);  break;
 				case Type::RINGS_AT_ONCE:		snprintf(text, sizeof(text), "Hold %u rings at once", (unsigned)challenge.mTarget);  break;
 				case Type::FINISH_WITH_RINGS:	snprintf(text, sizeof(text), "Finish %s with %u rings", zone, (unsigned)challenge.mTarget);  break;
-				case Type::NO_HIT_ACT:			snprintf(text, sizeof(text), "Clear %s without a hit", zone);  break;
+				case Type::NO_HIT_ACT:			snprintf(text, sizeof(text), "Clear %s, keep your rings", zone);  break;
 				case Type::BADNIKS:				snprintf(text, sizeof(text), "Destroy %u badniks", (unsigned)challenge.mTarget);  break;
 				case Type::EXTRA_LIFE:			snprintf(text, sizeof(text), "Earn an extra life in %s", zone);  break;
 				case Type::BONUS_STAGE:			snprintf(text, sizeof(text), "Find a bonus stage");  break;
@@ -938,7 +938,7 @@ namespace n3ds
 					if (!oneAct)
 						snprintf(act, sizeof(act), " %d", challenge.mAct + 1);
 					snprintf(text, sizeof(text), "%s%s in under %u:%02u%s", zone, act, (unsigned)(challenge.mTarget / 60), (unsigned)(challenge.mTarget % 60),
-							 (challenge.mType == Type::FAST_NO_HIT) ? " without a hit" : "");
+							 (challenge.mType == Type::FAST_NO_HIT) ? ", keep your rings" : "");
 					break;
 				}
 				default:
@@ -1045,7 +1045,7 @@ namespace n3ds
 				case Type::RINGS_AT_ONCE:		return "That many rings? You'll drop them all at the first spike!";
 				case Type::ACT_UNDER_TIME:		return "Even my Egg Mobile is faster than you!";
 				case Type::FINISH_WITH_RINGS:	return "Keep your rings all the way to the end? Never!";
-				case Type::NO_HIT_ACT:			return "Not a single scratch? Hohoho! I'd like to see you try!";
+				case Type::NO_HIT_ACT:			return "Never drop your rings? Hohoho! I'd like to see you try!";
 				case Type::BADNIKS:				return "My badniks will flatten you long before that! Hohoho!";
 				case Type::EXTRA_LIFE:			return "An extra life? You'll need a lot more than one against me!";
 				case Type::BONUS_STAGE:			return "My bonus stages are rigged, you know. Not that you'll find one!";
@@ -1061,8 +1061,8 @@ namespace n3ds
 				case Type::BALLOONS:			return "Those balloons are for MY carnival! Don't you dare pop them!";
 				case Type::NO_GHOSTS:			return "The ghosts of Sandopolis love the dark. Sweet dreams! Hohoho!";
 				case Type::LIGHT_SWITCHES:		return "Lights out in Sandopolis! My ghosts can't wait to meet you. Hohoho!";
-				case Type::FAST_NO_HIT:			return (index == 4) ? "My very own special! Fast AND flawless. Nobody can do that! Nobody!"
-																	: "Fast AND without a scratch? You'll trip over your own shoes!";
+				case Type::FAST_NO_HIT:			return (index == 4) ? "My very own special! Fast AND with all your rings. Nobody can do that!"
+																	: "Fast, and never dropping a ring? You'll trip over your own shoes!";
 				default:						return "";
 			}
 		}

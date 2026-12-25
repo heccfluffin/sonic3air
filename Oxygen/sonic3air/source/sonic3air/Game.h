@@ -165,7 +165,8 @@ private:
 	void updateLevelTracking();
 	bool isChallengeModeActive() const;		// Normal game or Act Select
 	uint16 mChallengeZoneAct = 0xffff;		// The act being tracked
-	bool mChallengeHit = false;				// The character got hurt (or died) in it
+	uint16 mRingsBeforeHit = 0;
+	bool mChallengeHit = false;				// The character lost rings to a hit (or died) in it
 	bool mChallengeLowOnAir = false;		// The drowning countdown started in it
 	uint16 mLastRings = 0;					// To count all rings ever collected
 	uint16 mLastBonusCounter = 0;			// The game's chain counter for destroyed enemies, to count badniks

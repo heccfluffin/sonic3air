@@ -85,6 +85,30 @@ AudioSourceBase* AudioSourceManager::getAudioSourceForPlayback(SourceRegistratio
 	return audioSource;
 }
 
+#if defined(PLATFORM_3DS)
+void AudioSourceManager::limitMemoryUsage(size_t maximum, float currentTime)
+{
+	// The ones that weren't used for the longest time go first; they get decoded again when they're needed
+	size_t usage = getMemoryUsage();
+	if (usage <= maximum)
+		return;
+	std::vector<AudioSourceBase*> candidates;
+	for (AudioSourceBase* audioSource : mAudioSources)
+	{
+		if (audioSource->getMemoryUsage() > 0 && currentTime - audioSource->getLastUsedTimestamp() > 3.0f)
+			candidates.push_back(audioSource);
+	}
+	std::sort(candidates.begin(), candidates.end(), [](const AudioSourceBase* a, const AudioSourceBase* b) { return a->getLastUsedTimestamp() < b->getLastUsedTimestamp(); });
+	for (AudioSourceBase* audioSource : candidates)
+	{
+		if (usage <= maximum)
+			break;
+		usage -= std::min(usage, audioSource->getMemoryUsage());
+		audioSource->setUnloadSoon();
+	}
+}
+#endif
+
 void AudioSourceManager::updateStreaming(float currentTime)
 {
 	for (AudioSourceBase* audioSource : mAudioSources)

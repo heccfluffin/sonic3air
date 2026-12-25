@@ -833,7 +833,7 @@ namespace
 		const Data& data = get(15);
 		check(data.mDate == 20261123 && data.mXp == 40 && data.mChallenges[0].mType == Type::RINGS_IN_ZONE, "today's challenges are read back");
 		check(describe(data.mChallenges[0]) == "Collect 50 rings in Hydrocity" && describe(data.mChallenges[1]) == "Angel Island 1 in under 2:30" &&
-			  describe(data.mChallenges[2]) == "Clear Hydrocity without a hit", "... and described (" + describe(data.mChallenges[1]) + ")");
+			  describe(data.mChallenges[2]) == "Clear Hydrocity, keep your rings", "... and described (" + describe(data.mChallenges[1]) + ")");
 
 		Frame frame;
 		frame.mZone = 0;
@@ -1404,7 +1404,7 @@ namespace
 		act.mWasHit = true;
 		check(!team::onActCompleted(act) && data.mGoals[2].mMine == 0, "an act with a hit doesn't count for the acts without one");
 		act.mWasHit = false;
-		check(!team::onActCompleted(act) && !team::onActCompleted(act) && team::onActCompleted(act) && data.mGoals[2].mDone, "three acts without a hit and Tails' one: the goal is reached while playing");
+		check(!team::onActCompleted(act) && !team::onActCompleted(act) && team::onActCompleted(act) && data.mGoals[2].mDone, "three acts with all rings and Tails' one: the goal is reached while playing");
 		frame.mBadniksDestroyed = 0;
 		frame.mGroundSubpixels = journal::GAME_STEP_PIXELS * 256 * 1399;
 		check(!team::onFrame(frame) && data.mGoals[1].mMine == 1499, "1,499 steps here, 5,000 there: a quarter isn't reached");
@@ -1533,6 +1533,28 @@ namespace
 		check(a.takeDelivery(delivery) && delivery.mArrived && a.takeDelivery(delivery) && delivery.mArrived && delivery.mMessage.mKind == Kind::PRANK && !a.isBusy(), "and the sender hears about both");
 		a.update(now + Mailbox::PRANK_PAUSE);
 		check(a.getWait(Kind::PRANK, B, now + Mailbox::PRANK_PAUSE) == 0 && a.getWait(Kind::GIFT, B, now + Mailbox::PRANK_PAUSE) > 0, "the next prank can go out before the next gift");
+		now += 1000000;
+		check(a.send(Kind::PRANK, PRANK_BANISH, B, 620, now) && a.getWait(Kind::PRANK, B, now, PRANK_BANISH) == Mailbox::BANISH_PAUSE && a.getWait(Kind::PRANK, B, now, PRANK_PIE) == Mailbox::BIG_PRANK_PAUSE && a.getWait(Kind::PRANK, C, now, PRANK_BANISH) == 0, "after a banishment: 10 minutes until the next one, 3 for anything else");
+		a.update(now + Mailbox::BIG_PRANK_PAUSE);
+		check(a.send(Kind::PRANK, PRANK_PIE, B, 621, now + Mailbox::BIG_PRANK_PAUSE) && a.getWait(Kind::PRANK, B, now + Mailbox::BIG_PRANK_PAUSE, PRANK_BANISH) == Mailbox::BANISH_PAUSE - Mailbox::BIG_PRANK_PAUSE, "a pie in between doesn't change that");
+		b.onNote(B, noteOf(a, A, "Amy"), now + Mailbox::BIG_PRANK_PAUSE);
+		while (b.takeReceived(received)) {}
+		a.onNote(A, noteOf(b, B, "Ben"), now + Mailbox::BIG_PRANK_PAUSE);
+		while (a.takeDelivery(delivery)) {}
+		{
+			// Someone nearby: never longer than the pause between two of the short looks
+			Rhythm rhythm;
+			uint64_t longest = 0, silent = 0, onAir = 0;
+			for (uint64_t clock = 0; clock < 1200000; clock += 100)
+			{
+				silent = rhythm.isOnAir(clock, true) ? 0 : (silent + 100);
+				longest = std::max(longest, silent);
+				onAir += rhythm.isOnAir(clock, true) ? 1 : 0;
+				if (rhythm.isOnAir(clock) && !rhythm.isOnAir(clock, true))
+					longest = 1000000;
+			}
+			check(longest <= Rhythm::QUICK_PERIOD - Rhythm::QUICK_ON_AIR && onAir < 12000 / 2, "with someone nearby it takes seconds, not minutes: " + std::to_string(longest / 1000) + " s at most without listening, on the air " + std::to_string(onAir * 100 / 12000) + "% of the time");
+		}
 
 		// Raids
 		now += 1000000;
@@ -2632,7 +2654,17 @@ namespace
 		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_team.txt") << "date=20261224\npartner=00000000000007d0\nmeeting=930\nteams_won=3\nname=Big Tails\ngoal=0 45 30 0\ngoal=4 8 2 1\ngoal=3 9 99999999 0\n";
 		const team::Data& data = team::get();
 		check(data.mPartnerId == 2000 && data.mPartnerName == "Big Tails" && data.mTeamsWon == 3 && data.mLastMeeting == 930, "today's team is read back, also a name with a space");
-		check(data.mGoals[0].mTarget == 150 && data.mGoals[0].mMine == 45 && data.mGoals[0].mPartners == 30 && data.mGoals[1].mDone && data.mGoals[1].mType == team::GoalType::ACTS, "... with its goals");
+		check(data.mGoals[0].mTarget == 100 && data.mGoals[0].mMine == 45 && data.mGoals[0].mPartners == 30 && data.mGoals[1].mDone && data.mGoals[1].mType == team::GoalType::ACTS, "... with its goals");
+		{
+			// Their progress comes along with their notes
+			const uint16_t theirs[3] = { 80, 2, 20 };
+			const uint16_t older[3] = { 10, 0, 0 };
+			std::string name, text;
+			check(!team::onProgress(2001, 24, theirs) && !team::onProgress(2000, 23, theirs) && !team::onProgress(2000, 0, theirs) && data.mGoals[0].mPartners == 30, "progress of somebody else or another day doesn't count");
+			check(!team::takeNews(name, text) && team::onProgress(2000, 24, theirs) && data.mGoals[0].mDone && data.mGoals[0].mPartners == 80 && team::getProgress(0) == 45 && team::getDay() == 24, "45 here and 80 from the partner nearby: 100 badniks, without a meeting");
+			check(team::takeNews(name, text) && name == "Big Tails" && text.find("100 badniks") != std::string::npos && !team::takeNews(name, text), "... and it gets told once: " + name + " " + text);
+			check(!team::onProgress(2000, 24, older) && data.mGoals[0].mPartners == 80, "an older note changes nothing");
+		}
 		team::onActCompleted(challenges::ActResult());
 		check(data.mGoals[1].mMine == 9 && data.mTeamsWon == 3, "a goal reached before isn't rewarded again");
 	}

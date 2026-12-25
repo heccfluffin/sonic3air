@@ -196,6 +196,12 @@ namespace n3ds
 			return romsprites::draw(sprite, false, outFrame.mBitmap, &outFrame.mOrigin);
 		}
 
+		bool drawMonitor(uint8 frame, SpriteFrame& outFrame)
+		{
+			const RomSprite sprite = { { { ArtLoad::Type::NEMESIS, 0x190f4a, 0x9880 } }, 0x0a8a3c, { { 0x01dba2, 0x04c4, frame, 0, 0, 0x100 } } };
+			return romsprites::draw(sprite, false, outFrame.mBitmap, &outFrame.mOrigin);
+		}
+
 		void drawSprite(Canvas& canvas, const Bitmap& bitmap, int left, int top, bool flip, int flash, int size, uint32 tint)
 		{
 			if (size == 2 && flash <= 0 && tint == 0)

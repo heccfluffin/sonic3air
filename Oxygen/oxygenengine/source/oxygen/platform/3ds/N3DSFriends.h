@@ -94,6 +94,8 @@ namespace n3ds
 			uint8_t mCharacters = 0;		// 0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles, 4 Knuckles & Tails
 			uint16_t mMedalLevel = 0;		// 0 for unknown
 			uint64_t mTeamPartner = 0;		// Today's, 0 for none
+			uint8_t mTeamDay = 0;			// Day of the month of that team, 0 if the progress isn't known (builds before b131)
+			uint16_t mTeamProgress[3] = { 0 };		// Their own part of the three goals
 			uint32_t mRhythm = 0;			// Where in the 2 minutes the sender is
 			bool mHasRhythm = false;
 			bool mTakesMessages = false;	// Builds before b119 don't
@@ -113,7 +115,8 @@ namespace n3ds
 			std::vector<uint32_t> mReceipts;	// The numbers of messages that arrived, up to MAX_RECEIPTS
 		};
 
-		static const size_t NOTE_SIZE = 172;		// A beacon has room for 200
+		static const size_t NOTE_SIZE = 178;		// A beacon has room for 200
+		static const size_t B130_NOTE_SIZE = 172;	// Without the progress of the team
 		static const size_t B121_NOTE_SIZE = 166;	// Without the heist of the day
 		static const size_t B120_NOTE_SIZE = 162;	// Without the Ring Bank
 		static const size_t B119_NOTE_SIZE = 148;	// Without races
@@ -129,10 +132,12 @@ namespace n3ds
 		public:
 			static const uint32_t PERIOD = 120 * 1000;
 			static const uint32_t ON_AIR = 20 * 1000;
+			static const uint32_t QUICK_PERIOD = 15 * 1000;		// As long as somebody is nearby: messages shouldn't take minutes
+			static const uint32_t QUICK_ON_AIR = 6 * 1000;
 
 		public:
 			uint32_t getPosition(uint64_t clock) const;
-			bool isOnAir(uint64_t clock) const;
+			bool isOnAir(uint64_t clock, bool someoneNearby = false) const;
 			void onNote(uint64_t myId, const Note& note, uint64_t clock);
 
 		private:
@@ -205,6 +210,7 @@ namespace n3ds
 			void addTo(Note& mine) const;
 			bool isBusy() const  { return !mOutbox.empty(); }
 			bool takeReceived(Received& outReceived);
+			size_t getNumReceived() const  { return mReceived.size(); }
 			bool takeDelivery(Delivery& outDelivery);
 
 		private:
