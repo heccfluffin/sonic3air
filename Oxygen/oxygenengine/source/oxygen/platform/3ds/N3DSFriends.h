@@ -268,8 +268,10 @@ namespace n3ds
 		// To a friend's ID, or 0 for everyone nearby (emotes only). False if it's too early for another one
 		bool sendEmote(uint8_t emote, uint64_t to);
 		bool sendGift(uint8_t gift, uint64_t to);
-		bool sendPrank(uint8_t prank, uint64_t to, uint8_t job = 0);		// The job, from 0 to 3, is for Robotnik's visit: see "getJob"
-		inline uint8_t getJob(const Message& message)  { return (uint8_t)(message.mNumber & 3); }		// In the number, so older builds don't mind
+		bool sendPrank(uint8_t prank, uint64_t to, uint8_t job = 0);		// The job, from 0 to 4, is for Robotnik's visit: see "getJob"
+		// It's in the number, so older builds don't mind. There were only four at first: for those, the fifth one looks like the third
+		static const uint32_t FIFTH_JOB = 0xaa;
+		inline uint8_t getJob(const Message& message)  { return ((message.mNumber & 0xff) == FIFTH_JOB) ? 4 : (uint8_t)(message.mNumber & 3); }
 		bool sendRaid(uint8_t squad, uint64_t to);
 		bool sendRaidResult(uint8_t result, uint64_t to);		// False if there's no room right now
 		uint64_t getGiftWait(uint64_t to);

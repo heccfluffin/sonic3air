@@ -618,14 +618,14 @@ namespace n3ds
 				RenderParts::instance().getSpriteManager().drawCustomSprite(key, Vec2i(x, y), 0, 0, 0x9e12, Color(tint.r, tint.g, tint.b, alpha), 0.0f, scale);
 		}
 
-		void Visitor::update(float targetAlpha)
+		void Visitor::update(float targetAlpha, const Vec2f* target)
 		{
 			prepareRobotnik();
 			const float characterX = (float)emu().readMemory16(0xffffb010);
 			const float characterY = (float)emu().readMemory16(0xffffb014);
 			const bool facingLeft = (emu().readMemory8(0xffffb02a) & 0x01) != 0;
-			const float targetX = characterX + (facingLeft ? 72.0f : -72.0f);
-			const float targetY = characterY - 34.0f;
+			const float targetX = (nullptr != target) ? target->x : (characterX + (facingLeft ? 72.0f : -72.0f));
+			const float targetY = (nullptr != target) ? target->y : (characterY - 34.0f);
 			if (++mAge == 1 || std::fabs(targetX - mX) > 420.0f || std::fabs(targetY - mY) > 320.0f)
 			{
 				// Out of the screen, on the side they're coming from

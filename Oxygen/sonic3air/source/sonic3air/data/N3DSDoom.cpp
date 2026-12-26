@@ -80,7 +80,7 @@ namespace n3ds
 			const int TAX_FRAMES = 9 * 60;
 			const int TAX_EVERY = 13;
 
-			const int ESCAPE_FRAMES = 60 * 60;		// The minute
+			const int ESCAPE_FRAMES = 55 * 60;
 			const int WALL_START = 6 * 60;			// The explosions start to follow; they reach the end when the time is up
 			const int LATE_RAY_X = 57 * 128;		// The Death Egg's last shots, on the last stretch
 
@@ -1084,7 +1084,7 @@ namespace n3ds
 					playSound(SFX_EXPLOSION);
 					shake(4.0f);
 				}
-				if (gEscapeTime > 180 && (gEscapeTime % (hurry ? 42 : 68)) == 0)
+				if (gEscapeTime > 180 && (gEscapeTime % (hurry ? 36 : 60)) == 0)
 					dropRockNearCharacter(false);
 				updateRocks();
 
@@ -1097,7 +1097,18 @@ namespace n3ds
 				if (gEscapeTime > WALL_START)
 				{
 					const float wallProgress = (float)(gEscapeTime - WALL_START) / (float)(ESCAPE_FRAMES - WALL_START);
-					gWallX = -300.0f + wallProgress * (float)(escapezone::getGateX() + 300);
+					const float slowest = -300.0f + wallProgress * (float)(escapezone::getGateX() + 300);
+
+					// It's never far behind, however fast they are, and gets closer and closer. But once it's near, it takes its time:
+					// a fall or a climb isn't the end
+					const float distance = 640.0f - 410.0f * saturate((float)gWorld.mX / (float)escapezone::getGateX());
+					const float behind = (float)gWorld.mX - std::max(gWallX, -300.0f);
+					const float speed = (behind > distance) ? std::min(1.7f + (behind - distance) * 0.05f, 9.0f) : 1.7f;
+					gWallX = std::max(std::max(gWallX, -300.0f) + speed, slowest);
+					const float near = saturate(1.0f - ((float)gWorld.mX - gWallX - 60.0f) / 260.0f);
+					shake(near * 2.4f);
+					if (near > 0.0f && (gEscapeTime % 50) == 0)
+						playSound(SFX_RUMBLE);
 					const int wallScreenX = roundToInt(gWallX) - gWorld.mCameraX;
 					if (wallScreenX > -40 && (gEscapeTime % 4) == 0)
 						robotnikraid::spawnExplosion(roundToInt(gWallX) - (int)random(30), gWorld.mCameraY + (int)random((uint32)gWorld.mHeight));

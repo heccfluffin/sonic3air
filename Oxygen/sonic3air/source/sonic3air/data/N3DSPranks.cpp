@@ -158,7 +158,7 @@ namespace n3ds
 			const int RAIN_FRAMES = 60;			// The cloud leaves in the last second
 			const int GOLD_FRAMES = 200;		// And no new rings in the last seconds
 
-			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, NOTE, GLASSES, HOLE_1, HOLE_2, HOLE_3, HOLE_4, EXIT, GIANT_1, GIANT_LAST = GIANT_1 + 11, SIGN_1, SIGN_2, BULB_1, BULB_2, CLOUD_ANGRY, VINE, SPRING, SPRING_OUT, WEIGHT, CAMERA, POSTER, BOMB, BOMB_LIT, BANG, CAGE_FRONT, SIGHT, _NUM_PICTURES };
+			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, NOTE, GLASSES, HOLE_1, HOLE_2, HOLE_3, HOLE_4, EXIT, GIANT_1, GIANT_LAST = GIANT_1 + 11, SIGN_1, SIGN_2, BULB_1, BULB_2, CLOUD_ANGRY, VINE, SPRING, SPRING_OUT, WEIGHT, CAMERA, POSTER, BOMB, BOMB_LIT, BANG, CAGE_FRONT, SIGHT, CLAW_OPEN, CLAW_OPEN_BACK, CLAW_SHUT, CLAW_SHUT_BACK, CHAIN, _NUM_PICTURES };
 			uint64 gKeys[_NUM_PICTURES] = {};
 
 			// The cloud's lightning
@@ -243,6 +243,23 @@ namespace n3ds
 			const int CAGE_FRAMES = 420;			// It opens on its own then
 			const int MAX_CAGES = 4;
 			bool gPressed = false;
+			struct Claw
+			{
+				enum class Phase { AWAY, HOVERING, LOCKED, DROPPING, MISSED, CARRYING, LOST };
+				Phase mPhase = Phase::AWAY;
+				int mTicks = 0;
+				float mLength = 0.0f;		// Of the chain
+				float mSpeed = 0.0f;
+				Vec2f mStart;				// Where the character was
+				Vec2f mPosition;			// Where they are, up there
+				int mTries = 0;
+				int mShakes = 0;
+				bool mBumped = false;
+			};
+			Claw gClaw;
+			const int MAX_GRABS = 4;
+			const int CLAW_SHAKES = 14;
+			const float HANGING_BELOW = 25.0f;		// The character's center below the claw's
 			struct Ray
 			{
 				enum class Phase { AWAY, AIMING, LOCKED, FIRING };
@@ -357,10 +374,10 @@ namespace n3ds
 
 			void makePicture(int picture, Bitmap& bitmap, Vec2i& outOrigin)
 			{
-				const auto drawFromRom = [&](uint32 art, uint16 target, uint32 mapping, uint16 attributes, uint8 frame, uint32 palette)
+				const auto drawFromRom = [&](uint32 art, uint16 target, uint32 mapping, uint16 attributes, uint8 frame, uint32 palette, romsprites::ArtLoad::Type type = romsprites::ArtLoad::Type::NEMESIS)
 				{
 					romsprites::RomSprite sprite;
-					sprite.mLoads[0].mType = romsprites::ArtLoad::Type::NEMESIS;
+					sprite.mLoads[0].mType = type;
 					sprite.mLoads[0].mAddress = art;
 					sprite.mLoads[0].mTarget = target;
 					sprite.mPaletteLine1 = palette;
@@ -378,6 +395,11 @@ namespace n3ds
 				else if (picture == SPRING || picture == SPRING_OUT)
 				{
 					drawFromRom(0x37fb50, 0x9040, 0x02375c, 0x04a4, (picture == SPRING) ? 0 : 2, 0x0a8b7c);
+				}
+				else if (picture >= CLAW_OPEN && picture <= CHAIN)
+				{
+					// What he takes the Master Emerald with, in Hidden Palace: a front and a back half each
+					drawFromRom(0x1607d8, 0x94e0, 0x067116, 0x04a7, (uint8)(picture - CLAW_OPEN), 0x069e80, romsprites::ArtLoad::Type::KOSINSKI_MODULED);
 				}
 				else if (picture == CAMERA)
 				{
@@ -1474,6 +1496,14 @@ namespace n3ds
 				gConfetti.erase(std::remove_if(gConfetti.begin(), gConfetti.end(), [](const Confetti& bit) { return bit.mTicks > 110; }), gConfetti.end());
 			}
 
+			// He carries and locks them up, but nothing else gets to hurt them meanwhile. Seven frames of the time they can't be hurt
+			// again are before the blinking starts
+			void protect(int frames)
+			{
+				if (emu().readMemory8(0xffffb034) < frames)
+					emu().writeMemory8(0xffffb034, (uint8)frames);
+			}
+
 			void updateCage()
 			{
 				const float x = (float)emu().readMemory16(0xffffb010);
@@ -1485,14 +1515,14 @@ namespace n3ds
 				const bool pressed = (ControlsIn::instance().getGamepad(0).mCurrentInput & 0x0070) != 0;
 				const bool justPressed = (pressed && !gPressed);
 				gPressed = pressed;
-				if (gFrames == 130)
+				if (gFrames == 130 && gJob == Job::CAGE)
 					say(gFrom + " said you'd be here. Hold still!", 130);
-				if (gFrames == LAST_WORDS + 60 && cage.mPhase == Cage::Phase::AWAY && gKnocked == 0)
+				if (gFrames == LAST_WORDS + 60 && cage.mPhase == Cage::Phase::AWAY && gKnocked == 0 && gJob == Job::CAGE)
 					say("Out of cages?! Bah! I'll get you yet!", 160);
 				switch (cage.mPhase)
 				{
 					case Cage::Phase::AWAY:
-						if (gFrames > 290 && left > 300 && cage.mTicks > 70 && cage.mTries < MAX_CAGES && gKnocked == 0)
+						if (gJob == Job::CAGE && gFrames > 290 && left > 300 && cage.mTicks > 70 && cage.mTries < MAX_CAGES && gKnocked == 0)
 						{
 							cage.mPhase = Cage::Phase::SHADOW;
 							cage.mTicks = 0;
@@ -1523,6 +1553,8 @@ namespace n3ds
 					}
 
 					case Cage::Phase::FALLING:
+						if (gJob == Job::CLAW)
+							protect(7);
 						cage.mSpeed = std::min(cage.mSpeed + 0.8f, 14.0f);
 						cage.mY += cage.mSpeed;
 						if (cage.mY < cage.mGround)
@@ -1533,25 +1565,26 @@ namespace n3ds
 						cage.mShake = 12;
 						gearsounds::play(Sound::KICK);
 						playSound(0x5f);
-						if (std::fabs(x - cage.mX) < 24.0f && std::fabs(y + 18.0f - cage.mGround) < 26.0f && isFree() && !isUntouchable() && (emu().readMemory8(0xffffb02a) & 0x08) == 0)
+						if (std::fabs(x - cage.mX) < 24.0f && std::fabs(y + 18.0f - cage.mGround) < 26.0f && isFree() && (gJob == Job::CLAW || !isUntouchable()) && (emu().readMemory8(0xffffb02a) & 0x08) == 0)
 						{
 							cage.mPhase = Cage::Phase::CAUGHT;
 							cage.mX = x;
 							++gKnocked;
 							gVisitor.mLaughAfter = gVisitor.mAge + 20;
-							say("GOTCHA! HOHOHO! Finally!", 130);
+							say((gJob == Job::CLAW) ? "Welcome to MY JAIL! HOHOHO!" : "GOTCHA! HOHOHO! Finally!", 130);
 							RMX_LOG_INFO("Pranks: caught in Robotnik's cage");
 						}
 						else
 						{
 							cage.mPhase = Cage::Phase::EMPTY;
 							static const char* const LINES[MAX_CAGES] = { "MISSED?! Hold STILL!", "Stop MOVING! These are expensive!", "ARGH! Again!", "That was my LAST one!" };
-							say(LINES[(cage.mTries - 1) & 3], 110);
+							say((gJob == Job::CLAW) ? "Bah! My jail's FULL anyway!" : LINES[(cage.mTries - 1) & 3], 110);
 						}
 						break;
 
 					case Cage::Phase::CAUGHT:
 					{
+						protect((left < 112 || cage.mTicks >= CAGE_FRAMES - 2 || cage.mShakes >= CAGE_SHAKES - 1) ? 90 : 7);
 						if (!isFree() || std::fabs(y + 18.0f - cage.mGround) > 60.0f)
 						{
 							cage.mPhase = Cage::Phase::EMPTY;
@@ -1571,7 +1604,7 @@ namespace n3ds
 								say("Stop that! You're scratching the PAINT!", 110);
 						}
 						ControlsIn::instance().removeInputFlags(0, 0x007f);
-						if (cage.mShakes >= CAGE_SHAKES || cage.mTicks >= CAGE_FRAMES)
+						if (cage.mShakes >= CAGE_SHAKES || cage.mTicks >= CAGE_FRAMES || left < 110)
 						{
 							const bool broken = (cage.mShakes >= CAGE_SHAKES);
 							cage.mPhase = Cage::Phase::BROKEN;
@@ -1668,6 +1701,228 @@ namespace n3ds
 				}
 			}
 
+			// ----- The claw -----
+
+			float smoothen(float share)
+			{
+				return share * share * (3.0f - 2.0f * share);
+			}
+
+			float getBob()
+			{
+				return std::sin((float)gVisitor.mAge * 0.06f) * 4.0f;
+			}
+
+			Vec2f getClawPosition()
+			{
+				return Vec2f(gVisitor.mX, gVisitor.mY + getBob() + 35.0f + gClaw.mLength);
+			}
+
+			Vec2f getClawTarget()
+			{
+				// Above the character, a bit ahead. Once he's decided, he stays there
+				if (gClaw.mPhase != Claw::Phase::HOVERING)
+					return Vec2f(gVisitor.mX, gVisitor.mY);
+				return Vec2f((float)emu().readMemory16(0xffffb010) + (float)(int16)emu().readMemory16(0xffffb018) / 256.0f * 14.0f, (float)emu().readMemory16(0xffffb014) - 92.0f);
+			}
+
+			bool hasSpace(float x, float y)
+			{
+				static const int POINTS[8][2] = { { -10, -17 }, { 10, -17 }, { -10, 0 }, { 10, 0 }, { -10, 16 }, { 10, 16 }, { 0, -18 }, { 0, 17 } };
+				for (const auto& point : POINTS)
+				{
+					if (robotnikraid::isSolid(roundToInt(x) + point[0], roundToInt(y) + point[1]))
+						return false;
+				}
+				return true;
+			}
+
+			void updateClaw()
+			{
+				const float x = (float)emu().readMemory16(0xffffb010);
+				const float y = (float)emu().readMemory16(0xffffb014);
+				Claw& claw = gClaw;
+				++claw.mTicks;
+				const bool pressed = (ControlsIn::instance().getGamepad(0).mCurrentInput & 0x0070) != 0;
+				const bool justPressed = (pressed && !gPressed);
+				gPressed = pressed;
+				if (gFrames == 130)
+					say(gFrom + " says there's a PRIZE here!", 130);
+				switch (claw.mPhase)
+				{
+					case Claw::Phase::AWAY:
+						claw.mLength = std::max(claw.mLength - 1.5f, 0.0f);
+						if (gFrames > 270 && gFrames < LAST_WORDS - 330 && claw.mTicks > 60 && claw.mTries < MAX_GRABS && gKnocked == 0)
+						{
+							claw.mPhase = Claw::Phase::HOVERING;
+							claw.mTicks = 0;
+							++claw.mTries;
+						}
+						break;
+
+					case Claw::Phase::HOVERING:
+						if (claw.mTicks % 20 == 1)
+							gearsounds::play(Sound::BLIP);
+						if ((claw.mTicks > 70 && std::fabs(x - gVisitor.mX) < 14.0f) || claw.mTicks > 150)
+						{
+							claw.mPhase = Claw::Phase::LOCKED;
+							claw.mTicks = 0;
+							gearsounds::play(Sound::AIM);
+						}
+						break;
+
+					case Claw::Phase::LOCKED:
+						if (claw.mTicks > 20)
+						{
+							claw.mPhase = Claw::Phase::DROPPING;
+							claw.mTicks = 0;
+							claw.mSpeed = 1.0f;
+						}
+						break;
+
+					case Claw::Phase::DROPPING:
+					{
+						const float before = getClawPosition().y;
+						claw.mSpeed = std::min(claw.mSpeed + 0.45f, 7.0f);
+						claw.mLength += claw.mSpeed;
+						const Vec2f position = getClawPosition();
+						const float goal = y - HANGING_BELOW;
+						if (std::fabs(x - position.x) < 17.0f && goal > before - 14.0f && goal < position.y + 4.0f && isFree() && !isUntouchable())
+						{
+							claw.mPhase = Claw::Phase::CARRYING;
+							claw.mTicks = 0;
+							claw.mShakes = 0;
+							claw.mBumped = false;
+							claw.mStart = claw.mPosition = Vec2f(x, y);
+							++gKnocked;
+							// On their feet, if they had any use for them now
+							const uint8 radiusY = emu().readMemory8(0xffffb044);
+							const uint8 radiusX = emu().readMemory8(0xffffb045);
+							if (radiusX != 0 && radiusY != 0)
+							{
+								emu().writeMemory8(0xffffb01e, radiusY);
+								emu().writeMemory8(0xffffb01f, radiusX);
+							}
+							emu().writeMemory8(0xffffb03d, 0);
+							gearsounds::play(Sound::KICK);
+							playSound(0x5f);
+							say("GOT IT! The MASTER EMERA... huh?", 120);
+							RMX_LOG_INFO("Pranks: caught by Robotnik's claw");
+							break;
+						}
+						float ground = 0.0f;
+						if (claw.mLength > 110.0f || findGround(roundToInt(position.x), roundToInt(before) + 12, std::max(roundToInt(position.y - before), 2) + 2, ground))
+						{
+							claw.mPhase = Claw::Phase::MISSED;
+							claw.mTicks = 0;
+							gearsounds::play(Sound::KICK);
+							static const char* const LINES[MAX_GRABS] = { "This thing is RIGGED!", "The prize MOVED! That's CHEATING!", "One more! I have COINS!", "I want my money BACK!" };
+							say(LINES[(claw.mTries - 1) & 3], 110);
+						}
+						break;
+					}
+
+					case Claw::Phase::MISSED:
+					case Claw::Phase::LOST:
+						if (claw.mTicks > 16)
+							claw.mLength = std::max(claw.mLength - 1.8f, 0.0f);
+						if (claw.mTicks > 60)
+						{
+							claw.mPhase = Claw::Phase::AWAY;
+							claw.mTicks = 0;
+						}
+						break;
+
+					case Claw::Phase::CARRYING:
+					{
+						const auto letGo = [&]()
+						{
+							claw.mPhase = Claw::Phase::LOST;
+							claw.mTicks = 0;
+							if (emu().readMemory8(0xffffb005) == 0x02)
+							{
+								emu().writeMemory8(0xffffb020, 0x0f);		// Tumbling
+								protect(120);								// Who knows what's below
+							}
+						};
+						// Not "isFree": being grabbed is one of the things it's looking for
+						if (emu().readMemory8(0xffffb005) != 0x02 || emu().readMemory8(0xffffb02e) != 0)
+						{
+							letGo();
+							break;
+						}
+						if (justPressed)
+						{
+							++claw.mShakes;
+							if (claw.mShakes % 3 == 1)
+								gearsounds::play(Sound::SQUEAK_STEP);
+						}
+						ControlsIn::instance().removeInputFlags(0, 0x007f);
+						if (claw.mTicks == 125)
+							say("You're not an EMERALD!", 80);
+						else if (claw.mTicks == 210)
+							say("And HEAVY! How many chili dogs WAS that?!", 110);
+
+						// Up, off to one side and the other, and back again. Walls and ceilings are in the way as usual
+						const float up = smoothen(saturate((float)claw.mTicks / 60.0f)) * smoothen(saturate((float)(360 - claw.mTicks) / 40.0f));
+						const float around = (claw.mTicks > 40 && claw.mTicks < 320) ? std::sin((float)(claw.mTicks - 40) / 280.0f * 6.2832f) : 0.0f;
+						const Vec2f goal(claw.mStart.x + around * 96.0f * (gVisitor.mFacingRight ? -1.0f : 1.0f), claw.mStart.y - 8.0f - up * 28.0f);
+						const float stepX = clamp(goal.x - claw.mPosition.x, -3.0f, 3.0f);
+						const float stepY = clamp(goal.y - claw.mPosition.y, -2.5f, 2.5f);
+						if (hasSpace(claw.mPosition.x, claw.mPosition.y + stepY) || (stepY < 0.0f && claw.mTicks < 6))
+							claw.mPosition.y += stepY;
+						if (hasSpace(claw.mPosition.x + stepX, claw.mPosition.y))
+						{
+							claw.mPosition.x += stepX;
+						}
+						else if (!claw.mBumped && std::fabs(stepX) > 1.0f)
+						{
+							claw.mBumped = true;
+							gearsounds::play(Sound::KICK);
+							say("Oops! Mind your head!", 80);
+						}
+						claw.mLength = std::max(claw.mLength - 1.0f, 10.0f);
+						const float shaking = (claw.mTicks > 210 && claw.mTicks < 290) ? (((claw.mTicks / 3) & 1) ? 1.5f : -1.5f) : 0.0f;
+						emu().writeMemory32(0xffffb010, (uint32)(int)((claw.mPosition.x + shaking) * 65536.0f));
+						emu().writeMemory32(0xffffb014, (uint32)(int)(claw.mPosition.y * 65536.0f));
+						emu().writeMemory16(0xffffb018, 0);
+						emu().writeMemory16(0xffffb01a, 0);
+						emu().writeMemory16(0xffffb01c, 0);
+						emu().writeMemory8(0xffffb020, 0x0e);			// As when a badnik in Flying Battery grabs them
+						emu().writeMemory8(0xffffb026, 0);
+						emu().writeMemory8(0xffffb02a, (emu().readMemory8(0xffffb02a) | 0x02) & ~0x2c);
+						emu().writeMemory8(0xffffb02f, 0);
+						emu().writeMemory8(0xffffb040, 0);
+						protect(7);
+						gVisitor.mX += clamp(claw.mPosition.x - gVisitor.mX, -4.0f, 4.0f);
+						gVisitor.mY = claw.mPosition.y - HANGING_BELOW - 35.0f - claw.mLength - getBob();
+
+						float ground = 0.0f;
+						if (claw.mShakes >= CLAW_SHAKES && findGround(roundToInt(claw.mPosition.x), roundToInt(claw.mPosition.y), 260, ground))
+						{
+							letGo();
+							playSound(0x6e);
+							say("My claw! You SLIPPERY little pest!", 130);
+						}
+						else if (claw.mTicks > 372)
+						{
+							// Right where they were. Not that they could go anywhere
+							letGo();
+							emu().writeMemory8(0xffffb034, 7);
+							gCage = Cage();
+							gCage.mPhase = Cage::Phase::FALLING;
+							gCage.mX = claw.mPosition.x;
+							gCage.mGround = claw.mPosition.y + 18.0f;
+							findGround(roundToInt(claw.mPosition.x), roundToInt(claw.mPosition.y), 160, gCage.mGround);
+							gCage.mY = gCage.mGround - 330.0f;
+							gCage.mSpeed = 2.0f;
+							say("Off to JAIL with you!", 80);
+						}
+						break;
+					}
+				}
+			}
+
 			void updatePhotos();
 
 			void updateVisit()
@@ -1677,7 +1932,8 @@ namespace n3ds
 					gVisitor.mLaughAfter = LAST_WORDS + 20;
 				if (gShocked > 0)
 					--gShocked;
-				gVisitor.update((left > 60) ? 0.9f : 0.0f);
+				const Vec2f above = getClawTarget();
+				gVisitor.update((left > 60) ? 0.9f : 0.0f, (gClaw.mPhase == Claw::Phase::AWAY) ? nullptr : &above);
 				if (gSpeech.mFrames > 0)
 				{
 					--gSpeech.mFrames;
@@ -1690,6 +1946,12 @@ namespace n3ds
 					updateCage();
 				else if (gJob == Job::RAY)
 					updateRay();
+				else if (gJob == Job::CLAW)
+				{
+					updateClaw();
+					if (gCage.mPhase != Cage::Phase::AWAY)
+						updateCage();
+				}
 				else
 					updatePhotos();
 			}
@@ -1745,6 +2007,24 @@ namespace n3ds
 						alpha *= saturate((float)(44 - cage.mTicks) / 24.0f);
 				}
 				drawScaled(CAGE_FRONT, cage.mX + shake, cage.mY + 1.0f - up, 0xae12, Vec2f(1.0f, 1.0f), Color(1.0f, 1.0f, 1.0f, alpha));
+			}
+
+			void drawClaw()
+			{
+				const float alpha = saturate(gVisitor.mAlpha * 1.1f);
+				if (alpha <= 0.0f)
+					return;
+				const Claw& claw = gClaw;
+				Vec2f position = getClawPosition();
+				if (claw.mPhase == Claw::Phase::LOCKED)
+					position.x += ((claw.mTicks / 2) & 1) ? 1.0f : -1.0f;
+				const bool shut = (claw.mPhase == Claw::Phase::CARRYING || claw.mPhase == Claw::Phase::MISSED);
+				const Color color(1.0f, 1.0f, 1.0f, alpha);
+				for (float bottom = position.y - 15.0f; bottom > gVisitor.mY + 6.0f; bottom -= 32.0f)
+					drawScaled(CHAIN, position.x, bottom - 32.0f, 0x9a00, Vec2f(1.0f, 1.0f), color);
+				// Whoever is in there is between the halves
+				drawScaled(shut ? CLAW_SHUT_BACK : CLAW_OPEN_BACK, position.x, position.y, 0x9a01, Vec2f(1.0f, 1.0f), color);
+				drawScaled(shut ? CLAW_SHUT : CLAW_OPEN, position.x, position.y, 0xae12, Vec2f(1.0f, 1.0f), color);
 			}
 
 			void drawRay()
@@ -1816,8 +2096,10 @@ namespace n3ds
 					// Behind the character while it stands
 					RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[POSTER], position, 0, 0x40, (poster.mPhase == Poster::Phase::STANDING) ? 0x9a00 : 0x9e11, Color(1.0f, 1.0f, 1.0f, alpha), poster.mAngle);
 				}
+				if (gJob == Job::CLAW)
+					drawClaw();
 				gVisitor.draw();
-				if (gJob == Job::CAGE)
+				if (gJob == Job::CAGE || gJob == Job::CLAW)
 					drawCage(fade);
 				else if (gJob == Job::RAY)
 					drawRay();
@@ -1837,15 +2119,27 @@ namespace n3ds
 			void renderVisit(Drawer& drawer, int width, int height)
 			{
 				const int shot = (gJob == Job::BOUNTY) ? getShotTime() : 10000;
-				if (gJob == Job::CAGE && gCage.mPhase == Cage::Phase::CAUGHT && gCage.mTicks > 30)
+				// How to get out, and how far they are
+				const auto drawEscape = [&](float centerX, float top, int ticks, int shakes, int needed)
 				{
-					// How to get out, and how far they are
-					const int x = roundToInt(gCage.mX) - (int)emu().readMemory16(0xffffee80);
-					const int y = std::min(roundToInt(gCage.mGround) - (int)emu().readMemory16(0xffffee84) + 12, height - 24);
-					drawer.printText(global::mOxyfontSmall, Recti(x - 60, y, 120, 12), ((gCage.mTicks / 8) & 1) ? "MASH JUMP!" : "", 5, Color(1.0f, 0.9f, 0.3f));
+					const int x = roundToInt(centerX) - (int)emu().readMemory16(0xffffee80);
+					const int y = std::min(roundToInt(top) - (int)emu().readMemory16(0xffffee84), height - 24);
+					drawer.printText(global::mOxyfontSmall, Recti(x - 60, y, 120, 12), ((ticks / 8) & 1) ? "MASH JUMP!" : "", 5, Color(1.0f, 0.9f, 0.3f));
 					drawer.drawRect(Recti(x - 26, y + 13, 52, 6), Color(0.05f, 0.05f, 0.1f));
-					drawer.drawRect(Recti(x - 25, y + 14, 50 * std::min(gCage.mShakes, CAGE_SHAKES) / CAGE_SHAKES, 4), Color(0.3f, 1.0f, 0.4f));
+					drawer.drawRect(Recti(x - 25, y + 14, 50 * std::min(shakes, needed) / needed, 4), Color(0.3f, 1.0f, 0.4f));
+				};
+				if (gJob == Job::CLAW && (gCage.mPhase == Cage::Phase::FALLING || gCage.mPhase == Cage::Phase::CAUGHT))
+				{
+					// The sign on his jail
+					const int x = roundToInt(gCage.mX) - (int)emu().readMemory16(0xffffee80);
+					const int y = roundToInt(gCage.mY) - (int)emu().readMemory16(0xffffee84) - 57;
+					drawer.drawRect(Recti(x - 15, y, 30, 13), Color(0.07f, 0.06f, 0.1f));
+					drawer.printText(global::mOxyfontTiny, Recti(x - 15, y, 30, 13), "JAIL", 5, Color(1.0f, 0.85f, 0.3f));
 				}
+				if (gCage.mPhase == Cage::Phase::CAUGHT && gCage.mTicks > 30)
+					drawEscape(gCage.mX, gCage.mGround + 12.0f, gCage.mTicks, gCage.mShakes, CAGE_SHAKES);
+				else if (gJob == Job::CLAW && gClaw.mPhase == Claw::Phase::CARRYING && gClaw.mTicks > 40)
+					drawEscape(gClaw.mPosition.x, gClaw.mPosition.y + 30.0f, gClaw.mTicks, gClaw.mShakes, CLAW_SHAKES);
 				if (shot >= 0 && shot < 18)
 					drawer.drawRect(Recti(0, 0, width, height), Color(1.0f, 1.0f, 1.0f, 0.6f * (1.0f - (float)shot / 18.0f)));
 				if (gSpeech.mFrames <= 0 || gSpeech.mText.empty())
@@ -1855,14 +2149,18 @@ namespace n3ds
 				const int boxWidth = font.getWidth(gSpeech.mText) + 14;
 				const int mouthX = roundToInt(gVisitor.mX) - (int)emu().readMemory16(0xffffee80);
 				const int mouthY = roundToInt(gVisitor.mY) - (int)emu().readMemory16(0xffffee84) - 40;
-				const Recti box(clamp(mouthX - boxWidth / 2, 4, std::max(width - boxWidth - 4, 4)), clamp(mouthY - 20, 44, height - 40), boxWidth, 17);
+				// He's right at the top with his claw, so there's more space beside him
+				const bool beside = (gJob == Job::CLAW && mouthY < 20);
+				const bool toTheRight = (mouthX + 40 + boxWidth < width - 4);
+				const Recti box(beside ? (toTheRight ? (mouthX + 40) : std::max(mouthX - 40 - boxWidth, 4)) : clamp(mouthX - boxWidth / 2, 4, std::max(width - boxWidth - 4, 4)),
+								beside ? clamp(mouthY + 30, 44, height - 40) : clamp(mouthY - 20, 44, height - 40), boxWidth, 17);
 				const Color edge(1.0f, 0.82f, 0.2f, alpha);
 				const Color inside(0.10f, 0.05f, 0.16f, alpha * 0.92f);
 				drawer.drawRect(Recti(box.x + 1, box.y, box.width - 2, box.height), edge);
 				drawer.drawRect(Recti(box.x, box.y + 1, box.width, box.height - 2), edge);
 				drawer.drawRect(Recti(box.x + 1, box.y + 1, box.width - 2, box.height - 2), inside);
 				const int tail = clamp(mouthX, box.x + 8, box.x + box.width - 8);
-				for (int k = 0; k < 5; ++k)
+				for (int k = beside ? 5 : 0; k < 5; ++k)
 				{
 					drawer.drawRect(Recti(tail - 5 + k, box.y + box.height - 1 + k, 11 - k * 2, 1), edge);
 					if (k < 4)
@@ -2121,6 +2419,7 @@ namespace n3ds
 				gConfetti.clear();
 				gJob = (Job)(next.mJob % (int)Job::_NUM);
 				gCage = Cage();
+				gClaw = Claw();
 				gRay = Ray();
 				gBlown = 0;
 				gKnocked = 0;

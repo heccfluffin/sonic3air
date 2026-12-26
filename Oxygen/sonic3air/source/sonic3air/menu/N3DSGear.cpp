@@ -728,7 +728,7 @@ namespace n3ds
 				static Recti getContactRect(int index)		{ return Recti(CONTACTS_RECT.x + (index % 2) * 156, CONTACTS_RECT.y + (index / 2) * 26, 152, 24); }
 				static Recti getKeyRect(int index)			{ return Recti(KEYS_RECT.x + (index % 8) * 38, KEYS_RECT.y + (index / 8) * 28, 36, 26); }
 				static Recti getRowRect(int row)			{ return Recti(LIST_RECT.x + 3, LIST_RECT.y + 1 + row * 29, LIST_RECT.width - 6, 29); }
-				static Recti getJobRect(int job)			{ return Recti(LIST_RECT.x + 6, LIST_RECT.y + 31 + job * 21, LIST_RECT.width - 12, 20); }
+				static Recti getJobRect(int job)			{ return Recti(LIST_RECT.x + 6, LIST_RECT.y + 31 + job * 17, LIST_RECT.width - 12, 16); }
 				static Recti getEmoteRect(int emote)		{ return Recti(6 + emote * 38, 170, 36, 28); }
 				static const int PRANKS_PER_ROW = 6;
 				static const int NUM_PRANK_ROWS = ((int)friends::NUM_PRANKS + PRANKS_PER_ROW - 1) / PRANKS_PER_ROW;
@@ -2438,7 +2438,7 @@ namespace n3ds
 				// He hears where they are and what to do, and the prank goes out
 				void giveJob(uint8 job)
 				{
-					static const char* const GOODBYES[(int)pranks::Job::_NUM] = { "Everyone will hunt them! For FIVE whole rings!", "Load the airship! They won't know what hit them!", "My finest cage! It even has a doorbell!", "Charge the EGG RAY! And bring my good glasses!" };
+					static const char* const GOODBYES[(int)pranks::Job::_NUM] = { "Everyone will hunt them! For FIVE whole rings!", "Load the airship! They won't know what hit them!", "My finest cage! It even has a doorbell!", "Charge the EGG RAY! And bring my good glasses!", "The CLAW! It lifts emeralds. It lifts PESTS, too!" };
 					const bool bouncy = (mCall.mPrank == friends::PRANK_BOUNCE);
 					const bool sent = friends::sendPrank(mCall.mPrank, mCall.mTarget, job);
 					mCall.mLine = !sent ? "There's nobody there! You're wasting my time!" : bouncy ? "I just had FOUR coffees! Boing! I'm on my way!" : GOODBYES[job];
@@ -2603,7 +2603,7 @@ namespace n3ds
 
 					if (step == Call::Step::CHOOSING)
 					{
-						static const char* const NAMES[(int)pranks::Job::_NUM] = { "PUT A BOUNTY ON THEM!", "BOMB THEM!", "LOCK THEM UP!", "FIRE THE EGG RAY!" };
+						static const char* const NAMES[(int)pranks::Job::_NUM] = { "PUT A BOUNTY ON THEM!", "BOMB THEM!", "LOCK THEM UP!", "FIRE THE EGG RAY!", "SEND THE CLAW!" };
 						for (int k = 0; k < (int)pranks::Job::_NUM; ++k)
 						{
 							const Recti rect = getJobRect(k);

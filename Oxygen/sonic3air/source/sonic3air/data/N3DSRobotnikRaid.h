@@ -36,7 +36,7 @@ namespace n3ds
 			bool mFacingRight = true;
 			int mLaughAfter = 420;			// Frames until he can't hold it any longer
 
-			void update(float targetAlpha);		// Before each frame of the game
+			void update(float targetAlpha, const Vec2f* target = nullptr);		// Before each frame of the game; he stays beside the character unless there's a target
 			void draw() const;					// After it
 			static void drawLaughing(int time, int x, int y, bool facingRight, float alpha, float scale = 1.0f);	// As in the 3DS menu: "time" in frames, a round of it takes 84 of them
 			static const int LAUGH_FRAMES = 84;

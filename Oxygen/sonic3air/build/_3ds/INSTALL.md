@@ -367,8 +367,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
   | **Broken Reality**: the world flips for five seconds | Stay calm |
   | **Ring Tax**: Robotnik hovers over you and takes your rings | Jump into him to get them back, and 10 more |
 
-  Beating the act isn't the end: the Death Egg is about to explode, and you have 60 seconds to get out, in a zone made
-  just for this, with a wall of fire behind you. If you don't make it, only the escape starts again, also if you come back
+  Beating the act isn't the end: the Death Egg is about to explode, and you have 55 seconds to get out, in a zone made
+  just for this, with a wall of fire that is never far behind you and gets closer and closer. If you don't make it, only the escape starts again, also if you come back
   to it later that day. Get out for 666 XP, six vouchers and a Super Emerald. In Doom, being Super takes two rings a second, and it's not
   possible in the escape.
 
@@ -420,8 +420,8 @@ color themes.
     the Chaos Challenge; it waits until they're in an act). One gift every 3 minutes for each friend.
   - **Pranks:** the first tap on one tells what it does, the second sends it. One a minute for each friend (three after the big ones). They never
     hurt anyone, and wait until bosses and loops are over. **Call Robotnik** brings up a phone (its dialing sound is made by celi): tell him where
-    your friend is, then choose what he does there: put a bounty on them, bomb them, lock them up (mash jump to break out) or fire
-    the Egg Ray. All of it can be dodged. Tap the phone to hang up. To not get any pranks, set **Pranks** on the Friends tab to NO THANKS.
+    your friend is, then choose what he does there: put a bounty on them, bomb them, lock them up (mash jump to break out), fire
+    the Egg Ray or send the claw he took the Master Emerald with (mash jump, or he puts you in his jail). All of it can be dodged. Tap the phone to hang up. To not get any pranks, set **Pranks** on the Friends tab to NO THANKS.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
     Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A
     **Banishment** takes two minutes (and can be sent to the same friend again after ten); then they're back where they were, or at a safe place close by.

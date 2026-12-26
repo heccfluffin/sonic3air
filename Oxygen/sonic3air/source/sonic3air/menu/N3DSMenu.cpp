@@ -3844,7 +3844,7 @@ void N3DSMenu::render()
 					else if (explained >= 0)
 						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), ((daily.mNumModifiers > n3ds::chaos::NUM_MODIFIERS) ? (std::string(n3ds::chaos::getName(daily.mModifiers[explained])) + ": ") : std::string()) + n3ds::chaos::getHint(daily.mModifiers[explained]), 1, color2);
 					else
-						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.isHoliday() ? "Only today: 5 vouchers, an emerald and a bonus box!" : daily.mEscaping ? "The act is beaten. 60 seconds to get out!" : daily.mIsDoom ? "Once a month! To win: 6 vouchers and a Super Emerald" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : daily.mIsMade ? "Fresh from the Act Machine: a new act, only today!" : "Three wild rules, one act. Try as often as you like", 1, color2);
+						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.isHoliday() ? "Only today: 5 vouchers, an emerald and a bonus box!" : daily.mEscaping ? "The act is beaten. 55 seconds to get out!" : daily.mIsDoom ? "Once a month! To win: 6 vouchers and a Super Emerald" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : daily.mIsMade ? "Fresh from the Act Machine: a new act, only today!" : "Three wild rules, one act. Try as often as you like", 1, color2);
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_RUSH)
 				{
@@ -3972,7 +3972,7 @@ void N3DSMenu::render()
 					}
 					status = isSelected ? ("< " + entry.selected().mText + " >") : entry.selected().mText;
 					statusColor = Color(1.0f, 0.35f, 0.25f, tabAlpha);
-					description = (mPracticeChoice == 1) ? "Only the escape from the Death Egg: 60 seconds to get out! Nothing to win here, but you can try it at any time." :
+					description = (mPracticeChoice == 1) ? "Only the escape from the Death Egg: 55 seconds to get out! Nothing to win here, but you can try it at any time." :
 								  "Mecha Sonic, evil twins and four more attacks, at any time. Nothing to win here: the real one comes about once a month. Left / Right: where to.";
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_EMERALDS)
