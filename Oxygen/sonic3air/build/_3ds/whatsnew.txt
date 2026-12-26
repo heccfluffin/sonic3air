@@ -10,7 +10,7 @@
 - Robotnik's Quiz: a lot more questions, sounds, music and badniks to guess, and the endless show keeps finding new ones. Robotnik isn't a giant anymore.
 - Doom Challenge: jump or roll into the clones to knock them away. And the sky stays dark when you pause or meet a boss.
 - Angel Island 2: running under the ground that Knuckles breaks through doesn't crush you anymore.
-- The mod browser has a song of its own.
+- The mod browser has a song of its own, made by celi.
 - The Egg Radio says so when it takes over an act's music.
 
 ## b134 | Dec 26, 2026

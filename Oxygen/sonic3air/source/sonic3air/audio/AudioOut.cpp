@@ -177,7 +177,7 @@ void AudioOut::setModBrowserMusic()
 		return;
 	}
 
-	// The port's own one, by heccfluffin. Its loop starts after a short intro
+	// The port's own one, by celi. Its loop starts after a short intro
 	static const std::string OWN_SONG_KEY = "n3ds_modbrowser_music";
 	static bool isAdded = false;
 	if (!isAdded)
