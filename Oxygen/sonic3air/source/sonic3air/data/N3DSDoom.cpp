@@ -15,12 +15,14 @@
 #include "sonic3air/data/N3DSEscapeZone.h"
 #include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
+#include "sonic3air/data/N3DSTitleCard.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/SharedResources.h"
 
 #include "oxygen/application/Application.h"
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
+#include "oxygen/platform/3ds/N3DSEscapeMaps.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/parts/SpriteManager.h"
@@ -86,7 +88,6 @@ namespace n3ds
 
 			const int ESCAPE_FRAMES = 60 * 60;
 			const int WALL_START = 6 * 60;			// The explosions start to follow; they reach the end when the time is up
-			const int LATE_RAY_X = 57 * 128;		// The Death Egg's last shots, on the last stretch
 
 			const uint8 MUSIC_BIG_ARMS = 0x30;
 			const uint8 MUSIC_DOOMSDAY = 0x1a;
@@ -1113,6 +1114,9 @@ namespace n3ds
 				const int right = escapezone::getWidth() - gWorld.mWidth;
 				emulatorInterface.writeMemory16(0xffffee0e, (uint16)right);		// move_area.right, target and current
 				emulatorInterface.writeMemory16(0xffffee16, (uint16)right);
+				const uint16 bottom = (uint16)(escapezone::NUM_ROWS * 128 - 240);
+				emulatorInterface.writeMemory16(0xffffee12, bottom);			// move_area.bottom: the act's own one is higher than the lowest corridors
+				emulatorInterface.writeMemory16(0xffffee1a, bottom);
 				applyMusic(MUSIC_DOOMSDAY, false);
 				gSky = 1.0f;
 
@@ -1152,7 +1156,7 @@ namespace n3ds
 				updateRocks();
 
 				// The Death Egg's last shots
-				if (!gRay.mActive && gWorld.mX > LATE_RAY_X && gWorld.mX < escapezone::getGateX() - 500)
+				if (!gRay.mActive && gWorld.mX > escapezone::getLastStretchX() && gWorld.mX < escapezone::getGateX() - 500)
 					startRay(1);
 				updateRay();
 
@@ -1449,7 +1453,13 @@ namespace n3ds
 			gWorld = World();
 			clearAttacks();
 			if (escape)
-				escapezone::install();
+			{
+				// Everyone has the same map on a Doom day, for all tries: it can be learned. For practice, it's any of them
+				if (daily.mIsPractice)
+					escapezone::install((int)(daily.mSeed % (uint32)escapemaps::NUM_THEMES), daily.mSeed / 7);
+				else
+					escapezone::install(escapemaps::getThemeOfDay(daily.mDate), daily.mDate);
+			}
 		}
 
 		void stop()
@@ -1578,6 +1588,8 @@ namespace n3ds
 
 		void draw()
 		{
+			if (gRunning && gEscape)
+				titlecard::draw();
 			if (!gRunning || !gHasPalettes)
 				return;
 			const int cameraX = emu().readMemory16(0xffffee80);

@@ -50,6 +50,7 @@ SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSTeam.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSChaos.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSMadeAct.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSEscapeMaps.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSLook.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSFriends.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSOnline.cpp"

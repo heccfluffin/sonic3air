@@ -338,6 +338,8 @@ namespace n3ds
 			getAct((act >= 0) ? act : (int)(random % (uint32_t)NUM_ACTS), practice.mZone, practice.mAct);
 			random /= (uint32_t)NUM_ACTS;
 
+			practice.mSeed = random;		// For the escape
+
 			// As on a real Doom day: Mecha Sonic, the twins, and all but two of the others
 			const int others = NUM_DOOM_KINDS - 2;
 			const int first = (int)(random % (uint32_t)others);

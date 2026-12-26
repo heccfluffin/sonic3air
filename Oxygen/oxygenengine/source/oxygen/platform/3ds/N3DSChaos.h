@@ -116,7 +116,7 @@ namespace n3ds
 			bool mIsPractice = false;	// Doom or a made-up act at any time, without a reward
 			bool mIsMade = false;		// On a made-up act (see N3DSMadeAct); the zone and act are where its pieces come from
 			int mTheme = 0;
-			uint32_t mSeed = 0;
+			uint32_t mSeed = 0;			// Doom practice: the map of the escape
 			Holiday mHoliday = Holiday::NONE;
 			bool mEscaping = false;		// Doom: the act is beaten, only the escape is left (today)
 			int mNumModifiers = NUM_MODIFIERS;

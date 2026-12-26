@@ -1,7 +1,7 @@
 /*
 *	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
-*	Nintendo 3DS port: the zone at the end of a Doom challenge - a way out of the exploding Death Egg, built from the pieces of its
-*	first act. The game loads its layout, objects and rings the same way as those of a mod.
+*	Nintendo 3DS port: the Escape Zone at the end of a Doom challenge - a way out of the exploding Death Egg, built from the pieces
+*	of its first act (see N3DSEscapeMaps). The game loads its layout, objects and rings the same way as those of a mod.
 *
 *	Published under the GNU GPLv3 open source software license, see license.txt
 *	or https://www.gnu.org/licenses/gpl-3.0.en.html
@@ -20,7 +20,7 @@ namespace n3ds
 	{
 		static const uint16 ZONE_ACT = 0x0b00;		// Takes the place of Death Egg 1 while it's installed
 
-		void install();			// Before the act gets loaded
+		void install(int theme, uint32 seed);		// Before the act gets loaded
 		void remove();
 
 		// The same for acts that come from somewhere else (NUM_ROWS rows of "columns" pieces each); lists as in the ROM, without their ends
@@ -29,6 +29,7 @@ namespace n3ds
 
 		int getWidth();			// In pixels
 		int getGateX();			// Out in the open: made it
+		int getLastStretchX();
 	}
 }
 

@@ -34,6 +34,7 @@
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSMadeAct.h"
+#include "oxygen/platform/3ds/N3DSEscapeMaps.h"
 
 #include <algorithm>
 #include <chrono>
@@ -3237,6 +3238,54 @@ namespace
 			printf("        %d made-up acts in 300 days, like \"%s\"\n", made, names.begin()->c_str());
 			check(valid && made > 60 && made < 140 && (int)themes.size() == madeact::getNumThemes() && names.size() > 60, "made-up acts: about every third day, from all of their zones, never on holidays or Doom days");
 			check(chaos::makeMadePractice(4, 5).mTheme == 4 && !madeact::build(0, 1, nullptr, 0).isValid(), "... from the zone that was chosen, and none without a ROM");
+		}
+
+		// The maps of the Escape Zone
+		{
+			using namespace escapemaps;
+			std::set<int> rooms, themes;
+			bool good = true, sorted = true, placed = true, same = true;
+			size_t fewest = 100000;
+			for (int theme = 0; theme < NUM_THEMES; ++theme)
+			{
+				std::set<std::vector<int>> different;
+				for (uint32_t seed = 0; seed < 600; ++seed)
+				{
+					const Map map = build(theme, seed * 7919u);
+					different.insert(map.mRooms);
+					rooms.insert(map.mRooms.begin(), map.mRooms.end());
+					const auto getPiece = [&map](int x, int y)  { return map.mPieces[(size_t)(y / 128 * map.mColumns + x / 128)]; };
+					good = good && map.mColumns >= 72 && map.mColumns <= 90 && (int)map.mPieces.size() == map.mColumns * NUM_ROWS && map.mGateX < (map.mColumns - 4) * 128 && map.mLastStretchX > map.mGateX / 2;
+					good = good && getPiece(64, 19 * 128) == 0x02 && getPiece(64, 18 * 128) == 0x00;		// Where the character starts
+					for (const uint8_t piece : map.mPieces)
+						good = good && piece < 0xe5;
+					for (int row = 0; row < 3; ++row)
+						good = good && getPiece(map.mGateX, row * 128) == 0x00;								// The open sky
+					for (size_t k = 0; k < map.mObjects.size(); ++k)
+					{
+						const Object& object = map.mObjects[k];
+						sorted = sorted && (k == 0 || map.mObjects[k - 1].mX <= object.mX);
+						placed = placed && object.mX > 400 && object.mX < map.mGateX && object.mY > 0 && object.mY < NUM_ROWS * 128 && getPiece(object.mX, object.mY) != 0x01;
+					}
+					for (size_t k = 0; k < map.mRings.size(); ++k)
+					{
+						sorted = sorted && (k == 0 || map.mRings[k - 1].mX <= map.mRings[k].mX);
+						placed = placed && map.mRings[k].mY > 0 && getPiece(map.mRings[k].mX, map.mRings[k].mY) != 0x01;
+					}
+					if (seed < 20)
+						same = same && build(theme, seed * 7919u).mPieces == map.mPieces;
+				}
+				fewest = std::min(fewest, different.size());
+			}
+			check(good && sorted && placed && same, "Escape Zone: complete maps with a way in and out, with everything where it can be reached, and the same ones for the same day");
+			check((int)rooms.size() == NUM_ROOMS && fewest > 400, "... with all of the rooms, in ever different orders");
+			bool changes = true;
+			for (uint32_t month = 1; month <= 12; ++month)
+			{
+				themes.insert(getThemeOfDay(20270000 + month * 100 + 5));
+				changes = changes && getThemeOfDay(20270000 + month * 100 + 5) != getThemeOfDay((month < 12) ? (20270000 + (month + 1) * 100 + 9) : 20280109);
+			}
+			check(changes && (int)themes.size() == NUM_THEMES, "... and another one of the five looks each month");
 		}
 
 		// The reward of a Doom challenge only comes after the escape

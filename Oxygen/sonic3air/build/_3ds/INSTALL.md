@@ -367,9 +367,11 @@ in zones you've already reached. They count in a normal game and in Act Select.
   | **Broken Reality**: the world flips for five seconds | Stay calm |
   | **Ring Tax**: Robotnik hovers over you and takes your rings | Jump into him to get them back, and 10 more |
 
-  Beating the act isn't the end: the Death Egg is about to explode, and you have 60 seconds to get out, in a zone made
-  just for this, with a wall of fire that is never far behind you and gets closer and closer. If you don't make it, only the escape starts again, also if you come back
-  to it later that day. Get out for 666 XP, six vouchers and a Super Emerald. In Doom, being Super takes two rings a second, and it's not
+  Beating the act isn't the end: the Death Egg is about to explode, and you have 60 seconds to get out through the
+  **Escape Zone**, with a wall of fire that is never far behind you and gets closer and closer. There are five ways out:
+  past the reactors, through the turbine halls, the lift shafts, the tunnels or the hangar, another one each month (and a
+  new one each time in Doom Practice). If you don't make it, only the escape starts again, also if you come back to it
+  later that day. Get out for 666 XP, six vouchers and a Super Emerald. In Doom, being Super takes two rings a second, and it's not
   possible in the escape.
 
 Two surprises can also turn up while you play. Both are set on the Challenge tab:
