@@ -12,6 +12,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSGearActors.h"
+#include "sonic3air/menu/N3DSGearAttacks.h"
 #include "sonic3air/menu/N3DSGearBank.h"
 #include "sonic3air/menu/N3DSGearRadar.h"
 
@@ -87,6 +88,13 @@ namespace n3ds
 				int mVisits = 0;			// A special boss comes back that many times
 				int mMove = 0;				// What Mecha Sonic is up to
 				int mMoveTicks = 0;
+				int mAttack = 0;			// 0: nothing, 1: about to, 2: right now
+				int mAttackTicks = 0;
+				int mAttackIn = 0;			// Until the next one
+				Vec2f mAim;
+				int mStars = 4;				// What's still flying around it
+				bool mLaunched = false;		// It has no shell anymore
+				std::vector<Vec2f> mTrail;	// Where the head was, pixel by pixel
 			};
 			struct Player
 			{
@@ -105,6 +113,8 @@ namespace n3ds
 				int mSafe = 0;				// Ticks after a hit
 				int mFlight = 0;
 				int mCombo = 0;
+				bool mBounced = false;		// Up for as long as it takes, whatever the button does
+				bool mInWater = false;
 			};
 			struct LooseRing
 			{
@@ -119,6 +129,11 @@ namespace n3ds
 				Vec2f mSpeed;
 				int mTicks = 0;
 				int mBadnik = 0;
+				uint8 mRole = 0;			// Whose pictures it uses
+				uint8 mVariant = 0;
+				int8 mFirst = -1;			// The first of them, or none
+				uint8 mCount = 1;
+				float mGravity = 0.0f;
 				bool mAtVault = false;		// Or at the player
 				bool mKnockedAway = false;
 			};
@@ -145,6 +160,13 @@ namespace n3ds
 				bool mToRight = false;
 				int mTicks = 0;				// It's tired for so long
 			};
+			struct Hazard			// What hurts, apart from themselves
+			{
+				Vec2f mPosition;
+				float mHalfWidth;
+				float mHalfHeight;
+				bool mHarmlessToBalls;
+			};
 			struct Body
 			{
 				float mSpeed;
@@ -157,6 +179,8 @@ namespace n3ds
 				float mX = 0.0f;
 				float mY = 0.0f;
 				int mTicks = 0;
+				bool mIsIce = false;		// Just a splinter
+				Vec2f mSpeed;
 			};
 
 		private:
@@ -178,11 +202,43 @@ namespace n3ds
 			float getLiftY() const;			// On the screen
 			float findSurface(float x, float feet, float newFeet) const;		// Where they land, or a negative value
 			void stepGimmick();
+			void stepIcicle();
+			void stepGimmickOfPlayer();		// What bounces it, and the water
+			bool isIcy() const;
+			inline bool isUnderWater(float y) const	{ return mWater > 0.0f && y > mWater; }
+			void drawThings(Canvas& canvas) const;
+			void drawWater(Canvas& canvas, const Recti& room) const;
 			bool prepare();
 			void step(uint32 held, uint32 pressed);
 			void stepPlayer(uint32 held, uint32 pressed);
 			void stepThief(Thief& thief);
 			void stepMechaSonic(Thief& thief, float speed);
+
+			// The attacks, see N3DSGearAttacks.cpp
+			const Costume& getCostumeOf(const Thief& thief) const;
+			const SpriteFrame* getExtra(const Thief& thief, int index) const;
+			const SpriteFrame* getPose(const Thief& thief) const;		// If it's not one of the usual frames
+			Vec2f getOrigin(const Thief& thief) const;		// Where the game would say it is
+			Vec2f getSegment(const Thief& thief, int index) const;
+			Vec2f getStar(const Thief& thief, int index) const;
+			Vec2f getBall(const Thief& thief) const;
+			float getChain(const Thief& thief) const;		// How far they are out
+			int getSegments(const Thief& thief) const;
+			int getShotPause() const		{ return std::max(150 - mHeist * 2, 90); }
+			bool isPuffed(const Thief& thief) const;
+			bool hasSpikesOnTop(const Thief& thief) const;
+			int getWarning() const;			// Ticks before an attack
+			bool wantsToAttack(const Thief& thief) const;
+			void startTrail(Thief& thief);
+			void followTrail(Thief& thief);
+			float stepAttack(Thief& thief);	// How fast it goes on meanwhile, or a negative value if it has moved already
+			void stopAttack(Thief& thief);
+			void launch(const Thief& thief, const Vec2f& position, const Vec2f& speed, float gravity, int first, int count);
+			void explode(Thief& thief);
+			int getHazards(const Thief& thief, Hazard (&outHazards)[8]) const;
+			void checkHazards();
+			void drawExtra(Canvas& canvas, const Thief& thief, int index, const Vec2f& position, bool flip, int flash = 0) const;
+			void drawAttack(Canvas& canvas, const Thief& thief, bool inFront) const;
 			bool stepBeaten(Thief& thief);
 			void stepWaves();
 			void stepThings();
@@ -246,6 +302,7 @@ namespace n3ds
 			bool mIsSuper = false;			// The golden kind of it
 			bool mUsedLife = false;
 			bool mSawShooter = false;
+			bool mSawAttack = false;
 			int mJackpots = 0;
 			int mRaidStolen = -1;			// -1 for nothing to tell
 			int mBossHits = 1;				// All of them at the start
@@ -253,6 +310,7 @@ namespace n3ds
 			Actor mActor;
 			Actor mRival;					// If it's one of the heroes who comes for the rings
 			BadnikPicture mPictures[(int)Role::_NUM][heists::NUM_VARIANTS];
+			std::vector<SpriteFrame> mExtras[(int)Role::_NUM][heists::NUM_VARIANTS];		// For their attacks
 			Vec2i mHats[(int)Role::_NUM][heists::NUM_VARIANTS][2];		// Where one would sit, on each frame
 			Vec2i mBacks[(int)Role::_NUM][heists::NUM_VARIANTS][2];		// The same for the sack
 			bool mIsChristmas = false;
@@ -266,6 +324,14 @@ namespace n3ds
 			float mWind = 0.0f;				// -1 to 1
 			float mBelt = 0.0f;				// Pixels per tick
 			float mBeltMotion = 0.0f;
+			float mWater = 0.0f;			// Where it begins on the screen, 0 for none
+			Vec2f mIcicle;
+			float mIcicleSpeed = 0.0f;
+			int mIcicleTicks = 0;			// Until it falls, below 0 when it does
+			int mThingTicks[3] = { 0, 0, 0 };		// After something bounced off it
+			int mThingPoints = 0;
+			SpriteFrame mThings[3];
+			bool mPreparedThings = false;
 			int mGadgets[4] = { 0, 0, 0, 0 };		// Levels, see "ringbank::Gadget"
 			int mZapperTicks = 0;			// Until the next one
 			int mZapTicks = 0;				// The beam

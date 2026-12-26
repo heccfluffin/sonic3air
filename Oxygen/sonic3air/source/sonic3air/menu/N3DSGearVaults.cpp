@@ -24,16 +24,28 @@ namespace n3ds
 
 			const VaultTheme THEMES[ringbank::NUM_VAULTS] =
 			{
-				{ "The Vault",	 "Where it all began. Mine, and only a bit yours.", "", Gimmick::NONE, { 0, 0, 0, 0 }, { { 0, 0, 0 }, { 0, 0, 0 } } },
+				{ "The Vault",	 "Where it all began. Mine, and only a bit yours.", "", Gimmick::NONE, { 0, 0, 0, 0 }, { } },
 				{ "Sky Deck",	 "Out in the clouds. Mind the wind! No refunds.", "What a view! Worth every ring. Every one of YOURS.", Gimmick::WIND,
 				  { rgb(0x242448), rgb(0x6c6cb4), rgb(0xb4b4fc), rgb(0xfcfcfc) }, { { 16, 96, 88 }, { 290, 60, 72 } } },
 				{ "Engine Room", "Nice and warm, with a lift that never stops.", "Don't touch the pipes. Or the lift. Or anything.", Gimmick::LIFT,
-				  { rgb(0x480000), rgb(0x902400), rgb(0xfc6c24), rgb(0xfcd890) }, { { 0, 32, 92 }, { 0, 0, 0 } } },
+				  { rgb(0x480000), rgb(0x902400), rgb(0xfc6c24), rgb(0xfcd890) }, { { 0, 32, 92 } } },
 				{ "Cargo Belt",	 "The floor moves! That's modern. And expensive.", "Stand still, and you'll still get somewhere. Genius!", Gimmick::BELT,
-				  { rgb(0x240048), rgb(0x6c2490), rgb(0xb46cfc), rgb(0xfcd8fc) }, { { 0, 112, 90 }, { 290, 60, 72 } } }
+				  { rgb(0x240048), rgb(0x6c2490), rgb(0xb46cfc), rgb(0xfcd8fc) }, { { 0, 112, 90 }, { 290, 60, 72 } } },
+				{ "Mushroom Cellar", "Deep in the woods. The mushrooms are bouncy!", "Ah, fresh air! And free lunch. Don't eat the red ones.", Gimmick::MUSHROOMS,
+				  { rgb(0x003624), rgb(0x006c24), rgb(0x24d848), rgb(0xd8fc90) }, { { 0, 96, 84 }, { 290, 60, 60 }, { 100, 28, 44 } } },
+				{ "Sunken Palace", "A palace! A bit damp, now and then. Very damp.", "The tide comes and goes as it likes. I can't swim, by the way!", Gimmick::WATER,
+				  { rgb(0x002448), rgb(0x006cb4), rgb(0x48d8fc), rgb(0xd8fcfc) }, { { 26, 28, 72 }, { 74, 28, 40 }, { 290, 28, 72 } } },
+				{ "Ice Box",	 "Rings stay fresh in here. Look out above!", "Brr! Whose idea was this? Don't slam the door, the icicles...", Gimmick::ICICLES,
+				  { rgb(0x242490), rgb(0x6c6cfc), rgb(0xb4d8fc), rgb(0xfcfcfc) }, { { 4, 64, 86 }, { 72, 64, 50 }, { 288, 60, 76 } } },
+				{ "Las Eggas", "Neon lights and bumpers! The bank always wins.", "Welcome to Las Eggas! What happens here gets charged to you.", Gimmick::BUMPERS,
+				  { rgb(0x480024), rgb(0xb40048), rgb(0xfc48b4), rgb(0xfcd8fc) }, { { 0, 96, 91 }, { 290, 60, 73 } } }
 			};
 
 			const uint8 FLYING_BATTERY = 4;
+			const uint8 HYDROCITY = 1;
+			const uint8 CARNIVAL_NIGHT = 3;
+			const uint8 ICE_CAP = 5;
+			const uint8 MUSHROOM_HILL = 7;
 			const int WIDTH = 512;							// Of the bitmap for all pieces
 			const int FULL = Canvas::WIDTH + VAULT_SHIFT;	// Of a room
 			const int EXTRA = VAULT_HEIGHT;					// Below the room there's what moves
@@ -83,8 +95,52 @@ namespace n3ds
 				{ false, 0x1000, 0x0180, Recti(290, 72, 30, 32), 0, 0 }
 			};
 
+			// In the other zones, the hatch and the podium come from Flying Battery later
+			const LevelPiece CELLAR[] =
+			{
+				{ true,  0x0000, 0x0138, Recti(0, 0, FULL, 152), 70, 0 },						// The forest
+				{ false, 0x0380, 0x067a, Recti(0, 129, FULL, 23), 0, 0 },
+				{ false, 0x0600, 0x050a, Recti(0, 80, 96, 34), 0, 0 },
+				{ false, 0x0610, 0x050a, Recti(100, 40, 28, 22), 0, 0 },
+				{ false, 0x0600, 0x050a, Recti(290, 56, 64, 34), 0, 0 }
+			};
+			const LevelPiece SUNKEN[] =
+			{
+				{ true,  0x0000, 0x0060, Recti(0, 0, FULL, 152), 30, 0 },						// The great hall
+				{ false, 0x0620, 0x047f, Recti(0, 134, FULL, 18), 0, 0 },
+				{ false, 0x0610, 0x0420, Recti(24, 71, 32, 64), 0, 0 },							// Pillars to stand on
+				{ false, 0x0610, 0x0440, Recti(72, 39, 32, 32), 0, 0 },
+				{ false, 0x0610, 0x0420, Recti(72, 71, 32, 64), 0, 0 },
+				{ false, 0x0610, 0x0420, Recti(288, 71, 32, 64), 0, 0 }
+			};
+			const LevelPiece ICE[] =
+			{
+				{ true,  0x0000, 0x0100, Recti(0, 0, FULL, 152), 50, 0xff000000 },
+				{ false, 0x0600, 0x037a, Recti(0, 130, FULL, 22), 0, 0 }
+			};
+			const LevelPiece CASINO[] =
+			{
+				{ true,  0x0000, 0x0100, Recti(0, 0, FULL, 152), 30, 0xff000000 },				// The city at night
+				{ false, 0x1100, 0x093f, Recti(0, 134, 224, 18), 0, 0xff100818 },
+				{ false, 0x1100, 0x093f, Recti(224, 134, 203, 18), 0, 0xff100818 },
+				{ false, 0x0600, 0x061f, Recti(0, 90, 96, 33), 0, 0 },
+				{ false, 0x0600, 0x061f, Recti(290, 72, 32, 33), 0, 0 }
+			};
+
+			// Not a level's own, but its objects
+			const Vec2i THINGS[ringbank::NUM_VAULTS][NUM_VAULT_THINGS] =
+			{
+				{ }, { }, { }, { },
+				{ Vec2i(48, 135), Vec2i(296, 135), Vec2i(0, 0) },
+				{ },
+				{ Vec2i(36, 100), Vec2i(104, 64), Vec2i(318, 90) },
+				{ Vec2i(48, 52), Vec2i(118, 70), Vec2i(302, 40) }
+			};
+
 			struct Scene
 			{
+				uint8 mZone;
+				uint8 mAct;
 				const LevelPiece* mPieces;
 				size_t mCount;
 				size_t mOnlyDefended;		// The last ones, they would look odd behind the bank's panel
@@ -96,17 +152,38 @@ namespace n3ds
 			const int GIRDER_HEIGHT = 32;
 			const Scene SCENES[ringbank::NUM_VAULTS] =
 			{
-				{ FIRST,  sizeof(FIRST) / sizeof(FIRST[0]),	  0, VAULT_HEIGHT, { Vec2i(0, 0), Vec2i(0, 0) }, Vec2i(0, 0) },
-				{ SKY,	  sizeof(SKY) / sizeof(SKY[0]),		  1, EXTRA + VAULT_HEIGHT, { Vec2i(112, 88), Vec2i(0, 0) }, Vec2i(16, 88) },
-				{ ENGINE, sizeof(ENGINE) / sizeof(ENGINE[0]), 0, EXTRA + LIFT_HEIGHT, { Vec2i(LIFT_WIDTH, EXTRA), Vec2i(32, 92) }, Vec2i(0, EXTRA) },
-				{ BELT,	  sizeof(BELT) / sizeof(BELT[0]),	  1, EXTRA + 17, { Vec2i(112, 90), Vec2i(0, 0) }, Vec2i(290, 72) }
+				{ FLYING_BATTERY, 0, FIRST,  sizeof(FIRST) / sizeof(FIRST[0]),	  0, VAULT_HEIGHT, { Vec2i(0, 0), Vec2i(0, 0) }, Vec2i(0, 0) },
+				{ FLYING_BATTERY, 0, SKY,	  sizeof(SKY) / sizeof(SKY[0]),		  1, EXTRA + VAULT_HEIGHT, { Vec2i(112, 88), Vec2i(0, 0) }, Vec2i(16, 88) },
+				{ FLYING_BATTERY, 0, ENGINE, sizeof(ENGINE) / sizeof(ENGINE[0]), 0, EXTRA + LIFT_HEIGHT, { Vec2i(LIFT_WIDTH, EXTRA), Vec2i(32, 92) }, Vec2i(0, EXTRA) },
+				{ FLYING_BATTERY, 0, BELT,	  sizeof(BELT) / sizeof(BELT[0]),	  1, EXTRA + 17, { Vec2i(112, 90), Vec2i(0, 0) }, Vec2i(290, 72) },
+				{ MUSHROOM_HILL, 0, CELLAR, sizeof(CELLAR) / sizeof(CELLAR[0]), 1, VAULT_HEIGHT, { Vec2i(0, 0), Vec2i(0, 0) }, Vec2i(0, 0) },
+				{ HYDROCITY, 0, SUNKEN, sizeof(SUNKEN) / sizeof(SUNKEN[0]), 1, VAULT_HEIGHT, { Vec2i(0, 0), Vec2i(0, 0) }, Vec2i(0, 0) },
+				{ ICE_CAP, 1, ICE, sizeof(ICE) / sizeof(ICE[0]), 0, VAULT_HEIGHT, { Vec2i(0, 0), Vec2i(0, 0) }, Vec2i(0, 0) },
+				{ CARNIVAL_NIGHT, 0, CASINO, sizeof(CASINO) / sizeof(CASINO[0]), 1, VAULT_HEIGHT, { Vec2i(0, 0), Vec2i(0, 0) }, Vec2i(0, 0) }
 			};
 
 			bool drawScene(int vault, bool isDefended, Bitmap& bitmap)
 			{
 				const Scene& scene = SCENES[vault];
-				if (!romsprites::drawLevelPieces(FLYING_BATTERY, 0, scene.mPieces, scene.mCount - (isDefended ? 0 : scene.mOnlyDefended), WIDTH, scene.mHeight, bitmap, 0))
+				if (!romsprites::drawLevelPieces(scene.mZone, scene.mAct, scene.mPieces, scene.mCount - (isDefended ? 0 : scene.mOnlyDefended), WIDTH, scene.mHeight, bitmap, 0))
 					return false;
+				if (scene.mZone != FLYING_BATTERY)
+				{
+					// He takes them along wherever he goes
+					static const LevelPiece PIECES[] = { { false, 0x1160, 0x06b0, Recti(0, 0, 64, 64), 0, 0 }, { false, 0x10c0, 0x0680, Recti(0, PODIUM.y - 39, PODIUM_WIDTH, PODIUM_HEIGHT), 0, 0 } };
+					Bitmap hatch;
+					if (!romsprites::drawLevelPieces(FLYING_BATTERY, 0, PIECES, 2, 64, PODIUM.y - 39 + PODIUM_HEIGHT, hatch, 0))
+						return false;
+					for (int y = 0; y < hatch.getHeight(); ++y)
+					{
+						for (int x = 0; x < hatch.getWidth(); ++x)
+						{
+							const uint32 pixel = hatch.getPixel(x, y);
+							if ((pixel >> 24) != 0)
+								bitmap.setPixel(PODIUM.x + x, 39 + y, pixel);
+						}
+					}
+				}
 				completePodium(bitmap, PODIUM.x, PODIUM.y);
 				for (const Vec2i& end : scene.mEnds)
 				{
@@ -141,6 +218,40 @@ namespace n3ds
 			return THEMES[clamp(vault, 0, ringbank::NUM_VAULTS - 1)];
 		}
 
+		const Vec2i* getVaultThings(int vault)
+		{
+			return THINGS[clamp(vault, 0, ringbank::NUM_VAULTS - 1)];
+		}
+
+		void drawVaultThings(int vault, const std::function<void(int, Bitmap&, const Vec2i&)>& receive)
+		{
+			using romsprites::ArtLoad;
+			using romsprites::RomSprite;
+			switch (getVaultTheme(vault).mGimmick)
+			{
+				case Gimmick::MUSHROOMS:
+				{
+					static const uint8 FRAMES[2] = { 0, 1 };			// The second one is squashed
+					romsprites::drawFrames(RomSprite { { { ArtLoad::Type::NEMESIS, 0x14e846, 0x68e0 } }, 0x0a943c, { { 0x03e1fe, 0x4369, 0, 0, 0, 0x100 } }, 0, 0, 0x0a945c }, FRAMES, 2, receive);
+					break;
+				}
+				case Gimmick::ICICLES:
+				{
+					static const uint8 FRAMES[3] = { 4, 3, 8 };			// The icicle, a floating platform, and what's left of them
+					romsprites::drawFrames(RomSprite { { { ArtLoad::Type::KOSINSKI_MODULED, 0x3d4296, 0x0000 } }, 0x0a91bc, { { 0x3639c0, 0x4001, 0, 0, 0, 0x100 } }, 0, 0, 0x0a91dc }, FRAMES, 3, receive);
+					break;
+				}
+				case Gimmick::BUMPERS:
+				{
+					static const uint8 FRAMES[2] = { 0, 1 };			// Also lit
+					romsprites::drawFrames(RomSprite { { { ArtLoad::Type::NEMESIS, 0x394ab6, 0x6a20 } }, 0x0a8fbc, { { 0x2322ce, 0x4364, 0, 0, 0, 0x100 } }, 0, 0, 0x0a8fdc }, FRAMES, 2, receive);
+					break;
+				}
+				default:
+					break;
+			}
+		}
+
 		void completePodium(Bitmap& bitmap, int x, int y)
 		{
 			const int END = 16;
@@ -165,7 +276,7 @@ namespace n3ds
 				for (int x = 0; x < Canvas::WIDTH; ++x)
 					outPicture.mRoom[x + y * Canvas::WIDTH] = (isDefended && gimmick == Gimmick::WIND) ? bitmap.getPixel(x + shift, y) : getScenePixel(bitmap, vault, x + shift, y);
 			}
-			if (isDefended && gimmick != Gimmick::NONE)
+			if (isDefended && SCENES[vault].mHeight > EXTRA)
 			{
 				const int width = (gimmick == Gimmick::WIND) ? SKY_WIDTH : BELT_WIDTH;
 				const int height = SCENES[vault].mHeight - EXTRA;

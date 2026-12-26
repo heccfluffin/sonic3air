@@ -50,7 +50,8 @@ namespace n3ds
 				int16 mY;
 				Layer mLayer;
 				bool mFlipped = false;
-				uint16 mAttributes = 0;		// If they aren't the same: other colors
+				uint16 mAttributes = 0;		// If they aren't the same: other colors, or tiles
+				uint32 mMapping = 0;		// If it isn't the same
 			};
 			struct Look
 			{
@@ -59,15 +60,17 @@ namespace n3ds
 				uint32 mMapping;
 				uint16 mAttributes;
 				uint8 mFrames[2];
-				Part mParts[5];
+				Part mParts[7];
+				ArtLoad mSecondLoad;		// If the parts need more
 			};
+			const uint8 HIDDEN = 0xff;		// Instead of a frame
 			// The palettes are those of the first acts. Only Angel Island's is a different one: its first act starts with that of the intro
 			const Look LOOKS[badniks::NUM_BADNIKS] =
 			{
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x367dca, 0xa540, 0 }, 0x0a8b7c, 0x3616c0, 0x252a, { 0, 2 }, { } },		// Bloominator
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x36156e, 0, 0x36732a }, 0x0a8b7c, 0x3615a8, 0x2000, { 0, 0 }, { } },		// Rhinobot
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36800c, 0xa900, 0 }, 0x0a8b7c, 0x361776, 0x2548, { 0, 1 }, { { { 3, 3 }, -12, 0, Layer::FRONT }, { { 3, 3 }, -18, -4, Layer::FRONT }, { { 3, 3 }, -23, -9, Layer::FRONT }, { { 4, 4 }, -28, -15, Layer::FRONT } } },		// Monkey Dude
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x3681fe, 0xabe0, 0 }, 0x0a8b7c, 0x361a18, 0xa55f, { 0, 0 }, { { { 1, 1 }, 11, 0, Layer::BEHIND }, { { 1, 1 }, 23, 0, Layer::BEHIND }, { { 1, 1 }, 35, 0, Layer::BEHIND }, { { 2, 2 }, 45, 0, Layer::BEHIND } } },		// Caterkiller Jr.
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x3681fe, 0xabe0, 0 }, 0x0a8b7c, 0x361a18, 0xa55f, { 0, 0 }, { { { 1, 1 }, 11, 0, Layer::BEHIND }, { { 1, 1 }, 23, 0, Layer::BEHIND }, { { 1, 1 }, 35, 0, Layer::BEHIND }, { { 2, 2 }, 45, 0, Layer::BEHIND }, { { 3, 3 }, 53, 0, Layer::BEHIND, false, 0xa548, 0x361776 }, { { 3, 3 }, 59, 0, Layer::BEHIND, false, 0xa548, 0x361776 }, { { HIDDEN, 3 }, 11, 0, Layer::BEHIND } }, { ArtLoad::Type::KOSINSKI_MODULED, 0x36800c, 0xa900, 0 } },		// Caterkiller Jr., with the end of its tail (from Monkey Dude's arm) and a flame
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36a7c6, 0xa720, 0 }, 0x0a8d9c, 0x360dd0, 0xa539, { 0, 1 }, { } },		// Blastoid
 				{ { ArtLoad::Type::NEMESIS, 0x36a3e0, 0x8980, 0 }, 0x0a8d9c, 0x360eb4, 0xa44c, { 1, 2 }, { } },		// Buggernaut
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36a6c4, 0xa9a0, 0 }, 0x0a8d9c, 0x360f26, 0x254d, { 0, 1 }, { } },		// Mega Chopper
@@ -76,7 +79,7 @@ namespace n3ds
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36a552, 0xa720, 0 }, 0x0a8d9c, 0x361364, 0xa539, { 0, 1 }, { } },		// Jawz
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36e0c4, 0xa600, 0 }, 0x0a8f5c, 0x361cb8, 0x2530, { 0, 1 }, { { { 3, 3 }, -16, 12, Layer::BEHIND, true }, { { 3, 3 }, 16, 12, Layer::BEHIND } } },		// Spiker, with what it shoots from on both sides
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x361c40, 0, 0x36d6a4 }, 0x0a8f5c, 0x361c68, 0xa000, { 0, 4 }, { } },		// Bubbles
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36b02c, 0xa9e0, 0 }, 0x0a8f5c, 0x361d26, 0x254f, { 0, 1 }, { } },		// Mantis
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36b02c, 0xa9e0, 0 }, 0x0a8f5c, 0x361d26, 0x254f, { 0, 1 }, { { { 5, 5 }, -9, -11, Layer::FRONT } }, { ArtLoad::Type::KOSINSKI_MODULED, 0x36d572, 0xae00, 0 } },		// Mantis. Its eye and its feet are somewhere else
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x361a78, 0, 0x36ef18 }, 0x0a8fbc, 0x361abc, 0xa000, { 0, 6 }, { } },		// Clamer
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x3700ca, 0xa480, 0 }, 0x0a8fbc, 0x361b34, 0xa524, { 0, 1 }, { } },		// Sparkle
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x3703ec, 0xaa40, 0 }, 0x0a8fbc, 0x361bd0, 0xa552, { 0, 2 }, { { { 5, 5 }, 0, 3, Layer::FRONT }, { { 3, 4 }, 0, 16, Layer::BEHIND } } },		// Batbot
@@ -84,7 +87,7 @@ namespace n3ds
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x0dc6c2, 0xa0c0, 0 }, 0x0a909c, 0x08977c, 0xa506, { 0, 1 }, { } },		// Blaster
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x361e4e, 0, 0x374154 }, 0x0a915c, 0x361e90, 0x2000, { 0, 1 }, { } },		// Penguinator
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x3751c6, 0xa900, 0 }, 0x0a915c, 0x361fae, 0x2548, { 0, 0 }, { { { 1, 1 }, -18, 0, Layer::FRONT }, { { 1, 1 }, 18, 0, Layer::FRONT }, { { 1, 1 }, 0, -18, Layer::FRONT }, { { 1, 1 }, 0, 18, Layer::FRONT } } },		// Star Pointer
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377996, 0xa480, 0 }, 0x0a929c, 0x360400, 0x2524, { 0, 4 }, { } },		// Snale Blaster
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377996, 0xa480, 0 }, 0x0a929c, 0x360400, 0x2524, { 0, 4 }, { { { 5, HIDDEN }, -8, 4, Layer::FRONT }, { { HIDDEN, 7 }, -8, 0, Layer::FRONT }, { { HIDDEN, 7 }, -8, 7, Layer::FRONT } } },		// Snale Blaster, with two guns behind its lid
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377d1a, 0xadc0, 0 }, 0x0a929c, 0x3604a4, 0x256e, { 0, 0 }, { { { 1, 1 }, -16, 0, Layer::FRONT }, { { 1, 1 }, 16, 0, Layer::FRONT }, { { 1, 1 }, 0, -16, Layer::FRONT }, { { 1, 1 }, 0, 16, Layer::FRONT } } },		// Orbinaut
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377be8, 0xa8e0, 0 }, 0x0a929c, 0x3604b8, 0x2547, { 0, 3 }, { } },		// Ribot
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377dfc, 0xab00, 0 }, 0x0a929c, 0x3605c2, 0x2558, { 0, 0 }, { { { 1, 2 }, 0, 12, Layer::FRONT } } },		// Corkey
@@ -96,13 +99,13 @@ namespace n3ds
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x08e4b8, 0, 0x166a8a }, 0x0a943c, 0x08e546, 0xa000, { 0, 6 }, { } },		// Cluckoid
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16adc6, 0xa6c0, 0 }, 0x0a94fc, 0x186c84, 0x2536, { 0, 1 }, { { { 3, 3 }, 16, -14, Layer::BEHIND }, { { 3, 3 }, 18, -20, Layer::BEHIND }, { { 3, 3 }, 16, -26, Layer::BEHIND }, { { 3, 3 }, 11, -31, Layer::BEHIND }, { { 4, 4 }, 4, -34, Layer::FRONT } } },		// Skorp
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16b2ba, 0xa000, 0 }, 0x0a94fc, 0x08f086, 0x2500, { 0, 1 }, { { { 3, 3 }, 20, -8, Layer::FRONT } } },		// Rock'n
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16b038, 0xaae0, 0 }, 0x0a94fc, 0x186d10, 0x2557, { 0, 2 }, { } },		// Sandworm
-				{ { ArtLoad::Type::OBJECT_FRAME, 0x08faa6, 0, 0x16efb2 }, 0x0a967c, 0x08fabe, 0xa000, { 1, 3 }, { } },		// Fireworm
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16b038, 0xaae0, 0 }, 0x0a94fc, 0x186d10, 0x2557, { 0, 2 }, { { { 1, 1 }, 11, 0, Layer::BEHIND }, { { 1, 1 }, 22, 3, Layer::BEHIND }, { { 1, 1 }, 32, 8, Layer::BEHIND }, { { 1, 1 }, 42, 14, Layer::BEHIND } } },		// Sandworm
+				{ { ArtLoad::Type::OBJECT_FRAME, 0x08faa6, 0, 0x16efb2 }, 0x0a967c, 0x08fabe, 0xa000, { 1, 3 }, { { { 1, 1 }, 16, 2, Layer::BEHIND, false, 0xa512, 0x08fa5c }, { { 1, 1 }, 31, 1, Layer::BEHIND, false, 0xa512, 0x08fa5c }, { { 1, 1 }, 46, -3, Layer::BEHIND, false, 0xa512, 0x08fa5c }, { { 4, 5 }, 16, -12, Layer::BEHIND, false, 0xa512, 0x08fa5c }, { { 5, 4 }, 31, -13, Layer::BEHIND, false, 0xa512, 0x08fa5c } }, { ArtLoad::Type::KOSINSKI_MODULED, 0x16f332, 0xa240, 0 } },		// Fireworm
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16f4e4, 0xa600, 0 }, 0x0a967c, 0x08fc90, 0x0530, { 3, 5 }, { } },		// Iwamodoki
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16f7e6, 0xac40, 0 }, 0x0a967c, 0x09008e, 0xa562, { 1, 1 }, { { { 4, 5 }, -14, 6, Layer::FRONT }, { { 3, 4 }, -22, 1, Layer::FRONT } } },		// Toxomister
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x17b17e, 0xa000, 0 }, 0x0a973c, 0x184f34, 0x8500, { 1, 3 }, { { { 4, 5 }, -12, 28, Layer::FRONT }, { { 2, 2 }, -28, -4, Layer::FRONT } } },		// Egg Robo
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x18008c, 0xa000, 0 }, 0x0a98bc, 0x184e5c, 0xa500, { 0, 0 }, { { { 1, 1 }, 0, 20, Layer::BEHIND } } },		// Spikebonker
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x1803ee, 0xa840, 0 }, 0x0a98bc, 0x184e8a, 0xa542, { 0, 3 }, { } },		// Chainspike
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x1803ee, 0xa840, 0 }, 0x0a98bc, 0x184e8a, 0xa542, { 0, 3 }, { { { 2, 2 }, 0, 20, Layer::BEHIND }, { { 2, 2 }, 0, -20, Layer::BEHIND, false, 0xb542 } } },		// Chainspike
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x185852, 0, 0x175a9e }, 0x07d850, 0x1853aa, 0x2000, { 0, 16 }, { } },		// Mecha Sonic
 			};
 
@@ -121,20 +124,21 @@ namespace n3ds
 				{ 20, 5, -10 }, { 21, 0, -18 }, { 23, 0, -5 }, { 28, 0, -6 }, { 31, 3, -9 }, { 32, 0, -4 }, { 33, 0, -7 }, { 34, 0, -8 }, { 35, -4, -5 }, { 37, -2, -10 }, { 38, 0, -10 }, { 29, -2, -12 }, { 39, -2, -21 }
 			};
 
-			bool drawBadnik(int index, int frame, Bitmap& outBitmap, Vec2i& outOrigin)
+			bool drawBadnik(int index, int frame, bool onlyBody, Bitmap& outBitmap, Vec2i& outOrigin)
 			{
 				const Look& look = LOOKS[index];
 				RomSprite sprite;
 				sprite.mLoads[0] = look.mLoad;
 				if (look.mLoad.mType == ArtLoad::Type::OBJECT_FRAME)
 					sprite.mLoads[0].mTarget = look.mFrames[frame];
+				sprite.mLoads[1] = look.mSecondLoad;
 				sprite.mPaletteLine1 = look.mPalette;
 				sprite.mPaletteLine2 = look.mPalette + 0x20;		// A level's palette lines are next to each other
 				size_t count = 0;
-				const auto add = [&](uint8 mappingFrame, int16 x, int16 y, uint16 priority, bool flipped = false, uint16 attributes = 0)
+				const auto add = [&](uint8 mappingFrame, int16 x, int16 y, uint16 priority, bool flipped = false, uint16 attributes = 0, uint32 mapping = 0)
 				{
 					romsprites::SpritePart& part = sprite.mParts[count++];
-					part.mMapping = look.mMapping;
+					part.mMapping = (mapping != 0) ? mapping : look.mMapping;
 					part.mAttributes = ((attributes != 0) ? attributes : look.mAttributes) ^ (flipped ? 0x0800 : 0);		// Only right for frames that are in the middle
 					part.mFrame = mappingFrame;
 					part.mX = x;
@@ -144,8 +148,8 @@ namespace n3ds
 				add(look.mFrames[frame], 0, 0, 0x200);
 				for (const Part& part : look.mParts)
 				{
-					if (part.mLayer != Layer::NONE)
-						add(part.mFrames[frame], part.mX, part.mY, (part.mLayer == Layer::BEHIND) ? 0x280 : 0x180, part.mFlipped, part.mAttributes);
+					if (part.mLayer != Layer::NONE && part.mFrames[frame] != HIDDEN && !onlyBody)
+						add(part.mFrames[frame], part.mX, part.mY, (part.mLayer == Layer::BEHIND) ? 0x280 : 0x180, part.mFlipped, part.mAttributes, part.mMapping);
 				}
 				return romsprites::draw(sprite, false, outBitmap, &outOrigin);
 			}
@@ -179,6 +183,27 @@ namespace n3ds
 			return false;
 		}
 
+		void drawBadnikFrames(int index, const uint8* frames, int count, bool ofParts, const std::function<void(int, Bitmap&, const Vec2i&)>& receive)
+		{
+			// The parts of some have mappings of their own
+			const Look& look = LOOKS[index];
+			const Part* other = nullptr;
+			for (const Part& part : look.mParts)
+			{
+				if (nullptr == other && part.mMapping != 0)
+					other = &part;
+			}
+			RomSprite sprite;
+			sprite.mLoads[0] = look.mLoad;
+			sprite.mLoads[1] = look.mSecondLoad;
+			sprite.mPaletteLine1 = look.mPalette;
+			sprite.mPaletteLine2 = look.mPalette + 0x20;
+			sprite.mParts[0].mMapping = (ofParts && nullptr != other) ? other->mMapping : look.mMapping;
+			sprite.mParts[0].mAttributes = (ofParts && nullptr != other) ? other->mAttributes : look.mAttributes;
+			sprite.mParts[0].mPriority = 0x100;
+			romsprites::drawFrames(sprite, frames, count, receive);
+		}
+
 		uint32 getRarityColor(Rarity rarity)
 		{
 			switch (rarity)
@@ -197,11 +222,12 @@ namespace n3ds
 		}
 
 
-		void BadnikPicture::set(int index)
+		void BadnikPicture::set(int index, bool onlyBody)
 		{
-			if (mIndex == index)
+			if (mIndex == index && mOnlyBody == onlyBody)
 				return;
 			mIndex = index;
+			mOnlyBody = onlyBody;
 			mPrepared = 0;
 			for (Bitmap& frame : mFrames)
 				frame = Bitmap();
@@ -211,7 +237,7 @@ namespace n3ds
 		{
 			if (mIndex < 0 || mPrepared >= 2)
 				return false;
-			if (!drawBadnik(mIndex, mPrepared, mFrames[mPrepared], mOrigins[mPrepared]))
+			if (!drawBadnik(mIndex, mPrepared, mOnlyBody, mFrames[mPrepared], mOrigins[mPrepared]))
 			{
 				RMX_LOG_INFO("Badnik Radar: " << badniks::getInfo(mIndex).mName << " could not be drawn from the ROM");
 				mFrames[mPrepared] = Bitmap();

@@ -56,7 +56,7 @@ namespace n3ds
 			const uint32_t NUM_PRIZES = sizeof(PRIZES) / sizeof(PRIZES[0]);
 			const uint64_t MORE_EVERY = 10000;
 
-			const uint32_t VAULT_PRICES[NUM_VAULTS] = { 0, 5000, 10000, 20000 };
+			const uint32_t VAULT_PRICES[NUM_VAULTS] = { 0, 5000, 10000, 20000, 30000, 40000, 50000, 60000 };
 			const uint32_t GADGET_PRICES[NUM_GADGETS] = { 1000, 500, 1200, 800 };		// Times the level
 			const uint32_t MAX_LEVEL = 1000000;			// Nobody gets there
 

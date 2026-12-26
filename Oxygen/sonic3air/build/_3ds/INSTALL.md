@@ -442,20 +442,23 @@ color themes.
     each one saved, and 40 more if none is missing: 100 for a perfect first heist. A better try later that day pays the difference.
     Save half of the rings, and the robbers come back stronger: faster, more of them, more waves. Lose all, and they get careless.
     Each heist makes the bonus 10% bigger.
-    After each wave but the last, take one of three **power-ups** (with the buttons or a tap); they last until the heist is over. The badniks come from all zones, others each time.
+    After each wave but the last, take one of three **power-ups** (with the buttons or a tap); they last until the heist is over. The badniks come from all zones, others each time,
+    with the attacks they have there: they flash for a moment before. Roll into thrown things to send them back.
     From the second heist on, some stay at the edge and shoot at the capsule or at you: roll into their shots to send them back, and catch the ring that falls out. From the
     third heist on, each has a **twist**, never the same twice in a row; a golden robber's jackpot is 25 rings on top of the best try's bonus. Every
     fifth heist has a **boss** instead: a giant Rhinobot (not from the front!), Knuckles (or Sonic, if you play as Knuckles) or Mecha Sonic. From
     the sixth on, some robbers wear **helmets** and take another hit; from the tenth on, some carry a **shield**: get them from behind, from
     above, or with a full spin dash.
-  - **Heist of the day:** the same waves, twist and boss for everybody with the same date, in any of the four vaults (you don't need to own it),
+  - **Heist of the day:** the same waves, twist and boss for everybody with the same date, in any of the eight vaults (you don't need to own it),
     without gadgets. Up to 200 rings for the best try. Friends nearby see each other's best score.
   - **Raid a friend:** choose three badniks, one for each wave, and a friend nearby (one raid every 5 minutes each). They get an alarm, and five minutes to
     open the Gear and defend their vault, with their gadgets. Nobody loses rings from their bank: the defender gets two for each one
     saved, you get two for each one stolen, for up to six raids a day in total. Raids can be switched off (see below).
-  - **Vaults:** tap Robotnik, or the bar on the page of the upgrades. Three more are for sale: the **Sky Deck** (5,000 rings), where gusts of
-    wind push everyone around, the **Engine Room** (10,000) with a lift, and the **Cargo Belt** (20,000), whose floor moves. Each has its own
-    capsule, robbers, record and daily bonus, 25%, 50% and 75% bigger than the first one's. You can move between yours at any time.
+  - **Vaults:** tap Robotnik, or the bar on the page of the upgrades. Seven more are for sale, on two pages: the **Sky Deck** (5,000 rings), where gusts of
+    wind push everyone around, the **Engine Room** (10,000) with a lift, and the **Cargo Belt** (20,000), whose floor moves,
+    the **Mushroom Cellar** (30,000) with mushrooms that bounce you up high, the **Sunken Palace** (40,000), where the tide comes in and slows everybody down, the **Ice Box** (50,000),
+    slippery, and its icicles hit the robbers as well, and **Las Eggas** (60,000), a casino full of bumpers. Each has its own
+    capsule, robbers, record and daily bonus, 25% bigger than the one before. You can move between yours at any time.
     Each vault can also be made better, without a last level, for 250 rings times its level: 5% more bonus, robbers need longer at the
     capsule, and the lucky ring is worth 5 more. The ring around the hatch gets a new color every five levels.
   - **Gadgets:** four helpers for the Vault Defense, on the page of the upgrades. They work in every vault and have five levels; each costs

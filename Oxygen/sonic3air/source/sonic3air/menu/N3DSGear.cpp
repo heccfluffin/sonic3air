@@ -99,8 +99,10 @@ namespace n3ds
 			const Recti KICK_RECT(6, 204, 100, 30);
 			const Recti DEFEND_RECT(110, 204, 62, 30);
 			const Recti UPGRADES_RECT(176, 204, 68, 30);
+			const Recti VAULT_PAGE_RECT(6, 28, 168, 21);
 			const Recti VAULTS_BAR_RECT(6, 141, 152, 33);
 			const Recti GADGETS_BAR_RECT(162, 141, 152, 33);
+			const int VAULTS_PER_PAGE = 4;
 			const int VAULT_CARD_WIDTH = 148;				// The picture on it
 			const int VAULT_CARD_HEIGHT = 56;
 			// Badnik Radar
@@ -507,7 +509,7 @@ namespace n3ds
 
 				enum class Action
 				{
-					NONE, BACK, VIEW, THEME, POWER,											// Home
+					NONE, BACK, VIEW, THEME, POWER, VAULT_PAGE,											// Home
 					ROW, NEXT_PAGE, RADAR, REFRESH, EMOTE, GIFT, PRANKS, PRANK, RACE_THEM,			// Friends
 					PREVIOUS_ACT, NEXT_ACT, CHARACTER, RIVAL, INVITE, ACCEPT, DECLINE, CANCEL, GIVE_UP,		// Race
 					PERSON, PREVIOUS_PEOPLE, NEXT_PEOPLE,									// Log
@@ -681,7 +683,7 @@ namespace n3ds
 				static Recti getCharacterRect(int index, int y)		{ return Recti(6 + index * 104, y, 100, 36); }
 				static Recti getRivalRect(int index)		{ return Recti(6 + index * 104, 124, 100, 44); }
 				static Recti getUpgradeRect(int index)		{ return Recti(6 + (index % 3) * 104, 51 + (index / 3) * 45, 100, 42); }
-				static Recti getVaultRect(int index)		{ return Recti(6 + (index % 2) * 156, 51 + (index / 2) * 63, 152, 60); }
+				static Recti getVaultRect(int index)		{ return Recti(6 + (index % 2) * 156, 51 + (index / 2 % 2) * 63, 152, 60); }		// Four on each page
 				static Recti getBadnikRect(int cell)		{ return Recti(6 + (cell % 5) * 62, 30 + (cell / 5) * 74, 60, 72); }
 				static Recti getPetButtonRect(int index)	{ return Recti(6 + index * 60, 204, 56, 30); }
 				static Recti getSwatchRect(int index)		{ return Recti(PET_INFO_RECT.x + 2 + index * 23, PET_INFO_RECT.y, 23, PET_INFO_RECT.height); }
@@ -839,8 +841,9 @@ namespace n3ds
 
 						case View::VAULTS:
 						{
-							for (int k = 0; k < ringbank::NUM_VAULTS; ++k)
+							for (int k = mVaultPage * VAULTS_PER_PAGE; k < std::min((mVaultPage + 1) * VAULTS_PER_PAGE, (int)ringbank::NUM_VAULTS); ++k)
 								addButton(Action::VAULT, k, getVaultRect(k));
+							addButton(Action::VAULT_PAGE, 0, VAULT_PAGE_RECT);
 							if (!ringbank::get().ownsVault(mVault))
 							{
 								addButton(Action::BUY_VAULT, 0, INVITE_RECT);
@@ -996,7 +999,10 @@ namespace n3ds
 						mPetPalette = Palette::NONE;
 					}
 					else if (view == View::VAULTS)
+					{
 						mVault = ringbank::get().getCurrentVault();
+						mVaultPage = mVault / VAULTS_PER_PAGE;
+					}
 					else if (view == View::RADIO)
 						mStation = (radio::getStation() >= 0) ? radio::getStation() : mStation;
 					if (!back)
@@ -1451,6 +1457,13 @@ namespace n3ds
 							setStatus(std::string("Robotnik: ") + GADGETS[mGadget].mName + ((level == 0) ? ": SOLD! It works in every vault." : (level + 1 == ringbank::MAX_GADGET_LEVEL) ? ": as good as it gets!" : ": better than ever!"), rgb(0x80ffa0), 5.0f);
 							break;
 						}
+
+						case Action::VAULT_PAGE:
+							mVaultPage = (mVaultPage + 1) % ((ringbank::NUM_VAULTS + VAULTS_PER_PAGE - 1) / VAULTS_PER_PAGE);
+							mVault = mVaultPage * VAULTS_PER_PAGE;
+							mStatusTime = 0.0f;
+							gearsounds::play(Sound::PAGE);
+							break;
 
 						case Action::VAULT:
 							mVault = index;
@@ -3221,18 +3234,21 @@ namespace n3ds
 					const uint64 balance = ringbank::getBalance();
 					const uint32 light = mix(GOLD_COLOR, rgb(0xffffff), 150);
 					const Recti top(6, 29, 308, 19);
-					if (begin(UPPER, top, balance * 31))
+					if (begin(UPPER, Recti(6, 28, 308, 21), balance * 31 + (uint64)mVaultPage * 7 + getPressedHash(Action::VAULT_PAGE, Action::VAULT_PAGE)))
 					{
 						mDraw.fill(top, rgb(0x100806));
-						mDraw.drawLabel(Recti(top.x + 6, top.y, 110, top.height), "RINGS TO SPEND", light);
+						const int pages = (ringbank::NUM_VAULTS + VAULTS_PER_PAGE - 1) / VAULTS_PER_PAGE;
+						drawTextButton(VAULT_PAGE_RECT, "MORE VAULTS " + std::to_string(mVaultPage + 1) + "/" + std::to_string(pages) + ((mVaultPage + 1 < pages) ? " >" : " <"), light, isPressed(Action::VAULT_PAGE));
 						drawBalance(Recti(top.x + 176, top.y, top.width - 176, top.height), balance);
 					}
 
 					// One picture each time, they take a moment
-					int cards = 0;
-					while (cards < ringbank::NUM_VAULTS && !mVaultCards[cards].empty())
+					const int firstCard = mVaultPage * VAULTS_PER_PAGE;
+					const int lastCard = std::min(firstCard + VAULTS_PER_PAGE, (int)ringbank::NUM_VAULTS);
+					int cards = firstCard;
+					while (cards < lastCard && !mVaultCards[cards].empty())
 						++cards;
-					if (cards < ringbank::NUM_VAULTS)
+					if (cards < lastCard)
 					{
 						drawVaultCard(cards, VAULT_CARD_WIDTH, VAULT_CARD_HEIGHT, mVaultCards[cards]);
 						++cards;
@@ -3243,7 +3259,9 @@ namespace n3ds
 						hash = hash * 31 + bank.getVault(k).mLevel * 2 + (ringbank::isHeistOpen(k) ? 1 : 0);
 					if (begin(LIST, Recti(6, 51, 308, 123), hash))
 					{
-						for (int k = 0; k < cards; ++k)
+						if (cards < lastCard)			// Not the ones of the other page
+							mDraw.fill(Recti(6, 51, 308, 123), rgb(0x100806));
+						for (int k = firstCard; k < cards; ++k)
 						{
 							const Recti rect = getVaultRect(k);
 							const ringbank::Vault& vault = bank.getVault(k);
@@ -3619,6 +3637,7 @@ namespace n3ds
 				bool mVisited = false;			// Someone has to be wiped away
 				VaultDefense mDefense;
 				int mVault = 0;					// The chosen one
+				int mVaultPage = 0;
 				int mGadget = 0;				// This one, too
 				bool mWantsDaily = false;		// The heist of the day, not the vault's own
 				int mSquad[heists::SQUAD_SIZE] = { 0, 3, 5 };
@@ -3655,7 +3674,7 @@ namespace n3ds
 			float gNewsTime = 0.0f;		// The light of the button
 			int gNearby = 0;
 
-			const char* const ALARM_NAMES[ringbank::NUM_VAULTS] = { "RING BANK", "SKY DECK", "ENGINE ROOM", "CARGO BELT" };
+			const char* const ALARM_NAMES[ringbank::NUM_VAULTS] = { "RING BANK", "SKY DECK", "ENGINE ROOM", "CARGO BELT", "MUSHROOM CELLAR", "SUNKEN PALACE", "ICE BOX", "LAS EGGAS" };
 
 			void updateAlarm(float timeElapsed)
 			{

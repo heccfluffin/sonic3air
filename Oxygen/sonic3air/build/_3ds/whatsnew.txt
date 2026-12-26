@@ -7,6 +7,9 @@
 - He asks about zones, bosses and badniks, plays music and sounds from the game, and shows pictures and shadows. A right answer hits his machine. A wrong one gets you a pie.
 - Two jokers for each show: 50 / 50, and Tails, who's usually right. Usually.
 - Right answers bring XP and rings, and all ten a voucher. If that's not enough, the endless show goes on until your third mistake.
+- Vault Defense: the badniks use their own moves now! Caterkiller Jr. floats in waves and puffs flames, Skorp stings, Sparkle strikes with lightning, Star Pointer throws its stars, Iwamodoki blows itself up... Each has what it does in its zone, and shows it a moment before.
+- Some badniks were missing parts. Sandworm, Fireworm, Chainspike, Mantis, Snale Blaster and Caterkiller Jr. are complete, on the radar, in the collection and as pets, too.
+- Four new vaults from other zones: the Mushroom Cellar with bouncy mushrooms, the Sunken Palace with a tide, the Ice Box where icicles drop on you AND the robbers, and Las Eggas, a casino full of bumpers.
 - Robotnik's podium in the Ring Bank isn't cut off on the left anymore.
 
 ## b132 | Dec 26, 2026

@@ -23,16 +23,20 @@ namespace n3ds
 		struct BadnikPicture		// Two frames, so it moves a bit
 		{
 			int mIndex = -1;
+			bool mOnlyBody = false;	// Someone else takes care of the parts that move
 			int mPrepared = 0;
 			Bitmap mFrames[2];
 			Vec2i mOrigins[2];
 
-			void set(int index);
+			void set(int index, bool onlyBody = false);
 			bool prepare();			// One frame each time. True if something is new
 			void draw(Canvas& canvas, int centerX, int centerY, int maxWidth, int maxHeight, int frame, Canvas::Look look = Canvas::Look::NORMAL, uint32 color = 0, bool enlarge = false) const;
 		};
 
 		bool getBadnikHead(int index, Vec2i& outPosition);		// Where a hat goes, from the origin; false if it isn't known
+
+		// Single frames of its mappings, for attacks and the like. "ofParts" for the ones that belong to its parts, if these are separate
+		void drawBadnikFrames(int index, const uint8* frames, int count, bool ofParts, const std::function<void(int, Bitmap&, const Vec2i&)>& receive);
 
 		uint32 getRarityColor(badniks::Rarity rarity);
 		const char* getRarityName(badniks::Rarity rarity);

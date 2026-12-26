@@ -11,6 +11,7 @@
 
 #if defined(PLATFORM_3DS)
 
+#include <functional>
 #include "sonic3air/menu/N3DSGearCanvas.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 
@@ -20,7 +21,7 @@ namespace n3ds
 	namespace gear
 	{
 		// What makes the Vault Defense different there
-		enum class Gimmick : uint8 { NONE, WIND, LIFT, BELT };
+		enum class Gimmick : uint8 { NONE, WIND, LIFT, BELT, MUSHROOMS, WATER, ICICLES, BUMPERS };
 
 		struct Platform			// Everyone can jump up through it
 		{
@@ -36,9 +37,14 @@ namespace n3ds
 			const char* mWelcome;			// Robotnik's
 			Gimmick mGimmick;
 			uint32 mCapsule[4];				// From dark to light; all 0 for the colors that come with the prizes
-			Platform mPlatforms[2];			// Without a width: not there
+			Platform mPlatforms[3];			// Without a width: not there
 		};
 		const VaultTheme& getVaultTheme(int vault);
+
+		// What stands around in there: mushrooms, bumpers or floating ice. The middle, for mushrooms the floor below it
+		static const int NUM_VAULT_THINGS = 3;
+		const Vec2i* getVaultThings(int vault);		// Without an x: not there
+		void drawVaultThings(int vault, const std::function<void(int, Bitmap&, const Vec2i&)>& receive);		// All their pictures
 
 		// A room is wider than the screen: the Vault Defense shows its left part, the page of the bank the rest
 		static const int VAULT_HEIGHT = 152;

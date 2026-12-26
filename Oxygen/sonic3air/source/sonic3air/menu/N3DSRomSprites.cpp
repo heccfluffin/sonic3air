@@ -402,20 +402,57 @@ namespace n3ds
 			}
 		}
 
+		namespace
+		{
+			bool loadSprite(const Rom& rom, const RomSprite& sprite, Vram& vram, uint32 (&palettes)[4][16]);
+			bool composeSprite(const Rom& rom, const RomSprite& sprite, const Vram& vram, const uint32 (&palettes)[4][16], bool flipX, Bitmap& outBitmap, Vec2i* outOrigin);
+		}
+
 		bool draw(const RomSprite& sprite, bool flipX, Bitmap& outBitmap, Vec2i* outOrigin)
 		{
 			Rom rom;
-			if (!getRom(rom))
-				return false;
-
 			Vram vram;
+			uint32 palettes[4][16];
+			return getRom(rom) && loadSprite(rom, sprite, vram, palettes) && composeSprite(rom, sprite, vram, palettes, flipX, outBitmap, outOrigin);
+		}
+
+		bool drawFrames(const RomSprite& sprite, const uint8* frames, int count, const std::function<void(int, Bitmap&, const Vec2i&)>& receive)
+		{
+			Rom rom;
+			Vram vram;
+			uint32 palettes[4][16];
+			if (!getRom(rom) || !loadSprite(rom, sprite, vram, palettes))
+				return false;
+			RomSprite single = sprite;
+			for (int k = 0; k < count; ++k)
+			{
+				single.mParts[0].mFrame = frames[k];
+				if (sprite.mLoads[0].mType == ArtLoad::Type::OBJECT_FRAME)
+				{
+					// These have art of their own for each frame
+					single.mLoads[0].mTarget = frames[k];
+					vram = Vram();
+					if (!loadSprite(rom, single, vram, palettes))
+						continue;
+				}
+				Bitmap bitmap;
+				Vec2i origin;
+				if (composeSprite(rom, single, vram, palettes, false, bitmap, &origin))
+					receive(k, bitmap, origin);
+			}
+			return true;
+		}
+
+		namespace
+		{
+		bool loadSprite(const Rom& rom, const RomSprite& sprite, Vram& vram, uint32 (&palettes)[4][16])
+		{
 			for (const ArtLoad& artLoad : sprite.mLoads)
 			{
 				if (!load(rom, artLoad, vram))
 					return false;
 			}
 
-			uint32 palettes[4][16];
 			readPaletteLine(rom, (sprite.mPaletteLine0 != 0) ? sprite.mPaletteLine0 : MAIN_PALETTE, palettes[0]);
 			if (sprite.mSuperColors != 0)
 			{
@@ -430,7 +467,11 @@ namespace n3ds
 					palettes[line][i] = 0xff000000 | (i * 0x101010);
 			if (sprite.mPaletteLine2 != 0)
 				readPaletteLine(rom, sprite.mPaletteLine2, palettes[2]);
+			return true;
+		}
 
+		bool composeSprite(const Rom& rom, const RomSprite& sprite, const Vram& vram, const uint32 (&palettes)[4][16], bool flipX, Bitmap& outBitmap, Vec2i* outOrigin)
+		{
 			// All pieces of all parts, placed (and flipped) like the game does
 			struct Placed { Piece piece; uint16 priority; int order; };
 			std::vector<Placed> placed;
@@ -487,6 +528,7 @@ namespace n3ds
 				}
 			}
 			return true;
+		}
 		}
 
 		namespace

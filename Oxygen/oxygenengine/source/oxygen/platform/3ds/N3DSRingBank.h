@@ -50,7 +50,7 @@ namespace n3ds
 
 		// Robotnik has some more vaults for sale. Each can be made better without an end, and has robbers of its own: they come back
 		// stronger each time they get beaten
-		static const int NUM_VAULTS = 4;
+		static const int NUM_VAULTS = 8;
 		struct Vault
 		{
 			uint32_t mLevel = 0;			// 0 for not bought yet

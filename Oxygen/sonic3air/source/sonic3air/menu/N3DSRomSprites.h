@@ -10,6 +10,7 @@
 
 #if defined(PLATFORM_3DS)
 
+#include <functional>
 #include <rmxbase.h>
 
 
@@ -51,6 +52,9 @@ namespace n3ds
 		// Draws the whole sprite into the bitmap (sized to fit it, see-through around it); false if the ROM data doesn't look right
 		// "outOrigin" (optional) gets where the sprite's own origin is in the bitmap, for lining up frames of different sizes
 		bool draw(const RomSprite& sprite, bool flipX, Bitmap& outBitmap, Vec2i* outOrigin = nullptr);
+
+		// Many frames of the first part, but its art gets unpacked only once
+		bool drawFrames(const RomSprite& sprite, const uint8* frames, int count, const std::function<void(int, Bitmap&, const Vec2i&)>& receive);
 
 		// A view into a level: its background layer and (optionally) the foreground on top, each at its own position
 		struct LevelView
