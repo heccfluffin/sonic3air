@@ -419,7 +419,9 @@ color themes.
   - **Gifts:** 10 rings or a shield. Tails brings it in the Tornado and drops it into your friend's act (not in Time Attack or
     the Chaos Challenge; it waits until they're in an act). One gift every 3 minutes for each friend.
   - **Pranks:** the first tap on one tells what it does, the second sends it. One a minute for each friend (three after the big ones). They never
-    hurt anyone, and wait until bosses and loops are over. To not get any, set **Pranks** on the Friends tab to NO THANKS.
+    hurt anyone, and wait until bosses and loops are over. **Call Robotnik** brings up a phone (its dialing sound is made by celi): tell him where
+    your friend is, then choose what he does there: put a bounty on them, bomb them, lock them up (mash jump to break out) or fire
+    the Egg Ray. All of it can be dodged. Tap the phone to hang up. To not get any pranks, set **Pranks** on the Friends tab to NO THANKS.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
     Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A
     **Banishment** takes two minutes (and can be sent to the same friend again after ten); then they're back where they were, or at a safe place close by.

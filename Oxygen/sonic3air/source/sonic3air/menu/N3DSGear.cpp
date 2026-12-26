@@ -21,6 +21,7 @@
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/data/N3DSExtraCharacters.h"
+#include "sonic3air/data/N3DSFaceCam.h"
 #include "sonic3air/data/N3DSGiftDrop.h"
 #include "sonic3air/data/N3DSLiveRace.h"
 #include "sonic3air/data/N3DSPranks.h"
@@ -372,6 +373,8 @@ namespace n3ds
 					mDefense.stop();
 					mRadar = std::vector<uint32>();
 					mAngles = std::vector<uint8>();
+					mCall = Call();
+					mCallHead.clear();
 					mBank.release();
 					mBadnikRadar.release();
 					mAlbum.release();
@@ -416,6 +419,7 @@ namespace n3ds
 				{
 					mTime += timeElapsed;
 					mStatusTime = std::max(mStatusTime - timeElapsed, 0.0f);
+					updateCall(timeElapsed);
 					mFriendsTime -= timeElapsed;
 					if (mFriendsTime > 0.0f)
 						return;
@@ -546,8 +550,26 @@ namespace n3ds
 					SCAN, BADNIK, PREVIOUS_BADNIKS, NEXT_BADNIKS, ADOPT,					// Badnik Radar
 					FEED, COLORS, HATS, FOLLOW, SWATCH, HAT, PET_INFO,								// The pet
 					PREVIOUS_STATION, NEXT_STATION, RADIO_POWER, SURPRISE,					// Egg Radio
-					OPEN_CODES, OPEN_KEYPAD, CONTACT, KEY, DELETE_KEY, ENTER				// Friend codes
+					OPEN_CODES, OPEN_KEYPAD, CONTACT, KEY, DELETE_KEY, ENTER,				// Friend codes
+					HANG_UP, JOB																// Robotnik's phone
 				};
+				// Telling Robotnik where someone is, and what to do there
+				struct Call
+				{
+					enum class Step { NONE, DIALING, HELLO, TELLING, CURIOUS, CHOOSING, GOODBYE, OVER };
+					Step mStep = Step::NONE;
+					float mTime = 0.0f;			// Of this step
+					uint64 mTarget = 0;
+					uint8 mPrank = 0;
+					bool mInLevel = false;
+					std::string mName;
+					std::string mPlace;
+					std::string mLine;
+				};
+				static constexpr float CALL_RINGS = 2.35f;
+				static constexpr float CALL_ANSWERED = 3.2f;
+				static constexpr float CALL_PATIENCE = 25.0f;
+
 				struct Button
 				{
 					Action mAction = Action::NONE;
@@ -706,6 +728,7 @@ namespace n3ds
 				static Recti getContactRect(int index)		{ return Recti(CONTACTS_RECT.x + (index % 2) * 156, CONTACTS_RECT.y + (index / 2) * 26, 152, 24); }
 				static Recti getKeyRect(int index)			{ return Recti(KEYS_RECT.x + (index % 8) * 38, KEYS_RECT.y + (index / 8) * 28, 36, 26); }
 				static Recti getRowRect(int row)			{ return Recti(LIST_RECT.x + 3, LIST_RECT.y + 1 + row * 29, LIST_RECT.width - 6, 29); }
+				static Recti getJobRect(int job)			{ return Recti(LIST_RECT.x + 6, LIST_RECT.y + 31 + job * 21, LIST_RECT.width - 12, 20); }
 				static Recti getEmoteRect(int emote)		{ return Recti(6 + emote * 38, 170, 36, 28); }
 				static const int PRANKS_PER_ROW = 6;
 				static const int NUM_PRANK_ROWS = ((int)friends::NUM_PRANKS + PRANKS_PER_ROW - 1) / PRANKS_PER_ROW;
@@ -759,6 +782,14 @@ namespace n3ds
 							addButton(Action::RADAR, 0, RADAR_RECT);
 							if (getNumPages() > 1)
 								addButton(Action::NEXT_PAGE, 0, Recti(PAGE_RECT.x - 8, PAGE_RECT.y - 4, PAGE_RECT.width + 12, PAGE_RECT.height + 8));
+							if (mCall.mStep == Call::Step::CHOOSING)
+							{
+								for (int k = 0; k < (int)pranks::Job::_NUM; ++k)
+									addButton(Action::JOB, k, getJobRect(k));
+							}
+							if (mCall.mStep != Call::Step::NONE)
+								addButton(Action::HANG_UP, 0, (mCall.mStep == Call::Step::CHOOSING) ? Recti(LIST_RECT.x, LIST_RECT.y, LIST_RECT.width, 30) : LIST_RECT);
+							else
 							for (int k = 0; k < MAX_ROWS && mPage * MAX_ROWS + k < (int)mFriends.size(); ++k)
 								addButton(Action::ROW, k, getRowRect(k));
 							for (int k = getFirstOfRow(); k < getEndOfRow(); ++k)
@@ -993,6 +1024,7 @@ namespace n3ds
 
 				void openView(View view, bool back = false)
 				{
+					mCall = Call();
 					mView = view;
 					mEverything = true;
 					mStatusTime = 0.0f;
@@ -1270,15 +1302,36 @@ namespace n3ds
 								break;
 							}
 							const uint64 wait = friends::getPrankWait(target, (uint8)index);
-							if (wait > 0 || !friends::sendPrank((uint8)index, target))
+							const bool withCall = (index == friends::PRANK_VISIT || index == friends::PRANK_BOUNCE);		// Then it goes out during that
+							if (wait > 0 || (!withCall && !friends::sendPrank((uint8)index, target)))
 							{
 								refuse((wait > 0) ? String(0, (index == friends::PRANK_BANISH) ? "The hole needs a break. Next banishment in %d:%02d." : "Let them calm down first. Next prank in %d:%02d.", (int)(wait / 60000), (int)(wait / 1000 % 60)).toStdString() : std::string("Too much is on its way already."));
+								break;
+							}
+							if (withCall)
+							{
+								callRobotnik(target, (uint8)index);
+								setStatus("Calling Robotnik... tap the phone to hang up.", rgb(0xffe060), 7.0f);
 								break;
 							}
 							gearsounds::play(Sound::SEND);
 							setStatus("Hehe... that's on its way to " + getNameOf(target) + ".", rgb(0xffe060));
 							break;
 						}
+
+						case Action::HANG_UP:
+							mCall = Call();
+							gearsounds::play(Sound::PHONE);
+							mStatusTime = 0.0f;
+							break;
+
+						case Action::JOB:
+							if (mCall.mStep == Call::Step::CHOOSING)
+							{
+								gearsounds::play(Sound::TAP);
+								giveJob((uint8)index);
+							}
+							break;
 
 						case Action::RACE_THEM:
 							openView(View::RACE);
@@ -2356,8 +2409,256 @@ namespace n3ds
 					drawBack();
 				}
 
+				// ----- Robotnik's phone -----
+
+				void callRobotnik(uint64 target, uint8 prank)
+				{
+					// Nothing goes out before he knows what to do
+					mCall = Call();
+					mCall.mStep = Call::Step::DIALING;
+					mCall.mTarget = target;
+					mCall.mPrank = prank;
+					mCall.mName = getNameOf(target);
+					const Friend* other = findFriend(target);
+					mCall.mInLevel = (nullptr != other && (other->mNote.mActivity == Activity::PLAYING || other->mNote.mActivity == Activity::TIME_ATTACK));
+					const std::string zone = mCall.mInLevel ? getZoneText(other->mNote.mZone, other->mNote.mAct) : std::string();
+					mCall.mPlace = !zone.empty() ? ("in " + zone) : mCall.mInLevel ? std::string("in some level") : std::string("in the menus");
+					static const char* const HELLOS[5] = { "WHY are you calling me?! I'm BUSY!", "YOU again?! Who gave you this number?", "WHAT?! I was in the bathtub!", "No, I do NOT want a new phone plan!", "This better be about my PIZZA!" };
+					mCall.mLine = HELLOS[friends::getTime() / 100 % 5];
+					gearsounds::play(Sound::DIALING);
+					RMX_LOG_INFO("Gear: calling Robotnik about " << mCall.mName << " " << mCall.mPlace);
+				}
+
+				void nextCallStep(Call::Step step)
+				{
+					mCall.mStep = step;
+					mCall.mTime = 0.0f;
+				}
+
+				// He hears where they are and what to do, and the prank goes out
+				void giveJob(uint8 job)
+				{
+					static const char* const GOODBYES[(int)pranks::Job::_NUM] = { "Everyone will hunt them! For FIVE whole rings!", "Load the airship! They won't know what hit them!", "My finest cage! It even has a doorbell!", "Charge the EGG RAY! And bring my good glasses!" };
+					const bool bouncy = (mCall.mPrank == friends::PRANK_BOUNCE);
+					const bool sent = friends::sendPrank(mCall.mPrank, mCall.mTarget, job);
+					mCall.mLine = !sent ? "There's nobody there! You're wasting my time!" : bouncy ? "I just had FOUR coffees! Boing! I'm on my way!" : GOODBYES[job];
+					if (sent)
+						setStatus(mCall.mInLevel ? ("Hehe... he's on his way to " + mCall.mName + ".") : ("He'll wait until " + mCall.mName + " plays a level."), rgb(0xffe060), 6.0f);
+					else
+						setStatus(mCall.mName + (friends::isOnline() ? " isn't online any more." : " isn't nearby any more."), WARNING_COLOR);
+					nextCallStep(Call::Step::GOODBYE);
+				}
+
+				void updateCall(float timeElapsed)
+				{
+					if (mCall.mStep == Call::Step::NONE)
+						return;
+					const float before = mCall.mTime;
+					mCall.mTime += std::min(timeElapsed, 0.1f);
+					const auto passes = [&](float time)  { return before < time && mCall.mTime >= time; };
+					switch (mCall.mStep)
+					{
+						case Call::Step::DIALING:
+							if (passes(CALL_RINGS))
+								gearsounds::play(Sound::RINGING);
+							if (passes(CALL_ANSWERED))
+							{
+								gearsounds::play(Sound::PHONE);
+								nextCallStep(Call::Step::HELLO);
+							}
+							break;
+
+						case Call::Step::HELLO:
+							if (passes(2.6f))
+							{
+								mCall.mLine = mCall.mName + " is " + mCall.mPlace + "!";
+								nextCallStep(Call::Step::TELLING);
+							}
+							break;
+
+						case Call::Step::TELLING:
+							if (passes(1.9f))
+							{
+								// Suddenly he has all the time in the world
+								static const char* const REACTIONS[4] = { "...Oh? OHO! Do go on, my friend!", "WAIT. Really?! Hohoho! I'm all ears!", "They ARE?! Forget the bathtub!", "...You have my FULL attention." };
+								mCall.mLine = REACTIONS[friends::getTime() / 100 % 4];
+								nextCallStep(Call::Step::CURIOUS);
+							}
+							break;
+
+						case Call::Step::CURIOUS:
+							if (passes(2.3f))
+							{
+								if (mCall.mPrank == friends::PRANK_BOUNCE)
+									giveJob(0);
+								else
+								{
+									nextCallStep(Call::Step::CHOOSING);
+									setStatus("Robotnik: So! How shall we DESTROY them? Hohoho!", rgb(0xffd8b0), CALL_PATIENCE);
+								}
+							}
+							break;
+
+						case Call::Step::CHOOSING:
+							if (passes(CALL_PATIENCE))
+							{
+								mCall.mLine = "Hello? HELLO? Prank calls. How childish!";
+								nextCallStep(Call::Step::GOODBYE);
+							}
+							break;
+
+						case Call::Step::GOODBYE:
+							if (passes(2.9f))
+							{
+								gearsounds::play(Sound::PHONE);
+								nextCallStep(Call::Step::OVER);
+							}
+							break;
+
+						default:
+							if (passes(0.7f))
+								mCall = Call();
+							break;
+					}
+				}
+
+				void prepareCallPictures()
+				{
+					// His head three times as big, as seen through the camera of a cheap phone
+					const int face = (mCall.mStep == Call::Step::CURIOUS) ? 1 : 0;		// With his eyes wide open
+					if (!mCallHead.empty() && mCallFace == face)
+						return;
+					Bitmap head;
+					Vec2i origin;
+					mCallFace = face;
+					mCallHead.create(63, 45, rgb(0x28182c));
+					if (!facecam::drawHead(face, head, origin))
+						return;
+					for (int y = 0; y < 45; ++y)
+					{
+						for (int x = 0; x < 63; ++x)
+						{
+							const int fromX = x / 3 - 12 + origin.x;
+							const int fromY = y / 3 - 8 + origin.y;
+							const uint32 pixel = (fromX >= 0 && fromY >= 0 && fromX < head.getWidth() && fromY < head.getHeight()) ? head.getPixel(fromX, fromY) : 0;
+							if ((pixel >> 24) != 0)
+								mCallHead.setPixel(x, y, 0xff000000 | pixel);
+						}
+					}
+				}
+
+				void drawCall()
+				{
+					const float time = mCall.mTime;
+					const Call::Step step = mCall.mStep;
+					const bool dialing = (step == Call::Step::DIALING);
+					const bool over = (step == Call::Step::OVER);
+					// The keys, in time with celi's tones
+					static const float STARTS[9] = { 0.04f, 0.155f, 0.27f, 0.38f, 0.50f, 0.74f, 0.97f, 1.20f, 1.67f };
+					static const float ENDS[9]	 = { 0.14f, 0.23f, 0.35f, 0.46f, 0.58f, 0.81f, 1.09f, 1.62f, 2.09f };
+					static const char NUMBER[10] = "124432363";
+					int dialed = dialing ? 0 : 9;
+					int key = -1;
+					for (int k = 0; k < 9 && dialing && time >= STARTS[k]; ++k)
+					{
+						++dialed;
+						key = (time < ENDS[k]) ? (NUMBER[k] - '1') : -1;
+					}
+					const bool ringing = dialing && time >= CALL_RINGS;
+					const bool shake = ringing && ((int)(time * 10.0f) & 1);
+					const size_t shown = dialing ? 0 : over ? mCall.mLine.length() : std::min((size_t)(time * 38.0f) + 1, mCall.mLine.length());
+					const bool isPlayer = (step == Call::Step::TELLING);
+					const int bob = (!isPlayer && !over && shown < mCall.mLine.length()) ? ((int)(time * 8.0f) & 1) : 0;
+					const uint64 hash = 0x70e1 + (uint64)step * 1009 + (uint64)dialed * 3 + (uint64)(key + 1) * 101 + (uint64)shown * 10007 + (uint64)bob * 500009 + (ringing ? 77 : 0) + (shake ? 900007 : 0) + getPressedHash(Action::HANG_UP, Action::JOB);
+					if (!begin(LIST, LIST_RECT, hash))
+						return;
+
+					const uint32 neon = rgb(0xf04838);
+					mDraw.drawPanel(LIST_RECT, neon, 30, 8);
+					const Recti screen(LIST_RECT.x + 8, LIST_RECT.y + 7, 106, 20);
+					mDraw.fill(Recti(screen.x - 1, screen.y - 1, screen.width + 2, screen.height + 2), mix(rgb(0x000000), neon, 150));
+					mDraw.fill(screen, rgb(0x04060c));
+					std::string digits(NUMBER, (size_t)dialed);
+					digits.resize(9, ' ');
+					for (int k = 0; k < 3; ++k)
+						mDraw.drawDigits(screen.x + 32 + k * 33, screen.y + 5, digits.substr((size_t)k * 3, 3), rgb(0x40f080));
+					mDraw.drawText(global::mOxyfontSmall, Recti(screen.x + screen.width + 4, screen.y, 62, screen.height), over ? "BYE!" : ringing ? "RINGING" : dialing ? "DIALING" : "ON AIR", 5, over ? rgb(0x9098a8) : dialing ? rgb(0xffe060) : rgb(0x40f080));
+
+					if (dialing)
+					{
+						// What a phone looks like
+						for (int k = 0; k < 12; ++k)
+						{
+							const Recti rect(LIST_RECT.x + 10 + (k % 3) * 30, LIST_RECT.y + 33 + (k / 3) * 20, 28, 18);
+							mDraw.drawPanel(rect, (k == key) ? rgb(0xffe060) : theme().mFriends, (k == key) ? 256 : 40, 4);
+							static const char* const KEYS[12] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#" };
+							mDraw.drawText(global::mOxyfontSmall, rect, KEYS[k], 5, rgb(0xffffff));
+						}
+						const Recti side(LIST_RECT.x + 104, LIST_RECT.y + 33, 74, 78);
+						mDraw.drawIcon(Icon::PRANK_VISIT, side.x + side.width / 2 - 16 + (shake ? 2 : 0), side.y + 8, 256, 2);
+						mDraw.drawText(global::mOxyfontTiny, Recti(side.x, side.y + 46, side.width, 10), "DR. ROBOTNIK", 5, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontTiny, Recti(side.x, side.y + 58, side.width, 10), "Lair, 2nd floor", 5, rgb(0xb0b8d0));
+						return;
+					}
+
+					if (step == Call::Step::CHOOSING)
+					{
+						static const char* const NAMES[(int)pranks::Job::_NUM] = { "PUT A BOUNTY ON THEM!", "BOMB THEM!", "LOCK THEM UP!", "FIRE THE EGG RAY!" };
+						for (int k = 0; k < (int)pranks::Job::_NUM; ++k)
+						{
+							const Recti rect = getJobRect(k);
+							const bool pressed = isPressed(Action::JOB, k);
+							mDraw.drawPanel(rect, rgb(0xffb040), pressed ? 256 : 70, 5);
+							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x, rect.y + (pressed ? 1 : 0), rect.width, rect.height), NAMES[k], 5, rgb(0xffffff));
+						}
+						return;
+					}
+
+					prepareCallPictures();
+					const Recti window(LIST_RECT.x + 9, LIST_RECT.y + 36, 63, 45);
+					mDraw.fill(Recti(window.x - 2, window.y - 2, window.width + 4, window.height + 4), mix(rgb(0x000000), neon, 190));
+					if (over)
+					{
+						mDraw.fill(window, rgb(0x101018));
+						mDraw.fill(Recti(window.x + 6, window.y + window.height / 2, window.width - 12, 1), rgb(0xc0d0f0));		// An old screen going off
+					}
+					else
+					{
+						mDraw.setClip(window);
+						mDraw.fill(window, rgb(0x28182c));
+						mDraw.drawBitmap(mCallHead, window.x, window.y + bob * 2);
+						mDraw.resetClip();
+						for (int y = 1; y < window.height; y += 3)
+						{
+							for (int x = 0; x < window.width; ++x)
+								mDraw.blend(window.x + x, window.y + y, rgb(0x000000), 40);
+						}
+					}
+					mDraw.drawText(global::mOxyfontTiny, Recti(window.x - 4, window.y + window.height + 6, window.width + 8, 10), "DR. ROBOTNIK", 5, rgb(0xffffff));
+					mDraw.drawText(global::mOxyfontTiny, Recti(window.x - 4, window.y + window.height + 17, window.width + 8, 10), "Tap: hang up", 5, rgb(0x9098a8));
+
+					// Wrapped as the whole line, so no word jumps to the next one
+					const Recti box(LIST_RECT.x + 80, LIST_RECT.y + 34, 99, 76);
+					mDraw.fill(box, rgb(0x04060c));
+					mDraw.drawText(global::mOxyfontTiny, Recti(box.x + 5, box.y + 4, box.width - 8, 10), isPlayer ? "YOU:" : "ROBOTNIK:", 1, rgb(0x9098a8));
+					std::vector<std::wstring> lines;
+					global::mOxyfontTiny.wordWrapText(lines, box.width - 9, String(mCall.mLine));
+					size_t left = shown;
+					for (size_t k = 0; k < lines.size() && k < 5 && left > 0; ++k)
+					{
+						const std::wstring part = lines[k].substr(0, left);
+						left -= std::min(left, lines[k].length() + 1);
+						mDraw.drawText(global::mOxyfontTiny, Recti(box.x + 5, box.y + 17 + (int)k * 11, box.width - 8, 10), WString(part).toString().toStdString(), 1, isPlayer ? rgb(0x60d8ff) : rgb(0xffd8b0));
+					}
+				}
+
 				void drawList()
 				{
+					if (mCall.mStep != Call::Step::NONE)
+					{
+						drawCall();
+						return;
+					}
 					const Visibility visibility = friends::getVisibility();
 					uint64 hash = rmx::getMurmur2_64(String(0, "%d %d %d", mPage, (int)visibility, (int)friends::isUnavailable() + (friends::isBlocked() ? 2 : 0) + (friends::isWirelessOff() ? 4 : 0) + (friends::isWirelessStuck() ? 8 : 0) + (int)online::getState() * 16));
 					if (mFriends.empty())
@@ -3917,6 +4218,10 @@ namespace n3ds
 				SpriteFrame mFlickyPicture;
 				int mPrankRow = 0;			// None (the faces are there), or 1 and up
 
+				Call mCall;
+				Bitmap mCallHead;
+				int mCallFace = 0;
+
 				friends::Race mRace;
 				RaceStep mLastStep = RaceStep::SETUP;
 				int mAct = 0;
@@ -4159,6 +4464,9 @@ namespace n3ds
 			gPage.setStatus(text, WARNING_COLOR, 8.0f);
 		}
 
+		uint8 getCharacters()	{ return gPage.mCharacters; }
+		Look getLook()			{ return gPage.mLook; }
+
 		void setCharacters(uint8 characters, const Look& look)
 		{
 			gPage.mCharacters = characters;
@@ -4252,7 +4560,7 @@ namespace n3ds
 					RMX_LOG_INFO("Gear: prank " << (int)received.mMessage.mValue << " from " << received.mName);
 					passersby::onEvent(received.mFrom, passersby::Event::PRANK_GOT);
 					if (friends::areWelcomePranks())
-						pranks::add(received.mMessage.mValue, received.mName);
+						pranks::add(received.mMessage.mValue, received.mName, friends::getJob(received.mMessage));
 					gPage.setStatus(received.mName + " is up to something...", rgb(0xffe060));
 				}
 				else
@@ -4262,7 +4570,7 @@ namespace n3ds
 					RMX_LOG_INFO("Gear: a gift from " << received.mName);
 					passersby::onEvent(received.mFrom, prank ? passersby::Event::PRANK_GOT : passersby::Event::GIFT_GOT);
 					if (prank)
-						pranks::add(received.mMessage.mValue, received.mName);
+						pranks::add(received.mMessage.mValue, received.mName, friends::getJob(received.mMessage));
 					else
 						giftdrop::add(received.mMessage.mValue, received.mName);
 					addPopup(received.mName, "has a gift for you!", getFaceIndex(received.mCharacters, received.mLook, 1));

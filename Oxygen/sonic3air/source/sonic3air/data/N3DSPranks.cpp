@@ -16,6 +16,7 @@
 #include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSGiftDrop.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
+#include "sonic3air/menu/N3DSEmotes.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
 
@@ -64,7 +65,7 @@ namespace n3ds
 				{ "TOPSY-TURVY",	"the world on its head, 5 seconds",		"turned your world on its head!",			360 },
 				{ "SEASICK",		"everything sways for a while",			"sends you out to sea!",					540 },
 				{ "SQUEAKY SHOES",	"every step squeaks, 25 seconds",		"swapped your shoes. Take a few steps!",	1500 },
-				{ "VISITOR",		"Robotnik drops by. Just to look",		"told Robotnik where you are!",				1080 },
+				{ "CALL ROBOTNIK",	"and tell him where they are. Hehehe",	"told Robotnik where you are!",				1500 },
 				{ "RAIN CLOUD",		"follows them, and only rains there. Then: ZAP!",	"sent you a little cloud!",			1500 },
 				{ "FOOL'S GOLD",	"it rains rings! None are real",		"sends you a ring shower!",					660 },
 				{ "SURPRISE TRIP",	"off to a special or bonus stage",		"booked you a trip! Dodge the ring!",		3600 },		// These two at most: usually it's over much sooner
@@ -82,6 +83,7 @@ namespace n3ds
 			struct Waiting
 			{
 				uint8 mPrank = 0;
+				uint8 mJob = 0;
 				std::string mFrom;
 			};
 			const size_t MAX_WAITING = 6;
@@ -156,7 +158,7 @@ namespace n3ds
 			const int RAIN_FRAMES = 60;			// The cloud leaves in the last second
 			const int GOLD_FRAMES = 200;		// And no new rings in the last seconds
 
-			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, NOTE, GLASSES, HOLE_1, HOLE_2, HOLE_3, HOLE_4, EXIT, GIANT_1, GIANT_LAST = GIANT_1 + 11, SIGN_1, SIGN_2, BULB_1, BULB_2, CLOUD_ANGRY, VINE, SPRING, SPRING_OUT, WEIGHT, _NUM_PICTURES };
+			enum Picture { CLOUD = 0, DROP, SPLASH, RING_1, RING_2, RING_3, RING_4, PUFF_1, PUFF_2, PUFF_3, NOTE, GLASSES, HOLE_1, HOLE_2, HOLE_3, HOLE_4, EXIT, GIANT_1, GIANT_LAST = GIANT_1 + 11, SIGN_1, SIGN_2, BULB_1, BULB_2, CLOUD_ANGRY, VINE, SPRING, SPRING_OUT, WEIGHT, CAMERA, POSTER, BOMB, BOMB_LIT, BANG, CAGE_FRONT, SIGHT, _NUM_PICTURES };
 			uint64 gKeys[_NUM_PICTURES] = {};
 
 			// The cloud's lightning
@@ -193,6 +195,72 @@ namespace n3ds
 			int gTrapWait = 0;
 			int gFlat = 0;			// Frames since the weight hit, 0 if it didn't
 			const int FLAT_FRAMES = 110;
+
+			// Robotnik got a call, and does what the caller chose. Take pictures and put up signs with them, for example; or throw
+			// bombs, which use the same as those signs
+			Job gJob = Job::BOUNTY;
+			struct Poster
+			{
+				enum class Phase { FLYING, STANDING, KNOCKED };
+				Phase mPhase = Phase::FLYING;
+				Vec2f mPosition;		// Its foot
+				Vec2f mSpeed;
+				float mAngle = 0.0f;
+				int mTicks = 0;
+			};
+			std::vector<Poster> gPosters;
+			const int NUM_SHOTS = 3;
+			const int FIRST_SHOT = 340;
+			const int SHOT_STEP = 290;
+			const int AIM_CAMERA = 60;				// Before each
+			const int LAST_WORDS = 1190;
+			int gKnocked = 0;
+			int gBlown = 0;
+			struct Confetti
+			{
+				Vec2f mPosition;
+				Vec2f mSpeed;
+				int mColor = 0;
+				int mTicks = 0;
+			};
+			std::vector<Confetti> gConfetti;
+			const int FUSE_FRAMES = 75;
+			const int FIRST_BOMB = 330;
+			const int BOMB_STEP = 105;
+			const int NUM_BOMBS = 8;
+			struct Cage
+			{
+				enum class Phase { AWAY, SHADOW, FALLING, CAUGHT, EMPTY, BROKEN };
+				Phase mPhase = Phase::AWAY;
+				int mTicks = 0;
+				float mX = 0.0f, mY = 0.0f, mGround = 0.0f, mSpeed = 0.0f;
+				int mShakes = 0;		// How often they rattled at the bars
+				int mShake = 0;
+				int mTries = 0;
+			};
+			Cage gCage;
+			const int CAGE_SHAKES = 14;
+			const int CAGE_FRAMES = 420;			// It opens on its own then
+			const int MAX_CAGES = 4;
+			bool gPressed = false;
+			struct Ray
+			{
+				enum class Phase { AWAY, AIMING, LOCKED, FIRING };
+				Phase mPhase = Phase::AWAY;
+				int mTicks = 0;
+				Vec2f mAim;
+				int mShots = 0;
+				int mHits = 0;
+			};
+			Ray gRay;
+			const int MAX_SHOTS = 5;
+			struct Speech
+			{
+				std::string mText;
+				int mFrames = 0;		// Left
+				int mAge = 0;
+			};
+			Speech gSpeech;
 
 			struct Bouncer
 			{
@@ -310,6 +378,221 @@ namespace n3ds
 				else if (picture == SPRING || picture == SPRING_OUT)
 				{
 					drawFromRom(0x37fb50, 0x9040, 0x02375c, 0x04a4, (picture == SPRING) ? 0 : 2, 0x0a8b7c);
+				}
+				else if (picture == CAMERA)
+				{
+					static const char* const SHAPE[11] =
+					{
+						"....KKKK......",
+						"...KYYYYK.....",
+						".KKKKKKKKKKKK.",
+						"KRRRKKKKRRRRRK",
+						"KRRKCCCCKRRWRK",
+						"KDKCWCCCCKRRRK",
+						"KDKCCCCCCKRRRK",
+						"KDKCCCCBCKDDDK",
+						"KDDKCCBCKDDDDK",
+						"KDDDKKKKDDDDDK",
+						".KKKKKKKKKKKK."
+					};
+					bitmap.create(14, 11, 0);
+					for (int y = 0; y < 11; ++y)
+					{
+						for (int x = 0; x < 14; ++x)
+						{
+							const char pixel = SHAPE[y][x];
+							if (pixel != '.')
+								bitmap.setPixel(x, y, (pixel == 'K') ? 0xff181010 : (pixel == 'R') ? 0xff3838d8 : (pixel == 'D') ? 0xff202090 : (pixel == 'C') ? 0xffe0a040 : (pixel == 'B') ? 0xff904818 : (pixel == 'Y') ? 0xff50e8ff : 0xffffffff);
+						}
+					}
+				}
+				else if (picture == BOMB || picture == BOMB_LIT)
+				{
+					// The kind with a fuse. When it's nearly time, it glows
+					const bool lit = (picture == BOMB_LIT);
+					bitmap.create(20, 24, 0);
+					for (int y = 0; y < 24; ++y)
+					{
+						for (int x = 0; x < 20; ++x)
+						{
+							const float dx = (float)x - 8.5f;
+							const float dy = (float)y - 15.0f;
+							const float distance = std::sqrt(dx * dx + dy * dy);
+							if (distance < 8.6f)
+							{
+								const float shine = std::sqrt((dx + 3.0f) * (dx + 3.0f) + (dy + 3.0f) * (dy + 3.0f));
+								const uint32 body = lit ? 0xff3830d0 : (distance > 6.0f && dx + dy > 3.0f) ? 0xff281818 : 0xff483030;
+								bitmap.setPixel(x, y, (distance > 7.6f) ? 0xff100808 : (shine < 1.6f) ? 0xffffffff : (shine < 3.0f) ? (lit ? 0xff80a0ff : 0xff987878) : body);
+							}
+						}
+					}
+					static const int FUSE[7][2] = { { 11, 6 }, { 12, 5 }, { 13, 4 }, { 14, 3 }, { 15, 3 }, { 16, 2 }, { 17, 2 } };
+					for (const int* point : FUSE)
+					{
+						bitmap.setPixel(point[0], point[1], 0xff90c8e0);
+						bitmap.setPixel(point[0], point[1] + 1, 0xff507890);
+					}
+					bitmap.setPixel(18, 1, lit ? 0xffffffff : 0xff30a0ff);
+					bitmap.setPixel(19, 2, 0xff30e0ff);
+					bitmap.setPixel(18, 3, 0xff3070ff);
+					bitmap.setPixel(18, 2, 0xffa0ffff);
+					outOrigin = Vec2i(9, 23);
+				}
+				else if (picture == CAGE_FRONT)
+				{
+					// Painted like everything he builds, with a ring on top
+					bitmap.create(56, 66, 0);
+					for (int y = 0; y < 66; ++y)
+					{
+						for (int x = 0; x < 56; ++x)
+						{
+							uint32 color = 0;
+							if (y < 8)
+							{
+								const float distance = std::sqrt(((float)x - 27.5f) * ((float)x - 27.5f) + ((float)y - 4.5f) * ((float)y - 4.5f));
+								if (distance < 4.8f && distance > 2.0f)
+									color = (distance > 4.0f) ? 0xff181010 : 0xffa8a8b0;
+							}
+							else if (y < 20 || y >= 58)
+							{
+								const int from = (y < 20) ? 8 : 58;
+								const int to = (y < 20) ? 19 : 65;
+								const bool edge = (y == from || y == to || x == 0 || x == 55);
+								const bool stripes = (y >= from + 4 && y <= to - 2);
+								color = edge ? 0xff181010 : (y == from + 1) ? 0xff7888f8 : stripes ? ((((x + y) / 5) & 1) ? 0xff30c8f8 : 0xff202028) : (y > to - 2) ? 0xff101878 : 0xff2830c8;
+							}
+							else
+							{
+								const int bar = (x - 2) % 10;
+								if (x >= 2 && bar < 4 && x < 56)
+									color = (bar == 0 || bar == 3) ? 0xff282020 : (bar == 1) ? 0xfff0e8e0 : 0xff988888;
+							}
+							if (color != 0)
+								bitmap.setPixel(x, y, color);
+						}
+					}
+					outOrigin = Vec2i(28, 65);
+				}
+				else if (picture == SIGHT)
+				{
+					bitmap.create(41, 41, 0);
+					for (int y = 0; y < 41; ++y)
+					{
+						for (int x = 0; x < 41; ++x)
+						{
+							const float dx = std::fabs((float)x - 20.0f);
+							const float dy = std::fabs((float)y - 20.0f);
+							const float distance = std::sqrt(dx * dx + dy * dy);
+							const bool ring = (distance > 14.5f && distance < 17.0f) && std::min(dx, dy) > 3.0f;
+							const bool cross = (std::min(dx, dy) < 1.0f && distance > 8.0f && distance < 20.5f);
+							if (ring || cross || distance < 1.5f)
+								bitmap.setPixel(x, y, 0xffffffff);
+						}
+					}
+				}
+				else if (picture == BANG)
+				{
+					// What comes out if they're too old
+					static const char* const TEXT[7] =
+					{
+						"####...##..#...#..###..#",
+						"#...#.#..#.##..#.#.....#",
+						"#...#.#..#.#.#.#.#.....#",
+						"####..####.#.#.#.#.##..#",
+						"#...#.#..#.#..##.#..#..#",
+						"#...#.#..#.#...#.#..#...",
+						"####..#..#.#...#..###..#"
+					};
+					bitmap.create(36, 40, 0);
+					for (int y = 0; y < 40; ++y)
+					{
+						for (int x = 0; x < 36; ++x)
+						{
+							const int wave = ((x / 6) & 1);
+							if (x >= 3 && y >= wave && y < 16 + wave)
+							{
+								const bool edge = (x == 3 || x == 35 || y == wave || y == 15 + wave);
+								bitmap.setPixel(x, y, edge ? 0xff181010 : (y > 12 + wave) ? 0xffc8d0e0 : 0xffffffff);
+							}
+							else if (x >= 1 && x < 3)
+							{
+								bitmap.setPixel(x, y, (x == 1) ? 0xff5088c0 : 0xff306090);
+							}
+						}
+					}
+					for (int y = 0; y < 7; ++y)
+					{
+						for (int x = 0; x < 24; ++x)
+						{
+							if (TEXT[y][x] == '#')
+								bitmap.setPixel(8 + x, 5 + y, 0xff2020d8);
+						}
+					}
+					outOrigin = Vec2i(2, 39);
+				}
+				else if (picture == POSTER)
+				{
+					// For whoever plays right now, with the colors of a mod's character as well
+					static const char* const WANTED[5] =
+					{
+						"#...#..##..#..#.###.###.##..",
+						"#...#.#..#.##.#..#..#...#.#.",
+						"#.#.#.####.#.##..#..##..#.#.",
+						"##.##.#..#.#..#..#..#...#.#.",
+						"#...#.#..#.#..#..#..###.##.."
+					};
+					static const char* const REWARD[5] =
+					{
+						"###...##..#.#..#..##..##",
+						"#.....#.#.#.##.#.#...#..",
+						"##....##..#.#.##.#.#..#.",
+						"..#...#.#.#.#..#.#.#...#",
+						"##....#.#.#.#..#..##.##."
+					};
+					bitmap.create(36, 58, 0);
+					for (int y = 0; y < 58; ++y)
+					{
+						for (int x = 0; x < 36; ++x)
+						{
+							if (y < 44)
+							{
+								const bool torn = (y == 43 && (x % 5 == 1 || x % 7 == 3)) || (x == 35 && y % 6 == 2) || (x + y == 0) || (x == 35 && y == 0);
+								if (torn)
+									continue;
+								const bool edge = (x == 0 || y == 0 || x == 35 || y >= 42);
+								const bool shade = (x >= 33 || y >= 40 || (x * 7 + y * 13) % 41 == 0);
+								bitmap.setPixel(x, y, edge ? 0xff204878 : shade ? 0xff88c0e0 : 0xffb0e0f8);
+							}
+							else if (x >= 16 && x < 20)
+							{
+								bitmap.setPixel(x, y, (x == 16 || x == 19 || y == 57) ? 0xff102038 : (x == 17) ? 0xff5088c0 : 0xff306090);
+							}
+						}
+					}
+					bitmap.setPixel(17, 2, 0xff181818);			// The nail
+					bitmap.setPixel(18, 2, 0xffc0c0c0);
+					for (int y = 0; y < 5; ++y)
+					{
+						for (int x = 0; x < 28; ++x)
+						{
+							if (WANTED[y][x] == '#')
+								bitmap.setPixel(4 + x, 4 + y, 0xff102050);
+							if (x < 24 && REWARD[y][x] == '#')
+								bitmap.setPixel(6 + x, 36 + y, 0xff1818b0);
+						}
+					}
+					uint32 face[24 * 24] = {};
+					emotes::paint((uint32_t*)face, 24, emotes::getFace(gear::getCharacters()), 3, gear::getLook());
+					for (int y = 0; y < 24; ++y)
+					{
+						for (int x = 0; x < 24; ++x)
+						{
+							const uint32 pixel = face[x + y * 24];
+							if ((pixel >> 24) >= 0x80)
+								bitmap.setPixel(6 + x, 11 + y, 0xff000000 | pixel);
+						}
+					}
+					outOrigin = Vec2i(18, 57);
 				}
 				else if (picture == WEIGHT)
 				{
@@ -644,6 +927,16 @@ namespace n3ds
 					sprite.mOffset = Vec2i(-origin.x, -origin.y);
 					++item.mChangeCounter;
 				}
+			}
+
+			void renewPicture(int picture)
+			{
+				SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(gKeys[picture]);
+				ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+				Vec2i origin;
+				makePicture(picture, sprite.accessBitmap(), origin);
+				sprite.mOffset = Vec2i(-origin.x, -origin.y);
+				++item.mChangeCounter;
 			}
 
 			// The ground below a position, or nothing in reach
@@ -994,6 +1287,590 @@ namespace n3ds
 				}
 			}
 
+			void drawPicture(int picture, float x, float y, uint16 queue)
+			{
+				const Vec2i position(roundToInt(x) - (int)emu().readMemory16(0xffffee80), roundToInt(y) - (int)emu().readMemory16(0xffffee84));
+				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[picture], position, 0, 0, queue, Color::WHITE);
+			}
+
+			void drawScaled(int picture, float x, float y, uint16 queue, const Vec2f& scale, const Color& color = Color::WHITE)
+			{
+				const Vec2i position(roundToInt(x) - (int)emu().readMemory16(0xffffee80), roundToInt(y) - (int)emu().readMemory16(0xffffee84));
+				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[picture], position, 0, 0x40, queue, color, 0.0f, scale);
+			}
+
+			void drawBar(float left, float top, float width, float height, const Color& color, uint16 queue)
+			{
+				const Recti rect(roundToInt(left) - (int)emu().readMemory16(0xffffee80), roundToInt(top) - (int)emu().readMemory16(0xffffee84), std::max(roundToInt(width), 1), std::max(roundToInt(height), 1));
+				RenderParts::instance().getSpriteManager().addRectangle(rect, color, queue, SpacesManager::Space::SCREEN, false);
+			}
+
+			void say(const std::string& text, int frames)
+			{
+				gSpeech.mText = text;
+				gSpeech.mFrames = frames;
+				gSpeech.mAge = 0;
+			}
+
+			// Until the next picture, or since the last one if that isn't long ago; anything else is a big number
+			int getShotTime()
+			{
+				for (int k = 0; k < NUM_SHOTS; ++k)
+				{
+					const int time = gFrames - FIRST_SHOT - k * SHOT_STEP;
+					if (time >= -AIM_CAMERA && time < 40)
+						return time;
+				}
+				return 10000;
+			}
+
+			void throwPoster(float target = 100.0f)			// How far ahead of the character it lands
+			{
+				const bool facingLeft = (emu().readMemory8(0xffffb02a) & 0x01) != 0;
+				const Vec2f character((float)emu().readMemory16(0xffffb010), (float)emu().readMemory16(0xffffb014));
+				Poster poster;
+				poster.mPosition = Vec2f(gVisitor.mX, gVisitor.mY + 8.0f);
+				if (std::fabs(poster.mPosition.x - character.x) > 200.0f || robotnikraid::isSolid(roundToInt(poster.mPosition.x), roundToInt(poster.mPosition.y)))
+					poster.mPosition = Vec2f(character.x, character.y - 24.0f);			// He may be in the middle of a wall
+				// So it comes down ahead of them, however fast they are
+				const float ahead = character.x + (facingLeft ? -target : target) - poster.mPosition.x;
+				poster.mSpeed = Vec2f((float)(int16)emu().readMemory16(0xffffb018) / 256.0f + ahead / 50.0f, -4.6f);
+				gPosters.push_back(poster);
+			}
+
+			// Thrown up into the air, and covered in soot
+			bool blowUp()
+			{
+				if (!isFree() || isUntouchable())
+					return false;
+				gShocked = 70;
+				emu().writeMemory16(0xffffb01a, 0xfb00);
+				emu().writeMemory8(0xffffb02a, (emu().readMemory8(0xffffb02a) | 0x02) & ~0x28);
+				emu().writeMemory8(0xffffb040, 0);
+				return true;
+			}
+
+			void popBomb(const Vec2f& position)
+			{
+				// Nobody loses anything. And some of them are a bit too old
+				++gKnocked;
+				if (gKnocked % 4 != 3)
+				{
+					robotnikraid::spawnExplosion(roundToInt(position.x), roundToInt(position.y) - 10);
+					robotnikraid::spawnExplosion(roundToInt(position.x) - 14, roundToInt(position.y) - 18);
+					robotnikraid::spawnExplosion(roundToInt(position.x) + 13, roundToInt(position.y) - 22);
+					playSound(0xb4);
+					const float x = (float)emu().readMemory16(0xffffb010);
+					const float y = (float)emu().readMemory16(0xffffb014);
+					if (std::fabs(x - position.x) < 42.0f && std::fabs(y + 4.0f - position.y) < 44.0f && blowUp())
+					{
+						++gBlown;
+						if (gSpeech.mFrames < 30)
+							say((gBlown == 1) ? "BULLSEYE! HOHOHO!" : "KABOOM! Again!", 90);
+					}
+					return;
+				}
+				say("...CONFETTI?! Who PACKED these?!", 120);
+				gearsounds::play(Sound::PRANK);
+				for (int k = 0; k < 26; ++k)
+				{
+					Confetti bit;
+					bit.mPosition = Vec2f(position.x, position.y - 10.0f);
+					const float angle = -3.1416f * (0.08f + 0.84f * roll());
+					const float speed = 2.0f + roll() * 3.6f;
+					bit.mSpeed = Vec2f(std::cos(angle) * speed, std::sin(angle) * speed);
+					bit.mColor = k % 6;
+					bit.mTicks = -(int)(roll() * 30.0f);
+					gConfetti.push_back(bit);
+				}
+			}
+
+			void updatePosters()
+			{
+				const Vec2f character((float)emu().readMemory16(0xffffb010), (float)emu().readMemory16(0xffffb014));
+				const float speed = (float)(int16)emu().readMemory16(0xffffb018) / 256.0f;
+				for (Poster& poster : gPosters)
+				{
+					++poster.mTicks;
+					if (poster.mPhase == Poster::Phase::STANDING && gJob == Job::BOMBS)
+					{
+						if (poster.mTicks == FUSE_FRAMES)
+						{
+							popBomb(poster.mPosition);
+							if (gKnocked % 4 != 3)
+								poster.mTicks = 100000;			// Nothing left of it
+						}
+						continue;
+					}
+					if (poster.mPhase == Poster::Phase::STANDING)
+					{
+						if (std::fabs(poster.mPosition.x - character.x) < 16.0f && character.y > poster.mPosition.y - 62.0f && character.y < poster.mPosition.y + 14.0f)
+						{
+							// Down with it!
+							poster.mPhase = Poster::Phase::KNOCKED;
+							poster.mTicks = 0;
+							const float direction = (std::fabs(speed) > 0.1f) ? ((speed > 0.0f) ? 1.0f : -1.0f) : ((poster.mPosition.x > character.x) ? 1.0f : -1.0f);
+							poster.mSpeed = Vec2f(speed * 1.15f + direction * 1.5f, -5.0f);
+							++gKnocked;
+							gearsounds::play(Sound::KICK);
+							if (gFrames < LAST_WORDS && gSpeech.mFrames < 40)
+								say((gKnocked == 1) ? "HEY! That was my best printer paper!" : (gKnocked == 2) ? "STOP that! Do you know what ink costs?!" : "NOT AGAIN!", 100);
+						}
+						continue;
+					}
+					poster.mSpeed.y = std::min(poster.mSpeed.y + 0.22f, 7.0f);
+					if (poster.mPhase == Poster::Phase::KNOCKED)
+					{
+						poster.mPosition += poster.mSpeed;
+						poster.mAngle += (poster.mSpeed.x > 0.0f) ? 0.19f : -0.19f;
+						continue;
+					}
+					// It tumbles like paper does, and lands upright. He's a genius, after all
+					poster.mAngle = std::sin((float)poster.mTicks * 0.16f) * 0.5f;
+					const int headX = roundToInt(poster.mPosition.x + poster.mSpeed.x);
+					if (!robotnikraid::isSolid(headX, roundToInt(poster.mPosition.y) - 12))
+						poster.mPosition.x += poster.mSpeed.x;
+					else
+						poster.mSpeed.x = 0.0f;
+					poster.mPosition.y += poster.mSpeed.y;
+					if (poster.mSpeed.y > 0.0f && robotnikraid::isSolid(roundToInt(poster.mPosition.x), roundToInt(poster.mPosition.y)))
+					{
+						int y = roundToInt(poster.mPosition.y);
+						for (int k = 0; k < 16 && robotnikraid::isSolid(roundToInt(poster.mPosition.x), y - 1); ++k)
+							--y;
+						poster.mPosition.y = (float)y;
+						poster.mPhase = Poster::Phase::STANDING;
+						poster.mAngle = 0.0f;
+						poster.mTicks = 0;
+						gearsounds::play(Sound::TAP);
+					}
+				}
+				gPosters.erase(std::remove_if(gPosters.begin(), gPosters.end(), [&](const Poster& poster)
+				{
+					return (poster.mPhase != Poster::Phase::STANDING && poster.mTicks > 240) || (gJob == Job::BOMBS && poster.mTicks > FUSE_FRAMES + 130) || std::fabs(poster.mPosition.x - character.x) > 900.0f || std::fabs(poster.mPosition.y - character.y) > 700.0f;
+				}), gPosters.end());
+			}
+
+			void updateBombs()
+			{
+				if (gFrames == 130)
+					say(gFrom + " told me EVERYTHING! You're DOOMED!", 130);
+				else if (gFrames == FIRST_BOMB - 40)
+					say("BOMBS AWAY!", 90);
+				for (int k = 0; k < NUM_BOMBS; ++k)
+				{
+					if (gFrames == FIRST_BOMB + k * BOMB_STEP)
+						throwPoster(20.0f + roll() * 60.0f);
+				}
+				if (gFrames == LAST_WORDS + 30)
+					say((gBlown > 0) ? "HOHOHO! Boom! Did you see that?!" : "Out of bombs?! You were LUCKY!", 170);
+				for (Confetti& bit : gConfetti)
+				{
+					++bit.mTicks;
+					bit.mSpeed.x *= 0.96f;
+					bit.mSpeed.y = std::min(bit.mSpeed.y * 0.98f + 0.10f, 0.9f);
+					bit.mPosition += bit.mSpeed;
+				}
+				gConfetti.erase(std::remove_if(gConfetti.begin(), gConfetti.end(), [](const Confetti& bit) { return bit.mTicks > 110; }), gConfetti.end());
+			}
+
+			void updateCage()
+			{
+				const float x = (float)emu().readMemory16(0xffffb010);
+				const float y = (float)emu().readMemory16(0xffffb014);
+				const int left = INFOS[friends::PRANK_VISIT].mFrames - gFrames;
+				Cage& cage = gCage;
+				++cage.mTicks;
+				cage.mShake = std::max(cage.mShake - 1, 0);
+				const bool pressed = (ControlsIn::instance().getGamepad(0).mCurrentInput & 0x0070) != 0;
+				const bool justPressed = (pressed && !gPressed);
+				gPressed = pressed;
+				if (gFrames == 130)
+					say(gFrom + " said you'd be here. Hold still!", 130);
+				if (gFrames == LAST_WORDS + 60 && cage.mPhase == Cage::Phase::AWAY && gKnocked == 0)
+					say("Out of cages?! Bah! I'll get you yet!", 160);
+				switch (cage.mPhase)
+				{
+					case Cage::Phase::AWAY:
+						if (gFrames > 290 && left > 300 && cage.mTicks > 70 && cage.mTries < MAX_CAGES && gKnocked == 0)
+						{
+							cage.mPhase = Cage::Phase::SHADOW;
+							cage.mTicks = 0;
+							cage.mX = x;
+							cage.mGround = y + 18.0f;
+							++cage.mTries;
+						}
+						break;
+
+					case Cage::Phase::SHADOW:
+					{
+						// As with the weight: the shadow is a bit too slow for whoever runs
+						if (cage.mTicks < 58)
+						{
+							cage.mX += clamp(x + (float)(int16)emu().readMemory16(0xffffb018) / 256.0f * 10.0f - cage.mX, -5.4f, 5.4f);
+							findGround(roundToInt(cage.mX), roundToInt(y) - 24, 160, cage.mGround);
+							if (cage.mTicks % 16 == 1)
+								gearsounds::play(Sound::AIM);
+						}
+						else if (cage.mTicks > 72)
+						{
+							cage.mPhase = Cage::Phase::FALLING;
+							cage.mTicks = 0;
+							cage.mY = cage.mGround - 300.0f;
+							cage.mSpeed = 4.0f;
+						}
+						break;
+					}
+
+					case Cage::Phase::FALLING:
+						cage.mSpeed = std::min(cage.mSpeed + 0.8f, 14.0f);
+						cage.mY += cage.mSpeed;
+						if (cage.mY < cage.mGround)
+							break;
+						cage.mY = cage.mGround;
+						cage.mTicks = 0;
+						cage.mShakes = 0;
+						cage.mShake = 12;
+						gearsounds::play(Sound::KICK);
+						playSound(0x5f);
+						if (std::fabs(x - cage.mX) < 24.0f && std::fabs(y + 18.0f - cage.mGround) < 26.0f && isFree() && !isUntouchable() && (emu().readMemory8(0xffffb02a) & 0x08) == 0)
+						{
+							cage.mPhase = Cage::Phase::CAUGHT;
+							cage.mX = x;
+							++gKnocked;
+							gVisitor.mLaughAfter = gVisitor.mAge + 20;
+							say("GOTCHA! HOHOHO! Finally!", 130);
+							RMX_LOG_INFO("Pranks: caught in Robotnik's cage");
+						}
+						else
+						{
+							cage.mPhase = Cage::Phase::EMPTY;
+							static const char* const LINES[MAX_CAGES] = { "MISSED?! Hold STILL!", "Stop MOVING! These are expensive!", "ARGH! Again!", "That was my LAST one!" };
+							say(LINES[(cage.mTries - 1) & 3], 110);
+						}
+						break;
+
+					case Cage::Phase::CAUGHT:
+					{
+						if (!isFree() || std::fabs(y + 18.0f - cage.mGround) > 60.0f)
+						{
+							cage.mPhase = Cage::Phase::EMPTY;
+							cage.mTicks = 0;
+							break;
+						}
+						emu().writeMemory16(0xffffb010, (uint16)roundToInt(cage.mX));
+						emu().writeMemory16(0xffffb018, 0);
+						emu().writeMemory16(0xffffb01c, 0);
+						if (justPressed)
+						{
+							++cage.mShakes;
+							cage.mShake = 8;
+							if (cage.mShakes % 3 == 1)
+								gearsounds::play(Sound::KICK);
+							if (cage.mShakes == CAGE_SHAKES / 2)
+								say("Stop that! You're scratching the PAINT!", 110);
+						}
+						ControlsIn::instance().removeInputFlags(0, 0x007f);
+						if (cage.mShakes >= CAGE_SHAKES || cage.mTicks >= CAGE_FRAMES)
+						{
+							const bool broken = (cage.mShakes >= CAGE_SHAKES);
+							cage.mPhase = Cage::Phase::BROKEN;
+							cage.mTicks = 0;
+							playSound(0x6e);
+							if (broken)
+								robotnikraid::spawnExplosion(roundToInt(cage.mX), roundToInt(cage.mGround) - 34);
+							say(broken ? "MY CAGE! That was real EGGNIUM!" : "Who forgot to LOCK it?! ...Me?!", 160);
+						}
+						break;
+					}
+
+					case Cage::Phase::EMPTY:
+					case Cage::Phase::BROKEN:
+						if (cage.mTicks > 70)
+						{
+							cage.mPhase = Cage::Phase::AWAY;
+							cage.mTicks = 0;
+						}
+						break;
+				}
+			}
+
+			Vec2f getRayGun()
+			{
+				return Vec2f(gVisitor.mX + (gVisitor.mFacingRight ? 26.0f : -26.0f), gVisitor.mY + 8.0f + std::sin((float)gVisitor.mAge * 0.06f) * 4.0f);
+			}
+
+			void updateRay()
+			{
+				const Vec2f character((float)emu().readMemory16(0xffffb010), (float)emu().readMemory16(0xffffb014));
+				Ray& ray = gRay;
+				++ray.mTicks;
+				if (gFrames == 130)
+					say("Thank you, " + gFrom + "! TARGET FOUND!", 130);
+				if (gFrames == LAST_WORDS + 60)
+					say((ray.mHits == 0) ? "Not ONE hit?! I need glasses! ...I HAVE glasses!" : (ray.mHits < 3) ? "HOHOHO! Medium rare!" : "HOHOHO! Crispy! Just how I like it!", 170);
+				switch (ray.mPhase)
+				{
+					case Ray::Phase::AWAY:
+						if (gFrames > 270 && gFrames < LAST_WORDS - 150 && ray.mShots < MAX_SHOTS && ray.mTicks > 40)
+						{
+							ray.mPhase = Ray::Phase::AIMING;
+							ray.mTicks = 0;
+							ray.mAim = Vec2f(gVisitor.mX, gVisitor.mY);
+						}
+						break;
+
+					case Ray::Phase::AIMING:
+					{
+						Vec2f step = character - ray.mAim;
+						const float distance = std::sqrt(step.x * step.x + step.y * step.y);
+						const float speed = 2.5f + (float)ray.mTicks * 0.09f;
+						ray.mAim = (distance <= speed || distance > 500.0f) ? character : (ray.mAim + step * (speed / distance));
+						if (ray.mTicks % 20 == 1)
+							gearsounds::play(Sound::BLIP);
+						if (ray.mTicks >= 80)
+						{
+							ray.mPhase = Ray::Phase::LOCKED;
+							ray.mTicks = 0;
+							gearsounds::play(Sound::AIM);
+							if (ray.mShots == 0)
+								say("Say goodbye!", 60);
+						}
+						break;
+					}
+
+					case Ray::Phase::LOCKED:
+						if (ray.mTicks < 34)
+							break;
+						ray.mPhase = Ray::Phase::FIRING;
+						ray.mTicks = 0;
+						++ray.mShots;
+						playSound(0x45);
+						robotnikraid::spawnExplosion(roundToInt(ray.mAim.x), roundToInt(ray.mAim.y));
+						if (std::fabs(character.x - ray.mAim.x) < 24.0f && std::fabs(character.y - ray.mAim.y) < 30.0f && blowUp())
+						{
+							++ray.mHits;
+							say((ray.mHits == 1) ? "A HIT! I'm a GENIUS!" : "And ANOTHER one! Hohoho!", 90);
+						}
+						else if (ray.mShots < MAX_SHOTS)
+						{
+							say((ray.mShots & 1) ? "Missed! Do you KNOW my power bill?!" : "Hold STILL, you pest!", 90);
+						}
+						break;
+
+					case Ray::Phase::FIRING:
+						if (ray.mTicks > 18)
+						{
+							ray.mPhase = Ray::Phase::AWAY;
+							ray.mTicks = 0;
+						}
+						break;
+				}
+			}
+
+			void updatePhotos();
+
+			void updateVisit()
+			{
+				const int left = INFOS[friends::PRANK_VISIT].mFrames - gFrames;
+				if (gFrames == 1)
+					gVisitor.mLaughAfter = LAST_WORDS + 20;
+				if (gShocked > 0)
+					--gShocked;
+				gVisitor.update((left > 60) ? 0.9f : 0.0f);
+				if (gSpeech.mFrames > 0)
+				{
+					--gSpeech.mFrames;
+					++gSpeech.mAge;
+				}
+				updatePosters();
+				if (gJob == Job::BOMBS)
+					updateBombs();
+				else if (gJob == Job::CAGE)
+					updateCage();
+				else if (gJob == Job::RAY)
+					updateRay();
+				else
+					updatePhotos();
+			}
+
+			void updatePhotos()
+			{
+				if (gFrames == 130)
+					say("There you are! " + gFrom + " called me!", 130);
+				for (int k = 0; k < NUM_SHOTS; ++k)
+				{
+					const int time = gFrames - FIRST_SHOT - k * SHOT_STEP;
+					static const char* const LINES[NUM_SHOTS] = { "Say \"MUSTACHE\"!", "Your other good side! If there is one!", "And one for my fridge!" };
+					if (time == -AIM_CAMERA)
+						say(LINES[k], AIM_CAMERA + 10);
+					else if (time == 0)
+						gearsounds::play(Sound::CAMERA);
+					else if (time == 30)
+						throwPoster(70.0f + (float)k * 45.0f);
+				}
+				if (gFrames == LAST_WORDS)
+				{
+					say((gKnocked == 0) ? "HOHOHO! You'll be famous!" : (gKnocked < NUM_SHOTS) ? "Hmpf! I still have the negatives!" : "My beautiful posters! I'm sending you the bill!", 170);
+					RMX_LOG_INFO("Pranks: " << gKnocked << " of Robotnik's posters are down");
+				}
+			}
+
+			void drawCage(float fade)
+			{
+				const Cage& cage = gCage;
+				if (cage.mPhase == Cage::Phase::AWAY)
+					return;
+				if (cage.mPhase == Cage::Phase::SHADOW || cage.mPhase == Cage::Phase::FALLING)
+				{
+					const float near = (cage.mPhase == Cage::Phase::FALLING) ? 1.0f : (0.35f + 0.5f * (float)cage.mTicks / 72.0f);
+					const bool blink = (cage.mTicks >= 58 || cage.mPhase == Cage::Phase::FALLING) && ((cage.mTicks / 4) & 1);
+					for (int k = 0; k < 4; ++k)
+					{
+						static const float WIDTHS[4] = { 0.7f, 1.0f, 0.94f, 0.6f };
+						drawBar(cage.mX - 58.0f * near * WIDTHS[k] * 0.5f, cage.mGround - 3.0f + (float)k * 2.0f, 58.0f * near * WIDTHS[k], 2.0f, blink ? Color(0.9f, 0.0f, 0.0f, 0.65f) : Color(0.0f, 0.0f, 0.0f, 0.45f), 0x9e10);
+					}
+				}
+				if (cage.mPhase == Cage::Phase::SHADOW)
+					return;
+				const float shake = (cage.mShake > 0) ? (((cage.mShake / 2) & 1) ? 1.5f : -1.5f) : 0.0f;
+				float alpha = fade;
+				float up = 0.0f;
+				if (cage.mPhase == Cage::Phase::EMPTY || cage.mPhase == Cage::Phase::BROKEN)
+				{
+					// Off it goes, the way it came
+					up = std::max((float)(cage.mTicks - 24), 0.0f);
+					up = up * up * 0.16f;
+					if (cage.mPhase == Cage::Phase::BROKEN)
+						alpha *= saturate((float)(44 - cage.mTicks) / 24.0f);
+				}
+				drawScaled(CAGE_FRONT, cage.mX + shake, cage.mY + 1.0f - up, 0xae12, Vec2f(1.0f, 1.0f), Color(1.0f, 1.0f, 1.0f, alpha));
+			}
+
+			void drawRay()
+			{
+				const Ray& ray = gRay;
+				if (ray.mPhase == Ray::Phase::AWAY)
+					return;
+				const Vec2f gun = getRayGun();
+				if (ray.mPhase != Ray::Phase::FIRING)
+				{
+					const bool locked = (ray.mPhase == Ray::Phase::LOCKED);
+					const float size = locked ? 1.0f : (1.0f + 1.2f * saturate(1.0f - (float)ray.mTicks / 60.0f));
+					const Color color = locked ? (((ray.mTicks / 3) & 1) ? Color(1.0f, 1.0f, 1.0f) : Color(1.0f, 0.1f, 0.1f)) : Color(1.0f, 0.75f, 0.1f, 0.85f);
+					drawScaled(SIGHT, ray.mAim.x, ray.mAim.y, 0xae15, Vec2f(size, size), color);
+					// It charges
+					const float charge = locked ? 1.0f : (float)ray.mTicks / 80.0f;
+					const float glow = 3.0f + charge * 5.0f + (((ray.mTicks / 2) & 1) ? 1.0f : 0.0f);
+					drawBar(gun.x - glow, gun.y - glow * 0.5f, glow * 2.0f, glow, Color(1.0f, 0.3f, 0.6f, 0.45f), 0xae15);
+					drawBar(gun.x - glow * 0.5f, gun.y - glow, glow, glow * 2.0f, Color(1.0f, 0.3f, 0.6f, 0.45f), 0xae15);
+					drawBar(gun.x - 2.0f, gun.y - 2.0f, 4.0f, 4.0f, Color(1.0f, 1.0f, 1.0f), 0xae16);
+					return;
+				}
+				// The beam: a wide glow, then the white inside. Thinner and thinner
+				const Vec2f way = ray.mAim - gun;
+				const float strength = 1.0f - (float)ray.mTicks / 19.0f;
+				const int steps = clamp((int)(std::max(std::fabs(way.x), std::fabs(way.y)) / 4.0f), 1, 70);
+				for (int layer = 0; layer < 3; ++layer)
+				{
+					static const float WIDTHS[3] = { 15.0f, 9.0f, 4.0f };
+					const Color colors[3] = { Color(1.0f, 0.1f, 0.4f, 0.35f * strength), Color(1.0f, 0.4f, 0.7f, 0.7f * strength), Color(1.0f, 1.0f, 1.0f, strength) };
+					const float width = std::max(WIDTHS[layer] * strength, 1.0f);
+					for (int k = 0; k <= steps; ++k)
+					{
+						const Vec2f point = gun + way * ((float)k / (float)steps);
+						drawBar(point.x - width * 0.5f, point.y - width * 0.5f, width, width, colors[layer], (uint16)(0xae14 + layer));
+					}
+				}
+			}
+
+			void drawVisit()
+			{
+				const float fade = saturate((float)(INFOS[friends::PRANK_VISIT].mFrames - gFrames) / 50.0f);
+				const Vec2i camera(emu().readMemory16(0xffffee80), emu().readMemory16(0xffffee84));
+				static const Color COLORS[6] = { Color(1.0f, 0.3f, 0.3f), Color(1.0f, 0.85f, 0.2f), Color(0.3f, 0.9f, 0.4f), Color(0.3f, 0.65f, 1.0f), Color(1.0f, 0.5f, 0.9f), Color(1.0f, 1.0f, 1.0f) };
+				for (const Confetti& bit : gConfetti)
+				{
+					// Turning, so sometimes it's only a thin line
+					const bool thin = (((bit.mTicks + bit.mColor * 3) / 5) & 1) != 0;
+					Color color = COLORS[bit.mColor];
+					color.a = fade * saturate((float)(110 - bit.mTicks) / 20.0f);
+					drawBar(bit.mPosition.x, bit.mPosition.y, thin ? 1.0f : 3.0f, 2.0f, color, 0x9e12);
+				}
+				for (const Poster& poster : gPosters)
+				{
+					if (gJob == Job::BOMBS)
+					{
+						const bool standing = (poster.mPhase == Poster::Phase::STANDING);
+						const bool popped = standing && poster.mTicks >= FUSE_FRAMES;
+						const int flash = standing ? std::max((FUSE_FRAMES - poster.mTicks) / 8, 2) : 8;
+						const int picture = popped ? BANG : ((poster.mTicks / flash) & 1) ? BOMB_LIT : BOMB;
+						const int age = poster.mTicks - FUSE_FRAMES;
+						const float grow = !popped ? 1.0f : (age < 8) ? ((float)(age + 1) / 7.0f) : 1.0f;
+						const float alpha = fade * (popped ? saturate((float)(130 - age) / 20.0f) : 1.0f);
+						drawScaled(picture, poster.mPosition.x, poster.mPosition.y, 0x9e11, Vec2f(1.0f, grow), Color(1.0f, 1.0f, 1.0f, alpha));
+						continue;
+					}
+					const Vec2i position(roundToInt(poster.mPosition.x) - camera.x, roundToInt(poster.mPosition.y) - camera.y);
+					const float alpha = fade * ((poster.mPhase == Poster::Phase::KNOCKED) ? saturate((float)(100 - poster.mTicks) / 30.0f) : 1.0f);
+					// Behind the character while it stands
+					RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[POSTER], position, 0, 0x40, (poster.mPhase == Poster::Phase::STANDING) ? 0x9a00 : 0x9e11, Color(1.0f, 1.0f, 1.0f, alpha), poster.mAngle);
+				}
+				gVisitor.draw();
+				if (gJob == Job::CAGE)
+					drawCage(fade);
+				else if (gJob == Job::RAY)
+					drawRay();
+				if (gShocked > 0)
+				{
+					const Color flash = (gShocked > 40) ? (((gShocked / 4) & 1) ? Color(0.1f, 0.1f, 0.15f) : Color(1.8f, 1.8f, 0.9f)) : Color(0.35f, 0.32f, 0.32f);
+					changeCharacter(Vec2f(1.0f, 1.0f), &flash);
+				}
+				if (gJob == Job::BOUNTY && getShotTime() < 28)
+				{
+					const int side = gVisitor.mFacingRight ? 1 : -1;
+					const int bob = roundToInt(std::sin((float)gVisitor.mAge * 0.06f) * 4.0f);
+					RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[CAMERA], Vec2i(roundToInt(gVisitor.mX) + side * 30 - camera.x, roundToInt(gVisitor.mY) - 20 + bob - camera.y), 0, gVisitor.mFacingRight ? 0x41 : 0x40, 0x9e14, Color::WHITE);
+				}
+			}
+
+			void renderVisit(Drawer& drawer, int width, int height)
+			{
+				const int shot = (gJob == Job::BOUNTY) ? getShotTime() : 10000;
+				if (gJob == Job::CAGE && gCage.mPhase == Cage::Phase::CAUGHT && gCage.mTicks > 30)
+				{
+					// How to get out, and how far they are
+					const int x = roundToInt(gCage.mX) - (int)emu().readMemory16(0xffffee80);
+					const int y = std::min(roundToInt(gCage.mGround) - (int)emu().readMemory16(0xffffee84) + 12, height - 24);
+					drawer.printText(global::mOxyfontSmall, Recti(x - 60, y, 120, 12), ((gCage.mTicks / 8) & 1) ? "MASH JUMP!" : "", 5, Color(1.0f, 0.9f, 0.3f));
+					drawer.drawRect(Recti(x - 26, y + 13, 52, 6), Color(0.05f, 0.05f, 0.1f));
+					drawer.drawRect(Recti(x - 25, y + 14, 50 * std::min(gCage.mShakes, CAGE_SHAKES) / CAGE_SHAKES, 4), Color(0.3f, 1.0f, 0.4f));
+				}
+				if (shot >= 0 && shot < 18)
+					drawer.drawRect(Recti(0, 0, width, height), Color(1.0f, 1.0f, 1.0f, 0.6f * (1.0f - (float)shot / 18.0f)));
+				if (gSpeech.mFrames <= 0 || gSpeech.mText.empty())
+					return;
+				const float alpha = saturate((float)gSpeech.mFrames / 10.0f) * saturate((float)gSpeech.mAge / 6.0f);
+				Font& font = global::mOxyfontTiny;
+				const int boxWidth = font.getWidth(gSpeech.mText) + 14;
+				const int mouthX = roundToInt(gVisitor.mX) - (int)emu().readMemory16(0xffffee80);
+				const int mouthY = roundToInt(gVisitor.mY) - (int)emu().readMemory16(0xffffee84) - 40;
+				const Recti box(clamp(mouthX - boxWidth / 2, 4, std::max(width - boxWidth - 4, 4)), clamp(mouthY - 20, 44, height - 40), boxWidth, 17);
+				const Color edge(1.0f, 0.82f, 0.2f, alpha);
+				const Color inside(0.10f, 0.05f, 0.16f, alpha * 0.92f);
+				drawer.drawRect(Recti(box.x + 1, box.y, box.width - 2, box.height), edge);
+				drawer.drawRect(Recti(box.x, box.y + 1, box.width, box.height - 2), edge);
+				drawer.drawRect(Recti(box.x + 1, box.y + 1, box.width - 2, box.height - 2), inside);
+				const int tail = clamp(mouthX, box.x + 8, box.x + box.width - 8);
+				for (int k = 0; k < 5; ++k)
+				{
+					drawer.drawRect(Recti(tail - 5 + k, box.y + box.height - 1 + k, 11 - k * 2, 1), edge);
+					if (k < 4)
+						drawer.drawRect(Recti(tail - 4 + k, box.y + box.height - 1 + k, 9 - k * 2, 1), inside);
+				}
+				drawer.printText(font, Recti(box.x, box.y + 1, box.width, box.height - 2), gSpeech.mText.substr(0, (size_t)gSpeech.mAge + 1), 5, Color(1.0f, 0.95f, 0.85f, alpha));
+			}
+
 			void updateRain(int left)
 			{
 				const float characterX = (float)emu().readMemory16(0xffffb010);
@@ -1072,24 +1949,6 @@ namespace n3ds
 				{
 					return drop.mGone > 15 || drop.mY > cameraY + 240.0f || std::fabs(drop.mX - cameraX - 200.0f) > 500.0f || drop.mY < cameraY - 400.0f;
 				}), gDrops.end());
-			}
-
-			void drawPicture(int picture, float x, float y, uint16 queue)
-			{
-				const Vec2i position(roundToInt(x) - (int)emu().readMemory16(0xffffee80), roundToInt(y) - (int)emu().readMemory16(0xffffee84));
-				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[picture], position, 0, 0, queue, Color::WHITE);
-			}
-
-			void drawScaled(int picture, float x, float y, uint16 queue, const Vec2f& scale, const Color& color = Color::WHITE)
-			{
-				const Vec2i position(roundToInt(x) - (int)emu().readMemory16(0xffffee80), roundToInt(y) - (int)emu().readMemory16(0xffffee84));
-				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[picture], position, 0, 0x40, queue, color, 0.0f, scale);
-			}
-
-			void drawBar(float left, float top, float width, float height, const Color& color, uint16 queue)
-			{
-				const Recti rect(roundToInt(left) - (int)emu().readMemory16(0xffffee80), roundToInt(top) - (int)emu().readMemory16(0xffffee84), std::max(roundToInt(width), 1), std::max(roundToInt(height), 1));
-				RenderParts::instance().getSpriteManager().addRectangle(rect, color, queue, SpacesManager::Space::SCREEN, false);
 			}
 
 			void drawBolt()
@@ -1258,6 +2117,16 @@ namespace n3ds
 				gHunter = Hunter();
 				gStepWait = 0;
 				gFrom = next.mFrom;
+				gPosters.clear();
+				gConfetti.clear();
+				gJob = (Job)(next.mJob % (int)Job::_NUM);
+				gCage = Cage();
+				gRay = Ray();
+				gBlown = 0;
+				gKnocked = 0;
+				gSpeech = Speech();
+				if (gCurrent == friends::PRANK_VISIT)
+					renewPicture(POSTER);
 				if (INFOS[gCurrent].mNotice[0] != 0)
 					gear::showNotice(next.mFrom, INFOS[gCurrent].mNotice);
 				gearsounds::play(Sound::PRANK);
@@ -1750,7 +2619,7 @@ namespace n3ds
 			return INFOS[std::min<size_t>(prank, friends::NUM_PRANKS - 1)].mDescription;
 		}
 
-		void add(uint8 prank, const std::string& from)
+		void add(uint8 prank, const std::string& from, uint8 job)
 		{
 			if (prank >= friends::NUM_PRANKS)
 				return;
@@ -1763,6 +2632,7 @@ namespace n3ds
 				return;
 			Waiting waiting;
 			waiting.mPrank = prank;
+			waiting.mJob = job;
 			waiting.mFrom = from;
 			gWaiting.push_back(waiting);
 			gWait = std::max(gWait, 90);
@@ -1894,7 +2764,7 @@ namespace n3ds
 			}
 			if (gCurrent == friends::PRANK_VISIT)
 			{
-				gVisitor.update((gFrames < INFOS[gCurrent].mFrames - 60) ? 0.8f : 0.0f);
+				updateVisit();
 			}
 			else if (gCurrent == friends::PRANK_RAIN)
 			{
@@ -2017,7 +2887,7 @@ namespace n3ds
 				return;
 			}
 			if (gPlaying && gCurrent == friends::PRANK_VISIT)
-				gVisitor.draw();
+				drawVisit();
 			if (!gPlaying || gFrames == 0)
 				return;
 			if (gCurrent == friends::PRANK_WARP || gCurrent == friends::PRANK_BANISH)
@@ -2134,6 +3004,10 @@ namespace n3ds
 			const int left = INFOS[gCurrent].mFrames - gFrames;
 			switch (gCurrent)
 			{
+				case friends::PRANK_VISIT:
+					renderVisit(drawer, width, height);
+					break;
+
 				case friends::PRANK_FLIP:
 					n3ds::gpu::setEffects(0xffffffff, false, true);
 					break;

@@ -5021,7 +5021,7 @@ void N3DSMenu::renderCredits(float alpha)
 		{ "SONIC 3 A.I.R.", "Eukaryot and contributors", "The remaster that all of this is built on" },
 		{ "3DS PORT: IDEAS, DIRECTION AND TESTING", "heccfluffin", "Dreamed it up, and tries it out on real consoles" },
 		{ "3DS PORT: CODE", "Claude, an AI made by Anthropic", "Wrote it, tested it, and hid a spark or two in it" },
-		{ "MOD BROWSER SONG", "celi", "Made for this port" }
+		{ "MOD BROWSER SONG, ROBOTNIK'S PHONE", "celi", "Made for this port" }
 	};
 	for (int k = 0; k < 5; ++k)
 	{

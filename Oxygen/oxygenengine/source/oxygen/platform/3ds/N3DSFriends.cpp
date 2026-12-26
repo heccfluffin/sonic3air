@@ -1190,12 +1190,12 @@ namespace n3ds
 			return gMailbox.send(Message::Kind::GIFT, gift, to, makeNumber(), getTime());
 		}
 
-		bool sendPrank(uint8_t prank, uint64_t to)
+		bool sendPrank(uint8_t prank, uint64_t to, uint8_t job)
 		{
 			prepare();
 			Locked lock;
 			gTalkingUntil = getTime() + 60 * 1000;
-			return gMailbox.send(Message::Kind::PRANK, prank, to, makeNumber(), getTime());
+			return gMailbox.send(Message::Kind::PRANK, prank, to, (makeNumber() & ~3u) | 0x100 | (job & 3), getTime());
 		}
 
 		bool sendRaid(uint8_t squad, uint64_t to)

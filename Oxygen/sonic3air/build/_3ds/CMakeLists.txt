@@ -176,6 +176,9 @@ target_link_libraries(oxygen s3air_3ds_whatsnew_data)
 # The mod browser's song
 dkp_add_embedded_binary_library(s3air_3ds_modbrowser_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/modbrowser.ogg)
 target_link_libraries(oxygen s3air_3ds_modbrowser_song_data)
+# And the number of Robotnik's phone, for the Sonic Gear
+dkp_add_embedded_binary_library(s3air_3ds_dialing_data ${CMAKE_CURRENT_SOURCE_DIR}/music/dialing.ogg)
+target_link_libraries(oxygen s3air_3ds_dialing_data)
 target_link_libraries(oxygen s3air_3ds_cacert_data curl mbedtls mbedx509 mbedcrypto turbojpeg ZLIB::ZLIB)
 # Mods as .rar and .7z (GameBanana and the Wi-Fi install): libarchive and what it decompresses with (devkitPro portlibs)
 target_link_libraries(oxygen archive bz2 lzma lz4 zstd ZLIB::ZLIB)

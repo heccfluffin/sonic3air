@@ -13,8 +13,10 @@
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/audio/AudioOut.h"
 
+#include <rmxext_oggvorbis.h>
 #include <3ds.h>
 #include <atomic>
+#include "dialing_ogg.h"		// Embedded by the build (build/_3ds/music/dialing.ogg)
 
 
 namespace n3ds
@@ -79,7 +81,11 @@ namespace n3ds
 				/* BLIP      */	{ 4, 0, 0, { { 80, 0, 85, 0, 56, 50, 0, 5 } } },
 				/* CATCH     */	{ 14, 125, 22, { { 40, 0, 200, 0, 80, 0, 0, 43 }, { 76, 190, 110, 0, 58, 65, -40 }, { 83, 280, 110, 0, 58, 65, 0 }, { 88, 370, 110, 0, 58, 65, 40 }, { 80, 460, 480, 0, 48, 65, -50 }, { 83, 460, 480, 0, 48, 65, 50 }, { 76, 460, 480, 0, 58, 70, 0 },
 									{ 92, 480, 220, 0, 26, 40, -60 }, { 95, 520, 220, 0, 26, 40, 0 }, { 100, 560, 220, 0, 24, 40, 60 } } },
-				/* BUY       */	{ 12, 0, 0, { { 50, 0, 90, 0, 80, 20, 0, 12 }, { 83, 70, 130, 0, 58, 90, -30 }, { 88, 130, 420, 0, 62, 95, 20 }, { 95, 134, 300, 0, 28, 80, 50 } } }
+				/* BUY       */	{ 12, 0, 0, { { 50, 0, 90, 0, 80, 20, 0, 12 }, { 83, 70, 130, 0, 58, 90, -30 }, { 88, 130, 420, 0, 62, 95, 20 }, { 95, 134, 300, 0, 28, 80, 50 } } },
+				/* RINGING   */	{ 10, 0, 0, { { 69, 0, 640, 0, 46, 20, -20 }, { 71, 0, 640, 0, 46, 20, 20 } } },
+				/* PHONE     */	{ 4, 0, 0, { { 52, 0, 60, 0, 90, 60, 0, -12 }, { 76, 45, 45, 0, 40, 90, 0, -8 } } },
+				/* CAMERA    */	{ 6, 0, 0, { { 88, 0, 40, 0, 80, 100, -10, -14 }, { 64, 25, 55, 0, 90, 90, 0, -12 }, { 84, 85, 45, 0, 70, 100, 10, -10 }, { 95, 120, 420, 0, 14, 30, 0, 12 } } },
+				/* DIALING   */	{ 0, 0, 0, {} }
 			};
 
 			std::atomic<AudioBuffer*> gBuffers[(int)Sound::_NUM] = {};		// They stay: they might still be playing
@@ -333,13 +339,27 @@ namespace n3ds
 				return buffer;
 			}
 
+			AudioBuffer* loadDialing()
+			{
+				MemInputStream stream(dialing_ogg, dialing_ogg_size);
+				AudioBuffer* buffer = new AudioBuffer();
+				OggLoader loader;
+				if (loader.startVorbisStreaming(buffer, &stream))
+				{
+					// The last tone ends after 2.1 seconds, and then there's only silence
+					while (buffer->getLengthInSec() < 2.2f && loader.updateStreaming()) {}
+				}
+				buffer->setCompleted();
+				return buffer;
+			}
+
 			void threadFunc(void*)
 			{
 				const u64 start = osGetTime();
 				size_t memory = 0;
 				for (int k = 0; k < (int)Sound::_NUM; ++k)
 				{
-					AudioBuffer* buffer = makeSound(RECIPES[k]);
+					AudioBuffer* buffer = (k == (int)Sound::DIALING) ? loadDialing() : makeSound(RECIPES[k]);
 					memory += buffer->getMemoryUsage();
 					gBuffers[k].store(buffer);
 				}
@@ -356,9 +376,9 @@ namespace n3ds
 				s32 priority = 0x30;
 				svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
 				priority = std::min(priority + 2, (s32)0x3f);
-				Thread thread = threadCreate(threadFunc, nullptr, 0x8000, priority, 1, true);
+				Thread thread = threadCreate(threadFunc, nullptr, 0x10000, priority, 1, true);
 				if (nullptr == thread)
-					thread = threadCreate(threadFunc, nullptr, 0x8000, priority, -2, true);
+					thread = threadCreate(threadFunc, nullptr, 0x10000, priority, -2, true);
 				if (nullptr == thread)
 					threadFunc(nullptr);
 			}
@@ -390,7 +410,7 @@ namespace n3ds
 			options.mAudioMixerId = (int)AudioOutBase::AudioMixerId::MENU_SOUND;
 			AudioReference reference;
 			FTX::Audio->addSound(options, reference);
-			AudioOut::instance().dipMusic(clamp(buffer->getLengthInSec() - 0.55f, 0.18f, 1.0f));		// Not for its echo as well
+			AudioOut::instance().dipMusic((sound == Sound::DIALING) ? 2.0f : clamp(buffer->getLengthInSec() - 0.55f, 0.18f, 1.0f));		// Not for its echo as well
 		}
 	}
 }

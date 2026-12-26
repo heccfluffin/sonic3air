@@ -43,6 +43,10 @@ namespace n3ds
 			BLIP,			// Close to the signal
 			CATCH,			// Got one!
 			BUY,			// Rings change hands
+			RINGING,		// Robotnik's phone
+			PHONE,			// Picked up or put down
+			CAMERA,			// Click!
+			DIALING,		// Robotnik's number. Not made here: it's by celi
 			_NUM
 		};
 

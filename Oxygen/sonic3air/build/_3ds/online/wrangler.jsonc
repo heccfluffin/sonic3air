@@ -1,5 +1,5 @@
 {
-	"name": "sonic3air",
+	"name": "sonic3air3ds",
 	"main": "src/worker.js",
 	"compatibility_date": "2026-01-01",
 	"workers_dev": true,

@@ -4,6 +4,7 @@
 
 ## next | Dec 26, 2026
 - ONLINE! The Sonic Gear works over the Internet, for friends who aren't nearby: tap ONLINE on its home screen, then FRIENDS -> CODES. Once you've both entered each other's friend code, you see what they're playing and can send emotes, gifts and pranks. It's a few seconds slower than nearby, and races still need you to be in the same room.
+- Call Robotnik! That prank brings up a phone. He's grumpy at first, but once he hears where your friend is, you have his full attention: a bounty, bombs, a cage or the Egg Ray? The dialing sound is by celi.
 - The Act Machine builds real levels now: up to three routes above each other, with springs, stairs and bridges to get up, and gaps to fall down. Every zone has its own way of building, taken from how the real one feels, and its own things in it.
 - Its acts end with a proper goal sign, and each one has its own name on the title card.
 - No more springs standing in the open air, and the text fits when you enter.

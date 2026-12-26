@@ -334,8 +334,8 @@ namespace n3ds
 
 		namespace
 		{
-			// Where the letter box is. Without one, the online mode says so. The file is for those who run their own
-			const char* const DEFAULT_SERVER = "";
+			// Where the letter box is. The file is for those who run their own
+			const char* const DEFAULT_SERVER = "https://sonic3air3ds.heccfluffin.workers.dev";
 			const char* const SERVER_PATH = "sdmc:/3ds/sonic3air/savedata/3ds_online_server.txt";
 			const char* const FILE_PATH = "sdmc:/3ds/sonic3air/savedata/3ds_online.txt";
 
