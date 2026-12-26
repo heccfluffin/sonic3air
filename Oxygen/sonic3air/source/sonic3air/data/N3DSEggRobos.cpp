@@ -588,10 +588,10 @@ namespace n3ds
 				return 0;
 			}
 
-			void pop(Robo& robo)
+			void popAt(int x, int y)
 			{
 				EmulatorInterface& emulatorInterface = emu();
-				const uint32 address = spawnExplosion(roundToInt(robo.mX), roundToInt(robo.mY));
+				const uint32 address = spawnExplosion(x, y);
 				if (address != 0)
 				{
 					CodeExec::FunctionExecData execData;
@@ -605,11 +605,16 @@ namespace n3ds
 				int velocityY = (int16)emulatorInterface.readMemory16(0xffffb01a);		// char.velocity.y
 				if (velocityY < 0)
 					velocityY += 0x100;
-				else if (characterY >= roundToInt(robo.mY))
+				else if (characterY >= y)
 					velocityY -= 0x100;
 				else
 					velocityY = -velocityY;
 				emulatorInterface.writeMemory16(0xffffb01a, (uint16)(int16)velocityY);
+			}
+
+			void pop(Robo& robo)
+			{
+				popAt(roundToInt(robo.mX), roundToInt(robo.mY));
 				robo.mActive = false;
 				RMX_LOG_INFO("Egg Robo: popped");
 			}
@@ -1789,6 +1794,10 @@ namespace n3ds
 			}
 			spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
 		}
+
+		bool isCharacterAttacking()		{ return isAttacking(); }
+		bool canCharacterBeHurt()		{ return canBeHurt(); }
+		void popBadnik(int x, int y)	{ popAt(x, y); }
 	}
 }
 

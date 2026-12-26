@@ -62,6 +62,9 @@ public:
 	void restartTimeAttack(bool skipFadeout);
 	void startIntoCompetitionMode();
 	void startIntoBlueSphere();
+#if defined(PLATFORM_3DS)
+	void startIntoBlueSphereStage(uint32 number);		// Right into one of them, without the menu
+#endif
 	void startIntoLevelSelect();
 	void startIntoMainMenuBG();
 

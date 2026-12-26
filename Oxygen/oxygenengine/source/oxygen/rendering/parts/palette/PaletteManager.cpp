@@ -57,6 +57,36 @@ void PaletteManager::setGolden(int metal)
 	mMainPalette[0].invalidatePackedColorCache();		// The game writes them all again in its next frame
 	mMainPalette[1].invalidatePackedColorCache();
 }
+
+void PaletteManager::setHue(int degrees)
+{
+	if (mHue == degrees)
+		return;
+	mHue = degrees;
+	// As in a color TV: how bright it is stays the same, only the rest gets turned
+	const float angle = (float)degrees * 0.017453293f;
+	const float c = std::cos(angle);
+	const float s = std::sin(angle);
+	const float factors[3][3] =
+	{
+		{ 0.299f + 0.701f * c + 0.168f * s, 0.587f - 0.587f * c + 0.330f * s, 0.114f - 0.114f * c - 0.497f * s },
+		{ 0.299f - 0.299f * c - 0.328f * s, 0.587f + 0.413f * c + 0.035f * s, 0.114f - 0.114f * c + 0.292f * s },
+		{ 0.299f - 0.300f * c + 1.250f * s, 0.587f - 0.588f * c - 1.050f * s, 0.114f + 0.886f * c - 0.203f * s }
+	};
+	for (int k = 0; k < 9; ++k)
+		mHueFactors[k / 3][k % 3] = roundToInt(factors[k / 3][k % 3] * 4096.0f);
+	mMainPalette[0].invalidatePackedColorCache();
+	mMainPalette[1].invalidatePackedColorCache();
+}
+
+uint32 PaletteManager::getTurned(uint32 color) const
+{
+	const int parts[3] = { (int)(color & 0xff), (int)((color >> 8) & 0xff), (int)((color >> 16) & 0xff) };
+	uint32 result = color & 0xff000000;
+	for (int k = 0; k < 3; ++k)
+		result |= (uint32)clamp((parts[0] * mHueFactors[k][0] + parts[1] * mHueFactors[k][1] + parts[2] * mHueFactors[k][2]) >> 12, 0, 255) << (k * 8);
+	return result;
+}
 #endif
 
 Color PaletteManager::unpackColor(uint16 packedColor)
@@ -117,6 +147,8 @@ void PaletteManager::writePaletteEntry(int paletteIndex, uint16 colorIndex, uint
 #if defined(PLATFORM_3DS)
 	if (mGolden != 0 && isLevelColor(colorIndex))
 		color = makeGolden(color, mGolden);
+	else if (mHue != 0 && isLevelColor(colorIndex))
+		color = getTurned(color);
 #endif
 	if (paletteIndex == 0)
 	{
@@ -168,6 +200,8 @@ void PaletteManager::writePaletteEntryPacked(int paletteIndex, uint16 colorIndex
 #if defined(PLATFORM_3DS)
 	if (mGolden != 0 && isLevelColor(colorIndex))
 		color = makeGolden(color, mGolden);
+	else if (mHue != 0 && isLevelColor(colorIndex))
+		color = getTurned(color);
 #endif
 
 	if (paletteIndex == 0)

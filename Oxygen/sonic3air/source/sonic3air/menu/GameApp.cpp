@@ -592,7 +592,7 @@ void GameApp::startRace(uint16 zoneAndAct, uint8 characters)
 void GameApp::startSurpriseTrip()
 {
 	leaveMenus();
-	Game::instance().startIntoBlueSphere();
+	Game::instance().startIntoBlueSphereStage((uint32)(n3ds::friends::getTime() & 0xfff));
 	onStartGame();
 	if (mMenuBackground->getParent() != mGameView)
 		mRemoveChild = nullptr;
@@ -932,7 +932,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 	{
 		n3ds::gear::update(timeElapsed);
 		n3ds::crushguard::update(mCurrentState == State::INGAME);
-		n3ds::pranks::update(mCurrentState == State::INGAME || mCurrentState == State::INGAME_OPTIONS, mCurrentState == State::MAIN_MENU && !mMenuBackground->isModsMenuOpen());
+		n3ds::pranks::update(mCurrentState == State::INGAME || mCurrentState == State::INGAME_OPTIONS, mCurrentState == State::MAIN_MENU && mMenuBackground->isAtMainMenu());
 		n3ds::liverace::update(timeElapsed);
 		n3ds::passersby::update(timeElapsed);
 		n3ds::ringbank::update(timeElapsed);

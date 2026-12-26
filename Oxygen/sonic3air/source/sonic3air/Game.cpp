@@ -495,6 +495,34 @@ void Game::startIntoBlueSphere()
 	startIntoGameInternal();
 }
 
+#if defined(PLATFORM_3DS)
+void Game::startIntoBlueSphereStage(uint32 number)
+{
+	mMode = Mode::BLUE_SPHERE;
+
+	// The game's main loop, from where it looks what's next
+	Simulation& simulation = Application::instance().getSimulation();
+	const std::vector<std::pair<std::string, std::string>> callStack = { { "GameModeControlLoop", "@EntryPoint" } };
+	simulation.resetIntoGame(&callStack);
+
+	startIntoGameInternal();
+
+	// Like the Blue Sphere game's menu does it (see "fn04cef8" and "BlueSphere.setGeneratedStage" in its script)
+	EmulatorInterface& emulatorInterface = *mEmulatorInterface;
+	emulatorInterface.writeMemory8(0xffffffa2, (uint8)(number & 0x7f));
+	emulatorInterface.writeMemory8(0xffffffa3, (uint8)((number * 3 + 1) % 0x7f));
+	emulatorInterface.writeMemory8(0xffffffa4, (uint8)((number * 5 + 2) % 0x7e));
+	emulatorInterface.writeMemory8(0xffffffa5, (uint8)((number * 7 + 3) % 0x7d));
+	emulatorInterface.writeMemory16(0xffffff0a, 1);			// levelselect.characters: Sonic
+	emulatorInterface.writeMemory16(0xffffff08, 1);			// global.characters
+	emulatorInterface.writeMemory8(0xfffffe12, 3);			// lives_counter
+	emulatorInterface.writeMemory8(0xffffffd4, 1);			// bluespheres.minigame_mode
+	emulatorInterface.writeMemory8(0xfffff600, 0x34);		// global.game_mode: Special Stage
+
+	GameApp::instance().enableStillImageBlur(false);
+}
+#endif
+
 void Game::startIntoLevelSelect()
 {
 	mMode = Mode::ACT_SELECT;

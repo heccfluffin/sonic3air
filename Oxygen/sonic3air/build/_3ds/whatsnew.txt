@@ -16,6 +16,14 @@
 - Mods with odd file names in them, like "Ultimate Mecha Sonic MK.II" with its ILL CRUSH YOU picture, install without an error.
 - The music keeps playing after you install a mod or switch one on or off.
 - If the 3DS lost its Internet connection, for example after wireless play, the mod browser and the Sonic Gear's ONLINE get it back without a trip to the HOME Menu.
+- Act Machine: each act can have its own colors, its own song, some weather, and three kinds of badniks from completely different zones. Watch out for a Blaster in Mushroom Hill!
+- Act Machine: no more floating pillars. They go all the way down now, behind slopes, grass and bushes. Loops have solid ground below them, and the title card is in front of everything.
+- Uninstall mods: Y on a mod in the Mods menu, then X.
+- The mod browser has a download queue, so you can pick several mods at once. Downloads are faster and carry on after a lost connection.
+- Mods can't fill up the memory unnoticed anymore. There's a lot more of it now, the info page shows how much a mod takes, and one that doesn't fit gets switched off instead of crashing the game.
+- Sonic Gear: friends who are in the mod browser, Robotnik's Quiz or a vault show up as just that, and not as offline. The pranks have page marks (banishment and trips are on page 2).
+- Surprise Trip: in the menus, it waits until you're back on the main menu, goes straight into one Blue Sphere stage, and brings you back. No more NO WAY! out of nowhere.
+- Ring Rush: new ring patterns, and no more rings inside walls.
 - The page in Universal-Updater's store is easier to read.
 
 ## b138 | Dec 26, 2026

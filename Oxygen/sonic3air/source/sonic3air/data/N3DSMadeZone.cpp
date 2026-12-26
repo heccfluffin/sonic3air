@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSMadeZone.h"
+#include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSTitleCard.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 
@@ -37,6 +38,24 @@ namespace n3ds
 			uint64 gSignKeys[8] = {};	// The faces: Sonic, Tails, Knuckles, Robotnik, three of it turning; and the stick
 
 			EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
+
+			// The ROM's table with each act's song: the game's own copy of it is in the RAM, so another one can be in there for a while.
+			// That way, it's the right one from the first note on
+			int gOwnMusic = -1;
+
+			void setMusic(int music)
+			{
+				const uint32 address = 0x005f82 + (uint32)gAct.mZone * 2 + gAct.mAct;
+				uint8* rom = emu().getRom();
+				if (music >= 0 && gOwnMusic < 0)
+					gOwnMusic = rom[address];
+				if (gOwnMusic >= 0)
+					rom[address] = (uint8)((music >= 0) ? music : gOwnMusic);
+				if (music < 0)
+					gOwnMusic = -1;
+			}
+
+			void setHue(int degrees)	{ RenderParts::instance().getPaletteManager().setHue(degrees); }
 
 			void add16(std::vector<uint8>& data, int value)
 			{
@@ -176,6 +195,9 @@ namespace n3ds
 			}
 			setUp();
 			prepareSign();
+			madeguests::prepare(gAct);
+			if (gAct.mMusic != 0)
+				setMusic(gAct.mMusic);
 			titlecard::setName(gAct.mName, gAct.mZone);
 			return true;
 		}
@@ -234,6 +256,9 @@ namespace n3ds
 				return;
 			RawDataCollection::instance().clearOverrides();
 			titlecard::clear();
+			setMusic(-1);
+			setHue(0);
+			madeguests::clear();
 			gAct = madeact::Act();
 		}
 
@@ -247,6 +272,8 @@ namespace n3ds
 				return;
 			gGateFrames = 0;
 			gIsPosing = false;
+			setHue(gAct.mHue);
+			madeguests::restart(gAct);
 			EmulatorInterface& emulatorInterface = emu();
 			if (emulatorInterface.readMemory8(0xfffffe2a) != 0)		// checkpoint.number
 				return;
@@ -281,6 +308,9 @@ namespace n3ds
 			if (gGateFrames > 0)
 				++gGateFrames;
 			updateWinPose();
+			setHue(gAct.mHue);
+			if (gAct.mLoopWidth == 0)
+				madeguests::update(gAct);
 			EmulatorInterface& emulatorInterface = emu();
 			const uint16 right = (uint16)(gAct.getWidth() - VideoOut::instance().getScreenWidth());
 			emulatorInterface.writeMemory16(0xffffee0c, 0);			// move_area.left, target and current
@@ -307,6 +337,7 @@ namespace n3ds
 			const int cameraY = (int16)emu().readMemory16(0xffffee84);
 			if (gAct.mLoopWidth == 0)
 			{
+				madeguests::draw(gAct, cameraX, cameraY);
 				titlecard::draw();
 				drawSign(cameraX, cameraY);
 			}

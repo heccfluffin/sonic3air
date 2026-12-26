@@ -25,6 +25,7 @@ namespace n3ds
 		void onActCompleted();									// Once in a while someone robs the Ring Bank then
 		void setCharacters(uint8 characters, const Look& look);	// This player's, for the emotes' faces
 		uint8 getCharacters();
+		bool isBusy();											// Something other than its first page is open
 		bool isDefending();										// The vault, against the badniks
 		Look getLook();
 		void update(float timeElapsed);							// Each frame, before the bottom screen

@@ -439,6 +439,11 @@ bool MenuBackground::isInQuiz() const
 	return m3DSMenu->isInQuiz();
 }
 
+bool MenuBackground::isAtMainMenu() const
+{
+	return (mMainMenu->getBaseState() == GameMenuBase::BaseState::SHOW);
+}
+
 bool MenuBackground::isModsMenuOpen() const
 {
 	return (mModsMenu->getBaseState() != GameMenuBase::BaseState::INACTIVE);

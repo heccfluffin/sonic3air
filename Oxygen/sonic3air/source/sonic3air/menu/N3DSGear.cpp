@@ -454,6 +454,7 @@ namespace n3ds
 				}
 
 				bool isBankOpen() const  { return mView == View::BANK; }
+				bool isAtHome() const	 { return mView == View::HOME; }
 				bool isDefending() const { return mView == View::DEFENSE && mDefense.isRunning(); }
 				bool takeRaidResult(int& outStolen)  { return mDefense.takeRaidResult(outStolen); }
 
@@ -4505,6 +4506,7 @@ namespace n3ds
 		}
 
 		uint8 getCharacters()	{ return gPage.mCharacters; }
+		bool isBusy()			{ return gOpen && !gPage.isAtHome(); }
 		bool isDefending()		{ return gOpen && gPage.isDefending(); }
 		Look getLook()			{ return gPage.mLook; }
 

@@ -35,6 +35,19 @@ namespace n3ds
 		{
 			int mX = 0, mY = 0;
 		};
+		struct Guest					// A badnik from another zone
+		{
+			int mX = 0, mY = 0;			// Its feet; for the ones in the air, the ground below
+			uint8_t mKind = 0;			// One of Act::mGuestKinds
+			int8_t mLayer = -1;			// On the ground, or on one of the routes over it
+		};
+		struct Behind					// A block that shows behind the foreground's own one
+		{
+			int16_t mX = 0, mY = 0;		// In blocks
+			uint16_t mBlock = 0;
+			uint8_t mTop[16] = { 0 };	// How much of it stays empty, for each pixel column
+		};
+		enum class Weather : uint8_t { NONE = 0, SNOW, LEAVES, PETALS, EMBERS, STARDUST, BUBBLES, _NUM };
 
 		enum class Room : uint8_t
 		{
@@ -62,7 +75,15 @@ namespace n3ds
 			int mWaysUp[2] = { 0, 0 };			// Springs and stairs that lead there
 			std::vector<Object> mObjects;		// Both of them sorted by where they are
 			std::vector<Ring> mRings;
+			std::vector<Guest> mGuests;
+			std::vector<Behind> mBehind;
 			std::vector<Room> mRooms;
+			// What makes it look and sound different each time
+			static const int NUM_GUEST_KINDS = 3;
+			uint8_t mGuestKinds[NUM_GUEST_KINDS] = { 0, 0, 0 };		// See N3DSBadniks
+			int mHue = 0;						// How far its colors are turned, in degrees; 0 for the zone's own ones
+			uint8_t mMusic = 0;					// The game's number of a song, or 0 for the act's own
+			Weather mWeather = Weather::NONE;
 			int mLoopFrom = 0, mLoopWidth = 0;	// Only in a prison
 
 			// How the game wants it

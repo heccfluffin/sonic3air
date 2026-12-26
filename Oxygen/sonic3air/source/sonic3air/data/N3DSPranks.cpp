@@ -34,6 +34,7 @@
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
+#include "oxygen/platform/3ds/N3DSMemory.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
 #include "oxygen/rendering/parts/RenderParts.h"
@@ -3005,8 +3006,34 @@ namespace n3ds
 				gGo = false;
 			}
 
-			// A trip also works from the main menu
+			// A trip out of the menu is a single stage: once that's over, it goes back to where it came from
+			static bool menuTrip = false;
+			if (menuTrip)
+			{
+				const uint8 gameMode = emu().readMemory8(0xfffff600) & 0x7c;
+				const uint32 object = emu().readMemory32(0xffffb000);
+				if (!inGame)
+				{
+					menuTrip = false;
+				}
+				else if ((gameMode == 0x2c || gameMode == 0x30) && object >= 0x04cc00 && object < 0x04e200)
+				{
+					// The Blue Sphere game's own menu or results are about to fade in
+					menuTrip = false;
+					RMX_LOG_INFO("Pranks: back from the trip, to the menu; " << (memory::getFree() / 1024) << " KB free");
+					GameApp::instance().returnToMenu();
+				}
+				return;
+			}
+
+			// It starts from the main menu's first page only, and not while something in the Sonic Gear is open: in the middle of
+			// some settings, it'd just look like a mistake. Until then, it waits
 			static int menuFrames = 0;
+			if (inMainMenu && gear::isBusy())
+			{
+				menuFrames = 0;
+				return;
+			}
 			const auto it = inMainMenu ? std::find_if(gWaiting.begin(), gWaiting.end(), [](const Waiting& waiting) { return waiting.mPrank == friends::PRANK_WARP; }) : gWaiting.end();
 			if (it == gWaiting.end())
 			{
@@ -3021,9 +3048,12 @@ namespace n3ds
 			else if (menuFrames >= 270)
 			{
 				menuFrames = 0;
-				gWaiting.erase(it);
-				RMX_LOG_INFO("Pranks: a trip from the menu");
+				const std::string from = it->mFrom;
+				gWaiting.erase(std::remove_if(gWaiting.begin(), gWaiting.end(), [](const Waiting& waiting) { return waiting.mPrank == friends::PRANK_WARP; }), gWaiting.end());		// One is enough
+				RMX_LOG_INFO("Pranks: a trip from the menu; " << (memory::getFree() / 1024) << " KB free");
 				GameApp::instance().startSurpriseTrip();
+				menuTrip = true;
+				gear::showNotice(from, "pranked you! Enjoy your trip to the Blue Spheres.");
 			}
 		}
 

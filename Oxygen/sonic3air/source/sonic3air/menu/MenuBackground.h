@@ -57,6 +57,7 @@ public:
 #if defined(PLATFORM_3DS)
 	void open3DSMenu();
 	bool isModsMenuOpen() const;
+	bool isAtMainMenu() const;		// Its first page, and not any of the others
 	bool isInQuiz() const;
 	inline const ModsMenu& getModsMenu() const  { return *mModsMenu; }
 #endif

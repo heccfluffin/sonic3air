@@ -42,6 +42,11 @@ namespace n3ds
 		uint64 createKosinskiSprite(uint32 artAddress, uint32 mappingsAddress, int frame);
 		uint64 createDplcSprite(uint32 artAddress, uint32 dplcAddress, uint32 mappingsAddress, int frame);
 
+		// The same for others who move around in the act without being one of the game's own objects
+		bool isCharacterAttacking();		// Would destroy a badnik
+		bool canCharacterBeHurt();
+		void popBadnik(int x, int y);		// Explosion, points, a freed animal, and the character bounces off
+
 		// Gone at once (like when the act changes)
 		void clear();
 	}

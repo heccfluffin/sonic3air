@@ -1122,20 +1122,28 @@ void ModsMenu::refreshControlsDisplay()
 	}
 	else if (!mTabs[mActiveTab].mMenuEntries.empty())
 	{
+	#if defined(PLATFORM_3DS)
+		// There's not much room
+		mGameMenuControlsDisplay.addControl("Hold: Move", false, "@input_icon_button_A");
+		mGameMenuControlsDisplay.addControl("Info", false, "@input_icon_button_Y");
+	#else
 		mGameMenuControlsDisplay.addControl("Hold: Move mod", false, "@input_icon_button_A");
 		mGameMenuControlsDisplay.addControl("Details", false, "@input_icon_button_Y");
+	#endif
 	#if defined(PLATFORM_3DS)
 		if (mInfoOverlay.mShouldBeVisible)
 			mGameMenuControlsDisplay.addControl("Uninstall", true, "@input_icon_button_X");
 		else
-	#endif
+			mGameMenuControlsDisplay.addControl("Jump", true, "@input_icon_button_X");
+	#else
 		mGameMenuControlsDisplay.addControl("Hold: Quick Nav", true, "@input_icon_button_X");
+	#endif
 	}
 #if defined(PLATFORM_3DS)
 	if (!mInMovementMode && !keys.X.isPressed())
 	{
 		mGameMenuControlsDisplay.addControl("GameBanana", true, "@input_icon_button_start");
-		mGameMenuControlsDisplay.addControl("Install more", true, "@input_icon_button_back");
+		mGameMenuControlsDisplay.addControl("Wi-Fi, SD", true, "@input_icon_button_back");
 	}
 #endif
 

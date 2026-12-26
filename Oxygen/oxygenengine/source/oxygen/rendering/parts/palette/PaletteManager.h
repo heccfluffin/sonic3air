@@ -49,6 +49,7 @@ public:
 	static const int METAL_RAINBOW = 8;			// And from here on through the rainbow in steps, starting with gold
 	static const int NUM_RAINBOW_STEPS = 24;
 	void setGolden(int metal);					// 0 for none
+	void setHue(int degrees);					// The same colors of the level, turned around the color wheel; 0 for its own ones
 #endif
 
 	void serializeSaveState(VectorBinarySerializer& serializer, uint8 formatVersion);
@@ -57,10 +58,17 @@ public:
 	int mSplitPositionY = 0x1fff;	// Use some large value as default that is definitely larger than any responsible screen height; not not too high, as that can cause graphics issues on some mobile devices
 
 private:
+#if defined(PLATFORM_3DS)
+	uint32 getTurned(uint32 color) const;
+#endif
+
+private:
 	Palette mMainPalette[2];		// [0] = Standard palette, [1] = Underwater palette (in S3AIR)
 	uint16 mBackdropColorIndex = 0;
 #if defined(PLATFORM_3DS)
 	int mGolden = 0;
+	int mHue = 0;
+	int mHueFactors[3][3] = { { 0 } };			// Of 4096
 #endif
 
 	bool mUsesGlobalComponentTint = false;
