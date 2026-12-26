@@ -84,7 +84,7 @@ namespace n3ds
 			const int TAX_FRAMES = 9 * 60;
 			const int TAX_EVERY = 13;
 
-			const int ESCAPE_FRAMES = 55 * 60;
+			const int ESCAPE_FRAMES = 60 * 60;
 			const int WALL_START = 6 * 60;			// The explosions start to follow; they reach the end when the time is up
 			const int LATE_RAY_X = 57 * 128;		// The Death Egg's last shots, on the last stretch
 
