@@ -56,6 +56,7 @@ namespace n3ds
 			const int BALL_Y = 30;
 
 			const uint8 SFX_KNOCK_BACK = 0x3d;	// The pop of a badnik
+			const int STUN_FRAMES = 120;		// The Doom challenge: a hit also leaves them standing there for two seconds
 			const int TWIN_DISTANCE = 70;		// The Doom challenge: a second one, this many frames behind the first
 
 			struct Frame
@@ -87,6 +88,7 @@ namespace n3ds
 			uint16 gStartY = 0;
 			int gFade = 0;					// 0 (invisible) to FADE_FRAMES
 			int gCooldown = 0;				// No touches for a little while after one
+			int gStun = 0;					// Frames left of the two seconds in the Doom challenge
 			bool gStunned = false;			// Knocked while as far behind as he can be: flickers during the cooldown
 			bool gHasFrameNumber = false;
 			uint16 gFrameNumber = 0;
@@ -167,7 +169,7 @@ namespace n3ds
 					frame.mRotation = 0;
 				}
 				const Frame& before = gFrames[(frameIndex + BUFFER_SIZE - 1) % BUFFER_SIZE];
-				const int px = (int)frame.mX - (int)emulatorInterface.readMemory16(0xffffee80);		// camera.position.x
+				const int px = (int)frame.mX + ((gStun > 0) ? ((gStun / 3) & 1) * 2 - 1 : 0) - (int)emulatorInterface.readMemory16(0xffffee80);		// camera.position.x
 				const int py = (int)frame.mY - (int)emulatorInterface.readMemory16(0xffffee84);		// camera.position.y
 				const Vec2i velocity((int)frame.mX - (int)before.mX, (int)frame.mY - (int)before.mY);
 				const uint16 frameNumber = (uint16)frameIndex;
@@ -186,7 +188,9 @@ namespace n3ds
 				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 				spriteManager.setCustomSpritePaletteOverride(&gGrayPalettes[0], &gGrayPalettes[1]);
 
-				const float visibility = (float)gFade / (float)FADE_FRAMES;
+				// Out cold: see-through and shaking, and solid again right before they're back
+				const bool stunned = (gStun > 0);
+				const float visibility = (float)gFade / (float)FADE_FRAMES * ((gStun > 30 || (gStun & 4) != 0) ? 0.6f : 1.0f);
 
 				// The red trail behind him, oldest first, where he was a few frames ago; only where he actually moved
 				for (int k = TRAIL_LENGTH; k >= 1; --k)
@@ -207,7 +211,7 @@ namespace n3ds
 					const uint32 index = gRecorded - 1 - (uint32)(gDelay + TWIN_DISTANCE);
 					const float twinVisibility = visibility * std::min((float)(gRecorded - (uint32)(gDelay + TWIN_DISTANCE)) / 30.0f, 1.0f);
 					const Frame& twin = gFrames[index % BUFFER_SIZE];
-					for (int k = 2; k >= 1; --k)
+					for (int k = stunned ? 0 : 2; k >= 1; --k)
 					{
 						if (index < (uint32)(k * TRAIL_SPACING))
 							continue;
@@ -216,11 +220,11 @@ namespace n3ds
 						if (std::abs((int)old.mX - (int)twin.mX) + std::abs((int)old.mY - (int)twin.mY) >= 4)
 							drawAt(emulatorInterface, oldIndex, Color(1.1f, 0.3f, 1.8f, (0.6f - 0.18f * (float)k) * twinVisibility), (uint16)(0x9eec + 2 - k), 0x5ad1000000ull + (uint64)k * 0x10);
 					}
-					drawAt(emulatorInterface, index, Color(0.8f, 0.65f, 1.0f, twinVisibility), 0x9eef, 0x5ad1000000ull, gHurt > 0);
+					drawAt(emulatorInterface, index, Color(0.8f, 0.65f, 1.0f, twinVisibility), 0x9eef, 0x5ad1000000ull, gHurt > 0 || stunned);
 				}
 
 				// Himself
-				drawAt(emulatorInterface, gHistory[0], Color(1.0f, 1.0f, 1.0f, visibility), 0x9efc, 0x5ad0000000ull, gHurt > 0);
+				drawAt(emulatorInterface, gHistory[0], Color(1.0f, 1.0f, 1.0f, visibility), 0x9efc, 0x5ad0000000ull, gHurt > 0 || stunned);
 				spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
 			}
 
@@ -228,16 +232,22 @@ namespace n3ds
 			{
 				// Further behind; or, already as far behind as he can be, stunned for a moment instead (flickering, harmless)
 				gTargetDelay = std::min(gDelay + KNOCK_BACK_FRAMES, MAX_DELAY);
+				if (n3ds::chaosmode::wantsTwins())
+				{
+					// Not further than the way recorded so far, so both can be seen lying there
+					gTargetDelay = std::max(std::min(gTargetDelay, (int)gRecorded - TWIN_DISTANCE - 40), gDelay);
+				}
 				gCooldown = (gTargetDelay > gDelay) ? 20 : KNOCK_BACK_FRAMES;
 				gStunned = (gTargetDelay <= gDelay);
 				gHurt = HURT_FRAMES;
+				gStun = n3ds::chaosmode::wantsTwins() ? STUN_FRAMES : 0;
 				RMX_LOG_INFO("Shadow: knocked back, now " << gTargetDelay << " frames behind");
 				AudioOut::instance().playAudioDirect(SFX_KNOCK_BACK, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
 			}
 
 			void checkTouch(EmulatorInterface& emulatorInterface, bool deadly, const Frame& shadow)
 			{
-				if (gFade < FADE_FRAMES || gDelay < gTargetDelay || gCooldown > 0 || gPending != Pending::NONE)
+				if (gFade < FADE_FRAMES || gDelay < gTargetDelay || gCooldown > 0 || gStun > 0 || gPending != Pending::NONE)
 					return;
 
 				const int dx = (int16)(shadow.mX - emulatorInterface.readMemory16(0xffffb010));
@@ -301,6 +311,7 @@ namespace n3ds
 			gCooldown = 0;
 			gStunned = false;
 			gHurt = 0;
+			gStun = 0;
 			gBossFrames = 0;
 			gHasFrameNumber = false;
 			gHistoryCount = 0;
@@ -390,6 +401,14 @@ namespace n3ds
 				if (gDelay < gTargetDelay)
 				{
 					gDelay = std::min(gDelay + REWIND_SPEED, gTargetDelay);
+				}
+				else if (gStun > 0)
+				{
+					// They stay where they are, so the character gets away from them
+					--gStun;
+					if (gDelay < MAX_DELAY + STUN_FRAMES)
+						++gDelay;
+					gTargetDelay = gDelay;
 				}
 				else if (gCooldown == 0 && gHurt == 0 && gDelay > CATCH_UP_DELAY && isVisible() && (gRecorded % 3) == 0)
 				{

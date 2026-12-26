@@ -534,7 +534,7 @@ namespace n3ds
 				case Modifier::FACE_CAM:		return "Live! And he found the buttons";
 				case Modifier::MECHA_HUNT:		return "Beat Mecha Sonic. He'll be back";
 				case Modifier::EVIL_TWINS:		return "Two clones. Roll into them!";
-				case Modifier::DEATH_RAY:		return "Red Eye takes aim. Dodge the beam";
+				case Modifier::DEATH_RAY:		return "Red Eye takes aim. Dodge, or hit it!";
 				case Modifier::METEORS:			return "Watch the sky, smash the rocks";
 				case Modifier::GHOSTS:			return "They only move while you look away";
 				case Modifier::QUAKES:			return "Rumbling? Jump!";

@@ -68,7 +68,11 @@ namespace n3ds
 			const float RAY_DRAG_SPEED = 0.6f;		// The beam goes after them while it's there: slower than anybody runs, but nobody should stop next to it
 			const int RAY_FUNNEL = 24;				// Pixels from the nozzle until the beam is all open
 			const int RAY_WIDTH = 60;
-			const float RED_EYE_Y = 32.0f;			// Where on the screen Red Eye hovers, who fires it
+			const int RAY_LOCK_FRAMES_SHORT = 28;
+			const float RAY_LEAD = 170.0f;			// It aims this far ahead of them at most, so they can see where. Who's faster than running outruns it
+			const float RED_EYE_Y = 32.0f;			// Where on the screen Red Eye hovers, who fires it...
+			const float RED_EYE_AIM_Y = 46.0f;		// ...and while it aims, low enough to be jumped into
+			const int RED_EYE_KNOCKED_FRAMES = 95;
 			const int METEOR_FRAMES = 6 * 60;
 			const int GHOST_FRAMES = 11 * 60;
 			const int QUAKE_SHOCKS = 3;
@@ -184,6 +188,8 @@ namespace n3ds
 				int mShots = 0;
 				int mShot = 0;					// Which one it is
 				bool mLeading = false;			// Aims at where the character is going
+				int mLockFrames = 0;			// How long it's locked before firing
+				int mKnocked = 0;				// Red Eye was hit: frames until it's back, without this shot
 			};
 
 			// Red Eye, the Death Egg's first boss: hovers at the top of the screen, right where the death ray comes from
@@ -192,6 +198,7 @@ namespace n3ds
 				bool mActive = false;
 				float mX = 0.0f;				// In the act...
 				float mY = 0.0f;				// ...and on the screen
+				float mVelocityX = 0.0f, mVelocityY = 0.0f;		// After a hit
 				int mAge = 0;
 			};
 
@@ -527,7 +534,7 @@ namespace n3ds
 			// ----- The death ray -----
 
 			inline int getRayAimFrames()   { return RAY_AIM_FRAMES[std::min(gRay.mShot, 3)]; }
-			inline int getRayLockFrames()  { return gWorld.mUnderwater ? RAY_LOCK_FRAMES_UNDERWATER : RAY_LOCK_FRAMES; }
+			inline int getRayLockFrames()  { return (gRay.mLockFrames > 0) ? gRay.mLockFrames : gWorld.mUnderwater ? RAY_LOCK_FRAMES_UNDERWATER : RAY_LOCK_FRAMES; }
 
 			void startRay(int shots)
 			{
@@ -537,19 +544,77 @@ namespace n3ds
 				gRay.mX = (float)(gWorld.mX + ((random(2) == 0) ? -160 : 160));
 			}
 
+			void endShot()
+			{
+				const bool leading = !gRay.mLeading;
+				const float x = clamp(gRay.mX, (float)(gWorld.mX - 220), (float)(gWorld.mX + 220));
+				const int shots = gRay.mShots - 1;
+				const int shot = gRay.mShot + 1;
+				gRay = Ray();
+				if (shots > 0)
+				{
+					gRay.mActive = true;
+					gRay.mShots = shots;
+					gRay.mShot = shot;
+					gRay.mX = x;
+					gRay.mLeading = leading;
+				}
+			}
+
+			// Jumping or rolling into Red Eye doesn't break it, but it goes flying, and there's no beam this time
+			bool knockRedEye()
+			{
+				if (!gRedEye.mActive || !gWorld.mFree || !gWorld.mAttacking)
+					return false;
+				const float dx = gRedEye.mX - (float)gWorld.mX;
+				const float dy = gRedEye.mY - (float)(gWorld.mY - gWorld.mCameraY);
+				if (std::fabs(dx) > 36.0f || dy < -46.0f || dy > 38.0f)
+					return false;
+				gRay.mKnocked = RED_EYE_KNOCKED_FRAMES;
+				gRedEye.mVelocityX = clamp(dx * 0.2f + (float)gWorld.mVelocityX / 256.0f, -8.0f, 8.0f);
+				if (std::fabs(gRedEye.mVelocityX) < 4.0f)
+					gRedEye.mVelocityX = (dx < 0.0f) ? -4.0f : 4.0f;
+				gRedEye.mVelocityY = (dy < 0.0f) ? -5.0f : 3.0f;
+				if (gWorld.mInAir)
+				{
+					const int speed = (int16)emu().readMemory16(0xffffb01a);
+					emu().writeMemory16(0xffffb01a, (uint16)(int16)((dy < 0.0f) ? std::max(speed, 0x100) : std::min(speed, -0x400)));
+				}
+				playSound(SFX_HIT);
+				shake(2.5f);
+				RMX_LOG_INFO("Doom: Red Eye was knocked away");
+				return true;
+			}
+
 			void updateRay()
 			{
 				if (!gRay.mActive)
+					return;
+				if (gRay.mKnocked > 0)
+				{
+					if (--gRay.mKnocked == 0)
+						endShot();
+					return;
+				}
+				if (knockRedEye())
 					return;
 				++gRay.mTimer;
 				const int lockFrames = getRayLockFrames();
 				const int aimFrames = getRayAimFrames();
 				if (gRay.mTimer <= aimFrames)
 				{
-					const float target = (float)gWorld.mX + (gRay.mLeading ? (float)gWorld.mVelocityX * 26.0f / 256.0f : 0.0f);
-					gRay.mX += clamp((target - gRay.mX) * 0.16f, -11.0f, 11.0f);
+					const float speed = (float)gWorld.mVelocityX / 256.0f;
+					const float lead = gRay.mLeading ? clamp(speed * (float)lockFrames, -RAY_LEAD, RAY_LEAD) : 0.0f;
+					if (gRay.mLeading)
+						gRay.mX += speed * 0.85f;		// Keeps up
+					gRay.mX += clamp(((float)gWorld.mX + lead - gRay.mX) * 0.16f, -11.0f, 11.0f);
 					if (gRay.mTimer == aimFrames)
+					{
+						// Fires when they'd be there
+						if (gRay.mLeading && !gWorld.mUnderwater && std::fabs(speed) > 1.0f)
+							gRay.mLockFrames = clamp((int)(RAY_LEAD / std::fabs(speed)), RAY_LOCK_FRAMES_SHORT, RAY_LOCK_FRAMES);
 						playSound(SFX_RAY_LOCK);
+					}
 				}
 				else if (gRay.mTimer == aimFrames + lockFrames)
 				{
@@ -570,21 +635,7 @@ namespace n3ds
 							hurt(dx > 0, "the death ray");
 					}
 					if (firing >= RAY_FIRE_FRAMES)
-					{
-						const bool leading = !gRay.mLeading;
-						const float x = gRay.mX;
-						const int shots = gRay.mShots - 1;
-						const int shot = gRay.mShot + 1;
-						gRay = Ray();
-						if (shots > 0)
-						{
-							gRay.mActive = true;
-							gRay.mShots = shots;
-							gRay.mShot = shot;
-							gRay.mX = x;
-							gRay.mLeading = leading;
-						}
-					}
+						endShot();
 				}
 			}
 
@@ -599,9 +650,21 @@ namespace n3ds
 						gRedEye.mActive = true;
 						gRedEye.mY = -40.0f;
 					}
+					if (gRay.mKnocked > 0)
+					{
+						// Tumbling, and then it catches itself
+						gRedEye.mX += gRedEye.mVelocityX;
+						gRedEye.mY = clamp(gRedEye.mY + gRedEye.mVelocityY, -60.0f, 110.0f);
+						gRedEye.mVelocityX *= 0.96f;
+						gRedEye.mVelocityY = (gRedEye.mVelocityY + ((gRay.mKnocked > 50) ? 0.12f : -0.12f)) * 0.97f;
+						gRay.mX = gRedEye.mX;
+						++gRedEye.mAge;
+						return;
+					}
 					gRedEye.mX = gRay.mX;
+					const float hoverY = (gRay.mTimer < getRayAimFrames() + getRayLockFrames()) ? RED_EYE_AIM_Y : RED_EYE_Y;
 					const float bob = (gRay.mTimer < getRayAimFrames()) ? 3.0f * std::sin((float)gRedEye.mAge * 0.08f) : 0.0f;
-					gRedEye.mY += clamp((RED_EYE_Y + bob - gRedEye.mY) * 0.15f, -4.0f, 4.0f);
+					gRedEye.mY += clamp((hoverY + bob - gRedEye.mY) * 0.15f, -4.0f, 4.0f);
 				}
 				else if (gRedEye.mActive)
 				{
@@ -1257,7 +1320,7 @@ namespace n3ds
 			void drawWorldParts(int width, int height, int pictureTop)
 			{
 				// The death ray, out of Red Eye's nozzle: a thin line first, blinking when it's locked, and then the beam
-				if (gRay.mActive)
+				if (gRay.mActive && gRay.mKnocked == 0)
 				{
 					const float x = std::floor(gRay.mX) - (float)gWorld.mCameraX;
 					const int locked = gRay.mTimer - getRayAimFrames();
@@ -1552,8 +1615,11 @@ namespace n3ds
 			if (gRedEye.mActive)
 			{
 				const int locked = gRay.mTimer - getRayAimFrames();
-				const bool angry = (gRay.mActive && locked >= 0);
-				eggrobos::drawRedEyeAt(roundToInt(gRedEye.mX) - cameraX, roundToInt(gRedEye.mY), gWorld.mX - roundToInt(gRedEye.mX), gRedEye.mAge, angry, angry && locked < getRayLockFrames());
+				const bool knocked = (gRay.mKnocked > 0);
+				const bool angry = (gRay.mActive && !knocked && locked >= 0);
+				const bool flash = knocked && gRay.mKnocked > RED_EYE_KNOCKED_FRAMES - 32 && ((gRay.mKnocked / 3) & 1) != 0;
+				const int lookX = knocked ? roundToInt(150.0f * std::sin((float)gRay.mKnocked * 0.35f)) : (gWorld.mX - roundToInt(gRedEye.mX));		// Dizzy
+				eggrobos::drawRedEyeAt(roundToInt(gRedEye.mX) - cameraX, roundToInt(gRedEye.mY), lookX, gRedEye.mAge, angry, angry && locked < getRayLockFrames(), flash);
 			}
 			if (gTaxman.mActive)
 			{

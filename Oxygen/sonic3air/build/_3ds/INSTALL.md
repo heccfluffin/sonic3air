@@ -359,8 +359,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
   | Attack | What to do |
   |---|---|
   | **Mecha Hunt**: Mecha Sonic drops in, again and again | Jump or roll into him, three times |
-  | **Evil Twins**: two clones follow your every step | Keep moving, and don't run back into them. Jumping or rolling into one knocks it away for a while |
-  | **Death Ray**: Red Eye hovers in, aims a red line at you, locks and fires | Get away from the line once it blinks |
+  | **Evil Twins**: two clones follow your every step | Keep moving, and don't run back into them. Jumping or rolling into one knocks both away, out cold for two seconds |
+  | **Death Ray**: Red Eye hovers in, aims a red line at you, locks and fires | Get away from the line once it blinks, or jump into Red Eye: that knocks it away, and there's no beam that time |
   | **Meteor Shower**: from the sky, or rocks from the ceiling | Watch for the marks; jumping or rolling smashes them |
   | **Shy Ghosts**: up to three, from both sides | Look at them: they only come closer behind your back |
   | **Earthquakes**: three shocks | JUMP! On the ground they trip you and cost 10 rings |
