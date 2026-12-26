@@ -22,6 +22,9 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and a 
 2. When it's done, you get a web address like `https://sonic-gear-online.<your name>.workers.dev`. Open it: it should say *"It's working!"*
 3. Put that address into the file `sdmc:/3ds/sonic3air/savedata/3ds_online_server.txt` (just the address, nothing else), on your 3DS and on those of your friends.
 
+Or connect your own fork of the repository to a Worker. In the Worker's **Settings** > **Build**, choose the branch that has this folder, and
+set the **Root directory** to `Oxygen/sonic3air/build/_3ds/online`. Leave Cloudflare Access off: a 3DS can't get past its login page.
+
 Or with [Node.js](https://nodejs.org/) on a PC, in this folder:
 
 ```bash
