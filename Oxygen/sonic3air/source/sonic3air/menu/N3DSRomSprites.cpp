@@ -595,7 +595,9 @@ namespace n3ds
 			{
 				if (view.mZone >= 14 || view.mAct >= 2)
 					return false;
-				const uint32 header = LEVEL_DATA_TABLE + (view.mZone * 16 + view.mAct * 8) * 3;
+				// Angel Island 1 starts with what its intro needs, the act itself has an entry of its own
+				const uint32 index = (view.mZone == 0 && view.mAct == 0) ? 26 : (uint32)(view.mZone * 2 + view.mAct);
+				const uint32 header = LEVEL_DATA_TABLE + index * 24;
 				const uint32 art1 = rom.read32(header) & 0xffffff;
 				const uint32 art2 = rom.read32(header + 4) & 0xffffff;
 				const uint32 blocks1 = rom.read32(header + 8) & 0xffffff;

@@ -14,6 +14,7 @@
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSHttp.h"
+#include "oxygen/platform/3ds/N3DSInternet.h"
 
 #if !defined(N3DS_HOST_TEST)
 	#include "oxygen_netcore/network/Sockets.h"
@@ -472,6 +473,8 @@ namespace n3ds
 				if (!result.mSuccess || !readAnswer(answer, pause, letters))
 				{
 					++failures;
+					if (result.mStatusCode == 0 && !internet::isConnected())
+						internet::request();
 					const bool full = (result.mStatusCode == 429);		// Today's free visits are used up
 					setProblem(full ? "The server is full for today. Try again tomorrow!" : result.mSuccess ? "The server's answer doesn't make sense. Is there a newer build?" : result.mError);
 					if (gState != State::FAILED)

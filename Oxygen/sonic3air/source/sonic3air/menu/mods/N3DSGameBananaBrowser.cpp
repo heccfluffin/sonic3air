@@ -19,11 +19,12 @@
 
 #include "oxygen/application/input/InputManager.h"
 #include "oxygen/drawing/Drawer.h"
+#include "oxygen/network/EngineServerClient.h"
+#include "oxygen/platform/3ds/N3DSInternet.h"
 #include "oxygen_netcore/network/Sockets.h"
 
 #include <3ds.h>
 #include <ctime>
-#include <unistd.h>
 
 
 namespace
@@ -124,8 +125,10 @@ void GameBananaBrowser::open(const std::string& modsDirectory, const std::string
 	setBaseUrl(N3DS_GAMEBANANA_TEST_URL);
 	mOnline = true;
 #else
-	mOnline = (gethostid() != 0);		// The 3DS's address in the Wi-Fi, 0 without a connection
+	mOnline = n3ds::internet::isConnected();
 #endif
+	mRetryTime = 0.0f;
+	mOfflineTime = 0.0f;
 	start(modsDirectory, workDirectory);
 	mState = getState();
 	if (mOnline && mState.mMods.empty())
@@ -173,26 +176,31 @@ void GameBananaBrowser::update(float timeElapsed)
 	if (!mOnline)
 	{
 	#if !defined(N3DS_GAMEBANANA_TEST_URL)
-		// After local wireless was used, it takes the 3DS some seconds to get back into the Wi-Fi
+		// After local wireless was used, the 3DS doesn't always get back into the Wi-Fi by itself
+		mOfflineTime += timeElapsed;
 		mRetryTime += timeElapsed;
 		if (mRetryTime >= 1.0f)
 		{
 			mRetryTime = 0.0f;
-			mOnline = (gethostid() != 0);
+			if (n3ds::internet::needsNewSockets())
+				EngineServerClient::instance().renewNetwork();
+			mOnline = n3ds::internet::isConnected();
 			if (mOnline)
 			{
-				requestPage(mListing, 1);
+				goOnline();
 				return;
 			}
+			n3ds::internet::request();
 		}
 	#endif
 		if (keys.A.justPressed())
 		{
 		#if !defined(N3DS_GAMEBANANA_TEST_URL)
-			mOnline = (gethostid() != 0);
+			mOnline = n3ds::internet::isConnected();
+			mOfflineTime = 0.0f;
 		#endif
 			if (mOnline)
-				requestPage(mListing, 1);
+				goOnline();
 			else
 				GameMenuBase::playMenuSound(0xb2);
 		}
@@ -204,10 +212,35 @@ void GameBananaBrowser::update(float timeElapsed)
 		return;
 	}
 
+#if !defined(N3DS_GAMEBANANA_TEST_URL)
+	// Did the connection get lost in between?
+	mRetryTime += timeElapsed;
+	if (mRetryTime >= 2.0f)
+	{
+		mRetryTime = 0.0f;
+		if (!n3ds::internet::isConnected())
+		{
+			RMX_LOG_INFO("GameBanana: the connection got lost");
+			mOnline = false;
+			mOfflineTime = 0.0f;
+			n3ds::internet::request();
+			return;
+		}
+	}
+#endif
+
 	if (mView == View::DETAILS)
 		updateDetails(timeElapsed);
 	else
 		updateList(timeElapsed);
+}
+
+void GameBananaBrowser::goOnline()
+{
+	// Whatever was there before can stay
+	RMX_LOG_INFO("GameBanana: online after " << roundToInt(mOfflineTime) << " seconds");
+	if (mState.mListLoad != Load::READY || mState.mMods.empty())
+		requestPage(mListing, 1);
 }
 
 void GameBananaBrowser::requestPage(Listing listing, int page)
@@ -687,9 +720,13 @@ void GameBananaBrowser::renderList(Drawer& drawer, float alpha)
 
 	if (!mOnline)
 	{
-		drawer.printText(global::mOxyfontRegular, Recti(24, 60, 0, 10), "The 3DS isn't connected to the Internet.", 1, white);
+		const bool waiting = (mOfflineTime < 20.0f);
+		drawer.printText(global::mOxyfontRegular, Recti(24, 60, 0, 10), waiting ? (std::string("Going online") + std::string(1 + (int)(mTime * 2.5f) % 3, '.')) : std::string("The 3DS isn't connected to the Internet."), 1, white);
+		if (!waiting)
+		{
 		drawer.printText(global::mOxyfontSmall, Recti(24, 86, 0, 10), "Turn on wireless (the switch or the HOME Menu) and make sure", 1, gray);
 		drawer.printText(global::mOxyfontSmall, Recti(24, 100, 0, 10), "there's an Internet connection set up in System Settings.", 1, gray);
+		}
 		drawer.printText(global::mOxyfontSmall, Recti(24, 130, 0, 10), "A: try again        B: back", 1, yellow);
 		return;
 	}

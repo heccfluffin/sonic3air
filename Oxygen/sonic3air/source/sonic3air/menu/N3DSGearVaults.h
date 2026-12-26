@@ -72,6 +72,7 @@ namespace n3ds
 
 		// A name for each level, the numbers never end
 		std::string getLevelName(uint32 level);
+		bool hasOwnDoor(int vault);		// Not the hatch from Flying Battery
 		uint32 getHatchColor(uint32 level, int light);		// Of 256; a new one every five levels, 0 for the original
 	}
 }

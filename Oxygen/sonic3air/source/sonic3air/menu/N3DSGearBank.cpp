@@ -399,10 +399,12 @@ namespace n3ds
 				RMX_LOG_INFO("Ring Bank: the room could not be drawn from the ROM");
 			}
 
-			// The ring around the hatch shows how good the vault is
+			// The ring around the hatch shows how good the vault is. A door that's made of something else keeps its look, only the rim is painted
 			const uint32 level = ringbank::get().getVault(mVault).mLevel;
 			if (getHatchColor(level, 0) != 0)
 			{
+				const bool onlyRim = hasOwnDoor(mVault);
+				const int inside = onlyRim ? 58 : 42;
 				for (int y = 0; y < 64; ++y)
 				{
 					for (int x = 0; x < 64; ++x)
@@ -412,7 +414,7 @@ namespace n3ds
 						const int r = (int)(pixel & 0xff);
 						const int g = (int)(pixel >> 8 & 0xff);
 						const int b = (int)(pixel >> 16 & 0xff);
-						if (distance > 64 * 64 || distance < 42 * 42 || r < b + 40)
+						if (distance > 64 * 64 || distance < inside * inside || (!onlyRim && r < b + 40))
 							continue;
 						pixel = getHatchColor(level, std::min((r + g + b) * 256 / 600, 255));
 					}

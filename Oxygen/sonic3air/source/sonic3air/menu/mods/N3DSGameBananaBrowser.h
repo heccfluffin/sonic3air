@@ -55,6 +55,7 @@ private:
 	void updateDetails(float timeElapsed);
 	void updateInstall();
 	void receivePictures(float timeElapsed);
+	void goOnline();
 	void requestPage(n3ds::gamebanana::Listing listing, int page);
 	void askForSearch();
 	void openDetails(const n3ds::gamebanana::ModSummary& mod);
@@ -71,6 +72,7 @@ private:
 private:
 	bool mOpen = false;
 	float mRetryTime = 0.0f;
+	float mOfflineTime = 0.0f;
 	float mTime = 0.0f;
 	bool mOnline = true;
 	int mInstalls = 0;

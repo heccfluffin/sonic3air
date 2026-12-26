@@ -1201,6 +1201,7 @@ namespace n3ds
 				emulatorInterface.writeMemory16(0xffffee1a, bottom);
 				applyMusic(MUSIC_DOOMSDAY, false);
 				gSky = 1.0f;
+				escapezone::repaintPillars();
 
 				const bool underControl = (int8)emulatorInterface.readMemory8(0xfffff7ca) == 0;		// Not while running in
 				if (gEscapeTime == 0)

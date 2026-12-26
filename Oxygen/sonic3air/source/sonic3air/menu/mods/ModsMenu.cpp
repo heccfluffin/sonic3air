@@ -25,6 +25,8 @@
 #include "oxygen/helper/FileHelper.h"
 #if defined(PLATFORM_3DS)
 	#include "oxygen/application/Configuration.h"
+	#include "oxygen/network/EngineServerClient.h"
+	#include "oxygen/platform/3ds/N3DSInternet.h"
 	#include "oxygen/platform/3ds/N3DSModServer.h"
 	#include "oxygen/platform/3ds/N3DSQRCode.h"
 	#include "oxygen_netcore/network/Sockets.h"
@@ -1030,6 +1032,19 @@ int ModsMenu::getInfoOverlayHeight() const
 	return roundToInt(mInfoOverlay.mVisibility * 155.0f);
 }
 
+void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
+{
+	ModManager& modManager = ModManager::instance();
+	modManager.setActiveMods(activeMods);
+	modManager.saveActiveMods();
+	Game::instance().resetCurrentMode();		// Only used to signal MenuBackground that it needs to reload the animated background
+
+#if defined(PLATFORM_3DS)
+	// All sounds got stopped, as mods can bring new ones. The menu's music goes on, though: this menu can stay open after installing a mod
+	AudioOut::instance().restartMenuMusic();
+#endif
+}
+
 bool ModsMenu::applyModChanges(bool dryRun)
 {
 	if (!mHasAnyMods)
@@ -1060,9 +1075,7 @@ bool ModsMenu::applyModChanges(bool dryRun)
 	const bool anyChange = (activeMods != modManager.getActiveMods());
 	if (anyChange && !dryRun)
 	{
-		modManager.setActiveMods(activeMods);
-		modManager.saveActiveMods();
-		Game::instance().resetCurrentMode();		// Only used to signal MenuBackground that it needs to reload the animated background
+		changeActiveMods(activeMods);
 	}
 	return anyChange;
 }
@@ -1114,7 +1127,11 @@ void ModsMenu::openWifi()
 void ModsMenu::startWifiServer()
 {
 	Sockets::startupSockets();
+	if (n3ds::internet::needsNewSockets())
+		EngineServerClient::instance().renewNetwork();
 	const uint32 ip = (uint32)gethostid();		// The 3DS's own address in the Wi-Fi (0 without a connection)
+	if (!n3ds::internet::isConnected())
+		n3ds::internet::request();
 	const std::string appData = WString(Configuration::instance().mAppDataPath).toStdString();
 	n3ds::modserver::start(WString(ModManager::instance().getModsBasePath()).toStdString(), appData, (ip == 0xffffffff) ? 0 : ip);
 }
@@ -1162,9 +1179,7 @@ void ModsMenu::activateInstalledMod(const std::string& folder)
 		std::vector<Mod*> activeMods = modManager.getActiveMods();
 		activeMods.erase(std::remove(activeMods.begin(), activeMods.end(), mod), activeMods.end());
 		activeMods.push_back(mod);
-		modManager.setActiveMods(activeMods);
-		modManager.saveActiveMods();
-		Game::instance().resetCurrentMode();		// Only used to signal MenuBackground that it needs to reload the animated background
+		changeActiveMods(activeMods);
 		break;
 	}
 	++mWifiInstalls;
@@ -1181,7 +1196,7 @@ void ModsMenu::updateWifi(float timeElapsed)
 		activateInstalledMod(folder);
 	}
 
-	// After local wireless was used, it takes the 3DS some seconds to get back into the Wi-Fi
+	// After local wireless was used, it takes the 3DS some seconds to get back into the Wi-Fi, and it has to be asked for it
 	mWifiRetryTime += timeElapsed;
 	if (mWifiRetryTime >= 1.0f)
 	{

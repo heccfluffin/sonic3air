@@ -817,7 +817,7 @@ namespace n3ds
 					Vec2i& hat = mHats[k][variant][frame];
 					hat = Vec2i(bitmap.getWidth() / 2, 0);
 					Vec2i head;
-					if (getBadnikHead(picture.mIndex, head))
+					if (getBadnikHead(picture.mIndex, frame, head))
 						hat = picture.mOrigins[frame] + head;
 					// The sack sits a bit further back, on whatever is there
 					Vec2i& back = mBacks[k][variant][frame];

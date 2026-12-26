@@ -481,7 +481,7 @@ namespace n3ds
 							mBottom = y + 1 - origin.y;
 					}
 				}
-				if (!getBadnikHead(mLook.mKind, mHead))
+				if (!getBadnikHead(mLook.mKind, 0, mHead))
 				{
 					// The highest point near the middle
 					mHead = Vec2i(source.getWidth() / 2 - origin.x, 0);
@@ -510,7 +510,9 @@ namespace n3ds
 			const Drawing& hat = HATS[(int)mLook.mHat];
 			if (hat.mWidth > 0)
 			{
-				const Vec2i place = mOrigins[mPrepared] + mHead;
+				Vec2i head = mHead;
+				getBadnikHead(mLook.mKind, mPrepared, head);
+				const Vec2i place = mOrigins[mPrepared] + head;
 				paint(hat, target, clamp(place.x - hat.mWidth / 2, 0, target.getWidth() - hat.mWidth), std::max(place.y - hat.mHeight + ((mLook.mHat == Hat::SANTA) ? 3 : (mLook.mHat == Hat::BOW) ? 1 : 2), 0));
 			}
 			++mPrepared;

@@ -95,11 +95,13 @@ namespace n3ds
 				{ false, 0x1000, 0x0180, Recti(290, 72, 30, 32), 0, 0 }
 			};
 
-			// In the other zones, the hatch and the podium come from Flying Battery later
+			// In the other zones, the hatch comes from Flying Battery later. It sits in a wall made of what the zone has, and the podium is from there, too
 			const LevelPiece CELLAR[] =
 			{
 				{ true,  0x0000, 0x0138, Recti(0, 0, FULL, 152), 70, 0 },						// The forest
+				{ false, 0x1200, 0x0710, Recti(190, 23, 128, 112), 30, 0 },						// An old temple's wall
 				{ false, 0x0380, 0x067a, Recti(0, 129, FULL, 23), 0, 0 },
+				{ false, 0x0600, 0x050a, Recti(222, 111, PODIUM_WIDTH, PODIUM_HEIGHT), 0, 0 },
 				{ false, 0x0600, 0x050a, Recti(0, 80, 96, 34), 0, 0 },
 				{ false, 0x0610, 0x050a, Recti(100, 40, 28, 22), 0, 0 },
 				{ false, 0x0600, 0x050a, Recti(290, 56, 64, 34), 0, 0 }
@@ -107,7 +109,10 @@ namespace n3ds
 			const LevelPiece SUNKEN[] =
 			{
 				{ true,  0x0000, 0x0060, Recti(0, 0, FULL, 152), 30, 0 },						// The great hall
+				{ false, 0x0600, 0x0100, Recti(190, 7, 128, 128), 70, 0 },						// Brickwork
 				{ false, 0x0620, 0x047f, Recti(0, 134, FULL, 18), 0, 0 },
+				{ false, 0x0610, 0x0420, Recti(222, 111, 32, PODIUM_HEIGHT), 0, 0 },
+				{ false, 0x0610, 0x0420, Recti(254, 111, 32, PODIUM_HEIGHT), 0, 0 },
 				{ false, 0x0610, 0x0420, Recti(24, 71, 32, 64), 0, 0 },							// Pillars to stand on
 				{ false, 0x0610, 0x0440, Recti(72, 39, 32, 32), 0, 0 },
 				{ false, 0x0610, 0x0420, Recti(72, 71, 32, 64), 0, 0 },
@@ -116,13 +121,19 @@ namespace n3ds
 			const LevelPiece ICE[] =
 			{
 				{ true,  0x0000, 0x0100, Recti(0, 0, FULL, 152), 50, 0xff000000 },
-				{ false, 0x0600, 0x037a, Recti(0, 130, FULL, 22), 0, 0 }
+				{ false, 0x2f40, 0x0180, Recti(190, 11, 64, 125), 60, 0 },						// Blocks of ice with snow on top
+				{ false, 0x1a00, 0x0a80, Recti(254, 11, 64, 125), 60, 0 },
+				{ false, 0x0600, 0x037a, Recti(0, 130, FULL, 22), 0, 0 },
+				{ false, 0x2f40, 0x0183, Recti(222, 111, 32, PODIUM_HEIGHT), 0, 0 },
+				{ false, 0x1a20, 0x0a83, Recti(254, 111, 32, PODIUM_HEIGHT), 0, 0 }
 			};
 			const LevelPiece CASINO[] =
 			{
 				{ true,  0x0000, 0x0100, Recti(0, 0, FULL, 152), 30, 0xff000000 },				// The city at night
+				{ false, 0x0b90, 0x0100, Recti(206, 7, 96, 128), 80, 0 },						// The back of a ride
 				{ false, 0x1100, 0x093f, Recti(0, 134, 224, 18), 0, 0xff100818 },
 				{ false, 0x1100, 0x093f, Recti(224, 134, 203, 18), 0, 0xff100818 },
+				{ false, 0x0600, 0x061f, Recti(222, 111, PODIUM_WIDTH, PODIUM_HEIGHT), 0, 0 },
 				{ false, 0x0600, 0x061f, Recti(0, 90, 96, 33), 0, 0 },
 				{ false, 0x0600, 0x061f, Recti(290, 72, 32, 33), 0, 0 }
 			};
@@ -136,6 +147,48 @@ namespace n3ds
 				{ Vec2i(36, 100), Vec2i(104, 64), Vec2i(318, 90) },
 				{ Vec2i(48, 52), Vec2i(118, 70), Vec2i(302, 40) }
 			};
+
+			// The door is Flying Battery's hatch, made of something else in the other zones
+			const int FIRST_ZONE_VAULT = 4;
+			const int ICE_VAULT = 6;
+			struct Door
+			{
+				uint32 mRing[6];		// From dark to light
+				uint32 mStripes[6];		// Every second part of the ring, all 0 for none
+				uint32 mMiddle[3];
+			};
+			const Door DOORS[ringbank::NUM_VAULTS - FIRST_ZONE_VAULT] =
+			{
+				{ { rgb(0x482400), rgb(0x6c3600), rgb(0x904800), rgb(0xb46c24), rgb(0xd89048), rgb(0xfcd890) }, { }, { rgb(0x002400), rgb(0x249024), rgb(0xb4fc6c) } },		// Wood, with moss on the inside
+				{ { rgb(0x003648), rgb(0x006c6c), rgb(0x249090), rgb(0x48b4a0), rgb(0x90d8c0), rgb(0xfcfcb4) }, { }, { rgb(0x000048), rgb(0x2448b4), rgb(0xb4fcfc) } },		// Old copper, and a window into the water
+				{ { rgb(0x244890), rgb(0x486cd8), rgb(0x6c90fc), rgb(0x90b4fc), rgb(0xd8d8fc), rgb(0xfcfcfc) }, { }, { rgb(0x002490), rgb(0x6cb4fc), rgb(0xfcfcfc) } },		// Ice with snow on top
+				{ { rgb(0x6c0000), rgb(0x900000), rgb(0xd80000), rgb(0xfc0000), rgb(0xfc6c6c), rgb(0xfcfcfc) }, { rgb(0x6c6c90), rgb(0x9090b4), rgb(0xb4b4d8), rgb(0xd8d8fc), rgb(0xfcfcfc), rgb(0xfcfcfc) }, { rgb(0x482400), rgb(0xfcb400), rgb(0xfcfcb4) } },		// Red and white, like the rides
+			};
+
+			uint32 getDoorPixel(int vault, uint32 pixel, int x, int y)
+			{
+				// The hatch's own colors, those of the ring from dark to light
+				static const uint32 RING[6] = { rgb(0x902400), rgb(0xb44800), rgb(0xd86c00), rgb(0xfc9000), rgb(0xfcb46c), rgb(0xfcfcfc) };
+				const Door& door = DOORS[vault - FIRST_ZONE_VAULT];
+				const int dx = x * 2 - 63;
+				const int dy = y * 2 - 63;
+				const bool outside = (dx * dx + dy * dy >= 46 * 46);
+				for (int k = 0; outside && k < 6; ++k)
+				{
+					if (pixel != RING[k])
+						continue;
+					const int part = (int)((std::atan2((float)dy, (float)dx) + PI_FLOAT) * 8.0f / PI_FLOAT + 0.5f);
+					if (door.mStripes[0] != 0 && (part & 1) != 0)
+						return door.mStripes[k];
+					if (vault == ICE_VAULT && dy < -43 + ((x * 5) % 7) * 2)
+						return door.mRing[std::min(std::max(k, 3) + 1, 5)];		// Snow
+					return door.mRing[k];
+				}
+				const int light = std::min((int)((pixel & 0xff) + (pixel >> 8 & 0xff) + (pixel >> 16 & 0xff)) * 256 / 756, 255);
+				if (!outside && pixel == rgb(0x242424))
+					return mix(rgb(0x000000), door.mMiddle[0], 128);
+				return (light < 128) ? mix(door.mMiddle[0], door.mMiddle[1], light * 2) : mix(door.mMiddle[1], door.mMiddle[2], (light - 128) * 2);
+			}
 
 			struct Scene
 			{
@@ -169,10 +222,10 @@ namespace n3ds
 					return false;
 				if (scene.mZone != FLYING_BATTERY)
 				{
-					// He takes them along wherever he goes
-					static const LevelPiece PIECES[] = { { false, 0x1160, 0x06b0, Recti(0, 0, 64, 64), 0, 0 }, { false, 0x10c0, 0x0680, Recti(0, PODIUM.y - 39, PODIUM_WIDTH, PODIUM_HEIGHT), 0, 0 } };
+					// It looks different wherever he goes
+					static const LevelPiece PIECES[] = { { false, 0x1160, 0x06b0, Recti(0, 0, 64, 64), 0, 0 } };
 					Bitmap hatch;
-					if (!romsprites::drawLevelPieces(FLYING_BATTERY, 0, PIECES, 2, 64, PODIUM.y - 39 + PODIUM_HEIGHT, hatch, 0))
+					if (!romsprites::drawLevelPieces(FLYING_BATTERY, 0, PIECES, 1, 64, 64, hatch, 0))
 						return false;
 					for (int y = 0; y < hatch.getHeight(); ++y)
 					{
@@ -180,11 +233,14 @@ namespace n3ds
 						{
 							const uint32 pixel = hatch.getPixel(x, y);
 							if ((pixel >> 24) != 0)
-								bitmap.setPixel(PODIUM.x + x, 39 + y, pixel);
+								bitmap.setPixel(PODIUM.x + x, 39 + y, getDoorPixel(vault, pixel, x, y));
 						}
 					}
 				}
-				completePodium(bitmap, PODIUM.x, PODIUM.y);
+				else
+				{
+					completePodium(bitmap, PODIUM.x, PODIUM.y);
+				}
 				for (const Vec2i& end : scene.mEnds)
 				{
 					for (int y = 0; end.x > 0 && y < GIRDER_HEIGHT; ++y)
@@ -316,6 +372,11 @@ namespace n3ds
 		{
 			static const char* const NAMES[10] = { "Piggy Bank", "Shoe Box", "Cookie Jar", "Lunch Box", "Tin Safe", "Steel Safe", "Thick Safe", "Very Thick Safe", "Egg Safe", "Egg Vault" };
 			return (level <= 10) ? std::string(NAMES[std::max<uint32>(level, 1) - 1]) : ("Egg Vault Mk. " + std::to_string(level - 9));
+		}
+
+		bool hasOwnDoor(int vault)
+		{
+			return (vault >= FIRST_ZONE_VAULT);
 		}
 
 		uint32 getHatchColor(uint32 level, int light)

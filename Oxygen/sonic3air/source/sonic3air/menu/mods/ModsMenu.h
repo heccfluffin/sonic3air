@@ -57,6 +57,7 @@ private:
 	void refreshControlsDisplay();
 	int getInfoOverlayHeight() const;
 
+	void changeActiveMods(const std::vector<Mod*>& activeMods);
 	bool applyModChanges(bool dryRun = false);
 	void goBack();
 

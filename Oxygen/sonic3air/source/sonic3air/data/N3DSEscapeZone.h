@@ -27,6 +27,9 @@ namespace n3ds
 		static const int NUM_ROWS = 32;		// Like Death Egg 1
 		void installPieces(const std::vector<uint8>& pieces, int columns, std::vector<uint8> objects, const std::vector<uint8>& ringPositions);
 
+		// The pillars are from Red Eye's room and made for the colors of that fight. This gives them the right ones, and puts them behind the character
+		void repaintPillars();		// In each frame, as the act can get loaded again
+
 		int getWidth();			// In pixels
 		int getGateX();			// Out in the open: made it
 		int getLastStretchX();

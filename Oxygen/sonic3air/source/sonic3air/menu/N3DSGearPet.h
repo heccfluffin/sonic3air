@@ -87,6 +87,7 @@ namespace n3ds
 			void addParticle(PetThing thing, float x, float y, float speedX, float speedY, int life);
 			void addHearts(const Buddy& buddy, int count);
 			Recti getBox(const Buddy& buddy) const;
+			int getGround(const Buddy& buddy) const;
 			float getMiddle(const Buddy& buddy) const;
 
 			void blit(const Bitmap& bitmap, int left, int top, bool flip, int turned = 0, int squash = 0);

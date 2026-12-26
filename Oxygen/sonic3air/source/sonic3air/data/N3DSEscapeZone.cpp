@@ -15,6 +15,7 @@
 
 #include "oxygen/platform/3ds/N3DSEscapeMaps.h"
 #include "oxygen/resources/RawDataCollection.h"
+#include "oxygen/simulation/EmulatorInterface.h"
 
 
 namespace n3ds
@@ -25,6 +26,7 @@ namespace n3ds
 		{
 			escapemaps::Map gMap;
 			const uint8 CHUNK_AIR = 0x00;
+			std::vector<uint16> gPillarTiles;		// Only used by the pillars. The first one has a color that's gone after repainting
 
 			void add16(std::vector<uint8>& data, int value)
 			{
@@ -88,8 +90,74 @@ namespace n3ds
 			rawDataCollection.setOverride(rmx::getMurmur2_64(std::string_view("dez1_rings")), rings);
 		}
 
+		void repaintPillars()
+		{
+			EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
+			const auto isUnpainted = [&emulatorInterface](uint16 tile)
+			{
+				for (int k = 0; k < 16; ++k)
+				{
+					const uint16 pixels = emulatorInterface.readVRam16((uint16)(tile * 32 + k * 2));
+					for (int shift = 0; shift < 16; shift += 4)
+					{
+						if (((pixels >> shift) & 15) == 9)
+							return true;
+					}
+				}
+				return false;
+			};
+			if (!gPillarTiles.empty() && !isUnpainted(gPillarTiles[0]))
+				return;
+
+			// Their blocks are the ones with the second palette line
+			static const uint8 PILLARS[] = { 0xbb, 0xd4, 0xd5, 0xdc };
+			gPillarTiles.clear();
+			for (const uint8 piece : PILLARS)
+			{
+				for (int k = 0; k < 64; ++k)
+				{
+					const uint32 block = 0xffff9000 + (emulatorInterface.readMemory16(0xffff0000 + piece * 0x80 + k * 2) & 0x3ff) * 8;
+					for (int part = 0; part < 4; ++part)
+					{
+						const uint16 pattern = emulatorInterface.readMemory16(block + part * 2);
+						if ((pattern & 0x6000) != 0x2000)
+							continue;
+						emulatorInterface.writeMemory16(block + part * 2, pattern & 0x7fff);
+						const uint16 tile = pattern & 0x7ff;
+						if (std::find(gPillarTiles.begin(), gPillarTiles.end(), tile) == gPillarTiles.end())
+							gPillarTiles.push_back(tile);
+					}
+				}
+			}
+			const auto first = std::find_if(gPillarTiles.begin(), gPillarTiles.end(), isUnpainted);
+			if (first == gPillarTiles.end())
+			{
+				gPillarTiles.clear();
+				return;
+			}
+			std::swap(*gPillarTiles.begin(), *first);
+
+			// From Red Eye's shades of gray to those of the act
+			static const uint8 COLORS[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 14, 10, 11, 12, 13, 14, 14, 15 };
+			for (const uint16 tile : gPillarTiles)
+			{
+				for (int k = 0; k < 16; ++k)
+				{
+					const uint16 address = (uint16)(tile * 32 + k * 2);
+					const uint16 pixels = emulatorInterface.readVRam16(address);
+					uint16 result = 0;
+					for (int shift = 0; shift < 16; shift += 4)
+						result |= (uint16)(COLORS[(pixels >> shift) & 15] << shift);
+					if (result != pixels)
+						emulatorInterface.writeVRam16(address, result);
+				}
+			}
+			RMX_LOG_INFO("Escape Zone: painted " << gPillarTiles.size() << " tiles of the pillars");
+		}
+
 		void remove()
 		{
+			gPillarTiles.clear();
 			RawDataCollection::instance().clearOverrides();
 			titlecard::clear();
 		}

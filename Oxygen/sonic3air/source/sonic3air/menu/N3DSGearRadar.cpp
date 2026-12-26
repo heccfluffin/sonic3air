@@ -109,19 +109,22 @@ namespace n3ds
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x185852, 0, 0x175a9e }, 0x07d850, 0x1853aa, 0x2000, { 0, 16 }, { } },		// Mecha Sonic
 			};
 
-			// The top of the head, from the sprite's origin: it's the same for both frames, even if wings or weights are up there
+			// The top of the head, from the sprite's origin, even if wings or weights are up there. Some move it in their second frame
 			struct HeadPlace
 			{
 				uint8 mBadnik;
 				int8 mX;
 				int8 mY;
+				int8 mMoveX;		// Of the second frame
+				int8 mMoveY;
 			};
 			const HeadPlace HEADS[] =
 			{
-				{ 1, -4, -8 }, { 16, -2, -5 }, { 18, -1, -15 }, { 17, 3, -9 }, { 25, 2, -12 }, { 3, -3, -7 }, { 4, -8, -9 }, { 26, 0, -7 }, { 22, 0, -9 },
-				{ 5, -5, -8 }, { 15, 0, -7 }, { 24, -5, -5 }, { 27, -7, 2 }, { 8, -9, -9 }, { 30, -6, -8 }, { 36, -5, -23 },
-				{ 0, 0, -20 }, { 2, -2, -18 }, { 6, -3, -5 }, { 7, 0, -4 }, { 9, -6, -3 }, { 10, 0, 7 }, { 11, 3, -10 }, { 12, 0, -8 }, { 13, 0, -10 }, { 14, -2, -9 }, { 19, 0, -22 },
-				{ 20, 5, -10 }, { 21, 0, -18 }, { 23, 0, -5 }, { 28, 0, -6 }, { 31, 3, -9 }, { 32, 0, -4 }, { 33, 0, -7 }, { 34, 0, -8 }, { 35, -4, -5 }, { 37, -2, -10 }, { 38, 0, -10 }, { 29, -2, -12 }, { 39, -2, -21 }
+				{ 0, 0, -22, 0, -8 }, { 1, -4, -10, 0, 0 }, { 2, -2, -20, 0, -2 }, { 3, -3, -7, 0, 0 }, { 4, -7, -9, 0, 0 }, { 5, -5, -8, 0, 0 }, { 6, -3, -6, 0, 0 }, { 7, 0, -5, 0, -5 },
+				{ 8, -10, -12, 0, 0 }, { 9, -6, -4, 0, 0 }, { 10, 0, 7, 0, 0 }, { 11, 3, -11, 0, 0 }, { 12, 0, -9, 0, 0 }, { 13, 0, -11, 0, 0 }, { 14, -2, -11, 0, 0 }, { 15, 0, -7, 0, 0 },
+				{ 16, -2, -6, 0, 0 }, { 17, 3, -9, 0, -1 }, { 18, -1, -15, 0, 0 }, { 19, 0, -7, 0, 0 }, { 20, 5, -12, 0, -1 }, { 21, 0, -7, 0, 0 }, { 22, 0, -10, 0, 0 }, { 23, 0, -5, 0, 0 },
+				{ 24, -5, -5, 0, 0 }, { 25, 2, -13, 0, 0 }, { 26, 0, -7, 0, 0 }, { 27, -7, -2, 0, 1 }, { 28, 0, -7, 0, 0 }, { 29, -2, -13, 0, 0 }, { 30, -6, -8, 0, -1 }, { 31, 3, -11, 0, 0 },
+				{ 32, 0, -5, 0, 0 }, { 33, 0, -8, 0, 0 }, { 34, 0, -9, 0, 0 }, { 35, -4, -6, 0, 0 }, { 36, -5, -23, 0, 0 }, { 37, -2, -11, 0, 0 }, { 38, 0, -11, 0, 0 }, { 39, -2, -24, -3, 5 }
 			};
 
 			bool drawBadnik(int index, int frame, bool onlyBody, Bitmap& outBitmap, Vec2i& outOrigin)
@@ -194,13 +197,13 @@ namespace n3ds
 		}
 
 
-		bool getBadnikHead(int index, Vec2i& outPosition)
+		bool getBadnikHead(int index, int frame, Vec2i& outPosition)
 		{
 			for (const HeadPlace& place : HEADS)
 			{
 				if (place.mBadnik == index)
 				{
-					outPosition = Vec2i(place.mX, place.mY);
+					outPosition = (frame == 0) ? Vec2i(place.mX, place.mY) : Vec2i(place.mX + place.mMoveX, place.mY + place.mMoveY);
 					return true;
 				}
 			}

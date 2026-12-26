@@ -9,6 +9,11 @@
 - Doom Challenge: some acts have a song that's wild enough already, like Hydrocity 2. There, it sometimes keeps playing instead of Big Arms' theme.
 - Doom Challenge: the wall that chases you through Hydrocity 2 has the same colors as the rest of the zone again. The same goes for other acts with moving ground like that, for example Sandopolis 2's rising sand.
 - Mecha Sonic ducks once when he revs up, instead of bobbing up and down all the time.
+- The four vaults in other zones have a real wall around the door, a podium from the zone, and a door of their own: wood for the Mushroom Cellar, old copper for the Sunken Palace, ice for the Ice Box, and stripes for Las Eggas.
+- Badnik pets wear their hats where they belong, also while they move, and tall ones don't lose them at the top of the picture anymore. Those from Angel Island live in the real jungle now.
+- Escape Zone: the big pillars have the right colors, and you run in front of them.
+- The music keeps playing after you install a mod or switch one on or off.
+- If the 3DS lost its Internet connection, for example after wireless play, the mod browser and the Sonic Gear's ONLINE get it back without a trip to the HOME Menu.
 - The page in Universal-Updater's store is easier to read.
 
 ## b138 | Dec 26, 2026

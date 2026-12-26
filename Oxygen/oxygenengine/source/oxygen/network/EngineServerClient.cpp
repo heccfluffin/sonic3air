@@ -102,6 +102,12 @@ void EngineServerClient::releaseNetwork()
 	mConnectionState = ConnectionState::NOT_CONNECTED;
 	RMX_LOG_INFO("Network: closed, for local wireless");
 }
+
+void EngineServerClient::renewNetwork()
+{
+	releaseNetwork();
+	Sockets::startupSockets();
+}
 #endif
 
 void EngineServerClient::updateClient(float timeElapsed)

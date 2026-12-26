@@ -210,16 +210,23 @@ namespace n3ds
 				addParticle((k % 2) ? PetThing::HEART_SMALL : PetThing::HEART, buddy.mX + (float)(random(17) - 8), std::max((float)getBox(buddy).y + 4.0f, 20.0f), (float)(random(11) - 5) * 0.1f, -0.7f - (float)random(6) * 0.1f, 18 + random(8));
 		}
 
+		int PetRoom::getGround(const Buddy& buddy) const
+		{
+			// The tall ones stand a bit further in front, that's room for their hats
+			const int height = buddy.mPicture.isReady() ? (buddy.mPicture.getBodySize().y + ((buddy.mPicture.getLook().mHat != pet::Hat::NONE) ? 8 : 0)) : 0;
+			return GROUND + clamp(height - GROUND, 0, HEIGHT - 2 - GROUND);
+		}
+
 		float PetRoom::getMiddle(const Buddy& buddy) const
 		{
 			// Where its origin is: its feet are on the ground
-			return (float)(GROUND - buddy.mPicture.getBottom()) - buddy.mHeight;
+			return (float)(getGround(buddy) - buddy.mPicture.getBottom()) - buddy.mHeight;
 		}
 
 		Recti PetRoom::getBox(const Buddy& buddy) const
 		{
 			const Vec2i size = buddy.mPicture.isReady() ? buddy.mPicture.getBodySize() : Vec2i(24, 24);
-			const int bottom = GROUND - roundToInt(buddy.mHeight);
+			const int bottom = getGround(buddy) - roundToInt(buddy.mHeight);
 			return Recti(roundToInt(buddy.mX) - size.x / 2, bottom - size.y, size.x, size.y);
 		}
 
@@ -603,7 +610,7 @@ namespace n3ds
 				return;
 			const bool flies = pet::canFly(buddy.mPicture.getLook().mKind);
 			const bool moving = (buddy.mState == State::WALK || buddy.mState == State::HOP);
-			const int frame = (buddy.mState == State::SLEEP) ? 0 : flies ? (mTick / 2) % 2 : moving ? (mTick / 3) % 2 : 0;
+			int frame = (buddy.mState == State::SLEEP) ? 0 : flies ? (mTick / 2) % 2 : moving ? (mTick / 3) % 2 : 0;
 
 			// Its shadow
 			const int middle = roundToInt(buddy.mX);
@@ -613,11 +620,25 @@ namespace n3ds
 				const int reach = roundToInt(radius * ((y == 0) ? 1.0f : 0.8f));
 				for (int x = std::max(middle - reach, 0); x <= std::min(middle + reach, WIDTH - 1); ++x)
 				{
-					uint32& pixel = mPixels[(GROUND + y) * WIDTH + x];
+					uint32& pixel = mPixels[(getGround(buddy) + y) * WIDTH + x];
 					pixel = mix(pixel, rgb(0x000010), 110);
 				}
 			}
 
+			// A stretched neck doesn't fit below the ceiling, not even squashed a bit
+			const int TOO_TALL = 6;
+			const int ground = getGround(buddy);
+			const auto getTooHigh = [&](int which)
+			{
+				const Bitmap& picture = buddy.mPicture.getFrame(which);
+				int row = 0;
+				for (bool found = false; row < picture.getHeight() && !found; row += found ? 0 : 1)
+					for (int x = 0; x < picture.getWidth() && !found; ++x)
+						found = ((picture.getPixel(x, row) >> 24) != 0);
+				return std::max(buddy.mPicture.getOrigin(which).y - row - (ground - buddy.mPicture.getBottom()), 0);
+			};
+			if (frame != 0 && getTooHigh(frame) > TOO_TALL)
+				frame = 0;
 			const Bitmap& bitmap = buddy.mPicture.getFrame(frame);
 			const Vec2i origin = buddy.mPicture.getOrigin(frame);
 			int left = middle - (buddy.mToRight ? (bitmap.getWidth() - 1 - origin.x) : origin.x);
@@ -630,6 +651,8 @@ namespace n3ds
 			else if (buddy.mState == State::SLEEP)
 				squash = 2 + ((mTick / 14) % 2);			// It breathes
 			const int turned = (buddy.mState == State::TRICK && buddy.mTicks >= 2 && buddy.mTicks <= 11) ? ((buddy.mTicks - 2) / 2 % 4) : 0;
+			if (turned == 0)
+				squash += std::min(getTooHigh(frame), TOO_TALL);
 			blit(bitmap, left, top, buddy.mToRight, buddy.mToRight ? turned : ((4 - turned) & 3), squash);
 		}
 

@@ -57,6 +57,7 @@ public:
 	void shutdownClient();
 #if defined(PLATFORM_3DS)
 	void releaseNetwork();		// Closes the connection and all of the socket service, for local wireless; the next "connectToServer" opens it again
+	void renewNetwork();		// Closes it and opens the sockets again, after the 3DS went online
 #endif
 	void updateClient(float timeElapsed);
 

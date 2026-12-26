@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
+#include "oxygen/platform/3ds/N3DSInternet.h"
 #include "oxygen/platform/3ds/N3DSOnline.h"
 #include "oxygen/platform/3ds/N3DSHeists.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
@@ -1142,10 +1143,16 @@ namespace n3ds
 			return gLockReady && (gHolds > 0 || isTimeForAir());
 		}
 
+		bool isRadioOn()
+		{
+			return gRadioOn;
+		}
+
 		void setInternetOpen(bool open)
 		{
 			if (gInternetOpen && !open)
 			{
+				internet::release();
 				// After browsing or installing mods, everything that can help to get the wireless back is worth another try
 				static bool first = true;
 				if (!first)
@@ -1159,6 +1166,7 @@ namespace n3ds
 
 		void requestStop()
 		{
+			internet::release();
 			gExit = true;
 		}
 
