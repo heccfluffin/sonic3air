@@ -1297,7 +1297,7 @@ namespace n3ds
 								refuse(other->mNote.mName + ((other->mNote.mCanRace || other->mNote.mHasBank) ? " doesn't want any pranks." : " needs a newer build for pranks."));
 								break;
 							}
-							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks)))
+							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks) || (index >= friends::PRANK_TIMBER && !other->mNote.mKnowsBossPranks)))
 							{
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;

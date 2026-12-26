@@ -1360,6 +1360,15 @@ void SoftwareRenderer::renderSprite(const SpriteGeometry& geometry)
 				const ComponentSprite& componentSprite = *static_cast<ComponentSprite*>(spriteInfo.mCacheItem->mSprite);
 				const Blitter::SpriteWrapper spriteWrapper(componentSprite.getBitmap(), -componentSprite.mOffset);
 
+			#if defined(PLATFORM_3DS)
+				if (spriteInfo.mClipBottom < mGameResolution.y)
+				{
+					const Recti targetRect = Recti::getIntersection(mCurrentViewport, Recti(0, 0, mGameResolution.x, std::max(spriteInfo.mClipBottom, 0)));
+					if (targetRect.width > 0 && targetRect.height > 0)
+						mBlitter.blitSprite(Blitter::OutputWrapper(gameScreenBitmap, targetRect), spriteWrapper, spriteInfo.mInterpolatedPosition, blitterOptions);
+				}
+				else
+			#endif
 				mBlitter.blitSprite(Blitter::OutputWrapper(gameScreenBitmap, mCurrentViewport), spriteWrapper, spriteInfo.mInterpolatedPosition, blitterOptions);
 			}
 

@@ -47,6 +47,9 @@ namespace n3ds
 			HOT_FLOOR,			// Don't stand still
 			SMOKE_POLES,		// Lava Reef's Toxomisters
 			HIGH_STAKES,		// 100 rings needed, and a slot machine to get them
+			TIMBER,				// Mushroom Hill's Hey Ho, and his axe (this one and the next two: see N3DSBossGuests)
+			BOWLING,			// Launch Base's Death Ball machine
+			HEAT_ARMS,			// Lava Reef's
 			// What went wrong
 			UPSIDE_DOWN,
 			MIRROR_WORLD,
@@ -67,6 +70,7 @@ namespace n3ds
 			QUAKES,
 			GLITCH,				// The world flips for a moment
 			RING_TAX,			// Robotnik comes to collect the rings
+			BAD_COMPANY,		// Hey Ho, Heat Arms and the Death Ball machine, one after the other
 			// Only on holidays, one for each (see N3DSFestival)
 			SANTA,				// Christmas: Robotnik drops presents, and some coal
 			FIREWORKS,			// New Year

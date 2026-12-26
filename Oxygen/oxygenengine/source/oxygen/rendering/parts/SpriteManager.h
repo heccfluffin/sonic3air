@@ -69,6 +69,10 @@ public:
 	// 3DS: palette sprites drawn with "drawCustomSprite" use these palettes instead of the main ones, until set back to nullptr
 	// (like a gray copy of a character); the palettes have to stay valid until the frame is rendered
 	inline void setCustomSpritePaletteOverride(const PaletteBase* primary, const PaletteBase* secondary)  { mPaletteOverride[0] = primary; mPaletteOverride[1] = secondary; }
+
+	// 3DS: component sprites drawn with "drawCustomSprite" end at this line of the screen (like something that comes out of the ground),
+	// and get lighter by the added color. Until it's called without parameters
+	inline void setCustomSpriteEffects(int clipBottom = 0x7fff, const Color& addedColor = Color::TRANSPARENT)  { mSpriteClipBottom = clipBottom; mSpriteAddedColor = addedColor; }
 #endif
 
 	void addRectangle(const Recti& rect, const Color& color, uint16 renderQueue, Space space, bool useGlobalComponentTint);
@@ -124,6 +128,8 @@ private:
 	bool mLegacyVdpSpriteMode = false;
 #if defined(PLATFORM_3DS)
 	const PaletteBase* mPaletteOverride[2] = { nullptr, nullptr };
+	int mSpriteClipBottom = 0x7fff;
+	Color mSpriteAddedColor = Color::TRANSPARENT;
 #endif
 
 	PoolOfRenderItems mPoolOfRenderItems;

@@ -2,6 +2,15 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 26, 2026
+- Hey Ho, Heat Arms and the Death Ball machine got out of the vault! In the Chaos Challenge, they're three new dangers: TIMBER!, BOWLING NIGHT and HEAT ARMS. Beat one for 10 rings and a break.
+- Doom Challenge: BAD COMPANY. All three are after you, one after the other.
+- Three new pranks: TIMBER! sends a lumberjack, STRIKE! makes your friend the pin, and BIG HAND grabs them, shakes them and throws them. They fly far, but nobody gets hurt. Your friend needs this build, too.
+- Doom Challenge: some acts have a song that's wild enough already, like Hydrocity 2. There, it sometimes keeps playing instead of Big Arms' theme.
+- Doom Challenge: the wall that chases you through Hydrocity 2 has the same colors as the rest of the zone again. The same goes for other acts with moving ground like that, for example Sandopolis 2's rising sand.
+- Mecha Sonic ducks once when he revs up, instead of bobbing up and down all the time.
+- The page in Universal-Updater's store is easier to read.
+
 ## b138 | Dec 26, 2026
 - Doom Challenge: you don't just land in the Escape Zone anymore. Once you've beaten the act, the Death Egg's beam comes down and pulls you up through the clouds (jump or START skips the flight). Robotnik sees you in, sets off the self-destruct and flies off into the distance.
 - Vault Defense: three more bosses! HEY HO swings his axe at you, so get him from above or right after a swing. HEAT ARMS shoots from both ends of the room, and once both arms are broken, the big hand reaches for you and the rings: hit it once it's closed. And the DEATH BALL machine goes bowling. Roll into its balls to send them back up. Strike!

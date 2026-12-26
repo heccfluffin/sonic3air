@@ -19,6 +19,7 @@ Usage:  make_unistore.py --repo owner/name --version v0.1.0 --revision 12 [--cha
 import argparse
 import datetime
 import json
+import textwrap
 
 SHEET_ASSET = 'sonic3air-3ds.t3x'		# Name of the icon sheet in the release
 CHANNELS = {
@@ -29,6 +30,14 @@ CHANNELS = {
 }
 
 DISCLAIMER = 'This port is vibecoded: its code is written by Claude, an AI.'
+
+# On the app's page there's room for five lines of about 42 letters. Anything after that gets printed over the version, stars and so on.
+# The steps are in the message before the download
+DESCRIPTION = ('Vibecoded: written by Claude, an AI.\n'
+			   "New 3DS / New 2DS XL only. Needs your own Sonic 3 & Knuckles ROM and A.I.R.'s data folder: "
+			   'see INSTALL.md or the notes before the download.')
+DESCRIPTION_LINES = 5
+DESCRIPTION_WIDTH = 42
 
 # Shown on the 3DS before the download starts, so: short lines, and what to do in order
 PROMPT = (DISCLAIMER + '\n'
@@ -49,6 +58,9 @@ def main():
 	parser.add_argument('--channel', choices=sorted(CHANNELS), default='stable')
 	parser.add_argument('--output')
 	args = parser.parse_args()
+	lines = sum(len(textwrap.wrap(line, DESCRIPTION_WIDTH)) for line in DESCRIPTION.split('\n'))
+	if lines > DESCRIPTION_LINES:
+		parser.error(f'the description takes {lines} lines, there is only room for {DESCRIPTION_LINES}')
 	channel = CHANNELS[args.channel]
 	store_file = channel['store_file']
 	output = args.output or store_file
@@ -72,14 +84,11 @@ def main():
 	}
 	info = {
 		'title': channel['app_title'],
-		'author': 'heccfluffin (3DS port), Eukaryot & contributors (original)',
+		'author': 'heccfluffin (port), Eukaryot & contributors',
 		'version': args.version,
 		'category': ['game'],
 		'console': ['3DS'],
-		'description': (DISCLAIMER + '\n\nUnofficial New 3DS / New 2DS XL port of Sonic 3 - Angel Island Revisited by heccfluffin. '
-						'Needs your own Sonic 3 & Knuckles ROM (Steam) named Sonic_Knuckles_wSonic3.bin '
-						'and the data folder of A.I.R. 26.03.28.0, both in sdmc:/3ds/sonic3air/. '
-						'Step by step: INSTALL.md at github.com/heccfluffin/sonic3air'),
+		'description': DESCRIPTION,
 		'license': 'gpl-3.0',
 		'last_updated': now,
 	}

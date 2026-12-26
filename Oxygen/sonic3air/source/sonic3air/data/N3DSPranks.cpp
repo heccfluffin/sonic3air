@@ -22,6 +22,7 @@
 
 #include "sonic3air/ConfigurationImpl.h"
 #include "sonic3air/Game.h"
+#include "sonic3air/data/N3DSBossGuests.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
@@ -76,7 +77,10 @@ namespace n3ds
 				{ "BOUNCY EGGMAN",	"boing, boing, boing, for 25 seconds",	"sent Eggman. He's VERY happy today!",		1560 },
 				{ "SPRING FEVER",	"springs pop out under their feet",		"hid a few springs. Mind your step!",		1200 },
 				{ "1000 TONS",		"makes them flat. Very flat",			"dropped something. LOOK UP!",				900 },
-				{ "SHRINK RAY",		"tiny for half a minute",				"thinks you're too tall!",					1860 }
+				{ "SHRINK RAY",		"tiny for half a minute",				"thinks you're too tall!",					1860 },
+				{ "TIMBER!",		"Hey Ho chops, and off they fly",		"hired a lumberjack. Here he comes!",		1500 },
+				{ "STRIKE!",		"bowling. And guess who's the pin",		"goes bowling. You're the pin!",			1500 },
+				{ "BIG HAND",		"grabs them from below, shakes, throws",	"lends you a hand. It's a BIG one!",	1500 }
 			};
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture
 
@@ -194,6 +198,8 @@ namespace n3ds
 			Trap gTrap;
 			int gTrapWait = 0;
 			int gFlat = 0;			// Frames since the weight hit, 0 if it didn't
+			bossguests::Guest gGuest;		// Hey Ho, the Death Ball machine or Heat Arms' hand
+			uint32 gGuestSaid = 0;			// One bit for each kind of news
 			const int FLAT_FRAMES = 110;
 
 			// Robotnik got a call, and does what the caller chose. Take pictures and put up signs with them, for example; or throw
@@ -1207,6 +1213,45 @@ namespace n3ds
 					spring.mTicks = -1;
 					gTrapWait = 24 + (int)(roll() * 50.0f);
 				}
+			}
+
+			// ----- Three bosses, but they only play -----
+
+			inline bool isBossPrank(int prank)	{ return (prank >= friends::PRANK_TIMBER && prank <= friends::PRANK_HAND); }
+
+			// False once it's over
+			bool updateGuest(int left)
+			{
+				if (gFrames < WARNING_FRAMES)
+					return true;
+				if (gFrames == WARNING_FRAMES)
+					gGuest.start((bossguests::Kind)(gCurrent - friends::PRANK_TIMBER), bossguests::Mode::PRANK);
+				if (left < 240)
+					gGuest.leave();
+				gGuest.update();
+				const bossguests::News news = gGuest.takeNews();
+				if (news != bossguests::News::NONE && (gGuestSaid & (1u << (int)news)) == 0)
+				{
+					gGuestSaid |= (1u << (int)news);
+					const int prank = gCurrent - friends::PRANK_TIMBER;
+					static const char* const GOT[3] = { "TIIIMBEEER!", "STRIKE! All pins down!", "Gotcha! Shake it, shake it!" };
+					static const char* const BEATEN[3] = { "Hey! He was paid by the HOUR!", "You broke my bowling machine?!", "OUCH! Not my good hand!" };
+					if (news == bossguests::News::GOT_THEM)
+						gear::showNotice(gFrom, GOT[prank]);
+					else if (news == bossguests::News::BEATEN)
+						gear::showNotice(gFrom, BEATEN[prank]);
+					else if (news == bossguests::News::SENT_BACK)
+						gear::showNotice(gFrom, "That's not how bowling works!");
+				}
+				return gGuest.isActive();
+			}
+
+			void clearGuest()
+			{
+				if (gGuest.holdsCharacter() && emu().readMemory8(0xffffb020) == 0x0e)
+					emu().writeMemory8(0xffffb020, 0x0f);		// Let go
+				gGuest.clear();
+				gGuestSaid = 0;
 			}
 
 			void updateWeight(int left)
@@ -2403,6 +2448,7 @@ namespace n3ds
 				gTrap = Trap();
 				gTrapWait = 0;
 				gFlat = 0;
+				clearGuest();
 				preparePictures();
 				gDrops.clear();
 				gSoundWait = 0;
@@ -2901,6 +2947,7 @@ namespace n3ds
 
 			void end()
 			{
+				clearGuest();
 				gCurrent = -1;
 				gGo = false;
 				gWait = 600;		// Not one after the other
@@ -3016,6 +3063,7 @@ namespace n3ds
 			const uint8 state = emu().readMemory8(0xffffb005);
 			if (!inLevel || (state != 0x02 && state != 0x04))		// Normal or hurt
 			{
+				clearGuest();
 				gCurrent = -1;
 				gGo = false;
 				gSafePlace = Vec2i();
@@ -3088,6 +3136,11 @@ namespace n3ds
 			else if (gCurrent == friends::PRANK_WEIGHT)
 			{
 				updateWeight(INFOS[gCurrent].mFrames - gFrames);
+			}
+			else if (isBossPrank(gCurrent))
+			{
+				if (!updateGuest(INFOS[gCurrent].mFrames - gFrames))
+					end();
 			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
@@ -3235,6 +3288,10 @@ namespace n3ds
 			else if (gCurrent == friends::PRANK_SPRINGS || gCurrent == friends::PRANK_WEIGHT)
 			{
 				drawTrap();
+			}
+			else if (isBossPrank(gCurrent))
+			{
+				gGuest.draw();
 			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{

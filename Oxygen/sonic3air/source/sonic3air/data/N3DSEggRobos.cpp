@@ -164,7 +164,7 @@ namespace n3ds
 			const int MECHA_FRAME_STAND = 0;
 			const int MECHA_FRAME_BALL = 3;				// 3 to 5, spinning
 			const int MECHA_FRAME_UNFOLD = 6;			// 6 to 10, from rolled up to standing (facing the screen at the end)
-			const int MECHA_FRAME_CROUCH = 14;			// 14 to 16: charging a spindash
+			const int MECHA_FRAME_CROUCH = 14;			// 14 and 15: ducking for a spindash (16 is in the air already)
 			const int MECHA_FRAME_JUMP = 18;
 			const int MECHA_PATH_SIZE = 600;			// Recorded positions of the character, 10 seconds
 			const int MECHA_START_DELAY = 90;			// He lands where the character was at least 1.5 seconds ago, and some way off...
@@ -172,6 +172,7 @@ namespace n3ds
 			const float MECHA_CHASE_SPEED = 1.5f;		// ...and rolls along their way half again as fast as it was run
 			const float MECHA_DASH_SPEED = 3.5f;
 			const int MECHA_CHARGE_FRAMES = 50;
+			const int MECHA_DUCK_FRAMES = 22;			// Of those; then he spins on the spot
 			const int MECHA_DASH_FRAMES = 50;
 			const int MECHA_CHASE_FRAMES = 150;			// Before he stops to rev a spindash (sooner when he's close)
 			const int MECHA_TAUNT_FRAMES = 50;
@@ -1086,8 +1087,8 @@ namespace n3ds
 			void drawMecha(int cameraX, int cameraY)
 			{
 				const Mecha& mecha = gMecha;
-				const int x = roundToInt(mecha.mX) - cameraX;
-				const int y = roundToInt(mecha.mY) - cameraY;
+				int x = roundToInt(mecha.mX) - cameraX;
+				int y = roundToInt(mecha.mY) - cameraY;
 				if (x < -64 || x > VideoOut::instance().getScreenWidth() + 64 || y < -64 || y > VideoOut::instance().getScreenHeight() + 64)
 					return;
 				if (mecha.mFlash > 0 && mecha.mHits < MECHA_HITS && mecha.mState != MechaState::DASH && (mecha.mFlash & 2))
@@ -1107,7 +1108,17 @@ namespace n3ds
 						frame = (mecha.mStateAge < 25) ? MECHA_FRAME_UNFOLD + std::min(mecha.mStateAge / 5, 4) : MECHA_FRAME_STAND;
 						break;
 					case MechaState::CHARGE:
-						frame = MECHA_FRAME_CROUCH + (mecha.mStateAge / 2) % 3;
+						// Down once, and then he stays there until he's off
+						if (mecha.mStateAge < MECHA_DUCK_FRAMES)
+						{
+							frame = MECHA_FRAME_CROUCH + ((mecha.mStateAge < 5) ? 0 : 1);
+						}
+						else
+						{
+							frame = MECHA_FRAME_BALL + mecha.mStateAge % 3;
+							y += getMechaOffsetY(MechaState::DASH) - getMechaOffsetY(MechaState::CHARGE);		// Rolled up, his middle is lower
+							x += (mecha.mStateAge & 2) ? 1 : 0;
+						}
 						break;
 					case MechaState::EXPLODE:
 						frame = getPathPoint(mecha.mIndex).mCanStand ? MECHA_FRAME_STAND : MECHA_FRAME_JUMP;

@@ -89,7 +89,7 @@ namespace n3ds
 			memcpy(&data[24], note.mName.data(), std::min<size_t>(note.mName.size(), 31));
 			put(&data[56], note.mTeamPartner, 8);
 			put(&data[64], note.mRhythm, 4);
-			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0) | (note.mCanRace ? 4 : 0) | (note.mTakesPranks ? 8 : 0) | (note.mTakesWarps ? 16 : 0) | (note.mTakesRaids ? 32 : 0) | (note.mKnowsMorePranks ? 64 : 0);
+			data[72] = (note.mLive ? 1 : 0) | (note.mHasMods ? 2 : 0) | (note.mCanRace ? 4 : 0) | (note.mTakesPranks ? 8 : 0) | (note.mTakesWarps ? 16 : 0) | (note.mTakesRaids ? 32 : 0) | (note.mKnowsMorePranks ? 64 : 0) | (note.mKnowsBossPranks ? 128 : 0);
 			for (size_t k = 0; k < std::min(note.mMessages.size(), MAX_MESSAGES); ++k)
 			{
 				const Message& message = note.mMessages[k];
@@ -204,6 +204,7 @@ namespace n3ds
 					note.mTakesPranks = (data[72] & 8) != 0;
 					note.mTakesWarps = (data[72] & 16) != 0;
 					note.mKnowsMorePranks = (data[72] & 64) != 0;
+					note.mKnowsBossPranks = (data[72] & 128) != 0;
 					if (data[148] < (uint8_t)racetalk::Sign::Phase::HOST)
 					{
 						note.mRace.mPhase = (racetalk::Sign::Phase)data[148];
@@ -307,6 +308,7 @@ namespace n3ds
 					other.mNote.mTakesPranks = before.mTakesPranks;
 					other.mNote.mTakesWarps = before.mTakesWarps;
 					other.mNote.mKnowsMorePranks = before.mKnowsMorePranks;
+					other.mNote.mKnowsBossPranks = before.mKnowsBossPranks;
 					other.mNote.mTakesRaids = before.mTakesRaids;
 					other.mNote.mDailyScore = before.mDailyScore;
 					other.mNote.mDailyDate = before.mDailyDate;
@@ -1043,6 +1045,7 @@ namespace n3ds
 				gMine.mTakesPranks = gear && gWelcomePranks;
 				gMine.mTakesWarps = true;
 				gMine.mKnowsMorePranks = true;
+				gMine.mKnowsBossPranks = true;
 				gMine.mTakesRaids = gear && features::isOn(features::Feature::RAIDS);
 				gTalk.update(getTime());
 				if (!gSeenLoaded)

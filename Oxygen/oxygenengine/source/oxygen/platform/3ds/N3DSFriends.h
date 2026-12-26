@@ -78,6 +78,9 @@ namespace n3ds
 			PRANK_SPRINGS,		// Out of the ground
 			PRANK_WEIGHT,		// 1000 tons
 			PRANK_SHRINK,		// Very small for a while
+			PRANK_TIMBER,		// Hey Ho and his axe. This one and the next two are only known since b139
+			PRANK_STRIKE,		// Bowling
+			PRANK_HAND,			// The big one, out of the ground
 			NUM_PRANKS
 		};
 
@@ -111,6 +114,7 @@ namespace n3ds
 			bool mCanRace = false;			// Builds before b120 can't, and don't know pranks
 			bool mTakesPranks = false;		// A setting
 			bool mKnowsMorePranks = false;	// Builds before b131 don't: PRANK_BANISH and what comes after it
+			bool mKnowsBossPranks = false;	// Builds before b139 don't: PRANK_TIMBER and what comes after it
 			bool mTakesWarps = false;		// Builds before b124 don't know that prank
 			bool mHasBank = false;			// Builds before b121 don't have the Ring Bank and its pranks
 			uint32_t mRings = 0;			// All they ever collected, for the Ring Bank

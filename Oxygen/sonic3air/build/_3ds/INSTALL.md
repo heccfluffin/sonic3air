@@ -298,6 +298,11 @@ in zones you've already reached. They count in a normal game and in Act Select.
   | **Flap Flap**: jump again in the air, again and again, each time a bit weaker | **Where There's Smoke**: Lava Reef's Toxomisters on their poles. Their smoke slows you down and pinches your rings; shake it off by pressing left and right, or don't get near it (rolling and bubble shields keep it off) | **Too Close**: the camera moves in |
   | **Cannonball**: rolling gets faster and faster | **High Stakes**: the act only counts if you have 100 rings at once. The slot machine takes half your rings for each spin (L), and in boss fights it's free | **He's Just There**: Robotnik follows you to the music of Carnival Night. He won't do a thing |
   | | | **Robotnik Reacts**: he watches live from the window of his Lava Reef machine and comments on everything. Now and then he presses a button: he throws something, turns on lights or a fan, comes closer, takes a photo, scares you or gives you 10 rings. During bosses he's busy |
+  | | **Timber!**: Mushroom Hill's Hey Ho comes along with his axe. Jump or roll into him, best while he winds up; three hits beat him | |
+  | | **Bowling Night**: Launch Base's Death Ball machine drops iron balls. Roll into one to send it back up | |
+  | | **Heat Arms**: Lava Reef's boss. Two of them shoot from the ends of the screen, then the big one reaches for you out of the ground. Move when it rumbles, and hit it once it's closed | |
+
+  Beating one of these three brings 10 rings and some peace. They take turns, and they stay out of boss fights.
 
   In **Robotnik's Toybox** he flies along in his Egg Mobile and throws the items from Sonic 3's Competition mode at you:
   bombs, banana peels, springs, slow shoes (and, by mistake, speed shoes). Jump into him to chase him off for a while; he
@@ -354,7 +359,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
   There's nothing to win, and it doesn't count as a try. You play as whoever is chosen for the Chaos Challenge.
 - **Doom Challenge:** about once a month, the Chaos Challenge is DOOM. An alarm, a blood-red sky, Big Arms' theme, and
   attacks that take turns, each with a warning. Survive one without getting hurt for 10 rings. They stop for boss fights.
-  Mecha Sonic and the twins are always there, plus four of the others:
+  Mecha Sonic and the twins are always there, plus four of the others. In acts with a wild song of their own (Hydrocity 2, Flying
+  Battery, Launch Base, Lava Reef 1, Death Egg), that one sometimes keeps playing instead:
 
   | Attack | What to do |
   |---|---|
@@ -366,6 +372,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   | **Earthquakes**: three shocks | JUMP! On the ground they trip you and cost 10 rings |
   | **Broken Reality**: the world flips for five seconds | Stay calm |
   | **Ring Tax**: Robotnik hovers over you and takes your rings | Jump into him to get them back, and 10 more |
+  | **Bad Company**: Hey Ho, the Death Ball machine or Heat Arms' hand, another one each time | Hit them, or keep moving |
 
   Beating the act isn't the end: the Death Egg's beam pulls you up through the clouds and aboard (jump or START skips
   the flight). It's about to explode, and you have 60 seconds to get out through the
@@ -426,6 +433,8 @@ color themes.
     your friend is, then choose what he does there: put a bounty on them, bomb them, lock them up (mash jump to break out), fire
     the Egg Ray or send the claw he took the Master Emerald with (mash jump, or he puts you in his jail). All of it can be dodged. Tap the phone to hang up. To not get any pranks, set **Pranks** on the Friends tab to NO THANKS.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
+    **Timber!**, **Strike!** and **Big Hand** send Hey Ho, the Death Ball machine and Heat Arms' hand, who only throw your friend around
+    (or get beaten); your friend needs b139 or newer for these.
     Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A
     **Banishment** takes two minutes (and can be sent to the same friend again after ten); then they're back where they were, or at a safe place close by.
   - **ONLINE** does the same over the Internet, for friends who aren't nearby. It needs a server (see below), and Wi-Fi set up in

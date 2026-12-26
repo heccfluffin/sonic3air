@@ -119,6 +119,10 @@ namespace renderitems
 	struct ComponentSpriteInfo : public CustomSpriteInfoBase
 	{
 		inline ComponentSpriteInfo() : CustomSpriteInfoBase(Type::COMPONENT_SPRITE) {}
+
+	#if defined(PLATFORM_3DS)
+		int mClipBottom = 0x7fff;		// Nothing of it from this line of the screen on
+	#endif
 	};
 
 	struct SpriteMaskInfo : public SpriteInfo

@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSChaosMode.h"
+#include "sonic3air/data/N3DSBossGuests.h"
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/data/N3DSDoom.h"
 #include "sonic3air/data/N3DSAbduction.h"
@@ -273,6 +274,7 @@ namespace n3ds
 				robotnikraid::clear();
 				chaostoys::clear();
 				smokepoles::clear();
+				bossguests::clearDangers();
 				slotmachine::beginTry();
 				facecam::beginTry();
 				if (doom::isRunning())
@@ -867,6 +869,7 @@ namespace n3ds
 			gPracticeNext = false;
 			festival::start(gToday.mHoliday);
 			smokepoles::clear();
+			bossguests::clearDangers();
 			slotmachine::start();
 			facecam::start();
 			gFollower = Follower();
@@ -891,6 +894,7 @@ namespace n3ds
 			{
 				robotnikraid::clear();
 				smokepoles::clear();
+				bossguests::clearDangers();
 				restoreMusic();
 			}
 			doom::stop();
@@ -974,6 +978,7 @@ namespace n3ds
 				robotnikraid::clear();
 				chaostoys::clear();
 				smokepoles::clear();
+				bossguests::clearDangers();
 				facecam::clear();
 				doom::clear();
 				festival::clear();
@@ -1057,7 +1062,7 @@ namespace n3ds
 					setRings(std::max<int>(emulatorInterface.readMemory16(0xfffffe20), START_RINGS));
 				updateRingTimer(baseState);
 			}
-			if (gFreshLife && (has(Modifier::HOT_FLOOR) || has(Modifier::SMOKE_POLES)))
+			if (gFreshLife && (has(Modifier::HOT_FLOOR) || has(Modifier::SMOKE_POLES) || has(Modifier::TIMBER) || has(Modifier::BOWLING) || has(Modifier::HEAT_ARMS)))
 				setRings(std::max<int>(emulatorInterface.readMemory16(0xfffffe20), SOME_RINGS));
 			if (has(Modifier::HIGH_STAKES))
 			{
@@ -1101,6 +1106,11 @@ namespace n3ds
 				die();
 				return;
 			}
+			for (int k = 0; k < (int)bossguests::Kind::_NUM; ++k)
+			{
+				if (has((Modifier)((int)Modifier::TIMBER + k)))
+					bossguests::updateDanger((bossguests::Kind)k, quiet);
+			}
 			if (has(Modifier::JUST_ROBOTNIK))
 				updateFollower(gBossFight);
 		}
@@ -1113,6 +1123,8 @@ namespace n3ds
 				facecam::draw();
 			if (gRunning && has(Modifier::SMOKE_POLES))
 				smokepoles::draw();
+			if (gRunning)
+				bossguests::drawDangers();
 			if (gRunning && has(Modifier::JUST_ROBOTNIK))
 				gFollower.mVisitor.draw();
 			if (gRunning && doom::isRunning())

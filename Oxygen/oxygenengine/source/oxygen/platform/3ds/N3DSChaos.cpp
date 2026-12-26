@@ -143,19 +143,42 @@ namespace n3ds
 				gDaily.mNumModifiers = 3;
 			}
 
+			// The set number "index" of those with "size" out of "count" things, as bits
+			int getNumSets(int count, int size)
+			{
+				int numSets = 0;
+				for (int bits = 0; bits < (1 << count); ++bits)
+					numSets += (__builtin_popcount((unsigned)bits) == size) ? 1 : 0;
+				return numSets;
+			}
+			int getSet(int count, int size, int index)
+			{
+				for (int bits = 0; bits < (1 << count); ++bits)
+				{
+					if (__builtin_popcount((unsigned)bits) == size && --index < 0)
+						return bits;
+				}
+				return 0;
+			}
+
+			// Mecha Sonic and the twins are always there, and four of the others
+			const int DOOM_OTHERS = NUM_DOOM_KINDS - 2;
+			void setDoomModifiers(Daily& daily, int others)
+			{
+				daily.mModifiers[0] = Modifier::MECHA_HUNT;
+				daily.mModifiers[1] = Modifier::EVIL_TWINS;
+				daily.mNumModifiers = 2;
+				for (int k = 0; k < DOOM_OTHERS; ++k)
+				{
+					if (others & (1 << k))
+						daily.mModifiers[daily.mNumModifiers++] = (Modifier)(FIRST_DOOM + 2 + k);
+				}
+			}
+
 			void chooseDoom(int day)
 			{
-				// Mecha Sonic and the twins are always there, and four of the other six
-				gDaily.mModifiers[0] = Modifier::MECHA_HUNT;
-				gDaily.mModifiers[1] = Modifier::EVIL_TWINS;
-				gDaily.mNumModifiers = 2;
-				static const uint8_t LEFT_OUT[15][2] = { { 0, 1 }, { 0, 2 }, { 0, 3 }, { 0, 4 }, { 0, 5 }, { 1, 2 }, { 1, 3 }, { 1, 4 }, { 1, 5 }, { 2, 3 }, { 2, 4 }, { 2, 5 }, { 3, 4 }, { 3, 5 }, { 4, 5 } };
-				const uint8_t* leftOut = LEFT_OUT[draw(day / DOOM_EVERY_DAYS, 15, 0x6d0063u)];
-				for (int k = 0; k < NUM_DOOM_KINDS - 2; ++k)
-				{
-					if (k != leftOut[0] && k != leftOut[1])
-						gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(FIRST_DOOM + 2 + k);
-				}
+				const int index = draw(day / DOOM_EVERY_DAYS, getNumSets(DOOM_OTHERS, NUM_DOOM_MODIFIERS - 2), 0x6d0063u);
+				setDoomModifiers(gDaily, getSet(DOOM_OTHERS, NUM_DOOM_MODIFIERS - 2, index));
 			}
 
 			void choose(uint32_t date)
@@ -197,14 +220,7 @@ namespace n3ds
 					if (gDaily.mIsSuper && kind == 1)
 					{
 						// Three of the dangers: any three, each set of them once before one comes again
-						int sets[128];
-						int numSets = 0;
-						for (int bits = 0; bits < (1 << count) && numSets < 128; ++bits)
-						{
-							if (__builtin_popcount((unsigned)bits) == 3)
-								sets[numSets++] = bits;
-						}
-						const int bits = sets[draw(day / SUPER_EVERY_DAYS, numSets, 0x77d1a3u)];
+						const int bits = getSet(count, 3, draw(day / SUPER_EVERY_DAYS, getNumSets(count, 3), 0x77d1a3u));
 						for (int k = 0; k < count; ++k)
 						{
 							if (bits & (1 << k))
@@ -340,16 +356,8 @@ namespace n3ds
 
 			practice.mSeed = random;		// For the escape
 
-			// As on a real Doom day: Mecha Sonic, the twins, and all but two of the others
-			const int others = NUM_DOOM_KINDS - 2;
-			const int first = (int)(random % (uint32_t)others);
-			const int second = (first + 1 + (int)(random / (uint32_t)others % (uint32_t)(others - 1))) % others;
-			practice.mNumModifiers = 0;
-			for (int k = 0; k < NUM_DOOM_KINDS; ++k)
-			{
-				if (k != first + 2 && k != second + 2)
-					practice.mModifiers[practice.mNumModifiers++] = (Modifier)(FIRST_DOOM + k);
-			}
+			// As on a real Doom day
+			setDoomModifiers(practice, getSet(DOOM_OTHERS, NUM_DOOM_MODIFIERS - 2, (int)(random % (uint32_t)getNumSets(DOOM_OTHERS, NUM_DOOM_MODIFIERS - 2))));
 			return practice;
 		}
 
@@ -474,6 +482,9 @@ namespace n3ds
 				case Modifier::HOT_FLOOR:		return "Hot Floor";
 				case Modifier::SMOKE_POLES:		return "Where There's Smoke";
 				case Modifier::HIGH_STAKES:		return "High Stakes";
+				case Modifier::TIMBER:			return "Timber!";
+				case Modifier::BOWLING:			return "Bowling Night";
+				case Modifier::HEAT_ARMS:		return "Heat Arms";
 				case Modifier::UPSIDE_DOWN:		return "Upside Down";
 				case Modifier::MIRROR_WORLD:	return "Mirror World";
 				case Modifier::MIRROR_CONTROLS:	return "Wrong Way";
@@ -492,6 +503,7 @@ namespace n3ds
 				case Modifier::QUAKES:			return "Earthquakes";
 				case Modifier::GLITCH:			return "Broken Reality";
 				case Modifier::RING_TAX:		return "Ring Tax";
+				case Modifier::BAD_COMPANY:		return "Bad Company";
 				case Modifier::SANTA:			return "Santa Robotnik";
 				case Modifier::FIREWORKS:		return "Fireworks";
 				case Modifier::HEARTS:			return "Heart Rain";
@@ -524,6 +536,9 @@ namespace n3ds
 				case Modifier::HOT_FLOOR:		return "Don't stand still, or it burns";
 				case Modifier::SMOKE_POLES:		return "They pinch back";
 				case Modifier::HIGH_STAKES:		return "Gamble (L) until you have 100 rings";
+				case Modifier::TIMBER:			return "Hey Ho has an axe. Hit him first!";
+				case Modifier::BOWLING:			return "Roll into the balls: strike!";
+				case Modifier::HEAT_ARMS:		return "Two shoot, and one grabs from below";
 				case Modifier::UPSIDE_DOWN:		return "The world is on its head";
 				case Modifier::MIRROR_WORLD:	return "Right is the new left";
 				case Modifier::MIRROR_CONTROLS:	return "Left goes right, right goes left";
@@ -542,6 +557,7 @@ namespace n3ds
 				case Modifier::QUAKES:			return "Rumbling? Jump!";
 				case Modifier::GLITCH:			return "Up is down. For a while";
 				case Modifier::RING_TAX:		return "Robotnik takes your rings. Hit him!";
+				case Modifier::BAD_COMPANY:		return "Three old bosses, all after you";
 				case Modifier::SANTA:			return "Presents! And coal. Mind the coal";
 				case Modifier::FIREWORKS:		return "Ride the rockets, dodge the sparks";
 				case Modifier::HEARTS:			return "Catch hearts, not the broken ones";

@@ -2931,11 +2931,12 @@ namespace
 			{
 				full.mTakesRaids = true;
 				full.mKnowsMorePranks = true;
+				full.mKnowsBossPranks = true;
 				const std::vector<uint8_t> onlineData = makeNote(toOnlineNote(full));
 				Note online;
 				const bool read = readNote(onlineData.data(), onlineData.size(), online);
 				online = fromOnlineNote(online);
-				check(read && !online.mCanRace && online.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE && online.mTakesPranks && online.mTakesWarps && online.mKnowsMorePranks && online.mTakesRaids && online.mTakesMessages && online.mHasBank,
+				check(read && !online.mCanRace && online.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE && online.mTakesPranks && online.mTakesWarps && online.mKnowsMorePranks && online.mKnowsBossPranks && online.mTakesRaids && online.mTakesMessages && online.mHasBank,
 					  "over the Internet, there are no races, but pranks and raids");
 			}
 			check(readNote(fullData.data(), B119_NOTE_SIZE, got) && got.mTakesMessages && got.mLive && !got.mCanRace && !got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "a note from b119 works, without races and pranks");
@@ -3154,12 +3155,12 @@ namespace
 		check(valid, "a year of them: only acts that end with a results screen, and one modifier of each kind");
 		check(noRepeats, "... never the same act or modifier two days in a row");
 		printf("        %d acts, %d combinations of modifiers in a year\n", (int)acts.size(), (int)combinations.size());
-		check(acts.size() == 19 && modifiers[0].size() == 9 && modifiers[1].size() == 9 && modifiers[2].size() == 10 && combinations.size() > 60, "... and all of them turn up, in many combinations");
+		check(acts.size() == 19 && modifiers[0].size() == 9 && modifiers[1].size() == 12 && modifiers[2].size() == 10 && combinations.size() > 60, "... and all of them turn up, in many combinations");
 		printf("        %d Super challenges, with %d different sets of dangers\n", superDays, (int)superDangers.size());
 		check(superValid && superDays >= 28 && superDays <= 32 && superDangers.size() >= 20, "... and about every 12 days a Super challenge, with three dangers at once");
 
 		printf("        %d Doom challenges\n", doomDays);
-		check(doomValid && doomDays >= 11 && doomDays <= 13 && doomModifiers.size() == 8, "... and about once a month a Doom challenge, with its own rules only, all of which turn up");
+		check(doomValid && doomDays >= 11 && doomDays <= 13 && doomModifiers.size() == 9, "... and about once a month a Doom challenge, with its own rules only, all of which turn up");
 
 		printf("        holidays: %s\n", holidays.c_str());
 		check(holidaysValid && holidays == "101=2 214=3 328=4 329=4 623=5 1031=6 1224=1 1225=1 1231=2 ", "the holidays of 2027 have their own challenges");
@@ -3206,7 +3207,7 @@ namespace
 					practiceValid = practiceValid && (int)practice.mModifiers[i] < chaos::FIRST_HOLIDAY;
 				}
 			}
-			check(practiceValid && (int)practiceActs.size() == chaos::getNumActs() && practiceModifiers.size() == 8, "Doom practice: every act and every attack come up");
+			check(practiceValid && (int)practiceActs.size() == chaos::getNumActs() && practiceModifiers.size() == 9, "Doom practice: every act and every attack come up");
 			uint8_t zone = 0, act = 0;
 			chaos::getAct(7, zone, act);
 			const chaos::Daily chosen = chaos::makeDoomPractice(7, 99);

@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSChaosIcons.h"
+#include "sonic3air/data/N3DSBossGuests.h"
 #include "sonic3air/data/N3DSChaosToys.h"
 #include "sonic3air/data/N3DSFestival.h"
 #include "sonic3air/data/N3DSSlotMachine.h"
@@ -366,6 +367,29 @@ namespace n3ds
 							const int edge = std::min(y - 2, HEIGHT - 3 - y);
 							return (edge < 3) ? toABGR(170 + edge * 25, 165 + edge * 25, 160 + edge * 25) : toABGR(250, 246, 236);
 						});
+						break;
+
+					case Modifier::TIMBER:
+					case Modifier::BOWLING:
+					case Modifier::HEAT_ARMS:
+						// The bosses themselves, on a bit of where they come from: the forest, the lanes, the lava
+						changePixels(icon, [&](int x, int y, Pixel)
+						{
+							if (modifier == Modifier::TIMBER)
+								return ((x + y / 6) % 9 < 3) ? toABGR(54, 34, 26) : toABGR(24, 60 + y * 2, 52);
+							if (modifier == Modifier::BOWLING)
+								return (y < 15) ? toABGR(40 + y * 3, 34 + y * 2, 92 + y * 2) : ((x * 2 + y) % 14 < 2) ? toABGR(150, 92, 40) : toABGR(205, 140, 70);
+							return toABGR(70 + y * 6, 12 + y * 3, 20);
+						});
+						bossguests::paintIcon((bossguests::Kind)((int)modifier - (int)Modifier::TIMBER), false, icon);
+						break;
+
+					case Modifier::BAD_COMPANY:
+						changePixels(icon, [](int x, int y, Pixel)
+						{
+							return ((x + y) % 10 < 5) ? toABGR(130, 14, 18) : toABGR(88, 6, 14);
+						});
+						bossguests::paintIcon(bossguests::Kind::HEAT_ARMS, true, icon);
 						break;
 
 					case Modifier::BUMPERS:

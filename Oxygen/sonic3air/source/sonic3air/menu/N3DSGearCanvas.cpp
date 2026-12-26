@@ -454,6 +454,60 @@ namespace n3ds
 					".KRRKKRRK..KBBK.",
 					".KWWKKWWK..KRRK."
 				},
+				{	// PRANK_TIMBER: the axe, right in a log
+					"..........KKK...",
+					"........KKWWGK..",
+					".......KWWGGGDK.",
+					"......KWWGGGGDK.",
+					"......KWGGGGDDK.",
+					"......KWGGGDDK..",
+					".....KKKWGDKK...",
+					"....KOOKKKK.....",
+					"...KOOKK........",
+					"..KOOK.KKKKKKK..",
+					".KOOKKKooooooYK.",
+					"KOOKKooooooooYOK",
+					"KKKKoooKoooooYOK",
+					"..KooooooooKoYOK",
+					"..KKooooKoooooYK",
+					"....KKKKKKKKKKK."
+				},
+				{	// PRANK_STRIKE: and all of them down
+					"...KK......KK...",
+					"..KWWK....KWWK..",
+					"..KRRK.KK.KRRK..",
+					"..KWWKKWWKKWWK..",
+					".KWWWWKRRKWWWWK.",
+					".KWWWWKWWKWWWWK.",
+					".KWWWKWWWWKWWWK.",
+					"..KWWKWWWWKWWK..",
+					"...KKKKKKKKKK...",
+					"....KDDDDDDK....",
+					"...KDWWDDDDDK...",
+					"...KDWDDDDDDK...",
+					"...KDDDDDDDDK...",
+					"...KDDDDDDDDK...",
+					"....KDDDDDDK....",
+					".....KKKKKK....."
+				},
+				{	// PRANK_HAND: out of the ground
+					"......KK..KK....",
+					"...KKKWWKKWWK...",
+					"..KWWKGGKKGGKKK.",
+					"..KGGKGGKKGGKWWK",
+					"..KGGKGGKKGGKGGK",
+					"..KGGKGGKKGGKGGK",
+					"..KGGGGGGGGGGGGK",
+					"KKKGWWGGGGGGGGDK",
+					"KWGKGWGGGRRGGGDK",
+					"KGGGGGGGRYYRGGDK",
+					".KGGGGGGRYYRGDK.",
+					"..KGGGGGGRRGGDK.",
+					"...KKGGGGGGGDK..",
+					"oo..KDGGGGDDK.oo",
+					"oooooKDDDDDKoooo",
+					"oooooooooooooooo"
+				},
 				{	// LOCK
 					"................",
 					".....KKKKKK.....",
@@ -868,6 +922,7 @@ namespace n3ds
 					case 'b':  return rgb(0x2050b0);
 					case 'S':  return rgb(0xffc898);
 					case 'P':  return rgb(0xf0dcb0);
+					case 'o':  return rgb(0x9a6434);
 					case 'E':  return rgb(0x48c838);
 					case 'e':  return rgb(0xa0f060);
 					default:   return 0;

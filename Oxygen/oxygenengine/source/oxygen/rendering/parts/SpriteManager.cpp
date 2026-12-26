@@ -175,6 +175,14 @@ void SpriteManager::drawCustomSpriteWithTransform(uint64 key, const Vec2i& posit
 	#endif
 	}
 
+#if defined(PLATFORM_3DS)
+	else
+	{
+		static_cast<renderitems::ComponentSpriteInfo&>(sprite).mClipBottom = mSpriteClipBottom;
+		sprite.mAddedColor = mSpriteAddedColor;
+	}
+#endif
+
 	sprite.mPosition = position;
 	sprite.mTransformation = transformation;
 	sprite.mTintColor = tintColor;

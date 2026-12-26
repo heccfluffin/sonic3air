@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSDoom.h"
+#include "sonic3air/data/N3DSBossGuests.h"
 #include "sonic3air/data/N3DSEggRobos.h"
 #include "sonic3air/data/N3DSEscapeZone.h"
 #include "sonic3air/data/N3DSFairPlay.h"
@@ -85,6 +86,8 @@ namespace n3ds
 			const int GLITCH_FRAMES = 5 * 60;
 			const int TAX_FRAMES = 9 * 60;
 			const int TAX_EVERY = 13;
+			const int CHASE_WARNING_FRAMES = 50;
+			const int CHASE_FRAMES = 11 * 60;
 
 			const int ESCAPE_FRAMES = 60 * 60;
 			const int WALL_START = 6 * 60;			// The explosions start to follow; they reach the end when the time is up
@@ -126,8 +129,8 @@ namespace n3ds
 			const Recti RED_RECT(290, 86, 2, 2);
 			const Recti FIRE_RECT(298, 86, 2, 2);
 
-			enum class Message { NONE = -1, DEATH_RAY = 0, METEORS, GHOSTS, JUMP, GLITCH, RING_TAX, MECHA, ESCAPE, GET_OUT, TOO_LATE, MADE_IT, NOT_OVER, SUPER, _NUM };
-			const char* const MESSAGES[(size_t)Message::_NUM] = { "DEATH RAY", "METEORS", "GHOSTS", "JUMP", "GLITCH", "RING TAX", "MECHA SONIC", "ESCAPE", "GET OUT", "TOO LATE", "YOU MADE IT", "NOT OVER YET", "SUPER" };
+			enum class Message { NONE = -1, DEATH_RAY = 0, METEORS, GHOSTS, JUMP, GLITCH, RING_TAX, MECHA, ESCAPE, GET_OUT, TOO_LATE, MADE_IT, NOT_OVER, SUPER, BAD_COMPANY, _NUM };
+			const char* const MESSAGES[(size_t)Message::_NUM] = { "DEATH RAY", "METEORS", "GHOSTS", "JUMP", "GLITCH", "RING TAX", "MECHA SONIC", "ESCAPE", "GET OUT", "TOO LATE", "YOU MADE IT", "NOT OVER YET", "SUPER", "BAD COMPANY" };
 
 			// Packed by hand, by their widths
 			const Recti MESSAGE_RECTS[(size_t)Message::_NUM] =
@@ -135,13 +138,13 @@ namespace n3ds
 				Recti(244, 112, 148, 20), Recti(244, 132, 122, 20), Recti(368, 132, 104, 20), Recti(432, 0, 72, 20),		// DEATH RAY, METEORS, GHOSTS, JUMP
 				Recti(414, 152, 92, 20), Recti(392, 112, 120, 20), Recti(244, 152, 168, 20), Recti(406, 192, 106, 20),		// GLITCH, RING TAX, MECHA SONIC, ESCAPE
 				Recti(376, 172, 114, 20), Recti(244, 172, 130, 20), Recti(244, 192, 161, 20), Recti(244, 212, 186, 20),		// GET OUT, TOO LATE, YOU MADE IT, NOT OVER YET
-				Recti(431, 212, 81, 20)		// SUPER
+				Recti(431, 212, 81, 20), Recti(326, 72, 186, 20)		// SUPER, BAD COMPANY
 			};
 			inline const Recti& getMessageRect(Message message)  { return MESSAGE_RECTS[(size_t)message]; }
 
 			// ----- State -----
 
-			enum class Attack { NONE = -1, DEATH_RAY = 0, METEORS, GHOSTS, QUAKES, GLITCH, RING_TAX, _NUM };
+			enum class Attack { NONE = -1, DEATH_RAY = 0, METEORS, GHOSTS, QUAKES, GLITCH, RING_TAX, BAD_COMPANY, _NUM };
 			const int NUM_ATTACKS = (int)Attack::_NUM;
 
 			struct World
@@ -244,6 +247,8 @@ namespace n3ds
 			Ray gRay;
 			RedEye gRedEye;
 			Taxman gTaxman;
+			bossguests::Guest gChaser;
+			int gNextChaser = 0;
 			int gGlitchCount = 0;
 			bool gFlipX = false;
 			bool gFlipY = false;
@@ -252,6 +257,7 @@ namespace n3ds
 			float gShake = 0.0f;			// In pixels, calming down by itself
 			float gFlash = 0.0f;			// White
 			float gSky = 0.0f;				// How dark red it is
+			float gSkyShown = 1.0f;			// Less of that on the background plane while it's no sky at all, see "isBackgroundGround"
 			int gLightning = 0;				// Frames of the sky lighting up
 			int gNextLightning = 600;
 			Message gMessage = Message::NONE;
@@ -259,6 +265,7 @@ namespace n3ds
 			int gMessageLength = 0;
 
 			bool gMusicChanged = false;
+			bool gKeepsMusic = false;		// The act's own song is wild enough
 			uint8 gOriginalMusic = 0;
 
 			int gEscapeTime = 0;			// Since the character is under control
@@ -410,6 +417,11 @@ namespace n3ds
 					gGhostKeys[gSpritesReady - NUM_ROCK_SPRITES] = eggrobos::createDplcSprite(0x16b4bc, 0x08f6dc, 0x1872b6, gSpritesReady - NUM_ROCK_SPRITES);
 				else
 				{
+					for (int k = 0; k < (int)bossguests::Kind::_NUM && gToday.has(Modifier::BAD_COMPANY); ++k)
+					{
+						if (bossguests::prepare((bossguests::Kind)k))
+							return;
+					}
 					if (!eggrobos::prepareRedEye())
 						robotnikraid::prepareRobotnik();
 					return;
@@ -901,6 +913,33 @@ namespace n3ds
 				return true;
 			}
 
+			// ----- Three old bosses, each time another one -----
+
+			bool updateBadCompany()
+			{
+				if (gAttackTime == 1)
+				{
+					showMessage(Message::BAD_COMPANY, 100);
+					playSound(SFX_ALARM);
+				}
+				if (gAttackTime < CHASE_WARNING_FRAMES)
+					return true;
+				if (gAttackTime == CHASE_WARNING_FRAMES)
+				{
+					gChaser.start((bossguests::Kind)gNextChaser, bossguests::Mode::CHASE);
+					gNextChaser = (gNextChaser + 1) % (int)bossguests::Kind::_NUM;
+				}
+				if (gAttackTime > CHASE_FRAMES)
+					gChaser.leave();
+				gChaser.update();
+				const bossguests::News news = gChaser.takeNews();
+				if (news == bossguests::News::BEATEN)
+					shake(5.0f);
+				else if (news == bossguests::News::HURT || news == bossguests::News::GOT_THEM)
+					shake(2.5f);
+				return gChaser.isActive();
+			}
+
 			// ----- Taking turns -----
 
 			void shuffleDeck()
@@ -945,6 +984,11 @@ namespace n3ds
 					gTaxman.mY -= 3.5f;
 					gTaxman.mActive = (gTaxman.mY > (float)(gWorld.mCameraY - 70));
 				}
+				if (gChaser.isActive())
+				{
+					gChaser.leave();
+					gChaser.update();
+				}
 				gAttack = Attack::NONE;
 				gPause = std::max(gPause, 150);
 			}
@@ -955,6 +999,7 @@ namespace n3ds
 				gRay = Ray();
 				gRedEye = RedEye();
 				gTaxman = Taxman();
+				gChaser.clear();
 				for (Ghost& ghost : gGhosts)
 					ghost.mActive = false;
 				for (Rock& rock : gRocks)
@@ -1009,6 +1054,7 @@ namespace n3ds
 					case Attack::QUAKES:	goesOn = updateQuakes();	break;
 					case Attack::GLITCH:	goesOn = updateGlitch();	break;
 					case Attack::RING_TAX:	goesOn = updateRingTax();	break;
+					case Attack::BAD_COMPANY:	goesOn = updateBadCompany();	break;
 					default:				break;
 				}
 				if (!goesOn)
@@ -1051,6 +1097,23 @@ namespace n3ds
 				gMusicChanged = false;
 			}
 
+			// Hydrocity 2 and a few others have a song that fits just as well as Big Arms': sometimes it stays. The same one for
+			// everyone on a Doom day and for all tries, as the map of the escape
+			bool choosesOwnMusic(const chaos::Daily& daily)
+			{
+				struct Intense { uint8 mZone; int8 mAct; uint8 mPercent; };		// Act -1: both of them
+				static const Intense INTENSE[] = { { 0x01, 1, 60 }, { 0x04, -1, 35 }, { 0x06, -1, 35 }, { 0x09, 0, 35 }, { 0x0b, -1, 40 } };
+				uint32 value = daily.mIsPractice ? daily.mSeed : (uint32)daily.mDate;
+				value = (value ^ (value >> 15) ^ 0x5bd1e995u) * 0x2c1b3c6du;
+				value ^= (value >> 12);
+				for (const Intense& intense : INTENSE)
+				{
+					if (intense.mZone == daily.mZone && (intense.mAct < 0 || intense.mAct == daily.mAct))
+						return (int)((value >> 4) % 100) < intense.mPercent;
+				}
+				return false;
+			}
+
 			// ----- The intro -----
 
 			inline int getCrashFrame()		{ return gShortIntro ? SHORT_CRASH_FRAME : CRASH_FRAME; }
@@ -1083,12 +1146,31 @@ namespace n3ds
 					gFlash = 0.9f;
 					shake(8.0f);
 				}
-				if (gFrames >= crash)
+				if (gFrames >= crash && !gKeepsMusic)
+				{
 					applyMusic(MUSIC_BIG_ARMS, bossFight);
+				}
+				else if (gFrames == crash && !bossFight)
+				{
+					callGameScript("chooseFittingMusic");		// It was silent before the crash: from the start again
+					RMX_LOG_INFO("Doom: the act keeps its music");
+				}
+			}
+
+			// Sometimes the background plane holds something solid instead: the wall that chases the character through Hydrocity 2,
+			// Marble Garden 2's rising ground, Sandopolis 2's sand. Dark red, that looks as if a part of the act had the wrong colors
+			bool isBackgroundGround()
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				if (emulatorInterface.readMemory16(0xfffffe10) == 0x0101 && emulatorInterface.readMemory16(0xffffeec2) < 0x10)		// level.scrolling_routine: until the wall stops and the real background is back
+					return true;
+				return emulatorInterface.readMemory8(0xfffff664) != 0;		// level.dualplanecollision
 			}
 
 			void updateSky()
 			{
+				gSkyShown = (gFrames <= 2) ? (isBackgroundGround() ? 0.0f : 1.0f) : clamp(gSkyShown + (isBackgroundGround() ? -0.05f : 0.02f), 0.0f, 1.0f);
+
 				// Dark from the crash on, a bit before that already; lightning now and then, softly
 				const float target = (gFrames >= getCrashFrame()) ? 1.0f : gShortIntro ? 0.6f : clamp((float)(gFrames - 30) / 150.0f, 0.0f, 0.7f);
 				gSky += clamp(target - gSky, -0.02f, 0.03f);
@@ -1447,9 +1529,11 @@ namespace n3ds
 			gShake = 0.0f;
 			gFlash = 0.0f;
 			gSky = 0.0f;
+			gSkyShown = 1.0f;
 			gLightning = 0;
 			gMessage = Message::NONE;
 			gMusicChanged = false;
+			gKeepsMusic = !escape && choosesOwnMusic(daily);
 			gWorld = World();
 			clearAttacks();
 			if (escape)
@@ -1499,6 +1583,7 @@ namespace n3ds
 			gHurtInAttack = false;
 			gNextLightning = 500;
 			clearAttacks();
+			gNextChaser = (int)random((uint32)bossguests::Kind::_NUM);
 			shuffleDeck();
 			readWorld();
 			setRings(std::max(gWorld.mRings, START_RINGS));
@@ -1633,6 +1718,7 @@ namespace n3ds
 				const int lookX = knocked ? roundToInt(150.0f * std::sin((float)gRay.mKnocked * 0.35f)) : (gWorld.mX - roundToInt(gRedEye.mX));		// Dizzy
 				eggrobos::drawRedEyeAt(roundToInt(gRedEye.mX) - cameraX, roundToInt(gRedEye.mY), lookX, gRedEye.mAge, angry, angry && locked < getRayLockFrames(), flash);
 			}
+			gChaser.draw();
 			if (gTaxman.mActive)
 			{
 				const int face = (gTaxman.mHurt > 0) ? 2 : ((gTaxman.mAge / 8) & 1);
@@ -1738,7 +1824,7 @@ namespace n3ds
 			}
 			// No strobing: lightning is one soft rise and fall
 			const float lightning = (gLightning > 0) ? std::sin((float)gLightning * 3.14159265f / 24.0f) * 0.55f : 0.0f;
-			SoftwareRenderer::setDarkSky(roundToInt(gSky * (1.0f - lightning) * 256.0f));
+			SoftwareRenderer::setDarkSky(roundToInt(gSky * gSkyShown * (1.0f - lightning) * 256.0f));
 			const float amount = std::min(gShake, 7.0f);
 			gpu::setShake(std::round((float)((int)random(201) - 100) * 0.01f * amount), std::round((float)((int)random(201) - 100) * 0.01f * amount));
 
@@ -1760,7 +1846,7 @@ namespace n3ds
 		{
 			// Only what lasts; no shaking, no lightning
 			gpu::setShake(0.0f, 0.0f);
-			SoftwareRenderer::setDarkSky(gRunning ? roundToInt(gSky * 256.0f) : 0);
+			SoftwareRenderer::setDarkSky(gRunning ? roundToInt(gSky * gSkyShown * 256.0f) : 0);
 		}
 
 		void getEffects(uint32& tint, bool& flipX, bool& flipY)
