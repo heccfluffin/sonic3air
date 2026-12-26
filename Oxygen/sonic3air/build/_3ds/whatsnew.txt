@@ -2,6 +2,17 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 26, 2026
+- ONLINE! The Sonic Gear works over the Internet, for friends who aren't nearby: tap ONLINE on its home screen, then FRIENDS -> CODES. Once you've both entered each other's friend code, you see what they're playing and can send emotes, gifts and pranks. It's a few seconds slower than nearby, and races still need you to be in the same room.
+- The Act Machine builds real levels now: up to three routes above each other, with springs, stairs and bridges to get up, and gaps to fall down. Every zone has its own way of building, taken from how the real one feels, and its own things in it.
+- Its acts end with a proper goal sign, and each one has its own name on the title card.
+- No more springs standing in the open air, and the text fits when you enter.
+- Robotnik's Quiz: a lot more questions, sounds, music and badniks to guess, and the endless show keeps finding new ones. Robotnik isn't a giant anymore.
+- Doom Challenge: jump or roll into the clones to knock them away. And the sky stays dark when you pause or meet a boss.
+- Angel Island 2: running under the ground that Knuckles breaks through doesn't crush you anymore.
+- The mod browser has a song of its own.
+- The Egg Radio says so when it takes over an act's music.
+
 ## b134 | Dec 26, 2026
 - Characters from mods meet your friends! If you play as Amy, Mighty, Ray or another one of the Extra Character Framework, your friends see it: the name, and a face in the right colors on the radar, in the log and in your emotes.
 - Race as them, too: in the Sonic Gear's RACE, tap SONIC again to go through your mod's characters. A friend who has the same one sees the real thing. A friend who doesn't sees Sonic in its colors.

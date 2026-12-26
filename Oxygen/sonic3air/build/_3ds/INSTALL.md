@@ -207,9 +207,8 @@ The main menu has a **3DS** entry (it can be hidden in Options → System). Ther
   **Night Mode** (free) gives both screens warmer colors, like a night light: off, after dark (8 pm to 6 am) or always.
 - **Your own pictures** as themes, for free: put 320 × 240 PNG pictures into `sdmc:/3ds/sonic3air/themes/`.
   The `README.txt` and `template.png` there show where the buttons and panels go.
-- **Your own menu music**, for free: put a song as `menu.ogg` (Ogg Vorbis) into `sdmc:/3ds/sonic3air/music/`, a folder you
-  create yourself. It plays in the 3DS, Extras and Mods menus and in the mod browser instead of the usual music.
-  Without one, the mod browser has a song of its own.
+- **Your own mod browser music**, for free: put a song as `menu.ogg` (Ogg Vorbis) into `sdmc:/3ds/sonic3air/music/`, a folder you
+  create yourself. It plays while you browse mods on GameBanana, instead of the song that comes with the port.
 - **Secrets** that you'd otherwise unlock by playing.
 - **A starting shield** you get at the start of each act and after losing a life.
 - **Bonus boxes** (15 Play Coins, buy as many as you like, on the Shield tab): the same boxes stamp cards give, opened
