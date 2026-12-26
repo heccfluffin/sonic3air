@@ -135,6 +135,8 @@ namespace n3ds
 		static const size_t MAX_RECEIPTS = 8;
 		std::vector<uint8_t> makeNote(const Note& note);
 		bool readNote(const uint8_t* data, size_t size, Note& outNote);		// Also understands the beacons of "N3DSNearby"
+		Note toOnlineNote(const Note& note);			// What's different over the Internet, on the way out and in
+		Note fromOnlineNote(const Note& note);
 
 		// When to be on the air. "clock" is the 3DS's clock in milliseconds.
 		class Rhythm

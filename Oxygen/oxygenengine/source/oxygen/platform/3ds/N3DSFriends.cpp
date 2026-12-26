@@ -235,6 +235,25 @@ namespace n3ds
 		}
 
 
+		// Races take a lot more than a note now and then. "mCanRace" has to stay on the way, though: in a note, it also says that the pranks' part is there
+		Note toOnlineNote(const Note& note)
+		{
+			Note result = note;
+			result.mCanRace = true;
+			result.mRace = racetalk::Sign();
+			result.mRhythm = 0;
+			return result;
+		}
+
+		Note fromOnlineNote(const Note& note)
+		{
+			Note result = note;
+			result.mCanRace = false;
+			result.mRace = racetalk::Sign();
+			return result;
+		}
+
+
 		uint32_t Rhythm::getPosition(uint64_t clock) const
 		{
 			return (uint32_t)((clock + mOffset) % PERIOD);
@@ -1285,9 +1304,7 @@ namespace n3ds
 		std::vector<uint8_t> makeOnlineNote()
 		{
 			Locked lock;
-			Note mine = gMine;
-			mine.mCanRace = false;			// Not over the Internet, that takes a lot more than a note now and then
-			mine.mRhythm = 0;
+			Note mine = toOnlineNote(gMine);
 			gMailbox.addTo(mine);
 			return makeNote(mine);
 		}
@@ -1301,9 +1318,7 @@ namespace n3ds
 			gMailbox.onNote(gMine.mId, note, getTime());
 			if (gMailbox.getNumReceived() > before)			// The sender waits for the receipt
 				gTalkingUntil = std::max(gTalkingUntil, getTime() + 10 * 1000);
-			Note other = note;
-			other.mCanRace = false;
-			if (gList.onNote(other, getTime(), true))
+			if (gList.onNote(fromOnlineNote(note), getTime(), true))
 				RMX_LOG_INFO("Friends: " << note.mName << " is online");
 		}
 

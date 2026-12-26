@@ -1261,7 +1261,7 @@ namespace n3ds
 							const Friend* other = findFriend(target);
 							if (nullptr != other && !other->mNote.mTakesPranks)
 							{
-								refuse(other->mNote.mName + (other->mNote.mCanRace ? " doesn't want any pranks." : " needs a newer build for pranks."));
+								refuse(other->mNote.mName + ((other->mNote.mCanRace || other->mNote.mHasBank) ? " doesn't want any pranks." : " needs a newer build for pranks."));
 								break;
 							}
 							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks)))
@@ -1532,7 +1532,7 @@ namespace n3ds
 							const std::vector<const Friend*> targets = getRaidTargets();
 							if (targets.empty())
 							{
-								refuse("Nobody with a vault is nearby right now.");
+								refuse(friends::isOnline() ? "Nobody with a vault is online right now." : "Nobody with a vault is nearby right now.");
 								break;
 							}
 							const int count = (int)targets.size();
@@ -1890,7 +1890,7 @@ namespace n3ds
 					{
 						const Friend* other = findFriend(mSelected);
 						refuse((nullptr == other) ? std::string("Who is it for? Tap a friend first.") :
-							   other->mNote.mTakesMessages ? (other->mNote.mName + " isn't nearby any more.") : (other->mNote.mName + " needs a newer build for that."));
+							   other->mNote.mTakesMessages ? (other->mNote.mName + (friends::isOnline() ? " isn't online any more." : " isn't nearby any more.")) : (other->mNote.mName + " needs a newer build for that."));
 					}
 					return target;
 				}
@@ -3453,7 +3453,8 @@ namespace n3ds
 							{
 								title = "RAID A FRIEND";
 								first = "Send badniks to their vault";
-								second = targets.empty() ? std::string("Nobody nearby right now") : (targets[0]->mNote.mName + ((targets.size() > 1) ? (" and " + std::to_string(targets.size() - 1) + " more nearby") : std::string(" is nearby!")));
+								const std::string where = friends::isOnline() ? "online" : "nearby";
+								second = targets.empty() ? ("Nobody " + where + " right now") : (targets[0]->mNote.mName + ((targets.size() > 1) ? (" and " + std::to_string(targets.size() - 1) + " more " + where) : (" is " + where + "!")));
 							}
 							const int x = rect.x + 128;
 							const int width = rect.x + rect.width - 8 - x;
@@ -3499,7 +3500,7 @@ namespace n3ds
 						const Recti middle(TARGET_RECT.x + 47, TARGET_RECT.y, TARGET_RECT.width - 94, TARGET_RECT.height);
 						mDraw.fill(middle, mix(rgb(0x000000), RAID_COLOR, 110));
 						mDraw.fill(Recti(middle.x + 1, middle.y + 1, middle.width - 2, middle.height - 2), rgb(0x100806));
-						mDraw.drawText(global::mOxyfontRegular, Recti(middle.x + 4, middle.y + 5, middle.width - 8, 18), fitText(global::mOxyfontRegular, (nullptr != target) ? (target->mName + "'s vault") : std::string("Nobody nearby"), middle.width - 8), 5, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontRegular, Recti(middle.x + 4, middle.y + 5, middle.width - 8, 18), fitText(global::mOxyfontRegular, (nullptr != target) ? (target->mName + "'s vault") : std::string(friends::isOnline() ? "Nobody online" : "Nobody nearby"), middle.width - 8), 5, rgb(0xffffff));
 						mDraw.drawText(global::mOxyfontTiny, Recti(middle.x + 4, middle.y + 26, middle.width - 8, 11), (nullptr != target) ? "They get an alarm and defend it" : "Waiting for someone with the Sonic Gear", 5, mix(RAID_COLOR, rgb(0xffffff), 170));
 					}
 					drawStatus(Recti(6, 181, 308, 16), "Tap a badnik to change it. Your share: 2 rings for each one stolen.");

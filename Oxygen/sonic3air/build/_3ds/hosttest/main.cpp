@@ -2927,6 +2927,16 @@ namespace
 			full.mRace.mTo = 0x8877665544332211ull;
 			fullData = makeNote(full);
 			check(fullData.size() <= 200 && readNote(fullData.data(), fullData.size(), got) && got.mCanRace && got.mTakesPranks && got.mTakesWarps && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::ACCEPT && got.mRace.mAct == 7 && got.mRace.mNumber == 0xcafe1234u && got.mRace.mTo == 0x8877665544332211ull, "an answer about a race gets through");
+			{
+				full.mTakesRaids = true;
+				full.mKnowsMorePranks = true;
+				const std::vector<uint8_t> onlineData = makeNote(toOnlineNote(full));
+				Note online;
+				const bool read = readNote(onlineData.data(), onlineData.size(), online);
+				online = fromOnlineNote(online);
+				check(read && !online.mCanRace && online.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE && online.mTakesPranks && online.mTakesWarps && online.mKnowsMorePranks && online.mTakesRaids && online.mTakesMessages && online.mHasBank,
+					  "over the Internet, there are no races, but pranks and raids");
+			}
 			check(readNote(fullData.data(), B119_NOTE_SIZE, got) && got.mTakesMessages && got.mLive && !got.mCanRace && !got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "a note from b119 works, without races and pranks");
 			check(!got.mHasBank && readNote(fullData.data(), B120_NOTE_SIZE, got) && got.mCanRace && got.mTakesPranks && got.mRace.mAct == 7 && !got.mHasBank && got.mRings == 0, "a note from b120 still has them, without the Ring Bank");
 			full.mRings = 4000000001u;
