@@ -39,6 +39,8 @@ namespace
 	const int SCREEN_HEIGHT = 224;		// The game's screen (like the Mega Drive's), shown scaled up on the 3DS
 	const int FOOTER_Y = SCREEN_HEIGHT - 13;
 	const size_t MAX_PICTURES = 60;
+	const int VISIBLE_DOWNLOADS = 4;
+	const int DOWNLOAD_ROW_HEIGHT = 31;
 
 	const char* const LISTING_NAMES[] = { "Popular", "Newest", "Top rated", "Search" };
 
@@ -91,6 +93,15 @@ namespace
 		return std::to_string(date->tm_mday) + " " + MONTHS[date->tm_mon % 12] + " " + std::to_string(date->tm_year + 1900);
 	}
 
+	float getFraction(const QueueItem& item)
+	{
+		if (item.mStage == QueueItem::Stage::DOWNLOADING)
+			return (item.mTotalBytes > 0) ? saturate((float)((double)item.mBytes / (double)item.mTotalBytes)) : 0.0f;
+		if (item.mStage == QueueItem::Stage::UNPACKING)
+			return (item.mFilesTotal > 0) ? saturate((float)item.mFilesDone / (float)item.mFilesTotal) : 0.0f;
+		return item.isDone() ? 1.0f : 0.0f;
+	}
+
 	void drawPanelFrame(Drawer& drawer, const Recti& rect, float alpha)
 	{
 		drawer.drawRect(Rectf(rect), Color(0.07f, 0.10f, 0.22f, 0.97f * alpha));
@@ -118,6 +129,10 @@ void GameBananaBrowser::open(const std::string& modsDirectory, const std::string
 	mScroll = 0;
 	mScrollAnimated = 0.0f;
 	mConfirmFlagged = false;
+	mSelectedDownload = 0;
+	mDownloadScroll = 0;
+	mQueuedTime = 10.0f;
+	mLeaving = false;
 
 	Sockets::startupSockets();
 #if defined(N3DS_GAMEBANANA_TEST_URL)
@@ -160,6 +175,7 @@ void GameBananaBrowser::update(float timeElapsed)
 	if (!mOpen)
 		return;
 	mTime += timeElapsed;
+	mQueuedTime += timeElapsed;
 	mState = getState();
 	receivePictures(timeElapsed);
 
@@ -167,9 +183,14 @@ void GameBananaBrowser::update(float timeElapsed)
 	if (mTime < 0.2f)
 		return;
 
-	if (mState.mInstall != Install::IDLE)
+	if (mLeaving)
 	{
-		updateInstall();
+		updateLeaving();
+		return;
+	}
+	if (mView == View::DOWNLOADS)
+	{
+		updateDownloads(timeElapsed);
 		return;
 	}
 
@@ -204,10 +225,9 @@ void GameBananaBrowser::update(float timeElapsed)
 			else
 				GameMenuBase::playMenuSound(0xb2);
 		}
-		else if (keys.B.justPressed() || keys.Back.justPressed() || keys.Start.justPressed())
+		else if (keys.B.justPressed() || keys.Back.justPressed())
 		{
-			GameMenuBase::playMenuSound(0xad);
-			close();
+			leave();
 		}
 		return;
 	}
@@ -283,10 +303,14 @@ void GameBananaBrowser::updateList(float timeElapsed)
 	const int count = (int)mState.mMods.size();
 	const bool ready = (mState.mListLoad == Load::READY);
 
-	if (keys.B.justPressed() || keys.Back.justPressed() || keys.Start.justPressed())
+	if (keys.B.justPressed() || keys.Back.justPressed())
 	{
-		GameMenuBase::playMenuSound(0xad);
-		close();
+		leave();
+		return;
+	}
+	if (keys.Start.justPressed())
+	{
+		openDownloads();
 		return;
 	}
 
@@ -430,6 +454,12 @@ void GameBananaBrowser::updateDetails(float timeElapsed)
 		return;
 	}
 
+	if (keys.Start.justPressed())
+	{
+		openDownloads();
+		return;
+	}
+
 	if (mState.mDetailsLoad == Load::FAILED && keys.A.justPressed())
 	{
 		GameMenuBase::playMenuSound(0x63);
@@ -493,7 +523,11 @@ void GameBananaBrowser::updateDetails(float timeElapsed)
 	if (keys.A.justPressed() && files > 0)
 	{
 		const FileInfo& file = details.mFiles[mSelectedFile];
-		if (nullptr != getFileProblem(file))
+		if (nullptr != mState.findInQueue(file.mId))
+		{
+			openDownloads();
+		}
+		else if (nullptr != getFileProblem(file))
 		{
 			GameMenuBase::playMenuSound(0xb2);		// The reason is shown right there
 		}
@@ -504,7 +538,6 @@ void GameBananaBrowser::updateDetails(float timeElapsed)
 		}
 		else
 		{
-			GameMenuBase::playMenuSound(0x63);
 			startInstall();
 		}
 	}
@@ -515,30 +548,103 @@ void GameBananaBrowser::startInstall()
 	const ModDetails& details = mState.mDetails;
 	if (mSelectedFile < 0 || mSelectedFile >= (int)details.mFiles.size())
 		return;
-	requestInstall(details.mFiles[mSelectedFile], details.mName, details.mId, details.mDateUpdated);
+	const bool success = (requestInstall(details.mFiles[mSelectedFile], details.mName, details.mId, details.mDateUpdated) != 0);
+	GameMenuBase::playMenuSound(success ? 0x63 : 0xb2);
+	if (success)
+		mQueuedTime = 0.0f;
+	mConfirmFlagged = false;
 	mState = getState();
 }
 
-void GameBananaBrowser::updateInstall()
+void GameBananaBrowser::leave()
+{
+	if (mState.getNumPending() > 0)
+	{
+		GameMenuBase::playMenuSound(0x5b);
+		mLeaving = true;
+		return;
+	}
+	GameMenuBase::playMenuSound(0xad);
+	close();
+}
+
+void GameBananaBrowser::updateLeaving()
+{
+	// The downloads need the browser, so they'd end with it
+	const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
+	if (keys.A.justPressed() || keys.Start.justPressed())
+	{
+		GameMenuBase::playMenuSound(0x63);
+		mLeaving = false;
+	}
+	else if (keys.B.justPressed() || mState.getNumPending() == 0)
+	{
+		GameMenuBase::playMenuSound(0xad);
+		mLeaving = false;
+		close();
+	}
+}
+
+void GameBananaBrowser::openDownloads()
+{
+	GameMenuBase::playMenuSound(0x63);
+	mViewBefore = mView;
+	mView = View::DOWNLOADS;
+	mConfirmFlagged = false;
+	// The one that's running, or else the last one
+	mSelectedDownload = std::max((int)mState.mQueue.size() - 1, 0);
+	for (int k = 0; k < (int)mState.mQueue.size(); ++k)
+	{
+		if (mState.mQueue[k].isRunning())
+			mSelectedDownload = k;
+	}
+}
+
+void GameBananaBrowser::updateDownloads(float timeElapsed)
 {
 	const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
-	if (mState.mInstall == Install::DOWNLOADING)
+	if (keys.B.justPressed() || keys.Back.justPressed() || keys.Start.justPressed())
 	{
-		if (keys.B.justPressed())
-		{
-			GameMenuBase::playMenuSound(0xad);
-			cancelInstall();
-		}
+		GameMenuBase::playMenuSound(0xad);
+		mView = mViewBefore;
+		return;
 	}
-	else if (mState.mInstall == Install::DONE)
+
+	const int count = (int)mState.mQueue.size();
+	mSelectedDownload = clamp(mSelectedDownload, 0, std::max(count - 1, 0));
+	if (count > 0)
 	{
-		if (keys.A.justPressed() || keys.B.justPressed())
+		const QueueItem& item = mState.mQueue[mSelectedDownload];
+		if (keys.Up.justPressedOrRepeat() && mSelectedDownload > 0)
 		{
-			GameMenuBase::playMenuSound(mState.mInstallSuccess ? 0x63 : 0xad);
-			acknowledgeInstall();
-			mState = getState();
+			--mSelectedDownload;
+			GameMenuBase::playMenuSound(0x5b);
 		}
+		else if (keys.Down.justPressedOrRepeat() && mSelectedDownload < count - 1)
+		{
+			++mSelectedDownload;
+			GameMenuBase::playMenuSound(0x5b);
+		}
+		else if (keys.A.justPressed() && item.mStage == QueueItem::Stage::FAILED)
+		{
+			GameMenuBase::playMenuSound(0x63);
+			retryInstall(item.mNumber);
+			mSelectedDownload = count - 1;
+		}
+		else if (keys.X.justPressed())
+		{
+			const bool possible = (item.mStage != QueueItem::Stage::UNPACKING);
+			GameMenuBase::playMenuSound(possible ? 0xad : 0xb2);
+			if (possible)
+				removeFromQueue(item.mNumber);
+		}
+		mState = getState();
 	}
+	if (mSelectedDownload < mDownloadScroll)
+		mDownloadScroll = mSelectedDownload;
+	else if (mSelectedDownload >= mDownloadScroll + VISIBLE_DOWNLOADS)
+		mDownloadScroll = mSelectedDownload - VISIBLE_DOWNLOADS + 1;
+	mDownloadScroll = clamp(mDownloadScroll, 0, std::max((int)mState.mQueue.size() - VISIBLE_DOWNLOADS, 0));
 }
 
 GameBananaBrowser::Picture* GameBananaBrowser::getPicture(const std::string& url, int maxWidth)
@@ -663,13 +769,15 @@ void GameBananaBrowser::render(Drawer& drawer)
 	drawer.drawRect(Rectf(0.0f, 0.0f, 400.0f, (float)SCREEN_HEIGHT), Color(0.0f, 0.0f, 0.0f, 0.7f * alpha));
 	drawPanelFrame(drawer, Recti(0, 0, 400, SCREEN_HEIGHT), alpha);
 
-	if (mView == View::DETAILS && mOnline)
+	if (mView == View::DOWNLOADS)
+		renderDownloads(drawer, alpha);
+	else if (mView == View::DETAILS && mOnline)
 		renderDetails(drawer, alpha);
 	else
 		renderList(drawer, alpha);
 
-	if (mState.mInstall != Install::IDLE)
-		renderInstall(drawer, alpha);
+	if (mLeaving)
+		renderLeaving(drawer, alpha);
 }
 
 void GameBananaBrowser::renderPicture(Drawer& drawer, const std::string& url, int x, int y, int width, int height, float alpha)
@@ -700,7 +808,10 @@ void GameBananaBrowser::renderList(Drawer& drawer, float alpha)
 	const Color yellow(1.0f, 0.85f, 0.3f, alpha);
 
 	// Header: title and the lists to choose from
-	drawer.printText(global::mSonicFontB, Recti(8, 7, 0, 10), "GAMEBANANA", 1, yellow);
+	if (mState.mQueue.empty())
+		drawer.printText(global::mSonicFontB, Recti(8, 7, 0, 10), "GAMEBANANA", 1, yellow);
+	else
+		renderDownloadsButton(drawer, 6, 5, 104, alpha);
 	int tabX = 392;
 	for (int i = 3; i >= 0; --i)
 	{
@@ -932,58 +1043,138 @@ void GameBananaBrowser::renderDetails(Drawer& drawer, float alpha)
 			drawer.printText(global::mOxyfontSmall, Recti(12, fileTop + 18 + (int)i * 11, 0, 10), WString(lines[i]), 1, statusColor);
 	}
 
-	std::string controls = (nullptr == problem) ? ((isInstalled && installed.mFileId == file.mId) ? "A: install again   " : isInstalled ? "A: update   " : "A: install   ") : "";
+	renderDownloadsButton(drawer, 6, FOOTER_Y - 2, 104, alpha);
+	const bool isInQueue = (nullptr != mState.findInQueue(file.mId));
+	std::string controls = isInQueue ? "A: downloads   " : (nullptr == problem) ? ((isInstalled && installed.mFileId == file.mId) ? "A: install again   " : isInstalled ? "A: update   " : "A: install   ") : "";
 	if (details.mFiles.size() > 1)
-		controls += "Left / right: file   ";
+		controls += isInQueue ? "< >: file   " : "Left / right: file   ";
 	if (nullptr != getNextNeeded())
 		controls += "X: needed mod   ";
 	controls += "B: back";
 	drawer.printText(global::mOxyfontSmall, Recti(392, FOOTER_Y, 0, 10), controls, 3, yellow);
 }
 
-void GameBananaBrowser::renderInstall(Drawer& drawer, float alpha)
+void GameBananaBrowser::renderDownloadsButton(Drawer& drawer, int x, int y, int width, float alpha)
+{
+	// How far the downloads are, all of them together
+	if (mState.mQueue.empty())
+		return;
+	const int pending = mState.getNumPending();
+	const QueueItem* running = mState.getRunning();
+	const float fraction = (pending == 0) ? 1.0f : (nullptr == running) ? 0.0f : getFraction(*running);
+	const bool done = (pending == 0);
+	const float flash = saturate(1.0f - mQueuedTime * 1.5f);
+	drawer.drawRect(Rectf((float)x, (float)y, (float)width, 15.0f), Color(0.16f + 0.5f * flash, 0.2f + 0.45f * flash, 0.36f + 0.2f * flash, alpha));
+	drawer.drawRect(Rectf((float)x, (float)y + 12.0f, (float)width * fraction, 3.0f), done ? Color(0.4f, 0.9f, 0.5f, alpha) : Color(1.0f, 0.8f, 0.2f, alpha));
+	std::string text = "START: ";
+	if (done)
+		text += "downloads done";
+	else if (nullptr != running && running->mStage == QueueItem::Stage::UNPACKING)
+		text += std::to_string(pending) + ", unpacking";
+	else
+		text += std::to_string(pending) + ((pending == 1) ? " download, " : " downloads, ") + std::to_string((int)(fraction * 100.0f)) + "%";
+	drawer.printText(global::mOxyfontTiny, Recti(x, y - 1, width, 14), text, 5, Color(1.0f, 1.0f, 1.0f, alpha));
+}
+
+void GameBananaBrowser::renderDownloads(Drawer& drawer, float alpha)
 {
 	const Color white(1.0f, 1.0f, 1.0f, alpha);
-	const Color gray(0.7f, 0.76f, 0.9f, alpha);
+	const Color gray(0.62f, 0.68f, 0.82f, alpha);
 	const Color yellow(1.0f, 0.85f, 0.3f, alpha);
+	const Color green(0.5f, 1.0f, 0.55f, alpha);
+	const Color red(1.0f, 0.6f, 0.5f, alpha);
+	const std::vector<QueueItem>& queue = mState.mQueue;
 
-	drawer.drawRect(Rectf(0.0f, 0.0f, 400.0f, (float)SCREEN_HEIGHT), Color(0.0f, 0.0f, 0.0f, 0.55f * alpha));
-	const Recti box(30, 42, 340, 140);
-	drawPanelFrame(drawer, box, alpha);
-	drawer.printText(global::mOxyfontRegular, Recti(box.x + 14, box.y + 12, 0, 10), fitText(global::mOxyfontRegular, mState.mInstallName, box.width - 28), 1, white);
+	drawer.printText(global::mSonicFontB, Recti(8, 7, 0, 10), "DOWNLOADS", 1, yellow);
+	const int pending = mState.getNumPending();
+	const std::string summary = queue.empty() ? std::string() : (pending == 0) ? std::string("All done") : std::to_string(queue.size() - pending) + " of " + std::to_string(queue.size()) + " done";
+	drawer.printText(global::mOxyfontSmall, Recti(392, 6, 0, 10), summary, 3, gray);
+	drawer.drawRect(Rectf(6.0f, 24.0f, 388.0f, 1.0f), Color(0.3f, 0.4f, 0.7f, alpha));
 
-	if (mState.mInstall == Install::DOWNLOADING)
+	if (queue.empty())
 	{
-		const float fraction = (mState.mTotalBytes > 0) ? (float)((double)mState.mBytes / (double)mState.mTotalBytes) : 0.0f;
-		drawer.printText(global::mOxyfontSmall, Recti(box.x + 14, box.y + 40, 0, 10), "Downloading from GameBanana" + std::string((int)(mTime * 3.0f) % 4, '.'), 1, gray);
-		drawProgressBar(drawer, Recti(box.x + 14, box.y + 60, box.width - 28, 10), fraction, alpha);
-		drawer.printText(global::mOxyfontSmall, Recti(box.x + 14, box.y + 78, 0, 10), formatSize(mState.mBytes) + " of " + formatSize(mState.mTotalBytes), 1, gray);
-		drawer.printText(global::mOxyfontSmall, Recti(box.x + box.width - 14, box.y + box.height - 20, 0, 10), "B: cancel", 3, yellow);
+		drawer.printText(global::mOxyfontRegular, Recti(0, 84, 400, 20), "Nothing to download yet.", 5, white);
+		drawer.printText(global::mOxyfontSmall, Recti(0, 108, 400, 14), "Pick a mod and press A, as many as you like. They come one after", 5, gray);
+		drawer.printText(global::mOxyfontSmall, Recti(0, 121, 400, 14), "another, and you can go on browsing.", 5, gray);
 	}
-	else if (mState.mInstall == Install::UNPACKING)
+
+	for (int row = 0; row < VISIBLE_DOWNLOADS && mDownloadScroll + row < (int)queue.size(); ++row)
 	{
-		const float fraction = (mState.mFilesTotal > 0) ? (float)mState.mFilesDone / (float)mState.mFilesTotal : 0.0f;
-		drawer.printText(global::mOxyfontSmall, Recti(box.x + 14, box.y + 40, 0, 10), "Unpacking to the SD card" + std::string((int)(mTime * 3.0f) % 4, '.'), 1, gray);
-		drawProgressBar(drawer, Recti(box.x + 14, box.y + 60, box.width - 28, 10), fraction, alpha);
-		drawer.printText(global::mOxyfontSmall, Recti(box.x + 14, box.y + 78, 0, 10), std::to_string(mState.mFilesDone) + " of " + std::to_string(mState.mFilesTotal) + " files - please wait", 1, gray);
-	}
-	else if (mState.mInstall == Install::DONE)
-	{
-		std::vector<std::wstring> lines;
-		global::mOxyfontSmall.wordWrapText(lines, box.width - 28, String(mState.mInstallMessage));
-		int y = box.y + 36;
-		for (size_t i = 0; i < lines.size() && i < 4; ++i, y += 12)
-			drawer.printText(global::mOxyfontSmall, Recti(box.x + 14, y, 0, 10), WString(lines[i]), 1, mState.mInstallSuccess ? Color(0.6f, 1.0f, 0.6f, alpha) : Color(1.0f, 0.6f, 0.5f, alpha));
-		y += 4;
-		for (const std::string& warning : mState.mInstallWarnings)
+		const int index = mDownloadScroll + row;
+		const QueueItem& item = queue[index];
+		const int y = LIST_TOP + row * DOWNLOAD_ROW_HEIGHT;
+		if (index == mSelectedDownload)
 		{
-			lines.clear();
-			global::mOxyfontSmall.wordWrapText(lines, box.width - 28, String(warning));
-			for (size_t i = 0; i < lines.size() && y < box.y + box.height - 30; ++i, y += 12)
-				drawer.printText(global::mOxyfontSmall, Recti(box.x + 14, y, 0, 10), WString(lines[i]), 1, Color(1.0f, 0.85f, 0.45f, alpha));
+			drawer.drawRect(Rectf(4.0f, (float)y, 392.0f, (float)DOWNLOAD_ROW_HEIGHT - 2), Color(0.25f, 0.34f, 0.66f, 0.85f * alpha));
+			drawer.drawRect(Rectf(4.0f, (float)y, 2.0f, (float)DOWNLOAD_ROW_HEIGHT - 2), Color(1.0f, 0.82f, 0.2f, alpha));
 		}
-		drawer.printText(global::mOxyfontSmall, Recti(box.x + box.width - 14, box.y + box.height - 20, 0, 10), "A: OK", 3, yellow);
+		std::string status;
+		Color color = gray;
+		switch (item.mStage)
+		{
+			case QueueItem::Stage::WAITING:		status = "waiting (" + formatSize(item.mFile.mSize) + ")";  break;
+			case QueueItem::Stage::DOWNLOADING:	status = formatSize(item.mBytes) + " of " + formatSize(item.mTotalBytes);  color = yellow;  break;
+			case QueueItem::Stage::UNPACKING:	status = "unpacking, " + std::to_string(item.mFilesDone) + " of " + std::to_string(item.mFilesTotal);  color = yellow;  break;
+			case QueueItem::Stage::INSTALLED:	status = "installed";  color = green;  break;
+			case QueueItem::Stage::FAILED:		status = "didn't work";  color = red;  break;
+		}
+		const int statusWidth = global::mOxyfontSmall.getWidth(status);
+		drawer.printText(global::mOxyfontRegular, Recti(12, y + 4, 0, 10), fitText(global::mOxyfontRegular, item.mName, 368 - statusWidth), 1, white);
+		drawer.printText(global::mOxyfontSmall, Recti(390, y + 5, 0, 10), status, 3, color);
+		if (item.isRunning())
+			drawProgressBar(drawer, Recti(12, y + 22, 378, 5), getFraction(item), alpha);
+		else
+			drawer.drawRect(Rectf(12.0f, (float)y + 24.0f, 378.0f, 1.0f), Color(color.r, color.g, color.b, 0.35f * alpha));
 	}
+	if ((int)queue.size() > VISIBLE_DOWNLOADS)
+	{
+		const float height = (float)(VISIBLE_DOWNLOADS * DOWNLOAD_ROW_HEIGHT);
+		drawer.drawRect(Rectf(397.0f, (float)LIST_TOP + height * (float)mDownloadScroll / (float)queue.size(), 2.0f, height * (float)VISIBLE_DOWNLOADS / (float)queue.size()), Color(1.0f, 0.82f, 0.2f, 0.6f * alpha));
+	}
+
+	// All about the selected one
+	std::string controls;
+	if (mSelectedDownload < (int)queue.size())
+	{
+		const QueueItem& item = queue[mSelectedDownload];
+		int y = LIST_TOP + VISIBLE_DOWNLOADS * DOWNLOAD_ROW_HEIGHT + 4;
+		drawer.drawRect(Rectf(6.0f, (float)y - 3, 388.0f, 1.0f), Color(0.3f, 0.4f, 0.7f, alpha));
+		std::vector<std::pair<std::string, Color>> texts;
+		if (item.mStage == QueueItem::Stage::INSTALLED)
+			texts.emplace_back("It's on the SD card, and gets turned on when you leave the browser.", green);
+		else if (item.mStage == QueueItem::Stage::FAILED)
+			texts.emplace_back(item.mMessage, red);
+		else if (item.mStage == QueueItem::Stage::UNPACKING)
+			texts.emplace_back("Unpacking to the SD card. This one can't be stopped any more.", gray);
+		else
+			texts.emplace_back(item.mFile.mName, gray);
+		for (const std::string& warning : item.mWarnings)
+			texts.emplace_back(warning, Color(1.0f, 0.85f, 0.45f, alpha));
+		for (const auto& pair : texts)
+		{
+			std::vector<std::wstring> lines;
+			global::mOxyfontSmall.wordWrapText(lines, 376, String(pair.first));
+			for (size_t i = 0; i < lines.size() && y < FOOTER_Y - 12; ++i, y += 12)
+				drawer.printText(global::mOxyfontSmall, Recti(12, y, 0, 10), WString(lines[i]), 1, pair.second);
+		}
+		if (item.mStage == QueueItem::Stage::FAILED)
+			controls += "A: try again   ";
+		if (item.mStage != QueueItem::Stage::UNPACKING)
+			controls += item.isDone() ? "X: remove from the list   " : "X: cancel   ";
+	}
+	drawer.drawRect(Rectf(6.0f, (float)FOOTER_Y - 3, 388.0f, 1.0f), Color(0.3f, 0.4f, 0.7f, alpha));
+	drawer.printText(global::mOxyfontSmall, Recti(392, FOOTER_Y, 0, 10), controls + "B: back", 3, yellow);
+}
+
+void GameBananaBrowser::renderLeaving(Drawer& drawer, float alpha)
+{
+	drawer.drawRect(Rectf(0.0f, 0.0f, 400.0f, (float)SCREEN_HEIGHT), Color(0.0f, 0.0f, 0.0f, 0.55f * alpha));
+	const Recti box(50, 66, 300, 88);
+	drawPanelFrame(drawer, box, alpha);
+	const int pending = mState.getNumPending();
+	drawer.printText(global::mOxyfontRegular, Recti(box.x, box.y + 14, box.width, 10), (pending == 1) ? std::string("There's still a download!") : "There are still " + std::to_string(pending) + " downloads!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+	drawer.printText(global::mOxyfontSmall, Recti(box.x, box.y + 36, box.width, 10), "They stop when you leave the browser.", 5, Color(0.7f, 0.76f, 0.9f, alpha));
+	drawer.printText(global::mOxyfontSmall, Recti(box.x, box.y + 64, box.width, 10), "A: stay here        B: stop them and leave", 5, Color(1.0f, 0.85f, 0.3f, alpha));
 }
 
 #endif

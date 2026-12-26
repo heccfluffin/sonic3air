@@ -12,8 +12,10 @@
 #include "sonic3air/menu/mods/ModResources.h"
 #include "sonic3air/menu/mods/ModsStartPage.h"
 #if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSFriends.h"
 	#include "sonic3air/menu/mods/N3DSArchivePicker.h"
-#include "sonic3air/menu/mods/N3DSGameBananaBrowser.h"
+	#include "sonic3air/menu/mods/N3DSGameBananaBrowser.h"
+	#include "oxygen/platform/3ds/N3DSModRemover.h"
 #endif
 
 class MenuBackground;
@@ -39,6 +41,11 @@ public:
 	virtual void update(float timeElapsed) override;
 	virtual void render() override;
 
+#if defined(PLATFORM_3DS)
+	n3ds::friends::Place getPlace() const;				// For the friends' lists
+	inline bool isUsingInternet() const  { return mInternetUsed; }		// Until the menu is left
+#endif
+
 private:
 	enum class State
 	{
@@ -57,6 +64,7 @@ private:
 	void refreshControlsDisplay();
 	int getInfoOverlayHeight() const;
 
+	std::vector<Mod*> getChosenMods() const;
 	void changeActiveMods(const std::vector<Mod*>& activeMods);
 	bool applyModChanges(bool dryRun = false);
 	void goBack();
@@ -69,11 +77,18 @@ private:
 	void startWifiServer();
 	void updateWifi(float timeElapsed);
 	void renderWifi(Drawer& drawer);
-	void activateInstalledMod(const std::string& folder);
+	void activateInstalledMods(const std::vector<std::string>& folders);
+	void startReloadAfterInstalls();
+	void openWithInternet(bool gameBanana);
 	void updateWifiModList();
 	void openGameBanana();
 	void updateGameBanana(float timeElapsed);
 	void reloadAfterInstalls();
+	Mod* getModInDetails();
+	void askToUninstall(Mod& mod);
+	void updateUninstall();
+	void finishUninstall();
+	void renderMessageBox(Drawer& drawer, const std::string& title, const std::string& text, const std::string& buttons);
 #endif
 	GameMenuEntry* getSelectedGameMenuEntry();
 
@@ -122,6 +137,19 @@ private:
 	float mWifiRetryTime = 0.0f;
 	float mWifiTime = 0.0f;
 	int mWifiInstalls = 0;
+	std::vector<std::string> mInstalledFolders;		// Get turned on all together, that takes a while each time
+	int mReloadFrameCounter = 0;
+	bool mInternetUsed = false;
+	enum class Opening { NONE, WIFI, GAMEBANANA };
+	Opening mOpening = Opening::NONE;				// As soon as the friends nearby know about it
+	float mOpeningTime = 0.0f;
+	std::string mMemoryMessage;						// If there wasn't enough for all of the mods
+	enum class Uninstall { NONE, ASKING, STARTING, REMOVING, FAILED };
+	Uninstall mUninstall = Uninstall::NONE;
+	Mod* mUninstallMod = nullptr;
+	std::string mUninstallText;
+	int mUninstallFrameCounter = 0;
+	n3ds::ModRemover mModRemover;
 	std::string mWifiAddress;			// For which the QR code was made
 	std::vector<bool> mWifiQrModules;
 	int mWifiQrSize = 0;

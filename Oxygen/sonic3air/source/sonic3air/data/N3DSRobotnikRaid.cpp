@@ -144,7 +144,7 @@ namespace n3ds
 			}
 
 			// The level's 16 x 16 block at a position (see N3DSEggRobos): the upper bits say how solid it is
-			bool isSolidAt(int x, int y)
+			bool isSolidAt(int x, int y, uint32 formsPointer = 0xfffff796)
 			{
 				EmulatorInterface& emulatorInterface = emu();
 				if (x < 0 || y < 0)
@@ -161,7 +161,7 @@ namespace n3ds
 					return false;
 
 				// Slopes: how high the ground is at this column of the block
-				const uint8 form = emulatorInterface.readMemory8(emulatorInterface.readMemory32(0xfffff796) + (block & 0x03ff) * 2);
+				const uint8 form = emulatorInterface.readMemory8(emulatorInterface.readMemory32(formsPointer) + (block & 0x03ff) * 2);
 				if (form == 0)
 					return false;
 				const int column = (block & 0x0400) ? (15 - (x & 15)) : (x & 15);
@@ -716,6 +716,7 @@ namespace n3ds
 		}
 
 		bool isSolid(int x, int y)				{ return isSolidAt(x, y); }
+		bool isSolidForAnyone(int x, int y)		{ return isSolidAt(x, y, 0xfffff7b4) || isSolidAt(x, y, 0xfffff7b8); }
 		bool isBlockSolid(int x, int y)			{ return isAnythingSolidAt(x, y); }
 		void hurtCharacter(bool fromRight)		{ hurtNow(fromRight); }
 		void spawnExplosion(int x, int y)		{ explodeAt(x, y); }

@@ -82,6 +82,7 @@ namespace n3ds
 		// root folder ("" or like "Wrapper/"), and the folder name it gets
 		bool findModRoots(const std::vector<std::string>& entries, std::vector<std::string>& outRoots, std::string& outError);		// Archives can have several mods in them
 		std::string cleanFolderName(const std::string& name);
+		std::string cleanFilePath(const std::string& path);		// A name from an archive as the SD card takes it, with '/' between folders
 		bool isSafeZipPath(const std::string& path);
 	}
 }

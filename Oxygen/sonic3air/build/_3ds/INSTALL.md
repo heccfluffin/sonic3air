@@ -174,6 +174,20 @@ When started this way, the game may not get as much memory, so the CIA is the be
 in `savedata/` are kept.
 
 
+### Updating from inside the game
+
+Once a build with the updater is installed (b139 or newer), the game gets the ones after it by itself: when a new one is out, a
+card in the main menu says so. Press **Y** there, read what's new, and press **A**: it downloads the build, checks that it arrived
+in one piece, installs it, and starts again. You can also look yourself: 3DS menu, Journal, **Look for Updates**.
+
+- The game looks at most every six hours, only while you're in the main menu, and only if the 3DS is in a Wi-Fi network. It loads
+  one small file from this project's GitHub page and sends nothing about you or your 3DS. Nothing gets installed without your OK.
+- Don't want that? Options, 3DS Updates, **Look for Updates**: Off. Looking yourself still works.
+- The download needs about 35 MB of free space on the SD card. Saves, settings and mods aren't touched. If something goes wrong on the way,
+  the version you have stays installed.
+- With the `.3dsx`, the file gets replaced, and you start the game again from the Homebrew Launcher.
+- Universal-Updater doesn't notice updates made this way, so it may still offer you one you already have. That's harmless.
+
 ## Controls
 
 | 3DS | In the game |

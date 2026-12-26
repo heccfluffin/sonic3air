@@ -11,6 +11,8 @@
 #if defined(PLATFORM_3DS)
 
 #include <cstddef>
+#include <cstdint>
+#include <string>
 
 
 namespace n3ds
@@ -22,7 +24,34 @@ namespace n3ds
 		// Each frame, on the main thread. True if memory is short: whatever can be loaded again should go now
 		bool update();
 
-		size_t getFree();				// Roughly, in bytes: what the heap can still give
+		size_t getFree();				// Roughly, in bytes: what the heap and the pool (see N3DSMemoryPool) can still give
+		size_t getTotal();
+
+		// ----- Mods -----
+
+		// What has to be left after loading all mods: levels, their graphics and sounds need some, too
+		static const size_t KEPT_FOR_GAME = 22 * 1024 * 1024;
+
+		// Put this around everything that gets loaded for one mod, it notes how much memory that takes. If it's nearly used up already, it
+		// throws "std::bad_alloc" instead of trying (but only while "setCareful" is on, that's when somebody catches it)
+		class ModMeter
+		{
+		public:
+			explicit ModMeter(uint64_t modHash);		// The mod's "mLocalDirectoryHash"
+			~ModMeter();
+		private:
+			const uint64_t mModHash;
+			const size_t mBefore;
+		};
+		void setCareful(bool careful);
+		void resetModUsage();						// Before all of them get loaded again
+		size_t getModUsage(uint64_t modHash);		// The last time it was loaded, 0 if it wasn't yet
+
+		// If the last start of the game ended while it was loading the mods, this one goes without them, so the player gets to the Mods menu.
+		// "beginStart" returns false then
+		bool beginStart(const std::string& directory, bool hasMods);
+		void endStart();
+		bool wasStartWithoutMods();
 	}
 }
 

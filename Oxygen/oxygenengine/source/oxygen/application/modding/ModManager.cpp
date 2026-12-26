@@ -14,6 +14,9 @@
 #include "oxygen/helper/JsonHelper.h"
 #include "oxygen/helper/Logging.h"
 #include "oxygen/helper/Utils.h"
+#if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSMemory.h"
+#endif
 
 
 ModManager::~ModManager()
@@ -59,6 +62,16 @@ void ModManager::startup()
 			}
 		}
 	}
+
+#if defined(PLATFORM_3DS)
+	if (!n3ds::memory::beginStart(WString(Configuration::instance().mAppDataPath).toStdString(), !mActiveMods.empty()))
+	{
+		// Not saved as such, so that's only this time
+		for (Mod* mod : mActiveMods)
+			mod->mState = Mod::State::INACTIVE;
+		mActiveMods.clear();
+	}
+#endif
 
 	// Load the mod-specific settings
 	copyModSettingsFromConfig();
@@ -345,6 +358,7 @@ bool ModManager::scanMods()
 	// Check for mods still marked dirty, those got deleted
 	{
 		bool anyActiveModsRemoved = false;
+		bool anyRemoved = false;
 		for (auto it = mAllMods.begin(); it != mAllMods.end(); )
 		{
 			Mod* mod = *it;
@@ -363,6 +377,7 @@ bool ModManager::scanMods()
 				it = mAllMods.erase(it);
 				delete mod;
 				anyChange = true;
+				anyRemoved = true;
 			}
 			else
 			{
@@ -370,6 +385,13 @@ bool ModManager::scanMods()
 			}
 		}
 
+		if (anyRemoved)
+		{
+			// Others can have the same ID, so go through all that are left
+			mModsByIDHash.clear();
+			for (Mod* mod : mAllMods)
+				mModsByIDHash[rmx::getMurmur2_64(mod->mUniqueID)] = mod;
+		}
 		if (anyActiveModsRemoved)
 		{
 			onActiveModsChanged();

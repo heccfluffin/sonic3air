@@ -10,6 +10,9 @@
 #include "oxygen/resources/RawDataCollection.h"
 #include "oxygen/application/modding/ModManager.h"
 #include "oxygen/helper/JsonHelper.h"
+#if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSMemory.h"
+#endif
 
 
 const std::vector<const RawDataCollection::RawData*>& RawDataCollection::getRawData(uint64 key) const
@@ -61,6 +64,9 @@ void RawDataCollection::loadRawData()
 	loadRawDataInDirectory(L"data/rawdata", false);
 	for (const Mod* mod : ModManager::instance().getActiveMods())
 	{
+	#if defined(PLATFORM_3DS)
+		n3ds::memory::ModMeter memoryMeter(mod->mLocalDirectoryHash);
+	#endif
 		loadRawDataInDirectory(mod->mFullPath + L"rawdata", true);
 	}
 }

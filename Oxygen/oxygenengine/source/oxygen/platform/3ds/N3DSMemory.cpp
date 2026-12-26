@@ -11,11 +11,16 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSMemory.h"
+#include "oxygen/platform/3ds/N3DSMemoryPool.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <malloc.h>
+#include <map>
 #include <new>
+#include <unistd.h>
 #include <3ds.h>
 
 extern "C" u32 __ctru_heap_size;		// From libctru
@@ -37,6 +42,17 @@ namespace n3ds
 			std::atomic<bool> gUsed(false);
 			int gFrames = 0;
 			int gPause = 0;
+
+			const size_t LEAST_FOR_MOD = 8 * 1024 * 1024;
+			bool gCareful = false;
+			struct ModUsage
+			{
+				size_t mBytes = 0;
+				bool mIsOld = false;		// From the last time
+			};
+			std::map<uint64_t, ModUsage> gModUsage;
+			std::string gStartNote;
+			bool gStartedWithoutMods = false;
 
 			// Called by "new" if there's no memory left, on any thread. It tries again afterwards
 			void onOutOfMemory()
@@ -73,7 +89,87 @@ namespace n3ds
 		size_t getFree()
 		{
 			const struct mallinfo info = mallinfo();
-			return ((size_t)__ctru_heap_size > (size_t)info.uordblks) ? ((size_t)__ctru_heap_size - (size_t)info.uordblks) : 0;
+			const size_t heap = ((size_t)__ctru_heap_size > (size_t)info.uordblks) ? ((size_t)__ctru_heap_size - (size_t)info.uordblks) : 0;
+			return heap + (memorypool::getSize() - memorypool::getUsed());
+		}
+
+		size_t getTotal()
+		{
+			return (size_t)__ctru_heap_size + memorypool::getSize();
+		}
+
+		ModMeter::ModMeter(uint64_t modHash) :
+			mModHash(modHash),
+			mBefore(getFree())
+		{
+			if (gCareful && mBefore < LEAST_FOR_MOD)
+			{
+				RMX_LOG_INFO("Memory: only " << (mBefore / 1024) << " KB left, not enough for another mod");
+				throw std::bad_alloc();
+			}
+		}
+
+		ModMeter::~ModMeter()
+		{
+			const size_t after = getFree();
+			ModUsage& usage = gModUsage[mModHash];
+			if (usage.mIsOld)
+				usage = ModUsage();
+			usage.mBytes += (mBefore > after) ? (mBefore - after) : 0;
+		}
+
+		void setCareful(bool careful)
+		{
+			gCareful = careful;
+			if (!careful)
+				gUsed = false;		// Somebody dealt with it already
+		}
+
+		void resetModUsage()
+		{
+			for (auto& pair : gModUsage)
+				pair.second.mIsOld = true;
+		}
+
+		size_t getModUsage(uint64_t modHash)
+		{
+			const auto it = gModUsage.find(modHash);
+			return (it == gModUsage.end()) ? 0 : it->second.mBytes;
+		}
+
+		bool beginStart(const std::string& directory, bool hasMods)
+		{
+			gStartNote = directory + "3ds_start.txt";
+			if (access(gStartNote.c_str(), F_OK) == 0)
+			{
+				unlink(gStartNote.c_str());
+				if (hasMods)
+				{
+					RMX_LOG_INFO("Mods: the last start of the game didn't get through loading them, so this time it's without them");
+					gStartedWithoutMods = true;
+					return false;
+				}
+			}
+			if (hasMods)
+			{
+				if (FILE* file = fopen(gStartNote.c_str(), "w"))
+				{
+					fputs("The game is loading its mods. If this file is still there at the next start, it goes without them once.\n", file);
+					fclose(file);
+				}
+			}
+			return true;
+		}
+
+		void endStart()
+		{
+			if (!gStartNote.empty() && access(gStartNote.c_str(), F_OK) == 0)
+				unlink(gStartNote.c_str());
+		}
+
+		bool wasStartWithoutMods()
+		{
+			return gStartedWithoutMods;
 		}
 
 		bool update()
@@ -85,7 +181,7 @@ namespace n3ds
 			const size_t available = getFree();
 			if (used || (available < LOW && gPause <= 0))
 			{
-				RMX_LOG_INFO("Memory: running out, " << (available / 1024) << " KB left" << (used ? " (the reserve was needed)" : ""));
+				RMX_LOG_INFO("Memory: running out, " << (available / 1024) << " KB left, " << ((memorypool::getSize() - memorypool::getUsed()) / 1024) << " of them in the pool" << (used ? " (the reserve was needed)" : ""));
 				gPause = 20;			// Checks, so about 10 seconds
 				return true;
 			}

@@ -47,6 +47,10 @@
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
 	#include "oxygen/platform/3ds/N3DSFriends.h"
 	#include "oxygen/platform/3ds/N3DSOnline.h"
+	#include "oxygen/platform/3ds/N3DSUpdater.h"
+	#include "oxygen/platform/3ds/N3DSInternet.h"
+	#include "sonic3air/menu/N3DSUpdateScreen.h"
+	#include "sonic3air/menu/mods/ModsMenu.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
 	#include "oxygen/platform/3ds/N3DSProfile.h"
 	#include "oxygen/platform/3ds/N3DSMemory.h"
@@ -836,6 +840,22 @@ void GameApp::updateFriends()
 	{
 		note.mActivity = Activity::FRIENDS_PAGE;
 	}
+	else if (mMenuBackground->isModsMenuOpen())
+	{
+		note.mPlace = mMenuBackground->getModsMenu().getPlace();
+	}
+	else if (n3ds::updater::needsInternet() && n3ds::updatescreen::isOpen())
+	{
+		note.mPlace = n3ds::friends::Place::UPDATE;
+	}
+	else if (mMenuBackground->isInQuiz())
+	{
+		note.mPlace = n3ds::friends::Place::QUIZ;
+	}
+	else if (n3ds::gear::isDefending())
+	{
+		note.mPlace = n3ds::friends::Place::VAULT_DEFENSE;
+	}
 
 	note.mCharacters = lastCharacters;
 	if (lastCharacters <= 1)		// Those of a mod are based on Sonic
@@ -846,14 +866,17 @@ void GameApp::updateFriends()
 	const EngineServerClient::ConnectionState connection = EngineServerClient::instance().getConnectionState();
 	const UpdateCheck::State updateCheck = GameClient::instance().getUpdateCheck().getState();
 	NetplayManager& netplayManager = NetplayManager::instance();
-	const bool blocked = mMenuBackground->isModsMenuOpen() || ConfigurationImpl::instance().mGameServerImpl.mGhostSync.mEnabled ||
+	const bool hasModsMenu = mMenuBackground->isModsMenuOpen();
+	const bool blocked = (hasModsMenu && mMenuBackground->getModsMenu().isUsingInternet()) || n3ds::updater::needsInternet() || ConfigurationImpl::instance().mGameServerImpl.mGhostSync.mEnabled ||
 						 connection == EngineServerClient::ConnectionState::CONNECTING || connection == EngineServerClient::ConnectionState::WAIT_FOR_FEATURES ||
 						 (connection == EngineServerClient::ConnectionState::READY && (updateCheck == UpdateCheck::State::SEND_QUERY || updateCheck == UpdateCheck::State::WAITING_FOR_RESPONSE)) ||
 						 nullptr != netplayManager.getNetplayHost() || nullptr != netplayManager.getNetplayClient();
 	const bool wantsOnline = n3ds::friends::isOnline();
-	const bool hasModsMenu = mMenuBackground->isModsMenuOpen();		// Has its own downloads
-	n3ds::friends::update(note, wantsOnline ? hasModsMenu : blocked);
-	n3ds::online::update(wantsOnline && !hasModsMenu && !n3ds::friends::isWirelessWanted());
+	if (wantsOnline && !hasModsMenu && !n3ds::updater::needsInternet() && n3ds::internet::needsNewSockets())		// Those two look after it themselves
+		EngineServerClient::instance().renewNetwork();
+	n3ds::friends::update(note, !wantsOnline && blocked);
+	n3ds::online::update(wantsOnline && !n3ds::friends::isWirelessWanted());
+	n3ds::updater::update(mCurrentState == State::MAIN_MENU && !hasModsMenu && n3ds::features::isOn(n3ds::features::Feature::UPDATE_CHECK));
 
 	// Only one of the two works at a time, so the Internet goes when local wireless is wanted (what needs it opens it again)
 	if (!blocked && Sockets::isInitialized() && n3ds::friends::isWirelessWanted() && !n3ds::online::isUsingNetwork())
@@ -873,10 +896,33 @@ void GameApp::updateBottomScreen(float timeElapsed)
 			RMX_LOG_INFO("Memory: decoded sounds take " << (audioPlayer.getMemoryUsage() / 1024) << " KB, letting go of them");
 			audioPlayer.setMemoryLimit(0);
 			shortFrames = 600;
+
+			// Mods are what makes the difference, so the player should know which one
+			static bool isTold = false;
+			const Mod* largest = nullptr;
+			for (const Mod* mod : ModManager::instance().getActiveMods())
+			{
+				if (nullptr == largest || n3ds::memory::getModUsage(mod->mLocalDirectoryHash) > n3ds::memory::getModUsage(largest->mLocalDirectoryHash))
+					largest = mod;
+			}
+			if (!isTold && nullptr != largest && n3ds::memory::getModUsage(largest->mLocalDirectoryHash) >= 1024 * 1024)
+			{
+				isTold = true;
+				n3ds::gear::showNotice("Memory's nearly full!", "Best turn off " + largest->mDisplayName);
+			}
 		}
 		else if (shortFrames > 0 && --shortFrames == 0)
 		{
 			audioPlayer.setMemoryLimit(6 * 1024 * 1024);
+		}
+	}
+	{
+		static bool isTold = false;
+		if (!isTold && mCurrentState == State::MAIN_MENU)
+		{
+			isTold = true;
+			if (n3ds::memory::wasStartWithoutMods())
+				n3ds::gear::showNotice("Your mods are off", "The last start didn't get past them");
 		}
 	}
 	n3ds::filewriter::update();		// Files written in the background (save states, 3DS menu choices): report finished ones

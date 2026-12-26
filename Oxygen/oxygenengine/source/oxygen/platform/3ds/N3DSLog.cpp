@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSLog.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
+#include "oxygen/platform/3ds/N3DSMemoryPool.h"
 
 #include <3ds.h>
 #include <malloc.h>
@@ -73,9 +74,9 @@ namespace n3ds
 					{
 						const struct mallinfo info = mallinfo();
 						const u32 linearUsed = __ctru_linear_heap_size - linearSpaceFree();
-						char memoryString[64];
-						const int length = snprintf(memoryString, sizeof(memoryString), "[heap %.1f, arena %.1f, linear %.1f MB] ",
-													(double)info.uordblks / 1048576.0, (double)info.arena / 1048576.0, (double)linearUsed / 1048576.0);
+						char memoryString[80];
+						const int length = snprintf(memoryString, sizeof(memoryString), "[heap %.1f, arena %.1f, pool %.1f, linear %.1f MB] ",
+													(double)info.uordblks / 1048576.0, (double)info.arena / 1048576.0, (double)memorypool::getUsed() / 1048576.0, (double)linearUsed / 1048576.0);
 						if (length > 0 && length < (int)sizeof(memoryString))
 							line.append(memoryString, (size_t)length);
 					}

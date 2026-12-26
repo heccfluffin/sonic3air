@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSDialog.h"
 
+#include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSSplash.h"
 #include <3ds.h>
 #include <SDL.h>
@@ -110,6 +111,8 @@ namespace n3ds
 		consoleClear();
 		if (ownGraphics)
 			gfxExit();
+		else
+			n3ds::bottomscreen::redraw();
 		return result;
 	}
 }

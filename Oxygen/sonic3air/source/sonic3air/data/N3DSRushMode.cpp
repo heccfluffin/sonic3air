@@ -306,6 +306,43 @@ namespace n3ds
 				}
 			}
 
+			// Whether the level's front hides what's there. Hidden ways lead through what looks like a wall
+			bool isCovered(int x, int y)
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				const uint32 row = emulatorInterface.readMemory16(0xffff8008 + ((y >> 7) & 0x1f) * 4);
+				const uint8 chunk = emulatorInterface.readMemory8(0xffff0000 + row + (x >> 7));
+				const uint32 chunkData = 0xffff0000 + emulatorInterface.readMemory16(0x00f02a + chunk * 2);
+				const uint16 block = emulatorInterface.readMemory16(chunkData + ((y >> 4) & 7) * 16 + ((x >> 4) & 7) * 2);
+				if (block & 0x0400)
+					x ^= 15;
+				if (block & 0x0800)
+					y ^= 15;
+				const uint16 tile = emulatorInterface.readMemory16(0xffff9000 + (block & 0x03ff) * 8 + ((y >> 3) & 1) * 4 + ((x >> 3) & 1) * 2);
+				if ((tile & 0x8000) == 0)
+					return false;
+				const PatternManager::CacheItem& pattern = RenderParts::instance().getPatternManager().getPatternCache()[tile & 0x07ff];
+				return (pattern.mFlipVariation[(tile >> 11) & 3].mPixels[(x & 7) + (y & 7) * 8] & 0x0f) != 0;
+			}
+
+			// Room for a whole ring
+			bool isFree(int x, int y, int radius)
+			{
+				if (!isReached(x >> 4, y >> 4) || y < radius)
+					return false;
+				static const int8 AROUND[8][2] = { { 10, 0 }, { 7, 7 }, { 0, 10 }, { -7, 7 }, { -10, 0 }, { -7, -7 }, { 0, -10 }, { 7, -7 } };
+				int covered = 0;
+				for (int k = 0; k < 8; ++k)
+				{
+					const int dx = AROUND[k][0] * radius / 10;
+					const int dy = AROUND[k][1] * radius / 10;
+					if (robotnikraid::isSolidForAnyone(x + dx, y + dy))
+						return false;
+					covered += isCovered(x + dx / 2, y + dy / 2) ? 1 : 0;
+				}
+				return (covered < 4);
+			}
+
 			// The ground in a cell, from a reached block above it; the one closest to "height", or the first one from the top
 			int findGround(int x, int cellY, int height)
 			{
@@ -332,40 +369,67 @@ namespace n3ds
 			{
 				const int cell = cellX + cellY * CELLS_X;
 				gCells[cell] |= CELL_ACTIVE;
-				const Pattern pattern = getPattern(gRush.getPlan().mSeed + (uint32)gRush.getRound() * 0x1000193u, cellX, cellY);
-				Spot spots[MAX_SPOTS];
-				const int count = getSpots(pattern, spots);
-				if (count == 0)
-					return;
 				const int middle = cellX * CELL_SIZE + CELL_SIZE / 2;
 				int ground[NUM_COLUMNS];
 				ground[2] = findGround(middle, cellY, -1);
 				if (ground[2] < 0)
+					ground[0] = findGround(middle + getColumnX(0), cellY, -1);		// A gap, maybe
+				const int height = (ground[2] >= 0) ? ground[2] : ground[0];
+				if (height < 0)
 					return;
 				for (int k = 0; k < NUM_COLUMNS; ++k)
 				{
 					if (k != 2)
-						ground[k] = findGround(middle + getColumnX(k), cellY, ground[2]);
+						ground[k] = findGround(middle + getColumnX(k), cellY, height);
 				}
+
+				// It's decided once, so what has been taken stays gone
+				Pattern pattern = (Pattern)(gCells[cell] >> 4);
+				Spot spots[MAX_SPOTS];
+				const auto getPlaceOf = [&](const Spot& spot, Vec2i& outPlace)
+				{
+					int base = (spot.mColumn < 0) ? ground[2] : ground[spot.mColumn];
+					if (pattern == Pattern::JUMP)
+						base = (ground[0] < 0 || ground[4] < 0) ? -1 : (ground[0] + (ground[4] - ground[0]) * (spot.mX + 54) / 108);
+					outPlace = Vec2i(middle + spot.mX, base - spot.mUp);
+					return base >= 0 && isFree(outPlace.x, outPlace.y, (pattern == Pattern::BIG_RING && spot.mColumn < 0) ? 15 : 9);
+				};
+				if ((gCells[cell] >> 4) == 0)
+				{
+					const Pattern wish = getPattern(gRush.getPlan().mSeed + (uint32)gRush.getRound() * 0x1000193u, cellX, cellY);
+					pattern = (wish == Pattern::NOTHING) ? wish : getSuitable(wish, ground);
+					if (getWithoutShape(pattern) != pattern)
+					{
+						// Only whole ones, half a circle doesn't look like anything
+						const int count = getSpots(pattern, spots);
+						Vec2i place;
+						for (int k = 0; k < count; ++k)
+						{
+							if (!getPlaceOf(spots[k], place))
+							{
+								pattern = getWithoutShape(pattern);
+								break;
+							}
+						}
+					}
+					gCells[cell] |= (uint8)((int)pattern << 4);
+				}
+
+				const int count = getSpots(pattern, spots);
 				for (int k = 0; k < count; ++k)
 				{
-					const Spot& spot = spots[k];
-					const int base = (spot.mColumn < 0) ? ground[2] : ground[spot.mColumn];
-					if ((gTaken[cell] & (1 << k)) != 0 || base < 0)
-						continue;
-					const int x = middle + spot.mX;
-					const int y = base - spot.mUp;
-					if (!isReached(x >> 4, y >> 4) || robotnikraid::isSolid(x, y + 6))
+					Vec2i place;
+					if ((gTaken[cell] & (1 << k)) != 0 || !getPlaceOf(spots[k], place))
 						continue;
 					bool taken = false;
 					for (const Vec2i& other : gNearRings)
-						taken = taken || (std::abs(other.x - x) < 14 && std::abs(other.y - y) < 14);
+						taken = taken || (std::abs(other.x - place.x) < 14 && std::abs(other.y - place.y) < 14);
 					if (taken)
 						continue;
 					gPlaced.emplace_back();
 					Placed& placed = gPlaced.back();
-					placed.mX = (int16)x;
-					placed.mY = (int16)y;
+					placed.mX = (int16)place.x;
+					placed.mY = (int16)place.y;
 					placed.mKind = (pattern == Pattern::FRENZY) ? Kind::FRENZY : (pattern == Pattern::BIG_RING && k == 0) ? Kind::BIG : Kind::RING;
 					placed.mIndex = (uint8)k;
 					placed.mCell = (uint16)cell;

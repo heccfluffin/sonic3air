@@ -100,6 +100,7 @@ namespace n3ds
 		bool isUsingNetwork();					// The sockets have to stay open that long
 		State getState();
 		std::string getStatus();				// For the player to read
+		void interrupt();						// Waits until it lets go of the network, for whoever wants to close the sockets
 		void retry();							// Right away, instead of waiting for the next time
 		void requestStop();						// When the game exits
 		void stop();

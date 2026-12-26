@@ -43,6 +43,7 @@ namespace n3ds
 			static const int LAUGH_FRAMES = 84;
 		};
 		bool isSolid(int x, int y);									// The level at a position, exact to the pixel
+		bool isSolidForAnyone(int x, int y);						// The same for both of the level's layers (a loop's sides), not just the character's
 		bool isBlockSolid(int x, int y);							// Anything solid in the block of 16 x 16 there
 		void hurtCharacter(bool fromRight);							// Between frames
 		void spawnExplosion(int x, int y);							// The game's own

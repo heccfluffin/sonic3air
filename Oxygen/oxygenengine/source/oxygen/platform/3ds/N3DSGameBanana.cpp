@@ -62,6 +62,7 @@ namespace n3ds
 			{
 				LightLock mLock;
 				LightEvent mWake;
+				LightEvent mWakeQueue;
 				State mState;
 
 				bool mHasListRequest = false;
@@ -69,10 +70,7 @@ namespace n3ds
 				uint32_t mDetailsRequest = 0;
 				std::deque<ThumbnailRequest> mThumbnailRequests;
 				std::deque<Thumbnail> mThumbnails;
-				bool mHasInstallRequest = false;
-				FileInfo mInstallFile;
-				uint32_t mInstallModId = 0;
-				int64_t mInstallModUpdated = 0;
+				uint32_t mLastNumber = 0;
 				std::deque<std::string> mInstalled;
 				std::map<uint32_t, InstalledMod> mInstalledMods;		// By GameBanana mod ID
 			};
@@ -82,6 +80,10 @@ namespace n3ds
 
 			volatile bool gStopRequested = false;
 			volatile bool gThreadRunning = false;
+			volatile bool gQueueThreadRunning = false;
+			volatile bool gPaused = false;
+			volatile bool gBusy = false;
+			volatile bool gQueueBusy = false;
 
 			struct Locked
 			{
@@ -95,6 +97,7 @@ namespace n3ds
 				{
 					LightLock_Init(&gShared.mLock);
 					LightEvent_Init(&gShared.mWake, RESET_ONESHOT);
+					LightEvent_Init(&gShared.mWakeQueue, RESET_ONESHOT);
 					gSharedReady = true;
 				}
 			}
@@ -229,11 +232,26 @@ namespace n3ds
 				gShared.mThumbnails.push_back(std::move(thumbnail));
 			}
 
+			QueueItem* findItem(uint32_t number)		// With the lock
+			{
+				for (QueueItem& item : gShared.mState.mQueue)
+				{
+					if (item.mNumber == number)
+						return &item;
+				}
+				return nullptr;
+			}
+
 			void setInstallProgress(int done, int total)
 			{
 				Locked lock;
-				gShared.mState.mFilesDone = done;
-				gShared.mState.mFilesTotal = total;
+				for (QueueItem& item : gShared.mState.mQueue)
+				{
+					if (item.mStage != QueueItem::Stage::UNPACKING)
+						continue;
+					item.mFilesDone = done;
+					item.mFilesTotal = total;
+				}
 			}
 
 			const char* const INSTALLED_NOTE = "3ds_gamebanana.txt";
@@ -265,54 +283,65 @@ namespace n3ds
 				gShared.mInstalledMods.swap(found);
 			}
 
-			void finishInstall(bool success, const std::string& message, const std::vector<std::string>& warnings, const std::vector<std::string>& folders)
+			void finishInstall(uint32_t number, bool success, const std::string& message, const std::vector<std::string>& warnings, const std::vector<std::string>& folders)
 			{
 				RMX_LOG_INFO("GameBanana: " << message);
 				Locked lock;
-				State& state = gShared.mState;
-				state.mInstall = Install::DONE;
-				state.mInstallSuccess = success;
-				state.mInstallMessage = message;
-				state.mInstallWarnings = warnings;
+				if (QueueItem* item = findItem(number))		// Not if the player took it out
+				{
+					item->mStage = success ? QueueItem::Stage::INSTALLED : QueueItem::Stage::FAILED;
+					item->mMessage = message;
+					item->mWarnings = warnings;
+				}
 				if (success)
 					gShared.mInstalled.insert(gShared.mInstalled.end(), folders.begin(), folders.end());
 			}
 
-			void doInstall(const FileInfo& file, const std::string& modName, uint32_t modId, int64_t modUpdated)
+			void doInstall(const QueueItem& item)
 			{
+				const FileInfo& file = item.mFile;
 				if (const char* problem = getFileProblem(file))
 				{
-					finishInstall(false, problem, {}, {});
+					finishInstall(item.mNumber, false, problem, {}, {});
 					return;
 				}
 
-				RMX_LOG_INFO("GameBanana: downloading " << file.mName << " (" << file.mSize << " bytes) for \"" << modName << "\"");
+				RMX_LOG_INFO("GameBanana: downloading " << file.mName << " (" << file.mSize << " bytes) for \"" << item.mName << "\"");
 				const std::string zipPath = gWorkDirectory + "gamebanana_download.bin";		// .zip, .rar or .7z: told by its first bytes
 				mkdir(gWorkDirectory.substr(0, gWorkDirectory.size() - 1).c_str(), 0777);
-				gDownloadProgress.mBytes = 0;
-				gDownloadProgress.mTotalBytes = file.mSize;
-				gDownloadProgress.mCancel = false;
 				const http::Result result = http::download(file.mUrl, zipPath, &gDownloadProgress);
+				if (!result.mSuccess && gPaused && !gStopRequested)
+				{
+					Locked lock;
+					if (QueueItem* current = findItem(item.mNumber))
+						current->mStage = QueueItem::Stage::WAITING;
+					return;
+				}
 				if (!result.mSuccess)
 				{
-					finishInstall(false, (result.mError == "Cancelled.") ? "Download cancelled." : "The download failed: " + result.mError, {}, {});
+					finishInstall(item.mNumber, false, (result.mError == "Cancelled.") ? "Download cancelled." : "The download failed: " + result.mError, {}, {});
 					return;
 				}
 
 				{
 					Locked lock;
-					gShared.mState.mInstall = Install::UNPACKING;
-					gShared.mState.mFilesDone = gShared.mState.mFilesTotal = 0;
+					QueueItem* current = findItem(item.mNumber);
+					if (nullptr == current || gStopRequested)
+					{
+						unlink(zipPath.c_str());		// Taken out in the last moment
+						return;
+					}
+					current->mStage = QueueItem::Stage::UNPACKING;
 				}
 				const modserver::InstallResult installed = modserver::installZip(zipPath, file.mName, gModsDirectory, gWorkDirectory + "gamebanana_install/", &setInstallProgress);
 				unlink(zipPath.c_str());
-				if (installed.mSuccess && modId != 0)
+				if (installed.mSuccess && item.mModId != 0)
 				{
 					// Noted in its folder, for "installed" and "update available" in the browser
 					InstalledMod note;
-					note.mModId = modId;
+					note.mModId = item.mModId;
 					note.mFileId = file.mId;
-					note.mModUpdated = modUpdated;
+					note.mModUpdated = item.mModUpdated;
 					for (const std::string& folder : installed.mFolders)
 					{
 						note.mFolder = folder;
@@ -320,10 +349,63 @@ namespace n3ds
 						Locked lock;
 						for (auto it = gShared.mInstalledMods.begin(); it != gShared.mInstalledMods.end(); )
 							it = (it->second.mFolder == note.mFolder) ? gShared.mInstalledMods.erase(it) : std::next(it);		// Replaced
-						gShared.mInstalledMods[modId] = note;
+						gShared.mInstalledMods[item.mModId] = note;
 					}
 				}
-				finishInstall(installed.mSuccess, installed.mMessage, installed.mWarnings, installed.mTurnOnAll ? installed.mFolders : std::vector<std::string>(1, installed.mFolder));
+				finishInstall(item.mNumber, installed.mSuccess, installed.mMessage, installed.mWarnings, installed.mTurnOnAll ? installed.mFolders : std::vector<std::string>(1, installed.mFolder));
+			}
+
+			// The downloads have a thread of their own, so the player can go on browsing
+			void queueThreadFunc(void*)
+			{
+				while (!gStopRequested)
+				{
+					QueueItem next;
+					gQueueBusy = true;
+					if (!gPaused)
+					{
+						Locked lock;
+						for (QueueItem& item : gShared.mState.mQueue)
+						{
+							if (item.mStage != QueueItem::Stage::WAITING)
+								continue;
+							item.mStage = QueueItem::Stage::DOWNLOADING;
+							gDownloadProgress.mBytes = 0;
+							gDownloadProgress.mTotalBytes = item.mFile.mSize;
+							gDownloadProgress.mCancel = (bool)gStopRequested;
+							next = item;
+							break;
+						}
+					}
+					if (next.mNumber != 0)
+					{
+						doInstall(next);
+					}
+					else
+					{
+						http::closeConnections();
+						gQueueBusy = false;
+						LightEvent_WaitTimeout(&gShared.mWakeQueue, 250 * 1000 * 1000LL);
+					}
+				}
+				http::closeConnections();
+				gQueueBusy = false;
+				gQueueThreadRunning = false;
+			}
+
+			bool startThread(ThreadFunc function)
+			{
+				s32 mainPriority = 0x30;
+				svcGetThreadPriority(&mainPriority, CUR_THREAD_HANDLE);
+				const s32 priority = std::min<s32>(mainPriority + 1, 0x3f);
+				// The New 3DS's extra core if possible (TLS handshakes and JPEG decoding need some computing), else the system core
+				for (const int core : { 2, 1, -2 })
+				{
+					if (nullptr != threadCreate(function, nullptr, 0x10000, priority, core, true))
+						return true;
+				}
+				RMX_LOG_INFO("GameBanana: couldn't start a thread");
+				return false;
 			}
 
 			void threadFunc(void*)
@@ -331,29 +413,21 @@ namespace n3ds
 				scanInstalledMods();
 				while (!gStopRequested)
 				{
-					// Most important first: installing, then details, then the list, then pictures
-					bool hasInstall = false;
-					FileInfo installFile;
-					std::string installName;
-					uint32_t installModId = 0;
-					int64_t installModUpdated = 0;
+					// Most important first: details, then the list, then pictures
 					uint32_t detailsId = 0;
 					bool hasList = false;
 					ListRequest listRequest;
 					bool hasThumbnail = false;
 					ThumbnailRequest thumbnailRequest;
+					gBusy = true;
+					if (gPaused)
+					{
+						http::closeConnections();
+					}
+					else
 					{
 						Locked lock;
-						if (gShared.mHasInstallRequest)
-						{
-							hasInstall = true;
-							installFile = gShared.mInstallFile;
-							installName = gShared.mState.mInstallName;
-							installModId = gShared.mInstallModId;
-							installModUpdated = gShared.mInstallModUpdated;
-							gShared.mHasInstallRequest = false;
-						}
-						else if (gShared.mDetailsRequest != 0)
+						if (gShared.mDetailsRequest != 0)
 						{
 							detailsId = gShared.mDetailsRequest;
 							gShared.mDetailsRequest = 0;
@@ -372,18 +446,20 @@ namespace n3ds
 						}
 					}
 
-					if (hasInstall)
-						doInstall(installFile, installName, installModId, installModUpdated);
-					else if (detailsId != 0)
+					if (detailsId != 0)
 						doDetails(detailsId);
 					else if (hasList)
 						doList(listRequest);
 					else if (hasThumbnail)
 						doThumbnail(thumbnailRequest);
 					else
+					{
+						gBusy = false;
 						LightEvent_WaitTimeout(&gShared.mWake, 250 * 1000 * 1000LL);
+					}
 				}
 				http::closeConnections();
+				gBusy = false;
 				gThreadRunning = false;
 			}
 
@@ -434,7 +510,7 @@ namespace n3ds
 		void start(const std::string& modsDirectory, const std::string& workDirectory)
 		{
 			initShared();
-			if (gThreadRunning)
+			if (gThreadRunning || gQueueThreadRunning)
 				return;
 			gModsDirectory = modsDirectory;
 			gWorkDirectory = workDirectory;
@@ -445,41 +521,34 @@ namespace n3ds
 				gShared.mDetailsRequest = 0;
 				gShared.mThumbnailRequests.clear();
 				gShared.mThumbnails.clear();
-				gShared.mHasInstallRequest = false;
 			}
 
 			gStopRequested = false;
+			gPaused = false;
 			gThreadRunning = true;
-			s32 mainPriority = 0x30;
-			svcGetThreadPriority(&mainPriority, CUR_THREAD_HANDLE);
-			const s32 priority = std::min<s32>(mainPriority + 1, 0x3f);
-			// The New 3DS's extra core if possible (TLS handshakes and JPEG decoding need some computing), else the system core
-			Thread thread = threadCreate(threadFunc, nullptr, 0x10000, priority, 2, true);
-			if (nullptr == thread)
-				thread = threadCreate(threadFunc, nullptr, 0x10000, priority, 1, true);
-			if (nullptr == thread)
-				thread = threadCreate(threadFunc, nullptr, 0x10000, priority, -2, true);
-			if (nullptr == thread)
-			{
+			if (!startThread(&threadFunc))
 				gThreadRunning = false;
-				RMX_LOG_INFO("GameBanana: couldn't start the thread");
-			}
+			gQueueThreadRunning = true;
+			if (!startThread(&queueThreadFunc))
+				gQueueThreadRunning = false;
 		}
 
 		void finishUnpacking()
 		{
-			if (!gThreadRunning)
+			if (!gQueueThreadRunning)
 				return;
 			gStopRequested = true;
 			gDownloadProgress.mCancel = true;
-			for (int k = 0; k < 12000 && gThreadRunning; ++k)		// Up to a minute, for a really big mod
+			LightEvent_Signal(&gShared.mWakeQueue);
+			for (int k = 0; k < 12000 && gQueueThreadRunning; ++k)		// Up to a minute, for a really big mod
 			{
-				Install install;
+				bool unpacking = false;
 				{
 					Locked lock;
-					install = gShared.mState.mInstall;
+					const QueueItem* running = gShared.mState.getRunning();
+					unpacking = (nullptr != running && running->mStage == QueueItem::Stage::UNPACKING);
 				}
-				if (install != Install::UNPACKING && !(install == Install::DOWNLOADING && k < 200))		// A second for the download to notice
+				if (!unpacking && k >= 200)		// A second for the download to notice
 					break;
 				svcSleepThread(5 * 1000 * 1000);
 			}
@@ -487,12 +556,12 @@ namespace n3ds
 
 		void stop()
 		{
-			if (!gThreadRunning)
+			if (!gThreadRunning && !gQueueThreadRunning)
 				return;
+			finishUnpacking();
 			gStopRequested = true;
-			gDownloadProgress.mCancel = true;
 			wake();
-			for (int k = 0; k < 1000 && gThreadRunning; ++k)		// Up to 5 seconds for a request to finish
+			for (int k = 0; k < 1000 && (gThreadRunning || gQueueThreadRunning); ++k)		// Up to 5 seconds for a request to finish
 				svcSleepThread(5 * 1000 * 1000);
 		}
 
@@ -502,14 +571,41 @@ namespace n3ds
 				return State();
 			Locked lock;
 			State state = gShared.mState;
-			if (state.mInstall == Install::DOWNLOADING)
+			for (QueueItem& item : state.mQueue)
 			{
-				state.mBytes = gDownloadProgress.mBytes;
+				if (item.mStage != QueueItem::Stage::DOWNLOADING)
+					continue;
+				item.mBytes = gDownloadProgress.mBytes;
 				const uint64_t total = gDownloadProgress.mTotalBytes;
 				if (total > 0)
-					state.mTotalBytes = total;
+					item.mTotalBytes = total;
 			}
 			return state;
+		}
+
+		int State::getNumPending() const
+		{
+			return (int)std::count_if(mQueue.begin(), mQueue.end(), [](const QueueItem& item) { return !item.isDone(); });
+		}
+
+		const QueueItem* State::getRunning() const
+		{
+			for (const QueueItem& item : mQueue)
+			{
+				if (item.isRunning())
+					return &item;
+			}
+			return nullptr;
+		}
+
+		const QueueItem* State::findInQueue(uint32_t fileId) const
+		{
+			for (const QueueItem& item : mQueue)
+			{
+				if (item.mFile.mId == fileId && !item.isDone())
+					return &item;
+			}
+			return nullptr;
 		}
 
 		void requestList(Listing listing, const std::string& search, int page)
@@ -565,6 +661,16 @@ namespace n3ds
 			wake();
 		}
 
+		void setPaused(bool paused)
+		{
+			gPaused = paused;
+			if (!paused)
+				return;
+			gDownloadProgress.mCancel = true;
+			for (int k = 0; k < 1000 && (gBusy || gQueueBusy); ++k)		// Up to 5 seconds
+				svcSleepThread(5 * 1000 * 1000);
+		}
+
 		void clearThumbnailRequests()
 		{
 			if (!gSharedReady)
@@ -585,45 +691,79 @@ namespace n3ds
 			return true;
 		}
 
-		void requestInstall(const FileInfo& file, const std::string& modName, uint32_t modId, int64_t modUpdated)
+		uint32_t requestInstall(const FileInfo& file, const std::string& modName, uint32_t modId, int64_t modUpdated)
 		{
 			initShared();
+			uint32_t number = 0;
 			{
 				Locked lock;
-				if (gShared.mState.mInstall == Install::DOWNLOADING || gShared.mState.mInstall == Install::UNPACKING)
-					return;
-				gShared.mInstallFile = file;
-				gShared.mInstallModId = modId;
-				gShared.mInstallModUpdated = modUpdated;
-				gShared.mHasInstallRequest = true;
-				State& state = gShared.mState;
-				state.mInstall = Install::DOWNLOADING;
-				state.mInstallName = modName;
-				state.mBytes = 0;
-				state.mTotalBytes = file.mSize;
-				state.mFilesDone = state.mFilesTotal = 0;
-				state.mInstallSuccess = false;
-				state.mInstallMessage.clear();
-				state.mInstallWarnings.clear();
-				gDownloadProgress.mBytes = 0;
-				gDownloadProgress.mTotalBytes = file.mSize;
-				gDownloadProgress.mCancel = false;
+				std::vector<QueueItem>& queue = gShared.mState.mQueue;
+				if (file.mId != 0 && nullptr != gShared.mState.findInQueue(file.mId))
+					return 0;
+				if (queue.size() >= MAX_QUEUE)
+				{
+					// The oldest one that's done makes room
+					const auto it = std::find_if(queue.begin(), queue.end(), [](const QueueItem& item) { return item.isDone(); });
+					if (it == queue.end())
+						return 0;
+					queue.erase(it);
+				}
+				QueueItem item;
+				item.mNumber = number = ++gShared.mLastNumber;
+				item.mFile = file;
+				item.mName = modName;
+				item.mModId = modId;
+				item.mModUpdated = modUpdated;
+				item.mTotalBytes = file.mSize;
+				queue.push_back(item);
 			}
-			wake();
+			LightEvent_Signal(&gShared.mWakeQueue);
+			return number;
 		}
 
-		void cancelInstall()
-		{
-			gDownloadProgress.mCancel = true;		// Only the download can be stopped; unpacking finishes, or the mod would be half there
-		}
-
-		void acknowledgeInstall()
+		void removeFromQueue(uint32_t number)
 		{
 			if (!gSharedReady)
 				return;
 			Locked lock;
-			if (gShared.mState.mInstall == Install::DONE)
-				gShared.mState.mInstall = Install::IDLE;
+			std::vector<QueueItem>& queue = gShared.mState.mQueue;
+			for (auto it = queue.begin(); it != queue.end(); ++it)
+			{
+				if (it->mNumber != number)
+					continue;
+				if (it->mStage == QueueItem::Stage::UNPACKING)
+					return;
+				if (it->mStage == QueueItem::Stage::DOWNLOADING)
+					gDownloadProgress.mCancel = true;
+				queue.erase(it);
+				return;
+			}
+		}
+
+		void retryInstall(uint32_t number)
+		{
+			if (!gSharedReady)
+				return;
+			{
+				Locked lock;
+				std::vector<QueueItem>& queue = gShared.mState.mQueue;
+				for (auto it = queue.begin(); it != queue.end(); ++it)
+				{
+					if (it->mNumber != number || it->mStage != QueueItem::Stage::FAILED)
+						continue;
+					QueueItem item = *it;
+					item.mNumber = ++gShared.mLastNumber;
+					item.mStage = QueueItem::Stage::WAITING;
+					item.mBytes = 0;
+					item.mFilesDone = item.mFilesTotal = 0;
+					item.mMessage.clear();
+					item.mWarnings.clear();
+					queue.erase(it);
+					queue.push_back(item);
+					break;
+				}
+			}
+			LightEvent_Signal(&gShared.mWakeQueue);
 		}
 
 		bool takeInstalledMod(std::string& outFolder)

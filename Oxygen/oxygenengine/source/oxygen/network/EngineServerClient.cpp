@@ -12,6 +12,11 @@
 #include "oxygen_netcore/serverclient/NetplaySetupPackets.h"
 #include "oxygen_netcore/serverclient/ProtocolVersion.h"
 
+#if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSGameBanana.h"
+	#include "oxygen/platform/3ds/N3DSOnline.h"
+#endif
+
 
 EngineServerClient::SocketUsage EngineServerClient::getSocketUsage()
 {
@@ -105,8 +110,11 @@ void EngineServerClient::releaseNetwork()
 
 void EngineServerClient::renewNetwork()
 {
+	n3ds::online::interrupt();
+	n3ds::gamebanana::setPaused(true);
 	releaseNetwork();
 	Sockets::startupSockets();
+	n3ds::gamebanana::setPaused(false);
 }
 #endif
 

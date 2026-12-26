@@ -162,6 +162,7 @@ OptionsMenu::OptionsMenu(MenuBackground& menuBackground) :
 		setupOptionEntryBool(option::N3DS_UPDATE_NOTICE,		&n3ds::features::getSwitch(Feature::UPDATE_NOTICE));
 		setupOptionEntryBool(option::N3DS_SAVE_BUTTONS,			&n3ds::features::getSwitch(Feature::SAVE_BUTTONS));
 		setupOptionEntryBool(option::N3DS_SCREENSHOTS,			&n3ds::features::getSwitch(Feature::SCREENSHOTS));
+		setupOptionEntryBool(option::N3DS_UPDATE_CHECK,			&n3ds::features::getSwitch(Feature::UPDATE_CHECK));
 		setupOptionEntryInt(option::N3DS_SHADOW_AMBUSH,			&gOtherSettings.mAmbush);
 		setupOptionEntryInt(option::N3DS_EGG_ROBOS,				&gOtherSettings.mEggRobos);
 		setupOptionEntryInt(option::N3DS_VISIBILITY,			&gOtherSettings.mVisibility);

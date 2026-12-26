@@ -458,7 +458,7 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 					bool isOther = false;
 					while (reader->nextEntry(path, isFile, isOther))
 					{
-						std::replace(path.begin(), path.end(), '\\', '/');
+						path = cleanFilePath(path);
 						if (isOther)
 						{
 							result.mMessage = "Refused: the " + std::string(kind) + " file has a link or something else that isn't a file in it (" + path + ").";
@@ -575,7 +575,7 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				bool isOther = false;
 				while (success && reader->nextEntry(path, isFile, isOther))
 				{
-					std::replace(path.begin(), path.end(), '\\', '/');
+					path = cleanFilePath(path);
 					const int modIndex = isFile ? findMod(path) : -1;
 					if (modIndex < 0)
 						continue;
@@ -1362,6 +1362,46 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 			const size_t last = result.find_last_not_of(" .");
 			result = (first == std::string::npos) ? std::string() : result.substr(first, last - first + 1);
 			return result.empty() ? "mod" : result;
+		}
+
+		std::string cleanFilePath(const std::string& path)
+		{
+			// Some .zip files have their names in an old Windows encoding, like "I\xef""LL CRUSH YOU!!!.jpeg": the 3DS only takes UTF-8
+			bool isUtf8 = true;
+			for (size_t k = 0; k < path.size() && isUtf8; )
+			{
+				const uint8_t c = (uint8_t)path[k];
+				const size_t length = (c < 0x80) ? 1 : (c >= 0xc2 && c < 0xe0) ? 2 : (c >= 0xe0 && c < 0xf0) ? 3 : (c >= 0xf0 && c < 0xf5) ? 4 : 0;
+				isUtf8 = (length > 0 && k + length <= path.size());
+				for (size_t i = 1; i < length && isUtf8; ++i)
+					isUtf8 = (((uint8_t)path[k + i] & 0xc0) == 0x80);
+				k += length;
+			}
+
+			std::string result;
+			for (const char c : path)
+			{
+				if (c == '\\')
+					result += '/';
+				else if ((uint8_t)c < 0x20 || c == 0x7f || strchr("<>\"|?*", c) != nullptr || ((uint8_t)c >= 0x80 && !isUtf8))
+					result += '_';		// An SD card can't have these
+				else
+					result += c;
+			}
+
+			// Nor a dot or a space at the end of a name. Dots only stay as they are, for "isSafeZipPath"
+			for (size_t end = result.size(); end > 0; )
+			{
+				const size_t slash = result.rfind('/', end - 1);
+				const size_t start = (slash == std::string::npos) ? 0 : (slash + 1);
+				if (result.substr(start, end - start).find_first_not_of('.') != std::string::npos)
+				{
+					for (size_t k = end; k > start && (result[k - 1] == '.' || result[k - 1] == ' '); --k)
+						result[k - 1] = '_';
+				}
+				end = (slash == std::string::npos) ? 0 : slash;
+			}
+			return result;
 		}
 
 		bool isSafeZipPath(const std::string& path)

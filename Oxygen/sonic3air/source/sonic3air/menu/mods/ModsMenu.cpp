@@ -27,9 +27,12 @@
 	#include "oxygen/application/Configuration.h"
 	#include "oxygen/network/EngineServerClient.h"
 	#include "oxygen/platform/3ds/N3DSInternet.h"
+	#include "oxygen/platform/3ds/N3DSMemory.h"
 	#include "oxygen/platform/3ds/N3DSModServer.h"
 	#include "oxygen/platform/3ds/N3DSQRCode.h"
+	#include "oxygen/resources/RawDataCollection.h"
 	#include "oxygen_netcore/network/Sockets.h"
+	#include <new>
 	#include <unistd.h>
 #endif
 
@@ -92,6 +95,13 @@ void ModsMenu::onFadeIn()
 	mMenuBackground->startTransition(MenuBackground::Target::ALTER);
 
 	AudioOut::instance().setMenuMusic(0x2f);
+#if defined(PLATFORM_3DS)
+	mInternetUsed = false;
+	mOpening = Opening::NONE;
+	mReloadFrameCounter = 0;
+	mUninstall = Uninstall::NONE;
+	mModRemover.startLeftovers(WString(ModManager::instance().getModsBasePath()).toStdString());		// If the console was turned off while uninstalling
+#endif
 
 	refreshControlsDisplay();
 }
@@ -258,6 +268,7 @@ void ModsMenu::initialize()
 
 	mInfoOverlay.mShouldBeVisible = false;
 	mInfoOverlay.mVisibility = 0.0f;
+	mInfoOverlay.mShownMod = nullptr;
 }
 
 void ModsMenu::deinitialize()
@@ -291,6 +302,47 @@ void ModsMenu::update(float timeElapsed)
 		const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
 
 	#if defined(PLATFORM_3DS)
+		if (mReloadFrameCounter > 0)
+		{
+			--mReloadFrameCounter;
+			if (mReloadFrameCounter == 1)		// The box saying so is on the screen now
+			{
+				activateInstalledMods(mInstalledFolders);
+				mInstalledFolders.clear();
+				reloadAfterInstalls();
+			}
+			return;
+		}
+		if (!mMemoryMessage.empty())
+		{
+			if (keys.A.justPressed() || keys.B.justPressed())
+			{
+				playMenuSound(0xad);
+				mMemoryMessage.clear();
+			}
+			return;
+		}
+		if (mUninstall != Uninstall::NONE)
+		{
+			updateUninstall();
+			return;
+		}
+		if (mModRemover.isRunning())
+			mModRemover.update(2);
+		if (mOpening != Opening::NONE)
+		{
+			mOpeningTime += timeElapsed;
+			if (n3ds::friends::isGoodbyeSaid() || mOpeningTime > 7.0f)
+			{
+				const Opening opening = mOpening;
+				mOpening = Opening::NONE;
+				if (opening == Opening::WIFI)
+					openWifi();
+				else
+					openGameBanana();
+			}
+			return;
+		}
 		if (mWifiOpen)
 		{
 			updateWifi(timeElapsed);
@@ -315,13 +367,21 @@ void ModsMenu::update(float timeElapsed)
 			if (keys.Back.justPressed() && !mInMovementMode)
 			{
 				playMenuSound(0x63);
-				openWifi();
+				openWithInternet(false);
 				return;
 			}
 			if (keys.Start.justPressed() && !mInMovementMode)
 			{
 				playMenuSound(0x63);
-				openGameBanana();
+				openWithInternet(true);
+				return;
+			}
+
+			// X in a mod's details: uninstall it
+			if (keys.X.justPressed() && !mInMovementMode && nullptr != getModInDetails())
+			{
+				playMenuSound(0x63);
+				askToUninstall(*getModInDetails());
 				return;
 			}
 		#endif
@@ -501,6 +561,7 @@ void ModsMenu::update(float timeElapsed)
 					case ButtonEffect::TOGGLE_INFO:
 					{
 						mInfoOverlay.mShouldBeVisible = !mInfoOverlay.mShouldBeVisible;
+						refreshControlsDisplay();
 						break;
 					}
 
@@ -509,6 +570,7 @@ void ModsMenu::update(float timeElapsed)
 						if (mInfoOverlay.mShouldBeVisible)
 						{
 							mInfoOverlay.mShouldBeVisible = false;
+							refreshControlsDisplay();
 						}
 						else
 						{
@@ -544,7 +606,7 @@ void ModsMenu::update(float timeElapsed)
 			else if (mModsStartPage.mWifiRequested)
 			{
 				mModsStartPage.mWifiRequested = false;
-				openWifi();
+				openWithInternet(false);
 			}
 			else if (mModsStartPage.mArchivesRequested)
 			{
@@ -554,7 +616,7 @@ void ModsMenu::update(float timeElapsed)
 			else if (mModsStartPage.mGameBananaRequested)
 			{
 				mModsStartPage.mGameBananaRequested = false;
-				openGameBanana();
+				openWithInternet(true);
 			}
 		#endif
 		}
@@ -634,6 +696,16 @@ void ModsMenu::update(float timeElapsed)
 		if (mApplyingChangesFrameCounter == 2)
 		{
 			applyModChanges();
+		#if defined(PLATFORM_3DS)
+			if (!mMemoryMessage.empty())
+			{
+				// Something stays off, so the player should know what
+				mApplyingChangesFrameCounter = 0;
+				mState = State::SHOW;
+				reloadAfterInstalls();
+				return;
+			}
+		#endif
 		}
 		else if (mApplyingChangesFrameCounter == 0)
 		{
@@ -853,6 +925,15 @@ void ModsMenu::render()
 					drawer.printText(global::mOxyfontSmallNoOutline, rect + Vec2i(8, 0), "Version " + modEntry->mMod->mModVersion, 1, colorY);
 					rect.y += 15;
 				}
+			#if defined(PLATFORM_3DS)
+				if (modEntry->mMod->mState == Mod::State::ACTIVE)
+				{
+					// How much of the memory it takes, and how much there is
+					const float usage = (float)n3ds::memory::getModUsage(modEntry->mMod->mLocalDirectoryHash) / 1048576.0f;
+					drawer.printText(global::mOxyfontSmallNoOutline, rect + Vec2i(8, 0), String(0, "Memory: %.1f MB for this mod, %d MB still free", usage, (int)(n3ds::memory::getFree() / 1048576)), 1, Color(0.6f, 0.9f, 1.0f, mVisibility));
+					rect.y += 15;
+				}
+			#endif
 				rect.y += 4;
 				if (!mInfoOverlay.mDescriptionLines.empty())
 				{
@@ -885,6 +966,35 @@ void ModsMenu::render()
 		DrawerHelper::drawBorderedRect(drawer, rect, 1, Color(1.0f, 1.0f, 1.0f, 0.95f), Color(0.2f, 0.2f, 0.2f, 0.9f));
 		drawer.printText(global::mOxyfontRegular, rect, "Applying changes...", 5);
 	}
+#if defined(PLATFORM_3DS)
+	if (mReloadFrameCounter > 0 || mOpening != Opening::NONE)
+	{
+		Recti rect(80, 94, 240, 35);
+		DrawerHelper::drawBorderedRect(drawer, rect, 1, Color(1.0f, 1.0f, 1.0f, 0.95f), Color(0.2f, 0.2f, 0.2f, 0.9f));
+		drawer.printText(global::mOxyfontRegular, rect, (mOpening != Opening::NONE) ? "Telling your friends..." : "Turning on the new mods...", 5);
+	}
+	if (!mMemoryMessage.empty())
+	{
+		renderMessageBox(drawer, "The memory is full!", mMemoryMessage, "A: OK");
+	}
+	else if (mUninstall == Uninstall::ASKING)
+	{
+		renderMessageBox(drawer, "Uninstall this mod?", mUninstallText, "A: uninstall      B: keep it");
+	}
+	else if (mUninstall == Uninstall::FAILED)
+	{
+		renderMessageBox(drawer, "That didn't work", mUninstallText, "A: OK");
+	}
+	else if (mUninstall != Uninstall::NONE)
+	{
+		Recti rect(80, 90, 240, 43);
+		DrawerHelper::drawBorderedRect(drawer, rect, 1, Color(1.0f, 1.0f, 1.0f, 0.95f), Color(0.2f, 0.2f, 0.2f, 0.9f));
+		drawer.printText(global::mOxyfontRegular, Recti(rect.x, rect.y, rect.width, 30), "Uninstalling...", 5);
+		const int width = (mUninstall == Uninstall::REMOVING) ? 210 * mModRemover.getDone() / std::max(mModRemover.getTotal(), 1) : 0;
+		drawer.drawRect(Recti(rect.x + 15, rect.y + 30, 210, 4), Color(0.0f, 0.0f, 0.0f, 0.35f));
+		drawer.drawRect(Recti(rect.x + 15, rect.y + 30, width, 4), Color(1.0f, 0.82f, 0.2f));
+	}
+#endif
 
 	if (ConfigurationImpl::instance().mShowControlsDisplay)
 	{
@@ -1014,6 +1124,11 @@ void ModsMenu::refreshControlsDisplay()
 	{
 		mGameMenuControlsDisplay.addControl("Hold: Move mod", false, "@input_icon_button_A");
 		mGameMenuControlsDisplay.addControl("Details", false, "@input_icon_button_Y");
+	#if defined(PLATFORM_3DS)
+		if (mInfoOverlay.mShouldBeVisible)
+			mGameMenuControlsDisplay.addControl("Uninstall", true, "@input_icon_button_X");
+		else
+	#endif
 		mGameMenuControlsDisplay.addControl("Hold: Quick Nav", true, "@input_icon_button_X");
 	}
 #if defined(PLATFORM_3DS)
@@ -1035,7 +1150,59 @@ int ModsMenu::getInfoOverlayHeight() const
 void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 {
 	ModManager& modManager = ModManager::instance();
+#if defined(PLATFORM_3DS)
+	// Mods can need more memory than there is. So whatever doesn't fit gets turned off again, new ones first, and of those the largest
+	const std::vector<Mod*> before = modManager.getActiveMods();
+	std::vector<Mod*> mods = activeMods;
+	std::string leftOut;
+	int numLeftOut = 0;
+	while (true)
+	{
+		n3ds::memory::resetModUsage();
+		n3ds::memory::setCareful(true);
+		bool loaded = false;
+		try
+		{
+			modManager.setActiveMods(mods);
+			loaded = true;
+		}
+		catch (const std::bad_alloc&)
+		{
+			RawDataCollection::instance().clear();		// It comes late in the loading, so until then the next try would still have all of it
+			RMX_LOG_INFO("Mods: not enough memory for " << mods.size() << " mods");
+		}
+		n3ds::memory::setCareful(false);
+		const size_t available = n3ds::memory::getFree();
+
+		Mod* largest = nullptr;
+		bool isLargestNew = false;
+		for (Mod* mod : mods)
+		{
+			const bool isNew = (std::find(before.begin(), before.end(), mod) == before.end());
+			const size_t usage = n3ds::memory::getModUsage(mod->mLocalDirectoryHash);
+			RMX_LOG_INFO("Mods: " << mod->mDisplayName << (isNew ? " (new)" : "") << " takes " << (usage / 1024) << " KB");
+			if (nullptr == largest || (isNew && !isLargestNew) || (isNew == isLargestNew && usage > n3ds::memory::getModUsage(largest->mLocalDirectoryHash)))
+			{
+				largest = mod;
+				isLargestNew = isNew;
+			}
+		}
+		RMX_LOG_INFO("Mods: " << (available / 1048576) << " MB of " << (n3ds::memory::getTotal() / 1048576) << " MB still free");
+		if (nullptr == largest || (loaded && available >= (isLargestNew ? n3ds::memory::KEPT_FOR_GAME : n3ds::memory::KEPT_FOR_GAME / 2)))
+			break;
+		mods.erase(std::remove(mods.begin(), mods.end(), largest), mods.end());
+		leftOut += (leftOut.empty() ? "\"" : ", \"") + largest->mDisplayName + "\"";
+		++numLeftOut;
+	}
+	if (numLeftOut > 0)
+	{
+		mMemoryMessage = "There isn't enough left for " + leftOut + (numLeftOut > 1 ? ", so they stay off." : ", so it stays off.") +
+						 " Turn off some other mods to make room. With Y, you see how much each of them takes.";
+		RMX_LOG_INFO("Mods: turned off again: " << leftOut);
+	}
+#else
 	modManager.setActiveMods(activeMods);
+#endif
 	modManager.saveActiveMods();
 	Game::instance().resetCurrentMode();		// Only used to signal MenuBackground that it needs to reload the animated background
 
@@ -1045,12 +1212,8 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 #endif
 }
 
-bool ModsMenu::applyModChanges(bool dryRun)
+std::vector<Mod*> ModsMenu::getChosenMods() const
 {
-	if (!mHasAnyMods)
-		return false;
-
-	ModManager& modManager = ModManager::instance();
 	const std::vector<GameMenuEntry*>& menuEntries = mTabs[0].mMenuEntries.getEntries();
 
 	// Build new active mods list
@@ -1070,8 +1233,17 @@ bool ModsMenu::applyModChanges(bool dryRun)
 			}
 		}
 	}
+	return activeMods;
+}
+
+bool ModsMenu::applyModChanges(bool dryRun)
+{
+	if (!mHasAnyMods)
+		return false;
 
 	// Any change?
+	ModManager& modManager = ModManager::instance();
+	const std::vector<Mod*> activeMods = getChosenMods();
 	const bool anyChange = (activeMods != modManager.getActiveMods());
 	if (anyChange && !dryRun)
 	{
@@ -1108,11 +1280,38 @@ GameMenuEntry* ModsMenu::getSelectedGameMenuEntry()
 }
 
 #if defined(PLATFORM_3DS)
+n3ds::friends::Place ModsMenu::getPlace() const
+{
+	using n3ds::friends::Place;
+	if (mGameBanana.isOpen() && mGameBanana.isDownloading())
+		return Place::MOD_DOWNLOAD;
+	return (mGameBanana.isOpen() || mWifiOpen || mOpening != Opening::NONE) ? Place::MOD_BROWSER : Place::MODS;
+}
+
+void ModsMenu::openWithInternet(bool gameBanana)
+{
+	// Local wireless ends with that, so friends nearby get to know first why this console goes quiet
+	if (!mInternetUsed && n3ds::friends::shouldSayGoodbye())
+	{
+		mOpening = gameBanana ? Opening::GAMEBANANA : Opening::WIFI;
+		mOpeningTime = 0.0f;
+	}
+	else if (gameBanana)
+	{
+		openGameBanana();
+	}
+	else
+	{
+		openWifi();
+	}
+}
+
 void ModsMenu::openWifi()
 {
 	// Changes made in the list so far count first, so the list can be rebuilt with the new mods
 	applyModChanges();
 
+	mInternetUsed = true;
 	mWifiOpen = true;
 	mWifiTime = 0.0f;
 	mWifiInstalls = 0;
@@ -1161,28 +1360,34 @@ void ModsMenu::updateWifiModList()
 	n3ds::modserver::setInstalledModsJson(json);
 }
 
-void ModsMenu::activateInstalledMod(const std::string& folder)
+void ModsMenu::activateInstalledMods(const std::vector<std::string>& folders)
 {
-	// Like the PC mod patcher: a new mod gets turned on, with the highest priority
+	// Like the PC mod patcher: new mods get turned on, with the highest priority
 	ModManager& modManager = ModManager::instance();
 	modManager.rescanMods();
-	const std::wstring localDirectory = WString(folder).toStdWString();		// Empty after several mods at once: those are for the player to turn on
-	for (Mod* mod : modManager.getAllMods())
+	std::vector<Mod*> activeMods = modManager.getActiveMods();
+	bool anyChange = false;
+	for (const std::string& folder : folders)
 	{
-		if (mod->mLocalDirectory != localDirectory)
-			continue;
-		if (mod->mState == Mod::State::FAILED)
+		const std::wstring localDirectory = WString(folder).toStdWString();		// Empty after several mods at once: those are for the player to turn on
+		for (Mod* mod : modManager.getAllMods())
 		{
-			RMX_LOG_INFO("Mods over Wi-Fi: '" << folder << "' can't be turned on: " << mod->mFailedMessage);
+			if (mod->mLocalDirectory != localDirectory)
+				continue;
+			if (mod->mState == Mod::State::FAILED)
+			{
+				RMX_LOG_INFO("Mods: '" << folder << "' can't be turned on: " << mod->mFailedMessage);
+				break;
+			}
+			activeMods.erase(std::remove(activeMods.begin(), activeMods.end(), mod), activeMods.end());
+			activeMods.push_back(mod);
+			anyChange = true;
 			break;
 		}
-		std::vector<Mod*> activeMods = modManager.getActiveMods();
-		activeMods.erase(std::remove(activeMods.begin(), activeMods.end(), mod), activeMods.end());
-		activeMods.push_back(mod);
-		changeActiveMods(activeMods);
-		break;
+		++mWifiInstalls;
 	}
-	++mWifiInstalls;
+	if (anyChange)
+		changeActiveMods(activeMods);
 	updateWifiModList();
 }
 
@@ -1193,7 +1398,7 @@ void ModsMenu::updateWifi(float timeElapsed)
 	while (n3ds::modserver::takeInstalledMod(folder))
 	{
 		playMenuSound(0x63);
-		activateInstalledMod(folder);
+		activateInstalledMods(std::vector<std::string>(1, folder));
 	}
 
 	// After local wireless was used, it takes the 3DS some seconds to get back into the Wi-Fi, and it has to be asked for it
@@ -1252,8 +1457,16 @@ void ModsMenu::updateArchives(float timeElapsed)
 	mArchives.update(timeElapsed);
 	std::string folder;
 	while (mArchives.takeInstalledMod(folder))
-		activateInstalledMod(folder);
-	if (!mArchives.isOpen() && mWifiInstalls > 0)
+		mInstalledFolders.push_back(folder);
+	if (!mArchives.isOpen())
+		startReloadAfterInstalls();
+}
+
+void ModsMenu::startReloadAfterInstalls()
+{
+	if (!mInstalledFolders.empty())
+		mReloadFrameCounter = 4;
+	else if (mWifiInstalls > 0)
 		reloadAfterInstalls();
 }
 
@@ -1265,11 +1478,153 @@ void ModsMenu::reloadAfterInstalls()
 	refreshControlsDisplay();
 }
 
+Mod* ModsMenu::getModInDetails()
+{
+	GameMenuEntries& menuEntries = mTabs[mActiveTab].mMenuEntries;
+	if (!mInfoOverlay.mShouldBeVisible || !menuEntries.hasSelected() || !menuEntries.selected().is<ModMenuEntry>())
+		return nullptr;
+	return mModEntries[menuEntries.selected().mData].mMod;
+}
+
+void ModsMenu::askToUninstall(Mod& mod)
+{
+	mUninstall = Uninstall::ASKING;
+	mUninstallMod = &mod;
+	mUninstallText = "\"" + mod.mDisplayName + "\" gets deleted from the SD card.";
+
+	// Whatever goes along with it, or doesn't work without it
+	const std::string modsDirectory = WString(ModManager::instance().getModsBasePath()).toStdString();
+	const std::string path = n3ds::ModRemover::getPathToRemove(modsDirectory, WString(mod.mLocalDirectory).toStdString());
+	const uint64 idHash = rmx::getMurmur2_64(mod.mUniqueID);
+	std::string alsoGone;
+	std::string needIt;
+	for (const Mod* other : ModManager::instance().getAllMods())
+	{
+		if (other == &mod)
+			continue;
+		if (!path.empty() && String(WString(other->mLocalDirectory).toStdString() + "/").startsWith(path + "/"))
+			alsoGone += (alsoGone.empty() ? "\"" : ", \"") + other->mDisplayName + "\"";
+		else if (std::any_of(other->mOtherModInfos.begin(), other->mOtherModInfos.end(), [&](const Mod::OtherModInfo& info) { return info.mIsRequired && info.mModIDHash == idHash; }))
+			needIt += (needIt.empty() ? "\"" : ", \"") + other->mDisplayName + "\"";
+	}
+	if (!alsoGone.empty())
+		mUninstallText += " So does " + alsoGone + ", it's in the same file.";
+	if (!needIt.empty())
+		mUninstallText += " Careful, it's needed for " + needIt + "!";
+}
+
+void ModsMenu::updateUninstall()
+{
+	const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
+	switch (mUninstall)
+	{
+		case Uninstall::ASKING:
+		{
+			if (keys.A.justPressed())
+			{
+				playMenuSound(0x63);
+				mUninstall = Uninstall::STARTING;
+				mUninstallFrameCounter = 4;
+			}
+			else if (keys.B.justPressed())
+			{
+				playMenuSound(0xad);
+				mUninstall = Uninstall::NONE;
+			}
+			break;
+		}
+
+		case Uninstall::STARTING:
+		{
+			if (--mUninstallFrameCounter > 1)		// The box saying so has to be on the screen first
+				break;
+
+			// Turn it off, so nothing of it is in use any more
+			std::vector<Mod*> activeMods = getChosenMods();
+			activeMods.erase(std::remove(activeMods.begin(), activeMods.end(), mUninstallMod), activeMods.end());
+			if (activeMods != ModManager::instance().getActiveMods())
+				changeActiveMods(activeMods);
+
+			const std::string modsDirectory = WString(ModManager::instance().getModsBasePath()).toStdString();
+			const std::string path = n3ds::ModRemover::getPathToRemove(modsDirectory, WString(mUninstallMod->mLocalDirectory).toStdString());
+			ModManager::instance().tryRemoveZipFileProvider(String(path).toStdWString());
+			if (mModRemover.start(modsDirectory, path))
+			{
+				RMX_LOG_INFO("Mods: uninstalling '" << path << "', " << mModRemover.getTotal() << " files and folders");
+				mUninstall = Uninstall::REMOVING;
+			}
+			else
+			{
+				RMX_LOG_INFO("Mods: '" << WString(mUninstallMod->mLocalDirectory).toStdString() << "' can't be uninstalled");
+				mUninstallText = "\"" + mUninstallMod->mDisplayName + "\" can't be deleted. Is the SD card's write protection on?";
+				finishUninstall();
+				mUninstall = Uninstall::FAILED;
+			}
+			break;
+		}
+
+		case Uninstall::REMOVING:
+		{
+			if (!mModRemover.update(12))
+			{
+				playMenuSound(0x4b);
+				finishUninstall();
+				mUninstall = Uninstall::NONE;
+			}
+			break;
+		}
+
+		default:
+		{
+			if (keys.A.justPressed() || keys.B.justPressed())
+			{
+				playMenuSound(0xad);
+				mUninstall = Uninstall::NONE;
+			}
+			break;
+		}
+	}
+}
+
+void ModsMenu::finishUninstall()
+{
+	// Everything that knows the mod goes before the mod itself does, and the list stays where it was
+	const size_t activeTab = mActiveTab;
+	const int selected = mTabs[activeTab].mMenuEntries.mSelectedEntryIndex;
+	for (Tab& tab : mTabs)
+		tab.mMenuEntries.clear();
+	mModEntries.clear();
+	mModResources.clear();
+	mUninstallMod = nullptr;
+	reloadAfterInstalls();
+	if (mHasAnyMods && !mTabs[activeTab].mMenuEntries.empty())
+	{
+		mActiveTab = activeTab;
+		mTabs[activeTab].mMenuEntries.mSelectedEntryIndex = std::min(std::max(selected, 0), (int)mTabs[activeTab].mMenuEntries.size() - 1);
+	}
+	refreshControlsDisplay();
+}
+
+void ModsMenu::renderMessageBox(Drawer& drawer, const std::string& title, const std::string& text, const std::string& buttons)
+{
+	const Color yellow(1.0f, 0.85f, 0.3f);
+	std::vector<std::wstring> lines;
+	global::mOxyfontSmall.wordWrapText(lines, 292, String(text));
+	const int height = 66 + (int)lines.size() * 13;
+	const Recti rect(40, 108 - height / 2, 320, height);
+	DrawerHelper::drawBorderedRect(drawer, rect, 1, Color(1.0f, 0.82f, 0.2f, 0.95f), Color(0.07f, 0.1f, 0.22f, 0.97f));
+	drawer.printText(global::mOxyfontRegular, Recti(rect.x, rect.y + 10, rect.width, 12), title, 5, yellow);
+	for (size_t k = 0; k < lines.size(); ++k)
+		drawer.printText(global::mOxyfontSmall, Recti(rect.x + 14, rect.y + 32 + (int)k * 13, 0, 10), WString(lines[k]), 1);
+	drawer.printText(global::mOxyfontSmall, Recti(rect.x, rect.y + rect.height - 20, rect.width, 10), buttons, 5, yellow);
+}
+
 void ModsMenu::openGameBanana()
 {
 	// Changes made in the list so far count first, so the list can be rebuilt with the new mods
 	applyModChanges();
 	mWifiInstalls = 0;
+	mInternetUsed = true;
 	const std::string appData = WString(Configuration::instance().mAppDataPath).toStdString();
 	mGameBanana.open(WString(ModManager::instance().getModsBasePath()).toStdString(), appData);
 	AudioOut::instance().setModBrowserMusic();
@@ -1279,16 +1634,15 @@ void ModsMenu::updateGameBanana(float timeElapsed)
 {
 	mGameBanana.update(timeElapsed);
 
-	// Mods installed from there get turned on right away (like the PC mod patcher does)
+	// Mods installed from there get turned on (like the PC mod patcher does)
 	std::string folder;
 	while (mGameBanana.takeInstalledMod(folder))
-		activateInstalledMod(folder);
+		mInstalledFolders.push_back(folder);
 
 	if (!mGameBanana.isOpen())
 	{
 		AudioOut::instance().setMenuMusic(0x2f);
-		if (mWifiInstalls > 0)
-			reloadAfterInstalls();
+		startReloadAfterInstalls();
 	}
 }
 

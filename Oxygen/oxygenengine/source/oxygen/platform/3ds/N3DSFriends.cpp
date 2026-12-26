@@ -83,7 +83,7 @@ namespace n3ds
 			put(&data[6], note.mPet, 2);
 			put(&data[8], note.mId, 8);
 			data[16] = (uint8_t)note.mActivity;
-			data[17] = note.mZone;
+			data[17] = (note.mActivity == Activity::MENU) ? (uint8_t)note.mPlace : note.mZone;
 			data[18] = note.mAct;
 			data[19] = note.mCharacters;
 			put(&data[20], note.mMedalLevel, 2);
@@ -137,7 +137,10 @@ namespace n3ds
 				if (size < OLD_NOTE_SIZE || data[16] >= (uint8_t)Activity::_NUM)
 					return false;
 				note.mActivity = (Activity)data[16];
-				note.mZone = data[17];
+				if (note.mActivity == Activity::MENU)
+					note.mPlace = (data[17] < (uint8_t)Place::_NUM) ? (Place)data[17] : Place::NONE;
+				else
+					note.mZone = data[17];
 				note.mAct = data[18];
 				note.mCharacters = data[19];
 				note.mMedalLevel = (uint16_t)read(&data[20], 2);
@@ -287,9 +290,9 @@ namespace n3ds
 		}
 
 
-		bool List::onNote(const Note& note, uint64_t now, bool live)
+		bool List::onNote(const Note& note, uint64_t now, bool live, bool online)
 		{
-			const uint64_t nearbyTime = (live && note.mLive) ? NEARBY_TIME_LIVE : NEARBY_TIME;
+			const uint64_t nearbyTime = (!online && needsInternet(note.mPlace)) ? AWAY_TIME : (live && note.mLive) ? NEARBY_TIME_LIVE : NEARBY_TIME;
 			for (Friend& other : mFriends)
 			{
 				if (other.mNote.mId != note.mId)
@@ -541,6 +544,20 @@ namespace n3ds
 			return true;
 		}
 
+
+		const char* describePlace(Place place)
+		{
+			switch (place)
+			{
+				case Place::MODS:			return "In the Mods menu";
+				case Place::MOD_BROWSER:	return "Browsing mods";
+				case Place::MOD_DOWNLOAD:	return "Downloading mods";
+				case Place::UPDATE:			return "Getting an update";
+				case Place::QUIZ:			return "In Robotnik's Quiz";
+				case Place::VAULT_DEFENSE:	return "Defending their vault";
+				default:					return "";
+			}
+		}
 
 #if !defined(N3DS_HOST_TEST)
 		namespace
@@ -798,6 +815,8 @@ namespace n3ds
 				return false;
 			}
 
+			std::atomic<int> gNumGoodbyes(0);		// For how many times they had the chance to hear it
+
 			bool tell(uint32_t& random)
 			{
 				udsNetworkStruct network;
@@ -818,6 +837,7 @@ namespace n3ds
 				if (!gPageOpen && !gGearOpen && !isAnyoneNearby())
 					until += 2500;
 				std::vector<uint8_t> last;
+				const bool isGoodbye = needsInternet(gMine.mPlace);
 				while (shouldBeOnAir() && getTime() < until)
 				{
 					Note mine;
@@ -838,6 +858,8 @@ namespace n3ds
 				}
 				udsDestroyNetwork();
 				udsUnbind(&bindContext);
+				if (isGoodbye)
+					++gNumGoodbyes;
 				return true;
 			}
 
@@ -1039,6 +1061,8 @@ namespace n3ds
 			{
 				Locked lock;
 				gMine = mine;
+				if (!needsInternet(mine.mPlace))
+					gNumGoodbyes = 0;
 				gExtrasOn = features::isOn(features::Feature::EXTRAS);
 				gMine.mLive = (gVisibility >= Visibility::LIVE);
 				const bool gear = features::isOn(features::Feature::SONIC_GEAR);
@@ -1103,6 +1127,16 @@ namespace n3ds
 		bool isBlocked()
 		{
 			return gBlocked;
+		}
+
+		bool shouldSayGoodbye()
+		{
+			return gRadioOn && !gUnavailable && isAnyoneNearby();
+		}
+
+		bool isGoodbyeSaid()
+		{
+			return (gNumGoodbyes >= 2);		// They might be telling something themselves the first time
 		}
 
 		void refresh()
@@ -1334,7 +1368,7 @@ namespace n3ds
 			gMailbox.onNote(gMine.mId, note, getTime());
 			if (gMailbox.getNumReceived() > before)			// The sender waits for the receipt
 				gTalkingUntil = std::max(gTalkingUntil, getTime() + 10 * 1000);
-			if (gList.onNote(fromOnlineNote(note), getTime(), true))
+			if (gList.onNote(fromOnlineNote(note), getTime(), true, true))
 				RMX_LOG_INFO("Friends: " << note.mName << " is online");
 		}
 

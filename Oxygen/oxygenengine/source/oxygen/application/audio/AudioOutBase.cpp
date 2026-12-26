@@ -12,6 +12,9 @@
 #include "oxygen/application/modding/ModManager.h"
 #include "oxygen/application/Application.h"
 #include "oxygen/application/Configuration.h"
+#if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSMemory.h"
+#endif
 
 
 AudioOutBase::AudioOutBase() :
@@ -168,6 +171,9 @@ void AudioOutBase::handleActiveModsChanged()
 	mAudioCollection.clearPackage(AudioCollection::Package::MODDED);
 	for (const Mod* mod : ModManager::instance().getActiveMods())
 	{
+	#if defined(PLATFORM_3DS)
+		n3ds::memory::ModMeter memoryMeter(mod->mLocalDirectoryHash);
+	#endif
 		mAudioCollection.loadFromJson(mod->mFullPath + L"audio", L"audio_replacements.json", AudioCollection::Package::MODDED);
 	}
 	determineActiveSourceRegistrations();

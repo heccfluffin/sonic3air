@@ -108,12 +108,38 @@ namespace n3ds
 			if (cellX % 8 == (int)(special % 8))
 				return (cellX >= 3) ? Pattern::FRENZY : Pattern::LINE;
 
+			// "JUMP" isn't drawn, that's up to the ground
 			const uint32_t draw = (getHash(seed, cellX, cellY) >> 8) % 100;
-			return (draw < 4) ? Pattern::NOTHING : (draw < 18) ? Pattern::LINE : (draw < 42) ? Pattern::TWO_LINES : (draw < 60) ? Pattern::ARCH :
-				   (draw < 78) ? Pattern::BLOCK : (draw < 93) ? Pattern::DIAMOND : Pattern::BIG_RING;
+			return (draw < 4) ? Pattern::NOTHING : (draw < 22) ? Pattern::LINE : (draw < 38) ? Pattern::TWO_LINES : (draw < 58) ? Pattern::WAVE :
+				   (draw < 67) ? Pattern::BLOCK : (draw < 75) ? Pattern::DIAMOND : (draw < 85) ? Pattern::CIRCLE : (draw < 93) ? Pattern::ARROWS : Pattern::BIG_RING;
 		}
 
-		int getColumnX(int column)  { return (column - 2) * 24; }
+		Pattern getWithoutShape(Pattern pattern)
+		{
+			switch (pattern)
+			{
+				case Pattern::BLOCK:	return Pattern::TWO_LINES;
+				case Pattern::ARROWS:	return Pattern::TWO_LINES;
+				case Pattern::DIAMOND:	return Pattern::WAVE;
+				case Pattern::CIRCLE:	return Pattern::WAVE;
+				case Pattern::JUMP:		return Pattern::NOTHING;
+				default:				return pattern;
+			}
+		}
+
+		Pattern getSuitable(Pattern pattern, const int* ground)
+		{
+			if (ground[2] < 0)
+				return (ground[0] >= 0 && ground[4] >= 0 && std::abs(ground[0] - ground[4]) <= 40) ? Pattern::JUMP : Pattern::NOTHING;
+			for (int k = 0; k < NUM_COLUMNS; ++k)
+			{
+				if (ground[k] < 0 || std::abs(ground[k] - ground[2]) > 8)
+					return getWithoutShape(pattern);
+			}
+			return pattern;
+		}
+
+		int getColumnX(int column)  { return (column - 2) * 26; }		// So it goes on evenly in the next cell
 
 		int getSpots(Pattern pattern, Spot* outSpots)
 		{
@@ -127,18 +153,27 @@ namespace n3ds
 			};
 			switch (pattern)
 			{
+				// These follow the ground, and running along is enough to take them
 				case Pattern::LINE:
 				case Pattern::TWO_LINES:
 					for (int k = 0; k < NUM_COLUMNS; ++k)
 						add(k, getColumnX(k), 16);
 					for (int k = 0; k < NUM_COLUMNS && pattern == Pattern::TWO_LINES; ++k)
-						add(k, getColumnX(k), 38);
+						add(k, getColumnX(k), 36);
 					break;
 
-				case Pattern::ARCH:
+				case Pattern::WAVE:
 				{
-					// Like a jump
-					static const int8_t UP[7] = { 20, 46, 62, 68, 62, 46, 20 };
+					static const int8_t UP[NUM_COLUMNS] = { 16, 29, 38, 29, 16 };
+					for (int k = 0; k < NUM_COLUMNS; ++k)
+						add(k, getColumnX(k), UP[k]);
+					break;
+				}
+
+				case Pattern::JUMP:
+				{
+					// From one side of a gap to the other, like a short jump
+					static const int8_t UP[7] = { 18, 38, 52, 57, 52, 38, 18 };
 					for (int k = 0; k < 7; ++k)
 						add(-1, (k - 3) * 18, UP[k]);
 					break;
@@ -156,6 +191,20 @@ namespace n3ds
 						add(-1, PLACES[k][0], PLACES[k][1]);
 					break;
 				}
+
+				case Pattern::CIRCLE:
+				{
+					static const int8_t PLACES[10][2] = { { 0, 74 }, { 18, 68 }, { 29, 53 }, { 29, 34 }, { 18, 19 }, { 0, 13 }, { -18, 19 }, { -29, 34 }, { -29, 53 }, { -18, 68 } };
+					for (int k = 0; k < 10; ++k)
+						add(-1, PLACES[k][0], PLACES[k][1]);
+					break;
+				}
+
+				case Pattern::ARROWS:
+					// Two of them, and they point to the goal
+					for (int k = 0; k < 10; ++k)
+						add(-1, (k / 5) * 40 + 8 - 13 * std::abs(k % 5 - 2), 40 + (k % 5 - 2) * 13);
+					break;
 
 				case Pattern::BIG_RING:
 					add(-1, 0, 52);

@@ -93,13 +93,34 @@ namespace n3ds
 			FAILED
 		};
 
-		enum class Install
+		// Mods to download, one after another, while the player goes on browsing
+		struct QueueItem
 		{
-			IDLE,
-			DOWNLOADING,
-			UNPACKING,
-			DONE			// See mInstallSuccess and mInstallMessage; "acknowledgeInstall" goes back to IDLE
+			enum class Stage : uint8_t
+			{
+				WAITING,
+				DOWNLOADING,
+				UNPACKING,
+				INSTALLED,
+				FAILED
+			};
+			uint32_t mNumber = 0;			// To tell it apart from the others
+			Stage mStage = Stage::WAITING;
+			FileInfo mFile;
+			std::string mName;				// Of the mod
+			uint32_t mModId = 0;
+			int64_t mModUpdated = 0;
+			uint64_t mBytes = 0;
+			uint64_t mTotalBytes = 0;
+			int mFilesDone = 0;
+			int mFilesTotal = 0;
+			std::string mMessage;			// Once it's done
+			std::vector<std::string> mWarnings;
+
+			inline bool isRunning() const	{ return (mStage == Stage::DOWNLOADING || mStage == Stage::UNPACKING); }
+			inline bool isDone() const		{ return (mStage == Stage::INSTALLED || mStage == Stage::FAILED); }
 		};
+		static const size_t MAX_QUEUE = 20;
 
 		struct State
 		{
@@ -118,16 +139,12 @@ namespace n3ds
 			std::string mDetailsError;
 			ModDetails mDetails;
 
-			// Installing
-			Install mInstall = Install::IDLE;
-			std::string mInstallName;
-			uint64_t mBytes = 0;
-			uint64_t mTotalBytes = 0;
-			int mFilesDone = 0;
-			int mFilesTotal = 0;
-			bool mInstallSuccess = false;
-			std::string mInstallMessage;
-			std::vector<std::string> mInstallWarnings;
+			// Installing, in the order the player chose them
+			std::vector<QueueItem> mQueue;
+
+			int getNumPending() const;		// Waiting or running
+			const QueueItem* getRunning() const;
+			const QueueItem* findInQueue(uint32_t fileId) const;		// Only waiting or running ones
 		};
 
 		struct Thumbnail
@@ -163,12 +180,14 @@ namespace n3ds
 		void requestDetails(uint32_t modId);
 		void requestThumbnail(const std::string& url, int maxWidth);
 		void clearThumbnailRequests();
+		void setPaused(bool paused);		// While paused, nothing uses the network. Waits until that's the case, a download has to start over later
 		bool takeThumbnail(Thumbnail& outThumbnail);
 
-		void requestInstall(const FileInfo& file, const std::string& modName, uint32_t modId = 0, int64_t modUpdated = 0);
+		// Puts it at the end of the queue. The number of it there, or 0 if the queue is full or has this file already
+		uint32_t requestInstall(const FileInfo& file, const std::string& modName, uint32_t modId = 0, int64_t modUpdated = 0);
+		void removeFromQueue(uint32_t number);		// Also cancels its download. One that's being unpacked stays, or the mod would be half there
+		void retryInstall(uint32_t number);			// A failed one: back to the end of the queue
 		bool getInstalledMod(uint32_t modId, InstalledMod& outMod);		// Once the thread has looked at the mods folder
-		void cancelInstall();
-		void acknowledgeInstall();
 		bool takeInstalledMod(std::string& outFolder);		// Once for each successful install, for the game to turn it on; empty after several mods at once (see modserver::InstallResult)
 
 		// The pieces, also used by the host test

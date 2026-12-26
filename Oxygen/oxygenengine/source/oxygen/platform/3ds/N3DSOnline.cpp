@@ -679,6 +679,14 @@ namespace n3ds
 			}
 		}
 
+		void interrupt()
+		{
+			gWanted = false;		// The next "update" starts it again
+			gProgress.mCancel = true;
+			for (int k = 0; k < 600 && gUsingNetwork; ++k)		// Up to 3 seconds
+				svcSleepThread(5 * 1000 * 1000);
+		}
+
 		void retry()
 		{
 			gRetry = true;

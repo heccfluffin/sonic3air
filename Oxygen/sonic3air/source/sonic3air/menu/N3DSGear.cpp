@@ -324,11 +324,11 @@ namespace n3ds
 					case Activity::SWAPPING_GHOSTS:	 text = "Wants to swap ghosts!";  break;
 					case Activity::FINDING_TEAM:	 text = "Wants to team up!";  break;
 					case Activity::RACING:			 text = "In a race";  break;
-					default:						 text = "In the menus";  break;
+					default:						 text = (note.mPlace == friends::Place::NONE) ? "In the menus" : friends::describePlace(note.mPlace);  break;
 				}
 				if (!note.mLook.mName.empty() && (note.mActivity == Activity::PLAYING || note.mActivity == Activity::SPECIAL_STAGE || note.mActivity == Activity::BONUS_STAGE))
 					return text + " as " + note.mLook.mName;
-				return note.mHasMods ? (text + " (mods)") : text;
+				return note.mHasMods ? (text + ", has mods") : text;
 			}
 
 			std::string describeAgo(uint64 time)
@@ -1268,7 +1268,11 @@ namespace n3ds
 							mPrankRow = (mPrankRow + 1) % (NUM_PRANK_ROWS + 1);
 							gearsounds::play(Sound::TAP);
 							if (mPrankRow > 0)
-								setStatus((mPrankRow == 1) ? "Pick a prank! Tap PRANK again for more." : "And these. Harmless! Well, mostly.", rgb(0xffe060));
+							{
+								static_assert(NUM_PRANK_ROWS == 4, "A line for each page");
+								static const char* const LINES[NUM_PRANK_ROWS] = { "Pranks, 1 of 4! Tap MORE for the others.", "2 of 4: banishment, trips, disguises...", "3 of 4: vines, springs, 1000 tons...", "4 of 4: straight from the bosses!" };
+								setStatus(LINES[mPrankRow - 1], rgb(0xffe060), 8.0f);
+							}
 							else
 								mStatusTime = 0.0f;
 							break;
@@ -2809,13 +2813,19 @@ namespace n3ds
 						const bool ready = (target != 0 && wait == 0);
 						mDraw.drawPanel(rect, ready ? neons[k] : mix(neons[k], rgb(0x505868), 180), (pressed || (k == 2 && mPrankRow)) ? 230 : ready ? 90 : 30, 7);
 						mDraw.drawIcon(ICONS[k], rect.x + 8, rect.y + (wait > 0 ? 6 : 8), ready ? 256 : 130);
-						mDraw.drawLabel(Recti(rect.x + 25, rect.y + (pressed ? 1 : 0), rect.width - 28, rect.height - (wait > 0 ? 5 : 0)), NAMES[k], ready ? rgb(0xffffff) : rgb(0xa0a8b8));
+						mDraw.drawLabel(Recti(rect.x + 25, rect.y + (pressed ? 1 : 0), rect.width - 28, rect.height - (wait > 0 || (k == 2 && mPrankRow) ? 5 : 0)), (k == 2 && mPrankRow) ? ((mPrankRow < NUM_PRANK_ROWS) ? "MORE" : "BACK") : NAMES[k], ready ? rgb(0xffffff) : rgb(0xa0a8b8));
 						if (wait > 0)
 						{
 							// Filling up again
 							const int filled = (int)((pause - std::min(wait, pause)) * (uint64)(rect.width - 16) / pause);
 							mDraw.fill(Recti(rect.x + 7, rect.y + rect.height - 7, rect.width - 16, 3), rgb(0x04060c));
 							mDraw.fill(Recti(rect.x + 7, rect.y + rect.height - 7, filled, 3), neons[k]);
+						}
+						else if (k == 2 && mPrankRow)
+						{
+							// Which page of them it is
+							for (int row = 1; row <= NUM_PRANK_ROWS; ++row)
+								mDraw.fill(Recti(rect.x + 17 + (row - 1) * 11, rect.y + rect.height - 8, 7, 3), (row == mPrankRow) ? rgb(0xffffff) : rgb(0x601008));
 						}
 					}
 				}
@@ -4495,6 +4505,7 @@ namespace n3ds
 		}
 
 		uint8 getCharacters()	{ return gPage.mCharacters; }
+		bool isDefending()		{ return gOpen && gPage.isDefending(); }
 		Look getLook()			{ return gPage.mLook; }
 
 		void setCharacters(uint8 characters, const Look& look)

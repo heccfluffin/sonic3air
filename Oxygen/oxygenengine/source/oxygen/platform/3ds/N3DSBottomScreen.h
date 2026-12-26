@@ -40,6 +40,9 @@ namespace n3ds
 		Request update(bool saveStatesAllowed, int slot, bool slotHasState);
 		void showResult(Result result);
 
+		// Something else used the screen, like an error message: everything has to be drawn again
+		void redraw();
+
 		// A page the game draws itself, instead of the controls
 		class Page
 		{

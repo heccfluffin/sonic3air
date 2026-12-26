@@ -30,12 +30,19 @@
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSRace.h"
 #include "oxygen/platform/3ds/N3DSRaceTalk.h"
+#include "oxygen/platform/3ds/N3DSMemoryPool.h"
+#include "oxygen/platform/3ds/N3DSModRemover.h"
+#include "oxygen/platform/3ds/N3DSHttp.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
+#include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSMadeAct.h"
 #include "oxygen/platform/3ds/N3DSEscapeMaps.h"
 
+#include <functional>
+#include <random>
+#include <csignal>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -2409,8 +2416,21 @@ namespace
 			}
 		}
 		check(inside, "the rings stay in their cells");
-		check(std::all_of(counts, counts + (int)Pattern::_NUM, [](int count) { return count > 50; }) && rings > 160 * 16 * 5, "all patterns come up, and there are plenty of rings");
+		check(counts[(int)Pattern::JUMP] == 0 && std::count_if(counts, counts + (int)Pattern::_NUM, [](int count) { return count > 50; }) == (int)Pattern::_NUM - 1 && rings > 160 * 16 * 5, "all patterns come up (a jump is up to the ground), and there are plenty of rings");
 		check(getPattern(1, 0, 3) != Pattern::FRENZY && getPattern(2, 1, 3) != Pattern::FRENZY && getPattern(3, 2, 3) != Pattern::FRENZY, "no flashing ring right at the start");
+
+		{
+			const int flat[NUM_COLUMNS] = { 300, 302, 304, 300, 298 }, slope[NUM_COLUMNS] = { 280, 290, 300, 310, 320 }, ledge[NUM_COLUMNS] = { 300, 300, 300, -1, -1 };
+			const int gap[NUM_COLUMNS] = { 300, -1, -1, -1, 320 }, cliff[NUM_COLUMNS] = { 300, 300, -1, -1, 350 }, end[NUM_COLUMNS] = { 300, 300, -1, -1, -1 };
+			check(getSuitable(Pattern::CIRCLE, flat) == Pattern::CIRCLE && getSuitable(Pattern::ARROWS, flat) == Pattern::ARROWS && getSuitable(Pattern::LINE, flat) == Pattern::LINE, "shapes are for flat ground");
+			check(getSuitable(Pattern::CIRCLE, slope) == Pattern::WAVE && getSuitable(Pattern::BLOCK, ledge) == Pattern::TWO_LINES && getSuitable(Pattern::LINE, slope) == Pattern::LINE && getSuitable(Pattern::BIG_RING, slope) == Pattern::BIG_RING, "lines go along slopes");
+			check(getSuitable(Pattern::LINE, gap) == Pattern::JUMP && getSuitable(Pattern::LINE, cliff) == Pattern::NOTHING && getSuitable(Pattern::LINE, end) == Pattern::NOTHING, "a jump is for gaps with another side");
+			Spot spots[MAX_SPOTS];
+			bool fits = true;
+			for (int k = 0; k < getSpots(Pattern::JUMP, spots); ++k)
+				fits = fits && spots[k].mColumn == -1 && std::abs((int)spots[k].mX) <= 54;
+			check(fits && (int)Pattern::_NUM <= 16, "a jump reaches from one side to the other");
+		}
 
 		// A whole rush
 		Rush rush;
@@ -2462,6 +2482,281 @@ namespace
 		check(rush.getState() == Rush::State::FINISHED && rush.getRound() == NUM_ROUNDS - 1, "all three beaten");
 	}
 
+	std::string startFlakyServer(int& outPid)		// The PID is to end it afterwards
+	{
+		unlink("port.txt");
+		if (FILE* pipe = popen("python3 " HOSTTEST_DIR "/flaky_server.py port.txt > /dev/null 2>&1 & echo $!", "r"))
+		{
+			check(fscanf(pipe, "%d", &outPid) == 1, "the test server runs");
+			pclose(pipe);
+		}
+		int port = 0;
+		for (int k = 0; k < 100 && port == 0; ++k)
+		{
+			usleep(50 * 1000);
+			std::ifstream("port.txt") >> port;
+		}
+		return "http://127.0.0.1:" + std::to_string(port);
+	}
+
+	void downloadQueue()
+	{
+		using namespace n3ds;
+		using Stage = gamebanana::QueueItem::Stage;
+		int pid = 0;
+		const std::string base = startFlakyServer(pid);
+		check(system("rm -rf queue_mods queue_work && mkdir queue_mods queue_work && python3 -c \"import zipfile, os\n"
+					 "for name in ('One', 'Two', 'Three', 'Four'):\n"
+					 "\tz = zipfile.ZipFile(name + '.zip', 'w')\n"
+					 "\tz.writestr(name + '/mod.json', '{ \\\"Metadata\\\": { \\\"Name\\\": \\\"' + name + '\\\", \\\"Author\\\": \\\"Me\\\", \\\"UniqueID\\\": \\\"me.' + name + '\\\" } }')\n"
+					 "\tz.writestr(name + '/audio/noise.bin', os.urandom(400000))\n"
+					 "\tz.close()\"") == 0, "four mods to download");
+		const auto makeFile = [&](uint32_t id, const std::string& name)
+		{
+			gamebanana::FileInfo file;
+			file.mId = id;
+			file.mName = name;
+			file.mUrl = base + "/files/" + name;
+			file.mSize = 400000;
+			return file;
+		};
+		const auto waitFor = [](const std::function<bool(const gamebanana::State&)>& condition)
+		{
+			for (int k = 0; k < 2000 && !condition(gamebanana::getState()); ++k)
+				usleep(5 * 1000);
+			return gamebanana::getState();
+		};
+		const auto getStage = [](const gamebanana::State& state, uint32_t number)
+		{
+			for (const gamebanana::QueueItem& item : state.mQueue)
+			{
+				if (item.mNumber == number)
+					return (int)item.mStage;
+			}
+			return -1;
+		};
+
+		gamebanana::start("queue_mods/", "queue_work/");
+		const uint32_t one = gamebanana::requestInstall(makeFile(1, "One.zip"), "One", 101, 5);
+		const uint32_t two = gamebanana::requestInstall(makeFile(2, "Two.zip"), "Two", 102, 5);
+		const uint32_t missing = gamebanana::requestInstall(makeFile(9, "Missing.zip"), "Missing", 109, 5);
+		const uint32_t three = gamebanana::requestInstall(makeFile(3, "Three.zip"), "Three", 103, 5);
+		check(one != 0 && two != 0 && three != 0 && missing != 0 && gamebanana::requestInstall(makeFile(2, "Two.zip"), "Two", 102, 5) == 0, "four in the queue, and the same one can't be there twice");
+		gamebanana::State state = waitFor([&](const gamebanana::State& s) { return getStage(s, one) == (int)Stage::DOWNLOADING && s.mQueue[0].mBytes > 50000; });
+		check(getStage(state, two) == (int)Stage::WAITING && getStage(state, three) == (int)Stage::WAITING && state.getNumPending() == 4, "the first one downloads, the others wait");
+		gamebanana::removeFromQueue(two);
+		check(gamebanana::getState().mQueue.size() == 3, "one is taken out while it waits");
+		state = waitFor([](const gamebanana::State& s) { return s.getNumPending() == 0; });
+		check(getStage(state, one) == (int)Stage::INSTALLED && getStage(state, three) == (int)Stage::INSTALLED && getStage(state, missing) == (int)Stage::FAILED,
+			  "the rest came one after another, and the one that's not there didn't stop them: " + (state.mQueue.size() == 3 ? state.mQueue[1].mMessage : ""));
+		std::string first, second, third;
+		check(gamebanana::takeInstalledMod(first) && gamebanana::takeInstalledMod(second) && !gamebanana::takeInstalledMod(third) && first == "One" && second == "Three" &&
+			  access("queue_mods/One/mod.json", F_OK) == 0 && access("queue_mods/Three/mod.json", F_OK) == 0 && access("queue_mods/Two", F_OK) != 0, "both are for the game to turn on");
+
+		// Cancelled while it's downloading, and one that gets interrupted because the sockets are needed
+		const uint32_t four = gamebanana::requestInstall(makeFile(4, "Four.zip"), "Four", 104, 5);
+		const uint32_t again = gamebanana::requestInstall(makeFile(2, "Two.zip"), "Two", 102, 5);
+		waitFor([&](const gamebanana::State& s) { return getStage(s, four) == (int)Stage::DOWNLOADING && nullptr != s.getRunning() && s.getRunning()->mBytes > 50000; });
+		gamebanana::removeFromQueue(four);
+		state = waitFor([&](const gamebanana::State& s) { return getStage(s, again) == (int)Stage::DOWNLOADING && nullptr != s.getRunning() && s.getRunning()->mBytes > 50000; });
+		check(getStage(state, four) == -1 && getStage(state, again) == (int)Stage::DOWNLOADING, "cancelled: the next one goes on");
+		gamebanana::setPaused(true);
+		check(getStage(gamebanana::getState(), again) == (int)Stage::WAITING, "paused: it waits");
+		gamebanana::setPaused(false);
+		state = waitFor([](const gamebanana::State& s) { return s.getNumPending() == 0; });
+		check(getStage(state, again) == (int)Stage::INSTALLED && access("queue_mods/Four", F_OK) != 0 && access("queue_work/gamebanana_download.bin", F_OK) != 0, "and then it's done, with nothing left behind");
+
+		// A failed one again
+		gamebanana::retryInstall(missing);
+		check(getStage(gamebanana::getState(), missing) == -1 && gamebanana::getState().mQueue.back().mName == "Missing", "trying again puts it at the end");
+		waitFor([](const gamebanana::State& s) { return s.getNumPending() == 0; });
+		int added = 0;
+		for (uint32_t k = 0; k < 40; ++k)
+			added += (gamebanana::requestInstall(makeFile(1000 + k, "Missing.zip"), "M") != 0) ? 1 : 0;
+		check(added >= (int)gamebanana::MAX_QUEUE && gamebanana::getState().mQueue.size() <= gamebanana::MAX_QUEUE, "it doesn't get longer than " + std::to_string(gamebanana::MAX_QUEUE));
+		gamebanana::stop();
+		check(gamebanana::getState().getNumPending() > 0, "leaving doesn't wait for all of them");
+		kill(pid, SIGTERM);
+	}
+
+	void brokenDownloads()
+	{
+		int pid = 0;
+		const std::string base = startFlakyServer(pid);
+		const auto isRight = []()
+		{
+			std::ifstream file("download.bin", std::ios::binary);
+			const std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+			bool right = (content.size() == 1000000);
+			for (size_t k = 0; k < content.size() && right; ++k)
+				right = ((uint8_t)content[k] == (uint8_t)(k * 7 + k / 251));
+			return right;
+		};
+		n3ds::http::Progress progress;
+		n3ds::http::Result result = n3ds::http::download(base + "/cut/300000", "download.bin", &progress);
+		check(result.mSuccess && isRight() && progress.mBytes == 1000000 && progress.mTotalBytes == 1000000, "a connection that breaks off every 300 KB: it goes on each time " + result.mError);
+		result = n3ds::http::download(base + "/whole/400000", "download.bin", &progress);
+		check(result.mSuccess && isRight(), "a server that only sends the whole file: once more from the start " + result.mError);
+		result = n3ds::http::download(base + "/whole/1000000", "download.bin", &progress);
+		check(result.mSuccess && isRight(), "nothing breaks off");
+		progress.mCancel = true;
+		result = n3ds::http::download(base + "/cut/300000", "download.bin", &progress);
+		check(!result.mSuccess && result.mError == "Cancelled." && access("download.bin", F_OK) != 0, "cancelled: nothing's left");
+		kill(pid, SIGTERM);
+	}
+
+	void uninstallMod()
+	{
+		using n3ds::ModRemover;
+		check(system("rm -rf rm_mods && mkdir -p rm_mods/Good/sprites rm_mods/Bad/sprites/deep/er rm_mods/Bad/audio rm_mods/Pack/One rm_mods/Pack/Two rm_mods/Zips && "
+					 "touch rm_outside rm_mods/active-mods.json rm_mods/Good/mod.json rm_mods/Bad/mod.json rm_mods/Pack/One/mod.json rm_mods/Pack/Two/mod.json rm_mods/Zips/a.zip && "
+					 "for i in $(seq 300); do touch rm_mods/Bad/sprites/$i.png rm_mods/Bad/sprites/deep/er/$i.bin; done") == 0, "some mods to uninstall");
+		const std::string mods = "rm_mods/";
+		const auto exists = [](const std::string& path) { return access(path.c_str(), F_OK) == 0; };
+		for (const char* path : { "", "/", ".", "..", "../rm_outside", "Good/../../rm_outside", "Good//sprites", "/etc", "Good\\sprites", "sdmc:/3ds", "Missing", "#uninstalled", "Good/." })
+			check(ModRemover::getPathToRemove(mods, path).empty() && !ModRemover().start(mods, path), std::string("\"") + path + "\" isn't a mod to uninstall");
+		check(!ModRemover().start("", "rm_outside") && exists("rm_outside") && !exists("rm_mods/#uninstalled"), "nothing was touched");
+		check(ModRemover::getPathToRemove(mods, "Pack/One") == "Pack/One" && ModRemover::getPathToRemove(mods, "Zips/a.zip/Some Mod") == "Zips/a.zip", "a mod in a folder, and one in a .zip file");
+
+		ModRemover remover;
+		check(!remover.startLeftovers(mods) && !remover.isRunning(), "nothing's left from before");
+		check(remover.start(mods, "Bad") && remover.isRunning() && !exists("rm_mods/Bad") && remover.getTotal() == 607 && remover.getDone() == 0, "it's gone at once, with all of its files");
+		remover.update(0);
+		check(remover.isRunning() && remover.getDone() == 1, "they get deleted bit by bit");
+
+		// Turned off meanwhile
+		ModRemover later;
+		check(later.startLeftovers(mods) && later.getTotal() == 606, "the next time, it goes on");
+		check(later.start(mods, "Pack/One") && exists("rm_mods/Pack/Two/mod.json") && !exists("rm_mods/Pack/One"), "another one at the same time");
+		while (later.update(5)) {}
+		check(!exists("rm_mods/#uninstalled") && later.getDone() == later.getTotal(), "all of it is deleted");
+		check(later.start(mods, "Pack/Two") && !exists("rm_mods/Pack") && later.start(mods, "Zips/a.zip") && !exists("rm_mods/Zips"), "folders without anything left in them go, too");
+		while (later.update(5)) {}
+		check(exists("rm_mods/Good/mod.json") && exists("rm_mods/Good/sprites") && exists("rm_mods/active-mods.json") && exists("rm_outside") && !exists("rm_mods/#uninstalled"), "everything else is still there");
+	}
+
+	void memoryPool()
+	{
+		n3ds::MemoryPool pool;
+		check(nullptr == pool.allocate(100) && !pool.contains(&pool), "without any memory, it has none to give");
+		const size_t SIZE = 8 * 1024 * 1024;
+		std::vector<uint64_t> memory(SIZE / 8 + 2, 0x1111111111111111ull);
+		pool.setup(&memory[1], SIZE);
+		void* all = pool.allocate(SIZE - 24);
+		check(nullptr != all && nullptr == pool.allocate(1) && pool.isValid(), "all of it at once");
+		pool.release(all);
+		check(pool.getUsed() == 0 && nullptr == pool.allocate(SIZE) && nullptr == pool.allocate((size_t)-1) && pool.isValid(), "too much: nothing");
+
+		// Sizes like in the game, in no order. Each block is filled, and has to be the same at its end
+		struct Part { uint8_t* mData; size_t mSize; uint8_t mValue; };
+		std::vector<Part> parts;
+		std::mt19937 random(12345);
+		int failed = 0;
+		int broken = 0;
+		int unaligned = 0;
+		int invalid = 0;
+		size_t most = 0;
+		for (int round = 0; round < 400000; ++round)
+		{
+			const bool filling = ((round / 20000) & 1) == 0;
+			if (parts.empty() || random() % 100 < (filling ? 58u : 42u))
+			{
+				const size_t size = (random() % 100 < 90) ? (random() % 3000) : (random() % 400 != 0) ? (random() % 60000) : (random() % 2000000);
+				Part part = { (uint8_t*)pool.allocate(size), size, (uint8_t)random() };
+				if (nullptr == part.mData)
+				{
+					++failed;
+					continue;
+				}
+				if (((uintptr_t)part.mData & 7) != 0 || !pool.contains(part.mData) || !pool.contains(part.mData + size))
+					++unaligned;
+				memset(part.mData, part.mValue, size);
+				parts.push_back(part);
+				most = std::max(most, pool.getUsed());
+			}
+			else
+			{
+				const size_t index = random() % parts.size();
+				const Part part = parts[index];
+				if (part.mSize > 0 && (part.mData[0] != part.mValue || memcmp(part.mData, part.mData + 1, part.mSize - 1) != 0))
+					++broken;
+				pool.release(part.mData);
+				parts[index] = parts.back();
+				parts.pop_back();
+			}
+			if (round % 500 == 0 && !pool.isValid())
+				++invalid;
+		}
+		check(broken == 0 && unaligned == 0 && invalid == 0, "400000 blocks came and went, none of them touched another");
+		check(failed > 0 && most > SIZE * 85 / 100, "it was full in between: " + std::to_string(most * 100 / SIZE) + "% used, " + std::to_string(failed) + " times there was no room");
+		for (const Part& part : parts)
+			pool.release(part.mData);
+		all = pool.allocate(SIZE - 24);
+		check(nullptr != all && memory.front() == 0x1111111111111111ull && memory.back() == 0x1111111111111111ull, "afterwards, it's one piece again, and nothing around it was touched");
+	}
+
+	void updaterInfo()
+	{
+		using namespace n3ds::updater;
+		check(getBuildNumber("b138-47ea893") == 138 && getBuildNumber("v0.1.0-b150") == 150 && getBuildNumber("b7") == 7, "the number of published builds");
+		check(getBuildNumber("47ea893") == 0 && getBuildNumber("b47ea89") == 0 && getBuildNumber("local") == 0 && getBuildNumber("") == 0 && getBuildNumber("b-1") == 0, "local builds have none, even if the commit starts with a b");
+
+		// SHA-256, in pieces of any size
+		Sha256 empty;
+		check(empty.finish() == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "SHA-256 of nothing");
+		std::string text;
+		for (int k = 0; k < 1000; ++k)
+			text += (char)(k * 7 + k / 13);
+		std::ofstream("sha_test.bin", std::ios::binary) << text;
+		std::string expected;
+		if (FILE* pipe = popen("sha256sum sha_test.bin", "r"))
+		{
+			char line[80] = "";
+			if (nullptr != fgets(line, 65, pipe))
+				expected = line;
+			pclose(pipe);
+		}
+		bool same = true;
+		for (const size_t piece : { 1, 55, 63, 64, 65, 119, 1000 })
+		{
+			Sha256 hash;
+			for (size_t k = 0; k < text.size(); k += piece)
+				hash.add(text.data() + k, std::min(piece, text.size() - k));
+			same = same && (hash.finish() == expected);
+		}
+		check(same && expected.length() == 64, "SHA-256 is the same as sha256sum's: " + expected);
+
+		// What CI makes for a build
+		std::string made;
+		std::ofstream("made.cia") << "cia";
+		std::ofstream("made.3dsx") << "3dsx!";
+		if (FILE* pipe = popen(("python3 " HOSTTEST_DIR "/../make_update_info.py --label b140-1234567 --build 140 --cia made.cia --3dsx made.3dsx --output update.txt 2>&1"), "r"))
+		{
+			char line[256];
+			while (nullptr != fgets(line, sizeof(line), pipe))
+				made += line;
+			pclose(pipe);
+		}
+		std::ifstream file("update.txt");
+		const std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+		Info info;
+		check(parseInfo(content, info) && info.mBuild == 140 && info.mLabel == "b140-1234567" && info.mCia.mSize == 3 && info.m3dsx.mSize == 5, "CI's update.txt can be read " + made);
+		check(info.mCia.mHash.length() == 64 && info.mCia.mHash != info.m3dsx.mHash && info.mNews.size() == 6 && !info.mNews[0].mPoints.empty(), "... with the hashes, and what's new in " + std::to_string(info.mNews.size()) + " builds");
+		check(content.size() < 40 * 1024, "... it's small: " + std::to_string(content.size()) + " bytes");
+		const std::vector<n3ds::whatsnew::Entry> all = getNewsSince(info, 1);
+		check(all.size() == info.mNews.size() && getNewsSince(info, 140).empty(), "all of the news for an old build, none for the same one");
+
+		const std::string hash(64, 'a');
+		const std::string good = "sonic3air-3ds update 1\r\nlabel=b9-x\nbuild=9\nsomething=new\ncia=100 " + hash + "\n3dsx=99 " + hash + "\n\n## next | Today\n- A\n## b8 | Before\n- B\n## b6 | Long ago\n- C\n";
+		check(parseInfo(good, info) && info.mNews.size() == 3 && info.mNews[0].mBuild == "b9" && getNewsSince(info, 7).size() == 2 && getNewsSince(info, 8).size() == 1, "\"next\" is the build itself");
+		int refused = 0;
+		for (const std::string& bad : { std::string(), std::string("<html>Not Found</html>"), good.substr(0, 60), std::string("sonic3air-3ds update 2\n") + good.substr(24),
+										std::string("sonic3air-3ds update 1\nbuild=0\ncia=1 ") + hash + "\n3dsx=1 " + hash, std::string("sonic3air-3ds update 1\nbuild=9\ncia=1 abc\n3dsx=1 ") + hash,
+										std::string("sonic3air-3ds update 1\nbuild=9\ncia=99999999999 ") + hash + "\n3dsx=1 " + hash })
+			refused += parseInfo(bad, info) ? 0 : 1;
+		check(refused == 7, "anything else is refused");
+	}
+
 	void featureSwitches()
 	{
 		using namespace n3ds::features;
@@ -2474,7 +2769,7 @@ namespace
 		check(isOn(Feature::EXTRAS) && isOn(Feature::SONIC_GEAR) && isOn(Feature::CHALLENGES) && isOn(Feature::BANK_ALARM) && isOn(Feature::UPDATE_NOTICE) && isOn(Feature::SAVE_BUTTONS) && isOn(Feature::SCREENSHOTS), "... and all the others are on");
 		getSwitch(Feature::EXTRAS) = false;
 		check(!isOn(Feature::SONIC_GEAR) && !isOn(Feature::CHALLENGES) && !isOn(Feature::UPDATE_NOTICE), "without the extras, none of them is there");
-		check(isOn(Feature::SAVE_BUTTONS) && isOn(Feature::SCREENSHOTS), "... save states and screenshots have their own switches");
+		check(isOn(Feature::SAVE_BUTTONS) && isOn(Feature::SCREENSHOTS) && isOn(Feature::UPDATE_CHECK), "... save states and screenshots have their own switches");
 		save();
 		n3ds::filewriter::waitUntilDone();
 		std::ifstream file(path);
@@ -2994,6 +3289,11 @@ namespace
 			friendNote.mTeamPartner = 55;
 			return friendNote;
 		};
+		const auto liveNoteOf = [](Note friendNote)
+		{
+			friendNote.mLive = true;
+			return friendNote;
+		};
 		check(list.onNote(makeFriend(1, Activity::MENU), 1000) && !list.onNote(makeFriend(1, Activity::PLAYING), 2000) && list.getFriends().size() == 1 && list.getFriends()[0].mNote.mActivity == Activity::PLAYING, "someone new is noticed once, then kept up to date");
 		list.onNote(makeFriend(2, Activity::MENU), 200000);
 		list.update(200000);
@@ -3008,6 +3308,30 @@ namespace
 			check(List::isNearby(liveList.getFriends()[0], 40000) && !List::isNearby(liveList.getFriends()[0], 50000), "both LIVE: someone who left is gone after 45 seconds");
 			liveList.onNote(liveNote, 1000, false);
 			check(List::isNearby(liveList.getFriends()[0], 250000), "but not if this console only listens every 2 minutes");
+		}
+		{
+			// Off to the Internet, so local wireless goes quiet
+			Note browsing = makeFriend(9, Activity::MENU);
+			browsing.mLive = true;
+			browsing.mPlace = Place::MOD_DOWNLOAD;
+			Note received;
+			const std::vector<uint8_t> bytes = makeNote(browsing);
+			check(readNote(bytes.data(), bytes.size(), received) && received.mPlace == Place::MOD_DOWNLOAD && received.mZone == 0 && std::string(describePlace(received.mPlace)) == "Downloading mods", "a friend is downloading mods");
+			List quietList, onlineList;
+			quietList.onNote(received, 1000, true);
+			onlineList.onNote(received, 1000, true, true);
+			check(List::isNearby(quietList.getFriends()[0], 10 * 60000) && !List::isNearby(quietList.getFriends()[0], 16 * 60000), "... so they still count as there for 15 minutes");
+			check(!List::isNearby(onlineList.getFriends()[0], 60000), "... but not online, where they go on telling");
+			quietList.onNote(liveNoteOf(makeFriend(9, Activity::PLAYING)), 60000, true);
+			check(!List::isNearby(quietList.getFriends()[0], 60000 + 50000), "... and back in a level, it's as always");
+			browsing.mPlace = Place::QUIZ;
+			const std::vector<uint8_t> bytes3 = makeNote(browsing);
+			check(readNote(bytes3.data(), bytes3.size(), received) && received.mPlace == Place::QUIZ && !needsInternet(Place::QUIZ) && !needsInternet(Place::VAULT_DEFENSE) && !needsInternet(Place::MODS) && needsInternet(Place::UPDATE), "in the quiz, the radio goes on");
+			Note playing = makeFriend(9, Activity::PLAYING);
+			playing.mZone = 3;
+			playing.mPlace = Place::MODS;
+			const std::vector<uint8_t> bytes2 = makeNote(playing);
+			check(readNote(bytes2.data(), bytes2.size(), received) && received.mZone == 3 && received.mPlace == Place::NONE, "in a level, it's the zone");
 		}
 		Note waiting = makeFriend(2, Activity::SWAPPING_GHOSTS);
 		waiting.mMedalLevel = 0;
@@ -3502,6 +3826,8 @@ void modServer()
 		check(!modserver::isSafeZipPath("../evil.txt") && !modserver::isSafeZipPath("a/../../b") && !modserver::isSafeZipPath("/abs") &&
 			  !modserver::isSafeZipPath("sdmc:/x") && modserver::isSafeZipPath("a/b..c/d.png"), "unsafe paths in zips are refused");
 		check(modserver::cleanFolderName("My Mod: v2?") == "My Mod_ v2_" && modserver::cleanFolderName(" .. ") == "mod", "folder names are cleaned up");
+		check(modserver::cleanFilePath("Extra MMM\\I\xef""LL CRUSH YOU!!!.jpeg") == "Extra MMM/I_LL CRUSH YOU!!!.jpeg" && modserver::cleanFilePath("a /b./c?.png") == "a_/b_/c_.png" &&
+			  modserver::cleanFilePath("Pok\xc3\xa9/mod.json") == "Pok\xc3\xa9/mod.json" && modserver::cleanFilePath("a/../b/") == "a/../b/", "file names the SD card can't have are cleaned up");
 	}
 
 	// A QR code for the address is made on the 3DS
@@ -3755,6 +4081,7 @@ void gameBanana()
 	auto t0 = std::chrono::steady_clock::now();
 	const auto seconds = [&]() { return std::to_string((int)(std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() * 1000)) + " ms"; };
 	gamebanana::requestList(gamebanana::Listing::NEWEST, "", 1);
+	const auto isInstallDone = [](const gamebanana::State& s) { return !s.mQueue.empty() && s.mQueue.back().isDone(); };
 	auto listed = waitFor([](const gamebanana::State& s) { return s.mListLoad == gamebanana::Load::READY || s.mListLoad == gamebanana::Load::FAILED; }, 30);
 	check(listed.second.mListLoad == gamebanana::Load::READY && listed.second.mMods.size() == 15,
 		  "online, newest: " + std::to_string(listed.second.mMods.size()) + " mods in " + seconds() + (listed.second.mListError.empty() ? "" : " - " + listed.second.mListError) +
@@ -3794,13 +4121,12 @@ void gameBanana()
 	{
 		t0 = std::chrono::steady_clock::now();
 		gamebanana::requestInstall(detailed.second.mDetails.mFiles[0], detailed.second.mDetails.mName, detailed.second.mDetails.mId, detailed.second.mDetails.mDateUpdated);
-		auto installed = waitFor([](const gamebanana::State& s) { return s.mInstall == gamebanana::Install::DONE; }, 60);
-		check(installed.second.mInstallSuccess, "online install: " + installed.second.mInstallMessage + " (" + seconds() + ")");
+		auto installed = waitFor(isInstallDone, 60);
+		check((installed.second.mQueue.back().mStage == gamebanana::QueueItem::Stage::INSTALLED), "online install: " + installed.second.mQueue.back().mMessage + " (" + seconds() + ")");
 		std::string folder;
 		const bool told = gamebanana::takeInstalledMod(folder);
 		check(told && exists(modsDir + folder + "/mod.json") && exists(modsDir + folder + "/scripts/main.lemon"), "... in the mods folder: " + folder);
 		check(!exists(workDir + "gamebanana_download.bin") && !exists(workDir + "gamebanana_install"), "... and the download is cleaned up");
-		gamebanana::acknowledgeInstall();
 
 		// Noted as installed from GameBanana, also after the browser is opened again
 		gamebanana::InstalledMod note;
@@ -3827,11 +4153,10 @@ void gameBanana()
 		file.mUrl = test.second;
 		t0 = std::chrono::steady_clock::now();
 		gamebanana::requestInstall(file, test.first);
-		auto installed = waitFor([](const gamebanana::State& s) { return s.mInstall == gamebanana::Install::DONE; }, 60);
+		auto installed = waitFor(isInstallDone, 60);
 		std::string folder;
-		const bool told = installed.second.mInstallSuccess && gamebanana::takeInstalledMod(folder);
-		check(told && exists(modsDir + folder + "/mod.json"), "online " + test.first + ": " + installed.second.mInstallMessage + " -> " + folder + " (" + seconds() + ")");
-		gamebanana::acknowledgeInstall();
+		const bool told = (installed.second.mQueue.back().mStage == gamebanana::QueueItem::Stage::INSTALLED) && gamebanana::takeInstalledMod(folder);
+		check(told && exists(modsDir + folder + "/mod.json"), "online " + test.first + ": " + installed.second.mQueue.back().mMessage + " -> " + folder + " (" + seconds() + ")");
 	}
 
 	// Cancelling a bigger download (Amy Galore, about 10 MB)
@@ -3841,12 +4166,11 @@ void gameBanana()
 		big.mUrl = "https://gamebanana.com/dl/1752484";
 		big.mSize = 9607788;
 		gamebanana::requestInstall(big, "Amy Galore");
-		waitFor([](const gamebanana::State& s) { return s.mBytes > 0; }, 20);
-		gamebanana::cancelInstall();
-		auto cancelled = waitFor([](const gamebanana::State& s) { return s.mInstall == gamebanana::Install::DONE; }, 20);
-		check(!cancelled.second.mInstallSuccess && cancelled.second.mInstallMessage == "Download cancelled." && !exists(workDir + "gamebanana_download.bin"),
-			  "online cancel: '" + cancelled.second.mInstallMessage + "', nothing left behind");
-		gamebanana::acknowledgeInstall();
+		waitFor([](const gamebanana::State& s) { return nullptr != s.getRunning() && s.getRunning()->mBytes > 0; }, 20);
+		gamebanana::removeFromQueue(gamebanana::getState().mQueue.back().mNumber);
+		for (int k = 0; k < 200 && exists(workDir + "gamebanana_download.bin"); ++k)
+			std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		check(gamebanana::getState().getNumPending() == 0 && !exists(workDir + "gamebanana_download.bin"), "online cancel: nothing left behind");
 	}
 
 	// Leaving the game while a mod is being unpacked: it gets finished first
@@ -3855,16 +4179,16 @@ void gameBanana()
 		file.mName = "amy_galore.zip";		// The big one, so it takes a moment
 		file.mUrl = "https://gamebanana.com/dl/1752484";
 		gamebanana::requestInstall(file, file.mName);
-		gamebanana::Install install = gamebanana::Install::IDLE;
-		for (int k = 0; k < 60000 && install != gamebanana::Install::UNPACKING && install != gamebanana::Install::DONE; ++k)
+		gamebanana::QueueItem::Stage install = gamebanana::QueueItem::Stage::WAITING;
+		for (int k = 0; k < 60000 && install <= gamebanana::QueueItem::Stage::DOWNLOADING; ++k)
 		{
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
-			install = gamebanana::getState().mInstall;
+			install = gamebanana::getState().mQueue.back().mStage;
 		}
-		const bool stillUnpacking = (install == gamebanana::Install::UNPACKING);
+		const bool stillUnpacking = (install == gamebanana::QueueItem::Stage::UNPACKING);
 		gamebanana::finishUnpacking();
 		const gamebanana::State state = gamebanana::getState();
-		check(state.mInstall == gamebanana::Install::DONE && state.mInstallSuccess, std::string("leaving while a mod is ") + (stillUnpacking ? "being unpacked" : "(just) installed") + ": it's complete");
+		check(state.mQueue.back().mStage == gamebanana::QueueItem::Stage::INSTALLED, std::string("leaving while a mod is ") + (stillUnpacking ? "being unpacked" : "(just) installed") + ": it's complete");
 	}
 	gamebanana::stop();
 }
@@ -4105,7 +4429,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

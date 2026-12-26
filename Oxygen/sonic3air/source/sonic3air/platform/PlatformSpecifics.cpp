@@ -16,6 +16,7 @@
 #endif
 
 #if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSMemoryPool.h"
 	#include "oxygen/platform/3ds/N3DSSplash.h"
 	#include <3ds.h>
 	#include <sys/stat.h>
@@ -59,10 +60,17 @@
 			__ctru_heap_size = heapSize;
 			__ctru_linear_heap_size = remaining - heapSize;
 
+			// The GPU and the sound use a few MB of the linear memory. What's left of it is more room for "new"
+			const u32 keptLinearSize = 24u << 20;
+			const u32 poolSize = (__ctru_linear_heap_size > keptLinearSize + (4u << 20)) ? (__ctru_linear_heap_size - keptLinearSize) : 0;
+
 			if (R_FAILED(svcControlMemory(&__ctru_heap, OS_HEAP_AREA_BEGIN, 0x0, __ctru_heap_size, MEMOP_ALLOC, (MemPerm)(MEMPERM_READ | MEMPERM_WRITE))))
 				svcBreak(USERBREAK_PANIC);
 			if (R_FAILED(svcControlMemory(&__ctru_linear_heap, 0x0, 0x0, __ctru_linear_heap_size, MEMOP_ALLOC_LINEAR, (MemPerm)(MEMPERM_READ | MEMPERM_WRITE))))
 				svcBreak(USERBREAK_PANIC);
+
+			__ctru_linear_heap_size -= poolSize;		// It's at the end
+			n3ds::memorypool::startup((void*)(__ctru_linear_heap + __ctru_linear_heap_size), poolSize);
 
 			mappableInit(OS_MAP_AREA_BEGIN, OS_MAP_AREA_END);
 

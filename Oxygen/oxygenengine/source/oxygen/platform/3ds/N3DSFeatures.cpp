@@ -21,7 +21,7 @@ namespace n3ds
 		{
 			const char* FILE_PATH = "sdmc:/3ds/sonic3air/savedata/3ds_features.txt";
 			const int NUM = (int)Feature::_NUM;
-			const char* const KEYS[NUM] = { "extras", "sonic_gear", "challenges", "bank_alarm", "raids", "update_notice", "save_buttons", "screenshots" };
+			const char* const KEYS[NUM] = { "extras", "sonic_gear", "challenges", "bank_alarm", "raids", "update_notice", "save_buttons", "screenshots", "update_check" };
 			bool gSwitches[NUM];
 			bool gSaved[NUM];			// As last loaded / saved
 			bool gLoaded = false;

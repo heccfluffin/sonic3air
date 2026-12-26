@@ -3,6 +3,7 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 26, 2026
+- The game updates itself! When a new build is out, a card in the main menu tells you. Press Y, read what's new, and it downloads and installs right here, while Sonic runs after the rings and celi's song plays. You can also look yourself: Journal, Look for Updates. From this build on, for the ones after it.
 - Hey Ho, Heat Arms and the Death Ball machine got out of the vault! In the Chaos Challenge, they're three new dangers: TIMBER!, BOWLING NIGHT and HEAT ARMS. Beat one for 10 rings and a break.
 - Doom Challenge: BAD COMPANY. All three are after you, one after the other.
 - Three new pranks: TIMBER! sends a lumberjack, STRIKE! makes your friend the pin, and BIG HAND grabs them, shakes them and throws them. They fly far, but nobody gets hurt. Your friend needs this build, too.
@@ -12,6 +13,7 @@
 - The four vaults in other zones have a real wall around the door, a podium from the zone, and a door of their own: wood for the Mushroom Cellar, old copper for the Sunken Palace, ice for the Ice Box, and stripes for Las Eggas.
 - Badnik pets wear their hats where they belong, also while they move, and tall ones don't lose them at the top of the picture anymore. Those from Angel Island live in the real jungle now.
 - Escape Zone: the big pillars have the right colors, and you run in front of them.
+- Mods with odd file names in them, like "Ultimate Mecha Sonic MK.II" with its ILL CRUSH YOU picture, install without an error.
 - The music keeps playing after you install a mod or switch one on or off.
 - If the 3DS lost its Internet connection, for example after wireless play, the mod browser and the Sonic Gear's ONLINE get it back without a trip to the HOME Menu.
 - The page in Universal-Updater's store is easier to read.

@@ -434,6 +434,11 @@ void MenuBackground::open3DSMenu()
 #endif
 
 #if defined(PLATFORM_3DS)
+bool MenuBackground::isInQuiz() const
+{
+	return m3DSMenu->isInQuiz();
+}
+
 bool MenuBackground::isModsMenuOpen() const
 {
 	return (mModsMenu->getBaseState() != GameMenuBase::BaseState::INACTIVE);

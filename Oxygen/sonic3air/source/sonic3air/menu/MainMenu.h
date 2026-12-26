@@ -65,5 +65,6 @@ private:
 	State mState = State::INACTIVE;
 #if defined(PLATFORM_3DS)
 	bool mShowing3DSMenu = false;
+	float mUpdateCard = 0.0f;		// The card about a new build moves in
 #endif
 };

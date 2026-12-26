@@ -57,6 +57,8 @@ public:
 #if defined(PLATFORM_3DS)
 	void open3DSMenu();
 	bool isModsMenuOpen() const;
+	bool isInQuiz() const;
+	inline const ModsMenu& getModsMenu() const  { return *mModsMenu; }
 #endif
 	void openMods();
 

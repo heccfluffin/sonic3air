@@ -13,6 +13,9 @@
 #include "oxygen/application/modding/ModManager.h"
 #include "oxygen/helper/Utils.h"
 #include "oxygen/platform/PlatformFunctions.h"
+#if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSMemory.h"
+#endif
 
 #include <lemon/compiler/Compiler.h>
 #include <lemon/compiler/TokenHelper.h>
@@ -386,16 +389,20 @@ LemonScriptProgram::LoadingResult LemonScriptProgram::loadAllScriptModules(const
 				}
 
 				// Create and compile module
+			#if defined(PLATFORM_3DS)
+				n3ds::memory::ModMeter memoryMeter(mod->mLocalDirectoryHash);
+			#endif
 				lemon::Module* module = new lemon::Module(mod->mUniqueID, new ModuleAppendedInfo(mod));
+				mInternal.mModModules.push_back(module);		// Already here, so it gets deleted even if there's an exception
 				const std::wstring mainScriptFilename = mod->mFullPath + L"scripts/main.lemon";
 				loadingResult = loadScriptModule(*module, globalsLookup, mainScriptFilename);
 				if (loadingResult == LoadingResult::SUCCESS)
 				{
-					mInternal.mModModules.push_back(module);
 					previousModule = module;
 				}
 				else
 				{
+					mInternal.mModModules.pop_back();
 					delete module;
 					break;
 				}
@@ -483,6 +490,14 @@ LemonScriptProgram::LoadingResult LemonScriptProgram::loadScriptModule(lemon::Mo
 		if (compileSuccess || compiler.getErrors().empty())
 			return LoadingResult::SUCCESS;
 	}
+#if defined(PLATFORM_3DS)
+	catch (const std::bad_alloc&)
+	{
+		// Not the script's fault. Whoever turned on the mods can do something about it
+		module.clear();
+		throw;
+	}
+#endif
 	catch (...)
 	{
 		RMX_ERROR("Script compilation failed due to an unhandled exception", );

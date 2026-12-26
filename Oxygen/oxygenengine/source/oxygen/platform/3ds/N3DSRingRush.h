@@ -47,7 +47,7 @@ namespace n3ds
 		Plan makePlan(uint32_t random);
 
 		// The level is split into cells, each with one of these (or nothing) wherever there's ground for it
-		enum class Pattern : uint8_t { NOTHING = 0, LINE, TWO_LINES, ARCH, BLOCK, DIAMOND, BIG_RING, FRENZY, _NUM };
+		enum class Pattern : uint8_t { NOTHING = 0, LINE, TWO_LINES, WAVE, JUMP, BLOCK, DIAMOND, CIRCLE, ARROWS, BIG_RING, FRENZY, _NUM };
 		static const int CELL_SIZE = 128;
 		static const int MAX_SPOTS = 12;
 		struct Spot
@@ -61,6 +61,11 @@ namespace n3ds
 		int getSpots(Pattern pattern, Spot* outSpots);			// Returns how many of the MAX_SPOTS it has
 		static const int NUM_COLUMNS = 5;
 		int getColumnX(int column);								// From the middle of the cell
+
+		// What suits the ground there: "ground" is its height in each column, or -1 where there isn't any. Shapes need it to be flat, and
+		// the way of a jump is only for gaps
+		Pattern getSuitable(Pattern pattern, const int* ground);
+		Pattern getWithoutShape(Pattern pattern);				// If there's no room for all of a shape's rings
 
 		// For some seconds after taking one of the flashing rings
 		enum class Frenzy : uint8_t { NONE = 0, RAIN, MAGNET, DOUBLE, GOLD_SHOES, _NUM };

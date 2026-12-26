@@ -123,7 +123,7 @@ namespace n3ds
 					if (frame == 4 + gZone)
 						emu().writeMemory8(address + 0x22, 0);		// An empty one
 					else if (frame == 0)
-						RenderParts::instance().getSpriteManager().drawCustomSprite(gNameKey, Vec2i((int16)emu().readMemory16(address + 0x10) - 128, (int16)emu().readMemory16(address + 0x14) - 128), 0, 0x80, 0xf000, Color::WHITE);	// Without the tint of the fading
+						RenderParts::instance().getSpriteManager().drawCustomSprite(gNameKey, Vec2i((int16)emu().readMemory16(address + 0x10) - 128, (int16)emu().readMemory16(address + 0x14) - 128), 0, 0xc0, 0xf000, Color::WHITE);	// In front of everything, and without the tint of the fading
 				}
 			}
 		}

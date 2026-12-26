@@ -42,6 +42,20 @@ namespace n3ds
 			_NUM
 		};
 
+		// More about Activity::MENU, only since b139 (older builds don't look at it)
+		enum class Place : uint8_t
+		{
+			NONE = 0,
+			MODS,				// The Mods menu
+			MOD_BROWSER,		// These need the Internet, so there's no local wireless while that takes
+			MOD_DOWNLOAD,
+			UPDATE,
+			QUIZ,				// Robotnik's
+			VAULT_DEFENSE,
+			_NUM
+		};
+		inline bool needsInternet(Place place)  { return place >= Place::MOD_BROWSER && place <= Place::UPDATE; }
+
 		// When to tell others and look for them while playing (on the Friends page, it's always)
 		enum class Visibility : uint8_t
 		{
@@ -101,6 +115,7 @@ namespace n3ds
 			Activity mActivity = Activity::MENU;
 			uint8_t mZone = 0;				// As the game counts them
 			uint8_t mAct = 0;
+			Place mPlace = Place::NONE;		// In the menus
 			uint8_t mCharacters = 0;		// 0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles, 4 Knuckles & Tails
 			uint16_t mMedalLevel = 0;		// 0 for unknown
 			uint64_t mTeamPartner = 0;		// Today's, 0 for none
@@ -178,11 +193,12 @@ namespace n3ds
 			static const size_t MAX_FRIENDS = 8;
 			static const uint64_t NEARBY_TIME = 5 * 60 * 1000;			// Missing two check-ins is nothing special
 			static const uint64_t NEARBY_TIME_LIVE = 45 * 1000;			// If both are on the air all the time
+			static const uint64_t AWAY_TIME = 15 * 60 * 1000;			// If they said they're off to the Internet
 			static const uint64_t FORGET_TIME = 24 * 60 * 60 * 1000;
 			static const uint64_t CLOCK_SLACK = 2 * 60 * 60 * 1000;		// The clock may have been set back a bit, e.g. for winter time
 
 		public:
-			bool onNote(const Note& note, uint64_t now, bool live = false);		// True for someone who wasn't nearby before; "live" if this console is
+			bool onNote(const Note& note, uint64_t now, bool live = false, bool online = false);		// True for someone who wasn't nearby before; "live" if this console is
 			void update(uint64_t now);
 			std::vector<uint8_t> save(uint64_t now, uint64_t clock) const;		// For the next time the game runs. "clock" goes on while it doesn't
 			void load(const std::vector<uint8_t>& data, uint64_t now, uint64_t clock);		// Nobody of them counts as nearby
@@ -308,6 +324,12 @@ namespace n3ds
 		bool isPageOpen();
 		void setGearOpen(bool open);		// The Sonic Gear on the bottom screen: on the air as well, unless the visibility is OFF
 		bool isBlocked();
+		const char* describePlace(Place place);		// Like "Browsing mods"; empty for NONE
+
+		// Before the wireless goes to the Internet: is there anyone to tell it, and did they get to hear it?
+		bool shouldSayGoodbye();
+		bool isGoodbyeSaid();
+
 		void refresh();					// Off the air and on again right away, whatever went wrong before
 		bool isRefreshing();
 		void saveSeen();				// At exit: who was seen, with their last status

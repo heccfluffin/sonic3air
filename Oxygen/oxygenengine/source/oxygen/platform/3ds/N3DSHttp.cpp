@@ -15,6 +15,7 @@
 #include <curl/curl.h>
 #include <cstdio>
 #include <cstdlib>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #if !defined(N3DS_HOST_TEST)
@@ -32,6 +33,9 @@ namespace n3ds
 			// Says what's asking, without anything about the player
 			const char* const USER_AGENT = "SonicAIR-3DS/1.0 (unofficial Nintendo 3DS port of Sonic 3 A.I.R.)";
 
+			const int RECEIVE_BUFFER = 32 * 1024;		// The most that's known to work on the 3DS
+			const int MAX_ATTEMPTS = 5;					// Without getting any further
+
 			thread_local CURL* gHandle = nullptr;		// Reused, so the next request to the same server can skip the TLS handshake (slow on the 3DS)
 
 			struct Transfer
@@ -41,6 +45,7 @@ namespace n3ds
 				size_t mMaxBytes = 0;
 				Progress* mProgress = nullptr;
 				const std::vector<uint8_t>* mPost = nullptr;
+				uint64_t mOffset = 0;			// How much of the file is there already
 				bool mTooBig = false;
 				bool mWriteFailed = false;
 			};
@@ -74,12 +79,34 @@ namespace n3ds
 				Transfer& transfer = *(Transfer*)user;
 				if (nullptr != transfer.mProgress)
 				{
-					transfer.mProgress->mBytes = (uint64_t)nowDown;
-					transfer.mProgress->mTotalBytes = (uint64_t)totalDown;
+					transfer.mProgress->mBytes = transfer.mOffset + (uint64_t)nowDown;
+					if (totalDown > 0 || transfer.mOffset == 0)
+						transfer.mProgress->mTotalBytes = transfer.mOffset + (uint64_t)totalDown;
 					if (transfer.mProgress->mCancel)
 						return 1;		// Aborts the transfer
 				}
 				return 0;
+			}
+
+			int socketCallback(void*, curl_socket_t socket, curlsocktype)
+			{
+				// Without this, the server may only send a few KB before it has to wait for an answer: the farther away it is, the slower it gets
+				int before = 0;
+				socklen_t length = sizeof(before);
+				getsockopt(socket, SOL_SOCKET, SO_RCVBUF, &before, &length);
+				int size = RECEIVE_BUFFER;
+				const bool success = (before >= size) || (setsockopt(socket, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size)) == 0);
+				static std::atomic<bool> isLogged(false);
+				if (!isLogged.exchange(true))
+					RMX_LOG_INFO("HTTPS: receive buffer " << before << (success ? ", now " : ", can't be ") << std::max(before, size) << " bytes");
+				return CURL_SOCKOPT_OK;
+			}
+
+			// The connection got lost on the way, so the rest can be asked for with a new one
+			bool canGoOn(CURLcode code)
+			{
+				return (code == CURLE_PARTIAL_FILE || code == CURLE_RECV_ERROR || code == CURLE_SEND_ERROR || code == CURLE_GOT_NOTHING || code == CURLE_OPERATION_TIMEDOUT ||
+						code == CURLE_COULDNT_CONNECT || code == CURLE_COULDNT_RESOLVE_HOST || code == CURLE_SSL_CONNECT_ERROR || code == CURLE_HTTP2 || code == CURLE_HTTP2_STREAM);
 			}
 
 			CURL* getHandle()
@@ -103,7 +130,7 @@ namespace n3ds
 				return gHandle;
 			}
 
-			Result perform(const std::string& url, Transfer& transfer)
+			Result perform(const std::string& url, Transfer& transfer, CURLcode* outCode = nullptr)
 			{
 				Result result;
 				CURL* curl = getHandle();
@@ -118,7 +145,11 @@ namespace n3ds
 				curl_easy_setopt(curl, CURLOPT_USERAGENT, USER_AGENT);
 				curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);		// Downloads go through a redirect to the file server
 				curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
-				curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");		// gzip for the JSON answers, much less to receive
+				if (nullptr == transfer.mFile)
+					curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");	// gzip for the JSON answers, much less to receive
+				curl_easy_setopt(curl, CURLOPT_SOCKOPTFUNCTION, &socketCallback);
+				if (transfer.mOffset > 0)
+					curl_easy_setopt(curl, CURLOPT_RESUME_FROM_LARGE, (curl_off_t)transfer.mOffset);
 				curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 20L);
 				curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);		// Give up if nothing arrives for 30 seconds
 				curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 30L);
@@ -157,6 +188,8 @@ namespace n3ds
 
 				const CURLcode code = curl_easy_perform(curl);
 				curl_slist_free_all(headers);
+				if (nullptr != outCode)
+					*outCode = code;
 				curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &result.mStatusCode);
 
 				if (code == CURLE_OK && result.mStatusCode >= 200 && result.mStatusCode < 300)
@@ -229,7 +262,33 @@ namespace n3ds
 			Transfer transfer;
 			transfer.mFile = file;
 			transfer.mProgress = progress;
-			result = perform(url, transfer);
+			for (int attempts = 0; true; )
+			{
+				CURLcode code = CURLE_OK;
+				result = perform(url, transfer, &code);
+				if (result.mSuccess || transfer.mWriteFailed)
+					break;
+
+				// Keep what's there. As long as it gets any further, it goes on
+				const long position = ftell(file);
+				const uint64_t received = (position > 0) ? (uint64_t)position : 0;
+				if (code == CURLE_RANGE_ERROR && transfer.mOffset > 0)
+				{
+					// This server only sends it as a whole
+					if (fseek(file, 0, SEEK_SET) != 0 || ftruncate(fileno(file), 0) != 0)
+						break;
+					transfer.mOffset = 0;
+					attempts = MAX_ATTEMPTS;
+					continue;
+				}
+				attempts = (received >= transfer.mOffset + 64 * 1024) ? 1 : (attempts + 1);
+				if (!canGoOn(code) || received == 0 || attempts > MAX_ATTEMPTS)
+					break;
+				transfer.mOffset = received;
+				RMX_LOG_INFO("HTTPS: the connection got lost after " << received << " bytes, going on from there");
+				for (int k = 0; k < attempts * 10 && !(nullptr != progress && progress->mCancel); ++k)
+					usleep(100 * 1000);
+			}
 			if (fclose(file) != 0 && result.mSuccess)
 			{
 				result.mSuccess = false;

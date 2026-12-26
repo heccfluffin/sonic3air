@@ -176,6 +176,13 @@ void OptionsConfig::buildSystem()
 			.addOption("Off", 0)
 			.addOption("On", 1);
 	}
+
+	CATEGORY("3DS Updates")
+	{
+		configBuilder.addSetting("Look for Updates", option::N3DS_UPDATE_CHECK)
+			.addOption("Off", 0)
+			.addOption("On", 1);
+	}
 #endif
 
 	CATEGORY("Debugging")

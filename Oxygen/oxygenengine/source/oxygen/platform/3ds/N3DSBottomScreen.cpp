@@ -1092,6 +1092,11 @@ namespace n3ds
 			gGearLight = light;
 		}
 
+		void redraw()
+		{
+			gNeedsFullRedraw = true;
+		}
+
 		void showResult(Result result)
 		{
 			switch (result)

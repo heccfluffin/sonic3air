@@ -15,6 +15,7 @@
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
 #include "sonic3air/menu/N3DSQuizShow.h"
 #include "sonic3air/menu/N3DSSpark.h"
+#include "sonic3air/menu/N3DSUpdateScreen.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/GameApp.h"
@@ -50,6 +51,7 @@
 #include "oxygen/platform/3ds/N3DSQuiz.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
+#include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSWhatsNew.h"
 #include "oxygen/resources/SpriteCollection.h"
 
@@ -81,6 +83,7 @@ namespace
 	static constexpr uint32 JOURNAL_POSTCARDS = 0x608;		// The postcard album, flipped through with left / right
 	static constexpr uint32 JOURNAL_STATS = 0x609;			// Opens the page with all the numbers above
 	static constexpr uint32 JOURNAL_WHATSNEW = 0x60d;		// Opens What's New
+	static constexpr uint32 JOURNAL_UPDATE = 0x60f;			// Looks for a newer build
 	static constexpr uint32 JOURNAL_CREDITS = 0x60e;		// Who made this
 	static constexpr uint32 JOURNAL_BONUS = 0x60a;			// Bonus box, with the gift to choose as options
 	static constexpr uint32 JOURNAL_VOUCHERS = 0x60b;
@@ -120,7 +123,7 @@ namespace
 		return true;
 	}
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
-									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
+									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_UPDATE, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
 									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
@@ -869,7 +872,7 @@ namespace
 			case Activity::FRIENDS_PAGE:	 text = "Looking at the Friends page";  break;
 			case Activity::SWAPPING_GHOSTS:	 text = "Wants to swap Time Attack ghosts!";  break;
 			case Activity::FINDING_TEAM:	 text = "Looking for a team partner!";  break;
-			default:						 text = "In the menus";  break;
+			default:						 text = (note.mPlace == n3ds::friends::Place::NONE) ? "In the menus" : n3ds::friends::describePlace(note.mPlace);  break;
 		}
 		text += ((text.back() == '!') ? "" : ".");
 		if (!nearby)
@@ -1540,6 +1543,7 @@ void N3DSMenu::rebuildTabs()
 		entries.addEntry("Vouchers", JOURNAL_VOUCHERS);
 		entries.addEntry("Stats", JOURNAL_STATS);
 		entries.addEntry("What's New", JOURNAL_WHATSNEW);
+		entries.addEntry(n3ds::updater::isAvailable() ? ("Get Build " + std::to_string(n3ds::updater::getInfo().mBuild)) : std::string("Look for Updates"), JOURNAL_UPDATE);
 		entries.addEntry("Who made this", JOURNAL_CREDITS);
 		entries.addEntry("Back", BACK);
 		entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
@@ -1935,6 +1939,13 @@ void N3DSMenu::updateThemePreview()
 
 void N3DSMenu::update(float timeElapsed)
 {
+	if (n3ds::updatescreen::isOpen())
+	{
+		n3ds::updatescreen::update(timeElapsed);
+		if (!n3ds::updatescreen::isOpen() && mState == State::SHOW)
+			rebuildTabs();				// There may be a build to get now
+		return;
+	}
 	GameMenuBase::update(timeElapsed);
 
 	mActiveTabAnimated += clamp((float)mActiveTab - mActiveTabAnimated, -timeElapsed * 4.0f, timeElapsed * 4.0f);
@@ -2432,6 +2443,11 @@ void N3DSMenu::onAccept()
 		{
 			playMenuSound(0x63);
 			openWhatsNew();
+			return;
+		}
+		if (data == JOURNAL_UPDATE)
+		{
+			n3ds::updatescreen::open();
 			return;
 		}
 		if (data == JOURNAL_CREDITS)
@@ -3300,6 +3316,14 @@ void N3DSMenu::render()
 										: whatsNew[0].mPoints[0];
 							break;
 						}
+						case JOURNAL_UPDATE:
+						{
+							const bool isAvailable = n3ds::updater::isAvailable();
+							status = isAvailable ? "IT'S OUT!" : (n3ds::updater::getOwnBuild() > 0) ? ("YOU HAVE B" + std::to_string(n3ds::updater::getOwnBuild())) : std::string("YOUR OWN BUILD");
+							statusColor = isAvailable ? Color(1.0f, 0.85f, 0.2f, tabAlpha) : Color(0.6f, 0.9f, 1.0f, tabAlpha);
+							description = isAvailable ? "A: See what's new, then download and install it right here." : "A: Ask GitHub if there's a newer build, and get it right here. No PC, no QR code.";
+							break;
+						}
 						case JOURNAL_CREDITS:
 							status = "A HUMAN AND AN AI";
 							description = "The people behind the game and its remaster, and the two behind this 3DS port.";
@@ -3319,6 +3343,19 @@ void N3DSMenu::render()
 					{
 						const int step = isSelected ? (1 + ((int)(FTX::getTime() * 8.0) & 1)) : n3dsspark::STANDING;
 						drawer.drawRect(Recti(imageRect.x + 11, imageRect.y, 42, 48), *const_cast<DrawerTexture*>(&getSparkTexture(step)), Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					}
+					if (entry.mData == JOURNAL_UPDATE)
+					{
+						// An arrow coming down into its tray
+						const int offset = isSelected ? ((int)(FTX::getTime() * 6.0) & 3) : 1;
+						const Color color = n3ds::updater::isAvailable() ? Color(1.0f, 0.85f, 0.2f, tabAlpha) : Color(0.6f, 0.9f, 1.0f, tabAlpha);
+						const int cx = imageRect.x + 32;
+						drawer.drawRect(Recti(cx - 3, imageRect.y + 9 + offset, 7, 9), color);
+						for (int k = 0; k < 8; ++k)
+							drawer.drawRect(Recti(cx - 8 + k, imageRect.y + 18 + offset + k, 17 - k * 2, 1), color);
+						drawer.drawRect(Recti(cx - 14, imageRect.y + 34, 29, 4), color);
+						drawer.drawRect(Recti(cx - 14, imageRect.y + 28, 4, 6), color);
+						drawer.drawRect(Recti(cx + 11, imageRect.y + 28, 4, 6), color);
 					}
 					if (entry.mData == JOURNAL_WHATSNEW)
 					{
@@ -4386,6 +4423,7 @@ void N3DSMenu::render()
 	else if (mState == State::TEAM)
 		renderTeamMeeting(alpha);
 
+	n3ds::updatescreen::render((int)mRect.width, (int)mRect.height);
 	drawer.performRendering();
 }
 

@@ -55,6 +55,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/src/makerom" "$RUNNER_TEMP/tools" && cd "$RUNNER_TEMP/src/makerom"
           git init -q && git remote add origin "$MAKEROM_REPO"
           git fetch -q --depth 1 origin "$MAKEROM_COMMIT" && git checkout -q FETCH_HEAD
+          # Its own version number has the same names as the parts of a title version, so "-ver 138" became 10. Newer builds need higher numbers
+          sed -i 's/\bVER_\(MAJOR\|MINOR\)\b/MAKEROM_&/' makerom/src/version.h
           make -C makerom deps -j"$(nproc)"
           make -C makerom program -j"$(nproc)"
           cp makerom/bin/makerom "$RUNNER_TEMP/tools/"
@@ -154,6 +156,8 @@ jobs:
         run: |
           python3 Oxygen/sonic3air/build/_3ds/universal-updater/make_unistore.py --repo "$GITHUB_REPOSITORY" \
             --version "$GITHUB_REF_NAME" --revision "$GITHUB_RUN_NUMBER" --sheet --output dist/sonic3air-3ds.unistore
+          python3 Oxygen/sonic3air/build/_3ds/make_update_info.py --label "$GITHUB_REF_NAME-b$GITHUB_RUN_NUMBER" --build "$GITHUB_RUN_NUMBER" \
+            --cia dist/sonic3air.cia --3dsx dist/sonic3air.3dsx --output dist/update.txt
 
       - name: Publish release
         env:
@@ -181,7 +185,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --title "Sonic 3 A.I.R. for New 3DS $GITHUB_REF_NAME" --notes-file notes.md \
             dist/sonic3air.cia dist/sonic3air.3dsx dist/build/sonic3air-3ds.t3x \
-            dist/sonic3air-3ds.unistore dist/INSTALL.md dist/modpatcher/s3air_3ds_modpatcher.py dist/s3air_3ds_modpatcher.exe
+            dist/sonic3air-3ds.unistore dist/update.txt dist/INSTALL.md dist/modpatcher/s3air_3ds_modpatcher.py dist/s3air_3ds_modpatcher.exe
 
   # Publishes every build of the development branch as the rolling "test-build" pre-release (replacing the previous one),
   # with its own Universal-Updater store at a fixed URL:
@@ -217,6 +221,9 @@ jobs:
           echo "LABEL=$LABEL" >> "$GITHUB_ENV"
           python3 Oxygen/sonic3air/build/_3ds/universal-updater/make_unistore.py --channel test --repo "$GITHUB_REPOSITORY" \
             --version "$LABEL" --revision "$GITHUB_RUN_NUMBER" --sheet --output dist/sonic3air-3ds-test.unistore
+          # What the game itself looks at for updates
+          python3 Oxygen/sonic3air/build/_3ds/make_update_info.py --label "$LABEL" --build "$GITHUB_RUN_NUMBER" \
+            --cia dist/sonic3air.cia --3dsx dist/sonic3air.3dsx --output dist/update.txt
 
       - name: Replace the test-build pre-release
         env:
@@ -245,4 +252,4 @@ jobs:
           gh release create test-build --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
             --title "Test build $LABEL" --notes-file notes.md \
             dist/sonic3air.cia dist/sonic3air.3dsx dist/build/sonic3air-3ds.t3x \
-            dist/sonic3air-3ds-test.unistore dist/INSTALL.md dist/modpatcher/s3air_3ds_modpatcher.py dist/s3air_3ds_modpatcher.exe
+            dist/sonic3air-3ds-test.unistore dist/update.txt dist/INSTALL.md dist/modpatcher/s3air_3ds_modpatcher.py dist/s3air_3ds_modpatcher.exe

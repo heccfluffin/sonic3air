@@ -187,6 +187,11 @@ set(S3AIR_3DS_GAMEBANANA_TEST_URL "" CACHE STRING "Test builds only: address of 
 if (S3AIR_3DS_GAMEBANANA_TEST_URL)
 	add_compile_definitions(N3DS_GAMEBANANA_TEST_URL="${S3AIR_3DS_GAMEBANANA_TEST_URL}")
 endif()
+# The same for updates of the port, like "http://127.0.0.1:8000/" in place of GitHub's ".../releases/"
+set(S3AIR_3DS_UPDATE_TEST_URL "" CACHE STRING "Test builds only: address of local updates")
+if (S3AIR_3DS_UPDATE_TEST_URL)
+	add_compile_definitions(N3DS_UPDATE_TEST_URL="${S3AIR_3DS_UPDATE_TEST_URL}")
+endif()
 
 # Presenting frames with the PICA200 GPU (citro3d) instead of SDL's CPU-side rotated copy
 option(S3AIR_3DS_GPU_PRESENT "Present frames via the 3DS GPU" ON)

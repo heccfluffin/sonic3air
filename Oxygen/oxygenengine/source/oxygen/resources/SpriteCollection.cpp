@@ -17,6 +17,9 @@
 #include "oxygen/rendering/utils/Kosinski.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/LemonScriptRuntime.h"
+#if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSMemory.h"
+#endif
 
 #ifdef DEBUG
 	// Notes on sprite dumping:
@@ -228,6 +231,9 @@ void SpriteCollection::loadAllSpriteDefinitions()
 	loadSpriteDefinitions(L"data/sprites", nullptr);
 	for (const Mod* mod : ModManager::instance().getActiveMods())
 	{
+	#if defined(PLATFORM_3DS)
+		n3ds::memory::ModMeter memoryMeter(mod->mLocalDirectoryHash);
+	#endif
 		loadSpriteDefinitions(mod->mFullPath + L"sprites", mod);
 	}
 }

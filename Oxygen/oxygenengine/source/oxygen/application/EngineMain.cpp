@@ -32,6 +32,7 @@
 #include "oxygen/platform/3ds/N3DSProfiler.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSOnline.h"
+#include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
 #include "oxygen/platform/3ds/N3DSRace.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
@@ -412,6 +413,7 @@ void EngineMain::run()
 	n3ds::exitguard::showExitMessage();
 	n3ds::friends::requestStop();
 	n3ds::online::requestStop();
+	n3ds::updater::requestStop();
 	n3ds::exitguard::startLastResort();		// If it isn't running yet
 	n3ds::exitguard::step("saving settings");
 	saveEverything();
@@ -422,6 +424,7 @@ void EngineMain::run()
 	n3ds::swap::stop();
 	n3ds::friends::stop();
 	n3ds::online::stop();
+	n3ds::updater::stop();
 	n3ds::notificationlight::off();			// In case it's still glowing
 	n3ds::exitguard::step("finishing a mod's installation");
 	n3ds::gamebanana::finishUnpacking();

@@ -15,6 +15,7 @@
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSExitGuard.h"
 	#include "oxygen/platform/3ds/N3DSFriends.h"
+	#include "oxygen/platform/3ds/N3DSMemory.h"
 	#include "oxygen/platform/3ds/N3DSSplash.h"
 #endif
 #include "oxygen/application/Configuration.h"
@@ -788,6 +789,10 @@ void Application::render()
 	{
 		RMX_LOG_INFO("End of first application render call");
 		RMX_LOG_INFO("Ready to go");
+	#if defined(PLATFORM_3DS)
+		n3ds::memory::endStart();
+		RMX_LOG_INFO("Memory: " << (n3ds::memory::getFree() / 1048576) << " of " << (n3ds::memory::getTotal() / 1048576) << " MB free");
+	#endif
 		mIsVeryFirstFrameForLogging = false;
 
 	#if defined(PLATFORM_3DS)

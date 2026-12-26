@@ -25,7 +25,7 @@ public:
 	void open(const std::string& modsDirectory, const std::string& workDirectory);
 	void close();
 	inline bool isOpen() const  { return mOpen; }
-	inline bool isBusy() const  { return mState.mInstall == n3ds::gamebanana::Install::DOWNLOADING || mState.mInstall == n3ds::gamebanana::Install::UNPACKING; }
+	inline bool isDownloading() const  { return mState.getNumPending() > 0; }
 
 	void update(float timeElapsed);
 	void render(Drawer& drawer);
@@ -47,13 +47,17 @@ private:
 	enum class View
 	{
 		LIST,
-		DETAILS
+		DETAILS,
+		DOWNLOADS
 	};
 
 private:
 	void updateList(float timeElapsed);
 	void updateDetails(float timeElapsed);
-	void updateInstall();
+	void updateDownloads(float timeElapsed);
+	void updateLeaving();
+	void openDownloads();
+	void leave();
 	void receivePictures(float timeElapsed);
 	void goOnline();
 	void requestPage(n3ds::gamebanana::Listing listing, int page);
@@ -65,7 +69,9 @@ private:
 
 	void renderList(Drawer& drawer, float alpha);
 	void renderDetails(Drawer& drawer, float alpha);
-	void renderInstall(Drawer& drawer, float alpha);
+	void renderDownloads(Drawer& drawer, float alpha);
+	void renderDownloadsButton(Drawer& drawer, int x, int y, int width, float alpha);
+	void renderLeaving(Drawer& drawer, float alpha);
 	void renderPicture(Drawer& drawer, const std::string& url, int x, int y, int width, int height, float alpha);
 	void wrapDescription();
 
@@ -97,6 +103,13 @@ private:
 	bool mConfirmFlagged = false;					// Asked once more for a file GameBanana's check didn't call clean
 	int mPictureIndex = 0;							// Which of the mod's preview pictures is shown
 	float mPictureTime = 0.0f;
+
+	// Downloads
+	View mViewBefore = View::LIST;
+	int mSelectedDownload = 0;
+	int mDownloadScroll = 0;
+	float mQueuedTime = 0.0f;						// Since something was put into the queue
+	bool mLeaving = false;							// Asks, because there are still some
 
 	std::map<std::string, std::unique_ptr<Picture>> mPictures;
 };

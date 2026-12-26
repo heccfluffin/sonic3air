@@ -11,6 +11,7 @@
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/MenuBackground.h"
 #include "sonic3air/menu/N3DSPinnedChallenge.h"
+#include "sonic3air/menu/N3DSUpdateScreen.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/data/SharedDatabase.h"
@@ -22,6 +23,7 @@
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 	#include "oxygen/platform/3ds/N3DSFriends.h"
+	#include "oxygen/platform/3ds/N3DSUpdater.h"
 	#include "oxygen/platform/3ds/N3DSWhatsNew.h"
 	#include "oxygen/platform/3ds/N3DSShop.h"
 #endif
@@ -167,6 +169,16 @@ void MainMenu::keyboard(const rmx::KeyboardEvent& ev)
 
 void MainMenu::update(float timeElapsed)
 {
+#if defined(PLATFORM_3DS)
+	if (n3ds::updatescreen::isOpen())
+	{
+		n3ds::updatescreen::update(timeElapsed);
+		return;
+	}
+	const bool hasUpdate = n3ds::updater::isAvailable() && n3ds::features::isOn(n3ds::features::Feature::UPDATE_CHECK);
+	mUpdateCard += clamp((hasUpdate ? 1.0f : 0.0f) - mUpdateCard, -timeElapsed * 4.0f, timeElapsed * 4.0f);
+#endif
+
 	GameMenuBase::update(timeElapsed);
 
 	// Don't react to input during transitions
@@ -228,6 +240,12 @@ void MainMenu::update(float timeElapsed)
 				mState = State::FADE_TO_TITLESCREEN;
 				GameApp::instance().getGameView().startFadingOut();
 			}
+		#if defined(PLATFORM_3DS)
+			else if (hasUpdate && keys.Y.justPressed())
+			{
+				n3ds::updatescreen::open();
+			}
+		#endif
 		}
 	}
 
@@ -327,18 +345,21 @@ void MainMenu::render()
 	const bool pinnedCard = (pinnedCardHeight > 0);
 	const int pinnedCardTop = (int)mRect.height - pinnedCardHeight;
 
-	// Just updated: a little card in the water on the left (above the pinned challenge, if there is one), until What's New was opened
+	// Just updated: a little card in the water on the left (above the pinned challenge, if there is one), until What's New was opened.
+	// Or there's a new build to get
 	//  -> In the style of the 3DS menu's cards (A.I.R.'s achievement frames): a framed picture box on the left, and a dark band
 	//     with a slanted end; the box says "NEW", with sparkles twinkling around it
-	if (n3ds::whatsnew::isUpdatedThisSession() && n3ds::features::isOn(n3ds::features::Feature::UPDATE_NOTICE))
+	const bool hasUpdate = (mUpdateCard > 0.0f);
+	if (hasUpdate || (n3ds::whatsnew::isUpdatedThisSession() && n3ds::features::isOn(n3ds::features::Feature::UPDATE_NOTICE)))
 	{
-		const float alpha = mVisibility;
+		const float visibility = hasUpdate ? std::min(mVisibility, mUpdateCard) : mVisibility;
+		const float alpha = visibility;
 		const int height = 34;
 		const int boxWidth = 34;
 		String build(n3ds::whatsnew::getShortBuildName());
 		build.upperCase();
-		const std::string title = (build.length() <= 5) ? ("UPDATED TO " + build.toStdString() + "!") : std::string("UPDATED!");
-		const char* hint = "What's New: 3DS, Journal";
+		const std::string title = hasUpdate ? ("BUILD " + std::to_string(n3ds::updater::getInfo().mBuild) + " IS OUT!") : (build.length() <= 5) ? ("UPDATED TO " + build.toStdString() + "!") : std::string("UPDATED!");
+		const char* hint = hasUpdate ? "Y: See what's new and get it" : "What's New: 3DS, Journal";
 
 		// In the bottom left corner, flush with the screen's left and bottom edges (its frame's outer lines just off-screen, like a
 		// tab coming out of the corner), or right above the pinned challenge; the band as wide as its texts need, plus the slant. All of it stays left of the zigzag line, which is
@@ -346,7 +367,7 @@ void MainMenu::render()
 		const int slantRows = 10;
 		const int textWidth = std::max(global::mOxyfontSmall.getWidth(title), global::mOxyfontTiny.getWidth(hint));
 		const int cardWidth = boxWidth + 5 + textWidth + slantRows;
-		const int x = -2 - roundToInt((1.0f - mVisibility) * (float)(cardWidth + 10));
+		const int x = -2 - roundToInt((1.0f - visibility) * (float)(cardWidth + 10));
 		const int y = pinnedCard ? (pinnedCardTop - height - 1) : ((int)mRect.height - height + 2);
 		const Color frameColor(34.0f / 255.0f, 34.0f / 255.0f, 34.0f / 255.0f, alpha * 0.92f);
 
@@ -421,6 +442,9 @@ void MainMenu::render()
 		}
 	}
 
+#if defined(PLATFORM_3DS)
+	n3ds::updatescreen::render((int)mRect.width, (int)mRect.height);
+#endif
 	drawer.performRendering();
 }
 
