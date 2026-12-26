@@ -252,6 +252,15 @@ namespace n3ds
 					case ArtLoad::Type::NONE:
 						return true;
 
+					case ArtLoad::Type::KOSINSKI:
+					{
+						uint32 position = artLoad.mAddress;
+						if (!decompressKosinski(rom, position, data))
+							return false;
+						vram.put(artLoad.mTarget, data);
+						return true;
+					}
+
 					case ArtLoad::Type::KOSINSKI_MODULED:
 						if (!decompressKosinskiModuled(rom, artLoad.mAddress, data))
 							return false;

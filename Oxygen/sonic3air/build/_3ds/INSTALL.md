@@ -367,7 +367,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
   | **Broken Reality**: the world flips for five seconds | Stay calm |
   | **Ring Tax**: Robotnik hovers over you and takes your rings | Jump into him to get them back, and 10 more |
 
-  Beating the act isn't the end: the Death Egg is about to explode, and you have 60 seconds to get out through the
+  Beating the act isn't the end: the Death Egg's beam pulls you up through the clouds and aboard (jump or START skips
+  the flight). It's about to explode, and you have 60 seconds to get out through the
   **Escape Zone**, with a wall of fire that is never far behind you and gets closer and closer. There are five ways out:
   past the reactors, through the turbine halls, the lift shafts, the tunnels or the hangar, another one each month (and a
   new one each time in Doom Practice). If you don't make it, only the escape starts again, also if you come back to it

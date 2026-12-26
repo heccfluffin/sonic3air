@@ -618,6 +618,11 @@ namespace n3ds
 				RenderParts::instance().getSpriteManager().drawCustomSprite(key, Vec2i(x, y), 0, 0, 0x9e12, Color(tint.r, tint.g, tint.b, alpha), 0.0f, scale);
 		}
 
+		bool paintRobotnik(int face, bool facingRight, Bitmap& outBitmap, Vec2i& outOrigin)
+		{
+			return romsprites::draw(SPRITES[ROBOTNIK_TALK1 + face], facingRight, outBitmap, &outOrigin);
+		}
+
 		void Visitor::update(float targetAlpha, const Vec2f* target)
 		{
 			prepareRobotnik();

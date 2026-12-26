@@ -20,7 +20,7 @@ namespace n3ds
 	{
 		struct ArtLoad
 		{
-			enum class Type : uint8 { NONE, KOSINSKI_MODULED, NEMESIS, PATTERN_LOADING_CUE, CHARACTER_FRAME, OBJECT_FRAME };
+			enum class Type : uint8 { NONE, KOSINSKI, KOSINSKI_MODULED, NEMESIS, PATTERN_LOADING_CUE, CHARACTER_FRAME, OBJECT_FRAME };
 			Type mType = Type::NONE;
 			uint32 mAddress = 0;		// In the ROM, or the cue's index; for CHARACTER_FRAME and OBJECT_FRAME the table of art pieces per frame
 			uint16 mTarget = 0;			// In VRAM; for the two with frames the frame (its art goes to the start of VRAM)

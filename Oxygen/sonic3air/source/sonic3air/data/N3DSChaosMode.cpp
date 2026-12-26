@@ -13,6 +13,7 @@
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/data/N3DSDoom.h"
+#include "sonic3air/data/N3DSAbduction.h"
 #include "sonic3air/data/N3DSEscapeZone.h"
 #include "sonic3air/data/N3DSChaosToys.h"
 #include "sonic3air/data/N3DSFaceCam.h"
@@ -893,6 +894,7 @@ namespace n3ds
 				restoreMusic();
 			}
 			doom::stop();
+			abduction::stop();
 			festival::stop();
 			madezone::remove();
 			if (gEmeraldsTaken)
@@ -994,11 +996,12 @@ namespace n3ds
 			if ((gFrames % 16) == 1)
 				gBossFight = n3ds::isBossFight();
 			doom::updateAlways();
+			abduction::update();
 			if (gToEscape > 0 && --gToEscape == 0)
 			{
 				RMX_LOG_INFO("Doom: on to the escape");
 				gStartingEscape = true;
-				GameApp::instance().getGameView().startFadingOut(0.6f);
+				GameApp::instance().getGameView().startFadingOut(0.2f);
 			}
 			if (gEscaped > 0 && --gEscaped == 0 && !gLeaving)
 			{
@@ -1113,7 +1116,10 @@ namespace n3ds
 			if (gRunning && has(Modifier::JUST_ROBOTNIK))
 				gFollower.mVisitor.draw();
 			if (gRunning && doom::isRunning())
+			{
 				doom::draw();
+				abduction::draw();
+			}
 			if (gRunning)
 				festival::draw();
 			if (gRunning && gToday.mIsMade)
@@ -1132,7 +1138,8 @@ namespace n3ds
 					if (!gToday.mIsPractice)
 						chaos::reachEscape(gToday.mDate);
 					doom::onActCompleted();
-					gToEscape = 4 * 60;
+					abduction::start();
+					gToEscape = abduction::ACT_FRAMES;
 				}
 				return false;
 			}
@@ -1199,6 +1206,8 @@ namespace n3ds
 
 			if (gRunning && gStartingEscape && GameApp::instance().getGameView().isFadedOut())
 			{
+				if (abduction::renderScene(drawer, width, height))
+					return;
 				const uint8 characters = gCharacters;
 				Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, escapezone::ZONE_ACT, characters, true);
 				GameApp::instance().getGameView().setFadedIn();
@@ -1213,6 +1222,8 @@ namespace n3ds
 				if (inLevel && doom::isIntroOver() && doom::getRulesFrame() < DOOM_RULES_FRAMES)
 					showIntro(width, pictureTop, doom::getRulesFrame(), DOOM_RULES_FRAMES);
 			}
+			if (playing && gRunning)
+				abduction::renderAct(drawer, width, height, pictureTop);
 			if (gLeaving && GameApp::instance().getGameView().isFadedOut())
 			{
 				stop();

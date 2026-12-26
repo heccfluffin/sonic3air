@@ -3,6 +3,9 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 26, 2026
+- Doom Challenge: you don't just land in the Escape Zone anymore. Once you've beaten the act, the Death Egg's beam comes down and pulls you up through the clouds (jump or START skips the flight). Robotnik sees you in, sets off the self-destruct and flies off into the distance.
+
+## b137 | Dec 26, 2026
 - Doom Challenge: the escape has a place of its own now, the ESCAPE ZONE! Five different ways out of the Death Egg: past its reactors, through the turbine halls, up and down the lift shafts, through the tunnels, or across the hangar.
 - It's another one each month, the same for everyone on that day. In Doom Practice, THE ESCAPE is a new one each time.
 

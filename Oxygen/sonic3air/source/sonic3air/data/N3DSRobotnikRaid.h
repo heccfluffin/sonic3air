@@ -27,6 +27,7 @@ namespace n3ds
 		// Shared with the Doom challenge
 		void prepareRobotnik();										// Unpacks one of his sprites, if any is missing
 		void drawRobotnik(int face, int x, int y, bool facingRight, float alpha = 1.0f, const Vec2f& scale = Vec2f(1.0f, 1.0f), const Color& tint = Color::WHITE);	// On the screen; faces: 0 and 1 talking, 2 hurt
+		bool paintRobotnik(int face, bool facingRight, Bitmap& outBitmap, Vec2i& outOrigin);		// For drawing him somewhere else
 		// He comes along, see-through, and looks. Nothing else
 		struct Visitor
 		{
