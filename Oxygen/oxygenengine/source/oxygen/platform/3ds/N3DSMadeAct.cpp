@@ -857,7 +857,7 @@ namespace n3ds
 						return false;
 					int best = -1;
 					const Corner* corner = nullptr;
-					for (int y = std::max(mY - distance, getHighest()); y <= mY - 32 && best < 0; y += 16)
+					for (int y = (std::max(mY - distance, getHighest()) + 15) & ~15; y <= mY - 32 && best < 0; y += 16)
 					{
 						if (!canHaveCliff(y, mY, true))
 							break;
@@ -2396,7 +2396,7 @@ namespace n3ds
 						uint16_t& block = act.mBlocks[(size_t)(y * width + x)];
 						bool isLand = (y >= act.mGround[middle] / BLOCK);
 						for (int layer = 0; layer < 2; ++layer)
-							isLand = isLand || (act.mSurface[layer][middle] >= 0 && y >= act.mSurface[layer][middle] / BLOCK && y * BLOCK < act.mUnderside[layer][middle]);
+							isLand = isLand || (middle < act.mSurface[layer].size() && act.mSurface[layer][middle] >= 0 && y >= act.mSurface[layer][middle] / BLOCK && y * BLOCK < act.mUnderside[layer][middle]);
 						if (isLand || (block & 0x3ff) == 0 || (block & 0xf000) != 0)
 						{
 							run = 0;
@@ -2715,6 +2715,7 @@ namespace n3ds
 					builder.flat(PERIOD, true);
 					if ((int)builder.mColumns.size() != PERIOD || !act.mObjects.empty())
 						continue;
+					builder.mend();
 					for (int k = 0; k < PERIOD * 3; ++k)
 					{
 						builder.mColumns.push_back(builder.mColumns[(size_t)k]);
@@ -2746,6 +2747,7 @@ namespace n3ds
 					act.mObjects.clear();
 					for (int x = from + 48; x < to - 40; x += 96)
 						builder.addObject(x, builder.ground(x) - 8, SPRING, YELLOW_UP);
+					builder.mend();
 					act.mLoopFrom = from;
 					act.mLoopWidth = to - from;
 					act.mStartX = from + 96;
@@ -2754,6 +2756,7 @@ namespace n3ds
 				act.mStartY = builder.ground(act.mStartX);
 				act.mGateX = 0x7fff;		// There's none
 				finishAct(act, builder);
+				moveBehind(act, zone);
 				if (makeLayout(act, zone))
 					return act;
 			}
