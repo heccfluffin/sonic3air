@@ -209,6 +209,7 @@ The main menu has a **3DS** entry (it can be hidden in Options → System). Ther
   The `README.txt` and `template.png` there show where the buttons and panels go.
 - **Your own menu music**, for free: put a song as `menu.ogg` (Ogg Vorbis) into `sdmc:/3ds/sonic3air/music/`, a folder you
   create yourself. It plays in the 3DS, Extras and Mods menus and in the mod browser instead of the usual music.
+  Without one, the mod browser has a song of its own.
 - **Secrets** that you'd otherwise unlock by playing.
 - **A starting shield** you get at the start of each act and after losing a life.
 - **Bonus boxes** (15 Play Coins, buy as many as you like, on the Shield tab): the same boxes stamp cards give, opened
@@ -327,8 +328,10 @@ in zones you've already reached. They count in a normal game and in Act Select.
   10 rings for the Ring Bank, and all ten bring 25 XP more and a voucher. The endless show (Left / Right) goes on until the
   third mistake, just for the record. Saved in `savedata/3ds_quiz.txt`. You play as whoever is chosen for the Chaos Challenge.
 - **Act Machine:** builds a new act each time, from the pieces of a real one: Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden,
-  Lava Reef or Death Egg. Left / Right picks the zone, or leaves it to the machine. Get to the gate at the end. There's nothing to win, it's just for fun,
-  and the game makes sure there's always a way through.
+  Lava Reef or Death Egg. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
+  steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
+  gaps to fall down. Each act has a name of its own, and a goal sign at the end. There's nothing to win, it's just for fun, and the game makes sure
+  there's always a way through.
 - **Extra characters:** with the Extra Character Framework from GameBanana and characters for it (like Mighty, Ray or Amy) turned on, you can pick
   them with Left / Right for the Chaos Challenge and Ring Rush. They defend the vaults of the Ring Bank, too, if you've played as them last.
   Friends nearby see the name and a face in the right colors, also without the mod. In a live race, tap SONIC again to pick one of them:
@@ -357,7 +360,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   | Attack | What to do |
   |---|---|
   | **Mecha Hunt**: Mecha Sonic drops in, again and again | Jump or roll into him, three times |
-  | **Evil Twins**: two clones follow your every step | Keep moving, and don't run back into them |
+  | **Evil Twins**: two clones follow your every step | Keep moving, and don't run back into them. Jumping or rolling into one knocks it away for a while |
   | **Death Ray**: Red Eye hovers in, aims a red line at you, locks and fires | Get away from the line once it blinks |
   | **Meteor Shower**: from the sky, or rocks from the ceiling | Watch for the marks; jumping or rolling smashes them |
   | **Shy Ghosts**: up to three, from both sides | Look at them: they only come closer behind your back |
@@ -409,7 +412,7 @@ Internet needed).
   one you type in there (up to 12 letters, digits or signs). Leave it empty to go back to your 3DS's name.
 
 **The Sonic Gear** is the same on the touch screen, in the menus and while you play: tap the radar next to "CONTROLS". Its home
-screen has three flowers of hexagons, with the radar, the radio and the bank below, and OFF, SAVER and LIVE at the bottom. The small hexagons at the bottom left switch between eight
+screen has three flowers of hexagons, with the radar, the radio and the bank below, and OFF, SAVER, LIVE and ONLINE at the bottom. The small hexagons at the bottom left switch between eight
 color themes.
 
 - **Friends:** the radar and the list show who's nearby and what they're playing.
@@ -421,6 +424,13 @@ color themes.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
     Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A
     **Banishment** takes two minutes (and can be sent to the same friend again after ten); then they're back where they were, or at a safe place close by.
+  - **ONLINE** does the same over the Internet, for friends who aren't nearby. It needs a server (see below), and Wi-Fi set up in
+    the 3DS's System Settings. Tap CODES on the FRIENDS page: there's your own friend code, and ADD A FRIEND for theirs. You only see each other once **both**
+    have entered the other's code. Emotes, gifts, pranks, team challenges and raids work like by local wireless, only a few seconds
+    slower. Live races and swapping ghosts need you to be near each other. The 3DS can't do local wireless and Internet at the same time,
+    so while ONLINE is on, the friends next to you don't show up by themselves.
+  - **The server** is a small letter box that anybody can run for free: see [online/README.md](online/README.md). To use another one than the
+    game's own, put its web address into `savedata/3ds_online_server.txt`. Your friends need the same one.
   - **The round arrow** next to the radar starts the wireless over, if someone should be there but isn't, or if it says that something
     keeps the wireless busy.
   - Friends stay on the list for a day with what they did last, also after leaving the game.

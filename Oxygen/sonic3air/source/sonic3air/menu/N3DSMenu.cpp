@@ -5015,31 +5015,32 @@ void N3DSMenu::renderCredits(float alpha)
 		const char* mWho;
 		const char* mNote;
 	};
-	static const Credit CREDITS[4] =
+	static const Credit CREDITS[5] =
 	{
 		{ "SONIC 3 & KNUCKLES", "SEGA and Sonic Team", "The game itself. This is a fan project, not one of theirs" },
 		{ "SONIC 3 A.I.R.", "Eukaryot and contributors", "The remaster that all of this is built on" },
 		{ "3DS PORT: IDEAS, DIRECTION AND TESTING", "heccfluffin", "Dreamed it up, and tries it out on real consoles" },
-		{ "3DS PORT: CODE", "Claude, an AI made by Anthropic", "Wrote it, tested it, and hid a spark or two in it" }
+		{ "3DS PORT: CODE", "Claude, an AI made by Anthropic", "Wrote it, tested it, and hid a spark or two in it" },
+		{ "MOD BROWSER SONG", "heccfluffin", "Made for this port" }
 	};
-	for (int k = 0; k < 4; ++k)
+	for (int k = 0; k < 5; ++k)
 	{
 		// One after the other
 		const float in = saturate((mCreditsTime - (float)k * 0.12f) * 5.0f);
 		const int x = box.x + 14 - roundToInt((1.0f - in) * (1.0f - in) * 60.0f);
-		const int y = box.y + 26 + k * 42;
+		const int y = box.y + 24 + k * 35;
 		drawer.printText(global::mOxyfontTiny, Recti(x, y, 0, 10), CREDITS[k].mWhat, 1, Color(0.6f, 0.9f, 1.0f, alpha * in));
-		drawer.printText(global::mOxyfontRegular, Recti(x, y + 10, 0, 10), CREDITS[k].mWho, 1, Color(1.0f, 0.85f, 0.2f, alpha * in));
-		drawer.printText(global::mOxyfontTiny, Recti(x, y + 24, 0, 10), CREDITS[k].mNote, 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
+		drawer.printText(global::mOxyfontRegular, Recti(x, y + 8, 0, 10), CREDITS[k].mWho, 1, Color(1.0f, 0.85f, 0.2f, alpha * in));
+		drawer.printText(global::mOxyfontTiny, Recti(x, y + 21, 0, 10), CREDITS[k].mNote, 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
 	}
-	drawer.drawRect(Recti(box.x + 12, box.y + 195, box.width - 24, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
-	drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 201, 0, 10), "And you, for playing it. Thank you!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+	drawer.drawRect(Recti(box.x + 12, box.y + 200, box.width - 24, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
+	drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 206, 0, 10), "And you, for playing it. Thank you!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 
 	// The spark runs in, and then waits for somebody to press A
 	const float run = saturate(mCreditsTime / 1.1f);
 	const float jump = (mSparkJump > 0.0f) ? std::sin(mSparkJump / 0.6f * 3.1416f) : 0.0f;
 	const int x = box.x + box.width - 62 - roundToInt((1.0f - run) * 70.0f);
-	const int y = box.y + 145 - roundToInt(jump * 34.0f);
+	const int y = box.y + 149 - roundToInt(jump * 34.0f);
 	const int frame = (run < 1.0f) ? (1 + ((int)(mCreditsTime * 12.0f) & 1)) : (jump > 0.0f) ? n3dsspark::RUNNING_1 : n3dsspark::STANDING;
 	drawer.drawRect(Recti(x, y, 42, 48), *const_cast<DrawerTexture*>(&getSparkTexture(frame)), Color(1.0f, 1.0f, 1.0f, alpha * std::min(run * 3.0f, 1.0f)));
 	if (mSparkJumps >= 5)

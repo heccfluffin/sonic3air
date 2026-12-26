@@ -94,9 +94,10 @@ namespace n3ds
 				{
 					{ 'A', 0, -32, 16 }, { 'B', 4, 16, 16 }, { 'C', 5, 48, 16 }, { 'D', 0, 112, 16 }, { 'E', 0, 16, 16 }, { 'F', 4, -72, 16 }, { 'G', 0, 0, 16 }, { 'H', 1, -16, 16 },
 					{ 'I', 0, 48, 8 }, { 'K', 10, -56, 16 }, { 'L', 0, 32, 8 }, { 'M', 2, -72, 24 }, { 'N', 0, -16, 16 }, { 'O', 1, 48, 24 }, { 'P', 5, 112, 16 }, { 'R', 1, 32, 16 },
-					{ 'S', 0, 56, 16 }, { 'T', 3, 112, 16 }, { 'U', 6, -8, 16 }, { 'V', 3, 8, 16 }, { 'W', 2, -72, 24 }, { 'Y', 1, 0, 16 }, { 'Z', 0xff, 0, 16 }
+					{ 'S', 0, 56, 16 }, { 'T', 3, 112, 16 }, { 'U', 6, -8, 16 }, { 'V', 3, 8, 16 }, { 'W', 2, -72, 24 }, { 'Y', 1, 0, 16 }, { 'Z', 0xff, -36, 16 }
 				};
 				const int HEIGHT = 24;
+				const int BOX_TOP = 8;		// The dark box behind the letters doesn't go all the way up
 				Bitmap names[12];
 				Vec2i origins[12];
 				const auto getSource = [&](uint8 zone) -> int
@@ -135,14 +136,18 @@ namespace n3ds
 						return;
 					const Bitmap& source = names[index];
 					const int sourceX = origins[index].x + letter->mX;
-					const int sourceY = origins[index].y + ((letter->mZone == 0xff) ? -36 : 0);
+					const int sourceY = origins[index].y;
 					for (int y = 0; y < HEIGHT; ++y)
 					{
 						for (int x = 0; x < letter->mWidth; ++x)
 						{
-							const int fromY = sourceY + ((letter->mCharacter == 'W') ? (HEIGHT - 1 - y) : y);
-							if (sourceX + x >= 0 && sourceX + x < source.getWidth() && fromY >= 0 && fromY < source.getHeight())
-								bitmap.setPixel(left + x, y, source.getPixel(sourceX + x, fromY));
+							const int fromY = sourceY + ((letter->mCharacter == 'W') ? (HEIGHT - 1 - y) : y);		// A "W" is an "M" upside down
+							if (sourceX + x < 0 || sourceX + x >= source.getWidth() || fromY < 0 || fromY >= source.getHeight())
+								continue;
+							uint32 color = source.getPixel(sourceX + x, fromY);
+							if (letter->mCharacter == 'W' && (color & 0xff) < 0x60)			// Its box stays where it is
+								color = (y >= BOX_TOP) ? source.getPixel(sourceX, sourceY + BOX_TOP) : 0;
+							bitmap.setPixel(left + x, y, color);
 						}
 					}
 				}
@@ -162,7 +167,7 @@ namespace n3ds
 					if (frame == 4 + gAct.mZone)
 						emu().writeMemory8(address + 0x22, 0);		// An empty one
 					else if (frame == 0)
-						RenderParts::instance().getSpriteManager().drawCustomSprite(gNameKey, Vec2i((int16)emu().readMemory16(address + 0x10) - 128, (int16)emu().readMemory16(address + 0x14) - 128), 0, 0, 0xf000, Color::WHITE);
+						RenderParts::instance().getSpriteManager().drawCustomSprite(gNameKey, Vec2i((int16)emu().readMemory16(address + 0x10) - 128, (int16)emu().readMemory16(address + 0x14) - 128), 0, 0x80, 0xf000, Color::WHITE);	// Without the tint of the fading
 				}
 			}
 

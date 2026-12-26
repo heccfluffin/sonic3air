@@ -178,7 +178,7 @@ namespace n3ds
 						{ { 0xe1, 0xb3, 0, 32 }, { 0x1a, 0, 32, 64 }, { 0x59, 0, 0, 64 }, { 0x11, 0, 64, 128 }, { 0x54, 0, 0, 128 }, { 0x9c, 0, 64, 32 }, { 0x50, 0, 32, 0 }, { 0x9d, 0xb1, 32, 0 }, { 0xa2, 0, 64, 0 }, { 0x0a, 0, 128, 64 } },
 						{ 0x2b, 0x2c, 0x2f, 0x30 }, -1,
 						{ { 0x18, 0xb9, 0 } }, 0x06,
-						{ { 0x1b, 0x32, 0 }, { 0x49, 0, 64 } }, 0x05, 8, 4, 2,
+						{ { 0x1b, 0x32, 0 }, { 0x49, 0, 64 } }, 0x05, 8, 4, 4,
 						{ { 0x7d, 80, 3, 7 } },
 						{ { 4, 1, 64, 192, { { 0, 0x67, 0x5c, 0 }, { 0x75, 0xfa, 0xfb, 0 }, { FILL, FILL, 0xfc, 0xfd } }, { { 0x90, 256, -64 }, { 0x0d, 352, -128 }, { 0x12, 408, 8 }, { 0x10, 408, 168 } } } },
 						{ { 0x8c, 0, 4, true }, { 0x8d, 0, 8, true }, { 0x8e, 0, 64, false }, { 0x8f, 0, 90, false } },
@@ -502,7 +502,7 @@ namespace n3ds
 						}
 					}
 				}
-				void finish(Column& column, bool isLoop = false)
+				void finish(Column& column, bool isLoop = false, const int* groundFrom = nullptr)		// With where to look for the ground, for each block from the left
 				{
 					// No holes in the ground, and the wallpaper
 					const int fill = mRandom.pick(mTheme.mFill);
@@ -517,7 +517,7 @@ namespace n3ds
 						}
 						else
 						{
-							for (int y = 0; y < NUM_ROWS * BLOCKS && first == NUM_ROWS * BLOCKS; ++y)
+							for (int y = (nullptr != groundFrom) ? groundFrom[x] : 0; y < NUM_ROWS * BLOCKS && first == NUM_ROWS * BLOCKS; ++y)
 							{
 								if (mZone.isGround(at(column, x, y)))
 									first = y;
@@ -775,16 +775,18 @@ namespace n3ds
 					if (nullptr != corner)
 						paint(cliff, highRow - 1, corner->mAbove, mTheme.mCornerWidth, upwards);
 					// Decoration of the lower ground isn't seen through the wall
+					int groundFrom[BLOCKS] = {};
 					for (int x = 0; x < BLOCKS; ++x)
 					{
 						const bool isWall = (upwards ? (BLOCKS - 1 - x) : x) < wallWidth;
+						groundFrom[x] = isWall ? 0 : std::max(low / BLOCK - 1, 0);		// There's nothing but air below an overhanging edge
 						for (int y = 0; y < NUM_ROWS * BLOCKS; ++y)
 						{
 							if ((at(cliff, x, y) & 0x3ff) != 0 || (isWall && y >= highBlock && y < (lowRow + 1) * BLOCKS))
 								at(column, x, y) = at(cliff, x, y);
 						}
 					}
-					finish(column);
+					finish(column, false, groundFrom);
 				}
 
 				void addLoop(const Loop& loop)
@@ -1241,7 +1243,7 @@ namespace n3ds
 						return false;
 					for (int x = left; x < left + PIECE * 2; x += 8)
 					{
-						if (std::abs(getSupport(layer, x) - support) > 16 || mAct.mSurface[layer][(size_t)x] >= 0)
+						if (std::abs(getSupport(layer, x) - support) > 6 || mAct.mSurface[layer][(size_t)x] >= 0)
 							return false;
 					}
 					if (!isClear(left, left + PIECE * 2 - 1, surface - 112, support - 40))
@@ -1852,6 +1854,58 @@ namespace n3ds
 				data.push_back((uint8_t)value);
 			}
 
+			// What fills the ground isn't solid everywhere, as nobody gets there in the game's own acts: where it's next to the open air, it needs to be.
+			// Only the land, though: the same blocks also make pillars that stand in front of the way
+			void closeSides(Act& act, const Theme& theme, const Zone& zone)
+			{
+				std::vector<bool> isFull(0x400);
+				for (int block = 1; block < 0x400; ++block)
+				{
+					isFull[(size_t)block] = true;
+					for (int x = 0; x < BLOCK; ++x)
+						isFull[(size_t)block] = isFull[(size_t)block] && (zone.mSolid[(size_t)(block * BLOCK + x)] == 16);
+				}
+				std::vector<bool> isWallpaper(0x400);
+				isWallpaper[0] = true;
+				for (int k = 0; k < BLOCKS * BLOCKS && theme.mWallpaper >= 0; ++k)
+					isWallpaper[(size_t)(zone.getBlock(theme.mWallpaper, k % BLOCKS, k / BLOCKS) & 0x3ff)] = true;
+				const int width = act.mColumns * BLOCKS;
+				const int height = NUM_ROWS * BLOCKS;
+				const std::vector<uint16_t> blocks = act.mBlocks;
+				const auto isInLand = [&](int x, int y)
+				{
+					const size_t middle = (size_t)(x * BLOCK + BLOCK / 2);
+					for (int layer = 0; layer < 2; ++layer)
+					{
+						if (middle < act.mSurface[layer].size() && act.mSurface[layer][middle] >= 0 && y >= act.mSurface[layer][middle] / BLOCK && y * BLOCK < act.mUnderside[layer][middle])
+							return true;
+					}
+					return (middle < act.mGround.size() && act.mGround[middle] >= 0 && y >= act.mGround[middle] / BLOCK);
+				};
+				const auto isAir = [&](int x, int y)
+				{
+					if (x < 0 || x >= width || y < 0 || y >= height)
+						return false;
+					const uint16_t block = blocks[(size_t)(y * width + x)];
+					if ((block & 0xf000) != 0)
+						return false;
+					if (isWallpaper[(size_t)(block & 0x3ff)])
+						return true;
+					const size_t middle = (size_t)(x * BLOCK + BLOCK / 2);
+					return middle < act.mGround.size() && act.mGround[middle] >= 0 && !isInLand(x, y);		// Plants and such
+				};
+				for (int y = 0; y < height; ++y)
+				{
+					for (int x = 0; x < width; ++x)
+					{
+						const uint16_t block = blocks[(size_t)(y * width + x)];
+						const bool isSame = ((block >> 12) & 3) == (block >> 14);		// Not where a loop has two ways
+						if (isSame && isFull[(size_t)(block & 0x3ff)] && isInLand(x, y) && (isAir(x - 1, y) || isAir(x + 1, y) || isAir(x, y + 1)))
+							act.mBlocks[(size_t)(y * width + x)] |= 0xa000;
+					}
+				}
+			}
+
 			// From blocks to pieces: mostly the zone's own ones. False if it's too much for the game's memory.
 			bool makeLayout(Act& act, const Zone& zone)
 			{
@@ -1966,6 +2020,7 @@ namespace n3ds
 							act.mBlocks[(size_t)(y * act.mColumns * BLOCKS + column * BLOCKS + x)] = builder.mColumns[(size_t)column][(size_t)(x + y * BLOCKS)];
 					}
 				}
+				closeSides(act, builder.mTheme, builder.mZone);
 			}
 
 			Act tryBuild(const Theme& theme, uint32_t seed, const Zone& zone)
