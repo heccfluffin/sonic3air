@@ -1,10 +1,10 @@
 # What's New - shown in the game: 3DS menu -> Journal -> What's New. Newest first.
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
-- Act Machine: many more ways up: every zone uses its own machines now, plus spring towers, long climbs and whirlwinds. The zigzag stairs are rare
 
 ## next | Dec 26, 2026
 - Act Machine: all seven zones got rebuilt from the ground up. Everything connects now: pipes have elbows and go all the way around in Lava Reef, IceCap's snow follows the slopes, cliffs have proper corners and feet, floating islands have an underside with real ends, and the inside of the ground goes together like in the zones' own acts.
+- Act Machine: many more ways up! Every zone uses its own machines now: Mushroom Hill's pulley lifts, Sandopolis' swinging platforms, Carnival Night's balloons, fans and cannons, Marble Garden's and Lava Reef's moving blocks and Death Egg's lift pads. There are also spring towers, long climbs and whirlwinds that carry you up. You hardly ever get the same one twice in a row, and the zigzag stairs are rare.
 - Act Machine: you run in front of Marble Garden's pillars and all the other big things standing around, not behind them.
 - Act Machine: no more getting stuck between a spring and the next island. Every act gets checked for gaps like that.
 - Act Machine: Mushroom Hill's falling mushrooms grow out of the walls instead of floating, and the big trunks have their caps back.
