@@ -10,7 +10,11 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "oxygen/platform/3ds/N3DSLook.h"
+
 #include <rmxbase.h>
+
+class PaletteBase;
 
 
 namespace n3ds
@@ -30,10 +34,22 @@ namespace n3ds
 
 		int getPlaying();						// Which one the player is in this level, or -1
 		uint64 getSpriteKey(int index, uint16 animationSprite);		// They have the same numbers as Sonic's; 0 if there's none
+		uint64 getExtraSpriteKey(int index, uint16 animationSprite, uint32 time);	// What some have on top of that, like Ray's tail while he stands, or Amy's hammer; 0 if there's none
 
 		void update();							// Each frame: remembers who was played last
 		std::string getLastKey();				// Empty for one of the game's own
 		void onSelected(uint8 characters);		// In a menu, that counts as well
+
+		// For friends without the mod, see "Look"
+		const Look& getLook(int index);			// Not set if there's no such character
+		int find(const Look& look);				// The same one here, or -1 if this console doesn't have that mod
+		const Look& getOwnLook();				// Of who was played last; also of a Sonic that a mod gave other pictures. Not set for the game's own
+		const Look& getSonicLook();				// Only that Sonic
+		std::string getLookName(uint8 characters, const Look& look);		// Like "Mighty", or "Sonic & Tails"
+
+		// The palettes to draw someone else in, above and below the water line: in the colors of "index" if that's not -1, or else Sonic's
+		// own, as the look says. Whoever is played here can have changed the ones of the game
+		void updatePalettes(PaletteBase (&outPalettes)[2], int index, const Look& look);
 
 		bool drawFrame(const std::string& key, uint16 animationSprite, Bitmap& outBitmap, Vec2i& outOrigin);
 	}

@@ -850,8 +850,8 @@ namespace
 	std::string describeFriend(const n3ds::friends::Note& note, bool nearby)
 	{
 		using n3ds::friends::Activity;
-		static const char* const CHARACTERS[5] = { "Sonic & Tails", "Sonic", "Tails", "Knuckles", "Knuckles & Tails" };
-		const std::string as = (note.mCharacters < 5) ? (std::string(" as ") + CHARACTERS[note.mCharacters]) : std::string();
+		const std::string character = n3ds::extrachars::getLookName(note.mCharacters, note.mLook);
+		const std::string as = character.empty() ? std::string() : (" as " + character);
 		std::string text;
 		switch (note.mActivity)
 		{

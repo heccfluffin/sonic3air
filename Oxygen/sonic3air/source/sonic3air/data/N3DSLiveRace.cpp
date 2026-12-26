@@ -10,6 +10,7 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSLiveRace.h"
 #include "sonic3air/helper/GameUtils.h"
 #include "sonic3air/menu/GameApp.h"
@@ -30,6 +31,7 @@
 #include "oxygen/platform/3ds/N3DSPassersby.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/rendering/parts/RenderParts.h"
+#include "oxygen/rendering/parts/palette/Palette.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/Simulation.h"
 
@@ -64,6 +66,7 @@ namespace n3ds
 			float gGoTime = 0.0f;			// For the "GO!"
 			std::string gBigText;
 			DrawerTexture gBigTexture;
+			PaletteBase gOtherPalettes[2];	// For the other one's character, if it's one of a mod
 
 			EmulatorInterface& emu()	{ return EmulatorInterface::instance(); }
 			Simulation& simulation()	{ return Application::instance().getSimulation(); }
@@ -147,7 +150,19 @@ namespace n3ds
 				const uint8 renderFlags = (frame.mFlags & 0x03) | (((frame.mFlags & FLAG_PRIORITY) != 0) ? 0x40 : 0);
 				const uint16 frameNumber = (uint16)index;
 				const Color color(1.25f, 1.25f, 1.25f, 0.8f);
-				s3air::drawPlayerSprite(emu(), clamp(gView.mOtherCharacter, 1, 3) - 1, Vec2i(px, py), (float)frame.mDirection / 128.0f * PI_FLOAT, frame.mSprite, renderFlags, frame.mRotation, color, &frameNumber, Color(1.25f, 1.25f, 1.25f, 0.6f), 0x99980000);
+				uint8 characterIndex = clamp(gView.mOtherCharacter, 1, 3) - 1;
+				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+				if (characterIndex == 0 && (gView.mOtherLook.isSet() || extrachars::getPlaying() >= 0))
+				{
+					// With the same mod, it's the character itself. Without, Sonic in those colors
+					const int extra = extrachars::find(gView.mOtherLook);
+					if (extra >= 0)
+						characterIndex = (uint8)(3 + extra);
+					extrachars::updatePalettes(gOtherPalettes, extra, gView.mOtherLook);
+					spriteManager.setCustomSpritePaletteOverride(&gOtherPalettes[0], &gOtherPalettes[1]);
+				}
+				s3air::drawPlayerSprite(emu(), characterIndex, Vec2i(px, py), (float)frame.mDirection / 128.0f * PI_FLOAT, frame.mSprite, renderFlags, frame.mRotation, color, &frameNumber, Color(1.25f, 1.25f, 1.25f, 0.6f), 0x99980000);
+				spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
 
 				// Off the screen, it's a small one at the screen's border, with the name next to it (see "s3air::drawPlayerSprite")
 				static const std::string FONT_KEY = "oxyfont_small";
@@ -176,6 +191,10 @@ namespace n3ds
 				if (stopped && gStopped && gView.mPhase == Phase::RACING)
 					session.addWaiting((uint32)roundToInt(timeElapsed * 60.0f));
 				gStopped = stopped;
+
+				// That a mod changed Sonic can only be seen once the level runs
+				if (gView.mCharacter == 1 && extrachars::getPlaying() < 0 && extrachars::getSonicLook().isSet())
+					session.setLook(extrachars::getSonicLook());
 
 				gView.mTime = session.getTime();
 				gView.mOtherFinish = session.getOtherFinish();
@@ -238,7 +257,6 @@ namespace n3ds
 
 			void drawVersus(Drawer& drawer, int centerX, int y)
 			{
-				static const char* const NAMES[3] = { "Sonic", "Tails", "Knuckles" };
 				std::string myName = profile::getNickname();
 				if (myName.empty())
 					myName = "You";
@@ -246,8 +264,8 @@ namespace n3ds
 				drawer.printText(global::mOxyfontRegular, Recti(centerX - 24, y, 0, 10), myName, 3, Color::WHITE);
 				drawer.printText(global::mOxyfontRegular, Recti(centerX, y, 0, 10), "VS", 5, yellow);
 				drawer.printText(global::mOxyfontRegular, Recti(centerX + 24, y, 0, 10), gView.mName, 1, Color::WHITE);
-				drawer.printText(global::mOxyfontTiny, Recti(centerX - 24, y + 13, 0, 10), NAMES[clamp(gView.mCharacter, 1, 3) - 1], 3, Color(0.7f, 0.85f, 1.0f));
-				drawer.printText(global::mOxyfontTiny, Recti(centerX + 24, y + 13, 0, 10), NAMES[clamp(gView.mOtherCharacter, 1, 3) - 1], 1, Color(0.7f, 0.85f, 1.0f));
+				drawer.printText(global::mOxyfontTiny, Recti(centerX - 24, y + 13, 0, 10), gView.mCharacterName, 3, Color(0.7f, 0.85f, 1.0f));
+				drawer.printText(global::mOxyfontTiny, Recti(centerX + 24, y + 13, 0, 10), gView.mOtherCharacterName, 1, Color(0.7f, 0.85f, 1.0f));
 			}
 		}
 
@@ -259,12 +277,14 @@ namespace n3ds
 
 		uint8 getCharacter()
 		{
+			if (gCharacter >= extrachars::FIRST + extrachars::getAll().size())
+				gCharacter = 1;			// The mod is off by now
 			return gCharacter;
 		}
 
 		void setCharacter(uint8 character)
 		{
-			gCharacter = clamp(character, 1, 3);
+			gCharacter = (character >= extrachars::FIRST) ? character : clamp(character, 1, 3);
 		}
 
 		std::string getTimeText(uint32 frames)
@@ -331,7 +351,13 @@ namespace n3ds
 				gView = View();
 				gView.mName = start.mPartnerName;
 				gView.mZoneAndAct = ((uint16)zone << 8) | act;
-				gView.mCharacter = gCharacter;
+				gView.mCharacter = getCharacter();
+				Look look;
+				if (gView.mCharacter >= extrachars::FIRST)
+					look = extrachars::getLook(gView.mCharacter - extrachars::FIRST);
+				else if (gView.mCharacter == 1)
+					look = extrachars::getSonicLook();
+				gView.mCharacterName = extrachars::getLookName(gView.mCharacter, look);
 				gPartner = start.mPartner;
 				gFading = gAnnounced = false;
 				race::Request request;
@@ -340,7 +366,8 @@ namespace n3ds
 				request.mMyName = profile::getNickname();
 				request.mPartner = start.mPartner;
 				request.mNumber = start.mNumber;
-				request.mCharacter = gCharacter;
+				request.mCharacter = (gView.mCharacter >= extrachars::FIRST) ? 1 : gView.mCharacter;
+				request.mLook = look;
 				race::start(request);
 				setPhase(Phase::CONNECTING);
 				RMX_LOG_INFO("Live race: against " << gView.mName << " in " << rmx::hexString(gView.mZoneAndAct, 4));
@@ -355,7 +382,18 @@ namespace n3ds
 			{
 				race::LockedSession session;
 				if (link == LinkState::CONNECTED)
-					gView.mOtherCharacter = session->getOtherCharacter();
+				{
+					const uint8 character = session->getOtherCharacter();
+					const Look& look = session->getOtherLook();
+					if (gView.mOtherCharacterName.empty() || gView.mOtherCharacter != character || gView.mOtherLook != look)
+					{
+						gView.mOtherCharacter = character;
+						gView.mOtherLook = look;
+						gView.mOtherCharacterName = extrachars::getLookName(clamp(character, 1, 3), look);
+						if (look.isSet())
+							RMX_LOG_INFO("Live race: " << gView.mName << " plays " << gView.mOtherCharacterName << ((extrachars::find(look) >= 0) ? ", which is here as well" : ", which isn't here"));
+					}
+				}
 				if (gView.mPhase == Phase::RACING || gView.mPhase == Phase::FINISHED)
 				{
 					updateRacing(timeElapsed, *session.operator->());

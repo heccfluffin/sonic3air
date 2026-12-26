@@ -1855,6 +1855,102 @@ namespace
 		}
 	}
 
+	void looks()
+	{
+		using n3ds::Look;
+		// Two small characters: a red one with a peach face, and a black one. The colors are 0xAABBGGRR
+		const uint32_t O = 0xff242424, R = 0xff2400d8, D = 0xff24006c, P = 0xff90b4fc, W = 0xfffcfcfc, B = 0xfffc6c00, K = 0xff403838, _ = 0;
+		const std::vector<uint32_t> ball = { _, O, O, O, O, _,  O, W, R, R, R, O,  O, R, R, R, D, O,  O, R, R, D, D, O,  _, O, O, O, O, _ };
+		const std::vector<uint32_t> standing = { _, O, O, O, O, _,  O, R, R, R, O, _,  O, R, P, P, O, _,  O, R, P, P, P, O,  _, O, D, D, O, _,  _, W, W, W, W, _,  _, R, _, R, _, _,  _, W, _, W, _, _,
+												 _, W, _, W, _, _,  _, D, _, D, _, _,  B, B, B, B, B, B,  _, _, _, _, _, _ };
+		Look red;
+		check(!red.isSet() && red.recolor(0xffe85828) == 0xffe85828, "without a look, Sonic stays blue");
+		red.findColors(ball.data(), 6, 5, standing.data(), 6, 12);
+		const auto isClose = [](uint32_t a, uint32_t b) { for (int k = 0; k < 24; k += 8) { if (std::abs((int)((a >> k) & 0xff) - (int)((b >> k) & 0xff)) > 8) return false; } return true; };
+		check(red.isSet() && isClose(red.getColor(Look::FUR), R) && isClose(red.getColor(Look::SKIN), P) && isClose(red.getColor(Look::SHOES), B), "a character's main colors are found: fur, skin and shoes");
+		std::vector<uint32_t> darkBall = ball;
+		for (uint32_t& color : darkBall)
+			color = (color == R || color == D) ? K : color;
+		Look dark;
+		dark.findColors(darkBall.data(), 6, 5, standing.data(), 6, 12);
+		check(isClose(dark.getColor(Look::FUR), K), "even black fur");
+		Look nothing;
+		nothing.findColors(nullptr, 0, 0, nullptr, 0, 0);
+		check(nothing.isSet(), "and pictures without anything do no harm");
+
+		const uint32_t light = red.recolor(0xfffc6c48), middle = red.recolor(0xffd82424), low = red.recolor(0xff902424);
+		check((light & 0xff) > (low & 0xff) && isClose(middle, R) && (middle & 0xff) > ((middle >> 16) & 0xff) * 3, "Sonic's blue turns into its fur, light and dark");
+		check(red.recolor(W) == W && red.recolor(O) == O && red.recolor(0x00d82424) >> 24 == 0, "white gloves, black outlines and transparency stay");
+		check(isClose(red.recolor(0xff0000fc), B), "his shoes change, too");
+
+		red.setName(" MIGHTY\n THE ARMADILLO ");
+		red.mHash = Look::makeHash(0x123456789abcdef0ull);
+		check(red.mName == "MIGHTY THE A" && red.mHash != 0 && red.mHash <= 0xffffff && Look::makeHash(0) != 0, "the name is cut to what fits");
+		n3ds::friends::Note note;
+		note.mId = 5;
+		note.mName = "Ben";
+		note.mCharacters = 1;
+		note.mRhythm = 4711;
+		note.mMedalLevel = 12;
+		note.mLook = red;
+		std::vector<uint8_t> data = n3ds::friends::makeNote(note);
+		n3ds::friends::Note got;
+		check(n3ds::friends::readNote(data.data(), data.size(), got) && got.mLook == red && got.mRhythm == 4711 && got.mMedalLevel == 12, "it goes along with the note");
+		check(n3ds::friends::readNote(data.data(), n3ds::friends::B133_NOTE_SIZE, got) && !got.mLook.isSet() && got.mName == "Ben" && got.mCharacters == 1, "a note from b133 works without it");
+		uint32_t random = 5;
+		bool good = true;
+		for (int k = 0; k < 20000; ++k)
+		{
+			for (size_t i = 178; i < data.size(); ++i)
+			{
+				random = random * 1103515245u + 12345u;
+				data[i] = (uint8_t)(random >> 16);
+			}
+			good &= n3ds::friends::readNote(data.data(), data.size(), got) && got.mLook.mName.size() <= Look::NAME_LENGTH && std::all_of(got.mLook.mName.begin(), got.mLook.mName.end(), [](char ch) { return ch >= 0x20 && ch < 0x7f; });
+		}
+		check(good, "whatever name comes in, it can be shown");
+
+		// In a race
+		n3ds::race::Session one(true, 1, 2, 7, 1), two(false, 2, 1, 7, 1), other(false, 2, 1, 8, 1);
+		check(one.makeLookPacket().empty(), "Sonic himself needs no packet for his look");
+		one.setLook(red);
+		std::vector<uint8_t> packet = one.makeLookPacket();
+		two.onPacket(packet.data(), packet.size(), 1000);
+		other.onPacket(packet.data(), packet.size(), 1000);
+		check(two.getOtherLook() == red && !other.getOtherLook().isSet() && !two.isConnected(), "in a race the look has a packet of its own, and only counts for that race");
+		packet[21] ^= 1;
+		n3ds::race::Session three(false, 2, 1, 7, 1);
+		three.onPacket(packet.data(), packet.size(), 1000);
+		three.onPacket(packet.data(), 20, 1000);
+		check(!three.getOtherLook().isSet(), "a damaged one is ignored");
+
+		// And in the log
+		n3ds::passersby::Log log;
+		log.onSeen(note, 5000);
+		note.mId = 6;
+		note.mName = "Look 5";
+		note.mLook = Look();
+		log.onSeen(note, 5001);
+		n3ds::passersby::Log copy;
+		copy.fromText(log.toText());
+		check(copy.toText() == log.toText() && copy.getPeople().size() == 2 && copy.find(5)->mLook == red && !copy.find(6)->mLook.isSet() && copy.find(6)->mName == "Look 5", "the log remembers it");
+		note.mId = 5;
+		note.mName = "Ben";
+		note.mActivity = n3ds::friends::Activity::RACING;
+		log.onSeen(note, 5002);
+		check(log.find(5)->mLook == red, "also when a beacon doesn't tell");
+		n3ds::passersby::Log full;
+		for (int k = 1; k <= 101; ++k)
+		{
+			note.mId = (uint64_t)k;
+			note.mActivity = n3ds::friends::Activity::MENU;
+			note.mLook = red;
+			full.onSeen(note, 5000 + k * 100);
+		}
+		copy.fromText(full.toText());
+		check(copy.getPeople().size() == n3ds::passersby::Log::MAX_PEOPLE && copy.toText() == full.toText(), "for as many people as there's room for");
+	}
+
 	void passersbyLog()
 	{
 		using namespace n3ds::passersby;
@@ -3812,7 +3908,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

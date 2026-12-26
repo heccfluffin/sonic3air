@@ -38,8 +38,11 @@ namespace n3ds
 			Phase mPhase = Phase::NONE;
 			std::string mName;				// The other one's
 			uint16 mZoneAndAct = 0;
-			uint8 mCharacter = 1;			// 1 Sonic, 2 Tails, 3 Knuckles
-			uint8 mOtherCharacter = 1;
+			uint8 mCharacter = 1;			// 1 Sonic, 2 Tails, 3 Knuckles; or one of a mod, see "extrachars"
+			uint8 mOtherCharacter = 1;		// Never one of a mod: see the look
+			Look mOtherLook;
+			std::string mCharacterName;
+			std::string mOtherCharacterName;
 			uint32 mTime = 0;				// In frames
 			uint32 mFinish = 0;				// 0 for not there yet
 			uint32 mOtherFinish = 0;
@@ -49,7 +52,7 @@ namespace n3ds
 		};
 		const View& getView();
 
-		// The one to race with, 1 to 3
+		// The one to race with, 1 to 3 or one of a mod
 		uint8 getCharacter();
 		void setCharacter(uint8 character);
 

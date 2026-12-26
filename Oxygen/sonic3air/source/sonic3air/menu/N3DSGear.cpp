@@ -20,6 +20,7 @@
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/audio/AudioOut.h"
+#include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSGiftDrop.h"
 #include "sonic3air/data/N3DSLiveRace.h"
 #include "sonic3air/data/N3DSPranks.h"
@@ -236,7 +237,9 @@ namespace n3ds
 				DrawerTexture mTexture;
 				bool mHasTexture = false;
 			};
-			FacePicture gFaces[3 * friends::NUM_EMOTES];
+			const int MAX_LOOKS = 20;		// Of characters from mods. Should there ever be more, they get Sonic's face
+			FacePicture gFaces[(3 + MAX_LOOKS) * friends::NUM_EMOTES];
+			std::vector<Look> gLooks;
 
 			FacePicture& getFacePicture(int index)
 			{
@@ -244,14 +247,26 @@ namespace n3ds
 				if (face.mPixels.empty())
 				{
 					face.mPixels.resize(FACE_SIZE * FACE_SIZE);
-					emotes::paint((uint32_t*)face.mPixels.data(), FACE_SIZE, (emotes::Face)(index / friends::NUM_EMOTES), (uint8)(index % friends::NUM_EMOTES));
+					const int who = index / friends::NUM_EMOTES;
+					emotes::paint((uint32_t*)face.mPixels.data(), FACE_SIZE, (who < 3) ? (emotes::Face)who : emotes::Face::SONIC, (uint8)(index % friends::NUM_EMOTES), (who < 3) ? Look() : gLooks[who - 3]);
 				}
 				return face;
 			}
 
-			inline int getFaceIndex(uint8 characters, uint8 emote)
+			int getFaceIndex(uint8 characters, const Look& look, uint8 emote)
 			{
-				return (int)emotes::getFace(characters) * friends::NUM_EMOTES + std::min<int>(emote, friends::NUM_EMOTES - 1);
+				int who = (int)emotes::getFace(characters);
+				if (look.isSet())
+				{
+					size_t slot = 0;
+					while (slot < gLooks.size() && gLooks[slot].getColorsKey() != look.getColorsKey())
+						++slot;
+					if (slot == gLooks.size() && slot < (size_t)MAX_LOOKS)
+						gLooks.push_back(look);
+					if (slot < gLooks.size())
+						who = 3 + (int)slot;
+				}
+				return who * friends::NUM_EMOTES + std::min<int>(emote, friends::NUM_EMOTES - 1);
 			}
 
 			void addPopup(const std::string& name, const std::string& text, int face)
@@ -304,6 +319,8 @@ namespace n3ds
 					case Activity::RACING:			 text = "In a race";  break;
 					default:						 text = "In the menus";  break;
 				}
+				if (!note.mLook.mName.empty() && (note.mActivity == Activity::PLAYING || note.mActivity == Activity::SPECIAL_STAGE || note.mActivity == Activity::BONUS_STAGE))
+					return text + " as " + note.mLook.mName;
 				return note.mHasMods ? (text + " (mods)") : text;
 			}
 
@@ -413,16 +430,16 @@ namespace n3ds
 						const passersby::Meeting meeting = passersby::onSeen(other.mNote);
 						const uint32 newRings = other.mNote.mHasBank ? ringbank::onFriend(other.mNote.mId, other.mNote.mRings) : 0;
 						if (meeting == passersby::Meeting::FIRST)
-							addPopup(other.mNote.mName, "Nice to meet you!", getFaceIndex(other.mNote.mCharacters, 0));
+							addPopup(other.mNote.mName, "Nice to meet you!", getFaceIndex(other.mNote.mCharacters, other.mNote.mLook, 0));
 						else if (meeting == passersby::Meeting::AGAIN)
-							addPopup(other.mNote.mName, String(0, "is here again! You met %d times.", (int)passersby::get().find(other.mNote.mId)->mMeetings).toStdString(), getFaceIndex(other.mNote.mCharacters, 0));
+							addPopup(other.mNote.mName, String(0, "is here again! You met %d times.", (int)passersby::get().find(other.mNote.mId)->mMeetings).toStdString(), getFaceIndex(other.mNote.mCharacters, other.mNote.mLook, 0));
 						if (badniks::onFriendNearby())
 						{
-							addPopup(other.mNote.mName, "brought a badnik along! See the radar.", getFaceIndex(other.mNote.mCharacters, 1));
+							addPopup(other.mNote.mName, "brought a badnik along! See the radar.", getFaceIndex(other.mNote.mCharacters, other.mNote.mLook, 1));
 							gearsounds::play(Sound::PING);
 						}
 						if (newRings >= 50)
-							addPopup(other.mNote.mName, "brought " + formatNumber(newRings) + " rings for the Ring Bank!", getFaceIndex(other.mNote.mCharacters, 1));
+							addPopup(other.mNote.mName, "brought " + formatNumber(newRings) + " rings for the Ring Bank!", getFaceIndex(other.mNote.mCharacters, other.mNote.mLook, 1));
 					}
 				}
 
@@ -1236,7 +1253,14 @@ namespace n3ds
 						}
 
 						case Action::CHARACTER:
-							liverace::setCharacter((uint8)(index + 1));
+							if (index != 0)
+								liverace::setCharacter((uint8)(index + 1));
+							else if (getCharacterSlot() != 0)
+								liverace::setCharacter(mSonicSlot);
+							else
+								liverace::setCharacter(getNextOfSonicSlot());
+							if (index == 0)
+								mSonicSlot = liverace::getCharacter();
 							gearsounds::play(Sound::TAP);
 							break;
 
@@ -1899,9 +1923,9 @@ namespace n3ds
 					mDraw.drawLabel(Recti(BACK_RECT.x + 28, BACK_RECT.y + (pressed ? 1 : 0), BACK_RECT.width - 32, BACK_RECT.height), (mView == View::HOME) ? "EXIT" : "BACK", white);
 				}
 
-				void drawFace(uint8 characters, int x, int y, int strength = 256, uint8 emote = 5)		// The one with the smirk
+				void drawFace(uint8 characters, const Look& look, int x, int y, int strength = 256, uint8 emote = 5)		// The one with the smirk
 				{
-					mDraw.drawPicture(getFacePicture(getFaceIndex(characters, emote)).mPixels.data(), FACE_SIZE, x, y, strength);
+					mDraw.drawPicture(getFacePicture(getFaceIndex(characters, look, emote)).mPixels.data(), FACE_SIZE, x, y, strength);
 				}
 
 				// ----- Main screen -----
@@ -1925,10 +1949,10 @@ namespace n3ds
 					for (const Friend& other : mFriends)
 					{
 						if (isNearby(other) && count < 6)
-							faces[0][count++] = getFaceIndex(other.mNote.mCharacters, 5);
+							faces[0][count++] = getFaceIndex(other.mNote.mCharacters, other.mNote.mLook, 5);
 					}
 					for (int k = 0; k < std::min((int)people.size(), 6); ++k)
-						faces[2][k] = getFaceIndex(people[k].mCharacters, 5);
+						faces[2][k] = getFaceIndex(people[k].mCharacters, people[k].mLook, 5);
 					for (int k = 0; k < 6; ++k)
 						hash = hash * 31 + (uint64)(faces[0][k] + 1) * 101 + (uint64)(faces[2][k] + 1);
 					const bool fresh = begin(FIELD, FIELD_RECT, hash);
@@ -2120,7 +2144,7 @@ namespace n3ds
 					{
 						const friends::Note& note = other.mNote;
 						const bool nearby = isNearby(other);
-						hash = hash * 31 + rmx::getMurmur2_64(note.mName) + note.mId * 7 + (uint64)note.mActivity * 1001 + note.mZone * 5003 + note.mAct * 70001 + note.mCharacters * 900001 +
+						hash = hash * 31 + rmx::getMurmur2_64(note.mName) + note.mId * 7 + (uint64)note.mActivity * 1001 + note.mZone * 5003 + note.mAct * 70001 + note.mCharacters * 900001 + note.mLook.getColorsKey() * 37 + rmx::getMurmur2_64(note.mLook.mName) +
 							   (nearby ? 11 : 0) + (note.mHasMods ? 13 : 0) + (nearby ? 0 : ((mNow - other.mLastSeen) / 60000) * 17) + (note.mId == mSelected ? 19 : 0) + (note.mId == team::get().mPartnerId ? 23 : 0);
 					}
 					if (!begin(LIST, LIST_RECT, hash))
@@ -2162,7 +2186,7 @@ namespace n3ds
 							mDraw.drawPanel(Recti(rect.x, rect.y + 1, rect.width, rect.height - 1), rgb(0xffd020), 70, 5);
 						else if (row > 0)
 							mDraw.fill(Recti(rect.x + 6, rect.y, rect.width - 12, 1), mix(rgb(0x000000), neon, 90));
-						drawFace(other.mNote.mCharacters, rect.x + 5, rect.y + 3, nearby ? 256 : 90);
+						drawFace(other.mNote.mCharacters, other.mNote.mLook, rect.x + 5, rect.y + 3, nearby ? 256 : 90);
 						mDraw.drawDisc((float)(rect.x + 28), (float)(rect.y + 24), 3.6f, rgb(0x04060c));
 						mDraw.drawDisc((float)(rect.x + 28), (float)(rect.y + 24), 2.4f, nearby ? rgb(0x40f080) : rgb(0x606880));
 						const bool partner = (other.mNote.mId == team::get().mPartnerId);
@@ -2183,7 +2207,7 @@ namespace n3ds
 				void drawEmotes()
 				{
 					const Recti all(6, 170, 226, 28);
-					if (!begin(EMOTES, all, getPressedHash(Action::EMOTE, Action::PRANK) + (uint64)mPrankRow * 7 + (uint64)(mArmed + 1) * 31 + (uint64)emotes::getFace(mCharacters) * 1009))
+					if (!begin(EMOTES, all, getPressedHash(Action::EMOTE, Action::PRANK) + (uint64)mPrankRow * 7 + (uint64)(mArmed + 1) * 31 + (uint64)emotes::getFace(mCharacters) * 1009 + mLook.getColorsKey() * 7919))
 						return;
 					for (int k = getFirstOfRow(); k < getEndOfRow(); ++k)
 					{
@@ -2198,7 +2222,7 @@ namespace n3ds
 						else
 						{
 							mDraw.drawPanel(rect, theme().mFriends, pressed ? 256 : 60, 6);
-							drawFace(mCharacters, rect.x + 6, rect.y + (pressed ? 3 : 2), 256, (uint8)k);
+							drawFace(mCharacters, mLook, rect.x + 6, rect.y + (pressed ? 3 : 2), 256, (uint8)k);
 						}
 					}
 				}
@@ -2329,7 +2353,7 @@ namespace n3ds
 							mDraw.drawDisc(centerX, centerY, 9.0f, rgb(0xffd020));
 						mDraw.drawDisc(centerX, centerY, 7.0f + glow * 4.0f, rgb(0xffffff), 40 + (int)(glow * 120.0f));
 						mDraw.drawDisc(centerX, centerY, 5.6f, rgb(0x081028));
-						mDraw.drawDisc(centerX, centerY, 4.6f, (face == emotes::Face::TAILS) ? rgb(0xffa820) : (face == emotes::Face::KNUCKLES) ? rgb(0xff3838) : rgb(0x4080ff));
+						mDraw.drawDisc(centerX, centerY, 4.6f, other.mNote.mLook.isSet() ? other.mNote.mLook.getColor(Look::FUR) : (face == emotes::Face::TAILS) ? rgb(0xffa820) : (face == emotes::Face::KNUCKLES) ? rgb(0xff3838) : rgb(0x4080ff));
 						mDraw.drawDisc(centerX - 1.4f, centerY - 1.6f, 1.2f, rgb(0xffffff), 190);
 					}
 					{
@@ -2386,18 +2410,41 @@ namespace n3ds
 					drawBack();
 				}
 
+				// Sonic's button is also for the characters of a mod: each tap goes on to the next one
+				static int getCharacterSlot()
+				{
+					const uint8 character = liverace::getCharacter();
+					return (character == 2 || character == 3) ? (character - 1) : 0;
+				}
+
+				static uint8 getNextOfSonicSlot()
+				{
+					const uint8 character = liverace::getCharacter();
+					const size_t next = (character < extrachars::FIRST) ? 0 : (size_t)(character - extrachars::FIRST + 1);
+					return (next < extrachars::getAll().size()) ? (uint8)(extrachars::FIRST + next) : 1;
+				}
+
 				void drawCharacters(int y)
 				{
-					if (!begin(MIDDLE, Recti(6, y, 308, 36), liverace::getCharacter() + getPressedHash(Action::CHARACTER, Action::CHARACTER)))
+					const std::vector<extrachars::ExtraCharacter>& extras = extrachars::getAll();
+					if (mSonicSlot >= extrachars::FIRST + extras.size())
+						mSonicSlot = 1;			// The mod is off by now
+					const int extra = (mSonicSlot >= extrachars::FIRST) ? (mSonicSlot - extrachars::FIRST) : -1;
+					if (!begin(MIDDLE, Recti(6, y, 308, 36), liverace::getCharacter() + mSonicSlot * 1000 + extras.size() * 100000 + extrachars::getLook(extra).getColorsKey() * 7 + getPressedHash(Action::CHARACTER, Action::CHARACTER)))
 						return;
 					const uint32 neons[3] = { rgb(0x3878ff), rgb(0xffa020), rgb(0xff3838) };
 					for (int k = 0; k < 3; ++k)
 					{
 						const Recti rect = getCharacterRect(k, y);
-						const bool chosen = (liverace::getCharacter() == k + 1);
-						mDraw.drawPanel(rect, chosen ? neons[k] : mix(neons[k], rgb(0x404858), 170), isPressed(Action::CHARACTER, k) ? 256 : chosen ? 130 : 20, 7);
-						drawFace((uint8)(k + 1), rect.x + 7, rect.y + 6, chosen ? 256 : 130);
-						mDraw.drawLabel(Recti(rect.x + 31, rect.y, rect.width - 34, rect.height), CHARACTER_NAMES[k], chosen ? rgb(0xffffff) : rgb(0xa0a8b8));
+						const bool chosen = (getCharacterSlot() == k);
+						const Look look = (k == 0 && extra >= 0) ? extrachars::getLook(extra) : Look();
+						const uint32 neon = look.isSet() ? mix(look.getColor(Look::FUR), rgb(0xffffff), 40) : neons[k];
+						mDraw.drawPanel(rect, chosen ? neon : mix(neon, rgb(0x404858), 170), isPressed(Action::CHARACTER, k) ? 256 : chosen ? 130 : 20, 7);
+						drawFace((uint8)(k + 1), look, rect.x + 7, rect.y + 6, chosen ? 256 : 130);
+						const bool more = (k == 0 && !extras.empty());
+						mDraw.drawLabel(Recti(rect.x + 31, rect.y - (more ? 4 : 0), rect.width - 34, rect.height), (k == 0 && extra >= 0) ? extras[extra].mName : std::string(CHARACTER_NAMES[k]), chosen ? rgb(0xffffff) : rgb(0xa0a8b8));
+						if (more)
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 31, rect.y + 23, rect.width - 34, 10), String(0, "%d / %d >", extra + 2, (int)extras.size() + 1).toStdString(), 5, mix(neon, rgb(0xffffff), 150));
 					}
 				}
 
@@ -2421,7 +2468,7 @@ namespace n3ds
 					const Friend* chosen = getRival();
 					uint64 hash = getPressedHash(Action::RIVAL, Action::RIVAL) + ((nullptr != chosen) ? chosen->mNote.mId : 0) * 3;
 					for (const Friend* rival : rivals)
-						hash = hash * 31 + rmx::getMurmur2_64(rival->mNote.mName) + rival->mNote.mCharacters;
+						hash = hash * 31 + rmx::getMurmur2_64(rival->mNote.mName) + rival->mNote.mCharacters + rival->mNote.mLook.getColorsKey() * 7;
 					const Recti rivalsRect(6, 124, 308, 44);
 					if (begin(LOWER, rivalsRect, hash * 31 + rivals.size() + (friends::getVisibility() == Visibility::OFF ? 5 : 0)))
 					{
@@ -2436,7 +2483,7 @@ namespace n3ds
 							const Recti rect = getRivalRect(k);
 							const bool isChosen = (rivals[k] == chosen);
 							mDraw.drawPanel(rect, isChosen ? theme().mFriends : mix(theme().mFriends, rgb(0x404858), 170), isPressed(Action::RIVAL, k) ? 256 : isChosen ? 120 : 20, 7);
-							drawFace(rivals[k]->mNote.mCharacters, rect.x + 7, rect.y + 10, isChosen ? 256 : 130);
+							drawFace(rivals[k]->mNote.mCharacters, rivals[k]->mNote.mLook, rect.x + 7, rect.y + 10, isChosen ? 256 : 130);
 							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 32, rect.y + 7, rect.width - 36, 12), "AGAINST", 5, mix(theme().mFriends, rgb(0xffffff), 130));
 							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x + 32, rect.y + 19, rect.width - 36, 14), fitText(global::mOxyfontSmall, rivals[k]->mNote.mName, rect.width - 38), 5, isChosen ? rgb(0xffffff) : rgb(0xa0a8b8));
 						}
@@ -2454,7 +2501,7 @@ namespace n3ds
 					{
 						mDraw.drawPanel(rect, neon, 40, 10);
 						const Friend* other = findFriend(mRace.mPartner);
-						drawFace((nullptr != other) ? other->mNote.mCharacters : 0, rect.x + 142, rect.y + 6, 256, 1);
+						drawFace((nullptr != other) ? other->mNote.mCharacters : 0, (nullptr != other) ? other->mNote.mLook : Look(), rect.x + 142, rect.y + 6, 256, 1);
 						mDraw.drawText(global::mOxyfontRegular, Recti(rect.x, rect.y + 32, rect.width, 16), mRace.mPartnerName + " wants to race!", 5, rgb(0xffffff));
 						mDraw.drawText(global::mOxyfontRegular, Recti(rect.x, rect.y + 52, rect.width, 16), getActText(mRace.mAct), 5, mix(neon, rgb(0xffffff), 110));
 						const passersby::Person* person = passersby::get().find(mRace.mPartner);
@@ -2565,7 +2612,7 @@ namespace n3ds
 					for (int row = 0; row < NUM_PEOPLE_ROWS && mPeoplePage * NUM_PEOPLE_ROWS + row < (int)people.size(); ++row)
 					{
 						const passersby::Person& person = people[mPeoplePage * NUM_PEOPLE_ROWS + row];
-						hash = hash * 31 + person.mId + person.mMeetings * 7 + rmx::getMurmur2_64(person.mName) + person.mCharacters;
+						hash = hash * 31 + person.mId + person.mMeetings * 7 + rmx::getMurmur2_64(person.mName) + person.mCharacters + person.mLook.getColorsKey() * 7;
 					}
 					if (begin(LIST, PEOPLE_RECT, hash))
 					{
@@ -2584,7 +2631,7 @@ namespace n3ds
 								mDraw.drawPanel(Recti(rect.x, rect.y + 1, rect.width, rect.height - 1), rgb(0xffd020), 70, 5);
 							else if (row > 0)
 								mDraw.fill(Recti(rect.x + 6, rect.y, rect.width - 12, 1), mix(rgb(0x000000), neon, 90));
-							drawFace(person.mCharacters, rect.x + 4, rect.y + 2);
+							drawFace(person.mCharacters, person.mLook, rect.x + 4, rect.y + 2);
 							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x + 32, rect.y + 3, rect.width - 36, 12), fitText(global::mOxyfontSmall, person.mName, rect.width - 36), 1, rgb(0xffffff));
 							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 32, rect.y + 16, rect.width - 36, 10), (person.mMeetings <= 1) ? std::string("Met once") : String(0, "Met %d times", (int)person.mMeetings).toStdString(), 1, mix(neon, rgb(0xffffff), 160));
 						}
@@ -2623,20 +2670,23 @@ namespace n3ds
 					uint64 hash = person.mId + person.mMeetings;
 					for (uint32 value : { (uint32)person.mMedalLevel, (uint32)person.mGiftsSent, (uint32)person.mGiftsGot, (uint32)person.mPranksSent, (uint32)person.mPranksGot, (uint32)person.mRacesWon, (uint32)person.mRacesLost, (uint32)person.mRacesDrawn, (uint32)person.mCharacters })
 						hash = hash * 1009 + value;
+					hash = hash * 31 + person.mLook.getColorsKey() + rmx::getMurmur2_64(person.mLook.mName);
 					if (!begin(SIDE, CARD_RECT, hash))
 						return;
 					mDraw.drawPanel(CARD_RECT, theme().mLog, 30, 10);
-					const int face = (int)emotes::getFace(person.mCharacters);
+					const uint64 face = person.mLook.isSet() ? person.mLook.getColorsKey() : (uint64)emotes::getFace(person.mCharacters);		// The fur's color is never that dark
 					if (mBigFaceOf != face)
 					{
 						mBigFace.resize(48 * 48);
-						emotes::paint((uint32_t*)mBigFace.data(), 48, (emotes::Face)face, 0);
+						emotes::paint((uint32_t*)mBigFace.data(), 48, emotes::getFace(person.mCharacters), 0, person.mLook);
 						mBigFaceOf = face;
 					}
 					mDraw.drawPicture(mBigFace.data(), 48, CARD_RECT.x + 8, CARD_RECT.y + 6);
 					mDraw.drawText(global::mOxyfontRegular, Recti(CARD_RECT.x + 60, CARD_RECT.y + 12, CARD_RECT.width - 66, 16), fitText(global::mOxyfontRegular, person.mName, CARD_RECT.width - 66), 1, rgb(0xffffff));
 					if (person.mMedalLevel != 0)
 						mDraw.drawText(global::mOxyfontTiny, Recti(CARD_RECT.x + 60, CARD_RECT.y + 32, CARD_RECT.width - 66, 12), String(0, "Medal level %d", (int)person.mMedalLevel).toStdString(), 1, rgb(0xffe060));
+					if (!person.mLook.mName.empty())
+						mDraw.drawText(global::mOxyfontTiny, Recti(CARD_RECT.x + 60, CARD_RECT.y + 44, CARD_RECT.width - 66, 12), "Plays as " + person.mLook.mName, 1, mix(theme().mLog, rgb(0xffffff), 140));
 					std::vector<std::pair<std::string, std::string>> lines;
 					lines.emplace_back("FIRST MET", passersby::describeDate(person.mFirstMet));
 					lines.emplace_back("LAST MET", passersby::describeDate(person.mLastMet));
@@ -3601,6 +3651,7 @@ namespace n3ds
 
 			public:
 				uint8 mCharacters = 0;			// This player's, for the emotes
+				Look mLook;
 
 			private:
 				Canvas mDraw;
@@ -3660,7 +3711,8 @@ namespace n3ds
 				uint64 mPerson = 0;				// In the log
 				int mPeoplePage = 0;
 				std::vector<uint32> mBigFace;
-				int mBigFaceOf = -1;
+				uint64 mBigFaceOf = ~(uint64)0;
+				uint8 mSonicSlot = 1;			// For the race: Sonic, or one of a mod
 
 				std::string mStatus;
 				uint32 mStatusColor = 0;
@@ -3783,7 +3835,7 @@ namespace n3ds
 				const int stolen = (result == heists::RAID_NOBODY_CAME) ? 5 : (int)result;
 				const uint32 paid = ringbank::payRaid((uint32)stolen * 2);
 				const std::string share = (paid > 0) ? (" +" + std::to_string(paid) + " for you!") : std::string();
-				addPopup(received.mName, (result == heists::RAID_NOBODY_CAME) ? ("wasn't home." + share) : (stolen == 0) ? std::string("kept every single ring! Grr!") : ("lost " + std::to_string(stolen) + " of 30 rings!" + share), getFaceIndex(received.mCharacters, (stolen == 0) ? 0 : 1));
+				addPopup(received.mName, (result == heists::RAID_NOBODY_CAME) ? ("wasn't home." + share) : (stolen == 0) ? std::string("kept every single ring! Grr!") : ("lost " + std::to_string(stolen) + " of 30 rings!" + share), getFaceIndex(received.mCharacters, received.mLook, (stolen == 0) ? 0 : 1));
 				gPage.setStatus((stolen == 0) ? (received.mName + " beat your raid! Every ring is still there.") : ("Your badniks are back with " + std::to_string(stolen) + " rings!" + share), (stolen == 0) ? WARNING_COLOR : rgb(0x80ffa0), 8.0f);
 				gearsounds::play((stolen == 0) ? Sound::LOSE : Sound::WIN);
 			}
@@ -3870,9 +3922,11 @@ namespace n3ds
 			gPage.setStatus(text, WARNING_COLOR, 8.0f);
 		}
 
-		void setCharacters(uint8 characters)
+		void setCharacters(uint8 characters, const Look& look)
 		{
 			gPage.mCharacters = characters;
+			if (gPage.mLook != look)
+				gPage.mLook = look;
 		}
 
 		void open()
@@ -3944,7 +3998,7 @@ namespace n3ds
 				{
 					const std::string text = emotes::getText(received.mMessage.mValue);
 					RMX_LOG_INFO("Gear: " << received.mName << " says " << text);
-					addPopup(received.mName, text, getFaceIndex(received.mCharacters, received.mMessage.mValue));
+					addPopup(received.mName, text, getFaceIndex(received.mCharacters, received.mLook, received.mMessage.mValue));
 					gPage.setStatus(received.mName + ": " + text, rgb(0xffe060));
 					gearsounds::play(Sound::MESSAGE);
 				}
@@ -3974,7 +4028,7 @@ namespace n3ds
 						pranks::add(received.mMessage.mValue, received.mName);
 					else
 						giftdrop::add(received.mMessage.mValue, received.mName);
-					addPopup(received.mName, "has a gift for you!", getFaceIndex(received.mCharacters, 1));
+					addPopup(received.mName, "has a gift for you!", getFaceIndex(received.mCharacters, received.mLook, 1));
 					gPage.setStatus(received.mName + " has a gift for you! It comes while you play.", rgb(0xffe060));
 					gearsounds::play(Sound::GIFT);
 				}

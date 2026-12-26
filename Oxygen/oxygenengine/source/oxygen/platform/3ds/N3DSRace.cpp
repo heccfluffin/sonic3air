@@ -32,6 +32,9 @@ namespace n3ds
 			const uint8_t MAGIC[4] = { 'S', '3', 'N', 'B' };
 			const uint8_t VERSION = 1;
 			const uint8_t KIND_RACE = 4;			// See the kinds in N3DSFriends
+			// The look of a character from a mod has packets of its own, which builds before b134 leave alone: 0 to 5 and 8 to 16 as above,
+			// 20 which one it is and its name, 35 its colors, 44 hash
+			const uint8_t KIND_LOOK = 5;
 			const size_t HEADER_SIZE = 48;
 			const size_t FRAME_SIZE = 9;
 
@@ -139,8 +142,31 @@ namespace n3ds
 			return data;
 		}
 
+		std::vector<uint8_t> Session::makeLookPacket()
+		{
+			std::vector<uint8_t> data;
+			if (!mLook.isSet())
+				return data;
+			data.resize(HEADER_SIZE, 0);
+			memcpy(&data[0], MAGIC, 4);
+			data[4] = VERSION;
+			data[5] = KIND_LOOK;
+			put(&data[8], mMyId, 8);
+			put(&data[16], mNumber, 4);
+			mLook.packName(&data[20]);
+			mLook.packColors(&data[35]);
+			put(&data[44], getHash(data.data(), data.size()), 4);
+			return data;
+		}
+
 		void Session::onPacket(const uint8_t* data, size_t size, uint64_t now)
 		{
+			if (size == HEADER_SIZE && memcmp(data, MAGIC, 4) == 0 && data[4] == VERSION && data[5] == KIND_LOOK)
+			{
+				if ((uint32_t)read(&data[44], 4) == getHash(data, size) && read(&data[8], 8) == mPartner && (uint32_t)read(&data[16], 4) == mNumber)
+					mTheirLook = Look::unpack(&data[20], &data[35]);
+				return;
+			}
 			if (size < HEADER_SIZE || memcmp(data, MAGIC, 4) != 0 || data[4] != VERSION || data[5] != KIND_RACE || data[6] >= NUM_PHASES ||
 				data[40] > FRAMES_PER_PACKET || size != HEADER_SIZE + (size_t)data[40] * FRAME_SIZE || (uint32_t)read(&data[44], 4) != getHash(data, size))
 				return;
@@ -389,6 +415,7 @@ namespace n3ds
 				std::vector<uint8_t> buffer(UDS_DATAFRAME_MAXSIZE);
 				const uint64_t start = friends::getTime();
 				uint64_t nextPacket = 0;
+				uint64_t nextLook = 0;
 				uint32_t numSent = 0;
 				uint32_t numReceived = 0;
 				int goodbyes = 0;
@@ -411,8 +438,14 @@ namespace n3ds
 					{
 						nextPacket = std::max(nextPacket + PACKET_EVERY, now + PACKET_EVERY / 2);
 						std::vector<uint8_t> packet;
+						std::vector<uint8_t> lookPacket;
 						{
 							Locked lock;
+							if (now >= nextLook)
+							{
+								lookPacket = gSession.makeLookPacket();
+								nextLook = now + 1000;
+							}
 							if (gEnding)
 								gSession.leave();
 							packet = gSession.makePacket(now);
@@ -421,6 +454,8 @@ namespace n3ds
 								gState = LinkState::CONNECTED;
 						}
 						udsSendTo(UDS_BROADCAST_NETWORKNODEID, DATA_CHANNEL, UDS_SENDFLAG_Default, packet.data(), packet.size());
+						if (!lookPacket.empty())
+							udsSendTo(UDS_BROADCAST_NETWORKNODEID, DATA_CHANNEL, UDS_SENDFLAG_Default, lookPacket.data(), lookPacket.size());
 						++numSent;
 						if (gEnding)
 							++goodbyes;		// A few of them, some could get lost
@@ -457,6 +492,7 @@ namespace n3ds
 			{
 				Locked lock;
 				gSession = Session(request.mIsHost, request.mMyId, request.mPartner, request.mNumber, request.mCharacter);
+				gSession.setLook(request.mLook);
 				gProblem.clear();
 			}
 			gEnding = false;

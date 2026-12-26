@@ -15,6 +15,7 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "oxygen/platform/3ds/N3DSLook.h"
 #include "oxygen/platform/3ds/N3DSRaceTalk.h"
 
 #include <cstddef>
@@ -116,12 +117,14 @@ namespace n3ds
 			uint32_t mDailyScore = 0;		// Their best in the heist of the day
 			uint16_t mDailyDate = 0;		// Month and day of that
 			uint16_t mPet = 0;				// Their badnik, see "n3ds::pet::Look"; 0 for none
+			Look mLook;						// Of a character from a mod; not set for the game's own, and in builds before b134
 			racetalk::Sign mRace;			// An invitation to a race, or the answer to one
 			std::vector<Message> mMessages;		// Up to MAX_MESSAGES
 			std::vector<uint32_t> mReceipts;	// The numbers of messages that arrived, up to MAX_RECEIPTS
 		};
 
-		static const size_t NOTE_SIZE = 178;		// A beacon has room for 200
+		static const size_t NOTE_SIZE = 193;		// A beacon has room for 200
+		static const size_t B133_NOTE_SIZE = 178;	// Without the look
 		static const size_t B130_NOTE_SIZE = 172;	// Without the progress of the team
 		static const size_t B121_NOTE_SIZE = 166;	// Without the heist of the day
 		static const size_t B120_NOTE_SIZE = 162;	// Without the Ring Bank
@@ -203,6 +206,7 @@ namespace n3ds
 				uint64_t mFrom = 0;
 				std::string mName;
 				uint8_t mCharacters = 0;
+				Look mLook;
 			};
 			struct Delivery
 			{

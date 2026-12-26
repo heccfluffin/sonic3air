@@ -36,6 +36,8 @@ namespace n3ds
 			// 74 messages (3 x 14: kind, value, 2 number, 6 whom to), 116 receipts (8 x 4). Since b120: more flags (4: races and pranks, 8: takes
 			// pranks), 148 the race sign (phase, act, 2 number, 6 whom to).
 			// Since b121: 162 the rings collected. Since b129: a flag (32: takes raids), 166 the score of the heist of the day, 170 its date
+			// Since b131: 73 and 172 the team's progress. Since b132: 6 the pet. Since b134: 22 and 68 the colors of a mod's character
+			// (one and two of 2 bytes each), 178 which one it is (3) and its name (12)
 			const uint8_t MAGIC[4] = { 'S', '3', 'N', 'B' };
 			const uint8_t VERSION = 1;
 			const uint8_t KIND_NOTE = 3;
@@ -108,6 +110,14 @@ namespace n3ds
 			data[73] = note.mTeamDay;
 			for (int k = 0; k < 3; ++k)
 				put(&data[172 + k * 2], note.mTeamProgress[k], 2);
+			if (note.mLook.isSet())
+			{
+				uint8_t colors[Look::PACKED_COLORS_SIZE];
+				note.mLook.packColors(colors);
+				memcpy(&data[22], &colors[0], 2);
+				memcpy(&data[68], &colors[2], 4);
+				note.mLook.packName(&data[178]);
+			}
 			return data;
 		}
 
@@ -163,6 +173,13 @@ namespace n3ds
 					}
 				}
 				if (size >= NOTE_SIZE)
+				{
+					uint8_t colors[Look::PACKED_COLORS_SIZE];
+					memcpy(&colors[0], &data[22], 2);
+					memcpy(&colors[2], &data[68], 4);
+					note.mLook = Look::unpack(&data[178], colors);
+				}
+				if (size >= B133_NOTE_SIZE)
 				{
 					note.mTeamDay = data[73];
 					note.mPet = (uint16_t)read(&data[6], 2);
@@ -262,6 +279,7 @@ namespace n3ds
 				{
 					other.mNote.mMedalLevel = before.mMedalLevel;		// Not in those beacons
 					other.mNote.mCharacters = before.mCharacters;
+					other.mNote.mLook = before.mLook;
 					if (note.mActivity != Activity::FINDING_TEAM)
 						other.mNote.mTeamPartner = before.mTeamPartner;
 					other.mNote.mTakesMessages = before.mTakesMessages;
@@ -445,6 +463,7 @@ namespace n3ds
 				received.mFrom = note.mId;
 				received.mName = note.mName;
 				received.mCharacters = note.mCharacters;
+				received.mLook = note.mLook;
 				mReceived.push_back(received);
 			}
 			(void)now;

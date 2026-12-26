@@ -836,7 +836,9 @@ void GameApp::updateFriends()
 	}
 
 	note.mCharacters = lastCharacters;
-	n3ds::gear::setCharacters(lastCharacters);
+	if (lastCharacters <= 1)		// Those of a mod are based on Sonic
+		note.mLook = n3ds::extrachars::getOwnLook();
+	n3ds::gear::setCharacters(lastCharacters, note.mLook);
 
 	// The Internet needs the wireless for itself: the mods menu (GameBanana, installing by Wi-Fi) and the game server
 	const EngineServerClient::ConnectionState connection = EngineServerClient::instance().getConnectionState();

@@ -183,6 +183,21 @@ namespace s3air
 			}
 		}
 
+	#if defined(PLATFORM_3DS)
+		if (extraCharacter >= 0 && nullptr != globalFrameNumber)
+		{
+			const uint64 extraKey = n3ds::extrachars::getExtraSpriteKey(extraCharacter, animationSprite, *globalFrameNumber);
+			if (extraKey != 0)
+			{
+				spriteManager.setSpriteTagWithPosition(spriteTagBaseValue + 1, renderPos);
+				if (showAtBorder)
+					spriteManager.drawCustomSprite(extraKey, renderPos, atex, flags | 0x40, 0xe000, color, 0.0f, 0.4f);
+				else
+					spriteManager.drawCustomSprite(extraKey, renderPos, atex, flags, 0x9eff, color);
+			}
+		}
+	#endif
+
 		// Main sprite
 		if (key != 0)
 		{

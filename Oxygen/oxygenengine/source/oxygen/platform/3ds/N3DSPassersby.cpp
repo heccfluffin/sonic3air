@@ -87,6 +87,7 @@ namespace n3ds
 				newPerson.mId = note.mId;
 				newPerson.mFirstMet = now;
 				newPerson.mCharacters = note.mCharacters;
+				newPerson.mLook = note.mLook;
 				mPeople.insert(mPeople.begin(), newPerson);
 				person = &mPeople.front();
 				meeting = Meeting::FIRST;
@@ -117,11 +118,13 @@ namespace n3ds
 			const bool complete = (note.mActivity != friends::Activity::SWAPPING_GHOSTS && note.mActivity != friends::Activity::FINDING_TEAM && note.mActivity != friends::Activity::RACING);
 			const uint16_t medalLevel = complete ? std::max(note.mMedalLevel, person->mMedalLevel) : person->mMedalLevel;
 			const uint8_t characters = complete ? note.mCharacters : person->mCharacters;
-			if (person->mName != note.mName || person->mMedalLevel != medalLevel || person->mCharacters != characters)
+			const Look& look = complete ? note.mLook : person->mLook;
+			if (person->mName != note.mName || person->mMedalLevel != medalLevel || person->mCharacters != characters || person->mLook != look)
 			{
 				person->mName = note.mName;
 				person->mMedalLevel = medalLevel;
 				person->mCharacters = characters;
+				person->mLook = look;
 				mChanged = true;
 			}
 			return meeting;
@@ -148,6 +151,12 @@ namespace n3ds
 						 (unsigned)person.mMeetings, (unsigned)person.mMedalLevel, (unsigned)person.mGiftsSent, (unsigned)person.mGiftsGot, (unsigned)person.mPranksSent, (unsigned)person.mPranksGot,
 						 (unsigned)person.mRacesWon, (unsigned)person.mRacesLost, (unsigned)person.mRacesDrawn);
 				text += line + person.mName + "\n";		// The name goes last, it can have spaces
+				if (person.mLook.isSet())
+				{
+					// Builds before b134 don't know these lines and leave them out
+					snprintf(line, sizeof(line), "look %06x %u %u %u ", (unsigned)person.mLook.mHash, (unsigned)person.mLook.mColors[0], (unsigned)person.mLook.mColors[1], (unsigned)person.mLook.mColors[2]);
+					text += line + person.mLook.mName + "\n";
+				}
 			}
 			return text;
 		}
@@ -160,7 +169,8 @@ namespace n3ds
 			if (position == std::string::npos || text.compare(0, std::char_traits<char>::length(FIRST_LINE), FIRST_LINE) != 0)
 				return;
 			++position;
-			while (position < text.size() && mPeople.size() < MAX_PEOPLE)
+			bool lookFollows = false;
+			while (position < text.size() && (mPeople.size() < MAX_PEOPLE || lookFollows))
 			{
 				const size_t end = text.find('\n', position);
 				if (end == std::string::npos)
@@ -170,9 +180,30 @@ namespace n3ds
 				if (!line.empty() && line.back() == '\r')
 					line.pop_back();
 
+				int nameStart = 0;
+				if (line.compare(0, 5, "look ") == 0)
+				{
+					// Of the one in the line before
+					unsigned hash = 0;
+					unsigned colors[3] = { 0 };
+					if (lookFollows && sscanf(line.c_str() + 5, "%x %u %u %u%n", &hash, &colors[0], &colors[1], &colors[2], &nameStart) == 4 && colors[0] > 0 && colors[0] <= 0xffff && colors[1] <= 0xffff && colors[2] <= 0xffff)
+					{
+						Look& look = mPeople.back().mLook;
+						look.mHash = hash & 0xffffff;
+						for (int k = 0; k < 3; ++k)
+							look.mColors[k] = (uint16_t)colors[k];
+						if (line.size() > (size_t)nameStart + 6)
+							look.setName(line.substr((size_t)nameStart + 6));
+					}
+					lookFollows = false;
+					continue;
+				}
+				lookFollows = false;
+				if (mPeople.size() >= MAX_PEOPLE)
+					break;
+
 				Person person;
 				unsigned values[13];
-				int nameStart = 0;
 				if (sscanf(line.c_str(), "%" SCNx64 " %u %u %u %u %u %u %u %u %u %u %u %u %u%n", &person.mId, &values[0], &values[1], &values[2], &values[3], &values[4], &values[5], &values[6], &values[7], &values[8],
 						   &values[9], &values[10], &values[11], &values[12], &nameStart) != 14 || nameStart <= 0 || (size_t)nameStart + 1 >= line.size() || person.mId == 0 || nullptr != access(person.mId))
 					continue;
@@ -186,6 +217,7 @@ namespace n3ds
 					*COUNTERS[k] = (uint16_t)std::min(values[4 + k], 9999u);
 				person.mMeetings = std::max<uint16_t>(person.mMeetings, 1);
 				mPeople.push_back(person);
+				lookFollows = true;
 			}
 		}
 

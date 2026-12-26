@@ -37,6 +37,20 @@ namespace n3ds
 
 			struct Point { float x, y; };
 
+			struct Paint { Rgb mColor, mDark, mSkin; };
+
+			Rgb fromAbgr(uint32_t abgr)  { return { (float)(abgr & 0xff), (float)((abgr >> 8) & 0xff), (float)((abgr >> 16) & 0xff) }; }
+
+			Paint getPaint(Face face, const Look& look)
+			{
+				static const Rgb COLORS[3] = { rgb(0x2858e8), rgb(0xf8a818), rgb(0xe82830) };
+				static const Rgb DARK[3] = { rgb(0x1838a8), rgb(0xd07810), rgb(0xa81420) };
+				if (!look.isSet())
+					return { COLORS[(int)face], DARK[(int)face], SKIN };
+				const Rgb fur = fromAbgr(look.getColor(Look::FUR));
+				return { fur, { fur.r * 0.68f, fur.g * 0.68f, fur.b * 0.68f }, fromAbgr(look.getColor(Look::SKIN)) };
+			}
+
 			inline float square(float value)  { return value * value; }
 			inline bool inEllipse(Point p, float x, float y, float rx, float ry)  { return square((p.x - x) / rx) + square((p.y - y) / ry) <= 1.0f; }
 
@@ -94,13 +108,11 @@ namespace n3ds
 			inline bool inHead(Point p, float grow)  { return inEllipse(p, 0.0f, 0.0f, 0.66f + grow, 0.64f + grow); }
 
 			// The color of one point, from the front to the back; false for see-through
-			bool getColor(Point p, Face face, Emote emote, Rgb& out)
+			bool getColor(Point p, Face face, Emote emote, const Paint& paint, Rgb& out)
 			{
-				static const Rgb COLORS[3] = { rgb(0x2858e8), rgb(0xf8a818), rgb(0xe82830) };
-				static const Rgb DARK[3] = { rgb(0x1838a8), rgb(0xd07810), rgb(0xa81420) };
 				static const Rgb PUPILS[3] = { rgb(0x108030), rgb(0x2060d0), rgb(0x6030b0) };
-				const Rgb color = COLORS[(int)face];
-				const Rgb dark = DARK[(int)face];
+				const Rgb color = paint.mColor;
+				const Rgb dark = paint.mDark;
 				const Point side = { std::fabs(p.x), p.y };
 				const float line = 0.055f;
 
@@ -171,7 +183,7 @@ namespace n3ds
 					if (inEar(side, face, 0.0f))
 					{
 						const bool inner = inEar({ side.x - 0.03f, side.y - 0.10f }, face, -0.10f);
-						out = inner ? ((face == Face::TAILS) ? WHITE : SKIN) : (side.y < -0.80f && face == Face::TAILS) ? dark : color;
+						out = inner ? ((face == Face::TAILS) ? WHITE : paint.mSkin) : (side.y < -0.80f && face == Face::TAILS) ? dark : color;
 						return true;
 					}
 					if (inSpikes(side, face, 0.0f))
@@ -292,7 +304,7 @@ namespace n3ds
 				const float muzzleWidth = (face == Face::TAILS) ? 0.56f : 0.47f;
 				if (inEllipse(p, 0.0f, 0.32f, muzzleWidth, 0.29f))
 				{
-					out = (face == Face::TAILS) ? rgb(0xfff4e0) : SKIN;
+					out = (face == Face::TAILS) ? rgb(0xfff4e0) : paint.mSkin;
 					return true;
 				}
 
@@ -318,8 +330,11 @@ namespace n3ds
 			return (emote < 6) ? TEXTS[emote] : "...";
 		}
 
-		void paint(uint32_t* outPixels, int size, Face face, uint8_t emote)
+		void paint(uint32_t* outPixels, int size, Face face, uint8_t emote, const Look& look)
 		{
+			if (look.isSet())
+				face = Face::SONIC;
+			const Paint paint = getPaint(face, look);
 			const int SAMPLES = 4;		// Per pixel, in both directions
 			for (int y = 0; y < size; ++y)
 			{
@@ -332,7 +347,7 @@ namespace n3ds
 						const Point point = { (((float)x + ((float)(k % SAMPLES) + 0.5f) / (float)SAMPLES) / (float)size) * 2.1f - 1.05f,
 											  (((float)y + ((float)(k / SAMPLES) + 0.5f) / (float)SAMPLES) / (float)size) * 2.1f - 1.16f };
 						Rgb color;
-						if (!getColor(point, face, (Emote)std::min<uint8_t>(emote, GO), color))
+						if (!getColor(point, face, (Emote)std::min<uint8_t>(emote, GO), paint, color))
 							continue;
 						sum.r += color.r;
 						sum.g += color.g;

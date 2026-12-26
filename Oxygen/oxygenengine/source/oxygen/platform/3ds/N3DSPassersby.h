@@ -11,6 +11,8 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "oxygen/platform/3ds/N3DSLook.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -27,6 +29,7 @@ namespace n3ds
 			uint64_t mId = 0;
 			std::string mName;
 			uint8_t mCharacters = 0;		// As in the notes
+			Look mLook;						// The same
 			uint32_t mFirstMet = 0;			// In minutes, of the 3DS's clock
 			uint32_t mLastMet = 0;			// When the last meeting started
 			uint32_t mLastSeen = 0;

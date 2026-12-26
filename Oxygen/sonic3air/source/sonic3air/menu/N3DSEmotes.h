@@ -10,6 +10,8 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "oxygen/platform/3ds/N3DSLook.h"
+
 #include <cstdint>
 
 
@@ -26,7 +28,8 @@ namespace n3ds
 		const char* getText(uint8_t emote);			// Like "NICE!"
 
 		// Into "size" x "size" pixels, ABGR8888 with straight alpha. "emote" from 0 to friends::NUM_EMOTES - 1
-		void paint(uint32_t* outPixels, int size, Face face, uint8_t emote);
+		// A look that's set makes it Sonic's in other colors
+		void paint(uint32_t* outPixels, int size, Face face, uint8_t emote, const Look& look = Look());
 	}
 }
 

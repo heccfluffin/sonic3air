@@ -11,6 +11,8 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "oxygen/platform/3ds/N3DSLook.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -49,6 +51,7 @@ namespace n3ds
 			Session(bool isHost, uint64_t myId, uint64_t partner, uint32_t number, uint8_t character);
 
 			// What this console does
+			inline void setLook(const Look& look)	{ mLook = look; }	// Of a character from a mod
 			void setReady(uint64_t now);		// The act is loaded
 			void go();
 			void addFrame(const Frame& frame, uint16_t zoneAndAct);		// Each frame after "go"
@@ -57,6 +60,7 @@ namespace n3ds
 			void leave();
 
 			std::vector<uint8_t> makePacket(uint64_t now);
+			std::vector<uint8_t> makeLookPacket();		// Empty without a look. It has to go out every now and then
 			void onPacket(const uint8_t* data, size_t size, uint64_t now);
 
 			int getCountdown(uint64_t now) const;		// In milliseconds; 0 for "go", -1 as long as someone's still loading
@@ -64,6 +68,7 @@ namespace n3ds
 			bool isLost(uint64_t now) const				{ return mLastHeard != 0 && now >= mLastHeard + LOST_AFTER; }
 			inline bool hasOtherLeft() const			{ return mTheirPhase == PHASE_LEFT; }
 			inline uint8_t getOtherCharacter() const	{ return mTheirCharacter; }
+			inline const Look& getOtherLook() const		{ return mTheirLook; }
 			inline uint32_t getTime() const				{ return mTime; }
 			inline uint32_t getFinish() const			{ return mFinish; }				// 0 for not there yet
 			inline uint32_t getOtherFinish() const		{ return mTheirFinish; }
@@ -90,6 +95,7 @@ namespace n3ds
 			uint64_t mPartner = 0;
 			uint32_t mNumber = 0;
 			uint8_t mCharacter = 0;
+			Look mLook;
 
 			uint8_t mPhase = PHASE_LOADING;
 			uint32_t mTime = 0;
@@ -101,6 +107,7 @@ namespace n3ds
 
 			uint8_t mTheirPhase = PHASE_LOADING;
 			uint8_t mTheirCharacter = 0;
+			Look mTheirLook;
 			uint32_t mTheirTime = 0;
 			uint32_t mTheirFinish = 0;
 			uint32_t mTheirPacketCount = 0;
@@ -122,6 +129,7 @@ namespace n3ds
 			uint64_t mPartner = 0;
 			uint32_t mNumber = 0;			// Agreed on, see N3DSRaceTalk
 			uint8_t mCharacter = 0;			// 1 Sonic, 2 Tails, 3 Knuckles
+			Look mLook;						// Of a character from a mod, then it's Sonic to those who don't know it
 		};
 
 		enum class LinkState : uint8_t
