@@ -36,9 +36,19 @@ namespace n3ds
 			SPLASH			// Nothing but sand flying around
 		};
 
+		// How they get around, if not like everyone else with that job
+		enum class Way : uint8
+		{
+			USUAL,
+			FLOOR,			// Feet on the ground
+			RAIL,			// Hangs from one below the ceiling
+			WALL,			// Climbs up and down at the edge
+			HATCH			// Never comes all the way out of it
+		};
+
 		struct Costume
 		{
-			static const int MAX_FRAMES = 10;
+			static const int MAX_FRAMES = 12;
 			static const uint8 END = 0xff;
 
 			int mBadnik = -1;
@@ -49,7 +59,8 @@ namespace n3ds
 			int mSegments = 0;			// They follow the head
 			int mGap = 11;				// Between two of them
 			bool mFramesOfParts = false;
-			uint8 mFrames[MAX_FRAMES] = { END, END, END, END, END, END, END, END, END, END };		// Mapping frames, what they are for depends on the attack
+			uint8 mFrames[MAX_FRAMES] = { END, END, END, END, END, END, END, END, END, END, END, END };		// Mapping frames, what they are for depends on the attack
+			Way mWay = Way::USUAL;
 
 			int getNumFrames() const;
 		};

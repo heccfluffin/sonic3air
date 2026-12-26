@@ -89,10 +89,10 @@ namespace n3ds
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x3751c6, 0xa900, 0 }, 0x0a915c, 0x361fae, 0x2548, { 0, 0 }, { { { 1, 1 }, -18, 0, Layer::FRONT }, { { 1, 1 }, 18, 0, Layer::FRONT }, { { 1, 1 }, 0, -18, Layer::FRONT }, { { 1, 1 }, 0, 18, Layer::FRONT } } },		// Star Pointer
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377996, 0xa480, 0 }, 0x0a929c, 0x360400, 0x2524, { 0, 4 }, { { { 5, HIDDEN }, -8, 4, Layer::FRONT }, { { HIDDEN, 7 }, -8, 0, Layer::FRONT }, { { HIDDEN, 7 }, -8, 7, Layer::FRONT } } },		// Snale Blaster, with two guns behind its lid
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377d1a, 0xadc0, 0 }, 0x0a929c, 0x3604a4, 0x256e, { 0, 0 }, { { { 1, 1 }, -16, 0, Layer::FRONT }, { { 1, 1 }, 16, 0, Layer::FRONT }, { { 1, 1 }, 0, -16, Layer::FRONT }, { { 1, 1 }, 0, 16, Layer::FRONT } } },		// Orbinaut
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377be8, 0xa8e0, 0 }, 0x0a929c, 0x3604b8, 0x2547, { 0, 3 }, { } },		// Ribot
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377be8, 0xa8e0, 0 }, 0x0a929c, 0x3604b8, 0x2547, { 0, 3 }, { { { 7, HIDDEN }, -26, 1, Layer::FRONT }, { { 7, HIDDEN }, 26, 1, Layer::FRONT }, { { 6, HIDDEN }, -18, 0, Layer::FRONT }, { { 6, HIDDEN }, 18, 0, Layer::FRONT }, { { HIDDEN, 7 }, 0, -26, Layer::FRONT }, { { HIDDEN, 6 }, 0, -18, Layer::FRONT } } },		// Ribot, and its weights
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x377dfc, 0xab00, 0 }, 0x0a929c, 0x3605c2, 0x2558, { 0, 0 }, { { { 1, 2 }, 0, 12, Layer::FRONT } } },		// Corkey
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x3607ec, 0, 0x377ebe }, 0x0a929c, 0x36065a, 0xa000, { 0, 4 }, { } },		// Flybot767
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x165f02, 0xa8a0, 0 }, 0x0a943c, 0x08d9f2, 0x0545, { 0, 1 }, { } },		// Madmole
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x165f02, 0xa8a0, 0 }, 0x0a943c, 0x08d9f2, 0x0545, { 0, 1 }, { { { 13, 13 }, 0, 17, Layer::BEHIND } } },		// Madmole, on its hatch
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x166234, 0xada0, 0 }, 0x0a943c, 0x08dcf8, 0x256d, { 1, 3 }, { { { 0, 0 }, 0, 0, Layer::FRONT, false, 0x456d } } },		// Mushmeanie, and its hat
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x08e160, 0, 0x16652a }, 0x0a943c, 0x08e12e, 0xa000, { 0, 3 }, { } },		// Butterdroid
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x166386, 0xa700, 0 }, 0x0a943c, 0x08dfda, 0xa538, { 2, 2 }, { { { 7, 8 }, 0, 0, Layer::BEHIND }, { { 5, 5 }, 0, 14, Layer::BEHIND }, { { 5, 5 }, 0, 21, Layer::BEHIND }, { { 5, 5 }, 0, 28, Layer::BEHIND }, { { 6, 6 }, 0, 35, Layer::BEHIND } } },		// Dragonfly
@@ -102,7 +102,7 @@ namespace n3ds
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16b038, 0xaae0, 0 }, 0x0a94fc, 0x186d10, 0x2557, { 0, 2 }, { { { 1, 1 }, 11, 0, Layer::BEHIND }, { { 1, 1 }, 22, 3, Layer::BEHIND }, { { 1, 1 }, 32, 8, Layer::BEHIND }, { { 1, 1 }, 42, 14, Layer::BEHIND } } },		// Sandworm
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x08faa6, 0, 0x16efb2 }, 0x0a967c, 0x08fabe, 0xa000, { 1, 3 }, { { { 1, 1 }, 16, 2, Layer::BEHIND, false, 0xa512, 0x08fa5c }, { { 1, 1 }, 31, 1, Layer::BEHIND, false, 0xa512, 0x08fa5c }, { { 1, 1 }, 46, -3, Layer::BEHIND, false, 0xa512, 0x08fa5c }, { { 4, 5 }, 16, -12, Layer::BEHIND, false, 0xa512, 0x08fa5c }, { { 5, 4 }, 31, -13, Layer::BEHIND, false, 0xa512, 0x08fa5c } }, { ArtLoad::Type::KOSINSKI_MODULED, 0x16f332, 0xa240, 0 } },		// Fireworm
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16f4e4, 0xa600, 0 }, 0x0a967c, 0x08fc90, 0x0530, { 3, 5 }, { } },		// Iwamodoki
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16f7e6, 0xac40, 0 }, 0x0a967c, 0x09008e, 0xa562, { 1, 1 }, { { { 4, 5 }, -14, 6, Layer::FRONT }, { { 3, 4 }, -22, 1, Layer::FRONT } } },		// Toxomister
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16f7e6, 0xac40, 0 }, 0x0a967c, 0x09008e, 0xa562, { 1, 1 }, { { { 4, 5 }, -14, 6, Layer::FRONT }, { { 3, 4 }, -22, 1, Layer::FRONT }, { { 0, 0 }, 0, 24, Layer::BEHIND } } },		// Toxomister, on its column
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x17b17e, 0xa000, 0 }, 0x0a973c, 0x184f34, 0x8500, { 1, 3 }, { { { 4, 5 }, -12, 28, Layer::FRONT }, { { 2, 2 }, -28, -4, Layer::FRONT } } },		// Egg Robo
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x18008c, 0xa000, 0 }, 0x0a98bc, 0x184e5c, 0xa500, { 0, 0 }, { { { 1, 1 }, 0, 20, Layer::BEHIND } } },		// Spikebonker
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x1803ee, 0xa840, 0 }, 0x0a98bc, 0x184e8a, 0xa542, { 0, 3 }, { { { 2, 2 }, 0, 20, Layer::BEHIND }, { { 2, 2 }, 0, -20, Layer::BEHIND, false, 0xb542 } } },		// Chainspike
@@ -151,7 +151,31 @@ namespace n3ds
 					if (part.mLayer != Layer::NONE && part.mFrames[frame] != HIDDEN && !onlyBody)
 						add(part.mFrames[frame], part.mX, part.mY, (part.mLayer == Layer::BEHIND) ? 0x280 : 0x180, part.mFlipped, part.mAttributes, part.mMapping);
 				}
-				return romsprites::draw(sprite, false, outBitmap, &outOrigin);
+				if (!romsprites::draw(sprite, false, outBitmap, &outOrigin))
+					return false;
+
+				// The tiles often go on below its feet, but it should stand on the floor and not above it
+				const int width = outBitmap.getWidth();
+				int height = outBitmap.getHeight();
+				const auto isEmptyRow = [&outBitmap, width](int y)
+				{
+					for (int x = 0; x < width; ++x)
+					{
+						if ((outBitmap.getPixel(x, y) >> 24) != 0)
+							return false;
+					}
+					return true;
+				};
+				while (height > 1 && isEmptyRow(height - 1))
+					--height;
+				if (height < outBitmap.getHeight())
+				{
+					Bitmap cut;
+					cut.create(width, height);
+					memcpy(cut.getData(), outBitmap.getData(), (size_t)width * height * sizeof(uint32));
+					outBitmap = std::move(cut);
+				}
+				return true;
 			}
 
 			int getCurrentZone()

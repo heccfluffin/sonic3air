@@ -35,11 +35,11 @@ namespace n3ds
 			const std::vector<uint8_t> EVERYONE[6] =
 			{
 				{ 1, 16, 18, 31 },							// Rhinobot, Technosqueek, Penguinator, Rock'n
-				{ 17, 25, 3, 20, 34 },						// Blaster, Madmole, Caterkiller Jr., Snale Blaster, Iwamodoki
+				{ 17, 25, 3, 34 },							// Blaster, Madmole, Caterkiller Jr., Iwamodoki
 				{ 26, 22, 12, 32, 6 },						// Mushmeanie, Ribot, Mantis, Sandworm, Mega Chopper
 				{ 5, 15, 24, 27, 11, 14, 23, 28, 33, 9 },	// Buggernaut, Batbot, Flybot767, Butterdroid, Bubbles, Sparkle, Corkey, Dragonfly, Fireworm, Jawz
 				{ 8, 30, 19, 21, 37, 38, 7 },				// Turbo Spiker, Skorp, Star Pointer, Orbinaut, Spikebonker, Chainspike, Pointdexter
-				{ 0, 4, 2, 13, 35, 10 }						// Bloominator, Blastoid, Monkey Dude, Clamer, Toxomister, Spiker
+				{ 0, 4, 2, 13, 35, 10, 20 }					// Bloominator, Blastoid, Monkey Dude, Clamer, Toxomister, Spiker, Snale Blaster
 			};
 
 			uint32_t scramble(uint32_t value)

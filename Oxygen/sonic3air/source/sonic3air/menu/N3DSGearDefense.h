@@ -226,6 +226,8 @@ namespace n3ds
 			int getSegments(const Thief& thief) const;
 			int getShotPause() const		{ return std::max(150 - mHeist * 2, 90); }
 			bool isPuffed(const Thief& thief) const;
+			int getSink(const Thief& thief) const;			// How deep it is in its hatch
+			bool isClinging(const Thief& thief) const;		// To the ceiling
 			bool hasSpikesOnTop(const Thief& thief) const;
 			int getWarning() const;			// Ticks before an attack
 			bool wantsToAttack(const Thief& thief) const;

@@ -171,9 +171,9 @@ namespace n3ds
 
 		bool canFly(int kind)
 		{
-			// Buggernaut, Mega Chopper, Pointdexter, Jawz, Bubbles, Sparkle, Batbot, Star Pointer, Orbinaut, Corkey, Flybot767, Butterdroid, Dragonfly,
-			// Fireworm, Toxomister, Egg Robo, Spikebonker and Chainspike
-			static const uint8_t FLIERS[] = { 5, 6, 7, 9, 11, 14, 15, 19, 21, 23, 24, 27, 28, 33, 35, 36, 37, 38 };
+			// Caterkiller Jr., Buggernaut, Mega Chopper, Pointdexter, Jawz, Bubbles, Batbot, Star Pointer, Orbinaut, Flybot767, Butterdroid, Dragonfly,
+			// Fireworm, Egg Robo, Spikebonker and Chainspike
+			static const uint8_t FLIERS[] = { 3, 5, 6, 7, 9, 11, 15, 19, 21, 24, 27, 28, 33, 36, 37, 38 };
 			return std::find(std::begin(FLIERS), std::end(FLIERS), kind) != std::end(FLIERS);
 		}
 

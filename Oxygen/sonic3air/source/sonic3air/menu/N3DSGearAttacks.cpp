@@ -43,6 +43,9 @@ namespace n3ds
 			const int FLAME_TICKS = 44;
 			const int PUFF_TICKS = 90;
 			const int BEAM_TICKS = 30;
+			const int BOLT_TICKS = 14;			// Sparkle goes up with the first one, and down with the second
+			const int CLING_TICKS = 62;
+			const float CEILING = 27.0f;
 			const int TAIL_TICKS = 30;
 			const int BALL_TICKS = 48;
 			const int CHAIN_TICKS = 44;
@@ -61,27 +64,27 @@ namespace n3ds
 			{
 				{ 0,  Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 2, 4 } },							// Bloominator: pose, and what it shoots
 				{ 1,  Attack::DASH,	  false, 0.0f,	false, 0, 0,  false, { 4, 5, 6, 7 } },						// Rhinobot: dust
-				{ 2,  Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 0, 6 } },							// Monkey Dude
+				{ 2,  Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 0, 6 }, Way::WALL },				// Monkey Dude: on trees, usually
 				{ 3,  Attack::FLAMES, true,	 1.1f,	true,  6, 11, false, { 1, 2, 3, 4, 5 } },					// Caterkiller Jr.: body, its end, flames
 				{ 4,  Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 1, 2, 3 } },							// Blastoid
 				{ 5,  Attack::SWOOP,  false, 0.75f, false, 1, 24, false, { 3, 4, 5 } },						// Buggernaut: its little one
 				{ 7,  Attack::PUFF,	  true,	 0.6f,	false, 0, 0,  false, { 1, 2 } },							// Pointdexter: getting there, and there
 				{ 8,  Attack::SHELL,  false, 0.0f,	true,  0, 0,  false, { 3, 4, 5, 6 } },						// Turbo Spiker: shell, fire
-				{ 9,  Attack::DASH },																			// Jawz
+				{ 9,  Attack::DASH,	  false, 0.0f },															// Jawz: a torpedo, so straight on
 				{ 10, Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 1, 5, 6 } },							// Spiker
 				{ 11, Attack::PUFF,	  false, 0.75f, false, 0, 0,  false, { 3, 4 } },							// Bubbles
 				{ 13, Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 7, 9 } },							// Clamer
-				{ 14, Attack::BEAM,	  false, 0.5f,	false, 0, 0,  false, { 1, 3, 4, 5 } },						// Sparkle: glowing, lightning
+				{ 14, Attack::BEAM,	  false, 0.0f,	false, 0, 0,  false, { 1, 3, 4, 5 }, Way::FLOOR },			// Sparkle: glowing, lightning
 				{ 15, Attack::SWOOP },																			// Batbot
 				{ 16, Attack::DASH },																			// Technosqueek
 				{ 17, Attack::THROW,  false, 0.0f,	false, 0, 0,  false, { 3, 4, 7, 8, 9, 10 } },				// Blaster: flash, shot
 				{ 18, Attack::DASH,	  false, 0.0f,	false, 0, 0,  false, { 3, 4 } },							// Penguinator: down on its belly
 				{ 19, Attack::ORBIT,  true,	 0.6f,	true,  0, 0,  false, { 1 } },								// Star Pointer
-				{ 20, Attack::SHOOT,  false, 0.0f,	false, 0, 0,  false, { 4, 7, 9 } },							// Snale Blaster: looking out, gun, shot
+				{ 20, Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 4, 9 }, Way::WALL },				// Snale Blaster: looking out, shot
 				{ 21, Attack::ORBIT,  true,	 0.6f,	true,  0, 0,  false, { 1 } },								// Orbinaut
-				{ 23, Attack::BEAM,	  false, 0.4f,	false, 0, 0,  false, { 3, 4, 5, 6 } },						// Corkey: glowing coil, laser
+				{ 23, Attack::BEAM,	  false, 0.0f,	false, 0, 0,  false, { 3, 4, 5, 6 }, Way::RAIL },			// Corkey: glowing coil, laser
 				{ 24, Attack::SWOOP },																			// Flybot767
-				{ 25, Attack::THROW,  false, 0.0f,	false, 0, 0,  false, { 4, 4, 5, 6, 7, 8, 9, 10, 11, 12 } },	// Madmole: empty hands, mushroom
+				{ 25, Attack::THROW,  false, 0.0f,	true,  0, 0,  false, { 4, 13, 5, 6, 7, 8, 9, 10, 11, 12 }, Way::HATCH },	// Madmole: empty hands, its hatch, mushroom
 				{ 27, Attack::SWOOP },																			// Butterdroid
 				{ 28, Attack::NONE,	  false, 1.9f },															// Dragonfly: up and down, all day long
 				{ 30, Attack::TAIL,	  false, 0.0f,	true,  0, 0,  false, { 3, 4 } },							// Skorp: chain, sting
@@ -141,7 +144,7 @@ namespace n3ds
 					// The ones at the edge. Some look the same all the time
 					const int pause = getShotPause();
 					const bool aims = (thief.mState == State::SHOOTING && thief.mTicks % pause > pause - 22);
-					return (aims && (costume.mBadnik == 0 || costume.mBadnik == 4 || costume.mBadnik == 10 || costume.mBadnik == 13)) ? getExtra(thief, 0) : nullptr;
+					return (aims && (costume.mBadnik == 0 || costume.mBadnik == 4 || costume.mBadnik == 10 || costume.mBadnik == 13 || costume.mBadnik == 20)) ? getExtra(thief, 0) : nullptr;
 				}
 				case Attack::DASH:
 					return (costume.mBadnik == 18 && thief.mAttack > 0) ? getExtra(thief, thief.mAttack - 1) : nullptr;
@@ -151,8 +154,6 @@ namespace n3ds
 					return (costume.mBadnik == 14 && thief.mAttack > 0 && (mTick / 3) % 2 == 0) ? getExtra(thief, 0) : nullptr;
 				case Attack::THROW:
 					return (costume.mBadnik == 25 && thief.mAttack == 2) ? getExtra(thief, 0) : nullptr;
-				case Attack::SHOOT:
-					return (costume.mBadnik == 20 && thief.mAttack > 0) ? getExtra(thief, 0) : nullptr;
 				case Attack::BOMB:
 					return (thief.mAttack == 1 && (thief.mAttackTicks / ((thief.mAttackTicks > 28) ? 3 : 6)) % 2 == 0) ? getExtra(thief, 0) : nullptr;
 				default:
@@ -206,6 +207,28 @@ namespace n3ds
 			const float swing = (float)thief.mTicks * 0.06f;
 			const float reach = (thief.mAttack == 2) ? (std::sin(std::min((float)thief.mAttackTicks / (float)BALL_TICKS, 1.0f) * 3.1415927f) * 48.0f) : 0.0f;
 			return origin + Vec2f(way * reach + std::cos(swing) * ((thief.mAttack == 2) ? 0.0f : 7.0f), 20.0f - reach * 0.3f) * scale;
+		}
+
+		int VaultDefense::getSink(const Thief& thief) const
+		{
+			// Usually only its head looks out
+			const int LOW = 15;
+			const int HIGH = 5;
+			if (getCostumeOf(thief).mWay != Way::HATCH)
+				return 0;
+			const int ticks = thief.mAttackTicks;
+			if (thief.mAttack == 1)
+				return std::max(LOW - ticks, HIGH);
+			if (thief.mAttack == 2)
+				return clamp(HIGH + (ticks - 2), HIGH, LOW);
+			if (thief.mState == State::GRABBING)
+				return std::max(LOW - thief.mTicks, HIGH);
+			return (thief.mState == State::FLEEING) ? std::min(HIGH + thief.mTicks, LOW) : LOW;
+		}
+
+		bool VaultDefense::isClinging(const Thief& thief) const
+		{
+			return (thief.mAttack == 2 && getCostumeOf(thief).mBadnik == 14);
 		}
 
 		bool VaultDefense::isPuffed(const Thief& thief) const
@@ -280,7 +303,7 @@ namespace n3ds
 				case Attack::ORBIT:		return costume.mBadnik == 19 && thief.mStars > 0 && std::fabs(dx) > 26.0f && std::fabs(dy) < 40.0f;
 				case Attack::PUFF:		return true;
 				case Attack::SHELL:		return !thief.mLaunched && std::fabs(dx) > 24.0f;
-				case Attack::BEAM:		return std::fabs(dx) < 34.0f && dy > 0.0f;
+				case Attack::BEAM:		return std::fabs(dx) < 34.0f && ((costume.mBadnik == 14) ? (thief.mOnFloor && thief.mLoot == 0) : (dy > 0.0f));
 				case Attack::TAIL:		return ahead && std::fabs(dx) < 72.0f && std::fabs(dy) < 50.0f;
 				case Attack::BOMB:		return coming && std::fabs(dx) < 44.0f && std::fabs(dy) < 50.0f;
 				case Attack::BALL:		return ahead && std::fabs(dx) < 86.0f && std::fabs(dy) < 60.0f;
@@ -423,15 +446,7 @@ namespace n3ds
 					case Attack::SHOOT:
 					{
 						const Vec2f origin = getOrigin(thief);
-						if (costume.mBadnik == 20)
-						{
-							launch(thief, origin + Vec2f(way * 10.0f, 0.0f), Vec2f(way * 2.0f, -0.7f), 0.0f, 2, 1);
-							launch(thief, origin + Vec2f(way * 10.0f, 6.0f), Vec2f(way * 2.0f, 0.0f), 0.0f, 2, 1);
-						}
-						else
-						{
-							launch(thief, origin + Vec2f(way * 40.0f, -4.0f), Vec2f(way * 3.2f, 0.0f), 0.0f, 2, 1);
-						}
+						launch(thief, origin + Vec2f(way * 40.0f, -4.0f), Vec2f(way * 3.2f, 0.0f), 0.0f, 2, 1);
 						begin(SFX_SHOT);
 						break;
 					}
@@ -455,7 +470,10 @@ namespace n3ds
 						explode(thief);
 						return 0.0f;
 					case Attack::FLAMES:	begin(SFX_FIRE);  break;
-					case Attack::BEAM:		begin(SFX_ZAP);  break;
+					case Attack::BEAM:
+						thief.mAim = Vec2f(thief.mX, thief.mY);
+						begin(SFX_ZAP);
+						break;
 					case Attack::TAIL:		begin(SFX_THROW);  break;
 					case Attack::BALL:		begin(SFX_BALL);  break;
 					case Attack::CHAINS:	begin(SFX_CHAIN);  break;
@@ -497,6 +515,16 @@ namespace n3ds
 						stopAttack(thief);
 					return 1.0f;
 				case Attack::BEAM:
+					if (costume.mBadnik == 14)
+					{
+						// To the ceiling, faster than anyone can see, and back
+						thief.mY = (ticks >= 4 && ticks < CLING_TICKS - 10) ? (CEILING + getHalf(thief)) : thief.mAim.y;
+						if (ticks == CLING_TICKS - BOLT_TICKS)
+							playSound(SFX_ZAP);
+						if (ticks >= CLING_TICKS)
+							stopAttack(thief);
+						return 0.0f;
+					}
 					if (ticks >= BEAM_TICKS)
 						stopAttack(thief);
 					return 0.0f;
@@ -554,6 +582,12 @@ namespace n3ds
 				}
 				case Attack::BEAM:
 				{
+					if (costume.mBadnik == 14)
+					{
+						if (thief.mAttackTicks < BOLT_TICKS || thief.mAttackTicks > CLING_TICKS - BOLT_TICKS)
+							add(Vec2f(thief.mX, (CEILING + FLOOR) * 0.5f), 5.0f, (FLOOR - CEILING) * 0.5f / scale);
+						break;
+					}
 					const Vec2f from = getOrigin(thief) + Vec2f(0.0f, 14.0f * scale);
 					if (thief.mAttackTicks > 3)
 						add(Vec2f(from.x, (from.y + FLOOR) * 0.5f), 5.0f, (FLOOR - from.y) * 0.5f / scale);
@@ -664,15 +698,6 @@ namespace n3ds
 						drawExtra(canvas, thief, (ticks < 6) ? 1 : 0, thief.mAim, flip);
 					break;
 
-				case Attack::SHOOT:
-					if (inFront && costume.mBadnik == 20 && thief.mAttack > 0)
-					{
-						const float back = (thief.mAttack == 2) ? 3.0f : 0.0f;
-						drawExtra(canvas, thief, 1, origin + Vec2f(way * (8.0f - back), 0.0f) * scale, flip);
-						drawExtra(canvas, thief, 1, origin + Vec2f(way * (8.0f - back), 7.0f) * scale, flip);
-					}
-					break;
-
 				case Attack::ORBIT:
 					if (inFront)
 					{
@@ -696,15 +721,15 @@ namespace n3ds
 					const bool isLaser = (costume.mBadnik == 23);
 					if (isLaser && inFront && thief.mAttack > 0 && (mTick / 3) % 2 == 0)
 						drawExtra(canvas, thief, 0, origin + Vec2f(0.0f, 12.0f) * scale, flip);
-					if (inFront || thief.mAttack != 2)
+					if (inFront || thief.mAttack != 2 || (!isLaser && ticks >= BOLT_TICKS && ticks <= CLING_TICKS - BOLT_TICKS))
 						break;
 					// Down to the floor, however far that is
 					const SpriteFrame* frame = getExtra(thief, isLaser ? ((ticks < 4 || ticks > BEAM_TICKS - 4) ? 3 : (1 + (mTick / 3) % 2)) : (1 + (mTick / 2) % 3));
 					if (nullptr == frame)
 						break;
 					const Bitmap& bitmap = frame->mBitmap;
-					const int top = roundToInt(origin.y + (isLaser ? 16.0f : 8.0f) * scale);
-					const int bottom = std::min((int)FLOOR, (ticks < 5) ? (top + ticks * 24) : (int)FLOOR);
+					const int top = isLaser ? roundToInt(origin.y + 16.0f * scale) : (int)CEILING;
+					const int bottom = std::min((int)FLOOR, (isLaser && ticks < 5) ? (top + ticks * 24) : (int)FLOOR);
 					const int left = roundToInt(origin.x) - frame->mOrigin.x;
 					for (int y = top; y < bottom; ++y)
 					{
