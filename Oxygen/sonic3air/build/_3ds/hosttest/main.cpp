@@ -1576,6 +1576,13 @@ namespace
 		check(a.takeDelivery(delivery) && delivery.mMessage.mKind == Kind::RAID && delivery.mArrived && a.takeReceived(received) && received.mMessage.mKind == Kind::RAID_RESULT && received.mMessage.mValue == 12 && received.mFrom == B, "and arrives");
 		b.onNote(B, noteOf(a, A, "Amy"), now);
 		check(b.takeDelivery(delivery) && !b.isBusy(), "with nothing left on the way");
+		uint8_t newsPrank = 0;
+		PrankResult newsResult = PrankResult::WAITING;
+		check(b.send(Kind::PRANK_NEWS, makePrankNews(PRANK_BANISH, PrankResult::DODGED), A, 654, now) && b.getWait(Kind::PRANK, A, now) == 0, "news of a prank go back at any time");
+		a.onNote(A, noteOf(b, B, "Ben"), now);
+		check(a.takeReceived(received) && received.mMessage.mKind == Kind::PRANK_NEWS && readPrankNews(received.mMessage.mValue, newsPrank, newsResult) && newsPrank == PRANK_BANISH && newsResult == PrankResult::DODGED && !readPrankNews(0xff, newsPrank, newsResult), "and say how it went");
+		b.onNote(B, noteOf(a, A, "Amy"), now);
+		check(!b.isBusy(), "once");
 		a.update(now + Mailbox::GIFT_PAUSE);
 		check(a.getWait(Kind::RAID, B, now + Mailbox::GIFT_PAUSE) == Mailbox::RAID_PAUSE - Mailbox::GIFT_PAUSE, "the pause isn't forgotten too early");
 

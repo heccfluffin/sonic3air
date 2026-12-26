@@ -4598,12 +4598,28 @@ namespace n3ds
 				{
 					onRaidResult(received);
 				}
+				else if (received.mMessage.mKind == Message::Kind::PRANK_NEWS)
+				{
+					uint8 prank = 0;
+					friends::PrankResult result = friends::PrankResult::CAUGHT;
+					if (friends::readPrankNews(received.mMessage.mValue, prank, result))
+					{
+						const bool hole = (prank == friends::PRANK_BANISH);
+						const std::string text = (result == friends::PrankResult::CAUGHT) ? (hole ? "fell into your hole! HAHA!" : "is on that trip! Hehe...") :
+												 (result == friends::PrankResult::DODGED) ? (hole ? "was too fast for your hole!" : "was too fast for your ring!") : "is busy. Your prank waits there!";
+						RMX_LOG_INFO("Gear: " << received.mName << " " << text);
+						if (result != friends::PrankResult::WAITING)
+							addPopup(received.mName, text, getFaceIndex(received.mCharacters, received.mLook, (result == friends::PrankResult::CAUGHT) ? 2 : 1));
+						gPage.setStatus(received.mName + " " + text, rgb(0xffe060), 6.0f);
+						gearsounds::play(Sound::ARRIVED);
+					}
+				}
 				else if (received.mMessage.mKind == Message::Kind::PRANK && received.mMessage.mValue != friends::PRANK_BOX)
 				{
 					RMX_LOG_INFO("Gear: prank " << (int)received.mMessage.mValue << " from " << received.mName);
 					passersby::onEvent(received.mFrom, passersby::Event::PRANK_GOT);
 					if (friends::areWelcomePranks())
-						pranks::add(received.mMessage.mValue, received.mName, friends::getJob(received.mMessage));
+						pranks::add(received.mMessage.mValue, received.mName, received.mFrom, friends::getJob(received.mMessage));
 					gPage.setStatus(received.mName + " is up to something...", rgb(0xffe060));
 				}
 				else
@@ -4613,7 +4629,7 @@ namespace n3ds
 					RMX_LOG_INFO("Gear: a gift from " << received.mName);
 					passersby::onEvent(received.mFrom, prank ? passersby::Event::PRANK_GOT : passersby::Event::GIFT_GOT);
 					if (prank)
-						pranks::add(received.mMessage.mValue, received.mName, friends::getJob(received.mMessage));
+						pranks::add(received.mMessage.mValue, received.mName, received.mFrom, friends::getJob(received.mMessage));
 					else
 						giftdrop::add(received.mMessage.mValue, received.mName);
 					addPopup(received.mName, "has a gift for you!", getFaceIndex(received.mCharacters, received.mLook, 1));

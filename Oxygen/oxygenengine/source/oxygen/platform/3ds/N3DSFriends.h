@@ -98,10 +98,26 @@ namespace n3ds
 			NUM_PRANKS
 		};
 
+		// How a prank went, for whoever sent it
+		enum class PrankResult : uint8_t
+		{
+			CAUGHT = 0,
+			DODGED,
+			WAITING,			// They're somewhere without pranks right now
+			_NUM
+		};
+		inline uint8_t makePrankNews(uint8_t prank, PrankResult result)  { return (uint8_t)((prank & 0x1f) | ((uint8_t)result << 5)); }
+		inline bool readPrankNews(uint8_t value, uint8_t& outPrank, PrankResult& outResult)
+		{
+			outPrank = value & 0x1f;
+			outResult = (PrankResult)(value >> 5);
+			return outPrank < NUM_PRANKS && outResult < PrankResult::_NUM;
+		}
+
 		// An emote, a gift or a prank on its way
 		struct Message
 		{
-			enum class Kind : uint8_t { NONE = 0, EMOTE, GIFT, PRANK, RAID, RAID_RESULT };		// The last two since b129
+			enum class Kind : uint8_t { NONE = 0, EMOTE, GIFT, PRANK, RAID, RAID_RESULT, PRANK_NEWS };		// Raids since b129, news since b140
 			Kind mKind = Kind::NONE;
 			uint8_t mValue = 0;				// Which emote, gift or prank; the squad or the result, see "n3ds::heists"
 			uint32_t mNumber = 0;			// Random, for receipts
@@ -293,6 +309,7 @@ namespace n3ds
 		static const uint32_t FIFTH_JOB = 0xaa;
 		inline uint8_t getJob(const Message& message)  { return ((message.mNumber & 0xff) == FIFTH_JOB) ? 4 : (uint8_t)(message.mNumber & 3); }
 		bool sendRaid(uint8_t squad, uint64_t to);
+		bool sendPrankNews(uint8_t prank, PrankResult result, uint64_t to);		// The same here
 		bool sendRaidResult(uint8_t result, uint64_t to);		// False if there's no room right now
 		uint64_t getGiftWait(uint64_t to);
 		uint64_t getPrankWait(uint64_t to, uint8_t prank = 0);

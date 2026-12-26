@@ -146,6 +146,11 @@ namespace n3ds
 					for (uint32 i = 0; i < 128; ++i)
 						emu().writeMemory8(address + i, gAct.mPieces[k * 128 + i]);
 				}
+				for (size_t k = 0; k < gAct.mBlockNumbers.size(); ++k)
+				{
+					for (uint32 i = 0; i < 8; ++i)
+						emu().writeMemory8(0xffff9000 + (uint32)gAct.mBlockNumbers[k] * 8 + i, gAct.mBlockData[k * 8 + i]);
+				}
 			}
 		}
 

@@ -90,6 +90,8 @@ namespace n3ds
 			std::vector<uint8_t> mLayout;
 			std::vector<uint8_t> mPieces;		// New pieces, 128 bytes each...
 			std::vector<uint8_t> mPieceNumbers;	// ... and which of the zone's own ones they take the place of (not needed in this act)
+			std::vector<uint8_t> mBlockData;	// The same for blocks, 8 bytes each
+			std::vector<uint16_t> mBlockNumbers;
 
 			inline int getWidth() const  { return mColumns * PIECE; }
 			inline bool isValid() const  { return mColumns > 0; }

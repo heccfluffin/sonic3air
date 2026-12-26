@@ -161,12 +161,15 @@ namespace n3ds
 						message.mNumber = (uint32_t)read(&in[2], 4);
 						message.mTo = read(&in[6], 8);
 						int squad[heists::SQUAD_SIZE];
+						uint8_t prank = 0;
+						PrankResult prankResult = PrankResult::CAUGHT;
 						// Nothing this build doesn't know
 						const bool valid = (message.mKind == Message::Kind::EMOTE) ? (message.mValue < NUM_EMOTES) :
 										   (message.mKind == Message::Kind::GIFT) ? (message.mValue < NUM_GIFTS && message.mTo != 0) :
 										   (message.mKind == Message::Kind::PRANK) ? (message.mValue < NUM_PRANKS && message.mTo != 0) :
 										   (message.mKind == Message::Kind::RAID) ? (heists::readSquad(message.mValue, squad) && message.mTo != 0) :
-										   (message.mKind == Message::Kind::RAID_RESULT) ? (heists::isRaidResult(message.mValue) && message.mTo != 0) : false;
+										   (message.mKind == Message::Kind::RAID_RESULT) ? (heists::isRaidResult(message.mValue) && message.mTo != 0) :
+										   (message.mKind == Message::Kind::PRANK_NEWS) ? (readPrankNews(message.mValue, prank, prankResult) && message.mTo != 0) : false;
 						if (valid && message.mNumber != 0)
 							note.mMessages.push_back(message);
 					}
@@ -427,7 +430,7 @@ namespace n3ds
 				return BANISH_PAUSE;
 			if (kind == Message::Kind::PRANK && (sent == PRANK_BANISH || sent == PRANK_WARP))
 				return BIG_PRANK_PAUSE;
-			return (kind == Message::Kind::PRANK) ? PRANK_PAUSE : (kind == Message::Kind::RAID) ? RAID_PAUSE : (kind == Message::Kind::RAID_RESULT) ? 0 : GIFT_PAUSE;
+			return (kind == Message::Kind::PRANK) ? PRANK_PAUSE : (kind == Message::Kind::RAID) ? RAID_PAUSE : (kind == Message::Kind::RAID_RESULT || kind == Message::Kind::PRANK_NEWS) ? 0 : GIFT_PAUSE;
 		}
 
 		uint64_t Mailbox::getWait(Message::Kind kind, uint64_t to, uint64_t now, uint8_t value) const
@@ -1262,6 +1265,14 @@ namespace n3ds
 			Locked lock;
 			gTalkingUntil = getTime() + 60 * 1000;
 			return gMailbox.send(Message::Kind::RAID_RESULT, result, to, makeNumber(), getTime());
+		}
+
+		bool sendPrankNews(uint8_t prank, PrankResult result, uint64_t to)
+		{
+			prepare();
+			Locked lock;
+			gTalkingUntil = getTime() + 60 * 1000;
+			return gMailbox.send(Message::Kind::PRANK_NEWS, makePrankNews(prank, result), to, makeNumber(), getTime());
 		}
 
 		uint64_t getRaidWait(uint64_t to)
