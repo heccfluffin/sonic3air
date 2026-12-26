@@ -58,6 +58,7 @@ namespace n3ds
 
 		// Over the finished frame, by the GPU
 		void render(int width, int height, int pictureTop, bool visible);
+		void renderPaused();		// Behind the pause menu
 		void getEffects(uint32& tint, bool& flipX, bool& flipY);
 	}
 }

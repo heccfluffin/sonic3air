@@ -1667,6 +1667,13 @@ namespace n3ds
 			drawMessage(width);
 		}
 
+		void renderPaused()
+		{
+			// Only what lasts; no shaking, no lightning
+			gpu::setShake(0.0f, 0.0f);
+			SoftwareRenderer::setDarkSky(gRunning ? roundToInt(gSky * 256.0f) : 0);
+		}
+
 		void getEffects(uint32& tint, bool& flipX, bool& flipY)
 		{
 			flipX = gFlipX;

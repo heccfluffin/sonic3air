@@ -39,6 +39,7 @@ namespace n3ds
 		enum class Room : uint8_t
 		{
 			HILLS = 0, STEPS_UP, STEPS_DOWN, LEAP, BIG_JUMP, LOOP, PLATFORMS, HIGH_ROAD, TOWER, CANYON, SPIKES, BADNIKS, SPEEDWAY, NOOK, TOYS, TREASURE,
+			CROSSING, RUBBLE, SLIDE, HAZARDS, WHEEL, STAIRCASE,		// Each of these only in some of the zones
 			_NUM
 		};
 		static const int NUM_ROOMS = (int)Room::_NUM;
@@ -50,11 +51,15 @@ namespace n3ds
 			uint8_t mAct = 0;
 			std::string mName;
 			int mStartX = 0, mStartY = 0;		// Where the character's feet are
-			int mGateX = 0, mGateY = 0;			// The star post at the end
+			int mGateX = 0, mGateY = 0;			// The goal
 			int mColumns = 0;
 			int mBottom = 0;			// The camera's lower border
 			std::vector<uint16_t> mBlocks;		// The foreground: 16 x 16 pixels each, "mColumns * 8" in a row
 			std::vector<int16_t> mGround;		// For each pixel from the left; -1 where there's more than one way (loops)
+			// The land over it, for each pixel: its surface and its underside, or -1. The first one is the middle route, the other one the top route
+			std::vector<int16_t> mSurface[2];
+			std::vector<int16_t> mUnderside[2];
+			int mWaysUp[2] = { 0, 0 };			// Springs and stairs that lead there
 			std::vector<Object> mObjects;		// Both of them sorted by where they are
 			std::vector<Ring> mRings;
 			std::vector<Room> mRooms;

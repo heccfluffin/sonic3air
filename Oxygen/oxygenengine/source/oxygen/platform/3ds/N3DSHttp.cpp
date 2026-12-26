@@ -32,8 +32,7 @@ namespace n3ds
 			// Says what's asking, without anything about the player
 			const char* const USER_AGENT = "SonicAIR-3DS/1.0 (unofficial Nintendo 3DS port of Sonic 3 A.I.R.)";
 
-			bool gGlobalInitDone = false;
-			CURL* gHandle = nullptr;		// Reused, so the next request to the same server can skip the TLS handshake (slow on the 3DS)
+			thread_local CURL* gHandle = nullptr;		// Reused, so the next request to the same server can skip the TLS handshake (slow on the 3DS)
 
 			struct Transfer
 			{
@@ -41,6 +40,7 @@ namespace n3ds
 				FILE* mFile = nullptr;
 				size_t mMaxBytes = 0;
 				Progress* mProgress = nullptr;
+				const std::vector<uint8_t>* mPost = nullptr;
 				bool mTooBig = false;
 				bool mWriteFailed = false;
 			};
@@ -84,7 +84,7 @@ namespace n3ds
 
 			CURL* getHandle()
 			{
-				if (!gGlobalInitDone)
+				static const bool ready = []()		// Once, whichever thread comes first
 				{
 				#if !defined(N3DS_HOST_TEST)
 					// devkitPro's mbedTLS gets its random numbers from the system's SSL service, which has to run for that
@@ -92,9 +92,10 @@ namespace n3ds
 					if (R_FAILED(result))
 						RMX_LOG_INFO("HTTPS: sslcInit failed (" << rmx::hexString((uint32)result, 8) << "), secure connections won't work");
 				#endif
-					curl_global_init(CURL_GLOBAL_DEFAULT);
-					gGlobalInitDone = true;
-				}
+					return (curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
+				}();
+				if (!ready)
+					return nullptr;
 				if (nullptr == gHandle)
 					gHandle = curl_easy_init();
 				else
@@ -142,7 +143,20 @@ namespace n3ds
 				curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &caBlob);
 			#endif
 
+				curl_slist* headers = nullptr;
+				if (nullptr != transfer.mPost)
+				{
+					headers = curl_slist_append(headers, "Content-Type: application/octet-stream");
+					curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+					curl_easy_setopt(curl, CURLOPT_POST, 1L);
+					curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)transfer.mPost->size());
+					curl_easy_setopt(curl, CURLOPT_POSTFIELDS, (const char*)transfer.mPost->data());
+					curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);		// What's in it is only for this server
+					curl_easy_setopt(curl, CURLOPT_TIMEOUT, 20L);
+				}
+
 				const CURLcode code = curl_easy_perform(curl);
+				curl_slist_free_all(headers);
 				curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &result.mStatusCode);
 
 				if (code == CURLE_OK && result.mStatusCode >= 200 && result.mStatusCode < 300)
@@ -224,6 +238,17 @@ namespace n3ds
 			if (!result.mSuccess)
 				unlink(filePath.c_str());
 			return result;
+		}
+
+		Result post(const std::string& url, const std::vector<uint8_t>& data, std::string& outBody, Progress* progress, size_t maxBytes)
+		{
+			outBody.clear();
+			Transfer transfer;
+			transfer.mBody = &outBody;
+			transfer.mMaxBytes = maxBytes;
+			transfer.mProgress = progress;
+			transfer.mPost = &data;
+			return perform(url, transfer);
 		}
 
 		void closeConnections()

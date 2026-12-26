@@ -51,6 +51,10 @@ namespace n3ds
 			const int ATTACK_X = 36;
 			const int ATTACK_Y = 48;
 
+			// In the chaos challenge, being a ball is enough. A bit further than his touch, so the ball always comes first
+			const int BALL_X = 24;
+			const int BALL_Y = 30;
+
 			const uint8 SFX_KNOCK_BACK = 0x3d;	// The pop of a badnik
 			const int TWIN_DISTANCE = 70;		// The Doom challenge: a second one, this many frames behind the first
 
@@ -261,7 +265,10 @@ namespace n3ds
 				const bool inAir = (emulatorInterface.readMemory8(0xffffb02a) & 0x02) != 0;
 				const bool superForm = (emulatorInterface.readMemory8(0xfffffe19) != 0);	// super.active
 				const bool shieldMove = inAir && character != 1 && emulatorInterface.readMemory8(0xffffb02f) == 1;		// char.double_jump_state
-				if (superForm || (bonus & 0x02) != 0 || shieldMove)
+				const uint8 animation = emulatorInterface.readMemory8(0xffffb020);		// char.state: 0x02 or 0x03 rolling (and jumping)
+				const bool isBall = (animation == 0x02 || animation == 0x03 || emulatorInterface.readMemory8(0xffffb03d) != 0);		// Or spindashing
+				const bool ballHit = isBall && n3ds::chaosmode::wantsShadow() && std::abs(dx) < BALL_X && std::abs(dy) < BALL_Y;
+				if (superForm || (bonus & 0x02) != 0 || shieldMove || ballHit)
 				{
 					knockBack();
 					return;

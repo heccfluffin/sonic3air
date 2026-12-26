@@ -47,7 +47,8 @@ namespace n3ds
 		{
 			OFF = 0,
 			SAVER,				// Every 2 minutes
-			LIVE				// All the time
+			LIVE,				// All the time
+			ONLINE				// Not nearby at all: friends by friend code, over the Internet (see N3DSOnline)
 		};
 
 		static const uint8_t NUM_EMOTES = 6;
@@ -308,6 +309,12 @@ namespace n3ds
 		void setInternetOpen(bool open);
 		void requestStop();			// As soon as it's clear that the game exits: getting off the air takes a moment. There's no way back
 		void stop();				// At exit
+
+		// For N3DSOnline, from its thread: the notes are the same
+		std::vector<uint8_t> makeOnlineNote();
+		void onOnlineNote(const Note& note);
+		bool isInAHurry();				// Something is on its way, or just came
+		bool isOnline();				// The chosen one is ONLINE
 
 		std::vector<Friend> getFriends();
 		uint64_t getTime();			// The time "mLastSeen" is in

@@ -573,8 +573,12 @@ namespace n3ds
 					const int y = getRowY(0);
 					const int left = 47 - (y + rowHeight) / 3 + 7;
 					paintPanel(drawer, y, rowHeight, 0);
-					drawer.printText(global::mSonicFontC, Recti(left + 4, y + rowHeight / 2 - 12, 0, 18), madezone::getName(), 1, Color(0.6f, 0.95f, 1.0f));
-					drawer.printText(global::mOxyfontTiny, Recti(left + 4, y + rowHeight / 2 + 5, 0, 10), String(0, "Built from %s. Nobody has ever been here!", challenges::getZoneName(gToday.mZone)), 1, white);
+					// Long names in smaller letters, and the text in two lines if there isn't enough room for it
+					const int width = PANEL_WIDTH - left - 8;
+					const std::string name = madezone::getName();
+					Font& nameFont = (global::mSonicFontC.getWidth(name) <= width) ? global::mSonicFontC : global::mSonicFontB;
+					drawer.printText(nameFont, Recti(left + 4, y + rowHeight / 2 - 12, 0, 18), name, 1, Color(0.6f, 0.95f, 1.0f));
+					drawer.printText(global::mOxyfontTiny, Recti(left + 4, y + rowHeight / 2 + 5, 0, 10), String(0, "Brand-new, built from %s", challenges::getZoneName(gToday.mZone)), 1, white);
 				}
 				for (int k = 0; k < gToday.mNumModifiers; ++k)
 				{
@@ -754,7 +758,8 @@ namespace n3ds
 				madezone::onGate();
 				robotnikraid::clear();
 				emu().writeMemory8(0xfffffe1e, 0);		// hud.dirty.timer: the time stops
-				AudioOut::instance().playAudioDirect(0x63, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+				AudioOut::instance().playAudioDirect(0xb8, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);		// The signpost
+				AudioOut::instance().playAudioDirect(0x29, AudioOut::SoundRegType::JINGLE, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_MUSIC);		// Act clear
 				const int seconds = emu().readMemory8(0xfffffe23) * 60 + emu().readMemory8(0xfffffe24);
 				RMX_LOG_INFO("Act Machine: through the gate after " << seconds << " seconds");
 				if (gToday.mIsPractice)
@@ -1145,7 +1150,7 @@ namespace n3ds
 			return rewarded;
 		}
 
-		void render(Drawer& drawer, int width, int height, bool playing)
+		void render(Drawer& drawer, int width, int height, bool playing, bool paused)
 		{
 			const bool inLevel = gRunning && playing && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && (emu().readMemory8(0xffffee4e) == getZone() || gToEscape > 0);
 			const bool effects = inLevel && gFrames >= INTRO_FRAMES;		// So the messages can be read first
@@ -1158,6 +1163,13 @@ namespace n3ds
 			bool flipY = screenEffects && has(Modifier::UPSIDE_DOWN);
 			if (inLevel && doom::isRunning())
 				doom::getEffects(tint, flipX, flipY);
+			const bool pausedInDoom = paused && gRunning && doom::isRunning() && emu().readMemory8(0xfffff600) == 0x0c && emu().readMemory8(0xffffee4e) == getZone();
+			if (pausedInDoom)
+			{
+				// It stays dark behind the pause menu, but that has to be readable
+				doom::getEffects(tint, flipX, flipY);
+				flipX = flipY = false;
+			}
 			n3ds::gpu::setEffects(tint, flipX, flipY);
 			gSway = (screenEffects && has(Modifier::SEASICK)) ? std::min(gSway + 0.01f, 1.0f) : 0.0f;
 			const float seaTime = (float)gFrames * 0.03f;
@@ -1194,7 +1206,10 @@ namespace n3ds
 			}
 			if (doom::isRunning())
 			{
-				doom::render(width, height, pictureTop, inLevel);
+				if (pausedInDoom)
+					doom::renderPaused();
+				else
+					doom::render(width, height, pictureTop, inLevel);
 				if (inLevel && doom::isIntroOver() && doom::getRulesFrame() < DOOM_RULES_FRAMES)
 					showIntro(width, pictureTop, doom::getRulesFrame(), DOOM_RULES_FRAMES);
 			}

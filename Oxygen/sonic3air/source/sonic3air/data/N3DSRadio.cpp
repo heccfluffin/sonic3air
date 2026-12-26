@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSRadio.h"
+#include "sonic3air/menu/N3DSGear.h"
 
 #include "oxygen/application/Application.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
@@ -113,8 +114,10 @@ namespace n3ds
 			gPlaying = false;
 			if ((station < 0 && gApplied == 0) || !allowed || emulatorInterface.readMemory8(0xfffff600) != 0x0c || zone > 0x0b)
 				return;
-			// Not before the act has really started, and not in a boss fight
-			if (emulatorInterface.readMemory8(0xfffff711) == 0 || emulatorInterface.readMemory8(0xfffffe1e) == 0 || emulatorInterface.readMemory8(0xfffff7aa) != 0 || emulatorInterface.readMemory8(0xffffb005) >= 6)
+			// Not before the act has really started, and not in a boss fight. Where there can be an intro, not before that's over
+			const uint16 act = emulatorInterface.readMemory16(0xfffffe10);
+			const bool withIntro = (act == 0x0000 || act == 0x0700);
+			if (emulatorInterface.readMemory8(0xfffff711) == 0 || (withIntro && emulatorInterface.readMemory8(0xfffffe1e) == 0) || emulatorInterface.readMemory8(0xfffff7aa) != 0 || emulatorInterface.readMemory8(0xffffb005) >= 6)
 				return;
 
 			// Only instead of the act's own music (or another station): anything else is there for a reason. It becomes the act's own,
@@ -128,6 +131,8 @@ namespace n3ds
 				chooseMusic();
 				RMX_LOG_INFO("Egg Radio: music " << rmx::hexString(wanted, 2) << " (instead of " << rmx::hexString(current, 2) << ")");
 				gApplied = (station >= 0) ? wanted : 0;
+				if (station >= 0)
+					gear::showNotice("Egg Radio", std::string("Now playing: ") + STATIONS[station].mName);		// So it doesn't look like a mistake
 			}
 			gPlaying = (station >= 0 && emulatorInterface.readMemory8(0xffffff91) == wanted);
 			if (gPlaying)

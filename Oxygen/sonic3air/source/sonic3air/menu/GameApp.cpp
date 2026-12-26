@@ -46,6 +46,7 @@
 	#include "oxygen/network/netplay/NetplayManager.h"
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
 	#include "oxygen/platform/3ds/N3DSFriends.h"
+	#include "oxygen/platform/3ds/N3DSOnline.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
 	#include "oxygen/platform/3ds/N3DSProfile.h"
 	#include "oxygen/platform/3ds/N3DSMemory.h"
@@ -58,7 +59,8 @@
 	#include "oxygen/simulation/LemonScriptRuntime.h"
 	#include "oxygen/simulation/SaveStateSerializer.h"
 	#include <lemon/runtime/Runtime.h>
-	#include "sonic3air/data/N3DSExtraCharacters.h"
+	#include "sonic3air/data/N3DSCrushGuard.h"
+#include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSAmbush.h"
 	#include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/data/N3DSRushMode.h"
@@ -390,7 +392,7 @@ void GameApp::render()
 	// The Chaos Challenge: its messages, and what it does to the screen (nothing while paused)
 	{
 		const bool playing = (mCurrentState == State::INGAME) && Application::instance().getSimulation().getSpeed() > 0.0f && EmulatorInterface::instance().readMemory16(0xfffff63a) == 0;		// global.game.paused: the pause menu is part of the game's scripts
-		n3ds::chaosmode::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
+		n3ds::chaosmode::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing, mCurrentState == State::INGAME && !playing);
 		n3ds::rushmode::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		drawer.performRendering();
 	}
@@ -848,10 +850,13 @@ void GameApp::updateFriends()
 						 connection == EngineServerClient::ConnectionState::CONNECTING || connection == EngineServerClient::ConnectionState::WAIT_FOR_FEATURES ||
 						 (connection == EngineServerClient::ConnectionState::READY && (updateCheck == UpdateCheck::State::SEND_QUERY || updateCheck == UpdateCheck::State::WAITING_FOR_RESPONSE)) ||
 						 nullptr != netplayManager.getNetplayHost() || nullptr != netplayManager.getNetplayClient();
-	n3ds::friends::update(note, blocked);
+	const bool wantsOnline = n3ds::friends::isOnline();
+	const bool hasModsMenu = mMenuBackground->isModsMenuOpen();		// Has its own downloads
+	n3ds::friends::update(note, wantsOnline ? hasModsMenu : blocked);
+	n3ds::online::update(wantsOnline && !hasModsMenu && !n3ds::friends::isWirelessWanted());
 
 	// Only one of the two works at a time, so the Internet goes when local wireless is wanted (what needs it opens it again)
-	if (!blocked && Sockets::isInitialized() && n3ds::friends::isWirelessWanted())
+	if (!blocked && Sockets::isInitialized() && n3ds::friends::isWirelessWanted() && !n3ds::online::isUsingNetwork())
 		EngineServerClient::instance().releaseNetwork();
 	n3ds::friends::setInternetOpen(Sockets::isInitialized());
 }
@@ -880,6 +885,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 	if (!n3ds::benchmark::isBenchmarkRun())
 	{
 		n3ds::gear::update(timeElapsed);
+		n3ds::crushguard::update(mCurrentState == State::INGAME);
 		n3ds::pranks::update(mCurrentState == State::INGAME || mCurrentState == State::INGAME_OPTIONS, mCurrentState == State::MAIN_MENU && !mMenuBackground->isModsMenuOpen());
 		n3ds::liverace::update(timeElapsed);
 		n3ds::passersby::update(timeElapsed);

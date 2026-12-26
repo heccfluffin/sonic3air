@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
+#include "oxygen/platform/3ds/N3DSOnline.h"
 #include "oxygen/platform/3ds/N3DSHeists.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
@@ -703,7 +704,7 @@ namespace n3ds
 			{
 				if (gExit || gBlocked || gSuspended || gHolds > 0)
 					return false;
-				if (!gExtrasOn)
+				if (!gExtrasOn || gVisibility == Visibility::ONLINE)
 					return false;
 				if (gPageOpen || gVisibility == Visibility::LIVE)
 					return true;
@@ -904,7 +905,7 @@ namespace n3ds
 					while (nullptr != fgets(line, sizeof(line), file))
 					{
 						if (sscanf(line, "visible=%d", &value) == 1)
-							gVisibility = (Visibility)std::min(std::max(value, 0), (int)Visibility::LIVE);
+							gVisibility = (Visibility)std::min(std::max(value, 0), (int)Visibility::ONLINE);
 						if (sscanf(line, "pranks=%d", &value) == 1)
 							gWelcomePranks = (value != 0);
 						if (sscanf(line, "theme=%d", &value) == 1)
@@ -1017,7 +1018,7 @@ namespace n3ds
 				Locked lock;
 				gMine = mine;
 				gExtrasOn = features::isOn(features::Feature::EXTRAS);
-				gMine.mLive = (gVisibility == Visibility::LIVE);
+				gMine.mLive = (gVisibility >= Visibility::LIVE);
 				const bool gear = features::isOn(features::Feature::SONIC_GEAR);
 				gMine.mCanRace = gear;
 				gMine.mTakesPranks = gear && gWelcomePranks;
@@ -1043,7 +1044,7 @@ namespace n3ds
 			gBlocked = blocked;
 
 			// The thread starts with the first use
-			if (gExtrasOn && (gVisibility != Visibility::OFF || gPageOpen) && !gThreadRunning && !gExit)
+			if (gExtrasOn && (gVisibility != Visibility::OFF || gPageOpen) && gVisibility != Visibility::ONLINE && !gThreadRunning && !gExit)
 			{
 				gThreadRunning = true;
 				s32 mainPriority = 0x30;
@@ -1083,7 +1084,9 @@ namespace n3ds
 
 		void refresh()
 		{
-			if (gThreadRunning)
+			if (isOnline())
+				online::retry();
+			else if (gThreadRunning)
 				gRefresh = true;
 		}
 
@@ -1274,13 +1277,53 @@ namespace n3ds
 			return gMailbox.takeDelivery(outDelivery);
 		}
 
+		bool isOnline()
+		{
+			return gExtrasOn && gVisibility == Visibility::ONLINE;
+		}
+
+		std::vector<uint8_t> makeOnlineNote()
+		{
+			Locked lock;
+			Note mine = gMine;
+			mine.mCanRace = false;			// Not over the Internet, that takes a lot more than a note now and then
+			mine.mRhythm = 0;
+			gMailbox.addTo(mine);
+			return makeNote(mine);
+		}
+
+		void onOnlineNote(const Note& note)
+		{
+			Locked lock;
+			if (note.mId == gMine.mId)
+				return;
+			const size_t before = gMailbox.getNumReceived();
+			gMailbox.onNote(gMine.mId, note, getTime());
+			if (gMailbox.getNumReceived() > before)			// The sender waits for the receipt
+				gTalkingUntil = std::max(gTalkingUntil, getTime() + 10 * 1000);
+			Note other = note;
+			other.mCanRace = false;
+			if (gList.onNote(other, getTime(), true))
+				RMX_LOG_INFO("Friends: " << note.mName << " is online");
+		}
+
+		bool isInAHurry()
+		{
+			Locked lock;
+			return (getTime() < gTalkingUntil);
+		}
+
 		bool isOnAir()
 		{
+			if (isOnline())
+				return (online::getState() == online::State::CONNECTED);
 			return gRadioOn;
 		}
 
 		bool isUnavailable()
 		{
+			if (isOnline())
+				return (online::getState() == online::State::FAILED || online::getState() == online::State::NO_SERVER);
 			return gUnavailable || (gPageOpen && gBlocked);		// Nothing the player opened himself blocks it on that page: it's Ghost Sync or the like
 		}
 
@@ -1343,7 +1386,7 @@ namespace n3ds
 
 		bool isWirelessStuck()
 		{
-			return gUnavailable && (gLastResult == ALREADY_IN_USE);
+			return gUnavailable && (gLastResult == ALREADY_IN_USE) && !isOnline();
 		}
 
 		std::string describeProblem(uint32_t result)
@@ -1366,6 +1409,8 @@ namespace n3ds
 
 		std::string getProblem()
 		{
+			if (isOnline() && !isWirelessOff())
+				return online::getStatus();
 			return describeProblem(gLastResult);
 		}
 

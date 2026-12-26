@@ -135,7 +135,62 @@ namespace n3ds
 				{ 2, "Where does Knuckles' own story end?", { "Sky Sanctuary", "Hidden Palace", "Launch Base", "The Doomsday" }, "And then he gets a lift from Sonic." },
 				{ 1, "How does Sonic get from Angel Island into Hydrocity?", { "The bridge collapses", "He takes the stairs", "In a submarine", "Tails drops him" }, "Knuckles pushed the button. Good boy!" },
 				{ 1, "What do I try to get away with at the end of Death Egg?", { "The Master Emerald", "Your rings", "A Chaos Emerald", "Murder" }, "Finders keepers! It fits nicely in my arms." },
-				{ 2, "How many rings do you have at the start of The Doomsday?", { "50", "0", "100", "7" }, "Catch more of them, or it's a long way down." }
+				{ 2, "How many rings do you have at the start of The Doomsday?", { "50", "0", "100", "7" }, "Catch more of them, or it's a long way down." },
+
+				// Some more of all kinds
+				{ 0, "What does a monitor with a shoe on it give you?", { "More speed", "A shield", "Ten rings", "Smelly feet" }, "As if he needed any more of that." },
+				{ 0, "Which zone is full of water slides?", { "Hydrocity", "Death Egg", "IceCap", "Sandopolis" }, "A water park! And they don't even pay." },
+				{ 0, "Which spring is stronger?", { "The red one", "The yellow one", "They're the same", "The one with my face" }, "Coming soon: the one with my face." },
+				{ 0, "How many rings are in a ring monitor?", { "10", "5", "20", "50" }, "I always check if it's empty. It's not." },
+				{ 0, "What color is the Master Emerald?", { "Green", "Red", "Blue", "White" }, "It goes so well with my coat." },
+				{ 0, "What color are Sonic's shoes?", { "Red", "Blue", "Yellow", "Black" }, "With a white stripe. So last century." },
+				{ 0, "Where can you bounce on giant mushrooms?", { "Mushroom Hill", "Marble Garden", "Lava Reef", "Launch Base" }, "The name was a hint." },
+				{ 0, "What does the monitor with my face do?", { "It hurts you", "It gives a life", "It gives rings", "It tells a joke" }, "The most beautiful monitor of all!" },
+				{ 0, "What can Tails do under water?", { "Swim", "Fly faster", "Breathe", "Nothing special" }, "He should have stayed there." },
+				{ 0, "What do they call me in Japan?", { "Doctor Eggman", "Doctor Mustache", "Professor Egg", "Mister Robot" }, "I am the... well, you know the song." },
+				{ 1, "What's my full name?", { "Dr. Ivo Robotnik", "Dr. Igor Robotnik", "Dr. Ivan Robotnik", "Dr. Robert Nik" }, "Only my mother calls me Ivo." },
+				{ 1, "What does an invincibility monitor show?", { "Stars", "A shield", "My face", "A muscle" }, "20 seconds of pure annoyance." },
+				{ 1, "What do blue spheres turn into when you touch them?", { "Red spheres", "Rings", "Yellow spheres", "Badniks" }, "Go all around a group, and you get rings." },
+				{ 1, "What do spheres with a star on them do in special stages?", { "They bounce you back", "They give a life", "They end the stage", "They shine" }, "Bonk!" },
+				{ 1, "Who catches Sonic after the final battle in space?", { "Tails", "Knuckles", "An Egg Robo", "Nobody" }, "With the Tornado. Perfect timing, sadly." },
+				{ 1, "What rises back into the sky at the very end?", { "Angel Island", "The Death Egg", "Launch Base", "My mustache" }, "And I had to walk home." },
+				{ 1, "How does Sonic get from Hydrocity up to Marble Garden?", { "On a geyser", "In a balloon", "With the Tornado", "On the stairs" }, "Whoosh! Up he goes." },
+				{ 1, "Who carries Sonic from Marble Garden to Carnival Night?", { "Tails", "Knuckles", "A Flybot767", "A balloon" }, "That fox is stronger than he looks." },
+				{ 1, "How does Sonic leave Carnival Night?", { "Out of a cannon", "On a train", "With a balloon", "Through the gate" }, "He didn't even stop at the gift shop." },
+				{ 1, "What can Sonic do with speed shoes that he can't without?", { "Go even faster", "Walk on water", "Jump twice", "Fly" }, "For 20 seconds." },
+				{ 1, "What crashes at the end of Launch Base?", { "The Death Egg", "The Tornado", "Flying Battery", "My web browser" }, "Right into a volcano. I'd just cleaned it!" },
+				{ 1, "Where does Sonic fight Mecha Sonic?", { "Sky Sanctuary", "Launch Base", "Lava Reef", "Hidden Palace" }, "High above the clouds. Very stylish." },
+				{ 1, "What makes Mecha Sonic so strong in Knuckles' last battle?", { "The Master Emerald", "Fresh batteries", "100 rings", "A good breakfast" }, "He just takes it! I'm so proud." },
+				{ 1, "Which console was Sonic 3 made for?", { "Mega Drive / Genesis", "Master System", "Saturn", "Game Gear" }, "It does what others don't." },
+				{ 1, "What fills up Sandopolis' second act?", { "Sand", "Water", "Lava", "Ghost slime" }, "And it only goes up. Hurry!" },
+				{ 1, "Which zone has lava first, and blue crystals later?", { "Lava Reef", "Hidden Palace", "Death Egg", "Marble Garden" }, "I like the first half better." },
+				{ 1, "Which zone starts in a cave and goes out into the snow?", { "IceCap", "Lava Reef", "Sandopolis", "Sky Sanctuary" }, "Bring a coat for the second act." },
+				{ 1, "How many points is the first badnik in a row worth?", { "100", "10", "500", "1,000" }, "They're worth much more to me!" },
+				{ 1, "When did the first Sonic game come out?", { "1991", "1989", "1993", "1995" }, "I was young and full of dreams." },
+				{ 1, "In which game did Tails show up first?", { "Sonic 2", "Sonic 1", "Sonic 3", "Sonic CD" }, "One was bad enough." },
+				{ 1, "In which game did Knuckles show up first?", { "Sonic 3", "Sonic 2", "Sonic 1", "Sonic CD" }, "He believed everything I said!" },
+				{ 1, "Which move was new in Sonic 2?", { "The spin dash", "The Insta-Shield", "The glide", "The jump" }, "My life hasn't been the same since." },
+				{ 1, "Which game does the drop dash come from?", { "Sonic Mania", "Sonic 2", "Sonic CD", "Sonic Spinball" }, "A.I.R. borrowed it." },
+				{ 1, "Which game does the Super Peel-Out come from?", { "Sonic CD", "Sonic 1", "Sonic 2", "Sonic Mania" }, "Legs like a figure eight." },
+				{ 1, "Who flies the Tornado on the way to Angel Island?", { "Tails", "Sonic", "Knuckles", "Autopilot" }, "Sonic just stands on top of it." },
+				{ 1, "What does Sonic look like when he arrives on Angel Island?", { "Super Sonic", "Hyper Sonic", "Asleep", "Wet" }, "Not for long! Thank you, Knuckles." },
+				{ 1, "What do my airships drop on Angel Island?", { "Bombs", "Badniks", "Rings", "Leaflets" }, "The leaflets were too expensive." },
+				{ 1, "Which zone do I dig through with a big drill?", { "Marble Garden", "Lava Reef", "Sandopolis", "IceCap" }, "It makes the whole place shake." },
+				{ 1, "Where can you ride on a spinning top?", { "Marble Garden", "Carnival Night", "Launch Base", "Flying Battery" }, "Up the walls, too. I get dizzy." },
+				{ 1, "Where do you travel through tubes of light?", { "Death Egg", "Sky Sanctuary", "Launch Base", "Hydrocity" }, "Faster than my elevator." },
+				{ 1, "Where do vines and zip lines take you right at the start?", { "Angel Island", "Sandopolis", "IceCap", "Launch Base" }, "Nature. I'll fix that." },
+				{ 2, "How long can Tails fly before he gets tired?", { "8 seconds", "5 seconds", "15 seconds", "30 seconds" }, "I counted. Twice." },
+				{ 2, "How long are you invincible with a monitor?", { "20 seconds", "10 seconds", "30 seconds", "A minute" }, "I go for a coffee during that." },
+				{ 2, "What's inside a monitor with an S on it?", { "Super Sonic, and 50 rings", "Speed shoes", "A shield", "A sandwich" }, "You only find it with Debug Mode." },
+				{ 2, "What happens when Hyper Knuckles glides into a wall?", { "A shock wave", "He sticks to it", "He falls over", "It opens" }, "All badniks on the screen are gone. Brute!" },
+				{ 2, "How often does Sonic fight Mecha Sonic in Sky Sanctuary?", { "Three times", "Once", "Twice", "Five times" }, "Twice in old machines of mine." },
+				{ 2, "In which game did Metal Sonic show up first?", { "Sonic CD", "Sonic 2", "Sonic 3", "Sonic Spinball" }, "He lost a race. We don't talk about it." },
+				{ 2, "Which zone does Sonic & Knuckles start with on its own?", { "Mushroom Hill", "Angel Island", "Flying Battery", "Sandopolis" }, "The other half was in the other box." },
+				{ 2, "What's the last zone of Sonic 3 on its own?", { "Launch Base", "IceCap", "Carnival Night", "Mushroom Hill" }, "I almost won there!" },
+				{ 2, "What do you get for finishing an act at exactly 9:59?", { "100,000 points", "Nothing", "A Time Over", "50 rings" }, "Who plays like that?!" },
+				{ 2, "How many points does a very long row of badniks bring for each?", { "10,000", "1,000", "5,000", "50,000" }, "That needs sixteen of them. SIXTEEN!" },
+				{ 2, "Where can you ride in a spinning cup?", { "Launch Base", "Carnival Night", "Mushroom Hill", "Flying Battery" }, "It's an elevator. The tea is extra." },
+				{ 2, "What do yellow spheres in special stages do?", { "They launch you far", "They give rings", "They slow you down", "They end the stage" }, "Look before you leap." }
 			};
 			const int NUM_TEXTS = (int)(sizeof(TEXTS) / sizeof(TEXTS[0]));
 
@@ -204,9 +259,45 @@ namespace n3ds
 				{ 0x9f, "Turning super", "Oh no. Oh no, no, no." },
 				{ 0xa9, "The warning under water", "Better get some air!" },
 				{ 0x37, "Landing on spikes", "Ouch. Hohoho!" },
-				{ 0x59, "The ground collapsing", "Run! Or don't." }
+				{ 0x59, "The ground collapsing", "Run! Or don't." },
+				{ 0x35, "Losing a life", "Music to my ears." },
+				{ 0x38, "Swallowing an air bubble", "Gulp." },
+				{ 0x3d, "Smashing a badnik", "That was somebody's favorite badnik. Mine!" },
+				{ 0x42, "The Insta-Shield", "A very short one." },
+				{ 0x43, "The flame shield's dash", "Whoosh! Mind the wallpaper." },
+				{ 0x44, "The bubble shield's bounce", "Like a very wet ball." },
+				{ 0x45, "The lightning shield's jump", "Bzzzt!" },
+				{ 0x63, "Passing a star post", "Ding! And he comes back again and again." },
+				{ 0x65, "Touching a blue sphere", "In your dreams, too? Good." },
+				{ 0x6e, "Hitting a big machine", "Do you know what that costs?!" },
+				{ 0xb0, "The points at the end", "Ka-ching! That should be MY sound." },
+				{ 0xb3, "Jumping into a giant ring", "Off to the emeralds. Hmph!" },
+				{ 0xb6, "Letting go of a spin dash", "Out of the way!" }
 			};
 			const int NUM_SOUNDS = (int)(sizeof(SOUNDS) / sizeof(SOUNDS[0]));
+
+			// Music that isn't from a zone
+			const Sound SONGS[] =
+			{
+				{ 0x18, "At the first act's boss", "Short and mean, like my badniks." },
+				{ 0x19, "At the second act's boss", "My theme! The best one of all." },
+				{ 0x1b, "In the glowing spheres bonus", "Up, up, up! Until it's all gone." },
+				{ 0x1c, "In the special stages", "And it only gets faster." },
+				{ 0x1d, "In the slot machine bonus", "The house always wins. Usually." },
+				{ 0x1e, "In the gumball machine bonus", "Don't chew it." },
+				{ 0x1f, "When Knuckles shows up", "My favorite red fool." },
+				{ 0x25, "On the title screen", "You've heard that one before!" },
+				{ 0x27, "At the Game Over", "I know every note of it by heart." },
+				{ 0x28, "On the Continue screen", "Please say no." },
+				{ 0x29, "When an act is done", "I turn the volume down for that one." },
+				{ 0x2b, "When you get an emerald", "One less for me." },
+				{ 0x2c, "While you're invincible", "20 seconds can be so long." },
+				{ 0x2d, "In the Competition menu", "Hardly anyone goes there. A pity!" },
+				{ 0x2f, "Where you choose a save", "I tried to delete them all." },
+				{ 0x30, "While Big Arms attacks", "He gives the best hugs." },
+				{ 0x31, "When the air runs out", "5... 4... 3... 2... Hohoho!" }
+			};
+			const int NUM_SONGS = (int)(sizeof(SONGS) / sizeof(SONGS[0]));
 
 			Question fromText(const Text& text, Kind kind, int index)
 			{
@@ -310,6 +401,69 @@ namespace n3ds
 						addWrongAnswers(question, random, NUM_SOUNDS, [](int other) { return std::string(SOUNDS[other].mName); });
 						break;
 					}
+					case Kind::SONG:
+					{
+						const int index = random.get(NUM_SONGS);
+						question.mSubject = SONGS[index].mNumber;
+						question.mText = "Listen! When do you hear this?";
+						question.mAnswers[0] = SONGS[index].mName;
+						question.mNote = SONGS[index].mNote;
+						addWrongAnswers(question, random, NUM_SONGS, [](int other) { return std::string(SONGS[other].mName); });
+						break;
+					}
+					case Kind::CLUE:
+					{
+						question.mSubject = random.get(badniks::NUM_BADNIKS);
+						const badniks::Info& info = badniks::getInfo(question.mSubject);
+						question.mText = std::string("\"") + info.mNote + "\" Who is it?";
+						question.mAnswers[0] = info.mName;
+						question.mNote = std::string("That's ") + info.mName + ", from " + ZONES[findZone(info.mZone)].mName + "!";
+						addWrongAnswers(question, random, badniks::NUM_BADNIKS, [](int index) { return std::string(badniks::getInfo(index).mName); });
+						break;
+					}
+					case Kind::RESIDENT:
+					{
+						// One from there, and three who aren't
+						do
+						{
+							question.mSubject = random.get(badniks::NUM_BADNIKS);
+						}
+						while (badniks::getInfo(question.mSubject).mZone == 10);
+						const badniks::Info& info = badniks::getInfo(question.mSubject);
+						question.mText = std::string("Which badnik lives in ") + ZONES[findZone(info.mZone)].mName + "?";
+						question.mAnswers[0] = info.mName;
+						question.mNote = info.mNote;
+						addWrongAnswers(question, random, badniks::NUM_BADNIKS - 1, [&](int index)
+						{
+							const badniks::Info& other = badniks::getInfo(index);
+							return (other.mZone == info.mZone || other.mZone == 10) ? question.mAnswers[0] : std::string(other.mName);
+						});
+						break;
+					}
+					case Kind::FIRST:
+					{
+						// Four zones, and the first or the last one of them
+						int zones[Question::NUM_ANSWERS];
+						uint32_t taken = 0;
+						for (int k = 0; k < Question::NUM_ANSWERS; )
+						{
+							const int zone = random.get(NUM_IN_ORDER);
+							if ((taken >> zone) & 1)
+								continue;
+							taken |= 1u << zone;
+							zones[k++] = zone;
+						}
+						std::sort(zones, zones + Question::NUM_ANSWERS);
+						const bool last = (random.get(2) != 0);
+						if (last)
+							std::reverse(zones, zones + Question::NUM_ANSWERS);
+						question.mSubject = (int)taken * 2 + (last ? 1 : 0);
+						question.mText = last ? "Sonic comes through all of these zones. Which one is last?" : "Sonic comes through all of these zones. Which one is first?";
+						for (int k = 0; k < Question::NUM_ANSWERS; ++k)
+							question.mAnswers[k] = ZONES[zones[k]].mName;
+						question.mNote = std::string("It's zone number ") + std::to_string(zones[0] + 1) + " of his trip.";
+						break;
+					}
 					case Kind::PLACE:
 					{
 						const int zone = random.get(NUM_PLACES);
@@ -397,12 +551,17 @@ namespace n3ds
 					case 0:  question = getText(pickText(0, day));  break;
 					case 1:  question = makeQuestion((random.get(2) == 0) ? Kind::BADNIK : Kind::SHADOW, random, 0);  break;
 					case 2:  question = getText(pickText(1, day * 2));  break;
-					case 3:  question = makeQuestion(Kind::MUSIC, random, 1);  break;
+					case 3:  question = makeQuestion((random.get(3) == 0) ? Kind::SONG : Kind::MUSIC, random, 1);  break;
 					case 4:  question = getText(pickText(1, day * 2 + 1));  break;
 					case 5:  question = (random.get(3) == 0) ? getGag((int)(day % (uint32_t)NUM_GAGS)) : makeQuestion(Kind::SOUND, random, 1);  break;
 					case 6:  question = makeQuestion(Kind::PLACE, random, 1);  break;
 					case 7:  question = getText(pickText(2, day * 2));  break;
-					case 8:  question = makeQuestion((random.get(2) == 0) ? Kind::HOME : Kind::ORDER, random, 2);  break;
+					case 8:
+					{
+						static const Kind KINDS[5] = { Kind::HOME, Kind::ORDER, Kind::CLUE, Kind::RESIDENT, Kind::FIRST };
+						question = makeQuestion(KINDS[random.get(5)], random, 2);
+						break;
+					}
 					default: question = getText(pickText(2, day * 2 + 1));  break;
 				}
 				shuffleAnswers(question, random);
@@ -420,20 +579,23 @@ namespace n3ds
 			{
 				const int difficulty = std::max(0, hardest - mRandom.get(2));
 				const int what = mRandom.get(100);
-				if (what < 50)
-					question = getText(pickText(difficulty, mRandom.next() >> 4));
-				else if (what < 53)
+				if (what < 40)
+					question = getText(pickText(difficulty, mTextsSeen[difficulty]++));		// Not again until all others have been there
+				else if (what < 43)
 					question = getGag(mRandom.get(NUM_GAGS));
 				else
 				{
-					static const Kind KINDS[7] = { Kind::BADNIK, Kind::SHADOW, Kind::HOME, Kind::MUSIC, Kind::SOUND, Kind::PLACE, Kind::ORDER };
-					question = makeQuestion(KINDS[mRandom.get(7)], mRandom, difficulty);
+					// What there's to see and to hear comes a bit more often
+					static const Kind KINDS[16] = { Kind::BADNIK, Kind::BADNIK, Kind::SHADOW, Kind::SHADOW, Kind::MUSIC, Kind::MUSIC, Kind::MUSIC, Kind::SONG, Kind::SONG, Kind::SOUND, Kind::SOUND, Kind::PLACE, Kind::PLACE, Kind::HOME, Kind::ORDER, Kind::FIRST };
+					static const Kind MORE[2] = { Kind::CLUE, Kind::RESIDENT };
+					const int number = mRandom.get(20);
+					question = makeQuestion((number < 16) ? KINDS[number] : MORE[number % 2], mRandom, difficulty);
 				}
 				const uint32_t id = (uint32_t)question.mKind * 0x10000 + (uint32_t)question.mSubject;
 				if (std::find(mUsed.begin(), mUsed.end(), id) != mUsed.end())
 					continue;
 				mUsed.push_back(id);
-				if (mUsed.size() > 60)
+				if (mUsed.size() > 120)
 					mUsed.erase(mUsed.begin());
 				break;
 			}
@@ -518,8 +680,8 @@ namespace n3ds
 		std::string Record::toText() const
 		{
 			char text[256];
-			snprintf(text, sizeof(text), "%s\ntoday=%u %d %d %d %d %d %d\ntotal=%u %u %u %d %d\n", FIRST_LINE, (unsigned)mDate, mAnswered, (int)mResults, mPoints, mStreak, mJokers, mPaid ? 1 : 0,
-					 (unsigned)mShows, (unsigned)mPerfect, (unsigned)mTotalRight, mBestDaily, mBestEndless);
+			snprintf(text, sizeof(text), "%s\ntoday=%u %d %d %d %d %d %d\ntotal=%u %u %u %d %d\nseen=%u %u %u\n", FIRST_LINE, (unsigned)mDate, mAnswered, (int)mResults, mPoints, mStreak, mJokers, mPaid ? 1 : 0,
+					 (unsigned)mShows, (unsigned)mPerfect, (unsigned)mTotalRight, mBestDaily, mBestEndless, (unsigned)mTextsSeen[0], (unsigned)mTextsSeen[1], (unsigned)mTextsSeen[2]);
 			return text;
 		}
 
@@ -559,6 +721,11 @@ namespace n3ds
 					mTotalRight = numbers[2];
 					mBestDaily = std::max(0, std::min(values[0], DAILY_QUESTIONS * 300));
 					mBestEndless = std::max(0, std::min(values[1], 99999));
+				}
+				else if (sscanf(line.c_str(), "seen=%u %u %u", &numbers[0], &numbers[1], &numbers[2]) == 3)
+				{
+					for (int k = 0; k < 3; ++k)
+						mTextsSeen[k] = numbers[k] % 100000;
 				}
 			}
 		}
@@ -613,6 +780,13 @@ namespace n3ds
 				journal::addVouchers(outReward.mVouchers);
 			RMX_LOG_INFO("Quiz: " << gRecord.mRight << " of " << DAILY_QUESTIONS << ", " << gRecord.mPoints << " points");
 			return true;
+		}
+
+		void setTextsSeen(const uint32_t* textsSeen)
+		{
+			get();
+			std::copy(textsSeen, textsSeen + 3, gRecord.mTextsSeen);
+			save();
 		}
 
 		bool onEndless(int numRight)

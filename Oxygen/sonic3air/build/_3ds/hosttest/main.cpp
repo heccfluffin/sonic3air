@@ -11,6 +11,7 @@
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
+#include "oxygen/platform/3ds/N3DSOnline.h"
 #include "oxygen/platform/3ds/N3DSGameBanana.h"
 #include "oxygen/platform/3ds/N3DSGhostSwap.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
@@ -1853,6 +1854,99 @@ namespace
 			heard |= !race.mSides[1].isLost(race.mNow + 100000);
 			check(!heard && race.mSides[1].getOtherFinish() == known, "another race's packets and damaged ones are ignored");
 		}
+	}
+
+	void onlineMode()
+	{
+		using namespace n3ds::online;
+		Key key;
+		for (int k = 0; k < 16; ++k)
+			key[k] = (uint8_t)(k * 7 + 1);
+		const Code code = getCode(key);
+		check(code == 0x1616879a489ef5ull, "the friend code is the one the server calculates (see online/test)");
+		const std::string text = formatCode(code);
+		printf("        %s\n", text.c_str());
+		check(text.size() == 14 && text[4] == '-' && text[9] == '-' && parseCode(text) == code, "written down, it's three groups of four, and reads the same again");
+		std::string sloppy;
+		for (const char letter : text)
+			sloppy += (letter == '-') ? std::string("  ") : std::string(1, (char)tolower(letter == '0' ? 'O' : letter == '1' ? 'l' : letter));
+		check(parseCode(sloppy) == code, "also in small letters, without lines, and with O for 0");
+
+		int missed = 0, typos = 0, swapsMissed = 0, swaps = 0;
+		for (size_t k = 0; k < text.size(); ++k)
+		{
+			if (text[k] == '-')
+				continue;
+			for (int value = 0; value < 32; ++value)
+			{
+				std::string typo = text;
+				typo[k] = getLetter(value);
+				if (typo[k] == text[k])
+					continue;
+				++typos;
+				missed += (parseCode(typo) != 0) ? 1 : 0;
+			}
+		}
+		check(typos == 12 * 31 && missed == 0, "every single typo is noticed");
+		for (uint64_t k = 1; k < 2000; ++k)
+		{
+			std::string swapped = formatCode((k * 0x9e3779b97f4a7c15ull) & 0x7fffffffffffffull);
+			const size_t at = (k % 3) * 5 + (k / 3 % 3);
+			if (swapped[at] == swapped[at + 1])
+				continue;
+			std::swap(swapped[at], swapped[at + 1]);
+			++swaps;
+			swapsMissed += (parseCode(swapped) != 0) ? 1 : 0;
+		}
+		check(swapsMissed * 12 < swaps, "and nearly all swapped neighbors (" + std::to_string(swapsMissed) + " of " + std::to_string(swaps) + " missed)");
+		check(parseCode("") == 0 && parseCode("ABCD") == 0 && parseCode(text + "0") == 0 && parseCode("UUUU-UUUU-UUUU") == 0 && parseCode("????-????-????") == 0, "nonsense isn't a code");
+
+		// Contacts
+		Contacts contacts;
+		contacts.mKey = key;
+		Key otherKey = key;
+		otherKey[0] = 99;
+		const Code other = getCode(otherKey);
+		otherKey[0] = 98;
+		const Code third = getCode(otherKey);
+		check(contacts.add(code) == Contacts::Result::OWN_CODE && contacts.add(other) == Contacts::Result::ADDED && contacts.add(other) == Contacts::Result::KNOWN && contacts.add(third) == Contacts::Result::ADDED, "friends are added once, and never oneself");
+		check(contacts.onNote(other, 1234, "Tails the Fox") && contacts.getAll()[0].mName == "Tails the Fox", "with the first note, they get a name");
+		check(!contacts.onNote(third, 1234, "Fake") && contacts.getAll()[1].mName.empty(), "nobody can pretend to be another friend");
+		check(!contacts.onNote(777, 5, "Stranger"), "and strangers aren't let in");
+		Contacts loaded;
+		check(loaded.load(contacts.save()) && loaded.mKey == key && loaded.getAll().size() == 2 && loaded.getAll()[0].mCode == other && loaded.getAll()[0].mId == 1234 && loaded.getAll()[0].mName == "Tails the Fox" && loaded.getAll()[1].mName.empty(), "all of that is still there the next time");
+		check(!loaded.load("friend junk\nfriend\nkey 12\nkey zz\n") && loaded.getAll().empty() && !loaded.load(""), "a broken file does no harm");
+		for (int k = 0; k < 20; ++k)
+		{
+			otherKey[1] = (uint8_t)k;
+			contacts.add(getCode(otherKey));
+		}
+		check(contacts.getAll().size() == MAX_CONTACTS && contacts.add(12345) == Contacts::Result::FULL && contacts.remove(other) && !contacts.remove(other) && contacts.add(12345) == Contacts::Result::ADDED, "there's room for eight");
+
+		// Letters
+		n3ds::friends::Note note;
+		note.mId = 42;
+		note.mName = "Knuckles";
+		note.mLive = note.mTakesMessages = true;
+		const std::vector<uint8_t> data = n3ds::friends::makeNote(note);
+		const std::vector<uint8_t> request = makeRequest(key, { other, third }, data);
+		check(request.size() == 5 + 16 + 1 + 14 + 1 + data.size() && request[21] == 2 && request[36] == data.size(), "the request has everything in its place");
+		std::string answer("S3AG\1\5\2", 7);
+		for (const Code from : { other, third })
+		{
+			for (int k = 0; k < 7; ++k)
+				answer += (char)(from >> (k * 8));
+			answer += (char)data.size();
+			answer.append((const char*)data.data(), data.size());
+		}
+		int pause = 0;
+		std::vector<Letter> letters;
+		n3ds::friends::Note received;
+		check(readAnswer(answer, pause, letters) && pause == 5 && letters.size() == 2 && letters[1].mFrom == third && n3ds::friends::readNote(letters[1].mNote.data(), letters[1].mNote.size(), received) && received.mName == "Knuckles", "letters from two friends arrive");
+		bool refused = true;
+		for (size_t size = 0; size < answer.size(); ++size)
+			refused = refused && !readAnswer(answer.substr(0, size), pause, letters);
+		check(refused && !readAnswer("<html>Not the server</html>", pause, letters), "and half an answer, or something else, is refused");
 	}
 
 	void looks()
@@ -3803,7 +3897,7 @@ static void quizShow()
 	}
 	check(problems.empty() && different, std::to_string(number) + " daily shows, all of them fine: " + problems);
 	check((int)lastSeen.size() == quiz::getNumTexts() && soonest >= 7, "... all questions are used, and none comes again within " + std::to_string(soonest) + " days");
-	check((int)kinds.size() == 9 && rightPlaces[0] > 2000 && rightPlaces[1] > 2000 && rightPlaces[2] > 2000 && rightPlaces[3] > 2000, "... with all kinds, and the right answer is anywhere");
+	check((int)kinds.size() == 13 && rightPlaces[0] > 2000 && rightPlaces[1] > 2000 && rightPlaces[2] > 2000 && rightPlaces[3] > 2000, "... with all kinds, and the right answer is anywhere");
 	const std::vector<quiz::Question> once = quiz::makeDailyShow(20261226);
 	const std::vector<quiz::Question> again = quiz::makeDailyShow(20261226);
 	bool same = true;
@@ -3833,6 +3927,32 @@ static void quizShow()
 					problems += "badnik; ";
 				if (question.mKind == quiz::Kind::PLACE && right != challenges::getZoneName((uint8_t)(question.mSubject >> 8)))
 					problems += "place " + right + "/" + challenges::getZoneName((uint8_t)(question.mSubject >> 8)) + "; ";
+				if (question.mKind == quiz::Kind::CLUE && (right != badniks::getInfo(question.mSubject).mName || question.mText.find(right) != std::string::npos))
+					problems += "clue: " + question.mText + "; ";
+				if (question.mKind == quiz::Kind::RESIDENT)
+				{
+					const int zone = badniks::getInfo(question.mSubject).mZone;
+					for (int j = 0; j < badniks::NUM_BADNIKS; ++j)
+					{
+						for (int i = 0; i < 4; ++i)
+						{
+							if (question.mAnswers[i] == badniks::getInfo(j).mName && (badniks::getInfo(j).mZone == zone) != (i == question.mCorrect))
+								problems += "resident: " + question.mText + "; ";
+						}
+					}
+				}
+				if (question.mKind == quiz::Kind::FIRST)
+				{
+					static const char* const ORDER[10] = { "Angel Island", "Hydrocity", "Marble Garden", "Carnival Night", "IceCap", "Launch Base", "Mushroom Hill", "Flying Battery", "Sandopolis", "Lava Reef" };
+					const bool last = (question.mText.find("last") != std::string::npos);
+					const int rightPlace = (int)(std::find(ORDER, ORDER + 10, right) - ORDER);
+					for (const std::string& answer : question.mAnswers)
+					{
+						const int place = (int)(std::find(ORDER, ORDER + 10, answer) - ORDER);
+						if (place > 9 || (last ? (place > rightPlace) : (place < rightPlace)))
+							problems += "first: " + question.mText + "; ";
+					}
+				}
 				if (question.mKind == quiz::Kind::HOME && right != challenges::getZoneName(badniks::getInfo(question.mSubject).mZone))
 					problems += "home; ";
 				if (question.mKind == quiz::Kind::ORDER)
@@ -3846,6 +3966,23 @@ static void quizShow()
 			}
 		}
 		check(problems.empty(), std::to_string(seen) + " endless questions: " + problems.substr(0, 300));
+
+		// Many shows in a row: none of the written questions again before all of its difficulty were there
+		std::map<std::string, int> asked;
+		uint32_t textsSeen[3] = { 0, 0, 0 };
+		bool fresh = true;
+		for (uint32_t number = 0; number < 200; ++number)
+		{
+			quiz::EndlessShow show(number * 77 + 5, textsSeen);
+			for (int k = 0; k < 15; ++k)
+			{
+				const quiz::Question question = show.next();
+				if (question.mKind == quiz::Kind::TEXT)
+					fresh = fresh && (asked[question.mText]++ < (int)(show.getTextsSeen()[question.mDifficulty] + perDifficulty[question.mDifficulty] - 1) / perDifficulty[question.mDifficulty]);
+			}
+			std::copy(show.getTextsSeen(), show.getTextsSeen() + 3, textsSeen);
+		}
+		check(fresh && (int)asked.size() == quiz::getNumTexts(), "one endless show after another: " + std::to_string(asked.size()) + " different texts");
 	}
 	check(quiz::getSeconds(true, 9) == 20.0f && quiz::getSeconds(false, 0) == 20.0f && quiz::getSeconds(false, 500) == 10.0f, "time for an answer");
 	check(quiz::getPoints(20.0f, 20.0f, 0) == 200 && quiz::getPoints(0.0f, 20.0f, 0) == 100 && quiz::getPoints(-5.0f, 20.0f, 100) == 200, "points for an answer");
@@ -3908,7 +4045,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

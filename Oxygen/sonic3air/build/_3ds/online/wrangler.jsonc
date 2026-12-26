@@ -1,0 +1,13 @@
+{
+	"name": "sonic-gear-online",
+	"main": "src/worker.js",
+	"compatibility_date": "2026-01-01",
+	"workers_dev": true,
+	// Nothing about the players gets logged
+	"observability": { "enabled": false },
+	"durable_objects": {
+		"bindings": [ { "name": "LETTERBOX", "class_name": "Hub" } ]
+	},
+	// The free plan only has this kind. The letter box doesn't store anything in it, though
+	"migrations": [ { "tag": "v1", "new_sqlite_classes": [ "Hub" ] } ]
+}

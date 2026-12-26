@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Dec 26, 2026
+## b134 | Dec 26, 2026
 - Characters from mods meet your friends! If you play as Amy, Mighty, Ray or another one of the Extra Character Framework, your friends see it: the name, and a face in the right colors on the radar, in the log and in your emotes.
 - Race as them, too: in the Sonic Gear's RACE, tap SONIC again to go through your mod's characters. A friend who has the same one sees the real thing. A friend who doesn't sees Sonic in its colors.
 - A mod that gives Sonic himself new colors shows up as well. You both need this build for all that; with an older one you're just Sonic to each other.

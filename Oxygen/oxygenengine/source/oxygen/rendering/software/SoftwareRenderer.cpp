@@ -917,7 +917,10 @@ void SoftwareRenderer::renderPlane(const PlaneGeometry& geometry, const PlaneGeo
 		const uint32* palettes[2] = { paletteManager.getMainPalette(0).getRawColors(), paletteManager.getMainPalette(1).getRawColors() };
 	#if defined(PLATFORM_3DS)
 		uint32 darkPalettes[2][0x40];
-		const int darkSky = (geometry.mPlaneIndex == PlaneManager::PLANE_B) ? detail::gDarkSky : 0;
+		// Also what belongs to the background, but is drawn with plane A, like the trees at the top in Mushroom Hill 2's boss fight
+		// (the game puts these behind the queue 0x1800, so its own background blur works there)
+		const bool isBackground = (geometry.mPlaneIndex == PlaneManager::PLANE_B) || (geometry.mPlaneIndex == PlaneManager::PLANE_A && !geometry.mPriorityFlag && geometry.mRenderQueue < 0x1800);
+		const int darkSky = isBackground ? detail::gDarkSky : 0;
 		if (darkSky > 0)
 		{
 			for (int index = 0; index < 2; ++index)

@@ -176,8 +176,20 @@ void AudioOut::setModBrowserMusic()
 		setMenuMusic(rmx::getMurmur2_64(SONG_KEY));
 		return;
 	}
-#endif
+
+	// The port's own one, by heccfluffin. Its loop starts after a short intro
+	static const std::string OWN_SONG_KEY = "n3ds_modbrowser_music";
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addMusicFile(OWN_SONG_KEY, L"n3ds:modbrowser", 0.7f, AudioCollection::Package::ORIGINAL, 189000);
+		determineActiveSourceRegistrations();
+	}
+	setMenuMusic(rmx::getMurmur2_64(OWN_SONG_KEY));
+#else
 	setMenuMusic(0x2d);		// The one of Competition mode's menu
+#endif
 }
 
 void AudioOut::restartMenuMusic()

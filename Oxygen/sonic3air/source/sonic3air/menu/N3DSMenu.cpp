@@ -1691,6 +1691,7 @@ void N3DSMenu::rebuildFriendsTab()
 	entry.addOption("OFF", 0);
 	entry.addOption("SAVER", (uint32)n3ds::friends::Visibility::SAVER);
 	entry.addOption("LIVE", (uint32)n3ds::friends::Visibility::LIVE);
+	entry.addOption("ONLINE", (uint32)n3ds::friends::Visibility::ONLINE);
 	entry.setSelectedIndexByValue((uint32)n3ds::friends::getVisibility());
 	{
 		GameMenuEntry& pranks = entries.addEntry("Pranks", FRIENDS_PRANKS);
@@ -4153,11 +4154,12 @@ void N3DSMenu::render()
 					{
 						const n3ds::friends::Visibility visibility = n3ds::friends::getVisibility();
 						const bool on = (visibility != n3ds::friends::Visibility::OFF);
-						status = !on ? "OFF" : (visibility == n3ds::friends::Visibility::LIVE) ? "LIVE" : "SAVER";
+						status = !on ? "OFF" : (visibility == n3ds::friends::Visibility::ONLINE) ? "ONLINE" : (visibility == n3ds::friends::Visibility::LIVE) ? "LIVE" : "SAVER";
 						if (isSelected)
 							status = "< " + status + " >";
 						statusColor = on ? Color(0.4f, 1.0f, 1.0f, tabAlpha) : Color(0.6f, 0.6f, 0.7f, tabAlpha);
-						description = (visibility == n3ds::friends::Visibility::LIVE) ? "Always looking for friends, so emotes and gifts come in seconds. Uses more battery." :
+						description = (visibility == n3ds::friends::Visibility::ONLINE) ? "Friends from anywhere, over the Internet. Swap friend codes in the Sonic Gear: tap FRIENDS there, then CODES." :
+									  (visibility == n3ds::friends::Visibility::LIVE) ? "Always looking for friends, so emotes and gifts come in seconds. Uses more battery." :
 									  (visibility == n3ds::friends::Visibility::SAVER) ? "Looks for friends every 2 minutes, that's easy on the battery." :
 									  "Turn it on to meet friends while you play. The radar button on the touch screen opens the Sonic Gear!";
 						nearby = on;
@@ -4186,9 +4188,10 @@ void N3DSMenu::render()
 					else if (entry.mData == FRIENDS_NONE)
 					{
 						const bool unavailable = n3ds::friends::isUnavailable();
-						status = unavailable ? (n3ds::friends::isWirelessOff() ? "WIRELESS OFF" : "NO WIRELESS") : std::string((size_t)std::fmod(FTX::getTime() * 2.0, 4.0), '.');
+						status = unavailable ? (n3ds::friends::isWirelessOff() ? "WIRELESS OFF" : n3ds::friends::isOnline() ? "OFFLINE" : "NO WIRELESS") : std::string((size_t)std::fmod(FTX::getTime() * 2.0, 4.0), '.');
 						statusColor = unavailable ? Color(1.0f, 0.5f, 0.4f, tabAlpha) : Color(0.4f, 1.0f, 1.0f, tabAlpha);
 						description = unavailable ? n3ds::friends::getProblem()
+												  : n3ds::friends::isOnline() ? "Online: your friends show up here once both of you entered the other's friend code. Sonic Gear, FRIENDS, CODES."
 												  : "Friends show up here if they have this page open, too, or are visible while playing. Local wireless, no Internet.";
 					}
 					else if (index < mFriends.size())
@@ -4198,7 +4201,7 @@ void N3DSMenu::render()
 						nearby = n3ds::friends::List::isNearby(other, now);
 						const bool isPartner = (other.mNote.mId == n3ds::team::get().mPartnerId);
 						const int minutesAgo = (int)((now - other.mLastSeen) / 60000);
-						status = !nearby ? String(0, (minutesAgo < 60) ? "%d MIN AGO" : "%d H AGO", (minutesAgo < 60) ? minutesAgo : (minutesAgo / 60)).toStdString() : isPartner ? "YOUR TEAM PARTNER" : "NEARBY";
+						status = !nearby ? String(0, (minutesAgo < 60) ? "%d MIN AGO" : "%d H AGO", (minutesAgo < 60) ? minutesAgo : (minutesAgo / 60)).toStdString() : isPartner ? "YOUR TEAM PARTNER" : n3ds::friends::isOnline() ? "ONLINE" : "NEARBY";
 						statusColor = !nearby ? Color(0.6f, 0.6f, 0.7f, tabAlpha) : isPartner ? Color(1.0f, 0.85f, 0.2f, tabAlpha) : Color(0.5f, 1.0f, 0.6f, tabAlpha);
 						description = describeFriend(other.mNote, nearby);
 						const uint64 spriteKey = getFriendPictureKey(other.mNote);

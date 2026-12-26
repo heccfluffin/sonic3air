@@ -29,7 +29,11 @@ namespace n3ds
 			MUSIC,		// Where it plays; the subject is the game's number for it
 			SOUND,		// What it is; the same
 			PLACE,		// A picture of a zone; the subject is zone and act, as the game counts them
-			ORDER		// Which zone is next
+			ORDER,		// Which zone is next
+			SONG,		// When it plays; music that isn't from a zone
+			CLUE,		// A badnik again, but there's only what Robotnik says about it
+			RESIDENT,	// Which badnik is from a zone
+			FIRST		// Of four zones, the first or the last one
 		};
 
 		struct Question
@@ -71,11 +75,17 @@ namespace n3ds
 		class EndlessShow
 		{
 		public:
-			explicit EndlessShow(uint32_t seed) : mRandom(seed)  {}
+			explicit EndlessShow(uint32_t seed, const uint32_t* textsSeen = nullptr) : mRandom(seed)
+			{
+				for (int k = 0; k < 3 && nullptr != textsSeen; ++k)
+					mTextsSeen[k] = textsSeen[k];
+			}
 			Question next();
+			const uint32_t* getTextsSeen() const  { return mTextsSeen; }
 		private:
 			Random mRandom;
 			int mNumber = 0;
+			uint32_t mTextsSeen[3] = { 0, 0, 0 };		// For each difficulty: the next show goes on from there
 			std::vector<uint32_t> mUsed;		// The last ones, so nothing comes twice in a short time
 		};
 
@@ -107,6 +117,7 @@ namespace n3ds
 			uint32_t mTotalRight = 0;			// Both kinds of show
 			int mBestDaily = 0;					// Points
 			int mBestEndless = 0;				// Right answers
+			uint32_t mTextsSeen[3] = { 0, 0, 0 };	// By the endless show, for each difficulty
 
 			void startDay(uint32_t date);		// Nothing changes if it's still the same one
 			void onAnswer(bool right, int points);
@@ -124,6 +135,7 @@ namespace n3ds
 		void onJoker(int joker);
 		bool finish(Reward& outReward);			// Pays, too
 		bool onEndless(int numRight);			// True for a new record
+		void setTextsSeen(const uint32_t* textsSeen);
 	}
 }
 

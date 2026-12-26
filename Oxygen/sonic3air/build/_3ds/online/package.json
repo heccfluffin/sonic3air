@@ -1,0 +1,15 @@
+{
+	"name": "sonic-gear-online",
+	"version": "1.0.0",
+	"private": true,
+	"description": "The server for the Sonic Gear's online mode (Sonic 3 A.I.R. for the Nintendo 3DS, unofficial port)",
+	"license": "GPL-3.0-only",
+	"type": "module",
+	"scripts": {
+		"deploy": "wrangler deploy",
+		"test": "node --test"
+	},
+	"devDependencies": {
+		"wrangler": "^4.0.0"
+	}
+}

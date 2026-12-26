@@ -18,6 +18,10 @@
 	#include "oxygen/application/EngineMain.h"
 #endif
 
+#if defined(PLATFORM_3DS)
+	#include "modbrowser_ogg.h"		// Embedded by the build (build/_3ds/music/modbrowser.ogg)
+#endif
+
 
 OggAudioSource::OggAudioSource(bool useCaching, bool isLooping, int loopStart) :
 	AudioSourceBase(useCaching ? CachingType::STREAMING_STATIC : CachingType::STREAMING_DYNAMIC),
@@ -45,6 +49,11 @@ OggAudioSource::~OggAudioSource()
 bool OggAudioSource::load(const std::wstring& filename)
 {
 	mFilename = filename;
+#if defined(PLATFORM_3DS)
+	if (filename == L"n3ds:modbrowser")		// That one is built into the game
+		mInputStream = new MemInputStream(modbrowser_ogg, modbrowser_ogg_size);
+	else
+#endif
 	mInputStream = FTX::FileSystem->createInputStream(filename);
 	if (nullptr == mInputStream)
 	{

@@ -36,6 +36,7 @@
 #include "oxygen/platform/3ds/N3DSHeists.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSNotificationLight.h"
+#include "oxygen/platform/3ds/N3DSOnline.h"
 #include "oxygen/platform/3ds/N3DSPassersby.h"
 #include "oxygen/platform/3ds/N3DSPixelFont.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
@@ -77,6 +78,10 @@ namespace n3ds
 			const Recti REFRESH_RECT(RADAR_RECT.x + RADAR_RECT.width - 25, RADAR_RECT.y + RADAR_RECT.height - 25, 24, 24);		// In the corner of the radar
 			const Recti PAGE_RECT(276, 33, 34, 13);
 			const Recti RACE_THEM_RECT(238, 170, 76, 28);
+			// Friend codes
+			const Recti MY_CODE_RECT(6, 29, 308, 40);
+			const Recti CONTACTS_RECT(6, 72, 308, 104);
+			const Recti KEYS_RECT(8, 62, 304, 112);
 			// Race
 			const Recti ACT_RECT(6, 30, 308, 46);
 			const Recti PREVIOUS_ACT_RECT(6, 30, 44, 46);
@@ -515,6 +520,8 @@ namespace n3ds
 						case View::HEISTS:	 drawHeists();  break;
 						case View::RAID:	 drawRaid();  break;
 						case View::PET:		 drawPet(animate);  break;
+						case View::CODES:	 drawCodes();  break;
+						case View::KEYPAD:	 drawKeypad();  break;
 					}
 					if (animate)
 						mAnimationTime = mTime;
@@ -522,7 +529,7 @@ namespace n3ds
 				}
 
 			private:
-				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS, HEISTS, RAID, PET };
+				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS, HEISTS, RAID, PET, CODES, KEYPAD };
 
 				enum class Action
 				{
@@ -538,7 +545,8 @@ namespace n3ds
 					UPGRADE, BUY,															// Upgrades
 					SCAN, BADNIK, PREVIOUS_BADNIKS, NEXT_BADNIKS, ADOPT,					// Badnik Radar
 					FEED, COLORS, HATS, FOLLOW, SWATCH, HAT, PET_INFO,								// The pet
-					PREVIOUS_STATION, NEXT_STATION, RADIO_POWER, SURPRISE					// Egg Radio
+					PREVIOUS_STATION, NEXT_STATION, RADIO_POWER, SURPRISE,					// Egg Radio
+					OPEN_CODES, OPEN_KEYPAD, CONTACT, KEY, DELETE_KEY, ENTER				// Friend codes
 				};
 				struct Button
 				{
@@ -556,6 +564,8 @@ namespace n3ds
 				static const int FLOWER_STEP_Y = 31;
 				static const int NUM_PEOPLE_ROWS = 6;
 				static const int NUM_RIVALS = 3;
+				static const int NUM_POWERS = 4;
+				static const int ARMED_CONTACT = 200;		// And up: taps on friends in the list of codes
 
 			private:
 				const Friend* findFriend(uint64 id) const
@@ -573,7 +583,7 @@ namespace n3ds
 				inline int getNumPeoplePages() const { return std::max(((int)passersby::get().getPeople().size() + NUM_PEOPLE_ROWS - 1) / NUM_PEOPLE_ROWS, 1); }
 				inline bool isPressed(Action action, int index = 0) const  { return mPressed.mAction == action && mPressed.mIndex == index; }
 				inline const Theme& theme() const	 { return getTheme(mTheme); }
-				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS || view == View::HEISTS) ? GOLD_COLOR : (view == View::RAID) ? RAID_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::PET) ? PET_COLOR : (view == View::RADIO) ? RADIO_COLOR : theme().mLine; }
+				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS || view == View::CODES || view == View::KEYPAD) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS || view == View::HEISTS) ? GOLD_COLOR : (view == View::RAID) ? RAID_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::PET) ? PET_COLOR : (view == View::RADIO) ? RADIO_COLOR : theme().mLine; }
 
 				// The chosen friend, or the only one there is; 0 if it isn't clear who
 				// Whose vault can get some visitors
@@ -688,7 +698,13 @@ namespace n3ds
 					return getFlowerCenter(flower) + Vec2i(STEPS[petal][0] * FLOWER_STEP_X, STEPS[petal][1] * FLOWER_STEP_Y / 2);
 				}
 				static Recti getLabelRect(int flower)		{ return Recti(4 + flower * 108, 150, 96, 20); }
-				static Recti getPowerRect(int index)		{ return Recti(76 + index * 56, 204, 54, 30); }
+				static Recti getPowerRect(int index)
+				{
+					static const int EDGES[5] = { 74, 109, 154, 192, 245 };
+					return Recti(EDGES[index], 204, EDGES[index + 1] - EDGES[index] - 2, 30);
+				}
+				static Recti getContactRect(int index)		{ return Recti(CONTACTS_RECT.x + (index % 2) * 156, CONTACTS_RECT.y + (index / 2) * 26, 152, 24); }
+				static Recti getKeyRect(int index)			{ return Recti(KEYS_RECT.x + (index % 8) * 38, KEYS_RECT.y + (index / 8) * 28, 36, 26); }
 				static Recti getRowRect(int row)			{ return Recti(LIST_RECT.x + 3, LIST_RECT.y + 1 + row * 29, LIST_RECT.width - 6, 29); }
 				static Recti getEmoteRect(int emote)		{ return Recti(6 + emote * 38, 170, 36, 28); }
 				static const int PRANKS_PER_ROW = 6;
@@ -732,7 +748,7 @@ namespace n3ds
 							addButton(Action::VIEW, (int)View::RADIO - 1, Recti(RADIO_BUTTON_RECT.x, RADIO_BUTTON_RECT.y - 1, RADIO_BUTTON_RECT.width, RADIO_BUTTON_RECT.height + 3));
 							addButton(Action::VIEW, (int)View::BANK - 1, Recti(BANK_RECT.x, BANK_RECT.y - 1, WIDTH - BANK_RECT.x, BANK_RECT.height + 3));
 							addButton(Action::THEME, 0, THEME_RECT);
-							for (int k = 0; k < 3; ++k)
+							for (int k = 0; k < NUM_POWERS; ++k)
 								addButton(Action::POWER, k, getPowerRect(k));
 							break;
 						}
@@ -750,7 +766,7 @@ namespace n3ds
 							for (int k = 0; k < friends::NUM_GIFTS; ++k)
 								addButton(Action::GIFT, k, getGiftRect(k));
 							addButton(Action::PRANKS, 0, getGiftRect(friends::NUM_GIFTS));
-							addButton(Action::RACE_THEM, 0, RACE_THEM_RECT);
+							addButton(friends::isOnline() ? Action::OPEN_CODES : Action::RACE_THEM, 0, RACE_THEM_RECT);
 							break;
 						}
 
@@ -916,6 +932,19 @@ namespace n3ds
 							addButton(Action::SURPRISE, 0, DECLINE_RECT);
 							break;
 						}
+
+						case View::CODES:
+							for (int k = 0; k < (int)mContacts.size(); ++k)
+								addButton(Action::CONTACT, k, getContactRect(k));
+							addButton(Action::OPEN_KEYPAD, 0, INVITE_RECT);
+							break;
+
+						case View::KEYPAD:
+							for (int k = 0; k < 32; ++k)
+								addButton(Action::KEY, k, getKeyRect(k));
+							addButton(Action::DELETE_KEY, 0, ACCEPT_RECT);
+							addButton(Action::ENTER, 0, DECLINE_RECT);
+							break;
 					}
 				}
 
@@ -1020,6 +1049,10 @@ namespace n3ds
 						mVault = ringbank::get().getCurrentVault();
 						mVaultPage = mVault / VAULTS_PER_PAGE;
 					}
+					else if (view == View::CODES)
+						mContacts = online::getContacts();
+					else if (view == View::KEYPAD)
+						mTyped.clear();
 					else if (view == View::RADIO)
 						mStation = (radio::getStation() >= 0) ? radio::getStation() : mStation;
 					if (!back)
@@ -1045,7 +1078,7 @@ namespace n3ds
 						{
 							if (mView != View::HOME)
 							{
-								openView((mView == View::UPGRADES || mView == View::DEFENSE || mView == View::VAULTS || mView == View::HEISTS) ? View::BANK : (mView == View::RAID) ? View::HEISTS : (mView == View::BADNIKS || mView == View::PET) ? View::RADAR : (mView == View::GADGETS) ? View::UPGRADES : View::HOME, true);
+								openView((mView == View::UPGRADES || mView == View::DEFENSE || mView == View::VAULTS || mView == View::HEISTS) ? View::BANK : (mView == View::RAID) ? View::HEISTS : (mView == View::BADNIKS || mView == View::PET) ? View::RADAR : (mView == View::GADGETS) ? View::UPGRADES : (mView == View::KEYPAD) ? View::CODES : (mView == View::CODES) ? View::FRIENDS : View::HOME, true);
 								break;
 							}
 							gearsounds::play(Sound::CLOSE);
@@ -1104,8 +1137,16 @@ namespace n3ds
 							const bool same = (next == friends::getVisibility());
 							if (!same)
 								friends::setVisibility(next);
-							gearsounds::play(same ? Sound::TAP : (next == Visibility::OFF) ? Sound::POWER_OFF : (next == Visibility::LIVE) ? Sound::POWER_ON : Sound::TAP);
-							setStatus((next == Visibility::LIVE) ? "LIVE: always looking for friends. Uses more battery." :
+							gearsounds::play(same ? Sound::TAP : (next == Visibility::OFF) ? Sound::POWER_OFF : (next >= Visibility::LIVE) ? Sound::POWER_ON : Sound::TAP);
+							if (next == Visibility::ONLINE && online::getContacts().empty())
+							{
+								// Without friend codes, there's nobody to see
+								openView(View::CODES);
+								setStatus("Swap codes with a friend! You both have to enter the other's.", rgb(0xffffff), 8.0f);
+								break;
+							}
+							setStatus((next == Visibility::ONLINE) ? "ONLINE: friends from anywhere, over the Internet. Nobody nearby can see you." :
+									  (next == Visibility::LIVE) ? "LIVE: always looking for friends. Uses more battery." :
 									  (next == Visibility::SAVER) ? "SAVER: looks around every 2 minutes, and more often once a friend is nearby." : "OFF: nobody sees you, and you see nobody.", rgb(0xffffff), 5.0f);
 							break;
 						}
@@ -1138,7 +1179,7 @@ namespace n3ds
 							friends::refresh();
 							mRefreshTime = mTime;
 							gearsounds::play(Sound::PING);
-							setStatus("Wireless off and on again... looking for friends!", rgb(0x80ffa0), 6.0f);
+							setStatus(friends::isOnline() ? "Knocking at the server again..." : "Wireless off and on again... looking for friends!", rgb(0x80ffa0), 6.0f);
 							break;
 						}
 
@@ -1170,7 +1211,7 @@ namespace n3ds
 							if (!friends::sendEmote((uint8)index, (nullptr != other) ? mSelected : 0))
 								break;		// Too fast
 							gearsounds::play(Sound::SEND);
-							setStatus(std::string(emotes::getText((uint8)index)) + "  to " + ((nullptr != other) ? other->mNote.mName : "everyone nearby"), rgb(0xffffff));
+							setStatus(std::string(emotes::getText((uint8)index)) + "  to " + ((nullptr != other) ? other->mNote.mName : friends::isOnline() ? "everyone online" : "everyone nearby"), rgb(0xffffff));
 							break;
 						}
 
@@ -1243,6 +1284,81 @@ namespace n3ds
 							openView(View::RACE);
 							break;
 
+						case Action::OPEN_CODES:
+							openView(View::CODES);
+							break;
+
+						case Action::OPEN_KEYPAD:
+							if (mContacts.size() >= online::MAX_CONTACTS)
+								refuse("That's as many as fit. Tap a friend to remove one.");
+							else
+								openView(View::KEYPAD);
+							break;
+
+						case Action::CONTACT:
+						{
+							if (index >= (int)mContacts.size())
+								break;
+							const online::Contact contact = mContacts[index];
+							const std::string name = contact.mName.empty() ? online::formatCode(contact.mCode) : contact.mName;
+							if (armed != ARMED_CONTACT + index)
+							{
+								mArmed = ARMED_CONTACT + index;
+								gearsounds::play(Sound::TAP);
+								setStatus((contact.mName.empty() ? "Waiting for them to enter your code. " : online::formatCode(contact.mCode) + ". ") + "Tap again to remove!", rgb(0xffffff), 8.0f);
+								break;
+							}
+							online::removeContact(contact.mCode);
+							mContacts = online::getContacts();
+							gearsounds::play(Sound::CLOSE);
+							setStatus(name + " can't see you any more.", rgb(0xffffff));
+							break;
+						}
+
+						case Action::KEY:
+							if (mTyped.length() >= online::CODE_LENGTH)
+							{
+								refuse("That's all of it. Tap ADD!");
+								break;
+							}
+							mTyped += online::getLetter(index);
+							gearsounds::play(Sound::TAP);
+							if (mTyped.length() == online::CODE_LENGTH && online::parseCode(mTyped) == 0)
+								refuse("There's a typo in it. Compare it with your friend's.");
+							else
+								mStatusTime = 0.0f;
+							break;
+
+						case Action::DELETE_KEY:
+							if (!mTyped.empty())
+								mTyped.pop_back();
+							mStatusTime = 0.0f;
+							gearsounds::play(Sound::TAP);
+							break;
+
+						case Action::ENTER:
+						{
+							const online::Code code = online::parseCode(mTyped);
+							if (code == 0)
+							{
+								refuse((mTyped.length() < online::CODE_LENGTH) ? "A friend code has 12 letters and digits." : "There's a typo in it. Compare it with your friend's.");
+								break;
+							}
+							const online::Contacts::Result result = online::addContact(code);
+							if (result == online::Contacts::Result::OWN_CODE)
+							{
+								refuse("That's your own code, silly!");
+								break;
+							}
+							openView(View::CODES, true);
+							if (result == online::Contacts::Result::ADDED)
+								gearsounds::play(Sound::ARRIVED);
+							setStatus((result == online::Contacts::Result::KNOWN) ? "You've got that one already." : (result == online::Contacts::Result::FULL) ? "That's as many as fit." :
+									  "Added! Now your friend has to enter YOUR code, too.", rgb(0x80ffa0), 8.0f);
+							online::retry();
+							break;
+						}
+
 						case Action::PREVIOUS_ACT:
 						case Action::NEXT_ACT:
 						{
@@ -1277,6 +1393,11 @@ namespace n3ds
 
 						case Action::INVITE:
 						{
+							if (friends::isOnline())
+							{
+								refuse("Races are for friends nearby. Go BACK and tap LIVE!");
+								break;
+							}
 							if (!canSend())
 								break;
 							const Friend* rival = getRival();
@@ -1754,7 +1875,7 @@ namespace n3ds
 					if (friends::getVisibility() == Visibility::OFF)
 						refuse("The Gear is off. Turn it on in its main screen.");
 					else if (countNearby() == 0)
-						refuse("Nobody's nearby right now.");
+						refuse(friends::isOnline() ? "Nobody's online right now." : "Nobody's nearby right now.");
 					else
 						return true;
 					return false;
@@ -1826,7 +1947,7 @@ namespace n3ds
 					if (!begin(TITLE, TITLE_RECT, (uint64)mView * 1000000000 + (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
 						return;
 
-					static const char* const NAMES[15] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND", "MY PET" };
+					static const char* const NAMES[17] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND", "MY PET", "FRIEND CODES", "ADD A FRIEND" };
 					const uint32 neon = getNeon(mView);
 					// The bar in the middle, with a line to each side
 					mDraw.fill(Recti(0, 23, WIDTH, 1), mix(rgb(0x000000), neon, 150));
@@ -2013,7 +2134,7 @@ namespace n3ds
 
 					const int nearby = countNearby();
 					drawStatus(Recti(6, 29, 308, 15), (mRace.mState == racetalk::State::INVITED) ? (mRace.mPartnerName + " wants to race! Tap RACE.") :
-												  ((friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : (nearby == 0) ? std::string("Nobody nearby yet") : (nearby == 1) ? std::string("1 friend nearby") : (std::to_string(nearby) + " friends nearby")));
+												  ((friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : describeNearby(nearby)));
 					drawFeatureButtons();
 					drawBankButton();
 
@@ -2025,17 +2146,26 @@ namespace n3ds
 						for (int k = 0; k < 3; ++k)
 							mDraw.drawHexagon((float)(THEME_RECT.x + 18 + k * 12), (float)(THEME_RECT.y + ((k == 1) ? 19 : 12)), 7.0f, neons[k], 256, true);
 
-						static const char* const POWER_NAMES[3] = { "OFF", "SAVER", "LIVE" };
-						const uint32 colors[3] = { rgb(0x8890a8), rgb(0xffd020), rgb(0x40f080) };
-						for (int k = 0; k < 3; ++k)
+						static const char* const POWER_NAMES[NUM_POWERS] = { "OFF", "SAVER", "LIVE", "ONLINE" };
+						const uint32 colors[NUM_POWERS] = { rgb(0x8890a8), rgb(0xffd020), rgb(0x40f080), rgb(0x48b0ff) };
+						for (int k = 0; k < NUM_POWERS; ++k)
 						{
 							const Recti rect = getPowerRect(k);
 							const bool chosen = ((int)visibility == k);
-							mDraw.drawPanel(rect, chosen ? colors[k] : mix(theme().mLine, rgb(0x404858), 170), isPressed(Action::POWER, k) ? 256 : chosen ? 170 : 20, 7, (k == 0) ? (Canvas::TOP_LEFT | Canvas::BOTTOM_LEFT) : (k == 2) ? (Canvas::TOP_RIGHT | Canvas::BOTTOM_RIGHT) : 0);
+							mDraw.drawPanel(rect, chosen ? colors[k] : mix(theme().mLine, rgb(0x404858), 170), isPressed(Action::POWER, k) ? 256 : chosen ? 170 : 20, 7, (k == 0) ? (Canvas::TOP_LEFT | Canvas::BOTTOM_LEFT) : (k == NUM_POWERS - 1) ? (Canvas::TOP_RIGHT | Canvas::BOTTOM_RIGHT) : 0);
 							mDraw.drawLabel(rect, POWER_NAMES[k], chosen ? rgb(0xffffff) : rgb(0x98a0b4));
 						}
 					}
 					drawBack();
+				}
+
+				static std::string describeNearby(int count)
+				{
+					const bool isOnline = friends::isOnline();
+					if (isOnline && online::getState() != online::State::CONNECTED)
+						return online::getStatus();
+					const std::string where = isOnline ? " online" : " nearby";
+					return (count == 0) ? ("Nobody" + where + " yet") : (count == 1) ? ("1 friend" + where) : (std::to_string(count) + " friends" + where);
 				}
 
 				void drawFeatureButtons()
@@ -2110,6 +2240,93 @@ namespace n3ds
 						drawLamp(BANK_RECT, lamp);
 				}
 
+				// ----- Friend codes -----
+
+				void drawCodes()
+				{
+					const online::Code code = online::getMyCode();
+					if (begin(UPPER, MY_CODE_RECT, code))
+					{
+						mDraw.drawPanel(MY_CODE_RECT, rgb(0x48b0ff), 40, 8);
+						mDraw.drawText(global::mOxyfontTiny, Recti(MY_CODE_RECT.x, MY_CODE_RECT.y + 5, MY_CODE_RECT.width, 10), "Your friend code. Send it to your friends!", 5, rgb(0xb8dcff));
+						mDraw.drawText(global::mOxyfontRegular, Recti(MY_CODE_RECT.x, MY_CODE_RECT.y + 17, MY_CODE_RECT.width, 18), (code == 0) ? std::string("---") : online::formatCode(code), 5, rgb(0xffffff));
+					}
+
+					// Names come in while it's shown
+					if (mTime > mContactsTime + 1.0f || mTime < mContactsTime)
+					{
+						mContactsTime = mTime;
+						mContacts = online::getContacts();
+					}
+					uint64 hash = getPressedHash(Action::CONTACT, Action::CONTACT) + (uint64)(mArmed + 1) * 31;
+					for (const online::Contact& contact : mContacts)
+						hash = (hash * 31 + contact.mCode) * 31 + rmx::getMurmur2_64(contact.mName) + (online::isThere(contact.mId) ? 1 : 0);
+					if (begin(LIST, CONTACTS_RECT, hash))
+					{
+						for (int k = 0; k < (int)online::MAX_CONTACTS; ++k)
+						{
+							const Recti rect = getContactRect(k);
+							if (k >= (int)mContacts.size())
+							{
+								mDraw.drawPanel(rect, mix(theme().mLine, rgb(0x303848), 200), 6, 5);
+								continue;
+							}
+							const online::Contact& contact = mContacts[k];
+							const bool isThere = online::isThere(contact.mId);
+							mDraw.drawPanel(rect, (mArmed == ARMED_CONTACT + k) ? WARNING_COLOR : theme().mFriends, isPressed(Action::CONTACT, k) ? 200 : (mArmed == ARMED_CONTACT + k) ? 120 : 30, 5);
+							mDraw.drawDisc((float)(rect.x + 11), (float)(rect.y + 12), 4.0f, rgb(0x04060c));
+							mDraw.drawDisc((float)(rect.x + 11), (float)(rect.y + 12), 2.8f, isThere ? rgb(0x40f080) : contact.mName.empty() ? rgb(0xffc020) : rgb(0x606880));
+							const std::string first = contact.mName.empty() ? online::formatCode(contact.mCode) : contact.mName;
+							const std::string second = contact.mName.empty() ? "Hasn't been there yet" : isThere ? "Online" : "Offline";
+							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x + 20, rect.y + 1, rect.width - 26, 12), fitText(global::mOxyfontSmall, first, rect.width - 26), 1, rgb(0xffffff));
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 20, rect.y + 13, rect.width - 26, 9), second, 1, isThere ? rgb(0x80ffa0) : rgb(0x98a0b8));
+						}
+					}
+					drawStatus(RACE_STATUS_RECT, online::getStatus());
+					if (begin(BOTTOM, INVITE_RECT, getPressedHash(Action::OPEN_KEYPAD, Action::OPEN_KEYPAD)))
+						drawTextButton(INVITE_RECT, "ADD A FRIEND", rgb(0x48b0ff), isPressed(Action::OPEN_KEYPAD));
+					drawBack();
+				}
+
+				void drawKeypad()
+				{
+					const bool blink = mTyped.length() < online::CODE_LENGTH && std::fmod(mTime, 0.8f) < 0.4f;
+					const bool correct = (online::parseCode(mTyped) != 0);
+					const uint32 blue = rgb(0x48b0ff);
+					const Recti rect(MY_CODE_RECT.x, MY_CODE_RECT.y, MY_CODE_RECT.width, 29);
+					if (begin(UPPER, rect, rmx::getMurmur2_64(mTyped) + (blink ? 1 : 0)))
+					{
+						const bool wrong = (mTyped.length() == online::CODE_LENGTH && !correct);
+						mDraw.drawPanel(rect, correct ? rgb(0x40f080) : wrong ? WARNING_COLOR : blue, 40, 8);
+						for (int k = 0; k < (int)online::CODE_LENGTH; ++k)
+						{
+							// In three groups
+							const Recti cell(rect.x + 26 + k * 20 + (k / 4) * 10, rect.y + 4, 18, 18);
+							if (k < (int)mTyped.length())
+								mDraw.drawText(global::mOxyfontRegular, cell, mTyped.substr(k, 1), 5, rgb(0xffffff));
+							const bool next = (k == (int)mTyped.length());
+							mDraw.fill(Recti(cell.x + 2, rect.y + 23, 14, 2), (next && blink) ? rgb(0xffffff) : mix(rgb(0x04060c), blue, 150));
+						}
+					}
+					if (begin(MIDDLE, KEYS_RECT, getPressedHash(Action::KEY, Action::KEY)))
+					{
+						for (int k = 0; k < 32; ++k)
+						{
+							const Recti key = getKeyRect(k);
+							const bool pressed = isPressed(Action::KEY, k);
+							mDraw.drawPanel(key, (k < 10) ? blue : theme().mFriends, pressed ? 256 : 46, 5);
+							mDraw.drawLabel(Recti(key.x, key.y + (pressed ? 1 : 0), key.width, key.height), std::string(1, online::getLetter(k)), rgb(0xffffff));
+						}
+					}
+					drawStatus(RACE_STATUS_RECT, correct ? "That's a real one. Tap ADD!" : "Enter your friend's code");
+					if (begin(BOTTOM, Recti(6, 204, 236, 30), getPressedHash(Action::DELETE_KEY, Action::ENTER) + (correct ? 1 : 0) + (mTyped.empty() ? 2 : 0)))
+					{
+						drawTextButton(ACCEPT_RECT, "DELETE", rgb(0xffa030), isPressed(Action::DELETE_KEY), !mTyped.empty());
+						drawTextButton(DECLINE_RECT, "ADD", rgb(0x40f080), isPressed(Action::ENTER), correct);
+					}
+					drawBack();
+				}
+
 				// ----- Friends -----
 
 				void drawFriends(bool animate)
@@ -2123,8 +2340,13 @@ namespace n3ds
 					const int nearby = countNearby();
 					const Friend* other = findFriend(mSelected);
 					drawStatus(Recti(6, 152, 308, 15), (friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : (nullptr != other) ? ("Everything goes to " + other->mNote.mName) :
-													   (nearby == 0) ? std::string("Nobody nearby yet") : (nearby == 1) ? std::string("1 friend nearby") : (std::to_string(nearby) + " friends nearby. Tap one to choose who gets it"));
-					if (begin(SIDE, RACE_THEM_RECT, getPressedHash(Action::RACE_THEM, Action::RACE_THEM)))
+													   (describeNearby(nearby) + ((nearby > 1) ? ". Tap one to choose who gets it" : "")));
+					if (friends::isOnline())
+					{
+						if (begin(SIDE, RACE_THEM_RECT, 5 + getPressedHash(Action::OPEN_CODES, Action::OPEN_CODES)))
+							drawTextButton(RACE_THEM_RECT, "CODES", rgb(0x48b0ff), isPressed(Action::OPEN_CODES));
+					}
+					else if (begin(SIDE, RACE_THEM_RECT, getPressedHash(Action::RACE_THEM, Action::RACE_THEM)))
 					{
 						const bool pressed = isPressed(Action::RACE_THEM);
 						mDraw.drawPanel(RACE_THEM_RECT, theme().mRace, pressed ? 256 : 90, 7);
@@ -2137,9 +2359,9 @@ namespace n3ds
 				void drawList()
 				{
 					const Visibility visibility = friends::getVisibility();
-					uint64 hash = rmx::getMurmur2_64(String(0, "%d %d %d", mPage, (int)visibility, (int)friends::isUnavailable() + (friends::isBlocked() ? 2 : 0) + (friends::isWirelessOff() ? 4 : 0) + (friends::isWirelessStuck() ? 8 : 0)));
+					uint64 hash = rmx::getMurmur2_64(String(0, "%d %d %d", mPage, (int)visibility, (int)friends::isUnavailable() + (friends::isBlocked() ? 2 : 0) + (friends::isWirelessOff() ? 4 : 0) + (friends::isWirelessStuck() ? 8 : 0) + (int)online::getState() * 16));
 					if (mFriends.empty())
-						hash = hash * 31 + rmx::getMurmur2_64(friends::getRadioReport());
+						hash = hash * 31 + rmx::getMurmur2_64(friends::isOnline() ? online::getStatus() : friends::getRadioReport());
 					for (const Friend& other : mFriends)
 					{
 						const friends::Note& note = other.mNote;
@@ -2158,6 +2380,17 @@ namespace n3ds
 						std::vector<std::string> lines;
 						if (visibility == Visibility::OFF)
 							lines = { "Friends nearby with", "Sonic 3 A.I.R. show", "up here.", "", "Go BACK and tap LIVE!" };
+						else if (friends::isOnline() && !friends::isBlocked() && !friends::isWirelessOff())
+						{
+							if (online::getState() == online::State::NO_SERVER)
+								lines = { "There's no server for", "the online mode yet." };
+							else if (noWireless)
+								lines = { "No connection.", "Are you connected to", "Wi-Fi? Tap the round", "arrow to try again." };
+							else if (online::getContacts().empty())
+								lines = { "Friends from anywhere!", "", "Tap CODES and swap", "friend codes." };
+							else
+								lines = { "Nobody's online yet.", "", "You both need the", "other's friend code,", "and the Gear on ONLINE." };
+						}
 						else if (friends::isBlocked())
 							lines = { "The Internet is in use,", "and a 3DS can't do", "both at once." };
 						else if (friends::isWirelessOff())
@@ -2470,12 +2703,12 @@ namespace n3ds
 					for (const Friend* rival : rivals)
 						hash = hash * 31 + rmx::getMurmur2_64(rival->mNote.mName) + rival->mNote.mCharacters + rival->mNote.mLook.getColorsKey() * 7;
 					const Recti rivalsRect(6, 124, 308, 44);
-					if (begin(LOWER, rivalsRect, hash * 31 + rivals.size() + (friends::getVisibility() == Visibility::OFF ? 5 : 0)))
+					if (begin(LOWER, rivalsRect, hash * 31 + rivals.size() + (friends::getVisibility() == Visibility::OFF ? 5 : friends::isOnline() ? 6 : 0)))
 					{
 						if (rivals.empty())
 						{
 							mDraw.drawPanel(rivalsRect, theme().mFriends, 14, 8);
-							mDraw.drawText(global::mOxyfontSmall, Recti(rivalsRect.x, rivalsRect.y + 7, rivalsRect.width, 14), (friends::getVisibility() == Visibility::OFF) ? "The Gear is off: go BACK and tap LIVE." : "Nobody nearby to race yet.", 5, rgb(0xffffff));
+							mDraw.drawText(global::mOxyfontSmall, Recti(rivalsRect.x, rivalsRect.y + 7, rivalsRect.width, 14), (friends::getVisibility() == Visibility::OFF) ? "The Gear is off: go BACK and tap LIVE." : friends::isOnline() ? "Races are for friends nearby: tap LIVE." : "Nobody nearby to race yet.", 5, rgb(0xffffff));
 							mDraw.drawText(global::mOxyfontTiny, Recti(rivalsRect.x, rivalsRect.y + 24, rivalsRect.width, 12), "Your friend needs build b120 or newer, too.", 5, mix(theme().mFriends, rgb(0xffffff), 150));
 						}
 						for (int k = 0; k < (int)rivals.size(); ++k)
@@ -3675,6 +3908,9 @@ namespace n3ds
 				std::vector<Friend> mFriends;
 				float mFriendsTime = 0.0f;
 				uint64 mSelected = 0;			// 0 for everyone
+				std::vector<online::Contact> mContacts;
+				float mContactsTime = 0.0f;
+				std::string mTyped;				// Of a friend code
 				int mPage = 0;
 				SpriteFrame mMonitors[12];
 				SpriteFrame mFlickyPicture;
@@ -3703,7 +3939,7 @@ namespace n3ds
 				enum class Palette { NONE, COLORS, HATS };
 				Palette mPetPalette = Palette::NONE;	// Instead of its hearts
 				int mAlbumTick = 0;
-				int mStation = 0;				// Of the radio, also while it's off
+				int mStation = 10;				// Of the radio, also while it's off. IceCap, as anybody would think that Angel Island's is a mistake
 				float mNeedle = 0.0f;
 				Vec2i mFinger;
 				bool mFingerDown = false;

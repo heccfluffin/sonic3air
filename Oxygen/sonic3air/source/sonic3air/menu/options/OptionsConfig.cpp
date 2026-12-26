@@ -150,7 +150,8 @@ void OptionsConfig::buildSystem()
 		configBuilder.addSetting("Visible to Friends", option::N3DS_VISIBILITY)
 			.addOption("Off", 0)
 			.addOption("Saver", 1)
-			.addOption("Live", 2);
+			.addOption("Live", 2)
+			.addOption("Online", 3);
 
 		configBuilder.addSetting("Pranks by Friends", option::N3DS_PRANKS)
 			.addOption("Off", 0)

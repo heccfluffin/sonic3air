@@ -48,7 +48,7 @@ namespace n3ds
 
 		// Over the game's picture: the messages and the darkness; "playing" is false while paused or in a menu. Also sets what
 		// happens to the whole screen (on its head, colored)
-		void render(Drawer& drawer, int width, int height, bool playing);
+		void render(Drawer& drawer, int width, int height, bool playing, bool paused);
 	}
 }
 

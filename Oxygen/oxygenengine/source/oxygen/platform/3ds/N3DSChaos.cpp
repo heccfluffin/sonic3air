@@ -533,7 +533,7 @@ namespace n3ds
 				case Modifier::JUST_ROBOTNIK:	return "He won't do a thing. Enjoy the music";
 				case Modifier::FACE_CAM:		return "Live! And he found the buttons";
 				case Modifier::MECHA_HUNT:		return "Beat Mecha Sonic. He'll be back";
-				case Modifier::EVIL_TWINS:		return "Two clones on your trail";
+				case Modifier::EVIL_TWINS:		return "Two clones. Roll into them!";
 				case Modifier::DEATH_RAY:		return "Red Eye takes aim. Dodge the beam";
 				case Modifier::METEORS:			return "Watch the sky, smash the rocks";
 				case Modifier::GHOSTS:			return "They only move while you look away";

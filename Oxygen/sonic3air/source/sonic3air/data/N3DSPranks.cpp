@@ -1879,7 +1879,8 @@ namespace n3ds
 				const bool gotAway = (gFrames >= 100000);
 				if (gCurrent == friends::PRANK_ALARM)
 				{
-					emu().writeMemory8(0xffffff91, gMusicBefore);
+					if (emu().readMemory8(0xffffff91) == 0x2e)			// Otherwise it's the next act's by now
+						emu().writeMemory8(0xffffff91, gMusicBefore);
 					runForCharacter("chooseFittingMusic");
 				}
 				if (gCurrent == friends::PRANK_GOLD && !bossFight)

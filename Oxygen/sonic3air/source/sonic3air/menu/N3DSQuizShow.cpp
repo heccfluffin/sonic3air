@@ -51,8 +51,9 @@ namespace n3ds
 			const float ANSWERED_SECONDS = 4.2f;
 			const int FLOOR = 106;
 			const int PLAYER_X = 170;
-			const int MACHINE_X = 330;
-			const int MACHINE_Y = 66;
+			const int MACHINE_X = 326;
+			const int MACHINE_Y = 62;
+			const Recti STAGE_RECT(284, 87, 84, 19);		// He's hovering over it
 			const int JOKER_HALF = 0;
 			const int JOKER_HELPER = 1;
 
@@ -191,7 +192,7 @@ namespace n3ds
 			}
 			else
 			{
-				mEndless.reset(new EndlessShow((uint32_t)svcGetSystemTick()));
+				mEndless.reset(new EndlessShow((uint32_t)svcGetSystemTick(), get().mTextsSeen));
 			}
 			mShownPoints = mPoints;
 			if (daily && mNumber >= DAILY_QUESTIONS)
@@ -320,12 +321,12 @@ namespace n3ds
 			else
 				say(ASKING, getCount(ASKING));
 
-			const bool withBadnik = (mQuestion.mKind == Kind::BADNIK || mQuestion.mKind == Kind::SHADOW || mQuestion.mKind == Kind::HOME);
+			const bool withBadnik = (mQuestion.mKind == Kind::BADNIK || mQuestion.mKind == Kind::SHADOW || mQuestion.mKind == Kind::HOME || mQuestion.mKind == Kind::CLUE || mQuestion.mKind == Kind::RESIDENT);
 			for (auto& picture : mBadnikPictures)
 				picture.reset();
 			mBadnik.set(withBadnik ? mQuestion.mSubject : -1);
 			mPlaceKey = (mQuestion.mKind == Kind::PLACE) ? getPlacePicture(mQuestion.mSubject, mPlaceSize) : 0;
-			if (mQuestion.mKind == Kind::MUSIC)
+			if (mQuestion.mKind == Kind::MUSIC || mQuestion.mKind == Kind::SONG)
 				playMusic((uint8)mQuestion.mSubject);
 			else if (mQuestion.mKind == Kind::SOUND)
 				stopMusic();
@@ -431,6 +432,7 @@ namespace n3ds
 			else
 			{
 				mIsBest = onEndless(mRight) && mRight > 0;
+				setTextsSeen(mEndless->getTextsSeen());
 			}
 			const bool great = mDaily ? (mRight >= 8) : mIsBest;
 			if (great)
@@ -488,7 +490,10 @@ namespace n3ds
 				{
 					playSound(SFX_BACK);
 					if (!mDaily)
+					{
 						onEndless(mRight);
+						setTextsSeen(mEndless->getTextsSeen());
+					}
 					return false;
 				}
 				if (back)
@@ -555,7 +560,7 @@ namespace n3ds
 						}
 					}
 					mSecondsLeft -= timeElapsed;
-					if (mSecondsLeft < HURRY_SECONDS && !mHurry && mQuestion.mKind != Kind::MUSIC && mQuestion.mKind != Kind::SOUND)
+					if (mSecondsLeft < HURRY_SECONDS && !mHurry && mQuestion.mKind != Kind::MUSIC && mQuestion.mKind != Kind::SONG && mQuestion.mKind != Kind::SOUND)
 					{
 						mHurry = true;
 						playMusic(MUSIC_HURRY);
@@ -680,7 +685,9 @@ namespace n3ds
 			drawer.pushScissor(rect);
 			const Vec2i center(rect.x + rect.width / 2, rect.y + rect.height / 2);
 			const bool revealed = (mPhase == Phase::ANSWERED);
-			const Kind kind = (mPhase == Phase::QUESTION || mPhase == Phase::ANSWERED) ? mQuestion.mKind : Kind::TEXT;
+			Kind kind = (mPhase == Phase::QUESTION || mPhase == Phase::ANSWERED) ? mQuestion.mKind : Kind::TEXT;
+			if (kind == Kind::CLUE || kind == Kind::RESIDENT)
+				kind = revealed ? Kind::BADNIK : Kind::TEXT;		// The picture would give it away
 			switch (kind)
 			{
 				case Kind::BADNIK:
@@ -721,6 +728,7 @@ namespace n3ds
 					break;
 				}
 				case Kind::MUSIC:
+				case Kind::SONG:
 				{
 					for (int k = 0; k < 14; ++k)
 					{
@@ -754,7 +762,7 @@ namespace n3ds
 					for (int k = 0; k < 8; ++k)
 						drawer.drawRect(Recti(rect.x, rect.y + k * 12 + (int)(mClock * 10.0f) % 12 - 6, rect.width, 5), Color(0.5f, 0.08f, 0.15f, alpha));
 					if (mHeads[0] && mHeads[0]->mSize.x > 0)
-						drawer.drawRect(Recti(center.x - mHeads[0]->mSize.x * 3 / 2, center.y - mHeads[0]->mSize.y * 3 / 2 + roundToInt(std::sin(mClock * 3.0f) * 3.0f), mHeads[0]->mSize.x * 3, mHeads[0]->mSize.y * 3), mHeads[0]->mTexture, Color(1.0f, 1.0f, 1.0f, alpha));
+						drawer.drawRect(Recti(center.x - mHeads[0]->mSize.x, center.y - mHeads[0]->mSize.y + roundToInt(std::sin(mClock * 3.0f) * 3.0f), mHeads[0]->mSize.x * 2, mHeads[0]->mSize.y * 2), mHeads[0]->mTexture, Color(1.0f, 1.0f, 1.0f, alpha));
 					break;
 				}
 				default:
@@ -793,36 +801,47 @@ namespace n3ds
 				y += roundToInt(std::cos(mHostTime * 31.0f) * (0.5f - mHostTime) * 8.0f);
 			}
 
+			// His stage, with lamps that run along it
+			drawer.drawRect(STAGE_RECT, Color(0.36f, 0.08f, 0.12f, alpha));
+			drawer.drawRect(Recti(STAGE_RECT.x - 3, STAGE_RECT.y, STAGE_RECT.width + 6, 4), Color(0.95f, 0.75f, 0.3f, alpha));
+			drawer.drawRect(Recti(STAGE_RECT.x - 3, STAGE_RECT.y + 4, STAGE_RECT.width + 6, 1), Color(0.5f, 0.3f, 0.1f, alpha));
+			for (int k = 0; k < 9; ++k)
+			{
+				const bool lit = ((k + (int)(mClock * 6.0f)) % 3) == 0;
+				drawer.drawRect(Recti(STAGE_RECT.x + 4 + k * 9, STAGE_RECT.y + 10, 4, 4), lit ? Color(1.0f, 0.95f, 0.5f, alpha) : Color(0.6f, 0.25f, 0.15f, alpha));
+			}
+			drawer.drawRect(Recti(x - 20, STAGE_RECT.y + 1, 40, 2), Color(0.0f, 0.0f, 0.0f, alpha * 0.35f));
+
 			// The window, him, and the machine around it
 			const Recti hole = facecam::getMachineWindow();
-			const Recti window(x + hole.x * 2, y + hole.y * 2, hole.width * 2, hole.height * 2);
+			const Recti window(x + hole.x, y + hole.y, hole.width, hole.height);
 			drawer.drawRect(window, Color(0.16f, 0.09f, 0.12f, alpha));
 			int offsetX = 0;
 			int offsetY = 0;
 			switch (mHost)
 			{
-				case Host::LAUGHING:	offsetY = ((int)(mHostTime * 11.0f) & 1) * 3;  break;
-				case Host::NODDING:		offsetY = 1 + roundToInt(std::sin(mHostTime * 8.0f) * 2.0f);  break;
-				case Host::HIT:			offsetX = (mHostTime < 1.0f) ? (((int)(mHostTime * 20.0f) & 1) * 4 - 2) : 0;  break;
-				default:				offsetY = (mLineTime < 1.5f) ? (((int)(mLineTime * 7.0f) & 1) * 2) : 0;  break;		// Talking
+				case Host::LAUGHING:	offsetY = ((int)(mHostTime * 11.0f) & 1) * 2;  break;
+				case Host::NODDING:		offsetY = roundToInt(0.5f + std::sin(mHostTime * 8.0f));  break;
+				case Host::HIT:			offsetX = (mHostTime < 1.0f) ? (((int)(mHostTime * 20.0f) & 1) * 2 - 1) : 0;  break;
+				default:				offsetY = (mLineTime < 1.5f) ? ((int)(mLineTime * 7.0f) & 1) : 0;  break;		// Talking
 			}
 			const std::unique_ptr<Picture>& head = mHeads[(int)mFace];
 			if (head)
 			{
 				drawer.pushScissor(window);
-				drawPicture(*head, x - 21 * 2 + offsetX, y + 2 * 2 + offsetY, 2, Color(1.0f, 1.0f, 1.0f, alpha));
+				drawPicture(*head, x - 21 + offsetX, y + 2 + offsetY, 1, Color(1.0f, 1.0f, 1.0f, alpha));
 				drawer.popScissor();
 			}
 			const bool flash = (mHost == Host::HIT && mHostTime < 0.5f && ((int)(mHostTime * 20.0f) & 1) == 0);
-			drawPicture(*mMachine, x, y, 2, flash ? Color(1.0f, 0.45f, 0.45f, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
+			drawPicture(*mMachine, x, y, 1, flash ? Color(1.0f, 0.45f, 0.45f, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
 			if (mHost == Host::HIT && mFace == Face::SOOTY)
 			{
 				// It's smoking
 				for (int k = 0; k < 6; ++k)
 				{
 					const float age = std::fmod(mHostTime * 1.1f + (float)k * 0.17f, 1.0f);
-					const int size = 4 + (int)(age * 8.0f);
-					drawer.drawRect(Recti(x - 10 + (k * 17) % 40 - size / 2 + roundToInt(std::sin(age * 5.0f + (float)k) * 4.0f), y - 14 - (int)(age * 34.0f), size, size), Color(0.8f, 0.8f, 0.85f, alpha * (1.0f - age) * 0.7f));
+					const int size = 3 + (int)(age * 6.0f);
+					drawer.drawRect(Recti(x - 12 + (k * 9) % 24 - size / 2 + roundToInt(std::sin(age * 5.0f + (float)k) * 3.0f), y - 14 - (int)(age * 24.0f), size, size), Color(0.8f, 0.8f, 0.85f, alpha * (1.0f - age) * 0.7f));
 				}
 			}
 
@@ -831,7 +850,7 @@ namespace n3ds
 			// What he says
 			if (!mLine.empty() && in < 0.3f)
 			{
-				const Recti box(138, 21, 134, 31);
+				const Recti box(138, 21, 146, 31);
 				drawBox(drawer, box, Color(0.95f, 0.35f, 0.25f, alpha), Color(0.2f, 0.03f, 0.07f, alpha));
 				for (int k = 0; k < 7; ++k)
 				{
@@ -877,8 +896,8 @@ namespace n3ds
 				{
 					// Right into the machine, and back
 					const float part = (mTime < HIT_AT) ? (mTime / HIT_AT) : (1.0f - (mTime - HIT_AT) / 0.5f);
-					x += part * 116.0f;
-					up = (mTime < HIT_AT) ? (part * 20.0f + std::sin(part * 3.1416f) * 8.0f) : (part * 20.0f + std::sin(part * 3.1416f) * 10.0f);
+					x += part * 122.0f;
+					up = (mTime < HIT_AT) ? (part * 28.0f + std::sin(part * 3.1416f) * 8.0f) : (part * 28.0f + std::sin(part * 3.1416f) * 10.0f);
 					frame = moves.mRoll[(tick / 2) % 4];
 					isBall = true;
 				}
@@ -933,7 +952,7 @@ namespace n3ds
 			if (mPhase == Phase::ANSWERED && !mWasRight && mTime >= PIE_FROM && !mImpact)
 			{
 				const float part = (mTime - PIE_FROM) / (PIE_AT - PIE_FROM);
-				drawPixels(drawer, PIE, 9, roundToInt(interpolate(278.0f, (float)PLAYER_X - 4.0f, part)), roundToInt(interpolate(66.0f, 72.0f, part) - std::sin(part * 3.1416f) * 14.0f), 2, alpha,
+				drawPixels(drawer, PIE, 9, roundToInt(interpolate(290.0f, (float)PLAYER_X - 4.0f, part)), roundToInt(interpolate(56.0f, 72.0f, part) - std::sin(part * 3.1416f) * 14.0f), 2, alpha,
 						   { { 'w', 0xffffff }, { 's', 0xe8dcc8 }, { 'r', 0xe03030 }, { 'b', 0xd89848 }, { 'd', 0xa06828 }, { 't', 0x9098a8 } });
 			}
 			if (mPhase == Phase::ANSWERED && mWasRight && mQuestion.mCorrect >= 0 && mTime >= HIT_AT && mTime < HIT_AT + 0.3f)
@@ -944,7 +963,7 @@ namespace n3ds
 				{
 					const float angle = (float)k * 0.785f + 0.3f;
 					const float distance = 6.0f + since * 26.0f;
-					drawer.drawRect(Recti(290 + roundToInt(std::cos(angle) * distance), 68 + roundToInt(std::sin(angle) * distance), 5, 5), Color(1.0f, 0.95f, 0.4f, alpha * (1.0f - since)));
+					drawer.drawRect(Recti(300 + roundToInt(std::cos(angle) * distance), 62 + roundToInt(std::sin(angle) * distance), 5, 5), Color(1.0f, 0.95f, 0.4f, alpha * (1.0f - since)));
 				}
 			}
 

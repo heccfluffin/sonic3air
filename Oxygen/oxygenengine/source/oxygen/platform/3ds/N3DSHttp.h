@@ -1,6 +1,6 @@
 /*
 *	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
-*	Nintendo 3DS port: HTTPS requests (libcurl with mbedTLS from devkitPro's portlibs), for the GameBanana mod browser.
+*	Nintendo 3DS port: HTTPS requests (libcurl with mbedTLS from devkitPro's portlibs), for the GameBanana mod browser and the online mode.
 *	Certificates are checked against Mozilla's list of root certificates, built into the game (build/_3ds/net/cacert.pem):
 *	the 3DS's own list is too old for many sites today.
 *	Calls block, so they belong in a thread of their own (see N3DSGameBanana). The sockets service has to be running (socInit).
@@ -16,6 +16,7 @@
 #include <atomic>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 
 namespace n3ds
@@ -41,6 +42,9 @@ namespace n3ds
 
 		// Straight into a file (mod downloads); the file is removed again if it fails
 		Result download(const std::string& url, const std::string& filePath, Progress* progress = nullptr);
+
+		// Sends something and gets a short answer. Gives up after 20 seconds
+		Result post(const std::string& url, const std::vector<uint8_t>& data, std::string& outBody, Progress* progress = nullptr, size_t maxBytes = 64 * 1024);
 
 		// Closes the connection kept open for the next request (from the thread that made the requests)
 		void closeConnections();

@@ -278,7 +278,7 @@ bool AudioCollection::loadFromJson(const std::wstring& basepath, const std::wstr
 	return true;
 }
 
-void AudioCollection::addMusicFile(const std::string& keyString, const std::wstring& filename, float volume, Package package)
+void AudioCollection::addMusicFile(const std::string& keyString, const std::wstring& filename, float volume, Package package, uint32 loopStart)
 {
 	const uint64 key = rmx::getMurmur2_64(keyString);
 	AudioDefinition& audioDefinition = mAudioDefinitions[key];
@@ -294,6 +294,7 @@ void AudioCollection::addMusicFile(const std::string& keyString, const std::wstr
 	sourceRegistration.mType = SourceRegistration::Type::FILE;
 	sourceRegistration.mSourceFile = filename;
 	sourceRegistration.mIsLooping = true;
+	sourceRegistration.mLoopStart = loopStart;
 	sourceRegistration.mVolume = volume;
 	++mNumSourcesByPackageType[(size_t)package];
 	++mChangeCounter;
