@@ -13,6 +13,7 @@
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSTitleCard.h"
+#include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 
 #include "oxygen/application/video/VideoOut.h"
@@ -116,6 +117,138 @@ namespace n3ds
 				spriteManager.drawCustomSprite(gSignKeys[picture], Vec2i(x, y), 0, 0, 0x1ff1, Color::WHITE);
 			}
 
+			// ----- Whirlwinds: they carry the character up, with snow, sand, leaves or steam in them -----
+
+			const int NUM_RINGS = 3;
+			uint64 gWindKeys[NUM_RINGS * 2 + 2] = {};		// Each ring's back and front, then two things that fly around in it
+
+			void prepareWind()
+			{
+				if (gWindKeys[0] != 0 && SpriteCollection::instance().hasSprite(gWindKeys[0]))
+					return;
+				for (int k = 0; k < NUM_RINGS * 2 + 2; ++k)
+					gWindKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_madeact_wind_%d", k));
+				const uint32 light = 0xffffffff, middle = 0xffe8dcd0, dark = 0xffc8b0a0;		// A bit blue
+				for (int k = 0; k < NUM_RINGS * 2; ++k)
+				{
+					const int halfWidth = 14 + (k / 2) * 5;
+					const bool isFront = (k % 2 != 0);
+					Bitmap bitmap;
+					bitmap.create(halfWidth * 2 + 1, 13, 0);
+					for (int x = -halfWidth; x <= halfWidth; ++x)
+					{
+						const float across = (float)x / (float)halfWidth;
+						const int y = 6 + (isFront ? 1 : -1) * roundToInt(std::sqrt(1.0f - across * across) * 5.0f);
+						// Open on one side, so it can be seen that it turns
+						if (isFront ? (across > 0.72f) : (across < -0.3f))
+							continue;
+						const bool isThin = (std::abs(across) > 0.8f || !isFront);
+						*bitmap.getPixelPointer(x + halfWidth, y) = isFront ? light : middle;
+						if (!isThin)
+						{
+							*bitmap.getPixelPointer(x + halfWidth, y - 1) = (across < 0.2f) ? light : middle;
+							*bitmap.getPixelPointer(x + halfWidth, y + 1) = dark;
+						}
+					}
+					setSprite(gWindKeys[k], bitmap, Vec2i(halfWidth, 6));
+				}
+				static const char* const THINGS[2][5] = { { ".#...", "####.", ".####", "..##.", "....." }, { ".....", ".##..", ".##..", ".....", "....." } };
+				for (int k = 0; k < 2; ++k)
+				{
+					Bitmap bitmap;
+					bitmap.create(5, 5, 0);
+					for (int i = 0; i < 25; ++i)
+					{
+						if (THINGS[k][i / 5][i % 5] == '#')
+							*bitmap.getPixelPointer(i % 5, i / 5) = light;
+					}
+					setSprite(gWindKeys[NUM_RINGS * 2 + k], bitmap, Vec2i(2, 2));
+				}
+			}
+
+			// The same way as Carnival Night's fans do it
+			void updateWind()
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				if (gGateFrames > 0 || emulatorInterface.readMemory16(0xfffffe08) != 0)		// debug_mode.state
+					return;
+				for (const madeact::Whirlwind& whirlwind : gAct.mWhirlwinds)
+				{
+					for (uint32 character : { 0xffffb000u, 0xffffb04au })
+					{
+						const int x = emulatorInterface.readMemory16(character + 0x10);
+						if (x == 0 || std::abs(x - whirlwind.mX) > 28 || emulatorInterface.readMemory8(character + 0x05) != 0x02 || emulatorInterface.readMemory8(character + 0x2e) != 0)
+							continue;
+						const int y = emulatorInterface.readMemory16(character + 0x14);
+						const int highest = whirlwind.mTop - 52 + roundToInt(std::sin((float)gFrames * 0.08f) * 5.0f);
+						if (y > whirlwind.mBottom + 4 || y < highest - 30)
+							continue;
+						// Slower to begin with and at the end
+						const int speed = std::max(-2, std::min(std::min((y - highest) / 7, 7), 3 + (whirlwind.mBottom - y) / 12));
+						emulatorInterface.writeMemory16(character + 0x14, (uint16)(y - speed));
+						emulatorInterface.writeMemory16(character + 0x1a, 0);		// velocity.y
+						emulatorInterface.writeMemory8(character + 0x2a, (uint8)((emulatorInterface.readMemory8(character + 0x2a) | 0x02) & ~0x18));
+						emulatorInterface.writeMemory8(character + 0x2f, 0);
+						emulatorInterface.writeMemory8(character + 0x40, 0);		// Not a jump
+						emulatorInterface.writeMemory8(character + 0x3d, 0);		// And no spindash
+						emulatorInterface.writeMemory16(character + 0x1c, 1);
+						if (emulatorInterface.readMemory8(character + 0x27) == 0 || emulatorInterface.readMemory8(character + 0x20) == 0x02)
+						{
+							emulatorInterface.writeMemory8(character + 0x20, 0);
+							emulatorInterface.writeMemory8(character + 0x27, 1);
+							emulatorInterface.writeMemory8(character + 0x30, 0x7f);
+							emulatorInterface.writeMemory8(character + 0x31, 8);
+						}
+						if (character == 0xffffb000 && (gFrames & 0x1f) == 0)
+							AudioOut::instance().playAudioDirect(0x72, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+					}
+				}
+			}
+
+			void drawWind(int cameraX, int cameraY)
+			{
+				if (gAct.mWhirlwinds.empty())
+					return;
+				Color air = Color::WHITE, thing = Color::WHITE;
+				switch (gAct.mZone)
+				{
+					case 7:   air = Color(0.85f, 1.0f, 0.8f);	thing = Color(1.0f, 0.62f, 0.2f);  break;		// Leaves
+					case 8:   air = Color(1.0f, 0.88f, 0.55f);	thing = Color(1.0f, 0.75f, 0.3f);  break;
+					case 9:   air = Color(0.85f, 0.95f, 1.0f);	thing = Color(0.5f, 0.9f, 1.0f);  break;
+					case 2:   air = Color(0.95f, 1.0f, 0.9f);	thing = Color(0.5f, 0.85f, 0.3f);  break;
+					default:  break;
+				}
+				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+				const int width = VideoOut::instance().getScreenWidth();
+				for (const madeact::Whirlwind& whirlwind : gAct.mWhirlwinds)
+				{
+					const int x = whirlwind.mX - cameraX;
+					if (x < -40 || x > width + 40)
+						continue;
+					const int height = whirlwind.mBottom - whirlwind.mTop + 24;
+					const int DISTANCE = 22;
+					for (int k = 0; k <= height / DISTANCE; ++k)
+					{
+						const int up = (k * DISTANCE + gFrames * 2) % (height + DISTANCE - height % DISTANCE);
+						const int y = whirlwind.mBottom - 4 - up - cameraY;
+						if (up > height || y < -10 || y > 234)
+							continue;
+						const float alpha = 0.85f * saturate(std::min((float)(up + 10) / 24.0f, (float)(height - up) / 40.0f));
+						const int size = (up < 40) ? 0 : (up < 90) ? 1 : 2;
+						const int sway = roundToInt(std::sin((float)gFrames * 0.07f + (float)up * 0.03f) * 4.0f);
+						const uint8 flip = (((gFrames / 5 + k) & 1) != 0) ? 0x01 : 0x00;
+						spriteManager.drawCustomSprite(gWindKeys[size * 2], Vec2i(x + sway, y), 0, flip, 0x1f00, Color(air.r, air.g, air.b, alpha * 0.8f));
+						spriteManager.drawCustomSprite(gWindKeys[size * 2 + 1], Vec2i(x + sway, y), 0, flip, 0xa800, Color(air.r, air.g, air.b, alpha));
+						if (k % 2 == 0)
+						{
+							const float angle = (float)gFrames * 0.16f + (float)k * 1.9f;
+							spriteManager.drawCustomSprite(gWindKeys[NUM_RINGS * 2 + (k / 2) % 2], Vec2i(x + sway + roundToInt(std::cos(angle) * (float)(16 + size * 5)), y + 8 + roundToInt(std::sin(angle) * 4.0f)),
+														   0, flip, (std::sin(angle) > 0.0f) ? 0xa801 : 0x1f01, Color(thing.r, thing.g, thing.b, alpha));
+						}
+					}
+				}
+			}
+
 			// The same as at the end of the game's acts
 			void updateWinPose()
 			{
@@ -200,6 +333,7 @@ namespace n3ds
 			}
 			setUp();
 			prepareSign();
+			prepareWind();
 			madeguests::prepare(gAct);
 			if (gAct.mMusic != 0)
 				setMusic(gAct.mMusic);
@@ -315,7 +449,10 @@ namespace n3ds
 			updateWinPose();
 			setHue(gAct.mHue);
 			if (gAct.mLoopWidth == 0)
+			{
 				madeguests::update(gAct);
+				updateWind();
+			}
 			EmulatorInterface& emulatorInterface = emu();
 			const uint16 right = (uint16)(gAct.getWidth() - VideoOut::instance().getScreenWidth());
 			emulatorInterface.writeMemory16(0xffffee0c, 0);			// move_area.left, target and current
@@ -343,6 +480,7 @@ namespace n3ds
 			if (gAct.mLoopWidth == 0)
 			{
 				madeguests::draw(gAct, cameraX, cameraY);
+				drawWind(cameraX, cameraY);
 				titlecard::draw();
 				drawSign(cameraX, cameraY);
 			}

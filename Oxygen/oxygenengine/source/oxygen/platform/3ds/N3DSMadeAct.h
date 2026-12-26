@@ -57,6 +57,22 @@ namespace n3ds
 		};
 		static const int NUM_ROOMS = (int)Room::_NUM;
 
+		// How to get up to the next route
+		enum class Way : uint8_t
+		{
+			SPRING = 0, STAIRS, SPRING_TOWER, DIAGONAL, WHIRLWIND,
+			ELEVATOR, ARMS, BALLOONS, FANS, CANNON, MOVERS, RISERS, PADS,		// Each of these only in some of the zones
+			_NUM
+		};
+		static const int NUM_WAYS = (int)Way::_NUM;
+
+		struct Whirlwind			// Carries the character up; not one of the game's own objects, see "N3DSMadeZone"
+		{
+			int mX = 0;
+			int mTop = 0;			// The surface next to its upper end
+			int mBottom = 0;
+		};
+
 		struct Act
 		{
 			uint32_t mSeed = 0;
@@ -72,7 +88,9 @@ namespace n3ds
 			// The land over it, for each pixel: its surface and its underside, or -1. The first one is the middle route, the other one the top route
 			std::vector<int16_t> mSurface[2];
 			std::vector<int16_t> mUnderside[2];
-			int mWaysUp[2] = { 0, 0 };			// Springs and stairs that lead there
+			int mWaysUp[2] = { 0, 0 };			// How many lead there
+			int mWayKinds[NUM_WAYS] = {};
+			std::vector<Whirlwind> mWhirlwinds;
 			std::vector<Object> mObjects;		// Both of them sorted by where they are
 			std::vector<Ring> mRings;
 			std::vector<Guest> mGuests;

@@ -134,7 +134,6 @@ namespace n3ds
 				int mFlat;					// All of these are chances in percent: flat ground on the islands...
 				int mThick;					// ... a row more below them
 				int mSupport;
-				int mStairs;
 				int mSlide;					// ... a long slope instead of a cliff on the way down
 				int mNear, mFar;			// How far it is from one island to the next, in pieces
 				int mAccent;				// ... something else in the ground
@@ -201,7 +200,7 @@ namespace n3ds
 						{ "MOSSY", "MUSHROOM", "WINDY", "SPORE", "TANGLED", "OVERGROWN", "LEAFY", "DAPPLED", "RIDGE", "MEADOW", "HOLLOW", "TRAIL", "GROVE", "CANOPY", "THICKET", "GLADE" },
 						{ { 0x03, 8, 0, 3, 0, 0x07, 0x08 }, { 0x15, 8, 0xbb, 2, 0, 0, 0 } }, {},
 						{ { Room::CROSSING, 0x11, 0x01, 16, 32 } },
-						{ { Room::HILLS, Room::HILLS, Room::LOOP, Room::LOOP, Room::CROSSING, Room::CROSSING, Room::STEPS_UP, Room::STEPS_DOWN, Room::PLATFORMS, Room::HIGH_ROAD, Room::BADNIKS, Room::NOOK, Room::LEAP, Room::SPIKES, Room::TREASURE }, 2, 3, 7, 45, 25, 60, 30, 20, 1, 2, 45,
+						{ { Room::HILLS, Room::HILLS, Room::LOOP, Room::LOOP, Room::CROSSING, Room::CROSSING, Room::STEPS_UP, Room::STEPS_DOWN, Room::PLATFORMS, Room::HIGH_ROAD, Room::BADNIKS, Room::NOOK, Room::LEAP, Room::SPIKES, Room::TREASURE }, 2, 3, 7, 45, 25, 60, 20, 1, 2, 45,
 						  { 0x21, 0x26, 0x4d, 0x6a, 0x82, 0x04, 0x2a, 0x80, 0xab, 0x71, 0xb5, 0x33, 0x65, 0x6b, 0xc3, 0xc4, 0xe6, 0xe3, 0x6e, 0xd4, 0xd5, 0xd6 } }
 					},
 					// Sandopolis
@@ -221,7 +220,7 @@ namespace n3ds
 						{ "SUNKEN", "GOLDEN", "SCORCHED", "BLAZING", "BURNING", "ENDLESS", "CURSED", "LOST", "DUNES", "TEMPLE", "RUINS", "MIRAGE", "TOMB", "SANDS", "PYRAMID", "OASIS" },
 						{ { 0x1a, 8, 0, 3, 0, 0x30, 0x31 }, { 0x62, 8, 0x54, 2, 0, 0, 0 } }, {},
 						{ { Room::RUBBLE, 0x44, 0x00, 16, 24 } },
-						{ { Room::SLIDE, Room::SLIDE, Room::RUBBLE, Room::RUBBLE, Room::HILLS, Room::TOWER, Room::NOOK, Room::STEPS_UP, Room::STEPS_DOWN, Room::SPEEDWAY, Room::SPIKES, Room::CANYON, Room::BADNIKS, Room::TREASURE }, 2, 5, 11, 70, 0, 95, 45, 70, 2, 3, 30,
+						{ { Room::SLIDE, Room::SLIDE, Room::RUBBLE, Room::RUBBLE, Room::HILLS, Room::TOWER, Room::NOOK, Room::STEPS_UP, Room::STEPS_DOWN, Room::SPEEDWAY, Room::SPIKES, Room::CANYON, Room::BADNIKS, Room::TREASURE }, 2, 5, 11, 70, 0, 95, 70, 2, 3, 30,
 						  { 0x97, 0x50, 0x5a, 0x3f, 0x4a, 0x9b, 0x9d, 0xa7, 0xaf } }
 					},
 					// IceCap, out in the snow
@@ -241,7 +240,7 @@ namespace n3ds
 						{ "FROZEN", "CRYSTAL", "SNOWY", "NORTHERN", "DIAMOND", "SILVER", "CHILLY", "AURORA", "PEAK", "GLACIER", "SLOPES", "CAVERN", "SUMMIT", "TUNDRA", "AVALANCHE", "ICEFALL" },
 						{ { 0x22, 8, 0, 1, 0, 0x22, 0x22 } }, {},
 						{ { Room::RUBBLE, 0xb6, 0x00, 15, 24 } },
-						{ { Room::SLIDE, Room::SLIDE, Room::LOOP, Room::LOOP, Room::RUBBLE, Room::RUBBLE, Room::HILLS, Room::PLATFORMS, Room::HIGH_ROAD, Room::BIG_JUMP, Room::CANYON, Room::SPEEDWAY, Room::BADNIKS, Room::TREASURE }, 2, 4, 9, 30, 15, 0, 35, 85, 2, 3, 20,
+						{ { Room::SLIDE, Room::SLIDE, Room::LOOP, Room::LOOP, Room::RUBBLE, Room::RUBBLE, Room::HILLS, Room::PLATFORMS, Room::HIGH_ROAD, Room::BIG_JUMP, Room::CANYON, Room::SPEEDWAY, Room::BADNIKS, Room::TREASURE }, 2, 4, 9, 30, 15, 0, 85, 2, 3, 20,
 						  { 0x1e, 0x25, 0x35, 0x14, 0x15, 0x7f, 0x91, 0x70, 0x71, 0x45 } }
 					},
 					// Carnival Night
@@ -261,7 +260,7 @@ namespace n3ds
 						{ "MIDNIGHT", "NEON", "DIZZY", "LUCKY", "BOUNCY", "SPINNING", "CANDY", "SHOWTIME", "PARADE", "FUNFAIR", "ARCADE", "CIRCUS", "CASCADE", "GALA", "FIESTA", "MIDWAY" },
 						{ { 0x32, 8, 0, 2, 0, 0x31, 0x38 } }, { { 0xf9, 0xfa, 0xfb, 64 } },
 						{ { Room::CROSSING, 0x43, 0x00, 17, 48 }, { Room::HAZARDS, 0x4a, 0x00, 88, 24 }, { Room::WHEEL, 0x4a, 0x80, 160, 80 } },
-						{ { Room::TOYS, Room::TOYS, Room::HAZARDS, Room::HAZARDS, Room::WHEEL, Room::HILLS, Room::HILLS, Room::CROSSING, Room::BIG_JUMP, Room::HIGH_ROAD, Room::TOWER, Room::STEPS_UP, Room::STEPS_DOWN, Room::SPIKES, Room::SPEEDWAY, Room::TREASURE }, 2, 3, 6, 40, 20, 0, 25, 20, 1, 2, 35,
+						{ { Room::TOYS, Room::TOYS, Room::HAZARDS, Room::HAZARDS, Room::WHEEL, Room::HILLS, Room::HILLS, Room::CROSSING, Room::BIG_JUMP, Room::HIGH_ROAD, Room::TOWER, Room::STEPS_UP, Room::STEPS_DOWN, Room::SPIKES, Room::SPEEDWAY, Room::TREASURE }, 2, 3, 6, 40, 20, 0, 20, 1, 2, 35,
 						  { 0x10, 0x27, 0x16, 0x3f, 0x48, 0x3c, 0xb5 } }
 					},
 					// Marble Garden
@@ -280,7 +279,7 @@ namespace n3ds
 						{ "MARBLE", "ANCIENT", "SKYWARD", "FORGOTTEN", "HANGING", "IVORY", "MOSAIC", "SACRED", "GARDENS", "TERRACE", "COLUMNS", "HEIGHTS", "PALACE", "COURTYARD", "SHRINE", "STEPS" },
 						{ { 0x3f, 4, 0, 3, 0, 0x43, 0x38 }, { 0x3f, 4, 0xd6, 1, 2, 0x43, 0x38 } }, {},
 						{ { Room::CROSSING, 0x51, 0x03, 32, 32 }, { Room::CROSSING, 0x51, 0x00, 32, 32 }, { Room::HAZARDS, 0x58, 0x00, 24, 100 }, { Room::WHEEL, 0x53, 0x80, 144, 90 } },
-						{ { Room::CROSSING, Room::CROSSING, Room::WHEEL, Room::WHEEL, Room::HAZARDS, Room::STEPS_UP, Room::STEPS_UP, Room::STEPS_DOWN, Room::PLATFORMS, Room::NOOK, Room::HILLS, Room::TOWER, Room::LEAP, Room::BADNIKS, Room::SPIKES, Room::TREASURE }, 2, 3, 5, 55, 0, 75, 30, 15, 2, 2, 45,
+						{ { Room::CROSSING, Room::CROSSING, Room::WHEEL, Room::WHEEL, Room::HAZARDS, Room::STEPS_UP, Room::STEPS_UP, Room::STEPS_DOWN, Room::PLATFORMS, Room::NOOK, Room::HILLS, Room::TOWER, Room::LEAP, Room::BADNIKS, Room::SPIKES, Room::TREASURE }, 2, 3, 5, 55, 0, 75, 15, 2, 2, 45,
 						  { 0xc3, 0xc0, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf, 0x61, 0x63, 0x64, 0x65, 0x67, 0x68, 0x79, 0x91, 0x93, 0xb6 } }
 					},
 					// Lava Reef, where the crystals are
@@ -299,7 +298,7 @@ namespace n3ds
 						{ "CRYSTAL", "BURIED", "SHINING", "COBALT", "GLOWING", "SAPPHIRE", "HOLLOW", "DEEP", "MINE", "GROTTO", "DEPTHS", "GEODE", "CHASM", "VAULT", "TUNNELS", "CORE" },
 						{ { 0x1b, 5, 0, 1, 0, 0x2c, 0x2a } }, {},
 						{ { Room::CROSSING, 0x2d, 0x04, 32, 32 }, { Room::CROSSING, 0x2d, 0x14, 32, 32 }, { Room::RUBBLE, 0x05, 0xf4, 32, 32 }, { Room::HAZARDS, 0x2b, 0x00, 16, 44 } },
-						{ { Room::CROSSING, Room::CROSSING, Room::RUBBLE, Room::HAZARDS, Room::HAZARDS, Room::SPIKES, Room::NOOK, Room::NOOK, Room::HILLS, Room::STEPS_UP, Room::STEPS_DOWN, Room::PLATFORMS, Room::CANYON, Room::BADNIKS, Room::TREASURE }, 1, 6, 12, 72, 85, 0, 30, 30, 1, 1, 30,
+						{ { Room::CROSSING, Room::CROSSING, Room::RUBBLE, Room::HAZARDS, Room::HAZARDS, Room::SPIKES, Room::NOOK, Room::NOOK, Room::HILLS, Room::STEPS_UP, Room::STEPS_DOWN, Room::PLATFORMS, Room::CANYON, Room::BADNIKS, Room::TREASURE }, 1, 6, 12, 72, 85, 0, 30, 1, 1, 30,
 						  { 0x09, 0x43, 0x54, 0xb1, 0xaf, 0xaa, 0xb2, 0xcc, 0x40 } }
 					},
 					// Death Egg
@@ -318,7 +317,7 @@ namespace n3ds
 						{ "ORBITAL", "IRON", "SILENT", "EGG", "COSMIC", "LUNAR", "TITANIUM", "STELLAR", "STATION", "DECK", "REACTOR", "HANGAR", "ENGINE", "ARSENAL", "BRIDGE", "ORBIT" },
 						{ { 0x03, 8, 0, 3, 0, 0x0e, 0x0f }, { 0x05, 8, 0, 2, 0, 0x14, 0x15 }, { 0x93, 8, 0x90, 1, 0, 0x0e, 0x0f } }, {},
 						{ { Room::CROSSING, 0x55, 0x06, 8, 64 }, { Room::CROSSING, 0x55, 0x86, 8, 64 }, { Room::STAIRCASE, 0x4f, 0x04, 16, 64 } },
-						{ { Room::STAIRCASE, Room::STAIRCASE, Room::CROSSING, Room::CROSSING, Room::STEPS_UP, Room::STEPS_DOWN, Room::SPIKES, Room::SPIKES, Room::HIGH_ROAD, Room::SPEEDWAY, Room::TOWER, Room::CANYON, Room::BADNIKS, Room::TREASURE }, 1, 4, 10, 92, 35, 45, 30, 0, 2, 2, 40,
+						{ { Room::STAIRCASE, Room::STAIRCASE, Room::CROSSING, Room::CROSSING, Room::STEPS_UP, Room::STEPS_DOWN, Room::SPIKES, Room::SPIKES, Room::HIGH_ROAD, Room::SPEEDWAY, Room::TOWER, Room::CANYON, Room::BADNIKS, Room::TREASURE }, 1, 4, 10, 92, 35, 45, 0, 2, 2, 40,
 						  { 0x39, 0x1e, 0x1f, 0x27, 0x38, 0x3a, 0x25, 0x3b, 0x3c } }
 					}
 				};
@@ -1456,6 +1455,8 @@ namespace n3ds
 							return false;
 						if (x % BLOCK == 0 && !isClear(left + x, left + x, surface - 112, underside + ROOM - 20))
 							return false;
+						if (x % BLOCK == 0 && isInArea(left + x, left + x, surface - 60, underside))
+							return false;
 					}
 					for (const Object& object : mAct.mObjects)
 					{
@@ -1554,7 +1555,7 @@ namespace n3ds
 						if (std::abs(getSupport(layer, x) - support) > 6 || mAct.mSurface[layer][(size_t)x] >= 0)
 							return false;
 					}
-					if (!isClear(left, left + PIECE * 2 - 1, surface - 112, support - 40))
+					if (!isClear(left, left + PIECE * 2 - 1, surface - 112, support - 40) || isInArea(left, left + PIECE * 2 - 1, surface - 112, support - 40))
 						return false;
 					int first = total % STEP;
 					first += (first <= 8) ? STEP : 0;
@@ -1583,7 +1584,7 @@ namespace n3ds
 						if (std::abs(getSupport(layer, k) - support) > 3)
 							return false;
 					}
-					if (!isClear(x - 28, x + 28, surface - 112, support - 20))
+					if (!isClear(x - 28, x + 28, surface - 112, support - 20) || isInArea(x - 28, x + 28, surface - 112, support - 20))
 						return false;
 					for (const Object& object : mAct.mObjects)
 					{
@@ -1654,7 +1655,7 @@ namespace n3ds
 					const Gadget& gadget = *mRandom.pick(gadgets);
 					const int x = edge + (mKit.mHasShelves ? 33 : std::max<int>(gadget.mSize + 8, 72));
 					const int y = mAct.mSurface[layer][(size_t)edge];
-					if (!isClear(x - gadget.mSize + (mKit.mHasShelves ? 16 : 0), x + gadget.mSize, y - 100, y + 100))
+					if (!isClear(x - gadget.mSize + (mKit.mHasShelves ? 16 : 0), x + gadget.mSize, y - 100, y + 100) || isInArea(x - gadget.mSize, x + gadget.mSize, y - 100, y + 100))
 						return;
 					for (const Object& object : mAct.mObjects)
 					{
@@ -1663,6 +1664,428 @@ namespace n3ds
 					}
 					addObject(x, y + gadget.mUp, gadget.mType, gadget.mSubtype);
 				}
+
+				// ----- Ways up to an island, from what's below its left end -----
+
+				struct Area
+				{
+					int mFromX = 0, mToX = 0, mFromY = 0, mToY = 0;
+				};
+				std::vector<Area> mAreas;		// Something moves through them
+
+				bool isInArea(int fromX, int toX, int fromY, int toY) const
+				{
+					for (const Area& area : mAreas)
+					{
+						if (area.mFromX <= toX && area.mToX >= fromX && area.mFromY <= toY && area.mToY >= fromY)
+							return true;
+					}
+					return false;
+				}
+				bool isOpen(int fromX, int toX, int fromY, int toY)
+				{
+					if (fromX < 0 || fromY >= toY || toX >= getX() || isInArea(fromX, toX, fromY, toY) || !isClear(fromX, toX, fromY, toY))
+						return false;
+					for (const Object& object : mAct.mObjects)
+					{
+						if (isMoving(object.mType) && object.mX > fromX - 80 && object.mX < toX + 80 && object.mY > fromY - 60 && object.mY < toY + 60)
+							return false;
+						// Nothing to stand on that a spring throws the character at from below
+						if (object.mType == SPRING && object.mX > fromX - 24 && object.mX < toX + 24 && object.mY > fromY && object.mY < toY + 400)
+							return false;
+					}
+					return true;
+				}
+				void keepOpen(int fromX, int toX, int fromY, int toY)
+				{
+					Area area;
+					area.mFromX = fromX;
+					area.mToX = toX;
+					area.mFromY = fromY;
+					area.mToY = toY;
+					mAreas.push_back(area);
+				}
+				// The ground there, if it's more or less level and nothing is in the way on it
+				int getFloor(int layer, int fromX, int toX, int tolerance = 6, bool isEmpty = true) const
+				{
+					if (fromX < 0 || toX >= getX())
+						return -1;
+					const int floor = getSupport(layer, (fromX + toX) / 2);
+					for (int x = fromX; x <= toX; x += 4)
+					{
+						if (floor < 0 || std::abs(getSupport(layer, x) - floor) > tolerance)
+							return -1;
+					}
+					for (const Object& object : mAct.mObjects)
+					{
+						if (object.mX > fromX - 20 && object.mX < toX + 20 && object.mY > floor - 130 && object.mY < floor + 8 && object.mType != PATH_SWAPPER && (object.mType != 0x23 || mTheme.mZone != 7 || !isEmpty))
+							return -1;
+					}
+					return floor;
+				}
+
+				// Large platforms one over the other, with a spring at the left and the right end in turns
+				bool addSpringTower(int layer, int column, int edge, int surface)
+				{
+					const int left = (column - 2) * PIECE;
+					int floor = -1, total = 0, count = 0;
+					for (int start = 0; start < 2; ++start)		// Which end it starts at depends on how many there are
+					{
+						const int x = (start == 0) ? (edge - 36) : (left + 40);
+						floor = getFloor(layer, x - 24, x + 24);
+						total = floor - surface;
+						count = std::max(2, (total + 171) / 172);
+						if (floor >= 0 && total >= 216 && total <= 690 && (count - 1) % 2 == start && isOpen(x - 28, x + 28, surface - 112, floor - 24))
+							break;
+						floor = -1;
+					}
+					if (floor < 0 || !isOpen(left, left + PIECE * 2 - 1, surface - 112, floor - total / count + 48))
+						return false;
+					int y = floor;
+					for (int k = 0; k < count; ++k)
+					{
+						const bool isRight = ((count - 1 - k) % 2 == 0);
+						const int x = isRight ? (edge - 36) : (left + 40);
+						addObject(x, y - 8, SPRING, YELLOW_UP);
+						for (int n = 0; n < 3; ++n)
+							ring(x, y - 64 - n * 24);
+						if (k == count - 1)
+							break;
+						y = (floor - total * (k + 1) / count) & ~15;
+						addPlatform(column - 2, 2, y);
+						if (mRandom.chance(35))
+							monitor(left + PIECE, y);
+					}
+					keepOpen(left, left + PIECE * 2 - 1, surface - 112, floor - 24);
+					return true;
+				}
+				// One long climb from far away
+				bool addDiagonal(int layer, int column, int surface)
+				{
+					int y = (surface + 56) & ~15;
+					int count = 0;
+					for (;; ++count, y += STEP)
+					{
+						const int one = column - 1 - count;
+						const int support = (one >= 1) ? getSupport(layer, one * PIECE + PIECE / 2) : -1;
+						if (support < 0 || count > 9 || support - y < 44 || !isOpen(one * PIECE, one * PIECE + PIECE - 1, y - 104, y + 40))
+							return false;
+						if (support - y <= STEP + 26)		// It's still possible to jump that high
+							break;
+					}
+					if (count < 2)
+						return false;
+					for (; count >= 0; --count, y -= STEP)
+					{
+						const int one = column - 1 - count;
+						addPlatform(one, 1, y);
+						keepOpen(one * PIECE, one * PIECE + PIECE - 1, y - 104, y + 40);
+						for (int k = 0; k < 3 && count % 2 == 0; ++k)
+							ring(one * PIECE + 40 + k * 24, y - 20);
+					}
+					return true;
+				}
+				bool addWhirlwind(int layer, int edge, int surface)
+				{
+					const int x = edge - 44;
+					const int floor = getFloor(layer, x - 28, x + 28, 16);
+					const int total = floor - surface;
+					if (floor < 0 || total < 130 || total > 700 || !isOpen(x - 32, x + 32, surface - 112, floor - 24))
+						return false;
+					Whirlwind whirlwind;
+					whirlwind.mX = x;
+					whirlwind.mTop = surface;
+					whirlwind.mBottom = floor;
+					mAct.mWhirlwinds.push_back(whirlwind);
+					for (int y = floor - 100; y > surface + 20; y -= 72)
+						ring(x, y);
+					keepOpen(x - 32, x + 32, surface - 112, floor - 24);
+					return true;
+				}
+				// Mushroom Hill: hold on to it and pull, it goes up by 16 pixels each time
+				bool addElevator(int layer, int edge, int surface)
+				{
+					const int x = edge - 108;
+					const int floor = getFloor(layer, x - 66, x + 66, 20, false);
+					const int total = floor - surface;
+					if (floor < 0 || total < 170 || total > 700 || !isOpen(x - 70, x + 70, surface - 130, floor - 36))
+						return false;
+					const int y = (floor - 144) & ~15;
+					addObject(x, y, 0x06, (uint8_t)((y + 79 + 24 - surface + 15) / 16));
+					for (int k = floor - 190; k > surface - 10; k -= 64)
+						ring(x + 50, k);
+					keepOpen(x - 70, x + 70, surface - 130, floor - 24);
+					return true;
+				}
+				// Sandopolis: platforms on an arm; they swing from the lowest to the highest place when someone's on them
+				bool addArms(int layer, int edge, int surface)
+				{
+					const int right = edge - 46;
+					for (int count = 1; count <= 2; ++count)
+					{
+						const int x = right - (count - 1) * 88;		// Of the first one
+						const int floor = getFloor(layer, x - 64, x + 16);
+						const int total = floor - surface;
+						if (floor < 0)
+							continue;
+						for (int links = 3; links <= 8; ++links)
+						{
+							const int radius = 16 * (links + 1);
+							const int highest = 32 + count * radius * 2 + (count - 1) * 40;		// Of the last one, from the ground
+							if (total > highest + 56 || total < highest - 90)
+								continue;
+							if (!isOpen(x - radius - 60, right + 36, floor - highest - 60, floor - 34))
+								continue;
+							int y = floor - 16 - radius;
+							for (int k = 0; k < count; ++k)
+							{
+								addObject(x + k * 88, y, 0x43, (uint8_t)(0x10 + links));
+								y -= radius * 2 + 40;
+							}
+							keepOpen(x - radius - 60, right + 36, floor - highest - 60, floor - 34);
+							return true;
+						}
+					}
+					return false;
+				}
+				// Carnival Night: from one balloon to the next
+				bool addBalloons(int layer, int edge, int surface)
+				{
+					const int x = edge - 54;
+					const int floor = getFloor(layer, x - 40, x + 40, 20);
+					const int total = floor - surface;
+					if (floor < 0 || total < 150 || total > 660 || !isOpen(x - 46, x + 46, surface - 112, floor - 24))
+						return false;
+					static const uint8_t COLORS[3] = { 0x01, 0x02, 0x04 };
+					int side = mRandom.chance(50) ? 1 : -1;
+					int color = mRandom.get(3);
+					for (int y = floor - 74;; y -= 80)
+					{
+						addObject(x + side * 22, y, 0x41, COLORS[color % 3]);
+						if (y <= surface + 56)
+							break;
+						side = -side;
+						++color;
+					}
+					keepOpen(x - 46, x + 46, surface - 112, floor - 24);
+					return true;
+				}
+				bool addFans(int layer, int column, int edge, int surface)
+				{
+					const int x = edge - 52;
+					const int floor = getFloor(layer, x - 42, x + 42);
+					const int total = floor - surface;
+					if (floor < 0 || total < 130 || total > 500 || !isOpen(x - 44, x + 44, surface - 112, floor - 24))
+						return false;
+					int y = floor;
+					int rest = total;
+					if (total > 264)
+					{
+						const int half = std::min(240, total / 2 + 20) & ~15;
+						const int platform = (floor - half) & ~15;
+						if (!isOpen((column - 1) * PIECE, column * PIECE - 1, platform - 16, platform + 32))
+							return false;
+						addObject(x, y, 0x46, (uint8_t)(0x90 + std::max(0, (floor - platform + 36 + 15) / 16 - 4)));
+						addPlatform(column - 1, 1, platform);
+						y = platform;
+						rest = platform - surface;
+					}
+					addObject(x, y, 0x46, (uint8_t)(0x90 + std::max(0, (rest + 36 + 15) / 16 - 4)));
+					for (int k = floor - 80; k > surface + 20; k -= 48)
+						ring(x, k);
+					keepOpen(x - 44, x + 44, surface - 112, floor - 24);
+					return true;
+				}
+				bool addCannon(int layer, int edge, int surface)
+				{
+					const int x = edge - 150;
+					const int floor = getFloor(layer, x - 48, x + 48, 3);
+					const int total = floor - surface;
+					if (floor < 0 || total < 190 || total > 470 || !isOpen(x - 52, edge - 8, surface - 170, floor - 90) || !isOpen(x - 52, x + 52, floor - 90, floor - 24))
+						return false;
+					addObject(x, floor - 24, 0x42, 0x00);
+					for (int k = 0; k < 6; ++k)
+						ring(x + 14 + k * 15, floor - 100 - k * (total - 60) / 5);
+					keepOpen(x - 52, edge - 8, surface - 170, floor - 24);
+					return true;
+				}
+				// Platforms that go up and down, always the next one at the bottom while this one is at the top
+				bool addMovers(int layer, int column, int edge, int surface)
+				{
+					const bool isSolid = (mTheme.mZone == 9);		// These can't be jumped through: never down to someone's head
+					const int right = edge - 54, left = right - 100;
+					const int first = isSolid ? 120 : 66;
+					for (int count = 1; count <= 4; ++count)
+					{
+						const int start = (count % 2 != 0) ? right : left;
+						const int floor = isSolid ? getFloor(layer, left - 48, edge - 10, 12) : getFloor(layer, start - 44, start + 44);
+						const int total = floor - surface;
+						if (floor < 0 || !isOpen(start - 48, start + 46, surface - 130, floor - 24) || !isOpen(left - 48, edge - 8, surface - 130, floor - (isSolid ? 24 : 100)))
+							continue;
+						const int each = (total - first - count * 128) / count;
+						if (total < first || each < -24 || each > 48)
+							continue;
+						for (int k = 0; k < count; ++k)
+						{
+							const bool isRight = ((count - 1 - k) % 2 == 0);
+							const int low = floor - first - k * (128 + each) + 33;
+							addObject(isRight ? right : left, isSolid ? (low - 64) : low, isSolid ? 0x2d : 0x51, isSolid ? 0x05 : 0x04, k % 2 != 0);
+							for (int n = 0; n < 2; ++n)
+								ring((isRight ? right : left) - 12 + n * 24, low - 33 - 150);
+						}
+						if (isSolid)
+							addPlatform((count % 2 != 0) ? (column - 2) : (column - 1), 1, floor - STEP);
+						keepOpen(left - 48, edge - 8, surface - 130, floor - 24);
+						return true;
+					}
+					return false;
+				}
+				// Marble Garden: a block that starts to rise when stepping on it
+				bool addRisers(int layer, int edge, int surface)
+				{
+					const int right = edge - 54;
+					for (int count = 1; count <= 2; ++count)
+					{
+						const int left = right - (count - 1) * 100;
+						const int floor = getFloor(layer, left - 44, left + 44);
+						const int total = floor - surface;
+						const int each = (total - 66 - count * 256) / count;
+						if (floor < 0 || total < 200 || each < ((count == 1) ? -70 : -30) || each > 50 || !isOpen(left - 44, left + 44, floor - total - 180, floor - 24) || !isOpen(left - 44, right + 44, floor - total - 180, floor - 200))
+							continue;
+						for (int k = 0; k < count; ++k)
+							addObject((k == count - 1) ? right : left, floor - 66 - k * (256 + each) + 33, 0x51, 0x07);
+						for (int k = 0; k < 5; ++k)
+							ring(right, floor - total + 20 + k * 24);
+						keepOpen(left - 44, right + 44, floor - total - 180, floor - 24);
+						return true;
+					}
+					return false;
+				}
+				// Death Egg: each of them goes a quarter of a circle, 128 pixels up; to the right and to the left in turns
+				bool addPads(int layer, int edge, int surface)
+				{
+					for (int count = 1; count <= 4; ++count)
+					{
+						int fromX[4], toX[4];		// Of the middle
+						for (int k = count - 1; k >= 0; --k)
+						{
+							const bool isToRight = ((count - 1 - k) % 2 == 0);
+							toX[k] = (k == count - 1) ? (edge - 36) : (fromX[k + 1] - 54);
+							fromX[k] = toX[k] + (isToRight ? -128 : 128);
+						}
+						const int floor = getFloor(layer, fromX[0] - 30, fromX[0] + 30);
+						const int total = floor - surface;
+						if (floor < 0)
+							continue;
+						const int gap = std::min(std::max((total - count * 128) / (count + 1), 22), 54);
+						const int last = total - count * (128 + gap);		// From the last one up to the island
+						if (last < -50 || last > 56)
+							continue;
+						bool isOkay = true;
+						for (int pass = 0; pass < 2 && isOkay; ++pass)
+						{
+							for (int k = 0; k < count && isOkay; ++k)
+							{
+								const int low = floor - gap - k * (128 + gap) + 8;		// Its middle
+								const int minX = std::min(fromX[k], toX[k]) - 30, maxX = std::max(fromX[k], toX[k]) + 28;
+								const int bottom = std::min(low + 14, floor - 24);
+								if (pass == 0)
+									isOkay = isOpen(minX, maxX, low - 128 - 64, bottom);
+								else
+								{
+									if (toX[k] > fromX[k])
+										addObject(toX[k] + 32, low, 0x4e, 0x07);
+									else
+										addObject(toX[k] + 160, low - 128, 0x4e, 0x37);
+									keepOpen(minX, maxX, low - 128 - 64, bottom);
+									ring(toX[k] - 12, low - 128 - 40);
+									ring(toX[k] + 12, low - 128 - 40);
+								}
+							}
+						}
+						if (isOkay)
+							return true;
+					}
+					return false;
+				}
+
+				bool addWay(Way way, int layer, int column, int edge, int surface)
+				{
+					switch (way)
+					{
+						case Way::SPRING:		return addSpringTo(layer, edge, surface);
+						case Way::STAIRS:		return addStairs(layer, column, surface);
+						case Way::SPRING_TOWER:	return addSpringTower(layer, column, edge, surface);
+						case Way::DIAGONAL:		return addDiagonal(layer, column, surface);
+						case Way::WHIRLWIND:	return addWhirlwind(layer, edge, surface);
+						case Way::ELEVATOR:		return addElevator(layer, edge, surface);
+						case Way::ARMS:			return addArms(layer, edge, surface);
+						case Way::BALLOONS:		return addBalloons(layer, edge, surface);
+						case Way::FANS:			return addFans(layer, column, edge, surface);
+						case Way::CANNON:		return addCannon(layer, edge, surface);
+						case Way::MOVERS:		return addMovers(layer, column, edge, surface);
+						case Way::RISERS:		return addRisers(layer, edge, surface);
+						case Way::PADS:			return addPads(layer, edge, surface);
+						default:				return false;
+					}
+				}
+				// Always something else than the last time, if there's room for it
+				bool addWayUp(int layer, int column, int edge, int surface, Way& outWay)
+				{
+					int weights[NUM_WAYS] = {};
+					weights[(int)Way::SPRING] = 20;
+					weights[(int)Way::SPRING_TOWER] = 26;
+					weights[(int)Way::DIAGONAL] = 24;
+					weights[(int)Way::WHIRLWIND] = (mTheme.mZone == 5) ? 60 : 16;
+					const auto addOwn = [&](Way way, int weight)  { weights[(int)way] = weight; };
+					switch (mTheme.mZone)
+					{
+						case 2:		addOwn(Way::MOVERS, 45);  addOwn(Way::RISERS, 45);  break;
+						case 3:		addOwn(Way::BALLOONS, 40);  addOwn(Way::FANS, 35);  addOwn(Way::CANNON, 40);  addOwn(Way::WHIRLWIND, 0);  break;
+						case 7:		addOwn(Way::ELEVATOR, 70);  break;
+						case 8:		addOwn(Way::ARMS, 70);  break;
+						case 9:		addOwn(Way::MOVERS, 70);  break;
+						case 11:	addOwn(Way::PADS, 80);  addOwn(Way::WHIRLWIND, 0);  break;
+						default:	break;
+					}
+					for (int k = 0; k < NUM_WAYS; ++k)
+					{
+						weights[k] = weights[k] * 12 / (1 + mAct.mWayKinds[k] * 2);
+						if (mAct.mWayKinds[k] >= ((k == (int)Way::WHIRLWIND && mTheme.mZone != 5) ? 2 : 3))
+							weights[k] = 0;
+						if (k == mLastWays[0])
+							weights[k] = std::min(weights[k], 1);
+						else if (k == mLastWays[1])
+							weights[k] /= 4;
+					}
+					while (true)
+					{
+						int total = 0;
+						for (const int weight : weights)
+							total += weight;
+						if (total == 0)
+							break;
+						int choice = mRandom.get(total);
+						int way = 0;
+						while (choice >= weights[way])
+							choice -= weights[way++];
+						weights[way] = 0;
+						if (!addWay((Way)way, layer, column, edge, surface))
+							continue;
+						outWay = (Way)way;
+						++mAct.mWayKinds[way];
+						mLastWays[1] = mLastWays[0];
+						mLastWays[0] = way;
+						return true;
+					}
+					// The usual stairs: only if there's nothing else
+					if (mAct.mWayKinds[(int)Way::STAIRS] >= 1 || !addWay(Way::STAIRS, layer, column, edge, surface))
+						return false;
+					outWay = Way::STAIRS;
+					++mAct.mWayKinds[(int)Way::STAIRS];
+					return true;
+				}
+				int mLastWays[2] = { -1, -1 };
 
 				void addLayers(int from, int to)
 				{
@@ -1706,15 +2129,13 @@ namespace n3ds
 								--last;
 							const int edge = column * PIECE + first;
 							const int surface = island.mSurface[(size_t)first];
-							bool hasStairs = mRandom.chance(mTheme.mStyle.mStairs) && addStairs(layer, column, surface);
-							bool isReachable = hasStairs || addSpringTo(layer, edge, surface);
-							if (!isReachable)
-								isReachable = hasStairs = addStairs(layer, column, surface);
+							Way way = Way::SPRING;
+							const bool isReachable = addWayUp(layer, column, edge, surface, way);
 							if (isReachable)
 								++mAct.mWaysUp[layer];
-							if (before >= 0 && !hasStairs && edge - before >= PIECE * 3 / 2)
+							if (before >= 0 && way == Way::SPRING && edge - before >= PIECE * 3 / 2)
 								addLink(layer, before);
-							if (mKit.mHasShelves && !isReachable && edge > 80 && mRandom.chance(35) && isClear(edge - 64, edge - 16, surface - 80, surface + 100))
+							if (mKit.mHasShelves && !isReachable && edge > 80 && mRandom.chance(35) && isClear(edge - 64, edge - 16, surface - 80, surface + 100) && !isInArea(edge - 64, edge - 16, surface - 80, surface + 100))
 							{
 								const Gadget& gadget = *getGadgets(Room::CROSSING).front();
 								addObject(edge - 33, surface + gadget.mUp, gadget.mType, gadget.mSubtype, true);
@@ -1722,6 +2143,8 @@ namespace n3ds
 							before = column * PIECE + last;
 							furnish(layer, edge, column * PIECE + last, island.mColumns.size() >= 6);
 							column += (int)island.mColumns.size() + mRandom.between(mTheme.mStyle.mNear, mTheme.mStyle.mFar);
+							if (mRandom.chance(75))
+								++column;		// Room for a larger way up
 						}
 					}
 				}
@@ -1986,6 +2409,18 @@ namespace n3ds
 						{
 							const int floors = mRandom.between(3, 4);
 							flat(4);
+							if (mRandom.chance(85))
+							{
+								// A balcony, with a spring
+								const int y = (mY - 168) & ~15;
+								addObject(startX + PIECE + 40, mY - 8, SPRING, YELLOW_UP);
+								addPlatform(start + 1, 2, y);
+								monitor(startX + PIECE * 2 + 40, y);
+								monitor(startX + PIECE * 2 + 88, y);
+								for (int k = 0; k < 3; ++k)
+									ring(startX + PIECE + 40, y - 20 + k * 24);
+								break;
+							}
 							for (int k = 0; k < floors; ++k)
 							{
 								const int y = (mY - 72 - k * 64) & ~15;
