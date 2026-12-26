@@ -462,7 +462,8 @@ color themes.
     with the attacks they have there: they flash for a moment before. Roll into thrown things to send them back.
     From the second heist on, some stay at the edge and shoot at the capsule or at you: roll into their shots to send them back, and catch the ring that falls out. From the
     third heist on, each has a **twist**, never the same twice in a row; a golden robber's jackpot is 25 rings on top of the best try's bonus. Every
-    fifth heist has a **boss** instead: a giant Rhinobot (not from the front!), Knuckles (or Sonic, if you play as Knuckles) or Mecha Sonic. From
+    fifth heist has a **boss** instead: a giant Rhinobot (not from the front!), Knuckles (or Sonic, if you play as Knuckles), Mecha Sonic,
+    Hey Ho with his axe, Heat Arms (break both arms, then hit the hand while it's closed) or the Death Ball machine (roll into its balls to send them back). From
     the sixth on, some robbers wear **helmets** and take another hit; from the tenth on, some carry a **shield**: get them from behind, from
     above, or with a full spin dash.
   - **Heist of the day:** the same waves, twist and boss for everybody with the same date, in any of the eight vaults (you don't need to own it),

@@ -4,6 +4,9 @@
 
 ## next | Dec 26, 2026
 - Doom Challenge: you don't just land in the Escape Zone anymore. Once you've beaten the act, the Death Egg's beam comes down and pulls you up through the clouds (jump or START skips the flight). Robotnik sees you in, sets off the self-destruct and flies off into the distance.
+- Vault Defense: three more bosses! HEY HO swings his axe at you, so get him from above or right after a swing. HEAT ARMS shoots from both ends of the room, and once both arms are broken, the big hand reaches for you and the rings: hit it once it's closed. And the DEATH BALL machine goes bowling. Roll into its balls to send them back up. Strike!
+- When a boss breaks in, Robotnik runs for it.
+- Sonic Gear: it's really Robotnik who talks to you now, with a face for each mood. He's on his phone and his pranks, too.
 
 ## b137 | Dec 26, 2026
 - Doom Challenge: the escape has a place of its own now, the ESCAPE ZONE! Five different ways out of the Death Egg: past its reactors, through the turbine halls, up and down the lift shafts, through the tunnels, or across the hangar.

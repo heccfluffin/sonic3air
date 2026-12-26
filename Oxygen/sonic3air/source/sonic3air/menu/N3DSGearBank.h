@@ -65,6 +65,7 @@ namespace n3ds
 			void drawRoom(Canvas& canvas, const Recti& rect) const;		// Behind everything else, for any part of ROOM_RECT
 			void drawTank(Canvas& canvas, const Recti& rect);
 			void drawRobotnik(Canvas& canvas, const Recti& rect);
+			void setAway(bool away)				{ mIsAway = away; }		// Robotnik isn't at his place
 			void drawCase(Canvas& canvas, const Recti& rect, const ringbank::Prize& prize, uint32 neon);		// With the prize in it
 
 			static std::string getName(const ringbank::Prize& prize);
@@ -104,6 +105,7 @@ namespace n3ds
 			std::vector<uint32> mRoom;
 			Bitmap mTurned;					// The middle of the hatch
 			float mTurn = 0.0f;
+			bool mIsAway = false;
 
 			std::string mLine;
 			size_t mSpoken = 0;

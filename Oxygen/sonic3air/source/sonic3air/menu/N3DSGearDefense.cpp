@@ -325,6 +325,8 @@ namespace n3ds
 					return Body { 0.8f, 27, 20, 5000 };
 				if (isHero())
 					return Body { 1.5f, 11, 18, 5000 };
+				if (isMachine())
+					return getMachineBody();
 				return Body { 0.9f, 15, 20, 5000 };
 			}
 			Body body = (thief.mRole == Role::SHOOTER) ? Body { 0.9f, 14, 13, 150 } : BODIES[(int)thief.mRole];
@@ -352,13 +354,15 @@ namespace n3ds
 
 		bool VaultDefense::isFlying(const Thief& thief) const
 		{
-			return ((thief.mRole == Role::FLIER && getCostumeOf(thief).mWay != Way::FLOOR) || thief.mRole == Role::BOSS || getCostumeOf(thief).mFloats || getCostumeOf(thief).mWay == Way::WALL || (thief.mRole == Role::SPECIAL && mPlan.mBoss == heists::Boss::MECHA_SONIC));
+			return ((thief.mRole == Role::FLIER && getCostumeOf(thief).mWay != Way::FLOOR) || thief.mRole == Role::BOSS || getCostumeOf(thief).mFloats || getCostumeOf(thief).mWay == Way::WALL || (thief.mRole == Role::SPECIAL && (mPlan.mBoss == heists::Boss::MECHA_SONIC || isMachine())));
 		}
 
 		float VaultDefense::getHalf(const Thief& thief) const
 		{
 			if (thief.mRole == Role::SPECIAL && isHero())
 				return 19.0f;
+			if (thief.mRole == Role::SPECIAL && isMachine())
+				return 24.0f;
 			return (float)getPicture(thief).mFrames[0].getHeight() * 0.25f * (float)thief.mSize;
 		}
 
@@ -723,6 +727,7 @@ namespace n3ds
 			mSawAttack = false;
 			mJackpots = 0;
 			mBossHits = 1;
+			mPanicTicks = 0;
 			mGimmickTicks = 0;
 			mWind = 0.0f;
 			mBelt = 0.0f;
@@ -771,6 +776,7 @@ namespace n3ds
 			mGameHeld = false;
 			mActor.release();
 			mRival.release();
+			mRunner = std::vector<SpriteFrame>();
 			for (auto& pictures : mPictures)
 				for (BadnikPicture& picture : pictures)
 					picture.set(-1);
@@ -842,6 +848,8 @@ namespace n3ds
 				});
 				return true;
 			}
+			if (prepareMachine())
+				return true;
 			if (!mPreparedThings)
 			{
 				mPreparedThings = true;
@@ -868,7 +876,7 @@ namespace n3ds
 			if (mPhase == Phase::LOADING)
 			{
 				if (mPhaseTicks >= LOADING_TICKS)
-					return (mPlan.mTwist != heists::Twist::NONE) ? TWISTS[(int)mPlan.mTwist].mHint : (mPlan.mBoss == heists::Boss::RHINOBOT) ? "Not from the front! From behind, or on its back." : isHero() ? "He's quick on his feet. Catch him with his hands full!" : "He glows before he dashes. Jump, then hit him!";
+					return (mPlan.mTwist != heists::Twist::NONE) ? TWISTS[(int)mPlan.mTwist].mHint : (mPlan.mBoss == heists::Boss::RHINOBOT) ? "Not from the front! From behind, or on its back." : isHero() ? "He's quick on his feet. Catch him with his hands full!" : (mPlan.mBoss == heists::Boss::HEY_HO) ? "Watch the axe! Get him from above, or right after a swing." : (mPlan.mBoss == heists::Boss::HEAT_ARMS) ? "Break both arms first! Then jump on the hand once it's closed." : (mPlan.mBoss == heists::Boss::DEATH_BALL) ? "Roll into the balls to send them back up. Strike!" : "He glows before he dashes. Jump, then hit him!";
 				if (mSetup.mKind == Kind::DAILY)
 					return (mPhaseTicks >= LOADING_TICKS / 2) ? "No gadgets, just you. The best score of the day counts!" : "The same robbers for everyone, everywhere, all day!";
 				if (mSetup.mKind == Kind::RAID)
@@ -995,6 +1003,8 @@ namespace n3ds
 			}
 			stepGadgets();
 			stepThings();
+			if (mPanicTicks > 0 && ++mPanicTicks > 200)
+				mPanicTicks = 0;
 			mThieves.erase(std::remove_if(mThieves.begin(), mThieves.end(), [](const Thief& thief) { return thief.mState == State::GONE; }), mThieves.end());
 			mBank->setVault(mRings, ringbank::HEIST_RINGS);
 		}
@@ -1481,7 +1491,10 @@ namespace n3ds
 			mThieves.push_back(thief);
 			if (thief.mRole == Role::SPECIAL)
 			{
-				mBank->say((mPlan.mBoss == heists::Boss::RHINOBOT) ? "Did I feed that one too much? It's HUGE!" : !isHero() ? "Mecha Sonic! Stop! I'm your FATHER! Sort of." :
+				mPanicTicks = 1;
+				mPanicFromLeft = (thief.mSide < 0);
+				mBank->say((mPlan.mBoss == heists::Boss::RHINOBOT) ? "Did I feed that one too much? It's HUGE!" : (mPlan.mBoss == heists::Boss::HEY_HO) ? "Hey Ho?! Who let the lumberjack in? RUN!" :
+						   (mPlan.mBoss == heists::Boss::HEAT_ARMS) ? "Heat Arms! In MY floor?! I just had it cleaned!" : (mPlan.mBoss == heists::Boss::DEATH_BALL) ? "My bowling machine! Not the vault! NOT THE VAULT!" : !isHero() ? "Mecha Sonic! Stop! I'm your FATHER! Sort of." :
 						   (mRival.getCharacter() == Character::SONIC) ? "The hedgehog! I KNEW he was a thief!" : "Knuckles?! I thought we were friends! Again!");
 				mBank->upset(30);
 				playSound(SFX_CHARGE);
@@ -1594,6 +1607,8 @@ namespace n3ds
 						thief.mKnock = 0.0f;
 				}
 			}
+			if (thief.mRole == Role::SPECIAL && isMachine() && stepMachine(thief))
+				return;
 			const Body body = getBody(thief);
 			const bool flies = isFlying(thief);
 			const bool special = (thief.mRole == Role::SPECIAL);
@@ -1958,6 +1973,8 @@ namespace n3ds
 				++shot.mTicks;
 				shot.mSpeed.y += (shot.mAtVault || shot.mKnockedAway) ? SHOT_GRAVITY : shot.mGravity;
 				shot.mPosition += shot.mSpeed;
+				if (shot.mRolls)
+					stepRoll(shot);
 				const Vec2f& position = shot.mPosition;
 				if (shot.mKnockedAway)
 				{
@@ -1967,19 +1984,19 @@ namespace n3ds
 						const Body body = getBody(thief);
 						if (thief.mState < State::BEATEN && thief.mFlash == 0 && std::fabs(thief.mX - position.x) < (float)body.mHalfWidth + 6.0f && std::fabs(thief.mY - position.y) < (float)body.mHalfHeight + 6.0f)
 						{
-							addNote(thief.mX, thief.mY - 30.0f, "RETURNED!", rgb(0xffe060));
+							addNote(thief.mX, std::max(thief.mY - 30.0f, 38.0f), shot.mRolls ? "STRIKE!" : "RETURNED!", rgb(0xffe060));
 							hit(thief, true);
 							shot.mTicks = 10000;
 							break;
 						}
 					}
 				}
-				else if (std::fabs(position.x - mPlayer.mX) < reach && std::fabs(position.y - mPlayer.mY) < reach + ((getRadius() > 15.0f && !mPlayer.mDucking) ? 6.0f : 0.0f) && mPlayer.mMode != Mode::HURT)
+				else if (std::fabs(position.x - mPlayer.mX) < reach + (shot.mRolls ? 6.0f : 0.0f) && std::fabs(position.y - mPlayer.mY) < reach + (shot.mRolls ? 5.0f : 0.0f) + ((getRadius() > 15.0f && !mPlayer.mDucking) ? 6.0f : 0.0f) && mPlayer.mMode != Mode::HURT)
 				{
 					if (attacks)
 					{
 						const float away = (shot.mSpeed.x > 0.0f) ? -1.0f : 1.0f;
-						shot.mSpeed = Vec2f(away * 4.6f, -2.0f);
+						shot.mSpeed = shot.mRolls ? getReturn(shot) : Vec2f(away * 4.6f, -2.0f);
 						shot.mKnockedAway = true;
 						mScore += 50;
 						addNote(position.x, position.y - 12.0f, "50", WHITE);
@@ -1989,7 +2006,7 @@ namespace n3ds
 					{
 						if (!shieldHolds(position.x))
 							hurt(position.x);
-						shot.mTicks = 10000;
+						shot.mTicks = shot.mRolls ? shot.mTicks : 10000;		// That one doesn't stop for anyone
 					}
 				}
 				else if (shot.mAtVault && std::fabs(position.x - CAPSULE_X) < 16.0f && position.y > 60.0f)
@@ -2003,12 +2020,12 @@ namespace n3ds
 					mBank->shake(8);
 					mBank->upset(6);
 					playSound(SFX_BOSS_HIT);
-					if (mRings > 0)
+					for (int count = shot.mRolls ? 4 : 1; count > 0 && mRings > 0; --count)
 					{
 						--mRings;
 						LooseRing ring;
 						ring.mPosition = position;
-						ring.mSpeed = Vec2f((shot.mSpeed.x > 0.0f) ? -1.6f : 1.6f, -2.6f);
+						ring.mSpeed = Vec2f((shot.mSpeed.x > 0.0f) ? -1.6f : 1.6f, -2.6f) * (0.7f + 0.3f * (float)count);
 						ring.mLost = true;
 						mLooseRings.push_back(ring);
 						if (random(4) == 0)
@@ -2023,6 +2040,8 @@ namespace n3ds
 
 		void VaultDefense::hit(Thief& thief, bool byGadget)
 		{
+			if (thief.mRole == Role::SPECIAL && isMachine() && !takesHit(thief))
+				return;
 			if (--thief.mHits <= 0)
 			{
 				pop(thief, byGadget);
@@ -2030,6 +2049,8 @@ namespace n3ds
 			}
 			thief.mFlash = 34;
 			playSound(SFX_BOSS_HIT);
+			if (thief.mRole == Role::SPECIAL && isMachine())
+				hitMachine(thief);
 			if (thief.mRole == Role::SPECIAL && isHero())
 			{
 				// As in Hidden Palace: thrown back, flat on the floor, and up again
@@ -2103,7 +2124,7 @@ namespace n3ds
 			}
 			else if (thief.mRole == Role::SPECIAL)
 			{
-				mBank->say(hero ? "And STAY out! Next time, bring your own rings!" : (mPlan.mBoss == heists::Boss::RHINOBOT) ? "It took me a WEEK to build that! Well done. Sniff." : "My masterpiece! I mean, good riddance!");
+				mBank->say(hero ? "And STAY out! Next time, bring your own rings!" : (mPlan.mBoss == heists::Boss::RHINOBOT) ? "It took me a WEEK to build that! Well done. Sniff." : isMachine() ? "And back to its zone with it! In pieces!" : "My masterpiece! I mean, good riddance!");
 				mBank->upset(20);
 			}
 			else if (byGadget)
@@ -2378,7 +2399,9 @@ namespace n3ds
 				return;
 			mBank->setMotion(mTick / 3, (int)std::floor(mBeltMotion), roundToInt(getLiftY()) - 26);
 			mBank->drawRoom(canvas, room);
+			mBank->setAway(mPanicTicks > 0);		// There's only one of him
 			mBank->drawRobotnik(canvas, Recti(205, room.y + 4, 115, room.height - 6));
+			mBank->setAway(false);
 			mBank->drawTank(canvas, Recti(115, room.y + 4, 90, room.height - 6));
 
 			canvas.setClip(Recti(0, room.y + 1, Canvas::WIDTH, room.height - 1));
@@ -2433,6 +2456,7 @@ namespace n3ds
 				const SpriteFrame& frame = mCritters[critter.mIsFlicky ? 1 : 0][critter.mLanded ? ((mTick / 4) % 2) : 2];
 				drawSprite(canvas, frame, roundToInt(critter.mX), roundToInt(critter.mY), critter.mSpeedX > 0.0f);
 			}
+			drawPanic(canvas);
 			for (const Thief& thief : mThieves)
 				drawThief(canvas, thief);
 			drawShots(canvas);
@@ -2579,6 +2603,12 @@ namespace n3ds
 				return;
 			}
 
+			if (thief.mRole == Role::SPECIAL && isMachine())
+			{
+				drawMachine(canvas, thief, flash);
+				return;
+			}
+
 			const BadnikPicture& picture = getPicture(thief);
 			const bool flies = isFlying(thief);
 			const bool mecha = (thief.mRole == Role::SPECIAL && flies);
@@ -2704,6 +2734,9 @@ namespace n3ds
 			{
 				case heists::Boss::RHINOBOT:		return "GIANT RHINOBOT!";
 				case heists::Boss::MECHA_SONIC:		return "MECHA SONIC!";
+				case heists::Boss::HEY_HO:			return "HEY HO!";
+				case heists::Boss::HEAT_ARMS:		return "HEAT ARMS!";
+				case heists::Boss::DEATH_BALL:		return "DEATH BALL!";
 				case heists::Boss::KNUCKLES:		return (mActor.getCharacter() == Character::KNUCKLES) ? "SONIC?!" : "KNUCKLES?!";
 				default:							return "EGG ROBO!";
 			}

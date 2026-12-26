@@ -13,6 +13,7 @@
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearBank.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
+#include "sonic3air/menu/N3DSGearFaces.h"
 #include "sonic3air/menu/N3DSGearDefense.h"
 #include "sonic3air/menu/N3DSGearPet.h"
 #include "sonic3air/menu/N3DSGearRadar.h"
@@ -2029,9 +2030,24 @@ namespace n3ds
 						mDraw.drawText(global::mOxyfontSmall, Recti(282, 3, 12, 10), "x", 5, rgb(0xff6050));
 				}
 
-				void drawStatus(const Recti& rect, const std::string& otherwise, int alignment = 5)
+				void drawStatus(const Recti& whole, const std::string& otherwise, int alignment = 5)
 				{
-					const std::string& text = (mStatusTime > 0.0f) ? mStatus : otherwise;
+					// When Robotnik speaks, his face says who it is
+					std::string text = (mStatusTime > 0.0f) ? mStatus : otherwise;
+					static const std::string SPEAKER = "Robotnik: ";
+					const size_t start = text.find(SPEAKER);
+					const bool speaks = (start == 0 || start == 3);
+					const SpriteFrame* face = nullptr;
+					if (speaks)
+						face = getRobotnik(getMoodOf(text));
+					const int FACE_WIDTH = 36;
+					Recti rect = whole;
+					if (nullptr != face)
+					{
+						text = text.substr(start + SPEAKER.length());
+						rect.x += FACE_WIDTH;
+						rect.width -= FACE_WIDTH;
+					}
 					const uint32 color = (mStatusTime > 0.0f) ? mStatusColor : mix(getNeon(mView), rgb(0xffffff), 150);
 					// What's too long moves along, so nothing gets cut off
 					const int hidden = global::mOxyfontTiny.getWidth(text) - (rect.width - 8);
@@ -2047,11 +2063,20 @@ namespace n3ds
 						const float way = (float)(hidden + 4) / 38.0f;
 						shift = roundToInt(clamp(std::fmod(mTime - mMovingSince, way + 3.6f) - 1.8f, 0.0f, way) * 38.0f);
 					}
-					if (!begin(STATUS, rect, rmx::getMurmur2_64(text) + color + (uint64)(shift / 2) * 7919))
+					if (!begin(STATUS, whole, rmx::getMurmur2_64(text) + color + (uint64)(shift / 2) * 7919 + ((nullptr != face) ? 77 : 0)))
 						return;
-					mDraw.fill(rect, rgb(0x04060c));
-					mDraw.fill(Recti(rect.x, rect.y, rect.width, 1), mix(rgb(0x000000), getNeon(mView), 110));
-					mDraw.fill(Recti(rect.x, rect.y + rect.height - 1, rect.width, 1), mix(rgb(0x000000), getNeon(mView), 110));
+					mDraw.fill(whole, rgb(0x04060c));
+					if (nullptr != face)
+					{
+						const Recti window(whole.x, whole.y + 1, FACE_WIDTH - 2, whole.height - 2);
+						mDraw.setClip(window);
+						mDraw.fill(window, rgb(0x28182c));
+						drawSprite(mDraw, *face, window.x + window.width / 2, window.y + face->mOrigin.y, true);		// From the top of his head on
+						mDraw.resetClip();
+						mDraw.fill(Recti(whole.x + FACE_WIDTH - 2, whole.y, 1, whole.height), mix(rgb(0x000000), getNeon(mView), 110));
+					}
+					mDraw.fill(Recti(whole.x, whole.y, whole.width, 1), mix(rgb(0x000000), getNeon(mView), 110));
+					mDraw.fill(Recti(whole.x, whole.y + whole.height - 1, whole.width, 1), mix(rgb(0x000000), getNeon(mView), 110));
 					if (mStatusTime > 0.0f)
 						alignment = 5;
 					if (twoRows)
@@ -2595,9 +2620,14 @@ namespace n3ds
 							mDraw.drawText(global::mOxyfontSmall, rect, KEYS[k], 5, rgb(0xffffff));
 						}
 						const Recti side(LIST_RECT.x + 104, LIST_RECT.y + 33, 74, 78);
-						mDraw.drawIcon(Icon::PRANK_VISIT, side.x + side.width / 2 - 16 + (shake ? 2 : 0), side.y + 8, 256, 2);
-						mDraw.drawText(global::mOxyfontTiny, Recti(side.x, side.y + 46, side.width, 10), "DR. ROBOTNIK", 5, rgb(0xffffff));
-						mDraw.drawText(global::mOxyfontTiny, Recti(side.x, side.y + 58, side.width, 10), "Lair, 2nd floor", 5, rgb(0xb0b8d0));
+						// That's him, from head to toe. He gets angry when it rings
+						const SpriteFrame* photo = getRobotnik(!ringing ? Mood::STANDING : shake ? Mood::FUMING : Mood::MAD);
+						if (nullptr != photo)
+							drawSprite(mDraw, *photo, side.x + side.width / 2 + (shake ? 1 : 0), side.y + 53 - (photo->mBitmap.getHeight() - photo->mOrigin.y));
+						else
+							mDraw.drawIcon(Icon::PRANK_VISIT, side.x + side.width / 2 - 16 + (shake ? 2 : 0), side.y + 8, 256, 2);
+						mDraw.drawText(global::mOxyfontTiny, Recti(side.x, side.y + 56, side.width, 10), "DR. ROBOTNIK", 5, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontTiny, Recti(side.x, side.y + 67, side.width, 10), "Lair, 2nd floor", 5, rgb(0xb0b8d0));
 						return;
 					}
 
@@ -4681,7 +4711,11 @@ namespace n3ds
 			const float alpha = shown;
 
 			// A card at the top right, slanted like the menus'
-			const int textX = (popup.mFace >= 0) ? 34 : 12;
+			const bool isRobotnik = (popup.mFace < 0 && popup.mName == "Robotnik");
+			static DrawerTexture robotnikFaces[4];
+			const int mood = isRobotnik ? (int)getMoodOf(popup.mText) : 0;
+			const SpriteFrame* robotnik = isRobotnik ? getRobotnik((Mood)mood) : nullptr;
+			const int textX = (popup.mFace >= 0) ? 34 : (nullptr != robotnik) ? 43 : 12;
 			const int cardWidth = std::max(global::mOxyfontSmall.getWidth(popup.mName), global::mOxyfontSmall.getWidth(popup.mText)) + textX + 16;
 			const int cardHeight = 30;
 			const int x = width - cardWidth + roundToInt((1.0f - shown) * 40.0f);
@@ -4690,6 +4724,17 @@ namespace n3ds
 			{
 				const int slant = (cardHeight - 1 - k) / 3;
 				drawer.drawRect(Recti(x - 10 + slant, y + k, cardWidth + 60, 1), (k < 2) ? Color(1.0f, 0.82f, 0.13f, alpha) : Color(0.08f, 0.12f, 0.32f, alpha * 0.92f));
+			}
+			if (nullptr != robotnik)
+			{
+				DrawerTexture& texture = robotnikFaces[mood];
+				if (texture.getWidth() == 0)
+				{
+					texture.accessBitmap() = robotnik->mBitmap;
+					texture.bitmapUpdated();
+				}
+				const float hop = std::fabs(std::sin(std::min(gPopupTime * 7.0f, 6.2831853f))) * 4.0f;
+				drawer.drawRect(Recti(x + 5, y + 9 - roundToInt(hop), robotnik->mBitmap.getWidth(), robotnik->mBitmap.getHeight()), texture, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 			if (popup.mFace >= 0)
 			{

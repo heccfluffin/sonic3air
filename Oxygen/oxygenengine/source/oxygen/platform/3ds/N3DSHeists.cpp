@@ -101,7 +101,7 @@ namespace n3ds
 			const int more = plan.mHeist - 1;
 			const bool isSpecial = (plan.mHeist % BOSS_EVERY == 0);
 			if (isSpecial)
-				plan.mBoss = (Boss)(1 + (plan.mHeist / BOSS_EVERY - 1) % 3);		// That's enough of a surprise
+				plan.mBoss = (Boss)(1 + (plan.mHeist / BOSS_EVERY - 1) % NUM_SPECIAL_BOSSES);		// That's enough of a surprise
 			else if (plan.mHeist >= 3)
 			{
 				plan.mTwist = (Twist)(1 + random.next(NUM_TWISTS - 1));
@@ -140,7 +140,7 @@ namespace n3ds
 			Random random(seed);
 			const int heist = 6 + random.next(4);
 			Plan plan = makePlan(heist, seed, Twist::NONE);
-			plan.mBoss = (Boss)(1 + random.next(3));
+			plan.mBoss = (Boss)(1 + random.next(NUM_SPECIAL_BOSSES));
 			std::vector<Robber>& last = plan.mWaves.back();
 			last.erase(std::remove_if(last.begin(), last.end(), [](const Robber& robber) { return robber.mKind == 'B'; }), last.end());
 			Robber boss;

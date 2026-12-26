@@ -136,6 +136,7 @@ namespace n3ds
 				float mGravity = 0.0f;
 				bool mAtVault = false;		// Or at the player
 				bool mKnockedAway = false;
+				bool mRolls = false;		// One of the big balls
 			};
 			struct Critter
 			{
@@ -213,6 +214,23 @@ namespace n3ds
 			void stepPlayer(uint32 held, uint32 pressed);
 			void stepThief(Thief& thief);
 			void stepMechaSonic(Thief& thief, float speed);
+
+			// The bosses out of the levels, see N3DSGearBosses.cpp
+			bool isMachine() const;			// One of those is the special boss
+			bool prepareMachine();
+			Body getMachineBody() const;
+			bool stepMachine(Thief& thief);
+			void stepHeatArms(Thief& thief);
+			void hitMachine(Thief& thief);
+			void stepRoll(Shot& ball);
+			Vec2f getReturn(const Shot& ball) const;
+			Vec2f getJoint(int arm, int joint) const;
+			void stepArms(Thief& thief);
+			void hitArm(Thief& thief, int index);
+			bool takesHit(Thief& thief);
+			int getMachineHazards(const Thief& thief, Hazard (&outHazards)[8]) const;
+			void drawMachine(Canvas& canvas, const Thief& thief, int flash) const;
+			void drawPanic(Canvas& canvas) const;
 
 			// The attacks, see N3DSGearAttacks.cpp
 			const Costume& getCostumeOf(const Thief& thief) const;
@@ -315,6 +333,17 @@ namespace n3ds
 			std::vector<SpriteFrame> mExtras[(int)Role::_NUM][heists::NUM_VARIANTS];		// For their attacks
 			Vec2i mHats[(int)Role::_NUM][heists::NUM_VARIANTS][2];		// Where one would sit, on each frame
 			Vec2i mBacks[(int)Role::_NUM][heists::NUM_VARIANTS][2];		// The same for the sack
+			struct HeatArm
+			{
+				int mHits = 0;
+				int mFlash = 0;
+				int mPause = 0;			// Until it shoots
+				float mRise = 0.0f;		// 1 is all the way
+			};
+			HeatArm mArms[2];
+			std::vector<SpriteFrame> mRunner;		// Robotnik, on the run
+			int mPanicTicks = 0;
+			bool mPanicFromLeft = false;
 			bool mIsChristmas = false;
 			SpriteFrame mCritters[2][3];
 			int mPreparedCritters = 0;

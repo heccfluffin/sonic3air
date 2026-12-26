@@ -58,7 +58,8 @@ namespace n3ds
 		static const int NUM_TWISTS = (int)Twist::_NUM;
 
 		// Who leads the last wave
-		enum class Boss : uint8_t { EGG_ROBO = 0, RHINOBOT, KNUCKLES, MECHA_SONIC };
+		enum class Boss : uint8_t { EGG_ROBO = 0, RHINOBOT, KNUCKLES, MECHA_SONIC, HEY_HO, HEAT_ARMS, DEATH_BALL };
+		static const int NUM_SPECIAL_BOSSES = 6;		// Without the Egg Robo
 		static const int BOSS_EVERY = 5;		// Someone else than the Egg Robo
 
 		struct Robber

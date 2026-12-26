@@ -851,7 +851,7 @@ namespace n3ds
 			// Calm, or mad: always lined up by the frames' origins, so his feet stay where they are
 			const bool speaking = (mSpoken < mLine.length());		// He only moves his mouth while there's something to say
 			const int face = upset ? (2 + (mShaking > 0 || mUpset > 0 ? mTick : mTick / 2) % 2) : speaking ? ((mTick / 3) % 2) : 0;
-			if (mHasRobotnik && face < mPreparedFaces && !mRobotnik[face].empty())
+			if (mHasRobotnik && !mIsAway && face < mPreparedFaces && !mRobotnik[face].empty())
 			{
 				const int shaking = (mShaking > 0 || mUpset > 0) ? (((mTick & 1) != 0) ? 1 : -1) : 0;
 				canvas.drawBitmap(mRobotnik[face], hatchX + 32 - mRobotnik[0].getWidth() / 2 + mOrigins[0].x - mOrigins[face].x + shaking, ROOM_Y + PODIUM_Y - mRobotnik[0].getHeight() + mOrigins[0].y - mOrigins[face].y);

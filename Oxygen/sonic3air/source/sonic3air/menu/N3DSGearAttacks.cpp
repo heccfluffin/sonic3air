@@ -552,6 +552,8 @@ namespace n3ds
 
 		int VaultDefense::getHazards(const Thief& thief, Hazard (&outHazards)[8]) const
 		{
+			if (thief.mRole == Role::SPECIAL && isMachine())
+				return getMachineHazards(thief, outHazards);
 			const Costume& costume = getCostumeOf(thief);
 			const float scale = (float)thief.mSize * 0.5f;
 			int count = 0;

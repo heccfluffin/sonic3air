@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSGearCanvas.h"
+#include "sonic3air/menu/N3DSGearFaces.h"
 
 #include "oxygen/platform/3ds/N3DSPixelFont.h"
 
@@ -1044,6 +1045,22 @@ namespace n3ds
 
 		void Canvas::drawIcon(Icon icon, int x0, int y0, int strength, int scale)
 		{
+			if (icon == Icon::PRANK_VISIT || icon == Icon::PRANK_BOUNCE)
+			{
+				// The real one, if he's there. With that mustache, he's a bit wider than the others
+				const Bitmap& face = getRobotnikIcon((icon == Icon::PRANK_VISIT) ? Mood::HAPPY : Mood::SHOCKED);
+				for (int y = 0; y < ICON_SIZE * scale && !face.empty(); ++y)
+				{
+					for (int x = 0; x < face.getWidth() * scale; ++x)
+					{
+						const uint32 color = face.getPixel(x / scale, y / scale);
+						if ((color >> 24) != 0)
+							blend(x0 + x - (face.getWidth() - ICON_SIZE) * scale / 2, y0 + y, color, std::min(strength, 255));
+					}
+				}
+				if (!face.empty())
+					return;
+			}
 			for (int y = 0; y < ICON_SIZE; ++y)
 			{
 				for (int x = 0; x < ICON_SIZE; ++x)
