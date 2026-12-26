@@ -518,7 +518,7 @@ namespace n3ds
 					GADGET, BUY_GADGET,														// Gadgets
 					UPGRADE, BUY,															// Upgrades
 					SCAN, BADNIK, PREVIOUS_BADNIKS, NEXT_BADNIKS, ADOPT,					// Badnik Radar
-					FEED, COLORS, HATS, FOLLOW, SWATCH, HAT,								// The pet
+					FEED, COLORS, HATS, FOLLOW, SWATCH, HAT, PET_INFO,								// The pet
 					PREVIOUS_STATION, NEXT_STATION, RADIO_POWER, SURPRISE					// Egg Radio
 				};
 				struct Button
@@ -684,8 +684,8 @@ namespace n3ds
 				static Recti getVaultRect(int index)		{ return Recti(6 + (index % 2) * 156, 51 + (index / 2) * 63, 152, 60); }
 				static Recti getBadnikRect(int cell)		{ return Recti(6 + (cell % 5) * 62, 30 + (cell / 5) * 74, 60, 72); }
 				static Recti getPetButtonRect(int index)	{ return Recti(6 + index * 60, 204, 56, 30); }
-				static Recti getSwatchRect(int index)		{ return Recti(PET_INFO_RECT.x + 4 + index * 25, PET_INFO_RECT.y, 25, PET_INFO_RECT.height); }
-				static Recti getHatRect(int index)			{ return Recti(PET_INFO_RECT.x + index * 44, PET_INFO_RECT.y, 44, PET_INFO_RECT.height); }
+				static Recti getSwatchRect(int index)		{ return Recti(PET_INFO_RECT.x + 2 + index * 23, PET_INFO_RECT.y, 23, PET_INFO_RECT.height); }
+				static Recti getHatRect(int index)			{ return Recti(PET_INFO_RECT.x + 2 + index * 38, PET_INFO_RECT.y, 38, PET_INFO_RECT.height); }
 				static Recti getPersonRect(int row)			{ return Recti(PEOPLE_RECT.x + 3, PEOPLE_RECT.y + 1 + row * 28, PEOPLE_RECT.width - 6, 28); }
 
 				// ----- Touch -----
@@ -883,6 +883,8 @@ namespace n3ds
 								addButton(Action::SWATCH, k, getSwatchRect(k));
 							for (int k = 0; mPetPalette == Palette::HATS && k < pet::NUM_HATS; ++k)
 								addButton(Action::HAT, k, getHatRect(k));
+							if (mPetPalette == Palette::NONE)
+								addButton(Action::PET_INFO, 0, PET_INFO_RECT);
 							break;
 						}
 
@@ -1599,18 +1601,23 @@ namespace n3ds
 							break;
 						}
 
+						case Action::PET_INFO:
+							gearsounds::play(Sound::TAP);
+							mPetRoom.tellSkills();
+							break;
+
 						case Action::SWATCH:
 						{
 							const pet::Color color = (pet::Color)index;
 							if (!pet::setColor(color))
 							{
-								refuse("Gold is only for those you caught golden!");
+								refuse((color == pet::Color::RAINBOW) ? "The rainbow is for best friends: level 5!" : "Gold is only for those you caught golden!");
 								break;
 							}
 							mPetRoom.changeLook();
 							gearsounds::play(Sound::SEND);
 							static const char* const LINES[pet::NUM_COLORS] = { "Just like Robotnik made it.", "Red, the color of danger! And of Knuckles.", "Like a very angry tangerine.", "Robotnik: That's MY badnik! Why is it YELLOW?!", "Robotnik: GREEN?! It was so evil before!", "Teal. Very fashionable this season.",
-								"Blue! Somebody has a favorite hedgehog.", "Purple, like only the finest robots.", "Robotnik: PINK?! My reputation is RUINED!", "Brr! A snow badnik.", "Ooh, mysterious.", "All that glitters IS gold!" };
+								"Blue! Somebody has a favorite hedgehog.", "Purple, like only the finest robots.", "Robotnik: PINK?! My reputation is RUINED!", "Brr! A snow badnik.", "Ooh, mysterious.", "All that glitters IS gold!", "Best friends in ALL the colors! Robotnik fainted." };
 							mPetRoom.say(LINES[index]);
 							break;
 						}
@@ -1620,7 +1627,7 @@ namespace n3ds
 							const pet::Hat hat = (pet::Hat)index;
 							if (!pet::setHat(hat))
 							{
-								refuse((hat == pet::Hat::SANTA) ? std::string("Santa's hat is only there in December. Ho ho ho!") : (std::string(pet::getHatName(hat)) + "s are for good friends: level " + std::to_string(pet::getHatLevel(hat)) + "!"));
+								refuse((hat == pet::Hat::SANTA) ? std::string("Santa's hat is only there in December. Ho ho ho!") : (hat == pet::Hat::HALO) ? ("A halo takes " + std::to_string(pet::FRIENDS_FOR_HALO) + " best friends: pets at level 5!") : (std::string(pet::getHatName(hat)) + "s are for good friends: level " + std::to_string(pet::getHatLevel(hat)) + "!"));
 								break;
 							}
 							mPetRoom.changeLook();
@@ -3387,7 +3394,7 @@ namespace n3ds
 
 					const pet::Keeper::Pet& state = pet::get().getPet(look.mKind);
 					const uint64 month = (uint64)(pet::isHatThere(pet::Hat::SANTA) ? 1 : 0);
-					if (begin(MIDDLE, PET_INFO_RECT, (((uint64)look.pack() * 1000003 + state.mFriendship) * 4 + (uint64)mPetPalette) * 32 + (uint64)pet::getMealsLeft() * 2 + month + getPressedHash(Action::SWATCH, Action::HAT)))
+					if (begin(MIDDLE, PET_INFO_RECT, (((uint64)look.pack() * 1000003 + state.mFriendship) * 4 + (uint64)mPetPalette) * 32 + (uint64)pet::getMealsLeft() * 2 + month + getPressedHash(Action::SWATCH, Action::PET_INFO)))
 						drawPetInfo(look, state);
 					drawStatus(Recti(6, 182, 308, 16), mPetRoom.getStatus());
 
@@ -3407,7 +3414,7 @@ namespace n3ds
 					const Recti& rect = PET_INFO_RECT;
 					if (mPetPalette == Palette::NONE)
 					{
-						mDraw.drawPanel(rect, PET_COLOR, 24, 7);
+						mDraw.drawPanel(rect, PET_COLOR, isPressed(Action::PET_INFO) ? 110 : 24, 7);
 						mDraw.drawText(global::mOxyfontSmall, Recti(rect.x + 10, rect.y + 2, 120, rect.height - 3), badniks::getInfo(look.mKind).mName, 4, rgb(0xffffff));
 						// A heart for each level, and how far it is to the next one
 						const Bitmap& heart = getPetThing(PetThing::HEART);
@@ -3433,8 +3440,8 @@ namespace n3ds
 							const pet::Color color = (pet::Color)k;
 							const Recti cell = getSwatchRect(k);
 							const bool chosen = (look.mColor == color);
-							const bool there = (color != pet::Color::GOLD || badniks::get().hasGold(look.mKind));
-							const float x = (float)(cell.x + 12);
+							const bool there = (color == pet::Color::GOLD) ? badniks::get().hasGold(look.mKind) : (color != pet::Color::RAINBOW || look.mLevel >= pet::MAX_LEVEL);
+							const float x = (float)(cell.x + 11);
 							const float y = (float)(cell.y + 13);
 							if (chosen || isPressed(Action::SWATCH, k))
 								mDraw.drawDisc(x, y, 11.5f, rgb(0xffffff));
@@ -3452,6 +3459,15 @@ namespace n3ds
 									}
 								}
 							}
+							else if (color == pet::Color::RAINBOW)
+							{
+								for (int py = -8; py <= 8; ++py)
+								{
+									const uint32 stripe = getPetSwatch((pet::Color)(1 + (py + 8) * 8 / 17));
+									const int reach = (int)std::sqrt((float)(64 - py * py));
+									mDraw.fill(Recti((int)x - reach, (int)y + py, reach * 2 + 1, 1), there ? stripe : mix(stripe, rgb(0x101018), 170));
+								}
+							}
 							else
 							{
 								const uint32 swatch = getPetSwatch(color);
@@ -3459,7 +3475,7 @@ namespace n3ds
 								mDraw.drawDisc(x - 2.5f, y - 3.0f, 2.0f, rgb(0xffffff), there ? 130 : 40);
 							}
 							if (!there)
-								mDraw.drawIcon(Icon::LOCK, cell.x + 4, cell.y + 5, 256);
+								mDraw.drawIcon(Icon::LOCK, cell.x + 3, cell.y + 5, 256);
 						}
 						return;
 					}
@@ -3473,9 +3489,9 @@ namespace n3ds
 						if (icon.empty())
 							mDraw.drawText(global::mOxyfontTiny, Recti(cell.x, cell.y, cell.width - 2, cell.height), "NONE", 5, rgb(0xffffff));
 						else
-							mDraw.drawBitmap(icon, cell.x + 21 - icon.getWidth() / 2 - (there ? 0 : 7), cell.y + 13 - icon.getHeight() / 2, there ? Canvas::Look::NORMAL : Canvas::Look::SILHOUETTE, rgb(0xffd8f0));
+							mDraw.drawBitmap(icon, cell.x + 18 - icon.getWidth() / 2 - (there ? 0 : 8), cell.y + 13 - icon.getHeight() / 2, there ? Canvas::Look::NORMAL : Canvas::Look::SILHOUETTE, rgb(0xffd8f0));
 						if (!there)
-							mDraw.drawText(global::mOxyfontTiny, Recti(cell.x + 20, cell.y, 20, cell.height), (hat == pet::Hat::SANTA) ? std::string("DEC") : ("LV" + std::to_string(pet::getHatLevel(hat))), 5, rgb(0xb090a0));
+							mDraw.drawText(global::mOxyfontTiny, Recti(cell.x + 17, cell.y, 19, cell.height), (hat == pet::Hat::SANTA) ? std::string("DEC") : (hat == pet::Hat::HALO) ? std::string("x5") : ("LV" + std::to_string(pet::getHatLevel(hat))), 5, rgb(0xb090a0));
 					}
 				}
 

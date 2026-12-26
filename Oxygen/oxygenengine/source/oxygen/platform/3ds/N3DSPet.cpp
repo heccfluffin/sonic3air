@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
+#include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 
 #include <algorithm>
@@ -42,6 +43,27 @@ namespace n3ds
 			Keeper gKeeper;
 			bool gLoaded = false;
 			float gSaveIn = 0.0f;		// 0 for nothing to save
+			std::string gReward;
+
+			// A new best friend: a voucher for each one, and a box for every tenth
+			void onCared(int friendsBefore)
+			{
+				const int friends = gKeeper.countBestFriends();
+				if (friends <= friendsBefore)
+					return;
+				journal::addVouchers(1);
+				gReward = "+1 voucher!";
+				if (friends % 10 == 0)
+				{
+					journal::addBonusBox();
+					gReward = "+1 voucher and a bonus box!";
+				}
+				if (friends == FRIENDS_FOR_HALO)
+					gReward += " And a halo for all pets!";
+				else if (friends == badniks::NUM_BADNIKS)
+					gReward += " ALL of them love you!";
+				RMX_LOG_INFO("Pet: best friend number " << friends << ": " << gReward);
+			}
 
 			int getMonth()	{ return profile::getLocalTime().mMonth; }
 
@@ -89,19 +111,25 @@ namespace n3ds
 
 		const char* getColorName(Color color)
 		{
-			static const char* const NAMES[NUM_COLORS] = { "Normal", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink", "Snow", "Shadow", "Gold" };
+			static const char* const NAMES[NUM_COLORS] = { "Normal", "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink", "Snow", "Shadow", "Gold", "Rainbow" };
 			return NAMES[std::min((int)color, NUM_COLORS - 1)];
 		}
 
 		const char* getHatName(Hat hat)
 		{
-			static const char* const NAMES[NUM_HATS] = { "Nothing", "Bow", "Party hat", "Flower", "Top hat", "Crown", "Santa's hat" };
+			static const char* const NAMES[NUM_HATS] = { "Nothing", "Bow", "Party hat", "Flower", "Top hat", "Crown", "Santa's hat", "Halo" };
 			return NAMES[std::min((int)hat, NUM_HATS - 1)];
 		}
 
 		int getHatLevel(Hat hat)
 		{
-			return (hat == Hat::SANTA) ? 0 : std::max((int)hat, 1);
+			return (hat == Hat::SANTA || hat == Hat::HALO) ? 0 : std::max((int)hat, 1);
+		}
+
+		const char* getSkill(int level)
+		{
+			static const char* const SKILLS[MAX_LEVEL] = { "follows you around", "finds rings for you", "bops badniks that come close", "brings back lost rings, and air under water", "brings a shield when you've got nothing left" };
+			return SKILLS[std::max(1, std::min(level, MAX_LEVEL)) - 1];
 		}
 
 		int getLevel(uint32_t friendship)
@@ -174,7 +202,7 @@ namespace n3ds
 
 		bool Keeper::setColor(Color color, const badniks::Collection& collection)
 		{
-			if (mCurrent < 0 || color >= Color::_NUM || (color == Color::GOLD && !collection.hasGold(mCurrent)))
+			if (mCurrent < 0 || color >= Color::_NUM || (color == Color::GOLD && !collection.hasGold(mCurrent)) || (color == Color::RAINBOW && getLevel(mPets[mCurrent].mFriendship) < MAX_LEVEL))
 				return false;
 			mPets[mCurrent].mColor = color;
 			return true;
@@ -182,7 +210,7 @@ namespace n3ds
 
 		bool Keeper::setHat(Hat hat, int month)
 		{
-			if (mCurrent < 0 || hat >= Hat::_NUM || getLevel(mPets[mCurrent].mFriendship) < getHatLevel(hat) || (hat == Hat::SANTA && month != 12))
+			if (mCurrent < 0 || hat >= Hat::_NUM || getLevel(mPets[mCurrent].mFriendship) < getHatLevel(hat) || (hat == Hat::SANTA && month != 12) || (hat == Hat::HALO && countBestFriends() < FRIENDS_FOR_HALO))
 				return false;
 			mPets[mCurrent].mHat = hat;
 			return true;
@@ -207,8 +235,9 @@ namespace n3ds
 				return 0;
 			++mCounts[(int)kind];
 			uint32_t& friendship = mPets[mCurrent].mFriendship;
-			friendship = std::min(friendship + worth.mPoints, MAX_FRIENDSHIP);
-			return worth.mPoints;
+			const uint32_t points = worth.mPoints * (uint32_t)getFactor();
+			friendship = std::min(friendship + points, MAX_FRIENDSHIP);
+			return points;
 		}
 
 		bool Keeper::visit(uint64_t friendId, uint32_t date)
@@ -229,6 +258,20 @@ namespace n3ds
 			return false;
 		}
 
+		int Keeper::countBestFriends() const
+		{
+			int count = 0;
+			for (const Pet& pet : mPets)
+				count += (getLevel(pet.mFriendship) >= MAX_LEVEL) ? 1 : 0;
+			return count;
+		}
+
+		int Keeper::getFactor() const
+		{
+			const int friends = countBestFriends();
+			return (friends >= 15) ? 3 : (friends >= 5) ? 2 : 1;
+		}
+
 		int Keeper::getMealsLeft(uint32_t date) const
 		{
 			return WORTH[(int)Care::MEAL].mPerDay - ((mDate == date) ? mCounts[(int)Care::MEAL] : 0);
@@ -246,9 +289,9 @@ namespace n3ds
 			for (int k = 0; k < badniks::NUM_BADNIKS; ++k)
 			{
 				Pet& pet = mPets[k];
-				if (pet.mColor == Color::GOLD && !collection.hasGold(k))
+				if ((pet.mColor == Color::GOLD && !collection.hasGold(k)) || (pet.mColor == Color::RAINBOW && getLevel(pet.mFriendship) < MAX_LEVEL))
 					pet.mColor = Color::NORMAL;
-				if (getLevel(pet.mFriendship) < getHatLevel(pet.mHat) || (pet.mHat == Hat::SANTA && month != 12))
+				if (getLevel(pet.mFriendship) < getHatLevel(pet.mHat) || (pet.mHat == Hat::SANTA && month != 12) || (pet.mHat == Hat::HALO && countBestFriends() < FRIENDS_FOR_HALO))
 					pet.mHat = Hat::NONE;
 			}
 		}
@@ -357,25 +400,36 @@ namespace n3ds
 
 		bool isHatThere(Hat hat)
 		{
-			return get().getCurrent() >= 0 && getLevel(gKeeper.getPet(gKeeper.getCurrent()).mFriendship) >= getHatLevel(hat) && (hat != Hat::SANTA || getMonth() == 12);
+			return get().getCurrent() >= 0 && getLevel(gKeeper.getPet(gKeeper.getCurrent()).mFriendship) >= getHatLevel(hat) && (hat != Hat::SANTA || getMonth() == 12) && (hat != Hat::HALO || gKeeper.countBestFriends() >= FRIENDS_FOR_HALO);
 		}
 
 		uint32_t care(Care kind)
 		{
 			load();
+			const int friends = gKeeper.countBestFriends();
 			const uint32_t points = gKeeper.care(kind, getDate());
 			if (points > 0)
 				changed();
+			onCared(friends);
 			return points;
 		}
 
 		bool visit(uint64_t friendId)
 		{
 			load();
+			const int friends = gKeeper.countBestFriends();
 			if (!gKeeper.visit(friendId, getDate()))
 				return false;
 			changed();
+			onCared(friends);
 			return true;
+		}
+
+		std::string takeReward()
+		{
+			std::string reward;
+			reward.swap(gReward);
+			return reward;
 		}
 
 		int getMealsLeft()	{ return get().getMealsLeft(getDate()); }

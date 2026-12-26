@@ -17,19 +17,25 @@ namespace n3ds
 {
 	namespace pet
 	{
-		enum class Color : uint8_t { NORMAL = 0, RED, ORANGE, YELLOW, GREEN, TEAL, BLUE, PURPLE, PINK, SNOW, SHADOW, GOLD, _NUM };		// The last one only for those that were caught golden
-		enum class Hat : uint8_t { NONE = 0, BOW, PARTY, FLOWER, TOP_HAT, CROWN, SANTA, _NUM };
+		enum class Color : uint8_t { NORMAL = 0, RED, ORANGE, YELLOW, GREEN, TEAL, BLUE, PURPLE, PINK, SNOW, SHADOW, GOLD, RAINBOW, _NUM };		// Gold only for those that were caught golden, the rainbow for best friends
+		enum class Hat : uint8_t { NONE = 0, BOW, PARTY, FLOWER, TOP_HAT, CROWN, SANTA, HALO, _NUM };
 		static const int NUM_COLORS = (int)Color::_NUM;
 		static const int NUM_HATS = (int)Hat::_NUM;
 		static const int MAX_LEVEL = 5;
 		const char* getColorName(Color color);
 		const char* getHatName(Hat hat);
-		int getHatLevel(Hat hat);			// From which level on it's there; 0 for the one that's only there in December
+		int getHatLevel(Hat hat);			// From which level on it's there; 0 for the one that's only there in December and the one for several best friends
 
-		// What it learns: from level 2, 3 and 4 on
+		// What it learns: from level 2, 3, 4 and 5 on
 		static const int LEVEL_FINDS_RINGS = 2;
 		static const int LEVEL_KNOWS_TRICK = 3;
-		static const int LEVEL_SAVES_RINGS = 4;
+		static const int LEVEL_BOPS_BADNIKS = 3;
+		static const int LEVEL_SAVES_RINGS = 4;		// And brings air under water
+		static const int LEVEL_BRINGS_SHIELD = 5;
+		const char* getSkill(int level);			// What it learns with that level
+
+		// Those with the highest level are best friends. The first ones tell the others, so that takes less time then
+		static const int FRIENDS_FOR_HALO = 5;
 
 		int getLevel(uint32_t friendship);
 		uint32_t getFriendshipFor(int level);
@@ -76,6 +82,8 @@ namespace n3ds
 			uint32_t care(Care kind, uint32_t date);	// Returns how much friendship that made: each kind only counts so often a day
 			bool visit(uint64_t friendId, uint32_t date);		// A friend's pet came by; once a day for each of them
 			int getMealsLeft(uint32_t date) const;
+			int countBestFriends() const;
+			int getFactor() const;						// How much faster friendship grows: 1 to 3 times
 			int getDaysAway(uint32_t date) const;		// Since it was last looked after; 0 if it never was
 			void validate(const badniks::Collection& collection, int month);		// The file may say anything, and Santa's hat goes in January
 
@@ -103,6 +111,7 @@ namespace n3ds
 		bool isHatThere(Hat hat);			// With the level it has, on this day
 		uint32_t care(Care kind);			// Saved a bit later
 		bool visit(uint64_t friendId);
+		std::string takeReward();			// What came with a new best friend, empty for nothing new
 		int getMealsLeft();
 		int getDaysAway();
 		void update(float timeElapsed);		// Saves

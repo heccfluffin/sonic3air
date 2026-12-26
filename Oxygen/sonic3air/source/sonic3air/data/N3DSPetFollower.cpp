@@ -14,12 +14,14 @@
 #include "sonic3air/data/N3DSBossFight.h"
 #include "sonic3air/data/N3DSEggRobos.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
+#include "sonic3air/Game.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSPetArt.h"
 #include "sonic3air/audio/AudioOut.h"
 
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
+#include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/sprite/ComponentSprite.h"
 #include "oxygen/resources/SpriteCollection.h"
@@ -47,6 +49,10 @@ namespace n3ds
 			const int SEARCH_EVERY[pet::MAX_LEVEL + 1] = { 0, 0, 50 * 60, 45 * 60, 40 * 60, 35 * 60 };		// By level
 			const int FLIGHT = 50;					// Frames there, and as many back
 			const int SAVED_RINGS = 10;
+			const int BOP_EVERY[pet::MAX_LEVEL + 1] = { 0, 0, 0, 20 * 60, 14 * 60, 9 * 60 };
+			const float BOP_REACH = 125.0f;
+			const int LOW_AIR = 16;					// Seconds. The music starts at 12
+			const int NOTHING_LEFT = 4 * 60;		// This long without rings and shield, then there's help
 
 			gear::PetPicture gPicture;
 			bool gIsLarge = false;
@@ -64,6 +70,7 @@ namespace n3ds
 			Vec2f gPosition;						// Its own feet
 			bool gToRight = false;
 			int gFrames = 0;
+			int gSeconds = 0;						// Of the act so far
 			int gIdle = 0;
 			bool gIsMoving = false;
 			bool gHasRest = false;
@@ -77,6 +84,18 @@ namespace n3ds
 			Vec2f gFlightStart;
 			float gFlightWay = 0.0f;
 			bool gToldAboutRing = false;
+			enum class Carry { RINGS, AIR, SHIELD };
+			Carry gCarry = Carry::RINGS;
+			bool gHasBroughtAir = false;			// Each once in an act, too
+			bool gHasBroughtShield = false;
+			int gNothingLeft = 0;
+
+			uint32 gBopTarget = 0;					// The badnik's address in the game's memory, 0 for none
+			uint32 gBopCode = 0;
+			int gBopTime = 0;
+			int gBopWait = 0;
+			int gReturning = 0;						// Frames, not as fast as usual then
+			bool gToldAboutBop = false;
 
 			uint16 gAct = 0xffff;
 			bool gHasSaved = false;					// Once in each act
@@ -153,6 +172,8 @@ namespace n3ds
 				gWay.push_front(feet);
 				gPosition = feet;
 				gFlight = 0;
+				gBopTarget = 0;
+				gReturning = 0;
 				gIdle = 0;
 				gHasRest = false;
 				gBubble = Bubble();
@@ -197,6 +218,141 @@ namespace n3ds
 				return gWay.back();
 			}
 
+			// ----- Bopping badniks -----
+
+			// A badnik as the game sees it: one hit is enough, and it's on the screen. The game's own list of what can be touched
+			// has them all; Tails' Super Flickies choose from it in the same way
+			bool isBadnik(uint32 address)
+			{
+				const uint8 attributes = emu().readMemory8(address + 0x28);
+				if (attributes == 0 || (attributes & 0xc0) != 0 || emu().readMemory8(address + 0x29) != 0 || (emu().readMemory8(address + 0x04) & 0x80) == 0)
+					return false;
+				static const uint32 NO_BADNIKS[] = { 0x076f46, 0x07f344, 0x07f4fa, 0x041d32, 0x031754, 0x032e7e, 0x032eaa, 0x02cfa8 };		// Parts of bosses, the sand cork, balloons, bumpers and star posts
+				const uint32 code = emu().readMemory32(address);
+				return code != 0 && std::find(std::begin(NO_BADNIKS), std::end(NO_BADNIKS), code) == std::end(NO_BADNIKS);
+			}
+
+			Vec2f getPlace(uint32 address)	{ return Vec2f((float)emu().readMemory16(address + 0x10), (float)emu().readMemory16(address + 0x14)); }
+
+			uint32 findBadnik(const Vec2f& feet)
+			{
+				uint32 best = 0;
+				float bestDistance = BOP_REACH;
+				const int size = std::min((int)emu().readMemory16(0xffffe380), 0x7e);
+				for (int k = 0; k < size; k += 2)
+				{
+					const uint32 address = 0xffff0000 + emu().readMemory16(0xffffe382 + k);
+					if (address < 0xffffb094 || address >= 0xffffcfcb - 0x4a || !isBadnik(address))
+						continue;
+					const Vec2f way = getPlace(address) - feet + Vec2f(0.0f, 16.0f);
+					const float distance = std::sqrt(way.x * way.x + way.y * way.y);
+					if (distance < bestDistance)
+					{
+						best = address;
+						bestDistance = distance;
+					}
+				}
+				return best;
+			}
+
+			// Like the game does it when a character destroys one
+			void bop(uint32 address)
+			{
+				const uint8 flags = emu().readMemory8(address + 0x2a);
+				if (flags & 0x04)
+				{
+					const uint32 parent = 0xffff0000 + emu().readMemory16(address + 0x3c);
+					emu().writeMemory8(parent, emu().readMemory8(parent) & ~(1 << (emu().readMemory8(address + 0x3b) & 0x07)));		// It stays away
+				}
+				emu().writeMemory8(address + 0x2a, flags | 0x80);
+				emu().writeMemory16(address + 0x3e, 0);				// "100"
+				emu().writeMemory32(address, 0x01e5e0);				// SmallExplosion.BaseUpdate
+				emu().writeMemory8(address + 0x05, 0);
+				emu().writeMemory32(0xfffffe26, emu().readMemory32(0xfffffe26) + 10);
+				emu().writeMemory8(0xfffffe1f, 1);
+			}
+
+			void updateBop()
+			{
+				if (++gBopTime > 80 || emu().readMemory32(gBopTarget) != gBopCode || !isBadnik(gBopTarget))
+				{
+					gBopTarget = 0;				// It got away, or somebody was faster
+					gBopWait = 3 * 60;
+					gReturning = 30;
+					return;
+				}
+				if (gBopTime < 14)				// "!"
+					return;
+				const Vec2f way = getPlace(gBopTarget) + Vec2f(0.0f, (float)gPicture.getBodySize().y * 0.5f) - gPosition;
+				const float distance = std::sqrt(way.x * way.x + way.y * way.y);
+				const float speed = std::min(2.0f + (float)(gBopTime - 14) * 0.8f, 11.0f);
+				gToRight = (way.x > 0.0f);
+				if (distance > speed + 6.0f)
+				{
+					gPosition = gPosition + way * (speed / distance);
+					return;
+				}
+				bop(gBopTarget);
+				RMX_LOG_INFO("Pet: " << getName() << " bopped a badnik (" << rmx::hexString(gBopCode, 6) << ")");
+				gLastScore = emu().readMemory32(0xfffffe26);
+				gBopTarget = 0;
+				gBopWait = BOP_EVERY[gPicture.getLook().mLevel];
+				gReturning = 40;
+				show(PetThing::STAR, 50);
+				if (!gToldAboutBop)
+					gear::showNotice(getName(), "bopped a badnik for you! No hard feelings.");
+				gToldAboutBop = true;
+			}
+
+			// ----- Bringing things -----
+
+			bool isUnderwater()		{ return (emu().readMemory8(0xffffb02a) & 0x40) != 0; }
+			bool hasShield()		{ return (emu().readMemory8(0xffffb02b) & 0x73) != 0 || emu().readMemory8(0xfffffe19) != 0; }		// Invincible or Super is even better
+
+			void startFlight(Carry carry, float way)
+			{
+				gCarry = carry;
+				gFlight = (carry == Carry::AIR) ? 20 : 1;		// That one's urgent
+				gFlightStart = gPosition;
+				gFlightWay = way;
+				show(PetThing::SURPRISE, 26);
+			}
+
+			void deliver(int level)
+			{
+				show(PetThing::HEART);
+				if (gCarry == Carry::AIR)
+				{
+					gHasBroughtAir = true;
+					emu().writeMemory8(0xffffb02c, 30);
+					AudioOut::instance().playAudioDirect(0x44, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+					gear::showNotice(getName(), "brought you some air!");
+					RMX_LOG_INFO("Pet: " << getName() << " brought air");
+					return;
+				}
+				if (gCarry == Carry::SHIELD)
+				{
+					gHasBroughtShield = true;
+					if (!hasShield())
+					{
+						const bool given = !isUnderwater() && Game::instance().giveShield(shop::SHIELD_CLASSIC);
+						if (!given && !Game::instance().giveShield(shop::SHIELD_BUBBLE))
+							return;
+						AudioOut::instance().playAudioDirect(given ? 0x3a : 0x3f, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+						gear::showNotice(getName(), "brought you a shield!");
+						RMX_LOG_INFO("Pet: " << getName() << " brought a shield");
+					}
+					return;
+				}
+				const int rings = (level >= pet::MAX_LEVEL) ? 5 : (level >= pet::LEVEL_SAVES_RINGS) ? 3 : (level >= pet::LEVEL_KNOWS_TRICK) ? 2 : 1;
+				addRings(rings);
+				RMX_LOG_INFO("Pet: " << getName() << " found " << rings << " rings");
+				if (!gToldAboutRing)
+					gear::showNotice(getName(), "found " + ((rings == 1) ? std::string("a ring") : (std::to_string(rings) + " rings")) + " for you!");
+				gToldAboutRing = true;
+				gSearch = 0;
+			}
+
 			void updateFlight(const Vec2f& feet, int level)
 			{
 				++gFlight;
@@ -217,15 +373,8 @@ namespace n3ds
 				}
 				else
 				{
-					const int rings = (level >= pet::MAX_LEVEL) ? 5 : (level >= pet::LEVEL_SAVES_RINGS) ? 3 : (level >= pet::LEVEL_KNOWS_TRICK) ? 2 : 1;
-					addRings(rings);
-					RMX_LOG_INFO("Pet: " << getName() << " found " << rings << " rings");
-					show(PetThing::HEART);
-					if (!gToldAboutRing)
-						gear::showNotice(getName(), "found " + ((rings == 1) ? std::string("a ring") : (std::to_string(rings) + " rings")) + " for you!");
-					gToldAboutRing = true;
+					deliver(level);
 					gFlight = 0;
-					gSearch = 0;
 				}
 			}
 		}
@@ -255,12 +404,14 @@ namespace n3ds
 			const int rings = emu().readMemory16(0xfffffe20);
 			const uint32 score = emu().readMemory32(0xfffffe26);
 			const int level = gPicture.getLook().mLevel;
+			gSeconds = emu().readMemory8(0xfffffe23) * 60 + emu().readMemory8(0xfffffe24);
 			if (!gActive || act != gAct)
 			{
 				if (act != gAct)
 				{
-					gHasSaved = false;
+					gHasSaved = gHasBroughtAir = gHasBroughtShield = false;
 					gGiveBack = 0;
+					gBopWait = 5 * 60;
 				}
 				gAct = act;
 				gActive = true;
@@ -278,6 +429,7 @@ namespace n3ds
 			if (state != 0x02 && state != 0x04)			// The character is gone. How sad
 			{
 				gFlight = 0;
+				gBopTarget = 0;
 				gGiveBack = 0;
 				gIsMoving = false;
 				if (gBubble.mFrames == 0)
@@ -307,7 +459,43 @@ namespace n3ds
 			}
 
 			const bool canHelp = helps && state == 0x02 && !isBossFight();
-			if (gFlight > 0)
+			if (gBopWait > 0)
+				--gBopWait;
+			const bool hasNothing = (rings == 0 && !hasShield() && gGiveBack == 0);
+			gNothingLeft = hasNothing ? (gNothingLeft + 1) : 0;
+			if (canHelp && gFlight == 0)
+			{
+				const float ahead = ((emu().readMemory8(0xffffb02a) & 0x01) != 0) ? -1.0f : 1.0f;
+				const int air = emu().readMemory8(0xffffb02c);
+				if (level >= pet::LEVEL_SAVES_RINGS && !gHasBroughtAir && isUnderwater() && air > 0 && air <= LOW_AIR)
+				{
+					gBopTarget = 0;
+					startFlight(Carry::AIR, ahead * 50.0f);
+				}
+				else if (gBopTarget == 0 && level >= pet::LEVEL_BRINGS_SHIELD && !gHasBroughtShield && gNothingLeft >= NOTHING_LEFT && gSeconds >= 15)
+				{
+					startFlight(Carry::SHIELD, ahead * 230.0f);
+				}
+				else if (gBopTarget == 0 && gBopWait == 0 && level >= pet::LEVEL_BOPS_BADNIKS && (gFrames % 6) == 0)
+				{
+					gBopTarget = findBadnik(feet);
+					if (gBopTarget != 0)
+					{
+						gBopCode = emu().readMemory32(gBopTarget);
+						gBopTime = 0;
+						show(PetThing::SURPRISE, 24);
+					}
+				}
+			}
+			if (gBopTarget != 0 && !canHelp)
+				gBopTarget = 0;
+
+			if (gBopTarget != 0)
+			{
+				updateBop();
+				gIsMoving = true;
+			}
+			else if (gFlight > 0)
 			{
 				const float before = gPosition.x;
 				updateFlight(feet, level);
@@ -323,7 +511,13 @@ namespace n3ds
 			else
 			{
 				Vec2f step = ((gHasRest ? gRest : getGoal()) - gPosition) * 0.3f;
-				if (gHasRest)
+				if (gReturning > 0)
+				{
+					--gReturning;
+					step.x = clamp(step.x, -9.0f, 9.0f);
+					step.y = clamp(step.y, -9.0f, 9.0f);
+				}
+				else if (gHasRest)
 				{
 					step.x = clamp(step.x, -2.5f, 2.5f);		// No hurry
 					step.y = clamp(step.y, -3.0f, 3.0f);
@@ -339,10 +533,7 @@ namespace n3ds
 					show(PetThing::HEART, 70);
 				if (canHelp && level >= pet::LEVEL_FINDS_RINGS && gIdle < 30 && gGiveBack == 0 && ++gSearch >= SEARCH_EVERY[level] && gIsMoving)
 				{
-					gFlight = 1;
-					gFlightStart = gPosition;
-					gFlightWay = ((emu().readMemory8(0xffffb02a) & 0x01) != 0) ? -230.0f : 230.0f;
-					show(PetThing::SURPRISE, 26);
+					startFlight(Carry::RINGS, ((emu().readMemory8(0xffffb02a) & 0x01) != 0) ? -230.0f : 230.0f);
 				}
 			}
 
@@ -384,7 +575,7 @@ namespace n3ds
 				const int before = pet::get().getLook().mLevel;
 				pet::care(pet::Care::WALK);
 				if (pet::get().getLook().mLevel > before)
-					gear::showNotice(getName(), "is level " + std::to_string(before + 1) + " now! See it on the Gear.");
+					gear::showNotice(getName(), (before + 1 >= pet::MAX_LEVEL) ? ("is your BEST FRIEND now! " + pet::takeReward()) : ("is level " + std::to_string(before + 1) + " now! It " + pet::getSkill(before + 1) + "."));
 			}
 		}
 
@@ -402,6 +593,8 @@ namespace n3ds
 			float height = 0.0f;
 			if (gFlight > 0 && !flies)
 				height = 14.0f;						// They find a way
+			else if (gBopTarget != 0 && gBopTime >= 14)
+				height = 0.0f;						// Straight at it
 			else if (flies && !sleeps)
 				height = FLYING_HEIGHT - (float)gPicture.getBodySize().y * (gIsLarge ? 0.25f : 0.5f) + std::sin((float)gFrames * 0.07f) * 3.0f;
 			else if (gIsMoving)
@@ -415,7 +608,7 @@ namespace n3ds
 			const int top = position.y - (gIsLarge ? (gPicture.getBodySize().y / 2) : gPicture.getBodySize().y) - 8;
 			const int carrying = gFlight - 24 - FLIGHT;
 			if (carrying > 0)
-				spriteManager.drawCustomSprite(gKeys[2 + (int)PetThing::RING], Vec2i(position.x, position.y + 6), 0, flags & 0x40, 0x9e04, Color::WHITE);
+				spriteManager.drawCustomSprite(gKeys[2 + (int)((gCarry == Carry::AIR) ? PetThing::BUBBLE : (gCarry == Carry::SHIELD) ? PetThing::SHIELD : PetThing::RING)], Vec2i(position.x, position.y + 6), 0, flags & 0x40, 0x9e04, Color::WHITE);
 			else if (gBubble.mFrames > 0)
 				spriteManager.drawCustomSprite(gKeys[2 + (int)gBubble.mThing], Vec2i(position.x, top - ((gBubble.mFrames < 20) ? (20 - gBubble.mFrames) / 3 : 0)), 0, 0x40, 0x9e04, Color::WHITE);
 			else if (sleeps)

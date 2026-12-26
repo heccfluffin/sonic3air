@@ -73,7 +73,7 @@ namespace n3ds
 				return difference - std::floor(difference) - 0.5f;
 			}
 
-			const float HUES[pet::NUM_COLORS] = { 0.0f, 0.0f, 0.075f, 0.15f, 0.34f, 0.48f, 0.61f, 0.76f, 0.90f, 0.58f, 0.70f, 0.0f };
+			const float HUES[pet::NUM_COLORS] = { 0.0f, 0.0f, 0.075f, 0.15f, 0.34f, 0.48f, 0.61f, 0.76f, 0.90f, 0.58f, 0.70f, 0.0f, 0.0f };
 
 			// The main color of a badnik, with its lighter and darker shades; what's not colorful at all counts as gray
 			void findMainColor(const Bitmap& bitmap, float& outHue, bool& outGray)
@@ -110,7 +110,7 @@ namespace n3ds
 				outGray = (colorful * 10 < pixels * 3);
 			}
 
-			uint32 recolor(uint32 pixel, Color color, float mainHue, bool isGray)
+			uint32 recolor(uint32 pixel, Color color, float mainHue, bool isGray, float rainbow)
 			{
 				if (color == Color::GOLD)
 				{
@@ -119,7 +119,7 @@ namespace n3ds
 				}
 				const Hsv before = toHsv(pixel);
 				const float distance = getHueDistance(before.h, mainHue);
-				bool affected = (before.s > 0.2f && std::fabs(distance) < 0.14f);
+				bool affected = (before.s > 0.2f && (std::fabs(distance) < 0.14f || color == Color::RAINBOW));
 				Hsv after = before;
 				if (isGray && before.s <= 0.3f && before.v > 0.2f && before.v < 0.95f)
 				{
@@ -145,7 +145,9 @@ namespace n3ds
 				}
 				else
 				{
-					after.h = HUES[(int)color] + ((before.s > 0.2f) ? distance * 0.5f : 0.0f);
+					after.h = (color == Color::RAINBOW) ? rainbow : (HUES[(int)color] + ((before.s > 0.2f) ? distance * 0.5f : 0.0f));
+					if (color == Color::RAINBOW)
+						after.s = std::max(after.s, 0.65f);
 					fromHsv(after, result);
 					// It shouldn't look a lot darker or lighter than before
 					const float original[3] = { (float)(pixel & 0xff) / 255.0f, (float)(pixel >> 8 & 0xff) / 255.0f, (float)(pixel >> 16 & 0xff) / 255.0f };
@@ -226,7 +228,16 @@ namespace n3ds
 					".WWWWWWWWWWWWW",
 					"WWWWWWWWWWWwWw",
 					"WWWWWWWWWWWWw.",
-					".wwwwwwwwwww.." } }
+					".wwwwwwwwwww.." } },
+				{ 11, 8, {			// Halo, floating above the head
+					"..OYYYYYO..",
+					"OYW.....YYO",
+					"OYY.....WYO",
+					"..OYYYYYO..",
+					"...........",
+					"...........",
+					"...........",
+					"..........." } }
 			};
 
 			const Drawing THINGS[(int)PetThing::_NUM] =
@@ -287,7 +298,31 @@ namespace n3ds
 					"..Y..",
 					"WYWYW",
 					"..Y..",
-					"..W.." } }
+					"..W.." } },
+				{ 11, 11, {			// BUBBLE
+					"...CCCCC...",
+					".CC.....CC.",
+					".C.WW....C.",
+					"C.WW......C",
+					"C.W.......C",
+					"C.........C",
+					"C.........C",
+					"C.......W.C",
+					".C.....W.C.",
+					".CC.....CC.",
+					"...CCCCC..." } },
+				{ 11, 11, {			// SHIELD
+					"...BBBBB...",
+					".BBCCCCCBB.",
+					".BCWWC.CCB.",
+					"BCWW....CCB",
+					"BCW......CB",
+					"BCC.....CCB",
+					"BC......CCB",
+					"BCC....CWCB",
+					".BCC.CCWCB.",
+					".BBCCCCCBB.",
+					"...BBBBB..." } }
 			};
 
 			uint32 getInk(char letter)
@@ -304,6 +339,7 @@ namespace n3ds
 					case 'Y':  return rgb(0xfcd800);
 					case 'O':  return rgb(0xd87800);
 					case 'B':  return rgb(0x3078fc);
+					case 'C':  return rgb(0x90e0fc);
 					case 'G':  return rgb(0x20a828);
 					case 'D':  return rgb(0x303048);
 					case 'L':  return rgb(0x7880a8);
@@ -467,7 +503,7 @@ namespace n3ds
 				{
 					const uint32 pixel = source.getPixel(x, y);
 					if ((pixel >> 24) != 0)
-						target.setPixel(margin.x + x, margin.y + y, (mLook.mColor == Color::NORMAL) ? pixel : recolor(pixel, mLook.mColor, mHue, mIsGray));
+						target.setPixel(margin.x + x, margin.y + y, (mLook.mColor == Color::NORMAL) ? pixel : recolor(pixel, mLook.mColor, mHue, mIsGray, (float)y / (float)source.getHeight() + (float)x * 0.006f + (float)mPrepared * 0.06f));
 				}
 			}
 			mOrigins[mPrepared] = origin + margin;

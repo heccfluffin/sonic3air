@@ -324,10 +324,10 @@ namespace n3ds
 			const int level = pet::get().getLook().mLevel;
 			if (level <= before)
 				return;
-			static const char* const NEWS[pet::MAX_LEVEL + 1] = { "", "", " finds rings for you now! And look, a party hat!", " learned a trick! And there's a flower for it.",
-																  " saves your rings when you get hurt! With a top hat.", " is your BEST FRIEND now! It earned a crown!" };
+			static const char* const NEWS[pet::MAX_LEVEL + 1] = { "", "", " finds rings for you now! And look, a party hat!", " learned a trick, and bops badniks in acts! It gets a flower.",
+																  " saves your lost rings, and brings you air under water! With a top hat.", " is your BEST FRIEND now! A crown, a shield for you, and RAINBOW colors! " };
 			RMX_LOG_INFO("Pet: " << getName() << " is level " << level << " now");
-			say("LEVEL " + std::to_string(level) + "! " + getName() + NEWS[level], 150);
+			say("LEVEL " + std::to_string(level) + "! " + getName() + NEWS[level] + pet::takeReward(), (level == pet::MAX_LEVEL) ? 260 : 170);
 			changeLook();
 			addHearts(mPet, 8);
 			for (int k = 0; k < 6; ++k)
@@ -335,6 +335,21 @@ namespace n3ds
 			gearsounds::play(Sound::CATCH);
 			notificationlight::pulse(notificationlight::Color::PINK);
 			setState(mPet, (level >= pet::LEVEL_KNOWS_TRICK) ? State::TRICK : State::HOP);
+		}
+
+		void PetRoom::tellSkills()
+		{
+			const pet::Look& look = mPet.mPicture.getLook();
+			const int friends = pet::get().countBestFriends();
+			mSkillLine = (mSkillLine + 1) % 3;
+			if (mSkillLine == 0)
+				say("Best friends: " + std::to_string(friends) + " of " + std::to_string(badniks::NUM_BADNIKS) + "! Each one brings a voucher, every tenth a bonus box.", 130);
+			else if (mSkillLine == 1)
+				say("Level " + std::to_string(look.mLevel) + ": it " + pet::getSkill(look.mLevel) + ".", 90);
+			else if (look.mLevel < pet::MAX_LEVEL)
+				say("At level " + std::to_string(look.mLevel + 1) + ", it " + pet::getSkill(look.mLevel + 1) + ".", 90);
+			else
+				say("It can do everything a badnik can do. Now make friends with the others!", 100);
 		}
 
 		bool PetRoom::feed()

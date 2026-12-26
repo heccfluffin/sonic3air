@@ -52,7 +52,7 @@ namespace n3ds
 		};
 
 		// Small things to draw, also in the act
-		enum class PetThing { HEART, HEART_SMALL, SLEEP, SURPRISE, NOTE, RING, STAR, _NUM };
+		enum class PetThing { HEART, HEART_SMALL, SLEEP, SURPRISE, NOTE, RING, STAR, BUBBLE, SHIELD, _NUM };
 		const Bitmap& getPetThing(PetThing thing);
 		Bitmap makeHatIcon(pet::Hat hat);				// Empty for none
 		Bitmap makeHalfSize(const Bitmap& bitmap);

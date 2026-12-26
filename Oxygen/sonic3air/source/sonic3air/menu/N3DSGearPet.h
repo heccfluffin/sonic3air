@@ -34,6 +34,7 @@ namespace n3ds
 
 			void changeLook();			// After another color or hat
 			bool feed();				// False if it doesn't want anything now, see the status
+			void tellSkills();			// In the status, something else each time
 			void setVisitor(uint64 id, const std::string& name, const pet::Look& look);		// 0 for nobody
 
 			inline const std::string& getStatus() const  { return mLine; }
@@ -113,6 +114,7 @@ namespace n3ds
 			int mStrokes = 0;
 			int mSinceTouch = 0;
 			int mPlayed = 0;
+			int mSkillLine = 0;
 
 			std::string mLine;
 			int mLineTicks = 0;

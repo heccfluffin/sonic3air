@@ -467,7 +467,11 @@ color themes.
   - **Pet:** a badnik you've caught can live with you: PET on the radar's page, then choose one and tap ADOPT. Stroke it with your finger, tap
     next to it to throw a ring, or FEED it (10 rings from the Ring Bank, up to three meals a day). COLOR paints it, HAT dresses it up, and COMES / STAYS
     tells whether it follows you through the acts. That's how you become friends, and with each of the five levels there's another hat. From level 2 on it
-    finds a ring now and then, at level 3 it learns a trick, and from level 4 on it brings back up to 10 of the rings you lose, once in each act. It never
+    finds rings now and then, from level 3 on it bops badniks that come close (not bosses), from level 4 on it brings back up to 10 of the rings you lose and
+    a bubble of air when you're about to drown, and at level 5 it brings a shield when you've been without rings and shield for a while. The last three
+    work once in each act. Tap the panel with its name to see what it can do.
+    A pet at level 5 is a **best friend**: that's a voucher, and a rainbow color for it. Every tenth best friend brings a bonus box, five of them a halo for
+    all pets, and friendship grows twice as fast with five of them and three times with fifteen. It never
     gets sad or runs away, and you can change pets at any time: each one remembers its friend. In Time Attack and races it stays at home, and in the
     Chaos Challenge and Ring Rush it's only there to look cute. With a friend nearby, their pet comes to visit.
 - **Radio:** plays any zone's music in every act, instead of the act's own. Boss fights, invincibility and the like keep theirs, and so does the

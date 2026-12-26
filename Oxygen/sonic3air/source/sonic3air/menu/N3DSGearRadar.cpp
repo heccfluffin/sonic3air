@@ -13,6 +13,7 @@
 #include "sonic3air/menu/N3DSGearRadar.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
+#include "sonic3air/menu/N3DSPetArt.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/SharedResources.h"
 
@@ -742,6 +743,8 @@ namespace n3ds
 			mPictures[cell].draw(canvas, rect.x + rect.width / 2, rect.y + 29, rect.width - 8, 46, (caught && selected) ? (tick / 5) % 2 : 0,
 								 !caught ? Canvas::Look::SILHOUETTE : gold ? Canvas::Look::GOLD : Canvas::Look::NORMAL, rare);
 			canvas.resetClip();
+			if (caught && pet::getLevel(pet::get().getPet(index).mFriendship) >= pet::MAX_LEVEL)
+				canvas.drawBitmap(getPetThing(PetThing::HEART), rect.x + rect.width - 13, rect.y + 5);
 			// Long names take two lines
 			const std::string name = caught ? info.mName : "???";
 			const uint32 color = gold ? rgb(0xffe060) : caught ? rgb(0xffffff) : rgb(0x8890a8);

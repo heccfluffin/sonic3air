@@ -6,7 +6,8 @@
 - Badnik pets! Any badnik you've caught with the Badnik Radar can move in with you: Sonic Gear -> RADAR -> PET. It lives in a corner of its own zone.
 - Stroke it with your finger, throw a ring for it to catch, or share a meal of rings. It never gets sad if you're away, only happier when you're back.
 - Paint it in one of 11 colors. A green Butterdroid? A pink Penguinator? Why not! Gold is for those you caught golden.
-- It follows you through the acts, loops and all. The better friends you are, the more it can do: it finds rings, learns a trick, and brings back some of the rings you lose. And there are hats.
+- It follows you through the acts, and helps. The better friends you are, the more it can do: it finds rings, bops badniks that come close, brings back rings you lost, brings you air under water, and a shield when you've got nothing left. And there are hats.
+- Best friends (level 5) bring a voucher and turn RAINBOW if you like. Every tenth one brings a bonus box, and five of them a halo. The more best friends you have, the faster the next ones get there.
 - With a friend nearby, their pet comes to visit yours.
 
 ## b131 | Dec 25, 2026

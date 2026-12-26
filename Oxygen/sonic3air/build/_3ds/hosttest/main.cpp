@@ -2409,7 +2409,30 @@ namespace
 			}
 		}
 		check(days >= 3 && days <= 7, "best friends within a week");
-		check(keeper.setHat(Hat::CROWN, 1), "and there's the crown");
+		check(keeper.setHat(Hat::CROWN, 1) && keeper.setColor(Color::RAINBOW, collection) && !keeper.setHat(Hat::HALO, 1) && keeper.countBestFriends() == 1 && keeper.getFactor() == 1, "and there's the crown, and the rainbow. The halo takes more friends");
+		{
+			n3ds::badniks::Collection all;
+			Keeper many;
+			int daysForAll = 0;
+			bool halo = true;
+			for (int kind = 0; kind < n3ds::badniks::NUM_BADNIKS; ++kind)
+			{
+				all.add({ kind, false }, 20261224);
+				many.adopt(kind, all);
+				halo = halo && many.setHat(Hat::HALO, 1) == (kind >= FRIENDS_FOR_HALO) && !many.setColor(Color::RAINBOW, all);
+				while (many.getLook().mLevel < MAX_LEVEL && daysForAll < 1000)
+				{
+					++daysForAll;
+					for (int k = 0; k < 50; ++k)
+					{
+						for (int care = 0; care < (int)Care::VISIT; ++care)
+							many.care((Care)care, 20270000 + daysForAll);
+					}
+				}
+			}
+			check(halo && many.countBestFriends() == n3ds::badniks::NUM_BADNIKS && many.getFactor() == 3 && daysForAll < 120, "with more friends it's faster: " + std::to_string(daysForAll) + " days for all of them");
+		}
+		keeper.setColor(Color::GREEN, collection);
 		check(keeper.getDaysAway(20270100 + days) == 0 && keeper.getDaysAway(20270200 + days) == 31 && Keeper().getDaysAway(20270101) == 0, "it knows how long it was alone");
 
 		keeper.adopt(18, collection);
@@ -2472,6 +2495,20 @@ namespace
 		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_badniks.txt") << "badniks 1\ncaught=20200101 1\nfriend=0\n27 3 0\n";
 		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_pet.txt") << "pet 1\ncurrent=27 1\ntoday=20261214 3 0 0 0 0\nvisitors=0 0 0\n27 120 4 1\n";
 		check(n3ds::pet::get().getLook().mKind == 27 && n3ds::pet::get().getLook().mColor == n3ds::pet::Color::GREEN && n3ds::pet::get().getLook().mLevel == 3 && n3ds::pet::getDaysAway() == 10 && n3ds::pet::getMealsLeft() == 3, "the green Butterdroid waited the whole time");
+		const int vouchers = (int)n3ds::journal::get().mVouchers;
+		int rewards = 0;
+		for (int day = 1; day <= 8; ++day)
+		{
+			fake::setTime(2027, 1, day, 12, 0);
+			for (int k = 0; k < 40; ++k)
+			{
+				n3ds::pet::care(n3ds::pet::Care::MEAL);
+				n3ds::pet::care(n3ds::pet::Care::STROKE);
+				n3ds::pet::care(n3ds::pet::Care::WALK);
+				rewards += n3ds::pet::takeReward().empty() ? 0 : 1;
+			}
+		}
+		check(rewards == 1 && (int)n3ds::journal::get().mVouchers == vouchers + 1 && n3ds::pet::setColor(n3ds::pet::Color::RAINBOW), "a best friend brings one voucher, only once, and the rainbow");
 	}
 
 	std::string describe(const n3ds::heists::Plan& plan)
