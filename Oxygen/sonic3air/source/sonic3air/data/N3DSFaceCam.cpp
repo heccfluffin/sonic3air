@@ -565,6 +565,42 @@ namespace n3ds
 			drawer.printText(global::mOxyfontSmall, Recti(SIGN.x, SIGN.y + 5, SIGN.width, 10), "BRB", 5, Color(1.0f, 0.35f, 0.25f));
 		}
 
+		bool drawMachine(Bitmap& outBitmap, Vec2i& outOrigin)
+		{
+			// The window has to be a hole, for what's behind it
+			if (!romsprites::draw(MACHINE, false, outBitmap, &outOrigin))
+				return false;
+			const Vec2i seed(outOrigin.x - 20, outOrigin.y);
+			if (!outBitmap.isValidPosition(seed.x, seed.y))
+				return true;
+			const uint32 black = outBitmap.getPixel(seed.x, seed.y);
+			std::vector<Vec2i> open(1, seed);
+			const Recti window(outOrigin.x + WINDOW_X, outOrigin.y + WINDOW_Y, WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2);
+			while (!open.empty())
+			{
+				const Vec2i position = open.back();
+				open.pop_back();
+				if (!window.contains(position) || !outBitmap.isValidPosition(position.x, position.y) || outBitmap.getPixel(position.x, position.y) != black)
+					continue;
+				outBitmap.setPixel(position.x, position.y, 0);
+				open.emplace_back(position.x - 1, position.y);
+				open.emplace_back(position.x + 1, position.y);
+				open.emplace_back(position.x, position.y - 1);
+				open.emplace_back(position.x, position.y + 1);
+			}
+			return true;
+		}
+
+		bool drawHead(int face, Bitmap& outBitmap, Vec2i& outOrigin)
+		{
+			return romsprites::draw((face == 1) ? HEAD_SHOCKED : (face == 2) ? HEAD_SOOTY : HEAD_CALM, false, outBitmap, &outOrigin);
+		}
+
+		Recti getMachineWindow()
+		{
+			return Recti(WINDOW_X, WINDOW_Y, WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2);
+		}
+
 		void paintPixels(uint32* pixels, int width, int height)
 		{
 			const auto access = [&](int x, int y) -> uint32&  { return pixels[(doom::PICTURE_X + x) + y * width]; };
@@ -577,30 +613,10 @@ namespace n3ds
 				}
 			};
 
-			// The machine around the window, which has to be a hole for that
 			Bitmap bitmap;
 			Vec2i origin;
-			if (romsprites::draw(MACHINE, false, bitmap, &origin))
+			if (drawMachine(bitmap, origin))
 			{
-				const Vec2i seed(origin.x - 20, origin.y);
-				if (bitmap.isValidPosition(seed.x, seed.y))
-				{
-					const uint32 black = bitmap.getPixel(seed.x, seed.y);
-					std::vector<Vec2i> open(1, seed);
-					const Recti window(origin.x + WINDOW_X, origin.y + WINDOW_Y, WINDOW_WIDTH / 2, WINDOW_HEIGHT / 2);
-					while (!open.empty())
-					{
-						const Vec2i position = open.back();
-						open.pop_back();
-						if (!window.contains(position) || !bitmap.isValidPosition(position.x, position.y) || bitmap.getPixel(position.x, position.y) != black)
-							continue;
-						bitmap.setPixel(position.x, position.y, 0);
-						open.emplace_back(position.x - 1, position.y);
-						open.emplace_back(position.x + 1, position.y);
-						open.emplace_back(position.x, position.y - 1);
-						open.emplace_back(position.x, position.y + 1);
-					}
-				}
 				paint(FRAME, [&](int x, int y) -> uint32
 				{
 					// With a thin frame, and what isn't part of the machine is dark

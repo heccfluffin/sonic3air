@@ -164,6 +164,22 @@ namespace n3ds
 			}
 		}
 
+		const SpriteFrame* Actor::getFrame(uint8 frame) const
+		{
+			for (const SpriteFrame& other : mFrames)
+			{
+				if (other.mFrame == frame && !other.mBitmap.empty())
+					return &other;
+			}
+			return nullptr;
+		}
+
+		const SpriteFrame* Actor::getTails(int tick, bool flying) const
+		{
+			const size_t index = (size_t)(flying ? (5 + (tick / 2) % 2) : ((tick / 8) % 5));
+			return (index < mTails.size() && !mTails[index].mBitmap.empty()) ? &mTails[index] : nullptr;
+		}
+
 		int Actor::getBottom(uint8 frame) const
 		{
 			for (const SpriteFrame& other : mFrames)

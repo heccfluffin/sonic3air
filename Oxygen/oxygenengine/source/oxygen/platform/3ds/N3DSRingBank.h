@@ -123,6 +123,7 @@ namespace n3ds
 			bool buyGadget(Gadget gadget, uint64_t own);	// Or its next level
 			inline bool isLuckyRingOpen(uint32_t date) const  { return mLuckyDate != date; }
 			uint32_t payLuckyRing(uint32_t date);			// Once a day
+			inline void payBonus(uint32_t rings)			{ mInterest += rings; mChanged = true; }		// From elsewhere, like Robotnik's Quiz
 
 			std::string toText() const;
 			void fromText(const std::string& text);
@@ -192,6 +193,7 @@ namespace n3ds
 		bool announceRush();
 		bool isLuckyRingOpen();
 		uint32_t payLuckyRing();
+		void payBonus(uint32_t rings);
 
 		bool hasTheme(int theme);				// Also true for those that aren't a prize
 		bool hasPrank(int prank);

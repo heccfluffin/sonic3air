@@ -25,6 +25,7 @@
 #include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
+#include "oxygen/platform/3ds/N3DSQuiz.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSRace.h"
 #include "oxygen/platform/3ds/N3DSRaceTalk.h"
@@ -3618,6 +3619,185 @@ void gameBanana()
 	gamebanana::stop();
 }
 
+static void quizShow()
+{
+	using namespace n3ds;
+	// Every question there is: it has to fit, and make sense
+	const auto findProblem = [](const quiz::Question& question) -> std::string
+	{
+		if (question.mText.empty() || question.mText.length() > 80)
+			return "question length: " + question.mText;
+		if (question.mNote.empty() || question.mNote.length() > 62)
+			return "note length: " + question.mNote;
+		if (question.mCorrect < -1 || question.mCorrect >= 4 || (question.mCorrect == -1) != (question.mKind == quiz::Kind::GAG))
+			return "right answer: " + question.mText;
+		for (int k = 0; k < 4; ++k)
+		{
+			if (question.mAnswers[k].empty() || question.mAnswers[k].length() > 28)
+				return "answer length: " + question.mAnswers[k];
+			for (int j = 0; j < k; ++j)
+			{
+				if (question.mAnswers[j] == question.mAnswers[k])
+					return "same answer twice: " + question.mText;
+			}
+		}
+		for (const std::string* text : { &question.mText, &question.mNote, &question.mAnswers[0], &question.mAnswers[1], &question.mAnswers[2], &question.mAnswers[3] })
+		{
+			for (const char character : *text)
+			{
+				if (character < 32 || character > 126)
+					return "letters: " + *text;
+			}
+		}
+		return "";
+	};
+	std::string problems;
+	std::set<std::string> texts;
+	int perDifficulty[3] = { 0 };
+	for (int k = 0; k < quiz::getNumTexts(); ++k)
+	{
+		const quiz::Question question = quiz::getText(k);
+		const std::string problem = findProblem(question);
+		problems += problem.empty() ? "" : (problem + "; ");
+		if (!texts.insert(question.mText).second)
+			problems += "twice: " + question.mText + "; ";
+		++perDifficulty[question.mDifficulty];
+	}
+	for (int k = 0; k < quiz::getNumGags(); ++k)
+		problems += findProblem(quiz::getGag(k));
+	check(problems.empty(), "all " + std::to_string(quiz::getNumTexts()) + " questions fit (" + std::to_string(perDifficulty[0]) + " easy, " + std::to_string(perDifficulty[1]) + " medium, " + std::to_string(perDifficulty[2]) + " hard): " + problems);
+
+	// Three years of daily shows
+	static const int DAYS[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+	std::map<std::string, int> lastSeen;
+	std::map<int, int> rightPlaces;
+	std::set<int> kinds;
+	int number = 0;
+	int soonest = 9999;
+	bool different = true;
+	std::string previous;
+	for (int year = 2026; year <= 2028; ++year)
+	{
+		for (int month = 1; month <= 12; ++month)
+		{
+			for (int day = 1; day <= DAYS[month - 1]; ++day, ++number)
+			{
+				const std::vector<quiz::Question> show = quiz::makeDailyShow((uint32_t)(year * 10000 + month * 100 + day));
+				if ((int)show.size() != quiz::DAILY_QUESTIONS)
+					problems += "size; ";
+				std::string all;
+				for (const quiz::Question& question : show)
+				{
+					problems += findProblem(question);
+					kinds.insert((int)question.mKind);
+					++rightPlaces[question.mCorrect];
+					all += question.mText + question.mAnswers[0];
+					if (question.mKind == quiz::Kind::TEXT)
+					{
+						const auto it = lastSeen.find(question.mText);
+						if (it != lastSeen.end())
+							soonest = std::min(soonest, number - it->second);
+						lastSeen[question.mText] = number;
+					}
+				}
+				different &= (all != previous);
+				previous = all;
+			}
+		}
+	}
+	check(problems.empty() && different, std::to_string(number) + " daily shows, all of them fine: " + problems);
+	check((int)lastSeen.size() == quiz::getNumTexts() && soonest >= 7, "... all questions are used, and none comes again within " + std::to_string(soonest) + " days");
+	check((int)kinds.size() == 9 && rightPlaces[0] > 2000 && rightPlaces[1] > 2000 && rightPlaces[2] > 2000 && rightPlaces[3] > 2000, "... with all kinds, and the right answer is anywhere");
+	const std::vector<quiz::Question> once = quiz::makeDailyShow(20261226);
+	const std::vector<quiz::Question> again = quiz::makeDailyShow(20261226);
+	bool same = true;
+	for (int k = 0; k < quiz::DAILY_QUESTIONS; ++k)
+	{
+		same &= (once[k].mText == again[k].mText && once[k].mAnswers[2] == again[k].mAnswers[2] && once[k].mCorrect == again[k].mCorrect);
+		printf("    %d. %s  [%s | %s | %s | %s]  %s\n", k + 1, once[k].mText.c_str(), once[k].mAnswers[0].c_str(), once[k].mAnswers[1].c_str(), once[k].mAnswers[2].c_str(), once[k].mAnswers[3].c_str(), (once[k].mCorrect < 0) ? "all" : once[k].mAnswers[once[k].mCorrect].c_str());
+	}
+	check(same, "the same show for everybody");
+
+	// What's right: the generated ones against the game's order and the badniks' own list
+	{
+		int seen = 0;
+		for (uint32_t seed = 1; seed <= 60; ++seed)
+		{
+			quiz::EndlessShow show(seed);
+			std::set<std::string> ids;
+			for (int k = 0; k < 60; ++k)
+			{
+				const quiz::Question question = show.next();
+				problems += findProblem(question);
+				++seen;
+				if (k < 40 && !ids.insert(std::to_string((int)question.mKind) + "/" + std::to_string(question.mSubject)).second)
+					problems += "again: " + question.mText + "; ";
+				const std::string right = question.mAnswers[std::max(question.mCorrect, 0)];
+				if ((question.mKind == quiz::Kind::BADNIK || question.mKind == quiz::Kind::SHADOW) && right != badniks::getInfo(question.mSubject).mName)
+					problems += "badnik; ";
+				if (question.mKind == quiz::Kind::PLACE && right != challenges::getZoneName((uint8_t)(question.mSubject >> 8)))
+					problems += "place " + right + "/" + challenges::getZoneName((uint8_t)(question.mSubject >> 8)) + "; ";
+				if (question.mKind == quiz::Kind::HOME && right != challenges::getZoneName(badniks::getInfo(question.mSubject).mZone))
+					problems += "home; ";
+				if (question.mKind == quiz::Kind::ORDER)
+				{
+					for (const std::string& answer : question.mAnswers)
+					{
+						if (question.mText.find(answer) != std::string::npos)
+							problems += "gives it away: " + question.mText + "; ";
+					}
+				}
+			}
+		}
+		check(problems.empty(), std::to_string(seen) + " endless questions: " + problems.substr(0, 300));
+	}
+	check(quiz::getSeconds(true, 9) == 20.0f && quiz::getSeconds(false, 0) == 20.0f && quiz::getSeconds(false, 500) == 10.0f, "time for an answer");
+	check(quiz::getPoints(20.0f, 20.0f, 0) == 200 && quiz::getPoints(0.0f, 20.0f, 0) == 100 && quiz::getPoints(-5.0f, 20.0f, 100) == 200, "points for an answer");
+
+	// The show of the day pays once
+	fake::setTime(2026, 12, 26, 12, 0);
+	const uint32_t xpBefore = challenges::get().mXp;
+	const uint32_t vouchersBefore = journal::get().mVouchers;
+	const uint64_t interestBefore = ringbank::get().getInterest();
+	quiz::Reward reward;
+	check(quiz::get().mDate == 20261226 && quiz::get().mAnswered == 0 && !quiz::finish(reward), "a new show, nothing to pay yet");
+	for (int k = 0; k < 4; ++k)
+		quiz::onAnswer(true, 200);
+	quiz::onJoker(1);
+	quiz::Record copy;
+	copy.fromText(quiz::get().toText());
+	check(copy.mAnswered == 4 && copy.mRight == 4 && copy.mResults == 15 && copy.mPoints == 800 && copy.mStreak == 4 && copy.mJokers == 2 && !copy.mPaid, "left in the middle, it goes on there later");
+	for (int k = 4; k < 10; ++k)
+		quiz::onAnswer(true, 200);
+	quiz::onAnswer(true, 200);
+	check(quiz::finish(reward) && reward.mXp == 75 && reward.mRings == 100 && reward.mVouchers == 1 && quiz::get().mPoints == 2000, "ten of ten: 75 XP, 100 rings and a voucher");
+	check(!quiz::finish(reward) && challenges::get().mXp == xpBefore + 75 && journal::get().mVouchers >= vouchersBefore + 1 && ringbank::get().getInterest() >= interestBefore + 100, "... only once");
+	fake::setTime(2026, 12, 27, 0, 5);
+	check(quiz::get().mAnswered == 0 && !quiz::get().mPaid && quiz::get().mPerfect == 1 && quiz::get().mShows == 1, "a new day, a new show");
+	check(quiz::onEndless(12) && !quiz::onEndless(11) && quiz::get().mBestEndless == 12 && quiz::get().mTotalRight == 33, "the endless record");
+	check(quiz::getReward(0).mXp == 0 && quiz::getReward(9).mVouchers == 0 && quiz::getReward(9).mXp == 45, "less for less");
+
+	// The file may say anything
+	copy.fromText("quiz 1\ntoday=20261227 99 65535 9999999 99 255 1\ntotal=1 2 3 -5 -5\n");
+	check(copy.mAnswered == 10 && copy.mRight == 10 && copy.mPoints == 3000 && copy.mJokers == 3 && copy.mBestDaily == 0 && copy.mBestEndless == 0, "an edited file");
+	copy.fromText("something else\n");
+	check(copy.mDate == 0 && copy.mShows == 0, "no quiz file at all");
+}
+
+static void quizReload()
+{
+	using namespace n3ds;
+	fake::setTime(2026, 12, 26, 12, 0);
+	mkdir("sdmc:/3ds", 0777);
+	mkdir("sdmc:/3ds/sonic3air", 0777);
+	mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
+	FILE* file = fopen("sdmc:/3ds/sonic3air/savedata/3ds_quiz.txt", "wb");
+	fputs("quiz 1\ntoday=20261226 7 91 900 2 1 0\ntotal=3 1 55 1700 21\n", file);
+	fclose(file);
+	const quiz::Record& record = quiz::get();
+	check(record.mAnswered == 7 && record.mRight == 5 && record.mPoints == 900 && record.mBestEndless == 21 && record.mTotalRight == 55, "the quiz goes on after a restart");
+}
+
 int main(int argc, char** argv)
 {
 	if (argc < 3)
@@ -3632,7 +3812,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

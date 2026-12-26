@@ -44,6 +44,12 @@ namespace n3ds
 
 		void render(int width, int height, int pictureTop);
 
+		// For others: his machine with a hole for the window, and his head for in there, which is from its origin on 21 pixels
+		// to the left and 2 down. The faces are 0 for calm, 1 for shocked and 2 for sooty
+		bool drawMachine(Bitmap& outBitmap, Vec2i& outOrigin);
+		bool drawHead(int face, Bitmap& outBitmap, Vec2i& outOrigin);
+		Recti getMachineWindow();				// From the machine's origin
+
 		// Into the right side of the challenge's shared picture (see "chaosmode")
 		void paintTexts(Drawer& drawer);
 		void paintPixels(uint32* pixels, int width, int height);

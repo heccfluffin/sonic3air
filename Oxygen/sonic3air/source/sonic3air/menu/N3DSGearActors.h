@@ -53,6 +53,8 @@ namespace n3ds
 			bool prepare();				// One frame each time. False if they're all there
 			inline Character getCharacter() const  { return mCharacter; }
 			void draw(Canvas& canvas, int x, int y, uint8 frame, bool flip, int size = 2, int flash = 0, uint32 tint = 0) const;
+			const SpriteFrame* getFrame(uint8 frame) const;		// For drawing it somewhere else. Null if it isn't there
+			const SpriteFrame* getTails(int tick, bool flying) const;
 			int getBottom(uint8 frame) const;
 			Vec2i getTop(uint8 frame) const;
 			void drawTails(Canvas& canvas, int x, int y, int tick, bool flying, bool flip) const;		// Behind him. Nothing for the others

@@ -2,7 +2,13 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Dec 25, 2026
+## next | Dec 26, 2026
+- Robotnik's Quiz! Doctor Robotnik hosts his own show, live from his machine: 3DS menu -> Challenge. Ten questions a day, the same for everyone, so you can compare with your friends.
+- He asks about zones, bosses and badniks, plays music and sounds from the game, and shows pictures and shadows. A right answer hits his machine. A wrong one gets you a pie.
+- Two jokers for each show: 50 / 50, and Tails, who's usually right. Usually.
+- Right answers bring XP and rings, and all ten a voucher. If that's not enough, the endless show goes on until your third mistake.
+
+## b132 | Dec 26, 2026
 - Badnik pets! Any badnik you've caught with the Badnik Radar can move in with you: Sonic Gear -> RADAR -> PET. It lives in a corner of its own zone.
 - Stroke it with your finger, throw a ring for it to catch, or share a meal of rings. It never gets sad if you're away, only happier when you're back.
 - Paint it in one of 11 colors. A green Butterdroid? A pink Penguinator? Why not! Gold is for those you caught golden.

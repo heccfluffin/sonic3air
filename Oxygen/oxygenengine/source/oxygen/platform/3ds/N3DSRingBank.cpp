@@ -768,6 +768,13 @@ namespace n3ds
 			return paid;
 		}
 
+		void payBonus(uint32_t rings)
+		{
+			load();
+			gBank.payBonus(rings);
+			save();
+		}
+
 		void setStation(int station)
 		{
 			load();

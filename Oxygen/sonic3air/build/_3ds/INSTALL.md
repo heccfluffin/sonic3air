@@ -321,6 +321,11 @@ in zones you've already reached. They count in a normal game and in Act Select.
   - **Golden Vaults:** about every other rush has one, and rarely it's nothing but vaults. A vault is built anew each time, from 16 usual
     and 10 rare, crazy kinds of rooms (pictures made of rings, a tower, a giant fall...), in yellow gold, rose gold, white gold or emerald.
     Some have a twist: Moon Gravity, a Ring Storm, or Rainbow Gold. The game walks through each one before you do, so there's always a way to the gate.
+- **Robotnik's Quiz:** ten questions about the game each day, the same for everyone, with Robotnik as the host. Choose an answer with the
+  Circle Pad or D-Pad and **A**. Being fast brings more points. There are two jokers for each show: **Y** takes away two wrong answers, and **X** asks
+  Tails (who isn't always right). You can leave with **B** and go on later the same day. Each right answer is worth 5 XP and
+  10 rings for the Ring Bank, and all ten bring 25 XP more and a voucher. The endless show (Left / Right) goes on until the
+  third mistake, just for the record. Saved in `savedata/3ds_quiz.txt`. You play as whoever is chosen for the Chaos Challenge.
 - **Act Machine:** builds a new act each time, from the pieces of a real one: Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden,
   Lava Reef or Death Egg. Left / Right picks the zone, or leaves it to the machine. Get to the gate at the end. There's nothing to win, it's just for fun,
   and the game makes sure there's always a way through.

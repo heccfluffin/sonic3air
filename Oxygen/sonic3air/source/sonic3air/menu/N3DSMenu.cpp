@@ -13,6 +13,7 @@
 
 #include "sonic3air/menu/N3DSMenu.h"
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
+#include "sonic3air/menu/N3DSQuizShow.h"
 #include "sonic3air/menu/N3DSSpark.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/N3DSGear.h"
@@ -46,6 +47,7 @@
 #include "oxygen/platform/3ds/N3DSPlayCoins.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
+#include "oxygen/platform/3ds/N3DSQuiz.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSWhatsNew.h"
@@ -90,6 +92,7 @@ namespace
 	static constexpr uint32 CHALLENGE_RUSH = 0x706;			// The Ring Rush; the options are who plays it
 	static constexpr uint32 CHALLENGE_PRACTICE = 0x708;		// Doom practice; the options are the acts
 	static constexpr uint32 CHALLENGE_MACHINE = 0x710;		// The Act Machine; the options are the zones it knows
+	static constexpr uint32 CHALLENGE_QUIZ = 0x711;			// Robotnik's Quiz; the options are the two kinds of show
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
 	static constexpr uint32 CHALLENGE_SWAP = 0x70c;			// A new challenge for one not beaten yet; the options are which one
@@ -119,7 +122,7 @@ namespace
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_MACHINE, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -926,6 +929,7 @@ GameMenuBase::BaseState N3DSMenu::getBaseState() const
 		case State::STATS:		  return BaseState::SHOW;
 		case State::WHATSNEW:	  return BaseState::SHOW;
 		case State::CREDITS:	  return BaseState::SHOW;
+		case State::QUIZ:		  return BaseState::SHOW;
 		case State::SWAP:		  return BaseState::SHOW;
 		case State::TEAM:		  return BaseState::SHOW;
 		case State::FADE_TO_MENU: return BaseState::FADE_OUT;
@@ -1575,6 +1579,12 @@ void N3DSMenu::rebuildTabs()
 			}
 		}
 		{
+			GameMenuEntry& entry = entries.addEntry("Robotnik's Quiz", CHALLENGE_QUIZ);
+			entry.addOption("TODAY'S SHOW", 0);
+			entry.addOption("ENDLESS SHOW", 1);
+			entry.setSelectedIndexByValue(mQuizChoice);
+		}
+		{
 			GameMenuEntry& entry = entries.addEntry("Act Machine", CHALLENGE_MACHINE);
 			entry.addOption("ANY ZONE", 0);
 			for (int k = 0; k < n3ds::madeact::getNumThemes(); ++k)
@@ -1974,6 +1984,17 @@ void N3DSMenu::update(float timeElapsed)
 	{
 		updateCredits(timeElapsed, accept, back);
 	}
+	else if (mState == State::QUIZ)
+	{
+		mQuizFade = std::min(mQuizFade + timeElapsed * 4.0f, 1.0f);
+		if (!mQuizShow->update(timeElapsed))
+		{
+			mQuizShow->stop();
+			mQuizShow.reset();
+			AudioOut::instance().setMenuMusic(0x2f);
+			mState = State::SHOW;
+		}
+	}
 	else if (mState == State::STATS)
 	{
 		if (accept || back)
@@ -2054,6 +2075,11 @@ void N3DSMenu::update(float timeElapsed)
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_MACHINE)
 			{
 				mMachineChoice = mActiveMenu->selected().selected().mValue;
+				playMenuSound(0x5b);
+			}
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_QUIZ)
+			{
+				mQuizChoice = mActiveMenu->selected().selected().mValue;
 				playMenuSound(0x5b);
 			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_PRACTICE)
@@ -2299,6 +2325,11 @@ void N3DSMenu::onAccept()
 			}
 			mStartingRush = true;
 			fadeToChallenge();
+			return;
+		}
+		if (data == CHALLENGE_QUIZ)
+		{
+			startQuiz();
 			return;
 		}
 		if (data == CHALLENGE_MACHINE)
@@ -2705,9 +2736,17 @@ void N3DSMenu::render()
 	Drawer& drawer = EngineMain::instance().getDrawer();
 	const n3ds::shop::Data& shop = n3ds::shop::get();
 
+	if (mState == State::QUIZ && mQuizFade >= 1.0f)
+	{
+		// Nothing else can be seen
+		mQuizShow->render(1.0f);
+		drawer.performRendering();
+		return;
+	}
+
 	int anchorX = 200;
 	float alpha = 1.0f;
-	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS)
+	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS && mState != State::QUIZ)
 	{
 		anchorX += roundToInt((1.0f - mVisibility) * 300.0f);
 		alpha = mVisibility;
@@ -3314,6 +3353,8 @@ void N3DSMenu::render()
 						line = n3ds::ringbank::isRushUnlocked() ? "Go on, fill my bank! I mean... YOUR bank. Hohoho! The clock is ticking!" : "My golden acts? They're for good customers of my bank only. Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_PRACTICE)
 						line = "Practising for my DOOM challenge? Hohoho! It won't help you!";
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_QUIZ)
+						line = "Step right up to MY quiz show! Wrong answers get a pie. I baked plenty. Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_MACHINE)
 						line = "Behold, my ACT MACHINE! It builds zones all by itself. Even I don't know what comes out!";
 					else if (n3ds::chaos::get().isHoliday())
@@ -3838,6 +3879,47 @@ void N3DSMenu::render()
 						description = "Something golden is waiting here. It opens once there are 5,000 rings in the Ring Bank. Every ring you collect in the game counts!";
 					}
 				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_QUIZ)
+				{
+					// The quiz: him on TV, with question marks and lights around
+					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
+					const n3ds::quiz::Record& record = n3ds::quiz::get();
+					drawer.drawRect(imageRect, Color(0.3f, 0.04f, 0.12f, tabAlpha));
+					drawer.pushScissor(imageRect);
+					for (int k = 0; k < 8; ++k)
+					{
+						const int y = (int)std::fmod(time * (float)(12 + (k * 7) % 11) + (float)(k * 23), (float)(imageRect.height + 16)) - 12;
+						drawer.printText(global::mSonicFontB, Recti(imageRect.x + 2 + (k * 29) % (imageRect.width - 8), imageRect.y + y, 0, 10), "?", 1, Color(1.0f, 0.55f, 0.2f, tabAlpha * 0.6f));
+					}
+					if (mHasRobotnik)
+					{
+						DrawerTexture& texture = mRobotnik[((int)(time * 5.0f) & 1) ? ROBOTNIK_EGG_MOBILE_TALK2 : ROBOTNIK_EGG_MOBILE_TALK1];
+						const Vec2i size = texture.accessBitmap().getSize();
+						drawer.drawRect(Recti(imageRect.x + (imageRect.width - size.x) / 2, imageRect.y + (imageRect.height - size.y) / 2 + roundToInt(std::sin(time * 2.5f) * 2.0f), size.x, size.y), texture, Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					}
+					drawer.popScissor();
+					for (int k = 0; k < 16; ++k)
+					{
+						const bool lit = ((k + (int)(time * 5.0f)) % 3) == 0;
+						for (int edge = 0; edge < 2; ++edge)
+							drawer.drawRect(Recti(imageRect.x + k * imageRect.width / 16 + 1, imageRect.y + edge * (imageRect.height - 3), 3, 3), lit ? Color(1.0f, 1.0f, 0.7f, tabAlpha) : Color(0.7f, 0.4f, 0.1f, tabAlpha));
+					}
+					if (isSelected)
+						status = "< " + entry.selected().mText + " >";
+					else if (record.mPaid)
+						status = String(0, "%d OF %d", record.mRight, n3ds::quiz::DAILY_QUESTIONS).toStdString();
+					else
+						status = "NEW SHOW!";
+					statusColor = Color(1.0f, 0.75f, 0.35f, tabAlpha);
+					if (mQuizChoice != 0)
+						description = String(0, "He won't stop asking until your third mistake. Just for fun and the record: %d right answers.", record.mBestEndless).toStdString();
+					else if (record.mPaid)
+						description = String(0, "Today: %d right, %d points. New questions tomorrow, or try the endless show with Left / Right!", record.mRight, record.mPoints).toStdString();
+					else if (record.mAnswered > 0)
+						description = String(0, "He's waiting with question %d! The show goes on where you left it.", record.mAnswered + 1).toStdString();
+					else
+						description = "Ten questions about the game, new ones each day and the same for everyone. Right answers bring XP and rings, ten of them a voucher!";
+				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_MACHINE)
 				{
 					// The Act Machine: bits of the zones on rollers, like a slot machine
@@ -4294,6 +4376,8 @@ void N3DSMenu::render()
 		renderWhatsNew(alpha);
 	else if (mState == State::CREDITS)
 		renderCredits(alpha);
+	else if (mState == State::QUIZ)
+		mQuizShow->render(mQuizFade);
 	else if (mState == State::SWAP)
 		renderSwap(alpha);
 	else if (mState == State::TEAM)
@@ -4561,6 +4645,15 @@ void N3DSMenu::startChaosChallenge()
 	}
 	n3ds::chaosmode::cancelPractice();
 	fadeToChallenge();
+}
+
+void N3DSMenu::startQuiz()
+{
+	playMenuSound(0x63);
+	mQuizShow.reset(new n3ds::quiz::Show());
+	mQuizShow->start(mQuizChoice == 0, (mChaosCharacters >= 1 && mChaosCharacters <= 3) ? mChaosCharacters : 1);
+	mQuizFade = 0.0f;
+	mState = State::QUIZ;
 }
 
 void N3DSMenu::fadeToChallenge()
