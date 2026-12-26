@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Dec 26, 2026
+## b138 | Dec 26, 2026
 - Doom Challenge: you don't just land in the Escape Zone anymore. Once you've beaten the act, the Death Egg's beam comes down and pulls you up through the clouds (jump or START skips the flight). Robotnik sees you in, sets off the self-destruct and flies off into the distance.
 - Vault Defense: three more bosses! HEY HO swings his axe at you, so get him from above or right after a swing. HEAT ARMS shoots from both ends of the room, and once both arms are broken, the big hand reaches for you and the rings: hit it once it's closed. And the DEATH BALL machine goes bowling. Roll into its balls to send them back up. Strike!
 - When a boss breaks in, Robotnik runs for it.
