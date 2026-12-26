@@ -81,7 +81,7 @@ namespace n3ds
 				{ false, 0x0900, 0x0400, Recti(211, 7, 109, 128), 76, 0 },
 				{ false, 0x1160, 0x06b0, Recti(HATCH_X, HATCH_Y, 64, 64), 0, 0 },		// A round hatch fits right into the opening
 				{ false, 0x08a0, 0x0380, Recti(0, FLOOR_Y, 320, 17), 0, 0xff181014 },	// The grating as the floor
-				{ false, 0x10c0, 0x0680, Recti(HATCH_X, PODIUM_Y, 64, 24), 0, 0 }		// One more piece of it, so he looks taller
+				{ false, 0x10c0, 0x0680, Recti(HATCH_X, PODIUM_Y, PODIUM_WIDTH, PODIUM_HEIGHT), 0, 0 }		// One more piece of it, so he looks taller
 			};
 
 			// Everything's further to the right there, with room on both sides
@@ -388,6 +388,7 @@ namespace n3ds
 			}
 			else if (romsprites::drawLevelPieces(FLYING_BATTERY, 0, ROOM, sizeof(ROOM) / sizeof(ROOM[0]), width, ROOM_HEIGHT, bitmap))
 			{
+				completePodium(bitmap, HATCH_X, PODIUM_Y);
 				for (int y = 0; y < ROOM_HEIGHT; ++y)
 					for (int x = 0; x < width; ++x)
 						mRoom[x + y * width] = bitmap.getPixel(x, y);

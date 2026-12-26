@@ -39,7 +39,8 @@ namespace n3ds
 			const int EXTRA = VAULT_HEIGHT;					// Below the room there's what moves
 
 			// Robotnik's hatch and his podium
-			#define HATCH_PIECES	{ false, 0x1160, 0x06b0, Recti(222, 39, 64, 64), 0, 0 },  { false, 0x10c0, 0x0680, Recti(222, 111, 64, 24), 0, 0 }
+			const Recti PODIUM(222, 111, PODIUM_WIDTH, PODIUM_HEIGHT);
+			#define HATCH_PIECES	{ false, 0x1160, 0x06b0, Recti(222, 39, 64, 64), 0, 0 },  { false, 0x10c0, 0x0680, PODIUM, 0, 0 }
 
 			const LevelPiece FIRST[] =
 			{
@@ -106,6 +107,7 @@ namespace n3ds
 				const Scene& scene = SCENES[vault];
 				if (!romsprites::drawLevelPieces(FLYING_BATTERY, 0, scene.mPieces, scene.mCount - (isDefended ? 0 : scene.mOnlyDefended), WIDTH, scene.mHeight, bitmap, 0))
 					return false;
+				completePodium(bitmap, PODIUM.x, PODIUM.y);
 				for (const Vec2i& end : scene.mEnds)
 				{
 					for (int y = 0; end.x > 0 && y < GIRDER_HEIGHT; ++y)
@@ -137,6 +139,16 @@ namespace n3ds
 		const VaultTheme& getVaultTheme(int vault)
 		{
 			return THEMES[clamp(vault, 0, ringbank::NUM_VAULTS - 1)];
+		}
+
+		void completePodium(Bitmap& bitmap, int x, int y)
+		{
+			const int END = 16;
+			for (int k = 0; k < PODIUM_HEIGHT; ++k)
+			{
+				for (int i = 0; i < END; ++i)
+					bitmap.setPixel(x + i, y + k, bitmap.getPixel(x + PODIUM_WIDTH - 1 - i, y + k));
+			}
 		}
 
 		bool drawVault(int vault, bool isDefended, VaultPicture& outPicture)

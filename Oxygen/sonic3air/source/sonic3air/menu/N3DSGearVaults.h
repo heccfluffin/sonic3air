@@ -59,6 +59,11 @@ namespace n3ds
 		bool drawVault(int vault, bool isDefended, VaultPicture& outPicture);
 		void drawVaultCard(int vault, int width, int height, std::vector<uint32>& outPixels);		// At half the size
 
+		// Robotnik's podium only has a right end in the zone, this gives it a mirrored left one
+		static const int PODIUM_WIDTH = 64;
+		static const int PODIUM_HEIGHT = 24;
+		void completePodium(Bitmap& bitmap, int x, int y);
+
 		// A name for each level, the numbers never end
 		std::string getLevelName(uint32 level);
 		uint32 getHatchColor(uint32 level, int light);		// Of 256; a new one every five levels, 0 for the original
