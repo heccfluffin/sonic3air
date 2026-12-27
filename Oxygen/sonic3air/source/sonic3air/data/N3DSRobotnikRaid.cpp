@@ -144,32 +144,125 @@ namespace n3ds
 			}
 
 			// The level's 16 x 16 block at a position (see N3DSEggRobos): the upper bits say how solid it is
-			bool isSolidAt(int x, int y, uint32 formsPointer = 0xfffff796)
+			// Returned if it's solid right there, else 0
+			uint16 getSolidBlock(int x, int y, uint32 formsPointer)
 			{
 				EmulatorInterface& emulatorInterface = emu();
 				if (x < 0 || y < 0)
-					return false;
+					return 0;
 				const int widthInChunks = emulatorInterface.readMemory16(0xffff8000);
 				const int heightInChunks = emulatorInterface.readMemory16(0xffff8004);
 				if ((x >> 7) >= widthInChunks || (y >> 7) >= std::max(heightInChunks, 1))
-					return false;
+					return 0;
 				const uint32 row = emulatorInterface.readMemory16(0xffff8008 + ((y >> 7) & 0x1f) * 4);
 				const uint8 chunk = emulatorInterface.readMemory8(0xffff0000 + row + (x >> 7));
 				const uint32 chunkData = 0xffff0000 + emulatorInterface.readMemory16(0x00f02a + chunk * 2);
 				const uint16 block = emulatorInterface.readMemory16(chunkData + ((y >> 4) & 7) * 16 + ((x >> 4) & 7) * 2);
 				if ((block & 0xf000) == 0)
-					return false;
+					return 0;
 
 				// Slopes: how high the ground is at this column of the block
 				const uint8 form = emulatorInterface.readMemory8(emulatorInterface.readMemory32(formsPointer) + (block & 0x03ff) * 2);
 				if (form == 0)
-					return false;
+					return 0;
 				const int column = (block & 0x0400) ? (15 - (x & 15)) : (x & 15);
 				int height = (int8)emulatorInterface.readMemory8(0x096100 + form * 0x10 + column);
 				if (block & 0x0800)
 					height = -height;
 				const int line = y & 15;
-				return (height > 0) ? (line >= 16 - height) : (height < 0) ? (line < -height) : false;
+				const bool solid = (height > 0) ? (line >= 16 - height) : (height < 0) ? (line < -height) : false;
+				return solid ? block : 0;
+			}
+
+			bool isSolidAt(int x, int y, uint32 formsPointer = 0xfffff796)
+			{
+				return getSolidBlock(x, y, formsPointer) != 0;
+			}
+
+			bool findWay(int fromX, int fromY, int toX, int toY)
+			{
+				// In steps of 16 pixels from the character on, through everything that isn't solid
+				const int STEP = 16;
+				const int WIDTH = 64;
+				const int HEIGHT = 48;
+				const int goalX = roundToInt((float)(toX - fromX) / (float)STEP);
+				const int goalY = roundToInt((float)(toY - fromY) / (float)STEP);
+				const int startX = (WIDTH - goalX) / 2;
+				const int startY = (HEIGHT - goalY) / 2;
+				if (std::abs(goalX) > WIDTH - 8 || std::abs(goalY) > HEIGHT - 8)
+					return false;
+				static uint8 visited[WIDTH * HEIGHT];
+				static uint16 queue[WIDTH * HEIGHT];
+				memset(visited, 0, sizeof(visited));
+				const int goal = (startX + goalX) + (startY + goalY) * WIDTH;
+				int first = 0;
+				int last = 0;
+				queue[last++] = (uint16)(startX + startY * WIDTH);
+				visited[queue[0]] = 1;
+				const uint16 fullySolid = (uint16)(1 << (emu().readMemory8(0xffffb047) & 0x0f));		// Its sides and bottom as well, for the layer the character is on
+				static const int WAYS[4][2] = { { 1, 0 }, { -1, 0 }, { 0, -1 }, { 0, 1 } };
+				while (first < last)
+				{
+					const int place = queue[first++];
+					if (place == goal)
+						return true;
+					const int column = place % WIDTH;
+					const int row = place / WIDTH;
+					for (const int* way : WAYS)
+					{
+						const int nextColumn = column + way[0];
+						const int nextRow = row + way[1];
+						if (nextColumn < 0 || nextColumn >= WIDTH || nextRow < 0 || nextRow >= HEIGHT || visited[nextColumn + nextRow * WIDTH])
+							continue;
+						const int x = fromX + (column - startX) * STEP;
+						const int y = fromY + (row - startY) * STEP;
+						bool open = true;
+						for (int part = STEP / 2; part <= STEP && open; part += STEP / 2)
+						{
+							const uint16 block = getSolidBlock(x + way[0] * part, y + way[1] * part, 0xfffff796);
+							open = (block == 0) || ((block & fullySolid) == 0 && way[1] <= 0);		// A ledge can be jumped through from below
+						}
+						if (!open)
+							continue;
+						visited[nextColumn + nextRow * WIDTH] = 1;
+						queue[last++] = (uint16)(nextColumn + nextRow * WIDTH);
+					}
+				}
+				return false;
+			}
+
+			bool isCovered(int x, int top, int bottom)
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				const uint8* vram = emulatorInterface.getVRam();
+				const int heightInChunks = std::max<int>(emulatorInterface.readMemory16(0xffff8004), 1);
+				int tiles = 0;
+				int covered = 0;
+				for (int py = top; py < bottom; py += 8)
+				{
+					for (int px = x - 8; px <= x + 8; px += 8)
+					{
+						++tiles;
+						if (px < 0 || py < 0 || (px >> 7) >= emulatorInterface.readMemory16(0xffff8000) || (py >> 7) >= heightInChunks)
+							continue;
+						const uint32 row = emulatorInterface.readMemory16(0xffff8008 + ((py >> 7) & 0x1f) * 4);
+						const uint8 chunk = emulatorInterface.readMemory8(0xffff0000 + row + (px >> 7));
+						const uint32 chunkData = 0xffff0000 + emulatorInterface.readMemory16(0x00f02a + chunk * 2);
+						const uint16 block = emulatorInterface.readMemory16(chunkData + ((py >> 4) & 7) * 16 + ((px >> 4) & 7) * 2);
+						const int column = ((px >> 3) & 1) ^ ((block & 0x0400) ? 1 : 0);
+						const int line = ((py >> 3) & 1) ^ ((block & 0x0800) ? 1 : 0);
+						const uint16 tile = emulatorInterface.readMemory16(0xffff9000 + (block & 0x03ff) * 8 + line * 4 + column * 2);
+						if ((tile & 0x8000) == 0)		// Behind the characters
+							continue;
+						const uint8* pattern = &vram[(tile & 0x07ff) * 0x20];
+						int pixels = 0;
+						for (int k = 0; k < 0x20; ++k)
+							pixels += ((pattern[k] & 0xf0) != 0) + ((pattern[k] & 0x0f) != 0);
+						if (pixels >= 40)
+							++covered;
+					}
+				}
+				return covered * 3 > tiles;
 			}
 
 			bool isAnythingSolidAt(int x, int y)
@@ -718,6 +811,8 @@ namespace n3ds
 		bool isSolid(int x, int y)				{ return isSolidAt(x, y); }
 		bool isSolidForAnyone(int x, int y)		{ return isSolidAt(x, y, 0xfffff7b4) || isSolidAt(x, y, 0xfffff7b8); }
 		bool isBlockSolid(int x, int y)			{ return isAnythingSolidAt(x, y); }
+		bool isReachable(int fromX, int fromY, int toX, int toY)	{ return findWay(fromX, fromY, toX, toY); }
+		bool isHiddenByLevel(int x, int top, int bottom)	{ return isCovered(x, top, bottom); }
 		void hurtCharacter(bool fromRight)		{ hurtNow(fromRight); }
 		void spawnExplosion(int x, int y)		{ explodeAt(x, y); }
 		void bounceCharacter()					{ bounceUp(); }

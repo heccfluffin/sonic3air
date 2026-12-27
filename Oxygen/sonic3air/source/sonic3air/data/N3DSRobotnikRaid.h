@@ -45,6 +45,8 @@ namespace n3ds
 		bool isSolid(int x, int y);									// The level at a position, exact to the pixel
 		bool isSolidForAnyone(int x, int y);						// The same for both of the level's layers (a loop's sides), not just the character's
 		bool isBlockSolid(int x, int y);							// Anything solid in the block of 16 x 16 there
+		bool isReachable(int fromX, int fromY, int toX, int toY);	// Is there a way through the air: not inside of thick ground, which is often hollow. For up to 500 pixels or so
+		bool isHiddenByLevel(int x, int top, int bottom);			// Is something of the level drawn in front of most of it
 		void hurtCharacter(bool fromRight);							// Between frames
 		void spawnExplosion(int x, int y);							// The game's own
 		void bounceCharacter();										// As from a spring

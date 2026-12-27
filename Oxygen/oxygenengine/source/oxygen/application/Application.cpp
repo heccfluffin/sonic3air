@@ -798,7 +798,7 @@ void Application::render()
 	#if defined(PLATFORM_3DS)
 		// Memory statistics: how much the loaded sprites take (the rest shows up in the memory numbers of the log lines)
 		{
-			size_t numPalette = 0, numComponent = 0, palettePixels = 0, upscaledPixels = 0, componentPixels = 0;
+			size_t numPalette = 0, numComponent = 0, palettePixels = 0, upscaledPixels = 0, componentBytes = 0, fullPixels = 0;
 			for (const auto& pair : SpriteCollection::instance().getAllSprites())
 			{
 				const SpriteCollection::Item& item = pair.second;
@@ -807,7 +807,8 @@ void Application::render()
 				if (item.mUsesComponentSprite)
 				{
 					++numComponent;
-					componentPixels += (size_t)static_cast<const ComponentSprite*>(item.mSprite)->getBitmap().getPixelCount();
+					componentBytes += static_cast<const ComponentSprite*>(item.mSprite)->getMemoryUsage();
+					fullPixels += (size_t)(item.mSprite->getSize().x * item.mSprite->getSize().y);
 				}
 				else
 				{
@@ -818,9 +819,9 @@ void Application::render()
 				}
 			}
 			char text[256];
-			snprintf(text, sizeof(text), "Memory: sprites %u palette (%.1f MB, upscaled for rotation %.1f MB), %u component (%.1f MB), %u items in total",
+			snprintf(text, sizeof(text), "Memory: sprites %u palette (%.1f MB, upscaled for rotation %.1f MB), %u component (%.1f MB, %.1f MB unpacked), %u items in total",
 					 (unsigned)numPalette, (double)palettePixels / 1048576.0, (double)upscaledPixels / 1048576.0,
-					 (unsigned)numComponent, (double)componentPixels * 4.0 / 1048576.0, (unsigned)SpriteCollection::instance().getAllSprites().size());
+					 (unsigned)numComponent, (double)componentBytes / 1048576.0, (double)fullPixels * 4.0 / 1048576.0, (unsigned)SpriteCollection::instance().getAllSprites().size());
 			RMX_LOG_INFO(text);
 		}
 	#endif

@@ -49,6 +49,9 @@ namespace
 		#endif
 
 			// Check if it was caused inside a script function
+		#if defined(PLATFORM_3DS)
+			bool isInScript = false;
+		#endif
 			{
 				std::string_view functionName;
 				std::wstring fileName;
@@ -56,6 +59,9 @@ namespace
 				std::string moduleName;
 				if (LemonScriptRuntime::getCurrentScriptFunction(&functionName, &fileName, &lineNumber, &moduleName))
 				{
+				#if defined(PLATFORM_3DS)
+					isInScript = true;
+				#endif
 					text += "\n\nCaused during script execution in function '" + std::string(functionName) + "' at line " + std::to_string(lineNumber) + " of file '" + WString(fileName).toStdString() + "' in module '" + moduleName + "'.";
 				}
 			}
@@ -78,6 +84,12 @@ namespace
 				case rmx::ErrorHandling::MessageBoxInterface::DialogType::OK_CANCEL:	 dialogButtons = PlatformFunctions::DialogButtons::OK_CANCEL;	  break;
 				case rmx::ErrorHandling::MessageBoxInterface::DialogType::YES_NO_CANCEL: dialogButtons = PlatformFunctions::DialogButtons::YES_NO_CANCEL; break;
 			}
+		#if defined(PLATFORM_3DS)
+			// Errors in scripts of mods can come again each frame. Once is enough, they're all in the log
+			static std::set<uint64> shown;
+			if (isInScript && !shown.insert(rmx::getMurmur2_64(message)).second)
+				return Result::ACCEPT;
+		#endif
 			const PlatformFunctions::DialogResult result = PlatformFunctions::showDialogBox(errorSeverity, dialogButtons, caption, text);
 			return (result == PlatformFunctions::DialogResult::CANCEL) ? Result::IGNORE : (result == PlatformFunctions::DialogResult::OK) ? Result::ACCEPT : Result::ABORT;
 		}

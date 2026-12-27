@@ -27,6 +27,7 @@
 	#include "oxygen/application/Configuration.h"
 	#include "oxygen/network/EngineServerClient.h"
 	#include "oxygen/platform/3ds/N3DSInternet.h"
+	#include "oxygen/platform/3ds/N3DSModOrder.h"
 	#include "oxygen/platform/3ds/N3DSMemory.h"
 	#include "oxygen/platform/3ds/N3DSModServer.h"
 	#include "oxygen/platform/3ds/N3DSQRCode.h"
@@ -1194,32 +1195,7 @@ namespace
 				k = 0;
 			}
 		}
-		// The order; they could contradict each other, so it stops at some point
-		bool isDone = false;
-		for (size_t tries = 0; tries < mods.size() * mods.size() && !isDone; ++tries)
-		{
-			isDone = true;
-			for (size_t k = 0; k < mods.size() && isDone; ++k)
-			{
-				for (const Mod::OtherModInfo& info : mods[k]->mOtherModInfos)
-				{
-					if (info.mIsConflict || (info.mRelativePriority == 0 && !info.mIsRequired))
-						continue;
-					const auto it = std::find(mods.begin(), mods.end(), modManager.findModByIDHash(info.mModIDHash));
-					if (it == mods.end())
-						continue;
-					const size_t index = (size_t)(it - mods.begin());
-					Mod* other = *it;
-					if ((info.mRelativePriority > 0) ? (index < k) : (index > k))
-					{
-						mods.erase(it);
-						mods.insert(mods.begin() + k, other);		// Directly before this one, or behind it, as it's one further to the front then
-						isDone = false;
-						break;
-					}
-				}
-			}
-		}
+		n3ds::modorder::arrange(mods);
 	}
 }
 #endif

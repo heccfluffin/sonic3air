@@ -48,8 +48,10 @@ namespace n3ds
 		size_t getModUsage(uint64_t modHash);		// The last time it was loaded, 0 if it wasn't yet
 
 		// If the last start of the game ended while it was loading the mods, this one goes without them, so the player gets to the Mods menu.
-		// "beginStart" returns false then
-		bool beginStart(const std::string& directory, bool hasMods);
+		// "beginStart" returns false then. But if it's known that the memory got full, only the largest mod gets turned off; that's
+		// "outTooLarge", or 0
+		bool beginStart(const std::string& directory, bool hasMods, uint64_t& outTooLarge);
+		uint64_t noteFullMemory();		// After a "std::bad_alloc": returns the mod that will be turned off, or 0 (also if this wasn't during the start)
 		void endStart();
 		bool wasStartWithoutMods();
 	}

@@ -10,6 +10,8 @@
 
 #if defined(PLATFORM_3DS)
 	#include <3ds.h>
+	#include <fcntl.h>
+	#include <unistd.h>
 #endif
 #include <fstream>
 
@@ -165,7 +167,21 @@ namespace rmx
 				if (name == "." || name == "..")
 					continue;
 
+			#if defined(PLATFORM_3DS)
+				// What's needed comes with the directory already. "stat" has to open each file, and that took longer than anything else
+				// when loading a large mod
+				struct stat fileinfo = {};
+				const archive_dir_t& directory = *(const archive_dir_t*)dp->dirData->dirStruct;
+				if (directory.magic == ARCHIVE_DIRITER_MAGIC && dirp->d_type != DT_UNKNOWN)
+				{
+					fileinfo.st_mode = (dirp->d_type == DT_DIR) ? S_IFDIR : S_IFREG;
+					if (directory.index >= 0 && directory.index < 32)
+						fileinfo.st_size = (off_t)directory.entry_data[directory.index].fileSize;
+				}
+				else
+			#else
 				struct stat fileinfo;
+			#endif
 				if (stat((basePathUTF8 + name).c_str(), &fileinfo) != 0)
 					continue;
 
@@ -327,6 +343,31 @@ namespace rmx
 
 	bool FileIO::readFile(std::wstring_view filename, std::vector<uint8>& outData)
 	{
+	#if defined(PLATFORM_3DS)
+		{
+			const int file = open(rmx::convertToUTF8(filename).c_str(), O_RDONLY);
+			if (file < 0)
+				return false;
+			const off_t size = lseek(file, 0, SEEK_END);
+			bool success = (size >= 0 && lseek(file, 0, SEEK_SET) == 0);
+			if (success)
+			{
+				outData.resize((size_t)size);
+				size_t position = 0;
+				while (position < (size_t)size)
+				{
+					const ssize_t bytes = read(file, &outData[position], (size_t)size - position);
+					if (bytes <= 0)
+						break;
+					position += (size_t)bytes;
+				}
+				success = (position == (size_t)size);
+			}
+			close(file);
+			return success;
+		}
+	#endif
+
 		// Read from file system
 	#ifdef USE_UTF8_PATHS
 		std::ifstream stream(rmx::convertToUTF8(filename).c_str(), std::ios::binary);

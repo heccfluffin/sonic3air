@@ -9,6 +9,9 @@
 #pragma once
 
 #include "oxygen/rendering/sprite/SpriteBase.h"
+#if defined(PLATFORM_3DS)
+	#include <atomic>
+#endif
 
 
 class ComponentSprite : public SpriteBase
@@ -16,6 +19,40 @@ class ComponentSprite : public SpriteBase
 public:
 	void clear();
 
+#if defined(PLATFORM_3DS)
+	~ComponentSprite();
+
+	// Those of mods are kept packed, and only unpacked while they're in use: there can be a lot of them
+	void pack();
+	const Bitmap& getBitmap() const;		// Can be used until the end of the frame
+	Bitmap& accessBitmap();					// To change it, so it won't be packed any more
+
+	inline Vec2i getSize() const override  { return mPacked.empty() ? mBitmap.getSize() : mPackedSize; }
+
+	// Packs on the second core of the New 3DS while the next ones get loaded
+	class Packer
+	{
+	public:
+		~Packer();
+		void add(ComponentSprite& sprite);
+		void wait();		// Until all are done
+
+	private:
+		struct Internal;
+		Internal* mInternal = nullptr;
+	};
+
+	size_t getMemoryUsage() const;
+	static void updatePacked(bool memoryIsShort);		// Once a frame while nothing gets drawn: lets go of what isn't in use any more
+	static size_t getUnpackedBytes();
+
+private:
+	mutable Bitmap mBitmap;
+	std::vector<uint8> mPacked;
+	Vec2i mPackedSize;
+	mutable std::atomic<uint32> mLastUse{0};
+	mutable std::atomic<bool> mIsUnpacked{false};
+#else
 	inline const Bitmap& getBitmap() const  { return mBitmap; }
 	inline Bitmap& accessBitmap()  { return mBitmap; }
 
@@ -23,4 +60,5 @@ public:
 
 private:
 	Bitmap mBitmap;
+#endif
 };

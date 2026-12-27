@@ -80,6 +80,16 @@ public:
 	inline explicit RuntimeExecuteConnector(CodeExec& codeExec) : mCodeExec(codeExec) {}
 
 protected:
+#if defined(PLATFORM_3DS)
+	void handleMissingBaseCall(const lemon::Function& func) override
+	{
+		// Only for the log, and only once for each
+		static std::set<uint64> known;
+		if (known.size() < 100 && known.insert(func.getNameAndSignatureHash()).second)
+			RMX_LOG_INFO("Scripts: there's no base function for " << func.getName().getString() << ", so calls of it do nothing");
+	}
+#endif
+
 	bool handleCall(const lemon::Function* func, uint64 callTarget) override
 	{
 		if (nullptr == func)

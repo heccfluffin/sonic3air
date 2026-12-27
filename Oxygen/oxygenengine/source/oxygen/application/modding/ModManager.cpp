@@ -16,6 +16,7 @@
 #include "oxygen/helper/Utils.h"
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSMemory.h"
+	#include "oxygen/platform/3ds/N3DSModOrder.h"
 #endif
 
 
@@ -64,12 +65,34 @@ void ModManager::startup()
 	}
 
 #if defined(PLATFORM_3DS)
-	if (!n3ds::memory::beginStart(WString(Configuration::instance().mAppDataPath).toStdString(), !mActiveMods.empty()))
+	uint64_t tooLarge = 0;
+	const bool withMods = n3ds::memory::beginStart(WString(Configuration::instance().mAppDataPath).toStdString(), !mActiveMods.empty(), tooLarge);
+	for (size_t k = 0; k < mActiveMods.size() && tooLarge != 0; ++k)
+	{
+		Mod* mod = mActiveMods[k];
+		if (mod->mLocalDirectoryHash != tooLarge)
+			continue;
+		RMX_LOG_INFO("Mods: the memory got full in the last start, so " << mod->mDisplayName << " is off now");
+		mod->mState = Mod::State::INACTIVE;
+		mTooLargeForStart = mod->mDisplayName;
+		mActiveMods.erase(mActiveMods.begin() + k);
+		saveActiveMods();
+		break;
+	}
+	if (!withMods)
 	{
 		// Not saved as such, so that's only this time
 		for (Mod* mod : mActiveMods)
 			mod->mState = Mod::State::INACTIVE;
 		mActiveMods.clear();
+	}
+#endif
+
+#if defined(PLATFORM_3DS)
+	if (n3ds::modorder::arrange(mActiveMods))
+	{
+		RMX_LOG_INFO("Mods: changed their order, some need to be above others");
+		saveActiveMods();
 	}
 #endif
 

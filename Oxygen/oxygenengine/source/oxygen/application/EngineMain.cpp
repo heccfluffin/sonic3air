@@ -45,6 +45,8 @@
 	#include "oxygen/platform/3ds/N3DSExitGuard.h"
 	#include "oxygen/platform/3ds/N3DSFileWriter.h"
 	#include "oxygen/platform/3ds/N3DSLog.h"
+	#include "oxygen/platform/3ds/N3DSMemory.h"
+	#include "oxygen/application/modding/ModManager.h"
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
 	#include "oxygen/platform/3ds/N3DSGameBanana.h"
@@ -389,6 +391,25 @@ void EngineMain::run()
 	try
 	{
 		FTX::System->run(application);
+	}
+	catch (const std::bad_alloc&)
+	{
+		RMX_LOG_INFO("The memory is full: " << (n3ds::memory::getFree() / 1024) << " KB free");
+		const uint64 tooLarge = n3ds::memory::noteFullMemory();
+		std::string name;
+		for (const Mod* mod : ModManager::instance().getActiveMods())
+		{
+			if (tooLarge != 0 && mod->mLocalDirectoryHash == tooLarge)
+				name = mod->mDisplayName;
+		}
+		if (!name.empty())
+		{
+			RMX_ERROR("Your mods need more memory than there is.\n\nThe next start turns off the largest one:\n" << name << "\n\nThe others stay on.", );
+		}
+		else
+		{
+			RMX_ERROR("The memory is full.\n\nIf you use mods, turning off a large one helps.\nThe Mods menu shows how much each one takes (Y).", );
+		}
 	}
 	catch (const std::exception& e)
 	{

@@ -137,13 +137,21 @@ namespace n3ds
 			return (it == gModUsage.end()) ? 0 : it->second.mBytes;
 		}
 
-		bool beginStart(const std::string& directory, bool hasMods)
+		bool beginStart(const std::string& directory, bool hasMods, uint64_t& outTooLarge)
 		{
+			outTooLarge = 0;
 			gStartNote = directory + "3ds_start.txt";
 			if (access(gStartNote.c_str(), F_OK) == 0)
 			{
+				if (FILE* file = fopen(gStartNote.c_str(), "r"))
+				{
+					unsigned long long hash = 0;
+					if (fscanf(file, "off %llx", &hash) == 1)
+						outTooLarge = (uint64_t)hash;
+					fclose(file);
+				}
 				unlink(gStartNote.c_str());
-				if (hasMods)
+				if (hasMods && outTooLarge == 0)
 				{
 					RMX_LOG_INFO("Mods: the last start of the game didn't get through loading them, so this time it's without them");
 					gStartedWithoutMods = true;
@@ -159,6 +167,26 @@ namespace n3ds
 				}
 			}
 			return true;
+		}
+
+		uint64_t noteFullMemory()
+		{
+			if (gStartNote.empty() || access(gStartNote.c_str(), F_OK) != 0)
+				return 0;		// Not during the start
+			uint64_t largest = 0;
+			for (const auto& pair : gModUsage)
+			{
+				if (!pair.second.mIsOld && (largest == 0 || pair.second.mBytes > gModUsage[largest].mBytes))
+					largest = pair.first;
+			}
+			if (largest == 0 || gModUsage[largest].mBytes < 1024 * 1024)
+				return 0;
+			if (FILE* file = fopen(gStartNote.c_str(), "w"))
+			{
+				fprintf(file, "off %016llx\n", (unsigned long long)largest);
+				fclose(file);
+			}
+			return largest;
 		}
 
 		void endStart()

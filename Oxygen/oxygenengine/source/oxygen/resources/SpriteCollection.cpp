@@ -401,8 +401,15 @@ void SpriteCollection::loadSpriteDefinitions(const std::wstring& path, const Mod
 	{
 		std::map<uint64, PaletteSpriteSheet> mPaletteSpriteSheets;
 		std::map<uint64, Bitmap> mComponentSpriteSheets;
+	#if defined(PLATFORM_3DS)
+		std::map<uint64, uint32> mComponentSheetUses;
+		uint32 mNumUses = 0;
+	#endif
 	};
 	SheetCache sheetCache;
+#if defined(PLATFORM_3DS)
+	ComponentSprite::Packer packer;
+#endif
 
 	std::vector<rmx::FileIO::FileEntry> fileEntries;
 	fileEntries.reserve(8);
@@ -450,6 +457,9 @@ void SpriteCollection::loadSpriteDefinitions(const std::wstring& path, const Mod
 					if (nullptr != existingItem)
 					{
 						// This sprite got overloaded e.g. by a mod -- remove the old version
+					#if defined(PLATFORM_3DS)
+						packer.wait();
+					#endif
 						SAFE_DELETE(existingItem->mSprite);
 					}
 				}
@@ -523,6 +533,23 @@ void SpriteCollection::loadSpriteDefinitions(const std::wstring& path, const Mod
 					if (sheetKey != 0)
 					{
 						// Part of a sprite sheet
+					#if defined(PLATFORM_3DS)
+						// Unpacked sheets are large, so only the latest ones stay if there's not much space
+						sheetCache.mComponentSheetUses[sheetKey] = ++sheetCache.mNumUses;
+						if (sheetCache.mComponentSpriteSheets.count(sheetKey) == 0)
+						{
+							while (sheetCache.mComponentSpriteSheets.size() >= 2 && n3ds::memory::getFree() < 40 * 1024 * 1024)
+							{
+								auto oldest = sheetCache.mComponentSpriteSheets.begin();
+								for (auto sheet = oldest; sheet != sheetCache.mComponentSpriteSheets.end(); ++sheet)
+								{
+									if (sheetCache.mComponentSheetUses[sheet->first] < sheetCache.mComponentSheetUses[oldest->first])
+										oldest = sheet;
+								}
+								sheetCache.mComponentSpriteSheets.erase(oldest);
+							}
+						}
+					#endif
 						Bitmap& bitmap = sheetCache.mComponentSpriteSheets[sheetKey];
 						if (bitmap.empty())
 						{
@@ -544,6 +571,10 @@ void SpriteCollection::loadSpriteDefinitions(const std::wstring& path, const Mod
 						success = FileHelper::loadBitmap(static_cast<ComponentSprite*>(item.mSprite)->accessBitmap(), fullpath);
 					}
 					item.mSprite->mOffset = -center;
+				#if defined(PLATFORM_3DS)
+					if (nullptr != mod)
+						packer.add(*sprite);
+				#endif
 				}
 			}
 		}

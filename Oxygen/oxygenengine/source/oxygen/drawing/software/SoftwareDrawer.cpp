@@ -871,8 +871,8 @@ void SoftwareDrawer::performRendering(const DrawCollection& drawCollection)
 					}
 					const Recti targetRect(sc.mPosition + offset, size);
 
-					ComponentSprite& componentSprite = static_cast<ComponentSprite&>(sprite);
-					mInternal.drawRect(targetRect, &componentSprite.accessBitmap(), sc.mTintColor);
+					const ComponentSprite& componentSprite = static_cast<const ComponentSprite&>(sprite);
+					mInternal.drawRect(targetRect, const_cast<Bitmap*>(&componentSprite.getBitmap()), sc.mTintColor);
 				}
 				else
 				{
@@ -897,7 +897,7 @@ void SoftwareDrawer::performRendering(const DrawCollection& drawCollection)
 
 				// TODO: No support for bilinear sampling here...
 
-				mInternal.drawRect(sc.mRect, &sprite.accessBitmap(), sc.mTintColor);
+				mInternal.drawRect(sc.mRect, const_cast<Bitmap*>(&sprite.getBitmap()), sc.mTintColor);
 				break;
 			}
 

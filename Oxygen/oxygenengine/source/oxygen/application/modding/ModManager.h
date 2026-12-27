@@ -28,6 +28,10 @@ public:
 
 	Mod* findModByIDHash(uint64 idHash) const  { return mapFindOrDefault(mModsByIDHash, idHash, nullptr); }
 
+#if defined(PLATFORM_3DS)
+	inline const std::string& getTooLargeForStart() const  { return mTooLargeForStart; }		// Name of the mod that got turned off because of the last start
+#endif
+
 	void startup();
 	void clear();
 	bool rescanMods();
@@ -61,6 +65,9 @@ private:
 	std::wstring mBasePath;
 	std::vector<Mod*> mAllMods;
 	std::vector<Mod*> mActiveMods;
+#if defined(PLATFORM_3DS)
+	std::string mTooLargeForStart;
+#endif
 	std::unordered_map<uint64, Mod*> mActiveModsByNameHash;		// Each mod is registered by both its internal name and display name
 	std::unordered_map<uint64, Mod*> mModsByLocalDirectoryHash;
 	std::unordered_map<uint64, Mod*> mModsByIDHash;

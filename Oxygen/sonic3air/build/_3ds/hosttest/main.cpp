@@ -31,6 +31,7 @@
 #include "oxygen/platform/3ds/N3DSRace.h"
 #include "oxygen/platform/3ds/N3DSRaceTalk.h"
 #include "oxygen/platform/3ds/N3DSMemoryPool.h"
+#include "oxygen/platform/3ds/N3DSPackedPicture.h"
 #include "oxygen/platform/3ds/N3DSModRemover.h"
 #include "oxygen/platform/3ds/N3DSHttp.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
@@ -4429,6 +4430,56 @@ static void quizReload()
 	check(record.mAnswered == 7 && record.mRight == 5 && record.mPoints == 900 && record.mBestEndless == 21 && record.mTotalRight == 55, "the quiz goes on after a restart");
 }
 
+static void packedPictures()
+{
+	using namespace n3ds;
+	uint32_t seed = 12345;
+	const auto next = [&seed]() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; };
+	const auto roundTrip = [](const std::vector<uint32_t>& pixels, size_t& outSize)
+	{
+		std::vector<uint8_t> data;
+		if (!packedpicture::pack(pixels.data(), pixels.size(), data))
+		{
+			outSize = 0;
+			return data.empty();
+		}
+		outSize = data.size();
+		std::vector<uint32_t> result(pixels.size() + 1, 0x12345678);
+		return packedpicture::unpack(data, result.data(), pixels.size()) && std::equal(pixels.begin(), pixels.end(), result.begin()) && result.back() == 0x12345678;
+	};
+	size_t size = 0;
+	for (int numColors : { 1, 2, 16, 255, 256, 257, 5000 })
+	{
+		std::vector<uint32_t> colors(numColors);
+		for (uint32_t& color : colors)
+			color = next();
+		bool allFine = true;
+		for (size_t numPixels : { (size_t)256, (size_t)1021, (size_t)20000 })
+		{
+			std::vector<uint32_t> pixels(numPixels);
+			for (size_t k = 0; k < numPixels; ++k)
+				pixels[k] = ((k / 37) % 3 == 0) ? 0 : colors[(k < (size_t)numColors * 2) ? (k % numColors) : (next() % numColors)];
+			allFine = allFine && roundTrip(pixels, size);
+		}
+		char text[80];
+		snprintf(text, sizeof(text), "pictures with %d colors come back the same", numColors);
+		check(allFine, text);
+	}
+	std::vector<uint32_t> sprite(128 * 128, 0);
+	for (int y = 30; y < 100; ++y)
+		for (int x = 40; x < 90; ++x)
+			sprite[x + y * 128] = 0xff000000 | (((x / 6 + y / 5) % 12) * 0x101820);
+	check(roundTrip(sprite, size) && size > 0 && size < 128 * 128 * 4 / 20, "a sprite gets more than 20 times smaller");
+	std::vector<uint32_t> small(100, 7);
+	check(roundTrip(small, size) && size == 0, "tiny ones stay as they are");
+
+	std::vector<uint8_t> data;
+	std::vector<uint32_t> result(sprite.size());
+	check(packedpicture::pack(sprite.data(), sprite.size(), data) && !packedpicture::unpack(data, result.data(), sprite.size() - 1), "a wrong size gets noticed");
+	data.resize(data.size() / 2);
+	check(!packedpicture::unpack(data, result.data(), result.size()) && !packedpicture::unpack({}, result.data(), result.size()), "broken data gets noticed");
+}
+
 int main(int argc, char** argv)
 {
 	if (argc < 3)
@@ -4443,7 +4494,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

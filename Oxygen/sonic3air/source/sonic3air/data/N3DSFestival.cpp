@@ -898,7 +898,7 @@ namespace n3ds
 						// Lit, and then off it goes
 						const int x = roundToInt(getPlaceAhead(90));
 						int y = 0;
-						if (findGround(x, gWorld.mY - 70, y))
+						if (findGround(x, gWorld.mY - 70, y) && robotnikraid::isReachable(gWorld.mX, gWorld.mY, x, y - 20))
 							addThing(Kind::ROCKET, (float)x, (float)(y - 10), 0.0f, 0.0f, 300);
 						gNextGood = randomBetween(70, 110);
 						break;
@@ -953,7 +953,7 @@ namespace n3ds
 						else
 						{
 							int y = 0;
-							if (findGround(roundToInt(edge), gWorld.mY - 90, y))
+							if (findGround(roundToInt(edge), gWorld.mY - 90, y) && robotnikraid::isReachable(gWorld.mX, gWorld.mY, roundToInt(edge), y - 20))
 								addThing(Kind::PUMPKIN, edge, (float)(y - 12), toLeft ? 1.5f : -1.5f, 0.0f, 11 * 60);
 						}
 						gNextBad = randomBetween(140, 210);

@@ -98,6 +98,9 @@ namespace lemon
 		struct ExecuteConnector : public ExecuteResult
 		{
 			virtual bool handleCall(const Function* func, uint64 callTarget) = 0;
+		#if defined(PLATFORM_3DS)
+			virtual void handleMissingBaseCall(const Function& func)  {}
+		#endif
 			virtual bool handleReturn() = 0;
 			virtual bool handleExternalCall(uint64 address) = 0;
 			virtual bool handleExternalJump(uint64 address) = 0;

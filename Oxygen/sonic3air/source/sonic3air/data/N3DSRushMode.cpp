@@ -105,6 +105,9 @@ namespace n3ds
 			const int TWINKLE_SIZE = 17;
 			const int GLEAM_X = 400;
 			const int GLEAM_Y = 32;
+			const int ARROW_X = 400;
+			const int ARROW_Y = 72;
+			const int ARROW_SIZE = 27;			// Eight directions in two rows, from the right on clockwise
 			const int GLEAM_SIZE = 32;			// Half as wide as its picture, each one below goes on where this one ends
 			int gTextWidth[NUM_TEXTS] = {};
 			bool gImageMade = false;
@@ -145,6 +148,8 @@ namespace n3ds
 			int gFarX = 0, gFarY = 0;		// Where the camera was when "gFar" was looked at
 			std::vector<Placed> gPlaced;
 			std::vector<Vec2i> gNearRings;	// The act's own
+			std::vector<Recti> gBlockers;	// Large objects around
+			bool gOnlyOpenAir = false;		// Nothing in front of what looks like a wall
 			std::vector<Vec2i> gStarPosts;	// All of the act's, from the ROM
 			std::vector<Vec2i> gGates;		// The ones that end it
 			int gGoalX = 0;
@@ -262,6 +267,10 @@ namespace n3ds
 					gFarX = cameraX;
 					gFarY = cameraY;
 				}
+				// Not around the ends of the act and into the hollow ground from there
+				const int areaLeft = emu().readMemory16(0xffffee14);		// camera.min.x, camera.max.x, camera.max.y
+				const int areaRight = emu().readMemory16(0xffffee16) + screenWidth;
+				const int areaBottom = (mask == 0) ? ((int)emu().readMemory16(0xffffee1a) + 240) : 0x10000;
 				for (int k = 0; k < SPREAD_PER_FRAME && !gOpen.empty(); ++k)
 				{
 					const uint32 index = gOpen.back();
@@ -270,7 +279,8 @@ namespace n3ds
 					const int blockY = (int)(index / MAP_WIDTH);
 					const int x = (blockX << 4) - cameraX;
 					const int y = getDistanceY(blockY << 4, cameraY, mask);
-					if (x < -300 || x > screenWidth + 300 || y < -240 || y > 240 + 240)
+					const bool outside = ((blockX << 4) + 15 < areaLeft || (blockX << 4) > areaRight || (blockY << 4) > areaBottom);
+					if (x < -300 || x > screenWidth + 300 || y < -240 || y > 240 + 240 || outside)
 					{
 						gFar.push_back(index);
 						continue;
@@ -307,7 +317,7 @@ namespace n3ds
 			}
 
 			// Whether the level's front hides what's there. Hidden ways lead through what looks like a wall
-			bool isCovered(int x, int y)
+			bool isPainted(int x, int y, bool onlyInFront)
 			{
 				EmulatorInterface& emulatorInterface = emu();
 				const uint32 row = emulatorInterface.readMemory16(0xffff8008 + ((y >> 7) & 0x1f) * 4);
@@ -319,10 +329,71 @@ namespace n3ds
 				if (block & 0x0800)
 					y ^= 15;
 				const uint16 tile = emulatorInterface.readMemory16(0xffff9000 + (block & 0x03ff) * 8 + ((y >> 3) & 1) * 4 + ((x >> 3) & 1) * 2);
-				if ((tile & 0x8000) == 0)
+				if (onlyInFront && (tile & 0x8000) == 0)
 					return false;
 				const PatternManager::CacheItem& pattern = RenderParts::instance().getPatternManager().getPatternCache()[tile & 0x07ff];
 				return (pattern.mFlipVariation[(tile >> 11) & 3].mPixels[(x & 7) + (y & 7) * 8] & 0x0f) != 0;
+			}
+
+			inline bool isCovered(int x, int y)		{ return isPainted(x, y, true); }
+
+			// Some hills are hollow and open somewhere, and still look like a wall all over
+			bool isInsideWall(int x, int y)
+			{
+				return isPainted(x, y, false) && isPainted(x - 9, y - 7, false) && isPainted(x + 9, y - 7, false) && isPainted(x - 9, y + 7, false) && isPainted(x + 9, y + 7, false);
+			}
+
+			// Breakable rocks and the like aren't part of the level itself: rings are only there once they're gone
+			void findBlockers()
+			{
+				gBlockers.clear();
+				EmulatorInterface& emulatorInterface = emu();
+				for (uint32 address = 0xffffb0de + 0x4a; address < 0xffffb0de + 0x4a * 0x5a; address += 0x4a)
+				{
+					if (emulatorInterface.readMemory32(address) == 0 || (emulatorInterface.readMemory8(address + 0x04) & 0x04) == 0)		// render_flags: in the level, not on the screen
+						continue;
+					const int sizeX = emulatorInterface.readMemory8(address + 0x07);		// box_size: half of it
+					const int sizeY = emulatorInterface.readMemory8(address + 0x06);
+					if (std::min(sizeX, sizeY) < 0x10 || std::max(sizeX, sizeY) < 0x18 || std::max(sizeX, sizeY) > 0x60)
+						continue;
+					gBlockers.emplace_back((int)emulatorInterface.readMemory16(address + 0x10) - sizeX - 4, (int)emulatorInterface.readMemory16(address + 0x14) - sizeY - 4, sizeX * 2 + 8, sizeY * 2 + 8);
+				}
+			}
+
+			inline bool isBlocked(const Placed& placed)
+			{
+				for (const Recti& blocker : gBlockers)
+				{
+					if (placed.mX >= blocker.x && placed.mX < blocker.x + blocker.width && placed.mY >= blocker.y && placed.mY < blocker.y + blocker.height)
+						return true;
+				}
+				return false;
+			}
+
+			// In some zones the inside of a cave looks like a wall as well, e.g. in Lava Reef: the act's own rings tell
+			void checkOwnRings()
+			{
+				gOnlyOpenAir = false;
+				EmulatorInterface& emulatorInterface = emu();
+				const uint32 first = emulatorInterface.readMemory32(0xffffee42);		// rings.around.first
+				if (first == 0 || (first & 1) != 0 || first == 0xffffffff)
+					return;
+				int count = 0;
+				int inWalls = 0;
+				for (int direction = -1; direction <= 1; direction += 2)
+				{
+					uint32 address = (direction > 0) ? first : (first - 4);
+					for (int k = 0; k < 600; ++k, address += (uint32)(direction * 4))
+					{
+						const int x = emulatorInterface.readMemory16(address);
+						if (x == 0 || x == 0xffff)
+							break;
+						++count;
+						inWalls += isInsideWall(x, emulatorInterface.readMemory16(address + 2)) ? 1 : 0;
+					}
+				}
+				gOnlyOpenAir = (count >= 20 && inWalls * 7 < count);
+				RMX_LOG_INFO("Ring Rush: " << inWalls << " of the act's " << count << " rings are in front of a wall" << (gOnlyOpenAir ? ", so only open air" : ""));
 			}
 
 			// Room for a whole ring
@@ -340,7 +411,7 @@ namespace n3ds
 						return false;
 					covered += isCovered(x + dx / 2, y + dy / 2) ? 1 : 0;
 				}
-				return (covered < 4);
+				return (covered < 4) && !(gOnlyOpenAir && isInsideWall(x, y));
 			}
 
 			// The ground in a cell, from a reached block above it; the one closest to "height", or the first one from the top
@@ -637,7 +708,7 @@ namespace n3ds
 					const int size = (placed.mKind == Kind::RING) ? 0 : 8;
 					const bool touched = std::abs(x) <= 14 + size && std::abs(y) <= 22 + size;
 					const bool pulled = magnet && placed.mKind == Kind::RING && !touched && x * x + y * y < 110 * 110;
-					if (!touched && !pulled)
+					if ((!touched && !pulled) || isBlocked(placed))
 					{
 						++k;
 						continue;
@@ -802,7 +873,7 @@ namespace n3ds
 
 			void prepareTexts()
 			{
-				static const char* const FIXED[NUM_TEXTS] = { "RING RUSH", "", "FIND THE GATE", "TIME UP", "GOAL", "RING RAIN", "RING MAGNET", "DOUBLE RINGS", "GOLDEN SHOES", "EXTRA TIME", "", "", "" };
+				static const char* const FIXED[NUM_TEXTS] = { "RING RUSH", "", "FIND THE GOAL", "TIME UP", "GOAL", "RING RAIN", "RING MAGNET", "DOUBLE RINGS", "GOLDEN SHOES", "EXTRA TIME", "", "", "" };
 				for (int k = 0; k < NUM_TEXTS; ++k)
 					gTexts[k] = FIXED[k];
 				gTexts[TEXT_ACT] = "ACT " + std::to_string(gRush.getRound() + 1) + " OF 3";
@@ -848,6 +919,7 @@ namespace n3ds
 				gPlaced.clear();
 				gPlaced.reserve(280);
 				gNearRings.clear();
+				gBlockers.clear();
 				for (Loose& loose : gLoose)
 					loose.mActive = false;
 				for (Pop& one : gPops)
@@ -920,7 +992,11 @@ namespace n3ds
 					gTradedEmeralds = emulatorInterface.readMemory8(0xffffffba);	// global.traded_emeralds
 				}
 				if (gGoalX == 0)
+				{
 					chooseGates(emulatorInterface.readMemory16(0xffffb010));
+					if (!gInVault)
+						checkOwnRings();
+				}
 				gShownRings = -1;
 				emulatorInterface.writeMemory8(0xffffff91, MUSIC[gRush.getRound()]);		// level.default_music, so it also comes back after anything else
 				callGameScript("chooseFittingMusic");
@@ -1147,6 +1223,36 @@ namespace n3ds
 						setPixel(GLEAM_X + (GLEAM_SIZE - 1 - y) + x, GLEAM_Y + y, (part < 0.7f) ? (part / 0.7f) * 0.5f : 0.15f, 0.7f);
 					}
 				}
+				for (int k = 0; k < 8; ++k)
+				{
+					// An arrow like on the game's signs: gold with a dark border
+					const float angle = (float)k * 0.7854f;
+					const float ax = std::cos(angle);
+					const float ay = std::sin(angle);
+					const auto getDistance = [&](float px, float py)
+					{
+						// Outside of it: above 0
+						const float along = px * ax + py * ay;
+						const float across = std::abs(py * ax - px * ay);
+						const float head = std::max(-along - 0.5f, (along - 10.0f + across) * 0.7071f);
+						const float shaft = std::max(std::max(-along - 9.0f, along), across - 3.5f);
+						return std::min(head, shaft);
+					};
+					for (int y = 0; y < ARROW_SIZE; ++y)
+					{
+						for (int x = 0; x < ARROW_SIZE; ++x)
+						{
+							const float distance = getDistance((float)(x - ARROW_SIZE / 2), (float)(y - ARROW_SIZE / 2));
+							const float alpha = saturate(2.5f - distance);
+							const float gold = saturate(0.5f - distance);
+							const uint32 a = (uint32)(alpha * 255.0f);
+							const uint32 r = (uint32)(alpha * (40.0f + gold * 215.0f));
+							const uint32 g = (uint32)(alpha * (16.0f + gold * (190.0f - 60.0f * (float)y / (float)ARROW_SIZE)));
+							const uint32 b = (uint32)(alpha * (60.0f - gold * 20.0f));
+							pixels[(size_t)(ARROW_X + (k % 4) * ARROW_SIZE + x + (ARROW_Y + (k / 4) * ARROW_SIZE + y) * gpu::IMAGE_WIDTH)] = r | (g << 8) | (b << 16) | (a << 24);
+						}
+					}
+				}
 				gpu::setImage((const uint32_t*)pixels.data(), gpu::IMAGE_WIDTH, gpu::IMAGE_HEIGHT);
 			}
 
@@ -1177,6 +1283,74 @@ namespace n3ds
 					addPart((digits[k] - '0') * DIGIT_WIDTH, DIGITS_Y, DIGIT_WIDTH, TEXT_HEIGHT, centerX + ((float)k - (float)(digits.length() - 1) * 0.5f) * (float)(DIGIT_WIDTH - 2) * scale, centerY, scale, alpha);
 			}
 
+			void showArrow(int direction, float x, float y, float scale, float alpha)
+			{
+				addPart(ARROW_X + (direction & 3) * ARROW_SIZE, ARROW_Y + ((direction >> 2) & 1) * ARROW_SIZE, ARROW_SIZE, ARROW_SIZE, x, y, scale, alpha);
+			}
+
+			// Where the gate is: an arrow at the edge of the screen, or right above it
+			void showWay(int width, int top, int cameraX, int cameraY, int mask)
+			{
+				if (gRush.getState() != State::PLAYING || gActFrames < 30 || gGates.empty())
+					return;
+				const int characterX = emu().readMemory16(0xffffb010);
+				const int characterY = emu().readMemory16(0xffffb014);
+				const Vec2i* nearest = nullptr;
+				float best = 0.0f;
+				for (const Vec2i& gate : gGates)
+				{
+					const float dx = (float)(gate.x - characterX);
+					const float dy = (float)getDistanceY(gate.y, characterY, mask);
+					const float distance = std::sqrt(dx * dx + dy * dy);
+					if (nullptr == nearest || distance < best)
+					{
+						nearest = &gate;
+						best = distance;
+					}
+				}
+				const float bob = std::sin((float)gFrames * 0.16f) * 4.0f;
+				const float x = (float)(nearest->x - cameraX);
+				const float y = (float)(top + getDistanceY(nearest->y, cameraY, mask));
+				if (x > 10.0f && x < (float)width - 10.0f && y > (float)top + 20.0f && y < (float)(top + 250))
+				{
+					// A pillar of light, seen from far away
+					gpu::ImagePart light;
+					light.mSourceX = 2.0f;
+					light.mSourceY = (float)(DIGITS_Y + TEXT_HEIGHT + 2);
+					light.mSourceWidth = 4.0f;
+					light.mSourceHeight = 4.0f;
+					for (int k = 0; k < 3; ++k)
+					{
+						light.mWidth = 60.0f - (float)k * 18.0f + bob;
+						light.mX = x - light.mWidth * 0.5f;
+						light.mY = (float)top;
+						light.mHeight = y + 16.0f - (float)top;
+						light.mAlpha = 0.13f;
+						gpu::addImagePart(light);
+					}
+					const float above = std::max(y - 74.0f, (float)top + 44.0f);
+					showText(TEXT_GOAL, x, above - 18.0f + bob * 0.5f, 1.0f);
+					showArrow(2, x, above + 6.0f + bob, 1.2f, 1.0f);
+					return;
+				}
+
+				const float centerX = (float)width * 0.5f;
+				const float centerY = (float)(top + 98);
+				float dx = (float)(nearest->x - characterX) / std::max(best, 1.0f);
+				float dy = (float)getDistanceY(nearest->y, characterY, mask) / std::max(best, 1.0f);
+				// Along the border, below the texts at the top
+				const float reachX = centerX - 28.0f + bob;
+				const float reachY = 50.0f;
+				const float larger = std::max(std::max(std::abs(dx), std::abs(dy)), 0.001f);
+				const float ax = centerX + dx / larger * reachX;
+				const float ay = centerY + dy / larger * reachY;
+				const int direction = (roundToInt(std::atan2(dy, dx) / 0.7854f) + 8) & 7;
+				showArrow(direction, ax, ay, 1.2f, 0.95f);
+				const float labelX = clamp(ax, 30.0f, (float)width - 30.0f);
+				showText(TEXT_GOAL, labelX, ay + 22.0f, 0.75f, 0.95f);
+				showNumber((int)(best / 16.0f), labelX, ay + 36.0f, 0.75f, 0.95f);
+			}
+
 			void showOverlay(int width, int top)
 			{
 				const float centerX = (float)width * 0.5f;
@@ -1201,6 +1375,8 @@ namespace n3ds
 					for (int y = 0; y * GLEAM_SIZE < 240; ++y)
 						addPart(GLEAM_X, GLEAM_Y, GLEAM_SIZE * 2 - 1, GLEAM_SIZE, x - (float)(y * GLEAM_SIZE), (float)(top + y * GLEAM_SIZE + GLEAM_SIZE / 2), 1.0f, 0.6f);
 				}
+
+				showWay(width, top, cameraX, cameraY, mask);
 
 				if (gActFrames < 170 && gRush.getState() == State::PLAYING)
 				{
@@ -1285,7 +1461,7 @@ namespace n3ds
 					const bool reached = k <= gRush.getRound();
 					const Color color = beaten ? Color(0.6f, 1.0f, 0.65f) : reached ? Color(1.0f, 0.7f, 0.55f) : Color(0.5f, 0.45f, 0.6f);
 					drawer.printText(global::mOxyfontSmall, Recti(centerX - 124, 52 + k * 15, 0, 10), gRush.isVault(k) ? String((beaten || reached) ? gVaultNames[k] : std::string("A Golden Vault")) : String(0, "%s %d", challenges::getZoneName(act.mZone), act.mAct + 1), 1, color);
-					drawer.printText(global::mOxyfontSmall, Recti(centerX + 124, 52 + k * 15, 0, 10), beaten ? "GATE REACHED" : reached ? "SO CLOSE" : "-", 3, color);
+					drawer.printText(global::mOxyfontSmall, Recti(centerX + 124, 52 + k * 15, 0, 10), beaten ? "GOAL REACHED" : reached ? "SO CLOSE" : "-", 3, color);
 				}
 
 				// Counted up
@@ -1506,6 +1682,7 @@ namespace n3ds
 					updateCells(cameraX, cameraY, screenWidth, mask);
 			}
 			updateTwinkles(cameraX, cameraY, screenWidth);
+			findBlockers();
 			updateRings(characterX, characterY, cameraX, cameraY, screenWidth, mask);
 		}
 
@@ -1525,7 +1702,7 @@ namespace n3ds
 			{
 				const int x = placed.mX - cameraX;
 				const int y = getDistanceY(placed.mY, cameraY, mask);
-				if (!isVisible(x, y))
+				if (!isVisible(x, y) || isBlocked(placed))
 					continue;
 				if (placed.mKind == Kind::RING)
 				{

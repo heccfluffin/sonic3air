@@ -54,6 +54,7 @@
 	#include "oxygen/platform/3ds/N3DSJournal.h"
 	#include "oxygen/platform/3ds/N3DSProfile.h"
 	#include "oxygen/platform/3ds/N3DSMemory.h"
+	#include "oxygen/rendering/sprite/ComponentSprite.h"
 	#include "oxygen/platform/3ds/N3DSTeam.h"
 	#include "sonic3air/client/GameClient.h"
 	#include "sonic3air/ConfigurationImpl.h"
@@ -891,8 +892,11 @@ void GameApp::updateBottomScreen(float timeElapsed)
 		// If memory gets short, everything that's only kept to be quicker the next time goes
 		static int shortFrames = 0;
 		AudioPlayer& audioPlayer = AudioOut::instance().getAudioPlayer();
-		if (n3ds::memory::update())
+		const bool memoryIsShort = n3ds::memory::update();
+		ComponentSprite::updatePacked(memoryIsShort);
+		if (memoryIsShort)
 		{
+			RMX_LOG_INFO("Memory: unpacked sprites take " << (ComponentSprite::getUnpackedBytes() / 1024) << " KB");
 			RMX_LOG_INFO("Memory: decoded sounds take " << (audioPlayer.getMemoryUsage() / 1024) << " KB, letting go of them");
 			audioPlayer.setMemoryLimit(0);
 			shortFrames = 600;
@@ -923,6 +927,8 @@ void GameApp::updateBottomScreen(float timeElapsed)
 			isTold = true;
 			if (n3ds::memory::wasStartWithoutMods())
 				n3ds::gear::showNotice("Your mods are off", "The last start didn't get past them");
+			else if (!ModManager::instance().getTooLargeForStart().empty())
+				n3ds::gear::showNotice("Not enough memory for all", ModManager::instance().getTooLargeForStart() + " is off now");
 		}
 	}
 	n3ds::filewriter::update();		// Files written in the background (save states, 3DS menu choices): report finished ones

@@ -133,7 +133,7 @@ namespace n3ds
 			}
 
 			// Level ground with room for a pole on it; the closest to the height the character is at
-			bool findGround(int x, int height, int& outY)
+			bool findGround(int x, int characterX, int height, int& outY)
 			{
 				for (int k = 0; k < 24; ++k)
 				{
@@ -144,13 +144,14 @@ namespace n3ds
 					while (!robotnikraid::isSolid(x, ground))
 						++ground;
 					bool good = true;
-					for (int side = -12; side <= 12 && good; side += 12)
+					for (int side = -16; side <= 16 && good; side += 8)
 					{
-						good = robotnikraid::isSolid(x + side, ground + 3) && !robotnikraid::isSolid(x + side, ground - 4);
-						for (int up = 12; up <= POLE_HEIGHT + 14 && good; up += 12)
-							good = !robotnikraid::isSolid(x + side, ground - up);
+						good = (std::abs(side) > 12 || robotnikraid::isSolid(x + side, ground + 3)) && !robotnikraid::isSolidForAnyone(x + side, ground - 5);
+						for (int up = 12; up <= POLE_HEIGHT + 20 && good; up += 8)
+							good = !robotnikraid::isSolidForAnyone(x + side, ground - up);
 					}
-					if (good)
+					// Thick ground is often hollow inside: it has to be somewhere the character can get to, and be seen
+					if (good && !robotnikraid::isHiddenByLevel(x, ground - POLE_HEIGHT - 12, ground) && robotnikraid::isReachable(characterX, height, x, ground - 24))
 					{
 						outY = ground;
 						return true;
@@ -180,7 +181,7 @@ namespace n3ds
 						return;
 				}
 				int ground = 0;
-				if (!findGround(x, characterY, ground))
+				if (!findGround(x, characterX, characterY, ground))
 					return;
 				*free = Pole();
 				free->mActive = true;
@@ -358,28 +359,36 @@ namespace n3ds
 
 			const bool unbeatable = emulatorInterface.readMemory8(0xffffb034) != 0 || (emulatorInterface.readMemory8(0xffffb02b) & 0x02) != 0 || emulatorInterface.readMemory8(0xfffffe19) != 0;		// Blinking, invincible, super
 			const uint8 state = emulatorInterface.readMemory8(0xffffb020);
-			const bool curledUp = (state == 0x02 || state == 0x09);
+			const bool curledUp = (state == 0x02 || state == 0x09 || (emulatorInterface.readMemory8(0xffffb02a) & 0x04) != 0);
 			const bool isFree = emulatorInterface.readMemory8(0xffffb005) == 0x02 && emulatorInterface.readMemory8(0xffffb02e) == 0 && !fairplay::isInLoop() && !fairplay::isWaiting();
 			for (Pole& pole : gPoles)
 			{
 				if (!pole.mActive)
 					continue;
 				const bool outOfSight = (pole.mX < cameraX - 40 || pole.mX > cameraX + screenWidth + 40 || std::abs(pole.mY - characterY) > 170);
-				if (pole.mX < cameraX - 260 || pole.mX > cameraX + screenWidth + 260 || std::abs(pole.mY - characterY) > 320 || (quiet && outOfSight))
+				if (pole.mX < cameraX - 260 || pole.mX > cameraX + screenWidth + 260 || std::abs(pole.mY - characterY) > 320 || quiet)
 				{
+					if (!outOfSight)
+						robotnikraid::spawnExplosion(pole.mX, pole.mY);		// A boss or the end of the act: none stays around that can't be touched
 					pole.mActive = false;
 					continue;
 				}
 				if (pole.mSmoke == Smoke::NONE)
 					pole.mFacingRight = (characterX > pole.mX);
-				updateSmoke(pole, quiet || gCaught, !outOfSight);
+				updateSmoke(pole, gCaught, !outOfSight);
 
-				if (!isFree || quiet)
+				if (!isFree)
 					continue;
-				// Only its head: the smoke drags the character right against the pole, and it should be possible to walk under it
-				if (std::abs(characterX - pole.mX) <= (curledUp ? 17 : 13) && std::abs(characterY - pole.mY) <= (curledUp ? 26 : 17))
+				// Its head hurts, the rest of the pole holds on to who walks into it; rolling breaks it anywhere
+				const bool bubble = (emulatorInterface.readMemory8(0xffffb02b) & 0x40) != 0;
+				const int distanceX = std::abs(characterX - pole.mX);
+				const int below = characterY - pole.mY;
+				const bool atHead = (distanceX <= (curledUp ? 17 : 13) && std::abs(below) <= (curledUp ? 26 : 17));
+				const bool atPole = (distanceX <= (curledUp ? 17 : 10) && below > 0 && below <= POLE_HEIGHT);
+				const bool breaking = curledUp || bubble || (unbeatable && emulatorInterface.readMemory8(0xffffb034) == 0);
+				if (atHead || (atPole && breaking))
 				{
-					if (curledUp || (unbeatable && emulatorInterface.readMemory8(0xffffb034) == 0))
+					if (breaking)
 					{
 						robotnikraid::spawnExplosion(pole.mX, pole.mY);
 						if (emulatorInterface.readMemory8(0xffffb02a) & 0x02)
@@ -398,11 +407,12 @@ namespace n3ds
 						return false;
 					}
 				}
-				const bool bubble = (emulatorInterface.readMemory8(0xffffb02b) & 0x40) != 0;
-				if (pole.mSmoke != Smoke::NONE && pole.mSmokeAge > 40 && !gCaught && gFreeTime == 0 && !unbeatable && !curledUp && !bubble &&
-					std::abs((float)characterX - pole.mSmokeX) <= 20.0f && std::abs((float)characterY - pole.mSmokeY) <= 28.0f)
+				const bool inSmoke = (pole.mSmoke != Smoke::NONE && pole.mSmokeAge > 40 && std::abs((float)characterX - pole.mSmokeX) <= 20.0f && std::abs((float)characterY - pole.mSmokeY) <= 28.0f);
+				if ((inSmoke || atPole) && !gCaught && gFreeTime == 0 && !unbeatable && !breaking)
 				{
-					RMX_LOG_INFO("Smoke poles: got the character");
+					RMX_LOG_INFO("Smoke poles: got the character" << (inSmoke ? "" : " at the pole"));
+					if (!inSmoke)
+						playSound(SFX_SMOKE);
 					gCaught = true;
 					gCaughtFrames = 0;
 					gMercy = 0;

@@ -570,6 +570,27 @@ namespace lemon
 						++result.mStepsExecuted;
 
 						const Function* func = handleResultCall(*context.mOpcode);
+					#if defined(PLATFORM_3DS)
+						if (nullptr == func && context.mOpcode->mFlags.isSet(RuntimeOpcode::Flag::CALL_IS_BASE_CALL))
+						{
+							// Mods often call "base.X" for a function that only other mods have. If those aren't there, that does nothing,
+							// but the parameters have to go from the stack, and it needs a return value. Otherwise, the stack is full after a while
+							const RuntimeFunction* sameSignature = getRuntimeFunctionBySignature(callTarget, 0);
+							if (nullptr != sameSignature)
+							{
+								const Function& missing = *sameSignature->mFunction;
+								size_t parameters = 0;
+								for (const Function::Parameter& parameter : missing.getParameters())
+									parameters += parameter.mDataType->getSizeOnStack();
+								mSelectedControlFlow->moveValueStack(-(int)parameters);
+								for (size_t k = 0; k < missing.getReturnType()->getSizeOnStack(); ++k)
+									mSelectedControlFlow->pushValueStack<uint64>(0);
+								result.handleMissingBaseCall(missing);
+								context.mOpcode = (const RuntimeOpcode*)state.mProgramCounter;
+								break;
+							}
+						}
+					#endif
 						if (result.handleCall(func, callTarget))
 						{
 							// Restart the outer loop now that the running function has changed

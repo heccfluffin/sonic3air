@@ -750,7 +750,8 @@ namespace n3ds
 					{
 						const float x = (float)gWorld.mCameraX + ((k == 0) ? 32.0f + (float)(inwards * 14) : (float)gWorld.mWidth - 32.0f - (float)(inwards * 14)) + clamp(gWorld.mSpeedX * 14.0f, -90.0f, 90.0f);
 						float ground = 0.0f;
-						if (std::fabs(x - gWorld.mX) < 70.0f || !findGround(x, gWorld.mY - 50.0f, 130, ground) || ground < gWorld.mY - 46.0f || !hasRoomAbove(x, ground, 74))
+						if (std::fabs(x - gWorld.mX) < 70.0f || !findGround(x, gWorld.mY - 50.0f, 130, ground) || ground < gWorld.mY - 46.0f || !hasRoomAbove(x, ground, 74) ||
+							!robotnikraid::isReachable(roundToInt(gWorld.mX), roundToInt(gWorld.mY), roundToInt(x), roundToInt(ground) - 24))		// Not inside of a wall
 							continue;
 						arm = Arm();
 						arm.mActive = true;
