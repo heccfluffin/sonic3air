@@ -45,6 +45,42 @@ namespace lemon
 
 			std::function<void()> mFunction;
 		};
+
+	#if defined(PLATFORM_3DS)
+		// Character mods share the function that says a character's name, and hand over each other's calls. Older ones count from 0 there, newer ones
+		// from 1, so together some characters had no name or a wrong one in Act Select. This makes the newer ones count like the others, only here in
+		// memory; one of them alone shows the same as before
+		void fixCharacterNames(String& content)
+		{
+			const int start = content.findString("function string MISC.GetCharName(u8 character)");
+			if (start >= 0)
+			{
+				const int end = content.findString("\n}", start);
+				const int line = content.findString("u8 slotnum = (global.game_mode == 0x2c) ? character : (character - 1)", start);
+				if (line >= 0 && line < end)
+				{
+					const int minus = content.findString("- 1)", line);
+					content[minus] = ' ';
+					content[minus + 2] = ' ';
+					const int other = content.findString("return MISC.GetCharName(character+1)");
+					if (other >= 0)
+					{
+						const int plus = content.findString("+1)", other);
+						content[plus] = ' ';
+						content[plus + 1] = ' ';
+					}
+				}
+			}
+
+			if (content.findString("function string ActSelect.GetCharacterCombinationName(u8 index)") >= 0)
+			{
+				const String call("return MISC.GetCharName(levelselect.characters");
+				const int pos = content.findString(call + ")");
+				if (pos >= 0)
+					content.insert(" - 1", pos + call.length());
+			}
+		}
+	#endif
 	}
 
 
@@ -220,6 +256,10 @@ namespace lemon
 			error.mMessage = "Failed to load script file '" + WString(filename).toStdString() + "' at '" + WString(mScriptBasePath + localPath).toStdString() + "'";
 			return false;
 		}
+
+	#if defined(PLATFORM_3DS)
+		fixCharacterNames(scriptFile.mContent);
+	#endif
 
 		// Register source file at module
 		const SourceFileInfo& sourceFileInfo = mModule.addSourceFileInfo(localPath, filename);

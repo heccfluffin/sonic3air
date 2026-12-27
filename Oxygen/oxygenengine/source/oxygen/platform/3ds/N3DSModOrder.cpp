@@ -45,6 +45,9 @@ namespace n3ds
 				{ "all-3d2d-shadow", "MISC-Ultimatemechasonic" },
 				{ "all-3d2d-shadow", "FabChaotix Fang - MISCfit" },
 				{ "all-3d2d-shadow", "Misc-cream" },
+
+				// No rule for the MISC characters and the Extra Character Framework: above it, Mecha Sonic and Cream use parts of an older framework that
+				// don't exist any more, and don't compile. Below it everything runs, only that Act Select shows just the framework's characters then
 			};
 
 			bool isMod(const Mod& mod, const char* name)

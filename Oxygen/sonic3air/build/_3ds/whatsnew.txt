@@ -8,6 +8,7 @@
 - Mods: they take far less memory! Their pictures are packed until they're needed. Amy Galore took 84 MB, now it's 9, and even Mecha Sonic MKII, Eggman Rampage, Metal Madness, 3D Shadow, Fang, Amy Galore, Metal Sonic Race and Mephiles' Hunt all fit in at the same time.
 - Mods: starting the game with large mods is a lot quicker.
 - Mods: ones that fight over their order get sorted by themselves, so no more "needs to be ABOVE" screens. And a script that calls something another mod took away doesn't bring up an error box in every frame any more.
+- Mods: with several character mods, everybody has the right name in Act Select. Ultimate Mecha Sonic had none.
 - Mods: should the memory really run out during the start, only the mod that takes the most is turned off the next time, and the game tells you which one. The others stay on.
 - Ring Rush: an arrow shows the way to the goal, and how far it is. The goal itself has a pillar of light now.
 - Ring Rush: no more rings inside of hills and walls, like at the start of IceCap, or in rocks that aren't broken yet.
