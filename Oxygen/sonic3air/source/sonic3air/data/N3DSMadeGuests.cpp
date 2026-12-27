@@ -1146,8 +1146,10 @@ namespace n3ds
 					const madeact::Secret& secret = act.mSecrets[k];
 					const bool isInside = (characterX > secret.mFromX - 6 && characterX < secret.mToX + 6 && characterY > secret.mFromY && characterY < secret.mToY);
 					gSecrets[k] = clamp(gSecrets[k] + (isInside ? -0.08f : 0.05f), 0.0f, 1.0f);
-					// It's dark in there, instead of the sky
-					const Recti rect(secret.mFromX - cameraX, secret.mFromY - cameraY, secret.mToX - secret.mFromX, secret.mToY - secret.mFromY);
+					// It's dark in there, instead of the sky. Not where the cliff's edge is, that's the way in
+					const size_t before = (size_t)std::max(secret.mFromX - 24, 0);
+					const bool isFromLeft = (before < act.mGround.size() && std::abs(act.mGround[before] - secret.mToY) <= 8);
+					const Recti rect(secret.mFromX + (isFromLeft ? 16 : 0) - cameraX, secret.mFromY - cameraY, secret.mToX - secret.mFromX - 16, secret.mToY - secret.mFromY);
 					if (secret.mIsCave && rect.x < screenWidth && rect.x + rect.width > 0 && rect.y < 240 && rect.y + rect.height > 0)
 						RenderParts::instance().getSpriteManager().addRectangle(rect, Color(0.09f, 0.06f, 0.12f), 0x1fd0, SpriteManager::Space::SCREEN, false);
 				}
