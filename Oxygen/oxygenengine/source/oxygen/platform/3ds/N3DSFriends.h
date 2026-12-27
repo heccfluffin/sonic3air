@@ -107,6 +107,8 @@ namespace n3ds
 			CAUGHT = 0,
 			DODGED,
 			WAITING,			// They're somewhere without pranks right now
+			WENT_OFF,			// For all the others, once it really happened. This one and the next are only known since b148
+			LOST,				// Something was always in the way
 			_NUM
 		};
 		inline uint8_t makePrankNews(uint8_t prank, PrankResult result)  { return (uint8_t)((prank & 0x1f) | ((uint8_t)result << 5)); }
@@ -150,6 +152,7 @@ namespace n3ds
 			bool mKnowsMorePranks = false;	// Builds before b131 don't: PRANK_BANISH and what comes after it
 			bool mKnowsBossPranks = false;	// Builds before b139 don't: PRANK_TIMBER and what comes after it
 			bool mKnowsPartners = false;	// Builds before b142 don't: PRANK_SWAP and what comes after it, and GIFT_PARTNER
+			bool mKnowsPrankNews = false;	// Builds before b148 don't: PrankResult::WENT_OFF and what comes after it
 			uint16_t mBuild = 0;			// Which one they have; 0 for unknown, as in builds before b146
 			bool mTakesWarps = false;		// Builds before b124 don't know that prank
 			bool mHasBank = false;			// Builds before b121 don't have the Ring Bank and its pranks
@@ -237,7 +240,8 @@ namespace n3ds
 		{
 		public:
 			static const uint64_t EMOTE_TIME = 150 * 1000;			// Long enough to meet someone who's only on the air every 2 minutes
-			static const uint64_t GIFT_TIME = 5 * 60 * 1000;
+			static const uint64_t GIFT_TIME = 15 * 60 * 1000;		// They might be out of reach for a while
+			static const size_t MAX_FOR_ONE = 6;					// On their way at once. If they don't all fit into a note, they take turns
 			static const uint64_t EMOTE_PAUSE = 1500;
 			static const uint64_t GIFT_PAUSE = 3 * 60 * 1000;		// For each friend
 			static const uint64_t PRANK_PAUSE = 60 * 1000;			// Also for each, and not the same as for gifts
@@ -268,6 +272,8 @@ namespace n3ds
 			void update(uint64_t now);
 			void addTo(Note& mine) const;
 			bool isBusy() const  { return !mOutbox.empty(); }
+			bool isWaitingForReceipt() const;		// For something that's only for one friend
+			void nextTurn()  { ++mTurn; }			// Before each time on the air
 			bool takeReceived(Received& outReceived);
 			size_t getNumReceived() const  { return mReceived.size(); }
 			bool takeDelivery(Delivery& outDelivery);
@@ -297,6 +303,7 @@ namespace n3ds
 			std::vector<Received> mReceived;
 			std::vector<Delivery> mDeliveries;
 			uint64_t mNextEmote = 0;
+			size_t mTurn = 0;
 		};
 
 		// Setting (off by default)
@@ -316,7 +323,7 @@ namespace n3ds
 		static const uint32_t FIFTH_JOB = 0xaa;
 		inline uint8_t getJob(const Message& message)  { return ((message.mNumber & 0xff) == FIFTH_JOB) ? 4 : (uint8_t)(message.mNumber & 3); }
 		bool sendRaid(uint8_t squad, uint64_t to);
-		bool sendPrankNews(uint8_t prank, PrankResult result, uint64_t to);		// The same here
+		bool sendPrankNews(uint8_t prank, PrankResult result, uint64_t to);		// The same here. True as well if their build doesn't know that result
 		bool sendRaidResult(uint8_t result, uint64_t to);		// False if there's no room right now
 		uint64_t getGiftWait(uint64_t to);
 		uint64_t getPrankWait(uint64_t to, uint8_t prank = 0);

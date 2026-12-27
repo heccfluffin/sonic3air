@@ -11,8 +11,12 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSCharacterSwap.h"
+#include "sonic3air/data/N3DSExtraCharacters.h"
 
+#include "oxygen/application/Application.h"
+#include "oxygen/simulation/CodeExec.h"
 #include "oxygen/simulation/EmulatorInterface.h"
+#include "oxygen/simulation/Simulation.h"
 
 #include <3ds.h>
 
@@ -40,6 +44,24 @@ namespace n3ds
 			const uint32 MARK = 0x801300;
 			const uint8 MARK_SET = 0x40;
 
+			// Characters from mods are one of these three, too, plus a number (MISC mods) or a name (Extra Character Framework). That's what
+			// their looks and moves depend on, so it has to go for a while as well
+			const uint32 SELECTED = 0xffffff08;				// global.characters: the MISC mods have their own ones after the game's
+			const uint32 MISC_NUMBER = CHARACTER + 0x29;
+			const uint32 KEPT = MARK + 0x10;				// 1 if there's something kept here
+			const uint32 KEPT_SELECTED = MARK + 0x12;
+			const uint32 KEPT_MISC_NUMBER = MARK + 0x14;
+			const uint32 KEPT_NUMBER = MARK + 0x16;
+			const uint32 KEPT_NAME = MARK + 0x18;
+			const uint32 KEPT_TAIL = MARK + 0x20;			// Some have one, like Fang
+			const uint32 KEPT_ROW = MARK + 0x15;
+			const uint32 KEPT_COLORS = MARK + 0x70;
+			const uint16 LAST_OF_THE_GAME = 3;
+
+			// Each of the three has a row of colors in these: above and below the water line, as it's shown and without any fading
+			const uint32 PALETTES[4] = { 0x802000, 0x802180, 0x802300, 0x802480 };
+			const uint32 ROW_SIZE = 0x40;
+
 			inline EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
 
 			uint8 getCurrent()		{ return emu().readMemory8(CHARACTER + 0x38); }
@@ -54,6 +76,83 @@ namespace n3ds
 			{
 				for (uint32 k = 0; k < size; ++k)
 					emu().writeMemory8(to + k, emu().readMemory8(from + k));
+			}
+
+			// The mod's character can have its own colors where the ones of the new character should be
+			void loadColors(uint8 character)
+			{
+				EmulatorInterface& memory = emu();
+				static const uint8 UNDERWATER[7] = { 1, 3, 0, 4, 0, 2, 4 };			// By zone
+				const uint8 zone = memory.readMemory8(0xfffffe10);
+				uint32 registers[16];
+				for (size_t k = 0; k < 16; ++k)
+					registers[k] = memory.getRegister(k);
+				for (int k = 0; k < 4; ++k)
+				{
+					const uint32 row = PALETTES[k] + character * ROW_SIZE;
+					copy(KEPT_COLORS + k * ROW_SIZE, row, ROW_SIZE);
+					const uint8 variant = (k < 2) ? 0 : (zone < 7) ? UNDERWATER[zone] : 0;
+					if (k >= 2 && variant == 0)
+						continue;
+					memory.getRegister(EmulatorInterface::Register::A0) = CHARACTER;
+					CodeExec::FunctionExecData execData;
+					execData.addParam(lemon::PredefinedDataTypes::UINT_8, character);
+					execData.addParam(lemon::PredefinedDataTypes::UINT_32, row);
+					execData.addParam(lemon::PredefinedDataTypes::UINT_8, variant);
+					Application::instance().getSimulation().getCodeExec().executeScriptFunction("loadCharacterPalette", false, &execData);
+				}
+				for (size_t k = 0; k < 16; ++k)
+					memory.getRegister(k) = registers[k];
+				memory.writeMemory8(KEPT_ROW, character);
+			}
+
+			void hideModCharacter(uint8 to)
+			{
+				EmulatorInterface& memory = emu();
+				if (memory.readMemory8(KEPT) != 0)
+					return;
+				uint64 name = 0;
+				uint16 number = 0;
+				extrachars::exchangePlaying(name, number);
+				const uint16 selected = memory.readMemory16(SELECTED);
+				const uint8 miscNumber = memory.readMemory8(MISC_NUMBER);
+				if (name == 0 && selected <= LAST_OF_THE_GAME && miscNumber <= LAST_OF_THE_GAME)
+					return;				// One of the game's own
+				memory.writeMemory8(KEPT, 1);
+				memory.writeMemory16(KEPT_SELECTED, selected);
+				memory.writeMemory8(KEPT_MISC_NUMBER, miscNumber);
+				memory.writeMemory16(KEPT_NUMBER, number);
+				memory.writeMemory32(KEPT_NAME, (uint32)(name >> 32));
+				memory.writeMemory32(KEPT_NAME + 4, (uint32)name);
+				copy(KEPT_TAIL, TAILS_TAILS, OBJECT_SIZE);
+				if (selected > LAST_OF_THE_GAME)
+					memory.writeMemory16(SELECTED, (uint16)(getCurrent() + 1));		// The one it's based on, so all the ways through the act stay the same
+				memory.writeMemory8(MISC_NUMBER, 0);
+				if (getCurrent() != 1)
+					clearObject(TAILS_TAILS);
+				loadColors(to);
+				RMX_LOG_INFO("Character swap: it's a mod's character, number " << selected << ", name " << rmx::hexString(name, 16));
+			}
+
+			void bringBackModCharacter(bool stillThere)
+			{
+				EmulatorInterface& memory = emu();
+				if (memory.readMemory8(KEPT) == 0)
+					return;
+				memory.writeMemory8(KEPT, 0);
+				if (memory.readMemory16(SELECTED) <= LAST_OF_THE_GAME)
+					memory.writeMemory16(SELECTED, memory.readMemory16(KEPT_SELECTED));
+				uint64 name = ((uint64)memory.readMemory32(KEPT_NAME) << 32) | memory.readMemory32(KEPT_NAME + 4);
+				uint16 number = memory.readMemory16(KEPT_NUMBER);
+				if (name != 0)
+					extrachars::exchangePlaying(name, number);
+				if (stillThere)
+				{
+					for (int k = 0; k < 4; ++k)
+						copy(PALETTES[k] + std::min<uint32>(memory.readMemory8(KEPT_ROW), 2) * ROW_SIZE, KEPT_COLORS + k * ROW_SIZE, ROW_SIZE);
+					memory.writeMemory8(MISC_NUMBER, memory.readMemory8(KEPT_MISC_NUMBER));
+					copy(TAILS_TAILS, KEPT_TAIL, OBJECT_SIZE);
+				}
 			}
 
 			// What Character.Initialization.shared does, but without starting over
@@ -159,6 +258,7 @@ namespace n3ds
 		void swapTo(uint8 character)
 		{
 			const uint8 before = getCurrent();
+			hideModCharacter(character);
 			change(character);
 			if (!isSwapped())
 				emu().writeMemory8(MARK, MARK_SET | before);
@@ -177,7 +277,9 @@ namespace n3ds
 			{
 				RMX_LOG_INFO("Character swap: back to " << (int)(emu().readMemory8(MARK) & 0x03));
 				change(emu().readMemory8(MARK) & 0x03);
+				bringBackModCharacter(true);
 			}
+			bringBackModCharacter(false);
 			emu().writeMemory8(MARK, 0);
 		}
 
@@ -190,7 +292,10 @@ namespace n3ds
 			if ((memory.readMemory8(0xfffff600) & 0x7f) != 0x0c || current > 2 || memory.readMemory32(CHARACTER) != CODE[current])
 			{
 				if ((int8)memory.readMemory8(0xfffff711) <= 0)
+				{
+					bringBackModCharacter(false);
 					memory.writeMemory8(MARK, 0);			// Another act: everybody is themselves again
+				}
 				return;
 			}
 			if (!isGoingOn || !isSwapped())

@@ -215,6 +215,38 @@ namespace n3ds
 			std::vector<RaidAnswer> gRaidAnswers;		// They go out as soon as there's room
 			std::vector<uint64> gRaidsSent;				// Whose results are welcome
 
+			// The player's own pranks, until they went off
+			struct SentPrank
+			{
+				enum class State { FLYING, ARRIVED, WAITING, HIT, DODGED, LOST, DONE };		// From HIT on, it's over
+				uint8 mPrank = 0;
+				uint64 mTo = 0;
+				std::string mName;
+				State mState = State::FLYING;
+				uint64 mSince = 0;			// This state
+
+				inline bool isOver() const  { return mState >= State::HIT; }
+			};
+			std::vector<SentPrank> gSentPranks;
+
+			void setSentPrank(uint8 prank, uint64 to, SentPrank::State state)
+			{
+				for (SentPrank& sent : gSentPranks)
+				{
+					if (sent.mPrank != prank || sent.mTo != to || sent.isOver())
+						continue;
+					sent.mState = state;
+					sent.mSince = friends::getTime();
+					return;
+				}
+			}
+
+			void updateSentPranks()
+			{
+				const uint64 now = friends::getTime();
+				gSentPranks.erase(std::remove_if(gSentPranks.begin(), gSentPranks.end(), [now](const SentPrank& sent) { return now > sent.mSince + (sent.isOver() ? 12 : 45 * 60) * 1000; }), gSentPranks.end());
+			}
+
 			inline bool isRaid()  { return gRaid.mFrom != 0 && gRaid.mTime >= RAID_DELAY; }
 
 			void answerRaid(uint64 to, int result)
@@ -782,8 +814,11 @@ namespace n3ds
 
 						case View::FRIENDS:
 						{
-							addButton(Action::REFRESH, 0, Recti(REFRESH_RECT.x - 5, REFRESH_RECT.y - 5, REFRESH_RECT.width + 7, REFRESH_RECT.height + 7));
-							addButton(Action::RADAR, 0, RADAR_RECT);
+							if (!isShowingQueue())
+							{
+								addButton(Action::REFRESH, 0, Recti(REFRESH_RECT.x - 5, REFRESH_RECT.y - 5, REFRESH_RECT.width + 7, REFRESH_RECT.height + 7));
+								addButton(Action::RADAR, 0, RADAR_RECT);
+							}
 							if (getNumPages() > 1)
 								addButton(Action::NEXT_PAGE, 0, Recti(PAGE_RECT.x - 8, PAGE_RECT.y - 4, PAGE_RECT.width + 12, PAGE_RECT.height + 8));
 							if (mCall.mStep == Call::Step::CHOOSING)
@@ -1328,6 +1363,7 @@ namespace n3ds
 								setStatus("Calling Robotnik... tap the phone to hang up.", rgb(0xffe060), 7.0f);
 								break;
 							}
+							addSentPrank((uint8)index, target);
 							gearsounds::play(Sound::SEND);
 							setStatus("Hehe... that's on its way to " + getNameOf(target) + ".", rgb(0xffe060));
 							break;
@@ -2427,7 +2463,9 @@ namespace n3ds
 					const uint64 target = getGiftTarget();
 					drawEmotes();
 					drawGifts(target);
-					if (animate)
+					if (isShowingQueue())
+						drawQueue();
+					else if (animate)
 						drawRadar();
 					const int nearby = countNearby();
 					const Friend* other = findFriend(mSelected);
@@ -2446,6 +2484,56 @@ namespace n3ds
 						mDraw.drawLabel(Recti(RACE_THEM_RECT.x + 25, RACE_THEM_RECT.y + (pressed ? 1 : 0), RACE_THEM_RECT.width - 30, RACE_THEM_RECT.height), "RACE", rgb(0xffffff));
 					}
 					drawBack();
+				}
+
+				// ----- The player's pranks, on their way -----
+
+				inline bool isShowingQueue() const  { return mPrankRow > 0 && !gSentPranks.empty(); }		// Instead of the radar, while choosing pranks
+
+				void addSentPrank(uint8 prank, uint64 to)
+				{
+					SentPrank sent;
+					sent.mPrank = prank;
+					sent.mTo = to;
+					sent.mName = getNameOf(to);
+					sent.mSince = friends::getTime();
+					gSentPranks.push_back(sent);
+				}
+
+				void drawQueue()
+				{
+					typedef SentPrank::State State;
+					const int MAX_SHOWN = 4;
+					const int dots = (int)(mTime * 2.0f) % 4;
+					uint64 hash = gSentPranks.size();
+					bool flying = false;
+					for (const SentPrank& sent : gSentPranks)
+					{
+						hash = hash * 31 + rmx::getMurmur2_64(sent.mName) + (uint64)sent.mPrank * 101 + (uint64)sent.mState * 1009;
+						flying = flying || (sent.mState == State::FLYING);
+					}
+					if (!begin(UPPER, RADAR_RECT, hash * 31 + (flying ? dots : 0)))
+						return;
+					const uint32 neon = rgb(0xf04838);
+					mDraw.drawPanel(RADAR_RECT, neon, 24, 8);
+					const int more = (int)gSentPranks.size() - MAX_SHOWN;
+					mDraw.drawText(global::mOxyfontTiny, Recti(RADAR_RECT.x, RADAR_RECT.y + 3, RADAR_RECT.width, 11), (more > 0) ? ("ON THE WAY  (+" + std::to_string(more) + ")") : std::string("ON THE WAY"), 5, mix(neon, rgb(0xffffff), 150));
+					for (int k = 0; k < std::min((int)gSentPranks.size(), MAX_SHOWN); ++k)
+					{
+						const SentPrank& sent = gSentPranks[k];
+						const int y = RADAR_RECT.y + 15 + k * 25;
+						mDraw.fill(Recti(RADAR_RECT.x + 6, y, RADAR_RECT.width - 12, 1), mix(rgb(0x000000), neon, 90));
+						mDraw.drawIcon((Icon)((int)Icon::PRANK_BOX + sent.mPrank), RADAR_RECT.x + 6, y + 5, (sent.mState == State::DODGED || sent.mState == State::LOST) ? 110 : 256);
+						static const char* const TEXTS[] = { "flying", "there! Any second...", "waits for a level", "GOT THEM! Hehe", "they dodged it!", "got lost", "arrived!" };
+						const uint32 COLORS[] = { rgb(0xffe060), rgb(0x60e0ff), rgb(0xffa040), rgb(0x60ff90), rgb(0xa0a8b8), rgb(0xff6050), rgb(0x60ff90) };
+						std::string text = TEXTS[(int)sent.mState];
+						if (sent.mState == State::FLYING)
+							text += std::string((size_t)dots, '.');
+						const int textX = RADAR_RECT.x + 26;
+						const int width = RADAR_RECT.width - 30;
+						mDraw.drawText(global::mOxyfontTiny, Recti(textX, y + 3, width, 10), fitText(global::mOxyfontTiny, "To " + sent.mName, width), 1, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontTiny, Recti(textX, y + 13, width, 10), fitText(global::mOxyfontTiny, text, width), 1, COLORS[(int)sent.mState]);
+					}
 				}
 
 				// ----- Robotnik's phone -----
@@ -2480,6 +2568,8 @@ namespace n3ds
 					static const char* const GOODBYES[(int)pranks::Job::_NUM] = { "Everyone will hunt them! For FIVE whole rings!", "Load the airship! They won't know what hit them!", "My finest cage! It even has a doorbell!", "Charge the EGG RAY! And bring my good glasses!", "The CLAW! It lifts emeralds. It lifts PESTS, too!" };
 					const bool bouncy = (mCall.mPrank == friends::PRANK_BOUNCE);
 					const bool sent = friends::sendPrank(mCall.mPrank, mCall.mTarget, job);
+					if (sent)
+						addSentPrank(mCall.mPrank, mCall.mTarget);
 					mCall.mLine = !sent ? "There's nobody there! You're wasting my time!" : bouncy ? "I just had FOUR coffees! Boing! I'm on my way!" : GOODBYES[job];
 					if (sent)
 						setStatus(mCall.mInLevel ? ("Hehe... he's on his way to " + mCall.mName + ".") : ("He'll wait until " + mCall.mName + " plays a level."), rgb(0xffe060), 6.0f);
@@ -2811,7 +2901,7 @@ namespace n3ds
 				{
 					const uint64 giftWait = (target != 0) ? friends::getGiftWait(target) : 0;
 					const uint64 prankWait = (target != 0) ? friends::getPrankWait(target) : 0;
-					if (!begin(GIFTS, Recti(6, 202, 228, 32), getPressedHash(Action::GIFT, Action::PRANKS) + (target == 0 ? 10 : 0) + ((giftWait + 999) / 1000) * 100 + ((prankWait + 999) / 1000) * 100000 + (uint64)mPrankRow * 7))
+					if (!begin(GIFTS, Recti(6, 202, 228, 32), getPressedHash(Action::GIFT, Action::PRANKS) + (target == 0 ? 10 : 0) + ((giftWait + 999) / 1000) * 100 + ((prankWait + 999) / 1000) * 100000 + (uint64)mPrankRow * 7 + (uint64)gSentPranks.size() * 7919))
 						return;
 					static const int LAST = friends::NUM_GIFTS;			// The pranks
 					static const char* const NAMES[LAST + 1] = { "RINGS", "SHIELD", "BUDDY", "PRANK" };
@@ -2834,6 +2924,14 @@ namespace n3ds
 							mDraw.drawIcon(ICONS[k], rect.x + (rect.width - 16) / 2, rect.y + ((wait > 0) ? 6 : 3) + down, ready ? 256 : 130);
 							if (wait == 0)
 								mDraw.drawLabel(Recti(rect.x, rect.y + 18 + down, rect.width, 12), NAMES[k], ready ? rgb(0xffffff) : rgb(0xa0a8b8));
+							if (isPranks && !gSentPranks.empty())
+							{
+								// How many are on their way
+								const Vec2f center((float)(rect.x + rect.width - 11), (float)(rect.y + 10));
+								mDraw.drawDisc(center.x, center.y, 6.6f, rgb(0x04060c));
+								mDraw.drawDisc(center.x, center.y, 5.6f, rgb(0xffd020));
+								mDraw.drawText(global::mOxyfontTiny, Recti((int)center.x - 8, (int)center.y - 6, 17, 12), std::to_string(std::min<int>((int)gSentPranks.size(), 9)), 5, rgb(0x201000));
+							}
 						}
 						if (wait > 0)
 						{
@@ -2895,6 +2993,7 @@ namespace n3ds
 
 				void drawRadar()
 				{
+					mShown[UPPER] = 0;			// The queue takes its place now and then
 					if (mRadar.empty())
 						makeRadar();
 					const int size = RADAR_RECT.width;
@@ -4595,6 +4694,7 @@ namespace n3ds
 				return;
 			}
 			gPage.updateFriends(timeElapsed);
+			updateSentPranks();
 
 			// Someone came (the Friends page has its own sound for that)
 			const int nearby = gPage.countNearby();
@@ -4631,11 +4731,16 @@ namespace n3ds
 					if (friends::readPrankNews(received.mMessage.mValue, prank, result))
 					{
 						const bool hole = (prank == friends::PRANK_BANISH);
-						const std::string text = (result == friends::PrankResult::CAUGHT) ? (hole ? "fell into your hole! HAHA!" : "is on that trip! Hehe...") :
+						setSentPrank(prank, received.mFrom, (result == friends::PrankResult::WAITING) ? SentPrank::State::WAITING : (result == friends::PrankResult::DODGED) ? SentPrank::State::DODGED :
+															(result == friends::PrankResult::LOST) ? SentPrank::State::LOST : SentPrank::State::HIT);
+						const std::string title = pranks::getName(prank);
+						const std::string text = (result == friends::PrankResult::WENT_OFF) ? (title + ((title.back() == '!') ? "" : "!") + " It got them. Hehe...") :
+												 (result == friends::PrankResult::LOST) ? (title + ": something was always in the way. Try again!") :
+												 (result == friends::PrankResult::CAUGHT) ? (hole ? "fell into your hole! HAHA!" : "is on that trip! Hehe...") :
+												 (result == friends::PrankResult::DODGED && !hole && prank != friends::PRANK_WARP) ? (title + ": they got away from it!") :
 												 (result == friends::PrankResult::DODGED) ? (hole ? "was too fast for your hole!" : "was too fast for your ring!") : "is busy. Your prank waits there!";
 						RMX_LOG_INFO("Gear: " << received.mName << " " << text);
-						if (result != friends::PrankResult::WAITING)
-							addPopup(received.mName, text, getFaceIndex(received.mCharacters, received.mLook, (result == friends::PrankResult::CAUGHT) ? 2 : 1));
+						addPopup(received.mName, text, getFaceIndex(received.mCharacters, received.mLook, (result == friends::PrankResult::CAUGHT || result == friends::PrankResult::WENT_OFF) ? 2 : 1));
 						gPage.setStatus(received.mName + " " + text, rgb(0xffe060), 6.0f);
 						gearsounds::play(Sound::ARRIVED);
 					}
@@ -4681,6 +4786,14 @@ namespace n3ds
 			{
 				const bool prank = (delivery.mMessage.mKind == Message::Kind::PRANK);
 				const std::string name = gPage.getNameOf(delivery.mBy);
+				if (prank)
+				{
+					// Older builds don't tell what happened then, except for a ring or a hole
+					const std::vector<Friend> others = friends::getFriends();
+					const bool tells = delivery.mMessage.mValue != friends::PRANK_BOX && (delivery.mMessage.mValue == friends::PRANK_WARP || delivery.mMessage.mValue == friends::PRANK_BANISH ||
+									   std::any_of(others.begin(), others.end(), [&](const Friend& other) { return other.mNote.mId == delivery.mBy && other.mNote.mKnowsPrankNews; }));
+					setSentPrank(delivery.mMessage.mValue, delivery.mBy, !delivery.mArrived ? SentPrank::State::LOST : tells ? SentPrank::State::ARRIVED : SentPrank::State::DONE);
+				}
 				if (delivery.mArrived)
 				{
 					passersby::onEvent(delivery.mBy, prank ? passersby::Event::PRANK_SENT : passersby::Event::GIFT_SENT);
@@ -4689,6 +4802,8 @@ namespace n3ds
 				}
 				else
 				{
+					// Not only for whoever looks at the Gear right now: up to here, it said that it's on its way
+					addPopup(name, prank ? (std::string("was out of reach. ") + pranks::getName(delivery.mMessage.mValue) + " didn't get there!") : std::string("was out of reach. Your gift is back!"), -1);
 					gPage.setStatus(prank ? (name + " was gone. Lucky!") : (name + " was gone, the gift is back."), WARNING_COLOR);
 				}
 			}

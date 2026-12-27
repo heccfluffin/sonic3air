@@ -34,6 +34,7 @@ namespace n3ds
 		namespace
 		{
 			madeact::Act gAct;
+			madeact::Act gBefore;		// While gAct is a prison
 			int gFrames = 0;
 			int gGateX = 0;
 			int gGateFrames = 0;		// Since the character went through
@@ -448,6 +449,29 @@ namespace n3ds
 						 << gAct.mPieceNumbers.size() << " new pieces, " << gAct.mObjects.size() << " objects, " << gAct.mRings.size() << " rings, gate at " << gAct.mGateX);
 		}
 
+		void setUpAll()
+		{
+			setUp();
+			prepareSign();
+			prepareWind();
+			madeguests::prepare(gAct);
+			madevisitors::prepare(gAct);
+			if (gAct.mMusic != 0)
+				setMusic(gAct.mMusic);
+			titlecard::setName(gAct.mName, gAct.mZone);
+		}
+
+		void clearAct()
+		{
+			RawDataCollection::instance().clearOverrides();
+			titlecard::clear();
+			setMusic(-1);
+			setHue(0);
+			madeguests::clear();
+			madevisitors::clear();
+			gAct = madeact::Act();
+		}
+
 		bool install(int theme, uint32 seed)
 		{
 			remove();
@@ -457,26 +481,38 @@ namespace n3ds
 				RMX_LOG_INFO("Act Machine: couldn't build an act");
 				return false;
 			}
-			setUp();
-			prepareSign();
-			prepareWind();
-			madeguests::prepare(gAct);
-			madevisitors::prepare(gAct);
-			if (gAct.mMusic != 0)
-				setMusic(gAct.mMusic);
-			titlecard::setName(gAct.mName, gAct.mZone);
+			setUpAll();
 			return true;
 		}
 
 		bool installPrison(int prison, uint32 seed, int theme)
 		{
-			remove();
+			madeact::Act before;
+			if (gAct.isValid() && gAct.mLoopWidth == 0)
+				std::swap(before, gAct);
+			clearAct();
+			gBefore = std::move(before);
 			for (uint32 k = 0; k < 8 && !gAct.isValid(); ++k)
 				gAct = madeact::buildPrison((madeact::Prison)prison, (theme >= 0 && k < 4) ? theme : (int)((seed + k) % (uint32)madeact::getNumThemes()), seed + k, emu().getRom(), emu().getRomSize());
 			if (!gAct.isValid())
 				return false;
 			setUp();
 			return true;
+		}
+
+		void leavePrison()
+		{
+			if (gAct.isValid() && gAct.mLoopWidth == 0)
+				return;
+			clearAct();
+			if (!gBefore.isValid())
+				return;
+			std::swap(gAct, gBefore);
+			gBefore = madeact::Act();
+			setUpAll();
+			setHue(gAct.mHue);
+			madeguests::restart(gAct);
+			madevisitors::restart(gAct);
 		}
 
 		bool holdInPrison()
@@ -518,15 +554,9 @@ namespace n3ds
 
 		void remove()
 		{
-			if (!gAct.isValid())
-				return;
-			RawDataCollection::instance().clearOverrides();
-			titlecard::clear();
-			setMusic(-1);
-			setHue(0);
-			madeguests::clear();
-			madevisitors::clear();
-			gAct = madeact::Act();
+			gBefore = madeact::Act();
+			if (gAct.isValid())
+				clearAct();
 		}
 
 		bool isInstalled()				{ return gAct.isValid(); }

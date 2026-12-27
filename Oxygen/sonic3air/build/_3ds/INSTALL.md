@@ -453,7 +453,8 @@ color themes.
   - **Pranks:** the first tap on one tells what it does, the second sends it. One a minute for each friend (three after the big ones). They never
     hurt anyone, and wait until bosses and loops are over. **Call Robotnik** brings up a phone (its dialing sound is made by celi): tell him where
     your friend is, then choose what he does there: put a bounty on them, bomb them, lock them up (mash jump to break out), fire
-    the Egg Ray or send the claw he took the Master Emerald with (mash jump, or he puts you in his jail). All of it can be dodged. Tap the phone to hang up. To not get any pranks, set **Pranks** on the Friends tab to NO THANKS.
+    the Egg Ray or send the claw he took the Master Emerald with (mash jump, or he puts you in his jail). All of it can be dodged. Tap the phone to hang up. To not get any pranks, set **Pranks** on the Friends tab to NO THANKS,
+    or to MAIN GAME ONLY to keep them out of the Act Machine (they wait until you're in a normal act). While you pick a prank, ON THE WAY shows the ones you've sent and how they're doing.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
     **Timber!**, **Strike!** and **Big Hand** send Hey Ho, the Death Ball machine and Heat Arms' hand, who only throw your friend around
     (or get beaten); your friend needs b139 or newer for these.

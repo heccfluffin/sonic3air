@@ -1529,7 +1529,7 @@ namespace
 		// Gifts
 		now += 1000000;
 		check(!a.send(Kind::GIFT, GIFT_RINGS, 0, 600, now) && a.send(Kind::GIFT, GIFT_RINGS, B, 601, now) && !a.send(Kind::GIFT, GIFT_SHIELD, B, 602, now + 60000) && a.getWait(Kind::GIFT, B, now + 60000) == Mailbox::GIFT_PAUSE - 60000, "a gift is for someone, and one every 3 minutes for each");
-		check(a.send(Kind::GIFT, GIFT_SHIELD, C, 603, now) && !a.send(Kind::GIFT, GIFT_RINGS, 44, 604, now), "two can be on their way");
+		check(a.send(Kind::GIFT, GIFT_SHIELD, C, 603, now) && a.isWaitingForReceipt(), "two can be on their way");
 		c.onNote(C, noteOf(a, A, "Amy"), now);
 		check(c.takeReceived(received) && received.mMessage.mKind == Kind::GIFT && received.mMessage.mValue == GIFT_SHIELD && !c.takeReceived(received), "each one gets their own gift only");
 		a.onNote(A, noteOf(c, C, "Cream"), now);
@@ -1537,9 +1537,42 @@ namespace
 		a.update(now + Mailbox::GIFT_TIME);
 		check(a.takeDelivery(delivery) && delivery.mBy == B && !delivery.mArrived && !a.isBusy() && a.getWait(Kind::GIFT, B, now + Mailbox::GIFT_TIME) == 0, "a gift nobody took comes back");
 
+		{
+			// A few friends who are gone don't keep the ones that are there from getting something: everything takes turns
+			Mailbox full;
+			int sent = 0;
+			for (uint64_t k = 0; k < 10; ++k)
+				sent += full.send(Kind::PRANK, PRANK_WEIGHT, 100 + k, (uint32_t)(900 + k), now) ? 1 : 0;
+			full.send(Kind::EMOTE, 3, 0, 950, now);
+			std::vector<uint32_t> seen;
+			bool emoteAlways = true;
+			for (int turn = 0; turn < 6; ++turn)
+			{
+				full.nextTurn();
+				const Note note = noteOf(full, A, "Amy");
+				emoteAlways = emoteAlways && note.mMessages.size() == MAX_MESSAGES && note.mMessages[0].mKind == Kind::EMOTE;
+				for (const Message& message : note.mMessages)
+				{
+					if (message.mKind == Kind::PRANK && std::find(seen.begin(), seen.end(), message.mNumber) == seen.end())
+						seen.push_back(message.mNumber);
+				}
+			}
+			check(sent == (int)Mailbox::MAX_FOR_ONE && seen.size() == Mailbox::MAX_FOR_ONE && emoteAlways, "six pranks for six friends: each one is in a note now and then, and the emote always");
+			full.update(now + 6 * 60 * 1000);
+			check(full.isWaitingForReceipt(), "after 6 minutes they're still on their way");
+			full.update(now + Mailbox::GIFT_TIME);
+			check(!full.isBusy(), "but not forever");
+			full.send(Kind::PRANK, PRANK_BANISH, B, 960, now);
+			full.update(now + Mailbox::GIFT_TIME);
+			check(full.getWait(Kind::PRANK, B, now + 1000, PRANK_BANISH) == 0, "one that didn't get there doesn't keep the next one waiting");
+			uint8_t prank = 0;
+			PrankResult result = PrankResult::CAUGHT;
+			check(readPrankNews(makePrankNews(PRANK_KNUCKLES, PrankResult::LOST), prank, result) && prank == PRANK_KNUCKLES && result == PrankResult::LOST, "news about any prank fit into a byte");
+		}
+
 		// Pranks: like gifts, with a pause of their own
 		now += 1000000;
-		check(a.send(Kind::GIFT, GIFT_RINGS, B, 610, now) && a.send(Kind::PRANK, PRANK_PIE, B, 611, now) && a.getWait(Kind::PRANK, B, now) == Mailbox::PRANK_PAUSE && !a.send(Kind::PRANK, PRANK_BOX, C, 612, now), "a prank right after a gift is fine, but only two of them can be on their way");
+		check(a.send(Kind::GIFT, GIFT_RINGS, B, 610, now) && a.send(Kind::PRANK, PRANK_PIE, B, 611, now) && a.getWait(Kind::PRANK, B, now) == Mailbox::PRANK_PAUSE && !a.send(Kind::PRANK, PRANK_BOX, B, 612, now), "a prank right after a gift is fine, but not two pranks");
 		b.onNote(B, noteOf(a, A, "Amy"), now);
 		check(b.takeReceived(received) && received.mMessage.mKind == Kind::GIFT && b.takeReceived(received) && received.mMessage.mKind == Kind::PRANK && received.mMessage.mValue == PRANK_PIE, "both arrive");
 		a.onNote(A, noteOf(b, B, "Ben"), now);

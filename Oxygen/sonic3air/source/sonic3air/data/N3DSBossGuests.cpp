@@ -36,10 +36,10 @@ namespace n3ds
 
 			// ----- Their sprites. See boss_mhz1.lemon, boss_lbz2_1.lemon and boss_lrz1.lemon -----
 
-			enum HeyHoFrame { AXE_OUT, AXE_UP, AXE_BACK, TURNED, WOUND_UP, SWUNG, FLAME, NUM_HEY_HO };
+			enum HeyHoFrame { BREATHES, LIFTS = 4, AXE_OUT, FLIES, FLIES_ON, AXE_UP, AXE_BACK, TURNED, WOUND_UP, WOUND_UP_MORE, SWUNG, FROM_BEHIND, FROM_BEHIND_ON, FLAME, SLANTED_FLAME, NUM_HEY_HO };		// Four for breathing
 			enum BowlerFrame { LAUNCHER, BALL, NUM_BOWLER };
 			enum HeatFrame { REACHING, CLOSED = 4, HEAD, JOINT = 8, BULLET, NUM_HEAT };		// The hand closes in between, and the head spins
-			const uint8 HEY_HO_FRAMES[NUM_HEY_HO] = { 4, 7, 9, 12, 13, 11, 22 };
+			const uint8 HEY_HO_FRAMES[NUM_HEY_HO] = { 0, 1, 2, 3, 20, 4, 5, 6, 7, 9, 12, 13, 15, 11, 16, 17, 22, 23 };
 			const uint8 BOWLER_FRAMES[NUM_BOWLER] = { 0, 5 };
 			const uint8 HEAT_FRAMES[NUM_HEAT] = { 1, 2, 3, 4, 5, 6, 7, 11, 8, 9 };
 
@@ -58,7 +58,7 @@ namespace n3ds
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x376542, 0x84a0 }, 0x0741fe, 0x360896, 0xa425, BOWLER_FRAMES, NUM_BOWLER },
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x16fcda, 0x7f60 }, 0x078e0a, 0x186ec8, 0xa3fb, HEAT_FRAMES, NUM_HEAT }
 			};
-			const int MAX_FRAMES = 10;
+			const int MAX_FRAMES = 18;
 			uint64 gKeys[(size_t)Kind::_NUM][MAX_FRAMES][2] = {};		// As in the ROM (looking left), and mirrored
 
 			const uint8 SFX_AXE = 0x51;
@@ -488,14 +488,47 @@ namespace n3ds
 
 		void Guest::drawHeyHo() const
 		{
+			// With the game's own frames, and in its rhythm: he breathes with the axe down, lifts it, turns all the way around, and lets go
 			const bool winds = (mMove == WINDS_UP);
-			const int pose = winds ? ((mTicks < 6) ? AXE_UP : (mTicks < 12) ? AXE_BACK : (mTicks < 18) ? TURNED : WOUND_UP) :
-							 (mMove == SWINGS) ? ((mTicks < 4) ? SWUNG : (mTicks < 8) ? AXE_BACK : (mTicks < 12) ? AXE_UP : AXE_OUT) : AXE_OUT;
+			const bool hurries = (std::fabs(mSpeed.x) > 2.6f);
+			int pose = AXE_OUT;
+			switch (mMove)
+			{
+				case WINDS_UP:
+				{
+					static const uint8 POSES[] = { LIFTS, LIFTS, AXE_OUT, AXE_OUT, AXE_UP, AXE_BACK, TURNED };		// Two ticks each
+					pose = (mTicks < 14) ? POSES[mTicks / 2] : ((mTicks / 3) & 1) ? WOUND_UP : WOUND_UP_MORE;
+					break;
+				}
+				case SWINGS:
+				{
+					static const uint8 POSES[] = { SWUNG, AXE_BACK, AXE_UP, AXE_OUT, FLIES, FLIES_ON };
+					pose = POSES[std::min(mTicks / 2, 5)];
+					break;
+				}
+				case KNOCKED:
+				case EXPLODES:
+				{
+					// Around and around
+					static const uint8 POSES[] = { AXE_OUT, AXE_UP, AXE_BACK, TURNED, WOUND_UP, FROM_BEHIND, FROM_BEHIND_ON, WOUND_UP_MORE };
+					pose = POSES[(mTicks / ((mMove == KNOCKED && mTicks < 24) ? 2 : 4)) % 8];
+					break;
+				}
+				default:
+				{
+					// In a hurry, he holds it in front of him
+					static const uint8 BREATH[] = { 0, 0, 1, 2, 3, 3, 2, 1 };
+					static const uint8 FLIGHT[] = { AXE_OUT, FLIES, FLIES_ON, FLIES };
+					pose = hurries ? FLIGHT[(mAge / 4) % 4] : (BREATHES + BREATH[(mAge / 5) % 8]);
+					break;
+				}
+			}
 			const float side = mFacingRight ? -1.0f : 1.0f;
 			if ((mAge / 2) & 1)
 			{
-				drawSprite(mKind, FLAME, mPosition + Vec2f(side * 5.0f, 25.0f), mFacingRight, 0x9e02);
-				drawSprite(mKind, FLAME, mPosition + Vec2f(side * 16.0f, 23.0f), mFacingRight, 0x9e02);
+				const int flame = hurries ? SLANTED_FLAME : FLAME;
+				drawSprite(mKind, flame, mPosition + Vec2f(side * 5.0f, 25.0f), mFacingRight, 0x9e02);
+				drawSprite(mKind, flame, mPosition + Vec2f(side * 16.0f, 23.0f), mFacingRight, 0x9e02);
 			}
 			sprites().setCustomSpriteEffects(0x7fff, (mFlash > 0) ? getFlash(mFlash) : getWarning(winds, mTicks));
 			drawSprite(mKind, pose, mPosition + Vec2f((mMove == EXPLODES) ? (((mTicks / 2) & 1) ? 1.0f : -1.0f) : 0.0f, 0.0f), mFacingRight, 0x9e04);

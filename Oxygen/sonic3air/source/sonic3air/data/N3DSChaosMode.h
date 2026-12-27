@@ -32,6 +32,7 @@ namespace n3ds
 		int takeGiantRings(bool removeStars);	// Also for the Ring Rush: those the character touches go away without leading anywhere. Returns how many; the stars over a star post can go as well
 		bool isRunning();		// Until it's beaten, or the act is left
 
+		bool isMadeAct();		// One from the Act Machine
 		bool wantsEggRobos();
 		bool wantsShadow();
 		bool wantsTwins();		// Two of him

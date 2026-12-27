@@ -18,6 +18,7 @@ namespace n3ds
 			BANK_ALARM,
 			RAIDS,				// Friends may send their badniks
 			ROBOTNIK_PRANKS,	// Every 20 minutes, one of his own
+			MADE_ACT_PRANKS,	// Also in the Act Machine, his and those of friends. Without it, they wait for the main game
 			UPDATE_NOTICE,		// The little card in the main menu
 			SAVE_BUTTONS,		// SAVE and LOAD on the bottom screen
 			SCREENSHOTS,		// L + R

@@ -159,6 +159,7 @@ OptionsMenu::OptionsMenu(MenuBackground& menuBackground) :
 		setupOptionEntryBool(option::N3DS_CHALLENGES,			&n3ds::features::getSwitch(Feature::CHALLENGES));
 		setupOptionEntryBool(option::N3DS_BANK_ALARM,			&n3ds::features::getSwitch(Feature::BANK_ALARM));
 		setupOptionEntryBool(option::N3DS_ROBOTNIK_PRANKS,		&n3ds::features::getSwitch(Feature::ROBOTNIK_PRANKS));
+		setupOptionEntryBool(option::N3DS_MADE_ACT_PRANKS,		&n3ds::features::getSwitch(Feature::MADE_ACT_PRANKS));
 		setupOptionEntryBool(option::N3DS_RAIDS,				&n3ds::features::getSwitch(Feature::RAIDS));
 		setupOptionEntryBool(option::N3DS_UPDATE_NOTICE,		&n3ds::features::getSwitch(Feature::UPDATE_NOTICE));
 		setupOptionEntryBool(option::N3DS_SAVE_BUTTONS,			&n3ds::features::getSwitch(Feature::SAVE_BUTTONS));
@@ -1065,7 +1066,7 @@ void OptionsMenu::refresh3DSOptions()
 	// With all extras off, there's nothing to choose
 	const bool extras = n3ds::features::getSwitch(n3ds::features::Feature::EXTRAS);
 	for (option::Option extra : { option::SHOW_3DS_MENU, option::N3DS_SONIC_GEAR, option::N3DS_CHALLENGES, option::N3DS_SHADOW_AMBUSH, option::N3DS_EGG_ROBOS, option::N3DS_BANK_ALARM,
-								  option::N3DS_VISIBILITY, option::N3DS_PRANKS, option::N3DS_ROBOTNIK_PRANKS, option::N3DS_RAIDS, option::N3DS_UPDATE_NOTICE })
+								  option::N3DS_VISIBILITY, option::N3DS_PRANKS, option::N3DS_ROBOTNIK_PRANKS, option::N3DS_MADE_ACT_PRANKS, option::N3DS_RAIDS, option::N3DS_UPDATE_NOTICE })
 	{
 		mOptionEntries[extra].mGameMenuEntry->setVisible(extras);
 	}

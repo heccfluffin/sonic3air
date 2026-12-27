@@ -213,6 +213,17 @@ namespace n3ds
 			return -1;
 		}
 
+		void exchangePlaying(uint64& name, uint16& number)
+		{
+			uint64* names = gAll.empty() ? nullptr : getArray<uint64>("ExChar_str", 4);
+			uint16* numbers = gAll.empty() ? nullptr : getArray<uint16>("ExChar_num", 4);
+			if (nullptr != names && nullptr != numbers)
+			{
+				std::swap(names[0], name);
+				std::swap(numbers[0], number);
+			}
+		}
+
 		uint64 getSpriteKey(int index, uint16 animationSprite)
 		{
 			if (index < 0 || index >= (int)gAll.size())

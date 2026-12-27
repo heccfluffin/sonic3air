@@ -33,6 +33,7 @@ namespace n3ds
 		uint8 select(uint8 characters);			// For a level that's just being started. Returns which of the game's own it's based on
 
 		int getPlaying();						// Which one the player is in this level, or -1
+		void exchangePlaying(uint64& name, uint16& number);		// Puts in another one and gives back who it was; 0 for one of the game's own. Nothing happens without the mod
 		uint64 getSpriteKey(int index, uint16 animationSprite);		// They have the same numbers as Sonic's; 0 if there's none
 		uint64 getExtraSpriteKey(int index, uint16 animationSprite, uint32 time);	// What some have on top of that, like Ray's tail while he stands, or Amy's hammer; 0 if there's none
 

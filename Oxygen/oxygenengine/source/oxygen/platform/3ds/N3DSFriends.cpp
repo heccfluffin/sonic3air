@@ -113,7 +113,7 @@ namespace n3ds
 			data[73] = note.mTeamDay;
 			for (int k = 0; k < 3; ++k)
 				put(&data[172 + k * 2], note.mTeamProgress[k], 2);
-			data[193] = (note.mKnowsPartners ? 1 : 0);
+			data[193] = (note.mKnowsPartners ? 1 : 0) | (note.mKnowsPrankNews ? 2 : 0);
 			put(&data[194], note.mBuild, 2);
 			if (note.mLook.isSet())
 			{
@@ -186,7 +186,10 @@ namespace n3ds
 				if (size >= NOTE_SIZE)
 					note.mBuild = (uint16_t)read(&data[194], 2);
 				if (size >= B145_NOTE_SIZE)
+				{
 					note.mKnowsPartners = (data[193] & 1) != 0;
+					note.mKnowsPrankNews = (data[193] & 2) != 0;
+				}
 				if (size >= B141_NOTE_SIZE)
 				{
 					uint8_t colors[Look::PACKED_COLORS_SIZE];
@@ -324,6 +327,7 @@ namespace n3ds
 					other.mNote.mKnowsMorePranks = before.mKnowsMorePranks;
 					other.mNote.mKnowsBossPranks = before.mKnowsBossPranks;
 					other.mNote.mKnowsPartners = before.mKnowsPartners;
+					other.mNote.mKnowsPrankNews = before.mKnowsPrankNews;
 					other.mNote.mBuild = before.mBuild;
 					other.mNote.mTakesRaids = before.mTakesRaids;
 					other.mNote.mDailyScore = before.mDailyScore;
@@ -425,7 +429,7 @@ namespace n3ds
 				return true;
 			}
 			const size_t numForOne = (size_t)std::count_if(mOutbox.begin(), mOutbox.end(), [](const Outgoing& other) { return other.mMessage.mKind != Message::Kind::EMOTE; });
-			if (kind == Message::Kind::NONE || to == 0 || numForOne >= MAX_MESSAGES - 1 || getWait(kind, to, now, value) > 0)
+			if (kind == Message::Kind::NONE || to == 0 || numForOne >= MAX_FOR_ONE || getWait(kind, to, now, value) > 0)
 				return false;
 			mOutbox.push_back(outgoing);
 			if (getPause(kind, value, value) > 0)
@@ -520,7 +524,10 @@ namespace n3ds
 				}
 				if (forOne)
 				{
-					// It didn't get there, so it doesn't count
+					// It didn't get there, so it doesn't count, and the next one can go out right away
+					const Message& lost = outgoing.mMessage;
+					const uint64_t sent = outgoing.mSent;
+					mLastSent.erase(std::remove_if(mLastSent.begin(), mLastSent.end(), [&](const LastSent& other) { return other.mKind == lost.mKind && other.mValue == lost.mValue && other.mTo == lost.mTo && other.mTime == sent; }), mLastSent.end());
 					Delivery delivery;
 					delivery.mMessage = outgoing.mMessage;
 					delivery.mBy = outgoing.mMessage.mTo;
@@ -533,9 +540,20 @@ namespace n3ds
 
 		void Mailbox::addTo(Note& mine) const
 		{
-			for (size_t k = 0; k < std::min(mOutbox.size(), MAX_MESSAGES); ++k)
-				mine.mMessages.push_back(mOutbox[k].mMessage);
+			// The emote is always the first one. Everything else takes turns if there's a lot of it, so nothing has to wait for somebody who's gone
+			const size_t numEmotes = (!mOutbox.empty() && mOutbox[0].mMessage.mKind == Message::Kind::EMOTE) ? 1 : 0;
+			const size_t numOthers = mOutbox.size() - numEmotes;
+			const size_t numPlaces = std::min(numOthers, MAX_MESSAGES - numEmotes);
+			if (numEmotes > 0)
+				mine.mMessages.push_back(mOutbox[0].mMessage);
+			for (size_t k = 0; k < numPlaces; ++k)
+				mine.mMessages.push_back(mOutbox[numEmotes + ((numOthers > numPlaces) ? (mTurn + k) : k) % numOthers].mMessage);
 			mine.mReceipts = mReceipts;
+		}
+
+		bool Mailbox::isWaitingForReceipt() const
+		{
+			return std::any_of(mOutbox.begin(), mOutbox.end(), [](const Outgoing& other) { return other.mMessage.mKind != Message::Kind::EMOTE; });
 		}
 
 		bool Mailbox::takeReceived(Received& outReceived)
@@ -777,6 +795,9 @@ namespace n3ds
 				bool someoneNearby = false;
 				for (const Friend& other : gList.getFriends())
 					someoneNearby = someoneNearby || List::isNearby(other, now);
+				// Whoever sent something keeps calling until the receipt is there, as long as there's someone to hear it
+				if (someoneNearby && gMailbox.isWaitingForReceipt())
+					return true;
 				return gRhythm.isOnAir(osGetTime(), someoneNearby);
 			}
 
@@ -857,6 +878,10 @@ namespace n3ds
 				const bool wasThere = (gLastHeard != 0 && getTime() < gLastHeard + LOST_TIME);
 				if (!gPageOpen && !gGearOpen && !wasThere && !isAnyoneNearby())
 					until += 2500;
+				{
+					Locked lock;
+					gMailbox.nextTurn();
+				}
 				std::vector<uint8_t> last;
 				const bool isGoodbye = needsInternet(gMine.mPlace);
 				while (shouldBeOnAir() && getTime() < until)
@@ -1095,6 +1120,7 @@ namespace n3ds
 				gMine.mKnowsMorePranks = true;
 				gMine.mKnowsBossPranks = true;
 				gMine.mKnowsPartners = true;
+				gMine.mKnowsPrankNews = true;
 				gMine.mBuild = (uint16_t)updater::getOwnBuild();
 				gMine.mTakesRaids = gear && features::isOn(features::Feature::RAIDS);
 				gTalk.update(getTime());
@@ -1294,6 +1320,15 @@ namespace n3ds
 			prepare();
 			Locked lock;
 			gTalkingUntil = getTime() + 60 * 1000;
+			const auto knowsPrankNews = [](uint64_t id)
+			{
+				const std::vector<Friend>& friends = gList.getFriends();
+				return std::any_of(friends.begin(), friends.end(), [id](const Friend& other) { return other.mNote.mId == id && other.mNote.mKnowsPrankNews; });
+			};
+			if (result >= PrankResult::WENT_OFF && !knowsPrankNews(to))
+				return true;
+			if (result == PrankResult::DODGED && prank != PRANK_WARP && prank != PRANK_BANISH && !knowsPrankNews(to))		// The older ones only know that about rings and holes
+				return true;
 			return gMailbox.send(Message::Kind::PRANK_NEWS, makePrankNews(prank, result), to, makeNumber(), getTime());
 		}
 
@@ -1388,6 +1423,7 @@ namespace n3ds
 		{
 			Locked lock;
 			Note mine = toOnlineNote(gMine);
+			gMailbox.nextTurn();
 			gMailbox.addTo(mine);
 			return makeNote(mine);
 		}

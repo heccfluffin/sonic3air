@@ -21,6 +21,7 @@
 #include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSFestival.h"
 #include "sonic3air/data/N3DSMadeZone.h"
+#include "sonic3air/data/N3DSPranks.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/data/N3DSSlotMachine.h"
 #include "sonic3air/data/N3DSSmokePoles.h"
@@ -937,6 +938,7 @@ namespace n3ds
 
 		int takeGiantRings(bool removeStars)	{ return takeTouchedGiantRings(removeStars); }
 		bool isRunning()		{ return gRunning; }
+		bool isMadeAct()		{ return gRunning && gToday.mIsMade; }
 		bool wantsEggRobos()	{ return gRunning && has(Modifier::EGG_ROBOS); }
 		bool wantsShadow()		{ return gRunning && (has(Modifier::SHADOW) || wantsTwins()); }
 		bool wantsTwins()		{ return gRunning && has(Modifier::EVIL_TWINS) && !doom::isEscape() && gToEscape == 0; }
@@ -960,6 +962,9 @@ namespace n3ds
 				stop();
 				return;
 			}
+
+			if (pranks::isGone())			// Off to somewhere else because of a friend. All of it goes on after that
+				return;
 
 			// Wrong way: left and right change places
 			if (has(Modifier::MIRROR_CONTROLS) && emu().readMemory16(0xfffff63a) == 0)		// Not in the pause menu (global.game.paused)
@@ -1117,6 +1122,8 @@ namespace n3ds
 
 		void onPostFrame()
 		{
+			if (pranks::isGone())
+				return;
 			if (gRunning && has(Modifier::ROBOTNIK))
 				robotnikraid::draw();
 			else if (gRunning && has(Modifier::FACE_CAM))
@@ -1171,10 +1178,11 @@ namespace n3ds
 
 		void render(Drawer& drawer, int width, int height, bool playing, bool paused)
 		{
-			const bool inLevel = gRunning && playing && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && (emu().readMemory8(0xffffee4e) == getZone() || gToEscape > 0);
+			const bool gone = pranks::isGone();
+			const bool inLevel = gRunning && playing && !gone && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && (emu().readMemory8(0xffffee4e) == getZone() || gToEscape > 0);
 			const bool effects = inLevel && gFrames >= INTRO_FRAMES;		// So the messages can be read first
 			// The whole screen's effects stay on while the level fades out (game mode 0x8c)
-			const bool screenEffects = gRunning && playing && gFrames >= INTRO_FRAMES && (emu().readMemory8(0xfffff600) & 0x7f) == 0x0c && emu().readMemory8(0xffffee4e) == gToday.mZone;
+			const bool screenEffects = gRunning && playing && !gone && gFrames >= INTRO_FRAMES && (emu().readMemory8(0xfffff600) & 0x7f) == 0x0c && emu().readMemory8(0xffffee4e) == gToday.mZone;
 			uint32 tint = (screenEffects && has(Modifier::DISCO)) ? getDiscoTint() : (screenEffects && gToday.mHoliday == chaos::Holiday::HALLOWEEN) ? getMoonlightTint() : 0xffffffff;
 			if (screenEffects && has(Modifier::FACE_CAM) && facecam::getDisco() > 0.0f)
 				tint = getDiscoTint(facecam::getDisco());

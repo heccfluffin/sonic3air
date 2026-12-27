@@ -66,6 +66,9 @@ namespace n3ds
 				const char* mNotice;		// "<name> ..."
 				int mFrames;
 			};
+			void onHappened();
+			bool isHunt(int prank);
+
 			const Info INFOS[friends::NUM_PRANKS] =
 			{
 				{ "SURPRISE BOX",	"looks like a gift. It isn't",			"",											0 },
@@ -103,8 +106,10 @@ namespace n3ds
 				bool mWasTold = false;		// ... and whoever sent it knows
 				bool mIsBack = false;		// Something got in its way the first time
 				bool mIsRobotniks = false;	// His own idea, nobody sent it
+				int mTries = 0;				// How often something got in its way
 			};
-			const size_t MAX_WAITING = 6;
+			const size_t MAX_WAITING = 16;
+			const int MAX_TRIES = 6;
 			std::vector<Waiting> gWaiting;
 			int gWait = 0;				// Frames until the next one may start
 			int gCurrent = -1;			// The prank that's going on
@@ -211,6 +216,8 @@ namespace n3ds
 			float gCloudY = 0.0f;
 			int gSoundWait = 0;
 			bool gGo = false;			// Caught: off it goes
+			bool gHappened = false;		// It did what it's for. Until then, it starts again later if something gets in its way
+			int gTries = 0;
 			uint32 gRandom = 4711;
 			const int RAIN_FRAMES = 60;			// The cloud leaves in the last second
 			const int GOLD_FRAMES = 200;		// And no new rings in the last seconds
@@ -1136,6 +1143,7 @@ namespace n3ds
 						if (std::fabs(x - vine.mX) < 26.0f && std::fabs(y + 18.0f - vine.mY) < 40.0f && isFree())
 						{
 							vine.mPhase = Vine::Phase::HOLD;
+							onHappened();
 							playSound(0x4a);
 						}
 						else
@@ -1262,6 +1270,7 @@ namespace n3ds
 				else if (spring.mTicks >= 26 && isFree() && isOnGround() && std::fabs(x - spring.mX) < 18.0f && std::fabs(y + 18.0f - spring.mGround) < 22.0f)
 				{
 					spring.mUsed = 1;
+					onHappened();
 					robotnikraid::bounceCharacter();
 				}
 				if (spring.mUsed > 50 || (spring.mUsed == 0 && spring.mTicks > 110))
@@ -1410,10 +1419,14 @@ namespace n3ds
 				++weight.mTicks;
 				if (weight.mUsed == 0)
 				{
-					if (weight.mTicks < 64)
+					if (weight.mTicks < 78)
 					{
-						// The shadow follows them, but not quite fast enough
-						weight.mX += clamp(x + (float)(int16)emu().readMemory16(0xffffb018) / 256.0f * 8.0f - weight.mX, -5.0f, 5.0f);
+						// The shadow is where they'll be if they go on like that: standing still doesn't help, and neither does running. But turning around does,
+						// and so does stopping, at the last moment
+						const float speed = (float)(int16)emu().readMemory16(0xffffb018) / 256.0f;
+						const float ahead = clamp(speed * (float)std::min(84 - weight.mTicks + 26, 40), -190.0f, 190.0f);
+						const float most = 5.0f + std::fabs(speed) * 1.6f;
+						weight.mX += clamp(x + ahead - weight.mX, -most, most);
 						float ground = y + 18.0f;
 						findGround(roundToInt(weight.mX), roundToInt(y) - 24, 160, ground);
 						weight.mGround = ground;
@@ -1437,7 +1450,10 @@ namespace n3ds
 					weight.mUsed = 1;
 					playSound(0x5f);
 					if (below || (std::fabs(x - weight.mX) < 28.0f && std::fabs(y + 18.0f - weight.mGround) < 30.0f && isFree() && !isUntouchable()))
+					{
 						gFlat = 1;
+						onHappened();
+					}
 					return;
 				}
 				if (++weight.mUsed > 44)
@@ -2583,6 +2599,8 @@ namespace n3ds
 				if (gCurrent == friends::PRANK_KNUCKLES)
 					knucklesshow::start(next.mFrom);
 				gFrames = 0;
+				gHappened = false;
+				gTries = next.mTries;
 				gWasInAir = true;
 				gVisitor = robotnikraid::Visitor();
 				gHunter = Hunter();
@@ -2601,7 +2619,7 @@ namespace n3ds
 				gSpeech = Speech();
 				if (gCurrent == friends::PRANK_VISIT)
 					renewPicture(POSTER);
-				if (next.mIsBack)
+				if (next.mIsBack && isHunt(gCurrent))
 					gear::showNotice(next.mFrom, (gCurrent == friends::PRANK_BANISH) ? "didn't forget: the hole is back!" : "still has that trip for you!");
 				else if (gIsRobotniks)
 				{
@@ -2614,6 +2632,12 @@ namespace n3ds
 				RMX_LOG_INFO("Pranks: " << INFOS[gCurrent].mName << " from " << next.mFrom);
 			}
 
+			// For whoever sent it
+			bool tell(uint8 prank, friends::PrankResult result, uint64 to)
+			{
+				return to == 0 || friends::sendPrankNews(prank, result, to);
+			}
+
 			bool isHunt(int prank)  { return prank == friends::PRANK_WARP || prank == friends::PRANK_BANISH; }
 
 			// Something got in the way of the hunt, like the end of the act: it isn't over, but starts again later
@@ -2623,17 +2647,31 @@ namespace n3ds
 				waiting.mPrank = (uint8)gCurrent;
 				waiting.mFrom = gFrom;
 				waiting.mFromId = gFromId;
+				waiting.mJob = (uint8)gJob;
+				waiting.mIsRobotniks = gIsRobotniks;
 				waiting.mIsBack = true;
 				waiting.mWasTold = true;
+				waiting.mTries = gTries + 1;
+				if (waiting.mTries > MAX_TRIES)
+				{
+					RMX_LOG_INFO("Pranks: " << INFOS[gCurrent].mName << " is lost, there was always something in the way");
+					tell(waiting.mPrank, friends::PrankResult::LOST, waiting.mFromId);
+					return;
+				}
 				gWaiting.insert(gWaiting.begin(), waiting);
 				RMX_LOG_INFO("Pranks: " << INFOS[gCurrent].mName << " has to wait");
 			}
 
-			// For whoever sent it
-			bool tell(uint8 prank, friends::PrankResult result, uint64 to)
+			void onHappened()
 			{
-				return to == 0 || friends::sendPrankNews(prank, result, to);
+				if (gHappened)
+					return;
+				gHappened = true;
+				if (!isHunt(gCurrent))		// Those have more to say
+					tell((uint8)gCurrent, friends::PrankResult::WENT_OFF, gFromId);
 			}
+
+			bool hasToBeHit(int prank)  { return prank == friends::PRANK_VINES || prank == friends::PRANK_SPRINGS || prank == friends::PRANK_WEIGHT || isHunt(prank); }
 
 			uint8 gMusicBefore = 0;
 
@@ -2691,7 +2729,7 @@ namespace n3ds
 			{
 				if (gCurrent == friends::PRANK_BANISH)		// Not again and again, no matter from how many friends. One that got away doesn't count
 					return gLastBanishment == 0 || friends::getTime() >= gLastBanishment + friends::Mailbox::BANISH_PAUSE;
-				return emu().readMemory8(0xffffffb0) < 7 || emu().readMemory8(0xfffffe2a) != 0;
+				return true;
 			}
 
 			// ----- Away and back -----
@@ -2716,7 +2754,7 @@ namespace n3ds
 				const int kind = (int)(dice % NUM_BANISHMENTS);
 				if (gAway.mState.empty() || !madezone::installPrison((kind == CELL) ? 1 : 0, dice / NUM_BANISHMENTS, (kind == ROBOTNIKLAND) ? CARNIVAL_NIGHT : -1))
 				{
-					madezone::remove();
+					madezone::leavePrison();
 					return false;
 				}
 				gAway.mKind = kind;
@@ -2753,7 +2791,7 @@ namespace n3ds
 
 				const Away away = std::move(gAway);
 				gAway = Away();
-				madezone::remove();
+				madezone::leavePrison();
 				if (!Application::instance().getSimulation().loadStateFromMemory(away.mState))
 				{
 					RMX_LOG_INFO("Pranks: coming back FAILED");		// Not much that could be done; the game is still where it was
@@ -2906,7 +2944,7 @@ namespace n3ds
 			bool isGoodForLeaving()		// Also in the air
 			{
 				const uint16 zoneAct = emu().readMemory16(0xfffffe10);
-				return emu().readMemory8(0xffffb005) == 0x02 && emu().readMemory8(0xffffb02e) == 0 && !fairplay::isInLoop() && !fairplay::isWaiting() && !ambush::isChasing() &&
+				return emu().readMemory8(0xffffb005) == 0x02 && emu().readMemory8(0xffffb02e) == 0 && !fairplay::isInLoop() && !ambush::isChasing() &&
 					   gSafePlace.x > 0 && (zoneAct >> 8) <= 0x0a && emu().readMemory16(0xffffeeb2) == 0 && !(zoneAct == 0x0101 && emu().readMemory16(0xffffb010) < 0x1000);
 			}
 
@@ -3049,7 +3087,8 @@ namespace n3ds
 				const uint16 zoneAct = emu().readMemory16(0xfffffe10);
 				const bool specialStage = (emu().readMemory8(0xffffffb0) < 7);			// global.chaos_emeralds: one is left to get
 				const bool bonusStage = (emu().readMemory8(0xfffffe2a) != 0);			// checkpoint.number: a star post to come back to
-				if (!specialStage && !bonusStage)
+				// With all of the emeralds and no star post yet, it's a bonus stage as well: everything here will be as it was, that includes the star post
+				if (!specialStage && !bonusStage && gAway.mState.empty())
 					return false;
 
 				const uint32 dice = (uint32)(friends::getTime() / 3);
@@ -3202,6 +3241,7 @@ namespace n3ds
 		}
 
 		bool isAway()		{ return gAway.mActive; }
+		bool isGone()		{ return gAway.mActive && gCurrent < 0; }
 		bool isBanished()	{ return gAway.mActive && gAway.mBanished; }
 
 		void update(bool inGame, bool inMainMenu)
@@ -3273,6 +3313,7 @@ namespace n3ds
 			{
 				menuFrames = 0;
 				const std::string from = it->mFrom;
+				tell(friends::PRANK_WARP, friends::PrankResult::CAUGHT, it->mFromId);
 				gWaiting.erase(std::remove_if(gWaiting.begin(), gWaiting.end(), [](const Waiting& waiting) { return waiting.mPrank == friends::PRANK_WARP; }), gWaiting.end());		// One is enough
 				RMX_LOG_INFO("Pranks: a trip from the menu; " << (memory::getFree() / 1024) << " KB free");
 				GameApp::instance().startSurpriseTrip();
@@ -3325,7 +3366,7 @@ namespace n3ds
 			const uint8 state = emu().readMemory8(0xffffb005);
 			if (!inLevel || (state != 0x02 && state != 0x04))		// Normal or hurt
 			{
-				if (isHunt(gCurrent) && gFrames < 100000)
+				if (gCurrent >= 0 && !gHappened && gFrames < 100000)
 					putBack();
 				clearGuest();
 				gCurrent = -1;
@@ -3348,14 +3389,19 @@ namespace n3ds
 				if (gWaiting.empty())		// Only came here to put the star post back
 					return;
 				const bool free = (state == 0x02) && emu().readMemory8(0xffffb02e) == 0;
-				if (!free || fairplay::isInLoop() || fairplay::isWaiting() || bossFight || giftdrop::isWaiting())
+				// Whoever stands still next to something might be about to use it. But not forever
+				static int standsAround = 0;
+				const bool sandRises = (emu().readMemory16(0xfffffe10) == 0x0801 && emu().readMemory16(0xffffeeb2) == 0x10);
+				const bool standsStill = (emu().readMemory8(0xffffb02a) & 0x02) == 0 && emu().readMemory16(0xffffb01c) == 0;
+				standsAround = (free && !sandRises && (standsStill || fairplay::isWaiting())) ? standsAround + 1 : 0;
+				if (!free || ((fairplay::isInLoop() || fairplay::isWaiting()) && standsAround < 60 * 6) || bossFight || giftdrop::isWaiting())
 					gWait = std::max(gWait, 30);
 				else if (--gWait <= 0)
 					start();
 				return;
 			}
 
-			if (isHunt(gCurrent) && bossFight && gHunter.mPhase != Hunt::CAUGHT && gFrames < INFOS[gCurrent].mFrames)
+			if (!gHappened && bossFight && gHunter.mPhase != Hunt::CAUGHT && gFrames < INFOS[gCurrent].mFrames)
 			{
 				putBack();
 				end();
@@ -3366,6 +3412,11 @@ namespace n3ds
 			if ((++gFrames >= INFOS[gCurrent].mFrames && !gGo && gHunter.mPhase != Hunt::CAUGHT) || (bossFight && gHunter.mPhase != Hunt::CAUGHT))
 			{
 				const bool gotAway = (gFrames >= 100000);
+				if (!gotAway && !gHappened)
+				{
+					RMX_LOG_INFO("Pranks: " << INFOS[gCurrent].mName << " didn't get them");
+					tell((uint8)gCurrent, (isHunt(gCurrent) && gHunter.mDashes == 0) ? friends::PrankResult::LOST : friends::PrankResult::DODGED, gFromId);
+				}
 				if (gCurrent == friends::PRANK_ALARM)
 				{
 					if (emu().readMemory8(0xffffff91) == 0x2e)			// Otherwise it's the next act's by now
@@ -3381,6 +3432,8 @@ namespace n3ds
 				end();
 				return;
 			}
+			if (gFrames >= WARNING_FRAMES + 45 && !hasToBeHit(gCurrent))
+				onHappened();
 			if (gCurrent == friends::PRANK_VISIT)
 			{
 				updateVisit();
@@ -3446,12 +3499,14 @@ namespace n3ds
 				{
 					if ((gCurrent == friends::PRANK_WARP) ? startTrip() : startBanishment())
 					{
+						gHappened = true;
 						tell((uint8)gCurrent, friends::PrankResult::CAUGHT, gFromId);
 						end();
 					}
 					else
 					{
 						// Nowhere to go after all
+						tell((uint8)gCurrent, friends::PrankResult::LOST, gFromId);
 						gAway.mComeBack = !gAway.mState.empty();
 						gCurrent = -1;
 						if (!gAway.mComeBack)

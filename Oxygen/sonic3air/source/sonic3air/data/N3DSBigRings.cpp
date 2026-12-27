@@ -37,7 +37,10 @@ namespace n3ds
 			const uint32 ATTRACTED = 0x01a88c;		// By a lightning shield
 			const uint32 ATTRACTED_AND_TAKEN = 0x01a920;
 
-			const int NUM_SMALL = 8;				// At least that many stay small, up to 17
+			const int FEWEST = 10;					// With less than that, it's as always
+			const int MOST_BIG = 10;
+			int gRingsBefore = 0;					// The hit
+			int gRingsBeforeAge = 100;
 			const float SCALE = 1.625f;
 
 			uint64 gRingKeys[8] = { 0 };
@@ -147,14 +150,32 @@ namespace n3ds
 			}
 
 			// Right after the hit
-			if (!allowed || numRings < (size_t)(NUM_SMALL + 10) || emulatorInterface.readMemory8(0xfffffeb6) < 0xf8)
+			const int ringsNow = emulatorInterface.readMemory16(0xfffffe20);
+			if (ringsNow > 0)
+			{
+				gRingsBefore = ringsNow;
+				gRingsBeforeAge = 0;
+			}
+			else
+				++gRingsBeforeAge;
+			if (!allowed || numRings < 2 || emulatorInterface.readMemory8(0xfffffeb6) < 0xf8)
 				return;
-			const size_t numBig = (numRings - NUM_SMALL) / 10;
-			const size_t numKept = numRings - numBig * 9;
+			for (uint32 address = FIRST_OBJECT; address + OBJECT_SIZE <= END_OF_OBJECTS; address += OBJECT_SIZE)
+			{
+				const uint32 kind = emulatorInterface.readMemory32(address);
+				if ((kind == SPILLED || kind == SPILLED_UPSIDE_DOWN) && emulatorInterface.readMemory16(address + MARK) == WORTH_TEN && emulatorInterface.readMemory8(address + STATE) == 2)
+					return;			// That has been done already, for this hit
+			}
+			// The game itself only throws 48 of them, no matter how many there were. As tens, all of them can be there (up to 109), and still with less to do for the 3DS
+			const int worth = (ringsNow == 0 && gRingsBeforeAge < 10) ? std::max((int)numRings, gRingsBefore) : (int)numRings;
+			if (worth < FEWEST)
+				return;
+			const size_t numBig = (size_t)std::min(worth / 10, MOST_BIG);
+			const size_t numKept = std::min(numBig + (size_t)(worth % 10), numRings);
 			for (size_t k = 0; k < numRings; ++k)
 			{
-				// The first ones fly up the highest, to both sides. The small ones that stay are those that fly the farthest
-				if (k >= 2 && k < 2 + numBig)
+				// The first ones fly up the highest, to both sides
+				if (k < numBig)
 				{
 					emulatorInterface.writeMemory16(rings[k] + MARK, WORTH_TEN);
 				}
@@ -164,7 +185,8 @@ namespace n3ds
 						emulatorInterface.writeMemory16(rings[k] + offset, 0);
 				}
 			}
-			RMX_LOG_INFO("Big rings: " << numRings << " rings are " << numBig << " big and " << (numKept - numBig) << " small ones now");
+			gRingsBeforeAge = 100;
+			RMX_LOG_INFO("Big rings: " << worth << " lost, " << numRings << " rings are " << numBig << " big and " << (numKept - numBig) << " small ones now");
 		}
 	}
 }

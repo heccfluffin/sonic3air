@@ -29,6 +29,7 @@ namespace n3ds
 		void add(uint8 prank, const std::string& from, uint64 fromId, uint8 job = 0);		// Waits for a good moment in the next act
 		void update(bool inGame, bool inMainMenu);			// Not while a frame of the game is made
 		bool isAway();										// In a stage somebody sent the player to
+		bool isGone();			// Away from the act right now, on a trip or banished. It gets continued later
 		bool isBanished();
 		bool isFalseAlarm();								// The music of a miniboss, without one
 		void onControls(bool allowed);						// Before each new frame of the game

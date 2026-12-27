@@ -101,6 +101,7 @@ namespace n3ds
 			float gVelocityX = 0.0f;
 			float gVelocityY = 0.0f;
 			int gGiftAge = 0;
+			bool gAllowed = false;
 			bool gVisible = false;				// The game is in a state to draw in
 			uint64 gPlaneKeys[NUM_PLANES] = {};
 			uint64 gParachuteKey = 0;
@@ -226,12 +227,13 @@ namespace n3ds
 
 		bool isWaiting()
 		{
-			return !gGifts.empty();
+			return gAllowed && !gGifts.empty();		// Nothing has to wait for one that can't come here
 		}
 
 		void onControls(bool allowed)
 		{
 			gVisible = false;
+			gAllowed = allowed;
 			if (gGifts.empty() && gState == State::AWAY)
 				return;
 
