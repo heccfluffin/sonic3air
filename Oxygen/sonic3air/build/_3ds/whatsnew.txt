@@ -6,8 +6,9 @@
 - Mods: they don't eat up more and more memory while playing any more! Turned pictures were kept forever at nine times their size, and sounds piled up. And all the other pictures of mods are packed now, too: with 14 mods on at once, that's about 20 MB more room.
 - Lots of rings to drop? Most of them turn into big rings that are worth TEN each. Fewer things bouncing around, so it doesn't get slow any more, and there's something to go after. (Time Attack keeps the small ones.)
 - Doom Challenges: the ghosts calmed down. They're slower, there are two of them at first, they don't stay as long, and jumping or rolling right through one scares it off for good. Looking at them still helps, too.
-- Doom Challenges: Mecha Sonic shows up later and less often, doesn't stay as long, and takes a breather between his attacks.
-- Act Machine: no more spikes where the moving sand of Sandopolis carries you right into them.
+- Doom Challenges: Mecha Sonic shows up later and less often (he could drop in after 2 seconds!), doesn't stay as long, and takes a breather between his attacks.
+- Act Machine: no more spikes where the moving sand of Sandopolis carries you right into them, and no more platforms growing right through the big mushrooms of Mushroom Hill.
+- Sonic Gear: it shows the name of the Act Machine's act you're in, and your friends see it, too (from this build on).
 
 ## b146 | Dec 27, 2026
 - Act Machine: the sand of Sandopolis moves! Slides carry you along, quicksand pulls you down, sand falls from above and rises under your feet, and it takes you up with it.

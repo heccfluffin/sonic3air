@@ -235,7 +235,7 @@ namespace n3ds
 			PathPoint gPath[MECHA_PATH_SIZE];
 			uint32 gPathCount = 0;
 			bool gMechaBeaten = false;			// In this act: he doesn't come back
-			int gMechaReturn = 0;				// The Doom challenge: frames until he comes (back)
+			int gMechaReturn = MECHA_DOOM_FIRST;	// The Doom challenge: frames until he comes (back)
 			int gMechaPending = 0;				// Called in: frames left to find a spot away from the character
 			uint64 gMechaKeys[22] = { 0 };
 			PaletteBase gMechaPalette;
@@ -822,7 +822,8 @@ namespace n3ds
 				const PathPoint& now = gPath[(gPathCount - 1) % MECHA_PATH_SIZE];
 				uint32 index = 0;
 				bool found = false;
-				for (uint32 back = MECHA_START_DELAY; back < gPathCount - oldestPathIndex() && !found; back += 4)
+				const uint32 longest = std::min<uint32>(gPathCount - oldestPathIndex(), MECHA_PATH_SIZE - 180);		// Not where the recording is about to end, he'd be gone right away
+				for (uint32 back = MECHA_START_DELAY; back < longest && !found; back += 4)
 				{
 					index = gPathCount - 1 - back;
 					const PathPoint& candidate = gPath[index % MECHA_PATH_SIZE];
