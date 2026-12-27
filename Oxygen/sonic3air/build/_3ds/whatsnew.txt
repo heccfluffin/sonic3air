@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Dec 27, 2026
+## b143 | Dec 27, 2026
 - Finally something to do with all those vouchers: ROBOTNIK'S CAPSULE MACHINE! It's in the Journal of the 3DS menu. A voucher turns the crank of the gumball machine once, X does ten at a time, and in each capsule there's a little figure for your shelves.
 - 48 figures to collect: every badnik, and the cast. Some are rare, and any of them can turn up in gold! Doubles are paid back in rings, and a full collection is worth a lot. Vouchers still take 10 Play Coins off in the shop, too.
 - Mods: they take far less memory! Their pictures are packed until they're needed. Amy Galore took 84 MB, now it's 9, and even Mecha Sonic MKII, Eggman Rampage, Metal Madness, 3D Shadow, Fang, Amy Galore, Metal Sonic Race and Mephiles' Hunt all fit in at the same time.
