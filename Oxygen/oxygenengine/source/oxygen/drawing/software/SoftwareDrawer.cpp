@@ -879,7 +879,7 @@ void SoftwareDrawer::performRendering(const DrawCollection& drawCollection)
 					// TODO: Support scaling here as well
 
 					PaletteSprite& paletteSprite = static_cast<PaletteSprite&>(sprite);
-					mInternal.drawIndexed(sc.mPosition + offset, paletteSprite.accessBitmap(), *palette, sc.mTintColor);
+					mInternal.drawIndexed(sc.mPosition + offset, const_cast<PaletteBitmap&>(paletteSprite.getBitmap()), *palette, sc.mTintColor);
 				}
 				break;
 			}

@@ -51,6 +51,7 @@
 	#include "sonic3air/data/N3DSPartner.h"
 	#include "sonic3air/data/N3DSPetFollower.h"
 	#include "sonic3air/data/N3DSPranks.h"
+	#include "sonic3air/data/N3DSBigRings.h"
 	#include "sonic3air/data/N3DSRadio.h"
 	#include "sonic3air/data/N3DSShadow.h"
 	#include "sonic3air/menu/N3DSGear.h"
@@ -631,6 +632,7 @@ void Game::onPostUpdateFrame()
 		n3ds::chaosmode::onPostFrame();
 		n3ds::rushmode::onPostFrame();
 		n3ds::petfollower::onPostFrame();
+		n3ds::bigrings::onPostFrame(isChallengeModeActive());
 		n3ds::giftdrop::onPostFrame();
 		n3ds::pranks::onPostFrame();
 		n3ds::partner::onPostFrame();

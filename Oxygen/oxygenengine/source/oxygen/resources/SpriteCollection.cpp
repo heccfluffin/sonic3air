@@ -510,6 +510,9 @@ void SpriteCollection::loadSpriteDefinitions(const std::wstring& path, const Mod
 						if (success)
 						{
 							sprite->createFromBitmap(sheet.mBitmap, rect, -center);
+						#if defined(PLATFORM_3DS)
+							sprite->pack();
+						#endif
 						}
 					}
 					else
@@ -520,6 +523,9 @@ void SpriteCollection::loadSpriteDefinitions(const std::wstring& path, const Mod
 						if (success)
 						{
 							sprite->createFromBitmap(std::move(bitmap), -center);
+						#if defined(PLATFORM_3DS)
+							sprite->pack();
+						#endif
 							addSpritePalette(paletteKey, item, palette);
 						}
 					}

@@ -25,6 +25,7 @@
 #include "sonic3air/data/N3DSFaceCam.h"
 #include "sonic3air/data/N3DSGiftDrop.h"
 #include "sonic3air/data/N3DSLiveRace.h"
+#include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSPranks.h"
 #include "sonic3air/data/N3DSRadio.h"
 #include "sonic3air/data/SharedDatabase.h"
@@ -37,6 +38,7 @@
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSHeists.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
+#include "oxygen/platform/3ds/N3DSMadeAct.h"
 #include "oxygen/platform/3ds/N3DSNotificationLight.h"
 #include "oxygen/platform/3ds/N3DSOnline.h"
 #include "oxygen/platform/3ds/N3DSPassersby.h"
@@ -2222,8 +2224,9 @@ namespace n3ds
 					}
 
 					const int nearby = countNearby();
+					const std::string here = madezone::isInstalled() ? madeact::getNameFromCode((uint8)(madezone::getZoneAct() >> 8), madeact::getNameCode((uint8)(madezone::getZoneAct() >> 8), madezone::getName())) : std::string();
 					drawStatus(Recti(6, 29, 308, 15), (mRace.mState == racetalk::State::INVITED) ? (mRace.mPartnerName + " wants to race! Tap RACE.") :
-												  ((friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : describeNearby(nearby)));
+												  ((friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : describeNearby(nearby)) + (here.empty() ? std::string() : ("  -  You're in " + here)));
 					drawFeatureButtons();
 					drawBankButton();
 
@@ -4506,6 +4509,12 @@ namespace n3ds
 			const SharedDatabase::Zone* zone = SharedDatabase::getZoneByInternalIndex(zoneIndex);
 			if (nullptr == zone)
 				return std::string();
+			if (act >= 0x80)		// One of the Act Machine's
+			{
+				const std::string madeName = madeact::getNameFromCode(zoneIndex, act);
+				if (!madeName.empty())
+					return madeName;
+			}
 			std::string name = zone->mDisplayName;
 			if (name.length() > 5 && name.compare(name.length() - 5, 5, " Zone") == 0)
 				name.resize(name.length() - 5);

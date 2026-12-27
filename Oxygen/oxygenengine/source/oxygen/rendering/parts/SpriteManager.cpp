@@ -424,7 +424,7 @@ renderitems::CustomSpriteInfoBase* SpriteManager::addSpriteByKey(uint64 key, uin
 			sprite.mKey = key;
 			sprite.mCacheItem = item;
 			sprite.mPivotOffset = item->mSprite->mOffset;
-			sprite.mSize = static_cast<PaletteSprite*>(sprite.mCacheItem->mSprite)->getBitmap().getSize();
+			sprite.mSize = item->mSprite->getSize();
 			sprite.mLogicalSpace = mLogicalSpriteSpace;
 			pushAddedItem(sprite, renderQueue);
 			return &sprite;

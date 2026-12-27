@@ -182,10 +182,11 @@ namespace n3ds
 			const int MECHA_LIFETIME = 40 * 60;			// Then he gives up
 			const int MECHA_EXPLODE_FRAMES = 64;
 			const int MECHA_SQUAD_INTERVAL = 8 * 60;	// He calls in another Egg Robo this often
-			const int MECHA_DOOM_FIRST = 13 * 60;		// In the Doom challenge he's on his own, but he keeps coming back
-			const int MECHA_DOOM_MIN_AWAY = 17 * 60;
-			const int MECHA_DOOM_MAX_AWAY = 32 * 60;
-			const int MECHA_DOOM_LIFETIME = 24 * 60;
+			const int MECHA_DOOM_FIRST = 30 * 60;		// In the Doom challenge he's on his own, but he keeps coming back
+			const int MECHA_DOOM_MIN_AWAY = 40 * 60;
+			const int MECHA_DOOM_MAX_AWAY = 65 * 60;
+			const int MECHA_DOOM_LIFETIME = 17 * 60;
+			const int MECHA_DOOM_PAUSE = 100;			// There's enough going on there, so he waits this much longer between his attacks
 			const uint8 SFX_SPINDASH_CHARGE = 0xab;
 			const uint8 SFX_SPINDASH_RELEASE = 0xb6;
 			const uint8 SFX_BOSS_HIT = 0x6e;
@@ -219,6 +220,7 @@ namespace n3ds
 				int mHits = 0;
 				int mFlash = 0;
 				int mSquadTimer = 0;
+				int mDashes = 0;
 			};
 
 			struct PathPoint
@@ -958,6 +960,7 @@ namespace n3ds
 							}
 							else
 							{
+								mecha.mDashes = std::min(mecha.mDashes + 1, 100);
 								setMechaState(MechaState::DASH, MECHA_DASH_FRAMES);
 								playSound(SFX_SPINDASH_RELEASE);
 							}
@@ -972,7 +975,7 @@ namespace n3ds
 					{
 						// Along the way: forward (as fast as he goes, never ahead of the character), or thrown back. When it's time to
 						// stop but the character was in the air there, he goes on as fast as they did until he gets to where they landed
-						const bool wantsToStop = (mecha.mState == MechaState::CHASE) && (mecha.mTimer <= 1 || (newest - mecha.mIndex < 70.0f && mecha.mStateAge > 40));
+						const bool wantsToStop = (mecha.mState == MechaState::CHASE) && (mecha.mTimer <= 1 || (newest - mecha.mIndex < 70.0f && mecha.mStateAge > ((n3ds::chaosmode::wantsMecha() && mecha.mDashes > 0) ? (40 + MECHA_DOOM_PAUSE) : 40)));
 						const float speed = (mecha.mState == MechaState::CHASE) ? (wantsToStop ? 1.0f : MECHA_CHASE_SPEED) : (mecha.mState == MechaState::RETREAT) ? -2.0f : (mecha.mState == MechaState::DASH) ? MECHA_DASH_SPEED : -(float)MECHA_KNOCK_BACK / 20.0f;
 						const float before = mecha.mIndex;
 						mecha.mIndex = clamp(mecha.mIndex + speed, (float)oldestPathIndex(), newest);

@@ -3593,6 +3593,23 @@ namespace
 			}
 			printf("        %d made-up acts in 300 days, like \"%s\"\n", made, names.begin()->c_str());
 			check(valid && made > 60 && made < 140 && (int)themes.size() == madeact::getNumThemes() && names.size() > 60, "made-up acts: about every third day, from all of their zones, never on holidays or Doom days");
+			bool hasCodes = true;		// The name in a note to friends
+			for (int theme = 0; theme < madeact::getNumThemes(); ++theme)
+			{
+				uint8_t zone = 0, act = 0;
+				madeact::getTheme(theme, zone, act);
+				for (uint32_t seed = 0; seed < 100; ++seed)
+				{
+					const std::string name = madeact::makeName(theme, seed);
+					const uint8_t code = madeact::getNameCode(zone, name);
+					std::string shown = madeact::getNameFromCode(zone, code);
+					for (char& c : shown)
+						c = (char)toupper(c);
+					hasCodes = hasCodes && code >= 0x80 && shown == name;
+				}
+				hasCodes = hasCodes && madeact::getNameCode(zone, "GREEN HILL") == 0 && madeact::getNameFromCode(zone, 0xc0).empty() && madeact::getNameFromCode(zone, 1).empty();
+			}
+			check(hasCodes && madeact::getNameFromCode(99, 0x80).empty(), "... whose names fit into a note to friends");
 			check(chaos::makeMadePractice(4, 5).mTheme == 4 && !madeact::build(0, 1, nullptr, 0).isValid(), "... from the zone that was chosen, and none without a ROM");
 		}
 
@@ -4585,6 +4602,44 @@ static void packedPictures()
 	check(packedpicture::pack(sprite.data(), sprite.size(), data) && !packedpicture::unpack(data, result.data(), sprite.size() - 1), "a wrong size gets noticed");
 	data.resize(data.size() / 2);
 	check(!packedpicture::unpack(data, result.data(), result.size()) && !packedpicture::unpack({}, result.data(), result.size()), "broken data gets noticed");
+
+	// The ones with 8 bits per pixel
+	bool allFine = true;
+	int numPacked = 0;
+	for (int numColors : { 1, 2, 15, 16, 17, 60, 256 })
+	{
+		for (int style = 0; style < 4; ++style)
+		{
+			for (size_t width : { (size_t)1, (size_t)4, (size_t)13, (size_t)48, (size_t)300 })
+			{
+				std::vector<uint8_t> pixels(width * 67);
+				for (size_t k = 0; k < pixels.size(); ++k)
+				{
+					const size_t x = k % width, y = k / width;
+					pixels[k] = (uint8_t)((style == 0) ? (next() % numColors) : (style == 1) ? ((k / 400) % numColors) : (style == 2) ? ((x / 3) % numColors) : ((x * x + y * y < 900) ? ((x / 5 + y / 4) % numColors) : 0));
+				}
+				std::vector<uint8_t> packed, unpacked(pixels.size() + 1, 0x5a);
+				if (!packedpicture::packIndexed(pixels.data(), width, pixels.size(), packed))
+				{
+					allFine = allFine && packed.empty();
+					continue;
+				}
+				++numPacked;
+				allFine = allFine && packed.size() <= pixels.size() * 3 / 4 && packedpicture::unpackIndexed(packed, unpacked.data(), width, pixels.size()) && std::equal(pixels.begin(), pixels.end(), unpacked.begin()) && unpacked.back() == 0x5a;
+				allFine = allFine && !packedpicture::unpackIndexed(packed, unpacked.data(), width, pixels.size() - 1);
+				// Whatever is broken in there, it never gets out of the picture
+				for (int k = 0; k < 20; ++k)
+				{
+					std::vector<uint8_t> broken = packed;
+					broken[next() % broken.size()] = (uint8_t)next();
+					broken.resize(1 + next() % broken.size());
+					packedpicture::unpackIndexed(broken, unpacked.data(), width, pixels.size());
+					allFine = allFine && unpacked.back() == 0x5a;
+				}
+			}
+		}
+	}
+	check(allFine && numPacked > 90, "pictures with 8 bits per pixel come back the same, and broken ones don't do any harm");
 }
 
 int main(int argc, char** argv)

@@ -179,6 +179,10 @@ namespace n3ds
 		// Always the same act for the same seed. Always one that can be finished; not valid only if this isn't the right ROM
 		Act build(int theme, uint32_t seed, const uint8_t* rom, size_t romSize);
 		std::string makeName(int theme, uint32_t seed);			// Also without a ROM
+		// The name in place of an act's number, for the notes to friends: always 0x80 or more, and 0 if it's none of the zone's names.
+		// Builds that don't know this only show the zone then.
+		uint8_t getNameCode(uint8_t zone, const std::string& name);
+		std::string getNameFromCode(uint8_t zone, uint8_t code);		// Like "Mossy Ridge"; empty if there's none
 
 		// Places without a way out, for a prank: the hallway repeats itself, so whoever's in it can be moved by that much at any time
 		enum class Prison : uint8_t { HALLWAY = 0, CELL };

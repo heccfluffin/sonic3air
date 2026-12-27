@@ -10,6 +10,12 @@
 #include "oxygen/rendering/sprite/PaletteSprite.h"
 #include "oxygen/drawing/software/Blitter.h"
 
+#if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSPackedPicture.h"
+	#include <algorithm>
+	#include <mutex>
+#endif
+
 
 namespace
 {
@@ -83,17 +89,26 @@ namespace
 
 void PaletteSprite::clear()
 {
+#if defined(PLATFORM_3DS)
+	accessBitmap();
+#endif
 	mBitmap.clear(0);
 }
 
 void PaletteSprite::create(const Vec2i& size, const Vec2i& offset)
 {
+#if defined(PLATFORM_3DS)
+	removePacked();
+#endif
 	mBitmap.create(size.x, size.y);
 	mOffset = offset;
 }
 
 void PaletteSprite::createFromBitmap(const PaletteBitmap& bitmap, const Vec2i& offset)
 {
+#if defined(PLATFORM_3DS)
+	removePacked();
+#endif
 	// Round size to next multiple of 4, which is needed when not using buffer textures
 	const Vec2i size = roundUpToMultipleOf4(bitmap.getSize());
 	if (size != bitmap.getSize())
@@ -110,6 +125,9 @@ void PaletteSprite::createFromBitmap(const PaletteBitmap& bitmap, const Vec2i& o
 
 void PaletteSprite::createFromBitmap(PaletteBitmap&& bitmap, const Vec2i& offset)
 {
+#if defined(PLATFORM_3DS)
+	removePacked();
+#endif
 	// Round size to next multiple of 4, which is needed when not using buffer textures
 	const Vec2i size = roundUpToMultipleOf4(bitmap.getSize());
 	if (size != bitmap.getSize())
@@ -126,6 +144,9 @@ void PaletteSprite::createFromBitmap(PaletteBitmap&& bitmap, const Vec2i& offset
 
 void PaletteSprite::createFromBitmap(const PaletteBitmap& bitmap, const Recti& sourceRect, const Vec2i& offset)
 {
+#if defined(PLATFORM_3DS)
+	removePacked();
+#endif
 	// Round size to next multiple of 4, which is needed when not using buffer textures
 	const Vec2i size = roundUpToMultipleOf4(sourceRect.getSize());
 	if (size != sourceRect.getSize())
@@ -170,6 +191,173 @@ void PaletteSprite::createFromSpritePatterns(const std::vector<RenderUtils::Sing
 	RenderUtils::blitSpritePatterns(mBitmap, -minX, -minY, patterns);
 }
 
+#if defined(PLATFORM_3DS)
+
+namespace
+{
+	const size_t MAX_UNPACKED = 2 * 1024 * 1024;		// Bytes, if possible
+	const size_t MAX_UPSCALED = 2 * 1024 * 1024;
+	const uint32 KEPT_FRAMES = 3;						// At least: they can still be on the way to the screen
+
+	// Two threads draw at the same time, and both can need the same sprite first
+	std::mutex gUnpackMutex;
+	std::vector<const PaletteSprite*> gUnpacked;
+	std::vector<const PaletteSprite*> gUpscaled;
+	size_t gUnpackedBytes = 0;
+	size_t gUpscaledBytes = 0;
+	std::atomic<uint32> gFrame(1);
+
+	void removeFrom(std::vector<const PaletteSprite*>& list, const PaletteSprite* sprite)
+	{
+		list.erase(std::remove(list.begin(), list.end(), sprite), list.end());
+	}
+}
+
+PaletteSprite::~PaletteSprite()
+{
+	if (mIsUnpacked || mIsUpscaled)
+	{
+		std::lock_guard<std::mutex> lock(gUnpackMutex);
+		if (mIsUnpacked)
+		{
+			letGoOfBitmap();
+			removeFrom(gUnpacked, this);
+		}
+		if (mIsUpscaled)
+		{
+			letGoOfUpscaled();
+			removeFrom(gUpscaled, this);
+		}
+	}
+}
+
+void PaletteSprite::letGoOfBitmap() const
+{
+	gUnpackedBytes -= (size_t)mBitmap.getPixelCount();
+	PaletteBitmap().swap(mBitmap);
+	mIsUnpacked = false;
+}
+
+void PaletteSprite::letGoOfUpscaled() const
+{
+	gUpscaledBytes -= (size_t)mUpscaledBitmap.getPixelCount();
+	PaletteBitmap().swap(mUpscaledBitmap);
+	mIsUpscaled = false;
+}
+
+void PaletteSprite::pack()
+{
+	if (!mPacked.empty() || mBitmap.empty())
+		return;
+	if (n3ds::packedpicture::packIndexed(mBitmap.getData(), (size_t)mBitmap.getWidth(), (size_t)mBitmap.getPixelCount(), mPacked))
+	{
+		mPackedSize = mBitmap.getSize();
+		PaletteBitmap().swap(mBitmap);
+	}
+}
+
+void PaletteSprite::removePacked()
+{
+	std::lock_guard<std::mutex> lock(gUnpackMutex);
+	if (mIsUnpacked)
+	{
+		letGoOfBitmap();
+		removeFrom(gUnpacked, this);
+	}
+	if (mIsUpscaled)
+	{
+		letGoOfUpscaled();
+		removeFrom(gUpscaled, this);
+	}
+	std::vector<uint8>().swap(mPacked);
+}
+
+PaletteBitmap& PaletteSprite::accessBitmap()
+{
+	if (!mPacked.empty())
+	{
+		getBitmap();
+		std::lock_guard<std::mutex> lock(gUnpackMutex);
+		gUnpackedBytes -= (size_t)mBitmap.getPixelCount();
+		removeFrom(gUnpacked, this);
+		mIsUnpacked = false;
+		std::vector<uint8>().swap(mPacked);
+	}
+	return mBitmap;
+}
+
+const PaletteBitmap& PaletteSprite::getBitmap() const
+{
+	if (mPacked.empty())
+		return mBitmap;
+
+	mLastUse = gFrame.load();
+	if (!mIsUnpacked)
+	{
+		std::lock_guard<std::mutex> lock(gUnpackMutex);
+		if (!mIsUnpacked)
+		{
+			mBitmap.create(mPackedSize);
+			if (!n3ds::packedpicture::unpackIndexed(mPacked, mBitmap.getData(), (size_t)mPackedSize.x, (size_t)mBitmap.getPixelCount()))
+				mBitmap.clear(0);
+			gUnpacked.push_back(this);
+			gUnpackedBytes += (size_t)mBitmap.getPixelCount();
+			mIsUnpacked = true;
+		}
+	}
+	return mBitmap;
+}
+
+const PaletteBitmap& PaletteSprite::getUpscaledBitmap() const
+{
+	mLastUpscaledUse = gFrame.load();
+	if (!mIsUpscaled)
+	{
+		const PaletteBitmap& bitmap = getBitmap();
+		std::lock_guard<std::mutex> lock(gUnpackMutex);
+		if (!mIsUpscaled && !bitmap.empty())
+		{
+			applyScale3x(mUpscaledBitmap, bitmap);
+			gUpscaled.push_back(this);
+			gUpscaledBytes += (size_t)mUpscaledBitmap.getPixelCount();
+			mIsUpscaled = true;
+		}
+	}
+	return mUpscaledBitmap;
+}
+
+void PaletteSprite::updateUnpacked(bool memoryIsShort)
+{
+	const uint32 frame = ++gFrame;
+	std::lock_guard<std::mutex> lock(gUnpackMutex);
+
+	// The ones that weren't used for the longest time go first
+	const size_t limitUnpacked = memoryIsShort ? 0 : MAX_UNPACKED;
+	if (gUnpackedBytes > limitUnpacked)
+	{
+		std::sort(gUnpacked.begin(), gUnpacked.end(), [](const PaletteSprite* first, const PaletteSprite* second) { return first->mLastUse < second->mLastUse; });
+		size_t count = 0;
+		while (count < gUnpacked.size() && gUnpackedBytes > limitUnpacked * 3 / 4 && frame - gUnpacked[count]->mLastUse > KEPT_FRAMES)
+			gUnpacked[count++]->letGoOfBitmap();
+		gUnpacked.erase(gUnpacked.begin(), gUnpacked.begin() + count);
+	}
+
+	const size_t limitUpscaled = memoryIsShort ? 0 : MAX_UPSCALED;
+	if (gUpscaledBytes > limitUpscaled)
+	{
+		std::sort(gUpscaled.begin(), gUpscaled.end(), [](const PaletteSprite* first, const PaletteSprite* second) { return first->mLastUpscaledUse < second->mLastUpscaledUse; });
+		size_t count = 0;
+		while (count < gUpscaled.size() && gUpscaledBytes > limitUpscaled * 3 / 4 && frame - gUpscaled[count]->mLastUpscaledUse > KEPT_FRAMES)
+			gUpscaled[count++]->letGoOfUpscaled();
+		gUpscaled.erase(gUpscaled.begin(), gUpscaled.begin() + count);
+	}
+}
+
+size_t PaletteSprite::getUnpackedBytes()  { return gUnpackedBytes; }
+size_t PaletteSprite::getUpscaledBytes()  { return gUpscaledBytes; }
+
+#else
+
 const PaletteBitmap& PaletteSprite::getUpscaledBitmap() const
 {
 	if (mUpscaledBitmap.empty())
@@ -179,3 +367,5 @@ const PaletteBitmap& PaletteSprite::getUpscaledBitmap() const
 	}
 	return mUpscaledBitmap;
 }
+
+#endif

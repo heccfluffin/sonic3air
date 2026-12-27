@@ -2623,7 +2623,7 @@ namespace n3ds
 						if (std::abs(getSupport(layer, x) - support) > 6 || mAct.mSurface[layer][(size_t)x] >= 0)
 							return false;
 					}
-					if (!isClear(left, left + PIECE * 2 - 1, surface - 112, support - 40) || isInArea(left, left + PIECE * 2 - 1, surface - 112, support - 40))
+					if (!isClear(left, left + PIECE * 2 - 1, surface - 112, support - 40) || isInArea(left, left + PIECE * 2 - 1, surface - 112, support - 40) || hasMushroom(left, left + PIECE * 2 - 1, surface - 112, support - 40))
 						return false;
 					int first = total % STEP;
 					first += (first <= 8) ? STEP : 0;
@@ -3263,7 +3263,19 @@ namespace n3ds
 						if (object.mType == SPRING && object.mX > fromX - 24 && object.mX < toX + 24 && object.mY > fromY && object.mY < toY + 400)
 							return false;
 					}
-					return true;
+					return !hasMushroom(fromX, toX, fromY, toY);
+				}
+				// Nothing should grow through one of the big ones, or between its cap and the ground
+				bool hasMushroom(int fromX, int toX, int fromY, int toY) const
+				{
+					if (mTheme.mZone != 7)
+						return false;
+					for (const Object& object : mAct.mObjects)
+					{
+						if (object.mType == 0x23 && object.mX > fromX - 40 && object.mX < toX + 40 && object.mY > fromY && object.mY < toY + 16)
+							return true;
+					}
+					return false;
 				}
 				void keepOpen(int fromX, int toX, int fromY, int toY)
 				{
@@ -4554,7 +4566,9 @@ namespace n3ds
 						case Room::PLATFORMS:
 						{
 							const int count = mRandom.between(3, 4);
-							flat(count + 2);
+							flat(1);
+							flat(count, true);		// No mushroom that a platform would cut in two
+							flat(1);
 							// Thick ones are further up, and there's a spring
 							const int low = isThickPlatform() ? 152 : 72;
 							if (isThickPlatform())
@@ -4596,7 +4610,9 @@ namespace n3ds
 						case Room::TOWER:
 						{
 							const int floors = mRandom.between(3, 4);
-							flat(4);
+							flat(1);
+							flat(2, true);
+							flat(1);
 							if (mRandom.chance(85))
 							{
 								// A balcony, with a spring
@@ -4635,7 +4651,7 @@ namespace n3ds
 								break;
 							const int first = (int)mColumns.size();
 							const int count = mRandom.between(3, 5);
-							flat(count);
+							flat(count, mY - high >= 128);
 							if (mY - high >= 128)
 							{
 								for (int k = 0; k + 1 < count; k += 2)
@@ -5085,6 +5101,47 @@ namespace n3ds
 				return isFlat[0] ? 2 : isFlat[1] ? 3 : 0;
 			}
 
+			// Nothing that hurts where the sand carries the character along, or right after it: there'd be no way around it
+			bool isOnMovingSand(const Act& act, const Zone& zone, int x, int y)
+			{
+				const int column = x / PIECE, row = y / PIECE;
+				if (zone.mPieces.empty() || act.mZone != 8 || x < 0 || y < 0 || column >= act.mColumns || row >= NUM_ROWS)
+					return false;
+				std::vector<uint8_t> data(128);
+				for (int k = 0; k < BLOCKS * BLOCKS; ++k)
+				{
+					const uint16_t block = act.mBlocks[(size_t)((row * BLOCKS + k / BLOCKS) * act.mColumns * BLOCKS + column * BLOCKS + k % BLOCKS)];
+					data[(size_t)k * 2] = (uint8_t)(block >> 8);
+					data[(size_t)k * 2 + 1] = (uint8_t)block;
+				}
+				int kind = getSandKind(data, act.mZone);
+				for (const SandPiece& piece : SAND_PIECES)
+				{
+					if (kind == 0 && piece.mKind > 0 && std::equal(data.begin(), data.end(), zone.mPieces.begin() + (size_t)piece.mNumber * 128))
+						kind = piece.mKind;
+				}
+				return (kind == 1) || (kind == 2 && x % PIECE < PIECE / 2) || (kind == 3 && x % PIECE >= PIECE / 2);
+			}
+			void clearMovingSand(Act& act, const Zone& zone)
+			{
+				if (act.mZone != 8)
+					return;
+				const auto isThere = [&](int x, int y)
+				{
+					for (int before = -24; before <= 264; before += 24)		// The sand always goes to the right
+					{
+						if (isOnMovingSand(act, zone, x - before, y) || isOnMovingSand(act, zone, x - before, y + 32))
+							return true;
+					}
+					return false;
+				};
+				act.mObjects.erase(std::remove_if(act.mObjects.begin(), act.mObjects.end(), [&](const Object& object)  { return object.mType == SPIKES && isThere(object.mX, object.mY); }), act.mObjects.end());
+				act.mVisitors.erase(std::remove_if(act.mVisitors.begin(), act.mVisitors.end(), [&](const Visitor& visitor)
+				{
+					return (visitor.mKind == VisitorKind::SPIKE_BALL || visitor.mKind == VisitorKind::MINE || visitor.mKind == VisitorKind::FLAME) && isThere(visitor.mX, visitor.mY - 8);
+				}), act.mVisitors.end());
+			}
+
 			// From blocks to pieces: mostly the zone's own ones. False if it's too much for the game's memory.
 			bool makeLayout(Act& act, const Zone& zone)
 			{
@@ -5490,6 +5547,38 @@ namespace n3ds
 			return getName(getThemes()[(size_t)std::max(0, std::min(theme, getNumThemes() - 1))], seed);
 		}
 
+		uint8_t getNameCode(uint8_t zone, const std::string& name)
+		{
+			for (const Theme& theme : getThemes())
+			{
+				if (theme.mZone != zone)
+					continue;
+				for (int k = 0; k < 64; ++k)
+				{
+					if (std::string(theme.mNames[k / 8]) + " " + theme.mNames[8 + k % 8] == name)
+						return (uint8_t)(0x80 | k);
+				}
+			}
+			return 0;
+		}
+
+		std::string getNameFromCode(uint8_t zone, uint8_t code)
+		{
+			std::string name;
+			for (const Theme& theme : getThemes())
+			{
+				if (theme.mZone != zone || code < 0x80 || code >= 0xc0 || !name.empty())
+					continue;
+				name = std::string(theme.mNames[(code & 0x3f) / 8]) + " " + theme.mNames[8 + (code & 7)];
+				for (size_t k = 1; k < name.length(); ++k)
+				{
+					if (name[k] >= 'A' && name[k] <= 'Z' && name[k - 1] != ' ')
+						name[k] = (char)(name[k] + 32);
+				}
+			}
+			return name;
+		}
+
 		Act buildPrison(Prison prison, int themeIndex, uint32_t seed, const uint8_t* rom, size_t romSize)
 		{
 			const Theme& theme = getThemes()[(size_t)std::max(0, std::min(themeIndex, getNumThemes() - 1))];
@@ -5699,6 +5788,7 @@ namespace n3ds
 			for (uint32_t tries = 0; tries < 20; ++tries)
 			{
 				Act act = tryBuild(theme, seed + tries * 0x9e3779b9u, zone);
+				clearMovingSand(act, zone);
 				// Where the ground goes down and the middle route straight on, that's a way to get there as well
 				const int waysToMiddle = act.mWaysUp[0] + std::min(act.mForks, 2);
 				if (!act.isValid() || (tries < 14 && (waysToMiddle < 1 || act.mWaysUp[1] < 1 || waysToMiddle + act.mWaysUp[1] < ((tries < 4) ? 4 : 3))) || !isPlayable(act) || !makeLayout(act, zone))

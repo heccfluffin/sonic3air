@@ -55,6 +55,7 @@
 	#include "oxygen/platform/3ds/N3DSProfile.h"
 	#include "oxygen/platform/3ds/N3DSMemory.h"
 	#include "oxygen/rendering/sprite/ComponentSprite.h"
+	#include "oxygen/rendering/sprite/PaletteSprite.h"
 	#include "oxygen/platform/3ds/N3DSTeam.h"
 	#include "sonic3air/client/GameClient.h"
 	#include "sonic3air/ConfigurationImpl.h"
@@ -68,6 +69,8 @@
 #include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSAmbush.h"
 	#include "sonic3air/data/N3DSChaosMode.h"
+	#include "sonic3air/data/N3DSMadeZone.h"
+	#include "oxygen/platform/3ds/N3DSMadeAct.h"
 	#include "sonic3air/data/N3DSRushMode.h"
 	#include "sonic3air/menu/N3DSPinnedChallenge.h"
 	#include "sonic3air/menu/N3DSGear.h"
@@ -829,6 +832,11 @@ void GameApp::updateFriends()
 		const uint16 zoneAct = emulatorInterface.readMemory16(0xfffffe10);
 		note.mZone = (uint8)(zoneAct >> 8);
 		note.mAct = (uint8)(zoneAct & 0xff);
+		if (n3ds::madezone::isInstalled() && n3ds::madezone::getZoneAct() == zoneAct)
+		{
+			const uint8 code = n3ds::madeact::getNameCode(note.mZone, n3ds::madezone::getName());
+			note.mAct = (code != 0) ? code : note.mAct;
+		}
 		const uint16 characters = emulatorInterface.readMemory16(0xffffff08);		// global.characters
 		lastCharacters = (characters <= 4) ? (uint8)characters : 0xff;				// A mod's own character
 		n3ds::extrachars::update();
@@ -899,9 +907,10 @@ void GameApp::updateBottomScreen(float timeElapsed)
 		AudioPlayer& audioPlayer = AudioOut::instance().getAudioPlayer();
 		const bool memoryIsShort = n3ds::memory::update();
 		ComponentSprite::updatePacked(memoryIsShort);
+		PaletteSprite::updateUnpacked(memoryIsShort);
 		if (memoryIsShort)
 		{
-			RMX_LOG_INFO("Memory: unpacked sprites take " << (ComponentSprite::getUnpackedBytes() / 1024) << " KB");
+			RMX_LOG_INFO("Memory: unpacked sprites take " << ((ComponentSprite::getUnpackedBytes() + PaletteSprite::getUnpackedBytes() + PaletteSprite::getUpscaledBytes()) / 1024) << " KB");
 			RMX_LOG_INFO("Memory: decoded sounds take " << (audioPlayer.getMemoryUsage() / 1024) << " KB, letting go of them");
 			audioPlayer.setMemoryLimit(0);
 			shortFrames = 600;
@@ -922,7 +931,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 		}
 		else if (shortFrames > 0 && --shortFrames == 0)
 		{
-			audioPlayer.setMemoryLimit(6 * 1024 * 1024);
+			audioPlayer.setMemoryLimit(5 * 1024 * 1024);
 		}
 	}
 	{

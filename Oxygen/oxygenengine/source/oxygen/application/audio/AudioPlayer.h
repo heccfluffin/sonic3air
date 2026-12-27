@@ -197,7 +197,7 @@ private:
 	std::vector<PlayingSound> mPlayingSounds;
 #if defined(PLATFORM_3DS)
 	bool mKeepingSounds = false;
-	size_t mMemoryLimit = 12 * 1024 * 1024;
+	size_t mMemoryLimit = 5 * 1024 * 1024;
 	int mMemoryCheck = 0;
 	int mKeptSoundsCount = 0;
 #endif

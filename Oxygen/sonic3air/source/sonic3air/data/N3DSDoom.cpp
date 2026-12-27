@@ -78,7 +78,8 @@ namespace n3ds
 			const float RED_EYE_AIM_Y = 46.0f;		// ...and while it aims, low enough to be jumped into
 			const int RED_EYE_KNOCKED_FRAMES = 95;
 			const int METEOR_FRAMES = 6 * 60;
-			const int GHOST_FRAMES = 11 * 60;
+			const int GHOST_FRAMES = 8 * 60;
+			const int THIRD_GHOST_AFTER = 5;		// Attacks. Until then there are only two of them
 			const int QUAKE_SHOCKS = 3;
 			const int QUAKE_PERIOD = 150;
 			const int QUAKE_SHOCK_FRAME = 80;		// Of each period
@@ -740,7 +741,7 @@ namespace n3ds
 				for (int k = 0; k < MAX_GHOSTS; ++k)
 				{
 					Ghost& ghost = gGhosts[k];
-					if (gAttackTime == 20 + k * 50)
+					if (gAttackTime == 20 + k * 70 && (k < 2 || gAttacksDone >= THIRD_GHOST_AFTER))
 					{
 						// The first one behind, the next in front, the last behind again
 						ghost = Ghost();
@@ -773,17 +774,23 @@ namespace n3ds
 					if (distance > 14.0f)
 						ghost.mOnRight = (dx < 0.0f);
 					const bool lookedAt = (gWorld.mLookingLeft != ghost.mOnRight);
-					ghost.mFear = clamp(ghost.mFear + (lookedAt ? 0.07f : -0.05f), 0.0f, 1.0f);
+					ghost.mFear = clamp(ghost.mFear + (lookedAt ? 0.1f : -0.02f), 0.0f, 1.0f);
 					float speed = 0.0f;
 					if (ghost.mFear >= 0.5f)
 						speed = (distance < 190.0f) ? -0.5f : 0.0f;		// Backs off a little
 					else if (!lookedAt)
-						speed = 0.9f + std::min((float)std::abs(gWorld.mVelocityX) / 256.0f * 0.8f, 4.6f);		// Running away from it helps
-					if (distance > 260.0f)
-						speed = 6.5f;		// Never gets lost
+						speed = 0.7f + std::min((float)std::abs(gWorld.mVelocityX) / 256.0f * 0.5f, 2.8f);		// Running away from it helps
+					if (distance > 280.0f)
+						speed = 4.0f;		// Doesn't get lost, but who keeps running stays ahead
 					ghost.mX += dx / distance * speed;
 					ghost.mY += dy / distance * speed + std::sin((float)ghost.mAge * 0.09f) * 0.4f;
-					if (ghost.mFear < 0.5f && ghost.mAge > 40 && std::abs(dx) < 16.0f && std::abs(dy) < 24.0f)
+					if (gWorld.mAttacking && ghost.mAge > 20 && std::abs(dx) < 26.0f && std::abs(dy) < 30.0f)
+					{
+						// Rolling or jumping right through one scares it off for good
+						playSound(SFX_GHOSTS_GONE);
+						sendGhostOff(ghost);
+					}
+					else if (ghost.mFear < 0.5f && ghost.mAge > 40 && std::abs(dx) < 12.0f && std::abs(dy) < 20.0f)
 					{
 						if (hurt(dx < 0.0f, "a ghost"))
 							sendGhostOff(ghost);
