@@ -1,7 +1,7 @@
 /*
 *	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
 *	Nintendo 3DS port: the Doom challenge, the rarest and hardest kind of Chaos Challenge. An alarm, a dark red sky and Big Arms'
-*	theme; attacks that take turns, each with a warning; and after the act, 60 seconds to get out of the exploding Death Egg.
+*	theme; attacks that take turns, each with a warning; and after the act, 80 seconds to get out of the exploding Death Egg.
 *	(Mecha Sonic is in N3DSEggRobos and the twins are in N3DSShadow.)
 *
 *	Published under the GNU GPLv3 open source software license, see license.txt
@@ -52,7 +52,7 @@ namespace n3ds
 		// themselves, from the left end of that part; all the rest goes right into the pixels of the whole picture.
 		static const int PICTURE_X = 244;
 		static const int PICTURE_WIDTH = 268;
-		static const int PICTURE_HEIGHT = 236;
+		static const int PICTURE_HEIGHT = 256;
 		void paintTexts(Drawer& drawer);
 		void paintPixels(uint32* pixels, int width, int height);
 

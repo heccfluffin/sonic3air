@@ -26,6 +26,7 @@
 #include "oxygen/drawing/DrawerTexture.h"
 #include "oxygen/helper/FileHelper.h"
 #include "oxygen/helper/Utils.h"
+#include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSUpdater.h"
 
@@ -620,6 +621,50 @@ namespace n3ds
 			else
 				updater::check();
 			playSound(0x63);
+		}
+
+		void announce()
+		{
+			static const char* const PATH = "sdmc:/3ds/sonic3air/savedata/3ds_update_announced.txt";
+			static int announced = -1;
+			static int frames = 0;
+			if (++frames < 60 || isOpen())
+				return;
+			frames = 0;
+			const int own = updater::getOwnBuild();
+			if (own <= 0)				// A build of one's own
+				return;
+			if (announced < 0)
+			{
+				announced = 0;
+				if (FILE* file = fopen(PATH, "r"))
+				{
+					if (fscanf(file, "%d", &announced) != 1 || announced < 0)
+						announced = 0;
+					fclose(file);
+				}
+			}
+
+			int build = updater::isAvailable() ? updater::getInfo().mBuild : 0;
+			std::string friendName;
+			for (const friends::Friend& other : friends::getFriends())
+			{
+				if (other.mNote.mBuild > std::max(build, own) && other.mNote.mBuild < own + 1000)
+				{
+					build = other.mNote.mBuild;
+					friendName = other.mNote.mName;
+				}
+			}
+			if (build <= std::max(own, announced))
+				return;
+			announced = build;
+			const std::string text = std::to_string(build);
+			filewriter::writeFile(PATH, std::vector<uint8>(text.begin(), text.end()));
+			if (!friendName.empty())
+				updater::lookSoon();
+			RMX_LOG_INFO("Updater: telling about build " << build << (friendName.empty() ? "" : ", a friend has it"));
+			GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, "Build " + text + " is out",
+				(friendName.empty() ? std::string("There's an update!") : (friendName + " has it already!")) + " Press Y in the main menu to get it.");
 		}
 
 		bool isOpen()

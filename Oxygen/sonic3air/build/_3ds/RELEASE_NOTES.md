@@ -74,7 +74,7 @@ Spend the **Play Coins** you earn by walking with your 3DS:
   Egg Mobile throwing Competition mode's bombs and banana peels at you. Now and then, a Super one with five rules.
 - Win **Chaos Emeralds** in it: seven of them can go into any of your saves, another way to go Super.
 - **DOOM:** about once a month, the Chaos Challenge turns the sky red and sends Mecha Sonic, two clones, death rays,
-  meteors, ghosts and earthquakes after you. And then you have 60 seconds to escape from the exploding Death Egg.
+  meteors, ghosts and earthquakes after you. And then you have 80 seconds to escape from the exploding Death Egg.
 - **Holiday challenges:** Santa Robotnik drops presents at Christmas, and there's more at New Year, Valentine's Day, Easter,
   Halloween and on Sonic's birthday, with the biggest rewards apart from DOOM.
 - Pin one to the main menu to track it; beaten ones give XP and medal levels give vouchers.

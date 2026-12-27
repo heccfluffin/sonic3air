@@ -180,8 +180,9 @@ Once a build with the updater is installed (b139 or newer), the game gets the on
 card in the main menu says so. Press **Y** there, read what's new, and press **A**: it downloads the build, checks that it arrived
 in one piece, installs it, and starts again. You can also look yourself: 3DS menu, Journal, **Look for Updates**.
 
-- The game looks at most every six hours, only while you're in the main menu, and only if the 3DS is in a Wi-Fi network. It loads
+- The game looks at most once an hour, in the main menu (and while you play, if the Sonic Gear is on ONLINE), and only if the 3DS is in a Wi-Fi network. It loads
   one small file from this project's GitHub page and sends nothing about you or your 3DS. Nothing gets installed without your OK.
+- Each new build is announced once, also when a friend with the Sonic Gear has it already: consoles tell each other which build they have.
 - Don't want that? Options, 3DS Updates, **Look for Updates**: Off. Looking yourself still works.
 - The download needs about 35 MB of free space on the SD card. Saves, settings and mods aren't touched. If something goes wrong on the way,
   the version you have stays installed.
@@ -395,7 +396,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   | **Bad Company**: Hey Ho, the Death Ball machine or Heat Arms' hand, another one each time | Hit them, or keep moving |
 
   Beating the act isn't the end: the Death Egg's beam pulls you up through the clouds and aboard (jump or START skips
-  the flight). It's about to explode, and you have 60 seconds to get out through the
+  the flight). It's about to explode, and you have 80 seconds to get out through the
   **Escape Zone**, with a wall of fire that is never far behind you and gets closer and closer. There are five ways out:
   past the reactors, through the turbine halls, the lift shafts, the tunnels or the hangar, another one each month (and a
   new one each time in Doom Practice). If you don't make it, only the escape starts again, also if you come back to it
@@ -461,7 +462,8 @@ color themes.
     he glides, or right after he lands; he's ready for spin dashes), and he hands over 20 rings. Both need b142 or newer.
     Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A
     **Banishment** takes two minutes (and can be sent to the same friend again after ten); then they're back where they were, or at a safe place close by.
-  - **ONLINE** does the same over the Internet, for friends who aren't nearby. It needs a server (see below), and Wi-Fi set up in
+  - **ONLINE** does the same over the Internet, for friends who aren't nearby. Also when they're too far for the
+    local wireless, which goes straight from one 3DS to the other: thick walls take a lot of its range. It needs a server (see below), and Wi-Fi set up in
     the 3DS's System Settings. Tap CODES on the FRIENDS page: there's your own friend code, and ADD A FRIEND for theirs. You only see each other once **both**
     have entered the other's code. Emotes, gifts, pranks, team challenges and raids work like by local wireless, only a few seconds
     slower. Live races and swapping ghosts need you to be near each other. The 3DS can't do local wireless and Internet at the same time,

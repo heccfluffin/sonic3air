@@ -13,6 +13,7 @@
 #include "oxygen/platform/3ds/N3DSEscapeMaps.h"
 
 #include <algorithm>
+#include <set>
 
 
 namespace n3ds
@@ -297,8 +298,8 @@ namespace n3ds
 			const int START_ROW = 19;			// Where the game puts the character in Death Egg 1
 			const int HIGHEST_ROW = 8;
 			const int LOWEST_ROW = 25;
-			const int LENGTH = 66;				// Of all rooms between the first and the last one, in columns
-			const int LONGEST = 70;
+			const int LENGTH = 122;				// Of all rooms between the first and the last one, in columns
+			const int LONGEST = 128;
 			const int GATE_COLUMN = 5;			// In the last room
 			const int LAST_STRETCH = 1856;		// Pixels
 
@@ -322,24 +323,42 @@ namespace n3ds
 
 			inline int getLength(int room)  { return ROOMS[room].mColumns + ROOMS[room].mSlow; }
 
+			inline int getHeadSize()  { return 8 + NUM_ROWS * 4 + BACKGROUND_ROWS * BACKGROUND_COLUMNS; }
+
 			bool canBeInThisOrder(const std::vector<int>& rooms)
 			{
 				int row = START_ROW;
+				int columns = ROOMS[ROOM_START].mColumns + ROOMS[ROOM_END].mColumns;
+				int top = row + ROOMS[ROOM_START].mTop;
+				int bottom = row;
+				const auto extend = [&](const Room& room)
+				{
+					top = std::min(top, row + room.mTop);
+					bottom = std::max(bottom, row + room.mTop + room.mRows - 1);
+				};
 				for (size_t k = 0; k < rooms.size(); ++k)
 				{
-					row += ROOMS[rooms[k]].mDown;
+					const Room& room = ROOMS[rooms[k]];
+					extend(room);
+					row += room.mDown;
+					columns += room.mColumns;
 					if (row < HIGHEST_ROW || row > LOWEST_ROW || (k > 0 && rooms[k] == rooms[k - 1]))
 						return false;
 				}
-				return true;
+				extend(ROOMS[ROOM_END]);
+				// All rows between those, and one each for everything above and below
+				return getHeadSize() + (bottom - top + 3) * columns <= MAX_LAYOUT_SIZE;
 			}
 
 			std::vector<int> chooseRooms(const Theme& theme, Random& random)
 			{
-				for (int tries = 0; tries < 200; ++tries)
+				for (int tries = 0; tries < 5000; ++tries)
 				{
+					// Once isn't enough for the whole way: what makes it this theme comes again in the second half
 					std::vector<int> rooms = theme.mRooms;
+					rooms.insert(rooms.end(), theme.mRooms.begin(), theme.mRooms.end());
 					std::vector<int> more = theme.mMore;
+					more.insert(more.end(), theme.mMore.begin(), theme.mMore.end());
 					random.shuffle(more);
 					int length = 0;
 					for (const int room : rooms)
@@ -355,8 +374,16 @@ namespace n3ds
 					if (length >= LENGTH && canBeInThisOrder(rooms))
 						return rooms;
 				}
-				return { ROOM_REACTOR, ROOM_BELTS, ROOM_GALLERIES, ROOM_MACHINES, ROOM_CORE, ROOM_LIGHTS, ROOM_CHAINS };		// Never happens, see the tests
+				return { ROOM_REACTOR, ROOM_BELTS, ROOM_GALLERIES, ROOM_MACHINES, ROOM_CORE, ROOM_LIGHTS, ROOM_CHAINS, ROOM_GALLERIES, ROOM_BELTS, ROOM_REACTOR, ROOM_LIGHTS, ROOM_CORE, ROOM_MACHINES };		// Never happens, see the tests
 			}
+		}
+
+		int getLayoutSize(const std::vector<uint8_t>& pieces, int columns)
+		{
+			std::set<std::vector<uint8_t>> rows;
+			for (int row = 0; row < NUM_ROWS; ++row)
+				rows.emplace(pieces.begin() + row * columns, pieces.begin() + (row + 1) * columns);
+			return getHeadSize() + (int)rows.size() * columns;
 		}
 
 		Map build(int themeIndex, uint32_t seed)
@@ -395,6 +422,7 @@ namespace n3ds
 				{
 					map.mGateX = (column + GATE_COLUMN) * 128;
 					map.mLastStretchX = map.mGateX - LAST_STRETCH;
+					map.mMeltdownX = map.mGateX / 2;
 					for (int y = 0; y < row + room.mTop; ++y)		// The open sky
 					{
 						for (int x = 2; x < room.mColumns; ++x)
@@ -408,11 +436,22 @@ namespace n3ds
 			std::stable_sort(map.mRings.begin(), map.mRings.end(), [](const Ring& a, const Ring& b)  { return a.mX < b.mX; });
 
 			// The girders, with something else in between now and then
+			//  -> Where there are no rooms, it's the same ones in all rows
 			static const uint8_t OTHERS[] = { 0x38, 0x39, 0x1e, 0x8f, 0x8e };
-			for (uint8_t& piece : map.mPieces)
+			const auto getGirder = [&random]()  { return (random.get(100) < 88) ? (uint8_t)0x01 : OTHERS[random.get((int)sizeof(OTHERS))]; };
+			std::vector<uint8_t> outside((size_t)map.mColumns);
+			for (uint8_t& piece : outside)
+				piece = getGirder();
+			for (int y = 0; y < NUM_ROWS; ++y)
 			{
-				if (piece == ____)
-					piece = (random.get(100) < 88) ? 0x01 : OTHERS[random.get((int)sizeof(OTHERS))];
+				uint8_t* pieces = &map.mPieces[(size_t)(y * map.mColumns)];
+				const bool isOutside = std::all_of(pieces, pieces + map.mColumns, [](uint8_t piece)  { return piece == ____ || piece == AIR; }) &&
+									   std::all_of(pieces, pieces + map.mColumns - ROOMS[ROOM_END].mColumns, [](uint8_t piece)  { return piece == ____; });
+				for (int x = 0; x < map.mColumns; ++x)
+				{
+					if (pieces[x] == ____)
+						pieces[x] = isOutside ? outside[(size_t)x] : getGirder();
+				}
 			}
 			return map;
 		}

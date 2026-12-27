@@ -3260,9 +3260,10 @@ namespace
 			uint8_t prankOfNews = 0;
 			PrankResult resultOfNews = PrankResult::CAUGHT;
 			full.mKnowsPartners = true;
+			full.mBuild = 1234;
 			full.mTeamDay = 31;
 			fullData = makeNote(full);
-			check(readNote(fullData.data(), fullData.size(), got) && got.mKnowsPartners && got.mTeamDay == 31 && readNote(fullData.data(), B141_NOTE_SIZE, got) && !got.mKnowsPartners && got.mTeamDay == 31, "a note from b141 works, without partners");
+			check(readNote(fullData.data(), fullData.size(), got) && got.mKnowsPartners && got.mBuild == 1234 && got.mTeamDay == 31 && readNote(fullData.data(), B141_NOTE_SIZE, got) && !got.mKnowsPartners && got.mTeamDay == 31, "a note from b141 works, without partners");
 			check(NUM_PRANKS <= 32 && readPrankNews(makePrankNews(PRANK_KNUCKLES, PrankResult::WAITING), prankOfNews, resultOfNews) && prankOfNews == PRANK_KNUCKLES && resultOfNews == PrankResult::WAITING, "news about the last prank fit, too");
 			check(readNote(fullData.data(), B119_NOTE_SIZE, got) && got.mTakesMessages && got.mLive && !got.mCanRace && !got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "a note from b119 works, without races and pranks");
 			check(!got.mHasBank && readNote(fullData.data(), B120_NOTE_SIZE, got) && got.mCanRace && got.mTakesPranks && got.mRace.mAct == 7 && !got.mHasBank && got.mRings == 0, "a note from b120 still has them, without the Ring Bank");
@@ -3335,7 +3336,7 @@ namespace
 			Note liveNote = makeFriend(9, Activity::PLAYING);
 			liveNote.mLive = true;
 			liveList.onNote(liveNote, 1000, true);
-			check(List::isNearby(liveList.getFriends()[0], 40000) && !List::isNearby(liveList.getFriends()[0], 50000), "both LIVE: someone who left is gone after 45 seconds");
+			check(List::isNearby(liveList.getFriends()[0], 70000) && !List::isNearby(liveList.getFriends()[0], 80000), "both LIVE: someone who left is gone after 75 seconds");
 			liveList.onNote(liveNote, 1000, false);
 			check(List::isNearby(liveList.getFriends()[0], 250000), "but not if this console only listens every 2 minutes");
 		}
@@ -3351,9 +3352,9 @@ namespace
 			quietList.onNote(received, 1000, true);
 			onlineList.onNote(received, 1000, true, true);
 			check(List::isNearby(quietList.getFriends()[0], 10 * 60000) && !List::isNearby(quietList.getFriends()[0], 16 * 60000), "... so they still count as there for 15 minutes");
-			check(!List::isNearby(onlineList.getFriends()[0], 60000), "... but not online, where they go on telling");
+			check(!List::isNearby(onlineList.getFriends()[0], 80000), "... but not online, where they go on telling");
 			quietList.onNote(liveNoteOf(makeFriend(9, Activity::PLAYING)), 60000, true);
-			check(!List::isNearby(quietList.getFriends()[0], 60000 + 50000), "... and back in a level, it's as always");
+			check(!List::isNearby(quietList.getFriends()[0], 60000 + 80000), "... and back in a level, it's as always");
 			browsing.mPlace = Place::QUIZ;
 			const std::vector<uint8_t> bytes3 = makeNote(browsing);
 			check(readNote(bytes3.data(), bytes3.size(), received) && received.mPlace == Place::QUIZ && !needsInternet(Place::QUIZ) && !needsInternet(Place::VAULT_DEFENSE) && !needsInternet(Place::MODS) && needsInternet(Place::UPDATE), "in the quiz, the radio goes on");
@@ -3610,7 +3611,7 @@ namespace
 					different.insert(map.mRooms);
 					rooms.insert(map.mRooms.begin(), map.mRooms.end());
 					const auto getPiece = [&map](int x, int y)  { return map.mPieces[(size_t)(y / 128 * map.mColumns + x / 128)]; };
-					good = good && map.mColumns >= 72 && map.mColumns <= 90 && (int)map.mPieces.size() == map.mColumns * NUM_ROWS && map.mGateX < (map.mColumns - 4) * 128 && map.mLastStretchX > map.mGateX / 2;
+					good = good && map.mColumns >= 115 && map.mColumns <= 147 && (int)map.mPieces.size() == map.mColumns * NUM_ROWS && map.mGateX < (map.mColumns - 4) * 128 && map.mLastStretchX > map.mMeltdownX && map.mMeltdownX >= 55 * 128 && getLayoutSize(map.mPieces, map.mColumns) <= MAX_LAYOUT_SIZE;
 					good = good && getPiece(64, 19 * 128) == 0x02 && getPiece(64, 18 * 128) == 0x00;		// Where the character starts
 					for (const uint8_t piece : map.mPieces)
 						good = good && piece < 0xe5;

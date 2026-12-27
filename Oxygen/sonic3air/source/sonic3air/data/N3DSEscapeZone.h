@@ -33,6 +33,8 @@ namespace n3ds
 		int getWidth();			// In pixels
 		int getGateX();			// Out in the open: made it
 		int getLastStretchX();
+		int getMeltdownX();		// Halfway
+		bool isNearSpringOrSpikes(int x, int y);
 	}
 }
 

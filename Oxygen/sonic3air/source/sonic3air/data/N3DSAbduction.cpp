@@ -706,7 +706,7 @@ namespace n3ds
 					drawSpeech(drawer, width, roundToInt(robotnikX), roundToInt(robotnikY) - 32, text, (int)((gTime - from) * 40.0f) + 1, saturate((until - gTime) * 6.0f) * saturate((gTime - from) * 10.0f));
 			};
 			speak(TIME_LEAVES + 0.45f, TIME_ALARM + 0.5f, "Make yourself AT HOME!");
-			speak(TIME_ALARM + 0.55f, TIME_TURN + 0.1f, "Oops! SELF-DESTRUCT in 60 seconds! HOHOHO!");
+			speak(TIME_ALARM + 0.55f, TIME_TURN + 0.1f, "Oops! SELF-DESTRUCT in 80 seconds! HOHOHO!");
 
 			// Sounds
 			if (passed(TIME_RISE))

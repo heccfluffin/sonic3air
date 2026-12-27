@@ -43,7 +43,14 @@ namespace n3ds
 			std::vector<int> mRooms;
 			int mGateX = 0;						// Out in the open: made it
 			int mLastStretchX = 0;
+			int mMeltdownX = 0;					// Halfway: from there on, it gets worse
 		};
+
+		// The game has 4 KB for a layout. Rows that are the same only need to be there once
+		static const int MAX_LAYOUT_SIZE = 0x1000;
+		static const int BACKGROUND_COLUMNS = 3;
+		static const int BACKGROUND_ROWS = 2;
+		int getLayoutSize(const std::vector<uint8_t>& pieces, int columns);
 
 		Map build(int theme, uint32_t seed);
 		int getThemeOfDay(uint32_t date);		// YYYYMMDD: another one each month, as Doom days are about that rare

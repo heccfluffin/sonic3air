@@ -22,6 +22,9 @@ namespace n3ds
 		// While it's open, the menu below gets no input
 		void update(float timeElapsed);
 		void render(int width, int height);
+
+		// Tells about each new build once, like an achievement: when it was found, or when a friend has it already. Call it once per frame
+		void announce();
 	}
 }
 

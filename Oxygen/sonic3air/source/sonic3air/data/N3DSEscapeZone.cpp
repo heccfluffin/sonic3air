@@ -61,19 +61,40 @@ namespace n3ds
 		{
 			// Layout: sizes of foreground and background, pointers to the rows of both (the layout is at 0x8000 in RAM), then the rows
 			std::vector<uint8> layout;
-			const int BACKGROUND_COLUMNS = 3;
-			const int BACKGROUND_ROWS = 2;
+			const int BACKGROUND_COLUMNS = escapemaps::BACKGROUND_COLUMNS;
+			const int BACKGROUND_ROWS = escapemaps::BACKGROUND_ROWS;
 			add16(layout, columns);
 			add16(layout, BACKGROUND_COLUMNS);
 			add16(layout, NUM_ROWS);
 			add16(layout, BACKGROUND_ROWS);
 			const int rowsStart = 0x8000 + 8 + NUM_ROWS * 4;
+
+			// If it's too much, rows that are the same share their place
+			const bool sharesRows = rowsStart + NUM_ROWS * columns + BACKGROUND_ROWS * BACKGROUND_COLUMNS > 0x8000 + escapemaps::MAX_LAYOUT_SIZE;
+			std::vector<int> places;
+			std::vector<uint8> rows;
 			for (int row = 0; row < NUM_ROWS; ++row)
 			{
-				add16(layout, rowsStart + row * columns);
-				add16(layout, (row < BACKGROUND_ROWS) ? (rowsStart + NUM_ROWS * columns + row * BACKGROUND_COLUMNS) : 0);
+				const auto start = pieces.begin() + row * columns;
+				int place = (int)rows.size();
+				for (int other = 0; other < row && sharesRows; ++other)
+				{
+					if (std::equal(start, start + columns, pieces.begin() + other * columns))
+					{
+						place = places[(size_t)other];
+						break;
+					}
+				}
+				places.push_back(place);
+				if (place == (int)rows.size())
+					rows.insert(rows.end(), start, start + columns);
 			}
-			layout.insert(layout.end(), pieces.begin(), pieces.end());
+			for (int row = 0; row < NUM_ROWS; ++row)
+			{
+				add16(layout, rowsStart + places[(size_t)row]);
+				add16(layout, (row < BACKGROUND_ROWS) ? (rowsStart + (int)rows.size() + row * BACKGROUND_COLUMNS) : 0);
+			}
+			layout.insert(layout.end(), rows.begin(), rows.end());
 			layout.resize(layout.size() + BACKGROUND_ROWS * BACKGROUND_COLUMNS, CHUNK_AIR);		// A.I.R. draws the background as a picture of its own
 			add16(objects, 0xffff);
 
@@ -165,6 +186,15 @@ namespace n3ds
 		int getWidth()			{ return gMap.mColumns * 128; }
 		int getGateX()			{ return gMap.mGateX; }
 		int getLastStretchX()	{ return gMap.mLastStretchX; }
+		int getMeltdownX()		{ return gMap.mMeltdownX; }
+
+		bool isNearSpringOrSpikes(int x, int y)
+		{
+			return std::any_of(gMap.mObjects.begin(), gMap.mObjects.end(), [&](const escapemaps::Object& object)
+			{
+				return (object.mType == 0x07 || object.mType == 0x08) && std::abs(object.mX - x) < 105 && std::abs(object.mY - y) < 120;
+			});
+		}
 	}
 }
 

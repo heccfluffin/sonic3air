@@ -90,8 +90,17 @@ namespace n3ds
 			const int CHASE_WARNING_FRAMES = 50;
 			const int CHASE_FRAMES = 11 * 60;
 
-			const int ESCAPE_FRAMES = 60 * 60;
+			const int ESCAPE_FRAMES = 80 * 60;
 			const int WALL_START = 6 * 60;			// The explosions start to follow; they reach the end when the time is up
+
+			// The second half of the escape: flames out of the floor, and the Death Egg's guns
+			const int JET_EVERY = 80;
+			const int JET_EVERY_HURRY = 56;
+			const int JET_WARNING_FRAMES = 56;
+			const int JET_FRAMES = 55;
+			const int JET_FADE_FRAMES = 10;
+			const float JET_HEIGHT = 68.0f;
+			const int MELTDOWN_RAY_EVERY = 8 * 60;
 
 			const uint8 MUSIC_BIG_ARMS = 0x30;
 			const uint8 MUSIC_DOOMSDAY = 0x1a;
@@ -102,6 +111,7 @@ namespace n3ds
 			const uint8 SFX_RAY_LOCK = 0xab;
 			const uint8 SFX_RAY_FIRE = 0xc4;
 			const uint8 SFX_FALL = 0x51;
+			const uint8 SFX_FLAMES = 0x43;
 			const uint8 SFX_POP = 0x3d;
 			const uint8 SFX_GHOSTS = 0x92;
 			const uint8 SFX_GHOSTS_GONE = 0x8a;
@@ -130,8 +140,8 @@ namespace n3ds
 			const Recti RED_RECT(290, 86, 2, 2);
 			const Recti FIRE_RECT(298, 86, 2, 2);
 
-			enum class Message { NONE = -1, DEATH_RAY = 0, METEORS, GHOSTS, JUMP, GLITCH, RING_TAX, MECHA, ESCAPE, GET_OUT, TOO_LATE, MADE_IT, NOT_OVER, SUPER, BAD_COMPANY, _NUM };
-			const char* const MESSAGES[(size_t)Message::_NUM] = { "DEATH RAY", "METEORS", "GHOSTS", "JUMP", "GLITCH", "RING TAX", "MECHA SONIC", "ESCAPE", "GET OUT", "TOO LATE", "YOU MADE IT", "NOT OVER YET", "SUPER", "BAD COMPANY" };
+			enum class Message { NONE = -1, DEATH_RAY = 0, METEORS, GHOSTS, JUMP, GLITCH, RING_TAX, MECHA, ESCAPE, GET_OUT, TOO_LATE, MADE_IT, NOT_OVER, SUPER, BAD_COMPANY, MELTDOWN, _NUM };
+			const char* const MESSAGES[(size_t)Message::_NUM] = { "DEATH RAY", "METEORS", "GHOSTS", "JUMP", "GLITCH", "RING TAX", "MECHA SONIC", "ESCAPE", "GET OUT", "TOO LATE", "YOU MADE IT", "NOT OVER YET", "SUPER", "BAD COMPANY", "MELTDOWN" };
 
 			// Packed by hand, by their widths
 			const Recti MESSAGE_RECTS[(size_t)Message::_NUM] =
@@ -139,7 +149,7 @@ namespace n3ds
 				Recti(244, 112, 148, 20), Recti(244, 132, 122, 20), Recti(368, 132, 104, 20), Recti(432, 0, 72, 20),		// DEATH RAY, METEORS, GHOSTS, JUMP
 				Recti(414, 152, 92, 20), Recti(392, 112, 120, 20), Recti(244, 152, 168, 20), Recti(406, 192, 106, 20),		// GLITCH, RING TAX, MECHA SONIC, ESCAPE
 				Recti(376, 172, 114, 20), Recti(244, 172, 130, 20), Recti(244, 192, 161, 20), Recti(244, 212, 186, 20),		// GET OUT, TOO LATE, YOU MADE IT, NOT OVER YET
-				Recti(431, 212, 81, 20), Recti(326, 72, 186, 20)		// SUPER, BAD COMPANY
+				Recti(431, 212, 81, 20), Recti(326, 72, 186, 20), Recti(244, 233, 186, 20)		// SUPER, BAD COMPANY, MELTDOWN
 			};
 			inline const Recti& getMessageRect(Message message)  { return MESSAGE_RECTS[(size_t)message]; }
 
@@ -217,6 +227,15 @@ namespace n3ds
 				bool mLeaving = false;
 			};
 
+			struct Jet
+			{
+				bool mActive = false;
+				int mX = 0;
+				int mGround = 0;
+				int mAge = 0;
+			};
+
+			const int MAX_JETS = 4;
 			const int MAX_ROCKS = 14;
 			const int MAX_GHOSTS = 3;
 			const int MAX_EMBERS = 14;
@@ -271,6 +290,8 @@ namespace n3ds
 
 			int gEscapeTime = 0;			// Since the character is under control
 			float gWallX = 0.0f;
+			int gMeltdownTime = 0;			// Since they were halfway through
+			Jet gJets[MAX_JETS];
 			int gEscapedFrames = 0;			// Since the end was reached
 
 			struct RockSprite { uint8 mFrame; uint8 mRadius; };
@@ -1005,6 +1026,8 @@ namespace n3ds
 					ghost.mActive = false;
 				for (Rock& rock : gRocks)
 					rock.mActive = false;
+				for (Jet& jet : gJets)
+					jet.mActive = false;
 				gAttack = Attack::NONE;
 				gAttackTime = 0;
 			}
@@ -1198,6 +1221,64 @@ namespace n3ds
 			// ----- The way out -----
 
 			inline int getTimeLeft()  { return std::max(ESCAPE_FRAMES - gEscapeTime, 0); }
+			inline int getAlertPeriod()  { return (getTimeLeft() < 15 * 60) ? 60 : (gMeltdownTime > 0) ? 80 : 120; }
+
+			inline float getJetHeight(const Jet& jet)
+			{
+				const int burning = jet.mAge - JET_WARNING_FRAMES;
+				return (burning < 0) ? 0.0f : JET_HEIGHT * saturate(std::min((float)(burning + 1) / 6.0f, (float)(JET_FRAMES + JET_FADE_FRAMES - burning) / (float)JET_FADE_FRAMES));
+			}
+
+			void lightJet()
+			{
+				// Where they'll be by then, but never so far that they can't see it coming
+				const int direction = (gWorld.mVelocityX < 0) ? -1 : 1;
+				const int x = gWorld.mX + direction * clamp(std::abs(gWorld.mVelocityX) * JET_WARNING_FRAMES / 256, 110, 250);
+				if (robotnikraid::isSolid(x, gWorld.mY - 30))
+					return;
+				int y = gWorld.mY - 30;
+				while (y < gWorld.mY + 140 && !robotnikraid::isSolid(x, y))
+					y += 4;
+				while (robotnikraid::isSolid(x, y - 1))
+					--y;
+				// Not in a gap, not where they'd land behind spikes or next to a spring, and with enough room to jump over it
+				if (y >= gWorld.mY + 140 || robotnikraid::isSolid(x, y - 130) || escapezone::isNearSpringOrSpikes(x, y))
+					return;
+				for (const Jet& jet : gJets)
+				{
+					if (jet.mActive && std::abs(jet.mX - x) < 130)
+						return;
+				}
+				for (Jet& jet : gJets)
+				{
+					if (jet.mActive)
+						continue;
+					jet = Jet();
+					jet.mActive = true;
+					jet.mX = x;
+					jet.mGround = y;
+					return;
+				}
+			}
+
+			void updateJets()
+			{
+				const bool fireproof = (emu().readMemory8(0xffffb02b) & 0x10) != 0;		// The fire shield
+				for (Jet& jet : gJets)
+				{
+					if (!jet.mActive)
+						continue;
+					++jet.mAge;
+					if (jet.mAge == JET_WARNING_FRAMES && std::abs(jet.mX - gWorld.mX) < 300)
+						playSound(SFX_FLAMES);
+					if (jet.mAge >= JET_WARNING_FRAMES + JET_FRAMES + JET_FADE_FRAMES || jet.mX < gWorld.mCameraX - 200)
+						jet.mActive = false;
+					const float height = getJetHeight(jet);
+					const int dx = jet.mX - gWorld.mX;
+					if (height > 30.0f && !fireproof && std::abs(dx) < 15 && gWorld.mY < jet.mGround + 10 && (float)(gWorld.mY + 14) > (float)jet.mGround - height * 0.85f)
+						hurt(dx > 0, "a burst pipe");
+				}
+			}
 
 			Result updateEscape()
 			{
@@ -1225,13 +1306,30 @@ namespace n3ds
 				const float progress = (float)gEscapeTime / (float)ESCAPE_FRAMES;
 				const bool hurry = (getTimeLeft() < 15 * 60);
 
-				if ((gEscapeTime % (hurry ? 60 : 120)) == 1)
+				// Halfway: the reactor goes
+				if (gMeltdownTime > 0)
+				{
+					++gMeltdownTime;
+				}
+				else if (gWorld.mX >= escapezone::getMeltdownX())
+				{
+					gMeltdownTime = 1;
+					gFlash = 0.8f;
+					shake(7.0f);
+					playSound(SFX_EXPLOSION);
+					playSound(SFX_CRASH);
+					showMessage(Message::MELTDOWN, 110);
+					RMX_LOG_INFO("Doom: halfway out with " << getTimeLeft() / 60 << " s left");
+				}
+				const bool meltdown = (gMeltdownTime > 0);
+
+				if ((gEscapeTime % getAlertPeriod()) == 1)
 					playSound(SFX_ALARM);
 				if (getTimeLeft() == 15 * 60)
 					showMessage(Message::GET_OUT, 110);
 
 				// It comes apart: explosions all over, the ground shaking, rocks
-				shake(0.5f + progress * 1.6f);
+				shake(0.5f + progress * 1.6f + (meltdown ? 0.4f : 0.0f));
 				if (random(100) < 3 + (uint32)(progress * 7.0f))
 				{
 					const int x = gWorld.mCameraX + (int)random((uint32)gWorld.mWidth);
@@ -1243,12 +1341,16 @@ namespace n3ds
 					playSound(SFX_EXPLOSION);
 					shake(4.0f);
 				}
-				if (gEscapeTime > 180 && (gEscapeTime % (hurry ? 36 : 60)) == 0)
+				if (gEscapeTime > 180 && (gEscapeTime % (hurry ? 36 : meltdown ? 46 : 60)) == 0)
 					dropRockNearCharacter(false);
 				updateRocks();
+				if (gMeltdownTime > 90 && (gMeltdownTime % (hurry ? JET_EVERY_HURRY : JET_EVERY)) == 0 && gWorld.mX < escapezone::getGateX() - 500)
+					lightJet();
+				updateJets();
 
-				// The Death Egg's last shots
-				if (!gRay.mActive && gWorld.mX > escapezone::getLastStretchX() && gWorld.mX < escapezone::getGateX() - 500)
+				// The Death Egg's guns: now and then, and all the time on the last stretch
+				const bool lastStretch = gWorld.mX > escapezone::getLastStretchX();
+				if (!gRay.mActive && gWorld.mX < escapezone::getGateX() - 500 && (lastStretch || (gMeltdownTime % MELTDOWN_RAY_EVERY) == MELTDOWN_RAY_EVERY / 2))
 					startRay(1);
 				updateRay();
 
@@ -1256,13 +1358,13 @@ namespace n3ds
 				if (gEscapeTime > WALL_START)
 				{
 					const float wallProgress = (float)(gEscapeTime - WALL_START) / (float)(ESCAPE_FRAMES - WALL_START);
-					const float slowest = -300.0f + wallProgress * (float)(escapezone::getGateX() + 300);
+					const float slowest = -300.0f + std::pow(wallProgress, 1.7f) * (float)(escapezone::getGateX() + 300);
 
 					// It's never far behind, however fast they are, and gets closer and closer. But once it's near, it takes its time:
-					// a fall or a climb isn't the end
+					// a fall or a climb isn't the end. Nobody runs away from it for good, not even at full speed
 					const float distance = 640.0f - 410.0f * saturate((float)gWorld.mX / (float)escapezone::getGateX());
 					const float behind = (float)gWorld.mX - std::max(gWallX, -300.0f);
-					const float speed = (behind > distance) ? std::min(1.7f + (behind - distance) * 0.05f, 9.0f) : 1.7f;
+					const float speed = (behind > distance) ? std::min(1.7f + (behind - distance) * 0.05f, std::max(9.0f, std::fabs((float)gWorld.mVelocityX) / 256.0f)) : 1.7f;
 					gWallX = std::max(std::max(gWallX, -300.0f) + speed, slowest);
 					const float near = saturate(1.0f - ((float)gWorld.mX - gWallX - 60.0f) / 260.0f);
 					shake(near * 2.4f);
@@ -1301,6 +1403,10 @@ namespace n3ds
 			}
 
 			// ----- Drawing by the GPU -----
+
+			// The way out: how far they are, and how close the fire is
+			const float PROGRESS_WIDTH = 132.0f;
+			const float PROGRESS_Y = 49.0f;
 
 			void addPart(const Recti& source, float x, float y, float width, float height, float alpha, bool inWorld = false)
 			{
@@ -1411,6 +1517,15 @@ namespace n3ds
 					addPart(source, std::floor(x + (cell - (float)DIGIT_WIDTH * scale) * 0.5f), 12.0f, (float)DIGIT_WIDTH * scale, (float)DIGIT_HEIGHT * scale, 1.0f);
 					x += cell;
 				}
+
+				const float left0 = std::floor(((float)width - PROGRESS_WIDTH) * 0.5f);
+				const auto getPosition = [](float worldX)  { return std::floor(saturate(worldX / (float)std::max(escapezone::getGateX(), 1)) * PROGRESS_WIDTH); };
+				const float fire = (gEscapeTime > WALL_START) ? getPosition(gWallX) : 0.0f;
+				addPart(WHITE_RECT, left0, PROGRESS_Y, PROGRESS_WIDTH, 2.0f, 0.4f);
+				addPart(FIRE_RECT, left0, PROGRESS_Y - 1.0f, fire, 4.0f, 1.0f);
+				addPart(EMBER_RECT, left0 + fire - 7.0f, PROGRESS_Y - 6.0f, 14.0f, 14.0f, 0.6f + 0.3f * std::sin((float)gAnimation * 0.3f));
+				addPart(WHITE_RECT, left0 + PROGRESS_WIDTH, PROGRESS_Y - 4.0f, 2.0f, 10.0f, 0.9f);		// The exit
+				addPart(GOLD_RECT, left0 + getPosition((float)gWorld.mX) - 5.0f, PROGRESS_Y - 4.0f, 10.0f, 10.0f, 1.0f);
 			}
 
 			void drawWorldParts(int width, int height, int pictureTop)
@@ -1470,6 +1585,42 @@ namespace n3ds
 					{
 						addPart(RED_RECT, x, top, 1.0f, length, 0.75f * saturate((float)gRay.mTimer / 20.0f), true);
 					}
+				}
+
+				for (const Jet& jet : gJets)
+				{
+					if (!jet.mActive)
+						continue;
+					const float x = (float)(jet.mX - gWorld.mCameraX);
+					const float y = (float)(jet.mGround - gWorld.mCameraY + pictureTop);
+					if (jet.mAge < JET_WARNING_FRAMES)
+					{
+						// The floor glows, brighter and brighter, with sparks
+						const float heat = (float)jet.mAge / (float)JET_WARNING_FRAMES;
+						const float size = 26.0f + heat * 20.0f;
+						addPart(EMBER_RECT, x - size * 0.5f, y - size * 0.2f, size, size * 0.4f, 0.4f + 0.6f * heat, true);
+						addPart(FIRE_RECT, x - 12.0f, y - 1.0f, 24.0f, 2.0f, ((jet.mAge / 6) & 1) ? 0.9f : 0.4f, true);
+						for (int k = 0; k < 2; ++k)
+						{
+							const float rise = std::fmod((float)(jet.mAge * 2 + k * 17), 34.0f);
+							addPart(EMBER_RECT, x - 3.0f + (float)((k * 14) - 7), y - rise - 3.0f, 6.0f, 6.0f, (1.0f - rise / 34.0f) * heat, true);
+						}
+						continue;
+					}
+					// Slices, each a bit thinner than the one below, all of them flickering
+					const float height = getJetHeight(jet);
+					const int SLICES = 6;
+					for (int k = 0; k < SLICES; ++k)
+					{
+						const float t = (float)k / (float)SLICES;
+						const float sliceWidth = 30.0f * std::sqrt(1.0f - t * 0.85f) + (float)((gAnimation + k * 3) & 3) * 2.0f;
+						const float sway = std::sin((float)gAnimation * 0.6f + (float)k * 1.1f) * 3.0f * t;
+						const float sliceHeight = height / (float)SLICES;
+						const float sliceY = y - (float)(k + 1) * sliceHeight;
+						addPart(FIRE_EDGE_RECT, x + sway, sliceY, sliceWidth * 0.5f, sliceHeight + 0.5f, 1.0f - t * 0.4f, true);
+						addPart(BEAM_RECT, x + sway - sliceWidth * 0.5f, sliceY, sliceWidth, sliceHeight + 0.5f, 0.9f - t * 0.5f, true);
+					}
+					addPart(EMBER_RECT, x - 26.0f, y - 10.0f, 52.0f, 20.0f, 0.8f, true);
 				}
 
 				// Where a meteor is about to come down
@@ -1534,6 +1685,7 @@ namespace n3ds
 			gFirstTry = true;
 			gFrames = 0;
 			gEscapeTime = 0;
+			gMeltdownTime = 0;
 			gEscapedFrames = 0;
 			gGlitchCount = 0;
 			gShake = 0.0f;
@@ -1585,6 +1737,7 @@ namespace n3ds
 			gFirstTry = false;
 			gFrames = 0;
 			gEscapeTime = 0;
+			gMeltdownTime = 0;
 			gWallX = -1000.0f;
 			gAttacksDone = 0;
 			gPause = 0;
@@ -1882,7 +2035,7 @@ namespace n3ds
 			if (gEscape && gEscapedFrames == 0)
 			{
 				// Red alert, in the rhythm of the alarm
-				const float alert = 0.5f + 0.5f * std::cos((float)gEscapeTime * 6.2831853f / (getTimeLeft() < 15 * 60 ? 60.0f : 120.0f));
+				const float alert = 0.5f + 0.5f * std::cos((float)gEscapeTime * 6.2831853f / (float)getAlertPeriod());
 				color[1] -= 0.18f + 0.22f * alert;
 				color[2] -= 0.14f + 0.22f * alert;
 			}

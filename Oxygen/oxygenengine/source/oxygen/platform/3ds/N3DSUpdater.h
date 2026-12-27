@@ -100,6 +100,7 @@ namespace n3ds
 		void update(bool mayCheck);
 		bool needsInternet();			// Local wireless has to wait
 
+		void lookSoon();				// At the next opportunity, there might be something
 		void check();					// The player wants to know now
 		void install();					// Downloads and installs the newest build
 		void cancel();					// Not while it's installing

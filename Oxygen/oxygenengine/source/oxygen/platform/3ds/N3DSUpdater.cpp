@@ -233,7 +233,7 @@ namespace n3ds
 			const char* const CIA_PATH = "sdmc:/3ds/sonic3air/update/sonic3air.cia";
 			const char* const DSX_PATH = "sdmc:/3ds/sonic3air/update/sonic3air.3dsx";
 			const uint64_t MINUTE = 60 * 1000;
-			const uint64_t PAUSE = 6 * 60 * MINUTE;				// Between two automatic looks
+			const uint64_t PAUSE = 60 * MINUTE;					// Between two automatic looks
 			const uint64_t PAUSE_AFTER_FAILURE = 30 * MINUTE;	// While the game's running
 			const uint64_t MARGIN = 4 * 1024 * 1024;
 			const size_t CHUNK_SIZE = 128 * 1024;
@@ -681,6 +681,11 @@ namespace n3ds
 				gKeepsHome = keepsHome;
 				aptSetHomeAllowed(!keepsHome);
 			}
+		}
+
+		void lookSoon()
+		{
+			gNextLook = 0;
 		}
 
 		void check()

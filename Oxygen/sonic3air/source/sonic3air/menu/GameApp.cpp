@@ -877,7 +877,12 @@ void GameApp::updateFriends()
 		EngineServerClient::instance().renewNetwork();
 	n3ds::friends::update(note, !wantsOnline && blocked);
 	n3ds::online::update(wantsOnline && !n3ds::friends::isWirelessWanted());
-	n3ds::updater::update(mCurrentState == State::MAIN_MENU && !hasModsMenu && n3ds::features::isOn(n3ds::features::Feature::UPDATE_CHECK));
+	// Looking for updates: in the main menu, and also while playing if the game is online anyway
+	const bool wantsUpdates = n3ds::features::isOn(n3ds::features::Feature::UPDATE_CHECK) && !hasModsMenu;
+	const bool isPlaying = (mCurrentState == State::INGAME);
+	n3ds::updater::update(wantsUpdates && (mCurrentState == State::MAIN_MENU || (isPlaying && n3ds::online::isUsingNetwork())));
+	if (wantsUpdates && (mCurrentState == State::MAIN_MENU || isPlaying))
+		n3ds::updatescreen::announce();
 
 	// Only one of the two works at a time, so the Internet goes when local wireless is wanted (what needs it opens it again)
 	if (!blocked && Sockets::isInitialized() && n3ds::friends::isWirelessWanted() && !n3ds::online::isUsingNetwork())

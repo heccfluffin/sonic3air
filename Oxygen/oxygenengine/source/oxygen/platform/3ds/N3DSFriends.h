@@ -150,6 +150,7 @@ namespace n3ds
 			bool mKnowsMorePranks = false;	// Builds before b131 don't: PRANK_BANISH and what comes after it
 			bool mKnowsBossPranks = false;	// Builds before b139 don't: PRANK_TIMBER and what comes after it
 			bool mKnowsPartners = false;	// Builds before b142 don't: PRANK_SWAP and what comes after it, and GIFT_PARTNER
+			uint16_t mBuild = 0;			// Which one they have; 0 for unknown, as in builds before b146
 			bool mTakesWarps = false;		// Builds before b124 don't know that prank
 			bool mHasBank = false;			// Builds before b121 don't have the Ring Bank and its pranks
 			uint32_t mRings = 0;			// All they ever collected, for the Ring Bank
@@ -163,7 +164,8 @@ namespace n3ds
 			std::vector<uint32_t> mReceipts;	// The numbers of messages that arrived, up to MAX_RECEIPTS
 		};
 
-		static const size_t NOTE_SIZE = 194;		// A beacon has room for 200
+		static const size_t NOTE_SIZE = 196;		// A beacon has room for 200
+		static const size_t B145_NOTE_SIZE = 194;	// Without the build's number
 		static const size_t B141_NOTE_SIZE = 193;	// Without the last byte: one bit for each thing a build knows
 		static const size_t B133_NOTE_SIZE = 178;	// Without the look
 		static const size_t B130_NOTE_SIZE = 172;	// Without the progress of the team
@@ -213,7 +215,7 @@ namespace n3ds
 		public:
 			static const size_t MAX_FRIENDS = 8;
 			static const uint64_t NEARBY_TIME = 5 * 60 * 1000;			// Missing two check-ins is nothing special
-			static const uint64_t NEARBY_TIME_LIVE = 45 * 1000;			// If both are on the air all the time
+			static const uint64_t NEARBY_TIME_LIVE = 75 * 1000;			// If both are on the air all the time. Through a wall, much of it gets lost
 			static const uint64_t AWAY_TIME = 15 * 60 * 1000;			// If they said they're off to the Internet
 			static const uint64_t FORGET_TIME = 24 * 60 * 60 * 1000;
 			static const uint64_t CLOCK_SLACK = 2 * 60 * 60 * 1000;		// The clock may have been set back a bit, e.g. for winter time

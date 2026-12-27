@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSFriends.h"
+#include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSInternet.h"
 #include "oxygen/platform/3ds/N3DSOnline.h"
@@ -113,6 +114,7 @@ namespace n3ds
 			for (int k = 0; k < 3; ++k)
 				put(&data[172 + k * 2], note.mTeamProgress[k], 2);
 			data[193] = (note.mKnowsPartners ? 1 : 0);
+			put(&data[194], note.mBuild, 2);
 			if (note.mLook.isSet())
 			{
 				uint8_t colors[Look::PACKED_COLORS_SIZE];
@@ -182,6 +184,8 @@ namespace n3ds
 					}
 				}
 				if (size >= NOTE_SIZE)
+					note.mBuild = (uint16_t)read(&data[194], 2);
+				if (size >= B145_NOTE_SIZE)
 					note.mKnowsPartners = (data[193] & 1) != 0;
 				if (size >= B141_NOTE_SIZE)
 				{
@@ -320,6 +324,7 @@ namespace n3ds
 					other.mNote.mKnowsMorePranks = before.mKnowsMorePranks;
 					other.mNote.mKnowsBossPranks = before.mKnowsBossPranks;
 					other.mNote.mKnowsPartners = before.mKnowsPartners;
+					other.mNote.mBuild = before.mBuild;
 					other.mNote.mTakesRaids = before.mTakesRaids;
 					other.mNote.mDailyScore = before.mDailyScore;
 					other.mNote.mDailyDate = before.mDailyDate;
@@ -603,6 +608,13 @@ namespace n3ds
 			std::atomic<int> gNumCalls(0);				// For the report: how often this console told about itself, listened, and heard someone
 			std::atomic<int> gNumScans(0);
 			std::atomic<int> gNumHeard(0);
+			std::atomic<uint64_t> gLastHeard(0);
+
+			// Listening once only catches a signal or two from each channel. That's enough in the same room, but from the next one, many of them get
+			// lost: then it's a few times in a row
+			const int MOST_SCANS = 3;
+			const uint64_t WELL_HEARD_TIME = 8 * 1000;
+			const uint64_t LOST_TIME = 10 * 60 * 1000;		// Keeps trying harder for that long after someone was there
 			const uint32_t MODULE_NOT_RUNNING = 0xd8000bad;		// Not one of the system's own results
 			const uint32_t ALREADY_IN_USE = 0xe06113f9;			// "Already initialized", though not by this game: something else keeps the wireless for itself, like
 																// a plugin that's online, or Rosalina's debugger (https://github.com/LumaTeam/Luma3DS/issues/2180)
@@ -794,6 +806,7 @@ namespace n3ds
 					if (note.mId == gMine.mId)
 						continue;
 					++gNumHeard;
+					gLastHeard = getTime();
 					gRhythm.onNote(gMine.mId, note, osGetTime());
 					{
 						// More of it, or an answer, might come right after that. And the sender waits for the receipt
@@ -841,7 +854,8 @@ namespace n3ds
 				random = random * 1103515245u + 12345u;
 				uint64_t until = getTime() + 1200 + ((random >> 8) % 1800);
 				// While playing with nobody there, listening less often saves some battery
-				if (!gPageOpen && !gGearOpen && !isAnyoneNearby())
+				const bool wasThere = (gLastHeard != 0 && getTime() < gLastHeard + LOST_TIME);
+				if (!gPageOpen && !gGearOpen && !wasThere && !isAnyoneNearby())
 					until += 2500;
 				std::vector<uint8_t> last;
 				const bool isGoodbye = needsInternet(gMine.mPlace);
@@ -915,7 +929,9 @@ namespace n3ds
 						int failures = 0;
 						while (shouldBeOnAir() && failures < 3)
 						{
-							const bool heard = scan(scanBuffer, scanBufferSize);
+							bool heard = scan(scanBuffer, scanBufferSize);
+							for (int k = 1; k < MOST_SCANS && heard && shouldBeOnAir() && (gLastHeard == 0 || getTime() > gLastHeard + WELL_HEARD_TIME); ++k)
+								heard = scan(scanBuffer, scanBufferSize);
 							if (!shouldBeOnAir())
 								break;
 							if (tell(random) && heard)
@@ -1079,6 +1095,7 @@ namespace n3ds
 				gMine.mKnowsMorePranks = true;
 				gMine.mKnowsBossPranks = true;
 				gMine.mKnowsPartners = true;
+				gMine.mBuild = (uint16_t)updater::getOwnBuild();
 				gMine.mTakesRaids = gear && features::isOn(features::Feature::RAIDS);
 				gTalk.update(getTime());
 				if (!gSeenLoaded)

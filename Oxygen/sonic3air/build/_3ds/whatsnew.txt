@@ -8,6 +8,10 @@
 - Act Machine: hidden caves behind walls, treasure for good jumpers, bottomless pits, and signs by Robotnik. They're very honest signs. In return there are fewer rings and monitors lying around everywhere.
 - Ring Rush and Doom Challenges: a cutscene doesn't change the song any more, and Doom's song doesn't start all over.
 - Ring Rush: no more rings behind walls only Knuckles can break (unless you're Knuckles), or inside of spikes, springs and monitors.
+- Doom Challenges: the Escape Zone is almost twice as long! Halfway out, the reactor goes: MELTDOWN. From there on, flames burst out of the floor, Red Eye's guns wake up, and more comes down from the ceiling.
+- Escape Zone: a little map under the clock shows how far it is, and how close the fire is. And nobody simply outruns that fire any more. There are 80 seconds for all of it now.
+- Sonic Gear: finds friends in the next room more easily. It listens much more often when it doesn't hear anybody, and doesn't think they're gone after a few lost signals. If there's still nobody, it tells you what else to try.
+- When a new build is out, the game tells you right away, like with an achievement. It looks every hour now, and friends pass it on: if one of them has it already, you'll know even without the Internet.
 
 ## b145 | Dec 27, 2026
 - Fixed: "The memory is full!" while there was plenty of room, and then lots of mods were off. Pictures of mods stayed in the memory after they weren't needed any more, and it filled up more and more, while playing, too. With 14 mods on at once, there's now more than twice as much left as before.

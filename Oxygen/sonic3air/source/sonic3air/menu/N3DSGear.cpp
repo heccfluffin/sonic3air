@@ -2741,6 +2741,8 @@ namespace n3ds
 							lines = { "Something keeps the", "wireless busy. Tap the", "round arrow! No luck?", "Restart the 3DS." };
 						else if (noWireless)
 							lines = { "No wireless right now.", "The Friends page says", "why: 3DS menu, Friends." };
+						else if (std::fmod(mTime, 12.0f) >= 7.0f)
+							lines = { "In another room?", "Set both Gears to LIVE.", "", "Still nothing? ONLINE", "works from anywhere!" };
 						else
 							lines = { "Looking for friends...", "", "They need the Gear, too,", "or the Friends page.", "", friends::getRadioReport() };
 						const int top = LIST_RECT.y + (LIST_RECT.height - (int)lines.size() * 13) / 2;
