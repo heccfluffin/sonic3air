@@ -27,6 +27,7 @@
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSQuiz.h"
+#include "oxygen/platform/3ds/N3DSCapsules.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSRace.h"
 #include "oxygen/platform/3ds/N3DSRaceTalk.h"
@@ -4430,6 +4431,97 @@ static void quizReload()
 	check(record.mAnswered == 7 && record.mRight == 5 && record.mPoints == 900 && record.mBestEndless == 21 && record.mTotalRight == 55, "the quiz goes on after a restart");
 }
 
+static void capsuleMachine()
+{
+	using namespace n3ds;
+	bool textsFit = true;
+	for (int k = 0; k < capsules::NUM_FIGURES; ++k)
+	{
+		const capsules::Info info = capsules::getInfo(k);
+		textsFit &= (nullptr != info.mName && std::string(info.mName).length() <= 18 && nullptr != info.mNote && std::string(info.mNote).length() <= 48);
+	}
+	check(textsFit && capsules::NUM_FIGURES == 48 && capsules::NUM_SHELVES == 4, "every figure has a name and a note that fit, and they fill four shelves");
+
+	uint32_t seed = 99;
+	const auto next = [&seed]() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; };
+	uint32_t most = 0, least = 0xffffffff, total = 0, allGoldMost = 0;
+	bool neverTooManyDoubles = true, onceEach = true, boxesRight = true, ringsRight = true;
+	for (int run = 0; run < 200; ++run)
+	{
+		capsules::Collection collection;
+		int doubles = 0, allDone = 0, allGold = 0, boxes = 0;
+		uint32_t complete = 0;
+		for (int k = 0; k < 20000 && allGold == 0; ++k)
+		{
+			const int kinds = collection.getNumKinds();
+			const capsules::Capsule capsule = collection.open(next());
+			doubles = capsule.mIsNew ? 0 : (doubles + 1);
+			neverTooManyDoubles &= (kinds == capsules::NUM_FIGURES || doubles <= capsules::SURE_AFTER);
+			onceEach &= (capsule.mIsNew == (collection.getCount(capsule.mFigure) == 1)) && (collection.getNumKinds() == kinds + (capsule.mIsNew ? 1 : 0));
+			boxes += capsule.mHasBox ? 1 : 0;
+			ringsRight &= (capsule.mIsNew && !capsule.mIsGold && !capsule.mAllDone) ? (capsule.mRings == 0) : (capsule.mRings >= 50);
+			if (capsule.mAllDone)
+			{
+				++allDone;
+				complete = collection.getOpened();
+			}
+			allGold += capsule.mAllGold ? 1 : 0;
+		}
+		onceEach &= (allDone == 1 && allGold == 1 && collection.getNumGold() == capsules::NUM_FIGURES);
+		boxesRight &= (boxes == capsules::NUM_FIGURES / capsules::BOX_EVERY);
+		most = std::max(most, complete);
+		least = std::min(least, complete);
+		total += complete;
+		allGoldMost = std::max(allGoldMost, collection.getOpened());
+	}
+	printf("  all figures after %u to %u capsules, %u on average; all in gold after %u at most\n", least, most, total / 200, allGoldMost);
+	check(neverTooManyDoubles, "never more than three doubles in a row while some are missing");
+	check(onceEach && boxesRight && ringsRight, "new ones, doubles, bonus boxes and the two full collections are counted right");
+	check(most <= 48 * 4 && total / 200 > 70, "the shelves get full, but not right away");
+
+	capsules::Collection collection;
+	for (int k = 0; k < 60; ++k)
+		collection.open(next());
+	capsules::Collection copy;
+	copy.fromText(collection.toText());
+	bool same = (copy.getOpened() == 60 && copy.getNumKinds() == collection.getNumKinds() && copy.getNumGold() == collection.getNumGold());
+	for (int k = 0; k < capsules::NUM_FIGURES; ++k)
+		same &= (copy.getCount(k) == collection.getCount(k) && copy.hasGold(k) == collection.hasGold(k));
+	check(same && collection.toText().length() < 2000, "the collection comes back from its file");
+	copy.fromText("capsules 1\nopened=5 -7\nfigure=99 1 1\nfigure=-1 4 0\nfigure=3 -5 1\nfigure=4 2 1\nfigure=5 1");
+	check(copy.getNumKinds() == 1 && copy.getNumGold() == 1 && copy.getCount(4) == 2, "a broken file does no harm");
+	copy.fromText("nonsense");
+	check(copy.getNumKinds() == 0 && copy.getOpened() == 0, "and one that isn't even a collection is ignored");
+
+	// For real: vouchers go, and what's in the capsules comes
+	std::vector<capsules::Capsule> bought;
+	const uint32_t before = journal::get().mVouchers;
+	if (before > 0)
+		journal::useVoucher((int)before);
+	check(!capsules::buy(1, bought) && bought.empty() && capsules::get().getOpened() == 0, "no voucher, no capsule");
+	journal::addVouchers(12);
+	check(!capsules::buy(13, bought) && journal::get().mVouchers == 12, "not enough of them, so none is taken");
+	const uint64_t rings = ringbank::get().getInterest();
+	check(capsules::buy(10, bought) && bought.size() == 10 && journal::get().mVouchers == 2 && capsules::get().getOpened() == 10, "ten at once for ten vouchers");
+	uint32_t sum = 0;
+	for (const capsules::Capsule& capsule : bought)
+		sum += capsule.mRings;
+	check(ringbank::get().getInterest() == rings + sum, "the rings are in the bank");
+	check(capsules::buy(1, bought) && bought.size() == 1 && journal::get().mVouchers == 1, "and a single one");
+}
+
+static void capsulesReload()
+{
+	using namespace n3ds;
+	mkdir("sdmc:/3ds", 0777);
+	mkdir("sdmc:/3ds/sonic3air", 0777);
+	mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
+	FILE* file = fopen("sdmc:/3ds/sonic3air/savedata/3ds_capsules.txt", "wb");
+	fputs("capsules 1\nopened=9 1\nfigure=0 3 0\nfigure=46 1 1\n", file);
+	fclose(file);
+	check(capsules::get().getOpened() == 9 && capsules::get().getCount(0) == 3 && capsules::get().hasGold(46), "the figures are still there after a restart");
+}
+
 static void packedPictures()
 {
 	using namespace n3ds;
@@ -4494,7 +4586,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

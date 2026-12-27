@@ -14,6 +14,7 @@
 #include "sonic3air/menu/N3DSMenu.h"
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
 #include "sonic3air/menu/N3DSQuizShow.h"
+#include "sonic3air/menu/N3DSCapsuleShow.h"
 #include "sonic3air/menu/N3DSSpark.h"
 #include "sonic3air/menu/N3DSUpdateScreen.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
@@ -933,6 +934,7 @@ GameMenuBase::BaseState N3DSMenu::getBaseState() const
 		case State::WHATSNEW:	  return BaseState::SHOW;
 		case State::CREDITS:	  return BaseState::SHOW;
 		case State::QUIZ:		  return BaseState::SHOW;
+		case State::CAPSULES:	  return BaseState::SHOW;
 		case State::SWAP:		  return BaseState::SHOW;
 		case State::TEAM:		  return BaseState::SHOW;
 		case State::FADE_TO_MENU: return BaseState::FADE_OUT;
@@ -1540,7 +1542,7 @@ void N3DSMenu::rebuildTabs()
 			if (journal.mBonusReady != n3ds::journal::BONUS_NONE)
 				entry.setSelectedIndexByValue((uint32)journal.mBonusReady);
 		}
-		entries.addEntry("Vouchers", JOURNAL_VOUCHERS);
+		entries.addEntry("Capsule Machine", JOURNAL_VOUCHERS);
 		entries.addEntry("Stats", JOURNAL_STATS);
 		entries.addEntry("What's New", JOURNAL_WHATSNEW);
 		entries.addEntry(n3ds::updater::isAvailable() ? ("Get Build " + std::to_string(n3ds::updater::getInfo().mBuild)) : std::string("Look for Updates"), JOURNAL_UPDATE);
@@ -2007,6 +2009,17 @@ void N3DSMenu::update(float timeElapsed)
 			mState = State::SHOW;
 		}
 	}
+	else if (mState == State::CAPSULES)
+	{
+		mQuizFade = std::min(mQuizFade + timeElapsed * 4.0f, 1.0f);
+		if (!mCapsuleShow->update(timeElapsed))
+		{
+			mCapsuleShow->stop();
+			mCapsuleShow.reset();
+			AudioOut::instance().setMenuMusic(0x2f);
+			mState = State::SHOW;
+		}
+	}
 	else if (mState == State::STATS)
 	{
 		if (accept || back)
@@ -2461,8 +2474,7 @@ void N3DSMenu::onAccept()
 		}
 		if (data == JOURNAL_VOUCHERS)
 		{
-			playMenuSound(0x5b);
-			showMessage((journal.mVouchers > 0) ? "Used by itself on your next purchase" : "Complete a stamp card to get a voucher", journal.mVouchers == 0);
+			startCapsules();
 			return;
 		}
 		if (data == JOURNAL_BONUS)
@@ -2760,10 +2772,16 @@ void N3DSMenu::render()
 		drawer.performRendering();
 		return;
 	}
+	if (mState == State::CAPSULES && mQuizFade >= 1.0f)
+	{
+		mCapsuleShow->render(1.0f);
+		drawer.performRendering();
+		return;
+	}
 
 	int anchorX = 200;
 	float alpha = 1.0f;
-	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS && mState != State::QUIZ)
+	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS && mState != State::QUIZ && mState != State::CAPSULES)
 	{
 		anchorX += roundToInt((1.0f - mVisibility) * 300.0f);
 		alpha = mVisibility;
@@ -3331,14 +3349,22 @@ void N3DSMenu::render()
 						case JOURNAL_VOUCHERS:
 							status = (journal.mVouchers == 0) ? std::string("NONE YET") : (journal.mVouchers == 1) ? std::string("1 VOUCHER") : (formatNumber(journal.mVouchers) + " VOUCHERS");
 							statusColor = (journal.mVouchers > 0) ? Color(1.0f, 0.85f, 0.2f, tabAlpha) : Color(0.6f, 0.6f, 0.7f, tabAlpha);
-							description = String(0, "%d Play Coins off a purchase in this menu, used by itself. One for every full stamp card and Robotnik medal level.", n3ds::journal::VOUCHER_PLAY_COINS).toStdString();
-							icon = mHasJournalIcons ? &mJournalIcons[3] : nullptr;		// The ring
-							iconAlpha = (journal.mVouchers > 0) ? 1.0f : 0.4f;
+							description = String(0, "A voucher buys a capsule with a little figure for your shelves: %d of %d so far. One also takes %d Play Coins off your next purchase in this menu.", n3ds::capsules::get().getNumKinds(), n3ds::capsules::NUM_FIGURES, n3ds::journal::VOUCHER_PLAY_COINS).toStdString();
 							break;
 					}
 					drawer.drawRect(imageRect, Color(0.05f, 0.08f, 0.2f, tabAlpha));
 					if (nullptr != icon)
 						drawer.drawRect(Recti(imageRect.x + 16, imageRect.y + 8, 32, 32), *const_cast<DrawerTexture*>(icon), Color(1.0f, 1.0f, 1.0f, tabAlpha * iconAlpha));
+					if (entry.mData == JOURNAL_VOUCHERS)
+					{
+						// Three capsules, and they can't sit still
+						static const uint32 COLORS[3] = { 0x48b860, 0xf04028, 0xf0b020 };
+						for (int k = 0; k < 3; ++k)
+						{
+							const int jump = isSelected ? roundToInt(std::fabs(std::sin((float)std::fmod(FTX::getTime(), 1000.0) * 5.0f + (float)k * 1.1f)) * 8.0f) : 0;
+							n3ds::capsules::drawCapsule(imageRect.x + ((k == 2) ? 32 : (17 + k * 30)), imageRect.y + ((k == 2) ? 17 : 33) - jump, 1, COLORS[k], 0.0f, tabAlpha);
+						}
+					}
 					if (entry.mData == JOURNAL_CREDITS)
 					{
 						const int step = isSelected ? (1 + ((int)(FTX::getTime() * 8.0) & 1)) : n3dsspark::STANDING;
@@ -4418,6 +4444,8 @@ void N3DSMenu::render()
 		renderCredits(alpha);
 	else if (mState == State::QUIZ)
 		mQuizShow->render(mQuizFade);
+	else if (mState == State::CAPSULES)
+		mCapsuleShow->render(mQuizFade);
 	else if (mState == State::SWAP)
 		renderSwap(alpha);
 	else if (mState == State::TEAM)
@@ -4695,6 +4723,15 @@ void N3DSMenu::startQuiz()
 	mQuizShow->start(mQuizChoice == 0, (mChaosCharacters >= 1 && mChaosCharacters <= 3) ? mChaosCharacters : 1);
 	mQuizFade = 0.0f;
 	mState = State::QUIZ;
+}
+
+void N3DSMenu::startCapsules()
+{
+	playMenuSound(0x63);
+	mCapsuleShow.reset(new n3ds::capsules::Show());
+	mCapsuleShow->start((mChaosCharacters >= 1 && mChaosCharacters <= 3) ? mChaosCharacters : 1);
+	mQuizFade = 0.0f;
+	mState = State::CAPSULES;
 }
 
 void N3DSMenu::fadeToChallenge()

@@ -593,7 +593,7 @@ namespace n3ds
 
 			bool loadLevel(const Rom& rom, const LevelView& view, Level& level)
 			{
-				if (view.mZone >= 14 || view.mAct >= 2)
+				if ((view.mZone >= 14 && view.mZone != 0x13) || view.mAct >= 2)		// 0x13 is the bonus stage with the gumball machine
 					return false;
 				// Angel Island 1 starts with what its intro needs, the act itself has an entry of its own
 				const uint32 index = (view.mZone == 0 && view.mAct == 0) ? 26 : (uint32)(view.mZone * 2 + view.mAct);
@@ -648,7 +648,7 @@ namespace n3ds
 				loadPaletteEntry(rom, rom.read8(header + 8), level.mPalettes);
 
 				// Animated tiles with their first frame (duration, art, VRAM target, frames, tiles, then the frame list)
-				const uint32 animated = ANIMATED_PATTERNS[view.mZone][view.mAct];
+				const uint32 animated = (view.mZone < 14) ? ANIMATED_PATTERNS[view.mZone][view.mAct] : 0;
 				if (0 != animated)
 				{
 					const int count = rom.read16(animated) + 1;

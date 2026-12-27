@@ -345,6 +345,11 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Tails (who isn't always right). You can leave with **B** and go on later the same day. Each right answer is worth 5 XP and
   10 rings for the Ring Bank, and all ten bring 25 XP more and a voucher. The endless show (Left / Right) goes on until the
   third mistake, just for the record. Saved in `savedata/3ds_quiz.txt`. You play as whoever is chosen for the Chaos Challenge.
+- **Robotnik's Capsule Machine** (3DS menu, Journal): something to do with all those vouchers. One voucher turns the crank of the gumball machine
+  once (**A**), ten of them do it ten times (**X**), and each capsule has a little figure in it. There are 48: all the badniks and the cast, on four
+  shelves (**Y**). Some are rare, and any of them can be a golden one. Doubles are paid back in rings, there are never more than three of them in a
+  row while something's still missing, and every eighth new figure brings a bonus box. All of them are worth 5,000 rings and 1,000 XP, all of them in gold
+  20,000 rings. Saved in `savedata/3ds_capsules.txt`.
 - **Act Machine:** builds a new act each time, from the pieces of a real one: Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden,
   Lava Reef or Death Egg. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and

@@ -549,12 +549,12 @@ namespace n3ds
 			return notice;
 		}
 
-		bool useVoucher()
+		bool useVoucher(int count)
 		{
 			load();
-			if (gData.mVouchers == 0)
+			if (count <= 0 || gData.mVouchers < (uint32_t)count)
 				return false;
-			--gData.mVouchers;
+			gData.mVouchers -= (uint32_t)count;
 			save();
 			return true;
 		}

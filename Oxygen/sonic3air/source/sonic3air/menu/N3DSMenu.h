@@ -18,7 +18,7 @@
 #include "oxygen/platform/3ds/N3DSShop.h"
 
 class MenuBackground;
-namespace n3ds  { namespace quiz { class Show; } }
+namespace n3ds  { namespace quiz { class Show; } namespace capsules { class Show; } }
 
 
 class N3DSMenu : public GameMenuBase
@@ -58,6 +58,7 @@ private:
 		WHATSNEW,		// What's New: what changed in each build
 		CREDITS,		// Who made this
 		QUIZ,			// Robotnik's Quiz
+		CAPSULES,		// Robotnik's capsule machine
 		FADE_TO_MENU,
 		FADE_TO_GAME	// Starting the Chaos Challenge
 	};
@@ -112,6 +113,7 @@ private:
 	void openWhatsNew();
 	void renderWhatsNew(float alpha);
 	void startQuiz();
+	void startCapsules();
 	void updateCredits(float timeElapsed, bool accept, bool back);
 	void renderCredits(float alpha);
 	const DrawerTexture& getSparkTexture(int frame);
@@ -154,7 +156,8 @@ private:
 	bool mStartingRush = false;		// The act that gets started is the Ring Rush's
 	uint32 mQuizChoice = 0;			// For the quiz: 0 is the show of the day, 1 the endless one
 	std::unique_ptr<n3ds::quiz::Show> mQuizShow;	// While it's on
-	float mQuizFade = 0.0f;
+	float mQuizFade = 0.0f;			// Also for the capsule machine
+	std::unique_ptr<n3ds::capsules::Show> mCapsuleShow;
 	uint32 mMachineChoice = 0;		// For the Act Machine: 0 is any zone, then the themes of the made-up acts
 	uint32 mPracticeChoice = 0;		// For Doom practice: 0 is any act, 1 only the escape, then the acts
 	int mSwapChallengeSlot = -1;	// The challenge chosen for "New Challenge" (bought after the confirmation)

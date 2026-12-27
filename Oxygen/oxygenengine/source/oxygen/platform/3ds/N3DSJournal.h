@@ -118,7 +118,7 @@ namespace n3ds
 		bool takeNewRewardNotice();
 
 		// Uses one voucher, false if there's none
-		bool useVoucher();
+		bool useVoucher(int count = 1);
 
 		// Vouchers from elsewhere (like Robotnik medal levels); shown with the next reward notice
 		void addVouchers(int count);
