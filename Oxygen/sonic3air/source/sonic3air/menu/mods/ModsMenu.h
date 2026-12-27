@@ -143,6 +143,7 @@ private:
 	enum class Opening { NONE, WIFI, GAMEBANANA };
 	Opening mOpening = Opening::NONE;				// As soon as the friends nearby know about it
 	float mOpeningTime = 0.0f;
+	std::string mMemoryTitle;
 	std::string mMemoryMessage;						// If there wasn't enough for all of the mods
 	enum class Uninstall { NONE, ASKING, STARTING, REMOVING, FAILED };
 	Uninstall mUninstall = Uninstall::NONE;

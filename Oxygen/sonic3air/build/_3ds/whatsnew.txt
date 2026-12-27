@@ -5,6 +5,10 @@
 ## next | Dec 26, 2026
 - Act Machine: all seven zones got rebuilt from the ground up. Everything connects now: pipes have elbows and go all the way around in Lava Reef, IceCap's snow follows the slopes, cliffs have proper corners and feet, floating islands have an underside with real ends, and the inside of the ground goes together like in the zones' own acts.
 - Act Machine: many more ways up! Every zone uses its own machines now: Mushroom Hill's pulley lifts, Sandopolis' swinging platforms, Carnival Night's balloons, fans and cannons, Marble Garden's and Lava Reef's moving blocks and Death Egg's lift pads. There are also spring towers, long climbs and whirlwinds that carry you up. You hardly ever get the same one twice in a row, and the zigzag stairs are rare.
+- Act Machine: the rings are laid out like in the zone's own acts now. The rows, blocks, triangles and slides are the real ones, and the made-up arches are gone.
+- Mods: small mods don't get turned off any more when the memory is short. Only mods that really take a lot do, the message says how much, and decoded sounds don't count against them.
+- Mods: they sort themselves. A mod that needs another one turns it on, too, and the order is always right, so there are no more script errors from that. If something it needs isn't installed, you're told what.
+- Mods: a missing picture inside a mod doesn't stop the game with an error any more.
 - Act Machine: you run in front of Marble Garden's pillars and all the other big things standing around, not behind them.
 - Act Machine: no more getting stuck between a spring and the next island. Every act gets checked for gaps like that.
 - Act Machine: Mushroom Hill's falling mushrooms grow out of the walls instead of floating, and the big trunks have their caps back.

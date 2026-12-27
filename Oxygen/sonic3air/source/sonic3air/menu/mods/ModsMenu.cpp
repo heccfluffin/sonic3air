@@ -975,7 +975,7 @@ void ModsMenu::render()
 	}
 	if (!mMemoryMessage.empty())
 	{
-		renderMessageBox(drawer, "The memory is full!", mMemoryMessage, "A: OK");
+		renderMessageBox(drawer, mMemoryTitle.c_str(), mMemoryMessage, "A: OK");
 	}
 	else if (mUninstall == Uninstall::ASKING)
 	{
@@ -1155,15 +1155,98 @@ int ModsMenu::getInfoOverlayHeight() const
 	return roundToInt(mInfoOverlay.mVisibility * 155.0f);
 }
 
+#if defined(PLATFORM_3DS)
+namespace
+{
+	bool needsMod(const Mod& mod, const Mod& other)
+	{
+		for (const Mod::OtherModInfo& info : mod.mOtherModInfos)
+		{
+			if (info.mIsRequired && !info.mIsConflict && ModManager::instance().findModByIDHash(info.mModIDHash) == &other)
+				return true;
+		}
+		return false;
+	}
+
+	// Mods can say what they need, and whether it has to be loaded before them or after them. So nobody has to sort them by hand
+	void arrangeMods(std::vector<Mod*>& mods, std::string& outMissing, const Mod* turnedOff = nullptr)
+	{
+		ModManager& modManager = ModManager::instance();
+		// Without what they need, they only bring an error
+		for (size_t k = 0; k < mods.size(); )
+		{
+			bool isComplete = true;
+			for (const Mod::OtherModInfo& info : mods[k]->mOtherModInfos)
+			{
+				if (!info.mIsRequired || info.mIsConflict)
+					continue;
+				Mod* other = modManager.findModByIDHash(info.mModIDHash);
+				if (nullptr == other || other->mState == Mod::State::FAILED || other == turnedOff)
+				{
+					isComplete = false;
+					outMissing += (outMissing.empty() ? "\"" : " \"") + mods[k]->mDisplayName + "\" needs the mod \"" + (info.mDisplayName.empty() ? info.mModID : info.mDisplayName) + "\", so it stays off" + ((nullptr == other) ? " until you've got that one." : ", too.");
+					break;
+				}
+				if (std::find(mods.begin(), mods.end(), other) == mods.end())
+				{
+					RMX_LOG_INFO("Mods: " << mods[k]->mDisplayName << " needs " << other->mDisplayName << ", turned on, too");
+					mods.push_back(other);
+				}
+			}
+			if (isComplete)
+			{
+				++k;
+			}
+			else
+			{
+				RMX_LOG_INFO("Mods: something's missing for " << mods[k]->mDisplayName);
+				mods.erase(mods.begin() + k);
+				k = 0;
+			}
+		}
+		// The order; they could contradict each other, so it stops at some point
+		bool isDone = false;
+		for (size_t tries = 0; tries < mods.size() * mods.size() && !isDone; ++tries)
+		{
+			isDone = true;
+			for (size_t k = 0; k < mods.size() && isDone; ++k)
+			{
+				for (const Mod::OtherModInfo& info : mods[k]->mOtherModInfos)
+				{
+					if (info.mIsConflict || (info.mRelativePriority == 0 && !info.mIsRequired))
+						continue;
+					const auto it = std::find(mods.begin(), mods.end(), modManager.findModByIDHash(info.mModIDHash));
+					if (it == mods.end())
+						continue;
+					const size_t index = (size_t)(it - mods.begin());
+					Mod* other = *it;
+					if ((info.mRelativePriority > 0) ? (index < k) : (index > k))
+					{
+						mods.erase(it);
+						mods.insert(mods.begin() + k, other);		// Directly before this one, or behind it, as it's one further to the front then
+						isDone = false;
+						break;
+					}
+				}
+			}
+		}
+	}
+}
+#endif
+
 void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 {
 	ModManager& modManager = ModManager::instance();
 #if defined(PLATFORM_3DS)
-	// Mods can need more memory than there is. So whatever doesn't fit gets turned off again, new ones first, and of those the largest
+	// Mods can need more memory than there is. So whatever doesn't fit gets turned off again, but only if that really makes a difference
+	const size_t ONE_MB = 1048576;
 	const std::vector<Mod*> before = modManager.getActiveMods();
 	std::vector<Mod*> mods = activeMods;
+	std::string missing;
+	arrangeMods(mods, missing);
 	std::string leftOut;
 	int numLeftOut = 0;
+	bool isFresh = false;
 	while (true)
 	{
 		n3ds::memory::resetModUsage();
@@ -1176,38 +1259,65 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 		}
 		catch (const std::bad_alloc&)
 		{
-			RawDataCollection::instance().clear();		// It comes late in the loading, so until then the next try would still have all of it
-			RMX_LOG_INFO("Mods: not enough memory for " << mods.size() << " mods");
+			RMX_LOG_INFO("Mods: not enough memory for " << mods.size() << " mods" << (isFresh ? "" : ", once more from the start"));
 		}
 		n3ds::memory::setCareful(false);
-		const size_t available = n3ds::memory::getFree();
+		if (!loaded && !isFresh)
+		{
+			// The mods from before were partly still there, and what's free was in small pieces. So everything has to go first
+			isFresh = true;
+			RawDataCollection::instance().clear();
+			modManager.setActiveMods({});
+			continue;
+		}
+		const size_t available = n3ds::memory::getFree() + AudioOut::instance().getAudioPlayer().getMemoryUsage();		// Decoded sounds can go any time
+		RMX_LOG_INFO("Mods: " << (available / ONE_MB) << " MB of " << (n3ds::memory::getTotal() / ONE_MB) << " MB still free");
+		const size_t missingBytes = (available < n3ds::memory::KEPT_FOR_GAME) ? (n3ds::memory::KEPT_FOR_GAME - available) : 0;
 
+		// The largest of the new ones, but turning off a small one wouldn't help. Then it's up to the largest one of all
+		Mod* largestNew = nullptr;
 		Mod* largest = nullptr;
-		bool isLargestNew = false;
+		const auto getUsage = [](const Mod* mod)  { return (nullptr == mod) ? (size_t)0 : n3ds::memory::getModUsage(mod->mLocalDirectoryHash); };
 		for (Mod* mod : mods)
 		{
 			const bool isNew = (std::find(before.begin(), before.end(), mod) == before.end());
-			const size_t usage = n3ds::memory::getModUsage(mod->mLocalDirectoryHash);
-			RMX_LOG_INFO("Mods: " << mod->mDisplayName << (isNew ? " (new)" : "") << " takes " << (usage / 1024) << " KB");
-			if (nullptr == largest || (isNew && !isLargestNew) || (isNew == isLargestNew && usage > n3ds::memory::getModUsage(largest->mLocalDirectoryHash)))
-			{
+			RMX_LOG_INFO("Mods: " << mod->mDisplayName << (isNew ? " (new)" : "") << " takes " << (getUsage(mod) / 1024) << " KB");
+			if (nullptr == largest || getUsage(mod) > getUsage(largest))
 				largest = mod;
-				isLargestNew = isNew;
-			}
+			if (isNew && (nullptr == largestNew || getUsage(mod) > getUsage(largestNew)))
+				largestNew = mod;
 		}
-		RMX_LOG_INFO("Mods: " << (available / 1048576) << " MB of " << (n3ds::memory::getTotal() / 1048576) << " MB still free");
-		if (nullptr == largest || (loaded && available >= (isLargestNew ? n3ds::memory::KEPT_FOR_GAME : n3ds::memory::KEPT_FOR_GAME / 2)))
+		Mod* turnOff = nullptr;
+		if (!loaded)
+			turnOff = (getUsage(largestNew) >= 2 * ONE_MB) ? largestNew : largest;
+		else if (missingBytes > 0 && getUsage(largestNew) >= std::max(2 * ONE_MB, missingBytes / 4))
+			turnOff = largestNew;
+		else if (missingBytes > n3ds::memory::KEPT_FOR_GAME / 2 && getUsage(largest) >= 2 * ONE_MB)
+			turnOff = largest;
+		if (nullptr == turnOff)
 			break;
-		mods.erase(std::remove(mods.begin(), mods.end(), largest), mods.end());
-		leftOut += (leftOut.empty() ? "\"" : ", \"") + largest->mDisplayName + "\"";
+
+		char text[32];
+		snprintf(text, sizeof(text), " (%.1f MB)", (float)getUsage(turnOff) / (float)ONE_MB);
+		leftOut += (leftOut.empty() ? "\"" : ", \"") + turnOff->mDisplayName + "\"" + text;
 		++numLeftOut;
+		mods.erase(std::remove(mods.begin(), mods.end(), turnOff), mods.end());
+		arrangeMods(mods, missing, turnOff);
 	}
+	mMemoryMessage.clear();
+	mMemoryTitle = "The memory is full!";
 	if (numLeftOut > 0)
 	{
 		mMemoryMessage = "There isn't enough left for " + leftOut + (numLeftOut > 1 ? ", so they stay off." : ", so it stays off.") +
-						 " Turn off some other mods to make room. With Y, you see how much each of them takes.";
+						 " With Y, you see how much each mod takes.";
 		RMX_LOG_INFO("Mods: turned off again: " << leftOut);
 	}
+	else if (!missing.empty())
+	{
+		mMemoryTitle = "Something's missing!";
+	}
+	if (!missing.empty())
+		mMemoryMessage += (mMemoryMessage.empty() ? "" : " ") + missing;
 #else
 	modManager.setActiveMods(activeMods);
 #endif

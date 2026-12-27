@@ -429,6 +429,14 @@ namespace n3ds
 				size_t mSize;
 			};
 
+			struct RingGroup			// As they are in the zone's own acts
+			{
+				enum class Kind { ROW, BLOCK, FALL, RISE, OTHER };
+				Kind mKind = Kind::OTHER;
+				int mWidth = 0, mHeight = 0;
+				std::vector<Ring> mRings;		// From the upper left
+			};
+
 			class Zone
 			{
 			public:
@@ -442,6 +450,100 @@ namespace n3ds
 				std::vector<bool> mHasSolid;
 
 				Zone(const uint8_t* rom, size_t romSize) : mRom(rom, romSize) {}
+
+				std::vector<RingGroup> mRingGroups;
+
+				bool hasRingGroup(RingGroup::Kind kind, int width, int height, size_t least) const
+				{
+					for (const RingGroup& group : mRingGroups)
+					{
+						if (group.mKind == kind && group.mWidth <= width && group.mHeight <= height && group.mRings.size() >= least)
+							return true;
+					}
+					return false;
+				}
+				void loadRings(int zone)
+				{
+					const int NEAR = 40;		// Up to here, they belong together
+					for (int act = 0; act < 2; ++act)
+					{
+						uint32_t address = mRom.get32(0x1e3e58 + (uint32_t)(zone * 8 + act * 4)) & 0xffffff;
+						std::vector<Ring> rings;
+						for (; rings.size() < 0x200; address += 4)
+						{
+							Ring ring;
+							ring.mX = mRom.get16(address);
+							ring.mY = mRom.get16(address + 2);
+							if ((ring.mX & 0x8000) != 0)
+								break;
+							rings.push_back(ring);
+						}
+						while (!rings.empty())
+						{
+							std::vector<Ring> found(1, rings.back());
+							rings.pop_back();
+							for (size_t k = 0; k < found.size(); ++k)
+							{
+								for (size_t n = 0; n < rings.size(); )
+								{
+									const int x = std::abs(rings[n].mX - found[k].mX), y = std::abs(rings[n].mY - found[k].mY);
+									if (x > NEAR || y > NEAR)
+									{
+										++n;
+										continue;
+									}
+									if (x != 0 || y != 0)
+										found.push_back(rings[n]);
+									rings.erase(rings.begin() + n);
+								}
+							}
+							if (found.size() >= 3 && found.size() <= 16)
+								addRingGroup(found);
+						}
+					}
+				}
+				void addRingGroup(std::vector<Ring>& rings)
+				{
+					std::sort(rings.begin(), rings.end(), [](const Ring& a, const Ring& b) { return (a.mX != b.mX) ? (a.mX < b.mX) : (a.mY < b.mY); });
+					RingGroup group;
+					int top = rings[0].mY, bottom = top;
+					for (const Ring& ring : rings)
+					{
+						top = std::min<int>(top, ring.mY);
+						bottom = std::max<int>(bottom, ring.mY);
+					}
+					const int left = rings.front().mX;
+					group.mWidth = rings.back().mX - left;
+					group.mHeight = bottom - top;
+					int atBottom = 0, down = 0, up = 0;
+					for (size_t k = 0; k < rings.size(); ++k)
+					{
+						atBottom += (rings[k].mY == bottom) ? 1 : 0;
+						if (k > 0 && rings[k].mX > rings[k - 1].mX)
+						{
+							down += (rings[k].mY > rings[k - 1].mY) ? 1 : 0;
+							up += (rings[k].mY < rings[k - 1].mY) ? 1 : 0;
+						}
+					}
+					const int steps = (int)rings.size() - 1;
+					if (group.mWidth == 0)
+						return;
+					if (group.mHeight == 0)
+						group.mKind = RingGroup::Kind::ROW;
+					else if (down == steps)
+						group.mKind = RingGroup::Kind::FALL;
+					else if (up == steps)
+						group.mKind = RingGroup::Kind::RISE;
+					else if (atBottom >= 2 && atBottom * 3 >= (int)rings.size())
+						group.mKind = RingGroup::Kind::BLOCK;		// Something to pick up from the ground
+					for (Ring& ring : rings)
+					{
+						ring.mX -= left;
+						ring.mY -= top;
+					}
+					group.mRings = rings;
+					mRingGroups.push_back(group);
+				}
 
 				bool load(const Theme& theme)
 				{
@@ -458,6 +560,7 @@ namespace n3ds
 					if (!mRom.unpack(firstBlocks, mBlockData, 0x2000) || (secondBlocks != firstBlocks && !mRom.unpack(secondBlocks, mBlockData, 0x2000)))
 						return false;
 					mBlockData.resize(0x2000, 0);
+					loadRings(theme.mZone);
 					mLayout = mRom.get32(0x9d5c0 + (uint32_t)(theme.mZone * 8 + theme.mAct * 4));
 					mCollision = mRom.get32(0x98100 + (uint32_t)(theme.mZone * 8 + theme.mAct * 4));
 					mSolid.resize(0x400 * BLOCK);
@@ -1117,19 +1220,59 @@ namespace n3ds
 				}
 				void ringLine(int x, int count, int up = 24)
 				{
+					// It doesn't always have to be a line
+					if (count >= 3 && count <= 5 && x > 0 && mRandom.chance(45) && isLevel(x - 12, x + count * 24, 2))
+					{
+						ringGroup(x + (count - 1) * 12, ground(x) - up, count * 24 + 24, 80, (1u << (int)RingGroup::Kind::ROW) | (1u << (int)RingGroup::Kind::BLOCK), 4);
+						return;
+					}
 					for (int k = 0; k < count; ++k, x += 24)
 					{
 						if (ground(x) > 0)
 							ring(x, ground(x) - up);
 					}
 				}
-				void ringArc(int x, int y, int width, int height, int count)		// Over a jump
+				// The same groups of rings as in the zone's own acts. "x" is their middle, "y" is where the lowest ones are
+				int ringGroup(int x, int y, int width, int height, uint32_t kinds, size_t least = 3)
 				{
-					for (int k = 0; k < count; ++k)
+					// Simple rows are most of them, so the others get a bit of help
+					const uint32_t blocks = 1u << (int)RingGroup::Kind::BLOCK;
+					if ((kinds & blocks) != 0 && kinds != blocks && mRandom.chance(40) && mZone.hasRingGroup(RingGroup::Kind::BLOCK, width, height, least))
+						kinds = blocks;
+					std::vector<const RingGroup*> groups;
+					for (const RingGroup& group : mZone.mRingGroups)
 					{
-						const int at = (count > 1) ? (k * 256 / (count - 1)) : 128;		// 0 to 256
-						ring(x + width * at / 256 - width / 2, y - height * at * (256 - at) / 0x4000);
+						if (((kinds >> (int)group.mKind) & 1) != 0 && group.mWidth <= width && group.mHeight <= height && group.mRings.size() >= least)
+							groups.push_back(&group);
 					}
+					if (groups.empty())
+					{
+						for (int k = 0; k < 3; ++k)
+							ring(x - 24 + k * 24, y);
+						return 48;
+					}
+					const RingGroup& group = *mRandom.pick(groups);
+					for (const Ring& one : group.mRings)
+						ring(x - group.mWidth / 2 + one.mX, y - group.mHeight + one.mY);
+					return group.mWidth;
+				}
+				void ringsInTheAir(int x, int y, int width)
+				{
+					ringGroup(x, y, width, 48, (1u << (int)RingGroup::Kind::ROW) | (1u << (int)RingGroup::Kind::BLOCK));
+				}
+				// Along the way down from an edge
+				void ringsOverEdge(int x, int y)
+				{
+					for (const RingGroup& group : mZone.mRingGroups)
+					{
+						if (group.mKind == RingGroup::Kind::FALL && group.mHeight >= 36 && group.mHeight <= 150)
+						{
+							const int width = std::min(group.mWidth, 130);
+							ringGroup(x + width / 2, y + group.mHeight, group.mWidth, group.mHeight, 1u << (int)RingGroup::Kind::FALL);
+							return;
+						}
+					}
+					ringsInTheAir(x + 40, y, 80);
 				}
 				void monitor(int x, int y, int kind = -1)
 				{
@@ -1631,7 +1774,7 @@ namespace n3ds
 					}
 					// Over to whatever is next
 					if (mRandom.chance(60))
-						ringArc(to + 60, ground(to - 8) - 40, 130, 34, 5);
+						ringsOverEdge(to + 8, ground(to - 8) - 24);
 					mOn = nullptr;
 				}
 
@@ -2324,7 +2467,7 @@ namespace n3ds
 								else if (room == Room::STEPS_UP)
 									goUp(mRandom.chance(65) ? STEP : (STEP + 64));
 								else if (dropDown(mRandom.between(3, 6) * 32))
-									ringArc(getX() + 10, mY - 60, 120, 40, 5);
+									ringsInTheAir(getX() + 10, mY - 24, 110);
 								flat(mRandom.between(1, 2));
 								if (mRandom.chance(40))
 									badnik(getX() - 70);
@@ -2341,7 +2484,7 @@ namespace n3ds
 							ringLine(getX() - 200, 6);
 							const int x = getX();
 							if (dropDown(mRandom.between(6, 10) * 32))
-								ringArc(x + 170, mAct.mGround[(size_t)x] + 6, 260, 40, 8);
+								ringsOverEdge(x + 40, mAct.mGround[(size_t)x] - 24);
 							flat(3);
 							break;
 						}
@@ -2463,7 +2606,7 @@ namespace n3ds
 								for (int k = 0; k + 1 < count; k += 2)
 								{
 									addPlatform(first + k, 1, high + ((k % 4 == 0) ? 0 : 32));
-									ringArc((first + k) * PIECE + 128, high - 40, 100, 24, 3);
+									ringsInTheAir((first + k) * PIECE + 128, high - 36, 90);
 								}
 							}
 							ringLine(first * PIECE + 60, 5);
@@ -2481,7 +2624,7 @@ namespace n3ds
 								const int x = startX + 80 + k * 2 * PIECE;
 								const int width = mRandom.between(1, 2);
 								if (spikes(x, width))
-									ringArc(x + width * 16, mY - 44, 130, 40, 5);
+									ringsInTheAir(x + width * 16, mY - 72, 100);
 								else
 									badnik(x);
 							}
@@ -2553,7 +2696,7 @@ namespace n3ds
 								const Gadget& gadget = *gadgets.front();
 								flat(2);
 								addObject(left + 32, high + gadget.mUp, gadget.mType, gadget.mSubtype);
-								ringArc(left + 150, high - 24, 180, 40, 6);
+								ringsInTheAir(left + 150, high - 40, 100);
 								const int low = mY;
 								if (goUp(mY - high) && low - mY >= 130)
 									addObject(getX() - mTheme.mLeftWidth * BLOCK - 32, mY + gadget.mUp, gadget.mType, gadget.mSubtype, true);
@@ -2604,7 +2747,7 @@ namespace n3ds
 									monitor(behind, ground(behind));
 								else
 									ringLine(behind - 10, 3);
-								ringArc(x + (wide - 1) * gadget.mSize, mY - 80, 120, 34, 4);
+								ringsInTheAir(x + (wide - 1) * gadget.mSize, mY - 100, 100);
 							}
 							break;
 						}
@@ -2643,7 +2786,7 @@ namespace n3ds
 								else
 								{
 									addObject(x, mY - gadget.mUp, gadget.mType, gadget.mSubtype);
-									ringArc(x, mY - 60, 130, 40, 5);
+									ringsInTheAir(x, mY - 96, 100);
 								}
 							}
 							break;
@@ -2663,7 +2806,7 @@ namespace n3ds
 							for (int k = 0; k < 4; ++k)
 								ring(x + ((k & 1) ? 12 : -12), mY - gadget.mUp + ((k & 2) ? 12 : -12));
 							if (mTheme.mZone != 3)
-								ringArc(x, mY - gadget.mUp - 120, 120, 20, 5);
+								ringsInTheAir(x, mY - gadget.mUp - 120, 100);
 							badnik(startX + 90);
 							break;
 						}
@@ -2691,10 +2834,14 @@ namespace n3ds
 						default:	// TREASURE
 						{
 							flat(3);
-							for (int row = 0; row < 3; ++row)
+							for (int x = startX + 60; x < startX + 300; )
 							{
-								for (int k = 0; k < 9 - row * 2; ++k)
-									ring(startX + 96 + row * 24 + k * 24, mY - 24 - row * 24);
+								// The largest ones they have
+								const int width = std::min(200, startX + 350 - x);
+								size_t least = 9;
+								while (least > 3 && !mZone.hasRingGroup(RingGroup::Kind::BLOCK, width, 110, least))
+									--least;
+								x += 60 + ringGroup(x + width / 2, mY - 24, width, 110, 1u << (int)RingGroup::Kind::BLOCK, least);
 							}
 							break;
 						}

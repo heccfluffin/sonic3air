@@ -94,18 +94,36 @@ namespace
 }
 
 
+namespace
+{
+	void reportImageProblem(const std::wstring& filename, const char* problem)
+	{
+	#if defined(PLATFORM_3DS)
+		// Some mods lack a picture that they list. That's nothing the player could do something about, and everything else in there still works
+		if (filename.find(L"/mods/") != std::wstring::npos)
+		{
+			RMX_LOG_INFO("Failed to load image file '" << *WString(filename).toString() << "': " << problem);
+			return;
+		}
+	#endif
+		RMX_ERROR("Failed to load image file '" << *WString(filename).toString() << "': " << problem, );
+	}
+}
+
 bool FileHelper::loadPaletteBitmap(PaletteBitmap& bitmap, const std::wstring& filename, std::vector<uint32>* outPalette, bool showError)
 {
 	std::vector<uint8> content;
 	if (!FTX::FileSystem->readFile(filename, content))
 	{
-		RMX_CHECK(!showError, "Failed to load image file '" << *WString(filename).toString() << "': File not found", );
+		if (showError)
+			reportImageProblem(filename, "File not found");
 		return false;
 	}
 
 	if (!bitmap.loadBMP(content, outPalette))
 	{
-		RMX_CHECK(!showError, "Failed to load image file '" << *WString(filename).toString() << "': Format not supported", );
+		if (showError)
+			reportImageProblem(filename, "Format not supported");
 		return false;
 	}
 	return true;
@@ -116,7 +134,8 @@ bool FileHelper::loadBitmap(Bitmap& bitmap, const std::wstring& filename, bool s
 	std::vector<uint8> content;
 	if (!FTX::FileSystem->readFile(filename, content))
 	{
-		RMX_CHECK(!showError, "Failed to load image file '" << *WString(filename).toString() << "': File not found", );
+		if (showError)
+			reportImageProblem(filename, "File not found");
 		return false;
 	}
 
@@ -133,7 +152,8 @@ bool FileHelper::loadBitmap(Bitmap& bitmap, const std::wstring& filename, bool s
 	Bitmap::LoadResult loadResult;
 	if (!bitmap.decode(stream, loadResult, *format))
 	{
-		RMX_CHECK(!showError, "Failed to load image file '" << *WString(filename).toString() << "': Format not supported", );
+		if (showError)
+			reportImageProblem(filename, "Format not supported");
 		return false;
 	}
 	return true;
