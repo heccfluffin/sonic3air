@@ -3097,6 +3097,46 @@ namespace n3ds
 							ring(x - 12, one.mY - 24);
 							ring(x + 12, one.mY - 24);
 							break;
+						case VisitorKind::LOG:
+							// Runners fit below it, and jumpers get something for getting over it
+							if (!isLevel(x - 70, x + 70, 16) || !isHigh(70, 150))
+								return false;
+							one.mUp = (uint8_t)mRandom.between(66, 78);
+							for (int k = -1; k <= 1; ++k)
+								ring(x + k * 24, one.mY - one.mUp - 40);
+							break;
+						case VisitorKind::MORTAR:
+							if (!isLevel(x - 24, x + 24, 4) || !isHigh(20, 200))
+								return false;
+							break;
+						case VisitorKind::BOMBS:
+							if (!isLevel(x - 100, x + 100, 40) || !isLevel(x - 20, x + 20, 3) || !isHigh(90, 180))
+								return false;
+							break;
+						case VisitorKind::LIGHTNING:
+							if (!isLevel(x - 40, x + 40, 6) || !isHigh(24, 140))
+								return false;
+							one.mUp = 104;
+							break;
+						case VisitorKind::ARROWS:
+							if (!isLevel(x - 130, x + 130, 30) || !isLevel(x - 16, x + 16, 3) || !isHigh(130, 90))
+								return false;
+							break;
+						case VisitorKind::ICE:
+							if (!isLevel(x - 56, x + 56, 4) || !isHigh(40, 100))
+								return false;
+							break;
+						case VisitorKind::FIREBALL:
+							if (!isLevel(x - 60, x + 60, 6) || !isHigh(60, 150))
+								return false;
+							one.mUp = 0;
+							break;
+						case VisitorKind::FAN:
+							if (!isLevel(x - 30, x + 30, 5) || !isHigh(30, 210))
+								return false;
+							for (int k = 0; k < 4; ++k)
+								ring(x + ((k & 1) ? 10 : -10), one.mY - 90 - k * 26);
+							break;
 						default:	// FLAME
 							if (!isLevel(x - 24, x + 24, 6) || !isHigh(16, 120))
 								return false;
@@ -3183,8 +3223,7 @@ namespace n3ds
 							if (what < 38)
 							{
 								const VisitorKind kind = mAct.mVisitorKinds[mRandom.get(Act::NUM_VISITOR_KINDS)];
-								const bool hurts = (kind == VisitorKind::SPIKE_BALL || kind == VisitorKind::MINE || kind == VisitorKind::FLAME);
-								isThere = (isFair || !hurts) && isFree(x, 120) && visitor(x, kind);
+								isThere = (isFair || !canHurt(kind)) && isFree(x, 120) && visitor(x, kind);
 							}
 							else if (what < 58)
 							{
@@ -5226,7 +5265,7 @@ namespace n3ds
 				act.mObjects.erase(std::remove_if(act.mObjects.begin(), act.mObjects.end(), [&](const Object& object)  { return object.mType == SPIKES && isThere(object.mX, object.mY); }), act.mObjects.end());
 				act.mVisitors.erase(std::remove_if(act.mVisitors.begin(), act.mVisitors.end(), [&](const Visitor& visitor)
 				{
-					return (visitor.mKind == VisitorKind::SPIKE_BALL || visitor.mKind == VisitorKind::MINE || visitor.mKind == VisitorKind::FLAME) && isThere(visitor.mX, visitor.mY - 8);
+					return canHurt(visitor.mKind) && isThere(visitor.mX, visitor.mY - 8);
 				}), act.mVisitors.end());
 			}
 
@@ -5396,8 +5435,8 @@ namespace n3ds
 					if (isNew)
 						act.mGuestKinds[k++] = traveler.mBadnik;
 				}
-				// And three kinds of things from other zones
-				static const uint8_t HOMES[(int)VisitorKind::_NUM] = { 7, 7, 3, 3, 2, 4, 4 };
+				// And five kinds of things from other zones
+				static const uint8_t HOMES[(int)VisitorKind::_NUM] = { 7, 7, 3, 3, 2, 4, 4, 0, 9, 4, 11, 2, 5, 9, 1 };
 				for (int k = 0; k < Act::NUM_VISITOR_KINDS; )
 				{
 					const VisitorKind kind = (VisitorKind)random.get((int)VisitorKind::_NUM);
@@ -5418,6 +5457,13 @@ namespace n3ds
 				act.mMusic = SONGS[random.get((int)sizeof(SONGS))];
 				if (random.chance(55))
 					act.mWeather = (Weather)random.between(1, (int)Weather::BUBBLES);
+				if (act.mZone != 9 && random.chance(60))		// In Lava Reef, there's rock behind everything anyway
+				{
+					static const uint8_t BACKDROP_HOMES[(int)Backdrop::_NUM] = { 0xff, 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+					const int backdrop = random.between(1, (int)Backdrop::_NUM - 1);
+					if (BACKDROP_HOMES[backdrop] != act.mZone)
+						act.mBackdrop = (Backdrop)backdrop;
+				}
 			}
 
 			Act tryBuild(const Theme& theme, uint32_t seed, const Zone& zone)
@@ -5430,6 +5476,7 @@ namespace n3ds
 				{
 					act.mMusic = BALLOON_PARK;
 					act.mWeather = Weather::CONFETTI;
+					act.mBackdrop = Backdrop::OWN;
 					act.mHue = ((seed & 1) == 0) ? 0 : act.mHue;
 				}
 				act.mBottom = std::min((theme.mLowestRow + 2) * PIECE, NUM_ROWS * PIECE);

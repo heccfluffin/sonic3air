@@ -63,6 +63,13 @@ void PaletteManager::setHue(int degrees)
 	if (mHue == degrees)
 		return;
 	mHue = degrees;
+	getHueFactors(degrees, mHueFactors);
+	mMainPalette[0].invalidatePackedColorCache();
+	mMainPalette[1].invalidatePackedColorCache();
+}
+
+void PaletteManager::getHueFactors(int degrees, int (&outFactors)[3][3])
+{
 	// As in a color TV: how bright it is stays the same, only the rest gets turned
 	const float angle = (float)degrees * 0.017453293f;
 	const float c = std::cos(angle);
@@ -74,17 +81,15 @@ void PaletteManager::setHue(int degrees)
 		{ 0.299f - 0.300f * c + 1.250f * s, 0.587f - 0.588f * c - 1.050f * s, 0.114f + 0.886f * c - 0.203f * s }
 	};
 	for (int k = 0; k < 9; ++k)
-		mHueFactors[k / 3][k % 3] = roundToInt(factors[k / 3][k % 3] * 4096.0f);
-	mMainPalette[0].invalidatePackedColorCache();
-	mMainPalette[1].invalidatePackedColorCache();
+		outFactors[k / 3][k % 3] = roundToInt(factors[k / 3][k % 3] * 4096.0f);
 }
 
-uint32 PaletteManager::getTurned(uint32 color) const
+uint32 PaletteManager::getTurned(uint32 color, const int (&factors)[3][3])
 {
 	const int parts[3] = { (int)(color & 0xff), (int)((color >> 8) & 0xff), (int)((color >> 16) & 0xff) };
 	uint32 result = color & 0xff000000;
 	for (int k = 0; k < 3; ++k)
-		result |= (uint32)clamp((parts[0] * mHueFactors[k][0] + parts[1] * mHueFactors[k][1] + parts[2] * mHueFactors[k][2]) >> 12, 0, 255) << (k * 8);
+		result |= (uint32)clamp((parts[0] * factors[k][0] + parts[1] * factors[k][1] + parts[2] * factors[k][2]) >> 12, 0, 255) << (k * 8);
 	return result;
 }
 #endif

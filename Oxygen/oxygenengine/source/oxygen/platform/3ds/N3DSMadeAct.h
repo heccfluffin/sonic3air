@@ -43,7 +43,11 @@ namespace n3ds
 			int8_t mLayer = -1;			// On the ground, or on one of the routes over it
 		};
 		// Things from other zones; not the game's own objects either, see "N3DSMadeVisitors"
-		enum class VisitorKind : uint8_t { VINE = 0, MUSHROOM, BALLOON, BUMPER, SPIKE_BALL, MINE, FLAME, _NUM };
+		enum class VisitorKind : uint8_t { VINE = 0, MUSHROOM, BALLOON, BUMPER, SPIKE_BALL, MINE, FLAME, LOG, MORTAR, BOMBS, LIGHTNING, ARROWS, ICE, FIREBALL, FAN, _NUM };
+		inline bool canHurt(VisitorKind kind)
+		{
+			return (kind >= VisitorKind::SPIKE_BALL && kind <= VisitorKind::ARROWS) || kind == VisitorKind::FIREBALL;
+		}
 		struct Visitor
 		{
 			int mX = 0, mY = 0;			// The ground there
@@ -63,6 +67,9 @@ namespace n3ds
 			uint8_t mTop[16] = { 0 };	// How much of it stays empty, for each pixel column
 		};
 		enum class Weather : uint8_t { NONE = 0, SNOW, LEAVES, PETALS, EMBERS, STARDUST, BUBBLES, CONFETTI, _NUM };
+
+		// Behind it all: the zone's own background, or one from somewhere else, see "N3DSMadeBackdrop"
+		enum class Backdrop : uint8_t { OWN = 0, JUNGLE, HALLS, TEMPLE, CITY, NIGHT_SKY, ICEBERGS, CLOUDS, FOREST, SUNSET, _NUM };
 
 		enum class Room : uint8_t
 		{
@@ -161,13 +168,14 @@ namespace n3ds
 			// What makes it look and sound different each time
 			static const int NUM_GUEST_KINDS = 5;
 			uint8_t mGuestKinds[NUM_GUEST_KINDS] = { 0 };		// See N3DSBadniks
-			static const int NUM_VISITOR_KINDS = 3;
-			VisitorKind mVisitorKinds[NUM_VISITOR_KINDS] = { VisitorKind::VINE, VisitorKind::VINE, VisitorKind::VINE };
+			static const int NUM_VISITOR_KINDS = 5;
+			VisitorKind mVisitorKinds[NUM_VISITOR_KINDS] = { VisitorKind::VINE, VisitorKind::VINE, VisitorKind::VINE, VisitorKind::VINE, VisitorKind::VINE };
 			int mForks = 0;						// Where the ground goes down, but the way on at the same height is there, too
 			int mStretches = 0;					// Parts of the zone's own act
 			int mHue = 0;						// How far its colors are turned, in degrees; 0 for the zone's own ones
 			uint8_t mMusic = 0;					// The game's number of a song, or 0 for the act's own
 			Weather mWeather = Weather::NONE;
+			Backdrop mBackdrop = Backdrop::OWN;
 			int mLoopFrom = 0, mLoopWidth = 0;	// Only in a prison
 
 			// How the game wants it

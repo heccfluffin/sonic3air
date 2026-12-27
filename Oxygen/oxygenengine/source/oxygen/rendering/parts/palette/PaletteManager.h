@@ -49,6 +49,8 @@ public:
 	static const int METAL_RAINBOW = 8;			// And from here on through the rainbow in steps, starting with gold
 	static const int NUM_RAINBOW_STEPS = 24;
 	void setGolden(int metal);					// 0 for none
+	static void getHueFactors(int degrees, int (&outFactors)[3][3]);
+	static uint32 getTurned(uint32 color, const int (&factors)[3][3]);		// ABGR
 	void setHue(int degrees);					// The same colors of the level, turned around the color wheel; 0 for its own ones
 #endif
 
@@ -59,7 +61,7 @@ public:
 
 private:
 #if defined(PLATFORM_3DS)
-	uint32 getTurned(uint32 color) const;
+	inline uint32 getTurned(uint32 color) const  { return getTurned(color, mHueFactors); }
 #endif
 
 private:

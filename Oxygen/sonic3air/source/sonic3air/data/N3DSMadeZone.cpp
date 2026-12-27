@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSMadeZone.h"
+#include "sonic3air/data/N3DSMadeBackdrop.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeVisitors.h"
 #include "sonic3air/data/N3DSRobotnikland.h"
@@ -487,6 +488,7 @@ namespace n3ds
 			prepareWind();
 			madeguests::prepare(gAct);
 			madevisitors::prepare(gAct);
+			madebackdrop::prepare(gAct);
 			if (gAct.mMusic != 0)
 				setMusic(gAct.mMusic);
 			titlecard::setName(gAct.mName, gAct.mZone);
@@ -501,6 +503,7 @@ namespace n3ds
 			setHue(0);
 			madeguests::clear();
 			madevisitors::clear();
+			madebackdrop::clear();
 			gAct = madeact::Act();
 		}
 
@@ -674,6 +677,7 @@ namespace n3ds
 			const int cameraY = (int16)emu().readMemory16(0xffffee84);
 			if (gAct.mLoopWidth == 0)
 			{
+				madebackdrop::draw(gAct, cameraX, cameraY);
 				madeguests::draw(gAct, cameraX, cameraY);
 				madevisitors::draw(gAct, cameraX, cameraY);
 				robotnikland::draw(gAct, cameraX, cameraY);

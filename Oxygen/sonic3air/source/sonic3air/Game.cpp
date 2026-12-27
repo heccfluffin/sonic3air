@@ -47,6 +47,7 @@
 	#include "sonic3air/data/N3DSGiftDrop.h"
 	#include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSLiveRace.h"
+#include "sonic3air/data/N3DSMadeBackdrop.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 	#include "sonic3air/data/N3DSPartner.h"
 	#include "sonic3air/data/N3DSPetFollower.h"
@@ -548,6 +549,9 @@ void Game::startIntoMainMenuBG()
 
 void Game::onPreUpdateFrame()
 {
+#if defined(PLATFORM_3DS)
+	n3ds::madebackdrop::beginFrame();
+#endif
 }
 
 void Game::onPostUpdateFrame()

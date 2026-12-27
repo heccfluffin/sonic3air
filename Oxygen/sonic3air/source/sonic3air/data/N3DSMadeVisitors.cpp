@@ -37,6 +37,8 @@ namespace n3ds
 			using romsprites::RomSprite;
 
 			const int NUM_KINDS = (int)Kind::_NUM;
+			const int BOLT = NUM_KINDS;				// Goes with the lightning, but its pictures are from another place
+			const int NUM_PICTURES = NUM_KINDS + 1;
 
 			EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
 
@@ -54,14 +56,24 @@ namespace n3ds
 			const RomSprite FLYING_BATTERY_MINE  = getSprite(0x14c926, 0x6f20, 0x03ca06, 0x040a, 0x0a909c);
 			const RomSprite FLYING_BATTERY_FLAME = getSprite(0x14c926, 0x6f20, 0x03cfd0, 0x041d, 0x0a909c);
 
+			const RomSprite ANGEL_ISLAND_LOG     = getSprite(0x38e760, 0x5d20, 0x22b0f0, 0x42e9, 0x0a8bdc);
+			const RomSprite LAVA_REEF_LAUNCHER   = getSprite(0x151df4, 0x81a0, 0x0449bc, 0x240d, 0x0a96dc);
+			const RomSprite LAVA_REEF_FIREBALL   = getSprite(0x150dac, 0x7420, 0x042cb2, 0x03a1, 0x0a967c);
+			const RomSprite FLYING_BATTERY_BOMB  = getSprite(0x14dbc0, 0x5ca0, 0x03c78e, 0xa32b, 0x0a909c);
+			const RomSprite FLYING_BATTERY_ORB   = getSprite(0x14c926, 0x6f20, 0x03b25c, 0x2443, 0x0a909c);
+			const RomSprite DEATH_EGG_BOLT       = getSprite(0x154552, 0x69a0, 0x04792e, 0x0379, 0x0a98bc);
+			const RomSprite MARBLE_GARDEN_HEAD   = getSprite(0x39426c, 0x7fe0, 0x233812, 0xa3ff, 0x0a8f5c);
+			const RomSprite ICECAP_CRYSTAL       = getSprite(0x371b0e, 0x76c0, 0x363c44, 0xc3b6, 0x0a915c);
+			const RomSprite HYDROCITY_FAN        = getSprite(0x38fd88, 0x7940, 0x22f620, 0x240b, 0x0a8d9c);
+
 			struct Pictures
 			{
 				const RomSprite* mSprite;
 				int mCount;
-				uint8 mFrames[8];
+				uint8 mFrames[16];
 			};
-			const int MOST_FRAMES = 8;
-			const Pictures PICTURES[NUM_KINDS] =
+			const int MOST_FRAMES = 16;
+			const Pictures PICTURES[NUM_PICTURES] =
 			{
 				{ &MUSHROOM_HILL_VINE, 1, { 0 } },
 				{ &MUSHROOM_HILL_CAP, 4, { 0, 1, 2, 3 } },
@@ -69,10 +81,21 @@ namespace n3ds
 				{ &CARNIVAL_BUMPER, 2, { 0, 1 } },
 				{ &MARBLE_GARDEN_BALL, 2, { 3, 0 } },							// The ball and a link of its chain
 				{ &FLYING_BATTERY_MINE, 2, { 0, 1 } },
-				{ &FLYING_BATTERY_FLAME, 5, { 4, 5, 6, 7, 8 } }
+				{ &FLYING_BATTERY_FLAME, 5, { 4, 5, 6, 7, 8 } },
+				{ &ANGEL_ISLAND_LOG, 16, { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 } },
+				{ &LAVA_REEF_LAUNCHER, 5, { 0, 1, 2, 3, 4 } },					// The ball, and what it comes from: cold and hot
+				{ &FLYING_BATTERY_BOMB, 4, { 0, 1, 2, 3 } },					// The box, closed and open; the bomb, and with its parachute
+				{ &FLYING_BATTERY_ORB, 1, { 0 } },
+				{ &MARBLE_GARDEN_HEAD, 2, { 6, 0 } },							// It looks to the left, and so does the arrow
+				{ &ICECAP_CRYSTAL, 6, { 2, 18, 19, 20, 21, 9 } },				// All of it, and pieces
+				{ &LAVA_REEF_FIREBALL, 3, { 0, 1, 2 } },						// To the right, and a hole in the wall. Turned ones come after these
+				{ &HYDROCITY_FAN, 3, { 0, 1, 2 } },
+				{ &DEATH_EGG_BOLT, 4, { 1, 2, 3, 4 } }
 			};
-			uint64 gKeys[NUM_KINDS][MOST_FRAMES] = {};
-			bool gIsReady[NUM_KINDS] = {};
+			uint64 gKeys[NUM_PICTURES][MOST_FRAMES] = {};
+			bool gIsReady[NUM_PICTURES] = {};
+			uint64 gBreezeKey = 0;
+			const int FIREBALL_UP = 3, FIREBALL_DOWN = 5, FIREBALL_VENT = 7;		// Where the turned ones are
 
 			// ----- What they do -----
 
@@ -87,13 +110,25 @@ namespace n3ds
 			const float CHAIN_LENGTH = 54.0f;
 			const int MINE_FUSE = 16;
 			const uint8 SFX_BALLOON = 0x77, SFX_MUSHROOM = 0x87, SFX_BUMPER = 0xaa, SFX_CHAIN = 0xc9, SFX_MINE = 0xb4, SFX_FLAME = 0xc2, SFX_VINE = 0x4a, SFX_VINE_OFF = 0x7b;
-			const uint8 FIRE_SHIELD = 0x10;
+			const uint8 FIRE_SHIELD = 0x10, LIGHTNING_SHIELD = 0x20;
+			const uint8 SFX_LAUNCH = 0x53, SFX_SHOT = 0x67, SFX_HATCH = 0x6e, SFX_CRACK = 0x80, SFX_BOLT = 0x79;
+			const int MORTAR_PERIOD = 190, MORTAR_WARNING = 40;
+			const float MORTAR_SPEED = 6.4f, MORTAR_GRAVITY = 0.125f;
+			const int BOMB_PERIOD = 200, BOMB_OPEN = 30;
+			const int BOLT_PERIOD = 150, BOLT_WARNING = 40, BOLT_FRAMES = 34;
+			const int ARROW_PERIOD = 110, ARROW_AIMING = 26;
+			const int LEAP_PERIOD = 130, LEAP_FRAMES = 72;
+			const float LEAP_WIDTH = 72.0f, LEAP_HEIGHT = 104.0f;
+			const int EXPLOSION_FRAMES = 24;
 
 			struct State
 			{
 				int mTicks = 0;						// Since it did something, or 0
 				int mPhase = 0;						// Of the vines: 0 for nothing there, 1 while it grows, 2 while it holds somebody, 3 on its way back
 				Vec2f mEnd;
+				Vec2f mShot, mShotSpeed;			// What it shoots, while "mShotTicks" isn't 0
+				int mShotTicks = 0;
+				bool mToRight = false;
 			};
 			std::vector<State> gStates;				// In the same order as in the act
 			int gTicks = 0;
@@ -133,10 +168,39 @@ namespace n3ds
 					robotnikraid::hurtCharacter(character.mX < x);
 			}
 
-			void addSprite(Kind kind, int frame, float x, float y, uint16 queue, int cameraX, int cameraY, const Color& color = Color::WHITE)
+			void addPicture(int pictures, int frame, float x, float y, uint16 queue, int cameraX, int cameraY, const Color& color = Color::WHITE, bool flip = false)
 			{
-				if (gKeys[(int)kind][frame] != 0)
-					RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[(int)kind][frame], Vec2i(roundToInt(x) - cameraX, roundToInt(y) - cameraY), 0, 0, queue, color);
+				if (gKeys[pictures][frame] != 0)
+					RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[pictures][frame], Vec2i(roundToInt(x) - cameraX, roundToInt(y) - cameraY), 0, flip ? 0x01 : 0x00, queue, color);
+			}
+			void addSprite(Kind kind, int frame, float x, float y, uint16 queue, int cameraX, int cameraY, const Color& color = Color::WHITE, bool flip = false)
+			{
+				addPicture((int)kind, frame, x, y, queue, cameraX, cameraY, color, flip);
+			}
+
+			void drawExplosion(float x, float y, int ticks, int cameraX, int cameraY)
+			{
+				const float age = (float)ticks / (float)EXPLOSION_FRAMES;
+				for (int k = 0; k < 6; ++k)
+				{
+					const float angle = -0.3f - (float)k * 0.51f;
+					addSprite(Kind::FLAME, (ticks / 3 + k) % 5, x + std::cos(angle) * 34.0f * age, y + std::sin(angle) * 40.0f * age, 0xa800, cameraX, cameraY, Color(1.0f, 1.0f, 1.0f, saturate(2.0f - age * 2.0f)));
+				}
+			}
+
+			// Those that do something every now and then: not all of them at the same time
+			int getClock(const Visitor& visitor, int period)  { return (gTicks + visitor.mX * 7) % period; }
+
+			float getLogY(const Visitor& visitor)  { return (float)(visitor.mY - visitor.mUp) + std::sin((float)gTicks * 0.035f + (float)visitor.mX) * 5.0f; }
+
+			bool isLeaping(const Visitor& visitor, Vec2f& outPosition, float& outShare, bool& outToRight)
+			{
+				const int ticks = getClock(visitor, LEAP_PERIOD * 2);
+				outToRight = (ticks < LEAP_PERIOD);
+				outShare = (float)(ticks % LEAP_PERIOD) / (float)LEAP_FRAMES;
+				const float way = (outShare - 0.5f) * LEAP_WIDTH;
+				outPosition = Vec2f((float)visitor.mX + (outToRight ? way : -way), (float)visitor.mY - 4.0f * LEAP_HEIGHT * outShare * (1.0f - outShare));
+				return outShare < 1.0f;
 			}
 
 			Vec2f getBall(const Visitor& visitor)
@@ -293,6 +357,167 @@ namespace n3ds
 							state.mTicks = 1;
 						break;
 
+					case Kind::LOG:
+						if (std::fabs(dx) < 58.0f && std::fabs(character.mY - getLogY(visitor)) < 27.0f)
+							hurt(character, x);
+						break;
+
+					case Kind::MORTAR:
+						if (state.mShotTicks > 0)
+						{
+							++state.mShotTicks;
+							state.mShotSpeed.y += MORTAR_GRAVITY;
+							state.mShot.y += state.mShotSpeed.y;
+							if (std::fabs(character.mX - x) < 22.0f && std::fabs(character.mY - state.mShot.y) < 28.0f)
+								hurt(character, x);
+							if (state.mShotSpeed.y > 0.0f && state.mShot.y > y - 8.0f)
+								state.mShotTicks = 0;
+						}
+						else if (getClock(visitor, MORTAR_PERIOD) == MORTAR_WARNING)
+						{
+							state.mShotTicks = 1;
+							state.mShot = Vec2f(x, y - 10.0f);
+							state.mShotSpeed = Vec2f(0.0f, -MORTAR_SPEED);
+							playSound(SFX_LAUNCH);
+						}
+						break;
+
+					case Kind::BOMBS:
+						if (state.mPhase == 1)
+						{
+							// Up, and slowly down again with the parachute, to where the character is
+							++state.mShotTicks;
+							if (state.mShotSpeed.y < 0.9f)
+								state.mShotSpeed.y += 0.11f;
+							if (state.mShotSpeed.y > 0.0f)
+								state.mShotSpeed.x = clamp(state.mShotSpeed.x + ((character.mX > state.mShot.x) ? 0.03f : -0.03f), -0.9f, 0.9f);
+							state.mShot += state.mShotSpeed;
+							state.mShot.x = clamp(state.mShot.x, x - 88.0f, x + 88.0f);
+							const bool isHit = (std::fabs(character.mX - state.mShot.x) < 17.0f && std::fabs(character.mY - state.mShot.y) < 30.0f);
+							if (isHit || (state.mShotSpeed.y > 0.0f && state.mShot.y > y - 12.0f))
+							{
+								if (std::fabs(character.mX - state.mShot.x) < 34.0f && std::fabs(character.mY - state.mShot.y) < 42.0f)
+									hurt(character, state.mShot.x);
+								state.mPhase = 2;
+								state.mShotTicks = 0;
+								playSound(SFX_MINE);
+							}
+						}
+						else if (state.mPhase == 2)
+						{
+							if (++state.mShotTicks >= EXPLOSION_FRAMES)
+								state.mPhase = 0;
+						}
+						else if (std::fabs(dx) < 190.0f)
+						{
+							++state.mTicks;
+							if (state.mTicks == BOMB_PERIOD - BOMB_OPEN)
+								playSound(SFX_HATCH);
+							if (state.mTicks >= BOMB_PERIOD)
+							{
+								state.mTicks = 60;
+								state.mPhase = 1;
+								state.mShotTicks = 0;
+								state.mShot = Vec2f(x, y - 20.0f);
+								state.mShotSpeed = Vec2f(0.0f, -5.2f);
+								playSound(SFX_SHOT);
+							}
+						}
+						break;
+
+					case Kind::LIGHTNING:
+					{
+						const int ticks = getClock(visitor, BOLT_PERIOD);
+						if (ticks == BOLT_WARNING)
+							playSound(SFX_BOLT);
+						if (std::fabs(dx) < 24.0f && std::fabs(dy) < 32.0f)
+							hurt(character, x);
+						else if (ticks >= BOLT_WARNING && ticks < BOLT_WARNING + BOLT_FRAMES && std::fabs(dx) < 17.0f && dy > 0.0f && character.mY < (float)visitor.mY && (emu().readMemory8(0xffffb02b) & LIGHTNING_SHIELD) == 0)
+							hurt(character, x);
+						break;
+					}
+
+					case Kind::ARROWS:
+						if (state.mShotTicks > 0)
+						{
+							state.mShot += state.mShotSpeed;
+							if (std::fabs(character.mX - state.mShot.x) < 21.0f && std::fabs(character.mY - state.mShot.y) < 20.0f)
+								hurt(character, state.mShot.x);
+							if (++state.mShotTicks > 90 || robotnikraid::isSolid(roundToInt(state.mShot.x), roundToInt(state.mShot.y)))
+								state.mShotTicks = 0;
+						}
+						if (std::fabs(dx) > 240.0f || std::fabs(dy) > 100.0f)
+							break;
+						++state.mTicks;
+						if (state.mTicks < ARROW_PERIOD - ARROW_AIMING)
+							state.mToRight = (dx > 0.0f);
+						if (state.mTicks >= ARROW_PERIOD)
+						{
+							state.mTicks = 0;
+							state.mShotTicks = 1;
+							state.mShot = Vec2f(x + (state.mToRight ? 14.0f : -14.0f), y - 24.0f);
+							state.mShotSpeed = Vec2f(state.mToRight ? 4.0f : -4.0f, 0.0f);
+							playSound(SFX_SHOT);
+						}
+						break;
+
+					case Kind::ICE:
+						if (state.mTicks > 0)
+							state.mTicks = std::min(state.mTicks + 1, 60);
+						else if (std::fabs(dx) < 30.0f && dy > -58.0f && dy < 0.0f && character.mCanBePushed)
+						{
+							const bool isRolling = (emu().readMemory8(0xffffb02a) & 0x04) != 0;
+							if (isRolling || character.mIsInAir || std::abs(character.mSpeedX) >= 0x900)
+							{
+								state.mTicks = 1;
+								playSound(SFX_CRACK);
+								if (character.mIsInAir && character.mSpeedY > 0 && dy < -34.0f)
+									robotnikraid::bounceCharacter();
+							}
+							else
+							{
+								// Solid, for whoever just walks into it
+								emu().writeMemory32(0xffffb010, (uint32)(visitor.mX + ((dx > 0.0f) ? 30 : -30)) << 16);
+								if ((dx > 0.0f) != (character.mSpeedX > 0))
+								{
+									emu().writeMemory16(0xffffb018, 0);
+									emu().writeMemory16(0xffffb01c, 0);
+								}
+							}
+						}
+						break;
+
+					case Kind::FIREBALL:
+					{
+						Vec2f position;
+						float share = 0.0f;
+						bool toRight = false;
+						if (!isLeaping(visitor, position, share, toRight))
+							break;
+						if (getClock(visitor, LEAP_PERIOD) == 0)
+							playSound(SFX_SHOT);
+						if (std::fabs(character.mX - position.x) < 18.0f && std::fabs(character.mY - position.y) < 26.0f && (emu().readMemory8(0xffffb02b) & FIRE_SHIELD) == 0)
+							hurt(character, position.x);
+						break;
+					}
+
+					case Kind::FAN:
+						if (std::fabs(dx) < 28.0f && dy < 0.0f && dy > -190.0f && character.mCanBePushed)
+						{
+							// Strong near it, and just enough to float further up
+							if (!character.mIsInAir)
+								throwUp(character, 0x280, false);
+							const int wanted = (dy > -140.0f) ? -0x480 : roundToInt((-dy - 165.0f) * 12.0f);
+							const int speed = clamp(wanted, character.mSpeedY - 0xb0, character.mSpeedY + 0x20);
+							emu().writeMemory16(0xffffb01a, (uint16)(int16)speed);
+							if (state.mTicks == 0)
+								playSound(0x5b);
+							state.mTicks = 30;
+						}
+						else if (state.mTicks > 0)
+							--state.mTicks;
+						break;
+
 					default:	// FLAME
 					{
 						int ticks = 0;
@@ -378,13 +603,95 @@ namespace n3ds
 							addSprite(Kind::MINE, (state.mTicks / 3) & 1, x, y - 4.0f, 0x9c00, cameraX, cameraY);
 						else if (state.mTicks < MINE_FUSE + 24)
 						{
-							const float age = (float)(state.mTicks - MINE_FUSE) / 24.0f;
-							for (int k = 0; k < 6; ++k)
+							drawExplosion(x, y - 6.0f, state.mTicks - MINE_FUSE, cameraX, cameraY);
+						}
+						break;
+
+					case Kind::LOG:
+						for (int k = 0; k < 2; ++k)
+							addSprite(Kind::LOG, (gTicks / 6 + k * 8) % 16, x + (float)(k * 48 - 24), getLogY(visitor), 0x9d00, cameraX, cameraY);
+						break;
+
+					case Kind::MORTAR:
+						if (state.mShotTicks > 0)
+							addSprite(Kind::MORTAR, (gTicks / 4) % 3, state.mShot.x, state.mShot.y, 0x9d00, cameraX, cameraY);
+						addSprite(Kind::MORTAR, (getClock(visitor, MORTAR_PERIOD) < MORTAR_WARNING && (gTicks & 4)) ? 4 : 3, x, y - 4.0f, 0x9d01, cameraX, cameraY);
+						break;
+
+					case Kind::BOMBS:
+						if (state.mPhase == 1)
+							addSprite(Kind::BOMBS, (state.mShotSpeed.y > 0.0f) ? 3 : 2, state.mShot.x + std::sin((float)gTicks * 0.08f) * 2.0f, state.mShot.y, 0x9d00, cameraX, cameraY);
+						else if (state.mPhase == 2)
+							drawExplosion(state.mShot.x, state.mShot.y, state.mShotTicks, cameraX, cameraY);
+						addSprite(Kind::BOMBS, ((state.mPhase == 0 && state.mTicks > BOMB_PERIOD - BOMB_OPEN) || (state.mPhase == 1 && state.mShotTicks < 24)) ? 1 : 0, x, y - 16.0f, 0x9b00, cameraX, cameraY);
+						break;
+
+					case Kind::LIGHTNING:
+					{
+						const int ticks = getClock(visitor, BOLT_PERIOD);
+						const float jitter = (ticks < BOLT_WARNING) ? (float)((ticks / 2) & 1) : 0.0f;
+						addSprite(Kind::LIGHTNING, 0, x + jitter, y, 0x9d01, cameraX, cameraY);
+						if (ticks < BOLT_WARNING)
+						{
+							if ((ticks / 4) & 1)
+								addPicture(BOLT, 0, x, y + 18.0f, 0x9d00, cameraX, cameraY);
+						}
+						else if (ticks < BOLT_WARNING + BOLT_FRAMES)
+						{
+							for (int k = 0; k < 2; ++k)
+								addPicture(BOLT, 2 + ((ticks / 3 + k) & 1), x, y + 26.0f + (float)k * 42.0f, 0x9d00, cameraX, cameraY, Color::WHITE, ((ticks / 5 + k) & 1) != 0);
+						}
+						break;
+					}
+
+					case Kind::ARROWS:
+					{
+						const float shake = (state.mTicks > ARROW_PERIOD - ARROW_AIMING) ? (float)((state.mTicks / 2) & 1) : 0.0f;
+						addSprite(Kind::ARROWS, 0, x + shake, y - 56.0f, 0x9b00, cameraX, cameraY, Color::WHITE, state.mToRight);
+						if (state.mShotTicks > 0)
+							addSprite(Kind::ARROWS, 1, state.mShot.x, state.mShot.y, 0x9d00, cameraX, cameraY, Color::WHITE, state.mShotSpeed.x > 0.0f);
+						break;
+					}
+
+					case Kind::ICE:
+						if (state.mTicks == 0)
+							addSprite(Kind::ICE, 0, x, y - 20.0f, 0x9d00, cameraX, cameraY);
+						else if (state.mTicks < 60)
+						{
+							const float age = (float)state.mTicks;
+							for (int k = 0; k < 9; ++k)
 							{
-								const float angle = -0.3f - (float)k * 0.51f;
-								addSprite(Kind::FLAME, (state.mTicks / 3 + k) % 5, x + std::cos(angle) * 34.0f * age, y - 6.0f + std::sin(angle) * 40.0f * age, 0xa800, cameraX, cameraY, Color(1.0f, 1.0f, 1.0f, saturate(2.0f - age * 2.0f)));
+								const float sideways = (float)(k % 3 - 1) * 1.7f + (float)(k / 3 - 1) * 0.4f;
+								const float up = 2.0f + (float)(k / 3) * 1.3f;
+								addSprite(Kind::ICE, 1 + (k + state.mTicks / 4) % 5, x + sideways * age, y - 20.0f + (float)(1 - k / 3) * 10.0f - up * age + 0.11f * age * age, 0xa000, cameraX, cameraY);
 							}
 						}
+						break;
+
+					case Kind::FIREBALL:
+					{
+						addSprite(Kind::FIREBALL, FIREBALL_VENT, x - LEAP_WIDTH * 0.5f, y - 2.0f, 0x9b00, cameraX, cameraY);
+						addSprite(Kind::FIREBALL, FIREBALL_VENT, x + LEAP_WIDTH * 0.5f, y - 2.0f, 0x9b00, cameraX, cameraY);
+						Vec2f position;
+						float share = 0.0f;
+						bool toRight = false;
+						if (isLeaping(visitor, position, share, toRight))
+						{
+							SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+							spriteManager.setCustomSpriteEffects(visitor.mY - cameraY);
+							addSprite(Kind::FIREBALL, ((share < 0.4f) ? FIREBALL_UP : (share > 0.6f) ? FIREBALL_DOWN : 0) + ((gTicks / 4) & 1), position.x, position.y, 0x9d00, cameraX, cameraY, Color::WHITE, !toRight);
+							spriteManager.setCustomSpriteEffects();
+						}
+						break;
+					}
+
+					case Kind::FAN:
+						for (int k = 0; k < 5 && gBreezeKey != 0; ++k)
+						{
+							const float way = (float)((gTicks * 4 + k * 37) % 180);
+							RenderParts::instance().getSpriteManager().drawCustomSprite(gBreezeKey, Vec2i(roundToInt(x) - cameraX + (k * 17) % 45 - 22, roundToInt(y - 14.0f - way) - cameraY), 0, 0, 0x9d00, Color(1.0f, 1.0f, 1.0f, 0.55f * (1.0f - way / 180.0f)));
+						}
+						addSprite(Kind::FAN, (gTicks / 2) % 3, x, y - 7.0f, 0x9b00, cameraX, cameraY);
 						break;
 
 					default:	// FLAME
@@ -404,6 +711,27 @@ namespace n3ds
 					}
 				}
 			}
+
+			void setPicture(uint64 key, const Bitmap& bitmap, const Vec2i& origin)
+			{
+				SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+				ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+				sprite.accessBitmap() = bitmap;
+				sprite.mOffset = Vec2i(-origin.x, -origin.y);
+				++item.mChangeCounter;
+			}
+
+			void turn(const Bitmap& source, const Vec2i& origin, bool up, Bitmap& outBitmap, Vec2i& outOrigin)		// What looks to the right looks up or down then
+			{
+				const int width = source.getWidth(), height = source.getHeight();
+				outBitmap.create(height, width, 0);
+				for (int y = 0; y < height; ++y)
+				{
+					for (int x = 0; x < width; ++x)
+						outBitmap.setPixel(up ? y : (height - 1 - y), up ? (width - 1 - x) : x, source.getPixel(x, y));
+				}
+				outOrigin = up ? Vec2i(origin.y, width - 1 - origin.x) : Vec2i(height - 1 - origin.y, origin.x);
+			}
 		}
 
 		void clear()
@@ -422,25 +750,47 @@ namespace n3ds
 		{
 			clear();
 			restart(act);
-			bool isNeeded[NUM_KINDS] = {};
+			bool isNeeded[NUM_PICTURES] = {};
 			for (const Visitor& visitor : act.mVisitors)
 				isNeeded[(int)visitor.mKind] = true;
-			if (isNeeded[(int)Kind::MINE])
+			if (isNeeded[(int)Kind::MINE] || isNeeded[(int)Kind::BOMBS])
 				isNeeded[(int)Kind::FLAME] = true;			// For when it blows up
+			isNeeded[BOLT] = isNeeded[(int)Kind::LIGHTNING];
+			if (isNeeded[(int)Kind::FAN])
+			{
+				Bitmap bitmap;
+				bitmap.create(2, 14, 0xffffffff);
+				gBreezeKey = rmx::getMurmur2_64(String("n3ds_madevisitors_breeze"));
+				setPicture(gBreezeKey, bitmap, Vec2i(1, 7));
+			}
 			int count = 0;
-			for (int k = 0; k < NUM_KINDS; ++k)
+			for (int k = 0; k < NUM_PICTURES; ++k)
 			{
 				if (!isNeeded[k])
 					continue;
 				const Pictures& pictures = PICTURES[k];
 				gIsReady[k] = romsprites::drawFrames(*pictures.mSprite, pictures.mFrames, pictures.mCount, [&](int frame, Bitmap& bitmap, const Vec2i& origin)
 				{
-					gKeys[k][frame] = rmx::getMurmur2_64(String(0, "n3ds_madevisitors_%d_%d", k, frame));
-					SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(gKeys[k][frame]);
-					ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
-					sprite.accessBitmap() = bitmap;
-					sprite.mOffset = Vec2i(-origin.x, -origin.y);
-					++item.mChangeCounter;
+					const auto set = [&](int index, const Bitmap& picture, const Vec2i& pictureOrigin)
+					{
+						gKeys[k][index] = rmx::getMurmur2_64(String(0, "n3ds_madevisitors_%d_%d", k, index));
+						setPicture(gKeys[k][index], picture, pictureOrigin);
+					};
+					if (k != (int)Kind::FIREBALL)
+					{
+						set(frame, bitmap, origin);
+						return;
+					}
+					Bitmap turned;
+					Vec2i turnedOrigin;
+					turn(bitmap, origin, true, turned, turnedOrigin);
+					set((frame < 2) ? (FIREBALL_UP + frame) : FIREBALL_VENT, turned, turnedOrigin);
+					if (frame < 2)
+					{
+						set(frame, bitmap, origin);
+						turn(bitmap, origin, false, turned, turnedOrigin);
+						set(FIREBALL_DOWN + frame, turned, turnedOrigin);
+					}
 				});
 				count += gIsReady[k] ? 1 : 0;
 			}
