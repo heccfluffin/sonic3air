@@ -27,6 +27,7 @@
 #include "sonic3air/data/N3DSLiveRace.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSPranks.h"
+#include "sonic3air/data/N3DSVisitJobs.h"
 #include "sonic3air/data/N3DSRadio.h"
 #include "sonic3air/data/SharedDatabase.h"
 
@@ -601,7 +602,12 @@ namespace n3ds
 					std::string mName;
 					std::string mPlace;
 					std::string mLine;
+					uint8 mJobs[(int)pranks::Job::STAND_IN] = { 0 };	// What he can think of, in the order he offers it
+					int mNumJobs = 0;
+					int mFirstJob = 0;
+					bool mIsStandIn = false;	// Sometimes it's not him who picks up
 				};
+				static const int JOBS_PER_PAGE = 5;
 				static constexpr float CALL_RINGS = 2.35f;
 				static constexpr float CALL_ANSWERED = 3.2f;
 				static constexpr float CALL_PATIENCE = 25.0f;
@@ -823,7 +829,7 @@ namespace n3ds
 								addButton(Action::NEXT_PAGE, 0, Recti(PAGE_RECT.x - 8, PAGE_RECT.y - 4, PAGE_RECT.width + 12, PAGE_RECT.height + 8));
 							if (mCall.mStep == Call::Step::CHOOSING)
 							{
-								for (int k = 0; k < (int)pranks::Job::_NUM; ++k)
+								for (int k = 0; k < JOBS_PER_PAGE; ++k)
 									addButton(Action::JOB, k, getJobRect(k));
 							}
 							if (mCall.mStep != Call::Step::NONE)
@@ -1314,7 +1320,7 @@ namespace n3ds
 							if (mPrankRow > 0)
 							{
 								static_assert(NUM_PRANK_ROWS == 4, "A line for each page");
-								static const char* const LINES[NUM_PRANK_ROWS] = { "Pranks, 1 of 4! Tap MORE for the others.", "2 of 4: banishment, trips, disguises...", "3 of 4: vines, springs, 1000 tons...", "4 of 4: bosses, a switcheroo, & Knuckles!" };
+								static const char* const LINES[NUM_PRANK_ROWS] = { "Pranks, 1 of 4! Tap MORE for the others.", "2 of 4: banishment, trips, disguises...", "3 of 4: vines, springs, 1000 tons...", "4 of 4: bosses, bananas, flying badniks..." };
 								setStatus(LINES[mPrankRow - 1], rgb(0xffe060), 8.0f);
 							}
 							else
@@ -1345,7 +1351,7 @@ namespace n3ds
 								refuse(other->mNote.mName + ((other->mNote.mCanRace || other->mNote.mHasBank) ? " doesn't want any pranks." : " needs a newer build for pranks."));
 								break;
 							}
-							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks) || (index >= friends::PRANK_TIMBER && !other->mNote.mKnowsBossPranks) || (index >= friends::PRANK_SWAP && !other->mNote.mKnowsPartners)))
+							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks) || (index >= friends::PRANK_TIMBER && !other->mNote.mKnowsBossPranks) || (index >= friends::PRANK_SWAP && !other->mNote.mKnowsPartners) || (index >= friends::PRANK_BANANA && !other->mNote.mKnowsMoreJobs)))
 							{
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
@@ -1379,7 +1385,18 @@ namespace n3ds
 							if (mCall.mStep == Call::Step::CHOOSING)
 							{
 								gearsounds::play(Sound::TAP);
-								giveJob((uint8)index);
+								if (mCall.mNumJobs > JOBS_PER_PAGE && index == JOBS_PER_PAGE - 1)
+								{
+									// He has more of those
+									mCall.mFirstJob = (mCall.mFirstJob + JOBS_PER_PAGE - 1 < mCall.mNumJobs) ? (mCall.mFirstJob + JOBS_PER_PAGE - 1) : 0;
+									mCall.mTime = 0.0f;
+									static const char* const LINES[4] = { "Robotnik: Picky, aren't we? How about these?", "Robotnik: I have a HUNDRED more! Well, a few.", "Robotnik: Fine! But THESE are genius, too!", "Robotnik: You want EVIL? THIS is evil!" };
+									setStatus(LINES[(friends::getTime() / 100) % 4], rgb(0xffd8b0), CALL_PATIENCE);
+								}
+								else if (mCall.mFirstJob + index < mCall.mNumJobs)
+								{
+									giveJob(mCall.mJobs[mCall.mFirstJob + index]);
+								}
 							}
 							break;
 
@@ -2552,6 +2569,18 @@ namespace n3ds
 					mCall.mPlace = !zone.empty() ? ("in " + zone) : mCall.mInLevel ? std::string("in some level") : std::string("in the menus");
 					static const char* const HELLOS[5] = { "WHY are you calling me?! I'm BUSY!", "YOU again?! Who gave you this number?", "WHAT?! I was in the bathtub!", "No, I do NOT want a new phone plan!", "This better be about my PIZZA!" };
 					mCall.mLine = HELLOS[friends::getTime() / 100 % 5];
+					// The first five are the ones that every build knows
+					const bool knowsAll = (nullptr != other && other->mNote.mKnowsMoreJobs);
+					mCall.mNumJobs = knowsAll ? (int)pranks::Job::STAND_IN : (int)pranks::Job::VACUUM;
+					for (int k = 0; k < mCall.mNumJobs; ++k)
+						mCall.mJobs[k] = (uint8)k;
+					uint32 random = (uint32)(svcGetSystemTick() >> 6);
+					const auto roll = [&](int count)  { random = random * 1103515245 + 12345;  return (int)((random >> 16) % (uint32)count); };
+					for (int k = mCall.mNumJobs - 1; k > 0 && knowsAll; --k)
+						std::swap(mCall.mJobs[k], mCall.mJobs[roll(k + 1)]);
+					mCall.mIsStandIn = (knowsAll && prank == friends::PRANK_VISIT && roll(10) == 0);
+					if (mCall.mIsStandIn)
+						mCall.mLine = "HOHOHO! It is I, uh... EGG MAN! The doctor!";
 					gearsounds::play(Sound::DIALING);
 					RMX_LOG_INFO("Gear: calling Robotnik about " << mCall.mName << " " << mCall.mPlace);
 				}
@@ -2565,13 +2594,17 @@ namespace n3ds
 				// He hears where they are and what to do, and the prank goes out
 				void giveJob(uint8 job)
 				{
-					static const char* const GOODBYES[(int)pranks::Job::_NUM] = { "Everyone will hunt them! For FIVE whole rings!", "Load the airship! They won't know what hit them!", "My finest cage! It even has a doorbell!", "Charge the EGG RAY! And bring my good glasses!", "The CLAW! It lifts emeralds. It lifts PESTS, too!" };
+					static const char* const GOODBYES[(int)pranks::Job::_NUM] = { "Everyone will hunt them! For FIVE whole rings!", "Load the airship! They won't know what hit them!", "My finest cage! It even has a doorbell!", "Charge the EGG RAY! And bring my good glasses!", "The CLAW! It lifts emeralds. It lifts PESTS, too!",
+						"The EGG-VAC! It cleans up RINGS!", "My speed trap! I even have a little HAT!", "Paint! I'll make them FABULOUS!", "My new SONG! They'll cry! They ALL cry!", "Balloons! They'll never come DOWN!", "DISCO! I still have the moves!",
+						"SNOW! I'll bring my long underwear!", "PIZZA! Forty of them! ...Who's paying?", "Fishing! I know just the BAIT!", "STATUES! Of the most handsome man alive!", "I'll send my badniks! I made them MYSELF! Hoho... ho?" };
 					const bool bouncy = (mCall.mPrank == friends::PRANK_BOUNCE);
 					const bool sent = friends::sendPrank(mCall.mPrank, mCall.mTarget, job);
 					if (sent)
 						addSentPrank(mCall.mPrank, mCall.mTarget);
 					mCall.mLine = !sent ? "There's nobody there! You're wasting my time!" : bouncy ? "I just had FOUR coffees! Boing! I'm on my way!" : GOODBYES[job];
-					if (sent)
+					if (sent && mCall.mIsStandIn)
+						setStatus("Wait... was that really Robotnik?", rgb(0xffe060), 6.0f);
+					else if (sent)
 						setStatus(mCall.mInLevel ? ("Hehe... he's on his way to " + mCall.mName + ".") : ("He'll wait until " + mCall.mName + " plays a level."), rgb(0xffe060), 6.0f);
 					else
 						setStatus(mCall.mName + (friends::isOnline() ? " isn't online any more." : " isn't nearby any more."), WARNING_COLOR);
@@ -2610,7 +2643,7 @@ namespace n3ds
 							{
 								// Suddenly he has all the time in the world
 								static const char* const REACTIONS[4] = { "...Oh? OHO! Do go on, my friend!", "WAIT. Really?! Hohoho! I'm all ears!", "They ARE?! Forget the bathtub!", "...You have my FULL attention." };
-								mCall.mLine = REACTIONS[friends::getTime() / 100 % 4];
+								mCall.mLine = mCall.mIsStandIn ? std::string("Oh, that's nice! I mean... HOW DARE THEY! Grrr!") : REACTIONS[friends::getTime() / 100 % 4];
 								nextCallStep(Call::Step::CURIOUS);
 							}
 							break;
@@ -2620,6 +2653,8 @@ namespace n3ds
 							{
 								if (mCall.mPrank == friends::PRANK_BOUNCE)
 									giveJob(0);
+								else if (mCall.mIsStandIn)
+									giveJob((uint8)pranks::Job::STAND_IN);
 								else
 								{
 									nextCallStep(Call::Step::CHOOSING);
@@ -2654,13 +2689,33 @@ namespace n3ds
 				void prepareCallPictures()
 				{
 					// His head three times as big, as seen through the camera of a cheap phone
-					const int face = (mCall.mStep == Call::Step::CURIOUS) ? 1 : 0;		// With his eyes wide open
+					const int face = mCall.mIsStandIn ? 2 : (mCall.mStep == Call::Step::CURIOUS) ? 1 : 0;		// With his eyes wide open
 					if (!mCallHead.empty() && mCallFace == face)
 						return;
 					Bitmap head;
 					Vec2i origin;
 					mCallFace = face;
 					mCallHead.create(63, 45, rgb(0x28182c));
+					if (mCall.mIsStandIn)
+					{
+						// Nobody will notice, with that mustache
+						const auto put = [&](visitjobs::Picture picture, int fromX, int fromY)
+						{
+							Bitmap bitmap;
+							visitjobs::paint(picture, bitmap);
+							for (int y = 0; y < bitmap.getHeight(); ++y)
+							{
+								for (int x = 0; x < bitmap.getWidth(); ++x)
+								{
+									if ((bitmap.getPixel(x, y) >> 24) != 0 && fromX + x < 63 && fromY + y < 45)
+										mCallHead.setPixel(fromX + x, fromY + y, bitmap.getPixel(x, y));
+								}
+							}
+						};
+						put(visitjobs::SPARK, 12, 3);
+						put(visitjobs::MUSTACHE, 20, 24);
+						return;
+					}
 					if (!facecam::drawHead(face, head, origin))
 						return;
 					for (int y = 0; y < 45; ++y)
@@ -2698,7 +2753,7 @@ namespace n3ds
 					const size_t shown = dialing ? 0 : over ? mCall.mLine.length() : std::min((size_t)(time * 38.0f) + 1, mCall.mLine.length());
 					const bool isPlayer = (step == Call::Step::TELLING);
 					const int bob = (!isPlayer && !over && shown < mCall.mLine.length()) ? ((int)(time * 8.0f) & 1) : 0;
-					const uint64 hash = 0x70e1 + (uint64)step * 1009 + (uint64)dialed * 3 + (uint64)(key + 1) * 101 + (uint64)shown * 10007 + (uint64)bob * 500009 + (ringing ? 77 : 0) + (shake ? 900007 : 0) + getPressedHash(Action::HANG_UP, Action::JOB);
+					const uint64 hash = 0x70e1 + (uint64)step * 1009 + (uint64)dialed * 3 + (uint64)(key + 1) * 101 + (uint64)shown * 10007 + (uint64)bob * 500009 + (uint64)mCall.mFirstJob * 7000003 + (ringing ? 77 : 0) + (shake ? 900007 : 0) + getPressedHash(Action::HANG_UP, Action::JOB);
 					if (!begin(LIST, LIST_RECT, hash))
 						return;
 
@@ -2737,13 +2792,18 @@ namespace n3ds
 
 					if (step == Call::Step::CHOOSING)
 					{
-						static const char* const NAMES[(int)pranks::Job::_NUM] = { "PUT A BOUNTY ON THEM!", "BOMB THEM!", "LOCK THEM UP!", "FIRE THE EGG RAY!", "SEND THE CLAW!" };
-						for (int k = 0; k < (int)pranks::Job::_NUM; ++k)
+						static const char* const NAMES[(int)pranks::Job::STAND_IN] = { "PUT A BOUNTY ON THEM!", "BOMB THEM!", "LOCK THEM UP!", "FIRE THE EGG RAY!", "SEND THE CLAW!", "VACUUM THEIR RINGS!", "SPEED TRAP!",
+							"PAINT THEM!", "SING FOR THEM!", "BALLOONS!", "DISCO!", "MAKE IT SNOW!", "ORDER 40 PIZZAS!", "GO FISHING!", "STATUES OF YOU!" };
+						for (int k = 0; k < JOBS_PER_PAGE; ++k)
 						{
+							const bool isMore = (mCall.mNumJobs > JOBS_PER_PAGE && k == JOBS_PER_PAGE - 1);
+							const int number = mCall.mFirstJob + k;
+							if (!isMore && number >= mCall.mNumJobs)
+								continue;
 							const Recti rect = getJobRect(k);
 							const bool pressed = isPressed(Action::JOB, k);
-							mDraw.drawPanel(rect, rgb(0xffb040), pressed ? 256 : 70, 5);
-							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x, rect.y + (pressed ? 1 : 0), rect.width, rect.height), NAMES[k], 5, rgb(0xffffff));
+							mDraw.drawPanel(rect, isMore ? rgb(0x40c0f0) : rgb(0xffb040), pressed ? 256 : 70, 5);
+							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x, rect.y + (pressed ? 1 : 0), rect.width, rect.height), isMore ? "OTHER IDEAS!" : NAMES[mCall.mJobs[number]], 5, rgb(0xffffff));
 						}
 						return;
 					}
@@ -2768,13 +2828,13 @@ namespace n3ds
 								mDraw.blend(window.x + x, window.y + y, rgb(0x000000), 40);
 						}
 					}
-					mDraw.drawText(global::mOxyfontTiny, Recti(window.x - 4, window.y + window.height + 6, window.width + 8, 10), "DR. ROBOTNIK", 5, rgb(0xffffff));
+					mDraw.drawText(global::mOxyfontTiny, Recti(window.x - 4, window.y + window.height + 6, window.width + 8, 10), mCall.mIsStandIn ? "DR. ROBOTNIK?" : "DR. ROBOTNIK", 5, rgb(0xffffff));
 					mDraw.drawText(global::mOxyfontTiny, Recti(window.x - 4, window.y + window.height + 17, window.width + 8, 10), "Tap: hang up", 5, rgb(0x9098a8));
 
 					// Wrapped as the whole line, so no word jumps to the next one
 					const Recti box(LIST_RECT.x + 80, LIST_RECT.y + 34, 99, 76);
 					mDraw.fill(box, rgb(0x04060c));
-					mDraw.drawText(global::mOxyfontTiny, Recti(box.x + 5, box.y + 4, box.width - 8, 10), isPlayer ? "YOU:" : "ROBOTNIK:", 1, rgb(0x9098a8));
+					mDraw.drawText(global::mOxyfontTiny, Recti(box.x + 5, box.y + 4, box.width - 8, 10), isPlayer ? "YOU:" : mCall.mIsStandIn ? "ROBOTNIK?:" : "ROBOTNIK:", 1, rgb(0x9098a8));
 					std::vector<std::wstring> lines;
 					global::mOxyfontTiny.wordWrapText(lines, box.width - 9, String(mCall.mLine));
 					size_t left = shown;

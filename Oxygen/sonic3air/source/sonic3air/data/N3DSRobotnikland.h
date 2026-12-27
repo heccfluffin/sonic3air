@@ -33,6 +33,10 @@ namespace n3ds
 		void updatePark();
 		void drawPark(int frames, int cameraX, int cameraY);
 
+		// Only his statue, anywhere
+		void prepareStatue();
+		void drawStatueAt(int x, int ground, int cameraX, int cameraY);
+
 		const std::string& getAnnouncement();			// What the loudspeakers say right now, mostly nothing
 		void render(Drawer& drawer, int width, int height, bool playing);		// The same, over the picture
 	}

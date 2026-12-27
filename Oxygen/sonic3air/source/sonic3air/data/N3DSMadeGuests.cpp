@@ -148,7 +148,10 @@ namespace n3ds
 				int mNumSegments = 0;		// Of those that are long
 				Vec2f mSegments[MAX_SEGMENTS];
 			};
-			std::vector<Guest> gGuests;		// In the same order as in the act
+			std::vector<Guest> gGuests;		// In the same order as in the act, and then the ones that were dropped into it
+			std::vector<madeact::Guest> gDropped;
+			const int8 DROPPED = -2;		// Instead of a layer
+			inline const madeact::Guest& getHome(const Act& act, size_t index)  { return (index < act.mGuests.size()) ? act.mGuests[index] : gDropped[index - act.mGuests.size()]; }
 
 			struct Shot
 			{
@@ -256,6 +259,16 @@ namespace n3ds
 
 			int getGround(const Act& act, const madeact::Guest& home, int x)
 			{
+				if (home.mLayer == DROPPED)
+				{
+					// Nobody measured that before
+					for (int y = home.mY - 48; y < home.mY + 60; y += 2)
+					{
+						if (robotnikraid::isSolid(x, y))
+							return y;
+					}
+					return -1;
+				}
 				const std::vector<int16_t>& heights = (home.mLayer >= 0) ? act.mSurface[home.mLayer] : act.mGround;
 				return (x >= 0 && x < (int)heights.size()) ? heights[(size_t)x] : -1;
 			}
@@ -1889,6 +1902,7 @@ namespace n3ds
 		void clear()
 		{
 			gGuests.clear();
+			gDropped.clear();
 			gBackings.clear();
 			for (Kind& kind : gKinds)
 				kind = Kind();
@@ -1896,8 +1910,50 @@ namespace n3ds
 				shot.mActive = false;
 		}
 
+		bool isReadyToDrop(int kind)
+		{
+			return kind >= 0 && kind < Act::NUM_GUEST_KINDS && gKinds[kind].mIsReady;
+		}
+
+		void drop(int kind, int x, int ground)
+		{
+			madeact::Guest home;
+			home.mX = x;
+			home.mY = ground;
+			home.mKind = (uint8_t)kind;
+			home.mLayer = DROPPED;
+			gDropped.push_back(home);
+			gGuests.push_back(Guest());
+		}
+
+		bool isFlying(int kind)		{ return gKinds[kind].mFlies; }
+
+		int drawFalling(int kind, int x, int y, uint16 queue)
+		{
+			const uint64 key = gKinds[kind].mKeys[(gTicks / 8) & 1];
+			if (key != 0)
+				RenderParts::instance().getSpriteManager().drawCustomSprite(key, Vec2i(x, y), 0, 0, queue, Color::WHITE);
+			return gKinds[kind].mHeight;
+		}
+
+		void removeDropped()
+		{
+			// They only were on a visit
+			for (size_t k = 0; k < gDropped.size() && k < gGuests.size(); ++k)
+			{
+				const Guest& guest = gGuests[gGuests.size() - 1 - k];
+				if (guest.mAwake && !guest.mGone)
+					robotnikraid::spawnExplosion(roundToInt(guest.mPosition.x), roundToInt(guest.mPosition.y) - 12);
+			}
+			gGuests.resize(gGuests.size() - std::min(gDropped.size(), gGuests.size()));
+			gDropped.clear();
+			for (Shot& shot : gShots)
+				shot.mActive = false;
+		}
+
 		void restart(const Act& act)
 		{
+			gDropped.clear();
 			gGuests.assign(act.mGuests.size(), Guest());
 			for (Shot& shot : gShots)
 				shot.mActive = false;
@@ -1914,10 +1970,10 @@ namespace n3ds
 			std::string names;
 			for (int k = 0; k < Act::NUM_GUEST_KINDS; ++k)
 			{
-				if (act.mGuests.empty())
-					break;
 				Kind& kind = gKinds[k];
 				const int badnik = act.mGuestKinds[k];
+				if (badnik == 0xff || (act.mGuests.empty() && !act.mLayout.empty()))		// Nobody of them is there
+					continue;
 				// Some of them have another color, too. Not gold: that means something else
 				pet::Look look;
 				look.mKind = badnik;
@@ -2003,7 +2059,7 @@ namespace n3ds
 		void update(const Act& act)
 		{
 			++gTicks;
-			if ((int8)emu().readMemory8(0xfffff711) <= 0 || gGuests.size() != act.mGuests.size())
+			if ((int8)emu().readMemory8(0xfffff711) <= 0 || gGuests.size() != act.mGuests.size() + gDropped.size())
 				return;
 			const int cameraX = emu().readMemory16(0xffffee80);
 			const int cameraY = (int16)emu().readMemory16(0xffffee84);
@@ -2012,11 +2068,15 @@ namespace n3ds
 			const uint8 state = emu().readMemory8(0xffffb005);
 			for (size_t k = 0; k < gGuests.size(); ++k)
 			{
-				const madeact::Guest& home = act.mGuests[k];
+				const madeact::Guest& home = getHome(act, k);
 				if (home.mX < cameraX - 420)
 					continue;
 				if (home.mX > cameraX + screenWidth + 420)
-					break;
+				{
+					if (k < act.mGuests.size())
+						k = act.mGuests.size() - 1;			// None of the others either
+					continue;
+				}
 				Guest& guest = gGuests[k];
 				const Kind& kind = gKinds[home.mKind];
 				if (guest.mGone || !kind.mIsReady)
@@ -2140,17 +2200,17 @@ namespace n3ds
 			drawWeather(act.mWeather, cameraX, cameraY);
 			SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 			const int screenWidth = VideoOut::instance().getScreenWidth();
-			for (size_t k = 0; k < gGuests.size() && k < act.mGuests.size(); ++k)
+			for (size_t k = 0; k < gGuests.size() && k < act.mGuests.size() + gDropped.size(); ++k)
 			{
 				const Guest& guest = gGuests[k];
 				if (!guest.mAwake || guest.mGone)
 					continue;
-				const Kind& kind = gKinds[act.mGuests[k].mKind];
+				const Kind& kind = gKinds[getHome(act, k).mKind];
 				const int x = roundToInt(guest.mPosition.x) - cameraX;
 				const int y = roundToInt(guest.mPosition.y) - cameraY;
 				if (x < -80 || x > screenWidth + 80 || y < -20 || y > 330)
 					continue;
-				drawGuest(act.mGuests[k], kind, guest, cameraX, cameraY);
+				drawGuest(getHome(act, k), kind, guest, cameraX, cameraY);
 			}
 			for (const Shot& shot : gShots)
 			{

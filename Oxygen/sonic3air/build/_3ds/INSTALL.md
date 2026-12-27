@@ -352,10 +352,10 @@ in zones you've already reached. They count in a normal game and in Act Select.
   row while something's still missing, and every eighth new figure brings a bonus box. All of them are worth 5,000 rings and 1,000 XP, all of them in gold
   20,000 rings. Saved in `savedata/3ds_capsules.txt`.
 - **Act Machine:** builds a new act each time, from the pieces of a real one: Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden,
-  Lava Reef or Death Egg. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
+  Lava Reef, Death Egg, or Robotnikland, his own theme park. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
   gaps to fall down. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
-  balls, mines, flames), and some walls hide a hall with monitors. Each act has a name of its own, and a goal sign at the end. There's nothing to win, it's just for fun, and the game makes sure
+  balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Each act has a name of its own, and a goal sign at the end. There's nothing to win, it's just for fun, and the game makes sure
   there's always a way through.
 - **Extra characters:** with the Extra Character Framework from GameBanana and characters for it (like Mighty, Ray or Amy) turned on, you can pick
   them with Left / Right for the Chaos Challenge and Ring Rush. They defend the vaults of the Ring Bank, too, if you've played as them last.
@@ -450,10 +450,11 @@ color themes.
   - **Gifts:** 10 rings, a shield or a buddy, who runs along for 3 minutes and jumps at badniks (Sonic, Tails, Knuckles or a
     character of a mod your friend has installed; needs b142 or newer). Tails brings it in the Tornado and drops it into your friend's act (not in Time Attack or
     the Chaos Challenge; it waits until they're in an act). One gift every 3 minutes for each friend.
-  - **Pranks:** the first tap on one tells what it does, the second sends it. One a minute for each friend (three after the big ones). They never
-    hurt anyone, and wait until bosses and loops are over. **Call Robotnik** brings up a phone (its dialing sound is made by celi): tell him where
+  - **Pranks:** the first tap on one tells what it does, the second sends it. One a minute for each friend (three after the big ones). They wait until bosses and loops are over. **Call Robotnik** brings up a phone (its dialing sound is made by celi): tell him where
     your friend is, then choose what he does there: put a bounty on them, bomb them, lock them up (mash jump to break out), fire
-    the Egg Ray or send the claw he took the Master Emerald with (mash jump, or he puts you in his jail). All of it can be dodged. Tap the phone to hang up. To not get any pranks, set **Pranks** on the Friends tab to NO THANKS,
+    the Egg Ray or send the claw he took the Master Emerald with (mash jump, or he puts you in his jail). From b149 on, he also vacuums rings (you get them back),
+    runs a speed trap, paints, sings, ties balloons to you, throws a disco, makes it snow, orders 40 pizzas, goes fishing or puts up statues of himself: OTHER IDEAS! shows more of them.
+    And sometimes, it isn't him who picks up. All of it can be dodged. **Banana Peels** make you slip, and with **Badnik Drop**, badniks come down on parachutes (those do take your rings if they get you). Tap the phone to hang up. To not get any pranks, set **Pranks** on the Friends tab to NO THANKS,
     or to MAIN GAME ONLY to keep them out of the Act Machine (they wait until you're in a normal act). While you pick a prank, ON THE WAY shows the ones you've sent and how they're doing.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
     **Timber!**, **Strike!** and **Big Hand** send Hey Ho, the Death Ball machine and Heat Arms' hand, who only throw your friend around

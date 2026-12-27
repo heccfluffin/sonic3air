@@ -716,14 +716,24 @@ namespace n3ds
 			return romsprites::draw(SPRITES[ROBOTNIK_TALK1 + face], facingRight, outBitmap, &outOrigin);
 		}
 
-		void Visitor::update(float targetAlpha, const Vec2f* target)
+		void Visitor::update(float targetAlpha, const Vec2f* target, float height)
 		{
 			prepareRobotnik();
 			const float characterX = (float)emu().readMemory16(0xffffb010);
 			const float characterY = (float)emu().readMemory16(0xffffb014);
 			const bool facingLeft = (emu().readMemory8(0xffffb02a) & 0x01) != 0;
-			const float targetX = (nullptr != target) ? target->x : (characterX + (facingLeft ? 72.0f : -72.0f));
-			const float targetY = (nullptr != target) ? target->y : (characterY - 34.0f);
+			float targetX = (nullptr != target) ? target->x : (characterX + (facingLeft ? 72.0f : -72.0f));
+			if (nullptr == target)
+			{
+				// Not out of the picture at the start or the end of a level
+				const float left = (float)emu().readMemory16(0xffffee80);
+				const float right = left + (float)VideoOut::instance().getScreenWidth();
+				if (targetX < left + 30.0f && characterX >= left)
+					targetX = characterX + 72.0f;
+				else if (targetX > right - 30.0f && characterX <= right)
+					targetX = characterX - 72.0f;
+			}
+			const float targetY = (nullptr != target) ? target->y : (characterY - height);
 			if (++mAge == 1 || std::fabs(targetX - mX) > 420.0f || std::fabs(targetY - mY) > 320.0f)
 			{
 				// Out of the screen, on the side they're coming from

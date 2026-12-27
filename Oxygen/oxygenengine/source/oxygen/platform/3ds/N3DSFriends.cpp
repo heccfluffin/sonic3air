@@ -113,7 +113,7 @@ namespace n3ds
 			data[73] = note.mTeamDay;
 			for (int k = 0; k < 3; ++k)
 				put(&data[172 + k * 2], note.mTeamProgress[k], 2);
-			data[193] = (note.mKnowsPartners ? 1 : 0) | (note.mKnowsPrankNews ? 2 : 0);
+			data[193] = (note.mKnowsPartners ? 1 : 0) | (note.mKnowsPrankNews ? 2 : 0) | (note.mKnowsMoreJobs ? 4 : 0);
 			put(&data[194], note.mBuild, 2);
 			if (note.mLook.isSet())
 			{
@@ -188,6 +188,7 @@ namespace n3ds
 				if (size >= B145_NOTE_SIZE)
 				{
 					note.mKnowsPartners = (data[193] & 1) != 0;
+					note.mKnowsMoreJobs = (data[193] & 4) != 0;
 					note.mKnowsPrankNews = (data[193] & 2) != 0;
 				}
 				if (size >= B141_NOTE_SIZE)
@@ -327,6 +328,7 @@ namespace n3ds
 					other.mNote.mKnowsMorePranks = before.mKnowsMorePranks;
 					other.mNote.mKnowsBossPranks = before.mKnowsBossPranks;
 					other.mNote.mKnowsPartners = before.mKnowsPartners;
+					other.mNote.mKnowsMoreJobs = before.mKnowsMoreJobs;
 					other.mNote.mKnowsPrankNews = before.mKnowsPrankNews;
 					other.mNote.mBuild = before.mBuild;
 					other.mNote.mTakesRaids = before.mTakesRaids;
@@ -1120,6 +1122,7 @@ namespace n3ds
 				gMine.mKnowsMorePranks = true;
 				gMine.mKnowsBossPranks = true;
 				gMine.mKnowsPartners = true;
+				gMine.mKnowsMoreJobs = true;
 				gMine.mKnowsPrankNews = true;
 				gMine.mBuild = (uint16_t)updater::getOwnBuild();
 				gMine.mTakesRaids = gear && features::isOn(features::Feature::RAIDS);
@@ -1291,12 +1294,7 @@ namespace n3ds
 			prepare();
 			Locked lock;
 			gTalkingUntil = getTime() + 60 * 1000;
-			uint32_t number = (makeNumber() & ~3u) | 0x100 | (job & 3);
-			if (job == 4)
-				number = (number & ~0xffu) | FIFTH_JOB;
-			else if ((number & 0xff) == FIFTH_JOB)
-				number ^= 0x10;
-			return gMailbox.send(Message::Kind::PRANK, prank, to, number, getTime());
+			return gMailbox.send(Message::Kind::PRANK, prank, to, makeJobNumber(makeNumber(), job), getTime());
 		}
 
 		bool sendRaid(uint8_t squad, uint64_t to)

@@ -3297,7 +3297,27 @@ namespace
 			full.mTeamDay = 31;
 			fullData = makeNote(full);
 			check(readNote(fullData.data(), fullData.size(), got) && got.mKnowsPartners && got.mBuild == 1234 && got.mTeamDay == 31 && readNote(fullData.data(), B141_NOTE_SIZE, got) && !got.mKnowsPartners && got.mTeamDay == 31, "a note from b141 works, without partners");
-			check(NUM_PRANKS <= 32 && readPrankNews(makePrankNews(PRANK_KNUCKLES, PrankResult::WAITING), prankOfNews, resultOfNews) && prankOfNews == PRANK_KNUCKLES && resultOfNews == PrankResult::WAITING, "news about the last prank fit, too");
+			check(NUM_PRANKS <= 32 && readPrankNews(makePrankNews(PRANK_BADNIKS, PrankResult::WAITING), prankOfNews, resultOfNews) && prankOfNews == PRANK_BADNIKS && resultOfNews == PrankResult::WAITING, "news about the last prank fit, too");
+			{
+				full.mKnowsMoreJobs = true;
+				const std::vector<uint8_t> moreData = makeNote(full);
+				check(!got.mKnowsMoreJobs && readNote(moreData.data(), moreData.size(), got) && got.mKnowsMoreJobs && got.mKnowsPartners, "a note says whether Robotnik's newer jobs are known");
+				bool good = true, goodForOld = true;
+				uint32_t random = 12345;
+				for (int k = 0; k < 200000; ++k)
+				{
+					random = random * 1664525 + 1013904223;
+					const uint8_t job = (uint8_t)(k % 32);
+					Message message;
+					message.mNumber = makeJobNumber((k < 64) ? ((k & 32) ? 0xffffffffu : (MORE_JOBS | (uint32_t)k)) : random, job);
+					good = good && (getJob(message) == job) && message.mNumber != 0;
+					// What builds before b149 make of it
+					const int old = ((message.mNumber & 0xff) == FIFTH_JOB) ? 4 : (int)(message.mNumber & 3);
+					goodForOld = goodForOld && ((job < 5) ? (old == job) : (old >= 0 && old < 4));
+				}
+				check(good, "all of Robotnik's jobs fit into the number of a prank");
+				check(goodForOld, "older builds still understand the first five");
+			}
 			check(readNote(fullData.data(), B119_NOTE_SIZE, got) && got.mTakesMessages && got.mLive && !got.mCanRace && !got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "a note from b119 works, without races and pranks");
 			check(!got.mHasBank && readNote(fullData.data(), B120_NOTE_SIZE, got) && got.mCanRace && got.mTakesPranks && got.mRace.mAct == 7 && !got.mHasBank && got.mRings == 0, "a note from b120 still has them, without the Ring Bank");
 			full.mRings = 4000000001u;

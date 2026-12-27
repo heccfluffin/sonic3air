@@ -805,6 +805,9 @@ namespace n3ds
 			drawBalls(cameraX, cameraY);
 		}
 
+		void prepareStatue()		{ prepare(); }
+		void drawStatueAt(int x, int ground, int cameraX, int cameraY)  { ++gTicks; drawStatue(x, ground, cameraX, cameraY); }
+
 		const std::string& getAnnouncement()
 		{
 			static const std::string NOTHING;

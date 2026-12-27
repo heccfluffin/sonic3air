@@ -98,6 +98,8 @@ namespace n3ds
 			PRANK_HAND,			// The big one, out of the ground
 			PRANK_SWAP,			// They play somebody else for a while. This one and the next are only known since b142
 			PRANK_KNUCKLES,		// & Knuckles. Many of them
+			PRANK_BANANA,		// Peels on the ground. This one and the next are only known since b149
+			PRANK_BADNIKS,		// With parachutes
 			NUM_PRANKS
 		};
 
@@ -152,6 +154,7 @@ namespace n3ds
 			bool mKnowsMorePranks = false;	// Builds before b131 don't: PRANK_BANISH and what comes after it
 			bool mKnowsBossPranks = false;	// Builds before b139 don't: PRANK_TIMBER and what comes after it
 			bool mKnowsPartners = false;	// Builds before b142 don't: PRANK_SWAP and what comes after it, and GIFT_PARTNER
+			bool mKnowsMoreJobs = false;	// Builds before b149 don't: PRANK_BANANA and what comes after it, and Robotnik's jobs from the sixth one on
 			bool mKnowsPrankNews = false;	// Builds before b148 don't: PrankResult::WENT_OFF and what comes after it
 			uint16_t mBuild = 0;			// Which one they have; 0 for unknown, as in builds before b146
 			bool mTakesWarps = false;		// Builds before b124 don't know that prank
@@ -318,10 +321,28 @@ namespace n3ds
 		// To a friend's ID, or 0 for everyone nearby (emotes only). False if it's too early for another one
 		bool sendEmote(uint8_t emote, uint64_t to);
 		bool sendGift(uint8_t gift, uint64_t to);
-		bool sendPrank(uint8_t prank, uint64_t to, uint8_t job = 0);		// The job, from 0 to 4, is for Robotnik's visit: see "getJob"
+		bool sendPrank(uint8_t prank, uint64_t to, uint8_t job = 0);		// The job, from 0 to 31, is for Robotnik's visit: see "getJob"
 		// It's in the number, so older builds don't mind. There were only four at first: for those, the fifth one looks like the third
 		static const uint32_t FIFTH_JOB = 0xaa;
-		inline uint8_t getJob(const Message& message)  { return ((message.mNumber & 0xff) == FIFTH_JOB) ? 4 : (uint8_t)(message.mNumber & 3); }
+		// From the sixth one on (since b149), there's a mark in two places of the number. Older builds take one of the first four for that
+		static const uint32_t MORE_JOBS = 0x5e0000c0, MORE_JOBS_MASK = 0xff0000e0;
+		inline uint8_t getJob(const Message& message)
+		{
+			return ((message.mNumber & MORE_JOBS_MASK) == MORE_JOBS) ? (uint8_t)(message.mNumber & 0x1f) : ((message.mNumber & 0xff) == FIFTH_JOB) ? 4 : (uint8_t)(message.mNumber & 3);
+		}
+		inline uint32_t makeJobNumber(uint32_t random, uint8_t job)
+		{
+			if (job >= 5)
+				return (random & ~MORE_JOBS_MASK & ~0x1fu) | MORE_JOBS | 0x100 | (job & 0x1f);
+			uint32_t number = (random & ~3u) | 0x100 | (job & 3);
+			if (job == 4)
+				number = (number & ~0xffu) | FIFTH_JOB;
+			else if ((number & 0xff) == FIFTH_JOB)
+				number ^= 0x10;
+			if ((number & MORE_JOBS_MASK) == MORE_JOBS)
+				number ^= 0x01000000;
+			return number;
+		}
 		bool sendRaid(uint8_t squad, uint64_t to);
 		bool sendPrankNews(uint8_t prank, PrankResult result, uint64_t to);		// The same here. True as well if their build doesn't know that result
 		bool sendRaidResult(uint8_t result, uint64_t to);		// False if there's no room right now

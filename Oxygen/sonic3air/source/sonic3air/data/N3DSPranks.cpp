@@ -26,7 +26,10 @@
 #include "sonic3air/data/N3DSBossGuests.h"
 #include "sonic3air/data/N3DSCharacterSwap.h"
 #include "sonic3air/data/N3DSKnucklesShow.h"
+#include "sonic3air/data/N3DSDropPranks.h"
 #include "sonic3air/data/N3DSMadeZone.h"
+#include "sonic3air/data/N3DSPrankTools.h"
+#include "sonic3air/data/N3DSVisitJobs.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/SharedResources.h"
@@ -93,7 +96,9 @@ namespace n3ds
 				{ "STRIKE!",		"bowling. And guess who's the pin",		"goes bowling. You're the pin!",			1500 },
 				{ "BIG HAND",		"grabs them from below, shakes, throws",	"lends you a hand. It's a BIG one!",	1500 },
 				{ "SWITCHEROO",		"they're somebody else for a bit",		"",											2760 },
-				{ "& KNUCKLES",		"many of him, then a fight",					"featured you with somebody: & Knuckles!",	knucklesshow::LONGEST }
+				{ "& KNUCKLES",		"many of him, then a fight",					"featured you with somebody: & Knuckles!",	knucklesshow::LONGEST },
+				{ "BANANA PEELS",	"watch your step, it's slippery",		"had some bananas. Mind the peels!",		1260 },
+				{ "BADNIK DROP",	"badniks with parachutes",				"sends you some badniks. By air mail!",		1700 }
 			};
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture
 
@@ -149,7 +154,9 @@ namespace n3ds
 				"I'm going BOWLING. You're the PIN!",
 				"Let ME lend you a hand. A BIG one!",
 				"",
-				"I told Knuckles you're after his EMERALD!"
+				"I told Knuckles you're after his EMERALD!",
+				"I ate SEVEN bananas! Mind the peels!",
+				"SPECIAL DELIVERY! No need to sign!"
 			};
 			int gRobotnikFrames = -1;		// Not loaded yet
 			int gRobotniksLast = -1;		// Never the same one twice in a row
@@ -1298,6 +1305,10 @@ namespace n3ds
 					characterswap::swapBack();
 				if (gCurrent == friends::PRANK_KNUCKLES)
 					knucklesshow::clear();
+				if (gCurrent == friends::PRANK_BANANA || gCurrent == friends::PRANK_BADNIKS)
+					droppranks::stop();
+				if (gCurrent == friends::PRANK_VISIT)
+					visitjobs::stop();
 				gPoof = 0;
 				if (gGuest.holdsCharacter() && emu().readMemory8(0xffffb020) == 0x0e)
 					emu().writeMemory8(0xffffb020, 0x0f);		// Let go
@@ -2036,14 +2047,16 @@ namespace n3ds
 				if (gShocked > 0)
 					--gShocked;
 				const Vec2f above = getClawTarget();
-				gVisitor.update((left > 60) ? 0.9f : 0.0f, (gClaw.mPhase == Claw::Phase::AWAY) ? nullptr : &above);
+				gVisitor.update((left > 60) ? 0.9f : 0.0f, (gClaw.mPhase == Claw::Phase::AWAY) ? nullptr : &above, (gJob == Job::STAND_IN) ? 14.0f : (gJob >= Job::VACUUM) ? 24.0f : 34.0f);		// With the face below what's being said
 				if (gSpeech.mFrames > 0)
 				{
 					--gSpeech.mFrames;
 					++gSpeech.mAge;
 				}
 				updatePosters();
-				if (gJob == Job::BOMBS)
+				if (gJob >= Job::VACUUM)
+					visitjobs::update(gFrames, left, gVisitor);
+				else if (gJob == Job::BOMBS)
 					updateBombs();
 				else if (gJob == Job::CAGE)
 					updateCage();
@@ -2201,7 +2214,10 @@ namespace n3ds
 				}
 				if (gJob == Job::CLAW)
 					drawClaw();
-				gVisitor.draw();
+				if (gJob < Job::VACUUM || !visitjobs::drawVisitor(gVisitor))
+					gVisitor.draw();
+				if (gJob >= Job::VACUUM)
+					visitjobs::draw(gFrames, fade, gVisitor);
 				if (gJob == Job::CAGE || gJob == Job::CLAW)
 					drawCage(fade);
 				else if (gJob == Job::RAY)
@@ -2245,6 +2261,8 @@ namespace n3ds
 					drawEscape(gClaw.mPosition.x, gClaw.mPosition.y + 30.0f, gClaw.mTicks, gClaw.mShakes, CLAW_SHAKES);
 				if (shot >= 0 && shot < 18)
 					drawer.drawRect(Recti(0, 0, width, height), Color(1.0f, 1.0f, 1.0f, 0.6f * (1.0f - (float)shot / 18.0f)));
+				if (gJob >= Job::VACUUM)
+					visitjobs::render(drawer, width, height, gFrames, gVisitor);
 				if (gSpeech.mFrames <= 0 || gSpeech.mText.empty())
 					return;
 				const float alpha = saturate((float)gSpeech.mFrames / 10.0f) * saturate((float)gSpeech.mAge / 6.0f);
@@ -2535,7 +2553,13 @@ namespace n3ds
 				gKnocked = 0;
 				gSpeech = Speech();
 				if (gCurrent == friends::PRANK_VISIT)
+				{
 					renewPicture(POSTER);
+					if (gJob >= Job::VACUUM)
+						visitjobs::start((visitjobs::Kind)((int)gJob - (int)Job::VACUUM), getTipster());
+				}
+				else if (gCurrent == friends::PRANK_BANANA || gCurrent == friends::PRANK_BADNIKS)
+					droppranks::start((gCurrent == friends::PRANK_BANANA) ? droppranks::Kind::BANANAS : droppranks::Kind::BADNIKS);
 				if (next.mIsBack && isHunt(gCurrent))
 					gear::showNotice(next.mFrom, (gCurrent == friends::PRANK_BANISH) ? "didn't forget: the hole is back!" : "still has that trip for you!");
 				else if (gIsRobotniks)
@@ -2588,7 +2612,7 @@ namespace n3ds
 					tell((uint8)gCurrent, friends::PrankResult::WENT_OFF, gFromId);
 			}
 
-			bool hasToBeHit(int prank)  { return prank == friends::PRANK_VINES || prank == friends::PRANK_SPRINGS || prank == friends::PRANK_WEIGHT || isHunt(prank); }
+			bool hasToBeHit(int prank)  { return prank == friends::PRANK_VINES || prank == friends::PRANK_SPRINGS || prank == friends::PRANK_WEIGHT || prank == friends::PRANK_BANANA || isHunt(prank); }
 
 			uint8 gMusicBefore = 0;
 
@@ -3322,6 +3346,11 @@ namespace n3ds
 				if (!knucklesshow::update())
 					end();
 			}
+			else if (gCurrent == friends::PRANK_BANANA || gCurrent == friends::PRANK_BADNIKS)
+			{
+				if (droppranks::update(gFrames, INFOS[gCurrent].mFrames - gFrames))
+					onHappened();
+			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
 				if (gFrames == WARNING_FRAMES || gFrames == INFOS[gCurrent].mFrames - 48)
@@ -3486,6 +3515,10 @@ namespace n3ds
 			{
 				knucklesshow::draw();
 			}
+			else if (gCurrent == friends::PRANK_BANANA || gCurrent == friends::PRANK_BADNIKS)
+			{
+				droppranks::draw(INFOS[gCurrent].mFrames - gFrames);
+			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
 				drawShrunk();
@@ -3591,6 +3624,41 @@ namespace n3ds
 
 				default:
 					break;
+			}
+		}
+	}
+
+	namespace pranktools
+	{
+		void playSound(uint8 sound)						{ pranks::playSound(sound); }
+		float roll()									{ return pranks::roll(); }
+		void say(const std::string& text, int frames)	{ pranks::say(text, frames); }
+		int getSpeechLeft()								{ return pranks::gSpeech.mFrames; }
+		bool findGround(int x, int fromY, int reach, float& outY)	{ return pranks::findGround(x, fromY, reach, outY); }
+		bool isUntouchable()							{ return pranks::isUntouchable(); }
+		bool isOnGround()								{ return pranks::isOnGround(); }
+		bool isFree()									{ return pranks::isFree(); }
+		void protect(int frames)						{ pranks::protect(frames); }
+		void changeRings(int difference)				{ pranks::changeRings(difference); }
+		void changeCharacter(const Vec2f& scale, const Color* tint)	{ pranks::changeCharacter(scale, tint); }
+		void drawBar(float left, float top, float width, float height, const Color& color, uint16 queue)	{ pranks::drawBar(left, top, width, height, color, queue); }
+		bool blowUp()									{ return pranks::blowUp(); }
+		bool isRolling()								{ return (EmulatorInterface::instance().readMemory8(0xffffb02a) & 0x04) != 0; }
+
+		void push(float speedX, float speedY, bool tumbles)
+		{
+			EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
+			emulatorInterface.writeMemory16(0xffffb018, (uint16)(int16)roundToInt(speedX * 256.0f));
+			emulatorInterface.writeMemory16(0xffffb01a, (uint16)(int16)roundToInt(speedY * 256.0f));
+			emulatorInterface.writeMemory16(0xffffb01c, (uint16)(int16)roundToInt(speedX * 256.0f));
+			emulatorInterface.writeMemory8(0xffffb02a, (emulatorInterface.readMemory8(0xffffb02a) | 0x02) & ~0x38);
+			emulatorInterface.writeMemory8(0xffffb040, 0);				// Not a jump
+			if (tumbles && !isRolling())
+			{
+				emulatorInterface.writeMemory8(0xffffb027, (speedX < 0.0f) ? 0xff : 0x01);
+				emulatorInterface.writeMemory8(0xffffb020, 0);
+				emulatorInterface.writeMemory8(0xffffb030, 0);
+				emulatorInterface.writeMemory8(0xffffb031, 0x08);
 			}
 		}
 	}

@@ -25,6 +25,14 @@ namespace n3ds
 		void update(const madeact::Act& act);		// Before each frame of the game
 		void draw(const madeact::Act& act, int cameraX, int cameraY);
 		void clear();
+
+		// More of them, dropped into the act by somebody. In one of the game's own acts, the pictures have to be prepared first (with an
+		// act that only has the kinds of badniks); 0xff is none of them
+		bool isReadyToDrop(int kind);
+		void drop(int kind, int x, int ground);
+		bool isFlying(int kind);
+		int drawFalling(int kind, int x, int y, uint16 queue);		// On the screen, before it lands; "y" are its feet. Returns how tall it is
+		void removeDropped();
 	}
 }
 

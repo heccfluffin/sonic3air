@@ -3,6 +3,17 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 27, 2026
+- Act Machine: a new place opened. ROBOTNIKLAND! It has a gate, a wheel with Egg Mobiles for seats, a parade, loudspeakers that never stop bragging, and a golden statue of a certain genius.
+- Act Machine: eight new things to look out for, borrowed from other zones: rolling logs, mortars, bombs on parachutes, lightning, arrows from the walls, ice that shatters when you roll into it, fireballs and big fans.
+- Act Machine: backgrounds from other zones, turned to colors that go with the act. A city behind the snow, icebergs behind the carnival...
+- Act Machine: 12 more badniks move in, like Toxomister with its smoke, Snale Blaster, Cluckoid, the Fireworms and the Sandworms.
+- Act Machine, fixed: stuck between spikes and a wall, signs and vines in front of things they belong behind, and the picture that raced over from the other end at the start of an act.
+- Call Robotnik! He has TEN new ideas: the Egg-Vac eats rings (until it bursts), a speed trap with tickets, paint, a song he wrote himself, balloons, disco, snow, forty pizzas, fishing, and statues of you know who. He tells you four at a time, tap OTHER IDEAS! for more. (Your friend needs this build, too.)
+- Now and then, somebody else picks up Robotnik's phone. You'll notice. The mustache is VERY convincing.
+- Two new pranks: BANANA PEELS to slip on, and BADNIK DROP, with real badniks on parachutes. They act like themselves once they land.
+- Robotnik doesn't float out of the picture any more when he visits someone at the very start of a level.
+
+## b148 | Dec 27, 2026
 - Pranks get through now! They used to arrive and then just sit there if your friend was in the Act Machine, or get lost for good when a level ended, a boss showed up or something else came first. Now they wait their turn, and one that was interrupted tries again.
 - Pranks work in the Act Machine, too. Rather not? The Friends tab of the 3DS menu has MAIN GAME ONLY for them now, and so do the options.
 - ON THE WAY: while you pick a prank in the Sonic Gear, you see the ones you've already sent, and how they're doing. Flying, waiting for a level, there any second... or GOT THEM! (Your friend needs this build for the last part.)
