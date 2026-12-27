@@ -700,6 +700,26 @@ namespace n3ds
 					return (uint16_t)((mPieces[offset] << 8) | mPieces[offset + 1]);
 				}
 				// How much of a block's pixel column is solid from the bottom up; negative: from the top down
+				int getTilt(int piece, int above, int x) const		// How much its surface goes down in one block from there
+				{
+					int heights[2] = { 0, 0 };
+					for (int k = 0; k < 2; ++k)
+					{
+						const int at = x + k * BLOCK;
+						bool found = false;
+						for (int row = (above != 0) ? -BLOCKS : 0; row < BLOCKS && !found; ++row)
+						{
+							const int solid = getSolid((uint16_t)getBlock((row < 0) ? above : piece, at / BLOCK, row & (BLOCKS - 1)), at % BLOCK);
+							if (solid == 0)
+								continue;
+							found = true;
+							heights[k] = row * BLOCK + ((solid > 0) ? (BLOCK - solid) : 0);
+						}
+						if (!found)
+							return 0;
+					}
+					return heights[1] - heights[0];
+				}
 				int getSolid(uint16_t block, int x) const
 				{
 					if ((block & 0x1000) == 0)
@@ -903,8 +923,40 @@ namespace n3ds
 					}
 					return false;
 				}
-				bool addSlope(int direction, bool isStep = false)	// 1 is down
+				// Pieces that are steep at one end belong to others that are just as steep there: the way up gets steep, stays like that and
+				// gets level again. Otherwise there'd be a sharp tip where they meet
+				static bool canFollow(int tilt, int next)	{ return std::abs(tilt - next) <= 10; }
+				int getTilt() const		// Of the ground so far, down over its last block; 0 if there's a step or a wall
 				{
+					const int x = getX() - 1;
+					if (mColumns.empty() || x < 16 || ground(x) < 0 || ground(x - 16) < 0)
+						return 0;
+					const int tilt = ground(x) - ground(x - 16);
+					return (std::abs(tilt) > 24) ? 0 : tilt;
+				}
+				// Is there a way to go on at that height, down to level ground?
+				bool canGoOn(int y, int tilt, int depth = 0) const
+				{
+					const int height = y & (PIECE - 1);
+					if (canFollow(tilt, 0) && canBeFlat(height))
+						return true;
+					if (depth >= 4)
+						return false;
+					for (const std::vector<Slope>* slopes : { &mTheme.mSlopes, &mKit.mSteps })
+					{
+						for (const Slope& slope : *slopes)
+						{
+							const int next = y + slope.mTo - slope.mFrom;
+							if (((slope.mFrom + PIECE) & (PIECE - 1)) == height && next >= getHighest() && next <= getLowest() &&
+								canFollow(tilt, mZone.getTilt(slope.mPiece, slope.mAbove, 0)) && canGoOn(next, mZone.getTilt(slope.mPiece, slope.mAbove, PIECE - 17), depth + 1))
+								return true;
+						}
+					}
+					return false;
+				}
+				bool addSlope(int direction, bool isStep = false, bool isLastResort = false)	// 1 is down
+				{
+					const int tilt = getTilt();
 					std::vector<const Slope*> slopes;
 					int least = 99;
 					for (int pass = 0; pass < 2; ++pass)
@@ -913,6 +965,8 @@ namespace n3ds
 						{
 							const int y = mY + slope.mTo - slope.mFrom;
 							if ((slope.mTo - slope.mFrom) * direction <= 0 || ((slope.mFrom + PIECE) & (PIECE - 1)) != getHeight() || y < getHighest() || y > getLowest())
+								continue;
+							if (!isLastResort && (!canFollow(tilt, mZone.getTilt(slope.mPiece, slope.mAbove, 0)) || !canGoOn(y, mZone.getTilt(slope.mPiece, slope.mAbove, PIECE - 17))))
 								continue;
 							const int seam = getSeam(slope.mPiece, (mY - slope.mFrom) / PIECE);
 							if (pass == 0)
@@ -930,11 +984,15 @@ namespace n3ds
 				}
 				void makeFlat()		// Goes on until there can be flat ground
 				{
-					for (int tries = 0; tries < 8 && !canBeFlat(getHeight()); ++tries)
+					for (int tries = 0; tries < 8 && (!canBeFlat(getHeight()) || !canFollow(getTilt(), 0)); ++tries)
 					{
 						const int direction = mRandom.chance(50) ? 1 : -1;
-						if (!addSlope(direction))
-							addSlope(-direction);
+						if (!addSlope(direction) && !addSlope(-direction) && !canBeFlat(getHeight()))
+						{
+							// A tip is better than no ground at all
+							if (!addSlope(direction, false, true))
+								addSlope(-direction, false, true);
+						}
 					}
 				}
 				void flat(int count = 1, bool plain = false)
@@ -1212,6 +1270,37 @@ namespace n3ds
 							return;
 					}
 				}
+
+				// From the surface of a platform down to its lower side: there has to be some air between that and the ground
+				int mThickness = 0;
+				int getThickness()
+				{
+					if (mThickness != 0)
+						return mThickness;
+					mThickness = BLOCK;
+					const auto measure = [&](int piece, int height, int firstRow, int lastRow)
+					{
+						for (int row = firstRow; row <= lastRow; ++row)
+						{
+							for (int x = 0; x < BLOCKS; ++x)
+							{
+								if ((mZone.getBlock(piece, x, row) & 0x3ff) != 0)
+									mThickness = std::max(mThickness, (row + 1) * BLOCK - (height & ~15));
+							}
+						}
+					};
+					for (const Platform& platform : mTheme.mPlatforms)
+					{
+						measure(platform.mPiece, platform.mHeight, platform.mFirstRow, platform.mLastRow);
+						for (int end : { (int)mKit.mLeftEnd, (int)mKit.mRightEnd })
+						{
+							if (end != 0)
+								measure(end, platform.mHeight, 0, BLOCKS - 1);
+						}
+					}
+					return mThickness;
+				}
+				inline bool isThickPlatform()  { return getThickness() > 48; }		// Too thick for one that can be reached with a jump
 
 				// Over ground that's already there; both in whole pieces from the left
 				void addPlatform(int column, int count, int y)
@@ -1493,13 +1582,14 @@ namespace n3ds
 				// Part of the zone's own act, if there's one that goes on from here
 				bool addStretch(int most)
 				{
+					const int tilt = getTilt();
 					std::vector<const Stretch*> fitting;
 					int least = 99;
 					for (int pass = 0; pass < 2; ++pass)
 					{
 						for (const Stretch& stretch : getStretches(mTheme))
 						{
-							if (stretch.mCount > most || stretch.mHeight != getHeight() || &stretch == mLastStretch)
+							if (stretch.mCount > most || stretch.mHeight != getHeight() || &stretch == mLastStretch || !canFollow(tilt, mZone.getTilt(mZone.getLayoutPiece(stretch.mColumn, stretch.mRow), 0, 0)))
 								continue;
 							bool isFine = true;
 							for (int k = 0; k < stretch.mCount && isFine; ++k)
@@ -1633,7 +1723,14 @@ namespace n3ds
 						}
 						case Shape::WAVES:
 							for (int direction = mRandom.chance(50) ? 1 : -1; !isDone(1); direction = -direction)
+							{
+								const size_t before = mColumns.size();
 								slope(direction, mRandom.between(1, 2));
+								if (mColumns.size() == before)		// There may be none from here
+									flat(1);
+								if (mColumns.size() == before)
+									return false;
+							}
 							break;
 						case Shape::CHUTE:
 						case Shape::CLIMB:
@@ -2244,7 +2341,7 @@ namespace n3ds
 						const int column = mRandom.between(from / PIECE + 1, std::max(from / PIECE + 1, to / PIECE - 2));
 						const int x = column * PIECE;
 						const int surface = ground(x);
-						const bool isHigh = mRandom.chance(60);
+						const bool isHigh = mRandom.chance(60) || isThickPlatform();
 						const int y = (surface - (isHigh ? 160 : 72)) & ~15;
 						if (x + 2 * PIECE > to || surface < 0 || !isLevel(x - 24, x + 2 * PIECE - 24) || y < 180 || !isOpen(x - 30, x + 2 * PIECE, y - 110, surface - 24) || !isFree(x + 60, 100))
 							continue;
@@ -2782,7 +2879,7 @@ namespace n3ds
 							// Either there's level ground below it, or it's high enough over it: nothing that's partly inside of a slope
 							const bool isLevelBelow = (support >= 0 && lowest - support <= 10);
 							const int up = (ledge.mMove == Move::SPRING) ? 250 : (ledge.mMove == Move::MUSHROOM) ? 200 : 104;
-							if (support < 0 || support - ledge.mY < (isLevelBelow ? 64 : 112) || ledges.size() > 6 || !isOpen(left, right - 1, ledge.mY - up, ledge.mY + 40))
+							if (support < 0 || support - ledge.mY < (isLevelBelow ? std::max(64, std::min(getThickness() + 48, 84)) : std::max(112, getThickness() + 48)) || ledges.size() > 6 || !isOpen(left, right - 1, ledge.mY - up, ledge.mY + 40))
 								break;
 							isDone = (isLevelBelow && support - ledge.mY <= STEP + 26);		// It's still possible to jump that high
 							if (isDone)
@@ -3437,10 +3534,11 @@ namespace n3ds
 						if (high < 0 || std::abs(land[(size_t)(x - 60)] - high) > 10 || land[(size_t)(x + 24)] <= high)
 							continue;
 						int y = (high - mRandom.between(2, 3) * 16) & ~15;
+						const int room = std::max(84, getThickness() + 36);
 						int first = x / PIECE + 1;
-						while ((first + 1) * PIECE - x <= 200 && land[(size_t)(first * PIECE)] < y + 84)
+						while ((first + 1) * PIECE - x <= 200 && land[(size_t)(first * PIECE)] < y + room)
 							++first;
-						while (y > high - STEP && land[(size_t)(first * PIECE)] < y + 84)
+						while (y > high - STEP && land[(size_t)(first * PIECE)] < y + room)
 							y -= 16;
 						const int length = mRandom.between(1, 2);
 						for (int count = 1; count <= 6; ++count)
@@ -3456,7 +3554,7 @@ namespace n3ds
 								if (end + PIECE * 3 > to * PIECE)
 									return false;
 								for (int i = left; i < end && isFine; i += 16)
-									isFine = (land[(size_t)i] >= y + 84);
+									isFine = (land[(size_t)i] >= y + room);
 								isFine = isFine && isOpen(left, end - 1, y - 110, y + 60);
 								parts.push_back(std::make_pair(column2, size));
 								column2 += size + 1;
@@ -3947,9 +4045,13 @@ namespace n3ds
 						{
 							const int count = mRandom.between(3, 4);
 							flat(count + 2);
+							// Thick ones are further up, and there's a spring
+							const int low = isThickPlatform() ? 152 : 72;
+							if (isThickPlatform())
+								addObject(startX + 90, mY - 8, SPRING, YELLOW_UP);
 							for (int k = 0; k < count; ++k)
 							{
-								const int y = mY - 72 - ((k % 2 != 0) ? 64 : 0);
+								const int y = mY - low - ((k % 2 != 0) ? 64 : 0);
 								addPlatform(start + 1 + k, 1, y);
 								if (mRandom.chance(70))
 								{

@@ -15,6 +15,7 @@
 #include "sonic3air/menu/GameMenuBase.h"
 #include "sonic3air/menu/N3DSNearbyArt.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
+#include "sonic3air/menu/N3DSUpdateShow.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/audio/AudioOut.h"
 
@@ -84,15 +85,20 @@ namespace n3ds
 				bool mHasSonic = true;
 				bool mHasRing = false;
 
-				explicit Pictures(int build)
+				void loadPlace(int index)
 				{
-					const Place& place = PLACES[build % 4];
+					const Place& place = PLACES[index % 4];
 					const LevelPiece background[] = { { true, 0, place.mBackgroundY, Recti(0, 0, LOOP_WIDTH, PANEL_Y), 40, 0 } };
 					const LevelPiece floor[] = { { false, place.mFloorX, (int16)(place.mFloorY - place.mAbove), Recti(0, FLOOR_ABOVE - place.mAbove, FLOOR_WIDTH, FLOOR_HEIGHT - FLOOR_ABOVE + place.mAbove), 0, 0 } };
 					mHasLevel = romsprites::drawLevelPieces(place.mZone, 0, background, 1, LOOP_WIDTH, PANEL_Y, mBackground.accessBitmap()) &&
 								romsprites::drawLevelPieces(place.mZone, 0, floor, 1, FLOOR_WIDTH, FLOOR_HEIGHT, mFloor.accessBitmap(), 0);
 					mBackground.bitmapUpdated();
 					mFloor.bitmapUpdated();
+				}
+
+				explicit Pictures(int build)
+				{
+					loadPlace(build);
 
 					// Regular Sonic's art and mappings
 					for (int k = 0; k < NUM_FRAMES; ++k)
@@ -156,7 +162,10 @@ namespace n3ds
 				std::unique_ptr<Pictures> mPictures;
 				float mSpeed = 0.0f;				// Pixels per second
 				float mDistance = 0.0f;
-				float mJump = -1.0f;				// How far into the jump, in pixels
+				float mJump = -1.0f;				// How far into the jump along an arc of rings, in pixels
+				Runner mRunner;
+				std::unique_ptr<Show> mShow;
+				int mPlace = 0;
 				std::vector<Ring> mRings;
 				std::vector<Sparkle> mSparkles;
 				int mCollected = 0;
@@ -212,6 +221,9 @@ namespace n3ds
 				gScreen.mInstalling = true;
 				gScreen.mPictures = std::move(pictures);
 				gScreen.mLines = lines;
+				gScreen.mPlace = info.mBuild % 4;
+				gScreen.mShow.reset(new Show(GROUND_Y, SONIC_X));
+				gScreen.mShow->setPlace(gScreen.mPlace);
 				AudioOut::instance().setModBrowserMusic();
 				playSound(0x63);
 				updater::install();
@@ -230,7 +242,7 @@ namespace n3ds
 				return (t <= 0.0f || t >= 1.0f) ? 0.0f : (4.0f * t * (1.0f - t) * 62.0f);
 			}
 
-			void updateScene(float timeElapsed, const updater::Status& status)
+			void updateScene(float timeElapsed, const updater::Status& status, bool jump)
 			{
 				Screen& screen = gScreen;
 				screen.mSceneTime += timeElapsed;
@@ -252,10 +264,18 @@ namespace n3ds
 				// Sonic runs as fast as the Internet lets him. Once everything's there, he gets all of the rings and comes to a stop
 				const int percent = getPercent(status);
 				const bool ringsLeft = (screen.mCollected < percent);
-				const float target = (running || ringsLeft) ? (300.0f + std::min(screen.mSmoothBytes / 4000.0f, 300.0f) + (float)std::min(percent - screen.mCollected, 40) * 6.0f) : 0.0f;
+				const float target = (running || ringsLeft) ? (300.0f + std::min(screen.mSmoothBytes / 4000.0f, 300.0f) + (float)std::min(percent - screen.mCollected, 40) * 6.0f + ((screen.mShow && screen.mShow->isFast()) ? 220.0f : 0.0f)) : 0.0f;
 				screen.mSpeed += clamp(target - screen.mSpeed, -timeElapsed * 500.0f, timeElapsed * 300.0f);
 				const float way = screen.mSpeed * timeElapsed;
 				screen.mDistance = std::fmod(screen.mDistance + way, (float)(LOOP_WIDTH * 4));
+
+				// Whoever's waiting may jump along
+				if (jump && screen.mSpeed > 60.0f && !screen.mRunner.mIsJumping && screen.mJump < 0.0f)
+				{
+					screen.mRunner.jump(330.0f);
+					playSound(0x62);
+				}
+				screen.mRunner.update(timeElapsed);
 
 				// A ring for each percent, in rows and in arcs to jump along
 				screen.mNextRings -= way;
@@ -276,7 +296,7 @@ namespace n3ds
 				{
 					Ring& ring = screen.mRings[k];
 					ring.mX -= way;
-					if (ring.mHeight > 0.0f && screen.mJump < 0.0f && ring.mX <= (float)SONIC_X + 16.0f && ring.mX > (float)SONIC_X - 10.0f && ring.mHeight < 42.0f)
+					if (ring.mHeight > 0.0f && screen.mJump < 0.0f && !screen.mRunner.mIsJumping && ring.mX <= (float)SONIC_X + 16.0f && ring.mX > (float)SONIC_X - 10.0f && ring.mHeight < 42.0f)
 						screen.mJump = 0.0f;
 					if (ring.mX <= (float)SONIC_X)
 					{
@@ -293,6 +313,22 @@ namespace n3ds
 				{
 					screen.mJump += way;
 					if (screen.mJump >= (float)JUMP_WIDTH || way <= 0.0f)
+						screen.mJump = -1.0f;
+				}
+				if (!screen.mRunner.mIsJumping)
+				{
+					screen.mRunner.mIsOnArc = (screen.mJump >= 0.0f);
+					screen.mRunner.mHeight = getJumpHeight(screen.mJump);
+				}
+				if (screen.mShow)
+				{
+					if (screen.mShow->update(timeElapsed, way, status.mPhase == Phase::DOWNLOADING, percent, screen.mRunner))
+					{
+						screen.mPlace = (screen.mPlace + 1) % 4;
+						screen.mPictures->loadPlace(screen.mPlace);
+						screen.mShow->setPlace(screen.mPlace);
+					}
+					if (screen.mRunner.mIsJumping)
 						screen.mJump = -1.0f;
 				}
 				for (size_t k = 0; k < screen.mSparkles.size(); )
@@ -333,7 +369,7 @@ namespace n3ds
 				drawer.printText(global::mSonicFontB, Recti(130, y, 0, 10), value, 3, Color::WHITE);
 			}
 
-			void drawSonic(Drawer& drawer, bool ball, float x, float y, float scale)
+			void drawSonic(Drawer& drawer, bool ball, float x, float y, float scale, float alpha = 1.0f)
 			{
 				Pictures& pictures = *gScreen.mPictures;
 				if (!pictures.mHasSonic || scale <= 0.05f)
@@ -342,7 +378,7 @@ namespace n3ds
 				const int frame = ball ? BALL_ORDER[(int)(time * 30.0f) & 7] : ((int)(time * (10.0f + gScreen.mSpeed * 0.02f)) & 3);
 				DrawerTexture& texture = pictures.mSonic[frame];
 				const Vec2i& origin = pictures.mOrigins[frame];
-				drawer.drawRect(Recti(roundToInt(x - (float)origin.x * scale), roundToInt(y - (float)origin.y * scale), std::max(roundToInt((float)texture.getWidth() * scale), 1), std::max(roundToInt((float)texture.getHeight() * scale), 1)), texture);
+				drawer.drawRect(Recti(roundToInt(x - (float)origin.x * scale), roundToInt(y - (float)origin.y * scale), std::max(roundToInt((float)texture.getWidth() * scale), 1), std::max(roundToInt((float)texture.getHeight() * scale), 1)), texture, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 
 			void renderScene(Drawer& drawer, int width, int height, const updater::Status& status)
@@ -387,6 +423,9 @@ namespace n3ds
 					}
 				}
 
+				if (screen.mShow)
+					screen.mShow->drawBehind(drawer, screen.mRunner);
+
 				// Rings
 				for (const Ring& ring : screen.mRings)
 				{
@@ -418,8 +457,14 @@ namespace n3ds
 				}
 				else
 				{
-					const float jump = getJumpHeight(screen.mJump);
-					drawSonic(drawer, jump > 0.0f, (float)SONIC_X, (float)(GROUND_Y - ((jump > 0.0f) ? 14 : 19)) - jump, 1.0f);
+					const bool ball = screen.mRunner.isBall();
+					const float y = (float)(GROUND_Y - (ball ? 14 : 19)) - screen.mRunner.mHeight;
+					if (screen.mShow && screen.mShow->isFast())
+					{
+						for (int k = 2; k > 0; --k)
+							drawSonic(drawer, ball, (float)(SONIC_X - k * 15), y, 1.0f, 0.5f - (float)k * 0.15f);
+					}
+					drawSonic(drawer, ball, (float)SONIC_X, y, 1.0f);
 				}
 				for (const Sparkle& sparkle : screen.mSparkles)
 				{
@@ -428,8 +473,14 @@ namespace n3ds
 						drawPlus(drawer, roundToInt(sparkle.mX) + (k - 1) * (3 + roundToInt(t * 6.0f)), roundToInt(sparkle.mY) + ((k & 1) ? -1 : 1) * roundToInt(3.0f + t * 4.0f), 1 + roundToInt((1.0f - t) * 2.0f), Color(1.0f, 0.95f, 0.5f, 1.0f - t));
 				}
 
+				if (screen.mShow)
+				{
+					screen.mShow->drawInFront(drawer, screen.mRunner);
+					screen.mShow->drawFlash(drawer, Recti(0, 0, width, PANEL_Y));
+				}
+
 				// Like in the game: what has arrived, how long it's been, and the percent
-				drawHud(drawer, 10, "SCORE", std::to_string((status.mPhase == Phase::DOWNLOADING) ? (status.mBytes / 1024) : (getPercent(status) == 100) ? (updater::getDownloadSize() / 1024) : 0));
+				drawHud(drawer, 10, "SCORE", std::to_string((uint64)(screen.mShow ? screen.mShow->getScore() : 0) + ((status.mPhase == Phase::DOWNLOADING) ? (status.mBytes / 1024) : (getPercent(status) == 100) ? (updater::getDownloadSize() / 1024) : 0)));
 				drawHud(drawer, 26, "TIME", String(0, "%d:%02d", (int)screen.mSceneTime / 60, (int)screen.mSceneTime % 60).toStdString());
 				drawHud(drawer, 42, "RINGS", std::to_string(screen.mCollected));
 
@@ -466,7 +517,7 @@ namespace n3ds
 				}
 				else
 				{
-					const Recti bar(12, PANEL_Y + 24, width - 24 - ((status.mPhase == Phase::INSTALLING) ? 0 : 58), 8);
+					const Recti bar(12, PANEL_Y + 24, width - 24 - ((status.mPhase == Phase::INSTALLING) ? 0 : 104), 8);
 					const float share = (status.mTotalBytes > 0 && status.mPhase >= Phase::DOWNLOADING) ? std::min((float)status.mBytes / (float)status.mTotalBytes, 1.0f) : 0.0f;
 					const int filled = roundToInt((float)(bar.width - 2) * share);
 					drawer.drawRect(bar, Color(0.6f, 0.8f, 1.0f));
@@ -476,7 +527,7 @@ namespace n3ds
 					if (pictures.mHasRing && status.mPhase != Phase::INSTALLING)
 						drawer.drawRect(Recti(bar.x + 1 + filled - 8, bar.y - 4, 16, 16), pictures.mRing[(int)(screen.mSceneTime * 12.0f) & 7]);
 					if (status.mPhase != Phase::INSTALLING)
-						drawer.printText(global::mOxyfontTiny, Recti(width - 12, bar.y - 1, 0, 10), "B: Cancel", 3, Color(0.8f, 0.85f, 0.95f));
+						drawer.printText(global::mOxyfontTiny, Recti(width - 12, bar.y - 1, 0, 10), "A: Jump   B: Cancel", 3, Color(0.8f, 0.85f, 0.95f));
 				}
 			}
 
@@ -629,7 +680,7 @@ namespace n3ds
 					playSound(0xad);
 					updater::cancel();
 				}
-				updateScene(std::min(timeElapsed, 0.1f), status);
+				updateScene(std::min(timeElapsed, 0.1f), status, accept);
 				return;
 			}
 

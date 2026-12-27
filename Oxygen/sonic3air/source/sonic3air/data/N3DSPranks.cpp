@@ -34,6 +34,8 @@
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
+#include "oxygen/platform/3ds/N3DSFeatures.h"
+#include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSMemory.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
@@ -43,6 +45,8 @@
 #include "oxygen/simulation/CodeExec.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/Simulation.h"
+
+#include <3ds.h>
 
 
 namespace n3ds
@@ -94,6 +98,7 @@ namespace n3ds
 				int mFrames = 0;			// How long there was no chance for it
 				bool mWasTold = false;		// ... and whoever sent it knows
 				bool mIsBack = false;		// Something got in its way the first time
+				bool mIsRobotniks = false;	// His own idea, nobody sent it
 			};
 			const size_t MAX_WAITING = 6;
 			std::vector<Waiting> gWaiting;
@@ -105,6 +110,42 @@ namespace n3ds
 			robotnikraid::Visitor gVisitor;
 			std::string gFrom;
 			uint64 gFromId = 0;
+			bool gIsRobotniks = false;
+
+			// Every 20 minutes in the acts, Robotnik has an idea of his own. What sends the player away isn't among them
+			const int ROBOTNIK_FRAMES = 20 * 60 * 60;
+			const int ROBOTNIK_SAVE_FRAMES = 5 * 60 * 60;
+			const char* const ROBOTNIK_FILE = "sdmc:/3ds/sonic3air/savedata/3ds_robotnik.txt";
+			const char* const ROBOTNIK_NOTICES[friends::NUM_PRANKS] =
+			{
+				"A present! From ME! TOTALLY safe!",
+				"I baked you a PIE! Hehehe!",
+				"I turned your world UPSIDE DOWN!",
+				"I rented a ship. YOU get seasick!",
+				"I swapped your shoes. Take a few steps!",
+				"I came to see you MYSELF!",
+				"I made you a little cloud. It LIKES you!",
+				"Rings from ME! Take them ALL! Hehehe!",
+				nullptr,
+				nullptr,
+				"My own design: THE MUSTACHE!",
+				"",
+				"I did some gardening. DON'T stand still!",
+				"BOING! It's ME! BOING! Hohoho!",
+				"I hid a few springs. MIND YOUR STEP!",
+				"I dropped something. LOOK UP!",
+				"You were TOO TALL. I fixed it!",
+				"I hired a lumberjack. HERE HE COMES!",
+				"I'm going BOWLING. You're the PIN!",
+				"Let ME lend you a hand. A BIG one!"
+			};
+			int gRobotnikFrames = -1;		// Not loaded yet
+			int gRobotniksLast = -1;		// Never the same one twice in a row
+
+			std::string getTipster()		// Who told him where the player is
+			{
+				return gIsRobotniks ? std::string("An Egg Robo") : gFrom;
+			}
 
 			// The cloud and its rain, or the rings; in the level
 			struct Drop
@@ -1527,7 +1568,7 @@ namespace n3ds
 			void updateBombs()
 			{
 				if (gFrames == 130)
-					say(gFrom + " told me EVERYTHING! You're DOOMED!", 130);
+					say(getTipster() + " told me EVERYTHING! You're DOOMED!", 130);
 				else if (gFrames == FIRST_BOMB - 40)
 					say("BOMBS AWAY!", 90);
 				for (int k = 0; k < NUM_BOMBS; ++k)
@@ -1567,7 +1608,7 @@ namespace n3ds
 				const bool justPressed = (pressed && !gPressed);
 				gPressed = pressed;
 				if (gFrames == 130 && gJob == Job::CAGE)
-					say(gFrom + " said you'd be here. Hold still!", 130);
+					say(getTipster() + " said you'd be here. Hold still!", 130);
 				if (gFrames == LAST_WORDS + 60 && cage.mPhase == Cage::Phase::AWAY && gKnocked == 0 && gJob == Job::CAGE)
 					say("Out of cages?! Bah! I'll get you yet!", 160);
 				switch (cage.mPhase)
@@ -1690,7 +1731,7 @@ namespace n3ds
 				Ray& ray = gRay;
 				++ray.mTicks;
 				if (gFrames == 130)
-					say("Thank you, " + gFrom + "! TARGET FOUND!", 130);
+					say("Thank you, " + (gIsRobotniks ? std::string("my radar") : gFrom) + "! TARGET FOUND!", 130);
 				if (gFrames == LAST_WORDS + 60)
 					say((ray.mHits == 0) ? "Not ONE hit?! I need glasses! ...I HAVE glasses!" : (ray.mHits < 3) ? "HOHOHO! Medium rare!" : "HOHOHO! Crispy! Just how I like it!", 170);
 				switch (ray.mPhase)
@@ -1798,7 +1839,7 @@ namespace n3ds
 				const bool justPressed = (pressed && !gPressed);
 				gPressed = pressed;
 				if (gFrames == 130)
-					say(gFrom + " says there's a PRIZE here!", 130);
+					say(getTipster() + " says there's a PRIZE here!", 130);
 				switch (claw.mPhase)
 				{
 					case Claw::Phase::AWAY:
@@ -2010,7 +2051,7 @@ namespace n3ds
 			void updatePhotos()
 			{
 				if (gFrames == 130)
-					say("There you are! " + gFrom + " called me!", 130);
+					say("There you are! " + getTipster() + " called me!", 130);
 				for (int k = 0; k < NUM_SHOTS; ++k)
 				{
 					const int time = gFrames - FIRST_SHOT - k * SHOT_STEP;
@@ -2468,6 +2509,7 @@ namespace n3ds
 				gStepWait = 0;
 				gFrom = next.mFrom;
 				gFromId = next.mFromId;
+				gIsRobotniks = next.mIsRobotniks;
 				gPosters.clear();
 				gConfetti.clear();
 				gJob = (Job)(next.mJob % (int)Job::_NUM);
@@ -2481,6 +2523,11 @@ namespace n3ds
 					renewPicture(POSTER);
 				if (next.mIsBack)
 					gear::showNotice(next.mFrom, (gCurrent == friends::PRANK_BANISH) ? "didn't forget: the hole is back!" : "still has that trip for you!");
+				else if (gIsRobotniks)
+				{
+					if (ROBOTNIK_NOTICES[gCurrent][0] != 0)
+						gear::showNotice(gFrom, ROBOTNIK_NOTICES[gCurrent]);
+				}
 				else if (INFOS[gCurrent].mNotice[0] != 0)
 					gear::showNotice(next.mFrom, INFOS[gCurrent].mNotice);
 				gearsounds::play(Sound::PRANK);
@@ -2971,8 +3018,71 @@ namespace n3ds
 				return true;
 			}
 
+			void saveRobotnik()
+			{
+				char text[48];
+				snprintf(text, sizeof(text), "frames=%d\nlast=%d\n", gRobotnikFrames, gRobotniksLast);
+				filewriter::writeFile(ROBOTNIK_FILE, std::vector<uint8_t>(text, text + strlen(text)), [](bool success, uint32_t)
+				{
+					if (!success)
+						RMX_LOG_INFO("Pranks: could not save " << ROBOTNIK_FILE);
+				});
+			}
+
+			// Each frame an act is being played
+			void countForRobotnik()
+			{
+				if (!features::isOn(features::Feature::ROBOTNIK_PRANKS) || !features::isOn(features::Feature::SONIC_GEAR))		// The Gear shows who it was
+					return;
+				if (gRobotnikFrames < 0)
+				{
+					gRobotnikFrames = 0;
+					if (FILE* file = fopen(ROBOTNIK_FILE, "r"))
+					{
+						if (fscanf(file, "frames=%d\nlast=%d", &gRobotnikFrames, &gRobotniksLast) < 1)
+							gRobotnikFrames = 0;
+						fclose(file);
+						gRobotnikFrames = clamp(gRobotnikFrames, 0, ROBOTNIK_FRAMES);
+					}
+				}
+				if (gRobotnikFrames < ROBOTNIK_FRAMES)
+				{
+					if (++gRobotnikFrames % ROBOTNIK_SAVE_FRAMES == 0)		// So it goes on from there next time
+						saveRobotnik();
+					return;
+				}
+				if (!gWaiting.empty() || gCurrent >= 0 || giftdrop::isWaiting())		// Friends first
+					return;
+
+				uint32 random = (uint32)(svcGetSystemTick() >> 7);
+				int prank = -1;
+				for (int tries = 0; tries < 50 && (prank < 0 || prank == gRobotniksLast || nullptr == ROBOTNIK_NOTICES[prank]); ++tries)
+				{
+					random = random * 1103515245 + 12345;
+					prank = (int)((random >> 16) % (uint32)friends::NUM_PRANKS);
+				}
+				if (nullptr == ROBOTNIK_NOTICES[prank])
+					prank = friends::PRANK_PIE;
+				gRobotniksLast = prank;
+				gRobotnikFrames = 0;
+				saveRobotnik();
+				RMX_LOG_INFO("Pranks: Robotnik has an idea: " << INFOS[prank].mName);
+				pranks::add((uint8)prank, "Robotnik", 0, (uint8)((random >> 8) % (uint32)Job::_NUM));
+				if (prank == friends::PRANK_BOX)
+					gear::showNotice("Robotnik", ROBOTNIK_NOTICES[prank]);
+				else
+					gWaiting.back().mIsRobotniks = true;
+			}
+
 			void end()
 			{
+				// He wants everyone to know, unless there's been an answer already
+				if (gIsRobotniks && gCurrent >= 0 && gCurrent != friends::PRANK_GOLD && gCurrent != friends::PRANK_ALARM && !isBossPrank(gCurrent))
+				{
+					static const char* const BOASTS[4] = { "Hohoho! That was ME!", "Hehe! ALL MY idea!", "Did you like it? It was ME! Hohoho!", "Signed: Dr. Robotnik, GENIUS!" };
+					gear::showNotice("Robotnik", BOASTS[(svcGetSystemTick() >> 9) & 3]);
+				}
+				gIsRobotniks = false;
 				clearGuest();
 				gCurrent = -1;
 				gGo = false;
@@ -3120,6 +3230,8 @@ namespace n3ds
 				}
 				return;
 			}
+			if (allowed && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && emu().readMemory16(0xfffff63a) == 0 && emu().readMemory8(0xffffb005) == 0x02)
+				countForRobotnik();
 			if (gWaiting.empty() && gCurrent < 0 && !gMoved.mActive)
 				return;
 

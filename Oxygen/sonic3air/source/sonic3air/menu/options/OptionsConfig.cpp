@@ -157,6 +157,10 @@ void OptionsConfig::buildSystem()
 			.addOption("Off", 0)
 			.addOption("On", 1);
 
+		configBuilder.addSetting("Pranks by Robotnik", option::N3DS_ROBOTNIK_PRANKS)
+			.addOption("Off", 0)
+			.addOption("On", 1);
+
 		configBuilder.addSetting("Raids by Friends", option::N3DS_RAIDS)
 			.addOption("Off", 0)
 			.addOption("On", 1);

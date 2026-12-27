@@ -17,6 +17,7 @@ namespace n3ds
 			CHALLENGES,			// Robotnik's daily challenges, the Chaos Challenge and the medal
 			BANK_ALARM,
 			RAIDS,				// Friends may send their badniks
+			ROBOTNIK_PRANKS,	// Every 20 minutes, one of his own
 			UPDATE_NOTICE,		// The little card in the main menu
 			SAVE_BUTTONS,		// SAVE and LOAD on the bottom screen
 			SCREENSHOTS,		// L + R
