@@ -1219,6 +1219,7 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 	std::string leftOut;
 	int numLeftOut = 0;
 	bool isFresh = false;
+	modManager.clearBrokenMods();
 	while (true)
 	{
 		n3ds::memory::resetModUsage();
@@ -1234,6 +1235,15 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 			RMX_LOG_INFO("Mods: not enough memory for " << mods.size() << " mods" << (isFresh ? "" : ", once more from the start"));
 		}
 		n3ds::memory::setCareful(false);
+		if (loaded)
+		{
+			mods = modManager.getActiveMods();		// Without those whose scripts don't work, and maybe in another order
+			for (Mod* mod : modManager.getBrokenMods())
+			{
+				if (std::find(turnedOff.begin(), turnedOff.end(), mod) == turnedOff.end())
+					turnedOff.push_back(mod);
+			}
+		}
 		if (!loaded && !isFresh)
 		{
 			// The mods from before were partly still there, and what's free was in small pieces. So everything has to go first
@@ -1291,6 +1301,12 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 	}
 	if (!missing.empty())
 		mMemoryMessage += (mMemoryMessage.empty() ? "" : " ") + missing;
+	for (const Mod* mod : modManager.getBrokenMods())
+	{
+		if (mMemoryMessage.empty())
+			mMemoryTitle = "That one doesn't work!";
+		mMemoryMessage += (mMemoryMessage.empty() ? "\"" : " \"") + mod->mDisplayName + "\" has errors in its scripts, or doesn't fit to your other mods, so it stays off.";
+	}
 #else
 	modManager.setActiveMods(activeMods);
 #endif

@@ -148,13 +148,50 @@ LemonScriptProgram::LoadScriptsResult LemonScriptProgram::loadScripts(std::wstri
 
 	// Loop to immediately retry script loading after compilation failed
 	LoadingResult loadingResult = LoadingResult::FAILED_RETRY;
+	bool isMainScriptLoaded = false;
+#if defined(PLATFORM_3DS)
+	std::vector<const Mod*> movedMods;
+	std::vector<const Mod*> brokenMods;
+#endif
 	while (loadingResult == LoadingResult::FAILED_RETRY)
 	{
-		loadingResult = loadAllScriptModules(loadOptions, mainScriptReloadNeeded ? baseScriptFilename : L"", modsToLoad);
+	#if defined(PLATFORM_3DS)
+		mFailedMod = nullptr;
+	#endif
+		loadingResult = loadAllScriptModules(loadOptions, (mainScriptReloadNeeded && !isMainScriptLoaded) ? baseScriptFilename : L"", modsToLoad);
+	#if defined(PLATFORM_3DS)
+		if (loadingResult != LoadingResult::SUCCESS && nullptr != mFailedMod)
+		{
+			// Without any scripts, nothing in the game works any more, so it's better to do without that one mod. But maybe it only gets confused by
+			// what another one brings with it: some use parts of an older version of the Extra Character Framework if it's there already. So before
+			// all others, it gets another chance
+			const Mod* mod = mFailedMod;
+			isMainScriptLoaded = true;
+			loadingResult = LoadingResult::FAILED_RETRY;
+			modsToLoad.erase(std::remove(modsToLoad.begin(), modsToLoad.end(), mod), modsToLoad.end());
+			if (std::find(movedMods.begin(), movedMods.end(), mod) == movedMods.end() && !modsToLoad.empty())
+			{
+				RMX_LOG_INFO("Mods: " << mod->mDisplayName << " has script errors, once more before the others");
+				movedMods.push_back(mod);
+				modsToLoad.insert(modsToLoad.begin(), mod);
+			}
+			else
+			{
+				RMX_LOG_INFO("Mods: " << mod->mDisplayName << " has script errors, so it's off now");
+				movedMods.erase(std::remove(movedMods.begin(), movedMods.end(), mod), movedMods.end());
+				brokenMods.push_back(mod);
+			}
+		}
+	#endif
 	}
 
 	if (loadingResult != LoadingResult::SUCCESS)
 		return LoadScriptsResult::FAILED;
+
+#if defined(PLATFORM_3DS)
+	if (!movedMods.empty() || !brokenMods.empty())
+		ModManager::instance().onScriptsFailed(movedMods, brokenMods);
+#endif
 
 	// Build lemon script program from modules
 	mInternal.mProgram.addModule(mInternal.mLemonCoreModule);
@@ -402,6 +439,9 @@ LemonScriptProgram::LoadingResult LemonScriptProgram::loadAllScriptModules(const
 				}
 				else
 				{
+				#if defined(PLATFORM_3DS)
+					mFailedMod = mod;
+				#endif
 					mInternal.mModModules.pop_back();
 					delete module;
 					break;
@@ -503,6 +543,13 @@ LemonScriptProgram::LoadingResult LemonScriptProgram::loadScriptModule(lemon::Mo
 		RMX_ERROR("Script compilation failed due to an unhandled exception", );
 	}
 
+#if defined(PLATFORM_3DS)
+	if (compiler.getErrors().empty())		// After an exception
+	{
+		module.clear();
+		return LoadingResult::FAILED_CONTINUE;
+	}
+#endif
 	for (const lemon::Compiler::ErrorMessage& error : compiler.getErrors())
 	{
 		String errorMessage;
@@ -534,6 +581,15 @@ LemonScriptProgram::LoadingResult LemonScriptProgram::loadScriptModule(lemon::Mo
 	// Clear module to get rid of invalid content built during the compilation attempt
 	//  -> This is particularly relevant if the user choses to retry the script compilation
 	module.clear();
+
+#if defined(PLATFORM_3DS)
+	if (&module != &mInternal.mScriptModule)
+	{
+		// Nobody can fix a mod's script right now, so it's not worth a question. See "loadScripts" for what happens then
+		RMX_LOG_INFO(text);
+		return LoadingResult::FAILED_CONTINUE;
+	}
+#endif
 
 	// Don't show an assert break message box again during debugging, because LEMON_DEBUG_BREAK already brought one up
 	if (!rmx::ErrorHandling::isDebuggerAttached())

@@ -163,6 +163,15 @@ void EngineMain::onActiveModsChanged()
 	// Scripts need to be reloaded
 	Application::instance().getSimulation().reloadScriptsAfterModsChange();
 
+#if defined(PLATFORM_3DS)
+	// Mods with scripts that don't work are off now, or in another place. So everything else once more, but the scripts are done
+	if (ModManager::instance().takeScriptChanges())
+	{
+		onActiveModsChanged();
+		return;
+	}
+#endif
+
 	// Inform the delegate as well
 	mDelegate.onActiveModsChanged();
 }

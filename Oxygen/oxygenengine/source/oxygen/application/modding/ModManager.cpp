@@ -108,8 +108,36 @@ void ModManager::clear()
 		delete mod;
 	mAllMods.clear();
 	mActiveMods.clear();
+#if defined(PLATFORM_3DS)
+	mBrokenMods.clear();
+#endif
 	mModsByLocalDirectoryHash.clear();
 }
+
+#if defined(PLATFORM_3DS)
+void ModManager::onScriptsFailed(const std::vector<const Mod*>& movedMods, const std::vector<const Mod*>& brokenMods)
+{
+	// The last one that was moved is the first one now
+	for (const Mod* mod : movedMods)
+	{
+		const auto it = std::find(mActiveMods.begin(), mActiveMods.end(), mod);
+		if (it != mActiveMods.end())
+			std::rotate(mActiveMods.begin(), it, it + 1);
+	}
+	for (const Mod* mod : brokenMods)
+	{
+		const auto it = std::find(mActiveMods.begin(), mActiveMods.end(), mod);
+		if (it == mActiveMods.end())
+			continue;
+		(*it)->mState = Mod::State::INACTIVE;
+		mBrokenMods.push_back(*it);
+		mActiveMods.erase(it);
+	}
+	mHasScriptChanges = true;
+	onActiveModsChanged(true);		// Only the lists in here
+	saveActiveMods();
+}
+#endif
 
 bool ModManager::rescanMods()
 {

@@ -929,6 +929,13 @@ void GameApp::updateBottomScreen(float timeElapsed)
 				n3ds::gear::showNotice("Your mods are off", "The last start didn't get past them");
 			else if (!ModManager::instance().getTooLargeForStart().empty())
 				n3ds::gear::showNotice("Not enough memory for all", ModManager::instance().getTooLargeForStart() + " is off now");
+			else if (ModManager::instance().takeScriptChanges() && !ModManager::instance().getBrokenMods().empty())
+			{
+				// Its sprites and sounds are still there
+				EngineMain::instance().onActiveModsChanged();
+				AudioOut::instance().restartMenuMusic();
+				n3ds::gear::showNotice(ModManager::instance().getBrokenMods().front()->mDisplayName + " is off now", "It has errors, or doesn't fit to the others");
+			}
 		}
 	}
 	n3ds::filewriter::update();		// Files written in the background (save states, 3DS menu choices): report finished ones

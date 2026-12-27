@@ -116,6 +116,9 @@ private:
 	};
 
 private:
+#if defined(PLATFORM_3DS)
+	const Mod* mFailedMod = nullptr;		// The one whose scripts didn't compile
+#endif
 	LoadingResult loadAllScriptModules(const LoadOptions& loadOptions, std::wstring_view baseScriptFilename, const std::vector<const Mod*>& modsToLoad);
 
 	bool loadBaseScriptFromSource(lemon::GlobalsLookup& globalsLookup, std::wstring_view filename, uint32 coreModuleDependencyHash, const LoadOptions& loadOptions, LoadingResult& outLoadingResult);

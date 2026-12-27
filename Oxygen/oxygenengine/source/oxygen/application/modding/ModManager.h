@@ -30,6 +30,12 @@ public:
 
 #if defined(PLATFORM_3DS)
 	inline const std::string& getTooLargeForStart() const  { return mTooLargeForStart; }		// Name of the mod that got turned off because of the last start
+
+	// Scripts that didn't compile: some of the mods had to be loaded before all others, some don't work at all and are off now
+	void onScriptsFailed(const std::vector<const Mod*>& movedMods, const std::vector<const Mod*>& brokenMods);
+	inline bool takeScriptChanges()							{ const bool result = mHasScriptChanges;  mHasScriptChanges = false;  return result; }		// True if everything else needs to be loaded again
+	inline const std::vector<Mod*>& getBrokenMods() const	{ return mBrokenMods; }
+	inline void clearBrokenMods()							{ mBrokenMods.clear(); }
 #endif
 
 	void startup();
@@ -67,6 +73,8 @@ private:
 	std::vector<Mod*> mActiveMods;
 #if defined(PLATFORM_3DS)
 	std::string mTooLargeForStart;
+	std::vector<Mod*> mBrokenMods;
+	bool mHasScriptChanges = false;
 #endif
 	std::unordered_map<uint64, Mod*> mActiveModsByNameHash;		// Each mod is registered by both its internal name and display name
 	std::unordered_map<uint64, Mod*> mModsByLocalDirectoryHash;
