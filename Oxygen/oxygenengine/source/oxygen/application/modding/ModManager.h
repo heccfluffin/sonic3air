@@ -27,6 +27,9 @@ public:
 	inline const std::unordered_map<uint64, Mod*>& getModsByIDHash() const			{ return mModsByIDHash; }
 
 	Mod* findModByIDHash(uint64 idHash) const  { return mapFindOrDefault(mModsByIDHash, idHash, nullptr); }
+#if defined(PLATFORM_3DS)
+	Mod* findModByLocalHash(uint64 localDirectoryHash) const  { return mapFindOrDefault(mModsByLocalDirectoryHash, localDirectoryHash, nullptr); }
+#endif
 
 #if defined(PLATFORM_3DS)
 	inline const std::string& getTooLargeForStart() const  { return mTooLargeForStart; }		// Name of the mod that got turned off because of the last start
@@ -42,6 +45,9 @@ public:
 	void clear();
 	bool rescanMods();
 	void saveActiveMods();
+#if defined(PLATFORM_3DS)
+	void saveActiveMods(const std::vector<Mod*>& activeMods);		// Not necessarily the ones that are active now
+#endif
 
 	void setActiveMods(const std::vector<Mod*>& newActiveModsList);
 

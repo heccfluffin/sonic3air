@@ -320,6 +320,12 @@ void ModsMenu::update(float timeElapsed)
 			{
 				playMenuSound(0xad);
 				mMemoryMessage.clear();
+				if (mRestartAfterMessage)
+				{
+					// The menu shows them all as inactive until then
+					n3ds::memory::prepareRestart();
+					FTX::System->quit();
+				}
 			}
 			return;
 		}
@@ -931,7 +937,7 @@ void ModsMenu::render()
 				{
 					// How much of the memory it takes, and how much there is
 					const float usage = (float)n3ds::memory::getModUsage(modEntry->mMod->mLocalDirectoryHash) / 1048576.0f;
-					drawer.printText(global::mOxyfontSmallNoOutline, rect + Vec2i(8, 0), String(0, "Memory: %.1f MB for this mod, %d MB still free", usage, (int)(n3ds::memory::getFree() / 1048576)), 1, Color(0.6f, 0.9f, 1.0f, mVisibility));
+					drawer.printText(global::mOxyfontSmallNoOutline, rect + Vec2i(8, 0), String(0, "Memory: %.1f MB for this mod, room for %d MB more", usage, (int)((n3ds::memory::getFree() > n3ds::memory::KEPT_FOR_GAME) ? ((n3ds::memory::getFree() - n3ds::memory::KEPT_FOR_GAME) / 1048576) : 0)), 1, Color(0.6f, 0.9f, 1.0f, mVisibility));
 					rect.y += 15;
 				}
 			#endif
@@ -1217,11 +1223,22 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 	}
 	arrangeMods(mods, missing, turnedOff);
 	std::string leftOut;
+	std::string unreadable;
 	int numLeftOut = 0;
 	bool isFresh = false;
+	bool needsCleaning = false;
+	mRestartAfterMessage = false;
 	modManager.clearBrokenMods();
 	while (true)
 	{
+		if (needsCleaning)
+		{
+			// After a "std::bad_alloc", parts of the mods are still there, and what's free is in small pieces. So everything has to go first
+			RawDataCollection::instance().clear();
+			modManager.setActiveMods({});
+			needsCleaning = false;
+			RMX_LOG_INFO("Mods: everything's gone for now, " << n3ds::memory::getSummary());
+		}
 		n3ds::memory::resetModUsage();
 		n3ds::memory::setCareful(true);
 		bool loaded = false;
@@ -1232,7 +1249,8 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 		}
 		catch (const std::bad_alloc&)
 		{
-			RMX_LOG_INFO("Mods: not enough memory for " << mods.size() << " mods" << (isFresh ? "" : ", once more from the start"));
+			RMX_LOG_INFO("Mods: not enough memory for " << mods.size() << " mods" << (isFresh ? "" : ", once more from the start") << "; " << (n3ds::memory::getFailedSize() / 1024) << " KB at once for \""
+						<< ((nullptr == modManager.findModByLocalHash(n3ds::memory::getFailedMod())) ? std::string("?") : modManager.findModByLocalHash(n3ds::memory::getFailedMod())->mDisplayName) << "\"; " << n3ds::memory::getSummary());
 		}
 		n3ds::memory::setCareful(false);
 		if (loaded)
@@ -1244,73 +1262,118 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 					turnedOff.push_back(mod);
 			}
 		}
-		if (!loaded && !isFresh)
+		if (!loaded)
 		{
-			// The mods from before were partly still there, and what's free was in small pieces. So everything has to go first
-			isFresh = true;
-			RawDataCollection::instance().clear();
-			modManager.setActiveMods({});
-			continue;
+			needsCleaning = true;
+			if (!isFresh)
+			{
+				// Now without what's left from before
+				isFresh = true;
+				continue;
+			}
 		}
 		const size_t available = n3ds::memory::getFree() + AudioOut::instance().getAudioPlayer().getMemoryUsage();		// Decoded sounds can go any time
-		RMX_LOG_INFO("Mods: " << (available / ONE_MB) << " MB of " << (n3ds::memory::getTotal() / ONE_MB) << " MB still free");
+		RMX_LOG_INFO("Mods: " << (available / ONE_MB) << " MB of " << (n3ds::memory::getTotal() / ONE_MB) << " MB still free, " << n3ds::memory::getSummary());
 		const size_t missingBytes = (available < n3ds::memory::KEPT_FOR_GAME) ? (n3ds::memory::KEPT_FOR_GAME - available) : 0;
 
-		// The largest of the new ones, but turning off a small one wouldn't help. Then it's up to the largest one of all
+		// It's up to the new ones: the others did fit before, so none of them ever goes because of a new one
 		Mod* largestNew = nullptr;
-		Mod* largest = nullptr;
 		const auto getUsage = [](const Mod* mod)  { return (nullptr == mod) ? (size_t)0 : n3ds::memory::getModUsage(mod->mLocalDirectoryHash); };
 		for (Mod* mod : mods)
 		{
 			const bool isNew = (std::find(before.begin(), before.end(), mod) == before.end());
 			RMX_LOG_INFO("Mods: " << mod->mDisplayName << (isNew ? " (new)" : "") << " takes " << (getUsage(mod) / 1024) << " KB");
-			if (nullptr == largest || getUsage(mod) > getUsage(largest))
-				largest = mod;
 			if (isNew && (nullptr == largestNew || getUsage(mod) > getUsage(largestNew)))
 				largestNew = mod;
 		}
 		Mod* turnOff = nullptr;
 		if (!loaded)
-			turnOff = (getUsage(largestNew) >= 2 * ONE_MB) ? largestNew : largest;
+		{
+			// The one that didn't get through, if it's new. How much it takes isn't known then
+			Mod* failed = modManager.findModByLocalHash(n3ds::memory::getFailedMod());
+			if (std::find(mods.begin(), mods.end(), failed) == mods.end())
+				failed = nullptr;
+			const bool isFailedNew = (nullptr != failed && std::find(before.begin(), before.end(), failed) == before.end());
+			turnOff = isFailedNew ? failed : largestNew;
+			if (nullptr == turnOff && !mods.empty())
+			{
+				// All of the others were on before, so they do fit. There's just no piece left that's long enough, but there is after a restart
+				mRestartAfterMessage = true;
+				break;
+			}
+			if (nullptr != turnOff && turnOff == failed && n3ds::memory::getFailedSize() >= 32 * ONE_MB)
+			{
+				unreadable += (unreadable.empty() ? "\"" : " \"") + turnOff->mDisplayName + "\" has something in it that's too large for a 3DS, so it stays off.";
+				RMX_LOG_INFO("Mods: " << turnOff->mDisplayName << " can't be loaded at all");
+				mods.erase(std::remove(mods.begin(), mods.end(), turnOff), mods.end());
+				turnedOff.push_back(turnOff);
+				arrangeMods(mods, missing, turnedOff);
+				continue;
+			}
+		}
 		else if (missingBytes > 0 && getUsage(largestNew) >= std::max(2 * ONE_MB, missingBytes / 4))
 			turnOff = largestNew;
-		else if (missingBytes > n3ds::memory::KEPT_FOR_GAME / 2 && getUsage(largest) >= 2 * ONE_MB)
-			turnOff = largest;
 		if (nullptr == turnOff)
 			break;
 
-		char text[32];
-		snprintf(text, sizeof(text), " (%.1f MB)", (float)getUsage(turnOff) / (float)ONE_MB);
-		leftOut += (leftOut.empty() ? "\"" : ", \"") + turnOff->mDisplayName + "\"" + text;
+		leftOut += (leftOut.empty() ? "\"" : ", \"") + turnOff->mDisplayName + "\"";
+		if (getUsage(turnOff) >= ONE_MB / 10)
+		{
+			char text[32];
+			snprintf(text, sizeof(text), " (%.1f MB)", (float)getUsage(turnOff) / (float)ONE_MB);
+			leftOut += text;
+		}
 		++numLeftOut;
 		mods.erase(std::remove(mods.begin(), mods.end(), turnOff), mods.end());
 		turnedOff.push_back(turnOff);
 		arrangeMods(mods, missing, turnedOff);
 	}
+	if (mRestartAfterMessage)
+	{
+		RMX_LOG_INFO("Mods: needs a restart for " << mods.size() << " mods");
+		RawDataCollection::instance().clear();
+		modManager.setActiveMods({});
+	}
+	const bool areOthersOn = std::all_of(before.begin(), before.end(), [&](Mod* mod)
+	{
+		return std::find(activeMods.begin(), activeMods.end(), mod) == activeMods.end() || std::find(mods.begin(), mods.end(), mod) != mods.end();
+	});
 	mMemoryMessage.clear();
 	mMemoryTitle = "The memory is full!";
 	if (numLeftOut > 0)
 	{
 		mMemoryMessage = "There isn't enough left for " + leftOut + (numLeftOut > 1 ? ", so they stay off." : ", so it stays off.") +
-						 " With Y, you see how much each mod takes.";
+						 (areOthersOn ? " All the others are still on." : "") + " With Y, you see how much each mod takes.";
 		RMX_LOG_INFO("Mods: turned off again: " << leftOut);
+	}
+	else if (!unreadable.empty())
+	{
+		mMemoryTitle = "That one's too much!";
 	}
 	else if (!missing.empty())
 	{
 		mMemoryTitle = "Something's missing!";
 	}
+	if (!unreadable.empty())
+		mMemoryMessage += (mMemoryMessage.empty() ? "" : " ") + unreadable;
 	if (!missing.empty())
 		mMemoryMessage += (mMemoryMessage.empty() ? "" : " ") + missing;
+	if (mRestartAfterMessage)
+	{
+		mMemoryTitle = "Quick restart!";
+		mMemoryMessage += (mMemoryMessage.empty() ? "" : " ") + std::string("The game has to start again to get your mods in, they're all still on then. If it only closes, just open it yourself.");
+	}
 	for (const Mod* mod : modManager.getBrokenMods())
 	{
 		if (mMemoryMessage.empty())
 			mMemoryTitle = "That one doesn't work!";
 		mMemoryMessage += (mMemoryMessage.empty() ? "\"" : " \"") + mod->mDisplayName + "\" has errors in its scripts, or doesn't fit to your other mods, so it stays off.";
 	}
+	modManager.saveActiveMods(mRestartAfterMessage ? mods : modManager.getActiveMods());
 #else
 	modManager.setActiveMods(activeMods);
-#endif
 	modManager.saveActiveMods();
+#endif
 	Game::instance().resetCurrentMode();		// Only used to signal MenuBackground that it needs to reload the animated background
 
 #if defined(PLATFORM_3DS)

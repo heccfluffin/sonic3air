@@ -17,6 +17,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <malloc.h>
 #include <map>
 #include <new>
@@ -51,6 +52,8 @@ namespace n3ds
 				bool mIsOld = false;		// From the last time
 			};
 			std::map<uint64_t, ModUsage> gModUsage;
+			uint64_t gFailedMod = 0;
+			size_t gFailedSize = 0;
 			std::string gStartNote;
 			bool gStartedWithoutMods = false;
 
@@ -100,17 +103,33 @@ namespace n3ds
 
 		ModMeter::ModMeter(uint64_t modHash) :
 			mModHash(modHash),
-			mBefore(getFree())
+			mBefore(getFree()),
+			mExceptions(std::uncaught_exceptions())
 		{
 			if (gCareful && mBefore < LEAST_FOR_MOD)
 			{
 				RMX_LOG_INFO("Memory: only " << (mBefore / 1024) << " KB left, not enough for another mod");
+				if (gFailedMod == 0)
+				{
+					gFailedMod = modHash;
+					gFailedSize = 0;
+				}
 				throw std::bad_alloc();
 			}
 		}
 
 		ModMeter::~ModMeter()
 		{
+			if (std::uncaught_exceptions() > mExceptions)
+			{
+				// What it had so far is gone again already, so it would look like a small one
+				if (gFailedMod == 0)
+				{
+					gFailedMod = mModHash;
+					gFailedSize = memorypool::getFailedSize();
+				}
+				return;
+			}
 			const size_t after = getFree();
 			ModUsage& usage = gModUsage[mModHash];
 			if (usage.mIsOld)
@@ -129,6 +148,20 @@ namespace n3ds
 		{
 			for (auto& pair : gModUsage)
 				pair.second.mIsOld = true;
+			gFailedMod = 0;
+			gFailedSize = 0;
+		}
+
+		uint64_t getFailedMod()  { return gFailedMod; }
+		size_t getFailedSize()   { return gFailedSize; }
+
+		std::string getSummary()
+		{
+			const struct mallinfo info = mallinfo();
+			char text[160];
+			snprintf(text, sizeof(text), "heap %u of %u KB used (%u KB of it in %u gaps), pool %u of %u KB used (largest gap %u KB)", (unsigned)(info.uordblks / 1024), (unsigned)(__ctru_heap_size / 1024),
+					 (unsigned)(info.fordblks / 1024), (unsigned)info.ordblks, (unsigned)(memorypool::getUsed() / 1024), (unsigned)(memorypool::getSize() / 1024), (unsigned)(memorypool::getLargestFree() / 1024));
+			return text;
 		}
 
 		size_t getModUsage(uint64_t modHash)
@@ -198,6 +231,14 @@ namespace n3ds
 		bool wasStartWithoutMods()
 		{
 			return gStartedWithoutMods;
+		}
+
+		bool prepareRestart()
+		{
+			if (envIsHomebrew())
+				return false;
+			aptSetChainloaderToSelf();
+			return true;
 		}
 
 		bool update()

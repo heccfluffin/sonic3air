@@ -9,12 +9,14 @@
 #include "rmxbase.h"
 
 #if defined(PLATFORM_3DS)
-	// From libctru (declared here instead of including <3ds.h>, whose names would clash with rmxbase's)
-	extern "C"
+	// From Oxygen's N3DSMemoryPool (that uses libctru's functions, but may be called from any thread)
+	namespace n3ds
 	{
-		void* linearMemAlign(size_t size, size_t alignment);
-		void linearFree(void* mem);
-		unsigned int osConvertVirtToPhys(const void* addr);
+		namespace memorypool
+		{
+			void* allocateLinear(size_t size, size_t alignment, size_t keptFree);
+			bool releaseLinear(void* memory);
+		}
 	}
 #endif
 
@@ -34,7 +36,7 @@ namespace
 	{
 		if (numPixels >= LINEAR_MIN_PIXELS)
 		{
-			uint32* data = (uint32*)linearMemAlign(numPixels * sizeof(uint32), 0x80);
+			uint32* data = (uint32*)n3ds::memorypool::allocateLinear(numPixels * sizeof(uint32), 0x80, 0);
 			if (nullptr != data)
 				return data;
 		}
@@ -45,9 +47,7 @@ namespace
 	{
 		if (nullptr == data)
 			return;
-		if (osConvertVirtToPhys(data) != 0)		// Linear memory (heap memory has no fixed physical address)
-			linearFree(data);
-		else
+		if (!n3ds::memorypool::releaseLinear(data))
 			delete[] data;
 	}
 #else

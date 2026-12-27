@@ -33,6 +33,7 @@ namespace n3ds
 
 		inline size_t getSize() const		{ return mSize; }
 		inline size_t getUsed() const		{ return mUsed; }
+		size_t getLargestFree() const;					// The most that can be had in one piece
 		bool isValid() const;							// For tests: goes through everything
 
 	private:
@@ -70,9 +71,16 @@ namespace n3ds
 		void startup(void* memory, size_t size);		// Before anything else runs
 		size_t getSize();
 		size_t getUsed();
+		size_t getLargestFree();
+		size_t getFailedSize();							// What the last "std::bad_alloc" was about
 
 		void* allocate(size_t size);					// Behind "new" and "delete"
 		void release(void* memory);
+
+		// From libctru's linear memory, for whatever the GPU's DMA should read. Its functions aren't made for more than one thread, these are
+		//  -> Bitmaps use them, too, see "Bitmap.cpp" of librmx
+		void* allocateLinear(size_t size, size_t alignment, size_t keptFree = 0);
+		bool releaseLinear(void* memory);				// False if it isn't from there
 	}
 }
 

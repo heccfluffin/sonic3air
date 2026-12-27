@@ -21,6 +21,8 @@
 	#include <3ds.h>
 
 	extern "C" u32 __ctru_heap_size;		// From libctru
+	extern "C" u32 __ctru_linear_heap;
+	extern "C" u32 __ctru_linear_heap_size;
 #endif
 
 
@@ -169,6 +171,18 @@ namespace n3ds
 		addFree(offset);
 	}
 
+	size_t MemoryPool::getLargestFree() const
+	{
+		if (mRows == 0)
+			return 0;
+		const int row = 31 - __builtin_clz(mRows);
+		const int column = 31 - __builtin_clz((uint32_t)mColumns[row]);
+		uint32_t largest = 0;
+		for (uint32_t offset = mFirst[row][column]; offset != 0; offset = at(offset).mNextFree)
+			largest = (at(offset).mSize & ~FREE) > largest ? (at(offset).mSize & ~FREE) : largest;
+		return (largest > HEADER) ? (size_t)(largest - HEADER) : 0;
+	}
+
 	bool MemoryPool::isValid() const
 	{
 		if (nullptr == mBase)
@@ -230,13 +244,20 @@ namespace n3ds
 
 			// What stays free in the heap, for sockets, threads, encryption and so on
 			const size_t KEPT_HEAP = 10 * 1024 * 1024;
+			// Something large, like a picture being unpacked, may not find a piece that's long enough, even if there's enough free in total. Then
+			// the linear memory helps out, but some of it has to stay for the GPU and the sound
+			const size_t LARGE_FOR_LINEAR = 64 * 1024;
+			const size_t KEPT_LINEAR = 5 * 1024 * 1024;
+
 			const uint32_t CHECK_INTERVAL = 8192;		// In small blocks, so not even a MB
 
 			// Set up by "startup" before any constructors run, so nothing here may have one that needs to
 			MemoryPool gPool;
 			LightLock gLock = 1;			// As after "LightLock_Init"
+			LightLock gLinearLock = 1;
 			std::atomic<uint32_t> gNumSmall(0);
 			std::atomic<bool> gHeapNearlyFull(false);
+			std::atomic<size_t> gFailedSize(0);
 
 			void checkHeap()
 			{
@@ -269,6 +290,41 @@ namespace n3ds
 			return gPool.getUsed();
 		}
 
+		size_t getLargestFree()
+		{
+			LightLock_Lock(&gLock);
+			const size_t result = gPool.getLargestFree();
+			LightLock_Unlock(&gLock);
+			return result;
+		}
+
+		size_t getFailedSize()
+		{
+			return gFailedSize;
+		}
+
+		void* allocateLinear(size_t size, size_t alignment, size_t keptFree)
+		{
+			void* result = nullptr;
+			LightLock_Lock(&gLinearLock);
+			if (keptFree == 0 || linearSpaceFree() > size + keptFree)
+				result = linearMemAlign(size, alignment);
+			LightLock_Unlock(&gLinearLock);
+			return result;
+		}
+
+		bool releaseLinear(void* memory)
+		{
+			// The pool can be in linear memory, too, but after the end of that heap. "linearFree" doesn't know what comes from there, and would
+			// just do nothing
+			if ((u32)memory - __ctru_linear_heap >= __ctru_linear_heap_size)
+				return false;
+			LightLock_Lock(&gLinearLock);
+			linearFree(memory);
+			LightLock_Unlock(&gLinearLock);
+			return true;
+		}
+
 		void* allocate(size_t size)
 		{
 			if (size < LARGE && (++gNumSmall % CHECK_INTERVAL) == 0)
@@ -281,6 +337,10 @@ namespace n3ds
 				result = malloc((size > 0) ? size : 1);
 			if (nullptr == result && !poolFirst)
 				result = allocateFromPool(size);
+			if (nullptr == result && size >= LARGE_FOR_LINEAR)
+				result = allocateLinear(size, 16, KEPT_LINEAR);
+			if (nullptr == result)
+				gFailedSize = size;
 			return result;
 		}
 
@@ -292,7 +352,7 @@ namespace n3ds
 				gPool.release(memory);
 				LightLock_Unlock(&gLock);
 			}
-			else
+			else if (!releaseLinear(memory))
 			{
 				free(memory);
 			}

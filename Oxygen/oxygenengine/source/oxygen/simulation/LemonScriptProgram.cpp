@@ -435,6 +435,10 @@ LemonScriptProgram::LoadingResult LemonScriptProgram::loadAllScriptModules(const
 				loadingResult = loadScriptModule(*module, globalsLookup, mainScriptFilename);
 				if (loadingResult == LoadingResult::SUCCESS)
 				{
+				#if defined(PLATFORM_3DS)
+					for (lemon::ScriptFunction* function : module->getScriptFunctions())
+						function->mOpcodes.shrink_to_fit();		// They grew bit by bit, so there was room for up to twice as many
+				#endif
 					previousModule = module;
 				}
 				else

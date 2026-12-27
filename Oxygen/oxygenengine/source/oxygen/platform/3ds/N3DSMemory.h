@@ -30,7 +30,7 @@ namespace n3ds
 		// ----- Mods -----
 
 		// What has to be left after loading all mods: levels, their graphics and sounds need some, too
-		static const size_t KEPT_FOR_GAME = 22 * 1024 * 1024;
+		static const size_t KEPT_FOR_GAME = 18 * 1024 * 1024;
 
 		// Put this around everything that gets loaded for one mod, it notes how much memory that takes. If it's nearly used up already, it
 		// throws "std::bad_alloc" instead of trying (but only while "setCareful" is on, that's when somebody catches it)
@@ -42,10 +42,14 @@ namespace n3ds
 		private:
 			const uint64_t mModHash;
 			const size_t mBefore;
+			const int mExceptions;
 		};
 		void setCareful(bool careful);
 		void resetModUsage();						// Before all of them get loaded again
 		size_t getModUsage(uint64_t modHash);		// The last time it was loaded, 0 if it wasn't yet
+		uint64_t getFailedMod();					// Which one was being loaded when there was a "std::bad_alloc" since "resetModUsage", or 0
+		size_t getFailedSize();						// How much was asked for at once then
+		std::string getSummary();					// For the log
 
 		// If the last start of the game ended while it was loading the mods, this one goes without them, so the player gets to the Mods menu.
 		// "beginStart" returns false then. But if it's known that the memory got full, only the largest mod gets turned off; that's
@@ -54,6 +58,8 @@ namespace n3ds
 		uint64_t noteFullMemory();		// After a "std::bad_alloc": returns the mod that will be turned off, or 0 (also if this wasn't during the start)
 		void endStart();
 		bool wasStartWithoutMods();
+
+		bool prepareRestart();			// The game starts again after it's closed. False if that isn't possible, that's as a .3dsx
 	}
 }
 
