@@ -355,8 +355,16 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Lava Reef, Death Egg, or Robotnikland, his own theme park. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
   gaps to fall down. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
-  balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Each act has a name of its own, and a goal sign at the end. There's nothing to win, it's just for fun, and the game makes sure
-  there's always a way through.
+  balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Each act has a name of its own, and a goal sign at the end. The game makes sure there's always a way through.
+  Each act pays rings and XP, more with a better medal (C, B, A or S: be quick, collect rings, don't get hurt). The first one of the day pays twice, and
+  every tenth one brings a Bonus Box. After the goal, **A** goes on with another act and **SELECT** goes back to the menu.
+  - **Full Zone:** act 1 and act 2 of the same place, with one of nine rides in between (a cannon, the Tornado, a rocket, Robotnik's taxi...) and a boss at
+    the end. The machine makes it up: an Egg Mobile with two out of eight weapons and 6 hits, or sometimes Hey Ho, the Death Ball machine or the Heat Arms.
+    There's a medal to collect for each of the eight zones, 500 to 1,500 rings, and a voucher once a day.
+  - **The Gauntlet:** act after act with three lives, each in another zone. Every second one has a boss (they get tougher), from the third on
+    there's a rule of the Chaos Challenge in each, and from the fifth on two. The more in a row, the more it pays, also if you leave with **SELECT**
+    after an act. Three or more bring vouchers once a day.
+  - Whoever loses against a boss starts again right in front of it. All of it is saved in `savedata/3ds_machine.txt`.
 - **Extra characters:** with the Extra Character Framework from GameBanana and characters for it (like Mighty, Ray or Amy) turned on, you can pick
   them with Left / Right for the Chaos Challenge and Ring Rush. They defend the vaults of the Ring Bank, too, if you've played as them last.
   Friends nearby see the name and a face in the right colors, also without the mod. In a live race, tap SONIC again to pick one of them:
@@ -464,6 +472,7 @@ color themes.
     he glides, or right after he lands; he's ready for spin dashes), and he hands over 20 rings. Both need b142 or newer.
     Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A
     **Banishment** takes two minutes (and can be sent to the same friend again after ten); then they're back where they were, or at a safe place close by.
+    Robotnik has ideas of his own, too: about every 20 minutes of playing (in any mode), one of his pranks comes, and he can't help telling you it was him.
   - **ONLINE** does the same over the Internet, for friends who aren't nearby. Also when they're too far for the
     local wireless, which goes straight from one 3DS to the other: thick walls take a lot of its range. It needs a server (see below), and Wi-Fi set up in
     the 3DS's System Settings. Tap CODES on the FRIENDS page: there's your own friend code, and ADD A FRIEND for theirs. You only see each other once **both**

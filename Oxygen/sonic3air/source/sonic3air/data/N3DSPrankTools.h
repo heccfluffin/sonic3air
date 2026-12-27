@@ -12,6 +12,8 @@
 
 #include <rmxbase.h>
 
+class Drawer;
+
 
 namespace n3ds
 {
@@ -31,6 +33,8 @@ namespace n3ds
 		void drawBar(float left, float top, float width, float height, const Color& color, uint16 queue);		// In the level
 		bool blowUp();									// Up into the air, and covered in soot
 		void push(float speedX, float speedY, bool tumbles);				// Off the ground
+		uint8 changeMusic(uint8 song);					// The act's song from now on; returns the one before
+		void drawSpeech(Drawer& drawer, int width, int height, const std::string& text, int age, int left, const Vec2i& mouth, bool beside = false);	// Appears letter by letter; on the whole screen
 		bool isRolling();								// Or in a jump: whoever gets touched by that is done for
 	}
 }

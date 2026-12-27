@@ -110,6 +110,8 @@ namespace
 	static constexpr uint32 CHALLENGE_RUSH = 0x706;			// The Ring Rush; the options are who plays it
 	static constexpr uint32 CHALLENGE_PRACTICE = 0x708;		// Doom practice; the options are the acts
 	static constexpr uint32 CHALLENGE_MACHINE = 0x710;		// The Act Machine; the options are the zones it knows
+	static constexpr uint32 CHALLENGE_ZONE = 0x712;			// Two of its acts and a boss, with the same options
+	static constexpr uint32 CHALLENGE_GAUNTLET = 0x713;		// As many of its acts as possible
 	static constexpr uint32 CHALLENGE_QUIZ = 0x711;			// Robotnik's Quiz; the options are the two kinds of show
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
@@ -140,7 +142,7 @@ namespace
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_UPDATE, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -1604,8 +1606,9 @@ void N3DSMenu::rebuildTabs()
 			entry.addOption("ENDLESS SHOW", 1);
 			entry.setSelectedIndexByValue(mQuizChoice);
 		}
+		for (int kind = 0; kind < 2; ++kind)
 		{
-			GameMenuEntry& entry = entries.addEntry("Act Machine", CHALLENGE_MACHINE);
+			GameMenuEntry& entry = (kind == 0) ? entries.addEntry("Act Machine", CHALLENGE_MACHINE) : entries.addEntry("Full Zone", CHALLENGE_ZONE);
 			entry.addOption("ANY ZONE", 0);
 			for (int k = 0; k < n3ds::madeact::getNumThemes(); ++k)
 			{
@@ -1616,8 +1619,9 @@ void N3DSMenu::rebuildTabs()
 				text.upperCase();
 				entry.addOption(text.toStdString(), (uint32)(k + 1));
 			}
-			entry.setSelectedIndexByValue(mMachineChoice);
+			entry.setSelectedIndexByValue((kind == 0) ? mMachineChoice : mZoneChoice);
 		}
+		entries.addEntry("The Gauntlet", CHALLENGE_GAUNTLET);
 		{
 			// Only with the full set, there's a save to choose
 			GameMenuEntry& entry = entries.addEntry("Chaos Emeralds", CHALLENGE_EMERALDS);
@@ -2117,6 +2121,11 @@ void N3DSMenu::update(float timeElapsed)
 				mMachineChoice = mActiveMenu->selected().selected().mValue;
 				playMenuSound(0x5b);
 			}
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_ZONE)
+			{
+				mZoneChoice = mActiveMenu->selected().selected().mValue;
+				playMenuSound(0x5b);
+			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_QUIZ)
 			{
 				mQuizChoice = mActiveMenu->selected().selected().mValue;
@@ -2375,6 +2384,12 @@ void N3DSMenu::onAccept()
 		if (data == CHALLENGE_MACHINE)
 		{
 			n3ds::chaosmode::prepareMadeAct((int)mMachineChoice - 1);
+			fadeToChallenge();
+			return;
+		}
+		if (data == CHALLENGE_ZONE || data == CHALLENGE_GAUNTLET)
+		{
+			n3ds::chaosmode::prepareMadeAct((data == CHALLENGE_ZONE) ? ((int)mZoneChoice - 1) : -1, (data == CHALLENGE_ZONE) ? n3ds::machine::Journey::ZONE : n3ds::machine::Journey::GAUNTLET);
 			fadeToChallenge();
 			return;
 		}
@@ -3436,6 +3451,10 @@ void N3DSMenu::render()
 						line = "Step right up to MY quiz show! Wrong answers get a pie. I baked plenty. Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_MACHINE)
 						line = "Behold, my ACT MACHINE! It builds zones all by itself. Even I don't know what comes out!";
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_ZONE)
+						line = "A WHOLE zone, fresh from my machine! And guess who's waiting at the end of it. Hohoho!";
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_GAUNTLET)
+						line = "THREE lives against a machine that never stops? Hohoho! I'll bring popcorn!";
 					else if (n3ds::chaos::get().isHoliday())
 						line = getHolidayLine();
 					else if (n3ds::chaos::get().mIsDoom)
@@ -3999,35 +4018,54 @@ void N3DSMenu::render()
 					else
 						description = "Ten questions about the game, new ones each day and the same for everyone. Right answers bring XP and rings, ten of them a voucher!";
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_MACHINE)
+				else if (tabIndex == Tab::Id::CHALLENGE && (entry.mData == CHALLENGE_MACHINE || entry.mData == CHALLENGE_ZONE || entry.mData == CHALLENGE_GAUNTLET))
 				{
+					const bool isZone = (entry.mData == CHALLENGE_ZONE);
+					const bool isGauntlet = (entry.mData == CHALLENGE_GAUNTLET);
+					const uint32 choice = isGauntlet ? 0 : isZone ? mZoneChoice : mMachineChoice;
+					const n3ds::machine::Records& records = n3ds::machine::get();
 					// The Act Machine: bits of the zones on rollers, like a slot machine
 					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
 					drawer.drawRect(imageRect, Color(0.05f, 0.08f, 0.14f, tabAlpha));
 					drawer.pushScissor(imageRect);
 					const int numThemes = n3ds::madeact::getNumThemes();
-					const int rollerWidth = (imageRect.width + 2) / 3;
-					for (int k = 0; k < 3; ++k)
+					const int numRollers = isGauntlet ? 5 : isZone ? 2 : 3;		// Two acts, or a lot of them
+					const float period = isGauntlet ? 0.8f : 1.6f;
+					const int rollerWidth = (imageRect.width + 2) / numRollers;
+					for (int k = 0; k < numRollers; ++k)
 					{
 						drawer.pushScissor(Recti(imageRect.x + k * rollerWidth + 1, imageRect.y, rollerWidth - 2, imageRect.height));
-						const float position = (float)std::floor(time / 1.6f + (float)k * 0.33f) + saturate((float)std::fmod(time / 1.6f + (float)k * 0.33f, 1.0f) * 3.0f);
+						const float position = (float)std::floor(time / period + (float)k * 0.33f) + saturate((float)std::fmod(time / period + (float)k * 0.33f, 1.0f) * 3.0f);
 						for (int i = 0; i < 2; ++i)
 						{
 							const int number = (int)std::floor(position) + i;
 							uint8 zone = 0;
 							uint8 act = 0;
-							n3ds::madeact::getTheme((mMachineChoice > 0) ? ((int)mMachineChoice - 1) : (number * 3 + k * 2) % numThemes, zone, act);
+							n3ds::madeact::getTheme((choice > 0) ? ((int)choice - 1) : (number * 3 + k * 2) % numThemes, zone, act);
 							const uint64 spriteKey = getZonePictureKey(zone, act);
 							const int y = imageRect.y + roundToInt(((float)i - (position - std::floor(position))) * (float)imageRect.height);
 							if (spriteKey != 0)
-								drawer.drawSprite(Vec2i(imageRect.x - 60 - (number * 83 + k * 60) % 200, y - 28), spriteKey, spriteKey, Color(1.0f, 1.0f, 1.0f, tabAlpha));
+								drawer.drawSprite(Vec2i(imageRect.x - 60 - (number * 83 + k * 60) % 200, y - 28), spriteKey, spriteKey, isGauntlet ? Color(1.0f, 0.62f, 0.55f, tabAlpha) : Color(1.0f, 1.0f, 1.0f, tabAlpha));
 						}
 						drawer.popScissor();
 					}
 					drawer.popScissor();
-					status = isSelected ? ("< " + entry.selected().mText + " >") : entry.selected().mText;
-					statusColor = Color(0.5f, 0.95f, 1.0f, tabAlpha);
-					description = "Robotnik's machine builds a new act each time, and nobody has ever seen it before! No rewards, just for fun. Left / Right: from which zone.";
+					statusColor = isGauntlet ? Color(1.0f, 0.6f, 0.45f, tabAlpha) : Color(0.5f, 0.95f, 1.0f, tabAlpha);
+					if (isGauntlet)
+					{
+						status = (records.mGauntletBest == 0) ? String("NO RECORD YET") : String(0, (records.mGauntletBest == 1) ? "RECORD: %u ACT" : "RECORD: %u ACTS", (unsigned)records.mGauntletBest);
+						description = "Act after act with three lives, and a boss in every other one. Extra rules join in later! The further you get, the more rings you win.";
+					}
+					else
+					{
+						status = isSelected ? ("< " + entry.selected().mText + " >") : entry.selected().mText;
+						if (!isZone)
+							description = String(0, "A new act each time that nobody has ever seen! Rings and XP for each one, and a Bonus Box in %d more. Left / Right: from which zone.", records.getActsToBox()).toStdString();
+						else if (choice > 0 && records.mMedals[choice - 1] != 0)
+							description = String(0, "Two brand-new acts, and a boss the machine made up! Your best medal here is %s %c. You have %d of %d.", (records.mMedals[choice - 1] <= 2) ? "a" : "an", n3ds::machine::getLetter((n3ds::machine::Rank)(records.mMedals[choice - 1] - 1)), records.getNumMedals(), numThemes).toStdString();
+						else
+							description = String(0, "Two brand-new acts, and a boss the machine made up! There's a medal for each zone, you have %d of %d. Left / Right: which one.", records.getNumMedals(), numThemes).toStdString();
+					}
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_PRACTICE)
 				{

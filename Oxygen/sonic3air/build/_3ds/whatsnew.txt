@@ -3,6 +3,15 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 27, 2026
+- Act Machine: it pays now! Rings and XP for each act, with a medal from C to S for being quick, rich and careful. The first act of the day counts twice, and every tenth one drops a Bonus Box.
+- FULL ZONE, a new card in the CHALLENGE tab: two brand-new acts of the same place, with a boss at the end of the second one. Beat them for that zone's medal. There are eight to collect, in bronze, silver and gold.
+- THE GAUNTLET, another new card: act after act with three lives. Each one is somewhere else, every second one has a boss, and from the third on, there's a crazy rule in each. How many can you do in a row? Leave whenever you like and take what you've earned.
+- Nine ways to get from one act to the next: a cannon, Tails' Tornado, a giant ring, a hole in the ground, balloons, a whirlwind, a rocket, running for it, or Robotnik's TAXI. He says it's 500 rings. (It isn't.)
+- Bosses the machine makes up itself: an Egg Mobile with two out of eight weapons, and a name to go with them. Beware of the EGG TOAST BLASTER. Sometimes it's Hey Ho, the Death Ball machine or the Heat Arms instead.
+- Lost against a boss? You start again right in front of it.
+- Robotnik's own pranks really come now! He only counted the minutes in the main game and forgot them all the time. Now every mode counts, he remembers, and the first one is only minutes away.
+
+## b149 | Dec 27, 2026
 - Act Machine: a new place opened. ROBOTNIKLAND! It has a gate, a wheel with Egg Mobiles for seats, a parade, loudspeakers that never stop bragging, and a golden statue of a certain genius.
 - Act Machine: eight new things to look out for, borrowed from other zones: rolling logs, mortars, bombs on parachutes, lightning, arrows from the walls, ice that shatters when you roll into it, fireballs and big fans.
 - Act Machine: backgrounds from other zones, turned to colors that go with the act. A city behind the snow, icebergs behind the carnival...

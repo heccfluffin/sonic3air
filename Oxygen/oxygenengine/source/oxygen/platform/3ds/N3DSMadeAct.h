@@ -177,6 +177,7 @@ namespace n3ds
 			Weather mWeather = Weather::NONE;
 			Backdrop mBackdrop = Backdrop::OWN;
 			int mLoopFrom = 0, mLoopWidth = 0;	// Only in a prison
+			int mArenaFrom = 0, mArenaTo = 0;	// Room for a boss, right before the goal; only if it was asked for
 
 			// How the game wants it
 			std::vector<uint8_t> mLayout;
@@ -196,6 +197,12 @@ namespace n3ds
 		void getTheme(int index, uint8_t& zone, uint8_t& act);
 
 		// Always the same act for the same seed. Always one that can be finished; not valid only if this isn't the right ROM
+		struct Wishes
+		{
+			uint32_t mNameSeed = 0;		// For acts that belong together: they have the same name then. 0 is the act's own
+			bool mHasArena = false;
+		};
+		Act build(int theme, uint32_t seed, const uint8_t* rom, size_t romSize, const Wishes& wishes);
 		Act build(int theme, uint32_t seed, const uint8_t* rom, size_t romSize);
 		std::string makeName(int theme, uint32_t seed);			// Also without a ROM
 		// The name in place of an act's number, for the notes to friends: always 0x80 or more, and 0 if it's none of the zone's names.

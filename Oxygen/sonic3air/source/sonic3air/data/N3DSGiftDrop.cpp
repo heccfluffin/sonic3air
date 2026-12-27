@@ -225,6 +225,20 @@ namespace n3ds
 				gWait = std::max(gWait, 60);
 		}
 
+		void preparePlane()
+		{
+			for (int k = 0; k <= NUM_PLANES + 1 && !prepareSprites(); ++k)
+			{
+			}
+		}
+
+		void drawPlane(const Vec2i& position, int age)
+		{
+			const uint64 key = gPlaneKeys[(age / 2) % NUM_PLANES];
+			if (key != 0)
+				RenderParts::instance().getSpriteManager().drawCustomSprite(key, position, 0, 0, 0x9e10, Color::WHITE);
+		}
+
 		bool isWaiting()
 		{
 			return gAllowed && !gGifts.empty();		// Nothing has to wait for one that can't come here

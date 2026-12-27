@@ -27,6 +27,7 @@
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSQuiz.h"
+#include "oxygen/platform/3ds/N3DSMachine.h"
 #include "oxygen/platform/3ds/N3DSCapsules.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSRace.h"
@@ -4516,6 +4517,91 @@ static void quizReload()
 	check(record.mAnswered == 7 && record.mRight == 5 && record.mPoints == 900 && record.mBestEndless == 21 && record.mTotalRight == 55, "the quiz goes on after a restart");
 }
 
+static void actMachine()
+{
+	using namespace n3ds;
+	using machine::Rank;
+	machine::Result good;
+	good.mWidth = 8800;			// 105 seconds are fine for it
+	good.mSeconds = 90;
+	good.mRings = 60;
+	check(machine::getGoodSeconds(8800, false) == 105 && machine::getGoodSeconds(8800, true) == 150, "a longer act and a boss give more time");
+	check(machine::getPoints(good) == 100 && machine::getRank(good) == Rank::S, "fast, rich and not hurt is an S");
+	machine::Result lost = good;
+	lost.mLives = 1;
+	check(machine::getRank(lost) == Rank::A, "no S with a life lost");
+	machine::Result bad;
+	bad.mWidth = 8800;
+	bad.mSeconds = 600;
+	bad.mHits = 9;
+	bad.mLives = 5;
+	check(machine::getPoints(bad) == 0 && machine::getRank(bad) == Rank::C, "slow, poor and hurt is a C");
+	machine::Result slow = good;
+	slow.mSeconds = 157;
+	check(machine::getPoints(slow) < 80 && machine::getPoints(slow) > 60, "a bit too slow costs some points");
+	check(machine::getTogether(Rank::S, Rank::S) == Rank::S && machine::getTogether(Rank::S, Rank::A) == Rank::A && machine::getTogether(Rank::C, Rank::A) == Rank::B, "two acts together");
+
+	machine::Records records;
+	machine::Reward reward = records.onAct(good, 20261227);
+	check(reward.mIsFirstToday && reward.mRings == 2 * 460 && reward.mXp == 50, "the first act of the day brings twice as much");
+	reward = records.onAct(good, 20261227);
+	check(!reward.mIsFirstToday && reward.mRings == 460 && reward.mXp == 25, "the second one doesn't");
+	good.mRings = 5000;
+	check(records.onAct(good, 20261227).mRings == 700, "not more than 300 rings of an act count");
+	int boxes = 0;
+	for (int k = 3; k < 30; ++k)
+		boxes += (int)records.onAct(bad, 20261227).mBoxes;
+	check(boxes == 3 && records.mActs == 30 && records.getActsToBox() == 10, "a Bonus Box for each tenth act");
+	check(records.onAct(bad, 0).mIsFirstToday == false, "without a date, nothing is the first of the day");
+
+	reward = records.onZone(3, Rank::B, 20261227);
+	check(reward.mIsNewMedal && reward.mBoxes == 1 && reward.mVouchers == 1 && reward.mRings == 750 && records.getNumMedals() == 1, "a zone's first medal");
+	reward = records.onZone(3, Rank::B, 20261227);
+	check(!reward.mIsNewMedal && reward.mBoxes == 0 && reward.mVouchers == 0 && reward.mRings == 750, "the same one again");
+	reward = records.onZone(3, Rank::S, 20261228);
+	check(reward.mIsNewMedal && reward.mBoxes == 0 && reward.mVouchers == 1 && records.mMedals[3] == 4 && records.getNumMedals() == 1, "a better one, on the next day");
+	records.onZone(3, Rank::C, 20261228);
+	check(records.mMedals[3] == 4, "a worse one doesn't replace it");
+	records.onZone(77, Rank::S, 20261228);
+	check(records.getNumMedals() == 1, "a zone that isn't there has no medal");
+
+	reward = records.onGauntlet(0, 20261227);
+	check(reward.mRings == 0 && !reward.mIsRecord && reward.mVouchers == 0, "a gauntlet without a single act");
+	reward = records.onGauntlet(5, 20261227);
+	check(reward.mRings == 1500 && reward.mXp == 75 && reward.mIsRecord && reward.mVouchers == 2, "five in a row");
+	reward = records.onGauntlet(4, 20261227);
+	check(reward.mRings == 1000 && !reward.mIsRecord && reward.mVouchers == 0 && records.mGauntletBest == 5, "four after that aren't a record");
+	check(records.onGauntlet(500, 20261228).mRings == 21000 && records.mGauntletBest == 500, "there's a limit for the rings, but not for the record");
+
+	machine::Records copy;
+	copy.fromText(records.toText());
+	check(copy.toText() == records.toText() && copy.mMedals[3] == 4 && copy.mActs == 31 && copy.mGauntletBest == 500, "saved and loaded again");
+	copy.fromText("acts=12\nmedals=9x4\nsomething=5\nbest");
+	check(copy.mActs == 12 && copy.mMedals[0] == 0 && copy.mMedals[1] == 0 && copy.mMedals[2] == 4 && copy.mGauntletBest == 0, "a damaged file");
+}
+
+static void actMachineReload()
+{
+	using namespace n3ds;
+	fake::setTime(2026, 12, 27, 12, 0);
+	mkdir("sdmc:/3ds", 0777);
+	mkdir("sdmc:/3ds/sonic3air", 0777);
+	mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
+	FILE* file = fopen("sdmc:/3ds/sonic3air/savedata/3ds_machine.txt", "wb");
+	fputs("acts=9\nzones=2\nbest=4\nfirst=20261227\nmedals=00200000\n", file);
+	fclose(file);
+	const uint64_t rings = ringbank::get().getTotal(0);
+	const uint32_t before = journal::get().mBonusBoxes;
+	machine::Result result;
+	result.mWidth = 5500;
+	result.mSeconds = 70;
+	result.mRings = 20;
+	const machine::Reward reward = machine::payAct(result);
+	check(machine::get().mActs == 10 && machine::get().mGauntletBest == 4 && machine::get().mMedals[2] == 2, "the machine's records are still there after a restart");
+	check(reward.mBoxes == 1 && journal::get().mBonusBoxes == before + 1, "the tenth act's Bonus Box");
+	check(reward.mRings > 0 && ringbank::get().getTotal(0) == rings + reward.mRings, "the rings are in the bank");
+}
+
 static void capsuleMachine()
 {
 	using namespace n3ds;
@@ -4709,7 +4795,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

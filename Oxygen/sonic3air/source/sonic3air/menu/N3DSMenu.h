@@ -158,6 +158,7 @@ private:
 	std::unique_ptr<n3ds::quiz::Show> mQuizShow;	// While it's on
 	float mQuizFade = 0.0f;			// Also for the capsule machine
 	std::unique_ptr<n3ds::capsules::Show> mCapsuleShow;
+	uint32 mZoneChoice = 0;			// The same for a full zone from it
 	uint32 mMachineChoice = 0;		// For the Act Machine: 0 is any zone, then the themes of the made-up acts
 	uint32 mPracticeChoice = 0;		// For Doom practice: 0 is any act, 1 only the escape, then the acts
 	int mSwapChallengeSlot = -1;	// The challenge chosen for "New Challenge" (bought after the confirmation)

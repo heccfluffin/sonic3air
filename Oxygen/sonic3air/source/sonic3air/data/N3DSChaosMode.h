@@ -11,6 +11,8 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "oxygen/platform/3ds/N3DSMachine.h"
+
 #include <rmxbase.h>
 
 class Drawer;
@@ -25,7 +27,7 @@ namespace n3ds
 		static const int PRACTICE_RANDOM = -1;
 		static const int PRACTICE_ESCAPE = -2;
 		void preparePractice(int act);	// Doom practice comes next instead of today's challenge: an act as in "chaos::getAct", a random one, or only the escape
-		void prepareMadeAct(int theme);	// The same for the Act Machine: a new made-up act of a theme (see N3DSMadeAct), or any with -1
+		void prepareMadeAct(int theme, machine::Journey kind = machine::Journey::SINGLE);	// The same for the Act Machine: a new made-up act of a theme (see N3DSMadeAct), or any with -1; or more than one
 		void cancelPractice();
 		void stop();
 		void skipLevelIntro();					// For both, while the level gets loaded: Sonic's long flight to Angel Island
@@ -33,6 +35,7 @@ namespace n3ds
 		bool isRunning();		// Until it's beaten, or the act is left
 
 		bool isMadeAct();		// One from the Act Machine
+		bool allowsPranks();	// In there, as long as nothing else is going on
 		bool wantsEggRobos();
 		bool wantsShadow();
 		bool wantsTwins();		// Two of him

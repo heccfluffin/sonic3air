@@ -22,6 +22,8 @@ namespace n3ds
 		void add(uint8 gift, const std::string& from);		// See n3ds::friends::Gift, or SURPRISE; waits for a good moment in the next act
 		void onControls(bool allowed);						// Before each new frame of the game
 		void onPostFrame();									// After it: draws
+		void preparePlane();								// For others who'd like a lift
+		void drawPlane(const Vec2i& position, int age);		// On the screen
 		bool isWaiting();									// There's one that didn't get to the player yet
 	}
 }

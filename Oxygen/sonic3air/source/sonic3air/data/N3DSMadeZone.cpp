@@ -41,6 +41,11 @@ namespace n3ds
 			int gGateX = 0;
 			int gGateFrames = 0;		// Since the character went through
 			bool gIsPosing = false;
+			int gNumber = -1;			// The act's, on the title card
+			enum class Arena : uint8 { NONE, WAITING, LOCKED, OPEN };
+			Arena gArena = Arena::NONE;
+			int gArenaFrames = 0;		// Since it was locked or opened
+			int gArenaBottom = -1;		// The camera's limit there: with the ground further down in the picture, there's space for somebody big
 			uint64 gSignKeys[8] = {};	// The faces: Sonic, Tails, Knuckles, Robotnik, three of it turning; and the stick
 
 			EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
@@ -113,7 +118,15 @@ namespace n3ds
 			void drawSign(int cameraX, int cameraY)
 			{
 				const int x = gAct.mGateX - cameraX;
-				const int y = gAct.mGateY - 0x1e - cameraY;
+				int up = 0;
+				if (gArena != Arena::NONE)
+				{
+					// It comes down like the real one after a boss, turning on its way
+					if (gArena != Arena::OPEN)
+						return;
+					up = std::max(260 - gArenaFrames * 3, 0);
+				}
+				const int y = gAct.mGateY - 0x1e - up - cameraY;
 				if (x < -60 || x > VideoOut::instance().getScreenWidth() + 60 || y < -60 || y > 300)
 					return;
 				// Robotnik's face at first; then it turns around like the real one, slower and slower, and it's the character's
@@ -121,6 +134,8 @@ namespace n3ds
 				static const uint8 FACES[4] = { 0, 0, 1, 2 };
 				const uint8 face = FACES[emu().readMemory8(0xffffff09) & 3];		// global.characters
 				int picture = 3;
+				if (up > 0)
+					picture = TURNING[(gArenaFrames / 2) % 12];
 				if (gGateFrames > 0)
 					picture = (gGateFrames < 90) ? TURNING[(gGateFrames / 2) % 12] : (gGateFrames < 126) ? TURNING[(gGateFrames / 3) % 12] : face;
 				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
@@ -339,10 +354,16 @@ namespace n3ds
 				}
 			}
 
+			void drawWhirl(int whirlX, int whirlTop, int whirlBottom, float strength, int cameraX, int cameraY);
+
 			void drawWind(int cameraX, int cameraY)
 			{
-				if (gAct.mWhirlwinds.empty())
-					return;
+				for (const madeact::Whirlwind& whirlwind : gAct.mWhirlwinds)
+					drawWhirl(whirlwind.mX, whirlwind.mTop, whirlwind.mBottom, 1.0f, cameraX, cameraY);
+			}
+
+			void drawWhirl(int whirlX, int whirlTop, int whirlBottom, float strength, int cameraX, int cameraY)
+			{
 				Color air = Color::WHITE, thing = Color::WHITE;
 				switch (gAct.mZone)
 				{
@@ -354,20 +375,19 @@ namespace n3ds
 				}
 				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 				const int width = VideoOut::instance().getScreenWidth();
-				for (const madeact::Whirlwind& whirlwind : gAct.mWhirlwinds)
 				{
-					const int x = whirlwind.mX - cameraX;
+					const int x = whirlX - cameraX;
 					if (x < -40 || x > width + 40)
-						continue;
-					const int height = whirlwind.mBottom - whirlwind.mTop + 24;
+						return;
+					const int height = whirlBottom - whirlTop + 24;
 					const int DISTANCE = 22;
 					for (int k = 0; k <= height / DISTANCE; ++k)
 					{
 						const int up = (k * DISTANCE + gFrames * 2) % (height + DISTANCE - height % DISTANCE);
-						const int y = whirlwind.mBottom - 4 - up - cameraY;
+						const int y = whirlBottom - 4 - up - cameraY;
 						if (up > height || y < -10 || y > 234)
 							continue;
-						const float alpha = 0.85f * saturate(std::min((float)(up + 10) / 24.0f, (float)(height - up) / 40.0f));
+						const float alpha = strength * 0.85f * saturate(std::min((float)(up + 10) / 24.0f, (float)(height - up) / 40.0f));
 						const int size = (up < 40) ? 0 : (up < 90) ? 1 : 2;
 						const int sway = roundToInt(std::sin((float)gFrames * 0.07f + (float)up * 0.03f) * 4.0f);
 						const uint8 flip = (((gFrames / 5 + k) & 1) != 0) ? 0x01 : 0x00;
@@ -473,6 +493,8 @@ namespace n3ds
 			rawDataCollection.setOverride(rmx::getMurmur2_64(prefix + "_objects"), objects);
 			rawDataCollection.setOverride(rmx::getMurmur2_64(prefix + "_rings"), rings);
 			gFrames = 0;
+			gArena = (gAct.mArenaTo > 0) ? Arena::WAITING : Arena::NONE;
+			gArenaFrames = 0;
 			gHasFallen.clear();
 			gGateFrames = 0;
 			gIsPosing = false;
@@ -507,10 +529,14 @@ namespace n3ds
 			gAct = madeact::Act();
 		}
 
-		bool install(int theme, uint32 seed)
+		bool install(int theme, uint32 seed, uint32 nameSeed, bool hasArena, int number)
 		{
 			remove();
-			gAct = madeact::build(theme, seed, emu().getRom(), emu().getRomSize());
+			madeact::Wishes wishes;
+			wishes.mNameSeed = nameSeed;
+			wishes.mHasArena = hasArena;
+			gNumber = number;
+			gAct = madeact::build(theme, seed, emu().getRom(), emu().getRomSize(), wishes);
 			if (!gAct.isValid())
 			{
 				RMX_LOG_INFO("Act Machine: couldn't build an act");
@@ -604,6 +630,9 @@ namespace n3ds
 				return;
 			gGateFrames = 0;
 			gIsPosing = false;
+			gArena = (gAct.mArenaTo > 0) ? Arena::WAITING : Arena::NONE;
+			gArenaFrames = 0;
+			gArenaBottom = -1;
 			setHue(gAct.mHue);
 			madeguests::restart(gAct);
 			madevisitors::restart(gAct);
@@ -617,7 +646,7 @@ namespace n3ds
 			emulatorInterface.writeMemory8(0xfffffe2a, 1);
 			emulatorInterface.writeMemory8(0xfffffe2b, 1);						// checkpoint.number.backup
 			emulatorInterface.writeMemory16(0xfffffe2c, zoneAndAct);			// checkpoint.zone_act
-			emulatorInterface.writeMemory16(0xffffff9a, zoneAndAct);			// checkpoint.zone_act.apparent
+			emulatorInterface.writeMemory16(0xffffff9a, (gNumber >= 0) ? (uint16)((zoneAndAct & 0xff00) | gNumber) : zoneAndAct);		// checkpoint.zone_act.apparent
 			emulatorInterface.writeMemory16(0xfffffe2e, (uint16)gAct.mStartX);	// checkpoint.x, .y
 			emulatorInterface.writeMemory16(0xfffffe30, (uint16)(gAct.mStartY - 20));
 			emulatorInterface.writeMemory16(0xfffffe32, 0);						// checkpoint.rings
@@ -633,6 +662,10 @@ namespace n3ds
 			emulatorInterface.writeMemory8(0xfffffe46, 0);						// checkpoint.camera_routine
 			emulatorInterface.writeMemory8(0xfffffe48, 0);						// global.stage_type
 		}
+
+		// Just as wide as the picture, in the middle of the even ground
+		int getArenaFrom()		{ return gAct.mArenaFrom + std::max((gAct.mArenaTo - gAct.mArenaFrom - (int)VideoOut::instance().getScreenWidth()) / 2, 0); }
+		int getArenaTo()		{ return getArenaFrom() + (int)VideoOut::instance().getScreenWidth(); }
 
 		void update()
 		{
@@ -652,12 +685,59 @@ namespace n3ds
 				updateLifts();
 			}
 			EmulatorInterface& emulatorInterface = emu();
-			const uint16 right = (uint16)(gAct.getWidth() - VideoOut::instance().getScreenWidth());
-			emulatorInterface.writeMemory16(0xffffee0c, 0);			// move_area.left, target and current
-			emulatorInterface.writeMemory16(0xffffee14, 0);
+			uint16 right = (uint16)(gAct.getWidth() - VideoOut::instance().getScreenWidth());
+			uint16 left = 0;
+			if (gArena != Arena::NONE)
+			{
+				++gArenaFrames;
+				const int cameraX = emulatorInterface.readMemory16(0xffffee78);
+				if (gArena == Arena::WAITING && cameraX >= getArenaFrom() - 2 && emulatorInterface.readMemory8(0xffffb005) == 0x02)
+				{
+					gArena = Arena::LOCKED;
+					gArenaFrames = 0;
+					gArenaBottom = (int16)emulatorInterface.readMemory16(0xffffee7c);
+					// Whoever loses starts again right here, with the clock as it is now
+					const int x = gAct.mArenaFrom + 24;
+					const int y = getGround(x);
+					emulatorInterface.writeMemory16(0xfffffe2e, (uint16)x);						// checkpoint.x, .y
+					emulatorInterface.writeMemory16(0xfffffe30, (uint16)(y - 20));
+					emulatorInterface.writeMemory32(0xfffffe34, emulatorInterface.readMemory32(0xfffffe22));	// checkpoint.time
+					emulatorInterface.writeMemory16(0xfffffe3c, (uint16)std::max(x - (int)VideoOut::instance().getScreenWidth() / 2, 1));		// checkpoint.camera.x, .y
+					emulatorInterface.writeMemory16(0xfffffe3e, (uint16)(y - 116));
+				}
+				// Afterwards, the picture goes on slowly to where the character is
+				const int end = getArenaFrom();
+				const int farthest = end + (int)VideoOut::instance().getScreenWidth() - 320;		// The game lets the character go as far as 296 pixels from here, no matter how wide the picture is
+				if (gArena == Arena::LOCKED && cameraX != end)
+					emulatorInterface.writeMemory16(0xffffee78, (uint16)(cameraX + clamp(end - cameraX, -3, 3)));
+				right = (uint16)((gArena == Arena::OPEN) ? std::min<int>(farthest + gArenaFrames * 4, right) : farthest);
+				left = (gArena == Arena::LOCKED) ? (uint16)std::min(end, cameraX) : 0;
+			}
+			emulatorInterface.writeMemory16(0xffffee0c, left);		// move_area.left, target and current
+			emulatorInterface.writeMemory16(0xffffee14, left);
 			emulatorInterface.writeMemory16(0xffffee0e, right);		// move_area.right
 			emulatorInterface.writeMemory16(0xffffee16, right);
-			const uint16 bottom = (uint16)(gAct.mBottom - 240);
+			uint16 bottom = (uint16)(gAct.mBottom - 240);
+			if (gArenaBottom >= 0)
+			{
+				if (gArena == Arena::LOCKED)
+				{
+					const int goal = std::min(getGround((gAct.mArenaFrom + gAct.mArenaTo) / 2) - 178, (int)bottom);
+					gArenaBottom += clamp(goal - gArenaBottom, -1, 1);
+				}
+				else
+				{
+					gArenaBottom += 2;
+				}
+				if (gArenaBottom < (int)bottom)
+				{
+					bottom = (uint16)gArenaBottom;
+					if ((int16)emulatorInterface.readMemory16(0xffffee7c) > gArenaBottom)		// It only looks at its limits when the character makes it move
+						emulatorInterface.writeMemory16(0xffffee7c, bottom);
+				}
+				else
+					gArenaBottom = -1;
+			}
 			emulatorInterface.writeMemory16(0xffffee12, bottom);	// move_area.bottom
 			emulatorInterface.writeMemory16(0xffffee1a, bottom);
 			if (gAct.mZone == 2)
@@ -666,7 +746,27 @@ namespace n3ds
 				emulatorInterface.writeMemory8(0xffffeed2, 0xff);	// Mushroom Hill's own events, like the boss: they're at places that are something else here
 		}
 
-		bool isAtGate(int x)	{ return gAct.isValid() && x >= gAct.mGateX; }
+		bool isAtGate(int x)	{ return gAct.isValid() && x >= gAct.mGateX && (gArena == Arena::NONE || gArena == Arena::OPEN); }
+		int getWidth()			{ return gAct.mGateX - gAct.mStartX; }
+		int getStartX()			{ return gAct.mStartX; }
+		int getGuestKind(int index)	{ return (gAct.isValid() && index >= 0 && index < madeact::Act::NUM_GUEST_KINDS && gAct.mGuestKinds[index] != 0xff) ? gAct.mGuestKinds[index] : -1; }
+		bool hasArena()			{ return gAct.isValid() && gArena != Arena::NONE; }
+		bool isInArena()		{ return gAct.isValid() && gArena == Arena::LOCKED; }
+
+		void openArena()
+		{
+			if (gArena == Arena::LOCKED)
+			{
+				gArena = Arena::OPEN;
+				gArenaFrames = 0;
+			}
+		}
+
+		void drawWhirlwind(int x, int top, int bottom, float alpha)
+		{
+			prepareWind();
+			drawWhirl(x, top, bottom, alpha, emu().readMemory16(0xffffee80), (int16)emu().readMemory16(0xffffee84));
+		}
 		void onGate()			{ gGateFrames = 1; }
 
 		void draw()
@@ -688,7 +788,7 @@ namespace n3ds
 			}
 			const int x = gGateX - cameraX;
 			const int y = gAct.mGateY - 40 - cameraY;
-			if (x < -160 || x > VideoOut::instance().getScreenWidth() + 160 || y < -120 || y > 340)
+			if (x < -160 || x > VideoOut::instance().getScreenWidth() + 160 || y < -120 || y > 340 || (gArena != Arena::NONE && (gArena != Arena::OPEN || gArenaFrames < 90)))
 				return;
 			static uint64 keys[8] = {};
 			if (keys[0] == 0)

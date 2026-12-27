@@ -129,7 +129,8 @@ namespace n3ds
 
 			// Every 20 minutes in the acts, Robotnik has an idea of his own. What sends the player away isn't among them
 			const int ROBOTNIK_FRAMES = 20 * 60 * 60;
-			const int ROBOTNIK_SAVE_FRAMES = 5 * 60 * 60;
+			const int ROBOTNIK_SAVE_FRAMES = 60 * 60;
+			const int ROBOTNIK_HEAD_START = 15 * 60 * 60;		// The first one doesn't take that long
 			const char* const ROBOTNIK_FILE = "sdmc:/3ds/sonic3air/savedata/3ds_robotnik.txt";
 			const char* const ROBOTNIK_NOTICES[friends::NUM_PRANKS] =
 			{
@@ -2265,29 +2266,9 @@ namespace n3ds
 					visitjobs::render(drawer, width, height, gFrames, gVisitor);
 				if (gSpeech.mFrames <= 0 || gSpeech.mText.empty())
 					return;
-				const float alpha = saturate((float)gSpeech.mFrames / 10.0f) * saturate((float)gSpeech.mAge / 6.0f);
-				Font& font = global::mOxyfontTiny;
-				const int boxWidth = font.getWidth(gSpeech.mText) + 14;
-				const int mouthX = roundToInt(gVisitor.mX) - (int)emu().readMemory16(0xffffee80);
-				const int mouthY = roundToInt(gVisitor.mY) - (int)emu().readMemory16(0xffffee84) - 40;
 				// He's right at the top with his claw, so there's more space beside him
-				const bool beside = (gJob == Job::CLAW && mouthY < 20);
-				const bool toTheRight = (mouthX + 40 + boxWidth < width - 4);
-				const Recti box(beside ? (toTheRight ? (mouthX + 40) : std::max(mouthX - 40 - boxWidth, 4)) : clamp(mouthX - boxWidth / 2, 4, std::max(width - boxWidth - 4, 4)),
-								beside ? clamp(mouthY + 30, 44, height - 40) : clamp(mouthY - 20, 44, height - 40), boxWidth, 17);
-				const Color edge(1.0f, 0.82f, 0.2f, alpha);
-				const Color inside(0.10f, 0.05f, 0.16f, alpha * 0.92f);
-				drawer.drawRect(Recti(box.x + 1, box.y, box.width - 2, box.height), edge);
-				drawer.drawRect(Recti(box.x, box.y + 1, box.width, box.height - 2), edge);
-				drawer.drawRect(Recti(box.x + 1, box.y + 1, box.width - 2, box.height - 2), inside);
-				const int tail = clamp(mouthX, box.x + 8, box.x + box.width - 8);
-				for (int k = beside ? 5 : 0; k < 5; ++k)
-				{
-					drawer.drawRect(Recti(tail - 5 + k, box.y + box.height - 1 + k, 11 - k * 2, 1), edge);
-					if (k < 4)
-						drawer.drawRect(Recti(tail - 4 + k, box.y + box.height - 1 + k, 9 - k * 2, 1), inside);
-				}
-				drawer.printText(font, Recti(box.x, box.y + 1, box.width, box.height - 2), gSpeech.mText.substr(0, (size_t)gSpeech.mAge + 1), 5, Color(1.0f, 0.95f, 0.85f, alpha));
+				const Vec2i mouth(roundToInt(gVisitor.mX) - (int)emu().readMemory16(0xffffee80), roundToInt(gVisitor.mY) - (int)emu().readMemory16(0xffffee84) - 40);
+				pranktools::drawSpeech(drawer, width, height, gSpeech.mText, gSpeech.mAge, gSpeech.mFrames, mouth, gJob == Job::CLAW && mouth.y < 20);
 			}
 
 			void updateRain(int left)
@@ -2516,6 +2497,8 @@ namespace n3ds
 				changeCharacter(Vec2f(scale, scale), nullptr);
 			}
 
+			void onRobotniksPrank(int prank);
+
 			void start()
 			{
 				gBolt = Bolt();
@@ -2543,6 +2526,8 @@ namespace n3ds
 				gFrom = next.mFrom;
 				gFromId = next.mFromId;
 				gIsRobotniks = next.mIsRobotniks;
+				if (gIsRobotniks && !next.mIsBack)
+					onRobotniksPrank(gCurrent);
 				gPosters.clear();
 				gConfetti.clear();
 				gJob = (Job)(next.mJob % (int)Job::_NUM);
@@ -3009,8 +2994,8 @@ namespace n3ds
 
 			void saveRobotnik()
 			{
-				char text[48];
-				snprintf(text, sizeof(text), "frames=%d\nlast=%d\n", gRobotnikFrames, gRobotniksLast);
+				char text[64];
+				snprintf(text, sizeof(text), "frames=%d\nlast=%d\nstarted=1\n", gRobotnikFrames, gRobotniksLast);
 				filewriter::writeFile(ROBOTNIK_FILE, std::vector<uint8_t>(text, text + strlen(text)), [](bool success, uint32_t)
 				{
 					if (!success)
@@ -3018,21 +3003,32 @@ namespace n3ds
 				});
 			}
 
-			// Each frame an act is being played
-			void countForRobotnik()
+			// Only now: if the game gets left before, it comes the next time
+			void onRobotniksPrank(int prank)
+			{
+				gRobotniksLast = prank;
+				gRobotnikFrames = 0;
+				saveRobotnik();
+			}
+
+			// Each frame an act is being played, no matter how. But his ideas only come where there are pranks
+			void countForRobotnik(bool allowed)
 			{
 				if (!features::isOn(features::Feature::ROBOTNIK_PRANKS) || !features::isOn(features::Feature::SONIC_GEAR))		// The Gear shows who it was
 					return;
 				if (gRobotnikFrames < 0)
 				{
 					gRobotnikFrames = 0;
+					int started = 0;		// Before he had pulled off a single one, older versions wrote no such line
 					if (FILE* file = fopen(ROBOTNIK_FILE, "r"))
 					{
-						if (fscanf(file, "frames=%d\nlast=%d", &gRobotnikFrames, &gRobotniksLast) < 1)
+						if (fscanf(file, "frames=%d\nlast=%d\nstarted=%d", &gRobotnikFrames, &gRobotniksLast, &started) < 1)
 							gRobotnikFrames = 0;
 						fclose(file);
 						gRobotnikFrames = clamp(gRobotnikFrames, 0, ROBOTNIK_FRAMES);
 					}
+					if (started == 0)
+						gRobotnikFrames = std::max(gRobotnikFrames, ROBOTNIK_HEAD_START);
 				}
 				if (gRobotnikFrames < ROBOTNIK_FRAMES)
 				{
@@ -3040,7 +3036,7 @@ namespace n3ds
 						saveRobotnik();
 					return;
 				}
-				if (!gWaiting.empty() || gCurrent >= 0 || giftdrop::isWaiting())		// Friends first
+				if (!allowed || !gWaiting.empty() || gCurrent >= 0 || giftdrop::isWaiting())		// Friends first
 					return;
 
 				uint32 random = (uint32)(svcGetSystemTick() >> 7);
@@ -3052,15 +3048,19 @@ namespace n3ds
 				}
 				if (nullptr == ROBOTNIK_NOTICES[prank])
 					prank = friends::PRANK_PIE;
-				gRobotniksLast = prank;
-				gRobotnikFrames = 0;
-				saveRobotnik();
+				if (random % 3 == 0 && gRobotniksLast != friends::PRANK_VISIT)
+					prank = friends::PRANK_VISIT;		// Quite often, he comes himself
 				RMX_LOG_INFO("Pranks: Robotnik has an idea: " << INFOS[prank].mName);
 				pranks::add((uint8)prank, "Robotnik", 0, (uint8)((random >> 8) % (uint32)Job::_NUM));
 				if (prank == friends::PRANK_BOX)
+				{
+					onRobotniksPrank(prank);
 					gear::showNotice("Robotnik", ROBOTNIK_NOTICES[prank]);
+				}
 				else
+				{
 					gWaiting.back().mIsRobotniks = true;
+				}
 			}
 
 			void end()
@@ -3227,8 +3227,8 @@ namespace n3ds
 				}
 				return;
 			}
-			if (allowed && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && emu().readMemory16(0xfffff63a) == 0 && emu().readMemory8(0xffffb005) == 0x02)
-				countForRobotnik();
+			if (emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && emu().readMemory16(0xfffff63a) == 0 && emu().readMemory8(0xffffb005) == 0x02)
+				countForRobotnik(allowed);
 			if (gWaiting.empty() && gCurrent < 0 && !gMoved.mActive)
 				return;
 
@@ -3643,6 +3643,39 @@ namespace n3ds
 		void changeCharacter(const Vec2f& scale, const Color* tint)	{ pranks::changeCharacter(scale, tint); }
 		void drawBar(float left, float top, float width, float height, const Color& color, uint16 queue)	{ pranks::drawBar(left, top, width, height, color, queue); }
 		bool blowUp()									{ return pranks::blowUp(); }
+		uint8 changeMusic(uint8 song)
+		{
+			const uint8 before = EmulatorInterface::instance().readMemory8(0xffffff91);			// level.default_music
+			EmulatorInterface::instance().writeMemory8(0xffffff91, song);
+			pranks::runForCharacter("chooseFittingMusic");
+			return before;
+		}
+
+		void drawSpeech(Drawer& drawer, int width, int height, const std::string& text, int age, int left, const Vec2i& mouth, bool beside)
+		{
+			const float alpha = saturate((float)left / 10.0f) * saturate((float)age / 6.0f);
+			Font& font = global::mOxyfontTiny;
+			const int boxWidth = font.getWidth(text) + 14;
+			const int mouthX = mouth.x;
+			const int mouthY = mouth.y;
+			const bool toTheRight = (mouthX + 40 + boxWidth < width - 4);
+			const Recti box(beside ? (toTheRight ? (mouthX + 40) : std::max(mouthX - 40 - boxWidth, 4)) : clamp(mouthX - boxWidth / 2, 4, std::max(width - boxWidth - 4, 4)),
+							beside ? clamp(mouthY + 30, 44, height - 40) : clamp(mouthY - 20, 44, height - 40), boxWidth, 17);
+			const Color edge(1.0f, 0.82f, 0.2f, alpha);
+			const Color inside(0.10f, 0.05f, 0.16f, alpha * 0.92f);
+			drawer.drawRect(Recti(box.x + 1, box.y, box.width - 2, box.height), edge);
+			drawer.drawRect(Recti(box.x, box.y + 1, box.width, box.height - 2), edge);
+			drawer.drawRect(Recti(box.x + 1, box.y + 1, box.width - 2, box.height - 2), inside);
+			const int tail = clamp(mouthX, box.x + 8, box.x + box.width - 8);
+			for (int k = beside ? 5 : 0; k < 5; ++k)
+			{
+				drawer.drawRect(Recti(tail - 5 + k, box.y + box.height - 1 + k, 11 - k * 2, 1), edge);
+				if (k < 4)
+					drawer.drawRect(Recti(tail - 4 + k, box.y + box.height - 1 + k, 9 - k * 2, 1), inside);
+			}
+			drawer.printText(font, Recti(box.x, box.y + 1, box.width, box.height - 2), text.substr(0, (size_t)age + 1), 5, Color(1.0f, 0.95f, 0.85f, alpha));
+		}
+
 		bool isRolling()								{ return (EmulatorInterface::instance().readMemory8(0xffffb02a) & 0x04) != 0; }
 
 		void push(float speedX, float speedY, bool tumbles)

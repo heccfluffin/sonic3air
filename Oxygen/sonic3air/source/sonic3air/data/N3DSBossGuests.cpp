@@ -862,6 +862,11 @@ namespace n3ds
 						playSound(SFX_BREAKS);
 						arm.mActive = false;
 						arm.mVolleys = ARM_VOLLEYS;
+						if (mHitsLeft > 1)			// That's one hit less for the hand
+						{
+							--mHitsLeft;
+							mNews = News::HURT;
+						}
 					}
 				}
 				else if (!gWorld.mAttacking)

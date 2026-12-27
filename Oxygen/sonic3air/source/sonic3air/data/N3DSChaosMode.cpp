@@ -20,6 +20,7 @@
 #include "sonic3air/data/N3DSFaceCam.h"
 #include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSFestival.h"
+#include "sonic3air/data/N3DSJourney.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSPranks.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
@@ -526,17 +527,6 @@ namespace n3ds
 				}
 			}
 
-			std::string getMadeActTitle()		// Like "Mossy Ridge"
-			{
-				std::string name = madezone::getName();
-				for (size_t k = 1; k < name.length(); ++k)
-				{
-					if (name[k] >= 'A' && name[k] <= 'Z' && name[k - 1] != ' ')
-						name[k] = (char)(name[k] + 32);
-				}
-				return name;
-			}
-
 			// The banner with the day's rules, and the strip that's there after beating them: on the same see-through panel with a slanted side
 			// as the pause menu. Both are painted once into a picture, and then the GPU puts the pieces of it over the game (see "setImage").
 			const int PANEL_WIDTH = 240;
@@ -567,7 +557,7 @@ namespace n3ds
 				const Color white(1.0f, 1.0f, 1.0f);
 				const Color gold(1.0f, 0.85f, 0.2f);
 				paintPanel(drawer, 0, TITLE_HEIGHT, 0);
-				drawer.printText(global::mSonicFontB, Recti(45, 0, 190, TITLE_HEIGHT), (gToday.mIsPractice && gToday.mIsMade) ? "Act Machine" : gToday.mIsPractice ? "Doom Practice" : gToday.mIsDoom ? "Doom Challenge" : gToday.isHoliday() ? chaos::getGreeting(gToday.mHoliday) : gToday.mIsSuper ? "Super Chaos" : "Chaos Challenge", 5,
+				drawer.printText(global::mSonicFontB, Recti(45, 0, 190, TITLE_HEIGHT), journey::isRunning() ? journey::getTitle() : gToday.mIsPractice ? "Doom Practice" : gToday.mIsDoom ? "Doom Challenge" : gToday.isHoliday() ? chaos::getGreeting(gToday.mHoliday) : gToday.mIsSuper ? "Super Chaos" : "Chaos Challenge", 5,
 								 gToday.mIsDoom ? Color(1.0f, 0.3f, 0.2f) : (gToday.mIsSuper || gToday.isHoliday()) ? gold : Color(1.0f, 0.7f, 0.6f));
 
 				const int rowHeight = getRowHeight();
@@ -582,7 +572,7 @@ namespace n3ds
 					const std::string name = madezone::getName();
 					Font& nameFont = (global::mSonicFontC.getWidth(name) <= width) ? global::mSonicFontC : global::mSonicFontB;
 					drawer.printText(nameFont, Recti(left + 4, y + rowHeight / 2 - 12, 0, 18), name, 1, Color(0.6f, 0.95f, 1.0f));
-					drawer.printText(global::mOxyfontTiny, Recti(left + 4, y + rowHeight / 2 + 5, 0, 10), String(0, "Brand-new, built from %s", challenges::getZoneName(gToday.mZone)), 1, white);
+					drawer.printText(global::mOxyfontTiny, Recti(left + 4, y + rowHeight / 2 + 5, 0, 10), journey::isRunning() ? String(journey::getSubtitle(challenges::getZoneName(gToday.mZone))) : String(0, "Brand-new, built from %s", challenges::getZoneName(gToday.mZone)), 1, white);
 				}
 				for (int k = 0; k < gToday.mNumModifiers; ++k)
 				{
@@ -766,12 +756,12 @@ namespace n3ds
 				AudioOut::instance().playAudioDirect(0x29, AudioOut::SoundRegType::JINGLE, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_MUSIC);		// Act clear
 				const int seconds = emu().readMemory8(0xfffffe23) * 60 + emu().readMemory8(0xfffffe24);
 				RMX_LOG_INFO("Act Machine: through the gate after " << seconds << " seconds");
-				if (gToday.mIsPractice)
+				if (journey::isRunning())
 				{
-					GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::ACHIEVEMENT, getMadeActTitle() + " beaten",
-														   String(0, "%d:%02d, and you're the first one ever to get through it! The machine is warming up for the next one.", seconds / 60, seconds % 60).toStdString());
+					journey::onGate();
+					return;
 				}
-				else if (!isHouseWinning())
+				if (!isHouseWinning())
 				{
 					giveReward();
 				}
@@ -847,23 +837,31 @@ namespace n3ds
 			gPracticeNext = true;
 		}
 
-		void prepareMadeAct(int theme)
+		void prepareMadeAct(int theme, machine::Journey kind)
 		{
-			gPractice = chaos::makeMadePractice(theme, (uint32)svcGetSystemTick());
+			journey::prepare(kind, theme);
+			gPractice = journey::getAct();
 			gPracticeNext = true;
 		}
 
-		void cancelPractice()  { gPracticeNext = false; }
+		void cancelPractice()
+		{
+			gPracticeNext = false;
+			journey::cancel();
+		}
 
 		void start(uint8 characters)
 		{
+			const bool isJourney = !gStartingEscape && gPracticeNext && gPractice.mIsMade;
 			gToday = gStartingEscape ? gToday : gPracticeNext ? gPractice : chaos::get();		// The escape belongs to the day it all started, even if it's past midnight
 			gCharacters = characters;
 			gToEscape = 0;
 			gEscaped = 0;
 			gMadeItThere = false;
-			if (gToday.mIsMade && !madezone::install(gToday.mTheme, gToday.mSeed))
+			if (gToday.mIsMade && !(isJourney ? journey::install() : madezone::install(gToday.mTheme, gToday.mSeed)))
 				gToday.mIsMade = false;		// Then it's the zone's own act
+			if (isJourney && gToday.mIsMade)
+				journey::start();
 			if (gToday.mIsDoom)
 				doom::start(gToday, gStartingEscape || gToday.mEscaping);
 			gStartingEscape = false;
@@ -901,6 +899,7 @@ namespace n3ds
 			doom::stop();
 			abduction::stop();
 			festival::stop();
+			journey::stop();
 			madezone::remove();
 			if (gEmeraldsTaken)
 			{
@@ -939,6 +938,7 @@ namespace n3ds
 		int takeGiantRings(bool removeStars)	{ return takeTouchedGiantRings(removeStars); }
 		bool isRunning()		{ return gRunning; }
 		bool isMadeAct()		{ return gRunning && gToday.mIsMade; }
+		bool allowsPranks()		{ return isMadeAct() && !journey::isBusy(); }
 		bool wantsEggRobos()	{ return gRunning && has(Modifier::EGG_ROBOS); }
 		bool wantsShadow()		{ return gRunning && (has(Modifier::SHADOW) || wantsTwins()); }
 		bool wantsTwins()		{ return gRunning && has(Modifier::EVIL_TWINS) && !doom::isEscape() && gToEscape == 0; }
@@ -987,6 +987,7 @@ namespace n3ds
 				facecam::clear();
 				doom::clear();
 				festival::clear();
+				journey::onLoading();
 				if (emulatorInterface.readMemory8(0xffffff97) == 0)		// global.in_extra_stage
 					gNewTry = true;		// Restarted from the pause menu; coming back from a bonus stage goes on with the same try
 
@@ -1021,7 +1022,15 @@ namespace n3ds
 
 			const uint8 baseState = emulatorInterface.readMemory8(0xffffb005);
 			const bool isFree = emulatorInterface.readMemory8(0xffffb02e) == 0 && (int8)emulatorInterface.readMemory8(0xfffff7ca) == 0;		// char.control_flags, player1.control_override
-			if (baseState < 0x02 || gMadeItThere)
+			if (baseState < 0x02)
+				return;
+			if (journey::update(baseState))
+			{
+				if (journey::isArriving())
+					gFrames = 0;		// The rules can wait until the character is there
+				return;
+			}
+			if (gMadeItThere)
 				return;
 			if (gToday.mIsMade && baseState < 0x06 && madezone::isAtGate(emulatorInterface.readMemory16(0xffffb010)))
 			{
@@ -1143,6 +1152,8 @@ namespace n3ds
 				festival::draw();
 			if (gRunning && gToday.mIsMade)
 				madezone::draw();
+			if (gRunning)
+				journey::draw();
 		}
 
 		bool onActCompleted(uint8 zone, uint8 act)
@@ -1182,7 +1193,7 @@ namespace n3ds
 			const bool inLevel = gRunning && playing && !gone && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && (emu().readMemory8(0xffffee4e) == getZone() || gToEscape > 0);
 			const bool effects = inLevel && gFrames >= INTRO_FRAMES;		// So the messages can be read first
 			// The whole screen's effects stay on while the level fades out (game mode 0x8c)
-			const bool screenEffects = gRunning && playing && !gone && gFrames >= INTRO_FRAMES && (emu().readMemory8(0xfffff600) & 0x7f) == 0x0c && emu().readMemory8(0xffffee4e) == gToday.mZone;
+			const bool screenEffects = gRunning && playing && !gone && !journey::isDone() && gFrames >= INTRO_FRAMES && (emu().readMemory8(0xfffff600) & 0x7f) == 0x0c && emu().readMemory8(0xffffee4e) == gToday.mZone;
 			uint32 tint = (screenEffects && has(Modifier::DISCO)) ? getDiscoTint() : (screenEffects && gToday.mHoliday == chaos::Holiday::HALLOWEEN) ? getMoonlightTint() : 0xffffffff;
 			if (screenEffects && has(Modifier::FACE_CAM) && facecam::getDisco() > 0.0f)
 				tint = getDiscoTint(facecam::getDisco());
@@ -1249,6 +1260,24 @@ namespace n3ds
 				stop();
 				Game::instance().returnToMainMenu();
 				return;
+			}
+			switch (gRunning ? journey::render(drawer, width, height, pictureTop, inLevel) : journey::Wish::NOTHING)
+			{
+				case journey::Wish::NEXT_ACT:
+				{
+					gPractice = journey::getAct();
+					gPracticeNext = true;
+					const uint8 characters = gCharacters;
+					Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, getStartZoneAct(), characters, true);
+					GameApp::instance().getGameView().setFadedIn();
+					return;
+				}
+				case journey::Wish::LEAVE:
+					stop();
+					Game::instance().returnToMainMenu();
+					return;
+				default:
+					break;
 			}
 			if (gOfferFrames > 0 && playing)
 				showOffer(width, pictureTop);

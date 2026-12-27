@@ -713,7 +713,7 @@ void Game::onUpdateControls()
 		const bool visitorsAllowed = isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !n3ds::chaosmode::isRunning() && !racing && !rushing;
 		n3ds::giftdrop::onControls(visitorsAllowed && !banished);
 		// The Act Machine isn't as serious as the other challenges: pranks are fine there, unless the player doesn't want that
-		const bool pranksAllowed = visitorsAllowed || (isChallengeModeActive() && n3ds::chaosmode::isMadeAct() && !racing && !rushing && (banished || n3ds::features::isOn(n3ds::features::Feature::MADE_ACT_PRANKS)));
+		const bool pranksAllowed = visitorsAllowed || (isChallengeModeActive() && n3ds::chaosmode::allowsPranks() && !racing && !rushing && (banished || n3ds::features::isOn(n3ds::features::Feature::MADE_ACT_PRANKS)));
 		n3ds::pranks::onControls(pranksAllowed);
 		n3ds::partner::onControls(visitorsAllowed && !banished);
 		n3ds::petfollower::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !banished, visitorsAllowed);		// It comes along in challenges, but doesn't help

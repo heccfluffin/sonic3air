@@ -5466,7 +5466,7 @@ namespace n3ds
 				}
 			}
 
-			Act tryBuild(const Theme& theme, uint32_t seed, const Zone& zone)
+			Act tryBuild(const Theme& theme, uint32_t seed, const Zone& zone, bool hasArena)
 			{
 				Act act;
 				act.mZone = theme.mZone;
@@ -5593,6 +5593,17 @@ namespace n3ds
 				builder.fill(-1, 560, builder.getX() - 380);
 				builder.fill(0, 560, builder.getX() - 380);
 				builder.fill(1, 560, builder.getX() - 380);
+				if (hasArena)
+				{
+					// Even ground with nothing on it, and a star post in front of it: nobody wants to come all the way again
+					builder.flat(2, true);
+					const int x = builder.getX() - 150;
+					builder.addObject(x, builder.ground(x) - 24, STAR_POST, (uint8_t)(NUM_PARTS + 1));
+					act.mArenaFrom = builder.getX();
+					builder.flat(5, true);
+					act.mArenaTo = builder.getX();
+					builder.keepOpen(act.mArenaFrom, act.mArenaTo, builder.mY - 300, builder.mY - 4);
+				}
 				builder.flat(5);
 				act.mGateX = builder.getX() - 420;
 				act.mGateY = builder.ground(act.mGateX);
@@ -5688,6 +5699,14 @@ namespace n3ds
 				}), act.mGuests.end());
 				std::stable_sort(act.mGuests.begin(), act.mGuests.end(), [](const Guest& a, const Guest& b)  { return a.mX < b.mX; });
 				std::stable_sort(act.mVisitors.begin(), act.mVisitors.end(), [](const Visitor& a, const Visitor& b)  { return a.mX < b.mX; });
+				if (hasArena)
+				{
+					const auto isInArena = [&act](const auto& thing)  { return thing.mX > act.mArenaFrom - 40 && thing.mX < act.mArenaTo + 40; };
+					act.mObjects.erase(std::remove_if(act.mObjects.begin(), act.mObjects.end(), isInArena), act.mObjects.end());
+					act.mRings.erase(std::remove_if(act.mRings.begin(), act.mRings.end(), isInArena), act.mRings.end());
+					act.mGuests.erase(std::remove_if(act.mGuests.begin(), act.mGuests.end(), isInArena), act.mGuests.end());
+					act.mVisitors.erase(std::remove_if(act.mVisitors.begin(), act.mVisitors.end(), isInArena), act.mVisitors.end());
+				}
 				return act;
 			}
 		}
@@ -5944,20 +5963,25 @@ namespace n3ds
 
 		Act build(int themeIndex, uint32_t seed, const uint8_t* rom, size_t romSize)
 		{
+			return build(themeIndex, seed, rom, romSize, Wishes());
+		}
+
+		Act build(int themeIndex, uint32_t seed, const uint8_t* rom, size_t romSize, const Wishes& wishes)
+		{
 			const Theme& theme = getThemes()[(size_t)std::max(0, std::min(themeIndex, getNumThemes() - 1))];
 			Zone zone(rom, romSize);
 			if (!zone.load(theme))
 				return Act();
 			for (uint32_t tries = 0; tries < 20; ++tries)
 			{
-				Act act = tryBuild(theme, seed + tries * 0x9e3779b9u, zone);
+				Act act = tryBuild(theme, seed + tries * 0x9e3779b9u, zone, wishes.mHasArena);
 				clearMovingSand(act, zone);
 				// Where the ground goes down and the middle route straight on, that's a way to get there as well
 				const int waysToMiddle = act.mWaysUp[0] + std::min(act.mForks, 2);
 				if (!act.isValid() || (tries < 14 && (waysToMiddle < 1 || act.mWaysUp[1] < 1 || waysToMiddle + act.mWaysUp[1] < ((tries < 4) ? 4 : 3))) || !isPlayable(act) || !makeLayout(act, zone))
 					continue;
 				act.mSeed = seed;
-				act.mName = getName(theme, seed);
+				act.mName = getName(theme, (wishes.mNameSeed != 0) ? wishes.mNameSeed : seed);
 				return act;
 			}
 			return Act();

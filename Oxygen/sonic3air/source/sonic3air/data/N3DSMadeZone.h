@@ -18,7 +18,9 @@ namespace n3ds
 {
 	namespace madezone
 	{
-		bool install(int theme, uint32 seed);	// Before the act gets loaded. False if it can't be built (not the right ROM)
+		// Before the act gets loaded. False if it can't be built (not the right ROM). With another act's seed for the name, it's a part of the same
+		// zone; the number is the one on the title card, or -1 for that of the act the pieces are from
+		bool install(int theme, uint32 seed, uint32 nameSeed = 0, bool hasArena = false, int number = -1);
 		bool installPrison(int prison, uint32 seed, int theme = -1);	// See "madeact::Prison"; in any zone
 		bool holdInPrison();							// Before each frame, after "update". True if the character had to be moved
 		void leavePrison();								// Back to the act that was there before, if there was one
@@ -32,6 +34,17 @@ namespace n3ds
 		void onLoading(uint16 zoneAndAct);		// The level is about to get loaded (from its start, or from a star post)
 		void update();							// Before each frame of the game: the act's borders
 		bool isAtGate(int x);
+		int getWidth();							// Up to the gate
+		int getStartX();
+
+		// A boss waits at the end: the gate only comes after that
+		int getGuestKind(int index);			// The badniks from other zones in this act; -1 for none
+		bool hasArena();
+		int getArenaFrom();
+		int getArenaTo();
+		bool isInArena();						// The camera has arrived, and stays there
+		void openArena();						// Beaten
+		void drawWhirlwind(int x, int top, int bottom, float alpha);		// One more of them, in the zone's colors. Positions in the level
 		void onGate();							// Made it: a little celebration
 		void draw();							// After each frame of the game: the gate
 	}
