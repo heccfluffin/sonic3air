@@ -134,6 +134,7 @@ namespace n3ds
 			static const int NUM_VISITOR_KINDS = 3;
 			VisitorKind mVisitorKinds[NUM_VISITOR_KINDS] = { VisitorKind::VINE, VisitorKind::VINE, VisitorKind::VINE };
 			int mForks = 0;						// Where the ground goes down, but the way on at the same height is there, too
+			int mStretches = 0;					// Parts of the zone's own act
 			int mHue = 0;						// How far its colors are turned, in degrees; 0 for the zone's own ones
 			uint8_t mMusic = 0;					// The game's number of a song, or 0 for the act's own
 			Weather mWeather = Weather::NONE;

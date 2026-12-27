@@ -7,6 +7,7 @@
 - Act Machine: things from other zones turn up anywhere! Mushroom Hill's sticky vines (run to tear loose) and bouncy mushrooms, Carnival Night's balloons and bumpers, Marble Garden's spiked balls, and Flying Battery's mines and flames. Each act picks three kinds.
 - Act Machine: routes split and meet. Where the ground drops, you can run straight on over ledges, blocks and balloons to the middle route, and that one leads back to the ground further on.
 - Act Machine: climbs are never just stairs any more. Long and short ledges, springs, mushrooms, balloons and the zone's own blocks take turns, some turn back the other way, and there are real pieces of land to rest on halfway up. In zones with pillars, the ledges stand on them.
+- Act Machine: real places in the made-up acts! Hills, dips, ruins, steps and the wavy flag road are put together the way Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden, Lava Reef and Death Egg do it, with the rings, monitors and badniks that belong there.
 - Act Machine: hidden halls! Some walls in Sandopolis, IceCap, Marble Garden, Lava Reef and Death Egg aren't really there. Follow the rings.
 - Act Machine: building an act is quicker.
 

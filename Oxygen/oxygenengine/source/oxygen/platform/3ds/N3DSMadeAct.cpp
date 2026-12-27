@@ -327,6 +327,60 @@ namespace n3ds
 			}
 
 			// In the same order
+			// Stretches of the zones' own acts that can be put anywhere: hills, steps, ruins and all, with what's standing around there. Only where
+			// they are; the pieces come out of the ROM
+			struct Stretch
+			{
+				uint8_t mColumn, mRow, mCount;		// In pieces
+				uint8_t mHeight;					// Of the ground at its left end, from the top of that row
+				int16_t mRise;						// How much lower the other end is
+				uint8_t mAboves;					// One bit for each piece: does the one above it belong to it, too?
+				int8_t mRows[8];
+			};
+			const std::vector<Stretch>& getStretches(const Theme& theme)
+			{
+				static const std::vector<Stretch> STRETCHES[] =
+				{
+					{	// Mushroom Hill
+						{ 0, 19, 7, 0, 128, 0x7f, { 0, 0, 0, 0, 0, 1, 1 } }, { 25, 14, 8, 0, 64, 0xff, { 0, 0, 0, 0, 1, 1, 1, 1 } }, { 14, 12, 6, 64, 0, 0x3f, { 0, 0, 0, 0, 0, 1 } },
+						{ 35, 20, 6, 0, 0, 0x3b, { 0, 0, 0, 0, 0, 0 } }, { 11, 20, 6, 0, 0, 0x3d, { 0, 0, 0, 0, 0, 0 } }, { 35, 6, 4, 64, 64, 0x0f, { 1, 1, 1, 1 } },
+						{ 132, 15, 8, 64, 0, 0xff, { 0, 0, 0, 0, 0, 0, 0, 0 } }, { 53, 11, 5, 0, 64, 0x1f, { 0, 1, 1, 1, 1 } }, { 47, 15, 3, 64, -64, 0x03, { 0, 0, 0 } },
+						{ 22, 8, 3, 64, 0, 0x07, { 0, 0, 0 } }, { 2, 11, 3, 0, 0, 0x07, { 0, 0, 0 } }
+					},
+					{	// Sandopolis
+						{ 41, 6, 5, 64, 128, 0x1f, { 0, 0, 1, 1, 1 } }, { 83, 22, 4, 32, -192, 0x0f, { 0, 0, -1, -1 } }, { 6, 17, 5, 64, 128, 0x1f, { 0, 0, 1, 1, 1 } },
+						{ 74, 13, 3, 96, 96, 0x07, { 1, 1, 1 } }, { 116, 9, 5, 64, 0, 0x1f, { 0, 0, 1, 1, 0 } }, { 90, 7, 4, 64, 0, 0x0f, { 0, 0, 0, 0 } },
+						{ 44, 13, 3, 96, 64, 0x07, { 1, 1, 1 } }, { 1, 13, 3, 32, 32, 0x07, { 0, 0, 0 } }, { 111, 8, 3, 32, 32, 0x07, { 0, 0, 0 } }
+					},
+					{	// IceCap
+						{ 16, 7, 8, 0, 256, 0xff, { 0, 0, 0, 1, 1, 2, 2, 2 } }, { 8, 17, 8, 64, 192, 0xfd, { 0, 0, 1, 1, 1, 2, 2, 2 } }, { 3, 8, 8, 0, 96, 0xe0, { 0, 0, 0, 0, 0, 0, 0, 0 } },
+						{ 126, 14, 8, 64, -96, 0x81, { 0, 0, 0, 0, 0, 0, 0, -1 } }, { 34, 4, 5, 0, -32, 0x0f, { 0, -1, -1, -1, -1 } }, { 102, 19, 4, 0, 0, 0x0f, { 0, 0, 0, 0 } },
+						{ 83, 8, 7, 96, 0, 0x3f, { 0, 1, 1, 1, 1, 0, 0 } }, { 74, 4, 5, 0, -32, 0x07, { 0, 0, 0, -1, -1 } }, { 104, 8, 4, 96, 32, 0x0e, { 0, 1, 1, 1 } },
+						{ 84, 21, 6, 0, 64, 0x3e, { 0, 0, 0, 0, 0, 0 } }, { 21, 9, 4, 0, 0, 0x0f, { 0, 0, 0, 0 } }, { 135, 13, 7, 64, 32, 0x7f, { 0, 0, 0, 0, 0, 0, 0 } },
+						{ 66, 18, 3, 0, 0, 0x05, { 0, 0, 0 } }, { 42, 12, 3, 64, -64, 0x07, { 0, 0, 0 } }, { 123, 14, 4, 0, 0, 0x0e, { 0, 0, 0, 0 } },
+						{ 63, 10, 3, 0, 0, 0x04, { 0, 0, 0 } }, { 36, 12, 3, 0, -32, 0x01, { 0, -1, -1 } }
+					},
+					{	// Carnival Night
+						{ 79, 21, 4, 64, -128, 0x0a, { 0, 0, -1, -1 } }, { 39, 21, 8, 64, 0, 0x81, { 0, 0, 0, 0, 0, 0, 0, 0 } }, { 0, 13, 5, 96, -32, 0x1f, { 0, 0, 0, 0, 0 } },
+						{ 66, 14, 4, 96, 0, 0x0f, { 1, 1, 1, 1 } }
+					},
+					{	// Marble Garden
+						{ 30, 7, 5, 48, 160, 0x1f, { 0, 0, 1, 1, 1 } }, { 68, 17, 4, 80, 128, 0x0f, { 1, 1, 1, 1 } }, { 59, 6, 4, 80, 128, 0x0f, { 1, 1, 1, 1 } },
+						{ 26, 15, 4, 80, 160, 0x0f, { 1, 1, 1, 1 } }, { 15, 16, 3, 16, 128, 0x07, { 0, 0, 1 } }, { 104, 11, 3, 80, -64, 0x07, { 0, 0, 0 } },
+						{ 65, 15, 3, 16, 0, 0x07, { 0, 0, 0 } }, { 51, 6, 3, 48, -96, 0x07, { 0, 0, 0 } }
+					},
+					{	// Lava Reef
+						{ 29, 14, 4, 0, 128, 0x0f, { 0, 0, 0, 1 } }, { 58, 14, 4, 64, -128, 0x0f, { 0, 0, 0, 0 } }, { 65, 17, 4, 64, -64, 0x0d, { 0, 0, 0, 0 } },
+						{ 51, 14, 4, 64, 0, 0x0b, { 1, 1, 1, 1 } }, { 91, 10, 3, 0, 64, 0x07, { 0, 0, 0 } }, { 76, 10, 3, 0, -64, 0x07, { 0, 0, 0 } }
+					},
+					{	// Death Egg
+						{ 89, 8, 5, 64, -64, 0x1f, { 0, 0, 0, 0, 0 } }, { 13, 18, 3, 0, 64, 0x07, { 0, 0, 0 } }, { 57, 9, 3, 64, 64, 0x07, { 0, 1, 1 } },
+						{ 84, 14, 3, 0, 64, 0x07, { 0, 0, 0 } }
+					}
+				};
+				return STRETCHES[(size_t)(&theme - getThemes().data())];
+			}
+
 			const Kit& getKit(const Theme& theme)
 			{
 				static const std::vector<Kit> KITS =
@@ -626,6 +680,12 @@ namespace n3ds
 						pairs->erase(std::unique(pairs->begin(), pairs->end()), pairs->end());
 						pairs->shrink_to_fit();
 					}
+				}
+				int getLayoutPiece(int x, int row) const		// Of the zone's own act
+				{
+					if (x < 0 || row < 0 || x >= mRom.get16(mLayout) || row >= mRom.get16(mLayout + 4))
+						return 0;
+					return (int)mRom.get8(mLayout + (uint32_t)(mRom.get16(mLayout + 8 + (uint32_t)row * 4) - 0x8000) + (uint32_t)x);
 				}
 				inline bool canBeBeside(uint16_t left, uint16_t right) const	{ return std::binary_search(mBeside.begin(), mBeside.end(), makePair(left, right)); }
 				inline bool canBeBelow(uint16_t above, uint16_t below) const	{ return std::binary_search(mBelow.begin(), mBelow.end(), makePair(above, below)); }
@@ -1400,15 +1460,109 @@ namespace n3ds
 					std::vector<Column> mColumns;
 					std::vector<int16_t> mSurface, mUnderside;
 					std::vector<Object> mObjects;
+					std::vector<Ring> mRings;
 					std::vector<Behind> mBehind;
 					int mPillarTop = 0;				// In blocks
 					int mSupportColumn = -1;		// With pillars below
 					int mSupport = 0, mShift = 0;
+					int mStretches = 0;
 					int mLoopFrom = -1, mLoopTo = -1;	// In pixels
 				};
 
 				// What an island looks like from the side: each zone has its own mix
-				enum class Shape { MIXED, RIDGE, VALLEY, TERRACES_UP, TERRACES_DOWN, PYRAMID, PIT, WAVES, CHUTE, CLIMB, PLAIN, LOOP };
+				enum class Shape { MIXED, RIDGE, VALLEY, TERRACES_UP, TERRACES_DOWN, PYRAMID, PIT, WAVES, CHUTE, CLIMB, PLAIN, LOOP, STRETCH };
+				bool canBeTaken(uint8_t type, uint8_t subtype) const		// Out of the zone's own act: what does something on its own, wherever it is
+				{
+					if (type == MONITOR || type == SPIKES || type == 0x2f)
+						return true;
+					if (type == SPRING)
+						return (subtype == RED_UP || subtype == YELLOW_UP);
+					switch (mTheme.mZone)
+					{
+						case 7:  return (type == 0x23);
+						case 3:  return (type == 0x41);
+						default: break;
+					}
+					for (const Badnik& badnik : mTheme.mBadniks)
+					{
+						if (badnik.mType == type)
+							return true;
+					}
+					return false;
+				}
+				// Part of the zone's own act, if there's one that goes on from here
+				bool addStretch(int most)
+				{
+					std::vector<const Stretch*> fitting;
+					int least = 99;
+					for (int pass = 0; pass < 2; ++pass)
+					{
+						for (const Stretch& stretch : getStretches(mTheme))
+						{
+							if (stretch.mCount > most || stretch.mHeight != getHeight() || &stretch == mLastStretch)
+								continue;
+							bool isFine = true;
+							for (int k = 0; k < stretch.mCount && isFine; ++k)
+							{
+								const int row = mY / PIECE + stretch.mRows[k];
+								isFine = (row * PIECE >= getHighest() - PIECE + 1 && row * PIECE <= getLowest());
+							}
+							if (!isFine || mY + stretch.mRise < getHighest() || mY + stretch.mRise > getLowest())
+								continue;
+							const int seam = getSeam(mZone.getLayoutPiece(stretch.mColumn, stretch.mRow), mY / PIECE);
+							if (pass == 0)
+								least = std::min(least, seam);
+							else if (seam <= least + 1)
+								fitting.push_back(&stretch);
+						}
+					}
+					if (fitting.empty() || least > 2)
+						return false;
+					const Stretch& stretch = *mRandom.pick(fitting);
+					mLastStretch = &stretch;
+					const int left = getX();
+					const int firstRow = mY / PIECE;
+					for (int k = 0; k < stretch.mCount; ++k)
+					{
+						const int x = stretch.mColumn + k, row = stretch.mRow + stretch.mRows[k];
+						addGround(mZone.getLayoutPiece(x, row), ((stretch.mAboves >> k) & 1) ? mZone.getLayoutPiece(x, row - 1) : 0, firstRow + stretch.mRows[k]);
+					}
+					mY += stretch.mRise;
+					// And what's there
+					const int fromX = stretch.mColumn * PIECE, toX = fromX + stretch.mCount * PIECE;
+					const int down = (firstRow - stretch.mRow) * PIECE;
+					const auto isHere = [&](int x, int y)
+					{
+						if (x < fromX + 8 || x >= toX - 8)
+							return false;
+						const int height = ground(x - fromX + left) - (y + down);
+						return (height > -20 && height < 170);
+					};
+					uint32_t address = mZone.mRom.get32(0x1e3d98 + (uint32_t)(mTheme.mZone * 8 + mTheme.mAct * 4)) & 0xffffff;
+					for (int k = 0; k < 0x400 && mZone.mRom.get16(address) != 0xffff; ++k, address += 6)
+					{
+						const int x = mZone.mRom.get16(address), other = mZone.mRom.get16(address + 2), y = other & 0xfff;
+						const uint8_t type = mZone.mRom.get8(address + 4), subtype = mZone.mRom.get8(address + 5);
+						if (!isHere(x, y) || !canBeTaken(type, subtype))
+							continue;
+						const int newX = x - fromX + left, newY = y + down;
+						bool isThere = false;			// Some of them come with their piece
+						for (const Object& object : mAct.mObjects)
+							isThere = isThere || (object.mType == type && std::abs(object.mX - newX) < 24 && std::abs(object.mY - newY) < 40);
+						if (!isThere)
+							addObject(newX, newY, type, subtype, (other & 0x2000) != 0);
+					}
+					address = mZone.mRom.get32(0x1e3e58 + (uint32_t)(mTheme.mZone * 8 + mTheme.mAct * 4)) & 0xffffff;
+					for (int k = 0; k < 0x200 && (mZone.mRom.get16(address) & 0x8000) == 0; ++k, address += 4)
+					{
+						const int x = mZone.mRom.get16(address), y = mZone.mRom.get16(address + 2);
+						if (isHere(x, y))
+							ring(x - fromX + left, y + down);
+					}
+					++mAct.mStretches;
+					return true;
+				}
+				const Stretch* mLastStretch = nullptr;
 				const std::vector<Shape>& getShapes() const
 				{
 					static const std::vector<Shape> MUSHROOM_HILL = { Shape::RIDGE, Shape::RIDGE, Shape::WAVES, Shape::WAVES, Shape::VALLEY, Shape::LOOP, Shape::LOOP, Shape::LOOP, Shape::CLIMB, Shape::CHUTE, Shape::MIXED };
@@ -1489,6 +1643,19 @@ namespace n3ds
 								if (!addSlope((shape == Shape::CHUTE) ? 1 : -1))
 									break;
 							}
+							makeFlat();
+							break;
+						case Shape::STRETCH:
+							// The ground may have to be at another height first
+							for (int tries = 0; tries < 3; ++tries)
+							{
+								if (addStretch(std::max(count, 6)))
+									break;
+								if (!addSlope(mRandom.chance(50) ? 1 : -1))
+									return false;
+							}
+							if (mColumns.size() < 3)
+								return false;
 							makeFlat();
 							break;
 						case Shape::LOOP:
@@ -1718,6 +1885,8 @@ namespace n3ds
 					}
 					island.mColumns.swap(land.mColumns);
 					island.mObjects.swap(act.mObjects);
+					island.mRings.swap(act.mRings);
+					island.mStretches = act.mStretches;
 					island.mBehind.swap(act.mBehind);
 					return true;
 				}
@@ -1931,6 +2100,12 @@ namespace n3ds
 					{
 						object.mX += left;
 						mAct.mObjects.push_back(object);
+					}
+					mAct.mStretches += island.mStretches;
+					for (Ring ring : island.mRings)
+					{
+						ring.mX += left;
+						mAct.mRings.push_back(ring);
 					}
 					if (island.mLoopFrom >= 0)
 					{
@@ -3374,6 +3549,8 @@ namespace n3ds
 				}
 				Shape pickShape(int layer)
 				{
+					if (mRandom.chance(40))
+						return Shape::STRETCH;
 					const Shape shape = mRandom.pick(getShapes());
 					return (shape == Shape::LOOP && layer == 0) ? Shape::WAVES : shape;
 				}
@@ -4475,6 +4652,8 @@ namespace n3ds
 						const Room room = rooms[next++ % rooms.size()];
 						if (isWayDown(room) && builder.mY > ground - 100)
 							continue;
+						if (random.chance(45) && builder.addStretch(8))
+							builder.flat(1);
 						act.mRooms.push_back(room);
 						builder.build(room);
 						builder.flat(1);
