@@ -30,6 +30,7 @@ namespace n3ds
 			uint8_t mType = 0;			// In the zone's object list
 			uint8_t mSubtype = 0;
 			bool mFlipped = false;
+			bool mIsUpsideDown = false;
 		};
 		struct Ring
 		{
@@ -53,6 +54,7 @@ namespace n3ds
 		struct Secret					// What looks like a wall there isn't one
 		{
 			int mFromX = 0, mToX = 0, mFromY = 0, mToY = 0;
+			bool mIsCave = false;	// Inside of the ground, and not on the top route
 		};
 		struct Behind					// A block that shows behind the foreground's own one
 		{
@@ -65,7 +67,7 @@ namespace n3ds
 		enum class Room : uint8_t
 		{
 			HILLS = 0, STEPS_UP, STEPS_DOWN, LEAP, BIG_JUMP, LOOP, PLATFORMS, HIGH_ROAD, TOWER, CANYON, SPIKES, BADNIKS, SPEEDWAY, NOOK, TOYS, TREASURE,
-			CROSSING, RUBBLE, SLIDE, HAZARDS, WHEEL, STAIRCASE, RAMP,		// Each of these only in some of the zones
+			CROSSING, RUBBLE, SLIDE, HAZARDS, WHEEL, STAIRCASE, RAMP, QUICKSAND, SAND_SLIDE,		// Each of these only in some of the zones
 			_NUM
 		};
 		static const int NUM_ROOMS = (int)Room::_NUM;
@@ -74,7 +76,7 @@ namespace n3ds
 		enum class Way : uint8_t
 		{
 			SPRING = 0, STAIRS, SPRING_TOWER, DIAGONAL, WHIRLWIND,
-			ELEVATOR, ARMS, BALLOONS, FANS, CANNON, MOVERS, RISERS, PADS, CATAPULT, TRAMPOLINE, STOP,		// Each of these only in some of the zones
+			ELEVATOR, ARMS, BALLOONS, FANS, CANNON, MOVERS, RISERS, PADS, CATAPULT, TRAMPOLINE, STOP, RISING_SAND,		// Each of these only in some of the zones
 			_NUM
 		};
 		static const int NUM_WAYS = (int)Way::_NUM;
@@ -91,6 +93,22 @@ namespace n3ds
 			int mX = 0;
 			int mTop = 0;			// Of its middle
 			int mBottom = 0;
+		};
+
+		struct Pool					// Quicksand: the ground there is what's at the bottom of it
+		{
+			int mFromX = 0, mToX = 0;
+			int mSurface = 0;		// Of the ground at both sides
+			int mBottom = 0;
+		};
+
+		struct Pit					// No ground at all; or there is some, but with a surprise
+		{
+			int mFromX = 0, mToX = 0;
+			int mSurface = 0;
+			int mSignX = 0, mSignY = 0;		// Robotnik recommends to jump in...
+			bool mIsBottomless = true;
+			bool mIsHonest = false;			// ... and sometimes he's even right
 		};
 
 		struct Ramp					// A wall with a round foot: run up there, best with a spin dash
@@ -120,6 +138,10 @@ namespace n3ds
 			std::vector<Whirlwind> mWhirlwinds;
 			std::vector<Lift> mLifts;
 			std::vector<Ramp> mRamps;
+			std::vector<Pool> mPools;
+			std::vector<Pit> mPits;
+			int mSlides = 0, mSandfalls = 0;	// Moving sand
+			int mTreasures = 0;					// High up, for good jumpers
 			std::vector<Object> mObjects;		// Both of them sorted by where they are
 			std::vector<Ring> mRings;
 			std::vector<Guest> mGuests;

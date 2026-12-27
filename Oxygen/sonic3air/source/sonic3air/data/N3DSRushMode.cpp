@@ -25,6 +25,7 @@
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
+#include "oxygen/platform/3ds/N3DSMusicLock.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSGoldVault.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
@@ -149,6 +150,7 @@ namespace n3ds
 			std::vector<Placed> gPlaced;
 			std::vector<Vec2i> gNearRings;	// The act's own
 			std::vector<Recti> gBlockers;	// Large objects around
+			std::vector<Recti> gWalls;		// Only for Knuckles
 			bool gOnlyOpenAir = false;		// Nothing in front of what looks like a wall
 			std::vector<Vec2i> gStarPosts;	// All of the act's, from the ROM
 			std::vector<Vec2i> gGates;		// The ones that end it
@@ -244,9 +246,47 @@ namespace n3ds
 				return (gReached[index >> 3] & (1 << (index & 7))) != 0;
 			}
 
+			// Walls that only Knuckles breaks. What's behind them isn't for anyone else
+			void findKnucklesWalls()
+			{
+				gWalls.clear();
+				EmulatorInterface& emulatorInterface = emu();
+				if (emulatorInterface.readMemory8(0xffffb038) == 2)
+					return;
+				const uint16 zoneAct = emulatorInterface.readMemory16(0xffffee4e);			// global.zone_act.apparent, the walls' look and size go by the zone
+				const int zone = zoneAct >> 8;
+				if (zone > 0x0b || gInVault)
+					return;
+				uint32 address = emulatorInterface.readMemory32(0x1e3d98 + ((uint32)zone * 2 + (zoneAct & 1)) * 4);		// The act's objects
+				for (int k = 0; k < 1000 && emulatorInterface.readMemory16(address) != 0xffff; ++k, address += 6)
+				{
+					if (emulatorInterface.readMemory8(address + 4) != 0x0d)
+						continue;
+					const uint8 subtype = emulatorInterface.readMemory8(address + 5);
+					const bool onlyKnuckles = (zone >= 0x06 && zone <= 0x08) || ((zone == 0x01 || zone == 0x03) && (subtype & 0x0f) == 2) || (zone == 0x02 && (subtype & 0x10) != 0);
+					if (!onlyKnuckles)
+						continue;
+					const int sizeX = (zone == 0x02) ? 0x20 : ((zone == 0x01) ? 0x18 : 0x10);
+					const int sizeY = (zone == 0x02) ? 0x28 : ((zone == 0x08 && (subtype & 0x0f) == 4) ? 0x30 : 0x20);
+					gWalls.emplace_back((int)emulatorInterface.readMemory16(address) - sizeX, (int)(emulatorInterface.readMemory16(address + 2) & 0x0fff) - sizeY, sizeX * 2, sizeY * 2);
+				}
+				if (!gWalls.empty())
+					RMX_LOG_INFO("Ring Rush: " << gWalls.size() << " walls here are only for Knuckles");
+			}
+
+			bool isKnucklesWall(int x, int y)
+			{
+				for (const Recti& wall : gWalls)
+				{
+					if (x + 15 >= wall.x && x < wall.x + wall.width && y + 15 >= wall.y && y < wall.y + wall.height)
+						return true;
+				}
+				return false;
+			}
+
 			void reach(int blockX, int blockY)
 			{
-				if (blockX < 0 || blockY < 0 || blockX >= MAP_WIDTH || blockY >= MAP_HEIGHT || isReached(blockX, blockY) || robotnikraid::isBlockSolid(blockX << 4, blockY << 4))
+				if (blockX < 0 || blockY < 0 || blockX >= MAP_WIDTH || blockY >= MAP_HEIGHT || isReached(blockX, blockY) || robotnikraid::isBlockSolid(blockX << 4, blockY << 4) || isKnucklesWall(blockX << 4, blockY << 4))
 					return;
 				const int index = blockX + blockY * MAP_WIDTH;
 				gReached[index >> 3] |= (uint8)(1 << (index & 7));
@@ -354,9 +394,16 @@ namespace n3ds
 						continue;
 					const int sizeX = emulatorInterface.readMemory8(address + 0x07);		// box_size: half of it
 					const int sizeY = emulatorInterface.readMemory8(address + 0x06);
-					if (std::min(sizeX, sizeY) < 0x10 || std::max(sizeX, sizeY) < 0x18 || std::max(sizeX, sizeY) > 0x60)
+					if (std::max(sizeX, sizeY) > 0x80)
 						continue;
-					gBlockers.emplace_back((int)emulatorInterface.readMemory16(address + 0x10) - sizeX - 4, (int)emulatorInterface.readMemory16(address + 0x14) - sizeY - 4, sizeX * 2 + 8, sizeY * 2 + 8);
+					if (std::min(sizeX, sizeY) < 0x10 || std::max(sizeX, sizeY) < 0x18)
+					{
+						// Spikes, springs and monitors are smaller. Badniks have about their size as well, but don't stay
+						const uint8 touch = emulatorInterface.readMemory8(address + 0x28);		// collision_attribute
+						if (std::min(sizeX, sizeY) < 0x0e || (touch != 0 && touch != 0x46))
+							continue;
+					}
+					gBlockers.emplace_back((int)emulatorInterface.readMemory16(address + 0x10) - sizeX - 6, (int)emulatorInterface.readMemory16(address + 0x14) - sizeY - 6, sizeX * 2 + 12, sizeY * 2 + 12);
 				}
 			}
 
@@ -920,6 +967,7 @@ namespace n3ds
 				gPlaced.reserve(280);
 				gNearRings.clear();
 				gBlockers.clear();
+				gWalls.clear();
 				for (Loose& loose : gLoose)
 					loose.mActive = false;
 				for (Pop& one : gPops)
@@ -996,10 +1044,12 @@ namespace n3ds
 					chooseGates(emulatorInterface.readMemory16(0xffffb010));
 					if (!gInVault)
 						checkOwnRings();
+					findKnucklesWalls();
 				}
 				gShownRings = -1;
 				emulatorInterface.writeMemory8(0xffffff91, MUSIC[gRush.getRound()]);		// level.default_music, so it also comes back after anything else
-				callGameScript("chooseFittingMusic");
+				if (!musiclock::isPlaying(MUSIC[gRush.getRound()]))
+					callGameScript("chooseFittingMusic");
 			}
 
 			void end(int text)
@@ -1067,6 +1117,7 @@ namespace n3ds
 				gNewRecord = (uint32)gRush.getRings() > ringbank::get().getRushBest();
 				gPaid = ringbank::payRush((uint32)gRush.getRings());
 				setGolden(0);
+				musiclock::nextFrame();
 				emu().writeMemory8(0xffffff91, MUSIC_RESULTS);
 				emu().writeMemory8(0xffffb02c, 30);			// Not drowning meanwhile
 				emu().writeMemory8(0xfffff7aa, 0);
@@ -1559,6 +1610,7 @@ namespace n3ds
 				return;
 			}
 
+			musiclock::keep(MUSIC[gRush.getRound()]);
 			EmulatorInterface& emulatorInterface = emu();
 			if ((int8)emulatorInterface.readMemory8(0xfffff711) == 0)		// global.level_started: the level gets loaded (again)
 			{

@@ -23,6 +23,7 @@
 #include "oxygen/application/Application.h"
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
+#include "oxygen/platform/3ds/N3DSMusicLock.h"
 #include "oxygen/platform/3ds/N3DSEscapeMaps.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
 #include "oxygen/rendering/parts/RenderParts.h"
@@ -1080,6 +1081,13 @@ namespace n3ds
 				// As the act's own music, so it also comes back after invincibility, an extra life or drowning
 				EmulatorInterface& emulatorInterface = emu();
 				const uint8 current = emulatorInterface.readMemory8(0xffffff91);		// level.default_music
+				musiclock::keep(music);
+				if (gMusicChanged && current != music && musiclock::isPlaying(music))
+				{
+					// A cutscene wanted another one. It didn't get it, so this one doesn't have to start again
+					emulatorInterface.writeMemory8(0xffffff91, music);
+					return;
+				}
 				if (current == music || bossFight || emulatorInterface.readMemory8(0xfffff7aa) != 0)		// level.boss_encounter
 					return;
 				gOriginalMusic = current;
@@ -1091,6 +1099,7 @@ namespace n3ds
 
 			void restoreMusic()
 			{
+				musiclock::nextFrame();
 				const uint8 current = emu().readMemory8(0xffffff91);
 				if (gMusicChanged && (current == MUSIC_BIG_ARMS || current == MUSIC_DOOMSDAY))
 					emu().writeMemory8(0xffffff91, gOriginalMusic);

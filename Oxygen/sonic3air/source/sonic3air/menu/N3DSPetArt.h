@@ -25,9 +25,10 @@ namespace n3ds
 		class PetPicture
 		{
 		public:
-			void set(const pet::Look& look);
+			void set(const pet::Look& look, bool onlyBody = false);
 			bool prepare();				// One frame each time. True if something is new
 			void release();
+			void recolorFrame(Bitmap& bitmap) const;		// Another picture of the same badnik
 			inline const pet::Look& getLook() const		{ return mLook; }
 			inline bool isReady() const					{ return mPrepared > 0 && !mFrames[0].empty(); }
 			inline const Bitmap& getFrame(int frame) const	{ return mFrames[getIndex(frame)]; }
@@ -41,6 +42,7 @@ namespace n3ds
 		private:
 			pet::Look mLook;
 			BadnikPicture mBadnik;
+			bool mOnlyBody = false;
 			int mPrepared = 0;
 			Bitmap mFrames[2];
 			Vec2i mOrigins[2];

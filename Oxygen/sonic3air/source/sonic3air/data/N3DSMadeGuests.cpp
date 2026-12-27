@@ -47,38 +47,72 @@ namespace n3ds
 
 			// ----- Badniks -----
 
-			enum class Habit : uint8
+			// Everyone behaves as in their own zone, with the speeds and distances of the original scripts
+			enum Who
 			{
-				PATROL,		// Walks to and fro
-				DASH,		// The same, but it's in a hurry as soon as somebody's there
-				HOP,
-				THROW,		// Stays where it is and shoots
-				DRIFT,		// Up and down in the air
-				SWOOP		// Comes after the character, slowly
+				BLOOMINATOR = 0, RHINOBOT = 1, MONKEY_DUDE = 2, BUGGERNAUT = 5, BUBBLES = 11, MANTIS = 12, CLAMER = 13, BATBOT = 15, TECHNOSQUEEK = 16, BLASTER = 17,
+				PENGUINATOR = 18, STAR_POINTER = 19, ORBINAUT = 21, RIBOT = 22, FLYBOT = 24, MADMOLE = 25, MUSHMEANIE = 26, BUTTERDROID = 27, DRAGONFLY = 28, SKORP = 30,
+				IWAMODOKI = 34, SPIKEBONKER = 37
 			};
-			Habit getHabit(int badnik)
+			struct Traits
 			{
-				switch (badnik)
+				static const int MAX_FRAMES = 11;
+				int mBadnik;
+				bool mFlies;
+				bool mOnlyBody;				// What moves on its own is drawn one by one
+				bool mFramesOfParts;
+				int mNumFrames;
+				uint8 mFrames[MAX_FRAMES];	// Of its mappings
+			};
+			const Traits TRAITS[] =
+			{
+				{ BLOOMINATOR,	false, false, false, 2, { 2, 4 } },						// Spitting, and what it spits
+				{ RHINOBOT,		false, false, false, 4, { 4, 5, 6, 7 } },				// Dust
+				{ MONKEY_DUDE,	false, false, false, 1, { 6 } },						// Coconut
+				{ BUGGERNAUT,	true,  false, false, 3, { 3, 4, 5 } },					// Its little one
+				{ BUBBLES,		true,  false, false, 2, { 3, 4 } },						// Spikes on their way, and out
+				{ MANTIS,		false },
+				{ CLAMER,		false, false, false, 4, { 3, 1, 7, 9 } },				// Closed, opening, aiming; shot
+				{ BATBOT,		true },
+				{ TECHNOSQUEEK,	false },
+				{ BLASTER,		false, false, false, 6, { 3, 4, 7, 8, 9, 10 } },		// Flash; shot
+				{ PENGUINATOR,	false, false, false, 2, { 3, 4 } },						// Getting down, and on its belly
+				{ STAR_POINTER,	true,  true,  false, 1, { 1 } },						// One of what's flying around it
+				{ ORBINAUT,		true,  true,  false, 1, { 1 } },
+				{ RIBOT,		false, true,  false, 2, { 6, 7 } },						// Chain, weight
+				{ FLYBOT,		true },
+				{ MADMOLE,		false, true,  false, 10, { 4, 13, 5, 6, 7, 8, 9, 10, 11, 12 } },	// With empty hands; hatch; mushroom
+				{ MUSHMEANIE,	false, true,  true,	 1, { 0 } },						// Cap
+				{ BUTTERDROID,	true },
+				{ DRAGONFLY,	true },
+				{ SKORP,		false, true,  false, 2, { 3, 4 } },						// Chain, sting
+				{ IWAMODOKI,	false, false, false, 7, { 0, 1, 4, 6, 7, 8, 9 } },		// Just a rock; looking; nervous; what's left
+				{ SPIKEBONKER,	true,  true,  false, 1, { 1 } }							// Ball
+			};
+			const Traits& getTraits(int badnik)
+			{
+				static const Traits OTHER = { -1, false, false, false, 0, {} };
+				for (const Traits& traits : TRAITS)
 				{
-					case 1:  case 18:				return Habit::DASH;		// Rhinobot, Penguinator
-					case 12: case 22: case 26:		return Habit::HOP;		// Mantis, Ribot, Mushmeanie
-					case 0:  case 2:  case 13:
-					case 17: case 25:				return Habit::THROW;	// Bloominator, Monkey Dude, Clamer, Blaster, Madmole
-					case 11: case 19: case 21:
-					case 28: case 37:				return Habit::DRIFT;	// Bubbles, Star Pointer, Orbinaut, Dragonfly, Spikebonker
-					case 5:  case 15: case 24:
-					case 27:						return Habit::SWOOP;	// Buggernaut, Batbot, Flybot767, Butterdroid
-					default:						return Habit::PATROL;
+					if (traits.mBadnik == badnik)
+						return traits;
 				}
+				return OTHER;
 			}
+
+			const int MOLE_STEP = 4;
+			const int MOLE_STEPS = 9;		// All the way out with the last one
 
 			struct Kind
 			{
 				bool mIsReady = false;
-				Habit mHabit = Habit::PATROL;
-				uint64 mKeys[2] = { 0, 0 };
-				int mWidth = 0, mHeight = 0;
+				int mWho = -1;
 				bool mFlies = false;
+				uint64 mKeys[2] = { 0, 0 };
+				uint64 mExtras[Traits::MAX_FRAMES] = { 0 };
+				uint64 mMole[2][MOLE_STEPS] = { { 0 } };	// With its mushroom and without; more and more of it looks out
+				int mWidth = 0, mHeight = 0;
+				int mBottom = 0;			// From its middle to the feet
 			};
 			Kind gKinds[Act::NUM_GUEST_KINDS];
 
@@ -87,10 +121,14 @@ namespace n3ds
 				bool mGone = false;
 				bool mAwake = false;
 				Vec2f mPosition;			// Its feet
-				float mSpeedY = 0.0f;
+				Vec2f mSpeed;
 				bool mToRight = false;
-				int mTicks = 0;
-				int mWait = 0;
+				int mTicks = 0;				// Since it woke up
+				int mState = 0;
+				int mWait = 0;				// Ticks in that state
+				int mCount = 0;				// Depends on who it is
+				int mTall = 0;				// The tree
+				float mAngle = 0.0f;
 			};
 			std::vector<Guest> gGuests;		// In the same order as in the act
 
@@ -99,27 +137,59 @@ namespace n3ds
 				bool mActive = false;
 				Vec2f mPosition;
 				Vec2f mSpeed;
+				float mGravity = 0.0f;
 				int mAge = 0;
+				int mKind = 0;
+				int mFrame = 0;				// The first of its pictures, and how many there are
+				int mNumFrames = 1;
 			};
-			Shot gShots[8];
-			uint64 gShotKeys[2] = { 0, 0 };
+			Shot gShots[12];
 
-			void prepareShots()
+			struct Puff						// Dust and the like
 			{
-				static const char* const PICTURE[8] = { "..####..", ".#oooo#.", "#oOOooo#", "#oOWOoo#", "#ooOOoo#", "#oooooo#", ".#oooo#.", "..####.." };
-				static const uint32 COLORS[2][4] = { { 0xff102878, 0xff2070f0, 0xff50c0ff, 0xffffffff }, { 0xff102090, 0xff3890ff, 0xff90e8ff, 0xffffffff } };
+				int mAge = -1;
+				Vec2f mPosition;
+				int mKind = 0;
+				int mFrame = 0, mNumFrames = 0;
+				bool mFlip = false;
+			};
+			Puff gPuffs[8];
+
+			void playSound(uint8 sfx)
+			{
+				AudioOut::instance().playAudioDirect(sfx, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+			}
+
+			// Monkey Dude never leaves its tree
+			const int TRUNK = 16;
+			uint64 gTreeKeys[2] = { 0, 0 };		// A part of the trunk, the leaves
+			void prepareTree()
+			{
+				static const char* const PARTS[2][20] =
+				{
+					{ ".#bbccba#.", ".#abbbba#.", "#aabccbaa#", "#abbccbba#", ".#abbbba#.", ".#bbccba#.", ".#abccba#.", "#aabbbbaa#", "#abbccbba#", ".#abbbba#." },
+					{ "..........#####....####.........", ".......###eefe##.##efee###......", ".....##eeffeedd###deeffeee##....", "...##eefeeedddd#e#dddeeefeee#...", "..#eefeeddd###dee##dddddeeffe#..", ".#efeedd###..#deed#.##dddeeffe#.",
+					  "#efeed##....#ddeed#...###ddeefe#", "#feed#.....#ddeeed#......#ddeef#", "#eed#......#deeed#........#ddee#", "#ed#......#deeed#..........#dee#", "#e#.......#deed#............#de#", ".#........#ded#..............#d#", "...........#d#................#.", "............#..................." }
+				};
+				static const uint32 COLORS[7] = { 0xff182840, 0xff284878, 0xff3870a8, 0xff58a0d8, 0xff186028, 0xff30a040, 0xff70e080 };
+				const Vec2i sizes[2] = { Vec2i(10, 10), Vec2i(32, 14) };
 				for (int k = 0; k < 2; ++k)
 				{
 					Bitmap bitmap;
-					bitmap.create(8, 8, 0);
-					for (int i = 0; i < 64; ++i)
+					bitmap.create(sizes[k].x * (k + 1), sizes[k].y * (k + 1), 0);
+					for (int y = 0; y < bitmap.getHeight(); ++y)
 					{
-						const char c = PICTURE[i / 8][i % 8];
-						if (c != '.')
-							bitmap.setPixel(i % 8, i / 8, COLORS[k][(c == '#') ? 0 : (c == 'o') ? 1 : (c == 'O') ? 2 : 3]);
+						for (int x = 0; x < bitmap.getWidth(); ++x)
+						{
+							// The leaves are twice the size, with the edges smoothed a bit
+							const char* row = PARTS[k][y / (k + 1)];
+							const char c = row[x / (k + 1)];
+							if (c != '.')
+								bitmap.setPixel(x, y, COLORS[(c == '#') ? 0 : (c - 'a' + 1)]);
+						}
 					}
-					gShotKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_madeguests_shot_%d", k));
-					setSprite(gShotKeys[k], bitmap, Vec2i(4, 4));
+					gTreeKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_madeguests_tree_%d", k));
+					setSprite(gTreeKeys[k], bitmap, (k == 0) ? Vec2i(5, 10) : Vec2i(32, 18));
 				}
 			}
 
@@ -136,131 +206,574 @@ namespace n3ds
 				return std::abs(roundToInt(x) - home.mX) <= reach && ground > 0 && std::abs((float)ground - y) <= 9.0f;
 			}
 
-			void shoot(const Vec2f& from, const Vec2f& target, bool arc)
+			// False at the end of its way
+			bool walk(const Act& act, const madeact::Guest& home, Guest& guest, float speed, int reach)
+			{
+				const float x = guest.mPosition.x + speed;
+				const bool isFree = canGo(act, home, x + ((speed > 0.0f) ? 6.0f : -6.0f), guest.mPosition.y, reach);
+				if (isFree)
+					guest.mPosition.x = x;
+				const int ground = getGround(act, home, roundToInt(guest.mPosition.x));
+				if (ground > 0)
+					guest.mPosition.y = (float)ground;
+				return isFree;
+			}
+
+			// True when it's back on the ground
+			bool fly(const Act& act, const madeact::Guest& home, Guest& guest, int reach)
+			{
+				guest.mSpeed.y += 0.21875f;
+				guest.mPosition.y += guest.mSpeed.y;
+				const float x = guest.mPosition.x + guest.mSpeed.x;
+				const int next = getGround(act, home, roundToInt(x));
+				if (std::abs(roundToInt(x) - home.mX) <= reach && next > 0 && guest.mPosition.y <= (float)next + 6.0f)
+					guest.mPosition.x = x;
+				else
+					guest.mSpeed.x = -guest.mSpeed.x;
+				const int ground = getGround(act, home, roundToInt(guest.mPosition.x));
+				if (guest.mSpeed.y <= 0.0f || guest.mPosition.y < (float)ground)
+					return false;
+				guest.mPosition.y = (float)ground;
+				guest.mSpeed = Vec2f(0.0f, 0.0f);
+				return true;
+			}
+
+			// Through the air, but not through walls
+			void drift(Guest& guest, const Kind& kind)
+			{
+				const int side = (guest.mSpeed.x > 0.0f) ? 12 : -12;
+				const int middle = roundToInt(guest.mPosition.y) - kind.mHeight / 2;
+				if (!robotnikraid::isSolid(roundToInt(guest.mPosition.x + guest.mSpeed.x) + side, middle))
+					guest.mPosition.x += guest.mSpeed.x;
+				else
+					guest.mSpeed.x = -guest.mSpeed.x * 0.5f;
+				const int edge = (guest.mSpeed.y > 0.0f) ? 2 : -kind.mHeight;
+				if (!robotnikraid::isSolid(roundToInt(guest.mPosition.x), roundToInt(guest.mPosition.y + guest.mSpeed.y) + edge))
+					guest.mPosition.y += guest.mSpeed.y;
+				else
+					guest.mSpeed.y = (guest.mSpeed.y > 0.0f) ? -0.5f : 0.5f;
+			}
+			void chase(Guest& guest, const Kind& kind, const Vec2f& target, float most, float mostY, float power)
+			{
+				guest.mSpeed.x = clamp(guest.mSpeed.x + ((target.x > guest.mPosition.x) ? power : -power), -most, most);
+				guest.mSpeed.y = clamp(guest.mSpeed.y + ((target.y > guest.mPosition.y - (float)kind.mHeight * 0.5f) ? power : -power), -mostY, mostY);
+				drift(guest, kind);
+			}
+			void setState(Guest& guest, int state)
+			{
+				guest.mState = state;
+				guest.mWait = 0;
+			}
+
+			void shoot(int kind, int frame, int numFrames, const Vec2f& from, const Vec2f& speed, float gravity, uint8 sfx = 0x4d)
 			{
 				for (Shot& shot : gShots)
 				{
 					if (shot.mActive)
 						continue;
-					const Vec2f way = target - from;
-					const float length = std::max(std::sqrt(way.x * way.x + way.y * way.y), 1.0f);
 					shot = Shot();
 					shot.mActive = true;
+					shot.mKind = kind;
+					shot.mFrame = frame;
+					shot.mNumFrames = numFrames;
 					shot.mPosition = from;
-					shot.mSpeed = arc ? Vec2f(clamp(way.x / 50.0f, -3.0f, 3.0f), -3.6f) : way * (2.2f / length);
-					AudioOut::instance().playAudioDirect(0x4d, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+					shot.mSpeed = speed;
+					shot.mGravity = gravity;
+					if (sfx != 0)
+						playSound(sfx);
+					return;
+				}
+			}
+			void puff(int kind, int frame, int numFrames, const Vec2f& position, bool flip)
+			{
+				for (Puff& puff : gPuffs)
+				{
+					if (puff.mAge >= 0)
+						continue;
+					puff.mAge = 0;
+					puff.mKind = kind;
+					puff.mFrame = frame;
+					puff.mNumFrames = numFrames;
+					puff.mPosition = position;
+					puff.mFlip = flip;
 					return;
 				}
 			}
 
 			void move(const Act& act, const madeact::Guest& home, const Kind& kind, Guest& guest, const Vec2f& character, bool isOnScreen)
 			{
-				const Vec2f way = character - guest.mPosition;
+				const Vec2f origin = guest.mPosition - Vec2f(0.0f, (float)kind.mBottom);
+				const Vec2f way = character - origin;
+				const float distance = std::fabs(way.x);
+				const bool isRight = (way.x > 0.0f);
+				const bool isLooking = (isRight == guest.mToRight);			// At the character
 				const float direction = guest.mToRight ? 1.0f : -1.0f;
-				float speed = 0.0f;
-				int reach = 90;
-				switch (kind.mHabit)
+				const int me = home.mKind;
+				++guest.mWait;
+				switch (kind.mWho)
 				{
-					case Habit::PATROL:
-						speed = 0.6f;
+					case BLOOMINATOR:
+						// Two spiky balls, one to each side. Nobody ever told it where to aim
+						if (!isOnScreen)
+							guest.mWait = std::min(guest.mWait, 88);
+						else if (guest.mWait == 126 || guest.mWait == 142)
+							shoot(me, 1, 1, origin + Vec2f(0.0f, -16.0f), Vec2f(((++guest.mCount) % 2 != 0) ? -1.0f : 1.0f, -5.0f), 0.21875f);
+						else if (guest.mWait >= 152)
+							guest.mWait = 0;
 						break;
 
-					case Habit::DASH:
-						// It takes a moment to get going, and looks where it's going
-						reach = 150;
-						if (guest.mWait > 0)
-							--guest.mWait;
-						else if (std::fabs(way.x) < 160.0f && std::fabs(way.y) < 60.0f && (way.x > 0.0f) != guest.mToRight && canGo(act, home, guest.mPosition.x + ((way.x > 0.0f) ? 4.0f : -4.0f), guest.mPosition.y, reach))
+					case RHINOBOT:
+						if (guest.mState == 0)
 						{
-							guest.mToRight = (way.x > 0.0f);
-							guest.mWait = 24;
-						}
-						else
-							speed = (std::fabs(way.x) < 200.0f && std::fabs(way.y) < 60.0f) ? 2.6f : 0.9f;
-						break;
-
-					case Habit::HOP:
-					{
-						const float ground = (float)getGround(act, home, roundToInt(guest.mPosition.x));
-						if (guest.mWait > 0)
-						{
-							if (--guest.mWait == 0)
+							// To and fro, with a slide before it turns around
+							guest.mSpeed.x = clamp(guest.mSpeed.x + direction * 0.0625f, -2.5f, 2.5f);
+							const float stop = guest.mSpeed.x * guest.mSpeed.x / 0.125f + 8.0f;
+							if (!canGo(act, home, guest.mPosition.x + direction * stop, guest.mPosition.y, 150) && guest.mSpeed.x * direction > 0.0f)
 							{
-								guest.mSpeedY = -4.4f;
-								guest.mPosition.y -= 1.0f;
+								guest.mToRight = !guest.mToRight;
+								puff(me, 0, 4, origin + Vec2f(direction * 12.0f, 8.0f), guest.mToRight);
 							}
-							break;
+							else if (isLooking && isOnScreen && distance < 96.0f && std::fabs(way.y) < 32.0f && guest.mSpeed.x * direction > 0.0f)
+								setState(guest, 1);
+							if (!walk(act, home, guest, guest.mSpeed.x, 150))
+								guest.mSpeed.x = 0.0f;
 						}
-						guest.mSpeedY += 0.21f;
-						guest.mPosition.y += guest.mSpeedY;
-						if (guest.mSpeedY > 0.0f && guest.mPosition.y >= ground)
+						else if (guest.mState == 1)
 						{
-							guest.mPosition.y = ground;
-							guest.mWait = 32;
-							if (std::fabs(way.x) < 200.0f)
-								guest.mToRight = (way.x > 0.0f);
-							break;
+							if (guest.mWait % 8 == 1)
+								puff(me, 0, 4, origin + Vec2f(direction * -16.0f, 8.0f), guest.mToRight);
+							if (guest.mWait == 1)
+								playSound(0x3c);
+							if (guest.mWait >= 32)
+								setState(guest, 2);
 						}
-						const float x = guest.mPosition.x + direction * 1.1f;
-						const int next = getGround(act, home, roundToInt(x));
-						if (std::abs(roundToInt(x) - home.mX) <= reach && next > 0 && std::fabs((float)next - ground) < 14.0f)
-							guest.mPosition.x = x;
+						else if (!walk(act, home, guest, direction * 4.0f, 190) || guest.mWait > 60)
+						{
+							guest.mSpeed.x = direction * 2.0f;
+							setState(guest, 0);
+						}
+						break;
+
+					case MONKEY_DUDE:
+					{
+						// Up and down on the trunk, with a coconut at each end
+						if (guest.mTall == 0)
+						{
+							guest.mTall = 56;
+							while (guest.mTall < 136 && !robotnikraid::isSolid(home.mX, home.mY - guest.mTall - 34) && !robotnikraid::isSolid(home.mX, home.mY - guest.mTall - 42))
+								guest.mTall += 8;
+							guest.mPosition = Vec2f((float)home.mX + direction * 13.0f, (float)home.mY - 24.0f);
+							guest.mCount = 1;			// Upwards
+						}
+						const float goal = (float)home.mY - ((guest.mCount != 0) ? (float)(guest.mTall - 26) : 24.0f);
+						if (guest.mState == 0)
+						{
+							if ((guest.mWait % 16) < 8)
+								guest.mPosition.y += clamp(goal - guest.mPosition.y, -1.0f, 1.0f);
+							if (std::fabs(goal - guest.mPosition.y) < 1.0f)
+								setState(guest, 1);
+						}
+						else if (guest.mWait == 40 && isOnScreen && distance < 220.0f)
+							shoot(me, 0, 1, origin + Vec2f(direction * 18.0f, -14.0f), Vec2f(clamp(way.x / 44.0f, -3.2f, 3.2f), -3.4f), 0.15f, 0x51);
+						else if (guest.mWait >= 60)
+						{
+							guest.mCount ^= 1;
+							setState(guest, 0);
+						}
+						break;
+					}
+
+					case BUGGERNAUT:
+						// A dash after the character, then it needs a rest
+						guest.mToRight = (guest.mState == 0) ? isRight : (guest.mSpeed.x > 0.0f);
+						if (guest.mState == 0)
+						{
+							guest.mSpeed = guest.mSpeed * 0.92f;
+							drift(guest, kind);
+							if (guest.mWait >= 64 && isOnScreen)
+								setState(guest, 1);
+						}
 						else
+						{
+							chase(guest, kind, character, 2.0f, 2.0f, 0.0625f);
+							if (guest.mWait >= 128)
+								setState(guest, 0);
+						}
+						break;
+
+					case BUBBLES:
+						guest.mPosition.x += direction * 0.5f;
+						if ((guest.mPosition.x - (float)home.mX) * direction > 64.0f || robotnikraid::isSolid(roundToInt(guest.mPosition.x + direction * 14.0f), roundToInt(origin.y)))
 							guest.mToRight = !guest.mToRight;
-						return;
-					}
+						guest.mPosition.y = (float)home.mY - 40.0f - 12.0f * std::sin((float)guest.mTicks * 0.05f);
+						break;
 
-					case Habit::THROW:
-						guest.mToRight = (way.x > 0.0f);
-						if (isOnScreen && std::fabs(way.x) < 190.0f && std::fabs(way.y) < 130.0f)
+					case MANTIS:
+						// It just waits. And then it jumps, right where it is
+						if (guest.mState == 0)
 						{
-							if (++guest.mWait >= 130)
+							guest.mToRight = isRight;
+							if (guest.mWait > 24 && distance < 64.0f && isOnScreen)
+								setState(guest, 1);
+						}
+						else if (guest.mState == 1)
+						{
+							if (guest.mWait >= 14)
 							{
-								guest.mWait = 0;
-								const Vec2f from(guest.mPosition.x + (guest.mToRight ? 1.0f : -1.0f) * (float)kind.mWidth * 0.35f, guest.mPosition.y - (float)kind.mHeight * 0.7f);
-								shoot(from, character, (home.mX / 16) % 2 == 0);
+								setState(guest, 2);
+								guest.mSpeed = Vec2f(0.0f, -6.0f);
+							}
+						}
+						else if (fly(act, home, guest, 20))
+							setState(guest, 0);
+						break;
+
+					case CLAMER:
+						if (guest.mState == 0)
+						{
+							guest.mToRight = isRight;
+							if (guest.mWait > 40 && distance < 96.0f && isOnScreen)
+								setState(guest, 1);
+						}
+						else if (guest.mState == 1)
+						{
+							if (guest.mWait == 24)
+								shoot(me, 3, 1, origin + Vec2f(direction * 16.0f, 2.0f), Vec2f(direction * 2.0f, 0.0f), 0.0f);
+							if (guest.mWait >= 70)
+								setState(guest, 0);
+						}
+						else if (guest.mWait >= 24)		// Just shut
+							setState(guest, 0);
+						break;
+
+					case BATBOT:
+						// Asleep, until someone passes below
+						if (guest.mState == 0)
+						{
+							guest.mToRight = isRight;
+							if (distance < 64.0f && isOnScreen)
+								setState(guest, 1);
+						}
+						else
+						{
+							guest.mToRight = isRight;
+							chase(guest, kind, character, 2.0f, 2.0f, 0.03125f);
+						}
+						break;
+
+					case TECHNOSQUEEK:
+						// As if there was a spring between both ends of its way
+						if (guest.mCount == 0)
+						{
+							guest.mCount = 24;
+							while (guest.mCount < 88 && canGo(act, home, (float)(home.mX + guest.mCount + 10), (float)home.mY, 120) && canGo(act, home, (float)(home.mX - guest.mCount - 10), (float)home.mY, 120))
+								guest.mCount += 8;
+						}
+						{
+							const float angle = (float)guest.mTicks * 0.045f;
+							guest.mPosition.x = (float)home.mX + std::sin(angle) * (float)guest.mCount;
+							guest.mToRight = (std::cos(angle) > 0.0f);
+							const int ground = getGround(act, home, roundToInt(guest.mPosition.x));
+							if (ground > 0)
+								guest.mPosition.y = (float)ground;
+						}
+						break;
+
+					case BLASTER:
+						if (guest.mState == 0)
+						{
+							if (!walk(act, home, guest, direction * 0.5f, 96))
+								guest.mToRight = !guest.mToRight;
+							if (guest.mWait > 60 && isLooking && isOnScreen && distance < 128.0f)
+								setState(guest, 1);
+						}
+						else if (guest.mWait == 16)
+						{
+							puff(me, 0, 2, origin + Vec2f(direction * 27.0f, -22.0f), guest.mToRight);
+							shoot(me, 2, 4, origin + Vec2f(direction * 32.0f, -32.0f), Vec2f(direction * 2.0f, -4.0f), 0.21875f);
+						}
+						else if (guest.mWait >= 48)
+							setState(guest, 0);
+						break;
+
+					case PENGUINATOR:
+						// A few steps, and then down on its belly
+						if (guest.mState == 0)
+						{
+							if (!walk(act, home, guest, direction * 0.75f, 130))
+								guest.mToRight = !guest.mToRight;
+							if (guest.mWait > 64 && isOnScreen && canGo(act, home, guest.mPosition.x + direction * 60.0f, guest.mPosition.y, 180))
+							{
+								guest.mSpeed.x = direction * 3.0f;
+								setState(guest, 1);
 							}
 						}
 						else
-							guest.mWait = 70;
-						return;
+						{
+							if (guest.mWait > 40)
+								guest.mSpeed.x *= 0.96f;
+							if (!walk(act, home, guest, guest.mSpeed.x, 190))
+							{
+								guest.mToRight = !guest.mToRight;
+								guest.mSpeed.x *= -0.7f;
+							}
+							if (std::fabs(guest.mSpeed.x) < 0.3f)
+								setState(guest, 0);
+						}
+						break;
 
-					case Habit::DRIFT:
-						speed = 0.45f;
-						guest.mPosition.x += direction * speed;
-						if (std::fabs(guest.mPosition.x - (float)home.mX) > 60.0f)
-							guest.mToRight = (guest.mPosition.x < (float)home.mX);
-						guest.mPosition.y = (float)home.mY - 38.0f - 26.0f * std::sin((float)guest.mTicks * 0.045f);
-						return;
+					case STAR_POINTER:
+						if (guest.mTicks == 1)
+							guest.mCount = 0x0f;		// One bit for each star
+						guest.mAngle += guest.mToRight ? 0.0123f : -0.0123f;
+						guest.mPosition.x += direction * 0.5f;
+						if ((guest.mPosition.x - (float)home.mX) * direction > 120.0f || robotnikraid::isSolid(roundToInt(guest.mPosition.x + direction * 24.0f), roundToInt(origin.y)))
+							guest.mToRight = !guest.mToRight;
+						if (distance < 128.0f && isOnScreen)
+							guest.mState = 1;
+						for (int k = 0; k < 4 && guest.mState == 1; ++k)
+						{
+							// They leave one by one, each when it's at the very bottom
+							const float angle = guest.mAngle + (float)k * 1.5707963f;
+							if ((guest.mCount & (1 << k)) != 0 && guest.mWait > 40 && std::sin(angle) > 0.95f)
+							{
+								guest.mCount &= ~(1 << k);
+								guest.mWait = 0;
+								shoot(me, 0, 1, origin + Vec2f(std::cos(angle), std::sin(angle)) * 18.0f, Vec2f(isRight ? 1.6f : -1.6f, 0.0f), 0.0f);
+							}
+						}
+						break;
 
-					case Habit::SWOOP:
+					case ORBINAUT:
 					{
-						// Never into the ground, and it doesn't leave its place for long
-						const bool sees = std::fabs(way.x) < 170.0f && std::fabs(way.y) < 120.0f && std::fabs(character.x - (float)home.mX) < 260.0f;
-						const Vec2f goal = sees ? Vec2f(character.x, character.y + (float)kind.mHeight * 0.5f) : Vec2f((float)home.mX, (float)home.mY - 56.0f);
-						const Vec2f there = goal - guest.mPosition;
-						const float length = std::sqrt(there.x * there.x + there.y * there.y);
-						if (length > 2.0f)
-							guest.mPosition = guest.mPosition + there * (std::min(sees ? 1.15f : 0.8f, length) / length);
-						if (std::fabs(there.x) > 6.0f)
-							guest.mToRight = (there.x > 0.0f);
-						const int ground = getGround(act, home, roundToInt(guest.mPosition.x));
-						if (ground > 0)
-							guest.mPosition.y = std::min(guest.mPosition.y, (float)ground - 6.0f);
-						return;
+						// It's shy: it doesn't move while someone's running
+						const bool isRunning = (emu().readMemory8(0xffffb02a) & 0x02) == 0 && emu().readMemory16(0xffffb018) != 0;
+						guest.mAngle += 0.049f;
+						guest.mToRight = isRight;
+						if (!isRunning && distance > 2.0f && !robotnikraid::isSolid(roundToInt(guest.mPosition.x + direction * 24.0f), roundToInt(origin.y)))
+							guest.mPosition.x += isRight ? 0.5f : -0.5f;
+						break;
 					}
+
+					case RIBOT:
+						// Its weights do the work
+						if (guest.mWait % 64 == 1 && isOnScreen)
+							playSound(0x74);
+						if (guest.mWait >= 128)
+							guest.mWait = 0;
+						break;
+
+					case FLYBOT:
+						if (guest.mState == 0)
+						{
+							guest.mToRight = isRight;
+							const Vec2f above(character.x + (isRight ? -70.0f : 70.0f), character.y - 60.0f);
+							chase(guest, kind, above, 2.0f, 1.0f, 0.0625f);
+							if (guest.mWait > 90 && distance < 96.0f && way.y > 24.0f && isOnScreen)
+								setState(guest, 1);
+						}
+						else if (guest.mState == 1)
+						{
+							// Here it comes
+							if (guest.mWait >= 24)
+							{
+								guest.mToRight = isRight;
+								guest.mSpeed = Vec2f(isRight ? 2.0f : -2.0f, 2.0f);
+								setState(guest, 2);
+								playSound(0x4d);
+							}
+						}
+						else
+						{
+							if (guest.mWait > 32)
+								guest.mSpeed.y = std::max(guest.mSpeed.y - 0.0625f * 1.5f, -2.0f);
+							drift(guest, kind);
+							if (guest.mWait > 74)
+								setState(guest, 0);
+						}
+						break;
+
+					case MADMOLE:
+						// Out of its hatch, throws its mushroom, and away again
+						if (guest.mState == 0)
+						{
+							guest.mCount = 0;
+							guest.mToRight = isRight;
+							if (guest.mWait > 60 && distance < 160.0f && std::fabs(way.y) < 120.0f && isOnScreen)
+								setState(guest, 1);
+						}
+						else if (guest.mState == 1)
+						{
+							guest.mCount = std::min(guest.mWait, 32);
+							if (guest.mWait == 64)
+								shoot(me, 2, 8, origin + Vec2f(direction * 8.0f, -14.0f), Vec2f(clamp(way.x / 44.0f, -3.0f, 3.0f), -3.6f), 0.15f, 0x51);
+							if (guest.mWait >= 96)
+								setState(guest, 2);
+						}
+						else
+						{
+							guest.mCount = std::max(32 - guest.mWait, 0);
+							if (guest.mCount == 0)
+								setState(guest, 0);
+						}
+						break;
+
+					case MUSHMEANIE:
+						if (guest.mTicks == 1)
+							guest.mCount = 1;		// With its cap on
+						if (guest.mState == 0)
+						{
+							if (distance < 128.0f && isOnScreen && guest.mWait > 10)
+							{
+								guest.mSpeed = Vec2f(isRight ? 1.0f : -1.0f, ((guest.mTicks / 7) % 2 == 0) ? -3.0f : -4.0f);
+								guest.mToRight = isRight;
+								setState(guest, 1);
+							}
+						}
+						else if (fly(act, home, guest, 150))
+							setState(guest, 0);
+						break;
+
+					case BUTTERDROID:
+						guest.mToRight = isRight;
+						if (isOnScreen || guest.mState == 1)
+						{
+							guest.mState = 1;
+							chase(guest, kind, character, 1.0f, 1.0f, 0.015625f);
+						}
+						break;
+
+					case DRAGONFLY:
+						// Up and down, all day long, with a break at both ends
+						{
+							const int part = guest.mTicks % 160;
+							const float height = (part < 64) ? (float)part / 64.0f : (part < 80) ? 1.0f : (part < 144) ? (1.0f - (float)(part - 80) / 64.0f) : 0.0f;
+							const float smooth = height * height * (3.0f - 2.0f * height);
+							const float y = (float)home.mY - 20.0f - smooth * 96.0f;
+							if (!robotnikraid::isSolid(home.mX, roundToInt(y) - kind.mHeight))
+								guest.mPosition.y = y;
+							if (part == 72 || part == 152)
+								guest.mToRight = isRight;
+						}
+						break;
+
+					case SKORP:
+						if (guest.mState == 0)
+						{
+							if (!walk(act, home, guest, direction * 0.5f, 80))
+								guest.mToRight = !guest.mToRight;
+							if (guest.mWait > 40 && isLooking && isOnScreen && distance > 32.0f && distance < 128.0f && std::fabs(way.y) < 40.0f)
+								setState(guest, 1);
+						}
+						else if (guest.mState == 1)
+						{
+							if (guest.mWait >= 16)
+							{
+								setState(guest, 2);
+								playSound(0x74);
+							}
+						}
+						else if (guest.mWait >= 32)
+							setState(guest, 0);
+						break;
+
+					case IWAMODOKI:
+						// A rock like any other. Better don't stay there
+						guest.mToRight = false;
+						if (guest.mState == 0)
+						{
+							if (distance < 64.0f && std::fabs(way.y) < 90.0f && isOnScreen)
+								setState(guest, 1);
+						}
+						else if (guest.mWait >= 64)
+						{
+							guest.mGone = true;
+							robotnikraid::spawnExplosion(roundToInt(origin.x), roundToInt(origin.y));
+							shoot(me, 5, 1, origin + Vec2f(-4.0f, 4.0f), Vec2f(-4.0f, -2.0f), 0.21875f);
+							shoot(me, 5, 1, origin + Vec2f(4.0f, 4.0f), Vec2f(4.0f, -2.0f), 0.21875f, 0);
+							shoot(me, 6, 1, origin + Vec2f(-8.0f, -8.0f), Vec2f(-2.0f, -4.0f), 0.21875f, 0);
+							shoot(me, 6, 1, origin + Vec2f(8.0f, -8.0f), Vec2f(2.0f, -4.0f), 0.21875f, 0);
+						}
+						break;
+
+					case SPIKEBONKER:
+						guest.mPosition.y = (float)home.mY - 46.0f - 8.0f * std::sin((float)guest.mTicks * 0.06f);
+						if (guest.mState == 0)
+						{
+							guest.mPosition.x += direction * 0.5f;
+							if ((guest.mPosition.x - (float)home.mX) * direction > 80.0f || robotnikraid::isSolid(roundToInt(guest.mPosition.x + direction * 20.0f), roundToInt(origin.y)))
+								guest.mToRight = !guest.mToRight;
+							if (guest.mWait > 50 && isLooking && isOnScreen && distance < 96.0f && std::fabs(way.y) < 60.0f)
+							{
+								setState(guest, 1);
+								playSound(0x74);
+							}
+						}
+						else if (guest.mWait >= 64)
+							setState(guest, 0);
+						break;
+
+					default:
+						if (!walk(act, home, guest, direction * 0.6f, 90))
+							guest.mToRight = !guest.mToRight;
+						break;
 				}
-				if (speed > 0.0f)
+			}
+
+			// What hurts in any case, be it rolling or not
+			const int SKORP_LINKS = 6;
+			Vec2f getSting(const Guest& guest)		// From the middle; it reaches over its head and all the way to the front
+			{
+				const float part = (guest.mState == 2) ? std::sin(std::min((float)guest.mWait / 32.0f, 1.0f) * 3.1415927f) : (guest.mState == 1) ? -0.12f : 0.0f;
+				return Vec2f((guest.mToRight ? 1.0f : -1.0f) * (-4.0f + part * 48.0f), -34.0f + part * part * 26.0f);
+			}
+			Vec2f getWeight(const Guest& guest, int side)
+			{
+				const int part = guest.mWait - side * 64;
+				const float reach = (part < 0 || part >= 48) ? 0.0f : (part < 16) ? (float)(part * 4) : (part < 32) ? 64.0f : (float)((48 - part) * 4);
+				return Vec2f((side == 0 ? -1.0f : 1.0f) * (26.0f + reach), 1.0f);
+			}
+			int getThreats(const Kind& kind, const Guest& guest, Vec2f* outPositions, float& outRadius)
+			{
+				int count = 0;
+				switch (kind.mWho)
 				{
-					const float x = guest.mPosition.x + direction * speed;
-					if (canGo(act, home, x + direction * 6.0f, guest.mPosition.y, reach))
-						guest.mPosition.x = x;
-					else
-						guest.mToRight = !guest.mToRight;
+					case STAR_POINTER:
+					case ORBINAUT:
+						outRadius = 7.0f;
+						for (int k = 0; k < 4; ++k)
+						{
+							const float angle = guest.mAngle + (float)k * 1.5707963f;
+							if (kind.mWho == ORBINAUT || (guest.mCount & (1 << k)) != 0)
+								outPositions[count++] = Vec2f(std::cos(angle), std::sin(angle)) * ((kind.mWho == ORBINAUT) ? 16.0f : 18.0f);
+						}
+						break;
+					case RIBOT:
+						outRadius = 9.0f;
+						for (int side = 0; side < 2; ++side)
+							outPositions[count++] = getWeight(guest, side);
+						break;
+					case SKORP:
+						outRadius = 7.0f;
+						if (guest.mState == 2)
+							outPositions[count++] = getSting(guest);
+						break;
+					case SPIKEBONKER:
+					{
+						outRadius = 9.0f;
+						const float reach = (guest.mState == 1) ? (std::sin((float)guest.mWait / 64.0f * 3.1415927f) * 96.0f) : 0.0f;
+						const float swing = (guest.mState == 1) ? 0.0f : (std::cos((float)guest.mTicks * 0.06f) * 7.0f);
+						outPositions[count++] = Vec2f((guest.mToRight ? reach : -reach) + swing, 20.0f);
+						break;
+					}
+					default:
+						break;
 				}
-				const int ground = getGround(act, home, roundToInt(guest.mPosition.x));
-				if (ground > 0)
-					guest.mPosition.y = (float)ground;
+				return count;
+			}
+			bool isSpiky(const Kind& kind, const Guest& guest)
+			{
+				return kind.mWho == BUBBLES && (guest.mTicks % 180) >= 116 && (guest.mTicks % 180) < 172;
 			}
 
 			void updateShots(const Vec2f& character, int cameraX, int cameraY)
@@ -269,16 +782,12 @@ namespace n3ds
 				{
 					if (!shot.mActive)
 						continue;
-					const bool arc = (shot.mSpeed.y < -3.0f || shot.mAge < 0);
-					if (arc && shot.mAge >= 0)
-						shot.mAge = -1000;
 					++shot.mAge;
-					if (shot.mAge < 0)
-						shot.mSpeed.y += 0.11f;
+					shot.mSpeed.y += shot.mGravity;
 					shot.mPosition = shot.mPosition + shot.mSpeed;
 					const int x = roundToInt(shot.mPosition.x);
 					const int y = roundToInt(shot.mPosition.y);
-					if (x < cameraX - 40 || x > cameraX + VideoOut::instance().getScreenWidth() + 40 || y < cameraY - 80 || y > cameraY + 280 || shot.mAge == 400 || robotnikraid::isSolid(x, y))
+					if (x < cameraX - 40 || x > cameraX + VideoOut::instance().getScreenWidth() + 40 || y < cameraY - 160 || y > cameraY + 280 || shot.mAge >= 400 || (shot.mAge > 6 && robotnikraid::isSolid(x, y)))
 						shot.mActive = false;
 					else if (std::fabs(character.x - shot.mPosition.x) < 11.0f && std::fabs(character.y - shot.mPosition.y) < 17.0f)
 					{
@@ -295,6 +804,146 @@ namespace n3ds
 							shot.mAge = 300;
 						}
 					}
+				}
+				for (Puff& puff : gPuffs)
+				{
+					if (puff.mAge >= 0 && ++puff.mAge >= puff.mNumFrames * 4)
+						puff.mAge = -1;
+				}
+			}
+
+			void drawGuest(const madeact::Guest& home, const Kind& kind, const Guest& guest, int cameraX, int cameraY)
+			{
+				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+				const int x = roundToInt(guest.mPosition.x) - cameraX;
+				const int y = roundToInt(guest.mPosition.y) - cameraY;
+				const int middle = y - kind.mBottom;
+				const uint8 flip = guest.mToRight ? 0x01 : 0x00;
+				const float way = guest.mToRight ? 1.0f : -1.0f;
+				const auto draw = [&](uint64 key, float offsetX, float offsetY, uint8 flags, uint16 queue)
+				{
+					if (key != 0)
+						spriteManager.drawCustomSprite(key, Vec2i(x + roundToInt(offsetX), middle + roundToInt(offsetY)), 0, flags, queue, Color::WHITE);
+				};
+				uint64 body = kind.mKeys[(guest.mTicks / (kind.mFlies ? 4 : 7)) % 2];		// Its origin is at the feet
+				uint64 pose = 0;																// And that one's in its middle
+				switch (kind.mWho)
+				{
+					case BLOOMINATOR:
+						body = kind.mKeys[0];
+						if (guest.mWait >= 118)
+							pose = kind.mExtras[0];
+						break;
+					case RHINOBOT:
+						if (guest.mState == 1)
+							body = kind.mKeys[(guest.mWait / 2) % 2];
+						break;
+					case MONKEY_DUDE:
+					{
+						const int treeX = home.mX - cameraX;
+						const int treeY = home.mY - cameraY;
+						for (int up = 0; up < guest.mTall; up += 10)
+							spriteManager.drawCustomSprite(gTreeKeys[0], Vec2i(treeX, treeY - up), 0, 0, 0x9c00, Color::WHITE);
+						spriteManager.drawCustomSprite(gTreeKeys[1], Vec2i(treeX, treeY - guest.mTall), 0, 0, 0x9c02, Color::WHITE);
+						body = kind.mKeys[(guest.mState == 0) ? ((guest.mWait / 8) % 2) : (guest.mWait > 30 && guest.mWait < 48) ? 1 : 0];
+						break;
+					}
+					case BUGGERNAUT:
+						draw(kind.mExtras[(guest.mTicks / 3) % 3], way * -32.0f, 4.0f * std::sin((float)guest.mTicks * 0.1f), flip, 0x9cff);
+						break;
+					case BUBBLES:
+						if (isSpiky(kind, guest))
+							pose = kind.mExtras[1];
+						else if ((guest.mTicks % 180) >= 104)
+							pose = kind.mExtras[0];
+						break;
+					case MANTIS:
+						body = kind.mKeys[(guest.mState == 1 || (guest.mState == 2 && guest.mSpeed.y < 0.0f)) ? 1 : 0];
+						break;
+					case CLAMER:
+						if (guest.mState != 1)
+							pose = kind.mExtras[0];
+						else
+							pose = (guest.mWait < 10 || guest.mWait > 60) ? kind.mExtras[1] : kind.mExtras[2];
+						break;
+					case BATBOT:
+						if (guest.mState == 0)
+							body = kind.mKeys[0];
+						break;
+					case BLASTER:
+						if (guest.mState == 1)
+							body = kind.mKeys[0];
+						break;
+					case PENGUINATOR:
+						if (guest.mState == 1)
+							pose = (guest.mWait < 8 || std::fabs(guest.mSpeed.x) < 0.7f) ? kind.mExtras[0] : kind.mExtras[1];
+						break;
+					case RIBOT:
+						for (int side = 0; side < 2; ++side)
+						{
+							const Vec2f weight = getWeight(guest, side);
+							const float from = (side == 0) ? -14.0f : 14.0f;
+							const int links = std::max(1, roundToInt(std::fabs(weight.x - from) / 10.0f));
+							for (int k = 0; k < links; ++k)
+								draw(kind.mExtras[0], from + (weight.x - from) * (float)k / (float)links, 0.0f, 0, 0x9cfe);
+						}
+						break;
+					case FLYBOT:
+						if (guest.mState == 1)
+							body = kind.mKeys[(guest.mWait / 2) % 2];
+						break;
+					case MADMOLE:
+					{
+						const int step = guest.mCount / MOLE_STEP;
+						body = 0;
+						if (step > 0)
+							spriteManager.drawCustomSprite(kind.mMole[(guest.mState == 2 || guest.mWait >= 64) ? 1 : 0][std::min(step, MOLE_STEPS - 1)], Vec2i(x, y - 4), 0, flip, 0x9d00, Color::WHITE);
+						if (kind.mExtras[1] != 0)
+							spriteManager.drawCustomSprite(kind.mExtras[1], Vec2i(x, y - 3), 0, 0, 0x9d02, Color::WHITE);
+						break;
+					}
+					case MUSHMEANIE:
+						if (guest.mState == 0)
+							body = kind.mKeys[0];
+						if (guest.mCount != 0)
+							draw(kind.mExtras[0], 0.0f, 0.0f, 0, 0x9d02);
+						break;
+					case SKORP:
+					{
+						const Vec2f from(way * -16.0f, -13.0f);
+						const Vec2f to = getSting(guest);
+						const float bow = (guest.mState == 2) ? 14.0f : 4.0f;
+						for (int k = 0; k < SKORP_LINKS; ++k)
+						{
+							const float part = (float)k / (float)SKORP_LINKS;
+							const float around = std::sin(part * 3.1415927f);
+							const Vec2f link = from + (to - from) * part + Vec2f(way * -around * ((guest.mState == 2) ? 0.0f : 9.0f), -around * bow);
+							draw(kind.mExtras[0], link.x, link.y, flip, 0x9cfe);
+						}
+						draw(kind.mExtras[1], to.x, to.y, flip, 0x9cff);
+						if (guest.mState != 0)
+							body = kind.mKeys[0];
+						break;
+					}
+					case IWAMODOKI:
+						pose = (guest.mState == 0) ? kind.mExtras[((guest.mTicks % 150) > 140) ? 1 : 0] : (guest.mWait < 10) ? kind.mExtras[1] : ((guest.mWait / ((guest.mWait > 36) ? 3 : 6)) % 2 == 0) ? kind.mExtras[2] : 0;
+						break;
+					default:
+						break;
+				}
+				if (pose != 0)
+					draw(pose, 0.0f, 0.0f, flip, 0x9d00);
+				else if (body != 0)
+					spriteManager.drawCustomSprite(body, Vec2i(x, y), 0, flip, 0x9d00, Color::WHITE);
+
+				if (kind.mWho != SKORP)
+				{
+					Vec2f threats[4];
+					float radius = 0.0f;
+					const int count = getThreats(kind, guest, threats, radius);
+					const bool isBehind = (kind.mWho == SPIKEBONKER && guest.mState == 0 && std::sin((float)guest.mTicks * 0.06f) < 0.0f);
+					for (int k = 0; k < count; ++k)
+						draw(kind.mExtras[(kind.mWho == RIBOT) ? 1 : 0], threats[k].x, threats[k].y, 0, isBehind ? 0x9cff : 0x9d01);
 				}
 			}
 
@@ -462,7 +1111,7 @@ namespace n3ds
 						{
 							if (y < part->mTop[x])
 								continue;
-							if (backing.mSecret >= 0)			// Only down to the floor
+							if (backing.mSecret >= 0 && !act.mSecrets[(size_t)backing.mSecret].mIsCave)			// Only down to the floor
 							{
 								const size_t place = (size_t)(part->mX * madeact::BLOCK + x);
 								if (place < act.mSurface[1].size() && part->mY * madeact::BLOCK + y >= act.mSurface[1][place])
@@ -497,6 +1146,10 @@ namespace n3ds
 					const madeact::Secret& secret = act.mSecrets[k];
 					const bool isInside = (characterX > secret.mFromX - 6 && characterX < secret.mToX + 6 && characterY > secret.mFromY && characterY < secret.mToY);
 					gSecrets[k] = clamp(gSecrets[k] + (isInside ? -0.08f : 0.05f), 0.0f, 1.0f);
+					// It's dark in there, instead of the sky
+					const Recti rect(secret.mFromX - cameraX, secret.mFromY - cameraY, secret.mToX - secret.mFromX, secret.mToY - secret.mFromY);
+					if (secret.mIsCave && rect.x < screenWidth && rect.x + rect.width > 0 && rect.y < 240 && rect.y + rect.height > 0)
+						RenderParts::instance().getSpriteManager().addRectangle(rect, Color(0.09f, 0.06f, 0.12f), 0x1fd0, SpriteManager::Space::SCREEN, false);
 				}
 				for (size_t k = 0; k < gBackings.size(); ++k)
 				{
@@ -557,7 +1210,6 @@ namespace n3ds
 			clear();
 			collectBackings(act);
 			restart(act);
-			prepareShots();
 			prepareWeather(act.mWeather);
 			std::string names;
 			for (int k = 0; k < Act::NUM_GUEST_KINDS; ++k)
@@ -573,7 +1225,8 @@ namespace n3ds
 				if ((dice >> 8) % 5 < 2)
 					look.mColor = (pet::Color)(1 + (dice >> 16) % ((uint32)pet::Color::SHADOW));
 				gear::PetPicture picture;
-				picture.set(look);
+				const Traits& traits = getTraits(badnik);
+				picture.set(look, traits.mOnlyBody);
 				for (int i = 0; i < 12 && picture.prepare(); ++i) {}
 				if (!picture.isReady())
 					continue;
@@ -582,10 +1235,48 @@ namespace n3ds
 					kind.mKeys[i] = rmx::getMurmur2_64(String(0, "n3ds_madeguests_%d_%d", k, i));
 					setSprite(kind.mKeys[i], picture.getFrame(i), picture.getOrigin(i) + Vec2i(0, picture.getBottom()));
 				}
-				kind.mHabit = getHabit(badnik);
-				kind.mFlies = (kind.mHabit == Habit::DRIFT || kind.mHabit == Habit::SWOOP);
+				kind.mWho = badnik;
+				kind.mFlies = traits.mFlies;
 				kind.mWidth = picture.getBodySize().x;
 				kind.mHeight = picture.getBodySize().y;
+				kind.mBottom = picture.getBottom();
+				Bitmap empty;
+				Vec2i emptyOrigin;
+				if (traits.mNumFrames > 0)
+				{
+					gear::drawBadnikFrames(badnik, traits.mFrames, traits.mNumFrames, traits.mFramesOfParts, [&](int i, Bitmap& bitmap, const Vec2i& origin)
+					{
+						if (bitmap.empty())
+							return;
+						picture.recolorFrame(bitmap);
+						kind.mExtras[i] = rmx::getMurmur2_64(String(0, "n3ds_madeguests_%d_extra_%d", k, i));
+						setSprite(kind.mExtras[i], bitmap, origin);
+						if (badnik == MADMOLE && i == 0)
+						{
+							empty = bitmap;
+							emptyOrigin = origin;
+						}
+					});
+				}
+				if (badnik == MONKEY_DUDE)
+					prepareTree();
+				for (int i = 0; i < 2 && badnik == MADMOLE; ++i)
+				{
+					// Only what's above the hatch
+					const Bitmap& source = (i == 0 || empty.empty()) ? picture.getFrame(0) : empty;
+					const Vec2i origin = (i == 0 || empty.empty()) ? picture.getOrigin(0) : emptyOrigin;
+					for (int step = 1; step < MOLE_STEPS; ++step)
+					{
+						const int below = 32 - step * MOLE_STEP;			// The part of it that's still in there
+						const int height = clamp(origin.y + picture.getBottom() - below, 1, source.getHeight());
+						Bitmap part;
+						part.create(source.getWidth(), height, 0);
+						for (int y = 0; y < height; ++y)
+							memcpy(part.getPixelPointer(0, y), source.getPixelPointer(0, y), (size_t)source.getWidth() * 4);
+						kind.mMole[i][step] = rmx::getMurmur2_64(String(0, "n3ds_madeguests_%d_mole_%d_%d", k, i, step));
+						setSprite(kind.mMole[i][step], part, Vec2i(origin.x, origin.y + picture.getBottom() - below));
+					}
+				}
 				kind.mIsReady = true;
 				names += std::string(names.empty() ? "" : ", ") + badniks::getInfo(badnik).mName;
 			}
@@ -621,10 +1312,8 @@ namespace n3ds
 					{
 						// At home, and it wakes up shortly before it can be seen
 						guest = Guest();
-						guest.mPosition = Vec2f((float)home.mX, (float)home.mY - (kind.mFlies ? 40.0f : 0.0f));
+						guest.mPosition = Vec2f((float)home.mX, (float)home.mY - (kind.mFlies ? ((kind.mWho == BATBOT) ? 80.0f : 44.0f) : 0.0f));
 						guest.mToRight = (character.x > (float)home.mX);
-						guest.mWait = (kind.mHabit == Habit::HOP) ? (10 + home.mX % 30) : 0;
-						guest.mTicks = home.mX % 100;
 						guest.mAwake = (distance < 80);
 					}
 					if (!guest.mAwake)
@@ -636,15 +1325,50 @@ namespace n3ds
 				const bool isOnScreen = (x > -20 && x < screenWidth + 20 && y > 0 && y < 224 + kind.mHeight);
 				move(act, home, kind, guest, character, isOnScreen);
 
-				if (!isOnScreen || state >= 0x06)
+				if (!isOnScreen || state >= 0x06 || guest.mGone)
 					continue;
+				if (eggrobos::canCharacterBeHurt())
+				{
+					Vec2f threats[4];
+					float radius = 0.0f;
+					const int count = getThreats(kind, guest, threats, radius);
+					bool isHit = false;
+					for (int i = 0; i < count && !isHit; ++i)
+					{
+						const Vec2f there = guest.mPosition + threats[i] - Vec2f(0.0f, (float)kind.mBottom) - character;
+						isHit = (std::fabs(there.x) < radius + 7.0f && std::fabs(there.y) < radius + 13.0f);
+						if (isHit)
+							robotnikraid::hurtCharacter(there.x > 0.0f);
+					}
+					if (isHit)
+						continue;
+				}
+				if (kind.mWho == MADMOLE && guest.mCount < 16)
+					continue;			// It's not there
 				const float distanceX = std::fabs(character.x - guest.mPosition.x);
 				const float distanceY = std::fabs(character.y - (guest.mPosition.y - (float)kind.mHeight * 0.5f));
 				const float reachX = std::min((float)kind.mWidth, 52.0f) * 0.42f;
 				const float reachY = std::min((float)kind.mHeight, 52.0f) * 0.42f;
 				if (distanceX >= reachX + 9.0f || distanceY >= reachY + 15.0f)
 					continue;
-				if (eggrobos::isCharacterAttacking())
+				if (kind.mWho == CLAMER && character.y < guest.mPosition.y - (float)kind.mHeight * 0.6f)
+				{
+					// Snap! It throws everybody away who gets on it
+					setState(guest, 2);
+					robotnikraid::bounceCharacter();
+				}
+				else if (kind.mWho == IWAMODOKI && guest.mState == 0)
+					setState(guest, 1);
+				else if (kind.mWho == MUSHMEANIE && guest.mCount != 0 && eggrobos::isCharacterAttacking())
+				{
+					// Only its cap comes off
+					guest.mCount = 0;
+					guest.mSpeed = Vec2f((character.x < guest.mPosition.x) ? 1.5f : -1.5f, -3.0f);
+					setState(guest, 1);
+					puff(home.mKind, 0, 1, guest.mPosition - Vec2f(0.0f, (float)kind.mBottom + 10.0f), false);
+					robotnikraid::bounceCharacter();
+				}
+				else if (eggrobos::isCharacterAttacking() && !isSpiky(kind, guest))
 				{
 					guest.mGone = true;
 					eggrobos::popBadnik(roundToInt(guest.mPosition.x), roundToInt(guest.mPosition.y) - kind.mHeight / 2);
@@ -672,14 +1396,19 @@ namespace n3ds
 				const int y = roundToInt(guest.mPosition.y) - cameraY;
 				if (x < -80 || x > screenWidth + 80 || y < -20 || y > 330)
 					continue;
-				const bool isMoving = (kind.mHabit != Habit::THROW) ? (guest.mWait == 0) : (guest.mWait > 105);
-				const int frame = isMoving ? ((guest.mTicks / (kind.mFlies ? 4 : 7)) % 2) : 0;
-				spriteManager.drawCustomSprite(kind.mKeys[frame], Vec2i(x, y), 0, guest.mToRight ? 0x01 : 0x00, 0x9d00, Color::WHITE);
+				drawGuest(act.mGuests[k], kind, guest, cameraX, cameraY);
 			}
 			for (const Shot& shot : gShots)
 			{
-				if (shot.mActive)
-					spriteManager.drawCustomSprite(gShotKeys[(gTicks / 3) % 2], Vec2i(roundToInt(shot.mPosition.x) - cameraX, roundToInt(shot.mPosition.y) - cameraY), 0, 0, 0x9d08, Color::WHITE);
+				const uint64 key = gKinds[shot.mKind].mExtras[shot.mFrame + (gTicks / 4) % shot.mNumFrames];
+				if (shot.mActive && key != 0)
+					spriteManager.drawCustomSprite(key, Vec2i(roundToInt(shot.mPosition.x) - cameraX, roundToInt(shot.mPosition.y) - cameraY), 0, (shot.mSpeed.x > 0.0f) ? 0x01 : 0x00, 0x9d08, Color::WHITE);
+			}
+			for (const Puff& puff : gPuffs)
+			{
+				const uint64 key = (puff.mAge >= 0) ? gKinds[puff.mKind].mExtras[puff.mFrame + std::min(puff.mAge / 4, puff.mNumFrames - 1)] : 0;
+				if (key != 0)
+					spriteManager.drawCustomSprite(key, Vec2i(roundToInt(puff.mPosition.x) - cameraX, roundToInt(puff.mPosition.y) - cameraY), 0, puff.mFlip ? 0x01 : 0x00, 0x9d04, Color::WHITE);
 			}
 		}
 	}

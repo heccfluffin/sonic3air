@@ -29,6 +29,7 @@
 #include "oxygen/helper/RandomNumberGenerator.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/resources/PaletteCollection.h"
+#include "oxygen/platform/3ds/N3DSMusicLock.h"
 #include "oxygen/resources/RawDataCollection.h"
 
 #include <lemon/program/ModuleBindingsBuilder.h>
@@ -819,6 +820,10 @@ namespace
 
 	void Audio_playAudio1(uint64 sfxId, uint8 contextId)
 	{
+	#if defined(PLATFORM_3DS)
+		if (!n3ds::musiclock::onPlay(sfxId))
+			return;
+	#endif
 		const bool success = EngineMain::instance().getAudioOut().playAudioBase(sfxId, contextId);
 		if (!success)
 		{
@@ -862,6 +867,9 @@ namespace
 
 	void Audio_stopChannel(uint8 channel)
 	{
+	#if defined(PLATFORM_3DS)
+		n3ds::musiclock::onStop(channel);
+	#endif
 		EngineMain::instance().getAudioOut().getAudioPlayer().stopAllSoundsByChannel(channel);
 	}
 
@@ -892,11 +900,19 @@ namespace
 
 	void Audio_fadeOutChannel(uint8 channel, float seconds)
 	{
+	#if defined(PLATFORM_3DS)
+		if (!n3ds::musiclock::onFadeOut(channel))
+			return;
+	#endif
 		EngineMain::instance().getAudioOut().fadeOutChannel(channel, seconds);
 	}
 
 	void Audio_fadeOutChannel2(uint8 channel, uint16 length)
 	{
+	#if defined(PLATFORM_3DS)
+		if (!n3ds::musiclock::onFadeOut(channel))
+			return;
+	#endif
 		EngineMain::instance().getAudioOut().fadeOutChannel(channel, (float)length / 256.0f);
 	}
 

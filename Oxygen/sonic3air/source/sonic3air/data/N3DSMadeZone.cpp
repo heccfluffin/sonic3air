@@ -16,6 +16,7 @@
 #include "sonic3air/data/N3DSTitleCard.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
+#include "sonic3air/menu/SharedResources.h"
 
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/platform/3ds/N3DSMadeAct.h"
@@ -116,6 +117,86 @@ namespace n3ds
 				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 				spriteManager.drawCustomSprite(gSignKeys[7], Vec2i(x, y + 24), 0, 0, 0x1ff0, Color::WHITE);
 				spriteManager.drawCustomSprite(gSignKeys[picture], Vec2i(x, y), 0, 0, 0x1ff1, Color::WHITE);
+			}
+
+			// ----- Robotnik's signs in front of a pit. He'd never lie... -----
+
+			const char* const SIGN_TEXTS[] = { "JUMP IN!", "FREE RINGS", "SHORTCUT", "TRUST ME", "BOTTOMLESS!", "SECRET LAB", "NO SPIKES!", "V.I.P. ONLY" };
+			const char* const SIGN_LAUGHS[] = { "HO HO HO!", "GOTCHA!", "TOLD YOU!" };			// The last one if it was true
+			const int NUM_SIGN_TEXTS = (int)(sizeof(SIGN_TEXTS) / sizeof(SIGN_TEXTS[0]));
+			std::vector<bool> gHasFallen;		// One for each pit
+
+			uint64 getBoard(int number)
+			{
+				const uint64 key = rmx::getMurmur2_64(String(0, "n3ds_madeact_board_%d", number));
+				if (SpriteCollection::instance().hasSprite(key))
+					return key;
+				const char* text = (number < NUM_SIGN_TEXTS) ? SIGN_TEXTS[number] : SIGN_LAUGHS[number - NUM_SIGN_TEXTS];
+				const bool hasArrow = (number < NUM_SIGN_TEXTS);
+				const int width = (global::mSmallfont.getWidth(text) + 17) | 1;
+				const int height = hasArrow ? 42 : 34;
+				const int boardHeight = hasArrow ? 26 : 18;
+				const uint32 dark = 0xff101828, red = 0xff2030c8, yellow = 0xff28c8f8, plate = 0xff584838, light = 0xffa89078, post = 0xff787078;
+				Bitmap bitmap;
+				bitmap.create(width, height, 0);
+				for (int y = 0; y < height; ++y)
+				{
+					for (int x = 0; x < width; ++x)
+					{
+						const int edge = std::min(std::min(x, width - 1 - x), std::min(y, boardHeight - 1 - y));
+						uint32 color = 0;
+						if (y < boardHeight)
+							color = (edge == 0) ? dark : (edge <= 2) ? ((((x + y) / 4) % 2 != 0) ? red : yellow) : (edge == 3) ? dark : (y == 4) ? light : plate;
+						else if (std::abs(x - width / 4) <= 2 || std::abs(x - width * 3 / 4) <= 2)
+							color = (std::abs(x - width / 4) == 2 || std::abs(x - width * 3 / 4) == 2) ? dark : post;
+						if (color != 0)
+							bitmap.setPixel(x, y, color);
+					}
+				}
+				Bitmap letters;
+				Vec2i position;
+				global::mSmallfont.printBitmap(letters, position, Recti(0, 0, width, 12), text, 1);
+				for (int y = 0; y < letters.getHeight(); ++y)
+				{
+					for (int x = 0; x < letters.getWidth(); ++x)
+					{
+						const uint32 color = letters.getPixel(x, y);
+						const int toX = (width - letters.getWidth()) / 2 + x, toY = 5 + y;
+						if ((color >> 24) >= 0x80 && toX > 3 && toX < width - 4 && toY < boardHeight - 3)
+							bitmap.setPixel(toX, toY, color | 0xff000000);
+					}
+				}
+				for (int k = 0; k < 5 && hasArrow; ++k)
+				{
+					for (int x = -(4 - k); x <= 4 - k; ++x)
+						bitmap.setPixel(width / 2 + x, 17 + k, yellow);
+				}
+				setSprite(key, bitmap, Vec2i(width / 2, height));
+				return key;
+			}
+
+			void drawBoards(int cameraX, int cameraY)
+			{
+				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+				const int characterX = emu().readMemory16(0xffffb010);
+				const int characterY = emu().readMemory16(0xffffb014);
+				gHasFallen.resize(gAct.mPits.size(), false);
+				for (size_t k = 0; k < gAct.mPits.size(); ++k)
+				{
+					const madeact::Pit& pit = gAct.mPits[k];
+					if (pit.mIsBottomless)
+						continue;
+					if (characterX > pit.mFromX && characterX < pit.mToX && characterY > pit.mSurface + 100 && characterY < pit.mSurface + 500 && !gHasFallen[k])
+						gHasFallen[k] = true;
+					const int x = pit.mSignX - cameraX;
+					const int y = pit.mSignY - cameraY;
+					if (x < -80 || x > VideoOut::instance().getScreenWidth() + 80 || y < -10 || y > 330)
+						continue;
+					const int number = !gHasFallen[k] ? (int)((gAct.mSeed / 7 + k) % (uint32)NUM_SIGN_TEXTS) : (NUM_SIGN_TEXTS + (pit.mIsHonest ? 2 : (int)(gAct.mSeed % 2)));
+					const int up = gHasFallen[k] ? 34 : 42;
+					spriteManager.drawCustomSprite(gSignKeys[3], Vec2i(x, y - up - 13 - (gHasFallen[k] ? ((gFrames / 4) % 2) * 2 : 0)), 0, 0, 0x1ff0, Color::WHITE);
+					spriteManager.drawCustomSprite(getBoard(number), Vec2i(x, y), 0, 0, 0x1ff1, Color::WHITE);
+				}
 			}
 
 			// ----- Whirlwinds: they carry the character up, with snow, sand, leaves or steam in them -----
@@ -337,7 +418,7 @@ namespace n3ds
 			for (const madeact::Object& object : gAct.mObjects)
 			{
 				add16(objects, object.mX);
-				add16(objects, object.mY | (object.mFlipped ? 0x2000 : 0));
+				add16(objects, object.mY | (object.mFlipped ? 0x2000 : 0) | (object.mIsUpsideDown ? 0x4000 : 0));
 				objects.push_back(object.mType);
 				objects.push_back(object.mSubtype);
 			}
@@ -359,6 +440,7 @@ namespace n3ds
 			rawDataCollection.setOverride(rmx::getMurmur2_64(prefix + "_objects"), objects);
 			rawDataCollection.setOverride(rmx::getMurmur2_64(prefix + "_rings"), rings);
 			gFrames = 0;
+			gHasFallen.clear();
 			gGateFrames = 0;
 			gIsPosing = false;
 			gGateX = gAct.mGateX;
@@ -533,6 +615,7 @@ namespace n3ds
 				drawWind(cameraX, cameraY);
 				titlecard::draw();
 				drawSign(cameraX, cameraY);
+				drawBoards(cameraX, cameraY);
 			}
 			const int x = gGateX - cameraX;
 			const int y = gAct.mGateY - 40 - cameraY;

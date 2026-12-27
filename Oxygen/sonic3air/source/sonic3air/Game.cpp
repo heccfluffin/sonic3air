@@ -32,7 +32,8 @@
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/Simulation.h"
 #if defined(PLATFORM_3DS)
-	#include "oxygen/platform/3ds/N3DSBenchmark.h"
+	#include "oxygen/platform/3ds/N3DSMusicLock.h"
+#include "oxygen/platform/3ds/N3DSBenchmark.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
@@ -698,6 +699,7 @@ void Game::onUpdateControls()
 		n3ds::ambush::onControls(isChallengeModeActive(), levelRunning, zoneAct, allowedHere);
 
 		// The Chaos Challenge: only as long as the game is in the mode it was started in (a loaded save state, for one, isn't)
+		n3ds::musiclock::nextFrame();
 		n3ds::chaosmode::onControls(mMode == Mode::ACT_SELECT);
 		n3ds::rushmode::onControls(mMode == Mode::ACT_SELECT);
 

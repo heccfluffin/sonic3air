@@ -12,6 +12,7 @@
 #include "sonic3air/data/SharedDatabase.h"
 #include "sonic3air/ConfigurationImpl.h"
 
+#include "oxygen/platform/3ds/N3DSMusicLock.h"
 #include "oxygen/application/audio/AudioPlayer.h"
 #include "oxygen/application/Application.h"
 #include "oxygen/helper/FileHelper.h"
@@ -66,6 +67,7 @@ void AudioOut::reset()
 		resetGame();
 		return;
 	}
+	n3ds::musiclock::onStop(0);
 #endif
 	mAudioPlayer.stopAllSounds();
 	resetGame();

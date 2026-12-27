@@ -437,12 +437,28 @@ namespace n3ds
 		}
 
 
-		void PetPicture::set(const pet::Look& look)
+		void PetPicture::recolorFrame(Bitmap& bitmap) const
 		{
-			if (mLook == look && mPrepared > 0)
+			if (mLook.mColor == Color::NORMAL)
+				return;
+			for (int y = 0; y < bitmap.getHeight(); ++y)
+			{
+				for (int x = 0; x < bitmap.getWidth(); ++x)
+				{
+					const uint32 pixel = bitmap.getPixel(x, y);
+					if ((pixel >> 24) != 0)
+						bitmap.setPixel(x, y, recolor(pixel, mLook.mColor, mHue, mIsGray, (float)y / (float)bitmap.getHeight() + (float)x * 0.006f));
+				}
+			}
+		}
+
+		void PetPicture::set(const pet::Look& look, bool onlyBody)
+		{
+			if (mLook == look && mOnlyBody == onlyBody && mPrepared > 0)
 				return;
 			mLook = look;
-			mBadnik.set(look.mKind);
+			mOnlyBody = onlyBody;
+			mBadnik.set(look.mKind, onlyBody);
 			mPrepared = 0;
 		}
 

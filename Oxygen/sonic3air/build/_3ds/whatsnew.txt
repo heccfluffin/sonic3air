@@ -3,6 +3,13 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 27, 2026
+- Act Machine: the sand of Sandopolis moves! Slides carry you along, quicksand pulls you down, sand falls from above and rises under your feet, and it takes you up with it.
+- Act Machine: badniks behave like they do in the zones. Monkey Dudes climb a palm tree and throw coconuts instead of sitting in the ground, Clamers snap, Madmoles pop out of their holes, Iwamodokis pretend to be rocks, and so on.
+- Act Machine: hidden caves behind walls, treasure for good jumpers, bottomless pits, and signs by Robotnik. They're very honest signs. In return there are fewer rings and monitors lying around everywhere.
+- Ring Rush and Doom Challenges: a cutscene doesn't change the song any more, and Doom's song doesn't start all over.
+- Ring Rush: no more rings behind walls only Knuckles can break (unless you're Knuckles), or inside of spikes, springs and monitors.
+
+## b144 | Dec 27, 2026
 - Fixed: MISC character mods like Ultimate Mecha Sonic, Cream and Rouge Refreshed didn't get along with a new Extra Character Framework: "Unable to resolve identifier", and then the game crashed. They sort themselves now, and all of them run together.
 - Mods with script errors can't take the whole game down with them any more. The game tries another order first, and if a mod really doesn't work, only that one is turned off and you're told which one it was.
 
