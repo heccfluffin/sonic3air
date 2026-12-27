@@ -19,6 +19,11 @@ namespace n3ds
 	{
 		void onControls(bool allowed, bool helps);		// Before each new frame of the game. "helps" is whether it may bring rings
 		void onPostFrame();								// After it: draws
+
+		// For others who help. Badniks are known by their address in the game's memory
+		bool isBadnik(uint32 address);
+		uint32 findBadnik(const Vec2f& position, float reach);		// The closest one, or 0
+		void bop(uint32 address);
 	}
 }
 

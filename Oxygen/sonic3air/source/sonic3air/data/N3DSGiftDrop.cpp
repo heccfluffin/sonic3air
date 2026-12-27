@@ -17,6 +17,7 @@
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
+#include "sonic3air/data/N3DSPartner.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/Game.h"
@@ -84,6 +85,7 @@ namespace n3ds
 			const size_t MAX_GIFTS = 6;
 			const float PLANE_Y = 36.0f;
 			const int RINGS = 10;
+			const int PARTNER_FRAMES = 3 * 60 * 60;
 			const uint8 SFX_RING = 0x33;
 			const uint8 SFX_THROW = 0x51;
 
@@ -186,6 +188,13 @@ namespace n3ds
 					gearsounds::play(gearsounds::Sound::PRANK);
 					RMX_LOG_INFO("Gifts: a surprise from " << gift.mFrom);
 					gear::showNotice(gift.mFrom, "got you! That was no gift.");
+					return;
+				}
+				if (gift.mKind == friends::GIFT_PARTNER)
+				{
+					const uint8 character = partner::pickCharacter();
+					partner::start(character, PARTNER_FRAMES);
+					gear::showNotice(gift.mFrom, "sent you " + partner::getName(character) + ", to help you out!");
 					return;
 				}
 				bool shield = false;
@@ -324,7 +333,7 @@ namespace n3ds
 				const int x = roundToInt(gGiftX) - (int)emu().readMemory16(0xffffee80) + roundToInt(std::sin((float)gGiftAge * 0.08f) * 3.0f);
 				const int y = roundToInt(gGiftY) - (int)emu().readMemory16(0xffffee84);
 				spriteManager.drawCustomSprite(gParachuteKey, Vec2i(x, y - 7), 0, 0, 0x9e11, Color::WHITE);
-				festival::drawPresent((gGifts.empty() || gGifts.front().mKind != friends::GIFT_SHIELD) ? 0 : 2, x, y);
+				festival::drawPresent(gGifts.empty() ? 0 : (gGifts.front().mKind == friends::GIFT_SHIELD) ? 2 : (gGifts.front().mKind == friends::GIFT_PARTNER) ? 1 : 0, x, y);
 			}
 		}
 	}

@@ -112,6 +112,7 @@ namespace n3ds
 			data[73] = note.mTeamDay;
 			for (int k = 0; k < 3; ++k)
 				put(&data[172 + k * 2], note.mTeamProgress[k], 2);
+			data[193] = (note.mKnowsPartners ? 1 : 0);
 			if (note.mLook.isSet())
 			{
 				uint8_t colors[Look::PACKED_COLORS_SIZE];
@@ -181,6 +182,8 @@ namespace n3ds
 					}
 				}
 				if (size >= NOTE_SIZE)
+					note.mKnowsPartners = (data[193] & 1) != 0;
+				if (size >= B141_NOTE_SIZE)
 				{
 					uint8_t colors[Look::PACKED_COLORS_SIZE];
 					memcpy(&colors[0], &data[22], 2);
@@ -316,6 +319,7 @@ namespace n3ds
 					other.mNote.mTakesWarps = before.mTakesWarps;
 					other.mNote.mKnowsMorePranks = before.mKnowsMorePranks;
 					other.mNote.mKnowsBossPranks = before.mKnowsBossPranks;
+					other.mNote.mKnowsPartners = before.mKnowsPartners;
 					other.mNote.mTakesRaids = before.mTakesRaids;
 					other.mNote.mDailyScore = before.mDailyScore;
 					other.mNote.mDailyDate = before.mDailyDate;
@@ -1074,6 +1078,7 @@ namespace n3ds
 				gMine.mTakesWarps = true;
 				gMine.mKnowsMorePranks = true;
 				gMine.mKnowsBossPranks = true;
+				gMine.mKnowsPartners = true;
 				gMine.mTakesRaids = gear && features::isOn(features::Feature::RAIDS);
 				gTalk.update(getTime());
 				if (!gSeenLoaded)

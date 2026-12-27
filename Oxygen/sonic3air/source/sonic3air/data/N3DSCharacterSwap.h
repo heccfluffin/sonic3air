@@ -1,0 +1,33 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: turns the character that's being played into another one, in the middle of an act, and back again
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+#include <rmxbase.h>
+
+
+namespace n3ds
+{
+	namespace characterswap
+	{
+		// The game itself still thinks it's the one the act was started with: the way through the act, saving and everything else
+		// go by that. Only the character's own code is the other one's, with all the moves
+		bool canSwap();				// Not while Super, for example
+		uint8 pick();				// 0 Sonic, 1 Tails, 2 Knuckles; not the one it is, and not Tails when he's there anyway
+		void swapTo(uint8 character);
+		bool isSwapped();
+		void swapBack();
+
+		// Before each new frame of the game. A loaded state or rewinding can bring a swap back that's over by now
+		void onControls(bool isGoingOn);
+	}
+}
+
+#endif

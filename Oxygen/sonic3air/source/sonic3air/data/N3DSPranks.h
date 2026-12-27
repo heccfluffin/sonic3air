@@ -30,6 +30,7 @@ namespace n3ds
 		void update(bool inGame, bool inMainMenu);			// Not while a frame of the game is made
 		bool isAway();										// In a stage somebody sent the player to
 		bool isBanished();
+		bool isFalseAlarm();								// The music of a miniboss, without one
 		void onControls(bool allowed);						// Before each new frame of the game
 		void onPostFrame();									// After it: draws
 		void render(Drawer& drawer, int width, int height, bool playing);		// Over the picture. After the Chaos Challenge's, which sets the same effects

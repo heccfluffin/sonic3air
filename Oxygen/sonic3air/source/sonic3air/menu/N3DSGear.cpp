@@ -737,7 +737,7 @@ namespace n3ds
 				inline int getFirstOfRow() const			{ return (mPrankRow > 0) ? ((mPrankRow - 1) * PRANKS_PER_ROW) : 0; }
 				inline int getEndOfRow() const				{ return (mPrankRow > 0) ? std::min(mPrankRow * PRANKS_PER_ROW, (int)friends::NUM_PRANKS) : (int)friends::NUM_EMOTES; }
 				static Recti getPrankRect(int prank)		{ return getEmoteRect(prank % PRANKS_PER_ROW); }
-				static Recti getGiftRect(int gift)			{ return Recti(6 + gift * 76, 202, 74, 32); }
+				static Recti getGiftRect(int gift)			{ return Recti(6 + gift * 57, 202, 55, 32); }
 				static Recti getCharacterRect(int index, int y)		{ return Recti(6 + index * 104, y, 100, 36); }
 				static Recti getRivalRect(int index)		{ return Recti(6 + index * 104, 124, 100, 44); }
 				static Recti getUpgradeRect(int index)		{ return Recti(6 + (index % 3) * 104, 51 + (index / 3) * 45, 100, 42); }
@@ -1254,6 +1254,12 @@ namespace n3ds
 							const uint64 target = findTarget();
 							if (target == 0)
 								break;
+							const Friend* other = findFriend(target);
+							if (index == friends::GIFT_PARTNER && nullptr != other && !other->mNote.mKnowsPartners)
+							{
+								refuse(other->mNote.mName + " needs a newer build for that one.");
+								break;
+							}
 							const uint64 wait = friends::getGiftWait(target);
 							if (wait > 0 || !friends::sendGift((uint8)index, target))
 							{
@@ -1261,7 +1267,7 @@ namespace n3ds
 								break;
 							}
 							gearsounds::play(Sound::TAKE_OFF);
-							setStatus("Tails takes off with your gift for " + getNameOf(target) + "!", rgb(0xffe060));
+							setStatus((index == friends::GIFT_PARTNER) ? ("Tails flies somebody over to help " + getNameOf(target) + "!") : ("Tails takes off with your gift for " + getNameOf(target) + "!"), rgb(0xffe060));
 							break;
 						}
 
@@ -1271,7 +1277,7 @@ namespace n3ds
 							if (mPrankRow > 0)
 							{
 								static_assert(NUM_PRANK_ROWS == 4, "A line for each page");
-								static const char* const LINES[NUM_PRANK_ROWS] = { "Pranks, 1 of 4! Tap MORE for the others.", "2 of 4: banishment, trips, disguises...", "3 of 4: vines, springs, 1000 tons...", "4 of 4: straight from the bosses!" };
+								static const char* const LINES[NUM_PRANK_ROWS] = { "Pranks, 1 of 4! Tap MORE for the others.", "2 of 4: banishment, trips, disguises...", "3 of 4: vines, springs, 1000 tons...", "4 of 4: bosses, a switcheroo, & Knuckles!" };
 								setStatus(LINES[mPrankRow - 1], rgb(0xffe060), 8.0f);
 							}
 							else
@@ -1302,7 +1308,7 @@ namespace n3ds
 								refuse(other->mNote.mName + ((other->mNote.mCanRace || other->mNote.mHasBank) ? " doesn't want any pranks." : " needs a newer build for pranks."));
 								break;
 							}
-							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks) || (index >= friends::PRANK_TIMBER && !other->mNote.mKnowsBossPranks)))
+							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks) || (index >= friends::PRANK_TIMBER && !other->mNote.mKnowsBossPranks) || (index >= friends::PRANK_SWAP && !other->mNote.mKnowsPartners)))
 							{
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
@@ -2802,19 +2808,28 @@ namespace n3ds
 					const uint64 prankWait = (target != 0) ? friends::getPrankWait(target) : 0;
 					if (!begin(GIFTS, Recti(6, 202, 228, 32), getPressedHash(Action::GIFT, Action::PRANKS) + (target == 0 ? 10 : 0) + ((giftWait + 999) / 1000) * 100 + ((prankWait + 999) / 1000) * 100000 + (uint64)mPrankRow * 7))
 						return;
-					static const char* const NAMES[3] = { "RINGS", "SHIELD", "PRANK" };
-					static const Icon ICONS[3] = { Icon::RINGS, Icon::SHIELD, Icon::PRANK };
-					const uint32 neons[3] = { rgb(0xffc020), rgb(0x40a8ff), rgb(0xf04838) };
-					for (int k = 0; k < 3; ++k)
+					static const int LAST = friends::NUM_GIFTS;			// The pranks
+					static const char* const NAMES[LAST + 1] = { "RINGS", "SHIELD", "BUDDY", "PRANK" };
+					static const Icon ICONS[LAST + 1] = { Icon::RINGS, Icon::SHIELD, Icon::PARTNER, Icon::PRANK };
+					const uint32 neons[LAST + 1] = { rgb(0xffc020), rgb(0x40a8ff), rgb(0x40e080), rgb(0xf04838) };
+					for (int k = 0; k <= LAST; ++k)
 					{
 						const Recti rect = getGiftRect(k);
-						const bool pressed = (k == 2) ? isPressed(Action::PRANKS) : isPressed(Action::GIFT, k);
-						const uint64 wait = (k == 2) ? prankWait : giftWait;
-						const uint64 pause = (k == 2) ? std::max<uint64>(Mailbox::PRANK_PAUSE, (prankWait > Mailbox::PRANK_PAUSE) ? Mailbox::BIG_PRANK_PAUSE : 0) : Mailbox::GIFT_PAUSE;
+						const bool isPranks = (k == LAST);
+						const bool pressed = isPranks ? isPressed(Action::PRANKS) : isPressed(Action::GIFT, k);
+						const uint64 wait = isPranks ? prankWait : giftWait;
+						const uint64 pause = isPranks ? std::max<uint64>(Mailbox::PRANK_PAUSE, (prankWait > Mailbox::PRANK_PAUSE) ? Mailbox::BIG_PRANK_PAUSE : 0) : Mailbox::GIFT_PAUSE;
 						const bool ready = (target != 0 && wait == 0);
-						mDraw.drawPanel(rect, ready ? neons[k] : mix(neons[k], rgb(0x505868), 180), (pressed || (k == 2 && mPrankRow)) ? 230 : ready ? 90 : 30, 7);
-						mDraw.drawIcon(ICONS[k], rect.x + 8, rect.y + (wait > 0 ? 6 : 8), ready ? 256 : 130);
-						mDraw.drawLabel(Recti(rect.x + 25, rect.y + (pressed ? 1 : 0), rect.width - 28, rect.height - (wait > 0 || (k == 2 && mPrankRow) ? 5 : 0)), (k == 2 && mPrankRow) ? ((mPrankRow < NUM_PRANK_ROWS) ? "MORE" : "BACK") : NAMES[k], ready ? rgb(0xffffff) : rgb(0xa0a8b8));
+						mDraw.drawPanel(rect, ready ? neons[k] : mix(neons[k], rgb(0x505868), 180), (pressed || (isPranks && mPrankRow)) ? 230 : ready ? 90 : 30, 7);
+						const int down = (pressed ? 1 : 0);
+						if (isPranks && mPrankRow)
+							mDraw.drawLabel(Recti(rect.x, rect.y + down, rect.width, rect.height - 5), (mPrankRow < NUM_PRANK_ROWS) ? "MORE" : "BACK", ready ? rgb(0xffffff) : rgb(0xa0a8b8));
+						else
+						{
+							mDraw.drawIcon(ICONS[k], rect.x + (rect.width - 16) / 2, rect.y + ((wait > 0) ? 6 : 3) + down, ready ? 256 : 130);
+							if (wait == 0)
+								mDraw.drawLabel(Recti(rect.x, rect.y + 18 + down, rect.width, 12), NAMES[k], ready ? rgb(0xffffff) : rgb(0xa0a8b8));
+						}
 						if (wait > 0)
 						{
 							// Filling up again
@@ -2822,11 +2837,11 @@ namespace n3ds
 							mDraw.fill(Recti(rect.x + 7, rect.y + rect.height - 7, rect.width - 16, 3), rgb(0x04060c));
 							mDraw.fill(Recti(rect.x + 7, rect.y + rect.height - 7, filled, 3), neons[k]);
 						}
-						else if (k == 2 && mPrankRow)
+						else if (isPranks && mPrankRow)
 						{
 							// Which page of them it is
 							for (int row = 1; row <= NUM_PRANK_ROWS; ++row)
-								mDraw.fill(Recti(rect.x + 17 + (row - 1) * 11, rect.y + rect.height - 8, 7, 3), (row == mPrankRow) ? rgb(0xffffff) : rgb(0x601008));
+								mDraw.fill(Recti(rect.x + 7 + (row - 1) * 11, rect.y + rect.height - 8, 7, 3), (row == mPrankRow) ? rgb(0xffffff) : rgb(0x601008));
 						}
 					}
 				}

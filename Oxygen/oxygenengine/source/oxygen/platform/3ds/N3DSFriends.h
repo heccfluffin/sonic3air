@@ -70,6 +70,7 @@ namespace n3ds
 		{
 			GIFT_RINGS = 0,
 			GIFT_SHIELD,
+			GIFT_PARTNER,		// Somebody who helps for 3 minutes. Only known since b142
 			NUM_GIFTS
 		};
 
@@ -95,6 +96,8 @@ namespace n3ds
 			PRANK_TIMBER,		// Hey Ho and his axe. This one and the next two are only known since b139
 			PRANK_STRIKE,		// Bowling
 			PRANK_HAND,			// The big one, out of the ground
+			PRANK_SWAP,			// They play somebody else for a while. This one and the next are only known since b142
+			PRANK_KNUCKLES,		// & Knuckles. Many of them
 			NUM_PRANKS
 		};
 
@@ -146,6 +149,7 @@ namespace n3ds
 			bool mTakesPranks = false;		// A setting
 			bool mKnowsMorePranks = false;	// Builds before b131 don't: PRANK_BANISH and what comes after it
 			bool mKnowsBossPranks = false;	// Builds before b139 don't: PRANK_TIMBER and what comes after it
+			bool mKnowsPartners = false;	// Builds before b142 don't: PRANK_SWAP and what comes after it, and GIFT_PARTNER
 			bool mTakesWarps = false;		// Builds before b124 don't know that prank
 			bool mHasBank = false;			// Builds before b121 don't have the Ring Bank and its pranks
 			uint32_t mRings = 0;			// All they ever collected, for the Ring Bank
@@ -159,7 +163,8 @@ namespace n3ds
 			std::vector<uint32_t> mReceipts;	// The numbers of messages that arrived, up to MAX_RECEIPTS
 		};
 
-		static const size_t NOTE_SIZE = 193;		// A beacon has room for 200
+		static const size_t NOTE_SIZE = 194;		// A beacon has room for 200
+		static const size_t B141_NOTE_SIZE = 193;	// Without the last byte: one bit for each thing a build knows
 		static const size_t B133_NOTE_SIZE = 178;	// Without the look
 		static const size_t B130_NOTE_SIZE = 172;	// Without the progress of the team
 		static const size_t B121_NOTE_SIZE = 166;	// Without the heist of the day

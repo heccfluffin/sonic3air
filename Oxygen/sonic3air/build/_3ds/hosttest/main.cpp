@@ -3241,6 +3241,13 @@ namespace
 				check(read && !online.mCanRace && online.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE && online.mTakesPranks && online.mTakesWarps && online.mKnowsMorePranks && online.mKnowsBossPranks && online.mTakesRaids && online.mTakesMessages && online.mHasBank,
 					  "over the Internet, there are no races, but pranks and raids");
 			}
+			uint8_t prankOfNews = 0;
+			PrankResult resultOfNews = PrankResult::CAUGHT;
+			full.mKnowsPartners = true;
+			full.mTeamDay = 31;
+			fullData = makeNote(full);
+			check(readNote(fullData.data(), fullData.size(), got) && got.mKnowsPartners && got.mTeamDay == 31 && readNote(fullData.data(), B141_NOTE_SIZE, got) && !got.mKnowsPartners && got.mTeamDay == 31, "a note from b141 works, without partners");
+			check(NUM_PRANKS <= 32 && readPrankNews(makePrankNews(PRANK_KNUCKLES, PrankResult::WAITING), prankOfNews, resultOfNews) && prankOfNews == PRANK_KNUCKLES && resultOfNews == PrankResult::WAITING, "news about the last prank fit, too");
 			check(readNote(fullData.data(), B119_NOTE_SIZE, got) && got.mTakesMessages && got.mLive && !got.mCanRace && !got.mTakesPranks && got.mRace.mPhase == n3ds::racetalk::Sign::Phase::NONE, "a note from b119 works, without races and pranks");
 			check(!got.mHasBank && readNote(fullData.data(), B120_NOTE_SIZE, got) && got.mCanRace && got.mTakesPranks && got.mRace.mAct == 7 && !got.mHasBank && got.mRings == 0, "a note from b120 still has them, without the Ring Bank");
 			full.mRings = 4000000001u;

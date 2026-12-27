@@ -441,7 +441,8 @@ color themes.
 
 - **Friends:** the radar and the list show who's nearby and what they're playing.
   - **Emotes:** tap one of the six faces, and it pops up on your friends' top screens.
-  - **Gifts:** 10 rings or a shield. Tails brings it in the Tornado and drops it into your friend's act (not in Time Attack or
+  - **Gifts:** 10 rings, a shield or a buddy, who runs along for 3 minutes and jumps at badniks (Sonic, Tails, Knuckles or a
+    character of a mod your friend has installed; needs b142 or newer). Tails brings it in the Tornado and drops it into your friend's act (not in Time Attack or
     the Chaos Challenge; it waits until they're in an act). One gift every 3 minutes for each friend.
   - **Pranks:** the first tap on one tells what it does, the second sends it. One a minute for each friend (three after the big ones). They never
     hurt anyone, and wait until bosses and loops are over. **Call Robotnik** brings up a phone (its dialing sound is made by celi): tell him where
@@ -450,6 +451,9 @@ color themes.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
     **Timber!**, **Strike!** and **Big Hand** send Hey Ho, the Death Ball machine and Heat Arms' hand, who only throw your friend around
     (or get beaten); your friend needs b139 or newer for these.
+    The **Switcheroo** turns your friend into another character for 45 seconds, with all of the moves. **& Knuckles** sends Knuckles along,
+    then more and more of him, and in the end the one from the Hidden Palace, who wants a fight: four hits beat him (from above while
+    he glides, or right after he lands; he's ready for spin dashes), and he hands over 20 rings. Both need b142 or newer.
     Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A
     **Banishment** takes two minutes (and can be sent to the same friend again after ten); then they're back where they were, or at a safe place close by.
   - **ONLINE** does the same over the Internet, for friends who aren't nearby. It needs a server (see below), and Wi-Fi set up in

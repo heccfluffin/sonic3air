@@ -12,6 +12,8 @@
 
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/data/N3DSDoom.h"
+#include "sonic3air/data/N3DSKnucklesShow.h"
+#include "sonic3air/data/N3DSPranks.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 
 
@@ -23,6 +25,8 @@ namespace n3ds
 	{
 		if (EmulatorInterface::instance().readMemory8(0xfffff7aa) != 0)		// level.boss_encounter
 			return true;
+		if (pranks::isFalseAlarm())		// Plays one of these themes itself, in any version
+			return false;
 		static const uint8 BOSS_MUSIC[] =
 		{
 			0x18, 0x19, 0x2e, 0x30,		// Miniboss, boss, miniboss again, Big Arms
@@ -33,6 +37,8 @@ namespace n3ds
 		for (uint8 music : BOSS_MUSIC)
 		{
 			if (music == 0x30 && doom::hasOwnMusic())		// It's the Doom challenge's theme then
+				continue;
+			if ((music == 0x1f || music == 0xf4 || music == 0xf5 || music == 0xf9) && knucklesshow::hasOwnMusic())		// Only a prank
 				continue;
 			if (audioPlayer.isPlayingSfxIdQuietly(music))
 				return true;

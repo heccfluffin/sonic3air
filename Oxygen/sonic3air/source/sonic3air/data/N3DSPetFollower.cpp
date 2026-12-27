@@ -222,7 +222,7 @@ namespace n3ds
 
 			// A badnik as the game sees it: one hit is enough, and it's on the screen. The game's own list of what can be touched
 			// has them all; Tails' Super Flickies choose from it in the same way
-			bool isBadnik(uint32 address)
+			bool isBadnikAt(uint32 address)
 			{
 				const uint8 attributes = emu().readMemory8(address + 0x28);
 				if (attributes == 0 || (attributes & 0xc0) != 0 || emu().readMemory8(address + 0x29) != 0 || (emu().readMemory8(address + 0x04) & 0x80) == 0)
@@ -234,15 +234,15 @@ namespace n3ds
 
 			Vec2f getPlace(uint32 address)	{ return Vec2f((float)emu().readMemory16(address + 0x10), (float)emu().readMemory16(address + 0x14)); }
 
-			uint32 findBadnik(const Vec2f& feet)
+			uint32 findClosest(const Vec2f& feet, float reach)
 			{
 				uint32 best = 0;
-				float bestDistance = BOP_REACH;
+				float bestDistance = reach;
 				const int size = std::min((int)emu().readMemory16(0xffffe380), 0x7e);
 				for (int k = 0; k < size; k += 2)
 				{
 					const uint32 address = 0xffff0000 + emu().readMemory16(0xffffe382 + k);
-					if (address < 0xffffb094 || address >= 0xffffcfcb - 0x4a || !isBadnik(address))
+					if (address < 0xffffb094 || address >= 0xffffcfcb - 0x4a || !isBadnikAt(address))
 						continue;
 					const Vec2f way = getPlace(address) - feet + Vec2f(0.0f, 16.0f);
 					const float distance = std::sqrt(way.x * way.x + way.y * way.y);
@@ -256,7 +256,7 @@ namespace n3ds
 			}
 
 			// Like the game does it when a character destroys one
-			void bop(uint32 address)
+			void bopIt(uint32 address)
 			{
 				const uint8 flags = emu().readMemory8(address + 0x2a);
 				if (flags & 0x04)
@@ -274,7 +274,7 @@ namespace n3ds
 
 			void updateBop()
 			{
-				if (++gBopTime > 80 || emu().readMemory32(gBopTarget) != gBopCode || !isBadnik(gBopTarget))
+				if (++gBopTime > 80 || emu().readMemory32(gBopTarget) != gBopCode || !isBadnikAt(gBopTarget))
 				{
 					gBopTarget = 0;				// It got away, or somebody was faster
 					gBopWait = 3 * 60;
@@ -292,7 +292,7 @@ namespace n3ds
 					gPosition = gPosition + way * (speed / distance);
 					return;
 				}
-				bop(gBopTarget);
+				bopIt(gBopTarget);
 				RMX_LOG_INFO("Pet: " << getName() << " bopped a badnik (" << rmx::hexString(gBopCode, 6) << ")");
 				gLastScore = emu().readMemory32(0xfffffe26);
 				gBopTarget = 0;
@@ -379,6 +379,10 @@ namespace n3ds
 			}
 		}
 
+
+		bool isBadnik(uint32 address)								{ return isBadnikAt(address); }
+		uint32 findBadnik(const Vec2f& position, float reach)		{ return findClosest(position, reach); }
+		void bop(uint32 address)									{ bopIt(address); }
 
 		void onControls(bool allowed, bool helps)
 		{
@@ -478,7 +482,7 @@ namespace n3ds
 				}
 				else if (gBopTarget == 0 && gBopWait == 0 && level >= pet::LEVEL_BOPS_BADNIKS && (gFrames % 6) == 0)
 				{
-					gBopTarget = findBadnik(feet);
+					gBopTarget = findClosest(feet, BOP_REACH);
 					if (gBopTarget != 0)
 					{
 						gBopCode = emu().readMemory32(gBopTarget);

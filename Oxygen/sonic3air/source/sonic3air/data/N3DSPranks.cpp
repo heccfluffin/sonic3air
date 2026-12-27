@@ -23,6 +23,8 @@
 #include "sonic3air/ConfigurationImpl.h"
 #include "sonic3air/Game.h"
 #include "sonic3air/data/N3DSBossGuests.h"
+#include "sonic3air/data/N3DSCharacterSwap.h"
+#include "sonic3air/data/N3DSKnucklesShow.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
@@ -85,7 +87,9 @@ namespace n3ds
 				{ "SHRINK RAY",		"tiny for half a minute",				"thinks you're too tall!",					1860 },
 				{ "TIMBER!",		"Hey Ho chops, and off they fly",		"hired a lumberjack. Here he comes!",		1500 },
 				{ "STRIKE!",		"bowling. And guess who's the pin",		"goes bowling. You're the pin!",			1500 },
-				{ "BIG HAND",		"grabs them from below, shakes, throws",	"lends you a hand. It's a BIG one!",	1500 }
+				{ "BIG HAND",		"grabs them from below, shakes, throws",	"lends you a hand. It's a BIG one!",	1500 },
+				{ "SWITCHEROO",		"they're somebody else for a bit",		"",											2760 },
+				{ "& KNUCKLES",		"many of him, then a fight",					"featured you with somebody: & Knuckles!",	knucklesshow::LONGEST }
 			};
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture
 
@@ -137,7 +141,9 @@ namespace n3ds
 				"You were TOO TALL. I fixed it!",
 				"I hired a lumberjack. HERE HE COMES!",
 				"I'm going BOWLING. You're the PIN!",
-				"Let ME lend you a hand. A BIG one!"
+				"Let ME lend you a hand. A BIG one!",
+				"",
+				"I told Knuckles you're after his EMERALD!"
 			};
 			int gRobotnikFrames = -1;		// Not loaded yet
 			int gRobotniksLast = -1;		// Never the same one twice in a row
@@ -248,6 +254,9 @@ namespace n3ds
 			bossguests::Guest gGuest;		// Hey Ho, the Death Ball machine or Heat Arms' hand
 			uint32 gGuestSaid = 0;			// One bit for each kind of news
 			const int FLAT_FRAMES = 110;
+			int gSwapTo = -1;				// Who they are going to be
+			int gSwapWait = 0;
+			int gPoof = 0;					// Frames left of the smoke
 
 			// Robotnik got a call, and does what the caller chose. Take pictures and put up signs with them, for example; or throw
 			// bombs, which use the same as those signs
@@ -1293,8 +1302,77 @@ namespace n3ds
 				return gGuest.isActive();
 			}
 
+			// ----- Somebody else for a while -----
+
+			const int POOF_FRAMES = 24;
+			void drawScaled(int picture, float x, float y, uint16 queue, const Vec2f& scale, const Color& color = Color::WHITE);
+
+			void updateSwap(int left)
+			{
+				gPoof = std::max(gPoof - 1, 0);
+				if (gFrames == 1)
+				{
+					gSwapTo = characterswap::pick();
+					gSwapWait = 0;
+					static const char* const NAMES[3] = { "SONIC", "TAILS", "KNUCKLES" };
+					gear::showNotice(gFrom, gIsRobotniks ? (std::string("I turned you into ") + NAMES[gSwapTo] + "! Hehehe!") : (std::string("swaps you for ") + NAMES[gSwapTo] + "!"));
+				}
+				if (gFrames < WARNING_FRAMES)
+					return;
+				if (left > 2)
+				{
+					if (characterswap::isSwapped())
+						return;
+					if (characterswap::canSwap())
+					{
+						characterswap::swapTo((uint8)gSwapTo);
+						gPoof = POOF_FRAMES;
+						playSound(0xaf);
+					}
+					else if (++gSwapWait < 1200)
+					{
+						--gFrames;				// Hanging on to something, for example
+					}
+				}
+				else if (characterswap::isSwapped())
+				{
+					if (!characterswap::canSwap() && ++gSwapWait < 1200)
+					{
+						--gFrames;
+						return;
+					}
+					characterswap::swapBack();
+					gPoof = POOF_FRAMES;
+					playSound(0xaf);
+				}
+				else if (gPoof > 0)
+				{
+					--gFrames;
+				}
+			}
+
+			void drawPoof()
+			{
+				if (gPoof <= 0)
+					return;
+				const int age = POOF_FRAMES - gPoof;
+				const float x = (float)emu().readMemory16(0xffffb010);
+				const float y = (float)emu().readMemory16(0xffffb014);
+				for (int k = 0; k < 9; ++k)
+				{
+					const float angle = (float)k * 0.7f + (float)age * 0.03f;
+					const float distance = 5.0f + (float)age * (0.8f + (float)(k % 3) * 0.25f);
+					drawScaled(PUFF_1 + std::min(age / 8, 2), x + std::cos(angle) * distance, y + std::sin(angle) * distance, 0xaf00, Vec2f(1.5f, 1.5f));
+				}
+			}
+
 			void clearGuest()
 			{
+				if (gCurrent == friends::PRANK_SWAP)
+					characterswap::swapBack();
+				if (gCurrent == friends::PRANK_KNUCKLES)
+					knucklesshow::clear();
+				gPoof = 0;
 				if (gGuest.holdsCharacter() && emu().readMemory8(0xffffb020) == 0x0e)
 					emu().writeMemory8(0xffffb020, 0x0f);		// Let go
 				gGuest.clear();
@@ -1407,7 +1485,7 @@ namespace n3ds
 				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[picture], position, 0, 0, queue, Color::WHITE);
 			}
 
-			void drawScaled(int picture, float x, float y, uint16 queue, const Vec2f& scale, const Color& color = Color::WHITE)
+			void drawScaled(int picture, float x, float y, uint16 queue, const Vec2f& scale, const Color& color)
 			{
 				const Vec2i position(roundToInt(x) - (int)emu().readMemory16(0xffffee80), roundToInt(y) - (int)emu().readMemory16(0xffffee84));
 				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[picture], position, 0, 0x40, queue, color, 0.0f, scale);
@@ -2502,6 +2580,8 @@ namespace n3ds
 				const Waiting next = gWaiting.front();
 				gWaiting.erase(gWaiting.begin());
 				gCurrent = next.mPrank;
+				if (gCurrent == friends::PRANK_KNUCKLES)
+					knucklesshow::start(next.mFrom);
 				gFrames = 0;
 				gWasInAir = true;
 				gVisitor = robotnikraid::Visitor();
@@ -3201,9 +3281,15 @@ namespace n3ds
 			}
 		}
 
+		bool isFalseAlarm()
+		{
+			return gCurrent == friends::PRANK_ALARM && emu().readMemory8(0xffffff91) == 0x2e && gMusicBefore != 0x2e;
+		}
+
 		void onControls(bool allowed)
 		{
 			gPlaying = false;
+			characterswap::onControls(gCurrent == friends::PRANK_SWAP);
 			if (gAway.mActive && (gCurrent < 0 || gGo))
 			{
 				const uint8 gameMode = emu().readMemory8(0xfffff600) & 0x7f;
@@ -3326,6 +3412,15 @@ namespace n3ds
 			else if (isBossPrank(gCurrent))
 			{
 				if (!updateGuest(INFOS[gCurrent].mFrames - gFrames))
+					end();
+			}
+			else if (gCurrent == friends::PRANK_SWAP)
+			{
+				updateSwap(INFOS[gCurrent].mFrames - gFrames);
+			}
+			else if (gCurrent == friends::PRANK_KNUCKLES)
+			{
+				if (!knucklesshow::update())
 					end();
 			}
 			else if (gCurrent == friends::PRANK_SHRINK)
@@ -3481,6 +3576,14 @@ namespace n3ds
 			else if (isBossPrank(gCurrent))
 			{
 				gGuest.draw();
+			}
+			else if (gCurrent == friends::PRANK_SWAP)
+			{
+				drawPoof();
+			}
+			else if (gCurrent == friends::PRANK_KNUCKLES)
+			{
+				knucklesshow::draw();
 			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{

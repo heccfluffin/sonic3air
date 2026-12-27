@@ -47,6 +47,7 @@
 	#include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSLiveRace.h"
 #include "sonic3air/data/N3DSMadeZone.h"
+	#include "sonic3air/data/N3DSPartner.h"
 	#include "sonic3air/data/N3DSPetFollower.h"
 	#include "sonic3air/data/N3DSPranks.h"
 	#include "sonic3air/data/N3DSRadio.h"
@@ -631,6 +632,7 @@ void Game::onPostUpdateFrame()
 		n3ds::petfollower::onPostFrame();
 		n3ds::giftdrop::onPostFrame();
 		n3ds::pranks::onPostFrame();
+		n3ds::partner::onPostFrame();
 		n3ds::liverace::onPostFrame();
 		n3ds::radio::onPostFrame(!racing && !n3ds::chaosmode::isRunning() && !n3ds::rushmode::isRunning() && !n3ds::ambush::isChasing());
 	}
@@ -703,6 +705,7 @@ void Game::onUpdateControls()
 		const bool visitorsAllowed = isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !n3ds::chaosmode::isRunning() && !racing && !rushing;
 		n3ds::giftdrop::onControls(visitorsAllowed && !banished);
 		n3ds::pranks::onControls(visitorsAllowed);
+		n3ds::partner::onControls(visitorsAllowed && !banished);
 		n3ds::petfollower::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !banished, visitorsAllowed);		// It comes along in challenges, but doesn't help
 
 		// Egg Robo patrols, in the zones up to the Death Egg
