@@ -1012,6 +1012,16 @@ namespace n3ds
 				void addPlatform(int column, int count, int y)
 				{
 					y &= ~15;
+					// Some ends have a dip in their other half
+					const auto isLevelPiece = [&](int piece, int row)
+					{
+						for (int x = 0; x < BLOCKS; ++x)
+						{
+							if (!mZone.isGround(mZone.getBlock(piece, x, row)))
+								return false;
+						}
+						return true;
+					};
 					for (int k = 0; k < count; ++k)
 					{
 						if (column + k < 0 || column + k >= (int)mColumns.size())
@@ -1036,7 +1046,7 @@ namespace n3ds
 								else if (mKit.mAreHalves)
 									from = x + BLOCKS / 2;
 							}
-							else if (mKit.mRightEnd != 0 && k == count - 1 && (!isLeft || (count > 1 && !mKit.mAreHalves)))
+							else if (mKit.mRightEnd != 0 && k == count - 1 && (!isLeft || (count > 1 && !mKit.mAreHalves && (mTheme.mZone != 9 || isLevelPiece(mKit.mRightEnd, platform.mHeight / BLOCK)))))
 							{
 								piece = mKit.mRightEnd;
 								from = mKit.mAreHalves ? (x - BLOCKS / 2) : x;
@@ -1728,10 +1738,11 @@ namespace n3ds
 				bool addSpringTower(int layer, int column, int edge, int surface)
 				{
 					const int left = (column - 2) * PIECE;
+					const int right = std::min(edge - 36, column * PIECE - 28);
 					int floor = -1, total = 0, count = 0;
 					for (int start = 0; start < 2; ++start)		// Which end it starts at depends on how many there are
 					{
-						const int x = (start == 0) ? (edge - 36) : (left + 40);
+						const int x = (start == 0) ? right : (left + 40);
 						floor = getFloor(layer, x - 24, x + 24);
 						total = floor - surface;
 						count = std::max(2, (total + 171) / 172);
@@ -1745,7 +1756,7 @@ namespace n3ds
 					for (int k = 0; k < count; ++k)
 					{
 						const bool isRight = ((count - 1 - k) % 2 == 0);
-						const int x = isRight ? (edge - 36) : (left + 40);
+						const int x = isRight ? right : (left + 40);
 						addObject(x, y - 8, SPRING, YELLOW_UP);
 						for (int n = 0; n < 3; ++n)
 							ring(x, y - 64 - n * 24);
@@ -1913,10 +1924,11 @@ namespace n3ds
 				bool addMovers(int layer, int column, int edge, int surface)
 				{
 					const bool isSolid = (mTheme.mZone == 9);		// These can't be jumped through: never down to someone's head
-					const int right = edge - 54, left = right - 100;
 					const int first = isSolid ? 120 : 66;
 					for (int count = 1; count <= 4; ++count)
 					{
+						const int right = edge - ((isSolid && count % 2 != 0) ? 88 : 54);		// Not too far from the platform next to the first one
+						const int left = right - 100;
 						const int start = (count % 2 != 0) ? right : left;
 						const int floor = isSolid ? getFloor(layer, left - 48, edge - 10, 12) : getFloor(layer, start - 44, start + 44);
 						const int total = floor - surface;
@@ -1934,32 +1946,30 @@ namespace n3ds
 								ring((isRight ? right : left) - 12 + n * 24, low - 33 - 150);
 						}
 						if (isSolid)
-							addPlatform((count % 2 != 0) ? (column - 2) : (column - 1), 1, floor - STEP);
+							addPlatform(column - 2, 1, floor - STEP);
 						keepOpen(left - 48, edge - 8, surface - 130, floor - 24);
 						return true;
 					}
 					return false;
 				}
-				// Marble Garden: a block that starts to rise when stepping on it
+				// Marble Garden: a block that starts to rise when stepping on it. It would never stop, that's what the lift is for
 				bool addRisers(int layer, int edge, int surface)
 				{
-					const int right = edge - 54;
-					for (int count = 1; count <= 2; ++count)
-					{
-						const int left = right - (count - 1) * 100;
-						const int floor = getFloor(layer, left - 44, left + 44);
-						const int total = floor - surface;
-						const int each = (total - 66 - count * 256) / count;
-						if (floor < 0 || total < 200 || each < ((count == 1) ? -70 : -30) || each > 50 || !isOpen(left - 44, left + 44, floor - total - 180, floor - 24) || !isOpen(left - 44, right + 44, floor - total - 180, floor - 200))
-							continue;
-						for (int k = 0; k < count; ++k)
-							addObject((k == count - 1) ? right : left, floor - 66 - k * (256 + each) + 33, 0x51, 0x07);
-						for (int k = 0; k < 5; ++k)
-							ring(right, floor - total + 20 + k * 24);
-						keepOpen(left - 44, right + 44, floor - total - 180, floor - 24);
-						return true;
-					}
-					return false;
+					const int x = edge - 36;
+					const int floor = getFloor(layer, x - 44, x + 32);
+					const int total = floor - surface;
+					if (floor < 0 || total < 170 || total > 690 || !isOpen(x - 44, x + 34, surface - 130, floor - 24))
+						return false;
+					Lift lift;
+					lift.mX = x;
+					lift.mTop = surface + 33;
+					lift.mBottom = floor - 60 + 33;
+					addObject(x, lift.mBottom, 0x51, 0x07);
+					mAct.mLifts.push_back(lift);
+					for (int y = floor - 150; y > surface - 10; y -= 64)
+						ring(x, y);
+					keepOpen(x - 44, x + 34, surface - 130, floor - 24);
+					return true;
 				}
 				// Death Egg: each of them goes a quarter of a circle, 128 pixels up; to the right and to the left in turns
 				bool addPads(int layer, int edge, int surface)

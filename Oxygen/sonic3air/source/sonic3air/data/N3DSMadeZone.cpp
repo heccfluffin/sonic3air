@@ -205,6 +205,49 @@ namespace n3ds
 				}
 			}
 
+			// Marble Garden's rising blocks: they stop next to the island, and go back down once nobody needs them up there
+			void updateLifts()
+			{
+				if (gAct.mLifts.empty())
+					return;
+				EmulatorInterface& emulatorInterface = emu();
+				const uint32 SIZE = 0x4a;
+				for (uint32 object = 0xffffb000 + SIZE * 3; object < 0xffffcfcb - SIZE; object += SIZE)
+				{
+					if (emulatorInterface.readMemory8(object + 0x2c) != 0x0e || emulatorInterface.readMemory32(object + 0x0c) != 0x025654)
+						continue;
+					const int x = emulatorInterface.readMemory16(object + 0x30);
+					const int bottom = emulatorInterface.readMemory16(object + 0x34);
+					for (const madeact::Lift& lift : gAct.mLifts)
+					{
+						if (lift.mX != x || lift.mBottom != bottom)
+							continue;
+						const int y = emulatorInterface.readMemory16(object + 0x14);
+						const bool isUsed = (emulatorInterface.readMemory8(object + 0x2a) & 0x18) != 0;
+						if (isUsed)
+						{
+							if (y <= lift.mTop)
+							{
+								emulatorInterface.writeMemory16(object + 0x14, (uint16)lift.mTop);
+								emulatorInterface.writeMemory16(object + 0x1a, 0);
+							}
+							emulatorInterface.writeMemory8(object + 0x3d, 60);		// Not used by the game for these
+						}
+						else if (emulatorInterface.readMemory8(object + 0x3c) != 0 || y < bottom)
+						{
+							// It waits a second first
+							const uint8 wait = emulatorInterface.readMemory8(object + 0x3d);
+							emulatorInterface.writeMemory8(object + 0x3c, 0);
+							emulatorInterface.writeMemory16(object + 0x1a, 0);
+							if (wait > 0)
+								emulatorInterface.writeMemory8(object + 0x3d, (uint8)(wait - 1));
+							else
+								emulatorInterface.writeMemory16(object + 0x14, (uint16)std::min(y + 3, bottom));
+						}
+					}
+				}
+			}
+
 			void drawWind(int cameraX, int cameraY)
 			{
 				if (gAct.mWhirlwinds.empty())
@@ -452,6 +495,7 @@ namespace n3ds
 			{
 				madeguests::update(gAct);
 				updateWind();
+				updateLifts();
 			}
 			EmulatorInterface& emulatorInterface = emu();
 			const uint16 right = (uint16)(gAct.getWidth() - VideoOut::instance().getScreenWidth());

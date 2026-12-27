@@ -73,6 +73,13 @@ namespace n3ds
 			int mBottom = 0;
 		};
 
+		struct Lift					// One of the game's objects that starts when stepping on it, but wouldn't stop
+		{
+			int mX = 0;
+			int mTop = 0;			// Of its middle
+			int mBottom = 0;
+		};
+
 		struct Act
 		{
 			uint32_t mSeed = 0;
@@ -91,6 +98,7 @@ namespace n3ds
 			int mWaysUp[2] = { 0, 0 };			// How many lead there
 			int mWayKinds[NUM_WAYS] = {};
 			std::vector<Whirlwind> mWhirlwinds;
+			std::vector<Lift> mLifts;
 			std::vector<Object> mObjects;		// Both of them sorted by where they are
 			std::vector<Ring> mRings;
 			std::vector<Guest> mGuests;
