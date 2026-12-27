@@ -1612,7 +1612,7 @@ void N3DSMenu::rebuildTabs()
 				uint8 zone = 0;
 				uint8 act = 0;
 				n3ds::madeact::getTheme(k, zone, act);
-				String text(0, "%s", n3ds::challenges::getZoneName(zone));
+				String text(0, "%s", (k == n3ds::madeact::ROBOTNIKLAND) ? "Robotnikland" : n3ds::challenges::getZoneName(zone));
 				text.upperCase();
 				entry.addOption(text.toStdString(), (uint32)(k + 1));
 			}
@@ -5107,26 +5107,27 @@ void N3DSMenu::renderCredits(float alpha)
 		const char* mWho;
 		const char* mNote;
 	};
-	static const Credit CREDITS[5] =
+	static const Credit CREDITS[6] =
 	{
 		{ "SONIC 3 & KNUCKLES", "SEGA and Sonic Team", "The game itself. This is a fan project, not one of theirs" },
 		{ "SONIC 3 A.I.R.", "Eukaryot and contributors", "The remaster that all of this is built on" },
 		{ "3DS PORT: IDEAS, DIRECTION AND TESTING", "heccfluffin", "Dreamed it up, and tries it out on real consoles" },
 		{ "3DS PORT: CODE", "Claude, an AI made by Anthropic", "Wrote it, tested it, and hid a spark or two in it" },
-		{ "MOD BROWSER SONG, ROBOTNIK'S PHONE", "celi", "Made for this port" }
+		{ "MOD BROWSER SONG, ROBOTNIK'S PHONE", "celi", "Made for this port" },
+		{ "ROBOTNIKLAND'S GOLDEN STATUE", "The Sonic CD team", "Inspired by theirs in Wacky Workbench. Better not touch it" }
 	};
-	for (int k = 0; k < 5; ++k)
+	for (int k = 0; k < 6; ++k)
 	{
 		// One after the other
 		const float in = saturate((mCreditsTime - (float)k * 0.12f) * 5.0f);
 		const int x = box.x + 14 - roundToInt((1.0f - in) * (1.0f - in) * 60.0f);
-		const int y = box.y + 24 + k * 35;
+		const int y = box.y + 22 + k * 30;
 		drawer.printText(global::mOxyfontTiny, Recti(x, y, 0, 10), CREDITS[k].mWhat, 1, Color(0.6f, 0.9f, 1.0f, alpha * in));
 		drawer.printText(global::mOxyfontRegular, Recti(x, y + 8, 0, 10), CREDITS[k].mWho, 1, Color(1.0f, 0.85f, 0.2f, alpha * in));
-		drawer.printText(global::mOxyfontTiny, Recti(x, y + 21, 0, 10), CREDITS[k].mNote, 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
+		drawer.printText(global::mOxyfontTiny, Recti(x, y + 20, 0, 10), CREDITS[k].mNote, 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
 	}
-	drawer.drawRect(Recti(box.x + 12, box.y + 200, box.width - 24, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
-	drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 206, 0, 10), "And you, for playing it. Thank you!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+	drawer.drawRect(Recti(box.x + 12, box.y + 204, box.width - 24, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
+	drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 209, 0, 10), "And you, for playing it. Thank you!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 
 	// The spark runs in, and then waits for somebody to press A
 	const float run = saturate(mCreditsTime / 1.1f);

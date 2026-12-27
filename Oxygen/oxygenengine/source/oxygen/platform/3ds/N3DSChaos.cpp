@@ -198,8 +198,10 @@ namespace n3ds
 				gDaily.mIsMade = !gDaily.mIsDoom && !gDaily.isHoliday() && draw(day, MADE_EVERY_DAYS, 0x4d61de5u) == 0;
 				if (gDaily.mIsMade)
 				{
-					gDaily.mTheme = draw(day / MADE_EVERY_DAYS, madeact::getNumThemes(), 0x7e3a1fu);
+					gDaily.mTheme = draw(day / MADE_EVERY_DAYS, madeact::ROBOTNIKLAND, 0x7e3a1fu);
 					gDaily.mSeed = date * 2654435761u;
+					if (gDaily.mTheme == madeact::CARNIVAL_NIGHT && (gDaily.mSeed >> 20) % 2 == 0)
+						gDaily.mTheme = madeact::ROBOTNIKLAND;			// The other days stay the same as in older builds
 					madeact::getTheme(gDaily.mTheme, gDaily.mZone, gDaily.mAct);
 				}
 				if (gDaily.mIsDoom)

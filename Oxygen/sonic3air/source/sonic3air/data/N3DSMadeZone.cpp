@@ -13,6 +13,7 @@
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeVisitors.h"
+#include "sonic3air/data/N3DSRobotnikland.h"
 #include "sonic3air/data/N3DSTitleCard.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
@@ -46,6 +47,8 @@ namespace n3ds
 			// The ROM's table with each act's song: the game's own copy of it is in the RAM, so another one can be in there for a while.
 			// That way, it's the right one from the first note on
 			int gOwnMusic = -1;
+			uint32 gLimitsAddress = 0;	// The same for how far the camera goes
+			uint8 gOwnLimits[8] = {};
 
 			void setMusic(int music)
 			{
@@ -102,6 +105,10 @@ namespace n3ds
 					setSprite(gSignKeys[7], bitmap, origin);
 			}
 
+			// The level's own scenery has 0x2000 and 0x4000, and the characters are over 0x9c00: whatever stands there is in between, so that no tree or
+			// mushroom hides it
+			const uint16 IN_FRONT = 0x9b00;
+
 			void drawSign(int cameraX, int cameraY)
 			{
 				const int x = gAct.mGateX - cameraX;
@@ -116,8 +123,8 @@ namespace n3ds
 				if (gGateFrames > 0)
 					picture = (gGateFrames < 90) ? TURNING[(gGateFrames / 2) % 12] : (gGateFrames < 126) ? TURNING[(gGateFrames / 3) % 12] : face;
 				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
-				spriteManager.drawCustomSprite(gSignKeys[7], Vec2i(x, y + 24), 0, 0, 0x1ff0, Color::WHITE);
-				spriteManager.drawCustomSprite(gSignKeys[picture], Vec2i(x, y), 0, 0, 0x1ff1, Color::WHITE);
+				spriteManager.drawCustomSprite(gSignKeys[7], Vec2i(x, y + 24), 0, 0, IN_FRONT, Color::WHITE);
+				spriteManager.drawCustomSprite(gSignKeys[picture], Vec2i(x, y), 0, 0, IN_FRONT + 1, Color::WHITE);
 			}
 
 			// ----- Robotnik's signs in front of a pit. He'd never lie... -----
@@ -195,8 +202,8 @@ namespace n3ds
 						continue;
 					const int number = !gHasFallen[k] ? (int)((gAct.mSeed / 7 + k) % (uint32)NUM_SIGN_TEXTS) : (NUM_SIGN_TEXTS + (pit.mIsHonest ? 2 : (int)(gAct.mSeed % 2)));
 					const int up = gHasFallen[k] ? 34 : 42;
-					spriteManager.drawCustomSprite(gSignKeys[3], Vec2i(x, y - up - 13 - (gHasFallen[k] ? ((gFrames / 4) % 2) * 2 : 0)), 0, 0, 0x1ff0, Color::WHITE);
-					spriteManager.drawCustomSprite(getBoard(number), Vec2i(x, y), 0, 0, 0x1ff1, Color::WHITE);
+					spriteManager.drawCustomSprite(gSignKeys[3], Vec2i(x, y - up - 13 - (gHasFallen[k] ? ((gFrames / 4) % 2) * 2 : 0)), 0, 0, IN_FRONT, Color::WHITE);
+					spriteManager.drawCustomSprite(getBoard(number), Vec2i(x, y), 0, 0, IN_FRONT + 1, Color::WHITE);
 				}
 			}
 
@@ -363,13 +370,13 @@ namespace n3ds
 						const int size = (up < 40) ? 0 : (up < 90) ? 1 : 2;
 						const int sway = roundToInt(std::sin((float)gFrames * 0.07f + (float)up * 0.03f) * 4.0f);
 						const uint8 flip = (((gFrames / 5 + k) & 1) != 0) ? 0x01 : 0x00;
-						spriteManager.drawCustomSprite(gWindKeys[size * 2], Vec2i(x + sway, y), 0, flip, 0x1f00, Color(air.r, air.g, air.b, alpha * 0.8f));
+						spriteManager.drawCustomSprite(gWindKeys[size * 2], Vec2i(x + sway, y), 0, flip, IN_FRONT - 2, Color(air.r, air.g, air.b, alpha * 0.8f));
 						spriteManager.drawCustomSprite(gWindKeys[size * 2 + 1], Vec2i(x + sway, y), 0, flip, 0xa800, Color(air.r, air.g, air.b, alpha));
 						if (k % 2 == 0)
 						{
 							const float angle = (float)gFrames * 0.16f + (float)k * 1.9f;
 							spriteManager.drawCustomSprite(gWindKeys[NUM_RINGS * 2 + (k / 2) % 2], Vec2i(x + sway + roundToInt(std::cos(angle) * (float)(16 + size * 5)), y + 8 + roundToInt(std::sin(angle) * 4.0f)),
-														   0, flip, (std::sin(angle) > 0.0f) ? 0xa801 : 0x1f01, Color(thing.r, thing.g, thing.b, alpha));
+														   0, flip, (std::sin(angle) > 0.0f) ? 0xa801 : IN_FRONT - 1, Color(thing.r, thing.g, thing.b, alpha));
 						}
 					}
 				}
@@ -413,8 +420,32 @@ namespace n3ds
 			}
 		}
 
+		// The zone's own limits come from a table in the ROM, and the camera starts inside of them. Lava Reef 2 begins 2368 pixels in: without this, the camera would take a long ride back to the start
+		void setLimits()
+		{
+			gLimitsAddress = 0x01bcc6 + (uint32)gAct.mZone * 16 + (uint32)gAct.mAct * 8;
+			uint8* limits = emu().getRom() + gLimitsAddress;
+			memcpy(gOwnLimits, limits, sizeof(gOwnLimits));
+			const uint16 right = (uint16)(gAct.getWidth() - VideoOut::instance().getScreenWidth());
+			const uint16 bottom = (uint16)(gAct.mBottom - 240);
+			limits[0] = limits[1] = 0;
+			limits[2] = (uint8)(right >> 8);
+			limits[3] = (uint8)right;
+			limits[6] = (uint8)(bottom >> 8);
+			limits[7] = (uint8)bottom;
+		}
+
+		void restoreLimits()
+		{
+			if (gLimitsAddress != 0)
+				memcpy(emu().getRom() + gLimitsAddress, gOwnLimits, sizeof(gOwnLimits));
+			gLimitsAddress = 0;
+		}
+
 		void setUp()
 		{
+			restoreLimits();
+			setLimits();
 			std::vector<uint8> objects;
 			for (const madeact::Object& object : gAct.mObjects)
 			{
@@ -464,6 +495,7 @@ namespace n3ds
 		void clearAct()
 		{
 			RawDataCollection::instance().clearOverrides();
+			restoreLimits();
 			titlecard::clear();
 			setMusic(-1);
 			setHue(0);
@@ -572,6 +604,7 @@ namespace n3ds
 			setHue(gAct.mHue);
 			madeguests::restart(gAct);
 			madevisitors::restart(gAct);
+			robotnikland::restart();
 			EmulatorInterface& emulatorInterface = emu();
 			if (emulatorInterface.readMemory8(0xfffffe2a) != 0)		// checkpoint.number
 				return;
@@ -611,6 +644,7 @@ namespace n3ds
 			{
 				madeguests::update(gAct);
 				madevisitors::update(gAct);
+				robotnikland::update(gAct);
 				updateWind();
 				updateLifts();
 			}
@@ -642,6 +676,7 @@ namespace n3ds
 			{
 				madeguests::draw(gAct, cameraX, cameraY);
 				madevisitors::draw(gAct, cameraX, cameraY);
+				robotnikland::draw(gAct, cameraX, cameraY);
 				drawWind(cameraX, cameraY);
 				titlecard::draw();
 				drawSign(cameraX, cameraY);

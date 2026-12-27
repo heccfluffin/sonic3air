@@ -70,6 +70,7 @@
 #include "sonic3air/data/N3DSAmbush.h"
 	#include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/data/N3DSMadeZone.h"
+	#include "sonic3air/data/N3DSRobotnikland.h"
 	#include "oxygen/platform/3ds/N3DSMadeAct.h"
 	#include "sonic3air/data/N3DSRushMode.h"
 	#include "sonic3air/menu/N3DSPinnedChallenge.h"
@@ -440,6 +441,7 @@ void GameApp::render()
 	{
 		const bool playing = (mCurrentState == State::INGAME) && Application::instance().getSimulation().getSpeed() > 0.0f && EmulatorInterface::instance().readMemory16(0xfffff63a) == 0;
 		n3ds::pranks::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
+		n3ds::robotnikland::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		n3ds::liverace::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height);
 	}
 	n3ds::gear::render(drawer, (int)FTX::screenRect().width);

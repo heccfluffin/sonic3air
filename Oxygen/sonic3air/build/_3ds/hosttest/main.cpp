@@ -3640,7 +3640,7 @@ namespace
 						c = (char)toupper(c);
 					hasCodes = hasCodes && code >= 0x80 && shown == name;
 				}
-				hasCodes = hasCodes && madeact::getNameCode(zone, "GREEN HILL") == 0 && madeact::getNameFromCode(zone, 0xc0).empty() && madeact::getNameFromCode(zone, 1).empty();
+				hasCodes = hasCodes && madeact::getNameCode(zone, "GREEN HILL") == 0 && madeact::getNameFromCode(zone, 0xc1).empty() && madeact::getNameFromCode(zone, 1).empty();
 			}
 			check(hasCodes && madeact::getNameFromCode(99, 0x80).empty(), "... whose names fit into a note to friends");
 			check(chaos::makeMadePractice(4, 5).mTheme == 4 && !madeact::build(0, 1, nullptr, 0).isValid(), "... from the zone that was chosen, and none without a ROM");

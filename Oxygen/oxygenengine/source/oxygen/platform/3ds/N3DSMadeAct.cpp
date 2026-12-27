@@ -181,9 +181,19 @@ namespace n3ds
 				Style mStyle;
 			};
 
+			// Robotnik's own park. Everything is borrowed from Carnival Night, but he put his name on it
+			const uint8_t BALLOON_PARK = 0x21;			// The song of the Competition mode's stage
+			const uint8_t PARK_CODE = 0xc0;
+
+			std::vector<Theme> addRobotnikland(std::vector<Theme> themes)
+			{
+				themes.push_back(themes[CARNIVAL_NIGHT]);
+				return themes;
+			}
+
 			const std::vector<Theme>& getThemes()
 			{
-				static const std::vector<Theme> THEMES =
+				static const std::vector<Theme> THEMES = addRobotnikland(
 				{
 					// Mushroom Hill
 					{
@@ -322,7 +332,7 @@ namespace n3ds
 						{ { Room::RAMP, Room::RAMP, Room::STAIRCASE, Room::STAIRCASE, Room::CROSSING, Room::CROSSING, Room::STEPS_UP, Room::STEPS_DOWN, Room::SPIKES, Room::SPIKES, Room::HIGH_ROAD, Room::SPEEDWAY, Room::TOWER, Room::CANYON, Room::BADNIKS, Room::TREASURE }, 1, 4, 10, 92, 35, 45, 0, 2, 2, 40,
 						  { 0x39, 0x1e, 0x1f, 0x27, 0x38, 0x3a, 0x25, 0x3b, 0x3c } }
 					}
-				};
+				});
 				return THEMES;
 			}
 
@@ -337,6 +347,9 @@ namespace n3ds
 				uint8_t mAboves;					// One bit for each piece: does the one above it belong to it, too?
 				int8_t mRows[8];
 			};
+			inline bool isPark(const Theme& theme)  { return &theme == &getThemes()[ROBOTNIKLAND]; }
+			inline size_t getHome(const Theme& theme)  { return isPark(theme) ? (size_t)CARNIVAL_NIGHT : (size_t)(&theme - getThemes().data()); }		// Whose pieces it's made of
+
 			const std::vector<Stretch>& getStretches(const Theme& theme)
 			{
 				static const std::vector<Stretch> STRETCHES[] =
@@ -378,7 +391,7 @@ namespace n3ds
 						{ 84, 14, 3, 0, 64, 0x07, { 0, 0, 0 } }
 					}
 				};
-				return STRETCHES[(size_t)(&theme - getThemes().data())];
+				return STRETCHES[getHome(theme)];
 			}
 
 			const Kit& getKit(const Theme& theme)
@@ -393,7 +406,7 @@ namespace n3ds
 					{ { { 0x17, 0, 64 }, { 0x1d, 0, 0 } }, { { 0x18, 0, 64 }, { 0x1e, 0, 0 } }, { { 0x25, 0, 64, 0 }, { 0x26, 0, 0, 64 } }, 0xb7, 0xb6, false, false, {} },
 					{ { { 0x0c, 0, 64 } }, { { 0x0d, 0, 64 } }, { { 0x30, 0, 0, 32 }, { 0x31, 0, 32, 64 }, { 0x32, 0, 64, 96 }, { 0x35, 0, 96, 64 }, { 0x36, 0, 64, 32 }, { 0x37, 0, 32, 0 } }, 0x34, 0x33, true, false, { { 0x19, 0x11, 0 } } }
 				};
-				return KITS[(size_t)(&theme - getThemes().data())];
+				return KITS[getHome(theme)];
 			}
 
 			struct Random
@@ -1718,8 +1731,23 @@ namespace n3ds
 					int mFromX = 0, mToX = 0;
 				};
 				std::vector<LoopArea> mLoopAreas;		// Of the upper routes: nothing gets into the way there
+				void attraction(Attraction::Kind kind, int x)
+				{
+					Attraction attraction;
+					attraction.mKind = kind;
+					attraction.mX = x;
+					mAct.mAttractions.push_back(attraction);
+					static const int WIDTH[4] = { 100, 80, 80, 180 };		// Springs and everything else on the way up stay out of it
+					keepOpen(x - WIDTH[(int)kind], x + WIDTH[(int)kind], ground(x) - 150, ground(x) - 4);
+				}
 				bool isFree(int x, int distance) const
 				{
+					for (const Attraction& attraction : mAct.mAttractions)
+					{
+						static const int SPACE[4] = { 60, 90, 190, 210 };
+						if (std::abs(attraction.mX - x) < SPACE[(int)attraction.mKind] && (nullptr == mOn || std::abs(ground(attraction.mX) - ground(x)) < 160))
+							return false;
+					}
 					for (const LoopArea& area : mLoopAreas)
 					{
 						if (area.mOn == mOn && x > area.mFromX - 70 && x < area.mToX + 70)
@@ -4457,6 +4485,64 @@ namespace n3ds
 					return false;
 				}
 
+				// Spikes with only a bit of room between them and a wall, or the next ones: whoever lands in there can't take a run-up any more
+				static const int RUN_UP = 120;
+				bool hasRoomBeside(int edge, int direction, int surface) const
+				{
+					int y = surface;
+					for (int away = 4; away < RUN_UP; away += 4)
+					{
+						const int x = edge + away * direction;
+						if (isSolidAt(x, y - 20))
+							return away <= 8;			// Right next to it, nobody fits in there
+						for (int k = 0; k < 24 && isSolidAt(x, y - 1); ++k)
+							--y;
+						int down = 0;
+						while (down < 24 && !isSolidAt(x, y + down + 1))
+							++down;
+						if (down >= 24)
+							return true;				// It goes down there, that's a way out
+						y += down;
+					}
+					return true;
+				}
+				void removeTraps()
+				{
+					std::vector<Object>& objects = mAct.mObjects;
+					const auto isSpikes = [](const Object& object)  { return object.mType == SPIKES && !object.mIsUpsideDown && object.mSubtype == 0; };
+					std::stable_sort(objects.begin(), objects.end(), [](const Object& a, const Object& b)  { return a.mX < b.mX; });
+					for (size_t k = 0; k < objects.size(); ++k)
+					{
+						if (!isSpikes(objects[k]))
+							continue;
+						std::vector<size_t> row(1, k);
+						size_t next = objects.size();
+						for (size_t n = k + 1; n < objects.size() && objects[n].mX < objects[row.back()].mX + 32 + RUN_UP; ++n)
+						{
+							if (!isSpikes(objects[n]) || std::abs(objects[n].mY - objects[row.back()].mY) > 48)
+								continue;
+							if (objects[n].mX <= objects[row.back()].mX + 40)
+								row.push_back(n);
+							else
+							{
+								next = n;
+								break;
+							}
+						}
+						const int surface = objects[k].mY + mTheme.mSpikesUp;
+						const int last = objects[row.back()].mX;
+						const bool isTrap = (next < objects.size() || row.size() > 3 || !hasRoomBeside(objects[k].mX - 16, -1, surface) || !hasRoomBeside(last + 16, 1, objects[row.back()].mY + mTheme.mSpikesUp));
+						if (!isTrap)
+						{
+							k = row.back();
+							continue;
+						}
+						for (size_t n = row.size(); n > 0; --n)
+							objects.erase(objects.begin() + (std::ptrdiff_t)row[n - 1]);
+						--k;			// Unsigned, but it comes back
+					}
+				}
+
 				// ----- The rooms: all of them start and end on flat ground -----
 
 				void build(Room room)
@@ -4923,6 +5009,8 @@ namespace n3ds
 				Random random(seed ^ 0x6e616d65u);
 				const int first = random.get(8);
 				int second = random.get(8);
+				if (isPark(theme))
+					return "ROBOTNIKLAND";
 				if (std::strcmp(theme.mNames[first], theme.mNames[8 + second]) == 0)
 					second = (second + 1) % 8;
 				return std::string(theme.mNames[first]) + " " + theme.mNames[8 + second];
@@ -5283,7 +5371,7 @@ namespace n3ds
 				closeSides(act, builder.mTheme, builder.mZone);
 			}
 
-			// Who can come along from the other zones. The same numbers as in N3DSBadniks, only those that don't need water, walls or rails
+			// Who can come along from the other zones. The same numbers as in N3DSBadniks, only those that don't need water or rails
 			void chooseMood(Act& act, uint32_t seed)
 			{
 				struct Traveler
@@ -5294,7 +5382,8 @@ namespace n3ds
 				static const Traveler TRAVELERS[] =
 				{
 					{ 0, 0 }, { 1, 0 }, { 2, 0 }, { 5, 1 }, { 11, 2 }, { 12, 2 }, { 13, 3 }, { 15, 3 }, { 16, 4 }, { 17, 4 }, { 18, 5 }, { 19, 5 }, { 21, 6 }, { 22, 6 }, { 24, 6 },
-					{ 25, 7 }, { 26, 7 }, { 27, 7 }, { 28, 7 }, { 30, 8 }, { 34, 9 }, { 37, 11 }
+					{ 25, 7 }, { 26, 7 }, { 27, 7 }, { 28, 7 }, { 30, 8 }, { 34, 9 }, { 37, 11 },
+					{ 3, 0 }, { 4, 1 }, { 8, 1 }, { 10, 2 }, { 14, 3 }, { 20, 6 }, { 29, 7 }, { 31, 8 }, { 32, 8 }, { 33, 9 }, { 35, 9 }, { 38, 11 }
 				};
 				static const int NUM_TRAVELERS = (int)(sizeof(TRAVELERS) / sizeof(TRAVELERS[0]));
 				Random random(seed ^ 0x6d6f6f64u);
@@ -5328,7 +5417,7 @@ namespace n3ds
 				};
 				act.mMusic = SONGS[random.get((int)sizeof(SONGS))];
 				if (random.chance(55))
-					act.mWeather = (Weather)random.between(1, (int)Weather::_NUM - 1);
+					act.mWeather = (Weather)random.between(1, (int)Weather::BUBBLES);
 			}
 
 			Act tryBuild(const Theme& theme, uint32_t seed, const Zone& zone)
@@ -5337,6 +5426,12 @@ namespace n3ds
 				act.mZone = theme.mZone;
 				act.mAct = theme.mAct;
 				chooseMood(act, seed);
+				if (isPark(theme))
+				{
+					act.mMusic = BALLOON_PARK;
+					act.mWeather = Weather::CONFETTI;
+					act.mHue = ((seed & 1) == 0) ? 0 : act.mHue;
+				}
 				act.mBottom = std::min((theme.mLowestRow + 2) * PIECE, NUM_ROWS * PIECE);
 				Builder builder(act, theme, zone, seed);
 				Random& random = builder.mRandom;
@@ -5351,6 +5446,17 @@ namespace n3ds
 				act.mStartX = 200;
 				act.mStartY = builder.ground(200);
 				builder.ringLine(360, 3);
+
+				// The way into the park, and what there is to see between its three parts, where nothing is over the ground
+				std::vector<Attraction::Kind> attractions = { Attraction::Kind::STATUE, Attraction::Kind::WHEEL, Attraction::Kind::PARADE };
+				if (isPark(theme))
+				{
+					builder.flat(3, true);
+					builder.attraction(Attraction::Kind::GATE, 620);
+					Random order(seed ^ 0x7061726bu);
+					for (int k = 2; k > 0; --k)
+						std::swap(attractions[(size_t)k], attractions[(size_t)order.get(k + 1)]);
+				}
 
 				const std::vector<Room> rooms = chooseRooms(theme, random);
 				const auto isWayDown = [](Room room)  { return room == Room::LEAP || room == Room::STEPS_DOWN || room == Room::CANYON || room == Room::CROSSING; };
@@ -5425,6 +5531,11 @@ namespace n3ds
 						builder.addObject(x, builder.ground(x) - 24, STAR_POST, (uint8_t)(part + 2));		// The start counts as the first one
 						builder.monitor(x + 60, builder.ground(x + 60), 3);
 					}
+					if (isPark(theme))
+					{
+						builder.flat(5, true);
+						builder.attraction(attractions[(size_t)part], builder.getX() - 320);
+					}
 					builder.addLayer(0, from, to);
 				}
 				builder.addLayer(1, 6, (int)builder.mColumns.size() - 2);		// The top route is there all the way
@@ -5454,6 +5565,7 @@ namespace n3ds
 					if (!builder.addCave(caves))
 						break;
 				}
+				builder.removeTraps();
 				builder.removeSomeMonitors(act.getWidth() / 1500);
 				finishAct(act, builder);
 				moveBehind(act, zone);
@@ -5553,6 +5665,8 @@ namespace n3ds
 			{
 				if (theme.mZone != zone)
 					continue;
+				if (isPark(theme) && isRobotnikland(name))
+					return PARK_CODE;
 				for (int k = 0; k < 64; ++k)
 				{
 					if (std::string(theme.mNames[k / 8]) + " " + theme.mNames[8 + k % 8] == name)
@@ -5565,6 +5679,8 @@ namespace n3ds
 		std::string getNameFromCode(uint8_t zone, uint8_t code)
 		{
 			std::string name;
+			if (code == PARK_CODE && zone == getThemes()[ROBOTNIKLAND].mZone)
+				return "Robotnikland";
 			for (const Theme& theme : getThemes())
 			{
 				if (theme.mZone != zone || code < 0x80 || code >= 0xc0 || !name.empty())

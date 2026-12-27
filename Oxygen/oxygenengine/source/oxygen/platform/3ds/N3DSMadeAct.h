@@ -62,7 +62,7 @@ namespace n3ds
 			uint16_t mBlock = 0;
 			uint8_t mTop[16] = { 0 };	// How much of it stays empty, for each pixel column
 		};
-		enum class Weather : uint8_t { NONE = 0, SNOW, LEAVES, PETALS, EMBERS, STARDUST, BUBBLES, _NUM };
+		enum class Weather : uint8_t { NONE = 0, SNOW, LEAVES, PETALS, EMBERS, STARDUST, BUBBLES, CONFETTI, _NUM };
 
 		enum class Room : uint8_t
 		{
@@ -111,6 +111,13 @@ namespace n3ds
 			bool mIsHonest = false;			// ... and sometimes he's even right
 		};
 
+		struct Attraction			// Only in Robotnikland, see "N3DSRobotnikland"
+		{
+			enum class Kind : uint8_t { GATE = 0, WHEEL, STATUE, PARADE };
+			Kind mKind = Kind::GATE;
+			int mX = 0;				// Its middle, on flat ground
+		};
+
 		struct Ramp					// A wall with a round foot: run up there, best with a spin dash
 		{
 			int mX = 0;
@@ -140,6 +147,7 @@ namespace n3ds
 			std::vector<Ramp> mRamps;
 			std::vector<Pool> mPools;
 			std::vector<Pit> mPits;
+			std::vector<Attraction> mAttractions;		// From left to right
 			int mSlides = 0, mSandfalls = 0;	// Moving sand
 			int mTreasures = 0;					// High up, for good jumpers
 			std::vector<Object> mObjects;		// Both of them sorted by where they are
@@ -151,8 +159,8 @@ namespace n3ds
 			std::vector<Behind> mBehind;
 			std::vector<Room> mRooms;
 			// What makes it look and sound different each time
-			static const int NUM_GUEST_KINDS = 3;
-			uint8_t mGuestKinds[NUM_GUEST_KINDS] = { 0, 0, 0 };		// See N3DSBadniks
+			static const int NUM_GUEST_KINDS = 5;
+			uint8_t mGuestKinds[NUM_GUEST_KINDS] = { 0 };		// See N3DSBadniks
 			static const int NUM_VISITOR_KINDS = 3;
 			VisitorKind mVisitorKinds[NUM_VISITOR_KINDS] = { VisitorKind::VINE, VisitorKind::VINE, VisitorKind::VINE };
 			int mForks = 0;						// Where the ground goes down, but the way on at the same height is there, too
@@ -174,6 +182,9 @@ namespace n3ds
 		};
 
 		int getNumThemes();
+		static const int CARNIVAL_NIGHT = 3;
+		static const int ROBOTNIKLAND = 7;			// The last theme: Carnival Night, under new management
+		inline bool isRobotnikland(const std::string& name)  { return name == "ROBOTNIKLAND"; }
 		void getTheme(int index, uint8_t& zone, uint8_t& act);
 
 		// Always the same act for the same seed. Always one that can be finished; not valid only if this isn't the right ROM

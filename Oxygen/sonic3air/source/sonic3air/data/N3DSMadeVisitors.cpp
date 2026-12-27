@@ -316,9 +316,12 @@ namespace n3ds
 					{
 						if (state.mPhase == 0)
 						{
-							// Just the tips look out of the ground, so there's something to see
+							// Just the tips look out of the ground, so there's something to see: in front of the scenery, but not of the ground
+							SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+							spriteManager.setCustomSpriteEffects(visitor.mY + 1 - cameraY);
 							for (int k = 0; k < 3; ++k)
-								addSprite(Kind::VINE, 0, x + (float)(k - 1) * 9.0f, y - 1.0f - ((k == 1) ? 4.0f : 0.0f) + std::sin((float)gTicks * 0.06f + (float)k) * 1.5f, 0x1fe8, cameraX, cameraY);
+								addSprite(Kind::VINE, 0, x + (float)(k - 1) * 9.0f, y - 1.0f - ((k == 1) ? 4.0f : 0.0f) + std::sin((float)gTicks * 0.06f + (float)k) * 1.5f, 0x9b00, cameraX, cameraY);
+							spriteManager.setCustomSpriteEffects();
 							break;
 						}
 						const float back = (state.mPhase == 3) ? saturate(1.0f - (float)state.mTicks / 18.0f) : 1.0f;
