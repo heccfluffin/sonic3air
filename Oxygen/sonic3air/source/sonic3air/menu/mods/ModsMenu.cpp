@@ -1158,18 +1158,8 @@ int ModsMenu::getInfoOverlayHeight() const
 #if defined(PLATFORM_3DS)
 namespace
 {
-	bool needsMod(const Mod& mod, const Mod& other)
-	{
-		for (const Mod::OtherModInfo& info : mod.mOtherModInfos)
-		{
-			if (info.mIsRequired && !info.mIsConflict && ModManager::instance().findModByIDHash(info.mModIDHash) == &other)
-				return true;
-		}
-		return false;
-	}
-
 	// Mods can say what they need, and whether it has to be loaded before them or after them. So nobody has to sort them by hand
-	void arrangeMods(std::vector<Mod*>& mods, std::string& outMissing, const Mod* turnedOff = nullptr)
+	void arrangeMods(std::vector<Mod*>& mods, std::string& outMissing, const std::vector<Mod*>& turnedOff)
 	{
 		ModManager& modManager = ModManager::instance();
 		// Without what they need, they only bring an error
@@ -1181,10 +1171,10 @@ namespace
 				if (!info.mIsRequired || info.mIsConflict)
 					continue;
 				Mod* other = modManager.findModByIDHash(info.mModIDHash);
-				if (nullptr == other || other->mState == Mod::State::FAILED || other == turnedOff)
+				if (nullptr == other || other->mState == Mod::State::FAILED || std::find(turnedOff.begin(), turnedOff.end(), other) != turnedOff.end())
 				{
 					isComplete = false;
-					outMissing += (outMissing.empty() ? "\"" : " \"") + mods[k]->mDisplayName + "\" needs the mod \"" + (info.mDisplayName.empty() ? info.mModID : info.mDisplayName) + "\", so it stays off" + ((nullptr == other) ? " until you've got that one." : ", too.");
+					outMissing += (outMissing.empty() ? "\"" : " \"") + mods[k]->mDisplayName + "\" needs the mod \"" + ((nullptr != other) ? other->mDisplayName : info.mDisplayName.empty() ? info.mModID : info.mDisplayName) + "\", so it stays off" + ((nullptr == other) ? " until you've got that one." : ", too.");
 					break;
 				}
 				if (std::find(mods.begin(), mods.end(), other) == mods.end())
@@ -1243,7 +1233,13 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 	const std::vector<Mod*> before = modManager.getActiveMods();
 	std::vector<Mod*> mods = activeMods;
 	std::string missing;
-	arrangeMods(mods, missing);
+	std::vector<Mod*> turnedOff;		// If the player doesn't want one any more, it doesn't come back because of the others
+	for (Mod* mod : before)
+	{
+		if (std::find(mods.begin(), mods.end(), mod) == mods.end())
+			turnedOff.push_back(mod);
+	}
+	arrangeMods(mods, missing, turnedOff);
 	std::string leftOut;
 	int numLeftOut = 0;
 	bool isFresh = false;
@@ -1302,7 +1298,8 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 		leftOut += (leftOut.empty() ? "\"" : ", \"") + turnOff->mDisplayName + "\"" + text;
 		++numLeftOut;
 		mods.erase(std::remove(mods.begin(), mods.end(), turnOff), mods.end());
-		arrangeMods(mods, missing, turnOff);
+		turnedOff.push_back(turnOff);
+		arrangeMods(mods, missing, turnedOff);
 	}
 	mMemoryMessage.clear();
 	mMemoryTitle = "The memory is full!";
