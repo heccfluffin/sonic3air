@@ -3,6 +3,10 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 27, 2026
+- Fixed: "The memory is full!" while there was plenty of room, and then lots of mods were off. Pictures of mods stayed in the memory after they weren't needed any more, and it filled up more and more, while playing, too. With 14 mods on at once, there's now more than twice as much left as before.
+- Turning on a mod never turns off the others any more. If there's really no room, only the new one stays off, and the game tells you which one it is.
+
+## b144 | Dec 27, 2026
 - Fixed: MISC character mods like Ultimate Mecha Sonic, Cream and Rouge Refreshed didn't get along with a new Extra Character Framework: "Unable to resolve identifier", and then the game crashed. They sort themselves now, and all of them run together.
 - Mods with script errors can't take the whole game down with them any more. The game tries another order first, and if a mod really doesn't work, only that one is turned off and you're told which one it was.
 

@@ -2655,6 +2655,20 @@ namespace
 		check(nullptr != all && nullptr == pool.allocate(1) && pool.isValid(), "all of it at once");
 		pool.release(all);
 		check(pool.getUsed() == 0 && nullptr == pool.allocate(SIZE) && nullptr == pool.allocate((size_t)-1) && pool.isValid(), "too much: nothing");
+		{
+			// The largest gap, not all of what's free
+			void* first = pool.allocate(1024 * 1024);
+			void* second = pool.allocate(3 * 1024 * 1024);
+			void* third = pool.allocate(1000);
+			pool.release(second);
+			const size_t largest = pool.getLargestFree();
+			void* fitting = pool.allocate(largest);
+			check(largest > 3 * 1024 * 1024 && largest < SIZE - 4 * 1024 * 1024 && nullptr != fitting && nullptr == pool.allocate(largest), "the largest gap is what fits in at once");
+			pool.release(fitting);
+			pool.release(first);
+			pool.release(third);
+			check(pool.getUsed() == 0 && pool.getLargestFree() == SIZE - 24 && pool.isValid(), "everything's one piece again");
+		}
 
 		// Sizes like in the game, in no order. Each block is filled, and has to be the same at its end
 		struct Part { uint8_t* mData; size_t mSize; uint8_t mValue; };

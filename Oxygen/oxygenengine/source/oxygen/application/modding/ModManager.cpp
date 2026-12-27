@@ -144,6 +144,16 @@ bool ModManager::rescanMods()
 	return scanMods();
 }
 
+#if defined(PLATFORM_3DS)
+void ModManager::saveActiveMods(const std::vector<Mod*>& activeMods)
+{
+	std::vector<Mod*> current = activeMods;
+	current.swap(mActiveMods);
+	saveActiveMods();
+	current.swap(mActiveMods);
+}
+#endif
+
 void ModManager::saveActiveMods()
 {
 	if (mBasePath.empty())
