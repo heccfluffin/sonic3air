@@ -3,6 +3,14 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 27, 2026
+- Act Machine: the acts are much fuller. There's two to three times as much in them: badniks, gadgets, monitors, traps and rings, on every route and not just on the ground.
+- Act Machine: things from other zones turn up anywhere! Mushroom Hill's sticky vines (run to tear loose) and bouncy mushrooms, Carnival Night's balloons and bumpers, Marble Garden's spiked balls, and Flying Battery's mines and flames. Each act picks three kinds.
+- Act Machine: routes split and meet. Where the ground drops, you can run straight on over ledges, blocks and balloons to the middle route, and that one leads back to the ground further on.
+- Act Machine: climbs are never just stairs any more. Long and short ledges, springs, mushrooms, balloons and the zone's own blocks take turns, some turn back the other way, and there are real pieces of land to rest on halfway up. In zones with pillars, the ledges stand on them.
+- Act Machine: hidden halls! Some walls in Sandopolis, IceCap, Marble Garden, Lava Reef and Death Egg aren't really there. Follow the rings.
+- Act Machine: building an act is quicker.
+
+## b140 | Dec 27, 2026
 - Act Machine: all seven zones got rebuilt from the ground up. Everything connects now: pipes have elbows and go all the way around in Lava Reef, IceCap's snow follows the slopes, cliffs have proper corners and feet, floating islands have an underside with real ends, and the inside of the ground goes together like in the zones' own acts.
 - Act Machine: many more ways up! Every zone uses its own machines now: Mushroom Hill's pulley lifts, Sandopolis' swinging platforms, Carnival Night's balloons, fans and cannons, Marble Garden's and Lava Reef's moving blocks and Death Egg's lift pads. There are also spring towers, long climbs and whirlwinds that carry you up. You hardly ever get the same one twice in a row, and the zigzag stairs are rare.
 - Act Machine: the top routes go on now, over several islands in a row. And they have real shapes: hills, valleys, terraces, long slopes, ruins on columns, lookouts with something on top, and stretches where you jump from one thing to the next.

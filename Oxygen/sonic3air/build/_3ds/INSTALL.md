@@ -348,7 +348,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
 - **Act Machine:** builds a new act each time, from the pieces of a real one: Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden,
   Lava Reef or Death Egg. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
-  gaps to fall down. Each act has a name of its own, and a goal sign at the end. There's nothing to win, it's just for fun, and the game makes sure
+  gaps to fall down. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
+  balls, mines, flames), and some walls hide a hall with monitors. Each act has a name of its own, and a goal sign at the end. There's nothing to win, it's just for fun, and the game makes sure
   there's always a way through.
 - **Extra characters:** with the Extra Character Framework from GameBanana and characters for it (like Mighty, Ray or Amy) turned on, you can pick
   them with Left / Right for the Chaos Challenge and Ring Rush. They defend the vaults of the Ring Bank, too, if you've played as them last.

@@ -41,6 +41,19 @@ namespace n3ds
 			uint8_t mKind = 0;			// One of Act::mGuestKinds
 			int8_t mLayer = -1;			// On the ground, or on one of the routes over it
 		};
+		// Things from other zones; not the game's own objects either, see "N3DSMadeVisitors"
+		enum class VisitorKind : uint8_t { VINE = 0, MUSHROOM, BALLOON, BUMPER, SPIKE_BALL, MINE, FLAME, _NUM };
+		struct Visitor
+		{
+			int mX = 0, mY = 0;			// The ground there
+			VisitorKind mKind = VisitorKind::VINE;
+			int8_t mLayer = -1;
+			uint8_t mUp = 0;			// How high over the ground, for those in the air
+		};
+		struct Secret					// What looks like a wall there isn't one
+		{
+			int mFromX = 0, mToX = 0, mFromY = 0, mToY = 0;
+		};
 		struct Behind					// A block that shows behind the foreground's own one
 		{
 			int16_t mX = 0, mY = 0;		// In blocks
@@ -61,7 +74,7 @@ namespace n3ds
 		enum class Way : uint8_t
 		{
 			SPRING = 0, STAIRS, SPRING_TOWER, DIAGONAL, WHIRLWIND,
-			ELEVATOR, ARMS, BALLOONS, FANS, CANNON, MOVERS, RISERS, PADS, CATAPULT, TRAMPOLINE,		// Each of these only in some of the zones
+			ELEVATOR, ARMS, BALLOONS, FANS, CANNON, MOVERS, RISERS, PADS, CATAPULT, TRAMPOLINE, STOP,		// Each of these only in some of the zones
 			_NUM
 		};
 		static const int NUM_WAYS = (int)Way::_NUM;
@@ -110,11 +123,17 @@ namespace n3ds
 			std::vector<Object> mObjects;		// Both of them sorted by where they are
 			std::vector<Ring> mRings;
 			std::vector<Guest> mGuests;
+			std::vector<Visitor> mVisitors;
+			std::vector<Secret> mSecrets;
+			std::vector<Behind> mFronts;		// The blocks in front of the secrets
 			std::vector<Behind> mBehind;
 			std::vector<Room> mRooms;
 			// What makes it look and sound different each time
 			static const int NUM_GUEST_KINDS = 3;
 			uint8_t mGuestKinds[NUM_GUEST_KINDS] = { 0, 0, 0 };		// See N3DSBadniks
+			static const int NUM_VISITOR_KINDS = 3;
+			VisitorKind mVisitorKinds[NUM_VISITOR_KINDS] = { VisitorKind::VINE, VisitorKind::VINE, VisitorKind::VINE };
+			int mForks = 0;						// Where the ground goes down, but the way on at the same height is there, too
 			int mHue = 0;						// How far its colors are turned, in degrees; 0 for the zone's own ones
 			uint8_t mMusic = 0;					// The game's number of a song, or 0 for the act's own
 			Weather mWeather = Weather::NONE;

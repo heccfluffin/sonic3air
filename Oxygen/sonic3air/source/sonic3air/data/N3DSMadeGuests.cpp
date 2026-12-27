@@ -389,9 +389,10 @@ namespace n3ds
 				int mWidth = 0, mHeight = 0;
 				std::vector<const madeact::Behind*> mParts;
 				int mSlot = -1;
+				int mSecret = -1;				// In front of everything, but it goes away when the character gets there
 			};
 			std::vector<Backing> gBackings;
-			static const int NUM_SLOTS = 20;
+			static const int NUM_SLOTS = 30;
 			struct Slot
 			{
 				uint64 mKey = 0;
@@ -399,6 +400,7 @@ namespace n3ds
 				int mLastUse = 0;
 			};
 			Slot gSlots[NUM_SLOTS];
+			std::vector<float> gSecrets;		// How much there is to see of each one's wall
 
 			void collectBackings(const Act& act)
 			{
@@ -406,8 +408,21 @@ namespace n3ds
 				for (Slot& slot : gSlots)
 					slot.mBacking = -1;
 				std::map<int, std::vector<const madeact::Behind*>> pieces;
+				gSecrets.assign(act.mSecrets.size(), 1.0f);
 				for (const madeact::Behind& behind : act.mBehind)
 					pieces[(behind.mX / 8) * 256 + behind.mY / 8].push_back(&behind);
+				for (const madeact::Behind& front : act.mFronts)
+				{
+					for (size_t k = 0; k < act.mSecrets.size(); ++k)
+					{
+						const madeact::Secret& secret = act.mSecrets[k];
+						const int x = front.mX * madeact::BLOCK, y = front.mY * madeact::BLOCK;
+						if (x < secret.mFromX || x >= secret.mToX || y < secret.mFromY || y >= secret.mToY)
+							continue;
+						pieces[((int)k + 1) * 0x100000 + (front.mX / 8) * 256 + front.mY / 8].push_back(&front);
+						break;
+					}
+				}
 				for (const auto& [number, parts] : pieces)
 				{
 					Backing backing;
@@ -424,12 +439,13 @@ namespace n3ds
 					backing.mWidth = (right - left) * madeact::BLOCK;
 					backing.mHeight = (bottom - top) * madeact::BLOCK;
 					backing.mParts = parts;
+					backing.mSecret = number / 0x100000 - 1;
 					gBackings.push_back(backing);
 				}
 			}
 
 			// From the same blocks and patterns the game uses for the level right now
-			void paintBacking(const Backing& backing, uint64 key)
+			void paintBacking(const Act& act, const Backing& backing, uint64 key)
 			{
 				PaletteBitmap bitmap;
 				bitmap.create(backing.mWidth, backing.mHeight, 0);
@@ -446,6 +462,12 @@ namespace n3ds
 						{
 							if (y < part->mTop[x])
 								continue;
+							if (backing.mSecret >= 0)			// Only down to the floor
+							{
+								const size_t place = (size_t)(part->mX * madeact::BLOCK + x);
+								if (place < act.mSurface[1].size() && part->mY * madeact::BLOCK + y >= act.mSurface[1][place])
+									continue;
+							}
 							const int fromX = (part->mBlock & 0x400) ? (15 - x) : x;
 							const uint16 pattern = emu().readMemory16(address + (uint32)((fromY / 8) * 4 + (fromX / 8) * 2));
 							const int column = (pattern & 0x0800) ? (7 - fromX % 8) : (fromX % 8);
@@ -462,12 +484,20 @@ namespace n3ds
 				++item.mChangeCounter;
 			}
 
-			void drawBackings(int cameraX, int cameraY)
+			void drawBackings(const Act& act, int cameraX, int cameraY)
 			{
 				if ((int8)emu().readMemory8(0xfffff711) <= 0)		// global.level_started: not all of the art is there yet
 					return;
 				const int screenWidth = VideoOut::instance().getScreenWidth();
 				int painted = 0;
+				const int characterX = emu().readMemory16(0xffffb010);
+				const int characterY = emu().readMemory16(0xffffb014);
+				for (size_t k = 0; k < gSecrets.size() && k < act.mSecrets.size(); ++k)
+				{
+					const madeact::Secret& secret = act.mSecrets[k];
+					const bool isInside = (characterX > secret.mFromX - 6 && characterX < secret.mToX + 6 && characterY > secret.mFromY && characterY < secret.mToY);
+					gSecrets[k] = clamp(gSecrets[k] + (isInside ? -0.08f : 0.05f), 0.0f, 1.0f);
+				}
 				for (size_t k = 0; k < gBackings.size(); ++k)
 				{
 					Backing& backing = gBackings[k];
@@ -492,11 +522,12 @@ namespace n3ds
 							slot.mKey = rmx::getMurmur2_64(String(0, "n3ds_madeguests_behind_%d", best));
 						slot.mBacking = (int)k;
 						backing.mSlot = best;
-						paintBacking(backing, slot.mKey);
+						paintBacking(act, backing, slot.mKey);
 						++painted;
 					}
 					gSlots[backing.mSlot].mLastUse = gTicks;
-					RenderParts::instance().getSpriteManager().drawCustomSprite(gSlots[backing.mSlot].mKey, Vec2i(x, y), 0, 0, 0x1fe0, Color::WHITE);
+					RenderParts::instance().getSpriteManager().drawCustomSprite(gSlots[backing.mSlot].mKey, Vec2i(x, y), 0, 0, (backing.mSecret >= 0) ? 0xa900 : 0x1fe0,
+																					 Color(1.0f, 1.0f, 1.0f, (backing.mSecret >= 0) ? (0.15f + 0.85f * gSecrets[(size_t)backing.mSecret]) : 1.0f));
 				}
 			}
 		}
@@ -627,7 +658,7 @@ namespace n3ds
 
 		void draw(const Act& act, int cameraX, int cameraY)
 		{
-			drawBackings(cameraX, cameraY);
+			drawBackings(act, cameraX, cameraY);
 			drawWeather(act.mWeather, cameraX, cameraY);
 			SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 			const int screenWidth = VideoOut::instance().getScreenWidth();

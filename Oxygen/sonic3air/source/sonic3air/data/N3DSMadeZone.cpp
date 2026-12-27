@@ -12,6 +12,7 @@
 
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
+#include "sonic3air/data/N3DSMadeVisitors.h"
 #include "sonic3air/data/N3DSTitleCard.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
@@ -378,6 +379,7 @@ namespace n3ds
 			prepareSign();
 			prepareWind();
 			madeguests::prepare(gAct);
+			madevisitors::prepare(gAct);
 			if (gAct.mMusic != 0)
 				setMusic(gAct.mMusic);
 			titlecard::setName(gAct.mName, gAct.mZone);
@@ -441,6 +443,7 @@ namespace n3ds
 			setMusic(-1);
 			setHue(0);
 			madeguests::clear();
+			madevisitors::clear();
 			gAct = madeact::Act();
 		}
 
@@ -456,6 +459,7 @@ namespace n3ds
 			gIsPosing = false;
 			setHue(gAct.mHue);
 			madeguests::restart(gAct);
+			madevisitors::restart(gAct);
 			EmulatorInterface& emulatorInterface = emu();
 			if (emulatorInterface.readMemory8(0xfffffe2a) != 0)		// checkpoint.number
 				return;
@@ -494,6 +498,7 @@ namespace n3ds
 			if (gAct.mLoopWidth == 0)
 			{
 				madeguests::update(gAct);
+				madevisitors::update(gAct);
 				updateWind();
 				updateLifts();
 			}
@@ -524,6 +529,7 @@ namespace n3ds
 			if (gAct.mLoopWidth == 0)
 			{
 				madeguests::draw(gAct, cameraX, cameraY);
+				madevisitors::draw(gAct, cameraX, cameraY);
 				drawWind(cameraX, cameraY);
 				titlecard::draw();
 				drawSign(cameraX, cameraY);
