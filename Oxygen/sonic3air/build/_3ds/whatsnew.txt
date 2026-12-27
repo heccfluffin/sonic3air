@@ -2,9 +2,12 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Dec 26, 2026
+## next | Dec 27, 2026
 - Act Machine: all seven zones got rebuilt from the ground up. Everything connects now: pipes have elbows and go all the way around in Lava Reef, IceCap's snow follows the slopes, cliffs have proper corners and feet, floating islands have an underside with real ends, and the inside of the ground goes together like in the zones' own acts.
 - Act Machine: many more ways up! Every zone uses its own machines now: Mushroom Hill's pulley lifts, Sandopolis' swinging platforms, Carnival Night's balloons, fans and cannons, Marble Garden's and Lava Reef's moving blocks and Death Egg's lift pads. There are also spring towers, long climbs and whirlwinds that carry you up. You hardly ever get the same one twice in a row, and the zigzag stairs are rare.
+- Act Machine: the top routes go on now, over several islands in a row. And they have real shapes: hills, valleys, terraces, long slopes, ruins on columns, lookouts with something on top, and stretches where you jump from one thing to the next.
+- Act Machine: each zone has its own up there. Loops in Mushroom Hill and IceCap, pyramids and halls in Sandopolis, balloon trails in Carnival Night, ruins in Marble Garden, covered halls in Lava Reef and energy bridges in Death Egg.
+- Act Machine: walls with a round foot in five zones. Spin dash up there like in the real acts! IceCap has its trampolines (jump while they go up), and Mushroom Hill has the trunk that throws you.
 - Act Machine: the rings are laid out like in the zone's own acts now. The rows, blocks, triangles and slides are the real ones, and the made-up arches are gone.
 - Mods: small mods don't get turned off any more when the memory is short. Only mods that really take a lot do, the message says how much, and decoded sounds don't count against them.
 - Mods: they sort themselves. A mod that needs another one turns it on, too, and the order is always right, so there are no more script errors from that. If something it needs isn't installed, you're told what.

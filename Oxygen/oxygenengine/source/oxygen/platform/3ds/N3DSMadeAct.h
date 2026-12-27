@@ -52,7 +52,7 @@ namespace n3ds
 		enum class Room : uint8_t
 		{
 			HILLS = 0, STEPS_UP, STEPS_DOWN, LEAP, BIG_JUMP, LOOP, PLATFORMS, HIGH_ROAD, TOWER, CANYON, SPIKES, BADNIKS, SPEEDWAY, NOOK, TOYS, TREASURE,
-			CROSSING, RUBBLE, SLIDE, HAZARDS, WHEEL, STAIRCASE,		// Each of these only in some of the zones
+			CROSSING, RUBBLE, SLIDE, HAZARDS, WHEEL, STAIRCASE, RAMP,		// Each of these only in some of the zones
 			_NUM
 		};
 		static const int NUM_ROOMS = (int)Room::_NUM;
@@ -61,7 +61,7 @@ namespace n3ds
 		enum class Way : uint8_t
 		{
 			SPRING = 0, STAIRS, SPRING_TOWER, DIAGONAL, WHIRLWIND,
-			ELEVATOR, ARMS, BALLOONS, FANS, CANNON, MOVERS, RISERS, PADS,		// Each of these only in some of the zones
+			ELEVATOR, ARMS, BALLOONS, FANS, CANNON, MOVERS, RISERS, PADS, CATAPULT, TRAMPOLINE,		// Each of these only in some of the zones
 			_NUM
 		};
 		static const int NUM_WAYS = (int)Way::_NUM;
@@ -77,6 +77,13 @@ namespace n3ds
 		{
 			int mX = 0;
 			int mTop = 0;			// Of its middle
+			int mBottom = 0;
+		};
+
+		struct Ramp					// A wall with a round foot: run up there, best with a spin dash
+		{
+			int mX = 0;
+			int mTop = 0;
 			int mBottom = 0;
 		};
 
@@ -99,6 +106,7 @@ namespace n3ds
 			int mWayKinds[NUM_WAYS] = {};
 			std::vector<Whirlwind> mWhirlwinds;
 			std::vector<Lift> mLifts;
+			std::vector<Ramp> mRamps;
 			std::vector<Object> mObjects;		// Both of them sorted by where they are
 			std::vector<Ring> mRings;
 			std::vector<Guest> mGuests;
