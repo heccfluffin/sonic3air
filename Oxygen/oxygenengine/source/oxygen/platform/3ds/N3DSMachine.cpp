@@ -86,17 +86,17 @@ namespace n3ds
 			mIsFirstToday = mIsFirstToday || other.mIsFirstToday;
 		}
 
-		int getGoodSeconds(int width, bool hasBoss)
+		int getGoodSeconds(const Result& result)
 		{
-			return 25 + width / 110 + (hasBoss ? 45 : 0);
+			return result.mIsDuel ? GOOD_DUEL_SECONDS : (25 + result.mWidth / 110 + (result.mHasBoss ? 45 : 0));
 		}
 
 		int getPoints(const Result& result)
 		{
-			const int good = getGoodSeconds(result.mWidth, result.mHasBoss);
+			const int good = getGoodSeconds(result);
 			const int late = std::max(result.mSeconds - good, 0);
 			const int time = std::max(50 - late * 50 / std::max(good, 1), 0);		// Nothing for twice as long
-			const int rings = std::max(0, std::min(result.mRings, 60)) / 2;
+			const int rings = result.mIsDuel ? 30 : (std::max(0, std::min(result.mRings, 60)) / 2);		// There are hardly any
 			const int care = std::max(20 - result.mHits * 5 - result.mLives * 10, 0);
 			return time + rings + care;
 		}
@@ -180,6 +180,34 @@ namespace n3ds
 			return reward;
 		}
 
+		Reward Records::onDuel(int seconds, Rank rank, uint32_t date)
+		{
+			static const uint32_t RINGS[4] = { 1000, 1500, 2000, 3000 };
+			static const uint32_t XP[4] = { 60, 80, 100, 150 };
+			Reward reward;
+			reward.mRings = RINGS[(int)rank];
+			reward.mXp = XP[(int)rank];
+			if (mDuels == 0)
+				reward.mBoxes = 1;
+			++mDuels;
+			if (date != 0 && mDuelDate != date)
+			{
+				mDuelDate = date;
+				reward.mVouchers = 1;
+			}
+			else
+			{
+				reward.mRings /= 4;			// He gets rebuilt quickly, but there's not much to get from the same scrap
+				reward.mXp /= 4;
+			}
+			if (seconds > 0 && (mDuelBest == 0 || (uint32_t)seconds < mDuelBest))
+			{
+				reward.mIsRecord = (mDuelBest != 0);
+				mDuelBest = (uint32_t)seconds;
+			}
+			return reward;
+		}
+
 		int Records::getNumMedals() const
 		{
 			return (int)std::count_if(std::begin(mMedals), std::end(mMedals), [](uint8_t medal) { return medal != 0; });
@@ -187,9 +215,9 @@ namespace n3ds
 
 		std::string Records::toText() const
 		{
-			char text[320];
-			snprintf(text, sizeof(text), "acts=%u\nzones=%u\nbosses=%u\ngauntlets=%u\nbest=%u\nfirst=%u\nvoucher=%u\ngauntlet=%u\nmedals=", (unsigned)mActs, (unsigned)mZones, (unsigned)mBosses,
-					 (unsigned)mGauntlets, (unsigned)mGauntletBest, (unsigned)mFirstDate, (unsigned)mVoucherDate, (unsigned)mGauntletDate);
+			char text[400];
+			snprintf(text, sizeof(text), "acts=%u\nzones=%u\nbosses=%u\ngauntlets=%u\nbest=%u\nfirst=%u\nvoucher=%u\ngauntlet=%u\nduels=%u\nduelbest=%u\nduel=%u\nmedals=", (unsigned)mActs, (unsigned)mZones, (unsigned)mBosses,
+					 (unsigned)mGauntlets, (unsigned)mGauntletBest, (unsigned)mFirstDate, (unsigned)mVoucherDate, (unsigned)mGauntletDate, (unsigned)mDuels, (unsigned)mDuelBest, (unsigned)mDuelDate);
 			std::string result = text;
 			for (const uint8_t medal : mMedals)
 				result += (char)('0' + medal);
@@ -203,7 +231,7 @@ namespace n3ds
 			const Value values[] =
 			{
 				{ "acts=", &mActs }, { "zones=", &mZones }, { "bosses=", &mBosses }, { "gauntlets=", &mGauntlets }, { "best=", &mGauntletBest }, { "first=", &mFirstDate },
-				{ "voucher=", &mVoucherDate }, { "gauntlet=", &mGauntletDate }
+				{ "voucher=", &mVoucherDate }, { "gauntlet=", &mGauntletDate }, { "duels=", &mDuels }, { "duelbest=", &mDuelBest }, { "duel=", &mDuelDate }
 			};
 			size_t position = 0;
 			while (position < text.length())
@@ -241,6 +269,12 @@ namespace n3ds
 		{
 			load();
 			return pay(gRecords.onZone(theme, rank, chaos::get().mDate));
+		}
+
+		Reward payDuel(int seconds, Rank rank)
+		{
+			load();
+			return pay(gRecords.onDuel(seconds, rank, chaos::get().mDate));
 		}
 
 		Reward payGauntlet(int acts)

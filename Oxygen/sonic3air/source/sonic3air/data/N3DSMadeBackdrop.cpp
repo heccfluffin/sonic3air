@@ -125,7 +125,7 @@ namespace n3ds
 			for (auto& row : factors)
 			{
 				for (int& factor : row)
-					factor = factor * 7 / 8;		// And a bit darker: it's far away
+					factor = factor * (act.mIsDuel ? 5 : 7) / 8;		// And a bit darker: it's far away. Even darker when Mecha Sonic waits there
 			}
 			std::map<uint32, uint32> colors;
 			int targetY = 0;

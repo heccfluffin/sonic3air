@@ -10,6 +10,7 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "sonic3air/menu/N3DSCalendar.h"
 #include "sonic3air/menu/GameMenuBase.h"
 #include "sonic3air/data/N3DSSaveEmeralds.h"
 #include "oxygen/drawing/DrawerTexture.h"
@@ -57,6 +58,7 @@ private:
 		TEAM,			// Meeting the partner for the Team Challenge, by local wireless
 		WHATSNEW,		// What's New: what changed in each build
 		CREDITS,		// Who made this
+		CALENDAR,		// The challenge calendar
 		QUIZ,			// Robotnik's Quiz
 		CAPSULES,		// Robotnik's capsule machine
 		FADE_TO_MENU,
@@ -204,6 +206,7 @@ private:
 	DrawerTexture mSparkTextures[3];
 	bool mHasSparkTextures = false;
 	float mCreditsTime = 0.0f;
+	n3ds::ChallengeCalendar mCalendar;
 	float mSparkJump = 0.0f;		// Seconds left of it
 	int mSparkJumps = 0;
 

@@ -179,6 +179,7 @@ namespace n3ds
 			Backdrop mBackdrop = Backdrop::OWN;
 			int mLoopFrom = 0, mLoopWidth = 0;	// Only in a prison
 			int mArenaFrom = 0, mArenaTo = 0;	// Room for a boss, right before the goal; only if it was asked for
+			bool mIsDuel = false;
 
 			// How the game wants it
 			std::vector<uint8_t> mLayout;
@@ -193,6 +194,7 @@ namespace n3ds
 
 		int getNumThemes();
 		static const int CARNIVAL_NIGHT = 3;
+		static const int DEATH_EGG = 6;
 		static const int ROBOTNIKLAND = 7;			// The last theme: Carnival Night, under new management
 		// Other places that borrow one of the game's acts, for the notes to friends as well
 		static const uint8_t CODE_GOLDEN_VAULT = 0xd0;
@@ -208,6 +210,7 @@ namespace n3ds
 		{
 			uint32_t mNameSeed = 0;		// For acts that belong together: they have the same name then. 0 is the act's own
 			bool mHasArena = false;
+			bool mIsDuel = false;		// Hardly anything but the arena
 		};
 		Act build(int theme, uint32_t seed, const uint8_t* rom, size_t romSize, const Wishes& wishes);
 		Act build(int theme, uint32_t seed, const uint8_t* rom, size_t romSize);

@@ -111,7 +111,9 @@ namespace
 	static constexpr uint32 CHALLENGE_PRACTICE = 0x708;		// Doom practice; the options are the acts
 	static constexpr uint32 CHALLENGE_MACHINE = 0x710;		// The Act Machine; the options are the zones it knows
 	static constexpr uint32 CHALLENGE_ZONE = 0x712;			// Two of its acts and a boss, with the same options
+	static constexpr uint32 CHALLENGE_CALENDAR = 0x715;		// What's coming in the next days and months
 	static constexpr uint32 CHALLENGE_GAUNTLET = 0x713;		// As many of its acts as possible
+	static constexpr uint32 CHALLENGE_MECHA = 0x714;		// The fight against Mecha Sonic
 	static constexpr uint32 CHALLENGE_QUIZ = 0x711;			// Robotnik's Quiz; the options are the two kinds of show
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
@@ -142,7 +144,7 @@ namespace
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_UPDATE, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -829,6 +831,27 @@ namespace
 	}
 
 	// The zone a friend is in, as a sprite, or 0
+	// Mecha Sonic from the ROM, as he is or golden
+	uint64 getMechaPictureKey(int golden)
+	{
+		static uint64 keys[2] = { 0, 0 };
+		if (keys[golden] != 0 && SpriteCollection::instance().hasSprite(keys[golden]))
+			return keys[golden];
+		static const uint8 FRAMES[2] = { 0, 19 };
+		static const uint32 PALETTES[2] = { 0x07d850, 0x07dadc };
+		Bitmap bitmap;
+		Vec2i origin;
+		if (!n3ds::romsprites::draw(n3ds::romsprites::RomSprite { { { ArtLoad::Type::OBJECT_FRAME, 0x185852, FRAMES[golden], 0x175a9e } }, PALETTES[golden], { { 0x1853aa, 0x2000, FRAMES[golden], 0, 0, 0x200 } } }, true, bitmap, &origin))
+			return 0;
+		keys[golden] = rmx::getMurmur2_64(String(0, "n3ds_menu_mecha_%d", golden));
+		SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(keys[golden]);
+		ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+		sprite.accessBitmap().swap(bitmap);
+		sprite.mOffset = Vec2i(-origin.x, -origin.y);
+		++item.mChangeCounter;
+		return keys[golden];
+	}
+
 	uint64 getZonePictureKey(uint8 zoneIndex, uint8 actIndex)
 	{
 		const SharedDatabase::Zone* zone = SharedDatabase::getZoneByInternalIndex(zoneIndex);
@@ -951,6 +974,7 @@ GameMenuBase::BaseState N3DSMenu::getBaseState() const
 		case State::STATS:		  return BaseState::SHOW;
 		case State::WHATSNEW:	  return BaseState::SHOW;
 		case State::CREDITS:	  return BaseState::SHOW;
+		case State::CALENDAR:	  return BaseState::SHOW;
 		case State::QUIZ:		  return BaseState::SHOW;
 		case State::CAPSULES:	  return BaseState::SHOW;
 		case State::SWAP:		  return BaseState::SHOW;
@@ -1589,6 +1613,7 @@ void N3DSMenu::rebuildTabs()
 				entry.addOption(extraCharacters[k].mName, (uint32)(n3ds::extrachars::FIRST + k));
 			entry.setSelectedIndexByValue(mChaosCharacters);
 		}
+		entries.addEntry("Challenge Calendar", CHALLENGE_CALENDAR);
 		{
 			GameMenuEntry& entry = entries.addEntry("Ring Rush", CHALLENGE_RUSH);
 			if (n3ds::ringbank::isRushUnlocked())
@@ -1624,6 +1649,7 @@ void N3DSMenu::rebuildTabs()
 			entry.setSelectedIndexByValue((kind == 0) ? mMachineChoice : mZoneChoice);
 		}
 		entries.addEntry("The Gauntlet", CHALLENGE_GAUNTLET);
+		entries.addEntry("Mecha Sonic", CHALLENGE_MECHA);
 		{
 			// Only with the full set, there's a save to choose
 			GameMenuEntry& entry = entries.addEntry("Chaos Emeralds", CHALLENGE_EMERALDS);
@@ -2019,6 +2045,35 @@ void N3DSMenu::update(float timeElapsed)
 	{
 		updateCredits(timeElapsed, accept, back);
 	}
+	else if (mState == State::CALENDAR)
+	{
+		// The D-pad goes from day to day, L and R turn the pages; A on today leads to its challenge
+		typedef n3ds::ChallengeCalendar::Result Result;
+		mCalendar.update(timeElapsed);
+		Result result = Result::STAYS;
+		if (keys.L.justPressedOrRepeat() || keys.R.justPressedOrRepeat())
+			result = mCalendar.turnPage(keys.R.justPressedOrRepeat() ? 1 : -1);
+		else if (keys.Left.justPressedOrRepeat() || keys.Right.justPressedOrRepeat())
+			result = mCalendar.moveBy(keys.Right.justPressedOrRepeat() ? 1 : -1);
+		else if (keys.Up.justPressedOrRepeat() || keys.Down.justPressedOrRepeat())
+			result = mCalendar.moveBy(keys.Down.justPressedOrRepeat() ? 7 : -7);
+		if (result != Result::STAYS)
+			playMenuSound((result == Result::REFUSED) ? 0xb2 : (result == Result::TURNED) ? 0x62 : 0x5b);
+		if (accept && mCalendar.isTodaySelected())
+		{
+			GameMenuEntries& entries = mTabs[Tab::Id::CHALLENGE].mMenuEntries;
+			for (int k = 0; k < (int)entries.size(); ++k)
+			{
+				if (entries[k].mData == CHALLENGE_CHAOS)
+					entries.mSelectedEntryIndex = k;
+			}
+		}
+		if (accept || back)
+		{
+			playMenuSound((accept && mCalendar.isTodaySelected()) ? 0x63 : 0xad);
+			mState = State::SHOW;
+		}
+	}
 	else if (mState == State::QUIZ)
 	{
 		mQuizFade = std::min(mQuizFade + timeElapsed * 4.0f, 1.0f);
@@ -2392,6 +2447,19 @@ void N3DSMenu::onAccept()
 		if (data == CHALLENGE_ZONE || data == CHALLENGE_GAUNTLET)
 		{
 			n3ds::chaosmode::prepareMadeAct((data == CHALLENGE_ZONE) ? ((int)mZoneChoice - 1) : -1, (data == CHALLENGE_ZONE) ? n3ds::machine::Journey::ZONE : n3ds::machine::Journey::GAUNTLET);
+			fadeToChallenge();
+			return;
+		}
+		if (data == CHALLENGE_CALENDAR)
+		{
+			playMenuSound(0x63);
+			mCalendar.open();
+			mState = State::CALENDAR;
+			return;
+		}
+		if (data == CHALLENGE_MECHA)
+		{
+			n3ds::chaosmode::prepareMadeAct(-1, n3ds::machine::Journey::DUEL);
 			fadeToChallenge();
 			return;
 		}
@@ -2813,7 +2881,7 @@ void N3DSMenu::render()
 
 	int anchorX = 200;
 	float alpha = 1.0f;
-	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS && mState != State::QUIZ && mState != State::CAPSULES)
+	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS && mState != State::CALENDAR && mState != State::QUIZ && mState != State::CAPSULES)
 	{
 		anchorX += roundToInt((1.0f - mVisibility) * 300.0f);
 		alpha = mVisibility;
@@ -3457,6 +3525,10 @@ void N3DSMenu::render()
 						line = "A WHOLE zone, fresh from my machine! And guess who's waiting at the end of it. Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_GAUNTLET)
 						line = "THREE lives against a machine that never stops? Hohoho! I'll bring popcorn!";
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_CALENDAR)
+						line = "Who gave you MY schedule?! Those are TOP SECRET evil plans!";
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_MECHA)
+						line = (n3ds::machine::get().mDuels > 0) ? "He's been REBUILT, hedgehog! And he remembers EVERYTHING. Hohoho!" : "Meet the BETTER Sonic! Faster, stronger, and he does what I say! Hohoho!";
 					else if (n3ds::chaos::get().isHoliday())
 						line = getHolidayLine();
 					else if (n3ds::chaos::get().mIsDoom)
@@ -4069,6 +4141,43 @@ void N3DSMenu::render()
 							description = String(0, "Two brand-new acts, and a boss the machine made up! There's a medal for each zone, you have %d of %d. Left / Right: which one.", records.getNumMedals(), numThemes).toStdString();
 					}
 				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_CALENDAR)
+				{
+					// A page of a calendar, with today's date
+					const uint32 date = n3ds::chaos::get().mDate;
+					static const char* const MONTHS[12] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
+					const Recti page(imageRect.x + 14, imageRect.y + 6, imageRect.width - 28, imageRect.height - 10);
+					drawer.drawRect(imageRect, Color(0.04f, 0.1f, 0.3f, tabAlpha));
+					drawer.drawRect(Recti(page.x + 2, page.y + 2, page.width, page.height), Color(0.0f, 0.0f, 0.0f, 0.5f * tabAlpha));
+					drawer.drawRect(page, Color(0.96f, 0.95f, 0.9f, tabAlpha));
+					drawer.drawRect(Recti(page.x, page.y, page.width, 12), Color(0.85f, 0.15f, 0.12f, tabAlpha));
+					drawer.printText(global::mOxyfontTiny, Recti(page.x + page.width / 2, page.y + 2, 0, 9), MONTHS[clamp((int)(date / 100 % 100) - 1, 0, 11)], 5, Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					drawer.printText(global::mSonicFontC, Recti(page.x + page.width / 2, page.y + 16, 0, 18), String(0, "%d", (int)(date % 100)), 5, Color(0.45f, 0.75f, 1.0f, tabAlpha));
+					for (int k = 0; k < 2; ++k)
+						drawer.drawRect(Recti(page.x + 6 + k * (page.width - 15), page.y - 3, 3, 7), Color(1.0f, 0.85f, 0.25f, tabAlpha));
+					status = n3ds::ChallengeCalendar::getNextSpecial();
+					statusColor = (status.rfind("DOOM", 0) == 0) ? Color(1.0f, 0.35f, 0.25f, tabAlpha) : Color(1.0f, 0.85f, 0.3f, tabAlpha);
+					description = "Every day's Chaos Challenge, also the ones to come: SUPER days, holidays and DOOM. Good to know before Robotnik does it!";
+				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_MECHA)
+				{
+					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
+					const n3ds::machine::Records& records = n3ds::machine::get();
+					drawer.drawRect(imageRect, Color(0.04f, 0.03f, 0.12f, tabAlpha));
+					drawer.pushScissor(imageRect);
+					const uint64 spriteKey = getZonePictureKey(0x0a, 0);
+					if (spriteKey != 0)
+						drawer.drawSprite(Vec2i(imageRect.x - 60, imageRect.y - 28), spriteKey, spriteKey, Color(0.45f, 0.4f, 0.85f, tabAlpha));
+					// Now and then, he shows what he looks like in the end
+					const bool isGold = (std::fmod(time, 5.0f) > 3.6f);
+					const uint64 mechaKey = getMechaPictureKey(isGold ? 1 : 0);
+					if (mechaKey != 0)
+						drawer.drawSprite(Vec2i(imageRect.x + imageRect.width / 2, imageRect.y + imageRect.height / 2 + (isGold ? roundToInt(std::sin(time * 9.0f) * 1.5f) : 0)), mechaKey, mechaKey, Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					drawer.popScissor();
+					statusColor = isGold ? Color(1.0f, 0.85f, 0.3f, tabAlpha) : Color(0.65f, 0.7f, 1.0f, tabAlpha);
+					status = (records.mDuels == 0) ? String("BOSS FIGHT") : String(0, "BEST TIME: %d:%02d", (int)records.mDuelBest / 60, (int)records.mDuelBest % 60);
+					description = "The robot that wants to be the only Sonic, in two parts, with a song by celi. Get him once he's on his feet, or once his power is used up!";
+				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_PRACTICE)
 				{
 					// Doom practice: the act chosen, on red alert
@@ -4499,6 +4608,8 @@ void N3DSMenu::render()
 		renderWhatsNew(alpha);
 	else if (mState == State::CREDITS)
 		renderCredits(alpha);
+	else if (mState == State::CALENDAR)
+		mCalendar.render(EngineMain::instance().getDrawer(), alpha, &getZonePictureKey);
 	else if (mState == State::QUIZ)
 		mQuizShow->render(mQuizFade);
 	else if (mState == State::CAPSULES)
@@ -5153,7 +5264,7 @@ void N3DSMenu::renderCredits(float alpha)
 		{ "SONIC 3 A.I.R.", "Eukaryot and contributors", "The remaster that all of this is built on" },
 		{ "3DS PORT: IDEAS, DIRECTION AND TESTING", "heccfluffin", "Dreamed it up, and tries it out on real consoles" },
 		{ "3DS PORT: CODE", "Claude, an AI made by Anthropic", "Wrote it, tested it, and hid a spark or two in it" },
-		{ "MOD BROWSER SONG, ROBOTNIK'S PHONE", "celi", "Made for this port" },
+		{ "MOD BROWSER SONG, MECHA SONIC'S SONG, ROBOTNIK'S PHONE", "celi", "Made for this port" },
 		{ "ROBOTNIKLAND'S GOLDEN STATUE", "The Sonic CD team", "Inspired by theirs in Wacky Workbench. Better not touch it" }
 	};
 	for (int k = 0; k < 6; ++k)

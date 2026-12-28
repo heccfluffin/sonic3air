@@ -18,7 +18,7 @@ namespace n3ds
 {
 	namespace machine
 	{
-		enum class Journey : uint8_t { SINGLE = 0, ZONE, GAUNTLET };		// One act; two acts with a boss; as many as possible
+		enum class Journey : uint8_t { SINGLE = 0, ZONE, GAUNTLET, DUEL };		// One act; two acts with a boss; as many as possible; Mecha Sonic
 		enum class Rank : uint8_t { C = 0, B, A, S };
 		inline char getLetter(Rank rank)  { return "CBAS"[(int)rank & 3]; }
 
@@ -35,8 +35,10 @@ namespace n3ds
 			int mHits = 0;
 			int mLives = 0;			// Lost
 			bool mHasBoss = false;
+			bool mIsDuel = false;	// Then the seconds are those of the fight
 		};
-		int getGoodSeconds(int width, bool hasBoss);
+		static const int GOOD_DUEL_SECONDS = 150;
+		int getGoodSeconds(const Result& result);
 		int getPoints(const Result& result);		// Up to 100
 		Rank getRank(const Result& result);
 
@@ -63,11 +65,15 @@ namespace n3ds
 			uint32_t mFirstDate = 0;			// The last day an act brought twice as much
 			uint32_t mVoucherDate = 0;			// The same for a zone's voucher...
 			uint32_t mGauntletDate = 0;			// ... and the gauntlet's
+			uint32_t mDuels = 0;				// Won against Mecha Sonic
+			uint32_t mDuelBest = 0;				// Seconds
+			uint32_t mDuelDate = 0;
 			uint8_t mMedals[NUM_THEMES] = { 0 };	// 0: none yet, then the best rank + 1
 
 			Reward onAct(const Result& result, uint32_t date);
 			Reward onZone(int theme, Rank rank, uint32_t date);		// After both acts, the rank is that of both
 			Reward onGauntlet(int acts, uint32_t date);				// Over, after so many acts
+			Reward onDuel(int seconds, Rank rank, uint32_t date);
 			int getActsToBox() const	{ return ACTS_PER_BOX - (int)(mActs % ACTS_PER_BOX); }
 			int getNumMedals() const;
 
@@ -81,6 +87,7 @@ namespace n3ds
 		Reward payAct(const Result& result);
 		Reward payZone(int theme, Rank rank);
 		Reward payGauntlet(int acts);
+		Reward payDuel(int seconds, Rank rank);
 	}
 }
 

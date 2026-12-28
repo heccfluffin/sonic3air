@@ -14,6 +14,7 @@
 #include "sonic3air/data/N3DSBossGuests.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeZone.h"
+#include "sonic3air/data/N3DSMechaBoss.h"
 #include "sonic3air/data/N3DSPrankTools.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/data/N3DSVisitJobs.h"
@@ -96,6 +97,7 @@ namespace n3ds
 
 			enum Picture { BOMB = 0, SPIKE_BALL, WRECKING_BALL, LINK, SIGHT, FLAME_1, FLAME_2, FLAME_3, WAVE, NUM_PICTURES };
 
+			bool gIsMecha = false;
 			std::string gName;
 			uint32 gState = 1;
 			int gLevel = 0;
@@ -866,9 +868,16 @@ namespace n3ds
 		}
 
 
-		void plan(uint32 seed, int level)
+		void plan(uint32 seed, int level, Who who)
 		{
 			clear();
+			gIsMecha = (who != Who::ANYONE);
+			if (gIsMecha)
+			{
+				gName = "MECHA SONIC";
+				mechaboss::plan(seed, who == Who::DUEL);
+				return;
+			}
 			gState = (seed ^ 0x626f7373u) | 1;
 			for (int k = 0; k < 5; ++k)
 				dice(2);
@@ -893,6 +902,11 @@ namespace n3ds
 		{
 			gThings.clear();
 			gBoss = Boss();
+			if (gIsMecha)
+			{
+				mechaboss::begin((float)arenaFrom, (float)arenaTo);
+				return;
+			}
 			gLeft = (float)arenaFrom + 8.0f;
 			gRight = (float)arenaTo - 8.0f;
 			gBoss.mMost = gBoss.mHits = (gGuestKind >= 0) ? (3 * GUEST_ROUNDS) : std::min(6 + gLevel, 9);
@@ -907,6 +921,8 @@ namespace n3ds
 		{
 			if (!gThings.empty() || gBoss.mPhase != Phase::NONE)
 				madeguests::removeDropped();
+			if (gIsMecha)
+				mechaboss::clear();
 			gBoss = Boss();
 			gBossSpeech = Speech();
 			gThings.clear();
@@ -914,13 +930,18 @@ namespace n3ds
 			gMusic = -1;		// The act gets loaded again, and has its own one then
 		}
 
-		bool isRunning()  { return gBoss.mPhase != Phase::NONE && gBoss.mPhase != Phase::GONE; }
-		bool isBeaten()   { return gBoss.mPhase == Phase::EXPLODES || gBoss.mPhase == Phase::FLEES || gBoss.mPhase == Phase::GONE; }
+		bool isRunning()  { return gIsMecha ? mechaboss::isRunning() : (gBoss.mPhase != Phase::NONE && gBoss.mPhase != Phase::GONE); }
+		bool isBeaten()   { return gIsMecha ? mechaboss::isBeaten() : (gBoss.mPhase == Phase::EXPLODES || gBoss.mPhase == Phase::FLEES || gBoss.mPhase == Phase::GONE); }
 
 		void update()
 		{
 			if (!isRunning())
 				return;
+			if (gIsMecha)
+			{
+				mechaboss::update();
+				return;
+			}
 			if (gBossSpeech.mFrames > 0)
 			{
 				--gBossSpeech.mFrames;
@@ -938,6 +959,11 @@ namespace n3ds
 		{
 			if (!isRunning())
 				return;
+			if (gIsMecha)
+			{
+				mechaboss::draw();
+				return;
+			}
 			for (const Thing& thing : gThings)
 			{
 				switch (thing.mWhat)
@@ -1020,6 +1046,11 @@ namespace n3ds
 		{
 			if (!isRunning())
 				return;
+			if (gIsMecha)
+			{
+				mechaboss::render(drawer, width, height, pictureTop);
+				return;
+			}
 			// Its name and what's left of it, on the right
 			const float shown = saturate((float)(gBoss.mAge - 20) / 20.0f);
 			if (gBoss.mPhase != Phase::FLEES && shown > 0.0f)

@@ -19,7 +19,8 @@ namespace n3ds
 {
 	namespace madeboss
 	{
-		void plan(uint32 seed, int level);		// Which one it's going to be; each level makes it a bit tougher, from 0 on
+		enum class Who : uint8 { ANYONE, MECHA_SONIC, DUEL };		// The duel is the whole fight against him
+		void plan(uint32 seed, int level, Who who = Who::ANYONE);		// Which one it's going to be; each level makes it a bit tougher, from 0 on
 		const std::string& getName();
 		void begin(int arenaFrom, int arenaTo);	// The character is there
 		void clear();

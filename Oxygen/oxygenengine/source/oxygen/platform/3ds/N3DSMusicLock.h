@@ -24,7 +24,8 @@ namespace n3ds
 		// Before each frame: "keep" is needed again then
 		inline void nextFrame()				{ gKept = 0; }
 		inline void keep(uint8 music)		{ gKept = music; }
-		inline bool isPlaying(uint8 music)	{ return gLast == music; }
+		inline void keepSong(uint64 key)	{ gKept = key; }		// One of the port's own
+		inline bool isPlaying(uint64 music)	{ return gLast == music; }
 
 		// False if it shouldn't be played at all; it can also become another one
 		inline bool onPlay(uint64& sfxId)

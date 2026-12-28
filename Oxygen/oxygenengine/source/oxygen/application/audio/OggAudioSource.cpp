@@ -20,6 +20,7 @@
 
 #if defined(PLATFORM_3DS)
 	#include "modbrowser_ogg.h"		// Embedded by the build (build/_3ds/music/modbrowser.ogg)
+	#include "mechasonic_ogg.h"		// The same for mechasonic.ogg
 #endif
 
 
@@ -52,6 +53,8 @@ bool OggAudioSource::load(const std::wstring& filename)
 #if defined(PLATFORM_3DS)
 	if (filename == L"n3ds:modbrowser")		// That one is built into the game
 		mInputStream = new MemInputStream(modbrowser_ogg, modbrowser_ogg_size);
+	else if (filename == L"n3ds:mechasonic")
+		mInputStream = new MemInputStream(mechasonic_ogg, mechasonic_ogg_size);
 	else
 #endif
 	mInputStream = FTX::FileSystem->createInputStream(filename);

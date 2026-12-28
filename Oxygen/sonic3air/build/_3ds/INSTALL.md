@@ -366,7 +366,15 @@ in zones you've already reached. They count in a normal game and in Act Select.
   - **The Gauntlet:** act after act with three lives, each in another zone. Every second one has a boss (they get tougher), from the third on
     there's a rule of the Chaos Challenge in each, and from the fifth on two. The more in a row, the more it pays, also if you leave with **SELECT**
     after an act. Three or more bring vouchers once a day.
+  - Every third boss of the Gauntlet is **Mecha Sonic** (see below).
   - Whoever loses against a boss starts again right in front of it. All of it is saved in `savedata/3ds_machine.txt`.
+- **Mecha Sonic:** a boss fight in two parts, with a song made by celi. First he homes in, bounces, drop dashes, spin dashes and slides: hit him
+  six times while he isn't rolled up. Then the Master Emerald makes him Super Mecha Sonic, with jet dashes, energy orbs, rings that fly off in
+  all directions, and dives. Nothing hurts him until the power bar below his name is empty, so dodge until he runs out of it, and hit him
+  before he's charged again. If you lose in the second part, that's where you go on. A win pays 1,000 to 3,000 rings (the faster, the more),
+  the first one a Bonus Box, and there's a voucher once a day.
+- **Challenge Calendar:** shows which Chaos Challenge comes on which day, up to a year ahead, and the ones you've beaten. D-Pad for the day,
+  **L** / **R** for the month, **A** on today to go to the challenge. The next Doom day is also on the card.
 - **Extra characters:** with the Extra Character Framework from GameBanana and characters for it (like Mighty, Ray or Amy) turned on, you can pick
   them with Left / Right for the Chaos Challenge and Ring Rush. They defend the vaults of the Ring Bank, too, if you've played as them last.
   Friends nearby see the name and a face in the right colors, also without the mod. In a live race, tap SONIC again to pick one of them:

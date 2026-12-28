@@ -194,6 +194,22 @@ void AudioOut::setModBrowserMusic()
 #endif
 }
 
+uint64 AudioOut::prepareMechaMusic()
+{
+	static const std::string SONG_KEY = "n3ds_mechasonic_music";
+#if defined(PLATFORM_3DS)
+	// By celi, like the one of the mod browser. Eight seconds of intro, and then the loop
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addMusicFile(SONG_KEY, L"n3ds:mechasonic", 0.7f, AudioCollection::Package::ORIGINAL, 353241);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
 void AudioOut::restartMenuMusic()
 {
 	stopSoundContext(CONTEXT_MENU + CONTEXT_MUSIC);

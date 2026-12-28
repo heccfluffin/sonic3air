@@ -5471,9 +5471,10 @@ namespace n3ds
 				}
 			}
 
-			Act tryBuild(const Theme& theme, uint32_t seed, const Zone& zone, bool hasArena)
+			Act tryBuild(const Theme& theme, uint32_t seed, const Zone& zone, bool hasArena, bool isDuel = false)
 			{
 				Act act;
+				act.mIsDuel = isDuel;
 				act.mZone = theme.mZone;
 				act.mAct = theme.mAct;
 				chooseMood(act, seed);
@@ -5512,7 +5513,20 @@ namespace n3ds
 
 				const std::vector<Room> rooms = chooseRooms(theme, random);
 				const auto isWayDown = [](Room room)  { return room == Room::LEAP || room == Room::STEPS_DOWN || room == Room::CANYON || room == Room::CROSSING; };
-				const int NUM_PARTS = 3;
+				const int NUM_PARTS = isDuel ? 0 : 3;
+				if (isDuel)
+				{
+					// Some rings and a shield, and then it's only the two of them
+					act.mWeather = Weather::STARDUST;
+					act.mHue = 0;
+					act.mBackdrop = Backdrop::CLOUDS;
+					builder.flat(5);
+					builder.ringLine(560, 5);
+					builder.ringLine(740, 5);
+					static const uint8_t SHIELDS[3] = { 5, 6, 7 };
+					builder.monitor(920, builder.ground(920), 3);
+					builder.monitor(980, builder.ground(980), SHIELDS[random.get(3)]);
+				}
 				size_t next = 0;
 				int pitsLeft = random.between(1, 3);
 				int trapPart = random.chance(75) ? random.get(NUM_PARTS) : -1;
@@ -5590,20 +5604,25 @@ namespace n3ds
 					}
 					builder.addLayer(0, from, to);
 				}
-				builder.addLayer(1, 6, (int)builder.mColumns.size() - 2);		// The top route is there all the way
-				if (theme.mZone == 8)
-					builder.addSandfalls();
-				for (int k = random.between(1, 2); k > 0; --k)
-					builder.addTreasure();
-				builder.fill(-1, 560, builder.getX() - 380);
-				builder.fill(0, 560, builder.getX() - 380);
-				builder.fill(1, 560, builder.getX() - 380);
+				if (!isDuel)
+				{
+					builder.addLayer(1, 6, (int)builder.mColumns.size() - 2);		// The top route is there all the way
+					if (theme.mZone == 8)
+						builder.addSandfalls();
+					for (int k = random.between(1, 2); k > 0; --k)
+						builder.addTreasure();
+					builder.fill(-1, 560, builder.getX() - 380);
+					builder.fill(0, 560, builder.getX() - 380);
+					builder.fill(1, 560, builder.getX() - 380);
+				}
 				if (hasArena)
 				{
 					// Even ground with nothing on it, and a star post in front of it: nobody wants to come all the way again
 					builder.flat(2, true);
 					const int x = builder.getX() - 150;
 					builder.addObject(x, builder.ground(x) - 24, STAR_POST, (uint8_t)(NUM_PARTS + 1));
+					if (isDuel)
+						builder.ringLine(x + 28, 3);		// For each new try
 					act.mArenaFrom = builder.getX();
 					builder.flat(5, true);
 					act.mArenaTo = builder.getX();
@@ -5623,13 +5642,14 @@ namespace n3ds
 				builder.mend();
 				builder.paintPillars();
 				int caves = 900 + random.get(1500);
-				for (int k = 0; k < 3; ++k)
+				for (int k = 0; k < 3 && !isDuel; ++k)
 				{
 					if (!builder.addCave(caves))
 						break;
 				}
 				builder.removeTraps();
-				builder.removeSomeMonitors(act.getWidth() / 1500);
+				if (!isDuel)
+					builder.removeSomeMonitors(act.getWidth() / 1500);
 				finishAct(act, builder);
 				moveBehind(act, zone);
 
@@ -5851,7 +5871,7 @@ namespace n3ds
 					*outProblem = std::string(text) + " at " + std::to_string(x);
 				return false;
 			};
-			if (!act.isValid() || act.mGateX < 5000 || act.mGateX > act.getWidth() - 300)
+			if (!act.isValid() || act.mGateX < (act.mIsDuel ? 1500 : 5000) || act.mGateX > act.getWidth() - 300)
 				return fail("no gate", act.mGateX);
 			for (int x = 1; x < act.mGateX + 100; ++x)
 			{
@@ -5986,11 +6006,11 @@ namespace n3ds
 				return Act();
 			for (uint32_t tries = 0; tries < 20; ++tries)
 			{
-				Act act = tryBuild(theme, seed + tries * 0x9e3779b9u, zone, wishes.mHasArena);
+				Act act = tryBuild(theme, seed + tries * 0x9e3779b9u, zone, wishes.mHasArena, wishes.mIsDuel);
 				clearMovingSand(act, zone);
 				// Where the ground goes down and the middle route straight on, that's a way to get there as well
 				const int waysToMiddle = act.mWaysUp[0] + std::min(act.mForks, 2);
-				if (!act.isValid() || (tries < 14 && (waysToMiddle < 1 || act.mWaysUp[1] < 1 || waysToMiddle + act.mWaysUp[1] < ((tries < 4) ? 4 : 3))) || !isPlayable(act) || !makeLayout(act, zone))
+				if (!act.isValid() || (tries < 14 && !act.mIsDuel && (waysToMiddle < 1 || act.mWaysUp[1] < 1 || waysToMiddle + act.mWaysUp[1] < ((tries < 4) ? 4 : 3))) || !isPlayable(act) || !makeLayout(act, zone))
 					continue;
 				act.mSeed = seed;
 				act.mName = getName(theme, (wishes.mNameSeed != 0) ? wishes.mNameSeed : seed);

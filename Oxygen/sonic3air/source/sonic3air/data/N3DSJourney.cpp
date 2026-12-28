@@ -13,6 +13,7 @@
 #include "sonic3air/data/N3DSJourney.h"
 #include "sonic3air/data/N3DSActTransit.h"
 #include "sonic3air/data/N3DSMadeBoss.h"
+#include "sonic3air/data/N3DSMechaBoss.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSPrankTools.h"
 #include "sonic3air/audio/AudioOut.h"
@@ -58,6 +59,7 @@ namespace n3ds
 			const int COUNT_FRAME = CARD_FRAME + 30;
 			const int STAMP_FRAME = COUNT_FRAME + 80;
 			const int REWARD_FRAME = STAMP_FRAME + 36;
+			const uint32 DUEL_SEED = 3;				// An arena with nothing above it
 			const int BOSS_WAITS = 230;
 			const int GOES_ON_FRAMES = 9 * 60;	// By itself, if there's another act
 			const int CARRIED_RINGS = 200;		// At most, into the next act
@@ -196,6 +198,16 @@ namespace n3ds
 				const uint32 random = getRandom();
 				Trip& trip = gTrip;
 				const int numThemes = madeact::getNumThemes();
+				if (trip.mKind == Journey::DUEL)
+				{
+					// Always in the same place, far above everything
+					trip.mTheme = madeact::DEATH_EGG;
+					trip.mAct = chaos::makeMadePractice(trip.mTheme, random);
+					trip.mNameSeed = trip.mAct.mSeed;		// Changes what he does
+					trip.mAct.mSeed = DUEL_SEED;
+					trip.mHasArena = true;
+					return;
+				}
 				if (trip.mIndex == 0 && trip.mKind != Journey::SINGLE)
 				{
 					trip.mTheme = (trip.mWishedTheme >= 0) ? trip.mWishedTheme : (int)((random >> 8) % (uint32)numThemes);
@@ -227,7 +239,7 @@ namespace n3ds
 				}
 			}
 
-			bool hasNextAct()  { return gTrip.mKind != Journey::ZONE || gTrip.mIndex + 1 < machine::ZONE_ACTS; }
+			bool hasNextAct()  { return gTrip.mKind != Journey::DUEL && (gTrip.mKind != Journey::ZONE || gTrip.mIndex + 1 < machine::ZONE_ACTS); }
 
 			void pay(const Reward& reward)
 			{
@@ -260,6 +272,11 @@ namespace n3ds
 				else if (gTrip.mKind == Journey::ZONE && gTrip.mRanks.size() >= (size_t)machine::ZONE_ACTS)
 				{
 					gPageReward = machine::payZone(gTrip.mTheme, machine::getTogether(gTrip.mRanks[0], gTrip.mRanks[1]));
+					pay(gPageReward);
+				}
+				else if (gTrip.mKind == Journey::DUEL)
+				{
+					gPageReward = machine::payDuel(gResult.mSeconds, gRank);
 					pay(gPageReward);
 				}
 				musiclock::nextFrame();
@@ -360,6 +377,7 @@ namespace n3ds
 				switch (gTrip.mKind)
 				{
 					case Journey::SINGLE:	return "A: One more act!";
+					case Journey::DUEL:		return "A: Go on";
 					case Journey::ZONE:		return hasNextAct() ? "A: On to act 2!" : "A: Go on";
 					default:				return "A: Next act!";
 				}
@@ -395,7 +413,7 @@ namespace n3ds
 				Font& titleFont = (global::mSonicFontC.getWidth(gZoneName) <= 196) ? global::mSonicFontC : global::mSonicFontB;
 				drawer.printText(titleFont, Recti(left + 12, top + 9, 0, 18), gZoneName, 1, Color(0.6f, 0.95f, 1.0f));
 				const int number = gTrip.mIndex + 1;
-				drawer.printText(global::mOxyfontTiny, Recti(left + 13, top + 29, 0, 10), (gTrip.mKind == Journey::ZONE) ? String(0, "Act %d of %d beaten", number, machine::ZONE_ACTS) : (gTrip.mKind == Journey::GAUNTLET) ? String(0, "Gauntlet: %d in a row!", number) : String("You're the first one ever to get through it!"), 1, soft);
+				drawer.printText(global::mOxyfontTiny, Recti(left + 13, top + 29, 0, 10), (gTrip.mKind == Journey::ZONE) ? String(0, "Act %d of %d beaten", number, machine::ZONE_ACTS) : (gTrip.mKind == Journey::GAUNTLET) ? String(0, "Gauntlet: %d in a row!", number) : (gTrip.mKind == Journey::DUEL) ? String("There can only be one Sonic") : String("You're the first one ever to get through it!"), 1, soft);
 
 				const float counted = saturate((float)(frames - COUNT_FRAME) / 60.0f);
 				const int seconds = roundToInt((float)gResult.mSeconds * counted);
@@ -403,7 +421,7 @@ namespace n3ds
 				if (gPhase == Phase::CARD)
 					countUp(std::max(gResult.mRings, 1), rings);
 				const int row = top + 44;
-				const bool isFast = (gResult.mSeconds <= machine::getGoodSeconds(gResult.mWidth, gResult.mHasBoss));
+				const bool isFast = (gResult.mSeconds <= machine::getGoodSeconds(gResult));
 				drawer.printText(global::mOxyfontSmall, Recti(left + 14, row, 0, 10), "TIME", 1, gold);
 				drawer.printText(global::mOxyfontSmall, Recti(left + 92, row, 0, 10), getTime(seconds), 1, Color::WHITE);
 				drawer.printText(global::mOxyfontSmall, Recti(left + 14, row + 12, 0, 10), "RINGS", 1, gold);
@@ -414,7 +432,7 @@ namespace n3ds
 				{
 					if (isFast)
 						drawer.printText(global::mOxyfontTiny, Recti(left + 126, row + 1, 0, 10), "FAST!", 1, Color(0.6f, 1.0f, 0.6f));
-					if (gResult.mRings >= 60)
+					if (gResult.mRings >= 60 && !gResult.mIsDuel)
 						drawer.printText(global::mOxyfontTiny, Recti(left + 126, row + 13, 0, 10), "RICH!", 1, Color(0.6f, 1.0f, 0.6f));
 				}
 				if (frames >= STAMP_FRAME)
@@ -448,6 +466,7 @@ namespace n3ds
 				const Color gold(1.0f, 0.85f, 0.25f);
 				const Color soft(0.80f, 0.80f, 0.95f);
 				const bool isGauntlet = (gTrip.mKind == Journey::GAUNTLET);
+				const bool isDuel = (gTrip.mKind == Journey::DUEL);
 				const bool isDefeat = isGauntlet && gTrip.mLives <= 0;
 				for (int y = 0; y < height; y += 8)
 				{
@@ -506,19 +525,21 @@ namespace n3ds
 				else
 				{
 					const Rank rank = (gTrip.mRanks.size() >= 2) ? machine::getTogether(gTrip.mRanks[0], gTrip.mRanks[1]) : gRank;
-					drawer.printText((global::mSonicFontC.getWidth(gZoneName) <= 270) ? global::mSonicFontC : global::mSonicFontB, Recti(centerX, 22, 0, 18), gZoneName, 5, Color(0.6f, 0.95f, 1.0f));
-					drawer.printText(global::mOxyfontRegular, Recti(centerX, 42, 0, 12), "ZONE BEATEN!", 5, gold);
+					drawer.printText((isDuel || global::mSonicFontC.getWidth(gZoneName) <= 270) ? global::mSonicFontC : global::mSonicFontB, Recti(centerX, 22, 0, 18), isDuel ? std::string("MECHA SONIC") : gZoneName, 5, Color(0.6f, 0.95f, 1.0f));
+					drawer.printText(global::mOxyfontRegular, Recti(centerX, 42, 0, 12), isDuel ? "SCRAPPED! FOR NOW" : "ZONE BEATEN!", 5, gold);
 					const float fall = saturate((gPageTime - 0.4f) / 0.2f);
 					if (fall > 0.0f)
 						drawMedal(drawer, centerX, 84, 24 + roundToInt(26.0f * (1.0f - fall)), rank, fall);
-					for (size_t k = 0; k < gTrip.mRanks.size() && k < 2; ++k)
+					for (size_t k = 0; k < gTrip.mRanks.size() && k < 2 && !isDuel; ++k)
 					{
 						const int x = centerX + ((k == 0) ? -84 : 84);
 						drawer.printText(global::mOxyfontTiny, Recti(x, 64, 0, 10), String(0, "ACT %d", (int)k + 1), 5, soft);
 						drawMedal(drawer, x, 86, 11, gTrip.mRanks[k]);
 					}
 					y = 124;
-					if (gPageReward.mIsNewMedal)
+					if (isDuel)
+						drawer.printText(gPageReward.mIsRecord ? global::mOxyfontRegular : global::mOxyfontSmall, Recti(centerX, y, 0, 12), gPageReward.mIsRecord ? String("NEW RECORD: ") + getTime(gResult.mSeconds) : String("Your best time: ") + getTime((int)machine::get().mDuelBest), 5, gPageReward.mIsRecord ? Color(1.0f, 0.55f, 0.4f) : soft);
+					else if (gPageReward.mIsNewMedal)
 						drawer.printText(global::mOxyfontRegular, Recti(centerX, y, 0, 12), "A NEW MEDAL FOR YOUR COLLECTION!", 5, Color(1.0f, 0.55f, 0.4f));
 					else
 						drawer.printText(global::mOxyfontSmall, Recti(centerX, y, 0, 12), String(0, "You have %d of %d zone medals", machine::get().getNumMedals(), madeact::getNumThemes()), 5, soft);
@@ -529,15 +550,16 @@ namespace n3ds
 					const String reward = describe(gPageReward, rings);
 					drawer.printText((global::mOxyfontRegular.getWidth(reward) <= 270) ? global::mOxyfontRegular : global::mOxyfontSmall, Recti(centerX, y, 0, 12), reward, 5, Color(1.0f, 0.95f, 0.6f));
 					if (gTrip.mTotal.mRings > gPageReward.mRings && shown >= 1.0f)
-						drawer.printText(global::mOxyfontTiny, Recti(centerX, y + 16, 0, 10), String(0, "With all of its acts: %u rings and %u XP", (unsigned)gTrip.mTotal.mRings, (unsigned)gTrip.mTotal.mXp), 5, soft);
+						drawer.printText(global::mOxyfontTiny, Recti(centerX, y + 16, 0, 10), String(0, isDuel ? "With the act itself: %u rings and %u XP" : "With all of its acts: %u rings and %u XP", (unsigned)gTrip.mTotal.mRings, (unsigned)gTrip.mTotal.mXp), 5, soft);
 				}
 				if (gPageTime > 1.9f)
 				{
 					const char* line = isDefeat ? ((gTrip.mBeaten >= 6) ? "Robotnik: \"Took you long enough to LOSE! My poor machine!\"" : "Robotnik: \"HOHOHO! My machine NEVER gets tired!\"") :
+									   isDuel ? "Robotnik: \"Do you know how long I polished those SPIKES?!\"" :
 									   isGauntlet ? "Robotnik: \"Leaving already? The good part comes NEXT!\"" : "Robotnik: \"That boss was a PROTOTYPE! It doesn't count!\"";
 					drawer.printText(global::mOxyfontTiny, Recti(centerX, height - 48, 0, 10), line, 5, Color(1.0f, 0.75f, 0.5f));
 				}
-				drawer.printText(global::mOxyfontSmall, Recti(centerX - 70, height - 31, 0, 10), isGauntlet ? "A: Try again" : "A: Another zone", 5, Color::WHITE);
+				drawer.printText(global::mOxyfontSmall, Recti(centerX - 70, height - 31, 0, 10), isDuel ? "A: Fight again" : isGauntlet ? "A: Try again" : "A: Another zone", 5, Color::WHITE);
 				drawer.printText(global::mOxyfontSmall, Recti(centerX + 70, height - 31, 0, 10), "B: Back to the menu", 5, Color::WHITE);
 			}
 
@@ -573,7 +595,7 @@ namespace n3ds
 					gFrames = REWARD_FRAME - 1;				// First the whole card
 					return;
 				}
-				if (buttons.mBack && !(gTrip.mKind == Journey::ZONE && !hasNextAct()))
+				if (buttons.mBack && hasNextAct())
 				{
 					playSound(SFX_BUTTON);
 					gLeaves = true;
@@ -623,8 +645,8 @@ namespace n3ds
 
 		bool install()
 		{
-			const int number = (gTrip.mKind == Journey::SINGLE) ? -1 : (gTrip.mHasArena ? 1 : 0);
-			return madezone::install(gTrip.mAct.mTheme, gTrip.mAct.mSeed, gTrip.mNameSeed, gTrip.mHasArena, number);
+			const int number = (gTrip.mKind == Journey::SINGLE || gTrip.mKind == Journey::DUEL) ? -1 : (gTrip.mHasArena ? 1 : 0);
+			return madezone::install(gTrip.mAct.mTheme, gTrip.mAct.mSeed, gTrip.mNameSeed, gTrip.mHasArena, number, gTrip.mKind == Journey::DUEL);
 		}
 
 		void start()
@@ -653,7 +675,11 @@ namespace n3ds
 			if (gToArrive)
 				transit::prepare(gTrip.mTransit);
 			if (gTrip.mHasArena)
-				madeboss::plan(gTrip.mAct.mSeed, gTrip.mIndex / 2);
+			{
+				// In the gauntlet, he's each third boss
+				const bool isMechasTurn = (gTrip.mKind == Journey::GAUNTLET && (gTrip.mIndex / 2) % 3 == 2);
+				madeboss::plan((gTrip.mKind == Journey::DUEL) ? gTrip.mNameSeed : gTrip.mAct.mSeed, gTrip.mIndex / 2, (gTrip.mKind == Journey::DUEL) ? madeboss::Who::DUEL : isMechasTurn ? madeboss::Who::MECHA_SONIC : madeboss::Who::ANYONE);
+			}
 			RMX_LOG_INFO("Act Machine: " << getTitle() << ", act " << (gTrip.mIndex + 1) << ", " << gZoneName << (gTrip.mHasArena ? (", with " + madeboss::getName()) : std::string()));
 		}
 
@@ -669,7 +695,7 @@ namespace n3ds
 		}
 
 		bool isRunning()	{ return gRunning; }
-		bool isBusy()		{ return gRunning && (gPhase != Phase::PLAYING || transit::isRunning() || gToArrive || (gBossBegun && gBossBeaten == 0)); }
+		bool isBusy()		{ return gRunning && (gPhase != Phase::PLAYING || transit::isRunning() || gToArrive || gTrip.mKind == Journey::DUEL || (gBossBegun && gBossBeaten == 0)); }
 		bool isDone()		{ return gRunning && gPhase != Phase::PLAYING; }
 		bool isArriving()	{ return gRunning && gPhase == Phase::PLAYING && (transit::isRunning() || gToArrive); }
 
@@ -783,6 +809,9 @@ namespace n3ds
 			gResult.mSeconds = gActFrames / 60;
 			gResult.mWidth = madezone::getWidth();
 			gResult.mHasBoss = gTrip.mHasArena;
+			gResult.mIsDuel = (gTrip.mKind == Journey::DUEL);
+			if (gResult.mIsDuel)
+				gResult.mSeconds = mechaboss::getSeconds();
 			gRank = machine::getRank(gResult);
 			gReward = machine::payAct(gResult);
 			pay(gReward);
@@ -862,13 +891,15 @@ namespace n3ds
 
 		const char* getTitle()
 		{
-			return (gTrip.mKind == Journey::GAUNTLET) ? "The Gauntlet" : (gTrip.mKind == Journey::ZONE) ? "Full Zone" : "Act Machine";
+			return (gTrip.mKind == Journey::DUEL) ? "Mecha Sonic" : (gTrip.mKind == Journey::GAUNTLET) ? "The Gauntlet" : (gTrip.mKind == Journey::ZONE) ? "Full Zone" : "Act Machine";
 		}
 
 		std::string getSubtitle(const char* zoneName)
 		{
 			if (gTrip.mKind == Journey::SINGLE)
 				return String(0, "Brand-new, built from %s", zoneName).toStdString();
+			if (gTrip.mKind == Journey::DUEL)
+				return "Someone wants to be the only Sonic...";
 			if (gTrip.mHasArena)
 				return String(0, "Act %d: something waits at the end...", gTrip.mIndex + 1).toStdString();
 			if (gTrip.mKind == Journey::GAUNTLET)

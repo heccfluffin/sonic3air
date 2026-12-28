@@ -3765,6 +3765,17 @@ namespace
 		}
 
 		fake::setTime(2026, 12, 24, 23, 50);
+		{
+			// The calendar
+			const uint32_t day = chaos::get().mDate;
+			check(chaos::getWeekday(20261228) == 0 && chaos::getWeekday(20270101) == 4 && chaos::getWeekday(20280229) == 1, "the calendar knows the days of the week");
+			check(chaos::addDays(20261231, 1) == 20270101 && chaos::addDays(20280228, 1) == 20280229 && chaos::addDays(20270228, 1) == 20270301 && chaos::addDays(20270301, -1) == 20270228 && chaos::addDays(day, 400) > day &&
+				  chaos::getDaysBetween(day, chaos::addDays(day, 400)) == 400 && chaos::addDays(chaos::addDays(day, 400), -400) == day, "... and gets from one day to another, over the years");
+			const chaos::Daily next = chaos::getForDate(chaos::addDays(day, 1));
+			check(chaos::get().mDate == day && next.mDate == chaos::addDays(day, 1) && !next.mBeaten && next.mTries == 0, "looking ahead doesn't change today's challenge");
+			check(chaos::getForDate(20261225).mHoliday == chaos::Holiday::CHRISTMAS, "Christmas is in the calendar");
+			check(!chaos::wasBeaten(19990101), "nobody has beaten anything in 1999");
+		}
 		const chaos::Daily first = chaos::get();
 		check(first.mZone < 12 && first.mTries == 0 && !first.mBeaten, "a new one today, not tried yet");
 		chaos::addTry();
@@ -3785,6 +3796,7 @@ namespace
 		fake::setTime(2026, 12, 28, 9, 0);
 		check(chaos::beat(chaos::get().mDate) && chaos::get().mStreak == 1 && chaos::get().mTotalBeaten == 5, "after a day left out, the streak starts over; the total goes on");
 		check(chaos::get().mEmeralds == 3 && chaos::get().mSuperEmeralds == 0 && !chaos::takeEmeraldSet(), "Super and Doom challenges bring no Chaos Emeralds, all others one each; three can't be put into a save");
+		check(chaos::wasBeaten(20261224) && chaos::wasBeaten(20261225) && !chaos::wasBeaten(20261226) && !chaos::wasBeaten(20261227) && chaos::getForDate(20261225).mBeaten && chaos::getForDate(20261228).mBeaten, "the calendar shows which days were beaten");
 		filewriter::waitUntilDone();
 	}
 
@@ -3797,6 +3809,7 @@ namespace
 		const chaos::Daily& daily = chaos::get();
 		check(daily.mTries == 7 && daily.mBeaten && daily.mTotalBeaten == 12 && daily.mStreak == 3, "today's is still beaten after a restart");
 		check(!chaos::beat(20261224), "... and can't be won again");
+		check(chaos::wasBeaten(20261224) && chaos::wasBeaten(20261222) && !chaos::wasBeaten(20261221), "from before the calendar: the days of the current streak are marked");
 		check(daily.mEmeralds == 12, "wins from before there were emeralds count for them too");
 		check(daily.mSuperEmeralds == 2, "Super Emeralds are still there after a restart");
 		check(chaos::takeEmeraldSet() && daily.mEmeralds == 5 && !chaos::takeEmeraldSet(), "seven of them can be put into a save, once");
@@ -4538,7 +4551,7 @@ static void actMachine()
 	good.mWidth = 8800;			// 105 seconds are fine for it
 	good.mSeconds = 90;
 	good.mRings = 60;
-	check(machine::getGoodSeconds(8800, false) == 105 && machine::getGoodSeconds(8800, true) == 150, "a longer act and a boss give more time");
+	check([] { machine::Result act; act.mWidth = 8800; const int alone = machine::getGoodSeconds(act); act.mHasBoss = true; return alone == 105 && machine::getGoodSeconds(act) == 150; }(), "a longer act and a boss give more time");
 	check(machine::getPoints(good) == 100 && machine::getRank(good) == Rank::S, "fast, rich and not hurt is an S");
 	machine::Result lost = good;
 	lost.mLives = 1;
@@ -4586,8 +4599,24 @@ static void actMachine()
 	check(reward.mRings == 1000 && !reward.mIsRecord && reward.mVouchers == 0 && records.mGauntletBest == 5, "four after that aren't a record");
 	check(records.onGauntlet(500, 20261228).mRings == 21000 && records.mGauntletBest == 500, "there's a limit for the rings, but not for the record");
 
+	machine::Result duel;
+	duel.mIsDuel = true;
+	duel.mSeconds = 140;
+	duel.mHits = 2;
+	check(machine::getRank(duel) == Rank::S, "a quick duel is an S, no matter how few rings there are");
+	duel.mSeconds = 260;
+	duel.mLives = 1;
+	check(machine::getRank(duel) == Rank::B || machine::getRank(duel) == Rank::C, "a slow one with a life lost isn't");
+	reward = records.onDuel(200, Rank::A, 20261228);
+	check(reward.mRings == 2000 && reward.mXp == 100 && reward.mVouchers == 1 && reward.mBoxes == 1 && !reward.mIsRecord && records.mDuelBest == 200, "Mecha Sonic, for the first time");
+	reward = records.onDuel(150, Rank::S, 20261228);
+	check(reward.mRings == 750 && reward.mVouchers == 0 && reward.mBoxes == 0 && reward.mIsRecord && records.mDuelBest == 150, "faster, but on the same day");
+	reward = records.onDuel(300, Rank::C, 20261229);
+	check(reward.mRings == 1000 && reward.mVouchers == 1 && !reward.mIsRecord && records.mDuelBest == 150 && records.mDuels == 3, "slower, on the next day");
+
 	machine::Records copy;
 	copy.fromText(records.toText());
+	check(copy.mDuels == 3 && copy.mDuelBest == 150 && copy.mDuelDate == 20261229, "the duels are saved, too");
 	check(copy.toText() == records.toText() && copy.mMedals[3] == 4 && copy.mActs == 31 && copy.mGauntletBest == 500, "saved and loaded again");
 	copy.fromText("acts=12\nmedals=9x4\nsomething=5\nbest");
 	check(copy.mActs == 12 && copy.mMedals[0] == 0 && copy.mMedals[1] == 0 && copy.mMedals[2] == 4 && copy.mGauntletBest == 0, "a damaged file");

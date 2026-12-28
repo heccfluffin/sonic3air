@@ -43,6 +43,8 @@ namespace n3ds
 			const int NUM_ACTS = (int)(sizeof(ACTS) / sizeof(ACTS[0]));
 
 			Daily gDaily;
+			const size_t MAX_WON = 200;
+			std::vector<uint32_t> gWon;		// The days with a beaten challenge, YYYYMMDD
 			std::string gSavedText;
 			bool gLoaded = false;
 
@@ -120,7 +122,7 @@ namespace n3ds
 				}
 			}
 
-			void chooseHoliday(int day)
+			void chooseHoliday(Daily& daily, int day)
 			{
 				// The holiday's own modifier, and two others that suit it, in a fitting place
 				struct Festival { uint8_t mZone, mAct;  Modifier mOthers[2]; };
@@ -134,13 +136,13 @@ namespace n3ds
 					{ { 1, 1, { Modifier::TURBO, Modifier::HICCUPS } },			{ 1, 1, { Modifier::TURBO, Modifier::HICCUPS } } },				// Sonic's birthday (that's from the chili)
 					{ { 7, 1, { Modifier::SHADOW, Modifier::MOON_GRAVITY } },		{ 7, 1, { Modifier::SHADOW, Modifier::MOON_GRAVITY } } }			// Halloween: Mushroom Hill in autumn colors, by moonlight
 				};
-				const Festival& festival = FESTIVALS[(int)gDaily.mHoliday][day & 1];
-				gDaily.mZone = festival.mZone;
-				gDaily.mAct = festival.mAct;
-				gDaily.mModifiers[0] = (Modifier)(FIRST_HOLIDAY + (int)gDaily.mHoliday - 1);
-				gDaily.mModifiers[1] = festival.mOthers[0];
-				gDaily.mModifiers[2] = festival.mOthers[1];
-				gDaily.mNumModifiers = 3;
+				const Festival& festival = FESTIVALS[(int)daily.mHoliday][day & 1];
+				daily.mZone = festival.mZone;
+				daily.mAct = festival.mAct;
+				daily.mModifiers[0] = (Modifier)(FIRST_HOLIDAY + (int)daily.mHoliday - 1);
+				daily.mModifiers[1] = festival.mOthers[0];
+				daily.mModifiers[2] = festival.mOthers[1];
+				daily.mNumModifiers = 3;
 			}
 
 			// The set number "index" of those with "size" out of "count" things, as bits
@@ -175,73 +177,76 @@ namespace n3ds
 				}
 			}
 
-			void chooseDoom(int day)
+			void chooseDoom(Daily& daily, int day)
 			{
 				const int index = draw(day / DOOM_EVERY_DAYS, getNumSets(DOOM_OTHERS, NUM_DOOM_MODIFIERS - 2), 0x6d0063u);
-				setDoomModifiers(gDaily, getSet(DOOM_OTHERS, NUM_DOOM_MODIFIERS - 2, index));
+				setDoomModifiers(daily, getSet(DOOM_OTHERS, NUM_DOOM_MODIFIERS - 2, index));
 			}
 
-			void choose(uint32_t date)
+			void choose(Daily& daily, uint32_t date)
 			{
 				const int day = getDayNumber(date);
 				const int act = draw(day, NUM_ACTS, 0x0c4a05u);
-				gDaily.mDate = date;
-				gDaily.mZone = ACTS[act][0];
-				gDaily.mAct = ACTS[act][1];
+				daily.mDate = date;
+				daily.mZone = ACTS[act][0];
+				daily.mAct = ACTS[act][1];
 				int holidayDay = 0;
-				gDaily.mHoliday = getHoliday(date, &holidayDay);
-				gDaily.mIsDoom = isDoomDay(date);
-				gDaily.mIsSuper = isSuperDay(date) && !gDaily.mIsDoom && !gDaily.isHoliday();
-				gDaily.mTries = 0;
-				gDaily.mBeaten = false;
-				gDaily.mEscaping = false;
-				gDaily.mIsMade = !gDaily.mIsDoom && !gDaily.isHoliday() && draw(day, MADE_EVERY_DAYS, 0x4d61de5u) == 0;
-				if (gDaily.mIsMade)
+				daily.mHoliday = getHoliday(date, &holidayDay);
+				daily.mIsDoom = isDoomDay(date);
+				daily.mIsSuper = isSuperDay(date) && !daily.mIsDoom && !daily.isHoliday();
+				daily.mTries = 0;
+				daily.mBeaten = false;
+				daily.mEscaping = false;
+				daily.mIsMade = !daily.mIsDoom && !daily.isHoliday() && draw(day, MADE_EVERY_DAYS, 0x4d61de5u) == 0;
+				if (daily.mIsMade)
 				{
-					gDaily.mTheme = draw(day / MADE_EVERY_DAYS, madeact::ROBOTNIKLAND, 0x7e3a1fu);
-					gDaily.mSeed = date * 2654435761u;
-					if (gDaily.mTheme == madeact::CARNIVAL_NIGHT && (gDaily.mSeed >> 20) % 2 == 0)
-						gDaily.mTheme = madeact::ROBOTNIKLAND;			// The other days stay the same as in older builds
-					madeact::getTheme(gDaily.mTheme, gDaily.mZone, gDaily.mAct);
+					daily.mTheme = draw(day / MADE_EVERY_DAYS, madeact::ROBOTNIKLAND, 0x7e3a1fu);
+					daily.mSeed = date * 2654435761u;
+					if (daily.mTheme == madeact::CARNIVAL_NIGHT && (daily.mSeed >> 20) % 2 == 0)
+						daily.mTheme = madeact::ROBOTNIKLAND;			// The other days stay the same as in older builds
+					madeact::getTheme(daily.mTheme, daily.mZone, daily.mAct);
 				}
-				if (gDaily.mIsDoom)
+				if (daily.mIsDoom)
 				{
-					chooseDoom(day);
+					chooseDoom(daily, day);
 					return;
 				}
-				if (gDaily.isHoliday())
+				if (daily.isHoliday())
 				{
-					chooseHoliday(holidayDay);
+					chooseHoliday(daily, holidayDay);
 					return;
 				}
-				gDaily.mNumModifiers = 0;
+				daily.mNumModifiers = 0;
 				for (int kind = 0; kind < NUM_KINDS; ++kind)
 				{
 					const int count = getNumOfKind(kind);
 					const int drawn = draw(day, count, 0x3c6ef372u * (uint32_t)(kind + 1));
-					if (gDaily.mIsSuper && kind == 1)
+					if (daily.mIsSuper && kind == 1)
 					{
 						// Three of the dangers: any three, each set of them once before one comes again
 						const int bits = getSet(count, 3, draw(day / SUPER_EVERY_DAYS, getNumSets(count, 3), 0x77d1a3u));
 						for (int k = 0; k < count; ++k)
 						{
 							if (bits & (1 << k))
-								gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(KIND_STARTS[kind] + k);
+								daily.mModifiers[daily.mNumModifiers++] = (Modifier)(KIND_STARTS[kind] + k);
 						}
 					}
 					else
 					{
-						gDaily.mModifiers[gDaily.mNumModifiers++] = (Modifier)(KIND_STARTS[kind] + drawn);
+						daily.mModifiers[daily.mNumModifiers++] = (Modifier)(KIND_STARTS[kind] + drawn);
 					}
 				}
 			}
 
 			std::string toText()
 			{
-				char text[288];
+				char text[288];			// The days follow below
 				snprintf(text, sizeof(text), "date=%u\ntries=%u\nbeaten=%d\nescaping=%d\ntotal=%u\nstreak=%u\nlast_beaten=%u\nemeralds=%u\nsuper_emeralds=%u\n", (unsigned)gDaily.mDate, (unsigned)gDaily.mTries,
 						 gDaily.mBeaten ? 1 : 0, gDaily.mEscaping ? 1 : 0, (unsigned)gDaily.mTotalBeaten, (unsigned)gDaily.mStreak, (unsigned)gDaily.mLastBeaten, (unsigned)gDaily.mEmeralds, (unsigned)gDaily.mSuperEmeralds);
-				return text;
+				std::string result = text;
+				for (uint32_t date : gWon)
+					result += "won=" + std::to_string(date) + "\n";
+				return result;
 			}
 
 			void load()
@@ -267,12 +272,20 @@ namespace n3ds
 						else if (sscanf(line, "last_beaten=%u", &value) == 1)	gDaily.mLastBeaten = value;
 						else if (sscanf(line, "emeralds=%u", &value) == 1)		{ gDaily.mEmeralds = value;  hasEmeralds = true; }
 						else if (sscanf(line, "super_emeralds=%u", &value) == 1)	gDaily.mSuperEmeralds = value;
+						else if (sscanf(line, "won=%u", &value) == 1)			gWon.push_back(value);
 					}
 					fclose(file);
 				}
+				if (gWon.empty() && gDaily.mLastBeaten != 0)
+				{
+					// From before each day was written down: at least the current row of them is known
+					uint32_t day = gDaily.mLastBeaten;
+					for (uint32_t k = 0; k < std::min<uint32_t>(std::max<uint32_t>(gDaily.mStreak, 1), MAX_WON); ++k, day = getDayBefore(day))
+						gWon.insert(gWon.begin(), day);
+				}
 				if (!hasEmeralds)
 					gDaily.mEmeralds = gDaily.mTotalBeaten * REWARD_EMERALDS;	// From before there were any: those wins count as well
-				choose(today());
+				choose(gDaily, today());
 				if (date == gDaily.mDate)
 				{
 					gDaily.mTries = tries;
@@ -288,7 +301,7 @@ namespace n3ds
 			load();
 			const uint32_t date = today();
 			if (gDaily.mDate != date)
-				choose(date);
+				choose(gDaily, date);
 			return gDaily;
 		}
 
@@ -316,6 +329,9 @@ namespace n3ds
 				return false;
 			gDaily.mStreak = (gDaily.mLastBeaten != 0 && getDayNumber(date) - getDayNumber(gDaily.mLastBeaten) == 1) ? (gDaily.mStreak + 1) : 1;
 			gDaily.mLastBeaten = date;
+			gWon.push_back(date);
+			if (gWon.size() > MAX_WON)
+				gWon.erase(gWon.begin());
 			if (gDaily.mDate == date)
 			{
 				gDaily.mBeaten = true;
@@ -336,6 +352,41 @@ namespace n3ds
 			save();
 			RMX_LOG_INFO("Chaos Challenge: beaten, " << gDaily.mTotalBeaten << " in total, " << gDaily.mStreak << " in a row");
 			return true;
+		}
+
+		Daily getForDate(uint32_t date)
+		{
+			const Daily& daily = get();
+			if (date == daily.mDate)
+				return daily;
+			Daily other;
+			choose(other, date);
+			other.mBeaten = wasBeaten(date);
+			return other;
+		}
+
+		bool wasBeaten(uint32_t date)
+		{
+			get();
+			return std::find(gWon.begin(), gWon.end(), date) != gWon.end();
+		}
+
+		int getDaysBetween(uint32_t from, uint32_t to)  { return getDayNumber(to) - getDayNumber(from); }
+		int getWeekday(uint32_t date)  { return (getDayNumber(date) + 2) % 7; }
+
+		uint32_t addDays(uint32_t date, int days)
+		{
+			for (; days < 0; ++days)
+				date = getDayBefore(date);
+			for (; days > 0; --days)
+				date = ((int)(date % 100) < getMonthLength((int)(date / 10000), (int)(date / 100 % 100))) ? (date + 1) : (date / 100 % 100 == 12) ? ((date / 10000 + 1) * 10000 + 101) : ((date / 100 + 1) * 100 + 1);
+			return date;
+		}
+
+		int getMonthLength(int year, int month)
+		{
+			static const uint8_t LENGTHS[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+			return LENGTHS[(month + 11) % 12] + ((month == 2 && (year % 4) == 0) ? 1 : 0);
 		}
 
 		int getNumActs()  { return NUM_ACTS; }

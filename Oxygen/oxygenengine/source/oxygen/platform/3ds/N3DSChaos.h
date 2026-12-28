@@ -150,6 +150,12 @@ namespace n3ds
 		};
 
 		const Daily& get();			// Today's
+		Daily getForDate(uint32_t date);	// Any other day's: everybody gets the same ones, so they're known long before
+		bool wasBeaten(uint32_t date);
+		int getDaysBetween(uint32_t from, uint32_t to);
+		int getWeekday(uint32_t date);		// 0 for Monday
+		uint32_t addDays(uint32_t date, int days);
+		int getMonthLength(int year, int month);	// January is 1
 		void addTry();
 		bool beat(uint32_t date);	// Of the day the try was started on (it may be past midnight by now); true if this gave the reward
 		void reachEscape(uint32_t date);	// Doom: the act of that day is beaten, the escape can be started right away from now on

@@ -450,6 +450,7 @@ namespace n3ds
 			const uint16 right = (uint16)(gAct.getWidth() - VideoOut::instance().getScreenWidth());
 			const uint16 bottom = (uint16)(gAct.mBottom - 240);
 			limits[0] = limits[1] = 0;
+			limits[4] = limits[5] = 0;
 			limits[2] = (uint8)(right >> 8);
 			limits[3] = (uint8)right;
 			limits[6] = (uint8)(bottom >> 8);
@@ -529,12 +530,13 @@ namespace n3ds
 			gAct = madeact::Act();
 		}
 
-		bool install(int theme, uint32 seed, uint32 nameSeed, bool hasArena, int number)
+		bool install(int theme, uint32 seed, uint32 nameSeed, bool hasArena, int number, bool isDuel)
 		{
 			remove();
 			madeact::Wishes wishes;
 			wishes.mNameSeed = nameSeed;
 			wishes.mHasArena = hasArena;
+			wishes.mIsDuel = isDuel;
 			gNumber = number;
 			gAct = madeact::build(theme, seed, emu().getRom(), emu().getRomSize(), wishes);
 			if (!gAct.isValid())
@@ -717,9 +719,13 @@ namespace n3ds
 			emulatorInterface.writeMemory16(0xffffee14, left);
 			emulatorInterface.writeMemory16(0xffffee0e, right);		// move_area.right
 			emulatorInterface.writeMemory16(0xffffee16, right);
+			emulatorInterface.writeMemory16(0xffffee10, 0);			// move_area.top: the rides between the acts hold the camera with it, and it has to be free again afterwards
+			emulatorInterface.writeMemory16(0xffffee18, 0);
 			uint16 bottom = (uint16)(gAct.mBottom - 240);
 			if (gArenaBottom >= 0)
 			{
+				// Now and then, the camera stays behind for a while. The game draws two new rows of tiles in a frame at most, so it must not have to catch up at once
+				gArenaBottom = std::max(gArenaBottom, (int)(int16)emulatorInterface.readMemory16(0xffffee84) - 16);
 				if (gArena == Arena::LOCKED)
 				{
 					const int goal = std::min(getGround((gAct.mArenaFrom + gAct.mArenaTo) / 2) - 178, (int)bottom);

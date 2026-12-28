@@ -20,7 +20,7 @@ namespace n3ds
 	{
 		// Before the act gets loaded. False if it can't be built (not the right ROM). With another act's seed for the name, it's a part of the same
 		// zone; the number is the one on the title card, or -1 for that of the act the pieces are from
-		bool install(int theme, uint32 seed, uint32 nameSeed = 0, bool hasArena = false, int number = -1);
+		bool install(int theme, uint32 seed, uint32 nameSeed = 0, bool hasArena = false, int number = -1, bool isDuel = false);
 		bool installPrison(int prison, uint32 seed, int theme = -1);	// See "madeact::Prison"; in any zone
 		bool holdInPrison();							// Before each frame, after "update". True if the character had to be moved
 		void leavePrison();								// Back to the act that was there before, if there was one
