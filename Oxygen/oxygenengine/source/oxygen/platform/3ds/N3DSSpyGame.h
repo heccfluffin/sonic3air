@@ -1,0 +1,447 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: the rules of Eggspionage, an idea by celi. Up to ten of them are on an airship and have work to do, but one or two are
+*	spies in disguise. No 3DS code and no pictures in here, so whole rounds can be played by the host test.
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+
+namespace n3ds
+{
+	namespace spygame
+	{
+		static const int MAX_PLAYERS = 10;
+		static const int TICKS = 60;				// In a second
+
+		// The ship: three decks with four rooms each
+		static const int NUM_DECKS = 3;				// 0 is the one at the top
+		static const int ROOMS_PER_DECK = 4;
+		static const int NUM_ROOMS = NUM_DECKS * ROOMS_PER_DECK;
+		static const int ROOM_WIDTH = 416;
+		static const int DECK_HEIGHT = 152;
+		static const int FLOOR_Y = 135;				// In a room
+		static const int SHIP_WIDTH = ROOM_WIDTH * ROOMS_PER_DECK;
+		static const int SHIP_HEIGHT = DECK_HEIGHT * NUM_DECKS;
+		static const int DINING_HALL = 6;			// Where everyone starts and meets
+		static const int BUTTON_X = ROOM_WIDTH * 2 + 208;
+
+		struct Platform { int mRoom, mX, mWidth, mY; };		// In the room. Everyone can jump up through it
+		struct Shaft { int mDeck, mSpringX, mTrapX; };		// From this deck up to the next, and back down through a trapdoor there
+		enum class Work : uint8_t { PUMP = 0, SEQUENCE, TIMING, MEMORY, _NUM };
+		struct Station { int mRoom, mX; Work mWork; const char* mName; };		// In the ship
+		struct Vent { int mRoom, mX, mNext; };
+		static const int NUM_PLATFORMS = 11;
+		static const int NUM_SHAFTS = 4;
+		static const int NUM_STATIONS = 16;
+		static const int NUM_VENTS = 6;
+		static const int TRAP_WIDTH = 32;
+		extern const Platform PLATFORMS[NUM_PLATFORMS];
+		extern const Shaft SHAFTS[NUM_SHAFTS];
+		extern const Station STATIONS[NUM_STATIONS];
+		extern const Vent VENTS[NUM_VENTS];
+		const char* getRoomName(int room);
+		inline int getFloor(int deck)				{ return deck * DECK_HEIGHT + FLOOR_Y; }
+		int getRoomAt(float x, float y);
+
+		enum class Sabotage : uint8_t { NONE = 0, LIGHTS, ENGINE };
+		int getRepairX(Sabotage sabotage);
+		int getRepairRoom(Sabotage sabotage);
+
+		// Everything that can be said, there's no other way to talk
+		enum class Say : uint8_t
+		{
+			NONE = 0,
+			FOUND,			// Place
+			CALLED,			// Pressed the button
+			WHERE,			// "I was in ..." (place)
+			SAW,			// Who, and place
+			HEADING,		// Who, and the place they went to
+			SUSPECT,		// Who
+			WITNESS,		// Who: "I SAW it!"
+			VOUCH,			// Who
+			ASK,			// Who
+			LIAR,			// Who: "That's a lie!"
+			BACK,			// Who has told the truth: "I saw it, too!"
+			DENY,
+			// An alibi. All of them can be checked by those who were around
+			WITH,			// Who, and place
+			ALONE,			// Place
+			WORKING,		// Place
+			PASSING,		// Place
+			NOBODY,			// Place: "There was nobody"
+			SAWNOBODY,
+			// About somebody else
+			NEAR,			// Who: "right next to the capsule!"
+			VENTED,			// Who, and place
+			SEENWORK,		// Who, and place
+			STALKS,			// Who
+			QUICK,			// Who has found it suspiciously fast
+			AGREE,			// Who
+			CHANGED,		// Who has told something else before
+			VOTEFOR,		// Who
+			// Questions, and answers
+			ASK_WHO,		// Who: "Who was with you?"
+			ASK_SEEN,		// Who: "Have you seen anyone?"
+			ASK_WHY,		// Who: "How do you know?"
+			ADMIT,
+			FEELING,
+			DUNNO,
+			SORRY,			// "I mixed that up"
+			GRATEFUL,		// Who
+			TAMPER,			// Who, and place: "They broke something there!"
+			ASK_DOING,		// Who, and place: "What did you do there?"
+			SKIP,
+			// On the way
+			FOLLOW,
+			WARN,			// Who
+			TRUST,			// Who
+			HELP,
+			YES,
+			NO,
+			STOPPED,
+			THANKS,
+			_NUM
+		};
+		struct Line
+		{
+			Say mSay = Say::NONE;
+			int8_t mFrom = -1;
+			int8_t mWho = -1;
+			int8_t mPlace = -1;
+			uint8_t mVariant = 0;
+			uint32_t mTick = 0;
+		};
+		static const int NUM_VARIANTS = 5;			// At most
+		bool needsWho(Say say);
+		bool needsPlace(Say say);
+		bool hasVent(int room);
+		std::string getPlaceText(int room, bool withIn, bool isStart = false);		// "in the Vault" or "the Vault"
+		std::string getText(const Line& line, const std::string* names);		// One for each player
+
+		struct Personality
+		{
+			float mGullible;		// Believes what others say
+			float mTalkative;
+			float mBold;			// Votes early, and accuses
+			float mEyes;			// Of all there is to see
+			float mWork;			// Speed
+		};
+		static const int NUM_PERSONALITIES = MAX_PLAYERS;
+		const Personality& getPersonality(int index);
+
+		struct Input
+		{
+			int mMove = 0;
+			bool mUp = false;
+			bool mDown = false;
+			bool mJump = false;			// Just pressed
+			bool mJumpHeld = false;
+			bool mUse = false;			// Just pressed, like the others from here on
+			bool mCapture = false;
+			Say mSay = Say::NONE;		// One of those on the way
+			Sabotage mSabotage = Sabotage::NONE;
+		};
+
+		struct Job
+		{
+			int8_t mStation = 0;
+			bool mDone = false;
+		};
+
+		struct Player
+		{
+			uint8_t mCharacter = 0;		// Within the cast, that's also the personality
+			bool mIsHuman = false;
+			bool mIsSpy = false;
+			bool mIsOut = false;		// Locked in a capsule, or thrown off the ship: goes on as a Flicky
+			bool mWasThrown = false;
+			float mX = 0.0f;
+			float mY = 0.0f;			// The feet
+			float mSpeedX = 0.0f;
+			float mSpeedY = 0.0f;
+			bool mOnGround = true;
+			bool mToRight = true;
+			bool mRolling = false;		// Up by a spring, or jumping
+			bool mSprung = false;
+			int8_t mVent = -1;			// Inside
+			int mVentTicks = 0;
+			int8_t mStation = -1;		// Busy there
+			bool mRepairs = false;
+			bool mTampers = false;		// Does the opposite of work there
+			int mWorkTicks = 0;
+			int mCooldown = 0;			// Until the next capture
+			int mCalls = 1;				// How often the button may still be pressed
+			std::vector<Job> mJobs;
+			int8_t mFollows = -1;
+			Line mBubble;				// What they're saying
+			int mTalkPause = 0;
+
+			int getRoom() const			{ return getRoomAt(mX, mY); }
+			int getDeck() const			{ return getRoom() / ROOMS_PER_DECK; }
+			int getJobsDone() const;
+		};
+
+		struct Capsule
+		{
+			int mWho = 0;
+			float mX = 0.0f;
+			int mDeck = 0;
+			uint32_t mTick = 0;
+		};
+
+		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
+		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, BUBBLE, LINE, VOTE, VOTED, THROWN, OVER, BUSY };
+		struct EventInfo { Event mEvent; int mWho; };
+		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS };
+
+		struct Setup
+		{
+			int mPlayers = MAX_PLAYERS;
+			int mSpies = 2;
+			int mJobs = 5;
+			int mRole = 0;				// Of the first one: 0 random, 1 crew, 2 spy
+			int mCharacter = 0;
+			bool mAllBots = false;
+			uint32_t mSeed = 1;
+		};
+
+		// Everybody writes down whom they see: where, when, and where that one went from there
+		struct Note
+		{
+			uint32_t mTick = 0;
+			int8_t mRoom = -1;
+			int8_t mHeading = -1;		// Out of sight, and on the way to there. -1 for not known
+			bool mWorked = false;		// They were busy with a job
+		};
+		static const size_t MAX_NOTES = 8;		// About each one, the oldest ones get lost
+
+		class Game
+		{
+		public:
+			void start(const Setup& setup);
+			void update(const Input* inputs);			// One for each player, only those of humans matter
+
+			inline Phase getPhase() const				{ return mPhase; }
+			inline int getPhaseTicks() const			{ return mPhaseTicks; }
+			inline uint32_t getTick() const				{ return mTick; }
+			inline int getNumPlayers() const			{ return (int)mPlayers.size(); }
+			inline const Player& getPlayer(int index) const	 { return mPlayers[index]; }
+			inline const std::vector<Capsule>& getCapsules() const	{ return mCapsules; }
+			inline Sabotage getSabotage() const			{ return mSabotage; }
+			inline int getSabotageTicks() const			{ return mSabotageTicks; }		// Left for the engine
+			inline int getSabotagePause() const			{ return mSabotagePause; }
+			int getRepairPercent() const;
+			int getWorkPercent() const;
+			inline const std::vector<Job>& getTricks() const	{ return mTricks; }		// The spies' secret jobs. If all of them are done, they win
+			int getTricksDone() const;
+			int getTrick(int player) const;				// The station of one that's right there, or -1
+			bool canSee(int from, int to) const;
+			bool canSeePlace(int from, float x, int deck) const;
+			float getVision(int player) const;
+
+			// What there is to do for someone who's there
+			enum class Action : uint8_t { NONE = 0, REPORT, REPAIR, WORK, VENT, BUTTON, LEAVE_VENT };
+			Action getAction(int player) const;
+			int getVictim(int player) const;			// Of a spy; -1 for nobody in reach
+			int getStation(int player) const;			// With something to do for them
+			void finishWork(int player);				// A human has done it, or gave up
+			void cancelWork(int player);
+
+			// The meeting
+			inline int getCaller() const				{ return mCaller; }
+			inline int getMeetingPlace() const			{ return mMeetingPlace; }		// -1: somebody has pressed the button
+			inline const std::vector<Line>& getLines() const  { return mLines; }
+			bool say(int player, Say say, int who, int place);		// False if it's too soon after the last one
+			void setReady(int player);					// To vote
+			const Line* getQuestion(int player) const;	// What somebody has asked them, or said about them, as long as they haven't answered
+			static const int SKIP_VOTE = -1;
+			static const int NO_VOTE = -2;
+			void vote(int player, int who);
+			inline int getVote(int player) const		{ return mVotes[player]; }
+			inline int getThrown() const				{ return mThrown; }				// -1 for nobody
+			int getVotingTicksLeft() const;
+			int getTalkingTicksLeft() const;
+
+			inline Ending getEnding() const				{ return mEnding; }
+			inline bool haveSpiesWon() const			{ return mEnding == Ending::FEW_LEFT || mEnding == Ending::ENGINE || mEnding == Ending::TRICKS; }
+
+			bool takeEvent(EventInfo& outEvent);
+
+			const std::vector<Note>& getNotes(int of, int about) const	{ return mMinds[of].mNotes[about]; }
+			inline uint32_t getMeetingTick() const		{ return mMeetingTick; }
+
+			float getPatience(int of) const				{ return mMinds[of].mPatience; }
+
+			// Only for the test and for the end, where everything comes to light
+			float getSuspicion(int of, int about) const	{ return mMinds[of].mSuspicion[about]; }
+			float getTrust(int of, int in) const		{ return 1.0f - mMinds[of].mSuspicion[in]; }		// Everybody has their own opinion of everybody
+			bool hasWitnessed(int of, int who) const	{ return mMinds[of].mCertain[who]; }
+			inline int getNumCaptures(int player) const	{ return mMinds[player].mCaptures; }
+
+		private:
+			struct Sighting
+			{
+				uint32_t mTick = 0;				// 0 for never
+				int8_t mRoom = -1;
+				int mTogether = 0;				// For how long, it wears off slowly
+			};
+			enum class Plan : uint8_t { IDLE = 0, WORK, WANDER, REPAIR, REPORT, BUTTON, HUNT, FLEE, FOLLOW, COME, TRICK };
+			struct Mind
+			{
+				float mSuspicion[MAX_PLAYERS] = { 0 };
+				bool mCertain[MAX_PLAYERS] = { false };
+				Sighting mSeen[MAX_PLAYERS];
+				std::vector<Note> mNotes[MAX_PLAYERS];
+				bool mInSight[MAX_PLAYERS] = { false };
+				Plan mPlan = Plan::IDLE;
+				float mGoalX = 0.0f;
+				int mGoalDeck = 0;
+				int mPlanTicks = 0;				// Until it's given up
+				int mPause = 0;
+				int mJob = -1;
+				int mTarget = -1;
+				int mStuck = 0;
+				float mLastX = 0.0f;
+				// In a meeting
+				int mTurn = 0;					// Until the next line
+				int mSpoken = 0;
+				int mAskedBy = -1;
+				Say mAsked = Say::NONE;
+				Say mAccusedOf = Say::NONE;
+				int mConfirms = -1;				// Whose alibi they are
+				int mThanks = -1;
+				float mPatience = 0.0f;			// Would rather wait than throw out the wrong one
+				int mNumClaims = 0;				// Different ones
+				int mSorries = 0;
+				bool mWantsVote = false;		// Has said whom to vote for
+				bool mSeenVent[MAX_PLAYERS] = { false };
+				int8_t mVentRoom[MAX_PLAYERS] = { 0 };
+				int mTamperTicks[MAX_PLAYERS] = { 0 };		// For how long they've watched it
+				int8_t mTamperRoom[MAX_PLAYERS] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };	// What they haven't talked about yet
+				int mAskedPlace = -1;
+				// What a spy has learned about the others: who's often on their own, and who's always close behind
+				float mLoner[MAX_PLAYERS] = { 0 };
+				float mTrails[MAX_PLAYERS] = { 0 };
+				int mAim = 0;					// Not too hasty
+				int mCareful = 0;				// Somebody came by, so better not now
+				bool mStrikes = false;			// Together with the other spy
+				int mWonders = -1;				// Has asked them what they were doing
+				bool mAccused = false;
+				bool mDenied = false;
+				int mClaim = -1;				// The room they've said
+				uint32_t mAccusedOnes = 0;		// A bit for each one they have accused
+				int mAccusedFrom = -1;
+				int mAccuser = -1;				// Says they've SEEN it
+				int mLiar = -1;					// Somebody who said something that can't be true
+				int mWitnesses[MAX_PLAYERS] = { 0 };		// How many have seen it, as far as they've heard
+				uint32_t mHeard[MAX_PLAYERS] = { 0 };		// About whom, a bit for each speaker
+				int mAccuses = -1;
+				int mVoteAt = 0;
+				int mCaptures = 0;
+			};
+
+			uint32_t random(uint32_t range);
+			float randomFloat()							{ return (float)random(1000) * 0.001f; }
+			void setPhase(Phase phase);
+			void addEvent(Event event, int who = -1);
+			void bubble(int player, Say say, int who = -1);
+			void placeEveryone();
+
+			void updatePlaying(const Input* inputs);
+			void move(int index, const Input& input);
+			void act(int index, const Input& input);
+			bool isBusy(const Player& player) const		{ return player.mStation >= 0 || player.mRepairs; }
+			void capture(int spy, int victim);
+			void enterVent(int spy, int vent);
+			void leaveVent(int spy);
+			void startSabotage(int spy, Sabotage sabotage);
+			void callMeeting(int caller, int place);
+			void checkEnding();
+			int countActive(bool spies) const;
+
+			void look(int bot);
+			void takeNotes(int player);
+			const Note* findNote(int of, int about, int room, uint32_t within) const;		// Before the meeting: they were there, or on the way
+			void witness(int spy, int ventRoom = -1);
+			void suspect(int bot, int who, float change);
+			Input think(int bot);
+			void choosePlan(int bot);
+			void chooseSpyPlan(int bot);
+			Input walkTo(int bot, float x, int deck, bool& outThere);
+			void hearOnTheWay(int from, Say say, int who);
+			int findNearest(int player) const;			// Somebody visible
+
+			void startTalking();
+			void updateTalking();
+			void speak(int bot);
+			void hear(int bot, const Line& line);
+			void tellWhere(int bot, int place);
+			void tellSeen(int bot);
+			bool accuse(int bot, int who);
+			bool isWatched(int spy) const;
+			void study(int spy);
+			int getWitness(int spy, int victim, int& outCount) const;		// Those the spy knows of. There may be others
+			int getPartner(int spy, int witness) const;		// The other spy, right next to that one
+			void finishTrick(int spy);
+			bool hasRecentlySeen(int of, int about, uint32_t within) const;
+			int getTalkingTicks() const;
+			int chooseVote(int bot);
+			void addLine(int from, Say say, int who, int place);
+			void countVotes();
+
+		private:
+			Setup mSetup;
+			uint32_t mRandom = 1;
+			uint32_t mTick = 0;
+			Phase mPhase = Phase::PLAYING;
+			int mPhaseTicks = 0;
+			std::vector<Player> mPlayers;
+			std::vector<Mind> mMinds;
+			std::vector<Capsule> mCapsules;
+			std::vector<Job> mTricks;
+			std::vector<EventInfo> mEvents;
+			Sabotage mSabotage = Sabotage::NONE;
+			int mSabotageTicks = 0;
+			int mSabotagePause = 0;
+			int mRepair = 0;
+			int mCaller = -1;
+			int mMeetingPlace = -1;
+			uint32_t mMeetingTick = 0;
+			std::vector<Line> mLines;
+			int mSilence = 0;
+			int mNextLine = 0;
+			int mVotes[MAX_PLAYERS] = { 0 };
+			bool mReady[MAX_PLAYERS] = { false };
+			int mThrown = -1;
+			Ending mEnding = Ending::NONE;
+		};
+
+		// What's kept
+		struct Record
+		{
+			uint32_t mPlayed = 0;
+			uint32_t mCrewWins = 0;
+			uint32_t mSpyWins = 0;
+			uint32_t mCaptures = 0;
+			uint32_t mCorrectVotes = 0;
+			uint32_t mPaidDate = 0;			// The first three wins of a day bring rings
+			uint32_t mPaidWins = 0;
+
+			std::string toText() const;
+			void fromText(const std::string& text);
+			uint32_t onResult(uint32_t date, bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes);		// Returns the rings for it
+		};
+	#if defined(PLATFORM_3DS)
+		const Record& getRecord();
+		uint32_t onResult(bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes);
+	#endif
+	}
+}

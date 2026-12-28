@@ -19,7 +19,7 @@
 #include "oxygen/platform/3ds/N3DSShop.h"
 
 class MenuBackground;
-namespace n3ds  { namespace quiz { class Show; } namespace capsules { class Show; } }
+namespace n3ds  { namespace quiz { class Show; } namespace capsules { class Show; } namespace spygame { class Show; } }
 
 
 class N3DSMenu : public GameMenuBase
@@ -43,7 +43,7 @@ public:
 	// takes seconds to respond, which froze the game when the menu got opened for the first time
 	void preload();
 
-	inline bool isInQuiz() const  { return mState == State::QUIZ; }		// For the friends' lists
+	inline bool isInQuiz() const  { return mState == State::QUIZ || mState == State::SPYGAME; }		// For the friends' lists
 
 private:
 	enum class State
@@ -60,6 +60,7 @@ private:
 		CREDITS,		// Who made this
 		CALENDAR,		// The challenge calendar
 		QUIZ,			// Robotnik's Quiz
+		SPYGAME,		// Eggspionage
 		CAPSULES,		// Robotnik's capsule machine
 		FADE_TO_MENU,
 		FADE_TO_GAME	// Starting the Chaos Challenge
@@ -115,6 +116,7 @@ private:
 	void openWhatsNew();
 	void renderWhatsNew(float alpha);
 	void startQuiz();
+	void startSpyGame();
 	void startCapsules();
 	void updateCredits(float timeElapsed, bool accept, bool back);
 	void renderCredits(float alpha);
@@ -158,6 +160,7 @@ private:
 	bool mStartingRush = false;		// The act that gets started is the Ring Rush's
 	uint32 mQuizChoice = 0;			// For the quiz: 0 is the show of the day, 1 the endless one
 	std::unique_ptr<n3ds::quiz::Show> mQuizShow;	// While it's on
+	std::unique_ptr<n3ds::spygame::Show> mSpyShow;
 	float mQuizFade = 0.0f;			// Also for the capsule machine
 	std::unique_ptr<n3ds::capsules::Show> mCapsuleShow;
 	uint32 mZoneChoice = 0;			// The same for a full zone from it

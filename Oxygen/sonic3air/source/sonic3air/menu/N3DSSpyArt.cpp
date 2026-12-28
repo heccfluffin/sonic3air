@@ -1,0 +1,700 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: the pictures for Eggspionage (see header)
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#include "sonic3air/pch.h"
+
+#if defined(PLATFORM_3DS)
+
+#include "sonic3air/menu/N3DSSpyArt.h"
+#include "sonic3air/menu/N3DSRomSprites.h"
+#include "sonic3air/data/N3DSNorbert.h"
+#include "sonic3air/data/N3DSNorbertArt.h"
+
+#include "oxygen/application/EngineMain.h"
+#include "oxygen/platform/3ds/N3DSBadniks.h"
+
+
+namespace n3ds
+{
+	namespace spygame
+	{
+		namespace
+		{
+			using gear::rgb;
+			using gear::mix;
+			using romsprites::ArtLoad;
+			using romsprites::LevelPiece;
+			using romsprites::RomSprite;
+
+			const int W = ROOM_WIDTH;
+			const int H = DECK_HEIGHT;
+
+			// The rooms, those of a zone below each other
+			#define ROW(y) ((y) * H)
+			const LevelPiece BATTERY[] =
+			{
+				// Sky Deck
+				{ true,  0x0200, 0x0060, Recti(0, ROW(0), W, H), 0, 0 },
+				{ false, 0x0b00, 0x0118, Recti(48, ROW(0) + 15, 16, 120), 40, 0 },
+				{ false, 0x0b00, 0x0118, Recti(356, ROW(0) + 15, 16, 120), 40, 0 },
+				{ false, 0x0b00, 0x0200, Recti(0, ROW(0) + 135, W, 17), 0, 0 },
+				{ false, 0x1000, 0x0180, Recti(16, ROW(0) + 88, 96, 32), 0, 0 },
+				{ false, 0x1000, 0x0180, Recti(256, ROW(0) + 72, 96, 32), 0, 0 },
+				// Bridge, with a big window
+				{ true,  0x0000, 0x01b8, Recti(0, ROW(1), W, H), 60, 0 },
+				{ false, 0x0900, 0x0400, Recti(0, ROW(1) + 7, 256, 128), 76, 0 },
+				{ false, 0x0900, 0x0400, Recti(256, ROW(1) + 7, 160, 128), 76, 0 },
+				{ true,  0x0200, 0x0060, Recti(88, ROW(1) + 18, 240, 74), 0, 0 },
+				{ false, 0x08a0, 0x0380, Recti(0, ROW(1) + 135, W, 17), 0, 0xff181014 },
+				// Dining Hall
+				{ true,  0x0000, 0x01b8, Recti(0, ROW(2), W, H), 60, 0 },
+				{ false, 0x0280, 0x0480, Recti(0, ROW(2), 208, 96), 96, 0 },
+				{ false, 0x0280, 0x0480, Recti(208, ROW(2), 208, 96), 96, 0 },
+				{ false, 0x08a0, 0x0380, Recti(0, ROW(2) + 135, W, 17), 0, 0xff181014 },
+				// Cargo Hold
+				{ true,  0x0000, 0x01b8, Recti(0, ROW(3), W, H), 60, 0 },
+				{ false, 0x0900, 0x0400, Recti(0, ROW(3) + 7, 256, 128), 110, 0 },
+				{ false, 0x0900, 0x0400, Recti(256, ROW(3) + 7, 160, 128), 110, 0 },
+				{ false, 0x0b00, 0x0200, Recti(0, ROW(3) + 135, W, 17), 0, 0xff181014 },
+				{ false, 0x1000, 0x0180, Recti(16, ROW(3) + 90, 96, 32), 0, 0 },
+				{ false, 0x1000, 0x0180, Recti(290, ROW(3) + 72, 96, 32), 0, 0 },
+				// Engine Room
+				{ true,  0x0000, 0x04a8, Recti(0, ROW(4), W, H), 60, 0xff080810 },
+				{ false, 0x0280, 0x0480, Recti(0, ROW(4), 208, 96), 96, 0 },
+				{ false, 0x0a00, 0x0728, Recti(208, ROW(4), 208, 96), 56, 0 },
+				{ false, 0x08a0, 0x0380, Recti(0, ROW(4) + 135, W, 17), 0, 0xff181014 },
+				// Vault
+				{ true,  0x0000, 0x01b8, Recti(0, ROW(5), W, H), 60, 0 },
+				{ false, 0x0900, 0x0400, Recti(-32, ROW(5) + 7, 256, 128), 76, 0 },
+				{ false, 0x0900, 0x0400, Recti(224, ROW(5) + 7, 192, 128), 76, 0 },
+				{ false, 0x08a0, 0x0380, Recti(0, ROW(5) + 135, W, 17), 0, 0xff181014 },
+				{ false, 0x1160, 0x06b0, Recti(222, ROW(5) + 39, 64, 64), 0, 0 },
+				{ false, 0x10c0, 0x0680, Recti(222, ROW(5) + 111, 64, 24), 0, 0 }
+			};
+			const LevelPiece CASINO[] =
+			{
+				{ true,  0x0000, 0x0100, Recti(0, 0, W, H), 30, 0xff000000 },
+				{ false, 0x0b90, 0x0100, Recti(206, 7, 96, 128), 80, 0 },
+				{ false, 0x1100, 0x093f, Recti(0, 134, 224, 18), 0, 0xff100818 },
+				{ false, 0x1100, 0x093f, Recti(224, 134, 192, 18), 0, 0xff100818 },
+				{ false, 0x0600, 0x061f, Recti(0, 90, 96, 33), 0, 0 },
+				{ false, 0x0600, 0x061f, Recti(160, 72, 96, 33), 0, 0 }
+			};
+			const LevelPiece GARDEN[] =
+			{
+				{ true,  0x0000, 0x0100, Recti(0, 0, W, H), 20, 0 },
+				{ false, 0x2980, 0x0458, Recti(0, 111, W, 41), 0, 0 }
+			};
+			const LevelPiece ICE[] =
+			{
+				{ true,  0x0000, 0x0100, Recti(0, 0, W, H), 50, 0xff000000 },
+				{ false, 0x2f40, 0x0180, Recti(190, 11, 64, 125), 60, 0 },
+				{ false, 0x1a00, 0x0a80, Recti(254, 11, 64, 125), 60, 0 },
+				{ false, 0x0600, 0x037a, Recti(0, 130, W, 22), 0, 0 }
+			};
+			const LevelPiece CELLAR[] =
+			{
+				{ true,  0x0000, 0x0138, Recti(0, 0, W, H), 70, 0 },
+				{ false, 0x1200, 0x0710, Recti(150, 23, 128, 112), 30, 0 },
+				{ false, 0x0380, 0x067a, Recti(0, 129, W, 23), 0, 0 },
+				{ false, 0x0600, 0x050a, Recti(0, 80, 96, 34), 0, 0 },
+				{ false, 0x0600, 0x050a, Recti(290, 56, 64, 34), 0, 0 }
+			};
+			const LevelPiece POOL[] =
+			{
+				{ true,  0x0000, 0x0060, Recti(0, 0, W, H), 30, 0 },
+				{ false, 0x0600, 0x0100, Recti(150, 7, 128, 128), 70, 0 },
+				{ false, 0x0620, 0x047f, Recti(0, 134, W, 18), 0, 0 },
+				{ false, 0x0610, 0x0420, Recti(24, 71, 32, 64), 0, 0 },
+				{ false, 0x0610, 0x0440, Recti(72, 39, 32, 32), 0, 0 },
+				{ false, 0x0610, 0x0420, Recti(72, 71, 32, 64), 0, 0 },
+				{ false, 0x0610, 0x0420, Recti(288, 71, 32, 64), 0, 0 }
+			};
+			const LevelPiece BOILERS[] =
+			{
+				{ false, 0x1c80, 0x08f9, Recti(0, 0, W, H), 40, 0 }
+			};
+
+			struct Batch
+			{
+				uint8 mZone;
+				uint8 mAct;
+				const LevelPiece* mPieces;
+				size_t mCount;
+				int mRooms[6];
+				int mNumRooms;
+			};
+			#define PIECES(list) list, sizeof(list) / sizeof(list[0])
+			const int NUM_BATCHES = 7;
+			const Batch BATCHES[NUM_BATCHES] =
+			{
+				{ 4, 0, PIECES(BATTERY), { 0, 1, 6, 7, 9, 10 }, 6 },
+				{ 3, 0, PIECES(CASINO),	 { 2 }, 1 },
+				{ 0, 0, PIECES(GARDEN),	 { 3 }, 1 },
+				{ 5, 1, PIECES(ICE),	 { 4 }, 1 },
+				{ 7, 0, PIECES(CELLAR),	 { 5 }, 1 },
+				{ 1, 0, PIECES(POOL),	 { 8 }, 1 },
+				{ 9, 0, PIECES(BOILERS), { 11 }, 1 }
+			};
+
+			// Norbert has brought his colleagues. Who they're based on, and the color of their fur
+			struct Member
+			{
+				const char* mName;
+				int mBody;				// 0 Sonic, 1 Tails, 2 Knuckles, 3 Norbert
+				uint32 mFur;			// 0 for their own
+			};
+			const Member CREW[MAX_PLAYERS] =
+			{
+				{ "SONIC",	  0, 0 },
+				{ "TAILS",	  1, 0 },
+				{ "KNUCKLES", 2, 0 },
+				{ "NORBERT",  3, 0 },
+				{ "GILBERT",  0, rgb(0x28a838) },
+				{ "HILDA",	  1, rgb(0xf070b0) },
+				{ "EGBERT",	  2, rgb(0xd8b020) },
+				{ "RUPERT",	  0, rgb(0x8890a0) },
+				{ "WILMA",	  1, rgb(0x9058e0) },
+				{ "OTTO",	  2, rgb(0x18a0a8) }
+			};
+			const Member MILTON = { "MILTON", 0, rgb(0xe07020) };		// As long as Norbert is a secret
+
+			const int BADNIKS[MAX_PLAYERS] = { 1, 17, 12, 18, 21, 22, 26, 27, 29, 36 };
+
+			const Member& getMember(int character)
+			{
+				return (character == 3 && !norbert::get().mUnlocked) ? MILTON : CREW[character % MAX_PLAYERS];
+			}
+
+			uint32 dye(uint32 pixel, int body, uint32 fur)
+			{
+				// Only what has the color of their fur
+				const int r = pixel & 0xff;
+				const int g = pixel >> 8 & 0xff;
+				const int b = pixel >> 16 & 0xff;
+				const int high = std::max(r, std::max(g, b));
+				const int low = std::min(r, std::min(g, b));
+				if (high - low < 40)
+					return pixel;
+				bool isFur = false;
+				if (body == 0)
+					isFur = (b == high && b > r + 20);
+				else if (body == 1)
+					isFur = (r == high && g > b + 24 && g > r / 4 && (r - b) * 2 > r);		// Orange, but neither the shoes nor the white parts
+				else
+					isFur = (r == high && r > g * 2 && r > b * 3 / 2);
+				if (!isFur)
+					return pixel;
+				const int light = std::min((r * 5 + g * 6 + b * 5) * 256 / (16 * 150), 255);
+				return (light < 128) ? mix(mix(rgb(0x000000), fur, 60), fur, light * 2) : mix(fur, rgb(0xfffcf0), (light - 128) * 3 / 2);
+			}
+
+			struct Painter
+			{
+				Bitmap& mBitmap;
+				int mX, mY;
+				void rect(int x, int y, int width, int height, uint32 color)
+				{
+					for (int k = std::max(mY + y, 0); k < std::min(mY + y + height, mBitmap.getHeight()); ++k)
+					{
+						for (int i = std::max(mX + x, 0); i < std::min(mX + x + width, mBitmap.getWidth()); ++i)
+							mBitmap.setPixel(i, k, color);
+					}
+				}
+				void box(int x, int y, int width, int height, uint32 color)
+				{
+					rect(x, y, width, height, rgb(0x100818));
+					rect(x + 1, y + 1, width - 2, height - 2, color);
+					rect(x + 1, y + 1, width - 2, 1, mix(color, rgb(0xffffff), 110));
+					rect(x + 1, y + 1, 1, height - 2, mix(color, rgb(0xffffff), 70));
+					rect(x + 1, y + height - 2, width - 2, 1, mix(color, rgb(0x000000), 110));
+				}
+			};
+
+			void paintStation(Painter paint, int x, Work work)
+			{
+				static const uint32 COLORS[(int)Work::_NUM] = { rgb(0x48b4fc), rgb(0x48fc6c), rgb(0xfcb424), rgb(0xfc6cb4) };
+				const uint32 color = COLORS[(int)work];
+				paint.box(x - 15, 95, 30, 24, rgb(0x6c6c90));
+				paint.rect(x - 12, 98, 24, 16, rgb(0x080c18));
+				paint.box(x - 10, 118, 20, 17, rgb(0x484868));
+				paint.rect(x - 13, 116, 4, 1, color);
+				paint.rect(x + 9, 116, 4, 1, rgb(0xfc2424));
+				paint.box(x - 13, 121, 26, 5, rgb(0x9090b4));
+				switch (work)
+				{
+					case Work::PUMP:
+						paint.rect(x - 9, 106, 18, 6, color);
+						paint.rect(x - 2, 100, 4, 8, rgb(0xfcfcfc));
+						paint.rect(x - 5, 100, 10, 2, rgb(0xfcfcfc));
+						break;
+					case Work::SEQUENCE:
+						for (int k = 0; k < 3; ++k)
+						{
+							paint.rect(x - 9 + k * 7, 104, 5, 2, color);
+							paint.rect(x - 7 + k * 7, 102, 1, 6, color);
+						}
+						paint.rect(x - 9, 111, 18, 1, mix(color, 0, 128));
+						break;
+					case Work::TIMING:
+						paint.rect(x - 9, 104, 18, 4, mix(color, 0, 150));
+						paint.rect(x - 2, 104, 5, 4, rgb(0x48fc6c));
+						paint.rect(x + 4, 101, 1, 10, rgb(0xfcfcfc));
+						break;
+					default:
+						paint.rect(x - 2, 99, 4, 4, rgb(0xfc2424));
+						paint.rect(x - 9, 104, 4, 4, rgb(0x2490fc));
+						paint.rect(x + 5, 104, 4, 4, rgb(0xfcfc24));
+						paint.rect(x - 2, 109, 4, 4, rgb(0x24fc48));
+						break;
+				}
+			}
+
+			void paintProps(Painter paint, int room)
+			{
+				const int column = room % ROOMS_PER_DECK;
+				const int deck = room / ROOMS_PER_DECK;
+				const int left = column * ROOM_WIDTH;
+
+				if (room == 1)
+				{
+					// The window's frame, and the wheel
+					const uint32 steel = rgb(0xb4b4d8);
+					paint.box(84, 14, 248, 5, steel);
+					paint.box(84, 91, 248, 5, steel);
+					for (int k = 0; k < 4; ++k)
+						paint.box(84 + k * 81, 14, 5, 82, steel);
+				}
+				if (room == DINING_HALL)
+				{
+					// The long table, with the button in the middle
+					const int middle = BUTTON_X - left;
+					paint.box(middle - 70, 112, 140, 6, rgb(0xb46c24));
+					for (int k = 0; k < 4; ++k)
+						paint.box(middle - 64 + k * 41, 117, 5, 18, rgb(0x6c3600));
+					for (int k = 0; k < 6; ++k)
+					{
+						const int x = middle - 62 + k * 22 + ((k >= 3) ? 8 : 0);
+						paint.rect(x, 110, 11, 2, rgb(0xfcfcfc));
+						paint.rect(x + 2, 108, 7, 2, (k & 1) ? rgb(0xfc9048) : rgb(0xd86c48));
+					}
+					paint.box(middle - 9, 107, 18, 6, rgb(0xfcd800));
+					paint.box(middle - 6, 102, 12, 6, rgb(0xfc2424));
+				}
+				if (room == 10)
+				{
+					// Robotnik's rings
+					for (int k = 0; k < 46; ++k)
+					{
+						const int row = (k < 16) ? 0 : (k < 29) ? 1 : (k < 39) ? 2 : 3;
+						const int first = (row == 0) ? 0 : (row == 1) ? 16 : (row == 2) ? 29 : 39;
+						const int x = 84 + row * 7 + (k - first) * 5;
+						const int y = 129 - row * 4;
+						if (x > 170)
+							continue;
+						paint.rect(x, y, 6, 6, rgb(0xb46c00));
+						paint.rect(x + 1, y, 4, 5, rgb(0xfcd800));
+						paint.rect(x + 2, y + 1, 2, 3, rgb(0xfcfcb4));
+					}
+				}
+				const int repair[2] = { getRepairRoom(Sabotage::LIGHTS), getRepairRoom(Sabotage::ENGINE) };
+				for (int k = 0; k < 2; ++k)
+				{
+					if (repair[k] != room)
+						continue;
+					const int x = getRepairX((k == 0) ? Sabotage::LIGHTS : Sabotage::ENGINE) - left;
+					paint.box(x - 13, 84, 26, 34, (k == 0) ? rgb(0xfcd800) : rgb(0xd82424));
+					paint.rect(x - 9, 89, 18, 16, rgb(0x181828));
+					if (k == 0)
+					{
+						paint.rect(x - 1, 90, 5, 6, rgb(0xfcfc6c));			// A flash
+						paint.rect(x - 4, 95, 7, 3, rgb(0xfcfc6c));
+						paint.rect(x - 3, 98, 4, 6, rgb(0xfcfc6c));
+					}
+					else
+					{
+						paint.rect(x - 7, 91, 14, 12, rgb(0xfcfcfc));		// A gauge
+						paint.rect(x - 5, 93, 10, 8, rgb(0xb4b4d8));
+						paint.rect(x + 1, 93, 2, 5, rgb(0xfc2424));
+					}
+					paint.rect(x - 7, 109, 14, 5, rgb(0x6c6c90));
+					paint.rect(x - 1, 106, 3, 8, rgb(0xfcfcfc));
+				}
+				for (const Station& station : STATIONS)
+				{
+					if (station.mRoom == room)
+						paintStation(paint, station.mX - left, station.mWork);
+				}
+				for (const Vent& vent : VENTS)
+				{
+					if (vent.mRoom != room)
+						continue;
+					const int x = vent.mX - left;
+					paint.box(x - 17, 113, 34, 22, rgb(0x6c6c90));
+					for (int k = 0; k < 4; ++k)
+						paint.rect(x - 14, 117 + k * 4, 28, 2, rgb(0x080810));
+				}
+				for (const Shaft& shaft : SHAFTS)
+				{
+					if (shaft.mDeck == deck && shaft.mSpringX / ROOM_WIDTH == column)
+					{
+						const int x = shaft.mSpringX - left;
+						paint.box(x - 13, 131, 26, 5, rgb(0x6c6c90));
+						paint.rect(x - 7, 126, 14, 5, rgb(0x484868));
+						for (int k = 0; k < 3; ++k)
+							paint.rect(x - 7 + k * 5, 126, 3, 5, rgb(0xfcd800));
+						paint.box(x - 14, 120, 28, 7, rgb(0xfc2424));
+						// Up there's an arrow
+						for (int k = 0; k < 5; ++k)
+							paint.rect(x - k, 40 + k, k * 2 + 1, 1, rgb(0xfcd800));
+						paint.rect(x - 2, 45, 5, 7, rgb(0xfcd800));
+					}
+					if (shaft.mDeck == deck + 1 && shaft.mTrapX / ROOM_WIDTH == column)
+					{
+						const int x = shaft.mTrapX - left;
+						for (int k = 0; k < TRAP_WIDTH; ++k)
+						{
+							const bool yellow = (((k + 2) / 4) & 1) != 0;
+							paint.rect(x - TRAP_WIDTH / 2 + k, 135, 1, 5, yellow ? rgb(0xfcd800) : rgb(0x181818));
+						}
+						paint.rect(x - TRAP_WIDTH / 2, 140, TRAP_WIDTH, 1, rgb(0x100818));
+						for (int k = 0; k < 5; ++k)
+							paint.rect(x - k, 131 - k, k * 2 + 1, 1, rgb(0xfcd800));
+					}
+				}
+
+				// The walls end above the doorways. There's nothing beyond the ship's own
+				const uint32 steel = rgb(0x6c6c90);
+				for (int side = 0; side < 2; ++side)
+				{
+					const bool isHull = (side == 0) ? (column == 0) : (column == ROOMS_PER_DECK - 1);
+					const int x = (side == 0) ? 0 : (ROOM_WIDTH - 8);
+					paint.box(x, 0, 8, isHull ? 135 : 66, steel);
+					for (int k = 6; k < (isHull ? 130 : 62); k += 12)
+						paint.rect(x + 3, k, 2, 2, rgb(0xd8d8fc));
+					if (!isHull)
+						paint.box(x - (side == 0 ? 0 : 2), 62, 10, 6, rgb(0xfcb424));
+				}
+			}
+
+			std::unique_ptr<Art::Picture> makePicture(const Bitmap& bitmap, const Vec2i& origin, bool flip, const std::function<uint32(uint32)>& change = std::function<uint32(uint32)>())
+			{
+				std::unique_ptr<Art::Picture> picture(new Art::Picture());
+				Bitmap& target = picture->mTexture.accessBitmap();
+				const int width = bitmap.getWidth();
+				const int height = bitmap.getHeight();
+				target.create(std::max(width, 1), std::max(height, 1), 0);
+				for (int y = 0; y < height; ++y)
+				{
+					for (int x = 0; x < width; ++x)
+					{
+						uint32 pixel = bitmap.getPixel(x, y);
+						if ((pixel >> 24) == 0)
+							continue;
+						if (change)
+							pixel = change(pixel);
+						target.setPixel(flip ? (width - 1 - x) : x, y, pixel);
+					}
+				}
+				picture->mTexture.bitmapUpdated();
+				picture->mSize = Vec2i(width, height);
+				picture->mOrigin = Vec2i(flip ? (width - origin.x) : origin.x, origin.y);
+				return picture;
+			}
+		}
+
+
+		const std::string& Art::getName(bool badniks, int character)
+		{
+			static std::string names[2][MAX_PLAYERS];
+			std::string& name = names[badniks ? 1 : 0][character % MAX_PLAYERS];
+			if (badniks)
+			{
+				if (name.empty())
+				{
+					name = badniks::getInfo(BADNIKS[character % MAX_PLAYERS]).mName;
+					std::transform(name.begin(), name.end(), name.begin(), [](char ch) { return (char)toupper(ch); });
+				}
+			}
+			else
+				name = getMember(character).mName;
+			return name;
+		}
+
+		void Art::start()
+		{
+			release();
+			mActors[0].set(gear::Character::SONIC, true);
+			mActors[1].set(gear::Character::TAILS, true);
+			mActors[2].set(gear::Character::KNUCKLES, true);
+		}
+
+		void Art::release()
+		{
+			mStep = 0;
+			mFailed = false;
+			for (auto& column : mColumns)
+				column.reset();
+			mSky.reset();
+			mCapsule.reset();
+			for (auto& frame : mFlicky)
+			{
+				for (auto& picture : frame)
+					picture.reset();
+			}
+			for (auto& badnik : mBadniks)
+			{
+				for (auto& frame : badnik)
+				{
+					for (auto& picture : frame)
+						picture.reset();
+				}
+			}
+			mBadnik.set(-1);
+			for (gear::Actor& actor : mActors)
+				actor.release();
+			mPictures.clear();
+		}
+
+		int Art::getPercent() const
+		{
+			return std::min(mStep * 100 / (NUM_BATCHES + 1 + MAX_PLAYERS * 2 + 90), 100);
+		}
+
+		void Art::finishRoom(int room, const Bitmap& bitmap, int fromY)
+		{
+			std::unique_ptr<DrawerTexture>& column = mColumns[room % ROOMS_PER_DECK];
+			if (!column)
+			{
+				column.reset(new DrawerTexture());
+				column->accessBitmap().create(W, H * NUM_DECKS, 0xff000000);
+			}
+			Bitmap& target = column->accessBitmap();
+			const int top = room / ROOMS_PER_DECK * H;
+			for (int y = 0; y < H; ++y)
+			{
+				for (int x = 0; x < W; ++x)
+					target.setPixel(x, top + y, bitmap.getPixel(x, fromY + y) | 0xff000000);
+			}
+			paintProps(Painter { target, 0, top }, room);
+			column->bitmapUpdated();
+		}
+
+		bool Art::prepareRooms(int step)
+		{
+			const Batch& batch = BATCHES[step];
+			Bitmap bitmap;
+			if (!romsprites::drawLevelPieces(batch.mZone, batch.mAct, batch.mPieces, batch.mCount, W, H * batch.mNumRooms, bitmap, 0xff100818))
+				return false;
+			for (int k = 0; k < batch.mNumRooms; ++k)
+				finishRoom(batch.mRooms[k], bitmap, k * H);
+			return true;
+		}
+
+		bool Art::prepare()
+		{
+			if (mFailed)
+				return false;
+			const int step = mStep++;
+			if (step < NUM_BATCHES)
+			{
+				mFailed = !prepareRooms(step);
+				return !mFailed;
+			}
+			if (step == NUM_BATCHES)
+			{
+				static const LevelPiece SKY[] = { { true, 0x0200, 0x0060, Recti(0, 0, 512, 128), 0, 0 } };
+				mSky.reset(new Picture());
+				romsprites::drawLevelPieces(4, 0, SKY, 1, 512, 128, mSky->mTexture.accessBitmap());
+				mSky->mTexture.bitmapUpdated();
+				mSky->mSize = Vec2i(512, 128);
+
+				Bitmap bitmap;
+				Vec2i origin;
+				const RomSprite capsule = { { { ArtLoad::Type::NEMESIS, 0x0dd990, 0x9280 } }, 0x0a8a3c, { { 0x086bfc, 0x8494, 0, 0, 0, 0x200 } } };
+				romsprites::draw(capsule, false, bitmap, &origin);
+				mCapsule = makePicture(bitmap, Vec2i(bitmap.getWidth() / 2, bitmap.getHeight()), false);
+				for (int k = 0; k < 2; ++k)
+				{
+					gear::SpriteFrame frame;
+					if (!gear::drawCritter(true, (uint8)k, frame))
+						continue;
+					for (int flip = 0; flip < 2; ++flip)
+						mFlicky[k][flip] = makePicture(frame.mBitmap, Vec2i(frame.mBitmap.getWidth() / 2, frame.mBitmap.getHeight() / 2), flip != 0);
+				}
+				return true;
+			}
+			const int badnikStep = step - NUM_BATCHES - 1;
+			if (badnikStep < MAX_PLAYERS * 2)
+			{
+				const int index = badnikStep / 2;
+				const int frame = badnikStep % 2;
+				if (frame == 0)
+					mBadnik.set(BADNIKS[index]);
+				mBadnik.prepare();
+				if (mBadnik.mFrames[frame].empty())
+					return true;
+				for (int flip = 0; flip < 2; ++flip)
+					mBadniks[index][frame][flip] = makePicture(mBadnik.mFrames[frame], Vec2i(mBadnik.mFrames[frame].getWidth() / 2, mBadnik.mFrames[frame].getHeight()), flip != 0);
+				return true;
+			}
+			for (gear::Actor& actor : mActors)
+			{
+				if (actor.prepare())
+					return true;
+			}
+			return false;
+		}
+
+		void Art::drawRoom(int room, int x, int y, const Color& color)
+		{
+			std::unique_ptr<DrawerTexture>& column = mColumns[room % ROOMS_PER_DECK];
+			if (column)
+				EngineMain::instance().getDrawer().drawRect(Recti(x, y, W, H), *column, Recti(0, room / ROOMS_PER_DECK * H, W, H), color);
+		}
+
+		void Art::drawSky(int x, const Recti& rect, const Color& color)
+		{
+			if (!mSky)
+				return;
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			drawer.pushScissor(rect);
+			const int width = mSky->mSize.x * 2;
+			for (int left = rect.x - ((x % width) + width) % width; left < rect.x + rect.width; left += width)
+				drawer.drawRect(Recti(left, rect.y + rect.height - mSky->mSize.y * 2, width, mSky->mSize.y * 2), mSky->mTexture, color);
+			drawer.popScissor();
+		}
+
+		void Art::draw(const Picture& picture, float x, float y, float size, const Color& color)
+		{
+			if (picture.mSize.x <= 0)
+				return;
+			const Rectf rect((float)roundToInt(x - (float)picture.mOrigin.x * size), (float)roundToInt(y - (float)picture.mOrigin.y * size), (float)picture.mSize.x * size, (float)picture.mSize.y * size);
+			EngineMain::instance().getDrawer().drawRect(rect, const_cast<DrawerTexture&>(picture.mTexture), color);
+		}
+
+		Art::Picture* Art::getActorPicture(int character, const gear::SpriteFrame* frame, bool flip)
+		{
+			if (nullptr == frame)
+				return nullptr;
+			const uint64 key = ((uint64)(size_t)frame << 8) | (uint64)(character * 2 + (flip ? 1 : 0));
+			std::unique_ptr<Picture>& picture = mPictures[key];
+			if (!picture)
+			{
+				const Member& member = getMember(character);
+				if (member.mFur != 0)
+					picture = makePicture(frame->mBitmap, frame->mOrigin, flip, [&](uint32 pixel) { return dye(pixel, member.mBody, member.mFur); });
+				else
+					picture = makePicture(frame->mBitmap, frame->mOrigin, flip);
+			}
+			return picture.get();
+		}
+
+		Art::Picture* Art::getNorbertPicture(uint8 frame, bool flip)
+		{
+			std::unique_ptr<Picture>& picture = mPictures[0x100 | (uint64)frame * 2 | (flip ? 1 : 0)];
+			if (!picture)
+			{
+				Bitmap bitmap;
+				Vec2i origin;
+				if (!norbertart::drawFrame(frame, bitmap, origin))
+					return nullptr;
+				picture = makePicture(bitmap, origin, flip);
+			}
+			return picture.get();
+		}
+
+		Art::Picture* Art::getCrewPicture(int character, Pose pose, float ticks, bool flip, int& outBottom)
+		{
+			const Member& member = getMember(character);
+			const int body = (member.mBody == 3) ? 0 : member.mBody;
+			const gear::Actor& actor = mActors[body];
+			const gear::Moves& moves = gear::getMoves((gear::Character)body);
+			uint8 frame = moves.mStand;
+			switch (pose)
+			{
+				case Pose::WALK:	frame = moves.mWalk[(int)(ticks / 5.0f) & 7];  break;
+				case Pose::BALL:	frame = moves.mRoll[(int)(ticks / 3.0f) & 3];  break;
+				case Pose::WORK:	frame = (((int)(ticks / 14.0f) & 3) == 3) ? moves.mDuck : moves.mStand;  break;
+				case Pose::HURT:	frame = moves.mHurt;  break;
+				default:			break;
+			}
+			outBottom = actor.getBottom((pose == Pose::BALL) ? frame : moves.mStand);
+			return (member.mBody == 3) ? getNorbertPicture(frame, flip) : getActorPicture(character, actor.getFrame(frame), flip);
+		}
+
+		void Art::drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color)
+		{
+			if (badniks)
+			{
+				const int frame = ((int)(ticks / 9.0f) & 1);
+				const auto& pictures = mBadniks[character % MAX_PLAYERS];
+				const Picture* picture = pictures[pictures[frame][0] ? frame : 0][toRight ? 1 : 0].get();
+				if (nullptr == picture)
+					return;
+				const float size = std::min(1.0f, std::min(46.0f / (float)picture->mSize.y, 60.0f / (float)picture->mSize.x));
+				const int kind = BADNIKS[character % MAX_PLAYERS];
+				if (kind == 21 || kind == 27 || kind == 36)
+					y -= 7.0f - std::sin(ticks * 0.08f) * 2.5f;		// Those three fly
+				const float hop = (pose == Pose::WALK) ? std::fabs(std::sin(ticks * 0.16f)) * 3.0f : 0.0f;
+				draw(*picture, x, y - hop, size, color);
+				return;
+			}
+			int bottom = 0;
+			Picture* picture = getCrewPicture(character, pose, ticks, !toRight, bottom);
+			if (nullptr == picture)
+				return;
+			const float centerY = y - (float)bottom;
+			if (getMember(character).mBody == 1 && pose != Pose::BALL && pose != Pose::HURT)
+			{
+				Picture* tails = getActorPicture(character, mActors[1].getTails((int)ticks, false), !toRight);
+				if (nullptr != tails)
+					draw(*tails, x, centerY, 1.0f, color);
+			}
+			draw(*picture, x, centerY, 1.0f, color);
+		}
+
+		void Art::drawPortrait(bool badniks, int character, const Recti& rect, const Color& color)
+		{
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			drawer.pushScissor(rect);
+			if (badniks)
+			{
+				const Picture* picture = mBadniks[character % MAX_PLAYERS][0][1].get();
+				if (nullptr != picture)
+				{
+					const float size = std::min(1.0f, std::max((float)rect.height / (float)picture->mSize.y, (float)rect.width / (float)picture->mSize.x));
+					draw(*picture, (float)(rect.x + rect.width / 2), (float)rect.y + std::max((float)picture->mSize.y * size, (float)rect.height), size, color);
+				}
+			}
+			else
+			{
+				int bottom = 0;
+				Picture* picture = getCrewPicture(character, Pose::STAND, 0.0f, false, bottom);
+				if (nullptr != picture)
+					draw(*picture, (float)(rect.x + rect.width / 2) - 1.0f, (float)(rect.y + picture->mOrigin.y), 1.0f, color);
+			}
+			drawer.popScissor();
+		}
+
+		void Art::drawCapsule(float x, float y, const Color& color)
+		{
+			if (mCapsule)
+				draw(*mCapsule, x, y, 1.0f, color);
+		}
+
+		void Art::drawFlicky(float ticks, float x, float y, bool toRight, const Color& color)
+		{
+			const Picture* picture = mFlicky[(int)(ticks / 5.0f) & 1][toRight ? 1 : 0].get();
+			if (nullptr != picture)
+				draw(*picture, x, y, 1.0f, color);
+		}
+	}
+}
+
+#endif

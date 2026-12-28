@@ -27,6 +27,7 @@
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSQuiz.h"
+#include "oxygen/platform/3ds/N3DSSpyGame.h"
 #include "oxygen/platform/3ds/N3DSMachine.h"
 #include "oxygen/platform/3ds/N3DSCapsules.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
@@ -4514,6 +4515,318 @@ void gameBanana()
 	gamebanana::stop();
 }
 
+// Whole rounds of Eggspionage, with nobody but CPUs
+static void spyRounds()
+{
+	using namespace n3ds::spygame;
+	int crewWins = 0;
+	int endings[6] = { 0 };
+	int stuck = 0;
+	int doubles = 0;
+	uint32_t lastCapture = 0;
+	int tricks = 0;
+	int longest = 0;
+	int outside = 0;
+	int talks[(int)Say::_NUM] = { 0 };
+	int meetings[3] = { 0 };
+	int thrown[3] = { 0 };
+	std::set<int> rooms;
+	const int ROUNDS = 300;
+	for (int seed = 1; seed <= ROUNDS; ++seed)
+	{
+		Game game;
+		Setup setup;
+		setup.mAllBots = true;
+		setup.mSeed = (uint32_t)seed;
+		game.start(setup);
+		Input inputs[MAX_PLAYERS];
+		float lastX[MAX_PLAYERS] = { 0.0f };
+		int still[MAX_PLAYERS] = { 0 };
+		int ticks = 0;
+		while (game.getPhase() != Phase::OVER && ++ticks < 20 * 60 * TICKS)
+		{
+			game.update(inputs);
+			EventInfo info;
+			while (game.takeEvent(info))
+			{
+				if (info.mEvent == Event::LINE)
+					++talks[(int)game.getLines().back().mSay];
+				if (info.mEvent == Event::CAPTURE)
+				{
+					doubles += (lastCapture != 0 && game.getTick() > lastCapture && game.getTick() - lastCapture < 40) ? 1 : 0;
+					lastCapture = game.getTick();
+				}
+				tricks += (info.mEvent == Event::TRICK) ? 1 : 0;
+				if (info.mEvent != Event::THROWN)
+					continue;
+				for (int spy = 0; spy < game.getNumPlayers(); ++spy)
+				{
+					if (!game.getPlayer(spy).mIsSpy || (game.getPlayer(spy).mIsOut && spy != info.mWho))
+						continue;
+					int witnesses = 0;
+					for (int k = 0; k < game.getNumPlayers(); ++k)
+						witnesses += (!game.getPlayer(k).mIsOut && game.hasWitnessed(k, spy)) ? 1 : 0;
+					++meetings[std::min(witnesses, 2)];
+					thrown[std::min(witnesses, 2)] += (spy == info.mWho) ? 1 : 0;
+				}
+			}
+			for (int k = 0; k < game.getNumPlayers(); ++k)
+			{
+				const Player& player = game.getPlayer(k);
+				if (player.mX < 0.0f || player.mX > (float)SHIP_WIDTH || player.mY < 0.0f || player.mY > (float)getFloor(NUM_DECKS - 1))
+					++outside;
+				rooms.insert(player.getRoom());
+				const bool waits = (game.getPhase() != Phase::PLAYING || player.mStation >= 0 || player.mRepairs || player.mVent >= 0 || player.mIsOut);
+				still[k] = (waits || player.mX != lastX[k]) ? 0 : (still[k] + 1);
+				lastX[k] = player.mX;
+				if (still[k] == 20 * TICKS)
+					++stuck;
+			}
+		}
+		longest = std::max(longest, ticks / TICKS);
+		++endings[(int)game.getEnding()];
+		crewWins += game.haveSpiesWon() ? 0 : 1;
+	}
+	const int percent = crewWins * 100 / ROUNDS;
+	const auto getShare = [&](int k) { return thrown[k] * 100 / std::max(meetings[k], 1); };
+	check(endings[0] == 0 && longest < 10 * 60, "all " + std::to_string(ROUNDS) + " rounds end, the longest after " + std::to_string(longest) + " s");
+	check(percent >= 45 && percent <= 80, "the crew wins " + std::to_string(percent) + " % of them");
+	check(endings[(int)Ending::WORK_DONE] > 0 && endings[(int)Ending::SPIES_OUT] > 0 && endings[(int)Ending::FEW_LEFT] > 0, "... in different ways");
+	check(stuck <= 2 && outside == 0, "nobody gets stuck (" + std::to_string(stuck) + ") or leaves the ship");
+	check(rooms.size() == (size_t)NUM_ROOMS, "all rooms are used");
+	bool all = true;
+	for (int k = (int)Say::FOUND; k <= (int)Say::SKIP; ++k)
+		all = all && (talks[k] > 0);
+	check(all, "everything there is to say gets said");
+	check(tricks > ROUNDS / 2, "the spies do " + std::to_string(tricks) + " of their secret jobs");
+	check(doubles > 10, "two spies strike together " + std::to_string(doubles) + " times");
+	check(getShare(0) < 40 && getShare(1) > 60 && getShare(1) < 95 && getShare(2) >= 90, "seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
+
+	// The player: walks, jumps, takes the spring to the next deck and falls back through the trapdoor
+	{
+		Game game;
+		Setup setup;
+		setup.mRole = 2;
+		game.start(setup);
+		check(game.getPlayer(0).mIsSpy && game.getPlayer(0).mIsHuman && game.getPlayer(0).mCharacter == 0, "the player gets the part they want");
+		Input inputs[MAX_PLAYERS];
+		const Shaft& shaft = SHAFTS[1];			// From the deck in the middle, on the right
+		const auto walkTo = [&](float x)
+		{
+			for (int k = 0; k < 20 * TICKS && std::fabs(game.getPlayer(0).mX - x) > 9.0f; ++k)
+			{
+				inputs[0] = Input();
+				inputs[0].mMove = (x > game.getPlayer(0).mX) ? 1 : -1;
+				game.update(inputs);
+			}
+			inputs[0] = Input();
+			for (int k = 0; k < 20; ++k)
+				game.update(inputs);
+		};
+		walkTo((float)shaft.mSpringX);
+		inputs[0].mUp = true;
+		game.update(inputs);
+		inputs[0] = Input();
+		for (int k = 0; k < 2 * TICKS; ++k)
+			game.update(inputs);
+		check(game.getPhase() != Phase::PLAYING || (game.getPlayer(0).getDeck() == 0 && game.getPlayer(0).mOnGround), "a spring leads to the next deck");
+		walkTo((float)shaft.mTrapX);
+		inputs[0].mDown = true;
+		game.update(inputs);
+		inputs[0] = Input();
+		for (int k = 0; k < 2 * TICKS; ++k)
+			game.update(inputs);
+		check(game.getPhase() != Phase::PLAYING || (game.getPlayer(0).getDeck() == 1 && game.getPlayer(0).mOnGround), "... and the trapdoor back down");
+	}
+
+	// Somebody who tells one story after another, and accuses everyone, loses the others' trust. Even if they're innocent
+	{
+		float trust[2] = { 0.0f, 0.0f };
+		int opinions[2] = { 0, 0 };
+		for (int seed = 1; seed <= 120; ++seed)
+		{
+			const bool isTalkingNonsense = (seed & 1) != 0;
+			Game game;
+			Setup setup;
+			setup.mRole = 1;
+			setup.mSeed = (uint32_t)seed;
+			game.start(setup);
+			Input inputs[MAX_PLAYERS];
+			for (int k = 0; k < 5 * 60 * TICKS && game.getPhase() != Phase::TALKING && game.getPhase() != Phase::OVER; ++k)
+				game.update(inputs);
+			if (game.getPhase() != Phase::TALKING || game.getPlayer(0).mIsOut)
+				continue;
+			for (int k = 0; game.getPhase() == Phase::TALKING; ++k)
+			{
+				if (isTalkingNonsense && (k % 100) == 0)
+				{
+					const int who = 1 + (k / 200) % (game.getNumPlayers() - 1);
+					if ((k / 100) % 2 == 0)
+						game.say(0, Say::WHERE, -1, (k / 200) % NUM_ROOMS);
+					else if (!game.getPlayer(who).mIsOut)
+						game.say(0, Say::WITNESS, who, -1);
+				}
+				else if (k == 0)
+					game.say(0, Say::WHERE, -1, DINING_HALL);		// They haven't moved at all
+				game.update(inputs);
+			}
+			for (int k = 1; k < game.getNumPlayers(); ++k)
+			{
+				if (game.getPlayer(k).mIsOut)
+					continue;
+				trust[isTalkingNonsense ? 1 : 0] += game.getTrust(k, 0);
+				++opinions[isTalkingNonsense ? 1 : 0];
+			}
+		}
+		const int honest = (int)(trust[0] * 100.0f) / std::max(opinions[0], 1);
+		const int nonsense = (int)(trust[1] * 100.0f) / std::max(opinions[1], 1);
+		check(honest > 60 && nonsense < 35, "the others trust an honest one to " + std::to_string(honest) + " %, and one who talks nonsense to " + std::to_string(nonsense) + " %");
+	}
+
+	// Suggesting to skip works, as long as nobody has seen anything
+	{
+		int votes[2] = { 0, 0 };
+		int skips[2] = { 0, 0 };
+		for (int seed = 1; seed <= 200; ++seed)
+		{
+			const bool suggests = (seed & 1) != 0;
+			Game game;
+			Setup setup;
+			setup.mRole = 1;
+			setup.mSeed = (uint32_t)(seed / 2 + 1);			// The same rounds, with and without
+			game.start(setup);
+			Input inputs[MAX_PLAYERS];
+			for (int k = 0; k < 5 * 60 * TICKS && game.getPhase() != Phase::TALKING && game.getPhase() != Phase::OVER; ++k)
+				game.update(inputs);
+			if (game.getPhase() != Phase::TALKING || game.getPlayer(0).mIsOut)
+				continue;
+			bool isKnown = false;
+			for (int k = 1; k < game.getNumPlayers(); ++k)
+			{
+				for (int i = 1; i < game.getNumPlayers(); ++i)
+					isKnown = isKnown || game.hasWitnessed(k, i);
+			}
+			if (isKnown)
+				continue;
+			game.say(0, Say::WHERE, -1, DINING_HALL);
+			for (int k = 0; game.getPhase() == Phase::TALKING || game.getPhase() == Phase::VOTING; ++k)
+			{
+				if (suggests && (k == 5 * TICKS || k == 20 * TICKS))
+					game.say(0, Say::SKIP, -1, -1);
+				game.update(inputs);
+			}
+			for (int k = 1; k < game.getNumPlayers(); ++k)
+			{
+				if (game.getVote(k) == Game::NO_VOTE || game.getPlayer(k).mIsSpy)
+					continue;
+				++votes[suggests ? 1 : 0];
+				skips[suggests ? 1 : 0] += (game.getVote(k) == Game::SKIP_VOTE) ? 1 : 0;
+			}
+		}
+		const int without = skips[0] * 100 / std::max(votes[0], 1);
+		const int with = skips[1] * 100 / std::max(votes[1], 1);
+		check(with > without + 5 && with < 95 && without < 85, "without a witness, " + std::to_string(without) + " % of the crew skip the vote, and " + std::to_string(with) + " % if the player suggests it");
+	}
+
+	// The alibi gets checked: "I was with ..." is confirmed by a friend who was there, and nobody else
+	{
+		int confirmed[2] = { 0, 0 };
+		int denied[2] = { 0, 0 };
+		for (int seed = 1; seed <= 200; ++seed)
+		{
+			const bool isTrue = (seed & 1) != 0;
+			Game game;
+			Setup setup;
+			setup.mRole = 1;
+			setup.mSeed = (uint32_t)seed;
+			game.start(setup);
+			Input inputs[MAX_PLAYERS];
+			for (int k = 0; k < 5 * 60 * TICKS && game.getPhase() != Phase::TALKING && game.getPhase() != Phase::OVER; ++k)
+				game.update(inputs);
+			if (game.getPhase() != Phase::TALKING || game.getPlayer(0).mIsOut)
+				continue;
+			int friendly = -1;
+			for (int k = 1; k < game.getNumPlayers() && friendly < 0; ++k)
+			{
+				const std::vector<Note>& notes = game.getNotes(k, 0);
+				const bool wasThere = (!notes.empty() && notes.back().mTick + 2 * TICKS > game.getMeetingTick());
+				const bool wasAway = notes.empty() || notes.back().mTick + 15 * TICKS < game.getMeetingTick();
+				if (!game.getPlayer(k).mIsOut && !game.getPlayer(k).mIsSpy && (isTrue ? wasThere : wasAway))
+					friendly = k;
+			}
+			if (friendly < 0)
+				continue;
+			game.say(0, Say::WITH, friendly, DINING_HALL);
+			size_t lines = game.getLines().size();
+			for (int k = 0; k < 12 * TICKS && game.getPhase() == Phase::TALKING; ++k)
+			{
+				game.update(inputs);
+				for (; lines < game.getLines().size(); ++lines)
+				{
+					const Line& line = game.getLines()[lines];
+					if (line.mFrom != friendly || line.mWho != 0)
+						continue;
+					confirmed[isTrue ? 0 : 1] += (line.mSay == Say::VOUCH || line.mSay == Say::SEENWORK) ? 1 : 0;
+					denied[isTrue ? 0 : 1] += (line.mSay == Say::LIAR) ? 1 : 0;
+				}
+			}
+		}
+		check(confirmed[0] > 8 && confirmed[0] > denied[0] * 4, "a true alibi is confirmed (" + std::to_string(confirmed[0]) + " times, " + std::to_string(denied[0]) + " not)");
+		check(denied[1] > 8 && denied[1] > confirmed[1] * 4, "a made-up one isn't (" + std::to_string(denied[1]) + " times, " + std::to_string(confirmed[1]) + " it is)");
+	}
+
+	// All places can be reached from the floor, and nothing's in the way of something else
+	std::string problems;
+	std::vector<std::pair<int, int>> things;		// Deck and position
+	for (const Station& station : STATIONS)
+	{
+		if (getRoomAt((float)station.mX, (float)getFloor(station.mRoom / ROOMS_PER_DECK)) != station.mRoom)
+			problems += std::string(station.mName) + " is in the wrong room. ";
+		things.emplace_back(station.mRoom / ROOMS_PER_DECK, station.mX);
+	}
+	for (const Vent& vent : VENTS)
+	{
+		if (getRoomAt((float)vent.mX, (float)getFloor(vent.mRoom / ROOMS_PER_DECK)) != vent.mRoom || &VENTS[VENTS[VENTS[vent.mNext].mNext].mNext] != &vent)
+			problems += "A vent leads nowhere. ";
+		things.emplace_back(vent.mRoom / ROOMS_PER_DECK, vent.mX);
+	}
+	for (const Shaft& shaft : SHAFTS)
+	{
+		things.emplace_back(shaft.mDeck, shaft.mSpringX);
+		things.emplace_back(shaft.mDeck - 1, shaft.mTrapX);
+	}
+	things.emplace_back(DINING_HALL / ROOMS_PER_DECK, BUTTON_X);
+	things.emplace_back(getRepairRoom(Sabotage::LIGHTS) / ROOMS_PER_DECK, getRepairX(Sabotage::LIGHTS));
+	things.emplace_back(getRepairRoom(Sabotage::ENGINE) / ROOMS_PER_DECK, getRepairX(Sabotage::ENGINE));
+	for (size_t k = 0; k < things.size(); ++k)
+	{
+		for (size_t i = 0; i < k; ++i)
+		{
+			if (things[k].first == things[i].first && std::abs(things[k].second - things[i].second) < 44)
+				problems += "Too close on deck " + std::to_string(things[k].first) + ": " + std::to_string(things[i].second) + " and " + std::to_string(things[k].second) + ". ";
+		}
+	}
+	check(problems.empty(), "the ship is fine: " + problems);
+
+	std::string names[MAX_PLAYERS] = { "SONIC", "TAILS" };
+	Line line;
+	line.mSay = Say::HEADING;
+	line.mWho = 1;
+	line.mPlace = 4;
+	check(getText(line, names) == "I saw TAILS heading for the Ice Box!", "a sentence: " + getText(line, names));
+
+	Record record;
+	uint32_t rings = 0;
+	for (int k = 0; k < 5; ++k)
+		rings += record.onResult(20261228, k == 0, true, 2, 1);
+	check(rings == 80 + 60 + 60 && record.onResult(20261228, false, false, 0, 0) == 0 && record.onResult(20261229, false, true, 0, 0) == 60, "the first three wins of a day bring rings");
+	Record again;
+	again.fromText(record.toText());
+	check(again.toText() == record.toText() && again.mPlayed == 7 && again.mCrewWins == 5 && again.mSpyWins == 1, "the record is kept");
+	again.fromText("something else");
+	check(again.mPlayed == 0, "... and a broken file is a fresh start");
+}
+
 static void quizShow()
 {
 	using namespace n3ds;
@@ -5087,7 +5400,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

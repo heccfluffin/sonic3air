@@ -14,6 +14,7 @@
 #include "sonic3air/menu/N3DSMenu.h"
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
 #include "sonic3air/menu/N3DSQuizShow.h"
+#include "sonic3air/menu/N3DSSpyShow.h"
 #include "sonic3air/menu/N3DSCapsuleShow.h"
 #include "sonic3air/menu/N3DSSpark.h"
 #include "sonic3air/menu/N3DSUpdateScreen.h"
@@ -117,6 +118,7 @@ namespace
 	static constexpr uint32 CHALLENGE_GAUNTLET = 0x713;		// As many of its acts as possible
 	static constexpr uint32 CHALLENGE_MECHA = 0x714;		// The fight against Mecha Sonic
 	static constexpr uint32 CHALLENGE_NORBERT = 0x716;		// Once he's been there; the options are who plays when it would be Sonic
+	static constexpr uint32 CHALLENGE_SPY = 0x717;			// Eggspionage
 	static constexpr uint32 CHALLENGE_QUIZ = 0x711;			// Robotnik's Quiz; the options are the two kinds of show
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
@@ -147,7 +149,7 @@ namespace
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_UPDATE, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_SPY, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -996,6 +998,7 @@ GameMenuBase::BaseState N3DSMenu::getBaseState() const
 		case State::CREDITS:	  return BaseState::SHOW;
 		case State::CALENDAR:	  return BaseState::SHOW;
 		case State::QUIZ:		  return BaseState::SHOW;
+		case State::SPYGAME:	  return BaseState::SHOW;
 		case State::CAPSULES:	  return BaseState::SHOW;
 		case State::SWAP:		  return BaseState::SHOW;
 		case State::TEAM:		  return BaseState::SHOW;
@@ -1648,6 +1651,7 @@ void N3DSMenu::rebuildTabs()
 			}
 		}
 		{
+			entries.addEntry("Eggspionage", CHALLENGE_SPY);
 			GameMenuEntry& entry = entries.addEntry("Robotnik's Quiz", CHALLENGE_QUIZ);
 			entry.addOption("TODAY'S SHOW", 0);
 			entry.addOption("ENDLESS SHOW", 1);
@@ -2115,6 +2119,17 @@ void N3DSMenu::update(float timeElapsed)
 			mState = State::SHOW;
 		}
 	}
+	else if (mState == State::SPYGAME)
+	{
+		mQuizFade = std::min(mQuizFade + timeElapsed * 4.0f, 1.0f);
+		if (!mSpyShow->update(timeElapsed))
+		{
+			mSpyShow->stop();
+			mSpyShow.reset();
+			AudioOut::instance().setMenuMusic(0x2f);
+			mState = State::SHOW;
+		}
+	}
 	else if (mState == State::CAPSULES)
 	{
 		mQuizFade = std::min(mQuizFade + timeElapsed * 4.0f, 1.0f);
@@ -2466,6 +2481,11 @@ void N3DSMenu::onAccept()
 			}
 			mStartingRush = true;
 			fadeToChallenge();
+			return;
+		}
+		if (data == CHALLENGE_SPY)
+		{
+			startSpyGame();
 			return;
 		}
 		if (data == CHALLENGE_QUIZ)
@@ -2919,6 +2939,12 @@ void N3DSMenu::render()
 		// Nothing else can be seen
 		mQuizShow->render(1.0f);
 		drawer.performRendering();
+		return;
+	}
+	if (mState == State::SPYGAME && mQuizFade >= 1.0f)
+	{
+		GameMenuBase::render();
+		mSpyShow->render(1.0f);
 		return;
 	}
 	if (mState == State::CAPSULES && mQuizFade >= 1.0f)
@@ -3566,6 +3592,8 @@ void N3DSMenu::render()
 						line = n3ds::ringbank::isRushUnlocked() ? "Go on, fill my bank! I mean... YOUR bank. Hohoho! The clock is ticking!" : "My golden acts? They're for good customers of my bank only. Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_PRACTICE)
 						line = "Practising for my DOOM challenge? Hohoho! It won't help you!";
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_SPY)
+						line = "Somebody on MY airship isn't who they say they are! Is it you? It's always you!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_QUIZ)
 						line = "Step right up to MY quiz show! Wrong answers get a pie. I baked plenty. Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_MACHINE)
@@ -4101,6 +4129,35 @@ void N3DSMenu::render()
 						statusColor = Color(0.8f, 0.7f, 0.5f, tabAlpha);
 						description = "Something golden is waiting here. It opens once there are 5,000 rings in the Ring Bank. Every ring you collect in the game counts!";
 					}
+				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_SPY)
+				{
+					// A row of them in the dark, and a searchlight. One has red eyes
+					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
+					drawer.drawRect(imageRect, Color(0.05f, 0.05f, 0.14f, tabAlpha));
+					drawer.pushScissor(imageRect);
+					const int lightX = imageRect.x + imageRect.width / 2 + roundToInt(std::sin(time * 0.9f) * (float)imageRect.width * 0.42f);
+					for (int k = 0; k < 8; ++k)
+						drawer.drawRect(Recti(lightX - 2 - k, imageRect.y + k * imageRect.height / 8, 5 + k * 2, imageRect.height / 8 + 1), Color(1.0f, 0.95f, 0.6f, tabAlpha * 0.3f));
+					for (int k = 0; k < 4; ++k)
+					{
+						const int x = imageRect.x + 4 + k * (imageRect.width - 8) / 4;
+						const int y = imageRect.y + imageRect.height - 21;
+						const bool isLit = (std::abs(x + 6 - lightX) < 9);
+						const Color body = (k == 2) ? (isLit ? Color(0.75f, 0.12f, 0.1f, tabAlpha) : Color(0.22f, 0.08f, 0.12f, tabAlpha)) : isLit ? Color(0.2f, 0.4f, 0.95f, tabAlpha) : Color(0.12f, 0.14f, 0.3f, tabAlpha);
+						drawer.drawRect(Recti(x + 1, y, 10, 12), body);
+						drawer.drawRect(Recti(x - 1, y + 2, 2, 5), body);			// The spines
+						drawer.drawRect(Recti(x + 11, y + 2, 2, 5), body);
+						drawer.drawRect(Recti(x + 3, y + 12, 6, 9), body);
+						const Color eyes = (k == 2) ? Color(1.0f, 0.25f, 0.2f, tabAlpha) : Color(1.0f, 1.0f, 1.0f, tabAlpha * (isLit ? 1.0f : 0.6f));
+						drawer.drawRect(Recti(x + 3, y + 4, 2, 3), eyes);
+						drawer.drawRect(Recti(x + 7, y + 4, 2, 3), eyes);
+					}
+					drawer.popScissor();
+					const n3ds::spygame::Record& record = n3ds::spygame::getRecord();
+					status = (record.mPlayed == 0) ? std::string("NEW!") : String(0, "%d WON", record.mCrewWins + record.mSpyWins).toStdString();
+					statusColor = Color(1.0f, 0.5f, 0.45f, tabAlpha);
+					description = "Up to ten of you on an airship, and one or two are spies! Do your jobs, talk, vote... or lie to everyone. An idea by celi.";
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_QUIZ)
 				{
@@ -4697,6 +4754,8 @@ void N3DSMenu::render()
 		mCalendar.render(EngineMain::instance().getDrawer(), alpha, &getZonePictureKey);
 	else if (mState == State::QUIZ)
 		mQuizShow->render(mQuizFade);
+	else if (mState == State::SPYGAME)
+		mSpyShow->render(mQuizFade);
 	else if (mState == State::CAPSULES)
 		mCapsuleShow->render(mQuizFade);
 	else if (mState == State::SWAP)
@@ -4967,6 +5026,15 @@ void N3DSMenu::startChaosChallenge()
 	}
 	n3ds::chaosmode::cancelPractice();
 	fadeToChallenge();
+}
+
+void N3DSMenu::startSpyGame()
+{
+	playMenuSound(0x63);
+	mSpyShow.reset(new n3ds::spygame::Show());
+	mSpyShow->start((mChaosCharacters >= 1 && mChaosCharacters <= 3) ? (mChaosCharacters - 1) : 0);
+	mQuizFade = 0.0f;
+	mState = State::SPYGAME;
 }
 
 void N3DSMenu::startQuiz()

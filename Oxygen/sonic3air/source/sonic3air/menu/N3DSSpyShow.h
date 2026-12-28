@@ -1,0 +1,148 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: Eggspionage, an idea by celi: a party on an airship, and somebody there is a spy. The ship and the meetings are on the
+*	top screen, a map on the bottom one. The rules are in N3DSSpyGame.
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+#include "sonic3air/menu/N3DSSpyArt.h"
+
+
+namespace n3ds
+{
+	namespace spygame
+	{
+		class MapPage;
+
+		class Show
+		{
+		public:
+			Show();
+			~Show();
+
+			void start(int character);
+			void stop();
+			bool update(float timeElapsed);			// False once the player wants to go
+			void render(float alpha);
+
+		private:
+			enum class State : uint8 { LOBBY, LOADING, ROLE, GAME, RESULT };
+
+			struct Puzzle						// What the work looks like
+			{
+				bool mActive = false;
+				int mStation = -1;
+				Work mWork = Work::PUMP;
+				float mTime = 0.0f;
+				float mValue = 0.0f;
+				float mTarget = 0.0f;
+				int mStep = 0;
+				int mOrder[8] = { 0 };
+				int mLength = 0;
+				float mFlash = -1.0f;			// Since the last mistake
+				float mShowing = 0.0f;			// For the one to remember
+				float mPressed = 0.0f;
+				int mLast = -1;
+				float mDone = -1.0f;			// Since it's finished
+			};
+
+			void startGame();
+			void setState(State state);
+			void playMusic(uint8 music);
+			void updateMusic();
+			void updateLobby(bool accept);
+			void updateGame(float timeElapsed);
+			void updateMeeting();
+			void showNotes();
+			void showIntro();
+			void takeEvents();
+			Input readInput();
+			void openPuzzle(int station);
+			void updatePuzzle(float timeElapsed);
+			void finish();
+
+			bool isMeeting() const;
+			struct Phrases
+			{
+				const char* mTitle = "";
+				std::vector<Say> mList;
+			};
+			Phrases getPhrases(int group) const;			// The first group has the answers, if there's something to answer
+			Say getPhrase() const;
+			Line getMessage() const;						// The one that's put together right now
+			void nextStep();
+			void sayIt();
+			std::string getLineText(const Line& line) const;
+			Color getNameColor(int player, float alpha) const;
+			const std::string& getPlayerName(int player) const	{ return mNames[player]; }
+
+			void renderLobby(float alpha);
+			void renderRole(float alpha);
+			void renderShip(float alpha);
+			void renderPeople(float alpha);
+			void renderHud(float alpha);
+			void renderPuzzle(float alpha);
+			void renderAlarm(float alpha);
+			void renderMeeting(float alpha);
+			void renderReveal(float alpha);
+			void renderResult(float alpha);
+			void renderPlayerBox(int player, const Recti& rect, bool selected, float alpha);
+
+		private:
+			Art mArt;
+			Game mGame;
+			std::unique_ptr<MapPage> mMap;
+			State mState = State::LOBBY;
+			float mTime = 0.0f;					// In this state
+			float mClock = 0.0f;
+			bool mLoaded = false;
+			bool mLeaving = false;
+			uint8 mMusic = 0;
+
+			// The lobby
+			int mRow = 0;
+			int mCharacter = 0;
+			bool mBadniks = false;
+			int mSize = 2;						// Of the group
+			int mRole = 0;
+
+			float mStepTime = 0.0f;
+			Input mPending;						// Presses that haven't been used by a step yet
+			std::string mNames[MAX_PLAYERS];
+			Vec2f mCamera;
+			float mShown[MAX_PLAYERS] = { 0.0f };		// How visible they are
+			float mWalked[MAX_PLAYERS] = { 0.0f };
+			float mRoomLight[NUM_ROOMS] = { 0.0f };
+			float mDarkness = 0.0f;
+			float mShake = 0.0f;
+			float mCaught = -1.0f;				// Since the player got locked up
+			std::string mNotice;
+			float mNoticeTime = 0.0f;
+			Puzzle mPuzzle;
+
+			// The meeting
+			enum class Step : uint8_t { PHRASE, WHO, PLACE };
+			Step mStep = Step::PHRASE;
+			int mGroup = 1;
+			int mPhrase = 0;
+			uint32 mQuestionTick = 0;			// Of the one that's being answered
+			int mAsker = -1;
+			int mWho = 0;
+			int mPlace = 0;
+			int mCursor = 0;					// For the vote; the number of players is for skipping
+			float mPhaseTime = 0.0f;
+			Phase mLastPhase = Phase::PLAYING;
+			int mCorrectVotes = 0;
+			uint32 mRings = 0;
+			bool mWon = false;
+		};
+	}
+}
+
+#endif

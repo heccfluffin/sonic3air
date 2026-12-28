@@ -4715,6 +4715,7 @@ namespace n3ds
 
 			GearPage gPage;
 			bool gOpen = false;
+			bool gLent = false;				// The screen, to something else
 			float gNewsTime = 0.0f;		// The light of the button
 			int gNearby = 0;
 
@@ -4932,6 +4933,13 @@ namespace n3ds
 			gPage.setStatus(text, WARNING_COLOR, 8.0f);
 		}
 
+		void lendScreen(bottomscreen::Page* page)
+		{
+			// Without the Gear, that's just the one page
+			gLent = (nullptr != page);
+			bottomscreen::showPage(gLent ? page : gOpen ? &gPage : nullptr);
+		}
+
 		uint8 getCharacters()	{ return gPage.mCharacters; }
 		bool isBusy()			{ return gOpen && !gPage.isAtHome(); }
 		bool isDefending()		{ return gOpen && gPage.isDefending(); }
@@ -4946,7 +4954,7 @@ namespace n3ds
 
 		void open()
 		{
-			if (gOpen)
+			if (gOpen || gLent)
 				return;
 			gPage.reset();
 			if (!bottomscreen::showPage(&gPage))
@@ -4972,6 +4980,12 @@ namespace n3ds
 		void update(float timeElapsed)
 		{
 			gearsounds::update(timeElapsed);
+
+			if (gLent)
+			{
+				gPage.updateFriends(timeElapsed);
+				return;
+			}
 
 			// Something else, like the preview of a theme, can close it as well
 			const bool switchedOn = features::isOn(features::Feature::SONIC_GEAR);

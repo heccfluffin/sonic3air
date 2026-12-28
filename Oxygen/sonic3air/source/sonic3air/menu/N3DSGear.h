@@ -12,6 +12,7 @@
 #if defined(PLATFORM_3DS)
 
 #include <rmxbase.h>
+#include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 
 class Drawer;
@@ -22,6 +23,7 @@ namespace n3ds
 	namespace gear
 	{
 		void open();
+		void lendScreen(bottomscreen::Page* page);				// Something else is there until it's called with null
 		void onActCompleted();									// Once in a while someone robs the Ring Bank then
 		void setCharacters(uint8 characters, const Look& look);	// This player's, for the emotes' faces
 		uint8 getCharacters();

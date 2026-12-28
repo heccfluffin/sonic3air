@@ -65,6 +65,7 @@ SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSBadniks.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSPet.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSQuiz.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSSpyGame.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSMachine.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSCapsules.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSUnlocks.cpp"
@@ -88,7 +89,7 @@ g++ "$OUT"/obj/*.o "$OUT/jsoncpp.a" "$OUT/ioapi.o" "$OUT/unzip.o" "$OUT/embedded
 	-Wl,--wrap=time -Wl,--wrap=write -lcurl -lturbojpeg -larchive -lz -pthread -o "$OUT/hosttest"
 
 # Each scenario has its own folder as the SD card, so a few of them run side by side; the output comes in order afterwards
-SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race coop looks modfaces online passersby passersbyreload ringbank ringbankreload heists ringrush goldvaults features badniks badniksreload pets petsreload quiz quizreload machine machinereload unlocks capsules capsulesreload nickname nicknamereload challengelights editedfiles modserver updater memorypool packedpictures uninstall downloads queue gamebanana"
+SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race coop looks modfaces online passersby passersbyreload ringbank ringbankreload heists ringrush goldvaults features badniks badniksreload pets petsreload spygame quiz quizreload machine machinereload unlocks capsules capsulesreload nickname nicknamereload challengelights editedfiles modserver updater memorypool packedpictures uninstall downloads queue gamebanana"
 run_scenario() {
 	mkdir -p "$OUT/sd_$1/sdmc:"		# The SD card itself, which always exists on the 3DS
 	(cd "$OUT/sd_$1" && "$OUT/hosttest" "$1" "$OUT/shots") > "$OUT/$1.log" 2>&1 || touch "$OUT/$1.failed"
