@@ -14,6 +14,9 @@
 #include "oxygen/resources/FontCollection.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/RuntimeEnvironment.h"
+#if defined(PLATFORM_3DS)
+	#include <lemon/runtime/RuntimeFunction.h>
+#endif
 
 #include <lemon/program/ModuleBindingsBuilder.h>
 
@@ -362,6 +365,19 @@ namespace
 	{
 		RenderParts::instance().getPaletteManager().writePaletteEntryPacked(0, index, color);
 	}
+
+#if defined(PLATFORM_3DS)
+	void copyPaletteColorsPacked(uint32 address, uint32 firstColor, uint32 numColors)
+	{
+		// Same as "Renderer_setPaletteColorPacked" for each of the colors
+		PaletteManager& paletteManager = RenderParts::instance().getPaletteManager();
+		const uint8* colors = getEmulatorInterface().getMemoryPointer(address, false, numColors * 2);
+		for (uint32 k = 0; k < numColors; ++k)
+		{
+			paletteManager.writePaletteEntryPacked(0, (uint16)(firstColor + k), (uint16)((colors[k * 2] << 8) | colors[k * 2 + 1]));
+		}
+	}
+#endif
 
 	void Renderer_enableSecondaryPalette(uint16 line)
 	{
@@ -1097,6 +1113,9 @@ void RendererBindings::registerBindings(lemon::Module& module)
 		builder.addNativeFunction("Renderer.setPaletteColor", lemon::wrap(&Renderer_setPaletteColor), defaultFlags)
 			.setParameters("index", "color");
 
+	#if defined(PLATFORM_3DS)
+		lemon::RuntimeFunction::mCopyPaletteCallback = &copyPaletteColorsPacked;
+	#endif
 		builder.addNativeFunction("Renderer.setPaletteColorPacked", lemon::wrap(&Renderer_setPaletteColorPacked), defaultFlags)
 			.setParameters("index", "color");
 

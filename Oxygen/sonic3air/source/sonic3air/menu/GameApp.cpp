@@ -208,6 +208,7 @@ void GameApp::initialize()
 	if (n3ds::benchmark::load())
 	{
 		gotoPhase(3);
+		n3ds::extrachars::getAll();		// Looks them up, in case one of them is wanted
 		const int level = n3ds::benchmark::takeLevelToStart();
 		if (level >= 0)
 			Game::instance().startIntoLevel(Game::Mode::UNDEFINED, 0, (uint16)level, n3ds::benchmark::getCharacters());
@@ -273,6 +274,7 @@ void GameApp::update(float timeElapsed)
 	}
 	else if (n3ds::benchmark::isActive())
 	{
+		n3ds::extrachars::getAll();		// Looks them up, in case one of them is wanted
 		const int level = n3ds::benchmark::takeLevelToStart();
 		if (level >= 0)
 			Game::instance().startIntoLevel(Game::Mode::UNDEFINED, 0, (uint16)level, n3ds::benchmark::getCharacters());

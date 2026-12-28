@@ -67,6 +67,11 @@ namespace lemon
 		const uint8* translateJumpTarget(uint32 targetOpcodeIndex) const;
 
 	public:
+	#if defined(PLATFORM_3DS)
+		// Copies packed colors from the emulated memory to the main palette
+		static inline void (*mCopyPaletteCallback)(uint32 address, uint32 firstColor, uint32 numColors) = nullptr;
+	#endif
+
 		const ScriptFunction* mFunction = nullptr;
 		RuntimeOpcodeBuffer mRuntimeOpcodeBuffer;
 		std::vector<size_t> mProgramCounterByOpcodeIndex;	// Program counter (= byte index inside "mRuntimeOpcodeData") where runtime opcode for given original opcode index starts

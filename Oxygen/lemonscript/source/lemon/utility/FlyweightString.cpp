@@ -8,6 +8,7 @@
 
 #include "lemon/pch.h"
 #include "lemon/utility/FlyweightString.h"
+#include "lemon/utility/RecentLookups.h"
 
 
 namespace lemon
@@ -23,8 +24,21 @@ namespace lemon
 
 	void FlyweightString::set(uint64 hash)
 	{
+	#if defined(PLATFORM_3DS)
+		// Every string that a script hands over to a native function comes along here
+		static thread_local RecentLookups<detail::FlyweightStringManager::Entry*, 256> recentLookups;
+		if (detail::FlyweightStringManager::Entry*const* recent = recentLookups.find(hash))
+		{
+			mEntry = *recent;
+			return;
+		}
+	#endif
 		const auto it = mManager.mEntryMap.find(hash);
 		mEntry = (it == mManager.mEntryMap.end()) ? nullptr : it->second;
+	#if defined(PLATFORM_3DS)
+		if (nullptr != mEntry)
+			recentLookups.add(hash, mEntry);		// Entries never get removed again
+	#endif
 	}
 
 	void FlyweightString::set(uint64 hash, std::string_view name)

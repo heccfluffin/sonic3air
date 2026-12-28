@@ -111,17 +111,113 @@ namespace lemon
 		template<typename T> float Math_invlerp_int(T a, T b, T value)	{ return (a == b) ? 0.0f : (float)(value - a) / (float)(b - a); }
 
 
+	#if defined(PLATFORM_3DS)
+		// Results of string formatting: scripts often format the same strings again and again, some mods do it several times for each drawn sprite
+		class FormattedStrings
+		{
+		public:
+			FormattedStrings(bool isLegacy, const StringRef& format, size_t numArguments, const AnyTypeWrapper* args) :
+				mNumArguments((uint32)numArguments * 2 + (isLegacy ? 1 : 0)),
+				mFormatHash(format.getHash())
+			{
+				if (numArguments > MAX_ARGUMENTS)
+					return;
+
+				uint32 index = (uint32)mFormatHash ^ mNumArguments;
+				for (size_t k = 0; k < numArguments; ++k)
+				{
+					mArguments[k] = args[k].mValue.get<uint64>();
+					mTypes[k] = args[k].mType;
+					index = (index * 31) ^ (uint32)mArguments[k] ^ (uint32)(mArguments[k] >> 32);
+				}
+				mEntry = &mEntries[(index ^ (index >> 9) ^ (index >> 18)) % NUM_ENTRIES];
+			}
+
+			const FlyweightString* find() const
+			{
+				if (nullptr == mEntry || !mEntry->mResult.isValid() || mEntry->mFormatHash != mFormatHash || mEntry->mNumArguments != mNumArguments)
+					return nullptr;
+				for (size_t k = 0; k < mNumArguments / 2; ++k)
+				{
+					if (mEntry->mArguments[k] != mArguments[k] || mEntry->mTypes[k] != mTypes[k])
+						return nullptr;
+				}
+				return &mEntry->mResult;
+			}
+
+			void add(const FlyweightString& result, const Runtime& runtime)
+			{
+				if (nullptr == mEntry)
+					return;
+
+				for (size_t k = 0; k < mNumArguments / 2; ++k)
+				{
+					// Unknown strings could become known later on, and a number may be meant as the hash of a string as well (with a "%s")
+					if (mTypes[k]->isA<StringDataType>() && nullptr == runtime.resolveStringByKey(mArguments[k]))
+						return;
+				}
+				if (result.getString().find("<?>") != std::string_view::npos)
+					return;
+
+				mEntry->mFormatHash = mFormatHash;
+				mEntry->mNumArguments = mNumArguments;
+				for (size_t k = 0; k < mNumArguments / 2; ++k)
+				{
+					mEntry->mArguments[k] = mArguments[k];
+					mEntry->mTypes[k] = mTypes[k];
+				}
+				mEntry->mResult = result;
+			}
+
+		private:
+			static constexpr size_t MAX_ARGUMENTS = 3;
+			static constexpr size_t NUM_ENTRIES = 512;
+			struct Entry
+			{
+				uint64 mFormatHash;
+				uint64 mArguments[MAX_ARGUMENTS];
+				const DataTypeDefinition* mTypes[MAX_ARGUMENTS];
+				uint32 mNumArguments;
+				FlyweightString mResult;
+			};
+			static Entry mEntries[NUM_ENTRIES];
+
+			uint32 mNumArguments = 0;
+			uint64 mFormatHash = 0;
+			uint64 mArguments[MAX_ARGUMENTS];
+			const DataTypeDefinition* mTypes[MAX_ARGUMENTS];
+			Entry* mEntry = nullptr;
+		};
+		FormattedStrings::Entry FormattedStrings::mEntries[FormattedStrings::NUM_ENTRIES];
+	#endif
+
+
 		StringRef stringformat(StringRef format, int numArguments, const AnyTypeWrapper* args)
 		{
 			Runtime* runtime = Runtime::getActiveRuntime();
 			RMX_ASSERT(nullptr != runtime, "No lemon script runtime active");
 			RMX_CHECK(format.isValid(), "Unable to resolve format string", return StringRef());
 
+		#if defined(PLATFORM_3DS)
+			FormattedStrings formattedStrings(true, format, (size_t)numArguments, args);
+			if (const FlyweightString* known = formattedStrings.find())
+			{
+				runtime->addKnownString(*known);
+				return StringRef(*known);
+			}
+		#endif
+
 			static detail::FastStringStream result;
 			result.clear();
 			StringFormatterLegacy::buildFormattedString(result, format.getString(), numArguments, args);
 
+		#if defined(PLATFORM_3DS)
+			const StringRef output(runtime->addString(std::string_view(result.mBuffer, result.mLength)));
+			formattedStrings.add(output, *runtime);
+			return output;
+		#else
 			return StringRef(runtime->addString(std::string_view(result.mBuffer, result.mLength)));
+		#endif
 		}
 
 		StringRef stringformat1(StringRef format, AnyTypeWrapper arg1)
@@ -223,11 +319,26 @@ namespace lemon
 			RMX_ASSERT(nullptr != runtime, "No lemon script runtime active");
 			RMX_CHECK(format.isValid(), "Unable to resolve format string", return StringRef());
 
+		#if defined(PLATFORM_3DS)
+			FormattedStrings formattedStrings(false, format, numArguments, args);
+			if (const FlyweightString* known = formattedStrings.find())
+			{
+				runtime->addKnownString(*known);
+				return StringRef(*known);
+			}
+		#endif
+
 			static detail::FastStringStream result;
 			result.clear();
 			StringFormatter::buildFormattedString(result, format.getString(), numArguments, args);
 
+		#if defined(PLATFORM_3DS)
+			const StringRef output(runtime->addString(std::string_view(result.mBuffer, result.mLength)));
+			formattedStrings.add(output, *runtime);
+			return output;
+		#else
 			return StringRef(runtime->addString(std::string_view(result.mBuffer, result.mLength)));
+		#endif
 		}
 
 		StringRef string_build1(StringRef format, AnyTypeWrapper arg1)

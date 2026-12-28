@@ -9,6 +9,7 @@
 #pragma once
 
 #include "lemon/utility/FlyweightString.h"
+#include "lemon/utility/RecentLookups.h"
 
 
 namespace lemon
@@ -19,8 +20,22 @@ namespace lemon
 	public:
 		inline size_t size() const  { return mStrings.size(); }
 
+	#if defined(PLATFORM_3DS)
+		inline void clear()  { mStrings.clear(); mRecent.clear(); }
+		inline const FlyweightString* getStringByHash(uint64 hash) const
+		{
+			// Mods look up the same few strings again and again
+			if (const FlyweightString*const* recent = mRecent.find(hash))
+				return *recent;
+			const FlyweightString* str = mapFind(mStrings, hash);
+			if (nullptr != str)
+				mRecent.add(hash, str);
+			return str;
+		}
+	#else
 		inline void clear()  { mStrings.clear(); }
 		inline const FlyweightString* getStringByHash(uint64 hash) const  { return mapFind(mStrings, hash); }
+	#endif
 		inline void addString(FlyweightString str)				  { mStrings[str.getHash()] = str; }
 		inline void addString(std::string_view str, uint64 hash)  { mStrings[hash] = str; }
 
@@ -28,6 +43,9 @@ namespace lemon
 
 	private:
 		std::unordered_map<uint64, FlyweightString> mStrings;
+	#if defined(PLATFORM_3DS)
+		mutable RecentLookups<const FlyweightString*, 256> mRecent;		// Entries of the map stay where they are when others get added
+	#endif
 	};
 
 

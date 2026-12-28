@@ -745,6 +745,9 @@ bool CodeExec::executeRuntimeSteps(size_t& stepsExecuted, size_t minimumCallStac
 {
 	lemon::Runtime& runtime = mLemonScriptRuntime.getInternalLemonRuntime();
 	RuntimeExecuteConnector connector(*this);
+#if defined(PLATFORM_3DS)
+	connector.mHasWorkOnReturn = &mHasCallFramesToAdd;
+#endif
 	runtime.executeSteps(connector, 5000, minimumCallStackSize);
 
 	stepsExecuted = connector.mStepsExecuted;

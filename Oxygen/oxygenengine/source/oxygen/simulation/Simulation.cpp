@@ -454,7 +454,24 @@ bool Simulation::generateFrame()
 		{
 			uint16 benchmarkInput = 0;
 			if (n3ds::benchmark::getInput(benchmarkInput))
+			{
 				controlsIn.injectInput(0, benchmarkInput);
+
+				// The same inputs must have the same results, no matter how the engine gets optimized: compare these checksums between two builds
+				static uint32 benchmarkFrame = 0;
+				if ((benchmarkFrame++ % 60) == 0)
+				{
+					EmulatorInterface& emulatorInterface = mCodeExec.getEmulatorInterface();
+					const PaletteManager& paletteManager = RenderParts::instance().getPaletteManager();
+					const uint32 ram = rmx::getCRC32(emulatorInterface.getRam(), 0x10000);
+					const uint32 shared = rmx::getCRC32(emulatorInterface.getSharedMemory(), 0x10000);
+					const uint32 vram = rmx::getCRC32(emulatorInterface.getVRam(), 0x10000);
+					const uint32 palette0 = rmx::getCRC32((const uint8*)paletteManager.getMainPalette(0).getRawColors(), 0x100 * sizeof(uint32));
+					const uint32 palette1 = rmx::getCRC32((const uint8*)paletteManager.getMainPalette(1).getRawColors(), 0x100 * sizeof(uint32));
+					RMX_LOG_INFO("Benchmark: checksums at frame " << (benchmarkFrame - 1) << ": RAM " << rmx::hexString(ram, 8) << ", shared " << rmx::hexString(shared, 8) << ", VRAM " << rmx::hexString(vram, 8) <<
+								 ", palettes " << rmx::hexString(palette0, 8) << " " << rmx::hexString(palette1, 8));
+				}
+			}
 		}
 	#endif
 

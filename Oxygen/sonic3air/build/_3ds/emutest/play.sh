@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the game in RetroArch + Azahar on a virtual display (:99). Commands:
-#   start                start the game (the CXI in $EMU_DIR/run/sonic3air.cxi)
+#   start                start the game (the CXI in $EMU_DIR/run/sonic3air.cxi, or $EMU_CXI)
 #   stop                 stop it (and do the check below)
 #   check                did the game use memory that isn't there? That crashes a real 3DS, but not the emulator
 #   shot <name>          screenshot of the window to $RA_DIR/shots/<name>.png
@@ -21,7 +21,7 @@ case "$1" in
 		pgrep -f "Xvfb :$NUM " >/dev/null || (setsid Xvfb :$NUM -screen 0 800x600x24 > "$RA_DIR/xvfb.log" 2>&1 &)
 		sleep 1
 		pkill -f "retroarch --config $RA_DIR/"; sleep 0.5
-		setsid dbus-run-session -- retroarch --config "$RA_DIR/config/retroarch.cfg" -L "$CORE" "$EMU_DIR/run/sonic3air.cxi" --verbose > "$RA_DIR/retroarch.log" 2>&1 &
+		setsid dbus-run-session -- retroarch --config "$RA_DIR/config/retroarch.cfg" -L "$CORE" "${EMU_CXI:-$EMU_DIR/run/sonic3air.cxi}" --verbose > "$RA_DIR/retroarch.log" 2>&1 &
 		sleep 3
 		echo "started (log: $RA_DIR/retroarch.log)" ;;
 	stop)

@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSExtraCharacters.h"
+#include <lemon/program/Program.h>
 #include "sonic3air/menu/N3DSEmotes.h"
 
 #include "oxygen/application/Application.h"
@@ -153,14 +154,15 @@ namespace n3ds
 			}
 
 			// Runs one of the mods' functions that turn a character's number into something. Not found is fine
-			uint64 callNumberFunction(const char* functionName, uint8 characters)
+			uint64 callNumberFunction(const char* functionName, uint8 characters, bool hasParameter = true)
 			{
 				EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
 				uint32 registers[16];
 				for (size_t k = 0; k < 16; ++k)
 					registers[k] = emulatorInterface.getRegister(k);
 				CodeExec::FunctionExecData execData;
-				execData.addParam(lemon::PredefinedDataTypes::UINT_8, characters);
+				if (hasParameter)
+					execData.addParam(lemon::PredefinedDataTypes::UINT_8, characters);
 				execData.mParams.mReturnType = &lemon::PredefinedDataTypes::STRING;
 				const bool success = Application::instance().getSimulation().getCodeExec().executeScriptFunction(functionName, false, &execData);
 				for (size_t k = 0; k < 16; ++k)
@@ -174,17 +176,54 @@ namespace n3ds
 				return (nullptr == string) ? std::string() : std::string(string->getStringRef());
 			}
 
+			// Other frameworks put their characters in the place of one of the game's own ones, so "global.characters" says nothing about them:
+			//  - Standalone Characters Framework: a number for each of Sonic, Tails and Knuckles, chosen in a menu inside the acts
+			//  - Extra slots in the data select: the number of the slot
+			// They get numbers of their own here, with the framework in the upper byte
+			enum : uint16 { STANDALONE_SONIC = 0x1000, STANDALONE_TAILS = 0x1100, STANDALONE_KNUCKLES = 0x1200, EXTRA_SLOT = 0x1300 };
+
+			uint16 getNumber(uint16 characters)
+			{
+				if (characters > 3)
+					return characters;
+
+				size_t bytes = 0;
+				const char* const VARIABLES[] = { "Sonic.StandaloneChar", "Tails.StandaloneChar", "Knuckles.StandaloneChar" };
+				const int slot = std::max((int)characters - 1, 0);
+				const uint8* standalone = getRuntime().accessGlobalVariableMemory(VARIABLES[slot], bytes);
+				if (nullptr != standalone && bytes >= 1 && *standalone != 0)
+					return (uint16)(STANDALONE_SONIC + slot * 0x100 + *standalone);
+
+				static const uint64 EXTRA_SLOT_FUNCTION = rmx::getMurmur2_64(std::string_view("ExtraChar.getCharacterName"));
+				const uint8 extraSlot = EmulatorInterface::instance().readMemory8(0xffffe654);
+				if (extraSlot != 0 && !getRuntime().getInternalLemonRuntime().getProgram().getFunctionsByName(EXTRA_SLOT_FUNCTION).empty())
+					return EXTRA_SLOT + extraSlot;
+				return characters;
+			}
+
+			uint64 getNumberedName(uint16 number)
+			{
+				switch (number & 0xff00)
+				{
+					case STANDALONE_SONIC:		return callNumberFunction("SonicBase.CharSelectGetCharacterName", 0, false);
+					case STANDALONE_TAILS:		return callNumberFunction("TailsBase.CharSelectGetCharacterName", 0, false);
+					case STANDALONE_KNUCKLES:	return callNumberFunction("KnucklesBase.CharSelectGetCharacterName", 0, false);
+					case EXTRA_SLOT:			return callNumberFunction("ExtraChar.getCharacterName", (uint8)number);
+					default:					return callNumberFunction("MISC.GetStringFromChar", (uint8)number);
+				}
+			}
+
 			// The MISC mods give each character a text like "CHARACTER_FANG"
 			void updateNumbered()
 			{
 				EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
-				const uint16 number = emulatorInterface.readMemory16(0xffffff08);
+				const uint16 number = getNumber(emulatorInterface.readMemory16(0xffffff08));
 				if (number != gNumberNow)
 				{
 					gNumberNow = number;
 					gNumberWait = 2;
 				}
-				if (gNumberWait == 0 || number < 4 || number >= 0xff)
+				if (gNumberWait == 0 || number < 4 || number == 0xff)
 					return;
 				if ((emulatorInterface.readMemory8(0xfffff600) & 0x7f) != 0x0c || (int8)emulatorInterface.readMemory8(0xfffff711) <= 0 || emulatorInterface.readMemory8(0xfffffe19) != 0)
 					return;
@@ -196,11 +235,12 @@ namespace n3ds
 						gNumbered.erase(gNumbered.begin() + k--);		// Other mods may be on by now
 				}
 
-				const uint64 nameHash = callNumberFunction("MISC.GetStringFromChar", (uint8)number);
+				const bool isMisc = (number < 0x100);
+				const uint64 nameHash = getNumberedName(number);
 				std::string name = getText(nameHash);
 				if (name.compare(0, 10, "CHARACTER_") == 0)
 					name.erase(0, 10);
-				if (name.empty() || name.compare(0, 5, "SONIC") == 0 || name.compare(0, 5, "TAILS") == 0 || name.compare(0, 8, "KNUCKLES") == 0)
+				if (name.empty() || name.compare(0, 5, "SONIC") == 0 || name.compare(0, 5, "TAILS") == 0 || name.compare(0, 8, "KNUCKLES") == 0 || name == "None")
 					return;
 				// Which mod it comes from: that's the one with the pictures of the character, or else of the icon next to the lives
 				const Mod* mod = nullptr;
@@ -211,20 +251,37 @@ namespace n3ds
 						mod = item->mSourceInfo.mMod;
 				};
 				const auto getKey = [](uint16 frame) { return callNumberFunction("MISC.GetCharSpriteKey", (uint8)frame); };
-				for (const uint16 frame : STANDING_FRAMES)
-					checkSprite(getKey(frame));
-				checkSprite(callNumberFunction("getCharacterLivesIcon", (uint8)number));
+				if (isMisc)
+				{
+					for (const uint16 frame : STANDING_FRAMES)
+						checkSprite(getKey(frame));
+					checkSprite(callNumberFunction("getCharacterLivesIcon", (uint8)number));
+				}
+				else
+				{
+					// They paint their characters all by themselves: then it's the one that's called after the character
+					String wanted(name);
+					wanted.lowerCase();
+					for (const Mod* active : ModManager::instance().getActiveMods())
+					{
+						String title(active->mDisplayName);
+						title.lowerCase();
+						if (nullptr == mod && !wanted.empty() && title.includes(*wanted))
+							mod = active;
+					}
+				}
 
 				NumberedCharacter character;
 				character.mNumber = number;
 				character.mName = nameHash;
-				const uint64 paletteKey = callNumberFunction("getMISCPaletteKey", (uint8)number);
+				const uint64 paletteKey = isMisc ? callNumberFunction("getMISCPaletteKey", (uint8)number) : 0;
 				const PaletteBase* palette = (paletteKey != 0) ? PaletteCollection::instance().getPalette(paletteKey, 0) : nullptr;
 				uint32 colors[0x20];
 				for (int k = 0; k < 0x20; ++k)
 					colors[k] = (nullptr != palette) ? palette->getEntry(k) : RenderParts::instance().getPaletteManager().getMainPalette(0).getEntry(SONIC_COLORS + k);
 				Look& look = character.mLook;
-				findColorsWith(getKey, colors, look);
+				if (isMisc)
+					findColorsWith(getKey, colors, look);
 				emotes::Face face = emotes::findFace(name);
 				if (face == emotes::Face::SONIC && nullptr != mod)
 					face = emotes::findFace(mod->mDisplayName);
@@ -492,9 +549,10 @@ namespace n3ds
 		const Look& getNumberedLook(uint16 characters)
 		{
 			static const Look NONE;
+			const uint16 number = getNumber(characters);
 			for (const NumberedCharacter& character : gNumbered)
 			{
-				if (character.mNumber == characters)
+				if (character.mNumber == number)
 					return character.mLook;
 			}
 			return NONE;

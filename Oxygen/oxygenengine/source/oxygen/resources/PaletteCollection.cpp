@@ -16,6 +16,9 @@ void PaletteCollection::clear()
 {
 	mPalettes.clear();
 	mRedirections.clear();
+#if defined(PLATFORM_3DS)
+	mRecentLookups.clear();
+#endif
 	++mGlobalChangeCounter;
 }
 
@@ -35,11 +38,18 @@ void PaletteCollection::loadPalettes()
 
 const PaletteBase* PaletteCollection::getPalette(uint64 key, uint8 line) const
 {
+#if defined(PLATFORM_3DS)
+	if (const PaletteBase*const* recent = mRecentLookups.find(key + line))
+		return *recent;
+#endif
 	const PaletteBase* palette = mapFind(mPalettes, key + line);
-	if (nullptr != palette)
-		return palette;
+	if (nullptr == palette)
+		palette = mapFindOrDefault(mRedirections, key + line, nullptr);
 
-	palette = mapFindOrDefault(mRedirections, key + line, nullptr);
+#if defined(PLATFORM_3DS)
+	if (nullptr != palette)
+		mRecentLookups.add(key + line, palette);
+#endif
 	return palette;
 }
 

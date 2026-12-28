@@ -244,6 +244,14 @@ namespace lemon
 		return mStrings.getStringByHash(key);
 	}
 
+#if defined(PLATFORM_3DS)
+	void Runtime::addKnownString(const FlyweightString& str)
+	{
+		if (nullptr == mStrings.getStringByHash(str.getHash()))
+			mStrings.addString(str);
+	}
+#endif
+
 	uint64 Runtime::addString(std::string_view str)
 	{
 		const uint64 hash = rmx::getMurmur2_64(str);
@@ -571,6 +579,11 @@ namespace lemon
 
 						const Function* func = handleResultCall(*context.mOpcode);
 					#if defined(PLATFORM_3DS)
+						if (nullptr != func && nullptr != result.mHasWorkOnReturn)
+						{
+							stayInsideInnerLoop = false;
+							break;
+						}
 						if (nullptr == func && context.mOpcode->mFlags.isSet(RuntimeOpcode::Flag::CALL_IS_BASE_CALL))
 						{
 							// Mods often call "base.X" for a function that only other mods have. If those aren't there, that does nothing,
@@ -611,7 +624,11 @@ namespace lemon
 						mSelectedControlFlow->mCallStack.pop_back();
 						++result.mStepsExecuted;
 
+					#if defined(PLATFORM_3DS)
+						if ((nullptr != result.mHasWorkOnReturn && !*result.mHasWorkOnReturn) || result.handleReturn())
+					#else
 						if (result.handleReturn())
+					#endif
 						{
 							// Check stop conditions
 							if (mSelectedControlFlow->mCallStack.count > minimumCallStackSize && result.mStepsExecuted < stepsLimit)

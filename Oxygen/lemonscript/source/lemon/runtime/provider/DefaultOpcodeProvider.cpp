@@ -103,6 +103,21 @@ namespace lemon
 		{
 			const int count = (int)context.getParameter<int16>();
 			int64* variables = &context.mControlFlow->mLocalVariablesBuffer[context.mControlFlow->mLocalVariablesSize];
+		#if defined(PLATFORM_3DS)
+			if (count <= 4)
+			{
+				// It's only very few variables in most cases, and this is done in each function call: not worth calling another function
+				switch (count)
+				{
+					case 4:  variables[3] = 0;	// Fallthrough by design
+					case 3:  variables[2] = 0;	// Fallthrough by design
+					case 2:  variables[1] = 0;	// Fallthrough by design
+					case 1:  variables[0] = 0;	// Fallthrough by design
+					default: break;
+				}
+			}
+			else
+		#endif
 			memset(variables, 0, count * sizeof(int64));
 			context.mControlFlow->mLocalVariablesSize += count;
 			RMX_CHECK(context.mControlFlow->mLocalVariablesSize <= ControlFlow::VAR_STACK_LIMIT, "Reached var stack limit, probably due to recursive function calls", RMX_REACT_THROW);

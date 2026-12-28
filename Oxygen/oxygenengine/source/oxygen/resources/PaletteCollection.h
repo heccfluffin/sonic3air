@@ -9,6 +9,9 @@
 #pragma once
 
 #include "oxygen/rendering/parts/palette/Palette.h"
+#if defined(PLATFORM_3DS)
+	#include <lemon/utility/RecentLookups.h>
+#endif
 
 
 class PaletteCollection : public SingleInstance<PaletteCollection>
@@ -29,5 +32,8 @@ private:
 private:
 	std::unordered_map<uint64, PaletteBase> mPalettes;
 	std::unordered_map<uint64, PaletteBase*> mRedirections;
+#if defined(PLATFORM_3DS)
+	mutable lemon::RecentLookups<const PaletteBase*, 64> mRecentLookups;	// Some mods load the same palettes many times per frame
+#endif
 	uint32 mGlobalChangeCounter = 0;
 };

@@ -102,6 +102,10 @@ namespace lemon
 			virtual void handleMissingBaseCall(const Function& func)  {}
 		#endif
 			virtual bool handleReturn() = 0;
+		#if defined(PLATFORM_3DS)
+			// If set, "handleCall" does nothing for functions that exist, and "handleReturn" only has something to do if this points to a true value
+			const bool* mHasWorkOnReturn = nullptr;
+		#endif
 			virtual bool handleExternalCall(uint64 address) = 0;
 			virtual bool handleExternalJump(uint64 address) = 0;
 		};
@@ -157,6 +161,9 @@ namespace lemon
 		bool hasStringWithKey(uint64 key) const;
 		const FlyweightString* resolveStringByKey(uint64 key) const;
 		uint64 addString(std::string_view str);
+	#if defined(PLATFORM_3DS)
+		void addKnownString(const FlyweightString& str);
+	#endif
 
 		AnyBaseValue getGlobalVariableValue(const GlobalVariable& variable);
 		void setGlobalVariableValue(const GlobalVariable& variable, AnyBaseValue value);

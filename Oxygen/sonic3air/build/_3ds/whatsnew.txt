@@ -3,9 +3,10 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 28, 2026
-- Characters from mods have faces of their own in the Sonic Gear now! Amy, Mighty, Ray, Cream, Rouge, Metal Sonic, Mecha Sonic, Fang, Eggman, Shadow, Silver, Blaze and Espio, each with all six emotes. Your friends see them as well, also without the mod.
+- Characters from mods have faces of their own in the Sonic Gear now! Amy, Mighty, Ray, Cream, Rouge, Metal Sonic, Mecha Sonic, Fang, Eggman, Shadow, Silver, Blaze, Espio and Vector, each with all six emotes. Your friends see them as well, also without the mod.
 - Any other character from a mod gets the little picture that comes with the mod.
-- It works with MISC mods, too: friends see who you really play, like "Angel Island 1 as Fang", instead of Sonic or Knuckles.
+- It works with MISC mods, too: friends see who you really play, like "Angel Island 1 as Fang", instead of Sonic or Knuckles. Blaze, Cream and others of the Standalone Characters Framework are recognized as well.
+- FASTER! The game's own work for each frame got about a fifth shorter, in all zones, with or without mods. That includes characters from mods, which keep the 3DS a lot busier: Amy, Cream, Shadow, Blaze and all the others. Mods that do the same things again and again gain even more. The mods themselves stay as they are.
 
 ## b153 | Dec 28, 2026
 - CO-OP is here! Play an act together with a friend nearby, each on your own 3DS. In the Sonic Gear, go to RACE, switch it to CO-OP, pick an act and tap INVITE. Your friend is really there, in full color.

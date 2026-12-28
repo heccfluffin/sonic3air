@@ -63,7 +63,7 @@ namespace n3ds
 				if (line[0] == '#')
 					continue;
 				if (sscanf(line, "characters %u", &characters) == 1)
-					gCharacters = (uint8_t)std::min(characters, 3u);
+					gCharacters = (uint8_t)std::min(characters, 63u);		// Those of mods: from 5 on for MISC, from 16 on for the Extra Character Framework
 				else if (sscanf(line, "%x %u", &zoneAndAct, &seconds) == 2 && zoneAndAct <= 0xffff && seconds > 0)
 					gEntries.push_back({ (uint16_t)zoneAndAct, (uint32_t)std::min(seconds, 3600u) * 60 });
 			}

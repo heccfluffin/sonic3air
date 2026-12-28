@@ -21,7 +21,7 @@ namespace n3ds
 {
 	namespace emotes
 	{
-		enum class Face : uint8_t { SONIC = 0, TAILS, KNUCKLES, AMY, MIGHTY, RAY, CREAM, ROUGE, METAL, MECHA, FANG, EGGMAN, SHADOW, SILVER, BLAZE, ESPIO, _NUM };
+		enum class Face : uint8_t { SONIC = 0, TAILS, KNUCKLES, AMY, MIGHTY, RAY, CREAM, ROUGE, METAL, MECHA, FANG, EGGMAN, SHADOW, SILVER, BLAZE, ESPIO, VECTOR, _NUM };
 
 		// "characters" as the game counts them (0 Sonic & Tails, 1 Sonic, 2 Tails, 3 Knuckles, 4 Knuckles & Tails); any other, from a
 		// mod with more characters, gets Sonic's face
