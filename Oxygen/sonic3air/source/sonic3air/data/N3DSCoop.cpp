@@ -11,6 +11,8 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSCoop.h"
+#include "sonic3air/data/N3DSActTransit.h"
+#include "sonic3air/data/N3DSMadeBoss.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSPrankTools.h"
@@ -18,6 +20,7 @@
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/Game.h"
 
+#include "oxygen/application/video/VideoOut.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSMadeAct.h"
 #include "oxygen/simulation/EmulatorInterface.h"
@@ -37,7 +40,8 @@ namespace n3ds
 				KIND_BOSS_HIT,		// Value: the same, or 0xffff for one that isn't in the list; extra: what it looks like
 				KIND_BOSS_DOWN,		// The same for the last hit. The counts can differ if one of them had to start over
 				KIND_LOST_TRY,
-				KIND_GUEST			// Value: which one of the Act Machine's badniks from elsewhere
+				KIND_GUEST,			// Value: which one of the Act Machine's badniks from elsewhere
+				KIND_MADE_BOSS		// One hit for the boss of a full zone
 			};
 
 			const uint32 RING_STATES = 0xffffe700;		// A word for each ring, 0 as long as it's there
@@ -81,6 +85,27 @@ namespace n3ds
 			int gTheme = 0;
 			uint32 gSeed = 0;
 			std::string gActName;
+			int gZoneAct = -1;						// 0 and 1 in a full zone, otherwise -1
+			uint32 gNameSeed = 0;
+
+			// The boss of a full zone
+			const int BOSS_WAITS = 230;				// The act's name has to be gone first
+			const int BOSS_LEVEL = 3;				// Two against one: it needs some more hits
+			bool gHasBoss = false;
+			bool gBossBegun = false;
+			int gBossDamage = 0;					// By both
+			int gBossBeaten = 0;					// Frames since then
+			int gRunFrames = 0;						// Since the act was loaded the last time
+
+			// The way there and the way out
+			const int LEAVES_FRAME = 190;			// After the goal
+			bool gToArrive = false;
+			bool gHasLeft = false;
+			int gLastTransit = -1;
+			transit::Kind gTransit = transit::Kind::RUN;
+
+			uint32 gOwnFrames = 0;
+			int gClockShift = 0;
 			int gGoalFrames = 0;
 			uint16 gFrameNumber = 0;
 
@@ -322,6 +347,58 @@ namespace n3ds
 				}
 			}
 
+			// ----- The boss of a full zone -----
+
+			bool isBossDown()	{ return gBossDamage >= madeboss::getMostHits(); }
+
+			void updateBoss()
+			{
+				if (!gHasBoss)
+					return;
+				if (!gBossBegun)
+				{
+					if (!madezone::isInArena() || gRunFrames < BOSS_WAITS)
+						return;
+					if (isBossDown())
+					{
+						madezone::openArena();		// The other one has already done it
+						return;
+					}
+					gBossBegun = true;
+					gBossBeaten = 0;
+					madeboss::begin(madezone::getArenaFrom(), madezone::getArenaTo());
+					madeboss::setHitsLeft(madeboss::getMostHits() - gBossDamage);
+				}
+				madeboss::update();
+				if (madeboss::isBeaten() && ++gBossBeaten == 190)
+					madezone::openArena();
+			}
+
+			void lookAtBoss(race::Session& session)
+			{
+				if (!gBossBegun)
+					return;
+				for (const int left = madeboss::getHitsLeft(); madeboss::getMostHits() - gBossDamage > left; ++gBossDamage)
+				{
+					addEvent(session, KIND_MADE_BOSS);
+					++gScore.mBossHits;
+				}
+			}
+
+			void takeBossHit()
+			{
+				if (!gHasBoss || isBossDown())
+					return;
+				++gBossDamage;
+				if (gScore.mOtherBossHits == 0 && gScore.mBossHits == 0)
+					addNews(News::BOSS);
+				++gScore.mOtherBossHits;
+				if (gBossBegun)
+					madeboss::hitFromAfar();
+				if (isBossDown())
+					addNews(News::BOSS_DOWN);
+			}
+
 			void takeEvents(race::Session& session)
 			{
 				race::Event event;
@@ -337,6 +414,7 @@ namespace n3ds
 						case KIND_OBJECT:	destroyObject(event.mValue);  break;
 						case KIND_MONITOR:	openMonitor(event.mValue);  break;
 						case KIND_GUEST:	takeGuestAway(event.mValue);  break;
+						case KIND_MADE_BOSS:	takeBossHit();  break;
 						case KIND_BOSS_HIT:
 						case KIND_BOSS_DOWN:
 						{
@@ -374,6 +452,11 @@ namespace n3ds
 				emu().writeMemory8(0xffffff9b, state.mPost[31]);
 			}
 
+			Vec2i getPostPosition(const race::TeamState& state)
+			{
+				return Vec2i(((int)state.mPost[4] << 8) | state.mPost[5], (int16)(((int)state.mPost[6] << 8) | state.mPost[7]));
+			}
+
 			void updatePosts(race::Session& session)
 			{
 				race::TeamState& mine = session.accessMyState();
@@ -390,6 +473,18 @@ namespace n3ds
 					readPost(mine);
 					addNews(News::STAR_POST);
 					RMX_LOG_INFO("Co-op: star post " << (int)theirs.mPostNumber << " is the other one's");
+				}
+				if (theirs.mPostNumber > gOwnPost)
+				{
+					// The game doesn't tell when somebody runs past a star post that already counts for them
+					const int x = emu().readMemory16(0xffffb010);
+					const int y = (int16)emu().readMemory16(0xffffb014);
+					const Vec2i post = getPostPosition(theirs);
+					if ((std::abs(x - post.x) <= 40 && std::abs(y - post.y) <= 96) || (gIsMade && x > post.x))		// Those of the Act Machine only go to the right
+					{
+						gOwnPost = theirs.mPostNumber;
+						RMX_LOG_INFO("Co-op: past star post " << (int)gOwnPost << " as well");
+					}
 				}
 			}
 
@@ -440,6 +535,47 @@ namespace n3ds
 				RMX_LOG_INFO("Co-op: the act is " << rmx::hexString(mine, 8) << " here and " << rmx::hexString(theirs, 8) << " there" << (gIsDifferent ? ": NOT the same" : ""));
 				if (gIsDifferent)
 					addNews(News::OTHER_ACT);
+			}
+
+			// ----- Colors that run in circles, like those of Lava Reef's crystals -----
+			// They start with the act. Whoever has lost a try, or has only stopped for a moment, would have other ones from then on
+
+			struct Cycle
+			{
+				uint16 mZoneAndAct;
+				uint8 mFrame, mTimer;				// Addresses, from 0xfffff600 on
+				uint8 mTicks, mStep;
+				uint16 mEnd;
+			};
+			const Cycle CYCLES[] =
+			{
+				{ 0x0100, 0x32, 0x34,  8,  8, 0x20 },
+				{ 0x0300, 0x32, 0x34,  4,  6, 0x60 }, { 0x0300, 0x54, 0x58,  3,  4, 0x40 },
+				{ 0x0301, 0x32, 0x34,  4,  6, 0x60 }, { 0x0301, 0x54, 0x58,  3,  4, 0x40 },
+				{ 0x0500, 0x32, 0x34,  6,  4, 0x40 }, { 0x0500, 0x52, 0x58, 10,  4, 0x48 }, { 0x0500, 0x54, 0x5a,  8,  4, 0x18 }, { 0x0500, 0x56, 0x5a,  8,  4, 0x40 },
+				{ 0x0501, 0x32, 0x34,  6,  4, 0x40 }, { 0x0501, 0x52, 0x58, 10,  4, 0x48 }, { 0x0501, 0x54, 0x5a,  8,  4, 0x18 }, { 0x0501, 0x56, 0x5a,  8,  4, 0x40 },
+				{ 0x0600, 0x32, 0x34,  4,  6, 0x12 }, { 0x0601, 0x32, 0x34,  4,  6, 0x12 },
+				{ 0x0800, 0x54, 0x5a,  6,  8, 0x20 },
+				{ 0x0900, 0x32, 0x34, 16,  8, 0x80 }, { 0x0900, 0x52, 0x34, 16,  4, 0x1c }, { 0x0900, 0x54, 0x58,  8,  2, 0x22 },
+				{ 0x0901, 0x32, 0x34, 16,  8, 0x80 }, { 0x0901, 0x52, 0x34, 16,  4, 0x1c }, { 0x0901, 0x54, 0x58, 16,  8, 0x100 },
+				{ 0x0b00, 0x32, 0x34,  5,  4, 0x30 }, { 0x0b00, 0x52, 0x58, 20, 10, 0x28 }, { 0x0b00, 0x54, 0x5a, 16,  8, 0x30 },
+				{ 0x0b01, 0x32, 0x34,  5,  4, 0x30 }, { 0x0b01, 0x52, 0x58, 20, 10, 0x28 }
+			};
+
+			void keepColorsInStep()
+			{
+				if (gOwnFrames == 0)
+					return;
+				const uint32 clock = gOwnFrames + (uint32)gClockShift;
+				const uint16 zoneAndAct = emu().readMemory16(0xfffffe10);
+				for (const Cycle& cycle : CYCLES)
+				{
+					if (cycle.mZoneAndAct != zoneAndAct)
+						continue;
+					// The next color comes when the timer goes below zero
+					emu().writeMemory16(0xfffff600 + cycle.mTimer, (uint16)(cycle.mTicks - 1 - clock % cycle.mTicks));
+					emu().writeMemory16(0xfffff600 + cycle.mFrame, (uint16)((clock / cycle.mTicks * cycle.mStep) % cycle.mEnd));
+				}
 			}
 
 			// Right after the act was loaded again
@@ -515,12 +651,26 @@ namespace n3ds
 				gRingsToKeep = -1;
 				gNews.clear();
 				gScore = Score();
+				if (gHasBoss)
+					madeboss::clear();
+				transit::clear();
+				gZoneAct = -1;
+				gHasBoss = gBossBegun = false;
+				gBossDamage = gBossBeaten = gRunFrames = 0;
+				gToArrive = gHasLeft = false;
+				gOwnFrames = 0;
+				gClockShift = 0;
 			}
+
+			int getFirstZoneChoice()	{ return chaos::getNumActs() + 1 + madeact::getNumThemes(); }
+
+			int getWishedTheme()		{ return (isZoneChoice(gChoice) ? (gChoice - getFirstZoneChoice()) : (gChoice - chaos::getNumActs())) - 1; }
 		}
 
 
-		// First the game's acts, then "any" of the Act Machine's, and its themes
-		int getNumChoices()						{ return chaos::getNumActs() + 1 + madeact::getNumThemes(); }
+		// First the game's acts, then "any" of the Act Machine's, and its themes. And the same again for full zones
+		int getNumChoices()						{ return getFirstZoneChoice() + 1 + madeact::getNumThemes(); }
+		bool isZoneChoice(int choice)			{ return choice >= getFirstZoneChoice(); }
 		bool isMadeChoice(int choice)			{ return choice >= chaos::getNumActs(); }
 
 		std::string getChoiceText(int choice)
@@ -532,16 +682,17 @@ namespace n3ds
 				chaos::getAct(choice, zone, act);
 				return gear::getZoneText(zone, act);
 			}
-			const int theme = choice - chaos::getNumActs() - 1;
+			const bool isZone = isZoneChoice(choice);
+			const int theme = choice - (isZone ? getFirstZoneChoice() : chaos::getNumActs()) - 1;
 			if (theme < 0)
-				return "Act Machine";
+				return isZone ? "Full Zone" : "Act Machine";
 			if (theme >= madeact::ROBOTNIKLAND)
-				return "Robotnikland";
+				return isZone ? "Full Robotnikland" : "Robotnikland";
 			madeact::getTheme(theme, zone, act);
 			std::string name = gear::getZoneText(zone, 0);
 			if (name.length() > 2 && name[name.length() - 2] == ' ')
 				name.resize(name.length() - 2);
-			return "New " + name;
+			return (isZone ? "Full " : "New ") + name;
 		}
 
 		void begin(int choice, uint32 number)
@@ -549,6 +700,7 @@ namespace n3ds
 			gRunning = true;
 			gChoice = clamp(choice, 0, getNumChoices() - 1);
 			gNumber = number;
+			gLastTransit = -1;
 			clearAct();
 		}
 
@@ -560,9 +712,14 @@ namespace n3ds
 			gWillBeMade = isMadeChoice(gChoice);
 			if (gWillBeMade)
 			{
-				gSeed = getSeed(round);
-				const int wished = gChoice - chaos::getNumActs() - 1;
-				gTheme = (wished >= 0) ? wished : (int)((gSeed >> 8) % (uint32)madeact::getNumThemes());
+				gSeed = gNameSeed = getSeed(round);
+				if (isZoneChoice(gChoice))
+				{
+					gZoneAct = (int)(round & 1);
+					gNameSeed = getSeed(round & ~1u);		// The first act's. It's the same zone, after all
+				}
+				const int wished = getWishedTheme();
+				gTheme = (wished >= 0) ? wished : (int)((gNameSeed >> 8) % (uint32)madeact::getNumThemes());
 				madeact::getTheme(gTheme, zone, act);
 			}
 			else
@@ -577,9 +734,28 @@ namespace n3ds
 			if (!gRunning || !gWillBeMade)
 				return;
 			// If that doesn't work, it's the zone's own act. The checksum tells if it's that way on both sides
-			gIsMade = madezone::install(gTheme, gSeed);
+			gIsMade = madezone::install(gTheme, gSeed, gNameSeed, gZoneAct == 1, gZoneAct);
 			if (gIsMade)
+			{
 				gActName = madezone::getName();
+				if (gZoneAct >= 0)
+				{
+					gActName += (gZoneAct == 0) ? " 1" : " 2";
+					gToArrive = true;
+					if (gZoneAct == 0 || gLastTransit < 0)
+					{
+						gTransit = transit::pick(gSeed, gLastTransit);
+						gLastTransit = (int)gTransit;
+					}
+					transit::prepare(gTransit);
+				}
+				gHasBoss = (gZoneAct == 1);
+				if (gHasBoss)
+				{
+					madeboss::plan(gSeed, BOSS_LEVEL, madeboss::Who::ROBOTNIK);
+					RMX_LOG_INFO("Co-op: the boss is " << madeboss::getName() << ", " << madeboss::getMostHits() << " hits");
+				}
+			}
 			RMX_LOG_INFO("Co-op: a new act, " << (gIsMade ? gActName : std::string("but it can't be made")));
 		}
 
@@ -597,7 +773,8 @@ namespace n3ds
 		bool isMadeAct()						{ return gRunning && gIsMade; }
 		const std::string& getActName()			{ return gActName; }
 		bool isAtGoal()							{ return gGoalFrames > 0; }
-		bool isCelebrationOver()				{ return gGoalFrames >= 230; }
+		bool isCelebrationOver()				{ return (gGoalFrames >= 230 && gZoneAct < 0) || transit::isGone() || gGoalFrames >= 900; }
+		bool isArriving()						{ return gToArrive || (gGoalFrames == 0 && transit::isRunning()); }
 		const Score& getScore()					{ return gScore; }
 
 		News takeNews()
@@ -611,18 +788,45 @@ namespace n3ds
 
 		void onControls()
 		{
-			if (!isMadeAct() || emu().readMemory8(0xfffff600) != 0x0c || (int8)emu().readMemory8(0xfffff711) <= 0)		// global.level_started
+			if (!gRunning || emu().readMemory8(0xfffff600) != 0x0c || (int8)emu().readMemory8(0xfffff711) <= 0)		// global.level_started
+				return;
+			keepColorsInStep();
+			if (!isMadeAct())
 				return;
 			const uint16 frameNumber = emu().readMemory16(0xfffffe04);
 			if (frameNumber == gFrameNumber)
 				return;
 			gFrameNumber = frameNumber;
 			madezone::update();
+			if (gToArrive)
+			{
+				gToArrive = false;
+				transit::arrive(gTransit, madezone::getStartX());
+			}
+			transit::update();
+			++gRunFrames;
 			if (gGoalFrames > 0)
 			{
 				++gGoalFrames;
+				if (gZoneAct < 0)
+					return;
+				if (gGoalFrames == LEAVES_FRAME - 20)
+				{
+					// To the next act, and in the next one it goes on with the same
+					gTransit = transit::pick(gSeed + 1, gLastTransit);
+					gLastTransit = (int)gTransit;
+					transit::prepare(gTransit);
+				}
+				if (gGoalFrames >= LEAVES_FRAME && !gHasLeft && ((pranktools::isOnGround() && !pranktools::isRolling()) || gGoalFrames > LEAVES_FRAME + 140))
+				{
+					gHasLeft = true;
+					transit::leave(gTransit);
+				}
 				return;
 			}
+			if (transit::isRunning())
+				return;
+			updateBoss();
 			const uint8 state = emu().readMemory8(0xffffb005);
 			if (state >= 0x02 && state < 0x06 && madezone::isAtGate(emu().readMemory16(0xffffb010)))
 			{
@@ -634,9 +838,14 @@ namespace n3ds
 			}
 		}
 
-		void onReady(race::Session& session)
+		void onStarted()
 		{
 			gNumRings = getRingsLeft();
+		}
+
+		void onReady(race::Session& session)
+		{
+			gHasLast = false;
 			session.accessMyState().mWorld = getWorldChecksum();
 		}
 
@@ -644,8 +853,17 @@ namespace n3ds
 		{
 			if (!gRunning)
 				return;
+			++gOwnFrames;
 			if (!levelRunning)
 			{
+				gRunFrames = 0;
+				if (gBossBegun)
+				{
+					// It waits there again, with the hits it had left
+					madeboss::clear();
+					gBossBegun = false;
+					gBossBeaten = 0;
+				}
 				gHasLast = false;			// Everything's there again afterwards
 				gBossHits.clear();
 				return;						// The other one's news can wait
@@ -660,7 +878,10 @@ namespace n3ds
 			if (!gIsDifferent)
 			{
 				if (gHasLast)
+				{
 					lookAround(session);
+					lookAtBoss(session);
+				}
 				else
 					restoreWorld();
 			}
@@ -672,8 +893,36 @@ namespace n3ds
 
 		void onFrameDrawn()
 		{
-			if (isMadeAct())
-				madezone::draw();
+			if (!isMadeAct())
+				return;
+			madezone::draw();
+			if (gBossBegun)
+				madeboss::draw();
+			transit::draw();
+		}
+
+		// Both take the clock of the one who's ahead. Small differences are only the time the news takes
+		void onOtherFrame(uint32 number)
+		{
+			const uint32 DELAY = 12;
+			const int ahead = std::max((int)(number + DELAY) - (int)gOwnFrames, 0);
+			if (std::abs(ahead - gClockShift) > 14)
+				gClockShift = ahead;
+		}
+
+		void render(Drawer& drawer, int width, int height)
+		{
+			if (!isMadeAct())
+				return;
+			const int pictureTop = (height - VideoOut::instance().getScreenHeight()) / 2;
+			if (gBossBegun)
+				madeboss::render(drawer, width, height, pictureTop);
+			transit::render(drawer, width, height, pictureTop);
+		}
+
+		bool isPastTheirPost(const race::Session& session)
+		{
+			return (int)emu().readMemory16(0xffffb010) > getPostPosition(session.getTheirState()).x + 200;
 		}
 
 		bool canCatchUp(const race::Session& session)

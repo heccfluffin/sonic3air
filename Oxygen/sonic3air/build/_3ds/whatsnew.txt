@@ -3,6 +3,25 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 28, 2026
+- Fixed: a strip of garbage could show up at the top of the main menu's paper. Some big pictures were drawn past the end of another one's memory.
+- Act Machine: the big stone heads are part of the walls now, like in Marble Garden. Break the bulging eye with three hits, and the head sinks into the ground and opens the way behind it.
+- Act Machine: new bottomless pits. Hop over them on platforms, bounce across on balloons, or find a pillar in the middle. And some aren't bottomless at all: follow the rings down, if you dare...
+- Act Machine: the bosses take more hits, don't wait around for the next one, and flash white when they're hit, like in the rest of the game.
+- Act Machine: you stand on the Tornado's wing now, and not on Tails' head. Sorry, Tails!
+- Switched to somebody else while playing as a character from a mod? A helper sent by a friend could turn up in the mod's colors, like a pink Sonic. Not anymore, and helpers stay for a minute and a half instead of three.
+- Act Machine: the Spikebonker acts like in Death Egg now. It swings its spiked ball around, throws it at you and gets it back.
+- Mecha Sonic is a lot tougher! His ball and his super charge hurt you, even if you're rolled up. He aims where you jump, so keep moving. And Robotnik comes down himself with the Master Emerald in a claw. His own song plays first, and celi's once Mecha Sonic goes super.
+- CO-OP: full zones! Play act 1 and act 2 of a brand-new zone together, ride to the next act, and beat a boss with one health bar for both of you.
+- Co-op: the title card shows the new act's own name, and colors that change all the time, like Lava Reef's crystals, are the same on both 3DSes.
+- Co-op: CATCH UP goes away as soon as you're past your friend's star post yourself, no matter how you got there.
+- Co-op and races: whoever you choose is who you play as, even if a mod would rather have what's in the save slot.
+- Eggspionage: nobody stops and waits anymore when somebody talks. The others go on, the clock does, too, and a new question doesn't push away the answers you're just looking at.
+- Eggspionage: vote with the stylus! Tap somebody, then THROW OUT, or NOBODY. The D-Pad skips those who are locked up, and a tie is called a tie.
+- Eggspionage: somebody innocent got thrown out? Whoever came up with that idea loses the others' trust, and gets to hear about it in the next meeting. That goes for you, too!
+- Eggspionage: spies who've been thrown out can still sabotage the lights and the engine as Flickies. And the green trail stays off the buttons of the map.
+- Mods: a list shows what's being loaded and how far it is, instead of a picture that stands still. Very large pictures stay on the SD card until they're needed, so mods take less memory.
+
+## b156 | Dec 28, 2026
 - EGGSPIONAGE with friends! Up to six 3DSes can play on the same airship, over local wireless, and CPUs play everybody else. One of you opens a ship, the others join it. Are your friends who they say they are?
 - Everything works together: walking around, lying in the meetings, voting, sabotage, and locking each other up. The captain chooses who could be a spy: anybody, only CPUs (so you're a team), or at least one of you.
 - Somebody has to go? A CPU takes over for them, and the round goes on. Even if it was the captain. You can also come aboard while the others are on their way, and be there in the next round.

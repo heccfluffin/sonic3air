@@ -23,10 +23,10 @@ namespace n3ds
 		class Board : public bottomscreen::Page
 		{
 		public:
-			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB };
+			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE };
 			struct Pick
 			{
-				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK };
+				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE };
 				Kind mKind = NONE;
 				int mIndex = 0;
 			};
@@ -58,6 +58,7 @@ namespace n3ds
 			int mPhrase = 0;
 			int mWho = -1;								// To be chosen right now, or -1
 			int mPlace = -1;
+			bool mHasVoted = false;						// For VOTE: "mWho" is the one that's been chosen, or -1 for nobody
 
 		private:
 			struct Face
@@ -73,6 +74,8 @@ namespace n3ds
 			void drawJobs();
 			void drawNotes();
 			void drawTalk();
+			void drawVote();
+			Recti getVoteRect(int index) const			{ return Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 33, 155, 31); }
 			void collectFaces();
 			void choose(int x, int y);
 			Recti getRoomRect(int room) const;

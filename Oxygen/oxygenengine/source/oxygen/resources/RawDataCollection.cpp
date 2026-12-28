@@ -65,7 +65,7 @@ void RawDataCollection::loadRawData()
 	for (const Mod* mod : ModManager::instance().getActiveMods())
 	{
 	#if defined(PLATFORM_3DS)
-		n3ds::memory::ModMeter memoryMeter(mod->mLocalDirectoryHash);
+		n3ds::memory::ModMeter memoryMeter(n3ds::modprogress::Part::DATA, mod->mLocalDirectoryHash);
 	#endif
 		loadRawDataInDirectory(mod->mFullPath + L"rawdata", true);
 	}

@@ -131,6 +131,7 @@ namespace n3ds
 			CALM,
 			JOKE,
 			SKIP,
+			MISLED,			// Who has got somebody innocent thrown out
 			_NUM
 		};
 		struct Line
@@ -237,7 +238,7 @@ namespace n3ds
 		// What humans do besides walking around. With several consoles, it has to happen in the same tick on all of them
 		struct Command
 		{
-			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, THINK, NUM_KINDS };	// LEAVE: a CPU takes over. THINK: is looking for the right words, so the others wait a bit
+			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, THINK, NUM_KINDS };	// LEAVE: a CPU takes over. THINK: is looking for the right words, so it isn't over yet
 			uint8_t mKind = NONE;
 			Say mSay = Say::NONE;
 			int8_t mWho = -1;
@@ -305,8 +306,8 @@ namespace n3ds
 			inline int getThrown() const				{ return mThrown; }				// -1 for nobody
 			int getVotingTicksLeft() const;
 			int getTalkingTicksLeft() const;
-			inline int getAwaited() const				{ return mAwaited; }			// The human everybody's waiting for, or -1. They've just been spoken to
-			inline float getAwaitedPart() const			{ return (mAwaited < 0) ? 0.0f : ((float)mAwaitedTicks / (float)mAwaitedFrom); }	// Of the time they have left
+			int getMisleader() const					{ return (mMisleader >= 0 && !mPlayers[mMisleader].mIsOut) ? mMisleader : -1; }		// Whose idea it was to throw out the last one, if that was a mistake
+			bool isTie() const							{ return mIsTie; }
 
 			inline Ending getEnding() const				{ return mEnding; }
 			inline bool haveSpiesWon() const			{ return mEnding == Ending::FEW_LEFT || mEnding == Ending::ENGINE || mEnding == Ending::TRICKS; }
@@ -482,6 +483,8 @@ namespace n3ds
 			void finishTrick(int spy);
 			bool hasRecentlySeen(int of, int about, uint32_t within) const;
 			int getTalkingTicks() const;
+			int getVotingTicks() const;
+			void blameForMistake();
 			int chooseVote(int bot);
 			void addLine(int from, Say say, int who, int place);
 			void countVotes();
@@ -502,10 +505,12 @@ namespace n3ds
 			int mSabotageTicks = 0;
 			int mSabotagePause = 0;
 			int mRepair = 0;
-			int mAwaited = -1;
+			int mAwaited = -1;						// A human who's just been spoken to. The others go on talking, but the meeting isn't over because of a silence
 			int mAwaitedTicks = 0;
-			int mAwaitedFrom = 1;
-			int mAwaitedCount[MAX_PLAYERS] = { 0 };		// In this meeting
+			int mGraceTicks = 0;					// Somebody was still looking for words when the time was up
+			int mAllVotedTicks = 0;
+			int mMisleader = -1;
+			bool mIsTie = false;
 			int mTotalCaptures = 0;
 			int mThinking = -1;
 			int mThinkTicks = 0;

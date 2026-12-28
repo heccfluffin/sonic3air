@@ -95,7 +95,7 @@ namespace n3ds
 				int mAge = 0;
 			};
 
-			enum Picture { BOMB = 0, SPIKE_BALL, WRECKING_BALL, LINK, SIGHT, FLAME_1, FLAME_2, FLAME_3, WAVE, NUM_PICTURES };
+			enum Picture { BOMB = 0, SPIKE_BALL, WRECKING_BALL, LINK, SIGHT, FLAME_1, FLAME_2, FLAME_3, WAVE, WHITE_LEFT, WHITE_RIGHT, NUM_PICTURES };
 
 			bool gIsMecha = false;
 			std::string gName;
@@ -243,6 +243,19 @@ namespace n3ds
 						origin = Vec2i(4, 4);
 						break;
 
+					case WHITE_LEFT:
+					case WHITE_RIGHT:
+						// Hit: what's black is white, like the game does it with its colors
+						if (!robotnikraid::paintRobotnik(2, picture == WHITE_RIGHT, bitmap, origin))
+							break;
+						for (int k = 0; k < bitmap.getPixelCount(); ++k)
+						{
+							uint32& pixel = bitmap.getData()[k];
+							if ((pixel >> 24) != 0 && (pixel & 0xff) < 0x48 && ((pixel >> 8) & 0xff) < 0x48 && ((pixel >> 16) & 0xff) < 0x48)
+								pixel = 0xffffffff;
+						}
+						break;
+
 					case SIGHT:
 						bitmap.create(31, 31, 0);
 						for (int y = 0; y < 31; ++y)
@@ -341,7 +354,8 @@ namespace n3ds
 				gBoss.mPosition += gBoss.mSpeed;
 			}
 
-			bool isAngry()  { return gBoss.mHits * 2 <= gBoss.mMost; }
+			bool isAngry()  { return gBoss.mHits * 3 <= gBoss.mMost * 2; }
+			int getRest()  { return isAngry() ? 64 : 92; }		// Between two attacks
 
 			Thing* add(Thing::What what, const Vec2f& position, const Vec2f& speed)
 			{
@@ -724,12 +738,16 @@ namespace n3ds
 				RMX_LOG_INFO("Act Machine: the boss is beaten, " << gName);
 			}
 
-			void takeHit()
+			void takeHit(bool isFromAfar = false)
 			{
+				const bool wasAngry = isAngry();
 				--gBoss.mHits;
 				gBoss.mFlash = 36;
+				if (gBoss.mPhase == Phase::HOVERS)
+					gBoss.mTicks = std::max(gBoss.mTicks, getRest() - 16);		// He doesn't wait for the next one
 				playSound(SFX_HIT);
-				bounceOff();
+				if (!isFromAfar)
+					bounceOff();
 				static const char* const LINES[6] = { "OUCH! That was FRESHLY PAINTED!", "Not the FACE!", "Do you know what this COSTS?!", "Stop that! STOP it!", "Hey! No touching!", "I'll send you the BILL!" };
 				if (gBoss.mHits <= 0)
 				{
@@ -737,7 +755,7 @@ namespace n3ds
 					enter(Phase::EXPLODES);
 					tell("NO! It had a WARRANTY!!", 130);
 				}
-				else if (gBoss.mHits * 2 <= gBoss.mMost && (gBoss.mHits + 1) * 2 > gBoss.mMost)
+				else if (isAngry() && !wasAngry)
 				{
 					tell("That's IT! Time for WEAPON NUMBER TWO!", 130);
 				}
@@ -769,13 +787,12 @@ namespace n3ds
 					case Phase::HOVERS:
 					{
 						// Low enough to be hit, and that's the time to do it
-						const int REST = isAngry() ? 84 : 120;
 						const float side = ((boss.mRound & 1) != 0) ? 1.0f : -1.0f;
 						const float goalX = (gLeft + gRight) * 0.5f + side * (gRight - gLeft) * 0.26f;
 						flyTo(Vec2f(goalX, ground - LOW + std::sin((float)boss.mAge * 0.06f) * 7.0f), 2.1f, 0.07f);
 						if (std::fabs(character.x - boss.mPosition.x) > 12.0f)
 							boss.mFacingRight = (character.x > boss.mPosition.x);
-						if (boss.mTicks > REST)
+						if (boss.mTicks > getRest())
 							startAttack();
 						break;
 					}
@@ -871,7 +888,7 @@ namespace n3ds
 		void plan(uint32 seed, int level, Who who)
 		{
 			clear();
-			gIsMecha = (who != Who::ANYONE);
+			gIsMecha = (who == Who::MECHA_SONIC || who == Who::DUEL);
 			if (gIsMecha)
 			{
 				gName = "MECHA SONIC";
@@ -883,6 +900,8 @@ namespace n3ds
 				dice(2);
 			gLevel = std::max(level, 0);
 			gGuestKind = (dice(100) < 25) ? dice((int)bossguests::Kind::_NUM) : -1;
+			if (who == Who::ROBOTNIK)
+				gGuestKind = -1;
 			gWeapons[0] = (Weapon)dice(NUM_WEAPONS);
 			gWeapons[1] = (Weapon)(((int)gWeapons[0] + 1 + dice(NUM_WEAPONS - 1)) % NUM_WEAPONS);
 			static const char* const FIRST[NUM_WEAPONS] = { "BLAST", "SWING", "TOAST", "ZAP", "SPIKE", "SWARM", "CRASH", "STOMP" };
@@ -909,12 +928,22 @@ namespace n3ds
 			}
 			gLeft = (float)arenaFrom + 8.0f;
 			gRight = (float)arenaTo - 8.0f;
-			gBoss.mMost = gBoss.mHits = (gGuestKind >= 0) ? (3 * GUEST_ROUNDS) : std::min(6 + gLevel, 9);
+			gBoss.mMost = gBoss.mHits = getMostHits();
 			gBoss.mPosition = Vec2f((float)emu().readMemory16(0xffffee80) + (float)VideoOut::instance().getScreenWidth() + 50.0f, getGround(gRight) - 190.0f);
 			gBoss.mWait = 0;
 			enter((gGuestKind >= 0) ? Phase::ATTACKS : Phase::ENTERS);
 			changeTheMusic(true);
 			RMX_LOG_INFO("Act Machine: boss " << gName << ", " << gBoss.mHits << " hits");
+		}
+
+		int getMostHits()			{ return (gGuestKind >= 0) ? (3 * GUEST_ROUNDS) : std::min(8 + gLevel, 12); }
+		int getHitsLeft()			{ return gBoss.mHits; }
+		void setHitsLeft(int hits)	{ gBoss.mHits = clamp(hits, 1, gBoss.mMost); }
+
+		void hitFromAfar()
+		{
+			if (!gIsMecha && gGuestKind < 0 && (gBoss.mPhase == Phase::ENTERS || gBoss.mPhase == Phase::HOVERS || gBoss.mPhase == Phase::ATTACKS))
+				takeHit(true);
 		}
 
 		void clear()
@@ -1037,9 +1066,14 @@ namespace n3ds
 			}
 			const Vec2i place = toScreen(gBoss.mPosition.x, gBoss.mPosition.y);
 			const bool isHurt = (gBoss.mFlash > 0 || gBoss.mPhase == Phase::EXPLODES || gBoss.mPhase == Phase::FLEES);
-			const bool blinks = (gBoss.mFlash > 0 && (gBoss.mFlash / 3) % 2 == 0);
+			const bool blinks = (gBoss.mFlash > 0 && (gBoss.mFlash / 2) % 2 == 0);
+			if (blinks)
+			{
+				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[gBoss.mFacingRight ? WHITE_RIGHT : WHITE_LEFT], place, 0, 0, 0x9e12, Color::WHITE);
+				return;
+			}
 			const int face = isHurt ? 2 : (gBossSpeech.mFrames > 10) ? ((gBoss.mAge / 6) & 1) : ((gBoss.mAge / 20) & 1);
-			robotnikraid::drawRobotnik(face, place.x, place.y, gBoss.mFacingRight, 1.0f, Vec2f(1.0f, 1.0f), blinks ? Color(0.45f, 0.45f, 0.6f) : gTint);
+			robotnikraid::drawRobotnik(face, place.x, place.y, gBoss.mFacingRight, 1.0f, Vec2f(1.0f, 1.0f), gTint);
 		}
 
 		void render(Drawer& drawer, int width, int height, int pictureTop)

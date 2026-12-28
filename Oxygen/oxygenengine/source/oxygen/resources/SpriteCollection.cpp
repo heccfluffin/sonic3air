@@ -232,7 +232,7 @@ void SpriteCollection::loadAllSpriteDefinitions()
 	for (const Mod* mod : ModManager::instance().getActiveMods())
 	{
 	#if defined(PLATFORM_3DS)
-		n3ds::memory::ModMeter memoryMeter(mod->mLocalDirectoryHash);
+		n3ds::memory::ModMeter memoryMeter(n3ds::modprogress::Part::PICTURES, mod->mLocalDirectoryHash);
 	#endif
 		loadSpriteDefinitions(mod->mFullPath + L"sprites", mod);
 	}
@@ -449,6 +449,9 @@ void SpriteCollection::loadSpriteDefinitions(const std::wstring& path, const Mod
 				}
 			}
 
+		#if defined(PLATFORM_3DS)
+			n3ds::modprogress::pulse();
+		#endif
 			if (!filename.empty())
 			{
 				// Check for overloading
@@ -574,6 +577,13 @@ void SpriteCollection::loadSpriteDefinitions(const std::wstring& path, const Mod
 					else
 					{
 						// The sprite is the whole bitmap
+					#if defined(PLATFORM_3DS)
+						if (nullptr != mod && sprite->loadLater(fullpath))
+						{
+							sprite->mOffset = -center;
+							continue;
+						}
+					#endif
 						success = FileHelper::loadBitmap(static_cast<ComponentSprite*>(item.mSprite)->accessBitmap(), fullpath);
 					}
 					item.mSprite->mOffset = -center;

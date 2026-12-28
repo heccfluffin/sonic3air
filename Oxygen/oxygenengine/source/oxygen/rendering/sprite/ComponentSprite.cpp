@@ -49,7 +49,7 @@ void ComponentSprite::clear()
 
 void ComponentSprite::pack()
 {
-	if (!mPacked.empty() || mBitmap.empty())
+	if (isStored() || mBitmap.empty())
 		return;
 	if (n3ds::packedpicture::pack((const uint32_t*)mBitmap.getData(), (size_t)mBitmap.getPixelCount(), mPacked))
 	{
@@ -58,9 +58,76 @@ void ComponentSprite::pack()
 	}
 }
 
+bool ComponentSprite::loadLater(const std::wstring& filename)
+{
+	const int MIN_PIXELS = 320 * 200;		// Everything smaller could be needed in the middle of a level
+
+	// Only what's really a file: those inside of a zip can't be read on any thread
+	const std::string path = WString(filename).toStdString();
+	FILE* file = fopen(path.c_str(), "rb");
+	if (nullptr == file)
+		return false;
+	uint8 header[24];
+	const bool success = (fread(header, 1, sizeof(header), file) == sizeof(header));
+	fclose(file);
+	static const uint8 SIGNATURE[8] = { 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a };
+	if (!success || memcmp(header, SIGNATURE, 8) != 0 || memcmp(&header[12], "IHDR", 4) != 0)
+		return false;
+	const uint32 width = ((uint32)header[16] << 24) | ((uint32)header[17] << 16) | ((uint32)header[18] << 8) | header[19];
+	const uint32 height = ((uint32)header[20] << 24) | ((uint32)header[21] << 16) | ((uint32)header[22] << 8) | header[23];
+	if (width == 0 || height == 0 || width > 4096 || height > 4096 || width * height < (uint32)MIN_PIXELS)
+		return false;
+	accessBitmap().clear();
+	mPackedSize.set((int)width, (int)height);
+	mFilename = path;
+	return true;
+}
+
+void ComponentSprite::unpackBitmap() const
+{
+	if (mFilename.empty())
+	{
+		mBitmap.create(mPackedSize);
+		if (!n3ds::packedpicture::unpack(mPacked, (uint32_t*)mBitmap.getData(), (size_t)mBitmap.getPixelCount()))
+			mBitmap.clear(0);
+		return;
+	}
+
+	bool success = false;
+	try
+	{
+		std::vector<uint8> content;
+		if (FILE* file = fopen(mFilename.c_str(), "rb"))
+		{
+			fseek(file, 0, SEEK_END);
+			const long size = ftell(file);
+			fseek(file, 0, SEEK_SET);
+			if (size > 0)
+			{
+				content.resize((size_t)size);
+				if (fread(&content[0], 1, content.size(), file) != content.size())
+					content.clear();
+			}
+			fclose(file);
+		}
+		if (!content.empty())
+		{
+			MemInputStream stream(&content[0], (int)content.size());
+			Bitmap::LoadResult loadResult;
+			success = mBitmap.decode(stream, loadResult, "png") && !mBitmap.empty();
+		}
+	}
+	catch (const std::bad_alloc&)
+	{
+		RMX_LOG_INFO("Sprites: no memory left for " << mFilename);
+	}
+	if (!success)
+		mBitmap.create(1, 1, 0);		// Nothing to see then
+}
+
 const Bitmap& ComponentSprite::getBitmap() const
 {
-	if (mPacked.empty())
+	if (!isStored())
 		return mBitmap;
 
 	mLastUse = gFrame.load();
@@ -69,9 +136,7 @@ const Bitmap& ComponentSprite::getBitmap() const
 		std::lock_guard<std::mutex> lock(gUnpackMutex);
 		if (!mIsUnpacked)
 		{
-			mBitmap.create(mPackedSize);
-			if (!n3ds::packedpicture::unpack(mPacked, (uint32_t*)mBitmap.getData(), (size_t)mBitmap.getPixelCount()))
-				mBitmap.clear(0);
+			unpackBitmap();
 			gUnpacked.push_back(this);
 			gUnpackedBytes += (size_t)mBitmap.getPixelCount() * 4;
 			mIsUnpacked = true;
@@ -82,7 +147,7 @@ const Bitmap& ComponentSprite::getBitmap() const
 
 Bitmap& ComponentSprite::accessBitmap()
 {
-	if (!mPacked.empty())
+	if (isStored())
 	{
 		getBitmap();
 		std::lock_guard<std::mutex> lock(gUnpackMutex);
@@ -90,6 +155,7 @@ Bitmap& ComponentSprite::accessBitmap()
 		gUnpacked.erase(std::remove(gUnpacked.begin(), gUnpacked.end(), this), gUnpacked.end());
 		mIsUnpacked = false;
 		std::vector<uint8>().swap(mPacked);
+		mFilename.clear();
 	}
 	return mBitmap;
 }

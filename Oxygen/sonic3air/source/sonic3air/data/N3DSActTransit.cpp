@@ -48,6 +48,7 @@ namespace n3ds
 			const uint8 SFX_FLAME = 0x43;
 			const uint16 BEHIND = 0x9b18;			// The characters are over 0x9c00
 			const uint16 IN_FRONT = 0x9e18;
+			const Vec2f WING(30.0f, -42.0f);		// Where to stand on the Tornado; Tails' head is behind it
 
 			struct Puff
 			{
@@ -405,7 +406,7 @@ namespace n3ds
 							gThing = Vec2f(gPlace.x - 300.0f + 300.0f * share, gPlace.y - 26.0f + std::sin((float)t * 0.1f) * 3.0f);
 						else
 							gThing = gThing + Vec2f(std::min((float)(t - 84) * 0.14f, 7.0f), -std::min((float)(t - 84) * 0.045f, 3.0f));
-						const Vec2f seat = gThing + Vec2f(2.0f, -38.0f);
+						const Vec2f seat = gThing + WING;
 						if (t == 50)
 							playSound(SFX_JUMP);
 						if (t < 50)
@@ -600,7 +601,7 @@ namespace n3ds
 					{
 						length = 190;
 						gThing = Vec2f(gPlace.x - 330.0f + (float)t * 3.6f, top + 74.0f + std::sin((float)t * 0.08f) * 4.0f);
-						const Vec2f seat = gThing + Vec2f(2.0f, -38.0f);
+						const Vec2f seat = gThing + WING;
 						if (t == 78)
 						{
 							gFrom = seat;

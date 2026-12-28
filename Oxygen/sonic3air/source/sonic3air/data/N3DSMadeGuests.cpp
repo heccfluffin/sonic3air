@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSMadeGuests.h"
+#include "sonic3air/data/N3DSMadeVisitors.h"
 #include "sonic3air/data/N3DSEggRobos.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/data/N3DSPrankTools.h"
@@ -93,7 +94,7 @@ namespace n3ds
 				{ DRAGONFLY,	true },
 				{ SKORP,		false, true,  false, 2, { 3, 4 } },						// Chain, sting
 				{ IWAMODOKI,	false, false, false, 7, { 0, 1, 4, 6, 7, 8, 9 } },		// Just a rock; looking; nervous; what's left
-				{ SPIKEBONKER,	true,  true,  false, 1, { 1 } },						// Ball
+				{ SPIKEBONKER,	true,  true,  false, 3, { 1, 2, 3 } },					// Ball: near, on its way around, and behind it
 				{ CATERKILLER,	true,  true,  false, 2, { 1, 2 } },						// The rest of it
 				{ BLASTOID,		false, false, false, 2, { 2, 3 } },						// Shot
 				{ TURBO_SPIKER,	false, true,  false, 3, { 3, 4, 5 } },					// Its house; flame
@@ -920,21 +921,34 @@ namespace n3ds
 						break;
 
 					case SPIKEBONKER:
-						guest.mPosition.y = (float)home.mY - 46.0f - 8.0f * std::sin((float)guest.mTicks * 0.06f);
-						if (guest.mState == 0)
-						{
-							guest.mPosition.x += direction * 0.5f;
-							if ((guest.mPosition.x - (float)home.mX) * direction > 80.0f || robotnikraid::isSolid(roundToInt(guest.mPosition.x + direction * 20.0f), roundToInt(origin.y)))
-								guest.mToRight = !guest.mToRight;
-							if (guest.mWait > 50 && isLooking && isOnScreen && distance < 96.0f && std::fabs(way.y) < 60.0f)
-							{
-								setState(guest, 1);
-								playSound(0x74);
-							}
-						}
-						else if (guest.mWait >= 64)
+					{
+						// The ball circles around it, 32 frames each time ("mCount" is its angle, 256 for a whole turn; 0 is in front). Thrown from
+						// there: 128 pixels far, half a turn on the spot, and back
+						const int THROW = 32;
+						guest.mPosition.y = (float)home.mY - 44.0f + 2.5f * std::sin((float)guest.mTicks * 0.0981748f);
+						const bool isTurning = (guest.mState == 0 || (guest.mState == 1 && guest.mCount != 0) || (guest.mState == 3 && guest.mCount != 128));
+						if (guest.mState == 1 && guest.mCount == 0)
+							setState(guest, 2);
+						else if (guest.mState == 2 && guest.mWait >= THROW)
+							setState(guest, 3);
+						else if (guest.mState == 3 && guest.mCount == 128)
+							setState(guest, 4);
+						else if (guest.mState == 4 && guest.mWait >= THROW)
 							setState(guest, 0);
+						if (isTurning)
+							guest.mCount = (guest.mCount - 8) & 0xff;
+						if (guest.mState != 0)
+							break;		// It stays where it is until it has its ball back
+						guest.mPosition.x += direction * 0.5f;
+						if ((guest.mPosition.x - (float)home.mX) * direction > 32.0f || robotnikraid::isSolid(roundToInt(guest.mPosition.x + direction * 20.0f), roundToInt(origin.y)))
+							guest.mToRight = !guest.mToRight;
+						else if (isLooking && isOnScreen && distance < 96.0f && std::fabs(way.y) < 90.0f)
+						{
+							setState(guest, 1);
+							playSound(0x8a);
+						}
 						break;
+					}
 
 					case CATERKILLER:
 					case FIREWORM:
@@ -1310,9 +1324,8 @@ namespace n3ds
 					case SPIKEBONKER:
 					{
 						outRadius = 9.0f;
-						const float reach = (guest.mState == 1) ? (std::sin((float)guest.mWait / 64.0f * 3.1415927f) * 96.0f) : 0.0f;
-						const float swing = (guest.mState == 1) ? 0.0f : (std::cos((float)guest.mTicks * 0.06f) * 7.0f);
-						outPositions[count++] = Vec2f((guest.mToRight ? reach : -reach) + swing, 20.0f);
+						const float out = (guest.mState == 2) ? (float)std::min(guest.mWait * 4, 128) : (guest.mState == 3) ? 128.0f : (guest.mState == 4) ? (float)std::max(128 - guest.mWait * 4, 0) : 0.0f;
+						outPositions[count++] = Vec2f((guest.mToRight ? out : -out) + std::sin((float)guest.mCount * 0.0245437f) * 12.0f, 20.0f);
 						break;
 					}
 					case CATERKILLER:
@@ -1652,9 +1665,10 @@ namespace n3ds
 					Vec2f threats[MAX_THREATS];
 					float radius = 0.0f;
 					const int count = getThreats(kind, guest, threats, radius);
-					const bool isBehind = (kind.mWho == SPIKEBONKER && guest.mState == 0 && std::sin((float)guest.mTicks * 0.06f) < 0.0f);
+					const bool isBehind = (kind.mWho == SPIKEBONKER && guest.mCount >= 64 && guest.mCount < 192);
+					const int size = (kind.mWho != SPIKEBONKER || guest.mCount <= 48 || guest.mCount > 208) ? 0 : (guest.mCount <= 80 || guest.mCount > 176) ? 1 : 2;
 					for (int k = 0; k < count; ++k)
-						draw(kind.mExtras[(kind.mWho == RIBOT) ? 1 : 0], threats[k].x, threats[k].y, 0, isBehind ? 0x9cff : 0x9d01);
+						draw(kind.mExtras[(kind.mWho == RIBOT) ? 1 : size], threats[k].x, threats[k].y, 0, isBehind ? 0x9cff : 0x9d01);
 				}
 			}
 
@@ -1958,7 +1972,8 @@ namespace n3ds
 				{
 					const madeact::Secret& secret = act.mSecrets[k];
 					const bool isInside = (characterX > secret.mFromX - 6 && characterX < secret.mToX + 6 && characterY > secret.mFromY && characterY < secret.mToY);
-					gSecrets[k] = clamp(gSecrets[k] + (isInside ? -0.08f : 0.05f), 0.0f, 1.0f);
+					const int gate = madevisitors::getGate(act, (int)k);		// Once a stone head is gone, the way stays open
+					gSecrets[k] = clamp(gSecrets[k] + ((gate == 2 || (isInside && gate == 0)) ? -0.08f : 0.05f), 0.0f, 1.0f);
 					// It's dark in there, instead of the sky. Not where the cliff's edge is, that's the way in
 					const Recti rect(secret.mFromX + (secret.mIsFromLeft ? 16 : 0) - cameraX, secret.mFromY - cameraY, secret.mToX - secret.mFromX - 16, secret.mToY - secret.mFromY);
 					if (secret.mIsCave && rect.x < screenWidth && rect.x + rect.width > 0 && rect.y < 240 && rect.y + rect.height > 0)

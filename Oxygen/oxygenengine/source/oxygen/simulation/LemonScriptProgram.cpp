@@ -427,7 +427,7 @@ LemonScriptProgram::LoadingResult LemonScriptProgram::loadAllScriptModules(const
 
 				// Create and compile module
 			#if defined(PLATFORM_3DS)
-				n3ds::memory::ModMeter memoryMeter(mod->mLocalDirectoryHash);
+				n3ds::memory::ModMeter memoryMeter(n3ds::modprogress::Part::SCRIPTS, mod->mLocalDirectoryHash);
 			#endif
 				lemon::Module* module = new lemon::Module(mod->mUniqueID, new ModuleAppendedInfo(mod));
 				mInternal.mModModules.push_back(module);		// Already here, so it gets deleted even if there's an exception

@@ -16,6 +16,9 @@
 #include "oxygen/platform/3ds/N3DSRace.h"
 
 
+class Drawer;
+
+
 namespace n3ds
 {
 	namespace coop
@@ -25,6 +28,7 @@ namespace n3ds
 
 		// What can be played together: the game's acts, and those of the Act Machine
 		int getNumChoices();
+		bool isZoneChoice(int choice);					// Both acts, with a boss at the end
 		bool isMadeChoice(int choice);
 		std::string getChoiceText(int choice);
 
@@ -40,12 +44,16 @@ namespace n3ds
 		bool isAtGoal();								// Of a made act
 		bool isCelebrationOver();
 
+		void onStarted();								// The act's first frame
+		bool isArriving();								// Somebody still brings the character
 		void onReady(race::Session& session);			// The act is loaded, and stands still until "go"
 		void onFrame(race::Session& session, bool levelRunning);		// After each frame of the game
+		void onOtherFrame(uint32 number);				// Of the other one's frames, the one that's shown now
 		void onFrameDrawn();
+		void render(Drawer& drawer, int width, int height);
 
 		// What there is to tell the player
-		enum class News { NONE, STAR_POST, LOST_TRY, OTHER_ACT, BOSS };
+		enum class News { NONE, STAR_POST, LOST_TRY, OTHER_ACT, BOSS, BOSS_DOWN };
 		News takeNews();
 
 		struct Score
@@ -60,6 +68,7 @@ namespace n3ds
 		const Score& getScore();
 
 		// To the star post the other one has reached
+		bool isPastTheirPost(const race::Session& session);		// By another way, maybe
 		bool canCatchUp(const race::Session& session);
 		void catchUp(const race::Session& session);
 	}

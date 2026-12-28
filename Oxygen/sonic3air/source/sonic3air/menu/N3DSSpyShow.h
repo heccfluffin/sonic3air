@@ -149,13 +149,16 @@ namespace n3ds
 			Step mStep = Step::PHRASE;
 			int mGroup = 1;
 			int mPhrase = 0;
-			uint32 mQuestionTick = 0;			// Of the one that's being answered
+			uint32 mQuestionTick = 0;			// Of the one that's been noticed
+			Line mQuestion;						// The one the answers are for. Another one doesn't push it aside while the player is choosing
+			float mIdleTime = 0.0f;				// Since the last press in the meeting
 			int mAsker = -1;
 			bool mShowsPhrases = false;			// On the bottom screen
 			float mThinkPause = 0.0f;
 			int mMyRoom = 0;					// Where the player says they've been
 			int mWho = 0;
 			int mPlace = 0;
+			void moveCursor(int sideways, int vertical);
 			int mCursor = 0;					// For the vote; the number of players is for skipping
 			float mPhaseTime = 0.0f;
 			Phase mLastPhase = Phase::PLAYING;

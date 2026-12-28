@@ -766,15 +766,22 @@ namespace n3ds
 					mGroup = 1;
 					mStep = Step::PHRASE;
 					mQuestionTick = 0;
+					mQuestion = Line();
+					mIdleTime = 60.0f;
 					mMyRoom = getOwnRoom();
 					mPlace = mMyRoom;
 					mWho = (mMe == 0) ? 1 : 0;
 					showNotes();
 				}
 				else if (mLastPhase == Phase::VOTING)
+				{
 					mCursor = mGame.getNumPlayers();
+					mMap->takePick();				// The last one was still meant for the talking
+				}
 				else if (mLastPhase == Phase::PLAYING)
 				{
+					if (me.mWasThrown && mCaught < 0.0f)
+						mCaught = 0.0f;				// Told what there still is to do
 					mMap->mMode = Board::Mode::MAP;
 					mMap->mTitle = me.mIsSpy ? "THE SHIP  -  AND YOUR SECRET JOBS" : "THE SHIP  -  AND YOUR JOBS";
 					mMap->mTrail.clear();
@@ -1022,7 +1029,16 @@ namespace n3ds
 			// The bottom screen shows either the notes, or all the sentences to tap
 			const bool isTalking = (mGame.getPhase() == Phase::TALKING) && !mGame.getPlayer(mMe).mIsOut;
 			mMap->mCanTalk = isTalking;
-			mMap->mWho = (isTalking && mStep == Step::WHO) ? mWho : (!isTalking && mGame.getPhase() == Phase::VOTING && mCursor < mGame.getNumPlayers()) ? mCursor : -1;
+			if (mGame.getPhase() == Phase::VOTING)
+			{
+				const bool hasVoted = (mGame.getVote(mMe) != Game::NO_VOTE);
+				mMap->mMode = Board::Mode::VOTE;
+				mMap->mHasVoted = (mHasVoted || hasVoted);
+				mMap->mWho = hasVoted ? std::max(mGame.getVote(mMe), -1) : (mCursor < mGame.getNumPlayers()) ? mCursor : -1;
+				mMap->mTitle = mMap->mHasVoted ? "THE VOTE" : "THE VOTE  -  TAP SOMEBODY";
+				return;
+			}
+			mMap->mWho = (isTalking && mStep == Step::WHO) ? mWho : -1;
 			mMap->mPlace = (isTalking && mStep == Step::PLACE) ? mPlace : -1;
 			const bool showsPhrases = isTalking && mShowsPhrases && mStep == Step::PHRASE;
 			mMap->mMode = showsPhrases ? Board::Mode::TALK : Board::Mode::NOTES;
@@ -1031,8 +1047,7 @@ namespace n3ds
 				mMap->mTitle = "WHERE YOU SAW THEM LAST";
 				return;
 			}
-			const Line* question = mGame.getQuestion(mMe);
-			mMap->mTitle = (mGroup == 0 && nullptr != question) ? ("ANSWER " + mNames[question->mFrom] + "!") : std::string("WHAT TO SAY?");
+			mMap->mTitle = (mGroup == 0 && mQuestion.mFrom >= 0) ? ("ANSWER " + mNames[mQuestion.mFrom] + "!") : std::string("WHAT TO SAY?");
 			mMap->mTabs.clear();
 			for (int group = 0; group < NUM_GROUPS; ++group)
 			{
@@ -1110,8 +1125,8 @@ namespace n3ds
 				case 0:
 				{
 					phrases.mTitle = "ANSWER";
-					const Line* question = mGame.getQuestion(mMe);
-					if (nullptr == question)
+					const Line* question = &mQuestion;
+					if (mQuestion.mFrom < 0)
 						break;
 					const int from = question->mFrom;
 					const int place = (question->mPlace >= 0) ? question->mPlace : mMyRoom;
@@ -1239,7 +1254,7 @@ namespace n3ds
 						addSeen(seen[k]);
 					addAll({ Say::SAW, Say::HEADING, Say::NEAR, Say::NOBODY, Say::TAMPER, Say::VENTED, Say::WITNESS });
 					break;
-				case 3:   phrases.mTitle = "ACCUSE";	addAll({ Say::SUSPECT, Say::LIAR, Say::BET, Say::CHANGED, Say::STALKS, Say::QUICK, Say::LAZY, Say::ALWAYS, Say::AGREE });  break;
+				case 3:   phrases.mTitle = "ACCUSE";	if (mGame.getMisleader() >= 0 && mGame.getMisleader() != mMe) add(Say::MISLED, mGame.getMisleader());  addAll({ Say::SUSPECT, Say::LIAR, Say::BET, Say::CHANGED, Say::STALKS, Say::QUICK, Say::LAZY, Say::ALWAYS, Say::AGREE });  break;
 				case 4:   phrases.mTitle = "DEFEND";	addAll({ Say::VOUCH, Say::DOUBT, Say::SEENWORK, Say::BACK, Say::DENY, Say::GRATEFUL });  break;
 				case 5:   phrases.mTitle = "ASK";		addAll({ Say::ASK, Say::ASK_ALL, Say::ASK_PLACE, Say::ASK_WHO, Say::ASK_SEEN, Say::ASK_WHY, Say::ASK_DOING });  break;
 				default:  phrases.mTitle = "PLANS";		addAll({ Say::VOTEFOR, Say::SKIP, Say::STAY, Say::PAIRS, Say::WATCH, Say::CALM, Say::JOKE });  break;
@@ -1295,11 +1310,37 @@ namespace n3ds
 			}
 			send(Command::SAY, line.mSay, line.mWho, line.mPlace);
 			mShowsPhrases = false;
+			mIdleTime = 60.0f;					// Ready for the next question
 			mSayPause = (mLink == Link::GUEST) ? 0.6f : 0.1f;
 			mStep = Step::PHRASE;
 			mPhrase = 0;
 			if (mGroup == 0)
 				mGroup = 1;
+		}
+
+		// Two columns, and the button for skipping below. Only to those one can vote for
+		void Show::moveCursor(int sideways, int vertical)
+		{
+			const int count = mGame.getNumPlayers();
+			const auto isGood = [&](int who)  { return who >= 0 && who < count && who != mMe && !mGame.getPlayer(who).mIsOut; };
+			if (sideways != 0)
+			{
+				if (mCursor < count && isGood(mCursor ^ 1))
+					mCursor ^= 1;
+				return;
+			}
+			const int rows = (count + 1) / 2;
+			const int column = (mCursor < count) ? (mCursor & 1) : 0;
+			int row = (mCursor < count) ? (mCursor / 2) : (vertical < 0) ? rows : -1;
+			for (row += vertical; row >= 0 && row < rows; row += vertical)
+			{
+				if (isGood(row * 2 + column) || isGood(row * 2 + 1 - column))
+				{
+					mCursor = isGood(row * 2 + column) ? (row * 2 + column) : (row * 2 + 1 - column);
+					return;
+				}
+			}
+			mCursor = count;
 		}
 
 		void Show::updateMeeting()
@@ -1313,28 +1354,42 @@ namespace n3ds
 			{
 				if (mHasVoted || mGame.getVote(mMe) != Game::NO_VOTE)
 					return;
-				// Two columns, and the button for skipping below
-				int cursor = mCursor;
-				if (pressed & (KEY_LEFT | KEY_RIGHT))
-					cursor = (cursor < count) ? (((cursor ^ 1) < count) ? (cursor ^ 1) : cursor) : cursor;
-				if (pressed & KEY_UP)
-					cursor = (cursor >= count) ? (count - 1) : (cursor >= 2) ? (cursor - 2) : count;
-				if (pressed & KEY_DOWN)
-					cursor = (cursor >= count) ? 0 : (cursor + 2 < count) ? (cursor + 2) : count;
-				if (cursor != mCursor)
+				const Board::Pick pick = mMap->takePick();
+				if (mPhaseTime <= 0.5f)
+					return;							// Those presses were still meant for the talking
+				bool votes = (pressed & KEY_A) != 0;
+				switch (pick.mKind)
 				{
-					mCursor = cursor;
-					playSound(SFX_MOVE);
+					case Board::Pick::WHO:
+						if (pick.mIndex == mMe || mGame.getPlayer(pick.mIndex).mIsOut)
+							playSound(SFX_WRONG);
+						else
+						{
+							mCursor = pick.mIndex;
+							playSound(SFX_MOVE);
+						}
+						break;
+					case Board::Pick::SKIP:
+						mCursor = count;
+						playSound(SFX_MOVE);
+						break;
+					case Board::Pick::VOTE:
+						votes = true;
+						break;
+					default:
+						break;
 				}
-				if ((pressed & KEY_A) && mPhaseTime > 0.4f)
+				const int cursor = mCursor;
+				if (pressed & (KEY_LEFT | KEY_RIGHT))
+					moveCursor(1, 0);
+				else if (pressed & (KEY_UP | KEY_DOWN))
+					moveCursor(0, (pressed & KEY_UP) ? -1 : 1);
+				if (cursor != mCursor)
+					playSound(SFX_MOVE);
+				if (votes)
 				{
-					if (mCursor < count && (mGame.getPlayer(mCursor).mIsOut || mCursor == mMe))
-						playSound(SFX_WRONG);
-					else
-					{
-						send(Command::VOTE, Say::NONE, (mCursor >= count) ? Game::SKIP_VOTE : mCursor);
-						mHasVoted = true;
-					}
+					send(Command::VOTE, Say::NONE, (mCursor >= count) ? Game::SKIP_VOTE : mCursor);
+					mHasVoted = true;
 				}
 				return;
 			}
@@ -1342,6 +1397,7 @@ namespace n3ds
 			// Whoever is looking for the right words gets some more time
 			const Board::Pick pick = mMap->takePick();
 			mThinkPause -= 1.0f / 60.0f;
+			mIdleTime = (pressed != 0 || pick.mKind != Board::Pick::NONE) ? 0.0f : (mIdleTime + 1.0f / 60.0f);
 			if (((hidKeysHeld() & 0xffff) != 0 || pick.mKind != Board::Pick::NONE || mStep != Step::PHRASE) && mThinkPause <= 0.0f && !mIsReady && mGame.canSay(mMe) && mPhaseTime > 1.0f)
 			{
 				send(Command::THINK);
@@ -1350,22 +1406,31 @@ namespace n3ds
 
 			// Somebody has asked something: the answers are right there, unless the player is busy with a sentence
 			const Line* question = mGame.getQuestion(mMe);
-			if (nullptr != question && question->mTick != mQuestionTick && mStep == Step::PHRASE)
+			const bool isBusy = (mStep != Step::PHRASE || mIdleTime < 5.0f);
+			if (nullptr == question)
 			{
-				mQuestionTick = question->mTick;
-				mAsker = question->mFrom;
+				mQuestion = Line();
+				if (mGroup == 0)
+				{
+					mGroup = 1;
+					mPhrase = 0;
+					mStep = Step::PHRASE;
+				}
+			}
+			else if (question->mTick != mQuestion.mTick && !(isBusy && mGroup == 0 && mQuestion.mFrom >= 0))
+			{
+				mQuestion = *question;
+				if (question->mPlace >= 0 && !isBusy)
+					mPlace = question->mPlace;
+			}
+			if (mQuestion.mFrom >= 0 && mQuestion.mTick != mQuestionTick && !isBusy)
+			{
+				mQuestionTick = mQuestion.mTick;
+				mAsker = mQuestion.mFrom;
 				mGroup = 0;
 				mPhrase = 0;
-				if (question->mPlace >= 0)
-					mPlace = question->mPlace;
 				mSayPause = std::max(mSayPause, 0.35f);		// Not something else by accident
 				mShowsPhrases = true;				// Ready to be tapped
-			}
-			if (nullptr == question && mGroup == 0)
-			{
-				mGroup = 1;
-				mPhrase = 0;
-				mStep = Step::PHRASE;
 			}
 
 			// What the stylus has tapped
@@ -1921,10 +1986,11 @@ namespace n3ds
 				drawer.printText(global::mOxyfontRegular, Recti(200, y + 5, 0, 10), hints[k].first, 5, withAlpha(hints[k].second, alpha));
 			}
 
-			if (me.mIsSpy && !me.mIsOut)
+			if (me.mIsSpy)
 			{
 				const int cooldown = (me.mCooldown + TICKS - 1) / TICKS;
-				drawer.printText(global::mOxyfontSmall, Recti(394, 20 + ((sabotage != Sabotage::NONE) ? 18 : 0), 0, 10), (cooldown > 0) ? String(0, "Next capsule: %d", cooldown) : String("Capsule ready!"), 6, withAlpha((cooldown > 0) ? 0xb0b0c8 : RED, alpha));
+				if (!me.mIsOut)
+					drawer.printText(global::mOxyfontSmall, Recti(394, 20 + ((sabotage != Sabotage::NONE) ? 18 : 0), 0, 10), (cooldown > 0) ? String(0, "Next capsule: %d", cooldown) : String("Capsule ready!"), 6, withAlpha((cooldown > 0) ? 0xb0b0c8 : RED, alpha));
 				if (sabotage == Sabotage::NONE)
 				{
 					const int pause = (mGame.getSabotagePause() + TICKS - 1) / TICKS;
@@ -1936,8 +2002,8 @@ namespace n3ds
 				if (mCaught >= 0.0f && mCaught < 5.0f)
 				{
 					drawBox(drawer, Recti(60, 60, 280, 44), withAlpha(RED, alpha), withAlpha(NAVY, alpha * 0.92f));
-					drawer.printText(global::mSonicFontB, Recti(200, 68, 0, 10), "LOCKED UP", 5, withAlpha(RED, alpha));
-					drawer.printText(global::mOxyfontSmall, Recti(200, 87, 0, 10), "But you go on as a Flicky, and your jobs still count!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+					drawer.printText(global::mSonicFontB, Recti(200, 68, 0, 10), me.mWasThrown ? "THROWN OUT" : "LOCKED UP", 5, withAlpha(RED, alpha));
+					drawer.printText(global::mOxyfontSmall, Recti(200, 87, 0, 10), me.mIsSpy ? "But even a Flicky can peck at wires: L / R to sabotage!" : "But you go on as a Flicky, and your jobs still count!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 				}
 				if (hints.empty())
 					drawer.printText(global::mOxyfontSmall, Recti(200, 208, 0, 10), canSpeedUp() ? "Hold R: faster        START: leave" : "START: leave", 5, Color(1.0f, 1.0f, 1.0f, alpha * 0.8f));
@@ -2038,20 +2104,14 @@ namespace n3ds
 			drawer.printText(global::mOxyfontRegular, Recti(394, 6, 0, 10), std::to_string(seconds), 6, (seconds < 6) ? withAlpha(RED, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
 
 			const Line* question = (isVoting || me.mIsOut) ? nullptr : mGame.getQuestion(mMe);
-			const int awaited = isVoting ? -1 : (mGame.getAwaited() >= 0) ? mGame.getAwaited() : mGame.getThinking();
+			const int thinking = isVoting ? -1 : mGame.getThinking();
 			if (nullptr != question)
 			{
-				if (std::fmod(mClock, 1.0f) < 0.75f || awaited != mMe)
+				if (std::fmod(mClock, 1.0f) < 0.75f)
 					drawer.printText(global::mOxyfontSmall, Recti(240, 5, 0, 10), mNames[question->mFrom] + " is talking to you!", 5, withAlpha(RED, alpha));
 			}
-			else if (awaited >= 0 && awaited != mMe)
-				drawer.printText(global::mOxyfontSmall, Recti(240, 5, 0, 10), "Waiting for " + mNames[awaited] + "...", 5, withAlpha(BLUE, alpha));
-			if (!isVoting && mGame.getAwaited() >= 0)
-			{
-				// Everybody waits, so there's no hurry
-				drawer.drawRect(Recti(180, 16, 120, 3), Color(0.15f, 0.18f, 0.4f, alpha));
-				drawer.drawRect(Recti(180, 16, roundToInt(mGame.getAwaitedPart() * 120.0f), 3), withAlpha((mGame.getAwaited() == mMe) ? GOLD : BLUE, alpha));
-			}
+			else if (thinking >= 0 && thinking != mMe)
+				drawer.printText(global::mOxyfontSmall, Recti(240, 5, 0, 10), mNames[thinking] + " is thinking" + std::string((size_t)(mClock * 3.0f) % 4, '.'), 5, withAlpha(BLUE, alpha));
 
 			// What has been said, the newest at the bottom
 			const Recti chat(175, 20, 222, 145);
@@ -2113,7 +2173,7 @@ namespace n3ds
 				const std::string choice = skips ? std::string("Nobody has to go") : (mCursor == mMe) ? std::string("That's you!") : mGame.getPlayer(mCursor).mIsOut ? std::string("Not on board anymore") : ("Throw " + mNames[mCursor] + " off the ship?");
 				drawer.printText(global::mOxyfontRegular, Recti(144, 181, 0, 10), hasVoted ? std::string("Waiting for the others...") : choice, 4, hasVoted ? withAlpha(BLUE, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
 				if (!hasVoted)
-					drawer.printText(global::mOxyfontSmall, Recti(200, 204, 0, 10), "D-Pad: choose        A: vote", 5, withAlpha(BLUE, alpha));
+					drawer.printText(global::mOxyfontSmall, Recti(200, 204, 0, 10), "Tap somebody below, or D-Pad and A", 5, withAlpha(BLUE, alpha));
 				return;
 			}
 			if (mStep != Step::PHRASE)
@@ -2198,7 +2258,7 @@ namespace n3ds
 			{
 				if (time > 0.0f)
 				{
-					drawer.printText(global::mSonicFontB, Recti(200, 112, 0, 10), "NOBODY HAS TO GO", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+					drawer.printText(global::mSonicFontB, Recti(200, 112, 0, 10), mGame.isTie() ? "A TIE! NOBODY HAS TO GO" : "NOBODY HAS TO GO", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 					drawer.printText(global::mOxyfontRegular, Recti(200, 134, 0, 10), "And the spy is still on board...", 5, withAlpha(BLUE, alpha));
 				}
 				return;
@@ -2231,7 +2291,16 @@ namespace n3ds
 				if (isRevealed)
 				{
 					const char* const truth = !player.mIsSpy ? "AND WAS NOT A SPY" : "AND WAS A SPY";
-					drawer.printText(global::mSonicFontB, Recti(200, 200, 0, 10), truth, 5, player.mIsSpy ? withAlpha(GREEN, alpha) : withAlpha(RED, alpha));
+					drawer.printText(global::mSonicFontB, Recti(200, 196, 0, 10), truth, 5, player.mIsSpy ? withAlpha(GREEN, alpha) : withAlpha(RED, alpha));
+					const int misleader = mGame.getMisleader();
+					if (!player.mIsSpy && misleader >= 0 && time > 2.4f)
+					{
+						// And whose idea was that?
+						const std::string text = (misleader == mMe) ? std::string("It was YOUR idea. Nobody trusts you as much anymore...") : ("It was " + mNames[misleader] + "'s idea. That costs a lot of trust!");
+						const int width = global::mOxyfontSmall.getWidth(text);
+						mArt.drawPortrait(mIsBadnik[misleader], mGame.getPlayer(misleader).mCharacter, Recti(200 - width / 2 - 24, 212, 22, 22), Color(1.0f, 1.0f, 1.0f, alpha));
+						drawer.printText(global::mOxyfontSmall, Recti(204, 219, 0, 10), text, 5, withAlpha(0xffa098, alpha));
+					}
 				}
 			}
 		}

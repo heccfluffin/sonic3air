@@ -19,6 +19,9 @@ namespace n3ds
 		// The bottom screen's: hexagons like the Sonic Gear's, one of the six lights up with each step
 		void showProgress(int step);
 
+		// Later, on the bottom screen: how far loading the mods is (see N3DSModProgress)
+		void showModProgress(const char* name, const char* text, const char* note, float progress, int seconds);
+
 		// Before SDL's video gets initialized (SDL sets up the graphics itself): releases the graphics set up by "showEarly"
 		void endEarly();
 

@@ -31,6 +31,8 @@ namespace n3ds
 		const std::vector<ExtraCharacter>& getAll();		// Empty without the mod; main thread only
 
 		uint8 select(uint8 characters);			// For a level that's just being started. Returns which of the game's own it's based on
+		void forgetChoice();						// Something else starts
+		void onLoading();							// An act is about to be loaded: with the one from above, no matter what
 
 		int getPlaying();						// Which one the player is in this level, or -1
 		void exchangePlaying(uint64& name, uint16& number);		// Puts in another one and gives back who it was; 0 for one of the game's own. Nothing happens without the mod

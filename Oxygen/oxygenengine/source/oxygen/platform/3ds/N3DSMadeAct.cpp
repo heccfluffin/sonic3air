@@ -1447,11 +1447,11 @@ namespace n3ds
 					}
 					return nullptr;
 				}
-				bool addPit()
+				bool addPit(Pit::Shape shape = Pit::Shape::GAP, int land = 2)
 				{
 					if (mTheme.mRightCorners.empty() || mTheme.mLeftCorners.empty())
 						return false;
-					flat(2, true);
+					flat(land, true);
 					const Corner* corner = nullptr;
 					for (int tries = 0; tries < 6 && nullptr == corner; ++tries)
 					{
@@ -1496,16 +1496,23 @@ namespace n3ds
 					int gap = 0;
 					for (int x = startX; x < getX(); ++x)
 						gap += (mAct.mGround[(size_t)x] < 0) ? 1 : 0;
-					if (gap < 150)
+					if (shape == Pit::Shape::LEDGE && mY + 170 > NUM_ROWS * PIECE - 48)
+						shape = Pit::Shape::GAP;		// No room for that
+					const int steps = mRandom.between(1, 2);
+					const int more = (shape == Pit::Shape::STEPS) ? (steps * 2 + 1) : (shape == Pit::Shape::BALLOONS) ? mRandom.between(3, 4) : (shape == Pit::Shape::LEDGE) ? 2 : (gap < 150) ? 1 : 0;
+					const int firstMore = (int)mColumns.size() - 1;
+					if (more > 0)
 					{
 						const Column last = mColumns.back();
 						mColumns.pop_back();
 						mAct.mGround.resize((size_t)left);
-						Column nothing = newColumn();
-						finish(nothing);
+						for (int k = 0; k < more; ++k)
+						{
+							Column nothing = newColumn();
+							finish(nothing);		// With its ground
+						}
 						mColumns.push_back(last);
-						for (int x = 0; x < PIECE; ++x)
-							mAct.mGround.push_back(-1);
+						mAct.mGround.resize(mAct.mGround.size() + PIECE, -1);
 						for (int x = 0; x < PIECE; ++x)
 						{
 							int ground = -1;
@@ -1520,6 +1527,7 @@ namespace n3ds
 						}
 					}
 					Pit pit;
+					pit.mShape = shape;
 					pit.mSurface = mY;
 					pit.mFromX = startX;
 					pit.mToX = getX();
@@ -1529,8 +1537,46 @@ namespace n3ds
 						--pit.mToX;
 					mAct.mPits.push_back(pit);
 					mY = otherRow * PIECE + other->mHeight;
-					ringsInTheAir((pit.mFromX + pit.mToX) / 2, pit.mSurface - 72, pit.mToX - pit.mFromX);
-					keepOpen(pit.mFromX - 30, pit.mToX + 30, pit.mSurface - 150, NUM_ROWS * PIECE);
+					const int middle = (pit.mFromX + pit.mToX) / 2;
+					if (shape == Pit::Shape::STEPS)
+					{
+						for (int k = 0; k < steps; ++k)
+						{
+							const int column = firstMore + 1 + k * 2;
+							const int y = (std::min(pit.mSurface, mY) - 16 * mRandom.between(0, 2) * ((k & 1) ? 1 : -1)) & ~15;
+							addPlatform(column, 1, y);
+							ring(column * PIECE + PIECE / 2 - 12, y - 24);
+							ring(column * PIECE + PIECE / 2 + 12, y - 24);
+						}
+					}
+					else if (shape == Pit::Shape::BALLOONS)
+					{
+						const int count = std::max(2, (pit.mToX - pit.mFromX - 80) / 112);
+						for (int k = 0; k < count; ++k)
+						{
+							const int x = pit.mFromX + (pit.mToX - pit.mFromX) * (k * 2 + 1) / (count * 2);
+							const int y = std::min(pit.mSurface, mY) + ((k & 1) ? 12 : -8);
+							bounce(-1, x, y);
+							ring(x, y - 92);
+						}
+					}
+					else if (shape == Pit::Shape::LEDGE)
+					{
+						// Not that bottomless: a few rings on the way down, a spring to get out again
+						const int low = (pit.mSurface + 150) & ~15;
+						const bool isLeft = mRandom.chance(50);
+						addPlatform(firstMore, 2, low);
+						const int ledgeX = (firstMore + 1) * PIECE;
+						addObject(ledgeX + (isLeft ? -84 : 84), low - 8, SPRING, YELLOW_UP);
+						reward(ledgeX + (isLeft ? 72 : -72), low);
+						reward(ledgeX + (isLeft ? 28 : -28), low);
+						for (int k = 0; k < 3; ++k)
+							ring(ledgeX, pit.mSurface + 14 + k * 28);
+						++mAct.mTreasures;
+					}
+					if (shape == Pit::Shape::GAP || shape == Pit::Shape::LEDGE)
+						ringsInTheAir(middle, pit.mSurface - 72, pit.mToX - pit.mFromX);
+					keepOpen(pit.mFromX - 30, pit.mToX + 30, pit.mSurface - 190, NUM_ROWS * PIECE);
 					return true;
 				}
 				// "Jump in!" says the sign
@@ -2920,6 +2966,19 @@ namespace n3ds
 							secret.mIsCave = true;
 							secret.mIsFromLeft = (side > 0);
 							mAct.mSecrets.push_back(secret);
+							if (mRandom.chance(65))
+							{
+								// Its flat back against the wall, and nobody gets in before its eye is broken
+								Visitor head;
+								head.mKind = VisitorKind::ARROWS;
+								head.mX = x - side * 16;
+								head.mY = low;
+								head.mSecret = (int8_t)(mAct.mSecrets.size() - 1);
+								mAct.mVisitors.push_back(head);
+								const auto isInTheWay = [&](const auto& other)  { return std::abs(other.mX - head.mX) < 72 && other.mY > low - 130 && other.mY < low + 10; };
+								mAct.mGuests.erase(std::remove_if(mAct.mGuests.begin(), mAct.mGuests.end(), isInTheWay), mAct.mGuests.end());
+								mAct.mVisitors.erase(std::remove_if(mAct.mVisitors.begin(), mAct.mVisitors.end() - 1, isInTheWay), mAct.mVisitors.end() - 1);
+							}
 							for (int k = 0; k < length; ++k)
 							{
 								for (int y = floor - 5; y < floor; ++y)
@@ -3124,9 +3183,7 @@ namespace n3ds
 							one.mUp = 104;
 							break;
 						case VisitorKind::ARROWS:
-							if (!isLevel(x - 130, x + 130, 30) || !isLevel(x - 16, x + 16, 3) || !isHigh(130, 90))
-								return false;
-							break;
+							return false;			// Only on walls, see "addCave"
 						case VisitorKind::ICE:
 							if (!isLevel(x - 56, x + 56, 4) || !isHigh(40, 100))
 								return false;
@@ -5445,7 +5502,7 @@ namespace n3ds
 				for (int k = 0; k < Act::NUM_VISITOR_KINDS; )
 				{
 					const VisitorKind kind = (VisitorKind)random.get((int)VisitorKind::_NUM);
-					bool isNew = (HOMES[(int)kind] != act.mZone);
+					bool isNew = (HOMES[(int)kind] != act.mZone && kind != VisitorKind::ARROWS);
 					for (int i = 0; i < k; ++i)
 						isNew = isNew && (act.mVisitorKinds[i] != kind);
 					if (isNew)
@@ -5528,7 +5585,7 @@ namespace n3ds
 					builder.monitor(980, builder.ground(980), SHIELDS[random.get(3)]);
 				}
 				size_t next = 0;
-				int pitsLeft = random.between(1, 3);
+				int pitsLeft = random.between(2, 4);
 				int trapPart = random.chance(75) ? random.get(NUM_PARTS) : -1;
 				for (int part = 0; part < NUM_PARTS; ++part)
 				{
@@ -5580,9 +5637,11 @@ namespace n3ds
 						act.mRooms.push_back(room);
 						builder.build(room);
 						builder.flat(1);
-						if (pitsLeft > 0 && random.chance(40) && builder.addPit())
+						if (pitsLeft > 0 && random.chance(45) && builder.addPit(isDuel ? Pit::Shape::GAP : (Pit::Shape)random.get((int)Pit::Shape::_NUM)))
 						{
 							--pitsLeft;
+							if (!isDuel && random.chance(35))
+								builder.addPit(random.chance(50) ? Pit::Shape::STEPS : Pit::Shape::GAP, 0);		// And another one, with just a bit of land in between
 							builder.flat(1);
 						}
 					}
@@ -5873,6 +5932,8 @@ namespace n3ds
 			};
 			if (!act.isValid() || act.mGateX < (act.mIsDuel ? 1500 : 5000) || act.mGateX > act.getWidth() - 300)
 				return fail("no gate", act.mGateX);
+			if ((int)act.mGround.size() != act.mColumns * PIECE)
+				return fail("ground that's not where the pieces are", (int)act.mGround.size());
 			for (int x = 1; x < act.mGateX + 100; ++x)
 			{
 				const int before = act.mGround[(size_t)x - 1];

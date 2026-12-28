@@ -221,7 +221,7 @@ namespace n3ds
 				case Say::SAW: case Say::HEADING: case Say::SUSPECT: case Say::WITNESS: case Say::VOUCH: case Say::ASK: case Say::LIAR: case Say::BACK:
 				case Say::WITH: case Say::NEAR: case Say::VENTED: case Say::SEENWORK: case Say::STALKS: case Say::QUICK: case Say::AGREE: case Say::CHANGED:
 				case Say::VOTEFOR: case Say::ASK_WHO: case Say::ASK_SEEN: case Say::ASK_WHY: case Say::GRATEFUL: case Say::TAMPER: case Say::ASK_DOING: case Say::LAZY: case Say::ALWAYS:
-				case Say::BET: case Say::DOUBT: case Say::STAY: case Say::WATCH:
+				case Say::BET: case Say::DOUBT: case Say::STAY: case Say::WATCH: case Say::MISLED:
 					return true;
 				default:
 					return false;
@@ -313,7 +313,8 @@ namespace n3ds
 				{ "Keep an eye on @!", "Somebody should follow @.", "Don't let @ out of your sight!" },
 				{ "Let's think about it calmly.", "One at a time, please!", "Don't panic!", "No shouting, please." },
 				{ "It was Robotnik! He's behind you!", "Can we eat first?", "I blame the Flickies.", "Is it too late to get off?", "Whoever it was: nice shoes!" },
-				{ "Let's skip this one.", "We don't know enough.", "I'd rather wait." }
+				{ "Let's skip this one.", "We don't know enough.", "I'd rather wait." },
+				{ "Last time, @ got the wrong one thrown out!", "@ was SO sure last time. And wrong!", "Don't listen to @! Remember last time?", "Innocent, and gone! Thanks to @." }
 			};
 			int numVariants = 1;
 			while (numVariants < NUM_VARIANTS && nullptr != TEXTS[(int)line.mSay][numVariants])
@@ -755,7 +756,8 @@ namespace n3ds
 							vote(k, chooseVote(k));
 						all = all && (mVotes[k] != NO_VOTE);
 					}
-					if (mPhaseTicks >= VOTING_TICKS || (all && mPhaseTicks > 60))
+					mAllVotedTicks = all ? (mAllVotedTicks + 1) : 0;		// The last one wants to be seen, too
+					if (mPhaseTicks >= getVotingTicks() || mAllVotedTicks > 50)
 						countVotes();
 					break;
 				}
@@ -782,7 +784,12 @@ namespace n3ds
 				Player& player = mPlayers[k];
 				player.mCooldown = std::max(player.mCooldown - ((player.mIsOut) ? 0 : 1), 0);
 				if (player.mWasThrown && !player.mIsHuman)
+				{
+					// Out of the game, but not out of ideas: a spy still helps the one who's left
+					if (player.mIsSpy && mSabotage == Sabotage::NONE && mSabotagePause == 0 && random(12 * TICKS) == 0)
+						startSabotage(k, (random(3) != 0) ? Sabotage::LIGHTS : Sabotage::ENGINE);
 					continue;
+				}
 				if (!player.mIsOut && ((mTick + (uint32_t)k) % 8) == 0)
 				{
 					takeNotes(k);
@@ -1098,7 +1105,7 @@ namespace n3ds
 		void Game::startSabotage(int spy, Sabotage sabotage)
 		{
 			const Player& player = mPlayers[spy];
-			if (!player.mIsSpy || player.mIsOut || mSabotage != Sabotage::NONE || mSabotagePause > 0)
+			if (!player.mIsSpy || mSabotage != Sabotage::NONE || mSabotagePause > 0)		// Even as a Flicky
 				return;
 			mSabotage = sabotage;
 			mSabotageTicks = ENGINE_TICKS;
@@ -2058,7 +2065,8 @@ namespace n3ds
 		// ----- The meeting -----
 
 		int Game::getTalkingTicksLeft() const	{ return std::max(getTalkingTicks() - mPhaseTicks, 0); }
-		int Game::getVotingTicksLeft() const	{ return std::max(VOTING_TICKS - mPhaseTicks, 0); }
+		int Game::getVotingTicksLeft() const	{ return std::max(getVotingTicks() - mPhaseTicks, 0); }
+		int Game::getVotingTicks() const		{ return hasHumans(true) ? (VOTING_TICKS + 10 * TICKS) : VOTING_TICKS; }
 
 		void Game::startTalking()
 		{
@@ -2150,8 +2158,7 @@ namespace n3ds
 			mNextLine = 100;
 			mAwaited = -1;
 			mThinkTicks = 0;
-			for (int& count : mAwaitedCount)
-				count = 0;
+			mGraceTicks = 0;
 			setPhase(Phase::TALKING);
 			addLine(mCaller, (mMeetingPlace >= 0) ? Say::FOUND : Say::CALLED, -1, mMeetingPlace);
 		}
@@ -2363,10 +2370,8 @@ namespace n3ds
 			const int who = line.mWho;
 			if (who < 0 || who == line.mFrom || !mPlayers[who].mIsHuman || mPlayers[who].mIsOut || mReady[who] || line.mSay == Say::GRATEFUL)
 				return;
-			// Time to answer. Not forever, if it happens again and again
-			const int seconds = (++mAwaitedCount[who] > 5) ? 6 : isQuestion(line.mSay) ? 16 : 11;
 			mAwaited = who;
-			mAwaitedTicks = mAwaitedFrom = seconds * TICKS;
+			mAwaitedTicks = (isQuestion(line.mSay) ? 16 : 11) * TICKS;
 		}
 
 		int Game::getTalkingTicks() const
@@ -2400,13 +2405,8 @@ namespace n3ds
 		{
 			if (mAwaited >= 0)
 			{
-				// Everybody waits for an answer, and the clock does, too
-				if (mPlayers[mAwaited].mIsHuman && !mPlayers[mAwaited].mIsOut && --mAwaitedTicks > 0)
-				{
-					--mPhaseTicks;
-					mNextLine = std::max(mNextLine, 40);
-				}
-				else
+				// Their answer may still come, but nobody stands around until then
+				if (!mPlayers[mAwaited].mIsHuman || mPlayers[mAwaited].mIsOut || --mAwaitedTicks <= 0)
 					mAwaited = -1;
 			}
 			if (mThinkTicks > 0)
@@ -2416,12 +2416,7 @@ namespace n3ds
 				if (mThinkBudget[mThinking] <= 0 || mPlayers[mThinking].mIsOut || !mPlayers[mThinking].mIsHuman)
 					mThinkTicks = 0;
 				else
-				{
 					--mThinkTicks;
-					mNextLine = std::max(mNextLine, 25);
-					if (mAwaited < 0)
-						--mPhaseTicks;
-				}
 			}
 			else if (mAwaited < 0)
 				++mSilence;
@@ -2461,7 +2456,9 @@ namespace n3ds
 			bool anyHuman = false;
 			for (const Player& player : mPlayers)
 				anyHuman = anyHuman || (player.mIsHuman && !player.mIsOut);
-			if (mPhaseTicks >= getTalkingTicks() || (mSilence > (anyHuman ? 16 : 7) * TICKS) || (anyHuman && humansReady && mPhaseTicks > 120))
+			// Whoever is in the middle of a sentence may finish it
+			const bool isInTime = (mPhaseTicks < getTalkingTicks() || (mThinkTicks > 0 && ++mGraceTicks < 7 * TICKS));
+			if (!isInTime || (mSilence > (anyHuman ? 16 : 7) * TICKS) || (anyHuman && humansReady && mPhaseTicks > 120))
 			{
 				for (int k = 0; k < getNumPlayers(); ++k)
 				{
@@ -2477,6 +2474,7 @@ namespace n3ds
 				}
 				judgeTalking();
 				setPhase(Phase::VOTING);
+				mAllVotedTicks = 0;
 				addEvent(Event::VOTE);
 				for (int k = 0; k < getNumPlayers(); ++k)
 					mMinds[k].mVoteAt = 40 + (int)((1.3f - mMinds[k].mTraits.mBold) * (float)random(8 * TICKS));
@@ -2723,6 +2721,19 @@ namespace n3ds
 				if (!mPlayers[who].mIsOut && random(3) == 0)
 				{
 					addLine(bot, Say::GRATEFUL, who, -1);
+					return;
+				}
+			}
+			const int misleader = getMisleader();
+			if (misleader >= 0 && misleader != bot && !(player.mIsSpy && mPlayers[misleader].mIsSpy) && !mind.mCertain[misleader] && random(3) == 0)
+			{
+				// That hasn't been forgotten
+				bool isKnown = false;
+				for (const Line& line : mLines)
+					isKnown = isKnown || (line.mSay == Say::MISLED);
+				if (!isKnown)
+				{
+					addLine(bot, Say::MISLED, misleader, -1);
 					return;
 				}
 			}
@@ -3399,6 +3410,12 @@ namespace n3ds
 						mind.mHasNewStyle = true;
 					}
 					break;
+				case Say::MISLED:
+					if (who != mMisleader)
+						catchLie(0.10f);			// It wasn't their idea at all
+					else if (isNew)
+						suspect(bot, who, 0.05f * faith);
+					break;
 				case Say::CALM:
 					mind.mPatience = std::min(mind.mPatience + 0.05f * trust, 0.30f);
 					break;
@@ -3460,6 +3477,39 @@ namespace n3ds
 			addEvent(Event::VOTED, index);
 		}
 
+		void Game::blameForMistake()
+		{
+			// Somebody innocent is gone. Whose idea was that? The first one who's said so, or else the first one who's said something bad about them
+			int first = -1;
+			int hint = -1;
+			for (const Line& line : mLines)
+			{
+				if (line.mWho != mThrown || line.mFrom < 0 || line.mFrom == mThrown)
+					continue;
+				switch (line.mSay)
+				{
+					case Say::VOTEFOR: case Say::BET: case Say::SUSPECT: case Say::WITNESS: case Say::VENTED:
+						first = (first < 0) ? line.mFrom : first;
+						break;
+					case Say::LIAR: case Say::TAMPER: case Say::NEAR: case Say::CHANGED: case Say::STALKS: case Say::QUICK: case Say::LAZY: case Say::ALWAYS: case Say::WATCH:
+						hint = (hint < 0) ? line.mFrom : hint;
+						break;
+					default:
+						break;
+				}
+			}
+			mMisleader = (first >= 0) ? first : hint;
+			if (mMisleader < 0)
+				return;
+			if (((mMinds[mMisleader].mAccusedOnes >> mThrown) & 1) == 0)
+				++mHabits[mMisleader].mMistakes;			// The others get counted anyway
+			for (int bot = 0; bot < getNumPlayers(); ++bot)
+			{
+				// Even the spies, or else it would be easy to tell who they are
+				suspect(bot, mMisleader, 0.17f);
+			}
+		}
+
 		void Game::countVotes()
 		{
 			int counts[MAX_PLAYERS + 1] = { 0 };		// The last one is for skipping
@@ -3484,6 +3534,8 @@ namespace n3ds
 					tie = true;
 			}
 			mThrown = (best == MAX_PLAYERS || tie) ? -1 : best;
+			mIsTie = tie;
+			mMisleader = -1;
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				// The spies don't forget who has voted for them
@@ -3512,6 +3564,9 @@ namespace n3ds
 						suspect(bot, k, change);
 				}
 			}
+
+			if (!thrown.mIsSpy)
+				blameForMistake();
 
 			// Now everyone knows who was right
 			for (int bot = 0; bot < getNumPlayers(); ++bot)

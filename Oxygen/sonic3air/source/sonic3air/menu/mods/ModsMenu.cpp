@@ -29,6 +29,7 @@
 	#include "oxygen/platform/3ds/N3DSInternet.h"
 	#include "oxygen/platform/3ds/N3DSModOrder.h"
 	#include "oxygen/platform/3ds/N3DSMemory.h"
+	#include "oxygen/platform/3ds/N3DSModProgress.h"
 	#include "oxygen/platform/3ds/N3DSModServer.h"
 	#include "oxygen/platform/3ds/N3DSQRCode.h"
 	#include "oxygen/resources/RawDataCollection.h"
@@ -1227,6 +1228,7 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 	int numLeftOut = 0;
 	bool isFresh = false;
 	bool needsCleaning = false;
+	std::string note;		// For the player: why it takes even longer
 	mRestartAfterMessage = false;
 	modManager.clearBrokenMods();
 	while (true)
@@ -1241,6 +1243,7 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 		}
 		n3ds::memory::resetModUsage();
 		n3ds::memory::setCareful(true);
+		n3ds::modprogress::begin(note);
 		bool loaded = false;
 		try
 		{
@@ -1253,6 +1256,7 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 						<< ((nullptr == modManager.findModByLocalHash(n3ds::memory::getFailedMod())) ? std::string("?") : modManager.findModByLocalHash(n3ds::memory::getFailedMod())->mDisplayName) << "\"; " << n3ds::memory::getSummary());
 		}
 		n3ds::memory::setCareful(false);
+		n3ds::modprogress::end();
 		if (loaded)
 		{
 			mods = modManager.getActiveMods();		// Without those whose scripts don't work, and maybe in another order
@@ -1269,6 +1273,7 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 			{
 				// Now without what's left from before
 				isFresh = true;
+				note = "The memory got full, so it's tidying up and trying once more.";
 				continue;
 			}
 		}
@@ -1305,6 +1310,7 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 			{
 				unreadable += (unreadable.empty() ? "\"" : " \"") + turnOff->mDisplayName + "\" has something in it that's too large for a 3DS, so it stays off.";
 				RMX_LOG_INFO("Mods: " << turnOff->mDisplayName << " can't be loaded at all");
+				note = turnOff->mDisplayName + " is too large for a 3DS, so now without it.";
 				mods.erase(std::remove(mods.begin(), mods.end(), turnOff), mods.end());
 				turnedOff.push_back(turnOff);
 				arrangeMods(mods, missing, turnedOff);
@@ -1324,6 +1330,7 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 			leftOut += text;
 		}
 		++numLeftOut;
+		note = "No memory left for " + turnOff->mDisplayName + ", so once more without it.";
 		mods.erase(std::remove(mods.begin(), mods.end(), turnOff), mods.end());
 		turnedOff.push_back(turnOff);
 		arrangeMods(mods, missing, turnedOff);

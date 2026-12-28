@@ -358,8 +358,9 @@ in zones you've already reached. They count in a normal game and in Act Select.
   crosses on the map); they win when there are as many of them as of the others, when nobody fixes the engine, or when all secret jobs are done.
   Report a capsule with **X**, or press the red button in the Dining Hall, and everybody meets. The bottom screen then has your notes (who you saw, where
   and when) and the page with things to say: tap one, or use the D-Pad and **A**. **SELECT** goes from one page to the other. If somebody asks you
-  something, there are answers taken from your own notes, and the others wait while you choose. **START** votes. The hearts show how much each of them
-  trusts you. The first three wins of a day bring rings for the Ring Bank.
+  something, there are answers taken from your own notes; the others go on talking meanwhile. **START** votes: tap somebody and THROW OUT, or NOBODY
+  (or D-Pad and **A**). The hearts show how much each of them trusts you. If somebody innocent gets thrown out, whoever had that idea loses a lot of trust.
+  Whoever's out goes on as a Flicky: the crew can still do their jobs, and spies can still turn off the lights and overheat the engine. The first three wins of a day bring rings for the Ring Bank.
   - **With friends nearby:** up to six 3DSes on one ship, and CPUs play the others. In the lobby, one of you sets "Playing" to "Open a ship" and presses
     **A**, the others choose "Join a ship". Everybody picks a character, and the captain picks the rest and starts with **A**. Friends have light blue names.
     All of you need the very same build. If somebody leaves or loses the connection, a CPU takes over, and if it's the captain, everybody goes on alone from there.
@@ -374,10 +375,11 @@ in zones you've already reached. They count in a normal game and in Act Select.
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
   gaps to fall down. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
   balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Look for caves, too: a glimmer in the wall means that somebody hides in there. Each act has a name of its own, and a goal sign at the end. The game makes sure there's always a way through.
+  A big stone head with a bulging eye in a wall? Three hits, and it opens the way. And not every pit is bottomless: follow the rings.
   Each act pays rings and XP, more with a better medal (C, B, A or S: be quick, collect rings, don't get hurt). The first one of the day pays twice, and
   every tenth one brings a Bonus Box. After the goal, **A** goes on with another act and **SELECT** goes back to the menu.
   - **Full Zone:** act 1 and act 2 of the same place, with one of nine rides in between (a cannon, the Tornado, a rocket, Robotnik's taxi...) and a boss at
-    the end. The machine makes it up: an Egg Mobile with two out of eight weapons and 6 hits, or sometimes Hey Ho, the Death Ball machine or the Heat Arms.
+    the end. The machine makes it up: an Egg Mobile with two out of eight weapons and 8 hits or more, or sometimes Hey Ho, the Death Ball machine or the Heat Arms.
     There's a medal to collect for each of the eight zones, 500 to 1,500 rings, and a voucher once a day.
   - **The Gauntlet:** act after act with three lives, each in another zone. Every second one has a boss (they get tougher), from the third on
     there's a rule of the Chaos Challenge in each, and from the fifth on two. The more in a row, the more it pays, also if you leave with **SELECT**
@@ -387,7 +389,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
 - **Mecha Sonic:** a boss fight in two parts, with a song made by celi. First he homes in, bounces, drop dashes, spin dashes and slides: hit him
   six times while he isn't rolled up. Then the Master Emerald makes him Super Mecha Sonic, with jet dashes, energy orbs, rings that fly off in
   all directions, and dives. Nothing hurts him until the power bar below his name is empty, so dodge until he runs out of it, and hit him
-  before he's charged again. If you lose in the second part, that's where you go on. A win pays 1,000 to 3,000 rings (the faster, the more),
+  before he's charged again. His ball and his charges hurt you even if you're rolled up, and he aims where you jump. If you lose in the second part, that's where you go on. A win pays 1,000 to 3,000 rings (the faster, the more),
   the first one a Bonus Box, and there's a voucher once a day.
 - **Norbert** *(spoiler!)*: a secret character, Sonic's cousin from accounting. He sometimes takes your place when Robotnik or a friend sends a
   **Switcheroo**, for the rest of the act or until you lose a life. Finish an act as him, and his card appears here: with **RUNS FOR SONIC**, he
@@ -527,7 +529,8 @@ color themes.
 - **Co-op:** switch RACE to CO-OP at the bottom left of the same page, choose an act and invite a friend. You play it at the same time, each on
   your own 3DS, and share one world: rings count for both, badniks, bosses and star posts are for both, and so is what's in a monitor if you're
   both near it (except for Robotnik). What's gone stays gone, also if one of you loses a try and starts again at the star post; only the monitors come back.
-  - Besides the 19 acts there's the **Act Machine**, with a zone of your choice or a surprise: both 3DSes build the same new act.
+  - Besides the 19 acts there's the **Act Machine**, with a zone of your choice or a surprise: both 3DSes build the same new act. The last ones in the
+    list are **full zones**: act 1, a ride, and act 2 with a boss. It has one health bar for both of you, and 11 hits.
   - **Hold SELECT** (or tap CATCH UP / TO THE GOAL) to get to the star post your friend has reached, or to the goal once they're there.
   - Everybody gets 100 rings for the Ring Bank and 10 XP for each act, 150 rings if you get there within 10 seconds of each other, and 50 if you
     were carried to the goal. Then **A** goes on with the next act, once both of you want to.

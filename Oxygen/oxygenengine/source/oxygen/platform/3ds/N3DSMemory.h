@@ -11,6 +11,8 @@
 #if defined(PLATFORM_3DS)
 
 #include <cstddef>
+#include "oxygen/platform/3ds/N3DSModProgress.h"
+
 #include <cstdint>
 #include <string>
 
@@ -37,7 +39,7 @@ namespace n3ds
 		class ModMeter
 		{
 		public:
-			explicit ModMeter(uint64_t modHash);		// The mod's "mLocalDirectoryHash"
+			ModMeter(modprogress::Part part, uint64_t modHash);		// The mod's "mLocalDirectoryHash"
 			~ModMeter();
 		private:
 			const uint64_t mModHash;

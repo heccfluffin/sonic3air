@@ -34,6 +34,8 @@ namespace lemon
 	public:
 		static inline Compiler* getActiveInstance()  { return mActiveInstance; }
 
+		static inline void (*mProgressCallback)() = nullptr;	// If set: gets called for each script file and function
+
 	public:
 		Compiler(Module& module, GlobalsLookup& globalsLookup, const CompileOptions& compileOptions);
 		~Compiler();

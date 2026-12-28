@@ -25,6 +25,7 @@ namespace n3ds
 		void update(const madeact::Act& act);		// Before each frame of the game
 		void draw(const madeact::Act& act, int cameraX, int cameraY);
 		void clear();
+		int getGate(const madeact::Act& act, int secret);		// 0 for a cave without a stone head, 1 for one that's still shut, 2 for one that isn't any more
 	}
 }
 

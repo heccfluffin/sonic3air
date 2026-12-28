@@ -208,18 +208,22 @@ namespace softwaredrawer
 
 			mCurrentRenderTarget = renderTarget;
 
-			if (nullptr == mCurrentRenderTarget)
-			{
-				// Next call to "getOutputWrapper" will update the output wrapper accordingly
-				mScissorRect.set(0, 0, mScreenSurface->w, mScreenSurface->h);
-			}
-			else
+			if (nullptr != mCurrentRenderTarget)
 			{
 				// The output wrapper gets set up in "getOutputWrapper" only when something actually gets drawn,
 				// so that a deferred copy into this render target doesn't need to be resolved just by selecting it
 				mRenderTargetOutputWrapperOutdated = true;
-				mScissorRect.set(Vec2i(), mCurrentRenderTarget->getSize());
 			}
+			resetScissorRect();		// When drawing into the window, the next call to "getOutputWrapper" will update the output wrapper accordingly
+		}
+
+		// All of what gets drawn into: that's not always the window, whose size can be larger than the render target's
+		void resetScissorRect()
+		{
+			if (nullptr != mCurrentRenderTarget)
+				mScissorRect.set(Vec2i(), mCurrentRenderTarget->getSize());
+			else if (nullptr != mScreenSurface)
+				mScissorRect.set(0, 0, mScreenSurface->w, mScreenSurface->h);
 		}
 
 		// For a full-size, untinted, opaque copy of a texture into the current render target, only remember it as a deferred copy.
@@ -1012,10 +1016,7 @@ void SoftwareDrawer::performRendering(const DrawCollection& drawCollection)
 				mInternal.mScissorStack.pop_back();
 				if (mInternal.mScissorStack.empty())
 				{
-					if (nullptr != mInternal.mScreenSurface)
-					{
-						mInternal.mScissorRect.set(0, 0, mInternal.mScreenSurface->w, mInternal.mScreenSurface->h);
-					}
+					mInternal.resetScissorRect();
 				}
 				else
 				{

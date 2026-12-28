@@ -26,6 +26,7 @@ namespace n3ds
 			using gear::mix;
 
 			const int MAX_TRAIL = 150;
+			const int VOTE_BUTTONS_Y = 201;
 			const uint32 REMEMBERED = 75 * TICKS;		// Longer ago doesn't help anymore
 
 			std::string shorten(Font& font, std::string text, int width)
@@ -109,6 +110,13 @@ namespace n3ds
 				for (const std::string& text : mPhrases)
 					addText(text);
 			}
+			else if (mMode == Mode::VOTE)
+			{
+				add(mWho);
+				add(mHasVoted);
+				for (int k = 0; nullptr != mGame && k < mGame->getNumPlayers(); ++k)
+					add(mGame->getVote(k) != Game::NO_VOTE);
+			}
 			else if (nullptr != mGame && mGame->getNumPlayers() > 0)
 			{
 				const Player& player = mGame->getPlayer(mMe);
@@ -165,7 +173,7 @@ namespace n3ds
 				if (!isMeeting && mGame->canSee(mMe, k))
 				{
 					face.mX = toMapX(player.mX) / 2 * 2 - FACE_SIZE / 2;
-					face.mY = toMapY(player.mY) / 2 * 2 - FACE_SIZE;
+					face.mY = std::max(toMapY(player.mY) / 2 * 2 - FACE_SIZE, 32);		// Not over the title
 					mShownFaces.push_back(face);
 					continue;
 				}
@@ -194,6 +202,24 @@ namespace n3ds
 
 		void Board::choose(int x, int y)
 		{
+			if (mMode == Mode::VOTE)
+			{
+				if (mHasVoted || nullptr == mGame || mGame->getPlayer(mMe).mIsOut)
+					return;
+				if (y >= VOTE_BUTTONS_Y)
+				{
+					mPick.mKind = (x < 160) ? Pick::SKIP : Pick::VOTE;
+					return;
+				}
+				for (int k = 0; k < mGame->getNumPlayers(); ++k)
+				{
+					if (!getVoteRect(k).contains(Vec2i(x, y)))
+						continue;
+					mPick.mKind = Pick::WHO;
+					mPick.mIndex = k;
+				}
+				return;
+			}
 			if (!mCanTalk || (mMode != Mode::NOTES && mMode != Mode::TALK))
 				return;
 			if (y < 30)
@@ -285,6 +311,11 @@ namespace n3ds
 				drawTalk();
 				return;
 			}
+			if (mMode == Mode::VOTE)
+			{
+				drawVote();
+				return;
+			}
 			drawMap();
 			if (mMode == Mode::NOTES)
 				drawNotes();
@@ -312,6 +343,21 @@ namespace n3ds
 					mCanvas.fill(Recti(rect.x + rect.width - 1, rect.y, 1, rect.height), rgb(0xffe880));
 				}
 				mCanvas.fill(Recti(rect.x, rect.y + rect.height - 2, rect.width, 2), rgb(0xb46c24));
+			}
+
+			// Where the player has been, darker for longer ago. Under everything that's to be read or tapped, and only inside of the rooms
+			for (size_t k = 0; k < mTrail.size(); ++k)
+			{
+				const Recti rect = getRoomRect(getRoomAt(mTrail[k].x, mTrail[k].y));
+				const int strength = 60 + (int)(k * 180 / mTrail.size());
+				const int x = clamp(toMapX(mTrail[k].x) - 1, rect.x, rect.x + rect.width - 2);
+				const int y = clamp(toMapY(mTrail[k].y) - 4, rect.y + 1, rect.y + rect.height - 5);
+				mCanvas.fill(Recti(x, y, 2, 2), mix(rgb(0x18204a), rgb(0x60ff78), strength));
+			}
+			for (int room = 0; room < NUM_ROOMS; ++room)
+			{
+				const Recti rect = getRoomRect(room);
+				const bool found = isMeeting && (mGame->getMeetingPlace() == room);
 				// The name, in two lines if there are two words
 				const std::string name = getRoomName(room);
 				const size_t space = name.find(' ');
@@ -340,12 +386,6 @@ namespace n3ds
 				}
 			}
 
-			// Where the player has been, darker for longer ago
-			for (size_t k = 0; k < mTrail.size(); ++k)
-			{
-				const int strength = 60 + (int)(k * 180 / mTrail.size());
-				mCanvas.fill(Recti(toMapX(mTrail[k].x) - 1, toMapY(mTrail[k].y) - 4, 2, 2), mix(rgb(0x18204a), rgb(0x60ff78), strength));
-			}
 			for (const Face& face : mShownFaces)
 			{
 				const bool chosen = isMeeting && (mWho == face.mWho);
@@ -399,7 +439,7 @@ namespace n3ds
 				mCanvas.drawDisc(x, y, 3.2f, (blink && !player.mIsSpy) ? rgb(0xffffff) : rgb(0xffcc33));
 			}
 			const float x = (float)toMapX(player.mX);
-			const float y = (float)toMapY(player.mY) - 7.0f;
+			const float y = std::max((float)toMapY(player.mY) - 7.0f, 38.0f);
 			mCanvas.drawDisc(x, y, 6.0f, rgb(0x000000));
 			mCanvas.drawDisc(x, y, 4.6f, player.mIsOut ? rgb(0xc8d8ff) : player.mIsSpy ? rgb(0xff5548) : rgb(0x60ff78));
 		}
@@ -462,6 +502,54 @@ namespace n3ds
 					text += ", at work";
 				mCanvas.drawText(global::mOxyfontTiny, Recti(rect.x + 19, rect.y + 6, 134, 9), shorten(global::mOxyfontTiny, text, 134), 4, rgb(0xd8e0ff));
 			}
+		}
+
+		void Board::drawVote()
+		{
+			// Everybody who's still there, big enough for a thumb, and what's known about them
+			const uint32 now = mGame->getMeetingTick();
+			const bool canVote = !mHasVoted && !mGame->getPlayer(mMe).mIsOut;
+			for (int k = 0; k < mGame->getNumPlayers(); ++k)
+			{
+				const Player& player = mGame->getPlayer(k);
+				const Recti rect = getVoteRect(k);
+				const bool isOut = player.mIsOut;
+				const bool isChosen = (mWho == k);
+				const bool isMe = (k == mMe);
+				mCanvas.drawPanel(rect, isOut ? rgb(0x303858) : isChosen ? rgb(0xffcc33) : isMe ? rgb(0x4a6058) : rgb(0x6080ff), isOut ? 0 : isChosen ? 190 : (isMe || !canVote) ? 10 : 50, 5);
+				mCanvas.drawPicture(mFaces[k], FACE_SIZE, rect.x + 6, rect.y + 7, isOut ? 60 : 256);
+				mCanvas.drawText(global::mOxyfontSmall, Recti(rect.x + 27, rect.y + 4, 100, 12), mNames[k], 4, isOut ? rgb(0x586080) : rgb(0xffffff));
+				std::string text;
+				if (isOut)
+					text = "locked up";
+				else if (isMe)
+					text = "that's you";
+				else
+				{
+					const std::vector<Note>& notes = mGame->getNotes(mMe, k);
+					const uint32 ago = notes.empty() ? 0xffffff : (now - std::min<uint32>(notes.back().mTick, now));
+					text = (notes.empty() || ago > REMEMBERED) ? std::string("not seen") : (std::string(getRoomName(notes.back().mRoom)) + ", " + std::to_string(ago / TICKS) + " s ago");
+				}
+				mCanvas.drawText(global::mOxyfontTiny, Recti(rect.x + 27, rect.y + 17, 126, 9), shorten(global::mOxyfontTiny, text, 124), 4, isOut ? rgb(0x804848) : isChosen ? rgb(0xffffff) : rgb(0x98a8e0));
+				if (!isOut && mGame->getVote(k) != Game::NO_VOTE)
+				{
+					// Has voted. For whom, that's only shown at the end
+					for (int i = 0; i < 9; ++i)
+						mCanvas.fill(Recti(rect.x + rect.width - 17 + i, rect.y + 7 + ((i < 3) ? i : (6 - i)) + 2, 1, 3), rgb(0x60ff78));
+				}
+			}
+			const Recti skip(4, VOTE_BUTTONS_Y, 118, 35);
+			const Recti vote(126, VOTE_BUTTONS_Y, 190, 35);
+			if (!canVote)
+			{
+				mCanvas.drawPanel(Recti(4, VOTE_BUTTONS_Y, 312, 35), rgb(0x6080ff), 20);
+				mCanvas.drawText(global::mOxyfontRegular, Recti(4, VOTE_BUTTONS_Y, 312, 35), mGame->getPlayer(mMe).mIsOut ? std::string("Flickies can't vote") : (mWho >= 0) ? ("You're for " + mNames[mWho] + ". Now the others...") : std::string("You'd rather wait. Now the others..."), 5, rgb(0xd8e0ff));
+				return;
+			}
+			mCanvas.drawPanel(skip, (mWho < 0) ? rgb(0xffcc33) : rgb(0x6080ff), (mWho < 0) ? 190 : 50);
+			mCanvas.drawLabel(skip, "NOBODY", rgb(0xffffff));
+			mCanvas.drawPanel(vote, (mWho < 0) ? rgb(0x60ff78) : rgb(0xff5548), 130);
+			mCanvas.drawLabel(vote, (mWho < 0) ? std::string("SKIP THE VOTE!") : ("THROW OUT " + mNames[mWho] + "!"), rgb(0xffffff));
 		}
 
 		void Board::drawTalk()

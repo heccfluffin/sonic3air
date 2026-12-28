@@ -235,6 +235,9 @@ namespace lemon
 
 	bool Compiler::loadScriptInternal(const std::wstring& localPath, const std::wstring& filename, std::vector<std::string_view>& outLines, std::unordered_set<uint64>& includedPathHashes)
 	{
+		if (nullptr != mProgressCallback)
+			mProgressCallback();
+
 		const std::wstring localFilePath = localPath + filename;
 		const uint64 pathHash = rmx::getMurmur2_64(localFilePath);
 		if (includedPathHashes.count(pathHash) > 0)
@@ -359,6 +362,8 @@ namespace lemon
 		// Backend part: Compile function contents into opcodes
 		for (FunctionNode* node : functionNodes)
 		{
+			if (nullptr != mProgressCallback)
+				mProgressCallback();
 			FunctionCompiler functionCompiler(*node->mFunction, mCompileOptions, mGlobalsLookup);
 			functionCompiler.processParameters();
 			functionCompiler.buildOpcodesForFunction(*node->mContent);

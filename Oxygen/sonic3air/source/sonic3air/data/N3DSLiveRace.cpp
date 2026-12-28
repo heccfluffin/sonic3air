@@ -80,6 +80,7 @@ namespace n3ds
 			Jump gJump = Jump::NONE;
 			float gJumpHeld = 0.0f;
 			bool gToldOtherFinish = false;
+			bool gHasStarted = false;		// The act, while its phase is still LOADING
 
 			EmulatorInterface& emu()	{ return EmulatorInterface::instance(); }
 			Simulation& simulation()	{ return Application::instance().getSimulation(); }
@@ -286,6 +287,7 @@ namespace n3ds
 					{
 						case coop::News::STAR_POST:	 gear::showNotice(gView.mName, "touched a star post. It counts for you, too!");  break;
 						case coop::News::LOST_TRY:	 gear::showNotice(gView.mName, "lost a try. Ouch!");  break;
+						case coop::News::BOSS_DOWN:	 gear::showNotice(gView.mName, "gave the boss the last hit!");  break;
 						case coop::News::BOSS:		 gear::showNotice(gView.mName, "is hitting the boss!");  break;
 						case coop::News::OTHER_ACT:	 gear::showNotice(gView.mName, "has another version of this act. Mods? Nothing is shared.");  break;
 						default:  break;
@@ -302,6 +304,8 @@ namespace n3ds
 				if (gView.mWay.empty() || gView.mOtherWay.empty() || !coop::canCatchUp(session))
 					return Jump::NONE;
 				const Vec2i distance = gView.mWay.back() - gView.mOtherWay.back();
+				if (distance.x > 0 && coop::isPastTheirPost(session))
+					return Jump::NONE;				// It's the other one who has to catch up
 				return (std::abs(distance.x) + std::abs(distance.y) >= FAR_AWAY) ? Jump::STAR_POST : Jump::NONE;
 			}
 
@@ -743,6 +747,7 @@ namespace n3ds
 							gView.mZoneAndAct = coop::chooseAct((uint32)gView.mRound);
 						}
 						setPhase(Phase::LOADING);
+						gHasStarted = false;
 						gStarting = true;
 						GameApp::instance().startRace(gView.mZoneAndAct, gView.mCharacter);
 						gStarting = false;
@@ -804,7 +809,12 @@ namespace n3ds
 
 			if (gView.mPhase == Phase::LOADING)
 			{
-				if (levelRunning)
+				if (gView.mIsCoop)
+					coop::onFrameDrawn();		// The title card has the act's own name on it from the start
+				if (levelRunning && gView.mIsCoop && !gHasStarted)
+					coop::onStarted();
+				gHasStarted = levelRunning;
+				if (levelRunning && !(gView.mIsCoop && coop::isArriving()))
 				{
 					// Not one frame earlier than the other one
 					hold(true);
@@ -848,6 +858,8 @@ namespace n3ds
 					coop::onFrame(*session.operator->(), levelRunning);
 				session->addFrame(frame, levelRunning ? zoneAndAct : 0xffff);
 				hasOther = session->getNextFrame(otherFrame, otherZoneAndAct, otherIndex);
+				if (gView.mIsCoop && hasOther && !gView.mIsAlone)
+					coop::onOtherFrame(otherIndex);
 			}
 			if (!levelRunning)
 				return;			// Loading again after losing a life
@@ -869,6 +881,8 @@ namespace n3ds
 			const Color yellow(1.0f, 0.88f, 0.35f);
 			const Color blue(0.7f, 0.85f, 1.0f);
 			const float shown = saturate(gPhaseTime / 0.2f);
+			if (gView.mIsCoop && isInAct() && !gFading)
+				coop::render(drawer, width, height);
 			switch (gView.mPhase)
 			{
 				case Phase::CONNECTING:

@@ -109,6 +109,29 @@ namespace
 }
 
 
+namespace
+{
+	// These two don't clip on their own, and writing past the end of a bitmap would end up in some other picture's memory
+	bool clipToBitmap(Recti& destRect, Recti& sourceRect, const Vec2i& destSize)
+	{
+		if (destRect.isEmpty())
+			return false;
+		if (destRect.x >= 0 && destRect.y >= 0 && destRect.x + destRect.width <= destSize.x && destRect.y + destRect.height <= destSize.y)
+			return true;
+
+		const Recti fullDest = destRect;
+		const Recti fullSource = sourceRect;
+		destRect.intersect(fullDest, Recti(Vec2i(), destSize));
+		if (destRect.isEmpty())
+			return false;
+		sourceRect.x = fullSource.x + (destRect.x - fullDest.x) * fullSource.width / fullDest.width;
+		sourceRect.y = fullSource.y + (destRect.y - fullDest.y) * fullSource.height / fullDest.height;
+		sourceRect.width  = std::max(destRect.width * fullSource.width / fullDest.width, 1);
+		sourceRect.height = std::max(destRect.height * fullSource.height / fullDest.height, 1);
+		return true;
+	}
+}
+
 void Blitter::blitColor(const OutputWrapper& output, const Color& color, BlendMode blendMode)
 {
 	BitmapViewMutable<uint32> outputView(output.mBitmapView, output.mViewportRect);
@@ -250,7 +273,7 @@ void Blitter::blitIndexed(const OutputWrapper& output, const IndexedSpriteWrappe
 
 void Blitter::blitRectWithScaling(BitmapViewMutable<uint32>& destBitmap, Recti destRect, const BitmapViewMutable<uint32>& sourceBitmap, Recti sourceRect, const Options& options)
 {
-	if (destBitmap.isEmpty() || sourceRect.isEmpty())
+	if (destBitmap.isEmpty() || sourceRect.isEmpty() || !clipToBitmap(destRect, sourceRect, destBitmap.getSize()))
 		return;
 
 	if (nullptr == options.mTintColor)
@@ -283,7 +306,7 @@ void Blitter::blitRectWithScaling(BitmapViewMutable<uint32>& destBitmap, Recti d
 
 void Blitter::blitRectWithUVs(BitmapViewMutable<uint32>& destBitmap, Recti destRect, const BitmapViewMutable<uint32>& sourceBitmap, Recti sourceRect, const Options& options)
 {
-	if (destBitmap.isEmpty() || sourceRect.isEmpty())
+	if (destBitmap.isEmpty() || sourceRect.isEmpty() || !clipToBitmap(destRect, sourceRect, destBitmap.getSize()))
 		return;
 
 	if (nullptr == options.mTintColor)

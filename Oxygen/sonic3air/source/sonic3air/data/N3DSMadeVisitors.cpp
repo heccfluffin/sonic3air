@@ -86,7 +86,7 @@ namespace n3ds
 				{ &LAVA_REEF_LAUNCHER, 5, { 0, 1, 2, 3, 4 } },					// The ball, and what it comes from: cold and hot
 				{ &FLYING_BATTERY_BOMB, 4, { 0, 1, 2, 3 } },					// The box, closed and open; the bomb, and with its parachute
 				{ &FLYING_BATTERY_ORB, 1, { 0 } },
-				{ &MARBLE_GARDEN_HEAD, 2, { 6, 0 } },							// It looks to the left, and so does the arrow
+				{ &MARBLE_GARDEN_HEAD, 5, { 6, 0, 2, 3, 1 } },					// It looks to the left, and so does the arrow. Its eye: open, closed, hit
 				{ &ICECAP_CRYSTAL, 6, { 2, 18, 19, 20, 21, 9 } },				// All of it, and pieces
 				{ &LAVA_REEF_FIREBALL, 3, { 0, 1, 2 } },						// To the right, and a hole in the wall. Turned ones come after these
 				{ &HYDROCITY_FAN, 3, { 0, 1, 2 } },
@@ -111,12 +111,16 @@ namespace n3ds
 			const int MINE_FUSE = 16;
 			const uint8 SFX_BALLOON = 0x77, SFX_MUSHROOM = 0x87, SFX_BUMPER = 0xaa, SFX_CHAIN = 0xc9, SFX_MINE = 0xb4, SFX_FLAME = 0xc2, SFX_VINE = 0x4a, SFX_VINE_OFF = 0x7b;
 			const uint8 FIRE_SHIELD = 0x10, LIGHTNING_SHIELD = 0x20;
+			const uint8 SFX_HEAD_HIT = 0x6e, SFX_GRIND = 0x6f;
 			const uint8 SFX_LAUNCH = 0x53, SFX_SHOT = 0x67, SFX_HATCH = 0x6e, SFX_CRACK = 0x80, SFX_BOLT = 0x79;
 			const int MORTAR_PERIOD = 190, MORTAR_WARNING = 40;
 			const float MORTAR_SPEED = 6.4f, MORTAR_GRAVITY = 0.125f;
 			const int BOMB_PERIOD = 200, BOMB_OPEN = 30;
 			const int BOLT_PERIOD = 150, BOLT_WARNING = 40, BOLT_FRAMES = 34;
 			const int ARROW_PERIOD = 110, ARROW_AIMING = 26;
+			const int HEAD_HITS = 3, HEAD_FLASH = 32, HEAD_SINKS = 84;
+			const float HEAD_UP = 55.0f;			// Its eye is that high above the ground
+			const float HEAD_FRONT = 30.0f;		// From the wall. Nobody gets closer, and there are no arrows for anyone that close: there would be no way to dodge them
 			const int LEAP_PERIOD = 130, LEAP_FRAMES = 72;
 			const float LEAP_WIDTH = 72.0f, LEAP_HEIGHT = 104.0f;
 			const int EXPLOSION_FRAMES = 24;
@@ -276,6 +280,67 @@ namespace n3ds
 							state.mTicks = 90;
 						}
 						break;
+				}
+			}
+
+			// It shoots at whoever comes near, until its eye has been hit three times. Then it goes down into the ground, and the wall behind it opens. "mPhase" counts
+			// the hits, and "mEnd.x" how long the last one is ago
+			void updateHead(const Visitor& visitor, State& state, Character& character)
+			{
+				const float out = state.mToRight ? 1.0f : -1.0f;		// Away from the wall
+				const float wallX = (float)visitor.mX - out * 16.0f;
+				const float dx = character.mX - (float)visitor.mX;
+				const float dy = character.mY - ((float)visitor.mY - HEAD_UP);
+				state.mEnd.x += 1.0f;
+				const int since = roundToInt(std::min(state.mEnd.x, 10000.0f));
+				const bool isBroken = (state.mPhase >= HEAD_HITS);
+				if (!isBroken || since < HEAD_SINKS)
+				{
+					// Nobody gets in there yet
+					const float way = (character.mX - wallX) * out;
+					if (way < HEAD_FRONT && way > -44.0f && character.mY > (float)visitor.mY - 84.0f && character.mY < (float)visitor.mY + 8.0f && emu().readMemory8(0xffffb005) == 0x02)
+					{
+						character.mX = wallX + out * HEAD_FRONT;
+						emu().writeMemory32(0xffffb010, (uint32)roundToInt(character.mX) << 16);
+						if ((float)character.mSpeedX * out < 0.0f)
+						{
+							emu().writeMemory16(0xffffb018, 0);
+							emu().writeMemory16(0xffffb01c, 0);
+							character.mSpeedX = 0;
+						}
+					}
+				}
+				if (isBroken)
+				{
+					if (since < HEAD_SINKS && std::fabs(dx) < 300.0f && since % 8 == 0)
+					{
+						emu().writeMemory16(0xffffeecc, 0x0006);		// The ground shakes
+						playSound(SFX_GRIND);
+					}
+					return;
+				}
+				if (since > HEAD_FLASH && std::fabs(dx) < 23.0f && std::fabs(dy) < 30.0f && character.mCanBePushed && eggrobos::isCharacterAttacking())
+				{
+					++state.mPhase;
+					state.mEnd.x = 0.0f;
+					state.mTicks = 0;
+					playSound(SFX_HEAD_HIT);
+					if (character.mIsInAir)
+						robotnikraid::bounceCharacter();
+					emu().writeMemory16(0xffffb018, (uint16)(int16)roundToInt(out * 512.0f));
+					if (state.mPhase >= HEAD_HITS)
+						robotnikraid::spawnExplosion(visitor.mX + roundToInt(out * 4.0f), visitor.mY - roundToInt(HEAD_UP));
+					return;
+				}
+				if (dx * out < 44.0f || dx * out > 224.0f || dy > 72.0f || dy < -100.0f)
+					return;
+				if (++state.mTicks >= ARROW_PERIOD)
+				{
+					state.mTicks = 0;
+					state.mShotTicks = 1;
+					state.mShot = Vec2f((float)visitor.mX + out * 14.0f, (float)visitor.mY - 23.0f);
+					state.mShotSpeed = Vec2f(out * 4.0f, 0.0f);
+					playSound(SFX_SHOT);
 				}
 			}
 
@@ -446,19 +511,7 @@ namespace n3ds
 							if (++state.mShotTicks > 90 || robotnikraid::isSolid(roundToInt(state.mShot.x), roundToInt(state.mShot.y)))
 								state.mShotTicks = 0;
 						}
-						if (std::fabs(dx) > 240.0f || std::fabs(dy) > 100.0f)
-							break;
-						++state.mTicks;
-						if (state.mTicks < ARROW_PERIOD - ARROW_AIMING)
-							state.mToRight = (dx > 0.0f);
-						if (state.mTicks >= ARROW_PERIOD)
-						{
-							state.mTicks = 0;
-							state.mShotTicks = 1;
-							state.mShot = Vec2f(x + (state.mToRight ? 14.0f : -14.0f), y - 24.0f);
-							state.mShotSpeed = Vec2f(state.mToRight ? 4.0f : -4.0f, 0.0f);
-							playSound(SFX_SHOT);
-						}
+						updateHead(visitor, state, character);
 						break;
 
 					case Kind::ICE:
@@ -646,8 +699,24 @@ namespace n3ds
 
 					case Kind::ARROWS:
 					{
-						const float shake = (state.mTicks > ARROW_PERIOD - ARROW_AIMING) ? (float)((state.mTicks / 2) & 1) : 0.0f;
-						addSprite(Kind::ARROWS, 0, x + shake, y - 56.0f, 0x9b00, cameraX, cameraY, Color::WHITE, state.mToRight);
+						const bool isBroken = (state.mPhase >= HEAD_HITS);
+						const float since = state.mEnd.x;
+						if (!isBroken || since < (float)HEAD_SINKS)
+						{
+							const bool isAiming = (state.mTicks > ARROW_PERIOD - ARROW_AIMING);
+							const float shake = (isAiming || isBroken) ? (float)((gTicks / 2) & 1) : 0.0f;
+							const float down = isBroken ? std::max(since - 12.0f, 0.0f) * 1.2f : 0.0f;
+							const float headY = y - HEAD_UP + down;
+							SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+							spriteManager.setCustomSpriteEffects(visitor.mY - cameraY);
+							addSprite(Kind::ARROWS, 0, x + shake, headY, 0x9b00, cameraX, cameraY, Color::WHITE, state.mToRight);
+							if (!isBroken)
+							{
+								const bool isHit = (state.mPhase > 0 && since < (float)HEAD_FLASH && ((int)since / 2) % 2 == 0);
+								addSprite(Kind::ARROWS, isHit ? 4 : (isAiming || gTicks % 200 > 8) ? 2 : 3, x + shake, headY, 0x9b01, cameraX, cameraY, Color::WHITE, state.mToRight);
+							}
+							spriteManager.setCustomSpriteEffects();
+						}
 						if (state.mShotTicks > 0)
 							addSprite(Kind::ARROWS, 1, state.mShot.x, state.mShot.y, 0x9d00, cameraX, cameraY, Color::WHITE, state.mShotSpeed.x > 0.0f);
 						break;
@@ -744,6 +813,23 @@ namespace n3ds
 		void restart(const Act& act)
 		{
 			gStates.assign(act.mVisitors.size(), State());
+			for (size_t k = 0; k < gStates.size(); ++k)
+			{
+				const Visitor& visitor = act.mVisitors[k];
+				if (visitor.mSecret >= 0 && visitor.mSecret < (int)act.mSecrets.size())
+					gStates[k].mToRight = !act.mSecrets[(size_t)visitor.mSecret].mIsFromLeft;
+				gStates[k].mEnd = Vec2f((float)HEAD_FLASH, 0.0f);
+			}
+		}
+
+		int getGate(const Act& act, int secret)
+		{
+			for (size_t k = 0; k < gStates.size() && k < act.mVisitors.size(); ++k)
+			{
+				if (act.mVisitors[k].mSecret == secret)
+					return (gStates[k].mPhase >= HEAD_HITS && gStates[k].mEnd.x >= 12.0f) ? 2 : 1;
+			}
+			return 0;
 		}
 
 		void prepare(const Act& act)

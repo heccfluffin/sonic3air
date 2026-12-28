@@ -54,6 +54,7 @@ namespace n3ds
 			VisitorKind mKind = VisitorKind::VINE;
 			int8_t mLayer = -1;
 			uint8_t mUp = 0;			// How high over the ground, for those in the air
+			int8_t mSecret = -1;		// The cave that a stone head keeps shut
 		};
 		struct Secret					// What looks like a wall there isn't one
 		{
@@ -115,6 +116,8 @@ namespace n3ds
 			int mFromX = 0, mToX = 0;
 			int mSurface = 0;
 			int mSignX = 0, mSignY = 0;		// Robotnik recommends to jump in...
+			enum class Shape : uint8_t { GAP = 0, STEPS, BALLOONS, LEDGE, _NUM };
+			Shape mShape = Shape::GAP;		// Steps or balloons to get across, or something to find down there
 			bool mIsBottomless = true;
 			bool mIsHonest = false;			// ... and sometimes he's even right
 		};

@@ -273,6 +273,11 @@ namespace n3ds
 			return (mark & 0xfc) == MARK_SET && (mark & 0x03) != getCurrent();
 		}
 
+		bool hidesModCharacter()
+		{
+			return isHidingModCharacter();
+		}
+
 		void swapBack()
 		{
 			if (isSwapped() || isHidingModCharacter())

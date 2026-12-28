@@ -4929,10 +4929,10 @@ static void spyRounds()
 	check(stuck <= 2 && outside == 0, "nobody gets stuck (" + std::to_string(stuck) + ") or leaves the ship");
 	check(rooms.size() == (size_t)NUM_ROOMS, "all rooms are used");
 	bool all = true;
-	for (int k = (int)Say::FOUND; k <= (int)Say::SKIP; ++k)
+	for (int k = (int)Say::FOUND; k < (int)Say::_NUM; ++k)
 		all = all && (talks[k] > 0);
 	std::string unsaid;
-	for (int k = (int)Say::FOUND; k <= (int)Say::SKIP; ++k)
+	for (int k = (int)Say::FOUND; k < (int)Say::_NUM; ++k)
 		unsaid += (talks[k] == 0) ? (std::to_string(k) + " ") : std::string();
 	check(all, "everything there is to say gets said " + unsaid);
 	RMX_LOG_INFO("Endings: work " << endings[1] << ", spies out " << endings[2] << ", few left " << endings[3] << ", engine " << endings[4] << ", secret jobs " << endings[5]);

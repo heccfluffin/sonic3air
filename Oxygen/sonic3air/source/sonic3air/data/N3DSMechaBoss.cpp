@@ -47,6 +47,9 @@ namespace n3ds
 			const uint32 EFFECTS_MAPPINGS = 0x18561e;
 			const uint32 EMERALD_ART = 0x17fcba;
 			const uint32 EMERALD_MAPPINGS = 0x07d712;
+			const uint32 CLAW_ART = 0x1607d8;			// What Robotnik takes the Master Emerald with, in Hidden Palace
+			const uint32 CLAW_MAPPINGS = 0x067116;
+			const uint32 CLAW_PALETTE = 0x069e80;
 
 			const int NUM_FRAMES = 22;
 			enum Frame { STAND = 0, LEAN = 1, LOW = 2, BALL = 3, UNFOLD = 6, CROUCH = 14, KNEEL = 15, CURLED = 16, RISE = 17, FALL = 18, CHARGE = 19, POWER = 20 };
@@ -76,6 +79,12 @@ namespace n3ds
 			const float GRAVITY = 0.21875f;				// The game's own
 			const int INTRO = 480;						// The song's intro takes eight seconds; that's when it has to begin
 			const int SHORT_INTRO = 250;				// Nobody wants to wait each time
+			const int BOSS_INTRO = 340;					// With Robotnik's song, it can begin at any time
+			const uint8 MUSIC_BOSS = 0x19;
+			const float CLAW_ABOVE = 22.0f;				// The emerald
+			const float MOBILE_ABOVE = 58.0f;
+			const float BOMBS_APART = 58.0f;
+			const int NUM_BOMBS = 7;					// To each side
 			const int FIRST_HITS = 6;
 			const int SECOND_HITS = 6;
 
@@ -125,6 +134,7 @@ namespace n3ds
 				int mShownPower = 0;
 				int mAttacks = 0;			// Since the last rest
 				Move mLast = Move::NONE;
+				bool mIsHigh = false;		// The way he comes through the picture
 				Vec2f mTrail[6];
 				int mTrailLength = 0;
 			};
@@ -136,10 +146,22 @@ namespace n3ds
 				Vec2f mPosition;
 				float mSpeed = 0.0f;
 				int mShine = 0;
+				int mAge = 0;
+			};
+
+			// Robotnik, who brings it
+			struct Words
+			{
+				std::string mText;
+				int mAge = 0;
+				int mFrames = 0;
 			};
 
 			Mecha gMecha;
 			Emerald gEmerald;
+			Words gWords;
+			uint8 gActSong = 0;
+			int gRefills = 0;
 			std::vector<Shot> gShots;
 			uint32 gState = 1;
 			bool gIsDuel = false;
@@ -155,6 +177,8 @@ namespace n3ds
 			uint64 gKeys[NUM_FRAMES] = {};
 			uint64 gEffects[2][NUM_EFFECTS] = {};		// In both of his colors
 			uint64 gEmeraldKeys[2] = {};
+			enum Claw { CLAW_OPEN, CLAW_OPEN_BACK, CLAW_SHUT, CLAW_SHUT_BACK, CHAIN, NUM_CLAWS };
+			uint64 gClawKeys[NUM_CLAWS] = {};
 			PaletteBase gPalette;
 			bool gIsReady = false;
 
@@ -181,6 +205,13 @@ namespace n3ds
 				gText = text;
 				gTextAge = 0;
 				gTextFrames = frames;
+			}
+
+			void say(const char* text, int frames = 130)
+			{
+				gWords.mText = text;
+				gWords.mAge = 0;
+				gWords.mFrames = frames;
 			}
 
 			// ----- Pictures -----
@@ -270,6 +301,12 @@ namespace n3ds
 						gEmeraldKeys[glow] = rmx::getMurmur2_64(String(0, "n3ds_mechaboss_emerald_%d", glow));
 						setPicture(gEmeraldKeys[glow], colored, origin);
 					}
+				});
+				const RomSprite claw { { { ArtLoad::Type::KOSINSKI_MODULED, CLAW_ART, 0x94e0 } }, CLAW_PALETTE, { { CLAW_MAPPINGS, 0x04a7, 0, 0, 0, 0x300 } } };
+				drawFrames(claw, frames, NUM_CLAWS, [](int index, Bitmap& bitmap, const Vec2i& origin)
+				{
+					gClawKeys[index] = rmx::getMurmur2_64(String(0, "n3ds_mechaboss_claw_%d", index));
+					setPicture(gClawKeys[index], bitmap, origin);
 				});
 			}
 
@@ -425,7 +462,16 @@ namespace n3ds
 				AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);		// The act's song: the game wouldn't start it again while it plays
 				musiclock::onStop(0);
 				musiclock::keepSong(AudioOut::instance().prepareMechaMusic());
-				changeMusic(emu().readMemory8(0xffffff91));		// The act's song: this one takes its place
+				changeMusic(gActSong);		// This one takes its place
+			}
+
+			// Until he turns gold, it's just one of Robotnik's machines
+			void startBossSong()
+			{
+				gKeepsSong = false;
+				gMecha.mSongAge = 0;
+				musiclock::nextFrame();
+				changeMusic(MUSIC_BOSS);
 			}
 
 			void stopSong(float seconds)
@@ -595,7 +641,7 @@ namespace n3ds
 					case Move::STARES:
 					{
 						lookAtCharacter();
-						const int until = ((gAttempts > 1) ? SHORT_INTRO : INTRO) - mecha.mSongAge;
+						const int until = ((gAttempts > 1) ? SHORT_INTRO : gIsDuel ? BOSS_INTRO : INTRO) - mecha.mSongAge;
 						const uint8 who = emu().readMemory8(0xffffb038);
 						if (ticks == 4)
 							tell((who == 1) ? "TARGET: MILES PROWER" : (who == 2) ? "TARGET: KNUCKLES" : "TARGET: SONIC", 110);
@@ -626,7 +672,7 @@ namespace n3ds
 						mecha.mFrame = STAND;
 						if (ticks % 24 == 0)
 							lookAtCharacter();
-						const int length = (isAngry() ? 46 : 74) - ((mecha.mTaken > 0) ? 26 : 0);
+						const int length = (isAngry() ? 42 : 66) - ((mecha.mTaken > 0) ? 26 : 0);
 						if (ticks > length)
 						{
 							mecha.mTaken = 0;
@@ -908,12 +954,15 @@ namespace n3ds
 							tell("REBOOTING...", 90);
 							gEmerald = Emerald();
 							gEmerald.mIsThere = true;
-							gEmerald.mPosition = Vec2f(getMiddle(), getGround(getMiddle()) - 330.0f);
+							gEmerald.mPosition = Vec2f(getMiddle() + 150.0f, getGround(getMiddle()) - 330.0f);
+							gRefills = 0;
 						}
 						mecha.mFrame = (ticks < 50) ? KNEEL : (ticks < 62) ? CROUCH : STAND;
 						if (ticks % 14 == 0 && ticks < 60)
 							shoot(Shot::What::ZAP, mecha.mPosition + Vec2f((float)(dice(30) - 15), 8.0f), Vec2f((float)(dice(3) - 1), -1.5f));
-						if (ticks == 70)
+						if (ticks == 40)
+							say("Hold on, Mecha! I brought you a SNACK!", 130);
+						if (ticks == 80)
 						{
 							tell("ENERGY SOURCE FOUND", 110);
 							playSound(SFX_WARNING);
@@ -973,6 +1022,7 @@ namespace n3ds
 						{
 							showBanner();
 							tell("POWER: UNLIMITED", 120);
+							say("HOHOHO! Eat EMERALD, hedgehog!", 120);
 						}
 						else
 						{
@@ -993,7 +1043,7 @@ namespace n3ds
 						flyTo(Vec2f(goal, getGround(goal) - 132.0f + std::sin((float)mecha.mAge * 0.09f) * 6.0f), 4.0f);
 						lookAtCharacter();
 						mecha.mFrame = CHARGE;
-						if (ticks > (isDesperate() ? 26 : 40))
+						if (ticks > (isDesperate() ? 18 : 30))
 							chooseSuperMove();
 						break;
 					}
@@ -1018,15 +1068,22 @@ namespace n3ds
 						}
 						else if (mecha.mStep == 1)
 						{
+							// Low: to jump over. High: with bombs, one of them for exactly where the character is. So nobody can just stand there
+							const int WARNS = isDesperate() ? 34 : 44;
+							const int LOCKS = WARNS - 20;
 							if (ticks == 1)
 							{
 								mecha.mIsVisible = false;
 								mecha.mFacingRight = (mecha.mPosition.x < getMiddle());
-								const float ground = getGround(character.x);
-								mecha.mAim.y = clamp(character.y, ground - 100.0f, ground - 26.0f);
+								mecha.mIsHigh = (mecha.mCount > 0 && !mecha.mIsHigh && dice(100) < 65);
 								playSound(SFX_WARNING);
 							}
-							if (ticks > (isDesperate() ? 28 : 38))
+							if (ticks <= LOCKS)
+							{
+								mecha.mAim.x = character.x;
+								mecha.mAim.y = getGround(character.x) - (mecha.mIsHigh ? 96.0f : 26.0f);
+							}
+							if (ticks > WARNS)
 							{
 								mecha.mIsVisible = true;
 								mecha.mPosition = Vec2f(mecha.mFacingRight ? (gLeft - 60.0f) : (gRight + 60.0f), mecha.mAim.y);
@@ -1037,13 +1094,33 @@ namespace n3ds
 						else
 						{
 							mecha.mFrame = LOW;
-							mecha.mPosition.x += side * 11.0f;
+							const float before = mecha.mPosition.x;
+							mecha.mPosition.x += side * 11.5f;
+							if (mecha.mIsHigh)
+							{
+								for (int k = -NUM_BOMBS; k <= NUM_BOMBS; ++k)
+								{
+									const float x = mecha.mAim.x + (float)k * BOMBS_APART;
+									if (x > gLeft && x < gRight && (before - x) * (mecha.mPosition.x - x) <= 0.0f && before != x)
+									{
+										shoot(Shot::What::ORB, Vec2f(x, mecha.mPosition.y + 12.0f), Vec2f(0.0f, 3.2f));
+										playSound(SFX_ORB);
+									}
+								}
+							}
 							if (mecha.mPosition.x < gLeft - 70.0f || mecha.mPosition.x > gRight + 70.0f)
 							{
 								if (++mecha.mCount >= PASSES)
 								{
+									mecha.mIsHigh = false;
 									mecha.mPosition.y = getGround(getMiddle()) - 150.0f;
 									mecha.mSpeed = Vec2f(-side * 3.0f, 0.0f);
+									if (isAngry())
+									{
+										enter(Move::DIVES);			// And one from above right away
+										mecha.mCount = isDesperate() ? 2 : 1;
+										break;
+									}
 									think();
 									break;
 								}
@@ -1085,9 +1162,11 @@ namespace n3ds
 						if (ticks % 56 != 0)
 							break;
 						playSound(SFX_STAR);
+						// Every second time, one of them goes right to the character
+						const float first = (mecha.mCount & 1) ? std::atan2(character.y - mecha.mPosition.y, character.x - mecha.mPosition.x) : ((float)dice(100) * 0.0078f);
 						for (int k = 0; k < 8; ++k)
 						{
-							const float angle = ((float)k + ((mecha.mCount & 1) ? 0.5f : 0.0f)) * 0.7854f;
+							const float angle = first + (float)k * 0.7854f;
 							shoot(Shot::What::STAR, mecha.mPosition, Vec2f(std::cos(angle), std::sin(angle)) * (isDesperate() ? 2.8f : 2.3f));
 						}
 						if (++mecha.mCount >= (isDesperate() ? 4 : 3))
@@ -1167,6 +1246,12 @@ namespace n3ds
 							shoot(Shot::What::ZAP, mecha.mPosition + Vec2f((float)(dice(36) - 18), 0.0f), Vec2f((float)(dice(3) - 1), -1.6f));
 						if (ticks % 44 == 20)
 							playSound(SFX_ZAP);
+						if (ticks == 50)
+						{
+							static const char* const LINES[4] = { "Empty ALREADY?! Here, a refill!", "Do you know what this thing COSTS?!", "Coming, coming! I'm not your WAITER!", "The LAST one! I mean it this time!" };
+							say(LINES[std::min(gRefills, 3)], 120);
+							++gRefills;
+						}
 						if (ticks > 210 || (mecha.mTaken >= 2 && mecha.mFlash < 14))
 							enter(Move::LEAPS);
 						break;
@@ -1325,6 +1410,8 @@ namespace n3ds
 				{
 					RMX_LOG_INFO("Mecha Sonic: beaten after " << gFrames / 60 << " seconds and " << gAttempts << " attempts");
 					gEmerald.mLeaves = true;
+					if (gEmerald.mIsThere)
+						say("MY MECHA! ...At least I still have the emerald. BYE!", 170);
 					protect(200);
 					enter(Move::EXPLODES);
 				}
@@ -1339,7 +1426,7 @@ namespace n3ds
 				const bool low = (mecha.mFrame == LOW || mecha.mFrame == CROUCH || mecha.mFrame == KNEEL);
 				const float dx = std::fabs(character.x - mecha.mPosition.x);
 				const float dy = character.y - (mecha.mPosition.y + (low ? 14.0f : isBall() ? 0.0f : 3.0f));
-				if (dx > (isBall() ? 30.0f : 27.0f) || std::fabs(dy) > (isBall() ? 34.0f : low ? 32.0f : 43.0f))
+				if (dx > 27.0f || std::fabs(dy) > (isBall() ? 31.0f : low ? 32.0f : 43.0f))
 					return;
 				const bool attacks = isRolling() || isMighty();
 				if (attacks && canBeHit())
@@ -1348,13 +1435,15 @@ namespace n3ds
 				}
 				else if (isDangerous())
 				{
-					if (!attacks)
+					// Neither his spikes nor all that power care about somebody who's rolled up
+					const bool isTooStrong = (isBall() || mecha.mIsSuper || mecha.mMove == Move::CHARGES);
+					if (!attacks || (isTooStrong && !isMighty()))
 					{
 						hurt(mecha.mPosition.x);
 					}
 					else if (mecha.mClash == 0)
 					{
-						// Spikes against spikes: nobody wins
+						// Equally strong: nobody wins
 						mecha.mClash = 16;
 						playSound(SFX_CLASH);
 						bounceOff(3.0f);
@@ -1369,16 +1458,26 @@ namespace n3ds
 				if (!gEmerald.mIsThere)
 					return;
 				gEmerald.mShine = std::max(gEmerald.mShine - 1, 0);
+				++gEmerald.mAge;
 				if (gEmerald.mLeaves)
 				{
+					// He's a lot faster when it's about himself
+					if (gMecha.mMove == Move::EXPLODES && gMecha.mStep == 0)
+						return;
 					gEmerald.mSpeed = std::max(gEmerald.mSpeed - 0.05f, -4.0f);
 					gEmerald.mPosition.y += gEmerald.mSpeed;
+					gEmerald.mPosition.x -= gEmerald.mSpeed * 0.8f;
 					if (gEmerald.mPosition.y < getGround(getMiddle()) - 400.0f)
 						gEmerald.mIsThere = false;
 					return;
 				}
-				const float goal = getGround(getMiddle()) - 118.0f + std::sin((float)gMecha.mAge * 0.04f) * 4.0f;
-				gEmerald.mPosition.y += clamp((goal - gEmerald.mPosition.y) * 0.05f, -2.6f, 2.6f);
+				// Down when it's needed, and otherwise out of the way
+				const Move move = gMecha.mMove;
+				const bool isNeeded = (move == Move::REBOOTS || move == Move::LEAPS || move == Move::CHARGES || (move == Move::EXHAUSTED && (gMecha.mTicks > 40 || gMecha.mTaken > 0)));
+				const float goalY = getGround(getMiddle()) - (isNeeded ? 80.0f : 205.0f) + std::sin((float)gMecha.mAge * 0.04f) * 4.0f;
+				const float goalX = getMiddle() + (isNeeded ? 0.0f : std::sin((float)gMecha.mAge * 0.008f) * 90.0f);
+				gEmerald.mPosition.x += clamp((goalX - gEmerald.mPosition.x) * 0.06f, -3.4f, 3.4f);
+				gEmerald.mPosition.y += clamp((goalY - gEmerald.mPosition.y) * 0.06f, -3.4f, 3.4f);
 			}
 		}
 
@@ -1408,7 +1507,12 @@ namespace n3ds
 			gMecha.mMost = gMecha.mHits = FIRST_HITS;
 			gMecha.mIsVisible = false;
 			gMecha.mPosition = Vec2f(gRight + 60.0f, getGround(gRight) - FEET);
-			startSong();
+			gActSong = emu().readMemory8(0xffffff91);
+			if (gIsDuel)
+				startBossSong();
+			else
+				startSong();
+			robotnikraid::prepareRobotnik();
 			enter(Move::PASSES);
 			RMX_LOG_INFO("Mecha Sonic: attempt " << gAttempts << (gWasSecond ? ", with the second part" : ""));
 		}
@@ -1417,6 +1521,7 @@ namespace n3ds
 		{
 			gMecha = Mecha();
 			gEmerald = Emerald();
+			gWords = Words();
 			gShots.clear();
 			gKeepsSong = false;
 			gTextFrames = 0;
@@ -1444,6 +1549,8 @@ namespace n3ds
 			mecha.mShownPower += clamp(mecha.mPower - mecha.mShownPower, -2, 2);
 			gTextFrames = std::max(gTextFrames - 1, 0);
 			++gTextAge;
+			gWords.mFrames = std::max(gWords.mFrames - 1, 0);
+			++gWords.mAge;
 			if (gBanner > 0)
 				++gBanner;
 			gWhite = std::max(gWhite - 0.035f, 0.0f);
@@ -1461,7 +1568,7 @@ namespace n3ds
 			}
 			updateShots();
 			if (mecha.mMove == Move::GONE && ++mecha.mTicks == 60)
-				changeMusic(emu().readMemory8(0xffffff91));		// The act's own song is back
+				changeMusic(gActSong);		// The act's own song is back
 		}
 
 		void draw()
@@ -1474,6 +1581,19 @@ namespace n3ds
 			{
 				const bool glows = (gEmerald.mShine > 0) ? ((mecha.mAge / 3) & 1) : ((mecha.mAge / 20) % 4 == 0);
 				spriteManager.drawCustomSprite(gEmeraldKeys[glows ? 1 : 0], toScreen(gEmerald.mPosition.x, gEmerald.mPosition.y), 0, 0x40, QUEUE_EMERALD);
+
+				// It hangs in the claw of Robotnik's Egg Mobile
+				robotnikraid::prepareRobotnik();
+				const float swing = std::sin((float)gEmerald.mAge * 0.05f) * 1.5f;
+				const float x = gEmerald.mPosition.x, y = gEmerald.mPosition.y - CLAW_ABOVE;
+				const float top = gEmerald.mPosition.y - MOBILE_ABOVE;
+				for (float bottom = y - 15.0f; bottom > top + 6.0f; bottom -= 32.0f)
+					spriteManager.drawCustomSprite(gClawKeys[CHAIN], toScreen(x, bottom - 32.0f), 0, 0x40, QUEUE_EMERALD - 2);
+				spriteManager.drawCustomSprite(gClawKeys[CLAW_SHUT_BACK], toScreen(x, y), 0, 0x40, QUEUE_EMERALD - 1);
+				spriteManager.drawCustomSprite(gClawKeys[CLAW_SHUT], toScreen(x, y), 0, 0x40, QUEUE_EMERALD + 1);
+				const Vec2i place = toScreen(x + swing, top);
+				const bool isShocked = gEmerald.mLeaves && (mecha.mMove == Move::EXPLODES);
+				robotnikraid::drawRobotnik(isShocked ? 2 : (gWords.mFrames > 10) ? ((mecha.mAge / 6) & 1) : 0, place.x, place.y, (getCharacter().x > gEmerald.mPosition.x));
 			}
 			for (const Shot& shot : gShots)
 			{
@@ -1481,7 +1601,7 @@ namespace n3ds
 				switch (shot.mWhat)
 				{
 					case Shot::What::ORB:	drawEffect((shot.mAge < 6) ? ORB : (shot.mAge < 12) ? (ORB + 1) : (shot.mAge & 2) ? (ORB + 2) : (ORB + 3), x, y, QUEUE + 2, false, true);  break;
-					case Shot::What::STAR:	drawEffect(RING_SHOT, x, y, QUEUE + 2, false, false, ((shot.mAge / 3) & 1) ? Color(1.0f, 0.5f, 0.3f) : Color(1.0f, 0.25f, 0.2f), (float)shot.mAge * 0.2f, 1.25f);		// Nobody should want to collect these  break;
+					case Shot::What::STAR:	drawEffect(RING_SHOT, x, y, QUEUE + 2, false, false, ((shot.mAge / 3) & 1) ? Color(1.0f, 0.5f, 0.3f) : Color(1.0f, 0.25f, 0.2f), (float)shot.mAge * 0.2f, 1.25f);  break;		// Nobody should want to collect these
 					case Shot::What::SCRAP:	drawEffect(SCRAP + shot.mKind, x, y, QUEUE + 2, false, false, Color::WHITE, (float)shot.mAge * 0.3f, 1.6f);  break;
 					case Shot::What::ZAP:	drawEffect((shot.mKind == 1) ? (DUST + std::min(shot.mAge / 5, 2)) : (SPARK + std::min(shot.mAge / 8, 2)), x, y, QUEUE + 2, false, false, Color::WHITE, 0.0f, (shot.mKind == 1) ? 1.0f : 1.8f);  break;
 					case Shot::What::WAVE:	drawEffect(((shot.mAge / 3) & 1) ? JET : (JET + 1), x, y, QUEUE + 2, false, true, Color::WHITE, -1.5708f, 0.8f);  break;
@@ -1500,6 +1620,16 @@ namespace n3ds
 						drawBar(x + inwards, mecha.mAim.y - (float)i * 2.0f - 2.0f, 3.0f, 2.0f, Color(1.0f, 0.3f, 0.2f, alpha), 0xae14);
 						drawBar(x + inwards, mecha.mAim.y + (float)i * 2.0f, 3.0f, 2.0f, Color(1.0f, 0.3f, 0.2f, alpha), 0xae14);
 					}
+				}
+			}
+			if (mecha.mMove == Move::JETS && mecha.mIsHigh && mecha.mStep == 1 && mecha.mTicks > 8)
+			{
+				// Where the bombs come down
+				for (int k = -NUM_BOMBS; k <= NUM_BOMBS; ++k)
+				{
+					const float x = mecha.mAim.x + (float)k * BOMBS_APART;
+					if (x > gLeft && x < gRight)
+						drawBar(x - 12.0f, getGround(x) - 3.0f, 24.0f, 3.0f, ((mecha.mTicks / 3) & 1) ? Color(1.0f, 0.85f, 0.3f, 0.9f) : Color(1.0f, 0.3f, 0.15f, 0.9f), 0xae14);
 				}
 			}
 			if (mecha.mMove == Move::DIVES && mecha.mStep == 0)
@@ -1571,6 +1701,12 @@ namespace n3ds
 					drawer.drawRect(Recti(right - 5 - barWidth, y + 23, barWidth, 5), isEmpty ? red : Color(0.1f, 0.05f, 0.08f));
 					drawer.drawRect(Recti(right - 4 - barWidth, y + 24, (barWidth - 2) * clamp(mecha.mShownPower, 0, 100) / 100, 3), Color(0.35f, 1.0f, 0.45f));
 				}
+			}
+
+			if (gWords.mFrames > 0 && gEmerald.mIsThere)
+			{
+				const Vec2i place = toScreen(gEmerald.mPosition.x, gEmerald.mPosition.y - MOBILE_ABOVE);
+				drawSpeech(drawer, width, height, gWords.mText, gWords.mAge, gWords.mFrames, Vec2i(place.x, place.y + pictureTop - 40));
 			}
 
 			// What goes on in his head, letter by letter

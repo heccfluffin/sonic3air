@@ -18,6 +18,7 @@
 
 #include <3ds.h>
 #include <cmath>
+#include <string>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -143,6 +144,136 @@ namespace n3ds
 				printCentered(pixels, 226, "BUILD " S3AIR_3DS_BUILD_ID, mix(rgb(0), light, 150), 0);
 			}
 
+			void drawModProgress(u32* pixels, const char* name, const char* text, const char* note, float progress, int seconds)
+			{
+				const u32 line = rgb(0x3aa0ff);
+				const u32 white = rgb(0xffffff);
+				const u32 gold = rgb(0xffdc30);
+				for (int y = 0; y < HEIGHT; ++y)
+				{
+					u32 color = mix(rgb(0x030a1e), line, std::max(34 - y / 5, 6));
+					if (y % 2 == 1)
+						color = mix(color, rgb(0), 60);
+					for (int x = 0; x < BOTTOM_WIDTH; ++x)
+						pixels[x + y * BOTTOM_WIDTH] = color;
+				}
+				for (int column = -5; column <= 5; ++column)
+				{
+					for (int row = -6; row <= 6; ++row)
+					{
+						if (((column + row) & 1) == 0)
+							drawHexagon(pixels, 160 + column * 36, 112 + row * 21, 23.0f, line, -1);
+					}
+				}
+
+				// A panel for the texts, with corners cut off like the Gear's
+				for (int y = 34; y < 206; ++y)
+				{
+					const int cut = std::max(std::max(42 - y, y - 197), 0);
+					for (int x = 16 + cut; x < 304 - cut; ++x)
+					{
+						const bool isEdge = (y == 34 || y == 205 || x == 16 + cut || x == 303 - cut);
+						pixels[x + y * BOTTOM_WIDTH] = isEdge ? mix(rgb(0), line, 200) : mix(pixels[x + y * BOTTOM_WIDTH], rgb(0x020614), 205);
+					}
+				}
+				printCentered(pixels, 14, "GETTING YOUR MODS READY", white, rgb(0x0a2a60));
+
+				// A ring that turns
+				const float width = std::fabs(std::cos((float)(svcGetSystemTick() / (SYSCLOCK_ARM11 / 1000) % 1600) * 0.0039270f)) * 0.9f + 0.1f;
+				for (int y = -13; y <= 13; ++y)
+				{
+					for (int x = -13; x <= 13; ++x)
+					{
+						const float across = (float)x / width;
+						const float off = std::fabs(std::sqrt(across * across + (float)(y * y)) - 9.0f);
+						if (off < 3.6f)
+							pixels[160 + x + (58 + y) * BOTTOM_WIDTH] = (off > 2.4f) ? rgb(0x402800) : (x + y < -6) ? rgb(0xfff8b0) : (x + y > 5) ? rgb(0xf0a018) : gold;
+					}
+				}
+
+				// Long names lose their end
+				std::string shown = name;
+				while (!shown.empty() && pixelfont::getWidth(shown.c_str()) > 268)
+					shown.pop_back();
+				printCentered(pixels, 82, shown.c_str(), gold, rgb(0x402800));
+				printCentered(pixels, 97, text, white, 0);
+
+				const int filled = (int)(264.0f * std::min(std::max(progress, 0.0f), 1.0f));
+				for (int y = 0; y < 16; ++y)
+				{
+					for (int x = 0; x < 268; ++x)
+					{
+						const bool isEdge = (y == 0 || y == 15 || x == 0 || x == 267);
+						u32 color = isEdge ? line : rgb(0x0a1a3a);
+						if (!isEdge && y > 1 && y < 14 && x > 1 && x - 2 < filled)
+							color = mix((((x + y) / 8) & 1) ? rgb(0x2878ff) : rgb(0x4a96ff), white, std::max(70 - y * 9, 0));
+						pixels[26 + x + (116 + y) * BOTTOM_WIDTH] = color;
+					}
+				}
+				char counter[32];
+				snprintf(counter, sizeof(counter), "%d:%02d", seconds / 60, seconds % 60);
+				printCentered(pixels, 137, counter, white, 0);
+
+				const u32 light = mix(line, white, 130);
+				if (note[0] != 0)
+				{
+					// In lines that fit
+					std::string rest = note;
+					for (int y = 158; y < 196 && !rest.empty(); y += 12)
+					{
+						size_t length = rest.length();
+						while (length > 0 && pixelfont::getWidth(rest.substr(0, length).c_str()) > 272)
+						{
+							const size_t space = rest.rfind(' ', length - 1);
+							length = (space == std::string::npos || space == 0) ? length - 1 : space;
+						}
+						printCentered(pixels, y, rest.substr(0, length).c_str(), rgb(0xffb060), 0);
+						rest.erase(0, (length < rest.length()) ? length + 1 : length);
+					}
+				}
+				else
+				{
+					printCentered(pixels, 162, "Large mods can take a minute or two.", light, 0);
+					printCentered(pixels, 176, "Nothing's frozen as long as the ring turns!", light, 0);
+				}
+				printCentered(pixels, 220, "BUILD " S3AIR_3DS_BUILD_ID, mix(rgb(0), light, 150), 0);
+			}
+
+			void putOnBottomScreen(const u32* pixels)
+			{
+				// Later, it's the format the controls and the console use, so nothing needs to change for them
+				const GSPGPU_FramebufferFormat format = gOwnGraphics ? GSP_BGR8_OES : GSP_RGB565_OES;
+				if (gfxGetScreenFormat(GFX_BOTTOM) != format)
+					gfxSetScreenFormat(GFX_BOTTOM, format);
+				gfxSetDoubleBuffering(GFX_BOTTOM, false);
+				u16 width = 0;
+				u16 height = 0;
+				u8* framebuffer = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &width, &height);
+				if (nullptr != framebuffer && width == HEIGHT && height == BOTTOM_WIDTH)
+				{
+					for (int x = 0; x < BOTTOM_WIDTH; ++x)
+					{
+						for (int y = 0; y < HEIGHT; ++y)
+						{
+							const u32 color = pixels[x + y * BOTTOM_WIDTH];
+							const int index = x * HEIGHT + (HEIGHT - 1 - y);
+							if (format == GSP_BGR8_OES)
+							{
+								framebuffer[index * 3] = (u8)(color >> 16);
+								framebuffer[index * 3 + 1] = (u8)(color >> 8);
+								framebuffer[index * 3 + 2] = (u8)color;
+							}
+							else
+							{
+								((u16*)framebuffer)[index] = (u16)(((color & 0xf8) << 8) | ((color >> 5) & 0x7e0) | ((color >> 19) & 0x1f));
+							}
+						}
+					}
+					GSPGPU_FlushDataCache(framebuffer, (u32)width * height * ((format == GSP_BGR8_OES) ? 3 : 2));
+					gfxScreenSwapBuffers(GFX_BOTTOM, false);
+				}
+			}
+
 			bool decompress()
 			{
 				if (nullptr != gPixels)
@@ -206,38 +337,19 @@ namespace n3ds
 			if (nullptr == pixels)
 				return;
 			drawBottom(pixels, step);
+			putOnBottomScreen(pixels);
+			free(pixels);
+		}
 
-			// Later, it's the format the controls and the console use, so nothing needs to change for them
-			const GSPGPU_FramebufferFormat format = gOwnGraphics ? GSP_BGR8_OES : GSP_RGB565_OES;
-			if (gfxGetScreenFormat(GFX_BOTTOM) != format)
-				gfxSetScreenFormat(GFX_BOTTOM, format);
-			gfxSetDoubleBuffering(GFX_BOTTOM, false);
-			u16 width = 0;
-			u16 height = 0;
-			u8* framebuffer = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &width, &height);
-			if (nullptr != framebuffer && width == HEIGHT && height == BOTTOM_WIDTH)
-			{
-				for (int x = 0; x < BOTTOM_WIDTH; ++x)
-				{
-					for (int y = 0; y < HEIGHT; ++y)
-					{
-						const u32 color = pixels[x + y * BOTTOM_WIDTH];
-						const int index = x * HEIGHT + (HEIGHT - 1 - y);
-						if (format == GSP_BGR8_OES)
-						{
-							framebuffer[index * 3] = (u8)(color >> 16);
-							framebuffer[index * 3 + 1] = (u8)(color >> 8);
-							framebuffer[index * 3 + 2] = (u8)color;
-						}
-						else
-						{
-							((u16*)framebuffer)[index] = (u16)(((color & 0xf8) << 8) | ((color >> 5) & 0x7e0) | ((color >> 19) & 0x1f));
-						}
-					}
-				}
-				GSPGPU_FlushDataCache(framebuffer, (u32)width * height * ((format == GSP_BGR8_OES) ? 3 : 2));
-				gfxScreenSwapBuffers(GFX_BOTTOM, false);
-			}
+		void showModProgress(const char* name, const char* text, const char* note, float progress, int seconds)
+		{
+			if (!gOwnGraphics && !aptIsActive())
+				return;
+			u32* pixels = (u32*)malloc(BOTTOM_WIDTH * HEIGHT * 4);
+			if (nullptr == pixels)
+				return;
+			drawModProgress(pixels, name, text, note, progress, seconds);
+			putOnBottomScreen(pixels);
 			free(pixels);
 		}
 

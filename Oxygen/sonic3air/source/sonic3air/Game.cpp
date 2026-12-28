@@ -1045,6 +1045,7 @@ void Game::startIntoGameInternal()
 		simulation.disableSimulationFrequencyOverride();
 
 #if defined(PLATFORM_3DS)
+	n3ds::extrachars::forgetChoice();
 	n3ds::liverace::onGameStarts();
 	n3ds::chaosmode::stop();	// Anything new that starts isn't the Chaos Challenge anymore (or it's started right after this)
 	n3ds::rushmode::onGameStarts();
@@ -1247,6 +1248,7 @@ uint16 Game::onTriggerNextZone(uint16 zoneAndAct)
 uint16 Game::onFadedOutLoadingZone(uint16 zoneAndAct)
 {
 #if defined(PLATFORM_3DS)
+	n3ds::extrachars::onLoading();
 	n3ds::madezone::onLoading(zoneAndAct);
 #endif
 	return zoneAndAct;

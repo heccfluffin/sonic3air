@@ -101,11 +101,12 @@ namespace n3ds
 			return (size_t)__ctru_heap_size + memorypool::getSize();
 		}
 
-		ModMeter::ModMeter(uint64_t modHash) :
+		ModMeter::ModMeter(modprogress::Part part, uint64_t modHash) :
 			mModHash(modHash),
 			mBefore(getFree()),
 			mExceptions(std::uncaught_exceptions())
 		{
+			modprogress::onMod(part, modHash);
 			if (gCareful && mBefore < LEAST_FOR_MOD)
 			{
 				RMX_LOG_INFO("Memory: only " << (mBefore / 1024) << " KB left, not enough for another mod");
@@ -120,6 +121,7 @@ namespace n3ds
 
 		ModMeter::~ModMeter()
 		{
+			modprogress::onModDone(mModHash);
 			if (std::uncaught_exceptions() > mExceptions)
 			{
 				// What it had so far is gone again already, so it would look like a small one

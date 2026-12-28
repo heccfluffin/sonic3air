@@ -38,6 +38,7 @@ namespace n3ds
 		{
 			std::vector<ExtraCharacter> gAll;
 			std::string gLastKey;
+			int gChosen = -1;							// Of a race, a challenge and so on: with whom it has started
 			std::map<std::string, Look> gLooks;
 			Look gSkin;							// Sonic's, if a mod changed him
 			uint64 gSkinSource = 0;
@@ -387,7 +388,7 @@ namespace n3ds
 			return gAll;
 		}
 
-		uint8 select(uint8 characters)
+		static uint8 selectOne(uint8 characters)
 		{
 			gOwnLookWait = 0;
 			uint64* names = getArray<uint64>("global_ExChar_str", 4);
@@ -410,6 +411,28 @@ namespace n3ds
 			getRuntime().callFunctionByName("ECF_buildCharList", false);
 			RMX_LOG_INFO("Extra characters: starting as " << gAll[index].mName);
 			return 1;
+		}
+
+		uint8 select(uint8 characters)
+		{
+			gChosen = selectOne(characters);
+			return (uint8)gChosen;
+		}
+
+		void forgetChoice()		{ gChosen = -1; }
+
+		void onLoading()
+		{
+			if (gChosen < 0)
+				return;
+			// The game takes the character from here in a moment. Some mods look at what the last save slot remembers instead, so there's none
+			EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
+			const uint16 characters = emulatorInterface.readMemory16(0xffffff0a);			// levelselect.characters
+			const uint8 slot = emulatorInterface.readMemory8(0xffffef4b);					// dataselect.slot_selected
+			if (characters != (uint16)gChosen || slot != 0)
+				RMX_LOG_INFO("Extra characters: " << characters << " was about to be loaded instead of " << gChosen << ", save slot " << (int)slot);
+			emulatorInterface.writeMemory16(0xffffff0a, (uint16)gChosen);
+			emulatorInterface.writeMemory8(0xffffef4b, 0);
 		}
 
 		int getPlaying()

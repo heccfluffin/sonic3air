@@ -172,7 +172,7 @@ void AudioOutBase::handleActiveModsChanged()
 	for (const Mod* mod : ModManager::instance().getActiveMods())
 	{
 	#if defined(PLATFORM_3DS)
-		n3ds::memory::ModMeter memoryMeter(mod->mLocalDirectoryHash);
+		n3ds::memory::ModMeter memoryMeter(n3ds::modprogress::Part::SOUNDS, mod->mLocalDirectoryHash);
 	#endif
 		mAudioCollection.loadFromJson(mod->mFullPath + L"audio", L"audio_replacements.json", AudioCollection::Package::MODDED);
 	}

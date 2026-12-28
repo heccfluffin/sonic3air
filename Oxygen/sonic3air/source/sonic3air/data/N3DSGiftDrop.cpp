@@ -85,7 +85,7 @@ namespace n3ds
 			const size_t MAX_GIFTS = 6;
 			const float PLANE_Y = 36.0f;
 			const int RINGS = 10;
-			const int PARTNER_FRAMES = 3 * 60 * 60;
+			const int PARTNER_FRAMES = 90 * 60;
 			const uint8 SFX_RING = 0x33;
 			const uint8 SFX_THROW = 0x51;
 

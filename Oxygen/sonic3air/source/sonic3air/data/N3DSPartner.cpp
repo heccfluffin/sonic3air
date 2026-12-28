@@ -12,6 +12,7 @@
 
 #include "sonic3air/data/N3DSPartner.h"
 #include "sonic3air/data/N3DSBossFight.h"
+#include "sonic3air/data/N3DSCharacterSwap.h"
 #include "sonic3air/data/N3DSEggRobos.h"
 #include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSFairPlay.h"
@@ -295,7 +296,7 @@ namespace n3ds
 			const int y = roundToInt(position.y) - (int)emu().readMemory16(0xffffee84);
 			SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 			const bool isExtra = (character >= 3);
-			if (isExtra || (character == 0 && extrachars::getPlaying() >= 0))
+			if (isExtra || (character == 0 && (extrachars::getPlaying() >= 0 || characterswap::hidesModCharacter())))
 			{
 				static PaletteBase palettes[2];
 				extrachars::updatePalettes(palettes, isExtra ? (character - 3) : -1, Look());
