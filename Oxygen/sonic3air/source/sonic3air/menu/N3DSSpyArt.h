@@ -42,6 +42,7 @@ namespace n3ds
 			int getPercent() const;
 			bool hasFailed() const				{ return mFailed; }		// Not the right ROM
 
+			void drawLogo(float ticks, int centerX, int y, const Color& color);
 			void drawRoom(int room, int x, int y, const Color& color);
 			void drawSky(int x, const Recti& rect, const Color& color);
 			// The feet are at the position
@@ -58,12 +59,14 @@ namespace n3ds
 			Picture* getCrewPicture(int character, Pose pose, float ticks, bool flip, int& outBottom);
 			static void draw(const Picture& picture, float x, float y, float size, const Color& color);
 			bool prepareRooms(int step);
+			void prepareLogo();
 			void finishRoom(int room, const Bitmap& bitmap, int fromY);
 
 		private:
 			int mStep = 0;
 			bool mFailed = false;
 			std::unique_ptr<DrawerTexture> mColumns[ROOMS_PER_DECK];
+			std::unique_ptr<Picture> mLogo;
 			std::unique_ptr<Picture> mSky;
 			std::unique_ptr<Picture> mCapsule;
 			std::unique_ptr<Picture> mFlicky[2][2];

@@ -924,7 +924,7 @@ namespace n3ds
 				}
 				case 1:   phrases.mTitle = "ABOUT ME";  phrases.mList = { Say::WHERE, Say::WITH, Say::ALONE, Say::WORKING, Say::PASSING, Say::SAWNOBODY, Say::SORRY };  break;
 				case 2:   phrases.mTitle = "I SAW";		phrases.mList = { Say::SAW, Say::HEADING, Say::NEAR, Say::SEENWORK, Say::NOBODY, Say::TAMPER, Say::VENTED, Say::WITNESS };  break;
-				case 3:   phrases.mTitle = "ACCUSE";	phrases.mList = { Say::SUSPECT, Say::LIAR, Say::CHANGED, Say::STALKS, Say::QUICK, Say::AGREE };  break;
+				case 3:   phrases.mTitle = "ACCUSE";	phrases.mList = { Say::SUSPECT, Say::LIAR, Say::CHANGED, Say::STALKS, Say::QUICK, Say::LAZY, Say::ALWAYS, Say::AGREE };  break;
 				case 4:   phrases.mTitle = "DEFEND";	phrases.mList = { Say::VOUCH, Say::BACK, Say::DENY, Say::GRATEFUL };  break;
 				case 5:   phrases.mTitle = "ASK";		phrases.mList = { Say::ASK, Say::ASK_WHO, Say::ASK_SEEN, Say::ASK_WHY, Say::ASK_DOING };  break;
 				default:  phrases.mTitle = "VOTE";		phrases.mList = { Say::VOTEFOR, Say::SKIP };  break;
@@ -1148,9 +1148,7 @@ namespace n3ds
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			mArt.drawSky((int)(mClock * 26.0f), Recti(0, 0, 400, 240), Color(0.9f, 0.9f, 1.0f, alpha));
-			drawer.drawRect(Recti(0, 0, 400, 41), Color(0.0f, 0.0f, 0.05f, alpha * 0.6f));
-			drawer.printText(global::mSonicFontB, Recti(200, 10, 0, 10), "EGGSPIONAGE", 5, withAlpha(GOLD, alpha));
-			drawer.printText(global::mOxyfontSmall, Recti(200, 27, 0, 10), "Somebody on board isn't who they seem to be", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+			mArt.drawLogo(mClock * 60.0f, 200, 1, Color(1.0f, 1.0f, 1.0f, alpha));
 
 			// The group, on a deck of the ship
 			const int size = GROUP_SIZES[mSize];
@@ -1166,7 +1164,7 @@ namespace n3ds
 				const bool runs = isMe && mLoaded;
 				mArt.drawCharacter(mBadniks, k, runs ? Pose::WALK : Pose::STAND, mClock * 60.0f, x, 97.0f, true, isMe ? Color(1.0f, 1.0f, 1.0f, alpha) : Color(0.55f, 0.55f, 0.65f, alpha));
 				if (isMe)
-					drawArrow(drawer, roundToInt(x), 49 + roundToInt(std::sin(mClock * 6.0f) * 2.0f), 2, 5, withAlpha(GREEN, alpha));
+					drawArrow(drawer, roundToInt(x), 53 + roundToInt(std::sin(mClock * 6.0f) * 2.0f), 2, 5, withAlpha(GREEN, alpha));
 				++place;
 			}
 

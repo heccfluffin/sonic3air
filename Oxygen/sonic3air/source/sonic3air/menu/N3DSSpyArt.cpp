@@ -14,6 +14,7 @@
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSNorbertArt.h"
+#include "sonic3air/data/N3DSTitleCard.h"
 
 #include "oxygen/application/EngineMain.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
@@ -441,6 +442,7 @@ namespace n3ds
 			for (auto& column : mColumns)
 				column.reset();
 			mSky.reset();
+			mLogo.reset();
 			mCapsule.reset();
 			for (auto& frame : mFlicky)
 			{
@@ -496,10 +498,150 @@ namespace n3ds
 			return true;
 		}
 
+		void Art::prepareLogo()
+		{
+			// The title cards' letters in gold, with the doctor behind them and two who'd rather not be seen
+			mLogo.reset(new Picture());
+			const int WIDTH = 236;
+			const int HEIGHT = 52;
+			const int TEXT_Y = 25;
+			Bitmap logo;
+			logo.create(WIDTH, HEIGHT, 0);
+			const auto place = [&](const Bitmap& source, int left, int top, int endY, bool flip)
+			{
+				for (int y = 0; y < source.getHeight(); ++y)
+				{
+					for (int x = 0; x < source.getWidth(); ++x)
+					{
+						const int toX = left + (flip ? (source.getWidth() - 1 - x) : x);
+						const uint32 pixel = source.getPixel(x, y);
+						if ((pixel >> 24) >= 0x80 && toX >= 0 && toX < WIDTH && top + y >= 0 && top + y < endY)
+							logo.setPixel(toX, top + y, pixel);
+					}
+				}
+			};
+			Bitmap bitmap;
+			Vec2i origin;
+			const RomSprite doctor = { { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x6b, 0 } }, 0x069e80, { { 0x06820c, 0x052e, 10, 0, 0, 0x280 }, { 0x06820c, 0x052e, 0, 0, -28, 0x280 } } };
+			if (romsprites::draw(doctor, false, bitmap, &origin))
+				place(bitmap, WIDTH / 2 - bitmap.getWidth() / 2, 0, TEXT_Y + 8, false);
+			const int sides[2] = { 36, 18 };		// Egg Robo and Penguinator
+			for (int k = 0; k < 2; ++k)
+			{
+				mBadnik.set(sides[k]);
+				mBadnik.prepare();
+				const Bitmap& frame = mBadnik.mFrames[0];
+				if (!frame.empty())
+					place(frame, (k == 0) ? 26 : (WIDTH - 26 - frame.getWidth()), (k == 0) ? 1 : 6, TEXT_Y + 8, k == 0);
+			}
+
+			Bitmap word;
+			if (titlecard::drawWord("EGGSPIONAGE", word))
+			{
+				// Only what's bright in there belongs to the letters. Bolder here, and evenly spaced
+				std::vector<uint8> mask(WIDTH * HEIGHT, 0);
+				static const uint8 WIDTHS[11] = { 16, 16, 16, 16, 16, 8, 24, 16, 16, 16, 16 };
+				int inkFrom[11];
+				int inkTo[11];
+				int total = 0;
+				const auto isInk = [&](int x, int y)  { const uint32 pixel = word.getPixel(x, y);  return (pixel >> 24) != 0 && std::max(pixel & 0xff, (pixel >> 8) & 0xff) >= 0x60; };
+				const int GAP = 4;
+				for (int k = 0, from = 0; k < 11; from += WIDTHS[k], ++k)
+				{
+					inkFrom[k] = from + WIDTHS[k];
+					inkTo[k] = from;
+					for (int x = from; x < from + WIDTHS[k] && x < word.getWidth(); ++x)
+					{
+						for (int y = 0; y < word.getHeight(); ++y)
+						{
+							if (isInk(x, y))
+							{
+								inkFrom[k] = std::min(inkFrom[k], x);
+								inkTo[k] = std::max(inkTo[k], x + 1);
+							}
+						}
+					}
+					total += std::max(inkTo[k] - inkFrom[k], 0) + 1 + ((k > 0) ? GAP : 0);
+				}
+				int to = (WIDTH - total) / 2;
+
+				// A banner in front of them all, with pointed ends
+				const int BANNER_TOP = TEXT_Y - 1;
+				const int BANNER_HEIGHT = HEIGHT - BANNER_TOP;
+				for (int y = 0; y < BANNER_HEIGHT; ++y)
+				{
+					const int fromMiddle = std::abs(y * 2 - (BANNER_HEIGHT - 1)) / 2;
+					const int left = std::max(to - 21, 0) + fromMiddle / 2 * 2;
+					const int right = WIDTH - left;
+					for (int x = left; x < right; ++x)
+					{
+						const int edge = std::min(std::min(y, BANNER_HEIGHT - 1 - y), std::min(x - left, right - 1 - x) / 2);
+						logo.setPixel(x, BANNER_TOP + y, (edge == 0) ? 0xff200800 : (edge == 1) ? ((y < BANNER_HEIGHT / 2) ? 0xff60d8ff : 0xff0878d8) : (edge == 2) ? 0xff200800 : ((x + y) & 8) ? 0xff581808 : 0xff681c08);
+					}
+				}
+
+				for (int k = 0; k < 11; ++k)
+				{
+					for (int y = 0; y < word.getHeight(); ++y)
+					{
+						for (int x = inkFrom[k]; x < inkTo[k]; ++x)
+						{
+							const int toX = to + x - inkFrom[k];
+							if (isInk(x, y) && toX >= 0 && toX + 1 < WIDTH && TEXT_Y + y < HEIGHT)
+								mask[toX + (TEXT_Y + y) * WIDTH] = mask[toX + 1 + (TEXT_Y + y) * WIDTH] = 1;
+						}
+					}
+					to += inkTo[k] - inkFrom[k] + 1 + GAP;
+				}
+				const auto isLetter = [&](int x, int y)  { return x >= 0 && y >= 0 && x < WIDTH && y < HEIGHT && mask[x + y * WIDTH] != 0; };
+				for (int y = 0; y < HEIGHT; ++y)
+				{
+					for (int x = 0; x < WIDTH; ++x)
+					{
+						if (isLetter(x, y))
+						{
+							// From light yellow over gold to red, with a bright edge at the top left
+							const float part = clamp((float)(y - TEXT_Y) / 23.0f, 0.0f, 1.0f);
+							const bool shines = !isLetter(x, y - 1) || !isLetter(x - 1, y);
+							const int step = (int)(part * 7.99f);			// Only a few colors, like the console had
+							static const uint32 COLORS[8] = { 0xff60f8ff, 0xff40e8ff, 0xff20d0ff, 0xff00b4ff, 0xff0094ff, 0xff0070f8, 0xff004ce8, 0xff0030c8 };
+							logo.setPixel(x, y, shines ? 0xffd8ffff : COLORS[step]);
+							continue;
+						}
+						int distance = 9;
+						for (int dy = -2; dy <= 2; ++dy)
+						{
+							for (int dx = -2; dx <= 2; ++dx)
+							{
+								if (isLetter(x + dx, y + dy))
+									distance = std::min(distance, dx * dx + dy * dy);
+							}
+						}
+						if (distance <= 2)
+							logo.setPixel(x, y, 0xff200400);
+					}
+				}
+			}
+			mLogo = makePicture(logo, Vec2i(WIDTH / 2, 0), false);
+		}
+
+		void Art::drawLogo(float ticks, int centerX, int y, const Color& color)
+		{
+			if (!mLogo)
+				return;
+			draw(*mLogo, (float)centerX, (float)y, 1.0f, color);
+			(void)ticks;
+		}
+
 		bool Art::prepare()
 		{
 			if (mFailed)
 				return false;
+			if (!mLogo)
+			{
+				prepareLogo();
+				return true;
+			}
 			const int step = mStep++;
 			if (step < NUM_BATCHES)
 			{

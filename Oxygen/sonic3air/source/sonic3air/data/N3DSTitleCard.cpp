@@ -32,7 +32,8 @@ namespace n3ds
 
 			EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
 
-			void prepare()
+			// The name with the letters of the zones' own title cards
+			bool drawLetters(const std::string& name, Bitmap& bitmap)
 			{
 				using namespace romsprites;
 				struct Letter
@@ -67,7 +68,7 @@ namespace n3ds
 				};
 				int width = 0;
 				std::vector<std::pair<const Letter*, int>> places;
-				for (const char character : gName)
+				for (const char character : name)
 				{
 					const Letter* found = nullptr;
 					for (const Letter& letter : LETTERS)
@@ -76,16 +77,14 @@ namespace n3ds
 						places.emplace_back(found, width);
 					width += (nullptr != found) ? found->mWidth : 8;
 				}
-				gNameKey = 0;
 				if (places.empty())
-					return;
-				Bitmap bitmap;
+					return false;
 				bitmap.create(width, HEIGHT, 0);
 				for (const auto& [letter, left] : places)
 				{
 					const int index = getSource(letter->mZone);
 					if (index < 0)
-						return;
+						return false;
 					const Bitmap& source = names[index];
 					const int sourceX = origins[index].x + letter->mX;
 					const int sourceY = origins[index].y;
@@ -103,6 +102,16 @@ namespace n3ds
 						}
 					}
 				}
+				return true;
+			}
+
+			void prepare()
+			{
+				gNameKey = 0;
+				Bitmap bitmap;
+				if (!drawLetters(gName, bitmap))
+					return;
+				const int width = bitmap.getWidth();
 				gNameKey = rmx::getMurmur2_64(String("n3ds_titlecard_name"));
 				SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(gNameKey);
 				ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
@@ -126,6 +135,11 @@ namespace n3ds
 						RenderParts::instance().getSpriteManager().drawCustomSprite(gNameKey, Vec2i((int16)emu().readMemory16(address + 0x10) - 128, (int16)emu().readMemory16(address + 0x14) - 128), 0, 0xc0, 0xf000, Color::WHITE);	// In front of everything, and without the tint of the fading
 				}
 			}
+		}
+
+		bool drawWord(const std::string& word, Bitmap& outBitmap)
+		{
+			return drawLetters(word, outBitmap);
 		}
 
 		void setName(const std::string& name, uint8 zone)

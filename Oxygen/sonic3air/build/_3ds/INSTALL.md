@@ -348,6 +348,15 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Tails (who isn't always right). You can leave with **B** and go on later the same day. Each right answer is worth 5 XP and
   10 rings for the Ring Bank, and all ten bring 25 XP more and a voucher. The endless show (Left / Right) goes on until the
   third mistake, just for the record. Saved in `savedata/3ds_quiz.txt`. You play as whoever is chosen for the Chaos Challenge.
+- **Eggspionage** (3DS menu, CHALLENGE; an idea by celi): six, eight or ten of you aboard Robotnik's airship, one or two of them spies in disguise.
+  You're one of them, the others are CPUs. In the lobby you choose Sonic's friends or badniks, who you are, how many, and your part (or a surprise).
+  Walk with the Circle Pad, jump with **A**, do something with **X**; Up on a red spring and Down on a trapdoor lead to the other decks, and the D-Pad
+  talks to those around you. The map and your jobs are on the bottom screen. The crew wins by finishing all jobs or by throwing all spies off the ship.
+  Spies lock somebody up with **Y**, turn off the lights with **L**, overheat the engine with **R**, use the vents with **X**, and have secret jobs (red
+  crosses on the map); they win when there are as many of them as of the others, when nobody fixes the engine, or when all secret jobs are done. Report a capsule with **X**, or press
+  the red button in the Dining Hall, and everybody meets. There: Left / Right for the kind of phrase, Up / Down for the phrase, **A** to choose it and then
+  who and where, **START** to vote. The hearts show how much each of them trusts you. The first three wins of a day bring rings for the Ring Bank.
+  Saved in `savedata/3ds_eggspionage.txt`.
 - **Robotnik's Capsule Machine** (3DS menu, Journal): something to do with all those vouchers. One voucher turns the crank of the gumball machine
   once (**A**), ten of them do it ten times (**X**), and each capsule has a little figure in it. There are 48: all the badniks and the cast, on four
   shelves (**Y**). Some are rare, and any of them can be a golden one. Doubles are paid back in rings, there are never more than three of them in a

@@ -19,6 +19,7 @@ namespace n3ds
 	{
 		void setName(const std::string& name, uint8 zone);		// In capitals (without J, Q and X), for this zone. "ZONE" stays below it
 		void clear();
+		bool drawWord(const std::string& word, Bitmap& outBitmap);		// Its letters only, 24 high, with the dark box behind them. False if it isn't the right ROM
 		void draw();			// In each frame, while the act is loaded
 	}
 }

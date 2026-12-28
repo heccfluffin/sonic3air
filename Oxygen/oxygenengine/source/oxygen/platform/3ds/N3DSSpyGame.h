@@ -98,6 +98,8 @@ namespace n3ds
 			GRATEFUL,		// Who
 			TAMPER,			// Who, and place: "They broke something there!"
 			ASK_DOING,		// Who, and place: "What did you do there?"
+			LAZY,			// Who has never been seen working
+			ALWAYS,			// Who, and the place they've told each time
 			SKIP,
 			// On the way
 			FOLLOW,
@@ -294,8 +296,26 @@ namespace n3ds
 				int mTogether = 0;				// For how long, it wears off slowly
 			};
 			enum class Plan : uint8_t { IDLE = 0, WORK, WANDER, REPAIR, REPORT, BUTTON, HUNT, FLEE, FOLLOW, COME, TRICK };
+			// What everyone remembers from one meeting to the next, so the same trick doesn't work each time
+			struct Habits
+			{
+				int mReports = 0;				// Has found a capsule
+				int mAccusations = 0;			// Meetings in which they've accused somebody
+				int mMistakes = 0;				// Those who had to go because of it, and were innocent
+				int mSilences = 0;				// Meetings without a word
+				int mAlibis[NUM_ROOMS] = { 0 };
+			};
+			float getCredibility(int player) const;
+			void judgeTalking();
 			struct Mind
 			{
+				Personality mTraits;			// Nobody's the same every day
+				int mIdleTicks[MAX_PLAYERS] = { 0 };		// Seen without doing anything
+				bool mSeenWork[MAX_PLAYERS] = { false };
+				int mCompany[MAX_PLAYERS] = { 0 };			// Meetings in which they've been each other's alibi
+				int mBored = -1;				// By whose alibi
+				bool mSaidLazy = false;
+				int mUneasy = 0;
 				float mSuspicion[MAX_PLAYERS] = { 0 };
 				bool mCertain[MAX_PLAYERS] = { false };
 				Sighting mSeen[MAX_PLAYERS];
@@ -407,6 +427,7 @@ namespace n3ds
 			std::vector<Mind> mMinds;
 			std::vector<Capsule> mCapsules;
 			std::vector<Job> mTricks;
+			Habits mHabits[MAX_PLAYERS];
 			std::vector<EventInfo> mEvents;
 			Sabotage mSabotage = Sabotage::NONE;
 			int mSabotageTicks = 0;
