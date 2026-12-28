@@ -26,9 +26,11 @@
 #include "sonic3air/Game.h"
 #include "sonic3air/data/N3DSBossGuests.h"
 #include "sonic3air/data/N3DSCharacterSwap.h"
+#include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSKnucklesShow.h"
 #include "sonic3air/data/N3DSDropPranks.h"
 #include "sonic3air/data/N3DSMadeZone.h"
+#include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSPrankTools.h"
 #include "sonic3air/data/N3DSVisitJobs.h"
 #include "sonic3air/menu/GameApp.h"
@@ -1247,6 +1249,16 @@ namespace n3ds
 				gPoof = std::max(gPoof - 1, 0);
 				if (gFrames == 1)
 				{
+					// Somebody else might show up. That goes on by itself, until the act is over
+					const bool unlocked = norbert::get().mUnlocked;
+					if (norbert::canTakeOver() && !chaosmode::isRunning() && ((gIsRobotniks && !unlocked) || roll() < (unlocked ? 0.25f : 0.5f)))
+					{
+						norbert::takeOver();
+						gear::showNotice(gFrom, gIsRobotniks ? "I hired you a REPLACEMENT! Meet NORBERT!" : "found a replacement for you: NORBERT!");
+						onHappened();
+						gFrames = 100000;
+						return;
+					}
 					gSwapTo = characterswap::pick();
 					gSwapWait = 0;
 					static const char* const NAMES[3] = { "SONIC", "TAILS", "KNUCKLES" };
@@ -1303,7 +1315,7 @@ namespace n3ds
 
 			void clearGuest()
 			{
-				if (gCurrent == friends::PRANK_SWAP)
+				if (gCurrent == friends::PRANK_SWAP && !norbert::isTakingOver())		// He stays for the rest of the act
 					characterswap::swapBack();
 				if (gCurrent == friends::PRANK_KNUCKLES)
 					knucklesshow::clear();
@@ -3051,6 +3063,8 @@ namespace n3ds
 					prank = friends::PRANK_PIE;
 				if (random % 3 == 0 && gRobotniksLast != friends::PRANK_VISIT)
 					prank = friends::PRANK_VISIT;		// Quite often, he comes himself
+				if (!norbert::get().mUnlocked && norbert::canTakeOver() && (random >> 4) % 4 == 0)
+					prank = friends::PRANK_SWAP;		// Without friends nearby, there's no other way to meet Norbert
 				RMX_LOG_INFO("Pranks: Robotnik has an idea: " << INFOS[prank].mName);
 				pranks::add((uint8)prank, "Robotnik", 0, (uint8)((random >> 8) % (uint32)Job::_NUM));
 				if (prank == friends::PRANK_BOX)
@@ -3201,7 +3215,7 @@ namespace n3ds
 		void onControls(bool allowed)
 		{
 			gPlaying = false;
-			characterswap::onControls(gCurrent == friends::PRANK_SWAP);
+			characterswap::onControls(gCurrent == friends::PRANK_SWAP || norbert::isTakingOver());
 			if (gAway.mActive && (gCurrent < 0 || gGo))
 			{
 				const uint8 gameMode = emu().readMemory8(0xfffff600) & 0x7f;

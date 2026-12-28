@@ -373,6 +373,12 @@ in zones you've already reached. They count in a normal game and in Act Select.
   all directions, and dives. Nothing hurts him until the power bar below his name is empty, so dodge until he runs out of it, and hit him
   before he's charged again. If you lose in the second part, that's where you go on. A win pays 1,000 to 3,000 rings (the faster, the more),
   the first one a Bonus Box, and there's a voucher once a day.
+- **Norbert** *(spoiler!)*: a secret character, Sonic's cousin from accounting. He sometimes takes your place when Robotnik or a friend sends a
+  **Switcheroo**, for the rest of the act or until you lose a life. Finish an act as him, and his card appears here: with **RUNS FOR SONIC**, he
+  plays whenever it would be Sonic in the normal acts (not in races, co-op, Ring Rush or Time Attack). He gets a stitch from running, trips over his shoelaces, is allergic to
+  rings (the sneeze blows badniks away), and his spin dash sometimes goes the wrong way. **A** in the air is a belly flop, and holding **Down** near a badnik
+  *audits* it: denied, +5 rings. He keeps 10% of your rings at each star post, and pays them into your Ring Bank threefold at the goal. All of his
+  pictures are made from Sonic's while the game runs. He leaves characters from the Standalone Characters Framework and from extra slots alone.
 - **Challenge Calendar:** shows which Chaos Challenge comes on which day, up to a year ahead, and the ones you've beaten. D-Pad for the day,
   **L** / **R** for the month, **A** on today to go to the challenge. The next Doom day is also on the card.
 - **Extra characters:** with the Extra Character Framework from GameBanana and characters for it (like Mighty, Ray or Amy) turned on, you can pick
@@ -480,7 +486,7 @@ color themes.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
     **Timber!**, **Strike!** and **Big Hand** send Hey Ho, the Death Ball machine and Heat Arms' hand, who only throw your friend around
     (or get beaten); your friend needs b139 or newer for these.
-    The **Switcheroo** turns your friend into another character for 45 seconds, with all of the moves. **& Knuckles** sends Knuckles along,
+    The **Switcheroo** turns your friend into another character for 45 seconds, with all of the moves (or into somebody worse). **& Knuckles** sends Knuckles along,
     then more and more of him, and in the end the one from the Hidden Palace, who wants a fight: four hits beat him (from above while
     he glides, or right after he lands; he's ready for spin dashes), and he hands over 20 rings. Both need b142 or newer.
     Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A

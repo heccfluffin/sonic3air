@@ -21,6 +21,8 @@
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/MenuBackground.h"
+#include "sonic3air/data/N3DSNorbert.h"
+#include "sonic3air/data/N3DSNorbertArt.h"
 #include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSRushMode.h"
@@ -114,6 +116,7 @@ namespace
 	static constexpr uint32 CHALLENGE_CALENDAR = 0x715;		// What's coming in the next days and months
 	static constexpr uint32 CHALLENGE_GAUNTLET = 0x713;		// As many of its acts as possible
 	static constexpr uint32 CHALLENGE_MECHA = 0x714;		// The fight against Mecha Sonic
+	static constexpr uint32 CHALLENGE_NORBERT = 0x716;		// Once he's been there; the options are who plays when it would be Sonic
 	static constexpr uint32 CHALLENGE_QUIZ = 0x711;			// Robotnik's Quiz; the options are the two kinds of show
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
@@ -144,7 +147,7 @@ namespace
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_UPDATE, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -850,6 +853,23 @@ namespace
 		sprite.mOffset = Vec2i(-origin.x, -origin.y);
 		++item.mChangeCounter;
 		return keys[golden];
+	}
+
+	uint64 getNorbertPictureKey(uint8 frame)
+	{
+		const uint64 key = rmx::getMurmur2_64(String(0, "n3ds_menu_norbert_%d", (int)frame));
+		if (SpriteCollection::instance().hasSprite(key))
+			return key;
+		Bitmap bitmap;
+		Vec2i origin;
+		if (!n3ds::norbertart::drawFrame(frame, bitmap, origin))
+			return 0;
+		SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+		ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+		sprite.accessBitmap().swap(bitmap);
+		sprite.mOffset = Vec2i(-origin.x, -origin.y);
+		++item.mChangeCounter;
+		return key;
 	}
 
 	uint64 getZonePictureKey(uint8 zoneIndex, uint8 actIndex)
@@ -1650,6 +1670,16 @@ void N3DSMenu::rebuildTabs()
 		}
 		entries.addEntry("The Gauntlet", CHALLENGE_GAUNTLET);
 		entries.addEntry("Mecha Sonic", CHALLENGE_MECHA);
+		if (n3ds::norbert::get().mMet)
+		{
+			GameMenuEntry& entry = entries.addEntry(n3ds::norbert::get().mUnlocked ? "Norbert" : "???", CHALLENGE_NORBERT);
+			if (n3ds::norbert::get().mUnlocked)
+			{
+				entry.addOption("STAYS AT THE OFFICE", 0);
+				entry.addOption("RUNS FOR SONIC", 1);
+				entry.setSelectedIndexByValue(n3ds::norbert::get().mChosen ? 1 : 0);
+			}
+		}
 		{
 			// Only with the full set, there's a save to choose
 			GameMenuEntry& entry = entries.addEntry("Chaos Emeralds", CHALLENGE_EMERALDS);
@@ -2173,6 +2203,11 @@ void N3DSMenu::update(float timeElapsed)
 				}
 				playMenuSound(0x5b);
 			}
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_NORBERT)
+			{
+				n3ds::norbert::setChosen(mActiveMenu->selected().selected().mValue != 0);
+				playMenuSound(0x5b);
+			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_MACHINE)
 			{
 				mMachineChoice = mActiveMenu->selected().selected().mValue;
@@ -2455,6 +2490,20 @@ void N3DSMenu::onAccept()
 			playMenuSound(0x63);
 			mCalendar.open();
 			mState = State::CALENDAR;
+			return;
+		}
+		if (data == CHALLENGE_NORBERT)
+		{
+			if (n3ds::norbert::get().mUnlocked)
+			{
+				n3ds::norbert::setChosen(!n3ds::norbert::get().mChosen);
+				mActiveMenu->selected().setSelectedIndexByValue(n3ds::norbert::get().mChosen ? 1 : 0);
+				playMenuSound(0x63);
+			}
+			else
+			{
+				playMenuSound(0xb2);
+			}
 			return;
 		}
 		if (data == CHALLENGE_MECHA)
@@ -3529,6 +3578,8 @@ void N3DSMenu::render()
 						line = "Who gave you MY schedule?! Those are TOP SECRET evil plans!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_MECHA)
 						line = (n3ds::machine::get().mDuels > 0) ? "He's been REBUILT, hedgehog! And he remembers EVERYTHING. Hohoho!" : "Meet the BETTER Sonic! Faster, stronger, and he does what I say! Hohoho!";
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_NORBERT)
+						line = n3ds::norbert::get().mUnlocked ? "Not HIM! He AUDITED my Death Egg! I'm STILL paying for the parking!" : "Him? NOBODY. Forget it! Don't invite him back, whatever you do!";
 					else if (n3ds::chaos::get().isHoliday())
 						line = getHolidayLine();
 					else if (n3ds::chaos::get().mIsDoom)
@@ -4177,6 +4228,40 @@ void N3DSMenu::render()
 					statusColor = isGold ? Color(1.0f, 0.85f, 0.3f, tabAlpha) : Color(0.65f, 0.7f, 1.0f, tabAlpha);
 					status = (records.mDuels == 0) ? String("BOSS FIGHT") : String(0, "BEST TIME: %d:%02d", (int)records.mDuelBest / 60, (int)records.mDuelBest % 60);
 					description = "The robot that wants to be the only Sonic, in two parts, with a song by celi. Get him once he's on his feet, or once his power is used up!";
+				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_NORBERT)
+				{
+					// In his office, between running and lying down
+					const n3ds::norbert::Record& record = n3ds::norbert::get();
+					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
+					const float phase = std::fmod(time, 6.0f);
+					const bool runs = (record.mUnlocked && phase > 3.0f && phase < 4.4f);
+					const bool lies = (record.mUnlocked && phase >= 4.4f);
+					const uint8 frame = lies ? 0xaa : runs ? (uint8)(1 + (int)(time * 12.0f) % 8) : 0x58;
+					drawer.drawRect(imageRect, Color(0.30f, 0.33f, 0.36f, tabAlpha));
+					drawer.pushScissor(imageRect);
+					for (int k = 0; k < 4; ++k)						// The window blinds
+						drawer.drawRect(Recti(imageRect.x + 6, imageRect.y + 5 + k * 5, imageRect.width - 12, 3), Color(0.62f, 0.72f, 0.78f, tabAlpha));
+					drawer.drawRect(Recti(imageRect.x, imageRect.y + imageRect.height - 8, imageRect.width, 8), Color(0.36f, 0.24f, 0.16f, tabAlpha));
+					const uint64 norbertKey = getNorbertPictureKey(frame);
+					if (norbertKey != 0)
+						drawer.drawSprite(Vec2i(imageRect.x + imageRect.width / 2, imageRect.y + imageRect.height - 6 - (lies ? 9 : 19)), norbertKey, norbertKey, record.mUnlocked ? Color(1.0f, 1.0f, 1.0f, tabAlpha) : Color(0.0f, 0.0f, 0.0f, tabAlpha));
+					drawer.popScissor();
+					if (record.mUnlocked)
+					{
+						statusColor = record.mChosen ? Color(0.5f, 1.0f, 0.5f, tabAlpha) : Color(0.8f, 0.8f, 0.85f, tabAlpha);
+						status = isSelected ? ("< " + entry.selected().mText + " >") : entry.selected().mText;
+						if (record.mActs > 1 && std::fmod(time, 12.0f) > 6.0f)
+							description = String(0, "His record. Acts: %u. Audits: %u. Falls over his own shoelaces: %u. Rings charged in fees: %u.", (unsigned)record.mActs, (unsigned)record.mAudits, (unsigned)record.mTrips, (unsigned)record.mFees).toStdString();
+						else
+							description = "Sonic's cousin from accounting. Hold Down to AUDIT a badnik, A in the air for a belly flop. Allergic to rings. He'll do his best!";
+					}
+					else
+					{
+						statusColor = Color(1.0f, 0.75f, 0.35f, tabAlpha);
+						status = "WHO WAS THAT?";
+						description = "He came with a Switcheroo, and he left his business card. Get a whole act done as him the next time, and he'll come whenever you like!";
+					}
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_PRACTICE)
 				{
@@ -5264,7 +5349,7 @@ void N3DSMenu::renderCredits(float alpha)
 		{ "SONIC 3 A.I.R.", "Eukaryot and contributors", "The remaster that all of this is built on" },
 		{ "3DS PORT: IDEAS, DIRECTION AND TESTING", "heccfluffin", "Dreamed it up, and tries it out on real consoles" },
 		{ "3DS PORT: CODE", "Claude, an AI made by Anthropic", "Wrote it, tested it, and hid a spark or two in it" },
-		{ "MOD BROWSER SONG, MECHA SONIC'S SONG, ROBOTNIK'S PHONE", "celi", "Made for this port" },
+		{ "MOD BROWSER SONG, MECHA SONIC'S SONG, ROBOTNIK'S PHONE", "celi", "Made for this port. Lots of its ideas are celi's, too" },
 		{ "ROBOTNIKLAND'S GOLDEN STATUE", "The Sonic CD team", "Inspired by theirs in Wacky Workbench. Better not touch it" }
 	};
 	for (int k = 0; k < 6; ++k)

@@ -546,6 +546,11 @@ namespace n3ds
 			return gSkin;
 		}
 
+		bool isFromFramework(uint16 characters)
+		{
+			return getNumber(characters) >= STANDALONE_SONIC;
+		}
+
 		const Look& getNumberedLook(uint16 characters)
 		{
 			static const Look NONE;

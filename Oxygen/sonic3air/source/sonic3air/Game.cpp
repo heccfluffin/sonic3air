@@ -41,6 +41,7 @@
 	#include "oxygen/platform/3ds/N3DSShop.h"
 	#include "sonic3air/data/N3DSAmbush.h"
 #include "sonic3air/data/N3DSChaosMode.h"
+#include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSRushMode.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 	#include "sonic3air/data/N3DSEggRobos.h"
@@ -638,6 +639,7 @@ void Game::onPostUpdateFrame()
 		n3ds::petfollower::onPostFrame();
 		n3ds::bigrings::onPostFrame(isChallengeModeActive());
 		n3ds::giftdrop::onPostFrame();
+		n3ds::norbert::onPostFrame();		// Before the pranks: some of them change how the character looks
 		n3ds::pranks::onPostFrame();
 		n3ds::partner::onPostFrame();
 		n3ds::liverace::onPostFrame();
@@ -716,6 +718,7 @@ void Game::onUpdateControls()
 		// The Act Machine isn't as serious as the other challenges: pranks are fine there, unless the player doesn't want that
 		const bool pranksAllowed = visitorsAllowed || (isChallengeModeActive() && n3ds::chaosmode::allowsPranks() && !racing && !rushing && (banished || n3ds::features::isOn(n3ds::features::Feature::MADE_ACT_PRANKS)));
 		n3ds::pranks::onControls(pranksAllowed);
+		n3ds::norbert::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !rushing && !banished);
 		n3ds::partner::onControls(visitorsAllowed && !banished);
 		n3ds::petfollower::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !banished, visitorsAllowed);		// It comes along in challenges, but doesn't help
 
@@ -1218,7 +1221,10 @@ void Game::onZoneActCompleted(uint16 zoneAndAct)
 	}
 
 	if (!isInTimeAttackMode())
+	{
 		n3ds::gear::onActCompleted();
+		n3ds::norbert::onActCompleted();
+	}
 
 	// Outran the shadow of an ambush: a Robotnik voucher
 	if (n3ds::ambush::onActCompleted())

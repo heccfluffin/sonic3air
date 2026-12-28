@@ -21,6 +21,7 @@
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/audio/AudioOut.h"
+#include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSCoop.h"
 #include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSFaceCam.h"
@@ -386,6 +387,11 @@ namespace n3ds
 				{
 					popup.mName = "Ring Rush is open!";
 					popup.mText = "3DS menu > CHALLENGE > Ring Rush";
+				}
+				else if (norbert::takeUnlockNotice())
+				{
+					popup.mName = "New character: NORBERT!";
+					popup.mText = "3DS menu > CHALLENGE > Norbert";
 				}
 				else if (unlocks::take(news))
 				{

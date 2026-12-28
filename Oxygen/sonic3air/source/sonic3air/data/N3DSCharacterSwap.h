@@ -23,7 +23,7 @@ namespace n3ds
 		uint8 pick();				// 0 Sonic, 1 Tails, 2 Knuckles; not the one it is, and not Tails when he's there anyway
 		void swapTo(uint8 character);
 		bool isSwapped();
-		void swapBack();
+		void swapBack();		// Also for swapTo with the character it already is: that turns a mod's character into the one it's based on
 
 		// Before each new frame of the game. A loaded state or rewinding can bring a swap back that's over by now
 		void onControls(bool isGoingOn);

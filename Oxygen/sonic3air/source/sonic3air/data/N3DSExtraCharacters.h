@@ -46,6 +46,7 @@ namespace n3ds
 		int find(const Look& look);				// The same one here, or -1 if this console doesn't have that mod
 		const Look& getOwnLook();				// Of who was played last; also of a Sonic that a mod gave other pictures. Not set for the game's own
 		const Look& getSonicLook();				// Only that Sonic
+		bool isFromFramework(uint16 characters);	// In the place of one of the game's own, by one of the frameworks with slots
 		const Look& getNumberedLook(uint16 characters);		// The MISC mods (Metal Madness, Fang and others) have their own numbers after the game's. Not set if it isn't one of those, or not known yet
 
 		// A face for the menus: one of its own for those that have one (see "N3DSEmotes.h"), or the mod's own little picture if

@@ -155,6 +155,8 @@ namespace n3ds
 				}
 			}
 
+			bool isHidingModCharacter()		{ return (emu().readMemory8(MARK) & 0xfc) == MARK_SET && emu().readMemory8(KEPT) != 0; }
+
 			// What Character.Initialization.shared does, but without starting over
 			void change(uint8 to)
 			{
@@ -273,7 +275,7 @@ namespace n3ds
 
 		void swapBack()
 		{
-			if (isSwapped())
+			if (isSwapped() || isHidingModCharacter())
 			{
 				RMX_LOG_INFO("Character swap: back to " << (int)(emu().readMemory8(MARK) & 0x03));
 				change(emu().readMemory8(MARK) & 0x03);
@@ -298,7 +300,7 @@ namespace n3ds
 				}
 				return;
 			}
-			if (!isGoingOn || !isSwapped())
+			if (!isGoingOn || !(isSwapped() || isHidingModCharacter()))
 			{
 				swapBack();
 				return;

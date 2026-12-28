@@ -2009,7 +2009,7 @@ namespace
 		{
 			{ "JUWL-Mighty", Face::MIGHTY }, { "MIGHTY", Face::MIGHTY }, { "Juwl Amy", Face::AMY }, { "RAY", Face::RAY }, { "CHARACTER_FANG", Face::FANG }, { "FabChaotix Fang - MISCfit", Face::FANG },
 			{ "MISCfit Cream", Face::CREAM }, { "RougeRefreshed", Face::ROUGE }, { "METALSONIC", Face::METAL }, { "Metal Sonic", Face::METAL }, { "MKII", Face::MECHA }, { "Ultimate Mecha Sonic-MISC", Face::MECHA },
-			{ "Eggman Rampage (MISC)", Face::EGGMAN }, { "3D2DSHADOW", Face::SHADOW }, { "All Extra 3D in 2D Shadow", Face::SHADOW }, { "Blaze", Face::BLAZE }, { "CHARACTER_VECTOR", Face::VECTOR },
+			{ "Eggman Rampage (MISC)", Face::EGGMAN }, { "3D2DSHADOW", Face::SHADOW }, { "All Extra 3D in 2D Shadow", Face::SHADOW }, { "Blaze", Face::BLAZE }, { "CHARACTER_VECTOR", Face::VECTOR }, { "NORBERT", Face::NORBERT },
 			{ "", Face::SONIC }, { "SONIC", Face::SONIC }, { "Gray Sonic", Face::SONIC }, { "Array", Face::SONIC }, { "Dreamy", Face::SONIC }, { "Scream", Face::SONIC }, { "Metallic Madness", Face::SONIC }, { "New Fangled", Face::SONIC }, { "Tikal", Face::SONIC }
 		};
 		std::string wrong;

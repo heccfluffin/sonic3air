@@ -70,6 +70,7 @@
 #include "sonic3air/data/N3DSAmbush.h"
 #include "sonic3air/data/N3DSDoom.h"
 #include "sonic3air/data/N3DSEscapeZone.h"
+#include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSRushMode.h"
 	#include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/data/N3DSMadeZone.h"
@@ -445,6 +446,7 @@ void GameApp::render()
 	// Pranks, races, and messages from friends nearby
 	{
 		const bool playing = (mCurrentState == State::INGAME) && Application::instance().getSimulation().getSpeed() > 0.0f && EmulatorInterface::instance().readMemory16(0xfffff63a) == 0;
+		n3ds::norbert::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		n3ds::pranks::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		n3ds::robotnikland::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		n3ds::liverace::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height);
@@ -890,7 +892,12 @@ void GameApp::updateFriends()
 		note.mLook = n3ds::extrachars::getOwnLook();
 	else if (lastCharacters == 0xff)
 		note.mLook = lastNumberedLook;
-	n3ds::gear::setCharacters(lastCharacters, note.mLook);
+	if (inGame && n3ds::norbert::isPlaying())
+	{
+		note.mCharacters = 0xff;
+		note.mLook = n3ds::norbert::getLook();
+	}
+	n3ds::gear::setCharacters(note.mCharacters, note.mLook);
 
 	// The Internet needs the wireless for itself: the mods menu (GameBanana, installing by Wi-Fi) and the game server
 	const EngineServerClient::ConnectionState connection = EngineServerClient::instance().getConnectionState();

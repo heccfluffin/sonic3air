@@ -68,7 +68,8 @@ namespace n3ds
 					{ rgb(0xe8ecf4), rgb(0xa4acc4), rgb(0xffcc9c), rgb(0xe09c00), LIGHT, 0.24f, 0.47f, true,  false },		// Silver
 					{ rgb(0xb084e0), rgb(0x7c4cb0), rgb(0xfff0e0), rgb(0xe8a000), LIGHT, 0.26f, 0.46f, false, true },		// Blaze
 					{ rgb(0xc840a0), rgb(0x842068), rgb(0xffc890), rgb(0xd09400), LIGHT, 0.25f, 0.48f, false, false },		// Espio
-					{ rgb(0x38b048), rgb(0x1c7430), rgb(0xf8e098), rgb(0xe88010), LIGHT, 0.24f, 0.62f, false, false }		// Vector
+					{ rgb(0x38b048), rgb(0x1c7430), rgb(0xf8e098), rgb(0xe88010), LIGHT, 0.24f, 0.62f, false, false },		// Vector
+					{ rgb(0xc09850), rgb(0x78542c), rgb(0xfad4b0), rgb(0x283048), LIGHT, 0.24f, 0.45f, true,  false }		// Norbert, see N3DSNorbert
 				};
 				return STYLES[(size_t)face - 3];
 			}
@@ -234,6 +235,10 @@ namespace n3ds
 					case Face::ESPIO:
 						return triangle(side, { 0.20f, -0.42f }, { 0.60f, -0.92f }, { 0.66f, -0.22f }, rgb(0x383040)) ||
 							   triangle(side, { 0.44f, -0.30f }, { 0.96f, -0.24f }, { 0.48f, 0.16f }, dark) || triangle(side, { 0.44f, 0.00f }, { 0.88f, 0.36f }, { 0.34f, 0.48f }, rgb(0x383040));
+					case Face::NORBERT:		// Tired ears and spikes, and a tie
+						return triangle(side, { 0.0f, 0.62f }, { 0.13f, 0.74f }, { 0.0f, 1.04f }, rgb(0xdc2430)) || triangle(side, { 0.0f, 0.58f }, { 0.14f, 0.60f }, { 0.0f, 0.74f }, rgb(0x981024)) ||
+							   (grow == 0.0f && triangle(side, { 0.38f, -0.44f }, { 0.68f, -0.68f }, { 0.60f, -0.34f }, paint.mSkin)) || triangle(side, { 0.28f, -0.46f }, { 0.80f, -0.78f }, { 0.70f, -0.22f }, color) ||
+							   triangle(side, { 0.46f, -0.16f }, { 0.96f, 0.20f }, { 0.48f, 0.20f }, dark) || triangle(side, { 0.44f, 0.06f }, { 0.84f, 0.56f }, { 0.32f, 0.50f }, dark);
 					case Face::VECTOR:		// The cushions of his headphones, and what's on his back
 						return (grow == 0.0f && ellipse(side, 0.73f, -0.12f, 0.08f, 0.16f, rgb(0xa0a4b4))) || ellipse(side, 0.72f, -0.12f, 0.19f, 0.28f, rgb(0x44485c)) ||
 							   triangle(side, { 0.0f, -0.50f }, { 0.0f, -0.98f }, { 0.18f, -0.50f }, rgb(0xe03038)) || triangle(side, { 0.46f, 0.12f }, { 0.86f, 0.40f }, { 0.36f, 0.54f }, dark);
@@ -276,6 +281,18 @@ namespace n3ds
 						return triangle(p, { -0.07f, -0.46f }, { 0.0f, -0.58f }, { 0.07f, -0.46f }, rgb(0xff5060)) || triangle(p, { -0.07f, -0.46f }, { 0.0f, -0.34f }, { 0.07f, -0.46f }, rgb(0xd01830));
 					case Face::ESPIO:
 						return triangle(p, { -0.11f, -0.34f }, { 0.0f, -0.88f }, { 0.11f, -0.34f }, (p.x > 0.02f) ? rgb(0xd89c10) : rgb(0xffd030));
+					case Face::NORBERT:		// Glasses, and one last hair
+					{
+						const float distance = std::sqrt(square((side.x - 0.27f) / 0.27f) + square((p.y + 0.12f) / 0.29f));
+						const bool rim = std::fabs(distance - 1.0f) < 0.17f;
+						const bool temple = (p.y > -0.17f && p.y < -0.09f && side.x > 0.52f && side.x < 0.80f);
+						if (grow == 0.0f && (rim || temple))
+						{
+							out = rgb(0x201820);
+							return true;
+						}
+						return triangle(p, { -0.05f, -0.60f }, { 0.16f, -1.02f }, { 0.05f, -0.60f }, paint.mDark);
+					}
 					case Face::VECTOR:		// The band of the headphones
 					{
 						const float distance = std::sqrt(square(p.x / 0.74f) + square((p.y + 0.02f) / 0.66f));
@@ -665,7 +682,7 @@ namespace n3ds
 				{ "MECHA SONIC", Face::MECHA }, { "MECHASONIC", Face::MECHA }, { " MECHA ", Face::MECHA }, { "SILVER SONIC", Face::MECHA }, { " MKII ", Face::MECHA },
 				{ " AMY ", Face::AMY }, { "MIGHTY", Face::MIGHTY }, { " RAY ", Face::RAY }, { " CREAM ", Face::CREAM }, { "ROUGE", Face::ROUGE },
 				{ " FANG ", Face::FANG }, { " NACK ", Face::FANG }, { "EGGMAN", Face::EGGMAN }, { "ROBOTNIK", Face::EGGMAN },
-				{ "SHADOW", Face::SHADOW }, { "SILVER", Face::SILVER }, { "BLAZE", Face::BLAZE }, { "ESPIO", Face::ESPIO }, { " VECTOR ", Face::VECTOR }
+				{ "SHADOW", Face::SHADOW }, { "SILVER", Face::SILVER }, { "BLAZE", Face::BLAZE }, { "ESPIO", Face::ESPIO }, { " VECTOR ", Face::VECTOR }, { "NORBERT", Face::NORBERT }
 			};
 			for (const Entry& entry : ENTRIES)
 			{
@@ -677,7 +694,7 @@ namespace n3ds
 
 		const char* getName(Face face)
 		{
-			static const char* const NAMES[(size_t)Face::_NUM] = { "Sonic", "Tails", "Knuckles", "Amy", "Mighty", "Ray", "Cream", "Rouge", "Metal Sonic", "Mecha Sonic", "Fang", "Eggman", "Shadow", "Silver", "Blaze", "Espio", "Vector" };
+			static const char* const NAMES[(size_t)Face::_NUM] = { "Sonic", "Tails", "Knuckles", "Amy", "Mighty", "Ray", "Cream", "Rouge", "Metal Sonic", "Mecha Sonic", "Fang", "Eggman", "Shadow", "Silver", "Blaze", "Espio", "Vector", "Norbert" };
 			return NAMES[std::min((size_t)face, (size_t)Face::_NUM - 1)];
 		}
 
