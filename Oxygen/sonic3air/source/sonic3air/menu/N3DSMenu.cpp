@@ -881,6 +881,8 @@ namespace
 				std::string name = n3ds::gear::getZoneText(note.mZone, note.mAct);
 				if (name.empty())
 					name = "a level";		// One of a mod
+				else if (n3ds::madeact::isMadeActCode(note.mAct))
+					name += " (Act Machine)";
 				text = std::string((note.mActivity == Activity::TIME_ATTACK) ? "Time Attack in " : "Playing ") + name + as + (note.mHasMods ? ", with mods" : "");
 				break;
 			}

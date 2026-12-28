@@ -333,8 +333,10 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Hidden Palace (through a giant ring, from Mushroom Hill on), and it's one special stage less to do there. Other saves
   aren't offered: with a Super Emerald in it, a save can't go Super again until it has all seven.
 - **Ring Rush:** opens once 5,000 rings have gone into the Ring Bank, all in all. (A notice at the top right tells you, as it does for other new things to have or to buy.) Three golden acts in a row, full of rings, and the
-  clock runs backwards. Reach the gate (a star post with rings circling around it) in each one before the time is up; the seconds left turn into rings.
+  clock runs backwards. Reach the giant ring in each one before the time is up; the seconds left turn into rings.
   Pick a character with Left / Right on its card and press A. As often as you like, and there are no save states in it.
+  - In the giant ring, a **wheel of prizes** turns: 10 to 200 rings, or the time bonus once more. A, B, X or Y skips the turning. A **perfect jump**
+    (through the middle of the ring, in the air) doubles the prize, and in the last act, where the ring shines in the emeralds' colors, all prizes are doubled.
   - Star posts on the way give 15 more seconds, badniks 10 rings, big rings 10 and giant rings 50. A hit costs up to 32 rings, losing a life half of them.
   - The **flashing rings** start something for ten seconds: Ring Rain, a Ring Magnet, Double Rings, or Golden Shoes that leave a trail of rings.
   - Your best rush of the day goes into the Ring Bank, ring for ring: a better one later that day pays the difference.

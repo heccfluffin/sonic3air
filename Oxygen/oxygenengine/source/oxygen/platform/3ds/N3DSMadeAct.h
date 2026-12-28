@@ -194,6 +194,12 @@ namespace n3ds
 		int getNumThemes();
 		static const int CARNIVAL_NIGHT = 3;
 		static const int ROBOTNIKLAND = 7;			// The last theme: Carnival Night, under new management
+		// Other places that borrow one of the game's acts, for the notes to friends as well
+		static const uint8_t CODE_GOLDEN_VAULT = 0xd0;
+		static const uint8_t CODE_ESCAPE_ZONE = 0xd1;
+		static const uint8_t CODE_NOWHERE = 0xd2;		// Prisons, see below
+		static const uint8_t CODE_TIME_OUT = 0xd3;
+		inline bool isMadeActCode(uint8_t code)  { return code >= 0x80 && code <= 0xc0; }
 		inline bool isRobotnikland(const std::string& name)  { return name == "ROBOTNIKLAND"; }
 		void getTheme(int index, uint8_t& zone, uint8_t& act);
 

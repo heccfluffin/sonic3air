@@ -228,6 +228,33 @@ namespace n3ds
 			return NAMES[((int)frenzy < (int)Frenzy::_NUM) ? (int)frenzy : 0];
 		}
 
+		namespace
+		{
+			// In the order they have on the wheel, and how many of 100 times it stops there
+			const int PRIZES[NUM_PRIZES] = { 20, 100, 10, 50, PRIZE_TIME, 30, 200, 10 };
+			const int CHANCES[NUM_PRIZES] = { 21, 8, 11, 14, 11, 20, 4, 11 };
+		}
+
+		int getPrize(int slot, int round)
+		{
+			const int prize = PRIZES[std::max(0, std::min(slot, NUM_PRIZES - 1))];
+			return (prize == PRIZE_TIME || round < NUM_ROUNDS - 1) ? prize : (prize * 2);
+		}
+
+		int pickPrize(uint32_t random)
+		{
+			int left = (int)(random % 100);
+			for (int k = 0; k < NUM_PRIZES; ++k)
+			{
+				left -= CHANCES[k];
+				if (left < 0)
+					return k;
+			}
+			return 0;
+		}
+
+		bool isJackpot(int slot)  { return slot >= 0 && slot < NUM_PRIZES && PRIZES[slot] == 200; }
+
 		void Rush::start(const Plan& plan)
 		{
 			*this = Rush();
@@ -305,6 +332,17 @@ namespace n3ds
 			mState = (mRound >= NUM_ROUNDS - 1) ? State::FINISHED : State::GOAL;
 			mFrenzy = Frenzy::NONE;
 			mFrenzyFrames = 0;
+		}
+
+		int Rush::onPrize(int slot, bool perfect)
+		{
+			if ((mState != State::GOAL && mState != State::FINISHED) || !mBegun || mPrizeRings[mRound] != 0)
+				return 0;
+			const int prize = getPrize(slot, mRound);
+			const int rings = std::max((prize == PRIZE_TIME) ? mTimeBonus : prize, 1) * (perfect ? 2 : 1);
+			mPrizeRings[mRound] = rings;
+			mRings = std::min(mRings + rings, MAX_RINGS);
+			return rings;
 		}
 
 		Frenzy Rush::startFrenzy(uint32_t random)

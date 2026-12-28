@@ -14,6 +14,7 @@
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSEscapeZone.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
+#include "sonic3air/data/N3DSRushGate.h"
 #include "sonic3air/Game.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/GameApp.h"
@@ -93,15 +94,15 @@ namespace n3ds
 			const int LOOSE_FRAMES = 260;
 
 			// All the texts, painted once into a picture for the GPU
-			enum Text { TEXT_TITLE = 0, TEXT_CRAZY_3, TEXT_GATE, TEXT_TIME_UP, TEXT_GOAL, TEXT_RAIN, TEXT_MAGNET, TEXT_DOUBLE, TEXT_SHOES, TEXT_EXTRA, TEXT_CRAZY_1, TEXT_CRAZY_2, TEXT_ACT, NUM_TEXTS };		// The last one may be longer, it has a row for itself
+			enum Text { TEXT_TITLE = 0, TEXT_CRAZY_3, TEXT_GATE, TEXT_TIME_UP, TEXT_GOAL, TEXT_RAIN, TEXT_MAGNET, TEXT_DOUBLE, TEXT_SHOES, TEXT_EXTRA, TEXT_CRAZY_1, TEXT_CRAZY_2, TEXT_RINGS, TEXT_TIME_BONUS, TEXT_PERFECT, TEXT_JACKPOT, TEXT_ACT, NUM_TEXTS };		// The last one may be longer, it has a row for itself
 			const int CRAZY_TEXTS[3] = { TEXT_CRAZY_1, TEXT_CRAZY_2, TEXT_CRAZY_3 };
 			std::string gTexts[NUM_TEXTS];
 			const int TEXT_HEIGHT = 24;
 			const int TEXT_COLUMN = 196;
 			const int DIGIT_WIDTH = 16;
-			const int DIGITS_Y = 7 * TEXT_HEIGHT;
+			const int DIGITS_Y = 9 * TEXT_HEIGHT;
 			const int PAINTED_WIDTH = 2 * TEXT_COLUMN;
-			const int PAINTED_HEIGHT = 8 * TEXT_HEIGHT + 8;
+			const int PAINTED_HEIGHT = 10 * TEXT_HEIGHT + 8;
 			const int TWINKLE_X = 400;			// Next to the texts
 			const int TWINKLE_SIZE = 17;
 			const int GLEAM_X = 400;
@@ -173,6 +174,10 @@ namespace n3ds
 			int gMessage = -1;				// One of the texts
 			int gMessageFrames = 0;
 			int gEndFrames = 0;				// After the gate, or the time is up
+			int gLastX = 0;					// The character's
+			Vec2i gGateAt;					// The middle of the one that was reached
+			int gPrizeSlot = 0;
+			bool gPerfect = false;
 			bool gFading = false;
 			bool gEmeraldsTaken = false;
 			uint16 gEmeralds = 0;
@@ -409,6 +414,11 @@ namespace n3ds
 
 			inline bool isBlocked(const Placed& placed)
 			{
+				for (const Vec2i& gate : gGates)
+				{
+					if (std::abs(gate.x - placed.mX) < 60 && std::abs(gate.y - rushgate::CENTER_UP - placed.mY) < 60)
+						return true;		// That's the giant ring's place
+				}
 				for (const Recti& blocker : gBlockers)
 				{
 					if (placed.mX >= blocker.x && placed.mX < blocker.x + blocker.width && placed.mY >= blocker.y && placed.mY < blocker.y + blocker.height)
@@ -920,7 +930,7 @@ namespace n3ds
 
 			void prepareTexts()
 			{
-				static const char* const FIXED[NUM_TEXTS] = { "RING RUSH", "", "FIND THE GOAL", "TIME UP", "GOAL", "RING RAIN", "RING MAGNET", "DOUBLE RINGS", "GOLDEN SHOES", "EXTRA TIME", "", "", "" };
+				static const char* const FIXED[NUM_TEXTS] = { "RING RUSH", "", "FIND THE GOAL", "TIME UP", "GOAL", "RING RAIN", "RING MAGNET", "DOUBLE RINGS", "GOLDEN SHOES", "EXTRA TIME", "", "", "RINGS", "TIME BONUS", "PERFECT JUMP", "JACKPOT", "" };
 				for (int k = 0; k < NUM_TEXTS; ++k)
 					gTexts[k] = FIXED[k];
 				gTexts[TEXT_ACT] = "ACT " + std::to_string(gRush.getRound() + 1) + " OF 3";
@@ -985,6 +995,8 @@ namespace n3ds
 				gStarPost = 0;
 				gMessage = -1;
 				gEndFrames = 0;
+				gPerfect = false;
+				rushgate::prepare(gRush.getRound());
 				gFading = false;
 				gResults = false;
 				gLeaving = false;
@@ -1010,6 +1022,7 @@ namespace n3ds
 				if (gInVault)
 					escapezone::remove();
 				gInVault = false;
+				rushgate::clear();
 				gVault = goldvault::Vault();
 				gpu::clearImageParts();
 				gReached = std::vector<uint8>();
@@ -1047,6 +1060,7 @@ namespace n3ds
 					findKnucklesWalls();
 				}
 				gShownRings = -1;
+				gLastX = emulatorInterface.readMemory16(0xffffb010);
 				emulatorInterface.writeMemory8(0xffffff91, MUSIC[gRush.getRound()]);		// level.default_music, so it also comes back after anything else
 				if (!musiclock::isPlaying(MUSIC[gRush.getRound()]))
 					callGameScript("chooseFittingMusic");
@@ -1061,10 +1075,39 @@ namespace n3ds
 
 			void onGate(int x, int y)
 			{
+				const int mask = getHeightMask();
 				gRush.onGoal();
 				playSound(SFX_GATE);
-				burst(x, y - 20, 24);
+				// Usually there's one of them right here. If not (ran past it), it comes along
+				Vec2i center(x, y);
+				gPerfect = false;
+				for (const Vec2i& gate : gGates)
+				{
+					const int up = getDistanceY(gate.y - rushgate::CENTER_UP, y, mask);
+					if (std::abs(gate.x - x) > 60 || std::abs(up) > 130)
+						continue;
+					center = Vec2i(gate.x, y + up);
+					gPerfect = (std::abs(up) <= 18 && (emu().readMemory8(0xffffb02a) & 0x02) != 0);		// Through the middle, in the air
+				}
+				gPrizeSlot = pickPrize(random(0x10000));
+				gGateAt = center;
+				rushgate::enter(center, gPrizeSlot);
 				end(TEXT_GOAL);
+			}
+
+			void givePrize()
+			{
+				const int rings = gRush.onPrize(gPrizeSlot, gPerfect);
+				const int x = emu().readMemory16(0xffffb010);
+				const int y = emu().readMemory16(0xffffb014);
+				for (int k = 0; k < std::min(rings, 40); ++k)
+				{
+					// Only to look at, they're counted already
+					const float angle = (float)k * 2.4f;
+					const float speed = 2.0f + (float)(k % 5) * 0.7f;
+					addLoose((float)x, (float)y, std::cos(angle) * speed, std::sin(angle) * speed - 2.0f, 999);
+				}
+				RMX_LOG_INFO("Ring Rush: the wheel gives " << rings << " rings" << (gPerfect ? ", twice as many for a perfect jump" : ""));
 			}
 
 			void syncRings(uint8 baseState)
@@ -1121,6 +1164,7 @@ namespace n3ds
 				emu().writeMemory8(0xffffff91, MUSIC_RESULTS);
 				emu().writeMemory8(0xffffb02c, 30);			// Not drowning meanwhile
 				emu().writeMemory8(0xfffff7aa, 0);
+				emu().writeMemory8(0xfffff7ca, 0);			// player1.control_override
 				callGameScript("chooseFittingMusic");
 				Application::instance().getSimulation().setSpeed(0.0f);
 				RMX_LOG_INFO("Ring Rush: " << gRush.getRings() << " rings, " << gPaid << " into the Ring Bank");
@@ -1143,10 +1187,30 @@ namespace n3ds
 					return true;
 				for (const Vec2i& gate : gGates)
 				{
-					if (std::abs(characterX - gate.x) <= 24 && std::abs(getDistanceY(characterY, gate.y - 40, mask)) <= 90)
+					// Close to the middle, or past it since the last frame
+					const bool passed = (std::abs(characterX - gLastX) < 40 && (characterX - gate.x) * (gLastX - gate.x) <= 0);
+					if ((std::abs(characterX - gate.x) <= 8 || passed) && std::abs(getDistanceY(characterY, gate.y - 40, mask)) <= 90)
 						return true;
 				}
 				return false;
+			}
+
+			void removeStarPosts(int cameraX, int screenWidth)
+			{
+				// Those of the gates, the giant ring takes their place
+				for (const Vec2i& gate : gGates)
+				{
+					if (gate.x < cameraX - 300 || gate.x > cameraX + screenWidth + 300)
+						continue;
+					for (uint32 address = 0xffffb0de; address < 0xffffb0de + 0x5a * 0x4a; address += 0x4a)
+					{
+						if (emu().readMemory32(address) == 0 || emu().readMemory16(address + 0x10) != (uint16)gate.x || (emu().readMemory16(address + 0x14) & 0x0fff) != (uint16)gate.y)
+							continue;
+						RMX_LOG_INFO("Ring Rush: the star post at " << gate.x << ", " << gate.y << " makes room for the ring, " << rmx::hexString(emu().readMemory32(address), 8));
+						for (uint32 k = 0; k < 0x4a; k += 2)
+							emu().writeMemory16(address + k, 0);
+					}
+				}
 			}
 
 			void hideTitleCard()
@@ -1204,7 +1268,7 @@ namespace n3ds
 			}
 
 			inline int getTextX(int text)  { return (text == TEXT_ACT) ? 0 : ((text % 2) * TEXT_COLUMN); }
-			inline int getTextY(int text)  { return ((text == TEXT_ACT) ? 6 : (text / 2)) * TEXT_HEIGHT; }
+			inline int getTextY(int text)  { return ((text == TEXT_ACT) ? 8 : (text / 2)) * TEXT_HEIGHT; }
 
 			void paintTexts(Drawer& drawer)
 			{
@@ -1379,9 +1443,10 @@ namespace n3ds
 						light.mAlpha = 0.13f;
 						gpu::addImagePart(light);
 					}
-					const float above = std::max(y - 74.0f, (float)top + 44.0f);
-					showText(TEXT_GOAL, x, above - 18.0f + bob * 0.5f, 1.0f);
-					showArrow(2, x, above + 6.0f + bob, 1.2f, 1.0f);
+					const float above = y - 98.0f;
+					showText(TEXT_GOAL, x, std::max(above - 18.0f, (float)top + 14.0f) + bob * 0.5f, 1.0f);
+					if (above > (float)top + 28.0f)			// Not in front of the ring
+						showArrow(2, x, above + 6.0f + bob, 1.2f, 1.0f);
 					return;
 				}
 
@@ -1400,6 +1465,38 @@ namespace n3ds
 				const float labelX = clamp(ax, 30.0f, (float)width - 30.0f);
 				showText(TEXT_GOAL, labelX, ay + 22.0f, 0.75f, 0.95f);
 				showNumber((int)(best / 16.0f), labelX, ay + 36.0f, 0.75f, 0.95f);
+			}
+
+			void showWithNumber(int text, int number, bool before, float centerX, float y, float scale)
+			{
+				const int digits = (int)std::to_string(number).length();
+				const float numberWidth = (float)(digits * (DIGIT_WIDTH - 2)) * scale;
+				const float left = centerX - (numberWidth + 8.0f + (float)gTextWidth[text] * scale) * 0.5f;
+				showNumber(number, left + (before ? (numberWidth * 0.5f) : ((float)gTextWidth[text] * scale + 8.0f + numberWidth * 0.5f)), y, scale, 1.0f);
+				showText(text, left + (float)gTextWidth[text] * scale * 0.5f + (before ? (numberWidth + 8.0f) : 0.0f), y, scale);
+			}
+
+			void showPrize(float centerX, int top)
+			{
+				const int frames = rushgate::getFrames();
+				const int since = frames - rushgate::WHEEL_STOPS;
+				if (since < 0)
+				{
+					const float grow = 1.0f - saturate((float)frames / 8.0f);
+					if (frames < rushgate::PULL_FRAMES)			// The wheel needs that place
+						showText(TEXT_GOAL, centerX, (float)(top + 24), 1.0f + grow, 1.0f);
+					if (gRush.getTimeBonus() > 0 && frames > 14)
+						showWithNumber(TEXT_TIME_BONUS, gRush.getTimeBonus(), false, centerX, (float)(top + 200), 1.0f);
+					if (gPerfect && ((frames / 5) & 3) != 3)
+						showText(TEXT_PERFECT, centerX, (float)(top + 178), 1.0f);
+					return;
+				}
+				const float grow = 1.0f - saturate((float)since / 8.0f);
+				showWithNumber(TEXT_RINGS, gRush.getPrizeRings(gRush.getRound()), true, centerX, (float)(top + 188), 1.5f + grow);
+				if (isJackpot(gPrizeSlot) && ((since / 5) & 3) != 3)
+					showText(TEXT_JACKPOT, centerX, (float)(top + 162), 1.3f + grow, 1.0f);
+				else if (gPerfect && !isJackpot(gPrizeSlot))
+					showText(TEXT_PERFECT, centerX, (float)(top + 164), 1.0f + grow, 1.0f);
 			}
 
 			void showOverlay(int width, int top)
@@ -1444,7 +1541,10 @@ namespace n3ds
 					const bool isEnd = (gMessage == TEXT_TIME_UP || gMessage == TEXT_GOAL);
 					const int age = isEnd ? gEndFrames : (110 - gMessageFrames);
 					const float grow = 1.0f - saturate((float)age / 8.0f);
-					showText(gMessage, centerX, (float)(top + (isEnd ? 84 : 52)), (isEnd ? 2.0f : 1.0f) * (1.0f + grow), isEnd ? 1.0f : saturate((float)gMessageFrames / 10.0f));
+					if (gMessage == TEXT_GOAL)
+						showPrize(centerX, top);
+					else
+						showText(gMessage, centerX, (float)(top + (isEnd ? 84 : 52)), (isEnd ? 2.0f : 1.0f) * (1.0f + grow), isEnd ? 1.0f : saturate((float)gMessageFrames / 10.0f));
 				}
 
 				if (gRush.getFrenzy() != Frenzy::NONE && gActFrames >= 170)
@@ -1512,7 +1612,7 @@ namespace n3ds
 					const bool reached = k <= gRush.getRound();
 					const Color color = beaten ? Color(0.6f, 1.0f, 0.65f) : reached ? Color(1.0f, 0.7f, 0.55f) : Color(0.5f, 0.45f, 0.6f);
 					drawer.printText(global::mOxyfontSmall, Recti(centerX - 124, 52 + k * 15, 0, 10), gRush.isVault(k) ? String((beaten || reached) ? gVaultNames[k] : std::string("A Golden Vault")) : String(0, "%s %d", challenges::getZoneName(act.mZone), act.mAct + 1), 1, color);
-					drawer.printText(global::mOxyfontSmall, Recti(centerX + 124, 52 + k * 15, 0, 10), beaten ? "GOAL REACHED" : reached ? "SO CLOSE" : "-", 3, color);
+					drawer.printText(global::mOxyfontSmall, Recti(centerX + 124, 52 + k * 15, 0, 10), beaten ? ((gRush.getPrizeRings(k) > 0) ? String(0, "GOAL  +%d", gRush.getPrizeRings(k)) : String("GOAL REACHED")) : reached ? "SO CLOSE" : "-", 3, color);
 				}
 
 				// Counted up
@@ -1599,6 +1699,7 @@ namespace n3ds
 		}
 
 		bool isRunning()  { return gRunning; }
+		bool isInVault()  { return gRunning && gInVault; }
 
 		void onControls(bool allowed)
 		{
@@ -1711,15 +1812,25 @@ namespace n3ds
 			else
 			{
 				// Nothing happens to the character anymore
-				if (emulatorInterface.readMemory8(0xffffb034) < 60 && baseState < 0x06)
+				if (rushgate::isRunning())
+				{
+					const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
+					if (keys.A.justPressed() || keys.B.justPressed() || keys.X.justPressed() || keys.Y.justPressed())
+						rushgate::hurry();
+					rushgate::update();
+					if (rushgate::getFrames() == rushgate::WHEEL_STOPS)
+						givePrize();
+				}
+				else if (emulatorInterface.readMemory8(0xffffb034) < 60 && baseState < 0x06)
 					emulatorInterface.writeMemory8(0xffffb034, 60);
 				++gEndFrames;
-				if (gEndFrames >= 110 && !gFading)
+				if ((rushgate::isRunning() ? (rushgate::getFrames() >= rushgate::SHOW_FRAMES) : (gEndFrames >= 110)) && !gFading)
 				{
 					gFading = true;
 					GameApp::instance().getGameView().startFadingOut(0.5f);
 				}
 			}
+			gLastX = characterX;
 			showClock();
 			if (gInVault)
 			{
@@ -1734,6 +1845,7 @@ namespace n3ds
 					updateCells(cameraX, cameraY, screenWidth, mask);
 			}
 			updateTwinkles(cameraX, cameraY, screenWidth);
+			removeStarPosts(cameraX, screenWidth);
 			findBlockers();
 			updateRings(characterX, characterY, cameraX, cameraY, screenWidth, mask);
 		}
@@ -1791,18 +1903,20 @@ namespace n3ds
 				drawRing(spriteManager, one.mX - cameraX, getDistanceY(one.mY, cameraY, mask) - one.mAge, 0, Color(1.0f, 1.0f, 0.8f, 0.8f * (1.0f - part)), one.mScale * (1.0f + part * 0.9f), 0xa001);
 			}
 
-			// The gate: rings circling around the star post, some behind it
+			// The gate: a big ring around the star post, with more rings circling around it
+			if (rushgate::isRunning())
+				rushgate::drawShow(gGateAt - Vec2i(cameraX, cameraY));
 			for (const Vec2i& gate : gGates)
 			{
 				const int x = gate.x - cameraX;
-				const int y = getDistanceY(gate.y, cameraY, mask) - 16;
-				if (x < -80 || x > screenWidth + 80 || y < -80 || y > 320)
+				const int y = getDistanceY(gate.y - rushgate::CENTER_UP, cameraY, mask);
+				if (x < -100 || x > screenWidth + 100 || y < -100 || y > 340 || rushgate::isRunning())
 					continue;
-				for (int k = 0; k < 12; ++k)
+				rushgate::drawWaiting(Vec2i(x, y), gFrames);
+				for (int k = 0; k < 10; ++k)
 				{
-					const float angle = (float)gFrames * 0.045f + (float)k * 0.5236f;
-					const float spread = 34.0f + ((gRush.getState() == State::PLAYING) ? 0.0f : std::min((float)gEndFrames, 90.0f));
-					drawRing(spriteManager, x + roundToInt(std::cos(angle) * spread), y + roundToInt(std::sin(angle * 2.0f) * 14.0f + (float)(k % 3 - 1) * 22.0f), phase + k, Color::WHITE, 1.0f, (std::sin(angle) > 0.0f) ? 0xa000 : 0x2000);
+					const float angle = (float)gFrames * 0.045f + (float)k * 0.6283f;
+					drawRing(spriteManager, x + roundToInt(std::cos(angle) * 72.0f), y + roundToInt(std::sin(angle) * 16.0f), phase + k, Color::WHITE, 1.0f, (std::sin(angle) > 0.0f) ? 0xa000 : 0x2000);
 				}
 			}
 		}

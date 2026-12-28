@@ -68,6 +68,9 @@
 	#include "sonic3air/data/N3DSCrushGuard.h"
 #include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSAmbush.h"
+#include "sonic3air/data/N3DSDoom.h"
+#include "sonic3air/data/N3DSEscapeZone.h"
+#include "sonic3air/data/N3DSRushMode.h"
 	#include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/data/N3DSMadeZone.h"
 	#include "sonic3air/data/N3DSRobotnikland.h"
@@ -838,6 +841,14 @@ void GameApp::updateFriends()
 		{
 			const uint8 code = n3ds::madeact::getNameCode(note.mZone, n3ds::madezone::getName());
 			note.mAct = (code != 0) ? code : note.mAct;
+		}
+		else if (n3ds::rushmode::isInVault())
+		{
+			note.mAct = n3ds::madeact::CODE_GOLDEN_VAULT;
+		}
+		else if (n3ds::doom::isEscape() && n3ds::doom::isRunning() && zoneAct == n3ds::escapezone::ZONE_ACT)
+		{
+			note.mAct = n3ds::madeact::CODE_ESCAPE_ZONE;
 		}
 		const uint16 characters = emulatorInterface.readMemory16(0xffffff08);		// global.characters
 		lastCharacters = (characters <= 4) ? (uint8)characters : 0xff;				// A mod's own character

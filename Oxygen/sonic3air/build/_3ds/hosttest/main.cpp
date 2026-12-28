@@ -2509,12 +2509,23 @@ namespace
 		const int had = rush.getRings();
 		rush.onGoal();
 		check(rush.getState() == Rush::State::GOAL && rush.getTimeBonus() == rest && rush.getRings() == had + rest && rush.addRings(1) == 0, "the seconds left turn into rings");
+		int stops[NUM_PRIZES] = {};
+		for (uint32_t k = 0; k < 100; ++k)
+			++stops[pickPrize(k)];
+		bool fine = true;
+		for (int k = 0; k < NUM_PRIZES; ++k)
+			fine = fine && stops[k] > 0 && (isJackpot(k) == (getPrize(k, 0) == 200)) && (getPrize(k, 0) == PRIZE_TIME ? getPrize(k, 2) == PRIZE_TIME : getPrize(k, 2) == 2 * getPrize(k, 0)) && (!isJackpot(k) || stops[k] == 4);
+		check(fine, "the wheel stops everywhere, but rarely at the jackpot");
+		int time = 0;
+		while (getPrize(time, 0) != PRIZE_TIME)
+			++time;
+		check(rush.onPrize(time, true) == 2 * rest && rush.getRings() == had + 3 * rest && rush.getPrizeRings(0) == 2 * rest && rush.onPrize(0, false) == 0, "one prize for each act, twice as much for a perfect jump");
 		rush.beginAct();
-		check(rush.getRound() == 1 && rush.getState() == Rush::State::PLAYING, "the second act");
+		check(rush.getRound() == 1 && rush.getState() == Rush::State::PLAYING && rush.onPrize(0, false) == 0, "the second act");
 		int frames = 0;
 		while (!rush.tick())
 			++frames;
-		check(frames + 1 == rush.getCurrentAct().mSeconds * 60 && rush.getState() == Rush::State::TIME_UP && rush.getRings() == had + rest, "when the time is up, the rings stay");
+		check(frames + 1 == rush.getCurrentAct().mSeconds * 60 && rush.getState() == Rush::State::TIME_UP && rush.getRings() == had + 3 * rest, "when the time is up, the rings stay");
 		rush.beginAct();
 		check(rush.getState() == Rush::State::TIME_UP && !rush.tick() && rush.hit() == 0 && rush.loseLife() == 0, "and it's over");
 		rush.start(makePlan(6));
@@ -3664,6 +3675,7 @@ namespace
 				}
 				hasCodes = hasCodes && madeact::getNameCode(zone, "GREEN HILL") == 0 && madeact::getNameFromCode(zone, 0xc1).empty() && madeact::getNameFromCode(zone, 1).empty();
 			}
+			check(madeact::getNameFromCode(11, madeact::getNameCode(11, "NOWHERE")) == "Nowhere" && madeact::getNameFromCode(11, madeact::CODE_ESCAPE_ZONE) == "the Escape Zone", "prisons and vaults have names, too");
 			check(hasCodes && madeact::getNameFromCode(99, 0x80).empty(), "... whose names fit into a note to friends");
 			check(chaos::makeMadePractice(4, 5).mTheme == 4 && !madeact::build(0, 1, nullptr, 0).isValid(), "... from the zone that was chosen, and none without a ROM");
 		}

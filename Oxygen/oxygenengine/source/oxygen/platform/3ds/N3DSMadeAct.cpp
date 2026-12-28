@@ -5732,6 +5732,8 @@ namespace n3ds
 
 		uint8_t getNameCode(uint8_t zone, const std::string& name)
 		{
+			if (name == "NOWHERE" || name == "TIME-OUT")
+				return (name == "NOWHERE") ? CODE_NOWHERE : CODE_TIME_OUT;
 			for (const Theme& theme : getThemes())
 			{
 				if (theme.mZone != zone)
@@ -5750,6 +5752,11 @@ namespace n3ds
 		std::string getNameFromCode(uint8_t zone, uint8_t code)
 		{
 			std::string name;
+			if (code >= CODE_GOLDEN_VAULT && code <= CODE_TIME_OUT)
+			{
+				static const char* const PLACES[4] = { "a Golden Vault", "the Escape Zone", "Nowhere", "Time-Out" };
+				return PLACES[code - CODE_GOLDEN_VAULT];
+			}
 			if (code == PARK_CODE && zone == getThemes()[ROBOTNIKLAND].mZone)
 				return "Robotnikland";
 			for (const Theme& theme : getThemes())

@@ -23,6 +23,7 @@ namespace n3ds
 		uint16 getStartZoneAct();			// That's the one
 		void onGameStarts();				// Whatever starts: either the rush goes on with it, or it's over
 		bool isRunning();					// Until the menu comes back
+		bool isInVault();
 
 		// Before each frame of the game; "allowed" while the game is still in the mode it was started in
 		void onControls(bool allowed);

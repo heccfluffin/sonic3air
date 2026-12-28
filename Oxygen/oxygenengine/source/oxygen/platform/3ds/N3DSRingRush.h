@@ -72,6 +72,13 @@ namespace n3ds
 		static const int FRENZY_FRAMES = 10 * 60;
 		const char* getName(Frenzy frenzy);
 
+		// The wheel at the end of each act
+		static const int NUM_PRIZES = 8;
+		static const int PRIZE_TIME = -1;				// The rings for the seconds left, once more
+		int getPrize(int slot, int round);				// In rings. The last act's are twice as much
+		int pickPrize(uint32_t random);					// Returns the slot; the large ones are rare
+		bool isJackpot(int slot);
+
 		class Rush
 		{
 		public:
@@ -99,6 +106,8 @@ namespace n3ds
 			int loseLife();								// The same
 			void onStarPost();
 			void onGoal();
+			int onPrize(int slot, bool perfect);		// After it, once in each act. Returns how many rings; twice as many for a perfect jump
+			inline int getPrizeRings(int round) const	{ return mPrizeRings[round]; }
 			Frenzy startFrenzy(uint32_t random);		// Never the same one twice in a row
 
 		private:
@@ -109,6 +118,7 @@ namespace n3ds
 			int mRings = 0;
 			int mFrames = 0;
 			int mTimeBonus = 0;
+			int mPrizeRings[NUM_ROUNDS] = {};
 			Frenzy mFrenzy = Frenzy::NONE;
 			Frenzy mLastFrenzy = Frenzy::NONE;
 			int mFrenzyFrames = 0;
