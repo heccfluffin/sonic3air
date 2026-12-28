@@ -5,6 +5,7 @@
 ## next | Dec 28, 2026
 - Rumor has it that Sonic has a cousin. Nobody in the family likes to talk about him. Robotnik knows how to reach him, and a friend's Switcheroo might, too. If he ever shows up at your place, get him through the act in one piece, and he'll come back whenever you like. Good luck. You'll need it.
 - Characters from mods have faces of their own in the Sonic Gear now! Amy, Mighty, Ray, Cream, Rouge, Metal Sonic, Mecha Sonic, Fang, Eggman, Shadow, Silver, Blaze, Espio and Vector, each with all six emotes. Your friends see them as well, also without the mod.
+- The mod browser has a RECOMMENDED page, and it opens with it: characters that ran in long tests with this port, and that it was made faster for. Amy, Mighty, Ray, Metal Sonic, Eggman, Rouge, Cream, Fang, Mecha Sonic, Shadow and Blaze!
 - Any other character from a mod gets the little picture that comes with the mod.
 - It works with MISC mods, too: friends see who you really play, like "Angel Island 1 as Fang", instead of Sonic or Knuckles. Blaze, Cream and others of the Standalone Characters Framework are recognized as well.
 - FASTER! The game's own work for each frame got about a fifth shorter, in all zones, with or without mods. That includes characters from mods, which keep the 3DS a lot busier: Amy, Cream, Shadow, Blaze and all the others. Mods that do the same things again and again gain even more. The mods themselves stay as they are.

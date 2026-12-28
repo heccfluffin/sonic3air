@@ -25,6 +25,7 @@ namespace n3ds
 	{
 		enum class Listing
 		{
+			RECOMMENDED,	// Tried out on this port, see getRecommendedNote. All on one page
 			POPULAR,		// Most downloaded
 			NEWEST,
 			TOP_RATED,		// Most liked
@@ -44,6 +45,7 @@ namespace n3ds
 			int64_t mDateUpdated = 0;
 			bool mHasFiles = true;
 			bool mObsolete = false;
+			std::string mNote;				// Only in the recommended ones: what's good to know, or empty
 		};
 
 		struct FileInfo
@@ -192,8 +194,10 @@ namespace n3ds
 
 		// The pieces, also used by the host test
 		void setBaseUrl(const std::string& baseUrl);		// Default "https://gamebanana.com"; the host and emulator tests use a local server
+		const char* getRecommendedNote(uint32_t modId);		// Maybe an empty text; nullptr if it isn't one of the recommended ones
 		std::string getListUrl(Listing listing, const std::string& search, int page);
 		std::string getDetailsUrl(uint32_t modId);
+		bool parseRecommended(const std::string& json, std::vector<ModSummary>& outMods, std::string& outError);
 		bool parseModList(const std::string& json, std::vector<ModSummary>& outMods, int& outTotal, std::string& outError);
 		bool parseModDetails(const std::string& json, ModDetails& outDetails, std::string& outError);
 		std::string htmlToText(const std::string& html);

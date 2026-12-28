@@ -595,7 +595,7 @@ all there again when you switch them back on. The save state buttons on the touc
 
 **The easiest way: right from GameBanana.** In the game's **Mods** menu, choose **Browse mods on GameBanana** (or press
 **START** once you have mods). You get the Sonic 3 A.I.R. mods from [gamebanana.com](https://gamebanana.com/games/6878)
-with their preview pictures: **L / R** switch between Popular, Newest, Top rated and Search, **left / right** turn the
+with their preview pictures: **L / R** switch between Recommended (characters that ran in long tests with this port), Popular, New, Top and Search, **left / right** turn the
 pages, **Y** searches (with the 3DS keyboard), **A** shows a mod's description, its preview pictures (**L / R** for the
 others) and its files. Mods you installed from there show **INSTALLED**, or **UPDATE!** once there's a newer version. Press **A** there to download
 and install it: it's unpacked to the SD card and turned on. Mods come as `.zip`, `.rar` or `.7z`, and the 3DS unpacks

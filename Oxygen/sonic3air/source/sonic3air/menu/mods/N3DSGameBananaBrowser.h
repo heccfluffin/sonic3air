@@ -86,7 +86,7 @@ private:
 	View mView = View::LIST;
 
 	// List
-	n3ds::gamebanana::Listing mListing = n3ds::gamebanana::Listing::POPULAR;
+	n3ds::gamebanana::Listing mListing = n3ds::gamebanana::Listing::RECOMMENDED;
 	std::string mSearch;
 	int mPage = 1;
 	int mSelected = 0;

@@ -42,7 +42,7 @@ namespace
 	const int VISIBLE_DOWNLOADS = 4;
 	const int DOWNLOAD_ROW_HEIGHT = 31;
 
-	const char* const LISTING_NAMES[] = { "Popular", "Newest", "Top rated", "Search" };
+	const char* const LISTING_NAMES[] = { "Recommended", "Popular", "New", "Top", "Search" };
 
 	Color withAlpha(Color color, float alpha)
 	{
@@ -317,7 +317,7 @@ void GameBananaBrowser::updateList(float timeElapsed)
 	// L / R: which list
 	if (keys.L.justPressed() || keys.R.justPressed())
 	{
-		const int listings = 4;
+		const int listings = 5;
 		const int next = ((int)mListing + (keys.R.justPressed() ? 1 : listings - 1)) % listings;
 		GameMenuBase::playMenuSound(0x5b);
 		if ((Listing)next == Listing::SEARCH && mSearch.empty())
@@ -813,7 +813,7 @@ void GameBananaBrowser::renderList(Drawer& drawer, float alpha)
 	else
 		renderDownloadsButton(drawer, 6, 5, 104, alpha);
 	int tabX = 392;
-	for (int i = 3; i >= 0; --i)
+	for (int i = 4; i >= 0; --i)
 	{
 		std::string name = LISTING_NAMES[i];
 		if (i == (int)Listing::SEARCH && !mSearch.empty())
@@ -826,7 +826,8 @@ void GameBananaBrowser::renderList(Drawer& drawer, float alpha)
 		drawer.printText(global::mOxyfontSmall, Recti(tabX, 5, width, 15), name, 5, active ? Color(0.1f, 0.1f, 0.15f, alpha) : gray);
 		tabX -= 2;
 	}
-	drawer.printText(global::mOxyfontTiny, Recti(tabX - 26, 5, 24, 15), "L / R", 6, gray);
+	if (tabX >= 138)
+		drawer.printText(global::mOxyfontTiny, Recti(tabX - 26, 5, 24, 15), "L / R", 6, gray);
 	drawer.drawRect(Rectf(6.0f, 24.0f, 388.0f, 1.0f), Color(0.3f, 0.4f, 0.7f, alpha));
 
 	if (!mOnline)
@@ -890,7 +891,9 @@ void GameBananaBrowser::renderList(Drawer& drawer, float alpha)
 			drawer.printText(global::mOxyfontSmall, Recti(392 - likesWidth, y + 4, 0, 10), likes, 1, Color(1.0f, 0.62f, 0.7f, alpha));
 
 			std::string info = "by " + mod.mAuthor;
-			if (!mod.mCategory.empty())
+			if (!mod.mNote.empty())
+				info = mod.mNote + "  -  " + info;
+			else if (!mod.mCategory.empty())
 				info += "  -  " + mod.mCategory;
 			drawer.printText(global::mOxyfontSmall, Recti(textX, y + 19, 0, 10), fitText(global::mOxyfontSmall, info, 300 - textX), 1, gray);
 			// Already there? Then whether GameBanana has a newer version than the one installed
@@ -919,7 +922,9 @@ void GameBananaBrowser::renderList(Drawer& drawer, float alpha)
 	// Footer: page and controls
 	drawer.drawRect(Rectf(6.0f, (float)FOOTER_Y - 3, 388.0f, 1.0f), Color(0.3f, 0.4f, 0.7f, alpha));
 	const int pages = std::max(1, (mState.mTotalMods + mState.mPerPage - 1) / std::max(mState.mPerPage, 1));
-	if (mState.mListLoad == Load::READY && !mods.empty())
+	if (mState.mListLoad == Load::READY && mListing == Listing::RECOMMENDED)
+		drawer.printText(global::mOxyfontSmall, Recti(8, FOOTER_Y, 0, 10), "Tried out on this port", 1, Color(0.5f, 1.0f, 0.55f, alpha));
+	else if (mState.mListLoad == Load::READY && !mods.empty())
 		drawer.printText(global::mOxyfontSmall, Recti(8, FOOTER_Y, 0, 10), "Page " + std::to_string(mPage) + " of " + std::to_string(pages) + "  (left / right)", 1, gray);
 	drawer.printText(global::mOxyfontSmall, Recti(392, FOOTER_Y, 0, 10), "A: details   Y: search   B: back", 3, yellow);
 }
@@ -989,6 +994,8 @@ void GameBananaBrowser::renderDetails(Drawer& drawer, float alpha)
 		drawer.printText(global::mOxyfontSmall, Recti(160, y, 0, 10), "Updated " + formatDate(details.mDateUpdated), 1, gray);
 	if (details.mObsolete)
 		drawer.printText(global::mOxyfontSmall, Recti(392, y, 0, 10), "marked outdated", 3, Color(1.0f, 0.6f, 0.4f, alpha));
+	else if (nullptr != getRecommendedNote(details.mId))
+		drawer.printText(global::mOxyfontSmall, Recti(392, y, 0, 10), "recommended", 3, Color(0.5f, 1.0f, 0.55f, alpha));
 
 	// Middle: the description, scrollable
 	const int descTop = 95;

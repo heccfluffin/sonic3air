@@ -117,16 +117,41 @@ namespace n3ds
 
 			// --- JSON helpers ---
 
-			bool parseJson(const std::string& text, Json::Value& outRoot, std::string& outError)
+			// Mods that ran in long tests with this port, and that it was made faster for. Only their numbers on GameBanana: everything
+			// else comes from there, and the mods stay as their authors made them
+			struct Recommended
+			{
+				uint32_t mModId;
+				const char* mNote;
+			};
+			const Recommended RECOMMENDED_MODS[] =
+			{
+				{ 650382, "Amy, Mighty and Ray" },
+				{ 500302, "Amy" },
+				{ 690867, "Metal Sonic" },
+				{ 592613, "Eggman" },
+				{ 594614, "Rouge" },
+				{ 649183, "Cream" },
+				{ 646931, "Fang" },
+				{ 667056, "Mecha Sonic" },
+				{ 401677, "Shadow" },
+				{ 580185, "needed for the two below" },
+				{ 596251, "Blaze, with the framework" },
+				{ 532047, "get the \"SCF port\" file" }
+			};
+
+			bool parseJson(const std::string& text, Json::Value& outRoot, std::string& outError, bool isList = false)
 			{
 				Json::CharReaderBuilder builder;
 				std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
 				std::string errors;
-				if (!reader->parse(text.data(), text.data() + text.size(), &outRoot, &errors) || !outRoot.isObject())
+				if (!reader->parse(text.data(), text.data() + text.size(), &outRoot, &errors) || !(outRoot.isObject() || (isList && outRoot.isArray())))
 				{
 					outError = "GameBanana sent something unexpected (not the usual answer).";
 					return false;
 				}
+				if (outRoot.isArray())
+					return true;
 				if (outRoot.isMember("_sErrorCode") || outRoot.isMember("_sErrorMessage"))
 				{
 					outError = "GameBanana says: " + toDisplayText(outRoot.get("_sErrorMessage", outRoot.get("_sErrorCode", "error")).asString());
@@ -190,7 +215,17 @@ namespace n3ds
 				std::vector<ModSummary> mods;
 				int total = 0;
 				std::string error = result.mError;
-				if (result.mSuccess && parseModList(body, mods, total, error))
+				bool parsed = false;
+				if (result.mSuccess && request.mListing == Listing::RECOMMENDED)
+				{
+					parsed = parseRecommended(body, mods, error);
+					total = (int)mods.size();
+				}
+				else if (result.mSuccess)
+				{
+					parsed = parseModList(body, mods, total, error);
+				}
+				if (parsed)
 					setListState(Load::READY, "", request, &mods, total);
 				else
 					setListState(Load::FAILED, error, request, nullptr, 0);
@@ -827,6 +862,16 @@ namespace n3ds
 			gBaseUrl = baseUrl;
 		}
 
+		const char* getRecommendedNote(uint32_t modId)
+		{
+			for (const Recommended& mod : RECOMMENDED_MODS)
+			{
+				if (mod.mModId == modId)
+					return mod.mNote;
+			}
+			return nullptr;
+		}
+
 		std::string getListUrl(Listing listing, const std::string& search, int page)
 		{
 			const std::string pageText = std::to_string(std::max(page, 1));
@@ -834,6 +879,14 @@ namespace n3ds
 			{
 				return gBaseUrl + "/apiv11/Util/Search/Results?_sModelName=Mod&_sOrder=best_match&_idGameRow=" + std::to_string(GAME_ID) +
 					   "&_sSearchString=" + http::urlEncode(search) + "&_nPage=" + pageText;
+			}
+			if (listing == Listing::RECOMMENDED)
+			{
+				std::string numbers;
+				for (const Recommended& mod : RECOMMENDED_MODS)
+					numbers += (numbers.empty() ? "" : ",") + std::to_string(mod.mModId);
+				return gBaseUrl + "/apiv11/Mod/Multi?_csvRowIds=" + numbers +
+					   "&_csvProperties=_idRow,_sName,_aSubmitter,_nLikeCount,_nViewCount,_tsDateUpdated,_tsDateAdded,_aPreviewMedia,_aRootCategory,_bIsObsolete";
 			}
 			const char* sort = (listing == Listing::NEWEST) ? "Generic_Newest" : (listing == Listing::TOP_RATED) ? "Generic_MostLiked" : "Generic_MostDownloaded";
 			return gBaseUrl + "/apiv11/Mod/Index?_nPage=" + pageText + "&_nPerpage=" + std::to_string(PER_PAGE) +
@@ -845,6 +898,54 @@ namespace n3ds
 			return gBaseUrl + "/apiv11/Mod/" + std::to_string(modId) +
 				   "?_csvProperties=_sName,_aSubmitter,_sText,_sDescription,_aFiles,_nDownloadCount,_nLikeCount,_nViewCount,_sVersion,"
 				   "_tsDateUpdated,_tsDateAdded,_aPreviewMedia,_aRootCategory,_bIsObsolete";
+		}
+
+		namespace
+		{
+			ModSummary readSummary(const Json::Value& record)
+			{
+				ModSummary mod;
+				mod.mId = (uint32_t)getNumber(record, "_idRow");
+				mod.mName = toDisplayText(getString(record, "_sName"));
+				mod.mAuthor = toDisplayText(getString(record["_aSubmitter"], "_sName"));
+				mod.mCategory = toDisplayText(getString(record["_aRootCategory"], "_sName"));
+				mod.mLikes = (int)getNumber(record, "_nLikeCount");
+				mod.mViews = (int)getNumber(record, "_nViewCount");
+				mod.mDateAdded = getNumber(record, "_tsDateAdded");
+				mod.mDateUpdated = std::max(getNumber(record, "_tsDateUpdated"), mod.mDateAdded);
+				mod.mHasFiles = !record.isMember("_bHasFiles") || record["_bHasFiles"].asBool();
+				mod.mObsolete = record["_bIsObsolete"].isBool() && record["_bIsObsolete"].asBool();
+				const Json::Value& images = record["_aPreviewMedia"]["_aImages"];
+				if (images.isArray() && !images.empty())
+					mod.mThumbnailUrl = getImageUrl(images[0], "_sFile100");
+				return mod;
+			}
+		}
+
+		bool parseRecommended(const std::string& json, std::vector<ModSummary>& outMods, std::string& outError)
+		{
+			outMods.clear();
+			Json::Value root;
+			if (!parseJson(json, root, outError, true))
+				return false;
+			if (!root.isArray())
+			{
+				outError = "GameBanana sent a list without mods in it.";
+				return false;
+			}
+			// In the order from here. One that's gone from GameBanana is simply left out
+			for (const Recommended& recommended : RECOMMENDED_MODS)
+			{
+				for (const Json::Value& record : root)
+				{
+					if (!record.isObject() || (uint32_t)getNumber(record, "_idRow") != recommended.mModId)
+						continue;
+					outMods.push_back(readSummary(record));
+					outMods.back().mNote = recommended.mNote;
+					break;
+				}
+			}
+			return true;
 		}
 
 		bool parseModList(const std::string& json, std::vector<ModSummary>& outMods, int& outTotal, std::string& outError)
@@ -864,20 +965,7 @@ namespace n3ds
 			{
 				if (!record.isObject() || getString(record, "_sModelName") != "Mod")
 					continue;
-				ModSummary mod;
-				mod.mId = (uint32_t)getNumber(record, "_idRow");
-				mod.mName = toDisplayText(getString(record, "_sName"));
-				mod.mAuthor = toDisplayText(getString(record["_aSubmitter"], "_sName"));
-				mod.mCategory = toDisplayText(getString(record["_aRootCategory"], "_sName"));
-				mod.mLikes = (int)getNumber(record, "_nLikeCount");
-				mod.mViews = (int)getNumber(record, "_nViewCount");
-				mod.mDateAdded = getNumber(record, "_tsDateAdded");
-				mod.mDateUpdated = std::max(getNumber(record, "_tsDateUpdated"), mod.mDateAdded);
-				mod.mHasFiles = !record.isMember("_bHasFiles") || record["_bHasFiles"].asBool();
-				mod.mObsolete = record["_bIsObsolete"].isBool() && record["_bIsObsolete"].asBool();
-				const Json::Value& images = record["_aPreviewMedia"]["_aImages"];
-				if (images.isArray() && !images.empty())
-					mod.mThumbnailUrl = getImageUrl(images[0], "_sFile100");
+				const ModSummary mod = readSummary(record);
 				if (mod.mId != 0)
 					outMods.push_back(mod);
 			}

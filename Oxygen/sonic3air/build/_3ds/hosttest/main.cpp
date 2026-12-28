@@ -4279,10 +4279,19 @@ void gameBanana()
 	const std::string searchUrl = gamebanana::getListUrl(gamebanana::Listing::SEARCH, "super sonic & tails", 1);
 	check(searchUrl.find("_sSearchString=super%20sonic%20%26%20tails&") != std::string::npos, "search address with the words encoded: " + searchUrl);
 
+	const std::string recommendedUrl = gamebanana::getListUrl(gamebanana::Listing::RECOMMENDED, "", 1);
+	check(recommendedUrl.find("https://gamebanana.com/apiv11/Mod/Multi?_csvRowIds=650382,500302,") == 0 && recommendedUrl.find(",532047&_csvProperties=_idRow,") != std::string::npos, "recommended mods, all with one request: " + recommendedUrl);
+
 	// Lists
 	{
 		std::vector<gamebanana::ModSummary> mods;
 		int total = 0;
+		std::string recommendedError;
+		const bool recommended = gamebanana::parseRecommended(readFile(fixtures + "gb_recommended.json"), mods, recommendedError);		// Comes in another order, and one is missing
+		check(recommended && mods.size() == 11 && mods[0].mId == 650382 && mods[0].mNote == "Amy, Mighty and Ray" && !mods[0].mAuthor.empty() && mods[0].mThumbnailUrl.find("/100-90_") != std::string::npos && mods.back().mId == 596251,
+			  "recommended: " + std::to_string(mods.size()) + " mods, first \"" + (mods.empty() ? std::string() : mods[0].mName) + "\"");
+		check(!gamebanana::parseRecommended("{\"_sErrorCode\":\"X\",\"_sErrorMessage\":\"Too many requests\"}", mods, recommendedError) && recommendedError.find("Too many") != std::string::npos && !gamebanana::parseRecommended("{}", mods, recommendedError), "recommended: errors are shown");
+		check(nullptr != gamebanana::getRecommendedNote(596251) && nullptr == gamebanana::getRecommendedNote(1), "which ones are recommended");
 		std::string error;
 		const bool parsed = gamebanana::parseModList(readFile(fixtures + "gb_list_popular.json"), mods, total, error);
 		check(parsed && mods.size() == 15 && total > 6000, "most downloaded: " + std::to_string(mods.size()) + " mods of " + std::to_string(total));
