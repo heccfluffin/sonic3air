@@ -2,6 +2,15 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 28, 2026
+- CO-OP is here! Play an act together with a friend nearby, each on your own 3DS. In the Sonic Gear, go to RACE, switch it to CO-OP, pick an act and tap INVITE. Your friend is really there, in full color.
+- One world for both: rings count for the two of you, no matter who gets them. Badniks, monitors and star posts are shared, and you beat the bosses together, hit by hit.
+- It works with the ACT MACHINE, too! Both 3DSes build the very same brand-new act, and after each one, the next is waiting. As many as you like.
+- Too far behind? Hold SELECT (or tap CATCH UP) to get to your friend's star post, with your rings. If they're at the goal already, you can go right there.
+- Get to the goal within 10 seconds of each other for a HIGH FIVE and 150 rings each. Otherwise it's 100.
+- A lost connection doesn't end the act: you can finish it on your own.
+- You both need this build or a newer one. For the Act Machine, it has to be the very same build.
+
 ## b152 | Dec 28, 2026
 - MECHA SONIC, a new card in the CHALLENGE tab: a real boss fight against the robot that wants to be the only Sonic! He homes in, bounces, spins and slides, and always shows what's next. Get him while he isn't rolled up.
 - Beaten? Not yet. The Master Emerald turns him into SUPER MECHA SONIC: jet dashes, energy orbs, rings in all directions. Nothing hurts him until his power is used up, so watch the bar below his name.

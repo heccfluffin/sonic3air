@@ -708,6 +708,7 @@ void Game::onUpdateControls()
 		n3ds::musiclock::nextFrame();
 		n3ds::chaosmode::onControls(mMode == Mode::ACT_SELECT);
 		n3ds::rushmode::onControls(mMode == Mode::ACT_SELECT);
+		n3ds::liverace::onControls();
 
 		// Gifts and pranks from friends nearby: not in Time Attack, a race or a Chaos Challenge, that would be too easy (or not)
 		const bool visitorsAllowed = isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !n3ds::chaosmode::isRunning() && !racing && !rushing;

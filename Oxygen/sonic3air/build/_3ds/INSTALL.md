@@ -499,6 +499,15 @@ color themes.
 - **Race:** choose one of 19 acts and who you play, then invite a friend. Once they say yes, both games start the act at the same
   time, and you see each other as a ghost. The first one through wins. A race ends the game you're in, so save first. There are no
   save states in it, and lives and time don't run out. Knuckles has his own way through some acts.
+- **Co-op:** switch RACE to CO-OP at the bottom left of the same page, choose an act and invite a friend. You play it at the same time, each on
+  your own 3DS, and share one world: rings count for both, badniks, bosses and star posts are for both, and so is what's in a monitor if you're
+  both near it (except for Robotnik). What's gone stays gone, also if one of you loses a try and starts again at the star post; only the monitors come back.
+  - Besides the 19 acts there's the **Act Machine**, with a zone of your choice or a surprise: both 3DSes build the same new act.
+  - **Hold SELECT** (or tap CATCH UP / TO THE GOAL) to get to the star post your friend has reached, or to the goal once they're there.
+  - Everybody gets 100 rings for the Ring Bank and 10 XP for each act, 150 rings if you get there within 10 seconds of each other, and 50 if you
+    were carried to the goal. Then **A** goes on with the next act, once both of you want to.
+  - If the connection gets lost, you can finish the act alone. If your friend has mods that change the act, you're told, and nothing is shared.
+  - Both need build b153 or newer, and the very same build for the Act Machine.
 - **Bank:** the Ring Bank, Robotnik's vault on the Flying Battery. All rings you collect fall into its capsule as well, you don't have to do anything for it.
   When it's full, kick it three times: it pops open, and you get what's shown as the next prize. There are three color themes, five
   pranks, a bonus box and vouchers, the last of the eleven at 30,000 rings; after that, there's a bonus box or two vouchers every

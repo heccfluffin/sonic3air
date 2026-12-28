@@ -10,6 +10,7 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "sonic3air/data/N3DSCoop.h"
 #include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSLiveRace.h"
 #include "sonic3air/helper/GameUtils.h"
@@ -30,6 +31,8 @@
 #include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSPassersby.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
+#include "oxygen/platform/3ds/N3DSChallenges.h"
+#include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/parts/palette/Palette.h"
 #include "oxygen/simulation/EmulatorInterface.h"
@@ -53,6 +56,13 @@ namespace n3ds
 			const float RESULT_TIME = 20.0f;			// Then it's back to the menu by itself
 			const size_t MAX_WAY = 600;
 
+			// Co-op
+			const uint8 TEAM_WANTS_NEXT = 0x01;
+			const uint8 TEAM_CARRIED = 0x02;
+			const uint32 TOGETHER_FRAMES = 10 * 60;
+			const int FAR_AWAY = 640;
+			const float JUMP_TIME = 0.8f;				// How long SELECT has to be held
+
 			View gView;
 			uint8 gCharacter = 1;
 			uint64 gPartner = 0;
@@ -67,6 +77,9 @@ namespace n3ds
 			std::string gBigText;
 			DrawerTexture gBigTexture;
 			PaletteBase gOtherPalettes[2];	// For the other one's character, if it's one of a mod
+			Jump gJump = Jump::NONE;
+			float gJumpHeld = 0.0f;
+			bool gToldOtherFinish = false;
 
 			EmulatorInterface& emu()	{ return EmulatorInterface::instance(); }
 			Simulation& simulation()	{ return Application::instance().getSimulation(); }
@@ -89,6 +102,9 @@ namespace n3ds
 			void stopRace()
 			{
 				race::end();
+				coop::end();
+				gJump = Jump::NONE;
+				gJumpHeld = 0.0f;
 				if (gView.mPhase == Phase::NONE)
 					return;
 				hold(false);
@@ -122,6 +138,8 @@ namespace n3ds
 
 			void addToWay(std::vector<Vec2i>& way, const Vec2i& position)
 			{
+				if (position.x < 16 && position.y < 16)		// Not placed yet, right after loading
+					return;
 				if (!way.empty() && std::abs(way.back().x - position.x) + std::abs(way.back().y - position.y) < 24)
 					return;
 				if (way.size() >= MAX_WAY)
@@ -149,7 +167,7 @@ namespace n3ds
 				}
 				const uint8 renderFlags = (frame.mFlags & 0x03) | (((frame.mFlags & FLAG_PRIORITY) != 0) ? 0x40 : 0);
 				const uint16 frameNumber = (uint16)index;
-				const Color color(1.25f, 1.25f, 1.25f, 0.8f);
+				const Color color = gView.mIsCoop ? Color::WHITE : Color(1.25f, 1.25f, 1.25f, 0.8f);		// Not a ghost in co-op
 				uint8 characterIndex = clamp(gView.mOtherCharacter, 1, 3) - 1;
 				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 				if (characterIndex == 0 && (gView.mOtherLook.isSet() || extrachars::getPlaying() >= 0))
@@ -200,6 +218,160 @@ namespace n3ds
 				gView.mOtherFinish = session.getOtherFinish();
 			}
 
+			// ----- Co-op -----
+
+			void leaveForMenu()
+			{
+				gFading = true;
+				GameApp::instance().getGameView().startFadingOut();
+			}
+
+			void onOtherGone(bool left)
+			{
+				gView.mIsAlone = true;
+				gView.mOtherWantsNext = false;
+				gear::showNotice(gView.mName, left ? "had to go. You can finish this act!" : "is out of reach. You can finish this act!");
+				if (!left)
+					gear::setStatus(race::getProblem());
+				gearsounds::play(Sound::REFUSED);
+				RMX_LOG_INFO("Co-op: alone from here on, " << (left ? "they left" : race::getProblem()));
+			}
+
+			void finishTogether(race::Session& session, bool isCarried)
+			{
+				if (gView.mPhase != Phase::RACING)
+					return;
+				if (isCarried)
+					session.accessMyState().mFlags |= TEAM_CARRIED;
+				session.finish();
+				gView.mFinish = session.getFinish();
+				gView.mIsCarried = isCarried;
+				RMX_LOG_INFO("Co-op: there after " << getTimeText(gView.mFinish) << (isCarried ? ", carried" : ""));
+				setPhase(Phase::FINISHED);
+			}
+
+			void showResult()
+			{
+				gView.mShowsResult = true;
+				gPhaseTime = 0.0f;
+				const uint32 difference = (gView.mFinish > gView.mOtherFinish) ? (gView.mFinish - gView.mOtherFinish) : (gView.mOtherFinish - gView.mFinish);
+				gView.mIsTogether = (!gView.mIsAlone && !gView.mIsCarried && !gView.mOtherCarried && difference <= TOGETHER_FRAMES);
+				gView.mRewardRings = gView.mIsCarried ? 50 : gView.mIsTogether ? 150 : 100;
+				ringbank::payBonus(gView.mRewardRings);
+				challenges::addXp(10);
+				gearsounds::play(Sound::WIN);
+				const coop::Score& score = coop::getScore();
+				RMX_LOG_INFO("Co-op: act " << (gView.mRound + 1) << " is done, " << getTimeText(gView.mFinish) << " and " << getTimeText(gView.mOtherFinish) << (gView.mIsTogether ? ", together" : "") << "; rings " << score.mRings << " and " << score.mOtherRings <<
+							 ", badniks " << score.mBadniks << " and " << score.mOtherBadniks << ", boss hits " << score.mBossHits << " and " << score.mOtherBossHits << "; pays " << gView.mRewardRings);
+			}
+
+			void startNextAct(race::Session& session)
+			{
+				session.nextRound();
+				gView.mRound = (int)session.getRound();
+				gView.mTime = gView.mFinish = gView.mOtherFinish = 0;
+				gView.mWay.clear();
+				gView.mOtherWay.clear();
+				gView.mIsCarried = gView.mOtherCarried = gView.mShowsResult = gView.mIsTogether = gView.mWantsNext = gView.mOtherWantsNext = false;
+				gToldOtherFinish = false;
+				setPhase(Phase::CONNECTING);
+				leaveForMenu();			// Only that the next act comes after it
+			}
+
+			void updateNews()
+			{
+				for (coop::News news = coop::takeNews(); news != coop::News::NONE; news = coop::takeNews())
+				{
+					switch (news)
+					{
+						case coop::News::STAR_POST:	 gear::showNotice(gView.mName, "touched a star post. It counts for you, too!");  break;
+						case coop::News::LOST_TRY:	 gear::showNotice(gView.mName, "lost a try. Ouch!");  break;
+						case coop::News::BOSS:		 gear::showNotice(gView.mName, "is hitting the boss!");  break;
+						case coop::News::OTHER_ACT:	 gear::showNotice(gView.mName, "has another version of this act. Mods? Nothing is shared.");  break;
+						default:  break;
+					}
+				}
+			}
+
+			Jump findJump(const race::Session& session)
+			{
+				if (gView.mPhase != Phase::RACING || gView.mIsAlone || coop::isAtGoal() || simulation().getSpeed() <= 0.0f)
+					return Jump::NONE;
+				if (gView.mOtherFinish != 0)
+					return Jump::GOAL;
+				if (gView.mWay.empty() || gView.mOtherWay.empty() || !coop::canCatchUp(session))
+					return Jump::NONE;
+				const Vec2i distance = gView.mWay.back() - gView.mOtherWay.back();
+				return (std::abs(distance.x) + std::abs(distance.y) >= FAR_AWAY) ? Jump::STAR_POST : Jump::NONE;
+			}
+
+			void doJump(race::Session& session)
+			{
+				gJumpHeld = 0.0f;
+				if (gJump == Jump::STAR_POST)
+				{
+					gearsounds::play(Sound::GO);
+					coop::catchUp(session);
+				}
+				else if (gJump == Jump::GOAL)
+				{
+					finishTogether(session, true);
+					hold(true);
+				}
+				gJump = Jump::NONE;
+			}
+
+			void updateCoop(float timeElapsed, race::Session& session)
+			{
+				const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
+				const race::TeamState& theirs = session.getTheirState();
+				gView.mOtherCarried = (theirs.mFlags & TEAM_CARRIED) != 0;
+				gView.mOtherWantsNext = !gView.mIsAlone && ((theirs.mFlags & TEAM_WANTS_NEXT) != 0 || session.hasOtherMovedOn());
+				updateNews();
+				if (gView.mOtherFinish != 0 && !gToldOtherFinish)
+				{
+					gToldOtherFinish = true;
+					if (gView.mPhase == Phase::RACING)
+					{
+						gear::showNotice(gView.mName, "is at the goal! " + getTimeText(gView.mOtherFinish) + ". Your turn!");
+						gearsounds::play(Sound::ARRIVED);
+					}
+				}
+
+				gJump = findJump(session);
+				gJumpHeld = (gJump != Jump::NONE && keys.Back.isPressed()) ? (gJumpHeld + timeElapsed) : 0.0f;
+				if (gJumpHeld >= JUMP_TIME)
+					doJump(session);
+
+				if (gView.mPhase != Phase::FINISHED || gFading)
+					return;
+				if (coop::isCelebrationOver())
+					hold(true);
+				if (!gView.mShowsResult)
+				{
+					if (gHeld && (gView.mOtherFinish != 0 || gView.mIsAlone))
+						showResult();
+					return;
+				}
+				if (gPhaseTime < 1.0f)
+					return;
+				if (keys.B.justPressed())
+				{
+					leaveForMenu();
+				}
+				else if (keys.A.justPressed() || keys.Start.justPressed())
+				{
+					if (gView.mIsAlone)
+						leaveForMenu();
+					else if (!gView.mWantsNext)
+						wantNext();
+				}
+				if (gView.mWantsNext)
+					session.accessMyState().mFlags |= TEAM_WANTS_NEXT;
+				if (gView.mWantsNext && gView.mOtherWantsNext)
+					startNextAct(session);
+			}
+
 			void updateWaiting(int countdown)
 			{
 				const int count = (countdown < 0) ? 0 : (countdown + 999) / 1000;
@@ -220,12 +392,6 @@ namespace n3ds
 					gearsounds::play(Sound::COUNT);
 				}
 				gCount = count;
-			}
-
-			void leaveForMenu()
-			{
-				gFading = true;
-				GameApp::instance().getGameView().startFadingOut();
 			}
 
 			// ----- Drawing -----
@@ -262,10 +428,55 @@ namespace n3ds
 					myName = "You";
 				const Color yellow(1.0f, 0.88f, 0.35f);
 				drawer.printText(global::mOxyfontRegular, Recti(centerX - 24, y, 0, 10), myName, 3, Color::WHITE);
-				drawer.printText(global::mOxyfontRegular, Recti(centerX, y, 0, 10), "VS", 5, yellow);
+				drawer.printText(global::mOxyfontRegular, Recti(centerX, y, 0, 10), gView.mIsCoop ? "&" : "VS", 5, yellow);
 				drawer.printText(global::mOxyfontRegular, Recti(centerX + 24, y, 0, 10), gView.mName, 1, Color::WHITE);
 				drawer.printText(global::mOxyfontTiny, Recti(centerX - 24, y + 13, 0, 10), gView.mCharacterName, 3, Color(0.7f, 0.85f, 1.0f));
 				drawer.printText(global::mOxyfontTiny, Recti(centerX + 24, y + 13, 0, 10), gView.mOtherCharacterName, 1, Color(0.7f, 0.85f, 1.0f));
+			}
+
+			// The end of an act in co-op
+			void drawTogether(Drawer& drawer, int width, float shown)
+			{
+				const int centerX = width / 2;
+				const Color yellow(1.0f, 0.88f, 0.35f);
+				const Color blue(0.7f, 0.85f, 1.0f);
+				if (!gView.mShowsResult)
+				{
+					if (!gHeld)			// The act's own results have the screen
+						return;
+					drawStripe(drawer, width, 10, 24, shown);
+					if (shown >= 1.0f)
+						drawer.printText(global::mOxyfontRegular, Recti(centerX, 12, 0, 20), "You made it! " + gView.mName + " is still on the way" + std::string((size_t)(gPhaseTime * 2.0f) % 4, '.'), 5, Color::WHITE);
+					return;
+				}
+				drawStripe(drawer, width, 10, 142, shown);
+				if (shown < 1.0f)
+					return;
+				drawBig(drawer, gView.mIsTogether ? "HIGH FIVE" : "ACT CLEARED", centerX, 36, 2, Color::WHITE);
+				const coop::Score& score = coop::getScore();
+				std::string myName = profile::getNickname();
+				if (myName.empty())
+					myName = "You";
+				const int left = centerX - 20;
+				const int right = centerX + 110;
+				drawer.printText(global::mOxyfontSmall, Recti(left, 58, 0, 12), myName, 3, yellow);
+				drawer.printText(global::mOxyfontSmall, Recti(right, 58, 0, 12), gView.mName, 3, yellow);
+				const auto line = [&](int y, const std::string& title, const std::string& mine, const std::string& theirs)
+				{
+					drawer.printText(global::mOxyfontTiny, Recti(centerX - 150, y, 0, 12), title, 1, blue);
+					drawer.printText(global::mOxyfontSmall, Recti(left, y - 1, 0, 12), mine, 3, Color::WHITE);
+					drawer.printText(global::mOxyfontSmall, Recti(right, y - 1, 0, 12), theirs, 3, Color::WHITE);
+				};
+				line(73, "TIME", gView.mIsCarried ? std::string("carried") : getTimeText(gView.mFinish), gView.mOtherCarried ? std::string("carried") : (gView.mOtherFinish != 0) ? getTimeText(gView.mOtherFinish) : std::string("-"));
+				line(86, "RINGS", std::to_string(score.mRings), std::to_string(score.mOtherRings));
+				line(99, "BADNIKS", std::to_string(score.mBadniks), std::to_string(score.mOtherBadniks));
+				const bool hadBoss = (score.mBossHits + score.mOtherBossHits > 0);
+				if (hadBoss)
+					line(112, "BOSS HITS", std::to_string(score.mBossHits), std::to_string(score.mOtherBossHits));
+				drawer.printText(global::mOxyfontTiny, Recti(centerX, hadBoss ? 125 : 118, 0, 10), String(0, gView.mIsTogether ? "Side by side to the goal: +%u rings for the bank!" : "+%u rings for the bank!", (unsigned)gView.mRewardRings), 5, yellow);
+				const std::string keys = gView.mIsAlone ? std::string("A: Back to the menu") : gView.mWantsNext ? ("Waiting for " + gView.mName + std::string((size_t)(gPhaseTime * 2.0f) % 4, '.')) :
+										 gView.mOtherWantsNext ? (gView.mName + " wants to go on!   A: Next act   B: Menu") : std::string("A: Next act   B: Back to the menu");
+				drawer.printText(global::mOxyfontTiny, Recti(centerX, 137, 0, 10), keys, 5, Color::WHITE);
 			}
 		}
 
@@ -299,6 +510,11 @@ namespace n3ds
 
 		void cancel()
 		{
+			if (gView.mIsCoop && isInAct())
+			{
+				leave();
+				return;
+			}
 			if (gView.mPhase == Phase::RACING && !gAnnounced)
 				announce(Outcome::LOST);
 			stopRace();
@@ -306,26 +522,79 @@ namespace n3ds
 
 		void leave()
 		{
+			if (gView.mIsCoop)
+			{
+				if (isInAct() && !gFading)
+				{
+					// The game in between isn't one to go on with: it's the act of both
+					RMX_LOG_INFO("Co-op: left");
+					setPhase(Phase::FINISHED);
+					leaveForMenu();
+				}
+				return;
+			}
 			if (gView.mPhase == Phase::FINISHED && gAnnounced && !gFading)
 				leaveForMenu();
 		}
 
 		void onGameStarts()
 		{
-			if (!gStarting && isInAct())
-				cancel();
+			if (!gStarting)
+				onGameLeft();
 		}
 
 		void onGameLeft()
 		{
-			if (isInAct())
+			if (!isInAct())
+				return;
+			if (gView.mIsCoop)
+				stopRace();
+			else
 				cancel();
+		}
+
+		Jump getJump()
+		{
+			return gJump;
+		}
+
+		void jump()
+		{
+			race::LockedSession session;
+			doJump(*session.operator->());
+		}
+
+		void wantNext()
+		{
+			if (!gView.mIsCoop || !gView.mShowsResult || gView.mIsAlone || gView.mWantsNext)
+				return;
+			gView.mWantsNext = true;		// The other one gets to know with the next frame
+			gearsounds::play(Sound::TAP);
+		}
+
+		void onControls()
+		{
+			if (!isInAct() || !gView.mIsCoop)
+				return;
+			const bool wasAtGoal = coop::isAtGoal();
+			coop::onControls();
+			if (!wasAtGoal && coop::isAtGoal())
+			{
+				race::LockedSession session;
+				finishTogether(*session.operator->(), false);
+			}
 		}
 
 		void onActCompleted(uint8 zone, uint8 act)
 		{
 			if (gView.mPhase != Phase::RACING || gView.mZoneAndAct != (((uint16)zone << 8) | act))
 				return;
+			if (gView.mIsCoop)
+			{
+				race::LockedSession session;
+				finishTogether(*session.operator->(), false);
+				return;
+			}
 			{
 				race::LockedSession session;
 				session->finish();
@@ -347,10 +616,19 @@ namespace n3ds
 					stopRace();
 				uint8 zone = 0;
 				uint8 act = 0;
-				chaos::getAct(start.mAct, zone, act);
 				gView = View();
 				gView.mName = start.mPartnerName;
-				gView.mZoneAndAct = ((uint16)zone << 8) | act;
+				gView.mIsCoop = (start.mAct & coop::INVITE_FLAG) != 0;
+				gToldOtherFinish = false;
+				if (gView.mIsCoop)
+				{
+					coop::begin(start.mAct & ~coop::INVITE_FLAG, start.mNumber);
+				}
+				else
+				{
+					chaos::getAct(start.mAct, zone, act);
+					gView.mZoneAndAct = ((uint16)zone << 8) | act;
+				}
 				gView.mCharacter = getCharacter();
 				Look look;
 				if (gView.mCharacter >= extrachars::FIRST)
@@ -368,9 +646,11 @@ namespace n3ds
 				request.mNumber = start.mNumber;
 				request.mCharacter = (gView.mCharacter >= extrachars::FIRST) ? 1 : gView.mCharacter;
 				request.mLook = look;
+				request.mIsTeam = gView.mIsCoop;
 				race::start(request);
 				setPhase(Phase::CONNECTING);
-				RMX_LOG_INFO("Live race: against " << gView.mName << " in " << rmx::hexString(gView.mZoneAndAct, 4));
+				const std::string what = gView.mIsCoop ? coop::getChoiceText(start.mAct & ~coop::INVITE_FLAG) : rmx::hexString(gView.mZoneAndAct, 4);
+				RMX_LOG_INFO((gView.mIsCoop ? "Co-op: with " : "Live race: against ") << gView.mName << " in " << what);
 			}
 			if (!isActive())
 				return;
@@ -397,7 +677,10 @@ namespace n3ds
 				if (gView.mPhase == Phase::RACING || gView.mPhase == Phase::FINISHED)
 				{
 					updateRacing(timeElapsed, *session.operator->());
-					outcome = session->getOutcome();
+					if (gView.mIsCoop)
+						updateCoop(timeElapsed, *session.operator->());
+					else
+						outcome = session->getOutcome();
 				}
 				countdown = session->getCountdown(friends::getTime());
 				otherLeft = session->hasOtherLeft();
@@ -418,8 +701,17 @@ namespace n3ds
 				}
 			}
 
-			// Without the other one: only a result that's clear already counts
-			if (!gAnnounced && (link == LinkState::FAILED || link == LinkState::OFF || otherLeft))
+			// Without the other one: only a result that's clear already counts. In co-op, the act goes on
+			if (gView.mIsCoop && (gView.mPhase != Phase::CONNECTING || gView.mRound > 0))
+			{
+				if (!gView.mIsAlone && !gFading && (link == LinkState::FAILED || link == LinkState::OFF || otherLeft))
+				{
+					onOtherGone(otherLeft);
+				}
+				if (gView.mIsAlone && gView.mPhase == Phase::WAITING)
+					countdown = 0;
+			}
+			else if (!gAnnounced && (link == LinkState::FAILED || link == LinkState::OFF || otherLeft))
 			{
 				const std::string problem = otherLeft ? "changed their mind." : (gView.mPhase == Phase::CONNECTING) ? "couldn't be reached." : "is gone. This race doesn't count.";
 				gear::showNotice(gView.mName, problem);
@@ -436,7 +728,7 @@ namespace n3ds
 				{
 					if (!gFading)
 					{
-						if (link != LinkState::CONNECTED)
+						if (link != LinkState::CONNECTED && !gView.mIsAlone)
 							break;
 						gFading = true;
 						GameApp::instance().getGameView().startFadingOut();
@@ -444,11 +736,21 @@ namespace n3ds
 					else if (GameApp::instance().getGameView().isFadedOut())
 					{
 						gFading = false;
+						hold(false);
 						gHeld = false;
+						if (gView.mIsCoop)
+						{
+							gView.mZoneAndAct = coop::chooseAct((uint32)gView.mRound);
+						}
 						setPhase(Phase::LOADING);
 						gStarting = true;
 						GameApp::instance().startRace(gView.mZoneAndAct, gView.mCharacter);
 						gStarting = false;
+						if (gView.mIsCoop)
+						{
+							coop::install();
+							gView.mActText = coop::isMadeAct() ? coop::getActName() : gear::getZoneText((uint8)(gView.mZoneAndAct >> 8), (uint8)(gView.mZoneAndAct & 0xff));
+						}
 					}
 					break;
 				}
@@ -474,6 +776,8 @@ namespace n3ds
 						}
 						break;
 					}
+					if (gView.mIsCoop)
+						break;
 					if (!gAnnounced)
 					{
 						gPhaseTime = std::min(gPhaseTime, 3.0f);
@@ -507,11 +811,14 @@ namespace n3ds
 					gCount = 0;
 					setPhase(Phase::WAITING);
 					race::LockedSession session;
+					if (gView.mIsCoop)
+						coop::onReady(*session.operator->());
 					session->setReady(friends::getTime());
 				}
 				return;
 			}
-			if (gView.mPhase == Phase::FINISHED && (gameMode != 0x0c || zoneAndAct != gView.mZoneAndAct))
+			const bool isNextLoaded = (emu().readMemory16(0xfffffe10) != gView.mZoneAndAct) && gPhaseTime > 1.5f;		// In some zones, it's there long before its name comes up
+			if (gView.mPhase == Phase::FINISHED && (gameMode != 0x0c || zoneAndAct != gView.mZoneAndAct || isNextLoaded))
 			{
 				hold(true);			// It would go on to the next act
 				return;
@@ -537,6 +844,8 @@ namespace n3ds
 			bool hasOther = false;
 			{
 				race::LockedSession session;
+				if (gView.mIsCoop)
+					coop::onFrame(*session.operator->(), levelRunning);
 				session->addFrame(frame, levelRunning ? zoneAndAct : 0xffff);
 				hasOther = session->getNextFrame(otherFrame, otherZoneAndAct, otherIndex);
 			}
@@ -544,7 +853,9 @@ namespace n3ds
 				return;			// Loading again after losing a life
 			if (gView.mPhase == Phase::RACING)
 				addToWay(gView.mWay, getCommonPosition(frame.mX, frame.mY, frame.mFlags, zoneAndAct));
-			if (hasOther && otherZoneAndAct == zoneAndAct)
+			if (gView.mIsCoop)
+				coop::onFrameDrawn();
+			if (hasOther && otherZoneAndAct == zoneAndAct && !gView.mIsAlone)
 			{
 				if (gView.mOtherFinish == 0)
 					addToWay(gView.mOtherWay, getCommonPosition(otherFrame.mX, otherFrame.mY, otherFrame.mFlags, zoneAndAct));
@@ -575,7 +886,7 @@ namespace n3ds
 					drawStripe(drawer, width, height / 2 - 62, 116, shown);
 					if (shown < 1.0f)
 						break;
-					drawer.printText(global::mOxyfontRegular, Recti(centerX, height / 2 - 54, 0, 14), "LIVE RACE", 5, yellow);
+					drawer.printText(global::mOxyfontRegular, Recti(centerX, height / 2 - 54, 0, 14), gView.mIsCoop ? ("CO-OP:  " + gView.mActText) : std::string("LIVE RACE"), 5, yellow);
 					drawVersus(drawer, centerX, height / 2 - 34);
 					if (gCount >= 1 && gCount <= 3)
 					{
@@ -594,6 +905,15 @@ namespace n3ds
 				{
 					if (gGoTime > 0.0f)
 						drawBig(drawer, "GO!", centerX, height / 2 - 20, 3, Color(1.0f, 1.0f, 1.0f, saturate(gGoTime * 3.0f)));
+					if (gJump != Jump::NONE)
+					{
+						const std::string text = ((gJump == Jump::GOAL) ? "Hold SELECT: join " : "Hold SELECT: catch up with ") + gView.mName + ((gJump == Jump::GOAL) ? " at the goal" : "");
+						const int y = height - 16;
+						const int textWidth = global::mOxyfontTiny.getWidth(text) + 16;
+						drawer.drawRect(Recti(centerX - textWidth / 2, y, textWidth, 13), Color(0.06f, 0.10f, 0.30f, 0.8f));
+						drawer.drawRect(Recti(centerX - textWidth / 2, y + 11, roundToInt((float)textWidth * saturate(gJumpHeld / JUMP_TIME)), 2), yellow);
+						drawer.printText(global::mOxyfontTiny, Recti(centerX, y + 1, 0, 10), text, 5, Color::WHITE);
+					}
 					break;
 				}
 
@@ -601,6 +921,11 @@ namespace n3ds
 				{
 					if (gFading)
 						break;
+					if (gView.mIsCoop)
+					{
+						drawTogether(drawer, width, shown);
+						break;
+					}
 					if (!gAnnounced)
 					{
 						drawStripe(drawer, width, 10, 24, shown);

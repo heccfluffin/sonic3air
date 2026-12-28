@@ -21,6 +21,7 @@
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/audio/AudioOut.h"
+#include "sonic3air/data/N3DSCoop.h"
 #include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSFaceCam.h"
 #include "sonic3air/data/N3DSGiftDrop.h"
@@ -34,6 +35,7 @@
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
+#include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
@@ -94,6 +96,8 @@ namespace n3ds
 			const Recti NEXT_ACT_RECT(270, 30, 44, 46);
 			const Recti RACE_STATUS_RECT(6, 178, 308, 15);
 			const Recti INVITE_RECT(6, 204, 236, 30);
+			const Recti COOP_MODE_RECT(6, 204, 104, 30);
+			const Recti INVITE_SMALL_RECT(114, 204, 128, 30);
 			const Recti ACCEPT_RECT(6, 204, 116, 30);
 			const Recti DECLINE_RECT(126, 204, 116, 30);
 			// Log
@@ -464,7 +468,7 @@ namespace n3ds
 					case Activity::FRIENDS_PAGE:	 text = "Friends page";  break;
 					case Activity::SWAPPING_GHOSTS:	 text = "Wants to swap ghosts!";  break;
 					case Activity::FINDING_TEAM:	 text = "Wants to team up!";  break;
-					case Activity::RACING:			 text = "In a race";  break;
+					case Activity::RACING:			 text = "Racing or in co-op";  break;
 					default:						 text = (note.mPlace == friends::Place::NONE) ? "In the menus" : friends::describePlace(note.mPlace);  break;
 				}
 				if (!note.mLook.mName.empty() && (note.mActivity == Activity::PLAYING || note.mActivity == Activity::SPECIAL_STAGE || note.mActivity == Activity::BONUS_STAGE))
@@ -683,6 +687,7 @@ namespace n3ds
 					NONE, BACK, VIEW, THEME, POWER, VAULT_PAGE,											// Home
 					ROW, NEXT_PAGE, RADAR, REFRESH, EMOTE, GIFT, PRANKS, PRANK, RACE_THEM,			// Friends
 					PREVIOUS_ACT, NEXT_ACT, CHARACTER, RIVAL, INVITE, ACCEPT, DECLINE, CANCEL, GIVE_UP,		// Race
+					COOP_MODE, JUMP, NEXT_TOGETHER,											// Co-op
 					PERSON, PREVIOUS_PEOPLE, NEXT_PEOPLE,									// Log
 					KICK, WEAR, PRIZE_OK,													// Ring Bank
 					AGAIN, DONE, PERK, HEIST,												// Vault Defense
@@ -818,17 +823,26 @@ namespace n3ds
 					return only;
 				}
 
+				// Co-op needs a build that knows it, and the Act Machine makes the same acts only with exactly the same build
+				bool canPlayWith(const Friend& other) const
+				{
+					if (!mIsCoop)
+						return other.mNote.mCanRace;
+					const bool isSame = (other.mNote.mBuild == (uint16)updater::getOwnBuild());
+					return other.mNote.mCanRace && (isSame || (other.mNote.mBuild >= coop::FIRST_BUILD && !coop::isMadeChoice(mCoopAct)));
+				}
+
 				std::vector<const Friend*> getRivals() const
 				{
 					std::vector<const Friend*> rivals;
 					for (const Friend& other : mFriends)
 					{
-						if (isNearby(other) && other.mNote.mCanRace && rivals.size() < NUM_RIVALS)
+						if (isNearby(other) && canPlayWith(other) && rivals.size() < NUM_RIVALS)
 							rivals.push_back(&other);
 					}
 					// The chosen one always has a place
 					const Friend* chosen = findFriend(mSelected);
-					if (nullptr != chosen && isNearby(*chosen) && chosen->mNote.mCanRace && std::find(rivals.begin(), rivals.end(), chosen) == rivals.end())
+					if (nullptr != chosen && isNearby(*chosen) && canPlayWith(*chosen) && std::find(rivals.begin(), rivals.end(), chosen) == rivals.end())
 						rivals.back() = chosen;
 					return rivals;
 				}
@@ -844,6 +858,18 @@ namespace n3ds
 					return (rivals.size() == 1) ? rivals[0] : nullptr;
 				}
 
+				enum class CoopButton { NONE = 0, STAR_POST, GOAL, NEXT };
+				static CoopButton getCoopButton()
+				{
+					const liverace::View& view = liverace::getView();
+					if (!view.mIsCoop)
+						return CoopButton::NONE;
+					if (view.mShowsResult)
+						return view.mIsAlone ? CoopButton::NONE : CoopButton::NEXT;
+					const liverace::Jump jump = liverace::getJump();
+					return (jump == liverace::Jump::STAR_POST) ? CoopButton::STAR_POST : (jump == liverace::Jump::GOAL) ? CoopButton::GOAL : CoopButton::NONE;
+				}
+
 				RaceStep getRaceStep() const
 				{
 					if (liverace::isInAct())
@@ -855,6 +881,8 @@ namespace n3ds
 
 				std::string getActText(uint8 index) const
 				{
+					if (index & coop::INVITE_FLAG)
+						return coop::getChoiceText(index & ~coop::INVITE_FLAG);
 					uint8 zone = 0;
 					uint8 act = 0;
 					chaos::getAct(index, zone, act);
@@ -961,7 +989,8 @@ namespace n3ds
 								addButton(Action::NEXT_ACT, 0, NEXT_ACT_RECT);
 								for (int k = 0; k < (int)getRivals().size(); ++k)
 									addButton(Action::RIVAL, k, getRivalRect(k));
-								addButton(Action::INVITE, 0, INVITE_RECT);
+								addButton(Action::COOP_MODE, 0, COOP_MODE_RECT);
+								addButton(Action::INVITE, 0, INVITE_SMALL_RECT);
 							}
 							if (step == RaceStep::SETUP || step == RaceStep::INVITED)
 							{
@@ -976,7 +1005,12 @@ namespace n3ds
 							if (step == RaceStep::WAITING)
 								addButton(Action::CANCEL, 0, INVITE_RECT);
 							if (step == RaceStep::RUNNING)
-								addButton(Action::GIVE_UP, 0, INVITE_RECT);
+							{
+								const CoopButton extra = getCoopButton();
+								if (extra != CoopButton::NONE)
+									addButton((extra == CoopButton::NEXT) ? Action::NEXT_TOGETHER : Action::JUMP, 0, ACCEPT_RECT);
+								addButton(Action::GIVE_UP, 0, (extra != CoopButton::NONE) ? DECLINE_RECT : INVITE_RECT);
+							}
 							break;
 						}
 
@@ -1600,11 +1634,25 @@ namespace n3ds
 						case Action::PREVIOUS_ACT:
 						case Action::NEXT_ACT:
 						{
-							const int count = chaos::getNumActs();
-							mAct = (mAct + ((button.mAction == Action::NEXT_ACT) ? 1 : count - 1)) % count;
+							const int count = mIsCoop ? coop::getNumChoices() : chaos::getNumActs();
+							int& choice = mIsCoop ? mCoopAct : mAct;
+							choice = (choice + ((button.mAction == Action::NEXT_ACT) ? 1 : count - 1)) % count;
 							gearsounds::play(Sound::TAP);
 							break;
 						}
+
+						case Action::COOP_MODE:
+							mIsCoop = !mIsCoop;
+							gearsounds::play(Sound::TAP);
+							break;
+
+						case Action::JUMP:
+							liverace::jump();
+							break;
+
+						case Action::NEXT_TOGETHER:
+							liverace::wantNext();
+							break;
 
 						case Action::CHARACTER:
 							if (index != 0)
@@ -1633,7 +1681,7 @@ namespace n3ds
 						{
 							if (friends::isOnline())
 							{
-								refuse("Races are for friends nearby. Go BACK and tap LIVE!");
+								refuse("This is for friends nearby. Go BACK and tap LIVE!");
 								break;
 							}
 							if (!canSend())
@@ -1641,10 +1689,10 @@ namespace n3ds
 							const Friend* rival = getRival();
 							if (nullptr == rival)
 							{
-								refuse(getRivals().empty() ? "They need build b120 or newer to race." : "Against whom? Tap a friend first.");
+								refuse(!getRivals().empty() ? "With whom? Tap a friend first." : !mIsCoop ? "They need build b120 or newer to race." : coop::isMadeChoice(mCoopAct) ? "They need the very same build as you." : "They need build b153 or newer.");
 								break;
 							}
-							if (rival->mNote.mActivity == Activity::RACING || !friends::inviteToRace(rival->mNote.mId, (uint8)mAct))
+							if (rival->mNote.mActivity == Activity::RACING || !friends::inviteToRace(rival->mNote.mId, mIsCoop ? (uint8)(mCoopAct | coop::INVITE_FLAG) : (uint8)mAct))
 							{
 								refuse("That doesn't work right now. Try again in a moment.");
 								break;
@@ -1681,7 +1729,7 @@ namespace n3ds
 							{
 								mArmed = 100;
 								gearsounds::play(Sound::REFUSED);
-								setStatus("Really? Tap again to give up.", WARNING_COLOR);
+								setStatus(liverace::getView().mIsCoop ? "Really? Tap again to leave." : "Really? Tap again to give up.", WARNING_COLOR);
 								break;
 							}
 							liverace::cancel();
@@ -2195,7 +2243,7 @@ namespace n3ds
 					if (!begin(TITLE, TITLE_RECT, (uint64)mView * 1000000000 + (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
 						return;
 
-					static const char* const NAMES[17] = { "SONIC GEAR", "FRIENDS", "RACE", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND", "MY PET", "FRIEND CODES", "ADD A FRIEND" };
+					static const char* const NAMES[17] = { "SONIC GEAR", "FRIENDS", "RACE & CO-OP", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND", "MY PET", "FRIEND CODES", "ADD A FRIEND" };
 					const uint32 neon = getNeon(mView);
 					// The bar in the middle, with a line to each side
 					mDraw.fill(Recti(0, 23, WIDTH, 1), mix(rgb(0x000000), neon, 150));
@@ -2406,7 +2454,7 @@ namespace n3ds
 
 					const int nearby = countNearby();
 					const std::string here = madezone::isInstalled() ? madeact::getNameFromCode((uint8)(madezone::getZoneAct() >> 8), madeact::getNameCode((uint8)(madezone::getZoneAct() >> 8), madezone::getName())) : std::string();
-					drawStatus(Recti(6, 29, 308, 15), (mRace.mState == racetalk::State::INVITED) ? (mRace.mPartnerName + " wants to race! Tap RACE.") :
+					drawStatus(Recti(6, 29, 308, 15), (mRace.mState == racetalk::State::INVITED) ? (mRace.mPartnerName + ((mRace.mAct & coop::INVITE_FLAG) ? " wants to play together! Tap RACE." : " wants to race! Tap RACE.")) :
 												  ((friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : describeNearby(nearby)) + (here.empty() ? std::string() : ("  -  You're in " + here)));
 					drawFeatureButtons();
 					drawBankButton();
@@ -3333,7 +3381,8 @@ namespace n3ds
 				void drawRaceSetup()
 				{
 					const uint32 neon = theme().mRace;
-					if (begin(UPPER, ACT_RECT, (uint64)mAct + getPressedHash(Action::PREVIOUS_ACT, Action::NEXT_ACT)))
+					const int choice = mIsCoop ? mCoopAct : mAct;
+					if (begin(UPPER, ACT_RECT, (uint64)choice + (mIsCoop ? 500 : 0) + getPressedHash(Action::PREVIOUS_ACT, Action::NEXT_ACT)))
 					{
 						mDraw.drawPanel(PREVIOUS_ACT_RECT, neon, isPressed(Action::PREVIOUS_ACT) ? 256 : 90, 8, Canvas::TOP_LEFT | Canvas::BOTTOM_LEFT);
 						mDraw.drawPanel(NEXT_ACT_RECT, neon, isPressed(Action::NEXT_ACT) ? 256 : 90, 8, Canvas::TOP_RIGHT | Canvas::BOTTOM_RIGHT);
@@ -3341,8 +3390,8 @@ namespace n3ds
 						mDraw.drawArrow(NEXT_ACT_RECT.x + 21, NEXT_ACT_RECT.y + 23, true, rgb(0xffffff));
 						const Recti middle(ACT_RECT.x + 46, ACT_RECT.y, ACT_RECT.width - 92, ACT_RECT.height);
 						mDraw.drawPanel(middle, neon, 30, 0, 0);
-						mDraw.drawText(global::mOxyfontTiny, Recti(middle.x, middle.y + 5, middle.width, 10), String(0, "FIRST ONE THROUGH  -  %d / %d", mAct + 1, chaos::getNumActs()).toStdString(), 5, mix(neon, rgb(0xffffff), 130));
-						mDraw.drawText(global::mOxyfontRegular, Recti(middle.x, middle.y + 16, middle.width, 24), getActText((uint8)mAct), 5, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontTiny, Recti(middle.x, middle.y + 5, middle.width, 10), String(0, "%s  -  %d / %d", !mIsCoop ? "FIRST ONE THROUGH" : coop::isMadeChoice(mCoopAct) ? "TOGETHER, BRAND-NEW ACTS" : "TOGETHER, ONE WORLD", choice + 1, mIsCoop ? coop::getNumChoices() : chaos::getNumActs()).toStdString(), 5, mix(neon, rgb(0xffffff), 130));
+						mDraw.drawText(global::mOxyfontRegular, Recti(middle.x, middle.y + 16, middle.width, 24), getActText(mIsCoop ? (uint8)(mCoopAct | coop::INVITE_FLAG) : (uint8)mAct), 5, rgb(0xffffff));
 					}
 					drawCharacters(82);
 
@@ -3352,13 +3401,13 @@ namespace n3ds
 					for (const Friend* rival : rivals)
 						hash = hash * 31 + rmx::getMurmur2_64(rival->mNote.mName) + rival->mNote.mCharacters + rival->mNote.mLook.getColorsKey() * 7;
 					const Recti rivalsRect(6, 124, 308, 44);
-					if (begin(LOWER, rivalsRect, hash * 31 + rivals.size() + (friends::getVisibility() == Visibility::OFF ? 5 : friends::isOnline() ? 6 : 0)))
+					if (begin(LOWER, rivalsRect, hash * 31 + rivals.size() + (mIsCoop ? (coop::isMadeChoice(mCoopAct) ? 200 : 100) : 0) + (friends::getVisibility() == Visibility::OFF ? 5 : friends::isOnline() ? 6 : 0)))
 					{
 						if (rivals.empty())
 						{
 							mDraw.drawPanel(rivalsRect, theme().mFriends, 14, 8);
-							mDraw.drawText(global::mOxyfontSmall, Recti(rivalsRect.x, rivalsRect.y + 7, rivalsRect.width, 14), (friends::getVisibility() == Visibility::OFF) ? "The Gear is off: go BACK and tap LIVE." : friends::isOnline() ? "Races are for friends nearby: tap LIVE." : "Nobody nearby to race yet.", 5, rgb(0xffffff));
-							mDraw.drawText(global::mOxyfontTiny, Recti(rivalsRect.x, rivalsRect.y + 24, rivalsRect.width, 12), "Your friend needs build b120 or newer, too.", 5, mix(theme().mFriends, rgb(0xffffff), 150));
+							mDraw.drawText(global::mOxyfontSmall, Recti(rivalsRect.x, rivalsRect.y + 7, rivalsRect.width, 14), (friends::getVisibility() == Visibility::OFF) ? "The Gear is off: go BACK and tap LIVE." : friends::isOnline() ? "This is for friends nearby: tap LIVE." : mIsCoop ? "Nobody nearby to play with yet." : "Nobody nearby to race yet.", 5, rgb(0xffffff));
+							mDraw.drawText(global::mOxyfontTiny, Recti(rivalsRect.x, rivalsRect.y + 24, rivalsRect.width, 12), !mIsCoop ? "Your friend needs build b120 or newer, too." : coop::isMadeChoice(mCoopAct) ? "Your friend needs the very same build as you." : "Your friend needs build b153 or newer, too.", 5, mix(theme().mFriends, rgb(0xffffff), 150));
 						}
 						for (int k = 0; k < (int)rivals.size(); ++k)
 						{
@@ -3366,13 +3415,24 @@ namespace n3ds
 							const bool isChosen = (rivals[k] == chosen);
 							mDraw.drawPanel(rect, isChosen ? theme().mFriends : mix(theme().mFriends, rgb(0x404858), 170), isPressed(Action::RIVAL, k) ? 256 : isChosen ? 120 : 20, 7);
 							drawFace(rivals[k]->mNote.mCharacters, rivals[k]->mNote.mLook, rect.x + 7, rect.y + 10, isChosen ? 256 : 130);
-							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 32, rect.y + 7, rect.width - 36, 12), "AGAINST", 5, mix(theme().mFriends, rgb(0xffffff), 130));
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 32, rect.y + 7, rect.width - 36, 12), mIsCoop ? "WITH" : "AGAINST", 5, mix(theme().mFriends, rgb(0xffffff), 130));
 							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x + 32, rect.y + 19, rect.width - 36, 14), fitText(global::mOxyfontSmall, rivals[k]->mNote.mName, rect.width - 38), 5, isChosen ? rgb(0xffffff) : rgb(0xa0a8b8));
 						}
 					}
-					drawStatus(RACE_STATUS_RECT, "A race ends the game you're in, so save first");
-					if (begin(BOTTOM, Recti(6, 204, 236, 30), getPressedHash(Action::INVITE, Action::INVITE) + (nullptr != chosen ? 3 : 0)))
-						drawTextButton(INVITE_RECT, "INVITE!", neon, isPressed(Action::INVITE), nullptr != chosen);
+					drawStatus(RACE_STATUS_RECT, "This ends the game you're in, so save first");
+					if (begin(BOTTOM, Recti(6, 204, 236, 30), getPressedHash(Action::INVITE, Action::INVITE) + getPressedHash(Action::COOP_MODE, Action::COOP_MODE) + (nullptr != chosen ? 3 : 0) + (mIsCoop ? 5 : 0)))
+					{
+						// A switch with both words on it
+						const bool pressed = isPressed(Action::COOP_MODE);
+						for (int side = 0; side < 2; ++side)
+						{
+							const bool isOn = (mIsCoop == (side == 1));
+							const Recti half(COOP_MODE_RECT.x + side * 52, COOP_MODE_RECT.y, 52, COOP_MODE_RECT.height);
+							mDraw.drawPanel(half, isOn ? theme().mFriends : rgb(0x586070), (isOn || pressed) ? 200 : 20, 7, (side == 0) ? (Canvas::TOP_LEFT | Canvas::BOTTOM_LEFT) : (Canvas::TOP_RIGHT | Canvas::BOTTOM_RIGHT));
+							mDraw.drawText(global::mOxyfontSmall, Recti(half.x, half.y + (pressed ? 1 : 0), half.width, half.height), (side == 0) ? "RACE" : "CO-OP", 5, isOn ? rgb(0xffffff) : rgb(0x98a0b0));
+						}
+						drawTextButton(INVITE_SMALL_RECT, "INVITE!", neon, isPressed(Action::INVITE), nullptr != chosen);
+					}
 				}
 
 				void drawRaceInvitation()
@@ -3384,10 +3444,12 @@ namespace n3ds
 						mDraw.drawPanel(rect, neon, 40, 10);
 						const Friend* other = findFriend(mRace.mPartner);
 						drawFace((nullptr != other) ? other->mNote.mCharacters : 0, (nullptr != other) ? other->mNote.mLook : Look(), rect.x + 142, rect.y + 6, 256, 1);
-						mDraw.drawText(global::mOxyfontRegular, Recti(rect.x, rect.y + 32, rect.width, 16), mRace.mPartnerName + " wants to race!", 5, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontRegular, Recti(rect.x, rect.y + 32, rect.width, 16), mRace.mPartnerName + ((mRace.mAct & coop::INVITE_FLAG) ? " wants to play together!" : " wants to race!"), 5, rgb(0xffffff));
 						mDraw.drawText(global::mOxyfontRegular, Recti(rect.x, rect.y + 52, rect.width, 16), getActText(mRace.mAct), 5, mix(neon, rgb(0xffffff), 110));
 						const passersby::Person* person = passersby::get().find(mRace.mPartner);
-						if (nullptr != person && person->mRacesWon + person->mRacesLost > 0)
+						if ((mRace.mAct & coop::INVITE_FLAG) != 0)
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 72, rect.width, 10), "Co-op: rings, badniks and star posts are for both", 5, rgb(0xd8e4ff));
+						else if (nullptr != person && person->mRacesWon + person->mRacesLost > 0)
 							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 72, rect.width, 10), String(0, "So far: %d won, %d lost", (int)person->mRacesWon, (int)person->mRacesLost).toStdString(), 5, rgb(0xd8e4ff));
 					}
 					drawCharacters(128);
@@ -3422,7 +3484,7 @@ namespace n3ds
 							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x, rect.y + 88, rect.width, 14), "Stay close to each other!", 5, mix(neon, rgb(0xffffff), 110));
 						}
 					}
-					drawStatus(RACE_STATUS_RECT, connecting ? std::string("The race starts on its own in a moment") : ("You can keep playing until " + name + " says yes"));
+					drawStatus(RACE_STATUS_RECT, connecting ? std::string("It starts on its own in a moment") : ("You can keep playing until " + name + " says yes"));
 					if (begin(BOTTOM, Recti(6, 204, 236, 30), getPressedHash(Action::CANCEL, Action::CANCEL)))
 						drawTextButton(INVITE_RECT, "CANCEL", rgb(0xf04848), isPressed(Action::CANCEL));
 				}
@@ -3464,7 +3526,7 @@ namespace n3ds
 								for (size_t k = 0; k < way.size(); ++k)
 								{
 									const Vec2f position = origin + Vec2f((float)(way[k].x - low.x), (float)(way[k].y - low.y)) * scale;
-									if (k > 0)
+									if (k > 0 && std::abs(way[k].x - way[k - 1].x) + std::abs(way[k].y - way[k - 1].y) < 800)		// Not from where a try was lost to the star post
 										mDraw.drawLine(last, position, 0.6f, color, 170);
 									last = position;
 								}
@@ -3476,11 +3538,42 @@ namespace n3ds
 							}
 						}
 					}
+					if (race.mIsCoop)
+					{
+						drawCoopButtons(race);
+						return;
+					}
 					drawStatus(RACE_STATUS_RECT, (race.mOtherFinish != 0) ? (race.mName + " is there after " + liverace::getTimeText(race.mOtherFinish)) : ("Racing " + race.mName + " in " + getZoneText((uint8)(race.mZoneAndAct >> 8), (uint8)(race.mZoneAndAct & 0xff))));
 					const bool finished = (race.mPhase == liverace::Phase::FINISHED);
 					const bool hasResult = (race.mOutcome != race::Outcome::NONE);
 					if (begin(BOTTOM, Recti(6, 204, 236, 30), getPressedHash(Action::GIVE_UP, Action::GIVE_UP) + (finished ? 3 : 0) + (hasResult ? 5 : 0)))
 						drawTextButton(INVITE_RECT, finished ? "BACK TO THE MENU" : "GIVE UP", finished ? theme().mLine : rgb(0xf04848), isPressed(Action::GIVE_UP), !finished || hasResult);
+				}
+
+				void drawCoopButtons(const liverace::View& race)
+				{
+					const CoopButton extra = getCoopButton();
+					const bool finished = (race.mPhase == liverace::Phase::FINISHED);
+					std::string text = "With " + race.mName + " in " + race.mActText;
+					if (race.mIsAlone)
+						text = race.mName + " is gone, but the act isn't over";
+					else if (race.mWantsNext)
+						text = "Waiting for " + race.mName + "...";
+					else if (race.mOtherWantsNext)
+						text = race.mName + " wants to go on!";
+					else if (race.mShowsResult)
+						text = "Done! On to the next act?";
+					else if (race.mOtherFinish != 0)
+						text = race.mName + " waits at the goal";
+					else if (finished)
+						text = race.mName + " is still on the way";
+					drawStatus(RACE_STATUS_RECT, text);
+					if (begin(BOTTOM, Recti(6, 204, 236, 30), getPressedHash(Action::GIVE_UP, Action::GIVE_UP) + getPressedHash(Action::JUMP, Action::NEXT_TOGETHER) + (finished ? 3 : 0) + (race.mWantsNext ? 5 : 0) + (uint64)extra * 11))
+					{
+						if (extra != CoopButton::NONE)
+							drawTextButton(ACCEPT_RECT, (extra == CoopButton::NEXT) ? "NEXT ACT" : (extra == CoopButton::GOAL) ? "TO THE GOAL" : "CATCH UP", rgb(0x40e070), isPressed(Action::JUMP) || isPressed(Action::NEXT_TOGETHER), !race.mWantsNext);
+						drawTextButton((extra != CoopButton::NONE) ? DECLINE_RECT : INVITE_RECT, finished ? "TO THE MENU" : "LEAVE", finished ? theme().mLine : rgb(0xf04848), isPressed(Action::GIVE_UP));
+					}
 				}
 
 				// ----- Log -----
@@ -4573,6 +4666,8 @@ namespace n3ds
 				friends::Race mRace;
 				RaceStep mLastStep = RaceStep::SETUP;
 				int mAct = 0;
+				bool mIsCoop = false;
+				int mCoopAct = 0;
 
 				BankMachine mBank;
 				bool mVisited = false;			// Someone has to be wiped away
@@ -4743,8 +4838,9 @@ namespace n3ds
 							friends::answerRace(false);
 							break;
 						}
-						RMX_LOG_INFO("Gear: " << race.mPartnerName << " wants to race");
-						addPopup(race.mPartnerName, gOpen ? "wants to race!" : "wants to race! Open the Gear.", -1);
+						const std::string wish = (race.mAct & coop::INVITE_FLAG) ? "wants to play together!" : "wants to race!";
+						RMX_LOG_INFO("Gear: " << race.mPartnerName << " " << wish);
+						addPopup(race.mPartnerName, gOpen ? wish : (wish + " Open the Gear."), -1);
 						gearsounds::play(Sound::MESSAGE);
 						notificationlight::pulse(notificationlight::Color::PINK);
 						break;
@@ -4754,7 +4850,7 @@ namespace n3ds
 					case racetalk::News::CANCELLED:
 					case racetalk::News::LOST:
 					{
-						const std::string text = (news == racetalk::News::DECLINED) ? "can't race right now." : (news == racetalk::News::NO_ANSWER) ? "didn't answer." : (news == racetalk::News::CANCELLED) ? "took it back." : "couldn't be reached.";
+						const std::string text = (news == racetalk::News::DECLINED) ? "can't play right now." : (news == racetalk::News::NO_ANSWER) ? "didn't answer." : (news == racetalk::News::CANCELLED) ? "took it back." : "couldn't be reached.";
 						addPopup(race.mPartnerName, text, -1);
 						gPage.setStatus(race.mPartnerName + " " + text, WARNING_COLOR);
 						gearsounds::play(Sound::REFUSED);

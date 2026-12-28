@@ -2,6 +2,7 @@
 *	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
 *	Nintendo 3DS port: a live race against a friend nearby, in the game: both start the same act, wait for each other, count down, and
 *	run, with the other one as a ghost. See N3DSRace for the wireless part.
+*	Co-op works the same way, only that both share one world (see N3DSCoop), and go on with the next act together.
 *
 *	Published under the GNU GPLv3 open source software license, see license.txt
 *	or https://www.gnu.org/licenses/gpl-3.0.en.html
@@ -49,6 +50,19 @@ namespace n3ds
 			race::Outcome mOutcome = race::Outcome::NONE;
 			std::vector<Vec2i> mWay;		// Where they went, in the level
 			std::vector<Vec2i> mOtherWay;
+
+			// Co-op
+			bool mIsCoop = false;
+			int mRound = 0;					// Acts before this one
+			std::string mActText;
+			bool mIsAlone = false;			// The other one's gone
+			bool mIsCarried = false;		// Didn't get to the goal by themselves
+			bool mOtherCarried = false;
+			bool mShowsResult = false;
+			bool mIsTogether = false;		// Both there at about the same time
+			uint32 mRewardRings = 0;
+			bool mWantsNext = false;
+			bool mOtherWantsNext = false;
 		};
 		const View& getView();
 
@@ -59,6 +73,7 @@ namespace n3ds
 		std::string getTimeText(uint32 frames);		// Like "1:23.45"
 
 		void update(float timeElapsed);				// Each time something gets drawn, also outside of the game
+		void onControls();							// Before each frame of the game
 		void onPostFrame();							// After each frame of the game
 		void onGameStarts();						// Whatever it is: if it's not the race's act, that's it for the race
 		void onGameLeft();							// Back to the menu
@@ -66,6 +81,10 @@ namespace n3ds
 		void render(Drawer& drawer, int width, int height);
 		void leave();								// Back to the menu, once there is a result
 		void cancel();								// By the player, at any time
+		enum class Jump { NONE, STAR_POST, GOAL };
+		Jump getJump();								// Co-op: how the player could catch up with the other one right now
+		void jump();
+		void wantNext();							// Co-op: on to the next act, once both want to
 		inline bool isActive()  { return getView().mPhase != Phase::NONE; }
 		bool isInAct();								// So nothing else gets in the way there, like gifts
 	}

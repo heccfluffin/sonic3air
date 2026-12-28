@@ -2010,6 +2010,19 @@ namespace n3ds
 				shot.mActive = false;
 		}
 
+		int getNumGuests()			{ return (int)gGuests.size() - (int)gDropped.size(); }
+		bool isGone(int index)		{ return index >= 0 && index < getNumGuests() && gGuests[index].mGone; }
+
+		void takeAway(int index, bool withExplosion)
+		{
+			if (index < 0 || index >= getNumGuests() || gGuests[index].mGone)
+				return;
+			Guest& guest = gGuests[index];
+			guest.mGone = true;
+			if (withExplosion && guest.mAwake)
+				robotnikraid::spawnExplosion(roundToInt(guest.mPosition.x), roundToInt(guest.mPosition.y) - 12);
+		}
+
 		bool isReadyToDrop(int kind)
 		{
 			return kind >= 0 && kind < Act::NUM_GUEST_KINDS && gKinds[kind].mIsReady;

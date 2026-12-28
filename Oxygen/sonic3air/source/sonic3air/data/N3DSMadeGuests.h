@@ -26,6 +26,11 @@ namespace n3ds
 		void draw(const madeact::Act& act, int cameraX, int cameraY);
 		void clear();
 
+		// For co-op: which ones of the act's own are left, in their order. "takeAway" is for one that somebody else has beaten
+		int getNumGuests();
+		bool isGone(int index);
+		void takeAway(int index, bool withExplosion);
+
 		// More of them, dropped into the act by somebody. In one of the game's own acts, the pictures have to be prepared first (with an
 		// act that only has the kinds of badniks); 0xff is none of them
 		bool isReadyToDrop(int kind);

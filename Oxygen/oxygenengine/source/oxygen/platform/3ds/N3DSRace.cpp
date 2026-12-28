@@ -35,6 +35,12 @@ namespace n3ds
 			// The look of a character from a mod has packets of its own, which builds before b134 leave alone: 0 to 5 and 8 to 16 as above,
 			// 20 which one it is and its name, 35 its colors, 44 hash
 			const uint8_t KIND_LOOK = 5;
+			// Co-op (from b153 on): 0 to 5 and 8 to 20 as above, with a packet count of its own, 6 flags, 7 the last star post's number,
+			// 24 how many events were confirmed before the first one in here, 28 how many of the other side's have arrived, 32 the
+			// act's checksum, 36 number of events, 44 hash, 48 what's saved at the star post, 80 events (5 bytes each)
+			const uint8_t KIND_TEAM = 6;
+			const size_t TEAM_HEADER_SIZE = 48 + TeamState::POST_SIZE;
+			const size_t EVENT_SIZE = 5;
 			const size_t HEADER_SIZE = 48;
 			const size_t FRAME_SIZE = 9;
 
@@ -110,6 +116,119 @@ namespace n3ds
 			mPhase = PHASE_LEFT;
 		}
 
+		void Session::addEvent(const Event& event)
+		{
+			if (mIsTeam)
+				mMyEvents.push_back(event);
+		}
+
+		bool Session::takeEvent(Event& outEvent)
+		{
+			if (mTheirEvents.empty())
+				return false;
+			outEvent = mTheirEvents.front();
+			mTheirEvents.erase(mTheirEvents.begin());
+			return true;
+		}
+
+		void Session::nextRound()
+		{
+			Session next(mIsHost, mMyId, mPartner, mNumber, mCharacter);
+			next.mLook = mLook;
+			next.mIsTeam = mIsTeam;
+			next.mRound = mRound + 1;
+			next.mPacketCount = mPacketCount;
+			next.mTeamCount = mTeamCount;
+			next.mTheirCharacter = mTheirCharacter;
+			next.mTheirLook = mTheirLook;
+			next.mTheirPacketCount = mTheirPacketCount;
+			next.mTheirTeamCount = mTheirTeamCount;
+			next.mLastHeard = mLastHeard;
+			if (mTheirPhase == PHASE_LEFT)
+				next.mTheirPhase = PHASE_LEFT;
+			*this = next;
+		}
+
+		bool Session::isRightRound(uint32_t number, uint64_t now)
+		{
+			const uint32_t round = number - mNumber;
+			if (round == mRound)
+				return true;
+			// One of them is always a bit earlier in the next act, that's still the same connection
+			if (mIsTeam && round < MAX_ROUNDS)
+			{
+				mLastHeard = std::max<uint64_t>(now, 1);
+				if (round == mRound + 1)
+					mOtherMovedOn = true;
+			}
+			return false;
+		}
+
+		std::vector<uint8_t> Session::makeTeamPacket()
+		{
+			std::vector<uint8_t> data;
+			if (!mIsTeam)
+				return data;
+			const size_t numEvents = std::min<size_t>(mMyEvents.size(), EVENTS_PER_PACKET);
+			data.resize(TEAM_HEADER_SIZE + numEvents * EVENT_SIZE, 0);
+			memcpy(&data[0], MAGIC, 4);
+			data[4] = VERSION;
+			data[5] = KIND_TEAM;
+			data[6] = mMyState.mFlags;
+			data[7] = mMyState.mPostNumber;
+			put(&data[8], mMyId, 8);
+			put(&data[16], mNumber + mRound, 4);
+			put(&data[20], ++mTeamCount, 4);
+			put(&data[24], mConfirmed, 4);
+			put(&data[28], mNumTheirEvents, 4);
+			put(&data[32], mMyState.mWorld, 4);
+			data[36] = (uint8_t)numEvents;
+			memcpy(&data[48], mMyState.mPost, TeamState::POST_SIZE);
+			for (size_t k = 0; k < numEvents; ++k)
+			{
+				uint8_t* out = &data[TEAM_HEADER_SIZE + k * EVENT_SIZE];
+				out[0] = mMyEvents[k].mKind;
+				put(&out[1], mMyEvents[k].mValue, 2);
+				put(&out[3], mMyEvents[k].mExtra, 2);
+			}
+			put(&data[44], getHash(data.data(), data.size()), 4);
+			return data;
+		}
+
+		void Session::onTeamPacket(const uint8_t* data, size_t size)
+		{
+			const uint32_t count = (uint32_t)read(&data[20], 4);
+			if (count <= mTheirTeamCount)
+				return;			// An old one that took its time
+			mTheirTeamCount = count;
+			mTheirState.mFlags = data[6];
+			mTheirState.mPostNumber = data[7];
+			mTheirState.mWorld = (uint32_t)read(&data[32], 4);
+			memcpy(mTheirState.mPost, &data[48], TeamState::POST_SIZE);
+
+			// What the other side has by now doesn't have to be sent again
+			const uint32_t arrived = (uint32_t)read(&data[28], 4);
+			if (arrived > mConfirmed && arrived - mConfirmed <= mMyEvents.size())
+			{
+				mMyEvents.erase(mMyEvents.begin(), mMyEvents.begin() + (arrived - mConfirmed));
+				mConfirmed = arrived;
+			}
+
+			const uint32_t before = (uint32_t)read(&data[24], 4);
+			for (uint32_t k = 0; k < data[36]; ++k)
+			{
+				if (before + k != mNumTheirEvents)
+					continue;			// This one is known already
+				const uint8_t* in = &data[TEAM_HEADER_SIZE + k * EVENT_SIZE];
+				Event event;
+				event.mKind = in[0];
+				event.mValue = (uint16_t)read(&in[1], 2);
+				event.mExtra = (uint16_t)read(&in[3], 2);
+				mTheirEvents.push_back(event);
+				++mNumTheirEvents;
+			}
+		}
+
 		std::vector<uint8_t> Session::makePacket(uint64_t now)
 		{
 			std::vector<uint8_t> data(HEADER_SIZE + mMyFrames.size() * FRAME_SIZE, 0);
@@ -119,7 +238,7 @@ namespace n3ds
 			data[6] = mPhase;
 			data[7] = mCharacter;
 			put(&data[8], mMyId, 8);
-			put(&data[16], mNumber, 4);
+			put(&data[16], mNumber + mRound, 4);
 			put(&data[20], ++mPacketCount, 4);
 			put(&data[24], mTime, 4);
 			put(&data[28], mFinish, 4);
@@ -167,11 +286,24 @@ namespace n3ds
 					mTheirLook = Look::unpack(&data[20], &data[35]);
 				return;
 			}
+			if (size >= TEAM_HEADER_SIZE && memcmp(data, MAGIC, 4) == 0 && data[4] == VERSION && data[5] == KIND_TEAM)
+			{
+				if (mIsTeam && data[36] <= EVENTS_PER_PACKET && size == TEAM_HEADER_SIZE + (size_t)data[36] * EVENT_SIZE && (uint32_t)read(&data[44], 4) == getHash(data, size) &&
+					read(&data[8], 8) == mPartner && isRightRound((uint32_t)read(&data[16], 4), now))
+					onTeamPacket(data, size);
+				return;
+			}
 			if (size < HEADER_SIZE || memcmp(data, MAGIC, 4) != 0 || data[4] != VERSION || data[5] != KIND_RACE || data[6] >= NUM_PHASES ||
 				data[40] > FRAMES_PER_PACKET || size != HEADER_SIZE + (size_t)data[40] * FRAME_SIZE || (uint32_t)read(&data[44], 4) != getHash(data, size))
 				return;
-			if (read(&data[8], 8) != mPartner || (uint32_t)read(&data[16], 4) != mNumber)
+			if (read(&data[8], 8) != mPartner)
 				return;
+			if (!isRightRound((uint32_t)read(&data[16], 4), now))
+			{
+				if (mIsTeam && data[6] == PHASE_LEFT && (uint32_t)read(&data[16], 4) - mNumber < MAX_ROUNDS)
+					mTheirPhase = PHASE_LEFT;		// That counts in any round
+				return;
+			}
 			const uint32_t packetCount = (uint32_t)read(&data[20], 4);
 			if (packetCount <= mTheirPacketCount || mTheirPhase == PHASE_LEFT)
 				return;			// An old one that took its time
@@ -439,6 +571,7 @@ namespace n3ds
 						nextPacket = std::max(nextPacket + PACKET_EVERY, now + PACKET_EVERY / 2);
 						std::vector<uint8_t> packet;
 						std::vector<uint8_t> lookPacket;
+						std::vector<uint8_t> teamPacket;
 						{
 							Locked lock;
 							if (now >= nextLook)
@@ -449,11 +582,14 @@ namespace n3ds
 							if (gEnding)
 								gSession.leave();
 							packet = gSession.makePacket(now);
+							teamPacket = gSession.makeTeamPacket();
 							lost = gSession.isLost(now) || (!gSession.isConnected() && now >= start + Session::LOST_AFTER);
 							if (gSession.isConnected() && gState == LinkState::CONNECTING)
 								gState = LinkState::CONNECTED;
 						}
 						udsSendTo(UDS_BROADCAST_NETWORKNODEID, DATA_CHANNEL, UDS_SENDFLAG_Default, packet.data(), packet.size());
+						if (!teamPacket.empty())
+							udsSendTo(UDS_BROADCAST_NETWORKNODEID, DATA_CHANNEL, UDS_SENDFLAG_Default, teamPacket.data(), teamPacket.size());
 						if (!lookPacket.empty())
 							udsSendTo(UDS_BROADCAST_NETWORKNODEID, DATA_CHANNEL, UDS_SENDFLAG_Default, lookPacket.data(), lookPacket.size());
 						++numSent;
@@ -493,6 +629,8 @@ namespace n3ds
 				Locked lock;
 				gSession = Session(request.mIsHost, request.mMyId, request.mPartner, request.mNumber, request.mCharacter);
 				gSession.setLook(request.mLook);
+				if (request.mIsTeam)
+					gSession.setTeam();
 				gProblem.clear();
 			}
 			gEnding = false;

@@ -2097,6 +2097,122 @@ namespace
 		check(copy.getPeople().size() == n3ds::passersby::Log::MAX_PEOPLE && copy.toText() == full.toText(), "for as many people as there's room for");
 	}
 
+	// Co-op: what happened in the act has to arrive exactly once and in order, no matter what gets lost, doubled or swapped on the way
+	void coopEvents()
+	{
+		using namespace n3ds::race;
+		Session sides[2] = { Session(true, 1, 2, 0xfffffffeu, 1), Session(false, 2, 1, 0xfffffffeu, 2) };
+		Session plain(false, 2, 1, 0xfffffffeu, 2);
+		check(sides[0].makeTeamPacket().empty(), "a race has no team packets");
+		for (Session& side : sides)
+			side.setTeam();
+		struct InAir { uint64_t mTime; int mTo; std::vector<uint8_t> mData; };
+		std::vector<InAir> air;
+		uint32_t random = 4711;
+		const auto roll = [&random](uint32_t range) { random = random * 1103515245u + 12345u; return (random >> 8) % range; };
+		uint64_t now = 1000;
+		uint16_t sent[2] = { 0, 0 };
+		uint16_t got[2] = { 0, 0 };
+		bool inOrder = true;
+		size_t biggest = 0;
+		const auto run = [&](int ticks, int eventsPerTick, uint32_t loss)
+		{
+			for (int tick = 0; tick < ticks; ++tick)
+			{
+				now += 50;
+				for (int k = 0; k < 2; ++k)
+				{
+					for (int n = (int)roll((uint32_t)eventsPerTick + 1); n > 0; --n)
+					{
+						Event event;
+						event.mKind = (uint8_t)(1 + sent[k] % 5);
+						event.mValue = sent[k]++;
+						event.mExtra = (uint16_t)(event.mValue * 7);
+						sides[k].addEvent(event);
+					}
+					for (const std::vector<uint8_t>& packet : { sides[k].makeTeamPacket(), sides[k].makePacket(now) })
+					{
+						biggest = std::max(biggest, packet.size());
+						for (int copies = (roll(100) < loss) ? 0 : (roll(100) < 10) ? 2 : 1; copies > 0; --copies)
+							air.push_back({ now + roll(160), 1 - k, packet });
+					}
+				}
+				for (size_t k = 0; k < air.size(); )
+				{
+					if (air[k].mTime > now) { ++k; continue; }
+					sides[air[k].mTo].onPacket(air[k].mData.data(), air[k].mData.size(), now);
+					plain.onPacket(air[k].mData.data(), air[k].mData.size(), now);
+					air.erase(air.begin() + k);
+				}
+				for (int k = 0; k < 2; ++k)
+				{
+					Event event;
+					while (sides[k].takeEvent(event))
+					{
+						inOrder &= (event.mValue == got[k] && event.mExtra == (uint16_t)(event.mValue * 7) && event.mKind == 1 + event.mValue % 5);
+						++got[k];
+					}
+				}
+			}
+		};
+		sides[0].accessMyState().mPostNumber = 3;
+		sides[0].accessMyState().mPost[31] = 77;
+		sides[0].accessMyState().mWorld = 0x12345678;
+		sides[1].accessMyState().mFlags = 5;
+		run(400, 4, 30);
+		run(60, 0, 30);
+		check(inOrder && got[0] == sent[1] && got[1] == sent[0] && sent[0] > 500, "every event arrives once and in order, with a third of the packets lost");
+		check(biggest <= 48 + TeamState::POST_SIZE + Session::EVENTS_PER_PACKET * 5 && biggest < 1000, "and the packets stay small");
+		check(sides[1].getTheirState().mPostNumber == 3 && sides[1].getTheirState().mPost[31] == 77 && sides[1].getTheirState().mWorld == 0x12345678 && sides[0].getTheirState().mFlags == 5, "the star post, the checksum and the flags too");
+
+		// The next act: one of them is there earlier. Nothing from the last one may get mixed in
+		sides[0].addEvent(Event());
+		sides[0].nextRound();
+		sent[0] = got[1] = 0;
+		check(sides[0].getRound() == 1 && sides[0].getTheirState().mFlags == 0 && sides[0].isConnected() && sides[0].isTeam() && sides[0].getOtherCharacter() == 2, "the next act starts fresh, with the same friend");
+		for (uint16_t k = 0; k < 100; ++k)
+		{
+			Event event;
+			event.mKind = (uint8_t)(1 + sent[0] % 5);
+			event.mValue = sent[0]++;
+			event.mExtra = (uint16_t)(event.mValue * 7);
+			sides[0].addEvent(event);
+		}
+		run(30, 0, 30);
+		check(inOrder && got[1] == 0 && sides[1].hasOtherMovedOn() && !sides[0].hasOtherMovedOn() && !sides[0].isLost(now) && !sides[1].isLost(now), "one act apart, they know about each other, but don't mix things up");
+		sides[1].nextRound();
+		sent[1] = got[0] = 0;
+		run(100, 3, 30);
+		run(60, 0, 30);
+		check(inOrder && got[0] == sent[1] && got[1] == sent[0] && sent[0] > 100 && !sides[1].hasOtherMovedOn(), "together again, all of it arrives, even with the number starting from zero again");
+
+		// Goodbye counts in any act
+		sides[0].nextRound();
+		sides[0].leave();
+		std::vector<uint8_t> packet = sides[0].makePacket(now);
+		sides[1].onPacket(packet.data(), packet.size(), now);
+		check(sides[1].hasOtherLeft(), "leaving counts, no matter in which act the other one is");
+		check(!plain.hasOtherLeft() && plain.getOtherCharacter() == 1, "and a race takes no notice of all that");
+
+		Session strict(false, 2, 1, 7, 2);
+		Session source(true, 1, 2, 7, 1);
+		strict.setTeam();
+		source.setTeam();
+		source.addEvent(Event());
+		packet = source.makeTeamPacket();
+		bool ignored = true;
+		for (size_t k = 0; k < packet.size(); ++k)
+		{
+			std::vector<uint8_t> damaged = packet;
+			damaged[k] ^= 0x10;
+			strict.onPacket(damaged.data(), damaged.size(), now);
+			strict.onPacket(packet.data(), k, now);
+			Event event;
+			ignored &= !strict.takeEvent(event);
+		}
+		check(ignored, "damaged or cut packets are ignored");
+	}
+
 	void passersbyLog()
 	{
 		using namespace n3ds::passersby;
@@ -2799,7 +2915,7 @@ namespace
 		std::string made;
 		std::ofstream("made.cia") << "cia";
 		std::ofstream("made.3dsx") << "3dsx!";
-		if (FILE* pipe = popen(("python3 " HOSTTEST_DIR "/../make_update_info.py --label b140-1234567 --build 140 --cia made.cia --3dsx made.3dsx --output update.txt 2>&1"), "r"))
+		if (FILE* pipe = popen(("python3 " HOSTTEST_DIR "/../make_update_info.py --label b9000-1234567 --build 9000 --cia made.cia --3dsx made.3dsx --output update.txt 2>&1"), "r"))
 		{
 			char line[256];
 			while (nullptr != fgets(line, sizeof(line), pipe))
@@ -2809,11 +2925,11 @@ namespace
 		std::ifstream file("update.txt");
 		const std::string content((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 		Info info;
-		check(parseInfo(content, info) && info.mBuild == 140 && info.mLabel == "b140-1234567" && info.mCia.mSize == 3 && info.m3dsx.mSize == 5, "CI's update.txt can be read " + made);
+		check(parseInfo(content, info) && info.mBuild == 9000 && info.mLabel == "b9000-1234567" && info.mCia.mSize == 3 && info.m3dsx.mSize == 5, "CI's update.txt can be read " + made);
 		check(info.mCia.mHash.length() == 64 && info.mCia.mHash != info.m3dsx.mHash && info.mNews.size() == 6 && !info.mNews[0].mPoints.empty(), "... with the hashes, and what's new in " + std::to_string(info.mNews.size()) + " builds");
 		check(content.size() < 40 * 1024, "... it's small: " + std::to_string(content.size()) + " bytes");
 		const std::vector<n3ds::whatsnew::Entry> all = getNewsSince(info, 1);
-		check(all.size() == info.mNews.size() && getNewsSince(info, 140).empty(), "all of the news for an old build, none for the same one");
+		check(all.size() == info.mNews.size() && getNewsSince(info, 9000).empty(), "all of the news for an old build, none for the same one");
 
 		const std::string hash(64, 'a');
 		const std::string good = "sonic3air-3ds update 1\r\nlabel=b9-x\nbuild=9\nsomething=new\ncia=100 " + hash + "\n3dsx=99 " + hash + "\n\n## next | Today\n- A\n## b8 | Before\n- B\n## b6 | Long ago\n- C\n";
@@ -4894,7 +5010,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())
