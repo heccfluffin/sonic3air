@@ -83,6 +83,60 @@ namespace n3ds
 				}
 				return wave;
 			}
+
+			// Nobody can be everywhere: a wave with something else to do has fewer robbers
+			void thinOut(std::vector<Robber>& wave)
+			{
+				int count = 0;
+				for (size_t k = 1; k < wave.size(); ++k)
+				{
+					const char kind = wave[k].mKind;
+					const bool isUsual = (kind == 'r' || kind == 'w' || kind == 'h' || kind == 'f');
+					const bool inPair = wave[k].mTogether || (k + 1 < wave.size() && wave[k + 1].mTogether);
+					if (isUsual && !inPair && (++count % 3) == 0)
+						wave.erase(wave.begin() + (int)k--);
+				}
+			}
+
+			void addJobs(Plan& plan, bool isDaily)
+			{
+				// With numbers of its own, so the robbers stay who they are
+				const int count = (int)plan.mWaves.size();
+				Random random(scramble(plan.mSeed + 4242u));
+				plan.mJobs.assign((size_t)count, Job::NONE);
+				if (plan.mHeist == 1)
+				{
+					// Always the same, like everything else in there
+					plan.mJobs[1] = Job::BOMBS;
+					plan.mJobs[2] = Job::CLAW;
+					plan.mGetaway = 1;
+				}
+				else
+				{
+					Job jobs[NUM_JOBS - 1];
+					for (int k = 0; k < NUM_JOBS - 1; ++k)
+						jobs[k] = (Job)(k + 1);
+					for (int k = NUM_JOBS - 2; k > 0; --k)
+						std::swap(jobs[k], jobs[random.next(k + 1)]);
+					int next = 0;
+					for (int k = (plan.mHeist == 2) ? 1 : 0; k < count; ++k)
+					{
+						if (k == count - 1 && plan.mBoss != Boss::EGG_ROBO)
+							break;									// That's enough to do
+						Job job = jobs[next++ % (NUM_JOBS - 1)];
+						if (job == Job::POWER && plan.mTwist == Twist::DARK)
+							job = jobs[next++ % (NUM_JOBS - 1)];	// The lights are out anyway
+						plan.mJobs[(size_t)k] = job;
+					}
+					if (isDaily || random.next(3) < 2)
+						plan.mGetaway = 1 + random.next(count - 2);
+				}
+				for (int k = 0; k < count; ++k)
+				{
+					if (plan.mJobs[(size_t)k] != Job::NONE)
+						thinOut(plan.mWaves[(size_t)k]);
+				}
+			}
 		}
 
 
@@ -92,7 +146,7 @@ namespace n3ds
 			return (int)((mState >> 16) & 0x7fff) % range;
 		}
 
-		Plan makePlan(int heist, uint32_t seed, Twist last)
+		static Plan makeWaves(int heist, uint32_t seed, Twist last)
 		{
 			Plan plan;
 			plan.mHeist = std::max(heist, 1);
@@ -133,19 +187,27 @@ namespace n3ds
 			return plan;
 		}
 
+		Plan makePlan(int heist, uint32_t seed, Twist last)
+		{
+			Plan plan = makeWaves(heist, seed, last);
+			addJobs(plan, false);
+			return plan;
+		}
+
 		Plan makeDailyPlan(uint32_t date)
 		{
 			// Always with everything: four waves, a twist and a boss
 			const uint32_t seed = scramble(date * 2654435761u + 77);
 			Random random(seed);
 			const int heist = 6 + random.next(4);
-			Plan plan = makePlan(heist, seed, Twist::NONE);
+			Plan plan = makeWaves(heist, seed, Twist::NONE);
 			plan.mBoss = (Boss)(1 + random.next(NUM_SPECIAL_BOSSES));
 			std::vector<Robber>& last = plan.mWaves.back();
 			last.erase(std::remove_if(last.begin(), last.end(), [](const Robber& robber) { return robber.mKind == 'B'; }), last.end());
 			Robber boss;
 			boss.mKind = 'X';
 			last.push_back(boss);
+			addJobs(plan, true);
 			return plan;
 		}
 
@@ -243,6 +305,10 @@ namespace n3ds
 					wave += 'B';
 				plan.mWaves.push_back(makeWave(wave, plan.mHeist, Twist::NONE, random));
 			}
+			// Everybody who was sent comes, but the vault makes trouble of its own in the middle of it
+			static const Job JOBS[3] = { Job::BOMBS, Job::CLAW, Job::POWER };
+			plan.mJobs.assign(SQUAD_SIZE, Job::NONE);
+			plan.mJobs[1] = JOBS[Random(scramble(plan.mSeed + 4242u)).next(3)];
 			return plan;
 		}
 	}

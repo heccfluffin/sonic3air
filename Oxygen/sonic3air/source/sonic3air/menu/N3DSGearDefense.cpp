@@ -244,7 +244,7 @@ namespace n3ds
 				}
 			}
 
-			void drawSack(Canvas& canvas, int x0, int y0)
+			void drawSackAt(Canvas& canvas, int x0, int y0)
 			{
 				for (int y = 0; y < SACK_HEIGHT; ++y)
 				{
@@ -385,7 +385,7 @@ namespace n3ds
 				if (platform.mWidth > 0)
 					check((float)platform.mX, (float)platform.mWidth, 26.0f + (float)platform.mY);
 			}
-			if (theme.mGimmick == Gimmick::LIFT)
+			if (theme.mGimmick == Gimmick::LIFT && !isRacing())
 				check((float)LIFT_X, (float)LIFT_WIDTH, getLiftY());
 			return best;
 		}
@@ -747,6 +747,9 @@ namespace n3ds
 			mScore = 0;
 			mPopped = 0;
 			mSaved = 0;
+			mChase = Chase();
+			mDugFrom = 0.0f;
+			startJob();
 			mBank->setVault(mRings, ringbank::HEIST_RINGS);
 			mBank->say((mSetup.mKind == Kind::RAID) ? "Those aren't mine! Well, they WERE mine. Stop them!" : (mSetup.mKind == Kind::DAILY) ? "Everyone gets robbed today! At least I'm not alone." : "ALARM! My own badniks are robbing me! Do something!");
 			mBank->upset(12);
@@ -796,6 +799,7 @@ namespace n3ds
 			mFreed = std::vector<Critter>();
 			mNotes = std::vector<Note>();
 			mBlasts = std::vector<Blast>();
+			releaseJobs();
 		}
 
 		bool VaultDefense::prepare()
@@ -848,7 +852,7 @@ namespace n3ds
 				});
 				return true;
 			}
-			if (prepareMachine())
+			if (prepareMachine() || prepareJobs())
 				return true;
 			if (!mPreparedThings)
 			{
@@ -885,6 +889,10 @@ namespace n3ds
 					return "Run and jump! In the air, A again: " + std::string((mActor.getCharacter() == Character::TAILS) ? "fly" : (mActor.getCharacter() == Character::KNUCKLES) ? "glide" : "hold it for a drop dash");
 				return "Hold DOWN and tap A for a spin dash. START: pause";
 			}
+			if (mPhase == Phase::PLAYING && getJob() != heists::Job::NONE && mPhaseTicks < 210)
+				return getJobHint();
+			if (isRacing() && mChase.mStage == ChaseStage::RUN && mChase.mTicks > 110 && mChase.mTicks < 420)
+				return (mChase.mTicks < 260) ? "Jump at the Egg Mobile! Spin into its bombs!" : "Hold DOWN to roll below the bars and through crates.";
 			if (mPhase == Phase::CHOICE)
 				return "Pick one! LEFT and RIGHT, then A. Or just tap it.";
 			return std::string();
@@ -897,7 +905,7 @@ namespace n3ds
 			mPressed |= heldKeys & ~mHeld;
 			mHeld = heldKeys;
 			const bool loading = prepare();
-			if ((mPressed & KEY_START) != 0 && (mPhase == Phase::PLAYING || mPaused))
+			if ((mPressed & KEY_START) != 0 && (mPhase == Phase::PLAYING || mPhase == Phase::CHASE || mPaused))
 			{
 				mPaused = !mPaused;
 				mPressed = 0;
@@ -944,8 +952,16 @@ namespace n3ds
 					}
 					break;
 				case Phase::PLAYING:
+					stepJob();
 					stepWaves();
+					if (mPhase == Phase::PLAYING && !mBombs.empty())
+						pressed = stepCarrying(pressed);
 					break;
+				case Phase::CHASE:
+					stepChase(held, pressed);
+					stepThings();
+					mBank->setVault(mRings, ringbank::HEIST_RINGS);
+					return;
 				case Phase::CHOICE:
 				{
 					const int chosen = clamp(mChosen + ((pressed & KEY_RIGHT) ? 1 : 0) - ((pressed & KEY_LEFT) ? 1 : 0), 0, 2);
@@ -1285,7 +1301,7 @@ namespace n3ds
 		{
 			using ringbank::Gadget;
 			mZapTicks = std::max(mZapTicks - 1, 0);
-			const bool playing = (mPhase == Phase::PLAYING);
+			const bool playing = (mPhase == Phase::PLAYING && !mPowerOff);
 
 			const int zapper = mGadgets[(int)Gadget::ZAPPER];
 			if (zapper > 0 && playing)
@@ -1486,6 +1502,18 @@ namespace n3ds
 				thief.mX = ((thief.mSide < 0) ? reach : (320.0f - reach)) - getOrigin(thief).x;
 				thief.mGoal = thief.mX;
 				thief.mY = 26.0f - getHalf(thief);
+			}
+			if (mDugFrom > 0.0f && !isFlying(thief) && getCostumeOf(thief).mWay != Way::WALL)
+			{
+				// Out of the floor
+				const float away = std::fabs(thief.mGoal - CAPSULE_X);
+				thief.mSide = (mDugFrom < CAPSULE_X) ? -1 : 1;
+				thief.mToRight = (thief.mSide < 0);
+				thief.mGoal = CAPSULE_X + (float)thief.mSide * away;
+				thief.mX = mDugFrom;
+				thief.mY = FLOOR - getHalf(thief);
+				thief.mSpeedY = -3.8f;
+				thief.mOnFloor = false;
 			}
 			startTrail(thief);
 			mThieves.push_back(thief);
@@ -2179,6 +2207,7 @@ namespace n3ds
 			++mWave;
 			mSpawned = 0;
 			mSpawnIn = BANNER_TICKS;
+			startJob();
 			if (has(heists::Perk::STARS))
 			{
 				mStarTicks = STAR_TICKS;
@@ -2207,7 +2236,7 @@ namespace n3ds
 			const std::vector<heists::Robber>& wave = mPlan.mWaves[(size_t)mWave];
 			if (mSpawned < (int)wave.size())
 			{
-				if (--mSpawnIn <= 0 || (mSpawned > 0 && mThieves.empty() && mSpawnIn > 25))		// Nobody has to wait for them
+				if (--mSpawnIn <= 0 || (mSpawned > 0 && mThieves.empty() && mMounds.empty() && mSpawnIn > 25))		// Nobody has to wait for them
 				{
 					if (mSpawnIn > 25)
 					{
@@ -2215,15 +2244,21 @@ namespace n3ds
 						return;
 					}
 					do
-						spawn(wave[(size_t)mSpawned++]);
+					{
+						if (!digIn(wave[(size_t)mSpawned]))
+							spawn(wave[(size_t)mSpawned]);
+						++mSpawned;
+					}
 					while (mSpawned < (int)wave.size() && wave[(size_t)mSpawned].mTogether);
 					mSpawnIn = SPAWN_TICKS[std::min(mWave, 2)] * std::max(200 - (mHeist - 1) * 7, 90) / 200;
 					if (isTwist(heists::Twist::PAIRS))
 						mSpawnIn = mSpawnIn * 4 / 3;
+					if (getJob() != heists::Job::NONE)			// There's enough to do
+						mSpawnIn = mSpawnIn * 7 / 5;
 				}
 			}
 			const bool carriesNone = std::none_of(mThieves.begin(), mThieves.end(), [](const Thief& thief) { return thief.mLoot > 0; });
-			if (mRings == 0 && mLooseRings.empty() && carriesNone)
+			if (mRings == 0 && mLooseRings.empty() && carriesNone && mClaw.mLoot == 0)
 			{
 				if (has(heists::Perk::EXTRA_LIFE) && !mUsedLife)
 				{
@@ -2237,27 +2272,34 @@ namespace n3ds
 				finish();
 				return;
 			}
-			if (mSpawned >= (int)wave.size() && mThieves.empty() && mLooseRings.empty())
+			if (mSpawned >= (int)wave.size() && mThieves.empty() && mLooseRings.empty() && !isJobBusy())
 			{
+				finishJob();
 				if (mWave + 1 >= getNumWaves())
 				{
 					finish();
 					return;
 				}
-				// A moment to breathe, and to choose
-				heists::makeOffer(mPlan.mSeed, mWave, mPerks, mRings < ringbank::HEIST_RINGS, mOffer);
-				for (int k = 0; k < 3; ++k)
-				{
-					if (!drawMonitor(MONITORS[(int)mOffer[k]], mMonitors[k]))
-						mMonitors[k].mBitmap = Bitmap();
-				}
-				mPhase = Phase::CHOICE;
-				mPhaseTicks = 0;
-				mChosen = 1;
-				gearsounds::play(gearsounds::Sound::PAGE);
-				static const char* const LINES[3] = { "Take one! Just ONE! They're not cheap!", "My secret stash. You didn't see this.", "Quick, before the next ones come!" };
-				mBank->say(LINES[random(isHero() ? 2 : 3)]);		// He didn't build Knuckles
+				if (!startChase())
+					offerPerks();
 			}
+		}
+
+		void VaultDefense::offerPerks()
+		{
+			// A moment to breathe, and to choose
+			heists::makeOffer(mPlan.mSeed, mWave, mPerks, mRings < ringbank::HEIST_RINGS, mOffer);
+			for (int k = 0; k < 3; ++k)
+			{
+				if (!drawMonitor(MONITORS[(int)mOffer[k]], mMonitors[k]))
+					mMonitors[k].mBitmap = Bitmap();
+			}
+			mPhase = Phase::CHOICE;
+			mPhaseTicks = 0;
+			mChosen = 1;
+			gearsounds::play(gearsounds::Sound::PAGE);
+			static const char* const LINES[3] = { "Take one! Just ONE! They're not cheap!", "My secret stash. You didn't see this.", "Quick, before the next ones come!" };
+			mBank->say(LINES[random(isHero() ? 2 : 3)]);		// He didn't build Knuckles
 		}
 
 		void VaultDefense::finish()
@@ -2398,131 +2440,10 @@ namespace n3ds
 			if (nullptr == mBank)
 				return;
 			mBank->setMotion(mTick / 3, (int)std::floor(mBeltMotion), roundToInt(getLiftY()) - 26);
-			mBank->drawRoom(canvas, room);
-			mBank->setAway(mPanicTicks > 0);		// There's only one of him
-			mBank->drawRobotnik(canvas, Recti(205, room.y + 4, 115, room.height - 6));
-			mBank->setAway(false);
-			mBank->drawTank(canvas, Recti(115, room.y + 4, 90, room.height - 6));
-
-			canvas.setClip(Recti(0, room.y + 1, Canvas::WIDTH, room.height - 1));
-			if (isTwist(heists::Twist::ICE))
-			{
-				// Freshly mopped
-				for (int y = (int)FLOOR - 1; y < room.y + room.height; ++y)
-				{
-					const int depth = y - (int)FLOOR + 1;
-					for (int x = 0; x < Canvas::WIDTH; ++x)
-					{
-						const bool shines = ((x + depth * 3) % 61) < 7 || ((x + depth * 3) % 61 > 10 && (x + depth * 3) % 61 < 13);
-						canvas.blend(x, y, (depth == 0) ? rgb(0xfcfcfc) : shines ? rgb(0xd8f4fc) : rgb(0x90c8f0), (depth == 0) ? 220 : shines ? 190 : std::max(170 - depth * 6, 70));
-					}
-				}
-			}
-			if (getOilReach() > 0.0f)
-			{
-				// A flat puddle with a bit of shine
-				const int reach = roundToInt(getOilReach());
-				for (int x = -reach; x <= reach; ++x)
-				{
-					// It drips over the edge here and there
-					const float depth = std::sqrt(std::max(1.0f - (float)(x * x) / (float)(reach * reach), 0.0f));
-					const int top = 1 - roundToInt(depth * 3.0f);
-					const int bottom = 1 + roundToInt(depth * (5.0f + std::sin((float)x * 0.45f) * 2.0f + std::sin((float)x * 0.17f + (float)mTick * 0.02f) * 2.0f));
-					for (int y = top; y <= bottom; ++y)
-					{
-						const bool shines = ((y == top + 1 && ((x + 400) % 23) < 9) || (y == top + 3 && ((x + 407) % 31) < 5));
-						canvas.blend((int)CAPSULE_X + x, (int)FLOOR + y, shines ? rgb(0xc8a0fc) : (y == top || y == bottom) ? rgb(0x6c48b4) : rgb(0x241848), 255);
-					}
-				}
-			}
-			for (const BadnikPicture& picture : mPictures[(int)Role::FLIER])
-			{
-				if (getCostume(picture.mIndex).mWay != Way::RAIL)
-					continue;
-				// From wall to wall, for Corkey
-				const int y = (int)RAIL_Y;
-				canvas.fill(Recti(0, y - 2, Canvas::WIDTH, 1), rgb(0x181828));
-				canvas.fill(Recti(0, y - 1, Canvas::WIDTH, 1), rgb(0xd8d8fc));
-				canvas.fill(Recti(0, y, Canvas::WIDTH, 1), rgb(0x9090b4));
-				canvas.fill(Recti(0, y + 1, Canvas::WIDTH, 1), rgb(0x484864));
-				canvas.fill(Recti(0, y + 2, Canvas::WIDTH, 1), rgb(0x181828));
-				for (int x = 8; x < Canvas::WIDTH; x += 24)
-					canvas.fill(Recti(x, y - 1, 2, 3), rgb(0x484864));
-				break;
-			}
-			drawThings(canvas);
-			for (const Critter& critter : mFreed)
-			{
-				const SpriteFrame& frame = mCritters[critter.mIsFlicky ? 1 : 0][critter.mLanded ? ((mTick / 4) % 2) : 2];
-				drawSprite(canvas, frame, roundToInt(critter.mX), roundToInt(critter.mY), critter.mSpeedX > 0.0f);
-			}
-			drawPanic(canvas);
-			for (const Thief& thief : mThieves)
-				drawThief(canvas, thief);
-			drawShots(canvas);
-			drawFireRing(canvas);
-			drawPlayer(canvas);
-			drawWater(canvas, room);
-			if (getShieldLevel() > 0 && mShieldTicks == 0 && mPlayer.mMode != Mode::HURT)
-			{
-				const float radius = 23.0f + std::sin((float)mTick * 0.1f);
-				for (int y = -25; y <= 25; ++y)
-				{
-					for (int x = -25; x <= 25; ++x)
-					{
-						const float distance = std::sqrt((float)(x * x + y * y));
-						if (distance > radius)
-							continue;
-						const bool edge = (distance > radius - 1.5f);
-						const bool shines = (!edge && distance > radius - 6.0f && distance < radius - 3.5f && x < -4 && y < -4);
-						if (edge || shines || ((x + y + mTick / 4) & 7) == 0)
-							canvas.blend(roundToInt(mPlayer.mX) + x, roundToInt(mPlayer.mY) + y, shines ? WHITE : rgb(0x78c8fc), edge ? 200 : shines ? 220 : 60);
-					}
-				}
-			}
-			if (mGadgets[(int)ringbank::Gadget::ZAPPER] > 0)
-			{
-				const int y = roundToInt(ZAPPER.y + std::sin((float)mTick * 0.05f) * 2.0f);
-				canvas.drawIcon(Icon::GADGET_ZAPPER, (int)ZAPPER.x - 8, y - 8);
-				if (mZapperTicks < 60 && ((mTick / 5) & 1) == 0)
-					canvas.drawDisc(ZAPPER.x + 0.5f, (float)y + 7.0f, 2.5f, rgb(0xb4fcfc));
-			}
-			if (mZapTicks > 0)
-			{
-				Vec2f from = mZapFrom;
-				for (int k = 1; k <= 6; ++k)
-				{
-					Vec2f to = mZapFrom + (mZapTo - mZapFrom) * ((float)k / 6.0f);
-					if (k < 6)
-						to += Vec2f((float)((mTick * 7 + k * 5) % 11 - 5), (float)((mTick * 5 + k * 7) % 9 - 4));
-					canvas.drawLine(from, to, 2.0f, rgb(0x2490fc), 170);
-					canvas.drawLine(from, to, 0.8f, rgb(0xd8fcfc));
-					from = to;
-				}
-			}
-			for (int k = 0; k < 2; ++k)
-			{
-				const Bird& bird = mBirds[k];
-				if ((k == 0) ? (mGadgets[(int)ringbank::Gadget::FLICKY] > 0) : has(heists::Perk::BIRD))
-					drawSprite(canvas, mCritters[1][(mTick / ((bird.mTicks > 0) ? 8 : 4) + k) % 2], roundToInt(bird.mPosition.x), roundToInt(bird.mPosition.y), bird.mToRight);
-			}
-			if (std::fabs(mWind) > 0.05f)
-			{
-				// Streaks of wind
-				for (int k = 0; k < 9; ++k)
-				{
-					const int length = 14 + (k * 7) % 18;
-					const int way = (mTick * (6 + k % 4) + k * 97) % (Canvas::WIDTH + 60) - 30;
-					const int x = (mWind > 0.0f) ? way : (Canvas::WIDTH - way);
-					canvas.fill(Recti(x, room.y + 26 + (k * 37) % 106, length, 1), rgb(0xd8e4fc));
-				}
-			}
-			const Recti everywhere(0, room.y + 1, Canvas::WIDTH, room.height - 1);
-			for (const LooseRing& ring : mLooseRings)
-			{
-				if (ring.mTicks > 0 && !(ring.mLost && ring.mTicks > 110 && (ring.mTicks & 4) != 0))
-					mBank->drawRing(canvas, roundToInt(ring.mPosition.x) - 8, roundToInt(ring.mPosition.y) - 8, (mTick / 3) & 7, everywhere);
-			}
+			if (isRacing())
+				drawChase(canvas, room);
+			else
+				drawInside(canvas, room);
 			for (const Blast& blast : mBlasts)
 			{
 				if (blast.mTicks < 0)
@@ -2536,8 +2457,10 @@ namespace n3ds
 				const Bitmap& bitmap = mBank->getExplosion(std::min(blast.mTicks / 4, 5));
 				drawSprite(canvas, bitmap, roundToInt(blast.mX) - bitmap.getWidth() / 2, roundToInt(blast.mY) - bitmap.getHeight() / 2);
 			}
-			if (isTwist(heists::Twist::DARK) && (mPhase == Phase::PLAYING || mPhase == Phase::CHOICE))
+			if ((isTwist(heists::Twist::DARK) && (mPhase == Phase::PLAYING || mPhase == Phase::CHOICE)) || (mPowerOff && mPhase == Phase::PLAYING))
 				drawDarkness(canvas, room);
+			drawSwitches(canvas);
+			drawWipe(canvas, room);
 			for (const Note& note : mNotes)
 				canvas.drawLabel(Recti(clamp(roundToInt(note.mX) - 24, 0, Canvas::WIDTH - 48), roundToInt(note.mY) - 5, 48, 10), note.mText, note.mColor);
 
@@ -2550,6 +2473,17 @@ namespace n3ds
 				text = (mPhaseTicks < LOADING_TICKS / 2) ? (((mPhaseTicks / 12) % 4 == 3) ? "" : (mSetup.mKind == Kind::DAILY) ? "HEIST OF THE DAY!" : (mSetup.mKind == Kind::RAID) ? "A RAID!" : "ALARM! ROBBERY!") :
 					   (mPhaseTicks < LOADING_TICKS) ? (getVaultTheme(mBank->getVault()).mName + ((mSetup.mKind == Kind::DAILY) ? std::string((mBank->getVault() == 0) ? "" : " Vault") : (std::string(" - Heist ") + std::to_string(mHeist)))) :
 					   (mPlan.mTwist != heists::Twist::NONE && (mPlan.mBoss == heists::Boss::EGG_ROBO || (mPhaseTicks / 40) % 2 == 0)) ? TWISTS[(int)mPlan.mTwist].mName : getBossName();
+			else if (mPhase == Phase::PLAYING && getJob() != heists::Job::NONE && mPhaseTicks >= BANNER_TICKS - 40 && mPhaseTicks < BANNER_TICKS + 30)
+				text = getJobName();
+			else if (mPhase == Phase::CHASE)
+			{
+				if (mChase.mStage == ChaseStage::STEAL)
+					text = (mChase.mTicks > 110 && (mChase.mTicks / 10) % 4 != 3) ? "GETAWAY!" : "";
+				else if (mChase.mStage == ChaseStage::RUN)
+					text = (mChase.mTicks < 80) ? "AFTER IT!" : "";
+				else
+					text = (mChase.mTicks < 30) ? "" : (mChase.mStage == ChaseStage::WON) ? "GOT IT ALL BACK!" : "IT GOT AWAY!";
+			}
 			else if (mPhase == Phase::PLAYING && mPhaseTicks < BANNER_TICKS - 8)
 				text = (mWave + 1 == getNumWaves()) ? "LAST WAVE!" : ("WAVE " + std::to_string(mWave + 1));
 			else if (mPhase == Phase::OVER && mPhaseTicks > 20)
@@ -2822,6 +2756,139 @@ namespace n3ds
 			}
 		}
 
+		void VaultDefense::drawInside(Canvas& canvas, const Recti& room)
+		{
+			mBank->drawRoom(canvas, room);
+			mBank->setAway(mPanicTicks > 0);		// There's only one of him
+			mBank->drawRobotnik(canvas, Recti(205, room.y + 4, 115, room.height - 6));
+			mBank->setAway(false);
+			mBank->drawTank(canvas, Recti(115, room.y + 4, 90, room.height - 6));
+
+			canvas.setClip(Recti(0, room.y + 1, Canvas::WIDTH, room.height - 1));
+			if (isTwist(heists::Twist::ICE))
+			{
+				// Freshly mopped
+				for (int y = (int)FLOOR - 1; y < room.y + room.height; ++y)
+				{
+					const int depth = y - (int)FLOOR + 1;
+					for (int x = 0; x < Canvas::WIDTH; ++x)
+					{
+						const bool shines = ((x + depth * 3) % 61) < 7 || ((x + depth * 3) % 61 > 10 && (x + depth * 3) % 61 < 13);
+						canvas.blend(x, y, (depth == 0) ? rgb(0xfcfcfc) : shines ? rgb(0xd8f4fc) : rgb(0x90c8f0), (depth == 0) ? 220 : shines ? 190 : std::max(170 - depth * 6, 70));
+					}
+				}
+			}
+			if (getOilReach() > 0.0f)
+			{
+				// A flat puddle with a bit of shine
+				const int reach = roundToInt(getOilReach());
+				for (int x = -reach; x <= reach; ++x)
+				{
+					// It drips over the edge here and there
+					const float depth = std::sqrt(std::max(1.0f - (float)(x * x) / (float)(reach * reach), 0.0f));
+					const int top = 1 - roundToInt(depth * 3.0f);
+					const int bottom = 1 + roundToInt(depth * (5.0f + std::sin((float)x * 0.45f) * 2.0f + std::sin((float)x * 0.17f + (float)mTick * 0.02f) * 2.0f));
+					for (int y = top; y <= bottom; ++y)
+					{
+						const bool shines = ((y == top + 1 && ((x + 400) % 23) < 9) || (y == top + 3 && ((x + 407) % 31) < 5));
+						canvas.blend((int)CAPSULE_X + x, (int)FLOOR + y, shines ? rgb(0xc8a0fc) : (y == top || y == bottom) ? rgb(0x6c48b4) : rgb(0x241848), 255);
+					}
+				}
+			}
+			for (const BadnikPicture& picture : mPictures[(int)Role::FLIER])
+			{
+				if (getCostume(picture.mIndex).mWay != Way::RAIL)
+					continue;
+				// From wall to wall, for Corkey
+				const int y = (int)RAIL_Y;
+				canvas.fill(Recti(0, y - 2, Canvas::WIDTH, 1), rgb(0x181828));
+				canvas.fill(Recti(0, y - 1, Canvas::WIDTH, 1), rgb(0xd8d8fc));
+				canvas.fill(Recti(0, y, Canvas::WIDTH, 1), rgb(0x9090b4));
+				canvas.fill(Recti(0, y + 1, Canvas::WIDTH, 1), rgb(0x484864));
+				canvas.fill(Recti(0, y + 2, Canvas::WIDTH, 1), rgb(0x181828));
+				for (int x = 8; x < Canvas::WIDTH; x += 24)
+					canvas.fill(Recti(x, y - 1, 2, 3), rgb(0x484864));
+				break;
+			}
+			drawThings(canvas);
+			for (const Critter& critter : mFreed)
+			{
+				const SpriteFrame& frame = mCritters[critter.mIsFlicky ? 1 : 0][critter.mLanded ? ((mTick / 4) % 2) : 2];
+				drawSprite(canvas, frame, roundToInt(critter.mX), roundToInt(critter.mY), critter.mSpeedX > 0.0f);
+			}
+			drawPanic(canvas);
+			for (const Thief& thief : mThieves)
+				drawThief(canvas, thief);
+			drawShots(canvas);
+			drawFireRing(canvas);
+			drawJob(canvas);
+			if (mPhase == Phase::CHASE)
+				drawCar(canvas, roundToInt(mChase.mCar.x), roundToInt(mChase.mCar.y), false);
+			drawPlayer(canvas);
+			drawWater(canvas, room);
+			if (getShieldLevel() > 0 && mShieldTicks == 0 && mPlayer.mMode != Mode::HURT)
+			{
+				const float radius = 23.0f + std::sin((float)mTick * 0.1f);
+				for (int y = -25; y <= 25; ++y)
+				{
+					for (int x = -25; x <= 25; ++x)
+					{
+						const float distance = std::sqrt((float)(x * x + y * y));
+						if (distance > radius)
+							continue;
+						const bool edge = (distance > radius - 1.5f);
+						const bool shines = (!edge && distance > radius - 6.0f && distance < radius - 3.5f && x < -4 && y < -4);
+						if (edge || shines || ((x + y + mTick / 4) & 7) == 0)
+							canvas.blend(roundToInt(mPlayer.mX) + x, roundToInt(mPlayer.mY) + y, shines ? WHITE : rgb(0x78c8fc), edge ? 200 : shines ? 220 : 60);
+					}
+				}
+			}
+			if (mGadgets[(int)ringbank::Gadget::ZAPPER] > 0)
+			{
+				const int y = roundToInt(ZAPPER.y + std::sin((float)mTick * 0.05f) * 2.0f);
+				canvas.drawIcon(Icon::GADGET_ZAPPER, (int)ZAPPER.x - 8, y - 8);
+				if (mZapperTicks < 60 && ((mTick / 5) & 1) == 0)
+					canvas.drawDisc(ZAPPER.x + 0.5f, (float)y + 7.0f, 2.5f, rgb(0xb4fcfc));
+			}
+			if (mZapTicks > 0)
+			{
+				Vec2f from = mZapFrom;
+				for (int k = 1; k <= 6; ++k)
+				{
+					Vec2f to = mZapFrom + (mZapTo - mZapFrom) * ((float)k / 6.0f);
+					if (k < 6)
+						to += Vec2f((float)((mTick * 7 + k * 5) % 11 - 5), (float)((mTick * 5 + k * 7) % 9 - 4));
+					canvas.drawLine(from, to, 2.0f, rgb(0x2490fc), 170);
+					canvas.drawLine(from, to, 0.8f, rgb(0xd8fcfc));
+					from = to;
+				}
+			}
+			for (int k = 0; k < 2; ++k)
+			{
+				const Bird& bird = mBirds[k];
+				if ((k == 0) ? (mGadgets[(int)ringbank::Gadget::FLICKY] > 0) : has(heists::Perk::BIRD))
+					drawSprite(canvas, mCritters[1][(mTick / ((bird.mTicks > 0) ? 8 : 4) + k) % 2], roundToInt(bird.mPosition.x), roundToInt(bird.mPosition.y), bird.mToRight);
+			}
+			if (std::fabs(mWind) > 0.05f)
+			{
+				// Streaks of wind
+				for (int k = 0; k < 9; ++k)
+				{
+					const int length = 14 + (k * 7) % 18;
+					const int way = (mTick * (6 + k % 4) + k * 97) % (Canvas::WIDTH + 60) - 30;
+					const int x = (mWind > 0.0f) ? way : (Canvas::WIDTH - way);
+					canvas.fill(Recti(x, room.y + 26 + (k * 37) % 106, length, 1), rgb(0xd8e4fc));
+				}
+			}
+			const Recti everywhere(0, room.y + 1, Canvas::WIDTH, room.height - 1);
+			for (const LooseRing& ring : mLooseRings)
+			{
+				if (ring.mTicks > 0 && !(ring.mLost && ring.mTicks > 110 && (ring.mTicks & 4) != 0))
+					mBank->drawRing(canvas, roundToInt(ring.mPosition.x) - 8, roundToInt(ring.mPosition.y) - 8, (mTick / 3) & 7, everywhere);
+			}
+		}
+
+
 		void VaultDefense::drawDarkness(Canvas& canvas, const Recti& room) const
 		{
 			// Only the player has a light, and the rings shine a bit
@@ -2982,6 +3049,11 @@ namespace n3ds
 			}
 		}
 
+		void VaultDefense::drawSack(Canvas& canvas, int x, int y) const
+		{
+			drawSackAt(canvas, x, y);
+		}
+
 		void VaultDefense::drawPlayer(Canvas& canvas) const
 		{
 			const Player& player = mPlayer;
@@ -3008,7 +3080,7 @@ namespace n3ds
 						frame = (mActor.getCharacter() == Character::KNUCKLES) ? moves.mSpecial[1] : moves.mWalk[2];
 					else if (player.mDucking)
 						frame = moves.mDuck;
-					else if (std::fabs(player.mSpeedX) >= TOP_SPEED - 0.4f)
+					else if (isRacing() || std::fabs(player.mSpeedX) >= TOP_SPEED - 0.4f)
 						frame = moves.mRun[(int)(player.mStride * 1.4f) % 4];
 					else if (player.mSpeedX != 0.0f)
 						frame = moves.mWalk[(int)player.mStride % 8];

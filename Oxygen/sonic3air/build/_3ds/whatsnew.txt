@@ -3,6 +3,14 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 28, 2026
+- Vault Defense: a lot more to do in the heists! Bombs roll in: spin into them or pick them up with X, and throw them back at the robbers.
+- Vault Defense: a claw comes down and steals rings from above. Hit it, and it gets angry at you! Dodge it when it drops, then get it while it's down.
+- Vault Defense: some robbers dig their way in. When the floor starts moving, jump on it. BONK!
+- Vault Defense: power cuts! Jump into the three switches, one after the other, and the lights come back on with a shock for every robber in there.
+- Vault Defense: somebody steals Robotnik's own Egg Mobile, with a dozen rings! Run after it through the whole bank, roll below bars, smash crates, and send its bombs back. Four hits, and you get everything back.
+- All of it is in the heist of the day, too, the same for everybody.
+
+## b157 | Dec 28, 2026
 - Fixed: a strip of garbage could show up at the top of the main menu's paper. Some big pictures were drawn past the end of another one's memory.
 - Act Machine: the big stone heads are part of the walls now, like in Marble Garden. Break the bulging eye with three hits, and the head sinks into the ground and opens the way behind it.
 - Act Machine: new bottomless pits. Hop over them on platforms, bounce across on balloons, or find a pillar in the middle. And some aren't bottomless at all: follow the rings down, if you dare...

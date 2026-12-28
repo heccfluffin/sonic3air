@@ -62,6 +62,18 @@ namespace n3ds
 		static const int NUM_SPECIAL_BOSSES = 6;		// Without the Egg Robo
 		static const int BOSS_EVERY = 5;		// Someone else than the Egg Robo
 
+		// What else is going on during a wave
+		enum class Job : uint8_t
+		{
+			NONE = 0,
+			BOMBS,				// They roll in and have to get out again
+			CLAW,				// Takes the rings from above
+			MOLES,				// Robbers dig their way in
+			POWER,				// Three switches to turn the lights on again
+			_NUM
+		};
+		static const int NUM_JOBS = (int)Job::_NUM;
+
 		struct Robber
 		{
 			// 'r' runner, 'w' walker, 'h' hopper, 'f' flier, 's' spiky, 't' shoots from a distance, 'B' Egg Robo, 'X' the boss, 'G' the golden one
@@ -77,6 +89,8 @@ namespace n3ds
 			Twist mTwist = Twist::NONE;
 			Boss mBoss = Boss::EGG_ROBO;
 			std::vector<std::vector<Robber>> mWaves;
+			std::vector<Job> mJobs;		// One for each wave
+			int mGetaway = -1;			// After this wave, someone takes off with Robotnik's Egg Mobile and a lot of rings. Never after the last one
 		};
 
 		class Random

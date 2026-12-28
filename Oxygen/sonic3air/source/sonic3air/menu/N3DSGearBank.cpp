@@ -562,6 +562,57 @@ namespace n3ds
 			canvas.drawRows(ring, 0, ring.getHeight(), x0 - 1, y0 - 1, &clip);
 		}
 
+		void BankMachine::drawScrolled(Canvas& canvas, const Recti& rect, int scroll) const
+		{
+			if (mRoom.empty())
+				return;
+			const int WIDTH = Canvas::WIDTH;
+			const int top = std::max(rect.y, ROOM_Y + 0);
+			const int bottom = std::min(rect.y + rect.height, ROOM_Y + ROOM_HEIGHT);
+			const Gimmick gimmick = mMoving.empty() ? Gimmick::NONE : getVaultTheme(mVault).mGimmick;
+			for (int y = top; y < bottom; ++y)
+			{
+				const uint32* room = &mRoom[(size_t)((y - ROOM_Y) * WIDTH)];
+				uint32* target = &canvas.access(0, y);
+				const bool isBelt = (gimmick == Gimmick::BELT && y - ROOM_Y >= VAULT_FLOOR_Y);
+				if (isBelt)
+				{
+					const uint32* belt = &mMoving[(size_t)((y - ROOM_Y - VAULT_FLOOR_Y) * BELT_WIDTH)];
+					for (int x = 0; x < WIDTH; ++x)
+						target[x] = belt[(x + scroll) & (BELT_WIDTH - 1)];
+					continue;
+				}
+				const bool hasSky = (gimmick == Gimmick::WIND);
+				if (hasSky)
+				{
+					const uint32* sky = &mMoving[(size_t)((y - ROOM_Y) * SKY_WIDTH)];
+					for (int x = 0; x < WIDTH; ++x)
+						target[x] = sky[(x + mSkyMotion + scroll / 4) & (SKY_WIDTH - 1)];
+				}
+				for (int x = 0; x < WIDTH; )
+				{
+					const int place = (x + scroll) % (WIDTH * 2);
+					const bool mirrored = (place >= WIDTH);
+					const int count = std::min((mirrored ? (WIDTH * 2) : WIDTH) - place, WIDTH - x);
+					if (!mirrored && !hasSky)
+					{
+						memcpy(&target[x], &room[place], (size_t)count * 4);
+					}
+					else
+					{
+						const uint32* source = mirrored ? &room[WIDTH * 2 - 1 - place] : &room[place];
+						const int step = mirrored ? -1 : 1;
+						for (int k = 0; k < count; ++k, source += step)
+						{
+							if (!hasSky || (*source >> 24) != 0)
+								target[x + k] = *source;
+						}
+					}
+					x += count;
+				}
+			}
+		}
+
 		void BankMachine::drawRoom(Canvas& canvas, const Recti& rect) const
 		{
 			if (mRoom.empty())

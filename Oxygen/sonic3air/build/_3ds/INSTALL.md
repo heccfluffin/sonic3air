@@ -555,6 +555,12 @@ color themes.
     each one saved, and 40 more if none is missing: 100 for a perfect first heist. A better try later that day pays the difference.
     Save half of the rings, and the robbers come back stronger: faster, more of them, more waves. Lose all, and they get careless.
     Each heist makes the bonus 10% bigger.
+    Most waves have something else going on: **bombs** that roll towards the capsule (spin into them, or pick one up with X or Y and throw it; next to the capsule, they make rings
+    fly out that you can catch), a **claw** that takes rings from above (once it's hit, it goes after you and drops: get it while it's on the floor), **moles** who dig their way in (jump on the
+    mound before they come out) and **power cuts** (jump into three switches, one after the other; the gadgets don't work until then, and the robbers get a shock after that).
+    A job well done is 1,000 points and up to two rings. In the first heist, in most others and in every heist of the day, there's also a **getaway**: an Egg Robo takes off with Robotnik's
+    Egg Mobile and twelve rings, and you run after it. LEFT and RIGHT move you on the screen, DOWN rolls below bars and through crates, spikes have to be jumped over. Jump at the Egg Mobile
+    or spin into its bombs; after four hits, all of the rings come back, or else just those you caught on the way.
     After each wave but the last, take one of three **power-ups** (with the buttons or a tap); they last until the heist is over. The badniks come from all zones, others each time,
     with the attacks they have there: they flash for a moment before. Roll into thrown things to send them back.
     From the second heist on, some stay at the edge and shoot at the capsule or at you: roll into their shots to send them back, and catch the ring that falls out. From the

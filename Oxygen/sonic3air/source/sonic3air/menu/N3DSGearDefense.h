@@ -26,7 +26,7 @@ namespace n3ds
 		class VaultDefense
 		{
 		public:
-			enum class Phase { OFF, LOADING, PLAYING, CHOICE, OVER, RESULT };		// In "CHOICE", it's time for a power-up
+			enum class Phase { OFF, LOADING, PLAYING, CHOICE, CHASE, OVER, RESULT };		// In "CHOICE", it's time for a power-up, and "CHASE" is after the stolen Egg Mobile
 			enum class Kind { HEIST, ALARM, DAILY, RAID };
 			struct Setup
 			{
@@ -184,6 +184,64 @@ namespace n3ds
 				Vec2f mSpeed;
 			};
 
+			// What else there is to do, see N3DSGearJobs.cpp
+			struct Bomb
+			{
+				Vec2f mPosition;
+				Vec2f mSpeed;
+				int mFuse = 0;
+				float mTurn = 0.0f;
+				bool mCarried = false;
+				bool mKicked = false;		// On its way back
+				int mPause = 0;				// Until it can be hit again
+			};
+			enum class ClawState : uint8 { AWAY, COMES, GRABS, LEAVES, FOLLOWS, SHAKES, DROPS, RESTS, RISES, GONE };
+			struct Claw
+			{
+				ClawState mState = ClawState::AWAY;
+				float mX = 160.0f;
+				float mY = 0.0f;
+				float mSpeedY = 0.0f;
+				int mTicks = 0;
+				int mHits = 0;
+				int mLoot = 0;
+				int mFlash = 0;
+				int mVisits = 0;
+				int mDrops = 0;
+			};
+			struct Mound				// Somebody is about to come up there
+			{
+				heists::Robber mRobber;
+				float mX = 0.0f;
+				int mTicks = 0;
+			};
+			enum class ChaseStage : uint8 { NONE, STEAL, RUN, WON, LOST, DONE };
+			struct Obstacle
+			{
+				enum Kind : uint8 { CRATE, SPIKES, BAR };
+				Kind mKind = CRATE;
+				float mX = 0.0f;
+				bool mGone = false;
+			};
+			struct Chase
+			{
+				ChaseStage mStage = ChaseStage::NONE;
+				int mTicks = 0;
+				float mScroll = 0.0f;
+				Vec2f mCar;
+				int mHits = 0;
+				int mFlash = 0;
+				int mLoot = 0;
+				int mMissed = 0;			// Rings that fell off and nobody caught
+				int mNext = 0;				// Until the next obstacle
+				int mBombIn = 0;
+				int mLeakIn = 0;
+				std::vector<Obstacle> mObstacles;
+				std::vector<Shot> mBombs;
+				std::vector<LooseRing> mRings;
+			};
+			static const int NUM_SWITCHES = 3;
+
 		private:
 			int random(int range);
 			void restart();
@@ -231,6 +289,43 @@ namespace n3ds
 			int getMachineHazards(const Thief& thief, Hazard (&outHazards)[8]) const;
 			void drawMachine(Canvas& canvas, const Thief& thief, int flash) const;
 			void drawPanic(Canvas& canvas) const;
+
+			// What else there is to do, see N3DSGearJobs.cpp
+			bool prepareJobs();
+			void releaseJobs();
+			heists::Job getJob() const;
+			const char* getJobName() const;
+			const char* getJobHint() const;
+			void startJob();				// With each wave
+			void stepJob();
+			void finishJob();
+			bool isJobBusy() const;			// The wave isn't over yet
+			void explode(const Vec2f& position);
+			void explodeBomb(Bomb& bomb);
+			void stepBombs();
+			uint32 stepCarrying(uint32 pressed);	// Returns the buttons that are left
+			void stepClaw();
+			bool digIn(const heists::Robber& robber);		// True if it comes out of the floor
+			void stepMounds();
+			void stepPower();
+			bool areOutagesOver() const;
+			bool startChase();				// False if there's none now
+			inline bool isRacing() const	{ return mPhase == Phase::CHASE && mChase.mStage != ChaseStage::STEAL; }
+			float getChaseX(float x) const;	// Where that is in the room
+			void stumble(float fromX);
+			void hitCar();
+			void stepRunner(uint32 held, uint32 pressed);
+			void stepCar();
+			void stepChase(uint32 held, uint32 pressed);
+			void endChase();
+			void offerPerks();
+			void drawCar(Canvas& canvas, int x, int y, bool flip) const;
+			void drawJob(Canvas& canvas) const;
+			void drawSwitches(Canvas& canvas) const;
+			void drawInside(Canvas& canvas, const Recti& room);		// The vault and everyone in it
+			void drawChase(Canvas& canvas, const Recti& room) const;
+			void drawWipe(Canvas& canvas, const Recti& room) const;
+			void drawSack(Canvas& canvas, int x, int y) const;
 
 			// The attacks, see N3DSGearAttacks.cpp
 			const Costume& getCostumeOf(const Thief& thief) const;
@@ -376,6 +471,23 @@ namespace n3ds
 			std::vector<Critter> mFreed;
 			std::vector<Note> mNotes;
 			std::vector<Blast> mBlasts;
+
+			heists::Random mJobRandom = heists::Random(1);	// The same for everyone, too
+			int mJobTicks = 0;
+			int mJobNext = 0;				// Until something happens
+			int mJobDone = 0;
+			int mJobFailed = 0;
+			std::vector<Bomb> mBombs;
+			Claw mClaw;
+			std::vector<Mound> mMounds;
+			float mDugFrom = 0.0f;			// Where the next one comes from, 0 for the sides
+			bool mPowerOff = false;
+			int mPowerFlash = 0;
+			int mNextSwitch = 0;
+			Vec2f mSwitches[NUM_SWITCHES];
+			Chase mChase;
+			std::vector<SpriteFrame> mClawFrames;
+			std::vector<SpriteFrame> mCarFrames;
 			int mRings = 0;
 			int mWave = 0;
 			int mSpawned = 0;

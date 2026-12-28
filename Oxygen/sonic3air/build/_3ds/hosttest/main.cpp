@@ -3275,6 +3275,8 @@ namespace
 			text += " ";
 			for (const n3ds::heists::Robber& robber : wave)
 				text += std::string(robber.mTogether ? "+" : "") + robber.mKind + (robber.mShield ? "|" : "") + ((robber.mHelmet > 0) ? std::to_string(robber.mHelmet) : std::string());
+			const size_t index = (size_t)(&wave - &plan.mWaves[0]);
+			text += "/" + std::to_string((int)plan.mJobs[index]) + ((plan.mGetaway == (int)index) ? "!" : "");
 		}
 		return text;
 	}
@@ -3283,7 +3285,34 @@ namespace
 	{
 		using namespace n3ds::heists;
 		// The first heist is the easy one
-		check(describe(makePlan(1, 5, Twist::NONE)) == "1 0 0 rwrhwr fhrfwfhr srfhsfrwB" && describe(makePlan(-3, 9, Twist::NONE)) == "1 0 0 rwrhwr fhrfwfhr srfhsfrwB", "the first heist is always the same, without any surprises");
+		check(describe(makePlan(1, 5, Twist::NONE)) == "1 0 0 rwrhwr/0 fhrwfr/1! srfsfrB/2" && describe(makePlan(-3, 9, Twist::NONE)) == "1 0 0 rwrhwr/0 fhrwfr/1! srfsfrB/2", "the first heist is always the same: " + describe(makePlan(1, 5, Twist::NONE)));
+		{
+			// What else there is to do
+			int jobs[NUM_JOBS] = { 0 };
+			int getaways = 0, plans = 0;
+			bool good = true, varied = true;
+			for (int heist = 2; heist <= 60; ++heist)
+			{
+				for (uint32_t seed = 0; seed < 40; ++seed)
+				{
+					const Plan plan = makePlan(heist, seed * 131 + heist, Twist::NONE);
+					const int count = (int)plan.mWaves.size();
+					good = good && (int)plan.mJobs.size() == count && plan.mGetaway < count - 1 && plan.mGetaway != 0;
+					good = good && (plan.mBoss == Boss::EGG_ROBO || plan.mJobs.back() == Job::NONE);
+					for (int k = 0; k < count; ++k)
+					{
+						++jobs[(int)plan.mJobs[k]];
+						good = good && !(plan.mTwist == Twist::DARK && plan.mJobs[k] == Job::POWER) && plan.mWaves[k].size() >= 3;
+						varied = varied && (k == 0 || plan.mJobs[k] == Job::NONE || plan.mJobs[k] != plan.mJobs[k - 1]);
+					}
+					getaways += (plan.mGetaway > 0) ? 1 : 0;
+					++plans;
+				}
+			}
+			check(good, "bombs, claws, moles and power cuts only where they fit");
+			check(varied && *std::min_element(jobs, jobs + NUM_JOBS) > 300, "all of them come, and never the same one twice in a row");
+			check(getaways * 2 > plans && getaways * 5 < plans * 4, "about two of three heists have a getaway (" + std::to_string(getaways) + " of " + std::to_string(plans) + ")");
+		}
 		int strength[121] = { 0 };
 		bool valid = true, bosses = true, repeats = false;
 		int twists[NUM_TWISTS] = { 0 };
@@ -3353,7 +3382,7 @@ namespace
 		for (uint32_t day = 1; day <= 30; ++day)
 		{
 			const Plan plan = makeDailyPlan(20260100 + day);
-			complete = complete && describe(plan) == describe(makeDailyPlan(20260100 + day)) && plan.mTwist != Twist::NONE && plan.mBoss != Boss::EGG_ROBO && plan.mWaves.back().back().mKind == 'X' && plan.mWaves.size() == 4;
+			complete = complete && describe(plan) == describe(makeDailyPlan(20260100 + day)) && plan.mTwist != Twist::NONE && plan.mBoss != Boss::EGG_ROBO && plan.mWaves.back().back().mKind == 'X' && plan.mWaves.size() == 4 && plan.mGetaway > 0 && plan.mJobs[0] != Job::NONE && plan.mJobs[3] == Job::NONE;
 			days.push_back(describe(plan));
 			++vaults[getDailyVault(20260100 + day, 4)];
 		}
@@ -3393,7 +3422,7 @@ namespace
 			++numValid;
 			same = same && makeSquad(kinds) == k;
 			const Plan plan = makeRaidPlan((uint8_t)k, 500, 3);
-			same = same && plan.mWaves.size() == 3 && plan.mHeist == 20;
+			same = same && plan.mWaves.size() == 3 && plan.mHeist == 20 && plan.mJobs.size() == 3 && plan.mJobs[1] != Job::NONE && plan.mGetaway < 0;
 			for (int wave = 0; wave < 3; ++wave)
 				same = same && std::any_of(plan.mWaves[wave].begin(), plan.mWaves[wave].end(), [&](const Robber& robber) { return robber.mKind == SQUAD_KINDS[kinds[wave]]; });
 		}

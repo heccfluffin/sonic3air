@@ -66,6 +66,7 @@ namespace n3ds
 
 			uint64 getTankHash() const;			// Changes if it looks different
 			void drawRoom(Canvas& canvas, const Recti& rect) const;		// Behind everything else, for any part of ROOM_RECT
+			void drawScrolled(Canvas& canvas, const Recti& rect, int scroll) const;		// Again and again, every second time mirrored
 			void drawTank(Canvas& canvas, const Recti& rect);
 			void drawRobotnik(Canvas& canvas, const Recti& rect);
 			void setAway(bool away)				{ mIsAway = away; }		// Robotnik isn't at his place
