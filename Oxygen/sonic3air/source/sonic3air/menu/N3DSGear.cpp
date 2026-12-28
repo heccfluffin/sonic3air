@@ -47,6 +47,7 @@
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
+#include "oxygen/platform/3ds/N3DSUnlocks.h"
 
 #include <3ds.h>
 
@@ -266,9 +267,12 @@ namespace n3ds
 				std::string mName;
 				std::string mText;
 				int mFace = -1;			// Index in "gFaces", or -1 without
+				bool mIsUnlock = false;	// With a lock that opens, and a bit more time to read it
 			};
 
 			const float POPUP_TIME = 4.0f;
+			const float UNLOCK_TIME = 6.0f;
+			const uint32 SPARK_GIFT = 50;	// Rings, once a day
 			std::vector<Popup> gPopups;		// The first one is on the screen
 			float gPopupTime = 0.0f;
 
@@ -322,6 +326,108 @@ namespace n3ds
 				gPopups.push_back(popup);
 				if (gPopups.size() == 1)
 					gPopupTime = 0.0f;
+			}
+
+			void paintLock(Bitmap& bitmap, bool isOpen)
+			{
+				static const char* const ROWS[2][19] =
+				{
+					{ "................", "................", "................", ".....kkkkkk.....", "....kwwssssk....", "...kwskkkkssk...", "...kwsk..kssk...", "...kwsk..kssk...",
+					  ".kkkkkkkkkkkkkk.", ".kyyyyyyyyyyyyk.", ".kygggggggggdok.", ".kyggggkkggggdk.", ".kygggkkkkgggdk.", ".kyggggkkggggdk.", ".kyggggkkggggdk.", ".kyggggkkggggdk.", ".kygggggggggddk.", ".kodddddddddddk.", ".kkkkkkkkkkkkkk." },
+					{ "......kkkkkk....", ".....kwwssssk...", "....kwskkkkssk..", "....kwsk..kssk..", "....kkkk..kssk..", "..........kssk..", "..........kssk..", "..........kssk..",
+					  ".kkkkkkkkkkkkkk.", ".kyyyyyyyyyyyyk.", ".kygggggggggdok.", ".kyggggkkggggdk.", ".kygggkkkkgggdk.", ".kyggggkkggggdk.", ".kyggggkkggggdk.", ".kyggggkkggggdk.", ".kygggggggggddk.", ".kodddddddddddk.", ".kkkkkkkkkkkkkk." }
+				};
+				bitmap.create(16, 19, 0);
+				for (int y = 0; y < 19; ++y)
+				{
+					for (int x = 0; x < 16; ++x)
+					{
+						uint32 color = 0;
+						switch (ROWS[isOpen ? 1 : 0][y][x])
+						{
+							case 'k':  color = rgb(0x201008);  break;
+							case 'w':  color = rgb(0xfcfcfc);  break;
+							case 's':  color = rgb(0xa8b0c8);  break;
+							case 'y':  color = rgb(0xfcf490);  break;
+							case 'g':  color = rgb(0xfcc820);  break;
+							case 'd':  color = rgb(0xd88c00);  break;
+							case 'o':  color = rgb(0xd88c00);  break;
+						}
+						bitmap.setPixel(x, y, color);
+					}
+				}
+			}
+
+			float getPopupTime()		// For the first one
+			{
+				if (gPopups.front().mIsUnlock)
+					return UNLOCK_TIME;
+				return (gPopups.size() > 1) ? POPUP_TIME * 0.6f : POPUP_TIME;		// A bit shorter if there are more
+			}
+
+			// What's new to have or to buy, and where to find it
+			void updateUnlocks(float timeElapsed)
+			{
+				static float timeLeft = 12.0f;	// Not in front of the first logo
+				timeLeft -= timeElapsed;
+				if (timeLeft > 0.0f || !gPopups.empty())
+					return;
+				timeLeft = 2.0f;
+
+				Popup popup;
+				popup.mIsUnlock = true;
+				unlocks::News news;
+				const bool hasChallenges = features::isOn(features::Feature::CHALLENGES);
+				if (hasChallenges && ringbank::announceRush())
+				{
+					popup.mName = "Ring Rush is open!";
+					popup.mText = "3DS menu > CHALLENGE > Ring Rush";
+				}
+				else if (unlocks::take(news))
+				{
+					using Kind = unlocks::News::Kind;
+					switch (news.mKind)
+					{
+						case Kind::VAULT:
+							popup.mName = std::string("You can afford a vault: ") + getVaultTheme(news.mValue).mName + "!";
+							popup.mText = "Sonic Gear > RING BANK > VAULTS";
+							break;
+						case Kind::UPGRADE:
+							popup.mName = std::string("You can afford the ") + UPGRADES[news.mValue].mName + "!";
+							popup.mText = "Sonic Gear > RING BANK > UPGRADES";
+							break;
+						case Kind::CHALLENGE:
+							popup.mName = std::string("New daily challenge: ") + challenges::getSlotName(news.mValue) + "!";
+							popup.mText = "From tomorrow on: 3DS menu > CHALLENGE";
+							break;
+						case Kind::PET:
+							popup.mName = "Your badnik can be a pet!";
+							popup.mText = "Sonic Gear > BADNIK RADAR > PET";
+							break;
+						case Kind::EMERALDS:
+							popup.mName = "All 7 Chaos Emeralds are yours!";
+							popup.mText = "Put them into a save: 3DS menu > CHALLENGE";
+							break;
+						case Kind::THEME:
+							popup.mName = std::string("New theme: ") + getTheme(news.mValue).mName + "!";
+							popup.mText = "Sonic Gear > THEME";
+							break;
+						case Kind::PRANK:
+							popup.mName = std::string("New prank: ") + pranks::getName((uint8)news.mValue) + ((pranks::getName((uint8)news.mValue)[0] != 0 && std::string(pranks::getName((uint8)news.mValue)).back() == '!') ? "" : "!");
+							popup.mText = "Sonic Gear > FRIENDS > a friend > PRANK";
+							break;
+					}
+					if (!hasChallenges && (news.mKind == Kind::CHALLENGE || news.mKind == Kind::EMERALDS))
+						return;
+				}
+				else
+				{
+					return;
+				}
+				RMX_LOG_INFO("Gear: unlocked - " << popup.mName << " " << popup.mText);
+				gPopups.push_back(popup);
+				gPopupTime = 0.0f;
+				gearsounds::play(gearsounds::Sound::WIN);
 			}
 
 			std::string fitText(Font& font, std::string text, int width)
@@ -1047,6 +1153,18 @@ namespace n3ds
 							RMX_LOG_INFO("Ring Bank: got the lucky ring, " << rings << " rings");
 							gearsounds::play(Sound::GIFT);
 							addPopup("Lucky ring!", "+" + std::to_string(rings) + " rings for the Ring Bank", -1);
+							mPressed = mTouched = Button();
+							return;
+						}
+						if (mView == View::BANK && mBank.hasSpark() && mBank.getSparkRect().contains(position))
+						{
+							mBank.catchSpark();
+							const bool hasGift = unlocks::onSparkFound();
+							if (hasGift)
+								ringbank::payBonus(SPARK_GIFT);
+							RMX_LOG_INFO("Ring Bank: found the spark, " << unlocks::getSparks() << " times now");
+							gearsounds::play(hasGift ? Sound::GIFT : Sound::SQUEAK);
+							addPopup("Claude", hasGift ? ("You found me! +" + std::to_string(SPARK_GIFT) + " rings for your vault") : getSparkLine(unlocks::getSparks()), -1);
 							mPressed = mTouched = Button();
 							return;
 						}
@@ -1887,9 +2005,19 @@ namespace n3ds
 						case Action::SWATCH:
 						{
 							const pet::Color color = (pet::Color)index;
+							const bool isAgain = (pet::get().getLook().mColor == color);
 							if (!pet::setColor(color))
 							{
 								refuse((color == pet::Color::RAINBOW) ? "The rainbow is for best friends: level 5!" : "Gold is only for those you caught golden!");
+								break;
+							}
+							if (isAgain || mPetRoom.isOwnColor(color))
+							{
+								// He can't believe it
+								gearsounds::play(Sound::SEND);
+								if (!isAgain)
+									mPetRoom.changeLook();
+								mPetRoom.wonder(color, isAgain);
 								break;
 							}
 							mPetRoom.changeLook();
@@ -4685,6 +4813,17 @@ namespace n3ds
 			addPopup(name, text, -1);
 		}
 
+		std::string getSparkLine(uint32 count)
+		{
+			static const char* const LINES[8] = { "Shh! I'm holding this wall up.", "You found me! I only live here.", "Oh, hi! Mind the wires.", "Again?! I need better hiding spots.",
+												  "I was counting pixels. 61,440 so far!", "Robotnik doesn't know I'm here. Shh!", "Psst... your ring count looks great!", "Caught! OK, your turn to hide." };
+			if (count <= 1)
+				return "You found me! I hid in here. Have some rings!";
+			if (count % 10 == 0)
+				return "That's " + std::to_string(count) + " times now! You're good at this.";
+			return LINES[count % 8];
+		}
+
 		void setStatus(const std::string& text)
 		{
 			gPage.setStatus(text, WARNING_COLOR, 8.0f);
@@ -4755,6 +4894,7 @@ namespace n3ds
 			}
 			gPage.updateFriends(timeElapsed);
 			updateSentPranks();
+			updateUnlocks(timeElapsed);
 
 			// Someone came (the Friends page has its own sound for that)
 			const int nearby = gPage.countNearby();
@@ -4904,8 +5044,7 @@ namespace n3ds
 			if (!gPopups.empty())
 			{
 				gPopupTime += timeElapsed;
-				// A bit shorter if there are more
-				if (gPopupTime >= ((gPopups.size() > 1) ? POPUP_TIME * 0.6f : POPUP_TIME))
+				if (gPopupTime >= getPopupTime())
 				{
 					gPopups.erase(gPopups.begin());
 					gPopupTime = 0.0f;
@@ -4934,7 +5073,7 @@ namespace n3ds
 			if (gPopups.empty())
 				return;
 			const Popup& popup = gPopups.front();
-			const float length = (gPopups.size() > 1) ? POPUP_TIME * 0.6f : POPUP_TIME;
+			const float length = getPopupTime();
 			const float in = saturate(gPopupTime / 0.18f);
 			const float out = saturate((length - gPopupTime) / 0.18f);
 			const float shown = in * out;
@@ -4945,7 +5084,8 @@ namespace n3ds
 			static DrawerTexture robotnikFaces[4];
 			const int mood = isRobotnik ? (int)getMoodOf(popup.mText) : 0;
 			const SpriteFrame* robotnik = isRobotnik ? getRobotnik((Mood)mood) : nullptr;
-			const int textX = (popup.mFace >= 0) ? 34 : (nullptr != robotnik) ? 43 : 12;
+			const bool isSpark = (popup.mFace < 0 && popup.mName == "Claude");
+			const int textX = (popup.mFace >= 0 || popup.mIsUnlock || isSpark) ? 34 : (nullptr != robotnik) ? 43 : 12;
 			const int cardWidth = std::max(global::mOxyfontSmall.getWidth(popup.mName), global::mOxyfontSmall.getWidth(popup.mText)) + textX + 16;
 			const int cardHeight = 30;
 			const int x = width - cardWidth + roundToInt((1.0f - shown) * 40.0f);
@@ -4965,6 +5105,26 @@ namespace n3ds
 				}
 				const float hop = std::fabs(std::sin(std::min(gPopupTime * 7.0f, 6.2831853f))) * 4.0f;
 				drawer.drawRect(Recti(x + 5, y + 9 - roundToInt(hop), robotnik->mBitmap.getWidth(), robotnik->mBitmap.getHeight()), texture, Color(1.0f, 1.0f, 1.0f, alpha));
+			}
+			if (popup.mIsUnlock || isSpark)
+			{
+				static DrawerTexture pictures[3];
+				const int frame = isSpark ? 2 : (gPopupTime < 0.7f) ? 0 : 1;
+				DrawerTexture& texture = pictures[frame];
+				if (texture.getWidth() == 0)
+				{
+					Bitmap& bitmap = texture.accessBitmap();
+					if (isSpark)
+						bitmap = makeSpark(0);
+					else
+						paintLock(bitmap, frame == 1);
+					texture.bitmapUpdated();
+				}
+				// The lock rattles, then it jumps open. The spark just hops
+				const float since = isSpark ? gPopupTime : (gPopupTime - 0.7f);
+				const float hop = (since > 0.0f) ? std::fabs(std::sin(std::min(since * 7.0f, 6.2831853f))) * 5.0f : 0.0f;
+				const int rattle = (!isSpark && since < 0.0f) ? ((int)(gPopupTime * 24.0f) % 2 * 2 - 1) : 0;
+				drawer.drawRect(Recti(x + (isSpark ? 6 : 9) + rattle, y + (isSpark ? 4 : 6) - roundToInt(hop), texture.getWidth(), texture.getHeight()), texture, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 			if (popup.mFace >= 0)
 			{

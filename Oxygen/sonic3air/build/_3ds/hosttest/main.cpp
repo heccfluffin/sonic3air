@@ -37,6 +37,7 @@
 #include "oxygen/platform/3ds/N3DSModRemover.h"
 #include "oxygen/platform/3ds/N3DSHttp.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
+#include "oxygen/platform/3ds/N3DSUnlocks.h"
 #include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
@@ -4602,6 +4603,63 @@ static void actMachineReload()
 	check(reward.mRings > 0 && ringbank::get().getTotal(0) == rings + reward.mRings, "the rings are in the bank");
 }
 
+static void unlockNews()
+{
+	using namespace n3ds;
+	using Kind = unlocks::News::Kind;
+	unlocks::News news;
+	unlocks::State state;
+	{
+		// Someone who already has a lot
+		unlocks::Log log;
+		state.mBalance = 25000;
+		state.mVaults = 0x03;
+		state.mPrizes = 6;
+		state.mMedalLevel = 12;
+		state.mBadniks = 3;
+		state.mEmeralds = 7;
+		check(!log.take(state, news) && !log.take(state, news), "what's there already isn't news");
+		state.mEmeralds = 0;
+		check(!log.take(state, news), "the emeralds are in a save");
+		state.mEmeralds = 7;
+		check(log.take(state, news) && news.mKind == Kind::EMERALDS && !log.take(state, news), "the next seven are news again");
+	}
+	unlocks::Log log;
+	state = unlocks::State();
+	check(!log.take(state, news), "nothing at the start");
+	state.mBalance = 290;
+	check(!log.take(state, news), "290 rings aren't enough for anything");
+	state.mBalance = 310;
+	check(log.take(state, news) && news.mKind == Kind::UPGRADE && news.mValue == (int)ringbank::Upgrade::BADNIK_RADAR, "the radar can be bought");
+	check(!log.take(state, news), "told only once");
+	state.mBalance = 0;
+	log.take(state, news);
+	state.mBalance = 310;
+	check(!log.take(state, news), "also not again after the rings were gone");
+	state.mBalance = 10500;
+	check(log.take(state, news) && news.mKind == Kind::VAULT && news.mValue == 2, "with a lot at once, only the best vault");
+	check(log.take(state, news) && news.mKind == Kind::UPGRADE && news.mValue == (int)ringbank::Upgrade::SAVINGS, "and the best upgrade that doesn't need the radar");
+	check(!log.take(state, news), "that's all");
+	state.mUpgrades = 0x01;
+	state.mBadniks = 1;
+	check(log.take(state, news) && news.mKind == Kind::PET, "the first badnik can be a pet");
+	check(log.take(state, news) && news.mKind == Kind::UPGRADE && news.mValue == (int)ringbank::Upgrade::GOLD_DETECTOR, "with the radar, there's more to buy");
+	state.mPrizes = 3;
+	check(log.take(state, news) && news.mKind == Kind::THEME && news.mValue == ringbank::getPrize(0).mValue, "the first prize, a theme");
+	check(log.take(state, news) && news.mKind == Kind::PRANK && news.mValue == ringbank::getPrize(2).mValue && !log.take(state, news), "the box is no news, the prank is");
+	state.mMedalLevel = 9;
+	check(!log.take(state, news), "level 9 brings no challenge");
+	state.mMedalLevel = 10;
+	check(log.take(state, news) && news.mKind == Kind::CHALLENGE && news.mValue == 3, "the Expert challenge at level 10");
+
+	check(log.onSparkFound(20261228) && !log.onSparkFound(20261228) && log.onSparkFound(20261229) && log.getSparks() == 3, "a gift from the spark once a day");
+	unlocks::Log copy;
+	copy.fromText(log.toText());
+	check(copy.toText() == log.toText() && copy.getSparks() == 3 && !copy.take(state, news), "all of it is remembered");
+	copy.fromText("");
+	check(!copy.take(state, news) && !copy.take(state, news), "an empty file is a new start");
+}
+
 static void capsuleMachine()
 {
 	using namespace n3ds;
@@ -4795,7 +4853,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

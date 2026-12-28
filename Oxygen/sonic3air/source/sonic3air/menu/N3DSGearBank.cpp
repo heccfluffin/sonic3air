@@ -13,6 +13,8 @@
 #include "sonic3air/menu/N3DSGearBank.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
+#include "sonic3air/menu/N3DSPetArt.h"
+#include "sonic3air/menu/N3DSSpark.h"
 #include "sonic3air/data/N3DSPranks.h"
 
 #include "oxygen/helper/FileHelper.h"
@@ -90,7 +92,7 @@ namespace n3ds
 			const uint32 GOLDEN_CAPSULE = 4;			// Which one is the first of them
 			const uint32 EMERALD_CAPSULE = 8;
 			const int EGG_ROBO = 36;					// See "badniks::getInfo"
-			const int VISIT_LENGTHS[4] = { 0, 82, 122, 175 };
+			const int VISIT_LENGTHS[5] = { 0, 82, 122, 175, 138 };
 			const int LUCKY_SPEED = 2;
 
 			const float FALL = 5.0f;		// The last few rings in the capsule are still falling
@@ -248,7 +250,7 @@ namespace n3ds
 			}
 			if (mVisitor != Visitor::NONE && !mVisitorReady)
 			{
-				mVisitorReady = (mVisitor == Visitor::EGG_ROBO) ? !mEggRobo.prepare() : !mActor.prepare();
+				mVisitorReady = (mVisitor == Visitor::SPARK) ? true : (mVisitor == Visitor::EGG_ROBO) ? !mEggRobo.prepare() : !mActor.prepare();
 				return !mVisitorReady;
 			}
 			return false;
@@ -875,7 +877,16 @@ namespace n3ds
 			mVisitIn = 50 + next(100);
 			mLuckyRing = 0;
 			mLuckyIn = (ringbank::isLuckyRingOpen() && next(100) < 40) ? (75 + next(250)) : 0;
-			if (next(100) < 65)
+			mSparkCaught = 0;
+			if (next(100) < 10)
+			{
+				// A small one, with eyes. Somebody has to look after the wiring
+				mVisitor = Visitor::SPARK;
+				mVisitorX = 9.0f;		// In the corner next to the capsule, there's nothing in front of it
+				for (int k = 0; k < 3 && mSparkFrames[k].empty(); ++k)
+					mSparkFrames[k] = makeSpark(k);
+			}
+			else if (next(100) < 65)
 			{
 				mVisitor = (Visitor)(1 + next(3));
 				if (mVisitor == Visitor::EGG_ROBO)
@@ -911,6 +922,25 @@ namespace n3ds
 			const int tick = mVisitTicks;
 			switch (mVisitor)
 			{
+				case Visitor::SPARK:
+				{
+					if (mSparkCaught > 0)
+					{
+						// Down to the floor, two hops, and off
+						if (++mSparkCaught > 34)
+							mVisitorX -= 6.0f;
+						if (mSparkCaught == 30)
+							mSaid = "It works for BOTH of us?! Hmpf. Nice wiring, though.";
+						mVisitTicks = (mSparkCaught > 85) ? VISIT_LENGTHS[(int)Visitor::SPARK] : 1;
+						break;
+					}
+					if (tick == 34)
+						mSaid = "Hm? Is that a loose wire up there?";
+					if (tick == 72)
+						mSaid = "It has EYES! I'm calling the electrician!";
+					break;
+				}
+
 				case Visitor::TAILS:
 				{
 					// Just wants to have a look at how it works
@@ -948,7 +978,7 @@ namespace n3ds
 					break;
 				}
 			}
-			if (tick >= VISIT_LENGTHS[(int)mVisitor])
+			if (mVisitTicks >= VISIT_LENGTHS[(int)mVisitor])
 			{
 				mVisitor = Visitor::NONE;
 				mVisitTicks = 0;
@@ -964,7 +994,46 @@ namespace n3ds
 			const int x = roundToInt(mVisitorX);
 			const int tick = mVisitTicks;
 			const int floor = ROOM_Y + FLOOR_Y;
-			if (mVisitor == Visitor::EGG_ROBO)
+			if (mVisitor == Visitor::SPARK)
+			{
+				const int ceiling = ROOM_Y + 4;
+				if (mSparkCaught > 0)
+				{
+					const int fallen = mSparkCaught * mSparkCaught * 2;
+					const int hop = (mSparkCaught > 12) ? std::abs(roundToInt(std::sin((float)(mSparkCaught - 12) * 0.45f) * 9.0f)) : 0;
+					const int y = std::min(ceiling - 8 + fallen, floor - n3dsspark::HEIGHT) - hop;
+					const bool runs = (mSparkCaught > 34);
+					drawSprite(canvas, mSparkFrames[runs ? (1 + mSparkCaught / 2 % 2) : 0], x, y, runs);
+				}
+				else
+				{
+					// Only its head, upside down, and it looks around
+					const int shown = std::min({ (tick - 1) * 2, 15, std::max(SPARK_LEAVES + 8 - tick, 0) * 2 });
+					const int side = (tick > 20 && tick < 30) ? 1 : (tick > 50 && tick < 62) ? -1 : 0;
+					const bool blinks = (tick % 23 < 2);
+					const Bitmap& bitmap = mSparkFrames[0];
+					for (int row = 0; row < bitmap.getHeight(); ++row)
+					{
+						const int fromY = bitmap.getHeight() - 1 - row;
+						for (int column = 0; column < bitmap.getWidth(); ++column)
+						{
+							uint32 pixel = bitmap.getPixel(column, fromY);
+							if (blinks && (pixel == 0xffffffff || pixel == 0xff281828) && fromY != 8)
+								pixel = 0xff4678e8;
+							const int targetY = ceiling + shown - bitmap.getHeight() + row;
+							if ((pixel >> 24) != 0 && targetY >= ceiling)
+								canvas.blend(x + side + column, targetY, pixel, 255);
+						}
+					}
+					// It is one, after all
+					for (int k = 0; k < 3; ++k)
+					{
+						if ((tick + k * 5) % 11 < 4)
+							canvas.blend(x + 10 + (int)std::lround(std::cos((float)(tick / 4 + k * 2)) * 14.0f), ceiling + shown / 2 + (k * 7 + tick) % 12, rgb(0xfce890), 255);
+					}
+				}
+			}
+			else if (mVisitor == Visitor::EGG_ROBO)
 			{
 				const bool toRight = (tick < 24) || (tick <= 144 && (tick - 24) % 80 < 40);
 				const int bob = roundToInt(std::sin((float)tick * 0.35f) * 2.0f);
@@ -1024,6 +1093,18 @@ namespace n3ds
 				}
 			}
 			canvas.resetClip();
+		}
+
+		Recti BankMachine::getSparkRect() const
+		{
+			return Recti(roundToInt(mVisitorX) - 6, ROOM_Y, n3dsspark::WIDTH + 12, 32);
+		}
+
+		void BankMachine::catchSpark()
+		{
+			mSparkCaught = 1;
+			mSaid = "Wait. You KNOW that thing?!";
+			mUpset = 16;
 		}
 
 		Recti BankMachine::getLuckyRect() const

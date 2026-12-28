@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSGearPet.h"
+#include "sonic3air/menu/N3DSGearFaces.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/audio/AudioOut.h"
@@ -84,7 +85,7 @@ namespace n3ds
 			mVisitorId = 0;
 			mParticles.clear();
 			mTreat = Treat();
-			mTick = mSinceTouch = mStrokes = mPlayed = 0;
+			mTick = mSinceTouch = mStrokes = mPlayed = mWonder = 0;
 			mIsPetting = mWasTouched = false;
 			const int hour = profile::getLocalTime().mHour;
 			mIsNight = (hour >= 22 || hour < 7);
@@ -523,9 +524,39 @@ namespace n3ds
 			}
 		}
 
+		void PetRoom::wonder(pet::Color color, bool isAgain)
+		{
+			// His own colors, and those of the paint that's on there
+			static const char* const OWN[8] = { "Robotnik: It's %s ALREADY! That's how I BUILT it!", "Robotnik: %s on %s. Genius. I'd NEVER have thought of that.", "Robotnik: A whole bucket of %s for a %s badnik?!",
+												"Robotnik: Congratulations! You painted it... the same.", "Robotnik: Did you even LOOK at it first?!", "Robotnik: Hoho! And I thought MY plans were pointless!",
+												"Robotnik: I had it in %s first! Copycat!", "Robotnik: Shall we paint the sky blue next?!" };
+			static const char* const AGAIN[8] = { "Robotnik: It HAS that color! It's still WET!", "Robotnik: Second coat? Good. The first one was sloppy.", "Robotnik: Who pays for all that paint?! Not me!", "Robotnik: Spot the difference! ...There is none!",
+												  "Robotnik: One more layer and it won't fit in here!", "Robotnik: And they call ME mad!", "Robotnik: Tap, tap, tap. It won't get any more %s!", "Robotnik: ...I need a vacation. And a new wall." };
+			std::string name = pet::getColorName(color);
+			std::transform(name.begin(), name.end(), name.begin(), [](char ch) { return (char)std::tolower(ch); });
+			std::string line = (color == pet::Color::NORMAL) ? ((mWonders % 2 == 0) ? "Robotnik: It's in MY colors already! They're perfect!" : "Robotnik: Still factory new. You're welcome!") : (isAgain ? AGAIN : OWN)[mWonders % 8];
+			++mWonders;
+			for (size_t position = line.find("%s"); position != std::string::npos; position = line.find("%s"))
+			{
+				line.replace(position, 2, name);
+				if (position == 10)
+					line[position] = (char)std::toupper(line[position]);
+			}
+			say(line, 75);
+			mWonder = 1;
+			mPaint = getPetSwatch(color);
+			if (mPaint == 0)
+				mPaint = rgb(0xc0c8d8);
+			if (mPet.mState != State::SLEEP)
+				setState(mPet, State::HOP);
+			addParticle(PetThing::SURPRISE, mPet.mX, (float)getBox(mPet).y - 4.0f, 0.0f, -0.4f, 22);
+		}
+
 		void PetRoom::step(bool touched, const Vec2i& finger)
 		{
 			++mTick;
+			if (mWonder > 0 && ++mWonder > 66)
+				mWonder = 0;
 			if (!mPet.mPicture.isReady())
 				return;
 			stepPet(touched, finger);
@@ -656,6 +687,44 @@ namespace n3ds
 			blit(bitmap, left, top, buddy.mToRight, buddy.mToRight ? turned : ((4 - turned) & 3), squash);
 		}
 
+		void PetRoom::drawWonder()
+		{
+			// The paint splashes, and runs down where it hit the ground
+			if (mWonder < 24)
+			{
+				const Recti box = getBox(mPet);
+				for (int k = 0; k < 18; ++k)
+				{
+					const float age = (float)mWonder - (float)(k % 3);
+					if (age < 0.0f)
+						continue;
+					const float angle = (float)k * 2.4f;
+					const int x = roundToInt(mPet.mX + std::cos(angle) * (4.0f + age * (1.2f + (float)(k % 4) * 0.4f)));
+					const int y = roundToInt((float)(box.y + box.height / 2) + std::sin(angle) * 6.0f - age * 1.6f + age * age * 0.17f);
+					const int size = (k % 3 == 0) ? 3 : 2;
+					for (int row = 0; row < size; ++row)
+					{
+						for (int column = 0; column < size; ++column)
+						{
+							if (x + column >= 0 && x + column < WIDTH && y + row >= 0 && y + row < getGround(mPet) + 3)
+								mPixels[(size_t)((y + row) * WIDTH + x + column)] = (row == 0) ? mix(mPaint, rgb(0xffffff), 90) : mPaint;
+						}
+					}
+				}
+			}
+
+			// He comes up at the side where the pet isn't: first he can't believe it, then it's funny
+			const SpriteFrame* frame = getRobotnik((mWonder < 30) ? Mood::SHOCKED : ((mWonder / 3) % 2 == 0) ? Mood::HAPPY : Mood::SLY);
+			if (nullptr == frame)
+				return;
+			const int height = frame->mBitmap.getHeight();
+			const int shown = std::min({ mWonder * 6, height, (67 - mWonder) * 6 });
+			const int shake = (mWonder >= 10 && mWonder < 30) ? ((mWonder & 1) * 2 - 1) : 0;
+			const int bob = (mWonder >= 30) ? (mWonder / 2) % 2 : 0;
+			const int left = (mPet.mX < (float)(WIDTH / 2)) ? (WIDTH - frame->mBitmap.getWidth() - 4) : 4;
+			blit(frame->mBitmap, left + shake, HEIGHT - shown + bob, false);
+		}
+
 		void PetRoom::draw(Canvas& canvas, int x0, int y0)
 		{
 			mPixels.resize(WIDTH * HEIGHT);
@@ -679,6 +748,8 @@ namespace n3ds
 				const float sway = (particle.mThing == PetThing::HEART || particle.mThing == PetThing::SLEEP) ? std::sin((float)particle.mAge * 0.4f) * 1.5f : 0.0f;
 				blit(bitmap, roundToInt(particle.mX + sway) - bitmap.getWidth() / 2, roundToInt(particle.mY) - bitmap.getHeight() / 2, false);
 			}
+			if (mWonder > 0)
+				drawWonder();
 
 			for (int y = 0; y < HEIGHT; ++y)
 			{

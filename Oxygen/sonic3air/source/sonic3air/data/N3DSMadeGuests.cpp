@@ -13,11 +13,15 @@
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSEggRobos.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
+#include "sonic3air/data/N3DSPrankTools.h"
+#include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSPetArt.h"
+#include "sonic3air/menu/N3DSSpark.h"
 
 #include "sonic3air/audio/AudioOut.h"
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
+#include "oxygen/platform/3ds/N3DSUnlocks.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/sprite/ComponentSprite.h"
 #include "oxygen/rendering/sprite/PaletteSprite.h"
@@ -1844,6 +1848,104 @@ namespace n3ds
 				++item.mChangeCounter;
 			}
 
+			// ----- Somebody hides in some of the caves -----
+
+			struct Spark
+			{
+				int mSecret = -1;			// Which cave, -1 for none
+				int mSide = 1;				// Where its end is
+				float mX = 0.0f;
+				bool mIsFound = false;
+				int mTicks = 0;				// Since then
+			};
+			Spark gSpark;
+			uint64 gSparkKeys[n3dsspark::NUM_FRAMES] = { 0 };
+
+			void hideSpark(const Act& act)
+			{
+				gSpark = Spark();
+				// The same for everybody who plays this act
+				uint32 random = (act.mSeed ^ 0x5ea4c1a0) * 2654435761u;
+				random ^= random >> 15;
+				if (random % 4 != 0)
+					return;
+				std::vector<int> caves;
+				for (size_t k = 0; k < act.mSecrets.size(); ++k)
+				{
+					if (act.mSecrets[k].mIsCave)
+						caves.push_back((int)k);
+				}
+				if (caves.empty())
+					return;
+				gSpark.mSecret = caves[(random >> 8) % caves.size()];
+				const madeact::Secret& secret = act.mSecrets[(size_t)gSpark.mSecret];
+				const bool isFromLeft = secret.mIsFromLeft;
+				gSpark.mSide = isFromLeft ? 1 : -1;
+				gSpark.mX = (float)(isFromLeft ? (secret.mToX - 94) : (secret.mFromX + 94));		// Between the monitors and the rings
+				for (int k = 0; k < n3dsspark::NUM_FRAMES; ++k)
+				{
+					gSparkKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_madeguests_spark_%d", k));
+					SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(gSparkKeys[k]);
+					ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+					sprite.accessBitmap() = gear::makeSpark(k);
+					sprite.mOffset = Vec2i(-n3dsspark::WIDTH / 2, -n3dsspark::HEIGHT);
+					++item.mChangeCounter;
+				}
+				RMX_LOG_INFO("Act Machine: a spark hides at " << roundToInt(gSpark.mX) << ", " << secret.mToY);
+			}
+
+			void updateSpark(const Act& act)
+			{
+				if (gSpark.mSecret < 0 || gSpark.mSecret >= (int)act.mSecrets.size())
+					return;
+				if (gSpark.mIsFound)
+				{
+					++gSpark.mTicks;
+					if (gSpark.mTicks > 100)
+						gSpark.mX += (float)gSpark.mSide * 3.0f;
+					return;
+				}
+				const madeact::Secret& secret = act.mSecrets[(size_t)gSpark.mSecret];
+				const float distanceX = std::fabs((float)emu().readMemory16(0xffffb010) - gSpark.mX);
+				const int characterY = emu().readMemory16(0xffffb014);
+				if (distanceX > 44.0f || characterY < secret.mFromY || characterY > secret.mToY || emu().readMemory8(0xffffb005) >= 0x04)
+					return;
+				gSpark.mIsFound = true;
+				gSpark.mTicks = 0;
+				unlocks::onSparkFound();
+				pranktools::changeRings(10);
+				pranktools::playSound(0x33);
+				gear::showNotice("Claude", gear::getSparkLine(unlocks::getSparks()));
+				RMX_LOG_INFO("Act Machine: found the spark, " << unlocks::getSparks() << " times now");
+			}
+
+			void drawSpark(const Act& act, int cameraX, int cameraY)
+			{
+				if (gSpark.mSecret < 0 || gSpark.mSecret >= (int)act.mSecrets.size() || gSpark.mTicks > 160)
+					return;
+				const madeact::Secret& secret = act.mSecrets[(size_t)gSpark.mSecret];
+				const int x = roundToInt(gSpark.mX) - cameraX;
+				const int y = secret.mToY - cameraY;
+				if (x < -20 || x > VideoOut::instance().getScreenWidth() + 20 || y < 0 || y > 280)
+					return;
+				const bool runs = (gSpark.mTicks > 100);
+				// Waiting, it breathes. Found, it jumps for joy
+				const float hop = runs ? 0.0f : gSpark.mIsFound ? std::fabs(std::sin((float)gSpark.mTicks * 0.11f)) * 20.0f : (gTicks / 24 % 2) ? 1.0f : 0.0f;
+				const float alpha = saturate((float)(160 - gSpark.mTicks) / 20.0f);
+				const bool facesLeft = runs ? (gSpark.mSide < 0) : (gSpark.mSide > 0);
+				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+				spriteManager.drawCustomSprite(gSparkKeys[runs ? (1 + gSpark.mTicks / 5 % 2) : 0], Vec2i(x, y - roundToInt(hop)), 0, facesLeft ? 0x01 : 0x00, 0x9b18, Color(1.0f, 1.0f, 1.0f, alpha));
+				// A glimmer comes through the wall now and then. Who looks closely finds the way in
+				if (!gSpark.mIsFound && gTicks % 100 < 12)
+				{
+					const int size = (gTicks % 100 < 4 || gTicks % 100 >= 8) ? 1 : 2;
+					const int glimmerX = x + (gTicks / 100 * 7) % 24 - 12;
+					const int glimmerY = y - 14 - (gTicks / 100 * 5) % 12;
+					spriteManager.addRectangle(Recti(glimmerX - size * 2, glimmerY, size * 4 + 1, 1), Color(1.0f, 0.8f, 0.5f, 0.9f), 0xa980, SpriteManager::Space::SCREEN, false);
+					spriteManager.addRectangle(Recti(glimmerX, glimmerY - size * 2, 1, size * 4 + 1), Color(1.0f, 0.8f, 0.5f, 0.9f), 0xa980, SpriteManager::Space::SCREEN, false);
+				}
+			}
+
 			void drawBackings(const Act& act, int cameraX, int cameraY)
 			{
 				if ((int8)emu().readMemory8(0xfffff711) <= 0)		// global.level_started: not all of the art is there yet
@@ -1858,9 +1960,7 @@ namespace n3ds
 					const bool isInside = (characterX > secret.mFromX - 6 && characterX < secret.mToX + 6 && characterY > secret.mFromY && characterY < secret.mToY);
 					gSecrets[k] = clamp(gSecrets[k] + (isInside ? -0.08f : 0.05f), 0.0f, 1.0f);
 					// It's dark in there, instead of the sky. Not where the cliff's edge is, that's the way in
-					const size_t before = (size_t)std::max(secret.mFromX - 24, 0);
-					const bool isFromLeft = (before < act.mGround.size() && std::abs(act.mGround[before] - secret.mToY) <= 8);
-					const Recti rect(secret.mFromX + (isFromLeft ? 16 : 0) - cameraX, secret.mFromY - cameraY, secret.mToX - secret.mFromX - 16, secret.mToY - secret.mFromY);
+					const Recti rect(secret.mFromX + (secret.mIsFromLeft ? 16 : 0) - cameraX, secret.mFromY - cameraY, secret.mToX - secret.mFromX - 16, secret.mToY - secret.mFromY);
 					if (secret.mIsCave && rect.x < screenWidth && rect.x + rect.width > 0 && rect.y < 240 && rect.y + rect.height > 0)
 						RenderParts::instance().getSpriteManager().addRectangle(rect, Color(0.09f, 0.06f, 0.12f), 0x1fd0, SpriteManager::Space::SCREEN, false);
 				}
@@ -1953,6 +2053,7 @@ namespace n3ds
 
 		void restart(const Act& act)
 		{
+			gSpark.mTicks = gSpark.mIsFound ? 9999 : 0;
 			gDropped.clear();
 			gGuests.assign(act.mGuests.size(), Guest());
 			for (Shot& shot : gShots)
@@ -1965,6 +2066,7 @@ namespace n3ds
 		{
 			clear();
 			collectBackings(act);
+			hideSpark(act);
 			restart(act);
 			prepareWeather(act.mWeather);
 			std::string names;
@@ -2059,6 +2161,8 @@ namespace n3ds
 		void update(const Act& act)
 		{
 			++gTicks;
+			if ((int8)emu().readMemory8(0xfffff711) > 0)
+				updateSpark(act);
 			if ((int8)emu().readMemory8(0xfffff711) <= 0 || gGuests.size() != act.mGuests.size() + gDropped.size())
 				return;
 			const int cameraX = emu().readMemory16(0xffffee80);
@@ -2197,6 +2301,7 @@ namespace n3ds
 		void draw(const Act& act, int cameraX, int cameraY)
 		{
 			drawBackings(act, cameraX, cameraY);
+			drawSpark(act, cameraX, cameraY);
 			drawWeather(act.mWeather, cameraX, cameraY);
 			SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 			const int screenWidth = VideoOut::instance().getScreenWidth();

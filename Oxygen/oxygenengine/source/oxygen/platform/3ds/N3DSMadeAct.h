@@ -59,6 +59,7 @@ namespace n3ds
 		{
 			int mFromX = 0, mToX = 0, mFromY = 0, mToY = 0;
 			bool mIsCave = false;	// Inside of the ground, and not on the top route
+			bool mIsFromLeft = true;	// Of a cave: where the way in is
 		};
 		struct Behind					// A block that shows behind the foreground's own one
 		{

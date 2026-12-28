@@ -332,7 +332,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
 - **Super Emeralds:** only a Doom Challenge brings one. It can go into a save that has handed in all seven Chaos Emeralds at
   Hidden Palace (through a giant ring, from Mushroom Hill on), and it's one special stage less to do there. Other saves
   aren't offered: with a Super Emerald in it, a save can't go Super again until it has all seven.
-- **Ring Rush:** opens once 5,000 rings have gone into the Ring Bank, all in all. Three golden acts in a row, full of rings, and the
+- **Ring Rush:** opens once 5,000 rings have gone into the Ring Bank, all in all. (A notice at the top right tells you, as it does for other new things to have or to buy.) Three golden acts in a row, full of rings, and the
   clock runs backwards. Reach the gate (a star post with rings circling around it) in each one before the time is up; the seconds left turn into rings.
   Pick a character with Left / Right on its card and press A. As often as you like, and there are no save states in it.
   - Star posts on the way give 15 more seconds, badniks 10 rings, big rings 10 and giant rings 50. A hit costs up to 32 rings, losing a life half of them.
@@ -355,7 +355,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Lava Reef, Death Egg, or Robotnikland, his own theme park. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
   gaps to fall down. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
-  balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Each act has a name of its own, and a goal sign at the end. The game makes sure there's always a way through.
+  balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Look for caves, too: a glimmer in the wall means that somebody hides in there. Each act has a name of its own, and a goal sign at the end. The game makes sure there's always a way through.
   Each act pays rings and XP, more with a better medal (C, B, A or S: be quick, collect rings, don't get hurt). The first one of the day pays twice, and
   every tenth one brings a Bonus Box. After the goal, **A** goes on with another act and **SELECT** goes back to the menu.
   - **Full Zone:** act 1 and act 2 of the same place, with one of nine rides in between (a cannon, the Tornado, a rocket, Robotnik's taxi...) and a boss at

@@ -39,6 +39,8 @@ namespace n3ds
 
 			inline const std::string& getStatus() const  { return mLine; }
 			void say(const std::string& line, int ticks = 60);
+			inline bool isOwnColor(pet::Color color) const  { return mPet.mPicture.isOwnColor(color); }
+			void wonder(pet::Color color, bool isAgain);	// Robotnik does, about paint in the color that it has already
 
 		private:
 			enum class State { STAY, WALK, HOP, PETTED, EAT, TRICK, SLEEP };
@@ -92,6 +94,7 @@ namespace n3ds
 
 			void blit(const Bitmap& bitmap, int left, int top, bool flip, int turned = 0, int squash = 0);
 			void drawBuddy(const Buddy& buddy);
+			void drawWonder();
 
 		private:
 			std::vector<uint32> mBackground;
@@ -116,6 +119,10 @@ namespace n3ds
 			int mSinceTouch = 0;
 			int mPlayed = 0;
 			int mSkillLine = 0;
+
+			int mWonder = 0;				// Ticks since he's there, 0 for not at all
+			uint32 mPaint = 0;				// What color it drips in
+			int mWonders = 0;				// How often it happened
 
 			std::string mLine;
 			int mLineTicks = 0;

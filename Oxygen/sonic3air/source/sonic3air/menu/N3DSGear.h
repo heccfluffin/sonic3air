@@ -32,6 +32,8 @@ namespace n3ds
 		void render(Drawer& drawer, int width);					// Over everything else on the top screen
 		void showNotice(const std::string& name, const std::string& text);		// The name of a friend, and what happened
 
+		std::string getSparkLine(uint32 count);					// What the hidden spark says to whoever found it, for the so-manieth time
+
 		void setStatus(const std::string& text);				// A problem, for the line in the Gear itself
 
 		// Like "Hydrocity 1"; empty for a zone the game doesn't know, e.g. from a mod

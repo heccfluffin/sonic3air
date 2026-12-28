@@ -2,7 +2,13 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Dec 27, 2026
+## next | Dec 28, 2026
+- Something new to have? The game tells you now, and where to find it: Ring Rush, vaults and upgrades you can afford, new pranks and themes, harder daily challenges, your first pet and a full set of Chaos Emeralds. A little lock pops open at the top right.
+- Somebody small moved in. It has eyes and a lot of rays, and it hides in the Ring Bank and deep in the caves of the Act Machine. Keep an eye out for a glimmer in the wall. It's nice to those who find it!
+- Paint your badnik in the color it already has, and Robotnik comes by to have a word with you about it.
+- Act Machine, fixed: most caves that open to the right had an invisible wall in front of them, so nobody ever got to what's inside. Come on in!
+
+## b150 | Dec 27, 2026
 - Act Machine: it pays now! Rings and XP for each act, with a medal from C to S for being quick, rich and careful. The first act of the day counts twice, and every tenth one drops a Bonus Box.
 - FULL ZONE, a new card in the CHALLENGE tab: two brand-new acts of the same place, with a boss at the end of the second one. Beat them for that zone's medal. There are eight to collect, in bronze, silver and gold.
 - THE GAUNTLET, another new card: act after act with three lives. Each one is somewhere else, every second one has a boss, and from the third on, there's a crazy rule in each. How many can you do in a row? Leave whenever you like and take what you've earned.

@@ -42,6 +42,9 @@ namespace n3ds
 			bool hasLuckyRing() const			{ return mLuckyRing > 0; }
 			Recti getLuckyRect() const;						// Easy to hit
 			void takeLuckyRing();
+			inline bool hasSpark() const		{ return mVisitor == Visitor::SPARK && mVisitTicks > 5 && mVisitTicks < SPARK_LEAVES && mSparkCaught == 0; }		// It hides under the ceiling
+			Recti getSparkRect() const;
+			void catchSpark();
 
 			// For the Vault Defense: the same capsule and hatch in a wider room, and so many rings in it. What he says comes from there, too
 			void startDefense();
@@ -88,7 +91,8 @@ namespace n3ds
 			int getDrop() const;		// 0 for none, or how far the next ring from the pipe has fallen
 			int getGlint() const;		// 0 for none, or how far it is
 			void drawBurst(Canvas& canvas, const Recti& clip) const;
-			enum class Visitor { NONE, TAILS, KNUCKLES, EGG_ROBO };
+			enum class Visitor { NONE, TAILS, KNUCKLES, EGG_ROBO, SPARK };
+			static constexpr int SPARK_LEAVES = 130;
 			void chooseVisitor();
 			void stepVisitor();
 			int getTier() const;		// Of the capsule: 0 for silver, 1 for gold, 2 for one like a Super Emerald, 3 for a vault's own
@@ -133,6 +137,8 @@ namespace n3ds
 			float mVisitorX = 0.0f;
 			Actor mActor;
 			BadnikPicture mEggRobo;
+			Bitmap mSparkFrames[3];
+			int mSparkCaught = 0;		// Ticks since then
 
 			int mLuckyIn = 0;			// Ticks until then, 0 for not at all
 			int mLuckyRing = 0;			// How far it is

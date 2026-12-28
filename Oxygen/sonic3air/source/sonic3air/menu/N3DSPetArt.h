@@ -35,6 +35,7 @@ namespace n3ds
 			inline Vec2i getOrigin(int frame) const		{ return mOrigins[getIndex(frame)]; }		// The badnik's own middle
 			inline int getBottom() const				{ return mBottom; }		// Of what touches the ground, from the origin
 			inline Vec2i getBodySize() const			{ return mBodySize; }	// Without a hat
+			bool isOwnColor(pet::Color color) const;		// Whether the badnik has it anyway, without any paint
 
 		private:
 			inline int getIndex(int frame) const		{ return (frame < mPrepared && !mFrames[frame].empty()) ? frame : 0; }
@@ -58,6 +59,7 @@ namespace n3ds
 		const Bitmap& getPetThing(PetThing thing);
 		Bitmap makeHatIcon(pet::Hat hat);				// Empty for none
 		Bitmap makeHalfSize(const Bitmap& bitmap);
+		Bitmap makeSpark(int frame);					// See "n3dsspark"
 	}
 }
 

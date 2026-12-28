@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSPetArt.h"
+#include "sonic3air/menu/N3DSSpark.h"
 
 
 namespace n3ds
@@ -450,6 +451,34 @@ namespace n3ds
 						bitmap.setPixel(x, y, recolor(pixel, mLook.mColor, mHue, mIsGray, (float)y / (float)bitmap.getHeight() + (float)x * 0.006f));
 				}
 			}
+		}
+
+		Bitmap makeSpark(int frame)
+		{
+			Bitmap bitmap;
+			bitmap.create(n3dsspark::WIDTH, n3dsspark::HEIGHT, 0);
+			for (int y = 0; y < n3dsspark::HEIGHT; ++y)
+			{
+				for (int x = 0; x < n3dsspark::WIDTH; ++x)
+					bitmap.setPixel(x, y, n3dsspark::getPixel(frame, x, y));
+			}
+			return bitmap;
+		}
+
+		bool PetPicture::isOwnColor(pet::Color color) const
+		{
+			if (!isReady() || color == Color::NORMAL || color > Color::SHADOW)
+				return false;
+			if (color == Color::SNOW || color == Color::SHADOW)
+				return mIsGray && color == Color::SNOW;
+			// The one of the swatches that's the closest
+			int best = 1;
+			for (int k = (int)Color::RED; k <= (int)Color::PINK; ++k)
+			{
+				if (std::fabs(getHueDistance(HUES[k], mHue)) < std::fabs(getHueDistance(HUES[best], mHue)))
+					best = k;
+			}
+			return !mIsGray && (int)color == best;
 		}
 
 		void PetPicture::set(const pet::Look& look, bool onlyBody)

@@ -2864,9 +2864,10 @@ namespace n3ds
 					}
 					for (int x = std::max(after, 40 * BLOCK); x < (int)heights.size() - 700; x += BLOCK)
 					{
-						const int length = mRandom.between(10, 15);
+						const int wishedLength = mRandom.between(10, 15);
 						for (int side = -1; side <= 1; side += 2)
 						{
+							int length = wishedLength;
 							// "side" is where the tunnel leads to
 							const int outside = x - side * 24 - ((side > 0) ? 0 : 1);
 							int low = heights[(size_t)outside];
@@ -2893,6 +2894,9 @@ namespace n3ds
 								isFine = isFine && !(std::abs(object.mX - (x - side * 40)) < 56 && object.mY > low - 90 && object.mY < low + 10);
 							const int left = (side > 0) ? (x / BLOCK) : (x / BLOCK - length);
 							const int floor = low / BLOCK;
+							// The wall itself is one more block there, with nothing on top of it that counts as ground
+							if (isFine && side < 0 && (blockAt(left + length, floor - 1) & 0x3ff) != 0 && (blockAt(left + length, floor - 1) & 0xf000) != 0)
+								++length;
 							for (int k = -1; k <= length && isFine; ++k)
 							{
 								for (int y = floor - 6; y < floor + 2 && isFine; ++y)
@@ -2914,6 +2918,7 @@ namespace n3ds
 							secret.mFromY = (floor - 5) * BLOCK;
 							secret.mToY = low;
 							secret.mIsCave = true;
+							secret.mIsFromLeft = (side > 0);
 							mAct.mSecrets.push_back(secret);
 							for (int k = 0; k < length; ++k)
 							{

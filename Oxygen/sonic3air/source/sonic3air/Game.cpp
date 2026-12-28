@@ -1390,13 +1390,6 @@ void Game::updateLevelTracking()
 		if (rushing || n3ds::pranks::isBanished())		// What happens in there doesn't count
 			return;
 	}
-	{
-		// With enough rings in the bank, there's a new mode
-		static uint32 frames = 0;
-		if ((++frames % 128) == 0 && isChallengeModeActive() && !n3ds::chaosmode::isRunning() && n3ds::features::isOn(n3ds::features::Feature::CHALLENGES) &&
-			(int8)emulatorInterface.readMemory8(0xfffff711) > 0 && n3ds::ringbank::announceRush())
-			GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::SECRET, "Ring Rush unlocked!", "5,000 rings in the bank! Three golden acts full of rings are waiting: 3DS menu, Challenge.");
-	}
 	if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || ((int8)emulatorInterface.readMemory8(0xfffff711) == 0 && !bonusStage))		// global.level_started
 	{
 		mLastLightState = 0;		// A reloaded level (after losing a life) starts bright again: that's no light switch
