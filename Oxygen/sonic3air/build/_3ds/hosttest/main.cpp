@@ -4798,12 +4798,12 @@ static void spyParties()
 		spynet::Settings settings;
 		settings.mCast = 2;
 		party.mConsoles[0].mSession.setSettings(settings);
-		party.mConsoles[1].mSession.setCharacter(13);
+		party.mConsoles[1].mSession.setCharacter(18);
 		party.mConsoles[2].mSession.setCharacter(3);
 		party.run(1000);
 		const std::vector<spynet::Person>& people = party.mConsoles[2].mSession.getPeople();
 		const auto has = [&](uint8_t character) { return std::count_if(people.begin(), people.end(), [&](const spynet::Person& person) { return person.mCharacter == character; }) == 1; };
-		check(people.size() == 3 && has(13) && has(3) && has(0), "a mixed group has twice as many to choose from");
+		check(people.size() == 3 && has(18) && has(3) && has(0), "a mixed group has twice as many to choose from");
 		settings.mCast = 1;
 		party.mConsoles[0].mSession.setSettings(settings);
 		party.run(1000);
@@ -4939,6 +4939,80 @@ static void spyRounds()
 	check(tricks > ROUNDS / 2, "the spies do " + std::to_string(tricks) + " of their secret jobs");
 	check(doubles > 10, "two spies strike together " + std::to_string(doubles) + " times");
 	check(getShare(0) < 40 && getShare(1) > 60 && getShare(1) < 95 && getShare(2) >= 90, "seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
+
+	// Other groups: the crew needs a chance in all of them, and nobody's forgotten in a big one
+	{
+		struct Group { int mPlayers; int mSpies; };
+		for (const Group& group : { Group { 6, 1 }, Group { 8, 1 }, Group { 8, 2 }, Group { 15, 3 }, Group { 15, 4 } })
+		{
+			const int NUM = 100;
+			int wins = 0;
+			int most = 0;
+			int unfinished = 0;
+			int ends[6] = { 0 };
+			std::set<int> characters;
+			const auto before = std::chrono::steady_clock::now();
+			int64_t all = 0;
+			for (int seed = 1; seed <= NUM; ++seed)
+			{
+				Game game;
+				Setup setup;
+				setup.mAllBots = true;
+				setup.mPlayers = group.mPlayers;
+				setup.mSpies = group.mSpies;
+				setup.mSeed = (uint32_t)seed;
+				game.start(setup);
+				Input inputs[MAX_PLAYERS];
+				int ticks = 0;
+				for (int k = 0; k < game.getNumPlayers(); ++k)
+					characters.insert(game.getPlayer(k).mCharacter);
+				while (game.getPhase() != Phase::OVER && ++ticks < 20 * 60 * TICKS)
+				{
+					game.update(inputs);
+					EventInfo info;
+					while (game.takeEvent(info)) {}
+				}
+				++ends[(int)game.getEnding()];
+				wins += game.haveSpiesWon() ? 0 : 1;
+				most = std::max(most, ticks / TICKS);
+				unfinished += (game.getPhase() != Phase::OVER) ? 1 : 0;
+				all += ticks;
+			}
+			const int us = (int)(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - before).count() / std::max<int64_t>(all, 1));
+			check(unfinished == 0 && wins >= NUM * 35 / 100 && wins <= NUM * 90 / 100, std::to_string(group.mPlayers) + " with " + std::to_string(group.mSpies) + " spies: the crew wins " + std::to_string(wins * 100 / NUM) + " %, the longest round takes " + std::to_string(most) + " s (" + std::to_string(us) + " us a tick)");
+			RMX_LOG_INFO("Endings: work " << ends[1] << ", spies out " << ends[2] << ", few left " << ends[3] << ", engine " << ends[4] << ", secret jobs " << ends[5]);
+			check((int)characters.size() == MAX_PLAYERS, "... and everybody comes along some time");
+		}
+	}
+
+	// Friends as the spies
+	{
+		bool good = true;
+		int others = 0;
+		for (int seed = 1; seed <= 60; ++seed)
+		{
+			Game game;
+			Setup setup;
+			setup.mRole = 3;
+			setup.mHumans = 2 + seed % 3;
+			setup.mPlayers = 15;
+			setup.mSpies = 3;
+			setup.mSeed = (uint32_t)seed;
+			for (int k = 1; k < 4; ++k)
+				setup.mOthers[k] = k;
+			game.start(setup);
+			int humans = 0;
+			int spies = 0;
+			for (int k = 0; k < game.getNumPlayers(); ++k)
+			{
+				spies += game.getPlayer(k).mIsSpy ? 1 : 0;
+				humans += (game.getPlayer(k).mIsSpy && k < setup.mHumans) ? 1 : 0;
+			}
+			good = good && spies == 3 && humans == std::min(setup.mHumans, 3);
+			others += (setup.mHumans == 4 && !game.getPlayer(0).mIsSpy) ? 1 : 0;
+		}
+		check(good && others > 0, "all of the friends are spies, or as many of them as there can be");
+	}
 
 	// The player: walks, jumps, takes the spring to the next deck and falls back through the trapdoor
 	{
@@ -5105,12 +5179,174 @@ static void spyRounds()
 					if (line.mFrom != friendly || line.mWho != 0)
 						continue;
 					confirmed[isTrue ? 0 : 1] += (line.mSay == Say::VOUCH || line.mSay == Say::SEENWORK) ? 1 : 0;
-					denied[isTrue ? 0 : 1] += (line.mSay == Say::LIAR) ? 1 : 0;
+					denied[isTrue ? 0 : 1] += (line.mSay == Say::LIAR || line.mSay == Say::NOTWITHME) ? 1 : 0;
 				}
 			}
 		}
 		check(confirmed[0] > 8 && confirmed[0] > denied[0] * 4, "a true alibi is confirmed (" + std::to_string(confirmed[0]) + " times, " + std::to_string(denied[0]) + " not)");
 		check(denied[1] > 8 && denied[1] > confirmed[1] * 4, "a made-up one isn't (" + std::to_string(denied[1]) + " times, " + std::to_string(confirmed[1]) + " it is)");
+	}
+
+	// Special roles: everybody has at most one of their own, the spies' ones stay with the spies, and all of them do something
+	{
+		int given[(int)Role::_NUM] = { 0 };
+		int events[64] = { 0 };
+		int robotnik = 0;
+		int visits = 0;
+		int looks = 0;
+		int hidden = 0;
+		bool right = true;
+		bool stopped = true;
+		for (int seed = 1; seed <= 80; ++seed)
+		{
+			Game game;
+			Setup setup;
+			setup.mAllBots = true;
+			setup.mSeed = (uint32_t)(seed * 77);
+			game.start(setup);
+			uint32_t taken = 0;
+			for (int k = 0; k < game.getNumPlayers(); ++k)
+			{
+				const Player& player = game.getPlayer(k);
+				++given[(int)player.mRole];
+				const bool isForSpies = (player.mRole == Role::SHAPESHIFTER || player.mRole == Role::PHANTOM);
+				right = right && (player.mRole == Role::NONE || (player.mIsSpy == isForSpies && (taken & (1u << (int)player.mRole)) == 0));
+				taken |= (1u << (int)player.mRole);
+			}
+			right = right && (game.getRobotnik() < 0 || game.getPlayer(game.getRobotnik()).mIsSpy);
+			robotnik += (game.getRobotnik() >= 0) ? 1 : 0;
+			Input inputs[MAX_PLAYERS];
+			int ticks = 0;
+			while (game.getPhase() != Phase::OVER && ++ticks < 20 * 60 * TICKS)
+			{
+				game.update(inputs);
+				EventInfo info;
+				while (game.takeEvent(info))
+				{
+					++events[(int)info.mEvent];
+					visits += (info.mEvent == Event::VENT && !game.getPlayer(info.mWho).mIsSpy) ? 1 : 0;
+				}
+				for (int k = 0; k < game.getNumPlayers() && game.getPhase() == Phase::PLAYING; ++k)
+				{
+					const Player& player = game.getPlayer(k);
+					for (int i = 0; i < game.getNumPlayers() && player.mActiveTicks > 0; ++i)
+					{
+						const Player& other = game.getPlayer(i);
+						if (i == k || other.mIsOut)
+							continue;
+						if (player.mLooksLike >= 0)
+						{
+							looks += (!other.mIsSpy && game.getLook(i, k) == player.mLooksLike) ? 1 : 0;
+							right = right && (!other.mIsSpy || game.getLook(i, k) == k);
+						}
+						hidden += game.isInvisible(k) ? 1 : 0;
+						right = right && !(game.isInvisible(k) && !other.mIsSpy && game.canSee(i, k));
+					}
+				}
+			}
+			stopped = stopped && (game.getPhase() == Phase::OVER);
+		}
+		check(right && stopped, "special roles are for the right ones, and nobody has the same");
+		bool all = true;
+		for (int k = 1; k < (int)Role::_NUM; ++k)
+			all = all && (given[k] > 20);
+		check(all && robotnik > 5 && robotnik < 30, "all of them come up, and Robotnik himself in " + std::to_string(robotnik) + " of 80 rounds");
+		check(events[(int)Event::NOISE] > 5 && events[(int)Event::SCAN] > 20 && events[(int)Event::SHIELD] > 10 && events[(int)Event::SHIELDED] > 0 && visits > 20 && looks > 1000 && hidden > 1000,
+			  "all of them get used: noise " + std::to_string(events[(int)Event::NOISE]) + ", scanner " + std::to_string(events[(int)Event::SCAN]) + ", Flickies " + std::to_string(events[(int)Event::SHIELD]) + " (" + std::to_string(events[(int)Event::SHIELDED]) + " times just in time), vents " + std::to_string(visits));
+	}
+
+	// Whatever a player asks, there's an answer that fits
+	{
+		struct Asking { Say mSay; std::vector<Say> mAnswers; };
+		const std::vector<Asking> QUESTIONS =
+		{
+			{ Say::ASK_JOB, { Say::MYJOB, Say::NOJOB } }, { Say::ASK_ROLE, { Say::MYROLE, Say::NOROLE } }, { Say::ASK_TRUST, { Say::ITRUST, Say::NOIDEA } },
+			{ Say::ASK_ME, { Say::YESYOU, Say::NOTYOU } }, { Say::ASK_SAWME, { Say::SAWME, Say::NOTSEENYOU } }, { Say::ASK_YOU, { Say::DENY, Say::TRUSTME, Say::ASK_YOU, Say::HOHO } },
+			{ Say::ASK_WAY, { Say::CAMEFROM, Say::GOINGTO, Say::MYJOB, Say::NOJOB, Say::DUNNO } },
+			{ Say::ASK_VOTE, { Say::VOTEFOR, Say::SKIP, Say::NOIDEA } }, { Say::ASK_SKIP, { Say::VOTEFOR, Say::SKIP } },
+			{ Say::ASK_PROOF, { Say::PROOF, Say::NOPROOF, Say::WITNESS, Say::VENTED, Say::SAW, Say::NEAR, Say::HEADING } }, { Say::ASK_ROLES, { Say::MYROLE, Say::NOROLE } }
+		};
+		for (const Asking& asking : QUESTIONS)
+		{
+			int asked = 0;
+			int answered = 0;
+			int late = 0;
+			for (int seed = 1; seed <= 40; ++seed)
+			{
+				Game game;
+				Setup setup;
+				setup.mSeed = (uint32_t)(seed * 131);
+				setup.mRole = 1;
+				game.start(setup);
+				Input inputs[MAX_PLAYERS];
+				for (int k = 0; k < 4 * 60 * TICKS && game.getPhase() != Phase::TALKING && game.getPhase() != Phase::OVER; ++k)
+					game.update(inputs);
+				for (int k = 0; k < 9 * TICKS; ++k)
+					game.update(inputs);
+				int who = 1;
+				while (who < game.getNumPlayers() - 1 && game.getPlayer(who).mIsOut)
+					++who;
+				if (game.getPhase() != Phase::TALKING || game.getPlayer(0).mIsOut || !game.say(0, asking.mSay, needsWho(asking.mSay) ? who : -1, -1))
+					continue;
+				++asked;
+				const size_t lines = game.getLines().size();
+				bool isAnswered = false;
+				for (int k = 0; k < 12 * TICKS && !isAnswered && game.getPhase() == Phase::TALKING; ++k)
+				{
+					game.update(inputs);
+					for (size_t n = lines; n < game.getLines().size(); ++n)
+					{
+						const Line& line = game.getLines()[n];
+						isAnswered = isAnswered || ((line.mFrom == who || !needsWho(asking.mSay)) && std::find(asking.mAnswers.begin(), asking.mAnswers.end(), line.mSay) != asking.mAnswers.end());
+					}
+				}
+				answered += isAnswered ? 1 : 0;
+				(void)late;
+			}
+			Line line;
+			line.mSay = asking.mSay;
+			line.mWho = 1;
+			const std::vector<std::string> names(MAX_PLAYERS, "TAILS");
+			check(asked > 10 && answered * 10 >= asked * 9, "\"" + getText(line, names.data()) + "\" gets a fitting answer (" + std::to_string(answered) + " of " + std::to_string(asked) + ")");
+		}
+	}
+
+	// "How do you know that it was me?" - told right to their face
+	{
+		int reasons = 0;
+		int direct = 0;
+		std::set<std::string> texts;
+		const std::vector<std::string> names(MAX_PLAYERS, "TAILS");
+		for (int seed = 1; seed <= 150; ++seed)
+		{
+			Game game;
+			Setup setup;
+			setup.mAllBots = true;
+			setup.mSeed = (uint32_t)(seed * 19);
+			game.start(setup);
+			Input inputs[MAX_PLAYERS];
+			for (int ticks = 0; game.getPhase() != Phase::OVER && ticks < 20 * 60 * TICKS; ++ticks)
+			{
+				const size_t before = game.getLines().size();
+				game.update(inputs);
+				if (game.getLines().size() != before + 1 || before == 0)
+					continue;
+				const Line& line = game.getLines().back();
+				const Line& last = game.getLines()[before - 1];
+				if (last.mSay != Say::ASK_WHY || last.mWho != line.mFrom || line.mWho != last.mFrom)
+					continue;
+				++reasons;
+				direct += line.mIsDirect ? 1 : 0;
+				texts.insert(getText(line, names.data()));
+			}
+		}
+		check(reasons > 20 && direct == reasons && texts.size() > 8, "\"How do you know?\" gets a reason, right to their face (" + std::to_string(direct) + " times, " + std::to_string(texts.size()) + " different ones)");
+		int shown = 0;
+		for (const std::string& text : texts)
+		{
+			if (++shown <= 10)
+				RMX_LOG_INFO("  " << text);
+		}
 	}
 
 	// A player does their jobs, one after another. The CPUs aren't after them more than after anybody else, and those who stand up for a spy are safer

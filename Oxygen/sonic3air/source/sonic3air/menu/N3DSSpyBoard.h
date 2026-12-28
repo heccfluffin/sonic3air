@@ -26,7 +26,7 @@ namespace n3ds
 			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE };
 			struct Pick
 			{
-				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE };
+				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK };
 				Kind mKind = NONE;
 				int mIndex = 0;
 			};
@@ -54,6 +54,7 @@ namespace n3ds
 			bool mCanTalk = false;
 			std::vector<std::string> mTabs;				// Empty ones have nothing in them
 			std::vector<std::string> mPhrases;
+			std::vector<std::string> mQuick;			// Four short questions to everybody, always at the bottom
 			int mTab = 0;
 			int mPhrase = 0;
 			int mWho = -1;								// To be chosen right now, or -1
@@ -66,6 +67,8 @@ namespace n3ds
 				int mWho = 0;
 				int mX = 0, mY = 0;
 				int mStrength = 256;
+				int mRoom = -1;							// If they get a place there with everybody else
+				bool mIsGuess = false;						// Not there anymore, and probably here now
 				int mArrow = 0;							// Where they went: -1 left, 1 right, 2 up or down
 			};
 			uint64 getState();
@@ -74,14 +77,17 @@ namespace n3ds
 			void drawJobs();
 			void drawNotes();
 			void drawTalk();
+			int getNumPages() const						{ return ((int)mPhrases.size() <= 9) ? 1 : (((int)mPhrases.size() + 7) / 8); }
 			void drawVote();
-			Recti getVoteRect(int index) const			{ return Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 33, 155, 31); }
+			bool isCrowded() const						{ return nullptr != mGame && mGame->getNumPlayers() > 10; }		// Everything's a bit smaller then
+			int getDeckHeight() const					{ return (mMode != Mode::NOTES) ? 69 : isCrowded() ? 48 : 62; }
+			Recti getVoteRect(int index) const			{ return isCrowded() ? Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 21, 155, 20) : Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 33, 155, 31); }
 			void collectFaces();
 			void choose(int x, int y);
 			Recti getRoomRect(int room) const;
 			int toMapX(float x) const					{ return 4 + roundToInt(x / 8.0f); }
 			int toMapY(float y) const;
-			Recti getNoteRect(int index) const			{ return Recti(4 + (index & 1) * 157, 158 + (index >> 1) * 16, 155, 15); }
+			Recti getNoteRect(int index) const			{ return Recti(4 + (index & 1) * 157, (isCrowded() ? 129 : 158) + (index >> 1) * 16, 155, 15); }
 			bool isMap() const							{ return mMode == Mode::MAP || mMode == Mode::NOTES; }
 
 		private:

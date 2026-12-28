@@ -1170,6 +1170,20 @@ namespace
 	void arrangeMods(std::vector<Mod*>& mods, std::string& outMissing, const std::vector<Mod*>& turnedOff)
 	{
 		ModManager& modManager = ModManager::instance();
+		bool anyTemplate = false;
+		for (size_t k = 0; k < mods.size(); )
+		{
+			if (!n3ds::modorder::isTemplate(*mods[k]))
+			{
+				++k;
+				continue;
+			}
+			anyTemplate = true;
+			mods.erase(mods.begin() + k);
+		}
+		if (anyTemplate)
+			outMissing += "The TEMPLATES of the Standalone Characters Framework are only for making your own characters, so they stay off. You don't need them to play!";
+
 		// Without what they need, they only bring an error
 		for (size_t k = 0; k < mods.size(); )
 		{
@@ -1554,6 +1568,11 @@ void ModsMenu::activateInstalledMods(const std::vector<std::string>& folders)
 			if (mod->mState == Mod::State::FAILED)
 			{
 				RMX_LOG_INFO("Mods: '" << folder << "' can't be turned on: " << mod->mFailedMessage);
+				break;
+			}
+			if (n3ds::modorder::isTemplate(*mod))
+			{
+				RMX_LOG_INFO("Mods: '" << folder << "' is only for making characters, so it stays off");
 				break;
 			}
 			activeMods.erase(std::remove(activeMods.begin(), activeMods.end(), mod), activeMods.end());

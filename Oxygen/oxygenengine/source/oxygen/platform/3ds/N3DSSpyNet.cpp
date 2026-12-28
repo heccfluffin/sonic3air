@@ -117,7 +117,7 @@ namespace n3ds
 			{
 				const Input& input = frame.mInput;
 				data.push_back(getHeld(input) | (input.mJump ? 0x20 : 0) | (input.mUse ? 0x40 : 0) | (input.mCapture ? 0x80 : 0));
-				data.push_back((uint8_t)((uint8_t)input.mSabotage | (frame.mCommand.mKind << 2)));
+				data.push_back((uint8_t)((uint8_t)input.mSabotage | (frame.mCommand.mKind << 2) | (input.mSpecial ? 0x20 : 0)));
 				if (frame.mCommand.mKind != Command::NONE)
 				{
 					data.push_back((uint8_t)frame.mCommand.mSay);
@@ -144,16 +144,17 @@ namespace n3ds
 				frame.mInput.mUse = (first & 0x40) != 0;
 				frame.mInput.mCapture = (first & 0x80) != 0;
 				frame.mInput.mSabotage = (Sabotage)std::min(second & 3, 2);
+				frame.mInput.mSpecial = (second & 0x20) != 0;
 				const uint8_t kind = (second >> 2) & 7;
 				if (kind != Command::NONE)
 				{
 					const uint8_t say = (uint8_t)reader.get(1);
 					frame.mCommand.mWho = (int8_t)reader.get(1);
 					frame.mCommand.mPlace = (int8_t)reader.get(1);
-					if (kind < Command::NUM_KINDS && (kind != Command::SAY || (say > (uint8_t)Say::CALLED && say <= (uint8_t)Say::SKIP)))
+					if (kind < Command::NUM_KINDS && (kind != Command::SAY || (say > (uint8_t)Say::CALLED && say < (uint8_t)Say::_NUM)))
 					{
 						frame.mCommand.mKind = kind;
-						frame.mCommand.mSay = (Say)((say <= (uint8_t)Say::SKIP) ? say : 0);
+						frame.mCommand.mSay = (Say)((say < (uint8_t)Say::_NUM) ? say : 0);
 					}
 				}
 				return frame;
@@ -163,7 +164,7 @@ namespace n3ds
 
 		bool Frame::hasPresses() const
 		{
-			return mInput.mJump || mInput.mUse || mInput.mCapture || mInput.mSabotage != Sabotage::NONE || mCommand.mKind != Command::NONE;
+			return mInput.mJump || mInput.mUse || mInput.mCapture || mInput.mSpecial || mInput.mSabotage != Sabotage::NONE || mCommand.mKind != Command::NONE;
 		}
 
 
@@ -494,6 +495,7 @@ namespace n3ds
 					data.push_back(mSettings.mCast);
 					data.push_back(mSettings.mSize);
 					data.push_back(mSettings.mRole);
+					data.push_back(mSettings.mSpecials);
 					data.push_back(mIsPlaying ? 1 : 0);
 					data.push_back((uint8_t)mPeople.size());
 					for (const Person& person : mPeople)
@@ -509,6 +511,7 @@ namespace n3ds
 						data.push_back(mRoundSettings.mCast);
 						data.push_back(mRoundSettings.mSize);
 						data.push_back(mRoundSettings.mRole);
+						data.push_back(mRoundSettings.mSpecials);
 						data.push_back((uint8_t)mRoundPeople.size());
 						for (const Person& person : mRoundPeople)
 						{
@@ -674,6 +677,7 @@ namespace n3ds
 				settings.mCast = (uint8_t)reader.get(1);
 				settings.mSize = (uint8_t)reader.get(1);
 				settings.mRole = (uint8_t)reader.get(1);
+				settings.mSpecials = (uint8_t)reader.get(1);
 				const bool isPlaying = (reader.get(1) != 0);
 				std::vector<Person> people;
 				readPeople(people, true);
@@ -686,6 +690,7 @@ namespace n3ds
 					roundSettings.mCast = (uint8_t)reader.get(1);
 					roundSettings.mSize = (uint8_t)reader.get(1);
 					roundSettings.mRole = (uint8_t)reader.get(1);
+					roundSettings.mSpecials = (uint8_t)reader.get(1);
 					readPeople(roundPeople, false);
 				}
 				if (reader.mFailed)

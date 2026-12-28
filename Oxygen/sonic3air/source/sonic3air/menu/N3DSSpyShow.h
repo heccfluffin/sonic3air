@@ -41,6 +41,8 @@ namespace n3ds
 			void updateMusic();
 			void updateLobby(bool accept);
 			bool canChange(int row) const;
+			bool isTogether() const;
+			int getNumSpies(int humans) const;
 			int getNumCharacters() const;				// To choose from. In a mixed group the badniks come second
 			bool isBadnik(int character) const;
 			const std::string& getCharacterName(int character) const;
@@ -75,6 +77,8 @@ namespace n3ds
 			Line getMessage() const;						// The one that's put together right now
 			void nextStep();
 			void sayIt();
+			void sayIt(const Line& line);
+			std::vector<Line> getQuickOnes() const;		// For the buttons at the bottom
 			std::string getLineText(const Line& line) const;
 			Color getNameColor(int player, float alpha) const;
 			const std::string& getPlayerName(int player) const	{ return mNames[player]; }
@@ -109,6 +113,7 @@ namespace n3ds
 			int mCast = 0;						// Sonic and friends, badniks, or both
 			int mSize = 2;						// Of the group
 			int mRole = 0;
+			bool mSpecials = true;				// Noisemakers and all of them
 
 			// With several consoles
 			enum class Link : uint8_t { NONE, HOST, GUEST };

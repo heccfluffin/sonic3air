@@ -48,7 +48,8 @@ namespace n3ds
 			uint8_t mCast = 0;			// 0 Sonic and friends, 1 badniks, 2 both, with twice as many characters
 			uint8_t mSize = 0;
 			uint8_t mRole = 0;
-			bool operator==(const Settings& other) const	{ return mCast == other.mCast && mSize == other.mSize && mRole == other.mRole; }
+			uint8_t mSpecials = 1;		// Special roles
+			bool operator==(const Settings& other) const	{ return mCast == other.mCast && mSize == other.mSize && mRole == other.mRole && mSpecials == other.mSpecials; }
 		};
 
 		struct Person

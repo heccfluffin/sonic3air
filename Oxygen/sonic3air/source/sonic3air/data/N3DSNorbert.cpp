@@ -646,6 +646,8 @@ namespace n3ds
 			const uint8 state = emu().readMemory8(0xffffb005);
 			const uint16 zoneAct = emu().readMemory16(0xfffffe10);
 			const bool inLevel = emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0;
+			if (allowed && inLevel && zoneAct == gZoneAct && state >= 0x06 && gPlaying && !gTakesOver)
+				return;											// He was chosen, so it's him who loses the life
 			if (!allowed || !inLevel || zoneAct != gZoneAct || state >= 0x06)
 			{
 				if (gTakesOver && !gWaits)

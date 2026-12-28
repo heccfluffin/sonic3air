@@ -15,6 +15,8 @@
 #include "oxygen/platform/PlatformFunctions.h"
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSMemory.h"
+	#include "oxygen/platform/3ds/N3DSModBridge.h"
+	#include "oxygen/platform/3ds/N3DSModOrder.h"
 #endif
 
 #include <lemon/compiler/Compiler.h>
@@ -169,7 +171,7 @@ LemonScriptProgram::LoadScriptsResult LemonScriptProgram::loadScripts(std::wstri
 			isMainScriptLoaded = true;
 			loadingResult = LoadingResult::FAILED_RETRY;
 			modsToLoad.erase(std::remove(modsToLoad.begin(), modsToLoad.end(), mod), modsToLoad.end());
-			if (std::find(movedMods.begin(), movedMods.end(), mod) == movedMods.end() && !modsToLoad.empty())
+			if (std::find(movedMods.begin(), movedMods.end(), mod) == movedMods.end() && !modsToLoad.empty() && !n3ds::modorder::needsOthersFirst(*mod, modsToLoad))
 			{
 				RMX_LOG_INFO("Mods: " << mod->mDisplayName << " has script errors, once more before the others");
 				movedMods.push_back(mod);
@@ -451,6 +453,29 @@ LemonScriptProgram::LoadingResult LemonScriptProgram::loadAllScriptModules(const
 					break;
 				}
 			}
+
+		#if defined(PLATFORM_3DS)
+			// Some character mods get in each other's way, so there can be one more module above them all. Without it, everything still works like without the port
+			const std::string bridgeScript = (loadingResult == LoadingResult::SUCCESS && !mInternal.mModModules.empty()) ? n3ds::modbridge::getScript(mInternal.mModModules) : std::string();
+			const std::wstring bridgeFilename = bridgeScript.empty() ? std::wstring() : n3ds::modbridge::writeScript(bridgeScript);
+			if (!bridgeFilename.empty())
+			{
+				if (nullptr != previousModule)
+					globalsLookup.addDefinitionsFromModule(*previousModule);
+				lemon::Module* module = new lemon::Module("n3ds-mod-bridge", new ModuleAppendedInfo(nullptr));
+				mInternal.mModModules.push_back(module);
+				if (loadScriptModule(*module, globalsLookup, bridgeFilename) == LoadingResult::SUCCESS)
+				{
+					RMX_LOG_INFO("Mods: with a script between them, so all characters can be chosen");
+				}
+				else
+				{
+					RMX_LOG_INFO("Mods: the script between them doesn't fit to these mods");
+					mInternal.mModModules.pop_back();
+					delete module;
+				}
+			}
+		#endif
 		}
 	}
 

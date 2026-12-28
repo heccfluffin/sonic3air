@@ -15,6 +15,7 @@
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSNorbertArt.h"
+#include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/data/N3DSTitleCard.h"
 
 #include "oxygen/application/EngineMain.h"
@@ -163,13 +164,18 @@ namespace n3ds
 				{ "EGBERT",	  2, rgb(0xd8b020) },
 				{ "RUPERT",	  0, rgb(0x8890a0) },
 				{ "WILMA",	  1, rgb(0x9058e0) },
-				{ "OTTO",	  2, rgb(0x18a0a8) }
+				{ "OTTO",	  2, rgb(0x18a0a8) },
+				{ "PERCY",	  0, rgb(0xf088c0) },
+				{ "AGNES",	  1, rgb(0x50a8f0) },
+				{ "WALDO",	  2, rgb(0x4858c8) },
+				{ "HUGO",	  0, rgb(0xa83048) },
+				{ "MABEL",	  1, rgb(0x88c038) }
 			};
 			const Member MILTON = { "MILTON", 0, rgb(0xe07020) };		// As long as Norbert is a secret
 
-			const int BADNIKS[MAX_PLAYERS] = { 1, 17, 12, 18, 21, 22, 26, 27, 29, 36 };
+			const int BADNIKS[MAX_PLAYERS] = { 1, 17, 12, 18, 21, 22, 26, 27, 29, 36, 30, 5, 15, 16, 37 };
 
-			bool isFlying(int badnik)	{ return (badnik == 21 || badnik == 27 || badnik == 36); }
+			bool isFlying(int badnik)	{ return (badnik == 21 || badnik == 27 || badnik == 36 || badnik == 5 || badnik == 15 || badnik == 37); }
 
 			const Member& getMember(int character)
 			{
@@ -358,9 +364,18 @@ namespace n3ds
 					if (vent.mRoom != room)
 						continue;
 					const int x = vent.mX - left;
-					paint.box(x - 17, 113, 34, 22, rgb(0x6c6c90));
+					// In a yellow and black frame, so that nobody has to look for it
+					for (int k = 0; k < 44; ++k)
+					{
+						for (int i = 0; i < 28; ++i)
+							paint.rect(x - 22 + k, 107 + i, 1, 1, (k == 0 || k == 43 || i == 0) ? rgb(0x100818) : (((k + i) / 5) & 1) ? rgb(0xfcd800) : rgb(0x202028));
+					}
+					paint.rect(x - 18, 111, 36, 24, rgb(0x04040a));
 					for (int k = 0; k < 4; ++k)
-						paint.rect(x - 14, 117 + k * 4, 28, 2, rgb(0x080810));
+					{
+						paint.rect(x - 17, 113 + k * 6, 34, 1, rgb(0xb4b4d8));
+						paint.rect(x - 17, 114 + k * 6, 34, 2, rgb(0x6c6c90));
+					}
 				}
 				for (const Shaft& shaft : SHAFTS)
 				{
@@ -478,6 +493,8 @@ namespace n3ds
 			mLogo.reset();
 			mParts.reset();
 			mCapsule.reset();
+			for (std::unique_ptr<Picture>& doctor : mDoctor)
+				doctor.reset();
 			for (auto& frame : mFlicky)
 			{
 				for (auto& picture : frame)
@@ -746,6 +763,13 @@ namespace n3ds
 				prepareParts();
 				for (int k = 0; k < 2; ++k)
 				{
+					Bitmap doctor;
+					Vec2i center;
+					if (robotnikraid::paintRobotnik(k, false, doctor, center))
+						mDoctor[k] = makePicture(doctor, center, false);
+				}
+				for (int k = 0; k < 2; ++k)
+				{
 					gear::SpriteFrame frame;
 					if (!gear::drawCritter(true, (uint8)k, frame))
 						continue;
@@ -942,6 +966,13 @@ namespace n3ds
 		{
 			if (mCapsule)
 				draw(*mCapsule, x, y, 1.0f, color);
+		}
+
+		void Art::drawDoctor(float ticks, float x, float y, const Color& color)
+		{
+			const std::unique_ptr<Picture>& picture = mDoctor[((int)ticks / 8) & 1];		// He laughs
+			if (picture)
+				draw(*picture, x, y, 1.0f, color);
 		}
 
 		void Art::drawFlicky(float ticks, float x, float y, bool toRight, const Color& color)

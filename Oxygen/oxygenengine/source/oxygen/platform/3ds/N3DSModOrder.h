@@ -22,6 +22,12 @@ namespace n3ds
 	{
 		// Highest priority last, like the active mods. Returns true if that changed something
 		bool arrange(std::vector<Mod*>& mods);
+
+		// Whether "mod" says itself that one of the others has to be loaded before it, so it makes no sense to try it as the first one
+		bool needsOthersFirst(const Mod& mod, const std::vector<const Mod*>& others);
+
+		// Something to make an own character from, and not meant to be played with: it only causes script errors
+		bool isTemplate(const Mod& mod);
 	}
 }
 

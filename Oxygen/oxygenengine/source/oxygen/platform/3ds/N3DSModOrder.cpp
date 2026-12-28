@@ -105,6 +105,31 @@ namespace n3ds
 			}
 			return anyChange;
 		}
+
+		bool needsOthersFirst(const Mod& mod, const std::vector<const Mod*>& others)
+		{
+			for (const Mod::OtherModInfo& info : mod.mOtherModInfos)
+			{
+				if (!info.mIsRequired || info.mIsConflict || info.mRelativePriority > 0)
+					continue;
+				const Mod* needed = ModManager::instance().findModByIDHash(info.mModIDHash);
+				if (nullptr != needed && std::find(others.begin(), others.end(), needed) != others.end())
+					return true;
+			}
+			return false;
+		}
+
+		bool isTemplate(const Mod& mod)
+		{
+			// Those of the Standalone Characters Framework come in the same archive. A character made from one of them has an ID of its own
+			static const char* const TEMPLATES[] = { "Standalone-Characters-Framework-Sonic-Template", "Standalone-Characters-Framework-Tails-Template", "Standalone-Characters-Framework-Knuckles-Template" };
+			for (const char* name : TEMPLATES)
+			{
+				if (mod.mUniqueID == name)
+					return true;
+			}
+			return false;
+		}
 	}
 }
 

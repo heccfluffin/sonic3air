@@ -89,7 +89,19 @@ void ModManager::startup()
 #endif
 
 #if defined(PLATFORM_3DS)
-	if (n3ds::modorder::arrange(mActiveMods))
+	const size_t numBefore = mActiveMods.size();
+	for (size_t k = 0; k < mActiveMods.size(); )
+	{
+		if (n3ds::modorder::isTemplate(*mActiveMods[k]))
+		{
+			RMX_LOG_INFO("Mods: " << mActiveMods[k]->mDisplayName << " is only for making characters, so it's off now");
+			mActiveMods[k]->mState = Mod::State::INACTIVE;
+			mActiveMods.erase(mActiveMods.begin() + k);
+		}
+		else
+			++k;
+	}
+	if (n3ds::modorder::arrange(mActiveMods) || mActiveMods.size() != numBefore)
 	{
 		RMX_LOG_INFO("Mods: changed their order, some need to be above others");
 		saveActiveMods();

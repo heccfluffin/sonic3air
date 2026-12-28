@@ -348,7 +348,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Tails (who isn't always right). You can leave with **B** and go on later the same day. Each right answer is worth 5 XP and
   10 rings for the Ring Bank, and all ten bring 25 XP more and a voucher. The endless show (Left / Right) goes on until the
   third mistake, just for the record. Saved in `savedata/3ds_quiz.txt`. You play as whoever is chosen for the Chaos Challenge.
-- **Eggspionage** (3DS menu, CHALLENGE; an idea by celi): six, eight or ten of you aboard Robotnik's airship, one or two of them spies in disguise.
+- **Eggspionage** (3DS menu, CHALLENGE; an idea by celi): six, eight, ten or fifteen of you aboard Robotnik's airship, one to three of them spies in disguise.
   You're one of them, the others are CPUs or friends. In the lobby you choose Sonic's friends, badniks or both, who you are, how many, and your part (or a surprise).
   Walk with the Circle Pad or the D-Pad, jump with **A** (also up to the ledges), do something with **X**; Up on a red spring and Down on a trapdoor
   lead to the other deck. The bottom screen has the map with your jobs. It shows where you've been, and everybody's head where you saw them last, with
@@ -356,13 +356,17 @@ in zones you've already reached. They count in a normal game and in Act Select.
   The crew wins by finishing all jobs or by throwing all spies off the ship.
   Spies lock somebody up with **Y**, turn off the lights with **L**, overheat the engine with **R**, use the vents with **X**, and have secret jobs (red
   crosses on the map); they win when there are as many of them as of the others, when nobody fixes the engine, or when all secret jobs are done.
+  With **special roles** (can be turned off in the lobby), some of you can do more. The crew: Noisemaker (everybody hears where they get locked up),
+  Engineer (uses the vents for ten seconds, repairs twice as fast), Tracker (**Y** next to somebody: always on the map until the next meeting), Scientist (a scanner
+  tells right away if somebody's locked up) and Guardian (as a Flicky, **Y** protects somebody once). The spies: Shapeshifter (**SELECT**: looks like somebody
+  else for 13 seconds) and Phantom (**SELECT**: invisible for 7 seconds, but can't lock anybody up meanwhile). In about one of five rounds, one of the CPU spies is Robotnik himself.
   Report a capsule with **X**, or press the red button in the Dining Hall, and everybody meets. The bottom screen then has your notes (who you saw, where
-  and when) and the page with things to say: tap one, or use the D-Pad and **A**. **SELECT** goes from one page to the other. If somebody asks you
+  and when) and the page with things to say: tap one, or use the D-Pad and **A**. The four questions at the bottom of it are for everybody. **SELECT** goes from one page to the other. If somebody asks you
   something, there are answers taken from your own notes; the others go on talking meanwhile. **START** votes: tap somebody and THROW OUT, or NOBODY
   (or D-Pad and **A**). The hearts show how much each of them trusts you. If somebody innocent gets thrown out, whoever had that idea loses a lot of trust.
   Whoever's out goes on as a Flicky: the crew can still do their jobs, and spies can still turn off the lights and overheat the engine. The first three wins of a day bring rings for the Ring Bank.
   - **With friends nearby:** up to six 3DSes on one ship, and CPUs play the others. In the lobby, one of you sets "Playing" to "Open a ship" and presses
-    **A**, the others choose "Join a ship". Everybody picks a character, and the captain picks the rest and starts with **A**. Friends have light blue names.
+    **A**, the others choose "Join a ship". Everybody picks a character, and the captain picks the rest (also if all of you are spies together) and starts with **A**. Friends have light blue names.
     All of you need the very same build. If somebody leaves or loses the connection, a CPU takes over, and if it's the captain, everybody goes on alone from there.
   Saved in `savedata/3ds_eggspionage.txt`.
 - **Robotnik's Capsule Machine** (3DS menu, Journal): something to do with all those vouchers. One voucher turns the crank of the gumball machine
@@ -637,6 +641,8 @@ which is limited on the console. The patcher unpacks zips for you, and so does t
 `sdmc:/3ds/sonic3air/savedata/mods/` and choose **Unpack mods from the SD card** in the Mods menu. Archives with several mods in them work, too.
 
 Some mods need another one, for example a framework: the browser shows it as **Needs:** on the mod's page. Install that one as well.
+Characters of the Extra Character Framework (like Amy, Mighty or Ray) and of MISC mods (like Metal Madness or Eggman Rampage) can be on at the same time: they're all in one list in Act Select and Data Select.
+For the Standalone Characters Framework, press SELECT in an act to choose the character. Its TEMPLATES are only for making your own characters. They stay off, you don't need them to play.
 
 
 ## Troubleshooting

@@ -76,7 +76,12 @@ namespace n3ds
 				{ 0.80f, 0.35f, 0.35f, 0.65f, 0.90f },
 				{ 0.25f, 0.55f, 0.80f, 0.90f, 1.05f },
 				{ 0.70f, 0.70f, 0.45f, 0.75f, 1.10f },
-				{ 0.40f, 0.30f, 0.60f, 0.95f, 0.85f }
+				{ 0.40f, 0.30f, 0.60f, 0.95f, 0.85f },
+				{ 0.65f, 0.60f, 0.40f, 0.70f, 1.05f },
+				{ 0.45f, 0.75f, 0.55f, 0.90f, 0.95f },
+				{ 0.75f, 0.40f, 0.75f, 0.70f, 1.10f },
+				{ 0.35f, 0.50f, 0.35f, 0.95f, 0.90f },
+				{ 0.55f, 0.65f, 0.70f, 0.80f, 1.00f }
 			};
 
 			bool isInside(int room, float x)
@@ -188,9 +193,10 @@ namespace n3ds
 		};
 		const Vent VENTS[NUM_VENTS] =
 		{
-			// Two ways through the ship, with three rooms each
+			// Three ways through the ship, with three rooms each
 			{ 1, at(1, 380), 1 },  { 8, at(2, 330), 2 }, { 4, at(4, 330), 0 },
-			{ 7, at(1, 60), 4 },   { 3, at(3, 60), 5 },	 { 11, at(5, 60), 3 }
+			{ 7, at(1, 60), 4 },   { 3, at(3, 60), 5 },	 { 11, at(5, 60), 3 },
+			{ 0, at(0, 370), 7 },  { 10, at(4, 340), 8 }, { 9, at(3, 262), 6 }
 		};
 
 		const char* getRoomName(int room)	{ return (room >= 0 && room < NUM_ROOMS) ? ROOM_NAMES[room] : "vents"; }
@@ -222,15 +228,31 @@ namespace n3ds
 				case Say::WITH: case Say::NEAR: case Say::VENTED: case Say::SEENWORK: case Say::STALKS: case Say::QUICK: case Say::AGREE: case Say::CHANGED:
 				case Say::VOTEFOR: case Say::ASK_WHO: case Say::ASK_SEEN: case Say::ASK_WHY: case Say::GRATEFUL: case Say::TAMPER: case Say::ASK_DOING: case Say::LAZY: case Say::ALWAYS:
 				case Say::BET: case Say::DOUBT: case Say::STAY: case Say::WATCH: case Say::MISLED:
+				case Say::NOTWITHME: case Say::SAWYOU: case Say::WASWITHME: case Say::NOTTHERE: case Say::BEFORE: case Say::METHERE: case Say::NOVENT: case Say::JUSTBEFORE:
+				case Say::ITRUST: case Say::YESYOU: case Say::NOTYOU: case Say::TRACKED: case Say::ASK_WAY: case Say::ASK_JOB: case Say::ASK_TRUST: case Say::ASK_THINK: case Say::ASK_ME: case Say::ASK_ROLE:
+				case Say::PROOF: case Say::ASK_LAST: case Say::LASTSEEN: case Say::NEVERSAW: case Say::ASK_YOU: case Say::ASK_SAWME: case Say::SAWME: case Say::NOTSEENYOU:
 					return true;
 				default:
 					return false;
 			}
 		}
 
+		const char* getRoleName(Role role)
+		{
+			static const char* const NAMES[(int)Role::_NUM] = { "Crew Member", "Noisemaker", "Engineer", "Tracker", "Scientist", "Guardian", "Shapeshifter", "Phantom" };
+			return NAMES[(int)role % (int)Role::_NUM];
+		}
+
+		bool isAboutLocked(Say say)	{ return say == Say::ASK_LAST || say == Say::LASTSEEN || say == Say::NEVERSAW; }
+		bool isQuestion(Say say)		{ return say == Say::ASK || say == Say::ASK_WHO || say == Say::ASK_SEEN || say == Say::ASK_WHY || say == Say::ASK_DOING ||
+													 say == Say::ASK_WAY || say == Say::ASK_JOB || say == Say::ASK_TRUST || say == Say::ASK_THINK || say == Say::ASK_ME || say == Say::ASK_ROLE || say == Say::ASK_YOU || say == Say::ASK_SAWME; }
+		bool isAskingAll(Say say)	{ return say == Say::ASK_VOTE || say == Say::ASK_PROOF || say == Say::ASK_SKIP || say == Say::ASK_ROLES || say == Say::ASK_LAST; }
+		bool hasExtra(Say say)		{ return say == Say::MYJOB || say == Say::MYROLE; }
+
 		bool needsPlace(Say say)
 		{
-			return say == Say::FOUND || say == Say::WHERE || say == Say::SAW || say == Say::HEADING || say == Say::WITH || say == Say::ALONE || say == Say::WORKING ||
+			return say == Say::LASTSEEN || say == Say::SAWME || say == Say::SAWYOU || say == Say::NOTTHERE || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::CAMEFROM || say == Say::GOINGTO || say == Say::JUSTBEFORE || say == Say::TRACKED ||
+				   say == Say::FOUND || say == Say::WHERE || say == Say::SAW || say == Say::HEADING || say == Say::WITH || say == Say::ALONE || say == Say::WORKING ||
 				   say == Say::PASSING || say == Say::NOBODY || say == Say::VENTED || say == Say::SEENWORK || say == Say::TAMPER || say == Say::ASK_DOING || say == Say::ALWAYS || say == Say::ASK_PLACE;
 		}
 
@@ -257,6 +279,38 @@ namespace n3ds
 			if (isStart)
 				text[0] = (char)(text[0] - 'a' + 'A');
 			return text;
+		}
+
+		static const char* getDirectText(const Line& line)
+		{
+			// "How do you know that it was me?"
+			struct Reason { Say mSay; const char* mTexts[3]; };
+			static const Reason REASONS[] =
+			{
+				{ Say::ASK_WHY,	{ "How do you know it was me, @?", "Me? Why me, @?", "And how do you know that, @?" } },
+				{ Say::WITNESS,	{ "Because I SAW you do it, @!", "I was there, @! I saw EVERYTHING!", "You did it right in front of me, @!" } },
+				{ Say::VENTED,	{ "You came out of a vent %, @!", "Because you use the vents, @! ^!", "I saw you crawl into a vent %, @!" } },
+				{ Say::PROOF,	{ "I have PROOF, @! It was you!", "I can prove it, @. Give up!", "Proof? Plenty! It was you, @!" } },
+				{ Say::TAMPER,	{ "You broke something %, @!", "What did you do to that machine %, @?", "There were sparks % when you were there, @!" } },
+				{ Say::SAW,		{ "Because you were %, @!", "I saw you %, @. That's why.", "You were %, @. Explain that!" } },
+				{ Say::HEADING,	{ "You were on your way to #, @!", "I saw you run to #, @!", "Because you went to #, @." } },
+				{ Say::JUSTBEFORE, { "You were % just before the alarm, @!", "Right before it, you were %, @!", "A moment before the alarm: you, %, @!" } },
+				{ Say::NEAR,	{ "You were right next to it, @!", "Nobody was closer than you, @!", "Because you were right there, @!" } },
+				{ Say::CHANGED,	{ "Your story keeps changing, @!", "First you say this and then that, @!", "Because you've told us two different things, @!" } },
+				{ Say::LAZY,	{ "I've never seen you work, @!", "You just stand around all day, @!", "Have you done ANY job, @? See!" } },
+				{ Say::STALKS,	{ "You follow me around, @!", "You're always right behind me, @. Creepy!", "Because you were after me, @!" } },
+				{ Say::QUICK,	{ "You found that capsule very quickly, @!", "Funny that it's you who found it, @.", "How did you find it that fast, @?" } },
+				{ Say::ALWAYS,	{ "It's always # with you, @!", "You say # each time, @!", "Always the same story with #, @!" } },
+				{ Say::SUSPECT,	{ "I just think it's you, @.", "You act so strange, @!", "Look at you, @! So nervous!" } },
+				{ Say::BET,		{ "I'd bet all my rings on you, @!", "It can only be you, @!", "I'm sure about you, @!" } },
+				{ Say::TRACKED,	{ "I had a tracker on you, @! %!", "My tracker says you were %, @!", "You can't hide from my tracker, @: %!" } }
+			};
+			for (const Reason& reason : REASONS)
+			{
+				if (reason.mSay == line.mSay)
+					return reason.mTexts[line.mVariant % 3];
+			}
+			return nullptr;
 		}
 
 		std::string getText(const Line& line, const std::string* names)
@@ -312,14 +366,56 @@ namespace n3ds
 				{ "Nobody walks around alone!", "Let's all stay in pairs!", "Always two of us together, OK?" },
 				{ "Keep an eye on @!", "Somebody should follow @.", "Don't let @ out of your sight!" },
 				{ "Let's think about it calmly.", "One at a time, please!", "Don't panic!", "No shouting, please." },
-				{ "It was Robotnik! He's behind you!", "Can we eat first?", "I blame the Flickies.", "Is it too late to get off?", "Whoever it was: nice shoes!" },
+				{ "My rings are on the ghost of Sandopolis.", "Can we eat first?", "I blame the Flickies.", "Is it too late to get off?", "Whoever it was: nice shoes!" },
 				{ "Let's skip this one.", "We don't know enough.", "I'd rather wait." },
-				{ "Last time, @ got the wrong one thrown out!", "@ was SO sure last time. And wrong!", "Don't listen to @! Remember last time?", "Innocent, and gone! Thanks to @." }
+				{ "Last time, @ got the wrong one thrown out!", "@ was SO sure last time. And wrong!", "Don't listen to @! Remember last time?", "Innocent, and gone! Thanks to @." },
+				{ "With me, @? I never saw you!", "@, you were NOT with me!", "Me? With @? Since when?" },
+				{ "@? I saw you %!", "Funny, @. I saw you %.", "But you were %, @!", "Then who was that %, @? Your twin?" },
+				{ "It can't be @, we were together!", "@ was with me the whole time!", "No way. I had @ next to me all the time." },
+				{ "That can't be. @ was %!", "@? But I saw them %!", "No, no. @ was %." },
+				{ "@, before that it was %!", "Wait, @. Didn't you say % before?", "First %, and now somewhere else, @?" },
+				{ "And what about me, @? I was %!", "I was % too, @. Didn't you see me?", "Nobody? I waved at you %, @!" },
+				{ "There's no vent %, @!", "A vent %? There isn't one, @." },
+				{ "I came from #.", "I'd just been %.", "From #, why?" },
+				{ "I was on the way to #.", "I had to go to #.", "To #. There's still work to do!" },
+				{ "I had this to do %: *.", "My job %: *. Done!", "^. *. You're welcome!" },
+				{ "I haven't done a single job yet...", "Work? I was just about to start!", "Nothing yet. I got lost." },
+				{ "@ was % just before the alarm!", "Right before the alarm, I saw @ %.", "A moment before that, @ was %!" },
+				{ "I trust @.", "@ seems fine to me.", "@. If I had to pick one." },
+				{ "No idea. You all look so innocent.", "I really don't know yet.", "If I only knew!", "Ask me again next time." },
+				{ "Sure, @. You're fine.", "Yes, @. We're good.", "@, I'd lend you my rings." },
+				{ "You, @? Not really.", "Trust you, @? Ha!", "@... let me think. No." },
+				{ "I'm the *!", "If you must know: *.", "*, that's me." },
+				{ "Nothing special, I'm just one of the crew.", "No special role. I do my jobs.", "Just a normal passenger!" },
+				{ "I had a tracker on @: %!", "My tracker says that @ was %.", "Tracked @ the whole time. Last stop: #." },
+				{ "My scanner says somebody's gone!", "Bad news from my scanner!", "My scanner went off. We've lost someone!" },
+				{ "@, where were you going?", "Where did you want to go, @?", "And where to, @?" },
+				{ "@, which job did you do?", "What have you done so far, @?", "Any work done, @?" },
+				{ "@, whom do you trust?", "Is there anyone you trust, @?" },
+				{ "@, who do you think it is?", "Any idea who it is, @?", "What do you think, @?" },
+				{ "@, do you trust me?", "Are we good, @?", "Do you believe me, @?" },
+				{ "@, what's your role?", "Do you have a special role, @?", "What are you here for, @?" },
+				{ "Who are we voting for?", "So, who are we voting out?", "Whom do we vote for?" },
+				{ "Does anybody have proof?", "Has anyone really SEEN something?", "Any proof? Anyone?" },
+				{ "Should we skip this one?", "Do we skip?", "Skip? Or is somebody sure?" },
+				{ "Who has a special role?", "What are your roles?", "Tell us your roles, everyone!" },
+				{ "No proof, sorry.", "I haven't seen anything for sure.", "Proof? I wish I had some." },
+				{ "I have PROOF: it's @!", "Yes! I can prove it was @!", "Proof? I've got some. It's @!" },
+				{ "Who saw @ last?", "Where was @ before that?", "Did anyone see @ before it happened?" },
+				{ "I last saw @ %.", "@ was % when I walked by.", "@? A while ago, %." },
+				{ "I haven't seen @ at all.", "@? No, not since the last time.", "Sorry, I never met @ this time." },
+				{ "Are you the spy, @?", "@, be honest: is it you?", "It's you, @, isn't it?" },
+				{ "@, did you see me?", "You saw me, @, didn't you?", "@, can you say where I was?" },
+				{ "Yes, @, you were %.", "I saw you %, @. That's true.", "@ was %, I can confirm that." },
+				{ "No, I didn't see you, @.", "You, @? Not that I remember.", "Sorry, @. I don't know where you were." },
+				{ "It was Robotnik! He's behind you!", "Robotnik! Right behind you!", "I smell eggs. Robotnik is here!", "What if it's Robotnik himself?", "Did anybody else hear that laugh?" },
+				{ "Ho ho ho! I mean... how funny!", "That pesky hedgehog! Er, I mean... our dear friend.", "Of course not! I've got an IQ of 300. Um, 30.", "My beautiful ship! I mean... our ship.", "Snooping as usual, I see!" }
 			};
 			int numVariants = 1;
 			while (numVariants < NUM_VARIANTS && nullptr != TEXTS[(int)line.mSay][numVariants])
 				++numVariants;
-			const std::string source = TEXTS[(int)line.mSay][line.mVariant % numVariants];
+			const char* const direct = line.mIsDirect ? getDirectText(line) : nullptr;
+			const std::string source = (nullptr != direct) ? direct : TEXTS[(int)line.mSay][line.mVariant % numVariants];
 			std::string text;
 			for (const char ch : source)
 			{
@@ -327,6 +423,13 @@ namespace n3ds
 					text += (line.mWho >= 0) ? names[line.mWho] : std::string("...");
 				else if (ch == '#')
 					text += getPlaceText(line.mPlace, false);
+				else if (ch == '*')
+				{
+					if (line.mSay == Say::MYROLE)
+						text += getRoleName((Role)std::max((int)line.mExtra, 0));
+					else
+						text += (line.mExtra >= 0) ? STATIONS[line.mExtra % NUM_STATIONS].mName : "...";
+				}
 				else if (ch == '%' || ch == '^')
 					text += getPlaceText(line.mPlace, true, (ch == '^'));
 				else
@@ -407,6 +510,22 @@ namespace n3ds
 				mPlayers[(humans > 1) ? random((uint32_t)humans) : 0].mIsSpy = true;
 				--spies;
 			}
+			else if (setup.mRole == 3)
+			{
+				// Friends against the rest of the ship
+				for (int left = humans; left > 0 && spies > 0; --left)
+				{
+					int pick = (int)random((uint32_t)left);
+					for (int k = 0; k < humans; ++k)
+					{
+						if (mPlayers[k].mIsSpy || pick-- > 0)
+							continue;
+						mPlayers[k].mIsSpy = true;
+						--spies;
+						break;
+					}
+				}
+			}
 			while (spies > 0)
 			{
 				const int index = (int)random((uint32_t)count);
@@ -457,8 +576,207 @@ namespace n3ds
 					mTricks.push_back(trick);
 			}
 			mSabotagePause = SABOTAGE_PAUSE;
+
+			std::vector<int> spyList;
+			std::vector<int> crew;
+			for (int k = 0; k < count; ++k)
+				(mPlayers[k].mIsSpy ? spyList : crew).push_back(k);
+			// Sometimes, Robotnik doesn't leave it to his badniks. Nobody gets to know, not even the other spies
+			{
+				const int pick = spyList[random((uint32_t)spyList.size())];
+				if (random(5) == 0 && !mPlayers[pick].mIsHuman)
+					mRobotnik = pick;
+			}
+			if (mSetup.mHasRoles)
+			{
+				const auto give = [&](std::vector<int>& people, int first, int number, int most)
+				{
+					std::vector<int> roles;
+					for (int k = 0; k < number; ++k)
+						roles.push_back(first + k);
+					for (int k = 0; k < most && !roles.empty() && !people.empty(); ++k)
+					{
+						const size_t role = random((uint32_t)roles.size());
+						const size_t who = random((uint32_t)people.size());
+						mPlayers[people[who]].mRole = (Role)roles[role];
+						roles.erase(roles.begin() + role);
+						people.erase(people.begin() + who);
+					}
+				};
+				give(crew, (int)Role::NOISEMAKER, NUM_CREW_ROLES, std::min((int)crew.size() * 3 / 5, NUM_CREW_ROLES) - ((spyList.size() == 1) ? 2 : 0));
+				give(spyList, (int)Role::SHAPESHIFTER, 2, (spyList.size() == 1) ? 1 : 2);
+				for (Player& player : mPlayers)
+					player.mSkillTicks = (player.mRole == Role::SHAPESHIFTER || player.mRole == Role::PHANTOM) ? (14 * TICKS) : (4 * TICKS);
+			}
 			placeEveryone();
 			setPhase(Phase::PLAYING);
+		}
+
+		int Game::getLook(int viewer, int index) const
+		{
+			const Player& player = mPlayers[index];
+			if (player.mLooksLike < 0 || viewer == index || mPlayers[viewer].mIsSpy || mPlayers[viewer].mIsOut)
+				return index;
+			return player.mLooksLike;
+		}
+
+		int Game::findLook(int viewer, int as) const
+		{
+			if (canSee(viewer, as) && getLook(viewer, as) == as)
+				return as;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k != as && k != viewer && mPlayers[k].mLooksLike == as && !mPlayers[k].mIsOut && getLook(viewer, k) == as && canSee(viewer, k))
+					return k;
+			}
+			return -1;
+		}
+
+		int Game::getSkillTarget(int index) const
+		{
+			const Player& player = mPlayers[index];
+			int best = -1;
+			float bestDistance = 70.0f;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				const Player& other = mPlayers[k];
+				if (k == index || other.mIsOut || other.mVent >= 0 || !canSee(index, k) || std::fabs(other.mY - player.mY) > 60.0f || other.mShieldTicks > 0)
+					continue;
+				const float distance = std::fabs(other.mX - player.mX);
+				if (distance <= bestDistance)
+				{
+					best = k;
+					bestDistance = distance;
+				}
+			}
+			return best;
+		}
+
+		bool Game::canUseSkill(int index) const
+		{
+			const Player& player = mPlayers[index];
+			if (mPhase != Phase::PLAYING || player.mSkillTicks > 0 || player.mActiveTicks > 0 || player.mVent >= 0)
+				return false;
+			switch (player.mRole)
+			{
+				case Role::TRACKER:			return !player.mIsOut && player.mTracks < 0 && getSkillTarget(index) >= 0;
+				case Role::GUARDIAN:		return player.mIsOut && getSkillTarget(index) >= 0;
+				case Role::SHAPESHIFTER:	return !player.mIsOut && countActive(false) > 1;
+				case Role::PHANTOM:			return !player.mIsOut;
+				default:					return false;
+			}
+		}
+
+		void Game::useSkill(int index)
+		{
+			if (!canUseSkill(index))
+				return;
+			Player& player = mPlayers[index];
+			const int target = getSkillTarget(index);
+			switch (player.mRole)
+			{
+				case Role::TRACKER:
+					player.mTracks = (int8_t)getLook(index, target);
+					break;
+				case Role::GUARDIAN:
+					mPlayers[target].mShieldTicks = 15 * TICKS;
+					player.mSkillTicks = 40 * TICKS;
+					addEvent(Event::SHIELD, target);
+					break;
+				case Role::SHAPESHIFTER:
+				{
+					// One of those who are still around, but not right here
+					std::vector<int> others;
+					for (int pass = 0; pass < 2 && others.empty(); ++pass)
+					{
+						for (int k = 0; k < getNumPlayers(); ++k)
+						{
+							if (k != index && !mPlayers[k].mIsOut && !mPlayers[k].mIsSpy && (pass == 1 || !canSee(index, k)))
+								others.push_back(k);
+						}
+					}
+					if (others.empty())
+						return;
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						// Right in front of somebody, that's not very clever
+						if (k != index && !mPlayers[k].mIsHuman && !mPlayers[k].mIsOut && !mPlayers[k].mIsSpy && canSee(k, index))
+							suspect(k, index, 0.45f);
+					}
+					player.mLooksLike = (int8_t)others[random((uint32_t)others.size())];
+					player.mActiveTicks = 13 * TICKS;
+					player.mSkillTicks = 40 * TICKS;
+					break;
+				}
+				case Role::PHANTOM:
+					player.mActiveTicks = 7 * TICKS;
+					player.mSkillTicks = 35 * TICKS;
+					break;
+				default:
+					break;
+			}
+			addEvent(Event::SKILL, index);
+		}
+
+		void Game::updateSkills(int index)
+		{
+			Player& player = mPlayers[index];
+			player.mSkillTicks = std::max(player.mSkillTicks - 1, 0);
+			player.mShieldTicks = std::max(player.mShieldTicks - 1, 0);
+			if (player.mActiveTicks > 0 && --player.mActiveTicks == 0)
+			{
+				player.mLooksLike = -1;
+				if (player.mRole == Role::ENGINEER)
+				{
+					player.mSkillTicks = 15 * TICKS;
+					if (player.mVent >= 0)
+						leaveVent(index);				// It's hot in there
+				}
+				else
+					addEvent(Event::SKILL, index);
+			}
+			if (player.mIsHuman || player.mSkillTicks > 0 || player.mWasThrown || ((mTick + (uint32_t)index) % 30) != 0)
+				return;
+			switch (player.mRole)
+			{
+				case Role::TRACKER:
+				{
+					const int target = (player.mTracks < 0 && !player.mIsOut) ? getSkillTarget(index) : -1;
+					if (target >= 0 && mMinds[index].mSuspicion[getLook(index, target)] > 0.35f)
+						useSkill(index);
+					break;
+				}
+				case Role::GUARDIAN:
+				{
+					if (!player.mIsOut || random(6) != 0)
+						break;
+					// Whoever's on their own, and Flickies are fast
+					std::vector<int> others;
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						if (!mPlayers[k].mIsOut && !mPlayers[k].mIsSpy && mPlayers[k].mVent < 0)
+							others.push_back(k);
+					}
+					if (others.empty())
+						break;
+					const int target = others[random((uint32_t)others.size())];
+					mPlayers[target].mShieldTicks = 12 * TICKS;
+					player.mSkillTicks = 55 * TICKS;
+					addEvent(Event::SHIELD, target);
+					break;
+				}
+				case Role::SHAPESHIFTER:
+					if (!player.mIsOut && player.mCooldown < 4 * TICKS && random(12) == 0 && !isWatched(index))
+						useSkill(index);
+					break;
+				case Role::PHANTOM:
+					// Away from there
+					if (!player.mIsOut && mMinds[index].mPlan == Plan::FLEE)
+						useSkill(index);
+					break;
+				default:
+					break;
+			}
 		}
 
 		int Game::getTricksDone() const
@@ -535,6 +853,10 @@ namespace n3ds
 				player.mTampers = false;
 				player.mWorkTicks = 0;
 				player.mVent = -1;
+				player.mActiveTicks = 0;
+				player.mLooksLike = -1;
+				player.mTracks = -1;
+				player.mShieldTicks = 0;
 				Mind& mind = mMinds[k];
 				mind.mPlan = Plan::IDLE;
 				mind.mPlanTicks = 0;
@@ -545,7 +867,8 @@ namespace n3ds
 					continue;
 				// Around the table
 				const int half = active / 2;
-				const int offset = (place < half) ? -(half - place) * 26 - 14 : (place - half) * 26 + 40;
+				const int chair = (active > 12) ? 22 : 26;
+				const int offset = (place < half) ? -(half - place) * chair - 14 : (place - half) * chair + 40;
 				player.mX = (float)(BUTTON_X - 13 + offset);
 				player.mY = (float)getFloor(DINING_HALL / ROOMS_PER_DECK);
 				player.mOnGround = true;
@@ -609,6 +932,8 @@ namespace n3ds
 				return true;
 			if (other.mVent >= 0 || mPlayers[from].mVent >= 0)
 				return false;
+			if (isInvisible(to) && !mPlayers[from].mIsSpy && !mPlayers[from].mIsOut)
+				return false;
 			if (other.mIsOut)
 				return mPlayers[from].mIsOut && !other.mWasThrown;
 			return canSeePlace(from, other.mX, other.getDeck());
@@ -617,7 +942,7 @@ namespace n3ds
 		int Game::getVictim(int index) const
 		{
 			const Player& spy = mPlayers[index];
-			if (!spy.mIsSpy || spy.mIsOut || spy.mCooldown > 0 || spy.mVent >= 0 || mPhase != Phase::PLAYING)
+			if (!spy.mIsSpy || spy.mIsOut || spy.mCooldown > 0 || spy.mVent >= 0 || isInvisible(index) || mPhase != Phase::PLAYING)
 				return -1;
 			int best = -1;
 			float bestDistance = CAPTURE_REACH;
@@ -675,7 +1000,7 @@ namespace n3ds
 				return Action::WORK;
 			if (player.mIsOut)
 				return Action::NONE;
-			if (player.mIsSpy && player.mOnGround)
+			if ((player.mIsSpy || (player.mRole == Role::ENGINEER && player.mSkillTicks == 0)) && player.mOnGround)
 			{
 				for (const Vent& vent : VENTS)
 				{
@@ -783,6 +1108,7 @@ namespace n3ds
 			{
 				Player& player = mPlayers[k];
 				player.mCooldown = std::max(player.mCooldown - ((player.mIsOut) ? 0 : 1), 0);
+				updateSkills(k);
 				if (player.mWasThrown && !player.mIsHuman)
 				{
 					// Out of the game, but not out of ideas: a spy still helps the one who's left
@@ -803,14 +1129,16 @@ namespace n3ds
 				move(k, input);
 			}
 
+			mNoise.mTicks = std::max(mNoise.mTicks - 1, 0);
 			if (mSabotagePause > 0 && mSabotage == Sabotage::NONE)
 				--mSabotagePause;
 			if (mSabotage != Sabotage::NONE)
 			{
-				bool isRepairing = false;
+				int repairs = 0;
 				for (const Player& player : mPlayers)
-					isRepairing = isRepairing || player.mRepairs;
-				if (isRepairing && ++mRepair >= REPAIR_TICKS)
+					repairs = std::max(repairs, !player.mRepairs ? 0 : (player.mRole == Role::ENGINEER) ? 2 : 1);
+				mRepair += repairs;
+				if (mRepair >= REPAIR_TICKS)
 				{
 					mSabotage = Sabotage::NONE;
 					mSabotagePause = SABOTAGE_PAUSE;
@@ -938,6 +1266,8 @@ namespace n3ds
 			Player& player = mPlayers[index];
 			if (input.mSabotage != Sabotage::NONE)
 				startSabotage(index, input.mSabotage);
+			if (input.mSpecial)
+				useSkill(index);
 
 			if (player.mVent >= 0)
 			{
@@ -1029,7 +1359,23 @@ namespace n3ds
 		void Game::capture(int spy, int victim)
 		{
 			Player& other = mPlayers[victim];
-			mPlayers[spy].mCooldown = COOLDOWN;
+			if (other.mShieldTicks > 0)
+			{
+				// There's a Flicky in the way!
+				other.mShieldTicks = 0;
+				mPlayers[spy].mCooldown = 6 * TICKS;
+				addEvent(Event::SHIELDED, victim);
+				const int culprit = getLook(victim, spy);
+				if (!other.mIsHuman && culprit != victim)
+				{
+					mMinds[victim].mCertain[culprit] = true;
+					mMinds[victim].mSuspicion[culprit] = 1.0f;
+					mMinds[victim].mPlan = Plan::IDLE;
+					cancelWork(victim);
+				}
+				return;
+			}
+			mPlayers[spy].mCooldown = getCooldown();
 			++mMinds[spy].mCaptures;
 			++mTotalCaptures;
 			Capsule capsule;
@@ -1047,9 +1393,51 @@ namespace n3ds
 			other.mY -= 24.0f;
 			mMinds[victim].mPlan = Plan::IDLE;
 			mMinds[victim].mPause = 60;
+			other.mActiveTicks = 0;
+			other.mLooksLike = -1;
+			other.mTracks = -1;
 			addEvent(Event::CAPTURE, victim);
 			witness(spy);
+			if (other.mRole == Role::NOISEMAKER)
+			{
+				mNoise.mX = capsule.mX;
+				mNoise.mDeck = capsule.mDeck;
+				mNoise.mTicks = 9 * TICKS;
+				mNoise.mWho = victim;
+				addEvent(Event::NOISE, victim);
+			}
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				Mind& mind = mMinds[k];
+				if (mPlayers[k].mIsOut || mPlayers[k].mIsSpy)
+					continue;
+				if (mPlayers[k].mRole == Role::SCIENTIST)
+				{
+					addEvent(Event::SCAN, k);
+					mind.mScanned = true;
+				}
+				if (mPlayers[k].mIsHuman || mind.mPlan == Plan::REPORT || mind.mPlan == Plan::BUTTON)
+					continue;
+				const bool runsThere = (mNoise.mWho == victim && random(3) != 0);
+				const bool callsThem = (mind.mScanned && mPlayers[k].mCalls > 0 && random(4) == 0);
+				if (!runsThere && !callsThem)
+					continue;
+				cancelWork(k);
+				mind.mPlan = runsThere ? Plan::WANDER : Plan::BUTTON;
+				mind.mPlanTicks = 15 * TICKS;
+				mind.mPause = 15 + (int)random(30);
+				mind.mGoalX = runsThere ? capsule.mX : (float)BUTTON_X;
+				mind.mGoalDeck = runsThere ? capsule.mDeck : (DINING_HALL / ROOMS_PER_DECK);
+			}
 			checkEnding();
+		}
+
+		int Game::getCooldown() const
+		{
+			// The more there are for each spy, the quicker they have to be
+			const int each = (getNumPlayers() - mSetup.mSpies) * 10 / mSetup.mSpies;
+			const int most = (getNumPlayers() > 10) ? ((each <= 30) ? (8 * TICKS) : (7 * TICKS)) : COOLDOWN;		// And there's always somebody around on a big ship
+			return (each <= 30) ? (22 * TICKS) : (each <= 50) ? most : std::max(most * 45 / each, 6 * TICKS);
 		}
 
 		void Game::witness(int spy, int ventRoom)
@@ -1063,16 +1451,34 @@ namespace n3ds
 				if (partner >= 0)
 					mMinds[partner].mStrikes = true;
 			}
+			// One against many, or a lot of eyes everywhere: spies would never have a chance if nobody ever missed anything
+			const int each = (getNumPlayers() - mSetup.mSpies) * 10 / mSetup.mSpies;
+			const float blur = (each > 50) ? 0.74f : (getNumPlayers() > 10 && mSetup.mSpies < 4) ? 0.66f : 0.0f;
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				if (k == spy || mPlayers[k].mIsOut || mPlayers[k].mIsSpy || mPlayers[k].mVent >= 0 || !canSee(k, spy))
 					continue;
-				mMinds[k].mCertain[spy] = true;
-				mMinds[k].mSeenVent[spy] = (ventRoom >= 0);
-				mMinds[k].mVentRoom[spy] = (int8_t)ventRoom;
+				const int culprit = getLook(k, spy);			// Or whoever that seems to be
+				if (culprit == k)
+					continue;						// "That's ME!"
+				if (!mPlayers[spy].mIsSpy)
+				{
+					// An engineer? Maybe, but who knows
+					if (!mPlayers[k].mIsHuman)
+						suspect(k, culprit, 0.18f);
+					continue;
+				}
+				if (!mPlayers[k].mIsHuman && blur > 0.0f && randomFloat() < blur)
+				{
+					suspect(k, culprit, 0.22f);		// Something was odd, but it all went so fast
+					continue;
+				}
+				mMinds[k].mCertain[culprit] = true;
+				mMinds[k].mSeenVent[culprit] = (ventRoom >= 0);
+				mMinds[k].mVentRoom[culprit] = (int8_t)ventRoom;
 				if (mPlayers[k].mIsHuman)
 					continue;					// They know what to do
-				mMinds[k].mSuspicion[spy] = 1.0f;
+				mMinds[k].mSuspicion[culprit] = 1.0f;
 				mMinds[k].mPlan = Plan::IDLE;
 				mMinds[k].mPause = 12 + (int)random(20);			// What was THAT?!
 				cancelWork(k);
@@ -1086,6 +1492,8 @@ namespace n3ds
 			player.mVent = (int8_t)vent;
 			player.mVentTicks = 0;
 			player.mSpeedX = 0.0f;
+			if (!player.mIsSpy)
+				player.mActiveTicks = 10 * TICKS;
 			addEvent(Event::VENT, spy);
 		}
 
@@ -1098,6 +1506,11 @@ namespace n3ds
 			player.mVentTicks = 0;
 			player.mOnGround = true;
 			player.mRolling = false;
+			if (!player.mIsSpy)
+			{
+				player.mActiveTicks = 0;
+				player.mSkillTicks = std::max(player.mSkillTicks, 15 * TICKS);
+			}
 			addEvent(Event::VENT, spy);
 			witness(spy, player.getRoom());
 		}
@@ -1120,6 +1533,12 @@ namespace n3ds
 			mMeetingTick = mTick;
 			mSabotage = Sabotage::NONE;
 			mSabotagePause = SABOTAGE_PAUSE;
+			mNoise.mTicks = 0;
+			for (Player& player : mPlayers)
+			{
+				player.mActiveTicks = 0;			// Everybody's themselves again
+				player.mLooksLike = -1;
+			}
 			setPhase(Phase::ALARM);
 			addEvent(Event::ALARM, caller);
 		}
@@ -1179,8 +1598,8 @@ namespace n3ds
 				if (k == index || (other.mIsOut && !mind.mInSight[k]))
 					continue;
 				std::vector<Note>& notes = mind.mNotes[k];
-				const bool isVisible = !other.mIsOut && canSee(index, k);
-				if (!isVisible)
+				const int there = other.mIsOut ? -1 : (mPlayers[index].mTracks == k) ? k : findLook(index, k);
+				if (there < 0)
 				{
 					if (mind.mInSight[k] && !notes.empty() && !other.mIsOut && other.mVent < 0 && randomFloat() < eyes)
 					{
@@ -1201,7 +1620,7 @@ namespace n3ds
 				if (!mind.mInSight[k] && randomFloat() > eyes)
 					continue;						// Hasn't noticed yet
 				mind.mInSight[k] = true;
-				const int room = other.getRoom();
+				const int room = mPlayers[there].getRoom();
 				if (notes.empty() || notes.back().mRoom != room || notes.back().mHeading >= 0)
 				{
 					if (notes.size() >= MAX_NOTES)
@@ -1211,7 +1630,7 @@ namespace n3ds
 					notes.push_back(note);
 				}
 				notes.back().mTick = mTick;
-				notes.back().mWorked = notes.back().mWorked || (other.mStation >= 0);
+				notes.back().mWorked = notes.back().mWorked || (mPlayers[there].mStation >= 0);
 			}
 		}
 
@@ -1243,12 +1662,14 @@ namespace n3ds
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				Sighting& sighting = mind.mSeen[k];
-				if (k == bot || mPlayers[k].mIsOut || !canSee(bot, k) || randomFloat() > eyes)
+				const int there = (k == bot || mPlayers[k].mIsOut) ? -1 : findLook(bot, k);
+				if (there < 0 || randomFloat() > eyes)
 				{
 					sighting.mTogether = std::max(sighting.mTogether - 2, 0);
 					continue;
 				}
-				if (mPlayers[k].mTampers && !player.mIsSpy)
+				const Player& other = mPlayers[there];
+				if (other.mTampers && !player.mIsSpy)
 				{
 					// What are they doing there? The more somebody is trusted, the longer it takes to believe it
 					const int before = mind.mTamperTicks[k];
@@ -1257,17 +1678,17 @@ namespace n3ds
 					if (before < needed && mind.mTamperTicks[k] >= needed)
 					{
 						suspect(bot, k, 0.10f + 0.65f * mind.mSuspicion[k]);
-						mind.mTamperRoom[k] = (int8_t)mPlayers[k].getRoom();
+						mind.mTamperRoom[k] = (int8_t)other.getRoom();
 					}
 				}
 				else
 					mind.mTamperTicks[k] = 0;
-				if (mPlayers[k].mStation >= 0 || mPlayers[k].mRepairs)
+				if (other.mStation >= 0 || other.mRepairs)
 					mind.mSeenWork[k] = true;
 				else
 					mind.mIdleTicks[k] += 8;
 				sighting.mTick = mTick;
-				sighting.mRoom = (int8_t)mPlayers[k].getRoom();
+				sighting.mRoom = (int8_t)other.getRoom();
 				sighting.mTogether = std::min(sighting.mTogether + 8, 20 * TICKS);
 			}
 			if (player.mIsSpy)
@@ -1573,6 +1994,23 @@ namespace n3ds
 					mind.mPlanTicks = (7 + (int)random(9)) * TICKS;
 					return;
 				}
+			}
+
+			if (player.mRole == Role::ENGINEER && !player.mIsOut && player.mSkillTicks == 0 && random(7) == 0)
+			{
+				// The quick way
+				int best = 0;
+				for (int k = 1; k < NUM_VENTS; ++k)
+				{
+					const auto getWay = [&](const Vent& vent)  { return std::fabs(player.mX - (float)vent.mX) + (float)(std::abs(player.getDeck() - vent.mRoom / ROOMS_PER_DECK) * 400); };
+					if (getWay(VENTS[k]) < getWay(VENTS[best]))
+						best = k;
+				}
+				mind.mPlan = Plan::LURK;
+				mind.mTarget = best;
+				mind.mGoalX = (float)VENTS[best].mX;
+				mind.mGoalDeck = VENTS[best].mRoom / ROOMS_PER_DECK;
+				return;
 			}
 
 			// The nearest job, but not always; the others would know where to wait
@@ -2048,7 +2486,7 @@ namespace n3ds
 					if (getAction(bot) == Action::VENT && !isWatched(bot))
 					{
 						enterVent(bot, mind.mTarget);
-						mind.mLurks = true;
+						mind.mLurks = player.mIsSpy;
 					}
 					break;
 				case Plan::REPORT:
@@ -2094,6 +2532,9 @@ namespace n3ds
 				mind.mAccused = false;
 				mind.mDenied = false;
 				mind.mLiar = -1;
+				mind.mAskedAll = Say::NONE;
+				mind.mSaidNoRole = false;
+				mind.mSlipped = false;
 				mind.mAccuser = -1;
 				mind.mAccusedOnes = 0;
 				for (int& witnesses : mind.mWitnesses)
@@ -2164,14 +2605,44 @@ namespace n3ds
 		}
 
 		static bool isClaim(Say say)		{ return say == Say::WHERE || say == Say::WITH || say == Say::ALONE || say == Say::WORKING || say == Say::PASSING; }
-		static bool isQuestion(Say say)		{ return say == Say::ASK || say == Say::ASK_WHO || say == Say::ASK_SEEN || say == Say::ASK_WHY || say == Say::ASK_DOING; }
+		static bool isExposing(Say say)		{ return say == Say::NOTWITHME || say == Say::SAWYOU || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::LIAR; }
 
 		void Game::addLine(int from, Say say, int who, int place)
 		{
 			Line line;
+			if (say == Say::MYJOB)
+			{
+				// Which one is there? The crew only talks about what's really done
+				int station = -1;
+				for (int k = 0; k < NUM_STATIONS && station < 0; ++k)
+				{
+					if (STATIONS[k].mRoom != place)
+						continue;
+					bool fits = mPlayers[from].mIsSpy;
+					for (const Job& job : mPlayers[from].mJobs)
+						fits = fits || (job.mStation == k && job.mDone);
+					if (fits)
+						station = k;
+				}
+				if (station < 0)
+				{
+					say = Say::NOJOB;
+					place = -1;
+				}
+				line.mExtra = (int8_t)station;
+			}
+			else if (say == Say::MYROLE)
+			{
+				// The place is the role here
+				const Role role = (Role)(1 + std::max(place - 1, 0) % NUM_CREW_ROLES);
+				line.mExtra = (int8_t)role;
+				mMinds[from].mRoleClaim = role;
+				place = -1;
+			}
 			line.mFrom = (int8_t)from;
 			line.mSay = say;
 			line.mWho = (int8_t)who;
+			line.mIsDirect = isDirect(from, who);
 			line.mPlace = (int8_t)place;
 			line.mVariant = (uint8_t)random(60);
 			line.mTick = mTick;
@@ -2202,7 +2673,7 @@ namespace n3ds
 				mMinds[from].mClaim = -1;
 				++mMinds[from].mSorries;
 			}
-			if ((say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::NEAR || say == Say::BET) && who >= 0)
+			if ((say == Say::PROOF || say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::NEAR || say == Say::BET) && who >= 0)
 			{
 				if (mMinds[from].mAccusedOnes == 0)
 					++mHabits[from].mAccusations;
@@ -2224,7 +2695,7 @@ namespace n3ds
 			switch (command.mKind)
 			{
 				case Command::SAY:
-					if ((needsWho(command.mSay) && (!hasWho || command.mWho == index || mPlayers[command.mWho].mIsOut)) || (needsPlace(command.mSay) && (command.mPlace < 0 || command.mPlace >= NUM_ROOMS)))
+					if ((needsWho(command.mSay) && (!hasWho || command.mWho == index || (mPlayers[command.mWho].mIsOut && !isAboutLocked(command.mSay)))) || (needsPlace(command.mSay) && (command.mPlace < 0 || command.mPlace >= NUM_ROOMS)))
 						break;
 					say(index, command.mSay, hasWho ? command.mWho : -1, (command.mPlace >= 0 && command.mPlace < NUM_ROOMS) ? command.mPlace : -1);  break;
 				case Command::VOTE:		vote(index, hasWho ? command.mWho : SKIP_VOTE);  break;
@@ -2325,6 +2796,12 @@ namespace n3ds
 			}
 		}
 
+		bool Game::isDirect(int from, int who) const
+		{
+			const Line* question = (who >= 0) ? getQuestion(from) : nullptr;
+			return (nullptr != question && question->mFrom == who && question->mWho == from);
+		}
+
 		const Line* Game::getQuestion(int player) const
 		{
 			const Line* question = nullptr;
@@ -2332,6 +2809,8 @@ namespace n3ds
 			{
 				if (line.mFrom == player)
 					question = nullptr;
+				else if ((isAskingAll(line.mSay) || line.mSay == Say::ASK_ALL) && !mPlayers[line.mFrom].mIsOut)
+					question = (nullptr == question || isAskingAll(question->mSay) || question->mSay == Say::ASK_ALL) ? &line : question;		// They'd like to know that from everyone
 				else if (line.mWho == player && line.mSay != Say::GRATEFUL && !mPlayers[line.mFrom].mIsOut)
 				{
 					// A question is more urgent than a remark
@@ -2357,8 +2836,8 @@ namespace n3ds
 			// CPUs are quick, everybody else wants to read it
 			if (!hasHumans(false))
 				return 85;
-			static const std::string NAMES[MAX_PLAYERS] = { "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY" };
-			return 110 + (int)getText(line, NAMES).length() * 7 / 2;
+			static const std::vector<std::string> NAMES(MAX_PLAYERS, "SOMEBODY");
+			return 110 + (int)getText(line, NAMES.data()).length() * 7 / 2;
 		}
 
 		void Game::await(const Line& line)
@@ -2376,12 +2855,13 @@ namespace n3ds
 
 		int Game::getTalkingTicks() const
 		{
+			const int more = std::max(getNumPlayers() - 10, 0) * 3 * TICKS;		// A big ship has a lot to talk about
 			for (const Player& player : mPlayers)
 			{
 				if (player.mIsHuman && !player.mIsOut)
-					return TALKING_TICKS + 70 * TICKS;		// They have to read all that, and find their words
+					return TALKING_TICKS + 70 * TICKS + more;		// They have to read all that, and find their words
 			}
-			return TALKING_TICKS;
+			return TALKING_TICKS + more;
 		}
 
 		void Game::setReady(int index)
@@ -2434,6 +2914,7 @@ namespace n3ds
 			if (mNextLine <= 0)
 			{
 				// Those who got asked come first
+				const auto getUrgency = [](const Mind& mind)  { return (mind.mAskedBy >= 0) ? 2 : (mind.mAskedAll != Say::NONE) ? 1 : 0; };
 				int next = -1;
 				for (int k = 0; k < getNumPlayers(); ++k)
 				{
@@ -2447,7 +2928,7 @@ namespace n3ds
 						next = k;
 						break;
 					}
-					if (next < 0 || (mind.mAskedBy >= 0) > (mMinds[next].mAskedBy >= 0) || ((mind.mAskedBy >= 0) == (mMinds[next].mAskedBy >= 0) && mind.mTurn < mMinds[next].mTurn))
+					if (next < 0 || getUrgency(mind) > getUrgency(mMinds[next]) || (getUrgency(mind) == getUrgency(mMinds[next]) && mind.mTurn < mMinds[next].mTurn))
 						next = k;
 				}
 				if (next >= 0)
@@ -2512,6 +2993,17 @@ namespace n3ds
 				if (top < 0 || mind.mSuspicion[k] > mind.mSuspicion[top])
 					top = k;
 			}
+			// An answer first, whatever else is on their mind. That comes right after it
+			if (asked >= 0 || mind.mAskedAll != Say::NONE)
+			{
+				const Say question = (asked >= 0) ? mind.mAsked : mind.mAskedAll;
+				((asked >= 0) ? mind.mAsked : mind.mAskedAll) = Say::NONE;
+				const bool hasMore = (top >= 0 && mind.mCertain[top] && (mind.mHeard[top] & (1u << bot)) == 0) || mind.mLiar >= 0 || mind.mAccuser >= 0;
+				if (hasMore)
+					mind.mTurn = std::min(mind.mTurn, 90);
+				answer(bot, question, asked, top, place);
+				return;
+			}
 			if (top >= 0 && mind.mCertain[top] && (mind.mHeard[top] & (1u << bot)) == 0)
 			{
 				mind.mHeard[top] |= (1u << bot);
@@ -2548,9 +3040,41 @@ namespace n3ds
 			{
 				const int liar = mind.mLiar;
 				mind.mLiar = -1;
-				if (!mPlayers[liar].mIsOut)
+				// Once is enough, except for those it's about
+				const bool isPersonal = (mind.mLieSay == Say::NOTWITHME || mind.mLieSay == Say::METHERE || mind.mLieSay == Say::LIAR);
+				if (!mPlayers[liar].mIsOut && !isExposed(liar, isPersonal ? bot : -1) && (mind.mLieWho < 0 || !mPlayers[mind.mLieWho].mIsOut))
 				{
-					addLine(bot, Say::LIAR, liar, -1);
+					addLine(bot, mind.mLieSay, (mind.mLieWho >= 0) ? mind.mLieWho : liar, mind.mLiePlace);
+					return;
+				}
+			}
+			if (mind.mScanned && asked < 0)
+			{
+				mind.mScanned = false;
+				if (mMeetingPlace < 0 && !hasBeenSaid(Say::SCAN))
+				{
+					addLine(bot, Say::SCAN, -1, -1);			// That's why we're here
+					return;
+				}
+			}
+			if (player.mTracks >= 0 && asked < 0 && !mPlayers[player.mTracks].mIsOut && !mind.mNotes[player.mTracks].empty() && !hasBeenSaid(Say::TRACKED, bot) && random(2) == 0)
+			{
+				mind.mHeard[player.mTracks] |= (1u << bot);
+				addLine(bot, Say::TRACKED, player.mTracks, mind.mNotes[player.mTracks].back().mRoom);
+				return;
+			}
+			if (asked < 0 && mPhaseTicks > 5 * TICKS)
+			{
+				const bool isHere = hasBeenSaid(Say::ROBOTNIK) && !hasBeenSaid(Say::ROBOTNIK, bot);
+				if ((bot == mRobotnik) ? (!mind.mSlipped && random(isHere ? 3 : 14) == 0) : (mLines.back().mSay == Say::ROBOTNIK && mLines.back().mFrom != bot && random(9) == 0))
+				{
+					mind.mSlipped = true;			// He just can't help it. And some think that's funny
+					addLine(bot, Say::HOHO, -1, -1);
+					return;
+				}
+				if (!hasBeenSaid(Say::ROBOTNIK) && random(45) == 0)
+				{
+					addLine(bot, Say::ROBOTNIK, -1, -1);
 					return;
 				}
 			}
@@ -2645,31 +3169,9 @@ namespace n3ds
 					return;
 				}
 			}
-			if (asked >= 0)
+			if (!mCapsules.empty() && !hasBeenSaid(Say::ASK_LAST) && mPhaseTicks > 4 * TICKS && random(12) == 0)
 			{
-				const Say question = mind.mAsked;
-				mind.mAsked = Say::NONE;
-				if (question == Say::ASK_DOING && mind.mAskedPlace >= 0)
-				{
-					if (random(5) == 0)
-						addLine(bot, (random(2) == 0) ? Say::DUNNO : Say::DENY, -1, -1);
-					else
-						addLine(bot, (random(4) == 0) ? Say::PASSING : Say::WORKING, -1, mind.mAskedPlace);
-					return;
-				}
-				if (question == Say::ASK_SEEN)
-					tellSeen(bot);
-				else if (question == Say::ASK_WHY)
-				{
-					// Whom had they accused?
-					const int who = mind.mAccuses;
-					if (who < 0 || mPlayers[who].mIsOut || !accuse(bot, who))
-						addLine(bot, Say::FEELING, -1, -1);
-				}
-				else if (random(12) == 0)
-					addLine(bot, Say::DUNNO, -1, -1);
-				else
-					tellWhere(bot, place);
+				addLine(bot, Say::ASK_LAST, mCapsules[random((uint32_t)mCapsules.size())].mWho, -1);
 				return;
 			}
 			if (mind.mClaim < 0 && random(2) != 0)
@@ -2690,7 +3192,7 @@ namespace n3ds
 					else
 						addLine(bot, Say::PASSING, -1, (mMeetingPlace >= 0) ? mMeetingPlace : place);
 				}
-				else if (reason == Say::CHANGED || (reason == Say::LIAR && mind.mSorries == 0 && random(4) == 0))
+				else if (reason == Say::CHANGED || reason == Say::BEFORE || (reason == Say::SAWYOU && random(2) == 0) || (reason == Say::LIAR && mind.mSorries == 0 && random(4) == 0))
 				{
 					addLine(bot, (mind.mSorries == 0) ? Say::SORRY : Say::DENY, -1, -1);
 					mind.mDenied = true;
@@ -2741,7 +3243,7 @@ namespace n3ds
 			{
 				mind.mAccuses = top;					// The big lie
 				if (random(2) == 0)
-					addLine(bot, Say::VENTED, top, VENTS[random(NUM_VENTS)].mRoom);
+					addLine(bot, Say::VENTED, top, (random(3) == 0) ? (int)random(NUM_ROOMS) : VENTS[random(NUM_VENTS)].mRoom);		// Is there really one?
 				else
 					addLine(bot, Say::WITNESS, top, -1);
 				return;
@@ -2775,21 +3277,21 @@ namespace n3ds
 			// Somebody who was with them, or somebody who hasn't said anything
 			std::vector<int> friends;
 			std::vector<int> silent;
+			std::vector<int> curious;
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				if (k == bot || mPlayers[k].mIsOut)
 					continue;
 				if ((mind.mSeen[k].mTogether > 7 * TICKS || (player.mIsSpy && mPlayers[k].mIsSpy && random(5) == 0)) && (mind.mHeard[k] & (1u << bot)) == 0)
 					friends.push_back(k);
-				if (mMinds[k].mClaim < 0 && k != mCaller)
-				{
-					// Asking twice is enough
-					int asked = 0;
-					for (const Line& line : mLines)
-						asked += (isQuestion(line.mSay) && line.mWho == k) ? 1 : 0;
-					if (asked < 2)
-						silent.push_back(k);
-				}
+				// Asking twice is enough
+				int questions = 0;
+				for (const Line& line : mLines)
+					questions += (isQuestion(line.mSay) && line.mWho == k) ? 1 : 0;
+				if (mMinds[k].mClaim < 0 && k != mCaller && questions < 2)
+					silent.push_back(k);
+				else if (questions < 2)
+					curious.push_back(k);
 			}
 			if (random(4) == 0 && suggest(bot, top))
 				return;
@@ -2801,9 +3303,10 @@ namespace n3ds
 			}
 			else if (!silent.empty() && random(5) != 0)
 			{
-				static const Say QUESTIONS[] = { Say::ASK, Say::ASK, Say::ASK_WHO, Say::ASK_SEEN };
-				addLine(bot, QUESTIONS[random(4)], silent[random((uint32_t)silent.size())], -1);
+				askSomething(bot, silent[random((uint32_t)silent.size())]);
 			}
+			else if (!curious.empty() && random(3) == 0)
+				askSomething(bot, curious[random((uint32_t)curious.size())]);
 			else if (mind.mSpoken < 5 && random(3) != 0)
 			{
 				// Somebody who's never been seen with any work
@@ -2833,6 +3336,276 @@ namespace n3ds
 			{
 				mind.mTurn = 900;				// Nothing more to say
 				mNextLine = 5;
+			}
+		}
+
+		bool Game::isExposed(int liar, int by) const
+		{
+			for (const Line& line : mLines)
+			{
+				if (line.mWho == liar && isExposing(line.mSay) && (by < 0 || line.mFrom == by))
+					return true;
+			}
+			return false;
+		}
+
+		void Game::askSomething(int bot, int who)
+		{
+			const Mind& mind = mMinds[bot];
+			const bool isQuiet = (mMinds[who].mClaim < 0 && who != mCaller);
+			switch (random(isQuiet ? 6 : 7))
+			{
+				case 0:		addLine(bot, isQuiet ? Say::ASK : Say::ASK_WAY, who, -1);  break;
+				case 1:		addLine(bot, isQuiet ? Say::ASK : Say::ASK_THINK, who, -1);  break;
+				case 2:		addLine(bot, isQuiet ? Say::ASK_WHO : Say::ASK_TRUST, who, -1);  break;
+				case 3:		addLine(bot, Say::ASK_SEEN, who, -1);  break;
+				case 4:		addLine(bot, Say::ASK_JOB, who, -1);  break;
+				case 5:		addLine(bot, (mSetup.mHasRoles && mMinds[who].mRoleClaim == Role::NONE && !mMinds[who].mSaidNoRole) ? Say::ASK_ROLE : Say::ASK_THINK, who, -1);  break;
+				default:	addLine(bot, (mind.mSuspicion[who] > 0.45f || random(4) == 0) ? Say::ASK_YOU : (random(2) == 0) ? Say::ASK_ME : Say::ASK_SAWME, who, -1);  break;
+			}
+		}
+
+		void Game::giveReason(int bot, int who)
+		{
+			// What there is against somebody, even if it isn't much
+			const Mind& mind = mMinds[bot];
+			if (accuse(bot, who))
+				return;
+			std::vector<Say> reasons;
+			if (mMinds[who].mNumClaims >= 2)
+				reasons.push_back(Say::CHANGED);
+			if (!mind.mSeenWork[who] && mind.mIdleTicks[who] > 9 * TICKS)
+				reasons.push_back(Say::LAZY);
+			if (mind.mSeen[who].mTogether > 4 * TICKS)
+				reasons.push_back(Say::STALKS);
+			if (who == mCaller && mMeetingPlace >= 0)
+				reasons.push_back(Say::QUICK);
+			if (reasons.empty() || random(5) == 0)
+				addLine(bot, Say::FEELING, -1, -1);
+			else
+				addLine(bot, reasons[random((uint32_t)reasons.size())], who, -1);
+		}
+
+		void Game::tellRole(int bot)
+		{
+			Mind& mind = mMinds[bot];
+			const Player& player = mPlayers[bot];
+			Role role = player.mRole;
+			if (player.mIsSpy)
+			{
+				// Sticks to the story, and doesn't take what somebody else has already claimed
+				role = mind.mRoleClaim;
+				if (role == Role::NONE && !mind.mSaidNoRole && random(3) == 0)
+				{
+					role = (Role)(1 + random(NUM_CREW_ROLES));
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						if (k != bot && mMinds[k].mRoleClaim == role)
+							role = Role::NONE;
+					}
+				}
+			}
+			mind.mSaidNoRole = (role == Role::NONE);
+			if (role == Role::NONE)
+				addLine(bot, Say::NOROLE, -1, -1);
+			else
+				addLine(bot, Say::MYROLE, -1, (int)role);
+		}
+
+		void Game::answer(int bot, Say question, int from, int top, int place)
+		{
+			Mind& mind = mMinds[bot];
+			const Player& player = mPlayers[bot];
+			const auto getJobRoom = [&](int wanted)
+			{
+				// Where they've really done something
+				int room = -1;
+				for (const Job& job : player.mJobs)
+				{
+					if (job.mDone && (wanted < 0 || STATIONS[job.mStation].mRoom == wanted))
+						room = STATIONS[job.mStation].mRoom;
+				}
+				return room;
+			};
+			switch (question)
+			{
+				case Say::ASK_DOING:
+				{
+					const int room = mind.mAskedPlace;
+					if (room < 0)
+						tellWhere(bot, place);
+					else if (random(6) == 0)
+						addLine(bot, (random(2) == 0) ? Say::DUNNO : Say::DENY, -1, -1);
+					else if ((player.mIsSpy ? (random(3) == 0) : (getJobRoom(room) >= 0)) && random(3) != 0)
+						addLine(bot, Say::MYJOB, -1, room);
+					else
+						addLine(bot, (random(4) == 0) ? Say::PASSING : Say::WORKING, -1, room);
+					break;
+				}
+				case Say::ASK_SEEN:
+					if (top >= 0 && mind.mCertain[top] && accuse(bot, top))
+					{
+						mind.mHeard[top] |= (1u << bot);
+						mind.mAccuses = top;
+					}
+					else
+						tellSeen(bot);
+					break;
+				case Say::ASK_WHY:
+				{
+					// Whom had they accused?
+					const int who = mind.mAccuses;
+					if (who < 0 || mPlayers[who].mIsOut)
+						addLine(bot, (from == -1 || random(2) == 0) ? Say::FEELING : Say::NOIDEA, -1, -1);
+					else
+						giveReason(bot, who);
+					break;
+				}
+				case Say::ASK_WHO:
+				{
+					int friendly = -1;
+					bool isAlone = true;
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						if (k == bot || mPlayers[k].mIsOut)
+							continue;
+						isAlone = isAlone && !hasRecentlySeen(bot, k, 10 * TICKS);
+						if (mind.mSeen[k].mTogether > 5 * TICKS && hasRecentlySeen(bot, k, 8 * TICKS) && (friendly < 0 || mind.mSeen[k].mTogether > mind.mSeen[friendly].mTogether))
+							friendly = k;
+					}
+					if (friendly >= 0 && place == player.getRoom())
+						addLine(bot, Say::WITH, friendly, place);
+					else if (isAlone || player.mIsSpy)
+						addLine(bot, (random(3) == 0) ? Say::SAWNOBODY : Say::ALONE, -1, place);
+					else
+						tellSeen(bot);
+					break;
+				}
+				case Say::ASK_WAY:
+				{
+					const std::vector<Note>& own = mind.mNotes[bot];
+					const int goal = getRoomAt(mind.mGoalX, (float)getFloor(mind.mGoalDeck));
+					const int before = (own.size() >= 2) ? own[own.size() - 2].mRoom : -1;
+					if (before >= 0 && before != place && !(player.mIsSpy && before == mMeetingPlace) && random(2) == 0)
+						addLine(bot, Say::CAMEFROM, -1, before);
+					else if (goal != place && goal != mMeetingPlace)
+						addLine(bot, Say::GOINGTO, -1, goal);
+					else if (getJobRoom(-1) >= 0)
+						addLine(bot, Say::MYJOB, -1, getJobRoom(-1));
+					else
+						addLine(bot, Say::DUNNO, -1, -1);
+					break;
+				}
+				case Say::ASK_JOB:
+				{
+					int room = getJobRoom(-1);
+					if (player.mIsSpy)
+						room = (random(5) == 0) ? -1 : STATIONS[random(NUM_STATIONS)].mRoom;
+					addLine(bot, (room >= 0) ? Say::MYJOB : Say::NOJOB, -1, room);
+					break;
+				}
+				case Say::ASK_TRUST:
+				{
+					int best = -1;
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						if (k == bot || mPlayers[k].mIsOut)
+							continue;
+						if (best < 0 || mind.mSuspicion[k] < mind.mSuspicion[best])
+							best = k;
+					}
+					if (best >= 0 && mind.mSuspicion[best] < 0.36f)
+						addLine(bot, Say::ITRUST, best, -1);
+					else
+						addLine(bot, Say::NOIDEA, -1, -1);
+					break;
+				}
+				case Say::ASK_ME:
+				{
+					const bool likes = player.mIsSpy ? (mind.mBonds[from] > -0.3f) : (mind.mSuspicion[from] < 0.42f);
+					addLine(bot, likes ? Say::YESYOU : Say::NOTYOU, from, -1);
+					break;
+				}
+				case Say::ASK_ROLE:
+				case Say::ASK_ROLES:
+					tellRole(bot);
+					break;
+				case Say::ASK_LAST:
+				{
+					const int who = mind.mAskedAbout;
+					if (who < 0)
+						break;
+					const std::vector<Note>& notes = mind.mNotes[who];
+					const bool knows = (!notes.empty() && notes.back().mTick + 45 * TICKS > mMeetingTick);
+					// A spy who's just been with them won't say so
+					if (knows && !(player.mIsSpy && notes.back().mRoom == mMeetingPlace))
+						addLine(bot, Say::LASTSEEN, who, notes.back().mRoom);
+					else
+						addLine(bot, Say::NEVERSAW, who, -1);
+					break;
+				}
+				case Say::ASK_SAWME:
+				{
+					const std::vector<Note>& notes = mind.mNotes[from];
+					if (!notes.empty() && notes.back().mTick + 25 * TICKS > mMeetingTick)
+						addLine(bot, Say::SAWME, from, notes.back().mRoom);
+					else
+						addLine(bot, Say::NOTSEENYOU, from, -1);
+					break;
+				}
+				case Say::ASK_YOU:
+					bond(bot, from, -0.15f);
+					if (bot == mRobotnik && random(2) == 0)
+						addLine(bot, Say::HOHO, -1, -1);
+					else if (random(4) == 0 && !hasBeenSaid(Say::ASK_YOU, bot))
+						addLine(bot, Say::ASK_YOU, from, -1);				// "Are YOU?"
+					else
+						addLine(bot, (random(3) == 0) ? Say::TRUSTME : Say::DENY, -1, -1);
+					break;
+				case Say::ASK_THINK:
+				case Say::ASK_PROOF:
+				{
+					const float needed = player.mIsSpy ? 0.38f : 0.45f;
+					if (question == Say::ASK_PROOF && top >= 0 && (mind.mCertain[top] || (player.mIsSpy && random(8) == 0)) && !hasBeenSaid(Say::PROOF, bot) && random(2) == 0)
+					{
+						mind.mAccuses = top;
+						addLine(bot, Say::PROOF, top, -1);
+						break;
+					}
+					if (top >= 0 && mind.mSuspicion[top] > needed && accuse(bot, top))
+					{
+						mind.mAccuses = top;
+						mind.mHeard[top] |= (1u << bot);
+					}
+					else if (question == Say::ASK_PROOF)
+						addLine(bot, Say::NOPROOF, -1, -1);
+					else if (top >= 0 && mind.mSuspicion[top] > needed)
+					{
+						mind.mAccuses = top;
+						addLine(bot, (mind.mSuspicion[top] > 0.65f) ? Say::BET : Say::SUSPECT, top, -1);
+					}
+					else
+						addLine(bot, Say::NOIDEA, -1, -1);
+					break;
+				}
+				case Say::ASK_VOTE:
+				case Say::ASK_SKIP:
+					if (top >= 0 && (mind.mCertain[top] || mind.mSuspicion[top] > (player.mIsSpy ? 0.45f : 0.56f)))
+					{
+						mind.mWantsVote = true;
+						addLine(bot, Say::VOTEFOR, top, -1);
+					}
+					else
+						addLine(bot, (question == Say::ASK_SKIP || random(2) == 0) ? Say::SKIP : Say::NOIDEA, -1, -1);
+					break;
+				default:
+					if (random(12) == 0)
+						addLine(bot, Say::DUNNO, -1, -1);
+					else if (mind.mClaim >= 0 && random(3) == 0)
+						answer(bot, Say::ASK_WAY, from, top, place);		// They've told them already
+					else
+						tellWhere(bot, place);
+					break;
 			}
 		}
 
@@ -2875,8 +3648,30 @@ namespace n3ds
 				claims += (!mPlayers[k].mIsOut && mMinds[k].mClaim >= 0) ? 1 : 0;
 			}
 			const bool isSpy = mPlayers[bot].mIsSpy;
-			switch (random(8))
+			const bool isLate = (mPhaseTicks > getTalkingTicks() / 2);
+			switch (random(13))
 			{
+				case 8:
+				case 9:
+					if (!isLate || hasBeenSaid(Say::ASK_VOTE))
+						return false;
+					addLine(bot, Say::ASK_VOTE, -1, -1);
+					return true;
+				case 10:
+					if (hasBeenSaid(Say::ASK_PROOF) || !(hasBeenSaid(Say::SUSPECT) || hasBeenSaid(Say::BET)))
+						return false;
+					addLine(bot, Say::ASK_PROOF, -1, -1);
+					return true;
+				case 11:
+					if (!isLate || hasBeenSaid(Say::ASK_SKIP) || (top >= 0 && mind.mSuspicion[top] > 0.5f))
+						return false;
+					addLine(bot, Say::ASK_SKIP, -1, -1);
+					return true;
+				case 12:
+					if (!mSetup.mHasRoles || hasBeenSaid(Say::ASK_ROLES))
+						return false;
+					addLine(bot, Say::ASK_ROLES, -1, -1);
+					return true;
 				case 0:
 					if (mMeetingPlace < 0 || hasBeenSaid(Say::ASK_PLACE))
 						return false;
@@ -2995,6 +3790,8 @@ namespace n3ds
 			const Note& note = mind.mNotes[best].back();
 			if (note.mHeading >= 0 && note.mHeading != note.mRoom)
 				addLine(bot, Say::HEADING, best, note.mHeading);
+			else if (note.mTick + 4 * TICKS > mMeetingTick && random(2) == 0)
+				addLine(bot, Say::JUSTBEFORE, best, note.mRoom);
 			else
 				addLine(bot, note.mWorked ? Say::SEENWORK : Say::SAW, best, note.mRoom);
 		}
@@ -3032,7 +3829,34 @@ namespace n3ds
 			const float trust = 1.0f - mind.mSuspicion[from];
 			const float faith = trust * (0.45f + personality.mGullible * 0.65f) * getCredibility(from);
 			const uint32_t bit = (1u << from);
+			// Remembers what's wrong with it, to say so
+			const auto expose = [&](Say say, int about, int place)
+			{
+				mind.mLiar = from;
+				mind.mLieSay = say;
+				mind.mLieWho = about;
+				mind.mLiePlace = place;
+				mind.mTurn = std::min(mind.mTurn, 60);
+			};
 
+			if (isAskingAll(line.mSay))
+			{
+				// Not all of them at once, and only those who want to
+				bool answers = (random(3) != 0);
+				if (line.mSay == Say::ASK_LAST)
+				{
+					// Better those who know something
+					const std::vector<Note>& notes = mind.mNotes[who];
+					answers = (!notes.empty() && notes.back().mTick + 45 * TICKS > mMeetingTick) ? (random(5) != 0) : (random(6) == 0);
+				}
+				if (answers)
+				{
+					mind.mAskedAbout = who;
+					mind.mAskedAll = line.mSay;
+					mind.mTurn = std::min(mind.mTurn, 40 + (int)random(300));
+				}
+				return;
+			}
 			if (who == bot)
 			{
 				if (isQuestion(line.mSay))
@@ -3054,24 +3878,24 @@ namespace n3ds
 					{
 						suspect(bot, from, 0.42f);
 						if (!player.mIsSpy || random(2) == 0)
-							mind.mLiar = from;
+							expose(Say::NOTWITHME, -1, -1);
 					}
 					mind.mTurn = std::min(mind.mTurn, 50);
 				}
 				else if (line.mSay == Say::SUSPECT || line.mSay == Say::WITNESS || line.mSay == Say::SAW || line.mSay == Say::HEADING || line.mSay == Say::LIAR || line.mSay == Say::NEAR ||
 						 line.mSay == Say::VENTED || line.mSay == Say::TAMPER || line.mSay == Say::STALKS || line.mSay == Say::QUICK || line.mSay == Say::AGREE || line.mSay == Say::CHANGED || line.mSay == Say::VOTEFOR || line.mSay == Say::LAZY || line.mSay == Say::ALWAYS ||
-						 line.mSay == Say::BET || line.mSay == Say::WATCH)
+						 line.mSay == Say::BET || line.mSay == Say::WATCH || line.mSay == Say::PROOF || isExposing(line.mSay))
 				{
 					bond(bot, from, isMild(line.mSay) ? -0.15f : -0.45f);
 					mind.mAccused = true;
 					mind.mAccusedOf = line.mSay;
 					mind.mAccusedFrom = from;
 					mind.mTurn = std::min(mind.mTurn, 60);
-					const bool isBig = (line.mSay == Say::WITNESS || line.mSay == Say::VENTED);
+					const bool isBig = (line.mSay == Say::WITNESS || line.mSay == Say::VENTED || line.mSay == Say::PROOF);
 					if (isBig)
 						mind.mAccuser = from;
 					if (!player.mIsSpy)
-						suspect(bot, from, isBig ? 0.55f : (line.mSay == Say::SAW || line.mSay == Say::HEADING || line.mSay == Say::QUICK) ? 0.04f : 0.14f);		// I know that it wasn't me
+						suspect(bot, from, isBig ? 0.55f : (line.mSay == Say::SAW || line.mSay == Say::HEADING || line.mSay == Say::QUICK || line.mSay == Say::BEFORE || line.mSay == Say::METHERE) ? 0.04f : 0.14f);		// I know that it wasn't me
 				}
 				else if (line.mSay == Say::STAY)
 				{
@@ -3087,12 +3911,14 @@ namespace n3ds
 						mind.mTurn = std::min(mind.mTurn, 60);
 					}
 				}
-				else if (line.mSay == Say::VOUCH || line.mSay == Say::BACK || line.mSay == Say::SEENWORK || line.mSay == Say::DOUBT)
+				else if (line.mSay == Say::VOUCH || line.mSay == Say::BACK || line.mSay == Say::SEENWORK || line.mSay == Say::DOUBT || line.mSay == Say::WASWITHME || line.mSay == Say::ITRUST || line.mSay == Say::YESYOU || line.mSay == Say::SAWME)
 				{
 					suspect(bot, from, -0.08f);
 					bond(bot, from, 0.40f);
 					mind.mThanks = from;
 				}
+				else if (line.mSay == Say::NOTYOU)
+					bond(bot, from, -0.30f);
 				return;
 			}
 			if (player.mIsSpy && who >= 0 && mPlayers[who].mIsSpy)
@@ -3100,20 +3926,17 @@ namespace n3ds
 
 			const bool isNew = (who < 0) || (mind.mHeard[who] & bit) == 0;
 
-			// Bad liars give themselves away, and the innocent ones who talk nonsense look just the same
-			const auto catchLie = [&](float weight)
+			// Bad liars give themselves away, and the innocent ones who talk nonsense look just the same. They hear what exactly was wrong
+			const auto catchLie = [&](float weight, Say say = Say::NONE, int about = -1, int place = -1)
 			{
 				suspect(bot, from, weight);
-				if (!player.mIsSpy)
-				{
-					mind.mLiar = from;
-					mind.mTurn = std::min(mind.mTurn, 60);
-				}
+				if (!player.mIsSpy && say != Say::NONE)
+					expose(say, about, place);
 			};
 			if (isClaim(line.mSay) && line.mSay != Say::PASSING && mMinds[from].mClaim >= 0 && mMinds[from].mClaim != line.mPlace)
-				catchLie(0.24f);			// A moment ago, that was another room
+				catchLie(0.24f, Say::BEFORE, -1, mMinds[from].mClaim);			// A moment ago, that was another room
 			if ((line.mSay == Say::SAW || line.mSay == Say::HEADING || line.mSay == Say::WITNESS || line.mSay == Say::NEAR || line.mSay == Say::VENTED) && isNew && mind.mSeen[who].mTogether > 9 * TICKS && line.mPlace != player.getRoom())
-				catchLie(0.12f);			// But that one was with me!
+				catchLie(0.12f, Say::WASWITHME, who);			// But that one was with me!
 			if (isClaim(line.mSay) && line.mSay != Say::PASSING && mHabits[from].mAlibis[line.mPlace] >= 2 && mMinds[from].mClaim < 0 && nullptr == findNote(bot, from, line.mPlace, 20 * TICKS))
 			{
 				// That one again?
@@ -3129,7 +3952,7 @@ namespace n3ds
 				mind.mDoubts = who;
 				mind.mTurn = std::min(mind.mTurn, 80);
 			}
-			if (line.mSay == Say::SUSPECT || line.mSay == Say::WITNESS || line.mSay == Say::VENTED || line.mSay == Say::NEAR || line.mSay == Say::BET)
+			if (line.mSay == Say::SUSPECT || line.mSay == Say::WITNESS || line.mSay == Say::VENTED || line.mSay == Say::NEAR || line.mSay == Say::BET || line.mSay == Say::PROOF)
 			{
 				uint32_t others = mMinds[from].mAccusedOnes & ~(1u << who);
 				int count = 0;
@@ -3165,7 +3988,7 @@ namespace n3ds
 					break;
 				case Say::TAMPER:
 					if (knowsBetter)
-						catchLie(0.16f);
+						catchLie(0.16f, Say::NOTTHERE, who, mind.mSeen[who].mRoom);
 					else if (isNew)
 						suspect(bot, who, 0.32f * faith * standing);
 					break;
@@ -3185,15 +4008,18 @@ namespace n3ds
 					else if (line.mSay == Say::WITH)
 					{
 						if (knowsBetter)
-							catchLie(0.18f);						// That one was somewhere else
+							catchLie(0.18f, Say::NOTTHERE, who, mind.mSeen[who].mRoom);		// That one was somewhere else
 						else
 							suspect(bot, from, -0.05f * faith);
 					}
 					if (mind.mCertain[from] && !player.mIsSpy && mind.mLiar < 0 && line.mPlace != mMeetingPlace && mMeetingPlace >= 0)
 					{
 						// Nobody talks themselves out of it in front of someone who was there
-						mind.mLiar = from;
-						mind.mTurn = std::min(mind.mTurn, 40);
+						const int room = mind.mSeen[from].mRoom;
+						if (mind.mSeen[from].mTick != 0 && room != line.mPlace)
+							expose(Say::SAWYOU, -1, room);
+						else
+							expose(Say::LIAR, -1, -1);
 					}
 					// Does that fit with what they've seen?
 					const Sighting& sighting = mind.mSeen[from];
@@ -3206,8 +4032,7 @@ namespace n3ds
 							suspect(bot, from, 0.30f);
 							if (!player.mIsSpy && mMeetingTick - std::min(sighting.mTick, mMeetingTick) < 5 * TICKS)
 							{
-								mind.mLiar = from;
-								mind.mTurn = std::min(mind.mTurn, 60);
+								expose(Say::SAWYOU, -1, sighting.mRoom);
 							}
 						}
 					}
@@ -3223,11 +4048,11 @@ namespace n3ds
 					break;
 				case Say::NOBODY:
 					if (wasThere)
-						catchLie(0.14f);			// "And what about me?"
+						catchLie(0.14f, Say::METHERE, -1, line.mPlace);			// "And what about me?"
 					break;
 				case Say::SAWNOBODY:
 					if (hasRecentlySeen(bot, from, 5 * TICKS) && mind.mSeen[from].mTogether > 4 * TICKS)
-						catchLie(0.10f);			// They were together
+						catchLie(0.10f, Say::METHERE, -1, player.getRoom());			// They were together
 					break;
 				case Say::DUNNO:
 					suspect(bot, from, 0.07f);
@@ -3240,7 +4065,7 @@ namespace n3ds
 					break;
 				case Say::SEENWORK:
 					if (knowsBetter)
-						catchLie(0.16f);
+						catchLie(0.16f, Say::NOTTHERE, who, mind.mSeen[who].mRoom);
 					else if (isNew)
 						suspect(bot, who, -0.14f * faith);
 					break;
@@ -3295,7 +4120,7 @@ namespace n3ds
 				case Say::VENTED:
 					if (!hasVent(line.mPlace))
 					{
-						catchLie(0.45f);			// There's none in that room!
+						catchLie(0.45f, Say::NOVENT, -1, line.mPlace);			// There's none in that room!
 						break;
 					}
 					// But they can be anywhere in no time with those, so it doesn't matter where else they've been seen
@@ -3337,7 +4162,74 @@ namespace n3ds
 					}
 					break;
 				case Say::LIAR:
+				case Say::NOTWITHME:
+				case Say::SAWYOU:
+				case Say::NOVENT:
 					suspect(bot, who, 0.10f * faith);
+					break;
+				case Say::BEFORE:
+				case Say::METHERE:
+					suspect(bot, who, 0.05f * faith);
+					break;
+				case Say::JUSTBEFORE:
+				case Say::TRACKED:
+					if (knowsBetter)
+						catchLie(0.16f, Say::NOTTHERE, who, mind.mSeen[who].mRoom);
+					else if (isNew)
+						suspect(bot, who, ((line.mPlace == mMeetingPlace) ? 0.24f : -0.05f) * faith);
+					break;
+				case Say::WASWITHME:
+					if (isNew)
+						suspect(bot, who, -0.13f * faith);
+					break;
+				case Say::ITRUST:
+					if (isNew)
+						suspect(bot, who, -0.05f * faith);
+					break;
+				case Say::MYJOB:
+				{
+					const Note* seen = findNote(bot, from, line.mPlace, 90 * TICKS);
+					suspect(bot, from, (nullptr != seen && seen->mWorked) ? -0.08f : -0.01f);
+					break;
+				}
+				case Say::NOJOB:
+					suspect(bot, from, 0.03f);
+					break;
+				case Say::SAWME:
+					if (knowsBetter)
+						catchLie(0.16f, Say::NOTTHERE, who, mind.mSeen[who].mRoom);
+					else if (isNew && line.mPlace != mMeetingPlace)
+						suspect(bot, who, -0.10f * faith);
+					break;
+				case Say::LASTSEEN:
+					// Whoever's seen them right there must have been close
+					if (line.mPlace == mMeetingPlace && from != mCaller)
+						suspect(bot, from, 0.02f);
+					break;
+				case Say::MYROLE:
+				{
+					const Role role = (Role)line.mExtra;
+					if (!player.mIsSpy && player.mRole == role)
+					{
+						catchLie(0.60f, Say::LIAR);			// "But that's ME!"
+						break;
+					}
+					bool isTaken = false;
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						// Two of them can't be right
+						if (k == bot || k == from || mMinds[k].mRoleClaim != role || mPlayers[k].mIsOut || player.mIsSpy)
+							continue;
+						isTaken = true;
+						suspect(bot, k, 0.10f);
+						suspect(bot, from, 0.18f);
+					}
+					if (!isTaken)
+						suspect(bot, from, -0.05f * personality.mGullible);
+					break;
+				}
+				case Say::HOHO:
+					suspect(bot, from, 0.06f);				// ...wait
 					break;
 				case Say::VOUCH:
 					if (isNew)
@@ -3376,6 +4268,7 @@ namespace n3ds
 						mind.mTurn = std::min(mind.mTurn, 60 + (int)random(240));
 					break;
 				case Say::TRUSTME:
+				case Say::ROBOTNIK:
 				case Say::JOKE:
 				{
 					// Fine once, and then it gets a bit suspicious
@@ -3388,6 +4281,10 @@ namespace n3ds
 				case Say::BET:
 					if (isNew)
 						suspect(bot, who, 0.17f * faith);
+					break;
+				case Say::PROOF:
+					// Those who have already said what they've seen are believed even more
+					suspect(bot, who, (isNew ? 0.30f : 0.16f) * faith * standing);
 					break;
 				case Say::DOUBT:
 					suspect(bot, who, -0.08f * faith);
@@ -3422,7 +4319,8 @@ namespace n3ds
 				default:
 					break;
 			}
-			if (who >= 0 && !isQuestion(line.mSay) && line.mSay != Say::LIAR && line.mSay != Say::WITH && line.mSay != Say::GRATEFUL && line.mSay != Say::CHANGED && line.mSay != Say::VOTEFOR && line.mSay != Say::STAY && line.mSay != Say::DOUBT)
+			if (who >= 0 && !isQuestion(line.mSay) && line.mSay != Say::LIAR && line.mSay != Say::WITH && line.mSay != Say::GRATEFUL && line.mSay != Say::CHANGED && line.mSay != Say::VOTEFOR && line.mSay != Say::STAY && line.mSay != Say::DOUBT &&
+				!isExposing(line.mSay) && line.mSay != Say::YESYOU && line.mSay != Say::NOTYOU)
 				mind.mHeard[who] |= bit;
 		}
 
@@ -3575,7 +4473,7 @@ namespace n3ds
 				{
 					if (line.mWho != mThrown || line.mFrom == bot || line.mFrom < 0)
 						continue;
-					const float weight = (line.mSay == Say::WITNESS || line.mSay == Say::VENTED) ? 0.55f : (line.mSay == Say::BET) ? 0.40f : (line.mSay == Say::DOUBT) ? -0.10f : (line.mSay == Say::SUSPECT || line.mSay == Say::LIAR || line.mSay == Say::NEAR || line.mSay == Say::TAMPER || line.mSay == Say::VOTEFOR) ? 0.10f : (line.mSay == Say::VOUCH) ? -0.16f : 0.0f;
+					const float weight = (line.mSay == Say::WITNESS || line.mSay == Say::VENTED) ? 0.55f : (line.mSay == Say::BET || line.mSay == Say::PROOF) ? 0.40f : (line.mSay == Say::DOUBT) ? -0.10f : (line.mSay == Say::SUSPECT || line.mSay == Say::LIAR || line.mSay == Say::NEAR || line.mSay == Say::TAMPER || line.mSay == Say::VOTEFOR) ? 0.10f : (line.mSay == Say::VOUCH) ? -0.16f : 0.0f;
 					suspect(bot, line.mFrom, thrown.mIsSpy ? -weight : weight);
 				}
 				for (int k = 0; k < getNumPlayers(); ++k)
@@ -3663,10 +4561,12 @@ namespace n3ds
 			return gRecord;
 		}
 
-		uint32_t onResult(bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes)
+		uint32_t onResult(bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes, uint32_t extraRings)
 		{
 			getRecord();
-			const uint32_t rings = gRecord.onResult(quiz::getToday(), wasSpy, won, captures, correctVotes);
+			uint32_t rings = gRecord.onResult(quiz::getToday(), wasSpy, won, captures, correctVotes);
+			if (rings > 0)
+				rings += extraRings;
 			const std::string text = gRecord.toText();
 			filewriter::writeFile(FILE_PATH, std::vector<uint8_t>(text.begin(), text.end()), [](bool success, uint32_t)
 			{

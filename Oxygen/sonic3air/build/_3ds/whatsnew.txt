@@ -10,6 +10,7 @@
 - Act Machine: you stand on the Tornado's wing now, and not on Tails' head. Sorry, Tails!
 - Switched to somebody else while playing as a character from a mod? A helper sent by a friend could turn up in the mod's colors, like a pink Sonic. Not anymore, and helpers stay for a minute and a half instead of three.
 - Act Machine: the Spikebonker acts like in Death Egg now. It swings its spiked ball around, throws it at you and gets it back.
+- Norbert stays Norbert when he loses a life, if it was you who chose him.
 - Mecha Sonic is a lot tougher! His ball and his super charge hurt you, even if you're rolled up. He aims where you jump, so keep moving. And Robotnik comes down himself with the Master Emerald in a claw. His own song plays first, and celi's once Mecha Sonic goes super.
 - CO-OP: full zones! Play act 1 and act 2 of a brand-new zone together, ride to the next act, and beat a boss with one health bar for both of you.
 - Co-op: the title card shows the new act's own name, and colors that change all the time, like Lava Reef's crystals, are the same on both 3DSes.
@@ -19,6 +20,17 @@
 - Eggspionage: vote with the stylus! Tap somebody, then THROW OUT, or NOBODY. The D-Pad skips those who are locked up, and a tie is called a tie.
 - Eggspionage: somebody innocent got thrown out? Whoever came up with that idea loses the others' trust, and gets to hear about it in the next meeting. That goes for you, too!
 - Eggspionage: spies who've been thrown out can still sabotage the lights and the engine as Flickies. And the green trail stays off the buttons of the map.
+- Eggspionage: 15 aboard! With three spies among you, and new faces: Percy, Agnes, Waldo, Hugo and Mabel, and five more badniks.
+- Eggspionage: play as spies together! The captain can choose "Both of us" (or all of you), and then it's your team against the CPUs.
+- Eggspionage: special roles! The Noisemaker can't be locked up quietly, the Engineer uses the vents, the Tracker keeps an eye on somebody, the Scientist's scanner notices when somebody's gone, and the Guardian protects others as a Flicky. Among the spies, the Shapeshifter looks like somebody else for a while, and the Phantom can't be seen at all. You can turn them off in the lobby.
+- Eggspionage: some say that Robotnik himself is on board, in a costume. Nobody will tell you, not even the other spies. Listen closely...
+- Eggspionage: vents are easy to spot now, there are nine of them, and you see where they lead before you crawl in. The map shows the tunnels to those who use them.
+- Eggspionage: no more "that's a lie!" all the time. They tell you what exactly doesn't fit: "I saw you in the Ice Box!", "TAILS was with me the whole time!", "Before that, it was the Vault!"
+- Eggspionage: a lot more to ask, and always an answer that fits. Who are we voting for? Any proof? Who saw them last? Which job did you do? Whom do you trust? Are you the spy? The most important questions are always at the bottom of the TALK page. And if they ask how you know that it was them, tell them right to their face!
+- Eggspionage: the map got it wrong sometimes. Whoever isn't in your room is shown where they were last heading, with a "?", and nobody is shown in your room who isn't there.
+- Mods: Amy, Mighty and Ray in one list with Metal Sonic, Eggman and other MISC characters! Before, those of the Extra Character Framework just didn't show up in Act Select and Data Select if both kinds of mods were on.
+- Mods: with the Standalone Characters Framework, Sonic, Tails or Knuckles could be invisible, because the chosen place had no character. Empty places are skipped now.
+- Mods: that framework's TEMPLATES are only for making your own characters, and they moved to the bottom of the list each time. They stay off now, and your order stays as it is. You don't need them to play!
 - Mods: a list shows what's being loaded and how far it is, instead of a picture that stands still. Very large pictures stay on the SD card until they're needed, so mods take less memory.
 
 ## b156 | Dec 28, 2026

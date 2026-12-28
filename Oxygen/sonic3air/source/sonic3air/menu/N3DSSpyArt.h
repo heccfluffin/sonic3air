@@ -52,6 +52,7 @@ namespace n3ds
 			void drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color);
 			void drawPortrait(bool badniks, int character, const Recti& rect, const Color& color);		// The head
 			void drawCapsule(float x, float y, const Color& color);
+			void drawDoctor(float ticks, float x, float y, const Color& color);		// Robotnik himself, in his Egg Mobile
 			void drawFlicky(float ticks, float x, float y, bool toRight, const Color& color);
 
 			void getFace(bool badniks, int character, uint32* outPixels);		// 16 x 16, for the map
@@ -79,6 +80,7 @@ namespace n3ds
 			std::unique_ptr<Picture> mSky;
 			std::unique_ptr<DrawerTexture> mParts;
 			std::unique_ptr<Picture> mCapsule;
+			std::unique_ptr<Picture> mDoctor[2];
 			std::unique_ptr<Picture> mFlicky[2][2];
 			std::unique_ptr<Picture> mBadniks[MAX_PLAYERS][2][2];
 			gear::BadnikPicture mBadnik;

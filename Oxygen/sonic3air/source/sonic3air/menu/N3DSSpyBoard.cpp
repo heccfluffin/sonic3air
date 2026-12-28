@@ -109,6 +109,8 @@ namespace n3ds
 					addText(text);
 				for (const std::string& text : mPhrases)
 					addText(text);
+				for (const std::string& text : mQuick)
+					addText(text);
 			}
 			else if (mMode == Mode::VOTE)
 			{
@@ -123,6 +125,8 @@ namespace n3ds
 				add((int)player.mX / 8);
 				add((int)player.mY / 6);
 				add(player.mIsOut);
+				add(player.mVent);
+				add(mGame->getNoise().mTicks > 0);
 				add(player.getJobsDone());
 				add(mGame->getTricksDone());
 				add((int64)mGame->getSabotage());
@@ -136,6 +140,7 @@ namespace n3ds
 					add(face.mWho);
 					add(face.mX * 256 + face.mY);
 					add(face.mStrength / 24);
+					add(face.mIsGuess ? 1 : 0);
 				}
 			}
 			return state;
@@ -143,13 +148,13 @@ namespace n3ds
 
 		Recti Board::getRoomRect(int room) const
 		{
-			const int height = (mMode == Mode::NOTES) ? 62 : 69;
+			const int height = getDeckHeight();
 			return Recti(4 + room % ROOMS_PER_DECK * 52, 31 + room / ROOMS_PER_DECK * height, 51, height - 3);
 		}
 
 		int Board::toMapY(float y) const
 		{
-			const int height = (mMode == Mode::NOTES) ? 62 : 69;
+			const int height = getDeckHeight();
 			const int deck = clamp((int)(y / (float)DECK_HEIGHT), 0, NUM_DECKS - 1);
 			return 31 + deck * height + roundToInt((y - (float)(deck * DECK_HEIGHT)) * (float)(height - 5) / (float)FLOOR_Y);
 		}
@@ -162,21 +167,32 @@ namespace n3ds
 			const bool isMeeting = (mMode == Mode::NOTES);
 			const uint32 now = isMeeting ? mGame->getMeetingTick() : mGame->getTick();
 			int count[NUM_ROOMS] = { 0 };
-			for (int k = 0; k < mGame->getNumPlayers(); ++k)
+			bool isShown[MAX_PLAYERS] = { false };
+			for (int k = 0; k < mGame->getNumPlayers() && !isMeeting; ++k)
 			{
 				const Player& player = mGame->getPlayer(k);
-				if (k == mMe || player.mIsOut)
+				const int look = mGame->getLook(mMe, k);		// Or whoever that seems to be
+				if (k == mMe || look == mMe || player.mIsOut || isShown[look])
 					continue;
-				mNoteOrder.push_back(k);
-				Face face;
-				face.mWho = k;
-				if (!isMeeting && mGame->canSee(mMe, k))
+				if (mGame->canSee(mMe, k) || mGame->getPlayer(mMe).mTracks == k)
 				{
+					Face face;
+					face.mWho = look;
+					isShown[look] = true;
 					face.mX = toMapX(player.mX) / 2 * 2 - FACE_SIZE / 2;
 					face.mY = std::max(toMapY(player.mY) / 2 * 2 - FACE_SIZE, 32);		// Not over the title
 					mShownFaces.push_back(face);
-					continue;
 				}
+			}
+			for (int k = 0; k < mGame->getNumPlayers(); ++k)
+			{
+				if (k == mMe || mGame->getPlayer(k).mIsOut)
+					continue;
+				mNoteOrder.push_back(k);
+				if (isShown[k])
+					continue;
+				Face face;
+				face.mWho = k;
 				const std::vector<Note>& notes = mGame->getNotes(mMe, k);
 				if (notes.empty())
 					continue;
@@ -184,14 +200,35 @@ namespace n3ds
 				const uint32 ago = now - std::min<uint32>(note.mTick, now);
 				if (ago > REMEMBERED || note.mRoom < 0)
 					continue;
-				const Recti rect = getRoomRect(note.mRoom);
-				const int index = count[note.mRoom]++;
-				face.mX = rect.x + 1 + index % 3 * 17;
-				face.mY = rect.y + rect.height - 18 - index / 3 * 16;
+				face.mRoom = note.mRoom;
+				if (!isMeeting)
+				{
+					// While walking around, it's about where they are now: probably in the room they went to. And nobody's here who isn't in sight
+					if (note.mHeading >= 0 && note.mHeading != note.mRoom)
+					{
+						face.mRoom = note.mHeading;
+						face.mIsGuess = true;
+					}
+					if (face.mRoom == mGame->getPlayer(mMe).getRoom() && ago > 60)
+						continue;
+				}
+				face.mX = count[face.mRoom]++;			// Gets a place below, once it's known how many there are
 				face.mStrength = 256 - (int)(ago * 150 / REMEMBERED);
-				if (note.mHeading >= 0 && note.mHeading != note.mRoom)
+				if (isMeeting && note.mHeading >= 0 && note.mHeading != note.mRoom)
 					face.mArrow = (note.mHeading / ROOMS_PER_DECK != note.mRoom / ROOMS_PER_DECK) ? 2 : (note.mHeading > note.mRoom) ? 1 : -1;
 				mShownFaces.push_back(face);
+			}
+			for (Face& face : mShownFaces)
+			{
+				if (face.mRoom < 0)
+					continue;
+				// In rows, and closer together if they'd be over the room's name
+				const Recti rect = getRoomRect(face.mRoom);
+				const int most = (rect.height - 18) / 16;
+				const int columns = std::max((count[face.mRoom] + most - 1) / most, 3);
+				const int index = face.mX;
+				face.mX = rect.x + 1 + index % columns * 34 / (columns - 1);
+				face.mY = rect.y + rect.height - 18 - index / columns * 16;
 			}
 			if (isMeeting)
 			{
@@ -229,15 +266,28 @@ namespace n3ds
 			}
 			if (mMode == Mode::TALK)
 			{
-				if (x < 72)
+				if (y >= 211)
 				{
-					mPick.mIndex = (y - 32) / 29;
+					mPick.mIndex = clamp((x - 4) / 78, 0, 3);
+					if (mPick.mIndex < (int)mQuick.size())
+						mPick.mKind = Pick::QUICK;
+				}
+				else if (x < 72)
+				{
+					mPick.mIndex = (y - 32) / 22;
 					if (mPick.mIndex >= 0 && mPick.mIndex < (int)mTabs.size())
 						mPick.mKind = Pick::TAB;
 				}
 				else
 				{
-					mPick.mIndex = (y - 32) / 20;
+					const int row = (y - 32) / 19;
+					const int page = mPhrase / 8;
+					mPick.mIndex = (getNumPages() == 1) ? row : (row >= 8) ? ((page + 1) % getNumPages() * 8) : (page * 8 + row);
+					if (getNumPages() > 1 && row >= 8)
+					{
+						mPick.mKind = Pick::BACK;			// Turns the page
+						return;
+					}
 					if (mPick.mIndex >= 0 && mPick.mIndex < (int)mPhrases.size())
 						mPick.mKind = Pick::PHRASE;
 				}
@@ -392,6 +442,8 @@ namespace n3ds
 				mCanvas.fill(Recti(face.mX - 1, face.mY - 1, FACE_SIZE + 2, FACE_SIZE + 2), chosen ? rgb(0xffcc33) : mix(rgb(0x18204a), rgb(0x9098c8), face.mStrength / 2));
 				mCanvas.fill(Recti(face.mX, face.mY, FACE_SIZE, FACE_SIZE), rgb(0x283468));
 				mCanvas.drawPicture(mFaces[face.mWho], FACE_SIZE, face.mX, face.mY, face.mStrength);
+				if (face.mIsGuess)
+					mCanvas.drawText(global::mOxyfontTiny, Recti(face.mX + FACE_SIZE - 6, face.mY - 2, 8, 9), "?", 5, rgb(0xffffff));
 				for (int k = 0; k < 4 && face.mArrow != 0; ++k)
 				{
 					// That's where they went
@@ -404,15 +456,42 @@ namespace n3ds
 			if (isMeeting)
 				return;
 
+			// The vents. Those who can use them see which ones belong together
+			static const uint32 TUNNELS[3] = { 0xff7058, 0x50d8ff, 0xd880ff };
+			const bool knowsVents = (player.mIsSpy || player.mRole == Role::ENGINEER);
+			for (int k = 0; k < NUM_VENTS; ++k)
+			{
+				const Vent& vent = VENTS[k];
+				const Recti rect = getRoomRect(vent.mRoom);
+				const int x = toMapX((float)vent.mX);
+				const int y = rect.y + rect.height - 11;
+				const bool isInside = (player.mVent == k);
+				const uint32 color = !knowsVents ? rgb(0x8088a8) : isInside && blink ? rgb(0xffffff) : rgb(TUNNELS[k / 3]);
+				mCanvas.fill(Recti(x - 5, y - 1, 11, 9), rgb(0x080a1c));
+				for (int i = 0; i < 3; ++i)
+					mCanvas.fill(Recti(x - 4, y + i * 3, 9, 2), color);
+				if (!knowsVents)
+					continue;
+				// To the next one, in dots
+				const Vent& next = VENTS[vent.mNext];
+				const Recti other = getRoomRect(next.mRoom);
+				const float toX = (float)(toMapX((float)next.mX) - x);
+				const float toY = (float)(other.y + other.height - 11 - y);
+				const int dots = (int)(std::sqrt(toX * toX + toY * toY) / 6.0f);
+				for (int i = 2; i < dots - 1; ++i)
+					mCanvas.fill(Recti(x + roundToInt(toX * (float)i / (float)dots), y + 3 + roundToInt(toY * (float)i / (float)dots), 2, 2), mix(rgb(0x18204a), rgb(TUNNELS[k / 3]), (player.mVent >= 0 && player.mVent / 3 == k / 3) ? 256 : 150));
+			}
+			if (mGame->getNoise().mTicks > 0)
+			{
+				// Somebody's very loud over there
+				const Game::Noise& noise = mGame->getNoise();
+				const float x = (float)toMapX(noise.mX);
+				const float y = (float)(getRoomRect(noise.mDeck * ROOMS_PER_DECK).y + getDeckHeight() - 12);
+				mCanvas.drawDisc(x, y, blink ? 9.0f : 6.0f, rgb(0xff3020));
+				mCanvas.drawDisc(x, y, 3.0f, rgb(0xffffff));
+			}
 			if (player.mIsSpy)
 			{
-				for (const Vent& vent : VENTS)
-				{
-					const int x = toMapX((float)vent.mX);
-					const int y = getRoomRect(vent.mRoom).y + getRoomRect(vent.mRoom).height - 11;
-					for (int k = 0; k < 3; ++k)
-						mCanvas.fill(Recti(x - 4, y + k * 3, 9, 2), rgb(0xff5548));
-				}
 				for (const Job& trick : mGame->getTricks())
 				{
 					if (trick.mDone)
@@ -517,8 +596,9 @@ namespace n3ds
 				const bool isChosen = (mWho == k);
 				const bool isMe = (k == mMe);
 				mCanvas.drawPanel(rect, isOut ? rgb(0x303858) : isChosen ? rgb(0xffcc33) : isMe ? rgb(0x4a6058) : rgb(0x6080ff), isOut ? 0 : isChosen ? 190 : (isMe || !canVote) ? 10 : 50, 5);
-				mCanvas.drawPicture(mFaces[k], FACE_SIZE, rect.x + 6, rect.y + 7, isOut ? 60 : 256);
-				mCanvas.drawText(global::mOxyfontSmall, Recti(rect.x + 27, rect.y + 4, 100, 12), mNames[k], 4, isOut ? rgb(0x586080) : rgb(0xffffff));
+				const bool isFlat = (rect.height < 30);
+				mCanvas.drawPicture(mFaces[k], FACE_SIZE, rect.x + 6, rect.y + (isFlat ? 2 : 7), isOut ? 60 : 256);
+				mCanvas.drawText(isFlat ? global::mOxyfontTiny : global::mOxyfontSmall, Recti(rect.x + 27, rect.y + (isFlat ? 1 : 4), 100, isFlat ? 9 : 12), mNames[k], 4, isOut ? rgb(0x586080) : rgb(0xffffff));
 				std::string text;
 				if (isOut)
 					text = "locked up";
@@ -530,12 +610,12 @@ namespace n3ds
 					const uint32 ago = notes.empty() ? 0xffffff : (now - std::min<uint32>(notes.back().mTick, now));
 					text = (notes.empty() || ago > REMEMBERED) ? std::string("not seen") : (std::string(getRoomName(notes.back().mRoom)) + ", " + std::to_string(ago / TICKS) + " s ago");
 				}
-				mCanvas.drawText(global::mOxyfontTiny, Recti(rect.x + 27, rect.y + 17, 126, 9), shorten(global::mOxyfontTiny, text, 124), 4, isOut ? rgb(0x804848) : isChosen ? rgb(0xffffff) : rgb(0x98a8e0));
+				mCanvas.drawText(global::mOxyfontTiny, Recti(rect.x + 27, rect.y + (isFlat ? 10 : 17), 126, 9), shorten(global::mOxyfontTiny, text, 124), 4, isOut ? rgb(0x804848) : isChosen ? rgb(0xffffff) : rgb(0x98a8e0));
 				if (!isOut && mGame->getVote(k) != Game::NO_VOTE)
 				{
 					// Has voted. For whom, that's only shown at the end
 					for (int i = 0; i < 9; ++i)
-						mCanvas.fill(Recti(rect.x + rect.width - 17 + i, rect.y + 7 + ((i < 3) ? i : (6 - i)) + 2, 1, 3), rgb(0x60ff78));
+						mCanvas.fill(Recti(rect.x + rect.width - 17 + i, rect.y + (isFlat ? 4 : 7) + ((i < 3) ? i : (6 - i)) + 2, 1, 3), rgb(0x60ff78));
 				}
 			}
 			const Recti skip(4, VOTE_BUTTONS_Y, 118, 35);
@@ -556,15 +636,30 @@ namespace n3ds
 		{
 			for (size_t k = 0; k < mTabs.size(); ++k)
 			{
-				const Recti rect(4, 32 + (int)k * 29, 66, 27);
+				const Recti rect(4, 32 + (int)k * 22, 66, 21);
 				const bool isOpen = ((int)k == mTab);
 				const bool isAnswer = (k == 0);
 				mCanvas.drawPanel(rect, mTabs[k].empty() ? rgb(0x303858) : isAnswer ? rgb(0xff5548) : rgb(0x6080ff), isOpen ? 200 : mTabs[k].empty() ? 0 : 50, 5);
 				mCanvas.drawText(global::mOxyfontTiny, rect, mTabs[k].empty() ? std::string("ANSWER") : mTabs[k], 5, mTabs[k].empty() ? rgb(0x404868) : rgb(0xffffff));
 			}
-			for (size_t k = 0; k < mPhrases.size(); ++k)
+			const int pages = getNumPages();
+			const size_t first = (pages == 1) ? 0 : (size_t)(mPhrase / 8 * 8);
+			if (pages > 1)
 			{
-				const Recti rect(74, 32 + (int)k * 20, 242, 18);
+				const Recti rect(74, 32 + 8 * 19, 242, 18);
+				mCanvas.fill(rect, rgb(0x4a3c10));
+				mCanvas.drawText(global::mOxyfontSmall, rect, "MORE   (" + std::to_string(mPhrase / 8 + 1) + " / " + std::to_string(pages) + ")", 5, rgb(0xffcc33));
+			}
+			for (size_t k = 0; k < mQuick.size(); ++k)
+			{
+				// For everybody, always there
+				const Recti rect(4 + (int)k * 78, 212, 76, 25);
+				mCanvas.drawPanel(rect, rgb(0xffcc33), 60, 5);
+				mCanvas.drawText(global::mOxyfontTiny, rect, mQuick[k], 5, rgb(0xffffff));
+			}
+			for (size_t k = first; k < mPhrases.size() && (pages == 1 || k < first + 8); ++k)
+			{
+				const Recti rect(74, 32 + (int)(k - first) * 19, 242, 18);
 				const bool isChosen = ((int)k == mPhrase);
 				mCanvas.fill(rect, isChosen ? rgb(0xe8ecff) : rgb(0x1c2654));
 				mCanvas.fill(Recti(rect.x, rect.y + 17, rect.width, 1), rgb(0x080a1c));

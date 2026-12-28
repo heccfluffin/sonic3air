@@ -18,7 +18,7 @@ namespace n3ds
 {
 	namespace spygame
 	{
-		static const int MAX_PLAYERS = 10;
+		static const int MAX_PLAYERS = 15;
 		static const int TICKS = 60;				// In a second
 
 		// The ship: two long decks with six rooms each, and ledges to climb around on
@@ -60,7 +60,7 @@ namespace n3ds
 		static const int NUM_PLATFORMS = 21;
 		static const int NUM_SHAFTS = 4;
 		static const int NUM_STATIONS = 16;
-		static const int NUM_VENTS = 6;
+		static const int NUM_VENTS = 9;
 		static const int TRAP_WIDTH = 32;
 		extern const Platform PLATFORMS[NUM_PLATFORMS];
 		extern const Shaft SHAFTS[NUM_SHAFTS];
@@ -70,6 +70,24 @@ namespace n3ds
 		inline int getFloor(int deck)				{ return deck * DECK_HEIGHT + FLOOR_Y; }
 		inline int getStationY(const Station& station)	{ return station.mRoom / ROOMS_PER_DECK * DECK_HEIGHT + station.mY; }
 		int getRoomAt(float x, float y);
+
+		// Something special. Everybody knows their own one, and nobody else's
+		enum class Role : uint8_t
+		{
+			NONE = 0,
+			// The crew
+			NOISEMAKER,			// If they're locked up, everybody hears where
+			ENGINEER,			// Can use the vents for a moment, and repairs twice as fast
+			TRACKER,			// Puts a tracker on somebody
+			SCIENTIST,			// Knows at once if somebody's locked up
+			GUARDIAN,			// As a Flicky, protects somebody
+			// The spies
+			SHAPESHIFTER,		// Looks like somebody else for a while
+			PHANTOM,			// Can't be seen for a moment
+			_NUM
+		};
+		static const int NUM_CREW_ROLES = 5;
+		const char* getRoleName(Role role);
 
 		enum class Sabotage : uint8_t { NONE = 0, LIGHTS, ENGINE };
 		int getRepairX(Sabotage sabotage);
@@ -132,6 +150,51 @@ namespace n3ds
 			JOKE,
 			SKIP,
 			MISLED,			// Who has got somebody innocent thrown out
+			// What exactly doesn't fit. "That's a lie!" is only for those who really know
+			NOTWITHME,		// Who
+			SAWYOU,			// Who, and the place where they really were
+			WASWITHME,		// Who can't have done it
+			NOTTHERE,		// Who, and the place where they really were
+			BEFORE,			// Who, and the place they've told before
+			METHERE,		// Who hasn't noticed them there (place)
+			NOVENT,			// Who, and a place without one
+			// More answers
+			CAMEFROM,		// Place
+			GOINGTO,		// Place
+			MYJOB,			// Which one it was (extra: the station)
+			NOJOB,
+			JUSTBEFORE,		// Who, and place: "just before the alarm!"
+			ITRUST,			// Who
+			NOIDEA,
+			YESYOU,			// Who: "Yes, I trust you"
+			NOTYOU,			// Who
+			MYROLE,			// Extra: which one
+			NOROLE,
+			TRACKED,		// Who, and place
+			SCAN,			// "My scanner says that somebody's gone!"
+			// More questions
+			ASK_WAY,		// Who: "Where were you going?"
+			ASK_JOB,		// Who: "What did you do?"
+			ASK_TRUST,		// Who: "Whom do you trust?"
+			ASK_THINK,		// Who: "Who do you think it is?"
+			ASK_ME,			// Who: "Do you trust me?"
+			ASK_ROLE,		// Who
+			// To everybody
+			ASK_VOTE,		// "Who are we voting for?"
+			ASK_PROOF,
+			ASK_SKIP,
+			ASK_ROLES,
+			NOPROOF,
+			PROOF,			// Who: "I have proof!"
+			ASK_LAST,		// Who: "Who saw them last?" That's about somebody who's been locked up
+			LASTSEEN,		// Who, and place
+			NEVERSAW,		// Who
+			ASK_YOU,		// Who: "Are you the spy?"
+			ASK_SAWME,		// Who: "Did you see me?"
+			SAWME,			// Who, and place: "Yes, you were there"
+			NOTSEENYOU,		// Who
+			ROBOTNIK,		// "He's behind you!"
+			HOHO,			// If somebody says that, it might be true
 			_NUM
 		};
 		struct Line
@@ -140,12 +203,18 @@ namespace n3ds
 			int8_t mFrom = -1;
 			int8_t mWho = -1;
 			int8_t mPlace = -1;
+			int8_t mExtra = -1;			// A station or a role
+			bool mIsDirect = false;		// Right to the one it's about, who has just asked: "I saw YOU!"
 			uint8_t mVariant = 0;
 			uint32_t mTick = 0;
 		};
 		static const int NUM_VARIANTS = 5;			// At most
 		bool needsWho(Say say);
 		bool needsPlace(Say say);
+		bool hasExtra(Say say);
+		bool isAboutLocked(Say say);	// Also makes sense for somebody who isn't here anymore
+		bool isAskingAll(Say say);
+		bool isQuestion(Say say);
 		bool hasVent(int room);
 		std::string getPlaceText(int room, bool withIn, bool isStart = false);		// "in the Vault" or "the Vault"
 		std::string getText(const Line& line, const std::string* names);		// One for each player
@@ -170,6 +239,7 @@ namespace n3ds
 			bool mJumpHeld = false;
 			bool mUse = false;			// Just pressed, like the others from here on
 			bool mCapture = false;
+			bool mSpecial = false;		// What their role can do
 			Sabotage mSabotage = Sabotage::NONE;
 		};
 
@@ -201,6 +271,12 @@ namespace n3ds
 			bool mTampers = false;		// Does the opposite of work there
 			int mWorkTicks = 0;
 			int mCooldown = 0;			// Until the next capture
+			Role mRole = Role::NONE;
+			int mSkillTicks = 0;		// Until it can be used again
+			int mActiveTicks = 0;		// As long as somebody's disguised, invisible, or an engineer in a vent
+			int8_t mLooksLike = -1;		// The one they've disguised as
+			int8_t mTracks = -1;
+			int mShieldTicks = 0;		// Protected by a Flicky
 			int mCalls = 1;				// How often the button may still be pressed
 			std::vector<Job> mJobs;
 
@@ -218,20 +294,21 @@ namespace n3ds
 		};
 
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
-		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY };
+		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED };
 		struct EventInfo { Event mEvent; int mWho; };
 		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS };
 
 		struct Setup
 		{
-			int mPlayers = MAX_PLAYERS;
+			int mPlayers = 10;
 			int mSpies = 2;
 			int mJobs = 5;
-			int mRole = 0;				// Of the first one: 0 random, 1 crew, 2 spy. With several humans: 0 anybody, 1 only CPUs, 2 one of the humans at least
+			int mRole = 0;				// Of the first one: 0 random, 1 crew, 2 spy. With several humans: 0 anybody, 1 only CPUs, 2 one of the humans at least, 3 all of the humans, or as many of them as there are spies
 			int mCharacter = 0;
 			int mHumans = 1;			// The first ones
 			int mOthers[MAX_PLAYERS] = { 0 };	// Characters of the humans, from the second one on
 			bool mAllBots = false;
+			bool mHasRoles = true;
 			uint32_t mSeed = 1;
 		};
 
@@ -284,6 +361,16 @@ namespace n3ds
 			// What there is to do for someone who's there
 			enum class Action : uint8_t { NONE = 0, REPORT, REPAIR, WORK, VENT, BUTTON, LEAVE_VENT };
 			Action getAction(int player) const;
+			// Roles
+			struct Noise { float mX = 0.0f; int mDeck = 0; int mTicks = 0; int mWho = -1; };
+			inline const Noise& getNoise() const		{ return mNoise; }
+			int getLook(int viewer, int player) const;	// Whom they see there: somebody else, if that one's in disguise
+			bool isInvisible(int player) const			{ return mPlayers[player].mRole == Role::PHANTOM && mPlayers[player].mActiveTicks > 0; }
+			bool canUseSkill(int player) const;
+			int getSkillTarget(int player) const;		// For those who need somebody next to them, or -1
+			inline bool hasRoles() const				{ return mSetup.mHasRoles; }
+			inline bool isThrownOut(int player) const	{ return player >= 0 && mPlayers[player].mWasThrown; }
+			inline int getRobotnik() const				{ return mRobotnik; }			// One of the spies is Robotnik himself. Not to be told before the end!
 			int getVictim(int player) const;			// Of a spy; -1 for nobody in reach
 			int getStation(int player) const;			// With something to do for them
 			void finishWork(int player);				// A human has done it, or gave up
@@ -298,7 +385,8 @@ namespace n3ds
 			void setReady(int player);					// To vote
 			void hesitate(int player);					// They're busy with a sentence
 			inline int getThinking() const				{ return (mThinkTicks > 0) ? mThinking : -1; }
-			const Line* getQuestion(int player) const;	// What somebody has asked them, or said about them, as long as they haven't answered
+			const Line* getQuestion(int player) const;
+			bool isDirect(int from, int who) const;		// Do they answer that one's question?	// What somebody has asked them, or said about them, as long as they haven't answered
 			static const int SKIP_VOTE = -1;
 			static const int NO_VOTE = -2;
 			void vote(int player, int who);
@@ -407,7 +495,7 @@ namespace n3ds
 				bool mSeenVent[MAX_PLAYERS] = { false };
 				int8_t mVentRoom[MAX_PLAYERS] = { 0 };
 				int mTamperTicks[MAX_PLAYERS] = { 0 };		// For how long they've watched it
-				int8_t mTamperRoom[MAX_PLAYERS] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };	// What they haven't talked about yet
+				int8_t mTamperRoom[MAX_PLAYERS] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };	// What they haven't talked about yet
 				int mAskedPlace = -1;
 				// What a spy has learned about the others: who's often on their own, and who's always close behind
 				float mLoner[MAX_PLAYERS] = { 0 };
@@ -423,6 +511,16 @@ namespace n3ds
 				int mAccusedFrom = -1;
 				int mAccuser = -1;				// Says they've SEEN it
 				int mLiar = -1;					// Somebody who said something that can't be true
+				Say mLieSay = Say::NONE;		// What's wrong with it
+				int mLieWho = -1;
+				int mLiePlace = -1;
+				Say mAskedAll = Say::NONE;		// Somebody has asked everyone
+				int mAskedAbout = -1;
+				Role mRoleClaim = Role::NONE;
+				bool mSaidNoRole = false;
+				bool mScanned = false;			// The scanner went off since the last meeting
+				int mAccusedPlace = -1;
+				bool mSlipped = false;			// Robotnik can't help it
 				int mWitnesses[MAX_PLAYERS] = { 0 };		// How many have seen it, as far as they've heard
 				uint32_t mHeard[MAX_PLAYERS] = { 0 };		// About whom, a bit for each speaker
 				int mAccuses = -1;
@@ -439,6 +537,9 @@ namespace n3ds
 			void updatePlaying(const Input* inputs);
 			void move(int index, const Input& input);
 			void act(int index, const Input& input);
+			void useSkill(int index);
+			void updateSkills(int index);
+			int findLook(int viewer, int as) const;		// Who's there and looks like that one, or -1
 			bool isBusy(const Player& player) const		{ return player.mStation >= 0 || player.mRepairs; }
 			void capture(int spy, int victim);
 			void enterVent(int spy, int vent);
@@ -452,6 +553,7 @@ namespace n3ds
 			void takeNotes(int player);
 			const Note* findNote(int of, int about, int room, uint32_t within) const;		// Before the meeting: they were there, or on the way
 			void witness(int spy, int ventRoom = -1);
+			int getCooldown() const;
 			void suspect(int bot, int who, float change);
 			Input think(int bot);
 			void choosePlan(int bot);
@@ -472,6 +574,11 @@ namespace n3ds
 			const Note* findSomebody(int bot, int place, int& outWho) const;		// Whom they've seen there
 			bool suggest(int bot, int top);				// What to do, and other things that aren't about anybody's alibi
 			void speak(int bot);
+			void answer(int bot, Say question, int from, int top, int place);
+			void tellRole(int bot);
+			bool isExposed(int liar, int by) const;		// Somebody has already said what's wrong with their story
+			void giveReason(int bot, int who);
+			void askSomething(int bot, int who);
 			void hear(int bot, const Line& line);
 			void tellWhere(int bot, int place);
 			void tellSeen(int bot);
@@ -512,6 +619,8 @@ namespace n3ds
 			int mMisleader = -1;
 			bool mIsTie = false;
 			int mTotalCaptures = 0;
+			Noise mNoise;
+			int mRobotnik = -1;
 			int mThinking = -1;
 			int mThinkTicks = 0;
 			int mThinkBudget[MAX_PLAYERS] = { 0 };	// So nobody can think forever
@@ -544,7 +653,7 @@ namespace n3ds
 		};
 	#if defined(PLATFORM_3DS)
 		const Record& getRecord();
-		uint32_t onResult(bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes);
+		uint32_t onResult(bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes, uint32_t extraRings);
 	#endif
 	}
 }
