@@ -46,6 +46,11 @@ namespace n3ds
 		int find(const Look& look);				// The same one here, or -1 if this console doesn't have that mod
 		const Look& getOwnLook();				// Of who was played last; also of a Sonic that a mod gave other pictures. Not set for the game's own
 		const Look& getSonicLook();				// Only that Sonic
+		const Look& getNumberedLook(uint16 characters);		// The MISC mods (Metal Madness, Fang and others) have their own numbers after the game's. Not set if it isn't one of those, or not known yet
+
+		// A face for the menus: one of its own for those that have one (see "N3DSEmotes.h"), or the mod's own little picture if
+		// it's here, or Sonic's in the character's colors
+		void paintFace(uint32* outPixels, int size, uint8 characters, const Look& look, uint8 emote);
 		std::string getLookName(uint8 characters, const Look& look);		// Like "Mighty", or "Sonic & Tails"
 
 		// The palettes to draw someone else in, above and below the water line: in the colors of "index" if that's not -1, or else Sonic's

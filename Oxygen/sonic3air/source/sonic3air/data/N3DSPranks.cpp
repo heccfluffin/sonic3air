@@ -10,6 +10,7 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSPranks.h"
 #include "sonic3air/data/N3DSAmbush.h"
 #include "sonic3air/data/N3DSBossFight.h"
@@ -682,7 +683,7 @@ namespace n3ds
 						}
 					}
 					uint32 face[24 * 24] = {};
-					emotes::paint((uint32_t*)face, 24, emotes::getFace(gear::getCharacters()), 3, gear::getLook());
+					extrachars::paintFace(face, 24, gear::getCharacters(), gear::getLook(), 3);
 					for (int y = 0; y < 24; ++y)
 					{
 						for (int x = 0; x < 24; ++x)

@@ -11,9 +11,12 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSExtraCharacters.h"
+#include "sonic3air/menu/N3DSEmotes.h"
 
 #include "oxygen/application/Application.h"
 #include "oxygen/application/modding/Mod.h"
+#include "oxygen/application/modding/ModManager.h"
+#include "oxygen/helper/FileHelper.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/parts/palette/PaletteManager.h"
 #include "oxygen/rendering/sprite/ComponentSprite.h"
@@ -37,6 +40,15 @@ namespace n3ds
 			std::map<std::string, Look> gLooks;
 			Look gSkin;							// Sonic's, if a mod changed him
 			uint64 gSkinSource = 0;
+			struct NumberedCharacter
+			{
+				uint16 mNumber = 0;
+				uint64 mName = 0;				// The mod's own one, as a hash
+				Look mLook;
+			};
+			std::vector<NumberedCharacter> gNumbered;
+			uint16 gNumberNow = 0;
+			int gNumberWait = 0;				// Until it's looked up
 			int gOwnLookWait = 0;				// Until it's looked up again
 
 			const int SONIC_COLORS = 0x40;		// Where they are in the main palettes
@@ -69,20 +81,26 @@ namespace n3ds
 				return true;
 			}
 
-			bool findColors(const std::string& prefix, const uint32* colors, Look& outLook)
+			template<typename T>
+			bool findColorsWith(T getKey, const uint32* colors, Look& outLook)
 			{
 				Bitmap ball, standing;
 				Vec2i origin;
 				for (const uint16 frame : STANDING_FRAMES)
 				{
-					if (drawSprite(rmx::getMurmur2_64(String(0, "%s_0x%02x", prefix.c_str(), frame)), colors, standing, origin))
+					if (drawSprite(getKey(frame), colors, standing, origin))
 						break;
 				}
 				if (standing.empty())
 					return false;
-				drawSprite(rmx::getMurmur2_64(String(0, "%s_0x%02x", prefix.c_str(), BALL_FRAME)), colors, ball, origin);
+				drawSprite(getKey(BALL_FRAME), colors, ball, origin);
 				outLook.findColors((const uint32_t*)ball.getData(), ball.getWidth(), ball.getHeight(), (const uint32_t*)standing.getData(), standing.getWidth(), standing.getHeight());
 				return true;
+			}
+
+			bool findColors(const std::string& prefix, const uint32* colors, Look& outLook)
+			{
+				return findColorsWith([&](uint16 frame) { return rmx::getMurmur2_64(String(0, "%s_0x%02x", prefix.c_str(), frame)); }, colors, outLook);
 			}
 
 			// A mod can also just give Sonic himself other pictures. Those come without a name, but with colors
@@ -119,12 +137,151 @@ namespace n3ds
 					return;
 				gSkin = look;
 				gSkinSource = source;
+				const SpriteCollection::Item* item = SpriteCollection::instance().getSprite(rmx::getMurmur2_64(String(0, "character_sonic_0x%02x", STANDING_FRAMES[0])));
+				if (nullptr != item && nullptr != item->mSourceInfo.mMod)
+				{
+					const emotes::Face face = emotes::findFace(item->mSourceInfo.mMod->mDisplayName);
+					if (face != emotes::Face::SONIC)
+						gSkin.setName(emotes::getName(face));
+				}
 				RMX_LOG_INFO("Extra characters: Sonic is from a mod, with the color " << rmx::hexString(look.getColor(Look::FUR) & 0xffffff, 6));
 			}
 
 			LemonScriptRuntime& getRuntime()
 			{
 				return Application::instance().getSimulation().getCodeExec().getLemonScriptRuntime();
+			}
+
+			// Runs one of the mods' functions that turn a character's number into something. Not found is fine
+			uint64 callNumberFunction(const char* functionName, uint8 characters)
+			{
+				EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
+				uint32 registers[16];
+				for (size_t k = 0; k < 16; ++k)
+					registers[k] = emulatorInterface.getRegister(k);
+				CodeExec::FunctionExecData execData;
+				execData.addParam(lemon::PredefinedDataTypes::UINT_8, characters);
+				execData.mParams.mReturnType = &lemon::PredefinedDataTypes::STRING;
+				const bool success = Application::instance().getSimulation().getCodeExec().executeScriptFunction(functionName, false, &execData);
+				for (size_t k = 0; k < 16; ++k)
+					emulatorInterface.getRegister(k) = registers[k];
+				return success ? execData.mReturnValueStorage : 0;
+			}
+
+			std::string getText(uint64 stringHash)
+			{
+				const lemon::FlyweightString* string = (stringHash == 0) ? nullptr : getRuntime().getInternalLemonRuntime().resolveStringByKey(stringHash);
+				return (nullptr == string) ? std::string() : std::string(string->getStringRef());
+			}
+
+			// The MISC mods give each character a text like "CHARACTER_FANG"
+			void updateNumbered()
+			{
+				EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
+				const uint16 number = emulatorInterface.readMemory16(0xffffff08);
+				if (number != gNumberNow)
+				{
+					gNumberNow = number;
+					gNumberWait = 2;
+				}
+				if (gNumberWait == 0 || number < 4 || number >= 0xff)
+					return;
+				if ((emulatorInterface.readMemory8(0xfffff600) & 0x7f) != 0x0c || (int8)emulatorInterface.readMemory8(0xfffff711) <= 0 || emulatorInterface.readMemory8(0xfffffe19) != 0)
+					return;
+				if (--gNumberWait > 0)
+					return;		// It gets a moment for its sprites
+				for (size_t k = 0; k < gNumbered.size(); ++k)
+				{
+					if (gNumbered[k].mNumber == number)
+						gNumbered.erase(gNumbered.begin() + k--);		// Other mods may be on by now
+				}
+
+				const uint64 nameHash = callNumberFunction("MISC.GetStringFromChar", (uint8)number);
+				std::string name = getText(nameHash);
+				if (name.compare(0, 10, "CHARACTER_") == 0)
+					name.erase(0, 10);
+				if (name.empty() || name.compare(0, 5, "SONIC") == 0 || name.compare(0, 5, "TAILS") == 0 || name.compare(0, 8, "KNUCKLES") == 0)
+					return;
+				// Which mod it comes from: that's the one with the pictures of the character, or else of the icon next to the lives
+				const Mod* mod = nullptr;
+				const auto checkSprite = [&](uint64 key)
+				{
+					const SpriteCollection::Item* item = (nullptr == mod && key != 0 && SpriteCollection::instance().hasSprite(key)) ? SpriteCollection::instance().getSprite(key) : nullptr;
+					if (nullptr != item)
+						mod = item->mSourceInfo.mMod;
+				};
+				const auto getKey = [](uint16 frame) { return callNumberFunction("MISC.GetCharSpriteKey", (uint8)frame); };
+				for (const uint16 frame : STANDING_FRAMES)
+					checkSprite(getKey(frame));
+				checkSprite(callNumberFunction("getCharacterLivesIcon", (uint8)number));
+
+				NumberedCharacter character;
+				character.mNumber = number;
+				character.mName = nameHash;
+				const uint64 paletteKey = callNumberFunction("getMISCPaletteKey", (uint8)number);
+				const PaletteBase* palette = (paletteKey != 0) ? PaletteCollection::instance().getPalette(paletteKey, 0) : nullptr;
+				uint32 colors[0x20];
+				for (int k = 0; k < 0x20; ++k)
+					colors[k] = (nullptr != palette) ? palette->getEntry(k) : RenderParts::instance().getPaletteManager().getMainPalette(0).getEntry(SONIC_COLORS + k);
+				Look& look = character.mLook;
+				findColorsWith(getKey, colors, look);
+				emotes::Face face = emotes::findFace(name);
+				if (face == emotes::Face::SONIC && nullptr != mod)
+					face = emotes::findFace(mod->mDisplayName);
+				if (face != emotes::Face::SONIC)
+				{
+					name = emotes::getName(face);
+					look.setColor(Look::FUR, emotes::getMainColor(face));
+				}
+				if (!look.isSet())
+					look.setColor(Look::FUR, 0xffe85828);
+				for (const Look::Part part : { Look::SKIN, Look::SHOES })
+				{
+					if (look.mColors[part] == 0)
+						look.setColor(part, (part == Look::SKIN) ? 0xff90c8ff : 0xff2020e0);
+				}
+				look.setName(name);
+				look.mHash = (nullptr != mod) ? Look::makeHash(rmx::getMurmur2_64(mod->mUniqueID)) : 0;
+				gNumbered.push_back(character);
+				RMX_LOG_INFO("Extra characters: number " << number << " is " << look.mName << ", from " << ((nullptr != mod) ? mod->mDisplayName : std::string("nowhere")));
+			}
+
+			// The one that belongs to a character that has no face of its own here
+			const Bitmap* getPortrait(const Look& look)
+			{
+				static std::map<uint32, Bitmap> portraits;
+				if (look.mHash == 0)
+					return nullptr;
+				const auto it = portraits.find(look.mHash);
+				if (it != portraits.end())
+					return it->second.empty() ? nullptr : &it->second;
+
+				const Mod* mod = nullptr;
+				const int index = find(look);
+				if (index >= 0)
+				{
+					for (const uint16 frame : STANDING_FRAMES)
+					{
+						const uint64 key = getSpriteKey(index, frame);
+						const SpriteCollection::Item* item = (key != 0) ? SpriteCollection::instance().getSprite(key) : nullptr;
+						if (nullptr == mod && nullptr != item)
+							mod = item->mSourceInfo.mMod;
+					}
+				}
+				else
+				{
+					for (const Mod* other : ModManager::instance().getAllMods())
+					{
+						if (Look::makeHash(rmx::getMurmur2_64(other->mUniqueID)) == look.mHash)
+							mod = other;
+					}
+				}
+				Bitmap& bitmap = portraits[look.mHash];
+				if (nullptr == mod)
+					return nullptr;
+				if (!FileHelper::loadBitmap(bitmap, mod->mFullPath + L"icon-16px.png", false) || bitmap.getWidth() > 64 || bitmap.getHeight() > 64)
+					bitmap.clear();
+				return bitmap.empty() ? nullptr : &bitmap;
 			}
 
 			// The mod's own global arrays: for each player the name (as a hash) and the number in its list
@@ -257,6 +414,7 @@ namespace n3ds
 			const int playing = getPlaying();
 			gLastKey = (playing >= 0) ? gAll[playing].mKey : std::string();
 			updateSkin();
+			updateNumbered();
 		}
 
 		std::string getLastKey()
@@ -329,6 +487,26 @@ namespace n3ds
 		const Look& getSonicLook()
 		{
 			return gSkin;
+		}
+
+		const Look& getNumberedLook(uint16 characters)
+		{
+			static const Look NONE;
+			for (const NumberedCharacter& character : gNumbered)
+			{
+				if (character.mNumber == characters)
+					return character.mLook;
+			}
+			return NONE;
+		}
+
+		void paintFace(uint32* outPixels, int size, uint8 characters, const Look& look, uint8 emote)
+		{
+			const Bitmap* portrait = (look.isSet() && emotes::findFace(look.mName) == emotes::Face::SONIC) ? getPortrait(look) : nullptr;
+			if (nullptr != portrait)
+				emotes::paintPortrait((uint32_t*)outPixels, size, (const uint32_t*)portrait->getData(), portrait->getWidth(), portrait->getHeight(), emote, look.getColor(Look::FUR));
+			else
+				emotes::paint((uint32_t*)outPixels, size, emotes::getFace(characters), emote, look);
 		}
 
 		std::string getLookName(uint8 characters, const Look& look)

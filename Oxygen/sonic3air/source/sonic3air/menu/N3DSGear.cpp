@@ -298,7 +298,7 @@ namespace n3ds
 				{
 					face.mPixels.resize(FACE_SIZE * FACE_SIZE);
 					const int who = index / friends::NUM_EMOTES;
-					emotes::paint((uint32_t*)face.mPixels.data(), FACE_SIZE, (who < 3) ? (emotes::Face)who : emotes::Face::SONIC, (uint8)(index % friends::NUM_EMOTES), (who < 3) ? Look() : gLooks[who - 3]);
+					extrachars::paintFace(face.mPixels.data(), FACE_SIZE, (who < 3) ? (uint8)(who + 1) : 1, (who < 3) ? Look() : gLooks[who - 3], (uint8)(index % friends::NUM_EMOTES));
 				}
 				return face;
 			}
@@ -309,7 +309,7 @@ namespace n3ds
 				if (look.isSet())
 				{
 					size_t slot = 0;
-					while (slot < gLooks.size() && gLooks[slot].getColorsKey() != look.getColorsKey())
+					while (slot < gLooks.size() && (gLooks[slot].getColorsKey() != look.getColorsKey() || gLooks[slot].mName != look.mName))
 						++slot;
 					if (slot == gLooks.size() && slot < (size_t)MAX_LOOKS)
 						gLooks.push_back(look);
@@ -1663,6 +1663,7 @@ namespace n3ds
 								liverace::setCharacter(getNextOfSonicSlot());
 							if (index == 0)
 								mSonicSlot = liverace::getCharacter();
+							extrachars::onSelected(liverace::getCharacter());		// So friends see the right face with the invitation; in a level, who's played there counts
 							gearsounds::play(Sound::TAP);
 							break;
 
@@ -3113,7 +3114,7 @@ namespace n3ds
 				void drawEmotes()
 				{
 					const Recti all(6, 170, 226, 28);
-					if (!begin(EMOTES, all, getPressedHash(Action::EMOTE, Action::PRANK) + (uint64)mPrankRow * 7 + (uint64)(mArmed + 1) * 31 + (uint64)emotes::getFace(mCharacters) * 1009 + mLook.getColorsKey() * 7919))
+					if (!begin(EMOTES, all, getPressedHash(Action::EMOTE, Action::PRANK) + (uint64)mPrankRow * 7 + (uint64)(mArmed + 1) * 31 + (uint64)emotes::getFace(mCharacters) * 1009 + mLook.getColorsKey() * 7919 + rmx::getMurmur2_64(mLook.mName)))
 						return;
 					for (int k = getFirstOfRow(); k < getEndOfRow(); ++k)
 					{
@@ -3649,11 +3650,11 @@ namespace n3ds
 					if (!begin(SIDE, CARD_RECT, hash))
 						return;
 					mDraw.drawPanel(CARD_RECT, theme().mLog, 30, 10);
-					const uint64 face = person.mLook.isSet() ? person.mLook.getColorsKey() : (uint64)emotes::getFace(person.mCharacters);		// The fur's color is never that dark
+					const uint64 face = person.mLook.isSet() ? (person.mLook.getColorsKey() ^ rmx::getMurmur2_64(person.mLook.mName)) : (uint64)emotes::getFace(person.mCharacters);		// The fur's color is never that dark
 					if (mBigFaceOf != face)
 					{
 						mBigFace.resize(48 * 48);
-						emotes::paint((uint32_t*)mBigFace.data(), 48, emotes::getFace(person.mCharacters), 0, person.mLook);
+						extrachars::paintFace(mBigFace.data(), 48, person.mCharacters, person.mLook, 0);
 						mBigFaceOf = face;
 					}
 					mDraw.drawPicture(mBigFace.data(), 48, CARD_RECT.x + 8, CARD_RECT.y + 6);

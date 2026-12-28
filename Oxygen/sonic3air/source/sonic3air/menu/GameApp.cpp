@@ -829,6 +829,7 @@ void GameApp::updateFriends()
 		note.mDailyDate = (uint16)(local.mMonth * 100 + local.mDay);
 	}
 	static uint8 lastCharacters = 0;		// Also for the menus
+	static n3ds::Look lastNumberedLook;
 	const bool inGame = (mCurrentState == State::INGAME || mCurrentState == State::INGAME_OPTIONS || mCurrentState == State::TIME_ATTACK_RESULTS) && !Game::instance().isInMainMenuMode();
 	if (inGame)
 	{
@@ -853,6 +854,9 @@ void GameApp::updateFriends()
 		const uint16 characters = emulatorInterface.readMemory16(0xffffff08);		// global.characters
 		lastCharacters = (characters <= 4) ? (uint8)characters : 0xff;				// A mod's own character
 		n3ds::extrachars::update();
+		lastNumberedLook = n3ds::extrachars::getNumberedLook(characters);
+		if (lastNumberedLook.isSet())
+			lastCharacters = 0xff;
 		if (gameMode == 0x34 || gameMode == 0x48)
 			note.mActivity = Activity::SPECIAL_STAGE;
 		else if (gameMode == 0x0c)
@@ -882,6 +886,8 @@ void GameApp::updateFriends()
 	note.mCharacters = lastCharacters;
 	if (lastCharacters <= 1)		// Those of a mod are based on Sonic
 		note.mLook = n3ds::extrachars::getOwnLook();
+	else if (lastCharacters == 0xff)
+		note.mLook = lastNumberedLook;
 	n3ds::gear::setCharacters(lastCharacters, note.mLook);
 
 	// The Internet needs the wireless for itself: the mods menu (GameBanana, installing by Wi-Fi) and the game server

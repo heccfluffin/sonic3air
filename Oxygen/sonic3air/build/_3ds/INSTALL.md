@@ -379,6 +379,9 @@ in zones you've already reached. They count in a normal game and in Act Select.
   them with Left / Right for the Chaos Challenge and Ring Rush. They defend the vaults of the Ring Bank, too, if you've played as them last.
   Friends nearby see the name and a face in the right colors, also without the mod. In a live race, tap SONIC again to pick one of them:
   a friend with the same character sees the real one, others see Sonic in its colors.
+- **Faces of characters from mods:** Amy, Mighty, Ray, Cream, Rouge, Metal Sonic, Mecha Sonic, Fang, Eggman, Shadow, Silver, Blaze and Espio have
+  faces of their own in the Sonic Gear, for the emotes, too. They're recognized by the name in the mod, and friends see them without having the mod.
+  Others get the mod's own icon where the mod is installed, and Sonic's face in their colors elsewhere. This works with the Extra Character Framework and with MISC mods.
 - **Holidays:** on some days, the Chaos Challenge is a party, with a rule that's only there on that day:
   - **Christmas** (December 24 and 25), in IceCap: it's snowing, and Santa Robotnik flies over the act. His presents have
     rings, a shield, speed shoes or invincibility in them, but there's coal as well. Jump into him, and he drops the lot.

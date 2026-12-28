@@ -27,7 +27,7 @@ with open(os.path.join(gen, 'embedded.c'), 'w') as c:
 		c.write(f'const uint32_t {name}_size = {len(data)};\n')
 PY
 
-FLAGS="-I$HERE/../../../../../librmx/source/rmxbase/_jsoncpp -DN3DS_HOST_TEST -DHOSTTEST_DIR=\"$HERE\" -I$HERE/../../../../../framework/external/zlib/zlib/contrib/minizip -std=c++17 -O1 -g -Wall -Wno-unused-function -DPLATFORM_3DS -DN3DS_PROFILER -I$HERE/fake -I$HERE -I$SRC -I$OUT/gen"
+FLAGS="-I$HERE/../../../../../librmx/source/rmxbase/_jsoncpp -DN3DS_HOST_TEST -DHOSTTEST_DIR=\"$HERE\" -I$HERE/../../../../../framework/external/zlib/zlib/contrib/minizip -std=c++17 -O1 -g -Wall -Wno-unused-function -DPLATFORM_3DS -DN3DS_PROFILER -I$HERE/fake -I$HERE -I$SRC -I$HERE/../../../source -I$OUT/gen"
 gcc -c -O1 "$OUT/gen/embedded.c" -o "$OUT/embedded.o"
 MINIZIP="$HERE/../../../../../framework/external/zlib/zlib/contrib/minizip"
 gcc -c -O1 -w -DUSE_FILE32API -I"$MINIZIP" "$MINIZIP/ioapi.c" -o "$OUT/ioapi.o"
@@ -52,6 +52,7 @@ SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSMadeAct.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSEscapeMaps.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSLook.cpp"
+	"$HERE/../../../source/sonic3air/menu/N3DSEmotes.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSFriends.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSOnline.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSRaceTalk.cpp"
@@ -87,7 +88,7 @@ g++ "$OUT"/obj/*.o "$OUT/jsoncpp.a" "$OUT/ioapi.o" "$OUT/unzip.o" "$OUT/embedded
 	-Wl,--wrap=time -Wl,--wrap=write -lcurl -lturbojpeg -larchive -lz -pthread -o "$OUT/hosttest"
 
 # Each scenario has its own folder as the SD card, so a few of them run side by side; the output comes in order afterwards
-SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race looks online passersby passersbyreload ringbank ringbankreload heists ringrush goldvaults features badniks badniksreload pets petsreload quiz quizreload machine machinereload unlocks capsules capsulesreload nickname nicknamereload challengelights editedfiles modserver updater memorypool packedpictures uninstall downloads queue gamebanana"
+SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race coop looks modfaces online passersby passersbyreload ringbank ringbankreload heists ringrush goldvaults features badniks badniksreload pets petsreload quiz quizreload machine machinereload unlocks capsules capsulesreload nickname nicknamereload challengelights editedfiles modserver updater memorypool packedpictures uninstall downloads queue gamebanana"
 run_scenario() {
 	mkdir -p "$OUT/sd_$1/sdmc:"		# The SD card itself, which always exists on the 3DS
 	(cd "$OUT/sd_$1" && "$OUT/hosttest" "$1" "$OUT/shots") > "$OUT/$1.log" 2>&1 || touch "$OUT/$1.failed"

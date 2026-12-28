@@ -43,6 +43,7 @@
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSMadeAct.h"
 #include "oxygen/platform/3ds/N3DSEscapeMaps.h"
+#include "../../../source/sonic3air/menu/N3DSEmotes.h"
 
 #include <functional>
 #include <random>
@@ -1999,6 +2000,73 @@ namespace
 		for (size_t size = 0; size < answer.size(); ++size)
 			refused = refused && !readAnswer(answer.substr(0, size), pause, letters);
 		check(refused && !readAnswer("<html>Not the server</html>", pause, letters), "and half an answer, or something else, is refused");
+	}
+
+	void modFaces()
+	{
+		using namespace n3ds::emotes;
+		const std::pair<const char*, Face> NAMES[] =
+		{
+			{ "JUWL-Mighty", Face::MIGHTY }, { "MIGHTY", Face::MIGHTY }, { "Juwl Amy", Face::AMY }, { "RAY", Face::RAY }, { "CHARACTER_FANG", Face::FANG }, { "FabChaotix Fang - MISCfit", Face::FANG },
+			{ "MISCfit Cream", Face::CREAM }, { "RougeRefreshed", Face::ROUGE }, { "METALSONIC", Face::METAL }, { "Metal Sonic", Face::METAL }, { "MKII", Face::MECHA }, { "Ultimate Mecha Sonic-MISC", Face::MECHA },
+			{ "Eggman Rampage (MISC)", Face::EGGMAN }, { "3D2DSHADOW", Face::SHADOW }, { "All Extra 3D in 2D Shadow", Face::SHADOW }, { "Blaze", Face::BLAZE },
+			{ "", Face::SONIC }, { "SONIC", Face::SONIC }, { "Gray Sonic", Face::SONIC }, { "Array", Face::SONIC }, { "Dreamy", Face::SONIC }, { "Scream", Face::SONIC }, { "Metallic Madness", Face::SONIC }, { "New Fangled", Face::SONIC }, { "Tikal", Face::SONIC }
+		};
+		std::string wrong;
+		for (const auto& pair : NAMES)
+		{
+			if (findFace(pair.first) != pair.second)
+				wrong += std::string(" ") + pair.first;
+		}
+		check(wrong.empty(), "characters from mods are recognized by their names, and nobody else is" + wrong);
+
+		// What goes to a friend is only the name, cut to what fits
+		bool same = true;
+		for (int k = (int)Face::AMY; k < (int)Face::_NUM; ++k)
+		{
+			n3ds::Look look;
+			look.setName(getName((Face)k));
+			same = same && findFace(look.mName) == (Face)k;
+		}
+		check(same, "each one is still recognized by a friend");
+
+		std::set<std::vector<uint32_t>> pictures;
+		bool inside = true;
+		for (int face = 0; face < (int)Face::_NUM; ++face)
+		{
+			for (uint8_t emote = 0; emote < 6; ++emote)
+			{
+				std::vector<uint32_t> pixels(24 * 24 + 1, 0x12345678);
+				paint(pixels.data(), 24, (Face)face, emote);
+				inside = inside && pixels.back() == 0x12345678 && (pixels[12 + 12 * 24] >> 24) == 0xff && (pixels[0] >> 24) == 0;
+				pictures.insert(pixels);
+			}
+		}
+		check(inside && pictures.size() == (size_t)Face::_NUM * 6, "each face looks different with each emote");
+
+		n3ds::Look unknown;
+		unknown.setName("TIKAL");
+		unknown.setColor(n3ds::Look::FUR, 0xff2060f0);
+		unknown.setColor(n3ds::Look::SKIN, 0xff90b4fc);
+		std::vector<uint32_t> recolored(24 * 24), sonic(24 * 24);
+		paint(recolored.data(), 24, Face::SONIC, 1, unknown);
+		paint(sonic.data(), 24, Face::SONIC, 1);
+		check(recolored != sonic, "somebody unknown gets Sonic's in other colors");
+
+		bool fits = true;
+		for (const int size : { 24, 48 })
+		{
+			for (const int source : { 1, 16, 24, 64 })
+			{
+				const std::vector<uint32_t> picture(source * (source + 1) / 2 + source * source, 0xff4080c0);
+				std::vector<uint32_t> pixels(size * size + 1, 0x12345678);
+				paintPortrait(pixels.data(), size, picture.data(), source, source, 1, 0xff2060f0);
+				fits = fits && pixels.back() == 0x12345678 && pixels[size / 2 + size / 2 * size] == 0xff4080c0;
+				paintPortrait(pixels.data(), size, picture.data(), source, (source + 1) / 2, 4, 0xff2060f0);
+				fits = fits && pixels.back() == 0x12345678;
+			}
+		}
+		check(fits, "a mod's own picture fits into its frame, whatever its size");
 	}
 
 	void looks()
@@ -5010,7 +5078,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())
