@@ -209,10 +209,22 @@ namespace n3ds
 			int mPlayers = MAX_PLAYERS;
 			int mSpies = 2;
 			int mJobs = 5;
-			int mRole = 0;				// Of the first one: 0 random, 1 crew, 2 spy
+			int mRole = 0;				// Of the first one: 0 random, 1 crew, 2 spy. With several humans: 0 anybody, 1 only CPUs, 2 one of the humans at least
 			int mCharacter = 0;
+			int mHumans = 1;			// The first ones
+			int mOthers[MAX_PLAYERS] = { 0 };	// Characters of the humans, from the second one on
 			bool mAllBots = false;
 			uint32_t mSeed = 1;
+		};
+
+		// What humans do besides walking around. With several consoles, it has to happen in the same tick on all of them
+		struct Command
+		{
+			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, NUM_KINDS };	// LEAVE: a CPU takes over
+			uint8_t mKind = NONE;
+			Say mSay = Say::NONE;
+			int8_t mWho = -1;
+			int8_t mPlace = -1;
 		};
 
 		// Everybody writes down whom they see: where, when, and where that one went from there
@@ -230,6 +242,8 @@ namespace n3ds
 		public:
 			void start(const Setup& setup);
 			void update(const Input* inputs);			// One for each player, only those of humans matter
+			void apply(int player, const Command& command);		// Before the update
+			uint32_t getChecksum() const;				// The same on all consoles, or something's wrong
 
 			inline Phase getPhase() const				{ return mPhase; }
 			inline int getPhaseTicks() const			{ return mPhaseTicks; }
@@ -261,7 +275,8 @@ namespace n3ds
 			inline int getCaller() const				{ return mCaller; }
 			inline int getMeetingPlace() const			{ return mMeetingPlace; }		// -1: somebody has pressed the button
 			inline const std::vector<Line>& getLines() const  { return mLines; }
-			bool say(int player, Say say, int who, int place);		// False if it's too soon after the last one
+			bool canSay(int player) const;				// False if it's too soon after the last one
+			bool say(int player, Say say, int who, int place);
 			void setReady(int player);					// To vote
 			const Line* getQuestion(int player) const;	// What somebody has asked them, or said about them, as long as they haven't answered
 			static const int SKIP_VOTE = -1;

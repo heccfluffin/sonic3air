@@ -13,6 +13,8 @@
 
 #include "sonic3air/menu/N3DSSpyArt.h"
 
+#include "oxygen/platform/3ds/N3DSSpyNet.h"
+
 
 namespace n3ds
 {
@@ -32,7 +34,7 @@ namespace n3ds
 			void render(float alpha);
 
 		private:
-			enum class State : uint8 { LOBBY, LOADING, ROLE, GAME, RESULT };
+			enum class State : uint8 { LOBBY, SHIPS, LOADING, ROLE, GAME, RESULT };
 
 			struct Puzzle						// What the work looks like
 			{
@@ -57,6 +59,17 @@ namespace n3ds
 			void playMusic(uint8 music);
 			void updateMusic();
 			void updateLobby(bool accept);
+			bool canChange(int row) const;
+			int getNumCharacters() const;				// To choose from. In a mixed group the badniks come second
+			bool isBadnik(int character) const;
+			const std::string& getCharacterName(int character) const;
+			void updateShips(bool accept, bool back);
+			void updateLink(float timeElapsed);
+			void closeShip();
+			void goOnAlone(const char* notice);
+			spynet::Frame takeFrame();					// What the player does in the next step
+			void send(uint8_t kind, Say say = Say::NONE, int who = -1, int place = -1);
+			bool canSpeedUp() const;
 			void updateGame(float timeElapsed);
 			void updateMeeting();
 			void showNotes();
@@ -83,6 +96,7 @@ namespace n3ds
 			const std::string& getPlayerName(int player) const	{ return mNames[player]; }
 
 			void renderLobby(float alpha);
+			void renderShips(float alpha);
 			void renderRole(float alpha);
 			void renderShip(float alpha);
 			void renderPeople(float alpha);
@@ -108,13 +122,34 @@ namespace n3ds
 			// The lobby
 			int mRow = 0;
 			int mCharacter = 0;
-			bool mBadniks = false;
+			int mCast = 0;						// Sonic and friends, badniks, or both
 			int mSize = 2;						// Of the group
 			int mRole = 0;
+
+			// With several consoles
+			enum class Link : uint8_t { NONE, HOST, GUEST };
+			Link mLink = Link::NONE;
+			int mPlay = 0;						// Alone, open a ship, or join one
+			std::string mLinkProblem;
+			std::vector<spynet::Ship> mShips;
+			int mShipCursor = 0;
+			std::string mHostName;
+			std::vector<spynet::Person> mPeople;
+			bool mIsUnderWay = false;
+			uint8_t mRound = 0;
+			float mChosenAt = 0.0f;
+			std::vector<std::string> mNicknames;		// Of the humans in this round, who come first
+			int mMe = 0;						// Which player that is
+			std::vector<Command> mCommands;		// To be sent, one with each step
+			float mSayPause = 0.0f;
+			float mWaitTime = 0.0f;
+			bool mHasVoted = false;
+			bool mIsReady = false;
 
 			float mStepTime = 0.0f;
 			Input mPending;						// Presses that haven't been used by a step yet
 			std::string mNames[MAX_PLAYERS];
+			bool mIsBadnik[MAX_PLAYERS] = { false };
 			Vec2f mCamera;
 			float mShown[MAX_PLAYERS] = { 0.0f };		// How visible they are
 			float mWalked[MAX_PLAYERS] = { 0.0f };

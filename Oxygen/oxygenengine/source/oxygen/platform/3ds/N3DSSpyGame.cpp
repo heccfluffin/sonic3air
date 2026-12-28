@@ -337,29 +337,36 @@ namespace n3ds
 			mPlayers.resize((size_t)count);
 			mMinds.resize((size_t)count);
 
-			// Who's there: the first one has chosen, the others are mixed
+			// Who's there: the humans have chosen, the others are mixed
+			const int humans = std::max(1, std::min(setup.mHumans, count));
+			mSetup.mHumans = humans;
+			std::vector<int> chosen(1, setup.mCharacter);
+			for (int k = 1; k < humans; ++k)
+				chosen.push_back(setup.mOthers[k]);
 			std::vector<int> cast;
 			for (int k = 0; k < MAX_PLAYERS; ++k)
 			{
-				if (k != setup.mCharacter)
+				if (std::find(chosen.begin(), chosen.end(), k) == chosen.end())
 					cast.push_back(k);
 			}
 			for (size_t k = cast.size() - 1; k > 0; --k)
 				std::swap(cast[k], cast[random((uint32_t)k + 1)]);
 			for (int k = 0; k < count; ++k)
-				mPlayers[k].mCharacter = (uint8_t)((k == 0) ? setup.mCharacter : cast[k - 1]);
-			mPlayers[0].mIsHuman = !setup.mAllBots;
+			{
+				mPlayers[k].mCharacter = (uint8_t)((k < humans) ? chosen[k] : cast[k - humans]);
+				mPlayers[k].mIsHuman = (k < humans && !setup.mAllBots);
+			}
 
 			int spies = mSetup.mSpies;
 			if (setup.mRole == 2)
 			{
-				mPlayers[0].mIsSpy = true;
+				mPlayers[(humans > 1) ? random((uint32_t)humans) : 0].mIsSpy = true;
 				--spies;
 			}
 			while (spies > 0)
 			{
 				const int index = (int)random((uint32_t)count);
-				if (mPlayers[index].mIsSpy || (index == 0 && setup.mRole == 1))
+				if (mPlayers[index].mIsSpy || (index < humans && setup.mRole == 1))
 					continue;
 				mPlayers[index].mIsSpy = true;
 				--spies;
@@ -2075,9 +2082,73 @@ namespace n3ds
 			}
 		}
 
+		bool Game::canSay(int index) const
+		{
+			return mPhase == Phase::TALKING && !mPlayers[index].mIsOut && mMinds[index].mTurn <= 0;
+		}
+
+		void Game::apply(int index, const Command& command)
+		{
+			// They could come from another console, so anything's possible
+			if (index < 0 || index >= getNumPlayers() || !mPlayers[index].mIsHuman)
+				return;
+			const bool hasWho = (command.mWho >= 0 && command.mWho < getNumPlayers());
+			switch (command.mKind)
+			{
+				case Command::SAY:
+					if ((needsWho(command.mSay) && (!hasWho || command.mWho == index || mPlayers[command.mWho].mIsOut)) || (needsPlace(command.mSay) && (command.mPlace < 0 || command.mPlace >= NUM_ROOMS)))
+						break;
+					say(index, command.mSay, hasWho ? command.mWho : -1, (command.mPlace >= 0 && command.mPlace < NUM_ROOMS) ? command.mPlace : -1);  break;
+				case Command::VOTE:		vote(index, hasWho ? command.mWho : SKIP_VOTE);  break;
+				case Command::READY:	if (mPhase == Phase::TALKING) setReady(index);  break;
+				case Command::FINISH:	if (mPhase == Phase::PLAYING) finishWork(index);  break;
+				case Command::CANCEL:	cancelWork(index);  break;
+				case Command::LEAVE:
+				{
+					Player& player = mPlayers[index];
+					Mind& mind = mMinds[index];
+					player.mIsHuman = false;
+					player.mRepairs = false;
+					player.mWorkTicks = std::max(player.mWorkTicks, 2 * TICKS);
+					mind.mPlan = Plan::IDLE;
+					mind.mPlanTicks = 0;
+					mind.mPause = 60;
+					mind.mStuck = 0;
+					mind.mTurn = std::max(mind.mTurn, 60);
+					mind.mVoteAt = mPhaseTicks + 60 + (int)random(3 * TICKS);
+					break;
+				}
+				default:  break;
+			}
+		}
+
+		uint32_t Game::getChecksum() const
+		{
+			uint32_t hash = 2166136261u;
+			const auto add = [&](uint32_t value)  { hash = (hash ^ value) * 16777619u; hash ^= hash >> 15; };
+			const auto addFloat = [&](float value)  { uint32_t bits = 0; memcpy(&bits, &value, 4); add(bits); };
+			add(mRandom);
+			add(mTick);
+			add((uint32_t)mPhase | ((uint32_t)mPhaseTicks << 4));
+			add((uint32_t)mSabotage | ((uint32_t)mSabotageTicks << 4));
+			add((uint32_t)mLines.size() | ((uint32_t)mCapsules.size() << 16));
+			for (size_t k = 0; k < mPlayers.size(); ++k)
+			{
+				const Player& player = mPlayers[k];
+				addFloat(player.mX);
+				addFloat(player.mY);
+				addFloat(player.mSpeedX);
+				add((player.mIsOut ? 1 : 0) | (player.mIsHuman ? 2 : 0) | ((uint32_t)(player.mStation + 1) << 4) | ((uint32_t)(player.mVent + 1) << 12) | ((uint32_t)player.getJobsDone() << 20));
+				add((uint32_t)mVotes[k]);
+				for (size_t i = 0; i < mPlayers.size(); ++i)
+					addFloat(mMinds[k].mSuspicion[i]);
+			}
+			return hash;
+		}
+
 		bool Game::say(int index, Say say, int who, int place)
 		{
-			if (mPhase != Phase::TALKING || mPlayers[index].mIsOut || mMinds[index].mTurn > 0)
+			if (!canSay(index))
 				return false;
 			mMinds[index].mTurn = 60;
 			addLine(index, say, who, place);

@@ -8,14 +8,17 @@ Output:
   splash_preview.png What it looks like.
 
 Usage:
-  python3 make_splash.py                   -> the default design (Frutiger Aero style, drawn from scratch, no game artwork)
+  python3 make_splash.py                   -> the default design (like the Sonic Gear and the bottom screen's part of the loading screen)
+  python3 make_splash.py --design aero     -> the first one (Frutiger Aero style). Both are drawn from scratch, without game artwork
   python3 make_splash.py --image my.png    -> use your own 400 x 240 picture instead
 
 Needs Pillow (pip install pillow).
 """
 
 import argparse
+import math
 import os
+import re
 import zlib
 
 from PIL import Image, ImageDraw, ImageFont
@@ -44,10 +47,117 @@ def centered_text(draw, y, text, font, fill, shadow=None):
 	draw.text((x, y), text, font=font, fill=fill)
 
 
-def default_design():
+def load_pixel_font():
+	"""The Sonic Gear's font, right from the game's source code: letter -> (width, eight rows of bits, the lowest one is on the left)"""
+	path = os.path.join(HERE, "../../../../oxygenengine/source/oxygen/platform/3ds/N3DSPixelFont.cpp")
+	glyphs = {}
+	with open(path, encoding="utf-8") as file:
+		for letter, width, rows in re.findall(r"\{ '(\\?.)', (\d+), \{ ([^}]*) \} \}", file.read()):
+			glyphs[letter[-1]] = (int(width), [int(row, 16) for row in rows.split(",")])
+	return glyphs
+
+
+def gear_design():
+	"""Like the bottom screen (see N3DSSplash.cpp): hexagons on a dark blue screen, a ring, and blocky letters."""
+	def rgb(value):
+		return ((value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff)
+
+	def mix(a, b, share):
+		return tuple(int(x + (y - x) * share) for x, y in zip(a, b))
+
+	black, white, line = (0, 0, 0), (255, 255, 255), rgb(0x3aa0ff)
+	img = Image.new("RGB", (WIDTH, HEIGHT))
+	px = img.load()
+	for y in range(HEIGHT):
+		color = mix(rgb(0x030a1e), line, max(34 - y / 5, 6) / 256)
+		if y % 2 == 1:
+			color = mix(color, black, 60 / 256)
+		for x in range(WIDTH):
+			px[x, y] = color
+
+	def hexagon(center_x, center_y, size, color, lit):
+		"""Filled, or just an outline with lit = None"""
+		for y in range(max(int(center_y - size), 0), min(int(center_y + size) + 1, HEIGHT)):
+			for x in range(max(int(center_x - size), 0), min(int(center_x + size) + 1, WIDTH)):
+				dx, dy = abs(x - center_x), abs(y - center_y)
+				depth = size * 0.866 - max(dy, dx * 0.866 + dy * 0.5)
+				if depth < 0:
+					continue
+				if lit is None:
+					if depth < 2.5:
+						px[x, y] = mix(px[x, y], color, (30 if depth < 1 or depth >= 2 else 70) / 256)
+				elif depth < 1:
+					px[x, y] = mix(px[x, y], mix(black, color, 0.35), 0.8)
+				elif depth < 2.8:
+					px[x, y] = mix(mix(black, color, 0.43), mix(color, white, 0.31), lit)
+				elif depth < 4.2:
+					px[x, y] = mix(black, color, 0.2)
+				else:
+					px[x, y] = mix(mix(mix(black, color, 0.12), color, lit * 0.875), white, max((center_y - y) * lit / 200, 0))
+
+	# The same pattern as below, in the same places. Its middle is 40 further to the right here
+	colors = [0x2878ff, 0xffc818, 0xf83850]
+	middle_x, middle_y = 200, 78
+	filled = {(-5, -1): 0, (-4, 0): 1, (-5, 1): 2, (5, -1): 0, (4, 0): 1, (5, 1): 2, (-4, -2): 0, (4, -2): 0, (-4, 2): 2, (4, 2): 2}
+	for column in range(-6, 7):
+		for row in range(-6, 9):
+			if (column + row) & 1:
+				continue
+			x, y = middle_x + column * 36, middle_y + row * 21
+			if (column, row) in filled:
+				hexagon(x, y, 23, rgb(colors[filled[(column, row)]]), 0.9 if abs(column) == 5 or row == 0 else 0.25)
+			elif not (abs(column) <= 3 and -3 <= row <= 5):
+				hexagon(x, y, 23, line, None)
+
+	# A big ring
+	hexagon(middle_x, middle_y, 62, line, 0.16)
+	for y in range(-36, 37):
+		for x in range(-36, 37):
+			off = abs(math.hypot(x, y) - 25)
+			if off >= 10.5:
+				continue
+			light = -(x + y) / 36
+			color = rgb(0x402800) if off > 8.3 else mix(rgb(0xffdc30), rgb(0xfff8c0), min(light, 1)) if light > 0 else mix(rgb(0xffdc30), rgb(0xd87808), min(-light, 1))
+			if off < 2 and -1.45 < light < -0.2:
+				color = mix(color, rgb(0xffe880), 0.6)
+			px[middle_x + x, middle_y + y] = color
+	for x, y, size in ((middle_x - 21, middle_y - 21, 9), (middle_x + 27, middle_y + 9, 5)):
+		for k in range(-size, size + 1):
+			for i in range(-(1 if abs(k) < size / 2 else 0), (1 if abs(k) < size / 2 else 0) + 1):
+				px[x + k, y + i] = white
+				px[x + i, y + k] = white
+
+	glyphs = load_pixel_font()
+
+	def text(y, content, scale, top, bottom, outline):
+		width = sum(glyphs[letter][0] + 1 for letter in content) * scale - scale
+		for around in ((scale // 2 + 1) if outline else 0, 0):
+			x = (WIDTH - width) // 2
+			for letter in content:
+				glyph_width, rows = glyphs[letter]
+				for row in range(8 * scale):
+					for column in range(glyph_width * scale):
+						if not rows[row // scale] >> (column // scale) & 1:
+							continue
+						for dy in range(-around, around + (3 if around else 1)):
+							for dx in range(-around, around + 1):
+								if 0 <= x + column + dx < WIDTH and 0 <= y + row + dy < HEIGHT:
+									px[x + column + dx, y + row + dy] = outline if around else mix(top, bottom, row / (8 * scale - 1))
+				x += (glyph_width + 1) * scale
+
+	# A band for the title, with lines like those on the bottom screen
+	for y in range(144, 202):
+		for x in range(WIDTH):
+			px[x, y] = mix(black, line, 0.59) if y in (144, 201) else mix(px[x, y], rgb(0x02081a), 0.82)
+	text(154, "SONIC 3 A.I.R.", 3, rgb(0xfff6a0), rgb(0xf8a010), rgb(0x102a80))
+	text(186, "FOR NEW 3DS", 1, white, white, rgb(0x0a2a60))
+	text(218, "LOADING...", 1, mix(line, white, 0.5), mix(line, white, 0.5), None)
+	return img
+
+
+def aero_design():
 	"""Frutiger Aero style: glossy sky, light rays, bubbles, a green hill and a glass panel - all drawn from scratch."""
 	from PIL import ImageFilter
-	import math
 	import random
 
 	rng = random.Random(3)
@@ -110,12 +220,16 @@ def default_design():
 	# Bubbles: translucent, with a rim and a highlight
 	bubbles = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
 	d = ImageDraw.Draw(bubbles)
+	placed = []
 	for _ in range(16):
 		r = rng.randint(6, 22)
 		cx = rng.randint(10, WIDTH - 10)
 		cy = rng.randint(10, 190)
 		if 40 < cx < 360 and 30 < cy < 175:		# Keep the panel area clear
 			continue
+		if any(math.hypot(cx - x, cy - y) < r + size + 3 for x, y, size in placed):		# One of them was on top of another
+			continue
+		placed.append((cx, cy, r))
 		d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 30), outline=(255, 255, 255, 140), width=1)
 		h = max(2, r // 3)
 		d.ellipse([cx - r // 2 - h // 2, cy - r // 2 - h // 2, cx - r // 2 + h, cy - r // 2 + h], fill=(255, 255, 255, 200))
@@ -162,6 +276,7 @@ def default_design():
 def main():
 	parser = argparse.ArgumentParser()
 	parser.add_argument("--image", help="Your own 400 x 240 picture to use instead of the default design")
+	parser.add_argument("--design", choices=["gear", "aero"], default="gear", help="Which one of the two designs")
 	args = parser.parse_args()
 
 	if args.image:
@@ -169,7 +284,7 @@ def main():
 		if img.size != (WIDTH, HEIGHT):
 			raise SystemExit(f"The picture must be exactly {WIDTH} x {HEIGHT} pixels (it is {img.size[0]} x {img.size[1]})")
 	else:
-		img = default_design()
+		img = aero_design() if args.design == "aero" else gear_design()
 
 	img.save(os.path.join(HERE, "splash_preview.png"))
 	raw = img.convert("RGBA").tobytes()		# R, G, B, A per pixel, rows top to bottom

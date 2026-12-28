@@ -28,6 +28,7 @@
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSQuiz.h"
 #include "oxygen/platform/3ds/N3DSSpyGame.h"
+#include "oxygen/platform/3ds/N3DSSpyNet.h"
 #include "oxygen/platform/3ds/N3DSMachine.h"
 #include "oxygen/platform/3ds/N3DSCapsules.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
@@ -4515,6 +4516,322 @@ void gameBanana()
 	gamebanana::stop();
 }
 
+// Eggspionage with several consoles, over wireless that loses, doubles and swaps packets
+struct SpyParty
+{
+	struct Console
+	{
+		n3ds::spynet::Session mSession;
+		n3ds::spygame::Game mGame;
+		uint8_t mRound = 0;
+		bool mIsOn = true;				// Else it's in its owner's pocket
+		bool mIsAlone = false;
+		uint32_t mRandom = 1;
+		n3ds::spygame::Input mHeld;
+		int mPlayed = 0;
+		std::map<uint32_t, uint32_t> mChecksums;
+	};
+	struct InAir { uint64_t mTime; int mTo; std::vector<uint8_t> mData; };
+	std::vector<Console> mConsoles;
+	std::vector<InAir> mAir;
+	uint64_t mNow = 5000;
+	uint32_t mRandom = 77;
+	int mLoss = 0;
+	size_t mLargest = 0;
+	int mMostWaiting = 0;
+	int mStalled = 0;					// Ticks without anything to do
+	int mDifferent = 0;
+	int mCompared = 0;
+	int mBreakAt = 0;					// One of them calculates something else from that tick on
+
+	static uint32_t roll(uint32_t& random, uint32_t range)	{ random = random * 1103515245u + 12345u; return (random >> 8) % range; }
+
+	explicit SpyParty(int consoles)
+	{
+		for (int k = 0; k < consoles; ++k)
+		{
+			mConsoles.emplace_back();
+			mConsoles.back().mSession = n3ds::spynet::Session(k == 0, 100 + k, "Console " + std::to_string(k), 9, (uint8_t)(k / 2));		// Two of them want the same one each time
+			mConsoles.back().mRandom = 1000 + k * 77;
+		}
+	}
+
+	void startGame(Console& console)
+	{
+		using namespace n3ds;
+		console.mRound = console.mSession.getRound();
+		console.mSession.setLoaded();
+		spygame::Setup setup;
+		setup.mPlayers = 8;
+		setup.mSpies = 2;
+		setup.mSeed = console.mSession.getSeed();
+		const std::vector<spynet::Person>& people = console.mSession.getRoundPeople();
+		setup.mHumans = (int)people.size();
+		setup.mCharacter = people[0].mCharacter;
+		for (size_t k = 1; k < people.size(); ++k)
+			setup.mOthers[k] = people[k].mCharacter;
+		console.mGame.start(setup);
+		console.mChecksums.clear();
+		console.mPlayed = 0;
+	}
+
+	n3ds::spynet::Frame play(Console& console)
+	{
+		// Somebody without any manners, who tries everything at any time
+		using namespace n3ds::spygame;
+		n3ds::spynet::Frame frame;
+		uint32_t& random = console.mRandom;
+		if (roll(random, 40) == 0)
+		{
+			console.mHeld.mMove = (int)roll(random, 3) - 1;
+			console.mHeld.mUp = (roll(random, 6) == 0);
+			console.mHeld.mDown = (roll(random, 6) == 0);
+			console.mHeld.mJumpHeld = (roll(random, 3) == 0);
+		}
+		frame.mInput = console.mHeld;
+		frame.mInput.mJump = (roll(random, 80) == 0);
+		frame.mInput.mUse = (roll(random, 60) == 0);
+		frame.mInput.mCapture = (roll(random, 90) == 0);
+		if (roll(random, 200) == 0)
+			frame.mInput.mSay = (roll(random, 2) == 0) ? Say::WARN : Say::FOLLOW;
+		if (roll(random, 900) == 0)
+			frame.mInput.mSabotage = (roll(random, 2) == 0) ? Sabotage::LIGHTS : Sabotage::ENGINE;
+		if (roll(random, 50) == 0)
+		{
+			frame.mCommand.mKind = (uint8_t)roll(random, Command::LEAVE);
+			frame.mCommand.mSay = (Say)(3 + roll(random, 34));
+			frame.mCommand.mWho = (int8_t)roll(random, 8);
+			frame.mCommand.mPlace = (int8_t)roll(random, 12);
+		}
+		return frame;
+	}
+
+	void step(Console& console, const std::vector<n3ds::spynet::Frame>& frames)
+	{
+		using namespace n3ds::spygame;
+		Input inputs[MAX_PLAYERS];
+		for (size_t k = 0; k < frames.size(); ++k)
+		{
+			inputs[k] = frames[k].mInput;
+			console.mGame.apply((int)k, frames[k].mCommand);
+		}
+		console.mGame.update(inputs);
+		EventInfo info;
+		while (console.mGame.takeEvent(info)) {}
+		++console.mPlayed;
+		const uint32_t tick = console.mGame.getTick();
+		uint32_t checksum = console.mGame.getChecksum();
+		if (mBreakAt != 0 && &console == &mConsoles[1] && (int)tick >= mBreakAt)
+			checksum ^= 1;
+		console.mChecksums[tick] = checksum;
+		if (tick % n3ds::spynet::Session::CHECK_EVERY == 0)
+			console.mSession.addChecksum(tick, checksum);
+		if (&console != &mConsoles[0] && !console.mIsAlone && mBreakAt == 0)
+		{
+			++mCompared;
+			const auto it = mConsoles[0].mChecksums.find(tick);
+			mDifferent += (it == mConsoles[0].mChecksums.end() || it->second != checksum) ? 1 : 0;
+		}
+	}
+
+	void run(uint64_t duration)
+	{
+		using namespace n3ds;
+		const uint64_t end = mNow + duration;
+		for (; mNow < end; ++mNow)
+		{
+			for (size_t k = 0; k < mConsoles.size(); ++k)
+			{
+				Console& console = mConsoles[k];
+				if (!console.mIsOn)
+					continue;
+				spynet::Session& session = console.mSession;
+				// Some take longer for loading
+				if (session.getRound() != console.mRound && session.getMyIndex() >= 0 && mNow % 1000 == k * 100)
+					startGame(console);
+				if ((mNow + k * 5) % 17 == 0 && console.mRound != 0 && console.mRound == session.getRound() && console.mGame.getPhase() != spygame::Phase::OVER)
+				{
+					if (session.isHost())
+					{
+						if (session.isEverybodyLoaded(mNow))
+							step(console, session.addStep(play(console), mNow));
+					}
+					else if (!console.mIsAlone)
+					{
+						session.setInput(play(console));
+						mMostWaiting = std::max(mMostWaiting, session.getNumWaiting());
+						std::vector<spynet::Frame> frames;
+						bool any = false;
+						for (int i = 0; i < (session.getNumWaiting() > 6 ? 2 : 1) && session.takeStep(frames); ++i)
+						{
+							step(console, frames);
+							any = true;
+						}
+						mStalled += (!any && console.mPlayed > 60) ? 1 : 0;
+					}
+				}
+				if (session.isHost() && console.mGame.getNumPlayers() > 0 && console.mGame.getPhase() == spygame::Phase::OVER)
+					session.endRound();
+				if ((mNow + k * 7) % 25 == 0)
+				{
+					const std::vector<uint8_t> packet = session.makePacket(mNow);
+					mLargest = std::max(mLargest, packet.size());
+					for (size_t to = 0; to < mConsoles.size(); ++to)
+					{
+						if (to == k)
+							continue;
+						if ((int)roll(mRandom, 100) >= mLoss)
+							mAir.push_back({ mNow + 2 + ((mLoss > 0 && roll(mRandom, 20) == 0) ? 90 : roll(mRandom, 12)), (int)to, packet });
+						if (mLoss > 0 && roll(mRandom, 10) == 0)
+							mAir.push_back({ mNow + 60, (int)to, packet });
+					}
+				}
+			}
+			for (size_t k = 0; k < mAir.size(); )
+			{
+				if (mAir[k].mTime > mNow)
+				{
+					++k;
+					continue;
+				}
+				if (mConsoles[mAir[k].mTo].mIsOn)
+					mConsoles[mAir[k].mTo].mSession.onPacket(mAir[k].mData.data(), mAir[k].mData.size(), mNow);
+				mAir.erase(mAir.begin() + k);
+			}
+		}
+	}
+};
+
+static void spyParties()
+{
+	using namespace n3ds;
+	for (const int consoles : { 2, 6 })
+	{
+		const std::string who = std::to_string(consoles) + " consoles";
+		SpyParty party(consoles);
+		party.mLoss = 20;
+		party.run(3000);
+		std::set<int> characters;
+		bool aboard = true;
+		for (const SpyParty::Console& console : party.mConsoles)
+		{
+			aboard = aboard && console.mSession.isAboard() && (int)console.mSession.getPeople().size() == consoles;
+			for (const spynet::Person& person : console.mSession.getPeople())
+				characters.insert(person.mCharacter);
+		}
+		check(aboard, who + ": everybody comes aboard");
+		check((int)characters.size() == consoles, who + ": nobody plays as the same character");
+		int over = 0;
+		int same = 0;
+		for (int round = 1; round <= 3; ++round)
+		{
+			party.mConsoles[0].mSession.startRound(round * 991);
+			for (int k = 0; k < 40 * 20 && party.mConsoles[0].mSession.isPlaying(); ++k)
+				party.run(1000);
+			party.run(3000);
+			bool all = true;
+			for (const SpyParty::Console& console : party.mConsoles)
+			{
+				all = all && console.mRound == round && console.mGame.getPhase() == spygame::Phase::OVER && console.mGame.getChecksum() == party.mConsoles[0].mGame.getChecksum() && console.mGame.getEnding() == party.mConsoles[0].mGame.getEnding();
+			}
+			over += (party.mConsoles[0].mGame.getPhase() == spygame::Phase::OVER) ? 1 : 0;
+			same += all ? 1 : 0;
+		}
+		check(over == 3 && same == 3, who + ": three rounds with a lot of lost packets, all end the same way");
+		check(party.mDifferent == 0 && party.mCompared > 5000, who + ": the same on all of them in each of " + std::to_string(party.mCompared) + " ticks");
+		check(party.mLargest < 1450, who + ": the packets fit in, the largest one has " + std::to_string(party.mLargest) + " bytes");
+		check(party.mStalled * 12 < party.mCompared, who + ": hardly any waiting (" + std::to_string(party.mStalled) + " ticks, up to " + std::to_string(party.mMostWaiting) + " behind)");
+	}
+	{
+		SpyParty party(3);
+		party.mLoss = 10;
+		party.run(2000);
+		party.mConsoles[0].mSession.startRound(5);
+		party.run(15000);
+		const int one = party.mConsoles[1].mSession.getMyIndex();		// In the order they've come aboard
+		const int two = party.mConsoles[2].mSession.getMyIndex();
+		party.mConsoles[1].mSession.leave();
+		party.run(500);
+		party.mConsoles[1].mIsOn = false;
+		party.run(500);
+		check(!party.mConsoles[0].mGame.getPlayer(one).mIsHuman && !party.mConsoles[2].mGame.getPlayer(one).mIsHuman, "somebody leaves: a CPU takes over on all of them");
+		check(party.mConsoles[0].mGame.getPlayer(two).mIsHuman, "but not for the one who's still there");
+		party.mConsoles[2].mIsOn = false;
+		party.run(12000);
+		check(!party.mConsoles[0].mGame.getPlayer(two).mIsHuman && party.mConsoles[0].mSession.getPeople().size() == 1, "somebody's battery is empty: here, too");
+		check(party.mDifferent == 0, "all of that in the same tick");
+		party.mConsoles[2].mIsOn = true;
+		party.run(2000);
+		check(party.mConsoles[2].mSession.isAboard() && !party.mConsoles[2].mSession.isInRound(), "back again: aboard, and the round goes on without them");
+		party.mConsoles[0].mSession.endRound();
+		party.mConsoles[0].mSession.startRound(6);
+		party.run(5000);
+		check(party.mConsoles[2].mSession.isInRound() && party.mConsoles[2].mGame.getChecksum() != 0 && party.mConsoles[2].mPlayed > 100 && party.mDifferent == 0, "and in the next one they're there again");
+		party.mConsoles[0].mSession.leave();
+		party.run(300);
+		check(party.mConsoles[2].mSession.isLost(party.mNow), "the host leaves, and the others get to know it right away");
+		spygame::Command gone;
+		gone.mKind = spygame::Command::LEAVE;
+		spygame::Game& game = party.mConsoles[2].mGame;
+		game.apply(0, gone);
+		spygame::Input inputs[spygame::MAX_PLAYERS];
+		for (int k = 0; k < 20 * 60 * spygame::TICKS && game.getPhase() != spygame::Phase::OVER; ++k)
+			game.update(inputs);
+		check(game.getPhase() == spygame::Phase::OVER, "that round can be finished alone, with CPUs");
+	}
+	{
+		SpyParty party(3);
+		spynet::Settings settings;
+		settings.mCast = 2;
+		party.mConsoles[0].mSession.setSettings(settings);
+		party.mConsoles[1].mSession.setCharacter(13);
+		party.mConsoles[2].mSession.setCharacter(3);
+		party.run(1000);
+		const std::vector<spynet::Person>& people = party.mConsoles[2].mSession.getPeople();
+		const auto has = [&](uint8_t character) { return std::count_if(people.begin(), people.end(), [&](const spynet::Person& person) { return person.mCharacter == character; }) == 1; };
+		check(people.size() == 3 && has(13) && has(3) && has(0), "a mixed group has twice as many to choose from");
+		settings.mCast = 1;
+		party.mConsoles[0].mSession.setSettings(settings);
+		party.run(1000);
+		check(people.size() == 3 && has(3) && has(4) && has(0), "and nobody becomes the same one if that changes");
+	}
+	{
+		SpyParty party(2);
+		party.run(1000);
+		party.mConsoles[0].mSession.startRound(8);
+		party.mBreakAt = 600;
+		party.run(15000);
+		check(!party.mConsoles[1].mSession.isInRound() && !party.mConsoles[0].mGame.getPlayer(1).mIsHuman, "one that's out of step gets noticed");
+	}
+	{
+		// Anything could be in there
+		SpyParty party(2);
+		party.run(1000);
+		party.mConsoles[0].mSession.startRound(8);
+		party.run(3000);
+		std::vector<uint8_t> packets[2] = { party.mConsoles[1].mSession.makePacket(party.mNow), party.mConsoles[0].mSession.makePacket(party.mNow) };
+		uint32_t random = 5;
+		for (int k = 0; k < 40000; ++k)
+		{
+			std::vector<uint8_t> packet = packets[k & 1];
+			packet.resize(24 + SpyParty::roll(random, (uint32_t)packet.size()), 0xff);
+			for (int i = 0; i < 6; ++i)
+				packet[(i == 0) ? 7 : (24 + SpyParty::roll(random, (uint32_t)packet.size() - 23) % (packet.size() - 24 + (packet.size() == 24)))] = (uint8_t)SpyParty::roll(random, 256);
+			for (int i = 20; i < 24; ++i)
+				packet[i] = 0;
+			uint32_t hash = 2166136261u;
+			for (const uint8_t byte : packet)
+				hash = (hash ^ byte) * 16777619u;
+			for (int i = 0; i < 4; ++i)
+				packet[20 + i] = (uint8_t)(hash >> (i * 8));
+			party.mConsoles[k & 1].mSession.onPacket(packet.data(), packet.size(), party.mNow);
+			if (k % 10 == 0 && party.mConsoles[0].mGame.getPhase() != spygame::Phase::OVER)
+				party.step(party.mConsoles[0], party.mConsoles[0].mSession.addStep(spynet::Frame(), party.mNow));
+		}
+		check(party.mConsoles[0].mSession.getPeople().size() <= (size_t)spynet::MAX_HUMANS, "broken packets don't do any harm");
+	}
+}
+
 // Whole rounds of Eggspionage, with nobody but CPUs
 static void spyRounds()
 {
@@ -5400,7 +5717,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spynet", spyParties }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

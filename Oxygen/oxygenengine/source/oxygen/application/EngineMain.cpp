@@ -35,6 +35,7 @@
 #include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
 #include "oxygen/platform/3ds/N3DSRace.h"
+#include "oxygen/platform/3ds/N3DSSpyNet.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
@@ -450,6 +451,7 @@ void EngineMain::run()
 	n3ds::filewriter::hurry();				// Written while the wireless gets switched off
 	n3ds::exitguard::step("local wireless");
 	n3ds::race::stop();						// Tells the other one
+	n3ds::spynet::stop();
 	n3ds::nearby::stop();					// In case one of these is still looking for a friend (HOME menu, Close)
 	n3ds::swap::stop();
 	n3ds::friends::stop();

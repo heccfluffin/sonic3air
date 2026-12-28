@@ -3,6 +3,14 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 28, 2026
+- EGGSPIONAGE with friends! Up to six 3DSes can play on the same airship, over local wireless, and CPUs play everybody else. One of you opens a ship, the others join it. Are your friends who they say they are?
+- Everything works together: walking around, lying in the meetings, voting, sabotage, and locking each other up. The captain chooses who could be a spy: anybody, only CPUs (so you're a team), or at least one of you.
+- Somebody has to go? A CPU takes over for them, and the round goes on. Even if it was the captain. You can also come aboard while the others are on their way, and be there in the next round.
+- All of you need the very same build of the game.
+- Sonic and his friends or badniks? Now you can have both on board, all mixed up. For playing alone, too.
+- The loading screen on the top screen has the same look as the one on the bottom screen now.
+
+## b155 | Dec 28, 2026
 - New mode: EGGSPIONAGE! An idea by celi. Up to ten of you are aboard Robotnik's airship, and everybody has work to do. But one or two aren't who they seem to be... Find the badniks in Sonic costumes, or be one yourself. It's in the CHALLENGE tab, for one player and up to nine CPUs.
 - Play as Sonic and his friends, or as a crew of badniks with Sonic's spies among them. Twelve rooms from the zones on three decks, sixteen jobs with their own little games, springs, trapdoors, and vents for those who know their way around.
 - The spies lock others up in capsules, turn off the lights, overheat the engine, and have secret jobs of their own. Don't let anybody see the sparks!
