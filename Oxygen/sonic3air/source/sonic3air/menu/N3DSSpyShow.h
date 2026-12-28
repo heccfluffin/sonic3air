@@ -12,6 +12,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyArt.h"
+#include "sonic3air/menu/N3DSSpyBoard.h"
 
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
 
@@ -20,8 +21,6 @@ namespace n3ds
 {
 	namespace spygame
 	{
-		class MapPage;
-
 		class Show
 		{
 		public:
@@ -35,24 +34,6 @@ namespace n3ds
 
 		private:
 			enum class State : uint8 { LOBBY, SHIPS, LOADING, ROLE, GAME, RESULT };
-
-			struct Puzzle						// What the work looks like
-			{
-				bool mActive = false;
-				int mStation = -1;
-				Work mWork = Work::PUMP;
-				float mTime = 0.0f;
-				float mValue = 0.0f;
-				float mTarget = 0.0f;
-				int mStep = 0;
-				int mOrder[8] = { 0 };
-				int mLength = 0;
-				float mFlash = -1.0f;			// Since the last mistake
-				float mShowing = 0.0f;			// For the one to remember
-				float mPressed = 0.0f;
-				int mLast = -1;
-				float mDone = -1.0f;			// Since it's finished
-			};
 
 			void startGame();
 			void setState(State state);
@@ -73,21 +54,24 @@ namespace n3ds
 			void updateGame(float timeElapsed);
 			void updateMeeting();
 			void showNotes();
+			void updateBoard();
+			int getOwnRoom() const;
 			void showIntro();
 			void takeEvents();
 			Input readInput();
-			void openPuzzle(int station);
-			void updatePuzzle(float timeElapsed);
+			void openJob(int station);
+			void closeJob();
+			void updateJob(float timeElapsed);
 			void finish();
 
 			bool isMeeting() const;
 			struct Phrases
 			{
 				const char* mTitle = "";
-				std::vector<Say> mList;
+				std::vector<Line> mList;				// Some of them are whole sentences, and the others need somebody or a place
 			};
 			Phrases getPhrases(int group) const;			// The first group has the answers, if there's something to answer
-			Say getPhrase() const;
+			Line getPhrase() const;
 			Line getMessage() const;						// The one that's put together right now
 			void nextStep();
 			void sayIt();
@@ -101,7 +85,7 @@ namespace n3ds
 			void renderShip(float alpha);
 			void renderPeople(float alpha);
 			void renderHud(float alpha);
-			void renderPuzzle(float alpha);
+			void printLine(Font& font, int x, int y, const std::string& text, const Color& color, float alpha);
 			void renderAlarm(float alpha);
 			void renderMeeting(float alpha);
 			void renderReveal(float alpha);
@@ -111,7 +95,7 @@ namespace n3ds
 		private:
 			Art mArt;
 			Game mGame;
-			std::unique_ptr<MapPage> mMap;
+			std::unique_ptr<Board> mMap;
 			State mState = State::LOBBY;
 			float mTime = 0.0f;					// In this state
 			float mClock = 0.0f;
@@ -159,7 +143,6 @@ namespace n3ds
 			float mCaught = -1.0f;				// Since the player got locked up
 			std::string mNotice;
 			float mNoticeTime = 0.0f;
-			Puzzle mPuzzle;
 
 			// The meeting
 			enum class Step : uint8_t { PHRASE, WHO, PLACE };
@@ -168,6 +151,9 @@ namespace n3ds
 			int mPhrase = 0;
 			uint32 mQuestionTick = 0;			// Of the one that's being answered
 			int mAsker = -1;
+			bool mShowsPhrases = false;			// On the bottom screen
+			float mThinkPause = 0.0f;
+			int mMyRoom = 0;					// Where the player says they've been
 			int mWho = 0;
 			int mPlace = 0;
 			int mCursor = 0;					// For the vote; the number of players is for skipping

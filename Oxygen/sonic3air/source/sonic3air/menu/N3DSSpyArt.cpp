@@ -50,7 +50,7 @@ namespace n3ds
 				// Cargo Hold
 				{ true,  0x0000, 0x01b8, Recti(0, ROW(1), W, H), 60, 0 },
 				PLACE(0x0500, 0x0a80, ROW(1), 40),
-				PLATFORM(10, ROW(1) + 88),
+				PLATFORM(104, ROW(1) + 88),
 				// Engine Room
 				{ true,  0x0000, 0x01b8, Recti(0, ROW(2), W, H), 60, 0 },
 				PLACE(0x1f00, 0x0600, ROW(2), 60),
@@ -133,16 +133,16 @@ namespace n3ds
 			const int NUM_BATCHES = 10;
 			const Batch BATCHES[NUM_BATCHES] =
 			{
-				{ 4, 0, PIECES(BATTERY), { 0, 7, 9 }, 3 },
-				{ 4, 1, PIECES(BRIDGE),	 { 1 }, 1 },
-				{ 3, 0, PIECES(CASINO),	 { 2 }, 1 },
-				{ 0, 0, PIECES(GARDEN),	 { 3 }, 1 },
-				{ 5, 0, PIECES(ICE),	 { 4 }, 1 },
-				{ 7, 0, PIECES(CELLAR),	 { 5 }, 1 },
-				{ 6, 0, PIECES(HALL),	 { 6 }, 1 },
-				{ 1, 0, PIECES(POOL),	 { 8 }, 1 },
-				{ 8, 1, PIECES(PYRAMID), { 10 }, 1 },
-				{ 9, 1, PIECES(BOILERS), { 11 }, 1 }
+				{ 4, 0, PIECES(BATTERY), { 3, 8, 7 }, 3 },
+				{ 4, 1, PIECES(BRIDGE),	 { 5 }, 1 },
+				{ 3, 0, PIECES(CASINO),	 { 1 }, 1 },
+				{ 0, 0, PIECES(GARDEN),	 { 0 }, 1 },
+				{ 5, 0, PIECES(ICE),	 { 9 }, 1 },
+				{ 7, 0, PIECES(CELLAR),	 { 10 }, 1 },
+				{ 6, 0, PIECES(HALL),	 { 2 }, 1 },
+				{ 1, 0, PIECES(POOL),	 { 4 }, 1 },
+				{ 8, 1, PIECES(PYRAMID), { 11 }, 1 },
+				{ 9, 1, PIECES(BOILERS), { 6 }, 1 }
 			};
 
 			// Norbert has brought his colleagues. Who they're based on, and the color of their fur
@@ -168,6 +168,8 @@ namespace n3ds
 			const Member MILTON = { "MILTON", 0, rgb(0xe07020) };		// As long as Norbert is a secret
 
 			const int BADNIKS[MAX_PLAYERS] = { 1, 17, 12, 18, 21, 22, 26, 27, 29, 36 };
+
+			bool isFlying(int badnik)	{ return (badnik == 21 || badnik == 27 || badnik == 36); }
 
 			const Member& getMember(int character)
 			{
@@ -195,6 +197,33 @@ namespace n3ds
 					return pixel;
 				const int light = std::min((r * 5 + g * 6 + b * 5) * 256 / (16 * 150), 255);
 				return (light < 128) ? mix(mix(rgb(0x000000), fur, 60), fur, light * 2) : mix(fur, rgb(0xfffcf0), (light - 128) * 3 / 2);
+			}
+
+			void shrink(const Bitmap& bitmap, const Recti& from, uint32* target)
+			{
+				// To 16 x 16
+				for (int y = 0; y < 16; ++y)
+				{
+					for (int x = 0; x < 16; ++x)
+					{
+						int sum[3] = { 0, 0, 0 };
+						int count = 0;
+						for (int k = 0; k < 9; ++k)
+						{
+							const int fromX = from.x + (x * 3 + k % 3) * from.width / 48;
+							const int fromY = from.y + (y * 3 + k / 3) * from.height / 48;
+							if (fromX < 0 || fromY < 0 || fromX >= bitmap.getWidth() || fromY >= bitmap.getHeight())
+								continue;
+							const uint32 pixel = bitmap.getPixel(fromX, fromY);
+							if ((pixel >> 24) < 0x80)
+								continue;
+							++count;
+							for (int i = 0; i < 3; ++i)
+								sum[i] += (pixel >> (i * 8)) & 0xff;
+						}
+						target[x + y * 16] = (count < 4) ? 0 : (0xff000000 | (uint32)(sum[0] / count) | ((uint32)(sum[1] / count) << 8) | ((uint32)(sum[2] / count) << 16));
+					}
+				}
 			}
 
 			struct Painter
@@ -225,7 +254,7 @@ namespace n3ds
 				const int deck = room / ROOMS_PER_DECK;
 				const int left = column * ROOM_WIDTH;
 
-				if (room == 1)
+				if (room == 5)
 				{
 					// The big windows' frames, and a rail in front of them
 					const uint32 steel = rgb(0xb4b4d8);
@@ -233,7 +262,7 @@ namespace n3ds
 						paint.box(18 + k * 94, 70, 5, 65, steel);
 					paint.box(8, 119, 400, 4, steel);
 				}
-				if (room == 7)
+				if (room == 8)
 				{
 					// The cargo. Two of them on the ground, and one on top
 					static const int CRATES[3][2] = { { 242, 103 }, { 276, 103 }, { 259, 71 } };
@@ -267,7 +296,7 @@ namespace n3ds
 					paint.box(middle - 9, 107, 18, 6, rgb(0xfcd800));
 					paint.box(middle - 6, 102, 12, 6, rgb(0xfc2424));
 				}
-				if (room == 10)
+				if (room == 11)
 				{
 					// Robotnik's rings
 					for (int k = 0; k < 46; ++k)
@@ -281,6 +310,36 @@ namespace n3ds
 						icons::paintRing(paint.mBitmap, paint.mX + x - 2, paint.mY + y - 4, 10);
 					}
 				}
+				for (const Platform& platform : PLATFORMS)
+				{
+					if (platform.mRoom != room || !platform.mIsLedge)
+						continue;
+					// Made of the room's own floor, on two brackets
+					const int THICKNESS = 12;
+					const int from = clamp(platform.mX, 12, W - 12 - platform.mWidth);
+					for (int k = 0; k < 2; ++k)
+					{
+						const int x = platform.mX + ((k == 0) ? 10 : (platform.mWidth - 15));
+						for (int y = 0; y < 14; ++y)
+						{
+							const int width = 5 + (14 - y) / 3 * 2;
+							paint.rect(x + 2 - width / 2, platform.mY + THICKNESS + y, width, 1, (y == 13) ? rgb(0x100818) : rgb(0x484868));
+							paint.rect(x + 2 - width / 2, platform.mY + THICKNESS + y, 1, 1, rgb(0x9090b4));
+							paint.rect(x + 1 + width / 2, platform.mY + THICKNESS + y, 1, 1, rgb(0x100818));
+						}
+					}
+					for (int y = 0; y < THICKNESS; ++y)
+					{
+						for (int x = 0; x < platform.mWidth; ++x)
+						{
+							const bool isEdge = (x == 0 || x == platform.mWidth - 1 || y == THICKNESS - 1);
+							uint32 color = paint.mBitmap.getPixel(paint.mX + from + x, paint.mY + FLOOR_Y + y);
+							if (y >= THICKNESS - 4)
+								color = mix(color, rgb(0x000000), 90);
+							paint.rect(platform.mX + x, platform.mY + y, 1, 1, isEdge ? rgb(0x100818) : color);
+						}
+					}
+				}
 				const int repair[2] = { getRepairRoom(Sabotage::LIGHTS), getRepairRoom(Sabotage::ENGINE) };
 				for (int k = 0; k < 2; ++k)
 				{
@@ -292,7 +351,7 @@ namespace n3ds
 				for (int k = 0; k < NUM_STATIONS; ++k)
 				{
 					if (STATIONS[k].mRoom == room)
-						icons::paintMonitor(paint.mBitmap, paint.mX + STATIONS[k].mX - left, paint.mY + FLOOR_Y, k);
+						icons::paintMonitor(paint.mBitmap, paint.mX + STATIONS[k].mX - left, paint.mY + STATIONS[k].mY, k);
 				}
 				for (const Vent& vent : VENTS)
 				{
@@ -417,7 +476,6 @@ namespace n3ds
 				column.reset();
 			mSky.reset();
 			mLogo.reset();
-			mWindow.reset();
 			mParts.reset();
 			mCapsule.reset();
 			for (auto& frame : mFlicky)
@@ -446,21 +504,20 @@ namespace n3ds
 
 		void Art::finishRoom(int room, const Bitmap& bitmap, int fromY)
 		{
-			std::unique_ptr<DrawerTexture>& column = mColumns[room % ROOMS_PER_DECK];
+			std::unique_ptr<DrawerTexture>& column = mColumns[room % ATLAS_COLUMNS];
 			if (!column)
 			{
 				column.reset(new DrawerTexture());
-				column->accessBitmap().create(W, H * NUM_DECKS, 0xff000000);
+				column->accessBitmap().create(W, H * ATLAS_ROWS, 0xff000000);
 			}
 			Bitmap& target = column->accessBitmap();
-			const int top = room / ROOMS_PER_DECK * H;
+			const int top = room / ATLAS_COLUMNS * H;
 			for (int y = 0; y < H; ++y)
 			{
 				for (int x = 0; x < W; ++x)
 					target.setPixel(x, top + y, bitmap.getPixel(x, fromY + y) | 0xff000000);
 			}
 			paintProps(Painter { target, 0, top }, room);
-
 
 			column->bitmapUpdated();
 		}
@@ -476,41 +533,51 @@ namespace n3ds
 			return true;
 		}
 
-		void Art::preparePuzzles()
+		void Art::prepareParts()
 		{
-			mWindow.reset(new DrawerTexture());
-			icons::paintWindow(mWindow->accessBitmap());
-			mWindow->bitmapUpdated();
-
-			// Everything small in one picture: the icons, below them the static, and then the rest
+			LittleGame::loadPictures();
 			mParts.reset(new DrawerTexture());
 			Bitmap& bitmap = mParts->accessBitmap();
-			bitmap.create(256, 64, 0);
-			for (int k = 0; k < NUM_STATIONS; ++k)
-				icons::paintIcon(bitmap, k * 16, 0, k);
-			static const uint32 COLORS[4] = { 0xfc2424, 0xfcd800, 0x24d824, 0x2448fc };
+			bitmap.create(64, 32, 0);
+			icons::paintRing(bitmap, 32, 0, 16);
 			for (int k = 0; k < 4; ++k)
-				icons::paintSphere(bitmap, k * 32, 24, 28, rgb(COLORS[k]));
-			icons::paintButton(bitmap, 128, 24);
-			icons::paintRing(bitmap, 160, 24, 16);
-			for (int k = 0; k < 4; ++k)
-				icons::paintIcon(bitmap, 192 + (k & 1) * 16, 24 + (k >> 1) * 16, icons::STATIC);
+				icons::paintIcon(bitmap, (k & 1) * 16, (k >> 1) * 16, icons::STATIC);
 			mParts->bitmapUpdated();
-		}
-
-		void Art::drawWindow(int x, int y, const Color& color)
-		{
-			if (mWindow)
-				EngineMain::instance().getDrawer().drawRect(Recti(x, y, icons::WINDOW_WIDTH, icons::WINDOW_HEIGHT), *mWindow, color);
 		}
 
 		void Art::drawPart(Part part, int index, const Recti& rect, const Color& color)
 		{
 			if (!mParts)
 				return;
-			const Recti from = (part == Part::ICON) ? Recti(index * 16, 0, 16, 16) : (part == Part::SPHERE) ? Recti(index * 32, 24, 28, 28) :
-							   (part == Part::BUTTON) ? Recti(128, 24, 26, 26) : (part == Part::RING) ? Recti(160, 24, 16, 16) : Recti(192 + index % 8, 24 + index / 8 % 8, 16, 16);
+			const Recti from = (part == Part::RING) ? Recti(32, 0, 16, 16) : Recti(index % 8, index / 8 % 8, 16, 16);
 			EngineMain::instance().getDrawer().drawRect(rect, *mParts, from, color);
+		}
+
+		void Art::getFace(bool badniks, int character, uint32* outPixels)
+		{
+			memset(outPixels, 0, 16 * 16 * sizeof(uint32));
+			if (badniks)
+			{
+				memcpy(outPixels, mBadnikFaces[character % MAX_PLAYERS], 16 * 16 * sizeof(uint32));
+				return;
+			}
+			const Member& member = getMember(character);
+			const int body = (member.mBody == 3) ? 0 : member.mBody;
+			const uint8 stand = gear::getMoves((gear::Character)body).mStand;
+			if (member.mBody == 3)
+			{
+				Bitmap bitmap;
+				Vec2i origin;
+				if (norbertart::drawFrame(stand, bitmap, origin))
+					shrink(bitmap, Recti(origin.x - 14, 0, 26, 26), outPixels);
+				return;
+			}
+			const gear::SpriteFrame* frame = mActors[body].getFrame(stand);
+			if (nullptr == frame)
+				return;
+			shrink(frame->mBitmap, Recti(frame->mOrigin.x - 13, 0, 26, 26), outPixels);
+			for (int k = 0; k < 16 * 16 && member.mFur != 0; ++k)
+				outPixels[k] = (outPixels[k] & 0xff000000) | (dye(outPixels[k], member.mBody, member.mFur) & 0xffffff);
 		}
 
 		void Art::prepareLogo()
@@ -676,7 +743,7 @@ namespace n3ds
 				const RomSprite capsule = { { { ArtLoad::Type::NEMESIS, 0x0dd990, 0x9280 } }, 0x0a8a3c, { { 0x086bfc, 0x8494, 0, 0, 0, 0x200 } } };
 				romsprites::draw(capsule, false, bitmap, &origin);
 				mCapsule = makePicture(bitmap, Vec2i(bitmap.getWidth() / 2, bitmap.getHeight()), false);
-				preparePuzzles();
+				prepareParts();
 				for (int k = 0; k < 2; ++k)
 				{
 					gear::SpriteFrame frame;
@@ -697,8 +764,19 @@ namespace n3ds
 				mBadnik.prepare();
 				if (mBadnik.mFrames[frame].empty())
 					return true;
+				if (frame == 0)
+				{
+					const int size = clamp(std::min(mBadnik.mFrames[0].getWidth(), mBadnik.mFrames[0].getHeight()), 16, 32);
+					shrink(mBadnik.mFrames[0], Recti((mBadnik.mFrames[0].getWidth() - size) / 2, 0, size, size), mBadnikFaces[index]);
+				}
+				// The two pictures have to fit together, or they'd jump around. Those who walk always have their feet on the ground
+				const Bitmap& first = mBadnik.mFrames[mBadnik.mFrames[0].empty() ? frame : 0];
+				const Vec2i& firstOrigin = mBadnik.mOrigins[mBadnik.mFrames[0].empty() ? frame : 0];
+				Vec2i origin(first.getWidth() / 2 + mBadnik.mOrigins[frame].x - firstOrigin.x, mBadnik.mFrames[frame].getHeight());
+				if (isFlying(BADNIKS[index]))
+					origin.y = first.getHeight() + mBadnik.mOrigins[frame].y - firstOrigin.y;
 				for (int flip = 0; flip < 2; ++flip)
-					mBadniks[index][frame][flip] = makePicture(mBadnik.mFrames[frame], Vec2i(mBadnik.mFrames[frame].getWidth() / 2, mBadnik.mFrames[frame].getHeight()), flip != 0);
+					mBadniks[index][frame][flip] = makePicture(mBadnik.mFrames[frame], origin, flip != 0);
 				return true;
 			}
 			for (gear::Actor& actor : mActors)
@@ -711,9 +789,28 @@ namespace n3ds
 
 		void Art::drawRoom(int room, int x, int y, const Color& color)
 		{
-			std::unique_ptr<DrawerTexture>& column = mColumns[room % ROOMS_PER_DECK];
+			std::unique_ptr<DrawerTexture>& column = mColumns[room % ATLAS_COLUMNS];
 			if (column)
-				EngineMain::instance().getDrawer().drawRect(Recti(x, y, W, H), *column, Recti(0, room / ROOMS_PER_DECK * H, W, H), color);
+				EngineMain::instance().getDrawer().drawRect(Recti(x, y, W, H), *column, Recti(0, room / ATLAS_COLUMNS * H, W, H), color);
+		}
+
+		void Art::setBackdrop(int station)
+		{
+			// The place around it, or the sky for those who steer
+			const Station& job = STATIONS[station];
+			if (job.mWork == Work::STEER)
+			{
+				if (mSky)
+					LittleGame::setBackdrop(mSky->mTexture.accessBitmap(), Vec2i(180, 40));
+				return;
+			}
+			std::unique_ptr<DrawerTexture>& column = mColumns[job.mRoom % ATLAS_COLUMNS];
+			if (!column)
+				return;
+			const int place = job.mX % ROOM_WIDTH;			// Without the machine itself, that would only be in the way
+			const int x = clamp((place > W / 2) ? (place - 182) : (place + 22), 8, W - 168);
+			const int y = clamp(job.mY - 74, 0, H - 88);
+			LittleGame::setBackdrop(column->accessBitmap(), Vec2i(x, job.mRoom / ATLAS_COLUMNS * H + y));
 		}
 
 		void Art::drawSky(int x, const Recti& rect, const Color& color)
@@ -795,9 +892,10 @@ namespace n3ds
 				const Picture* picture = pictures[pictures[frame][0] ? frame : 0][toRight ? 1 : 0].get();
 				if (nullptr == picture)
 					return;
-				const float size = std::min(1.0f, std::min(46.0f / (float)picture->mSize.y, 60.0f / (float)picture->mSize.x));
+				const Picture& first = pictures[0][0] ? *pictures[0][0] : *picture;
+				const float size = std::min(1.0f, std::min(46.0f / (float)first.mSize.y, 60.0f / (float)first.mSize.x));
 				const int kind = BADNIKS[character % MAX_PLAYERS];
-				if (kind == 21 || kind == 27 || kind == 36)
+				if (isFlying(kind))
 					y -= 7.0f - std::sin(ticks * 0.08f) * 2.5f;		// Those three fly
 				const float hop = (pose == Pose::WALK) ? std::fabs(std::sin(ticks * 0.16f)) * 3.0f : 0.0f;
 				draw(*picture, x, y - hop, size, color);
@@ -848,7 +946,7 @@ namespace n3ds
 
 		void Art::drawFlicky(float ticks, float x, float y, bool toRight, const Color& color)
 		{
-			const Picture* picture = mFlicky[(int)(ticks / 5.0f) & 1][toRight ? 1 : 0].get();
+			const Picture* picture = mFlicky[(int)(ticks / 5.0f) & 1][toRight ? 0 : 1].get();
 			if (nullptr != picture)
 				draw(*picture, x, y, 1.0f, color);
 		}

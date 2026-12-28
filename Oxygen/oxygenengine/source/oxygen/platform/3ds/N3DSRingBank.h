@@ -61,6 +61,7 @@ namespace n3ds
 		};
 		uint32_t getVaultPrice(int vault);
 		uint32_t getLevelPrice(uint32_t level);			// For the next one
+		uint32_t getVaultRate(int vault, uint32_t level);		// How many rings it makes in a minute. Grows slower and slower, a heist has to stay the better way
 
 		// Help for the Vault Defense, in all vaults
 		enum class Gadget { ZAPPER, OIL, FLICKY, SHIELD };

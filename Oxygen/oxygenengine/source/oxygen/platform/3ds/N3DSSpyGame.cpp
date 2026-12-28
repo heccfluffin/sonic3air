@@ -33,9 +33,8 @@ namespace n3ds
 
 			const char* const ROOM_NAMES[NUM_ROOMS] =
 			{
-				"Sky Deck",	   "Bridge",		  "Las Eggas",	 "Sun Garden",
-				"Ice Box",	   "Mushroom Cellar", "Dining Hall", "Cargo Hold",
-				"Palace Pool", "Engine Room",	  "Vault",		 "Boiler Room"
+				"Sun Garden",  "Las Eggas",	  "Dining Hall", "Sky Deck", "Palace Pool",		"Bridge",
+				"Boiler Room", "Engine Room", "Cargo Hold",	 "Ice Box",	 "Mushroom Cellar", "Vault"
 			};
 
 			const int TRY_AGAIN = 90;
@@ -52,8 +51,8 @@ namespace n3ds
 			const float VISION = 200.0f;
 			const float VISION_DARK = 74.0f;
 			const float DOORWAY = 76.0f;			// From here, there's something to see of the next room
-			const int FIRST_COOLDOWN = 20 * TICKS;
-			const int COOLDOWN = 18 * TICKS;
+			const int FIRST_COOLDOWN = 16 * TICKS;
+			const int COOLDOWN = 12 * TICKS;
 			const int ENGINE_TICKS = 45 * TICKS;
 			const int SABOTAGE_PAUSE = 28 * TICKS;
 			const int REPAIR_TICKS = 3 * TICKS;
@@ -91,6 +90,37 @@ namespace n3ds
 			}
 			float clampTo(float value, float low, float high)  { return std::max(low, std::min(value, high)); }
 
+			bool isAt(const Player& player, const Station& station)
+			{
+				return player.getRoom() == station.mRoom && std::fabs(player.mX - (float)station.mX) <= USE_REACH && std::fabs(player.mY - (float)getStationY(station)) <= (player.mIsOut ? 46.0f : 18.0f);
+			}
+
+			const Platform* findPlatform(int deck, float x, int height)
+			{
+				for (const Platform& platform : PLATFORMS)
+				{
+					const float left = (float)at(platform.mRoom % ROOMS_PER_DECK, platform.mX);
+					if (platform.mRoom / ROOMS_PER_DECK == deck && platform.mY == height && x >= left && x <= left + (float)platform.mWidth)
+						return &platform;
+				}
+				return nullptr;
+			}
+
+			bool isOn(const Platform& platform, const Player& player)
+			{
+				const float left = (float)at(platform.mRoom % ROOMS_PER_DECK, platform.mX);
+				return (int)player.mY == platform.mRoom / ROOMS_PER_DECK * DECK_HEIGHT + platform.mY && player.mX >= left - 4.0f && player.mX <= left + (float)platform.mWidth + 4.0f;
+			}
+
+			int getHeight(const Player& player)
+			{
+				// Of the platform they're on, if it can be reached from the floor
+				const int height = (int)player.mY - player.getDeck() * DECK_HEIGHT;
+				return (player.mOnGround && !player.mIsOut && height >= FLOOR_Y - 76) ? height : FLOOR_Y;
+			}
+
+			bool isMild(Say say)	{ return say == Say::SAW || say == Say::HEADING || say == Say::QUICK || say == Say::LAZY || say == Say::ALWAYS; }
+
 			float findSurface(int deckBelow, float x, float from, float to)
 			{
 				// The first one on the way down, or -1
@@ -116,41 +146,51 @@ namespace n3ds
 		// Mostly where the pictures of the rooms have one, see N3DSSpyShip
 		const Platform PLATFORMS[NUM_PLATFORMS] =
 		{
-			{ 0, 236, 128, 78 },
-			{ 7, 10, 128, 88 }, { 7, 242, 67, 103 }, { 7, 259, 33, 71 },		// The crates
-			{ 8, 38, 28, 39 }, { 8, 118, 28, 71 },
-			{ 9, 240, 128, 82 }
+			{ 0, 56, 96, 84, true },   { 0, 250, 112, 80, true },
+			{ 1, 92, 84, 52, true },   { 1, 190, 84, 84, true },   { 1, 270, 84, 60, true },
+			{ 2, 18, 104, 80, true },  { 2, 296, 104, 80, true },
+			{ 3, 236, 128, 78, false },
+			{ 4, 38, 28, 39, false },  { 4, 118, 28, 71, false },  { 4, 220, 128, 84, true },
+			{ 5, 152, 144, 80, true },
+			{ 6, 84, 96, 80, true },   { 6, 240, 128, 84, true },
+			{ 7, 240, 128, 82, false },
+			{ 8, 104, 128, 88, false }, { 8, 242, 67, 103, false }, { 8, 259, 33, 71, false },		// The crates
+			{ 9, 80, 128, 80, true },
+			{ 10, 84, 112, 82, true },
+			{ 11, 214, 128, 80, true }
 		};
 		const Shaft SHAFTS[NUM_SHAFTS] =
 		{
-			{ 1, at(0, 380), at(0, 330) },		// Ice Box to the Sky Deck
-			{ 1, at(3, 40),  at(3, 90) },		// Cargo Hold to the Sun Garden
-			{ 2, at(1, 40),  at(1, 130) },		// Engine Room to the Mushroom Cellar
-			{ 2, at(2, 376), at(2, 326) }		// Vault to the Dining Hall
+			{ 1, at(0, 40),	 at(0, 90) },		// Boiler Room to the Sun Garden
+			{ 1, at(2, 40),	 at(2, 90) },		// Cargo Hold to the Dining Hall
+			{ 1, at(3, 380), at(3, 330) },		// Ice Box to the Sky Deck
+			{ 1, at(5, 376), at(5, 326) }		// Vault to the Bridge
 		};
 		const Station STATIONS[NUM_STATIONS] =
 		{
-			{ 0, at(0, 150), Work::PUMP, "Pump up the balloon" },
-			{ 0, at(0, 236), Work::MEMORY, "Feed the Flickies" },
-			{ 1, at(1, 120), Work::SEQUENCE, "Set the course" },
-			{ 1, at(1, 300), Work::TIMING, "Answer the phone" },
-			{ 2, at(2, 130), Work::MEMORY, "Try the slot machine" },
-			{ 2, at(2, 300), Work::SEQUENCE, "Change the light bulbs" },
-			{ 3, at(3, 200), Work::PUMP, "Water the palm trees" },
-			{ 4, at(0, 130), Work::TIMING, "Cut the ice cream" },
-			{ 5, at(1, 240), Work::PUMP, "Air the cellar" },
-			{ 6, at(2, 90),	 Work::PUMP, "Do the dishes" },
-			{ 7, at(3, 220), Work::SEQUENCE, "Sort the parcels" },
-			{ 8, at(0, 190), Work::TIMING, "Test the water" },
-			{ 9, at(1, 200), Work::TIMING, "Tighten the bolts" },
-			{ 9, at(1, 320), Work::PUMP, "Oil the engine" },
-			{ 10, at(2, 180), Work::MEMORY, "Open the safe" },
-			{ 11, at(3, 210), Work::SEQUENCE, "Stir the lava" }
+			// In the order of the icons
+			{ 3, at(3, 150),  FLOOR_Y, Work::PUMP,	  "Pump up the balloon" },
+			{ 3, at(3, 300),  78,	   Work::FEED,	  "Feed the Flickies" },
+			{ 5, at(5, 224),  80,	   Work::STEER,	  "Set the course" },
+			{ 5, at(5, 130),  FLOOR_Y, Work::PHONE,	  "Answer the phone" },
+			{ 1, at(1, 130),  FLOOR_Y, Work::REELS,	  "Try the slot machine" },
+			{ 1, at(1, 312),  60,	   Work::BULBS,	  "Change the light bulbs" },
+			{ 0, at(0, 200),  FLOOR_Y, Work::WATER,	  "Water the palm trees" },
+			{ 9, at(3, 136),  80,	   Work::CUT,	  "Cut the ice cream" },
+			{ 10, at(4, 240), FLOOR_Y, Work::BELLOWS, "Air the cellar" },
+			{ 2, at(2, 352),  FLOOR_Y, Work::WIPE,	  "Do the dishes" },
+			{ 8, at(2, 220),  FLOOR_Y, Work::SORT,	  "Sort the parcels" },
+			{ 4, at(4, 190),  FLOOR_Y, Work::MIX,	  "Test the water" },
+			{ 7, at(1, 200),  FLOOR_Y, Work::BOLTS,	  "Tighten the bolts" },
+			{ 7, at(1, 310),  82,	   Work::OIL,	  "Oil the engine" },
+			{ 11, at(5, 278), 80,	   Work::DIAL,	  "Open the safe" },
+			{ 6, at(0, 210),  FLOOR_Y, Work::STIR,	  "Stir the lava" }
 		};
 		const Vent VENTS[NUM_VENTS] =
 		{
-			{ 0, at(0, 60), 1 },  { 5, at(1, 330), 2 }, { 8, at(0, 330), 0 },
-			{ 2, at(2, 380), 4 }, { 7, at(3, 330), 5 }, { 10, at(2, 60), 3 }
+			// Two ways through the ship, with three rooms each
+			{ 1, at(1, 380), 1 },  { 8, at(2, 330), 2 }, { 4, at(4, 330), 0 },
+			{ 7, at(1, 60), 4 },   { 3, at(3, 60), 5 },	 { 11, at(5, 60), 3 }
 		};
 
 		const char* getRoomName(int room)	{ return (room >= 0 && room < NUM_ROOMS) ? ROOM_NAMES[room] : "vents"; }
@@ -163,8 +203,8 @@ namespace n3ds
 			return deck * ROOMS_PER_DECK + column;
 		}
 
-		int getRepairRoom(Sabotage sabotage)	{ return (sabotage == Sabotage::LIGHTS) ? 9 : 11; }
-		int getRepairX(Sabotage sabotage)		{ return (sabotage == Sabotage::LIGHTS) ? at(1, 380) : at(3, 330); }
+		int getRepairRoom(Sabotage sabotage)	{ return (sabotage == Sabotage::LIGHTS) ? 5 : 6; }		// At both ends of the ship
+		int getRepairX(Sabotage sabotage)		{ return (sabotage == Sabotage::LIGHTS) ? at(5, 60) : at(0, 330); }
 
 		int Player::getJobsDone() const
 		{
@@ -180,7 +220,8 @@ namespace n3ds
 			{
 				case Say::SAW: case Say::HEADING: case Say::SUSPECT: case Say::WITNESS: case Say::VOUCH: case Say::ASK: case Say::LIAR: case Say::BACK:
 				case Say::WITH: case Say::NEAR: case Say::VENTED: case Say::SEENWORK: case Say::STALKS: case Say::QUICK: case Say::AGREE: case Say::CHANGED:
-				case Say::VOTEFOR: case Say::ASK_WHO: case Say::ASK_SEEN: case Say::ASK_WHY: case Say::GRATEFUL: case Say::TAMPER: case Say::ASK_DOING: case Say::LAZY: case Say::ALWAYS: case Say::WARN: case Say::TRUST:
+				case Say::VOTEFOR: case Say::ASK_WHO: case Say::ASK_SEEN: case Say::ASK_WHY: case Say::GRATEFUL: case Say::TAMPER: case Say::ASK_DOING: case Say::LAZY: case Say::ALWAYS:
+				case Say::BET: case Say::DOUBT: case Say::STAY: case Say::WATCH:
 					return true;
 				default:
 					return false;
@@ -190,7 +231,7 @@ namespace n3ds
 		bool needsPlace(Say say)
 		{
 			return say == Say::FOUND || say == Say::WHERE || say == Say::SAW || say == Say::HEADING || say == Say::WITH || say == Say::ALONE || say == Say::WORKING ||
-				   say == Say::PASSING || say == Say::NOBODY || say == Say::VENTED || say == Say::SEENWORK || say == Say::TAMPER || say == Say::ASK_DOING || say == Say::ALWAYS;
+				   say == Say::PASSING || say == Say::NOBODY || say == Say::VENTED || say == Say::SEENWORK || say == Say::TAMPER || say == Say::ASK_DOING || say == Say::ALWAYS || say == Say::ASK_PLACE;
 		}
 
 		bool hasVent(int room)
@@ -262,15 +303,17 @@ namespace n3ds
 				{ "@, what were you doing %?", "What was that %, @?", "@, those sparks % ... what was that?" },
 				{ "I've never seen @ work.", "Does @ ever do a job?", "@ just walks around all day." },
 				{ "@ is ALWAYS %. Every time!", "%, again, @? Really?", "Funny. @ always says that: %." },
-				{ "Let's skip this one.", "We don't know enough.", "I'd rather wait." },
-				{ "Follow me!", "Come with me!", "This way!" },
-				{ "Look out for @!", "@ is weird!", "Stay away from @!" },
-				{ "I trust you, @!", "You're all right, @!", "@, you're the best!" },
-				{ "Help! Over here!", "Come here, quick!", "I need someone here!" },
-				{ "OK!", "Coming!", "Sure!" },
-				{ "No way!", "Not with you!", "I'm busy!" },
-				{ "Back to work!", "I'm off!", "See you later!" },
-				{ "Aww, thanks!", "Same to you!", "Hehe!" }
+				{ "Who was %?", "Was anybody %?", "Has anyone seen somebody %?" },
+				{ "Where was everybody?", "One after another: where were you?", "Everyone, where were you?" },
+				{ "Please, you've got to believe me!", "I'm one of you, I swear!", "You can trust me. Really!" },
+				{ "If it isn't @, throw me out next!", "I'd bet all my rings that it's @!", "It's @, or I'll eat my shoes!" },
+				{ "I'm not so sure that it's @.", "@? I don't think so.", "Wait. What if it isn't @?" },
+				{ "@, let's stay together!", "@, stick with me!", "@, we'll go together from here on." },
+				{ "Nobody walks around alone!", "Let's all stay in pairs!", "Always two of us together, OK?" },
+				{ "Keep an eye on @!", "Somebody should follow @.", "Don't let @ out of your sight!" },
+				{ "Let's think about it calmly.", "One at a time, please!", "Don't panic!", "No shouting, please." },
+				{ "It was Robotnik! He's behind you!", "Can we eat first?", "I blame the Flickies.", "Is it too late to get off?", "Whoever it was: nice shoes!" },
+				{ "Let's skip this one.", "We don't know enough.", "I'd rather wait." }
 			};
 			int numVariants = 1;
 			while (numVariants < NUM_VARIANTS && nullptr != TEXTS[(int)line.mSay][numVariants])
@@ -400,6 +443,7 @@ namespace n3ds
 				vary(traits.mBold, 0.22f, 1.0f);
 				vary(traits.mEyes, 0.10f, 1.0f);
 				vary(traits.mWork, 0.10f, 1.4f);
+				chooseStyle(k);
 			}
 			while ((int)mTricks.size() < 1 + mSetup.mSpies * TRICKS_PER_SPY)
 			{
@@ -432,7 +476,7 @@ namespace n3ds
 			for (const Job& trick : mTricks)
 			{
 				const Station& station = STATIONS[trick.mStation];
-				if (!trick.mDone && station.mRoom == player.getRoom() && std::fabs(player.mX - (float)station.mX) <= USE_REACH)
+				if (!trick.mDone && isAt(player, station))
 					return trick.mStation;
 			}
 			return -1;
@@ -490,13 +534,12 @@ namespace n3ds
 				player.mTampers = false;
 				player.mWorkTicks = 0;
 				player.mVent = -1;
-				player.mFollows = -1;
-				player.mBubble = Line();
 				Mind& mind = mMinds[k];
 				mind.mPlan = Plan::IDLE;
 				mind.mPlanTicks = 0;
 				mind.mPause = 15 + (int)random(80);
 				mind.mStuck = 0;
+				mind.mLurks = false;
 				if (player.mIsOut)
 					continue;
 				// Around the table
@@ -570,24 +613,6 @@ namespace n3ds
 			return canSeePlace(from, other.mX, other.getDeck());
 		}
 
-		int Game::findNearest(int index) const
-		{
-			int best = -1;
-			float bestDistance = 0.0f;
-			for (int k = 0; k < getNumPlayers(); ++k)
-			{
-				if (k == index || mPlayers[k].mIsOut || !canSee(index, k))
-					continue;
-				const float distance = std::fabs(mPlayers[k].mX - mPlayers[index].mX);
-				if (best < 0 || distance < bestDistance)
-				{
-					best = k;
-					bestDistance = distance;
-				}
-			}
-			return best;
-		}
-
 		int Game::getVictim(int index) const
 		{
 			const Player& spy = mPlayers[index];
@@ -618,11 +643,10 @@ namespace n3ds
 			const int trick = getTrick(index);
 			if (trick >= 0)
 				return trick;
-			const int room = player.getRoom();
 			for (const Job& job : player.mJobs)
 			{
 				const Station& station = STATIONS[job.mStation];
-				if (!job.mDone && station.mRoom == room && std::fabs(player.mX - (float)station.mX) <= USE_REACH)
+				if (!job.mDone && isAt(player, station))
 					return job.mStation;
 			}
 			return -1;
@@ -757,7 +781,6 @@ namespace n3ds
 			{
 				Player& player = mPlayers[k];
 				player.mCooldown = std::max(player.mCooldown - ((player.mIsOut) ? 0 : 1), 0);
-				player.mTalkPause = std::max(player.mTalkPause - 1, 0);
 				if (player.mWasThrown && !player.mIsHuman)
 					continue;
 				if (!player.mIsOut && ((mTick + (uint32_t)k) % 8) == 0)
@@ -906,17 +929,6 @@ namespace n3ds
 		void Game::act(int index, const Input& input)
 		{
 			Player& player = mPlayers[index];
-			if (input.mSay != Say::NONE && player.mTalkPause == 0 && !player.mIsOut && player.mVent < 0)
-			{
-				int who = -1;
-				if (input.mSay == Say::WARN || input.mSay == Say::TRUST)
-					who = findNearest(index);
-				if (who >= 0 || (input.mSay != Say::WARN && input.mSay != Say::TRUST))
-				{
-					bubble(index, input.mSay, who);
-					hearOnTheWay(index, input.mSay, who);
-				}
-			}
 			if (input.mSabotage != Sabotage::NONE)
 				startSabotage(index, input.mSabotage);
 
@@ -1012,6 +1024,7 @@ namespace n3ds
 			Player& other = mPlayers[victim];
 			mPlayers[spy].mCooldown = COOLDOWN;
 			++mMinds[spy].mCaptures;
+			++mTotalCaptures;
 			Capsule capsule;
 			capsule.mWho = victim;
 			capsule.mX = other.mX;
@@ -1025,7 +1038,6 @@ namespace n3ds
 			other.mSpeedX = 0.0f;
 			other.mSpeedY = -1.5f;
 			other.mY -= 24.0f;
-			other.mBubble = Line();
 			mMinds[victim].mPlan = Plan::IDLE;
 			mMinds[victim].mPause = 60;
 			addEvent(Event::CAPTURE, victim);
@@ -1040,26 +1052,23 @@ namespace n3ds
 				// The other spy takes care of a witness, if it's the only one
 				int count = 0;
 				const int witness = getWitness(spy, spy, count);
-				const int partner = (count == 1) ? getPartner(spy, witness) : -1;
+				const int partner = (count == 1 && !mPlayers[witness].mIsHuman) ? getPartner(spy, witness) : -1;
 				if (partner >= 0)
 					mMinds[partner].mStrikes = true;
 			}
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
-				if (k == spy || mPlayers[k].mIsOut || mPlayers[k].mIsSpy || mPlayers[k].mIsHuman || mPlayers[k].mVent >= 0 || !canSee(k, spy))
+				if (k == spy || mPlayers[k].mIsOut || mPlayers[k].mIsSpy || mPlayers[k].mVent >= 0 || !canSee(k, spy))
 					continue;
 				mMinds[k].mCertain[spy] = true;
 				mMinds[k].mSeenVent[spy] = (ventRoom >= 0);
 				mMinds[k].mVentRoom[spy] = (int8_t)ventRoom;
+				if (mPlayers[k].mIsHuman)
+					continue;					// They know what to do
 				mMinds[k].mSuspicion[spy] = 1.0f;
 				mMinds[k].mPlan = Plan::IDLE;
 				mMinds[k].mPause = 12 + (int)random(20);			// What was THAT?!
-				if (mPlayers[k].mFollows == spy)
-					mPlayers[k].mFollows = -1;
 				cancelWork(k);
-				// Everyone around should know
-				bubble(k, Say::WARN, spy);
-				hearOnTheWay(k, Say::WARN, spy);
 			}
 		}
 
@@ -1126,19 +1135,6 @@ namespace n3ds
 			setPhase(Phase::OVER);
 			addEvent(Event::OVER);
 		}
-
-		void Game::bubble(int index, Say say, int who)
-		{
-			Player& player = mPlayers[index];
-			player.mBubble.mSay = say;
-			player.mBubble.mFrom = (int8_t)index;
-			player.mBubble.mWho = (int8_t)who;
-			player.mBubble.mTick = mTick;
-			player.mBubble.mVariant = (uint8_t)random(NUM_VARIANTS);
-			player.mTalkPause = 50;
-			addEvent(Event::BUBBLE, index);
-		}
-
 
 		// ----- What goes on in the others' heads -----
 
@@ -1306,7 +1302,10 @@ namespace n3ds
 				mind.mLoner[k] += ((around == 1 ? 1.0f : 0.0f) - mind.mLoner[k]) * 0.01f;
 				// On the move, and they come along
 				const float way = player.mX - other.mX;
-				const bool follows = (other.mFollows == spy) || (std::fabs(way) < 110.0f && other.getDeck() == player.getDeck() && std::fabs(player.mSpeedX) > 0.5f && player.mSpeedX * other.mSpeedX > 0.0f && player.mSpeedX * way > 0.0f);
+				const bool follows = (std::fabs(way) < 110.0f && other.getDeck() == player.getDeck() && std::fabs(player.mSpeedX) > 0.5f && player.mSpeedX * other.mSpeedX > 0.0f && player.mSpeedX * way > 0.0f);
+				// Whoever stays close all the time and doesn't say anything bad seems to like them
+				if (mind.mSeen[k].mTogether > 8 * TICKS)
+					bond(spy, k, 0.0006f);
 				if (follows)
 					mind.mTrails[k] = std::min(mind.mTrails[k] + 0.03f, 1.0f);
 				else
@@ -1333,6 +1332,66 @@ namespace n3ds
 			return witness;
 		}
 
+		void Game::chooseStyle(int bot)
+		{
+			Mind& mind = mMinds[bot];
+			mind.mFriend = -1;
+			mind.mStyle = (Style)random(mPlayers[bot].mIsSpy ? (uint32_t)Style::_NUM : (uint32_t)NUM_CREW_STYLES);
+		}
+
+		int Game::chooseFriend(int bot)
+		{
+			// Somebody they like (or who likes them, if they're a spy). It stays the same one as long as possible
+			Mind& mind = mMinds[bot];
+			if (mind.mFriend >= 0 && !mPlayers[mind.mFriend].mIsOut && mind.mSuspicion[mind.mFriend] < 0.5f)
+				return mind.mFriend;
+			mind.mFriend = -1;
+			float best = 0.0f;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k == bot || mPlayers[k].mIsOut || (mPlayers[bot].mIsSpy && mPlayers[k].mIsSpy))
+					continue;
+				const float value = (mPlayers[bot].mIsSpy ? mind.mBonds[k] : -mind.mSuspicion[k]) + randomFloat() * 0.6f;
+				if (mind.mFriend < 0 || value > best)
+				{
+					mind.mFriend = k;
+					best = value;
+				}
+			}
+			return mind.mFriend;
+		}
+
+		void Game::bond(int spy, int who, float change)
+		{
+			if (spy < 0 || who < 0 || spy == who || !mPlayers[spy].mIsSpy)
+				return;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				// A friend of one of them is useful for the other one, too
+				if (mPlayers[k].mIsSpy)
+					mMinds[k].mBonds[who] = clampTo(mMinds[k].mBonds[who] + ((k == spy) ? change : (change * 0.8f)), -1.0f, 1.0f);
+			}
+		}
+
+		bool Game::isSpared(int spy, int victim) const
+		{
+			// Only as long as there are others
+			int others = 0;
+			int bots = 0;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k == victim || mPlayers[k].mIsOut || mPlayers[k].mIsSpy)
+					continue;
+				++others;
+				bots += mPlayers[k].mIsHuman ? 0 : 1;
+			}
+			if (others - 1 <= countActive(true))
+				return false;
+			if (mPlayers[victim].mIsHuman && mTotalCaptures == 0 && bots > 0)
+				return true;				// It's no fun to be the very first one
+			return victim == mMinds[spy].mFriend || mMinds[spy].mBonds[victim] >= 0.35f;
+		}
+
 		int Game::getPartner(int spy, int witness) const
 		{
 			for (int k = 0; k < getNumPlayers(); ++k)
@@ -1346,7 +1405,20 @@ namespace n3ds
 			return -1;
 		}
 
-		Input Game::walkTo(int bot, float x, int deck, bool& outThere)
+		Input Game::getWay(int index, int station) const
+		{
+			bool there = false;
+			return walkTo(index, (float)STATIONS[station].mX, STATIONS[station].mRoom / ROOMS_PER_DECK, there, STATIONS[station].mY);
+		}
+
+		void Game::goToStation(int bot, int station)
+		{
+			mMinds[bot].mGoalStation = station;
+			mMinds[bot].mGoalX = (float)STATIONS[station].mX;
+			mMinds[bot].mGoalDeck = STATIONS[station].mRoom / ROOMS_PER_DECK;
+		}
+
+		Input Game::walkTo(int bot, float x, int deck, bool& outThere, int height) const
 		{
 			const Player& player = mPlayers[bot];
 			Input input;
@@ -1354,7 +1426,7 @@ namespace n3ds
 			if (player.mIsOut)
 			{
 				const float dx = x - player.mX;
-				const float dy = (float)(getFloor(deck) - 24) - player.mY;
+				const float dy = (float)(deck * DECK_HEIGHT + height - 24) - player.mY;
 				input.mMove = (dx > 6.0f) ? 1 : (dx < -6.0f) ? -1 : 0;
 				input.mDown = (dy > 6.0f);
 				input.mUp = (dy < -6.0f);
@@ -1370,7 +1442,10 @@ namespace n3ds
 				return input;
 			}
 			const int here = player.getDeck();
-			if ((int)player.mY != getFloor(here))
+			const bool onFloor = ((int)player.mY == getFloor(here));
+			const Platform* platform = (deck == here && height != FLOOR_Y) ? findPlatform(deck, x, height) : nullptr;
+			const bool isUp = (nullptr != platform && isOn(*platform, player));
+			if (!onFloor && !isUp)
 			{
 				input.mDown = true;			// Off that platform
 				return input;
@@ -1379,6 +1454,13 @@ namespace n3ds
 			float reach = 8.0f;
 			bool up = false;
 			bool down = false;
+			if (nullptr != platform && !isUp)
+			{
+				// Right below it, and then up there
+				const float left = (float)at(platform->mRoom % ROOMS_PER_DECK, platform->mX);
+				goal = clampTo(player.mX, left + 16.0f, left + (float)platform->mWidth - 16.0f);
+				reach = 12.0f;
+			}
 			if (deck != here)
 			{
 				// The shaft with the shortest way
@@ -1409,7 +1491,8 @@ namespace n3ds
 				{
 					input.mUp = up;
 					input.mDown = down;
-					outThere = (!up && !down);
+					input.mJump = input.mJumpHeld = (nullptr != platform && !isUp);
+					outThere = (!up && !down && !input.mJump);
 				}
 				return input;
 			}
@@ -1462,6 +1545,29 @@ namespace n3ds
 				}
 			}
 
+			if (!player.mIsOut && mind.mStyle != Style::PLAIN && random(3) == 0)
+			{
+				// Together with a friend, or after somebody who's up to something
+				int other = -1;
+				if (mind.mStyle == Style::FRIEND)
+					other = chooseFriend(bot);
+				else
+				{
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						if (k != bot && !mPlayers[k].mIsOut && mind.mSuspicion[k] > ((other < 0) ? 0.45f : mind.mSuspicion[other]))
+							other = k;
+					}
+				}
+				if (other >= 0 && mind.mSeen[other].mTick != 0 && mTick - mind.mSeen[other].mTick < 6 * TICKS)
+				{
+					mind.mPlan = Plan::ESCORT;
+					mind.mTarget = other;
+					mind.mPlanTicks = (7 + (int)random(9)) * TICKS;
+					return;
+				}
+			}
+
 			// The nearest job, but not always; the others would know where to wait
 			int best = -1;
 			float bestWay = 0.0f;
@@ -1470,7 +1576,9 @@ namespace n3ds
 				if (player.mJobs[k].mDone)
 					continue;
 				const Station& station = STATIONS[player.mJobs[k].mStation];
-				const float way = std::fabs(player.mX - (float)station.mX) + (float)(std::abs(player.getDeck() - station.mRoom / ROOMS_PER_DECK) * 400) + (float)random(500);
+				float way = std::fabs(player.mX - (float)station.mX) + (float)(std::abs(player.getDeck() - station.mRoom / ROOMS_PER_DECK) * 400) + (float)random(500);
+				if (mind.mStyle == Style::FRIEND && mind.mFriend >= 0 && mind.mSeen[mind.mFriend].mRoom == station.mRoom)
+					way -= 500.0f;
 				if (best < 0 || way < bestWay)
 				{
 					best = (int)k;
@@ -1479,11 +1587,9 @@ namespace n3ds
 			}
 			if (best >= 0 && (player.mIsOut || randomFloat() < 0.55f + personality.mWork * 0.12f))
 			{
-				const Station& station = STATIONS[player.mJobs[best].mStation];
 				mind.mPlan = Plan::WORK;
 				mind.mJob = best;
-				mind.mGoalX = (float)station.mX;
-				mind.mGoalDeck = station.mRoom / ROOMS_PER_DECK;
+				goToStation(bot, player.mJobs[best].mStation);
 				return;
 			}
 			mind.mPlan = Plan::WANDER;
@@ -1499,7 +1605,49 @@ namespace n3ds
 			mind.mPlanTicks = 14 * TICKS;
 			mind.mTarget = -1;
 			mind.mJob = -1;
-			if (player.mCooldown < 4 * TICKS && mind.mCareful == 0)
+			if (mind.mStyle == Style::FRIEND || mind.mStyle == Style::WATCHER)
+			{
+				// Most of the time they're somebody's shadow, and look like a good friend
+				const int other = (player.mCooldown > 4 * TICKS || random(4) == 0) ? chooseFriend(bot) : -1;
+				if (other >= 0 && mind.mSeen[other].mTick != 0 && mTick - mind.mSeen[other].mTick < 8 * TICKS)
+				{
+					mind.mPlan = Plan::ESCORT;
+					mind.mTarget = other;
+					mind.mPlanTicks = (8 + (int)random(10)) * TICKS;
+					return;
+				}
+			}
+			if (mind.mStyle == Style::LURKER && player.mCooldown < 6 * TICKS && random(4) != 0)
+			{
+				// To the nearest vent, and then wait in there
+				int best = 0;
+				float bestWay = 0.0f;
+				for (int k = 0; k < NUM_VENTS; ++k)
+				{
+					const float way = std::fabs(player.mX - (float)VENTS[k].mX) + (float)(std::abs(player.getDeck() - VENTS[k].mRoom / ROOMS_PER_DECK) * 400) + (float)random(600);
+					if (k == 0 || way < bestWay)
+					{
+						best = k;
+						bestWay = way;
+					}
+				}
+				mind.mPlan = Plan::LURK;
+				mind.mPlanTicks = 20 * TICKS;
+				mind.mTarget = best;
+				mind.mGoalX = (float)VENTS[best].mX;
+				mind.mGoalDeck = VENTS[best].mRoom / ROOMS_PER_DECK;
+				return;
+			}
+			if (mind.mStyle == Style::SABOTEUR && mSabotage == Sabotage::LIGHTS && random(3) != 0)
+			{
+				// Everybody who wants to repair it has to come by here
+				mind.mPlan = Plan::WANDER;
+				mind.mGoalX = (float)(getRepairX(mSabotage) + 60 + (int)random(220));
+				mind.mGoalDeck = getRepairRoom(mSabotage) / ROOMS_PER_DECK;
+				return;
+			}
+			const bool isPatient = (mind.mStyle == Style::PATIENT && mTotalCaptures > 0 && random(3) != 0);
+			if (player.mCooldown < 4 * TICKS && mind.mCareful == 0 && !isPatient)
 			{
 				// Somebody who's alone
 				int best = -1;
@@ -1507,7 +1655,7 @@ namespace n3ds
 				for (int k = 0; k < getNumPlayers(); ++k)
 				{
 					const Player& other = mPlayers[k];
-					if (other.mIsOut || other.mIsSpy)
+					if (other.mIsOut || other.mIsSpy || (isSpared(bot, k) && random(8) != 0))
 						continue;
 					int company = 0;
 					for (int i = 0; i < getNumPlayers(); ++i)
@@ -1520,7 +1668,11 @@ namespace n3ds
 					}
 					// They don't know where everyone is, so only by what they saw lately. Those far away are a guess
 					const bool known = canSee(bot, k) || (mind.mSeen[k].mTick != 0 && mTick - mind.mSeen[k].mTick < 8 * TICKS);
-					const float way = std::fabs(other.mX - player.mX) + (float)(std::abs(other.getDeck() - player.getDeck()) * 350) + (float)(company * 500) + (known ? 0.0f : 450.0f) + (float)random(400) - mind.mTrails[k] * 500.0f - mind.mLoner[k] * 250.0f;
+					float way = known ? (std::fabs(other.mX - player.mX) + (float)(std::abs(other.getDeck() - player.getDeck()) * 350)) : (700.0f + (float)random(500));
+					way += (float)(company * 500) + (float)random(500) - mind.mTrails[k] * 200.0f - mind.mLoner[k] * 150.0f;
+					way += mind.mBonds[k] * 1100.0f;			// Those who believe them are worth a lot, and those who don't are a problem
+					if (k == mind.mLastTarget)
+						way += 500.0f;						// Not always after the same one
 					if (best < 0 || way < bestWay)
 					{
 						best = k;
@@ -1531,6 +1683,7 @@ namespace n3ds
 				{
 					mind.mPlan = Plan::HUNT;
 					mind.mTarget = best;
+					mind.mLastTarget = best;
 					return;
 				}
 			}
@@ -1539,7 +1692,7 @@ namespace n3ds
 				choosePlan(bot);				// Everyone goes there, so it would look odd not to
 				return;
 			}
-			if (random(3) != 0)
+			if (random(3) != 0 || mind.mStyle == Style::PATIENT)
 			{
 				// One of the secret jobs, not always the nearest
 				int best = -1;
@@ -1558,17 +1711,14 @@ namespace n3ds
 				{
 					mind.mPlan = Plan::TRICK;
 					mind.mPlanTicks = 25 * TICKS;
-					mind.mGoalX = (float)STATIONS[best].mX;
-					mind.mGoalDeck = STATIONS[best].mRoom / ROOMS_PER_DECK;
+					goToStation(bot, best);
 					return;
 				}
 			}
 			// Pretends to work, anywhere
-			const Station& station = STATIONS[random(NUM_STATIONS)];
 			mind.mPlan = Plan::WORK;
 			mind.mPlanTicks = 25 * TICKS;
-			mind.mGoalX = (float)station.mX;
-			mind.mGoalDeck = station.mRoom / ROOMS_PER_DECK;
+			goToStation(bot, (int)random(NUM_STATIONS));
 		}
 
 		Input Game::think(int bot)
@@ -1579,6 +1729,30 @@ namespace n3ds
 
 			if (player.mVent >= 0)
 			{
+				if (mind.mLurks)
+				{
+					// Until somebody walks by, all alone
+					int near = 0;
+					int others = 0;
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						const Player& other = mPlayers[k];
+						if (other.mIsOut || other.mIsSpy || other.getDeck() != player.getDeck() || std::fabs(other.mX - player.mX) > VISION)
+							continue;
+						++others;
+						near += (std::fabs(other.mX - player.mX) < CAPTURE_REACH - 6.0f && std::fabs(other.mY - player.mY) < 20.0f && !isSpared(bot, k)) ? 1 : 0;
+					}
+					if (near == 1 && others == 1 && player.mCooldown == 0 && player.mVentTicks > 30)
+					{
+						mind.mLurks = false;
+						mind.mAim = 12;						// Out of nowhere
+						mind.mPlan = Plan::IDLE;
+						input.mUse = true;
+					}
+					else if (player.mVentTicks > 14 * TICKS)
+						mind.mLurks = false;
+					return input;
+				}
 				// On to another one, and out if nobody's there
 				if (player.mVentTicks == 40)
 					input.mMove = 1;
@@ -1587,7 +1761,7 @@ namespace n3ds
 					input.mMove = (random(2) == 0) ? 1 : -1;
 					++mind.mStuck;
 				}
-				else if (player.mVentTicks > 60 || (mind.mStuck > 0 && player.mVentTicks > 24))
+				else if (player.mVentTicks > 60 || (mind.mStuck > 0 && player.mVentTicks > 24 && player.mVentTicks < 14 * TICKS))
 				{
 					input.mUse = true;
 					mind.mStuck = 0;
@@ -1601,19 +1775,23 @@ namespace n3ds
 			{
 				const int victim = getVictim(bot);
 				mind.mCareful = std::max(mind.mCareful - 1, 0);
-				if (victim >= 0 && (mind.mStrikes || ((mTick + (uint32_t)bot) % 6) == 0))
+				if (victim >= 0 && !mind.mStrikes && isSpared(bot, victim))
+					mind.mAim = 0;
+				else if (victim >= 0 && (mind.mStrikes || ((mTick + (uint32_t)bot) % 6) == 0))
 				{
 					int witnesses = 0;
 					const int witness = getWitness(bot, victim, witnesses);
 					const bool last = (countActive(false) - 1 <= countActive(true));		// Then it doesn't matter anymore
 					// Two of them against two others: both at the same moment
-					const int partner = (witnesses == 1) ? getPartner(bot, witness) : -1;
-					bool strikes = mind.mStrikes || last || partner >= 0 || (witnesses >= 4 && random(60) == 0);
-					if (!strikes && witnesses == 0 && mind.mCareful == 0)
+					const bool isSudden = !mPlayers[victim].mIsHuman && (witness < 0 || !mPlayers[witness].mIsHuman);		// Humans should have a chance
+					const int partner = (witnesses == 1 && isSudden) ? getPartner(bot, witness) : -1;
+					mind.mStrikes = mind.mStrikes && isSudden;
+					bool strikes = mind.mStrikes || partner >= 0 || (witnesses >= 4 && isSudden && random(60) == 0);
+					if (!strikes && (last || (witnesses == 0 && mind.mCareful == 0)))
 					{
-						// A moment to look around. Those who take their time get caught less often
-						mind.mAim += 6;
-						strikes = (mind.mAim >= 12 + (int)(mMinds[bot].mTraits.mEyes * 24.0f));
+						// A moment to look around. Those who take their time get caught less often, and the others have a chance to run away. Except in the dark
+						mind.mAim += (mSabotage == Sabotage::LIGHTS) ? 10 : 6;
+						strikes = (mind.mAim >= 40 + (int)(mMinds[bot].mTraits.mEyes * 35.0f));
 					}
 					else if (!strikes && witnesses > 0 && mind.mAim > 0)
 					{
@@ -1621,8 +1799,6 @@ namespace n3ds
 						mind.mAim = 0;
 						mind.mCareful = 3 * TICKS + (int)random(3 * TICKS);
 						mind.mPlan = Plan::IDLE;
-						if (player.mTalkPause == 0 && random(3) == 0)
-							bubble(bot, (random(2) == 0) ? Say::TRUST : Say::STOPPED, victim);
 					}
 					if (strikes)
 					{
@@ -1634,9 +1810,19 @@ namespace n3ds
 					if (strikes)
 					{
 						input.mCapture = true;
+						mind.mStuck = 0;
+						if (mind.mStyle == Style::ACTOR && witnesses == 0 && !last && random(5) < 2 && mHabits[bot].mReports < 2)
+						{
+							// "Oh no! I've found a capsule!"
+							mind.mPlan = Plan::REPORT;
+							mind.mPlanTicks = 12 * TICKS;
+							mind.mPause = 70 + (int)random(120);
+							mind.mGoalX = mPlayers[victim].mX;
+							mind.mGoalDeck = mPlayers[victim].getDeck();
+							return input;
+						}
 						mind.mPlan = Plan::FLEE;
 						mind.mPlanTicks = 7 * TICKS;
-						mind.mStuck = 0;
 						// The vent, if it's in this room, or just away
 						const int room = player.getRoom();
 						int next = room;
@@ -1662,8 +1848,8 @@ namespace n3ds
 					mind.mAim = 0;
 					mind.mStrikes = false;
 				}
-				if (mSabotage == Sabotage::NONE && mSabotagePause == 0 && random(9 * TICKS) == 0)
-					input.mSabotage = (random(5) < 3) ? Sabotage::LIGHTS : Sabotage::ENGINE;
+				if (mSabotage == Sabotage::NONE && mSabotagePause == 0 && random((mind.mStyle == Style::SABOTEUR) ? (4 * TICKS) : (10 * TICKS)) == 0)
+					input.mSabotage = (random(5) < ((mind.mStyle == Style::SABOTEUR) ? 4u : 3u)) ? Sabotage::LIGHTS : Sabotage::ENGINE;
 			}
 
 			if (isBusy(player))
@@ -1690,12 +1876,6 @@ namespace n3ds
 
 			if (mind.mPlan == Plan::IDLE || --mind.mPlanTicks <= 0)
 			{
-				if (mind.mPlan == Plan::FOLLOW && player.mFollows >= 0)
-				{
-					player.mFollows = -1;
-					if (player.mTalkPause == 0)
-						bubble(bot, Say::STOPPED);
-				}
 				if (player.mIsSpy && !player.mIsOut)
 					chooseSpyPlan(bot);
 				else
@@ -1719,10 +1899,6 @@ namespace n3ds
 				if (mind.mUneasy > 3)
 				{
 					mind.mUneasy = -30;					// Not again right away
-					if (player.mFollows == stranger)
-						player.mFollows = -1;
-					if (player.mTalkPause == 0)
-						bubble(bot, (random(2) == 0) ? Say::STOPPED : Say::NO, stranger);
 					mind.mPlan = Plan::WANDER;
 					mind.mPlanTicks = 12 * TICKS;
 					mind.mGoalX = (float)(BUTTON_X + 60 - (int)random(120));
@@ -1755,7 +1931,7 @@ namespace n3ds
 					const Sighting& sighting = mind.mSeen[mind.mTarget];
 					if (sighting.mTick != 0 && sighting.mTick + 40 > mTick)
 					{
-						way = walkTo(bot, target.mX + ((target.mX > player.mX) ? -20.0f : 20.0f), target.getDeck(), there);
+						way = walkTo(bot, target.mX + ((target.mX > player.mX) ? -20.0f : 20.0f), target.getDeck(), there, getHeight(target));
 						if (there)
 							mind.mPlanTicks -= 2;				// No good chance here
 					}
@@ -1778,25 +1954,31 @@ namespace n3ds
 					way.mSabotage = input.mSabotage;
 					return way;
 				}
-				case Plan::FOLLOW:
+				case Plan::ESCORT:
 				{
-					const int leader = player.mFollows;
-					if (leader < 0 || mPlayers[leader].mIsOut)
+					const int leader = mind.mTarget;
+					const bool isLost = (leader >= 0 && mind.mSeen[leader].mTick + 5 * TICKS < mTick);
+					if (leader < 0 || mPlayers[leader].mIsOut || isLost)
 					{
 						mind.mPlan = Plan::IDLE;
-						player.mFollows = -1;
 						return input;
 					}
 					const Player& other = mPlayers[leader];
 					if (other.mVent >= 0 || (other.getDeck() == player.getDeck() && std::fabs(other.mX - player.mX) < 46.0f + (float)(bot * 5)))
+					{
+						// No use in standing around, except next to somebody who's busy
+						if (!isBusy(other) && std::fabs(other.mSpeedX) < 0.5f)
+							mind.mPlanTicks -= 4;
 						return input;
+					}
 					return walkTo(bot, other.mX + ((other.mX > player.mX) ? -30.0f : 30.0f), other.getDeck(), there);
 				}
 				default:
 					break;
 			}
 
-			Input way = walkTo(bot, mind.mGoalX, mind.mGoalDeck, there);
+			const bool isWork = (mind.mPlan == Plan::WORK || mind.mPlan == Plan::TRICK);
+			Input way = walkTo(bot, mind.mGoalX, mind.mGoalDeck, there, isWork ? STATIONS[mind.mGoalStation].mY : FLOOR_Y);
 			way.mSabotage = input.mSabotage;
 			if (mind.mPlan == Plan::REPORT && getAction(bot) == Action::REPORT)
 			{
@@ -1822,7 +2004,7 @@ namespace n3ds
 					if (player.mIsSpy)
 					{
 						// Stands there and looks busy
-						player.mStation = 0;
+						player.mStation = (int8_t)mind.mGoalStation;
 						player.mWorkTicks = 3 * TICKS + (int)random(3 * TICKS);
 						mind.mPlan = Plan::IDLE;
 					}
@@ -1854,6 +2036,14 @@ namespace n3ds
 						enterVent(bot, mind.mTarget);
 					mind.mPlan = Plan::IDLE;
 					break;
+				case Plan::LURK:
+					mind.mPlan = Plan::IDLE;
+					if (getAction(bot) == Action::VENT && !isWatched(bot))
+					{
+						enterVent(bot, mind.mTarget);
+						mind.mLurks = true;
+					}
+					break;
 				case Plan::REPORT:
 					mind.mPlan = Plan::IDLE;		// It's gone
 					break;
@@ -1864,84 +2054,6 @@ namespace n3ds
 			}
 			return way;
 		}
-
-		void Game::hearOnTheWay(int from, Say say, int who)
-		{
-			for (int k = 0; k < getNumPlayers(); ++k)
-			{
-				Player& player = mPlayers[k];
-				Mind& mind = mMinds[k];
-				if (k == from || player.mIsHuman || player.mIsOut || player.mVent >= 0 || !canSee(k, from))
-					continue;
-				const Personality& personality = mMinds[k].mTraits;
-				const float trust = 1.0f - mind.mSuspicion[from];
-				const bool isUrgent = (mind.mPlan == Plan::REPORT || mind.mPlan == Plan::REPAIR || mind.mPlan == Plan::BUTTON);
-				switch (say)
-				{
-					case Say::FOLLOW:
-					{
-						if (player.mFollows == from)
-						{
-							// Once more, and they stop it
-							player.mFollows = -1;
-							mind.mPlan = Plan::IDLE;
-							bubble(k, Say::STOPPED);
-							break;
-						}
-						const bool agrees = !isUrgent && (player.mIsSpy ? (random(4) != 0) : (trust * (0.75f + personality.mGullible * 0.5f) > 0.55f + randomFloat() * 0.2f));
-						bubble(k, agrees ? Say::YES : Say::NO);
-						if (agrees)
-						{
-							cancelWork(k);
-							player.mFollows = (int8_t)from;
-							mind.mPlan = Plan::FOLLOW;
-							mind.mPlanTicks = (15 + (int)random(20)) * TICKS;
-							mind.mPause = 8 + (int)random(20);
-						}
-						break;
-					}
-					case Say::HELP:
-					{
-						if (isUrgent || trust < 0.35f)
-							break;
-						bubble(k, Say::YES);
-						cancelWork(k);
-						mind.mPlan = Plan::COME;
-						mind.mPlanTicks = 8 * TICKS;
-						mind.mGoalX = mPlayers[from].mX + (float)((int)random(60) - 30);
-						mind.mGoalDeck = mPlayers[from].getDeck();
-						mind.mPause = 8;
-						break;
-					}
-					case Say::WARN:
-						if (who == k)
-						{
-							suspect(k, from, 0.12f);
-							bubble(k, Say::NO);
-						}
-						else if (!player.mIsSpy && (mind.mHeard[who] & (1u << from)) == 0)
-						{
-							mind.mHeard[who] |= (1u << from);		// Saying it all the time doesn't make it any truer
-							suspect(k, who, 0.12f * trust * (0.5f + personality.mGullible));
-						}
-						break;
-					case Say::TRUST:
-						if (who == k)
-						{
-							if ((mind.mHeard[from] & (1u << from)) == 0)
-							{
-								mind.mHeard[from] |= (1u << from);
-								suspect(k, from, -0.08f * (0.5f + personality.mGullible));
-							}
-							bubble(k, Say::THANKS);
-						}
-						break;
-					default:
-						break;
-				}
-			}
-		}
-
 
 		// ----- The meeting -----
 
@@ -1962,6 +2074,10 @@ namespace n3ds
 				mind.mThanks = -1;
 				mind.mNumClaims = 0;
 				mind.mBored = -1;
+				mind.mHasNewStyle = false;
+				mind.mDoubts = -1;
+				mind.mPlaceAsked = -1;
+				mThinkBudget[bot] = 50 * TICKS;
 				mind.mSaidLazy = false;
 				mind.mPatience = 0.0f;
 				mind.mSorries = 0;
@@ -2032,6 +2148,10 @@ namespace n3ds
 			mLines.clear();
 			mSilence = 0;
 			mNextLine = 100;
+			mAwaited = -1;
+			mThinkTicks = 0;
+			for (int& count : mAwaitedCount)
+				count = 0;
 			setPhase(Phase::TALKING);
 			addLine(mCaller, (mMeetingPlace >= 0) ? Say::FOUND : Say::CALLED, -1, mMeetingPlace);
 		}
@@ -2050,8 +2170,9 @@ namespace n3ds
 			line.mTick = mTick;
 			mLines.push_back(line);
 			mSilence = 0;
-			mNextLine = 85;
+			mNextLine = getReadingTicks(line);
 			addEvent(Event::LINE, from);
+			await(line);
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				if (k != from && !mPlayers[k].mIsOut && !mPlayers[k].mIsHuman)
@@ -2074,7 +2195,7 @@ namespace n3ds
 				mMinds[from].mClaim = -1;
 				++mMinds[from].mSorries;
 			}
-			if ((say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::NEAR) && who >= 0)
+			if ((say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::NEAR || say == Say::BET) && who >= 0)
 			{
 				if (mMinds[from].mAccusedOnes == 0)
 					++mHabits[from].mAccusations;
@@ -2103,6 +2224,7 @@ namespace n3ds
 				case Command::READY:	if (mPhase == Phase::TALKING) setReady(index);  break;
 				case Command::FINISH:	if (mPhase == Phase::PLAYING) finishWork(index);  break;
 				case Command::CANCEL:	cancelWork(index);  break;
+				case Command::THINK:	hesitate(index);  break;
 				case Command::LEAVE:
 				{
 					Player& player = mPlayers[index];
@@ -2177,7 +2299,7 @@ namespace n3ds
 						continue;
 					++lines;
 					hasReason = hasReason || line.mSay == Say::WITNESS || line.mSay == Say::VENTED || line.mSay == Say::TAMPER || line.mSay == Say::SAW || line.mSay == Say::HEADING ||
-								line.mSay == Say::NEAR || line.mSay == Say::SUSPECT || line.mSay == Say::LAZY || line.mSay == Say::ALWAYS || line.mSay == Say::ASK_DOING;
+								line.mSay == Say::NEAR || line.mSay == Say::SUSPECT || line.mSay == Say::LAZY || line.mSay == Say::ALWAYS || line.mSay == Say::ASK_DOING || line.mSay == Say::BET || line.mSay == Say::WATCH || line.mSay == Say::ASK_PLACE;
 				}
 				float change = 0.0f;
 				if (lines == 0)
@@ -2213,13 +2335,46 @@ namespace n3ds
 			return question;
 		}
 
+		bool Game::hasHumans(bool onlyActive) const
+		{
+			for (const Player& player : mPlayers)
+			{
+				if (player.mIsHuman && !(onlyActive && player.mIsOut))
+					return true;
+			}
+			return false;
+		}
+
+		int Game::getReadingTicks(const Line& line) const
+		{
+			// CPUs are quick, everybody else wants to read it
+			if (!hasHumans(false))
+				return 85;
+			static const std::string NAMES[MAX_PLAYERS] = { "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY", "SOMEBODY" };
+			return 110 + (int)getText(line, NAMES).length() * 7 / 2;
+		}
+
+		void Game::await(const Line& line)
+		{
+			if (line.mFrom == mAwaited)
+				mAwaited = -1;
+			if (line.mFrom == mThinking)
+				mThinkTicks = 0;
+			const int who = line.mWho;
+			if (who < 0 || who == line.mFrom || !mPlayers[who].mIsHuman || mPlayers[who].mIsOut || mReady[who] || line.mSay == Say::GRATEFUL)
+				return;
+			// Time to answer. Not forever, if it happens again and again
+			const int seconds = (++mAwaitedCount[who] > 5) ? 6 : isQuestion(line.mSay) ? 16 : 11;
+			mAwaited = who;
+			mAwaitedTicks = mAwaitedFrom = seconds * TICKS;
+		}
+
 		int Game::getTalkingTicks() const
 		{
-			// Humans have to read all that, and find their words
 			for (const Player& player : mPlayers)
 			{
 				if (player.mIsHuman && !player.mIsOut)
-					return TALKING_TICKS + 25 * TICKS;
+					return TALKING_TICKS + 70 * TICKS;		// They have to read all that, and find their words
 			}
 			return TALKING_TICKS;
 		}
@@ -2227,11 +2382,49 @@ namespace n3ds
 		void Game::setReady(int index)
 		{
 			mReady[index] = true;
+			if (mAwaited == index)
+				mAwaited = -1;
+			if (mThinking == index)
+				mThinkTicks = 0;
+		}
+
+		void Game::hesitate(int index)
+		{
+			if (!canSay(index) || mReady[index] || (mThinkTicks > 0 && mThinking != index))
+				return;
+			mThinking = index;
+			mThinkTicks = 5 * TICKS;
 		}
 
 		void Game::updateTalking()
 		{
-			++mSilence;
+			if (mAwaited >= 0)
+			{
+				// Everybody waits for an answer, and the clock does, too
+				if (mPlayers[mAwaited].mIsHuman && !mPlayers[mAwaited].mIsOut && --mAwaitedTicks > 0)
+				{
+					--mPhaseTicks;
+					mNextLine = std::max(mNextLine, 40);
+				}
+				else
+					mAwaited = -1;
+			}
+			if (mThinkTicks > 0)
+			{
+				// Somebody's looking for the right words
+				--mThinkBudget[mThinking];
+				if (mThinkBudget[mThinking] <= 0 || mPlayers[mThinking].mIsOut || !mPlayers[mThinking].mIsHuman)
+					mThinkTicks = 0;
+				else
+				{
+					--mThinkTicks;
+					mNextLine = std::max(mNextLine, 25);
+					if (mAwaited < 0)
+						--mPhaseTicks;
+				}
+			}
+			else if (mAwaited < 0)
+				++mSilence;
 			--mNextLine;
 			bool humansReady = true;
 			for (int k = 0; k < getNumPlayers(); ++k)
@@ -2252,6 +2445,13 @@ namespace n3ds
 					const Mind& mind = mMinds[k];
 					if (mPlayers[k].mIsOut || mPlayers[k].mIsHuman || (mind.mTurn > 0 && mind.mAskedBy < 0))
 						continue;
+					// The one who's just been spoken to
+					const bool isMeant = (!mLines.empty() && mLines.back().mWho == k && (mind.mAskedBy >= 0 || mind.mTurn <= 60));
+					if (isMeant)
+					{
+						next = k;
+						break;
+					}
 					if (next < 0 || (mind.mAskedBy >= 0) > (mMinds[next].mAskedBy >= 0) || ((mind.mAskedBy >= 0) == (mMinds[next].mAskedBy >= 0) && mind.mTurn < mMinds[next].mTurn))
 						next = k;
 				}
@@ -2261,7 +2461,7 @@ namespace n3ds
 			bool anyHuman = false;
 			for (const Player& player : mPlayers)
 				anyHuman = anyHuman || (player.mIsHuman && !player.mIsOut);
-			if (mPhaseTicks >= getTalkingTicks() || (mSilence > (anyHuman ? 14 : 7) * TICKS) || (anyHuman && humansReady && mPhaseTicks > 120))
+			if (mPhaseTicks >= getTalkingTicks() || (mSilence > (anyHuman ? 16 : 7) * TICKS) || (anyHuman && humansReady && mPhaseTicks > 120))
 			{
 				for (int k = 0; k < getNumPlayers(); ++k)
 				{
@@ -2353,6 +2553,29 @@ namespace n3ds
 				if (!mPlayers[liar].mIsOut)
 				{
 					addLine(bot, Say::LIAR, liar, -1);
+					return;
+				}
+			}
+			if (mind.mPlaceAsked >= 0 && asked < 0)
+			{
+				int who = -1;
+				const int room = mind.mPlaceAsked;
+				mind.mPlaceAsked = -1;
+				const Note* note = findSomebody(bot, room, who);
+				if (nullptr != note)
+				{
+					mind.mHeard[who] |= (1u << bot);
+					addLine(bot, note->mWorked ? Say::SEENWORK : (note->mRoom != room) ? Say::HEADING : Say::SAW, who, room);
+					return;
+				}
+			}
+			if (mind.mDoubts >= 0 && asked < 0)
+			{
+				const int who = mind.mDoubts;
+				mind.mDoubts = -1;
+				if (!mPlayers[who].mIsOut && mind.mSuspicion[who] < 0.42f)
+				{
+					addLine(bot, Say::DOUBT, who, -1);
 					return;
 				}
 			}
@@ -2487,6 +2710,8 @@ namespace n3ds
 					mind.mDenied = true;
 					addLine(bot, Say::DENY, -1, -1);
 				}
+				else if (!hasBeenSaid(Say::TRUSTME, bot) && random(2) == 0)
+					addLine(bot, Say::TRUSTME, -1, -1);
 				else
 					mNextLine = 5;					// Speechless
 				return;
@@ -2517,6 +2742,8 @@ namespace n3ds
 					addLine(bot, Say::CHANGED, top, -1);
 				else if (accuse(bot, top))
 					{}
+				else if (mind.mSuspicion[top] > (player.mIsSpy ? 0.55f : 0.72f) && randomFloat() < personality.mBold * 0.4f && !hasBeenSaid(Say::BET, bot))
+					addLine(bot, Say::BET, top, -1);
 				else if (top == mCaller && mMeetingPlace >= 0 && random(2) == 0)
 					addLine(bot, Say::QUICK, top, -1);
 				else
@@ -2553,6 +2780,8 @@ namespace n3ds
 						silent.push_back(k);
 				}
 			}
+			if (random(4) == 0 && suggest(bot, top))
+				return;
 			if (!friends.empty() && random(3) != 0)
 			{
 				const int who = friends[random((uint32_t)friends.size())];
@@ -2589,10 +2818,102 @@ namespace n3ds
 			}
 			else if (mind.mSpoken < 5 && random(2) == 0 && (top < 0 || mind.mSuspicion[top] < 0.62f))
 				addLine(bot, Say::SKIP, -1, -1);
-			else
+			else if (random(3) != 0 || !suggest(bot, top))
 			{
 				mind.mTurn = 900;				// Nothing more to say
 				mNextLine = 5;
+			}
+		}
+
+		bool Game::hasBeenSaid(Say say, int from) const
+		{
+			for (const Line& line : mLines)
+			{
+				if (line.mSay == say && (from < 0 || line.mFrom == from))
+					return true;
+			}
+			return false;
+		}
+
+		const Note* Game::findSomebody(int bot, int place, int& outWho) const
+		{
+			const Note* best = nullptr;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k == bot || mPlayers[k].mIsOut || (mPlayers[bot].mIsSpy && mPlayers[k].mIsSpy) || (mMinds[bot].mHeard[k] & (1u << bot)) != 0)
+					continue;
+				const Note* note = findNote(bot, k, place, 30 * TICKS);
+				if (nullptr != note && (nullptr == best || note->mTick > best->mTick))
+				{
+					best = note;
+					outWho = k;
+				}
+			}
+			return best;
+		}
+
+		bool Game::suggest(int bot, int top)
+		{
+			Mind& mind = mMinds[bot];
+			const Personality& personality = mind.mTraits;
+			int claims = 0;
+			int active = 0;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				active += mPlayers[k].mIsOut ? 0 : 1;
+				claims += (!mPlayers[k].mIsOut && mMinds[k].mClaim >= 0) ? 1 : 0;
+			}
+			const bool isSpy = mPlayers[bot].mIsSpy;
+			switch (random(8))
+			{
+				case 0:
+					if (mMeetingPlace < 0 || hasBeenSaid(Say::ASK_PLACE))
+						return false;
+					addLine(bot, Say::ASK_PLACE, -1, mMeetingPlace);
+					return true;
+				case 1:
+					if (claims * 2 > active || hasBeenSaid(Say::ASK_ALL))
+						return false;
+					addLine(bot, Say::ASK_ALL, -1, -1);
+					return true;
+				case 2:
+					if (top < 0 || mind.mAccuses >= 0 || mind.mSuspicion[top] < (isSpy ? 0.45f : 0.72f) || randomFloat() > personality.mBold)
+						return false;
+					mind.mAccuses = top;
+					addLine(bot, Say::BET, top, -1);
+					return true;
+				case 3:
+				{
+					const int other = chooseFriend(bot);
+					if (other < 0 || mind.mSuspicion[other] > 0.38f || hasBeenSaid(Say::STAY, bot))
+						return false;
+					mind.mStyle = Style::FRIEND;
+					mind.mHasNewStyle = true;
+					addLine(bot, Say::STAY, other, -1);
+					return true;
+				}
+				case 4:
+					if (countActive(false) + countActive(true) < 5 || hasBeenSaid(Say::PAIRS))
+						return false;
+					addLine(bot, Say::PAIRS, -1, -1);
+					return true;
+				case 5:
+					if (top < 0 || mind.mSuspicion[top] < 0.42f || hasBeenSaid(Say::WATCH, bot))
+						return false;
+					mind.mStyle = Style::WATCHER;
+					mind.mHasNewStyle = true;
+					addLine(bot, Say::WATCH, top, -1);
+					return true;
+				case 6:
+					if (mLines.size() < 6 || hasBeenSaid(Say::CALM))
+						return false;
+					addLine(bot, Say::CALM, -1, -1);
+					return true;
+				default:
+					if (hasBeenSaid(Say::JOKE) || randomFloat() > personality.mTalkative)
+						return false;
+					addLine(bot, Say::JOKE, -1, -1);
+					return true;
 			}
 		}
 
@@ -2727,8 +3048,10 @@ namespace n3ds
 					mind.mTurn = std::min(mind.mTurn, 50);
 				}
 				else if (line.mSay == Say::SUSPECT || line.mSay == Say::WITNESS || line.mSay == Say::SAW || line.mSay == Say::HEADING || line.mSay == Say::LIAR || line.mSay == Say::NEAR ||
-						 line.mSay == Say::VENTED || line.mSay == Say::TAMPER || line.mSay == Say::STALKS || line.mSay == Say::QUICK || line.mSay == Say::AGREE || line.mSay == Say::CHANGED || line.mSay == Say::VOTEFOR || line.mSay == Say::LAZY || line.mSay == Say::ALWAYS)
+						 line.mSay == Say::VENTED || line.mSay == Say::TAMPER || line.mSay == Say::STALKS || line.mSay == Say::QUICK || line.mSay == Say::AGREE || line.mSay == Say::CHANGED || line.mSay == Say::VOTEFOR || line.mSay == Say::LAZY || line.mSay == Say::ALWAYS ||
+						 line.mSay == Say::BET || line.mSay == Say::WATCH)
 				{
+					bond(bot, from, isMild(line.mSay) ? -0.15f : -0.45f);
 					mind.mAccused = true;
 					mind.mAccusedOf = line.mSay;
 					mind.mAccusedFrom = from;
@@ -2739,9 +3062,24 @@ namespace n3ds
 					if (!player.mIsSpy)
 						suspect(bot, from, isBig ? 0.55f : (line.mSay == Say::SAW || line.mSay == Say::HEADING || line.mSay == Say::QUICK) ? 0.04f : 0.14f);		// I know that it wasn't me
 				}
-				else if (line.mSay == Say::VOUCH || line.mSay == Say::BACK || line.mSay == Say::SEENWORK)
+				else if (line.mSay == Say::STAY)
+				{
+					// Why not? If it isn't somebody they'd rather keep away from
+					bond(bot, from, 0.30f);
+					if (mind.mSuspicion[from] < 0.5f)
+					{
+						mind.mFriend = from;
+						mind.mStyle = (player.mIsSpy && random(2) == 0) ? mind.mStyle : Style::FRIEND;
+						mind.mHasNewStyle = true;
+						suspect(bot, from, -0.05f * personality.mGullible);
+						mind.mThanks = from;
+						mind.mTurn = std::min(mind.mTurn, 60);
+					}
+				}
+				else if (line.mSay == Say::VOUCH || line.mSay == Say::BACK || line.mSay == Say::SEENWORK || line.mSay == Say::DOUBT)
 				{
 					suspect(bot, from, -0.08f);
+					bond(bot, from, 0.40f);
 					mind.mThanks = from;
 				}
 				return;
@@ -2775,7 +3113,12 @@ namespace n3ds
 			// What they've seen for themselves of the one it's about
 			const bool knowsBetter = (who >= 0 && line.mPlace >= 0 && hasRecentlySeen(bot, who, 6 * TICKS) && nullptr == findNote(bot, who, line.mPlace, 20 * TICKS) && !areNeighbors(mind.mSeen[who].mRoom, line.mPlace));
 			const bool wasThere = (line.mPlace >= 0 && nullptr != findNote(bot, bot, line.mPlace, 6 * TICKS));
-			if (line.mSay == Say::SUSPECT || line.mSay == Say::WITNESS || line.mSay == Say::VENTED || line.mSay == Say::NEAR)
+			if (who >= 0 && !player.mIsSpy && !mind.mCertain[who] && mind.mSuspicion[who] < 0.27f && (line.mSay == Say::SUSPECT || line.mSay == Say::BET || line.mSay == Say::VOTEFOR || line.mSay == Say::AGREE) && random(4) == 0)
+			{
+				mind.mDoubts = who;
+				mind.mTurn = std::min(mind.mTurn, 80);
+			}
+			if (line.mSay == Say::SUSPECT || line.mSay == Say::WITNESS || line.mSay == Say::VENTED || line.mSay == Say::NEAR || line.mSay == Say::BET)
 			{
 				uint32_t others = mMinds[from].mAccusedOnes & ~(1u << who);
 				int count = 0;
@@ -2954,7 +3297,7 @@ namespace n3ds
 						const Sighting& accuser = mind.mSeen[from];
 						const Sighting& accused = mind.mSeen[who];
 						const uint32_t recent = 10 * TICKS;
-						float weight = 0.45f * standing;
+						float weight = 0.52f * standing;
 						if (mMeetingPlace >= 0 && accused.mTick != 0 && accused.mTick + recent > mMeetingTick)
 							weight *= areNeighbors(accused.mRoom, mMeetingPlace) ? 1.35f : 0.55f;
 						if (mMeetingPlace >= 0 && accuser.mTick != 0 && accuser.mTick + recent > mMeetingTick && !areNeighbors(accuser.mRoom, mMeetingPlace))
@@ -3007,10 +3350,62 @@ namespace n3ds
 				case Say::DENY:
 					suspect(bot, from, -0.03f * personality.mGullible);
 					break;
+				case Say::ASK_PLACE:
+				{
+					int somebody = -1;
+					if (nullptr != findSomebody(bot, line.mPlace, somebody))
+					{
+						mind.mPlaceAsked = line.mPlace;
+						mind.mTurn = std::min(mind.mTurn, 40);
+					}
+					break;
+				}
+				case Say::ASK_ALL:
+					if (mind.mClaim < 0)
+						mind.mTurn = std::min(mind.mTurn, 60 + (int)random(240));
+					break;
+				case Say::TRUSTME:
+				case Say::JOKE:
+				{
+					// Fine once, and then it gets a bit suspicious
+					int count = 0;
+					for (const Line& earlier : mLines)
+						count += (earlier.mSay == line.mSay && earlier.mFrom == from) ? 1 : 0;
+					suspect(bot, from, (count <= 1) ? -0.04f * personality.mGullible : 0.05f);
+					break;
+				}
+				case Say::BET:
+					if (isNew)
+						suspect(bot, who, 0.17f * faith);
+					break;
+				case Say::DOUBT:
+					suspect(bot, who, -0.08f * faith);
+					break;
+				case Say::STAY:
+					break;
+				case Say::PAIRS:
+					if (random(2) == 0 && trust > 0.4f)
+					{
+						mind.mStyle = Style::FRIEND;
+						mind.mHasNewStyle = true;
+					}
+					break;
+				case Say::WATCH:
+					if (isNew)
+						suspect(bot, who, 0.05f * faith);
+					if (random(2) == 0 && mind.mSuspicion[who] > 0.35f)
+					{
+						mind.mStyle = Style::WATCHER;
+						mind.mHasNewStyle = true;
+					}
+					break;
+				case Say::CALM:
+					mind.mPatience = std::min(mind.mPatience + 0.05f * trust, 0.30f);
+					break;
 				default:
 					break;
 			}
-			if (who >= 0 && !isQuestion(line.mSay) && line.mSay != Say::LIAR && line.mSay != Say::WITH && line.mSay != Say::GRATEFUL && line.mSay != Say::CHANGED && line.mSay != Say::VOTEFOR)
+			if (who >= 0 && !isQuestion(line.mSay) && line.mSay != Say::LIAR && line.mSay != Say::WITH && line.mSay != Say::GRATEFUL && line.mSay != Say::CHANGED && line.mSay != Say::VOTEFOR && line.mSay != Say::STAY && line.mSay != Say::DOUBT)
 				mind.mHeard[who] |= bit;
 		}
 
@@ -3089,6 +3484,14 @@ namespace n3ds
 					tie = true;
 			}
 			mThrown = (best == MAX_PLAYERS || tie) ? -1 : best;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				// The spies don't forget who has voted for them
+				if (mVotes[k] >= 0)
+					bond(mVotes[k], k, -0.35f);
+				if (!mPlayers[k].mIsOut && !mMinds[k].mHasNewStyle && random(3) == 0)
+					chooseStyle(k);					// Now for something else
+			}
 			setPhase(Phase::REVEAL);
 			addEvent(Event::THROWN, mThrown);
 			if (mThrown < 0)
@@ -3117,7 +3520,7 @@ namespace n3ds
 				{
 					if (line.mWho != mThrown || line.mFrom == bot || line.mFrom < 0)
 						continue;
-					const float weight = (line.mSay == Say::WITNESS || line.mSay == Say::VENTED) ? 0.55f : (line.mSay == Say::SUSPECT || line.mSay == Say::LIAR || line.mSay == Say::NEAR || line.mSay == Say::TAMPER || line.mSay == Say::VOTEFOR) ? 0.10f : (line.mSay == Say::VOUCH) ? -0.16f : 0.0f;
+					const float weight = (line.mSay == Say::WITNESS || line.mSay == Say::VENTED) ? 0.55f : (line.mSay == Say::BET) ? 0.40f : (line.mSay == Say::DOUBT) ? -0.10f : (line.mSay == Say::SUSPECT || line.mSay == Say::LIAR || line.mSay == Say::NEAR || line.mSay == Say::TAMPER || line.mSay == Say::VOTEFOR) ? 0.10f : (line.mSay == Say::VOUCH) ? -0.16f : 0.0f;
 					suspect(bot, line.mFrom, thrown.mIsSpy ? -weight : weight);
 				}
 				for (int k = 0; k < getNumPlayers(); ++k)

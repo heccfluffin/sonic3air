@@ -94,6 +94,17 @@ namespace n3ds
 			return level * 250;
 		}
 
+		uint32_t getVaultRate(int vault, uint32_t level)
+		{
+			if (level == 0)
+				return 0;
+			// One more at level 2, then at 4, 7, 11, 16...
+			uint32_t rate = 1 + (uint32_t)vault / 3;
+			for (uint32_t step = 1, next = 2; next <= level; ++step, next += step)
+				++rate;
+			return rate;
+		}
+
 		uint32_t getGadgetPrice(Gadget gadget, int level)
 		{
 			return GADGET_PRICES[(int)gadget] * (uint32_t)(level + 1);
@@ -194,7 +205,7 @@ namespace n3ds
 		{
 			uint32_t rings = has(Upgrade::SAVINGS) ? 1 : 0;
 			for (int k = 0; k < NUM_VAULTS; ++k)
-				rings += ownsVault(k) ? 1 : 0;
+				rings += getVaultRate(k, mVaults[k].mLevel);
 			return rings;
 		}
 

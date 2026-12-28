@@ -30,6 +30,8 @@
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSUpdater.h"
 
+#include <3ds.h>
+
 
 namespace n3ds
 {
@@ -141,6 +143,7 @@ namespace n3ds
 			{
 				float mX = 0.0f;
 				float mHeight = 0.0f;
+				bool mIsBonus = false;				// Not one of the hundred
 			};
 			struct Sparkle
 			{
@@ -169,7 +172,15 @@ namespace n3ds
 				int mPlace = 0;
 				std::vector<Ring> mRings;
 				std::vector<Sparkle> mSparkles;
-				int mCollected = 0;
+				int mCollected = 0;					// That's the percent that's gone by
+				int mCaught = 0;					// And those he's really got
+				float mIdle = 100.0f;				// Since somebody has pressed something. For the first ten seconds, he doesn't do anything by himself
+				bool mHasPlayed = false;
+				float mTurnTime = 100.0f;			// Since it's somebody's turn
+				int mBest = 0;						// Only what somebody has played themselves
+				bool mIsNewBest = false;			// Still to be saved
+				int mBonusPause = 0;
+				float mReadyTime = 0.0f;
 				int mSentRings = 0;
 				float mNextRings = 0.0f;			// Distance until the next ones
 				float mConsole = 0.0f;				// How far the 3DS has come in, 0 to 1
@@ -202,6 +213,19 @@ namespace n3ds
 				}
 			}
 
+			const char* const BEST_PATH = "sdmc:/3ds/sonic3air/savedata/3ds_update_best.txt";
+
+			int getScore()		{ return (gScreen.mShow ? gScreen.mShow->getScore() : 0) + gScreen.mCaught * 10; }
+
+			void saveBest()
+			{
+				if (!gScreen.mIsNewBest)
+					return;
+				gScreen.mIsNewBest = false;
+				const std::string text = std::to_string(gScreen.mBest);
+				filewriter::writeFile(BEST_PATH, std::vector<uint8>(text.begin(), text.end()));
+			}
+
 			void close()
 			{
 				if (gScreen.mInstalling)
@@ -225,6 +249,12 @@ namespace n3ds
 				gScreen.mPlace = info.mBuild % 4;
 				gScreen.mShow.reset(new Show(GROUND_Y, SONIC_X));
 				gScreen.mShow->setPlace(gScreen.mPlace);
+				if (FILE* file = fopen(BEST_PATH, "r"))
+				{
+					if (fscanf(file, "%d", &gScreen.mBest) != 1 || gScreen.mBest < 0)
+						gScreen.mBest = 0;
+					fclose(file);
+				}
 				AudioOut::instance().setModBrowserMusic();
 				playSound(0x63);
 				updater::install();
@@ -243,10 +273,42 @@ namespace n3ds
 				return (t <= 0.0f || t >= 1.0f) ? 0.0f : (4.0f * t * (1.0f - t) * 62.0f);
 			}
 
-			void updateScene(float timeElapsed, const updater::Status& status, bool jump)
+			void updateScene(float timeElapsed, const updater::Status& status)
 			{
 				Screen& screen = gScreen;
 				screen.mSceneTime += timeElapsed;
+				const uint32 pressed = hidKeysDown();
+				const uint32 held = hidKeysHeld();
+				const uint32 JUMP_KEYS = KEY_A | KEY_X | KEY_Y | KEY_UP | KEY_TOUCH;
+				const bool jump = (pressed & JUMP_KEYS) != 0;
+
+				// Whoever's waiting can play. If nobody does for ten seconds, he goes on by himself
+				const float IDLE_TIME = 10.0f;
+				const bool canPlay = (status.mPhase == Phase::DOWNLOADING && screen.mSpeed > 60.0f);
+				screen.mIdle += timeElapsed;
+				screen.mTurnTime += timeElapsed;
+				if (canPlay && (jump || (pressed & KEY_DOWN) || ((held & (JUMP_KEYS | KEY_DOWN)) && screen.mIdle < IDLE_TIME)))
+				{
+					if (screen.mIdle >= IDLE_TIME)
+					{
+						screen.mTurnTime = 0.0f;
+						// From zero
+						screen.mHasPlayed = true;
+						screen.mCaught = 0;
+						screen.mShow->startPlaying();
+					}
+					screen.mIdle = 0.0f;
+				}
+				Runner& runner = screen.mRunner;
+				const bool wasPlayed = runner.mIsPlayed;
+				runner.mIsPlayed = canPlay && screen.mIdle < IDLE_TIME;
+				if (runner.mIsPlayed && getScore() > screen.mBest)
+				{
+					screen.mBest = getScore();
+					screen.mIsNewBest = true;
+				}
+				if (wasPlayed && !runner.mIsPlayed)
+					saveBest();
 				const bool running = (status.mPhase <= Phase::DOWNLOADING || status.mPhase == Phase::VERIFYING);
 
 				// How fast it's coming in
@@ -270,13 +332,25 @@ namespace n3ds
 				const float way = screen.mSpeed * timeElapsed;
 				screen.mDistance = std::fmod(screen.mDistance + way, (float)(LOOP_WIDTH * 4));
 
-				// Whoever's waiting may jump along
-				if (jump && screen.mSpeed > 60.0f && !screen.mRunner.mIsJumping && screen.mJump < 0.0f)
+				if (runner.mIsPlayed)
 				{
-					screen.mRunner.jump(330.0f);
-					playSound(0x62);
+					// Higher for those who hold it, as always
+					if (jump && !runner.mIsJumping)
+					{
+						runner.mHeight = std::max(runner.mHeight, 0.0f);
+						screen.mJump = -1.0f;
+						runner.jump(400.0f);
+						playSound(0x62);
+					}
+					else if (runner.mIsJumping && runner.mHurt < 1.0f && (held & JUMP_KEYS) == 0)
+						runner.mRise = std::min(runner.mRise, 170.0f);
+					if ((pressed & KEY_DOWN) && !runner.mIsJumping && runner.mRoll <= 0.0f)
+					{
+						runner.mRoll = 0.6f;
+						playSound(0x3c);
+					}
 				}
-				screen.mRunner.update(timeElapsed);
+				runner.update(timeElapsed);
 
 				// A ring for each percent, in rows and in arcs to jump along
 				screen.mNextRings -= way;
@@ -293,17 +367,52 @@ namespace n3ds
 					screen.mSentRings += count;
 					screen.mNextRings = 145.0f;
 				}
+				else if (runner.mIsPlayed && screen.mNextRings <= -260.0f)
+				{
+					// Some more for those who play, all of them in arcs or up in the air
+					const int kind = (screen.mBonusPause++) % 3;
+					for (int k = 0; k < 5; ++k)
+					{
+						const float x = (float)k * 22.0f;
+						screen.mRings.push_back({ 412.0f + x, (kind == 1) ? 52.0f : (getJumpHeight(16.0f + x) + 2.0f), true });
+					}
+					screen.mNextRings = 145.0f;
+				}
 				for (size_t k = 0; k < screen.mRings.size(); )
 				{
 					Ring& ring = screen.mRings[k];
 					ring.mX -= way;
+					if (runner.mIsPlayed)
+					{
+						// Only those he touches
+						if (std::fabs(ring.mX - (float)SONIC_X) < 15.0f + way * 0.5f && std::fabs(ring.mHeight - runner.mHeight) < 24.0f)
+						{
+							screen.mSparkles.push_back({ ring.mX, (float)(GROUND_Y - 18) - ring.mHeight, 0.0f });
+							++screen.mCaught;
+							playSound((screen.mCaught & 1) ? 0x33 : 0x34);
+							screen.mCollected += ring.mIsBonus ? 0 : 1;
+							screen.mRings.erase(screen.mRings.begin() + k);
+						}
+						else if (ring.mX < -12.0f)
+						{
+							screen.mCollected += ring.mIsBonus ? 0 : 1;
+							screen.mRings.erase(screen.mRings.begin() + k);
+						}
+						else
+							++k;
+						continue;
+					}
 					if (ring.mHeight > 0.0f && screen.mJump < 0.0f && !screen.mRunner.mIsJumping && ring.mX <= (float)SONIC_X + 16.0f && ring.mX > (float)SONIC_X - 10.0f && ring.mHeight < 42.0f)
 						screen.mJump = 0.0f;
 					if (ring.mX <= (float)SONIC_X)
 					{
-						screen.mSparkles.push_back({ ring.mX, (float)(GROUND_Y - 18) - ring.mHeight, 0.0f });
-						++screen.mCollected;
-						if (screen.mCollected % 10 == 0)
+						if (ring.mX > (float)SONIC_X - 40.0f)
+						{
+							screen.mSparkles.push_back({ ring.mX, (float)(GROUND_Y - 18) - ring.mHeight, 0.0f });
+							screen.mCaught += screen.mHasPlayed ? 0 : 1;
+						}
+						screen.mCollected += ring.mIsBonus ? 0 : 1;
+						if (screen.mCollected % 10 == 0 && !ring.mIsBonus)
 							playSound((screen.mCollected % 20 == 0) ? 0x34 : 0x33);
 						screen.mRings.erase(screen.mRings.begin() + k);
 						continue;
@@ -331,6 +440,14 @@ namespace n3ds
 					}
 					if (screen.mRunner.mIsJumping)
 						screen.mJump = -1.0f;
+					if (screen.mShow->takeHits() > 0)
+					{
+						// There they go
+						const int lost = std::min(screen.mCaught, 10);
+						screen.mCaught -= lost;
+						for (int k = 0; k < lost; ++k)
+							screen.mSparkles.push_back({ (float)(SONIC_X + (k * 13) % 50 - 25), (float)(GROUND_Y - 24 - (k * 7) % 30), 0.0f });
+					}
 				}
 				for (size_t k = 0; k < screen.mSparkles.size(); )
 				{
@@ -465,7 +582,8 @@ namespace n3ds
 						for (int k = 2; k > 0; --k)
 							drawSonic(drawer, ball, (float)(SONIC_X - k * 15), y, 1.0f, 0.5f - (float)k * 0.15f);
 					}
-					drawSonic(drawer, ball, (float)SONIC_X, y, 1.0f);
+					if (screen.mRunner.mHurt <= 0.0f || std::fmod(screen.mRunner.mHurt, 0.14f) < 0.08f)
+						drawSonic(drawer, ball, (float)SONIC_X, y, 1.0f);
 				}
 				for (const Sparkle& sparkle : screen.mSparkles)
 				{
@@ -481,9 +599,18 @@ namespace n3ds
 				}
 
 				// Like in the game: what has arrived, how long it's been, and the percent
-				drawHud(drawer, 10, "SCORE", std::to_string((uint64)(screen.mShow ? screen.mShow->getScore() : 0) + ((status.mPhase == Phase::DOWNLOADING) ? (status.mBytes / 1024) : (getPercent(status) == 100) ? (updater::getDownloadSize() / 1024) : 0)));
+				drawHud(drawer, 10, "SCORE", std::to_string(getScore()));
 				drawHud(drawer, 26, "TIME", String(0, "%d:%02d", (int)screen.mSceneTime / 60, (int)screen.mSceneTime % 60).toStdString());
-				drawHud(drawer, 42, "RINGS", std::to_string(screen.mCollected));
+				drawHud(drawer, 42, "RINGS", std::to_string(screen.mCaught));
+				if (screen.mHasPlayed || screen.mBest > 0)
+					drawHud(drawer, 58, "BEST", std::to_string(screen.mBest));
+				if (screen.mTurnTime < 2.0f)
+				{
+					const Color color(1.0f, 0.85f, 0.2f, std::min((2.0f - screen.mTurnTime) * 2.0f, 1.0f));
+					drawer.printText(global::mSonicFontB, Recti(250, 72, 0, 10), "YOUR TURN", 5, color);
+				}
+				else if (!screen.mRunner.mIsPlayed && status.mPhase == Phase::DOWNLOADING && screen.mSpeed > 60.0f && std::fmod(screen.mSceneTime, 1.2f) < 0.8f && screen.mSceneTime > 3.0f)
+					drawer.printText(global::mOxyfontSmall, Recti(330, 160, 0, 10), "Press A to play!", 5, Color(1.0f, 1.0f, 1.0f, 0.9f));
 
 				// The panel with the bar
 				drawer.drawRect(Recti(0, PANEL_Y, width, height - PANEL_Y), Color(0.02f, 0.06f, 0.22f));
@@ -528,7 +655,7 @@ namespace n3ds
 					if (pictures.mHasRing && status.mPhase != Phase::INSTALLING)
 						drawer.drawRect(Recti(bar.x + 1 + filled - 8, bar.y - 4, 16, 16), pictures.mRing[(int)(screen.mSceneTime * 12.0f) & 7]);
 					if (status.mPhase != Phase::INSTALLING)
-						drawer.printText(global::mOxyfontTiny, Recti(width - 12, bar.y - 1, 0, 10), "A: Jump   B: Cancel", 3, Color(0.8f, 0.85f, 0.95f));
+						drawer.printText(global::mOxyfontTiny, Recti(width - 12, bar.y - 1, 0, 10), screen.mRunner.mIsPlayed ? "A: Jump   Down: Roll" : "A: Play   B: Cancel", 3, Color(0.8f, 0.85f, 0.95f));
 				}
 			}
 
@@ -693,7 +820,10 @@ namespace n3ds
 			{
 				if (status.mPhase == Phase::INSTALLED)
 				{
-					if (accept || (back && gScreen.mHop >= 1.0f))
+					// Not by accident, for those who've been jumping until the end
+					gScreen.mReadyTime += timeElapsed;
+					saveBest();
+					if ((accept && gScreen.mReadyTime > 1.5f) || (back && gScreen.mHop >= 1.0f))
 					{
 						playSound(0xaf);
 						if (back)
@@ -725,7 +855,7 @@ namespace n3ds
 					playSound(0xad);
 					updater::cancel();
 				}
-				updateScene(std::min(timeElapsed, 0.1f), status, accept);
+				updateScene(std::min(timeElapsed, 0.1f), status);
 				return;
 			}
 

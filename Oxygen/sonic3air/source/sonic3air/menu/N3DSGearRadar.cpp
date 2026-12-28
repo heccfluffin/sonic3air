@@ -79,7 +79,7 @@ namespace n3ds
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36a552, 0xa720, 0 }, 0x0a8d9c, 0x361364, 0xa539, { 0, 1 }, { } },		// Jawz
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36e0c4, 0xa600, 0 }, 0x0a8f5c, 0x361cb8, 0x2530, { 0, 1 }, { { { 3, 3 }, -16, 12, Layer::BEHIND, true }, { { 3, 3 }, 16, 12, Layer::BEHIND } } },		// Spiker, with what it shoots from on both sides
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x361c40, 0, 0x36d6a4 }, 0x0a8f5c, 0x361c68, 0xa000, { 0, 4 }, { } },		// Bubbles
-				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36b02c, 0xa9e0, 0 }, 0x0a8f5c, 0x361d26, 0x254f, { 0, 1 }, { { { 5, 5 }, -9, -11, Layer::FRONT } }, { ArtLoad::Type::KOSINSKI_MODULED, 0x36d572, 0xae00, 0 } },		// Mantis. Its eye and its feet are somewhere else
+				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x36e2d6, 0xa9e0, 0 }, 0x0a8f5c, 0x361d26, 0x254f, { 0, 1 }, { { { 5, 5 }, -9, -11, Layer::FRONT } } },		// Mantis, with its eye
 				{ { ArtLoad::Type::OBJECT_FRAME, 0x361a78, 0, 0x36ef18 }, 0x0a8fbc, 0x361abc, 0xa000, { 0, 6 }, { } },		// Clamer
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x3700ca, 0xa480, 0 }, 0x0a8fbc, 0x361b34, 0xa524, { 0, 1 }, { } },		// Sparkle
 				{ { ArtLoad::Type::KOSINSKI_MODULED, 0x3703ec, 0xaa40, 0 }, 0x0a8fbc, 0x361bd0, 0xa552, { 0, 2 }, { { { 5, 5 }, 0, 3, Layer::FRONT }, { { 3, 4 }, 0, 16, Layer::BEHIND } } },		// Batbot
@@ -121,7 +121,7 @@ namespace n3ds
 			const HeadPlace HEADS[] =
 			{
 				{ 0, 0, -22, 0, -8 }, { 1, -4, -10, 0, 0 }, { 2, -2, -20, 0, -2 }, { 3, -3, -7, 0, 0 }, { 4, -7, -9, 0, 0 }, { 5, -5, -8, 0, 0 }, { 6, -3, -6, 0, 0 }, { 7, 0, -5, 0, -5 },
-				{ 8, -10, -12, 0, 0 }, { 9, -6, -4, 0, 0 }, { 10, 0, 7, 0, 0 }, { 11, 3, -11, 0, 0 }, { 12, 0, -9, 0, 0 }, { 13, 0, -11, 0, 0 }, { 14, -2, -11, 0, 0 }, { 15, 0, -7, 0, 0 },
+				{ 8, -10, -12, 0, 0 }, { 9, -6, -4, 0, 0 }, { 10, 0, 7, 0, 0 }, { 11, 3, -11, 0, 0 }, { 12, -8, -12, 0, 0 }, { 13, 0, -11, 0, 0 }, { 14, -2, -11, 0, 0 }, { 15, 0, -7, 0, 0 },
 				{ 16, -2, -6, 0, 0 }, { 17, 3, -9, 0, -1 }, { 18, -1, -15, 0, 0 }, { 19, 0, -7, 0, 0 }, { 20, 5, -12, 0, -1 }, { 21, 0, -7, 0, 0 }, { 22, 0, -10, 0, 0 }, { 23, 0, -5, 0, 0 },
 				{ 24, -5, -5, 0, 0 }, { 25, 2, -13, 0, 0 }, { 26, 0, -7, 0, 0 }, { 27, -7, -2, 0, 1 }, { 28, 0, -7, 0, 0 }, { 29, -2, -13, 0, 0 }, { 30, -6, -8, 0, -1 }, { 31, 3, -11, 0, 0 },
 				{ 32, 0, -5, 0, 0 }, { 33, 0, -8, 0, 0 }, { 34, 0, -9, 0, 0 }, { 35, -4, -6, 0, 0 }, { 36, -5, -23, 0, 0 }, { 37, -2, -11, 0, 0 }, { 38, 0, -11, 0, 0 }, { 39, -2, -24, -3, 5 }

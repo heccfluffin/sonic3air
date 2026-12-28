@@ -112,15 +112,12 @@ namespace n3ds
 				return (uint8_t)((input.mMove < 0 ? 0 : input.mMove > 0 ? 2 : 1) | (input.mUp ? 0x04 : 0) | (input.mDown ? 0x08 : 0) | (input.mJumpHeld ? 0x10 : 0));
 			}
 
-			// Two bytes, one more with something to say, three more with a command
+			// Two bytes, three more with a command
 			void putFrame(std::vector<uint8_t>& data, const Frame& frame)
 			{
 				const Input& input = frame.mInput;
 				data.push_back(getHeld(input) | (input.mJump ? 0x20 : 0) | (input.mUse ? 0x40 : 0) | (input.mCapture ? 0x80 : 0));
-				const bool says = (input.mSay != Say::NONE);
-				data.push_back((uint8_t)((uint8_t)input.mSabotage | (frame.mCommand.mKind << 2) | (says ? 0x20 : 0)));
-				if (says)
-					data.push_back((uint8_t)input.mSay);
+				data.push_back((uint8_t)((uint8_t)input.mSabotage | (frame.mCommand.mKind << 2)));
 				if (frame.mCommand.mKind != Command::NONE)
 				{
 					data.push_back((uint8_t)frame.mCommand.mSay);
@@ -147,12 +144,6 @@ namespace n3ds
 				frame.mInput.mUse = (first & 0x40) != 0;
 				frame.mInput.mCapture = (first & 0x80) != 0;
 				frame.mInput.mSabotage = (Sabotage)std::min(second & 3, 2);
-				if (second & 0x20)
-				{
-					const Say say = (Say)reader.get(1);
-					if (say == Say::FOLLOW || say == Say::HELP || say == Say::WARN || say == Say::TRUST)
-						frame.mInput.mSay = say;
-				}
 				const uint8_t kind = (second >> 2) & 7;
 				if (kind != Command::NONE)
 				{
@@ -172,7 +163,7 @@ namespace n3ds
 
 		bool Frame::hasPresses() const
 		{
-			return mInput.mJump || mInput.mUse || mInput.mCapture || mInput.mSay != Say::NONE || mInput.mSabotage != Sabotage::NONE || mCommand.mKind != Command::NONE;
+			return mInput.mJump || mInput.mUse || mInput.mCapture || mInput.mSabotage != Sabotage::NONE || mCommand.mKind != Command::NONE;
 		}
 
 

@@ -32,9 +32,6 @@ namespace n3ds
 			void paintIcon(Bitmap& target, int x, int y, int station);		// 16 x 16
 			void paintMonitor(Bitmap& target, int centerX, int floorY, int station, uint32 tint = 0);
 			void paintRing(Bitmap& target, int x, int y, int size);
-			void paintSphere(Bitmap& target, int x, int y, int size, uint32 color);	// Like the blue ones
-			void paintButton(Bitmap& target, int x, int y);					// A tile with a golden frame, 26 x 26
-			void paintWindow(Bitmap& target);
 		}
 	}
 }

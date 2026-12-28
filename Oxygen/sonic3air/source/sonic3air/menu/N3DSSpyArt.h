@@ -13,7 +13,7 @@
 #include "sonic3air/menu/N3DSGearActors.h"
 #include "sonic3air/menu/N3DSGearRadar.h"
 #include "oxygen/drawing/DrawerTexture.h"
-#include "oxygen/platform/3ds/N3DSSpyGame.h"
+#include "sonic3air/menu/N3DSSpyJobs.h"
 
 #include <map>
 #include <memory>
@@ -25,7 +25,7 @@ namespace n3ds
 	{
 		enum class Pose : uint8 { STAND, WALK, BALL, WORK, HURT };
 
-		enum class Part : uint8 { ICON, SPHERE, BUTTON, RING, STATIC };		// For the little games
+		enum class Part : uint8 { RING, STATIC };
 
 		class Art
 		{
@@ -46,6 +46,7 @@ namespace n3ds
 
 			void drawLogo(float ticks, int centerX, int y, const Color& color);
 			void drawRoom(int room, int x, int y, const Color& color);
+			void setBackdrop(int station);		// For its little game
 			void drawSky(int x, const Recti& rect, const Color& color);
 			// The feet are at the position
 			void drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color);
@@ -53,7 +54,7 @@ namespace n3ds
 			void drawCapsule(float x, float y, const Color& color);
 			void drawFlicky(float ticks, float x, float y, bool toRight, const Color& color);
 
-			void drawWindow(int x, int y, const Color& color);			// The big monitor
+			void getFace(bool badniks, int character, uint32* outPixels);		// 16 x 16, for the map
 			void drawPart(Part part, int index, const Recti& rect, const Color& color);
 
 			static const std::string& getName(bool badniks, int character);
@@ -65,21 +66,23 @@ namespace n3ds
 			static void draw(const Picture& picture, float x, float y, float size, const Color& color);
 			bool prepareRooms(int step);
 			void prepareLogo();
-			void preparePuzzles();
+			void prepareParts();
 			void finishRoom(int room, const Bitmap& bitmap, int fromY);
 
 		private:
 			int mStep = 0;
 			bool mFailed = false;
-			std::unique_ptr<DrawerTexture> mColumns[ROOMS_PER_DECK];
+			static const int ATLAS_COLUMNS = 4;			// Three rooms fit into one picture
+			static const int ATLAS_ROWS = (NUM_ROOMS + ATLAS_COLUMNS - 1) / ATLAS_COLUMNS;
+			std::unique_ptr<DrawerTexture> mColumns[ATLAS_COLUMNS];
 			std::unique_ptr<Picture> mLogo;
 			std::unique_ptr<Picture> mSky;
-			std::unique_ptr<DrawerTexture> mWindow;
 			std::unique_ptr<DrawerTexture> mParts;
 			std::unique_ptr<Picture> mCapsule;
 			std::unique_ptr<Picture> mFlicky[2][2];
 			std::unique_ptr<Picture> mBadniks[MAX_PLAYERS][2][2];
 			gear::BadnikPicture mBadnik;
+			uint32 mBadnikFaces[MAX_PLAYERS][16 * 16] = { { 0 } };
 			gear::Actor mActors[3];
 			gear::SpriteFrame mNorbertStand;
 			std::map<uint64, std::unique_ptr<Picture>> mPictures;

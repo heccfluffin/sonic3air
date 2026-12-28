@@ -40,7 +40,7 @@ namespace n3ds
 			const float LEAD = 0.42f;				// Seconds from the jump until he comes down on something
 			const float EFFECT_TIME = 6.0f;
 
-			const uint8 SFX_JUMP = 0x62, SFX_POP = 0x3d, SFX_HIT = 0x6e, SFX_BANG = 0xb4, SFX_GIANT_RING = 0xb3;
+			const uint8 SFX_JUMP = 0x62, SFX_POP = 0x3d, SFX_HIT = 0x6e, SFX_BANG = 0xb4, SFX_GIANT_RING = 0xb3, SFX_HURT = 0xb9;
 
 			// Two badniks for each place, the numbers are the ones of the Badnik Radar
 			struct Local
@@ -81,7 +81,7 @@ namespace n3ds
 				bool mIsThere = false;
 			};
 
-			enum class Act { BADNIKS, ROBOTNIK, MONITOR, TAILS, KNUCKLES, GIANT_RING, NONE };
+			enum class Act { BADNIKS, ROBOTNIK, MONITOR, TAILS, KNUCKLES, GIANT_RING, SPIKES, NONE };
 
 			struct Target							// Something to run into
 			{
@@ -116,6 +116,7 @@ namespace n3ds
 		void Runner::update(float timeElapsed)
 		{
 			mRoll = std::max(mRoll - timeElapsed, 0.0f);
+			mHurt = std::max(mHurt - timeElapsed, 0.0f);
 			if (!mIsJumping)
 				return;
 			mRise -= GRAVITY * timeElapsed;
@@ -150,6 +151,9 @@ namespace n3ds
 			std::vector<Piece> mPieces;
 			int mChain = 0;
 			int mScore = 0;
+			int mHits = 0;
+			bool mIsPlayed = false;
+			int mPlayedActs = 0;
 
 			float mX = 0.0f;					// Whoever's here
 			float mY = 0.0f;
@@ -296,12 +300,12 @@ namespace n3ds
 				{
 					case Act::BADNIKS:
 					{
-						const int count = 1 + std::min(roll(3) + (mRound > 0 ? 1 : 0), 2);
+						const int count = 1 + std::min(roll(3) + (mRound > 0 ? 1 : 0), 2) + ((mIsPlayed && mPlayedActs > 8) ? roll(2) : 0);
 						for (int k = 0; k < count; ++k)
 						{
 							Target target;
 							target.mKind = roll(2);
-							target.mX = 440.0f + (float)k * 150.0f;
+							target.mX = 440.0f + (float)k * (mIsPlayed ? (float)(110 + roll(70)) : 150.0f);
 							target.mHeight = LOCALS[mPlace][target.mKind].mFlies ? 42.0f : 0.0f;
 							mTargets.push_back(target);
 						}
@@ -314,6 +318,19 @@ namespace n3ds
 						target.mX = 430.0f;
 						mTargets.push_back(target);
 						++mRound;
+						break;
+					}
+					case Act::SPIKES:
+					{
+						// One to three rows of them, with enough room to land in between
+						const int count = 1 + roll(std::min(1 + mPlayedActs / 5, 3));
+						for (int k = 0; k < count; ++k)
+						{
+							Target target;
+							target.mKind = 1 + roll(2);
+							target.mX = 440.0f + (float)k * (250.0f + (float)roll(60));
+							mTargets.push_back(target);
+						}
 						break;
 					}
 					case Act::GIANT_RING:
@@ -346,7 +363,7 @@ namespace n3ds
 				mAct = Act::NONE;
 				mTargets.clear();
 				mSpeech.clear();
-				mWait = 0.9f + (float)roll(8) * 0.1f;
+				mWait = mIsPlayed ? (0.25f + (float)roll(6) * 0.1f) : (0.9f + (float)roll(8) * 0.1f);
 			}
 
 			const char* nextLine(int who, const char* const* lines, int count)
@@ -368,6 +385,15 @@ namespace n3ds
 					begin(Act::GIANT_RING);
 					return;
 				}
+				if (mIsPlayed)
+				{
+					++mPlayedActs;
+					if (mPlayedActs % 2 == 0)
+					{
+						begin((roll(4) == 0) ? Act::BADNIKS : Act::SPIKES);
+						return;
+					}
+				}
 				if (mDeck.empty())
 				{
 					// Everyone once, with badniks in between; the last one comes first
@@ -379,8 +405,15 @@ namespace n3ds
 			}
 
 			// He jumps on time if nobody else makes him, and rolls if he's just down again
-			bool meets(float distance, float speed, float reach, Runner& runner)
+			bool meets(float distance, float speed, float reach, Runner& runner, float height = 0.0f, bool needsBall = true)
 			{
+				if (runner.mIsPlayed)
+				{
+					// He really has to be there
+					if (distance > reach || distance < -reach || std::fabs(height - runner.mHeight) > 28.0f)
+						return false;
+					return !needsBall || runner.isBall() || mStars > 0.0f;
+				}
 				if (distance <= speed * LEAD && distance > speed * LEAD * 0.7f && !runner.isBall())
 				{
 					runner.jump(JUMP);
@@ -393,6 +426,17 @@ namespace n3ds
 				return true;
 			}
 
+			void hurt(Runner& runner)
+			{
+				if (runner.mHurt > 0.0f || mStars > 0.0f)
+					return;
+				runner.jump(210.0f);
+				runner.mHurt = 1.6f;
+				mChain = 0;
+				++mHits;
+				playSound(SFX_HURT);
+			}
+
 			void updateTargets(float timeElapsed, float way, Runner& runner)
 			{
 				// Badniks run away from him, but not fast enough
@@ -402,9 +446,26 @@ namespace n3ds
 				{
 					Target& target = mTargets[k];
 					target.mX -= approach;
-					if (!meets(target.mX - mRunnerX, speed, 16.0f, runner))
+					const float distance = target.mX - mRunnerX;
+					if (mAct == Act::SPIKES)
 					{
-						++k;
+						// Those who don't play don't meet any
+						if (std::fabs(distance) < 8.0f + (float)target.mKind * 8.0f && runner.mHeight < 13.0f && runner.mIsPlayed)
+							hurt(runner);
+						if (target.mX < -40.0f)
+							mTargets.erase(mTargets.begin() + k);
+						else
+							++k;
+						continue;
+					}
+					if (!meets(distance, speed, 16.0f, runner, std::max(target.mHeight - 14.0f, 0.0f), mAct != Act::GIANT_RING))
+					{
+						if (runner.mIsPlayed && mAct == Act::BADNIKS && std::fabs(distance) < 12.0f && std::fabs(std::max(target.mHeight - 14.0f, 0.0f) - runner.mHeight) < 22.0f)
+							hurt(runner);
+						if (target.mX < -40.0f)
+							mTargets.erase(mTargets.begin() + k);
+						else
+							++k;
 						continue;
 					}
 					const float y = (float)mGroundY - std::max(target.mHeight, 18.0f);
@@ -462,9 +523,22 @@ namespace n3ds
 						}
 						break;
 					case 1:
+					{
 						mX -= 270.0f * timeElapsed;
 						mY += ((float)mGroundY - 40.0f - mY) * std::min(timeElapsed * 6.0f, 1.0f);
-						if (meets(mX - mRunnerX - 10.0f, 270.0f, 20.0f, runner))
+						const float height = std::max((float)mGroundY - mY - 40.0f, 0.0f);
+						const bool isHit = meets(mX - mRunnerX - 10.0f, 270.0f, 20.0f, runner, height);
+						if (!isHit && runner.mIsPlayed && std::fabs(mX - mRunnerX) < 20.0f && runner.mHeight < 34.0f)
+						{
+							hurt(runner);
+							mSpeech = "Hohoho! Too slow!";
+						}
+						if (mX < -70.0f)
+						{
+							end();
+							break;
+						}
+						if (isHit)
 						{
 							playSound(SFX_HIT);
 							addPiece(Piece::Kind::EXPLOSION, mX - 10.0f, mY - 16.0f);
@@ -476,6 +550,7 @@ namespace n3ds
 							mActTime = 0.0f;
 						}
 						break;
+					}
 					default:
 						// Smoking, up and away
 						mX += (60.0f + mActTime * 130.0f) * timeElapsed;
@@ -607,6 +682,7 @@ namespace n3ds
 		bool Show::update(float timeElapsed, float way, bool isDownloading, int percent, Runner& runner)
 		{
 			Internal& show = *mInternal;
+			show.mIsPlayed = runner.mIsPlayed;
 			show.mTime += timeElapsed;
 			show.mSincePlace += timeElapsed;
 			show.updatePieces(timeElapsed, way);
@@ -665,6 +741,21 @@ namespace n3ds
 			{
 				if (target.mX > (float)SCREEN_WIDTH + 60.0f)
 					continue;
+				if (show.mAct == Act::SPIKES)
+				{
+					for (int k = 0; k < target.mKind * 2; ++k)
+					{
+						const int x = roundToInt(target.mX) + (k * 2 - target.mKind * 2 + 1) * 6;
+						for (int y = 0; y < 22; ++y)
+						{
+							const int width = 1 + y * 10 / 22;
+							drawer.drawRect(Recti(x - width / 2 - 1, (int)ground - 20 + y, width + 2, 1), Color(0.05f, 0.05f, 0.15f, show.mFade));
+							drawer.drawRect(Recti(x - width / 2, (int)ground - 20 + y, width, 1), Color(0.55f, 0.57f, 0.72f, show.mFade));
+							drawer.drawRect(Recti(x - width / 2, (int)ground - 20 + y, std::max(width / 3, 1), 1), Color(0.95f, 0.95f, 1.0f, show.mFade));
+						}
+					}
+					continue;
+				}
 				if (show.mAct == Act::GIANT_RING)
 				{
 					show.draw(drawer, GIANT_RING + (tick / 6) % 6, target.mX, ground - target.mHeight, show.mFade);
@@ -757,6 +848,19 @@ namespace n3ds
 
 		bool Show::isFast() const	{ return mInternal->mShoes > 0.0f; }
 		int Show::getScore() const	{ return mInternal->mScore; }
+
+		int Show::takeHits()
+		{
+			const int hits = mInternal->mHits;
+			mInternal->mHits = 0;
+			return hits;
+		}
+
+		void Show::startPlaying()
+		{
+			mInternal->mScore = 0;
+			mInternal->mPlayedActs = 0;
+		}
 	}
 }
 

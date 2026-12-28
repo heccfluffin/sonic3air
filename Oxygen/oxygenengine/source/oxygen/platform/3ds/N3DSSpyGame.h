@@ -21,24 +21,43 @@ namespace n3ds
 		static const int MAX_PLAYERS = 10;
 		static const int TICKS = 60;				// In a second
 
-		// The ship: three decks with four rooms each
-		static const int NUM_DECKS = 3;				// 0 is the one at the top
-		static const int ROOMS_PER_DECK = 4;
+		// The ship: two long decks with six rooms each, and ledges to climb around on
+		static const int NUM_DECKS = 2;				// 0 is the one at the top
+		static const int ROOMS_PER_DECK = 6;
 		static const int NUM_ROOMS = NUM_DECKS * ROOMS_PER_DECK;
 		static const int ROOM_WIDTH = 416;
 		static const int DECK_HEIGHT = 152;
 		static const int FLOOR_Y = 135;				// In a room
 		static const int SHIP_WIDTH = ROOM_WIDTH * ROOMS_PER_DECK;
 		static const int SHIP_HEIGHT = DECK_HEIGHT * NUM_DECKS;
-		static const int DINING_HALL = 6;			// Where everyone starts and meets
+		static const int DINING_HALL = 2;			// Where everyone starts and meets
 		static const int BUTTON_X = ROOM_WIDTH * 2 + 208;
 
-		struct Platform { int mRoom, mX, mWidth, mY; };		// In the room. Everyone can jump up through it
+		struct Platform { int mRoom, mX, mWidth, mY; bool mIsLedge; };		// In the room. Everyone can jump up through it. Ledges aren't in the pictures of the rooms yet
 		struct Shaft { int mDeck, mSpringX, mTrapX; };		// From this deck up to the next, and back down through a trapdoor there
-		enum class Work : uint8_t { PUMP = 0, SEQUENCE, TIMING, MEMORY, _NUM };
-		struct Station { int mRoom, mX; Work mWork; const char* mName; };		// In the ship
+		enum class Work : uint8_t			// A little game for each station
+		{
+			PUMP = 0,		// A, as fast as possible
+			FEED,			// To the one with the open beak
+			STEER,			// Around the clouds, to the island
+			PHONE,			// As soon as it rings, but not before
+			REELS,			// Stop them one after another
+			BULBS,			// Change the dark ones
+			WATER,			// Hold A, and let go in time
+			CUT,			// A when the knife is above the line
+			BELLOWS,		// Left, right, left, right
+			WIPE,			// The sponge over all the spots
+			SORT,			// Each parcel into the chute with its color
+			MIX,			// Until the water has the right color
+			BOLTS,			// In the order they've been shown in
+			OIL,			// A drop when the hole is at the top
+			DIAL,			// Turn it to one number after another
+			STIR,			// Round and round
+			_NUM
+		};
+		struct Station { int mRoom, mX, mY; Work mWork; const char* mName; };		// In the ship, but the height is in the room
 		struct Vent { int mRoom, mX, mNext; };
-		static const int NUM_PLATFORMS = 7;
+		static const int NUM_PLATFORMS = 21;
 		static const int NUM_SHAFTS = 4;
 		static const int NUM_STATIONS = 16;
 		static const int NUM_VENTS = 6;
@@ -49,6 +68,7 @@ namespace n3ds
 		extern const Vent VENTS[NUM_VENTS];
 		const char* getRoomName(int room);
 		inline int getFloor(int deck)				{ return deck * DECK_HEIGHT + FLOOR_Y; }
+		inline int getStationY(const Station& station)	{ return station.mRoom / ROOMS_PER_DECK * DECK_HEIGHT + station.mY; }
 		int getRoomAt(float x, float y);
 
 		enum class Sabotage : uint8_t { NONE = 0, LIGHTS, ENGINE };
@@ -100,16 +120,17 @@ namespace n3ds
 			ASK_DOING,		// Who, and place: "What did you do there?"
 			LAZY,			// Who has never been seen working
 			ALWAYS,			// Who, and the place they've told each time
+			ASK_PLACE,		// Place: "Who was there?" Whoever has seen somebody tells it
+			ASK_ALL,		// "Where was everybody?"
+			TRUSTME,
+			BET,			// Who: "If it isn't them, throw me out next!"
+			DOUBT,			// Who: "I'm not so sure it's them"
+			STAY,			// Who: "Let's stay together!" And they do, after the meeting
+			PAIRS,			// "Nobody walks around alone!"
+			WATCH,			// Who: "Keep an eye on them!"
+			CALM,
+			JOKE,
 			SKIP,
-			// On the way
-			FOLLOW,
-			WARN,			// Who
-			TRUST,			// Who
-			HELP,
-			YES,
-			NO,
-			STOPPED,
-			THANKS,
 			_NUM
 		};
 		struct Line
@@ -148,7 +169,6 @@ namespace n3ds
 			bool mJumpHeld = false;
 			bool mUse = false;			// Just pressed, like the others from here on
 			bool mCapture = false;
-			Say mSay = Say::NONE;		// One of those on the way
 			Sabotage mSabotage = Sabotage::NONE;
 		};
 
@@ -182,9 +202,6 @@ namespace n3ds
 			int mCooldown = 0;			// Until the next capture
 			int mCalls = 1;				// How often the button may still be pressed
 			std::vector<Job> mJobs;
-			int8_t mFollows = -1;
-			Line mBubble;				// What they're saying
-			int mTalkPause = 0;
 
 			int getRoom() const			{ return getRoomAt(mX, mY); }
 			int getDeck() const			{ return getRoom() / ROOMS_PER_DECK; }
@@ -200,7 +217,7 @@ namespace n3ds
 		};
 
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
-		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, BUBBLE, LINE, VOTE, VOTED, THROWN, OVER, BUSY };
+		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY };
 		struct EventInfo { Event mEvent; int mWho; };
 		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS };
 
@@ -220,7 +237,7 @@ namespace n3ds
 		// What humans do besides walking around. With several consoles, it has to happen in the same tick on all of them
 		struct Command
 		{
-			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, NUM_KINDS };	// LEAVE: a CPU takes over
+			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, THINK, NUM_KINDS };	// LEAVE: a CPU takes over. THINK: is looking for the right words, so the others wait a bit
 			uint8_t mKind = NONE;
 			Say mSay = Say::NONE;
 			int8_t mWho = -1;
@@ -278,6 +295,8 @@ namespace n3ds
 			bool canSay(int player) const;				// False if it's too soon after the last one
 			bool say(int player, Say say, int who, int place);
 			void setReady(int player);					// To vote
+			void hesitate(int player);					// They're busy with a sentence
+			inline int getThinking() const				{ return (mThinkTicks > 0) ? mThinking : -1; }
 			const Line* getQuestion(int player) const;	// What somebody has asked them, or said about them, as long as they haven't answered
 			static const int SKIP_VOTE = -1;
 			static const int NO_VOTE = -2;
@@ -286,6 +305,8 @@ namespace n3ds
 			inline int getThrown() const				{ return mThrown; }				// -1 for nobody
 			int getVotingTicksLeft() const;
 			int getTalkingTicksLeft() const;
+			inline int getAwaited() const				{ return mAwaited; }			// The human everybody's waiting for, or -1. They've just been spoken to
+			inline float getAwaitedPart() const			{ return (mAwaited < 0) ? 0.0f : ((float)mAwaitedTicks / (float)mAwaitedFrom); }	// Of the time they have left
 
 			inline Ending getEnding() const				{ return mEnding; }
 			inline bool haveSpiesWon() const			{ return mEnding == Ending::FEW_LEFT || mEnding == Ending::ENGINE || mEnding == Ending::TRICKS; }
@@ -302,6 +323,8 @@ namespace n3ds
 			float getTrust(int of, int in) const		{ return 1.0f - mMinds[of].mSuspicion[in]; }		// Everybody has their own opinion of everybody
 			bool hasWitnessed(int of, int who) const	{ return mMinds[of].mCertain[who]; }
 			inline int getNumCaptures(int player) const	{ return mMinds[player].mCaptures; }
+			inline float getBond(int spy, int who) const  { return mMinds[spy].mBonds[who]; }
+			Input getWay(int player, int station) const;	// What it takes to get there
 
 		private:
 			struct Sighting
@@ -310,7 +333,21 @@ namespace n3ds
 				int8_t mRoom = -1;
 				int mTogether = 0;				// For how long, it wears off slowly
 			};
-			enum class Plan : uint8_t { IDLE = 0, WORK, WANDER, REPAIR, REPORT, BUTTON, HUNT, FLEE, FOLLOW, COME, TRICK };
+			enum class Plan : uint8_t { IDLE = 0, WORK, WANDER, REPAIR, REPORT, BUTTON, HUNT, FLEE, ESCORT, LURK, TRICK };
+			// Everybody has a way of playing, and may change it after a meeting
+			enum class Style : uint8_t
+			{
+				PLAIN = 0,						// Does the work, or looks for somebody who's alone
+				FRIEND,							// Always with somebody they like. A spy does that for the alibi, and to be trusted
+				WATCHER,						// Keeps an eye on the one they like least. A spy who does that seems to be one of the good ones
+				// Only spies
+				LURKER,							// Waits in the vents until somebody comes by
+				SABOTEUR,						// Turns off the lights and strikes where everybody has to go
+				ACTOR,							// Finds their own capsules
+				PATIENT,						// Does secret jobs, and strikes rarely
+				_NUM
+			};
+			static const int NUM_CREW_STYLES = 3;
 			// What everyone remembers from one meeting to the next, so the same trick doesn't work each time
 			struct Habits
 			{
@@ -339,6 +376,15 @@ namespace n3ds
 				Plan mPlan = Plan::IDLE;
 				float mGoalX = 0.0f;
 				int mGoalDeck = 0;
+				int mGoalStation = 0;			// For work
+				Style mStyle = Style::PLAIN;
+				int mFriend = -1;
+				float mBonds[MAX_PLAYERS] = { 0 };		// Of a spy: who's on their side, -1 to 1. Those stay for last, and the others don't
+				int mLastTarget = -1;
+				bool mLurks = false;
+				bool mHasNewStyle = false;		// Because of what somebody has said
+				int mDoubts = -1;				// Somebody they don't think it was
+				int mPlaceAsked = -1;
 				int mPlanTicks = 0;				// Until it's given up
 				int mPause = 0;
 				int mJob = -1;
@@ -387,7 +433,6 @@ namespace n3ds
 			float randomFloat()							{ return (float)random(1000) * 0.001f; }
 			void setPhase(Phase phase);
 			void addEvent(Event event, int who = -1);
-			void bubble(int player, Say say, int who = -1);
 			void placeEveryone();
 
 			void updatePlaying(const Input* inputs);
@@ -410,12 +455,21 @@ namespace n3ds
 			Input think(int bot);
 			void choosePlan(int bot);
 			void chooseSpyPlan(int bot);
-			Input walkTo(int bot, float x, int deck, bool& outThere);
-			void hearOnTheWay(int from, Say say, int who);
-			int findNearest(int player) const;			// Somebody visible
+			Input walkTo(int bot, float x, int deck, bool& outThere, int height = FLOOR_Y) const;
+			void goToStation(int bot, int station);
+			void chooseStyle(int bot);
+			int chooseFriend(int bot);
+			bool isSpared(int spy, int victim) const;		// They'd rather take somebody else
+			void bond(int spy, int who, float change);
 
 			void startTalking();
 			void updateTalking();
+			int getReadingTicks(const Line& line) const;
+			void await(const Line& line);				// If it's about a human, they get the time to say something
+			bool hasHumans(bool onlyActive) const;
+			bool hasBeenSaid(Say say, int from = -1) const;
+			const Note* findSomebody(int bot, int place, int& outWho) const;		// Whom they've seen there
+			bool suggest(int bot, int top);				// What to do, and other things that aren't about anybody's alibi
 			void speak(int bot);
 			void hear(int bot, const Line& line);
 			void tellWhere(int bot, int place);
@@ -448,6 +502,14 @@ namespace n3ds
 			int mSabotageTicks = 0;
 			int mSabotagePause = 0;
 			int mRepair = 0;
+			int mAwaited = -1;
+			int mAwaitedTicks = 0;
+			int mAwaitedFrom = 1;
+			int mAwaitedCount[MAX_PLAYERS] = { 0 };		// In this meeting
+			int mTotalCaptures = 0;
+			int mThinking = -1;
+			int mThinkTicks = 0;
+			int mThinkBudget[MAX_PLAYERS] = { 0 };	// So nobody can think forever
 			int mCaller = -1;
 			int mMeetingPlace = -1;
 			uint32_t mMeetingTick = 0;

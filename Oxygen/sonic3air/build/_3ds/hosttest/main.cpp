@@ -2431,7 +2431,21 @@ namespace
 			Bank idle;
 			idle.onMinute();
 			const bool one = (idle.getRingsPerMinute() == 1 && idle.getInterest() == 1 && !idle.takeChanged());
-			check(one && idle.buyVault(1, 100000) && idle.buy(Upgrade::SAVINGS, 100000) && idle.getRingsPerMinute() == 3, "the bank makes a ring a minute, and more with a second vault and savings");
+			check(one && idle.buyVault(1, 1000000) && idle.buy(Upgrade::SAVINGS, 1000000) && idle.getRingsPerMinute() == 3, "the bank makes a ring a minute, and more with a second vault and savings");
+			check(idle.upgradeVault(1, 1000000) && idle.getRingsPerMinute() == 4 && idle.upgradeVault(1, 1000000) && idle.getRingsPerMinute() == 4 && idle.upgradeVault(1, 1000000) && idle.getRingsPerMinute() == 5 && idle.buyVault(7, 1000000) && idle.getRingsPerMinute() == 8, "better vaults make more a minute, and expensive ones start with more");
+			bool isWorthIt = true;
+			for (uint32_t level = 1; level <= 200; ++level)
+			{
+				uint32_t rate = 0, heists = 0;
+				for (int vault = 0; vault < NUM_VAULTS; ++vault)
+				{
+					rate += getVaultRate(vault, level);
+					heists += getHeistBonus(HEIST_RINGS, vault, level, 1);
+				}
+				// A heist takes about three minutes
+				isWorthIt = isWorthIt && (heists / NUM_VAULTS * 2 >= rate * 3 * 3);
+			}
+			check(isWorthIt, "one heist always pays at least half more than what all vaults together make in that time, even against the weakest robbers");
 		}
 		check(shop.buy(Upgrade::SAVINGS, 5000) && shop.payInterest(20261224) == INTEREST && shop.payInterest(20261224) == 0 && shop.payInterest(20261225) == INTEREST && shop.getInterest() == 2 * INTEREST && shop.getTotal(0) == 2 * INTEREST, "interest, once a day");
 		{
@@ -4593,7 +4607,7 @@ struct SpyParty
 		frame.mInput.mUse = (roll(random, 60) == 0);
 		frame.mInput.mCapture = (roll(random, 90) == 0);
 		if (roll(random, 200) == 0)
-			frame.mInput.mSay = (roll(random, 2) == 0) ? Say::WARN : Say::FOLLOW;
+			frame.mInput.mCapture = true;
 		if (roll(random, 900) == 0)
 			frame.mInput.mSabotage = (roll(random, 2) == 0) ? Sabotage::LIGHTS : Sabotage::ENGINE;
 		if (roll(random, 50) == 0)
@@ -4897,7 +4911,10 @@ static void spyRounds()
 				still[k] = (waits || player.mX != lastX[k]) ? 0 : (still[k] + 1);
 				lastX[k] = player.mX;
 				if (still[k] == 20 * TICKS)
+				{
 					++stuck;
+					RMX_LOG_INFO("Stuck: seed " << seed << ", player " << k << (player.mIsSpy ? " (spy)" : "") << " at " << player.mX << ", " << player.mY << " in " << getRoomName(player.getRoom()));
+				}
 			}
 		}
 		longest = std::max(longest, ticks / TICKS);
@@ -4914,7 +4931,11 @@ static void spyRounds()
 	bool all = true;
 	for (int k = (int)Say::FOUND; k <= (int)Say::SKIP; ++k)
 		all = all && (talks[k] > 0);
-	check(all, "everything there is to say gets said");
+	std::string unsaid;
+	for (int k = (int)Say::FOUND; k <= (int)Say::SKIP; ++k)
+		unsaid += (talks[k] == 0) ? (std::to_string(k) + " ") : std::string();
+	check(all, "everything there is to say gets said " + unsaid);
+	RMX_LOG_INFO("Endings: work " << endings[1] << ", spies out " << endings[2] << ", few left " << endings[3] << ", engine " << endings[4] << ", secret jobs " << endings[5]);
 	check(tricks > ROUNDS / 2, "the spies do " + std::to_string(tricks) + " of their secret jobs");
 	check(doubles > 10, "two spies strike together " + std::to_string(doubles) + " times");
 	check(getShare(0) < 40 && getShare(1) > 60 && getShare(1) < 95 && getShare(2) >= 90, "seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
@@ -4927,7 +4948,7 @@ static void spyRounds()
 		game.start(setup);
 		check(game.getPlayer(0).mIsSpy && game.getPlayer(0).mIsHuman && game.getPlayer(0).mCharacter == 0, "the player gets the part they want");
 		Input inputs[MAX_PLAYERS];
-		const Shaft& shaft = SHAFTS[1];			// From the deck in the middle, on the right
+		const Shaft& shaft = SHAFTS[1];			// In the Dining Hall, where everybody starts
 		const auto walkTo = [&](float x)
 		{
 			for (int k = 0; k < 20 * TICKS && std::fabs(game.getPlayer(0).mX - x) > 9.0f; ++k)
@@ -4940,20 +4961,20 @@ static void spyRounds()
 			for (int k = 0; k < 20; ++k)
 				game.update(inputs);
 		};
-		walkTo((float)shaft.mSpringX);
-		inputs[0].mUp = true;
-		game.update(inputs);
-		inputs[0] = Input();
-		for (int k = 0; k < 2 * TICKS; ++k)
-			game.update(inputs);
-		check(game.getPhase() != Phase::PLAYING || (game.getPlayer(0).getDeck() == 0 && game.getPlayer(0).mOnGround), "a spring leads to the next deck");
 		walkTo((float)shaft.mTrapX);
 		inputs[0].mDown = true;
 		game.update(inputs);
 		inputs[0] = Input();
 		for (int k = 0; k < 2 * TICKS; ++k)
 			game.update(inputs);
-		check(game.getPhase() != Phase::PLAYING || (game.getPlayer(0).getDeck() == 1 && game.getPlayer(0).mOnGround), "... and the trapdoor back down");
+		check(game.getPhase() != Phase::PLAYING || (game.getPlayer(0).getDeck() == 1 && game.getPlayer(0).mOnGround), "a trapdoor leads down to the next deck");
+		walkTo((float)shaft.mSpringX);
+		inputs[0].mUp = true;
+		game.update(inputs);
+		inputs[0] = Input();
+		for (int k = 0; k < 2 * TICKS; ++k)
+			game.update(inputs);
+		check(game.getPhase() != Phase::PLAYING || (game.getPlayer(0).getDeck() == 0 && game.getPlayer(0).mOnGround), "... and the spring back up");
 	}
 
 	// Somebody who tells one story after another, and accuses everyone, loses the others' trust. Even if they're innocent
@@ -5092,6 +5113,121 @@ static void spyRounds()
 		check(denied[1] > 8 && denied[1] > confirmed[1] * 4, "a made-up one isn't (" + std::to_string(denied[1]) + " times, " + std::to_string(confirmed[1]) + " it is)");
 	}
 
+	// A player does their jobs, one after another. The CPUs aren't after them more than after anybody else, and those who stand up for a spy are safer
+	{
+		int captures[2] = { 0, 0 };				// All of them, and the player
+		float expected = 0.0f;
+		int first = 0;
+		int unreachable = 0;
+		uint32_t shortest = 99999;
+		int lifetime[2] = { 0, 0 };
+		int rounds[2] = { 0, 0 };
+		for (int seed = 1; seed <= 400; ++seed)
+		{
+			const bool isNice = (seed & 1) != 0;
+			Game game;
+			Setup setup;
+			setup.mRole = 1;
+			setup.mSeed = (uint32_t)((seed + 1) / 2);
+			setup.mCharacter = seed / 2 % MAX_PLAYERS;
+			game.start(setup);
+			Input inputs[MAX_PLAYERS];
+			int station = -1;
+			int busy = 0;
+			int walking = 0;
+			uint32_t near[MAX_PLAYERS] = { 0 };
+			size_t lines = 0;
+			while (game.getPhase() != Phase::OVER && game.getTick() < 20 * 60 * TICKS)
+			{
+				const Player& me = game.getPlayer(0);
+				inputs[0] = Input();
+				if (game.getPhase() == Phase::PLAYING && !me.mIsOut)
+				{
+					if (me.mStation >= 0)
+					{
+						if (++busy > 9 * TICKS)
+							game.finishWork(0);
+						walking = 0;
+					}
+					else
+					{
+						busy = 0;
+						station = -1;
+						for (const Job& job : me.mJobs)
+						{
+							if (!job.mDone && station < 0)
+								station = job.mStation;
+						}
+						if (station >= 0)
+						{
+							inputs[0] = game.getWay(0, station);
+							unreachable += (++walking == 40 * TICKS) ? 1 : 0;
+						}
+						if (game.getAction(0) == Game::Action::WORK || game.getAction(0) == Game::Action::REPORT)
+							inputs[0].mUse = true;
+					}
+					// For how long has somebody been right there?
+					for (int k = 1; k < game.getNumPlayers(); ++k)
+					{
+						const Player& other = game.getPlayer(k);
+						const bool isClose = (other.mIsSpy && !other.mIsOut && other.mVent < 0 && other.getDeck() == me.getDeck() && std::fabs(other.mX - me.mX) < 34.0f);
+						near[k] = isClose ? (near[k] + 1) : 0;
+					}
+				}
+				if (game.getPhase() == Phase::TALKING && !me.mIsOut)
+				{
+					if (game.getLines().size() > lines && game.canSay(0))
+					{
+						lines = game.getLines().size();
+						for (int k = 1; k < game.getNumPlayers(); ++k)
+						{
+							if (game.getPlayer(k).mIsSpy && !game.getPlayer(k).mIsOut && (lines % 3) == 1)
+							{
+								game.say(0, isNice ? Say::VOUCH : Say::SUSPECT, k, -1);
+								break;
+							}
+						}
+					}
+				}
+				else
+					lines = 0;
+				int crew = 0;
+				for (int k = 0; k < game.getNumPlayers(); ++k)
+					crew += (!game.getPlayer(k).mIsOut && !game.getPlayer(k).mIsSpy) ? 1 : 0;
+				const bool wasIn = !me.mIsOut;
+				game.update(inputs);
+				EventInfo info;
+				while (game.takeEvent(info))
+				{
+					if (info.mEvent != Event::CAPTURE || !wasIn)
+						continue;
+					++captures[0];
+					expected += 1.0f / (float)crew;
+					if (info.mWho == 0)
+					{
+						++captures[1];
+						uint32_t longest = 0;
+						for (int k = 1; k < game.getNumPlayers(); ++k)
+							longest = std::max(longest, near[k]);
+						shortest = std::min(shortest, longest);
+						first += (game.getCapsules().size() == 1 && captures[0] == 0) ? 1 : 0;
+					}
+				}
+			}
+			if (game.getPlayer(0).mIsOut || game.getPhase() == Phase::OVER)
+			{
+				lifetime[isNice ? 1 : 0] += game.getPlayer(0).mIsOut ? 0 : 1;
+				++rounds[isNice ? 1 : 0];
+			}
+		}
+		const int share = (int)((float)captures[1] * 100.0f / expected);
+		check(unreachable == 0, "all stations can be reached (" + std::to_string(unreachable) + " not)");
+		check(share < 115, "the player gets locked up " + std::to_string(share) + " % as often as everybody else (" + std::to_string(captures[1]) + " of " + std::to_string(captures[0]) + ")");
+		const int survived[2] = { lifetime[0] * 100 / std::max(rounds[0], 1), lifetime[1] * 100 / std::max(rounds[1], 1) };
+		check(survived[1] > survived[0] + 5, "those who accuse a spy are still there at the end in " + std::to_string(survived[0]) + " % of the rounds, and those who trust them in " + std::to_string(survived[1]) + " %");
+		RMX_LOG_INFO("The shortest warning: " << shortest << " ticks");
+	}
+
 	// All places can be reached from the floor, and nothing's in the way of something else
 	std::string problems;
 	std::vector<std::pair<int, int>> things;		// Deck and position
@@ -5099,7 +5235,16 @@ static void spyRounds()
 	{
 		if (getRoomAt((float)station.mX, (float)getFloor(station.mRoom / ROOMS_PER_DECK)) != station.mRoom)
 			problems += std::string(station.mName) + " is in the wrong room. ";
-		things.emplace_back(station.mRoom / ROOMS_PER_DECK, station.mX);
+		if (station.mY == FLOOR_Y)
+			things.emplace_back(station.mRoom / ROOMS_PER_DECK, station.mX);
+		else
+		{
+			bool isStanding = false;
+			for (const Platform& platform : PLATFORMS)
+				isStanding = isStanding || (platform.mRoom == station.mRoom && platform.mY == station.mY && station.mX % ROOM_WIDTH >= platform.mX + 14 && station.mX % ROOM_WIDTH <= platform.mX + platform.mWidth - 14);
+			if (!isStanding || station.mY < FLOOR_Y - 76)
+				problems += std::string(station.mName) + " can't be reached. ";
+		}
 	}
 	for (const Vent& vent : VENTS)
 	{
@@ -5129,7 +5274,7 @@ static void spyRounds()
 	Line line;
 	line.mSay = Say::HEADING;
 	line.mWho = 1;
-	line.mPlace = 4;
+	line.mPlace = 9;
 	check(getText(line, names) == "I saw TAILS heading for the Ice Box!", "a sentence: " + getText(line, names));
 
 	Record record;

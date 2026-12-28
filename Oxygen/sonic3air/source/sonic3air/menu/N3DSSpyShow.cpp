@@ -51,12 +51,10 @@ namespace n3ds
 			const uint8 SFX_CAPTURE = 0x5f;
 			const uint8 SFX_VENT = 0x6f;
 			const uint8 SFX_ALARM = 0x9f;
-			const uint8 SFX_BUBBLE = 0x4b;
+			const uint8 SFX_CALLED = 0x4b;
 			const uint8 SFX_LINE = 0x5b;
 			const uint8 SFX_VOTE = 0x45;
 			const uint8 SFX_THROWN = 0x51;
-			const uint8 SFX_PUMP = 0x3c;
-			const uint8 SFX_NOTES[4] = { 0x33, 0x5b, 0x45, 0x4b };
 
 			const int GROUP_SIZES[3] = { 6, 8, 10 };
 			const int GROUP_SPIES[3] = { 1, 1, 2 };
@@ -124,149 +122,6 @@ namespace n3ds
 		}
 
 
-		// The ship on the bottom screen, with the player and what there is to do
-		class MapPage : public bottomscreen::Page
-		{
-		public:
-			const Game* mGame = nullptr;
-			int mMe = 0;
-			std::string mTitle;
-			std::vector<std::string> mLines;		// In a meeting or the lobby
-			bool mIsHidden = true;					// No map now
-			bool mIsNotebook = false;
-
-			virtual Area updatePage(const Touch& touch, uint32_t* canvas, bool everything) override
-			{
-				(void)touch;
-				// Everything that's in the picture, so it only gets drawn if something has changed
-				uint64 state = (uint64)mIsHidden | ((uint64)mLines.size() << 1);
-				for (const std::string& line : mLines)
-					state = state * 31 + rmx::getMurmur2_64(line);
-				++mTicks;
-				if (!mIsHidden && nullptr != mGame && mGame->getNumPlayers() > 0)
-				{
-					const Player& player = mGame->getPlayer(mMe);
-					state = state * 31 + (uint64)((int)player.mX / 6 + ((int)player.mY / 8) * 1000);
-					state = state * 31 + (uint64)player.getJobsDone() + ((uint64)mGame->getTricksDone() << 20) + ((uint64)mGame->getSabotage() << 8) + (uint64)(player.mIsOut ? 0x10000 : 0);
-					state = state * 31 + (uint64)((mTicks / 20) & 1);
-				}
-				if (!everything && state == mLastState)
-					return Area();
-				mLastState = state;
-				mCanvas.setPixels((uint32*)canvas);
-				drawAll();
-				Area area;
-				area.mWidth = gear::Canvas::WIDTH;
-				area.mHeight = gear::Canvas::HEIGHT;
-				return area;
-			}
-
-		private:
-			void drawAll()
-			{
-				mCanvas.fill(Recti(0, 0, 320, 240), rgb(0x080a1c));
-				for (int k = 0; k < 40; ++k)
-					mCanvas.fill(Recti((k * 83) % 320, (k * 47) % 240, 1, 1), rgb(0x484878));
-				mCanvas.drawPanel(Recti(6, 6, 308, 22), rgb(0xffcc33), 90);
-				mCanvas.drawLabel(Recti(6, 6, 308, 22), mTitle, rgb(0xffffff));
-				if (mIsHidden || nullptr == mGame || mGame->getNumPlayers() == 0)
-				{
-					for (size_t k = 0; k < mLines.size(); ++k)
-						mCanvas.drawText((mIsNotebook || mLines.size() > 9) ? global::mOxyfontSmall : global::mOxyfontRegular, Recti(16, 42 + (int)k * 20, 294, 16), mLines[k], 4, (mIsNotebook && mLines[k].find("not seen") != std::string::npos) ? rgb(0x7078a0) : rgb(0xd8e0ff));
-					return;
-				}
-
-				const Player& player = mGame->getPlayer(mMe);
-				const bool blink = ((mTicks / 20) & 1) != 0;
-				const int here = player.getRoom();
-				for (int room = 0; room < NUM_ROOMS; ++room)
-				{
-					const Recti rect = getRect(room);
-					const bool broken = (mGame->getSabotage() != Sabotage::NONE && getRepairRoom(mGame->getSabotage()) == room);
-					mCanvas.fill(rect, broken ? (blink ? rgb(0xb42424) : rgb(0x601018)) : (room == here) ? rgb(0x304888) : rgb(0x18204a));
-					mCanvas.fill(Recti(rect.x, rect.y + rect.height - 2, rect.width, 2), rgb(0xb46c24));
-					mCanvas.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 2, rect.width, 10), getRoomName(room), 5, rgb(0xa8b8f0));
-				}
-				for (const Shaft& shaft : SHAFTS)
-				{
-					const int up = toMapX((float)shaft.mSpringX);
-					const int down = toMapX((float)shaft.mTrapX);
-					const int y = 34 + shaft.mDeck * 46 - 4;
-					for (int k = 0; k < 4; ++k)
-					{
-						mCanvas.fill(Recti(up - k, y - 2 + k, k * 2 + 1, 1), rgb(0xffcc33));
-						mCanvas.fill(Recti(down - k, y + 5 - k, k * 2 + 1, 1), rgb(0xffcc33));
-					}
-				}
-				int row = 0;
-				if (player.mIsSpy)
-				{
-					// The secret ones, for all spies together. The alibis are only on the map
-					for (const Job& trick : mGame->getTricks())
-					{
-						const Station& station = STATIONS[trick.mStation];
-						const int x = toMapX((float)station.mX);
-						const int y = 34 + station.mRoom / ROOMS_PER_DECK * 46 + 30;
-						if (!trick.mDone)
-						{
-							mCanvas.drawDisc((float)x, (float)y, 5.0f, rgb(0x080a1c));
-							for (int k = -3; k <= 3; ++k)
-							{
-								mCanvas.fill(Recti(x + k - 1, y + k, 3, 1), blink ? rgb(0xffffff) : rgb(0xff5548));
-								mCanvas.fill(Recti(x - k - 1, y + k, 3, 1), blink ? rgb(0xffffff) : rgb(0xff5548));
-							}
-						}
-						const Recti line(14 + (row & 1) * 150, 178 + row / 2 * 19, 146, 18);
-						mCanvas.fill(Recti(line.x, line.y + 1, 7, 7), rgb(0xb04848));
-						mCanvas.fill(Recti(line.x + 1, line.y + 2, 5, 5), trick.mDone ? rgb(0xff5548) : rgb(0x080a1c));
-						mCanvas.drawText(global::mOxyfontTiny, Recti(line.x + 12, line.y, 134, 9), station.mName, 4, trick.mDone ? rgb(0x906060) : rgb(0xffc0b8));
-						mCanvas.drawText(global::mOxyfontTiny, Recti(line.x + 12, line.y + 9, 134, 9), getRoomName(station.mRoom), 4, rgb(0x9098c0));
-						++row;
-					}
-				}
-				for (const Job& job : player.mJobs)
-				{
-					const Station& station = STATIONS[job.mStation];
-					const int x = toMapX((float)station.mX);
-					const int y = 34 + station.mRoom / ROOMS_PER_DECK * 46 + 30;
-					if (!job.mDone)
-					{
-						mCanvas.drawDisc((float)x, (float)y, 4.5f, rgb(0x080a1c));
-						mCanvas.drawDisc((float)x, (float)y, 3.2f, (blink && !player.mIsSpy) ? rgb(0xffffff) : rgb(0xffcc33));
-					}
-					if (player.mIsSpy)
-						continue;
-					const std::string text = std::string(station.mName) + "  -  " + getRoomName(station.mRoom);
-					mCanvas.drawText(global::mOxyfontSmall, Recti(26, 176 + row * 12, 280, 12), text, 4, job.mDone ? rgb(0x509060) : rgb(0xd8e0ff));
-					mCanvas.fill(Recti(12, 179 + row * 12, 7, 7), rgb(0x6070b0));
-					mCanvas.fill(Recti(13, 180 + row * 12, 5, 5), job.mDone ? rgb(0x60ff78) : rgb(0x080a1c));
-					++row;
-				}
-				if (player.mIsSpy)
-				{
-					for (const Vent& vent : VENTS)
-					{
-						const int x = toMapX((float)vent.mX);
-						const int y = 34 + vent.mRoom / ROOMS_PER_DECK * 46 + 30;
-						for (int k = 0; k < 3; ++k)
-							mCanvas.fill(Recti(x - 4, y - 3 + k * 3, 9, 2), rgb(0xff5548));
-					}
-				}
-				const float x = (float)toMapX(player.mX);
-				const float y = 34.0f + player.mY * 46.0f / (float)DECK_HEIGHT - 10.0f;
-				mCanvas.drawDisc(x, y, 6.0f, rgb(0x000000));
-				mCanvas.drawDisc(x, y, 4.6f, player.mIsOut ? rgb(0xc8d8ff) : player.mIsSpy ? rgb(0xff5548) : rgb(0x60ff78));
-			}
-			static Recti getRect(int room)		{ return Recti(8 + room % ROOMS_PER_DECK * 76, 34 + room / ROOMS_PER_DECK * 46, 75, 42); }
-			static int toMapX(float x)			{ return 8 + roundToInt(x * 76.0f / (float)ROOM_WIDTH); }
-
-		private:
-			gear::Canvas mCanvas;
-			uint64 mLastState = 0;
-			uint32 mTicks = 0;
-		};
-
-
 		Show::Show()  {}
 		Show::~Show() { stop(); }
 
@@ -274,7 +129,7 @@ namespace n3ds
 		{
 			mCharacter = character;
 			mArt.start();
-			mMap.reset(new MapPage());
+			mMap.reset(new Board());
 			showIntro();
 			gear::lendScreen(mMap.get());
 			setState(State::LOBBY);
@@ -283,11 +138,10 @@ namespace n3ds
 
 		void Show::showIntro()
 		{
-			mMap->mIsHidden = true;
-			mMap->mIsNotebook = false;
+			mMap->mMode = Board::Mode::TEXT;
 			mMap->mTitle = "EGGSPIONAGE";
 			mMap->mLines = { "Robotnik's airship is on its way, and everybody", "has work to do. But somebody on board is a SPY!", "",
-							 "Circle Pad: walk    A: jump    X: do something", "D-Pad: talk to those around you", "Up on a red spring, Down on a trapdoor",
+							 "Circle Pad or D-Pad: walk    A: jump    X: work", "Your jobs: down here, by stylus or buttons", "Up on a red spring, Down on a trapdoor",
 							 "The hearts show how much they trust you.", "Locked in a capsule? Go on as a Flicky!", "An idea by celi" };
 		}
 
@@ -298,6 +152,7 @@ namespace n3ds
 			if (mMap)
 			{
 				gear::lendScreen(nullptr);
+				LittleGame::release();
 				mMap.reset();
 			}
 			mArt.release();
@@ -368,6 +223,7 @@ namespace n3ds
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
 			{
 				mNames[k] = Art::getName(mIsBadnik[k], mGame.getPlayer(k).mCharacter);
+				mArt.getFace(mIsBadnik[k], mGame.getPlayer(k).mCharacter, mMap->mFaces[k]);
 				mShown[k] = 0.0f;
 				mWalked[k] = 0.0f;
 			}
@@ -376,7 +232,7 @@ namespace n3ds
 			mCamera = Vec2f(mGame.getPlayer(mMe).mX - 200.0f, (float)DECK_HEIGHT - 26.0f);
 			mStepTime = 0.0f;
 			mPending = Input();
-			mPuzzle = Puzzle();
+			mMap->mJob.stop();
 			mDarkness = 0.0f;
 			mShake = 0.0f;
 			mCaught = -1.0f;
@@ -384,9 +240,12 @@ namespace n3ds
 			mCorrectVotes = 0;
 			mLastPhase = Phase::PLAYING;
 			mMap->mGame = &mGame;
+			mMap->mNames = mNames;
+			mMap->mTrail.clear();
+			mMap->mCanTalk = false;
+			mMap->mWho = mMap->mPlace = -1;
 			mMap->mTitle = mGame.getPlayer(mMe).mIsSpy ? "THE SHIP  -  AND YOUR SECRET JOBS" : "THE SHIP  -  AND YOUR JOBS";
-			mMap->mIsHidden = false;
-			mMap->mIsNotebook = false;
+			mMap->mMode = Board::Mode::MAP;
 			setState(State::ROLE);
 			playMusic(MUSIC_SHIP);
 			playSound(mGame.getPlayer(mMe).mIsSpy ? SFX_ALARM : SFX_ACCEPT);
@@ -480,7 +339,7 @@ namespace n3ds
 					break;
 
 				case State::GAME:
-					if (start && !mPuzzle.mActive && !isMeeting())
+					if (start && !mMap->mJob.isActive() && !isMeeting())
 					{
 						playSound(SFX_MOVE);
 						mLeaving = true;
@@ -773,8 +632,7 @@ namespace n3ds
 			if (mState == State::LOBBY)
 			{
 				// Who's here
-				mMap->mIsHidden = true;
-				mMap->mIsNotebook = false;
+				mMap->mMode = Board::Mode::TEXT;
 				mMap->mTitle = (mLink == Link::HOST) ? "YOUR SHIP" : (mHostName + "'s SHIP");
 				mMap->mLines = { "On board:" };
 				for (size_t k = 0; k < mPeople.size(); ++k)
@@ -787,14 +645,11 @@ namespace n3ds
 
 		Input Show::readInput()
 		{
-			// The game's own mapping doesn't tell the Circle Pad from the D-Pad, and here it makes a difference
 			const uint32 held = mLeaving ? 0 : hidKeysHeld();
 			Input input;
-			input.mMove = (held & KEY_CPAD_RIGHT) ? 1 : (held & KEY_CPAD_LEFT) ? -1 : 0;
-			if (mGame.getPlayer(mMe).mVent >= 0)
-				input.mMove = (held & (KEY_CPAD_RIGHT | KEY_DRIGHT)) ? 1 : (held & (KEY_CPAD_LEFT | KEY_DLEFT)) ? -1 : 0;		// Nobody to talk to in there
-			input.mUp = (held & KEY_CPAD_UP) != 0;
-			input.mDown = (held & KEY_CPAD_DOWN) != 0;
+			input.mMove = (held & KEY_RIGHT) ? 1 : (held & KEY_LEFT) ? -1 : 0;
+			input.mUp = (held & KEY_UP) != 0;
+			input.mDown = (held & KEY_DOWN) != 0;
 			input.mJumpHeld = (held & (KEY_A | KEY_B)) != 0;
 			return input;
 		}
@@ -812,32 +667,24 @@ namespace n3ds
 
 			if (mGame.getPhase() == Phase::PLAYING)
 			{
-				if (mPuzzle.mActive)
+				if (mMap->mJob.isActive())
 				{
-					updatePuzzle(timeElapsed);
+					updateJob(timeElapsed);
 				}
 				else
 				{
 					mPending.mJump |= (pressed & (KEY_A | KEY_B)) != 0;
 					mPending.mUse |= (pressed & KEY_X) != 0;
 					mPending.mCapture |= (pressed & KEY_Y) != 0;
-					if (pressed & KEY_DUP)
-						mPending.mSay = Say::FOLLOW;
-					else if (pressed & KEY_DDOWN)
-						mPending.mSay = Say::HELP;
-					else if (pressed & KEY_DLEFT)
-						mPending.mSay = Say::WARN;
-					else if (pressed & KEY_DRIGHT)
-						mPending.mSay = Say::TRUST;
 					if (me.mIsSpy && (pressed & KEY_L))
 						mPending.mSabotage = Sabotage::LIGHTS;
 					else if (me.mIsSpy && (pressed & KEY_R))
 						mPending.mSabotage = Sabotage::ENGINE;
 				}
 			}
-			else if (mPuzzle.mActive)
+			else if (mMap->mJob.isActive())
 			{
-				mPuzzle = Puzzle();
+				closeJob();
 				send(Command::CANCEL);
 			}
 
@@ -914,10 +761,13 @@ namespace n3ds
 				if (mLastPhase == Phase::TALKING)
 				{
 					mPhrase = 0;
+					mShowsPhrases = false;
+					mThinkPause = 0.0f;
 					mGroup = 1;
 					mStep = Step::PHRASE;
 					mQuestionTick = 0;
-					mPlace = me.getRoom();
+					mMyRoom = getOwnRoom();
+					mPlace = mMyRoom;
 					mWho = (mMe == 0) ? 1 : 0;
 					showNotes();
 				}
@@ -925,14 +775,18 @@ namespace n3ds
 					mCursor = mGame.getNumPlayers();
 				else if (mLastPhase == Phase::PLAYING)
 				{
-					mMap->mIsHidden = false;
-					mMap->mIsNotebook = false;
+					mMap->mMode = Board::Mode::MAP;
 					mMap->mTitle = me.mIsSpy ? "THE SHIP  -  AND YOUR SECRET JOBS" : "THE SHIP  -  AND YOUR JOBS";
+					mMap->mTrail.clear();
 					mCamera = Vec2f(me.mX - 200.0f, me.mY - 160.0f);
 				}
 			}
+			if (mGame.getPhase() == Phase::PLAYING && !me.mIsOut)
+				mMap->addToTrail(Vec2f(me.mX, me.mY));
 			if (isMeeting() && !mLeaving)
 				updateMeeting();
+			if (isMeeting())
+				updateBoard();
 			updateMusic();
 
 			// Where to look, and what there is to see
@@ -964,13 +818,12 @@ namespace n3ds
 		spynet::Frame Show::takeFrame()
 		{
 			spynet::Frame frame;
-			if (!mPuzzle.mActive && mGame.getPhase() == Phase::PLAYING)
+			if (!mMap->mJob.isActive() && mGame.getPhase() == Phase::PLAYING)
 			{
 				frame.mInput = readInput();
 				frame.mInput.mJump = mPending.mJump;
 				frame.mInput.mUse = mPending.mUse;
 				frame.mInput.mCapture = mPending.mCapture;
-				frame.mInput.mSay = mPending.mSay;
 				frame.mInput.mSabotage = mPending.mSabotage;
 			}
 			mPending = Input();
@@ -1030,7 +883,7 @@ namespace n3ds
 						{
 							mCaught = 0.0f;
 							mShake = 0.6f;
-							mPuzzle = Puzzle();
+							closeJob();
 							playSound(SFX_CAPTURE);
 						}
 						else if (me.mIsOut || (!mGame.getCapsules().empty() && mGame.canSeePlace(mMe, mGame.getCapsules().back().mX, mGame.getCapsules().back().mDeck)))
@@ -1043,9 +896,9 @@ namespace n3ds
 					case Event::SPRING:		if (isMine || isVisible) playSound(SFX_SPRING);  break;
 					case Event::JOB_DONE:	if (isMine) playSound(SFX_ACCEPT);  break;
 					case Event::VENT:		if (isMine || isVisible) playSound(SFX_VENT);  break;
-					case Event::BUSY:		if (isMine) openPuzzle(me.mStation);  break;
+					case Event::BUSY:		if (isMine) openJob(me.mStation);  break;
 					case Event::ALARM:
-						mPuzzle = Puzzle();
+						closeJob();
 						mShake = 0.4f;
 						playSound(SFX_ALARM);
 						break;
@@ -1064,8 +917,7 @@ namespace n3ds
 						mNoticeTime = 0.0f;
 						playSound(SFX_ACCEPT);
 						break;
-					case Event::BUBBLE:		if (isMine || isVisible) playSound(SFX_BUBBLE);  break;
-					case Event::LINE:		playSound(SFX_LINE);  break;
+					case Event::LINE:		playSound((!mGame.getLines().empty() && mGame.getLines().back().mWho == mMe) ? SFX_CALLED : SFX_LINE);  break;
 					case Event::VOTED:		playSound(SFX_VOTE);  break;
 					case Event::THROWN:
 						if (info.mWho >= 0)
@@ -1089,9 +941,8 @@ namespace n3ds
 				spynet::LockedSession()->endRound();
 			mLeaving = false;
 			mRings = onResult(isSpy, mWon, (uint32)mGame.getNumCaptures(mMe), (uint32)mCorrectVotes);
-			mPuzzle = Puzzle();
-			mMap->mIsHidden = true;
-			mMap->mIsNotebook = false;
+			mMap->mJob.stop();
+			mMap->mMode = Board::Mode::TEXT;
 			mMap->mLines.clear();
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
 			{
@@ -1114,150 +965,45 @@ namespace n3ds
 
 		// ----- The work -----
 
-		void Show::openPuzzle(int station)
+		void Show::openJob(int station)
 		{
 			if (station < 0)
 				return;
-			mPuzzle = Puzzle();
-			mPuzzle.mActive = true;
-			mPuzzle.mStation = station;
-			mPuzzle.mWork = STATIONS[station].mWork;
-			uint32 seed = (uint32)svcGetSystemTick() | 1;
-			const auto random = [&](uint32 range)
-			{
-				seed ^= seed << 13;
-				seed ^= seed >> 17;
-				seed ^= seed << 5;
-				return (int)((seed >> 4) % range);
-			};
-			mPuzzle.mLength = (mPuzzle.mWork == Work::SEQUENCE) ? 7 : (mPuzzle.mWork == Work::MEMORY) ? 4 : 3;
-			for (int k = 0; k < 8; ++k)
-				mPuzzle.mOrder[k] = random(4);
-			mPuzzle.mTarget = 0.15f + (float)random(60) * 0.01f;
+			mArt.setBackdrop(station);
+			mMap->mJob.start(station, mGame.getPlayer(mMe).mTampers, (uint32)svcGetSystemTick());
+			mMap->mMode = Board::Mode::JOB;
+			mMap->takeControls();
 			playSound(SFX_MOVE);
 		}
 
-		void Show::updatePuzzle(float timeElapsed)
+		void Show::closeJob()
 		{
-			Puzzle& puzzle = mPuzzle;
-			const uint32 pressed = hidKeysDown();
-			puzzle.mTime += timeElapsed;
-			puzzle.mPressed = std::max(puzzle.mPressed - timeElapsed, 0.0f);
-			if (puzzle.mFlash >= 0.0f)
+			mMap->mJob.stop();
+			if (mMap->mMode == Board::Mode::JOB)
+				mMap->mMode = Board::Mode::MAP;
+		}
+
+		void Show::updateJob(float timeElapsed)
+		{
+			LittleGame& job = mMap->mJob;
+			LittleGame::Controls controls = mMap->takeControls();
+			controls.mPressed = mLeaving ? 0 : hidKeysDown();
+			controls.mKeys = mLeaving ? 0 : hidKeysHeld();
+			job.update(std::min(timeElapsed, 0.05f), controls);
+			const uint8 sound = job.takeSound();
+			if (sound != 0)
+				playSound(sound);
+			if (job.isOver())
 			{
-				puzzle.mFlash += timeElapsed;
-				if (puzzle.mFlash > 0.5f)
-					puzzle.mFlash = -1.0f;
+				closeJob();
+				send(Command::FINISH);
 			}
-			if (puzzle.mDone >= 0.0f)
+			else if (job.wantsToStop())
 			{
-				puzzle.mDone += timeElapsed;
-				if (puzzle.mDone > 0.5f)
-				{
-					puzzle = Puzzle();
-					send(Command::FINISH);
-				}
-				return;
-			}
-			if (puzzle.mTime < 0.15f)
-				return;
-			if (pressed & (KEY_B | KEY_X))
-			{
-				playSound(SFX_BACK);
-				puzzle = Puzzle();
+				closeJob();
 				send(Command::CANCEL);
-				return;
+				playSound(SFX_BACK);
 			}
-			const int direction = (pressed & KEY_UP) ? 0 : (pressed & KEY_RIGHT) ? 1 : (pressed & KEY_DOWN) ? 2 : (pressed & KEY_LEFT) ? 3 : -1;
-			bool done = false;
-			const auto fail = [&]()
-			{
-				playSound(SFX_WRONG);
-				puzzle.mFlash = 0.0f;
-			};
-			switch (puzzle.mWork)
-			{
-				case Work::PUMP:
-					puzzle.mValue = std::max(puzzle.mValue - timeElapsed * 0.08f, 0.0f);
-					if (pressed & KEY_A)
-					{
-						puzzle.mValue += 0.085f;
-						puzzle.mPressed = 0.1f;
-						playSound(SFX_PUMP);
-					}
-					done = (puzzle.mValue >= 1.0f);
-					break;
-
-				case Work::SEQUENCE:
-					if (direction < 0)
-						break;
-					if (direction == puzzle.mOrder[puzzle.mStep])
-					{
-						++puzzle.mStep;
-						playSound(SFX_MOVE);
-					}
-					else
-					{
-						puzzle.mStep = 0;
-						fail();
-					}
-					done = (puzzle.mStep >= puzzle.mLength);
-					break;
-
-				case Work::TIMING:
-				{
-					const float speed = 0.75f + (float)puzzle.mStep * 0.2f;
-					const float way = std::fmod(puzzle.mTime * speed, 2.0f);
-					puzzle.mValue = (way < 1.0f) ? way : (2.0f - way);
-					if ((pressed & KEY_A) == 0)
-						break;
-					if (puzzle.mValue >= puzzle.mTarget && puzzle.mValue <= puzzle.mTarget + 0.17f)
-					{
-						++puzzle.mStep;
-						puzzle.mTarget = std::fmod(puzzle.mTarget + 0.37f, 0.8f);
-						playSound(SFX_VOTE);
-					}
-					else
-						fail();
-					done = (puzzle.mStep >= puzzle.mLength);
-					break;
-				}
-
-				default:
-				{
-					// First they light up one after another
-					const float each = 0.55f;
-					if (puzzle.mShowing < each * (float)puzzle.mLength + 0.3f)
-					{
-						const int before = (int)((puzzle.mShowing - 0.3f) / each);
-						const bool wasOn = (puzzle.mShowing >= 0.3f);
-						puzzle.mShowing += timeElapsed;
-						const int now = (int)((puzzle.mShowing - 0.3f) / each);
-						if (puzzle.mShowing >= 0.3f && (now != before || !wasOn) && now < puzzle.mLength)
-							playSound(SFX_NOTES[puzzle.mOrder[now]]);
-						break;
-					}
-					if (direction < 0)
-						break;
-					puzzle.mLast = direction;
-					puzzle.mPressed = 0.2f;
-					if (direction == puzzle.mOrder[puzzle.mStep])
-					{
-						playSound(SFX_NOTES[direction]);
-						++puzzle.mStep;
-					}
-					else
-					{
-						fail();
-						puzzle.mStep = 0;
-						puzzle.mShowing = -0.4f;			// Once more
-					}
-					done = (puzzle.mStep >= puzzle.mLength);
-					break;
-				}
-			}
-			if (done)
-				puzzle.mDone = 0.0f;
 		}
 
 
@@ -1265,39 +1011,100 @@ namespace n3ds
 
 		void Show::showNotes()
 		{
-			// Whom the player has seen, the latest ones first
-			mMap->mIsHidden = true;
-			mMap->mIsNotebook = true;
-			mMap->mTitle = "YOUR NOTES";
-			std::vector<std::pair<uint32, std::string>> notes;
-			for (int k = 0; k < mGame.getNumPlayers(); ++k)
+			mMap->mMode = Board::Mode::NOTES;
+			mMap->mTitle = "WHERE YOU SAW THEM LAST";
+			mMap->mCanTalk = !mGame.getPlayer(mMe).mIsOut;
+			mMap->takePick();
+		}
+
+		void Show::updateBoard()
+		{
+			// The bottom screen shows either the notes, or all the sentences to tap
+			const bool isTalking = (mGame.getPhase() == Phase::TALKING) && !mGame.getPlayer(mMe).mIsOut;
+			mMap->mCanTalk = isTalking;
+			mMap->mWho = (isTalking && mStep == Step::WHO) ? mWho : (!isTalking && mGame.getPhase() == Phase::VOTING && mCursor < mGame.getNumPlayers()) ? mCursor : -1;
+			mMap->mPlace = (isTalking && mStep == Step::PLACE) ? mPlace : -1;
+			const bool showsPhrases = isTalking && mShowsPhrases && mStep == Step::PHRASE;
+			mMap->mMode = showsPhrases ? Board::Mode::TALK : Board::Mode::NOTES;
+			if (!showsPhrases)
 			{
-				if (k == mMe || mGame.getPlayer(k).mIsOut)
-					continue;
-				const std::vector<Note>& list = mGame.getNotes(mMe, k);
-				const uint32 now = mGame.getMeetingTick();
-				if (list.empty() || list.back().mTick + 90 * TICKS < now)
-				{
-					notes.emplace_back(0, mNames[k] + ":  not seen");
-					continue;
-				}
-				const Note& note = list.back();
-				const uint32 ago = (now - std::min<uint32>(note.mTick, now)) / TICKS;
-				std::string text = mNames[k] + ":  " + getRoomName(note.mRoom);
-				if (note.mHeading >= 0 && note.mHeading != note.mRoom)
-					text += std::string(" > ") + getRoomName(note.mHeading);
-				text += (ago < 2) ? std::string(",  just now") : (",  " + std::to_string(ago) + " s before");
-				notes.emplace_back(note.mTick, text);
+				mMap->mTitle = "WHERE YOU SAW THEM LAST";
+				return;
 			}
-			std::stable_sort(notes.begin(), notes.end(), [](const std::pair<uint32, std::string>& a, const std::pair<uint32, std::string>& b) { return a.first > b.first; });
-			mMap->mLines.clear();
-			for (const auto& pair : notes)
-				mMap->mLines.push_back(pair.second);
+			const Line* question = mGame.getQuestion(mMe);
+			mMap->mTitle = (mGroup == 0 && nullptr != question) ? ("ANSWER " + mNames[question->mFrom] + "!") : std::string("WHAT TO SAY?");
+			mMap->mTabs.clear();
+			for (int group = 0; group < NUM_GROUPS; ++group)
+			{
+				const Phrases phrases = getPhrases(group);
+				mMap->mTabs.push_back(phrases.mList.empty() ? std::string() : std::string(phrases.mTitle));
+			}
+			mMap->mPhrases.clear();
+			for (const Line& line : getPhrases(mGroup).mList)
+				mMap->mPhrases.push_back(getLineText(line));
+			mMap->mTab = mGroup;
+			mMap->mPhrase = mPhrase;
+		}
+
+		int Show::getOwnRoom() const
+		{
+			// A spy who's just been at the wrong place would rather tell where they were before
+			const Player& me = mGame.getPlayer(mMe);
+			const int room = me.getRoom();
+			if (me.mIsSpy && room == mGame.getMeetingPlace())
+			{
+				for (size_t k = mMap->mTrail.size(); k > 0; --k)
+				{
+					const int before = getRoomAt(mMap->mTrail[k - 1].x, mMap->mTrail[k - 1].y);
+					if (before != room)
+						return before;
+				}
+			}
+			return room;
 		}
 
 		Show::Phrases Show::getPhrases(int group) const
 		{
 			Phrases phrases;
+			const auto add = [&](Say say, int who = -1, int place = -1)
+			{
+				Line line;
+				line.mSay = say;
+				line.mFrom = (int8_t)mMe;
+				line.mWho = (int8_t)(needsWho(say) ? who : -1);
+				line.mPlace = (int8_t)(needsPlace(say) ? place : -1);
+				phrases.mList.push_back(line);
+			};
+			const auto addAll = [&](std::initializer_list<Say> list)
+			{
+				for (Say say : list)
+					add(say);
+			};
+
+			// Whole sentences about those who've really been seen, the latest ones first, with the place
+			std::vector<int> seen;
+			const uint32 now = mGame.getMeetingTick();
+			const auto getAgo = [&](int who)  { const std::vector<Note>& notes = mGame.getNotes(mMe, who);  return notes.empty() ? 0xffffffu : (now - std::min<uint32>(notes.back().mTick, now)); };
+			for (int k = 0; k < mGame.getNumPlayers(); ++k)
+			{
+				if (k != mMe && !mGame.getPlayer(k).mIsOut && getAgo(k) < 60 * TICKS)
+					seen.push_back(k);
+			}
+			std::stable_sort(seen.begin(), seen.end(), [&](int a, int b)  { return getAgo(a) < getAgo(b); });
+			const auto addSeen = [&](int who)
+			{
+				const Note& note = mGame.getNotes(mMe, who).back();
+				if (note.mHeading >= 0 && note.mHeading != note.mRoom)
+					add(Say::HEADING, who, note.mHeading);
+				else
+					add(note.mWorked ? Say::SEENWORK : Say::SAW, who, note.mRoom);
+			};
+			const auto addCompany = [&](size_t most)
+			{
+				for (size_t k = 0; k < seen.size() && k < most && getAgo(seen[k]) < 14 * TICKS; ++k)
+					add(Say::WITH, seen[k], mGame.getNotes(mMe, seen[k]).back().mRoom);
+			};
+
 			switch (group)
 			{
 				case 0:
@@ -1306,74 +1113,170 @@ namespace n3ds
 					const Line* question = mGame.getQuestion(mMe);
 					if (nullptr == question)
 						break;
+					const int from = question->mFrom;
+					const int place = (question->mPlace >= 0) ? question->mPlace : mMyRoom;
 					switch (question->mSay)
 					{
-						case Say::ASK:			phrases.mList = { Say::WHERE, Say::WITH, Say::WORKING, Say::ALONE, Say::PASSING, Say::DUNNO };  break;
-						case Say::ASK_WHO:		phrases.mList = { Say::WITH, Say::ALONE, Say::SAWNOBODY, Say::DUNNO };  break;
-						case Say::ASK_SEEN:		phrases.mList = { Say::SAW, Say::HEADING, Say::SEENWORK, Say::SAWNOBODY, Say::DUNNO };  break;
-						case Say::ASK_WHY:		phrases.mList = { Say::SAW, Say::HEADING, Say::NEAR, Say::WITNESS, Say::VENTED, Say::TAMPER, Say::CHANGED, Say::FEELING };  break;
-						case Say::ASK_DOING:	phrases.mList = { Say::WORKING, Say::PASSING, Say::WITH, Say::DENY, Say::LIAR, Say::DUNNO };  break;
+						case Say::ASK:
+							add(Say::WHERE, -1, mMyRoom);
+							add(Say::WORKING, -1, mMyRoom);
+							addCompany(3);
+							add(Say::ALONE, -1, mMyRoom);
+							add(Say::PASSING, -1, mMyRoom);
+							add(Say::DUNNO);
+							break;
+						case Say::ASK_WHO:
+							addCompany(5);
+							add(Say::ALONE, -1, mMyRoom);
+							add(Say::SAWNOBODY);
+							add(Say::DUNNO);
+							break;
+						case Say::ASK_SEEN:
+							for (size_t k = 0; k < seen.size() && k < 7; ++k)
+								addSeen(seen[k]);
+							add(Say::SAWNOBODY);
+							add(Say::DUNNO);
+							break;
+						case Say::ASK_WHY:
+						{
+							// Whom has it been about?
+							int who = -1;
+							for (const Line& line : mGame.getLines())
+							{
+								if (line.mFrom == mMe && line.mWho >= 0 && line.mWho != from)
+									who = line.mWho;
+							}
+							if (who >= 0 && !mGame.getPlayer(who).mIsOut)
+							{
+								if (std::find(seen.begin(), seen.end(), who) != seen.end())
+								{
+									addSeen(who);
+									add(Say::NEAR, who);
+									add(Say::STALKS, who);
+								}
+								add(Say::WITNESS, who);
+								add(Say::CHANGED, who);
+								add(Say::LAZY, who);
+							}
+							add(Say::FEELING);
+							add(Say::DUNNO);
+							break;
+						}
+						case Say::ASK_DOING:
+							add(Say::WORKING, -1, place);
+							add(Say::PASSING, -1, place);
+							addCompany(2);
+							add(Say::DENY);
+							add(Say::LIAR, from);
+							add(Say::DUNNO);
+							break;
 						case Say::SAW:
 						case Say::HEADING:
-						case Say::NEAR:			phrases.mList = { Say::ADMIT, Say::PASSING, Say::WORKING, Say::WITH, Say::LIAR, Say::DENY };  break;
+						case Say::NEAR:
+							add(Say::ADMIT);
+							add(Say::PASSING, -1, place);
+							add(Say::WORKING, -1, place);
+							addCompany(2);
+							add(Say::LIAR, from);
+							add(Say::DENY);
+							break;
 						case Say::WITNESS:
 						case Say::VENTED:
-						case Say::TAMPER:		phrases.mList = { Say::DENY, Say::LIAR, Say::ASK_WHY, Say::WITH, Say::WORKING, Say::WITNESS };  break;
+						case Say::TAMPER:
+							add(Say::DENY);
+							add(Say::LIAR, from);
+							add(Say::WITNESS, from);
+							addCompany(2);
+							add(Say::WORKING, -1, mMyRoom);
+							add(Say::ASK_WHY, from);
+							add(Say::TRUSTME);
+							break;
 						case Say::LIAR:
-						case Say::CHANGED:		phrases.mList = { Say::SORRY, Say::DENY, Say::LIAR, Say::WITH, Say::ASK_WHY };  break;
+						case Say::CHANGED:
+							add(Say::SORRY);
+							add(Say::DENY);
+							add(Say::LIAR, from);
+							addCompany(2);
+							add(Say::ASK_WHY, from);
+							add(Say::TRUSTME);
+							break;
 						case Say::VOUCH:
 						case Say::BACK:
-						case Say::SEENWORK:		phrases.mList = { Say::GRATEFUL, Say::VOUCH, Say::LIAR };  break;
-						case Say::WITH:			phrases.mList = { Say::VOUCH, Say::LIAR, Say::DUNNO };  break;
-						default:				phrases.mList = { Say::DENY, Say::ASK_WHY, Say::WHERE, Say::WITH, Say::LIAR, Say::SUSPECT };  break;
+						case Say::DOUBT:
+						case Say::STAY:
+						case Say::SEENWORK:
+							add(Say::GRATEFUL, from);
+							add(Say::VOUCH, from);
+							add(Say::STAY, from);
+							add(Say::LIAR, from);
+							break;
+						case Say::WITH:
+							add(Say::VOUCH, from);
+							add(Say::LIAR, from);
+							add(Say::DUNNO);
+							break;
+						default:
+							add(Say::DENY);
+							add(Say::ASK_WHY, from);
+							add(Say::WHERE, -1, mMyRoom);
+							addCompany(2);
+							add(Say::LIAR, from);
+							add(Say::SUSPECT, from);
+							add(Say::TRUSTME);
+							break;
 					}
 					break;
 				}
-				case 1:   phrases.mTitle = "ABOUT ME";  phrases.mList = { Say::WHERE, Say::WITH, Say::ALONE, Say::WORKING, Say::PASSING, Say::SAWNOBODY, Say::SORRY };  break;
-				case 2:   phrases.mTitle = "I SAW";		phrases.mList = { Say::SAW, Say::HEADING, Say::NEAR, Say::SEENWORK, Say::NOBODY, Say::TAMPER, Say::VENTED, Say::WITNESS };  break;
-				case 3:   phrases.mTitle = "ACCUSE";	phrases.mList = { Say::SUSPECT, Say::LIAR, Say::CHANGED, Say::STALKS, Say::QUICK, Say::LAZY, Say::ALWAYS, Say::AGREE };  break;
-				case 4:   phrases.mTitle = "DEFEND";	phrases.mList = { Say::VOUCH, Say::BACK, Say::DENY, Say::GRATEFUL };  break;
-				case 5:   phrases.mTitle = "ASK";		phrases.mList = { Say::ASK, Say::ASK_WHO, Say::ASK_SEEN, Say::ASK_WHY, Say::ASK_DOING };  break;
-				default:  phrases.mTitle = "VOTE";		phrases.mList = { Say::VOTEFOR, Say::SKIP };  break;
+				case 1:
+					phrases.mTitle = "ABOUT ME";
+					add(Say::WHERE, -1, mMyRoom);
+					addCompany(1);
+					addAll({ Say::WHERE, Say::WITH, Say::ALONE, Say::WORKING, Say::PASSING, Say::SAWNOBODY, Say::TRUSTME, Say::SORRY });
+					break;
+				case 2:
+					phrases.mTitle = "I SAW";
+					for (size_t k = 0; k < seen.size() && k < 3; ++k)
+						addSeen(seen[k]);
+					addAll({ Say::SAW, Say::HEADING, Say::NEAR, Say::NOBODY, Say::TAMPER, Say::VENTED, Say::WITNESS });
+					break;
+				case 3:   phrases.mTitle = "ACCUSE";	addAll({ Say::SUSPECT, Say::LIAR, Say::BET, Say::CHANGED, Say::STALKS, Say::QUICK, Say::LAZY, Say::ALWAYS, Say::AGREE });  break;
+				case 4:   phrases.mTitle = "DEFEND";	addAll({ Say::VOUCH, Say::DOUBT, Say::SEENWORK, Say::BACK, Say::DENY, Say::GRATEFUL });  break;
+				case 5:   phrases.mTitle = "ASK";		addAll({ Say::ASK, Say::ASK_ALL, Say::ASK_PLACE, Say::ASK_WHO, Say::ASK_SEEN, Say::ASK_WHY, Say::ASK_DOING });  break;
+				default:  phrases.mTitle = "PLANS";		addAll({ Say::VOTEFOR, Say::SKIP, Say::STAY, Say::PAIRS, Say::WATCH, Say::CALM, Say::JOKE });  break;
 			}
 			return phrases;
 		}
 
-		Say Show::getPhrase() const
+		Line Show::getPhrase() const
 		{
 			const Phrases phrases = getPhrases(mGroup);
-			return phrases.mList.empty() ? Say::NONE : phrases.mList[(size_t)mPhrase % phrases.mList.size()];
+			return phrases.mList.empty() ? Line() : phrases.mList[(size_t)mPhrase % phrases.mList.size()];
 		}
 
 		Line Show::getMessage() const
 		{
-			Line line;
-			line.mSay = getPhrase();
-			line.mFrom = (int8_t)mMe;
-			line.mWho = (int8_t)((mStep == Step::PHRASE) ? -1 : mWho);
-			line.mPlace = (int8_t)((mStep == Step::PLACE) ? mPlace : -1);
+			Line line = getPhrase();
+			if (line.mWho < 0 && mStep != Step::PHRASE && needsWho(line.mSay))
+				line.mWho = (int8_t)mWho;
+			if (line.mPlace < 0 && mStep == Step::PLACE)
+				line.mPlace = (int8_t)mPlace;
 			return line;
 		}
 
 		void Show::nextStep()
 		{
-			const Say say = getPhrase();
+			const Line line = getPhrase();
+			const Say say = line.mSay;
 			if (say == Say::NONE)
 				return;
-			if (mStep == Step::PHRASE && needsWho(say))
+			if (mStep == Step::PHRASE && needsWho(say) && line.mWho < 0)
 			{
 				mStep = Step::WHO;
-				// An answer to somebody who's just said something is about them, most of the time
-				if (mGroup == 0 && mAsker >= 0)
-					mWho = mAsker;
 				for (int k = 0; k < mGame.getNumPlayers() && (mWho == mMe || mGame.getPlayer(mWho).mIsOut); ++k)
 					mWho = (mWho + 1) % mGame.getNumPlayers();
-				if (mGroup == 0 && (say == Say::LIAR || say == Say::ASK_WHY || say == Say::GRATEFUL || say == Say::VOUCH))
-					sayIt();
-				else
-					playSound(SFX_MOVE);
+				playSound(SFX_MOVE);
 			}
-			else if (mStep != Step::PLACE && needsPlace(say))
+			else if (mStep != Step::PLACE && needsPlace(say) && line.mPlace < 0)
 			{
 				mStep = Step::PLACE;
 				playSound(SFX_MOVE);
@@ -1384,13 +1287,14 @@ namespace n3ds
 
 		void Show::sayIt()
 		{
-			const Say say = getPhrase();
+			const Line line = getMessage();
 			if (!mGame.canSay(mMe) || mSayPause > 0.0f)
 			{
 				playSound(SFX_WRONG);				// Not so fast
 				return;
 			}
-			send(Command::SAY, say, needsWho(say) ? mWho : -1, needsPlace(say) ? mPlace : -1);
+			send(Command::SAY, line.mSay, line.mWho, line.mPlace);
+			mShowsPhrases = false;
 			mSayPause = (mLink == Link::GUEST) ? 0.6f : 0.1f;
 			mStep = Step::PHRASE;
 			mPhrase = 0;
@@ -1435,6 +1339,15 @@ namespace n3ds
 				return;
 			}
 
+			// Whoever is looking for the right words gets some more time
+			const Board::Pick pick = mMap->takePick();
+			mThinkPause -= 1.0f / 60.0f;
+			if (((hidKeysHeld() & 0xffff) != 0 || pick.mKind != Board::Pick::NONE || mStep != Step::PHRASE) && mThinkPause <= 0.0f && !mIsReady && mGame.canSay(mMe) && mPhaseTime > 1.0f)
+			{
+				send(Command::THINK);
+				mThinkPause = 1.5f;
+			}
+
 			// Somebody has asked something: the answers are right there, unless the player is busy with a sentence
 			const Line* question = mGame.getQuestion(mMe);
 			if (nullptr != question && question->mTick != mQuestionTick && mStep == Step::PHRASE)
@@ -1445,13 +1358,62 @@ namespace n3ds
 				mPhrase = 0;
 				if (question->mPlace >= 0)
 					mPlace = question->mPlace;
-				playSound(SFX_BUBBLE);
+				mSayPause = std::max(mSayPause, 0.35f);		// Not something else by accident
+				mShowsPhrases = true;				// Ready to be tapped
 			}
 			if (nullptr == question && mGroup == 0)
 			{
 				mGroup = 1;
 				mPhrase = 0;
 				mStep = Step::PHRASE;
+			}
+
+			// What the stylus has tapped
+			switch (pick.mKind)
+			{
+				case Board::Pick::SWITCH:
+					if (mStep != Step::PHRASE)
+						mStep = Step::PHRASE;
+					else
+						mShowsPhrases = !mShowsPhrases;
+					playSound(SFX_MOVE);
+					return;
+				case Board::Pick::TAB:
+					if (!getPhrases(pick.mIndex).mList.empty())
+					{
+						mGroup = pick.mIndex;
+						mPhrase = 0;
+						playSound(SFX_MOVE);
+					}
+					return;
+				case Board::Pick::PHRASE:
+					if (mStep == Step::PHRASE && pick.mIndex < (int)getPhrases(mGroup).mList.size())
+					{
+						mPhrase = pick.mIndex;
+						nextStep();
+					}
+					return;
+				case Board::Pick::WHO:
+					if (mStep == Step::WHO && pick.mIndex != mMe && !mGame.getPlayer(pick.mIndex).mIsOut)
+					{
+						mWho = pick.mIndex;
+						nextStep();
+					}
+					return;
+				case Board::Pick::PLACE:
+					if (mStep == Step::PLACE)
+					{
+						mPlace = pick.mIndex;
+						sayIt();
+					}
+					return;
+				default:
+					break;
+			}
+			if ((pressed & KEY_SELECT) && mStep == Step::PHRASE)
+			{
+				mShowsPhrases = !mShowsPhrases;
+				playSound(SFX_MOVE);
 			}
 
 			const int sideways = (pressed & KEY_RIGHT) ? 1 : (pressed & KEY_LEFT) ? -1 : 0;
@@ -1501,7 +1463,7 @@ namespace n3ds
 			}
 			if ((pressed & KEY_B) && mStep != Step::PHRASE)
 			{
-				mStep = (mStep == Step::PLACE && needsWho(getPhrase())) ? Step::WHO : Step::PHRASE;
+				mStep = (mStep == Step::PLACE && needsWho(getPhrase().mSay) && getPhrase().mWho < 0) ? Step::WHO : Step::PHRASE;
 				playSound(SFX_BACK);
 			}
 			if ((pressed & KEY_A) && mPhaseTime > 0.4f)
@@ -1540,8 +1502,6 @@ namespace n3ds
 						renderShip(alpha);
 						renderPeople(alpha);
 						renderHud(alpha);
-						if (mPuzzle.mActive)
-							renderPuzzle(alpha);
 						if (mGame.getPhase() == Phase::ALARM)
 							renderAlarm(alpha);
 					}
@@ -1774,7 +1734,7 @@ namespace n3ds
 				for (int k = 0; k < NUM_STATIONS; ++k)
 				{
 					if (STATIONS[k].mRoom == room && std::fmod(mClock + (float)k * 1.7f, 3.1f) < 0.18f)
-						mArt.drawPart(Part::STATIC, (int)(mClock * 30.0f) * 7 + k, Recti(STATIONS[k].mX - left - 8, y + FLOOR_Y - 29, 16, 16), Color(light, light, light, alpha));
+						mArt.drawPart(Part::STATIC, (int)(mClock * 30.0f) * 7 + k, Recti(STATIONS[k].mX - left - 8, y + STATIONS[k].mY - 29, 16, 16), Color(light, light, light, alpha));
 				}
 			}
 			// The hull below
@@ -1793,7 +1753,7 @@ namespace n3ds
 					if (job.mDone || mRoomLight[station.mRoom] < 0.5f)
 						continue;
 					const int bounce = roundToInt(std::fabs(std::sin(mClock * 4.0f)) * 4.0f);
-					drawArrow(drawer, station.mX - left, station.mRoom / ROOMS_PER_DECK * DECK_HEIGHT + 95 - bounce - top, 2, 6, withAlpha(GOLD, alpha));
+					drawArrow(drawer, station.mX - left, getStationY(station) - 40 - bounce - top, 2, 6, withAlpha(GOLD, alpha));
 				}
 			}
 			for (const Capsule& capsule : mGame.getCapsules())
@@ -1868,20 +1828,6 @@ namespace n3ds
 
 					if (k != mMe && !player.mIsHuman && !player.mIsOut && !mGame.getPlayer(mMe).mIsOut)
 						drawHeart(drawer, roundToInt(x) - 3, nameY + 9, mGame.getTrust(k, mMe), shown);
-
-					// What they say
-					const uint32 age = mGame.getTick() - player.mBubble.mTick;
-					if (player.mBubble.mSay != Say::NONE && age < 130)
-					{
-						const std::string text = getLineText(player.mBubble);
-						const int width = global::mOxyfontSmall.getWidth(text) + 12;
-						const int boxX = clamp(roundToInt(x) - width / 2, 2, 398 - width);
-						const int boxY = std::max(nameY - 22, 24);
-						const float show = shown * std::min((float)(130 - age) / 12.0f, 1.0f);
-						drawBox(drawer, Recti(boxX, boxY, width, 17), Color(0.1f, 0.1f, 0.3f, show), Color(1.0f, 1.0f, 1.0f, show));
-						drawArrow(drawer, clamp(roundToInt(x), 8, 392), boxY + 18, 2, 4, Color(1.0f, 1.0f, 1.0f, show));
-						drawer.printText(global::mOxyfontSmallNoOutline, Recti(boxX, boxY + 1, width, 15), text, 5, Color(0.08f, 0.08f, 0.3f, show));
-					}
 				}
 			}
 			if (mDarkness > 0.0f)
@@ -1922,7 +1868,7 @@ namespace n3ds
 				if (sabotage == Sabotage::ENGINE)
 					text.format("ENGINE OVERHEATS! BOILER ROOM: %d", mGame.getSabotageTicks() / TICKS);
 				else
-					text = "NO LIGHT! THE SWITCH IS IN THE ENGINE ROOM";
+					text = "NO LIGHT! THE SWITCH IS ON THE BRIDGE";
 				drawer.drawRect(Recti(0, 22, 400, 13), blink ? Color(0.75f, 0.1f, 0.1f, alpha * 0.85f) : Color(0.35f, 0.05f, 0.05f, alpha * 0.85f));
 				drawer.printText(global::mOxyfontSmall, Recti(200, 24, 0, 10), text, 5, Color(1.0f, 1.0f, 1.0f, alpha));
 				if (mGame.getRepairPercent() > 0)
@@ -1932,8 +1878,17 @@ namespace n3ds
 				drawer.printText(global::mOxyfontRegular, Recti(200, 26, 0, 10), mNotice, 5, withAlpha(GOLD, alpha * std::min((2.5f - mNoticeTime) * 3.0f, 1.0f)));
 
 			// What the buttons do right now
-			if (mPuzzle.mActive || mGame.getPhase() != Phase::PLAYING)
+			if (mGame.getPhase() != Phase::PLAYING)
 				return;
+			if (mMap->mJob.isActive())
+			{
+				// It's down there, and up here is who's coming
+				drawBox(drawer, Recti(72, 200, 256, 19), withAlpha(BLUE, alpha), withAlpha(NAVY, alpha * 0.92f));
+				drawArrow(drawer, 84, 210, 2, 5, withAlpha(GOLD, alpha));
+				drawArrow(drawer, 316, 210, 2, 5, withAlpha(GOLD, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(200, 205, 0, 10), "On the bottom screen!      B: stop", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				return;
+			}
 			std::vector<std::pair<std::string, uint32>> hints;
 			switch (mGame.getAction(mMe))
 			{
@@ -1990,130 +1945,8 @@ namespace n3ds
 			else if (hints.empty() && mGame.getPhaseTicks() < 14 * TICKS && mGame.getTick() < 20 * TICKS)
 			{
 				drawer.drawRect(Recti(0, 193, 400, 31), Color(0.0f, 0.0f, 0.05f, alpha * 0.6f));
-				drawer.printText(global::mOxyfontSmall, Recti(200, 196, 0, 10), "D-Pad   Up: Follow me!   Down: Come here!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
-				drawer.printText(global::mOxyfontSmall, Recti(200, 210, 0, 10), "Left: Look out for...!   Right: I trust you!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
-			}
-		}
-
-		void Show::renderPuzzle(float alpha)
-		{
-			Drawer& drawer = EngineMain::instance().getDrawer();
-			const Puzzle& puzzle = mPuzzle;
-			const bool wrong = (puzzle.mFlash >= 0.0f);
-			const bool done = (puzzle.mDone >= 0.0f);
-			const Recti box(80, 48, icons::SCREEN_WIDTH, icons::SCREEN_HEIGHT);
-			const Color white(1.0f, 1.0f, 1.0f, alpha);
-			mArt.drawWindow(box.x - icons::SCREEN_X, box.y - icons::SCREEN_Y, white);
-			if (done || wrong)
-			{
-				const Color color = withAlpha(done ? GREEN : RED, alpha);
-				drawer.drawRect(Recti(box.x, box.y, box.width, 2), color);
-				drawer.drawRect(Recti(box.x, box.y + box.height - 2, box.width, 2), color);
-				drawer.drawRect(Recti(box.x, box.y, 2, box.height), color);
-				drawer.drawRect(Recti(box.x + box.width - 2, box.y, 2, box.height), color);
-			}
-			const bool isTrick = mGame.getPlayer(mMe).mTampers;
-			drawer.printText(global::mOxyfontRegular, Recti(200, box.y + 8, 0, 10), std::string(isTrick ? "SABOTAGE!  " : "") + STATIONS[puzzle.mStation].mName, 5, withAlpha(isTrick ? RED : GOLD, alpha));
-			const auto drawRings = [&](int x, int y, int step, int count, int size)
-			{
-				for (int k = 0; k < count; ++k)
-					mArt.drawPart(Part::RING, 0, Recti(x + k * step, y, size, size), (k < puzzle.mStep) ? white : Color(0.25f, 0.28f, 0.4f, alpha));
-			};
-			const char* hint = "";
-			switch (puzzle.mWork)
-			{
-				case Work::PUMP:
-				{
-					// It grows with each push
-					hint = "A, A, A! As fast as you can!";
-					const float value = std::min(puzzle.mValue, 1.0f);
-					const int size = 24 + roundToInt(value * 40.0f);
-					const int squash = (puzzle.mPressed > 0.0f) ? 5 : 0;
-					mArt.drawPart(Part::ICON, puzzle.mStation, Recti(152 - (size + squash) / 2, box.y + 96 - size + squash, size + squash, size - squash), white);
-					for (int k = 0; k < 10; ++k)
-					{
-						const Recti rect(214 + k / 2, box.y + 90 - k * 7, 44 - k, 6);
-						const bool isOn = (value * 10.0f > (float)k + 0.05f);
-						const uint32 light = (k >= 8) ? 0x70ff80 : (k >= 5) ? 0xfcd800 : 0xfc9024;
-						drawer.drawRect(rect, isOn ? withAlpha(light, alpha) : Color(0.18f, 0.2f, 0.33f, alpha));
-						if (isOn)
-							drawer.drawRect(Recti(rect.x, rect.y, rect.width, 2), Color(1.0f, 1.0f, 1.0f, alpha * 0.5f));
-						drawer.drawRect(Recti(rect.x, rect.y + 5, rect.width, 1), Color(0.0f, 0.0f, 0.0f, alpha * 0.35f));
-					}
-					break;
-				}
-				case Work::SEQUENCE:
-				{
-					hint = "Press the arrows, one after another";
-					for (int k = 0; k < puzzle.mLength; ++k)
-					{
-						const int x = 200 + (k * 2 - puzzle.mLength + 1) * 15;
-						const bool isNext = (k == puzzle.mStep);
-						const bool isGone = (k < puzzle.mStep);
-						const int y = box.y + 60 - (isNext ? roundToInt(std::fabs(std::sin(puzzle.mTime * 6.0f)) * 3.0f) : 0);
-						if (isGone)
-						{
-							mArt.drawPart(Part::RING, 0, Recti(x - 8, y - 8, 16, 16), white);
-							continue;
-						}
-						mArt.drawPart(Part::BUTTON, 0, Recti(x - 13, y - 13, 26, 26), isNext ? white : Color(0.5f, 0.5f, 0.6f, alpha));
-						drawArrow(drawer, x + 1, y + 1, puzzle.mOrder[k], 8, Color(0.0f, 0.0f, 0.15f, alpha));
-						drawArrow(drawer, x, y, puzzle.mOrder[k], 8, isNext ? withAlpha(0xfcfc24, alpha) : Color(0.6f, 0.62f, 0.75f, alpha));
-					}
-					break;
-				}
-				case Work::TIMING:
-				{
-					// A ring rolls to and fro
-					hint = "A when the ring is in the green part";
-					const Recti bar(100, box.y + 52, 200, 14);
-					drawer.drawRect(Recti(bar.x - 2, bar.y - 2, bar.width + 4, bar.height + 4), withAlpha(0xfcb400, alpha));
-					const auto drawPart = [&](const Recti& rect, uint32 color)
-					{
-						drawer.drawRect(rect, withAlpha(color, alpha));
-						drawer.drawRect(Recti(rect.x, rect.y, rect.width, 3), Color(1.0f, 1.0f, 1.0f, alpha * 0.4f));
-						drawer.drawRect(Recti(rect.x, rect.y + rect.height - 4, rect.width, 4), Color(0.0f, 0.0f, 0.0f, alpha * 0.35f));
-					};
-					drawPart(bar, 0xb42424);
-					drawPart(Recti(bar.x + roundToInt(puzzle.mTarget * 200.0f), bar.y, 34, bar.height), 0x24d824);
-					const int x = bar.x + roundToInt(puzzle.mValue * 197.0f) + 1;
-					drawer.drawRect(Recti(x - 1, bar.y - 4, 3, bar.height + 6), white);
-					mArt.drawPart(Part::RING, 0, Recti(x - 8, bar.y - 21, 16, 16), white);
-					drawRings(200 - puzzle.mLength * 10 + 2, box.y + 82, 20, puzzle.mLength, 16);
-					break;
-				}
-				default:
-				{
-					const float each = 0.55f;
-					const float time = puzzle.mShowing - 0.3f;
-					const bool isShowing = (puzzle.mShowing < each * (float)puzzle.mLength + 0.3f);
-					hint = isShowing ? "Watch closely..." : "And now you, with the D-Pad!";
-					int lit = -1;
-					if (isShowing && time >= 0.0f && std::fmod(time, each) < each * 0.75f)
-						lit = puzzle.mOrder[std::min((int)(time / each), puzzle.mLength - 1)];
-					else if (!isShowing && puzzle.mPressed > 0.0f)
-						lit = puzzle.mLast;
-					for (int k = 0; k < 4; ++k)
-					{
-						const int x = 200 + ((k == 1) ? 32 : (k == 3) ? -32 : 0);
-						const int y = box.y + 66 + ((k == 0) ? -22 : (k == 2) ? 22 : 0);
-						const int size = (k == lit) ? 34 : 28;
-						if (k == lit)
-							drawer.drawRect(Recti(x - 19, y - 1, 38, 2), Color(1.0f, 1.0f, 1.0f, alpha * 0.8f));
-						mArt.drawPart(Part::SPHERE, k, Recti(x - size / 2, y - size / 2, size, size), (k == lit) ? white : Color(0.42f, 0.42f, 0.5f, alpha));
-					}
-					drawRings(box.x + 12, box.y + 90, 13, puzzle.mLength, 11);
-					break;
-				}
-			}
-			drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 109, 0, 10), done ? "Done!" : wrong ? "Oops!" : hint, 5, done ? withAlpha(GREEN, alpha) : wrong ? withAlpha(RED, alpha) : white);
-			drawer.printText(global::mOxyfontTiny, Recti(box.x + box.width - 8, box.y + 120, 0, 8), "B: stop", 6, withAlpha(BLUE, alpha * 0.8f));
-			// The screen flickers when it goes on, and at a mistake
-			const float flicker = (puzzle.mTime < 0.14f) ? 1.0f : (wrong && puzzle.mFlash < 0.12f) ? 0.4f : 0.0f;
-			if (flicker > 0.0f)
-			{
-				for (int k = 0; k < 15 * 8; ++k)
-					mArt.drawPart(Part::STATIC, (int)(puzzle.mTime * 60.0f) * 11 + k * 5, Recti(box.x + 2 + k % 15 * 16, box.y + 2 + k / 15 * 16, std::min(16, box.width - 4 - k % 15 * 16), 16), Color(1.0f, 1.0f, 1.0f, alpha * flicker));
+				drawer.printText(global::mOxyfontSmall, Recti(200, 196, 0, 10), "Circle Pad or D-Pad: walk      A: jump, also up to the ledges", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(200, 210, 0, 10), "The map remembers where you've been, and where you saw the others", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 		}
 
@@ -2168,6 +2001,28 @@ namespace n3ds
 				drawHeart(drawer, rect.x + rect.width - 11, rect.y + 19, mGame.getTrust(index, mMe), alpha);
 		}
 
+		void Show::printLine(Font& font, int x, int y, const std::string& text, const Color& color, float alpha)
+		{
+			// The player's own name stands out
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const std::string& name = mNames[mMe];
+			const size_t from = text.find(name);
+			if (from == std::string::npos)
+			{
+				drawer.printText(font, Recti(x, y, 0, 10), text, 4, color);
+				return;
+			}
+			const std::string before = text.substr(0, from);
+			const int nameX = x + (before.empty() ? 0 : font.getWidth(before));
+			const int width = font.getWidth(name);
+			if (!before.empty())
+				drawer.printText(font, Recti(x, y, 0, 10), before, 4, color);
+			drawer.drawRect(Recti(nameX - 1, y + 9, width + 2, 1), withAlpha(GREEN, alpha));
+			drawer.printText(font, Recti(nameX, y, 0, 10), name, 4, withAlpha(GREEN, alpha));
+			if (from + name.length() < text.length())
+				drawer.printText(font, Recti(nameX + width, y, 0, 10), text.substr(from + name.length()), 4, color);
+		}
+
 		void Show::renderMeeting(float alpha)
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();
@@ -2177,14 +2032,26 @@ namespace n3ds
 			mArt.drawRoom(DINING_HALL, -8, 40, Color(0.3f, 0.3f, 0.4f, alpha));
 
 			for (int k = 0; k < count; ++k)
-				renderPlayerBox(k, Recti(3 + (k & 1) * 85, 20 + (k / 2) * 29, 83, 28), (isVoting && mCursor == k && !me.mIsOut) || (!isVoting && !me.mIsOut && mStep != Step::PHRASE && needsWho(getPhrase()) && mWho == k), alpha);
+				renderPlayerBox(k, Recti(3 + (k & 1) * 85, 20 + (k / 2) * 29, 83, 28), (isVoting && mCursor == k && !me.mIsOut) || (!isVoting && !me.mIsOut && mStep != Step::PHRASE && getMessage().mWho == k), alpha);
 			const int seconds = (isVoting ? mGame.getVotingTicksLeft() : mGame.getTalkingTicksLeft()) / TICKS;
 			drawer.printText(global::mOxyfontRegular, Recti(6, 6, 0, 10), isVoting ? "WHO IS THE SPY?" : "THE MEETING", 4, withAlpha(GOLD, alpha));
 			drawer.printText(global::mOxyfontRegular, Recti(394, 6, 0, 10), std::to_string(seconds), 6, (seconds < 6) ? withAlpha(RED, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
 
 			const Line* question = (isVoting || me.mIsOut) ? nullptr : mGame.getQuestion(mMe);
-			if (nullptr != question && std::fmod(mClock, 1.0f) < 0.75f)
-				drawer.printText(global::mOxyfontSmall, Recti(240, 7, 0, 10), mNames[question->mFrom] + " is talking to you!", 5, withAlpha(RED, alpha));
+			const int awaited = isVoting ? -1 : (mGame.getAwaited() >= 0) ? mGame.getAwaited() : mGame.getThinking();
+			if (nullptr != question)
+			{
+				if (std::fmod(mClock, 1.0f) < 0.75f || awaited != mMe)
+					drawer.printText(global::mOxyfontSmall, Recti(240, 5, 0, 10), mNames[question->mFrom] + " is talking to you!", 5, withAlpha(RED, alpha));
+			}
+			else if (awaited >= 0 && awaited != mMe)
+				drawer.printText(global::mOxyfontSmall, Recti(240, 5, 0, 10), "Waiting for " + mNames[awaited] + "...", 5, withAlpha(BLUE, alpha));
+			if (!isVoting && mGame.getAwaited() >= 0)
+			{
+				// Everybody waits, so there's no hurry
+				drawer.drawRect(Recti(180, 16, 120, 3), Color(0.15f, 0.18f, 0.4f, alpha));
+				drawer.drawRect(Recti(180, 16, roundToInt(mGame.getAwaitedPart() * 120.0f), 3), withAlpha((mGame.getAwaited() == mMe) ? GOLD : BLUE, alpha));
+			}
 
 			// What has been said, the newest at the bottom
 			const Recti chat(175, 20, 222, 145);
@@ -2199,6 +2066,12 @@ namespace n3ds
 				const bool isNew = (k == (int)lines.size() - 1);
 				if (isNew)
 					drawer.drawRect(Recti(chat.x + 3, y, chat.width - 6, 23), Color(0.2f, 0.26f, 0.5f, alpha * 0.8f));
+				if (line.mWho == mMe)
+				{
+					// That's about the player
+					drawer.drawRect(Recti(chat.x + 3, y, chat.width - 6, 23), withAlpha(GOLD, alpha * (isNew ? (0.26f + 0.12f * std::sin(mClock * 7.0f)) : 0.2f)));
+					drawer.drawRect(Recti(chat.x + 3, y, 2, 23), withAlpha(GOLD, alpha));
+				}
 				mArt.drawPortrait(mIsBadnik[line.mFrom], mGame.getPlayer(line.mFrom).mCharacter, Recti(chat.x + 5, y + 1, 26, 22), Color(1.0f, 1.0f, 1.0f, alpha));
 				drawer.printText(global::mOxyfontTiny, Recti(chat.x + 34, y + 2, 0, 8), mNames[line.mFrom], 4, getNameColor(line.mFrom, alpha * 0.85f));
 				const bool strong = (line.mSay == Say::WITNESS || line.mSay == Say::FOUND || line.mSay == Say::VENTED || line.mSay == Say::TAMPER);
@@ -2207,7 +2080,7 @@ namespace n3ds
 				const Color textColor = strong ? withAlpha(0xffa098, alpha) : Color(1.0f, 1.0f, 1.0f, alpha);
 				if (fits)
 				{
-					drawer.printText(global::mOxyfontSmall, Recti(chat.x + 34, y + 11, 0, 10), text, 4, textColor);
+					printLine(global::mOxyfontSmall, chat.x + 34, y + 11, text, textColor, alpha);
 					continue;
 				}
 				// In small print then, and in two lines if there's no other way
@@ -2215,11 +2088,11 @@ namespace n3ds
 				while (split != std::string::npos && split > 0 && global::mOxyfontTiny.getWidth(text.substr(0, split)) > chat.width - 38)
 					split = text.rfind(' ', split - 1);
 				if (split == std::string::npos || split >= text.length())
-					drawer.printText(global::mOxyfontTiny, Recti(chat.x + 34, y + 12, 0, 10), text, 4, textColor);
+					printLine(global::mOxyfontTiny, chat.x + 34, y + 12, text, textColor, alpha);
 				else
 				{
-					drawer.printText(global::mOxyfontTiny, Recti(chat.x + 34, y + 9, 0, 10), text.substr(0, split), 4, textColor);
-					drawer.printText(global::mOxyfontTiny, Recti(chat.x + 34, y + 16, 0, 10), text.substr(split + 1), 4, textColor);
+					printLine(global::mOxyfontTiny, chat.x + 34, y + 9, text.substr(0, split), textColor, alpha);
+					printLine(global::mOxyfontTiny, chat.x + 34, y + 16, text.substr(split + 1), textColor, alpha);
 				}
 			}
 
@@ -2251,7 +2124,7 @@ namespace n3ds
 				drawer.printText(global::mOxyfontSmallNoOutline, Recti(200, 178, 0, 10), getLineText(getMessage()), 5, Color(0.08f, 0.08f, 0.3f, alpha));
 				drawArrow(drawer, 30, 183, 3, 4, Color(0.2f, 0.3f, 0.7f, alpha));
 				drawArrow(drawer, 370, 183, 1, 4, Color(0.2f, 0.3f, 0.7f, alpha));
-				const bool isLast = !isWho || !needsPlace(getPhrase());
+				const bool isLast = !isWho || !needsPlace(getPhrase().mSay);
 				drawer.printText(global::mOxyfontRegular, Recti(200, 195, 0, 10), isWho ? ("Who?  " + mNames[mWho]) : (std::string("Where?  ") + getRoomName(mPlace)), 5, withAlpha(GOLD, alpha));
 				drawer.printText(global::mOxyfontTiny, Recti(200, 210, 0, 8), isLast ? "D-Pad: choose     A: say it     B: back" : "D-Pad: choose     A: next     B: back", 5, withAlpha(BLUE, alpha));
 				return;
@@ -2276,15 +2149,14 @@ namespace n3ds
 				const bool selected = (k == mPhrase);
 				if (selected)
 					drawer.drawRect(Recti(8, y, 384, 12), Color(0.95f, 0.96f, 1.0f, alpha));
-				Line line;
-				line.mSay = phrases.mList[k];
+				const Line& line = phrases.mList[k];
 				drawer.printText(selected ? global::mOxyfontSmallNoOutline : global::mOxyfontSmall, Recti(26, y + 1, 0, 10), getLineText(line), 4, selected ? Color(0.08f, 0.08f, 0.3f, alpha) : Color(0.75f, 0.8f, 1.0f, alpha));
 			}
 			if (first3 > 0)
 				drawArrow(drawer, 16, 187, 0, 4, withAlpha(GOLD, alpha));
 			if (first3 + 3 < numPhrases)
 				drawArrow(drawer, 16, 213, 2, 4, withAlpha(GOLD, alpha));
-			drawer.printText(global::mOxyfontTiny, Recti(388, 210, 0, 8), "START: vote", 6, withAlpha(BLUE, alpha));
+			drawer.printText(global::mOxyfontTiny, Recti(388, 210, 0, 8), mShowsPhrases ? "SELECT: notes     START: vote" : "SELECT: tap a sentence     START: vote", 6, withAlpha(BLUE, alpha));
 		}
 
 		void Show::renderReveal(float alpha)

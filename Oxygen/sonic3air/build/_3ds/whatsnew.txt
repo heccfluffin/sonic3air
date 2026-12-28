@@ -8,6 +8,15 @@
 - Somebody has to go? A CPU takes over for them, and the round goes on. Even if it was the captain. You can also come aboard while the others are on their way, and be there in the next round.
 - All of you need the very same build of the game.
 - Sonic and his friends or badniks? Now you can have both on board, all mixed up. For playing alone, too.
+- Eggspionage has a new airship: two long decks with twelve rooms, and ledges to jump up to.
+- Sixteen little games for your jobs, one for each, on the bottom screen: pump up a balloon, feed the Flickies, sort parcels, try the slot machine from the bonus stage... With the stylus or the buttons, whatever you like.
+- The map remembers things for you: where you've been, where you saw everybody last, and where they went. You have it in the meetings, too.
+- Meetings take their time now. When it's your turn or somebody asks you something, the others wait for your answer, and you can just tap it. There are answers with the places and people from your own notes, but only those you've really seen.
+- Ten new things to say, your name stands out when somebody mentions you, and nobody talks outside of the meetings anymore. So the D-Pad walks as well.
+- The spies play with more plans, and they play fair: no more getting locked up out of nowhere, over and over. If a spy trusts you, they leave you for later. All that is based on feedback and ideas from testers. Thank you!
+- Mantis is in one piece again, and the Flickies look where they fly.
+- The update's download is a real game now: jump, roll, collect rings, watch out for the spikes and beat your best score. Sonic only runs by himself if you haven't pressed anything for ten seconds.
+- Ring Bank: better vaults make more rings a minute, with one more at the levels 2, 4, 7, 11 and so on. The expensive ones start with two or three. Heists are still the best way to get rich.
 - The loading screen on the top screen has the same look as the one on the bottom screen now.
 
 ## b155 | Dec 28, 2026

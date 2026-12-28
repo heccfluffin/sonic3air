@@ -1942,7 +1942,7 @@ namespace n3ds
 							const uint32 level = ringbank::get().getVault(mVault).mLevel;
 							RMX_LOG_INFO("Ring Bank: vault " << mVault << " is level " << level << " now");
 							gearsounds::play(Sound::BUY);
-							setStatus("Robotnik: Say hello to the " + getLevelName(level) + "! What's next?", rgb(0x80ffa0), 5.0f);
+							setStatus("Robotnik: Say hello to the " + getLevelName(level) + "! It all makes " + formatNumber(ringbank::get().getRingsPerMinute()) + " rings a minute now.", rgb(0x80ffa0), 5.0f);
 							break;
 						}
 
@@ -4315,6 +4315,7 @@ namespace n3ds
 								}
 							}
 							mDraw.drawText(global::mOxyfontSmall, Recti(picture.x + 5, picture.y + 40, 100, 14), getVaultTheme(k).mName, 4, rgb(0xffffff));
+							mDraw.drawText(global::mOxyfontTiny, Recti(picture.x + 5, picture.y + 32, 90, 10), "+" + formatNumber(ringbank::getVaultRate(k, std::max<uint32>(vault.mLevel, 1))) + " A MINUTE", 4, owned ? rgb(0xffe890) : rgb(0xe0e0e8));
 							if (owned)
 							{
 								mDraw.drawText(global::mOxyfontSmall, Recti(picture.x + 80, picture.y + 40, picture.width - 85, 14), "LV " + std::to_string(vault.mLevel), 6, rgb(0xffe060));

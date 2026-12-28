@@ -350,12 +350,16 @@ in zones you've already reached. They count in a normal game and in Act Select.
   third mistake, just for the record. Saved in `savedata/3ds_quiz.txt`. You play as whoever is chosen for the Chaos Challenge.
 - **Eggspionage** (3DS menu, CHALLENGE; an idea by celi): six, eight or ten of you aboard Robotnik's airship, one or two of them spies in disguise.
   You're one of them, the others are CPUs or friends. In the lobby you choose Sonic's friends, badniks or both, who you are, how many, and your part (or a surprise).
-  Walk with the Circle Pad, jump with **A**, do something with **X**; Up on a red spring and Down on a trapdoor lead to the other decks, and the D-Pad
-  talks to those around you. The map and your jobs are on the bottom screen. The crew wins by finishing all jobs or by throwing all spies off the ship.
+  Walk with the Circle Pad or the D-Pad, jump with **A** (also up to the ledges), do something with **X**; Up on a red spring and Down on a trapdoor
+  lead to the other deck. The bottom screen has the map with your jobs. It shows where you've been, and everybody's head where you saw them last, with
+  an arrow for where they went. A job opens its little game there: play it with the stylus or the buttons, **B** stops.
+  The crew wins by finishing all jobs or by throwing all spies off the ship.
   Spies lock somebody up with **Y**, turn off the lights with **L**, overheat the engine with **R**, use the vents with **X**, and have secret jobs (red
-  crosses on the map); they win when there are as many of them as of the others, when nobody fixes the engine, or when all secret jobs are done. Report a capsule with **X**, or press
-  the red button in the Dining Hall, and everybody meets. There: Left / Right for the kind of phrase, Up / Down for the phrase, **A** to choose it and then
-  who and where, **START** to vote. The hearts show how much each of them trusts you. The first three wins of a day bring rings for the Ring Bank.
+  crosses on the map); they win when there are as many of them as of the others, when nobody fixes the engine, or when all secret jobs are done.
+  Report a capsule with **X**, or press the red button in the Dining Hall, and everybody meets. The bottom screen then has your notes (who you saw, where
+  and when) and the page with things to say: tap one, or use the D-Pad and **A**. **SELECT** goes from one page to the other. If somebody asks you
+  something, there are answers taken from your own notes, and the others wait while you choose. **START** votes. The hearts show how much each of them
+  trusts you. The first three wins of a day bring rings for the Ring Bank.
   - **With friends nearby:** up to six 3DSes on one ship, and CPUs play the others. In the lobby, one of you sets "Playing" to "Open a ship" and presses
     **A**, the others choose "Join a ship". Everybody picks a character, and the captain picks the rest and starts with **A**. Friends have light blue names.
     All of you need the very same build. If somebody leaves or loses the connection, a CPU takes over, and if it's the captain, everybody goes on alone from there.
@@ -533,7 +537,7 @@ color themes.
   When it's full, kick it three times: it pops open, and you get what's shown as the next prize. There are three color themes, five
   pranks, a bonus box and vouchers, the last of the eleven at 30,000 rings; after that, there's a bonus box or two vouchers every
   10,000. Friends nearby bring the rings they collect as well (up to 100 the first time, and 2,000 a day from each). They keep theirs.
-  The bank also earns a ring by itself each minute, one more for each vault you bought and for the Savings Plan, and Robotnik pays 100 rings for each day you play, 50 more for each vault you bought
+  The bank also earns a few rings by itself each minute you play: one to three for each vault, one more at a vault's levels 2, 4, 7, 11 and so on, and one for the Savings Plan (a heist pays a lot more), and Robotnik pays 100 rings for each day you play, 50 more for each vault you bought
   and 10 for each upgrade of a vault.
   - **Upgrades:** the same rings also pay for new parts for the Gear. That takes nothing out of the capsule, and nothing away from the prizes.
     There's the **Badnik Radar** (300 rings), the **Egg Radio** (800), a **Savings Plan** that pays 50 rings each day you play (1,500), and for
