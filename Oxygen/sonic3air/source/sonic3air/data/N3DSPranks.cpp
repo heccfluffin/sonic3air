@@ -475,7 +475,7 @@ namespace n3ds
 				}
 				else if (picture == SPRING || picture == SPRING_OUT)
 				{
-					drawFromRom(0x37fb50, 0x9040, 0x02375c, 0x04a4, (picture == SPRING) ? 0 : 2, 0x0a8b7c);
+					drawFromRom(0x1927fe, 0x9280, 0x02375c, 0x04a4, (picture == SPRING) ? 0 : 2, 0x0a8b7c);
 				}
 				else if (picture >= CLAW_OPEN && picture <= CHAIN)
 				{

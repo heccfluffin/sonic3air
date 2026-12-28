@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyShow.h"
+#include "sonic3air/menu/N3DSSpyIcons.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/GameMenuBase.h"
@@ -476,6 +477,8 @@ namespace n3ds
 			const uint32 held = hidKeysHeld();
 			Input input;
 			input.mMove = (held & KEY_CPAD_RIGHT) ? 1 : (held & KEY_CPAD_LEFT) ? -1 : 0;
+			if (mGame.getPlayer(0).mVent >= 0)
+				input.mMove = (held & (KEY_CPAD_RIGHT | KEY_DRIGHT)) ? 1 : (held & (KEY_CPAD_LEFT | KEY_DLEFT)) ? -1 : 0;		// Nobody to talk to in there
 			input.mUp = (held & KEY_CPAD_UP) != 0;
 			input.mDown = (held & KEY_CPAD_DOWN) != 0;
 			input.mJumpHeld = (held & (KEY_A | KEY_B)) != 0;
@@ -771,7 +774,7 @@ namespace n3ds
 			switch (puzzle.mWork)
 			{
 				case Work::PUMP:
-					puzzle.mValue = std::max(puzzle.mValue - timeElapsed * 0.16f, 0.0f);
+					puzzle.mValue = std::max(puzzle.mValue - timeElapsed * 0.08f, 0.0f);
 					if (pressed & KEY_A)
 					{
 						puzzle.mValue += 0.085f;
@@ -1263,6 +1266,12 @@ namespace n3ds
 					continue;
 				const float light = 0.22f + 0.78f * mRoomLight[room];
 				mArt.drawRoom(room, x, y, alarm ? Color(light, light * 0.62f, light * 0.62f, alpha) : Color(light, light, light, alpha));
+				// Now and then the monitors lose their picture for a moment
+				for (int k = 0; k < NUM_STATIONS; ++k)
+				{
+					if (STATIONS[k].mRoom == room && std::fmod(mClock + (float)k * 1.7f, 3.1f) < 0.18f)
+						mArt.drawPart(Part::STATIC, (int)(mClock * 30.0f) * 7 + k, Recti(STATIONS[k].mX - left - 8, y + FLOOR_Y - 29, 16, 16), Color(light, light, light, alpha));
+				}
 			}
 			// The hull below
 			if (SHIP_HEIGHT - top < 240)
@@ -1280,7 +1289,7 @@ namespace n3ds
 					if (job.mDone || mRoomLight[station.mRoom] < 0.5f)
 						continue;
 					const int bounce = roundToInt(std::fabs(std::sin(mClock * 4.0f)) * 4.0f);
-					drawArrow(drawer, station.mX - left, station.mRoom / ROOMS_PER_DECK * DECK_HEIGHT + 86 - bounce - top, 2, 6, withAlpha(GOLD, alpha));
+					drawArrow(drawer, station.mX - left, station.mRoom / ROOMS_PER_DECK * DECK_HEIGHT + 95 - bounce - top, 2, 6, withAlpha(GOLD, alpha));
 				}
 			}
 			for (const Capsule& capsule : mGame.getCapsules())
@@ -1488,26 +1497,45 @@ namespace n3ds
 			const Puzzle& puzzle = mPuzzle;
 			const bool wrong = (puzzle.mFlash >= 0.0f);
 			const bool done = (puzzle.mDone >= 0.0f);
-			const uint32 border = done ? GREEN : wrong ? RED : GOLD;
-			const Recti box(80, 48, 240, 132);
-			drawBox(drawer, box, withAlpha(border, alpha), Color(0.05f, 0.07f, 0.24f, alpha * 0.96f));
+			const Recti box(80, 48, icons::SCREEN_WIDTH, icons::SCREEN_HEIGHT);
+			const Color white(1.0f, 1.0f, 1.0f, alpha);
+			mArt.drawWindow(box.x - icons::SCREEN_X, box.y - icons::SCREEN_Y, white);
+			if (done || wrong)
+			{
+				const Color color = withAlpha(done ? GREEN : RED, alpha);
+				drawer.drawRect(Recti(box.x, box.y, box.width, 2), color);
+				drawer.drawRect(Recti(box.x, box.y + box.height - 2, box.width, 2), color);
+				drawer.drawRect(Recti(box.x, box.y, 2, box.height), color);
+				drawer.drawRect(Recti(box.x + box.width - 2, box.y, 2, box.height), color);
+			}
 			const bool isTrick = mGame.getPlayer(0).mTampers;
 			drawer.printText(global::mOxyfontRegular, Recti(200, box.y + 8, 0, 10), std::string(isTrick ? "SABOTAGE!  " : "") + STATIONS[puzzle.mStation].mName, 5, withAlpha(isTrick ? RED : GOLD, alpha));
+			const auto drawRings = [&](int x, int y, int step, int count, int size)
+			{
+				for (int k = 0; k < count; ++k)
+					mArt.drawPart(Part::RING, 0, Recti(x + k * step, y, size, size), (k < puzzle.mStep) ? white : Color(0.25f, 0.28f, 0.4f, alpha));
+			};
 			const char* hint = "";
 			switch (puzzle.mWork)
 			{
 				case Work::PUMP:
 				{
+					// It grows with each push
 					hint = "A, A, A! As fast as you can!";
-					const int height = roundToInt(std::min(puzzle.mValue, 1.0f) * 70.0f);
-					drawer.drawRect(Recti(228, box.y + 28, 26, 74), Color(0.7f, 0.75f, 0.95f, alpha));
-					drawer.drawRect(Recti(230, box.y + 30, 22, 70), Color(0.02f, 0.03f, 0.1f, alpha));
-					drawer.drawRect(Recti(230, box.y + 100 - height, 22, height), withAlpha(0x38b0ff, alpha));
-					const int handle = (puzzle.mPressed > 0.0f) ? 14 : 0;
-					drawer.drawRect(Recti(156, box.y + 60, 30, 40), withAlpha(0xd84830, alpha));
-					drawer.drawRect(Recti(169, box.y + 36 + handle, 4, 28), Color(0.9f, 0.9f, 1.0f, alpha));
-					drawer.drawRect(Recti(153, box.y + 32 + handle, 36, 6), Color(0.9f, 0.9f, 1.0f, alpha));
-					drawer.drawRect(Recti(186, box.y + 90, 44, 6), withAlpha(0x808098, alpha));
+					const float value = std::min(puzzle.mValue, 1.0f);
+					const int size = 24 + roundToInt(value * 40.0f);
+					const int squash = (puzzle.mPressed > 0.0f) ? 5 : 0;
+					mArt.drawPart(Part::ICON, puzzle.mStation, Recti(152 - (size + squash) / 2, box.y + 96 - size + squash, size + squash, size - squash), white);
+					for (int k = 0; k < 10; ++k)
+					{
+						const Recti rect(214 + k / 2, box.y + 90 - k * 7, 44 - k, 6);
+						const bool isOn = (value * 10.0f > (float)k + 0.05f);
+						const uint32 light = (k >= 8) ? 0x70ff80 : (k >= 5) ? 0xfcd800 : 0xfc9024;
+						drawer.drawRect(rect, isOn ? withAlpha(light, alpha) : Color(0.18f, 0.2f, 0.33f, alpha));
+						if (isOn)
+							drawer.drawRect(Recti(rect.x, rect.y, rect.width, 2), Color(1.0f, 1.0f, 1.0f, alpha * 0.5f));
+						drawer.drawRect(Recti(rect.x, rect.y + 5, rect.width, 1), Color(0.0f, 0.0f, 0.0f, alpha * 0.35f));
+					}
 					break;
 				}
 				case Work::SEQUENCE:
@@ -1518,26 +1546,40 @@ namespace n3ds
 						const int x = 200 + (k * 2 - puzzle.mLength + 1) * 15;
 						const bool isNext = (k == puzzle.mStep);
 						const bool isGone = (k < puzzle.mStep);
-						drawBox(drawer, Recti(x - 13, box.y + 48, 26, 26), isGone ? withAlpha(GREEN, alpha) : isNext ? Color(1.0f, 1.0f, 1.0f, alpha) : Color(0.4f, 0.45f, 0.7f, alpha), isGone ? Color(0.05f, 0.35f, 0.12f, alpha) : Color(0.02f, 0.03f, 0.1f, alpha));
-						drawArrow(drawer, x, box.y + 61, puzzle.mOrder[k], 8, isGone ? withAlpha(GREEN, alpha) : isNext ? withAlpha(GOLD, alpha) : Color(0.6f, 0.65f, 0.85f, alpha));
+						const int y = box.y + 60 - (isNext ? roundToInt(std::fabs(std::sin(puzzle.mTime * 6.0f)) * 3.0f) : 0);
+						if (isGone)
+						{
+							mArt.drawPart(Part::RING, 0, Recti(x - 8, y - 8, 16, 16), white);
+							continue;
+						}
+						mArt.drawPart(Part::BUTTON, 0, Recti(x - 13, y - 13, 26, 26), isNext ? white : Color(0.5f, 0.5f, 0.6f, alpha));
+						drawArrow(drawer, x + 1, y + 1, puzzle.mOrder[k], 8, Color(0.0f, 0.0f, 0.15f, alpha));
+						drawArrow(drawer, x, y, puzzle.mOrder[k], 8, isNext ? withAlpha(0xfcfc24, alpha) : Color(0.6f, 0.62f, 0.75f, alpha));
 					}
 					break;
 				}
 				case Work::TIMING:
 				{
-					hint = "A when it's in the green part";
-					const Recti bar(100, box.y + 50, 200, 22);
-					drawer.drawRect(Recti(bar.x - 2, bar.y - 2, bar.width + 4, bar.height + 4), Color(0.7f, 0.75f, 0.95f, alpha));
-					drawer.drawRect(bar, Color(0.45f, 0.08f, 0.1f, alpha));
-					drawer.drawRect(Recti(bar.x + roundToInt(puzzle.mTarget * 200.0f), bar.y, 34, bar.height), withAlpha(0x38d058, alpha));
-					drawer.drawRect(Recti(bar.x + roundToInt(puzzle.mValue * 197.0f), bar.y - 6, 3, bar.height + 12), Color(1.0f, 1.0f, 1.0f, alpha));
-					for (int k = 0; k < puzzle.mLength; ++k)
-						drawBox(drawer, Recti(174 + k * 20, box.y + 86, 12, 12), Color(0.7f, 0.75f, 0.95f, alpha), (k < puzzle.mStep) ? withAlpha(GREEN, alpha) : Color(0.02f, 0.03f, 0.1f, alpha));
+					// A ring rolls to and fro
+					hint = "A when the ring is in the green part";
+					const Recti bar(100, box.y + 52, 200, 14);
+					drawer.drawRect(Recti(bar.x - 2, bar.y - 2, bar.width + 4, bar.height + 4), withAlpha(0xfcb400, alpha));
+					const auto drawPart = [&](const Recti& rect, uint32 color)
+					{
+						drawer.drawRect(rect, withAlpha(color, alpha));
+						drawer.drawRect(Recti(rect.x, rect.y, rect.width, 3), Color(1.0f, 1.0f, 1.0f, alpha * 0.4f));
+						drawer.drawRect(Recti(rect.x, rect.y + rect.height - 4, rect.width, 4), Color(0.0f, 0.0f, 0.0f, alpha * 0.35f));
+					};
+					drawPart(bar, 0xb42424);
+					drawPart(Recti(bar.x + roundToInt(puzzle.mTarget * 200.0f), bar.y, 34, bar.height), 0x24d824);
+					const int x = bar.x + roundToInt(puzzle.mValue * 197.0f) + 1;
+					drawer.drawRect(Recti(x - 1, bar.y - 4, 3, bar.height + 6), white);
+					mArt.drawPart(Part::RING, 0, Recti(x - 8, bar.y - 21, 16, 16), white);
+					drawRings(200 - puzzle.mLength * 10 + 2, box.y + 82, 20, puzzle.mLength, 16);
 					break;
 				}
 				default:
 				{
-					static const uint32 COLORS[4] = { 0xff4040, 0xffe040, 0x40e060, 0x4090ff };
 					const float each = 0.55f;
 					const float time = puzzle.mShowing - 0.3f;
 					const bool isShowing = (puzzle.mShowing < each * (float)puzzle.mLength + 0.3f);
@@ -1549,22 +1591,26 @@ namespace n3ds
 						lit = puzzle.mLast;
 					for (int k = 0; k < 4; ++k)
 					{
-						const int x = 200 + ((k == 1) ? 34 : (k == 3) ? -34 : 0);
-						const int y = box.y + 66 + ((k == 0) ? -24 : (k == 2) ? 24 : 0);
-						const float light = (k == lit) ? 1.0f : 0.3f;
-						Color color = withAlpha(COLORS[k], alpha);
-						color.r *= light;
-						color.g *= light;
-						color.b *= light;
-						drawBox(drawer, Recti(x - 15, y - 11, 30, 22), (k == lit) ? Color(1.0f, 1.0f, 1.0f, alpha) : Color(0.4f, 0.45f, 0.7f, alpha), color);
+						const int x = 200 + ((k == 1) ? 32 : (k == 3) ? -32 : 0);
+						const int y = box.y + 66 + ((k == 0) ? -22 : (k == 2) ? 22 : 0);
+						const int size = (k == lit) ? 34 : 28;
+						if (k == lit)
+							drawer.drawRect(Recti(x - 19, y - 1, 38, 2), Color(1.0f, 1.0f, 1.0f, alpha * 0.8f));
+						mArt.drawPart(Part::SPHERE, k, Recti(x - size / 2, y - size / 2, size, size), (k == lit) ? white : Color(0.42f, 0.42f, 0.5f, alpha));
 					}
-					for (int k = 0; k < puzzle.mLength; ++k)
-						drawer.drawRect(Recti(92 + k * 9, box.y + 100, 6, 6), (k < puzzle.mStep) ? withAlpha(GREEN, alpha) : Color(0.25f, 0.3f, 0.5f, alpha));
+					drawRings(box.x + 12, box.y + 90, 13, puzzle.mLength, 11);
 					break;
 				}
 			}
-			drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 111, 0, 10), done ? "Done!" : wrong ? "Oops!" : hint, 5, done ? withAlpha(GREEN, alpha) : wrong ? withAlpha(RED, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
-			drawer.printText(global::mOxyfontTiny, Recti(box.x + box.width - 8, box.y + 121, 0, 8), "B: stop", 6, withAlpha(BLUE, alpha * 0.8f));
+			drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 109, 0, 10), done ? "Done!" : wrong ? "Oops!" : hint, 5, done ? withAlpha(GREEN, alpha) : wrong ? withAlpha(RED, alpha) : white);
+			drawer.printText(global::mOxyfontTiny, Recti(box.x + box.width - 8, box.y + 120, 0, 8), "B: stop", 6, withAlpha(BLUE, alpha * 0.8f));
+			// The screen flickers when it goes on, and at a mistake
+			const float flicker = (puzzle.mTime < 0.14f) ? 1.0f : (wrong && puzzle.mFlash < 0.12f) ? 0.4f : 0.0f;
+			if (flicker > 0.0f)
+			{
+				for (int k = 0; k < 15 * 8; ++k)
+					mArt.drawPart(Part::STATIC, (int)(puzzle.mTime * 60.0f) * 11 + k * 5, Recti(box.x + 2 + k % 15 * 16, box.y + 2 + k / 15 * 16, std::min(16, box.width - 4 - k % 15 * 16), 16), Color(1.0f, 1.0f, 1.0f, alpha * flicker));
+			}
 		}
 
 		void Show::renderAlarm(float alpha)

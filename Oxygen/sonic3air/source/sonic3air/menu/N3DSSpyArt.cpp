@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyArt.h"
+#include "sonic3air/menu/N3DSSpyIcons.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSNorbertArt.h"
@@ -218,45 +219,6 @@ namespace n3ds
 				}
 			};
 
-			void paintStation(Painter paint, int x, Work work)
-			{
-				static const uint32 COLORS[(int)Work::_NUM] = { rgb(0x48b4fc), rgb(0x48fc6c), rgb(0xfcb424), rgb(0xfc6cb4) };
-				const uint32 color = COLORS[(int)work];
-				paint.box(x - 15, 95, 30, 24, rgb(0x6c6c90));
-				paint.rect(x - 12, 98, 24, 16, rgb(0x080c18));
-				paint.box(x - 10, 118, 20, 17, rgb(0x484868));
-				paint.rect(x - 13, 116, 4, 1, color);
-				paint.rect(x + 9, 116, 4, 1, rgb(0xfc2424));
-				paint.box(x - 13, 121, 26, 5, rgb(0x9090b4));
-				switch (work)
-				{
-					case Work::PUMP:
-						paint.rect(x - 9, 106, 18, 6, color);
-						paint.rect(x - 2, 100, 4, 8, rgb(0xfcfcfc));
-						paint.rect(x - 5, 100, 10, 2, rgb(0xfcfcfc));
-						break;
-					case Work::SEQUENCE:
-						for (int k = 0; k < 3; ++k)
-						{
-							paint.rect(x - 9 + k * 7, 104, 5, 2, color);
-							paint.rect(x - 7 + k * 7, 102, 1, 6, color);
-						}
-						paint.rect(x - 9, 111, 18, 1, mix(color, 0, 128));
-						break;
-					case Work::TIMING:
-						paint.rect(x - 9, 104, 18, 4, mix(color, 0, 150));
-						paint.rect(x - 2, 104, 5, 4, rgb(0x48fc6c));
-						paint.rect(x + 4, 101, 1, 10, rgb(0xfcfcfc));
-						break;
-					default:
-						paint.rect(x - 2, 99, 4, 4, rgb(0xfc2424));
-						paint.rect(x - 9, 104, 4, 4, rgb(0x2490fc));
-						paint.rect(x + 5, 104, 4, 4, rgb(0xfcfc24));
-						paint.rect(x - 2, 109, 4, 4, rgb(0x24fc48));
-						break;
-				}
-			}
-
 			void paintProps(Painter paint, int room)
 			{
 				const int column = room % ROOMS_PER_DECK;
@@ -316,9 +278,7 @@ namespace n3ds
 						const int y = 129 - row * 4;
 						if (x > 170)
 							continue;
-						paint.rect(x, y, 6, 6, rgb(0xb46c00));
-						paint.rect(x + 1, y, 4, 5, rgb(0xfcd800));
-						paint.rect(x + 2, y + 1, 2, 3, rgb(0xfcfcb4));
+						icons::paintRing(paint.mBitmap, paint.mX + x - 2, paint.mY + y - 4, 10);
 					}
 				}
 				const int repair[2] = { getRepairRoom(Sabotage::LIGHTS), getRepairRoom(Sabotage::ENGINE) };
@@ -327,27 +287,12 @@ namespace n3ds
 					if (repair[k] != room)
 						continue;
 					const int x = getRepairX((k == 0) ? Sabotage::LIGHTS : Sabotage::ENGINE) - left;
-					paint.box(x - 13, 84, 26, 34, (k == 0) ? rgb(0xfcd800) : rgb(0xd82424));
-					paint.rect(x - 9, 89, 18, 16, rgb(0x181828));
-					if (k == 0)
-					{
-						paint.rect(x - 1, 90, 5, 6, rgb(0xfcfc6c));			// A flash
-						paint.rect(x - 4, 95, 7, 3, rgb(0xfcfc6c));
-						paint.rect(x - 3, 98, 4, 6, rgb(0xfcfc6c));
-					}
-					else
-					{
-						paint.rect(x - 7, 91, 14, 12, rgb(0xfcfcfc));		// A gauge
-						paint.rect(x - 5, 93, 10, 8, rgb(0xb4b4d8));
-						paint.rect(x + 1, 93, 2, 5, rgb(0xfc2424));
-					}
-					paint.rect(x - 7, 109, 14, 5, rgb(0x6c6c90));
-					paint.rect(x - 1, 106, 3, 8, rgb(0xfcfcfc));
+					icons::paintMonitor(paint.mBitmap, paint.mX + x, paint.mY + FLOOR_Y, (k == 0) ? icons::LIGHTNING : icons::FIRE, (k == 0) ? rgb(0xfcb400) : rgb(0xd82424));
 				}
-				for (const Station& station : STATIONS)
+				for (int k = 0; k < NUM_STATIONS; ++k)
 				{
-					if (station.mRoom == room)
-						paintStation(paint, station.mX - left, station.mWork);
+					if (STATIONS[k].mRoom == room)
+						icons::paintMonitor(paint.mBitmap, paint.mX + STATIONS[k].mX - left, paint.mY + FLOOR_Y, k);
 				}
 				for (const Vent& vent : VENTS)
 				{
@@ -363,11 +308,22 @@ namespace n3ds
 					if (shaft.mDeck == deck && shaft.mSpringX / ROOM_WIDTH == column)
 					{
 						const int x = shaft.mSpringX - left;
-						paint.box(x - 13, 131, 26, 5, rgb(0x6c6c90));
-						paint.rect(x - 7, 126, 14, 5, rgb(0x484868));
-						for (int k = 0; k < 3; ++k)
-							paint.rect(x - 7 + k * 5, 126, 3, 5, rgb(0xfcd800));
-						paint.box(x - 14, 120, 28, 7, rgb(0xfc2424));
+						// One of the game's own
+						const RomSprite spring = { { { ArtLoad::Type::NEMESIS, 0x1927fe, 0x9280 } }, 0x0a8b7c, { { 0x02375c, 0x04a4, 0 } } };
+						Bitmap picture;
+						Vec2i origin;
+						if (romsprites::draw(spring, false, picture, &origin))
+						{
+							for (int y = 0; y < picture.getHeight(); ++y)
+							{
+								for (int i = 0; i < picture.getWidth(); ++i)
+								{
+									const uint32 pixel = picture.getPixel(i, y);
+									if ((pixel >> 24) >= 0x80)
+										paint.rect(x - origin.x + i, FLOOR_Y - picture.getHeight() + y, 1, 1, pixel);
+								}
+							}
+						}
 						// Up there's an arrow
 						for (int k = 0; k < 5; ++k)
 							paint.rect(x - k, 40 + k, k * 2 + 1, 1, rgb(0xfcd800));
@@ -461,6 +417,8 @@ namespace n3ds
 				column.reset();
 			mSky.reset();
 			mLogo.reset();
+			mWindow.reset();
+			mParts.reset();
 			mCapsule.reset();
 			for (auto& frame : mFlicky)
 			{
@@ -503,6 +461,7 @@ namespace n3ds
 			}
 			paintProps(Painter { target, 0, top }, room);
 
+
 			column->bitmapUpdated();
 		}
 
@@ -515,6 +474,43 @@ namespace n3ds
 			for (int k = 0; k < batch.mNumRooms; ++k)
 				finishRoom(batch.mRooms[k], bitmap, k * H);
 			return true;
+		}
+
+		void Art::preparePuzzles()
+		{
+			mWindow.reset(new DrawerTexture());
+			icons::paintWindow(mWindow->accessBitmap());
+			mWindow->bitmapUpdated();
+
+			// Everything small in one picture: the icons, below them the static, and then the rest
+			mParts.reset(new DrawerTexture());
+			Bitmap& bitmap = mParts->accessBitmap();
+			bitmap.create(256, 64, 0);
+			for (int k = 0; k < NUM_STATIONS; ++k)
+				icons::paintIcon(bitmap, k * 16, 0, k);
+			static const uint32 COLORS[4] = { 0xfc2424, 0xfcd800, 0x24d824, 0x2448fc };
+			for (int k = 0; k < 4; ++k)
+				icons::paintSphere(bitmap, k * 32, 24, 28, rgb(COLORS[k]));
+			icons::paintButton(bitmap, 128, 24);
+			icons::paintRing(bitmap, 160, 24, 16);
+			for (int k = 0; k < 4; ++k)
+				icons::paintIcon(bitmap, 192 + (k & 1) * 16, 24 + (k >> 1) * 16, icons::STATIC);
+			mParts->bitmapUpdated();
+		}
+
+		void Art::drawWindow(int x, int y, const Color& color)
+		{
+			if (mWindow)
+				EngineMain::instance().getDrawer().drawRect(Recti(x, y, icons::WINDOW_WIDTH, icons::WINDOW_HEIGHT), *mWindow, color);
+		}
+
+		void Art::drawPart(Part part, int index, const Recti& rect, const Color& color)
+		{
+			if (!mParts)
+				return;
+			const Recti from = (part == Part::ICON) ? Recti(index * 16, 0, 16, 16) : (part == Part::SPHERE) ? Recti(index * 32, 24, 28, 28) :
+							   (part == Part::BUTTON) ? Recti(128, 24, 26, 26) : (part == Part::RING) ? Recti(160, 24, 16, 16) : Recti(192 + index % 8, 24 + index / 8 % 8, 16, 16);
+			EngineMain::instance().getDrawer().drawRect(rect, *mParts, from, color);
 		}
 
 		void Art::prepareLogo()
@@ -680,6 +676,7 @@ namespace n3ds
 				const RomSprite capsule = { { { ArtLoad::Type::NEMESIS, 0x0dd990, 0x9280 } }, 0x0a8a3c, { { 0x086bfc, 0x8494, 0, 0, 0, 0x200 } } };
 				romsprites::draw(capsule, false, bitmap, &origin);
 				mCapsule = makePicture(bitmap, Vec2i(bitmap.getWidth() / 2, bitmap.getHeight()), false);
+				preparePuzzles();
 				for (int k = 0; k < 2; ++k)
 				{
 					gear::SpriteFrame frame;

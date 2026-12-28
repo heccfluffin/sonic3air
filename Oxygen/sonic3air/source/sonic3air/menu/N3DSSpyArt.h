@@ -25,6 +25,8 @@ namespace n3ds
 	{
 		enum class Pose : uint8 { STAND, WALK, BALL, WORK, HURT };
 
+		enum class Part : uint8 { ICON, SPHERE, BUTTON, RING, STATIC };		// For the little games
+
 		class Art
 		{
 		public:
@@ -51,6 +53,9 @@ namespace n3ds
 			void drawCapsule(float x, float y, const Color& color);
 			void drawFlicky(float ticks, float x, float y, bool toRight, const Color& color);
 
+			void drawWindow(int x, int y, const Color& color);			// The big monitor
+			void drawPart(Part part, int index, const Recti& rect, const Color& color);
+
 			static const std::string& getName(bool badniks, int character);
 
 		private:
@@ -60,6 +65,7 @@ namespace n3ds
 			static void draw(const Picture& picture, float x, float y, float size, const Color& color);
 			bool prepareRooms(int step);
 			void prepareLogo();
+			void preparePuzzles();
 			void finishRoom(int room, const Bitmap& bitmap, int fromY);
 
 		private:
@@ -68,6 +74,8 @@ namespace n3ds
 			std::unique_ptr<DrawerTexture> mColumns[ROOMS_PER_DECK];
 			std::unique_ptr<Picture> mLogo;
 			std::unique_ptr<Picture> mSky;
+			std::unique_ptr<DrawerTexture> mWindow;
+			std::unique_ptr<DrawerTexture> mParts;
 			std::unique_ptr<Picture> mCapsule;
 			std::unique_ptr<Picture> mFlicky[2][2];
 			std::unique_ptr<Picture> mBadniks[MAX_PLAYERS][2][2];
