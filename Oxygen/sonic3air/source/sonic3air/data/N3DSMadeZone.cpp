@@ -698,8 +698,8 @@ namespace n3ds
 					gArena = Arena::LOCKED;
 					gArenaFrames = 0;
 					gArenaBottom = (int16)emulatorInterface.readMemory16(0xffffee7c);
-					// Whoever loses starts again right here, with the clock as it is now
-					const int x = gAct.mArenaFrom + 24;
+					// Whoever loses starts again right here, with the clock as it is now. In a duel it's at the star post, with the rings between there and the arena
+					const int x = gAct.mArenaFrom + (gAct.mIsDuel ? -150 : 24);
 					const int y = getGround(x);
 					emulatorInterface.writeMemory16(0xfffffe2e, (uint16)x);						// checkpoint.x, .y
 					emulatorInterface.writeMemory16(0xfffffe30, (uint16)(y - 20));
