@@ -154,6 +154,7 @@ namespace n3ds
 			bool mKnowsMorePranks = false;	// Builds before b131 don't: PRANK_BANISH and what comes after it
 			bool mKnowsBossPranks = false;	// Builds before b139 don't: PRANK_TIMBER and what comes after it
 			bool mKnowsPartners = false;	// Builds before b142 don't: PRANK_SWAP and what comes after it, and GIFT_PARTNER
+			bool mKnowsGolden = false;		// Builds before b159 don't: a Switcheroo with a choice
 			bool mKnowsMoreJobs = false;	// Builds before b149 don't: PRANK_BANANA and what comes after it, and Robotnik's jobs from the sixth one on
 			bool mKnowsPrankNews = false;	// Builds before b148 don't: PrankResult::WENT_OFF and what comes after it
 			uint16_t mBuild = 0;			// Which one they have; 0 for unknown, as in builds before b146
@@ -330,6 +331,9 @@ namespace n3ds
 		{
 			return ((message.mNumber & MORE_JOBS_MASK) == MORE_JOBS) ? (uint8_t)(message.mNumber & 0x1f) : ((message.mNumber & 0xff) == FIFTH_JOB) ? 4 : (uint8_t)(message.mNumber & 3);
 		}
+		// A Switcheroo can come with a choice, as its job: that's the golden one, for Play Coins. The free one has job 0
+		enum GoldenSwap : uint8_t { GOLDEN_SONIC = 8, GOLDEN_TAILS, GOLDEN_KNUCKLES, GOLDEN_NORBERT, GOLDEN_END };
+		inline bool isGolden(uint8_t prank, uint8_t job)	{ return prank == PRANK_SWAP && job >= GOLDEN_SONIC && job < GOLDEN_END; }
 		inline uint32_t makeJobNumber(uint32_t random, uint8_t job)
 		{
 			if (job >= 5)

@@ -58,6 +58,12 @@ namespace n3ds
 			const uint32 KEPT_COLORS = MARK + 0x70;
 			const uint16 LAST_OF_THE_GAME = 3;
 
+			// Nobody needs two of Tails: if the character becomes him, the one who follows along is put aside, with his tails and his dust
+			const uint32 FOLLOWER = 0xffffb04a;
+			const uint32 KEPT_FOLLOWER = MARK + 0x180;		// 1 if he's kept here
+			const uint32 KEPT_OBJECTS = MARK + 0x182;
+			const uint32 FOLLOWER_OBJECTS[3] = { FOLLOWER, TAILS_TAILS, DUST_OF_TAILS };
+
 			// Each of the three has a row of colors in these: above and below the water line, as it's shown and without any fading
 			const uint32 PALETTES[4] = { 0x802000, 0x802180, 0x802300, 0x802480 };
 			const uint32 ROW_SIZE = 0x40;
@@ -76,6 +82,56 @@ namespace n3ds
 			{
 				for (uint32 k = 0; k < size; ++k)
 					emu().writeMemory8(to + k, emu().readMemory8(from + k));
+			}
+
+			bool hasFollower()		{ return emu().readMemory32(FOLLOWER) == CODE[1]; }
+
+			void putFollowerAway()
+			{
+				if (!hasFollower())
+					return;
+				for (uint32 k = 0; k < 3; ++k)
+				{
+					copy(KEPT_OBJECTS + k * OBJECT_SIZE, FOLLOWER_OBJECTS[k], OBJECT_SIZE);
+					clearObject(FOLLOWER_OBJECTS[k]);
+				}
+				emu().writeMemory8(KEPT_FOLLOWER, 1);
+			}
+
+			// He comes flying in, like after he got lost
+			void bringBackFollower(bool stillThere)
+			{
+				EmulatorInterface& memory = emu();
+				if (memory.readMemory8(KEPT_FOLLOWER) == 0)
+					return;
+				memory.writeMemory8(KEPT_FOLLOWER, 0);
+				if (!stillThere || memory.readMemory32(FOLLOWER) != 0)
+					return;
+				for (uint32 k = 0; k < 3; ++k)
+					copy(FOLLOWER_OBJECTS[k], KEPT_OBJECTS + k * OBJECT_SIZE, OBJECT_SIZE);
+				memory.writeMemory8(FOLLOWER + 0x05, 0x02);
+				memory.writeMemory16(FOLLOWER + 0x10, 0x7f00);
+				memory.writeMemory16(FOLLOWER + 0x14, 0);
+				memory.writeMemory32(FOLLOWER + 0x18, 0);			// Both speeds
+				memory.writeMemory16(FOLLOWER + 0x1c, 0);
+				memory.writeMemory8(FOLLOWER + 0x2a, 0x02);			// In the air
+				memory.writeMemory8(FOLLOWER + 0x2e, 0x81);
+				memory.writeMemory8(FOLLOWER + 0x2f, 0);
+				memory.writeMemory16(0xfffff702, 0);				// tails.control_counter
+				memory.writeMemory16(0xfffff704, 0);				// tails.respawn_counter
+				memory.writeMemory16(0xfffff708, 2);				// tails.ai_routine
+			}
+
+			// Characters from mods are one of the game's own, too, but with a number or a name
+			bool isFromMod()
+			{
+				uint64 name = 0;
+				uint16 number = 0;
+				extrachars::exchangePlaying(name, number);
+				const bool hasName = (name != 0);
+				if (hasName)
+					extrachars::exchangePlaying(name, number);
+				return hasName || emu().readMemory16(SELECTED) > LAST_OF_THE_GAME || emu().readMemory8(MISC_NUMBER) > LAST_OF_THE_GAME;
 			}
 
 			// The mod's character can have its own colors where the ones of the new character should be
@@ -128,9 +184,10 @@ namespace n3ds
 				if (selected > LAST_OF_THE_GAME)
 					memory.writeMemory16(SELECTED, (uint16)(getCurrent() + 1));		// The one it's based on, so all the ways through the act stay the same
 				memory.writeMemory8(MISC_NUMBER, 0);
-				if (getCurrent() != 1)
+				if (getCurrent() != 1 && !hasFollower())
 					clearObject(TAILS_TAILS);
 				loadColors(to);
+				memory.writeMemory8(0xfffff766, 0xff);			// Even if it's the same frame of the same character: with other sprites now
 				RMX_LOG_INFO("Character swap: it's a mod's character, number " << selected << ", name " << rmx::hexString(name, 16));
 			}
 
@@ -152,6 +209,7 @@ namespace n3ds
 						copy(PALETTES[k] + std::min<uint32>(memory.readMemory8(KEPT_ROW), 2) * ROW_SIZE, KEPT_COLORS + k * ROW_SIZE, ROW_SIZE);
 					memory.writeMemory8(MISC_NUMBER, memory.readMemory8(KEPT_MISC_NUMBER));
 					copy(TAILS_TAILS, KEPT_TAIL, OBJECT_SIZE);
+					memory.writeMemory8(0xfffff766, 0xff);
 				}
 			}
 
@@ -243,6 +301,22 @@ namespace n3ds
 				   memory.readMemory8(CHARACTER + 0x2e) == 0 && memory.readMemory8(0xfffffe19) == 0 && memory.readMemory8(0xfffff667) == 0;		// Super, both
 		}
 
+		bool canSwapTo(uint8 character)
+		{
+			if (!canSwap())
+				return false;
+			if (character != 1 || !hasFollower())
+				return true;
+			// He might hang on to something. Unless he's away or on his way back, that has the same mark
+			const uint16 routine = emu().readMemory16(0xfffff708);
+			return emu().readMemory8(FOLLOWER + 0x05) == 0x02 && (emu().readMemory8(FOLLOWER + 0x2e) == 0 || routine == 0x02 || routine == 0x04);
+		}
+
+		bool canBecome(uint8 character)
+		{
+			return character <= 2 && (character != getCurrent() || isFromMod());
+		}
+
 		uint8 pick()
 		{
 			const uint8 current = getCurrent();
@@ -260,9 +334,13 @@ namespace n3ds
 		void swapTo(uint8 character)
 		{
 			const uint8 before = getCurrent();
+			if (character == 1 && before != 1)
+				putFollowerAway();
 			hideModCharacter(character);
 			change(character);
-			if (!isSwapped())
+			if (character != 1)
+				bringBackFollower(true);
+			if ((emu().readMemory8(MARK) & 0xfc) != MARK_SET)		// Otherwise it has who they really are already
 				emu().writeMemory8(MARK, MARK_SET | before);
 			RMX_LOG_INFO("Character swap: from " << (int)before << " to " << (int)character);
 		}
@@ -271,6 +349,11 @@ namespace n3ds
 		{
 			const uint8 mark = emu().readMemory8(MARK);
 			return (mark & 0xfc) == MARK_SET && (mark & 0x03) != getCurrent();
+		}
+
+		bool isNow(uint8 character)
+		{
+			return getCurrent() == character && (isSwapped() || isHidingModCharacter());
 		}
 
 		bool hidesModCharacter()
@@ -285,8 +368,10 @@ namespace n3ds
 				RMX_LOG_INFO("Character swap: back to " << (int)(emu().readMemory8(MARK) & 0x03));
 				change(emu().readMemory8(MARK) & 0x03);
 				bringBackModCharacter(true);
+				bringBackFollower(true);
 			}
 			bringBackModCharacter(false);
+			bringBackFollower(false);
 			emu().writeMemory8(MARK, 0);
 		}
 
@@ -301,6 +386,7 @@ namespace n3ds
 				if ((int8)memory.readMemory8(0xfffff711) <= 0)
 				{
 					bringBackModCharacter(false);
+					bringBackFollower(false);
 					memory.writeMemory8(MARK, 0);			// Another act: everybody is themselves again
 				}
 				return;

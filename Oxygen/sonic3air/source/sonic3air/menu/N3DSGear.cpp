@@ -38,6 +38,7 @@
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
+#include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSHeists.h"
@@ -47,8 +48,10 @@
 #include "oxygen/platform/3ds/N3DSOnline.h"
 #include "oxygen/platform/3ds/N3DSPassersby.h"
 #include "oxygen/platform/3ds/N3DSPixelFont.h"
+#include "oxygen/platform/3ds/N3DSPlayCoins.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
+#include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSUnlocks.h"
 
@@ -84,6 +87,9 @@ namespace n3ds
 			// Friends
 			const Recti RADAR_RECT(6, 30, 118, 118);
 			const Recti LIST_RECT(128, 30, 186, 118);
+			const Recti SURPRISE_SWAP_RECT(134, 121, 72, 24);
+			const Recti GOLDEN_SWAP_RECT(210, 121, 98, 24);
+			const Recti CLOSE_SWAP_RECT(292, 34, 16, 14);
 			const Recti REFRESH_RECT(RADAR_RECT.x + RADAR_RECT.width - 25, RADAR_RECT.y + RADAR_RECT.height - 25, 24, 24);		// In the corner of the radar
 			const Recti PAGE_RECT(276, 33, 34, 13);
 			const Recti RACE_THEM_RECT(238, 170, 76, 28);
@@ -227,6 +233,7 @@ namespace n3ds
 			{
 				enum class State { FLYING, ARRIVED, WAITING, HIT, DODGED, LOST, DONE };		// From HIT on, it's over
 				uint8 mPrank = 0;
+				uint8 mJob = 0;
 				uint64 mTo = 0;
 				std::string mName;
 				State mState = State::FLYING;
@@ -236,7 +243,7 @@ namespace n3ds
 			};
 			std::vector<SentPrank> gSentPranks;
 
-			void setSentPrank(uint8 prank, uint64 to, SentPrank::State state)
+			uint8 setSentPrank(uint8 prank, uint64 to, SentPrank::State state)		// Gives back its job
 			{
 				for (SentPrank& sent : gSentPranks)
 				{
@@ -244,8 +251,30 @@ namespace n3ds
 						continue;
 					sent.mState = state;
 					sent.mSince = friends::getTime();
-					return;
+					return sent.mJob;
 				}
+				return 0;
+			}
+
+			// A golden Switcheroo costs Play Coins. Those can only be spent, not given back: so if one didn't get there, the next one is free
+			const int GOLDEN_PRICE = 20;
+			const char* const GOLDEN_NAMES[4] = { "SONIC", "TAILS", "KNUCKLES", "NORBERT" };
+			int gPlayCoins = -1;			// As far as known. -1: not read yet, -2: can't be read
+			bool gReadingCoins = false;
+
+			void readPlayCoins()
+			{
+				if (gReadingCoins)
+					return;
+				gReadingCoins = true;
+				const std::shared_ptr<int> result = std::make_shared<int>(-2);
+				filewriter::runInBackground("reading Play Coins", [result]() { int coins = 0;  if (playcoins::read(coins, false)) *result = coins; }, [result]() { gPlayCoins = *result;  gReadingCoins = false; });
+			}
+
+			void changePaidSwaps(int change)
+			{
+				shop::get().mPaidSwaps = clamp(shop::get().mPaidSwaps + change, 0, 99);
+				shop::save();
 			}
 
 			void updateSentPranks()
@@ -526,6 +555,7 @@ namespace n3ds
 					mRadar = std::vector<uint32>();
 					mAngles = std::vector<uint8>();
 					mCall = Call();
+					mSwap = Swap();
 					mCallHead.clear();
 					mBank.release();
 					mBadnikRadar.release();
@@ -705,7 +735,14 @@ namespace n3ds
 					FEED, COLORS, HATS, FOLLOW, SWATCH, HAT, PET_INFO,								// The pet
 					PREVIOUS_STATION, NEXT_STATION, RADIO_POWER, SURPRISE,					// Egg Radio
 					OPEN_CODES, OPEN_KEYPAD, CONTACT, KEY, DELETE_KEY, ENTER,				// Friend codes
-					HANG_UP, JOB																// Robotnik's phone
+					HANG_UP, JOB,																// Robotnik's phone
+					WHO, SURPRISE_SWAP, GOLDEN_SWAP, CLOSE_SWAP								// The Switcheroo
+				};
+				// Choosing what somebody turns into
+				struct Swap
+				{
+					uint64 mTarget = 0;			// 0: closed
+					int mChoice = -1;
 				};
 				// Telling Robotnik where someone is, and what to do there
 				struct Call
@@ -911,6 +948,7 @@ namespace n3ds
 				static Recti getKeyRect(int index)			{ return Recti(KEYS_RECT.x + (index % 8) * 38, KEYS_RECT.y + (index / 8) * 28, 36, 26); }
 				static Recti getRowRect(int row)			{ return Recti(LIST_RECT.x + 3, LIST_RECT.y + 1 + row * 29, LIST_RECT.width - 6, 29); }
 				static Recti getJobRect(int job)			{ return Recti(LIST_RECT.x + 6, LIST_RECT.y + 31 + job * 17, LIST_RECT.width - 12, 16); }
+				static Recti getWhoRect(int who, int count)	{ return Recti(LIST_RECT.x + 93 - count * 22 + who * 44 + 1, LIST_RECT.y + 31, 42, 45); }
 				static Recti getEmoteRect(int emote)		{ return Recti(6 + emote * 38, 170, 36, 28); }
 				static const int PRANKS_PER_ROW = 6;
 				static const int NUM_PRANK_ROWS = ((int)friends::NUM_PRANKS + PRANKS_PER_ROW - 1) / PRANKS_PER_ROW;
@@ -972,7 +1010,15 @@ namespace n3ds
 								for (int k = 0; k < JOBS_PER_PAGE; ++k)
 									addButton(Action::JOB, k, getJobRect(k));
 							}
-							if (mCall.mStep != Call::Step::NONE)
+							if (mSwap.mTarget != 0)
+							{
+								for (int k = 0; k < getNumSwaps(); ++k)
+									addButton(Action::WHO, k, getWhoRect(k, getNumSwaps()));
+								addButton(Action::SURPRISE_SWAP, 0, SURPRISE_SWAP_RECT);
+								addButton(Action::GOLDEN_SWAP, 0, GOLDEN_SWAP_RECT);
+								addButton(Action::CLOSE_SWAP, 0, Recti(CLOSE_SWAP_RECT.x - 6, CLOSE_SWAP_RECT.y - 4, CLOSE_SWAP_RECT.width + 10, CLOSE_SWAP_RECT.height + 6));
+							}
+							else if (mCall.mStep != Call::Step::NONE)
 								addButton(Action::HANG_UP, 0, (mCall.mStep == Call::Step::CHOOSING) ? Recti(LIST_RECT.x, LIST_RECT.y, LIST_RECT.width, 30) : LIST_RECT);
 							else
 							for (int k = 0; k < MAX_ROWS && mPage * MAX_ROWS + k < (int)mFriends.size(); ++k)
@@ -1228,6 +1274,7 @@ namespace n3ds
 				void openView(View view, bool back = false)
 				{
 					mCall = Call();
+					mSwap = Swap();
 					mView = view;
 					mEverything = true;
 					mStatusTime = 0.0f;
@@ -1302,11 +1349,138 @@ namespace n3ds
 					setStatus(why, WARNING_COLOR);
 				}
 
+				static std::string getLockedText(int prank)
+				{
+					return "Locked: a prize of the Ring Bank, at " + formatNumber(ringbank::getPrize((uint32)ringbank::findPrize(ringbank::Prize::Kind::PRANK, prank)).mRings) + " rings.";
+				}
+
+				// ----- The Switcheroo: a surprise for free, or a golden one with a choice -----
+
+				static int getNumSwaps()		{ return norbert::get().mUnlocked ? 4 : 3; }		// Only those who know Norbert can send him
+
+				static bool isAlready(const friends::Note& note, int who)
+				{
+					if (note.mActivity == Activity::PLAYING && note.mLook.mName == norbert::getLook().mName)
+						return who == 0 || who == 3;			// He's a Sonic, too. Sort of
+					return note.mActivity == Activity::PLAYING && !note.mLook.isSet() && (int)emotes::getFace(note.mCharacters) == who;
+				}
+
+				// Not for builds that only know the surprise: those don't get to see the page
+				bool openSwap()
+				{
+					const uint64 target = getGiftTarget();
+					const Friend* other = findFriend(target);
+					if (target == 0 || nullptr == other || !other->mNote.mKnowsGolden || !other->mNote.mTakesPranks)
+						return false;
+					mSwap = Swap();
+					mSwap.mTarget = target;
+					if (ringbank::hasPrank(friends::PRANK_SWAP))
+						mArmed = friends::PRANK_SWAP;			// The next tap on it sends the surprise, like with any other prank
+					readPlayCoins();
+					gearsounds::play(Sound::PAGE);
+					setStatus("SWITCHEROO: a surprise, or a golden one: YOU choose!", rgb(0xffe060), 8.0f);
+					return true;
+				}
+
+				void sendSwap(uint8 job)
+				{
+					const uint64 target = mSwap.mTarget;
+					const std::string name = getNameOf(target);
+					if (!canSend())
+						return;
+					const Friend* other = findFriend(target);
+					if (nullptr == other || !isNearby(*other))
+					{
+						refuse(name + (friends::isOnline() ? " isn't online any more." : " isn't nearby any more."));
+						return;
+					}
+					const uint64 wait = friends::getPrankWait(target, friends::PRANK_SWAP);
+					if (wait > 0)
+					{
+						refuse(String(0, "Let them calm down first. Next prank in %d:%02d.", (int)(wait / 60000), (int)(wait / 1000 % 60)).toStdString());
+						return;
+					}
+					const bool golden = friends::isGolden(friends::PRANK_SWAP, job);
+					if (golden && shop::get().mPaidSwaps == 0)
+					{
+						int coinsLeft = -1;
+						if (!playcoins::spend(GOLDEN_PRICE, coinsLeft))
+						{
+							refuse((coinsLeft >= 0 && coinsLeft < GOLDEN_PRICE) ? ("That's 20 Play Coins, and you have " + std::to_string(coinsLeft) + ". Take a walk!") : std::string("Your Play Coins can't be used right now."));
+							if (coinsLeft >= 0)
+								gPlayCoins = coinsLeft;
+							return;
+						}
+						gPlayCoins = coinsLeft;
+						changePaidSwaps(1);
+						RMX_LOG_INFO("Gear: paid for a golden Switcheroo, " << coinsLeft << " Play Coins left");
+					}
+					if (!friends::sendPrank(friends::PRANK_SWAP, target, job))
+					{
+						refuse(golden ? "Too much is on its way already. Yours is paid: try again soon." : "Too much is on its way already.");
+						return;
+					}
+					addSentPrank(friends::PRANK_SWAP, target, job);
+					mSwap = Swap();
+					if (golden)
+					{
+						changePaidSwaps(-1);
+						gearsounds::play(Sound::BUY);
+						setStatus("Ka-ching! " + name + " will be " + GOLDEN_NAMES[job - friends::GOLDEN_SONIC] + ". Hehe...", rgb(0xffd020));
+					}
+					else
+					{
+						gearsounds::play(Sound::SEND);
+						setStatus("Hehe... that's on its way to " + name + ".", rgb(0xffe060));
+					}
+				}
+
+				void drawSwap()
+				{
+					const Friend* other = findFriend(mSwap.mTarget);
+					const bool hasSurprise = ringbank::hasPrank(friends::PRANK_SWAP);
+					const int paid = shop::get().mPaidSwaps;
+					const int count = getNumSwaps();
+					uint64 hash = 0x601d + (uint64)(mSwap.mChoice + 1) * 11 + (uint64)(gPlayCoins + 3) * 101 + (uint64)paid * 100003 + (hasSurprise ? 7 : 0) + getPressedHash(Action::WHO, Action::CLOSE_SWAP);
+					for (int k = 0; k < count; ++k)
+						hash = hash * 3 + ((nullptr != other && isAlready(other->mNote, k)) ? 1 : 0);
+					if (!begin(LIST, LIST_RECT, hash))
+						return;
+					const uint32 gold = rgb(0xffc820);
+					mDraw.drawPanel(LIST_RECT, gold, 34, 8);
+					mDraw.drawText(global::mOxyfontSmall, Recti(LIST_RECT.x + 9, LIST_RECT.y + 4, 150, 14), "GOLDEN SWITCHEROO", 4, gold);
+					mDraw.drawPanel(CLOSE_SWAP_RECT, rgb(0xf04838), isPressed(Action::CLOSE_SWAP) ? 256 : 90, 4);
+					mDraw.drawText(global::mOxyfontSmall, CLOSE_SWAP_RECT, "X", 5, rgb(0xffffff));
+					mDraw.drawText(global::mOxyfontTiny, Recti(LIST_RECT.x + 9, LIST_RECT.y + 18, LIST_RECT.width - 14, 10), fitText(global::mOxyfontTiny, "Who will " + getNameOf(mSwap.mTarget) + " be?", LIST_RECT.width - 18), 1, rgb(0xffffff));
+					for (int k = 0; k < count; ++k)
+					{
+						const Recti rect = getWhoRect(k, count);
+						const bool chosen = (mSwap.mChoice == k);
+						const bool pressed = isPressed(Action::WHO, k);
+						const bool already = (nullptr != other && isAlready(other->mNote, k));
+						mDraw.drawPanel(rect, already ? rgb(0x707890) : gold, pressed ? 256 : chosen ? 190 : already ? 20 : 50, 6);
+						drawFace((uint8)((k == 3) ? 1 : (k + 1)), (k == 3) ? norbert::getLook() : Look(), rect.x + 9, rect.y + 5 + (pressed ? 1 : 0), already ? 90 : (chosen || pressed) ? 256 : 190);
+						mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 32 + (pressed ? 1 : 0), rect.width, 10), GOLDEN_NAMES[k], 5, already ? rgb(0x9098a8) : rgb(0xffffff));
+					}
+					const std::string money = (paid > 0) ? std::string("One is paid already: it's free!") : (gPlayCoins >= 0) ? ("You have " + std::to_string(gPlayCoins) + " Play Coins.") : (gPlayCoins == -2) ? std::string("Your Play Coins can't be read.") : std::string();
+					mDraw.drawText(global::mOxyfontTiny, Recti(LIST_RECT.x, LIST_RECT.y + 78, LIST_RECT.width, 11), money, 5, (paid > 0) ? rgb(0x80ffa0) : (gPlayCoins >= GOLDEN_PRICE) ? rgb(0xffe8a0) : WARNING_COLOR);
+					const auto drawSend = [&](const Recti& rect, const char* first, const char* second, uint32 neon, bool enabled, bool pressed)
+					{
+						mDraw.drawPanel(rect, enabled ? neon : rgb(0x707890), pressed ? 256 : enabled ? 110 : 30, 6);
+						mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 2 + (pressed ? 1 : 0), rect.width, 10), first, 5, enabled ? rgb(0xffffff) : rgb(0x9098a8));
+						mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 12 + (pressed ? 1 : 0), rect.width, 10), second, 5, enabled ? mix(neon, rgb(0xffffff), 170) : rgb(0x9098a8));
+					};
+					drawSend(SURPRISE_SWAP_RECT, "SURPRISE", hasSurprise ? "for free" : "locked", rgb(0xf04838), hasSurprise, isPressed(Action::SURPRISE_SWAP));
+					drawSend(GOLDEN_SWAP_RECT, "GOLDEN: SEND!", (paid > 0) ? "for free" : "20 Play Coins", gold, mSwap.mChoice >= 0 && (paid > 0 || gPlayCoins >= GOLDEN_PRICE || gPlayCoins == -1), isPressed(Action::GOLDEN_SWAP));
+				}
+
 				void onTapped(const Button& button, const Vec2i& position)
 				{
 					const int index = button.mIndex;
 					const int armed = mArmed;
 					mArmed = -1;
+					if (button.mAction == Action::PRANKS || button.mAction == Action::EMOTE || button.mAction == Action::GIFT || button.mAction == Action::PRANK || button.mAction == Action::NEXT_PAGE)
+						mSwap = Swap();
 					switch (button.mAction)
 					{
 						case Action::BACK:
@@ -1487,9 +1661,11 @@ namespace n3ds
 
 						case Action::PRANK:
 						{
+							if (index == friends::PRANK_SWAP && armed != index && openSwap())
+								break;
 							if (!ringbank::hasPrank(index))
 							{
-								refuse("Locked: a prize of the Ring Bank, at " + formatNumber(ringbank::getPrize((uint32)ringbank::findPrize(ringbank::Prize::Kind::PRANK, index)).mRings) + " rings.");
+								refuse(getLockedText(index));
 								break;
 							}
 							if (armed != index)
@@ -1532,6 +1708,46 @@ namespace n3ds
 							setStatus("Hehe... that's on its way to " + getNameOf(target) + ".", rgb(0xffe060));
 							break;
 						}
+
+						case Action::WHO:
+						{
+							const Friend* other = findFriend(mSwap.mTarget);
+							if (nullptr != other && isAlready(other->mNote, index))
+							{
+								refuse(getNameOf(mSwap.mTarget) + " is " + GOLDEN_NAMES[index] + " already!");
+								break;
+							}
+							if (index == 3 && nullptr != other && other->mNote.mActivity == Activity::PLAYING && emotes::getFace(other->mNote.mCharacters) != emotes::Face::SONIC)
+							{
+								refuse("Norbert can only stand in for his cousin Sonic.");
+								break;
+							}
+							mSwap.mChoice = index;
+							gearsounds::play(Sound::TAP);
+							static const char* const LINES[4] = { "Back to basics: SONIC, whether they like it or not.", "TAILS! They'd better learn how to fly.", "KNUCKLES! Watch them glide into a wall. Hehe...", "NORBERT, for the rest of the act. You're EVIL." };
+							setStatus(LINES[index], rgb(0xffe060), 6.0f);
+							break;
+						}
+
+						case Action::SURPRISE_SWAP:
+							if (!ringbank::hasPrank(friends::PRANK_SWAP))
+								refuse(getLockedText(friends::PRANK_SWAP));
+							else
+								sendSwap(0);
+							break;
+
+						case Action::GOLDEN_SWAP:
+							if (mSwap.mChoice < 0)
+								refuse("Who will they be? Tap a face first.");
+							else
+								sendSwap((uint8)(friends::GOLDEN_SONIC + mSwap.mChoice));
+							break;
+
+						case Action::CLOSE_SWAP:
+							mSwap = Swap();
+							gearsounds::play(Sound::TAP);
+							mStatusTime = 0.0f;
+							break;
 
 						case Action::HANG_UP:
 							mCall = Call();
@@ -2690,10 +2906,11 @@ namespace n3ds
 
 				inline bool isShowingQueue() const  { return mPrankRow > 0 && !gSentPranks.empty(); }		// Instead of the radar, while choosing pranks
 
-				void addSentPrank(uint8 prank, uint64 to)
+				void addSentPrank(uint8 prank, uint64 to, uint8 job = 0)
 				{
 					SentPrank sent;
 					sent.mPrank = prank;
+					sent.mJob = job;
 					sent.mTo = to;
 					sent.mName = getNameOf(to);
 					sent.mSince = friends::getTime();
@@ -2709,7 +2926,7 @@ namespace n3ds
 					bool flying = false;
 					for (const SentPrank& sent : gSentPranks)
 					{
-						hash = hash * 31 + rmx::getMurmur2_64(sent.mName) + (uint64)sent.mPrank * 101 + (uint64)sent.mState * 1009;
+						hash = hash * 31 + rmx::getMurmur2_64(sent.mName) + (uint64)sent.mPrank * 101 + (uint64)sent.mJob * 503 + (uint64)sent.mState * 1009;
 						flying = flying || (sent.mState == State::FLYING);
 					}
 					if (!begin(UPPER, RADAR_RECT, hash * 31 + (flying ? dots : 0)))
@@ -2723,6 +2940,9 @@ namespace n3ds
 						const SentPrank& sent = gSentPranks[k];
 						const int y = RADAR_RECT.y + 15 + k * 25;
 						mDraw.fill(Recti(RADAR_RECT.x + 6, y, RADAR_RECT.width - 12, 1), mix(rgb(0x000000), neon, 90));
+						const bool golden = friends::isGolden(sent.mPrank, sent.mJob);
+						if (golden)
+							mDraw.drawPanel(Recti(RADAR_RECT.x + 4, y + 3, 20, 20), rgb(0xffc820), 120, 5);
 						mDraw.drawIcon((Icon)((int)Icon::PRANK_BOX + sent.mPrank), RADAR_RECT.x + 6, y + 5, (sent.mState == State::DODGED || sent.mState == State::LOST) ? 110 : 256);
 						static const char* const TEXTS[] = { "flying", "there! Any second...", "waits for a level", "GOT THEM! Hehe", "they dodged it!", "got lost", "arrived!" };
 						const uint32 COLORS[] = { rgb(0xffe060), rgb(0x60e0ff), rgb(0xffa040), rgb(0x60ff90), rgb(0xa0a8b8), rgb(0xff6050), rgb(0x60ff90) };
@@ -2731,7 +2951,7 @@ namespace n3ds
 							text += std::string((size_t)dots, '.');
 						const int textX = RADAR_RECT.x + 26;
 						const int width = RADAR_RECT.width - 30;
-						mDraw.drawText(global::mOxyfontTiny, Recti(textX, y + 3, width, 10), fitText(global::mOxyfontTiny, "To " + sent.mName, width), 1, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontTiny, Recti(textX, y + 3, width, 10), fitText(global::mOxyfontTiny, "To " + sent.mName, width), 1, golden ? rgb(0xffd860) : rgb(0xffffff));
 						mDraw.drawText(global::mOxyfontTiny, Recti(textX, y + 13, width, 10), fitText(global::mOxyfontTiny, text, width), 1, COLORS[(int)sent.mState]);
 					}
 				}
@@ -3031,6 +3251,11 @@ namespace n3ds
 
 				void drawList()
 				{
+					if (mSwap.mTarget != 0)
+					{
+						drawSwap();
+						return;
+					}
 					if (mCall.mStep != Call::Step::NONE)
 					{
 						drawCall();
@@ -4652,6 +4877,7 @@ namespace n3ds
 				std::vector<Button> mButtons;
 				Button mPressed;				// With the finger on it right now
 				Button mTouched;				// Where the touch started
+				Swap mSwap;
 				int mArmed = -1;				// The prank that was explained and goes out with the next tap; 100 for giving up
 
 				std::vector<uint32> mRadar;
@@ -5049,10 +5275,15 @@ namespace n3ds
 					if (friends::readPrankNews(received.mMessage.mValue, prank, result))
 					{
 						const bool hole = (prank == friends::PRANK_BANISH);
-						setSentPrank(prank, received.mFrom, (result == friends::PrankResult::WAITING) ? SentPrank::State::WAITING : (result == friends::PrankResult::DODGED) ? SentPrank::State::DODGED :
+						const uint8 job = setSentPrank(prank, received.mFrom, (result == friends::PrankResult::WAITING) ? SentPrank::State::WAITING : (result == friends::PrankResult::DODGED) ? SentPrank::State::DODGED :
 															(result == friends::PrankResult::LOST) ? SentPrank::State::LOST : SentPrank::State::HIT);
 						const std::string title = pranks::getName(prank);
-						const std::string text = (result == friends::PrankResult::WENT_OFF) ? (title + ((title.back() == '!') ? "" : "!") + " It got them. Hehe...") :
+						const bool golden = friends::isGolden(prank, job);
+						if (golden && result == friends::PrankResult::LOST)
+							changePaidSwaps(1);
+						const std::string text = (golden && result == friends::PrankResult::WENT_OFF) ? (std::string("is ") + GOLDEN_NAMES[job - friends::GOLDEN_SONIC] + " now! Money well spent.") :
+												 (golden && result == friends::PrankResult::LOST) ? std::string("couldn't be switched. Your next golden one is free!") :
+												 (result == friends::PrankResult::WENT_OFF) ? (title + ((title.back() == '!') ? "" : "!") + " It got them. Hehe...") :
 												 (result == friends::PrankResult::LOST) ? (title + ": something was always in the way. Try again!") :
 												 (result == friends::PrankResult::CAUGHT) ? (hole ? "fell into your hole! HAHA!" : "is on that trip! Hehe...") :
 												 (result == friends::PrankResult::DODGED && !hole && prank != friends::PRANK_WARP) ? (title + ": they got away from it!") :
@@ -5104,6 +5335,9 @@ namespace n3ds
 			{
 				const bool prank = (delivery.mMessage.mKind == Message::Kind::PRANK);
 				const std::string name = gPage.getNameOf(delivery.mBy);
+				const bool golden = prank && friends::isGolden(delivery.mMessage.mValue, friends::getJob(delivery.mMessage));
+				if (golden && !delivery.mArrived)
+					changePaidSwaps(1);
 				if (prank)
 				{
 					// Older builds don't tell what happened then, except for a ring or a hole
@@ -5121,7 +5355,7 @@ namespace n3ds
 				else
 				{
 					// Not only for whoever looks at the Gear right now: up to here, it said that it's on its way
-					addPopup(name, prank ? (std::string("was out of reach. ") + pranks::getName(delivery.mMessage.mValue) + " didn't get there!") : std::string("was out of reach. Your gift is back!"), -1);
+					addPopup(name, golden ? std::string("was out of reach. Your next golden Switcheroo is free!") : prank ? (std::string("was out of reach. ") + pranks::getName(delivery.mMessage.mValue) + " didn't get there!") : std::string("was out of reach. Your gift is back!"), -1);
 					gPage.setStatus(prank ? (name + " was gone. Lucky!") : (name + " was gone, the gift is back."), WARNING_COLOR);
 				}
 			}

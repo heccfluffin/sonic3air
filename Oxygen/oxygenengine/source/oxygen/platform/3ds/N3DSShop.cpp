@@ -32,7 +32,7 @@ namespace n3ds
 
 			bool operator!=(const Data& a, const Data& b)
 			{
-				return a.mOwnedThemes != b.mOwnedThemes || a.mSelectedTheme != b.mSelectedTheme || a.mOwnsShield != b.mOwnsShield ||
+				return a.mOwnedThemes != b.mOwnedThemes || a.mSelectedTheme != b.mSelectedTheme || a.mOwnsShield != b.mOwnsShield || a.mPaidSwaps != b.mPaidSwaps ||
 					   a.mSelectedShield != b.mSelectedShield || a.mShowMenu != b.mShowMenu || a.mCustomTheme != b.mCustomTheme ||
 					   a.mNightMode != b.mNightMode || a.mNightStart != b.mNightStart || a.mNightEnd != b.mNightEnd;
 			}
@@ -64,6 +64,8 @@ namespace n3ds
 						gData.mSelectedTheme = (int)value;
 					else if (sscanf(line, "owns_shield=%u", &value) == 1)
 						gData.mOwnsShield = (value != 0);
+					else if (sscanf(line, "paid_swaps=%u", &value) == 1)
+						gData.mPaidSwaps = (int)std::min(value, 99u);
 					else if (sscanf(line, "shield=%u", &value) == 1)
 						gData.mSelectedShield = (int)value;
 					else if (sscanf(line, "show_menu=%u", &value) == 1)
@@ -117,6 +119,7 @@ namespace n3ds
 			content += "night_mode=" + std::to_string(gData.mNightMode) + "\n";
 			content += "night_start=" + std::to_string(gData.mNightStart) + "\n";
 			content += "night_end=" + std::to_string(gData.mNightEnd) + "\n";
+			content += "paid_swaps=" + std::to_string(gData.mPaidSwaps) + "\n";
 			if (!gData.mCustomTheme.empty())
 				content += "custom_theme=" + gData.mCustomTheme + "\n";
 			n3ds::filewriter::writeFile(FILE_PATH, std::vector<uint8_t>(content.begin(), content.end()), [](bool success, uint32_t)

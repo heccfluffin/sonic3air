@@ -75,6 +75,8 @@ namespace n3ds
 			};
 			void onHappened();
 			bool isHunt(int prank);
+			int getLength();
+			bool tell(uint8 prank, friends::PrankResult result, uint64 to);
 
 			const Info INFOS[friends::NUM_PRANKS] =
 			{
@@ -280,6 +282,14 @@ namespace n3ds
 			// Robotnik got a call, and does what the caller chose. Take pictures and put up signs with them, for example; or throw
 			// bombs, which use the same as those signs
 			Job gJob = Job::BOUNTY;
+			// The golden Switcheroo: somebody paid for a certain character, from 0 to 2, or Norbert. -1 for the one that's a surprise
+			int getGolden()
+			{
+				return (!gIsRobotniks && friends::isGolden((uint8)std::max(gCurrent, 0), (uint8)gJob)) ? ((int)gJob - (int)friends::GOLDEN_SONIC) : -1;
+			}
+			const int GOLDEN_FRAMES = 90 * 60;
+			int getLength()		{ return (getGolden() >= 0) ? GOLDEN_FRAMES : INFOS[gCurrent].mFrames; }
+
 			struct Poster
 			{
 				enum class Phase { FLYING, STANDING, KNOCKED };
@@ -1244,10 +1254,44 @@ namespace n3ds
 			const int POOF_FRAMES = 24;
 			void drawScaled(int picture, float x, float y, uint16 queue, const Vec2f& scale, const Color& color = Color::WHITE);
 
+			void endSwap()
+			{
+				if (!norbert::isTakingOver())
+					characterswap::swapBack();
+				else if (characterswap::isSwapped())
+					characterswap::swapTo(0);		// It was his turn before, and he stays for the rest of the act. He can only be Sonic
+			}
+
 			void updateSwap(int left)
 			{
 				gPoof = std::max(gPoof - 1, 0);
-				if (gFrames == 1)
+				static const char* const NAMES[4] = { "SONIC", "TAILS", "KNUCKLES", "NORBERT" };
+				const int golden = getGolden();
+				const bool isNorbert = (golden == friends::GOLDEN_NORBERT - friends::GOLDEN_SONIC);
+				if (gFrames == 1 && golden >= 0)
+				{
+					gSwapTo = golden;
+					gSwapWait = 0;
+					if (isNorbert ? (!norbert::canTakeOver() || chaosmode::isRunning()) : !characterswap::canBecome((uint8)golden))
+					{
+						// Whoever paid for it gets another try
+						gear::showNotice(gFrom, isNorbert ? std::string("sent NORBERT, but he can't stand in for you.") : (std::string("wanted you to be ") + NAMES[golden] + ". But you ARE!"));
+						tell(friends::PRANK_SWAP, friends::PrankResult::LOST, gFromId);
+						gHappened = true;
+						gFrames = 100000;
+						return;
+					}
+					gear::showNotice(gFrom, std::string("paid 20 Play Coins to see you as ") + NAMES[golden] + "!");
+					gearsounds::play(Sound::BUY);
+					if (isNorbert)
+					{
+						norbert::takeOver();
+						onHappened();
+						gFrames = 100000;
+						return;
+					}
+				}
+				else if (gFrames == 1)
 				{
 					// Somebody else might show up. That goes on by itself, until the act is over
 					const bool unlocked = norbert::get().mUnlocked;
@@ -1261,16 +1305,15 @@ namespace n3ds
 					}
 					gSwapTo = characterswap::pick();
 					gSwapWait = 0;
-					static const char* const NAMES[3] = { "SONIC", "TAILS", "KNUCKLES" };
 					gear::showNotice(gFrom, gIsRobotniks ? (std::string("I turned you into ") + NAMES[gSwapTo] + "! Hehehe!") : (std::string("swaps you for ") + NAMES[gSwapTo] + "!"));
 				}
 				if (gFrames < WARNING_FRAMES)
 					return;
 				if (left > 2)
 				{
-					if (characterswap::isSwapped())
+					if (characterswap::isNow((uint8)gSwapTo))
 						return;
-					if (characterswap::canSwap())
+					if (characterswap::canSwapTo((uint8)gSwapTo))
 					{
 						characterswap::swapTo((uint8)gSwapTo);
 						gPoof = POOF_FRAMES;
@@ -1281,14 +1324,14 @@ namespace n3ds
 						--gFrames;				// Hanging on to something, for example
 					}
 				}
-				else if (characterswap::isSwapped())
+				else if (characterswap::isNow((uint8)gSwapTo))
 				{
 					if (!characterswap::canSwap() && ++gSwapWait < 1200)
 					{
 						--gFrames;
 						return;
 					}
-					characterswap::swapBack();
+					endSwap();
 					gPoof = POOF_FRAMES;
 					playSound(0xaf);
 				}
@@ -1300,6 +1343,20 @@ namespace n3ds
 
 			void drawPoof()
 			{
+				const bool golden = (getGolden() >= 0);
+				if (golden && gSwapTo >= 0 && characterswap::isNow((uint8)gSwapTo))
+				{
+					// Worth its money: it glitters all the time
+					for (int k = 0; k < 3; ++k)
+					{
+						const int time = gFrames + k * 13;
+						const int age = time % 39;
+						const uint32 random = (uint32)(time / 39 * 3 + k) * 2654435761u;
+						const float size = 0.55f * std::sin((float)age / 39.0f * PI_FLOAT);
+						if (size > 0.08f)
+							drawScaled(PUFF_1, (float)emu().readMemory16(0xffffb010) + (float)((random >> 8) % 37) - 18.0f, (float)emu().readMemory16(0xffffb014) + (float)((random >> 16) % 41) - 22.0f - (float)age * 0.2f, 0xaf00, Vec2f(size, size), Color(1.0f, 0.85f, 0.25f));
+					}
+				}
 				if (gPoof <= 0)
 					return;
 				const int age = POOF_FRAMES - gPoof;
@@ -1309,14 +1366,14 @@ namespace n3ds
 				{
 					const float angle = (float)k * 0.7f + (float)age * 0.03f;
 					const float distance = 5.0f + (float)age * (0.8f + (float)(k % 3) * 0.25f);
-					drawScaled(PUFF_1 + std::min(age / 8, 2), x + std::cos(angle) * distance, y + std::sin(angle) * distance, 0xaf00, Vec2f(1.5f, 1.5f));
+					drawScaled(PUFF_1 + std::min(age / 8, 2), x + std::cos(angle) * distance, y + std::sin(angle) * distance, 0xaf00, golden ? Vec2f(1.9f, 1.9f) : Vec2f(1.5f, 1.5f), golden ? Color(1.0f, 0.85f, 0.25f) : Color::WHITE);
 				}
 			}
 
 			void clearGuest()
 			{
-				if (gCurrent == friends::PRANK_SWAP && !norbert::isTakingOver())		// He stays for the rest of the act
-					characterswap::swapBack();
+				if (gCurrent == friends::PRANK_SWAP)
+					endSwap();
 				if (gCurrent == friends::PRANK_KNUCKLES)
 					knucklesshow::clear();
 				if (gCurrent == friends::PRANK_BANANA || gCurrent == friends::PRANK_BADNIKS)
@@ -2502,7 +2559,7 @@ namespace n3ds
 			{
 				// In steps with a flicker in between, the way it's done in video games
 				const int since = gFrames - WARNING_FRAMES;
-				const int left = INFOS[gCurrent].mFrames - gFrames;
+				const int left = getLength() - gFrames;
 				if (since < 0)
 					return;
 				static const float STEPS[8] = { 1.0f, 0.8f, 1.0f, 0.62f, 0.8f, 0.48f, 0.62f, 0.45f };
@@ -2884,7 +2941,7 @@ namespace n3ds
 							if (!leave(gCurrent == friends::PRANK_BANISH) && gCurrent == friends::PRANK_BANISH)
 							{
 								hunter.mPhase = Hunt::DRIFT;		// No memory for that: better not
-								gFrames = INFOS[gCurrent].mFrames;
+								gFrames = getLength();
 								gAway = Away();
 							}
 							break;
@@ -3286,15 +3343,15 @@ namespace n3ds
 				return;
 			}
 
-			if (!gHappened && bossFight && gHunter.mPhase != Hunt::CAUGHT && gFrames < INFOS[gCurrent].mFrames)
+			if (!gHappened && bossFight && gHunter.mPhase != Hunt::CAUGHT && gFrames < getLength())
 			{
 				putBack();
 				end();
 				return;
 			}
-			if (gHunter.mAge > 0 && gHunter.mAge < 60 * 90 && gFrames < INFOS[gCurrent].mFrames && !isGoodForLeaving())
+			if (gHunter.mAge > 0 && gHunter.mAge < 60 * 90 && gFrames < getLength() && !isGoodForLeaving())
 				--gFrames;		// Patience, it can't do anything right now
-			if ((++gFrames >= INFOS[gCurrent].mFrames && !gGo && gHunter.mPhase != Hunt::CAUGHT) || (bossFight && gHunter.mPhase != Hunt::CAUGHT))
+			if ((++gFrames >= getLength() && !gGo && gHunter.mPhase != Hunt::CAUGHT) || (bossFight && gHunter.mPhase != Hunt::CAUGHT))
 			{
 				const bool gotAway = (gFrames >= 100000);
 				if (!gotAway && !gHappened)
@@ -3325,36 +3382,36 @@ namespace n3ds
 			}
 			else if (gCurrent == friends::PRANK_RAIN)
 			{
-				updateRain(INFOS[gCurrent].mFrames - gFrames);
+				updateRain(getLength() - gFrames);
 			}
 			else if (gCurrent == friends::PRANK_GOLD)
 			{
-				updateGold(INFOS[gCurrent].mFrames - gFrames);
+				updateGold(getLength() - gFrames);
 			}
 			else if (gCurrent == friends::PRANK_VINES)
 			{
-				updateVines(INFOS[gCurrent].mFrames - gFrames);
+				updateVines(getLength() - gFrames);
 			}
 			else if (gCurrent == friends::PRANK_BOUNCE)
 			{
-				updateBouncer(INFOS[gCurrent].mFrames - gFrames);
+				updateBouncer(getLength() - gFrames);
 			}
 			else if (gCurrent == friends::PRANK_SPRINGS)
 			{
-				updateSprings(INFOS[gCurrent].mFrames - gFrames);
+				updateSprings(getLength() - gFrames);
 			}
 			else if (gCurrent == friends::PRANK_WEIGHT)
 			{
-				updateWeight(INFOS[gCurrent].mFrames - gFrames);
+				updateWeight(getLength() - gFrames);
 			}
 			else if (isBossPrank(gCurrent))
 			{
-				if (!updateGuest(INFOS[gCurrent].mFrames - gFrames))
+				if (!updateGuest(getLength() - gFrames))
 					end();
 			}
 			else if (gCurrent == friends::PRANK_SWAP)
 			{
-				updateSwap(INFOS[gCurrent].mFrames - gFrames);
+				updateSwap(getLength() - gFrames);
 			}
 			else if (gCurrent == friends::PRANK_KNUCKLES)
 			{
@@ -3363,12 +3420,12 @@ namespace n3ds
 			}
 			else if (gCurrent == friends::PRANK_BANANA || gCurrent == friends::PRANK_BADNIKS)
 			{
-				if (droppranks::update(gFrames, INFOS[gCurrent].mFrames - gFrames))
+				if (droppranks::update(gFrames, getLength() - gFrames))
 					onHappened();
 			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
-				if (gFrames == WARNING_FRAMES || gFrames == INFOS[gCurrent].mFrames - 48)
+				if (gFrames == WARNING_FRAMES || gFrames == getLength() - 48)
 					playSound(0xaf);
 				const bool inAir = !isOnGround();
 				if (inAir && !gWasInAir && gFrames > WARNING_FRAMES)
@@ -3381,7 +3438,7 @@ namespace n3ds
 					return;
 				if (gHunter.mAge == 0 && !canGoAnywhere())
 				{
-					gFrames = INFOS[gCurrent].mFrames;
+					gFrames = getLength();
 					return;
 				}
 				updateHunt();
@@ -3484,7 +3541,7 @@ namespace n3ds
 			{
 				// Not while rolled up. It comes down from above at first, and drops off at the end
 				const uint8 flags = emu().readMemory8(0xffffb02a);
-				const int left = INFOS[gCurrent].mFrames - gFrames;
+				const int left = getLength() - gFrames;
 				if ((flags & 0x04) == 0 || left < 40)
 				{
 					const bool facingLeft = (flags & 0x01) != 0;
@@ -3532,7 +3589,7 @@ namespace n3ds
 			}
 			else if (gCurrent == friends::PRANK_BANANA || gCurrent == friends::PRANK_BADNIKS)
 			{
-				droppranks::draw(INFOS[gCurrent].mFrames - gFrames);
+				droppranks::draw(getLength() - gFrames);
 			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
@@ -3598,7 +3655,7 @@ namespace n3ds
 				return;
 			}
 			const int frames = gFrames - WARNING_FRAMES;
-			const int left = INFOS[gCurrent].mFrames - gFrames;
+			const int left = getLength() - gFrames;
 			switch (gCurrent)
 			{
 				case friends::PRANK_VISIT:

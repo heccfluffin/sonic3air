@@ -3,6 +3,11 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 28, 2026
+- New: the GOLDEN SWITCHEROO! Tap the Switcheroo on the Friends page and choose who your friend turns into: Sonic, Tails or Knuckles, for a minute and a half. It costs 20 Play Coins, and you don't have to unlock it in the Ring Bank. If it doesn't get there, the next one is free.
+- Golden Switcheroo: know Sonic's cousin? Then you can send him, too. You monster.
+- The Switcheroo's surprise is still free. And whoever plays as Sonic & Tails can become Tails now: the other one flies off, and comes back afterwards.
+
+## b158 | Dec 28, 2026
 - Vault Defense: a lot more to do in the heists! Bombs roll in: spin into them or pick them up with X, and throw them back at the robbers.
 - Vault Defense: a claw comes down and steals rings from above. Hit it, and it gets angry at you! Dodge it when it drops, then get it while it's down.
 - Vault Defense: some robbers dig their way in. When the floor starts moving, jump on it. BONK!

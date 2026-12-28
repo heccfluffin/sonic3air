@@ -3543,6 +3543,24 @@ namespace
 			{
 				full.mKnowsMoreJobs = true;
 				const std::vector<uint8_t> moreData = makeNote(full);
+				check(!got.mKnowsGolden && !makeNote(got).empty(), "no golden Switcheroo for older builds");
+				full.mKnowsGolden = true;
+				Note golden;
+				const std::vector<uint8_t> goldenData = makeNote(full);
+				check(readNote(goldenData.data(), goldenData.size(), golden) && golden.mKnowsGolden && golden.mKnowsMoreJobs, "a note says whether the golden Switcheroo is known");
+				full.mKnowsGolden = false;
+				bool arrives = true, freeStaysFree = true;
+				uint32_t number = 99;
+				for (int k = 0; k < 100000; ++k)
+				{
+					number = number * 1103515245 + 12345;
+					Message message;
+					message.mNumber = makeJobNumber(number, (uint8_t)(GOLDEN_SONIC + k % 4));
+					arrives = arrives && getJob(message) == GOLDEN_SONIC + k % 4 && isGolden(PRANK_SWAP, getJob(message)) && !isGolden(PRANK_VISIT, getJob(message));
+					message.mNumber = makeJobNumber(number, 0);
+					freeStaysFree = freeStaysFree && !isGolden(PRANK_SWAP, getJob(message));
+				}
+				check(arrives && freeStaysFree, "the choice of a golden Switcheroo arrives, and a free one is never golden");
 				check(!got.mKnowsMoreJobs && readNote(moreData.data(), moreData.size(), got) && got.mKnowsMoreJobs && got.mKnowsPartners, "a note says whether Robotnik's newer jobs are known");
 				bool good = true, goodForOld = true;
 				uint32_t random = 12345;

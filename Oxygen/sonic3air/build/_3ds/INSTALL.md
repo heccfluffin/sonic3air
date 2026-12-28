@@ -508,7 +508,9 @@ color themes.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
     **Timber!**, **Strike!** and **Big Hand** send Hey Ho, the Death Ball machine and Heat Arms' hand, who only throw your friend around
     (or get beaten); your friend needs b139 or newer for these.
-    The **Switcheroo** turns your friend into another character for 45 seconds, with all of the moves (or into somebody worse). **& Knuckles** sends Knuckles along,
+    The **Switcheroo** turns your friend into another character for 45 seconds, with all of the moves (or into somebody worse). The **Golden Switcheroo** on the same page
+    lets you choose who it is, lasts 90 seconds and costs 20 Play Coins, even without the free one from the Ring Bank. If it can't get to your friend, or they're that
+    character already, the next one is free. Your friend needs b159 or newer for it. **& Knuckles** sends Knuckles along,
     then more and more of him, and in the end the one from the Hidden Palace, who wants a fight: four hits beat him (from above while
     he glides, or right after he lands; he's ready for spin dashes), and he hands over 20 rings. Both need b142 or newer.
     Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A

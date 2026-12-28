@@ -75,6 +75,7 @@ namespace n3ds
 			std::string mCustomTheme;		// File name (UTF-8) in CUSTOM_THEMES_FOLDER, if mSelectedTheme == THEME_CUSTOM
 			bool mOwnsShield = false;
 			int mSelectedShield = SHIELD_OFF;
+			int mPaidSwaps = 0;			// Golden Switcheroos that are paid for, but didn't get to anybody
 			bool mShowMenu = true;		// The "3DS" entry in the main menu (option in the System tab of the options)
 			int mNightMode = NIGHT_MODE_OFF;
 			int mNightStart = 20 * 60;		// Minutes after midnight, for NIGHT_MODE_AFTER_DARK
