@@ -4,7 +4,7 @@
 
 ## next | Dec 28, 2026
 - New mode: EGGSPIONAGE! An idea by celi. Up to ten of you are aboard Robotnik's airship, and everybody has work to do. But one or two aren't who they seem to be... Find the badniks in Sonic costumes, or be one yourself. It's in the CHALLENGE tab, for one player and up to nine CPUs.
-- Play as Sonic and his friends, or as a crew of badniks with Sonic's spies among them. Twelve rooms from the zones on three decks, twenty jobs with their own little games, springs, trapdoors, and vents for those who know their way around.
+- Play as Sonic and his friends, or as a crew of badniks with Sonic's spies among them. Twelve rooms from the zones on three decks, sixteen jobs with their own little games, springs, trapdoors, and vents for those who know their way around.
 - The spies lock others up in capsules, turn off the lights, overheat the engine, and have secret jobs of their own. Don't let anybody see the sparks!
 - The meetings are the heart of it: choose from a lot of phrases, whom you mean and where it was, and answer when you're asked. Lie if you dare! Everybody remembers whom they saw where, and where they were heading. Your own notes are on the bottom screen.
 - Everybody trusts or distrusts everybody, and the hearts show it. Being caught in the act is very hard to talk your way out of. A silly lie can cost you your place on the ship even if you're innocent. And CPUs can be spies, too: they lie, vouch for each other, choose their moment, and sometimes strike together.

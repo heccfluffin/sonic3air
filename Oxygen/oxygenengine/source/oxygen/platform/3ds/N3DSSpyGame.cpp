@@ -116,11 +116,10 @@ namespace n3ds
 		// Mostly where the pictures of the rooms have one, see N3DSSpyShip
 		const Platform PLATFORMS[NUM_PLATFORMS] =
 		{
-			{ 0, 16, 96, 88 }, { 0, 256, 96, 72 },
-			{ 2, 0, 96, 91 }, { 2, 160, 96, 73 },
-			{ 5, 0, 96, 84 }, { 5, 290, 64, 60 },
-			{ 7, 16, 96, 90 }, { 7, 290, 96, 72 },
-			{ 8, 26, 28, 72 }, { 8, 74, 28, 40 }, { 8, 290, 28, 72 }
+			{ 0, 236, 128, 78 },
+			{ 7, 10, 128, 88 }, { 7, 242, 67, 103 }, { 7, 259, 33, 71 },		// The crates
+			{ 8, 38, 28, 39 }, { 8, 118, 28, 71 },
+			{ 9, 240, 128, 82 }
 		};
 		const Shaft SHAFTS[NUM_SHAFTS] =
 		{

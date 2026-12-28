@@ -38,7 +38,7 @@ namespace n3ds
 		enum class Work : uint8_t { PUMP = 0, SEQUENCE, TIMING, MEMORY, _NUM };
 		struct Station { int mRoom, mX; Work mWork; const char* mName; };		// In the ship
 		struct Vent { int mRoom, mX, mNext; };
-		static const int NUM_PLATFORMS = 11;
+		static const int NUM_PLATFORMS = 7;
 		static const int NUM_SHAFTS = 4;
 		static const int NUM_STATIONS = 16;
 		static const int NUM_VENTS = 6;

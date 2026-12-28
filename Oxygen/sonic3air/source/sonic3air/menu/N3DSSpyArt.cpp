@@ -35,90 +35,88 @@ namespace n3ds
 			const int W = ROOM_WIDTH;
 			const int H = DECK_HEIGHT;
 
-			// The rooms, those of a zone below each other
+			// The rooms are places from the acts, as they are: a level floor from one side to the other, and what's above it (a bit darker, so that
+			// everybody stands out). Those of an act are below each other
 			#define ROW(y) ((y) * H)
+			#define PLACE(x, floorY, y, shade) { false, x, (floorY) - FLOOR_Y, Recti(0, y, W, FLOOR_Y), shade, 0 }, { false, x, floorY, Recti(0, (y) + FLOOR_Y, W, H - FLOOR_Y), 0, 0 }
+			#define PLATFORM(x, y)		{ false, 0x3d80, 0x0200, Recti(x, y, 128, 32), 0, 0 }		// A whole one, with both of its ends
 			const LevelPiece BATTERY[] =
 			{
-				// Sky Deck
+				// Sky Deck, outside
 				{ true,  0x0200, 0x0060, Recti(0, ROW(0), W, H), 0, 0 },
-				{ false, 0x0b00, 0x0118, Recti(48, ROW(0) + 15, 16, 120), 40, 0 },
-				{ false, 0x0b00, 0x0118, Recti(356, ROW(0) + 15, 16, 120), 40, 0 },
-				{ false, 0x0b00, 0x0200, Recti(0, ROW(0) + 135, W, 17), 0, 0 },
-				{ false, 0x1000, 0x0180, Recti(16, ROW(0) + 88, 96, 32), 0, 0 },
-				{ false, 0x1000, 0x0180, Recti(256, ROW(0) + 72, 96, 32), 0, 0 },
-				// Bridge, with a big window
-				{ true,  0x0000, 0x01b8, Recti(0, ROW(1), W, H), 60, 0 },
-				{ false, 0x0900, 0x0400, Recti(0, ROW(1) + 7, 256, 128), 76, 0 },
-				{ false, 0x0900, 0x0400, Recti(256, ROW(1) + 7, 160, 128), 76, 0 },
-				{ true,  0x0200, 0x0060, Recti(88, ROW(1) + 18, 240, 74), 0, 0 },
-				{ false, 0x08a0, 0x0380, Recti(0, ROW(1) + 135, W, 17), 0, 0xff181014 },
-				// Dining Hall
-				{ true,  0x0000, 0x01b8, Recti(0, ROW(2), W, H), 60, 0 },
-				{ false, 0x0280, 0x0480, Recti(0, ROW(2), 208, 96), 96, 0 },
-				{ false, 0x0280, 0x0480, Recti(208, ROW(2), 208, 96), 96, 0 },
-				{ false, 0x08a0, 0x0380, Recti(0, ROW(2) + 135, W, 17), 0, 0xff181014 },
+				PLACE(0x3d00, 0x0280, ROW(0), 30),
+				PLATFORM(236, ROW(0) + 78),
 				// Cargo Hold
-				{ true,  0x0000, 0x01b8, Recti(0, ROW(3), W, H), 60, 0 },
-				{ false, 0x0900, 0x0400, Recti(0, ROW(3) + 7, 256, 128), 110, 0 },
-				{ false, 0x0900, 0x0400, Recti(256, ROW(3) + 7, 160, 128), 110, 0 },
-				{ false, 0x0b00, 0x0200, Recti(0, ROW(3) + 135, W, 17), 0, 0xff181014 },
-				{ false, 0x1000, 0x0180, Recti(16, ROW(3) + 90, 96, 32), 0, 0 },
-				{ false, 0x1000, 0x0180, Recti(290, ROW(3) + 72, 96, 32), 0, 0 },
+				{ true,  0x0000, 0x01b8, Recti(0, ROW(1), W, H), 60, 0 },
+				PLACE(0x0500, 0x0a80, ROW(1), 40),
+				PLATFORM(10, ROW(1) + 88),
 				// Engine Room
-				{ true,  0x0000, 0x04a8, Recti(0, ROW(4), W, H), 60, 0xff080810 },
-				{ false, 0x0280, 0x0480, Recti(0, ROW(4), 208, 96), 96, 0 },
-				{ false, 0x0a00, 0x0728, Recti(208, ROW(4), 208, 96), 56, 0 },
-				{ false, 0x08a0, 0x0380, Recti(0, ROW(4) + 135, W, 17), 0, 0xff181014 },
-				// Vault
-				{ true,  0x0000, 0x01b8, Recti(0, ROW(5), W, H), 60, 0 },
-				{ false, 0x0900, 0x0400, Recti(-32, ROW(5) + 7, 256, 128), 76, 0 },
-				{ false, 0x0900, 0x0400, Recti(224, ROW(5) + 7, 192, 128), 76, 0 },
-				{ false, 0x08a0, 0x0380, Recti(0, ROW(5) + 135, W, 17), 0, 0xff181014 },
-				{ false, 0x1160, 0x06b0, Recti(222, ROW(5) + 39, 64, 64), 0, 0 },
-				{ false, 0x10c0, 0x0680, Recti(222, ROW(5) + 111, 64, 24), 0, 0 }
+				{ true,  0x0000, 0x01b8, Recti(0, ROW(2), W, H), 60, 0 },
+				PLACE(0x1f00, 0x0600, ROW(2), 60),
+				{ false, 0x1f00, 0x0600, Recti(384, ROW(2) + FLOOR_Y, 32, H - FLOOR_Y), 0, 0 },
+				PLATFORM(240, ROW(2) + 82)
+			};
+			const LevelPiece BRIDGE[] =
+			{
+				// Below the ship's belly, with a view
+				{ true,  0x0200, 0x0060, Recti(0, 0, W, H), 0, 0 },
+				PLACE(0x3070, 0x0580, 0, 20)
 			};
 			const LevelPiece CASINO[] =
 			{
 				{ true,  0x0000, 0x0100, Recti(0, 0, W, H), 30, 0xff000000 },
-				{ false, 0x0b90, 0x0100, Recti(206, 7, 96, 128), 80, 0 },
-				{ false, 0x1100, 0x093f, Recti(0, 134, 224, 18), 0, 0xff100818 },
-				{ false, 0x1100, 0x093f, Recti(224, 134, 192, 18), 0, 0xff100818 },
-				{ false, 0x0600, 0x061f, Recti(0, 90, 96, 33), 0, 0 },
-				{ false, 0x0600, 0x061f, Recti(160, 72, 96, 33), 0, 0 }
+				PLACE(0x0a80, 0x0140, 0, 60)
 			};
 			const LevelPiece GARDEN[] =
 			{
 				{ true,  0x0000, 0x0100, Recti(0, 0, W, H), 20, 0 },
-				{ false, 0x2980, 0x0458, Recti(0, 111, W, 41), 0, 0 }
+				PLACE(0x2940, 0x0470, 0, 50),
+				{ false, 0x2940, 0x0466, Recti(0, 125, 176, 27), 0, 0 },
+				{ false, 0x2940, 0x0466, Recti(176, 125, 176, 27), 0, 0 },
+				{ false, 0x2940, 0x0466, Recti(352, 125, 64, 27), 0, 0 }
 			};
 			const LevelPiece ICE[] =
 			{
 				{ true,  0x0000, 0x0100, Recti(0, 0, W, H), 50, 0xff000000 },
-				{ false, 0x2f40, 0x0180, Recti(190, 11, 64, 125), 60, 0 },
-				{ false, 0x1a00, 0x0a80, Recti(254, 11, 64, 125), 60, 0 },
-				{ false, 0x0600, 0x037a, Recti(0, 130, W, 22), 0, 0 }
+				PLACE(0x3610, 0x0680, 0, 60),
+				{ false, 0x3610, 0x067b, Recti(0, 130, 96, 22), 0, 0 },
+				{ false, 0x3610, 0x067b, Recti(96, 130, 96, 22), 0, 0 },
+				{ false, 0x3610, 0x067b, Recti(192, 130, 96, 22), 0, 0 },
+				{ false, 0x3610, 0x067b, Recti(288, 130, 96, 22), 0, 0 },
+				{ false, 0x3610, 0x067b, Recti(384, 130, 32, 22), 0, 0 }
 			};
 			const LevelPiece CELLAR[] =
 			{
 				{ true,  0x0000, 0x0138, Recti(0, 0, W, H), 70, 0 },
-				{ false, 0x1200, 0x0710, Recti(150, 23, 128, 112), 30, 0 },
-				{ false, 0x0380, 0x067a, Recti(0, 129, W, 23), 0, 0 },
-				{ false, 0x0600, 0x050a, Recti(0, 80, 96, 34), 0, 0 },
-				{ false, 0x0600, 0x050a, Recti(290, 56, 64, 34), 0, 0 }
+				PLACE(0x3720, 0x0780, 0, 60),
+				{ false, 0x3752, 0x0753, Recti(176, 90, 48, 45), 0, 0 },
+				{ false, 0x3752, 0x0753, Recti(360, 90, 48, 45), 0, 0 },
+				{ false, 0x0380, 0x067a, Recti(0, 129, W, 23), 0, 0 }
+			};
+			const LevelPiece HALL[] =
+			{
+				// Two more of the golden columns, so that they're on both sides of the table
+				{ true,  0x0000, 0x0000, Recti(0, 0, W, H), 60, 0 },
+				PLACE(0x4070, 0x0400, 0, 50),
+				{ false, 0x4150, 0x0379, Recti(160, 0, 64, FLOOR_Y), 50, 0 },
+				{ false, 0x4150, 0x0400, Recti(160, FLOOR_Y, 64, H - FLOOR_Y), 0, 0 },
+				{ false, 0x4110, 0x0379, Recti(96, 0, 64, H), 20, 0 },
+				{ false, 0x4110, 0x0379, Recti(288, 0, 64, H), 20, 0 }
 			};
 			const LevelPiece POOL[] =
 			{
 				{ true,  0x0000, 0x0060, Recti(0, 0, W, H), 30, 0 },
-				{ false, 0x0600, 0x0100, Recti(150, 7, 128, 128), 70, 0 },
-				{ false, 0x0620, 0x047f, Recti(0, 134, W, 18), 0, 0 },
-				{ false, 0x0610, 0x0420, Recti(24, 71, 32, 64), 0, 0 },
-				{ false, 0x0610, 0x0440, Recti(72, 39, 32, 32), 0, 0 },
-				{ false, 0x0610, 0x0420, Recti(72, 71, 32, 64), 0, 0 },
-				{ false, 0x0610, 0x0420, Recti(288, 71, 32, 64), 0, 0 }
+				PLACE(0x2a80, 0x0840, 0, 60)
+			};
+			const LevelPiece PYRAMID[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, 0, W, H), 40, 0 },
+				PLACE(0x2980, 0x0180, 0, 40)
 			};
 			const LevelPiece BOILERS[] =
 			{
-				{ false, 0x1c80, 0x08f9, Recti(0, 0, W, H), 40, 0 }
+				{ true,  0x0000, 0x0000, Recti(0, 0, W, H), 40, 0 },
+				PLACE(0x1ae0, 0x05c0, 0, 50)
 			};
 
 			struct Batch
@@ -131,16 +129,19 @@ namespace n3ds
 				int mNumRooms;
 			};
 			#define PIECES(list) list, sizeof(list) / sizeof(list[0])
-			const int NUM_BATCHES = 7;
+			const int NUM_BATCHES = 10;
 			const Batch BATCHES[NUM_BATCHES] =
 			{
-				{ 4, 0, PIECES(BATTERY), { 0, 1, 6, 7, 9, 10 }, 6 },
+				{ 4, 0, PIECES(BATTERY), { 0, 7, 9 }, 3 },
+				{ 4, 1, PIECES(BRIDGE),	 { 1 }, 1 },
 				{ 3, 0, PIECES(CASINO),	 { 2 }, 1 },
 				{ 0, 0, PIECES(GARDEN),	 { 3 }, 1 },
-				{ 5, 1, PIECES(ICE),	 { 4 }, 1 },
+				{ 5, 0, PIECES(ICE),	 { 4 }, 1 },
 				{ 7, 0, PIECES(CELLAR),	 { 5 }, 1 },
+				{ 6, 0, PIECES(HALL),	 { 6 }, 1 },
 				{ 1, 0, PIECES(POOL),	 { 8 }, 1 },
-				{ 9, 0, PIECES(BOILERS), { 11 }, 1 }
+				{ 8, 1, PIECES(PYRAMID), { 10 }, 1 },
+				{ 9, 1, PIECES(BOILERS), { 11 }, 1 }
 			};
 
 			// Norbert has brought his colleagues. Who they're based on, and the color of their fur
@@ -264,12 +265,29 @@ namespace n3ds
 
 				if (room == 1)
 				{
-					// The window's frame, and the wheel
+					// The big windows' frames, and a rail in front of them
 					const uint32 steel = rgb(0xb4b4d8);
-					paint.box(84, 14, 248, 5, steel);
-					paint.box(84, 91, 248, 5, steel);
-					for (int k = 0; k < 4; ++k)
-						paint.box(84 + k * 81, 14, 5, 82, steel);
+					for (int k = 0; k < 5; ++k)
+						paint.box(18 + k * 94, 70, 5, 65, steel);
+					paint.box(8, 119, 400, 4, steel);
+				}
+				if (room == 7)
+				{
+					// The cargo. Two of them on the ground, and one on top
+					static const int CRATES[3][2] = { { 242, 103 }, { 276, 103 }, { 259, 71 } };
+					for (const auto& crate : CRATES)
+					{
+						const uint32 wood = rgb(0xb46c24);
+						paint.box(crate[0], crate[1], 33, 32, wood);
+						paint.rect(crate[0] + 5, crate[1] + 5, 23, 22, rgb(0x6c3600));
+						for (int k = 0; k < 22; ++k)
+						{
+							paint.rect(crate[0] + 4 + k, crate[1] + 5 + k, 4, 1, rgb(0xd89048));
+							paint.rect(crate[0] + 25 - k, crate[1] + 5 + k, 4, 1, wood);
+						}
+						for (int k = 0; k < 4; ++k)
+							paint.rect(crate[0] + ((k & 1) ? 29 : 2), crate[1] + ((k & 2) ? 28 : 2), 2, 2, rgb(0xfcd8a0));
+					}
 				}
 				if (room == DINING_HALL)
 				{
@@ -484,6 +502,7 @@ namespace n3ds
 					target.setPixel(x, top + y, bitmap.getPixel(x, fromY + y) | 0xff000000);
 			}
 			paintProps(Painter { target, 0, top }, room);
+
 			column->bitmapUpdated();
 		}
 
