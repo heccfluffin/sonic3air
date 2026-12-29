@@ -648,6 +648,10 @@ and install it: it's unpacked to the SD card and turned on. Mods come as `.zip`,
 all three (`.rar` and `.7z` take longer and need more memory; a really big one may be too much, then unpack it on a PC). The 3DS needs an Internet connection
 set up in System Settings. The connection is encrypted and the server is checked, so the downloads really come from GameBanana.
 
+You don't have to wait for the downloads: leave the browser, and they go on in the background, even while you play. Once they're there, a
+message tells you. They get unpacked and turned on the next time you open the **Mods** menu. While something uses local wireless (like a race), they
+pause, and closing the game ends them.
+
 Two mods in that list aren't on GameBanana, and come straight from where their makers uploaded them: **Extra Slot Cosmo** by ZeroGrandark (from
 MediaFire) and **Extra Character Slots** (ESU) by FadeInside, iCloudius and Lave sIime, the framework for all Extra Slot characters (from the Sonic Hacking
 Contest 2023, only that part of the download is installed). Cosmo gets the framework along with her. The port doesn't contain either of them. They're

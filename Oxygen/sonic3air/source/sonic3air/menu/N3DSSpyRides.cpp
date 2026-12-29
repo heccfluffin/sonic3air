@@ -133,7 +133,7 @@ namespace n3ds
 				void paintBase(Painter& paint, const Ride& ride, bool back)
 				{
 					// What they climb onto. It's on the floor of its room
-					const Point& end = ride.getEnd(back);
+					const Point end = ride.getEnd(back);
 					const int x = end.mX - paint.mLeft;
 					const int floor = end.mY - paint.mUp;
 					if (x < -40 || x > W + 40 || floor != FLOOR_Y)
@@ -255,11 +255,11 @@ namespace n3ds
 					for (int k = 0; k <= last; ++k)
 					{
 						if (k > 0)
-							length += std::sqrt((float)((ride.mPath[k].mX - ride.mPath[k - 1].mX) * (ride.mPath[k].mX - ride.mPath[k - 1].mX) + (ride.mPath[k].mY - ride.mPath[k - 1].mY) * (ride.mPath[k].mY - ride.mPath[k - 1].mY)));
+							length += std::sqrt((float)((ride.mPath[k].mX - ride.mPath[k - 1].mX) * (ride.mPath[k].mX - ride.mPath[k - 1].mX) + (ride.getPoint(k).mY - ride.getPoint(k - 1).mY) * (ride.getPoint(k).mY - ride.getPoint(k - 1).mY)));
 						area.x = std::min(area.x, ride.mPath[k].mX - 30);
-						area.y = std::min(area.y, ride.mPath[k].mY - 70);
+						area.y = std::min(area.y, ride.getPoint(k).mY - 70);
 						corner.x = std::max(corner.x, ride.mPath[k].mX + 30);
-						corner.y = std::max(corner.y, ride.mPath[k].mY + 20);
+						corner.y = std::max(corner.y, ride.getPoint(k).mY + 20);
 					}
 					const int fromX = std::max(area.x - paint.mLeft, 0);
 					const int toX = std::min(corner.x - paint.mLeft, W);
@@ -273,7 +273,7 @@ namespace n3ds
 						{
 							const float placeX = (float)(paint.mLeft + x);
 							const float placeY = (float)(paint.mUp + y);
-							const bool isSolid = ((paint.get(x, y) >> 24) >= 0x80) && (isGap || y >= FLOOR_Y || y < 6 || x < 10 || x >= W - 10);
+							const bool isSolid = ((paint.get(x, y) >> 24) >= 0x80) && (isGap || y >= FLOOR_Y - getRise(room / map.mPerDeck, placeX) || y < 6 + getDrop(room / map.mPerDeck, placeX) || x < 10 || x >= W - 10);
 							if (ride.mKind != RideKind::ZIPLINE && isSolid)
 							{
 								// A way through the floor, the wall or the rock. Not where it begins, though
@@ -375,7 +375,7 @@ namespace n3ds
 
 			std::string getHint(const Ride& ride, bool back)
 			{
-				const Point& to = ride.getEnd(back);
+				const Point to = ride.getEnd(back);
 				const bool isUp = (to.mY <= ride.getEnd(!back).mY);
 				const std::string place = getRoomName(to.mY / H * getMap().mPerDeck + to.mX / W);
 				static const char* const NAMES[(int)RideKind::_NUM] = { "Tube", "Lift", "Cannon", "Zip line", "Slide", "Updraft" };

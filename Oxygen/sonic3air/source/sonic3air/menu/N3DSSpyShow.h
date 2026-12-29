@@ -198,6 +198,8 @@ namespace n3ds
 			bool mIsBadnik[MAX_PLAYERS] = { false };
 			int mFigure[MAX_PLAYERS] = { 0 };	// For the pictures
 			Vec2f mCamera;
+			struct Slice { int mFrom, mWidth, mLift; };
+			std::vector<Slice> mSlices;				// Of what's on the screen
 			float mShown[MAX_PLAYERS] = { 0.0f };		// How visible they are
 			float mWalked[MAX_PLAYERS] = { 0.0f };
 			float mRoomLight[MAX_ROOMS] = { 0.0f };

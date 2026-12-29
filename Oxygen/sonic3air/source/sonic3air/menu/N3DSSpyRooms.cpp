@@ -787,6 +787,24 @@ namespace n3ds
 		}
 
 		const MapArt& getMapArt(int index)	{ return MAPS[(unsigned)index % NUM_MAPS]; }
+
+		LevelPiece getBody(uint8 zone, uint8 act)
+		{
+			struct Body { uint8 mZone, mAct; int16 mX, mY; };
+			static const Body BODIES[] =
+			{
+				{ 0, 0, 0x1700, 0 },	{ 1, 0, 0x1f00, 0 },		{ 1, 1, 0x0080, 0 },	{ 2, 0, 0x0400, 0 },	{ 2, 1, 0x0000, 0 },
+				{ 3, 0, 0x1000, 0 },	{ 4, 0, 0x1400, 0 },		{ 4, 1, 0x0700, 0 },	{ 5, 0, 0x3b00, 0 },	{ 5, 1, 0x0000, 0 },
+				{ 6, 0, 0x2180, 0x80 },	{ 6, 1, 0x4b00, 0x80 },		{ 7, 0, 0x0500, 0 },	{ 8, 0, 0x0400, 0 },	{ 8, 1, 0x0580, 0 },
+				{ 9, 0, 0x0180, 0 },	{ 9, 1, 0x0500, 0 },		{ 11, 0, 0x0000, 0 },	{ 11, 1, 0x0000, 0 }
+			};
+			for (const Body& body : BODIES)
+			{
+				if (body.mZone == zone && body.mAct == act)
+					return { false, body.mX, body.mY, Recti(), 0, 0 };
+			}
+			return { false, 0, 0, Recti(), 0, 0 };
+		}
 	}
 }
 

@@ -24,6 +24,7 @@ class GameBananaBrowser
 public:
 	void open(const std::string& modsDirectory, const std::string& workDirectory);
 	void close();
+	void showDownloads();		// Right after opening it
 	inline bool isOpen() const  { return mOpen; }
 	inline bool isDownloading() const  { return mState.getNumPending() > 0; }
 

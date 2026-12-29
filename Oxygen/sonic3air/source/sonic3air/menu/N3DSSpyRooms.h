@@ -39,6 +39,7 @@ namespace n3ds
 			bool mHasStars;
 		};
 		const MapArt& getMapArt(int index);
+		romsprites::LevelPiece getBody(uint8 zone, uint8 act);		// 128 x 128 of what's inside of its ground
 	}
 }
 

@@ -290,6 +290,12 @@ bool OggAudioSource::jobFunc()
 	//  -> The worker threads should update all audio sources in parallel (using relatively small increments), instead of updating one completely, then the next, etc.
 	//  -> On the other hand, the very first update should at least cover one complete sample buffer size (usually 1024 samples, which is around 23 ms, at 44.1 kHz)
 	const float targetTime = clamp(mPrecacheTime, 0.025f, mAudioBuffer.getLengthInSec() + 0.002f);
+#if defined(PLATFORM_3DS)
+	// At the end of a looping song, the buffer says that it's complete until the way back to the loop's start. If the playback has caught up
+	// with it (nothing could be decoded for a while), it must not see that, or the song would end there. So this is locked until then
+	mAudioBuffer.lock();
+	struct Unlocker { AudioBuffer& mBuffer; ~Unlocker() { mBuffer.unlock(); } } unlocker { mAudioBuffer };
+#endif
 	updateStreaming(targetTime);
 
 	// Reached the end of the input?

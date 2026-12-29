@@ -15,6 +15,7 @@
 
 #include "oxygen/helper/Utils.h"
 #include "sonic3air/menu/GameMenuBase.h"
+#include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/SharedResources.h"
 
 #include "oxygen/application/input/InputManager.h"
@@ -159,8 +160,7 @@ void GameBananaBrowser::close()
 	if (!mOpen)
 		return;
 	mOpen = false;
-	clearThumbnailRequests();
-	stop();
+	n3ds::gamebanana::leave();
 	mPictures.clear();
 	RMX_LOG_INFO("GameBanana: browser closed");
 }
@@ -576,31 +576,30 @@ void GameBananaBrowser::startInstall(bool onlyPictures)
 
 void GameBananaBrowser::leave()
 {
-	if (mState.getNumPending() > 0)
-	{
-		GameMenuBase::playMenuSound(0x5b);
-		mLeaving = true;
-		return;
-	}
 	GameMenuBase::playMenuSound(0xad);
-	close();
+	mLeaving = true;
+	n3ds::gamebanana::leave();		// So nothing else starts to unpack
+	updateLeaving();
 }
 
 void GameBananaBrowser::updateLeaving()
 {
-	// The downloads need the browser, so they'd end with it
-	const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
-	if (keys.A.justPressed() || keys.Start.justPressed())
-	{
-		GameMenuBase::playMenuSound(0x63);
-		mLeaving = false;
-	}
-	else if (keys.B.justPressed() || mState.getNumPending() == 0)
-	{
-		GameMenuBase::playMenuSound(0xad);
-		mLeaving = false;
-		close();
-	}
+	// A mod that's just being unpacked would be half there. Everything else goes on without the browser
+	mState = getState();
+	const QueueItem* running = mState.getRunning();
+	if (nullptr != running && running->mStage == QueueItem::Stage::UNPACKING)
+		return;
+	mLeaving = false;
+	const int pending = mState.getNumPending();
+	if (pending > 0)
+		n3ds::gear::showNotice((pending == 1) ? std::string("1 download") : std::to_string(pending) + " downloads", "Going on in the background!");
+	close();
+}
+
+void GameBananaBrowser::showDownloads()
+{
+	mState = getState();
+	openDownloads();
 }
 
 void GameBananaBrowser::openDownloads()
@@ -1147,6 +1146,7 @@ void GameBananaBrowser::renderDownloads(Drawer& drawer, float alpha)
 		{
 			case QueueItem::Stage::WAITING:		status = "waiting (" + formatSize(item.mFile.mSize) + ")";  break;
 			case QueueItem::Stage::DOWNLOADING:	status = formatSize(item.mBytes) + " of " + formatSize(item.mTotalBytes);  color = yellow;  break;
+			case QueueItem::Stage::DOWNLOADED:	status = "downloaded";  color = yellow;  break;
 			case QueueItem::Stage::UNPACKING:	status = (item.mFilesTotal == 0) ? std::string("checking the file") : "unpacking, " + std::to_string(item.mFilesDone) + " of " + std::to_string(item.mFilesTotal);  color = yellow;  break;
 			case QueueItem::Stage::INSTALLED:	status = item.mOnlyPictures ? "pictures only" : "installed";  color = green;  break;
 			case QueueItem::Stage::FAILED:		status = "didn't work";  color = red;  break;
@@ -1204,10 +1204,14 @@ void GameBananaBrowser::renderLeaving(Drawer& drawer, float alpha)
 	drawer.drawRect(Rectf(0.0f, 0.0f, 400.0f, (float)SCREEN_HEIGHT), Color(0.0f, 0.0f, 0.0f, 0.55f * alpha));
 	const Recti box(50, 66, 300, 88);
 	drawPanelFrame(drawer, box, alpha);
-	const int pending = mState.getNumPending();
-	drawer.printText(global::mOxyfontRegular, Recti(box.x, box.y + 14, box.width, 10), (pending == 1) ? std::string("There's still a download!") : "There are still " + std::to_string(pending) + " downloads!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
-	drawer.printText(global::mOxyfontSmall, Recti(box.x, box.y + 36, box.width, 10), "They stop when you leave the browser.", 5, Color(0.7f, 0.76f, 0.9f, alpha));
-	drawer.printText(global::mOxyfontSmall, Recti(box.x, box.y + 64, box.width, 10), "A: stay here        B: stop them and leave", 5, Color(1.0f, 0.85f, 0.3f, alpha));
+	const QueueItem* running = mState.getRunning();
+	drawer.printText(global::mOxyfontRegular, Recti(box.x, box.y + 14, box.width, 10), "Just a moment!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+	drawer.printText(global::mOxyfontSmall, Recti(box.x, box.y + 36, box.width, 10), "This mod still gets unpacked to the SD card:", 5, Color(0.7f, 0.76f, 0.9f, alpha));
+	if (nullptr != running)
+	{
+		drawer.printText(global::mOxyfontSmall, Recti(box.x, box.y + 50, box.width, 10), fitText(global::mOxyfontSmall, running->mName, box.width - 24), 5, Color(1.0f, 0.85f, 0.3f, alpha));
+		drawProgressBar(drawer, Recti(box.x + 20, box.y + 68, box.width - 40, 5), getFraction(*running), alpha);
+	}
 }
 
 #endif

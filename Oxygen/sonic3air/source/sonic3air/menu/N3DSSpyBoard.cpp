@@ -340,14 +340,30 @@ namespace n3ds
 		{
 			const int height = getDeckHeight();
 			const int width = 312 / getMap().mPerDeck;
-			return Recti(4 + room % getMap().mPerDeck * width, 31 + room / getMap().mPerDeck * height, width - 1, height - 3);
+			const int x = 4 + room % getMap().mPerDeck * width;
+			return Recti(x, 31 + getShiftAt(x + width / 2) + room / getMap().mPerDeck * height, width - 1, height - 3);
 		}
 
-		int Board::toMapY(float y) const
+		int Board::getShiftAt(int x) const
+		{
+			// The lowest part is as far down as it gets
+			const float place = ((float)(x - 4) + 0.5f) * (float)getMap().getWidth() / 312.0f;
+			return (getMostLift() > 0) ? (getShift() - getLift(place) * getShift() / getMostLift()) : 0;
+		}
+
+		Vec2i Board::getShape(int room, int x) const
+		{
+			const int deck = room / getMap().mPerDeck;
+			const float place = ((float)(x - 4) + 0.5f) * (float)getMap().getWidth() / 312.0f;
+			const int top = 31 + getShiftAt(x) + deck * getDeckHeight();
+			return Vec2i(top + getDrop(deck, place) * (getDeckHeight() - 3) / DECK_HEIGHT, toMapY(place, (float)getFloor(deck, place)));
+		}
+
+		int Board::toMapY(float x, float y) const
 		{
 			const int height = getDeckHeight();
 			const int deck = clamp((int)(y / (float)DECK_HEIGHT), 0, getMap().mDecks - 1);
-			return 31 + deck * height + roundToInt((y - (float)(deck * DECK_HEIGHT)) * (float)(height - 5) / (float)FLOOR_Y);
+			return 31 + getShiftAt(toMapX(x)) + deck * height + roundToInt((y - (float)(deck * DECK_HEIGHT)) * (float)(height - 5) / (float)FLOOR_Y);
 		}
 
 		void Board::collectFaces()
@@ -371,7 +387,7 @@ namespace n3ds
 					face.mWho = look;
 					isShown[look] = true;
 					face.mX = toMapX(player.mX) / 2 * 2 - FACE_SIZE / 2;
-					face.mY = std::max(toMapY(player.mY) / 2 * 2 - FACE_SIZE, 32);		// Not over the title
+					face.mY = std::max(toMapY(player.mX, player.mY) / 2 * 2 - FACE_SIZE, 32);		// Not over the title
 					mShownFaces.push_back(face);
 				}
 			}
@@ -820,14 +836,27 @@ namespace n3ds
 				const Recti rect = getRoomRect(room);
 				const bool found = isMeeting && (mGame->getMeetingPlace() == room);
 				const bool chosen = isMeeting && (mPlace == room);
-				mCanvas.fill(rect, chosen ? rgb(0x907820) : found ? rgb(0x681828) : rgb(0x18204a));
+				// As it really is, with its hills and what hangs from the ceiling
+				const uint32 inside = chosen ? rgb(0x907820) : found ? rgb(0x681828) : rgb(0x18204a);
+				for (int x = rect.x; x < rect.x + rect.width; )
+				{
+					const Vec2i shape = getShape(room, x);
+					int end = x + 1;
+					while (end < rect.x + rect.width && getShape(room, end) == shape && getShiftAt(end) == getShiftAt(x))
+						++end;
+					mCanvas.fill(Recti(x, shape.x, end - x, shape.y - shape.x), inside);
+					mCanvas.fill(Recti(x, shape.y, end - x, 2), rgb(0xb46c24));
+					const int bottom = 31 + getShiftAt(x) + room / getMap().mPerDeck * getDeckHeight() + rect.height;
+					if (bottom > shape.y + 2)
+						mCanvas.fill(Recti(x, shape.y + 2, end - x, bottom - shape.y - 2), rgb(0x5c3818));
+					x = end;
+				}
 				if (chosen)
 				{
 					mCanvas.fill(Recti(rect.x, rect.y, rect.width, 1), rgb(0xffe880));
 					mCanvas.fill(Recti(rect.x, rect.y, 1, rect.height), rgb(0xffe880));
 					mCanvas.fill(Recti(rect.x + rect.width - 1, rect.y, 1, rect.height), rgb(0xffe880));
 				}
-				mCanvas.fill(Recti(rect.x, rect.y + rect.height - 2, rect.width, 2), rgb(0xb46c24));
 				if (!isMeeting && mGame->getDoorTicks(room) > 0)
 				{
 					// Nobody gets in or out
@@ -869,24 +898,24 @@ namespace n3ds
 			{
 				const Recti rect = getRoomRect(platform.mRoom);
 				const int x = toMapX((float)(platform.mRoom % getMap().mPerDeck * ROOM_WIDTH + platform.mX));
-				mCanvas.fill(Recti(x, toMapY((float)(platform.mRoom / getMap().mPerDeck * DECK_HEIGHT + platform.mY)), toMapX((float)(platform.mRoom % getMap().mPerDeck * ROOM_WIDTH + platform.mX + platform.mWidth)) - x, 1), rgb(0x7c5428));
+				mCanvas.fill(Recti(x, toMapY((float)(platform.mRoom % getMap().mPerDeck * ROOM_WIDTH + platform.mX), (float)(platform.mRoom / getMap().mPerDeck * DECK_HEIGHT + platform.mY)), toMapX((float)(platform.mRoom % getMap().mPerDeck * ROOM_WIDTH + platform.mX + platform.mWidth)) - x, 1), rgb(0x7c5428));
 				(void)rect;
 			}
 			for (const Wall& wall : getMap().mWalls)
 			{
 				const Recti rect = getRoomRect(wall.mDeck * getMap().mPerDeck + wall.mColumn);
-				mCanvas.fill(Recti(rect.x - 2, rect.y - 1, 3, rect.height + 1), rgb(0xb46c24));
+				mCanvas.fill(Recti(rect.x - 2, 31 + getShiftAt(rect.x) + wall.mDeck * getDeckHeight() - 1, 3, rect.height + 1), rgb(0xb46c24));
 			}
 			for (const Ride& ride : getMap().mRides)
 			{
 				// A line in its own color, with an arrow if there's no way back
 				static const uint32 COLORS[(int)RideKind::_NUM] = { 0x50e0ff, 0xd0d0e8, 0xff7050, 0xffa0e0, 0xf0e060, 0xa0ffd0 };
 				const uint32 color = rgb(COLORS[(int)ride.mKind]);
-				const auto place = [&](const Point& point)  { return Vec2i(toMapX((float)point.mX), toMapY((float)point.mY)); };
+				const auto place = [&](const Point& point)  { return Vec2i(toMapX((float)point.mX), toMapY((float)point.mX, (float)point.mY)); };
 				for (int k = 0; k + 1 < ride.mCount; ++k)
 				{
-					const Vec2i from = place(ride.mPath[k]);
-					const Vec2i to = place(ride.mPath[k + 1]);
+					const Vec2i from = place(ride.getPoint(k));
+					const Vec2i to = place(ride.getPoint(k + 1));
 					const int steps = std::max(std::max(std::abs(to.x - from.x), std::abs(to.y - from.y)), 1);
 					for (int i = 0; i <= steps; ++i)
 						mCanvas.fill(Recti(from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps, 2, 2), color);
@@ -907,13 +936,14 @@ namespace n3ds
 			for (const Shaft& shaft : getMap().mShafts)
 			{
 				// Up with the spring, and down through the trapdoor
-				const int y = getRoomRect(shaft.mDeck * getMap().mPerDeck).y - 2;
 				const int up = toMapX((float)shaft.mSpringX);
 				const int down = toMapX((float)shaft.mTrapX);
+				const int upY = 29 + getShiftAt(up) + shaft.mDeck * getDeckHeight();
+				const int downY = 29 + getShiftAt(down) + shaft.mDeck * getDeckHeight();
 				for (int k = 0; k < 5; ++k)
 				{
-					mCanvas.fill(Recti(up - k, y - 2 + k, k * 2 + 1, 1), rgb(0xffcc33));
-					mCanvas.fill(Recti(down - k, y + 2 - k, k * 2 + 1, 1), rgb(0xffcc33));
+					mCanvas.fill(Recti(up - k, upY - 2 + k, k * 2 + 1, 1), rgb(0xffcc33));
+					mCanvas.fill(Recti(down - k, downY + 2 - k, k * 2 + 1, 1), rgb(0xffcc33));
 				}
 			}
 
@@ -939,9 +969,10 @@ namespace n3ds
 					continue;
 				const Recti rect = getRoomRect(room);
 				const uint32 color = (room == broken) ? (blink ? rgb(0xb42424) : rgb(0x601018)) : rgb(0x304888);
-				for (int y = rect.y; y < rect.y + rect.height; ++y)
+				for (int x = rect.x; x < rect.x + rect.width; ++x)
 				{
-					for (int x = rect.x; x < rect.x + rect.width; ++x)
+					const Vec2i shape = getShape(room, x);
+					for (int y = shape.x; y < shape.y; ++y)
 					{
 						uint32& pixel = mCanvas.access(x, y);
 						if (pixel == EMPTY)
@@ -959,7 +990,7 @@ namespace n3ds
 				const uint32 empty = (room == broken) ? (blink ? rgb(0xb42424) : rgb(0x601018)) : (room == here) ? rgb(0x304888) : (isMeeting && mPlace == room) ? rgb(0x907820) : (isMeeting && mGame->getMeetingPlace() == room) ? rgb(0x681828) : EMPTY;
 				const uint32 color = mix(EMPTY, rgb(0x60ff78), (60 + (int)(k * 180 / mTrail.size())) & ~15);
 				const int left = clamp(toMapX(mTrail[k].x) - 1, rect.x, rect.x + rect.width - 2);
-				const int top = clamp(toMapY(mTrail[k].y) - 4, rect.y + 1, rect.y + rect.height - 5);
+				const int top = clamp(toMapY(mTrail[k].x, mTrail[k].y) - 4, rect.y + 1, rect.y + rect.height - 5);
 				for (int i = 0; i < 4; ++i)
 				{
 					uint32& pixel = mCanvas.access(left + (i & 1), top + (i >> 1));
@@ -1017,7 +1048,7 @@ namespace n3ds
 				// Somebody's very loud over there
 				const Game::Noise& noise = mGame->getNoise();
 				const float x = (float)toMapX(noise.mX);
-				const float y = (float)(getRoomRect(noise.mDeck * getMap().mPerDeck).y + getDeckHeight() - 12);
+				const float y = (float)(getRoomRect(getRoomAt(noise.mX, (float)getFloor(noise.mDeck))).y + getDeckHeight() - 12);
 				mCanvas.drawDisc(x, y, blink ? 9.0f : 6.0f, rgb(0xff3020));
 				mCanvas.drawDisc(x, y, 3.0f, rgb(0xffffff));
 			}
@@ -1029,7 +1060,7 @@ namespace n3ds
 						continue;
 					const Station& station = getMap().mStations[trick.mStation];
 					const int x = toMapX((float)station.mX);
-					const int y = toMapY((float)getStationY(station)) - 6;
+					const int y = toMapY((float)station.mX, (float)getStationY(station)) - 6;
 					mCanvas.drawDisc((float)x, (float)y, 5.0f, rgb(0x080a1c));
 					for (int k = -3; k <= 3; ++k)
 					{
@@ -1044,12 +1075,12 @@ namespace n3ds
 					continue;
 				const Station& station = getMap().mStations[job.mStation];
 				const float x = (float)toMapX((float)station.mX);
-				const float y = (float)(toMapY((float)getStationY(station)) - 6);
+				const float y = (float)(toMapY((float)station.mX, (float)getStationY(station)) - 6);
 				mCanvas.drawDisc(x, y, 4.5f, rgb(0x080a1c));
 				mCanvas.drawDisc(x, y, 3.2f, (blink && !player.mIsSpy) ? rgb(0xffffff) : rgb(0xffcc33));
 			}
 			const float x = (float)toMapX(player.mX);
-			const float y = std::max((float)toMapY(player.mY) - 7.0f, 38.0f);
+			const float y = std::max((float)toMapY(player.mX, player.mY) - 7.0f, 38.0f);
 			mCanvas.drawDisc(x, y, 6.0f, rgb(0x000000));
 			mCanvas.drawDisc(x, y, 4.6f, player.mIsOut ? rgb(0xc8d8ff) : player.mIsSpy ? rgb(0xff5548) : rgb(0x60ff78));
 		}

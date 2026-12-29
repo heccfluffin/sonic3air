@@ -92,10 +92,12 @@ namespace n3ds
 			int mCount;
 			Point mPath[MAX_RIDE_POINTS];			// The first and the last one are on the floor
 
-			const Point& getEnd(bool back) const	{ return mPath[back ? 0 : (mCount - 1)]; }
+			Point getPoint(int index) const;		// With the ground below the ends
+			Point getEnd(bool back) const			{ return getPoint(back ? 0 : (mCount - 1)); }
 			int getTicks() const;
 			void getPosition(int ticks, bool back, float& outX, float& outY) const;
 		};
+		struct Hill { int mDeck, mX, mRise; };		// How high the ground is there (or how far the ceiling hangs down). It's smooth in between
 		static const int LOADING_TICKS = 34;		// Into the cannon
 		static const int RIDE_REACH = 18;
 
@@ -122,6 +124,9 @@ namespace n3ds
 			List<Lever> mLevers;				// If there are any, then it gets darker and darker inside until somebody pulls one
 			List<Wall> mWalls;
 			List<Ride> mRides;
+			List<Hill> mHills;					// From left to right on each deck
+			List<Hill> mRoofs;					// Only for the eyes
+			List<Hill> mLifts;					// The shape of the whole place, all decks together: how much higher it is there. Only for the eyes, too
 			uint32_t mInside;					// One bit for each room that has a wall in the back. The others are outside, or have a view
 			int mHall;							// Where everyone starts and meets
 			int mButtonX;
@@ -146,7 +151,7 @@ namespace n3ds
 			bool isWall(int deck, int column) const;		// Nobody gets through between that column and the one to its left
 		};
 		static const int NUM_MAPS = 7;
-		static const int OPEN_MAPS = 4;			// The big ones after that aren't finished yet
+		static const int OPEN_MAPS = 7;			// The ones after that aren't finished yet
 		const Map& getMap(int index);
 		const Map& getMap();					// Of the round that's being played
 		void useMap(int index);
@@ -154,7 +159,16 @@ namespace n3ds
 
 		const char* getRoomName(int room);
 		inline int getFloor(int deck)				{ return deck * DECK_HEIGHT + FLOOR_Y; }
-		inline int getStationY(const Station& station)	{ return station.mRoom / getMap().mPerDeck * DECK_HEIGHT + station.mY; }
+		int getRise(int deck, float x);				// Of the ground, 0 where it's flat
+		int getDrop(int deck, float x);				// Of the ceiling
+		int getLift(float x);						// How much higher the whole place is there. Nobody but those who draw it has to know
+		int getMostLift();							// The lowest is always 0
+		inline int getFloor(int deck, float x)		{ return getFloor(deck) - getRise(deck, x); }
+		inline int getStationY(const Station& station)
+		{
+			const int deck = station.mRoom / getMap().mPerDeck;
+			return (station.mY == FLOOR_Y) ? getFloor(deck, (float)station.mX) : (deck * DECK_HEIGHT + station.mY);
+		}
 		int getRoomAt(float x, float y);			// The nearest one, if there's a gap
 
 		// Something special. Everybody knows their own one, and nobody else's
@@ -406,6 +420,10 @@ namespace n3ds
 			OTHERWAY,		// Who: "No, YOU were chasing ME!"
 			DEFENDED,		// Who has defended a spy in an earlier meeting. Extra: that spy
 			FOOLEDME,		// Who: "They fooled me, too!"
+			// Somebody who WANTS to be thrown out?
+			JESTERISH,		// Who: "Are you the Jester?"
+			VOTEDARE,		// "Go on, vote for me!"
+			JESTERTRAP,		// Who: "Don't, that's just what a Jester wants!"
 			WAWARIO,		// Something for Wawario, who thinks he's part of the meeting. Extra: which one
 			_NUM
 		};
@@ -795,6 +813,16 @@ namespace n3ds
 				_NUM
 			};
 			static const int NUM_CREW_STYLES = 3;
+			enum class Tactic : uint8_t
+			{
+				NONE = 0,
+				LOITERER,						// Finds a capsule, tells nobody, and gets seen next to it
+				SHADOW,							// Always right behind somebody
+				LIAR,							// One story after another
+				ACCUSER,						// Blames everybody, without a reason
+				DARER,							// "Vote for me, if you dare!"
+				_NUM
+			};
 			// What everyone remembers from one meeting to the next, so the same trick doesn't work each time
 			struct Habits
 			{
@@ -849,6 +877,12 @@ namespace n3ds
 				float mPatience = 0.0f;			// Would rather wait than throw out the wrong one
 				int mNumClaims = 0;				// Different ones
 				int mSorries = 0;
+				float mJester[MAX_PLAYERS] = { 0.0f };		// How much they think that it's the Jester
+				Tactic mTactic = Tactic::NONE;	// Only for the Jester: how to get thrown out
+				int mLoiter = 0;				// Next to a capsule, until somebody sees it
+				float mLoiterX = 0.0f;
+				int mLoiterDeck = 0;
+				int mLoitered = 0;				// How many there were already
 				bool mWantsVote = false;		// Has said whom to vote for
 				bool mSeenVent[MAX_PLAYERS] = { false };
 				int8_t mVentRoom[MAX_PLAYERS] = { 0 };
@@ -925,6 +959,9 @@ namespace n3ds
 			void finishVitals(int bot);
 			void giveRoles();
 			bool showdown(int bot, int place);
+			bool playJester(int bot, int place);
+			bool isTakenForJester(int index) const;		// Somebody has said so in this meeting
+			int findOdd(int bot) const;					// Whoever says one suspicious thing after another
 			void findCornered();
 			void updateSkills(int index);
 			int findLook(int viewer, int as) const;		// Who's there and looks like that one, or -1

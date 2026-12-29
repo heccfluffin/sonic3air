@@ -129,6 +129,8 @@ namespace n3ds
 			{
 				// Of the platform they're on, if it can be reached from the floor
 				const int height = (int)player.mY - player.getDeck() * DECK_HEIGHT;
+				if ((int)player.mY == getFloor(player.getDeck(), player.mX))
+					return FLOOR_Y;
 				return (player.mOnGround && !player.mIsOut && height >= FLOOR_Y - 76) ? height : FLOOR_Y;
 			}
 
@@ -142,7 +144,8 @@ namespace n3ds
 					if (y < from || y > to)
 						continue;
 					const int iy = (int)y;
-					if (iy % DECK_HEIGHT == FLOOR_Y && iy / DECK_HEIGHT != deckBelow)
+					const int deck = std::min(iy / DECK_HEIGHT, getMap().mDecks - 1);
+					if (deck != deckBelow && iy == getFloor(deck, x))
 						return y;
 					for (const Platform& platform : getMap().mPlatforms)
 					{
@@ -193,9 +196,17 @@ namespace n3ds
 			float getPart(const Ride& ride, int k)
 			{
 				const float dx = (float)(ride.mPath[k + 1].mX - ride.mPath[k].mX);
-				const float dy = (float)(ride.mPath[k + 1].mY - ride.mPath[k].mY);
+				const float dy = (float)(ride.getPoint(k + 1).mY - ride.getPoint(k).mY);
 				return std::sqrt(dx * dx + dy * dy);
 			}
+		}
+
+		Point Ride::getPoint(int index) const
+		{
+			Point point = mPath[index];
+			if (index == 0 || index == mCount - 1)
+				point.mY -= getRise((point.mY - 1) / DECK_HEIGHT, (float)point.mX);
+			return point;
 		}
 
 		int Ride::getTicks() const
@@ -215,8 +226,8 @@ namespace n3ds
 				const float length = getPart(*this, part);
 				if (way < length)
 				{
-					const Point& from = mPath[back ? (part + 1) : part];
-					const Point& to = mPath[back ? part : (part + 1)];
+					const Point from = getPoint(back ? (part + 1) : part);
+					const Point to = getPoint(back ? part : (part + 1));
 					outX = (float)from.mX + (float)(to.mX - from.mX) * way / length;
 					outY = (float)from.mY + (float)(to.mY - from.mY) * way / length;
 					return;
@@ -296,8 +307,8 @@ namespace n3ds
 					const float length = (float)ride.getTicks() * TOP_SPEED + 60.0f;
 					for (int back = 0; back < (ride.mBothWays ? 2 : 1); ++back)
 					{
-						const Point& from = ride.getEnd(back == 0);
-						const Point& to = ride.getEnd(back != 0);
+						const Point from = ride.getEnd(back == 0);
+						const Point to = ride.getEnd(back != 0);
 						links.push_back({ from.mY / DECK_HEIGHT, to.mY / DECK_HEIGHT, (float)from.mX, (float)to.mX, length, to.mY <= from.mY });
 					}
 				}
@@ -500,7 +511,7 @@ namespace n3ds
 				case Say::NICETRY: case Say::TURNAROUND: case Say::DETAILSAW: case Say::DETAILVENT: case Say::CALLWITNESS:
 				case Say::CULPRIT: case Say::CLEARED: case Say::REALDET: case Say::NOCLUES: case Say::CHECKAGAIN: case Say::EXHIBIT: case Say::ASK_EVIDENCE: case Say::HONEST: case Say::WHICHONE:
 				case Say::WRONGONE: case Say::ALLONONE: case Say::VOTEME: case Say::OLDONE:
-				case Say::DEFENDED: case Say::FOOLEDME: case Say::CHASED: case Say::SAMEWAY: case Say::STICKWITH: case Say::OTHERWAY:
+				case Say::DEFENDED: case Say::FOOLEDME: case Say::CHASED: case Say::SAMEWAY: case Say::STICKWITH: case Say::OTHERWAY: case Say::JESTERISH: case Say::JESTERTRAP:
 					return true;
 				default:
 					return false;
@@ -534,7 +545,7 @@ namespace n3ds
 			}
 		}
 
-		bool isComeback(Say say)	{ return (say >= Say::WHICHJOB && say <= Say::STAYOUT) || say == Say::NICETRY || say == Say::TURNAROUND || say == Say::CALLWITNESS || say == Say::CHECKAGAIN || say == Say::HONEST || say == Say::WHICHONE || say == Say::SAMEWAY || say == Say::STICKWITH || say == Say::OTHERWAY || say == Say::FOOLEDME; }
+		bool isComeback(Say say)	{ return (say >= Say::WHICHJOB && say <= Say::STAYOUT) || say == Say::NICETRY || say == Say::JESTERISH || say == Say::TURNAROUND || say == Say::CALLWITNESS || say == Say::CHECKAGAIN || say == Say::HONEST || say == Say::WHICHONE || say == Say::SAMEWAY || say == Say::STICKWITH || say == Say::OTHERWAY || say == Say::FOOLEDME; }
 
 		std::vector<Say> getComebacks(const Line& line)
 		{
@@ -573,7 +584,7 @@ namespace n3ds
 				case Say::NOJOB:
 				case Say::DUNNO:
 				case Say::ADMIT:
-					return { Say::EXCUSES, Say::TOOEASY, Say::STANDBY, Say::FAIRPOINT, Say::TAKEBACK };
+					return { Say::JESTERISH, Say::EXCUSES, Say::TOOEASY, Say::STANDBY, Say::FAIRPOINT, Say::TAKEBACK };
 				case Say::SPARED:
 				case Say::FRAMED:
 				case Say::HABITYOU:
@@ -636,6 +647,12 @@ namespace n3ds
 					return { Say::TURNAROUND, Say::ASK_EVIDENCE, Say::PROVEIT, Say::STANDBY, Say::SAYSYOU };
 				case Say::CHASED:
 					return { Say::SAMEWAY, Say::STICKWITH, Say::OTHERWAY, Say::ASK_EVIDENCE, Say::COINCIDENCE, Say::SAYSYOU };
+				case Say::JESTERISH:
+					return { Say::VOTEDARE, Say::DENY, Say::TRUSTME, Say::SAYSYOU, Say::SOWHAT };
+				case Say::VOTEDARE:
+					return { Say::JESTERISH, Say::STANDBY, Say::TOOEASY, Say::WHATEVER };
+				case Say::JESTERTRAP:
+					return { Say::WHYPROTECT, Say::COVERS, Say::FAIRPOINT, Say::STANDBY, Say::WHATEVER };
 				case Say::DEFENDED:
 					return { Say::FOOLEDME, Say::SORRY, Say::SOWHAT, Say::COINCIDENCE, Say::SAYSYOU };
 				case Say::FOOLEDME:
@@ -948,6 +965,9 @@ namespace n3ds
 				{ "No, @, YOU were chasing ME!", "It was the other way around, @!", "I ran from YOU, @, and you know it!" },
 				{ "@ was defending ~, and ~ was a SPY!", "Remember who stood up for ~ the spy? It was @!", "@ told us to trust ~. A SPY!", "First ~, and now @? They were a team!" },
 				{ "They fooled me, too, @!", "I trusted the wrong one, @. That's not a crime!", "How should I have known, @? You didn't, either!", "I feel terrible about it, @! I really believed them!" },
+				{ "You WANT us to throw you out, @! Are you the JESTER?", "Nobody's that suspicious by accident, @. Jester!", "Nice try, @! That's a Jester's trick!", "Hmm... a real spy would hide it better, @. Jester?" },
+				{ "Go on, vote for me! I dare you!", "Vote for me, then. You'll see what happens!", "Me? Throw me out, if you're so sure!", "Do it! Vote for me! Hahaha!" },
+				{ "Don't vote for @! That's just what a JESTER wants!", "Careful, everyone! What if @ is the Jester?", "It's too obvious. I think @ is the Jester!", "If we throw out @ and it's the Jester, we ALL lose!" },
 				{ "*" }
 			};
 			static const char* const TO_WAWARIO[NUM_WAWARIO_TALKS] =
@@ -1347,7 +1367,7 @@ namespace n3ds
 				const int chair = (active > 12) ? 22 : 26;
 				const int offset = (place < half) ? -(half - place) * chair - 14 : (place - half) * chair + 40;
 				player.mX = (float)(getMap().mButtonX - 13 + offset);
-				player.mY = (float)getFloor(getMap().mHall / getMap().mPerDeck);
+				player.mY = (float)getFloor(getMap().mHall / getMap().mPerDeck, player.mX);
 				player.mOnGround = true;
 				player.mRolling = false;
 				player.mToRight = (offset < 0);
@@ -1493,7 +1513,7 @@ namespace n3ds
 				return Action::WORK;
 			if (player.mIsOut)
 				return Action::NONE;
-			if (room == getMap().mVitalsRoom && mSabotage != Sabotage::COMMS && player.mOnGround && (int)player.mY == getFloor(player.getDeck()) && std::fabs(player.mX - (float)getMap().mVitalsX) <= USE_REACH)
+			if (room == getMap().mVitalsRoom && mSabotage != Sabotage::COMMS && player.mOnGround && (int)player.mY == getFloor(player.getDeck(), player.mX) && std::fabs(player.mX - (float)getMap().mVitalsX) <= USE_REACH)
 				return Action::VITALS;
 			for (const Lever& lever : getMap().mLevers)
 			{
@@ -1760,6 +1780,8 @@ namespace n3ds
 			const float top = player.mIsOut ? TOP_SPEED * 1.25f : (player.mModifier == Modifier::GIANT) ? TOP_SPEED * 0.8f : (player.mModifier == Modifier::MINI) ? TOP_SPEED * 1.15f : TOP_SPEED;
 			player.mSpeedX = clampTo(player.mSpeedX, -top, top);
 			const float before = player.mX;
+			const int deckBefore = player.getDeck();
+			const int groundBefore = getFloor(deckBefore, before);
 			player.mX = clampTo(player.mX + player.mSpeedX, 14.0f, (float)(getMap().getWidth() - 14));
 			player.mStillTicks = (player.mX == before && player.mOnGround) ? (player.mStillTicks + 1) : 0;
 			if (!player.mIsOut)
@@ -1784,7 +1806,23 @@ namespace n3ds
 				return;
 			}
 
-			if (player.mOnGround && getMap().mRooms[player.getRoom()].mGround == Ground::SNOW && std::fabs(player.mX - player.mPrintX) >= (float)PRINT_STEP && (int)player.mY == getFloor(player.getDeck()))
+			if (player.mOnGround && (int)player.mY == groundBefore)
+			{
+				player.mY = (float)getFloor(deckBefore, player.mX);
+			}
+			else if (!player.mOnGround && player.mY <= (float)groundBefore && player.mY > (float)getFloor(deckBefore, player.mX))
+			{
+				// Into the slope, and up with it
+				player.mY = (float)getFloor(deckBefore, player.mX);
+				if (player.mSpeedY > 0.0f)
+				{
+					player.mSpeedY = 0.0f;
+					player.mOnGround = true;
+					player.mRolling = false;
+				}
+			}
+
+			if (player.mOnGround && getMap().mRooms[player.getRoom()].mGround == Ground::SNOW && std::fabs(player.mX - player.mPrintX) >= (float)PRINT_STEP && (int)player.mY == getFloor(player.getDeck(), player.mX))
 			{
 				// Even those who can't be seen leave them
 				Print print;
@@ -1805,7 +1843,7 @@ namespace n3ds
 			}
 			if (player.mOnGround && !busy)
 			{
-				const bool onFloor = ((int)player.mY == getFloor(deck));
+				const bool onFloor = ((int)player.mY == getFloor(deck, player.mX));
 				if (onFloor && player.mRideTicks == 0 && (input.mUp || input.mDown))
 				{
 					bool back = false;
@@ -1879,8 +1917,8 @@ namespace n3ds
 					}
 				}
 				player.mY += player.mSpeedY;
-				const float ceiling = (float)(deck * DECK_HEIGHT + 27);
-				if (getMap().mGravity < 1.0f && !player.mSprung && player.mSpeedY < 0.0f && player.mY < ceiling)
+				const float ceiling = (float)(deck * DECK_HEIGHT + ((getMap().mGravity < 1.0f) ? 27 : 14));
+				if (!player.mSprung && player.mSpeedY < 0.0f && player.mY < ceiling)
 				{
 					// High enough for a bump on the head
 					player.mY = ceiling;
@@ -1904,7 +1942,7 @@ namespace n3ds
 				const Ride& ride = getMap().mRides[k];
 				for (int back = 0; back < (ride.mBothWays ? 2 : 1); ++back)
 				{
-					const Point& place = ride.getEnd(back == 0);
+					const Point place = ride.getEnd(back == 0);
 					if ((int)player.mY != place.mY || std::fabs(player.mX - (float)place.mX) > (float)RIDE_REACH)
 						continue;
 					outBack = (back != 0);
@@ -1917,7 +1955,7 @@ namespace n3ds
 		void Game::endRide(int index)
 		{
 			Player& player = mPlayers[index];
-			const Point& end = getMap().mRides[player.mRide].getEnd(player.mRidesBack);
+			const Point end = getMap().mRides[player.mRide].getEnd(player.mRidesBack);
 			player.mX = (float)end.mX;
 			player.mY = (float)end.mY;
 			player.mSpeedX = player.mSpeedY = 0.0f;
@@ -1957,7 +1995,7 @@ namespace n3ds
 					player.mVent = (int8_t)((input.mMove > 0) ? next : getMap().mVents[next].mNext);		// There are three of them each
 					player.mVentTicks = 0;
 					player.mX = (float)getMap().mVents[player.mVent].mX;
-					player.mY = (float)getFloor(getMap().mVents[player.mVent].mRoom / getMap().mPerDeck);
+					player.mY = (float)getFloor(getMap().mVents[player.mVent].mRoom / getMap().mPerDeck, player.mX);
 				}
 				else if (player.mVentTicks > 10 && (input.mUse || input.mJump))
 					leaveVent(index);
@@ -2135,8 +2173,9 @@ namespace n3ds
 		{
 			// The more there are for each spy, the quicker they have to be
 			const int each = (getNumPlayers() - mSetup.mSpies) * 10 / mSetup.mSpies;
-			const int most = (getNumPlayers() > 15) ? (4 * TICKS) : (getNumPlayers() > 10) ? ((each <= 30) ? (8 * TICKS) : (7 * TICKS)) : COOLDOWN;		// And there's always somebody around on a big ship
-			return (each <= 30) ? (22 * TICKS) : (each <= 50) ? most : std::max(most * 30 / each, 5 * TICKS);
+			const int most = (getNumPlayers() > 15) ? (7 * TICKS / 2) : (getNumPlayers() > 10) ? ((each <= 30) ? (8 * TICKS) : (7 * TICKS)) : COOLDOWN;		// And there's always somebody around on a big ship
+			const int ticks = (each <= 30) ? (22 * TICKS) : (each <= 50) ? most : std::max(most * 26 / each, 4 * TICKS);
+			return (mSetup.mMap == 4) ? (ticks * 2 / 3) : ticks;		// The jobs in Launch Base are close to each other, so the crew is quick there
 		}
 
 		void Game::witness(int spy, int ventRoom)
@@ -2152,7 +2191,7 @@ namespace n3ds
 			}
 			// One against many, or a lot of eyes everywhere: spies would never have a chance if nobody ever missed anything
 			const int each = (getNumPlayers() - mSetup.mSpies) * 10 / mSetup.mSpies;
-			const float blur = (each > 50) ? 0.74f : (getNumPlayers() > 15) ? 0.78f : (getNumPlayers() > 10 && mSetup.mSpies < 4) ? 0.66f : 0.0f;
+			const float blur = (each > 50) ? 0.82f : (getNumPlayers() > 15) ? 0.84f : (getNumPlayers() > 10 && mSetup.mSpies < 4) ? 0.66f : 0.0f;
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				if (k == spy || mPlayers[k].mIsOut || isFriend(k, spy) || mPlayers[k].mVent >= 0 || !canSee(k, spy))
@@ -2200,7 +2239,7 @@ namespace n3ds
 		{
 			Player& player = mPlayers[spy];
 			player.mX = (float)getMap().mVents[player.mVent].mX;
-			player.mY = (float)getFloor(getMap().mVents[player.mVent].mRoom / getMap().mPerDeck);
+			player.mY = (float)getFloor(getMap().mVents[player.mVent].mRoom / getMap().mPerDeck, player.mX);
 			player.mVent = -1;
 			player.mVentTicks = 0;
 			player.mOnGround = true;
@@ -2482,6 +2521,19 @@ namespace n3ds
 					if (mTick - capsule.mTick < 6 * TICKS || random(30) != 0)
 						continue;
 				}
+				if (player.mRole == Role::JESTER && mind.mLoitered < (int)mCapsules.size() && player.mStation < 0)
+				{
+					// Doesn't tell anybody. How suspicious!
+					mind.mLoitered = (int)mCapsules.size();
+					if (mind.mTactic == Tactic::LOITERER || random(3) == 0)
+					{
+						mind.mLoiter = (9 + (int)random(8)) * TICKS;
+						mind.mLoiterX = capsule.mX;
+						mind.mLoiterDeck = capsule.mDeck;
+					}
+				}
+				if (mind.mLoiter > 0)
+					return;
 				mind.mPlan = Plan::REPORT;
 				mind.mGoalX = capsule.mX;
 				mind.mGoalDeck = capsule.mDeck;
@@ -2542,6 +2594,12 @@ namespace n3ds
 			Mind& mind = mMinds[bot];
 			mind.mFriend = -1;
 			mind.mStyle = (Style)random((mPlayers[bot].mIsSpy && mPlayers[bot].mHackTicks == 0) ? (uint32_t)Style::_NUM : (uint32_t)NUM_CREW_STYLES);
+			if (mPlayers[bot].mRole == Role::JESTER)
+			{
+				// Still there, so the last one hasn't worked
+				const int before = (int)mind.mTactic;
+				mind.mTactic = (before == 0) ? (Tactic)(1 + random((uint32_t)Tactic::_NUM - 1)) : (Tactic)(1 + (before - 1 + 1 + random((uint32_t)Tactic::_NUM - 2)) % ((int)Tactic::_NUM - 1));
+			}
 		}
 
 		int Game::chooseFriend(int bot)
@@ -2649,7 +2707,7 @@ namespace n3ds
 				return input;
 			}
 			const int here = player.getDeck();
-			const bool onFloor = ((int)player.mY == getFloor(here));
+			const bool onFloor = ((int)player.mY == getFloor(here, player.mX));
 			const Platform* platform = (deck == here && height != FLOOR_Y) ? findPlatform(deck, x, height) : nullptr;
 			const bool isUp = (nullptr != platform && isOn(*platform, player));
 			if (!onFloor && !isUp)
@@ -2759,6 +2817,23 @@ namespace n3ds
 				mind.mGoalX = (float)at(room % getMap().mPerDeck, 60 + (int)random(ROOM_WIDTH - 120));
 				mind.mGoalDeck = room / getMap().mPerDeck;
 				return;
+			}
+			if (!player.mIsOut && player.mRole == Role::JESTER && mind.mTactic == Tactic::SHADOW && !hasEscorted)
+			{
+				// Whoever is near. The others don't like that at all
+				int other = -1;
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (k != bot && !mPlayers[k].mIsOut && mind.mSeen[k].mTick != 0 && mTick - mind.mSeen[k].mTick < 6 * TICKS && (other < 0 || random(2) == 0))
+						other = k;
+				}
+				if (other >= 0 && !(mMinds[other].mPlan == Plan::ESCORT && !mPlayers[other].mIsHuman))
+				{
+					mind.mPlan = Plan::ESCORT;
+					mind.mTarget = other;
+					mind.mPlanTicks = (10 + (int)random(10)) * TICKS;
+					return;
+				}
 			}
 			if (!player.mIsOut && mind.mStyle != Style::PLAIN && mind.mEager == 0 && !hasEscorted && random(3) == 0)
 			{
@@ -3021,7 +3096,7 @@ namespace n3ds
 						if (other.mIsOut || other.mIsSpy || other.getDeck() != player.getDeck() || std::fabs(other.mX - player.mX) > VISION)
 							continue;
 						++others;
-						near += (std::fabs(other.mX - player.mX) < CAPTURE_REACH - 6.0f && std::fabs(other.mY - player.mY) < 20.0f && !isSpared(bot, k)) ? 1 : 0;
+						near += (std::fabs(other.mX - player.mX) < CAPTURE_REACH - 6.0f && std::fabs(other.mY - player.mY) < 40.0f && !isSpared(bot, k)) ? 1 : 0;
 					}
 					if (near == 1 && others == 1 && player.mCooldown == 0 && player.mVentTicks > 30)
 					{
@@ -3052,6 +3127,13 @@ namespace n3ds
 				return input;
 			}
 
+			if (mind.mLoiter > 0 && !player.mIsOut)
+			{
+				bool there = false;
+				if (--mind.mLoiter == 0)
+					mind.mPlan = Plan::IDLE;
+				return walkTo(bot, clampTo(mind.mLoiterX + ((bot & 1) ? 16.0f : -16.0f), 20.0f, (float)(getMap().getWidth() - 20)), mind.mLoiterDeck, there, FLOOR_Y);
+			}
 			if (player.mHackTicks > 0 && !player.mIsOut)
 				mind.mAim = 0;
 			if (isHunter(bot) && !player.mIsOut)
@@ -4868,6 +4950,8 @@ namespace n3ds
 				{
 					case Say::FAIRPOINT: case Say::TAKEBACK:	fits = fits && !doubts;  break;
 					case Say::WHATEVER:		fits = fits && line.mDepth >= 2;  break;
+					case Say::JESTERISH:	fits = fits && mSetup.mHasRoles && !mind.mCertain[from] && !isTakenForJester(from) && (line.mSay == Say::VOTEDARE || findOdd(bot) == from || random(6) == 0);  break;
+					case Say::VOTEDARE:		fits = fits && (isHunter(bot) || player.mRole == Role::JESTER || random(4) == 0);  break;
 					case Say::STANDBY: case Say::TOOEASY: case Say::EXCUSES: case Say::COVERS: case Say::NICETRY:	fits = fits && doubts;  break;
 					case Say::TURNAROUND:	fits = fits && !isPartner && (isHunter(bot) || doubts);  break;
 					case Say::BACK: case Say::NOTWITHME: case Say::SAWNOBODY:	fits = false;  break;			// Has got its own place
@@ -5254,6 +5338,31 @@ namespace n3ds
 			}
 			const bool isSpy = mPlayers[bot].mIsSpy;
 			const bool isLate = (mPhaseTicks > getTalkingTicks() / 2);
+			if (mSetup.mHasRoles && random(5) == 0 && !hasBeenSaid(Say::JESTERISH))
+			{
+				const int odd = findOdd(bot);
+				if (odd >= 0 && !mind.mCertain[odd])
+				{
+					addLine(bot, Say::JESTERISH, odd, -1);
+					return true;
+				}
+			}
+			if (mSetup.mHasRoles && isLate && random(6) == 0 && !hasBeenSaid(Say::JESTERTRAP))
+			{
+				// They all want the same one. Isn't that a bit too easy? A spy likes to say that, too
+				int counts[MAX_PLAYERS] = { 0 };
+				int most = -1;
+				for (const Line& line : mLines)
+				{
+					if (line.mWho >= 0 && line.mFrom != bot && isAccusation(line.mSay) && !mPlayers[line.mWho].mIsOut && ++counts[line.mWho] >= 3 && (most < 0 || counts[line.mWho] > counts[most]))
+						most = line.mWho;
+				}
+				if (most >= 0 && most != bot && !mind.mCertain[most] && (mind.mJester[most] > 0.1f || (isSpy && mPlayers[most].mIsSpy) || random(3) == 0))
+				{
+					addLine(bot, Say::JESTERTRAP, most, -1);
+					return true;
+				}
+			}
 			if (random(3) == 0 && !hasBeenSaid(Say::DEFENDED))
 			{
 				// Has somebody defended a spy?
@@ -5548,6 +5657,8 @@ namespace n3ds
 					mind.mTurn = std::min(mind.mTurn, 55);
 				}
 			}
+			if (mSetup.mHasRoles && !mPlayers[from].mIsOut && (line.mSay == Say::ADMIT || line.mSay == Say::HOHO || line.mSay == Say::DUNNO || line.mSay == Say::NOJOB || line.mSay == Say::CORRECT || line.mSay == Say::ALONE) && findOdd(bot) == from)
+				mind.mJester[from] = std::min(mind.mJester[from] + 0.10f + 0.20f * (1.0f - personality.mGullible), 1.0f);		// One odd thing after another? That's no accident
 			if (isComeback(line.mSay))
 			{
 				switch (line.mSay)
@@ -5893,6 +6004,21 @@ namespace n3ds
 						catchLie(0.10f, Say::WASWITHME, who);
 					else if (isNew)
 						suspect(bot, who, ((mind.mChased[who] >= 2 * TICKS) ? 0.26f : 0.13f) * faith * standing);		// After them, too?
+					break;
+				case Say::JESTERISH:
+				case Say::JESTERTRAP:
+					// That's a thought. But it helps a real spy as well
+					if (who != bot && !mind.mCertain[who])
+					{
+						mind.mJester[who] = std::min(mind.mJester[who] + 0.30f * faith, 1.0f);
+						suspect(bot, who, -0.05f * faith);
+					}
+					break;
+				case Say::VOTEDARE:
+					// Who would say that? A Jester. Or a spy who wants them to think so
+					if (mSetup.mHasRoles)
+						mind.mJester[from] = std::min(mind.mJester[from] + 0.12f + 0.16f * personality.mGullible, 1.0f);
+					suspect(bot, from, 0.05f);
 					break;
 				case Say::WRONGONE:
 				case Say::ALLONONE:
@@ -6490,6 +6616,8 @@ namespace n3ds
 				if (k == bot || mPlayers[k].mIsOut || player.mLover == k)
 					continue;
 				float score = mind.mSuspicion[k];
+				if (!mind.mCertain[k])
+					score *= 1.0f - mind.mJester[k] * 0.55f;		// Then nobody but the Jester would win
 				if (isHunter(bot))
 				{
 					// With the majority, as long as it doesn't hit one of them
@@ -6504,11 +6632,27 @@ namespace n3ds
 					bestScore = score;
 				}
 			}
+			if (player.mRole == Role::JESTER && player.mHackTicks == 0)
+			{
+				// Anybody but the one with the most votes, that has to be somebody else
+				int fewest = -1;
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (k == bot || mPlayers[k].mIsOut)
+						continue;
+					const auto countVotes = [&](int who)  { return std::count(mVotes, mVotes + getNumPlayers(), who); };
+					if (fewest < 0 || countVotes(k) < countVotes(fewest) || (countVotes(k) == countVotes(fewest) && random(2) == 0))
+						fewest = k;
+				}
+				return (fewest >= 0) ? fewest : SKIP_VOTE;
+			}
 			// The fewer are left, the less can they afford to wait
 			const int spare = countActive(false) - countActive(true);
 			float needed = 0.66f - personality.mBold * 0.12f;
 			if (spare <= 2)
 				needed -= 0.14f;
+			else if (getNumPlayers() - mSetup.mSpies > 5 * mSetup.mSpies || getNumPlayers() > 15)
+				needed += 0.09f;			// There's still time, and so many who it could be
 			if (isHunter(bot))
 				needed = 0.48f;
 			needed += mind.mPatience;
@@ -6637,7 +6781,7 @@ namespace n3ds
 				// The spies don't forget who has voted for them
 				if (mVotes[k] >= 0)
 					bond(mVotes[k], k, -0.35f);
-				if (!mPlayers[k].mIsOut && !mMinds[k].mHasNewStyle && random(3) == 0)
+				if (!mPlayers[k].mIsOut && !mMinds[k].mHasNewStyle && (random(3) == 0 || mPlayers[k].mRole == Role::JESTER))
 					chooseStyle(k);					// Now for something else
 			}
 			setPhase(Phase::REVEAL);

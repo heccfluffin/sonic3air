@@ -104,6 +104,7 @@ namespace n3ds
 			{
 				WAITING,
 				DOWNLOADING,
+				DOWNLOADED,				// Gets unpacked as soon as the browser is open
 				UNPACKING,
 				INSTALLED,
 				FAILED
@@ -148,7 +149,7 @@ namespace n3ds
 			// Installing, in the order the player chose them
 			std::vector<QueueItem> mQueue;
 
-			int getNumPending() const;		// Waiting or running
+			int getNumPending() const;		// Waiting, running, or not unpacked yet
 			const QueueItem* getRunning() const;
 			const QueueItem* findInQueue(uint32_t fileId) const;		// Only waiting or running ones
 		};
@@ -175,6 +176,15 @@ namespace n3ds
 		// The mods folder and a folder for temporary files (both ending with '/'), then the thread waits for requests
 		void start(const std::string& modsDirectory, const std::string& workDirectory);
 		void stop();		// Cancels what's running, waits for the thread to end
+
+		// When the browser gets closed: the downloads go on, and wait on the SD card until it's open again. Only then they get unpacked,
+		// as that takes a lot of memory, and could replace a mod that's in use. Returns right away
+		void leave();
+		bool isUsingNetwork();
+		int getNumPending();				// Waiting, running, or not unpacked yet
+		int getNumDownloaded();				// Not unpacked yet
+		// About once per frame while the browser is closed. Downloads pause while local wireless is needed. True once, when the last one is there
+		bool updateBackground(bool isWirelessNeeded);
 
 		// At exit: a mod that's just being unpacked gets finished, or it would be half there (or an update would have removed the
 		// older version already). Everything else doesn't matter, a download gets cancelled.

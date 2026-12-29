@@ -122,14 +122,17 @@ namespace n3ds
 			void drawReporter(int x, int y);
 			bool isCrowded() const						{ return nullptr != mGame && mGame->getNumPlayers() > 10; }		// Everything's a bit smaller then
 			bool isPacked() const						{ return nullptr != mGame && mGame->getNumPlayers() > 15; }
-			int getDeckHeight() const					{ return ((mMode != Mode::NOTES) ? 138 : isCrowded() ? 96 : 124) / getMap().mDecks; }
+			int getDeckHeight() const					{ return (((mMode != Mode::NOTES) ? 138 : isCrowded() ? 96 : 124) - getShift()) / getMap().mDecks; }
+			int getShift() const						{ return (mMode == Mode::NOTES) ? 6 : 16; }		// Between the highest and the lowest part of the map
+			int getShiftAt(int x) const;
+			Vec2i getShape(int room, int x) const;			// Ceiling and ground
 			Recti getVoteRect(int index) const			{ return isPacked() ? Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 17, 155, 16) : isCrowded() ? Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 21, 155, 20) : Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 33, 155, 31); }
 			void collectFaces();
 			void choose(int x, int y);
 			Recti getRoomRect(int room) const;
 			int toMapX(float x) const					{ return 4 + roundToInt(x * 312.0f / (float)getMap().getWidth()); }
 			bool hasLongRooms() const					{ return getMap().mPerDeck < 6; }
-			int toMapY(float y) const;
+			int toMapY(float x, float y) const;
 			Recti getNoteRect(int index) const			{ return isPacked() ? Recti(4 + (index % 3) * 104, 129 + (index / 3) * 16, 103, 15) : Recti(4 + (index & 1) * 157, (isCrowded() ? 129 : 158) + (index >> 1) * 16, 155, 15); }
 			bool isMap() const							{ return mMode == Mode::MAP || mMode == Mode::NOTES; }
 

@@ -402,6 +402,7 @@ namespace n3ds
 		// The 3DS has either the Internet or local wireless: nothing goes on the air here while the game's sockets are open. So the main
 		// thread asks each frame if the wireless is wanted, closes the sockets then if nothing needs them, and tells how it is.
 		bool isWirelessWanted();
+		bool isWirelessHeld();			// Something the player does right now needs it, like a race
 		void setInternetOpen(bool open);
 		void requestStop();			// As soon as it's clear that the game exits: getting off the air takes a moment. There's no way back
 		void stop();				// At exit

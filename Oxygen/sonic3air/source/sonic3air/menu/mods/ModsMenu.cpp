@@ -100,6 +100,7 @@ void ModsMenu::onFadeIn()
 #if defined(PLATFORM_3DS)
 	mInternetUsed = false;
 	mOpening = Opening::NONE;
+	mChecksDownloads = true;
 	mReloadFrameCounter = 0;
 	mUninstall = Uninstall::NONE;
 	mModRemover.startLeftovers(WString(ModManager::instance().getModsBasePath()).toStdString());		// If the console was turned off while uninstalling
@@ -365,6 +366,17 @@ void ModsMenu::update(float timeElapsed)
 		{
 			updateGameBanana(timeElapsed);
 			return;
+		}
+		if (mChecksDownloads)
+		{
+			// They came in the background, and now there's time to unpack them
+			mChecksDownloads = false;
+			if (n3ds::gamebanana::getNumDownloaded() > 0)
+			{
+				openGameBanana();
+				mGameBanana.showDownloads();
+				return;
+			}
 		}
 	#endif
 
@@ -1829,6 +1841,7 @@ void ModsMenu::openGameBanana()
 void ModsMenu::updateGameBanana(float timeElapsed)
 {
 	mGameBanana.update(timeElapsed);
+	AudioOut::instance().keepMenuMusic();
 
 	// Mods installed from there get turned on (like the PC mod patcher does)
 	std::string folder;

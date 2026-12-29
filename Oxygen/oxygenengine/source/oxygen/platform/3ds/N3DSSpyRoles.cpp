@@ -496,7 +496,7 @@ namespace n3ds
 					}
 					notice(index, 0.6f);
 					player.mX = player.mMarkX;
-					player.mY = (float)getFloor(player.mMarkDeck);
+					player.mY = (float)getFloor(player.mMarkDeck, player.mX);
 					player.mSpeedX = player.mSpeedY = 0.0f;
 					player.mOnGround = true;
 					player.mMarked = false;
@@ -695,7 +695,7 @@ namespace n3ds
 				for (int i = 0; i < getNumPlayers() && left > 0; ++i)
 				{
 					Player& player = mPlayers[i];
-					if (player.mIsOut || player.mVent >= 0 || player.mRide >= 0 || i == bomb.mBy || isFriend(bomb.mBy, i) || player.getDeck() != bomb.mDeck || std::fabs(player.mX - bomb.mX) > (float)BOMB_REACH || std::fabs(player.mY - (float)getFloor(bomb.mDeck)) > 50.0f)
+					if (player.mIsOut || player.mVent >= 0 || player.mRide >= 0 || i == bomb.mBy || isFriend(bomb.mBy, i) || player.getDeck() != bomb.mDeck || std::fabs(player.mX - bomb.mX) > (float)BOMB_REACH || std::fabs(player.mY - (float)getFloor(bomb.mDeck, bomb.mX)) > 50.0f)
 						continue;
 					if (player.mShieldTicks > 0 || player.mMedic >= 0)
 					{
@@ -845,7 +845,7 @@ namespace n3ds
 				const float width = (float)getMap().getWidth();
 				visitor.mToRight = (target.mX > width * 0.5f);
 				visitor.mX = target.mX + (visitor.mToRight ? -330.0f : 330.0f);
-				visitor.mY = (float)getFloor(target.getDeck());
+				visitor.mY = (float)getFloor(target.getDeck(), visitor.mX);
 				addEvent(Event::VISIT, visitor.mTarget);
 				mHasVisited = true;
 				return;
@@ -872,7 +872,7 @@ namespace n3ds
 				// Neither doors nor floors can stop him
 				if (target.mVent < 0 && target.mRide < 0)
 				{
-					const float floor = (float)getFloor(target.getDeck());
+					const float floor = (float)getFloor(target.getDeck(), visitor.mX);
 					visitor.mY += std::max(-5.0f, std::min(floor - visitor.mY, 5.0f));
 					if (std::fabs(target.mX - visitor.mX) > SPEED)
 					{
@@ -1070,7 +1070,7 @@ namespace n3ds
 			// Some rooms are outside or have a view, so there's no wall
 			const Map& map = getMap();
 			std::vector<Hole> places;
-			uint32_t crossed = 0;			// By a ride
+			std::vector<Hole> crossed;		// By a ride
 			for (const Ride& ride : map.mRides)
 			{
 				for (int ticks = 0; ticks <= ride.getTicks(); ticks += 4)
@@ -1078,12 +1078,12 @@ namespace n3ds
 					float x = 0.0f;
 					float y = 0.0f;
 					ride.getPosition(ticks, false, x, y);
-					crossed |= 1u << getRoomAt(x, y);
+					crossed.push_back({ getRoomAt(x, y), (int)x });
 				}
 			}
 			for (int room = 0; room < map.getNumRooms(); ++room)
 			{
-				if (((map.mInside >> room) & 1) == 0 || ((crossed >> room) & 1) != 0 || !map.hasRoom(room) || room == map.mHall || std::any_of(mHoles.begin(), mHoles.end(), [&](const Hole& hole) { return hole.mRoom == room; }))
+				if (((map.mInside >> room) & 1) == 0 || !map.hasRoom(room) || room == map.mHall || std::any_of(mHoles.begin(), mHoles.end(), [&](const Hole& hole) { return hole.mRoom == room; }))
 					continue;
 				const int left = room % map.mPerDeck * ROOM_WIDTH;
 				std::vector<Hole> free;
@@ -1108,6 +1108,8 @@ namespace n3ds
 					for (int k = 0; k < 3; ++k)
 						fits = fits && !(map.mRepairRoom[k] == room && isClose(map.mRepairX[k], 6));
 					fits = fits && !(map.mVitalsRoom == room && isClose(map.mVitalsX, 10));
+					for (const Hole& place : crossed)
+						fits = fits && !(place.mRoom == room && isClose(place.mX, 26));
 					if (fits)
 						free.push_back({ room, x });
 				}
@@ -1170,20 +1172,108 @@ namespace n3ds
 			mMinds[best].mTurn = std::min(mMinds[best].mTurn, 40);
 		}
 
+		bool Game::isTakenForJester(int index) const
+		{
+			return std::any_of(mLines.begin(), mLines.end(), [index](const Line& line) { return line.mWho == index && (line.mSay == Say::JESTERISH || line.mSay == Say::JESTERTRAP); });
+		}
+
+		int Game::findOdd(int bot) const
+		{
+			int counts[MAX_PLAYERS] = { 0 };
+			int best = -1;
+			for (const Line& line : mLines)
+			{
+				if (line.mFrom < 0 || line.mFrom == bot || mPlayers[line.mFrom].mIsOut || isFriend(bot, line.mFrom))
+					continue;
+				const bool isOdd = (line.mSay == Say::ADMIT || line.mSay == Say::HOHO || line.mSay == Say::DUNNO || line.mSay == Say::NOJOB || line.mSay == Say::CORRECT || (line.mSay == Say::ALONE && line.mPlace == mMeetingPlace));
+				counts[line.mFrom] += (line.mSay == Say::VOTEDARE) ? 2 : isOdd ? 1 : 0;
+				if (counts[line.mFrom] >= 2 && (best < 0 || counts[line.mFrom] > counts[best]))
+					best = line.mFrom;
+			}
+			return best;
+		}
+
+		bool Game::playJester(int bot, int place)
+		{
+			// They win if the others throw them out. But nobody would do that if it's too clear that they want it
+			Mind& mind = mMinds[bot];
+			int said = 0;
+			for (const Line& line : mLines)
+				said += (line.mFrom == bot) ? 1 : 0;
+			if (isTakenForJester(bot))
+			{
+				// Oh no, they know! Quickly, as innocent as a spy who's been caught
+				if (random(2) == 0)
+					return false;
+				const Say say = !hasBeenSaid(Say::DENY, bot) ? Say::DENY : !hasBeenSaid(Say::TRUSTME, bot) ? Say::TRUSTME : Say::NONE;
+				if (say == Say::NONE)
+					return false;
+				addLine(bot, say, -1, -1);
+				return true;
+			}
+			// Everybody's against them already? Then that's enough
+			float against = 0.0f;
+			for (int k = 0; k < getNumPlayers(); ++k)
+				against += (k != bot && !mPlayers[k].mIsOut) ? mMinds[k].mSuspicion[bot] : 0.0f;
+			const bool isEnough = (against > 0.62f * (float)(countActive(false) - 1));
+			if (said >= 4 || isEnough || random(100) >= 40)
+				return false;
+
+			const auto say = [&](Say what, int who, int where)
+			{
+				if (hasBeenSaid(what, bot))
+					return false;
+				addLine(bot, what, who, where);
+				return true;
+			};
+			switch (mind.mTactic)
+			{
+				case Tactic::LOITERER:
+					// Has been there, and doesn't have a good reason for it
+					if (mMeetingPlace >= 0 && say(Say::ALONE, -1, mMeetingPlace))
+						return true;
+					return say((random(2) == 0) ? Say::ADMIT : Say::DUNNO, -1, -1);
+				case Tactic::LIAR:
+				{
+					int other = randomRoom();
+					if (mind.mClaim < 0)
+						return say(Say::WHERE, -1, other);
+					if (other == mind.mClaim)
+						other = place;
+					return (other != mind.mClaim && say(Say::CORRECT, -1, other)) || say(Say::NOJOB, -1, -1);
+				}
+				case Tactic::ACCUSER:
+				{
+					// Always another one
+					int who = -1;
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						if (k != bot && !mPlayers[k].mIsOut && std::none_of(mLines.begin(), mLines.end(), [&](const Line& line) { return line.mFrom == bot && line.mWho == k; }) && (who < 0 || random(3) == 0))
+							who = k;
+					}
+					return who >= 0 && (say(Say::BET, who, -1) || say(Say::SUSPECT, who, -1) || say(Say::QUICK, who, -1));
+				}
+				case Tactic::DARER:
+					// Not right at the start
+					if (said == 0)
+						return say(Say::HOHO, -1, -1);
+					return say((said >= 3) ? Say::VOTEDARE : Say::ADMIT, -1, -1);
+				default:
+					return say((random(2) == 0) ? Say::NOJOB : Say::DUNNO, -1, -1) || (mMeetingPlace >= 0 && say(Say::ALONE, -1, mMeetingPlace));
+			}
+		}
+
 		bool Game::showdown(int bot, int place)
 		{
 			Mind& mind = mMinds[bot];
 			const Player& player = mPlayers[bot];
-			if (player.mRole == Role::JESTER && random(4) == 0)
+			if (player.mRole == Role::JESTER && playJester(bot, place))
+				return true;
+			if (player.mIsSpy && mSetup.mHasRoles && mind.mAccused && random(16) == 0 && !hasBeenSaid(Say::VOTEDARE))
 			{
-				// Look at me! I'm SO suspicious!
-				switch (random(4))
-				{
-					case 0:		addLine(bot, Say::DUNNO, -1, -1);  break;
-					case 1:		addLine(bot, Say::ALONE, -1, (mMeetingPlace >= 0) ? mMeetingPlace : place);  break;
-					case 2:		addLine(bot, Say::ADMIT, -1, -1);  break;
-					default:	addLine(bot, Say::NOJOB, -1, -1);  break;
-				}
+				// Maybe they'll think it's the Jester
+				mind.mAccused = false;
+				addLine(bot, Say::VOTEDARE, -1, -1);
 				return true;
 			}
 			if (mCornered < 0)

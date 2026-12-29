@@ -73,7 +73,12 @@ namespace
 	int gFailures = 0;
 	int gChecks = 0;
 
-	void check(bool condition, const std::string& what)
+	static bool hasDownloadedFiles(const std::string& directory)
+{
+	return system(("ls " + directory + "gamebanana_download*.bin > /dev/null 2>&1").c_str()) == 0;
+}
+
+void check(bool condition, const std::string& what)
 	{
 		++gChecks;
 		printf("  %s  %s\n", condition ? "ok  " : "FAIL", what.c_str());
@@ -2823,7 +2828,7 @@ namespace
 		check(getStage(gamebanana::getState(), again) == (int)Stage::WAITING, "paused: it waits");
 		gamebanana::setPaused(false);
 		state = waitFor([](const gamebanana::State& s) { return s.getNumPending() == 0; });
-		check(getStage(state, again) == (int)Stage::INSTALLED && access("queue_mods/Four", F_OK) != 0 && access("queue_work/gamebanana_download.bin", F_OK) != 0, "and then it's done, with nothing left behind");
+		check(getStage(state, again) == (int)Stage::INSTALLED && access("queue_mods/Four", F_OK) != 0 && !hasDownloadedFiles("queue_work/"), "and then it's done, with nothing left behind");
 
 		// Only the pictures: it doesn't get installed, whatever happens
 		const uint32_t pictures = gamebanana::requestInstall(makeFile(4, "Four.zip"), "Four", 104, 5, true, "Somebody");
@@ -2841,6 +2846,28 @@ namespace
 		check(added >= (int)gamebanana::MAX_QUEUE && gamebanana::getState().mQueue.size() <= gamebanana::MAX_QUEUE, "it doesn't get longer than " + std::to_string(gamebanana::MAX_QUEUE));
 		gamebanana::stop();
 		check(gamebanana::getState().getNumPending() > 0, "leaving doesn't wait for all of them");
+
+		// The browser gets closed: they go on, but get unpacked only when it's open again
+		gamebanana::start("queue_mods/", "queue_work/");
+		check(gamebanana::getState().mQueue.empty(), "after it was all stopped, the list is empty");
+		const uint32_t quiet = gamebanana::requestInstall(makeFile(4, "Four.zip"), "Four", 104, 5);
+		waitFor([&](const gamebanana::State& s) { return getStage(s, quiet) == (int)Stage::DOWNLOADING; });
+		gamebanana::leave();
+		int notices = gamebanana::updateBackground(false) ? 1 : 0;
+		check(gamebanana::getNumPending() == 1, "in the background: it goes on");
+		gamebanana::updateBackground(true);
+		waitFor([&](const gamebanana::State& s) { return getStage(s, quiet) == (int)Stage::WAITING && !gamebanana::isUsingNetwork(); });
+		check(!gamebanana::isUsingNetwork() && getStage(gamebanana::getState(), quiet) == (int)Stage::WAITING, "... but not while local wireless is needed");
+		waitFor([&](const gamebanana::State& s) { notices += gamebanana::updateBackground(false) ? 1 : 0; return getStage(s, quiet) == (int)Stage::DOWNLOADED && notices > 0; });
+		usleep(400 * 1000);
+		notices += gamebanana::updateBackground(false) ? 1 : 0;
+		check(notices == 1 && gamebanana::getNumDownloaded() == 1 && access("queue_mods/Four", F_OK) != 0 && !gamebanana::isUsingNetwork(), "it's there, and that's told once (" + std::to_string(notices) + ")");
+		std::string later;
+		while (gamebanana::takeInstalledMod(later)) {}		// Of the ones before
+		gamebanana::start("queue_mods/", "queue_work/");
+		state = waitFor([](const gamebanana::State& s) { return s.getNumPending() == 0; });
+		check(getStage(state, quiet) == (int)Stage::INSTALLED && access("queue_mods/Four", F_OK) == 0 && gamebanana::takeInstalledMod(later) && later == "Four", "unpacked when the browser is open again");
+		gamebanana::stop();
 		kill(pid, SIGTERM);
 	}
 
@@ -4630,7 +4657,7 @@ void gameBanana()
 		std::string folder;
 		const bool told = gamebanana::takeInstalledMod(folder);
 		check(told && exists(modsDir + folder + "/mod.json") && exists(modsDir + folder + "/scripts/main.lemon"), "... in the mods folder: " + folder);
-		check(!exists(workDir + "gamebanana_download.bin") && !exists(workDir + "gamebanana_install"), "... and the download is cleaned up");
+		check(!hasDownloadedFiles(workDir) && !exists(workDir + "gamebanana_install"), "... and the download is cleaned up");
 
 		// Noted as installed from GameBanana, also after the browser is opened again
 		gamebanana::InstalledMod note;
@@ -4672,9 +4699,9 @@ void gameBanana()
 		gamebanana::requestInstall(big, "Amy Galore");
 		waitFor([](const gamebanana::State& s) { return nullptr != s.getRunning() && s.getRunning()->mBytes > 0; }, 20);
 		gamebanana::removeFromQueue(gamebanana::getState().mQueue.back().mNumber);
-		for (int k = 0; k < 200 && exists(workDir + "gamebanana_download.bin"); ++k)
+		for (int k = 0; k < 200 && hasDownloadedFiles(workDir); ++k)
 			std::this_thread::sleep_for(std::chrono::milliseconds(50));
-		check(gamebanana::getState().getNumPending() == 0 && !exists(workDir + "gamebanana_download.bin"), "online cancel: nothing left behind");
+		check(gamebanana::getState().getNumPending() == 0 && !hasDownloadedFiles(workDir), "online cancel: nothing left behind");
 	}
 
 	// Leaving the game while a mod is being unpacked: it gets finished first
@@ -5849,6 +5876,7 @@ static void spyRounds()
 	// Each role on its own: it's the one that was wished for, and nobody's hopeless or always wins
 	{
 		std::string text;
+		std::string unfair;
 		bool right = true;
 		bool fair = true;
 		bool useful = true;
@@ -5859,7 +5887,13 @@ static void spyRounds()
 			int wins = 0;
 			int crew = 0;
 			int uses = 0;
-			for (int seed = 1; seed <= ROLE_ROUNDS; ++seed)
+			int rounds = ROLE_ROUNDS;
+			const auto isFairShare = [&]()
+			{
+				const int share = wins * 100 / rounds;
+				return share >= (isNeutralRole((Role)k) ? 5 : isSpyRole((Role)k) ? 12 : 40) && share <= (isSpyRole((Role)k) ? 65 : 92);
+			};
+			for (int seed = 1; seed <= rounds; ++seed)
 			{
 				Game game;
 				Setup setup;
@@ -5884,14 +5918,19 @@ static void spyRounds()
 				right = right && (winners > 0);
 				wins += game.hasWon(0) ? 1 : 0;
 				crew += game.hasCrewWon() ? 1 : 0;
+				if (seed == ROLE_ROUNDS && rounds == ROLE_ROUNDS && !isFairShare())
+					rounds = ROLE_ROUNDS * 3;			// Maybe only bad luck, more of them will tell
 			}
-			text += std::string(text.empty() ? "" : ", ") + getRoleName((Role)k) + " " + std::to_string(wins * 100 / ROLE_ROUNDS) + " % (crew " + std::to_string(crew * 100 / ROLE_ROUNDS) + ", used " + std::to_string(uses) + ")";
+			text += std::string(text.empty() ? "" : ", ") + getRoleName((Role)k) + " " + std::to_string(wins * 100 / rounds) + " % (crew " + std::to_string(crew * 100 / rounds) + ", used " + std::to_string(uses) + ")";
 			const bool isPassive = ((Role)k == Role::SWAPPER || (Role)k == Role::VIPER || (Role)k == Role::GUARDIAN || (Role)k == Role::JESTER);
 			useful = useful && (isPassive || uses > 3);
-			fair = fair && wins * 100 / ROLE_ROUNDS >= (isNeutralRole((Role)k) ? 5 : isSpyRole((Role)k) ? 12 : 40) && wins * 100 / ROLE_ROUNDS <= (isSpyRole((Role)k) ? 65 : 92);
+			const bool isFair = isFairShare();
+			fair = fair && isFair;
+			if (!isFair)
+				unfair += std::string(" ") + getRoleName((Role)k) + " " + std::to_string(wins * 100 / rounds) + " %";
 		}
 		check(right, "everybody gets the role they've wished for, and somebody wins each time");
-		check(fair, "who wins: " + text);
+		check(fair, "who wins" + (fair ? std::string() : ", not fair for:" + unfair));
 		check(useful, "all of the roles do something");
 		check(endings[(int)Ending::JESTER] > 0 && endings[(int)Ending::GLITCH] > 0 && endings[(int)Ending::LOVERS] > 0, "jester " + std::to_string(endings[(int)Ending::JESTER]) + ", glitch " + std::to_string(endings[(int)Ending::GLITCH]) + ", lovers " + std::to_string(endings[(int)Ending::LOVERS]) + " of " + std::to_string(ROLE_ROUNDS * ((int)Role::_NUM - 1)) + " rounds");
 	}

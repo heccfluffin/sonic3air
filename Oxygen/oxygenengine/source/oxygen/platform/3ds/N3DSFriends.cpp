@@ -1240,6 +1240,11 @@ namespace n3ds
 			return gLockReady && (gHolds > 0 || isTimeForAir());
 		}
 
+		bool isWirelessHeld()
+		{
+			return gHolds > 0;
+		}
+
 		bool isRadioOn()
 		{
 			return gRadioOn;

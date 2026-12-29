@@ -140,6 +140,7 @@ private:
 	std::vector<std::string> mInstalledFolders;		// Get turned on all together, that takes a while each time
 	int mReloadFrameCounter = 0;
 	bool mInternetUsed = false;
+	bool mChecksDownloads = false;		// Some that came in the background may wait to be unpacked
 	enum class Opening { NONE, WIFI, GAMEBANANA };
 	Opening mOpening = Opening::NONE;				// As soon as the friends nearby know about it
 	float mOpeningTime = 0.0f;

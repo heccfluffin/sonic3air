@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSGameBanana.h"
+#include "oxygen/platform/3ds/N3DSInternet.h"
 #include "oxygen/platform/3ds/N3DSHttp.h"
 #include "oxygen/platform/3ds/N3DSGuests.h"
 #include "oxygen/platform/3ds/N3DSModsElsewhere.h"
@@ -79,6 +80,7 @@ namespace n3ds
 			Shared gShared;
 			bool gSharedReady = false;
 			http::Progress gDownloadProgress;
+			http::Progress gBrowseProgress;
 
 			volatile bool gStopRequested = false;
 			volatile bool gThreadRunning = false;
@@ -86,6 +88,9 @@ namespace n3ds
 			volatile bool gPaused = false;
 			volatile bool gBusy = false;
 			volatile bool gQueueBusy = false;
+			volatile bool gScanNeeded = false;
+			volatile bool gBrowsing = false;		// The browser is open
+			volatile bool gDownloading = false;
 
 			struct Locked
 			{
@@ -217,7 +222,7 @@ namespace n3ds
 			void doList(const ListRequest& request)
 			{
 				std::string body;
-				const http::Result result = http::get(getListUrl(request.mListing, request.mSearch, request.mPage), body);
+				const http::Result result = http::get(getListUrl(request.mListing, request.mSearch, request.mPage), body, &gBrowseProgress);
 				std::vector<ModSummary> mods;
 				int total = 0;
 				std::string error = result.mError;
@@ -260,7 +265,7 @@ namespace n3ds
 				else
 				{
 					std::string body;
-					const http::Result result = http::get(getDetailsUrl(modId), body);
+					const http::Result result = http::get(getDetailsUrl(modId), body, &gBrowseProgress);
 					error = result.mError;
 					success = result.mSuccess && parseModDetails(body, details, error);
 				}
@@ -293,7 +298,7 @@ namespace n3ds
 				Thumbnail thumbnail;
 				thumbnail.mUrl = request.mUrl;
 				std::string body;
-				const http::Result result = http::get(request.mUrl, body, nullptr, 2 * 1024 * 1024);
+				const http::Result result = http::get(request.mUrl, body, &gBrowseProgress, 2 * 1024 * 1024);
 				if (!result.mSuccess || !decodeJpeg(body, request.mMaxWidth, thumbnail))
 					thumbnail.mFailed = true;
 				thumbnail.mUrl = request.mUrl;
@@ -421,7 +426,39 @@ namespace n3ds
 					finishInstall(item.mNumber, false, !problem.empty() ? problem : (found > 0) ? "Somebody with that name is in the crew already." : "There's no character in this mod with pictures for Eggspionage.", {}, {});
 			}
 
-			void doInstall(const QueueItem& item)
+			std::string getDownloadPath(uint32_t number)
+			{
+				return gWorkDirectory + "gamebanana_download_" + std::to_string(number) + ".bin";		// .zip, .rar or .7z: told by its first bytes
+			}
+
+			// Those of the last time, if the game was closed before they were unpacked
+			void removeOldDownloads()
+			{
+				std::vector<std::string> names;
+				if (DIR* dir = opendir(gWorkDirectory.substr(0, gWorkDirectory.size() - 1).c_str()))
+				{
+					while (const dirent* entry = readdir(dir))
+					{
+						const std::string name = entry->d_name;
+						if (name.compare(0, 19, "gamebanana_download") == 0 && endsWithLower(name, ".bin"))
+							names.push_back(name);
+					}
+					closedir(dir);
+				}
+				for (const std::string& name : names)
+					unlink((gWorkDirectory + name).c_str());
+			}
+
+			bool isOffline()
+			{
+			#if defined(N3DS_HOST_TEST) || defined(N3DS_GAMEBANANA_TEST_URL)
+				return false;
+			#else
+				return !internet::isConnected();
+			#endif
+			}
+
+			void doDownload(const QueueItem& item)
 			{
 				const FileInfo& file = item.mFile;
 				if (const char* problem = getFileProblem(file))
@@ -431,7 +468,7 @@ namespace n3ds
 				}
 
 				RMX_LOG_INFO("GameBanana: downloading " << file.mName << " (" << file.mSize << " bytes) for \"" << item.mName << "\"");
-				const std::string zipPath = gWorkDirectory + "gamebanana_download.bin";		// .zip, .rar or .7z: told by its first bytes
+				const std::string zipPath = getDownloadPath(item.mNumber);
 				mkdir(gWorkDirectory.substr(0, gWorkDirectory.size() - 1).c_str(), 0777);
 				const elsewhere::Mod* const other = elsewhere::find(item.mModId);
 				std::string url = file.mUrl;
@@ -453,8 +490,9 @@ namespace n3ds
 				}
 				if (result.mSuccess)
 					result = http::download(url, zipPath, &gDownloadProgress);
-				if (!result.mSuccess && gPaused && !gStopRequested)
+				if (!result.mSuccess && !gStopRequested && (gPaused || isOffline()))
 				{
+					// Again when it's back
 					Locked lock;
 					if (QueueItem* current = findItem(item.mNumber))
 						current->mStage = QueueItem::Stage::WAITING;
@@ -469,13 +507,20 @@ namespace n3ds
 				{
 					Locked lock;
 					QueueItem* current = findItem(item.mNumber);
-					if (nullptr == current || gStopRequested)
+					if (nullptr == current)
 					{
 						unlink(zipPath.c_str());		// Taken out in the last moment
 						return;
 					}
-					current->mStage = QueueItem::Stage::UNPACKING;
+					current->mStage = QueueItem::Stage::DOWNLOADED;
 				}
+			}
+
+			void doUnpack(const QueueItem& item)
+			{
+				const FileInfo& file = item.mFile;
+				const std::string zipPath = getDownloadPath(item.mNumber);
+				const elsewhere::Mod* const other = elsewhere::find(item.mModId);
 				if (nullptr != other)
 				{
 					const std::string problem = elsewhere::checkFile(*other, zipPath);
@@ -515,49 +560,76 @@ namespace n3ds
 				finishInstall(item.mNumber, installed.mSuccess, installed.mMessage, installed.mWarnings, installed.mTurnOnAll ? installed.mFolders : std::vector<std::string>(1, installed.mFolder));
 			}
 
-			// The downloads have a thread of their own, so the player can go on browsing
+			// The downloads have a thread of their own, so the player can go on browsing, or do something else
 			void queueThreadFunc(void*)
 			{
-				while (!gStopRequested)
+				bool wasOffline = false;
+				while (true)
 				{
+					const bool canDownload = !gPaused && !(wasOffline && isOffline());
 					QueueItem next;
-					gQueueBusy = true;
-					if (!gPaused)
 					{
 						Locked lock;
-						for (QueueItem& item : gShared.mState.mQueue)
+						if (gStopRequested || (!gBrowsing && gShared.mState.getNumPending() == 0))
 						{
-							if (item.mStage != QueueItem::Stage::WAITING)
-								continue;
-							item.mStage = QueueItem::Stage::DOWNLOADING;
-							gDownloadProgress.mBytes = 0;
-							gDownloadProgress.mTotalBytes = item.mFile.mSize;
-							gDownloadProgress.mCancel = (bool)gStopRequested;
-							next = item;
+							gQueueThreadRunning = false;		// Decided while locked, so whoever needs it again knows
 							break;
+						}
+						// What's there gets unpacked first
+						for (const QueueItem::Stage stage : { QueueItem::Stage::DOWNLOADED, QueueItem::Stage::WAITING })
+						{
+							if (next.mNumber != 0 || !((stage == QueueItem::Stage::DOWNLOADED) ? gBrowsing : canDownload))
+								continue;
+							for (QueueItem& item : gShared.mState.mQueue)
+							{
+								if (item.mStage != stage)
+									continue;
+								next = item;
+								gQueueBusy = true;
+								if (stage == QueueItem::Stage::DOWNLOADED)
+								{
+									item.mStage = QueueItem::Stage::UNPACKING;
+									break;
+								}
+								gDownloading = true;
+								item.mStage = QueueItem::Stage::DOWNLOADING;
+								gDownloadProgress.mBytes = 0;
+								gDownloadProgress.mTotalBytes = item.mFile.mSize;
+								gDownloadProgress.mCancel = (bool)gStopRequested || (bool)gPaused;
+								break;
+							}
 						}
 					}
 					if (next.mNumber != 0)
 					{
-						doInstall(next);
+						if (next.mStage == QueueItem::Stage::DOWNLOADED)
+						{
+							doUnpack(next);
+						}
+						else
+						{
+							doDownload(next);
+							wasOffline = isOffline();
+						}
 					}
 					else
 					{
 						http::closeConnections();
+						gDownloading = false;
 						gQueueBusy = false;
-						LightEvent_WaitTimeout(&gShared.mWakeQueue, 250 * 1000 * 1000LL);
+						LightEvent_WaitTimeout(&gShared.mWakeQueue, (wasOffline ? 1000 : 250) * 1000 * 1000LL);
 					}
 				}
 				http::closeConnections();
+				gDownloading = false;
 				gQueueBusy = false;
-				gQueueThreadRunning = false;
 			}
 
 			bool startThread(ThreadFunc function)
 			{
 				s32 mainPriority = 0x30;
 				svcGetThreadPriority(&mainPriority, CUR_THREAD_HANDLE);
-				const s32 priority = std::min<s32>(mainPriority + 1, 0x3f);
+				const s32 priority = std::min<s32>(mainPriority + 2, 0x3f);		// Below the workers that decode the music: threads with the same priority don't share a core, so it would stop meanwhile
 				// The New 3DS's extra core if possible (TLS handshakes and JPEG decoding need some computing), else the system core
 				for (const int core : { 2, 1, -2 })
 				{
@@ -570,9 +642,22 @@ namespace n3ds
 
 			void threadFunc(void*)
 			{
-				scanInstalledMods();
-				while (!gStopRequested)
+				while (true)
 				{
+					if (gScanNeeded)
+					{
+						gScanNeeded = false;
+						scanInstalledMods();
+					}
+					{
+						Locked lock;
+						if (gStopRequested || !gBrowsing)
+						{
+							gBusy = true;
+							gThreadRunning = false;
+							break;
+						}
+					}
 					// Most important first: details, then the list, then pictures
 					uint32_t detailsId = 0;
 					bool hasList = false;
@@ -620,7 +705,6 @@ namespace n3ds
 				}
 				http::closeConnections();
 				gBusy = false;
-				gThreadRunning = false;
 			}
 
 			void wake()
@@ -670,27 +754,102 @@ namespace n3ds
 		void start(const std::string& modsDirectory, const std::string& workDirectory)
 		{
 			initShared();
-			if (gThreadRunning || gQueueThreadRunning)
+			if (gBrowsing)
 				return;
 			gModsDirectory = modsDirectory;
 			gWorkDirectory = workDirectory;
+			if (!gQueueThreadRunning && getNumPending() == 0)
+				removeOldDownloads();
+			bool needsThread = false;
+			bool needsQueueThread = false;
 			{
 				Locked lock;
-				gShared.mState = State();
+				State state;
+				state.mQueue.swap(gShared.mState.mQueue);		// Those go on
+				if (gStopRequested || std::none_of(state.mQueue.begin(), state.mQueue.end(), [](const QueueItem& item) { return !item.isDone(); }))
+					state.mQueue.clear();
+				gShared.mState = state;
 				gShared.mHasListRequest = false;
 				gShared.mDetailsRequest = 0;
 				gShared.mThumbnailRequests.clear();
 				gShared.mThumbnails.clear();
+				gStopRequested = false;
+				gPaused = false;
+				gBrowsing = true;
+				gScanNeeded = true;
+				gBrowseProgress.mCancel = false;
+				needsThread = !gThreadRunning;
+				needsQueueThread = !gQueueThreadRunning;
+				gThreadRunning = true;
+				gQueueThreadRunning = true;
 			}
-
-			gStopRequested = false;
-			gPaused = false;
-			gThreadRunning = true;
-			if (!startThread(&threadFunc))
+			if (needsThread && !startThread(&threadFunc))
 				gThreadRunning = false;
-			gQueueThreadRunning = true;
-			if (!startThread(&queueThreadFunc))
+			if (needsQueueThread && !startThread(&queueThreadFunc))
 				gQueueThreadRunning = false;
+			LightEvent_Signal(&gShared.mWakeQueue);
+		}
+
+		void leave()
+		{
+			if (!gSharedReady)
+				return;
+			{
+				Locked lock;
+				gBrowsing = false;
+				gShared.mHasListRequest = false;
+				gShared.mDetailsRequest = 0;
+				gShared.mThumbnailRequests.clear();
+			}
+			gBrowseProgress.mCancel = true;
+			wake();
+			LightEvent_Signal(&gShared.mWakeQueue);
+		}
+
+		bool isUsingNetwork()
+		{
+			return gThreadRunning || gBusy || gDownloading;
+		}
+
+		int getNumPending()
+		{
+			if (!gSharedReady)
+				return 0;
+			Locked lock;
+			return gShared.mState.getNumPending();
+		}
+
+		int getNumDownloaded()
+		{
+			if (!gSharedReady)
+				return 0;
+			Locked lock;
+			const std::vector<QueueItem>& queue = gShared.mState.mQueue;
+			return (int)std::count_if(queue.begin(), queue.end(), [](const QueueItem& item) { return item.mStage == QueueItem::Stage::DOWNLOADED; });
+		}
+
+		bool updateBackground(bool isWirelessNeeded)
+		{
+			static bool wasLoading = false;
+			if (!gSharedReady || gBrowsing)
+			{
+				wasLoading = false;
+				return false;
+			}
+			const int numLoading = getNumPending() - getNumDownloaded();
+			if (isWirelessNeeded && !gPaused && numLoading > 0)
+			{
+				gPaused = true;					// Doesn't wait for it, see "isUsingNetwork"
+				gDownloadProgress.mCancel = true;
+			}
+			else if (!isWirelessNeeded && gPaused)
+			{
+				gPaused = false;
+				LightEvent_Signal(&gShared.mWakeQueue);
+			}
+			const bool isReady = (wasLoading && numLoading == 0 && getNumDownloaded() > 0);
+			wasLoading = (numLoading > 0);
+			return isReady;
 		}
 
 		void finishUnpacking()
@@ -720,9 +879,11 @@ namespace n3ds
 				return;
 			finishUnpacking();
 			gStopRequested = true;
+			gBrowseProgress.mCancel = true;
 			wake();
-			for (int k = 0; k < 1000 && (gThreadRunning || gQueueThreadRunning); ++k)		// Up to 5 seconds for a request to finish
+			for (int k = 0; k < 1000 && (gThreadRunning || gQueueThreadRunning || gBusy || gQueueBusy); ++k)		// Up to 5 seconds for a request to finish
 				svcSleepThread(5 * 1000 * 1000);
+			gBrowsing = false;
 		}
 
 		State getState()
@@ -827,7 +988,7 @@ namespace n3ds
 			if (!paused)
 				return;
 			gDownloadProgress.mCancel = true;
-			for (int k = 0; k < 1000 && (gBusy || gQueueBusy); ++k)		// Up to 5 seconds
+			for (int k = 0; k < 1000 && (gBusy || gDownloading); ++k)		// Up to 5 seconds
 				svcSleepThread(5 * 1000 * 1000);
 		}
 
@@ -899,6 +1060,8 @@ namespace n3ds
 					return;
 				if (it->mStage == QueueItem::Stage::DOWNLOADING)
 					gDownloadProgress.mCancel = true;
+				if (it->mStage == QueueItem::Stage::DOWNLOADED)
+					unlink(getDownloadPath(number).c_str());
 				queue.erase(it);
 				return;
 			}

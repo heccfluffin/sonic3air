@@ -54,7 +54,7 @@ namespace n3ds
 
 			void drawLogo(float ticks, int centerX, int y, const Color& color);
 			inline bool hasRide(int room) const	{ return ((mGapsWithRide >> room) & 1) != 0; }
-			void drawRoom(int room, int x, int y, const Color& color);
+			void drawRoom(int room, int x, int y, const Color& color, int from = 0, int width = spygame::ROOM_WIDTH);
 			void setBackdrop(int station);		// For its little game
 			void drawSky(int x, const Recti& rect, const Color& color);
 			// The feet are at the position
@@ -87,7 +87,7 @@ namespace n3ds
 			bool prepareRooms();
 			void prepareLogo();
 			void prepareParts();
-			void finishRoom(int room, const Bitmap& bitmap, int fromY);
+			void finishRoom(int room, const Bitmap& bitmap, int fromY, int bodyY);
 
 		private:
 			int mStep = 0;

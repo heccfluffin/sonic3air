@@ -183,7 +183,40 @@ namespace n3ds
 				}
 			};
 
-			void paintProps(Painter paint, int map, int room)
+			void paintGround(Painter& paint, int deck, int left, const Bitmap& bitmap, int bodyY)
+			{
+				// Up and down. The floor goes along with it, and there's solid ground below
+				const auto getBodyPixel = [&](int x, int y, int depth)
+				{
+					const uint32 pixel = bitmap.getPixel((left + x) & 127, bodyY + ((deck * H + y) & 127)) | 0xff000000;
+					return mix(pixel, rgb(0x100818), std::max(150 - depth * 14, 70));
+				};
+				for (int x = 0; x < W; ++x)
+				{
+					const int rise = getRise(deck, (float)(left + x));
+					if (rise > 0)
+					{
+						for (int y = FLOOR_Y; y < H; ++y)
+							paint.rect(x, y - rise, 1, 1, paint.mBitmap.getPixel(paint.mX + x, paint.mY + y));
+						for (int y = H - rise; y < H; ++y)
+							paint.rect(x, y, 1, 1, getBodyPixel(x, y, y - (H - rise)));
+					}
+					const int drop = getDrop(deck, (float)(left + x));
+					for (int y = 0; y < drop; ++y)
+						paint.rect(x, y, 1, 1, getBodyPixel(x, y, 12));
+					if (drop > 2)
+					{
+						// Its lower edge, and a bit of shade below
+						paint.rect(x, drop - 4, 1, 1, mix(paint.mBitmap.getPixel(paint.mX + x, paint.mY + std::max(drop - 4, 0)), rgb(0xffffff), 60));
+						paint.rect(x, drop - 3, 1, 2, mix(paint.mBitmap.getPixel(paint.mX + x, paint.mY + drop - 3), rgb(0xffffff), 120));
+						paint.rect(x, drop - 1, 1, 1, rgb(0x100818));
+						for (int y = 0; y < 6; ++y)
+							paint.rect(x, drop + y, 1, 1, mix(paint.mBitmap.getPixel(paint.mX + x, paint.mY + drop + y), rgb(0x100818), 120 - y * 20));
+					}
+				}
+			}
+
+			void paintProps(Painter paint, int map, int room, const Bitmap& bitmap, int bodyY)
 			{
 				const bool isShip = (map == 0);
 				const int column = room % getMap().mPerDeck;
@@ -204,6 +237,16 @@ namespace n3ds
 						}
 					}
 				}
+				Bitmap floor;
+				floor.create(W, H - FLOOR_Y, 0);
+				for (int y = FLOOR_Y; y < H; ++y)
+				{
+					for (int x = 0; x < W; ++x)
+						floor.setPixel(x, y - FLOOR_Y, paint.mBitmap.getPixel(paint.mX + x, paint.mY + y));
+				}
+				paintGround(paint, deck, left, bitmap, bodyY);
+				const auto getGround = [&](int x)  { return FLOOR_Y - getRise(deck, (float)(left + x)); };
+
 				if (isShip && room == 5)
 				{
 					// The big windows' frames, and a rail in front of them
@@ -222,7 +265,7 @@ namespace n3ds
 				if (room == getMap().mHall)
 				{
 					// The long table, with the button in the middle
-					props::paint(paint.mBitmap, paint.mX + getMap().mButtonX - left, paint.mY + FLOOR_Y - 1, props::TABLE);
+					props::paint(paint.mBitmap, paint.mX + getMap().mButtonX - left, paint.mY + getGround(getMap().mButtonX - left) - 1, props::TABLE);
 				}
 				if ((isShip || map == 2) && room == 11)
 				{
@@ -262,7 +305,7 @@ namespace n3ds
 						for (int x = 0; x < platform.mWidth; ++x)
 						{
 							const bool isEdge = (x == 0 || x == platform.mWidth - 1 || y == THICKNESS - 1);
-							uint32 color = paint.mBitmap.getPixel(paint.mX + from + x, paint.mY + FLOOR_Y + y);
+							uint32 color = floor.getPixel(from + x, y);
 							if (y >= THICKNESS - 4)
 								color = mix(color, rgb(0x000000), 90);
 							paint.rect(platform.mX + x, platform.mY + y, 1, 1, isEdge ? rgb(0x100818) : color);
@@ -275,22 +318,22 @@ namespace n3ds
 					if (repair[k] != room)
 						continue;
 					const int x = getRepairX((k == 0) ? Sabotage::LIGHTS : Sabotage::ENGINE) - left;
-					icons::paintMonitor(paint.mBitmap, paint.mX + x, paint.mY + FLOOR_Y, (k == 0) ? icons::LIGHTNING : icons::FIRE, (k == 0) ? rgb(0xfcb400) : rgb(0xd82424));
+					icons::paintMonitor(paint.mBitmap, paint.mX + x, paint.mY + getGround(x), (k == 0) ? icons::LIGHTNING : icons::FIRE, (k == 0) ? rgb(0xfcb400) : rgb(0xd82424));
 				}
 				if (repair[2] == room)
 				{
 					// The radio, with a mast and its waves
-					props::paint(paint.mBitmap, paint.mX + getRepairX(Sabotage::COMMS) - left, paint.mY + FLOOR_Y - 1, props::RADIO);
+					props::paint(paint.mBitmap, paint.mX + getRepairX(Sabotage::COMMS) - left, paint.mY + getGround(getRepairX(Sabotage::COMMS) - left) - 1, props::RADIO);
 				}
 				if (getMap().mVitalsRoom == room)
 				{
 					// Who's still well: a green line on a dark screen
-					props::paint(paint.mBitmap, paint.mX + getMap().mVitalsX - left, paint.mY + FLOOR_Y - 1, props::VITALS);
+					props::paint(paint.mBitmap, paint.mX + getMap().mVitalsX - left, paint.mY + getGround(getMap().mVitalsX - left) - 1, props::VITALS);
 				}
 				for (int k = 0; k < getMap().mStations.mCount; ++k)
 				{
 					if (getMap().mStations[k].mRoom == room)
-						icons::paintMonitor(paint.mBitmap, paint.mX + getMap().mStations[k].mX - left, paint.mY + getMap().mStations[k].mY, (int)getMap().mStations[k].mWork);
+						icons::paintMonitor(paint.mBitmap, paint.mX + getMap().mStations[k].mX - left, paint.mY + getStationY(getMap().mStations[k]) - deck * H, (int)getMap().mStations[k].mWork);
 				}
 				for (const Lever& lever : getMap().mLevers)
 				{
@@ -307,7 +350,7 @@ namespace n3ds
 					if (vent.mRoom != room)
 						continue;
 					// In a yellow and black frame, so that nobody has to look for it
-					props::paint(paint.mBitmap, paint.mX + vent.mX - left, paint.mY + FLOOR_Y - 1, props::VENT);
+					props::paint(paint.mBitmap, paint.mX + vent.mX - left, paint.mY + getGround(vent.mX - left) - 1, props::VENT);
 				}
 				for (const Shaft& shaft : getMap().mShafts)
 				{
@@ -326,7 +369,7 @@ namespace n3ds
 								{
 									const uint32 pixel = picture.getPixel(i, y);
 									if ((pixel >> 24) >= 0x80)
-										paint.rect(x - origin.x + i, FLOOR_Y - picture.getHeight() + y, 1, 1, pixel);
+										paint.rect(x - origin.x + i, getGround(x) - picture.getHeight() + y, 1, 1, pixel);
 								}
 							}
 						}
@@ -355,8 +398,8 @@ namespace n3ds
 				{
 					const bool isHull = (side == 0) ? getMap().isWall(deck, column) : getMap().isWall(deck, column + 1);
 					const int x = (side == 0) ? 0 : (ROOM_WIDTH - 8);
-					paint.box(x, 0, 8, isHull ? 135 : 66, steel);
-					for (int k = 6; k < (isHull ? 130 : 62); k += 12)
+					paint.box(x, 0, 8, isHull ? getGround(x) : 66, steel);
+					for (int k = 6; k < (isHull ? (getGround(x) - 5) : 62); k += 12)
 						paint.rect(x + 3, k, 2, 2, rgb(0xd8d8fc));
 					if (!isHull)
 						paint.box(x - (side == 0 ? 0 : 2), 62, 10, 6, rgb(0xfcb424));
@@ -455,13 +498,14 @@ namespace n3ds
 			return std::min((mStep + mMapStep * 4) * 100 / ((int)getMapArt(mMap).mNumBatches * 4 + MAX_PLAYERS * 2 + 90), 100);
 		}
 
-		void Art::finishRoom(int room, const Bitmap& bitmap, int fromY)
+		void Art::finishRoom(int room, const Bitmap& bitmap, int fromY, int bodyY)
 		{
 			std::unique_ptr<DrawerTexture>& column = mColumns[room % ATLAS_COLUMNS];
-			if (!column)
+			const int height = H * ((getMap().getNumRooms() + ATLAS_COLUMNS - 1) / ATLAS_COLUMNS);
+			if (!column || column->accessBitmap().getHeight() != height)
 			{
 				column.reset(new DrawerTexture());
-				column->accessBitmap().create(W, H * ((getMap().getNumRooms() + ATLAS_COLUMNS - 1) / ATLAS_COLUMNS), 0xff000000);
+				column->accessBitmap().create(W, height, 0xff000000);
 			}
 			Bitmap& target = column->accessBitmap();
 			const int top = room / ATLAS_COLUMNS * H;
@@ -471,7 +515,7 @@ namespace n3ds
 					target.setPixel(x, top + y, bitmap.getPixel(x, fromY + y) | 0xff000000);
 			}
 			if (getMap().hasRoom(room))
-				paintProps(Painter { target, 0, top }, mMap, room);
+				paintProps(Painter { target, 0, top }, mMap, room, bitmap, bodyY);
 			rides::paint(target, top, room);
 
 			column->bitmapUpdated();
@@ -602,12 +646,17 @@ namespace n3ds
 			}
 			const MapArt::Batch& batch = art.mBatches[mMapStep - 1];
 			Bitmap bitmap;
-			if (!romsprites::drawLevelPieces(batch.mZone, batch.mAct, batch.mPieces, batch.mCount, W, H * batch.mNumRooms, bitmap, 0xff100818))
+			// And what the hills are made of, below the rooms
+			const int bodyY = H * batch.mNumRooms;
+			std::vector<romsprites::LevelPiece> pieces(batch.mPieces, batch.mPieces + batch.mCount);
+			pieces.push_back(getBody(batch.mZone, batch.mAct));
+			pieces.back().mTarget = Recti(0, bodyY, 128, 128);
+			if (!romsprites::drawLevelPieces(batch.mZone, batch.mAct, &pieces[0], pieces.size(), W, bodyY + 128, bitmap, 0xff100818))
 				return false;
 			if (art.mHasStars && batch.mZone == art.mSkyZone && batch.mAct == art.mSkyAct)
 				paintStars(bitmap, 130 * batch.mNumRooms);
 			for (int k = 0; k < batch.mNumRooms; ++k)
-				finishRoom(batch.mRooms[k], bitmap, k * H);
+				finishRoom(batch.mRooms[k], bitmap, k * H, bodyY);
 			++mMapStep;
 			if (mMapStep > (int)art.mNumBatches)
 			{
@@ -904,7 +953,7 @@ namespace n3ds
 			return false;
 		}
 
-		void Art::drawRoom(int room, int x, int y, const Color& color)
+		void Art::drawRoom(int room, int x, int y, const Color& color, int from, int width)
 		{
 			std::unique_ptr<DrawerTexture>& column = mColumns[room % ATLAS_COLUMNS];
 			if (!column)
@@ -914,7 +963,7 @@ namespace n3ds
 			const bool isPlain = (color.r >= 1.0f && color.g >= 1.0f && color.b >= 1.0f && color.a >= 1.0f);
 			if (isPlain)
 				drawer.setBlendMode(BlendMode::OPAQUE);
-			drawer.drawRect(Recti(x, y, W, H), *column, Recti(0, room / ATLAS_COLUMNS * H, W, H), isPlain ? Color::WHITE : color);
+			drawer.drawRect(Recti(x + from, y, width, H), *column, Recti(from, room / ATLAS_COLUMNS * H, width, H), isPlain ? Color::WHITE : color);
 			if (isPlain)
 				drawer.setBlendMode(BlendMode::ALPHA);
 		}
@@ -1236,12 +1285,13 @@ namespace n3ds
 			const int BORDER = 22;
 			const int top = room / ATLAS_COLUMNS * H;
 			const int left = clamp(x - origin.x, 0, W - size.x);
-			const int up = top + clamp(FLOOR_Y - 5 - origin.y, 0, H - size.y);
+			const int ground = FLOOR_Y - getRise(room / getMap().mPerDeck, (float)(room % getMap().mPerDeck * ROOM_WIDTH + x));
+			const int up = top + clamp(ground - 5 - origin.y, 0, H - size.y);
 			Repair repair;
 			repair.mColumn = room % ATLAS_COLUMNS;
 			const int x0 = std::max(left - BORDER, 0);
 			const int y0 = std::max(up - BORDER, top);
-			repair.mRect = Recti(x0, y0, std::min(left + size.x + BORDER, W) - x0, std::min(up + size.y + BORDER, top + FLOOR_Y) - y0);
+			repair.mRect = Recti(x0, y0, std::min(left + size.x + BORDER, W) - x0, std::min(up + size.y + BORDER, top + ground) - y0);
 			const Recti& rect = repair.mRect;
 			for (int row = 0; row < rect.height; ++row)
 			{

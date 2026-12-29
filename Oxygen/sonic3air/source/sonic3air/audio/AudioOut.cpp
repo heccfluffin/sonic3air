@@ -280,6 +280,18 @@ void AudioOut::restartMenuMusic()
 	playAudioDirect(mMenuMusicId, SoundRegType::MUSIC, CONTEXT_MENU + CONTEXT_MUSIC);
 }
 
+#if defined(PLATFORM_3DS)
+void AudioOut::keepMenuMusic()
+{
+	// In case it has stopped, for whatever reason
+	if (mMenuMusicId != 0 && !mAudioPlayer.isPlayingSfxIdQuietly(mMenuMusicId))
+	{
+		RMX_LOG_INFO("Menu music: it had stopped, so it starts again");
+		restartMenuMusic();
+	}
+}
+#endif
+
 void AudioOut::moveMenuMusicToIngame()
 {
 	AudioReference audioRef;

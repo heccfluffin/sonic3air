@@ -39,6 +39,9 @@ public:
 	void setMenuMusic(uint64 sfxId);
 	void setModBrowserMusic();		// For browsing mods on GameBanana: the player's own song if there's one, else the same music
 	void restartMenuMusic();
+#if defined(PLATFORM_3DS)
+	void keepMenuMusic();
+#endif
 	uint64 prepareMechaMusic();		// 3DS: the port's own song for the fight against Mecha Sonic, returns its key
 	uint64 prepareMeetingMusic();		// For Eggspionage
 	uint64 prepareCorneredMusic();		// The same, when everybody accuses the same one

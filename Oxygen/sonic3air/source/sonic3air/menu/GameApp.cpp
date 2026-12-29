@@ -49,6 +49,7 @@
 	#include "oxygen/platform/3ds/N3DSOnline.h"
 	#include "oxygen/platform/3ds/N3DSUpdater.h"
 	#include "oxygen/platform/3ds/N3DSInternet.h"
+	#include "oxygen/platform/3ds/N3DSGameBanana.h"
 	#include "sonic3air/menu/N3DSUpdateScreen.h"
 	#include "sonic3air/menu/mods/ModsMenu.h"
 	#include "oxygen/platform/3ds/N3DSJournal.h"
@@ -904,12 +905,25 @@ void GameApp::updateFriends()
 	const UpdateCheck::State updateCheck = GameClient::instance().getUpdateCheck().getState();
 	NetplayManager& netplayManager = NetplayManager::instance();
 	const bool hasModsMenu = mMenuBackground->isModsMenuOpen();
-	const bool blocked = (hasModsMenu && mMenuBackground->getModsMenu().isUsingInternet()) || n3ds::updater::needsInternet() || ConfigurationImpl::instance().mGameServerImpl.mGhostSync.mEnabled ||
+	// Mods can go on downloading, but not while something needs local wireless
+	const bool isWirelessHeld = n3ds::friends::isWirelessHeld();
+	if (n3ds::gamebanana::updateBackground(isWirelessHeld))
+		n3ds::gear::showNotice("Downloads are here!", "Open MODS to install them");
+	const bool isDownloading = !isWirelessHeld && (n3ds::gamebanana::getNumPending() > n3ds::gamebanana::getNumDownloaded());
+	if (isDownloading && !hasModsMenu)
+	{
+		static int checkFrames = 0;
+		if (!Sockets::isInitialized())
+			Sockets::startupSockets();
+		else if ((++checkFrames % 60) == 0 && !n3ds::internet::isConnected())
+			n3ds::internet::request();
+	}
+	const bool blocked = isDownloading || n3ds::gamebanana::isUsingNetwork() || (hasModsMenu && mMenuBackground->getModsMenu().isUsingInternet()) || n3ds::updater::needsInternet() || ConfigurationImpl::instance().mGameServerImpl.mGhostSync.mEnabled ||
 						 connection == EngineServerClient::ConnectionState::CONNECTING || connection == EngineServerClient::ConnectionState::WAIT_FOR_FEATURES ||
 						 (connection == EngineServerClient::ConnectionState::READY && (updateCheck == UpdateCheck::State::SEND_QUERY || updateCheck == UpdateCheck::State::WAITING_FOR_RESPONSE)) ||
 						 nullptr != netplayManager.getNetplayHost() || nullptr != netplayManager.getNetplayClient();
 	const bool wantsOnline = n3ds::friends::isOnline();
-	if (wantsOnline && !hasModsMenu && !n3ds::updater::needsInternet() && n3ds::internet::needsNewSockets())		// Those two look after it themselves
+	if ((wantsOnline || isDownloading) && !hasModsMenu && !n3ds::updater::needsInternet() && n3ds::internet::needsNewSockets())		// Those two look after it themselves
 		EngineServerClient::instance().renewNetwork();
 	n3ds::friends::update(note, !wantsOnline && blocked);
 	n3ds::online::update(wantsOnline && !n3ds::friends::isWirelessWanted());

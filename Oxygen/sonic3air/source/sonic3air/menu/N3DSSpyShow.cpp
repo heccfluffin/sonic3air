@@ -349,7 +349,7 @@ namespace n3ds
 			}
 			for (float& light : mRoomLight)
 				light = 0.0f;
-			mCamera = Vec2f(mGame.getPlayer(mMe).mX - 200.0f, (float)DECK_HEIGHT - 26.0f);
+			mCamera = Vec2f(mGame.getPlayer(mMe).mX - 200.0f, (float)DECK_HEIGHT - 26.0f - (float)getLift(mGame.getPlayer(mMe).mX));
 			mStepTime = 0.0f;
 			mPending = Input();
 			mMap->mJob.stop();
@@ -1371,7 +1371,7 @@ namespace n3ds
 					mMap->mMode = Board::Mode::MAP;
 					mMap->mTitle = getMapTitle();
 					mMap->mTrail.clear();
-					mCamera = Vec2f(me.mX - 200.0f, me.mY - 160.0f);
+					mCamera = Vec2f(me.mX - 200.0f, me.mY - 160.0f - (float)getLift(me.mX));
 				}
 			}
 			if (mGame.getPhase() == Phase::PLAYING && !me.mIsOut)
@@ -1394,7 +1394,7 @@ namespace n3ds
 			// Where to look, and what there is to see
 			const float smooth = std::min(timeElapsed * 9.0f, 1.0f);
 			const float goalX = clamp(me.mX + (me.mToRight ? 24.0f : -24.0f) - 200.0f, 0.0f, (float)(getMap().getWidth() - 400));
-			const float goalY = clamp(me.mY - 160.0f, -26.0f, (float)(getMap().getHeight() - 206));
+			const float goalY = clamp(me.mY - 160.0f, -26.0f, (float)(getMap().getHeight() - 206)) - (float)getLift(me.mX);
 			mCamera.x += (goalX - mCamera.x) * smooth;
 			mCamera.y += (goalY - mCamera.y) * smooth;
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
@@ -1629,7 +1629,7 @@ namespace n3ds
 					case Event::NOISE:
 						if (!isMine)
 						{
-							mNotice = mNames[info.mWho] + " MAKES A LOT OF NOISE!  " + getRoomName(getRoomAt(mGame.getNoise().mX, (float)getFloor(mGame.getNoise().mDeck)));
+							mNotice = mNames[info.mWho] + " MAKES A LOT OF NOISE!  " + getRoomName(getRoomAt(mGame.getNoise().mX, (float)getFloor(mGame.getNoise().mDeck, mGame.getNoise().mX)));
 							mNoticeTime = -2.0f;
 							mShake = std::max(mShake, 0.3f);
 							playSound(SFX_ALARM);
@@ -2322,6 +2322,8 @@ namespace n3ds
 						add(Say::VOUCH, who);
 						add(Say::ALLONONE, who);
 						add(Say::VOTEME, who);
+						if (mGame.hasRoles())
+							add(Say::JESTERTRAP, who);
 						add(Say::DOUBT, who);
 						if (std::find(seen.begin(), seen.end(), who) != seen.end())
 							addSeen(who);
@@ -2711,6 +2713,8 @@ namespace n3ds
 					if (mGame.isAboutCapsule() && isCallerThere)
 						add(Say::SELFREPORT, caller);
 					addAll({ Say::PROOF, Say::BET, Say::SAWYOU, Say::EXHIBIT, Say::NOTWITHME, Say::CHANGED, Say::CHASED, Say::STALKS, Say::QUICK, Say::LAZY, Say::ALWAYS, Say::NOTYOU, Say::AGREE, Say::QUIET, Say::COVERS, Say::ODD, Say::FRAMED });
+					if (mGame.hasRoles())
+						addAll({ Say::JESTERISH });
 					break;
 				}
 				case 4:
@@ -2732,6 +2736,8 @@ namespace n3ds
 					}
 					addOld();
 					addAll({ Say::VOUCH, Say::WASWITHME, Say::DENY, Say::DOUBT, Say::WRONGONE, Say::ALLONONE, Say::VOTEME, Say::ITRUST, Say::SEENWORK, Say::BACK, Say::TOOFAR, Say::HEAROUT, Say::CONVINCED, Say::GRATEFUL });
+					if (mGame.hasRoles())
+						addAll({ Say::JESTERTRAP, Say::VOTEDARE });
 					break;
 				}
 				case 5:
@@ -3474,9 +3480,25 @@ namespace n3ds
 			const int shake = (mShake > 0.0f) ? (((int)(mShake * 30.0f) & 1) ? 2 : -2) : 0;
 			const int left = roundToInt(mCamera.x);
 			const int top = roundToInt(mCamera.y) + shake;
+			// The whole place goes up and down. In each of those parts it's the same everywhere
+			const auto topAt = [&](float x)  { return top + getLift(x); };
+			mSlices.clear();
+			int highest = -1000;
+			int lowest = 1000;
+			for (int x = std::max(left, 0); x < std::min(left + 400, getMap().getWidth()); )
+			{
+				Slice slice { x, 1, getLift((float)x) };		// Never more than one room
+				while (x + slice.mWidth < std::min(left + 400, getMap().getWidth()) && getLift((float)(x + slice.mWidth)) == slice.mLift && (x + slice.mWidth) % ROOM_WIDTH != 0)
+					++slice.mWidth;
+				mSlices.push_back(slice);
+				highest = std::max(highest, slice.mLift);
+				lowest = std::min(lowest, slice.mLift);
+				x += slice.mWidth;
+			}
+
 			// The sky is only drawn where it's to be seen: around the rooms, not behind them
 			const Recti screen(0, 0, 400, 240);
-			const Recti rooms = Recti::getIntersection(screen, Recti(-left, -top, getMap().getWidth(), getMap().getHeight()));
+			const Recti rooms = Recti::getIntersection(screen, Recti(-left, -top - lowest, getMap().getWidth(), getMap().getHeight() - highest + lowest));
 			const Recti around[4] = { Recti(0, 0, 400, rooms.y), Recti(0, rooms.y + rooms.height, 400, 240 - rooms.y - rooms.height), Recti(0, rooms.y, rooms.x, rooms.height), Recti(rooms.x + rooms.width, rooms.y, 400 - rooms.x - rooms.width, rooms.height) };
 			const bool isCovering = (alpha >= 1.0f);
 			for (int k = 0; k < ((isCovering && !rooms.isEmpty()) ? 4 : 1); ++k)
@@ -3492,46 +3514,69 @@ namespace n3ds
 			}
 			const Player& me = mGame.getPlayer(mMe);
 			const bool alarm = (mGame.getSabotage() == Sabotage::ENGINE) && std::fmod(mClock, 1.0f) < 0.5f;
+			const auto drawSlices = [&](int room, const Color& color)
+			{
+				const int from = room % getMap().mPerDeck * ROOM_WIDTH;
+				for (const Slice& slice : mSlices)
+				{
+					if (slice.mFrom >= from && slice.mFrom < from + ROOM_WIDTH)
+						mArt.drawRoom(room, from - left, room / getMap().mPerDeck * DECK_HEIGHT - top - slice.mLift, color, slice.mFrom - from, slice.mWidth);
+				}
+			};
+			for (int pass = 0; pass < 2; ++pass)
 			for (int room = 0; room < getMap().getNumRooms(); ++room)
 			{
 				const int x = room % getMap().mPerDeck * ROOM_WIDTH - left;
-				const int y = room / getMap().mPerDeck * DECK_HEIGHT - top;
-				if (x >= 400 || x + ROOM_WIDTH <= 0 || y >= 240 || y + DECK_HEIGHT <= 0)
+				const int y = room / getMap().mPerDeck * DECK_HEIGHT - topAt((float)(room % getMap().mPerDeck * ROOM_WIDTH + ROOM_WIDTH / 2));
+				const int above = room / getMap().mPerDeck * DECK_HEIGHT - top - highest;
+				const int below = room / getMap().mPerDeck * DECK_HEIGHT - top - lowest + DECK_HEIGHT;
+				if (x >= 400 || x + ROOM_WIDTH <= 0 || above >= 240 || below <= 0)
 					continue;
 				if (getMap().isSky(room))
 				{
 					// A gap, with nothing but a ride through it. The rooms below have a roof
-					const Recti part = Recti::getIntersection(screen, Recti(x, y, ROOM_WIDTH, DECK_HEIGHT));
-					if (isCovering)
+					if (pass == 0)
 					{
+						if (!isCovering)
+							continue;
+						const Recti part = Recti::getIntersection(screen, Recti(x, above, ROOM_WIDTH, below - above));
 						drawer.drawRect(part, Color(0.03f, 0.03f, 0.1f));
 						drawer.pushScissor(part);
 						mArt.drawSky((int)(mClock * 26.0f) + left / 4, screen, Color(0.8f, 0.8f, 0.9f, alpha));
 						drawer.popScissor();
+						continue;
 					}
 					if (mArt.hasRide(room))
-						mArt.drawRoom(room, x, y, Color(0.96f, 0.96f, 1.0f, alpha));
+						drawSlices(room, Color(0.96f, 0.96f, 1.0f, alpha));
 					const uint32 roof = getMapArt(mArt.getMapIndex()).mWalls;
-					drawer.drawRect(Recti(x, y + DECK_HEIGHT - 6, ROOM_WIDTH, 6), withAlpha(roof, alpha));
-					drawer.drawRect(Recti(x, y + DECK_HEIGHT - 6, ROOM_WIDTH, 1), withAlpha(0xffffff, alpha * 0.6f));
+					for (const Slice& slice : mSlices)
+					{
+						if (slice.mFrom / ROOM_WIDTH != room % getMap().mPerDeck)
+							continue;
+						const Recti line(slice.mFrom - left, (room / getMap().mPerDeck + 1) * DECK_HEIGHT - 6 - top - slice.mLift, slice.mWidth, 6);
+						drawer.drawRect(line, withAlpha(roof, alpha));
+						drawer.drawRect(Recti(line.x, line.y, line.width, 1), withAlpha(0xffffff, alpha * 0.6f));
+					}
 					continue;
 				}
+				if (pass == 0)
+					continue;
 				const float light = 0.22f + 0.78f * mRoomLight[room];
-				mArt.drawRoom(room, x, y, alarm ? Color(light, light * 0.62f, light * 0.62f, alpha) : Color(light, light, light, alpha));
+				drawSlices(room, alarm ? Color(light, light * 0.62f, light * 0.62f, alpha) : Color(light, light, light, alpha));
 				// Now and then the monitors lose their picture for a moment
 				for (int k = 0; k < getMap().mStations.mCount; ++k)
 				{
 					if (getMap().mStations[k].mRoom == room && std::fmod(mClock + (float)k * 1.7f, 3.1f) < 0.18f)
-						mArt.drawPart(Part::STATIC, (int)(mClock * 30.0f) * 7 + k, Recti(getMap().mStations[k].mX - left - 8, y + getMap().mStations[k].mY - 29, 16, 16), Color(light, light, light, alpha));
+						mArt.drawPart(Part::STATIC, (int)(mClock * 30.0f) * 7 + k, Recti(getMap().mStations[k].mX - left - 8, getStationY(getMap().mStations[k]) - topAt((float)getMap().mStations[k].mX) - 29, 16, 16), Color(light, light, light, alpha));
 				}
 			}
 			for (const Ride& ride : getMap().mRides)
-				rides::drawAir(ride, left, top, mClock, alpha);
+				rides::drawAir(ride, left, topAt((float)ride.mPath[0].mX), mClock, alpha);
 			// Who has been here?
 			for (const Game::Print& print : mGame.getPrints())
 			{
 				const int x = print.mX - left;
-				const int floor = getFloor(print.mDeck) - top;
+				const int floor = getFloor(print.mDeck, (float)print.mX) - topAt((float)print.mX);
 				if (x < -8 || x > 408 || floor < 0 || floor > 240 || !mGame.canSeePlace(mMe, (float)print.mX, print.mDeck))
 					continue;
 				const float age = (float)(mGame.getTick() - print.mTick) / (float)Game::PRINT_TICKS;
@@ -3548,22 +3593,27 @@ namespace n3ds
 				for (const Lever& lever : getMap().mLevers)
 				{
 					if (mRoomLight[lever.mRoom] >= 0.5f)
-						drawArrow(drawer, lever.mX - left, getFloor(lever.mRoom / getMap().mPerDeck) - 25 + roundToInt(std::sin(mClock * 6.0f) * 3.0f) - top, 0, 5, withAlpha(GOLD, alpha));
+						drawArrow(drawer, lever.mX - left, getFloor(lever.mRoom / getMap().mPerDeck, (float)lever.mX) - 25 + roundToInt(std::sin(mClock * 6.0f) * 3.0f) - topAt((float)lever.mX), 0, 5, withAlpha(GOLD, alpha));
 				}
 			}
 
 			// The hull below
-			if (getMap().getHeight() - top < 240)
+			if (getMap().getHeight() - top - highest < 240)
 			{
-				drawer.drawRect(Recti(-left, getMap().getHeight() - top, getMap().getWidth(), 5), withAlpha(getMapArt(mArt.getMapIndex()).mWalls, alpha));
-				drawer.drawRect(Recti(-left, getMap().getHeight() - top + 5, getMap().getWidth(), 9), withAlpha((getMapArt(mArt.getMapIndex()).mWalls >> 1) & 0x7f7f7f, alpha));
+				const uint32 hull = getMapArt(mArt.getMapIndex()).mWalls;
+				for (const Slice& slice : mSlices)
+				{
+					const int y = getMap().getHeight() - top - slice.mLift;
+					drawer.drawRect(Recti(slice.mFrom - left, y, slice.mWidth, 5), withAlpha(hull, alpha));
+					drawer.drawRect(Recti(slice.mFrom - left, y + 5, slice.mWidth, 9), withAlpha((hull >> 1) & 0x7f7f7f, alpha));
+				}
 			}
 
 			for (int k = 0; k < getMap().mVents.mCount; ++k)
 			{
 				// A light on top of each vent, and somebody's eyes in the one the player is in
 				const int x = getMap().mVents[k].mX - left;
-				const int floor = getFloor(getMap().mVents[k].mRoom / getMap().mPerDeck) - top;
+				const int floor = getFloor(getMap().mVents[k].mRoom / getMap().mPerDeck, (float)getMap().mVents[k].mX) - topAt((float)getMap().mVents[k].mX);
 				if (x < -30 || x > 430 || mRoomLight[getMap().mVents[k].mRoom] < 0.3f)
 					continue;
 				const bool isOn = std::fmod(mClock + (float)k * 0.21f, 1.2f) < 0.6f;
@@ -3588,7 +3638,7 @@ namespace n3ds
 					if (job.mDone || mRoomLight[station.mRoom] < 0.5f)
 						continue;
 					const int bounce = roundToInt(std::fabs(std::sin(mClock * 4.0f)) * 4.0f);
-					drawArrow(drawer, station.mX - left, getStationY(station) - 40 - bounce - top, 2, 6, withAlpha(GOLD, alpha));
+					drawArrow(drawer, station.mX - left, getStationY(station) - 40 - bounce - topAt((float)station.mX), 2, 6, withAlpha(GOLD, alpha));
 				}
 			}
 			for (const Capsule& capsule : mGame.getCapsules())
@@ -3597,7 +3647,7 @@ namespace n3ds
 					continue;
 				const float melted = capsule.mMelts ? clamp((float)(mGame.getTick() - capsule.mTick) / (float)MELT_TICKS, 0.0f, 1.0f) : 0.0f;
 				const float x = capsule.mX - (float)left;
-				const float y = (float)(getFloor(capsule.mDeck) - top);
+				const float y = (float)(getFloor(capsule.mDeck, capsule.mX) - topAt(capsule.mX));
 				const float dust = capsule.mIsOld ? 0.62f : 1.0f;		// It has been there for a while
 				mArt.drawCapsule(x, y, Color((1.0f - melted * 0.5f) * dust, dust, (1.0f - melted * 0.6f) * dust, alpha * (1.0f - melted * 0.8f)));
 				if (melted > 0.0f)
@@ -3620,12 +3670,13 @@ namespace n3ds
 			const Player& me = mGame.getPlayer(mMe);
 			const int left = roundToInt(mCamera.x);
 			const int top = roundToInt(mCamera.y);
+			const auto topAt = [&](float x)  { return top + getLift(x); };
 			for (int deck = 0; deck < getMap().mDecks; ++deck)
 			{
 				for (int column = 1; column < getMap().mPerDeck; ++column)
 				{
 					const int x = column * ROOM_WIDTH - left;
-					const int floor = getFloor(deck) - top;
+					const int floor = getFloor(deck, (float)(column * ROOM_WIDTH)) - topAt((float)(column * ROOM_WIDTH));
 					if (!mGame.isShut(deck, column) || x < -20 || x > 420 || floor < 0 || floor > 330)
 						continue;
 					mArt.drawProp(props::DOOR, (float)x, (float)floor, false, Color(1.0f, 1.0f, 1.0f, alpha));
@@ -3639,7 +3690,7 @@ namespace n3ds
 				if (!(me.mIsSpy || me.mIsOut || (isLoud && mGame.canSeePlace(mMe, bomb.mX, bomb.mDeck))))
 					continue;
 				const int x = roundToInt(bomb.mX) - left;
-				const int floor = getFloor(bomb.mDeck) - top;
+				const int floor = getFloor(bomb.mDeck, bomb.mX) - topAt(bomb.mX);
 				if (x < -80 || x > 480 || floor < 0 || floor > 260)
 					continue;
 				const bool blinks = std::fmod((float)bomb.mTicks, isLoud ? 12.0f : 40.0f) < (isLoud ? 6.0f : 8.0f);
@@ -3657,7 +3708,7 @@ namespace n3ds
 			{
 				// Only for whoever has made it
 				const int x = roundToInt(me.mMarkX) - left;
-				const int floor = getFloor(me.mMarkDeck) - top;
+				const int floor = getFloor(me.mMarkDeck, me.mMarkX) - topAt(me.mMarkX);
 				for (int k = 0; k < 8; ++k)
 				{
 					const float way = std::fmod(mClock * 0.8f + (float)k * 0.125f, 1.0f);
@@ -3734,6 +3785,7 @@ namespace n3ds
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			const int left = roundToInt(mCamera.x);
 			const int top = roundToInt(mCamera.y);
+			const auto topAt = [&](float x)  { return top + getLift(x); };
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
 			{
 				const Player& player = mGame.getPlayer(k);
@@ -3745,14 +3797,14 @@ namespace n3ds
 					const float way = std::fmod(mClock * 0.5f + (float)i * 0.143f, 1.0f);
 					const int size = 3 + roundToInt(way * 5.0f);
 					const int x = roundToInt(player.mX + std::sin(mClock * 2.0f + (float)i * 2.1f) * 13.0f) - left;
-					drawer.drawRect(Recti(x - size / 2, roundToInt(player.mY - 14.0f - way * 38.0f) - top, size, size - 1), withAlpha((i & 1) ? 0x90b428 : 0x6c9024, alpha * 0.7f * (1.0f - way)));
+					drawer.drawRect(Recti(x - size / 2, roundToInt(player.mY - 14.0f - way * 38.0f) - topAt(player.mX), size, size - 1), withAlpha((i & 1) ? 0x90b428 : 0x6c9024, alpha * 0.7f * (1.0f - way)));
 				}
 			}
 			if (mLaunchWho >= 0)
 			{
 				// Up, up, and away: smaller and smaller, then a twinkle
 				const float x = mLaunchX - (float)left;
-				const float y = mLaunchY - (float)top;
+				const float y = mLaunchY - (float)topAt(mLaunchX);
 				const float way = std::min(mLaunchTime / 1.6f, 1.0f);
 				const float toX = 200.0f + ((mLaunchX - mCamera.x < 200.0f) ? 90.0f : -90.0f);
 				if (way < 1.0f)
@@ -3774,7 +3826,7 @@ namespace n3ds
 			if (visitor.mStage == Visitor::AWAY || mGame.getPhase() != Phase::PLAYING)
 				return;
 			props::Prop picture = props::WAWARIO_RUN0;
-			float y = visitor.mY - (float)top + 1.0f;
+			float y = visitor.mY - (float)topAt(visitor.mX) + 1.0f;
 			const int ticks = visitor.mTicks;
 			const bool runs = (visitor.mStage != Visitor::ACTS || visitor.mGag == Gag::CARRY);
 			bool isTurned = runs;			// It makes a difference where he's looking
@@ -3966,6 +4018,7 @@ namespace n3ds
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			const int left = roundToInt(mCamera.x);
 			const int top = roundToInt(mCamera.y);
+			const auto topAt = [&](float x)  { return top + getLift(x); };
 			std::vector<Recti> names;
 			for (int pass = 0; pass < 2; ++pass)
 			{
@@ -3983,7 +4036,7 @@ namespace n3ds
 					const bool isWhirled = (isWithHim && visitor.mGag == Gag::DIZZY);
 					const float whirl = isWhirled ? (float)visitor.mTicks * 0.3f : 0.0f;
 					const float x = isWhirled ? (visitor.mX + std::cos(whirl) * 44.0f - (float)left) : (player.mX - (float)left);		// Round and round
-					const float y = player.mY - (float)top - (isWhirled ? (14.0f + std::sin(whirl) * 7.0f) : 0.0f);
+					const float y = player.mY - (float)topAt(isWhirled ? visitor.mX : player.mX) - (isWhirled ? (14.0f + std::sin(whirl) * 7.0f) : 0.0f);
 					if (shown <= 0.0f || x < -40.0f || x > 440.0f || y < -10.0f || y > 290.0f || (player.mVent >= 0 && !climbs) || (player.mWasThrown && k != mMe))
 						continue;
 					const Color color(1.0f, 1.0f, 1.0f, shown);
@@ -4002,7 +4055,7 @@ namespace n3ds
 						else if (ride->mKind == RideKind::ZIPLINE && player.mRideTicks > 4 && player.mRideTicks < ride->getTicks() - 4)
 							rides::drawHandle(roundToInt(x), roundToInt(y), shown);
 						else if (ride->mKind == RideKind::CANNON)
-							rides::drawSmoke(ride->mPath[0].mX - left, ride->mPath[0].mY - top, player.mRideTicks - LOADING_TICKS, shown);
+							rides::drawSmoke(ride->mPath[0].mX - left, ride->mPath[0].mY - topAt((float)ride->mPath[0].mX), player.mRideTicks - LOADING_TICKS, shown);
 					}
 					if (pass == 0)
 					{
@@ -5294,7 +5347,7 @@ namespace n3ds
 			drawer.drawRect(Recti(0, 0, 400, 40), withAlpha(NAVY, alpha));
 			drawer.drawRect(Recti(0, 40 + DECK_HEIGHT, 400, 240 - 40 - DECK_HEIGHT), withAlpha(NAVY, alpha));
 			const float holeX = (float)(left + hole.mX);
-			const float floor = (float)(top + FLOOR_Y);
+			const float floor = (float)(top + FLOOR_Y - getRise(hole.mRoom / getMap().mPerDeck, (float)(hole.mRoom % getMap().mPerDeck * ROOM_WIDTH + hole.mX)));
 			const float side = (holeX > 200.0f) ? -1.0f : 1.0f;
 			for (int k = 0; k < 26 && since < 1.6f; ++k)
 			{
