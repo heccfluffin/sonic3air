@@ -101,6 +101,7 @@ namespace n3ds
 			bool isMoving() const						{ return mMode == Mode::MAP && !mShowsRole && nullptr != mGame && mGame->getNumPlayers() > 0 && !mGame->getPlayer(mMe).mChecks && !isWithoutRadio(); }
 			void drawAll();
 			void drawMap();
+			void drawVents();
 			void drawMovingParts();
 			void drawJobs();
 			void drawNotes();

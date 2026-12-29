@@ -24,6 +24,8 @@
 - Eggspionage: more things to say, as in big lobbies: hard clear somebody, "You were FAKING that job!", "You only spared me so I'd trust you!", "Why so nervous?", "We can't skip now!" and others.
 - Eggspionage: the Sheriff can say "I ARRESTED them!" when their capsule comes up. (So can a spy who's bold enough.)
 - Eggspionage: "Claiming SHERIFF. Can anyone disprove this?" Whoever really has that role speaks up, and a claim nobody disproves counts for something. Spies can try it, too!
+- Eggspionage: HARD evidence! Somebody says they were in a room, and you were in there? "TAILS and I were in the Ice Box, and we didn't see YOU!" And if TAILS remembers it like that, they back you up.
+- Eggspionage: all the VENTS are on the map for everybody now, in meetings, too! The same color belongs together. "First in the Ice Box, then in the Vault? VENT!" If your notes show somebody who was faster than anybody can walk, that's strong evidence.
 - Eggspionage: a plain "Yes!" or "No!" as an answer, wherever that fits.
 - Eggspionage: say you were LOCKED IN when somebody shut the doors on you. Spies can make it up, but whoever was in that room knows better!
 - Eggspionage: the others understand now that everybody MOVES. Having been somewhere else before isn't a lie anymore! What counts is who was close to the capsule, right around that time, and who used a vent.

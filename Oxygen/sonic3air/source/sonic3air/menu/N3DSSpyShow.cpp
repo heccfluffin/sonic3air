@@ -2073,6 +2073,9 @@ namespace n3ds
 			};
 			if (cornered != mMe)
 			{
+				int other = -1;
+				if (mGame.canDeny(mMe, cornered, other) || ((mGame.isHunter(mMe) || mGame.getPlayer(mMe).mRole == Role::JESTER) && mGame.getClaim(cornered) >= 0))
+					add(Say::HARDROOM, cornered, mGame.getClaim(cornered), other);
 				add(Say::HARDSAW, cornered, -1);
 				const std::vector<Note>& notes = mGame.getNotes(mMe, cornered);
 				for (size_t k = notes.size(), count = 0; k > 0 && count < 2; --k)
@@ -2412,6 +2415,41 @@ namespace n3ds
 					add(Say::CLEARED);
 				}
 			};
+			const auto addVentTrips = [&](int about, size_t most)
+			{
+				// First here, and then there, with a vent between the two
+				size_t count = 0;
+				for (int pass = 0; pass < 2; ++pass)
+				{
+					for (int k = 0; k < mGame.getNumPlayers() && count < most; ++k)
+					{
+						int before = -1;
+						int after = -1;
+						bool isFast = false;
+						if (k == mMe || (about >= 0 && k != about) || mGame.getPlayer(k).mIsOut || !mGame.findVentTrip(mMe, k, before, after, isFast) || isFast != (pass == 0))
+							continue;
+						add(Say::VENTJUMP, k, after);
+						phrases.mList.back().mExtra = (int8_t)before;
+						++count;
+					}
+				}
+			};
+			const auto addNotInThere = [&](int about, size_t most)
+			{
+				// "We were in there, and we didn't see you!" Only for those who've really been there, or lie anyway
+				size_t count = 0;
+				for (int k = 0; k < mGame.getNumPlayers() && count < most; ++k)
+				{
+					int other = -1;
+					if (k == mMe || (about >= 0 && k != about) || mGame.getPlayer(k).mIsOut || mGame.getClaim(k) < 0)
+						continue;
+					if (!mGame.canDeny(mMe, k, other) && !(lies && about >= 0))
+						continue;
+					add(Say::NOTINTHERE, k, mGame.getClaim(k));
+					phrases.mList.back().mExtra = (int8_t)other;
+					++count;
+				}
+			};
 			const auto addExhibits = [&](size_t most, bool withBlank = true)
 			{
 				// Whose story doesn't fit what's in the notes
@@ -2578,6 +2616,8 @@ namespace n3ds
 					const std::vector<Say> comebacks = isNice ? std::vector<Say>() : getMyReplies(*question);
 					if (me.mArrested >= 0)
 						addArrest();
+					if (from >= 0 && question->mPlace >= 0 && question->mPlace == mGame.getClaim(from))
+						addNotInThere(from, 1);
 					if (canBeYesOrNo(*question))
 					{
 						add(Say::YES, from);
@@ -2664,6 +2704,8 @@ namespace n3ds
 						case Say::ASK_EVIDENCE:
 							addFindings();
 							addChaser();
+							addVentTrips(-1, 2);
+							addNotInThere(-1, 2);
 							addExhibits(2);
 							for (size_t k = 0; k < seen.size() && k < 2; ++k)
 								addSeen(seen[k]);
@@ -2940,6 +2982,8 @@ namespace n3ds
 						addHard();
 					addFindings();
 					addChaser();
+					addVentTrips(-1, 2);
+					addNotInThere(-1, 2);
 					addExhibits(3);
 					for (size_t k = 0; k < seen.size() && k < 3; ++k)
 						addSeen(seen[k]);
@@ -4739,7 +4783,7 @@ namespace n3ds
 			{
 				drawer.drawRect(Recti(0, 193, 400, 31), Color(0.0f, 0.0f, 0.05f, alpha * 0.6f));
 				drawer.printText(global::mOxyfontSmall, Recti(200, 196, 0, 10), "Circle Pad or D-Pad: walk      A: jump, also up to the ledges", 5, Color(1.0f, 1.0f, 1.0f, alpha));
-				drawer.printText(global::mOxyfontSmall, Recti(200, 210, 0, 10), "The map remembers where you've been, and where you saw the others", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(200, 210, 0, 10), "The map shows who you saw where. The colored hatches are VENTS", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 		}
 

@@ -952,6 +952,42 @@ namespace n3ds
 				drawMovingParts();
 		}
 
+		void Board::drawVents()
+		{
+			// The same color belongs together. The ways between them are for those who can use them, and for everybody in a meeting
+			static const uint32 TUNNELS[8] = { 0xff7058, 0x50d8ff, 0xd880ff, 0x90f050, 0xffb030, 0xff70c0, 0x7890ff, 0x40e8b0 };
+			const Player& player = mGame->getPlayer(mMe);
+			const bool isMeeting = (mMode == Mode::NOTES);
+			const bool showsWays = (isMeeting || player.mIsSpy || player.mRole == Role::ENGINEER);
+			const bool blink = ((mTicks / 24) & 1) != 0;
+			for (int pass = showsWays ? 0 : 1; pass < 2; ++pass)
+			{
+				for (int k = 0; k < getMap().mVents.mCount; ++k)
+				{
+					const Vent& vent = getMap().mVents[k];
+					const Recti rect = getRoomRect(vent.mRoom);
+					const int x = toMapX((float)vent.mX);
+					const int y = rect.y + rect.height - 11;
+					const uint32 tunnel = rgb(TUNNELS[k / 3 % 8]);
+					if (pass == 1)
+					{
+						mCanvas.fill(Recti(x - 5, y - 1, 11, 9), rgb(0x080a1c));
+						for (int i = 0; i < 3; ++i)
+							mCanvas.fill(Recti(x - 4, y + i * 3, 9, 2), (!isMeeting && player.mVent == k && blink) ? rgb(0xffffff) : tunnel);
+						continue;
+					}
+					// To the next one, in dots
+					const Vent& next = getMap().mVents[vent.mNext];
+					const Recti other = getRoomRect(next.mRoom);
+					const float toX = (float)(toMapX((float)next.mX) - x);
+					const float toY = (float)(other.y + other.height - 11 - y);
+					const int dots = (int)(std::sqrt(toX * toX + toY * toY) / 6.0f);
+					for (int i = 2; i < dots - 1; ++i)
+						mCanvas.fill(Recti(x + roundToInt(toX * (float)i / (float)dots), y + 3 + roundToInt(toY * (float)i / (float)dots), 2, 2), mix(rgb(0x18204a), tunnel, (!isMeeting && player.mVent >= 0 && player.mVent / 3 == k / 3) ? 256 : 150));
+				}
+			}
+		}
+
 		void Board::drawMovingParts()
 		{
 			const Player& player = mGame->getPlayer(mMe);
@@ -999,6 +1035,8 @@ namespace n3ds
 						pixel = color;
 				}
 			}
+			if (isMeeting)
+				drawVents();
 			for (const Face& face : mShownFaces)
 			{
 				const bool chosen = isMeeting && (mWho == face.mWho);
@@ -1046,31 +1084,7 @@ namespace n3ds
 				}
 			}
 
-			// The vents. Those who can use them see which ones belong together
-			static const uint32 TUNNELS[4] = { 0xff7058, 0x50d8ff, 0xd880ff, 0x90f050 };
-			const bool knowsVents = (player.mIsSpy || player.mRole == Role::ENGINEER);
-			for (int k = 0; k < getMap().mVents.mCount; ++k)
-			{
-				const Vent& vent = getMap().mVents[k];
-				const Recti rect = getRoomRect(vent.mRoom);
-				const int x = toMapX((float)vent.mX);
-				const int y = rect.y + rect.height - 11;
-				const bool isInside = (player.mVent == k);
-				const uint32 color = !knowsVents ? rgb(0x8088a8) : isInside && blink ? rgb(0xffffff) : rgb(TUNNELS[k / 3 % 4]);
-				mCanvas.fill(Recti(x - 5, y - 1, 11, 9), rgb(0x080a1c));
-				for (int i = 0; i < 3; ++i)
-					mCanvas.fill(Recti(x - 4, y + i * 3, 9, 2), color);
-				if (!knowsVents)
-					continue;
-				// To the next one, in dots
-				const Vent& next = getMap().mVents[vent.mNext];
-				const Recti other = getRoomRect(next.mRoom);
-				const float toX = (float)(toMapX((float)next.mX) - x);
-				const float toY = (float)(other.y + other.height - 11 - y);
-				const int dots = (int)(std::sqrt(toX * toX + toY * toY) / 6.0f);
-				for (int i = 2; i < dots - 1; ++i)
-					mCanvas.fill(Recti(x + roundToInt(toX * (float)i / (float)dots), y + 3 + roundToInt(toY * (float)i / (float)dots), 2, 2), mix(rgb(0x18204a), rgb(TUNNELS[k / 3 % 4]), (player.mVent >= 0 && player.mVent / 3 == k / 3) ? 256 : 150));
-			}
+			drawVents();
 			if (mGame->getNoise().mTicks > 0)
 			{
 				// Somebody's very loud over there

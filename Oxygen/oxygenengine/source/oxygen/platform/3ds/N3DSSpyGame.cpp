@@ -534,7 +534,7 @@ namespace n3ds
 				case Say::STOODBY: case Say::NOREPORT: case Say::WALKEDOFF: case Say::WHATDOING: case Say::ONLYYOU: case Say::FRESH: case Say::YOUTOO: case Say::BADSHERIFF: case Say::FASTONE: case Say::LASTWITH: case Say::INTHEDARK: case Say::NOHELP: case Say::LEFTUS: case Say::ONLYLEFT: case Say::ONCAMS: case Say::CAMKILL: case Say::NOTATCAMS: case Say::ONEOFTWO: case Say::BOTHSPIES: case Say::REVENGE:
 				case Say::ISAWIT: case Say::GOODIDEA: case Say::BADIDEA: case Say::GLADROLE: case Say::ROLEDOUBT: case Say::THATSME:
 				case Say::INROOM: case Say::MIXEDUP: case Say::WASMORPH: case Say::CONVENIENT: case Say::MAYBEMORPH: case Say::TWICE: case Say::NOTSHUT: case Say::YES: case Say::NO:
-				case Say::ARRESTED: case Say::HARDCLEAR: case Say::MARINATE: case Say::THIRDSPY: case Say::FAKEWORK: case Say::NERVOUS:
+				case Say::VENTJUMP: case Say::NOTINTHERE: case Say::HARDROOM: case Say::ARRESTED: case Say::HARDCLEAR: case Say::MARINATE: case Say::THIRDSPY: case Say::FAKEWORK: case Say::NERVOUS:
 					return true;
 				default:
 					return false;
@@ -548,11 +548,11 @@ namespace n3ds
 													 say == Say::ASK_WAY || say == Say::ASK_JOB || say == Say::ASK_TRUST || say == Say::ASK_THINK || say == Say::ASK_ME || say == Say::ASK_ROLE || say == Say::ASK_YOU || say == Say::ASK_SAWME || say == Say::ASK_EVIDENCE || say == Say::LASTCHANCE; }
 		bool isAskingAll(Say say)	{ return say == Say::ASK_VOTE || say == Say::ASK_PROOF || say == Say::ASK_SKIP || say == Say::ASK_ROLES || say == Say::ASK_LAST || say == Say::ASK_CAMS || say == Say::ASK_TWICE || say == Say::CLAIM; }
 		bool hasExtra(Say say)		{ return say == Say::MYJOB || say == Say::MIDJOB || say == Say::MYROLE || say == Say::CLAIM || say == Say::HARDJOB || say == Say::WAWARIO; }
-		bool isHard(Say say)		{ return say == Say::HARDALIBI || say == Say::HARDJOB || say == Say::HARDSAW || say == Say::HARDVENT; }
+		bool isHard(Say say)		{ return say == Say::HARDALIBI || say == Say::HARDJOB || say == Say::HARDSAW || say == Say::HARDVENT || say == Say::HARDROOM; }
 
 		bool needsPlace(Say say)
 		{
-			return say == Say::LOCKEDIN || say == Say::NOTSHUT || say == Say::NOBODYTHERE || say == Say::ONCAMS || say == Say::CAMKILL || say == Say::WATCHING || say == Say::CHASED || say == Say::EXHIBIT || say == Say::CORRECT || say == Say::EARLIER || say == Say::WITHALL || say == Say::MIDJOB || say == Say::DETAILSAW || say == Say::DETAILVENT || say == Say::CALLWITNESS || say == Say::HABITJOB || say == Say::HABITWAY || say == Say::HABITLIKE || say == Say::HARDALIBI || say == Say::HARDVENT || say == Say::MEETAT || say == Say::LASTSEEN || say == Say::SAWME || say == Say::SAWYOU || say == Say::NOTTHERE || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::CAMEFROM || say == Say::GOINGTO || say == Say::JUSTBEFORE || say == Say::TRACKED ||
+			return say == Say::LOCKEDIN || say == Say::VENTJUMP || say == Say::NOTINTHERE || say == Say::HARDROOM || say == Say::NOTSHUT || say == Say::NOBODYTHERE || say == Say::ONCAMS || say == Say::CAMKILL || say == Say::WATCHING || say == Say::CHASED || say == Say::EXHIBIT || say == Say::CORRECT || say == Say::EARLIER || say == Say::WITHALL || say == Say::MIDJOB || say == Say::DETAILSAW || say == Say::DETAILVENT || say == Say::CALLWITNESS || say == Say::HABITJOB || say == Say::HABITWAY || say == Say::HABITLIKE || say == Say::HARDALIBI || say == Say::HARDVENT || say == Say::MEETAT || say == Say::LASTSEEN || say == Say::SAWME || say == Say::SAWYOU || say == Say::NOTTHERE || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::CAMEFROM || say == Say::GOINGTO || say == Say::JUSTBEFORE || say == Say::TRACKED ||
 				   say == Say::FOUND || say == Say::WHERE || say == Say::SAW || say == Say::HEADING || say == Say::WITH || say == Say::ALONE || say == Say::WORKING ||
 				   say == Say::PASSING || say == Say::NOBODY || say == Say::VENTED || say == Say::SEENWORK || say == Say::TAMPER || say == Say::ASK_DOING || say == Say::ALWAYS || say == Say::ASK_PLACE;
 		}
@@ -561,7 +561,7 @@ namespace n3ds
 		{
 			switch (say)
 			{
-				case Say::SUSPECT: case Say::WITNESS: case Say::VENTED: case Say::TAMPER: case Say::NEAR: case Say::LAZY: case Say::ALWAYS: case Say::STALKS: case Say::QUICK: case Say::SELFREPORT: case Say::MARINATE: case Say::FAKEWORK: case Say::NERVOUS:
+				case Say::SUSPECT: case Say::WITNESS: case Say::VENTED: case Say::TAMPER: case Say::NEAR: case Say::LAZY: case Say::ALWAYS: case Say::STALKS: case Say::QUICK: case Say::SELFREPORT: case Say::VENTJUMP: case Say::NOTINTHERE: case Say::HARDROOM: case Say::MARINATE: case Say::FAKEWORK: case Say::NERVOUS:
 				case Say::DETAILSAW: case Say::DETAILVENT: case Say::TURNAROUND: case Say::CULPRIT: case Say::EXHIBIT: case Say::SAWYOU: case Say::CHASED: case Say::DEFENDED:
 				case Say::STOODBY: case Say::NOREPORT: case Say::WALKEDOFF: case Say::WHATDOING: case Say::ONLYYOU: case Say::INROOM: case Say::FRESH: case Say::BOTHSPIES: case Say::CAMKILL:
 				case Say::FASTONE: case Say::LASTWITH: case Say::INTHEDARK: case Say::NOHELP: case Say::LEFTUS: case Say::ONLYLEFT: case Say::THATSME:
@@ -773,6 +773,7 @@ namespace n3ds
 				// Caught, so it's one word against the other
 				case Say::WITNESS:
 				case Say::VENTED:
+				case Say::VENTJUMP:
 				case Say::TAMPER:
 					return { Say::TURNAROUND, Say::WASNTME, Say::PROVEIT, Say::NOTREALME, Say::REGRET, Say::SAYSYOU };
 				case Say::LIAR:
@@ -813,6 +814,8 @@ namespace n3ds
 					return { Say::ASK_EVIDENCE, Say::WHYPROTECT, Say::FAIRPOINT, Say::TAKEBACK };
 				// Their story has got a hole
 				case Say::EXHIBIT:
+				case Say::NOTINTHERE:
+				case Say::HARDROOM:
 				case Say::NOTSHUT:
 				case Say::SAWYOU:
 				case Say::BEFORE:
@@ -926,6 +929,19 @@ namespace n3ds
 				default:
 					return std::vector<Say>();
 			}
+		}
+
+		bool haveTunnel(int room, int other)
+		{
+			for (int k = 0; k < getMap().mVents.mCount; ++k)
+			{
+				for (int i = k / 3 * 3; i < k / 3 * 3 + 3 && i < getMap().mVents.mCount && room != other; ++i)
+				{
+					if (getMap().mVents[k].mRoom == room && getMap().mVents[i].mRoom == other)
+						return true;
+				}
+			}
+			return false;
 		}
 
 		bool hasVent(int room)
@@ -1235,6 +1251,9 @@ namespace n3ds
 				{ "We can't skip now! They'd WIN!", "Don't skip! It's now or never!", "If we skip this one, it's over!" },
 				{ "I'm the SHERIFF! I ARRESTED @!", "That was me! @ was a spy, so I arrested them!", "@ is under ARREST! Sheriff's orders!" },
 				{ "Claiming *, =. Can anyone disprove this?", "=, claiming *! Does anybody say otherwise?", "I claim *! If that's a lie, speak up now!" },
+				{ "First $, then %, @? The VENT!", "$, and suddenly %? VENT, @!", "Look at the map, @! $, then %: a VENT!" },
+				{ "I was % myself, @! And I didn't see YOU!", "Funny, @. I was %, and you weren't!", "^? I was there, @. You WEREN'T!" },
+				{ "I was % the WHOLE time, @! You were NOT!", "HARD evidence: I was %, and @ wasn't!", "I was right there %! NO sign of you, @!" },
 				{ "Nobody's that obvious! It's a trick!", "That's just what they WANT us to think!", "That would be a 1000 IQ move!" },
 				{ "*" }
 			};
@@ -1260,11 +1279,17 @@ namespace n3ds
 				"There's a SPY here, Wawario!", "PLEASE, Wawario! The SPY!", "I forgot who's gone, Wawario...", "I give up. You win, Wawario.", "I was smart before this, Wawario!", "Wait. Wawario has a POINT!", "I can hear COLORS, Wawario!", "Just let us VOTE, Wawario!",		// Desperate
 				"WAWA!", "WAWA? WAWAWA!", "ALL HAIL KING WAWARIO!", "Wawario, I AM the sandwich!", "MY name is Wawario now!", "WAAAAAAAAAAAAAAA!", "Who AM I, Wawario?!", "Marry my crate, Wawario!"		// And that was it
 			};
+			static const char* const TOGETHER[2][NUM_VARIANTS] =
+			{
+				{ "~ and I were %, @! We didn't see YOU!", "@, I was % with ~. You weren't there!", "Ask ~, @! We were %, and you weren't!" },
+				{ "~ and I were BOTH %! @ was NOT!", "HARD evidence: ~ and I were %, and @ wasn't!", "Two of us were %, @! ~ and me! Not YOU!" }
+			};
+			const bool isTogether = ((line.mSay == Say::NOTINTHERE || line.mSay == Say::HARDROOM) && line.mExtra >= 0);
 			int numVariants = 1;
 			while (numVariants < NUM_VARIANTS && nullptr != TEXTS[(int)line.mSay][numVariants])
 				++numVariants;
 			const char* const direct = line.mIsDirect ? getDirectText(line) : nullptr;
-			const std::string source = (nullptr != direct) ? direct : TEXTS[(int)line.mSay][line.mVariant % numVariants];
+			const std::string source = isTogether ? TOGETHER[(line.mSay == Say::HARDROOM) ? 1 : 0][line.mVariant % 3] : (nullptr != direct) ? direct : TEXTS[(int)line.mSay][line.mVariant % numVariants];
 			std::string text;
 			if (line.mSay == Say::WITHALL && (line.mCompany & Line::EVERYBODY) != 0)
 				return "We were all " + getPlaceText(line.mPlace, true) + "!";
@@ -1534,6 +1559,7 @@ namespace n3ds
 			else if (random(8) == 0)
 				mVisitTicks = (15 + (int)random(75)) * TICKS;
 			setPhase(Phase::PLAYING);
+			mWorkTick = mTick;
 		}
 
 		int Game::getTricksDone() const
@@ -2020,6 +2046,7 @@ namespace n3ds
 							break;
 						}
 						setPhase(Phase::PLAYING);
+						mWorkTick = mTick;
 						checkEnding();
 						if (mPhase == Phase::PLAYING)
 							placeEveryone();
@@ -2798,6 +2825,7 @@ namespace n3ds
 					Note note;
 					note.mRoom = (int8_t)room;
 					own.push_back(note);
+					own.back().mSince = mTick;
 				}
 				own.back().mTick = mTick;
 				own.back().mWorked = own.back().mWorked || (mPlayers[index].mStation >= 0);
@@ -2840,6 +2868,7 @@ namespace n3ds
 					Note note;
 					note.mRoom = (int8_t)room;
 					note.mByCam = byCam;
+					note.mSince = mTick;
 					notes.push_back(note);
 				}
 				notes.back().mTick = mTick;
@@ -4102,7 +4131,7 @@ namespace n3ds
 		}
 
 		static bool isClaim(Say say)		{ return say == Say::LOCKEDIN || say == Say::WATCHING || say == Say::WHERE || say == Say::WITH || say == Say::HARDALIBI || say == Say::ALONE || say == Say::WORKING || say == Say::MIDJOB || say == Say::WITHALL || say == Say::PASSING; }
-		static bool isExposing(Say say)		{ return say == Say::NOTSHUT || say == Say::NOTATCAMS || say == Say::EXHIBIT || say == Say::REALDET || say == Say::NOCLUES || say == Say::NOTWITHME || say == Say::SAWYOU || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::LIAR; }
+		static bool isExposing(Say say)		{ return say == Say::VENTJUMP || say == Say::NOTINTHERE || say == Say::NOTSHUT || say == Say::NOTATCAMS || say == Say::EXHIBIT || say == Say::REALDET || say == Say::NOCLUES || say == Say::NOTWITHME || say == Say::SAWYOU || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::LIAR; }
 
 		void Game::addLine(int from, Say say, int who, int place)
 		{
@@ -4130,6 +4159,34 @@ namespace n3ds
 			}
 			if (say == Say::WATCHING && place != getLookout().mCamsRoom && place != getLookout().mScopeRoom)
 				place = getLookout().mCamsRoom;
+			if (say == Say::VENTJUMP)
+			{
+				int before = -1;
+				int after = -1;
+				bool isFast = false;
+				if (who >= 0 && findVentTrip(from, who, before, after, isFast))
+				{
+					line.mExtra = (int8_t)before;
+					place = after;
+				}
+				else
+				{
+					// Made up
+					line.mExtra = -1;
+					for (int room = 0; room < getMap().getNumRooms() && line.mExtra < 0 && place >= 0; ++room)
+						line.mExtra = (int8_t)(haveTunnel(room, place) ? room : -1);
+					if (line.mExtra < 0)
+						line.mSay = say = Say::VENTED;
+				}
+			}
+			if ((say == Say::NOTINTHERE || say == Say::HARDROOM) && who >= 0)
+			{
+				int other = -1;
+				canDeny(from, who, other);
+				line.mExtra = (int8_t)other;
+				if (place < 0)
+					place = (mMinds[who].mClaim >= 0) ? mMinds[who].mClaim : mPlayers[from].getRoom();
+			}
 			if (say == Say::ARRESTED)
 				line.mExtra = (int8_t)Role::SHERIFF;
 			if (say == Say::LOCKEDIN && place < 0)
@@ -4537,6 +4594,62 @@ namespace n3ds
 					best = &capsule;
 			}
 			return best;
+		}
+
+		bool Game::findVentTrip(int from, int who, int& outBefore, int& outAfter, bool& outFast) const
+		{
+			outFast = false;
+			bool found = false;
+			const std::vector<Note>& notes = mMinds[from].mNotes[who];
+			for (size_t k = notes.size(); k > 1 && !outFast; --k)
+			{
+				const Note& before = notes[k - 2];
+				const Note& after = notes[k - 1];
+				if (before.mTick < mWorkTick)
+					break;							// Everybody was at the table in between
+				const uint32_t ticks = after.mSince - before.mTick;
+				if (!haveTunnel(before.mRoom, after.mRoom) || areNeighbors(before.mRoom, after.mRoom) || ticks > 40 * TICKS)
+					continue;
+				const bool isFast = !canHaveWalked(before.mRoom, after.mRoom, ticks);
+				if (found && !isFast)
+					continue;						// The latest one, unless there's a better one
+				found = true;
+				outFast = isFast;
+				outBefore = before.mRoom;
+				outAfter = after.mRoom;
+			}
+			return found;
+		}
+
+		bool Game::knowsTheSpy(int bot) const
+		{
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k != bot && !mPlayers[k].mIsOut && mMinds[bot].mCertain[k])
+					return true;
+			}
+			return false;
+		}
+
+		bool Game::canDeny(int from, int who, int& outOther) const
+		{
+			outOther = -1;
+			const int claim = mMinds[who].mClaim;
+			if (claim < 0 || from == who || nullptr == findNote(from, from, claim, 25 * TICKS))
+				return false;
+			uint32_t latest = 0;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k == from || k == who || mPlayers[k].mIsOut)
+					continue;
+				const Note* note = findNote(from, k, claim, 25 * TICKS);
+				if (nullptr != note && note->mRoom == claim && note->mTick >= latest)
+				{
+					outOther = k;
+					latest = note->mTick;
+				}
+			}
+			return nullptr == findNote(from, who, claim, 60 * TICKS);
 		}
 
 		int Game::getContradiction(int from, int who) const
@@ -5508,6 +5621,20 @@ namespace n3ds
 			}
 			if (who >= 0 && !mPlayers[who].mIsOut)
 			{
+				int before = -1;
+				int after = -1;
+				bool isFast = false;
+				if (findVentTrip(bot, who, before, after, isFast) && isFast && !hasBeenSaid(Say::VENTJUMP, bot))
+				{
+					addLine(bot, Say::VENTJUMP, who, after);
+					return;
+				}
+				int other = -1;
+				if (!knowsTheSpy(bot) && canDeny(bot, who, other) && !hasBeenSaid(Say::NOTINTHERE, bot) && random(3) != 0)
+				{
+					addLine(bot, Say::NOTINTHERE, who, mMinds[who].mClaim);
+					return;
+				}
 				const int seen = getContradiction(bot, who);
 				if (seen >= 0 && (isCloseToIt(seen) || mind.mSeenVent[who]) && !hasBeenSaid(Say::EXHIBIT, bot))
 				{
@@ -6600,7 +6727,7 @@ namespace n3ds
 			// In a showdown, everything counts more. Also what's wrong with it
 			Line line = original;
 			const bool hard = isHard(original.mSay);
-			line.mSay = (original.mSay == Say::CAMKILL) ? Say::WITNESS : (original.mSay == Say::ONCAMS) ? Say::SAW : (original.mSay == Say::WATCHING) ? Say::WHERE : (original.mSay == Say::EXHIBIT) ? Say::SAWYOU : (original.mSay == Say::MIDJOB) ? Say::WORKING : (original.mSay == Say::LOCKEDIN) ? Say::WHERE : (original.mSay == Say::HARDCLEAR) ? Say::VOUCH : (original.mSay == Say::CLAIM) ? Say::MYROLE : (original.mSay == Say::WITHALL) ? Say::WHERE : (original.mSay == Say::HARDALIBI) ? Say::WITH : (original.mSay == Say::HARDJOB) ? Say::MYJOB : (original.mSay == Say::HARDSAW) ? Say::WITNESS : (original.mSay == Say::HARDVENT) ? Say::VENTED : original.mSay;
+			line.mSay = (original.mSay == Say::CAMKILL) ? Say::WITNESS : (original.mSay == Say::ONCAMS) ? Say::SAW : (original.mSay == Say::WATCHING) ? Say::WHERE : (original.mSay == Say::EXHIBIT) ? Say::SAWYOU : (original.mSay == Say::MIDJOB) ? Say::WORKING : (original.mSay == Say::LOCKEDIN) ? Say::WHERE : (original.mSay == Say::HARDCLEAR) ? Say::VOUCH : (original.mSay == Say::HARDROOM) ? Say::NOTINTHERE : (original.mSay == Say::CLAIM) ? Say::MYROLE : (original.mSay == Say::WITHALL) ? Say::WHERE : (original.mSay == Say::HARDALIBI) ? Say::WITH : (original.mSay == Say::HARDJOB) ? Say::MYJOB : (original.mSay == Say::HARDSAW) ? Say::WITNESS : (original.mSay == Say::HARDVENT) ? Say::VENTED : original.mSay;
 			if (original.mSay == Say::YES || original.mSay == Say::NO)
 			{
 				// What it means depends on what it's about
@@ -7247,7 +7374,11 @@ namespace n3ds
 						}
 					}
 					else if (line.mPlace == player.getRoom() && mMeetingPlace != line.mPlace)
+					{
 						suspect(bot, from, 0.07f);					// I was there, and nobody else. But maybe before that?
+						if (!isHunter(bot) && !isAbsorbed(bot) && nullptr == findNote(bot, from, line.mPlace, 60 * TICKS) && !knowsTheSpy(bot) && isCloseToIt(line.mPlace))
+							expose(Say::NOTINTHERE, -1, line.mPlace);
+					}
 					if (line.mPlace == mMeetingPlace && from != mCaller)
 						suspect(bot, from, 0.10f);
 					break;
@@ -7582,6 +7713,42 @@ namespace n3ds
 					suspect(bot, who, 0.10f * faith);
 					break;
 				case Say::BEFORE:
+				case Say::VENTJUMP:
+				{
+					// Is there one at all, and is it that fast?
+					int before = -1;
+					int after = -1;
+					bool isFast = false;
+					if (who == bot || !isNew)
+						break;
+					if (!haveTunnel(original.mExtra, line.mPlace))
+						catchLie(0.35f, Say::NOVENT, -1, line.mPlace);
+					else if (findVentTrip(from, who, before, after, isFast) && isFast)
+						suspect(bot, who, ((mMinds[who].mRoleClaim == Role::ENGINEER) ? 0.06f : 0.42f) * faith * standing);
+					else
+						suspect(bot, who, 0.07f * faith * standing);
+					break;
+				}
+				case Say::NOTINTHERE:
+				{
+					// Do those who were there say the same?
+					if (who == bot)
+						break;
+					if (nullptr != findNote(bot, who, line.mPlace, 60 * TICKS))
+						catchLie(0.26f, Say::LIAR, from);			// But they WERE there!
+					else if (original.mExtra == bot && nullptr != findNote(bot, bot, line.mPlace, 40 * TICKS))
+					{
+						suspect(bot, who, 0.14f);
+						mind.mSupports = from;						// "It's true!"
+						mind.mSupportsAgainst = who;
+						mind.mTurn = std::min(mind.mTurn, 60);
+					}
+					else if (original.mExtra == bot && !isHunter(bot))
+						catchLie(0.24f, Say::LIAR, from);			// I wasn't even there
+					else if (isNew)
+						suspect(bot, who, ((original.mExtra >= 0) ? 0.14f : 0.08f) * faith * standing);
+					break;
+				}
 				case Say::METHERE:
 					suspect(bot, who, 0.05f * faith);
 					break;

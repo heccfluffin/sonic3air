@@ -504,6 +504,9 @@ namespace n3ds
 			DONTSKIP,		// "If we skip now, they win!"
 			ARRESTED,		// Who's in the capsule: "I'm the Sheriff, and I arrested them!" Extra: the role
 			CLAIM,			// Extra: the role. "Can anyone disprove this?"
+			VENTJUMP,		// Who, and where they came out. Extra: where they were before. "First here, then there? You took the vent!"
+			NOTINTHERE,		// Who, and the place they've told. Extra: somebody who was in there, too, or -1. "We didn't see you!"
+			HARDROOM,		// The same, with all the evidence on the table
 			BIGBRAIN,		// "That's what they WANT us to think!"
 			WAWARIO,		// Something for Wawario, who thinks he's part of the meeting. Extra: which one
 			_NUM
@@ -547,6 +550,7 @@ namespace n3ds
 		Say getMeaning(const Line& question, bool isYes);	// NONE for nothing else than that
 		std::vector<Say> getComebacks(const Line& line);	// What the one it's meant for could answer. After a while, only what ends it
 		bool hasVent(int room);
+		bool haveTunnel(int room, int other);			// Can one get from one to the other by vent?
 		std::string getPlaceText(int room, bool withIn, bool isStart = false);		// "in the Vault" or "the Vault"
 		std::string getText(const Line& line, const std::string* names);		// One for each player
 
@@ -741,7 +745,8 @@ namespace n3ds
 		// Everybody writes down whom they see: where, when, and where that one went from there
 		struct Note
 		{
-			uint32_t mTick = 0;
+			uint32_t mTick = 0;			// The last time in there
+			uint32_t mSince = 0;		// And the first one
 			int8_t mRoom = -1;
 			int8_t mHeading = -1;		// Out of sight, and on the way to there. -1 for not known
 			bool mWorked = false;		// They were busy with a job
@@ -858,6 +863,11 @@ namespace n3ds
 			int getChaser(int player) const;		// Who was after them, -1 for nobody
 			int getDefended(int player) const			{ return mDefended[player]; }		// The spy they've defended before that one got thrown out, or -1
 			int getChaseRoom(int player, int who) const	{ return mMinds[player].mChasedRoom[who]; }
+			// Have they been in the room somebody else says they were in, and nobody saw that one? And who else was there, or -1
+			bool canDeny(int from, int who, int& outOther) const;
+			// Do the notes show somebody in two rooms with a vent between them, one right after the other? Nobody who walks is that fast, with outFast
+			bool findVentTrip(int from, int who, int& outBefore, int& outAfter, bool& outFast) const;
+			bool knowsTheSpy(int bot) const;			// Is there somebody they've seen doing it, and who's still there?
 			const Capsule* getReported() const;		// The one this meeting is about
 			bool hasSeenThere(int player, int who, int room) const	{ return nullptr != findNote(player, who, room, 20 * TICKS); }
 			bool canCorrect(int player) const	{ return mMinds[player].mClaim >= 0; }
@@ -1215,6 +1225,7 @@ namespace n3ds
 			int mCaller = -1;
 			int mMeetingPlace = -1;
 			uint32_t mMeetingTick = 0;
+			uint32_t mWorkTick = 0;			// When everybody went back to work
 			std::vector<Line> mLines;
 			int mSilence = 0;
 			int mNextLine = 0;

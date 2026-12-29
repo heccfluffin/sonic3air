@@ -30,7 +30,7 @@ namespace n3ds
 
 			bool isAccusing(Say say)
 			{
-				return isPressing(say) || say == Say::CAMKILL || say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::PROOF || say == Say::NEAR || say == Say::BET || say == Say::AGREE || say == Say::VOTEFOR ||
+				return isPressing(say) || say == Say::VENTJUMP || say == Say::NOTINTHERE || say == Say::HARDROOM || say == Say::CAMKILL || say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::PROOF || say == Say::NEAR || say == Say::BET || say == Say::AGREE || say == Say::VOTEFOR ||
 					   say == Say::SELFREPORT || say == Say::LIAR || say == Say::TAMPER || say == Say::LASTCHANCE || say == Say::HARDSAW || say == Say::HARDVENT || say == Say::DETAILSAW || say == Say::DETAILVENT || say == Say::TURNAROUND || say == Say::CULPRIT || say == Say::CHASED || say == Say::EXHIBIT;
 			}
 		}
@@ -1362,6 +1362,8 @@ namespace n3ds
 			{
 				if (mind.mSeenVent[mCornered])
 					addLine(bot, Say::HARDVENT, mCornered, mind.mVentRoom[mCornered]);
+				else if (int other = -1; canDeny(bot, mCornered, other) && random(3) != 0)
+					addLine(bot, Say::HARDROOM, mCornered, mMinds[mCornered].mClaim);
 				else
 					addLine(bot, Say::HARDSAW, mCornered, -1);
 				return true;
