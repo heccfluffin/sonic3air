@@ -3,6 +3,7 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 29, 2026
+- Act Machine: a brand-new zone that isn't in any other Sonic game! FROSTPINE starts in a snowy pine forest below the northern lights, and goes on in a cave full of ice crystals. Its ground, background and trees are drawn just for this port, and both acts have a song of their own, played by the game's instruments, with a few nods to the snow levels of Donkey Kong Country.
 - Act Machine: real BLUEPRINTS! Up to now, every act went down, along and up again, three times, always at the same height. That's why it felt like the same one over and over. Now there are mountains to climb, long basins, ridges, twin valleys, climbs and descents; acts start at the bottom, in the middle or high up; the routes over it rise and sink, and sometimes there's only open sky
 - Act Machine: six new kinds of places in all zones: bowls to race through, giant stairs with something at the top, trenches, pillars to jump across, long bridges over a canyon, and cascades. And each act only picks a few kinds, so it's got a character of its own
 - Eggspionage: three new places, and they're BIG! LAUNCH BASE with its cannon, tubes and lifts, MARBLE GARDEN with ziplines and caves, and HYDROCITY with water slides and a diving bell. There's always more than one way to get there, and no two of them are the same.

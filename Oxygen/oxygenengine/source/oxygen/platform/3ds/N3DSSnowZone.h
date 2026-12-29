@@ -1,0 +1,63 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: the Act Machine's snow zone - a forest of snowy pine trees, and the ice cave behind it. It borrows how IceCap's
+*	land goes up and down, but all of what there is to see is painted here, pixel by pixel: ground, trees, crystals and backgrounds
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+#include "oxygen/platform/3ds/N3DSMadeAct.h"
+
+#include <functional>
+
+
+namespace n3ds
+{
+	namespace snowzone
+	{
+		static const int FIRST_BLOCK = 1;
+		static const int LAST_BLOCK = 0x2ff;
+
+		// The act's blocks as the zone knows them: how much of a pixel column is solid from the bottom up (negative: from the top down)
+		struct Source
+		{
+			const int8_t* mSolid = nullptr;			// 16 for each of the 0x400 blocks
+			const uint8_t* mShapes = nullptr;		// The number of the shape for each block, two bytes each (for both ways through a loop)
+			const std::vector<bool>* mUsedPatterns = nullptr;	// Not to be touched
+		};
+
+		// Paints the land. All blocks get replaced: afterwards, they're only good together with the act's new patterns, shapes and colors
+		bool paintLand(madeact::Act& act, const Source& source, bool isCave);
+
+		// What stands around there
+		void addDecors(madeact::Act& act, uint32_t seed, bool isCave);
+
+		struct Picture
+		{
+			int mWidth = 0, mHeight = 0;
+			std::vector<uint32_t> mPixels;			// 0xaabbggrr
+		};
+		static const int NUM_DECORS = 9;			// For each of the two acts
+		static const int SNOWMAN = 8;				// Only in the forest
+		Picture paintDecor(int kind, bool isCave);	// Stands on the middle of its lower edge
+
+		// The background, from the back to the front
+		static const int NUM_LAYERS = 4;
+		struct Layer
+		{
+			Picture mPicture;						// Starts over after its width
+			int mY = 0;								// On a screen of 256 pixels
+			int mSpeed = 0;							// Of 256, compared to the foreground
+		};
+		Layer paintLayer(int index, bool isCave);
+
+		const uint16_t* getColors(bool isCave, bool isDark);		// 16 of them, as the Mega Drive wants them
+	}
+}
+
+#endif

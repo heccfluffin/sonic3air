@@ -381,7 +381,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   row while something's still missing, and every eighth new figure brings a bonus box. All of them are worth 5,000 rings and 1,000 XP, all of them in gold
   20,000 rings. Saved in `savedata/3ds_capsules.txt`.
 - **Act Machine:** builds a new act each time, from the pieces of a real one: Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden,
-  Lava Reef, Death Egg, or Robotnikland, his own theme park. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
+  Lava Reef, Death Egg, Robotnikland, his own theme park, or Frostpine, a snowy forest and an ice cave made just for this port. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
   gaps to fall down. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
   balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Look for caves, too: a glimmer in the wall means that somebody hides in there. Each act has a name of its own, and a goal sign at the end. The game makes sure there's always a way through.
@@ -390,7 +390,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   every tenth one brings a Bonus Box. After the goal, **A** goes on with another act and **SELECT** goes back to the menu.
   - **Full Zone:** act 1 and act 2 of the same place, with one of ten rides in between (a cannon, the Tornado, a rocket that lifts off and crashes in the next act, a geyser, Robotnik's taxi...) and a boss at
     the end. The machine makes it up: an Egg Mobile with two out of eight weapons and 8 hits or more, or sometimes Hey Ho, the Death Ball machine or the Heat Arms.
-    There's a medal to collect for each of the eight zones, 500 to 1,500 rings, and a voucher once a day.
+    There's a medal to collect for each of the nine zones, 500 to 1,500 rings, and a voucher once a day.
   - **The Gauntlet:** act after act with three lives, each in another zone. Every second one has a boss (they get tougher), from the third on
     there's a rule of the Chaos Challenge in each, and from the fifth on two. The more in a row, the more it pays, also if you leave with **SELECT**
     after an act. Three or more bring vouchers once a day.

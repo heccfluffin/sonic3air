@@ -686,7 +686,9 @@ namespace n3ds
 			const int theme = choice - (isZone ? getFirstZoneChoice() : chaos::getNumActs()) - 1;
 			if (theme < 0)
 				return isZone ? "Full Zone" : "Act Machine";
-			if (theme >= madeact::ROBOTNIKLAND)
+			if (theme == madeact::SNOW_ZONE)
+				return isZone ? "Full Frostpine" : "New Frostpine";
+			if (theme == madeact::ROBOTNIKLAND)
 				return isZone ? "Full Robotnikland" : "Robotnikland";
 			madeact::getTheme(theme, zone, act);
 			std::string name = gear::getZoneText(zone, 0);

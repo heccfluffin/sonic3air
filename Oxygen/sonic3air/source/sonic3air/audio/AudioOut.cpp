@@ -274,6 +274,29 @@ uint64 AudioOut::prepareWawarioMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareSnowMusic(bool isCave)
+{
+	static const std::string SONG_KEYS[2] = { "n3ds_frostpine_music", "n3ds_icecave_music" };
+#if defined(PLATFORM_3DS)
+	// The Act Machine's snow zone: a forest, and the cave below it. See build/_3ds/music/frostpine.py and icecave.py
+	static bool isAdded[2] = { false, false };
+	if (!isAdded[isCave ? 1 : 0])
+	{
+		isAdded[isCave ? 1 : 0] = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEYS[isCave ? 1 : 0], isCave ? L"n3ds:icecave" : L"n3ds:frostpine", 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEYS[isCave ? 1 : 0]);
+}
+
+void AudioOut::setReplacement(uint64 sfxId, uint64 replacement)
+{
+#if defined(PLATFORM_3DS)
+	mAudioPlayer.setReplacement(sfxId, replacement);
+#endif
+}
+
 void AudioOut::restartMenuMusic()
 {
 	stopSoundContext(CONTEXT_MENU + CONTEXT_MUSIC);

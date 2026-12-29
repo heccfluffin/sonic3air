@@ -106,12 +106,20 @@ void AudioPlayer::preloadAudio(uint64 sfxId)
 
 bool AudioPlayer::playAudio(uint64 sfxId, int contextId)
 {
+#if defined(PLATFORM_3DS)
+	if (mReplacementSfxId != 0 && sfxId == mReplacedSfxId)
+		sfxId = mReplacementSfxId;
+#endif
 	PlayingSound* playingSound = playAudioInternal(mAudioCollection.getSourceRegistration(sfxId), contextId);
 	return (nullptr != playingSound);
 }
 
 bool AudioPlayer::playAudio(uint64 sfxId, int contextId, int channelId)
 {
+#if defined(PLATFORM_3DS)
+	if (mReplacementSfxId != 0 && sfxId == mReplacedSfxId)
+		sfxId = mReplacementSfxId;
+#endif
 	PlayingSound* playingSound = playAudioInternal(mAudioCollection.getSourceRegistration(sfxId), channelId, contextId);
 	return (nullptr != playingSound);
 }
@@ -282,6 +290,10 @@ void AudioPlayer::updatePlayback(float timeElapsed)
 
 bool AudioPlayer::isPlayingSfxId(uint64 sfxId, AudioReference* outAudioRef) const
 {
+#if defined(PLATFORM_3DS)
+	if (mReplacementSfxId != 0 && sfxId == mReplacedSfxId)
+		sfxId = mReplacementSfxId;
+#endif
 	for (const PlayingSound& playingSound : mPlayingSounds)
 	{
 		if (playingSound.mBaseSourceReg->mAudioDefinition->mKeyId == sfxId)

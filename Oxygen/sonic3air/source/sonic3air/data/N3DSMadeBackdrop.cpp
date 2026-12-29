@@ -14,6 +14,7 @@
 #include "sonic3air/menu/N3DSRomSprites.h"
 
 #include "oxygen/application/video/VideoOut.h"
+#include "oxygen/platform/3ds/N3DSSnowZone.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/sprite/ComponentSprite.h"
 #include "oxygen/resources/SpriteCollection.h"
@@ -72,6 +73,149 @@ namespace n3ds
 			bool gIsHiding = false;
 			int gFrames = 0;
 
+			// The snow zone has its own ones, one in front of the other, and trees or crystals as well
+			struct SnowLayer
+			{
+				uint64 mKey = 0;
+				int mWidth = 0;
+				int mY = 0;
+				int mSpeed = 0;
+			};
+			SnowLayer gSnowLayers[snowzone::NUM_LAYERS];
+			uint64 gDecorKeys[snowzone::NUM_DECORS] = {};
+			int gDecorWidths[snowzone::NUM_DECORS] = {};
+			bool gIsSnow = false;
+
+			// Don't look away
+			struct Snowman
+			{
+				float mX = 0.0f;
+				int mY = 0;
+				int mUnseen = 0;
+				bool mFlipped = false;
+			};
+			std::vector<Snowman> gSnowmen;
+
+			void updateSnowmen(const Act& act, int cameraX, int screenWidth)
+			{
+				if (gSnowmen.empty())
+				{
+					for (const madeact::Decor& decor : act.mDecors)
+					{
+						if (decor.mKind != snowzone::SNOWMAN)
+							continue;
+						Snowman snowman;
+						snowman.mX = (float)decor.mX;
+						snowman.mY = decor.mY - 5;
+						snowman.mFlipped = decor.mFlipped;
+						gSnowmen.push_back(snowman);
+					}
+				}
+				const float middle = (float)(cameraX + screenWidth / 2);
+				const float edge = (float)(screenWidth / 2 + 34);
+				for (Snowman& snowman : gSnowmen)
+				{
+					const float distance = snowman.mX - middle;
+					if (std::fabs(distance) < edge)
+					{
+						snowman.mUnseen = 0;
+						continue;
+					}
+					if (++snowman.mUnseen < 100 || std::fabs(distance) > 1500.0f)
+						continue;
+					snowman.mFlipped = (distance > 0.0f);
+					if (std::fabs(distance) < edge + 4.0f)
+						continue;
+					// Only where there's a way for somebody without legs
+					const float next = snowman.mX + ((distance > 0.0f) ? -3.0f : 3.0f);
+					const size_t place = (size_t)std::max(next, 0.0f);
+					if (place < act.mGround.size() && act.mGround[place] >= 0 && std::abs(act.mGround[place] - snowman.mY) <= 7)
+					{
+						snowman.mX = next;
+						snowman.mY = act.mGround[place];
+					}
+				}
+			}
+
+			void setPicture(uint64 key, const snowzone::Picture& picture, Vec2i origin)
+			{
+				SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+				ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+				Bitmap& bitmap = sprite.accessBitmap();
+				bitmap.create(picture.mWidth, picture.mHeight);
+				memcpy(bitmap.getData(), &picture.mPixels[0], picture.mPixels.size() * sizeof(uint32));
+				sprite.mOffset = Vec2i(-origin.x, -origin.y);
+				++item.mChangeCounter;
+			}
+
+			void freePicture(uint64& key)
+			{
+				if (key == 0)
+					return;
+				SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+				static_cast<ComponentSprite*>(item.mSprite)->accessBitmap().create(1, 1, 0);
+				++item.mChangeCounter;
+				key = 0;
+			}
+
+			void prepareSnow(const Act& act)
+			{
+				const bool isCave = (act.mSnow == Act::Snow::CAVE);
+				for (int k = 0; k < snowzone::NUM_LAYERS; ++k)
+				{
+					const snowzone::Layer layer = snowzone::paintLayer(k, isCave);
+					gSnowLayers[k].mKey = rmx::getMurmur2_64(String(0, "n3ds_madebackdrop_snow_%d", k));
+					gSnowLayers[k].mWidth = layer.mPicture.mWidth;
+					gSnowLayers[k].mY = layer.mY;
+					gSnowLayers[k].mSpeed = layer.mSpeed;
+					setPicture(gSnowLayers[k].mKey, layer.mPicture, Vec2i(0, 0));
+				}
+				for (int k = 0; k < snowzone::NUM_DECORS; ++k)
+				{
+					const snowzone::Picture picture = snowzone::paintDecor(k, isCave);
+					gDecorKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_madebackdrop_decor_%d", k));
+					gDecorWidths[k] = picture.mWidth;
+					setPicture(gDecorKeys[k], picture, Vec2i(picture.mWidth / 2, picture.mHeight));
+				}
+				gIsSnow = true;
+			}
+
+			void drawSnow(const Act& act, int cameraX, int cameraY)
+			{
+				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+				const int screenWidth = VideoOut::instance().getScreenWidth();
+				const int room = std::max(HEIGHT - (int)VideoOut::instance().getScreenHeight(), 0);
+				const int down = clamp(cameraY * 256 / std::max(act.mBottom - 224, 1), 0, 256);
+				for (int k = 0; k < snowzone::NUM_LAYERS; ++k)
+				{
+					const SnowLayer& layer = gSnowLayers[k];
+					// The ones in the front go further up when it goes down
+					const int y = layer.mY - room - ((k == 0) ? 0 : ((down - 128) * k * 5 / 256));
+					for (int x = -(((cameraX * layer.mSpeed) >> 8) % layer.mWidth); x < screenWidth; x += layer.mWidth)
+						spriteManager.drawCustomSprite(layer.mKey, Vec2i(x, y), 0, 0, (uint16)(0x1800 + k), Color::WHITE);
+				}
+				updateSnowmen(act, cameraX, screenWidth);
+				for (const Snowman& snowman : gSnowmen)
+				{
+					const Vec2i place(roundToInt(snowman.mX) - cameraX, snowman.mY + 5 - cameraY);
+					if (place.x > -40 && place.x < screenWidth + 40 && place.y > -4 && place.y < 300)
+						spriteManager.drawCustomSprite(gDecorKeys[snowzone::SNOWMAN], place, 0, snowman.mFlipped ? 0x01 : 0x00, 0x1c00, Color::WHITE);
+				}
+				for (const madeact::Decor& decor : act.mDecors)
+				{
+					if (decor.mKind == snowzone::SNOWMAN && act.mSnow == Act::Snow::FOREST)
+						continue;
+					const int x = decor.mX - cameraX;
+					const int y = decor.mY - cameraY;
+					if (x > screenWidth + 80)
+						break;
+					const int half = gDecorWidths[decor.mKind] / 2 + 2;
+					if (x < -half || x > screenWidth + half || y < -4 || y > 420)
+						continue;
+					spriteManager.drawCustomSprite(gDecorKeys[decor.mKind], Vec2i(x, y), 0, decor.mFlipped ? 0x01 : 0x00, 0x1c00, Color::WHITE);
+				}
+			}
+
 			void setHiding(bool isHiding)
 			{
 				// Both halves of the zone's own background
@@ -109,11 +253,22 @@ namespace n3ds
 				key = 0;
 			}
 			gLook = nullptr;
+			for (SnowLayer& layer : gSnowLayers)
+				freePicture(layer.mKey);
+			for (uint64& key : gDecorKeys)
+				freePicture(key);
+			gIsSnow = false;
+			gSnowmen.clear();
 		}
 
 		void prepare(const Act& act)
 		{
 			clear();
+			if (act.mSnow != Act::Snow::NONE && act.mLoopWidth == 0)
+			{
+				prepareSnow(act);
+				return;
+			}
 			if (act.mBackdrop == Backdrop::OWN || act.mLoopWidth != 0)
 				return;
 			const Look& look = LOOKS[(int)act.mBackdrop - 1];
@@ -180,13 +335,18 @@ namespace n3ds
 
 		void draw(const Act& act, int cameraX, int cameraY)
 		{
-			if (nullptr == gLook)
+			if (nullptr == gLook && !gIsSnow)
 				return;
 			EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
 			if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || emulatorInterface.readMemory8(0xffffff97) != 0)
 				return;
 			++gFrames;
 			setHiding(true);
+			if (gIsSnow)
+			{
+				drawSnow(act, cameraX, cameraY);
+				return;
+			}
 			const int screenWidth = VideoOut::instance().getScreenWidth();
 			const int room = std::max(HEIGHT - (int)VideoOut::instance().getScreenHeight(), 0);
 			const int y = -clamp(cameraY * room / std::max(act.mBottom - 224, 1), 0, room);

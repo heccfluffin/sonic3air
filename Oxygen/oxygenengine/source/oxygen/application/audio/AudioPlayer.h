@@ -50,6 +50,9 @@ public:
 #if defined(PLATFORM_3DS)
 	// Like "isPlayingSfxId", but without claiming a sound kept from before loading a save state (for checks that aren't the game's)
 	bool isPlayingSfxIdQuietly(uint64 sfxId) const;
+
+	// Whenever the first one is meant to be played, it's the second one instead. Zero ends that
+	void setReplacement(uint64 sfxId, uint64 replacement)  { mReplacedSfxId = sfxId; mReplacementSfxId = replacement; }
 #endif
 	bool getAudioRefByChannel(int channelId, AudioReference& outAudioRef) const;
 	bool getAudioRefByContext(int contextId, AudioReference& outAudioRef) const;
@@ -197,6 +200,8 @@ private:
 	std::vector<PlayingSound> mPlayingSounds;
 #if defined(PLATFORM_3DS)
 	bool mKeepingSounds = false;
+	uint64 mReplacedSfxId = 0;
+	uint64 mReplacementSfxId = 0;
 	size_t mMemoryLimit = 5 * 1024 * 1024;
 	int mMemoryCheck = 0;
 	int mKeptSoundsCount = 0;

@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSMadeAct.h"
+#include "oxygen/platform/3ds/N3DSSnowZone.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -185,9 +186,17 @@ namespace n3ds
 			const uint8_t BALLOON_PARK = 0x21;			// The song of the Competition mode's stage
 			const uint8_t PARK_CODE = 0xc0;
 
+			// The snow zone only has five first words
+			const uint8_t SNOW_CODE = 0xd8;
+			const int NUM_SNOW_NAMES = 40;
+			const int ICE_CAP = 2;
+
 			std::vector<Theme> addRobotnikland(std::vector<Theme> themes)
 			{
 				themes.push_back(themes[CARNIVAL_NIGHT]);
+				themes.push_back(themes[ICE_CAP]);
+				static const char* const NAMES[16] = { "SNOWBOUND", "WINTER", "SILENT", "MOONLIT", "EVERGREEN", "SNOWBOUND", "WINTER", "MOONLIT", "PINES", "FOREST", "HOLLOW", "WOODS", "TRAIL", "GROVE", "VALLEY", "LODGE" };
+				std::copy(std::begin(NAMES), std::end(NAMES), std::begin(themes.back().mNames));
 				return themes;
 			}
 
@@ -348,7 +357,8 @@ namespace n3ds
 				int8_t mRows[8];
 			};
 			inline bool isPark(const Theme& theme)  { return &theme == &getThemes()[ROBOTNIKLAND]; }
-			inline size_t getHome(const Theme& theme)  { return isPark(theme) ? (size_t)CARNIVAL_NIGHT : (size_t)(&theme - getThemes().data()); }		// Whose pieces it's made of
+			inline bool isSnow(const Theme& theme)  { return &theme == &getThemes()[SNOW_ZONE]; }
+			inline size_t getHome(const Theme& theme)  { return isPark(theme) ? (size_t)CARNIVAL_NIGHT : isSnow(theme) ? (size_t)ICE_CAP : (size_t)(&theme - getThemes().data()); }		// Whose pieces it's made of
 
 			const std::vector<Stretch>& getStretches(const Theme& theme)
 			{
@@ -5536,6 +5546,14 @@ namespace n3ds
 				for (int k = 255; k >= 0; --k)
 					known[Data(zone.mPieces.begin() + k * 128, zone.mPieces.begin() + k * 128 + 128)] = k;		// The first one with the same content counts
 				std::vector<bool> used = getBackground(zone);
+				const bool isPainted = (act.mSnow != Act::Snow::NONE);		// None of the zone's own pieces is good for anything then
+				if (isPainted)
+				{
+					known.clear();
+					known[Data(128, 0)] = 0;
+					std::fill(used.begin(), used.end(), false);
+					used[0] = true;
+				}
 
 				// New ones get numbers from 256 on at first
 				std::vector<Data> added;
@@ -5650,7 +5668,7 @@ namespace n3ds
 						const uint32_t address = zone.mLayout + (uint32_t)(zone.mRom.get16(zone.mLayout + 10 + (uint32_t)row * 4) - 0x8000);
 						Data background((size_t)backgroundWidth);
 						for (int x = 0; x < backgroundWidth; ++x)
-							background[(size_t)x] = zone.mRom.get8(address + (uint32_t)x);
+							background[(size_t)x] = isPainted ? 0 : zone.mRom.get8(address + (uint32_t)x);
 						backgroundRow = addRow(background);
 					}
 					add16(act.mLayout, backgroundRow);
@@ -5658,6 +5676,55 @@ namespace n3ds
 				for (const Data& data : rows)
 					act.mLayout.insert(act.mLayout.end(), data.begin(), data.end());
 				return act.mLayout.size() <= 0x1000;
+			}
+
+			// The snow zone: IceCap's land, but with own patterns, blocks and colors
+			bool paintSnow(Act& act, const Theme& theme, const Zone& zone, const uint8_t* rom, size_t romSize, uint32_t seed)
+			{
+				const bool isCave = (act.mSnow == Act::Snow::CAVE);
+				const uint32_t NUM_BLOCKS = 0x300;
+				const uint32_t shapes = zone.mCollision;			// Both ways through a loop, one after the other. Two bytes each, but only one of them counts
+				const uint32_t otherShapes = shapes + NUM_BLOCKS * 2;
+				std::vector<uint8_t> pairs(0x800, 0);
+				for (uint32_t k = 0; k < NUM_BLOCKS; ++k)
+				{
+					pairs[k * 2] = zone.mRom.get8(shapes + k * 2);
+					pairs[k * 2 + 1] = zone.mRom.get8(otherShapes + k * 2);
+				}
+				// Not where the game keeps changing the patterns, for the background it had
+				std::vector<bool> usedPatterns(0x800, false);
+				for (size_t k = 0x10e; k < 0x132; ++k)
+					usedPatterns[k] = true;
+				snowzone::Source source;
+				source.mSolid = zone.mSolid.data();
+				source.mShapes = pairs.data();
+				source.mUsedPatterns = &usedPatterns;
+				if (!snowzone::paintLand(act, source, isCave))
+					return false;
+				snowzone::addDecors(act, seed, isCave);
+				act.mRomPatches.clear();
+				for (int way = 0; way < 2; ++way)
+				{
+					RomPatch patch;
+					patch.mAddress = (way == 0) ? shapes : otherShapes;
+					patch.mData.assign(rom + patch.mAddress, rom + patch.mAddress + NUM_BLOCKS * 2 - 1);
+					for (size_t k = 0; k < act.mBlockNumbers.size(); ++k)
+						patch.mData[(size_t)act.mBlockNumbers[k] * 2] = (uint8_t)((way == 0) ? (act.mBlockShapes[k] >> 8) : act.mBlockShapes[k]);
+					act.mRomPatches.push_back(patch);
+				}
+				// The zone's colors are 48 in a row, from the second row on
+				const uint32_t palette = zone.mRom.get32(0x0a872c + (zone.mRom.get32(0x91f0c + (uint32_t)(theme.mZone * 16 + theme.mAct * 8) * 3 + 8) >> 24) * 8);
+				if (palette + 0x60 > romSize)
+					return false;
+				RomPatch patch;
+				patch.mAddress = palette + 0x20;
+				for (int row = 0; row < 2; ++row)
+				{
+					for (int k = 0; k < 16; ++k)
+						add16(patch.mData, snowzone::getColors(isCave, row == 1)[k]);
+				}
+				act.mRomPatches.push_back(patch);
+				return true;
 			}
 
 			void finishAct(Act& act, const Builder& builder)
@@ -5744,6 +5811,14 @@ namespace n3ds
 					act.mWeather = Weather::CONFETTI;
 					act.mBackdrop = Backdrop::OWN;
 					act.mHue = ((seed & 1) == 0) ? 0 : act.mHue;
+				}
+				if (isSnow(theme))
+				{
+					act.mSnow = hasArena ? Act::Snow::CAVE : Act::Snow::FOREST;
+					act.mMusic = SNOW_MUSIC;
+					act.mWeather = hasArena ? Weather::STARDUST : Weather::SNOW;
+					act.mBackdrop = Backdrop::OWN;
+					act.mHue = 0;
 				}
 				act.mBottom = std::min((theme.mLowestRow + 2) * PIECE, NUM_ROWS * PIECE);
 				Builder builder(act, theme, zone, seed);
@@ -6198,6 +6273,15 @@ namespace n3ds
 					continue;
 				if (isPark(theme) && isRobotnikland(name))
 					return PARK_CODE;
+				if (isSnow(theme))
+				{
+					for (int k = 0; k < NUM_SNOW_NAMES; ++k)
+					{
+						if (std::string(theme.mNames[k / 8]) + " " + theme.mNames[8 + k % 8] == name)
+							return (uint8_t)(SNOW_CODE + k);
+					}
+					continue;
+				}
 				for (int k = 0; k < 64; ++k)
 				{
 					if (std::string(theme.mNames[k / 8]) + " " + theme.mNames[8 + k % 8] == name)
@@ -6219,9 +6303,10 @@ namespace n3ds
 				return "Robotnikland";
 			for (const Theme& theme : getThemes())
 			{
-				if (theme.mZone != zone || code < 0x80 || code >= 0xc0 || !name.empty())
+				const int number = isSnow(theme) ? (code - SNOW_CODE) : (code >= 0xc0) ? -1 : (code - 0x80);
+				if (theme.mZone != zone || number < 0 || !name.empty())
 					continue;
-				name = std::string(theme.mNames[(code & 0x3f) / 8]) + " " + theme.mNames[8 + (code & 7)];
+				name = std::string(theme.mNames[number / 8]) + " " + theme.mNames[8 + (number & 7)];
 				for (size_t k = 1; k < name.length(); ++k)
 				{
 					if (name[k] >= 'A' && name[k] <= 'Z' && name[k - 1] != ' ')
@@ -6450,7 +6535,9 @@ namespace n3ds
 				clearMovingSand(act, zone);
 				// Where the ground goes down and the middle route straight on, that's a way to get there as well
 				const int waysToMiddle = act.mWaysUp[0] + std::min(act.mForks, 2);
-				if (!act.isValid() || (tries < 14 && !act.mIsDuel && (waysToMiddle < 1 || act.mWaysUp[1] < 1 || waysToMiddle + act.mWaysUp[1] < ((tries < 4) ? 4 : 3))) || !isPlayable(act) || !makeLayout(act, zone))
+				if (!act.isValid() || (tries < 14 && !act.mIsDuel && (waysToMiddle < 1 || act.mWaysUp[1] < 1 || waysToMiddle + act.mWaysUp[1] < ((tries < 4) ? 4 : 3))) || !isPlayable(act))
+					continue;
+				if ((isSnow(theme) && !paintSnow(act, theme, zone, rom, romSize, seed)) || !makeLayout(act, zone))
 					continue;
 				act.mSeed = seed;
 				act.mName = getName(theme, (wishes.mNameSeed != 0) ? wishes.mNameSeed : seed);

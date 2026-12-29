@@ -46,6 +46,8 @@ public:
 	uint64 prepareMeetingMusic();		// For Eggspionage
 	uint64 prepareCorneredMusic();		// The same, when everybody accuses the same one
 	uint64 prepareWawarioMusic();		// Oh no
+	uint64 prepareSnowMusic(bool isCave);	// For the Act Machine's snow zone
+	void setReplacement(uint64 sfxId, uint64 replacement);
 	uint64 prepareQuizMusic();			// For Robotnik's Quiz
 	void moveMenuMusicToIngame();
 	void moveIngameMusicToMenu();

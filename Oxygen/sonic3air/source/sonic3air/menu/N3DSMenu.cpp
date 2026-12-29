@@ -1666,7 +1666,7 @@ void N3DSMenu::rebuildTabs()
 				uint8 zone = 0;
 				uint8 act = 0;
 				n3ds::madeact::getTheme(k, zone, act);
-				String text(0, "%s", (k == n3ds::madeact::ROBOTNIKLAND) ? "Robotnikland" : n3ds::challenges::getZoneName(zone));
+				String text(0, "%s", (k == n3ds::madeact::ROBOTNIKLAND) ? "Robotnikland" : (k == n3ds::madeact::SNOW_ZONE) ? "Frostpine" : n3ds::challenges::getZoneName(zone));
 				text.upperCase();
 				entry.addOption(text.toStdString(), (uint32)(k + 1));
 			}
@@ -5430,8 +5430,8 @@ void N3DSMenu::renderCredits(float alpha)
 		{ "ROBOTNIKLAND'S GOLDEN STATUE", "The Sonic CD team", "Inspired by theirs in Wacky Workbench. Better not touch it" }
 		},
 		{
-			{ "WHO'S THE SPY?, CORNERED!, FINAL ANSWER, WAWARIO'S THEME", "Claude", "Songs for this port, played by the instruments of the game itself" },
-			{ "MELODIES THEY BORROW FROM, WITH LOVE", "Falk, Toby Fox, David Javelosa, SEGA", "Ode to Shattered Illusions, Deltarune, Mean Bean Machine, Chaotix" },
+			{ "WHO'S THE SPY?, CORNERED!, FINAL ANSWER, WAWARIO, FROSTPINE", "Claude", "Songs for this port, played by the instruments of the game itself" },
+			{ "MELODIES THEY BORROW FROM, WITH LOVE", "Falk, Toby Fox, D. Javelosa, D. Wise, E. Fischer, SEGA", "Ode to Shattered Illusions, Deltarune, Mean Bean Machine, Chaotix,\nand the snow levels of Donkey Kong Country 1 and 2" },
 			{ "WAWARIO", "A fan character, let in by heccfluffin", "Nobody else would have! The MIDI behind his theme is by MrCheese_-" },
 			{ "ROLES IN EGGSPIONAGE", "Town of Us (eDonnes124)", "Many of them are inspired by that mod for Among Us" },
 			{ "ESPIO: THE SPRITES OF MANY PEOPLE", "Geo the Fox, Deebs, Tanuke, Radth, Silverbolt", "Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash,\nCylent Nite, Sparks, Darkshrine, T0ms0nic, Fox Omega, Bonzai,\nDamien, Zach \"Zin\" Furr, Tails Fox, MKAmeX, Motoroach,\nDolphman" },

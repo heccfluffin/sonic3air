@@ -22,7 +22,7 @@ namespace n3ds
 		enum class Rank : uint8_t { C = 0, B, A, S };
 		inline char getLetter(Rank rank)  { return "CBAS"[(int)rank & 3]; }
 
-		static const int NUM_THEMES = 8;
+		static const int NUM_THEMES = 9;
 		static const int ZONE_ACTS = 2;
 		static const int GAUNTLET_LIVES = 3;
 		static const int ACTS_PER_BOX = 10;				// Each tenth act brings a Bonus Box

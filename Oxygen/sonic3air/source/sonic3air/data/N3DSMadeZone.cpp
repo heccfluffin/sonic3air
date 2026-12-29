@@ -39,6 +39,8 @@ namespace n3ds
 			madeact::Act gBefore;		// While gAct is a prison
 			int gFrames = 0;
 			int gGateX = 0;
+			std::vector<madeact::RomPatch> gOwnRom;		// What was there before
+			std::vector<uint16> gTileWords;
 			int gArrivalHeight = 0;
 			int gGateFrames = 0;		// Since the character went through
 			bool gIsPosing = false;
@@ -458,6 +460,55 @@ namespace n3ds
 			limits[7] = (uint8)bottom;
 		}
 
+		// Own shapes and colors, see "N3DSSnowZone"
+		void setPatches()
+		{
+			uint8* rom = emu().getRom();
+			gOwnRom.clear();
+			for (const madeact::RomPatch& patch : gAct.mRomPatches)
+			{
+				madeact::RomPatch own;
+				own.mAddress = patch.mAddress;
+				own.mData.assign(rom + patch.mAddress, rom + patch.mAddress + patch.mData.size());
+				gOwnRom.push_back(own);
+				memcpy(rom + patch.mAddress, &patch.mData[0], patch.mData.size());
+			}
+		}
+
+		void restorePatches()
+		{
+			for (const madeact::RomPatch& patch : gOwnRom)
+				memcpy(emu().getRom() + patch.mAddress, &patch.mData[0], patch.mData.size());
+			gOwnRom.clear();
+		}
+
+		// The game loads the zone's own patterns in the course of some frames, and again after each special stage: whenever there's something else, the new ones take over
+		void updateTiles()
+		{
+			if (gAct.mTileNumbers.empty())
+				return;
+			EmulatorInterface& emulatorInterface = emu();
+			if ((emulatorInterface.readMemory8(0xfffff600) & 0x7f) != 0x0c)
+				return;
+			if ((int8)emulatorInterface.readMemory8(0xfffff711) > 0)
+			{
+				// IceCap changes a lot of its colors on its own, depending on where the character is there
+				const std::vector<uint8>& colors = gAct.mRomPatches.back().mData;
+				for (uint32 k = 0; k + 1 < colors.size(); k += 2)
+					emulatorInterface.writeMemory16(0xfffffc40 + k, (uint16)((colors[k] << 8) | colors[k + 1]));
+			}
+			const uint8* vram = emulatorInterface.getVRam();
+			for (size_t k = 0; k < gAct.mTileNumbers.size(); ++k)
+			{
+				const uint16 address = (uint16)(gAct.mTileNumbers[k] * 32);
+				const uint16* words = &gTileWords[k * 16];
+				if (memcmp(vram + address, words, 32) == 0)
+					continue;
+				for (uint16 i = 0; i < 16; ++i)
+					emulatorInterface.writeVRam16((uint16)(address + i * 2), words[i]);
+			}
+		}
+
 		void restoreLimits()
 		{
 			if (gLimitsAddress != 0)
@@ -467,6 +518,11 @@ namespace n3ds
 
 		void setUp()
 		{
+			restorePatches();
+			setPatches();
+			gTileWords.resize(gAct.mTiles.size() / 2);
+			for (size_t k = 0; k < gTileWords.size(); ++k)
+				gTileWords[k] = (uint16)((gAct.mTiles[k * 2] << 8) | gAct.mTiles[k * 2 + 1]);
 			restoreLimits();
 			setLimits();
 			std::vector<uint8> objects;
@@ -515,6 +571,8 @@ namespace n3ds
 			madebackdrop::prepare(gAct);
 			if (gAct.mMusic != 0)
 				setMusic(gAct.mMusic);
+			if (gAct.mSnow != madeact::Act::Snow::NONE)
+				AudioOut::instance().setReplacement(madeact::SNOW_MUSIC, AudioOut::instance().prepareSnowMusic(gAct.mSnow == madeact::Act::Snow::CAVE));
 			titlecard::setName(gAct.mName, gAct.mZone);
 		}
 
@@ -522,8 +580,10 @@ namespace n3ds
 		{
 			RawDataCollection::instance().clearOverrides();
 			restoreLimits();
+			restorePatches();
 			titlecard::clear();
 			setMusic(-1);
+			AudioOut::instance().setReplacement(0, 0);
 			setHue(0);
 			madeguests::clear();
 			madevisitors::clear();
@@ -793,6 +853,7 @@ namespace n3ds
 		{
 			if (!gAct.isValid())
 				return;
+			updateTiles();
 			const int cameraX = emu().readMemory16(0xffffee80);
 			const int cameraY = (int16)emu().readMemory16(0xffffee84);
 			if (gAct.mLoopWidth == 0)

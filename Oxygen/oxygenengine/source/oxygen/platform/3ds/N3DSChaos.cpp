@@ -204,6 +204,8 @@ namespace n3ds
 					daily.mSeed = date * 2654435761u;
 					if (daily.mTheme == madeact::CARNIVAL_NIGHT && (daily.mSeed >> 20) % 2 == 0)
 						daily.mTheme = madeact::ROBOTNIKLAND;			// The other days stay the same as in older builds
+					if (daily.mTheme == 2 && (daily.mSeed >> 20) % 2 == 0)
+						daily.mTheme = madeact::SNOW_ZONE;
 					madeact::getTheme(daily.mTheme, daily.mZone, daily.mAct);
 				}
 				if (daily.mIsDoom)

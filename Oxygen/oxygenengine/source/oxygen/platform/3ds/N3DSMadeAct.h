@@ -56,6 +56,17 @@ namespace n3ds
 			uint8_t mUp = 0;			// How high over the ground, for those in the air
 			int8_t mSecret = -1;		// The cave that a stone head keeps shut
 		};
+		struct Decor					// Only in the snow zone, see "N3DSSnowZone"
+		{
+			int mX = 0, mY = 0;			// The middle of its lower edge
+			uint8_t mKind = 0;
+			bool mFlipped = false;
+		};
+		struct RomPatch					// What has to look different in the ROM while the act is there
+		{
+			uint32_t mAddress = 0;
+			std::vector<uint8_t> mData;
+		};
 		struct Secret					// What looks like a wall there isn't one
 		{
 			int mFromX = 0, mToX = 0, mFromY = 0, mToY = 0;
@@ -198,6 +209,15 @@ namespace n3ds
 			std::vector<uint8_t> mBlockData;	// The same for blocks, 8 bytes each
 			std::vector<uint16_t> mBlockNumbers;
 
+			// The snow zone paints everything on its own, see "N3DSSnowZone"
+			enum class Snow : uint8_t { NONE = 0, FOREST, CAVE };
+			Snow mSnow = Snow::NONE;
+			std::vector<uint8_t> mTiles;		// Patterns, 32 bytes each...
+			std::vector<uint16_t> mTileNumbers;	// ... and where they go
+			std::vector<uint16_t> mBlockShapes;	// The number of each new block's shape: one byte for each way through a loop
+			std::vector<RomPatch> mRomPatches;	// Shapes and colors
+			std::vector<Decor> mDecors;			// From left to right
+
 			inline int getWidth() const  { return mColumns * PIECE; }
 			inline bool isValid() const  { return mColumns > 0; }
 		};
@@ -205,13 +225,15 @@ namespace n3ds
 		int getNumThemes();
 		static const int CARNIVAL_NIGHT = 3;
 		static const int DEATH_EGG = 6;
-		static const int ROBOTNIKLAND = 7;			// The last theme: Carnival Night, under new management
+		static const int ROBOTNIKLAND = 7;			// Carnival Night, under new management
+		static const uint8_t SNOW_MUSIC = 0x20;		// It gets the number of a song that only the Competition mode has, and that one is replaced while the act is there
+		static const int SNOW_ZONE = 8;				// Frostpine: IceCap's hills, but everything on them is new. A forest, then a cave
 		// Other places that borrow one of the game's acts, for the notes to friends as well
 		static const uint8_t CODE_GOLDEN_VAULT = 0xd0;
 		static const uint8_t CODE_ESCAPE_ZONE = 0xd1;
 		static const uint8_t CODE_NOWHERE = 0xd2;		// Prisons, see below
 		static const uint8_t CODE_TIME_OUT = 0xd3;
-		inline bool isMadeActCode(uint8_t code)  { return code >= 0x80 && code <= 0xc0; }
+		inline bool isMadeActCode(uint8_t code)  { return (code >= 0x80 && code <= 0xc0) || code >= 0xd8; }
 		inline bool isRobotnikland(const std::string& name)  { return name == "ROBOTNIKLAND"; }
 		void getTheme(int index, uint8_t& zone, uint8_t& act);
 
