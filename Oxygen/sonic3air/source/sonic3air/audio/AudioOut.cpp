@@ -214,12 +214,12 @@ uint64 AudioOut::prepareMeetingMusic()
 {
 	static const std::string SONG_KEY = "n3ds_meeting_music";
 #if defined(PLATFORM_3DS)
-	// Eggspionage's meetings: the port's own song, see build/_3ds/music/meeting. All of it is the loop
+	// Eggspionage's meetings: the port's own song, for the game's sound driver. See build/_3ds/music/meeting.py
 	static bool isAdded = false;
 	if (!isAdded)
 	{
 		isAdded = true;
-		mAudioCollection.addMusicFile(SONG_KEY, L"n3ds:meeting", 0.7f, AudioCollection::Package::ORIGINAL);
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:meeting", 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
 		determineActiveSourceRegistrations();
 	}
 #endif

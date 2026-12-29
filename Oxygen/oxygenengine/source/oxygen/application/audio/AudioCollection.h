@@ -91,6 +91,7 @@ public:
 	bool loadFromJson(const std::wstring& basepath, const std::wstring& filename, Package package);
 
 	void addMusicFile(const std::string& keyString, const std::wstring& filename, float volume, Package package, uint32 loopStart = 0);		// A single looping track, without a JSON file
+	void addEmulatedMusicFile(const std::string& keyString, const std::wstring& filename, uint8 emulatedId, float volume, Package package);	// One for the sound driver
 
 	void determineActiveSourceRegistrations(bool preferOriginalSoundtrack);
 

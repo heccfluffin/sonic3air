@@ -183,7 +183,7 @@ target_link_libraries(oxygen s3air_3ds_modbrowser_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_mechasonic_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/mechasonic.ogg)
 target_link_libraries(oxygen s3air_3ds_mechasonic_song_data)
 # And the one of Eggspionage's meetings
-dkp_add_embedded_binary_library(s3air_3ds_meeting_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/meeting.ogg)
+dkp_add_embedded_binary_library(s3air_3ds_meeting_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/meeting.smps)
 target_link_libraries(oxygen s3air_3ds_meeting_song_data)
 # And the number of Robotnik's phone, for the Sonic Gear
 dkp_add_embedded_binary_library(s3air_3ds_dialing_data ${CMAKE_CURRENT_SOURCE_DIR}/music/dialing.ogg)

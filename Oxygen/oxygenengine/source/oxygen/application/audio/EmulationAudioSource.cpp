@@ -9,6 +9,9 @@
 #include "oxygen/pch.h"
 #include "oxygen/platform/3ds/N3DSProfiler.h"
 #include "oxygen/application/audio/EmulationAudioSource.h"
+#if defined(PLATFORM_3DS)
+	#include "meeting_smps.h"
+#endif
 #include "oxygen/application/Configuration.h"
 
 #if defined(PLATFORM_VITA) // For the emergency unloads
@@ -57,6 +60,14 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 
 	if (!mFilename.empty())
 	{
+	#if defined(PLATFORM_3DS)
+		if (filename == L"n3ds:meeting")		// Built into the game (build/_3ds/music/meeting.smps)
+		{
+			mCompressedContent.assign(meeting_smps, meeting_smps + meeting_smps_size);
+			mHasLayers = true;
+		}
+		else
+	#endif
 		if (!FTX::FileSystem->readFile(filename, mCompressedContent))
 		{
 			RMX_ERROR("Failed to load audio file '" << *WString(filename).toString() << "': File not found", );
@@ -179,6 +190,9 @@ AudioSourceBase::State EmulationAudioSource::startupInternal()
 	mSoundEmulation.init(Configuration::instance().mAudio.mSampleRate, 60.0);
 	mSoundDriver.reset();
 	mSoundDriver.playSound(mSoundId);
+#if defined(PLATFORM_3DS)
+	mLayers.reset();
+#endif
 	SDL_UnlockMutex(mMutex);
 
 	return State::STREAMING;
@@ -222,7 +236,11 @@ bool EmulationAudioSource::jobFunc()
 	while (mAudioBuffer.getLengthInSec() < targetTime && shouldJobBeRunning())
 	{
 		const SoundDriver::UpdateResult updateResult = mSoundDriver.update();
+	#if defined(PLATFORM_3DS)
+		const std::vector<SoundChipWrite>& writes = mHasLayers ? mLayers.process(mSoundDriver.getSoundChipWrites(), n3ds::songlayers::getTension()) : mSoundDriver.getSoundChipWrites();
+	#else
 		const std::vector<SoundChipWrite>& writes = mSoundDriver.getSoundChipWrites();
+	#endif
 		bool isPlaying = (updateResult == SoundDriver::UpdateResult::CONTINUE);
 
 		static int16 soundBuffer[0x10000];

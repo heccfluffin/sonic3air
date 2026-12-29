@@ -13,6 +13,7 @@
 #include "sonic3air/menu/N3DSGearActors.h"
 #include "sonic3air/menu/N3DSGearRadar.h"
 #include "oxygen/drawing/DrawerTexture.h"
+#include "oxygen/platform/3ds/N3DSGuests.h"
 #include "sonic3air/menu/N3DSSpyJobs.h"
 
 #include <map>
@@ -46,6 +47,10 @@ namespace n3ds
 			int getPercent() const;
 			bool hasFailed() const				{ return mFailed; }		// Not the right ROM
 
+			// Characters from mods. They're drawn like one of the crew, with the number from here. -1 if there's no such one
+			int getCostume(const guests::Look& look);
+			void clearCostumes();
+
 			void drawLogo(float ticks, int centerX, int y, const Color& color);
 			void drawRoom(int room, int x, int y, const Color& color);
 			void setBackdrop(int station);		// For its little game
@@ -66,6 +71,7 @@ namespace n3ds
 			Picture* getActorPicture(int character, const gear::SpriteFrame* frame, bool flip);
 			Picture* getNorbertPicture(uint8 frame, bool flip);
 			Picture* getCrewPicture(int character, Pose pose, float ticks, bool flip, int& outBottom);
+			Picture* getGuestPicture(int costume, Pose pose, float ticks, bool flip, int& outBottom);
 			static void draw(const Picture& picture, float x, float y, float size, const Color& color);
 			bool prepareRooms();
 			void prepareLogo();
@@ -92,6 +98,15 @@ namespace n3ds
 			gear::Actor mActors[3];
 			gear::SpriteFrame mNorbertStand;
 			std::map<uint64, std::unique_ptr<Picture>> mPictures;
+			static const int FIRST_COSTUME = 100;
+			struct Costume
+			{
+				guests::Look mLook;
+				guests::Guest mGuest;
+				bool mIsThere = false;
+				std::unique_ptr<Picture> mPictures[guests::NUM_FRAMES][2];
+			};
+			std::vector<std::unique_ptr<Costume>> mCostumes;
 		};
 	}
 }

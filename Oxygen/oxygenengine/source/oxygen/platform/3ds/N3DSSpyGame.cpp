@@ -163,6 +163,98 @@ namespace n3ds
 		int getRepairRoom(Sabotage sabotage)	{ return getMap().mRepairRoom[(sabotage == Sabotage::LIGHTS) ? 0 : 1]; }
 		int getRepairX(Sabotage sabotage)		{ return getMap().mRepairX[(sabotage == Sabotage::LIGHTS) ? 0 : 1]; }
 
+		float Tension::getWeight(Say say)
+		{
+			switch (say)
+			{
+				case Say::WITNESS:
+				case Say::VENTED:
+				case Say::PROOF:
+				case Say::BACK:
+				case Say::TAMPER:
+				case Say::BET:
+					return 1.6f;
+				case Say::LIAR:
+				case Say::SELFREPORT:
+				case Say::SAWYOU:
+				case Say::VOTEFOR:
+				case Say::LASTCHANCE:
+				case Say::HOHO:
+					return 1.1f;
+				case Say::SUSPECT:
+				case Say::AGREE:
+				case Say::NEAR:
+				case Say::STALKS:
+				case Say::CHANGED:
+				case Say::BEFORE:
+				case Say::NOTWITHME:
+				case Say::NOTTHERE:
+				case Say::NOVENT:
+				case Say::METHERE:
+				case Say::ODD:
+				case Say::MISLED:
+				case Say::ASK_YOU:
+					return 0.7f;
+				case Say::DENY:
+				case Say::NOTSELF:
+				case Say::FRAMED:
+				case Say::SPARED:
+				case Say::FLED:
+				case Say::QUICK:
+				case Say::QUIET:
+				case Say::COVERS:
+				case Say::ASK_WHY:
+				case Say::NOTYOU:
+				case Say::WATCH:
+					return 0.4f;
+				case Say::CALM:
+				case Say::JOKE:
+				case Say::GRATEFUL:
+				case Say::SORRY:
+				case Say::CONVINCED:
+				case Say::SKIP:
+				case Say::WASWITHME:
+					return -0.5f;
+				default:
+					return 0.0f;
+			}
+		}
+
+		int Tension::update(const Game& game)
+		{
+			if (game.getPhase() == Phase::VOTING)
+				return 2;
+			if (game.getPhase() != Phase::TALKING)
+			{
+				reset();
+				return 0;
+			}
+			const std::vector<Line>& lines = game.getLines();
+			if (lines.size() < mLines)
+				mLines = 0;
+			for (; mLines < lines.size(); ++mLines)
+				mHeat = std::max(0.0f, std::min(mHeat + getWeight(lines[mLines].mSay), 5.0f));
+			mHeat = std::max(0.0f, mHeat - 1.0f / (7.0f * TICKS));
+
+			// The last seconds are always exciting
+			int level = (mHeat >= 3.2f) ? 2 : (mHeat >= 1.5f) ? 1 : 0;
+			const int left = game.getTalkingTicksLeft();
+			level = std::max(level, (left < 10 * TICKS) ? 2 : (left < 20 * TICKS) ? 1 : 0);
+			if (level > mLevel)
+			{
+				mLevel = level;
+				mHold = 7 * TICKS;			// At least three bars
+			}
+			else if (level == mLevel)
+				mHold = std::max(mHold, 2 * TICKS);
+			else if (--mHold <= 0)
+			{
+				--mLevel;
+				mHold = 3 * TICKS;
+			}
+			return mLevel;
+		}
+
 		int Player::getJobsDone() const
 		{
 			int count = 0;

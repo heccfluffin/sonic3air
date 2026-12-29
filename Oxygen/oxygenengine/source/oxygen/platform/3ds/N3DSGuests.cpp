@@ -1300,6 +1300,190 @@ namespace n3ds
 			saveIndex(store, mods);
 			remove(getPath(store, id).c_str());
 		}
+
+
+		// ----- Looks -----
+
+		namespace
+		{
+			struct Dye { const char* mName; uint8_t mColor[3]; };
+			const Dye DYES[NUM_DYES] =
+			{
+				{ "", { 0, 0, 0 } },
+				{ "red", { 208, 40, 48 } }, { "orange", { 240, 128, 32 } }, { "yellow", { 232, 200, 40 } }, { "green", { 48, 168, 56 } }, { "teal", { 24, 160, 168 } },
+				{ "blue", { 56, 88, 224 } }, { "purple", { 136, 72, 208 } }, { "pink", { 240, 120, 184 } }, { "silver", { 160, 168, 184 } }, { "brown", { 144, 88, 48 } }
+			};
+			const char* const SILLY_NAMES[] =
+			{
+				"FREDERICK", "BARNABY", "GERTRUDE", "CLARENCE", "WINIFRED", "BARTHOLOMEW", "DORIS", "REGINALD", "GLADYS", "HUMPHREY",
+				"PRUDENCE", "NIGEL", "ETHEL", "CORNELIUS", "BEATRICE", "ALOYSIUS", "MILDRED", "PERCIVAL", "EUNICE", "THADDEUS",
+				"HORTENSE", "MORTIMER", "BLANCHE", "ARCHIBALD", "PHYLLIS", "CUTHBERT", "MURIEL", "ALGERNON", "IRMGARD", "ZEBEDEE",
+				"KEVIN", "BRENDA", "GARY", "DEBORAH", "STEVE", "PAMELA", "DENNIS", "SHEILA", "TREVOR", "LINDA"
+			};
+			const int NUM_NAMES = (int)(sizeof(SILLY_NAMES) / sizeof(SILLY_NAMES[0]));
+
+			struct Hsl { int mHue; int mRange; int mLuma; };		// Hue in degrees
+			Hsl getHsl(uint32_t color)
+			{
+				const int r = color & 0xff;
+				const int g = color >> 8 & 0xff;
+				const int b = color >> 16 & 0xff;
+				const int high = std::max(r, std::max(g, b));
+				const int range = high - std::min(r, std::min(g, b));
+				int hue = 0;
+				if (range > 0)
+					hue = (high == r) ? (g - b) * 60 / range : (high == g) ? (120 + (b - r) * 60 / range) : (240 + (r - g) * 60 / range);
+				return { (hue + 360) % 360, range, (r * 5 + g * 8 + b * 3) / 16 };
+			}
+			int getHueDistance(int a, int b)
+			{
+				const int distance = std::abs(a - b) % 360;
+				return std::min(distance, 360 - distance);
+			}
+			uint32_t roll(uint32_t& random)
+			{
+				random = random * 1103515245u + 12345u;
+				return random >> 12;
+			}
+		}
+
+		const char* getColor(int dye)	{ return DYES[std::max(0, std::min(dye, NUM_DYES - 1))].mName; }
+
+		std::string getName(const Look& look, const std::string& original)
+		{
+			if (look.mDye == 0 || look.mDye >= NUM_DYES)
+				return original;
+			static const uint32_t VECTOR = getId("VECTOR");
+			// Neighboring colors never share a name, and there's one that everybody has to know: Frederick, the orange Vector
+			const uint32_t first = (look.mGuest == VECTOR) ? (uint32_t)(NUM_NAMES * 7 - 14) : (look.mGuest % NUM_NAMES);
+			return SILLY_NAMES[(first + look.mDye * 7) % NUM_NAMES];
+		}
+
+		void dye(Guest& guest, int dye)
+		{
+			if (dye <= 0 || dye >= NUM_DYES)
+				return;
+			std::vector<uint32_t> counts(guest.mPalette.size(), 0);
+			uint32_t total = 0;
+			for (const int number : { (int)STAND, (int)WALK, (int)ROLL })
+			{
+				for (const uint8_t pixel : guest.mFrames[number].mPixels)
+				{
+					if (pixel != 0 && pixel < counts.size())
+					{
+						++counts[pixel];
+						++total;
+					}
+				}
+			}
+			// The color with the most pixels, unless they're nearly black, white or gray
+			uint32_t hues[36] = { 0 };
+			uint32_t colorful = 0;
+			for (size_t k = 1; k < counts.size(); ++k)
+			{
+				const Hsl color = getHsl(guest.mPalette[k]);
+				if (color.mRange < 56)
+					continue;
+				hues[color.mHue / 10] += counts[k];
+				colorful += counts[k];
+			}
+			int hue = -1;							// Gray ones
+			if (colorful * 6 > total)
+			{
+				uint32_t best = 0;
+				for (int k = 0; k < 36; ++k)
+				{
+					const uint32_t sum = hues[(k + 35) % 36] + hues[k] * 2 + hues[(k + 1) % 36];
+					if (sum > best)
+					{
+						best = sum;
+						hue = k * 10 + 5;
+					}
+				}
+			}
+			const auto isMain = [&](const Hsl& color)
+			{
+				return (hue >= 0) ? (color.mRange >= 32 && getHueDistance(color.mHue, hue) <= 24) : (color.mRange < 56 && color.mLuma > 12 && color.mLuma < 150);
+			};
+			uint64_t lumas = 0;
+			uint32_t pixels = 0;
+			for (size_t k = 1; k < counts.size(); ++k)
+			{
+				const Hsl color = getHsl(guest.mPalette[k]);
+				if (isMain(color))
+				{
+					lumas += (uint64_t)color.mLuma * counts[k];
+					pixels += counts[k];
+				}
+			}
+			const int middle = std::max((pixels > 0) ? (int)(lumas / pixels) : 1, 24);
+			for (size_t k = 1; k < counts.size(); ++k)
+			{
+				const Hsl color = getHsl(guest.mPalette[k]);
+				if (!isMain(color))
+					continue;
+				// Darker towards black, brighter towards white
+				uint32_t result = guest.mPalette[k] & 0xff000000;
+				const int light = color.mLuma * 256 / middle;
+				for (int i = 0; i < 3; ++i)
+				{
+					const int target = DYES[dye].mColor[i];
+					const int value = (light <= 256) ? (target * light / 256) : (target + (255 - target) * std::min(light - 256, 220) / 320);
+					result |= (uint32_t)std::max(0, std::min(value, 255)) << (i * 8);
+				}
+				guest.mPalette[k] = result;
+			}
+		}
+
+		std::vector<Look> cast(const std::vector<Look>& humans, const std::vector<uint32_t>& known, uint32_t seed)
+		{
+			std::vector<Look> looks(MAX_SEATS);
+			std::vector<uint32_t> ids;
+			for (const uint32_t id : known)
+			{
+				if (id != 0 && std::find(ids.begin(), ids.end(), id) == ids.end())
+					ids.push_back(id);
+			}
+			std::sort(ids.begin(), ids.end());			// The order doesn't matter
+			std::vector<std::string> names;
+			const auto isTaken = [&](const Look& look)
+			{
+				int same = 0;
+				for (const Look& other : looks)
+				{
+					if (other == look)
+						return true;
+					same += (other.mGuest == look.mGuest) ? 1 : 0;
+				}
+				return same >= 2 || (look.mDye != 0 && std::find(names.begin(), names.end(), getName(look, "")) != names.end());
+			};
+			const size_t numHumans = std::min(humans.size(), looks.size());
+			for (size_t k = 0; k < numHumans; ++k)
+			{
+				if (std::find(ids.begin(), ids.end(), humans[k].mGuest) == ids.end())
+					continue;
+				looks[k] = humans[k];
+				if (looks[k].mDye != 0)
+					names.push_back(getName(looks[k], ""));
+			}
+			if (ids.empty())
+				return looks;
+			uint32_t random = seed * 2654435761u + 99;
+			const uint32_t chance = (uint32_t)std::min(18 + (int)ids.size() * 6, 60);			// In percent. The crew wants to go, too
+			for (size_t k = numHumans; k < looks.size(); ++k)
+			{
+				const bool comes = (roll(random) % 100 < chance);
+				Look look;
+				look.mGuest = ids[roll(random) % ids.size()];
+				look.mDye = (roll(random) % 5 < 2) ? 0 : (uint8_t)(1 + roll(random) % (NUM_DYES - 1));
+				if (!comes || isTaken(look))
+					continue;
+				looks[k] = look;
+				if (look.mDye != 0)
+					names.push_back(getName(look, ""));
+			}
+			return looks;
+		}
 	}
 }
 

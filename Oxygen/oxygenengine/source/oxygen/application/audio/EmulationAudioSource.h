@@ -11,6 +11,9 @@
 #include "oxygen/application/audio/AudioSourceBase.h"
 #include "oxygen/simulation/sound/SoundEmulation.h"
 #include "oxygen/simulation/sound/SoundDriver.h"
+#if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSSongLayers.h"
+#endif
 
 
 class EmulationAudioSource : public AudioSourceBase, public rmx::JobBase
@@ -46,6 +49,10 @@ private:
 
 	SoundEmulation mSoundEmulation;
 	SoundDriver mSoundDriver;
+#if defined(PLATFORM_3DS)
+	n3ds::songlayers::Mixer mLayers;		// Only for the song that has them
+	bool mHasLayers = false;
+#endif
 
 	SDL_mutex* mMutex = nullptr;
 	float mPrecacheTime = 0.0f;

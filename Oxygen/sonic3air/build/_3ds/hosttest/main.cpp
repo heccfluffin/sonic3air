@@ -29,6 +29,7 @@
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSQuiz.h"
+#include "oxygen/platform/3ds/N3DSSongLayers.h"
 #include "oxygen/platform/3ds/N3DSSpyGame.h"
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
 #include "oxygen/platform/3ds/N3DSMachine.h"
@@ -4706,6 +4707,10 @@ struct SpyParty
 			mConsoles.emplace_back();
 			mConsoles.back().mSession = n3ds::spynet::Session(k == 0, 100 + k, "Console " + std::to_string(k), 9, (uint8_t)(k / 2));		// Two of them want the same one each time
 			mConsoles.back().mRandom = 1000 + k * 77;
+			std::vector<uint32_t> ids;
+			for (uint32_t id = 1; id <= n3ds::guests::MAX_GUESTS; ++id)
+				ids.push_back(id * 7919);
+			mConsoles.back().mSession.setKnownGuests(ids);			// As many as possible, for the largest packets
 		}
 	}
 
@@ -4855,9 +4860,161 @@ struct SpyParty
 	}
 };
 
+static void songLayers()
+{
+	using namespace n3ds::songlayers;
+	typedef SoundChipWrite::Target Target;
+	const auto make = [](Target target, uint8 address, uint8 data)
+	{
+		SoundChipWrite write;
+		write.mTarget = target;
+		write.mAddress = address;
+		write.mData = data;
+		return write;
+	};
+	// Bass with algorithm 0, middle with 4, a bell and hats, and a bit of a drum
+	const std::vector<SoundChipWrite> start = { make(Target::YAMAHA_FMI, 0xb0, 0x30), make(Target::YAMAHA_FMI, 0x40, 25), make(Target::YAMAHA_FMI, 0x4c, 10),
+		make(Target::YAMAHA_FMII, 0xb0, 0x24), make(Target::YAMAHA_FMII, 0x40, 30), make(Target::YAMAHA_FMII, 0x48, 12), make(Target::YAMAHA_FMII, 0x4c, 14),
+		make(Target::SN76489, 0, 0x92), make(Target::SN76489, 0, 0xf3), make(Target::SN76489, 0, 0x85), make(Target::YAMAHA_FMI, 0x2a, 0xc0) };
+	const std::vector<SoundChipWrite> later = { make(Target::YAMAHA_FMI, 0x2a, 0xc0) };
+	Mixer mixer;
+	mixer.reset();
+	std::vector<SoundChipWrite> out = mixer.process(start, 0);
+	check(out.size() == start.size() && out[1].mData == 25 && out[2].mData == 0x7f, "calm: no bass, but its instrument stays what it is");
+	check(out[4].mData == 30 && out[5].mData > 12 && out[5].mData < 40 && out[6].mData - out[5].mData == 2, "the middle is quiet");
+	check(out[7].mData == 0x92 && out[8].mData > 0xf3 && out[9].mData == 0x85, "the bells are as loud as always, and the hats aren't");
+	check(out[10].mData == 0x80, "no drums");
+	int frame = 1;
+	for (; frame < 100; ++frame)
+		mixer.process(later, 0);
+	int first = -1;
+	int bass = 0x7f, middle = 0x7f, hats = 0, drum = 0x80;
+	bool louder = true;
+	for (; frame < 250; ++frame)
+	{
+		out = mixer.process(later, 2);
+		if (out.size() > 1 && first < 0)
+			first = frame;
+		drum = out[0].mData;
+		for (size_t k = 1; k < out.size(); ++k)
+		{
+			int& value = (out[k].mTarget == Target::SN76489) ? hats : (out[k].mTarget == Target::YAMAHA_FMI) ? bass : middle;
+			if (out[k].mTarget == Target::YAMAHA_FMII && out[k].mAddress != 0x4c)
+				continue;
+			louder = louder && (out[k].mTarget == Target::SN76489 || (int)out[k].mData < value);
+			value = out[k].mData;
+		}
+	}
+	check(first == 128, "the other layers wait for the beat (frame " + std::to_string(first) + ")");
+	check(louder && bass == 10 && middle == 14 && hats == 0xf3 && drum == 0xc0, "and then all of it is as loud as it was written");
+	int silent = -1;
+	for (int k = 0; k < 400 && silent < 0; ++k)
+	{
+		out = mixer.process(later, 0);
+		silent = (out[0].mData == 0x80) ? k : -1;
+	}
+	check(silent > 100 && silent < 180, "calm again: it fades out within " + std::to_string(silent) + " frames");
+}
+
+static void spyGuests()
+{
+	using namespace n3ds::guests;
+	Guest espio;
+	const uint32_t id = getId("ESPIO");
+	check(load(id, espio) && espio.mInfo.mName == "ESPIO" && espio.mInfo.mIsBuiltIn, "Espio is always there");
+	bool complete = true;
+	for (const n3ds::guests::Frame& frame : espio.mFrames)
+		complete = complete && frame.mWidth > 8 && frame.mPixels.size() == (size_t)frame.mWidth * frame.mHeight;
+	check(complete, "with all of his pictures");
+	std::set<std::vector<uint32_t>> palettes = { espio.mPalette };
+	std::set<std::string> names;
+	bool same = true;
+	for (int k = 1; k < NUM_DYES; ++k)
+	{
+		Guest other = espio;
+		dye(other, k);
+		palettes.insert(other.mPalette);
+		names.insert(getName({ id, (uint8_t)k }, "ESPIO"));
+		same = same && other.mPalette.size() == espio.mPalette.size() && other.mPalette[0] == espio.mPalette[0];
+	}
+	check((int)palettes.size() == NUM_DYES && same, "in all colors");
+	check((int)names.size() == NUM_DYES - 1 && names.count("ESPIO") == 0, "each with another silly name");
+	check(getName({ id, 0 }, "ESPIO") == "ESPIO" && getName({ getId("VECTOR"), 2 }, "VECTOR") == "FREDERICK" && std::string(getColor(2)) == "orange", "and there's Frederick, the orange Vector");
+
+	// Who comes along
+	const std::vector<uint32_t> known = { id, getId("VECTOR"), getId("AMY"), getId("MIGHTY"), getId("RAY") };
+	std::vector<uint32_t> turned(known.rbegin(), known.rend());
+	int guests = 0, repainted = 0, none = 0;
+	bool unique = true, repeats = true, mine = true;
+	std::map<uint32_t, int> each;
+	for (uint32_t seed = 1; seed <= 400; ++seed)
+	{
+		const Look own = { getId("VECTOR"), 2 };
+		const std::vector<Look> looks = cast({ own }, known, seed);
+		repeats = repeats && looks == cast({ own }, turned, seed);
+		mine = mine && looks[0] == own;
+		std::set<std::string> taken;
+		int count = 0;
+		for (size_t k = 1; k < looks.size(); ++k)
+		{
+			if (looks[k].mGuest == 0)
+				continue;
+			++count;
+			++each[looks[k].mGuest];
+			repainted += (looks[k].mDye != 0) ? 1 : 0;
+			unique = unique && taken.insert(getName(looks[k], std::to_string(looks[k].mGuest))).second && !(looks[k] == own);
+		}
+		guests += count;
+		none += (count == 0) ? 1 : 0;
+	}
+	check(repeats && mine, "the same seed means the same guests, in any order");
+	check(unique, "nobody's there twice");
+	check(guests > 400 * 4 && guests < 400 * 9 && none < 10, "about " + std::to_string(guests / 400) + " of the 14 CPUs are guests, and the crew's still there");
+	check(each.size() == known.size() && repainted > guests / 3 && repainted < guests, "all of them come at some time, many in other colors");
+	check(cast({ Look() }, {}, 5) == std::vector<Look>(MAX_SEATS), "without any guests it's just the crew");
+	check(cast({ { 1234, 1 } }, known, 5)[0] == Look(), "somebody who's not known doesn't get in");
+}
+
 static void spyParties()
 {
 	using namespace n3ds;
+	{
+		// Characters from mods: only those that all of them have
+		SpyParty party(3);
+		party.mLoss = 20;
+		party.mConsoles[0].mSession.setKnownGuests({ 11, 22, 33, 44 });
+		party.mConsoles[1].mSession.setKnownGuests({ 22, 33, 55 });
+		party.mConsoles[2].mSession.setKnownGuests({ 33, 22, 44 });
+		party.mConsoles[0].mSession.setLook({ 22, 3 });
+		party.mConsoles[1].mSession.setLook({ 22, 3 });
+		party.mConsoles[2].mSession.setLook({ 44, 0 });
+		party.run(3000);
+		bool common = true, looks = true;
+		for (const SpyParty::Console& console : party.mConsoles)
+		{
+			const std::vector<uint32_t>& ids = console.mSession.getCommonGuests();
+			common = common && std::set<uint32_t>(ids.begin(), ids.end()) == std::set<uint32_t>({ 22, 33 });
+			std::set<int> dyes;
+			int others = 0;
+			for (const spynet::Person& person : console.mSession.getPeople())
+			{
+				if (person.mLook.mGuest == 22)
+					dyes.insert(person.mLook.mDye);
+				else
+					others += (person.mLook == guests::Look()) ? 1 : 0;
+			}
+			looks = looks && dyes.size() == 2 && others == 1;
+		}
+		check(common, "all consoles agree on the guests that everybody has");
+		check(looks, "two of the same get different colors, and somebody unknown isn't there");
+		party.mConsoles[0].mSession.startRound(77);
+		party.run(3000);
+		bool same = true;
+		for (const SpyParty::Console& console : party.mConsoles)
+			same = same && console.mSession.getRoundLooks().size() == (size_t)guests::MAX_SEATS && console.mSession.getRoundLooks() == party.mConsoles[0].mSession.getRoundLooks();
+		check(same && party.mConsoles[0].mSession.getRoundLooks()[0] == guests::Look({ 22, 3 }), "in a round everybody sees the same ones, also for the CPUs");
+		check(party.mDifferent == 0, "and it still runs in step");
+	}
 	for (const int consoles : { 2, 6 })
 	{
 		const std::string who = std::to_string(consoles) + " consoles";
@@ -5085,6 +5242,9 @@ static void spyRounds()
 	int outside = 0;
 	int meetings[3] = { 0 };
 	int thrown[3] = { 0 };
+	int tense[3] = { 0 };
+	int swells = 0;
+	int talks = 0;
 	std::set<int> rooms;
 	const int ROUNDS = 300;
 	for (int seed = 1; seed <= ROUNDS; ++seed)
@@ -5098,9 +5258,19 @@ static void spyRounds()
 		float lastX[MAX_PLAYERS] = { 0.0f };
 		int still[MAX_PLAYERS] = { 0 };
 		int ticks = 0;
+		Tension tension;
+		int lastTense = 0;
 		while (game.getPhase() != Phase::OVER && ++ticks < 20 * 60 * TICKS)
 		{
 			game.update(inputs);
+			const int now = tension.update(game);
+			if (game.getPhase() == Phase::TALKING)
+			{
+				talks += (game.getPhaseTicks() == 1) ? 1 : 0;
+				++tense[now];
+				swells += (now > lastTense) ? 1 : 0;
+			}
+			lastTense = now;
 			EventInfo info;
 			while (game.takeEvent(info))
 			{
@@ -5152,6 +5322,8 @@ static void spyRounds()
 	check(rooms.size() == (size_t)NUM_ROOMS, "all rooms are used");
 	RMX_LOG_INFO("Endings: work " << endings[1] << ", spies out " << endings[2] << ", few left " << endings[3] << ", engine " << endings[4] << ", secret jobs " << endings[5]);
 	check(tricks > ROUNDS / 2, "the spies do " + std::to_string(tricks) + " of their secret jobs");
+	const int talking = tense[0] + tense[1] + tense[2];
+	check(tense[0] * 100 / talking >= 30 && tense[2] * 100 / talking >= 10 && tense[2] * 100 / talking <= 40, "the meetings are calm for " + std::to_string(tense[0] * 100 / talking) + " %, tense for " + std::to_string(tense[2] * 100 / talking) + " %, and it swells " + std::to_string(swells * 10 / std::max(talks, 1)) + " times in ten of them");
 	check(doubles > 10, "two spies strike together " + std::to_string(doubles) + " times");
 	check(getShare(0) < 40 && getShare(1) > 60 && getShare(1) < 95 && getShare(2) >= 86, "seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
 
@@ -6329,7 +6501,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spynet", spyParties }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

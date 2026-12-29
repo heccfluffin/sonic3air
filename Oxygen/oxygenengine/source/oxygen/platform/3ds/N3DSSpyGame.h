@@ -388,6 +388,22 @@ namespace n3ds
 			int8_t mPlace = -1;
 		};
 
+		// How heated a meeting is, for its music: 0 calm, 1 somebody's been accused, 2 it's getting serious. Only listens, so it doesn't change anything
+		class Game;
+		class Tension
+		{
+		public:
+			void reset()						{ *this = Tension(); }
+			int update(const Game& game);		// Once per tick
+			static float getWeight(Say say);
+
+		private:
+			size_t mLines = 0;
+			float mHeat = 0.0f;
+			int mLevel = 0;
+			int mHold = 0;
+		};
+
 		// Everybody writes down whom they see: where, when, and where that one went from there
 		struct Note
 		{

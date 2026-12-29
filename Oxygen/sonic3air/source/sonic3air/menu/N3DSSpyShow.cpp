@@ -18,11 +18,14 @@
 #include "sonic3air/menu/GameMenuBase.h"
 #include "sonic3air/menu/SharedResources.h"
 
+#include "oxygen/application/Configuration.h"
 #include "oxygen/application/EngineMain.h"
 #include "oxygen/application/input/InputManager.h"
+#include "oxygen/application/modding/ModManager.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
+#include "oxygen/platform/3ds/N3DSSongLayers.h"
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
 
 #include <3ds.h>
@@ -154,6 +157,10 @@ namespace n3ds
 		{
 			mCharacter = character;
 			mArt.start();
+			mLook = guests::Look();
+			mGuests = guests::getAll();
+			mGuestsBusy = true;
+			guests::refresh(WString(ModManager::instance().getModsBasePath()).toStdString(), WString(Configuration::instance().mAppDataPath).toStdString() + "guests/");
 			mMap.reset(new Board());
 			showIntro();
 			gear::lendScreen(mMap.get());
@@ -181,6 +188,7 @@ namespace n3ds
 				mMap.reset();
 			}
 			mArt.release();
+			guests::stop();
 		}
 
 		void Show::setState(State state)
@@ -220,6 +228,7 @@ namespace n3ds
 			setup.mMap = mArt.getMapIndex();
 			mMe = 0;
 			mNicknames.clear();
+			mLooks = guests::cast({ mLook }, getKnownGuests(), mSeed);
 			if (mLink != Link::NONE)
 			{
 				// The same for everybody
@@ -231,6 +240,7 @@ namespace n3ds
 				mSize = std::min((int)settings.mSize, NUM_SIZES - 1);
 				mRole = std::min((int)settings.mRole, ROLE_FRIENDS);
 				mSpecials = (settings.mSpecials != 0);
+				mLooks = session->getRoundLooks();
 				setup.mSeed = session->getSeed();
 				setup.mHumans = (int)people.size();
 				for (size_t k = 0; k < people.size(); ++k)
@@ -248,6 +258,8 @@ namespace n3ds
 			{
 				const int character = (k == 0) ? setup.mCharacter : setup.mOthers[k];
 				mIsBadnik[k] = isBadnik(character);
+				if (k < setup.mHumans && (size_t)k < mLooks.size() && mLooks[k].mGuest != 0)
+					mIsBadnik[k] = false;
 				if (mCast == CAST_MIXED && k >= setup.mHumans)
 					mIsBadnik[k] = (((setup.mSeed * 2654435761u) >> ((k == setup.mHumans + 1) ? (k + 4) : (k + 5))) & 1) != (k == setup.mHumans + 1);		// The first two are different
 				((k == 0) ? setup.mCharacter : setup.mOthers[k]) = character % MAX_PLAYERS;
@@ -265,8 +277,12 @@ namespace n3ds
 			mMap->mMe = mMe;
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
 			{
-				mNames[k] = Art::getName(mIsBadnik[k], mGame.getPlayer(k).mCharacter);
-				mArt.getFace(mIsBadnik[k], mGame.getPlayer(k).mCharacter, mMap->mFaces[k]);
+				// Some of them come from a mod
+				const guests::Look look = ((size_t)k < mLooks.size() && !mIsBadnik[k]) ? mLooks[k] : guests::Look();
+				const int costume = mArt.getCostume(look);
+				mFigure[k] = (costume >= 0) ? costume : mGame.getPlayer(k).mCharacter;
+				mNames[k] = (costume >= 0) ? guests::getName(look, getGuestName(look.mGuest)) : Art::getName(mIsBadnik[k], mFigure[k]);
+				mArt.getFace(mIsBadnik[k], mFigure[k], mMap->mFaces[k]);
 				mShown[k] = 0.0f;
 				mWalked[k] = 0.0f;
 			}
@@ -316,6 +332,7 @@ namespace n3ds
 		{
 			timeElapsed = std::min(timeElapsed, 0.1f);
 			mClock += timeElapsed;
+			updateGuests();
 			if (mState == State::LOBBY && mMapChoice < NUM_MAPS && mMapChoice != mArt.getMapIndex() && mClock > mMapChosenAt + 0.5f)
 			{
 				mArt.setMap(mMapChoice);
@@ -444,6 +461,8 @@ namespace n3ds
 					case ROW_CAST:
 						mCast = (mCast + change + NUM_CASTS) % NUM_CASTS;
 						mCharacter %= getNumCharacters();
+						if (mCast == CAST_BADNIKS)
+							chooseLook(guests::Look());
 						break;
 					case ROW_SIZE:
 						mSize = (mSize + change + NUM_SIZES) % NUM_SIZES;
@@ -462,20 +481,22 @@ namespace n3ds
 						mSpecials = !mSpecials;
 						break;
 					default:
-						if (mLink == Link::NONE)
-							mCharacter = (mCharacter + change + getNumCharacters()) % getNumCharacters();
-						else
-						{
-							// Everybody's somebody else
-							spynet::LockedSession session;
-							do
-								mCharacter = (mCharacter + change + getNumCharacters()) % getNumCharacters();
-							while (session->isTaken((uint8_t)mCharacter));
-							session->setCharacter((uint8_t)mCharacter);
-							mChosenAt = mClock;
-						}
+						changeCharacter(change);
 						break;
 				}
+			}
+			const int otherColor = (mRow != ROW_CHARACTER || mLook.mGuest == 0) ? 0 : keys.R.justPressedOrRepeat() ? 1 : keys.L.justPressedOrRepeat() ? -1 : 0;
+			if (otherColor != 0)
+			{
+				playSound(SFX_MOVE);
+				guests::Look look = mLook;
+				for (int k = 0; k < guests::NUM_DYES; ++k)
+				{
+					look.mDye = (uint8_t)((look.mDye + otherColor + guests::NUM_DYES) % guests::NUM_DYES);
+					if (mLink == Link::NONE || !spynet::LockedSession()->isTaken(look))
+						break;
+				}
+				chooseLook(look);
 			}
 			if (accept && mTime > 0.3f && !mArt.hasFailed())
 			{
@@ -514,16 +535,108 @@ namespace n3ds
 					{
 						mLink = Link::HOST;
 						spynet::open(journal::getSwapId(), profile::getNickname(), (uint8_t)mCharacter);
+						tellAboutGuests();
 					}
 					else
 					{
 						mLink = Link::GUEST;
 						mShipCursor = 0;
 						spynet::search(journal::getSwapId(), profile::getNickname(), (uint8_t)mCharacter);
+						tellAboutGuests();
 						setState(State::SHIPS);
 					}
 				}
 			}
+		}
+
+		std::vector<uint32_t> Show::getKnownGuests() const
+		{
+			std::vector<uint32_t> ids;
+			for (const guests::Info& info : mGuests)
+				ids.push_back(info.mId);
+			return ids;
+		}
+
+		std::string Show::getGuestName(uint32 id) const
+		{
+			for (const guests::Info& info : mGuests)
+			{
+				if (info.mId == id)
+					return info.mName;
+			}
+			return "GUEST";
+		}
+
+		void Show::tellAboutGuests()
+		{
+			spynet::LockedSession session;
+			session->setKnownGuests(getKnownGuests());
+			session->setLook(mLook);
+		}
+
+		void Show::updateGuests()
+		{
+			// The mods folder gets read in the background
+			const bool isBusy = guests::isBusy();
+			if (mGuestsBusy || mGuests.empty())
+			{
+				mGuests = guests::getAll();
+				if (mLink != Link::NONE)
+					spynet::LockedSession()->setKnownGuests(getKnownGuests());
+			}
+			mGuestsBusy = isBusy;
+		}
+
+		void Show::chooseLook(const guests::Look& look)
+		{
+			mLook = look;
+			mChosenAt = mClock;
+			if (mLink != Link::NONE)
+				spynet::LockedSession()->setLook(look);
+		}
+
+		void Show::changeCharacter(int change)
+		{
+			// First the crew, then the guests from the mods
+			std::vector<uint32_t> guestIds;
+			if (mCast != CAST_BADNIKS)
+				guestIds = (mLink == Link::NONE) ? getKnownGuests() : std::vector<uint32_t>(spynet::LockedSession()->getCommonGuests());
+			const int numCharacters = getNumCharacters();
+			const int total = numCharacters + (int)guestIds.size();
+			int place = mCharacter;
+			for (size_t k = 0; k < guestIds.size() && mLook.mGuest != 0; ++k)
+			{
+				if (guestIds[k] == mLook.mGuest)
+					place = numCharacters + (int)k;
+			}
+			for (int k = 0; k < total; ++k)
+			{
+				place = (place + change + total) % total;
+				if (place >= numCharacters)
+				{
+					guests::Look look;
+					look.mGuest = guestIds[place - numCharacters];
+					for (int dye = 0; dye < guests::NUM_DYES && mLink != Link::NONE && spynet::LockedSession()->isTaken(look); ++dye)
+						look.mDye = (uint8_t)((look.mDye + 1) % guests::NUM_DYES);
+					chooseLook(look);
+					return;
+				}
+				if (mLink != Link::NONE && spynet::LockedSession()->isTaken((uint8_t)place))
+					continue;						// Everybody's somebody else
+				mCharacter = place;
+				if (mLink != Link::NONE)
+					spynet::LockedSession()->setCharacter((uint8_t)place);
+				chooseLook(guests::Look());
+				return;
+			}
+		}
+
+		std::string Show::getLookName(int character, const guests::Look& look) const
+		{
+			if (look.mGuest == 0)
+				return getCharacterName(character);
+			const std::string original = getGuestName(look.mGuest);
+			return (look.mDye == 0) ? original : (guests::getName(look, original) + ", the " + guests::getColor(look.mDye) + " " + original);
 		}
 
 		int Show::getNumCharacters() const						{ return (mCast == CAST_MIXED) ? (2 * MAX_PLAYERS) : MAX_PLAYERS; }
@@ -704,6 +817,8 @@ namespace n3ds
 						mCharacter = person.mCharacter;
 						spynet::LockedSession()->setCharacter(person.mCharacter);
 					}
+					if (person.mId == journal::getSwapId() && !(person.mLook == mLook))
+						chooseLook(person.mLook);
 				}
 			}
 			if (starts)
@@ -719,7 +834,7 @@ namespace n3ds
 				mMap->mTitle = (mLink == Link::HOST) ? "YOUR SHIP" : (mHostName + "'s SHIP");
 				mMap->mLines = { "On board:" };
 				for (size_t k = 0; k < mPeople.size(); ++k)
-					mMap->mLines.push_back("   " + mPeople[k].mName + ((k == 0) ? " (captain)" : "") + ":  " + getCharacterName(mPeople[k].mCharacter));
+					mMap->mLines.push_back("   " + mPeople[k].mName + ((k == 0) ? " (captain)" : "") + ":  " + getLookName(mPeople[k].mCharacter, mPeople[k].mLook));
 				if ((int)mPeople.size() < spynet::MAX_HUMANS)
 					mMap->mLines.push_back("   ... and room for " + std::to_string(spynet::MAX_HUMANS - (int)mPeople.size()) + " more");
 				mMap->mLines.push_back("CPUs play everybody else.");
@@ -960,6 +1075,7 @@ namespace n3ds
 				playMusic((mGame.getSabotage() == Sabotage::ENGINE && mGame.getSabotageTicks() < 13 * TICKS) ? MUSIC_ALARM : MUSIC_MAPS[mArt.getMapIndex()]);
 			else if (isMeeting())
 				playMusic(MUSIC_MEETING);
+			songlayers::setTension(mTension.update(mGame));			// Its layers
 		}
 
 		void Show::takeEvents()
@@ -2033,7 +2149,14 @@ namespace n3ds
 				}
 				const bool isHuman = ((humans >> k) & 1) != 0;
 				const bool runs = isHuman && mLoaded;
-				mArt.drawCharacter(isBadnik(k), k % MAX_PLAYERS, runs ? Pose::WALK : Pose::STAND, mClock * 60.0f, x, 97.0f - back, true, isHuman ? Color(1.0f, 1.0f, 1.0f, alpha) : Color(0.55f, 0.55f, 0.65f, alpha));
+				guests::Look look = isMe ? mLook : guests::Look();
+				for (const spynet::Person& person : mPeople)
+				{
+					if (person.mCharacter == k && !isMe)
+						look = person.mLook;
+				}
+				const int costume = mArt.getCostume(look);
+				mArt.drawCharacter(costume < 0 && isBadnik(k), (costume >= 0) ? costume : (k % MAX_PLAYERS), runs ? Pose::WALK : Pose::STAND, mClock * 60.0f, x, 97.0f - back, true, isHuman ? Color(1.0f, 1.0f, 1.0f, alpha) : Color(0.55f, 0.55f, 0.65f, alpha));
 				for (const spynet::Person& person : mPeople)
 				{
 					if (person.mCharacter != k)
@@ -2057,7 +2180,7 @@ namespace n3ds
 			const int spies = getNumSpies(friends);
 			const std::string allies = (friends == 2) ? std::string("Both of us!") : (friends <= spies) ? std::string("All of us!") : (std::string(NUMBERS[spies]) + " of us");
 			const char* const LABELS[NUM_ROWS] = { "Playing", "Where", "Who's on board", "You are", "How many", isTogether() ? (spies == 1 ? "The spy" : "The spies") : "Your part", "Special roles" };
-			const std::string values[NUM_ROWS] = { (mLink != Link::NONE) ? "Together, over wireless" : PLAYS[mPlay], (mMapChoice < NUM_MAPS) ? getMap(mMapChoice).mName : "Surprise me!", CASTS[mCast], getCharacterName(mCharacter),
+			const std::string values[NUM_ROWS] = { (mLink != Link::NONE) ? "Together, over wireless" : PLAYS[mPlay], (mMapChoice < NUM_MAPS) ? getMap(mMapChoice).mName : "Surprise me!", CASTS[mCast], getLookName(mCharacter, mLook),
 											std::to_string(size) + ", with " + NUMBERS[spies] + (spies == 1 ? " spy" : " spies"), !isTogether() ? std::string(ROLES[std::min(mRole, 2)]) : (mRole == ROLE_FRIENDS) ? allies : std::string(SPIES[mRole]),
 											mSpecials ? "Yes, for some of you" : "No, all the same" };
 			drawBox(drawer, Recti(50, 113, 300, 86), withAlpha(GOLD, alpha), Color(0.05f, 0.07f, 0.24f, alpha * 0.92f));
@@ -2098,6 +2221,8 @@ namespace n3ds
 				drawer.printText(global::mOxyfontSmall, Recti(200, 200, 0, 10), (mPlay == PLAY_OPEN) ? "A: Open the ship for friends nearby        B: Back" : (mPlay == PLAY_JOIN) ? "A: Look for ships nearby        B: Back" : "A: All aboard!        B: Back", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 				if (mRow == ROW_MAP)
 					drawer.printText(global::mOxyfontTiny, Recti(200, 213, 0, 8), (mMapChoice < NUM_MAPS) ? getMap(mMapChoice).mHint : "Another place each time", 5, withAlpha(GREEN, alpha));
+				else if (mRow == ROW_CHARACTER && mLook.mGuest != 0)
+					drawer.printText(global::mOxyfontTiny, Recti(200, 213, 0, 8), "L / R: other colors, and another name", 5, withAlpha(GREEN, alpha));
 				else
 					drawer.printText(global::mOxyfontTiny, Recti(200, 213, 0, 8), String(0, "Won %d times with the crew, %d times as the spy", record.mCrewWins, record.mSpyWins), 5, withAlpha(BLUE, alpha));
 			}
@@ -2177,7 +2302,7 @@ namespace n3ds
 				const size_t k = (group.size() <= 10) ? n : (n < group.size() / 2) ? (n * 2 + 1) : ((n - group.size() / 2) * 2);
 				const float back = (group.size() > 10 && (k & 1) != 0) ? 14.0f : 0.0f;
 				const float x = 200.0f + ((float)k - (float)(group.size() - 1) * 0.5f) * ((group.size() > 4) ? std::min(38.0f, 372.0f / (float)group.size()) : 90.0f);
-				mArt.drawCharacter(mIsBadnik[group[k]], mGame.getPlayer(group[k]).mCharacter, Pose::STAND, mClock * 60.0f, x, 142.0f - back, x < 200.0f, Color(1.0f, 1.0f, 1.0f, alpha));
+				mArt.drawCharacter(mIsBadnik[group[k]], mFigure[group[k]], Pose::STAND, mClock * 60.0f, x, 142.0f - back, x < 200.0f, Color(1.0f, 1.0f, 1.0f, alpha));
 				if (group.size() <= 4 || group[k] == mMe)
 					drawer.printText(global::mOxyfontTiny, Recti(clamp(roundToInt(x), 36, 364), 152, 0, 8), mNames[group[k]], 5, getNameColor(group[k], alpha));
 			}
@@ -2322,7 +2447,7 @@ namespace n3ds
 								pose = Pose::WALK;
 							else if (player.mStation >= 0 || player.mRepairs)
 								pose = Pose::WORK;
-							mArt.drawCharacter(mIsBadnik[costume], mGame.getPlayer(costume).mCharacter, pose, mWalked[k], x, y, player.mToRight, color);
+							mArt.drawCharacter(mIsBadnik[costume], mFigure[costume], pose, mWalked[k], x, y, player.mToRight, color);
 						}
 						if (mGame.getPlayer(mMe).mTracks == k)
 							drawArrow(drawer, roundToInt(x), roundToInt(y) - 66, 2, 4, withAlpha(BLUE, shown));
@@ -2548,12 +2673,12 @@ namespace n3ds
 				for (const Capsule& capsule : mGame.getCapsules())
 					locked += (locked.empty() ? "" : ", ") + mNames[capsule.mWho];
 				drawer.printText(global::mOxyfontRegular, Recti(200, 146, 0, 10), "Locked up: " + locked, 5, withAlpha(GOLD, alpha));
-				mArt.drawCharacter(mIsBadnik[caller], mGame.getPlayer(caller).mCharacter, Pose::HURT, mClock * 60.0f, 40.0f, 152.0f, true, Color(1.0f, 1.0f, 1.0f, alpha));
+				mArt.drawCharacter(mIsBadnik[caller], mFigure[caller], Pose::HURT, mClock * 60.0f, 40.0f, 152.0f, true, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 			else
 			{
 				drawer.printText(global::mOxyfontRegular, Recti(200, 106, 0, 10), mNames[caller] + " has pressed the button!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
-				mArt.drawCharacter(mIsBadnik[caller], mGame.getPlayer(caller).mCharacter, Pose::WALK, mClock * 60.0f, 40.0f, 152.0f, true, Color(1.0f, 1.0f, 1.0f, alpha));
+				mArt.drawCharacter(mIsBadnik[caller], mFigure[caller], Pose::WALK, mClock * 60.0f, 40.0f, 152.0f, true, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 		}
 
@@ -2645,7 +2770,7 @@ namespace n3ds
 				drawer.drawRect(Recti(bubble.x, bubble.y + 1, bubble.width, bubble.height - 2), fill);
 				for (int i = 0; i < 4; ++i)
 					drawer.drawRect(Recti(isMine ? (bubble.x + bubble.width + i) : (bubble.x - 1 - i), bubble.y + 9 + i, 1, 7 - i * 2 + ((i == 3) ? 1 : 0)), fill);
-				mArt.drawPortrait(mIsBadnik[line.mFrom], mGame.getPlayer(line.mFrom).mCharacter, Recti(isMine ? (rect.x + rect.width - 28) : (rect.x + 3), y, 25, height - 1), Color(1.0f, 1.0f, 1.0f, light));
+				mArt.drawPortrait(mIsBadnik[line.mFrom], mFigure[line.mFrom], Recti(isMine ? (rect.x + rect.width - 28) : (rect.x + 3), y, 25, height - 1), Color(1.0f, 1.0f, 1.0f, light));
 
 				const int x = bubble.x + 5;
 				drawer.printText(global::mOxyfontTiny, Recti(x, y + (second.empty() ? 2 : 0), 0, 8), mNames[line.mFrom], 4, getNameColor(line.mFrom, light));
@@ -2684,7 +2809,7 @@ namespace n3ds
 				const float light = player.mIsOut ? 0.3f : 1.0f;
 				drawBox(drawer, rect, (asking == k) ? withAlpha(GOLD, alpha) : isTalking ? Color(1.0f, 1.0f, 1.0f, alpha) : Color(0.24f, 0.28f, 0.5f, alpha), player.mIsOut ? Color(0.05f, 0.05f, 0.09f, alpha) : (asking == k) ? Color(0.2f, 0.26f, 0.5f, alpha) : Color(0.09f, 0.12f, 0.3f, alpha));
 				const int size = std::min(step - 5, 24);
-				mArt.drawPortrait(mIsBadnik[k], player.mCharacter, Recti(rect.x + (rect.width - size) / 2, y + 2, size, 22), Color(light, light, light, alpha));
+				mArt.drawPortrait(mIsBadnik[k], mFigure[k], Recti(rect.x + (rect.width - size) / 2, y + 2, size, 22), Color(light, light, light, alpha));
 				std::string name = mNames[k];
 				while (name.length() > 3 && global::mOxyfontTiny.getWidth(name) > step - 4)
 					name.pop_back();
@@ -2727,11 +2852,11 @@ namespace n3ds
 				drawBox(drawer, rect, isChosen ? withAlpha(GOLD, alpha) : hasVoted ? withAlpha(GREEN, alpha) : Color(0.24f, 0.28f, 0.5f, alpha), player.mIsOut ? Color(0.05f, 0.05f, 0.09f, alpha) : isChosen ? Color(0.34f, 0.28f, 0.10f, alpha) : Color(0.09f, 0.12f, 0.3f, alpha));
 				const Color white(light, light, light, alpha);
 				if (height < 70 || player.mIsOut)
-					mArt.drawPortrait(mIsBadnik[k], player.mCharacter, Recti(rect.x + 6, rect.y + 14, rect.width - 12, rect.height - 18), white);
+					mArt.drawPortrait(mIsBadnik[k], mFigure[k], Recti(rect.x + 6, rect.y + 14, rect.width - 12, rect.height - 18), white);
 				else
 				{
 					drawer.drawRect(Recti(rect.x + 8, rect.y + rect.height - 8, rect.width - 16, 2), Color(0.3f, 0.36f, 0.62f, alpha));
-					mArt.drawCharacter(mIsBadnik[k], player.mCharacter, Pose::STAND, mClock * 60.0f, (float)(rect.x + rect.width / 2), (float)(rect.y + rect.height - 8), (k % 5) < 2 || ((k % 5) == 2 && (k & 1)), white);
+					mArt.drawCharacter(mIsBadnik[k], mFigure[k], Pose::STAND, mClock * 60.0f, (float)(rect.x + rect.width / 2), (float)(rect.y + rect.height - 8), (k % 5) < 2 || ((k % 5) == 2 && (k & 1)), white);
 				}
 				Color color = getNameColor(k, alpha);
 				color.r *= light;
@@ -2867,7 +2992,7 @@ namespace n3ds
 					if (mGame.getVote(k) != ((target < count) ? target : Game::SKIP_VOTE))
 						continue;
 					if (mPhaseTime > 0.25f + (float)slot * 0.12f)
-						mArt.drawPortrait(mIsBadnik[k], mGame.getPlayer(k).mCharacter, Recti(x + slot * step, 16, 24, 24), Color(1.0f, 1.0f, 1.0f, alpha));
+						mArt.drawPortrait(mIsBadnik[k], mFigure[k], Recti(x + slot * step, 16, 24, 24), Color(1.0f, 1.0f, 1.0f, alpha));
 					++slot;
 				}
 				drawer.printText(global::mOxyfontTiny, Recti(x, 44, 0, 8), std::to_string(votes), 4, withAlpha(BLUE, alpha));
@@ -2911,7 +3036,7 @@ namespace n3ds
 					}
 				}
 				else
-					mArt.drawCharacter(wasBadnik, player.mCharacter, wasBadnik ? Pose::STAND : Pose::HURT, mClock * 60.0f, fallX, fallY + 30.0f, false, white);
+					mArt.drawCharacter(wasBadnik, mFigure[thrown], wasBadnik ? Pose::STAND : Pose::HURT, mClock * 60.0f, fallX, fallY + 30.0f, false, white);
 				drawer.printText(global::mOxyfontRegular, Recti(200, 178, 0, 10), mNames[thrown] + " has to leave the " + getMap().mPlace + "...", 5, white);
 				if (isRevealed)
 				{
@@ -2923,7 +3048,7 @@ namespace n3ds
 						// And whose idea was that?
 						const std::string text = (misleader == mMe) ? std::string("It was YOUR idea. Nobody trusts you as much anymore...") : ("It was " + mNames[misleader] + "'s idea. That costs a lot of trust!");
 						const int width = global::mOxyfontSmall.getWidth(text);
-						mArt.drawPortrait(mIsBadnik[misleader], mGame.getPlayer(misleader).mCharacter, Recti(200 - width / 2 - 24, 212, 22, 22), Color(1.0f, 1.0f, 1.0f, alpha));
+						mArt.drawPortrait(mIsBadnik[misleader], mFigure[misleader], Recti(200 - width / 2 - 24, 212, 22, 22), Color(1.0f, 1.0f, 1.0f, alpha));
 						drawer.printText(global::mOxyfontSmall, Recti(204, 219, 0, 10), text, 5, withAlpha(0xffa098, alpha));
 					}
 				}
@@ -2965,7 +3090,7 @@ namespace n3ds
 				if (isDoctor)
 					mArt.drawDoctor(mClock * 60.0f, x, 106.0f - hop * 0.5f - back + std::sin(mClock * 3.0f) * 3.0f, Color(light, light, light, alpha));
 				else
-					mArt.drawCharacter(mIsBadnik[k], player.mCharacter, Pose::STAND, mClock * 60.0f, x, 132.0f - hop - back, x < 200.0f, Color(light, light, light, alpha));
+					mArt.drawCharacter(mIsBadnik[k], mFigure[k], Pose::STAND, mClock * 60.0f, x, 132.0f - hop - back, x < 200.0f, Color(light, light, light, alpha));
 				if (k < (int)mNicknames.size())
 				{
 					std::string name = mNicknames[k];

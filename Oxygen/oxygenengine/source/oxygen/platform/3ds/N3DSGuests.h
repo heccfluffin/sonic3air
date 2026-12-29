@@ -63,6 +63,23 @@ namespace n3ds
 		int takePictures(const std::string& modDirectory, const std::string& storeDirectory);
 		void removePictures(uint32_t id);			// Only for those without their mod
 
+		// What somebody looks like: a guest, maybe in other colors and with another name then
+		struct Look
+		{
+			uint32_t mGuest = 0;					// 0 for none
+			uint8_t mDye = 0;						// 0 for the original
+			Look() {}
+			Look(uint32_t guest, uint8_t dye) : mGuest(guest), mDye(dye) {}
+			inline bool operator==(const Look& other) const	{ return mGuest == other.mGuest && mDye == other.mDye; }
+		};
+		static const int NUM_DYES = 11;				// With the original
+		static const int MAX_SEATS = 15;
+		void dye(Guest& guest, int dye);			// Repaints what most of them has
+		std::string getName(const Look& look, const std::string& original);		// Like "FREDERICK"
+		const char* getColor(int dye);				// Like "orange"
+		// Who comes along: everybody's own choice first, and then some of the CPUs, a different mix each time. The same seed means the same ones
+		std::vector<Look> cast(const std::vector<Look>& humans, const std::vector<uint32_t>& known, uint32_t seed);
+
 		// For the above, and the tests
 		std::vector<Guest> readMod(const std::string& modDirectory);
 		std::vector<uint8_t> pack(const Guest& guest);

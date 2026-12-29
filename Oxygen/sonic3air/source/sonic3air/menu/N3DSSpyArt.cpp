@@ -431,6 +431,7 @@ namespace n3ds
 			mLogo.reset();
 			mParts.reset();
 			mCapsule.reset();
+			mCostumes.clear();
 			for (std::unique_ptr<Picture>& doctor : mDoctor)
 				doctor.reset();
 			for (auto& frame : mFlicky)
@@ -475,6 +476,62 @@ namespace n3ds
 			paintProps(Painter { target, 0, top }, mMap, room);
 
 			column->bitmapUpdated();
+		}
+
+		int Art::getCostume(const guests::Look& look)
+		{
+			if (look.mGuest == 0)
+				return -1;
+			for (size_t k = 0; k < mCostumes.size(); ++k)
+			{
+				if (mCostumes[k]->mLook == look)
+					return mCostumes[k]->mIsThere ? (FIRST_COSTUME + (int)k) : -1;
+			}
+			std::unique_ptr<Costume> costume(new Costume());
+			costume->mLook = look;
+			costume->mIsThere = guests::load(look.mGuest, costume->mGuest);
+			if (costume->mIsThere)
+				guests::dye(costume->mGuest, look.mDye);
+			mCostumes.push_back(std::move(costume));
+			return mCostumes.back()->mIsThere ? (FIRST_COSTUME + (int)mCostumes.size() - 1) : -1;
+		}
+
+		void Art::clearCostumes()	{ mCostumes.clear(); }
+
+		Art::Picture* Art::getGuestPicture(int costume, Pose pose, float ticks, bool flip, int& outBottom)
+		{
+			const int index = costume - FIRST_COSTUME;
+			if (index >= (int)mCostumes.size() || !mCostumes[index]->mIsThere)
+				return nullptr;
+			Costume& source = *mCostumes[index];
+			int number = guests::STAND;
+			switch (pose)
+			{
+				case Pose::WALK:	number = guests::WALK + ((int)(ticks / 5.0f) & 7);  break;
+				case Pose::BALL:	number = guests::ROLL + ((int)(ticks / 3.0f) & 3);  break;
+				case Pose::WORK:	number = (((int)(ticks / 14.0f) & 3) == 3) ? guests::DUCK : guests::STAND;  break;
+				case Pose::HURT:	number = guests::HURT;  break;
+				default:			break;
+			}
+			if (source.mGuest.mFrames[number].mPixels.empty())
+				number = guests::STAND;
+			const guests::Frame& frame = source.mGuest.mFrames[number];
+			const guests::Frame& ground = (pose == Pose::BALL) ? frame : source.mGuest.mFrames[guests::STAND];
+			outBottom = (int)ground.mHeight - ground.mOriginY;
+			std::unique_ptr<Picture>& picture = source.mPictures[number][flip ? 1 : 0];
+			if (!picture)
+			{
+				Bitmap bitmap;
+				bitmap.create(std::max<int>(frame.mWidth, 1), std::max<int>(frame.mHeight, 1), 0);
+				for (int k = 0; k < (int)std::min(frame.mPixels.size(), (size_t)frame.mWidth * frame.mHeight); ++k)
+				{
+					const uint8 color = frame.mPixels[k];
+					if (color != 0 && color < source.mGuest.mPalette.size())
+						bitmap.setPixel(k % frame.mWidth, k / frame.mWidth, source.mGuest.mPalette[color] | 0xff000000);
+				}
+				picture = makePicture(bitmap, Vec2i(frame.mOriginX, frame.mOriginY), flip);
+			}
+			return picture.get();
 		}
 
 		void Art::setMap(int map)
@@ -542,6 +599,17 @@ namespace n3ds
 			if (badniks)
 			{
 				memcpy(outPixels, mBadnikFaces[character % MAX_PLAYERS], 16 * 16 * sizeof(uint32));
+				return;
+			}
+			if (character >= FIRST_COSTUME)
+			{
+				int bottom = 0;
+				const Picture* picture = getGuestPicture(character, Pose::STAND, 0.0f, false, bottom);
+				if (nullptr != picture)
+				{
+					const int size = std::min(26, picture->mSize.y);
+					shrink(const_cast<DrawerTexture&>(picture->mTexture).accessBitmap(), Recti(picture->mOrigin.x - size / 2, 0, size, size), outPixels);
+				}
 				return;
 			}
 			const Member& member = getMember(character);
@@ -850,6 +918,8 @@ namespace n3ds
 
 		Art::Picture* Art::getCrewPicture(int character, Pose pose, float ticks, bool flip, int& outBottom)
 		{
+			if (character >= FIRST_COSTUME)
+				return getGuestPicture(character, pose, ticks, flip, outBottom);
 			const Member& member = getMember(character);
 			const int body = (member.mBody == 3) ? 0 : member.mBody;
 			const gear::Actor& actor = mActors[body];
@@ -890,7 +960,7 @@ namespace n3ds
 			if (nullptr == picture)
 				return;
 			const float centerY = y - (float)bottom;
-			if (getMember(character).mBody == 1 && pose != Pose::BALL && pose != Pose::HURT)
+			if (character < FIRST_COSTUME && getMember(character).mBody == 1 && pose != Pose::BALL && pose != Pose::HURT)
 			{
 				Picture* tails = getActorPicture(character, mActors[1].getTails((int)ticks, false), !toRight);
 				if (nullptr != tails)

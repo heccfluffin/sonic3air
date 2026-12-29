@@ -44,6 +44,13 @@ namespace n3ds
 			bool canChange(int row) const;
 			bool isTogether() const;
 			int getNumSpies(int humans) const;
+			std::vector<uint32_t> getKnownGuests() const;
+			std::string getGuestName(uint32 id) const;
+			std::string getLookName(int character, const guests::Look& look) const;
+			void updateGuests();
+			void tellAboutGuests();
+			void chooseLook(const guests::Look& look);
+			void changeCharacter(int change);
 			int getNumCharacters() const;				// To choose from. In a mixed group the badniks come second
 			bool isBadnik(int character) const;
 			const std::string& getCharacterName(int character) const;
@@ -103,6 +110,7 @@ namespace n3ds
 		private:
 			Art mArt;
 			Game mGame;
+			Tension mTension;
 			std::unique_ptr<Board> mMap;
 			State mState = State::LOBBY;
 			float mTime = 0.0f;					// In this state
@@ -114,6 +122,10 @@ namespace n3ds
 			// The lobby
 			int mRow = 0;
 			int mCharacter = 0;
+			guests::Look mLook;					// Somebody from a mod instead
+			std::vector<guests::Info> mGuests;
+			bool mGuestsBusy = false;
+			std::vector<guests::Look> mLooks;	// Of everybody in this round
 			int mCast = 0;						// Sonic and friends, badniks, or both
 			int mSize = 2;						// Of the group
 			int mRole = 0;
@@ -146,6 +158,7 @@ namespace n3ds
 			Input mPending;						// Presses that haven't been used by a step yet
 			std::string mNames[MAX_PLAYERS];
 			bool mIsBadnik[MAX_PLAYERS] = { false };
+			int mFigure[MAX_PLAYERS] = { 0 };	// For the pictures
 			Vec2f mCamera;
 			float mShown[MAX_PLAYERS] = { 0.0f };		// How visible they are
 			float mWalked[MAX_PLAYERS] = { 0.0f };

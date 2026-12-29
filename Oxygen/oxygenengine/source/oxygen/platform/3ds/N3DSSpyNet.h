@@ -17,7 +17,8 @@
 #if defined(PLATFORM_3DS) || defined(N3DS_HOST_TEST)
 
 #if defined(PLATFORM_3DS)
-	#include "oxygen/platform/3ds/N3DSSpyGame.h"
+	#include "oxygen/platform/3ds/N3DSGuests.h"
+#include "oxygen/platform/3ds/N3DSSpyGame.h"
 #else
 	#include "N3DSSpyGame.h"
 #endif
@@ -58,6 +59,7 @@ namespace n3ds
 			uint64_t mId = 0;
 			std::string mName;
 			uint8_t mCharacter = 0;
+			guests::Look mLook;
 			bool mIsLoaded = false;		// For the current round
 		};
 
@@ -77,6 +79,12 @@ namespace n3ds
 			bool isAboard() const;							// Guest: the host knows about us
 			bool isTaken(uint8_t character) const;			// By somebody else
 			void setCharacter(uint8_t character);			// Guests get it if it's still free
+			// Characters from mods: only those that everybody here has. The seat stays, it's only for the looks
+			void setKnownGuests(const std::vector<uint32_t>& ids);
+			const std::vector<uint32_t>& getCommonGuests() const	{ return mCommonGuests; }
+			void setLook(const guests::Look& look);
+			bool isTaken(const guests::Look& look) const;
+			const std::vector<guests::Look>& getRoundLooks() const	{ return mRoundLooks; }		// Of all seats, also the CPUs'
 			void setSettings(const Settings& settings)		{ mSettings = settings; }
 			const Settings& getSettings() const				{ return mSettings; }
 
@@ -115,6 +123,8 @@ namespace n3ds
 			{
 				Person mPerson;
 				uint8_t mWish = 0;
+				guests::Look mLookWish;
+				std::vector<uint32_t> mKnown;
 				uint64_t mLastPacket = 0;
 				uint32_t mPacketCount = 0;
 				uint8_t mLoadedRound = 0;
@@ -133,6 +143,7 @@ namespace n3ds
 			int findRoundIndex(uint64_t id) const;
 			void drop(int roundIndex, const char* reason);
 			void updatePeople();
+			void updateCommonGuests();
 			uint8_t getNumCharacters() const		{ return (uint8_t)(spygame::MAX_PLAYERS * ((mSettings.mCast == 2) ? 2 : 1)); }
 			void onGuestPacket(uint64_t sender, const uint8_t* data, size_t size, uint8_t flags, uint8_t round, uint64_t now);
 			void onHostPacket(const uint8_t* data, size_t size, uint8_t flags, uint8_t round);
@@ -143,6 +154,9 @@ namespace n3ds
 			std::string mMyName;
 			uint32_t mNumber = 0;
 			uint8_t mCharacter = 0;
+			guests::Look mLook;
+			std::vector<uint32_t> mKnownGuests;
+			std::vector<uint32_t> mCommonGuests;
 			bool mIsLeaving = false;
 			uint32_t mPacketCount = 0;
 			uint64_t mStart = 0;
@@ -159,6 +173,7 @@ namespace n3ds
 			uint32_t mSeed = 0;
 			Settings mRoundSettings;
 			std::vector<Person> mRoundPeople;
+			std::vector<guests::Look> mRoundLooks;
 			uint8_t mGone = 0;						// A bit for each one of the round
 			uint8_t mAnnounced = 0;					// The game knows about it
 			uint8_t mLoadedRound = 0;

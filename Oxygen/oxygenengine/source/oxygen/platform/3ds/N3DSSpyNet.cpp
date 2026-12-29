@@ -63,6 +63,19 @@ namespace n3ds
 				data.insert(data.end(), text.begin(), text.begin() + length);
 			}
 
+			void putLook(std::vector<uint8_t>& data, const guests::Look& look)
+			{
+				put(data, look.mGuest, 4);
+				data.push_back(look.mDye);
+			}
+			void putIds(std::vector<uint8_t>& data, const std::vector<uint32_t>& ids)
+			{
+				const size_t count = std::min(ids.size(), guests::MAX_GUESTS);
+				data.push_back((uint8_t)count);
+				for (size_t k = 0; k < count; ++k)
+					put(data, ids[k], 4);
+			}
+
 			struct Reader
 			{
 				const uint8_t* mData;
@@ -81,6 +94,26 @@ namespace n3ds
 					mData += bytes;
 					mLeft -= bytes;
 					return value;
+				}
+				guests::Look getLook()
+				{
+					guests::Look look;
+					look.mGuest = (uint32_t)get(4);
+					look.mDye = (uint8_t)get(1);
+					if (look.mDye >= guests::NUM_DYES)
+						look = guests::Look();
+					return look;
+				}
+				bool getIds(std::vector<uint32_t>& ids)
+				{
+					const uint8_t count = (uint8_t)get(1);
+					if (count == 0xff)
+						return false;
+					if (count > guests::MAX_GUESTS)
+						mFailed = true;
+					for (int k = 0; k < count && !mFailed; ++k)
+						ids.push_back((uint32_t)get(4));
+					return true;
 				}
 				std::string getText()
 				{
@@ -208,15 +241,72 @@ namespace n3ds
 				updatePeople();
 		}
 
+		void Session::setKnownGuests(const std::vector<uint32_t>& ids)
+		{
+			mKnownGuests.assign(ids.begin(), ids.begin() + std::min(ids.size(), guests::MAX_GUESTS));
+			if (mIsHost)
+				updatePeople();
+		}
+
+		void Session::setLook(const guests::Look& look)
+		{
+			mLook = look;
+			if (mIsHost)
+				updatePeople();
+		}
+
+		bool Session::isTaken(const guests::Look& look) const
+		{
+			for (const Person& person : mPeople)
+			{
+				if (person.mId != mMyId && look.mGuest != 0 && person.mLook == look)
+					return true;
+			}
+			return false;
+		}
+
+		void Session::updateCommonGuests()
+		{
+			mCommonGuests.clear();
+			for (const uint32_t id : mKnownGuests)
+			{
+				bool isKnown = (mSettings.mCast != 1);			// Badniks only
+				for (const Guest& guest : mGuests)
+					isKnown = isKnown && (std::find(guest.mKnown.begin(), guest.mKnown.end(), id) != guest.mKnown.end());
+				if (isKnown)
+					mCommonGuests.push_back(id);
+			}
+		}
+
 		void Session::updatePeople()
 		{
 			mPeople.clear();
+			updateCommonGuests();
+			const auto getLook = [&](guests::Look look)
+			{
+				if (look.mDye >= guests::NUM_DYES || std::find(mCommonGuests.begin(), mCommonGuests.end(), look.mGuest) == mCommonGuests.end())
+					return guests::Look();
+				// Two of the same get different colors
+				const auto isFree = [&]()
+				{
+					for (const Person& person : mPeople)
+					{
+						if (person.mLook == look)
+							return false;
+					}
+					return true;
+				};
+				for (int k = 0; k < guests::NUM_DYES && !isFree(); ++k)
+					look.mDye = (uint8_t)((look.mDye + 1) % guests::NUM_DYES);
+				return look;
+			};
 			const uint8_t numCharacters = getNumCharacters();
 			mCharacter %= numCharacters;
 			Person me;
 			me.mId = mMyId;
 			me.mName = mMyName;
 			me.mCharacter = mCharacter;
+			me.mLook = getLook(mLook);
 			me.mIsLoaded = (mLoadedRound == mRound);
 			mPeople.push_back(me);
 			for (Guest& guest : mGuests)
@@ -241,6 +331,7 @@ namespace n3ds
 					guest.mPerson.mCharacter = guest.mWish % numCharacters;
 				for (int k = 0; k < numCharacters && !isFree(guest.mPerson.mCharacter); ++k)
 					guest.mPerson.mCharacter = (uint8_t)((guest.mPerson.mCharacter + 1) % numCharacters);
+				guest.mPerson.mLook = getLook(guest.mLookWish);
 				guest.mPerson.mIsLoaded = (guest.mLoadedRound == mRound);
 				mPeople.push_back(guest.mPerson);
 			}
@@ -288,6 +379,10 @@ namespace n3ds
 			mSeed = seed;
 			mRoundSettings = mSettings;
 			mRoundPeople = mPeople;
+			std::vector<guests::Look> looks;
+			for (const Person& person : mPeople)
+				looks.push_back(person.mLook);
+			mRoundLooks = guests::cast(looks, mCommonGuests, seed);
 			mGone = mAnnounced = 0;
 			mRoundStart = 0;
 			mHistory.clear();
@@ -476,6 +571,11 @@ namespace n3ds
 			{
 				putText(data, mMyName);
 				data.push_back(mCharacter);
+				putLook(data, mLook);
+				if (mIsPlaying && mRound != 0 && mLoadedRound == mRound)
+					data.push_back(0xff);				// That's for the lobby
+				else
+					putIds(data, mKnownGuests);
 				data.push_back(mLoadedRound);
 				put(data, mNextTick, 4);
 				data.push_back(mMyHeld);
@@ -505,7 +605,9 @@ namespace n3ds
 						putText(data, person.mName);
 						data.push_back(person.mCharacter);
 						data.push_back(person.mIsLoaded ? 1 : 0);
+						putLook(data, person.mLook);
 					}
+					putIds(data, mIsPlaying ? std::vector<uint32_t>() : mCommonGuests);
 					if (flags & FLAG_ROUND)
 					{
 						put(data, mSeed, 4);
@@ -520,6 +622,14 @@ namespace n3ds
 							put(data, person.mId, 8);
 							putText(data, person.mName);
 							data.push_back(person.mCharacter);
+						}
+						data.push_back((uint8_t)mRoundLooks.size());
+						for (const guests::Look& look : mRoundLooks)
+						{
+							// Mostly none
+							data.push_back((look.mGuest == 0) ? 0xff : look.mDye);
+							if (look.mGuest != 0)
+								put(data, look.mGuest, 4);
 						}
 					}
 				}
@@ -576,6 +686,9 @@ namespace n3ds
 			const uint32_t count = (uint32_t)reader.get(4);
 			const std::string name = reader.getText();
 			const uint8_t wish = (uint8_t)reader.get(1);
+			const guests::Look lookWish = reader.getLook();
+			std::vector<uint32_t> known;
+			const bool hasKnown = reader.getIds(known);
 			const uint8_t loadedRound = (uint8_t)reader.get(1);
 			const uint32_t nextTick = (uint32_t)reader.get(4);
 			const uint8_t held = (uint8_t)reader.get(1) & HELD_BITS;
@@ -620,6 +733,9 @@ namespace n3ds
 			guest->mPacketCount = count;
 			guest->mPerson.mName = name;
 			guest->mWish = wish;
+			guest->mLookWish = lookWish;
+			if (hasKnown)
+				guest->mKnown.swap(known);
 			guest->mLoadedRound = loadedRound;
 			if (mRound == 0 || round != mRound)
 				return;
@@ -672,6 +788,8 @@ namespace n3ds
 						person.mName = reader.getText();
 						person.mCharacter = (uint8_t)std::min((int)reader.get(1), 2 * MAX_PLAYERS - 1);
 						person.mIsLoaded = withLoaded && (reader.get(1) != 0);
+						if (withLoaded)
+							person.mLook = reader.getLook();
 						people.push_back(person);
 					}
 				};
@@ -684,6 +802,9 @@ namespace n3ds
 				const bool isPlaying = (reader.get(1) != 0);
 				std::vector<Person> people;
 				readPeople(people, true);
+				std::vector<uint32_t> common;
+				reader.getIds(common);
+				std::vector<guests::Look> roundLooks;
 				uint32_t seed = 0;
 				Settings roundSettings;
 				std::vector<Person> roundPeople;
@@ -696,18 +817,30 @@ namespace n3ds
 					roundSettings.mSpecials = (uint8_t)reader.get(1);
 					roundSettings.mMap = (uint8_t)reader.get(1);
 					readPeople(roundPeople, false);
+					roundLooks.resize(std::min((size_t)reader.get(1), (size_t)guests::MAX_SEATS));
+					for (guests::Look& look : roundLooks)
+					{
+						const uint8_t dye = (uint8_t)reader.get(1);
+						if (dye == 0xff)
+							continue;
+						look.mDye = (uint8_t)(dye % guests::NUM_DYES);
+						look.mGuest = (uint32_t)reader.get(4);
+					}
 				}
 				if (reader.mFailed)
 					return;
 				mSettings = settings;
 				mIsPlaying = isPlaying;
 				mPeople.swap(people);
+				if (!isPlaying)
+					mCommonGuests.swap(common);
 				if (round != mRound)
 				{
 					mRound = round;
 					mSeed = seed;
 					mRoundSettings = roundSettings;
 					mRoundPeople.swap(roundPeople);
+					mRoundLooks.swap(roundLooks);
 					mGone = 0;
 					mSteps.clear();
 					mNextTick = 0;

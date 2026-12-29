@@ -300,6 +300,14 @@ void AudioCollection::addMusicFile(const std::string& keyString, const std::wstr
 	++mChangeCounter;
 }
 
+void AudioCollection::addEmulatedMusicFile(const std::string& keyString, const std::wstring& filename, uint8 emulatedId, float volume, Package package)
+{
+	addMusicFile(keyString, filename, volume, package);
+	SourceRegistration& sourceRegistration = mAudioDefinitions[rmx::getMurmur2_64(keyString)].mSources.back();
+	sourceRegistration.mType = SourceRegistration::Type::EMULATION_DIRECT;
+	sourceRegistration.mEmulationSfxId = emulatedId;
+}
+
 void AudioCollection::determineActiveSourceRegistrations(bool preferOriginalSoundtrack)
 {
 	for (auto& [key, audioDefinition] : mAudioDefinitions)
