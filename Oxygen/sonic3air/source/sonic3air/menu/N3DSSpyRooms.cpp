@@ -331,6 +331,389 @@ namespace n3ds
 				{ false, 0x2924, 0x0680, Recti(256, ROW(0) + 135, 160, 17), 0, 0 }
 			};
 
+			// The big ones. Some of their gaps are stone
+			const LevelPiece LAUNCH_1[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 20, 0 },
+				{ false, 0x17a0, 0x0039, Recti(0, ROW(0), 416, 135), 10, 0 },
+				{ false, 0x1800, 0x00c0, Recti(0, ROW(0) + 135, 320, 17), 0, 0 },
+				{ false, 0x1800, 0x00c0, Recti(320, ROW(0) + 135, 96, 17), 0, 0 },
+				{ true,  0x0060, 0x0000, Recti(0, ROW(1), 416, 152), 20, 0 },
+				{ false, 0x3bc0, 0x0179, Recti(0, ROW(1), 416, 135), 10, 0 },
+				{ false, 0x3c00, 0x0200, Recti(0, ROW(1) + 135, 320, 17), 0, 0 },
+				{ false, 0x3c00, 0x0200, Recti(320, ROW(1) + 135, 96, 17), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(2), 416, 152), 20, 0 },
+				{ false, 0x4260, 0x0079, Recti(0, ROW(2), 416, 135), 30, 0 },
+				{ false, 0x4260, 0x0100, Recti(0, ROW(2) + 135, 416, 17), 0, 0 },
+				{ false, 0x42c0, 0x0100, Recti(0, ROW(2) + 135, 288, 17), 0, 0 },
+				{ false, 0x42c0, 0x0100, Recti(288, ROW(2) + 135, 128, 17), 0, 0 },
+				{ true,  0x0080, 0x0000, Recti(0, ROW(3), 416, 152), 20, 0 },
+				{ false, 0x2820, 0x03f9, Recti(0, ROW(3), 416, 135), 10, 0 },
+				{ false, 0x2880, 0x0480, Recti(0, ROW(3) + 135, 256, 17), 0, 0 },
+				{ false, 0x2880, 0x0480, Recti(256, ROW(3) + 135, 160, 17), 0, 0 },
+				{ true,  0x0020, 0x0000, Recti(0, ROW(4), 416, 152), 20, 0 },
+				{ false, 0x0d00, 0x0579, Recti(0, ROW(4), 416, 135), 10, 0 },
+				{ false, 0x0d80, 0x0600, Recti(0, ROW(4) + 135, 256, 17), 0, 0 },
+				{ false, 0x0d80, 0x0600, Recti(256, ROW(4) + 135, 160, 17), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(5), 416, 152), 20, 0 },
+				{ false, 0x3360, 0x0239, Recti(0, ROW(5), 416, 135), 40, 0 },
+				{ false, 0x3360, 0x02c0, Recti(0, ROW(5) + 135, 416, 17), 0, 0 },
+				{ false, 0x33c0, 0x02c0, Recti(0, ROW(5) + 135, 320, 17), 0, 0 },
+				{ false, 0x33c0, 0x02c0, Recti(320, ROW(5) + 135, 96, 17), 0, 0 }
+			};
+			const LevelPiece LAUNCH_2[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 20, 0 },
+				{ false, 0x42e0, 0x04b9, Recti(0, ROW(0), 416, 135), 50, 0 },
+				{ false, 0x42e0, 0x0540, Recti(0, ROW(0) + 135, 416, 17), 0, 0 },
+				{ false, 0x33c0, 0x02c0, Recti(0, ROW(0) + 135, 320, 17), 0, 0 },
+				{ false, 0x33c0, 0x02c0, Recti(320, ROW(0) + 135, 96, 17), 0, 0 },
+				{ true,  0x0040, 0x0000, Recti(0, ROW(1), 416, 152), 20, 0 },
+				{ false, 0x1660, 0x0179, Recti(0, ROW(1), 416, 135), 20, 0 },
+				{ false, 0x1700, 0x0200, Recti(0, ROW(1) + 135, 256, 17), 0, 0 },
+				{ false, 0x1700, 0x0200, Recti(256, ROW(1) + 135, 160, 17), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(2), 416, 152), 20, 0 },
+				{ false, 0x2540, 0x0939, Recti(0, ROW(2), 416, 135), 30, 0 },
+				{ false, 0x25e0, 0x09c0, Recti(0, ROW(2) + 135, 192, 17), 0, 0 },
+				{ false, 0x25e0, 0x09c0, Recti(192, ROW(2) + 135, 192, 17), 0, 0 },
+				{ false, 0x25e0, 0x09c0, Recti(384, ROW(2) + 135, 32, 17), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(3), 416, 152), 20, 0 },
+				{ false, 0x40e0, 0x05b9, Recti(0, ROW(3), 416, 135), 50, 0 },
+				{ false, 0x40e0, 0x0640, Recti(0, ROW(3) + 135, 416, 17), 0, 0 },
+				{ false, 0x33c0, 0x02c0, Recti(0, ROW(3) + 135, 320, 17), 0, 0 },
+				{ false, 0x33c0, 0x02c0, Recti(320, ROW(3) + 135, 96, 17), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(4), 416, 152), 20, 0 },
+				{ false, 0x3aa0, 0x0779, Recti(0, ROW(4), 416, 135), 40, 0 },
+				{ false, 0x3aa0, 0x0800, Recti(0, ROW(4) + 135, 416, 17), 0, 0 },
+				{ false, 0x3ac0, 0x0800, Recti(0, ROW(4) + 135, 384, 17), 0, 0 },
+				{ false, 0x3ac0, 0x0800, Recti(384, ROW(4) + 135, 32, 17), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(5), 416, 152), 20, 0 },
+				{ false, 0x3b80, 0x0a79, Recti(0, ROW(5), 416, 135), 60, 0 },
+				{ false, 0x3b80, 0x0b00, Recti(0, ROW(5) + 135, 416, 17), 0, 0 },
+				{ false, 0x33c0, 0x02c0, Recti(0, ROW(5) + 135, 320, 17), 0, 0 },
+				{ false, 0x33c0, 0x02c0, Recti(320, ROW(5) + 135, 96, 17), 0, 0 }
+			};
+			const LevelPiece LAUNCH_3[] =
+			{
+				{ true,  0x0090, 0x0000, Recti(0, ROW(0), 416, 152), 20, 0 },
+				{ false, 0x1120, 0x0839, Recti(0, ROW(0), 416, 135), 30, 0 },
+				{ false, 0x11a0, 0x08c0, Recti(0, ROW(0) + 135, 256, 17), 0, 0 },
+				{ false, 0x11a0, 0x08c0, Recti(256, ROW(0) + 135, 160, 17), 0, 0 }
+			};
+			const LevelPiece LAUNCH_4[] =
+			{
+				{ true,  0x0040, 0x0100, Recti(0, ROW(0), 416, 152), 0, 0 },
+				{ false, 0x0600, 0x0579, Recti(0, ROW(0), 416, 135), 20, 0 },
+				{ false, 0x0600, 0x0600, Recti(0, ROW(0) + 135, 384, 17), 0, 0 },
+				{ false, 0x0600, 0x0600, Recti(384, ROW(0) + 135, 32, 17), 0, 0 },
+				{ true,  0x0000, 0x0100, Recti(0, ROW(1), 416, 152), 0, 0 },
+				{ false, 0x3460, 0x03f9, Recti(0, ROW(1), 416, 135), 20, 0 },
+				{ false, 0x3500, 0x0480, Recti(0, ROW(1) + 135, 256, 17), 0, 0 },
+				{ false, 0x3500, 0x0480, Recti(256, ROW(1) + 135, 160, 17), 0, 0 },
+				{ true,  0x0000, 0x0200, Recti(0, ROW(2), 416, 152), 0, 0 },
+				{ false, 0x2580, 0x06f9, Recti(0, ROW(2), 416, 135), 20, 0 },
+				{ false, 0x2580, 0x0780, Recti(0, ROW(2) + 135, 320, 17), 0, 0 },
+				{ false, 0x2580, 0x0780, Recti(320, ROW(2) + 135, 96, 17), 0, 0 },
+				{ true,  0x0090, 0x0208, Recti(0, ROW(3), 416, 152), 0, 0 },
+				{ false, 0x2aa0, 0x0a39, Recti(0, ROW(3), 416, 135), 20, 0 },
+				{ false, 0x2b00, 0x0ac0, Recti(0, ROW(3) + 135, 256, 17), 0, 0 },
+				{ false, 0x2b00, 0x0ac0, Recti(256, ROW(3) + 135, 160, 17), 0, 0 }
+			};
+			const LevelPiece LAUNCH_5[] =
+			{
+				{ true,  0x0000, 0x01b8, Recti(0, ROW(0), 416, 152), 40, 0 },
+				{ false, 0x37a0, 0x07f9, Recti(0, ROW(0), 110, 135), 30, 0 },
+				{ false, 0x37a0, 0x0880, Recti(0, ROW(0) + 135, 416, 17), 0, 0 },
+				{ true,  0x0000, 0x01b8, Recti(0, ROW(1), 416, 152), 40, 0 },
+				{ false, 0x1ba0, 0x0079, Recti(0, ROW(1), 96, 135), 50, 0 },
+				{ false, 0x1c04, 0x0100, Recti(0, ROW(1) + 135, 256, 17), 0, 0 },
+				{ false, 0x1c04, 0x0100, Recti(256, ROW(1) + 135, 160, 17), 0, 0 }
+			};
+			const LevelPiece LAUNCH_6[] =
+			{
+				{ false, 0x1660, 0x0179, Recti(0, ROW(0), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(64, ROW(0), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(128, ROW(0), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(192, ROW(0), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(256, ROW(0), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(320, ROW(0), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(384, ROW(0), 32, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(0, ROW(0) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(64, ROW(0) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(128, ROW(0) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(192, ROW(0) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(256, ROW(0) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(320, ROW(0) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(384, ROW(0) + 128, 32, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(0, ROW(1), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(64, ROW(1), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(128, ROW(1), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(192, ROW(1), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(256, ROW(1), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(320, ROW(1), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(384, ROW(1), 32, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(0, ROW(1) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(64, ROW(1) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(128, ROW(1) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(192, ROW(1) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(256, ROW(1) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(320, ROW(1) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(384, ROW(1) + 128, 32, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(0, ROW(2), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(64, ROW(2), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(128, ROW(2), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(192, ROW(2), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(256, ROW(2), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(320, ROW(2), 64, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(384, ROW(2), 32, 128), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(0, ROW(2) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(64, ROW(2) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(128, ROW(2) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(192, ROW(2) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(256, ROW(2) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(320, ROW(2) + 128, 64, 24), 120, 0 },
+				{ false, 0x1660, 0x0179, Recti(384, ROW(2) + 128, 32, 24), 120, 0 }
+			};
+			const LevelPiece GARDEN_1[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 0, 0 },
+				{ false, 0x2360, 0x0059, Recti(0, ROW(0), 416, 135), 20, 0 },
+				{ false, 0x0f80, 0x054c, Recti(0, ROW(0) + 131, 256, 21), 0, 0 },
+				{ false, 0x0f80, 0x054c, Recti(256, ROW(0) + 131, 160, 21), 0, 0 },
+				{ true,  0x0040, 0x0000, Recti(0, ROW(1), 416, 152), 0, 0 },
+				{ false, 0x1b20, 0x0219, Recti(0, ROW(1), 416, 135), 0, 0 },
+				{ false, 0x0f80, 0x054c, Recti(0, ROW(1) + 131, 256, 21), 0, 0 },
+				{ false, 0x0f80, 0x054c, Recti(256, ROW(1) + 131, 160, 21), 0, 0 },
+				{ true,  0x0090, 0x0000, Recti(0, ROW(2), 416, 152), 0, 0 },
+				{ false, 0x2f60, 0x03d9, Recti(0, ROW(2), 416, 135), 0, 0 },
+				{ false, 0x0f80, 0x054c, Recti(0, ROW(2) + 131, 256, 21), 0, 0 },
+				{ false, 0x0f80, 0x054c, Recti(256, ROW(2) + 131, 160, 21), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(3), 416, 152), 40, 0 },
+				{ false, 0x18c0, 0x0579, Recti(0, ROW(3), 416, 135), 50, 0 },
+				{ false, 0x18c0, 0x0600, Recti(0, ROW(3) + 135, 416, 17), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(4), 416, 152), 0, 0 },
+				{ false, 0x15a0, 0x0649, Recti(0, ROW(4), 416, 135), 30, 0 },
+				{ false, 0x15a0, 0x06d0, Recti(0, ROW(4) + 135, 416, 17), 0, 0 }
+			};
+			const LevelPiece GARDEN_2[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 0, 0 },
+				{ false, 0x1b20, 0x0349, Recti(0, ROW(0), 416, 135), 30, 0 },
+				{ false, 0x1b20, 0x03d0, Recti(0, ROW(0) + 135, 416, 17), 0, 0 },
+				{ true,  0x0000, 0x0020, Recti(0, ROW(1), 416, 152), 0, 0 },
+				{ false, 0x0e80, 0x0809, Recti(0, ROW(1), 416, 135), 10, 0 },
+				{ false, 0x0f00, 0x088c, Recti(0, ROW(1) + 131, 256, 21), 0, 0 },
+				{ false, 0x0f00, 0x088c, Recti(256, ROW(1) + 131, 160, 21), 0, 0 },
+				{ true,  0x0040, 0x0020, Recti(0, ROW(2), 416, 152), 0, 0 },
+				{ false, 0x0ae0, 0x0cc9, Recti(0, ROW(2), 416, 135), 10, 0 },
+				{ false, 0x0b40, 0x0d4c, Recti(0, ROW(2) + 131, 320, 21), 0, 0 },
+				{ false, 0x0b40, 0x0d4c, Recti(320, ROW(2) + 131, 96, 21), 0, 0 },
+				{ true,  0x0020, 0x0020, Recti(0, ROW(3), 416, 152), 0, 0 },
+				{ false, 0x2180, 0x0609, Recti(0, ROW(3), 416, 135), 10, 0 },
+				{ false, 0x0b40, 0x0d4c, Recti(0, ROW(3) + 131, 320, 21), 0, 0 },
+				{ false, 0x0b40, 0x0d4c, Recti(320, ROW(3) + 131, 96, 21), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(4), 416, 152), 0, 0 },
+				{ false, 0x1e60, 0x08e9, Recti(0, ROW(4), 416, 135), 40, 0 },
+				{ false, 0x1e60, 0x0970, Recti(0, ROW(4) + 135, 416, 17), 0, 0 },
+				{ true,  0x0060, 0x0020, Recti(0, ROW(5), 416, 152), 0, 0 },
+				{ false, 0x1120, 0x0a89, Recti(0, ROW(5), 416, 135), 10, 0 },
+				{ false, 0x1140, 0x0b0c, Recti(0, ROW(5) + 131, 256, 21), 0, 0 },
+				{ false, 0x1140, 0x0b0c, Recti(256, ROW(5) + 131, 160, 21), 0, 0 }
+			};
+			const LevelPiece GARDEN_3[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 0, 0 },
+				{ false, 0x2c00, 0x0e49, Recti(0, ROW(0), 416, 135), 40, 0 },
+				{ false, 0x2c00, 0x0ed0, Recti(0, ROW(0) + 135, 416, 17), 0, 0 },
+				{ true,  0x0010, 0x0020, Recti(0, ROW(1), 416, 152), 0, 0 },
+				{ false, 0x1d80, 0x0649, Recti(0, ROW(1), 416, 135), 10, 0 },
+				{ false, 0x1da0, 0x06cc, Recti(0, ROW(1) + 131, 384, 21), 0, 0 },
+				{ false, 0x1da0, 0x06cc, Recti(384, ROW(1) + 131, 32, 21), 0, 0 }
+			};
+			const LevelPiece GARDEN_4[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 40, 0 },
+				{ false, 0x2900, 0x0309, Recti(0, ROW(0), 416, 135), 20, 0 },
+				{ false, 0x0ce4, 0x0740, Recti(0, ROW(0) + 135, 192, 17), 0, 0 },
+				{ false, 0x0ce4, 0x0740, Recti(192, ROW(0) + 135, 192, 17), 0, 0 },
+				{ false, 0x0ce4, 0x0740, Recti(384, ROW(0) + 135, 32, 17), 0, 0 },
+				{ true,  0x0000, 0x01c0, Recti(0, ROW(1), 416, 152), 30, 0 },
+				{ false, 0x21a0, 0x07f9, Recti(0, ROW(1), 416, 135), 30, 0 },
+				{ false, 0x225e, 0x0880, Recti(0, ROW(1) + 135, 192, 17), 0, 0 },
+				{ false, 0x225e, 0x0880, Recti(192, ROW(1) + 135, 192, 17), 0, 0 },
+				{ false, 0x225e, 0x0880, Recti(384, ROW(1) + 135, 32, 17), 0, 0 }
+			};
+			const LevelPiece GARDEN_5[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 30, 0 },
+				{ false, 0x0400, 0x07b9, Recti(0, ROW(0), 416, 135), 30, 0 },
+				{ false, 0x0400, 0x0840, Recti(0, ROW(0) + 135, 416, 17), 0, 0 },
+				{ false, 0x04c0, 0x0840, Recti(0, ROW(0) + 135, 192, 17), 0, 0 },
+				{ false, 0x04c0, 0x0840, Recti(192, ROW(0) + 135, 192, 17), 0, 0 },
+				{ false, 0x04c0, 0x0840, Recti(384, ROW(0) + 135, 32, 17), 0, 0 }
+			};
+			const LevelPiece GARDEN_6[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 20, 0 },
+				{ false, 0x3040, 0x0379, Recti(0, ROW(0), 300, 135), 20, 0 },
+				{ false, 0x3090, 0x03fe, Recti(0, ROW(0) + 133, 240, 19), 0, 0 },
+				{ false, 0x3090, 0x03fe, Recti(240, ROW(0) + 133, 176, 19), 0, 0 }
+			};
+			const LevelPiece GARDEN_7[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 40, 0 },
+				{ false, 0x42e0, 0x0739, Recti(0, ROW(0), 416, 135), 30, 0 },
+				{ false, 0x42e0, 0x07c0, Recti(0, ROW(0) + 135, 416, 17), 0, 0 }
+			};
+			const LevelPiece GARDEN_8[] =
+			{
+				{ false, 0x18c0, 0x0579, Recti(0, ROW(0), 96, 128), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(96, ROW(0), 96, 128), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(192, ROW(0), 96, 128), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(288, ROW(0), 96, 128), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(384, ROW(0), 32, 128), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(0, ROW(0) + 128, 96, 24), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(96, ROW(0) + 128, 96, 24), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(192, ROW(0) + 128, 96, 24), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(288, ROW(0) + 128, 96, 24), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(384, ROW(0) + 128, 32, 24), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(0, ROW(1), 96, 128), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(96, ROW(1), 96, 128), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(192, ROW(1), 96, 128), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(288, ROW(1), 96, 128), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(384, ROW(1), 32, 128), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(0, ROW(1) + 128, 96, 24), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(96, ROW(1) + 128, 96, 24), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(192, ROW(1) + 128, 96, 24), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(288, ROW(1) + 128, 96, 24), 120, 0 },
+				{ false, 0x18c0, 0x0579, Recti(384, ROW(1) + 128, 32, 24), 120, 0 }
+			};
+			const LevelPiece HYDRO_1[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 20, 0 },
+				{ false, 0x1520, 0x00f9, Recti(0, ROW(0), 416, 135), 10, 0 },
+				{ false, 0x190e, 0x057e, Recti(0, ROW(0) + 133, 250, 19), 0, 0 },
+				{ false, 0x190e, 0x057e, Recti(250, ROW(0) + 133, 166, 19), 0, 0 },
+				{ true,  0x0040, 0x0000, Recti(0, ROW(1), 416, 152), 20, 0 },
+				{ false, 0x2520, 0x05f9, Recti(0, ROW(1), 416, 135), 10, 0 },
+				{ false, 0x190e, 0x057e, Recti(0, ROW(1) + 133, 250, 19), 0, 0 },
+				{ false, 0x190e, 0x057e, Recti(250, ROW(1) + 133, 166, 19), 0, 0 },
+				{ true,  0x0080, 0x0000, Recti(0, ROW(2), 416, 152), 20, 0 },
+				{ false, 0x3040, 0x0379, Recti(0, ROW(2), 416, 135), 10, 0 },
+				{ false, 0x3090, 0x03fe, Recti(0, ROW(2) + 133, 240, 19), 0, 0 },
+				{ false, 0x3090, 0x03fe, Recti(240, ROW(2) + 133, 176, 19), 0, 0 },
+				{ true,  0x0020, 0x0000, Recti(0, ROW(3), 416, 152), 20, 0 },
+				{ false, 0x1120, 0x03f9, Recti(0, ROW(3), 416, 135), 10, 0 },
+				{ false, 0x118e, 0x047e, Recti(0, ROW(3) + 133, 300, 19), 0, 0 },
+				{ false, 0x118e, 0x047e, Recti(300, ROW(3) + 133, 116, 19), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(4), 416, 152), 20, 0 },
+				{ false, 0x1d80, 0x08f9, Recti(0, ROW(4), 416, 135), 40, 0 },
+				{ false, 0x1e30, 0x097e, Recti(0, ROW(4) + 133, 208, 19), 0, 0 },
+				{ false, 0x1e30, 0x097e, Recti(208, ROW(4) + 133, 208, 19), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(5), 416, 152), 20, 0 },
+				{ false, 0x1980, 0x0689, Recti(0, ROW(5), 416, 135), 30, 0 },
+				{ false, 0x1980, 0x0710, Recti(0, ROW(5) + 135, 416, 17), 0, 0 }
+			};
+			const LevelPiece HYDRO_2[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 20, 0 },
+				{ false, 0x2380, 0x07f9, Recti(64, ROW(0), 352, 135), 20, 0 },
+				{ false, 0x190e, 0x057e, Recti(0, ROW(0) + 133, 250, 19), 0, 0 },
+				{ false, 0x190e, 0x057e, Recti(250, ROW(0) + 133, 166, 19), 0, 0 },
+				{ true,  0x0060, 0x0000, Recti(0, ROW(1), 416, 152), 20, 0 },
+				{ false, 0x18a0, 0x04f9, Recti(0, ROW(1), 416, 135), 10, 0 },
+				{ false, 0x190e, 0x057e, Recti(0, ROW(1) + 133, 250, 19), 0, 0 },
+				{ false, 0x190e, 0x057e, Recti(250, ROW(1) + 133, 166, 19), 0, 0 }
+			};
+			const LevelPiece HYDRO_3[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 0, 0 },
+				{ false, 0x18e0, 0x0169, Recti(0, ROW(0), 416, 135), 0, 0 },
+				{ false, 0x300e, 0x05fe, Recti(0, ROW(0) + 133, 240, 19), 0, 0 },
+				{ false, 0x300e, 0x05fe, Recti(240, ROW(0) + 133, 176, 19), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(1), 416, 152), 0, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(0, ROW(1), 416, 135), 10, 0 },
+				{ false, 0x300e, 0x05fe, Recti(0, ROW(1) + 133, 240, 19), 0, 0 },
+				{ false, 0x300e, 0x05fe, Recti(240, ROW(1) + 133, 176, 19), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(2), 416, 152), 0, 0 },
+				{ false, 0x3620, 0x0279, Recti(0, ROW(2), 416, 135), 30, 0 },
+				{ false, 0x3620, 0x0300, Recti(0, ROW(2) + 135, 416, 17), 0, 0 },
+				{ false, 0x3684, 0x02fe, Recti(0, ROW(2) + 133, 224, 19), 0, 0 },
+				{ false, 0x3684, 0x02fe, Recti(224, ROW(2) + 133, 192, 19), 0, 0 },
+				{ true,  0x0040, 0x0000, Recti(0, ROW(3), 416, 152), 0, 0 },
+				{ false, 0x1a80, 0x0179, Recti(0, ROW(3), 416, 135), 10, 0 },
+				{ false, 0x300e, 0x05fe, Recti(0, ROW(3) + 133, 240, 19), 0, 0 },
+				{ false, 0x300e, 0x05fe, Recti(240, ROW(3) + 133, 176, 19), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(4), 416, 152), 0, 0 },
+				{ false, 0x2680, 0x0369, Recti(0, ROW(4), 416, 135), 0, 0 },
+				{ false, 0x300e, 0x05fe, Recti(0, ROW(4) + 133, 240, 19), 0, 0 },
+				{ false, 0x300e, 0x05fe, Recti(240, ROW(4) + 133, 176, 19), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(5), 416, 152), 0, 0 },
+				{ false, 0x1580, 0x03f9, Recti(0, ROW(5), 416, 135), 10, 0 },
+				{ false, 0x300e, 0x05fe, Recti(0, ROW(5) + 133, 240, 19), 0, 0 },
+				{ false, 0x300e, 0x05fe, Recti(240, ROW(5) + 133, 176, 19), 0, 0 }
+			};
+			const LevelPiece HYDRO_4[] =
+			{
+				{ true,  0x0020, 0x0000, Recti(0, ROW(0), 416, 152), 0, 0 },
+				{ false, 0x3620, 0x07f9, Recti(0, ROW(0), 416, 135), 10, 0 },
+				{ false, 0x300e, 0x05fe, Recti(0, ROW(0) + 133, 240, 19), 0, 0 },
+				{ false, 0x300e, 0x05fe, Recti(240, ROW(0) + 133, 176, 19), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(1), 416, 152), 0, 0 },
+				{ false, 0x2fa0, 0x0579, Recti(0, ROW(1), 416, 135), 10, 0 },
+				{ false, 0x300e, 0x05fe, Recti(0, ROW(1) + 133, 240, 19), 0, 0 },
+				{ false, 0x300e, 0x05fe, Recti(240, ROW(1) + 133, 176, 19), 0, 0 },
+				{ true,  0x0000, 0x0000, Recti(0, ROW(2), 416, 152), 0, 0 },
+				{ false, 0x1f80, 0x0879, Recti(0, ROW(2), 416, 135), 20, 0 },
+				{ false, 0x300e, 0x05fe, Recti(0, ROW(2) + 133, 240, 19), 0, 0 },
+				{ false, 0x300e, 0x05fe, Recti(240, ROW(2) + 133, 176, 19), 0, 0 }
+			};
+			const LevelPiece HYDRO_5[] =
+			{
+				{ true,  0x0000, 0x0000, Recti(0, ROW(0), 416, 152), 60, 0 },
+				{ false, 0x1a80, 0x02e9, Recti(0, ROW(0), 416, 135), 70, 0 },
+				{ false, 0x1a80, 0x0370, Recti(0, ROW(0) + 135, 416, 17), 0, 0 }
+			};
+			const LevelPiece HYDRO_6[] =
+			{
+				{ false, 0x21c0, 0x02f9, Recti(0, ROW(0), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(48, ROW(0), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(96, ROW(0), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(144, ROW(0), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(192, ROW(0), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(240, ROW(0), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(288, ROW(0), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(336, ROW(0), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(384, ROW(0), 32, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(0, ROW(0) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(48, ROW(0) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(96, ROW(0) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(144, ROW(0) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(192, ROW(0) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(240, ROW(0) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(288, ROW(0) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(336, ROW(0) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(384, ROW(0) + 128, 32, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(0, ROW(1), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(48, ROW(1), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(96, ROW(1), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(144, ROW(1), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(192, ROW(1), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(240, ROW(1), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(288, ROW(1), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(336, ROW(1), 48, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(384, ROW(1), 32, 128), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(0, ROW(1) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(48, ROW(1) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(96, ROW(1) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(144, ROW(1) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(192, ROW(1) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(240, ROW(1) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(288, ROW(1) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(336, ROW(1) + 128, 48, 24), 120, 0 },
+				{ false, 0x21c0, 0x02f9, Recti(384, ROW(1) + 128, 32, 24), 120, 0 }
+			};
+
 			const Batch ICE_BATCHES[] =
 			{
 				{ 5, 1, PIECES(ICE_1), { 0, 1, 6 }, 3 },
@@ -352,19 +735,54 @@ namespace n3ds
 				{ 6, 0, PIECES(DEATH_EGG_3), { 9, 10 }, 2 },
 				{ 4, 1, PIECES(DEATH_EGG_4), { 11 }, 1 }
 			};
+			const Batch LAUNCH_BATCHES[] =
+			{
+				{ 6, 0, PIECES(LAUNCH_1), { 1, 2, 3, 4, 6, 8 }, 6 },
+				{ 6, 0, PIECES(LAUNCH_2), { 7, 9, 11, 13, 15, 19 }, 6 },
+				{ 6, 0, PIECES(LAUNCH_3), { 16 }, 1 },
+				{ 6, 1, PIECES(LAUNCH_4), { 10, 12, 20, 22 }, 4 },
+				{ 4, 0, PIECES(LAUNCH_5), { 17, 21 }, 2 },
+				{ 6, 0, PIECES(LAUNCH_6), { 14, 18, 23 }, 3 }
+			};
+			const Batch GARDEN_BATCHES[] =
+			{
+				{ 2, 1, PIECES(GARDEN_1), { 0, 3, 4, 8, 16 }, 5 },
+				{ 2, 0, PIECES(GARDEN_2), { 6, 7, 9, 11, 12, 14 }, 6 },
+				{ 2, 0, PIECES(GARDEN_3), { 15, 17 }, 2 },
+				{ 9, 1, PIECES(GARDEN_4), { 18, 22 }, 2 },
+				{ 9, 0, PIECES(GARDEN_5), { 19 }, 1 },
+				{ 1, 0, PIECES(GARDEN_6), { 20 }, 1 },
+				{ 7, 0, PIECES(GARDEN_7), { 23 }, 1 },
+				{ 2, 1, PIECES(GARDEN_8), { 13, 21 }, 2 }
+			};
+			const Batch HYDRO_BATCHES[] =
+			{
+				{ 1, 0, PIECES(HYDRO_1), { 1, 3, 4, 5, 7, 8 }, 6 },
+				{ 1, 0, PIECES(HYDRO_2), { 10, 17 }, 2 },
+				{ 1, 1, PIECES(HYDRO_3), { 0, 6, 9, 11, 12, 14 }, 6 },
+				{ 1, 1, PIECES(HYDRO_4), { 15, 16, 18 }, 3 },
+				{ 5, 1, PIECES(HYDRO_5), { 19 }, 1 },
+				{ 1, 1, PIECES(HYDRO_6), { 2, 13 }, 2 }
+			};
 
 			#define SKY_SIZE 512, 128
 			const LevelPiece SHIP_SKY[] =		{ { true, 0x0200, 0x0060, Recti(0, 0, SKY_SIZE), 0, 0 } };
 			const LevelPiece ICE_SKY[] =		{ { true, 0x0000, 0x0018, Recti(0, 0, SKY_SIZE), 0, 0 } };
 			const LevelPiece PYRAMID_SKY[] =	{ { true, 0x0000, 0x0090, Recti(0, 0, SKY_SIZE), 0, 0 } };
 			const LevelPiece DEATH_EGG_SKY[] =	{ { true, 0x0000, 0x0010, Recti(88, 0, 336, 128), 0, 0 } };
+			const LevelPiece LAUNCH_SKY[] =		{ { true, 0x0000, 0x0100, Recti(0, 0, SKY_SIZE), 0, 0 } };
+			const LevelPiece GARDEN_SKY[] =		{ { true, 0x0000, 0x0000, Recti(0, 0, SKY_SIZE), 0, 0 } };
+			const LevelPiece HYDRO_SKY[] =		{ { true, 0x0000, 0x0010, Recti(0, 0, SKY_SIZE), 0, 0 } };
 
 			const MapArt MAPS[NUM_MAPS] =
 			{
 				{ SHIP_BATCHES,		 sizeof(SHIP_BATCHES) / sizeof(Batch),		4, 0, SHIP_SKY,		 0x6c6c90, false },
 				{ ICE_BATCHES,		 sizeof(ICE_BATCHES) / sizeof(Batch),		5, 1, ICE_SKY,		 0x90b4e4, false },
 				{ PYRAMID_BATCHES,	 sizeof(PYRAMID_BATCHES) / sizeof(Batch),	8, 0, PYRAMID_SKY,	 0xb47824, false },
-				{ DEATH_EGG_BATCHES, sizeof(DEATH_EGG_BATCHES) / sizeof(Batch), 11, 1, DEATH_EGG_SKY, 0x585878, true }
+				{ DEATH_EGG_BATCHES, sizeof(DEATH_EGG_BATCHES) / sizeof(Batch), 11, 1, DEATH_EGG_SKY, 0x585878, true },
+				{ LAUNCH_BATCHES,	 sizeof(LAUNCH_BATCHES) / sizeof(Batch),	6, 1, LAUNCH_SKY,	 0x8058b8, false },
+				{ GARDEN_BATCHES,	 sizeof(GARDEN_BATCHES) / sizeof(Batch),	2, 1, GARDEN_SKY,	 0x988868, false },
+				{ HYDRO_BATCHES,	 sizeof(HYDRO_BATCHES) / sizeof(Batch),		1, 1, HYDRO_SKY,	 0xb08030, false }
 			};
 		}
 

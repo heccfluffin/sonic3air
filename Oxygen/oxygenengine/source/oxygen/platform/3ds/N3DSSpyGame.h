@@ -23,8 +23,9 @@ namespace n3ds
 		static const int SABOTAGE_PAUSE = 28 * 60;
 		static const int TICKS = 60;				// In a second
 
-		// Always twelve rooms, on a few decks. How many of them are next to each other depends on the map, and there are ledges to climb around on
-		static const int NUM_ROOMS = 12;
+		// Rooms on a few decks, all of the same size. How many of them there are, and how many next to each other, depends on the map. The big ones have
+		// gaps in between, walls without a doorway, and rides that go somewhere else
+		static const int MAX_ROOMS = 24;
 		static const int ROOM_WIDTH = 416;
 		static const int DECK_HEIGHT = 152;
 		static const int FLOOR_Y = 135;				// In a room
@@ -49,12 +50,19 @@ namespace n3ds
 			OIL,			// A drop when the hole is at the top
 			DIAL,			// Turn it to one number after another
 			STIR,			// Round and round
+			CARD,			// Through the reader, not too fast and not too slow
+			WIRES,			// Each one to its color
+			SHOOT,			// Balloons with badniks below
+			CODE,			// From one to nine
+			ANTENNA,		// Until the waves fit
+			TUNE,			// Each note as soon as it's on the line
+			WEIGH,			// Until both sides are level
+			MARBLE,			// Tilt the board
 			_NUM
 		};
 		struct Station { int mRoom, mX, mY; Work mWork; const char* mName; };		// In the ship, but the height is in the room
 		struct Vent { int mRoom, mX, mNext; };
-		static const int NUM_STATIONS = 16;
-		static const int NUM_VENTS = 9;
+		static const int NUM_WORKS = (int)Work::_NUM;
 		static const int TRAP_WIDTH = 32;
 		enum class Ground : uint8_t
 		{
@@ -64,6 +72,32 @@ namespace n3ds
 		};
 		struct Room { const char* mName; const char* mIn; bool mHasArticle; Ground mGround; };		// "in the Vault", "on the Bridge"
 		struct Lever { int mRoom, mX; };
+		struct Wall { int mDeck, mColumn; };		// To the left of that column
+		enum class RideKind : uint8_t
+		{
+			TUBE = 0,			// Made of glass, and very fast
+			LIFT,				// Takes its time, and everybody can watch
+			CANNON,				// Up, and never back
+			ZIPLINE,
+			SLIDE,				// Down, and never back
+			DRAFT,				// A fan below, or a geyser
+			_NUM
+		};
+		struct Point { int mX, mY; };				// In the whole place, where the feet are
+		static const int MAX_RIDE_POINTS = 6;
+		struct Ride
+		{
+			RideKind mKind;
+			bool mBothWays;
+			int mCount;
+			Point mPath[MAX_RIDE_POINTS];			// The first and the last one are on the floor
+
+			const Point& getEnd(bool back) const	{ return mPath[back ? 0 : (mCount - 1)]; }
+			int getTicks() const;
+			void getPosition(int ticks, bool back, float& outX, float& outY) const;
+		};
+		static const int LOADING_TICKS = 34;		// Into the cannon
+		static const int RIDE_REACH = 18;
 
 		template<typename T> struct List
 		{
@@ -86,6 +120,9 @@ namespace n3ds
 			List<Station> mStations;			// Always the same games, in the order of the icons
 			List<Vent> mVents;					// Three ways through, with three rooms each
 			List<Lever> mLevers;				// If there are any, then it gets darker and darker inside until somebody pulls one
+			List<Wall> mWalls;
+			List<Ride> mRides;
+			uint32_t mInside;					// One bit for each room that has a wall in the back. The others are outside, or have a view
 			int mHall;							// Where everyone starts and meets
 			int mButtonX;
 			int mRepairRoom[3];					// The lights, the engine, and the radio
@@ -103,16 +140,22 @@ namespace n3ds
 
 			int getWidth() const				{ return mPerDeck * ROOM_WIDTH; }
 			int getHeight() const				{ return mDecks * DECK_HEIGHT; }
+			int getNumRooms() const				{ return mDecks * mPerDeck; }
+			bool hasRoom(int room) const		{ return room >= 0 && room < getNumRooms() && nullptr != mRooms[room].mName; }
+			bool isSky(int room) const			{ return !hasRoom(room) && ((mInside >> room) & 1) == 0; }
+			bool isWall(int deck, int column) const;		// Nobody gets through between that column and the one to its left
 		};
-		static const int NUM_MAPS = 4;
+		static const int NUM_MAPS = 7;
+		static const int OPEN_MAPS = 4;			// The big ones after that aren't finished yet
 		const Map& getMap(int index);
 		const Map& getMap();					// Of the round that's being played
 		void useMap(int index);
+		int getMapIndex();
 
 		const char* getRoomName(int room);
 		inline int getFloor(int deck)				{ return deck * DECK_HEIGHT + FLOOR_Y; }
 		inline int getStationY(const Station& station)	{ return station.mRoom / getMap().mPerDeck * DECK_HEIGHT + station.mY; }
-		int getRoomAt(float x, float y);
+		int getRoomAt(float x, float y);			// The nearest one, if there's a gap
 
 		// Something special. Everybody knows their own one, and nobody else's
 		enum class Role : uint8_t
@@ -304,6 +347,65 @@ namespace n3ds
 			HARDJOB,		// Place, and which one it was
 			HARDSAW,		// Who. From one of those who accuse them
 			HARDVENT,		// Who, and place
+			// If somebody says that they're ALWAYS there
+			HABITJOB,		// Place: "I've always got something to do there"
+			HABITWAY,		// Place: "It's on the way to everything"
+			HABITLIKE,		// Place
+			HABITYOU,		// Who: "And how would YOU know that?"
+			// Comebacks: an answer to an answer
+			WHICHJOB,		// Who: "Which one, then?"
+			NOBODYSAW,		// Who: "Nobody saw you do it!"
+			TOOEASY,		// Who: "That's what a spy would say!"
+			EXCUSES,		// Who
+			PROVEIT,		// Who
+			THENWHY,		// Who can't prove it: "Then why accuse me?!"
+			NOVOTE,			// "No proof, no vote!"
+			APOLOGIZE,		// Who
+			STANDBY,		// Who: "I'm sticking with it!"
+			SAYSYOU,		// Who
+			SOWHAT,
+			FAIRPOINT,		// Who
+			TAKEBACK,		// Who: "I take it back"
+			WHATEVER,		// Who: "Let's drop it"
+			// If it's between two others
+			LEAVEALONE,		// Who gets accused
+			WHYPROTECT,		// Who: "Why do you protect them?"
+			KNOWTHEM,		// Who's been asking that
+			ENOUGH,			// "Stop fighting!"
+			STAYOUT,
+			// Evidence: more and more exact, so there's more that can be checked. Whoever lies has to make it up
+			NICETRY,		// Who: "I know what I saw!"
+			TURNAROUND,		// Who: "It was YOU!"
+			DETAILSAW,		// Who, and place. Extra: how many seconds before the alarm
+			DETAILVENT,		// Who, and place. The same
+			CALLWITNESS,	// Somebody else, and place: "Ask them, they were there, too!"
+			WITHALL,		// Place, and everybody who was there
+			MIDJOB,			// Place, extra: the station. "I was in the middle of it when the alarm went off!"
+			// Detectives, and those who only say so
+			CULPRIT,		// Who: "I examined them, and it WAS them!"
+			CLEARED,		// Who: "It wasn't them"
+			REALDET,		// Who: "But I'M the detective!"
+			NOCLUES,		// Who has examined something, but there wasn't any capsule
+			CHECKAGAIN,		// Who: "Your magnifying glass is broken!"
+			EXHIBIT,		// Who, and the place where they really were. Extra: the one they've told
+			ASK_EVIDENCE,	// Who: "What's your proof?"
+			// Mixed something up? That's not the end yet
+			CORRECT,		// Place: "I meant that one!"
+			EARLIER,		// Place, extra: the one they've told before. "First there, and then here!"
+			HONEST,			// Who: "A spy would have a better story!"
+			WHICHONE,		// Who: "So which one is it now?"
+			// For somebody who's accused. If it was them after all, that isn't forgotten
+			WRONGONE,		// Who: "You've got the wrong one!"
+			ALLONONE,		// Who: "That's just what the spy wants!"
+			VOTEME,			// Who: "If it's them, throw me out next!"
+			OLDONE,			// Who's in the capsule: "That was already there last round!"
+			// Somebody was right behind them, all the time
+			CHASED,			// Who, and place: "They tried to get me!"
+			SAMEWAY,		// Who: "I was just going the same way!"
+			STICKWITH,		// Who: "I wanted to stay with you!"
+			OTHERWAY,		// Who: "No, YOU were chasing ME!"
+			DEFENDED,		// Who has defended a spy in an earlier meeting. Extra: that spy
+			FOOLEDME,		// Who: "They fooled me, too!"
 			WAWARIO,		// Something for Wawario, who thinks he's part of the meeting. Extra: which one
 			_NUM
 		};
@@ -316,6 +418,10 @@ namespace n3ds
 			int8_t mExtra = -1;			// A station or a role
 			bool mIsDirect = false;		// Right to the one it's about, who has just asked: "I saw YOU!"
 			uint8_t mVariant = 0;
+			int8_t mTo = -1;			// Whom it answers
+			static const uint32_t EVERYBODY = 0x80000000u;		// In addition to those
+			uint32_t mCompany = 0;		// Several at once, one bit for each
+			uint8_t mDepth = 0;			// And how long the two of them have been at it
 			uint32_t mTick = 0;
 		};
 		static const int NUM_VARIANTS = 5;			// At most
@@ -333,6 +439,9 @@ namespace n3ds
 		bool isAskingAll(Say say);
 		bool isHard(Say say);
 		bool isQuestion(Say say);
+		bool isAccusation(Say say);
+		bool isComeback(Say say);
+		std::vector<Say> getComebacks(const Line& line);	// What the one it's meant for could answer. After a while, only what ends it
 		bool hasVent(int room);
 		std::string getPlaceText(int room, bool withIn, bool isStart = false);		// "in the Vault" or "the Vault"
 		std::string getText(const Line& line, const std::string* names);		// One for each player
@@ -384,6 +493,10 @@ namespace n3ds
 			bool mToRight = true;
 			bool mRolling = false;		// Up by a spring, or jumping
 			bool mSprung = false;
+			int8_t mInterrupted = -1;		// The station they were at when the last meeting began
+			int8_t mRide = -1;			// On it
+			bool mRidesBack = false;
+			int mRideTicks = 0;			// Since they got on, or until they can get on the next one
 			int8_t mVent = -1;			// Inside
 			int mVentTicks = 0;
 			int8_t mStation = -1;		// Busy there
@@ -436,6 +549,7 @@ namespace n3ds
 			uint32_t mTick = 0;
 			int mBy = -1;
 			bool mMelts = false;
+			bool mIsOld = false;		// Nobody has found it before the last meeting
 		};
 		static const int LAUNCH_TICKS = 50;		// Wawario winds up
 		static const int BONK_TICKS = 18;		// ... not as long for a normal punch
@@ -464,7 +578,7 @@ namespace n3ds
 
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
 		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED, LEVER,
-			ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED, VISIT, VISITED, VISITOR_LEAVES, LAUNCHED };
+			RIDE, RIDE_ENDS, ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED, VISIT, VISITED, VISITOR_LEAVES, LAUNCHED };
 		struct EventInfo { Event mEvent; int mWho; };
 		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS, JESTER, GLITCH, LOVERS, _NUM };
 
@@ -612,6 +726,21 @@ namespace n3ds
 			void hesitate(int player);					// They're busy with a sentence
 			inline int getThinking() const				{ return (mThinkTicks > 0) ? mThinking : -1; }
 			const Line* getQuestion(int player) const;
+			int getClaim(int player) const		{ return mMinds[player].mClaim; }		// Where they say they were, -1 if they haven't yet
+			int getContradiction(int from, int who) const;		// The room where they've been seen instead, -1 if it all fits
+			bool isAnyoneLocked() const;
+			int getChaser(int player) const;		// Who was after them, -1 for nobody
+			int getDefended(int player) const			{ return mDefended[player]; }		// The spy they've defended before that one got thrown out, or -1
+			int getChaseRoom(int player, int who) const	{ return mMinds[player].mChasedRoom[who]; }
+			const Capsule* getReported() const;		// The one this meeting is about
+			bool hasSeenThere(int player, int who, int room) const	{ return nullptr != findNote(player, who, room, 20 * TICKS); }
+			bool canCorrect(int player) const	{ return mMinds[player].mClaim >= 0; }
+			std::vector<Line> getEvidence(int from, int who) const;		// Against somebody they've accused. Nobody can tell from it who's making it up
+			int getSeconds(int from, int who, int place) const;			// Before the alarm. In steps of five
+			uint32_t getCompany(int from, int place) const;	// Everybody who was in there with them. Those who aren't honest find some if there's nobody
+			bool areOthersDone(int index) const;		// Has everybody had their say? Only matters if it's all CPUs
+			const Line* getDispute(int player) const;		// Between two others: they might want to step in
+			int getRide(int player, bool& outBack) const;	// The one that begins right there, or -1
 			bool isDirect(int from, int who) const;		// Do they answer that one's question?	// What somebody has asked them, or said about them, as long as they haven't answered
 			static const int SKIP_VOTE = -1;
 			static const int NO_VOTE = -2;
@@ -673,7 +802,7 @@ namespace n3ds
 				int mAccusations = 0;			// Meetings in which they've accused somebody
 				int mMistakes = 0;				// Those who had to go because of it, and were innocent
 				int mSilences = 0;				// Meetings without a word
-				int mAlibis[NUM_ROOMS] = { 0 };
+				int mAlibis[MAX_ROOMS] = { 0 };
 			};
 			float getCredibility(int player) const;
 			void judgeTalking();
@@ -730,6 +859,8 @@ namespace n3ds
 				float mLoner[MAX_PLAYERS] = { 0 };
 				float mTrails[MAX_PLAYERS] = { 0 };
 				int mAim = 0;					// Not too hasty
+				int8_t mBodyRoom = -1;			// Where they've left a capsule this round
+				uint32_t mBodyTick = 0;
 				int mCareful = 0;				// Somebody came by, so better not now
 				bool mStrikes = false;			// Together with the other spy
 				int mWonders = -1;				// Has asked them what they were doing
@@ -743,9 +874,17 @@ namespace n3ds
 				Say mLieSay = Say::NONE;		// What's wrong with it
 				int mLieWho = -1;
 				int mLiePlace = -1;
+				int mSupports = -1;			// Their evidence is right
+				int mSupportsAgainst = -1;
+				bool mHasComeback = false;		// To this one
+				Line mComeback;
 				Say mAskedAll = Say::NONE;		// Somebody has asked everyone
 				int mAskedAbout = -1;
 				Role mRoleClaim = Role::NONE;
+				int mAsksProof = -1;			// Who has to show it
+				int mToldFinding = -1;
+				int mChased[MAX_PLAYERS] = { 0 };			// For how long that one was right behind them
+				int8_t mChasedRoom[MAX_PLAYERS] = { 0 };
 				bool mSaidNoRole = false;
 				bool mScanned = false;			// The scanner went off since the last meeting
 				int mAccusedPlace = -1;
@@ -803,11 +942,16 @@ namespace n3ds
 			const Note* findNote(int of, int about, int room, uint32_t within) const;		// Before the meeting: they were there, or on the way
 			void witness(int spy, int ventRoom = -1);
 			int getCooldown() const;
+			int chooseCrowd(int bot, int avoid) const;							// A room with others in it, as far as they know, or -1
+			Sabotage chooseDistraction(int bot, int room, float& outAway) const;		// The one that has to be repaired as far away from there as possible
 			void suspect(int bot, int who, float change);
 			Input think(int bot);
 			void choosePlan(int bot);
 			void chooseSpyPlan(int bot);
+			void blendIn(int bot, int room);
 			Input walkTo(int bot, float x, int deck, bool& outThere, int height = FLOOR_Y) const;
+			int randomRoom();
+			void endRide(int player);
 			void goToStation(int bot, int station);
 			void chooseStyle(int bot);
 			int chooseFriend(int bot);
@@ -825,6 +969,9 @@ namespace n3ds
 			void speak(int bot);
 			void answer(int bot, Say question, int from, int top, int place);
 			void tellRole(int bot);
+			bool comeBack(int bot);
+			int getSlip(int bot);			// Where they were, if they have to correct themselves
+			void showEvidence(int bot, int from);
 			bool excuse(int bot, int accuser);
 			bool wasRecent(uint32_t tick) const;
 			bool isExposed(int liar, int by) const;		// Somebody has already said what's wrong with their story
@@ -857,7 +1004,7 @@ namespace n3ds
 			std::vector<Mind> mMinds;
 			std::vector<Capsule> mCapsules;
 			std::vector<Bomb> mBombs;
-			int mDoorTicks[NUM_ROOMS] = { 0 };
+			int mDoorTicks[MAX_ROOMS] = { 0 };
 			Visitor mVisitor;
 			int mVisitTicks = 0;					// Until he comes, 0 if he doesn't
 			bool mHasVisited = false;
@@ -880,6 +1027,7 @@ namespace n3ds
 			int mOvertime = 0;						// A showdown takes as long as it takes
 			std::vector<Job> mTricks;
 			Habits mHabits[MAX_PLAYERS];
+			int8_t mDefended[MAX_PLAYERS];
 			std::vector<EventInfo> mEvents;
 			Sabotage mSabotage = Sabotage::NONE;
 			int mSabotageTicks = 0;
@@ -887,6 +1035,8 @@ namespace n3ds
 			int mRepair = 0;
 			int mAwaited = -1;						// A human who's just been spoken to. The others go on talking, but the meeting isn't over because of a silence
 			int mAwaitedTicks = 0;
+			int mHoldTicks = 0;						// The CPUs wait for their answer, but not all day
+			int mHoldBudget = 0;
 			int mGraceTicks = 0;					// Somebody was still looking for words when the time was up
 			int mAllVotedTicks = 0;
 			int mMisleader = -1;

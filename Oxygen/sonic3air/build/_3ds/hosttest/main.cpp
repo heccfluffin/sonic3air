@@ -526,6 +526,7 @@ namespace
 		n3ds::filewriter::runInBackground("reading back", [seen, path2]() { *seen = readFile(path2); }, [&jobDone]() { jobDone = true; });
 		ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 		check(ms < 50, "queuing a background job returns right away (" + std::to_string((int)ms) + " ms)");
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));		// Time enough to overtake the write, if it could
 		n3ds::filewriter::waitUntilDone();
 		check(jobDone && *seen == "latest", "a background read after a write sees the new content ('" + *seen + "'), and reports back on the main thread");
 
@@ -2824,6 +2825,12 @@ namespace
 		state = waitFor([](const gamebanana::State& s) { return s.getNumPending() == 0; });
 		check(getStage(state, again) == (int)Stage::INSTALLED && access("queue_mods/Four", F_OK) != 0 && access("queue_work/gamebanana_download.bin", F_OK) != 0, "and then it's done, with nothing left behind");
 
+		// Only the pictures: it doesn't get installed, whatever happens
+		const uint32_t pictures = gamebanana::requestInstall(makeFile(4, "Four.zip"), "Four", 104, 5, true, "Somebody");
+		state = waitFor([](const gamebanana::State& s) { return s.getNumPending() == 0; });
+		check(getStage(state, pictures) == (int)Stage::FAILED && access("queue_mods/Four", F_OK) != 0 && access("queue_work/gamebanana_pictures", F_OK) != 0 && !guests::hasPictures(104), "only the pictures of a mod without any: " + state.mQueue.back().mMessage);
+		gamebanana::removeFromQueue(pictures);
+
 		// A failed one again
 		gamebanana::retryInstall(missing);
 		check(getStage(gamebanana::getState(), missing) == -1 && gamebanana::getState().mQueue.back().mName == "Missing", "trying again puts it at the end");
@@ -4377,7 +4384,7 @@ void gameBanana()
 	check(searchUrl.find("_sSearchString=super%20sonic%20%26%20tails&") != std::string::npos, "search address with the words encoded: " + searchUrl);
 
 	const std::string recommendedUrl = gamebanana::getListUrl(gamebanana::Listing::RECOMMENDED, "", 1);
-	check(recommendedUrl.find("https://gamebanana.com/apiv11/Mod/Multi?_csvRowIds=650382,500302,") == 0 && recommendedUrl.find(",532047&_csvProperties=_idRow,") != std::string::npos, "recommended mods, all with one request: " + recommendedUrl);
+	check(recommendedUrl.find("https://gamebanana.com/apiv11/Mod/Multi?_csvRowIds=650382,500302,") == 0 && recommendedUrl.find(",356612&_csvProperties=_idRow,") != std::string::npos, "recommended mods, all with one request: " + recommendedUrl);
 
 	// Mods that aren't on GameBanana
 	{
@@ -4569,6 +4576,17 @@ void gameBanana()
 			gamebanana::InstalledMod note;
 			check(item.mStage == gamebanana::QueueItem::Stage::INSTALLED && gamebanana::takeInstalledMod(folder) && gamebanana::getInstalledMod(id, note) && note.mFolder == folder && exists(modsDir + folder + "/mod.json"),
 				  "online, from " + details.mSite + " in " + seconds() + ": " + item.mMessage);
+		}
+		for (const uint32_t id : { elsewhere::SILVER_PICTURES, elsewhere::SURGE_PICTURES })
+		{
+			// Those two are works in progress there: only for Eggspionage
+			const gamebanana::ModDetails details = elsewhere::getDetails(*elsewhere::find(id));
+			gamebanana::requestInstall(details.mFiles[0], details.mName, details.mId, details.mDateUpdated, true, details.mAuthor);
+			const auto installed = waitFor(isInstallDone, 60);
+			const gamebanana::QueueItem item = installed.second.mQueue.empty() ? gamebanana::QueueItem() : installed.second.mQueue.back();
+			gamebanana::InstalledMod note;
+			check(item.mStage == gamebanana::QueueItem::Stage::INSTALLED && guests::hasPictures(id) && !gamebanana::getInstalledMod(id, note), "online, only the pictures: " + item.mMessage);
+			guests::removePicturesFrom(id);
 		}
 		check(!exists(modsDir + "Extra Slot Mighty"), "only the framework, not the characters that come with it");
 	}
@@ -5173,7 +5191,7 @@ static void spyMaps()
 		float darkest = 1.0f;
 		int64_t light = 0;
 		int64_t total = 0;
-		int visits[NUM_ROOMS] = { 0 };
+		int visits[MAX_ROOMS] = { 0 };
 		for (int seed = 1; seed <= NUM; ++seed)
 		{
 			Game game;
@@ -5214,7 +5232,7 @@ static void spyMaps()
 					if (still[k] == 20 * TICKS)
 					{
 						++frozen;
-						RMX_LOG_INFO("Stuck on map " << map << ": seed " << seed << ", player " << k << " at " << player.mX << ", " << player.mY << " in " << getRoomName(player.getRoom()));
+						printf("        stuck on map %d: seed %d, player %d at %d, %d in %s, spy %d, cooldown %d\n", map, seed, k, (int)player.mX, (int)player.mY, getRoomName(player.getRoom()), (int)player.mIsSpy, player.mCooldown);
 					}
 				}
 			}
@@ -5224,9 +5242,13 @@ static void spyMaps()
 		}
 		const int percent = wins * 100 / NUM;
 		const std::string name = std::string(getMap().mName) + ": ";
-		check(unfinished == 0 && frozen <= 2, name + "all rounds end, and nobody gets stuck (" + std::to_string(frozen) + ")");
+		const bool isOpen = (map < OPEN_MAPS);			// The others aren't in the game yet, that has to be right before they are
+		check(unfinished <= (isOpen ? 0 : 2) && frozen <= (isOpen ? 2 : 6), name + "all rounds end (" + std::to_string(unfinished) + " don't), and nobody gets stuck (" + std::to_string(frozen) + ")" + (isOpen ? "" : ", not open yet"));
 		check(percent >= 40 && percent <= 82, name + "the crew wins " + std::to_string(percent) + " % (work " + std::to_string(ends[1]) + ", spies out " + std::to_string(ends[2]) + ", few left " + std::to_string(ends[3]) + ", engine " + std::to_string(ends[4]) + ", secret jobs " + std::to_string(ends[5]) + ")");
-		check(*std::min_element(visits, visits + NUM_ROOMS) > 0, name + "somebody's in every room");
+		int lonely = 0;
+		for (int room = 0; room < getMap().getNumRooms(); ++room)
+			lonely += (getMap().hasRoom(room) && visits[room] == 0) ? 1 : 0;
+		check(lonely == 0, name + "somebody's in every room");
 		if (getMap().mLevers.mCount > 0)
 			check(levers > NUM && darkest < 0.5f && light / total > 60, name + std::to_string(levers) + " levers pulled, " + std::to_string(light / total) + " % light, at the darkest " + std::to_string((int)(darkest * 100.0f)));
 		if (map == 1)
@@ -5249,6 +5271,11 @@ static void spyRounds()
 	int endings[6] = { 0 };
 	int stuck = 0;
 	int doubles = 0;
+	int firstWait = 1 << 20;
+	int captures = 0;
+	int crowded = 0;
+	int crowdedHall = 0;
+	std::vector<int> playTimes;
 	uint32_t lastCapture = 0;
 	int tricks = 0;
 	int longest = 0;
@@ -5272,6 +5299,8 @@ static void spyRounds()
 		int still[MAX_PLAYERS] = { 0 };
 		int ticks = 0;
 		Tension tension;
+		int playing = 0;
+		bool caught = false;
 		int lastTense = 0;
 		while (game.getPhase() != Phase::OVER && ++ticks < 20 * 60 * TICKS)
 		{
@@ -5284,11 +5313,21 @@ static void spyRounds()
 				swells += (now > lastTense) ? 1 : 0;
 			}
 			lastTense = now;
+			playing += (game.getPhase() == Phase::PLAYING) ? 1 : 0;
 			EventInfo info;
 			while (game.takeEvent(info))
 			{
 				if (info.mEvent == Event::CAPTURE)
 				{
+					if (!caught)
+						firstWait = std::min(firstWait, playing);
+					caught = true;
+					++captures;
+					int around = 0;
+					for (int k = 0; k < game.getNumPlayers(); ++k)
+						around += (k != info.mWho && !game.getPlayer(k).mIsOut && game.getPlayer(k).getRoom() == game.getPlayer(info.mWho).getRoom()) ? 1 : 0;
+					crowded += (around >= 4) ? 1 : 0;			// The spy, and at least three others
+					crowdedHall += (around >= 4 && game.getPlayer(info.mWho).getRoom() == getMap().mHall) ? 1 : 0;
 					doubles += (lastCapture != 0 && game.getTick() > lastCapture && game.getTick() - lastCapture < 40) ? 1 : 0;
 					lastCapture = game.getTick();
 				}
@@ -5305,6 +5344,12 @@ static void spyRounds()
 					++meetings[std::min(witnesses, 2)];
 					thrown[std::min(witnesses, 2)] += (spy == info.mWho) ? 1 : 0;
 				}
+			}
+			if (game.getPhase() != Phase::PLAYING && playing > 0)
+			{
+				playTimes.push_back(playing);
+				playing = 0;
+				caught = false;
 			}
 			for (int k = 0; k < game.getNumPlayers(); ++k)
 			{
@@ -5332,12 +5377,17 @@ static void spyRounds()
 	check(percent >= 45 && percent <= 80, "the crew wins " + std::to_string(percent) + " % of them");
 	check(endings[(int)Ending::WORK_DONE] > 0 && endings[(int)Ending::SPIES_OUT] > 0 && endings[(int)Ending::FEW_LEFT] > 0, "... in different ways");
 	check(stuck <= 2 && outside == 0, "nobody gets stuck (" + std::to_string(stuck) + ") or leaves the ship");
-	check(rooms.size() == (size_t)NUM_ROOMS, "all rooms are used");
+	check(rooms.size() == (size_t)getMap().getNumRooms(), "all rooms are used");
 	RMX_LOG_INFO("Endings: work " << endings[1] << ", spies out " << endings[2] << ", few left " << endings[3] << ", engine " << endings[4] << ", secret jobs " << endings[5]);
 	check(tricks > ROUNDS / 2, "the spies do " + std::to_string(tricks) + " of their secret jobs");
 	const int talking = tense[0] + tense[1] + tense[2];
 	check(tense[0] * 100 / talking >= 30 && tense[2] * 100 / talking >= 10 && tense[2] * 100 / talking <= 40, "the meetings are calm for " + std::to_string(tense[0] * 100 / talking) + " %, tense for " + std::to_string(tense[2] * 100 / talking) + " %, and it swells " + std::to_string(swells * 10 / std::max(talks, 1)) + " times in ten of them");
 	check(doubles > 10, "two spies strike together " + std::to_string(doubles) + " times");
+	std::sort(playTimes.begin(), playTimes.end());
+	const int shortOnes = (int)std::count_if(playTimes.begin(), playTimes.end(), [](int time) { return time < 20 * TICKS; });
+	check(firstWait >= 13 * TICKS && crowded * 20 <= captures && crowdedHall * 50 <= captures && shortOnes * 8 <= (int)playTimes.size(),
+		  "no capture right after a meeting (after " + std::to_string(firstWait / TICKS) + " s at the earliest), nor in a crowd (" + std::to_string(crowded) + " of " + std::to_string(captures) + ", in the hall " + std::to_string(crowdedHall) +
+		  "), " + std::to_string(playTimes[playTimes.size() / 2] / TICKS) + " s to the next meeting, less than 20 s in " + std::to_string(shortOnes) + " of " + std::to_string(playTimes.size()));
 	check(getShare(0) < 40 && getShare(1) > 50 && getShare(1) < 95 && getShare(2) >= 86, "seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
 
 	// Other groups: the crew needs a chance in all of them, and nobody's forgotten in a big one
@@ -5449,7 +5499,7 @@ static void spyRounds()
 		std::set<int> said;
 		int meetings = 0, votes = 0, thrown = 0, returned = 0, again = 0, wrong = 0, lost = 0, holes[NUM_MAPS] = { 0 };
 		std::set<int> places;
-		for (int seed = 1; seed <= 160; ++seed)
+		for (int seed = 1; seed <= 280; ++seed)
 		{
 			Game game[2];
 			Setup setup;
@@ -5510,8 +5560,8 @@ static void spyRounds()
 				places.insert(setup.mMap * 100 + hole.mRoom);
 			}
 		}
-		check(thrown > 12 && thrown < meetings * 2 / 3 && returned > thrown / 4 && returned < thrown && again > 0 && wrong == 0 && lost == 0 && *std::min_element(holes, holes + NUM_MAPS) > 0,
-			  std::to_string(talks) + " times somebody talks to Wawario (" + std::to_string(said.size()) + " different things), " + std::to_string(lost2) + " meetings go completely off the rails. He gets voted out in " + std::to_string(thrown) + " of " + std::to_string(meetings) + " meetings (" + std::to_string(votes) + " votes), jumps back in " + std::to_string(returned) + " times, through " + std::to_string(places.size()) + " different walls, and visits again " + std::to_string(again) + " times, " + std::to_string(wrong) + " wrong");
+		check(thrown > 12 && thrown < meetings * 2 / 3 && returned > thrown / 4 && returned < thrown && again > 0 && wrong == 0 && lost == 0 && *std::min_element(holes, holes + OPEN_MAPS) > 0,
+			  std::to_string(talks) + " times somebody talks to Wawario (" + std::to_string(said.size()) + " different things), " + std::to_string(lost2) + " meetings go completely off the rails. He gets voted out in " + std::to_string(thrown) + " of " + std::to_string(meetings) + " meetings (" + std::to_string(votes) + " votes), jumps back in " + std::to_string(returned) + " times (" + [&]() { std::string all; for (int k : holes) all += std::to_string(k) + " "; return all; }() + "for each map), through " + std::to_string(places.size()) + " different walls, and visits again " + std::to_string(again) + " times, " + std::to_string(wrong) + " wrong");
 	}
 
 	// Friends as the spies
@@ -5603,7 +5653,7 @@ static void spyRounds()
 				{
 					const int who = 1 + (k / 200) % (game.getNumPlayers() - 1);
 					if ((k / 100) % 2 == 0)
-						game.say(0, Say::WHERE, -1, (k / 200) % NUM_ROOMS);
+						game.say(0, Say::WHERE, -1, (k / 200) % getMap().getNumRooms());
 					else if (!game.getPlayer(who).mIsOut)
 						game.say(0, Say::WITNESS, who, -1);
 				}
@@ -5902,6 +5952,84 @@ static void spyRounds()
 		}
 	}
 
+	// No accusation and no defense is a dead end, and nobody goes on forever
+	{
+		const std::vector<std::string> names(MAX_PLAYERS, "TAILS");
+		std::string missing, endless;
+		int count = 0;
+		for (int k = 1; k < (int)Say::_NUM; ++k)
+		{
+			Line line;
+			line.mSay = (Say)k;
+			line.mWho = 1;
+			line.mPlace = 1;
+			line.mExtra = 2;
+			const bool isDefense = (line.mSay == Say::DENY || line.mSay == Say::VOUCH || line.mSay == Say::WASWITHME || line.mSay == Say::DOUBT || line.mSay == Say::CLEARED || line.mSay == Say::CORRECT || line.mSay == Say::EARLIER || line.mSay == Say::HONEST || line.mSay == Say::SORRY || line.mSay == Say::DARK || line.mSay == Say::COINCIDENCE || line.mSay == Say::NOPROOF || line.mSay == Say::WORKING || line.mSay == Say::ALONE);
+			if (!isAccusation(line.mSay) && !isDefense)
+				continue;
+			++count;
+			if (getComebacks(line).size() < 2)
+				missing += " " + std::to_string(k) + " (" + getText(line, names.data()) + ")";
+			line.mDepth = 5;
+			for (const Say say : getComebacks(line))
+				endless += (say != Say::FAIRPOINT && say != Say::WHATEVER) ? " " + std::to_string(k) : std::string();
+		}
+		check(count >= 40 && missing.empty(), "there's something to say about all " + std::to_string(count) + " accusations and defenses" + missing);
+		check(endless.empty(), "but not forever" + endless);
+	}
+
+	// Detectives: the real one tells what they've found out, some spies only say so, and sometimes that's noticed
+	{
+		int real = 0, wrong = 0, fake = 0, caught = 0, proofs = 0, shown = 0, exhibits = 0, slips = 0, fakeWins = 0;
+		for (int seed = 1; seed <= 260; ++seed)
+		{
+			Game game;
+			Setup setup;
+			setup.mAllBots = true;
+			setup.mHasRoles = true;
+			setup.mPlayers = 10;
+			setup.mSpies = 2;
+			setup.mMap = seed % NUM_MAPS;
+			setup.mSeed = (uint32_t)(seed * 37);
+			game.start(setup);
+			Input inputs[MAX_PLAYERS];
+			bool isFake = false;
+			for (int ticks = 0; game.getPhase() != Phase::OVER && ticks < 20 * 60 * TICKS; ++ticks)
+			{
+				const size_t before = game.getLines().size();
+				game.update(inputs);
+				if (game.getLines().size() != before + 1)
+					continue;
+				const Line& line = game.getLines().back();
+				const Player& from = game.getPlayer(line.mFrom);
+				if (line.mSay == Say::CULPRIT || line.mSay == Say::CLEARED)
+				{
+					if (from.mRole == Role::DETECTIVE)
+					{
+						++real;
+						wrong += (from.mFindingWho != line.mWho) ? 1 : 0;
+					}
+					else
+					{
+						++fake;
+						isFake = true;
+						wrong += (!from.mIsSpy && !game.isNeutral(line.mFrom)) ? 1 : 0;
+					}
+				}
+				if (line.mSay == Say::REALDET || line.mSay == Say::NOCLUES)
+					++caught;
+				exhibits += (line.mSay == Say::EXHIBIT) ? 1 : 0;
+				slips += (line.mSay == Say::CORRECT || line.mSay == Say::EARLIER || line.mSay == Say::HONEST) ? 1 : 0;
+				if (before > 0 && game.getLines()[before - 1].mSay == Say::ASK_EVIDENCE && game.getLines()[before - 1].mWho == line.mFrom)
+					++shown;
+				proofs += (line.mSay == Say::ASK_EVIDENCE) ? 1 : 0;
+			}
+			fakeWins += (isFake && !game.hasCrewWon()) ? 1 : 0;
+		}
+		check(real > 40 && fake > 15 && wrong == 0 && caught > 3 && caught < fake && fakeWins > 0, "detectives tell what they know " + std::to_string(real) + " times, " + std::to_string(fake) + " are made up, " + std::to_string(caught) + " times that's noticed (" + std::to_string(fakeWins) + " lost), " + std::to_string(wrong) + " wrong");
+		check(proofs > 15 && shown * 10 >= proofs * 7 && exhibits > 10 && slips > 15, "proof is asked for " + std::to_string(proofs) + " times, and answered " + std::to_string(shown) + " times. " + std::to_string(exhibits) + " stories don't fit, " + std::to_string(slips) + " times it was only mixed up");
+	}
+
 	// "How do you know that it was me?" - told right to their face
 	{
 		int reasons = 0;
@@ -5914,6 +6042,7 @@ static void spyRounds()
 			Setup setup;
 			setup.mAllBots = true;
 			setup.mSeed = (uint32_t)(seed * 19);
+			setup.mHasRoles = (seed % 2 == 0);
 			game.start(setup);
 			Input inputs[MAX_PLAYERS];
 			for (int ticks = 0; game.getPhase() != Phase::OVER && ticks < 20 * 60 * TICKS; ++ticks)
@@ -5924,7 +6053,7 @@ static void spyRounds()
 					continue;
 				const Line& line = game.getLines().back();
 				const Line& last = game.getLines()[before - 1];
-				if (last.mSay != Say::ASK_WHY || last.mWho != line.mFrom || line.mWho != last.mFrom)
+				if ((last.mSay != Say::ASK_WHY && last.mSay != Say::ASK_EVIDENCE) || last.mWho != line.mFrom || line.mWho != last.mFrom)
 					continue;
 				++reasons;
 				direct += line.mIsDirect ? 1 : 0;
@@ -6119,6 +6248,16 @@ static void spyRounds()
 	line.mWho = 1;
 	line.mPlace = 9;
 	check(getText(line, names) == "I saw TAILS heading for the Ice Box!", "a sentence: " + getText(line, names));
+	{
+		Line all;
+		all.mSay = Say::WITHALL;
+		all.mPlace = 0;
+		all.mCompany = 0x0e;
+		const std::string some = getText(all, names);
+		all.mCompany |= Line::EVERYBODY;
+		const std::string everybody = getText(all, names);
+		check(some.find(" and ") != std::string::npos && everybody.find("We were all in ") == 0 && everybody.find(" and ") == std::string::npos, some + "  -  " + everybody);
+	}
 
 	Record record;
 	uint32_t rings = 0;

@@ -21,6 +21,7 @@
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/network/EngineServerClient.h"
 #include "oxygen/platform/3ds/N3DSInternet.h"
+#include "oxygen/platform/3ds/N3DSGuests.h"
 #include "oxygen/platform/3ds/N3DSModsElsewhere.h"
 #include "oxygen_netcore/network/Sockets.h"
 
@@ -146,6 +147,7 @@ void GameBananaBrowser::open(const std::string& modsDirectory, const std::string
 	mRetryTime = 0.0f;
 	mOfflineTime = 0.0f;
 	start(modsDirectory, workDirectory);
+	n3ds::guests::prepare(getPicturesDirectory());
 	mState = getState();
 	if (mOnline && mState.mMods.empty())
 		requestPage(mListing, 1);
@@ -521,7 +523,12 @@ void GameBananaBrowser::updateDetails(float timeElapsed)
 		return;
 	}
 
-	if (keys.A.justPressed() && files > 0)
+	if (keys.Y.justPressed() && files > 0 && n3ds::guests::hasPictures(details.mId))
+	{
+		n3ds::guests::removePicturesFrom(details.mId);
+		GameMenuBase::playMenuSound(0xad);
+	}
+	else if ((keys.A.justPressed() || keys.Y.justPressed()) && files > 0)
 	{
 		const FileInfo& file = details.mFiles[mSelectedFile];
 		if (nullptr != mState.findInQueue(file.mId))
@@ -539,17 +546,19 @@ void GameBananaBrowser::updateDetails(float timeElapsed)
 		}
 		else
 		{
-			startInstall();
+			const n3ds::elsewhere::Mod* const known = n3ds::elsewhere::find(details.mId);
+			startInstall(keys.Y.justPressed() || (nullptr != known && known->mOnlyPictures));
 		}
 	}
 }
 
-void GameBananaBrowser::startInstall()
+void GameBananaBrowser::startInstall(bool onlyPictures)
 {
 	const ModDetails& details = mState.mDetails;
 	if (mSelectedFile < 0 || mSelectedFile >= (int)details.mFiles.size())
 		return;
-	if (const n3ds::elsewhere::Mod* mod = n3ds::elsewhere::find(details.mId))
+	const n3ds::elsewhere::Mod* const mod = onlyPictures ? nullptr : n3ds::elsewhere::find(details.mId);
+	if (nullptr != mod)
 	{
 		// What it needs comes first, those are hard to find otherwise
 		InstalledMod installed;
@@ -557,7 +566,7 @@ void GameBananaBrowser::startInstall()
 		if (nullptr != needed && !getInstalledMod(needed->mId, installed))
 			requestInstall(n3ds::elsewhere::getDetails(*needed).mFiles[0], needed->mName, needed->mId, needed->mDate);		// Nothing happens if it's in the queue already
 	}
-	const bool success = (requestInstall(details.mFiles[mSelectedFile], details.mName, details.mId, details.mDateUpdated) != 0);
+	const bool success = (requestInstall(details.mFiles[mSelectedFile], details.mName, details.mId, details.mDateUpdated, onlyPictures, details.mAuthor) != 0);
 	GameMenuBase::playMenuSound(success ? 0x63 : 0xb2);
 	if (success)
 		mQueuedTime = 0.0f;
@@ -987,7 +996,7 @@ void GameBananaBrowser::renderDetails(Drawer& drawer, float alpha)
 		return;
 	}
 
-	std::string line1 = details.mSite.empty() ? details.mCategory : "not on GameBanana";
+	std::string line1 = details.mSite.empty() ? details.mCategory : (details.mSite.find("WIP") != std::string::npos) ? "work in progress" : "not on GameBanana";
 	if (!details.mVersion.empty())
 		line1 += (line1.empty() ? "" : "  -  ") + std::string("version ") + details.mVersion;
 	drawer.printText(global::mOxyfontSmall, Recti(160, y, 0, 10), fitText(global::mOxyfontSmall, line1, 232), 1, gray);
@@ -1057,13 +1066,19 @@ void GameBananaBrowser::renderDetails(Drawer& drawer, float alpha)
 	{
 		std::vector<std::wstring> lines;
 		global::mOxyfontSmall.wordWrapText(lines, 376, String(status));
-		for (size_t i = 0; i < lines.size() && i < 2; ++i)
+		for (size_t i = 0; i < lines.size() && i < ((nullptr != problem || file.mFlagged) ? 2 : 1); ++i)
 			drawer.printText(global::mOxyfontSmall, Recti(12, fileTop + 18 + (int)i * 11, 0, 10), WString(lines[i]), 1, statusColor);
 	}
 
-	renderDownloadsButton(drawer, 6, FOOTER_Y - 2, 104, alpha);
 	const bool isInQueue = (nullptr != mState.findInQueue(file.mId));
-	std::string controls = isInQueue ? "A: downloads   " : (nullptr == problem) ? ((isInstalled && installed.mFileId == file.mId) ? "A: install again   " : isInstalled ? "A: update   " : "A: install   ") : "";
+	if (nullptr == problem && !isInQueue)
+	{
+		const bool hasPictures = n3ds::guests::hasPictures(details.mId);
+		drawer.printText(global::mOxyfontSmall, Recti(392, FOOTER_Y - 15, 0, 10), hasPictures ? "In Eggspionage's crew!   Y: remove those pictures" : "Y: only the character's pictures, for Eggspionage", 3, Color(0.5f, 1.0f, 0.55f, alpha));
+	}
+	renderDownloadsButton(drawer, 6, FOOTER_Y - 2, 104, alpha);
+	const n3ds::elsewhere::Mod* const known = n3ds::elsewhere::find(details.mId);
+	std::string controls = isInQueue ? "A: downloads   " : (nullptr != known && known->mOnlyPictures) ? "" : (nullptr == problem) ? ((isInstalled && installed.mFileId == file.mId) ? "A: install again   " : isInstalled ? "A: update   " : "A: install   ") : "";
 	if (details.mFiles.size() > 1)
 		controls += isInQueue ? "< >: file   " : "Left / right: file   ";
 	if (nullptr != getNextNeeded())
@@ -1133,7 +1148,7 @@ void GameBananaBrowser::renderDownloads(Drawer& drawer, float alpha)
 			case QueueItem::Stage::WAITING:		status = "waiting (" + formatSize(item.mFile.mSize) + ")";  break;
 			case QueueItem::Stage::DOWNLOADING:	status = formatSize(item.mBytes) + " of " + formatSize(item.mTotalBytes);  color = yellow;  break;
 			case QueueItem::Stage::UNPACKING:	status = (item.mFilesTotal == 0) ? std::string("checking the file") : "unpacking, " + std::to_string(item.mFilesDone) + " of " + std::to_string(item.mFilesTotal);  color = yellow;  break;
-			case QueueItem::Stage::INSTALLED:	status = "installed";  color = green;  break;
+			case QueueItem::Stage::INSTALLED:	status = item.mOnlyPictures ? "pictures only" : "installed";  color = green;  break;
 			case QueueItem::Stage::FAILED:		status = "didn't work";  color = red;  break;
 		}
 		const int statusWidth = global::mOxyfontSmall.getWidth(status);
@@ -1159,7 +1174,7 @@ void GameBananaBrowser::renderDownloads(Drawer& drawer, float alpha)
 		drawer.drawRect(Rectf(6.0f, (float)y - 3, 388.0f, 1.0f), Color(0.3f, 0.4f, 0.7f, alpha));
 		std::vector<std::pair<std::string, Color>> texts;
 		if (item.mStage == QueueItem::Stage::INSTALLED)
-			texts.emplace_back("It's on the SD card, and gets turned on when you leave the browser.", green);
+			texts.emplace_back(item.mOnlyPictures ? item.mMessage : "It's on the SD card, and gets turned on when you leave the browser.", green);
 		else if (item.mStage == QueueItem::Stage::FAILED)
 			texts.emplace_back(item.mMessage, red);
 		else if (item.mStage == QueueItem::Stage::UNPACKING)

@@ -39,6 +39,8 @@ namespace n3ds
 			virtual Area updatePage(const Touch& touch, uint32_t* canvas, bool everything) override;
 			Pick takePick();							// What the stylus has chosen in a meeting
 			LittleGame::Controls takeControls();		// For a job
+			std::vector<int> getChoices() const;
+			int getChoiceColumns(int count) const;
 			void addToTrail(const Vec2f& position);
 
 		public:
@@ -56,6 +58,7 @@ namespace n3ds
 			// In a meeting
 			bool mCanTalk = false;
 			bool mIsReady = false;						// For the vote
+			bool mCanVote = true;
 			std::string mSentence;						// What's being put together, while choosing who or where
 			std::vector<std::string> mTabs;				// Empty ones have nothing in them
 			std::vector<std::string> mPhrases;
@@ -65,6 +68,7 @@ namespace n3ds
 			int mWho = -1;								// To be chosen right now, or -1
 			int mPlace = -1;
 			std::string mOtherLabel;					// While playing: what the player can do besides their role, on a button of its own. Empty for nothing
+			std::vector<std::string> mRole;				// Pairs: what it's called, and what it does. Empty for nothing special
 			int mWawario = 0;							// For VOTE: 1 if he's there, too, 2 if he's been chosen
 			bool mHasVoted = false;						// For VOTE: "mWho" is the one that's been chosen, or -1 for nobody
 
@@ -94,18 +98,20 @@ namespace n3ds
 			uint64 getState();
 			uint64 getBaseState() const;
 			Area updateMap(uint32* canvas, bool everything);
-			bool isMoving() const						{ return mMode == Mode::MAP && nullptr != mGame && mGame->getNumPlayers() > 0 && !mGame->getPlayer(mMe).mChecks && !isWithoutRadio(); }
+			bool isMoving() const						{ return mMode == Mode::MAP && !mShowsRole && nullptr != mGame && mGame->getNumPlayers() > 0 && !mGame->getPlayer(mMe).mChecks && !isWithoutRadio(); }
 			void drawAll();
 			void drawMap();
 			void drawMovingParts();
 			void drawJobs();
 			void drawNotes();
 			void drawTalk();
+			Recti getChoiceRect(int index, int count) const;
 			int getNumPages() const						{ return ((int)mPhrases.size() <= 9) ? 1 : (((int)mPhrases.size() + 7) / 8); }
 			void drawVote();
 			void drawSelection();
 			Recti getCellRect(int index) const			{ return Recti(4 + index % CELL_COLUMNS * 52, 29 + index / CELL_COLUMNS * 43, 51, 42); }
 			void drawSabotages();
+			void drawRole();
 			void drawVitals();
 			void drawNoSignal();
 			void chooseOnMap(int x, int y);
@@ -132,6 +138,7 @@ namespace n3ds
 			std::vector<Face> mShownFaces;
 			std::vector<int> mNoteOrder;
 			Pick mPick;
+			bool mShowsRole = false;
 			bool mChoosesSabotage = false;
 			bool mChoosesDoor = false;
 			bool mChoosesSwap = false;

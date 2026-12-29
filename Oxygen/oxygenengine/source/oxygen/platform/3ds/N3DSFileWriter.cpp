@@ -366,6 +366,12 @@ namespace n3ds
 				return;
 			}
 			LightLock_Lock(&gLock);
+			if (nullptr != name)
+			{
+				// The files saved before it come first, so it sees them. Otherwise it would overtake the ones that still wait for more changes
+				for (Job& queued : gQueue)
+					queued.mNotBefore = 0;
+			}
 			Job& job = gQueue.emplace_back();
 			job.mName = name;
 			job.mIsJob = true;

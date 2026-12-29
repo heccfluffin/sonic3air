@@ -114,6 +114,8 @@ namespace n3ds
 			std::string mName;				// Of the mod
 			uint32_t mModId = 0;
 			int64_t mModUpdated = 0;
+			bool mOnlyPictures = false;		// Doesn't get installed: only the character's pictures, for Eggspionage
+			std::string mAuthor;
 			uint64_t mBytes = 0;
 			uint64_t mTotalBytes = 0;
 			int mFilesDone = 0;
@@ -188,10 +190,11 @@ namespace n3ds
 		bool takeThumbnail(Thumbnail& outThumbnail);
 
 		// Puts it at the end of the queue. The number of it there, or 0 if the queue is full or has this file already
-		uint32_t requestInstall(const FileInfo& file, const std::string& modName, uint32_t modId = 0, int64_t modUpdated = 0);
+		uint32_t requestInstall(const FileInfo& file, const std::string& modName, uint32_t modId = 0, int64_t modUpdated = 0, bool onlyPictures = false, const std::string& author = std::string());
 		void removeFromQueue(uint32_t number);		// Also cancels its download. One that's being unpacked stays, or the mod would be half there
 		void retryInstall(uint32_t number);			// A failed one: back to the end of the queue
 		bool getInstalledMod(uint32_t modId, InstalledMod& outMod);		// Once the thread has looked at the mods folder
+		std::string getPicturesDirectory();			// Where those of the characters are
 		bool takeInstalledMod(std::string& outFolder);		// Once for each successful install, for the game to turn it on; empty after several mods at once (see modserver::InstallResult)
 
 		// The pieces, also used by the host test

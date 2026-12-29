@@ -186,7 +186,7 @@ namespace n3ds
 				if ((second & 0x40) != 0)
 				{
 					const uint8_t room = (uint8_t)reader.get(1);
-					frame.mInput.mRoom = (room < NUM_ROOMS) ? (int8_t)room : (int8_t)-1;
+					frame.mInput.mRoom = (room < MAX_ROOMS) ? (int8_t)room : (int8_t)-1;
 				}
 				if ((second & 0x20) != 0)
 				{

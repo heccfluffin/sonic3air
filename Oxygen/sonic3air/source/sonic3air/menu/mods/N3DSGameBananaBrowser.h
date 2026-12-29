@@ -64,7 +64,7 @@ private:
 	void askForSearch();
 	void openDetails(const n3ds::gamebanana::ModSummary& mod);
 	const n3ds::gamebanana::Requirement* getNextNeeded() const;		// The first mod it needs that isn't installed (or just the first one)
-	void startInstall();
+	void startInstall(bool onlyPictures = false);
 	Picture* getPicture(const std::string& url, int maxWidth);
 
 	void renderList(Drawer& drawer, float alpha);

@@ -21,6 +21,8 @@ namespace n3ds
 		const uint32_t FIRST_ID = 4000000001u;
 		const uint32_t EXTRA_SLOTS_UNLIMITED = FIRST_ID;
 		const uint32_t EXTRA_SLOT_COSMO = FIRST_ID + 1;
+		const uint32_t SILVER_PICTURES = FIRST_ID + 2;
+		const uint32_t SURGE_PICTURES = FIRST_ID + 3;
 
 		struct Mod
 		{
@@ -39,6 +41,7 @@ namespace n3ds
 			uint32_t mNeeds;			// Another one from here, or 0
 			int64_t mDate;				// Unix time
 			const char* mText;
+			bool mOnlyPictures = false;		// Can't be installed from here, but the character can join Eggspionage
 		};
 
 		const Mod* find(uint32_t id);

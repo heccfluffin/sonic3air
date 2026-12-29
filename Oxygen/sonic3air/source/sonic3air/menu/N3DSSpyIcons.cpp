@@ -28,8 +28,8 @@ namespace n3ds
 				using gear::mix;
 
 				const int ART_SIZE = 14;
-				// In the order of the stations
-				const char* const ART[NUM_STATIONS] =
+				// In the order of "Work"
+				const char* const ART[NUM_WORKS] =
 				{
 					// Pump up the balloon
 					"....RRRRR....." "...RWRRRRr...."
@@ -158,7 +158,71 @@ namespace n3ds
 					".GOYOOYYOOYOG." "..DRORROORRD.."
 					"..DGDDDDDDDD.." "..DGDDDDDDDD.."
 					"..DDDDDDDDDK.." "...DDDDDDDK..."
-					"..R.YR.RY.R..." ".RYRYYRYYRYR.."
+					"..R.YR.RY.R..." ".RYRYYRYYRYR..",
+					// Swipe the card
+					".............." ".GGGGGGGGGGGG."
+					".GDDDDDDDDDDG." ".GDKKKKKKKKDG."
+					".GDDDDDDDDDDG." "..CCCCCCCCCC.."
+					"..CWWCCCCCCB.." "..CWKWCCNNCB.."
+					"..CWWWCCCCCB.." "..CSSCCNNNCB.."
+					"..CCCCCCCCCB.." "..CNNNNNNCCB.."
+					"..BBBBBBBBBB.." "..............",
+					// Connect the wires
+					".............." "GG..........GG"
+					"GDRRR....BBBDG" "GG..RR..BB..GG"
+					".....RRBB....." "......BR......"
+					"GG...BBRR...GG" "GDBBBB..RRRRDG"
+					"GG..........GG" ".............."
+					"GG..YYYYYY..GG" "GDYYYY..YYYYDG"
+					"GG..........GG" "..............",
+					// Shoot the balloons
+					"......KK......" "....WWKKWW...."
+					"...W..KK..W..." "..W.RRRRRR.W.."
+					".W.RRWRRRRr.W." ".W.RWRRRRRr.W."
+					"KKKKRRKKRRKKKK" "KKKKRRKKRRKKKK"
+					".W.RRRRRRRr.W." ".W.RRRRRRrr.W."
+					"..W.rRRRrr.W.." "...W..rr..W..."
+					"....WWKKWW...." "......KK......",
+					// Type in the code
+					"DDDDDDDDDDDDDD" "DEEEEEEEEEEEED"
+					"DEeeEeeEeeEEED" "DDDDDDDDDDDDDD"
+					"DWWWDWWWDWWWDD" "DWGGDWGGDWGGDD"
+					"DDDDDDDDDDDDDD" "DWWWDYYYDWWWDD"
+					"DWGGDYyyDWGGDD" "DDDDDDDDDDDDDD"
+					"DWWWDWWWDRRRDD" "DWGGDWGGDRrrDD"
+					"DDDDDDDDDDDDDD" "..............",
+					// Aim the antenna
+					"...........Y.." "..........Y..Y"
+					".LL......Y..Y." ".LWL....WW.Y.."
+					".LWWL...WW...." ".LLWWL.G......"
+					"..LLWWGG......" "..LLLGWWL....."
+					"...LLLLWWL...." "....LLLLLLL..."
+					"......GG......" ".....GDDG....."
+					"....GDDDDG...." "...GGGGGGGG...",
+					// Play the tune
+					"......KKKKKK.." "......KRRRRK.."
+					"......KKKKKK.." "......K....K.."
+					"......K....K.." "......K....K.."
+					"......K....K.." "...RRRK.BBBK.."
+					"..RWRRKBWBBK.." "..RRRRKBBBBK.."
+					"...RRr..BBb..." ".............."
+					"EEYYBBRREEYYBB" "..............",
+					// Balance the scale
+					"......YY......" ".....YyyY....."
+					".YYYYYYYYYYYY." "..Y...YY...Y.."
+					".Y.Y..YY..Y.Y." ".Y.Y..YY..Y.Y."
+					"Y.R.Y.YY.Y.B.Y" "YRRRY.YY.YBBBY"
+					"YYYYY.YY.YYYYY" ".yyy..YY..yyy."
+					"......YY......" ".....YYYY....."
+					"....yyyyyy...." "..............",
+					// Tilt the marble
+					"oooooooooooooo" "oSSSSSSSSSSSSo"
+					"oSKKSSSSSSSSSo" "oKKKKSSSSSSSSo"
+					"oSKKSSoSSSSSSo" "oSSSSSoSSBBSSo"
+					"oSSSSSoSBWBBSo" "oSoooooSBBBbSo"
+					"oSSSSSSSSbbSSo" "oSSSSSSSSSSSSo"
+					"oSSSEESSSSSSSo" "oSSEeeESSSSSSo"
+					"oSSSEESSSSSSSo" "oooooooooooooo"
 				};
 
 				uint32 getColor(char letter)
@@ -238,7 +302,7 @@ namespace n3ds
 
 			void paintIcon(Bitmap& target, int x, int y, int station)
 			{
-				if (station < 0 || station >= NUM_STATIONS)
+				if (station < 0 || station >= NUM_WORKS)
 				{
 					const Vec2i from = (station == LIGHTNING) ? Vec2i(64, 16) : (station == FIRE) ? Vec2i(80, 16) : Vec2i(64, 48);
 					for (int k = 0; k < ICON_SIZE; ++k)

@@ -2,6 +2,25 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 29, 2026
+- Eggspionage: meetings are real arguments now! Say "I can't prove it", and you'll hear about it. Ask for their proof, call their excuse too easy, demand an apology, or change your mind. It goes back and forth, and there's a comeback for every accusation and every defense.
+- Eggspionage: somebody accuses somebody else? STEP IN! Defend them, let them explain it first, take a side, or tell everybody to stop.
+- Eggspionage: the notes remember where everybody SAID they were. If that doesn't fit what you've seen, show it: "You said the Vault. But I saw you in Las Eggas!" And if you've mixed something up yourself, you can say sorry and set it right.
+- Eggspionage: detectives can show who did it, and clear those who didn't. Spies can pretend to be detectives, too. Sometimes somebody notices.
+- Eggspionage: was somebody right behind you all the time? Call them out! "I was just going the same way!" Sure...
+- Eggspionage: new answers wherever you need them. "Funny how you're always at the Vault!" "That's where my job is!" You can say that you were in the middle of a task, that you were with ALL of them ("We were all in the Dining Hall!"), or that a capsule must have been there since the last round.
+- Eggspionage: spies can stand up for each other. But if you defend somebody who gets thrown out as a spy, everybody will remember that.
+- Eggspionage: the talk screen stays open, and the map only comes with VIEW MAP. What fits best is at the top, and everything else is behind "More...". Whoever talks to you waits a bit for your answer, so you don't miss it.
+- Eggspionage: CPU spies have a plan now! They don't strike in the middle of the crowd anymore. They wait until somebody's alone, sabotage something far away from a capsule to lure everybody off, shut the doors, and slip back into a group as if nothing had happened.
+- Eggspionage: there's a cooldown at the start of every round, also after meetings. No more meeting after meeting!
+- Eggspionage: somebody stood up for a spy? "You were defending them, and they were a SPY!" "They fooled me, too!"
+- Eggspionage: ROLE on the bottom screen tells who you are, and what you can do. And spies in a vent see who's in the room before they climb out.
+- Eggspionage: on your own, the vote only starts early once everybody is done talking. And you can't leave the game by accident anymore: START asks first, and only "Leave" leaves.
+- Eggspionage: when Wawario drops in, a big banner tells everybody, wherever they are. No more missing him! (Except that he still only comes in one of eight rounds.)
+- Mod browser: Y gets ONLY THE PICTURES of a character, so they can join Eggspionage's crew without the mod: no memory needed, nothing to turn on. Silver, Surge, Tangle, Whisper, Lanolin and Marine are in RECOMMENDED for that. All of them stay the work of their authors, who are named there.
+- Button icons in the menus are those of the 3DS now: START and SELECT, and A, B, X and Y in the right colors.
+- Mods: characters for Eggspionage don't have to be turned on, it finds their pictures anyway. If there's no memory left for a mod, the message tells you that now, too.
+
 ## b163 | Dec 29, 2026
 - Eggspionage runs a lot smoother: smooth walking around even with twenty of you on board, and faster meetings.
 - Eggspionage: CHOOSE YOUR CHARACTER! Press X in the lobby for a character select screen, with another mix of characters and recolors each time. Tap a face, get another mix with Y, or let the "?" decide.

@@ -84,6 +84,8 @@ namespace n3ds
 				const char* mTitle = "";
 				std::vector<Line> mList;				// Some of them are whole sentences, and the others need somebody or a place
 			};
+			inline bool isStepIn(const Line& line) const	{ return line.mWho >= 0 && line.mWho != mMe && line.mTo != mMe && isAccusation(line.mSay); }
+			Phrases getShown(int group) const;				// Only what fits best at first, and everything else is behind "More..."
 			Phrases getPhrases(int group) const;			// The first group has the answers, if there's something to answer
 			Line getPhrase() const;
 			Line getMessage() const;						// The one that's put together right now
@@ -137,8 +139,12 @@ namespace n3ds
 			float mClock = 0.0f;
 			bool mLoaded = false;
 			bool mLeaving = false;
+			bool mWantsToLeave = false;
+			int mShowsAllOf = -1;				// The group that has been opened with "More..."
+			float mNotYet = 0.0f;
 			uint8 mMusic = 0;
 			bool mMetWawario = false;		// In this round
+			float mVisitTime = 99.0f;	// Since Wawario came
 			int mReturnStep = 0;			// He comes back
 			size_t mHolesMade = 0;
 			int mCorneredTicks = 0;
@@ -194,7 +200,7 @@ namespace n3ds
 			Vec2f mCamera;
 			float mShown[MAX_PLAYERS] = { 0.0f };		// How visible they are
 			float mWalked[MAX_PLAYERS] = { 0.0f };
-			float mRoomLight[NUM_ROOMS] = { 0.0f };
+			float mRoomLight[MAX_ROOMS] = { 0.0f };
 			float mDarkness = 0.0f;
 			float mShake = 0.0f;
 			float mCaught = -1.0f;				// Since the player got locked up

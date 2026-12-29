@@ -60,7 +60,12 @@ namespace n3ds
 		bool load(uint32_t id, Guest& outGuest);
 
 		// From a mod that's been unpacked somewhere else and won't be installed: only keeps the pictures. Returns how many characters there were
-		int takePictures(const std::string& modDirectory, const std::string& storeDirectory);
+		// "source" is any number to find them again with, like the mod's on GameBanana, and the author is for those who don't have one in their files.
+		// "outStored" has the names of the new ones: there's no second one of somebody who's there already
+		int takePictures(const std::string& modDirectory, const std::string& storeDirectory, uint32_t source = 0, const std::string& author = std::string(), std::vector<std::string>* outStored = nullptr);
+		void prepare(const std::string& storeDirectory);		// For the next two, if there hasn't been a "refresh" yet
+		bool hasPictures(uint32_t source);
+		void removePicturesFrom(uint32_t source);
 		void removePictures(uint32_t id);			// Only for those without their mod
 
 		// What somebody looks like: a guest, maybe in other colors and with another name then

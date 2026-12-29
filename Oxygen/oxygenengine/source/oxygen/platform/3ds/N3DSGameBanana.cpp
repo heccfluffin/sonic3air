@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSGameBanana.h"
 #include "oxygen/platform/3ds/N3DSHttp.h"
+#include "oxygen/platform/3ds/N3DSGuests.h"
 #include "oxygen/platform/3ds/N3DSModsElsewhere.h"
 #include "oxygen/platform/3ds/N3DSModServer.h"
 
@@ -138,7 +139,11 @@ namespace n3ds
 				{ 401677, "Shadow" },
 				{ 580185, "needed for the two below" },
 				{ 596251, "Blaze, with the framework" },
-				{ 532047, "get the \"SCF port\" file" }
+				{ 532047, "get the \"SCF port\" file" },
+				{ 567177, "Tangle, for Eggspionage (Y)" },
+				{ 567739, "Whisper, for Eggspionage (Y)" },
+				{ 569060, "Lanolin, for Eggspionage (Y)" },
+				{ 356612, "Marine, for Eggspionage (Y)" }
 			};
 
 			bool parseJson(const std::string& text, Json::Value& outRoot, std::string& outError, bool isList = false)
@@ -383,6 +388,39 @@ namespace n3ds
 					gShared.mInstalled.insert(gShared.mInstalled.end(), folders.begin(), folders.end());
 			}
 
+			void takePictures(const QueueItem& item, const std::string& zipPath, const std::string& onlyFolder)
+			{
+				const std::string directory = gWorkDirectory + "gamebanana_pictures/";
+				const modserver::InstallResult unpacked = modserver::unpackPictures(zipPath, item.mFile.mName, directory, &setInstallProgress, onlyFolder);
+				if (!unpacked.mSuccess)
+				{
+					finishInstall(item.mNumber, false, unpacked.mMessage, {}, {});
+					return;
+				}
+				int found = 0;
+				std::vector<std::string> stored;
+				std::string problem;
+				try
+				{
+					for (const std::string& folder : unpacked.mFolders)
+						found += guests::takePictures(folder, getPicturesDirectory(), item.mModId, item.mAuthor, &stored);
+				}
+				catch (const std::bad_alloc&)
+				{
+					problem = "There isn't enough memory for these pictures right now. With fewer mods turned on, there is.";
+				}
+				modserver::removeUnpacked(directory);
+				if (!stored.empty())
+				{
+					std::string names;
+					for (const std::string& name : stored)
+						names += (names.empty() ? "" : ", ") + name;
+					finishInstall(item.mNumber, true, names + (stored.size() == 1 ? " is" : " are") + " in Eggspionage's crew now! Only the pictures are on the SD card, not the mod" + (item.mAuthor.empty() ? "." : ", made by " + item.mAuthor + "."), {}, {});
+				}
+				else
+					finishInstall(item.mNumber, false, !problem.empty() ? problem : (found > 0) ? "Somebody with that name is in the crew already." : "There's no character in this mod with pictures for Eggspionage.", {}, {});
+			}
+
 			void doInstall(const QueueItem& item)
 			{
 				const FileInfo& file = item.mFile;
@@ -447,6 +485,12 @@ namespace n3ds
 						finishInstall(item.mNumber, false, problem, {}, {});
 						return;
 					}
+				}
+				if (item.mOnlyPictures)
+				{
+					takePictures(item, zipPath, (nullptr != other && nullptr != other->mOnlyFolder) ? other->mOnlyFolder : "");
+					unlink(zipPath.c_str());
+					return;
 				}
 				const modserver::InstallResult installed = modserver::installZip(zipPath, file.mName, gModsDirectory, gWorkDirectory + "gamebanana_install/", &setInstallProgress,
 																				 (nullptr != other && nullptr != other->mOnlyFolder) ? other->mOnlyFolder : "");
@@ -807,7 +851,9 @@ namespace n3ds
 			return true;
 		}
 
-		uint32_t requestInstall(const FileInfo& file, const std::string& modName, uint32_t modId, int64_t modUpdated)
+		std::string getPicturesDirectory()	{ return gWorkDirectory + "guests/"; }
+
+		uint32_t requestInstall(const FileInfo& file, const std::string& modName, uint32_t modId, int64_t modUpdated, bool onlyPictures, const std::string& author)
 		{
 			initShared();
 			uint32_t number = 0;
@@ -830,6 +876,8 @@ namespace n3ds
 				item.mName = modName;
 				item.mModId = modId;
 				item.mModUpdated = modUpdated;
+				item.mOnlyPictures = onlyPictures;
+				item.mAuthor = author;
 				item.mTotalBytes = file.mSize;
 				queue.push_back(item);
 			}

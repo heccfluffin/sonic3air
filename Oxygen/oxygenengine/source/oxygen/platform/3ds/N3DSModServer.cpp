@@ -431,7 +431,14 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				return std::make_unique<LibarchiveReader>();
 			}
 
-			InstallResult unpack(const std::string& zipPath, const std::string& uploadName, const std::string& modsDirectory, const std::string& installDir, const std::function<void(int, int)>& progress, const std::string& onlyFolder = std::string())
+			bool isForPictures(const std::string& relative)
+			{
+				// The character's sprites, and who made them
+				const std::string lower = lowercase(relative);
+				return lower == "mod.json" || (lower.compare(0, 8, "sprites/") == 0 && (endsWith(lower, ".json") || endsWith(lower, ".png") || endsWith(lower, ".bmp")));
+			}
+
+			InstallResult unpack(const std::string& zipPath, const std::string& uploadName, const std::string& modsDirectory, const std::string& installDir, const std::function<void(int, int)>& progress, const std::string& onlyFolder = std::string(), bool onlyPictures = false)
 			{
 				InstallResult result;
 				const uint64_t startTicks = svcGetSystemTick();
@@ -542,13 +549,13 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 						mod.mFolder = name + " (" + std::to_string(number) + ")";
 					mods.push_back(mod);
 				}
-				const auto findMod = [&mods](const std::string& path) -> int
+				const auto findMod = [&mods, onlyPictures](const std::string& path) -> int
 				{
 					for (size_t k = 0; k < mods.size(); ++k)
 					{
 						const std::string& root = mods[k].mRoot;
 						if (path.size() > root.size() && path.compare(0, root.size(), root) == 0)
-							return (int)k;
+							return (onlyPictures && !isForPictures(path.substr(root.size()))) ? -1 : (int)k;
 					}
 					return -1;		// Not part of any, like a readme next to them
 				};
@@ -669,6 +676,14 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				if (!success)
 				{
 					removeRecursively(installDir.substr(0, installDir.size() - 1));
+					return result;
+				}
+
+				if (onlyPictures)
+				{
+					for (size_t k = 0; k < mods.size(); ++k)
+						result.mFolders.push_back(installDir + std::to_string(k) + "/");
+					result.mSuccess = true;
 					return result;
 				}
 
@@ -1175,6 +1190,16 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 		InstallResult installZip(const std::string& zipPath, const std::string& nameHint, const std::string& modsDirectory, const std::string& tempDirectory, const std::function<void(int, int)>& progress, const std::string& onlyFolder)
 		{
 			return unpack(zipPath, nameHint, modsDirectory, tempDirectory, progress, onlyFolder);
+		}
+
+		InstallResult unpackPictures(const std::string& zipPath, const std::string& nameHint, const std::string& tempDirectory, const std::function<void(int, int)>& progress, const std::string& onlyFolder)
+		{
+			return unpack(zipPath, nameHint, std::string(), tempDirectory, progress, onlyFolder, true);
+		}
+
+		void removeUnpacked(const std::string& tempDirectory)
+		{
+			removeRecursively(tempDirectory.substr(0, tempDirectory.size() - 1));
 		}
 
 		bool start(const std::string& modsDirectory, const std::string& workDirectory, uint32_t ipAddress)

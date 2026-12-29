@@ -29,8 +29,8 @@ namespace n3ds
 
 			enum Special { LIGHTNING = -1, FIRE = -2, STATIC = -3 };		// The game's own icons, for those who take a station
 
-			void paintIcon(Bitmap& target, int x, int y, int station);		// 16 x 16
-			void paintMonitor(Bitmap& target, int centerX, int floorY, int station, uint32 tint = 0);
+			void paintIcon(Bitmap& target, int x, int y, int work);		// 16 x 16
+			void paintMonitor(Bitmap& target, int centerX, int floorY, int work, uint32 tint = 0);
 			void paintRing(Bitmap& target, int x, int y, int size);
 		}
 	}

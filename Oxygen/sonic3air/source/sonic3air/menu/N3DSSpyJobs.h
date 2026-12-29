@@ -57,6 +57,7 @@ namespace n3ds
 			void playSound(uint8 sound)			{ mSound = sound; }
 			bool isAt(float x, float y, float radius) const;		// The stylus
 			bool isTapped(float x, float y, float radius) const	{ return mControls.mDown && isAt(x, y, radius); }
+			float getSway(int spot) const;		// Of a balloon
 			Vec2f getDirection() const;			// The D-Pad or the Circle Pad
 
 			void prepare();
@@ -79,7 +80,7 @@ namespace n3ds
 			int mLength = 1;					// Steps until it's done
 
 			// What they mean is up to each game
-			static const int NUM_SPOTS = 8;
+			static const int NUM_SPOTS = 9;
 			int mOrder[NUM_SPOTS] = { 0 };
 			float mValues[NUM_SPOTS] = { 0.0f };
 			Vec2f mSpots[NUM_SPOTS];

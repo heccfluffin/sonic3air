@@ -12,6 +12,7 @@
 
 #include "sonic3air/menu/N3DSSpyArt.h"
 #include "sonic3air/menu/N3DSSpyRooms.h"
+#include "sonic3air/menu/N3DSSpyRides.h"
 #include "sonic3air/menu/N3DSSpyIcons.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/data/N3DSNorbert.h"
@@ -286,10 +287,10 @@ namespace n3ds
 					// Who's still well: a green line on a dark screen
 					props::paint(paint.mBitmap, paint.mX + getMap().mVitalsX - left, paint.mY + FLOOR_Y - 1, props::VITALS);
 				}
-				for (int k = 0; k < NUM_STATIONS; ++k)
+				for (int k = 0; k < getMap().mStations.mCount; ++k)
 				{
 					if (getMap().mStations[k].mRoom == room)
-						icons::paintMonitor(paint.mBitmap, paint.mX + getMap().mStations[k].mX - left, paint.mY + getMap().mStations[k].mY, k);
+						icons::paintMonitor(paint.mBitmap, paint.mX + getMap().mStations[k].mX - left, paint.mY + getMap().mStations[k].mY, (int)getMap().mStations[k].mWork);
 				}
 				for (const Lever& lever : getMap().mLevers)
 				{
@@ -352,7 +353,7 @@ namespace n3ds
 				const uint32 steel = rgb(getMapArt(map).mWalls);
 				for (int side = 0; side < 2; ++side)
 				{
-					const bool isHull = (side == 0) ? (column == 0) : (column == getMap().mPerDeck - 1);
+					const bool isHull = (side == 0) ? getMap().isWall(deck, column) : getMap().isWall(deck, column + 1);
 					const int x = (side == 0) ? 0 : (ROOM_WIDTH - 8);
 					paint.box(x, 0, 8, isHull ? 135 : 66, steel);
 					for (int k = 6; k < (isHull ? 130 : 62); k += 12)
@@ -460,7 +461,7 @@ namespace n3ds
 			if (!column)
 			{
 				column.reset(new DrawerTexture());
-				column->accessBitmap().create(W, H * ATLAS_ROWS, 0xff000000);
+				column->accessBitmap().create(W, H * ((getMap().getNumRooms() + ATLAS_COLUMNS - 1) / ATLAS_COLUMNS), 0xff000000);
 			}
 			Bitmap& target = column->accessBitmap();
 			const int top = room / ATLAS_COLUMNS * H;
@@ -469,7 +470,9 @@ namespace n3ds
 				for (int x = 0; x < W; ++x)
 					target.setPixel(x, top + y, bitmap.getPixel(x, fromY + y) | 0xff000000);
 			}
-			paintProps(Painter { target, 0, top }, mMap, room);
+			if (getMap().hasRoom(room))
+				paintProps(Painter { target, 0, top }, mMap, room);
+			rides::paint(target, top, room);
 
 			column->bitmapUpdated();
 		}
@@ -606,6 +609,28 @@ namespace n3ds
 			for (int k = 0; k < batch.mNumRooms; ++k)
 				finishRoom(batch.mRooms[k], bitmap, k * H);
 			++mMapStep;
+			if (mMapStep > (int)art.mNumBatches)
+			{
+				// What's in the gaps
+				mGapsWithRide = 0;
+				for (int room = 0; room < getMap().getNumRooms(); ++room)
+				{
+					if (!getMap().isSky(room) || !rides::isCrossed(room))
+						continue;
+					mGapsWithRide |= 1u << room;
+					std::unique_ptr<DrawerTexture>& column = mColumns[room % ATLAS_COLUMNS];
+					if (!column)
+						continue;
+					Bitmap& target = column->accessBitmap();
+					for (int y = 0; y < H; ++y)
+					{
+						for (int x = 0; x < W; ++x)
+							target.setPixel(x, room / ATLAS_COLUMNS * H + y, 0);
+					}
+					rides::paint(target, room / ATLAS_COLUMNS * H, room);
+					column->bitmapUpdated();
+				}
+			}
 			return true;
 		}
 

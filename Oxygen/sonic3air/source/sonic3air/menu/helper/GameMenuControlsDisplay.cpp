@@ -9,6 +9,7 @@
 #include "sonic3air/pch.h"
 #include "sonic3air/menu/helper/GameMenuControlsDisplay.h"
 #include "sonic3air/menu/SharedResources.h"
+#include "sonic3air/resources/DynamicSprites.h"
 
 
 void GameMenuControlsDisplay::clear()
@@ -88,6 +89,12 @@ void GameMenuControlsDisplay::drawControl(const Control& control, Drawer& drawer
 		{
 			drawer.drawSprite(pos + Vec2i(4, 0), spriteKey);
 			pos.x -= 16;
+		#if defined(PLATFORM_3DS)
+			if (spriteKey == DynamicSprites::INPUT_ICON_BUTTON_BACK)
+				pos.x -= 11;		// Those are words
+			else if (spriteKey == DynamicSprites::INPUT_ICON_BUTTON_START)
+				pos.x -= 7;
+		#endif
 		}
 	}
 	else

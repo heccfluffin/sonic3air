@@ -53,6 +53,9 @@ namespace n3ds
 			const int NUM_SYMBOLS = 7;			// Those of the slot machine bonus stage
 			const Vec2f BOLT_SPOTS[4] = { Vec2f(160, 74), Vec2f(236, 122), Vec2f(160, 170), Vec2f(84, 122) };
 
+			const float TUNE_EACH = 0.78f;		// Between two notes
+			const uint32 WIRE_COLORS[4] = { rgb(0xf04038), rgb(0x3890f8), rgb(0xf8d828), rgb(0x40d850) };
+
 			const char* const CALLERS[] = { "\"Status report! NOW!\"", "\"Is my statue clean?\"", "\"One pizza, please!\"", "\"Wrong number!\"", "\"Who ate my eggs?\"", "\"...is this thing on?\"" };
 
 			float wrap(float angle)
@@ -416,6 +419,11 @@ namespace n3ds
 			return dx * dx + dy * dy < radius * radius;
 		}
 
+		float LittleGame::getSway(int spot) const
+		{
+			return mSpots[spot].x + std::sin(mTime * 1.7f + (float)spot * 1.9f) * 12.0f;
+		}
+
 		Vec2f LittleGame::getDirection() const
 		{
 			Vec2f direction;
@@ -559,6 +567,60 @@ namespace n3ds
 						while (mOrder[k] == ((k > 0) ? mOrder[k - 1] : 0));
 					}
 					break;
+				case Work::CARD:	mPosition.x = 62.0f;  break;
+				case Work::WIRES:
+					mLength = 4;
+					shuffle(4);
+					break;
+				case Work::SHOOT:
+					mLength = 6;
+					mPosition = Vec2f(160.0f, 110.0f);
+					for (int k = 0; k < 4; ++k)
+					{
+						mSpots[k] = Vec2f(60.0f + (float)k * 66.0f, 150.0f + (float)(random(4) * 24));
+						mOrder[k] = (k == 3) ? 3 : k;
+						mValues[k] = 24.0f + randomFloat() * 16.0f;
+					}
+					break;
+				case Work::CODE:
+					mLength = 9;
+					shuffle(9);
+					mCursor = 4;
+					break;
+				case Work::ANTENNA:
+					for (int k = 0; k < 2; ++k)
+					{
+						mValues[k] = 0.5f;
+						const float target = randomFloat() * 0.3f;
+						mValues[2 + k] = (random(2) == 0) ? (0.05f + target) : (0.95f - target);
+					}
+					break;
+				case Work::TUNE:
+					mLength = 7;
+					for (int k = 0; k < mLength; ++k)
+						mOrder[k] = random(4);
+					break;
+				case Work::WEIGH:
+				{
+					static const int WEIGHTS[5] = { 1, 2, 3, 5, 8 };
+					do
+					{
+						mOrder[5] = 0;
+						for (int k = 0; k < 5; ++k)
+							mOrder[5] += (random(2) == 0) ? WEIGHTS[k] : 0;
+					}
+					while (mOrder[5] < 5 || mOrder[5] == 8 || mOrder[5] > 17);
+					break;
+				}
+				case Work::MARBLE:
+				{
+					// The right hole, and three that aren't
+					mPosition = Vec2f(66.0f, 66.0f);
+					mSpots[0] = Vec2f(254.0f, 60.0f + randomFloat() * 124.0f);
+					for (int k = 1; k < 4; ++k)
+						mSpots[k] = Vec2f(66.0f + (float)k * 46.0f, ((k & 1) ? 72.0f : 134.0f) + randomFloat() * 44.0f);
+					break;
+				}
 				default:			break;
 			}
 		}
@@ -1032,6 +1094,312 @@ namespace n3ds
 					break;
 				}
 
+				case Work::CARD:
+				{
+					// With the buttons, it's all about the right moment. With the stylus, about the right speed
+					if (mAnimation > 0.0f && mIsReady)
+					{
+						mPosition.x = 62.0f + (1.0f - mAnimation) * 196.0f;
+						if (mAnimation < 0.05f)
+							goOn(SFX_RING);
+						break;
+					}
+					mValues[0] = 0.5f + 0.5f * std::sin(mTime * 3.1f);
+					if (pressed)
+					{
+						if (std::fabs(mValues[0] - 0.5f) < 0.13f)
+						{
+							mIsReady = true;
+							mAnimation = 1.0f;
+							playSound(SFX_SWITCH);
+						}
+						else
+						{
+							mCursor = (mValues[0] > 0.5f) ? 1 : 2;
+							mistake();
+						}
+						break;
+					}
+					if (controls.mDown && std::fabs(controls.mX - mPosition.x) < 40.0f && std::fabs(controls.mY - 112.0f) < 46.0f)
+					{
+						mIsHolding = true;
+						mTimer = 0.0f;
+						mLast.x = controls.mX - mPosition.x;
+					}
+					if (mIsHolding && controls.mHeld)
+					{
+						mPosition.x = clamp(controls.mX - mLast.x, 62.0f, 258.0f);
+						if (mPosition.x > 70.0f)
+							mTimer += timeElapsed;
+						if (mPosition.x > 250.0f)
+						{
+							mIsHolding = false;
+							if (mTimer > 0.28f && mTimer < 0.95f)
+								goOn(SFX_RING);
+							else
+							{
+								mCursor = (mTimer <= 0.28f) ? 1 : 2;
+								mistake();
+							}
+						}
+					}
+					else
+					{
+						if (mIsHolding && mPosition.x > 90.0f)
+						{
+							mCursor = 2;
+							mistake();
+						}
+						mIsHolding = false;
+						if (mStep == 0)
+							mPosition.x = std::max(mPosition.x - timeElapsed * 500.0f, 62.0f);
+					}
+					break;
+				}
+
+				case Work::WIRES:
+				{
+					// From the left to the right. "mCursor" is the one in the hand, with the buttons it's always the next one
+					const auto getY = [](int k)  { return 62.0f + (float)k * 40.0f; };
+					int target = -1;
+					if (controls.mDown)
+					{
+						mIsHolding = false;
+						for (int k = 0; k < 4; ++k)
+						{
+							if (mValues[k] == 0.0f && controls.mX < 110.0f && std::fabs(controls.mY - getY(k)) < 20.0f)
+							{
+								mCursor = k;
+								mIsHolding = true;
+								playSound(SFX_MOVE);
+							}
+						}
+					}
+					if (mIsHolding)
+					{
+						if (controls.mHeld)
+							mPosition = Vec2f(controls.mX, controls.mY);
+						else
+						{
+							mIsHolding = false;
+							if (mPosition.x > 210.0f)
+								target = clamp((int)((mPosition.y - 42.0f) / 40.0f), 0, 3);
+						}
+					}
+					else if (!controls.mDown)
+					{
+						while (mCursor < 3 && mValues[mCursor] > 0.0f)
+							++mCursor;
+						if (mValues[mCursor] > 0.0f)
+							mCursor = 0;
+						if (controls.mPressed & KEY_UP)
+							mOrder[8] = (mOrder[8] + 3) % 4;
+						if (controls.mPressed & KEY_DOWN)
+							mOrder[8] = (mOrder[8] + 1) % 4;
+						if (pressed)
+							target = mOrder[8];
+					}
+					if (target >= 0 && mValues[mCursor] == 0.0f)
+					{
+						if (mOrder[target] == mCursor)
+						{
+							mValues[mCursor] = 1.0f;
+							goOn(SFX_NOTES[mStep & 3]);
+						}
+						else
+							mistake();
+					}
+					break;
+				}
+
+				case Work::SHOOT:
+				{
+					bool fires = pressed;
+					mPosition.x = clamp(mPosition.x + direction.x * timeElapsed * 190.0f, 20.0f, 300.0f);
+					mPosition.y = clamp(mPosition.y + direction.y * timeElapsed * 190.0f, 44.0f, 200.0f);
+					if (controls.mDown && controls.mY > 34.0f && controls.mY < 210.0f)
+					{
+						mPosition = Vec2f(controls.mX, controls.mY);
+						fires = true;
+					}
+					int hit = -1;
+					for (int k = 0; k < 4; ++k)
+					{
+						Vec2f& spot = mSpots[k];
+						if (mValues[4 + k] > 0.0f)
+						{
+							mValues[4 + k] -= timeElapsed;			// It has just burst
+							if (mValues[4 + k] <= 0.0f)
+								spot = Vec2f(34.0f + randomFloat() * 252.0f, 236.0f);
+							continue;
+						}
+						spot.y -= mValues[k] * timeElapsed;
+						if (spot.y < 14.0f)
+							spot = Vec2f(34.0f + randomFloat() * 252.0f, 236.0f);
+						const float dx = getSway(k) - mPosition.x;
+						const float dy = spot.y - mPosition.y;
+						if (fires && dx * dx + dy * dy < 21.0f * 21.0f && (hit < 0 || mOrder[k] != 3))
+							hit = k;
+					}
+					if (fires)
+					{
+						mAnimation = 1.0f;
+						if (hit < 0)
+							playSound(SFX_MOVE);
+						else if (mOrder[hit] == 3)
+							mistake();							// Not the Flicky!
+						else
+						{
+							mSpots[hit].x = getSway(hit);
+							mValues[4 + hit] = 0.3f;
+							goOn(SFX_SWITCH);
+						}
+					}
+					break;
+				}
+
+				case Work::CODE:
+				{
+					int choice = pressed ? mCursor : -1;
+					if (controls.mPressed & KEY_LEFT)	mCursor = (mCursor % 3 == 0) ? (mCursor + 2) : (mCursor - 1);
+					if (controls.mPressed & KEY_RIGHT)	mCursor = (mCursor % 3 == 2) ? (mCursor - 2) : (mCursor + 1);
+					if (controls.mPressed & KEY_UP)		mCursor = (mCursor + 6) % 9;
+					if (controls.mPressed & KEY_DOWN)	mCursor = (mCursor + 3) % 9;
+					if (controls.mDown && controls.mX > 88.0f && controls.mX < 232.0f && controls.mY > 60.0f && controls.mY < 210.0f)
+						choice = mCursor = clamp((int)((controls.mX - 88.0f) / 48.0f), 0, 2) + clamp((int)((controls.mY - 62.0f) / 48.0f), 0, 2) * 3;
+					if (choice >= 0 && mOrder[choice] >= mStep)
+					{
+						if (mOrder[choice] == mStep)
+							goOn(SFX_NOTES[mStep & 3]);
+						else
+						{
+							mistake();
+							mStep = 0;							// From the beginning
+						}
+					}
+					break;
+				}
+
+				case Work::ANTENNA:
+				{
+					if (controls.mHeld && controls.mY > 146.0f)
+					{
+						// Two sliders
+						const int which = (controls.mY < 178.0f) ? 0 : 1;
+						mValues[which] = clamp((controls.mX - 78.0f) / 180.0f, 0.0f, 1.0f);
+						mCursor = which;
+					}
+					else
+					{
+						mValues[0] = clamp(mValues[0] + direction.x * timeElapsed * 0.4f, 0.0f, 1.0f);
+						mValues[1] = clamp(mValues[1] - direction.y * timeElapsed * 0.4f, 0.0f, 1.0f);
+					}
+					const bool fits = std::fabs(mValues[0] - mValues[2]) < 0.05f && std::fabs(mValues[1] - mValues[3]) < 0.08f;
+					mTimer = fits ? (mTimer + timeElapsed) : 0.0f;
+					if (mTimer > 0.5f)
+						goOn(SFX_RING);
+					break;
+				}
+
+				case Work::TUNE:
+				{
+					// The next one reaches the line at 0
+					mTimer += timeElapsed;
+					const float late = mTimer - 1.5f;
+					int choice = (controls.mPressed & KEY_LEFT) ? 0 : (controls.mPressed & KEY_UP) ? 1 : (controls.mPressed & KEY_DOWN) ? 2 : (controls.mPressed & KEY_RIGHT) ? 3 : -1;
+					if (controls.mDown && controls.mY > 140.0f)
+						choice = clamp((int)((controls.mX - 40.0f) / 60.0f), 0, 3);
+					if (choice >= 0)
+					{
+						if (choice == mOrder[mStep] && std::fabs(late) < 0.24f)
+						{
+							static const uint8 MELODY[7] = { 0, 1, 2, 1, 3, 2, 3 };
+							mAnimation = 1.0f;
+							mCursor = choice;
+							goOn(SFX_NOTES[MELODY[(mStep) % 7]]);
+							mTimer = 1.5f - TUNE_EACH + late;
+							break;
+						}
+						mistake();
+					}
+					if (late > 0.3f || choice >= 0)
+					{
+						if (choice < 0)
+							mistake();
+						mTimer = 0.75f;							// Once more
+					}
+					break;
+				}
+
+				case Work::WEIGH:
+				{
+					static const int WEIGHTS[5] = { 1, 2, 3, 5, 8 };
+					int choice = pressed ? mCursor : -1;
+					if (controls.mPressed & KEY_LEFT)	mCursor = (mCursor + 4) % 5;
+					if (controls.mPressed & KEY_RIGHT)	mCursor = (mCursor + 1) % 5;
+					if (controls.mDown && controls.mY > 156.0f)
+						choice = mCursor = clamp((int)((controls.mX - 30.0f) / 52.0f), 0, 4);
+					if (choice >= 0)
+					{
+						mOrder[choice] ^= 1;
+						playSound(SFX_SWITCH);
+						mTimer = 0.0f;
+					}
+					int sum = 0;
+					for (int k = 0; k < 5; ++k)
+						sum += mOrder[k] * WEIGHTS[k];
+					const float wanted = clamp((float)(sum - mOrder[5]) * 0.05f, -0.34f, 0.34f);
+					mAngle += (wanted - mAngle) * std::min(timeElapsed * 5.0f, 1.0f);
+					mTimer = (sum == mOrder[5]) ? (mTimer + timeElapsed) : 0.0f;
+					if (mTimer > 0.7f)
+						goOn(SFX_RING);
+					break;
+				}
+
+				case Work::MARBLE:
+				{
+					Vec2f tilt = direction;
+					if (controls.mHeld)
+						tilt = Vec2f(clamp((controls.mX - 160.0f) / 70.0f, -1.0f, 1.0f), clamp((controls.mY - 122.0f) / 50.0f, -1.0f, 1.0f));
+					mValues[0] += (tilt.x - mValues[0]) * std::min(timeElapsed * 8.0f, 1.0f);
+					mValues[1] += (tilt.y - mValues[1]) * std::min(timeElapsed * 8.0f, 1.0f);
+					mLast.x = (mLast.x + mValues[0] * timeElapsed * 210.0f) * (1.0f - std::min(timeElapsed * 0.9f, 1.0f));
+					mLast.y = (mLast.y + mValues[1] * timeElapsed * 210.0f) * (1.0f - std::min(timeElapsed * 0.9f, 1.0f));
+					mPosition.x += mLast.x * timeElapsed;
+					mPosition.y += mLast.y * timeElapsed;
+					const auto bounce = [&](float& value, float& speed, float low, float high)
+					{
+						if (value >= low && value <= high)
+							return;
+						value = clamp(value, low, high);
+						if (std::fabs(speed) > 40.0f)
+							playSound(SFX_MOVE);
+						speed *= -0.45f;
+					};
+					bounce(mPosition.x, mLast.x, 48.0f, 272.0f);
+					bounce(mPosition.y, mLast.y, 54.0f, 190.0f);
+					for (int k = 0; k < 4; ++k)
+					{
+						const float dx = mPosition.x - mSpots[k].x;
+						const float dy = mPosition.y - mSpots[k].y;
+						if (dx * dx + dy * dy > ((k == 0) ? 14.0f * 14.0f : 11.0f * 11.0f))
+							continue;
+						if (k == 0)
+						{
+							mPosition = mSpots[0];
+							goOn(SFX_RING);
+						}
+						else
+						{
+							mistake();
+							mPosition = Vec2f(66.0f, 66.0f);
+							mLast = Vec2f();
+						}
+						break;
+					}
+					break;
+				}
+
 				default:
 				{
 					// The spoon goes round and round, no matter which way. A quarter at a time with the buttons
@@ -1112,9 +1480,17 @@ namespace n3ds
 				case Work::BOLTS:	hint = (mTimer - 0.4f < 0.55f * (float)mLength) ? "Watch closely..." : "And now you, in the same order!";  break;
 				case Work::OIL:		hint = "A drop as soon as the hole is at the top!   (A)";  break;
 				case Work::DIAL:	hint = "Turn it to these numbers!";  break;
+				case Work::CARD:	hint = (mFlash >= 0.0f || mTime < 0.0f) ? "" : "Swipe it, not too fast!   (A in the green part)";  break;
+				case Work::WIRES:	hint = "Each one to its color!   (Up, Down, A)";  break;
+				case Work::SHOOT:	hint = "Pop the balloons, but not the Flicky's!";  break;
+				case Work::CODE:	hint = "From 1 to 9!";  break;
+				case Work::ANTENNA:	hint = "Make your wave fit the white one!";  break;
+				case Work::TUNE:	hint = "Hit each note right on the line!";  break;
+				case Work::WEIGH:	hint = "Until both sides are level!";  break;
+				case Work::MARBLE:	hint = "Tilt it into the green hole!";  break;
 				default:			hint = "Round and round!   (Up, Right, Down, Left)";  break;
 			}
-			canvas.drawText(global::mOxyfontRegular, Recti(8, 215, 304, 20), isDone ? "Done!" : (mFlash >= 0.0f) ? "Oops!" : hint, 5, isDone ? GREEN : (mFlash >= 0.0f) ? RED : WHITE);
+			canvas.drawText(global::mOxyfontRegular, Recti(8, 215, 304, 20), isDone ? "Done!" : (mFlash >= 0.0f) ? ((mWork == Work::CARD) ? ((mCursor == 1) ? "Too fast!" : "Too slow!") : "Oops!") : hint, 5, isDone ? GREEN : (mFlash >= 0.0f) ? RED : WHITE);
 			if (mLength > 1 && mLength < 8)
 			{
 				for (int k = 0; k < mLength; ++k)
@@ -1533,6 +1909,271 @@ namespace n3ds
 						if (k == mStep && mValues[0] > 0.0f)
 							canvas.fill(Recti(229, 94 + k * 46, (int)(std::min(mValues[0] / 0.4f, 1.0f) * 52.0f), 3), GREEN);
 					}
+					break;
+				}
+
+				case Work::CARD:
+				{
+					drawBox(canvas, 34, 60, 252, 40, rgb(0x404860));
+					canvas.fill(Recti(44, 92, 232, 8), BLACK);
+					for (int k = 0; k < 3; ++k)
+						canvas.drawDisc(56.0f + (float)k * 16.0f, 74.0f, 5.0f, (mDone >= 0.0f) ? GREEN : (mFlash >= 0.0f) ? RED : (k == (int)(mTime * 3.0f) % 3) ? GOLD : rgb(0x202438));
+					canvas.drawText(global::mOxyfontRegular, Recti(110, 66, 168, 18), (mDone >= 0.0f) ? "WELCOME!" : (mFlash >= 0.0f) ? "TRY AGAIN" : "SWIPE CARD", 5, (mDone >= 0.0f) ? GREEN : (mFlash >= 0.0f) ? RED : rgb(0x90d8ff));
+					const int x = (int)mPosition.x;
+					drawBox(canvas, x - 34, 96, 68, 48, rgb(0x90d0f8));
+					canvas.fill(Recti(x - 32, 98, 64, 6), rgb(0x302838));
+					canvas.fill(Recti(x - 28, 108, 20, 28), rgb(0xf0f8ff));
+					canvas.drawPicture(ROBOTNIK, (float)(x - 18), 133.0f, 0.36f);
+					for (int k = 0; k < 3; ++k)
+						canvas.fill(Recti(x - 2, 112 + k * 8, 28 - k * 6, 3), rgb(0x2848a0));
+					// How fast, for the A button
+					canvas.fill(Recti(58, 168, 204, 22), BLACK);
+					for (int k = 0; k < 100; ++k)
+					{
+						const float off = std::fabs(((float)k + 0.5f) / 100.0f - 0.5f);
+						canvas.fill(Recti(60 + k * 2, 170, 2, 18), (off < 0.13f) ? rgb(0x38c850) : (off < 0.30f) ? rgb(0xe0b028) : rgb(0xc83028));
+					}
+					canvas.drawText(global::mOxyfontTiny, Recti(60, 192, 60, 10), "SLOW", 4, WHITE);
+					canvas.drawText(global::mOxyfontTiny, Recti(200, 192, 60, 10), "FAST", 6, WHITE);
+					drawBox(canvas, 60 + roundToInt(mValues[0] * 200.0f) - 5, 164, 10, 30, WHITE);
+					break;
+				}
+
+				case Work::WIRES:
+				{
+					drawBox(canvas, 20, 42, 280, 166, rgb(0x303450));
+					const auto getY = [](int k)  { return 62.0f + (float)k * 40.0f; };
+					const auto drawWire = [&](const Vec2f& from, const Vec2f& to, uint32 color)
+					{
+						// It hangs a bit
+						Vec2f last = from;
+						for (int n = 1; n <= 8; ++n)
+						{
+							const float t = (float)n / 8.0f;
+							const Vec2f next(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + std::sin(t * PI) * 10.0f);
+							canvas.drawLine(last, next, 6.0f, BLACK);
+							last = next;
+						}
+						last = from;
+						for (int n = 1; n <= 8; ++n)
+						{
+							const float t = (float)n / 8.0f;
+							const Vec2f next(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + std::sin(t * PI) * 10.0f);
+							canvas.drawLine(last, next, 4.0f, color);
+							last = next;
+						}
+					};
+					for (int k = 0; k < 4; ++k)
+					{
+						for (int side = 0; side < 2; ++side)
+						{
+							const int color = (side == 0) ? k : mOrder[k];
+							const int y = (int)getY(k);
+							drawBox(canvas, (side == 0) ? 22 : 270, y - 12, 28, 24, rgb(0x8890a8));
+							canvas.fill(Recti((side == 0) ? 50 : 246, y - 5, 24, 10), BLACK);
+							canvas.fill(Recti((side == 0) ? 50 : 246, y - 3, 24, 6), WIRE_COLORS[color]);
+							canvas.fill(Recti((side == 0) ? 74 : 240, y - 3, 6, 6), rgb(0xf0b070));
+						}
+						if (!mIsHolding && mDone < 0.0f && k == mOrder[8])
+							drawArrow(canvas, 226, (int)getY(k), 1, 9, WHITE);
+					}
+					for (int k = 0; k < 4; ++k)
+					{
+						if (mValues[k] == 0.0f)
+							continue;
+						for (int n = 0; n < 4; ++n)
+						{
+							if (mOrder[n] == k)
+								drawWire(Vec2f(76.0f, getY(k)), Vec2f(244.0f, getY(n)), WIRE_COLORS[k]);
+						}
+					}
+					if (mDone < 0.0f && mValues[mCursor] == 0.0f)
+						drawWire(Vec2f(76.0f, getY(mCursor)), mIsHolding ? mPosition : Vec2f(118.0f, getY(mCursor) + std::sin(mTime * 5.0f) * 4.0f), WIRE_COLORS[mCursor]);
+					break;
+				}
+
+				case Work::SHOOT:
+				{
+					static const uint32 COLORS[4] = { 0, rgb(0x3890f8), rgb(0x40c850), rgb(0xf0d030) };
+					for (int k = 0; k < 4; ++k)
+					{
+						const float x = getSway(k);
+						const float y = mSpots[k].y;
+						const bool isBurst = (mValues[4 + k] > 0.0f);
+						if (!isBurst)
+							canvas.drawLine(Vec2f(x, y + 14.0f), Vec2f(x, y + 30.0f), 1.0f, WHITE);
+						canvas.drawPicture(BALLOON + (isBurst ? 3 : ((int)(mTime * 6.0f + (float)k) % 3)), x, y, 1.3f, COLORS[k]);
+						const float fall = isBurst ? ((0.3f - mValues[4 + k]) * 180.0f) : 0.0f;
+						if (mOrder[k] == 3)
+							canvas.drawPicture(FLICKY + 1 + ((int)(mTime * 10.0f) & 1), x, y + 36.0f + fall, 1.6f);
+						else
+							canvas.drawPicture(MINE, x, y + 38.0f + fall, 1.0f);
+					}
+					const uint32 color = (mAnimation > 0.0f) ? RED : WHITE;
+					for (int pass = 0; pass < 2; ++pass)
+					{
+						const int thick = (pass == 0) ? 6 : 2;
+						const uint32 shade = (pass == 0) ? BLACK : color;
+						const int x = (int)mPosition.x;
+						const int y = (int)mPosition.y;
+						canvas.fill(Recti(x - 20 - thick / 2, y - thick / 2, 14 + thick, thick), shade);
+						canvas.fill(Recti(x + 6 - thick / 2, y - thick / 2, 14 + thick, thick), shade);
+						canvas.fill(Recti(x - thick / 2, y - 20 - thick / 2, thick, 14 + thick), shade);
+						canvas.fill(Recti(x - thick / 2, y + 6 - thick / 2, thick, 14 + thick), shade);
+					}
+					break;
+				}
+
+				case Work::CODE:
+				{
+					drawBox(canvas, 78, 38, 164, 170, rgb(0x586078));
+					canvas.fill(Recti(88, 44, 144, 14), rgb(0x082810));
+					for (int k = 0; k < mStep; ++k)
+						canvas.drawText(global::mOxyfontSmall, Recti(92 + k * 15, 46, 14, 10), std::to_string(k + 1), 5, GREEN);
+					for (int k = 0; k < 9; ++k)
+					{
+						const int x = 90 + k % 3 * 48;
+						const int y = 62 + k / 3 * 48;
+						const bool isDone = (mOrder[k] < mStep);
+						if (k == mCursor)
+							canvas.fill(Recti(x - 2, y - 2, 48, 48), WHITE);
+						drawBox(canvas, x, y, 44, 44, isDone ? rgb(0x287838) : rgb(0xd8dcec));
+						canvas.drawLabel(Recti(x, y, 44, 44), std::to_string(mOrder[k] + 1), isDone ? GREEN : WHITE);
+					}
+					break;
+				}
+
+				case Work::ANTENNA:
+				{
+					drawBox(canvas, 34, 42, 252, 100, rgb(0x707890));
+					canvas.fill(Recti(40, 48, 240, 88), rgb(0x041c10));
+					for (int k = 0; k < 12; ++k)
+						canvas.fill(Recti(40 + k * 20, 48, 1, 88), rgb(0x0c3820));
+					for (int k = 1; k < 4; ++k)
+						canvas.fill(Recti(40, 48 + k * 22, 240, 1), rgb(0x0c3820));
+					const bool fits = (mTimer > 0.0f || mDone >= 0.0f);
+					for (int pass = 0; pass < 2; ++pass)
+					{
+						const float width = 0.04f + mValues[2 - pass * 2] * 0.10f;
+						const float height = 8.0f + mValues[3 - pass * 2] * 32.0f;
+						Vec2f last;
+						for (int x = 0; x <= 236; x += 6)
+						{
+							const Vec2f next(42.0f + (float)x, 92.0f + std::sin((float)x * width + mTime * 4.0f) * height);
+							if (x > 0)
+								canvas.drawLine(last, next, (pass == 0) ? 2.5f : 1.5f, (pass == 0) ? rgb(0xc8d8d0) : fits ? GREEN : GOLD);
+							last = next;
+						}
+					}
+					for (int row = 0; row < 2; ++row)
+					{
+						const int y = 154 + row * 28;
+						canvas.drawText(global::mOxyfontSmall, Recti(20, y, 52, 14), (row == 0) ? "Width" : "Height", 5, WHITE);
+						canvas.fill(Recti(76, y + 4, 184, 6), BLACK);
+						canvas.fill(Recti(78, y + 5, roundToInt(mValues[row] * 180.0f), 3), GOLD);
+						drawBox(canvas, 72 + roundToInt(mValues[row] * 180.0f), y - 4, 12, 22, rgb(0xd8dcec));
+					}
+					break;
+				}
+
+				case Work::TUNE:
+				{
+					// Four tracks, and pads below them
+					static const int ARROWS[4] = { 3, 0, 2, 1 };
+					for (int k = 0; k < 4; ++k)
+					{
+						const int x = 42 + k * 60;
+						canvas.fill(Recti(x, 36, 56, 118), rgb((k & 1) ? 0x181c38 : 0x101428));
+						const bool isHit = (mAnimation > 0.0f && mCursor == k);
+						drawBox(canvas, x, 156, 56, 50, isHit ? WHITE : mix(WIRE_COLORS[k], BLACK, 50));
+						drawArrow(canvas, x + 28, 182, ARROWS[k], 14, isHit ? WIRE_COLORS[k] : WHITE);
+					}
+					canvas.fill(Recti(40, 134, 240, 4), GOLD);
+					for (int k = std::min(mStep + 4, mLength) - 1; k >= mStep && mDone < 0.0f; --k)
+					{
+						const float y = 136.0f + (mTimer - 1.5f - (float)(k - mStep) * TUNE_EACH) * 74.0f;
+						if (y < 30.0f)
+							continue;
+						const float x = 70.0f + (float)mOrder[k] * 60.0f;
+						drawBall(canvas, x, y, 13.0f, WIRE_COLORS[mOrder[k]]);
+						drawArrow(canvas, (int)x, (int)y, ARROWS[mOrder[k]], 9, WHITE);
+					}
+					break;
+				}
+
+				case Work::WEIGH:
+				{
+					static const int WEIGHTS[5] = { 1, 2, 3, 5, 8 };
+					const bool fits = (mTimer > 0.0f || mDone >= 0.0f);
+					drawBox(canvas, 154, 72, 12, 78, rgb(0xd8a030));
+					drawBox(canvas, 126, 144, 68, 10, rgb(0xb07820));
+					const float dx = std::cos(mAngle) * 82.0f;
+					const float dy = std::sin(mAngle) * 82.0f;
+					canvas.drawLine(Vec2f(160.0f - dx, 74.0f - dy), Vec2f(160.0f + dx, 74.0f + dy), 5.0f, BLACK);
+					canvas.drawLine(Vec2f(160.0f - dx, 74.0f - dy), Vec2f(160.0f + dx, 74.0f + dy), 3.0f, fits ? GREEN : rgb(0xf0c040));
+					drawBall(canvas, 160.0f, 74.0f, 7.0f, rgb(0xf0c040));
+					for (int side = 0; side < 2; ++side)
+					{
+						const float x = 160.0f + ((side == 0) ? -dx : dx);
+						const float y = 74.0f + ((side == 0) ? -dy : dy);
+						canvas.drawLine(Vec2f(x, y), Vec2f(x - 26.0f, y + 40.0f), 1.0f, WHITE);
+						canvas.drawLine(Vec2f(x, y), Vec2f(x + 26.0f, y + 40.0f), 1.0f, WHITE);
+						drawBox(canvas, (int)x - 32, (int)y + 40, 64, 8, rgb(0xf0c040));
+						if (side == 0)
+						{
+							drawBox(canvas, (int)x - 18, (int)y + 14, 36, 26, rgb(0x90a0b8));
+							canvas.drawLabel(Recti((int)x - 18, (int)y + 14, 36, 26), "?", WHITE);
+						}
+						else
+						{
+							int count = 0;
+							for (int k = 0; k < 5; ++k)
+							{
+								if (mOrder[k] == 0)
+									continue;
+								const int size = 10 + k * 2;
+								drawBall(canvas, x - 20.0f + (float)(count % 3) * 20.0f, y + 38.0f - (float)size * 0.5f - (float)(count / 3) * 14.0f, (float)size * 0.5f, WIRE_COLORS[k & 3]);
+								++count;
+							}
+						}
+					}
+					for (int k = 0; k < 5; ++k)
+					{
+						const int x = 32 + k * 52;
+						if (k == mCursor)
+							canvas.fill(Recti(x - 2, 162, 52, 44), WHITE);
+						drawBox(canvas, x, 164, 48, 40, mOrder[k] ? rgb(0x287838) : rgb(0x404868));
+						drawBall(canvas, (float)x + 16.0f, 184.0f, 5.0f + (float)k, WIRE_COLORS[k & 3]);
+						canvas.drawText(global::mOxyfontRegular, Recti(x + 26, 176, 20, 16), std::to_string(WEIGHTS[k]), 5, WHITE);
+					}
+					break;
+				}
+
+				case Work::MARBLE:
+				{
+					// The board leans over, so does its shadow
+					const int leanX = roundToInt(mValues[0] * 4.0f);
+					const int leanY = roundToInt(mValues[1] * 4.0f);
+					canvas.fill(Recti(36 + leanX * 2, 44 + leanY * 2, 252, 164), BLACK);
+					drawBox(canvas, 32, 40, 256, 166, rgb(0x9c5820));
+					canvas.fill(Recti(40, 46, 240, 152), rgb(0xe8b868));
+					for (int k = 0; k < 7; ++k)
+						canvas.fill(Recti(40, 60 + k * 20, 240, 2), rgb(0xd8a050));
+					for (int k = 0; k < 4; ++k)
+					{
+						if (k == 0)
+						{
+							canvas.drawDisc(mSpots[k].x, mSpots[k].y, 18.0f, GREEN);
+							canvas.drawDisc(mSpots[k].x, mSpots[k].y, 14.0f, rgb(0x105020));
+						}
+						else
+						{
+							canvas.drawDisc(mSpots[k].x, mSpots[k].y, 15.0f, rgb(0x9c5820));
+							canvas.drawDisc(mSpots[k].x, mSpots[k].y, 13.0f, BLACK);
+						}
+					}
+					canvas.drawDisc(mPosition.x + 3.0f - (float)leanX, mPosition.y + 5.0f - (float)leanY, 9.0f, rgb(0x7c4418));
+					drawBall(canvas, mPosition.x, mPosition.y, 8.0f, rgb(0x3890f8));
 					break;
 				}
 

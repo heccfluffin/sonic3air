@@ -65,6 +65,11 @@ namespace n3ds
 		// Blocks while the SD card works, so call it from a background thread.
 		InstallResult installZip(const std::string& zipPath, const std::string& nameHint, const std::string& modsDirectory, const std::string& tempDirectory, const std::function<void(int, int)>& progress, const std::string& onlyFolder = std::string());
 
+		// Only what's needed for a character's pictures (see guests::takePictures), and only into "tempDirectory": "mFolders" has their full paths there, all ending with '/'.
+		// Nothing gets installed. "removeUnpacked" afterwards.
+		InstallResult unpackPictures(const std::string& zipPath, const std::string& nameHint, const std::string& tempDirectory, const std::function<void(int, int)>& progress, const std::string& onlyFolder = std::string());
+		void removeUnpacked(const std::string& tempDirectory);
+
 		// The mods folder, and a folder for the upload and unpacking (on the same SD card, so the result can be moved in place)
 		bool start(const std::string& modsDirectory, const std::string& workDirectory, uint32_t ipAddress);
 		void stop();

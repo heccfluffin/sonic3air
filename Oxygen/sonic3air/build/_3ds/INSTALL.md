@@ -368,7 +368,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Report a capsule with **X**, or press the red button in the Dining Hall, and everybody meets. The bottom screen then has your notes (who you saw, where
   and when) and the page with things to say: tap one, or use the D-Pad and **A**. The four questions at the bottom of it are for everybody. **SELECT** goes from one page to the other. If somebody asks you
   something, there are answers taken from your own notes; the others go on talking meanwhile. **START** votes: tap somebody and THROW OUT, or NOBODY
-  (or D-Pad and **A**). The hearts show how much each of them trusts you. If somebody innocent gets thrown out, whoever had that idea loses a lot of trust.
+  (or D-Pad and **A**). What fits best is at the top of each list, and **More...** opens the rest. If somebody accuses somebody else, you can step in. The notes also show where everybody said they were: red if
+  that doesn't fit what you've seen. **ROLE** on the bottom screen tells who you are. The hearts show how much each of them trusts you. If somebody innocent gets thrown out, whoever had that idea loses a lot of trust.
   Whoever's out goes on as a Flicky: the crew can still do their jobs, and spies can still turn off the lights and overheat the engine. The first three wins of a day bring rings for the Ring Bank.
   - **With friends nearby:** up to six 3DSes on one ship, and CPUs play the others. In the lobby, one of you sets "Playing" to "Open a ship" and presses
     **A**, the others choose "Join a ship". Everybody picks a character, and the captain picks the rest (also if all of you are spies together) and starts with **A**. Friends have light blue names.
@@ -651,6 +652,11 @@ Two mods in that list aren't on GameBanana, and come straight from where their m
 MediaFire) and **Extra Character Slots** (ESU) by FadeInside, iCloudius and Lave sIime, the framework for all Extra Slot characters (from the Sonic Hacking
 Contest 2023, only that part of the download is installed). Cosmo gets the framework along with her. The port doesn't contain either of them. They're
 only installed if they're exactly the files that were tested; if one of the links is gone one day, the browser tells you.
+
+**Only the pictures, for Eggspionage:** press **Y** on a mod's page, and the character joins Eggspionage's crew without the mod. The 3DS downloads the mod, keeps only
+the few pictures it needs (standing, walking, ducking, rolling) with the names of the mod and its author, and deletes the rest. **Y** again removes them. Mods that are installed
+don't need that: Eggspionage takes the pictures from the SD card, and they don't have to be turned on. Tangle, Whisper and Lanolin (Talerth Despailer), Marine (Lobzik228), Silver (Danic305,
+Jesus.B) and Surge (Befee, CRaZyK15, Madz, ManiaMadnez) are in Recommended for that. The port doesn't contain any of them.
 
 **From your phone or PC: over Wi-Fi.** In the game's **Mods** menu, choose **Install mods over Wi-Fi** (or press **SELECT** once
 you have mods). The 3DS shows its address, like `http://192.168.1.23/`, and a QR code for it. Open that on your phone or PC

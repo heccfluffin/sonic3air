@@ -31,7 +31,7 @@ namespace n3ds
 			bool isAccusing(Say say)
 			{
 				return say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::PROOF || say == Say::NEAR || say == Say::BET || say == Say::AGREE || say == Say::VOTEFOR ||
-					   say == Say::SELFREPORT || say == Say::LIAR || say == Say::TAMPER || say == Say::LASTCHANCE || say == Say::HARDSAW || say == Say::HARDVENT;
+					   say == Say::SELFREPORT || say == Say::LIAR || say == Say::TAMPER || say == Say::LASTCHANCE || say == Say::HARDSAW || say == Say::HARDVENT || say == Say::DETAILSAW || say == Say::DETAILVENT || say == Say::TURNAROUND || say == Say::CULPRIT || say == Say::CHASED || say == Say::EXHIBIT;
 			}
 		}
 
@@ -165,7 +165,7 @@ namespace n3ds
 		bool Game::isShut(int deck, int column) const
 		{
 			const int perDeck = getMap().mPerDeck;
-			if (column <= 0 || column >= perDeck || deck < 0 || deck * perDeck >= NUM_ROOMS)
+			if (column <= 0 || column >= perDeck || deck < 0 || deck >= getMap().mDecks)
 				return false;
 			return mDoorTicks[deck * perDeck + column - 1] > 0 || mDoorTicks[deck * perDeck + column] > 0;
 		}
@@ -246,7 +246,7 @@ namespace n3ds
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				const Player& other = mPlayers[k];
-				if (k == index || other.mIsOut || other.mVent >= 0 || std::fabs(other.mY - player.mY) > 60.0f)
+				if (k == index || other.mIsOut || other.mVent >= 0 || other.mRide >= 0 || std::fabs(other.mY - player.mY) > 60.0f)
 					continue;
 				const float distance = std::fabs(other.mX - player.mX);
 				if (distance > bestDistance)
@@ -263,7 +263,7 @@ namespace n3ds
 		bool Game::canUseSkill(int index) const
 		{
 			const Player& player = mPlayers[index];
-			if (mPhase != Phase::PLAYING || player.mSkillTicks > 0 || player.mActiveTicks > 0 || player.mVent >= 0 || player.mHackTicks > 0 || isBusy(player))
+			if (mPhase != Phase::PLAYING || player.mSkillTicks > 0 || player.mActiveTicks > 0 || player.mVent >= 0 || player.mRide >= 0 || player.mHackTicks > 0 || isBusy(player))
 				return false;
 			if (player.mRole == Role::GUARDIAN)
 				return player.mIsOut && !isBlocked(index) && getSkillTarget(index) >= 0;
@@ -539,7 +539,7 @@ namespace n3ds
 		bool Game::canUseOther(int index) const
 		{
 			const Player& player = mPlayers[index];
-			if (mPhase != Phase::PLAYING || player.mIsOut || player.mVent >= 0 || player.mHackTicks > 0 || isBusy(player))
+			if (mPhase != Phase::PLAYING || player.mIsOut || player.mVent >= 0 || player.mRide >= 0 || player.mHackTicks > 0 || isBusy(player))
 				return false;
 			if (player.mRole == Role::GLITCH)
 				return player.mOtherTicks == 0 && player.mActiveTicks == 0 && countActive(false) + countActive(true) > 2;
@@ -649,7 +649,7 @@ namespace n3ds
 				case Role::SCIENTIST:		uses = (random(30) == 0);  break;
 				case Role::MEDIC:			uses = (suspicion < 0.30f && random(6) == 0);  break;
 				case Role::VETERAN:			uses = (seenBy == 1 && random(14) == 0);  break;
-				case Role::SHERIFF:			uses = (player.mLover != target && (suspicion > 0.62f || (target >= 0 && mind.mCertain[getLook(index, target)])));  break;
+				case Role::SHERIFF:			uses = (player.mLover != target && (suspicion > 0.55f || (target >= 0 && mind.mCertain[getLook(index, target)])));  break;
 				case Role::DETECTIVE:		uses = (findCapsule(index) >= 0 || random(3) == 0);  break;
 				case Role::GLITCH:			uses = (random(6) == 0);  break;
 				case Role::SHAPESHIFTER:	uses = (seenBy == 0 && random(8) == 0);  break;
@@ -695,7 +695,7 @@ namespace n3ds
 				for (int i = 0; i < getNumPlayers() && left > 0; ++i)
 				{
 					Player& player = mPlayers[i];
-					if (player.mIsOut || player.mVent >= 0 || i == bomb.mBy || isFriend(bomb.mBy, i) || player.getDeck() != bomb.mDeck || std::fabs(player.mX - bomb.mX) > (float)BOMB_REACH || std::fabs(player.mY - (float)getFloor(bomb.mDeck)) > 50.0f)
+					if (player.mIsOut || player.mVent >= 0 || player.mRide >= 0 || i == bomb.mBy || isFriend(bomb.mBy, i) || player.getDeck() != bomb.mDeck || std::fabs(player.mX - bomb.mX) > (float)BOMB_REACH || std::fabs(player.mY - (float)getFloor(bomb.mDeck)) > 50.0f)
 						continue;
 					if (player.mShieldTicks > 0 || player.mMedic >= 0)
 					{
@@ -719,6 +719,8 @@ namespace n3ds
 			Player& player = mPlayers[victim];
 			if (player.mIsOut)
 				return;
+			if (player.mRide >= 0)
+				endRide(victim);					// There, and not halfway
 			const float x = player.mX;
 			const int deck = player.getDeck();
 			if (leavesCapsule)
@@ -826,7 +828,7 @@ namespace n3ds
 				std::vector<int> targets;
 				for (int k = 0; k < getNumPlayers(); ++k)
 				{
-					if (!mPlayers[k].mIsOut && mPlayers[k].mVent < 0)
+					if (!mPlayers[k].mIsOut && mPlayers[k].mVent < 0 && mPlayers[k].mRide < 0)
 						targets.push_back(k);
 				}
 				if (targets.empty())
@@ -868,7 +870,7 @@ namespace n3ds
 			if (visitor.mStage == Visitor::COMES)
 			{
 				// Neither doors nor floors can stop him
-				if (target.mVent < 0)
+				if (target.mVent < 0 && target.mRide < 0)
 				{
 					const float floor = (float)getFloor(target.getDeck());
 					visitor.mY += std::max(-5.0f, std::min(floor - visitor.mY, 5.0f));
@@ -989,6 +991,9 @@ namespace n3ds
 					const float width = (float)getMap().getWidth();
 					const bool toRight = (target.mX + way > width - 60.0f) ? false : (target.mX - way < 60.0f) ? true : (random(2) == 0);
 					mVisitor.mGoal = std::max(60.0f, std::min(target.mX + (toRight ? way : -way), width - 60.0f));
+					// Not into the gaps
+					if (!getMap().hasRoom(target.getDeck() * getMap().mPerDeck + (int)mVisitor.mGoal / ROOM_WIDTH))
+						mVisitor.mGoal = (float)(target.getRoom() % getMap().mPerDeck * ROOM_WIDTH) + (toRight ? (float)(ROOM_WIDTH - 60) : 60.0f);
 					break;
 				}
 				case Gag::STINK:
@@ -1063,13 +1068,22 @@ namespace n3ds
 		bool Game::findHole(Hole& outHole)
 		{
 			// Some rooms are outside or have a view, so there's no wall
-			static const uint32_t ROOMS_WITH_WALL[NUM_MAPS] = { 0xfc6, 0xff0, 0xff8, 0xff2 };
 			const Map& map = getMap();
-			const int index = std::max(0, std::min(mSetup.mMap, NUM_MAPS - 1));
 			std::vector<Hole> places;
-			for (int room = 0; room < NUM_ROOMS; ++room)
+			uint32_t crossed = 0;			// By a ride
+			for (const Ride& ride : map.mRides)
 			{
-				if (((ROOMS_WITH_WALL[index] >> room) & 1) == 0 || room == map.mHall || std::any_of(mHoles.begin(), mHoles.end(), [&](const Hole& hole) { return hole.mRoom == room; }))
+				for (int ticks = 0; ticks <= ride.getTicks(); ticks += 4)
+				{
+					float x = 0.0f;
+					float y = 0.0f;
+					ride.getPosition(ticks, false, x, y);
+					crossed |= 1u << getRoomAt(x, y);
+				}
+			}
+			for (int room = 0; room < map.getNumRooms(); ++room)
+			{
+				if (((map.mInside >> room) & 1) == 0 || ((crossed >> room) & 1) != 0 || !map.hasRoom(room) || room == map.mHall || std::any_of(mHoles.begin(), mHoles.end(), [&](const Hole& hole) { return hole.mRoom == room; }))
 					continue;
 				const int left = room % map.mPerDeck * ROOM_WIDTH;
 				std::vector<Hole> free;
@@ -1118,8 +1132,20 @@ namespace n3ds
 			{
 				if (line.mWho >= 0 && line.mFrom >= 0 && line.mWho != line.mFrom && isAccusing(line.mSay))
 					accusers[line.mWho] |= (1u << line.mFrom);
-				else if (line.mWho >= 0 && line.mFrom >= 0 && (line.mSay == Say::DOUBT || line.mSay == Say::VOUCH || line.mSay == Say::BACK || line.mSay == Say::CONVINCED))
+				else if (line.mWho >= 0 && line.mFrom >= 0 && (line.mSay == Say::DOUBT || line.mSay == Say::VOUCH || line.mSay == Say::BACK || line.mSay == Say::CONVINCED || line.mSay == Say::FAIRPOINT || line.mSay == Say::TAKEBACK || line.mSay == Say::LEAVEALONE || line.mSay == Say::HEAROUT))
 					accusers[line.mWho] &= ~(1u << line.mFrom);		// Has changed their mind
+			}
+			// Whoever has been caught lying doesn't count anymore. That's a way out, if it can be shown
+			uint32_t liars = 0;
+			for (const Line& line : mLines)
+			{
+				if (line.mWho >= 0 && (line.mSay == Say::NOTWITHME || line.mSay == Say::SAWYOU || line.mSay == Say::METHERE || line.mSay == Say::NOVENT || line.mSay == Say::BEFORE))
+					liars |= (1u << line.mWho);
+			}
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if ((liars & (1u << k)) == 0)
+					accusers[k] &= ~liars;
 			}
 			const int needed = std::max(3, active / 2);
 			int best = -1;

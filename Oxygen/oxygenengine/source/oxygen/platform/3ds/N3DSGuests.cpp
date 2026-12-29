@@ -45,7 +45,7 @@ namespace n3ds
 			const size_t MAX_NAME = 12;
 			const size_t MAX_TEXT = 60;
 			const char* const INDEX_FILE = "index.txt";
-			const char* const INDEX_VERSION = "guests 2";
+			const char* const INDEX_VERSION = "guests 3";
 
 			// The game's own frame numbers for Sonic, Tails and Knuckles: mods with a new character have them as well, usually Sonic's
 			const uint8_t NUMBERS[3][NUM_FRAMES] =
@@ -62,7 +62,7 @@ namespace n3ds
 			struct KnownName { const char* mPart; const char* mName; };
 			const KnownName KNOWN[] =
 			{
-				{ "metalsonic", "METAL SONIC" }, { "mechasonic", "MECHA SONIC" }, { "metalmadness", "METAL SONIC" }, { "metalknuckles", "METAL KNUX" }, { "eggman", "EGGMAN" }, { "robotnik", "ROBOTNIK" },
+				{ "lanolin", "LANOLIN" }, { "metalsonic", "METAL SONIC" }, { "mechasonic", "MECHA SONIC" }, { "metalmadness", "METAL SONIC" }, { "metalknuckles", "METAL KNUX" }, { "eggman", "EGGMAN" }, { "robotnik", "ROBOTNIK" },
 				{ "mephiles", "MEPHILES" }, { "infinite", "INFINITE" }, { "marine", "MARINE" }, { "vanilla", "VANILLA" }, { "charmy", "CHARMY" }, { "vector", "VECTOR" }, { "espio", "ESPIO" },
 				{ "mighty", "MIGHTY" }, { "shadow", "SHADOW" }, { "silver", "SILVER" }, { "blaze", "BLAZE" }, { "cream", "CREAM" }, { "cosmo", "COSMO" }, { "rouge", "ROUGE" }, { "sticks", "STICKS" },
 				{ "tangle", "TANGLE" }, { "whisper", "WHISPER" }, { "surge", "SURGE" }, { "scourge", "SCOURGE" }, { "honey", "HONEY" }, { "tikal", "TIKAL" }, { "chaos", "CHAOS" }, { "omega", "OMEGA" },
@@ -780,6 +780,7 @@ namespace n3ds
 			Thread gThread = nullptr;
 			volatile bool gIsRunning = false;
 			volatile bool gStops = false;
+			volatile bool gIsTaking = false;
 
 			struct Locked
 			{
@@ -794,6 +795,8 @@ namespace n3ds
 				}
 				~Locked()  { LightLock_Unlock(&gShared.mLock); }
 			};
+
+			std::string getSource(uint32_t source)	{ return "pictures-" + std::to_string(source); }
 
 			std::string getPath(const std::string& store, uint32_t id)
 			{
@@ -970,8 +973,17 @@ namespace n3ds
 					Mod mod;
 					mod.mFolder = folder;
 					mod.mStamp = stamp;
-					std::vector<Guest> found = readMod(directory + folder + "/");
-					storeGuests(found, store, mods, mod);
+					try
+					{
+						std::vector<Guest> found = readMod(directory + folder + "/");
+						storeGuests(found, store, mods, mod);
+					}
+					catch (const std::bad_alloc&)
+					{
+						// The mods that are on have it all. Next time, maybe
+						RMX_LOG_INFO("Guests: not enough memory for the pictures of \"" << folder << "\"");
+						continue;
+					}
 					for (const Info& info : mod.mGuests)
 						RMX_LOG_INFO("Guests: " << info.mName << " from the mod \"" << folder << "\"");
 					mods.push_back(mod);
@@ -1044,7 +1056,7 @@ namespace n3ds
 				}
 			}
 			// The mod's name without what doesn't belong to it
-			static const char* const OTHERS[] = { "extra", "slot", "standalone", "character", "misc", "miscfit", "mod", "the", "a", "in", "for", "sonic", "3", "air", "s3air", "s3", "over", "replaces", "playable", "sprites", "sprite", "refreshed", "ultimate" };
+			static const char* const OTHERS[] = { "extra", "slot", "standalone", "character", "misc", "miscfit", "mod", "the", "a", "in", "for", "sonic", "3", "air", "s3air", "s3", "over", "modgen", "replaces", "playable", "sprites", "sprite", "refreshed", "ultimate" };
 			std::string result;
 			size_t start = 0;
 			while (start < modName.length())
@@ -1250,7 +1262,7 @@ namespace n3ds
 
 		void refresh(const std::string& modsDirectory, const std::string& storeDirectory)
 		{
-			if (gIsRunning)
+			if (gIsRunning || gIsTaking)
 				return;
 			stop();
 			mkdir(storeDirectory.substr(0, storeDirectory.length() - 1).c_str(), 0777);
@@ -1334,13 +1346,48 @@ namespace n3ds
 			return readFile(path, data, 512 * 1024) && unpack(data.data(), data.size(), outGuest) && outGuest.mInfo.mId == id;
 		}
 
-		int takePictures(const std::string& modDirectory, const std::string& storeDirectory)
+		void prepare(const std::string& storeDirectory)
+		{
+			mkdir(storeDirectory.substr(0, storeDirectory.length() - 1).c_str(), 0777);
+			loadOnce(storeDirectory);
+		}
+
+		bool hasPictures(uint32_t source)
+		{
+			Locked lock;
+			return std::any_of(gShared.mMods.begin(), gShared.mMods.end(), [source](const Mod& mod)  { return mod.mFolder.empty() && mod.mStamp == getSource(source); });
+		}
+
+		void removePicturesFrom(uint32_t source)
+		{
+			std::vector<uint32_t> ids;
+			{
+				Locked lock;
+				for (const Mod& mod : gShared.mMods)
+				{
+					if (mod.mFolder.empty() && mod.mStamp == getSource(source) && mod.mGuests.size() == 1)
+						ids.push_back(mod.mGuests[0].mId);
+				}
+			}
+			for (const uint32_t id : ids)
+				removePictures(id);
+		}
+
+		int takePictures(const std::string& modDirectory, const std::string& storeDirectory, uint32_t source, const std::string& author, std::vector<std::string>* outStored)
 		{
 			std::vector<Guest> found = readMod(modDirectory);
 			if (found.empty())
 				return 0;
-			mkdir(storeDirectory.substr(0, storeDirectory.length() - 1).c_str(), 0777);
-			loadOnce(storeDirectory);
+			// The look at the mods folder writes down all of them in the end, so not both at once
+			while (gIsRunning)
+				svcSleepThread(20 * 1000 * 1000LL);
+			struct Taking
+			{
+				Taking()   { gIsTaking = true; }
+				~Taking()  { gIsTaking = false; }
+			};
+			const Taking taking;
+			prepare(storeDirectory);
 			std::vector<Mod> mods;
 			{
 				Locked lock;
@@ -1359,12 +1406,18 @@ namespace n3ds
 						++k;
 				}
 				Mod mod;
-				mod.mStamp = "pictures";
+				mod.mStamp = getSource(source);
 				guest.mInfo.mWithoutMod = true;
+				if (guest.mInfo.mAuthor.empty())
+					guest.mInfo.mAuthor = onlyPlain(author, MAX_TEXT);
 				std::vector<Guest> one(1, guest);
 				storeGuests(one, storeDirectory, mods, mod);
 				if (!mod.mGuests.empty())
+				{
 					mods.push_back(mod);
+					if (nullptr != outStored)
+						outStored->push_back(guest.mInfo.mName);
+				}
 			}
 			saveIndex(storeDirectory, mods);
 			Locked lock;

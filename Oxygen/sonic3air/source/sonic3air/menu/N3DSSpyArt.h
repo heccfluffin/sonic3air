@@ -53,6 +53,7 @@ namespace n3ds
 			void clearCostumes();
 
 			void drawLogo(float ticks, int centerX, int y, const Color& color);
+			inline bool hasRide(int room) const	{ return ((mGapsWithRide >> room) & 1) != 0; }
 			void drawRoom(int room, int x, int y, const Color& color);
 			void setBackdrop(int station);		// For its little game
 			void drawSky(int x, const Recti& rect, const Color& color);
@@ -94,7 +95,7 @@ namespace n3ds
 			int mMapStep = 0;
 			bool mFailed = false;
 			static const int ATLAS_COLUMNS = 4;			// Three rooms fit into one picture
-			static const int ATLAS_ROWS = (NUM_ROOMS + ATLAS_COLUMNS - 1) / ATLAS_COLUMNS;
+			uint32 mGapsWithRide = 0;
 			std::unique_ptr<DrawerTexture> mColumns[ATLAS_COLUMNS];
 			struct Repair { int mColumn = 0; Recti mRect; std::vector<uint32> mPixels; };		// What was there before
 			std::vector<Repair> mRepairs;

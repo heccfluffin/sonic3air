@@ -27,6 +27,24 @@ namespace n3ds
 			const Mod MODS[] =
 			{
 				{
+					SILVER_PICTURES, "Silver (pictures only)", "Danic305, Jesus.B", "", "Silver, for Eggspionage", "GameBanana (WIP)",
+					nullptr, "https://gamebanana.com/dl/1406277",
+					"silver_v2-31.zip", 1713583, "237e2c6e14445ab69f96cb2e7481c2a37386aa1851c221e9907c91d9ef6c727e",
+					nullptr, 0, 1742756134,
+					"Silver the Hedgehog, made by Danic305, with scripts by Jesus.B.\n\n"
+					"This one is a work in progress on GameBanana, so it isn't in the normal lists. From here you only get the pictures, to have him in Eggspionage's crew. Nothing gets installed.",
+					true
+				},
+				{
+					SURGE_PICTURES, "Surge (pictures only)", "Befee, CRaZyK15, Madz, ManiaMadnez", "", "Surge, for Eggspionage", "GameBanana (WIP)",
+					nullptr, "https://gamebanana.com/dl/1224219",
+					"extra_slot_surge.zip", 343009, "05c0cefee6765282ca71ecb5cd49b61d93a335b2d258bc4fb0a0c6d06ee0eadd",
+					nullptr, 0, 1719479432,
+					"Surge the Tenrec, made by Befee, with code by CRaZyK15 and sprites by Madz and ManiaMadnez.\n\n"
+					"This one is a work in progress on GameBanana, so it isn't in the normal lists. From here you only get the pictures, to have her in Eggspionage's crew. Nothing gets installed.",
+					true
+				},
+				{
 					EXTRA_SLOT_COSMO, "Extra Slot Cosmo", "ZeroGrandark", "es-cosmo", "Cosmo, gets ESU too", "mediafire.com",
 					"https://www.mediafire.com/file/rpi9ewrethooyj9/Extra_Slot_Cosmo.zip/file", nullptr,
 					"Extra Slot Cosmo.zip", 943751, "7a9c6777a626e9974f935594e787eb486666b55867668d70b90db4a324a1c8c8",
@@ -81,7 +99,7 @@ namespace n3ds
 		{
 			for (const Mod& mod : MODS)
 			{
-				if (uniqueId == mod.mUniqueId)
+				if (!uniqueId.empty() && uniqueId == mod.mUniqueId)
 					return &mod;
 			}
 			return nullptr;

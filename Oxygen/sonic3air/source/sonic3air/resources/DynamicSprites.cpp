@@ -12,6 +12,73 @@
 
 #include "oxygen/resources/SpriteCollection.h"
 
+#if defined(PLATFORM_3DS)
+	#include "oxygen/rendering/sprite/ComponentSprite.h"
+
+	namespace
+	{
+		// The 3DS' own buttons: the letters have the colors of the New 3DS' buttons, and START and SELECT say what they are
+		const uint64 START_KEY = rmx::constMurmur2_64("n3ds_input_icon_start");
+		const uint64 SELECT_KEY = rmx::constMurmur2_64("n3ds_input_icon_select");
+
+		uint64 get3DSButtonKey(size_t index)
+		{
+			static const uint64 KEYS[12] =
+			{
+				rmx::constMurmur2_64("input_icon_xbox_up"), rmx::constMurmur2_64("input_icon_xbox_down"), rmx::constMurmur2_64("input_icon_xbox_left"), rmx::constMurmur2_64("input_icon_xbox_right"),
+				rmx::constMurmur2_64("input_icon_switch_A"), rmx::constMurmur2_64("input_icon_switch_B"), rmx::constMurmur2_64("input_icon_switch_X"), rmx::constMurmur2_64("input_icon_switch_Y"),
+				START_KEY, SELECT_KEY, rmx::constMurmur2_64("input_icon_switch_L"), rmx::constMurmur2_64("input_icon_switch_R")
+			};
+			return KEYS[index];
+		}
+
+		void createWordSprite(SpriteCollection& spriteCollection, uint64 key, const char* const* rows, int width)
+		{
+			if (spriteCollection.hasSprite(key))
+				return;
+			// The letters in a box, both words in the same size
+			SpriteCollection::Item& item = spriteCollection.getOrCreateComponentSprite(key);
+			ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+			Bitmap& bitmap = sprite.accessBitmap();
+			bitmap.create(width + 4, 9);
+			for (int y = 0; y < 9; ++y)
+			{
+				for (int x = 0; x < width + 4; ++x)
+				{
+					const bool isSide = (x == 0 || x == width + 3);
+					const bool isTop = (y == 0 || y == 8);
+					const bool isLetter = (y >= 2 && y < 7 && x >= 2 && x < width + 2 && rows[y - 2][x - 2] == '#');
+					bitmap.setPixel(x, y, (isSide && isTop) ? 0 : (isSide || isTop) ? 0xff000000 : (y == 1) ? 0xff808080 : isLetter ? 0xffffffff : 0xff202020);
+				}
+			}
+			sprite.mOffset = Vec2i(8 - bitmap.getWidth(), -4);		// Ends where the others do, there's the text to the right of it
+			++item.mChangeCounter;
+		}
+
+		void createWordSprites(SpriteCollection& spriteCollection)
+		{
+			static const char* const START[5] =
+			{
+				"### ### ### ### ###",
+				"#    #  # # # #  # ",
+				"###  #  ### ##   # ",
+				"  #  #  # # # #  # ",
+				"###  #  # # # #  # "
+			};
+			static const char* const SELECT[5] =
+			{
+				"### ### #   ### ### ###",
+				"#   #   #   #   #    # ",
+				"### ##  #   ##  #    # ",
+				"  # #   #   #   #    # ",
+				"### ### ### ### ###  # "
+			};
+			createWordSprite(spriteCollection, START_KEY, START, 19);
+			createWordSprite(spriteCollection, SELECT_KEY, SELECT, 23);
+		}
+	}
+#endif
+
 
 const uint64 DynamicSprites::INPUT_ICON_BUTTON_UP    = rmx::constMurmur2_64("@input_icon_button_up");
 const uint64 DynamicSprites::INPUT_ICON_BUTTON_DOWN  = rmx::constMurmur2_64("@input_icon_button_down");
@@ -125,6 +192,10 @@ uint64 DynamicSprites::getGamepadSpriteKey(size_t buttonIndex)
 
 uint64 DynamicSprites::getGamepadSpriteKey(size_t buttonIndex, size_t style)
 {
+#if defined(PLATFORM_3DS)
+	if (buttonIndex < 12)
+		return get3DSButtonKey(buttonIndex);
+#endif
 	style = std::min<size_t>(style, 2);
 	if (buttonIndex < 12)
 		return GAMEPAD_STYLES[style].mSpriteKeys[buttonIndex];
@@ -200,6 +271,14 @@ void DynamicSprites::updateSpriteRedirects()
 		default:
 		case InputManager::InputType::GAMEPAD:
 		{
+		#if defined(PLATFORM_3DS)
+			createWordSprites(spriteCollection);
+			const uint64 targets[12] = { INPUT_ICON_BUTTON_UP, INPUT_ICON_BUTTON_DOWN, INPUT_ICON_BUTTON_LEFT, INPUT_ICON_BUTTON_RIGHT, INPUT_ICON_BUTTON_A, INPUT_ICON_BUTTON_B,
+										 INPUT_ICON_BUTTON_X, INPUT_ICON_BUTTON_Y, INPUT_ICON_BUTTON_START, INPUT_ICON_BUTTON_BACK, INPUT_ICON_BUTTON_L, INPUT_ICON_BUTTON_R };
+			for (size_t k = 0; k < 12; ++k)
+				spriteCollection.setupRedirect(targets[k], get3DSButtonKey(k));
+			break;
+		#endif
 			const size_t style = clamp(gamepadVisualStyle, 0, 2);
 			spriteCollection.setupRedirect(INPUT_ICON_BUTTON_UP,    GAMEPAD_STYLES[style].mSpriteKeys[0]);
 			spriteCollection.setupRedirect(INPUT_ICON_BUTTON_DOWN,  GAMEPAD_STYLES[style].mSpriteKeys[1]);

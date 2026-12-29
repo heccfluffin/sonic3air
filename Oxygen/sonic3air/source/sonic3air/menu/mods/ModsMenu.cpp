@@ -1364,7 +1364,7 @@ void ModsMenu::changeActiveMods(const std::vector<Mod*>& activeMods)
 	if (numLeftOut > 0)
 	{
 		mMemoryMessage = "There isn't enough left for " + leftOut + (numLeftOut > 1 ? ", so they stay off." : ", so it stays off.") +
-						 (areOthersOn ? " All the others are still on." : "") + " With Y, you see how much each mod takes.";
+						 (areOthersOn ? " All the others are still on." : "") + " With Y, you see how much each mod takes. For Eggspionage, characters don't have to be on: it finds their pictures anyway.";
 		RMX_LOG_INFO("Mods: turned off again: " << leftOut);
 	}
 	else if (!unreadable.empty())
