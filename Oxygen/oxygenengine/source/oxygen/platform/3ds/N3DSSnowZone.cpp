@@ -1015,7 +1015,7 @@ namespace n3ds
 			return picture;
 		}
 
-		Layer paintLayer(int index, Act::Snow look)
+		static Layer paintPlainLayer(int index, Act::Snow look)
 		{
 			if (isTune(look))
 				return tunezone::paintLayer(index, look == Act::Snow::BOX);
@@ -1248,6 +1248,25 @@ namespace n3ds
 			return layer;
 		}
 
+		Layer paintLayer(int index, Act::Snow look)
+		{
+			// The ones in the front move up and down a bit. Going on below, so that there's never a gap
+			static const int LOWEST = 128;		// More would need a texture of twice the size
+			Layer layer = paintPlainLayer(index, look);
+			Picture& picture = layer.mPicture;
+			if (index >= 2 && picture.mHeight < LOWEST)
+			{
+				const size_t width = (size_t)picture.mWidth;
+				picture.mPixels.reserve(width * LOWEST);
+				for (; picture.mHeight < LOWEST; ++picture.mHeight)
+				{
+					for (size_t x = 0; x < width; ++x)
+						picture.mPixels.push_back(picture.mPixels[(size_t)(picture.mHeight - 2) * width + x]);
+				}
+			}
+			return layer;
+		}
+
 		void addDecors(Act& act, uint32_t seed, Act::Snow look)
 		{
 			// What's rare comes last
@@ -1267,6 +1286,7 @@ namespace n3ds
 			};
 			const bool isForest = (look == Act::Snow::FOREST);
 			const Kinds& kinds = KINDS[(int)look - 1];
+			const int maxStep = isTune(look) ? 7 : 14;		// A tree can stand on a slope, but a harp?
 			Dice dice(seed ^ 0x74726565u);
 			act.mDecors.clear();
 			// On flat ground only, and on the islands as well. Big ones need space around them
@@ -1284,7 +1304,7 @@ namespace n3ds
 					{
 						const int there = (x + side >= 0 && x + side < (int)surface.size()) ? surface[(size_t)(x + side)] : -1;
 						const int here = surface[(size_t)x];
-						isFlat = (there >= 0 && here >= 0 && std::abs(there - here) <= 14);
+						isFlat = (there >= 0 && here >= 0 && std::abs(there - here) <= maxStep);
 						lowest = std::max(lowest, there);
 					}
 					// The boss needs a clear view

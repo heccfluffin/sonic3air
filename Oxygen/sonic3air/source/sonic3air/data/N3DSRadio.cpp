@@ -131,8 +131,8 @@ namespace n3ds
 			const int station = getStation();
 			gPlaying = false;
 			if (!allowed)
-				gOwnSong = -2;			// Who knows? The Act Machine takes care of that itself
-			else if ((emulatorInterface.readMemory8(0xfffff600) & 0x7f) != 0x0c || zone > 0x0b || gOwnSong == -2)
+				gOwnSong = -1;			// The Act Machine takes care of that itself. It must not be taken away from it while it's loading an act
+			else if (gOwnSong >= 0 && ((emulatorInterface.readMemory8(0xfffff600) & 0x7f) != 0x0c || zone > 0x0b))
 				setOwnSong(-1);
 			if ((station < 0 && gApplied == 0) || !allowed || emulatorInterface.readMemory8(0xfffff600) != 0x0c || zone > 0x0b)
 				return;

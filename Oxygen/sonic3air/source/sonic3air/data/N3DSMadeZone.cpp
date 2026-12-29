@@ -56,18 +56,21 @@ namespace n3ds
 
 			// The ROM's table with each act's song: the game's own copy of it is in the RAM, so another one can be in there for a while.
 			// That way, it's the right one from the first note on
-			int gOwnMusic = -1;
+			int gOwnMusic = -1;			// Of both acts, one in each byte
 			uint32 gLimitsAddress = 0;	// The same for how far the camera goes
 			uint8 gOwnLimits[8] = {};
 
 			void setMusic(int music)
 			{
-				const uint32 address = 0x005f82 + (uint32)gAct.mZone * 2 + gAct.mAct;
-				uint8* rom = emu().getRom();
+				// Both acts': the game goes by the number on the title card, and in a full zone, that's a different one
+				uint8* songs = emu().getRom() + 0x005f82 + (uint32)gAct.mZone * 2;
 				if (music >= 0 && gOwnMusic < 0)
-					gOwnMusic = rom[address];
+					gOwnMusic = (songs[0] << 8) + songs[1];
 				if (gOwnMusic >= 0)
-					rom[address] = (uint8)((music >= 0) ? music : gOwnMusic);
+				{
+					songs[0] = (uint8)((music >= 0) ? music : (gOwnMusic >> 8));
+					songs[1] = (uint8)((music >= 0) ? music : gOwnMusic);
+				}
 				if (music < 0)
 					gOwnMusic = -1;
 			}
@@ -825,7 +828,16 @@ namespace n3ds
 			emulatorInterface.writeMemory16(0xffffee12, bottom);	// move_area.bottom
 			emulatorInterface.writeMemory16(0xffffee1a, bottom);
 			if (gAct.mZone == 2)
-				emulatorInterface.writeMemory16(0xffffeed6, 0x14);	// The floor that breaks away in Marble Garden, for the same reason as the next one
+			{
+				// Marble Garden's own events, for the same reason as the next one: the floor that breaks away, the earthquakes (with these, the
+				// ground disappeared and the background became solid), and the three places where Robotnik drills through the wall
+				emulatorInterface.writeMemory16(0xffffeed6, 0x14);
+				emulatorInterface.writeMemory16(0xffffeea2, 0xff00);
+				emulatorInterface.writeMemory16(0xffffeed2, 0);
+				emulatorInterface.writeMemory16(0xffffeee2, 0);
+				for (uint32 address = 0xffffeee4; address <= 0xffffeee6; ++address)
+					emulatorInterface.writeMemory8(address, 0xff);
+			}
 			if (gAct.mZone == 7)
 				emulatorInterface.writeMemory8(0xffffeed2, 0xff);	// Mushroom Hill's own events, like the boss: they're at places that are something else here
 		}
