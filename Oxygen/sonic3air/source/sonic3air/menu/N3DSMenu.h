@@ -159,6 +159,7 @@ private:
 	std::vector<n3ds::saveemeralds::Save> mSuperEmeraldSaves;	// The same for the Super Emeralds from Doom challenges
 	int mSuperEmeraldSlot = -1;
 	bool mStartingRush = false;		// The act that gets started is the Ring Rush's
+	bool mStartingGoalHunt = false;	// Or the Secret Goal's
 	uint32 mQuizChoice = 0;			// For the quiz: 0 is the show of the day, 1 the endless one
 	std::unique_ptr<n3ds::quiz::Show> mQuizShow;	// While it's on
 	std::unique_ptr<n3ds::spygame::Show> mSpyShow;

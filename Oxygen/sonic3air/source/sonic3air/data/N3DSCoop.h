@@ -30,6 +30,7 @@ namespace n3ds
 		int getNumChoices();
 		bool isZoneChoice(int choice);					// Both acts, with a boss at the end
 		bool isMadeChoice(int choice);
+		bool isGoalChoice(int choice);					// A hidden goal to find, see "secretgoal"
 		std::string getChoiceText(int choice);
 
 		void begin(int choice, uint32 number);			// The invitation's number: both make the same acts out of it
@@ -49,6 +50,8 @@ namespace n3ds
 		void onReady(race::Session& session);			// The act is loaded, and stands still until "go"
 		void onFrame(race::Session& session, bool levelRunning);		// After each frame of the game
 		void onOtherFrame(uint32 number);				// Of the other one's frames, the one that's shown now
+		bool hasHiddenGoal();							// Found for both at the same time
+		void onOtherPosition(const Vec2i& position);
 		void onFrameDrawn();
 		void render(Drawer& drawer, int width, int height);
 

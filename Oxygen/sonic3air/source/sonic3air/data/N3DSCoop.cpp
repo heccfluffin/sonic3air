@@ -12,10 +12,12 @@
 
 #include "sonic3air/data/N3DSCoop.h"
 #include "sonic3air/data/N3DSActTransit.h"
+#include "sonic3air/data/N3DSLiveRace.h"
 #include "sonic3air/data/N3DSMadeBoss.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSPrankTools.h"
+#include "sonic3air/data/N3DSSecretGoal.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/Game.h"
@@ -41,7 +43,8 @@ namespace n3ds
 				KIND_BOSS_DOWN,		// The same for the last hit. The counts can differ if one of them had to start over
 				KIND_LOST_TRY,
 				KIND_GUEST,			// Value: which one of the Act Machine's badniks from elsewhere
-				KIND_MADE_BOSS		// One hit for the boss of a full zone
+				KIND_MADE_BOSS,		// One hit for the boss of a full zone
+				KIND_GOAL_FOUND		// The hidden one
 			};
 
 			const uint32 RING_STATES = 0xffffe700;		// A word for each ring, 0 as long as it's there
@@ -82,6 +85,9 @@ namespace n3ds
 			uint32 gNumber = 0;
 			bool gWillBeMade = false;
 			bool gIsMade = false;
+			bool gHasHiddenGoal = false;
+			bool gGoalTold = false;
+			bool gOtherFoundIt = false;
 			int gTheme = 0;
 			uint32 gSeed = 0;
 			std::string gActName;
@@ -406,6 +412,11 @@ namespace n3ds
 				{
 					if (event.mKind == KIND_LOST_TRY)
 						addNews(News::LOST_TRY);
+					if (event.mKind == KIND_GOAL_FOUND && gHasHiddenGoal && !secretgoal::isFound())
+					{
+						gGoalTold = true;		// It goes on in "onControls", where the race looks for the end
+						gOtherFoundIt = true;
+					}
 					if (gIsDifferent)
 						continue;
 					switch (event.mKind)
@@ -636,6 +647,10 @@ namespace n3ds
 			void clearAct()
 			{
 				gIsMade = false;
+				gHasHiddenGoal = false;
+				gGoalTold = false;
+				gOtherFoundIt = false;
+				secretgoal::endTogether();
 				gActName.clear();
 				gGoalFrames = 0;
 				gNumRings = 0;
@@ -669,8 +684,10 @@ namespace n3ds
 
 
 		// First the game's acts, then "any" of the Act Machine's, and its themes. And the same again for full zones
-		int getNumChoices()						{ return getFirstZoneChoice() + 1 + madeact::getNumThemes(); }
-		bool isZoneChoice(int choice)			{ return choice >= getFirstZoneChoice(); }
+		// At last, the hidden goal
+		int getNumChoices()						{ return getFirstZoneChoice() + 1 + madeact::getNumThemes() + 1; }
+		bool isGoalChoice(int choice)			{ return choice == getNumChoices() - 1; }
+		bool isZoneChoice(int choice)			{ return choice >= getFirstZoneChoice() && !isGoalChoice(choice); }
 		bool isMadeChoice(int choice)			{ return choice >= chaos::getNumActs(); }
 
 		std::string getChoiceText(int choice)
@@ -682,6 +699,8 @@ namespace n3ds
 				chaos::getAct(choice, zone, act);
 				return gear::getZoneText(zone, act);
 			}
+			if (isGoalChoice(choice))
+				return "Secret Goal";
 			const bool isZone = isZoneChoice(choice);
 			const int theme = choice - (isZone ? getFirstZoneChoice() : chaos::getNumActs()) - 1;
 			if (theme < 0)
@@ -711,6 +730,12 @@ namespace n3ds
 			clearAct();
 			uint8 zone = 0;
 			uint8 act = 0;
+			if (isGoalChoice(gChoice))
+			{
+				gWillBeMade = false;
+				gHasHiddenGoal = true;
+				return secretgoal::chooseTogether(getSeed(round));
+			}
 			gWillBeMade = isMadeChoice(gChoice);
 			if (gWillBeMade)
 			{
@@ -775,8 +800,8 @@ namespace n3ds
 		bool isRunning()						{ return gRunning; }
 		bool isMadeAct()						{ return gRunning && gIsMade; }
 		const std::string& getActName()			{ return gActName; }
-		bool isAtGoal()							{ return gGoalFrames > 0; }
-		bool isCelebrationOver()				{ return (gGoalFrames >= 230 && gZoneAct < 0) || transit::isGone() || gGoalFrames >= 900; }
+		bool isAtGoal()							{ return gGoalFrames > 0 || (gHasHiddenGoal && secretgoal::isFound()); }
+		bool isCelebrationOver()				{ return (gHasHiddenGoal && secretgoal::isShowOver()) || (gGoalFrames >= 230 && gZoneAct < 0) || transit::isGone() || gGoalFrames >= 900; }
 		bool isArriving()						{ return gToArrive || (gGoalFrames == 0 && transit::isRunning()); }
 		const Score& getScore()					{ return gScore; }
 
@@ -794,6 +819,13 @@ namespace n3ds
 			if (!gRunning || emu().readMemory8(0xfffff600) != 0x0c || (int8)emu().readMemory8(0xfffff711) <= 0)		// global.level_started
 				return;
 			keepColorsInStep();
+			if (gHasHiddenGoal)
+			{
+				if (gOtherFoundIt)
+					secretgoal::onOtherFound();
+				gOtherFoundIt = false;
+				secretgoal::updateTogether((int)liverace::getView().mTime);
+			}
 			if (!isMadeAct())
 				return;
 			const uint16 frameNumber = emu().readMemory16(0xfffffe04);
@@ -844,6 +876,16 @@ namespace n3ds
 		void onStarted()
 		{
 			gNumRings = getRingsLeft();
+			if (gHasHiddenGoal)
+				secretgoal::startTogether();
+		}
+
+		bool hasHiddenGoal()  { return gRunning && gHasHiddenGoal; }
+
+		void onOtherPosition(const Vec2i& position)
+		{
+			if (gRunning && gHasHiddenGoal)
+				secretgoal::setOther(position);
 		}
 
 		void onReady(race::Session& session)
@@ -889,6 +931,11 @@ namespace n3ds
 					restoreWorld();
 			}
 			takeEvents(session);
+			if (gHasHiddenGoal && !gGoalTold && secretgoal::isFound())
+			{
+				gGoalTold = true;
+				addEvent(session, KIND_GOAL_FOUND);
+			}
 			hitBoss();
 			updatePosts(session);
 			remember();
@@ -915,6 +962,8 @@ namespace n3ds
 
 		void render(Drawer& drawer, int width, int height)
 		{
+			if (gHasHiddenGoal)
+				secretgoal::renderTogether(drawer, width, height);
 			if (!isMadeAct())
 				return;
 			const int pictureTop = (height - VideoOut::instance().getScreenHeight()) / 2;

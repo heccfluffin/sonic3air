@@ -376,6 +376,15 @@ in zones you've already reached. They count in a normal game and in Act Select.
     All of you need the very same build. If somebody leaves or loses the connection, a CPU takes over, and if it's the captain, everybody goes on alone from there.
   Saved in `savedata/3ds_eggspionage.txt`.
   Every round brings XP, and new levels unlock hats for whoever you play as (**Y** in the lobby: the wardrobe). Everybody you play with sees them.
+- **Secret Goal** (3DS menu, CHALLENGE): a goal is hidden in each of three acts from three different zones. The bottom screen shows
+  a photo of the place, very blurry at first. Every 22 seconds it gets sharper, and right away with a star post or one of the act's
+  giant rings. HOW HOT it is (from FREEZING to BURNING HOT) stands on the top screen, a thermometer shows it more exactly, and close
+  to it a detector beeps faster and faster. The goal appears once you're nearly there: jump in! Its prize wheel brings rings, and
+  finding it within one or two minutes three or two stars. After two and a half minutes it moves somewhere else. "BACK TO THE START"
+  and "HIDE IT AGAIN" on the bottom screen help if you went too far. The first three hunts of a day bring rings to the bank and XP.
+  All places can be reached by the character you chose. **Together**: it's also the last choice of a co-op invitation (Sonic Gear,
+  one back from the first act). Both look for the same goal, a second row of dots shows how close the other one is, and it's found
+  for both as soon as one of them finds it.
 - **Hide and Seek** (3DS menu, CHALLENGE, or "The game" in Eggspionage's lobby): on the same maps, for six to twenty. The seekers can't see anything for 25 seconds.
   With **X** you hide behind something, with **Y** you turn into something and can creep around as it. Things don't walk, so don't let anybody see that!
   Seekers look behind things with **X**, and only have to touch whoever runs around. Close to somebody hidden, they hear a heartbeat. Now and then

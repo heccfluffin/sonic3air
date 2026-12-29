@@ -3667,7 +3667,7 @@ namespace n3ds
 						mDraw.drawArrow(NEXT_ACT_RECT.x + 21, NEXT_ACT_RECT.y + 23, true, rgb(0xffffff));
 						const Recti middle(ACT_RECT.x + 46, ACT_RECT.y, ACT_RECT.width - 92, ACT_RECT.height);
 						mDraw.drawPanel(middle, neon, 30, 0, 0);
-						mDraw.drawText(global::mOxyfontTiny, Recti(middle.x, middle.y + 5, middle.width, 10), String(0, "%s  -  %d / %d", !mIsCoop ? "FIRST ONE THROUGH" : coop::isMadeChoice(mCoopAct) ? "TOGETHER, BRAND-NEW ACTS" : "TOGETHER, ONE WORLD", choice + 1, mIsCoop ? coop::getNumChoices() : chaos::getNumActs()).toStdString(), 5, mix(neon, rgb(0xffffff), 130));
+						mDraw.drawText(global::mOxyfontTiny, Recti(middle.x, middle.y + 5, middle.width, 10), String(0, "%s  -  %d / %d", !mIsCoop ? "FIRST ONE THROUGH" : coop::isGoalChoice(mCoopAct) ? "TOGETHER, IT'S HIDDEN" : coop::isMadeChoice(mCoopAct) ? "TOGETHER, BRAND-NEW ACTS" : "TOGETHER, ONE WORLD", choice + 1, mIsCoop ? coop::getNumChoices() : chaos::getNumActs()).toStdString(), 5, mix(neon, rgb(0xffffff), 130));
 						mDraw.drawText(global::mOxyfontRegular, Recti(middle.x, middle.y + 16, middle.width, 24), getActText(mIsCoop ? (uint8)(mCoopAct | coop::INVITE_FLAG) : (uint8)mAct), 5, rgb(0xffffff));
 					}
 					drawCharacters(82);

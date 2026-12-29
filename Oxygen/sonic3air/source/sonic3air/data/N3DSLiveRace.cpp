@@ -343,7 +343,7 @@ namespace n3ds
 				if (gView.mOtherFinish != 0 && !gToldOtherFinish)
 				{
 					gToldOtherFinish = true;
-					if (gView.mPhase == Phase::RACING)
+					if (gView.mPhase == Phase::RACING && !coop::hasHiddenGoal())
 					{
 						gear::showNotice(gView.mName, "is at the goal! " + getTimeText(gView.mOtherFinish) + ". Your turn!");
 						gearsounds::play(Sound::ARRIVED);
@@ -879,6 +879,8 @@ namespace n3ds
 			{
 				if (gView.mOtherFinish == 0)
 					addToWay(gView.mOtherWay, getCommonPosition(otherFrame.mX, otherFrame.mY, otherFrame.mFlags, zoneAndAct));
+				if (gView.mIsCoop)
+					coop::onOtherPosition(Vec2i((int)otherFrame.mX, (int)otherFrame.mY));
 				drawGhost(otherFrame, zoneAndAct, otherIndex, frame.mFlags);
 			}
 		}

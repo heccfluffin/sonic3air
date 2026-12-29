@@ -27,6 +27,8 @@
 #include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSRushMode.h"
+#include "sonic3air/data/N3DSSecretGoal.h"
+#include "sonic3air/data/N3DSLiveRace.h"
 #include "sonic3air/menu/N3DSChaosIcons.h"
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/Game.h"
@@ -44,6 +46,7 @@
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
+#include "oxygen/platform/3ds/N3DSGoalHunt.h"
 #include "oxygen/platform/3ds/N3DSRingRush.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
@@ -120,6 +123,7 @@ namespace
 	static constexpr uint32 CHALLENGE_NORBERT = 0x716;		// Once he's been there; the options are who plays when it would be Sonic
 	static constexpr uint32 CHALLENGE_SPY = 0x717;			// Eggspionage
 	static constexpr uint32 CHALLENGE_HUNT = 0x718;			// Hide and seek, on the same ships
+	static constexpr uint32 CHALLENGE_GOAL = 0x719;			// The Secret Goal; the options are who looks for it
 	static constexpr uint32 CHALLENGE_QUIZ = 0x711;			// Robotnik's Quiz; the options are the two kinds of show
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
@@ -150,7 +154,7 @@ namespace
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_UPDATE, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_SPY, CHALLENGE_HUNT, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_GOAL, CHALLENGE_SPY, CHALLENGE_HUNT, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -1652,6 +1656,16 @@ void N3DSMenu::rebuildTabs()
 			}
 		}
 		{
+			GameMenuEntry& entry = entries.addEntry("Secret Goal", CHALLENGE_GOAL);
+			entry.addOption("SONIC", 1);
+			entry.addOption("TAILS", 2);
+			entry.addOption("KNUCKLES", 3);
+			entry.addOption("SONIC & TAILS", 0);
+			for (size_t k = 0; k < extraCharacters.size(); ++k)
+				entry.addOption(extraCharacters[k].mName, (uint32)(n3ds::extrachars::FIRST + k));
+			entry.setSelectedIndexByValue(mChaosCharacters);
+		}
+		{
 			entries.addEntry("Eggspionage", CHALLENGE_SPY);
 			entries.addEntry("Hide and Seek", CHALLENGE_HUNT);
 			GameMenuEntry& entry = entries.addEntry("Robotnik's Quiz", CHALLENGE_QUIZ);
@@ -2215,14 +2229,14 @@ void N3DSMenu::update(float timeElapsed)
 				n3ds::challenges::setEggRoboSetting((int)mActiveMenu->selected().selected().mValue);
 				playMenuSound((mActiveMenu->selected().selected().mValue > 0) ? 0x5e : 0x5b);		// Switched on: their laser
 			}
-			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && (mActiveMenu->selected().mData == CHALLENGE_CHAOS || mActiveMenu->selected().mData == CHALLENGE_RUSH))
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && (mActiveMenu->selected().mData == CHALLENGE_CHAOS || mActiveMenu->selected().mData == CHALLENGE_RUSH || mActiveMenu->selected().mData == CHALLENGE_GOAL))
 			{
 				mChaosCharacters = (uint8)mActiveMenu->selected().selected().mValue;
 				n3ds::extrachars::onSelected(mChaosCharacters);
 				for (size_t k = 0; k < mActiveMenu->size(); ++k)
 				{
 					GameMenuEntry& other = (*mActiveMenu)[k];
-					if ((other.mData == CHALLENGE_CHAOS || other.mData == CHALLENGE_RUSH) && !other.mOptions.empty())
+					if ((other.mData == CHALLENGE_CHAOS || other.mData == CHALLENGE_RUSH || other.mData == CHALLENGE_GOAL) && !other.mOptions.empty())
 						other.setSelectedIndexByValue(mChaosCharacters);
 				}
 				playMenuSound(0x5b);
@@ -2351,11 +2365,17 @@ void N3DSMenu::update(float timeElapsed)
 				n3ds::rushmode::prepare(mChaosCharacters);
 				Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, n3ds::rushmode::getStartZoneAct(), mChaosCharacters);
 			}
+			else if (mStartingGoalHunt)
+			{
+				n3ds::secretgoal::prepare(mChaosCharacters);
+				Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, n3ds::secretgoal::getStartZoneAct(), mChaosCharacters);
+			}
 			else
 			{
 				Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, n3ds::chaosmode::getStartZoneAct(), mChaosCharacters, true);
 			}
 			mStartingRush = false;
+			mStartingGoalHunt = false;
 			GameApp::instance().onStartGame();
 			mMenuBackground->setGameStartedMenu();
 		}
@@ -2489,6 +2509,12 @@ void N3DSMenu::onAccept()
 				return;
 			}
 			mStartingRush = true;
+			fadeToChallenge();
+			return;
+		}
+		if (data == CHALLENGE_GOAL)
+		{
+			mStartingGoalHunt = true;
 			fadeToChallenge();
 			return;
 		}
@@ -3602,6 +3628,8 @@ void N3DSMenu::render()
 						line = n3ds::ringbank::isRushUnlocked() ? "Go on, fill my bank! I mean... YOUR bank. Hohoho! The clock is ticking!" : "My golden acts? They're for good customers of my bank only. Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_PRACTICE)
 						line = "Practising for my DOOM challenge? Hohoho! It won't help you!";
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_GOAL)
+						line = "I hid the goal! Where? I took a photo, but my thumb was in the way. Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_SPY)
 						line = "Somebody on MY airship isn't who they say they are! Is it you? It's always you!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_HUNT)
@@ -4141,6 +4169,35 @@ void N3DSMenu::render()
 						statusColor = Color(0.8f, 0.7f, 0.5f, tabAlpha);
 						description = "Something golden is waiting here. It opens once there are 5,000 rings in the Ring Bank. Every ring you collect in the game counts!";
 					}
+				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_GOAL)
+				{
+					// A photo that gets clearer and blurry again
+					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
+					const n3ds::goalhunt::Act& act = n3ds::goalhunt::getAct((int)(time / 4.0f) % n3ds::goalhunt::getNumActs());
+					const uint64 spriteKey = getZonePictureKey(act.mZone, act.mAct);
+					drawer.drawRect(imageRect, Color(0.10f, 0.12f, 0.24f, tabAlpha));
+					const Recti card(imageRect.x + 3, imageRect.y + 2, imageRect.width - 6, imageRect.height - 4);
+					drawer.drawRect(card, Color(0.96f, 0.94f, 0.88f, tabAlpha));
+					const Recti photo(card.x + 3, card.y + 3, card.width - 6, card.height - 10);
+					drawer.pushScissor(photo);
+					if (spriteKey != 0)
+						drawer.drawSprite(Vec2i(photo.x - 200 - ((int)(time / 4.0f) * 37) % 60, photo.y - 34), spriteKey, spriteKey, Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					const float blur = clamp(1.4f - std::fmod(time, 4.0f) * 0.6f, 0.0f, 1.0f);
+					for (int y = 0; y < photo.height; y += 6)
+					{
+						for (int x = 0; x < photo.width; x += 6)
+						{
+							const float light = 0.35f + 0.1f * (float)(((x * 7 + y * 13) / 6 + (int)(time / 4.0f)) % 5);
+							drawer.drawRect(Recti(photo.x + x, photo.y + y, 6, 6), Color(light * 0.8f, light, light * 1.1f, tabAlpha * blur * 0.9f));
+						}
+					}
+					drawer.printText(global::mOxyfontRegular, Recti(photo.x + photo.width / 2, photo.y + photo.height / 2 - 8 + roundToInt(std::sin(time * 2.5f) * 2.0f), 0, 18), "?", 5, Color(1.0f, 0.85f, 0.2f, tabAlpha));
+					drawer.popScissor();
+					const n3ds::goalhunt::Record& record = n3ds::goalhunt::getRecord();
+					status = isSelected ? ("< " + entry.selected().mText + " >") : (record.mBest > 0) ? ("BEST: " + n3ds::liverace::getTimeText(record.mBest).substr(0, 4)) : (record.mFound > 0) ? ("FOUND: " + std::to_string(record.mFound)) : std::string("NEW!");
+					statusColor = Color(0.6f, 0.85f, 1.0f, tabAlpha);
+					description = "A goal is hidden somewhere in each of three acts. All you get is a blurry photo and a detector that gets hotter. Also in co-op with a friend: Sonic Gear, RACE!";
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_HUNT)
 				{

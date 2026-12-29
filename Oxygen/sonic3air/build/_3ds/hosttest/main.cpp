@@ -23,6 +23,7 @@
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/platform/3ds/N3DSHeists.h"
 #include "oxygen/platform/3ds/N3DSGoldVault.h"
+#include "oxygen/platform/3ds/N3DSGoalHunt.h"
 #include "oxygen/platform/3ds/N3DSRingRush.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
@@ -5446,7 +5447,65 @@ static n3ds::spygame::Record::Result makeResult(bool wasSpy, bool won, uint32_t 
 	return result;
 }
 
-static void spyHunt()
+static void goalHunt()
+{
+	using namespace n3ds::goalhunt;
+	int least = 99;
+	bool isInside = true, isApart = true;
+	for (int k = 0; k < getNumActs(); ++k)
+	{
+		const Act& act = getAct(k);
+		for (const uint8_t who : { ANYONE_ELSE, KNUCKLES, BOTH })
+		{
+			// All of them once before the first one again
+			std::vector<const Spot*> seen;
+			for (int moves = 0; moves < 40; ++moves)
+			{
+				const Spot& spot = getSpot(k, 1234 + (uint32_t)k, moves, who);
+				if (std::find(seen.begin(), seen.end(), &spot) != seen.end())
+					break;
+				seen.push_back(&spot);
+				isInside = isInside && (spot.mWho & who) == who && spot.mX < act.mEndX && spot.mX > 100 && spot.mY > 80 && spot.mY < 0x1000;
+			}
+			least = std::min(least, (int)seen.size());
+			for (size_t a = 0; a < seen.size(); ++a)
+				for (size_t b = 0; b < a; ++b)
+					isApart = isApart && (std::abs(seen[a]->mX - seen[b]->mX) + std::abs(seen[a]->mY - seen[b]->mY) > 300);
+		}
+	}
+	check(least >= 9 && isInside && isApart, "Secret Goal: " + std::to_string(getNumActs()) + " acts, at least " + std::to_string(least) + " places in each, for everybody and well apart");
+	std::set<int> zones;
+	bool isDifferent = true;
+	for (uint32_t k = 0; k < 300; ++k)
+	{
+		const Plan plan = makePlan(k * 977);
+		for (int i = 0; i < NUM_ROUNDS; ++i)
+		{
+			zones.insert(getAct(plan.mActs[i]).mZone);
+			for (int j = 0; j < i; ++j)
+				isDifferent = isDifferent && getAct(plan.mActs[i]).mZone != getAct(plan.mActs[j]).mZone;
+		}
+	}
+	check(isDifferent && zones.size() == 11, "three different zones each time, and all of them come up");
+	bool isRising = true;
+	for (float distance = 10.0f; distance < 6000.0f; distance += 10.0f)
+		isRising = isRising && getHeat(distance) >= getHeat(distance + 10.0f) && getWarmth(distance) >= getWarmth(distance + 10.0f) && (getBeepPause(distance + 10.0f) == 0 || getBeepPause(distance) <= getBeepPause(distance + 10.0f));
+	check(isRising && getBeepPause(5000.0f) == 0 && getBeepPause(50.0f) > 5, "the closer, the hotter, and the faster it beeps");
+	bool isClearer = true;
+	for (int k = 1; k < NUM_CLUES; ++k)
+		isClearer = isClearer && getPhotoBlock(k) < getPhotoBlock(k - 1);
+	check(isClearer && getPhotoBlock(NUM_CLUES - 1) == 1 && CLUE_FRAMES * (NUM_CLUES - 1) < MOVE_FRAMES, "the photo gets clear before the goal moves away");
+	Record record;
+	check(record.onHunt(5, 3, 7, 9000) && record.mBest == 9000 && record.mFound == 3 && record.onHunt(5, 2, 5, 400) && record.mBest == 9000, "only a hunt with all three can be a record");
+	check(record.onHunt(5, 3, 9, 8000) && !record.onHunt(5, 3, 9, 8500) && record.mBest == 8000 && record.onHunt(6, 1, 1, 0) && !record.onHunt(6, 0, 0, 0), "three hunts a day are paid");
+	Record copy;
+	copy.fromText(record.toText());
+	check(copy.toText() == record.toText() && copy.mMostStars == 9, "the record is saved: " + record.toText().substr(0, record.toText().length() - 1));
+	copy.fromText("1 2 x");
+	check(copy.mFound == 0, "a damaged file starts over");
+}
+
+void spyHunt()
 {
 	using namespace n3ds::spygame;
 	{
@@ -7446,7 +7505,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())
