@@ -4,6 +4,7 @@
 
 ## next | Dec 29, 2026
 - Eggspionage: now that nothing keeps Wawario away any more, he comes in one of eight rounds. If you haven't seen him for eight rounds, he comes for sure. After that, it takes ten rounds until the next day
+- Journal, "Who made this": the little spark on the last page gives hints about what's hidden in this port. Press A to talk to it!
 
 ## b165 | Dec 29, 2026
 - SECRET GOAL! A new mode in the CHALLENGE tab: a goal is hidden somewhere in each of three acts, and all you get is a photo of the place. A very BLURRY photo. It gets sharper with time, with each star post, and with giant rings. The thermometer and a beeping detector tell how close you are, from FREEZING to BURNING HOT, and the goal only shows itself once you're nearly there. Take too long, and it gets bored and hides somewhere else!

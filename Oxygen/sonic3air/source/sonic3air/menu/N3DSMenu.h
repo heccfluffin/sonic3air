@@ -214,6 +214,8 @@ private:
 	n3ds::ChallengeCalendar mCalendar;
 	float mSparkJump = 0.0f;		// Seconds left of it
 	int mSparkJumps = 0;
+	int mSparkHint = 0;				// Which one the spark tells on the last page, 0 = it only says that it has some
+	float mSparkHintTime = 0.0f;
 	int mCreditsPage = 0;
 
 	// Sonic's move sprites for the Drop Dash and Super Peel-Out secrets (animated)

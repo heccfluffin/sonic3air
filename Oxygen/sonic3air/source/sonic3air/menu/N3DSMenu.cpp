@@ -2098,6 +2098,7 @@ void N3DSMenu::update(float timeElapsed)
 		{
 			mCreditsPage = page;
 			mCreditsTime = 0.0f;
+			mSparkHintTime = 0.0f;
 			playMenuSound(0x5b);
 		}
 		updateCredits(timeElapsed, accept, back);
@@ -2673,6 +2674,8 @@ void N3DSMenu::onAccept()
 			mCreditsTime = 0.0f;
 			mSparkJump = 0.0f;
 			mSparkJumps = 0;
+			mSparkHint = 0;
+			mSparkHintTime = 0.0f;
 			mCreditsPage = 0;
 			mState = State::CREDITS;
 			return;
@@ -5481,9 +5484,31 @@ const DrawerTexture& N3DSMenu::getSparkTexture(int frame)
 	return mSparkTextures[frame];
 }
 
+namespace
+{
+	// About what Claude has hidden in this port, without giving it all away. The first one is an invitation, the last one a goodbye
+	static const char* const SPARK_HINTS[] =
+	{
+		"Psst! I've hidden a few things in here.\nPress A, and I'll give you a hint!",
+		"Somebody lives in the walls of your vault.\nDoesn't pay any rent, either.",
+		"Not every wall in the Act Machine is a wall.\nWhere there's a draft, there's a way in!",
+		"The Egg Radio has a station that's only on\nwhen you should be asleep.",
+		"In Eggspionage, some players are VERY polite.\nOne of them even double-checks everything!",
+		"Chimewood's ground is a piano. I'd love to hear\nall seven keys, from the lowest to the highest...",
+		"Snowmen can't walk. Everybody knows that.\nSo don't bother looking back!",
+		"I really like being in photos.\nEven in blurry ones of secret goals.",
+		"One hat is only for those who have won with\neverybody: the crew, the spies, and neither.",
+		"Keep meeting Wawario, and he'll leave you\na present. You will smell it first.",
+		"That's all I'm telling you! For now.\nWas that really everything? Who knows...",
+	};
+	static const int NUM_SPARK_HINTS = (int)(sizeof(SPARK_HINTS) / sizeof(SPARK_HINTS[0]));
+}
+
 void N3DSMenu::updateCredits(float timeElapsed, bool accept, bool back)
 {
 	mCreditsTime += timeElapsed;
+	if (mCreditsTime > 1.1f)			// Once it has arrived
+		mSparkHintTime += timeElapsed;
 	mSparkJump = std::max(mSparkJump - timeElapsed, 0.0f);
 	if (back)
 	{
@@ -5494,7 +5519,12 @@ void N3DSMenu::updateCredits(float timeElapsed, bool accept, bool back)
 	{
 		mSparkJump = 0.6f;
 		++mSparkJumps;
-		playMenuSound((mSparkJumps == 5) ? 0x63 : 0x62);
+		if (mCreditsPage == 2)
+		{
+			mSparkHint = (mSparkHint + 1) % NUM_SPARK_HINTS;
+			mSparkHintTime = 0.0f;
+		}
+		playMenuSound((mSparkJumps == 5 && mCreditsPage != 2) ? 0x63 : 0x62);
 	}
 }
 
@@ -5520,7 +5550,7 @@ void N3DSMenu::renderCredits(float alpha)
 		{ "SONIC 3 & KNUCKLES", "SEGA and Sonic Team", "The game itself. This is a fan project, not one of theirs" },
 		{ "SONIC 3 A.I.R.", "Eukaryot and contributors", "The remaster that all of this is built on" },
 		{ "3DS PORT: IDEAS, DIRECTION AND TESTING", "heccfluffin", "Dreamed it up, and tries it out on real consoles" },
-		{ "3DS PORT: CODE", "Claude, an AI made by Anthropic", "Wrote it, tested it, and hid a spark or two in it" },
+		{ "3DS PORT: CODE", "Claude, an AI made by Anthropic", "Wrote it, tested it, and hid things in it. There are hints on the last page" },
 		{ "MOD BROWSER SONG, MECHA SONIC'S SONG, ROBOTNIK'S PHONE", "celi", "Made for this port. Lots of its ideas are celi's, too" },
 		{ "ROBOTNIKLAND'S GOLDEN STATUE", "The Sonic CD team", "Inspired by theirs in Wacky Workbench. Better not touch it" }
 		},
@@ -5571,7 +5601,35 @@ void N3DSMenu::renderCredits(float alpha)
 	const int y = box.y + 149 - roundToInt(jump * 34.0f);
 	const int frame = (run < 1.0f) ? (1 + ((int)(mCreditsTime * 12.0f) & 1)) : (jump > 0.0f) ? n3dsspark::RUNNING_1 : n3dsspark::STANDING;
 	drawer.drawRect(Recti(x, y, 42, 48), *const_cast<DrawerTexture*>(&getSparkTexture(frame)), Color(1.0f, 1.0f, 1.0f, alpha * std::min(run * 3.0f, 1.0f)));
-	if (mSparkJumps >= 5)
+	if (mCreditsPage == 2)
+	{
+		// Here's enough room to talk
+		if (mSparkHintTime > 0.0f)
+		{
+			const Recti bubble(box.x + 12, box.y + 144, 294, 40);
+			const Color border(1.0f, 0.75f, 0.55f, alpha);
+			const Color inside(0.05f, 0.05f, 0.16f, alpha);
+			drawer.drawRect(Recti(bubble.x - 1, bubble.y - 1, bubble.width + 2, bubble.height + 2), border);
+			drawer.drawRect(bubble, inside);
+			for (int k = 0; k < 6; ++k)
+			{
+				drawer.drawRect(Recti(bubble.x + bubble.width + k, bubble.y + 16 + k, 1, 12 - k * 2), border);
+				if (k < 5)
+					drawer.drawRect(Recti(bubble.x + bubble.width + k, bubble.y + 17 + k, 1, 10 - k * 2), inside);
+			}
+			const std::string text(SPARK_HINTS[mSparkHint]);
+			const size_t shown = std::min((size_t)(mSparkHintTime * 45.0f), text.length());
+			const size_t split = text.find('\n');
+			drawer.printText(global::mOxyfontSmall, Recti(bubble.x + 9, bubble.y + 8, 0, 10), text.substr(0, std::min(shown, split)), 1, Color(1.0f, 1.0f, 1.0f, alpha));
+			if (shown > split + 1)
+				drawer.printText(global::mOxyfontSmall, Recti(bubble.x + 9, bubble.y + 22, 0, 10), text.substr(split + 1, shown - split - 1), 1, Color(1.0f, 1.0f, 1.0f, alpha));
+			if (mSparkHint > 0)
+				drawer.printText(global::mOxyfontTiny, Recti(bubble.x, bubble.y - 12, 0, 10), (mSparkHint == NUM_SPARK_HINTS - 1) ? "A: Once more" : String(0, "Hint %d of %d     A: Next", mSparkHint, NUM_SPARK_HINTS - 2), 1, Color(1.0f, 0.75f, 0.55f, alpha));
+		}
+		if (jump > 0.0f)
+			drawSparkle(drawer, x + 46, y + 8, 2, Color(1.0f, 1.0f, 0.75f, alpha * jump));
+	}
+	else if (mSparkJumps >= 5)
 		drawer.printText(global::mOxyfontTiny, Recti(box.x + box.width - 10, box.y + 92, 0, 10), "Hi! Look for me in the vaults, too", 3, Color(1.0f, 0.75f, 0.55f, alpha));
 	else if (jump > 0.0f)
 		drawSparkle(drawer, x + 46, y + 8, 2, Color(1.0f, 1.0f, 0.75f, alpha * jump));
