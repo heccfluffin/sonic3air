@@ -168,6 +168,7 @@ namespace n3ds
 			{
 				add(mWho);
 				add(mHasVoted);
+				add(mWawario);
 				add(mChoosesSwap);
 				add(mSwapWho);
 				add(nullptr != mGame && mGame->canSwap(mMe));
@@ -418,7 +419,7 @@ namespace n3ds
 					return;
 				if (y >= VOTE_BUTTONS_Y)
 				{
-					mPick.mKind = (x < 160) ? Pick::SKIP : Pick::VOTE;
+					mPick.mKind = (mWawario == 0) ? ((x < 124) ? Pick::SKIP : Pick::VOTE) : (x < 80) ? Pick::SKIP : (x < 168) ? Pick::WAWARIO : Pick::VOTE;
 					return;
 				}
 				for (int k = 0; k < mGame->getNumPlayers(); ++k)
@@ -949,18 +950,27 @@ namespace n3ds
 						mCanvas.fill(Recti(rect.x + rect.width - 17 + i, rect.y + (isFlat ? 4 : 7) + ((i < 3) ? i : (6 - i)) + 2, 1, 3), rgb(0x60ff78));
 				}
 			}
-			const Recti skip(4, VOTE_BUTTONS_Y, 118, 35);
-			const Recti vote(126, VOTE_BUTTONS_Y, 190, 35);
+			const bool hasWawario = (mWawario != 0);
+			const bool isWawario = (mWawario == 2);
+			const bool isNobody = (mWho < 0 && !isWawario);
+			const Recti skip(4, VOTE_BUTTONS_Y, hasWawario ? 74 : 118, 35);
+			const Recti vote(hasWawario ? 170 : 126, VOTE_BUTTONS_Y, hasWawario ? 146 : 190, 35);
 			if (!canVote)
 			{
 				mCanvas.drawPanel(Recti(4, VOTE_BUTTONS_Y, 312, 35), rgb(0x6080ff), 20);
-				mCanvas.drawText(global::mOxyfontRegular, Recti(4, VOTE_BUTTONS_Y, 312, 35), mGame->getPlayer(mMe).mIsOut ? std::string("Flickies can't vote") : (mWho >= 0) ? ("You're for " + mNames[mWho] + ". Now the others...") : std::string("You'd rather wait. Now the others..."), 5, rgb(0xd8e0ff));
+				mCanvas.drawText(global::mOxyfontRegular, Recti(4, VOTE_BUTTONS_Y, 312, 35), mGame->getPlayer(mMe).mIsOut ? std::string("Flickies can't vote") : isWawario ? std::string("You're for WAWARIO. Now the others...") : (mWho >= 0) ? ("You're for " + mNames[mWho] + ". Now the others...") : std::string("You'd rather wait. Now the others..."), 5, rgb(0xd8e0ff));
 				return;
 			}
-			mCanvas.drawPanel(skip, (mWho < 0) ? rgb(0xffcc33) : rgb(0x6080ff), (mWho < 0) ? 190 : 50);
+			mCanvas.drawPanel(skip, isNobody ? rgb(0xffcc33) : rgb(0x6080ff), isNobody ? 190 : 50);
 			mCanvas.drawLabel(skip, "NOBODY", rgb(0xffffff));
-			mCanvas.drawPanel(vote, (mWho < 0) ? rgb(0x60ff78) : rgb(0xff5548), 130);
-			mCanvas.drawLabel(vote, (mWho < 0) ? std::string("SKIP THE VOTE!") : ("THROW OUT " + mNames[mWho] + "!"), rgb(0xffffff));
+			if (hasWawario)
+			{
+				const Recti rect(82, VOTE_BUTTONS_Y, 84, 35);
+				mCanvas.drawPanel(rect, isWawario ? rgb(0xffcc33) : rgb(0xa040d8), isWawario ? 190 : 80);
+				mCanvas.drawLabel(rect, "WAWARIO", rgb(0xffe040));
+			}
+			mCanvas.drawPanel(vote, isNobody ? rgb(0x60ff78) : rgb(0xff5548), 130);
+			mCanvas.drawLabel(vote, isNobody ? std::string(hasWawario ? "SKIP!" : "SKIP THE VOTE!") : isWawario ? std::string("KICK HIM OUT!") : (hasWawario && mNames[mWho].length() > 5) ? std::string("THROW OUT!") : ("THROW OUT " + mNames[mWho] + "!"), rgb(0xffffff));
 		}
 
 		void Board::drawTalk()

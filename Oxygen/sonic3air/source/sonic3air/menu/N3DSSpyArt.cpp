@@ -519,6 +519,7 @@ namespace n3ds
 				return;
 			mMap = map;
 			mMapStep = 0;
+			mRepairs.clear();
 		}
 
 		bool Art::prepareRooms()
@@ -532,10 +533,42 @@ namespace n3ds
 				Bitmap& bitmap = sky->mTexture.accessBitmap();
 				if (!romsprites::drawLevelPieces(art.mSkyZone, art.mSkyAct, art.mSky, 1, 512, 128, bitmap))
 					return false;
+				int width = 512;
 				if (art.mHasStars)
-					paintStars(bitmap, 90);
+				{
+					// The planet just ends somewhere. Its other half looks the same, the other way around
+					const auto isEmpty = [&](int x)
+					{
+						for (int y = 0; y < 128; ++y)
+						{
+							if ((bitmap.getPixel(x, y) & 0xffffff) != 0)
+								return false;
+						}
+						return true;
+					};
+					int left = 0;
+					while (width > 256 && isEmpty(width - 1))
+						--width;
+					while (left < 128 && isEmpty(left))
+						++left;
+					width -= left;
+					Bitmap both;
+					both.create(width * 2, 128, 0);
+					for (int y = 0; y < 128; ++y)
+					{
+						for (int x = 0; x < width; ++x)
+						{
+							const uint32 pixel = bitmap.getPixel(left + x, y);
+							both.setPixel(x, y, pixel);
+							both.setPixel(width * 2 - 1 - x, y, pixel);
+						}
+					}
+					bitmap = both;
+					width *= 2;
+					paintStars(bitmap, 130);
+				}
 				sky->mTexture.bitmapUpdated();
-				sky->mSize = Vec2i(512, 128);
+				sky->mSize = Vec2i(width, 128);
 				mSky = std::move(sky);
 				++mMapStep;
 				return true;
@@ -1000,6 +1033,149 @@ namespace n3ds
 				picture = makePicture(bitmap, props::getOrigin(prop), flip);
 			}
 			draw(*picture, x, y, scale, color);
+		}
+
+		void Art::makeHole(int room, int x)
+		{
+			std::unique_ptr<DrawerTexture>& column = mColumns[room % ATLAS_COLUMNS];
+			if (!column)
+				return;
+			const Vec2i size = props::getSize(props::WAWARIO_JUMP);
+			const Vec2i origin = props::getOrigin(props::WAWARIO_JUMP);
+			Bitmap shape;
+			shape.create(size.x, size.y, 0);
+			props::paint(shape, origin.x, origin.y, props::WAWARIO_JUMP);
+
+			Bitmap& target = column->accessBitmap();
+			const int BORDER = 22;
+			const int top = room / ATLAS_COLUMNS * H;
+			const int left = clamp(x - origin.x, 0, W - size.x);
+			const int up = top + clamp(FLOOR_Y - 5 - origin.y, 0, H - size.y);
+			Repair repair;
+			repair.mColumn = room % ATLAS_COLUMNS;
+			const int x0 = std::max(left - BORDER, 0);
+			const int y0 = std::max(up - BORDER, top);
+			repair.mRect = Recti(x0, y0, std::min(left + size.x + BORDER, W) - x0, std::min(up + size.y + BORDER, top + FLOOR_Y) - y0);
+			const Recti& rect = repair.mRect;
+			for (int row = 0; row < rect.height; ++row)
+			{
+				for (int col = 0; col < rect.width; ++col)
+					repair.mPixels.push_back(target.getPixel(rect.x + col, rect.y + row));
+			}
+
+			const auto isOpen = [&](int px, int py)
+			{
+				px -= left;
+				py -= up;
+				return px >= 0 && py >= 0 && px < size.x && py < size.y && (shape.getPixel(px, py) >> 24) != 0;
+			};
+			const auto getNoise = [](int px, int py)  { return (((uint32)px * 374761393u + (uint32)py * 668265263u) * 1274126177u) >> 24; };
+			const auto shade = [](uint32 pixel, float light)
+			{
+				uint32 result = 0xff000000;
+				for (int shift = 0; shift < 24; shift += 8)
+					result |= (uint32)clamp((int)((float)((pixel >> shift) & 0xff) * light), 0, 255) << shift;
+				return result;
+			};
+			const auto mix = [](uint32 pixel, uint32 other, int share)
+			{
+				uint32_t result = 0xff000000;
+				for (int shift = 0; shift < 24; shift += 8)
+					result |= (uint32)(((int)((pixel >> shift) & 0xff) * (100 - share) + (int)((other >> shift) & 0xff) * share) / 100) << shift;
+				return result;
+			};
+			const uint32 STONE = gear::rgb(0xc8b8a0);			// What's behind the color of the wall. That can be seen on dark ones, too
+			const auto isInside = [&](int px, int py)  { return px >= rect.x && py >= rect.y && px < rect.x + rect.width && py < rect.y + rect.height; };
+
+			// Cracks, away from the edges
+			for (int k = 0; k < 12; ++k)
+			{
+				const float angle = (float)k * 0.5236f + (float)(getNoise(k, x) & 31) * 0.012f;
+				float px = (float)(left + size.x / 2) + std::cos(angle) * 8.0f;
+				float py = (float)(up + size.y / 2) + std::sin(angle) * 8.0f;
+				int length = 9 + (int)(getNoise(x, k) % 14);
+				bool wasOpen = false;
+				float bend = 0.0f;
+				for (int step = 0; step < 130 && length > 0; ++step)
+				{
+					if (step % 5 == 0)
+						bend = ((float)(getNoise(k * 7 + step, room) & 63) - 31.5f) * 0.022f;
+					px += std::cos(angle + bend);
+					py += std::sin(angle + bend);
+					const int ix = (int)px;
+					const int iy = (int)py;
+					if (!isInside(ix, iy))
+						break;
+					if (isOpen(ix, iy))
+					{
+						wasOpen = true;
+						length = 9 + (int)(getNoise(x, k) % 14);
+						continue;
+					}
+					if (!wasOpen)
+						continue;
+					const uint32 old = target.getPixel(ix, iy);
+					const int light = (int)(old & 0xff) + (int)((old >> 8) & 0xff) + (int)((old >> 16) & 0xff);
+					target.setPixel(ix, iy, (light < 150) ? mix(old, STONE, 38) : shade(old, 0.42f));
+					--length;
+				}
+			}
+			// The hole itself, with broken edges, and one can see how thick the wall is
+			for (int row = 0; row < rect.height; ++row)
+			{
+				for (int col = 0; col < rect.width; ++col)
+				{
+					const int px = rect.x + col;
+					const int py = rect.y + row;
+					const uint32 pixel = repair.mPixels[(size_t)(row * rect.width + col)];
+					if (isOpen(px, py))
+					{
+						const bool isEdge = !isOpen(px - 1, py - 1) || !isOpen(px - 2, py - 3) || !isOpen(px, py - 3) || !isOpen(px - 2, py);
+						target.setPixel(px, py, isEdge ? shade(pixel, 0.30f) : 0);
+						continue;
+					}
+					int distance = 9;
+					for (int dy = -3; dy <= 3; ++dy)
+					{
+						for (int dx = -3; dx <= 3; ++dx)
+						{
+							if (isOpen(px + dx, py + dy))
+								distance = std::min(distance, std::max(std::abs(dx), std::abs(dy)));
+						}
+					}
+					if (distance > 3)
+						continue;
+					const uint32 noise = getNoise(px / 2, py / 2);
+					if (distance == 1 && noise < 70)
+						target.setPixel(px, py, 0);
+					else if (distance == 1)
+						target.setPixel(px, py, mix(pixel, STONE, 80));
+					else if (distance == 2)
+						target.setPixel(px, py, (noise < 170) ? mix(pixel, STONE, 55) : shade(pixel, 0.55f));
+					else if (noise < 90)
+						target.setPixel(px, py, mix(pixel, STONE, 30));
+				}
+			}
+			column->bitmapUpdated();
+			mRepairs.push_back(repair);
+		}
+
+		void Art::repairHoles()
+		{
+			for (size_t k = mRepairs.size(); k > 0; --k)
+			{
+				const Repair& repair = mRepairs[k - 1];
+				std::unique_ptr<DrawerTexture>& column = mColumns[repair.mColumn];
+				if (!column)
+					continue;
+				for (int row = 0; row < repair.mRect.height; ++row)
+				{
+					for (int col = 0; col < repair.mRect.width; ++col)
+						column->accessBitmap().setPixel(repair.mRect.x + col, repair.mRect.y + row, repair.mPixels[(size_t)(row * repair.mRect.width + col)]);
+				}
+				column->bitmapUpdated();
+			}
+			mRepairs.clear();
 		}
 
 		void Art::drawWawarioPortrait(const Recti& rect, bool laughs, const Color& color)

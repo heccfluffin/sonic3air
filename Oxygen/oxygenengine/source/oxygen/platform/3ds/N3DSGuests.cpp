@@ -22,12 +22,14 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <set>
 #include <memory>
 
 #include <dirent.h>
 #include <sys/stat.h>
 
 #include "espio_guest.h"			// Embedded by the build (build/_3ds/guests/espio.guest)
+#include "trip_guest.h"
 
 
 namespace n3ds
@@ -43,7 +45,7 @@ namespace n3ds
 			const size_t MAX_NAME = 12;
 			const size_t MAX_TEXT = 60;
 			const char* const INDEX_FILE = "index.txt";
-			const char* const INDEX_VERSION = "guests 1";
+			const char* const INDEX_VERSION = "guests 2";
 
 			// The game's own frame numbers for Sonic, Tails and Knuckles: mods with a new character have them as well, usually Sonic's
 			const uint8_t NUMBERS[3][NUM_FRAMES] =
@@ -52,6 +54,9 @@ namespace n3ds
 				{ 0xad, 0x99, 0x8a, 7, 8, 1, 2, 3, 4, 5, 6, 0x21, 0x22, 0x23, 0x24 },
 				{ 0x56, 0x9c, 0x8d, 7, 8, 1, 2, 3, 4, 5, 6, 0x21, 0x22, 0x23, 0x24 }
 			};
+
+			// Curled up. Not everyone does that, so the ones above are for a fast run instead
+			const uint8_t BALLS[NUM_FRAMES - ROLL] = { 0x97, 0x98, 0x99, 0x9a };
 
 			// What the mods' names are looked through for. The first match counts, so longer ones come first
 			struct KnownName { const char* mPart; const char* mName; };
@@ -140,6 +145,8 @@ namespace n3ds
 
 			bool isNeeded(int number)
 			{
+				if (std::find(BALLS, BALLS + NUM_FRAMES - ROLL, (uint8_t)number) != BALLS + NUM_FRAMES - ROLL)
+					return true;
 				for (const auto& numbers : NUMBERS)
 				{
 					if (std::find(numbers, numbers + NUM_FRAMES, number) != numbers + NUM_FRAMES)
@@ -594,6 +601,28 @@ namespace n3ds
 				return true;
 			}
 
+			bool isRound(const Cut& cut)
+			{
+				const Rect& rect = cut.mEntry.mRect;
+				int left = rect.width, right = -1, top = rect.height, bottom = -1, count = 0;
+				for (int y = 0; y < rect.height; ++y)
+				{
+					for (int x = 0; x < rect.width; ++x)
+					{
+						if ((cut.mPixels[(size_t)(y * rect.width + x)] >> 24) < 0x80)
+							continue;
+						left = std::min(left, x);
+						right = std::max(right, x);
+						top = std::min(top, y);
+						bottom = std::max(bottom, y);
+						++count;
+					}
+				}
+				const int width = right - left + 1;
+				const int height = bottom - top + 1;
+				return right >= 0 && width >= 16 && height >= 16 && width * 3 <= height * 4 && height * 3 <= width * 4 && count * 100 >= width * height * 62;
+			}
+
 			bool finish(std::vector<Cut>& cuts, Guest& outGuest)
 			{
 				outGuest.mPalette.assign(1, 0);
@@ -676,6 +705,29 @@ namespace n3ds
 					const int below = (stand.mHeight - stand.mOriginY) - (step.mHeight - step.mOriginY);
 					if (std::abs(below) > 4 || stand.mWidth > stand.mHeight)
 						outGuest.mFrames[STAND] = step;
+				}
+				// Some never curl up, so there's nothing for that: a leap looks better than standing in the air
+				if (outGuest.mFrames[ROLL].mPixels.empty())
+				{
+					for (int k = ROLL; k < NUM_FRAMES; ++k)
+						outGuest.mFrames[k] = outGuest.mFrames[WALK + 2];
+				}
+				// And with others, one of these pictures is only a big flash from their jets
+				const auto getSolid = [&](int number)
+				{
+					const std::vector<uint8_t>& pixels = outGuest.mFrames[number].mPixels;
+					return pixels.size() - (size_t)std::count(pixels.begin(), pixels.end(), (uint8_t)0);
+				};
+				int plain = ROLL;
+				for (int k = ROLL + 1; k < NUM_FRAMES; ++k)
+				{
+					if (getSolid(k) > 0 && getSolid(k) < getSolid(plain))
+						plain = k;
+				}
+				for (int k = ROLL; k < NUM_FRAMES; ++k)
+				{
+					if (getSolid(k) * 5 > getSolid(plain) * 6)
+						outGuest.mFrames[k] = outGuest.mFrames[plain];
 				}
 				for (int k = 0; k < NUM_FRAMES; ++k)
 				{
@@ -845,7 +897,7 @@ namespace n3ds
 				for (const Guest& guest : guests)
 				{
 					// The first mod with that character stays
-					if (isInUse(mods, guest.mInfo.mId) || guest.mInfo.mId == getId("ESPIO"))
+					if (isInUse(mods, guest.mInfo.mId) || guest.mInfo.mId == getId("ESPIO") || guest.mInfo.mId == getId("TRIP"))
 						continue;
 					const std::vector<uint8_t> data = pack(guest);
 					if (writeFile(getPath(store, guest.mInfo.mId), data.data(), data.size()))
@@ -1066,8 +1118,38 @@ namespace n3ds
 					if (it != candidate.mSet->mEntries.end())
 						cuts[k].mEntry = it->second;
 				}
+				std::vector<Cut> balls(NUM_FRAMES - ROLL);
+				for (int k = 0; k < NUM_FRAMES - ROLL; ++k)
+				{
+					const auto it = candidate.mSet->mEntries.find(BALLS[k]);
+					if (it != candidate.mSet->mEntries.end())
+						balls[k].mEntry = it->second;
+				}
+				cuts.insert(cuts.end(), balls.begin(), balls.end());
+				if (!cutOut(modDirectory, cuts))
+					continue;
+				// Some have a plain orb in between, for a flash
+				const auto isPlain = [](const Cut& cut)
+				{
+					std::set<uint32_t> colors;
+					for (const uint32_t pixel : cut.mPixels)
+					{
+						if ((pixel >> 24) >= 0x80)
+							colors.insert(pixel);
+					}
+					return colors.size() <= 6;
+				};
+				for (int k = 0; k < NUM_FRAMES - ROLL; ++k)
+				{
+					const Cut& other = cuts[NUM_FRAMES + ((k == 0) ? 2 : 0)];
+					if (isPlain(cuts[NUM_FRAMES + k]) && !isPlain(other))
+						cuts[NUM_FRAMES + k] = other;
+				}
+				if (std::all_of(cuts.begin() + NUM_FRAMES, cuts.end(), isRound))
+					std::copy(cuts.begin() + NUM_FRAMES, cuts.end(), cuts.begin() + ROLL);
+				cuts.resize(NUM_FRAMES);
 				Guest guest;
-				if (!cutOut(modDirectory, cuts) || !finish(cuts, guest))
+				if (!finish(cuts, guest))
 					continue;
 				guest.mInfo.mName = candidate.mName;
 				if (candidate.mName == "SHADOW")
@@ -1202,14 +1284,27 @@ namespace n3ds
 
 		bool isBusy()	{ return gIsRunning; }
 
+		namespace
+		{
+			// Those who are always there
+			const int NUM_BUILT_IN = 2;
+			bool unpackBuiltIn(int index, Guest& outGuest)
+			{
+				outGuest = Guest();
+				const bool success = (index == 0) ? unpack(espio_guest, (size_t)espio_guest_size, outGuest) : unpack(trip_guest, (size_t)trip_guest_size, outGuest);
+				outGuest.mInfo.mIsBuiltIn = success;
+				return success;
+			}
+		}
+
 		std::vector<Info> getAll()
 		{
 			std::vector<Info> all;
-			Guest espio;
-			if (unpack(espio_guest, (size_t)espio_guest_size, espio))
+			for (int k = 0; k < NUM_BUILT_IN; ++k)
 			{
-				espio.mInfo.mIsBuiltIn = true;
-				all.push_back(espio.mInfo);
+				Guest guest;
+				if (unpackBuiltIn(k, guest))
+					all.push_back(guest.mInfo);
 			}
 			{
 				Locked lock;
@@ -1224,11 +1319,12 @@ namespace n3ds
 
 		bool load(uint32_t id, Guest& outGuest)
 		{
-			if (unpack(espio_guest, (size_t)espio_guest_size, outGuest) && outGuest.mInfo.mId == id)
+			for (int k = 0; k < NUM_BUILT_IN; ++k)
 			{
-				outGuest.mInfo.mIsBuiltIn = true;
-				return true;
+				if (unpackBuiltIn(k, outGuest) && outGuest.mInfo.mId == id)
+					return true;
 			}
+			outGuest = Guest();
 			std::string path;
 			{
 				Locked lock;
@@ -1322,6 +1418,8 @@ namespace n3ds
 			};
 			const int NUM_NAMES = (int)(sizeof(SILLY_NAMES) / sizeof(SILLY_NAMES[0]));
 
+			struct OwnDyes { int mFirst = 0, mSecond = 0; bool mIsDark = false; };		// The ones that would look nearly like the original
+			std::map<uint32_t, OwnDyes> gOwnDyes;
 			struct Hsl { int mHue; int mRange; int mLuma; };		// Hue in degrees
 			Hsl getHsl(uint32_t color)
 			{
@@ -1347,7 +1445,18 @@ namespace n3ds
 			}
 		}
 
-		const char* getColor(int dye)	{ return DYES[std::max(0, std::min(dye, NUM_DYES - 1))].mName; }
+		const char* getColor(const Look& look)
+		{
+			const auto it = gOwnDyes.find(look.mGuest);
+			if (look.mDye != 0 && it != gOwnDyes.end())
+			{
+				if (it->second.mFirst == look.mDye)
+					return it->second.mIsDark ? "white" : "black";
+				if (it->second.mSecond == look.mDye)
+					return it->second.mIsDark ? "black" : "white";
+			}
+			return DYES[std::max(0, std::min((int)look.mDye, NUM_DYES - 1))].mName;
+		}
 
 		std::string getName(const Look& look, const std::string& original)
 		{
@@ -1363,6 +1472,7 @@ namespace n3ds
 		{
 			if (dye <= 0 || dye >= NUM_DYES)
 				return;
+			static const uint32_t SHARE = 14;		// Percent
 			std::vector<uint32_t> counts(guest.mPalette.size(), 0);
 			uint32_t total = 0;
 			for (const int number : { (int)STAND, (int)WALK, (int)ROLL })
@@ -1401,11 +1511,31 @@ namespace n3ds
 					}
 				}
 			}
+			// Some of them are nearly all black or white, with a little bit of color: then that's not what makes them
+			uint32_t mains = 0, darks = 0, lights = 0;
+			for (size_t k = 1; k < counts.size(); ++k)
+			{
+				const Hsl color = getHsl(guest.mPalette[k]);
+				if (hue >= 0 && color.mRange >= 32 && getHueDistance(color.mHue, hue) <= 24)
+					mains += counts[k];
+				else if (color.mRange < 56 && color.mLuma > 12)
+					((color.mLuma < 100) ? darks : lights) += counts[k];
+			}
+			enum { COLOR, DARK, LIGHT } part = (hue >= 0) ? COLOR : DARK;
+			if (hue >= 0 && mains * 100 < total * SHARE)
+				part = (darks * 5 > lights * 4) ? DARK : LIGHT;
 			const auto isMain = [&](const Hsl& color)
 			{
-				return (hue >= 0) ? (color.mRange >= 32 && getHueDistance(color.mHue, hue) <= 24) : (color.mRange < 56 && color.mLuma > 12 && color.mLuma < 150);
+				if (part == LIGHT)
+					return (color.mRange < 56 && color.mLuma >= 100);
+				if (part == DARK)
+					return (color.mRange < 56 && color.mLuma > 12 && color.mLuma < 150);
+				if (color.mHue >= 10 && color.mHue <= 45 && getHueDistance(color.mHue, hue) > 8 && color.mLuma > 125 && color.mRange < 150)
+					return false;					// That's the face of a red one
+				return (color.mRange >= 32 && getHueDistance(color.mHue, hue) <= 24);
 			};
 			uint64_t lumas = 0;
+			uint64_t sums[3] = { 0, 0, 0 };
 			uint32_t pixels = 0;
 			for (size_t k = 1; k < counts.size(); ++k)
 			{
@@ -1413,10 +1543,42 @@ namespace n3ds
 				if (isMain(color))
 				{
 					lumas += (uint64_t)color.mLuma * counts[k];
+					for (int i = 0; i < 3; ++i)
+						sums[i] += (uint64_t)(guest.mPalette[k] >> (i * 8) & 0xff) * counts[k];
 					pixels += counts[k];
 				}
 			}
 			const int middle = std::max((pixels > 0) ? (int)(lumas / pixels) : 1, 24);
+
+			// The closest one to the original gets replaced
+			int own = 0, second = 0;
+			int closest = 0, next = 0;
+			for (int k = 1; k < NUM_DYES && pixels > 0; ++k)
+			{
+				const Hsl color = getHsl(DYES[k].mColor[0] | (uint32_t)DYES[k].mColor[1] << 8 | (uint32_t)DYES[k].mColor[2] << 16);
+				int distance = 0;
+				for (int i = 0; i < 3; ++i)
+					distance += std::abs((int)DYES[k].mColor[i] * std::max(middle, 60) / std::max(color.mLuma, 1) - (int)(sums[i] / pixels) * std::max(middle, 60) / middle);
+				if (own == 0 || distance < closest)
+				{
+					second = own;
+					next = closest;
+					own = k;
+					closest = distance;
+				}
+				else if (second == 0 || distance < next)
+				{
+					second = k;
+					next = distance;
+				}
+			}
+			if (next > 150)
+				second = 0;							// That's different enough
+			static const uint8_t BLACK[3] = { 62, 62, 84 };
+			static const uint8_t WHITE[3] = { 232, 232, 240 };
+			const bool isDark = (part == DARK && middle < 80);
+			gOwnDyes[guest.mInfo.mId] = { own, second, isDark };
+			const uint8_t* const paint = (dye == own) ? (isDark ? WHITE : BLACK) : (dye == second) ? (isDark ? BLACK : WHITE) : DYES[dye].mColor;
 			for (size_t k = 1; k < counts.size(); ++k)
 			{
 				const Hsl color = getHsl(guest.mPalette[k]);
@@ -1427,7 +1589,7 @@ namespace n3ds
 				const int light = color.mLuma * 256 / middle;
 				for (int i = 0; i < 3; ++i)
 				{
-					const int target = DYES[dye].mColor[i];
+					const int target = paint[i];
 					const int value = (light <= 256) ? (target * light / 256) : (target + (255 - target) * std::min(light - 256, 220) / 320);
 					result |= (uint32_t)std::max(0, std::min(value, 255)) << (i * 8);
 				}

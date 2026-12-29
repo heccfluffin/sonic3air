@@ -173,9 +173,11 @@ dkp_add_embedded_binary_library(s3air_3ds_cacert_data ${CMAKE_CURRENT_SOURCE_DIR
 # What's New in the 3DS menu's Journal
 dkp_add_embedded_binary_library(s3air_3ds_whatsnew_data ${CMAKE_CURRENT_SOURCE_DIR}/whatsnew.txt)
 target_link_libraries(oxygen s3air_3ds_whatsnew_data)
-# Espio for Eggspionage (see guests/make_guest.py)
+# Espio and Trip for Eggspionage (see guests/make_guest.py)
 dkp_add_embedded_binary_library(s3air_3ds_espio_data ${CMAKE_CURRENT_SOURCE_DIR}/guests/espio.guest)
 target_link_libraries(oxygen s3air_3ds_espio_data)
+dkp_add_embedded_binary_library(s3air_3ds_trip_data ${CMAKE_CURRENT_SOURCE_DIR}/guests/trip.guest)
+target_link_libraries(oxygen s3air_3ds_trip_data)
 # The mod browser's song
 dkp_add_embedded_binary_library(s3air_3ds_modbrowser_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/modbrowser.ogg)
 target_link_libraries(oxygen s3air_3ds_modbrowser_song_data)

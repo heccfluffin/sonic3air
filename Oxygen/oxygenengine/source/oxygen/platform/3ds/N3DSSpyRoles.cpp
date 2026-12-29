@@ -845,6 +845,7 @@ namespace n3ds
 				visitor.mX = target.mX + (visitor.mToRight ? -330.0f : 330.0f);
 				visitor.mY = (float)getFloor(target.getDeck());
 				addEvent(Event::VISIT, visitor.mTarget);
+				mHasVisited = true;
 				return;
 			}
 
@@ -882,7 +883,8 @@ namespace n3ds
 							visitor.mGag = Gag::BONK;
 						visitor.mStage = Visitor::ACTS;
 						visitor.mTicks = 0;
-						playGag();
+						if (visitor.mGag != Gag::BONK && visitor.mGag != Gag::STINK)
+							playGag();
 						return;
 					}
 				}
@@ -896,6 +898,18 @@ namespace n3ds
 			}
 
 			int duration = 3 * TICKS;
+			if (visitor.mGag == Gag::BONK || visitor.mGag == Gag::STINK)
+			{
+				// These take a moment
+				const int windup = (visitor.mGag == Gag::BONK) ? BONK_TICKS : BURP_TICKS;
+				if (visitor.mTicks < windup)
+				{
+					target.mStunTicks = 2;
+					target.mSpeedX = 0.0f;
+				}
+				else if (visitor.mTicks == windup)
+					playGag();
+			}
 			if (visitor.mGag == Gag::LAUNCH)
 			{
 				duration = 4 * TICKS;
@@ -925,7 +939,7 @@ namespace n3ds
 					visitor.mToRight = (visitor.mGoal > visitor.mX);
 					visitor.mX += visitor.mToRight ? SPEED : -SPEED;
 					target.mX = visitor.mX;
-					target.mY = visitor.mY - 66.0f;
+					target.mY = visitor.mY - 76.0f;
 					target.mSpeedX = target.mSpeedY = 0.0f;
 					target.mOnGround = false;
 				}
@@ -1018,6 +1032,78 @@ namespace n3ds
 			// Only once in a round
 			mVisitor = Visitor();
 			mVisitTicks = 0;
+		}
+
+		// ----- Throwing him out -----
+
+		int Game::chooseOther(int bot, int best, float certainty)
+		{
+			// Whoever isn't sure could at least get rid of him. The more of them think so, and the more he's been told off, the better
+			if (!isWawarioAround() || (best >= 0 && certainty > 0.8f))
+				return best;
+			float chance = 0.10f + mMinds[bot].mTraits.mBold * 0.15f;
+			for (int k = 0; k < getNumPlayers(); ++k)
+				chance += (mVotes[k] == WAWARIO_VOTE) ? 0.14f : 0.0f;
+			for (const Line& line : mLines)
+				chance += (line.mSay != Say::WAWARIO) ? 0.0f : (line.mExtra == 1) ? -0.05f : (line.mExtra == 0 || line.mExtra == 5) ? 0.12f : 0.03f;
+			chance *= (best >= 0) ? 0.6f : 1.0f;
+			return (randomFloat() < std::min(chance, 0.9f)) ? WAWARIO_VOTE : best;
+		}
+
+		void Game::throwWawario()
+		{
+			// Is that it? The first time it's more likely that he comes back
+			Hole hole = { 0, 0 };
+			if ((int)random(100) < (mHoles.empty() ? 60 : 35) && (int)mHoles.size() < MAX_HOLES && findHole(hole))
+				mHoles.push_back(hole);
+			else
+				mIsWawarioGone = true;
+		}
+
+		bool Game::findHole(Hole& outHole)
+		{
+			// Some rooms are outside or have a view, so there's no wall
+			static const uint32_t ROOMS_WITH_WALL[NUM_MAPS] = { 0xfc6, 0xff0, 0xff8, 0xff2 };
+			const Map& map = getMap();
+			const int index = std::max(0, std::min(mSetup.mMap, NUM_MAPS - 1));
+			std::vector<Hole> places;
+			for (int room = 0; room < NUM_ROOMS; ++room)
+			{
+				if (((ROOMS_WITH_WALL[index] >> room) & 1) == 0 || room == map.mHall || std::any_of(mHoles.begin(), mHoles.end(), [&](const Hole& hole) { return hole.mRoom == room; }))
+					continue;
+				const int left = room % map.mPerDeck * ROOM_WIDTH;
+				std::vector<Hole> free;
+				for (int x = HOLE_REACH + 12; x <= ROOM_WIDTH - HOLE_REACH - 12; x += 6)
+				{
+					// Nothing may be in front of it
+					const auto isClose = [&](int place, int reach)  { return std::abs(place - (left + x)) < HOLE_REACH + reach; };
+					bool fits = true;
+					for (const Platform& platform : map.mPlatforms)
+						fits = fits && !(platform.mRoom == room && platform.mX < x + HOLE_REACH && platform.mX + platform.mWidth > x - HOLE_REACH);
+					for (const Shaft& shaft : map.mShafts)
+					{
+						fits = fits && !(shaft.mDeck == room / map.mPerDeck && isClose(shaft.mSpringX, 10));
+						fits = fits && !(shaft.mDeck == room / map.mPerDeck && isClose(shaft.mTrapX, TRAP_WIDTH / 2));
+					}
+					for (const Station& station : map.mStations)
+						fits = fits && !(station.mRoom == room && isClose(station.mX, 4));
+					for (const Vent& vent : map.mVents)
+						fits = fits && !(vent.mRoom == room && isClose(vent.mX, 10));
+					for (const Lever& lever : map.mLevers)
+						fits = fits && !(lever.mRoom == room && isClose(lever.mX, 6));
+					for (int k = 0; k < 3; ++k)
+						fits = fits && !(map.mRepairRoom[k] == room && isClose(map.mRepairX[k], 6));
+					fits = fits && !(map.mVitalsRoom == room && isClose(map.mVitalsX, 10));
+					if (fits)
+						free.push_back({ room, x });
+				}
+				if (!free.empty())
+					places.push_back(free[random((uint32_t)free.size())]);
+			}
+			if (places.empty())
+				return false;
+			outHole = places[random((uint32_t)places.size())];
+			return true;
 		}
 
 		// ----- The showdown -----

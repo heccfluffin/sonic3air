@@ -59,6 +59,7 @@ namespace n3ds
 			const int TALKING_TICKS = 40 * TICKS;
 			const int VOTING_TICKS = 15 * TICKS;
 			const int REVEAL_TICKS = 6 * TICKS;
+			const int RETURN_TICKS = 11 * TICKS;			// Somebody comes back
 			const int OUT = -1;
 
 			//                              gullible talk  bold  eyes  work
@@ -290,7 +291,7 @@ namespace n3ds
 		bool isQuestion(Say say)		{ return say == Say::ASK || say == Say::ASK_WHO || say == Say::ASK_SEEN || say == Say::ASK_WHY || say == Say::ASK_DOING ||
 													 say == Say::ASK_WAY || say == Say::ASK_JOB || say == Say::ASK_TRUST || say == Say::ASK_THINK || say == Say::ASK_ME || say == Say::ASK_ROLE || say == Say::ASK_YOU || say == Say::ASK_SAWME || say == Say::LASTCHANCE; }
 		bool isAskingAll(Say say)	{ return say == Say::ASK_VOTE || say == Say::ASK_PROOF || say == Say::ASK_SKIP || say == Say::ASK_ROLES || say == Say::ASK_LAST; }
-		bool hasExtra(Say say)		{ return say == Say::MYJOB || say == Say::MYROLE || say == Say::HARDJOB; }
+		bool hasExtra(Say say)		{ return say == Say::MYJOB || say == Say::MYROLE || say == Say::HARDJOB || say == Say::WAWARIO; }
 		bool isHard(Say say)		{ return say == Say::HARDALIBI || say == Say::HARDJOB || say == Say::HARDSAW || say == Say::HARDVENT; }
 
 		bool needsPlace(Say say)
@@ -479,7 +480,30 @@ namespace n3ds
 				{ "LISTEN! I was % with @! Ask them!", "@ can PROVE it! We were %!", "My alibi is @! % the WHOLE time!" },
 				{ "I was %, doing THIS: *! Go and look!", "% there's a job I've DONE: *!", "Here's what I did %: *. THAT'S my proof!" },
 				{ "TAKE THAT! I saw EVERYTHING, @!", "It was YOU, @, and I can PROVE it!", "I was THERE, @! There's NO way out!", "Give it UP, @! I saw you DO it!" },
-				{ "THE VENTS, @! You came out of one %!", "EXPLAIN THIS, @: the vent %!", "@ climbed out of a VENT %! I SAW it!" }
+				{ "THE VENTS, @! You came out of one %!", "EXPLAIN THIS, @: the vent %!", "@ climbed out of a VENT %! I SAW it!" },
+				{ "*" }
+			};
+			static const char* const TO_WAWARIO[NUM_WAWARIO_TALKS] =
+			{
+				"Get OUT of here, Wawario!", "Wawario is right!", "What do YOU think, Wawario?", "Nobody asked you, Wawario!", "Who let Wawario in?!", "HE's the spy! It's Wawario!",
+				"Where were you, Wawario?", "Please stop talking, Wawario!", "Nice cap, Wawario!", "Want some garlic, Wawario?", "What's two plus two, Wawario?", "Was that YOU, Wawario?! It stinks!",
+				"Take that cap off, Wawario!", "How can you SEE anything, Wawario?", "You have no EYES, Wawario!", "Then who am I, Wawario?!", "Is the cap wearing YOU, Wawario?",			// About the cap
+				"Is that SOUP in your shoe, Wawario?", "Soup goes in a BOWL, Wawario!", "Shoes aren't bowls, Wawario!", "...what flavor, Wawario?", "Give me a spoon, Wawario!",			// About soup
+				"Give my shoe back, Wawario!", "That's not how shoes work, Wawario!", "You only have TWO feet, Wawario!", "It doesn't even FIT you, Wawario!", "Keep it! Take BOTH, Wawario!",			// About a stolen shoe
+				"Are you even the REAL Wawario?", "Prove you're Wawario, Wawario!", "That's a picture of a ham, Wawario!", "So the HAM is Wawario, Wawario?", "I'm voting for the ham, Wawario!",			// About the real one
+				"Can you even COUNT, Wawario?", "LUNCH isn't a number, Wawario!", "...that's ALMOST right, Wawario.", "So, lunch PLUS lunch, Wawario?", "You've SOLVED math, Wawario!",			// About numbers
+				"That's MY chair, Wawario!", "You BROKE it, Wawario!", "Chairs need LEGS, Wawario!", "Is my chair a SNAKE now, Wawario?", "I'm scared of my chair, Wawario!",			// About a chair
+				"Who are you TALKING to, Wawario?", "That's a LAMP, Wawario!", "You can't MARRY a lamp, Wawario!", "Just turn her off, Wawario!", "I'm sorry, Mrs. Wawario!",			// About a lamp
+				"Where are you FROM, Wawario?", "Nobody's born in a fridge, Wawario!", "Your family is YOGURT, Wawario?", "How IS your brother, Wawario?", "Say hi to the yogurt, Wawario!",			// About his family
+				"You owe me RINGS, Wawario!", "Just ONE ring, Wawario!", "That's an ONION, Wawario!", "I don't WANT an onion, Wawario!", "Now I owe YOU onions, Wawario?!",			// About rings
+				"Why are you YELLING, Wawario?", "Use your INDOOR voice, Wawario!", "whisper, wawario... like this...", "WHY AM I YELLING NOW, WAWARIO?!", "I CAN'T STOP, WAWARIO! HELP!",			// About yelling
+				"What happened to the DOOR, Wawario?", "You walked THROUGH it, Wawario!", "You could have KNOCKED, Wawario!", "Apologize to the door, Wawario!", "The door says it's OK, Wawario!",			// About a door
+				"Then YOU find the spy, Wawario!", "A crate can't be a spy, Wawario!", "It's full of SOCKS, Wawario!", "It WAS very quiet, Wawario...", "Throw out the CRATE, Wawario!",			// About a crate
+				"The sea is NOT a soup, Wawario!", "Soup is HOT, Wawario!", "People SWIM in the sea, Wawario!", "So what's the BEACH, Wawario?", "I've been SWIMMING in soup, Wawario?!",			// About the sea
+				"What does that even MEAN, Wawario?", "That makes NO sense, Wawario!", "Did you really just say that, Wawario?", "Are you feeling OK, Wawario?", "I'm lost. Are YOU lost, Wawario?", "Is this a joke, Wawario?", "Say that again, Wawario? Slowly?", "You don't even work here, Wawario!",		// Confused
+				"Don't lick that, Wawario!", "My head hurts, Wawario!", "I'm telling your mom, Wawario!", "You're getting DUMBER, Wawario!", "This is a MEETING, Wawario!", "Can we get another Wawario?", "Make it STOP! Wawario, stop!", "Fight me, Wawario! After lunch!",		// Annoyed
+				"There's a SPY here, Wawario!", "PLEASE, Wawario! The SPY!", "I forgot who's gone, Wawario...", "I give up. You win, Wawario.", "I was smart before this, Wawario!", "Wait. Wawario has a POINT!", "I can hear COLORS, Wawario!", "Just let us VOTE, Wawario!",		// Desperate
+				"WAWA!", "WAWA? WAWAWA!", "ALL HAIL KING WAWARIO!", "Wawario, I AM the sandwich!", "MY name is Wawario now!", "WAAAAAAAAAAAAAAA!", "Who AM I, Wawario?!", "Marry my crate, Wawario!"		// And that was it
 			};
 			int numVariants = 1;
 			while (numVariants < NUM_VARIANTS && nullptr != TEXTS[(int)line.mSay][numVariants])
@@ -495,7 +519,9 @@ namespace n3ds
 					text += getPlaceText(line.mPlace, false);
 				else if (ch == '*')
 				{
-					if (line.mSay == Say::MYROLE)
+					if (line.mSay == Say::WAWARIO)
+						text += TO_WAWARIO[std::max((int)line.mExtra, 0) % NUM_WAWARIO_TALKS];
+					else if (line.mSay == Say::MYROLE)
 						text += getRoleName((Role)std::max((int)line.mExtra, 0));
 					else
 						text += (line.mExtra >= 0) ? getMap().mStations[line.mExtra % NUM_STATIONS].mName : "...";
@@ -511,6 +537,53 @@ namespace n3ds
 			return text;
 		}
 
+
+		int Game::getWawarioStep() const
+		{
+			const int count = (int)std::count_if(mLines.begin(), mLines.end(), [](const Line& line) { return line.mSay == Say::WAWARIO; });
+			return (count < 2) ? count : std::min(count / 2 + 1, 4);
+		}
+
+		int Game::getNextArgument() const
+		{
+			// -1 if there's nothing left to say about it. As if there had been anything
+			if (mArgument < 0)
+				return -1;
+			const int first = NUM_WAWARIO_FIRST + mArgument * ARGUMENT_LENGTH;
+			int next = first;
+			for (const Line& line : mLines)
+			{
+				if (line.mSay == Say::WAWARIO && line.mExtra >= next && line.mExtra < first + ARGUMENT_LENGTH)
+					next = line.mExtra + 1;
+			}
+			return (next < first + ARGUMENT_LENGTH) ? next : -1;
+		}
+
+		std::vector<int> Game::getWawarioTalks() const
+		{
+			std::vector<int> talks;
+			const uint32_t start = mLines.empty() ? 0 : (mLines[0].mTick / 7);
+			if (mArgument >= 0)
+			{
+				if (getNextArgument() >= 0)
+					talks.push_back(getNextArgument());
+			}
+			else
+			{
+				for (uint32_t k = 0; k < NUM_ARGUMENTS && talks.size() < 6; ++k)
+				{
+					const uint32_t argument = (start + k * 5) % NUM_ARGUMENTS;
+					if ((mArguments >> argument & 1) == 0)
+						talks.push_back(NUM_WAWARIO_FIRST + (int)argument * ARGUMENT_LENGTH);
+				}
+			}
+			const int step = getWawarioStep();
+			for (int k = 0; k < NUM_WAWARIO_REACTIONS && step > 0 && talks.size() < 9; ++k)
+				talks.push_back(FIRST_REACTION + (step - 1) * NUM_WAWARIO_REACTIONS + k);
+			for (uint32_t k = 0; talks.size() < 12; ++k)
+				talks.push_back((int)((start + k * 5) % NUM_WAWARIO_FIRST));
+			return talks;
+		}
 
 		uint32_t Game::random(uint32_t range)
 		{
@@ -1015,12 +1088,13 @@ namespace n3ds
 					break;
 				}
 				case Phase::REVEAL:
-					if (mPhaseTicks >= REVEAL_TICKS)
+					if (mPhaseTicks >= (hasWawarioReturned() ? RETURN_TICKS : REVEAL_TICKS))
 					{
 						mCapsules.clear();
 						mPrints.clear();
 						mLightTicks = LIGHT_TICKS;
 						mLines.clear();
+			mArgument = -1;
 						if (mEnding != Ending::NONE)
 						{
 							setPhase(Phase::OVER);
@@ -1031,6 +1105,9 @@ namespace n3ds
 						checkEnding();
 						if (mPhase == Phase::PLAYING)
 							placeEveryone();
+						if (hasWawarioReturned())
+							mVisitTicks = 8 * TICKS + (int)random(25 * TICKS);		// And he's not done yet
+						mIsWawarioThrown = false;
 					}
 					break;
 				case Phase::OVER:
@@ -2724,6 +2801,7 @@ namespace n3ds
 			}
 			dismissVisitor();
 			mLines.clear();
+			mArgument = -1;
 			mSilence = 0;
 			mNextLine = 100;
 			mAwaited = -1;
@@ -2762,6 +2840,16 @@ namespace n3ds
 					place = -1;
 				}
 				line.mExtra = (int8_t)station;
+			}
+			else if (say == Say::WAWARIO)
+			{
+				line.mExtra = (int8_t)(std::max(place, 0) % NUM_WAWARIO_TALKS);
+				if (line.mExtra >= NUM_WAWARIO_FIRST && line.mExtra < FIRST_REACTION)
+				{
+					mArgument = (line.mExtra - NUM_WAWARIO_FIRST) / ARGUMENT_LENGTH;
+					mArguments |= 1u << mArgument;
+				}
+				place = -1;
 			}
 			else if (say == Say::MYROLE)
 			{
@@ -2830,7 +2918,7 @@ namespace n3ds
 				case Command::SAY:
 					if ((needsWho(command.mSay) && (!hasWho || command.mWho == index || (mPlayers[command.mWho].mIsOut && !isAboutLocked(command.mSay)))) || (needsPlace(command.mSay) && (command.mPlace < 0 || command.mPlace >= NUM_ROOMS)))
 						break;
-					say(index, command.mSay, hasWho ? command.mWho : -1, (command.mPlace >= 0 && command.mPlace < NUM_ROOMS) ? command.mPlace : -1);  break;
+					say(index, command.mSay, hasWho ? command.mWho : -1, (command.mPlace >= 0 && command.mPlace < ((command.mSay == Say::WAWARIO) ? NUM_WAWARIO_TALKS : NUM_ROOMS)) ? command.mPlace : -1);  break;
 				case Command::SWAP:
 					if (canSwap(index) && hasWho && command.mPlace >= 0 && command.mPlace < getNumPlayers() && command.mPlace != command.mWho && !mPlayers[command.mWho].mIsOut && !mPlayers[command.mPlace].mIsOut)
 					{
@@ -2838,7 +2926,7 @@ namespace n3ds
 						mSwap[1] = command.mPlace;
 					}
 					break;
-				case Command::VOTE:		vote(index, hasWho ? command.mWho : SKIP_VOTE);  break;
+				case Command::VOTE:		vote(index, hasWho ? command.mWho : (command.mPlace == 1 && isWawarioAround()) ? WAWARIO_VOTE : SKIP_VOTE);  break;
 				case Command::READY:	if (mPhase == Phase::TALKING) setReady(index);  break;
 				case Command::FINISH:	if (mPhase == Phase::PLAYING) finishWork(index);  break;
 				case Command::CANCEL:	cancelWork(index);  break;
@@ -2885,6 +2973,8 @@ namespace n3ds
 				addFloat(player.mSpeedX);
 				add((player.mIsOut ? 1 : 0) | (player.mIsHuman ? 2 : 0) | ((uint32_t)(player.mStation + 1) << 4) | ((uint32_t)(player.mVent + 1) << 12) | ((uint32_t)player.getJobsDone() << 20));
 				add((uint32_t)mVotes[k]);
+				if (k < mHoles.size())
+					add((uint32_t)(mHoles[k].mRoom * 1000 + mHoles[k].mX));
 				add((uint32_t)player.mSkillTicks | ((uint32_t)player.mHackTicks << 14) | (player.mChecks ? 0x40000000u : 0) | (player.mHypnotized ? 0x80000000u : 0));
 				add((uint32_t)player.mHypnoTicks | ((uint32_t)(player.mMedic + 1) << 12) | ((uint32_t)(player.mSample + 1) << 17) | ((uint32_t)(player.mScene + 1) << 22));
 				for (size_t i = 0; i < mPlayers.size(); ++i)
@@ -3118,6 +3208,8 @@ namespace n3ds
 			mind.mAskedBy = -1;
 			mind.mTurn = 260 + (int)((1.4f - personality.mTalkative) * (float)random(700));
 			++mind.mSpoken;
+			if (asked < 0 && mind.mAskedAll == Say::NONE && talkToWawario(bot))
+				return;
 
 			// The place to talk about: spies don't admit having been there
 			int place = player.getRoom();
@@ -3848,6 +3940,51 @@ namespace n3ds
 			return best;
 		}
 
+		bool Game::talkToWawario(int bot)
+		{
+			int active = 0;
+			for (const Player& player : mPlayers)
+				active += player.mIsOut ? 0 : 1;
+			if (!isWawarioAround() || mLines.size() < 3)
+				return false;
+			// They'd like to have a word with Wawario, too. Once somebody has started, the next ones can't help it, and he always has the last word
+			const auto isToHim = [](const Line& line) { return line.mSay == Say::WAWARIO; };
+			const int count = (int)std::count_if(mLines.begin(), mLines.end(), isToHim);
+			const int own = (int)std::count_if(mLines.begin(), mLines.end(), [&](const Line& line) { return isToHim(line) && line.mFrom == bot; });
+			const bool isArguing = isToHim(mLines.back()) || isToHim(mLines[mLines.size() - 2]);
+			if (count < std::min(active, 9) && own < 2 && mLines.back().mFrom != bot && random(100) < (isArguing ? 72u : (count > 0) ? 14u : (getCornered() >= 0) ? 0u : 7u))
+			{
+				const int step = getWawarioStep();
+				int which = 0;
+				if (step > 0 && mArgument < 0)
+				{
+					// Something they haven't had yet in this round
+					std::vector<int> fresh;
+					for (int k = 0; k < NUM_ARGUMENTS; ++k)
+					{
+						if ((mArguments >> k & 1) == 0)
+							fresh.push_back(k);
+					}
+					mArgument = fresh.empty() ? (int)random(NUM_ARGUMENTS) : fresh[random((uint32_t)fresh.size())];
+				}
+				const int next = getNextArgument();
+				if (step > 0 && next >= 0 && random(100) < 62)
+					which = next;
+				else
+				{
+					for (int tries = 0; tries < 6; ++tries)
+					{
+						which = (step > 0) ? (FIRST_REACTION + (step - 1) * NUM_WAWARIO_REACTIONS + (int)random(NUM_WAWARIO_REACTIONS)) : (random(5) == 0) ? 1 : (int)random(NUM_WAWARIO_FIRST);
+						if (std::none_of(mLines.begin(), mLines.end(), [&](const Line& line) { return isToHim(line) && line.mExtra == which; }))
+							break;
+					}
+				}
+				addLine(bot, Say::WAWARIO, -1, which);
+				return true;
+			}
+			return false;
+		}
+
 		bool Game::suggest(int bot, int top)
 		{
 			Mind& mind = mMinds[bot];
@@ -4111,6 +4248,16 @@ namespace n3ds
 				mind.mTurn = std::min(mind.mTurn, 60);
 			};
 
+			if (line.mSay == Say::WAWARIO)
+			{
+				// Somebody agrees with HIM?! And whoever throws him out can't be that bad. But only once
+				int count = 0;
+				for (const Line& other : mLines)
+					count += (other.mFrom == from && other.mSay == Say::WAWARIO && other.mExtra == line.mExtra) ? 1 : 0;
+				if (count == 1 && (line.mExtra <= 1 || line.mExtra == WAWARIO_POINT))
+					suspect(bot, from, (line.mExtra != 0) ? 0.07f : -0.03f);
+				return;
+			}
 			if (isAskingAll(line.mSay))
 			{
 				// Not all of them at once, and only those who want to
@@ -4756,7 +4903,7 @@ namespace n3ds
 				if (randomFloat() < personality.mBold * 0.30f - mind.mPatience * 0.6f)
 					return best;
 			}
-			return (best >= 0 && bestScore >= needed) ? best : SKIP_VOTE;
+			return chooseOther(bot, (best >= 0 && bestScore >= needed) ? best : SKIP_VOTE, bestScore);
 		}
 
 		void Game::vote(int index, int who)
@@ -4802,30 +4949,39 @@ namespace n3ds
 
 		void Game::countVotes()
 		{
-			int counts[MAX_PLAYERS + 1] = { 0 };		// The last one is for skipping
+			const int WAWARIO = MAX_PLAYERS + 1;
+			int counts[MAX_PLAYERS + 2] = { 0 };		// The last ones are for skipping, and for somebody who isn't even part of the crew
+			const auto getSlot = [&](int vote)  { return (vote >= 0) ? vote : (vote == WAWARIO_VOTE) ? WAWARIO : MAX_PLAYERS; };
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				if (mPlayers[k].mIsOut)
 					continue;
 				if (mVotes[k] == NO_VOTE)
 					mVotes[k] = SKIP_VOTE;
-				++counts[(mVotes[k] >= 0) ? mVotes[k] : MAX_PLAYERS];
+				++counts[getSlot(mVotes[k])];
 			}
 			int best = MAX_PLAYERS;
 			bool tie = false;
-			for (int k = 0; k < getNumPlayers(); ++k)
+			const auto findBest = [&]()
 			{
-				if (counts[k] > counts[best])
+				best = MAX_PLAYERS;
+				tie = false;
+				for (int n = 0; n <= getNumPlayers(); ++n)
 				{
-					best = k;
-					tie = false;
+					const int k = (n < getNumPlayers()) ? n : WAWARIO;
+					if (counts[k] > counts[best])
+					{
+						best = k;
+						tie = false;
+					}
+					else if (counts[k] == counts[best] && counts[k] > 0)
+						tie = true;
 				}
-				else if (counts[k] == counts[best] && counts[k] > 0)
-					tie = true;
-			}
+			};
+			findBest();
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
-				if (mPlayers[k].mRole != Role::SWAPPER || mPlayers[k].mIsHuman || mPlayers[k].mIsOut || mSwap[0] >= 0 || best == MAX_PLAYERS || tie)
+				if (mPlayers[k].mRole != Role::SWAPPER || mPlayers[k].mIsHuman || mPlayers[k].mIsOut || mSwap[0] >= 0 || best >= MAX_PLAYERS || tie)
 					continue;
 				// They only do it if they're quite sure
 				const Mind& mind = mMinds[k];
@@ -4845,28 +5001,20 @@ namespace n3ds
 			{
 				std::swap(counts[mSwap[0]], counts[mSwap[1]]);
 				addEvent(Event::SWAPPED);
-				best = MAX_PLAYERS;
-				tie = false;
-				for (int k = 0; k < getNumPlayers(); ++k)
-				{
-					if (counts[k] > counts[best])
-					{
-						best = k;
-						tie = false;
-					}
-					else if (counts[k] == counts[best] && counts[k] > 0)
-						tie = true;
-				}
+				findBest();
 			}
 			for (int k = 0; k < getNumPlayers() && tie; ++k)
 			{
-				const int choice = mVotes[k];
-				if (mPlayers[k].mModifier != Modifier::TIEBREAKER || mPlayers[k].mIsOut || counts[(choice >= 0) ? choice : MAX_PLAYERS] != counts[best])
+				const int choice = getSlot(mVotes[k]);
+				if (mPlayers[k].mModifier != Modifier::TIEBREAKER || mPlayers[k].mIsOut || counts[choice] != counts[best])
 					continue;
-				best = (choice >= 0) ? choice : MAX_PLAYERS;
+				best = choice;
 				tie = false;
 			}
-			mThrown = (best == MAX_PLAYERS || tie) ? -1 : best;
+			mThrown = (best >= MAX_PLAYERS || tie) ? -1 : best;
+			mIsWawarioThrown = (best == WAWARIO && !tie);
+			if (mIsWawarioThrown)
+				throwWawario();
 			mIsTie = tie;
 			mMisleader = -1;
 			for (int k = 0; k < getNumPlayers(); ++k)

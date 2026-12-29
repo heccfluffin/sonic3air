@@ -113,6 +113,9 @@ namespace n3ds
 			void renderChat(const Recti& rect, float alpha);
 			std::vector<int> getChat() const;
 			std::string getNonsense(int line) const;
+			bool isWawarioTalking() const;
+			void updateReturn();
+			void renderReturn(float time, float alpha);
 			void renderEverybody(int y, float alpha);
 			void renderVoters(float alpha);
 			void renderReporter(int x, int y, float alpha);
@@ -129,6 +132,8 @@ namespace n3ds
 			bool mLeaving = false;
 			uint8 mMusic = 0;
 			bool mMetWawario = false;		// In this round
+			int mReturnStep = 0;			// He comes back
+			size_t mHolesMade = 0;
 			int mCorneredTicks = 0;
 			int mLaunchWho = -1;		// Somebody on the way to space, thanks to Wawario
 			float mLaunchTime = 0.0f;

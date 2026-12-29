@@ -12,8 +12,12 @@
 - Eggspionage: while you work, you only see your work. Who's that behind you? And a panel on the wall tells whether everybody's fine.
 - Eggspionage: when nearly everybody accuses the same one, it gets serious. "You've got it ALL WRONG!" And then: a hard defense, or hard evidence.
 - Eggspionage: meetings have their own songs, "Who's the Spy?" and "Cornered!". The more tense it gets, the more of the band joins in.
+- Eggspionage: Trip is on board! Always there to pick, like Espio, with sprites by miniluv73 and many others.
 - Eggspionage: the table, crates, vents, doors and other things look like they belong into the game now.
-- Eggspionage: rarely, somebody comes to visit whom nobody has invited. He's called Wawario, and he thinks he's invited to your meetings, too. Good luck.
+- Eggspionage: rarely, somebody comes to visit whom nobody has invited. He's called Wawario, he's got a big fist, and he thinks he's invited to your meetings, too. Good luck.
+- Eggspionage: you can talk back to him! He understands about half of it. And once somebody starts arguing with him (about his cap, a stolen shoe, or whether the sea is a soup), the whole meeting gets dragged in, and nobody comes out of it any smarter.
+- Eggspionage: he's on the ballot, too. Throw him out! Then he's gone for good. Usually. Probably. Mind the walls.
+- Eggspionage: characters from your mods curl up when they jump now, and they join in even if their mod is switched off. Their recolors never look like the original anymore: no more red Eggman next to a red Eggman.
 - Robotnik's Quiz: a real quiz show song, a lot more to ask about, tricky math, and Robotnik doesn't always play fair.
 - Pranks have categories now: SILLY, SCREEN, TRAPS, VISITS and MAGIC. No more searching! (There might be one more category. Only those who have met a certain somebody get to see it.)
 - Badnik prank: badniks from Sonic 1 come by parachute, too! Motobugs, Crabmeats, Buzz Bombers, Splats, Rollers, Burrobots and Batbrains, drawn in the style of Sonic 3 by T.I.S. They act like they always did.

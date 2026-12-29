@@ -62,6 +62,8 @@ namespace n3ds
 			void drawCapsule(float x, float y, const Color& color);
 			void drawDoctor(float ticks, float x, float y, const Color& color);		// Robotnik himself, in his Egg Mobile
 			void drawProp(props::Prop prop, float x, float y, bool flip, const Color& color, float scale = 1.0f);
+			void makeHole(int room, int x);		// In the wall, in the shape of somebody who's jumped through it
+			void repairHoles();
 			void drawWawarioPortrait(const Recti& rect, bool laughs, const Color& color);
 			void drawFlicky(float ticks, float x, float y, bool toRight, const Color& color);
 
@@ -89,6 +91,8 @@ namespace n3ds
 			static const int ATLAS_COLUMNS = 4;			// Three rooms fit into one picture
 			static const int ATLAS_ROWS = (NUM_ROOMS + ATLAS_COLUMNS - 1) / ATLAS_COLUMNS;
 			std::unique_ptr<DrawerTexture> mColumns[ATLAS_COLUMNS];
+			struct Repair { int mColumn = 0; Recti mRect; std::vector<uint32> mPixels; };		// What was there before
+			std::vector<Repair> mRepairs;
 			std::unique_ptr<Picture> mLogo;
 			std::unique_ptr<Picture> mSky;
 			std::unique_ptr<DrawerTexture> mParts;

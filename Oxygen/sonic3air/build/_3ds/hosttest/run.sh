@@ -15,7 +15,7 @@ mkdir -p "$OUT/gen" "$OUT/shots"
 python3 - "$ART" "$OUT/gen" <<'PY'
 import os, sys
 art, gen = sys.argv[1], sys.argv[2]
-files = [f for f in os.listdir(art) if f.startswith('s3air_bottom_screen_') and f.endswith('.bin')] + ['s3air_theme_template.png', '../guests/espio.guest']
+files = [f for f in os.listdir(art) if f.startswith('s3air_bottom_screen_') and f.endswith('.bin')] + ['s3air_theme_template.png', '../guests/espio.guest', '../guests/trip.guest']
 with open(os.path.join(gen, 'embedded.c'), 'w') as c:
 	c.write('#include <stdint.h>\n')
 	for f in sorted(files):

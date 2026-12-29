@@ -2077,7 +2077,7 @@ void N3DSMenu::update(float timeElapsed)
 	}
 	else if (mState == State::CREDITS)
 	{
-		const int page = (keys.Right.justPressed() || keys.R.justPressed()) ? 1 : (keys.Left.justPressed() || keys.L.justPressed()) ? 0 : mCreditsPage;
+		const int page = clamp(mCreditsPage + ((keys.Right.justPressed() || keys.R.justPressed()) ? 1 : (keys.Left.justPressed() || keys.L.justPressed()) ? -1 : 0), 0, 2);
 		if (page != mCreditsPage)
 		{
 			mCreditsPage = page;
@@ -5419,7 +5419,7 @@ void N3DSMenu::renderCredits(float alpha)
 		const char* mWho;
 		const char* mNote;
 	};
-	static const Credit CREDITS[2][6] =
+	static const Credit CREDITS[3][6] =
 	{
 		{
 		{ "SONIC 3 & KNUCKLES", "SEGA and Sonic Team", "The game itself. This is a fan project, not one of theirs" },
@@ -5432,9 +5432,17 @@ void N3DSMenu::renderCredits(float alpha)
 		{
 			{ "WHO'S THE SPY?, CORNERED!, FINAL ANSWER, WAWARIO'S THEME", "Claude", "Songs for this port, played by the instruments of the game itself" },
 			{ "MELODIES THEY BORROW FROM, WITH LOVE", "Falk, Toby Fox, David Javelosa, SEGA", "Ode to Shattered Illusions, Deltarune, Mean Bean Machine, Chaotix" },
-			{ "WAWARIO", "A fan character, let in by heccfluffin", "Nobody else would have. With the tune that has everybody's name in it" },
-			{ "ROLES IN EGGSPIONAGE, AND THE SONIC 1 BADNIKS WITH PARACHUTES", "Town of Us (eDonnes124), and T.I.S.", "The roles are inspired by that mod for Among Us. T.I.S. drew the badniks" },
-			{ "ESPIO: THE SPRITES OF MANY PEOPLE", "Geo the Fox, Deebs, Tanuke, Radth, Silverbolt", "Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash," },
+			{ "WAWARIO", "A fan character, let in by heccfluffin", "Nobody else would have! The MIDI behind his theme is by MrCheese_-" },
+			{ "ROLES IN EGGSPIONAGE", "Town of Us (eDonnes124)", "Many of them are inspired by that mod for Among Us" },
+			{ "ESPIO: THE SPRITES OF MANY PEOPLE", "Geo the Fox, Deebs, Tanuke, Radth, Silverbolt", "Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash,\nCylent Nite, Sparks, Darkshrine, T0ms0nic, Fox Omega, Bonzai,\nDamien, Zach \"Zin\" Furr, Tails Fox, MKAmeX, Motoroach,\nDolphman" },
+			{ "", "", "" }
+		},
+		{
+			{ "TRIP: THE SPRITES OF MANY PEOPLE", "miniluv73, sleppyspirit, guerreroend", "Selphy Geumja, zacky4209, emeraldbonus, benkoopa, sjett34,\nTarkan809, _sumgaiondicord, ritz_blitz09, kaching720, Rookie,\ndeltaconduit, A+Start, SEGA" },
+			{ "", "", "" },
+			{ "THE SONIC 1 BADNIKS WITH PARACHUTES", "T.I.S.", "Drawn as if they'd always been in Sonic 3" },
+			{ "", "", "" },
+			{ "", "", "" },
 			{ "", "", "" }
 		}
 	};
@@ -5446,20 +5454,20 @@ void N3DSMenu::renderCredits(float alpha)
 		const int y = box.y + 22 + k * 30;
 		const Credit& credit = CREDITS[mCreditsPage][k];
 		if (credit.mWho[0] == 0)
-		{
-			// The rest of the names from above, next to the spark
-			static const char* NAMES[3] = { "Cylent Nite, Sparks, Darkshrine, T0ms0nic, Fox Omega, Bonzai,", "Damien, Zach \"Zin\" Furr, Tails Fox, MKAmeX, Motoroach,", "Dolphman" };
-			for (int i = 0; i < 3; ++i)
-				drawer.printText(global::mOxyfontTiny, Recti(x, y + i * 9 - 1, 0, 10), NAMES[i], 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
-			continue;
-		}
+			continue;			// There are a lot of names above
 		drawer.printText(global::mOxyfontTiny, Recti(x, y, 0, 10), credit.mWhat, 1, Color(0.6f, 0.9f, 1.0f, alpha * in));
 		drawer.printText(global::mOxyfontRegular, Recti(x, y + 8, 0, 10), credit.mWho, 1, Color(1.0f, 0.85f, 0.2f, alpha * in));
-		drawer.printText(global::mOxyfontTiny, Recti(x, y + 20, 0, 10), credit.mNote, 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
+		int lineY = y + 20;
+		for (const char* from = credit.mNote; nullptr != from; lineY += 9)
+		{
+			const char* end = std::strchr(from, '\n');
+			drawer.printText(global::mOxyfontTiny, Recti(x, lineY, 0, 10), (nullptr == end) ? std::string(from) : std::string(from, end), 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
+			from = (nullptr == end) ? nullptr : (end + 1);
+		}
 	}
 	drawer.drawRect(Recti(box.x + 12, box.y + 204, box.width - 24, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
 	drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 209, 0, 10), "And you, for playing it. Thank you!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
-	drawer.printText(global::mOxyfontTiny, Recti(box.x + 12, box.y + 210, 0, 10), (mCreditsPage == 0) ? "Right: more" : "Left: back", 1, Color(1.0f, 0.85f, 0.2f, alpha));
+	drawer.printText(global::mOxyfontTiny, Recti(box.x + 12, box.y + 210, 0, 10), (mCreditsPage < 2) ? "Right: more" : "Left: back", 1, Color(1.0f, 0.85f, 0.2f, alpha));
 
 	// The spark runs in, and then waits for somebody to press A
 	const float run = saturate(mCreditsTime / 1.1f);

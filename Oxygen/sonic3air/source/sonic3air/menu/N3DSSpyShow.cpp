@@ -304,6 +304,9 @@ namespace n3ds
 			}
 			mGame.start(setup);
 			mMetWawario = false;
+			mReturnStep = 0;
+			mHolesMade = 0;
+			mArt.repairHoles();
 			mCommands.clear();
 			mHasVoted = false;
 			mSayPause = 0.0f;
@@ -701,7 +704,7 @@ namespace n3ds
 			if (look.mGuest == 0)
 				return getCharacterName(character);
 			const std::string original = getGuestName(look.mGuest);
-			return (look.mDye == 0) ? original : (guests::getName(look, original) + ", the " + guests::getColor(look.mDye) + " " + original);
+			return (look.mDye == 0) ? original : (guests::getName(look, original) + ", the " + guests::getColor(look) + " " + original);
 		}
 
 		int Show::getNumCharacters() const						{ return (mCast == CAST_MIXED) ? (2 * MAX_PLAYERS) : MAX_PLAYERS; }
@@ -1164,10 +1167,36 @@ namespace n3ds
 			return true;
 		}
 
+		// When the ones who thought they were rid of him find out that they aren't
+		static const float RETURN_TIMES[4] = { 2.8f, 3.8f, 4.8f, 5.7f };		// He stops, winds up, jumps, and is back
+
+		void Show::updateReturn()
+		{
+			int step = 0;
+			if (mGame.getPhase() == Phase::REVEAL && mGame.hasWawarioReturned())
+			{
+				while (step < 4 && mPhaseTime - 1.6f >= RETURN_TIMES[step])
+					++step;
+			}
+			if (step > mReturnStep)
+			{
+				playSound((step == 1) ? SFX_WRONG : (step == 2) ? SFX_VENT : (step == 3) ? SFX_SPRING : SFX_BOOM);
+				if (step == 4)
+					mShake = 0.8f;
+			}
+			mReturnStep = step;
+			while (mHolesMade < mGame.getHoles().size() && (step == 4 || mGame.getPhase() != Phase::REVEAL))
+			{
+				const Game::Hole& hole = mGame.getHoles()[mHolesMade++];
+				mArt.makeHole(hole.mRoom, hole.mX);
+			}
+		}
+
 		void Show::updateMusic()
 		{
 			if (mState != State::GAME)
 				return;
+			updateReturn();
 			if (mGame.getPhase() == Phase::PLAYING && mGame.getVisitor().mStage != Visitor::AWAY)
 			{
 				playMusic(MUSIC_WAWARIO);				// Everything stops for him
@@ -1177,6 +1206,8 @@ namespace n3ds
 					onVisit();
 				}
 			}
+			else if (mGame.getPhase() == Phase::REVEAL && mReturnStep > 0)
+				playMusic(MUSIC_WAWARIO);
 			else if (mGame.getPhase() == Phase::PLAYING)
 				playMusic((mGame.getSabotage() == Sabotage::ENGINE && mGame.getSabotageTicks() < 13 * TICKS) ? MUSIC_ALARM : MUSIC_MAPS[mArt.getMapIndex()]);
 			else if (isMeeting())
@@ -1435,6 +1466,8 @@ namespace n3ds
 						break;
 					case Event::VOTED:		playSound(SFX_VOTE);  break;
 					case Event::THROWN:
+						if (mGame.isWawarioThrown())
+							playSound(SFX_THROWN);
 						if (info.mWho >= 0)
 						{
 							if (mGame.getVote(mMe) == info.mWho && mGame.getPlayer(info.mWho).mIsSpy)
@@ -1551,6 +1584,7 @@ namespace n3ds
 				mMap->mMode = Board::Mode::VOTE;
 				mMap->mHasVoted = (mHasVoted || hasVoted);
 				mMap->mWho = hasVoted ? std::max(mGame.getVote(mMe), -1) : (mCursor < mGame.getNumPlayers()) ? mCursor : -1;
+				mMap->mWawario = !mGame.isWawarioAround() ? 0 : (hasVoted ? (mGame.getVote(mMe) == Game::WAWARIO_VOTE) : (mCursor > mGame.getNumPlayers())) ? 2 : 1;
 				mMap->mTitle = mMap->mHasVoted ? "THE VOTE" : "THE VOTE  -  TAP SOMEBODY";
 				return;
 			}
@@ -1565,7 +1599,7 @@ namespace n3ds
 				mMap->mTitle = "WHERE YOU SAW THEM LAST";
 				return;
 			}
-			mMap->mTitle = (mGroup == 0 && mQuestion.mFrom >= 0) ? ("ANSWER " + mNames[mQuestion.mFrom] + "!") : std::string("WHAT TO SAY?");
+			mMap->mTitle = (mGroup == 0 && mQuestion.mFrom >= 0) ? ("ANSWER " + mNames[mQuestion.mFrom] + "!") : (mGroup == 0) ? std::string("TELL HIM SOMETHING!") : std::string("WHAT TO SAY?");
 			mMap->mTabs.clear();
 			for (int group = 0; group < NUM_GROUPS; ++group)
 			{
@@ -1801,7 +1835,17 @@ namespace n3ds
 					phrases.mTitle = "ANSWER";
 					const Line* question = &mQuestion;
 					if (mQuestion.mFrom < 0)
+					{
+						if (!isWawarioTalking())
+							break;
+						phrases.mTitle = "WAWARIO";
+						for (const int k : mGame.getWawarioTalks())
+						{
+							add(Say::WAWARIO);
+							phrases.mList.back().mExtra = (int8_t)k;
+						}
 						break;
+					}
 					if (mGame.getCornered() == mMe)
 						addHard();
 					const int from = question->mFrom;
@@ -2098,6 +2142,18 @@ namespace n3ds
 					break;
 				default:  phrases.mTitle = "PLANS";		addAll({ Say::VOTEFOR, Say::SKIP, Say::STAY, Say::PAIRS, Say::MEETAT, Say::JOBSFIRST, Say::WATCH, Say::CALM, Say::ROBOTNIK, Say::JOKE });  break;
 			}
+			if (group == 0 && mQuestion.mFrom >= 0 && isWawarioTalking())
+			{
+				// Or don't answer at all, and talk to him instead
+				size_t count = 0;
+				for (const int k : mGame.getWawarioTalks())
+				{
+					if (count++ >= 6)
+						break;
+					add(Say::WAWARIO);
+					phrases.mList.back().mExtra = (int8_t)k;
+				}
+			}
 			return phrases;
 		}
 
@@ -2149,7 +2205,7 @@ namespace n3ds
 				playSound(SFX_WRONG);				// Not so fast
 				return;
 			}
-			send(Command::SAY, line.mSay, line.mWho, (line.mSay == Say::MYROLE) ? line.mExtra : line.mPlace);
+			send(Command::SAY, line.mSay, line.mWho, (line.mSay == Say::MYROLE || line.mSay == Say::WAWARIO) ? line.mExtra : line.mPlace);
 			mShowsPhrases = false;
 			mIdleTime = 60.0f;					// Ready for the next question
 			mSayPause = (mLink == Link::GUEST) ? 0.6f : 0.1f;
@@ -2173,6 +2229,11 @@ namespace n3ds
 			const int rows = (count + 1) / 2;
 			const int column = (mCursor < count) ? (mCursor & 1) : 0;
 			int row = (mCursor < count) ? (mCursor / 2) : (vertical < 0) ? rows : -1;
+			if (mGame.isWawarioAround() && ((mCursor == count && vertical < 0) || (mCursor > count && vertical > 0)))
+			{
+				mCursor = (mCursor == count) ? (count + 1) : count;		// He's between the others and nobody
+				return;
+			}
 			for (row += vertical; row >= 0 && row < rows; row += vertical)
 			{
 				if (isGood(row * 2 + column) || isGood(row * 2 + 1 - column))
@@ -2181,7 +2242,7 @@ namespace n3ds
 					return;
 				}
 			}
-			mCursor = count;
+			mCursor = (mGame.isWawarioAround() && vertical > 0) ? (count + 1) : count;
 		}
 
 		void Show::updateMeeting()
@@ -2237,6 +2298,10 @@ namespace n3ds
 							playSound(SFX_MOVE);
 						}
 						break;
+					case Board::Pick::WAWARIO:
+						mCursor = count + 1;
+						playSound(SFX_MOVE);
+						break;
 					case Board::Pick::SKIP:
 						mCursor = count;
 						playSound(SFX_MOVE);
@@ -2258,7 +2323,7 @@ namespace n3ds
 					playSound(SFX_MOVE);
 				if (votes)
 				{
-					send(Command::VOTE, Say::NONE, (mCursor >= count) ? Game::SKIP_VOTE : mCursor);
+					send(Command::VOTE, Say::NONE, (mCursor >= count) ? Game::SKIP_VOTE : mCursor, (mCursor > count) ? 1 : -1);
 					mHasVoted = true;
 				}
 				return;
@@ -2290,13 +2355,13 @@ namespace n3ds
 			const bool isBusy = (mStep != Step::PHRASE || mIdleTime < 5.0f);
 			if (nullptr == question)
 			{
-				mQuestion = Line();
-				if (mGroup == 0)
+				if (mGroup == 0 && (mQuestion.mFrom >= 0 || !isWawarioTalking()))
 				{
 					mGroup = 1;
 					mPhrase = 0;
 					mStep = Step::PHRASE;
 				}
+				mQuestion = Line();
 			}
 			else if (question->mTick != mQuestion.mTick && !(isBusy && mGroup == 0 && mQuestion.mFrom >= 0))
 			{
@@ -2989,8 +3054,16 @@ namespace n3ds
 				return;
 			props::Prop picture = props::WAWARIO_RUN0;
 			float y = visitor.mY - (float)top + 1.0f;
+			const int ticks = visitor.mTicks;
 			const bool runs = (visitor.mStage != Visitor::ACTS || visitor.mGag == Gag::CARRY);
-			if (runs)
+			bool isTurned = runs;			// It makes a difference where he's looking
+			float back = 0.0f;				// A step back, for more room to swing
+			if (visitor.mStage == Visitor::ACTS && visitor.mGag == Gag::CARRY)
+			{
+				static const props::Prop STEPS[4] = { props::WAWARIO_CARRY0, props::WAWARIO_CARRY1, props::WAWARIO_CARRY2, props::WAWARIO_CARRY1 };
+				picture = STEPS[(ticks / 5) & 3];
+			}
+			else if (runs)
 			{
 				static const props::Prop STEPS[4] = { props::WAWARIO_RUN0, props::WAWARIO_RUN1, props::WAWARIO_RUN2, props::WAWARIO_RUN1 };
 				picture = STEPS[(visitor.mTicks / 5) & 3];
@@ -3006,11 +3079,53 @@ namespace n3ds
 				picture = ((visitor.mTicks / 9) & 1) ? props::WAWARIO_SIT0 : props::WAWARIO_SIT1;
 				y -= 9.0f + std::fabs(std::sin((float)(visitor.mTicks - 24) * 0.17f)) * 4.0f;
 			}
-			else if (visitor.mGag == Gag::LAUNCH && visitor.mTicks < LAUNCH_TICKS + 12)
-				picture = (visitor.mTicks < LAUNCH_TICKS) ? (((visitor.mTicks / 3) & 1) ? props::WAWARIO_RUN2 : props::WAWARIO_RUN0) : props::WAWARIO_STOMP;
+			else if (visitor.mGag == Gag::LAUNCH && ticks < LAUNCH_TICKS + 34)
+			{
+				// Deep down, trembling, and then everything he has. He nearly takes off, too
+				picture = (ticks < LAUNCH_TICKS) ? props::WAWARIO_UPPER0 : props::WAWARIO_UPPER1;
+				isTurned = true;
+				back = 24.0f + ((ticks < LAUNCH_TICKS && ((ticks / 2) & 1)) ? 2.0f : 0.0f);
+				if (ticks >= LAUNCH_TICKS)
+					y -= std::sin((float)(ticks - LAUNCH_TICKS) / 34.0f * 3.1416f) * 26.0f;
+			}
+			else if (visitor.mGag == Gag::BONK && ticks < BONK_TICKS + 24)
+			{
+				picture = (ticks < BONK_TICKS - 2) ? props::WAWARIO_PUNCH0 : props::WAWARIO_PUNCH1;
+				isTurned = true;
+				back = 48.0f;
+			}
+			else if (visitor.mGag == Gag::STINK && ticks < BURP_TICKS + 56)
+			{
+				picture = (ticks < BURP_TICKS) ? props::WAWARIO_BURP0 : props::WAWARIO_BURP1;
+				isTurned = true;
+				back = 40.0f + ((ticks >= BURP_TICKS && ((ticks / 2) & 1)) ? 2.0f : 0.0f);
+			}
+			else if (visitor.mGag == Gag::DIZZY)
+			{
+				// They go round, and so does he. As a hammer thrower does
+				static const props::Prop SPIN[4] = { props::WAWARIO_SPIN0, props::WAWARIO_SPIN1, props::WAWARIO_SPIN2, props::WAWARIO_SPIN3 };
+				picture = SPIN[(int)((float)ticks * 0.3f / 1.5708f + 0.5f) & 3];
+			}
+			else if (visitor.mGag == Gag::HELP && ticks < 110)
+			{
+				picture = ((ticks / 6) & 1) ? props::WAWARIO_GRAB0 : props::WAWARIO_GRAB1;
+				isTurned = true;
+				back = 30.0f;
+			}
+			else if (visitor.mGag == Gag::SHOUT && ticks < 80)
+			{
+				picture = props::WAWARIO_SHOUT1;
+				back = 34.0f + (float)((ticks / 2) & 1) * 3.0f;
+			}
 			else
-				picture = ((visitor.mTicks / 7) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
-			mArt.drawProp(picture, visitor.mX - (float)left, y, !visitor.mToRight && runs, Color(1.0f, 1.0f, 1.0f, alpha));
+			{
+				// He laughs where he stands
+				picture = ((ticks / 7) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
+				back = (visitor.mGag == Gag::BONK) ? 48.0f : (visitor.mGag == Gag::STINK) ? 40.0f : (visitor.mGag == Gag::LAUNCH) ? 24.0f : (visitor.mGag == Gag::HELP) ? 30.0f : 34.0f;
+			}
+			back *= std::min((float)ticks / 10.0f, 1.0f);
+			const float stands = visitor.mX - (float)left + (visitor.mToRight ? -back : back);
+			mArt.drawProp(picture, stands, y, !visitor.mToRight && isTurned, Color(1.0f, 1.0f, 1.0f, alpha));
 
 			// He can't keep his mouth shut, either. Everybody sees something else, but that's all he has to say anyway
 			static const char* const COMES[4] = { "WAWARIO TIIIME!", "NOBODY INVITED ME! WAHAHA!", "DID SOMEBODY SAY GARLIC?!", "IS THIS THE BUFFET?!" };
@@ -3018,9 +3133,9 @@ namespace n3ds
 			static const char* const GAGS[(int)Gag::_NUM] = { "HAVE A FIST!", "MIND THE BELLY!", "YOU'RE COMING WITH ME!", "PULL MY FINGER!", "MERRY-GO-WAWAAA!", "I CAN DO THAT, TOO!", "WAWAAAAAAAA!!!", "WAWARIOOOOO!!!" };
 			const int which = (int)(mGame.getTick() - (uint32_t)visitor.mTicks) & 3;
 			const char* line = (visitor.mStage == Visitor::COMES) ? ((visitor.mTicks < 150) ? COMES[which] : nullptr) : (visitor.mStage == Visitor::LEAVES) ? ((visitor.mTicks < 130) ? LEAVES[which] : nullptr) : GAGS[(int)visitor.mGag];
-			const int x = roundToInt(visitor.mX) - left;
+			const int x = roundToInt(stands);
 			if (nullptr != line && x > -20 && x < 420)
-				drawer.printText(global::mOxyfontSmall, Recti(clamp(x, 85, 315) + (((visitor.mTicks / 2) & 1) ? 1 : -1), roundToInt(y) - ((visitor.mGag == Gag::CARRY && visitor.mStage == Visitor::ACTS) ? 122 : 88), 0, 10), line, 5, withAlpha(0xffe040, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(clamp(x, 85, 315) + (((visitor.mTicks / 2) & 1) ? 1 : -1), roundToInt(y) - ((visitor.mGag == Gag::CARRY && visitor.mStage == Visitor::ACTS) ? 134 : (picture == props::WAWARIO_UPPER1) ? 122 : 88), 0, 10), line, 5, withAlpha(0xffe040, alpha));
 		}
 
 		void Show::renderPeople(float alpha)
@@ -3464,12 +3579,21 @@ namespace n3ds
 			//  a negative number is what he has to say after that line. Every console comes to the same nonsense
 			std::vector<int> chat;
 			const std::vector<Line>& lines = mGame.getLines();
+			const bool isAround = mGame.isWawarioAround();
 			int last = -1;
 			int count = 0;
 			for (int k = 0; k < (int)lines.size(); ++k)
 			{
 				chat.push_back(k);
-				if (!mMetWawario || k < 1 || count >= 7 || (last >= 0 && k - last < 3))
+				if (isAround && lines[k].mSay == Say::WAWARIO)
+				{
+					// Oh, he's got an answer to that. To everything!
+					last = k;
+					if (mGame.getTick() > lines[k].mTick + 40)
+						chat.push_back(-1 - k);
+					continue;
+				}
+				if (!isAround || k < 1 || count >= 7 || (last >= 0 && k - last < 3))
 					continue;
 				const uint32 dice = ((lines[k].mTick + (uint32)k * 77u) * 2654435761u) >> 16;
 				if (last >= 0 && dice % 5 > 1)
@@ -3482,43 +3606,252 @@ namespace n3ds
 			return chat;
 		}
 
+		bool Show::isWawarioTalking() const
+		{
+			const std::vector<int> chat = getChat();
+			return std::any_of(chat.begin(), chat.end(), [](int line) { return line < 0; });
+		}
+
 		std::string Show::getNonsense(int line) const
 		{
-			static const char* const HELLOS[] = { "WAHAHA! DID YOU MISS ME?!", "WAWARIO IS HERE! YOU CAN START NOW!", "MOVE OVER! THIS IS MY CHAIR!", "A MEETING?! AND NOBODY ORDERED PIZZA?!" };
+			// % is anybody, @ is who has just said something, & is who it was about, and # is the place
+			static const char* const HELLOS[] = { "WAHAHA! DID YOU MISS ME?!", "WAWARIO IS HERE! YOU CAN START NOW!", "MOVE OVER! THIS IS MY CHAIR!", "A MEETING?! AND NOBODY ORDERED PIZZA?!",
+				"HELLO, LOSERS! WHO DIED? NOBODY? BORING!", "I HEARD TALKING! I LOVE MY OWN TALKING!", "SORRY I'M LATE! I'M NOT SORRY! OR LATE!", "I WASN'T INVITED! SO I CAME TWICE!" };
+			static const char* const RETURNS[] = { "I'M BACK! THROWING ME OUT WAS FUN! AGAIN!", "NICE THROW! TWO OUT OF TEN! WAHAHA!", "WHO PUT A WALL IN FRONT OF MY HOLE?!", "I MADE A WINDOW! THAT'S NINE BILLION RINGS!", "DID YOU MISS ME?! I MISSED THE DOOR!", "SPACE WAS CLOSED! SO I CAME HOME!" };
 			static const char* const BLAMES[] = {
 				"IT WAS %! I SAW NOTHING!", "%! YOU SMELL LIKE A SPY! OR LIKE FISH!", "THROW OUT %! I WANT THAT CHAIR!", "% ATE MY GARLIC! GUILTY!",
 				"I SAW % WALKING! WITH FEET!", "% IS TWO BADNIKS IN A TRENCH COAT!", "MY LEFT SHOE SAYS IT'S %!", "% BLINKED! TWICE! WHO DOES THAT?!",
 				"HARD EVIDENCE: % IS UGLY! WAHAHA!", "IT'S %! OR %! OR BOTH! OR ME!", "% OWES ME NINE BILLION RINGS!", "I ASKED A CRATE. THE CRATE SAYS: %!",
-				"%, WHERE WERE YOU IN 1994?!", "% BREATHES VERY SUSPICIOUSLY!", "I VOTE FOR %! ELEVEN TIMES!", "I SAT ON %. FELT LIKE A ROBOT!" };
+				"%, WHERE WERE YOU IN 1994?!", "% BREATHES VERY SUSPICIOUSLY!", "I VOTE FOR %! ELEVEN TIMES!", "I SAT ON %. FELT LIKE A ROBOT!",
+				"% HAS ELBOWS! SPIES HAVE ELBOWS!", "IF % ISN'T THE SPY, I EAT MY CAP! AGAIN!", "% SAID GOOD MORNING! IT WAS NIGHT!", "I LICKED %! TASTES LIKE BATTERIES!",
+				"% IS UPSIDE DOWN! OH, WAIT! THAT'S ME!", "%! CONFESS! WHAT DID I DO?!", "I DREAMED OF %! ARREST MY PILLOW!", "% + % = SPY! THAT'S SCIENCE!",
+				"% IS TOO QUIET! % IS TOO LOUD! I'M PERFECT!", "I'VE NEVER SEEN %! WHO'S %?!", "% DIDN'T LAUGH AT MY BUTT! GUILTY!", "%'S MOM CALLED! SHE SAYS IT'S %!" };
 			static const char* const NONSENSE[] = {
 				"I WAS IN THE FRIDGE! ALL DAY!", "WHO'S THE SPY? IS IT A SANDWICH?", "I DID ALL THE JOBS! WITH MY BUTT!", "OBJECTION! I'M HUNGRY!",
 				"CAN WE VOTE FOR LUNCH INSTEAD?", "WAAAAAAAAAAAAAAAA!", "I'M NOT THE SPY! I'M THE BOSS!", "THE VENTS ARE TOO SMALL! I TRIED! TWICE!",
 				"I FARTED! DON'T TELL ANYBODY!", "THIS TABLE TASTES TERRIBLE!", "IF I'M THE SPY, WHERE'S MY MONEY?!", "I PRESSED THE BUTTON! WHICH BUTTON? ALL OF THEM!",
-				"SHHH! I'M THINKING! ...DONE! NOTHING!", "I CAN COUNT TO WAWA!" };
-			uint32 dice = mGame.getLines()[line].mTick * 40503u + (uint32)line * 2654435761u;
+				"SHHH! I'M THINKING! ...DONE! NOTHING!", "I CAN COUNT TO WAWA!", "MY CAP IS TOO LOW! WHO TURNED OFF THE LIGHTS?!", "I TRADED THE ENGINE FOR A HAM! GOOD HAM!",
+				"FUN FACT! I DON'T KNOW ANY!", "WAWA! WAWAWA! WA? WA!", "I FOUND A CAPSULE! IT WAS A TOILET! NOW IT ISN'T!", "WHO WANTS TO SEE ME EAT A CHAIR?!",
+				"I HAVE A PLAN! STEP ONE: WAWA! STEP TWO: ALSO WAWA!", "MY NOSE IS RINGING! HELLO? IT'S FOR YOU!", "I'M ALLERGIC TO MEETINGS! AND TO SHIRTS!",
+				"I PUT GARLIC IN THE ENGINE! YOU'RE WELCOME!", "THE FLOOR STARTED IT!", "I WON! WHAT ARE WE PLAYING?!", "I PUNCHED THE MOON ONCE! IT SAID SORRY!",
+				"DO THESE PANTS MAKE ME LOOK RICH?!", "MY THUMBS ARE ON THE RIGHT SIDE NOW!", "I'M DOING MY TAXES! WITH MY FEET! BURP!", "QUIET! MY BELLY IS TALKING! IT SAYS WAWA!",
+				"I WROTE A SONG! IT'S ALL TUBA! NO SONG!", "BREAKING NEWS! I BROKE THE NEWS!", "WHO PUT WATER IN THE WATER?!", "I'M NOT YELLING! THIS IS MY INDOOR FIST!" };
+
+			// What he answers if somebody talks to him. He gets about one word of it
+			static const char* const ANSWERS[NUM_WAWARIO_FIRST][6] = {
+				{ "OUT?! I'M ALREADY OUT! OF GARLIC!", "NO, YOU GET OUT! I PAID NOTHING FOR THIS SEAT!", "FINE! I'M LEAVING! ...I'M BACK! DID YOU CRY?!", "MAKE ME! NO, WAIT! MAKE ME A SANDWICH!", "GET OUT OF WHERE? MY SHOES?! NEVER!", "THE DOOR IS TOO SMALL! CUT IT WIDER!" },
+				{ "I AM?! ABOUT WHAT?! WHO CARES! WAHAHA!", "RIGHT? NO! LEFT! ALWAYS LEFT!", "FINALLY, A GENIUS! ALMOST LIKE ME!", "OF COURSE! NOW GIVE ME YOUR SHOES!", "@ IS MY BEST FRIEND! WHO'S @?!", "THEN IT'S DECIDED! WE EAT %!" },
+				{ "THINK?! NO THANKS, I JUST ATE!", "I THINK, THEREFORE I HAM!", "I THINK IT'S TUESDAY! ARREST TUESDAY!", "MY BRAIN SAYS %! MY BELLY SAYS PASTA!", "I THINK WITH MY FISTS! THEY SAY: OW!", "THINKING... THINKING... I SMELL TOAST!" },
+				{ "ASKED? NO, I'M WAWARIO! ASKED IS MY COUSIN!", "I ASKED ME! AND I SAID YES! TWICE!", "NOBODY?! TELL NOBODY I SAID HELLO!", "THEN ASK ME! ...I DON'T KNOW! NEXT!", "GOOD! BECAUSE THE ANSWER IS SOUP!", "NOBODY OWES ME MONEY, TOO!" },
+				{ "IN? I CAME THROUGH THE WALL! NICE WALL! IT WAS!", "THE DOOR WAS CLOSED! NOW IT'S FLAT!", "LET?! NOBODY LETS WAWARIO! WAWARIO LETS!", "% DID! FOR HALF A COOKIE!", "I WAS BORN IN THIS CHAIR! JUST NOW!", "I LIVE HERE! IN THE BOTTOM DRAWER!" },
+				{ "ME?! I CAN'T EVEN SPY MY OWN FEET!", "WRONG! I'M TWO SPIES! NO, THREE! I'M WIDE!", "SPY? I THOUGHT YOU SAID PIE! WHERE'S THE PIE?!", "I CONFESS! I ATE THE EVIDENCE! NEEDED SALT!", "IF I WAS A SPY, I'D HAVE A TINY MUSTACHE!", "SHHH! NOT SO LOUD! WAWARIO CAN HEAR YOU!" },
+				{ "UNDER THE TABLE! DON'T LOOK UNDER THE TABLE!", "WHERE WAS I? WHERE WASN'T I! I'M HUGE!", "IN THE VENT! ONLY MY LEFT HALF!", "WITH MY ALIBI! HIS NAME IS HAM!", "I WAS WEARING PANTS! WHERE? ON MY HEAD!", "IN THE BATHROOM! IT'S A POOL NOW!" },
+				{ "STOP? OK! ... ... ... I'M BACK!", "TALKING?! THIS IS SINGING! WAAAWAAAWAAA!", "I CAN'T HEAR YOU! I'M TALKING!", "PLEASE? THAT'S A FUNNY NAME! HI, PLEASE!", "I ONLY TALK WHEN I'M AWAKE! OR ASLEEP!", "STOP IS MY MIDDLE NAME! FULL STOP? NO STOP!" },
+				{ "THANKS! I CAN'T SEE ANYTHING!", "CAP? THAT'S MY FOREHEAD! IT'S RIPE!", "IT'S FULL OF SOUP! WANT A SIP?!", "NOT FOR SALE! NINE RINGS! EIGHT! TAKE IT!", "NICE FACE, @! WHERE DID YOU FIND IT?!", "THERE'S A SMALLER CAP UNDER IT! AND IT BITES!" },
+				{ "GARLIC?! WHERE?! THE MEETING IS OVER!", "WANT? I ALREADY ATE IT! AND THE PLATE!", "I'M SWEATING GARLIC! TASTE MY ARM!", "SOME?! ALL! ALL OF THE GARLIC!", "NO THANKS, I'M ON A DIET! JUST THE BUCKET!", "@ FOR PRESIDENT! OF GARLIC!" },
+				{ "TWO PLUS TWO IS WAWA! NEXT!", "THAT'S A TRICK! THERE'S NO TWO!", "TWENTY-TWO! I'M A MATH TEACHER! IN JAIL!", "PLUS?! I ONLY DO MINUS! GIVE ME YOUR RINGS!", "FISH! IS IT FISH? IT'S FISH!", "ONE... TWO... MANY... WAWA! DONE!" },
+				{ "THANK YOU! I'VE BEEN PRACTICING!", "THAT WAS MY PERFUME! IT'S CALLED: FRIDAY!", "IT WAS %! NO! I'M TOO PROUD! IT WAS ME!", "STINKS? THAT'S THE SMELL OF WINNING!", "WAIT UNTIL THE NEXT ONE! IT HAS A NAME!", "WAS THAT ME?! I WAS WONDERING, TOO!" }
+			};
+			static const char* const MORE_ANSWERS[NUM_WAWARIO_TALKS - NUM_WAWARIO_FIRST][2] = {
+				// About the cap
+				{ "OFF? THERE'S ANOTHER CAP UNDER IT!", "I CAN'T! IT'S HOLDING MY BRAIN IN!" },
+				{ "SEE? I SMELL MY WAY AROUND! @ SMELLS BLUE!", "I HAVEN'T SEEN ANYTHING SINCE 1994!" },
+				{ "I LEFT THEM AT HOME! THEY'RE WATCHING TV!", "EYES ARE FOR COWARDS!" },
+				{ "A CHAIR! A RUDE CHAIR!", "YOU'RE MY DENTIST! AND I'M NOT PAYING!" },
+				{ "SHHH! HE DOESN'T KNOW THAT I KNOW!", "THE CAP SAYS NO! THE CAP SAYS RUN!" },
+				// About soup
+				{ "NO! IT'S SHOE IN MY SOUP!", "IT'S THE SOUP OF THE DAY! WHICH DAY? YES!" },
+				{ "I ATE THE BOWL! IT WAS THE STARTER!", "THE BOWL IS ON HOLIDAY!" },
+				{ "THEN WHY IS MY FOOT FULL?!", "TELL THAT TO MY OTHER BOWL! THE LEFT ONE!" },
+				{ "FOOT! WITH A HINT OF FOOT!", "TUESDAY! IT'S BEEN TUESDAY SINCE MARCH!" },
+				{ "WELCOME TO THE FAMILY! HERE'S YOUR SHOE!", "NO SPOONS! WE DRINK LIKE HORSES!" },
+				// About a stolen shoe
+				{ "WHICH ONE? I ATE THE LEFT ONE!", "IT'S A HAT NOW! SHOW SOME RESPECT!" },
+				{ "I'M WEARING NINE! THAT'S HOW!", "THEN WHY IS IT LAUGHING?!" },
+				{ "TWO SO FAR! THE YEAR IS YOUNG!", "LIAR! I COUNTED! ONE! AND THE OTHER ONE!" },
+				{ "IT FITS MY NOSE! LOOK! HONK!", "THE SHOE IS RIGHT! MY FOOT IS WRONG!" },
+				{ "NO THANKS! SHOES ARE STUPID!", "I DON'T WANT THEM! THEY HAD FEET IN THEM!" },
+				// About the real one
+				{ "NO! HE'S IN THE BATHROOM! SINCE MAY!", "REAL? I'M EXTRA REAL! WITH CHEESE!" },
+				{ "HERE'S MY PASSPORT! IT SAYS: HAM!", "LOOK! A PICTURE OF ME! AS A HAM!" },
+				{ "I WAS YOUNG! I NEEDED THE HAM!", "THAT'S MY GOOD SIDE!" },
+				{ "THEN WHO HAVE I BEEN EATING?!", "WE TAKE TURNS! TODAY I'M THE LOUD ONE!" },
+				{ "HAM FOR PRESIDENT! DOWN WITH ME!", "TRAITOR! THE HAM WAS NICE TO YOU!" },
+				// About numbers
+				{ "ONE! TWO! MANY! LUNCH!", "OF COURSE! ELEVEN! TWELVE! LUNCH!" },
+				{ "IT'S BETWEEN TWELVE AND ONE! LOOK IT UP!", "THEN WHAT COMES BEFORE DINNER, SMARTY?!" },
+				{ "DON'T YOU DARE AGREE WITH ME!", "ALMOST IS MY FAVORITE NUMBER!" },
+				{ "DINNER! I'M A SCIENTIST!", "A BIGGER BELLY! THAT'S GEOMETRY!" },
+				{ "MATH IS OVER! TELL THE CHILDREN!", "WHERE'S MY PRIZE?! IS IT LUNCH?!" },
+				// About a chair
+				{ "IT SAYS WAWARIO ON IT! IN GRAVY!", "WRONG! IT'S MY BUTT'S CHAIR! ASK IT!" },
+				{ "I GAVE IT FREEDOM! FROM LEGS!", "IT WAS TOO TALL! NOW IT'S A FLOOR!" },
+				{ "THEN IT CAN HAVE YOURS!", "SNAKES DON'T! AND NOBODY YELLS AT SNAKES!" },
+				{ "IT BIT ME! LOOK! NO, LOWER!", "HISSSS! SEE?! THAT WASN'T ME!" },
+				{ "GOOD! IT SMELLS FEAR! AND FEET!", "HOLD MY HAND! NOT THAT ONE! THE BIG ONE!" },
+				// About a lamp
+				{ "MY WIFE! SHE'S VERY BRIGHT!", "SHHH! SHE'S SLEEPING! SOMEBODY SWITCHED HER OFF!" },
+				{ "A LAMP?! WE'VE BEEN MARRIED FOR SIX YEARS!", "DON'T LISTEN TO @, DARLING! YOU GLOW!" },
+				{ "SHE SAID YES! SHE BLINKED TWICE!", "IT WASN'T MY IDEA! SHE ASKED ME!" },
+				{ "HOW DARE YOU! SHE'S IN A GOOD MOOD!", "I TRIED! SHE TURNED ME OFF!" },
+				{ "SHE FORGIVES YOU! SHE'S A WARM PERSON!", "TOO LATE! SHE'S LEAVING ME FOR @!" },
+				// About his family
+				{ "THE FRIDGE! BORN AND RAISED!", "FROM THE FRIDGE! SECOND SHELF!" },
+				{ "THEN WHY AM I SO COOL?!", "MY BROTHER WAS! HE'S A YOGURT!" },
+				{ "WE'RE VERY CULTURED!", "ONLY MY BROTHER! DAD IS A SAUSAGE!" },
+				{ "EXPIRED! BUT HE'S STILL GROWING!", "GREEN! HE'S NEVER LOOKED BETTER!" },
+				{ "HE SAYS HI! WITH FUR!", "I CAN'T! I HAD BREAKFAST!" },
+				// About rings
+				{ "I PAID YOU BACK! TOMORROW!", "YOU'LL GET THEM TOMORROW! LIKE YESTERDAY!" },
+				{ "HERE! IT'S AN ONION! SAME THING!", "DEAL! ONE ONION RING! WITHOUT THE RING!" },
+				{ "DON'T CRY! OH, THAT'S THE ONION!", "COLLECT A HUNDRED AND YOU STINK FOREVER!" },
+				{ "NOW YOU'VE HURT ITS FEELINGS! ALL LAYERS!", "THEN GIVE IT BACK! PLUS TWO! FOR THE RIDE!" },
+				{ "WITH INTEREST! THAT'S A WHOLE SALAD!", "NINE BILLION! OR A HUG! NO! ONIONS!" },
+				// About yelling
+				{ "I'M NOT YELLING! I'M WHISPERING FROM FAR AWAY!", "WHAT?! I CAN'T HEAR YOU! I'M YELLING!" },
+				{ "I LEFT IT OUTDOORS!", "THIS IS IT! THE OTHER ONE BREAKS SHIPS!" },
+				{ "wawa. ...OW! NEVER AGAIN!", "I AM WHISPERING! IN CAPITAL LETTERS!" },
+				{ "BECAUSE IT'S FUN! ADMIT IT!", "WELCOME TO THE LOUD SIDE!" },
+				{ "DRINK SOME WATER! LOUD WATER!", "LET IT OUT! ALL OF IT! WAAAAAA!" },
+				// About a door
+				{ "WE HAD A FIGHT! IT STARTED IT!", "I OPENED IT! ALL OF IT!" },
+				{ "IT SAID PUSH! SO I PUNCHED!", "DOORS ARE JUST SHY WALLS!" },
+				{ "I DID! WITH MY FACE!", "KNOCK KNOCK! WHO'S THERE? NOT THE DOOR!" },
+				{ "SORRY, DOOR! IT'S NOT YOU, IT'S YOUR HINGES!", "IT SHOULD APOLOGIZE TO MY NOSE!" },
+				{ "YOU TALK TO DOORS?! WEIRDO!", "DOORS LIE! LOOK AT IT! LYING THERE!" },
+				// About a crate
+				{ "EASY! IT'S THAT CRATE! LOOK AT ITS FACE!", "FOUND THEM! IT'S THE CRATE! CASE CLOSED!" },
+				{ "THAT'S WHAT A CRATE WOULD SAY!", "IT HAS A LID! WHAT IS IT HIDING?!" },
+				{ "WHOSE SOCKS?! AHA! SPY SOCKS!", "THEN THE SOCKS DID IT! TOGETHER!" },
+				{ "NOW YOU'RE THINKING! DOES IT HURT?!", "TOO QUIET! ALMOST LIKE A CRATE!" },
+				{ "NO! SHE HAS A FAMILY! OF SOCKS!", "JUSTICE! NOW WHO WANTS SOCKS?!" },
+				// About the sea
+				{ "IT'S SALTY! IT'S WET! IT'S GOT FISH! SOUP!", "THEN WHY DOES IT COME WITH FISH IN IT?!" },
+				{ "IT WAS! YOU LET IT GET COLD! ALL OF IT!", "TELL THAT TO LAVA REEF! THAT'S CHILI!" },
+				{ "THOSE ARE THE NOODLES!", "THEY'RE NOT SWIMMING! THEY'RE SEASONING!" },
+				{ "CRACKERS! DUH!", "THE EDGE OF THE PLATE! DON'T EAT THE UMBRELLAS!" },
+				{ "YES! AND YOU NEVER PAID! WAITER!", "AND YOU DIDN'T EVEN WASH! YOU'RE THE FLAVOR!" },
+				// Confused
+				{ "NO IDEA! I ONLY SAY THEM!", "MEAN?! I'M VERY NICE! TAKE THAT BACK!" },
+				{ "SENSE? I HAD ONE! I SAT ON IT!", "THANK YOU! I WORKED HARD ON THAT!" },
+				{ "WHO? ME? WHEN? WHAT? LUNCH?", "NO! THAT WAS MY BELLY! LET IT FINISH!" },
+				{ "I FEEL EVERYTHING! MOSTLY ITCHY!", "I CAN'T FEEL MY MUSTACHE!" },
+				{ "I'VE BEEN LOST SINCE BREAKFAST! FOLLOW ME!", "LOST? I WON! AGAINST THE MAP!" },
+				{ "YES! KNOCK KNOCK! WAWA! WAHAHAHA!", "NO! THIS IS A SANDWICH! PAY ATTENTION!" },
+				{ "WAAAAAAAA... WAAAAAAAAA... FORGOT IT!", "AGAIN?! I DIDN'T LISTEN THE FIRST TIME!" },
+				{ "WORK?! WHO SAID WORK?! CALL THE POLICE!", "I'M THE MANAGER! OF THIS CORNER!" },
+				// Annoyed
+				{ "TOO LATE! TASTES LIKE @!", "BUT IT LICKED ME FIRST!" },
+				{ "THAT'S CALLED THINKING! STOP IT!", "GOOD! MINE'S EMPTY! WE CAN SHARE!" },
+				{ "MOM?! TELL HER I'M A DOCTOR! WAWA, M.D.!", "NOT MOM! SHE PUNCHES HARDER THAN ME!" },
+				{ "DUMBER?! WAIT UNTIL YOU SEE ME TOMORROW!", "I'M NOT EVEN TRYING YET! WATCH! ...DUH!" },
+				{ "NICE TO MEAT YOU, TOO! WHERE'S THE MEAT?!", "THEN WHY ISN'T ANYBODY WRESTLING?!" },
+				{ "THERE'S ONE IN THE FRIDGE! HE'S COLD!", "ANOTHER ONE?! I'D HAVE TO SHARE THE PANTS!" },
+				{ "STOP? OK! ... ... ... DID YOU MISS ME?!", "I CAN'T! I'M DOWNHILL!" },
+				{ "LUNCH IS THE FIGHT! THE LASAGNA HAS A KNIFE!", "DEAL! BRING TWO FISTS AND A NAPKIN!" },
+				// Desperate
+				{ "WHERE?! IS IT A BIG PIE?!", "I KNOW! I'VE HIRED THEM!" },
+				{ "WHO'S SPY? DOES SPY HAVE SNACKS?", "FINE! SPY, GO TO YOUR ROOM!" },
+				{ "IT WAS ME! GOODBYE! I WAS SO YOUNG!", "GONE? I THOUGHT THIS WAS A BIRTHDAY!" },
+				{ "I WIN! WHAT WERE WE PLAYING?!", "NOBODY WINS! EXCEPT ME! WAHAHA!" },
+				{ "I WAS A SWAN! LOOK AT US NOW!", "IT GOES AWAY! LIKE HAIR!" },
+				{ "A POINT?! WHERE?! GET IT OFF ME!", "NO, IT'S A SPOON! LOOK! SPOON!" },
+				{ "GREEN IS SO LOUD TODAY! SHUT UP, GREEN!", "WHAT DOES PURPLE SAY?! IS IT ABOUT ME?!" },
+				{ "VOTE? I ATE THE BOX! IT WAS A BOX, RIGHT?!", "I VOTE WE DON'T! ALL FOR ME? ME! DONE!" },
+				// And that was it
+				{ "WAWA!!!", "WATCH YOUR LANGUAGE, @!" },
+				{ "WAWA! BUT WITH A HARD W! WAWA!", "I'VE NEVER HEARD IT SAID SO BEAUTIFULLY!" },
+				{ "KNEEL! NO, LOWER! I DROPPED A MEATBALL!", "I MAKE @ THE DUKE OF THE TOILET!" },
+				{ "FINALLY WE MEET! WHERE'S YOUR PICKLE?!", "DON'T SAY THAT! I'M STILL HUNGRY!" },
+				{ "THEN I'M @! OH NO! I'M UGLY!", "NICE TO MEET ME! I'M A BIG FAN!" },
+				{ "WAAAAAAAAAAAAAAAAAAAAAAAAAAA!", "SHHH! YOU'LL WAKE UP THE BADNIKS! WAAAAA!" },
+				{ "CHECK YOUR UNDERPANTS! THERE'S A NAME IN IT!", "YOU'RE THE LAMP! IT ALL MAKES SENSE NOW!" },
+				{ "I DO! YOU MAY NOW KISS THE LID!", "SHE'S TOO GOOD FOR ME! SHE HAS CORNERS!" }
+			};
+			// Even if nobody talks to him, he overhears something, and gets it wrong
+			static const char* const PLACES[] = { "#?! IS THAT WHERE THE CHEESE IS?!", "#? I WAS THERE! I ATE THE CARPET!", "#? GONE! I SOLD IT!", "DON'T GO TO #! I WAS JUST THERE! PHEW!", "#? SOUNDS EXPENSIVE! I'LL TAKE TWO!", "# IS MINE NOW! I LICKED IT!" };
+			static const char* const PEOPLE[] = { "&?! ISN'T THAT A KIND OF NOODLE?!", "LEAVE & ALONE! OR DON'T! PUNCH &!", "&? I THOUGHT THAT WAS A LAMP!", "YES! NO! & IS A SPY AND SO IS THIS SPOON!", "I'M ON &'S SIDE! THE LEFT SIDE! MOVE!", "& AND ME ARE TWINS! I'M THE PRETTY ONE!", "DID @ SAY &? I HEARD: MORE FOOD!" };
+			static const char* const QUESTIONS[] = { "PICK ME! PICK ME! WHAT WAS THE QUESTION?!", "YES! NO! C! THE ANSWER IS C!", "I KNOW THIS ONE! IT'S A HORSE!", "GOOD QUESTION, @! BAD FACE, THOUGH!", "ASK MY LAWYER! HE'S A CRATE!", "I'LL ANSWER THAT! FOR MONEY!" };
+			static const char* const DENIALS[] = { "WASN'T YOU? WASN'T ME! THEN WE'RE DONE! LUNCH!", "THAT'S WHAT I SAID WHEN I DID IT!", "I BELIEVE @! I ALSO BELIEVE IN CHEESE!", "OK! THEN IT WAS ME! WAIT, WHAT WAS?!", "@ IS LYING! OR SITTING! I CAN'T SEE!" };
+			static const char* const JOBS[] = { "WORK?! THAT'S A BAD WORD! WASH YOUR MOUTH!", "I HAD A JOB ONCE! IT GOT AWAY!", "I FIXED A MACHINE! NOW IT'S A SALAD!", "JOBS ARE FOR PEOPLE WITH KNEES!" };
+			static const char* const VOTES[] = { "VOTE?! I VOTE FOR ME! AS KING!", "I ALREADY VOTED! I ATE THE PAPER!", "SKIP? I CAN'T SKIP! I'M TOO ROUND!", "I VOTE WAWA! WHO'S WITH ME?! WAWA!", "PROOF? I HAVE PROOF! IT'S IN MY SOCK!" };
+
+			const Line& heard = mGame.getLines()[line];
+			uint32 dice = heard.mTick * 40503u + (uint32)line * 2654435761u;
 			const auto roll = [&dice](uint32 range)
 			{
 				dice = dice * 1103515245u + 12345u;
 				return (dice >> 16) % range;
 			};
-			if (line == 1)
-				return HELLOS[roll(sizeof(HELLOS) / sizeof(HELLOS[0]))];
-			if (roll(5) < 2)
-				return NONSENSE[roll(sizeof(NONSENSE) / sizeof(NONSENSE[0]))];
-			std::string text = BLAMES[roll(sizeof(BLAMES) / sizeof(BLAMES[0]))];
+			// Around each list in steps, so that he doesn't tell the same one twice in a meeting
+			const uint32 start = mGame.getLines()[0].mTick;
+			const auto step = [&](uint32 range)  { return (start / 3 + (uint32)line * ((range % 7 != 0) ? 7 : 5)) % range; };
+			#define PICK_FROM(list)	list[step((uint32)(sizeof(list) / sizeof(list[0])))]
+			std::string text;
+			if (heard.mSay == Say::WAWARIO)
+			{
+				// Not the same twice, as long as there's something else
+				const int which = std::max((int)heard.mExtra, 0) % NUM_WAWARIO_TALKS;
+				int before = 0;
+				for (int k = 0; k < line; ++k)
+					before += (mGame.getLines()[k].mSay == Say::WAWARIO && mGame.getLines()[k].mExtra == heard.mExtra) ? 1 : 0;
+				const uint32 number = mGame.getLines()[0].mTick / 7 + (uint32)before;
+				text = (which < NUM_WAWARIO_FIRST) ? ANSWERS[which][number % 6] : MORE_ANSWERS[which - NUM_WAWARIO_FIRST][(number + (uint32)which) % 2];
+			}
+			else if (line == 1)
+				text = mGame.getHoles().empty() ? PICK_FROM(HELLOS) : PICK_FROM(RETURNS);
+			else if (roll(9) < 4)
+			{
+				switch (heard.mSay)
+				{
+					case Say::MYJOB: case Say::NOJOB: case Say::WORKING: case Say::JOBSFIRST: case Say::ASK_JOB: case Say::REPAIR: case Say::LAZY:
+						text = PICK_FROM(JOBS);  break;
+					case Say::ASK_VOTE: case Say::ASK_SKIP: case Say::ASK_PROOF: case Say::NOPROOF: case Say::VOTEFOR: case Say::SKIP: case Say::PROOF:
+						text = PICK_FROM(VOTES);  break;
+					case Say::DENY: case Say::TRUSTME: case Say::NOTSELF: case Say::LOST: case Say::DARK: case Say::COINCIDENCE: case Say::SORRY:
+						text = PICK_FROM(DENIALS);  break;
+					default:
+						if (isQuestion(heard.mSay) || isAskingAll(heard.mSay) || heard.mSay == Say::ASK_ALL)
+							text = PICK_FROM(QUESTIONS);
+						else if (heard.mPlace >= 0 && (heard.mWho < 0 || roll(2) == 0))
+							text = PICK_FROM(PLACES);
+						else if (heard.mWho >= 0)
+							text = PICK_FROM(PEOPLE);
+						break;
+				}
+			}
+			if (text.empty())
+				text = (roll(5) < 2) ? PICK_FROM(NONSENSE) : PICK_FROM(BLAMES);
+			#undef PICK_FROM
+
 			std::vector<int> names;
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
 			{
 				if (!mGame.getPlayer(k).mIsOut)
 					names.push_back(k);
 			}
-			for (size_t at = text.find('%'); at != std::string::npos && !names.empty(); at = text.find('%'))
+			std::string result;
+			for (const char ch : text)
 			{
-				const size_t which = roll((uint32)names.size());
-				text.replace(at, 1, mNames[names[which]]);
-				names.erase(names.begin() + which);
+				if (ch == '%' && !names.empty())
+				{
+					const size_t which = roll((uint32)names.size());
+					result += mNames[names[which]];
+					names.erase(names.begin() + which);
+				}
+				else if (ch == '@')
+					result += mNames[heard.mFrom];
+				else if (ch == '&' && heard.mWho >= 0)
+					result += mNames[heard.mWho];
+				else if (ch == '#' && heard.mPlace >= 0)
+				{
+					for (const char letter : getPlaceText(heard.mPlace, false))
+						result += (char)std::toupper((unsigned char)letter);
+				}
+				else
+					result += ch;
 			}
-			return text;
+			return result;
 		}
 
 		void Show::renderChat(const Recti& rect, float alpha)
@@ -3660,13 +3993,25 @@ namespace n3ds
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			const Player& me = mGame.getPlayer(mMe);
 			const int count = mGame.getNumPlayers();
-			const int rows = (count + 4) / 5;
+			const int places = count + (mGame.isWawarioAround() ? 1 : 0);
+			const int perRow = (places > 20) ? 7 : 5;
+			const int step = 390 / perRow;
+			const int rows = (places + perRow - 1) / perRow;
 			const int height = 168 / rows;
-			for (int k = 0; k < count; ++k)
+			for (int k = 0; k < places; ++k)
 			{
+				const int inRow = std::min(perRow, places - k / perRow * perRow);
+				const Recti rect(200 - inRow * step / 2 + (k % perRow) * step, 20 + k / perRow * height, step - 2, height - 2);
+				if (k == count)
+				{
+					// He's put himself on the ballot. As a candidate
+					const bool isChosen = (mCursor > count && !me.mIsOut);
+					drawBox(drawer, rect, isChosen ? withAlpha(GOLD, alpha) : withAlpha(PURPLE, alpha), isChosen ? Color(0.34f, 0.28f, 0.10f, alpha) : Color(0.22f, 0.08f, 0.32f, alpha));
+					mArt.drawProp(((int)(mClock * 4.0f) & 1) ? props::WAWARIO_LAUGH1 : props::WAWARIO_LAUGH0, (float)(rect.x + rect.width / 2), (float)(rect.y + rect.height - 3), false, Color(1.0f, 1.0f, 1.0f, alpha), clamp((float)(rect.height - 18) / 100.0f, 0.2f, 0.6f));
+					drawer.printText(global::mOxyfontTiny, Recti(rect.x, rect.y + 4, rect.width, 8), "WAWARIO", 5, withAlpha(0xffe040, alpha));
+					continue;
+				}
 				const Player& player = mGame.getPlayer(k);
-				const int inRow = std::min(5, count - k / 5 * 5);
-				const Recti rect(200 - inRow * 39 + (k % 5) * 78, 20 + k / 5 * height, 76, height - 2);
 				const bool isChosen = (mCursor == k && !me.mIsOut);
 				const bool hasVoted = (!player.mIsOut && mGame.getVote(k) != Game::NO_VOTE);
 				const float light = player.mIsOut ? 0.3f : 1.0f;
@@ -3677,7 +4022,7 @@ namespace n3ds
 				else
 				{
 					drawer.drawRect(Recti(rect.x + 8, rect.y + rect.height - 8, rect.width - 16, 2), Color(0.3f, 0.36f, 0.62f, alpha));
-					mArt.drawCharacter(mIsBadnik[k], mFigure[k], Pose::STAND, mClock * 60.0f, (float)(rect.x + rect.width / 2), (float)(rect.y + rect.height - 8), (k % 5) < 2 || ((k % 5) == 2 && (k & 1)), white);
+					mArt.drawCharacter(mIsBadnik[k], mFigure[k], Pose::STAND, mClock * 60.0f, (float)(rect.x + rect.width / 2), (float)(rect.y + rect.height - 8), (k % perRow) < 2 || ((k % perRow) == 2 && (k & 1)), white);
 				}
 				Color color = getNameColor(k, alpha);
 				color.r *= light;
@@ -3705,6 +4050,8 @@ namespace n3ds
 				text = canSpeedUp() ? "Flickies can't vote. Hold R: faster" : "Flickies can't vote";
 			else if (hasVoted)
 				text = "Waiting for the others...";
+			else if (mCursor > count)
+				text = "Kick out Wawario? Good luck with that!";
 			else if (mCursor < count)
 				text = (mCursor == mMe) ? std::string("That's you!") : ("Throw out " + mNames[mCursor] + "?");
 			drawer.printText(global::mOxyfontRegular, Recti(200, 194, 0, 10), text, 5, (me.mIsOut || hasVoted) ? withAlpha(BLUE, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
@@ -3860,6 +4207,13 @@ namespace n3ds
 			const int thrown = mGame.getThrown();
 			const int count = mGame.getNumPlayers();
 
+			const auto getVoteFor = [&](int target)  { return (target < count) ? target : (target == count) ? Game::SKIP_VOTE : Game::WAWARIO_VOTE; };
+			if (mReturnStep == 4)
+			{
+				renderReturn(mPhaseTime - 1.6f, alpha);
+				return;
+			}
+
 			// Who has voted for whom
 			drawer.drawRect(Recti(0, 0, 400, 62), Color(0.0f, 0.0f, 0.05f, alpha * 0.65f));
 			// Closer together if they've all got their own opinion
@@ -3868,11 +4222,11 @@ namespace n3ds
 			for (; step > 5; --step)
 			{
 				int needed = 0;
-				for (int target = 0; target <= count; ++target)
+				for (int target = 0; target <= count + 1; ++target)
 				{
 					int votes = 0;
 					for (int k = 0; k < count; ++k)
-						votes += (mGame.getVote(k) == ((target < count) ? target : Game::SKIP_VOTE)) ? 1 : 0;
+						votes += (mGame.getVote(k) == getVoteFor(target)) ? 1 : 0;
 					needed += (votes == 0) ? 0 : (std::max(votes * step + 6, least) + 6);
 				}
 				if (needed <= 386)
@@ -3880,21 +4234,21 @@ namespace n3ds
 				least = std::max(least - 3, 28);
 			}
 			int x = 10;
-			for (int target = 0; target <= count; ++target)
+			for (int target = 0; target <= count + 1; ++target)
 			{
 				int votes = 0;
 				for (int k = 0; k < count; ++k)
-					votes += (mGame.getVote(k) == ((target < count) ? target : Game::SKIP_VOTE)) ? 1 : 0;
+					votes += (mGame.getVote(k) == getVoteFor(target)) ? 1 : 0;
 				if (votes == 0)
 					continue;
 				const int width = std::max(votes * step + 6, least);
 				if (x + width > 396)
 					break;
-				drawer.printText(global::mOxyfontTiny, Recti(x, 5, 0, 8), (target < count) ? mNames[target] : std::string("skipped"), 4, (target == thrown) ? withAlpha(GOLD, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontTiny, Recti(x, 5, 0, 8), (target < count) ? mNames[target] : std::string((target == count) ? "skipped" : "WAWARIO"), 4, (target == thrown || (target > count && mGame.isWawarioThrown())) ? withAlpha(GOLD, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
 				int slot = 0;
 				for (int k = 0; k < count; ++k)
 				{
-					if (mGame.getVote(k) != ((target < count) ? target : Game::SKIP_VOTE))
+					if (mGame.getVote(k) != getVoteFor(target))
 						continue;
 					if (mPhaseTime > 0.25f + (float)slot * 0.12f)
 						mArt.drawPortrait(mIsBadnik[k], mFigure[k], Recti(x + slot * step, 16, 24, 24), Color(1.0f, 1.0f, 1.0f, alpha));
@@ -3908,6 +4262,11 @@ namespace n3ds
 				drawer.printText(global::mOxyfontTiny, Recti(200, 53, 0, 8), "A SWAPPER! THE VOTES FOR " + mNames[mGame.getSwap(0)] + " AND " + mNames[mGame.getSwap(1)] + " TRADE PLACES", 5, withAlpha(PURPLE, alpha));
 
 			const float time = mPhaseTime - 1.6f;
+			if (mGame.isWawarioThrown())
+			{
+				renderReturn(time, alpha);
+				return;
+			}
 			if (thrown < 0)
 			{
 				if (time > 0.0f)
@@ -3961,6 +4320,109 @@ namespace n3ds
 					}
 				}
 			}
+		}
+
+		void Show::renderReturn(float time, float alpha)
+		{
+			if (time <= 0.0f)
+				return;
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const Color white(1.0f, 1.0f, 1.0f, alpha);
+			const bool returns = mGame.hasWawarioReturned();
+			const auto getX = [](float at)  { return 420.0f - at * 110.0f; };
+			const auto getY = [](float at)  { return 120.0f + 18.0f * std::sin(at * 1.4f) + at * 6.0f; };
+			const auto shout = [&](const std::string& text, float x, float y)
+			{
+				drawer.printText(global::mOxyfontSmall, Recti(clamp(roundToInt(x), 85, 315) + (((int)(time * 30.0f) & 1) ? 1 : -1), roundToInt(y), 0, 10), text, 5, withAlpha(0xffe040, alpha));
+			};
+			if (!returns || time < RETURN_TIMES[0])
+			{
+				// Bye bye! It looks the same in both cases
+				static const props::Prop SPIN[4] = { props::WAWARIO_SPIN0, props::WAWARIO_SPIN1, props::WAWARIO_SPIN2, props::WAWARIO_SPIN3 };
+				const float size = std::max(1.0f - time * 0.13f, 0.25f);
+				mArt.drawProp(SPIN[(int)(time * 14.0f) & 3], getX(time), getY(time) + 45.0f * size, false, white, size);
+				if (time < 2.0f)
+					shout("NOT THE CAAAAP!!!", getX(time), getY(time) - 62.0f);
+				drawer.printText(global::mOxyfontRegular, Recti(200, 178, 0, 10), std::string("WAWARIO has to leave the ") + getMap().mPlace + "...", 5, white);
+				if (time > 1.5f)
+					drawer.printText(global::mSonicFontB, Recti(200, 196, 0, 10), "FINALLY!", 5, withAlpha(GREEN, alpha));
+				if (time > 2.9f)
+					drawer.printText(global::mOxyfontSmall, Recti(200, 216, 0, 10), "But somebody here is still a spy...", 5, withAlpha(BLUE, alpha));
+				return;
+			}
+			const float x = getX(RETURN_TIMES[0]);
+			const float y = getY(RETURN_TIMES[0]) + 26.0f;
+			const float size = 1.0f - RETURN_TIMES[0] * 0.13f;
+			if (time < RETURN_TIMES[2])
+			{
+				// Wait a moment...
+				const bool isReady = (time >= RETURN_TIMES[1]);
+				const float shake = isReady ? (((int)(time * 40.0f) & 1) ? 2.0f : -2.0f) : 0.0f;
+				mArt.drawProp(isReady ? props::WAWARIO_UPPER0 : (((int)(time * 8.0f) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1), x + shake, y + (isReady ? 6.0f : 0.0f), false, white, size);
+				shout(isReady ? "SUUUPERRR..." : "WAHAHAHA! NOPE!", x, y - 84.0f);
+				drawer.printText(global::mOxyfontRegular, Recti(200, 178, 0, 10), isReady ? "Oh no." : "Wait. What is he doing?", 5, white);
+				return;
+			}
+			if (time < RETURN_TIMES[3])
+			{
+				// Up, and right at the ship. There's nothing below him, but nobody has told him
+				const float way = (time - RETURN_TIMES[2]) / (RETURN_TIMES[3] - RETURN_TIMES[2]);
+				for (int k = 4; k >= 0; --k)
+				{
+					const float at = way - (float)k * 0.07f;
+					if (at < 0.0f)
+						continue;
+					const float near = at * at * at;				// Up first, and then right into the picture
+					mArt.drawProp(props::WAWARIO_JUMP, x + (200.0f - x) * at, y - 62.0f * std::sin(std::min(at * 1.5f, 1.0f) * 1.571f) + 200.0f * near, false, Color(1.0f, 1.0f, 1.0f, (k == 0) ? alpha : (alpha * 0.10f * (float)(5 - k))), size + near * 2.8f);
+				}
+				for (int k = 0; k < 9; ++k)
+				{
+					const float angle = (float)k * 0.698f;
+					const float far = way * 130.0f;
+					drawer.drawRect(Recti(roundToInt(x + std::cos(angle) * far), roundToInt(y + 4.0f + std::sin(angle) * far * 0.25f), 6, 3), Color(1.0f, 1.0f, 1.0f, alpha * (1.0f - way)));
+				}
+				drawer.printText(global::mSonicFontB, Recti(200, 186, 0, 10), "SUPER JUMP!!!", 5, withAlpha(((int)(time * 16.0f) & 1) ? GOLD : 0xffffff, alpha));
+				return;
+			}
+
+			// Right through the wall
+			const Game::Hole& hole = mGame.getHoles().back();
+			const float since = time - RETURN_TIMES[3];
+			const int shakeY = (mShake > 0.0f) ? (((int)(mShake * 30.0f) & 1) ? 3 : -3) : 0;
+			const int left = clamp(200 - hole.mX, 400 - ROOM_WIDTH, 0);
+			const int top = 40 + shakeY;
+			mArt.drawSky((int)(mClock * 26.0f), Recti(0, 0, 400, 240), Color(0.9f, 0.9f, 1.0f, alpha));
+			mArt.drawRoom(hole.mRoom, left, top, white);
+			drawer.drawRect(Recti(0, 0, 400, 40), withAlpha(NAVY, alpha));
+			drawer.drawRect(Recti(0, 40 + DECK_HEIGHT, 400, 240 - 40 - DECK_HEIGHT), withAlpha(NAVY, alpha));
+			const float holeX = (float)(left + hole.mX);
+			const float floor = (float)(top + FLOOR_Y);
+			const float side = (holeX > 200.0f) ? -1.0f : 1.0f;
+			for (int k = 0; k < 26 && since < 1.6f; ++k)
+			{
+				// A lot of wall
+				const float speedX = std::cos((float)k * 2.4f) * (50.0f + (float)(k * 29 % 80));
+				const float speedY = -60.0f - (float)(k * 37 % 110);
+				const float pieceY = floor - 60.0f + speedY * since + 260.0f * since * since;
+				const int piece = 3 + k % 5;
+				if (pieceY < floor)
+					drawer.drawRect(Recti(roundToInt(holeX + speedX * since), roundToInt(pieceY), piece, piece), withAlpha((k & 1) ? 0x806848 : 0x584838, alpha));
+			}
+			if (since < 0.45f)
+			{
+				const float at = since / 0.45f;
+				mArt.drawProp(props::WAWARIO_JUMP, holeX + side * 96.0f * at, floor - 5.0f - 40.0f * std::sin(at * 3.14f), false, white, 1.0f + 0.5f * std::sin(at * 3.14f));
+			}
+			else
+			{
+				mArt.drawProp(((int)(since * 8.0f) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1, holeX + side * 96.0f, floor, false, white);
+				shout((since < 2.2f) ? "WAWARIO IS BAAACK!" : "NICE WALL! IT WAS!", holeX + side * 96.0f, floor - 90.0f);
+			}
+			drawer.printText(global::mSonicFontB, Recti(200, 14, 0, 10), "HE IS BACK!", 5, withAlpha(GOLD, alpha));
+			if (since > 0.9f)
+				drawer.printText(global::mOxyfontRegular, Recti(200, 206, 0, 10), "There's a new window " + getPlaceText(hole.mRoom, true) + "...", 5, white);
+			if (since < 0.25f)
+				drawer.drawRect(Recti(0, 0, 400, 240), Color(1.0f, 1.0f, 1.0f, alpha * (1.0f - since * 4.0f)));
 		}
 
 		void Show::renderResult(float alpha)

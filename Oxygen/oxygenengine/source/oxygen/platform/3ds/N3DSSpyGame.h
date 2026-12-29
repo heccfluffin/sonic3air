@@ -304,6 +304,7 @@ namespace n3ds
 			HARDJOB,		// Place, and which one it was
 			HARDSAW,		// Who. From one of those who accuse them
 			HARDVENT,		// Who, and place
+			WAWARIO,		// Something for Wawario, who thinks he's part of the meeting. Extra: which one
 			_NUM
 		};
 		struct Line
@@ -318,6 +319,13 @@ namespace n3ds
 			uint32_t mTick = 0;
 		};
 		static const int NUM_VARIANTS = 5;			// At most
+		static const int NUM_WAWARIO_FIRST = 12;	// What one could tell him
+		static const int NUM_ARGUMENTS = 13;		// Then they're arguing with him, about something different each time. It doesn't get any better
+		static const int ARGUMENT_LENGTH = 5;
+		static const int NUM_WAWARIO_REACTIONS = 8;	// And that's what it does to them: from confused to lost, in four steps
+		static const int FIRST_REACTION = NUM_WAWARIO_FIRST + NUM_ARGUMENTS * ARGUMENT_LENGTH;
+		static const int NUM_WAWARIO_TALKS = FIRST_REACTION + 4 * NUM_WAWARIO_REACTIONS;
+		static const int WAWARIO_POINT = FIRST_REACTION + 2 * NUM_WAWARIO_REACTIONS + 5;		// Somebody thinks that he's right
 		bool needsWho(Say say);
 		bool needsPlace(Say say);
 		bool hasExtra(Say say);
@@ -430,6 +438,8 @@ namespace n3ds
 			bool mMelts = false;
 		};
 		static const int LAUNCH_TICKS = 50;		// Wawario winds up
+		static const int BONK_TICKS = 18;		// ... not as long for a normal punch
+		static const int BURP_TICKS = 34;		// ... and takes a deep breath
 		static const int MELT_TICKS = 14 * TICKS;
 
 		struct Bomb { float mX = 0.0f; int mDeck = 0; int mTicks = 0; int mBy = -1; };
@@ -563,6 +573,17 @@ namespace n3ds
 			inline const std::vector<Bomb>& getBombs() const  { return mBombs; }
 			bool canUseOther(int player) const;
 			inline const Visitor& getVisitor() const	{ return mVisitor; }
+			inline bool hasVisited() const				{ return mHasVisited; }
+			// Throwing him out works sometimes. And sometimes he jumps right back in, through a wall. The holes stay there for the rest of the round
+			struct Hole { int mRoom, mX; };				// In the room
+			static const int MAX_HOLES = 4;
+			static const int HOLE_REACH = 48;			// To both sides
+			inline bool isWawarioAround() const			{ return mHasVisited && !mIsWawarioGone; }
+			int getWawarioStep() const;					// How far he's driven them already, from 0 to 4
+			std::vector<int> getWawarioTalks() const;	// What one could tell him now
+			inline bool isWawarioThrown() const			{ return mIsWawarioThrown; }		// In this vote
+			inline bool hasWawarioReturned() const		{ return mIsWawarioThrown && !mIsWawarioGone; }
+			inline const std::vector<Hole>& getHoles() const	{ return mHoles; }
 			int findCapsule(int player) const;			// Which one is right there, or -1
 			int getCornered() const						{ return mCornered; }		// Whom nearly everybody accuses, or -1
 			bool isShowdown() const						{ return mCornered >= 0 && hasBeenSaid(Say::ALLWRONG, mCornered); }
@@ -594,6 +615,7 @@ namespace n3ds
 			bool isDirect(int from, int who) const;		// Do they answer that one's question?	// What somebody has asked them, or said about them, as long as they haven't answered
 			static const int SKIP_VOTE = -1;
 			static const int NO_VOTE = -2;
+			static const int WAWARIO_VOTE = -3;			// He's on the ballot, too, as soon as he's been here. It costs nobody anything
 			void vote(int player, int who);
 			inline int getVote(int player) const		{ return mVotes[player]; }
 			inline int getThrown() const				{ return mThrown; }				// -1 for nobody
@@ -838,6 +860,17 @@ namespace n3ds
 			int mDoorTicks[NUM_ROOMS] = { 0 };
 			Visitor mVisitor;
 			int mVisitTicks = 0;					// Until he comes, 0 if he doesn't
+			bool mHasVisited = false;
+			bool mIsWawarioThrown = false;
+			int mArgument = -1;							// In this meeting
+			uint32_t mArguments = 0;					// They've had these ones already
+			int getNextArgument() const;
+			bool mIsWawarioGone = false;
+			std::vector<Hole> mHoles;
+			bool findHole(Hole& outHole);
+			void throwWawario();
+			bool talkToWawario(int bot);
+			int chooseOther(int bot, int best, float certainty);
 			int mDoorPause = 0;
 			int mSwap[2] = { -1, -1 };
 			int mWinner = -1;						// If it's nobody's side

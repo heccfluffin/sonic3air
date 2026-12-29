@@ -26,7 +26,7 @@ namespace n3ds
 			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE };
 			struct Pick
 			{
-				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WRONG };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
+				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WAWARIO, WRONG };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
 				Kind mKind = NONE;
 				int mIndex = 0;
 			};
@@ -65,6 +65,7 @@ namespace n3ds
 			int mWho = -1;								// To be chosen right now, or -1
 			int mPlace = -1;
 			std::string mOtherLabel;					// While playing: what the player can do besides their role, on a button of its own. Empty for nothing
+			int mWawario = 0;							// For VOTE: 1 if he's there, too, 2 if he's been chosen
 			bool mHasVoted = false;						// For VOTE: "mWho" is the one that's been chosen, or -1 for nobody
 
 		private:

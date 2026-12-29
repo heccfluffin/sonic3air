@@ -135,25 +135,41 @@ namespace n3ds
 
 			// ----- His pictures -----
 
-			const int NUM_PICTURES = props::WAWARIO_SIT1 - props::WAWARIO_RUN0 + 1;
+			const int NUM_PICTURES = props::NUM_PROPS - props::WAWARIO_RUN0;
 			uint64 gKeys[NUM_PICTURES] = { 0 };
 
-			void preparePictures()
+			uint64 getPicture(props::Prop prop)
 			{
-				if (gKeys[0] != 0 && SpriteCollection::instance().hasSprite(gKeys[0]))
-					return;
-				for (int k = 0; k < NUM_PICTURES; ++k)
+				// Only those that are needed, and only then. He's got a lot of them
+				uint64& key = gKeys[prop - props::WAWARIO_RUN0];
+				if (key != 0 && SpriteCollection::instance().hasSprite(key))
+					return key;
+				key = rmx::getMurmur2_64(String(0, "n3ds_wawario_%d", prop - props::WAWARIO_RUN0));
+				SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+				ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+				const Vec2i size = props::getSize(prop);
+				const Vec2i origin = props::getOrigin(prop);
+				sprite.accessBitmap().create(size.x, size.y, 0);
+				props::paint(sprite.accessBitmap(), origin.x, origin.y, prop);
+				sprite.mOffset = Vec2i(-origin.x, -origin.y);
+				++item.mChangeCounter;
+				return key;
+			}
+
+			void forgetPictures()
+			{
+				// Those from last time, except for running and laughing
+				for (int k = props::WAWARIO_STOMP - props::WAWARIO_RUN0; k < NUM_PICTURES; ++k)
 				{
-					const props::Prop prop = (props::Prop)(props::WAWARIO_RUN0 + k);
-					gKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_wawario_%d", k));
-					SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(gKeys[k]);
-					ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
-					const Vec2i size = props::getSize(prop);
-					const Vec2i origin = props::getOrigin(prop);
-					sprite.accessBitmap().create(size.x, size.y, 0);
-					props::paint(sprite.accessBitmap(), origin.x, origin.y, prop);
-					sprite.mOffset = Vec2i(-origin.x, -origin.y);
-					++item.mChangeCounter;
+					if (gKeys[k] == 0)
+						continue;
+					if (SpriteCollection::instance().hasSprite(gKeys[k]))
+					{
+						SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(gKeys[k]);
+						static_cast<ComponentSprite*>(item.mSprite)->accessBitmap().create(1, 1, 0);
+						++item.mChangeCounter;
+					}
+					gKeys[k] = 0;
 				}
 			}
 
@@ -203,7 +219,7 @@ namespace n3ds
 							static const char* const LINES[4] = { "HAVE A FIST!", "BONKO!!", "CATCH THIS!", "MY FAVORITE PART!" };
 							shoutAny(LINES, 40, true);
 						}
-						if (gTicks != 12)
+						if (gTicks != 20)
 							break;
 						if (isFree())
 							push(gToRight ? 2.0f : -2.0f, -5.5f, true);
@@ -348,7 +364,7 @@ namespace n3ds
 			void drawPicture(props::Prop prop, float x, float y, bool flip)
 			{
 				const Vec2i camera = getCamera();
-				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[prop - props::WAWARIO_RUN0], Vec2i(roundToInt(x) - camera.x, roundToInt(y) - camera.y), 0, 0x40 | (flip ? 0x01 : 0x00), 0x9e20, Color::WHITE);
+				RenderParts::instance().getSpriteManager().drawCustomSprite(getPicture(prop), Vec2i(roundToInt(x) - camera.x, roundToInt(y) - camera.y), 0, 0x40 | (flip ? 0x01 : 0x00), 0x9e20, Color::WHITE);
 			}
 		}
 
@@ -356,7 +372,7 @@ namespace n3ds
 		void start(uint8 gag)
 		{
 			stop();
-			preparePictures();
+			forgetPictures();
 			// Mostly the smaller ones. The big punch is something to tell others about
 			static const Gag GAGS[13] = { Gag::BONK, Gag::SQUASH, Gag::STINK, Gag::DIZZY, Gag::SHOUT, Gag::GREED, Gag::BONK, Gag::SQUASH, Gag::STINK, Gag::DIZZY, Gag::SHOUT, Gag::GREED, Gag::LAUNCH };
 			gGag = (gag > 0 && gag < (uint8)Gag::_NUM) ? (Gag)gag : GAGS[std::min((int)(roll() * 13.0f), 12)];
@@ -431,7 +447,8 @@ namespace n3ds
 					if (gGag != Gag::DIZZY && gGag != Gag::SQUASH)
 					{
 						// Right next to them
-						gPosition.x += clamp(character.x + (gToRight ? -26.0f : 26.0f) - gPosition.x, -3.0f, 3.0f);
+						const float distance = (gGag == Gag::BONK) ? 50.0f : (gGag == Gag::LAUNCH) ? 30.0f : 36.0f;
+						gPosition.x += clamp(character.x + (gToRight ? -distance : distance) - gPosition.x, -3.0f, 3.0f);
 					}
 					findFeet(character.y);
 					act(character);
@@ -568,8 +585,15 @@ namespace n3ds
 				return;
 			props::Prop picture = props::WAWARIO_RUN0;
 			float y = gPosition.y;
-			const bool runs = (gPhase == Phase::COMES || gPhase == Phase::LEAVES || (gPhase == Phase::ACTS && gGag == Gag::DIZZY));
-			if (runs)
+			const bool runs = (gPhase == Phase::COMES || gPhase == Phase::LEAVES);
+			bool isTurned = runs;			// It makes a difference where he's looking
+			float x = gPosition.x;
+			if (gPhase == Phase::ACTS && gGag == Gag::DIZZY)
+			{
+				static const props::Prop SPIN[4] = { props::WAWARIO_SPIN0, props::WAWARIO_SPIN1, props::WAWARIO_SPIN2, props::WAWARIO_SPIN3 };
+				picture = SPIN[(gTicks / 3) & 3];
+			}
+			else if (runs)
 			{
 				static const props::Prop STEPS[4] = { props::WAWARIO_RUN0, props::WAWARIO_RUN1, props::WAWARIO_RUN2, props::WAWARIO_RUN1 };
 				picture = STEPS[(gClock / 5) & 3];
@@ -580,6 +604,24 @@ namespace n3ds
 				picture = ((gTicks / 9) & 1) ? props::WAWARIO_SIT0 : props::WAWARIO_SIT1;
 				y -= 9.0f + std::fabs(std::sin((float)gTicks * 0.17f)) * 4.0f;
 			}
+			else if (gPhase == Phase::LAUGHS && gGag == Gag::BONK && gTicks < 22)
+			{
+				picture = props::WAWARIO_PUNCH1;		// Admiring his fist
+				isTurned = true;
+			}
+			else if (gPhase == Phase::LAUGHS && gGag == Gag::STINK && gTicks < 34)
+			{
+				picture = props::WAWARIO_BURP1;
+				isTurned = true;
+				x += (float)((gTicks / 2) & 1) * 2.0f;
+			}
+			else if (gPhase == Phase::LAUGHS && gGag == Gag::LAUNCH && gTicks < 34)
+			{
+				// He nearly takes off, too
+				picture = props::WAWARIO_UPPER1;
+				isTurned = true;
+				y -= std::sin((float)gTicks / 34.0f * 3.1416f) * 26.0f;
+			}
 			else if (gPhase == Phase::LAUGHS)
 				picture = (gTicks < 14) ? props::WAWARIO_STOMP : ((gTicks / 7) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
 			else if (gGag == Gag::SQUASH)
@@ -588,14 +630,33 @@ namespace n3ds
 				y -= std::sin((float)gTicks / 26.0f * 3.1416f) * 60.0f;
 			}
 			else if (gGag == Gag::LAUNCH)
-				picture = ((gTicks / 3) & 1) ? props::WAWARIO_RUN2 : props::WAWARIO_RUN0;
+			{
+				picture = props::WAWARIO_UPPER0;
+				isTurned = true;
+				x += (float)((gTicks / 2) & 1) * 2.0f;
+			}
 			else if (gGag == Gag::GREED)
-				picture = (gTicks < 24) ? props::WAWARIO_RUN1 : (gTicks < 104) ? (((gTicks / 5) & 1) ? props::WAWARIO_RUN0 : props::WAWARIO_RUN2) : props::WAWARIO_STOMP;
+			{
+				picture = (gTicks < 24) ? props::WAWARIO_GRAB1 : (gTicks < 104) ? (((gTicks / 5) & 1) ? props::WAWARIO_GRAB0 : props::WAWARIO_GRAB1) : props::WAWARIO_BURP1;
+				isTurned = true;
+			}
 			else if (gGag == Gag::SHOUT)
-				picture = (gTicks < 48) ? props::WAWARIO_RUN1 : ((gTicks / 4) & 1) ? props::WAWARIO_STOMP : props::WAWARIO_LAUGH1;
+			{
+				picture = (gTicks < 48) ? props::WAWARIO_SHOUT0 : props::WAWARIO_SHOUT1;
+				isTurned = true;
+				x += (gTicks < 48) ? 0.0f : (float)((gTicks / 2) & 1) * 3.0f;
+			}
+			else if (gGag == Gag::BONK)
+			{
+				picture = (gTicks < 18) ? props::WAWARIO_PUNCH0 : props::WAWARIO_PUNCH1;
+				isTurned = true;
+			}
 			else
-				picture = ((gTicks / 6) & 1) ? props::WAWARIO_STOMP : props::WAWARIO_RUN1;
-			drawPicture(picture, gPosition.x, y, !gToRight && runs);
+			{
+				picture = (gTicks < 46) ? props::WAWARIO_BURP0 : props::WAWARIO_BURP1;
+				isTurned = true;
+			}
+			drawPicture(picture, x, y, !gToRight && isTurned);
 		}
 
 		void render(Drawer& drawer, int width, int height)

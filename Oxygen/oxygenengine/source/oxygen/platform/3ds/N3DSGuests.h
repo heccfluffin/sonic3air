@@ -76,7 +76,7 @@ namespace n3ds
 		static const int MAX_SEATS = 15;
 		void dye(Guest& guest, int dye);			// Repaints what most of them has
 		std::string getName(const Look& look, const std::string& original);		// Like "FREDERICK"
-		const char* getColor(int dye);				// Like "orange"
+		const char* getColor(const Look& look);		// Like "orange". For a red one, there's no use in red: that's "black" then
 		// Who comes along: everybody's own choice first, and then some of the CPUs, a different mix each time. The same seed means the same ones
 		std::vector<Look> cast(const std::vector<Look>& humans, const std::vector<uint32_t>& known, uint32_t seed);
 

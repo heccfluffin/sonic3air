@@ -683,8 +683,11 @@ For the Standalone Characters Framework, press SELECT in an act to choose the ch
   - Wawario's theme: the tune of "Mario, Luigi, Wario, Waluigi, Wawario and Wawaluigi", and the style of Knuckles' theme from Sonic & Knuckles
 - **Espio's sprites:** Geo the Fox, Deebs, Tanuke, Radth, Silverbolt, Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash, Cylent Nite, Sparks, Darkshrine,
   T0ms0nic, Fox Omega, Bonzai, Damien, Zach "Zin" Furr, Tails Fox, MKAmeX, Motoroach, Dolphman. Thank you!
+- **Trip's sprites:** "Trip, S3&K Style" by miniluv73, with credit to sleppyspirit, guerreroend, Selphy Geumja, zacky4209, emeraldbonus, benkoopa, sjett34, Tarkan809,
+  \_sumgaiondicord, ritz_blitz09, kaching720, Rookie, deltaconduit, A+Start and SEGA. Thank you!
 - **The Sonic 1 badniks** of the badnik prank, in the style of Sonic 3: made by T.I.S. Thank you!
-- **Wawario** is a fan character, let in by heccfluffin. His sprite was made for this port.
+- **Wawario** is a fan character, let in by heccfluffin. His sprites were made for this port, and his theme borrows melodies from a MIDI by
+  [MrCheese_-](https://onlinesequencer.net/members/131317). Thank you!
 
 ## Troubleshooting
 

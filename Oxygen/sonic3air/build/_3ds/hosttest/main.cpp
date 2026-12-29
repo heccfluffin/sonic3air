@@ -4931,6 +4931,10 @@ static void spyGuests()
 	Guest espio;
 	const uint32_t id = getId("ESPIO");
 	check(load(id, espio) && espio.mInfo.mName == "ESPIO" && espio.mInfo.mIsBuiltIn, "Espio is always there");
+	{
+		Guest trip;
+		check(load(getId("TRIP"), trip) && trip.mInfo.mName == "TRIP" && trip.mInfo.mIsBuiltIn && trip.mFrames[14].mWidth > 8, "and so is Trip");
+	}
 	bool complete = true;
 	for (const n3ds::guests::Frame& frame : espio.mFrames)
 		complete = complete && frame.mWidth > 8 && frame.mPixels.size() == (size_t)frame.mWidth * frame.mHeight;
@@ -4948,7 +4952,7 @@ static void spyGuests()
 	}
 	check((int)palettes.size() == NUM_DYES && same, "in all colors");
 	check((int)names.size() == NUM_DYES - 1 && names.count("ESPIO") == 0, "each with another silly name");
-	check(getName({ id, 0 }, "ESPIO") == "ESPIO" && getName({ getId("VECTOR"), 2 }, "VECTOR") == "FREDERICK" && std::string(getColor(2)) == "orange", "and there's Frederick, the orange Vector");
+	check(getName({ id, 0 }, "ESPIO") == "ESPIO" && getName({ getId("VECTOR"), 2 }, "VECTOR") == "FREDERICK" && std::string(getColor(Look(getId("VECTOR"), 2))) == "orange", "and there's Frederick, the orange Vector");
 
 	// Who comes along
 	const std::vector<uint32_t> known = { id, getId("VECTOR"), getId("AMY"), getId("MIGHTY"), getId("RAY") };
@@ -5437,6 +5441,77 @@ static void spyRounds()
 			const bool special = (gag == (int)Gag::CARRY) ? (moved >= acts / 2) : (gag == (int)Gag::LAUNCH) ? (launched >= 5) : (launched == 0);
 			check(visits > 15 && acts > 10 && twice == 0 && wrong == 0 && special, std::string("Wawario ") + NAMES[gag] + ": " + std::to_string(visits) + " visits, " + std::to_string(acts) + " times, " + std::to_string(launched) + " in space, " + std::to_string(moved) + " somewhere else, " + std::to_string(wrong) + " wrong");
 		}
+	}
+
+	// He can be voted out, too. And comes back, sometimes
+	{
+		int talks = 0, lost2 = 0;
+		std::set<int> said;
+		int meetings = 0, votes = 0, thrown = 0, returned = 0, again = 0, wrong = 0, lost = 0, holes[NUM_MAPS] = { 0 };
+		std::set<int> places;
+		for (int seed = 1; seed <= 160; ++seed)
+		{
+			Game game[2];
+			Setup setup;
+			setup.mAllBots = true;
+			setup.mPlayers = (seed % 3 == 0) ? 20 : 10;
+			setup.mSpies = (seed % 3 == 0) ? 4 : 2;
+			setup.mSeed = (uint32_t)seed;
+			setup.mMap = seed % NUM_MAPS;
+			setup.mWantsVisitor = true;
+			for (Game& one : game)
+				one.start(setup);
+			Input inputs[MAX_PLAYERS];
+			Phase phase = Phase::PLAYING;
+			int visits = 0;
+			for (int ticks = 0; ticks < 1500 * TICKS && game[0].getPhase() != Phase::OVER; ++ticks)
+			{
+				game[0].update(inputs);
+				game[1].update(inputs);
+				if (ticks % 30 == 0)
+					wrong += (game[0].getChecksum() != game[1].getChecksum()) ? 1 : 0;
+				EventInfo info;
+				while (game[1].takeEvent(info)) {}
+				while (game[0].takeEvent(info))
+					visits += (info.mEvent == Event::VISIT) ? 1 : 0;
+				if (game[0].getPhase() != phase)
+				{
+					phase = game[0].getPhase();
+					if (phase == Phase::VOTING)
+					{
+						meetings += game[0].isWawarioAround() ? 1 : 0;
+						for (const Line& line : game[0].getLines())
+						{
+							if (line.mSay != Say::WAWARIO)
+								continue;
+							++talks;
+							said.insert(line.mExtra);
+						}
+						lost2 += (game[0].getWawarioStep() == 4) ? 1 : 0;
+					}
+					if (phase == Phase::REVEAL)
+					{
+						for (int k = 0; k < game[0].getNumPlayers(); ++k)
+							votes += (game[0].getVote(k) == Game::WAWARIO_VOTE) ? 1 : 0;
+						if (game[0].isWawarioThrown())
+						{
+							++thrown;
+							returned += game[0].hasWawarioReturned() ? 1 : 0;
+							lost += (game[0].getThrown() >= 0) ? 1 : 0;			// Not somebody else as well
+						}
+					}
+				}
+			}
+			again += (visits > 1) ? 1 : 0;
+			wrong += (game[0].getPhase() != Phase::OVER) ? 1 : 0;
+			for (const Game::Hole& hole : game[0].getHoles())
+			{
+				++holes[setup.mMap];
+				places.insert(setup.mMap * 100 + hole.mRoom);
+			}
+		}
+		check(thrown > 12 && thrown < meetings * 2 / 3 && returned > thrown / 4 && returned < thrown && again > 0 && wrong == 0 && lost == 0 && *std::min_element(holes, holes + NUM_MAPS) > 0,
+			  std::to_string(talks) + " times somebody talks to Wawario (" + std::to_string(said.size()) + " different things), " + std::to_string(lost2) + " meetings go completely off the rails. He gets voted out in " + std::to_string(thrown) + " of " + std::to_string(meetings) + " meetings (" + std::to_string(votes) + " votes), jumps back in " + std::to_string(returned) + " times, through " + std::to_string(places.size()) + " different walls, and visits again " + std::to_string(again) + " times, " + std::to_string(wrong) + " wrong");
 	}
 
 	// Friends as the spies
