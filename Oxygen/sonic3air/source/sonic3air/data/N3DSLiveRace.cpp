@@ -12,6 +12,7 @@
 
 #include "sonic3air/data/N3DSCoop.h"
 #include "sonic3air/data/N3DSExtraCharacters.h"
+#include "sonic3air/data/N3DSGuestSprites.h"
 #include "sonic3air/data/N3DSLiveRace.h"
 #include "sonic3air/helper/GameUtils.h"
 #include "sonic3air/menu/GameApp.h"
@@ -171,16 +172,23 @@ namespace n3ds
 				const Color color = gView.mIsCoop ? Color::WHITE : Color(1.25f, 1.25f, 1.25f, 0.8f);		// Not a ghost in co-op
 				uint8 characterIndex = clamp(gView.mOtherCharacter, 1, 3) - 1;
 				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
-				if (characterIndex == 0 && (gView.mOtherLook.isSet() || extrachars::getPlaying() >= 0))
+				const Color offscreenColor(1.25f, 1.25f, 1.25f, 0.6f);
+				if (gView.mOtherLook.isSet() && extrachars::find(gView.mOtherLook) < 0 && guestsprites::draw(gView.mOtherLook, Vec2i(px, py), frame.mSprite, renderFlags, frameNumber, color, offscreenColor, 0x99980000))
 				{
-					// With the same mod, it's the character itself. Without, Sonic in those colors
+					// Without the mod, but there are pictures here
+					characterIndex = 0xff;
+				}
+				else if (characterIndex == 0 && (gView.mOtherLook.isSet() || extrachars::getPlaying() >= 0))
+				{
+					// With the same mod, it's the character itself. Without any pictures, Sonic in those colors
 					const int extra = extrachars::find(gView.mOtherLook);
 					if (extra >= 0)
 						characterIndex = (uint8)(3 + extra);
 					extrachars::updatePalettes(gOtherPalettes, extra, gView.mOtherLook);
 					spriteManager.setCustomSpritePaletteOverride(&gOtherPalettes[0], &gOtherPalettes[1]);
 				}
-				s3air::drawPlayerSprite(emu(), characterIndex, Vec2i(px, py), (float)frame.mDirection / 128.0f * PI_FLOAT, frame.mSprite, renderFlags, frame.mRotation, color, &frameNumber, Color(1.25f, 1.25f, 1.25f, 0.6f), 0x99980000);
+				if (characterIndex != 0xff)
+					s3air::drawPlayerSprite(emu(), characterIndex, Vec2i(px, py), (float)frame.mDirection / 128.0f * PI_FLOAT, frame.mSprite, renderFlags, frame.mRotation, color, &frameNumber, offscreenColor, 0x99980000);
 				spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
 
 				// Off the screen, it's a small one at the screen's border, with the name next to it (see "s3air::drawPlayerSprite")
@@ -675,7 +683,7 @@ namespace n3ds
 						gView.mOtherLook = look;
 						gView.mOtherCharacterName = extrachars::getLookName(clamp(character, 1, 3), look);
 						if (look.isSet())
-							RMX_LOG_INFO("Live race: " << gView.mName << " plays " << gView.mOtherCharacterName << ((extrachars::find(look) >= 0) ? ", which is here as well" : ", which isn't here"));
+							RMX_LOG_INFO("Live race: " << gView.mName << " plays " << gView.mOtherCharacterName << ((extrachars::find(look) >= 0) ? ", which is here as well" : guestsprites::prepare(look) ? ", with the pictures from here" : ", which isn't here"));
 					}
 				}
 				if (gView.mPhase == Phase::RACING || gView.mPhase == Phase::FINISHED)

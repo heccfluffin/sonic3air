@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSExtraCharacters.h"
+#include "sonic3air/data/N3DSGuestSprites.h"
 #include <lemon/program/Program.h>
 #include "sonic3air/menu/N3DSEmotes.h"
 
@@ -588,7 +589,11 @@ namespace n3ds
 
 		void paintFace(uint32* outPixels, int size, uint8 characters, const Look& look, uint8 emote)
 		{
-			const Bitmap* portrait = (look.isSet() && emotes::findFace(look.mName) == emotes::Face::SONIC) ? getPortrait(look) : nullptr;
+			const bool needsPortrait = (look.isSet() && emotes::findFace(look.mName) == emotes::Face::SONIC);
+			const Bitmap* portrait = needsPortrait ? getPortrait(look) : nullptr;
+			Bitmap head;
+			if (nullptr == portrait && needsPortrait && guestsprites::getPortrait(look, head))		// From the pictures for Eggspionage
+				portrait = &head;
 			if (nullptr != portrait)
 				emotes::paintPortrait((uint32_t*)outPixels, size, (const uint32_t*)portrait->getData(), portrait->getWidth(), portrait->getHeight(), emote, look.getColor(Look::FUR));
 			else
