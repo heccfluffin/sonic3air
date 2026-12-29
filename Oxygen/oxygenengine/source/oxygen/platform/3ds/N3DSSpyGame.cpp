@@ -49,9 +49,9 @@ namespace n3ds
 			const float VISION = 200.0f;
 			const float VISION_DARK = 74.0f;
 			const float DOORWAY = 76.0f;			// From here, there's something to see of the next room
-			const int FIRST_COOLDOWN = 16 * TICKS;
-			const int NEXT_COOLDOWN = 14 * TICKS;		// After each meeting: everybody's in the same room then, and needs some time to get to work
-			const int COOLDOWN = 12 * TICKS;
+			const int FIRST_COOLDOWN = 10 * TICKS;
+			const int NEXT_COOLDOWN = 10 * TICKS;		// After each meeting: everybody's in the same room then, and needs some time to get to work
+			const int COOLDOWN = 30 * TICKS;		// The same for everybody, on every ship
 			const int ENGINE_TICKS = 45 * TICKS;
 			const int REPAIR_TICKS = 3 * TICKS;
 			const int TRICK_TICKS = 6 * TICKS;
@@ -399,6 +399,7 @@ namespace n3ds
 				case Say::BACK:
 				case Say::TAMPER:
 				case Say::BET:
+				case Say::CAMKILL:
 					return 1.6f;
 				case Say::LIAR:
 				case Say::EXHIBIT:
@@ -410,6 +411,24 @@ namespace n3ds
 				case Say::VOTEFOR:
 				case Say::LASTCHANCE:
 				case Say::HOHO:
+				case Say::STOODBY:
+				case Say::NOREPORT:
+				case Say::WALKEDOFF:
+				case Say::WHATDOING:
+				case Say::ONLYYOU:
+				case Say::INROOM:
+				case Say::FRESH:
+				case Say::FASTONE:
+				case Say::LASTWITH:
+				case Say::INTHEDARK:
+				case Say::NOHELP:
+				case Say::LEFTUS:
+				case Say::ONLYLEFT:
+				case Say::ONCAMS:
+				case Say::NOTATCAMS:
+				case Say::ONEOFTWO:
+				case Say::BOTHSPIES:
+				case Say::REVENGE:
 					return 1.1f;
 				case Say::SUSPECT:
 				case Say::AGREE:
@@ -512,22 +531,28 @@ namespace n3ds
 				case Say::CULPRIT: case Say::CLEARED: case Say::REALDET: case Say::NOCLUES: case Say::CHECKAGAIN: case Say::EXHIBIT: case Say::ASK_EVIDENCE: case Say::HONEST: case Say::WHICHONE:
 				case Say::WRONGONE: case Say::ALLONONE: case Say::VOTEME: case Say::OLDONE:
 				case Say::DEFENDED: case Say::FOOLEDME: case Say::CHASED: case Say::SAMEWAY: case Say::STICKWITH: case Say::OTHERWAY: case Say::JESTERISH: case Say::JESTERTRAP:
+				case Say::STOODBY: case Say::NOREPORT: case Say::WALKEDOFF: case Say::WHATDOING: case Say::ONLYYOU: case Say::FRESH: case Say::YOUTOO: case Say::BADSHERIFF: case Say::FASTONE: case Say::LASTWITH: case Say::INTHEDARK: case Say::NOHELP: case Say::LEFTUS: case Say::ONLYLEFT: case Say::ONCAMS: case Say::CAMKILL: case Say::NOTATCAMS: case Say::ONEOFTWO: case Say::BOTHSPIES: case Say::REVENGE:
+				case Say::ISAWIT: case Say::GOODIDEA: case Say::BADIDEA: case Say::GLADROLE: case Say::ROLEDOUBT: case Say::THATSME:
+				case Say::INROOM: case Say::MIXEDUP: case Say::WASMORPH: case Say::CONVENIENT: case Say::MAYBEMORPH: case Say::TWICE: case Say::NOTSHUT: case Say::YES: case Say::NO:
+				case Say::ARRESTED: case Say::HARDCLEAR: case Say::MARINATE: case Say::THIRDSPY: case Say::FAKEWORK: case Say::NERVOUS:
 					return true;
 				default:
 					return false;
 			}
 		}
 
-		bool isAboutLocked(Say say)	{ return say == Say::ASK_LAST || say == Say::LASTSEEN || say == Say::NEVERSAW || say == Say::OLDONE; }
+		bool isAboutLocked(Say say)	{ return say == Say::ASK_LAST || say == Say::LASTSEEN || say == Say::NEVERSAW || say == Say::OLDONE || say == Say::BADSHERIFF; }
+		bool isPressing(Say say)	{ return say >= Say::STOODBY && say <= Say::ONLYLEFT; }
+		bool isBetweenTwo(Say say)	{ return say == Say::ONEOFTWO || say == Say::BOTHSPIES || say == Say::REVENGE; }
 		bool isQuestion(Say say)		{ return say == Say::ASK || say == Say::ASK_WHO || say == Say::ASK_SEEN || say == Say::ASK_WHY || say == Say::ASK_DOING ||
 													 say == Say::ASK_WAY || say == Say::ASK_JOB || say == Say::ASK_TRUST || say == Say::ASK_THINK || say == Say::ASK_ME || say == Say::ASK_ROLE || say == Say::ASK_YOU || say == Say::ASK_SAWME || say == Say::ASK_EVIDENCE || say == Say::LASTCHANCE; }
-		bool isAskingAll(Say say)	{ return say == Say::ASK_VOTE || say == Say::ASK_PROOF || say == Say::ASK_SKIP || say == Say::ASK_ROLES || say == Say::ASK_LAST; }
-		bool hasExtra(Say say)		{ return say == Say::MYJOB || say == Say::MIDJOB || say == Say::MYROLE || say == Say::HARDJOB || say == Say::WAWARIO; }
+		bool isAskingAll(Say say)	{ return say == Say::ASK_VOTE || say == Say::ASK_PROOF || say == Say::ASK_SKIP || say == Say::ASK_ROLES || say == Say::ASK_LAST || say == Say::ASK_CAMS || say == Say::ASK_TWICE || say == Say::CLAIM; }
+		bool hasExtra(Say say)		{ return say == Say::MYJOB || say == Say::MIDJOB || say == Say::MYROLE || say == Say::CLAIM || say == Say::HARDJOB || say == Say::WAWARIO; }
 		bool isHard(Say say)		{ return say == Say::HARDALIBI || say == Say::HARDJOB || say == Say::HARDSAW || say == Say::HARDVENT; }
 
 		bool needsPlace(Say say)
 		{
-			return say == Say::CHASED || say == Say::EXHIBIT || say == Say::CORRECT || say == Say::EARLIER || say == Say::WITHALL || say == Say::MIDJOB || say == Say::DETAILSAW || say == Say::DETAILVENT || say == Say::CALLWITNESS || say == Say::HABITJOB || say == Say::HABITWAY || say == Say::HABITLIKE || say == Say::HARDALIBI || say == Say::HARDVENT || say == Say::MEETAT || say == Say::LASTSEEN || say == Say::SAWME || say == Say::SAWYOU || say == Say::NOTTHERE || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::CAMEFROM || say == Say::GOINGTO || say == Say::JUSTBEFORE || say == Say::TRACKED ||
+			return say == Say::LOCKEDIN || say == Say::NOTSHUT || say == Say::NOBODYTHERE || say == Say::ONCAMS || say == Say::CAMKILL || say == Say::WATCHING || say == Say::CHASED || say == Say::EXHIBIT || say == Say::CORRECT || say == Say::EARLIER || say == Say::WITHALL || say == Say::MIDJOB || say == Say::DETAILSAW || say == Say::DETAILVENT || say == Say::CALLWITNESS || say == Say::HABITJOB || say == Say::HABITWAY || say == Say::HABITLIKE || say == Say::HARDALIBI || say == Say::HARDVENT || say == Say::MEETAT || say == Say::LASTSEEN || say == Say::SAWME || say == Say::SAWYOU || say == Say::NOTTHERE || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::CAMEFROM || say == Say::GOINGTO || say == Say::JUSTBEFORE || say == Say::TRACKED ||
 				   say == Say::FOUND || say == Say::WHERE || say == Say::SAW || say == Say::HEADING || say == Say::WITH || say == Say::ALONE || say == Say::WORKING ||
 				   say == Say::PASSING || say == Say::NOBODY || say == Say::VENTED || say == Say::SEENWORK || say == Say::TAMPER || say == Say::ASK_DOING || say == Say::ALWAYS || say == Say::ASK_PLACE;
 		}
@@ -536,8 +561,10 @@ namespace n3ds
 		{
 			switch (say)
 			{
-				case Say::SUSPECT: case Say::WITNESS: case Say::VENTED: case Say::TAMPER: case Say::NEAR: case Say::LAZY: case Say::ALWAYS: case Say::STALKS: case Say::QUICK: case Say::SELFREPORT:
+				case Say::SUSPECT: case Say::WITNESS: case Say::VENTED: case Say::TAMPER: case Say::NEAR: case Say::LAZY: case Say::ALWAYS: case Say::STALKS: case Say::QUICK: case Say::SELFREPORT: case Say::MARINATE: case Say::FAKEWORK: case Say::NERVOUS:
 				case Say::DETAILSAW: case Say::DETAILVENT: case Say::TURNAROUND: case Say::CULPRIT: case Say::EXHIBIT: case Say::SAWYOU: case Say::CHASED: case Say::DEFENDED:
+				case Say::STOODBY: case Say::NOREPORT: case Say::WALKEDOFF: case Say::WHATDOING: case Say::ONLYYOU: case Say::INROOM: case Say::FRESH: case Say::BOTHSPIES: case Say::CAMKILL:
+				case Say::FASTONE: case Say::LASTWITH: case Say::INTHEDARK: case Say::NOHELP: case Say::LEFTUS: case Say::ONLYLEFT: case Say::THATSME:
 				case Say::BET: case Say::PROOF: case Say::CHANGED: case Say::LIAR: case Say::WATCH: case Say::ODD: case Say::AGREE: case Say::VOTEFOR: case Say::COVERS: case Say::QUIET:
 					return true;
 				default:
@@ -545,10 +572,62 @@ namespace n3ds
 			}
 		}
 
-		bool isComeback(Say say)	{ return (say >= Say::WHICHJOB && say <= Say::STAYOUT) || say == Say::NICETRY || say == Say::JESTERISH || say == Say::TURNAROUND || say == Say::CALLWITNESS || say == Say::CHECKAGAIN || say == Say::HONEST || say == Say::WHICHONE || say == Say::SAMEWAY || say == Say::STICKWITH || say == Say::OTHERWAY || say == Say::FOOLEDME; }
+		bool isNice(Say say)
+		{
+			switch (say)
+			{
+				case Say::HARDCLEAR: case Say::VOUCH: case Say::BACK: case Say::DOUBT: case Say::SEENWORK: case Say::WASWITHME: case Say::ITRUST: case Say::YESYOU: case Say::SAWME: case Say::TOOFAR: case Say::CONVINCED:
+				case Say::CLEARED: case Say::WRONGONE: case Say::ALLONONE: case Say::VOTEME: case Say::FINDER: case Say::HEAROUT: case Say::LEAVEALONE: case Say::JESTERTRAP: case Say::FAIRPOINT: case Say::TAKEBACK:
+				case Say::GRATEFUL: case Say::GOODIDEA: case Say::GLADROLE: case Say::MIXEDUP: case Say::WASMORPH: case Say::MAYBEMORPH: case Say::TWICE:
+					return true;
+				default:
+					return false;
+			}
+		}
+
+		bool isComeback(Say say)	{ return (say >= Say::WASNTME && say <= Say::SHOWYOU) || (say >= Say::WHICHJOB && say <= Say::STAYOUT) || say == Say::NICETRY || say == Say::JESTERISH || say == Say::TURNAROUND || say == Say::CALLWITNESS || say == Say::CHECKAGAIN || say == Say::HONEST || say == Say::WHICHONE || say == Say::SAMEWAY || say == Say::STICKWITH || say == Say::OTHERWAY || say == Say::FOOLEDME; }
+
+		bool canBeYesOrNo(const Line& line)
+		{
+			switch (line.mSay)
+			{
+				case Say::ASK_ME: case Say::ASK_YOU: case Say::ASK_SAWME: case Say::ASK_SEEN: case Say::ASK_PROOF: case Say::ASK_SKIP: case Say::ASK_CAMS: case Say::ASK_TWICE: case Say::CLAIM:
+				case Say::JESTERISH: case Say::LASTCHANCE: case Say::STAY: case Say::MEETAT: case Say::PAIRS: case Say::JOBSFIRST: case Say::SKIP: case Say::CHECKME: case Say::SHOWYOU: case Say::APOLOGIZE:
+					return true;
+				default:
+					return isAccusation(line.mSay);
+			}
+		}
+
+		Say getMeaning(const Line& question, bool isYes)
+		{
+			switch (question.mSay)
+			{
+				case Say::ASK_ME:		return isYes ? Say::YESYOU : Say::NOTYOU;
+				case Say::ASK_SAWME:	return isYes ? Say::SAWME : Say::NOTSEENYOU;
+				case Say::ASK_SEEN:		return isYes ? Say::NONE : Say::SAWNOBODY;
+				case Say::ASK_PROOF:	return isYes ? Say::NONE : Say::NOPROOF;
+				case Say::ASK_CAMS:
+				case Say::ASK_TWICE:	return isYes ? Say::NONE : Say::NOIDEA;
+				case Say::ASK_SKIP:		return isYes ? Say::SKIP : Say::NONE;
+				case Say::STAY: case Say::MEETAT: case Say::PAIRS: case Say::JOBSFIRST: case Say::SKIP: case Say::CHECKME: case Say::SHOWYOU:
+					return isYes ? Say::GOODIDEA : Say::BADIDEA;
+				case Say::CLAIM:		return isYes ? Say::THATSME : Say::GLADROLE;
+				case Say::APOLOGIZE:	return isYes ? Say::MIXEDUP : Say::STANDBY;
+				default:				return isYes ? Say::VOTEDARE : Say::DENY;		// "It was you!" - "Yes!" Who says that?
+			}
+		}
 
 		std::vector<Say> getComebacks(const Line& line)
 		{
+			if (line.mSay == Say::YES || line.mSay == Say::NO)
+			{
+				Line meant = line;
+				meant.mSay = (Say)(uint8_t)line.mExtra;
+				if (meant.mSay != Say::NONE && meant.mSay != Say::YES && meant.mSay != Say::NO)
+					return getComebacks(meant);
+				return (line.mSay == Say::YES) ? std::vector<Say> { Say::ASK_EVIDENCE, Say::FAIRPOINT, Say::WHATEVER } : std::vector<Say> { Say::FAIRPOINT, Say::WHATEVER };
+			}
 			if (line.mDepth >= 5)
 				return (line.mSay == Say::WHATEVER || line.mSay == Say::FAIRPOINT || line.mSay == Say::TAKEBACK) ? std::vector<Say>() : std::vector<Say> { Say::FAIRPOINT, Say::WHATEVER };
 			switch (line.mSay)
@@ -568,27 +647,48 @@ namespace n3ds
 				case Say::GOINGTO:
 				case Say::HABITWAY:
 				case Say::HABITLIKE:
+					return { Say::NOBODYSAW, Say::TOOEASY, Say::ASK_WHO, Say::INROOM, Say::ASK_JOB, Say::PROVEIT, Say::FAIRPOINT, Say::TAKEBACK };
 				case Say::SAWNOBODY:
-					return { Say::NOBODYSAW, Say::TOOEASY, Say::ASK_WHO, Say::ASK_JOB, Say::PROVEIT, Say::FAIRPOINT, Say::TAKEBACK };
+					return { Say::ASK, Say::ASK_JOB, Say::EXCUSES, Say::TOOEASY, Say::FAIRPOINT };
 				case Say::DENY:
 				case Say::TRUSTME:
 				case Say::NOTSELF:
 				case Say::ALLWRONG:
-					return { Say::TOOEASY, Say::PROVEIT, Say::STANDBY, Say::FAIRPOINT, Say::TAKEBACK };
+					return { Say::TOOEASY, Say::PROVEIT, Say::STANDBY, Say::INROOM, Say::FAIRPOINT, Say::TAKEBACK };
 				case Say::DARK:
 				case Say::REPAIR:
 				case Say::LOST:
 				case Say::FLED:
 				case Say::COINCIDENCE:
-				case Say::CHECKME:
 				case Say::NOJOB:
 				case Say::DUNNO:
 				case Say::ADMIT:
 					return { Say::JESTERISH, Say::EXCUSES, Say::TOOEASY, Say::STANDBY, Say::FAIRPOINT, Say::TAKEBACK };
+				case Say::CHECKME:
+				case Say::SHOWYOU:
+					return { Say::GOODIDEA, Say::BADIDEA, Say::TOOEASY, Say::FAIRPOINT, Say::TAKEBACK };
 				case Say::SPARED:
 				case Say::FRAMED:
 				case Say::HABITYOU:
 					return { Say::SAYSYOU, Say::EXCUSES, Say::STANDBY, Say::FAIRPOINT, Say::TAKEBACK };
+				case Say::NOBODYTHERE:
+					return { Say::STANDBY, Say::TOOEASY, Say::SAYSYOU, Say::FAIRPOINT, Say::TAKEBACK };
+				case Say::NOTREALME:
+					return { Say::CONVENIENT, Say::MAYBEMORPH, Say::ISAWIT, Say::WASMORPH, Say::FAIRPOINT };
+				case Say::CONVENIENT:
+					return { Say::TRUSTME, Say::SHOWYOU, Say::SAYSYOU, Say::REGRET, Say::WHATEVER };
+				case Say::BOLD:
+					return { Say::NOVOTE, Say::APOLOGIZE, Say::JESTERISH, Say::FAIRPOINT, Say::WHATEVER };
+				case Say::MIXEDUP:
+				case Say::MAYBEMORPH:
+					return { Say::FAIRPOINT, Say::WHATEVER };
+				case Say::WASMORPH:
+				case Say::TWICE:
+					return { Say::MAYBEMORPH, Say::CONVENIENT, Say::FAIRPOINT, Say::WHATEVER };
+				case Say::WASNTME:
+					return { Say::ISAWIT, Say::STANDBY, Say::NICETRY, Say::MAYBEMORPH, Say::WASMORPH, Say::MIXEDUP, Say::FAIRPOINT, Say::TAKEBACK };
+				case Say::REGRET:
+					return { Say::STANDBY, Say::TOOEASY, Say::JESTERISH, Say::FAIRPOINT, Say::TAKEBACK };
 				// They've got nothing
 				case Say::NOPROOF:
 				case Say::FEELING:
@@ -600,73 +700,112 @@ namespace n3ds
 				case Say::HONEST:
 					return { Say::FAIRPOINT, Say::WHICHONE, Say::EXCUSES, Say::TOOEASY, Say::TAKEBACK };
 				case Say::WHICHONE:
-					return { Say::CORRECT, Say::EARLIER, Say::HONEST, Say::SORRY, Say::SOWHAT };
+					return { Say::CORRECT, Say::EARLIER, Say::HONEST, Say::SORRY, Say::DUNNO };
 				case Say::SORRY:
 					return { Say::FAIRPOINT, Say::WHICHONE, Say::TOOEASY, Say::EXCUSES, Say::WHATEVER };
 				// And back again
 				case Say::WHICHJOB:
-					return { Say::MYJOB, Say::MIDJOB, Say::NOJOB, Say::CHECKME, Say::SOWHAT, Say::DUNNO };
+					return { Say::MYJOB, Say::MIDJOB, Say::NOJOB, Say::CHECKME, Say::DUNNO };
 				case Say::NOBODYSAW:
-					return { Say::CHECKME, Say::SOWHAT, Say::SAYSYOU, Say::TRUSTME, Say::DENY };
+					return { Say::CHECKME, Say::SOWHAT, Say::TRUSTME, Say::DENY, Say::SHOWYOU };
 				case Say::TOOEASY:
 				case Say::EXCUSES:
-					return { Say::SAYSYOU, Say::PROVEIT, Say::SOWHAT, Say::CHECKME, Say::TRUSTME, Say::DENY };
+					return { Say::SAYSYOU, Say::PROVEIT, Say::CHECKME, Say::TRUSTME, Say::REGRET, Say::DENY };
 				case Say::PROVEIT:
-					return { Say::PROOF, Say::WITNESS, Say::NOPROOF, Say::FEELING, Say::STANDBY, Say::SAYSYOU };
+					return { Say::PROOF, Say::WITNESS, Say::ISAWIT, Say::BOLD, Say::CHECKME, Say::MYJOB, Say::SHOWYOU, Say::NOPROOF, Say::FEELING, Say::STANDBY, Say::TRUSTME };
+				case Say::ISAWIT:
+					return { Say::WASNTME, Say::PROVEIT, Say::SAYSYOU, Say::REGRET, Say::WHATEVER };
 				case Say::THENWHY:
 				case Say::NOVOTE:
-					return { Say::FEELING, Say::STANDBY, Say::TAKEBACK, Say::SORRY, Say::SOWHAT, Say::WHATEVER };
+					return { Say::FEELING, Say::ISAWIT, Say::STANDBY, Say::BOLD, Say::MIXEDUP, Say::WASMORPH, Say::TAKEBACK, Say::SORRY, Say::WHATEVER };
 				case Say::APOLOGIZE:
-					return { Say::SORRY, Say::STANDBY, Say::TAKEBACK, Say::SOWHAT };
+					return { Say::SORRY, Say::STANDBY, Say::TAKEBACK, Say::MIXEDUP, Say::WASMORPH, Say::BOLD, Say::WHATEVER };
 				case Say::STANDBY:
+					return { Say::PROVEIT, Say::REGRET, Say::SAYSYOU, Say::WHATEVER };
 				case Say::SAYSYOU:
+					return { Say::PROVEIT, Say::STANDBY, Say::TOOEASY, Say::WHATEVER };
 				case Say::SOWHAT:
-					return { Say::PROVEIT, Say::SAYSYOU, Say::TOOEASY, Say::WHATEVER };
+					return { Say::STANDBY, Say::EXCUSES, Say::JESTERISH, Say::FAIRPOINT, Say::WHATEVER };
 				case Say::LEAVEALONE:
-					return { Say::WHYPROTECT, Say::STANDBY, Say::COVERS, Say::SOWHAT, Say::TAKEBACK, Say::WHATEVER };
+					return { Say::WHYPROTECT, Say::STANDBY, Say::COVERS, Say::TAKEBACK, Say::WHATEVER };
 				case Say::WHYPROTECT:
-					return { Say::KNOWTHEM, Say::SAYSYOU, Say::STAYOUT, Say::PROVEIT, Say::WHATEVER };
+					return { Say::KNOWTHEM, Say::PROVEIT, Say::STAYOUT, Say::WHATEVER };
 				case Say::KNOWTHEM:
 					return { Say::TOOEASY, Say::FAIRPOINT, Say::COVERS, Say::WHATEVER };
+				case Say::LOCKEDIN:
+					return { Say::NOTSHUT, Say::NOBODYSAW, Say::TOOEASY, Say::FAIRPOINT, Say::TAKEBACK };
 				case Say::WITHALL:
 					return { Say::TOOEASY, Say::PROVEIT, Say::FAIRPOINT, Say::TAKEBACK };
 				case Say::NICETRY:
-					return { Say::TURNAROUND, Say::SAYSYOU, Say::PROVEIT, Say::DENY, Say::WHATEVER };
+					return { Say::TURNAROUND, Say::PROVEIT, Say::DENY, Say::REGRET, Say::WHATEVER };
 				case Say::CALLWITNESS:
 					return { Say::BACK, Say::NOTWITHME, Say::SAWNOBODY, Say::DUNNO, Say::STAYOUT };
+				case Say::MARINATE:
+					return { Say::COINCIDENCE, Say::SAYSYOU, Say::PROVEIT, Say::WHATEVER, Say::TURNAROUND };
+				case Say::FAKEWORK:
+					return { Say::MYJOB, Say::CHECKME, Say::ASK_EVIDENCE, Say::SAYSYOU, Say::NICETRY };
+				case Say::NERVOUS:
+					return { Say::SOWHAT, Say::DENY, Say::TRUSTME, Say::SAYSYOU, Say::HONEST };
+				case Say::THIRDSPY:
+					return { Say::KNOWTHEM, Say::STANDBY, Say::FAIRPOINT, Say::TAKEBACK };
+				case Say::ARRESTED:
+					return { Say::THATSME, Say::GLADROLE, Say::ROLEDOUBT, Say::PROVEIT, Say::TOOEASY, Say::FAIRPOINT };
+				case Say::BIGBRAIN:
+					return { Say::FAIRPOINT, Say::EXCUSES, Say::WHATEVER };
+				// What to do now
+				case Say::DONTSKIP:
+				case Say::STAY:
+				case Say::PAIRS:
+				case Say::MEETAT:
+				case Say::JOBSFIRST:
+				case Say::SKIP:
+					return { Say::GOODIDEA, Say::BADIDEA, Say::FAIRPOINT };
+				// Who are they really?
+				case Say::CLAIM:
+				case Say::MYROLE:
+					return { Say::GLADROLE, Say::ROLEDOUBT, Say::THATSME, Say::TOOEASY, Say::FAIRPOINT };
+				case Say::NOROLE:
+					return { Say::FAIRPOINT, Say::TOOEASY, Say::ASK_JOB };
+				case Say::ROLEDOUBT:
+					return { Say::SHOWYOU, Say::TRUSTME, Say::REGRET, Say::WHATEVER };
+				case Say::THATSME:
+					return { Say::ROLEDOUBT, Say::STANDBY, Say::LIAR, Say::SORRY, Say::WHATEVER };
 				// Caught, so it's one word against the other
-				case Say::TURNAROUND:
 				case Say::WITNESS:
 				case Say::VENTED:
 				case Say::TAMPER:
+					return { Say::TURNAROUND, Say::WASNTME, Say::PROVEIT, Say::NOTREALME, Say::REGRET, Say::SAYSYOU };
 				case Say::LIAR:
-					return { Say::NICETRY, Say::TURNAROUND, Say::PROVEIT, Say::STANDBY, Say::SAYSYOU };
+					return { Say::TURNAROUND, Say::PROVEIT, Say::STANDBY, Say::SAYSYOU };
+				case Say::TURNAROUND:
+					return { Say::NICETRY, Say::PROVEIT, Say::STANDBY, Say::SAYSYOU };
 				case Say::HARDSAW:
 				case Say::HARDVENT:
+					return { Say::TURNAROUND, Say::WASNTME, Say::ASK_EVIDENCE, Say::NOTREALME, Say::REGRET, Say::SAYSYOU };
 				case Say::SELFREPORT:
-					return { Say::TURNAROUND, Say::ASK_EVIDENCE, Say::PROVEIT, Say::STANDBY, Say::SAYSYOU };
+					return { Say::NOTSELF, Say::TURNAROUND, Say::ASK_EVIDENCE, Say::PROVEIT, Say::SAYSYOU };
 				case Say::CHASED:
-					return { Say::SAMEWAY, Say::STICKWITH, Say::OTHERWAY, Say::ASK_EVIDENCE, Say::COINCIDENCE, Say::SAYSYOU };
+					return { Say::SAMEWAY, Say::STICKWITH, Say::OTHERWAY, Say::NOTREALME, Say::WASNTME, Say::ASK_EVIDENCE, Say::COINCIDENCE };
 				case Say::JESTERISH:
-					return { Say::VOTEDARE, Say::DENY, Say::TRUSTME, Say::SAYSYOU, Say::SOWHAT };
+					return { Say::VOTEDARE, Say::DENY, Say::TRUSTME, Say::SAYSYOU };
 				case Say::VOTEDARE:
-					return { Say::JESTERISH, Say::STANDBY, Say::TOOEASY, Say::WHATEVER };
+					return { Say::JESTERISH, Say::GOODIDEA, Say::STANDBY, Say::WHATEVER };
 				case Say::JESTERTRAP:
 					return { Say::WHYPROTECT, Say::COVERS, Say::FAIRPOINT, Say::STANDBY, Say::WHATEVER };
 				case Say::DEFENDED:
-					return { Say::FOOLEDME, Say::SORRY, Say::SOWHAT, Say::COINCIDENCE, Say::SAYSYOU };
+					return { Say::FOOLEDME, Say::SORRY, Say::KNOWTHEM, Say::COINCIDENCE };
 				case Say::FOOLEDME:
 					return { Say::TOOEASY, Say::EXCUSES, Say::FAIRPOINT, Say::STANDBY, Say::WHATEVER };
 				case Say::SAMEWAY:
 				case Say::STICKWITH:
 					return { Say::TOOEASY, Say::STANDBY, Say::FAIRPOINT, Say::EXCUSES, Say::TAKEBACK };
 				case Say::OTHERWAY:
-					return { Say::NICETRY, Say::STANDBY, Say::TOOEASY, Say::SAYSYOU, Say::WHATEVER };
+					return { Say::NICETRY, Say::STANDBY, Say::SAYSYOU, Say::WHATEVER };
 				// A detective, or at least somebody who says so
 				case Say::CULPRIT:
-					return { Say::CHECKAGAIN, Say::REALDET, Say::NOCLUES, Say::ASK_EVIDENCE, Say::TURNAROUND, Say::SAYSYOU };
+					return { Say::CHECKAGAIN, Say::REALDET, Say::NOCLUES, Say::ASK_EVIDENCE, Say::TURNAROUND, Say::REGRET };
 				case Say::CHECKAGAIN:
-					return { Say::STANDBY, Say::NICETRY, Say::SAYSYOU, Say::TAKEBACK, Say::SOWHAT };
+					return { Say::STANDBY, Say::NICETRY, Say::TAKEBACK, Say::WHATEVER };
 				case Say::REALDET:
 				case Say::NOCLUES:
 					return { Say::STANDBY, Say::TURNAROUND, Say::SAYSYOU, Say::ASK_EVIDENCE, Say::TAKEBACK, Say::WHATEVER };
@@ -674,26 +813,80 @@ namespace n3ds
 					return { Say::ASK_EVIDENCE, Say::WHYPROTECT, Say::FAIRPOINT, Say::TAKEBACK };
 				// Their story has got a hole
 				case Say::EXHIBIT:
+				case Say::NOTSHUT:
 				case Say::SAWYOU:
 				case Say::BEFORE:
 				case Say::CHANGED:
+				case Say::NOTTHERE:
+					return { Say::CORRECT, Say::EARLIER, Say::HONEST, Say::NOBODYTHERE, Say::NOTREALME, Say::SORRY, Say::WASNTME, Say::PROVEIT };
 				case Say::NOTWITHME:
 				case Say::METHERE:
-				case Say::NOTTHERE:
-					return { Say::CORRECT, Say::EARLIER, Say::HONEST, Say::SORRY, Say::PROVEIT, Say::SAYSYOU };
+					return { Say::CORRECT, Say::EARLIER, Say::HONEST, Say::SORRY, Say::ISAWIT, Say::SAYSYOU };
 				case Say::OLDONE:
 					return { Say::TOOEASY, Say::PROVEIT, Say::FAIRPOINT, Say::TAKEBACK };
 				case Say::NOVENT:
-					return { Say::HONEST, Say::SORRY, Say::STANDBY, Say::SAYSYOU };
+					return { Say::HONEST, Say::SORRY, Say::STANDBY, Say::ISAWIT };
 				// Seen in the wrong place
 				case Say::SAW:
 				case Say::HEADING:
 				case Say::NEAR:
 				case Say::JUSTBEFORE:
 				case Say::TRACKED:
+					return { Say::COINCIDENCE, Say::SOWHAT, Say::WASNTME, Say::NOBODYTHERE, Say::NOTREALME, Say::MYJOB, Say::LOCKEDIN, Say::ASK_EVIDENCE };
 				case Say::ALWAYS:
-					return { Say::COINCIDENCE, Say::SOWHAT, Say::ASK_EVIDENCE, Say::PROVEIT, Say::SAYSYOU };
+					return { Say::COINCIDENCE, Say::SOWHAT, Say::MYJOB, Say::NOBODYTHERE, Say::ASK_EVIDENCE };
+				// By the capsule! And what they say to that
+				case Say::STOODBY:
+				case Say::FRESH:
+				case Say::WHATDOING:
+				case Say::ONLYYOU:
+				case Say::INROOM:
+					return { Say::ABOUTTO, Say::DIDNTSEE, Say::THROUGHVENT, Say::YOUTOO, Say::FORHELP, Say::WASNTME };
+				case Say::NOREPORT:
+				case Say::WALKEDOFF:
+					return { Say::DIDNTSEE, Say::FORHELP, Say::ABOUTTO, Say::YOUTOO, Say::WASNTME };
+				case Say::FASTONE:
+				case Say::ONLYLEFT:
+					return { Say::DIDNTSEE, Say::THROUGHVENT, Say::COINCIDENCE, Say::YOUTOO, Say::PROVEIT, Say::REGRET };
+				case Say::LASTWITH:
+				case Say::LEFTUS:
+					return { Say::WEREFINE, Say::MYJOB, Say::COINCIDENCE, Say::NOTREALME, Say::PROVEIT };
+				case Say::INTHEDARK:
+					return { Say::DARK, Say::COINCIDENCE, Say::DIDNTSEE, Say::PROVEIT };
+				case Say::NOHELP:
+					return { Say::TOOLATE, Say::LOCKEDIN, Say::MYJOB, Say::MIDJOB, Say::DUNNO };
+				case Say::WEREFINE:
+				case Say::TOOLATE:
+				case Say::BLURRY:
+					return { Say::TOOEASY, Say::EXCUSES, Say::STANDBY, Say::FAIRPOINT, Say::TAKEBACK };
+				case Say::ONCAMS:
+					return { Say::COINCIDENCE, Say::BLURRY, Say::NOTATCAMS, Say::NOBODYTHERE, Say::NOTREALME, Say::SOWHAT, Say::WASNTME, Say::MYJOB };
+				case Say::CAMKILL:
+					return { Say::BLURRY, Say::NOTATCAMS, Say::WASNTME, Say::NOTREALME, Say::TURNAROUND, Say::REGRET };
+				case Say::NOTATCAMS:
+					return { Say::WATCHING, Say::NICETRY, Say::ISAWIT, Say::SORRY };
+				case Say::WATCHING:
+					return { Say::FAIRPOINT, Say::TOOEASY, Say::PROVEIT, Say::TAKEBACK };
+				case Say::ABOUTTO:
+				case Say::FORHELP:
+					return { Say::NOREPORT, Say::WALKEDOFF, Say::ONLYYOU, Say::TOOEASY, Say::STANDBY, Say::FAIRPOINT, Say::TAKEBACK };
+				case Say::DIDNTSEE:
+					return { Say::STOODBY, Say::WHATDOING, Say::FRESH, Say::TOOEASY, Say::STANDBY, Say::FAIRPOINT, Say::TAKEBACK };
+				case Say::THROUGHVENT:
+					return { Say::ONLYYOU, Say::FRESH, Say::WHATDOING, Say::EXCUSES, Say::FAIRPOINT, Say::TAKEBACK };
+				case Say::YOUTOO:
+					return { Say::NOTSELF, Say::NICETRY, Say::STANDBY, Say::SAYSYOU };
+				case Say::BADSHERIFF:
+					return { Say::NOSHERIFF, Say::TOOEASY, Say::STANDBY, Say::FAIRPOINT, Say::TAKEBACK };
+				case Say::NOSHERIFF:
+					return { Say::PROVEIT, Say::WHATEVER, Say::FAIRPOINT };
+				// Somebody's having fun with the two of them
+				case Say::ONEOFTWO:
+				case Say::BOTHSPIES:
+				case Say::REVENGE:
+					return { Say::STAYOUT, Say::PROVEIT, Say::SAYSYOU, Say::TURNAROUND };
 				// Somebody speaks up for the one they've accused
+				case Say::HARDCLEAR:
 				case Say::VOUCH:
 				case Say::WASWITHME:
 				case Say::DOUBT:
@@ -709,23 +902,27 @@ namespace n3ds
 					return { Say::WHYPROTECT, Say::PROVEIT, Say::STANDBY, Say::COVERS, Say::FAIRPOINT, Say::TAKEBACK };
 				case Say::DETAILSAW:
 				case Say::DETAILVENT:
-					return { Say::TURNAROUND, Say::PROVEIT, Say::SAYSYOU, Say::TOOEASY };
+					return { Say::WASNTME, Say::TURNAROUND, Say::COINCIDENCE, Say::PROVEIT, Say::SAYSYOU };
 				// Accused, just like that
+				case Say::VOTEFOR:
+					return { Say::ASK_WHY, Say::REGRET, Say::PROVEIT, Say::SAYSYOU };
+				case Say::WATCH:
+					return { Say::CHECKME, Say::ASK_WHY, Say::SAYSYOU };
+				case Say::LAZY:
+					return { Say::MYJOB, Say::MIDJOB, Say::NOJOB, Say::CHECKME, Say::SAYSYOU };
+				case Say::QUIET:
+					return { Say::NOIDEA, Say::ASK_WHY, Say::SAYSYOU };
 				case Say::SUSPECT:
 				case Say::BET:
-				case Say::LAZY:
 				case Say::STALKS:
 				case Say::QUICK:
 				case Say::ODD:
 				case Say::AGREE:
 				case Say::PROOF:
-				case Say::VOTEFOR:
-				case Say::WATCH:
 				case Say::COVERS:
-				case Say::QUIET:
 				case Say::MISLED:
 				case Say::NOTYOU:
-					return { Say::ASK_EVIDENCE, Say::PROVEIT, Say::SAYSYOU };
+					return { Say::ASK_WHY, Say::ASK_EVIDENCE, Say::PROVEIT, Say::REGRET, Say::SAYSYOU };
 				default:
 					return std::vector<Say>();
 			}
@@ -763,6 +960,14 @@ namespace n3ds
 			{
 				{ Say::ASK_WHY,	{ "How do you know it was me, @?", "Me? Why me, @?", "And how do you know that, @?" } },
 				{ Say::WITNESS,	{ "Because I SAW you do it, @!", "I was there, @! I saw EVERYTHING!", "You did it right in front of me, @!" } },
+				{ Say::ONCAMS,	{ "I saw you on the cameras, @! %!", "The cameras don't lie, @: you were %!", "I was watching, @. You were %!" } },
+				{ Say::CAMKILL,	{ "You're on CAMERA, @! You did it %!", "Smile, @! There's a camera %!", "I saw you do it from far away, @! %!" } },
+				{ Say::FASTONE,	{ "That was FAST, @! And you were close!", "Seconds, not more! And who was right there? You, @!", "Nobody's THAT quick, @, except if they were already there!" } },
+				{ Say::LASTWITH, { "You were the last one with ~, @!", "~ was with you, @, and then ~ was gone!", "Who was with ~ at the end? You, @!" } },
+				{ Say::INTHEDARK, { "The lights go out, and you're right there, @? Sure!", "You were close by in the dark, @!", "You used the darkness, @!" } },
+				{ Say::NOHELP,	{ "Everybody helped with the repairs, @. Where were you?", "I was there to fix it, @. You weren't!", "You didn't help us, @! Busy with something else?" } },
+				{ Say::LEFTUS,	{ "You left us, @, and right after that, somebody's gone!", "One moment you're with us, @, and then: this!", "Why did you run off, @?" } },
+				{ Say::ONLYLEFT, { "I know where the others were, @. Only you are left!", "Count them, @! It can only be you!", "If it wasn't any of the others, it was you, @!" } },
 				{ Say::VENTED,	{ "You came out of a vent %, @!", "Because you use the vents, @! ^!", "I saw you crawl into a vent %, @!" } },
 				{ Say::PROOF,	{ "I have PROOF, @! It was you!", "I can prove it, @. Give up!", "Proof? Plenty! It was you, @!" } },
 				{ Say::CULPRIT,	{ "I'm the DETECTIVE, @! I examined you. It WAS you!", "My magnifying glass never lies, @: you did it!", "All the clues lead to you, @! Case closed!" } },
@@ -812,7 +1017,7 @@ namespace n3ds
 				{ "I was with @, %.", "@ and I were %.", "Ask @! We were % together.", "Together with @, %.", "@ can tell you: we were %." },
 				{ "I was all alone %.", "Nobody was with me. I was %.", "On my own, %.", "^, and nobody else was there." },
 				{ "I was doing my job %.", "Working! ^.", "I had work to do %.", "I was busy with a job %." },
-				{ "I was only passing through #.", "I just went through # there.", "Only for a moment! On my way through #." },
+				{ "I was only passing through #.", "I just went through #.", "Only for a moment! On my way through #." },
 				{ "There was nobody %.", "I looked around %. Nobody!", "^? Empty!" },
 				{ "I didn't see anybody.", "Nobody. Not a soul.", "I was busy, I saw nobody." },
 				{ "@ was right next to the capsule!", "@ stood there, right beside it!", "I saw @ close to the capsule." },
@@ -926,7 +1131,7 @@ namespace n3ds
 				{ "Then why accuse me, @?!", "You can't prove it, and still you blame me, @?!", "So you just made it up, @?!", "Then keep my name out of it, @!" },
 				{ "No proof, no vote!", "Without any proof, that's just talk!", "Come back when you've got proof!" },
 				{ "I'm waiting for an apology, @!", "Say sorry, @!", "You owe me an apology, @!" },
-				{ "I'm sticking with it, @!", "I know what I know, @!", "You won't change my mind, @!", "Never, @!" },
+				{ "I'm sticking with it, @!", "I know what I know, @!", "You won't change my mind, @!", "I'm not taking that back, @!" },
 				{ "Says you, @!", "Look who's talking, @!", "Right back at you, @!" },
 				{ "So what?", "And? Is that forbidden?", "What about it?" },
 				{ "Fair point, @.", "OK, @. That makes sense.", "Hm. You're right, @." },
@@ -968,6 +1173,69 @@ namespace n3ds
 				{ "You WANT us to throw you out, @! Are you the JESTER?", "Nobody's that suspicious by accident, @. Jester!", "Nice try, @! That's a Jester's trick!", "Hmm... a real spy would hide it better, @. Jester?" },
 				{ "Go on, vote for me! I dare you!", "Vote for me, then. You'll see what happens!", "Me? Throw me out, if you're so sure!", "Do it! Vote for me! Hahaha!" },
 				{ "Don't vote for @! That's just what a JESTER wants!", "Careful, everyone! What if @ is the Jester?", "It's too obvious. I think @ is the Jester!", "If we throw out @ and it's the Jester, we ALL lose!" },
+				{ "You stood right over the capsule, @!", "You were THIS close to it, @! Explain that!", "I saw you by the capsule, @! Right next to it!" },
+				{ "Then why didn't you report it, @?", "You were there, @, and you said NOTHING!", "Anybody else would have called us, @! Why didn't you?" },
+				{ "You just walked away from that capsule, @!", "A capsule, and you walk off, @?!", "You were in a hurry to get away from it, @!" },
+				{ "What were you DOING there, @?", "That's no answer, @! What did you do by that capsule?", "Once more, @: why were you there?" },
+				{ "Nobody else was there, @! It HAS to be you!", "Only you were near it, @! Who else could it be?", "There was you, @, and there was the capsule. That's it!" },
+				{ "You were in the ROOM, @! Where it happened!", "You were there, @! In the same room!", "I saw you in that very room, @!" },
+				{ "The capsule was still warm, @! And who was there? You!", "It had JUST happened, and you were right there, @!", "It was brand new, @! Nobody had time to run. Except you!" },
+				{ "That was FAST! It has to be somebody who was close. Like @!", "Seconds, not more! And who was right there? @!", "Nobody's THAT quick, except if they were already there. @!" },
+				{ "@ was the last one I saw with ~!", "~ was with @, and then ~ was gone!", "Who was with ~ at the end? @!" },
+				{ "The lights go out, and @ is right there? Sure!", "@ was close by in the dark! That's no accident!", "Somebody used the darkness. And @ was near!" },
+				{ "Everybody helped with the repairs. Where was @?", "I was there to fix it, and @ wasn't!", "@ didn't help us! Too busy with something else?" },
+				{ "@ left us, and right after that, somebody's gone!", "One moment @ was with us, and the next moment: this!", "Why did you run off, @? And then THIS happens!" },
+				{ "I know where the others were. Only @ is left!", "Count them! It can't be anybody else than @!", "If it wasn't any of the others, it was @!" },
+				{ "They were fine when I left!", "We said bye, and everything was all right!", "I left before anything happened!" },
+				{ "It was fixed before I got there!", "I was on my way! You were faster!", "I was too far away to help!" },
+				{ "I was just about to report it!", "I'd only just found it myself!", "Give me a second! I was going to call you all!" },
+				{ "I didn't even see it!", "There was a capsule? I ran right past it!", "I had no idea! I would have said something!" },
+				{ "I was running for help!", "I got scared, and ran! Wouldn't you?", "I went to get somebody! I didn't want to be next!" },
+				{ "And YOU, @? You were there, too!", "Funny, @. How do you know? Because YOU were there!", "If I was close enough, @, so were you!" },
+				{ "The spy must have left through the vent!", "Look at the vent! They were gone before I came!", "There's a vent right there! That's how they got away!" },
+				{ "Maybe there was no spy. @ could be a failed SHERIFF!", "What if @ was the Sheriff, and picked the wrong one?", "Could be a failed Sheriff! Then nobody here did it!", "Think about it: a SHERIFF who's wrong gets locked up. Maybe @ was one!" },
+				{ "A Sheriff? Nobody ever said they're the Sheriff!", "Oh, sure, a failed Sheriff. How convenient!", "That wasn't a Sheriff. That was a SPY!" },
+				{ "It's one of you two! @ or ~!", "One of them is lying: @ or ~!", "Vote for @, and if it's wrong, it's ~!" },
+				{ "You're BOTH spies, @ and ~! This is all an act!", "@ and ~ only pretend to fight! They're a TEAM!", "What if it's @ AND ~? Two spies, one show!" },
+				{ "You just want to get back at ~, @!", "Is this about ~, @, or about your bad mood?", "@ has been after ~ all day! That's revenge, not proof!" },
+				{ "Ooh, this is getting good!", "Fight! Fight! Fight!", "Don't stop now! I want to hear this!", "Somebody bring popcorn!" },
+				{ "I saw @ on the cameras, %!", "The cameras showed @ %!", "I was watching, and @ was %!" },
+				{ "I saw it on the CAMERAS! @ did it, %!", "It's on camera, @! ^! I saw EVERYTHING!", "Smile, @! There's a camera %!", "I was watching from far away. It was @, %!" },
+				{ "I was watching all of you, %!", "I had a look at everybody, %!", "I kept an eye on all of you, %!" },
+				{ "That picture's awful! It could be anybody!", "On that tiny screen? That wasn't me!", "Clean the lens! That wasn't me!" },
+				{ "You weren't even near the cameras, @!", "How did you see that, @? You weren't watching!", "@ was somewhere else, and not at any camera!" },
+				{ "Has anybody watched the cameras?", "Who was at the cameras?", "Did anybody see it on a screen?" },
+				{ "That wasn't me! I wasn't even there!", "You must have seen somebody else!", "Somebody who looks like me, maybe. Not me!" },
+				{ "I know what I saw, @!", "I've got good eyes, @!", "I saw it, @, and I won't forget it!" },
+				{ "If you throw me out, you'll see that I was right!", "You'll regret this! I'm no spy!", "Go ahead, and the spies win!" },
+				{ "Good idea, @!", "I'm in, @!", "Yes, @! Let's do that!" },
+				{ "No way, @!", "Bad idea, @!", "I'd rather not, @." },
+				{ "Good to know, @! We need you!", "Be careful, @! They'll come for you now!", "Not so loud, @! The spies can hear you!" },
+				{ "You, @? Really? I don't buy it!", "Anybody can say that, @!", "Funny, @. I haven't seen any of that!" },
+				{ "But that's MY role, @!", "There's only one of those, @, and that's ME!", "Wrong, @! That's what I am!" },
+				{ "Nobody got locked up %!", "^? But nobody's missing there!", "The capsule wasn't even %!" },
+				{ "I was just being bold!", "It was worth a try!", "I wanted to see what happens!", "Somebody had to say SOMETHING!" },
+				{ "Sorry, @! I mixed you up with somebody!", "My mistake, @! That was somebody else!", "Oops. It wasn't you, @. Sorry!" },
+				{ "I thought it was @, but that might have been a MORPHLING!", "It LOOKED like @. But what if it was a Morphling?", "Sorry, @! A Morphling must have fooled me!" },
+				{ "That wasn't me, that was a MORPHLING!", "Somebody turned into me! I swear!", "A Morphling stole my looks!", "You saw a fake! I'm the real one!" },
+				{ "A Morphling? How convenient, @!", "Oh sure, @, it's ALWAYS a Morphling!", "And who says YOU aren't the Morphling, @?" },
+				{ "Could be, @! Never trust your eyes!", "True, @. Morphlings can look like anybody!", "Hm, @. That would explain a lot!" },
+				{ "The doors % weren't even shut, @!", "Locked in, @? Those doors were OPEN!", "@, nobody shut any doors %!" },
+				{ "Just wait, I'll show you next round!", "Stay close to me next time, and you'll see it!", "You'll see it soon enough!" },
+				{ "There were TWO of @! One must be a Morphling!", "I saw @ twice, in two places!", "@ can't be in two rooms at once! That's a MORPHLING!" },
+				{ "Has anybody seen the same one TWICE?", "Is there a Morphling among us?", "Was anybody in two places at once?" },
+				{ "I was LOCKED IN %! Somebody shut the doors!", "The doors shut on me %! I couldn't get out!", "Me? I was stuck %, behind shut doors!" },
+				{ "Yes!", "Yes, @!", "Yep!" },
+				{ "No!", "No, @!", "Nope!" },
+				{ "I'm HARD CLEARING @! It can't be them!", "@ is 100% clear! I'd bet all my rings!", "It can NEVER be @! Clear them!" },
+				{ "You only spared me so I'd trust you, @!", "@ let me live to look innocent!", "Being nice to me won't fool me, @!" },
+				{ "You're helping the spies, @! Without knowing it!", "@, you're like one more spy for them!", "With friends like @, who needs spies?" },
+				{ "You were FAKING that job, @!", "@ just stood there! The work never moved!", "Nice acting, @! But that job wasn't done!" },
+				{ "Why so nervous, @?", "You're sweating, @!", "@ sounds awfully nervous!" },
+				{ "We can't skip now! They'd WIN!", "Don't skip! It's now or never!", "If we skip this one, it's over!" },
+				{ "I'm the SHERIFF! I ARRESTED @!", "That was me! @ was a spy, so I arrested them!", "@ is under ARREST! Sheriff's orders!" },
+				{ "Claiming *, =. Can anyone disprove this?", "=, claiming *! Does anybody say otherwise?", "I claim *! If that's a lie, speak up now!" },
+				{ "Nobody's that obvious! It's a trick!", "That's just what they WANT us to think!", "That would be a 1000 IQ move!" },
 				{ "*" }
 			};
 			static const char* const TO_WAWARIO[NUM_WAWARIO_TALKS] =
@@ -1004,6 +1272,8 @@ namespace n3ds
 			{
 				if (ch == '@')
 					text += (line.mWho >= 0) ? names[line.mWho] : std::string("...");
+				else if (ch == '=')
+					text += (line.mFrom >= 0) ? names[line.mFrom] : std::string("...");
 				else if (ch == '~')
 					text += (line.mExtra >= 0 && line.mExtra < MAX_PLAYERS) ? names[line.mExtra] : std::string("...");
 				else if (ch == '#')
@@ -1012,7 +1282,7 @@ namespace n3ds
 				{
 					if (line.mSay == Say::WAWARIO)
 						text += TO_WAWARIO[std::max((int)line.mExtra, 0) % NUM_WAWARIO_TALKS];
-					else if (line.mSay == Say::MYROLE)
+					else if (line.mSay == Say::MYROLE || line.mSay == Say::CLAIM)
 						text += getRoleName((Role)std::max((int)line.mExtra, 0));
 					else if (line.mSay == Say::DETAILSAW || line.mSay == Say::DETAILVENT)
 						text += std::to_string(std::max((int)line.mExtra, 5));
@@ -1038,10 +1308,12 @@ namespace n3ds
 						text += ((count++ == 0) ? "" : (left == 0) ? " and " : ", ") + names[k];
 					}
 				}
-				else if (ch == '$')
-					text += getPlaceText(line.mExtra, true);
-				else if (ch == '%' || ch == '^')
-					text += getPlaceText(line.mPlace, true, (ch == '^'));
+				else if (ch == '$' || ch == '%' || ch == '^')
+				{
+					// A new sentence?
+					const bool isFirst = (ch == '^' || text.empty() || (text.length() >= 2 && text.back() == ' ' && (text[text.length() - 2] == '!' || text[text.length() - 2] == '?' || text[text.length() - 2] == '.')));
+					text += getPlaceText((ch == '$') ? line.mExtra : line.mPlace, true, isFirst);
+				}
 				else
 					text += ch;
 			}
@@ -1324,6 +1596,11 @@ namespace n3ds
 
 		void Game::placeEveryone()
 		{
+			mCornered = -1;
+			for (uint32_t& tick : mShutTick)
+				tick = 0;
+			for (Player& player : mPlayers)
+				player.mLockedRoom = player.mArrested = -1;
 			int place = 0;
 			int active = 0;
 			for (const Player& player : mPlayers)
@@ -1350,6 +1627,7 @@ namespace n3ds
 				player.mStunTicks = player.mDizzyTicks = player.mStinkTicks = 0;
 				player.mMarked = false;
 				player.mChecks = false;
+				player.mWatch = 0;
 				player.mStillTicks = 0;
 				player.mBaitTicks = 0;
 				player.mOutTick = 0;			// Everybody knows about that by now
@@ -1419,6 +1697,13 @@ namespace n3ds
 			const Player& player = mPlayers[from];
 			if (player.mIsOut)
 				return true;
+			if (player.mWatch == 1)
+			{
+				const int there = getLookout().mCams[player.mCam];
+				return deck == there / getMap().mPerDeck && isInside(there, x);
+			}
+			if (player.mWatch == 2)
+				return std::fabs(x - player.mLookX) < (float)SCOPE_X && std::fabs((float)getFloor(deck, x) - 24.0f - player.mLookY) < (float)SCOPE_Y;
 			const int room = player.getRoom();
 			if (deck != room / getMap().mPerDeck || std::fabs(x - player.mX) > getVision(from))
 				return false;
@@ -1430,6 +1715,80 @@ namespace n3ds
 			const int column = room % getMap().mPerDeck + (x > player.mX ? 1 : 0);
 			const float wall = (float)(column * ROOM_WIDTH);
 			return !isShut(deck, column) && !getMap().isWall(deck, column) && std::fabs(player.mX - wall) < DOORWAY;
+		}
+
+		bool Game::areCamsOn() const
+		{
+			return std::any_of(mPlayers.begin(), mPlayers.end(), [](const Player& player) { return player.mWatch == 1 && !player.mIsOut; });
+		}
+
+		int Game::getCamAt(int room)
+		{
+			for (int k = 0; k < NUM_CAMS; ++k)
+			{
+				if (getLookout().mCams[k] == room)
+					return k;
+			}
+			return -1;
+		}
+
+		int Game::getVictimOf() const
+		{
+			if (const Capsule* reported = getReported())
+				return reported->mWho;
+			int last = -1;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (mPlayers[k].mIsOut && !mPlayers[k].mWasThrown && mPlayers[k].mOutTick != 0 && (last < 0 || mPlayers[k].mOutTick > mPlayers[last].mOutTick))
+					last = k;
+			}
+			return last;
+		}
+
+		void Game::updateWatch(int index, const Input& input)
+		{
+			Player& player = mPlayers[index];
+			Mind& mind = mMinds[index];
+			mind.mWatched = mTick;
+			if ((player.mWatch == 1 && mSabotage == Sabotage::COMMS) || (player.mIsHuman ? (input.mUse || input.mJump) : (--player.mWorkTicks <= 0 || mSabotage == Sabotage::ENGINE)))
+			{
+				player.mWatch = 0;
+				mind.mPause = player.mIsHuman ? 0 : 20;
+				return;
+			}
+			player.mCamPause = std::max(player.mCamPause - 1, 0);
+			if (player.mWatch == 1)
+			{
+				// One step for each time it's pressed, or held for a while
+				const int step = !player.mIsHuman ? ((player.mCamPause == 0) ? 1 : 0) : (input.mMove != 0 && player.mCamPause == 0) ? input.mMove : 0;
+				if (step != 0)
+				{
+					player.mCam = (uint8_t)((player.mCam + NUM_CAMS + step) % NUM_CAMS);
+					player.mCamPause = player.mIsHuman ? 24 : (90 + (int)random(110));
+				}
+				else if (player.mIsHuman && input.mMove == 0)
+					player.mCamPause = 0;
+				return;
+			}
+			float moveX = (float)input.mMove;
+			float moveY = input.mUp ? -1.0f : input.mDown ? 1.0f : 0.0f;
+			if (!player.mIsHuman)
+			{
+				// Slowly from room to room
+				if (mind.mScopeGoal < 0 || !getMap().hasRoom(mind.mScopeGoal))
+					mind.mScopeGoal = randomRoom();
+				const float wayX = (float)(mind.mScopeGoal % getMap().mPerDeck * ROOM_WIDTH + ROOM_WIDTH / 2) - player.mLookX;
+				const float wayY = (float)(getFloor(mind.mScopeGoal / getMap().mPerDeck) - 40) - player.mLookY;
+				moveX = (wayX > 6.0f) ? 1.0f : (wayX < -6.0f) ? -1.0f : 0.0f;
+				moveY = (wayY > 6.0f) ? 1.0f : (wayY < -6.0f) ? -1.0f : 0.0f;
+				if (moveX == 0.0f && moveY == 0.0f && player.mCamPause == 0)
+				{
+					player.mCamPause = 60 + (int)random(80);
+					mind.mScopeGoal = -1;
+				}
+			}
+			player.mLookX = clampTo(player.mLookX + moveX * 5.0f, 100.0f, (float)getMap().getWidth() - 100.0f);
+			player.mLookY = clampTo(player.mLookY + moveY * 3.5f, 60.0f, (float)getMap().getHeight() - 50.0f);
 		}
 
 		bool Game::canSee(int from, int to) const
@@ -1475,7 +1834,7 @@ namespace n3ds
 		int Game::getStation(int index) const
 		{
 			const Player& player = mPlayers[index];
-			if (player.mIsOut ? (isHunter(index) || isNeutral(index)) : (isHunter(index) && !player.mIsHuman))
+			if (player.mIsOut ? player.mIsSpy : (isHunter(index) && !player.mIsHuman))
 				return -1;
 			const int trick = getTrick(index);
 			if (trick >= 0)
@@ -1515,6 +1874,13 @@ namespace n3ds
 				return Action::NONE;
 			if (room == getMap().mVitalsRoom && mSabotage != Sabotage::COMMS && player.mOnGround && (int)player.mY == getFloor(player.getDeck(), player.mX) && std::fabs(player.mX - (float)getMap().mVitalsX) <= USE_REACH)
 				return Action::VITALS;
+			if (player.mOnGround && player.mVent < 0 && (int)player.mY == getFloor(player.getDeck(), player.mX))
+			{
+				if (room == getLookout().mCamsRoom && mSabotage != Sabotage::COMMS && std::fabs(player.mX - (float)getLookout().mCamsX) <= USE_REACH)
+					return Action::CAMS;
+				if (room == getLookout().mScopeRoom && std::fabs(player.mX - (float)getLookout().mScopeX) <= USE_REACH)
+					return Action::SCOPE;
+			}
 			for (const Lever& lever : getMap().mLevers)
 			{
 				if (lever.mRoom == room && mLightTicks < LIGHT_TICKS - 5 * TICKS && mSabotage != Sabotage::LIGHTS && player.mOnGround && std::fabs(player.mX - (float)lever.mX) <= USE_REACH)
@@ -1555,6 +1921,27 @@ namespace n3ds
 					continue;
 				job.mDone = true;
 				addEvent(Event::JOB_DONE, index);
+				if (player.mIsOut && isNeutral(index))
+				{
+					// There's nothing left to win for them, so that helps the crew. Those who aren't there anymore first, and no job a human would like to do
+					std::vector<Job*> open;
+					for (int pass = 0; pass < 3 && open.empty(); ++pass)
+					{
+						for (Player& other : mPlayers)
+						{
+							if (other.mIsSpy || isNeutralRole(other.mRole) || (pass < 2 && other.mIsHuman) || (pass == 0 && !other.mIsOut))
+								continue;
+							for (Job& theirs : other.mJobs)
+							{
+								if (!theirs.mDone)
+									open.push_back(&theirs);
+							}
+						}
+					}
+					if (!open.empty())
+						open[random((uint32_t)open.size())]->mDone = true;
+					continue;
+				}
 				if (player.mIsSpy || isNeutral(index))
 				{
 					// All just for show. Most of them fall for it, but the bar hasn't moved at all
@@ -1582,6 +1969,7 @@ namespace n3ds
 			mPlayers[index].mRepairs = false;
 			mPlayers[index].mTampers = false;
 			mPlayers[index].mChecks = false;
+			mPlayers[index].mWatch = 0;
 		}
 
 
@@ -1637,7 +2025,7 @@ namespace n3ds
 							placeEveryone();
 						for (int k = 0; k < getNumPlayers(); ++k)
 						{
-							mPlayers[k].mCooldown = std::max(mPlayers[k].mCooldown, NEXT_COOLDOWN + ((mPlayers[k].mIsHuman || !mPlayers[k].mIsSpy) ? 0 : (int)random(6 * TICKS)));
+							mPlayers[k].mCooldown = NEXT_COOLDOWN + ((mPlayers[k].mIsHuman || !mPlayers[k].mIsSpy) ? 0 : (int)random((mSetup.mSpies >= 2 && getNumPlayers() < 15) ? 14 * TICKS : 5 * TICKS));		// Against that many of them there's no time to lose
 							mMinds[k].mStrikes = false;
 							mMinds[k].mAim = 0;
 							mMinds[k].mBodyRoom = -1;
@@ -1656,6 +2044,12 @@ namespace n3ds
 
 		void Game::updatePlaying(const Input* inputs)
 		{
+			if (mPhaseTicks % TICKS == 0)
+			{
+				checkEnding();
+				if (mPhase != Phase::PLAYING)
+					return;
+			}
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				Player& player = mPlayers[k];
@@ -2016,6 +2410,8 @@ namespace n3ds
 			{
 				if (player.mRepairs && (mSabotage == Sabotage::NONE || (player.mIsHuman && (input.mUse || input.mJump))))
 					player.mRepairs = false;
+				if (player.mWatch != 0)
+					updateWatch(index, input);
 				if (player.mChecks)
 				{
 					if (mSabotage == Sabotage::COMMS || (player.mIsHuman && (input.mUse || input.mJump)))
@@ -2060,7 +2456,7 @@ namespace n3ds
 					player.mStation = (int8_t)getStation(index);
 					player.mTampers = (getTrick(index) >= 0);
 					player.mSpeedX = 0.0f;
-					player.mWorkTicks = (int)((5.0f + randomFloat() * 4.0f) * (float)TICKS / mMinds[index].mTraits.mWork);
+					player.mWorkTicks = (int)((5.0f + randomFloat() * 4.0f) * (float)TICKS / mMinds[index].mTraits.mWork * ((getNumPlayers() >= 15) ? 1.2f : 1.0f));		// That many of them get in each other's way
 					addEvent(Event::BUSY, index);
 					break;
 				case Action::VENT:
@@ -2080,6 +2476,16 @@ namespace n3ds
 					player.mChecks = true;
 					player.mSpeedX = 0.0f;
 					player.mWorkTicks = 80;
+					break;
+				case Action::CAMS:
+				case Action::SCOPE:
+					player.mWatch = (getAction(index) == Action::CAMS) ? 1 : 2;
+					player.mSpeedX = 0.0f;
+					player.mCamPause = 24;
+					player.mWorkTicks = 7 * TICKS + (int)random(6 * TICKS);
+					player.mLookX = clampTo(player.mX, 100.0f, (float)getMap().getWidth() - 100.0f);
+					player.mLookY = clampTo(player.mY - 40.0f, 60.0f, (float)getMap().getHeight() - 50.0f);
+					mMinds[index].mScopeGoal = -1;
 					break;
 				case Action::BUTTON:
 					--player.mCalls;
@@ -2171,11 +2577,7 @@ namespace n3ds
 
 		int Game::getCooldown() const
 		{
-			// The more there are for each spy, the quicker they have to be
-			const int each = (getNumPlayers() - mSetup.mSpies) * 10 / mSetup.mSpies;
-			const int most = (getNumPlayers() > 15) ? (7 * TICKS / 2) : (getNumPlayers() > 10) ? ((each <= 30) ? (8 * TICKS) : (7 * TICKS)) : COOLDOWN;		// And there's always somebody around on a big ship
-			const int ticks = (each <= 30) ? (22 * TICKS) : (each <= 50) ? most : std::max(most * 26 / each, 4 * TICKS);
-			return (mSetup.mMap == 4) ? (ticks * 2 / 3) : ticks;		// The jobs in Launch Base are close to each other, so the crew is quick there
+			return COOLDOWN;
 		}
 
 		void Game::witness(int spy, int ventRoom)
@@ -2206,12 +2608,13 @@ namespace n3ds
 						suspect(k, culprit, 0.18f);
 					continue;
 				}
-				if (!mPlayers[k].mIsHuman && blur > 0.0f && randomFloat() < blur)
+				if (!mPlayers[k].mIsHuman && ((blur > 0.0f && randomFloat() < blur) || (mPlayers[k].mWatch != 0 && random(5) < 2)))		// Small, and far away
 				{
 					suspect(k, culprit, 0.22f);		// Something was odd, but it all went so fast
 					continue;
 				}
 				mMinds[k].mCertain[culprit] = true;
+				mMinds[k].mOnCams[culprit] = (int8_t)((mPlayers[k].mWatch != 0) ? mPlayers[spy].getRoom() : -1);
 				mMinds[k].mSeenVent[culprit] = (ventRoom >= 0);
 				mMinds[k].mVentRoom[culprit] = (int8_t)ventRoom;
 				if (mPlayers[k].mIsHuman)
@@ -2295,6 +2698,7 @@ namespace n3ds
 				player.mHypnoTicks = 0;
 				player.mBaitTicks = 0;
 				player.mChecks = false;
+				player.mWatch = 0;
 			}
 			mBombs.clear();
 			for (int& ticks : mDoorTicks)
@@ -2344,21 +2748,21 @@ namespace n3ds
 				mEnding = Ending::WORK_DONE;
 			else if (lovers == 2 && spies + others <= 3)
 				mEnding = Ending::LOVERS;
+			else if (glitch >= 0 && spies + others <= ((spies == 0) ? 4 : 3))
+			{
+				mEnding = Ending::GLITCH;
+				mWinner = glitch;
+			}
+			else if (spies == 0)
+				mEnding = Ending::SPIES_OUT;			// No matter who else is still around: that's what they're all here for
 			else if (glitch >= 0)
 			{
-				// It's not over for anybody else as long as this one's around
-				if (spies + others <= 2)
-				{
-					mEnding = Ending::GLITCH;
-					mWinner = glitch;
-				}
-				else if (!mTricks.empty() && getTricksDone() == (int)mTricks.size())
+				// The spies haven't won yet as long as this one's around
+				if (!mTricks.empty() && getTricksDone() == (int)mTricks.size())
 					mEnding = Ending::TRICKS;
 				else
 					return;
 			}
-			else if (spies == 0)
-				mEnding = Ending::SPIES_OUT;
 			else if (!mTricks.empty() && getTricksDone() == (int)mTricks.size())
 				mEnding = Ending::TRICKS;
 			else if (spies >= others)
@@ -2428,12 +2832,14 @@ namespace n3ds
 					continue;						// Hasn't noticed yet
 				mind.mInSight[k] = true;
 				const int room = mPlayers[there].getRoom();
-				if (notes.empty() || notes.back().mRoom != room || notes.back().mHeading >= 0)
+				const bool byCam = (mPlayers[index].mWatch != 0);
+				if (notes.empty() || notes.back().mRoom != room || notes.back().mHeading >= 0 || notes.back().mByCam != byCam)
 				{
 					if (notes.size() >= MAX_NOTES)
 						notes.erase(notes.begin());
 					Note note;
 					note.mRoom = (int8_t)room;
+					note.mByCam = byCam;
 					notes.push_back(note);
 				}
 				notes.back().mTick = mTick;
@@ -2441,7 +2847,7 @@ namespace n3ds
 				// Right behind them, and just as fast? Once is nothing, but if it goes on...
 				const Player& me = mPlayers[index];
 				const float way = me.mX - mPlayers[there].mX;
-				const bool isBehind = (me.getDeck() == mPlayers[there].getDeck() && std::fabs(way) > 10.0f && std::fabs(way) < 130.0f && me.mSpeedX * way > 0.0f && std::fabs(me.mSpeedX) > 0.7f && mPlayers[there].mSpeedX * way > 0.0f && std::fabs(mPlayers[there].mSpeedX) > 0.7f);
+				const bool isBehind = (!byCam && me.getDeck() == mPlayers[there].getDeck() && std::fabs(way) > 10.0f && std::fabs(way) < 130.0f && me.mSpeedX * way > 0.0f && std::fabs(me.mSpeedX) > 0.7f && mPlayers[there].mSpeedX * way > 0.0f && std::fabs(mPlayers[there].mSpeedX) > 0.7f);
 				if (isBehind)
 				{
 					mind.mChased[k] += 8;
@@ -2454,6 +2860,19 @@ namespace n3ds
 		{
 			const Sighting& sighting = mMinds[of].mSeen[about];
 			return sighting.mTick != 0 && sighting.mTick + within > mMeetingTick;
+		}
+
+		bool Game::canHaveWalked(int from, int to, uint32_t ticks) const
+		{
+			if (from < 0 || to < 0 || areNeighbors(from, to))
+				return true;
+			const float way = getWayLength((float)at(from % getMap().mPerDeck, ROOM_WIDTH / 2), from / getMap().mPerDeck, (float)at(to % getMap().mPerDeck, ROOM_WIDTH / 2), to / getMap().mPerDeck);
+			return (way - (float)ROOM_WIDTH) <= (float)ticks * TOP_SPEED;		// From one edge to the other is enough
+		}
+
+		bool Game::isCloseToIt(int room) const
+		{
+			return mMeetingPlace >= 0 && room >= 0 && (room == mMeetingPlace || areNeighbors(room, mMeetingPlace) || canHaveWalked(room, mMeetingPlace, 2 * TICKS));
 		}
 
 		const Note* Game::findNote(int of, int about, int room, uint32_t within) const
@@ -2505,7 +2924,8 @@ namespace n3ds
 					mind.mIdleTicks[k] += 8;
 				sighting.mTick = mTick;
 				sighting.mRoom = (int8_t)other.getRoom();
-				sighting.mTogether = std::min(sighting.mTogether + 8, 20 * TICKS);
+				if (player.mWatch == 0)
+					sighting.mTogether = std::min(sighting.mTogether + 8, 20 * TICKS);
 			}
 			if (isHunter(bot))
 				study(bot);
@@ -2586,7 +3006,38 @@ namespace n3ds
 				witness = k;
 				++outCount;
 			}
+			if (witness < 0 && !mPlayers[spy].mIsHuman && mMinds[spy].mTraits.mEyes > 0.6f && getCamAt(mPlayers[spy].getRoom()) >= 0 && areCamsOn())
+				++outCount;							// The red light on the camera! Not now
 			return witness;
+		}
+
+		int Game::getDanger(int spy, int victim) const
+		{
+			const Player& player = mPlayers[spy];
+			const int room = player.getRoom();
+			int danger = (room == getMap().mHall) ? 3 : areNeighbors(room, getMap().mHall) ? 1 : 0;
+			// Whom have they just seen around here? They only know about those
+			int around = 0;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				const Sighting& seen = mMinds[spy].mSeen[k];
+				if (k == spy || k == victim || mPlayers[k].mIsOut || isFriend(spy, k) || seen.mTick == 0 || seen.mTick + 6 * TICKS < mTick)
+					continue;
+				around += (seen.mRoom == room) ? 2 : areNeighbors(seen.mRoom, room) ? 1 : 0;
+			}
+			danger += std::min(around, 3);
+			if (getCamAt(room) >= 0 && areCamsOn())
+				danger += 2;
+			// Behind shut doors or in the dark, nobody sees it. And with a vent, they're gone in no time
+			if (mDoorTicks[room] > TICKS)
+				danger -= 3;
+			if (mSabotage == Sabotage::LIGHTS)
+				danger -= 2;
+			if (player.mIsSpy && hasVent(room))
+				danger -= 1;
+			if (!areNeighbors(room, room - 1) || !areNeighbors(room, room + 1))
+				danger -= 1;							// Only one way in
+			return danger;
 		}
 
 		void Game::chooseStyle(int bot)
@@ -2776,6 +3227,21 @@ namespace n3ds
 						mind.mPlan = Plan::BUTTON;
 						mind.mGoalX = (float)getMap().mButtonX;
 						mind.mGoalDeck = getMap().mHall / getMap().mPerDeck;
+						return;
+					}
+				}
+				if (random((mind.mStyle == Style::WATCHER) ? 7 : 16) == 0)
+				{
+					// What are the others doing?
+					int watching = 0;
+					for (const Player& other : mPlayers)
+						watching += (other.mWatch != 0) ? 1 : 0;
+					const bool atCams = (mSabotage != Sabotage::COMMS && random(5) < 3);
+					if (watching < 2)
+					{
+						mind.mPlan = Plan::WATCH;
+						mind.mGoalX = (float)(atCams ? getLookout().mCamsX : getLookout().mScopeX);
+						mind.mGoalDeck = (atCams ? getLookout().mCamsRoom : getLookout().mScopeRoom) / getMap().mPerDeck;
 						return;
 					}
 				}
@@ -3098,7 +3564,7 @@ namespace n3ds
 						++others;
 						near += (std::fabs(other.mX - player.mX) < CAPTURE_REACH - 6.0f && std::fabs(other.mY - player.mY) < 40.0f && !isSpared(bot, k)) ? 1 : 0;
 					}
-					if (near == 1 && others == 1 && player.mCooldown == 0 && player.mVentTicks > 30)
+					if (near == 1 && others == 1 && player.mCooldown == 0 && player.mVentTicks > 30 && (getDanger(bot, -1) <= 3 + mind.mHunger / (10 * TICKS) || countActive(false) - 1 <= countActive(true)))
 					{
 						mind.mLurks = false;
 						mind.mAim = 12;						// Out of nowhere
@@ -3139,6 +3605,7 @@ namespace n3ds
 			if (isHunter(bot) && !player.mIsOut)
 			{
 				const int victim = getVictim(bot);
+				mind.mHunger = (player.mCooldown == 0) ? (mind.mHunger + 1) : 0;
 				mind.mCareful = std::max(mind.mCareful - 1, 0);
 				if (victim >= 0 && !mind.mStrikes && isSpared(bot, victim))
 					mind.mAim = 0;
@@ -3157,8 +3624,13 @@ namespace n3ds
 					const int partner = (witnesses == 1 && isSudden) ? getPartner(bot, witness) : -1;
 					mind.mStrikes = mind.mStrikes && isSudden;
 					bool strikes = mind.mStrikes || (partner >= 0 && player.getRoom() != hall);		// Never in front of the others, and least of all where they all meet
-					if (inHall > 0)
+					// A better place comes sooner or later. But nobody waits for it forever
+					const int patience = mind.mHunger / (10 * TICKS) + ((mind.mTraits.mEyes < 0.3f) ? 1 : 0);
+					const bool isSafe = last || getDanger(bot, victim) <= patience;
+					if (inHall > 0 && !last)
 						strikes = false;
+					else if (!strikes && witnesses == 0 && !isSafe)
+						mind.mAim = 0;
 					else if (!strikes && (last || (witnesses == 0 && mind.mCareful == 0)))
 					{
 						// A moment to look around. Those who take their time get caught less often, and the others have a chance to run away. Except in the dark
@@ -3442,6 +3914,10 @@ namespace n3ds
 					player.mWorkTicks = TRICK_TICKS + (int)random(2 * TICKS);
 					break;
 				}
+				case Plan::WATCH:
+					way.mUse = (getAction(bot) == Action::CAMS || getAction(bot) == Action::SCOPE);
+					mind.mPlan = Plan::IDLE;
+					break;
 				case Plan::VITALS:
 					way.mUse = (getAction(bot) == Action::VITALS);
 					mind.mPlan = Plan::IDLE;
@@ -3625,17 +4101,46 @@ namespace n3ds
 			addLine(mCaller, (mMeetingPlace >= 0) ? Say::FOUND : Say::CALLED, -1, mMeetingPlace);
 		}
 
-		static bool isClaim(Say say)		{ return say == Say::WHERE || say == Say::WITH || say == Say::HARDALIBI || say == Say::ALONE || say == Say::WORKING || say == Say::MIDJOB || say == Say::WITHALL || say == Say::PASSING; }
-		static bool isExposing(Say say)		{ return say == Say::EXHIBIT || say == Say::REALDET || say == Say::NOCLUES || say == Say::NOTWITHME || say == Say::SAWYOU || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::LIAR; }
+		static bool isClaim(Say say)		{ return say == Say::LOCKEDIN || say == Say::WATCHING || say == Say::WHERE || say == Say::WITH || say == Say::HARDALIBI || say == Say::ALONE || say == Say::WORKING || say == Say::MIDJOB || say == Say::WITHALL || say == Say::PASSING; }
+		static bool isExposing(Say say)		{ return say == Say::NOTSHUT || say == Say::NOTATCAMS || say == Say::EXHIBIT || say == Say::REALDET || say == Say::NOCLUES || say == Say::NOTWITHME || say == Say::SAWYOU || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::LIAR; }
 
 		void Game::addLine(int from, Say say, int who, int place)
 		{
 			Line line;
+			if (!mPlayers[from].mIsHuman && who >= 0)
+			{
+				// Has it been on a screen?
+				if ((say == Say::WITNESS || say == Say::VENTED || say == Say::PROOF) && mMinds[from].mOnCams[who] >= 0)
+				{
+					place = mMinds[from].mOnCams[who];
+					say = Say::CAMKILL;
+				}
+				else if (say == Say::SAW || say == Say::JUSTBEFORE || say == Say::DETAILSAW)
+				{
+					const Note* note = findNote(from, who, place, 60 * TICKS);
+					if (nullptr != note && note->mByCam)
+						say = Say::ONCAMS;
+				}
+			}
+			if (say == Say::LASTWITH)
+			{
+				line.mExtra = (int8_t)getVictimOf();
+				if (line.mExtra < 0)
+					say = Say::SUSPECT;
+			}
+			if (say == Say::WATCHING && place != getLookout().mCamsRoom && place != getLookout().mScopeRoom)
+				place = getLookout().mCamsRoom;
+			if (say == Say::ARRESTED)
+				line.mExtra = (int8_t)Role::SHERIFF;
+			if (say == Say::LOCKEDIN && place < 0)
+				place = wasLockedIn(from) ? mPlayers[from].mLockedRoom : (mMinds[from].mClaim >= 0) ? mMinds[from].mClaim : (isHunter(from) && mPlayers[from].getRoom() == mMeetingPlace) ? getMap().mHall : mPlayers[from].getRoom();
 			if (say == Say::WITHALL)
 				line.mCompany = getCompany(from, place);
 			if (say == Say::MIDJOB)
 			{
 				int station = mPlayers[from].mInterrupted;
+				if (place < 0)
+					place = (station >= 0) ? getMap().mStations[station].mRoom : (mMinds[from].mClaim >= 0) ? mMinds[from].mClaim : (isHunter(from) && mPlayers[from].getRoom() == mMeetingPlace) ? getMap().mHall : mPlayers[from].getRoom();
 				if (station >= 0 && getMap().mStations[station].mRoom != place)
 					station = -1;
 				for (int k = 0; k < getMap().mStations.mCount && station < 0 && (isHunter(from) || isNeutral(from)); ++k)
@@ -3675,13 +4180,29 @@ namespace n3ds
 				}
 				place = -1;
 			}
-			else if (say == Say::MYROLE)
+			else if (say == Say::MYROLE || say == Say::CLAIM)
 			{
 				// The place is the role here
 				const Role role = (Role)(1 + std::max(place - 1, 0) % NUM_CREW_ROLES);
 				line.mExtra = (int8_t)role;
 				mMinds[from].mRoleClaim = role;
 				place = -1;
+			}
+			// Sometimes the others keep it short, too
+			const Line* const asked = getQuestion(from);
+			const bool isShort = (nullptr != asked && canBeYesOrNo(*asked));
+			if (isShort && !mPlayers[from].mIsHuman && !isAskingAll(asked->mSay) && (who < 0 || who == asked->mFrom) && (say == getMeaning(*asked, true) || say == getMeaning(*asked, false)) && random(3) == 0)
+			{
+				say = (say == getMeaning(*asked, true)) ? Say::YES : Say::NO;
+				who = asked->mFrom;
+				place = -1;
+			}
+			if (say == Say::YES || say == Say::NO)
+			{
+				const Say meaning = isShort ? getMeaning(*asked, say == Say::YES) : Say::NONE;
+				line.mExtra = (int8_t)meaning;
+				if (meaning == Say::SAWME && who >= 0)
+					place = mMinds[from].mNotes[who].empty() ? mPlayers[who].getRoom() : mMinds[from].mNotes[who].back().mRoom;
 			}
 			line.mFrom = (int8_t)from;
 			line.mSay = say;
@@ -3691,6 +4212,15 @@ namespace n3ds
 				line.mExtra = (int8_t)getSeconds(from, who, place);
 			if (say == Say::DEFENDED)
 				line.mExtra = (who >= 0) ? mDefended[who] : (int8_t)-1;
+			if (isBetweenTwo(say))
+			{
+				// The two of them, whoever's arguing with that one
+				const int other = getRival(who, from);
+				if (other < 0)
+					line.mSay = say = (say == Say::REVENGE) ? Say::PROVEIT : Say::SUSPECT;
+				line.mExtra = line.mTo = (int8_t)other;
+				line.mDepth = 1;
+			}
 			if (say == Say::EXHIBIT)
 			{
 				line.mExtra = (int8_t)((who >= 0) ? mMinds[who].mClaim : -1);
@@ -3703,16 +4233,32 @@ namespace n3ds
 				if (line.mExtra < 0 || line.mExtra == place)
 					line.mSay = say = Say::CORRECT;
 			}
-			if (say == Say::LEAVEALONE || say == Say::VOUCH || say == Say::WASWITHME || say == Say::DOUBT || say == Say::HEAROUT || say == Say::TOOFAR || say == Say::CLEARED || say == Say::WRONGONE || say == Say::ALLONONE || say == Say::VOTEME)
+			if (say == Say::LEAVEALONE || say == Say::VOUCH || say == Say::HARDCLEAR || say == Say::WASWITHME || say == Say::DOUBT || say == Say::HEAROUT || say == Say::TOOFAR || say == Say::CLEARED || say == Say::WRONGONE || say == Say::ALLONONE || say == Say::VOTEME)
 			{
 				line.mDepth = (say == Say::LEAVEALONE) ? 0 : 2;
 				// To whoever has accused them last
 				for (const Line& other : mLines)
 					line.mTo = (other.mWho == who && other.mFrom != from && isAccusation(other.mSay)) ? other.mFrom : line.mTo;
 			}
+			else if (isBetweenTwo(say))
+				{}
+			else if (say == Say::BADSHERIFF)
+			{
+				// To whoever has accused somebody last
+				for (const Line& other : mLines)
+				{
+					if (other.mWho >= 0 && other.mFrom != from && isAccusation(other.mSay) && !mPlayers[other.mFrom].mIsOut)
+						line.mTo = other.mFrom;
+				}
+				line.mDepth = 1;
+			}
 			else if (const Line* question = getQuestion(from))
 			{
-				if (who < 0 ? !getComebacks(line).empty() : (who == question->mFrom))
+				// (Somebody who only says where they were doesn't answer that)
+				const bool isElsewhere = isAskingAll(question->mSay) && (isClaim(say) || say == Say::MYJOB || say == Say::MIDJOB || say == Say::NOJOB || say == Say::DUNNO) && say != Say::WATCHING;
+				if (isElsewhere)
+					{}
+				else if (who < 0 ? !getComebacks(line).empty() : (who == question->mFrom))
 				{
 					line.mTo = question->mFrom;
 					line.mDepth = (uint8_t)std::min(question->mDepth + 1, 9);
@@ -3743,6 +4289,8 @@ namespace n3ds
 					mind.mClaim = place;
 				}
 			}
+			else if (say == Say::ARRESTED)
+				mMinds[from].mRoleClaim = Role::SHERIFF;
 			else if (say == Say::SORRY)
 			{
 				mMinds[from].mClaim = -1;
@@ -3759,7 +4307,7 @@ namespace n3ds
 			}
 			else if (say == Say::CULPRIT || say == Say::CLEARED || say == Say::REALDET)
 				mMinds[from].mRoleClaim = Role::DETECTIVE;
-			if ((say == Say::PROOF || say == Say::CULPRIT || say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::NEAR || say == Say::BET || say == Say::HARDSAW || say == Say::HARDVENT) && who >= 0)
+			if ((say == Say::PROOF || say == Say::CULPRIT || say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::NEAR || say == Say::BET || say == Say::HARDSAW || say == Say::HARDVENT || say == Say::CAMKILL || isPressing(say)) && who >= 0)
 			{
 				if (mMinds[from].mAccusedOnes == 0)
 					++mHabits[from].mAccusations;
@@ -3839,6 +4387,8 @@ namespace n3ds
 				addFloat(player.mSpeedX);
 				add((player.mIsOut ? 1 : 0) | (player.mIsHuman ? 2 : 0) | ((uint32_t)(player.mStation + 1) << 4) | ((uint32_t)(player.mVent + 1) << 12) | ((uint32_t)player.getJobsDone() << 20));
 				add((uint32_t)(player.mRide + 1) | ((uint32_t)player.mRideTicks << 8));
+				add((uint32_t)player.mWatch | ((uint32_t)player.mCam << 2) | ((uint32_t)player.mCamPause << 5));
+				addFloat(player.mLookX + player.mLookY * 4096.0f);
 				add((uint32_t)mVotes[k]);
 				if (k < mHoles.size())
 					add((uint32_t)(mHoles[k].mRoom * 1000 + mHoles[k].mX));
@@ -3880,7 +4430,7 @@ namespace n3ds
 					if (line.mFrom != k || line.mSay == Say::FOUND || line.mSay == Say::CALLED)
 						continue;
 					++lines;
-					hasReason = hasReason || line.mSay == Say::WITNESS || line.mSay == Say::VENTED || line.mSay == Say::TAMPER || line.mSay == Say::SAW || line.mSay == Say::HEADING ||
+					hasReason = hasReason || isPressing(line.mSay) || line.mSay == Say::ONCAMS || line.mSay == Say::CAMKILL || line.mSay == Say::WITNESS || line.mSay == Say::VENTED || line.mSay == Say::TAMPER || line.mSay == Say::SAW || line.mSay == Say::HEADING ||
 								line.mSay == Say::NEAR || line.mSay == Say::SUSPECT || line.mSay == Say::LAZY || line.mSay == Say::ALWAYS || line.mSay == Say::ASK_DOING || line.mSay == Say::BET || line.mSay == Say::WATCH || line.mSay == Say::ASK_PLACE;
 				}
 				float change = 0.0f;
@@ -3937,7 +4487,9 @@ namespace n3ds
 					continue;
 				else if (isAskingAll(line.mSay) || line.mSay == Say::ASK_ALL)
 					open.push_back(&line);
-				else if (line.mWho == player && line.mSay != Say::GRATEFUL)
+				else if (line.mWho == player && isNice(line.mSay) && (!isHuman || line.mSay == Say::GRATEFUL || line.mSay == Say::GOODIDEA || line.mSay == Say::GLADROLE))
+					{}							// Nothing to answer. At most a thank you
+				else if (line.mWho == player)
 					open.push_back(&line);
 				else if (line.mTo == player && !getComebacks(line).empty())
 					open.push_back(&line);			// That was an answer to them. Is it good enough?
@@ -4128,7 +4680,8 @@ namespace n3ds
 			uint32_t company = 0;
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
-				if (k != from && !mPlayers[k].mIsOut && nullptr != findNote(from, k, place, 12 * TICKS))
+				const Note* note = (k != from && !mPlayers[k].mIsOut) ? findNote(from, k, place, 12 * TICKS) : nullptr;
+				if (nullptr != note && !note->mByCam)
 					company |= 1u << k;
 			}
 			if (company == 0 && (isHunter(from) || isNeutral(from)))
@@ -4274,6 +4827,22 @@ namespace n3ds
 					}
 				}
 				judgeTalking();
+				for (const Line& line : mLines)
+				{
+					// A role that nobody has disproved counts for something
+					if (line.mSay != Say::CLAIM || mPlayers[line.mFrom].mIsOut)
+						continue;
+					bool isOpen = true;
+					for (const Line& other : mLines)
+						isOpen = isOpen && !(other.mWho == line.mFrom && (other.mSay == Say::THATSME || (other.mSay == Say::YES && (Say)(uint8_t)other.mExtra == Say::THATSME)));
+					for (int k = 0; k < getNumPlayers(); ++k)
+						isOpen = isOpen && (k == line.mFrom || mMinds[k].mRoleClaim != (Role)line.mExtra);
+					for (int k = 0; k < getNumPlayers() && isOpen; ++k)
+					{
+						if (k != line.mFrom && !mPlayers[k].mIsOut && !mPlayers[k].mIsHuman && !isHunter(k) && !mMinds[k].mCertain[line.mFrom])
+							suspect(k, line.mFrom, -0.16f * (0.4f + mMinds[k].mTraits.mGullible));
+					}
+				}
 				setPhase(Phase::VOTING);
 				mAllVotedTicks = 0;
 				addEvent(Event::VOTE);
@@ -4568,6 +5137,17 @@ namespace n3ds
 					return;
 				}
 			}
+			if (mSetup.mHasRoles && !hasBeenSaid(Say::ARRESTED))
+			{
+				// The sheriff has caught one! Or a spy says so, but that's bold
+				const Capsule* const reported = getReported();
+				const bool isBluff = (isHunter(bot) && nullptr != reported && !reported->mIsOld && reported->mBy == bot && mind.mRoleClaim == Role::NONE && !mind.mSaidNoRole && getCornered() == bot && random(4) == 0);
+				if (isBluff || (mPlayers[bot].mArrested >= 0 && random(4) != 0))
+				{
+					addLine(bot, Say::ARRESTED, isBluff ? reported->mWho : mPlayers[bot].mArrested, -1);
+					return;
+				}
+			}
 			if (mind.mConfirms >= 0)
 			{
 				// Somebody's alibi, and it's true. Or both of them are spies
@@ -4580,7 +5160,7 @@ namespace n3ds
 					if (!notes.empty() && notes.back().mWorked && random(2) == 0)
 						addLine(bot, Say::SEENWORK, who, notes.back().mRoom);
 					else
-						addLine(bot, Say::VOUCH, who, -1);
+						addLine(bot, (mind.mSeen[who].mTogether > 12 * TICKS && random(2) == 0) ? Say::HARDCLEAR : Say::VOUCH, who, -1);
 					return;
 				}
 			}
@@ -4619,6 +5199,35 @@ namespace n3ds
 				addLine(bot, Say::ASK_LAST, mCapsules.back().mWho, -1);
 				return;
 			}
+			if (hasWatched(bot) && mind.mClaim < 0 && !isHunter(bot) && random(2) == 0)
+			{
+				const int room = player.getRoom();
+				if (room == getLookout().mCamsRoom || room == getLookout().mScopeRoom)
+				{
+					addLine(bot, Say::WATCHING, -1, room);
+					return;
+				}
+			}
+			if (mind.mAccuses >= 0 && !mPlayers[mind.mAccuses].mIsOut && !mind.mCertain[mind.mAccuses] && (mMinds[bot].mAccusedOnes & (1u << mind.mAccuses)) != 0 &&
+				mind.mSuspicion[mind.mAccuses] < (isHunter(bot) ? 0.60f : 0.36f) && random(isHunter(bot) ? 14 : 4) == 0 && !hasBeenSaid(Say::MIXEDUP, bot) && !hasBeenSaid(Say::WASMORPH, bot) && !hasBeenSaid(Say::BOLD, bot))
+			{
+				// They've changed their mind, and say so
+				const int who = mind.mAccuses;
+				mind.mAccuses = -1;
+				const Say say = (mSetup.mHasRoles && random(3) == 0) ? Say::WASMORPH : (random(4) == 0) ? Say::BOLD : Say::MIXEDUP;
+				addLine(bot, say, needsWho(say) ? who : -1, -1);
+				return;
+			}
+			if (mSetup.mHasRoles && !hasBeenSaid(Say::ASK_TWICE) && mPhaseTicks > 5 * TICKS && random((hasBeenSaid(Say::NOTREALME) || hasBeenSaid(Say::WASMORPH)) ? 8 : 60) == 0)
+			{
+				addLine(bot, Say::ASK_TWICE, -1, -1);
+				return;
+			}
+			if (!hasBeenSaid(Say::ASK_CAMS) && !mCapsules.empty() && mPhaseTicks > 5 * TICKS && random(26) == 0)
+			{
+				addLine(bot, Say::ASK_CAMS, -1, -1);
+				return;
+			}
 			if (mind.mClaim < 0 && random(2) != 0)
 			{
 				tellWhere(bot, place);
@@ -4628,6 +5237,11 @@ namespace n3ds
 			{
 				mind.mAccused = false;
 				const Say reason = mind.mAccusedOf;
+				if (mSetup.mHasRoles && mind.mRoleClaim == Role::NONE && !mind.mSaidNoRole && (isHunter(bot) || player.mRole != Role::NONE) && random(6) == 0)
+				{
+					tellRole(bot);						// Then they'll have to believe it
+					return;
+				}
 				const int accuser = mind.mAccusedFrom;
 				if (reason == Say::ALWAYS && mind.mAskedPlace >= 0 && random(5) != 0)
 				{
@@ -4638,13 +5252,13 @@ namespace n3ds
 						hasJob = hasJob || (getMap().mStations[job.mStation].mRoom == room);
 					const bool hasAccuser = (accuser >= 0 && !mPlayers[accuser].mIsOut);
 					const uint32_t which = random(5);
-					const Say say = (which <= 1 && hasJob) ? Say::HABITJOB : (which == 2 && hasAccuser) ? Say::HABITYOU : (which == 3) ? Say::HABITLIKE : Say::HABITWAY;
+					const Say say = (which <= 1 && hasJob) ? Say::HABITJOB : (which == 3 && hasAccuser) ? Say::HABITYOU : (random(2) == 0) ? Say::HABITLIKE : Say::HABITWAY;
 					addLine(bot, say, (say == Say::HABITYOU) ? accuser : -1, (say == Say::HABITYOU) ? -1 : room);
 				}
-				else if ((reason == Say::SAW || reason == Say::HEADING || reason == Say::NEAR) && !mind.mDenied && random(3) != 0)
+				else if ((reason == Say::SAW || reason == Say::HEADING || reason == Say::NEAR || reason == Say::STOODBY || reason == Say::WHATDOING) && !mind.mDenied && random(3) != 0)
 				{
 					mind.mDenied = true;
-					if (reason != Say::NEAR && random(2) == 0)
+					if ((reason == Say::SAW || reason == Say::HEADING) && random(2) == 0)
 						addLine(bot, Say::ADMIT, -1, -1);
 					else
 						addLine(bot, Say::PASSING, -1, (mMeetingPlace >= 0) ? mMeetingPlace : place);
@@ -4702,10 +5316,10 @@ namespace n3ds
 				// That hasn't been forgotten
 				bool isKnown = false;
 				for (const Line& line : mLines)
-					isKnown = isKnown || (line.mSay == Say::MISLED);
+					isKnown = isKnown || (line.mSay == Say::MISLED || line.mSay == Say::THIRDSPY);
 				if (!isKnown)
 				{
-					addLine(bot, Say::MISLED, misleader, -1);
+					addLine(bot, (random(3) == 0) ? Say::THIRDSPY : Say::MISLED, misleader, -1);
 					return;
 				}
 			}
@@ -4721,9 +5335,9 @@ namespace n3ds
 			if (top >= 0 && mind.mAccuses != top && mind.mSuspicion[top] > (isHunter(bot) ? 0.38f : 0.62f) - personality.mBold * 0.15f)
 			{
 				mind.mAccuses = top;
-				if (mMinds[top].mNumClaims >= 2 && random(2) == 0)
+				if (hasChangedStory(top) && random(2) == 0)
 					addLine(bot, Say::CHANGED, top, -1);
-				else if (accuse(bot, top))
+				else if (accuse(bot, top) || (random(2) == 0 && deduce(bot, top)))
 					{}
 				else if (mind.mSuspicion[top] > (isHunter(bot) ? 0.55f : 0.72f) && randomFloat() < personality.mBold * 0.4f && !hasBeenSaid(Say::BET, bot))
 					addLine(bot, Say::BET, top, -1);
@@ -4738,6 +5352,10 @@ namespace n3ds
 				}
 				return;
 			}
+			if (top >= 0 && mind.mAccuses == top && random(3) != 0 && (press(bot, top) || deduce(bot, top)))
+				return;
+			if (mLines.size() >= 5 && random(7) == 0 && stepIn(bot))
+				return;
 			if (top >= 0 && !mind.mWantsVote && mPhaseTicks > getTalkingTicks() * 6 / 10 && mind.mSuspicion[top] > (isHunter(bot) ? 0.50f : 0.70f))
 			{
 				mind.mWantsVote = true;
@@ -4769,7 +5387,7 @@ namespace n3ds
 			{
 				const int who = friends[random((uint32_t)friends.size())];
 				mind.mHeard[who] |= (1u << bot);
-				addLine(bot, Say::VOUCH, who, -1);
+				addLine(bot, ((mind.mSeen[who].mTogether > 12 * TICKS || (isHunter(bot) && mPlayers[who].mIsSpy)) && random(2) == 0) ? Say::HARDCLEAR : Say::VOUCH, who, -1);
 			}
 			else if (!silent.empty() && random(5) != 0)
 			{
@@ -4842,7 +5460,7 @@ namespace n3ds
 			if (accuse(bot, who))
 				return;
 			std::vector<Say> reasons;
-			if (mMinds[who].mNumClaims >= 2)
+			if (hasChangedStory(who))
 				reasons.push_back(Say::CHANGED);
 			if (!mind.mSeenWork[who] && mind.mIdleTicks[who] > 9 * TICKS)
 				reasons.push_back(Say::LAZY);
@@ -4850,6 +5468,15 @@ namespace n3ds
 				reasons.push_back(Say::STALKS);
 			if (who == mCaller && mMeetingPlace >= 0)
 				reasons.push_back((random(2) == 0) ? Say::SELFREPORT : Say::QUICK);
+			if (mind.mSeen[who].mTogether > 9 * TICKS && mind.mBonds[who] > -0.2f)
+				reasons.push_back(Say::MARINATE);
+			if (isHunter(bot) ? (random(5) == 0) : (mind.mSeenWork[who] && isHunter(who) && mind.mSuspicion[who] > 0.45f && random(2) == 0))
+				reasons.push_back(Say::FAKEWORK);
+			int said = 0;
+			for (const Line& line : mLines)
+				said += (line.mFrom == who) ? 1 : 0;
+			if (said >= 4 && random(2) == 0)
+				reasons.push_back(Say::NERVOUS);
 			if (reasons.empty() || random(5) == 0)
 				addLine(bot, Say::FEELING, -1, -1);
 			else
@@ -4882,7 +5509,7 @@ namespace n3ds
 			if (who >= 0 && !mPlayers[who].mIsOut)
 			{
 				const int seen = getContradiction(bot, who);
-				if (seen >= 0 && !hasBeenSaid(Say::EXHIBIT, bot))
+				if (seen >= 0 && (isCloseToIt(seen) || mind.mSeenVent[who]) && !hasBeenSaid(Say::EXHIBIT, bot))
 				{
 					addLine(bot, Say::EXHIBIT, who, seen);
 					return;
@@ -4890,6 +5517,7 @@ namespace n3ds
 				for (const Line& piece : getEvidence(bot, who))
 				{
 					bool fits = isHunter(bot) ? (random(3) == 0) : (piece.mSay == Say::DETAILVENT) ? mind.mSeenVent[who] : (piece.mSay == Say::DETAILSAW && nullptr != findNote(bot, who, piece.mPlace, 90 * TICKS));
+					fits = fits && (piece.mSay != Say::DETAILSAW || isCloseToIt(piece.mPlace));
 					for (const Line& other : mLines)
 						fits = fits && !(other.mFrom == bot && other.mSay == piece.mSay && other.mPlace == piece.mPlace);
 					if (fits)
@@ -4905,6 +5533,53 @@ namespace n3ds
 				}
 			}
 			addLine(bot, (random(4) == 0) ? Say::FEELING : Say::NOPROOF, -1, -1);
+		}
+
+		std::vector<Say> Game::getReplies(int of, const Line& line) const
+		{
+			std::vector<Say> list = getComebacks(line);
+			// Have they accused each other of something, or only told where they were?
+			bool hasAccused = false;
+			bool hasSeen = false;
+			for (const Line& other : mLines)
+			{
+				if (other.mFrom != of || other.mWho != line.mFrom || line.mFrom < 0)
+					continue;
+				hasAccused = hasAccused || isAccusation(other.mSay) || other.mSay == Say::SAW || other.mSay == Say::ONCAMS;
+				hasSeen = hasSeen || other.mSay == Say::SAW || other.mSay == Say::ONCAMS || other.mSay == Say::WITNESS || other.mSay == Say::VENTED || other.mSay == Say::NEAR || other.mSay == Say::HEADING || other.mSay == Say::JUSTBEFORE || other.mSay == Say::DETAILSAW ||
+									 other.mSay == Say::DETAILVENT || other.mSay == Say::CAMKILL || other.mSay == Say::SAWYOU || other.mSay == Say::EXHIBIT || other.mSay == Say::TAMPER || other.mSay == Say::CHASED;
+			}
+			const bool isDemand = (line.mSay == Say::PROVEIT);
+			list.erase(std::remove_if(list.begin(), list.end(), [&](Say say)
+			{
+				switch (say)
+				{
+					// About somebody else, or about themselves?
+					case Say::PROOF: case Say::WITNESS: case Say::NOPROOF: case Say::FEELING:	return isDemand && !hasAccused;
+					case Say::CHECKME: case Say::MYJOB: case Say::SHOWYOU: case Say::TRUSTME:	return isDemand && hasAccused;
+					case Say::STANDBY:		return !hasAccused;
+					case Say::TAKEBACK:		return !hasAccused;
+					case Say::ISAWIT:		return !hasSeen;
+					case Say::THENWHY: case Say::APOLOGIZE: case Say::NOVOTE:
+					{
+						// Only if there was something
+						for (const Line& other : mLines)
+						{
+							if (other.mFrom == line.mFrom && other.mWho == of && isAccusation(other.mSay))
+								return false;
+						}
+						return true;
+					}
+					case Say::JESTERISH:	return !mSetup.mHasRoles;
+					case Say::BOLD: case Say::MIXEDUP:	return !hasAccused;
+					case Say::WASMORPH:		return !hasAccused || !mSetup.mHasRoles;
+					case Say::NOTREALME: case Say::CONVENIENT: case Say::MAYBEMORPH:	return !mSetup.mHasRoles;
+					case Say::INROOM:		return !isAboutCapsule();
+					case Say::NOBODYTHERE:	return !isAboutCapsule() || line.mPlace < 0 || line.mPlace == mMeetingPlace;
+					default:				return false;
+				}
+			}), list.end());
+			return list;
 		}
 
 		bool Game::comeBack(int bot)
@@ -4928,6 +5603,7 @@ namespace n3ds
 				{
 					bool fits = isHunter(bot) ? (random(3) == 0) : (piece.mSay == Say::DETAILVENT) ? mind.mSeenVent[from] : (piece.mSay == Say::CALLWITNESS || nullptr != findNote(bot, from, piece.mPlace, 90 * TICKS));
 					fits = fits && (isHunter(bot) || doubts);
+					fits = fits && (piece.mSay != Say::DETAILSAW || isCloseToIt(piece.mPlace));
 					for (const Line& other : mLines)
 						fits = fits && !(other.mFrom == bot && other.mSay == piece.mSay && other.mPlace == piece.mPlace);
 					if (fits)
@@ -4943,13 +5619,23 @@ namespace n3ds
 			}
 			const int slip = getSlip(bot);
 			std::vector<Say> list;
-			for (const Say say : getComebacks(line))
+			for (const Say say : getReplies(bot, line))
 			{
 				bool fits = !hasBeenSaid(say, bot);
 				switch (say)
 				{
 					case Say::FAIRPOINT: case Say::TAKEBACK:	fits = fits && !doubts;  break;
 					case Say::WHATEVER:		fits = fits && line.mDepth >= 2;  break;
+					case Say::STOODBY: case Say::NOREPORT: case Say::WALKEDOFF: case Say::WHATDOING: case Say::ONLYYOU: case Say::INROOM: case Say::FRESH:
+						fits = fits && doubts && mMeetingPlace >= 0 && from != mCaller && (isHunter(bot) || nullptr != findNote(bot, from, mMeetingPlace, 25 * TICKS));  break;
+					case Say::ABOUTTO: case Say::FORHELP:	fits = fits && bot != mCaller && !hasBeenSaid(Say::DIDNTSEE, bot) && (isHunter(bot) || nullptr != findNote(bot, bot, mMeetingPlace, 25 * TICKS));  break;
+					case Say::DARK:			fits = fits && (wasDark() || isHunter(bot));  break;
+					case Say::NOTATCAMS:	fits = fits && hasRecentlySeen(bot, from, 10 * TICKS) && mind.mSeen[from].mTogether > 4 * TICKS && mind.mSeen[from].mRoom != getLookout().mCamsRoom && mind.mSeen[from].mRoom != getLookout().mScopeRoom;  break;
+					case Say::WATCHING:		fits = fits && (hasWatched(bot) || isHunter(bot));  break;
+					case Say::DIDNTSEE:		fits = fits && bot != mCaller && ((!hasBeenSaid(Say::ABOUTTO, bot) && !hasBeenSaid(Say::FORHELP, bot)) || random(5) == 0);  break;		// Oops
+					case Say::YOUTOO:		fits = fits && !isPartner && (isHunter(bot) || from == mCaller || nullptr != findNote(bot, from, mMeetingPlace, 25 * TICKS));  break;
+					case Say::THROUGHVENT:	fits = fits && hasVent(mMeetingPlace);  break;
+					case Say::NOTSELF:		fits = fits && bot == mCaller && mMeetingPlace >= 0;  break;
 					case Say::JESTERISH:	fits = fits && mSetup.mHasRoles && !mind.mCertain[from] && !isTakenForJester(from) && (line.mSay == Say::VOTEDARE || findOdd(bot) == from || random(6) == 0);  break;
 					case Say::VOTEDARE:		fits = fits && (isHunter(bot) || player.mRole == Role::JESTER || random(4) == 0);  break;
 					case Say::STANDBY: case Say::TOOEASY: case Say::EXCUSES: case Say::COVERS: case Say::NICETRY:	fits = fits && doubts;  break;
@@ -4962,6 +5648,23 @@ namespace n3ds
 					case Say::NOJOB:		fits = fits && room < 0;  break;
 					case Say::REALDET:		fits = fits && !isPartner && (player.mRole == Role::DETECTIVE || (isHunter(bot) && mind.mRoleClaim == Role::NONE && random(4) == 0));  break;
 					case Say::NOCLUES:		fits = fits && !isAnyoneLocked();  break;
+					case Say::WASNTME:		fits = fits && (isHunter(bot) || line.mPlace < 0 || nullptr == findNote(bot, bot, line.mPlace, 60 * TICKS));  break;
+					case Say::NOTREALME:	fits = fits && random(3) == 0 && (isHunter(bot) || line.mPlace < 0 || nullptr == findNote(bot, bot, line.mPlace, 60 * TICKS));  break;
+					case Say::CONVENIENT:	fits = fits && doubts;  break;
+					case Say::MAYBEMORPH:	fits = fits && !doubts;  break;
+					case Say::LOCKEDIN:		fits = fits && (wasLockedIn(bot) || (isHunter(bot) && random(8) == 0));  break;
+					case Say::NOTSHUT:		fits = fits && !isPartner && (isHunter(bot) ? (random(4) == 0) : (!wasShut(line.mPlace) && nullptr != findNote(bot, bot, line.mPlace, 40 * TICKS)));  break;
+					case Say::BOLD:			fits = fits && !mind.mCertain[from] && random(2) == 0;  break;
+					case Say::MIXEDUP: case Say::WASMORPH:	fits = fits && !doubts && !mind.mCertain[from];  break;
+					case Say::ISAWIT:		fits = fits && (doubts || isHunter(bot));  break;
+					case Say::REGRET:		fits = fits && (line.mDepth >= 1 || line.mSay == Say::VOTEFOR || getCornered() == bot || random(4) == 0);  break;
+					case Say::GOODIDEA:		fits = fits && !doubts;  break;
+					case Say::BADIDEA:		fits = fits && (doubts || random(5) == 0);  break;
+					case Say::GLADROLE:		fits = fits && !doubts && !(player.mRole == (Role)line.mExtra);  break;
+					case Say::ROLEDOUBT:	fits = fits && doubts;  break;
+					case Say::THATSME:		fits = fits && !isPartner && ((!isHunter(bot) && player.mRole != Role::NONE && player.mRole == (Role)line.mExtra) || (isHunter(bot) && mind.mRoleClaim == (Role)line.mExtra));  break;
+					case Say::SHOWYOU:		fits = fits && (isHunter(bot) || player.mRole != Role::NONE);  break;
+					case Say::ASK:			fits = fits && mMinds[from].mClaim < 0;  break;
 					case Say::OTHERWAY:		fits = fits && (isHunter(bot) || mind.mChased[from] >= 2 * TICKS);  break;
 					case Say::WHICHONE:		fits = fits && doubts;  break;
 					case Say::CORRECT: case Say::EARLIER:	fits = fits && mind.mClaim >= 0 && mind.mClaim != slip && mind.mSorries == 0;  break;
@@ -4974,10 +5677,12 @@ namespace n3ds
 			if (list.empty())
 				return false;
 			// What they can't deny comes first
-			const Say say = (list[0] == Say::MYJOB || list[0] == Say::PROOF || (list[0] == Say::FOOLEDME && random(3) != 0) || (list[0] == Say::THENWHY && random(2) == 0)) ? list[0] : list[random((uint32_t)list.size())];
+			const Say say = (std::find(list.begin(), list.end(), Say::THATSME) != list.end()) ? Say::THATSME : (list[0] == Say::MYJOB || list[0] == Say::PROOF || (list[0] == Say::FOOLEDME && random(3) != 0) || (list[0] == Say::THENWHY && random(2) == 0)) ? list[0] : list[random((uint32_t)list.size())];
 			if (say == Say::PROVEIT || say == Say::ASK_EVIDENCE)
 				mind.mAsksProof = -1;
-			addLine(bot, say, needsWho(say) ? from : -1, (say == Say::CORRECT || say == Say::EARLIER) ? slip : (say != Say::MYJOB) ? -1 : (room >= 0) ? room : getMap().mStations[random((uint32_t)getMap().mStations.mCount)].mRoom);
+			if ((say == Say::MIXEDUP || say == Say::WASMORPH) && mind.mAccuses == from)
+				mind.mAccuses = -1;
+			addLine(bot, say, needsWho(say) ? from : -1, (say == Say::CORRECT || say == Say::EARLIER) ? slip : (say == Say::WATCHING) ? getLookout().mCamsRoom : (say == Say::NOBODYTHERE || say == Say::NOTSHUT) ? line.mPlace : (say != Say::MYJOB) ? -1 : (room >= 0) ? room : getMap().mStations[random((uint32_t)getMap().mStations.mCount)].mRoom);
 			return true;
 		}
 
@@ -5008,6 +5713,8 @@ namespace n3ds
 			add(Say::COINCIDENCE);
 			if (random(2) == 0)
 				add(Say::CHECKME);
+			if (couldBeSheriff() && random(3) == 0 && !hasBeenSaid(Say::BADSHERIFF))
+				excuses.push_back(Say::BADSHERIFF);
 			const bool isAccused = (accuser >= 0 && !mPlayers[accuser].mIsOut && !(player.mIsSpy && mPlayers[accuser].mIsSpy));
 			if (isAccused && (mind.mSeen[accuser].mTogether > 5 * TICKS || (isHunter(bot) && random(6) == 0)))
 				add(Say::SPARED);
@@ -5016,7 +5723,184 @@ namespace n3ds
 			if (excuses.empty())
 				return false;
 			const Say say = excuses[random((uint32_t)excuses.size())];
-			addLine(bot, say, needsWho(say) ? accuser : -1, -1);
+			addLine(bot, say, (say == Say::BADSHERIFF) ? getReported()->mWho : needsWho(say) ? accuser : -1, -1);
+			return true;
+		}
+
+		bool Game::couldBeSheriff() const
+		{
+			const Capsule* reported = getReported();
+			if (!mSetup.mHasRoles || nullptr == reported || reported->mIsOld)
+				return false;
+			// Not if there's one who's still here, at least they say so
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (!mPlayers[k].mIsOut && mMinds[k].mRoleClaim == Role::SHERIFF)
+					return false;
+			}
+			return (mMinds[reported->mWho].mRoleClaim == Role::NONE || mMinds[reported->mWho].mRoleClaim == Role::SHERIFF);
+		}
+
+		int Game::getRival(int who, int without) const
+		{
+			int rival = -1;
+			if (who < 0)
+				return rival;
+			for (const Line& line : mLines)
+			{
+				// Either way round
+				const int other = !isAccusation(line.mSay) ? -1 : (line.mWho == who) ? line.mFrom : (line.mFrom == who) ? line.mWho : -1;
+				if (other >= 0 && other != without && other != who && !mPlayers[other].mIsOut)
+					rival = other;
+			}
+			return rival;
+		}
+
+		bool Game::press(int bot, int who)
+		{
+			const Mind& mind = mMinds[bot];
+			if (mMeetingPlace < 0 || who < 0 || who == mCaller || mPlayers[who].mIsOut || mind.mCertain[who])
+				return false;
+			const Note* note = findNote(bot, who, mMeetingPlace, 25 * TICKS);
+			if (nullptr == note && !(isHunter(bot) && random(3) == 0))
+				return false;
+			int count = 0;
+			for (const Line& line : mLines)
+				count += (line.mFrom == bot && isPressing(line.mSay)) ? 1 : 0;
+			if (count >= 3)
+				return false;
+			// The honest ones only say what they've seen
+			const bool lies = (nullptr == note);
+			bool isAlone = true;
+			for (int k = 0; k < getNumPlayers(); ++k)
+				isAlone = isAlone && (k == bot || k == who || nullptr == findNote(bot, k, mMeetingPlace, 25 * TICKS));
+			const Capsule* reported = getReported();
+			std::vector<Say> list;
+			const auto add = [&](Say say)
+			{
+				if (!hasBeenSaid(say))
+					list.push_back(say);
+			};
+			if (lies || note->mTick + 8 * TICKS > mMeetingTick)
+				add(Say::STOODBY);
+			if (lies || (note->mHeading >= 0 && note->mHeading != mMeetingPlace))
+				add(Say::WALKEDOFF);
+			add(Say::NOREPORT);
+			add(Say::INROOM);
+			if (count > 0)
+				add(Say::WHATDOING);
+			if (isAlone || lies)
+				add(Say::ONLYYOU);
+			if (nullptr != reported && !reported->mIsOld && (lies || reported->mTick + 14 * TICKS > mMeetingTick))
+				add(Say::FRESH);
+			if (list.empty())
+				return false;
+			addLine(bot, list[random((uint32_t)list.size())], who, -1);
+			return true;
+		}
+
+		std::vector<Say> Game::getConclusions(int of, int who) const
+		{
+			// Two and two together, from what they've seen
+			std::vector<Say> list;
+			if (who < 0 || who == of || mPlayers[who].mIsOut)
+				return list;
+			const Mind& mind = mMinds[of];
+			const int victim = getVictimOf();
+			const std::vector<Note>& notes = mind.mNotes[who];
+			const bool isRecent = (!notes.empty() && notes.back().mTick + 25 * TICKS > mMeetingTick);
+			const bool wasClose = isRecent && mMeetingPlace >= 0 && who != mCaller && (notes.back().mRoom == mMeetingPlace || areNeighbors(notes.back().mRoom, mMeetingPlace));
+			if (wasFast() && wasClose)
+				list.push_back(Say::FASTONE);
+			if (victim >= 0 && !mind.mNotes[victim].empty())
+			{
+				// Both in the same room, and nobody has seen the other one after that
+				const Note& last = mind.mNotes[victim].back();
+				if (std::any_of(notes.begin(), notes.end(), [&](const Note& note) { return note.mRoom == last.mRoom && last.mTick + 60 * TICKS > mMeetingTick && note.mTick + 5 * TICKS > last.mTick && last.mTick + 5 * TICKS > note.mTick; }))
+					list.push_back(Say::LASTWITH);
+			}
+			if (wasDark() && wasClose)
+				list.push_back(Say::INTHEDARK);
+			bool isOnly = (mMeetingPlace >= 0 && who != mCaller && (wasClose || !isRecent || notes.back().mTick + 6 * TICKS <= mMeetingTick));
+			for (int k = 0; k < getNumPlayers() && isOnly; ++k)
+				isOnly = (k == of || k == who || k == mCaller || mPlayers[k].mIsOut || (hasRecentlySeen(of, k, 12 * TICKS) && mind.mSeen[k].mRoom != mMeetingPlace));
+			if (isOnly)
+				list.push_back(Say::ONLYLEFT);
+			if (wasBroken() && nullptr != findNote(of, of, mBrokenRoom, 30 * TICKS) && nullptr == findNote(of, who, mBrokenRoom, 40 * TICKS))
+				list.push_back(Say::NOHELP);
+			if (isRecent && notes.back().mHeading >= 0 && mind.mSeen[who].mTogether > 3 * TICKS && victim >= 0 && mMeetingPlace >= 0)
+				list.push_back(Say::LEFTUS);
+			return list;
+		}
+
+		bool Game::deduce(int bot, int who)
+		{
+			const Mind& mind = mMinds[bot];
+			if (who < 0 || mPlayers[who].mIsOut || mind.mCertain[who])
+				return false;
+			int count = 0;
+			for (const Line& line : mLines)
+				count += (line.mFrom == bot && isPressing(line.mSay)) ? 1 : 0;
+			if (count >= 3)
+				return false;
+			std::vector<Say> list = getConclusions(bot, who);
+			if (isHunter(bot) && random(4) == 0 && mMeetingPlace >= 0 && who != mCaller)
+			{
+				// Or just make something up
+				if (wasFast())
+					list.push_back(Say::FASTONE);
+				if (wasDark())
+					list.push_back(Say::INTHEDARK);
+				list.push_back(Say::ONLYLEFT);
+			}
+			list.erase(std::remove_if(list.begin(), list.end(), [&](Say say) { return hasBeenSaid(say); }), list.end());
+			if (list.empty())
+				return false;
+			addLine(bot, list[random((uint32_t)list.size())], who, -1);
+			return true;
+		}
+
+		bool Game::stepIn(int bot)
+		{
+			// Who's in the middle of it? The latest ones
+			const Mind& mind = mMinds[bot];
+			const Line* fight = nullptr;
+			for (size_t k = (mLines.size() > 5) ? (mLines.size() - 5) : 0; k < mLines.size(); ++k)
+			{
+				const Line& line = mLines[k];
+				if (line.mWho >= 0 && line.mWho != bot && line.mFrom != bot && isAccusation(line.mSay) && !mPlayers[line.mWho].mIsOut && !mPlayers[line.mFrom].mIsOut)
+					fight = &line;
+			}
+			if (nullptr == fight)
+				return false;
+			const int accuser = fight->mFrom;
+			const int accused = fight->mWho;
+			const bool isSpy = mPlayers[bot].mIsSpy;
+			const bool isPartner = isSpy && (mPlayers[accuser].mIsSpy || mPlayers[accused].mIsSpy);
+			std::vector<Say> list;
+			const auto add = [&](Say say)
+			{
+				if (!hasBeenSaid(say))
+					list.push_back(say);
+			};
+			if (couldBeSheriff() && mPlayers[bot].mRole != Role::SHERIFF && mind.mSuspicion[accused] < 0.5f)
+				add(Say::BADSHERIFF);
+			if (!isPartner && !mind.mCertain[accused] && !mind.mCertain[accuser])
+			{
+				add(Say::ONEOFTWO);
+				if (isHunter(bot) ? (random(2) == 0) : (mind.mSuspicion[accuser] > 0.36f && mind.mSuspicion[accused] > 0.36f && random(2) == 0))
+					add(Say::BOTHSPIES);
+			}
+			if (!(isSpy && mPlayers[accuser].mIsSpy) && mind.mSuspicion[accused] < 0.45f)
+				add(Say::REVENGE);
+			if (mPhaseTicks > 12 * TICKS && (mPlayers[bot].mRole == Role::JESTER || random(3) == 0))
+				add(Say::STIRUP);
+			if (list.empty())
+				return false;
+			const Say say = list[random((uint32_t)list.size())];
+			if (isBetweenTwo(say) && getRival((say == Say::REVENGE) ? accuser : accused, bot) < 0)
+				return false;
+			addLine(bot, say, (say == Say::BADSHERIFF) ? getReported()->mWho : (say == Say::REVENGE) ? accuser : (say == Say::STIRUP) ? -1 : accused, -1);
 			return true;
 		}
 
@@ -5039,11 +5923,27 @@ namespace n3ds
 					}
 				}
 			}
+			else if (mind.mRoleClaim != Role::NONE)
+				role = mind.mRoleClaim;				// Sticks to it
+			else if (mind.mSaidNoRole)
+				role = Role::NONE;
+			else if (role != Role::NONE && random(5) == 0)
+				role = Role::NONE;					// Better not to tell anybody
+			else if (role == Role::NONE && random(8) == 0)
+			{
+				// A bluff, so that the spies think twice
+				role = (random(3) == 0) ? Role::VETERAN : (random(2) == 0) ? Role::SHERIFF : Role::GUARDIAN;
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (k != bot && mMinds[k].mRoleClaim == role)
+						role = Role::NONE;
+				}
+			}
 			mind.mSaidNoRole = (role == Role::NONE);
 			if (role == Role::NONE)
 				addLine(bot, Say::NOROLE, -1, -1);
 			else
-				addLine(bot, Say::MYROLE, -1, (int)role);
+				addLine(bot, (!hasBeenSaid(Say::CLAIM, bot) && random(2) == 0) ? Say::CLAIM : Say::MYROLE, -1, (int)role);
 		}
 
 		void Game::answer(int bot, Say question, int from, int top, int place)
@@ -5206,6 +6106,59 @@ namespace n3ds
 					else
 						addLine(bot, (random(3) == 0) ? Say::TRUSTME : Say::DENY, -1, -1);
 					break;
+				case Say::ASK_CAMS:
+				{
+					// Whom have they seen there?
+					int best = -1;
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						const std::vector<Note>& notes = mind.mNotes[k];
+						if (k != bot && !mPlayers[k].mIsOut && !notes.empty() && notes.back().mByCam && !(player.mIsSpy && mPlayers[k].mIsSpy) && (best < 0 || mind.mSuspicion[k] > mind.mSuspicion[best]))
+							best = k;
+					}
+					if (best >= 0 && hasWatched(bot))
+						addLine(bot, mind.mCertain[best] ? Say::WITNESS : Say::SAW, best, mind.mNotes[best].back().mRoom);
+					else if (hasWatched(bot) && !hasBeenSaid(Say::WATCHING, bot))
+						addLine(bot, Say::WATCHING, -1, getLookout().mCamsRoom);
+					else
+						addLine(bot, Say::SAWNOBODY, -1, -1);
+					break;
+				}
+				case Say::CLAIM:
+				{
+					const int who = mind.mAskedAbout;
+					if (who < 0 || who == bot || mPlayers[who].mIsOut)
+						break;
+					if (isHunter(bot) && mind.mRoleClaim != Role::NONE && mind.mRoleClaim == mMinds[who].mRoleClaim && !(player.mIsSpy && mPlayers[who].mIsSpy))
+						addLine(bot, Say::THATSME, who, -1);				// Too bad that they've said the same
+					else
+						addLine(bot, (mind.mSuspicion[who] > 0.45f || (isHunter(bot) && !mPlayers[who].mIsSpy && random(2) == 0)) ? Say::ROLEDOUBT : (random(3) != 0) ? Say::GLADROLE : Say::NO, who, -1);
+					break;
+				}
+				case Say::ASK_TWICE:
+				{
+					// Somebody else saw them where they can't have been
+					int best = -1;
+					for (const Line& other : mLines)
+					{
+						const int who = other.mWho;
+						if (who < 0 || who == bot || other.mFrom == bot || mPlayers[who].mIsOut || other.mPlace < 0 || (other.mSay != Say::SAW && other.mSay != Say::JUSTBEFORE && other.mSay != Say::DETAILSAW && other.mSay != Say::ONCAMS))
+							continue;
+						const std::vector<Note>& notes = mind.mNotes[who];
+						if (!notes.empty() && notes.back().mTick + 12 * TICKS > mMeetingTick && notes.back().mRoom != other.mPlace && nullptr == findNote(bot, who, other.mPlace, 40 * TICKS))
+							best = who;
+					}
+					if (best < 0 && isHunter(bot) && random(3) == 0)
+					{
+						for (int k = 0; k < getNumPlayers(); ++k)
+							best = (k != bot && !mPlayers[k].mIsOut && isFriend(bot, k)) ? k : best;
+					}
+					if (best >= 0)
+						addLine(bot, Say::TWICE, best, -1);
+					else
+						addLine(bot, Say::NOIDEA, -1, -1);
+					break;
+				}
 				case Say::ASK_THINK:
 				case Say::ASK_PROOF:
 				{
@@ -5234,14 +6187,18 @@ namespace n3ds
 				}
 				case Say::ASK_VOTE:
 				case Say::ASK_SKIP:
+				{
+					// One more, and they've won
+					const bool isLastChance = !isHunter(bot) && question == Say::ASK_SKIP && countActive(false) <= countActive(true) + 2;
 					if (top >= 0 && (mind.mCertain[top] || mind.mSuspicion[top] > (isHunter(bot) ? 0.45f : 0.56f)))
 					{
 						mind.mWantsVote = true;
 						addLine(bot, Say::VOTEFOR, top, -1);
 					}
 					else
-						addLine(bot, (question == Say::ASK_SKIP || random(2) == 0) ? Say::SKIP : Say::NOIDEA, -1, -1);
+						addLine(bot, isLastChance ? Say::DONTSKIP : (question == Say::ASK_SKIP || random(2) == 0) ? Say::SKIP : Say::NOIDEA, -1, -1);
 					break;
+				}
 				default:
 					if (random(12) == 0)
 						addLine(bot, Say::DUNNO, -1, -1);
@@ -5498,6 +6455,16 @@ namespace n3ds
 					addLine(bot, Say::CALM, -1, -1);
 					return true;
 				default:
+					if (!isHunter(bot) && countActive(false) <= countActive(true) + 2 && !hasBeenSaid(Say::DONTSKIP) && random(2) == 0)
+					{
+						addLine(bot, Say::DONTSKIP, -1, -1);
+						return true;
+					}
+					if (mLines.size() > 5 && !hasBeenSaid(Say::BIGBRAIN) && random(3) == 0)
+					{
+						addLine(bot, Say::BIGBRAIN, -1, -1);
+						return true;
+					}
 					if (hasBeenSaid(Say::JOKE) || randomFloat() > personality.mTalkative)
 						return false;
 					addLine(bot, Say::JOKE, -1, -1);
@@ -5538,7 +6505,11 @@ namespace n3ds
 				for (int k = 0; k < getNumPlayers(); ++k)
 					alone = alone && (k == bot || !hasRecentlySeen(bot, k, 10 * TICKS));
 			}
-			if (player.mInterrupted >= 0 && getMap().mStations[player.mInterrupted].mRoom == place && random(3) != 0)
+			if (wasLockedIn(bot) && player.mLockedRoom != mMeetingPlace && (player.mLockedRoom == place || player.mLockedTick + 25 * TICKS > mMeetingTick) && random(4) != 0)
+				addLine(bot, Say::LOCKEDIN, -1, player.mLockedRoom);
+			else if (isHunter(bot) && random(wasShut(place) ? 3 : 25) == 0)
+				addLine(bot, Say::LOCKEDIN, -1, place);						// It can be made up, too
+			else if (player.mInterrupted >= 0 && getMap().mStations[player.mInterrupted].mRoom == place && random(3) != 0)
 				addLine(bot, Say::MIDJOB, -1, place);
 			else if (friendly >= 0 && random(3) != 0)
 			{
@@ -5599,6 +6570,19 @@ namespace n3ds
 			else
 			{
 				const Note* note = (mMeetingPlace >= 0) ? findNote(bot, who, mMeetingPlace, 25 * TICKS) : nullptr;
+				if (nullptr == note && mMeetingPlace >= 0 && !hasBeenSaid(Say::SAW, bot))
+				{
+					// Next door, right before that?
+					const std::vector<Note>& notes = mind.mNotes[who];
+					for (size_t k = notes.size(); k > 0 && notes[k - 1].mTick + 14 * TICKS > mMeetingTick; --k)
+					{
+						if (isCloseToIt(notes[k - 1].mRoom) && who != mCaller)
+						{
+							addLine(bot, (notes[k - 1].mTick + 7 * TICKS > mMeetingTick) ? Say::JUSTBEFORE : Say::SAW, who, notes[k - 1].mRoom);
+							return true;
+						}
+					}
+				}
 				if (nullptr == note)
 					return false;
 				if (note->mHeading == mMeetingPlace)
@@ -5616,7 +6600,27 @@ namespace n3ds
 			// In a showdown, everything counts more. Also what's wrong with it
 			Line line = original;
 			const bool hard = isHard(original.mSay);
-			line.mSay = (original.mSay == Say::EXHIBIT) ? Say::SAWYOU : (original.mSay == Say::MIDJOB) ? Say::WORKING : (original.mSay == Say::WITHALL) ? Say::WHERE : (original.mSay == Say::HARDALIBI) ? Say::WITH : (original.mSay == Say::HARDJOB) ? Say::MYJOB : (original.mSay == Say::HARDSAW) ? Say::WITNESS : (original.mSay == Say::HARDVENT) ? Say::VENTED : original.mSay;
+			line.mSay = (original.mSay == Say::CAMKILL) ? Say::WITNESS : (original.mSay == Say::ONCAMS) ? Say::SAW : (original.mSay == Say::WATCHING) ? Say::WHERE : (original.mSay == Say::EXHIBIT) ? Say::SAWYOU : (original.mSay == Say::MIDJOB) ? Say::WORKING : (original.mSay == Say::LOCKEDIN) ? Say::WHERE : (original.mSay == Say::HARDCLEAR) ? Say::VOUCH : (original.mSay == Say::CLAIM) ? Say::MYROLE : (original.mSay == Say::WITHALL) ? Say::WHERE : (original.mSay == Say::HARDALIBI) ? Say::WITH : (original.mSay == Say::HARDJOB) ? Say::MYJOB : (original.mSay == Say::HARDSAW) ? Say::WITNESS : (original.mSay == Say::HARDVENT) ? Say::VENTED : original.mSay;
+			if (original.mSay == Say::YES || original.mSay == Say::NO)
+			{
+				// What it means depends on what it's about
+				line.mSay = (Say)(uint8_t)original.mExtra;
+				line.mExtra = -1;
+				if (line.mSay == Say::VOTEDARE)
+					suspect(bot, original.mFrom, 0.10f);
+				if (line.mSay == Say::NONE)
+				{
+					// "Yes!" And then nothing?
+					if (original.mSay == Say::YES && !isHunter(bot) && random(4) == 0)
+					{
+						mMinds[bot].mAsksProof = original.mFrom;
+						mMinds[bot].mTurn = std::min(mMinds[bot].mTurn, 80);
+					}
+					return;
+				}
+				if (!needsWho(line.mSay))
+					line.mWho = -1;
+			}
 			Mind& mind = mMinds[bot];
 			const Player& player = mPlayers[bot];
 			const Personality& personality = mMinds[bot].mTraits;
@@ -5645,12 +6649,13 @@ namespace n3ds
 					suspect(bot, from, (line.mExtra != 0) ? 0.07f : -0.03f);
 				return;
 			}
-			if ((line.mTo == bot || (who == bot && (isComeback(line.mSay) || line.mSay == Say::CULPRIT || line.mSay == Say::CHASED || line.mSay == Say::DEFENDED))) && !isQuestion(line.mSay) && !isAskingAll(line.mSay))
+			if ((line.mTo == bot || (who == bot && (line.mSay == Say::STAY || isComeback(line.mSay) || isPressing(line.mSay) || isBetweenTwo(line.mSay) || line.mSay == Say::YOUTOO || line.mSay == Say::CULPRIT || line.mSay == Say::CHASED || line.mSay == Say::DEFENDED))) && !isQuestion(line.mSay) && !isAskingAll(line.mSay) && !(who == bot && isNice(line.mSay)))
 			{
 				// Does that call for an answer? The longer it takes, the less they care
 				static const int CHANCES[] = { 80, 70, 50, 32, 15, 40 };
 				const int chance = CHANCES[std::min((int)line.mDepth, 5)] + (mPlayers[from].mIsHuman ? 15 : 0) - ((mPhaseTicks > 45 * TICKS) ? 25 : 0);
-				if (line.mDepth <= 5 && (int)random(100) < chance && !getComebacks(original).empty())
+				const bool isHabit = (line.mSay == Say::ALWAYS && random(3) != 0);		// There are special answers to that
+				if (line.mDepth <= 5 && !isHabit && (int)random(100) < chance && !getComebacks(original).empty())
 				{
 					mind.mHasComeback = true;
 					mind.mComeback = original;
@@ -5739,6 +6744,51 @@ namespace n3ds
 						}
 						break;
 					}
+					case Say::MIXEDUP:
+					case Say::WASMORPH:
+					case Say::MAYBEMORPH:
+						if (who == bot)
+						{
+							bond(bot, from, 0.20f);
+							if (line.mSay != Say::MAYBEMORPH && random(2) == 0)
+							{
+								mind.mThanks = from;
+								mind.mTurn = std::min(mind.mTurn, 80);
+							}
+						}
+						else
+							suspect(bot, who, -0.06f * faith);
+						break;
+					case Say::CONVENIENT:
+						if (who != bot)
+							suspect(bot, who, 0.03f * faith);
+						break;
+					case Say::BOLD:
+						suspect(bot, from, (personality.mGullible > 0.5f) ? -0.03f : 0.04f);
+						break;
+					case Say::NOBODYTHERE:
+					case Say::NOTREALME:
+					case Say::WASNTME:
+					case Say::REGRET:
+					case Say::SHOWYOU:
+						suspect(bot, from, -0.04f * personality.mGullible);
+						break;
+					case Say::ISAWIT:
+					case Say::ROLEDOUBT:
+						if (who != bot)
+							suspect(bot, who, 0.03f * faith);
+						break;
+					case Say::THATSME:
+						// One of the two must be lying
+						if (who != bot)
+							suspect(bot, who, 0.11f * faith);
+						suspect(bot, from, 0.04f);
+						break;
+					case Say::GOODIDEA:
+					case Say::GLADROLE:
+						if (who == bot)
+							bond(bot, from, 0.15f);
+						break;
 					case Say::FOOLEDME:
 					case Say::SAMEWAY:
 					case Say::STICKWITH:
@@ -5768,6 +6818,10 @@ namespace n3ds
 			{
 				// Not all of them at once, and only those who want to
 				bool answers = (random(3) != 0);
+				if (line.mSay == Say::ASK_CAMS)
+					answers = hasWatched(bot) ? (random(6) != 0) : (random(9) == 0);
+				if (line.mSay == Say::ASK_TWICE)
+					answers = (random(3) == 0);
 				if (line.mSay == Say::ASK_LAST)
 				{
 					// Better those who know something
@@ -5807,7 +6861,7 @@ namespace n3ds
 					}
 					mind.mTurn = std::min(mind.mTurn, 50);
 				}
-				else if (line.mSay == Say::SUSPECT || line.mSay == Say::WITNESS || line.mSay == Say::SAW || line.mSay == Say::HEADING || line.mSay == Say::LIAR || line.mSay == Say::NEAR ||
+				else if (isPressing(line.mSay) || isBetweenTwo(line.mSay) || line.mSay == Say::YOUTOO || line.mSay == Say::SUSPECT || line.mSay == Say::WITNESS || line.mSay == Say::SAW || line.mSay == Say::HEADING || line.mSay == Say::LIAR || line.mSay == Say::NEAR ||
 						 line.mSay == Say::VENTED || line.mSay == Say::TAMPER || line.mSay == Say::STALKS || line.mSay == Say::QUICK || line.mSay == Say::SELFREPORT || line.mSay == Say::AGREE || line.mSay == Say::CHANGED || line.mSay == Say::VOTEFOR || line.mSay == Say::LAZY || line.mSay == Say::ALWAYS ||
 						 line.mSay == Say::BET || line.mSay == Say::WATCH || line.mSay == Say::PROOF || line.mSay == Say::CULPRIT || line.mSay == Say::CHASED || line.mSay == Say::DEFENDED || line.mSay == Say::QUIET || line.mSay == Say::ODD || line.mSay == Say::COVERS || line.mSay == Say::FRAMED || isExposing(line.mSay))
 				{
@@ -5875,18 +6929,27 @@ namespace n3ds
 					expose(say, about, place);
 			};
 			if (isClaim(line.mSay) && line.mSay != Say::PASSING && mMinds[from].mClaim >= 0 && mMinds[from].mClaim != line.mPlace)
-				catchLie(0.24f, Say::BEFORE, -1, mMinds[from].mClaim);			// A moment ago, that was another room
+			{
+				// A moment ago, that was another room. Well, who stays in one place all the time? It only matters if one of them is where it happened
+				const int before = mMinds[from].mClaim;
+				if (nullptr != findNote(bot, from, line.mPlace, 60 * TICKS) && nullptr != findNote(bot, from, before, 60 * TICKS))
+					suspect(bot, from, -0.05f);
+				else if (isCloseToIt(before) != isCloseToIt(line.mPlace) || mind.mSeenVent[from])
+					catchLie(0.22f, Say::BEFORE, -1, before);
+				else if (!canHaveWalked(before, line.mPlace, 10 * TICKS))
+					suspect(bot, from, 0.05f);
+			}
 			if ((line.mSay == Say::SAW || line.mSay == Say::HEADING || line.mSay == Say::WITNESS || line.mSay == Say::NEAR || line.mSay == Say::VENTED) && isNew && mind.mSeen[who].mTogether > 9 * TICKS && line.mPlace != player.getRoom())
 				catchLie(0.12f, Say::WASWITHME, who);			// But that one was with me!
 			if (isClaim(line.mSay) && line.mSay != Say::PASSING && mHabits[from].mAlibis[line.mPlace] >= 2 && mMinds[from].mClaim < 0 && nullptr == findNote(bot, from, line.mPlace, 20 * TICKS))
 			{
 				// That one again?
 				suspect(bot, from, 0.05f * (float)std::min(mHabits[from].mAlibis[line.mPlace], 4));
-				if (random(3) == 0)
+				if (random(2) == 0)
 					mind.mBored = from;
 			}
 			// What they've seen for themselves of the one it's about
-			const bool knowsBetter = (who >= 0 && line.mPlace >= 0 && hasRecentlySeen(bot, who, 6 * TICKS) && nullptr == findNote(bot, who, line.mPlace, 20 * TICKS) && !areNeighbors(mind.mSeen[who].mRoom, line.mPlace));
+			const bool knowsBetter = (who >= 0 && line.mPlace >= 0 && hasRecentlySeen(bot, who, 6 * TICKS) && nullptr == findNote(bot, who, line.mPlace, 45 * TICKS) && !canHaveWalked(mind.mSeen[who].mRoom, line.mPlace, 8 * TICKS));
 			const bool wasThere = (line.mPlace >= 0 && nullptr != findNote(bot, bot, line.mPlace, 6 * TICKS));
 			if (who >= 0 && !isHunter(bot) && !mind.mCertain[who] && mind.mSuspicion[who] < 0.27f && (line.mSay == Say::SUSPECT || line.mSay == Say::BET || line.mSay == Say::VOTEFOR || line.mSay == Say::AGREE) && random(4) == 0)
 			{
@@ -5918,6 +6981,14 @@ namespace n3ds
 					suspect(bot, from, (line.mSay == Say::PASSING) ? 0.03f : 0.14f);
 				}
 			}
+			if ((original.mSay == Say::CAMKILL || original.mSay == Say::ONCAMS) && hasRecentlySeen(bot, from, 10 * TICKS) && mPlayers[from].mX >= 0.0f)
+			{
+				// Have they been anywhere near a screen?
+				const int seenIn = mind.mSeen[from].mRoom;
+				const Lookout& lookout = getLookout();
+				if (seenIn != lookout.mCamsRoom && seenIn != lookout.mScopeRoom && !areNeighbors(seenIn, lookout.mCamsRoom) && !areNeighbors(seenIn, lookout.mScopeRoom) && mind.mSeen[from].mTogether > 4 * TICKS)
+					catchLie(0.22f, Say::NOTATCAMS, from);
+			}
 			if (original.mSay == Say::WITHALL)
 			{
 				if (((line.mCompany >> bot) & 1) != 0)
@@ -5948,6 +7019,25 @@ namespace n3ds
 					suspect(bot, from, note->mWorked ? -0.18f : -0.04f);
 				else if (!isAbsorbed(bot))
 					catchLie(0.28f, Say::LIAR, from);
+			}
+			if (original.mSay == Say::LOCKEDIN)
+			{
+				if (player.mLockedRoom == line.mPlace && wasLockedIn(bot))
+				{
+					// "Yes, with me!" Or not
+					if (nullptr != findNote(bot, from, line.mPlace, 60 * TICKS))
+					{
+						suspect(bot, from, -0.25f);
+						mind.mConfirms = from;
+						mind.mTurn = std::min(mind.mTurn, 80);
+					}
+					else
+						catchLie(0.30f, Say::NOTWITHME);
+				}
+				else if (!wasShut(line.mPlace) && nullptr != findNote(bot, bot, line.mPlace, 40 * TICKS))
+					catchLie(0.32f, Say::NOTSHUT, -1, line.mPlace);			// It was open all the time!
+				else
+					suspect(bot, from, (wasShut(line.mPlace) ? -0.10f : -0.04f) * (0.5f + personality.mGullible));
 			}
 			// A good reputation helps, and a bad one doesn't
 			const float standing = (who >= 0) ? (0.72f + mind.mSuspicion[who] * 0.85f) : 1.0f;
@@ -6082,7 +7172,7 @@ namespace n3ds
 						suspect(bot, from, -0.20f);
 						mind.mConvinced = (random(3) == 0) ? from : mind.mConvinced;
 					}
-					else if (isRecent && !areNeighbors(mind.mSeen[from].mRoom, line.mPlace))
+					else if (isRecent && !canHaveWalked(mind.mSeen[from].mRoom, line.mPlace, 6 * TICKS))
 						catchLie(0.20f, Say::WHICHONE);
 					else
 						suspect(bot, from, -0.10f * personality.mGullible);
@@ -6139,21 +7229,25 @@ namespace n3ds
 					}
 					// Does that fit with what they've seen?
 					const Sighting& sighting = mind.mSeen[from];
-					if (sighting.mTick != 0 && mMeetingTick - std::min(sighting.mTick, mMeetingTick) < 9 * TICKS)
+					const uint32_t since = mMeetingTick - std::min(sighting.mTick, mMeetingTick);
+					if (sighting.mTick != 0 && since < 9 * TICKS)
 					{
-						if (nullptr != findNote(bot, from, line.mPlace, 20 * TICKS))
+						if (nullptr != findNote(bot, from, line.mPlace, 60 * TICKS))
 							suspect(bot, from, -0.10f);			// That's in the notes
+						else if (sighting.mRoom != line.mPlace && !isCloseToIt(sighting.mRoom) && !mind.mSeenVent[from])
+							suspect(bot, from, canHaveWalked(sighting.mRoom, line.mPlace, since + 8 * TICKS) ? 0.0f : 0.05f);		// They've been somewhere else before or after that. So what?
 						else if (!areNeighbors(sighting.mRoom, line.mPlace))
 						{
-							suspect(bot, from, 0.30f);
-							if (!isHunter(bot) && mMeetingTick - std::min(sighting.mTick, mMeetingTick) < 5 * TICKS)
+							// They were close to it, and don't say so. Or they've come out of a vent
+							suspect(bot, from, 0.32f);
+							if (!isHunter(bot))
 							{
 								expose((random(2) == 0) ? Say::EXHIBIT : Say::SAWYOU, -1, sighting.mRoom);
 							}
 						}
 					}
 					else if (line.mPlace == player.getRoom() && mMeetingPlace != line.mPlace)
-						suspect(bot, from, 0.20f);					// I was there, and nobody else
+						suspect(bot, from, 0.07f);					// I was there, and nobody else. But maybe before that?
 					if (line.mPlace == mMeetingPlace && from != mCaller)
 						suspect(bot, from, 0.10f);
 					break;
@@ -6185,11 +7279,155 @@ namespace n3ds
 					else if (isNew)
 						suspect(bot, who, -0.14f * faith);
 					break;
+				case Say::TWICE:
+					if (who != bot && isNew)
+						suspect(bot, who, -0.08f * faith);
+					break;
 				case Say::NEAR:
 					if (knowsBetter)
 						catchLie(0.16f);
 					else if (isNew)
 						suspect(bot, who, 0.20f * faith);
+					break;
+				case Say::STOODBY:
+				case Say::NOREPORT:
+				case Say::WALKEDOFF:
+				case Say::WHATDOING:
+				case Say::ONLYYOU:
+				case Say::INROOM:
+				case Say::FRESH:
+				{
+					// The more often it's the same one who says it, the less it counts
+					int count = 0;
+					for (const Line& other : mLines)
+						count += (other.mFrom == from && other.mWho == who && isPressing(other.mSay)) ? 1 : 0;
+					const bool seesIt = (mMeetingPlace >= 0 && nullptr != findNote(bot, who, mMeetingPlace, 25 * TICKS));
+					const Capsule* reported = getReported();
+					if (mMeetingPlace < 0 || (who == mCaller && (line.mSay == Say::NOREPORT || line.mSay == Say::WALKEDOFF)))
+						catchLie(0.10f);			// There's no capsule. Or they DID report it
+					else if (!seesIt && hasRecentlySeen(bot, who, 6 * TICKS) && !areNeighbors(mind.mSeen[who].mRoom, mMeetingPlace) && mind.mSeen[who].mRoom != mMeetingPlace)
+						catchLie(0.15f, Say::NOTTHERE, who, mind.mSeen[who].mRoom);
+					else if (line.mSay == Say::FRESH && nullptr != reported && reported->mIsOld)
+						catchLie(0.08f);
+					else
+					{
+						const float weight = (line.mSay == Say::STOODBY) ? 0.15f : (line.mSay == Say::FRESH) ? 0.14f : (line.mSay == Say::ONLYYOU) ? 0.13f : (line.mSay == Say::WHATDOING) ? 0.06f : 0.11f;
+						suspect(bot, who, weight * (seesIt ? 1.6f : 1.0f) * faith * standing / (float)std::max(count, 1));
+					}
+					break;
+				}
+				case Say::FASTONE:
+				case Say::LASTWITH:
+				case Say::INTHEDARK:
+				case Say::NOHELP:
+				case Say::LEFTUS:
+				case Say::ONLYLEFT:
+				{
+					int count = 0;
+					for (const Line& other : mLines)
+						count += (other.mFrom == from && other.mWho == who && isPressing(other.mSay)) ? 1 : 0;
+					const int room = (mind.mSeen[who].mTick != 0) ? mind.mSeen[who].mRoom : -1;
+					const bool wasElsewhere = (mMeetingPlace >= 0 && hasRecentlySeen(bot, who, 8 * TICKS) && room != mMeetingPlace && !areNeighbors(room, mMeetingPlace));
+					float weight = 0.07f;
+					bool fits = true;
+					switch (line.mSay)
+					{
+						case Say::FASTONE:		fits = wasFast() && !wasElsewhere;  weight = 0.11f;  break;
+						case Say::INTHEDARK:	fits = wasDark() && !wasElsewhere;  weight = 0.09f;  break;
+						case Say::NOHELP:		fits = wasBroken() && nullptr == findNote(bot, who, mBrokenRoom, 40 * TICKS);  weight = 0.08f;  break;
+						case Say::ONLYLEFT:		fits = !wasElsewhere;  weight = 0.10f;  break;
+						case Say::LASTWITH:
+						{
+							// Or has somebody else been with them after that?
+							const std::vector<Note>& notes = mind.mNotes[std::max((int)line.mExtra, 0)];
+							if (!notes.empty() && notes.back().mTick + 30 * TICKS > mMeetingTick)
+								fits = (nullptr != findNote(bot, who, notes.back().mRoom, 40 * TICKS));
+							weight = 0.14f;
+							break;
+						}
+						default:	break;
+					}
+					if (fits)
+						suspect(bot, who, weight * faith * standing / (float)std::max(count, 1));
+					else
+						catchLie(0.09f);
+					break;
+				}
+				case Say::WEREFINE:
+				case Say::TOOLATE:
+					suspect(bot, from, -0.05f * (0.4f + personality.mGullible));
+					break;
+				case Say::BLURRY:
+					suspect(bot, from, -0.08f * (0.2f + personality.mGullible));
+					break;
+				case Say::ABOUTTO:
+				case Say::FORHELP:
+				case Say::DIDNTSEE:
+				{
+					// They can't have seen it, and not seen it
+					const bool hasSeen = hasBeenSaid(Say::ABOUTTO, from) || hasBeenSaid(Say::FORHELP, from);
+					if (hasSeen && hasBeenSaid(Say::DIDNTSEE, from))
+						catchLie(0.16f, Say::LIAR, from);
+					else
+						suspect(bot, from, -0.05f * (0.4f + personality.mGullible));
+					break;
+				}
+				case Say::YOUTOO:
+					if (mMeetingPlace >= 0 && (who == mCaller || nullptr != findNote(bot, who, mMeetingPlace, 25 * TICKS)))
+						suspect(bot, who, 0.08f * faith);
+					else
+						suspect(bot, who, 0.03f * faith);
+					break;
+				case Say::THROUGHVENT:
+					if (mMeetingPlace >= 0 && hasVent(mMeetingPlace))
+						suspect(bot, from, -0.07f * (0.4f + personality.mGullible));
+					else
+						catchLie(0.10f);			// Which vent?
+					break;
+				case Say::BADSHERIFF:
+				{
+					if (std::count_if(mLines.begin(), mLines.end(), [](const Line& other) { return other.mSay == Say::BADSHERIFF; }) > 1)
+						break;
+					const Capsule* reported = getReported();
+					if (player.mRole == Role::SHERIFF || !couldBeSheriff() || reported->mWho != who)
+					{
+						catchLie(0.10f);			// "But I'm the Sheriff!" Or somebody else is
+						break;
+					}
+					// Then maybe nobody has to go
+					const float relief = ((mMinds[who].mRoleClaim == Role::SHERIFF) ? 0.20f : 0.09f) * faith;
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						const bool isMeant = std::any_of(mLines.begin(), mLines.end(), [k](const Line& other) { return other.mWho == k && isAccusation(other.mSay); });
+						if (isMeant && k != bot && !mPlayers[k].mIsOut && !mind.mCertain[k])
+							suspect(bot, k, -relief);
+					}
+					break;
+				}
+				case Say::NOSHERIFF:
+					for (const Line& other : mLines)
+					{
+						if (other.mSay == Say::BADSHERIFF && other.mFrom != bot && other.mFrom != from)
+							suspect(bot, other.mFrom, 0.04f * faith);
+					}
+					break;
+				case Say::ONEOFTWO:
+				case Say::BOTHSPIES:
+					for (const int k : { (int)line.mWho, (int)line.mExtra })
+					{
+						if (k >= 0 && k != bot && !mind.mCertain[k])
+							suspect(bot, k, 0.05f * faith * standing);
+					}
+					if (line.mExtra == bot)
+						suspect(bot, from, isHunter(bot) ? 0.0f : 0.08f);
+					break;
+				case Say::REVENGE:
+					suspect(bot, who, 0.06f * faith);
+					if (line.mExtra >= 0 && line.mExtra != bot && !mind.mCertain[line.mExtra])
+						suspect(bot, line.mExtra, -0.05f * faith);
+					break;
+				case Say::STIRUP:
+					suspect(bot, from, 0.02f);
 					break;
 				case Say::STALKS:
 					if (isNew)
@@ -6222,7 +7460,7 @@ namespace n3ds
 						suspect(bot, who, 0.04f * faith);
 					break;
 				case Say::CHANGED:
-					if (mMinds[who].mNumClaims >= 2)
+					if (hasChangedStory(who))
 						suspect(bot, who, 0.10f * trust);
 					else
 						catchLie(0.08f);
@@ -6237,6 +7475,8 @@ namespace n3ds
 				case Say::SAW:
 					if (isNew && line.mPlace == mMeetingPlace)
 						suspect(bot, who, 0.20f * faith);
+					else if (isNew && isCloseToIt(line.mPlace))
+						suspect(bot, who, 0.07f * faith);
 					else if (isNew)
 						suspect(bot, who, -0.05f * faith);
 					break;
@@ -6269,8 +7509,9 @@ namespace n3ds
 					else if (seen == line.mPlace)
 					{
 						// "I've seen that, too!"
-						suspect(bot, who, 0.20f);
-						if (!isHunter(bot) || mPlayers[from].mIsSpy)
+						const bool matters = (line.mSay == Say::DETAILVENT || isCloseToIt(line.mPlace));
+						suspect(bot, who, matters ? 0.20f : 0.02f);
+						if (matters && (!isHunter(bot) || mPlayers[from].mIsSpy))
 						{
 							mind.mSupports = from;
 							mind.mSupportsAgainst = who;
@@ -6286,7 +7527,7 @@ namespace n3ds
 						int count = 0;
 						for (const Line& other : mLines)
 							count += (other.mFrom == from && other.mWho == who && (other.mSay == Say::DETAILSAW || other.mSay == Say::DETAILVENT)) ? 1 : 0;
-						suspect(bot, who, ((count <= 2) ? 0.10f : 0.02f) * faith * standing);
+						suspect(bot, who, ((count <= 2 && (line.mSay == Say::DETAILVENT || isCloseToIt(line.mPlace))) ? 0.10f : 0.02f) * faith * standing);
 					}
 					break;
 				}
@@ -6349,7 +7590,7 @@ namespace n3ds
 					if (knowsBetter)
 						catchLie(0.16f, Say::NOTTHERE, who, mind.mSeen[who].mRoom);
 					else if (isNew)
-						suspect(bot, who, ((line.mPlace == mMeetingPlace) ? 0.24f : -0.05f) * faith);
+						suspect(bot, who, ((line.mPlace == mMeetingPlace) ? 0.24f : isCloseToIt(line.mPlace) ? 0.09f : -0.05f) * faith);
 					break;
 				case Say::WASWITHME:
 					if (isNew)
@@ -6384,8 +7625,14 @@ namespace n3ds
 					const Role role = (Role)line.mExtra;
 					if (!isHunter(bot) && player.mRole == role)
 					{
-						catchLie(0.60f, Say::LIAR);			// "But that's ME!"
+						catchLie(0.60f, Say::THATSME);		// "But that's ME!"
 						break;
+					}
+					if (original.mSay == Say::CLAIM && ((isHunter(bot) && mind.mRoleClaim == role && !(player.mIsSpy && mPlayers[from].mIsSpy)) || random(4) == 0))
+					{
+						mind.mAskedAbout = from;
+						mind.mAskedAll = Say::CLAIM;
+						mind.mTurn = std::min(mind.mTurn, 60 + (int)random(200));
 					}
 					bool isTaken = false;
 					for (int k = 0; k < getNumPlayers(); ++k)
@@ -6406,7 +7653,54 @@ namespace n3ds
 					break;
 				case Say::VOUCH:
 					if (isNew)
-						suspect(bot, who, -0.13f * faith);
+						suspect(bot, who, ((original.mSay == Say::HARDCLEAR) ? -0.20f : -0.13f) * faith);
+					if (original.mSay == Say::HARDCLEAR && mind.mCertain[who] && !isHunter(bot))
+						suspect(bot, from, 0.12f);				// "Them? CLEAR?"
+					break;
+				case Say::ARRESTED:
+				{
+					bool fits = (player.mRole != Role::SHERIFF || isHunter(bot)) && (mMinds[from].mRoleClaim == Role::NONE || mMinds[from].mRoleClaim == Role::SHERIFF);
+					for (int k = 0; k < getNumPlayers(); ++k)
+						fits = fits && (k == from || mPlayers[k].mIsOut || mMinds[k].mRoleClaim != Role::SHERIFF);
+					if (!fits)
+					{
+						catchLie(0.36f);					// There's only one of those
+						break;
+					}
+					suspect(bot, from, -0.28f * (0.4f + personality.mGullible));
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						// Then it doesn't matter who's been around there
+						bool isMeant = false;
+						for (const Line& other : mLines)
+							isMeant = isMeant || (other.mWho == k && (other.mSay == Say::NEAR || other.mSay == Say::SAW || other.mSay == Say::HEADING || other.mSay == Say::JUSTBEFORE));
+						if (isMeant && k != bot && k != from && !mPlayers[k].mIsOut)
+							suspect(bot, k, -0.08f);
+					}
+					break;
+				}
+				case Say::MARINATE:
+				case Say::NERVOUS:
+					if (isNew && who != bot)
+						suspect(bot, who, 0.05f * faith);
+					break;
+				case Say::FAKEWORK:
+				{
+					// They've seen them work, too. But has the bar moved?
+					if (who == bot)
+						break;
+					if (mind.mSeenWork[who] && !isHunter(who))
+						catchLie(0.10f);
+					else if (isNew)
+						suspect(bot, who, 0.13f * faith * standing);
+					break;
+				}
+				case Say::THIRDSPY:
+					if (who != bot)
+						suspect(bot, who, -0.03f * faith);		// Not a spy, only wrong all the time
+					break;
+				case Say::DONTSKIP:
+					mind.mPatience = std::max(mind.mPatience - 0.10f * trust, -0.06f);
 					break;
 				case Say::SKIP:
 				{
@@ -6512,6 +7806,14 @@ namespace n3ds
 						suspect(bot, from, mind.mSeenWork[from] ? -0.12f : -0.05f * personality.mGullible);
 					break;
 				}
+				case Say::NOTSHUT:
+					if (who == bot)
+						break;
+					if (wasShut(line.mPlace) && nullptr != findNote(bot, bot, line.mPlace, 60 * TICKS))
+						catchLie(0.24f, Say::LIAR, from);					// They were!
+					else if (isNew)
+						suspect(bot, who, 0.14f * faith * standing);
+					break;
 				case Say::HABITWAY:
 					suspect(bot, from, -0.05f * personality.mGullible);
 					break;
@@ -6574,7 +7876,7 @@ namespace n3ds
 				{
 					bool does = false;
 					for (const Line& earlier : mLines)
-						does = does || (earlier.mFrom == who && (earlier.mSay == Say::VOUCH || earlier.mSay == Say::ITRUST || earlier.mSay == Say::DOUBT || earlier.mSay == Say::WASWITHME || earlier.mSay == Say::TOOFAR || earlier.mSay == Say::FINDER || earlier.mSay == Say::BACK));
+						does = does || (earlier.mFrom == who && (earlier.mSay == Say::VOUCH || earlier.mSay == Say::HARDCLEAR || earlier.mSay == Say::ITRUST || earlier.mSay == Say::DOUBT || earlier.mSay == Say::WASWITHME || earlier.mSay == Say::TOOFAR || earlier.mSay == Say::FINDER || earlier.mSay == Say::BACK));
 					if (does)
 						suspect(bot, who, 0.08f * faith);
 					else
@@ -6684,9 +7986,10 @@ namespace n3ds
 					continue;
 				switch (line.mSay)
 				{
-					case Say::VOTEFOR: case Say::BET: case Say::SUSPECT: case Say::WITNESS: case Say::VENTED:
+					case Say::VOTEFOR: case Say::BET: case Say::SUSPECT: case Say::WITNESS: case Say::VENTED: case Say::CAMKILL:
 						first = (first < 0) ? line.mFrom : first;
 						break;
+					case Say::STOODBY: case Say::NOREPORT: case Say::WALKEDOFF: case Say::WHATDOING: case Say::ONLYYOU: case Say::INROOM: case Say::FRESH: case Say::BOTHSPIES:
 					case Say::LIAR: case Say::TAMPER: case Say::NEAR: case Say::CHANGED: case Say::STALKS: case Say::QUICK: case Say::SELFREPORT: case Say::LAZY: case Say::ALWAYS: case Say::WATCH:
 						hint = (hint < 0) ? line.mFrom : hint;
 						break;
@@ -6827,7 +8130,7 @@ namespace n3ds
 				for (const Line& line : mLines)
 				{
 					if (line.mWho == mThrown && line.mFrom >= 0 && line.mFrom != mThrown && mVotes[line.mFrom] != mThrown &&
-						(line.mSay == Say::VOUCH || line.mSay == Say::ITRUST || line.mSay == Say::WASWITHME || line.mSay == Say::TOOFAR || line.mSay == Say::CLEARED || line.mSay == Say::LEAVEALONE || line.mSay == Say::WRONGONE || line.mSay == Say::ALLONONE || line.mSay == Say::VOTEME))
+						(line.mSay == Say::VOUCH || line.mSay == Say::HARDCLEAR || line.mSay == Say::ITRUST || line.mSay == Say::WASWITHME || line.mSay == Say::TOOFAR || line.mSay == Say::CLEARED || line.mSay == Say::LEAVEALONE || line.mSay == Say::WRONGONE || line.mSay == Say::ALLONONE || line.mSay == Say::VOTEME))
 						mDefended[line.mFrom] = (int8_t)mThrown;
 				}
 			}
@@ -6839,7 +8142,7 @@ namespace n3ds
 				{
 					if (line.mWho != mThrown || line.mFrom == bot || line.mFrom < 0)
 						continue;
-					const float weight = (line.mSay == Say::WITNESS || line.mSay == Say::VENTED || line.mSay == Say::CULPRIT) ? 0.55f : (line.mSay == Say::VOTEME) ? -0.45f : (line.mSay == Say::CLEARED) ? -0.25f : (line.mSay == Say::WASWITHME || line.mSay == Say::WRONGONE || line.mSay == Say::ALLONONE) ? -0.14f : (line.mSay == Say::BET || line.mSay == Say::PROOF) ? 0.40f : (line.mSay == Say::DOUBT) ? -0.10f : (line.mSay == Say::SUSPECT || line.mSay == Say::LIAR || line.mSay == Say::NEAR || line.mSay == Say::TAMPER || line.mSay == Say::VOTEFOR) ? 0.10f : (line.mSay == Say::VOUCH) ? -0.16f : 0.0f;
+					const float weight = (line.mSay == Say::WITNESS || line.mSay == Say::VENTED || line.mSay == Say::CULPRIT || line.mSay == Say::CAMKILL) ? 0.55f : (line.mSay == Say::VOTEME) ? -0.45f : (line.mSay == Say::CLEARED) ? -0.25f : (line.mSay == Say::WASWITHME || line.mSay == Say::WRONGONE || line.mSay == Say::ALLONONE) ? -0.14f : (line.mSay == Say::BET || line.mSay == Say::PROOF) ? 0.40f : (line.mSay == Say::DOUBT) ? -0.10f : (line.mSay == Say::SUSPECT || line.mSay == Say::LIAR || line.mSay == Say::NEAR || line.mSay == Say::TAMPER || line.mSay == Say::VOTEFOR) ? 0.10f : (line.mSay == Say::VOUCH) ? -0.16f : 0.0f;
 					suspect(bot, line.mFrom, isHunter(mThrown) ? -weight : weight);
 				}
 				for (int k = 0; k < getNumPlayers(); ++k)

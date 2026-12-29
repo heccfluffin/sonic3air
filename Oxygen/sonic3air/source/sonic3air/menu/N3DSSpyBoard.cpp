@@ -317,6 +317,7 @@ namespace n3ds
 				addText(mOtherLabel);
 				for (int room = 0; room < getMap().getNumRooms(); ++room)
 					add(mGame->getDoorTicks(room) > 0);
+				add(player.mWatch + player.mCam * 4 + (int)player.mLookX / 8 * 64 + (int)player.mLookY / 8 * 65536);
 				if (player.mChecks || isWithoutRadio())
 					add(mTicks / 6);
 				add((mTicks / 24) & 1);
@@ -1017,6 +1018,33 @@ namespace n3ds
 			}
 			if (isMeeting)
 				return;
+
+			// Where the cameras are, and what the player's looking at
+			for (int k = 0; k < NUM_CAMS; ++k)
+			{
+				const Recti rect = getRoomRect(getLookout().mCams[k]);
+				const int x = rect.x + rect.width / 2;
+				const bool isShown = (player.mWatch == 1 && player.mCam == k);
+				if (isShown)
+				{
+					mCanvas.fill(Recti(rect.x, rect.y, rect.width, 1), rgb(0xffcc33));
+					mCanvas.fill(Recti(rect.x, rect.y + rect.height - 1, rect.width, 1), rgb(0xffcc33));
+					mCanvas.fill(Recti(rect.x, rect.y, 1, rect.height), rgb(0xffcc33));
+					mCanvas.fill(Recti(rect.x + rect.width - 1, rect.y, 1, rect.height), rgb(0xffcc33));
+				}
+				mCanvas.fill(Recti(x - 4, rect.y + 2, 7, 4), isShown ? rgb(0xffcc33) : rgb(0x8890b8));
+				mCanvas.fill(Recti(x + 3, rect.y + 3, 2, 2), isShown ? rgb(0xffffff) : rgb(0x50d8ff));
+			}
+			if (player.mWatch == 2)
+			{
+				const int x = toMapX(player.mLookX);
+				const int y = toMapY(player.mLookX, player.mLookY);
+				for (int k = 0; k < 2; ++k)
+				{
+					mCanvas.fill(Recti(x - 9, y - 7 + k * 14, 19, 1), rgb(0xffcc33));
+					mCanvas.fill(Recti(x - 9 + k * 18, y - 7, 1, 15), rgb(0xffcc33));
+				}
+			}
 
 			// The vents. Those who can use them see which ones belong together
 			static const uint32 TUNNELS[4] = { 0xff7058, 0x50d8ff, 0xd880ff, 0x90f050 };

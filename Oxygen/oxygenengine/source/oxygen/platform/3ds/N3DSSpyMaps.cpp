@@ -974,6 +974,16 @@ namespace n3ds
 					"The pump! Everyone out! EVERYONE OUT!"
 				}
 			};
+			const Lookout LOOKOUTS[NUM_MAPS] =
+			{
+				{ 11, at(5, 150),	5, at(5, 345),	{ 0, 2, 7, 8 } },
+				{ 11, at(3, 64),	1, at(1, 304),	{ 2, 5, 8, 10 } },
+				{ 7, at(1, 352),	0, at(0, 80),	{ 3, 4, 6, 10 } },
+				{ 1, at(1, 132),	0, at(0, 80),	{ 3, 4, 5, 7 } },
+				{ 15, at(3, 100),	1, at(1, 44),	{ 6, 8, 12, 19 } },
+				{ 14, at(2, 64),	4, at(4, 88),	{ 8, 12, 17, 20 } },
+				{ 9, at(4, 200),	1, at(1, 96),	{ 5, 7, 12, 15 } }
+			};
 			const Map* mCurrent = &MAPS[0];
 
 			// The ground of that one, for each pixel from left to right. Whole numbers only, it has to be the same on every console
@@ -1012,6 +1022,7 @@ namespace n3ds
 
 		const Map& getMap(int index)	{ return MAPS[(unsigned)index % NUM_MAPS]; }
 		const Map& getMap()				{ return *mCurrent; }
+		const Lookout& getLookout()		{ return LOOKOUTS[mCurrent - MAPS]; }
 		void useMap(int index)
 		{
 			const Map* map = &getMap(index);

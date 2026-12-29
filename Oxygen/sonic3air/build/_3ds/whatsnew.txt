@@ -8,6 +8,27 @@
 - Eggspionage: new jobs! Shoot down asteroids, enter the code, turn the antenna, repeat the birds' tune, roll the marble, sort the treasures by weight, and more.
 - Eggspionage: is somebody TOO suspicious? "You WANT to be voted out! Are you the JESTER?" You can say it, they can say it, and a clever spy dares you to vote for them.
 - Eggspionage: CPU Jesters have tactics. One hangs around a capsule until somebody sees it, one follows you everywhere, one changes their story, one blames everybody, and one just dares you. If it didn't work, they try something else. And if somebody sees through it, they suddenly play innocent.
+- Eggspionage: CAMERAS! Sit down at the four screens and flick through the rooms that have one. A red light blinks while somebody's watching, and careful spies look out for that. The others can watch, too!
+- Eggspionage: BINOCULARS! Move them around with the D-pad and look into every room, as far as you like. But who's standing behind you?
+- Eggspionage: seen something from up there? "It's on CAMERA! Smile!" "That picture's awful, it could be anybody!" "You weren't even near the cameras!"
+- Eggspionage: put two and two together! "That was FAST, so it has to be somebody who was close!" "You were the last one with them!" "The lights go out, and you're right there?" "Everybody helped with the repairs. Where were you?" "I know where all the others were!" What fits your notes comes first.
+- Eggspionage: somebody was right there, and didn't say a word? PRESS them, again and again: "Why didn't you report it?" "I was just about to!" "Then why did you walk away?"
+- Eggspionage: STEP IN has teeth now. Pile on with your own accusation, turn it against whoever is so loud, or stir it up: "It's one of you two!" "What if they were a Sheriff who picked the wrong one?"
+- Eggspionage: answers that FIT. We went through every single sentence and what can be said to it. No more "Never!" when somebody asks for proof, and there are new ones: "That wasn't me!", "I know what I saw!", "If you throw me out, you'll see that I was right!"
+- Eggspionage: accused the wrong one? Say sorry whenever you like: "I mixed you up with somebody!" "I was just being bold!" "It LOOKED like you, but that might have been a MORPHLING!"
+- Eggspionage: Morphlings are a topic! "That wasn't me, somebody turned into me!" "How convenient!" "Has anybody seen the same one TWICE?" And: "You were in the ROOM!" "Nobody even got locked up there!"
+- Eggspionage: everybody can claim any role now, not only the spies. "I'm the Medic!" "But that's MY role!"
+- Eggspionage: spies have to wait 30 seconds between two captures, and 10 seconds at the start and after a meeting.
+- Eggspionage: once all spies are out, the round is over, no matter who else is still there. It went on before if the Glitch was among you.
+- Eggspionage: the other spies look for a SAFE spot before they lock somebody up: nobody close by, no camera, behind shut doors, in the dark or next to a vent. Unless it wins them the round, then they do it anywhere!
+- Eggspionage: more things to say, as in big lobbies: hard clear somebody, "You were FAKING that job!", "You only spared me so I'd trust you!", "Why so nervous?", "We can't skip now!" and others.
+- Eggspionage: the Sheriff can say "I ARRESTED them!" when their capsule comes up. (So can a spy who's bold enough.)
+- Eggspionage: "Claiming SHERIFF. Can anyone disprove this?" Whoever really has that role speaks up, and a claim nobody disproves counts for something. Spies can try it, too!
+- Eggspionage: a plain "Yes!" or "No!" as an answer, wherever that fits.
+- Eggspionage: say you were LOCKED IN when somebody shut the doors on you. Spies can make it up, but whoever was in that room knows better!
+- Eggspionage: the others understand now that everybody MOVES. Having been somewhere else before isn't a lie anymore! What counts is who was close to the capsule, right around that time, and who used a vent.
+- Eggspionage: locked up as the Jester or the Glitch, your Flicky can do jobs now, too, and they really help the crew. It said so before, but didn't let you!
+- Eggspionage: the "Cornered!" song doesn't go on in the next meeting anymore.
 - Eggspionage over wireless: characters from mods work now! Whoever joined a ship forgot which pictures they have, so nobody could be Cream, Amy or anybody else. Both of you need the pictures, and then they're in the character select for both.
 - Mecha Sonic: Robotnik DROPS the Master Emerald, and Mecha Sonic jumps on top of it to charge up. Robotnik wants it back afterwards, of course.
 - Mecha Sonic: as Super Mecha Sonic, he fires the golden spikes on his back instead of rings. And his feet don't sink into the ground anymore.

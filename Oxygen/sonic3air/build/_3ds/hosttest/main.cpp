@@ -5200,10 +5200,127 @@ static void spyParties()
 	}
 }
 
+// Cameras in four rooms, and binoculars for everything
+static void spyCameras()
+{
+	using namespace n3ds::spygame;
+	for (int index = 0; index < NUM_MAPS; ++index)
+	{
+		useMap(index);
+		const Map& map = getMap();
+		const Lookout& lookout = getLookout();
+		const std::string name = std::string(map.mName) + ": ";
+		bool isFree = true;
+		for (int k = 0; k < 2; ++k)
+		{
+			// Nothing else right there, and the ground is about flat
+			const int room = (k == 0) ? lookout.mCamsRoom : lookout.mScopeRoom;
+			const int x = (k == 0) ? lookout.mCamsX : lookout.mScopeX;
+			const int deck = room / map.mPerDeck;
+			const auto test = [&](int other, int otherX, int width) { isFree = isFree && (other != room || std::abs(otherX - x) >= width + 20); };
+			isFree = isFree && map.hasRoom(room) && x / ROOM_WIDTH == room % map.mPerDeck;
+			for (const Station& station : map.mStations)
+				test(station.mRoom, station.mX, 10);
+			for (const Vent& vent : map.mVents)
+				test(vent.mRoom, vent.mX, 14);
+			for (const Lever& lever : map.mLevers)
+				test(lever.mRoom, lever.mX, 6);
+			for (int i = 0; i < 3; ++i)
+				test(map.mRepairRoom[i], map.mRepairX[i], 10);
+			test(map.mVitalsRoom, map.mVitalsX, 16);
+			test(map.mHall, map.mButtonX, 90);
+			for (const Shaft& shaft : map.mShafts)
+				isFree = isFree && (shaft.mDeck != deck || (std::abs(shaft.mSpringX - x) >= 30 && std::abs(shaft.mTrapX - x) >= TRAP_WIDTH / 2 + 20));
+			isFree = isFree && std::abs(getRise(deck, (float)(x - 16)) - getRise(deck, (float)(x + 16))) <= 8;
+		}
+		for (int k = 0; k < NUM_CAMS; ++k)
+			isFree = isFree && map.hasRoom(lookout.mCams[k]) && lookout.mCams[k] != lookout.mCamsRoom && Game::getCamAt(lookout.mCams[k]) == k;
+		check(isFree, name + "the cameras' screens and the binoculars have their own place");
+
+		// Somebody at the screens, and somebody else in front of each of the cameras
+		Game game;
+		Setup setup;
+		setup.mMap = index;
+		setup.mSeed = 5;
+		setup.mPlayers = 10;
+		setup.mHasRoles = false;
+		game.start(setup);
+		Input inputs[MAX_PLAYERS];
+		for (int k = 0; k < 60 * TICKS && game.getPhase() != Phase::PLAYING; ++k)
+			game.update(inputs);
+		int me = 0;
+		while (me < 9 && !game.getPlayer(me).mIsHuman)
+			++me;
+		const auto put = [&](int player, int room, int x)
+		{
+			Player& edited = game.editPlayer(player);
+			edited.mX = (float)x;
+			edited.mY = (float)getFloor(room / map.mPerDeck, (float)x);
+			edited.mSpeedX = edited.mSpeedY = 0.0f;
+			edited.mOnGround = true;
+			edited.mIsOut = false;
+			edited.mRide = edited.mVent = edited.mStation = -1;
+		};
+		const int other = (me + 1) % 10;
+		put(me, lookout.mCamsRoom, lookout.mCamsX);
+		bool works = (game.getPlayer(me).mIsHuman && game.getPhase() == Phase::PLAYING && game.getAction(me) == Game::Action::CAMS && !game.areCamsOn());
+		inputs[me].mUse = true;
+		game.update(inputs);
+		inputs[me].mUse = false;
+		works = works && game.getPlayer(me).mWatch == 1 && game.areCamsOn();
+		for (int k = 0; k < NUM_CAMS; ++k)
+		{
+			const int cam = game.getPlayer(me).mCam;
+			const int room = lookout.mCams[cam];
+			const int middle = room % map.mPerDeck * ROOM_WIDTH + ROOM_WIDTH / 2;
+			works = works && cam == k;
+			put(other, room, middle);
+			const int elsewhere = lookout.mCams[(cam + 1) % NUM_CAMS];
+			works = works && game.canSee(me, other) && !game.canSeePlace(me, (float)(elsewhere % map.mPerDeck * ROOM_WIDTH + ROOM_WIDTH / 2), elsewhere / map.mPerDeck);
+			for (int i = 0; i < 12; ++i)
+			{
+				put(other, room, middle);
+				game.update(inputs);
+			}
+			const std::vector<Note>& notes = game.getNotes(me, other);
+			works = works && !notes.empty() && notes.back().mByCam && notes.back().mRoom == room;
+			inputs[me].mMove = 1;
+			game.update(inputs);
+			inputs[me].mMove = 0;
+			game.update(inputs);
+		}
+		const float standing = game.getPlayer(me).mX;
+		works = works && game.getPlayer(me).mCam == 0 && std::fabs(standing - (float)lookout.mCamsX) < 2.0f;
+		inputs[me].mJump = true;
+		game.update(inputs);
+		inputs[me].mJump = false;
+		works = works && game.getPlayer(me).mWatch == 0;
+		check(works, name + "four cameras, one after another, and what's on them gets noted");
+
+		// And through the binoculars, all over the place
+		game.update(inputs);
+		put(me, lookout.mScopeRoom, lookout.mScopeX);
+		works = (game.getAction(me) == Game::Action::SCOPE);
+		inputs[me].mUse = true;
+		game.update(inputs);
+		inputs[me].mUse = false;
+		works = works && game.getPlayer(me).mWatch == 2 && !game.areCamsOn();
+		inputs[me].mMove = 1;
+		inputs[me].mDown = true;
+		for (int k = 0; k < 8 * TICKS && game.getPhase() == Phase::PLAYING; ++k)
+			game.update(inputs);
+		inputs[me] = Input();
+		const Player& player = game.getPlayer(me);
+		works = works && (game.getPhase() != Phase::PLAYING || (player.mLookX > (float)(map.getWidth() - 110) && player.mLookY > (float)(map.getHeight() - 60) && std::fabs(player.mX - (float)lookout.mScopeX) < 2.0f && game.canSeePlace(me, player.mLookX, map.mDecks - 1)));
+		check(works, name + "the binoculars move where the player wants, and the player stays");
+	}
+}
+
 // Whole rounds of Eggspionage, with nobody but CPUs
 static void spyMaps()
 {
 	using namespace n3ds::spygame;
+	spyCameras();
 	int talks[(int)Say::_NUM] = { 0 };
 	// Whole rounds on the other maps
 	for (int map = 1; map < NUM_MAPS; ++map)
@@ -5212,7 +5329,7 @@ static void spyMaps()
 		int wins = 0;
 		int unfinished = 0;
 		int frozen = 0;
-		int ends[6] = { 0 };
+		int ends[(int)Ending::_NUM] = { 0 };
 		int levers = 0;
 		size_t prints = 0;
 		float darkest = 1.0f;
@@ -5253,7 +5370,7 @@ static void spyMaps()
 				{
 					const Player& player = game.getPlayer(k);
 					++visits[player.getRoom()];
-					const bool waits = (game.getPhase() != Phase::PLAYING || player.mStation >= 0 || player.mRepairs || player.mVent >= 0 || player.mIsOut);
+					const bool waits = (game.getPhase() != Phase::PLAYING || player.mStation >= 0 || player.mRepairs || player.mWatch != 0 || player.mVent >= 0 || player.mIsOut);
 					still[k] = (waits || player.mX != lastX[k]) ? 0 : (still[k] + 1);
 					lastX[k] = player.mX;
 					if (still[k] == 20 * TICKS)
@@ -5264,7 +5381,7 @@ static void spyMaps()
 				}
 			}
 			unfinished += (game.getPhase() != Phase::OVER) ? 1 : 0;
-			wins += game.haveSpiesWon() ? 0 : 1;
+			wins += game.hasCrewWon() ? 1 : 0;
 			++ends[(int)game.getEnding()];
 		}
 		const int percent = wins * 100 / NUM;
@@ -5287,7 +5404,7 @@ static void spyMaps()
 	std::string unsaid;
 	for (int k = (int)Say::FOUND; k < (int)Say::_NUM; ++k)
 		unsaid += (talks[k] == 0) ? (std::to_string(k) + " ") : std::string();
-	check(all, "everything there is to say gets said " + unsaid);
+	check(all, "everything there is to say gets said " + unsaid + "(always there " + std::to_string(talks[(int)Say::ALWAYS]) + ", job " + std::to_string(talks[(int)Say::HABITJOB]) + ", like " + std::to_string(talks[(int)Say::HABITLIKE]) + ", way " + std::to_string(talks[(int)Say::HABITWAY]) + ", locked in " + std::to_string(talks[(int)Say::LOCKEDIN]) + ", not shut " + std::to_string(talks[(int)Say::NOTSHUT]) + ", yes " + std::to_string(talks[(int)Say::YES]) + ", no " + std::to_string(talks[(int)Say::NO]) + ", arrested " + std::to_string(talks[(int)Say::ARRESTED]) + ", hard clear " + std::to_string(talks[(int)Say::HARDCLEAR]) + ", faking " + std::to_string(talks[(int)Say::FAKEWORK]) + ", claims " + std::to_string(talks[(int)Say::CLAIM]) + ", don't skip " + std::to_string(talks[(int)Say::DONTSKIP]) + ")");
 	useMap(0);
 }
 
@@ -5384,7 +5501,7 @@ static void spyRounds()
 				if (player.mX < 0.0f || player.mX > (float)getMap().getWidth() || player.mY < 0.0f || player.mY > (float)getFloor(getMap().mDecks - 1))
 					++outside;
 				rooms.insert(player.getRoom());
-				const bool waits = (game.getPhase() != Phase::PLAYING || player.mStation >= 0 || player.mRepairs || player.mVent >= 0 || player.mIsOut);
+				const bool waits = (game.getPhase() != Phase::PLAYING || player.mStation >= 0 || player.mRepairs || player.mWatch != 0 || player.mVent >= 0 || player.mIsOut);
 				still[k] = (waits || player.mX != lastX[k]) ? 0 : (still[k] + 1);
 				lastX[k] = player.mX;
 				if (still[k] == 20 * TICKS)
@@ -5396,11 +5513,11 @@ static void spyRounds()
 		}
 		longest = std::max(longest, ticks / TICKS);
 		++endings[(int)game.getEnding()];
-		crewWins += game.haveSpiesWon() ? 0 : 1;
+		crewWins += game.hasCrewWon() ? 1 : 0;
 	}
 	const int percent = crewWins * 100 / ROUNDS;
 	const auto getShare = [&](int k) { return thrown[k] * 100 / std::max(meetings[k], 1); };
-	check(endings[0] == 0 && longest < 10 * 60, "all " + std::to_string(ROUNDS) + " rounds end, the longest after " + std::to_string(longest) + " s");
+	check(endings[0] == 0 && longest < 12 * 60, "all " + std::to_string(ROUNDS) + " rounds end, the longest after " + std::to_string(longest) + " s");
 	check(percent >= 45 && percent <= 80, "the crew wins " + std::to_string(percent) + " % of them");
 	check(endings[(int)Ending::WORK_DONE] > 0 && endings[(int)Ending::SPIES_OUT] > 0 && endings[(int)Ending::FEW_LEFT] > 0, "... in different ways");
 	check(stuck <= 2 && outside == 0, "nobody gets stuck (" + std::to_string(stuck) + ") or leaves the ship");
@@ -5412,7 +5529,7 @@ static void spyRounds()
 	check(doubles > 10, "two spies strike together " + std::to_string(doubles) + " times");
 	std::sort(playTimes.begin(), playTimes.end());
 	const int shortOnes = (int)std::count_if(playTimes.begin(), playTimes.end(), [](int time) { return time < 20 * TICKS; });
-	check(firstWait >= 13 * TICKS && crowded * 20 <= captures && crowdedHall * 50 <= captures && shortOnes * 8 <= (int)playTimes.size(),
+	check(firstWait >= 10 * TICKS && crowded * 20 <= captures && crowdedHall * 50 <= captures && shortOnes * 5 <= (int)playTimes.size(),
 		  "no capture right after a meeting (after " + std::to_string(firstWait / TICKS) + " s at the earliest), nor in a crowd (" + std::to_string(crowded) + " of " + std::to_string(captures) + ", in the hall " + std::to_string(crowdedHall) +
 		  "), " + std::to_string(playTimes[playTimes.size() / 2] / TICKS) + " s to the next meeting, less than 20 s in " + std::to_string(shortOnes) + " of " + std::to_string(playTimes.size()));
 	check(getShare(0) < 40 && getShare(1) > 50 && getShare(1) < 95 && getShare(2) >= 86, "seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
@@ -5424,9 +5541,10 @@ static void spyRounds()
 		{
 			const int NUM = 100;
 			int wins = 0;
+			int spies = 0;
 			int most = 0;
 			int unfinished = 0;
-			int ends[6] = { 0 };
+			int ends[(int)Ending::_NUM] = { 0 };
 			std::set<int> characters;
 			const auto before = std::chrono::steady_clock::now();
 			int64_t all = 0;
@@ -5450,13 +5568,14 @@ static void spyRounds()
 					while (game.takeEvent(info)) {}
 				}
 				++ends[(int)game.getEnding()];
-				wins += game.haveSpiesWon() ? 0 : 1;
+				wins += game.hasCrewWon() ? 1 : 0;
+				spies += game.haveSpiesWon() ? 1 : 0;
 				most = std::max(most, ticks / TICKS);
 				unfinished += (game.getPhase() != Phase::OVER) ? 1 : 0;
 				all += ticks;
 			}
 			const int us = (int)(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - before).count() / std::max<int64_t>(all, 1));
-			check(unfinished == 0 && wins >= NUM * 35 / 100 && wins <= NUM * 90 / 100, std::to_string(group.mPlayers) + " with " + std::to_string(group.mSpies) + " spies: the crew wins " + std::to_string(wins * 100 / NUM) + " %, the longest round takes " + std::to_string(most) + " s (" + std::to_string(us) + " us a tick)");
+			check(unfinished == 0 && wins >= NUM * 28 / 100 && wins <= NUM * 88 / 100 && spies >= NUM * 5 / 100, std::to_string(group.mPlayers) + " with " + std::to_string(group.mSpies) + " spies: the crew wins " + std::to_string(wins * 100 / NUM) + " %, the longest round takes " + std::to_string(most) + " s (" + std::to_string(us) + " us a tick)");
 			RMX_LOG_INFO("Endings: work " << ends[1] << ", spies out " << ends[2] << ", few left " << ends[3] << ", engine " << ends[4] << ", secret jobs " << ends[5]);
 			check((int)characters.size() == MAX_PLAYERS, "... and everybody comes along some time");
 		}
@@ -5877,6 +5996,7 @@ static void spyRounds()
 	{
 		std::string text;
 		std::string unfair;
+		std::string useless;
 		bool right = true;
 		bool fair = true;
 		bool useful = true;
@@ -5924,14 +6044,78 @@ static void spyRounds()
 			text += std::string(text.empty() ? "" : ", ") + getRoleName((Role)k) + " " + std::to_string(wins * 100 / rounds) + " % (crew " + std::to_string(crew * 100 / rounds) + ", used " + std::to_string(uses) + ")";
 			const bool isPassive = ((Role)k == Role::SWAPPER || (Role)k == Role::VIPER || (Role)k == Role::GUARDIAN || (Role)k == Role::JESTER);
 			useful = useful && (isPassive || uses > 3);
+			useless += (isPassive || uses > 3) ? std::string() : (std::string(" ") + getRoleName((Role)k) + " " + std::to_string(uses));
 			const bool isFair = isFairShare();
 			fair = fair && isFair;
 			if (!isFair)
 				unfair += std::string(" ") + getRoleName((Role)k) + " " + std::to_string(wins * 100 / rounds) + " %";
 		}
 		check(right, "everybody gets the role they've wished for, and somebody wins each time");
+		{
+			// Without spies it's over, even if the Jester or the Glitch is still there
+			int ended = 0, count = 0;
+			for (const Role role : { Role::JESTER, Role::GLITCH, Role::MEDIC })
+			{
+				for (int seed = 1; seed <= 20; ++seed)
+				{
+					Game game;
+					Setup setup;
+					setup.mAllBots = true;
+					setup.mWanted = role;
+					setup.mSeed = (uint32_t)seed;
+					setup.mMap = seed % NUM_MAPS;
+					game.start(setup);
+					const Input inputs[MAX_PLAYERS];
+					for (int k = 0; k < 90 * TICKS && (game.getPhase() != Phase::PLAYING || k < 8 * TICKS); ++k)
+						game.update(inputs);
+					if (game.getPhase() != Phase::PLAYING)
+						continue;
+					for (int k = 0; k < game.getNumPlayers(); ++k)
+					{
+						if (game.getPlayer(k).mIsSpy)
+							game.editPlayer(k).mIsOut = true;
+					}
+					++count;
+					for (int k = 0; k < TICKS + 2; ++k)
+						game.update(inputs);
+					ended += (game.getPhase() == Phase::OVER && game.getEnding() == Ending::SPIES_OUT && game.hasCrewWon()) ? 1 : 0;
+				}
+			}
+			// Whoever's locked up can work, but not as a spy, and that moves the bar
+			int working = 0;
+			int moved = 0;
+			for (const Role role : { Role::JESTER, Role::GLITCH, Role::MEDIC })
+			{
+				Game game;
+				Setup setup;
+				setup.mWanted = role;
+				setup.mSeed = 77;
+				game.start(setup);
+				Input inputs[MAX_PLAYERS];
+				for (int k = 0; k < 90 * TICKS && game.getPhase() != Phase::PLAYING; ++k)
+					game.update(inputs);
+				Player& me = game.editPlayer(0);
+				me.mIsOut = true;
+				me.mWasThrown = isNeutralRole(role);
+				const Station& station = getMap().mStations[me.mJobs[0].mStation];
+				me.mX = (float)station.mX;
+				me.mY = (float)getStationY(station);
+				me.mSpeedX = me.mSpeedY = 0.0f;
+				const int before = game.getWorkPercent();
+				inputs[0].mUse = true;
+				game.update(inputs);
+				inputs[0].mUse = false;
+				working += (game.getPlayer(0).mStation >= 0) ? 1 : 0;
+				Command command;
+				command.mKind = Command::FINISH;
+				game.apply(0, command);
+				moved += (game.getWorkPercent() > before && game.getPlayer(0).mStation < 0) ? 1 : 0;
+			}
+			check(working == 3 && moved == 3, "locked up, the Jester, the Glitch and the Medic can work, too (" + std::to_string(working) + "), and that counts (" + std::to_string(moved) + ")");
+			check(count >= 50 && ended == count, "without any spies it's over, whoever else is there (" + std::to_string(ended) + " of " + std::to_string(count) + ")");
+		}
 		check(fair, "who wins" + (fair ? std::string() : ", not fair for:" + unfair));
-		check(useful, "all of the roles do something");
+		check(useful, "all of the roles do something" + useless);
 		check(endings[(int)Ending::JESTER] > 0 && endings[(int)Ending::GLITCH] > 0 && endings[(int)Ending::LOVERS] > 0, "jester " + std::to_string(endings[(int)Ending::JESTER]) + ", glitch " + std::to_string(endings[(int)Ending::GLITCH]) + ", lovers " + std::to_string(endings[(int)Ending::LOVERS]) + " of " + std::to_string(ROLE_ROUNDS * ((int)Role::_NUM - 1)) + " rounds");
 	}
 

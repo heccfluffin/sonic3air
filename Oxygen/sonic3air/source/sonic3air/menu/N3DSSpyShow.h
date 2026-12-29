@@ -110,6 +110,7 @@ namespace n3ds
 			void printLine(Font& font, int x, int y, const std::string& text, const Color& color, float alpha);
 			void renderAlarm(float alpha);
 			void renderThings(float alpha);
+			void renderWatch(float alpha);
 			void renderCover(float alpha);
 			void renderShout(float alpha);
 			void renderStatus(int y, float alpha);
@@ -222,6 +223,8 @@ namespace n3ds
 			static constexpr float CLIMB_TIME = 0.5f;
 			Climb mClimbs[MAX_PLAYERS];
 			float mCover = 0.0f;				// How much of the surroundings is hidden behind the work
+			int mWatched = -1;					// Room of the camera, 100 for the binoculars, -1 for neither
+			float mCamNoise = 0.0f;
 			int mCoverStation = -1;				// -1 for the vitals
 			float mShout = 0.0f;				// Time left of a big one in a meeting
 			int mShoutWho = -1;

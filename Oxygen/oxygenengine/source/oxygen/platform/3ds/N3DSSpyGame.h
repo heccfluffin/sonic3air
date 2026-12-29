@@ -150,11 +150,22 @@ namespace n3ds
 			bool isSky(int room) const			{ return !hasRoom(room) && ((mInside >> room) & 1) == 0; }
 			bool isWall(int deck, int column) const;		// Nobody gets through between that column and the one to its left
 		};
+		// Screens for the cameras in four of the rooms, and binoculars for everything. Ideas by heccfluffin
+		struct Lookout
+		{
+			int mCamsRoom, mCamsX;				// In the whole place, like the others
+			int mScopeRoom, mScopeX;
+			int mCams[4];						// Those rooms have one below the ceiling
+		};
+		static const int NUM_CAMS = 4;
+		static const int SCOPE_X = 150;			// How far one can see around the middle
+		static const int SCOPE_Y = 84;
 		static const int NUM_MAPS = 7;
 		static const int OPEN_MAPS = 7;			// The ones after that aren't finished yet
 		const Map& getMap(int index);
 		const Map& getMap();					// Of the round that's being played
 		void useMap(int index);
+		const Lookout& getLookout();
 		int getMapIndex();
 
 		const char* getRoomName(int room);
@@ -424,6 +435,76 @@ namespace n3ds
 			JESTERISH,		// Who: "Are you the Jester?"
 			VOTEDARE,		// "Go on, vote for me!"
 			JESTERTRAP,		// Who: "Don't, that's just what a Jester wants!"
+			// Somebody was by the capsule, and that needs an explanation
+			STOODBY,		// Who: "You stood right over it!"
+			NOREPORT,		// Who: "Then why didn't you report it?"
+			WALKEDOFF,		// Who: "You just walked away from it!"
+			WHATDOING,		// Who: "What were you doing there?"
+			ONLYYOU,		// Who: "Nobody else was there!"
+			INROOM,			// Who: "You were in the room!"
+			FRESH,			// Who: "It was still warm, and you were there!"
+			// Two and two together
+			FASTONE,		// Who: "That was quick, so it's somebody who was close!"
+			LASTWITH,		// Who, extra: the one in the capsule. "You were the last one with them!"
+			INTHEDARK,		// Who: "The lights go out, and you're right there!"
+			NOHELP,			// Who: "Everybody helped with the repairs, except for you!"
+			LEFTUS,			// Who: "You left us, and right after that..."
+			ONLYLEFT,		// Who: "I know where all the others were!"
+			WEREFINE,		// "They were fine when I left!"
+			TOOLATE,		// "It was fixed before I got there!"
+			ABOUTTO,		// "I was about to report it!"
+			DIDNTSEE,		// "I didn't even see it!"
+			FORHELP,		// "I was running for help!"
+			YOUTOO,			// Who: "YOU were there, too!"
+			THROUGHVENT,	// "They must have got away through the vent!"
+			// Or was there no spy at all?
+			BADSHERIFF,		// Who's in the capsule: "Maybe that was a Sheriff who got it wrong!"
+			NOSHERIFF,		// "Nobody ever said they're the Sheriff!"
+			// Between two others, to really start something. Extra: the other one
+			ONEOFTWO,		// Who: "It's one of you two!"
+			BOTHSPIES,		// Who: "You're both spies, and that's just an act!"
+			REVENGE,		// Who: "You just want to get back at them!"
+			STIRUP,			// "Ooh, this is getting good!"
+			// The cameras, and the binoculars
+			ONCAMS,			// Who, and place: "I saw you on the cameras!"
+			CAMKILL,		// Who, and place: "I saw you do it, on the cameras!"
+			WATCHING,		// Place: "I was at the cameras!"
+			BLURRY,			// "That picture's awful! It could be anybody!"
+			NOTATCAMS,		// Who: "You weren't even near the cameras!"
+			ASK_CAMS,		// "Has anybody watched the cameras?"
+			// Whatever fits better than anything else
+			WASNTME,		// "That wasn't me! I wasn't even there!"
+			ISAWIT,			// Who: "I know what I saw!"
+			REGRET,			// "If you throw me out, you'll see that I was right!"
+			GOODIDEA,		// Who: "Let's do that!"
+			BADIDEA,		// Who: "No way!"
+			GLADROLE,		// Who: "Good to know! We need you!"
+			ROLEDOUBT,		// Who: "You? Really? I don't buy it!"
+			THATSME,		// Who: "But that's MY role!"
+			NOBODYTHERE,	// Place: "Nobody got locked up there!"
+			BOLD,			// "I was just being bold!"
+			MIXEDUP,		// Who: "Sorry, I mixed you up with somebody!"
+			WASMORPH,		// Who: "I thought it was you, but it could have been a Morphling!"
+			NOTREALME,		// "That wasn't me, that was a Morphling!"
+			CONVENIENT,		// Who: "A Morphling? How convenient!"
+			MAYBEMORPH,		// Who: "Could be! Never trust your eyes!"
+			NOTSHUT,		// Who, and place: "The doors there weren't shut!"
+			SHOWYOU,		// "Just wait, I'll show you next round!"
+			TWICE,			// Who: "There were two of them!"
+			ASK_TWICE,		// "Has anybody seen the same one twice?"
+			LOCKEDIN,		// Place: "I was locked in there!"
+			YES,			// Who has asked. Extra: what it means, that's another one of these
+			NO,
+			// As they talk in big lobbies
+			HARDCLEAR,		// Who: "It can NEVER be them!"
+			MARINATE,		// Who: "You only spared me so that I'd trust you!"
+			THIRDSPY,		// Who: "You're helping the spies without knowing it!"
+			FAKEWORK,		// Who: "You only pretended to work!"
+			NERVOUS,		// Who: "Why so nervous?"
+			DONTSKIP,		// "If we skip now, they win!"
+			ARRESTED,		// Who's in the capsule: "I'm the Sheriff, and I arrested them!" Extra: the role
+			CLAIM,			// Extra: the role. "Can anyone disprove this?"
+			BIGBRAIN,		// "That's what they WANT us to think!"
 			WAWARIO,		// Something for Wawario, who thinks he's part of the meeting. Extra: which one
 			_NUM
 		};
@@ -453,12 +534,17 @@ namespace n3ds
 		bool needsWho(Say say);
 		bool needsPlace(Say say);
 		bool hasExtra(Say say);
+		bool isNice(Say say);			// To the one it's about
 		bool isAboutLocked(Say say);	// Also makes sense for somebody who isn't here anymore
 		bool isAskingAll(Say say);
 		bool isHard(Say say);
 		bool isQuestion(Say say);
 		bool isAccusation(Say say);
 		bool isComeback(Say say);
+		bool isPressing(Say say);							// About somebody who was by the capsule
+		bool isBetweenTwo(Say say);
+		bool canBeYesOrNo(const Line& line);	// There's a short answer to that
+		Say getMeaning(const Line& question, bool isYes);	// NONE for nothing else than that
 		std::vector<Say> getComebacks(const Line& line);	// What the one it's meant for could answer. After a while, only what ends it
 		bool hasVent(int room);
 		std::string getPlaceText(int room, bool withIn, bool isStart = false);		// "in the Vault" or "the Vault"
@@ -511,6 +597,9 @@ namespace n3ds
 			bool mToRight = true;
 			bool mRolling = false;		// Up by a spring, or jumping
 			bool mSprung = false;
+			int8_t mArrested = -1;			// As the Sheriff, since the last meeting
+			int8_t mLockedRoom = -1;		// The last room somebody shut the doors on them in, and when
+			uint32_t mLockedTick = 0;
 			int8_t mInterrupted = -1;		// The station they were at when the last meeting began
 			int8_t mRide = -1;			// On it
 			bool mRidesBack = false;
@@ -546,6 +635,11 @@ namespace n3ds
 			float mMarkX = 0.0f;
 			int8_t mMarkDeck = 0;
 			bool mChecks = false;		// Looks at the vitals
+			uint8_t mWatch = 0;			// Looks at the cameras (1), or through the binoculars (2)
+			uint8_t mCam = 0;
+			int mCamPause = 0;
+			float mLookX = 0.0f;
+			float mLookY = 0.0f;
 			int mStillTicks = 0;
 			int mBaitTicks = 0;			// Until they have to report it
 			uint32_t mOutTick = 0;		// Since when they're gone
@@ -651,6 +745,7 @@ namespace n3ds
 			int8_t mRoom = -1;
 			int8_t mHeading = -1;		// Out of sight, and on the way to there. -1 for not known
 			bool mWorked = false;		// They were busy with a job
+			bool mByCam = false;		// From far away
 		};
 		static const size_t MAX_NOTES = 8;		// About each one, the oldest ones get lost
 
@@ -663,6 +758,7 @@ namespace n3ds
 			uint32_t getChecksum() const;				// The same on all consoles, or something's wrong
 
 			inline Phase getPhase() const				{ return mPhase; }
+			bool wasFast() const						{ const Capsule* reported = getReported(); return nullptr != reported && !reported->mIsOld && reported->mTick + 15 * TICKS > mMeetingTick; }
 			bool wasDark() const						{ return wasRecent(mDarkTick); }		// Shortly before the meeting
 			bool wasBroken() const						{ return wasRecent(mBrokenTick); }
 			inline int getPhaseTicks() const			{ return mPhaseTicks; }
@@ -684,11 +780,21 @@ namespace n3ds
 			int getTricksDone() const;
 			int getTrick(int player) const;				// The station of one that's right there, or -1
 			bool canSee(int from, int to) const;
+			bool areCamsOn() const;						// Somebody's watching, and the red lights blink. Nobody can tell who
+			static int getCamAt(int room);				// Or -1
+			int getCamSight(int of, int about) const	{ return mMinds[of].mOnCams[about]; }		// The room where they've seen that one do it from far away, or -1
+			bool hasWatched(int player) const			{ return mMinds[player].mWatched != 0 && mMinds[player].mWatched + 40 * TICKS > mMeetingTick; }
+		#ifdef N3DS_HOST_TEST
+			Player& editPlayer(int index)				{ return mPlayers[index]; }
+		#endif
+			std::vector<Say> getReplies(int of, const Line& line) const;	// Those comebacks that make sense after what the two of them have said so far
+			std::vector<Say> getConclusions(int of, int who) const;		// What fits together
+			int getVictimOf() const;					// The one this meeting is about, or whoever's gone last. Or -1
 			bool canSeePlace(int from, float x, int deck) const;
 			float getVision(int player) const;
 
 			// What there is to do for someone who's there
-			enum class Action : uint8_t { NONE = 0, REPORT, REPAIR, WORK, VENT, BUTTON, LEAVE_VENT, LEVER, VITALS };
+			enum class Action : uint8_t { NONE = 0, REPORT, REPAIR, WORK, VENT, BUTTON, LEAVE_VENT, LEVER, VITALS, CAMS, SCOPE };
 			Action getAction(int player) const;
 			// Roles
 			struct Noise { float mX = 0.0f; int mDeck = 0; int mTicks = 0; int mWho = -1; };
@@ -700,6 +806,8 @@ namespace n3ds
 			bool isAbsorbed(int player) const			{ return mPlayers[player].mStation >= 0 && !mPlayers[player].mIsOut && !isHunter(player); }		// Only sees their work
 			bool isBlocked(int player) const;			// Can't use what their role can do: hacked, or no radio
 			bool isShut(int deck, int column) const;	// The door to the left of that column
+			bool wasLockedIn(int player) const		{ return mPlayers[player].mLockedRoom >= 0 && mPlayers[player].mLockedTick + 60 * TICKS > mMeetingTick; }
+			bool wasShut(int room) const			{ return room >= 0 && mShutTick[room] != 0 && mShutTick[room] + 60 * TICKS > mMeetingTick; }
 			int getDoorTicks(int room) const			{ return mDoorTicks[room]; }
 			int getDoorPause() const					{ return mDoorPause; }
 			inline const std::vector<Bomb>& getBombs() const  { return mBombs; }
@@ -798,7 +906,7 @@ namespace n3ds
 				int8_t mRoom = -1;
 				int mTogether = 0;				// For how long, it wears off slowly
 			};
-			enum class Plan : uint8_t { IDLE = 0, WORK, WANDER, REPAIR, REPORT, BUTTON, HUNT, FLEE, ESCORT, LURK, TRICK, LEVER, VITALS };
+			enum class Plan : uint8_t { IDLE = 0, WORK, WANDER, REPAIR, REPORT, BUTTON, HUNT, FLEE, ESCORT, LURK, TRICK, LEVER, VITALS, WATCH };
 			// Everybody has a way of playing, and may change it after a meeting
 			enum class Style : uint8_t
 			{
@@ -895,6 +1003,7 @@ namespace n3ds
 				int mAim = 0;					// Not too hasty
 				int8_t mBodyRoom = -1;			// Where they've left a capsule this round
 				uint32_t mBodyTick = 0;
+				int mHunger = 0;				// For how long they could have captured somebody
 				int mCareful = 0;				// Somebody came by, so better not now
 				bool mStrikes = false;			// Together with the other spy
 				int mWonders = -1;				// Has asked them what they were doing
@@ -920,6 +1029,9 @@ namespace n3ds
 				int mChased[MAX_PLAYERS] = { 0 };			// For how long that one was right behind them
 				int8_t mChasedRoom[MAX_PLAYERS] = { 0 };
 				bool mSaidNoRole = false;
+				uint32_t mWatched = 0;			// When they've looked at the cameras, or through the binoculars
+				int8_t mOnCams[MAX_PLAYERS] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+				int mScopeGoal = -1;			// The room they're looking for
 				bool mScanned = false;			// The scanner went off since the last meeting
 				int mAccusedPlace = -1;
 				int mMeetAt = -1;				// Goes there after the meeting
@@ -965,7 +1077,7 @@ namespace n3ds
 			void findCornered();
 			void updateSkills(int index);
 			int findLook(int viewer, int as) const;		// Who's there and looks like that one, or -1
-			bool isBusy(const Player& player) const		{ return player.mStation >= 0 || player.mRepairs || player.mChecks; }
+			bool isBusy(const Player& player) const		{ return player.mStation >= 0 || player.mRepairs || player.mChecks || player.mWatch != 0; }
 			void capture(int spy, int victim);
 			void enterVent(int spy, int vent);
 			void leaveVent(int spy);
@@ -976,6 +1088,9 @@ namespace n3ds
 
 			void look(int bot);
 			void takeNotes(int player);
+			bool canHaveWalked(int from, int to, uint32_t ticks) const;		// Everybody moves around
+			bool hasChangedStory(int who) const		{ return mMinds[who].mNumClaims >= 3 || (mMinds[who].mNumClaims == 2 && isCloseToIt(mMinds[who].mClaim)); }
+			bool isCloseToIt(int room) const;								// To the capsule
 			const Note* findNote(int of, int about, int room, uint32_t within) const;		// Before the meeting: they were there, or on the way
 			void witness(int spy, int ventRoom = -1);
 			int getCooldown() const;
@@ -1010,6 +1125,12 @@ namespace n3ds
 			int getSlip(int bot);			// Where they were, if they have to correct themselves
 			void showEvidence(int bot, int from);
 			bool excuse(int bot, int accuser);
+			void updateWatch(int index, const Input& input);
+			bool deduce(int bot, int who);				// Two and two together
+			bool press(int bot, int who);				// They were by the capsule, and that's not enough of an answer
+			bool stepIn(int bot);						// Two others are arguing. Why not make it worse?
+			bool couldBeSheriff() const;				// Was it a Sheriff who locked themselves up? Nobody can say for sure
+			int getRival(int who, int without) const;	// Who has accused them last, or -1
 			bool wasRecent(uint32_t tick) const;
 			bool isExposed(int liar, int by) const;		// Somebody has already said what's wrong with their story
 			void giveReason(int bot, int who);
@@ -1019,6 +1140,7 @@ namespace n3ds
 			void tellSeen(int bot);
 			bool accuse(int bot, int who);
 			bool isWatched(int spy) const;
+			int getDanger(int spy, int victim) const;		// How likely it is that somebody walks in, 0 or less for a good place
 			void study(int spy);
 			int getWitness(int spy, int victim, int& outCount) const;		// Those the spy knows of. There may be others
 			int getPartner(int spy, int witness) const;		// The other spy, right next to that one
@@ -1042,6 +1164,7 @@ namespace n3ds
 			std::vector<Capsule> mCapsules;
 			std::vector<Bomb> mBombs;
 			int mDoorTicks[MAX_ROOMS] = { 0 };
+			uint32_t mShutTick[MAX_ROOMS] = { 0 };	// The last time they were
 			Visitor mVisitor;
 			int mVisitTicks = 0;					// Until he comes, 0 if he doesn't
 			bool mHasVisited = false;

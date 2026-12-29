@@ -330,6 +330,54 @@ namespace n3ds
 					// Who's still well: a green line on a dark screen
 					props::paint(paint.mBitmap, paint.mX + getMap().mVitalsX - left, paint.mY + getGround(getMap().mVitalsX - left) - 1, props::VITALS);
 				}
+				if (getLookout().mCamsRoom == room)
+				{
+					// Four small screens on a desk
+					const int x = getLookout().mCamsX - left;
+					const int floor = getGround(x);
+					paint.box(x - 21, floor - 15, 42, 4, rgb(0x9090b4));
+					paint.box(x - 18, floor - 11, 5, 11, rgb(0x48486c));
+					paint.box(x + 13, floor - 11, 5, 11, rgb(0x48486c));
+					paint.box(x - 19, floor - 47, 38, 32, rgb(0x505878));
+					static const uint32 SCREENS[4] = { 0x2fb898, 0x3888d8, 0x58a8e8, 0x38c070 };
+					for (int k = 0; k < 4; ++k)
+					{
+						const int screenX = x - 16 + (k & 1) * 17;
+						const int screenY = floor - 44 + (k >> 1) * 14;
+						paint.rect(screenX - 1, screenY - 1, 17, 13, rgb(0x100818));
+						paint.rect(screenX, screenY, 15, 11, rgb(0x0a2838));
+						paint.rect(screenX, screenY + 8, 15, 3, rgb(SCREENS[k]));
+						paint.rect(screenX + 3 + k * 2, screenY + 4, 3, 4, rgb(0xd8f8f8));
+						paint.rect(screenX, screenY, 15, 1, mix(rgb(SCREENS[k]), rgb(0xffffff), 90));
+					}
+					paint.rect(x - 6, floor - 17, 12, 2, rgb(0xd8d8fc));
+					paint.rect(x + 14, floor - 18, 3, 3, rgb(0xfc2424));
+				}
+				if (getLookout().mScopeRoom == room)
+				{
+					// Binoculars on a stand, as on a lookout tower
+					const int x = getLookout().mScopeX - left;
+					const int floor = getGround(x);
+					paint.box(x - 11, floor - 5, 22, 5, rgb(0x707898));
+					paint.box(x - 3, floor - 27, 6, 23, rgb(0x9098b8));
+					paint.box(x - 7, floor - 31, 14, 5, rgb(0x606888));
+					paint.box(x - 15, floor - 42, 27, 12, rgb(0xd0a030));
+					paint.box(x + 11, floor - 44, 7, 16, rgb(0xe8c050));
+					paint.box(x - 19, floor - 40, 5, 8, rgb(0x383c58));
+					paint.rect(x + 18, floor - 42, 2, 12, rgb(0x90e0ff));
+					paint.rect(x + 18, floor - 42, 1, 4, rgb(0xffffff));
+					paint.rect(x - 12, floor - 37, 21, 1, rgb(0x906818));
+				}
+				if (Game::getCamAt(room) >= 0)
+				{
+					// Below the ceiling, on an arm
+					const int x = W / 2;
+					paint.box(x - 2, 6, 5, 9, rgb(0x707898));
+					paint.box(x - 9, 14, 21, 11, rgb(0xb0b8d0));
+					paint.box(x - 14, 16, 6, 8, rgb(0x404860));
+					paint.rect(x - 14, 18, 2, 4, rgb(0x90e0ff));
+					paint.rect(x + 6, 21, 3, 3, rgb(0x601818));
+				}
 				for (int k = 0; k < getMap().mStations.mCount; ++k)
 				{
 					if (getMap().mStations[k].mRoom == room)

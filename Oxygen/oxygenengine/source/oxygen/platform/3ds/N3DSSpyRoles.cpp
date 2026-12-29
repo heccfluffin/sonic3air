@@ -30,7 +30,7 @@ namespace n3ds
 
 			bool isAccusing(Say say)
 			{
-				return say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::PROOF || say == Say::NEAR || say == Say::BET || say == Say::AGREE || say == Say::VOTEFOR ||
+				return isPressing(say) || say == Say::CAMKILL || say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::PROOF || say == Say::NEAR || say == Say::BET || say == Say::AGREE || say == Say::VOTEFOR ||
 					   say == Say::SELFREPORT || say == Say::LIAR || say == Say::TAMPER || say == Say::LASTCHANCE || say == Say::HARDSAW || say == Say::HARDVENT || say == Say::DETAILSAW || say == Say::DETAILVENT || say == Say::TURNAROUND || say == Say::CULPRIT || say == Say::CHASED || say == Say::EXHIBIT;
 			}
 		}
@@ -401,6 +401,8 @@ namespace n3ds
 					if (meetsVeteran(index, target))
 						return;
 					const bool isRight = isHunter(target);
+					if (isRight)
+						player.mArrested = (int8_t)target;
 					addEvent(Event::ARREST, isRight ? target : index);
 					lockUp(isRight ? target : index, isRight ? index : -1, !isRight);
 					return;
@@ -603,7 +605,7 @@ namespace n3ds
 		{
 			Player& player = mPlayers[index];
 			Mind& mind = mMinds[index];
-			if (player.mRole == Role::GLITCH && random(12) == 0 && canUseOther(index))
+			if (player.mRole == Role::GLITCH && random(5) == 0 && canUseOther(index))
 			{
 				useOther(index);
 				return;
@@ -676,8 +678,22 @@ namespace n3ds
 		void Game::updateBombs()
 		{
 			mDoorPause = std::max(mDoorPause - 1, 0);
-			for (int& ticks : mDoorTicks)
-				ticks = std::max(ticks - 1, 0);
+			for (int room = 0; room < MAX_ROOMS; ++room)
+			{
+				if (mDoorTicks[room] > 0)
+				{
+					--mDoorTicks[room];
+					mShutTick[room] = mTick;
+				}
+			}
+			for (Player& player : mPlayers)
+			{
+				if (!player.mIsOut && mDoorTicks[player.getRoom()] > 0)
+				{
+					player.mLockedRoom = (int8_t)player.getRoom();
+					player.mLockedTick = mTick;
+				}
+			}
 
 			mCapsules.erase(std::remove_if(mCapsules.begin(), mCapsules.end(), [&](const Capsule& capsule) { return capsule.mMelts && mTick - capsule.mTick >= (uint32_t)MELT_TICKS; }), mCapsules.end());
 
@@ -741,6 +757,7 @@ namespace n3ds
 			player.mRepairs = false;
 			player.mTampers = false;
 			player.mChecks = false;
+			player.mWatch = 0;
 			player.mVent = -1;
 			player.mSpeedX = 0.0f;
 			player.mSpeedY = -1.5f;
@@ -796,6 +813,7 @@ namespace n3ds
 		void Game::finishVitals(int bot)
 		{
 			mPlayers[bot].mChecks = false;
+			mPlayers[bot].mWatch = 0;
 			Mind& mind = mMinds[bot];
 			mind.mPlan = Plan::IDLE;
 			mind.mPause = 20;
@@ -972,6 +990,7 @@ namespace n3ds
 			target.mStation = -1;
 			target.mRepairs = false;
 			target.mChecks = false;
+			target.mWatch = 0;
 			target.mTampers = false;
 			target.mWorkTicks = 0;
 			switch (mVisitor.mGag)

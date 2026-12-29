@@ -1400,8 +1400,41 @@ namespace n3ds
 			const float smooth = std::min(timeElapsed * 9.0f, 1.0f);
 			const float goalX = clamp(me.mX + (me.mToRight ? 24.0f : -24.0f) - 200.0f, 0.0f, (float)(getMap().getWidth() - 400));
 			const float goalY = clamp(me.mY - 160.0f, -26.0f, (float)(getMap().getHeight() - 206)) - (float)getLift(me.mX);
-			mCamera.x += (goalX - mCamera.x) * smooth;
-			mCamera.y += (goalY - mCamera.y) * smooth;
+			const int watched = (me.mWatch == 1) ? getLookout().mCams[me.mCam] : (me.mWatch == 2) ? 100 : -1;
+			mCamNoise = std::max(mCamNoise - timeElapsed, 0.0f);
+			if (watched >= 0 && watched < 100)
+			{
+				// Right there, from one picture to the next. It looks around a bit
+				const float middle = (float)(watched % getMap().mPerDeck * ROOM_WIDTH + ROOM_WIDTH / 2);
+				mCamera.x = clamp(middle - 200.0f + std::sin(mClock * 0.7f) * 8.0f, 0.0f, (float)(getMap().getWidth() - 400));
+				mCamera.y = clamp((float)getFloor(watched / getMap().mPerDeck) - 170.0f, -26.0f, (float)(getMap().getHeight() - 206)) - (float)getLift(middle);
+			}
+			else if (watched == 100)
+			{
+				mCamera.x += (clamp(me.mLookX - 200.0f, 0.0f, (float)(getMap().getWidth() - 400)) - mCamera.x) * smooth;
+				mCamera.y += (me.mLookY - 112.0f - (float)getLift(me.mLookX) - mCamera.y) * smooth;
+			}
+			else if (mWatched >= 0)
+			{
+				mCamera.set(goalX, goalY);
+			}
+			else
+			{
+				mCamera.x += (goalX - mCamera.x) * smooth;
+				mCamera.y += (goalY - mCamera.y) * smooth;
+			}
+			if (watched != mWatched)
+			{
+				// Another picture: what's there is there at once
+				if (watched >= 0 && watched < 100)
+				{
+					mCamNoise = 0.22f;
+					playSound(SFX_MOVE);
+				}
+				for (int k = 0; k < mGame.getNumPlayers(); ++k)
+					mShown[k] = mGame.canSee(mMe, k) ? 1.0f : 0.0f;
+				mWatched = watched;
+			}
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
 			{
 				const float goal = mGame.canSee(mMe, k) ? 1.0f : 0.0f;
@@ -1423,9 +1456,13 @@ namespace n3ds
 					const float wall = (float)(std::max(k, room) % getMap().mPerDeck * ROOM_WIDTH);
 					goal = (std::fabs(me.mX - wall) < 76.0f) ? 0.9f : 0.0f;
 				}
-				mRoomLight[k] += clamp(goal - mRoomLight[k], -timeElapsed * 4.0f, timeElapsed * 4.0f);
+				if (watched == 100)
+					goal = 1.0f;
+				else if (watched >= 0)
+					goal = (k == watched) ? 1.0f : 0.0f;
+				mRoomLight[k] += clamp(goal - mRoomLight[k], -timeElapsed * ((watched >= 0) ? 30.0f : 4.0f), timeElapsed * ((watched >= 0) ? 30.0f : 4.0f));
 			}
-			const float dark = (mGame.isHunter(mMe) || me.mIsOut) ? 0.0f : (mGame.getSabotage() == Sabotage::LIGHTS) ? 1.0f : (1.0f - mGame.getLight(me.getDeck()));
+			const float dark = (mGame.isHunter(mMe) || me.mIsOut || watched >= 0) ? 0.0f : (mGame.getSabotage() == Sabotage::LIGHTS) ? 1.0f : (1.0f - mGame.getLight(me.getDeck()));
 			mDarkness += clamp(dark - mDarkness, -timeElapsed * 2.0f, timeElapsed * 3.0f);
 		}
 
@@ -1505,6 +1542,8 @@ namespace n3ds
 			if (mState != State::GAME)
 				return;
 			updateReturn();
+			if (!isMeeting())
+				mCorneredTicks = 0;				// Next time it starts all over
 			if (mGame.getPhase() == Phase::PLAYING && mGame.getVisitor().mStage != Visitor::AWAY)
 			{
 				playMusic(MUSIC_WAWARIO);				// Everything stops for him
@@ -2113,15 +2152,38 @@ namespace n3ds
 				add(Say::MYROLE);
 				phrases.mList.back().mExtra = (int8_t)role;
 			};
+			const auto addClaim = [&](Role role)
+			{
+				// "Can anyone disprove this?" The same roles, but it's a question
+				add(Say::CLAIM);
+				phrases.mList.back().mExtra = (int8_t)role;
+				phrases.mList.back().mFrom = (int8_t)mMe;
+			};
 			const auto addRoles = [&](int most)
 			{
 				if (!mGame.hasRoles())
 					return;
 				if (!lies && me.mRole != Role::NONE)
+				{
+					addClaim(me.mRole);
 					addRole(me.mRole);
-				for (int k = 0; lies && k < most; ++k)
-					addRole((Role)(1 + (k + (int)Role::ENGINEER - 1) % NUM_CREW_ROLES));			// Whatever sounds good
-				add(Say::NOROLE);
+				}
+				if (most <= 1)
+					add(Say::NOROLE);
+				for (int k = 0; k < NUM_CREW_ROLES && (lies || most > 1); ++k)
+				{
+					// Whatever sounds good. The others don't have to tell the truth, either
+					const Role role = (Role)(1 + (k + (int)Role::ENGINEER - 1) % NUM_CREW_ROLES);
+					if (role != me.mRole || lies)
+					{
+						addClaim(role);
+						addRole(role);
+					}
+					if (k + 1 >= most)
+						break;
+				}
+				if (most > 1)
+					add(Say::NOROLE);
 			};
 			const auto addJobs = [&](int most)
 			{
@@ -2147,6 +2209,14 @@ namespace n3ds
 					phrases.mList.back().mExtra = (int8_t)k;
 					++count;
 				}
+			};
+			const auto addLocked = [&]()
+			{
+				// Only if it's true, or if they're lying anyway
+				if (mGame.wasLockedIn(mMe))
+					add(Say::LOCKEDIN, -1, me.mLockedRoom);
+				else if (lies)
+					add(Say::LOCKEDIN, -1, mMyRoom);
 			};
 			const auto addVictims = [&](Say say)
 			{
@@ -2193,16 +2263,117 @@ namespace n3ds
 				if (nullptr != reported && reported->mIsOld)
 					add(Say::OLDONE, reported->mWho);
 			};
+			const auto addSheriff = [&]()
+			{
+				// Maybe it was their own fault
+				const Capsule* const reported = mGame.getReported();
+				if (mGame.hasRoles() && nullptr != reported && !reported->mIsOld)
+					add(Say::BADSHERIFF, reported->mWho);
+			};
+			const auto addArrest = [&]()
+			{
+				// The one in the capsule was a spy. Or that's what they say
+				const Capsule* const reported = mGame.getReported();
+				if (me.mArrested >= 0)
+					add(Say::ARRESTED, me.mArrested);
+				else if (lies && mGame.hasRoles() && nullptr != reported && !reported->mIsOld)
+					add(Say::ARRESTED, reported->mWho);
+			};
+			const auto addMixUps = [&]()
+			{
+				// Whoever has blamed somebody can take that back at any time
+				int who = -1;
+				for (const Line& line : mGame.getLines())
+				{
+					if (line.mFrom == mMe && line.mWho >= 0 && line.mWho != mMe && isAccusation(line.mSay) && !mGame.getPlayer(line.mWho).mIsOut)
+						who = line.mWho;
+				}
+				if (who < 0)
+					return;
+				add(Say::MIXEDUP, who);
+				if (mGame.hasRoles())
+					add(Say::WASMORPH, who);
+				add(Say::BOLD);
+			};
+			const auto addElsewhere = [&]()
+			{
+				// Nothing has happened where they've been
+				if (mGame.isAboutCapsule() && mMyRoom >= 0 && mMyRoom != mGame.getMeetingPlace())
+					add(Say::NOBODYTHERE, -1, mMyRoom);
+			};
+			const auto wasByCapsule = [&](int who)
+			{
+				if (!mGame.isAboutCapsule() || who < 0 || who == mMe || who == mGame.getCaller() || mGame.getPlayer(who).mIsOut)
+					return false;
+				for (const Note& note : mGame.getNotes(mMe, who))
+				{
+					if (note.mRoom == mGame.getMeetingPlace() && note.mTick + 25 * TICKS > mGame.getMeetingTick())
+						return true;
+				}
+				return false;
+			};
+			const auto addPresses = [&](int who, size_t most)
+			{
+				// They were there! What they haven't been told yet comes first
+				size_t count = 0;
+				for (const Say say : { Say::INROOM, Say::STOODBY, Say::NOREPORT, Say::ONLYYOU, Say::WALKEDOFF, Say::FRESH, Say::WHATDOING })
+				{
+					bool isSaid = false;
+					for (const Line& line : mGame.getLines())
+						isSaid = isSaid || (line.mFrom == mMe && line.mSay == say && line.mWho == who);
+					if (!isSaid && count++ < most)
+						add(say, who);
+				}
+			};
+			const auto addConclusions = [&](int who, size_t most)
+			{
+				// Two and two together
+				size_t count = 0;
+				for (const Say say : mGame.getConclusions(mMe, who))
+				{
+					bool isSaid = false;
+					for (const Line& line : mGame.getLines())
+						isSaid = isSaid || (line.mFrom == mMe && line.mSay == say && line.mWho == who);
+					if (isSaid || count++ >= most)
+						continue;
+					add(say, who);
+					if (say == Say::LASTWITH)
+						phrases.mList.back().mExtra = (int8)mGame.getVictimOf();
+				}
+			};
+			const auto addOnCams = [&](int who)
+			{
+				// Seen from far away. And if it was THAT, it comes first
+				if (mGame.getCamSight(mMe, who) >= 0)
+					add(Say::CAMKILL, who, mGame.getCamSight(mMe, who));
+				const std::vector<Note>& notes = mGame.getNotes(mMe, who);
+				if (!notes.empty() && notes.back().mByCam)
+					add(Say::ONCAMS, who, notes.back().mRoom);
+			};
 			const auto addExcuses = [&](int from)
 			{
 				// First of all what the others can't deny
 				if (mGame.isAboutCapsule() && mGame.getCaller() == mMe)
 					add(Say::NOTSELF);
 				addOld();
+				if (mGame.isAboutCapsule() && mGame.getCaller() != mMe)
+				{
+					add(Say::DIDNTSEE);
+					add(Say::ABOUTTO);
+					addSheriff();
+					if (hasVent(mGame.getMeetingPlace()))
+						add(Say::THROUGHVENT);
+					add(Say::FORHELP);
+				}
+				if (mGame.hasWatched(mMe) || lies)
+					add(Say::WATCHING, -1, (mMyRoom == getLookout().mScopeRoom) ? mMyRoom : getLookout().mCamsRoom);
 				if (mGame.wasDark())
 					add(Say::DARK);
 				if (mGame.wasBroken())
+				{
 					add(Say::REPAIR);
+					add(Say::TOOLATE);
+				}
 				if (from >= 0)
 				{
 					add(Say::FRAMED, from);
@@ -2276,6 +2447,7 @@ namespace n3ds
 			const auto addSeen = [&](int who)
 			{
 				const Note& note = mGame.getNotes(mMe, who).back();
+				addOnCams(who);
 				if (note.mHeading >= 0 && note.mHeading != note.mRoom)
 					add(Say::HEADING, who, note.mHeading);
 				else
@@ -2321,7 +2493,34 @@ namespace n3ds
 						// It's between two others: for one of them, for the other one, or neither
 						const int who = question->mWho;
 						phrases.mTitle = "STEP IN";
+						const auto addBetween = [&](Say say, int about, int other)
+						{
+							add(say, about);
+							phrases.mList.back().mExtra = (int8_t)other;
+						};
 						add(Say::LEAVEALONE, who);
+						addOnCams(who);
+						addConclusions(who, 2);
+						if (wasByCapsule(who))
+							addPresses(who, 1);
+						add(Say::SUSPECT, who);			// Two against one!
+						add(Say::SUSPECT, from);			// Or the one who's so loud
+						addSheriff();
+						if (const int room = mGame.getContradiction(mMe, who); room >= 0)
+						{
+							add(Say::EXHIBIT, who, room);
+							phrases.mList.back().mExtra = (int8_t)mGame.getClaim(who);
+						}
+						addBetween(Say::ONEOFTWO, who, from);
+						addBetween(Say::BOTHSPIES, who, from);
+						addBetween(Say::REVENGE, from, who);
+						if (wasByCapsule(who))
+							addPresses(who, 6);
+						add(Say::STIRUP);
+						add(Say::BET, who);
+						add(Say::LIAR, who);
+						add(Say::ASK_DOING, who, mGame.getMeetingPlace());
+						add(Say::VOTEFOR, who);
 						add(Say::WRONGONE, who);
 						add(Say::HEAROUT, who);
 						add(Say::VOUCH, who);
@@ -2352,9 +2551,38 @@ namespace n3ds
 						if (!isKnown)
 							phrases.mList.push_back(piece);
 					}
+					if (!isPressing(question->mSay))
+					{
+						addConclusions(from, 2);
+						if (wasByCapsule(from))
+							addPresses(from, 2);
+					}
+					const auto getMyReplies = [&](Line line)
+					{
+						const bool isLong = (line.mDepth >= 5);
+						line.mDepth = 0;
+						std::vector<Say> replies = mGame.getReplies(mMe, line);
+						if (isLong)
+						{
+							// It's been going on for a while
+							for (const Say say : { Say::WHATEVER, Say::FAIRPOINT })
+							{
+								if (std::find(replies.begin(), replies.end(), say) == replies.end())
+									replies.push_back(say);
+							}
+						}
+						return replies;
+					};
 					// Not if somebody's nice
-					const bool isNice = (question->mWho == mMe && (question->mSay == Say::VOUCH || question->mSay == Say::WASWITHME || question->mSay == Say::DOUBT || question->mSay == Say::HEAROUT || question->mSay == Say::TOOFAR || question->mSay == Say::ITRUST || question->mSay == Say::FINDER || question->mSay == Say::CONVINCED || question->mSay == Say::SEENWORK || question->mSay == Say::CLEARED || question->mSay == Say::WRONGONE || question->mSay == Say::ALLONONE || question->mSay == Say::VOTEME));
-					const std::vector<Say> comebacks = isNice ? std::vector<Say>() : getComebacks(*question);
+					const bool isNice = (question->mWho == mMe && n3ds::spygame::isNice(question->mSay));
+					const std::vector<Say> comebacks = isNice ? std::vector<Say>() : getMyReplies(*question);
+					if (me.mArrested >= 0)
+						addArrest();
+					if (canBeYesOrNo(*question))
+					{
+						add(Say::YES, from);
+						add(Say::NO, from);
+					}
 					for (const Say say : comebacks)
 					{
 						if (say == Say::CORRECT || say == Say::EARLIER)
@@ -2368,6 +2596,13 @@ namespace n3ds
 						}
 						else if (say == Say::MYJOB)
 							addJobs(4);
+						else if (say == Say::THROUGHVENT || say == Say::NOTSELF || say == Say::ABOUTTO || say == Say::FORHELP || say == Say::DIDNTSEE)
+						{
+							if (mGame.isAboutCapsule() && (say == Say::NOTSELF) == (mGame.getCaller() == mMe) && (say != Say::THROUGHVENT || hasVent(mGame.getMeetingPlace())))
+								add(say);
+						}
+						else if (say == Say::LOCKEDIN)
+							addLocked();
 						else if (say != Say::MIDJOB)
 							add(say, from, place);
 					}
@@ -2378,6 +2613,7 @@ namespace n3ds
 						case Say::ASK:
 							add(Say::WHERE, -1, mMyRoom);
 							add(Say::WORKING, -1, mMyRoom);
+							addLocked();
 							addJobs(1);
 							addCompany(3);
 							add(Say::ALONE, -1, mMyRoom);
@@ -2479,6 +2715,12 @@ namespace n3ds
 									add(Say::ITRUST, seen[k]);
 							}
 							add(Say::ITRUST);
+							add(Say::NOIDEA);
+							break;
+						case Say::ASK_TWICE:
+							for (size_t k = 0; k < seen.size() && k < 3; ++k)
+								add(Say::TWICE, seen[k]);
+							add(Say::TWICE);
 							add(Say::NOIDEA);
 							break;
 						case Say::ASK_THINK:
@@ -2637,6 +2879,14 @@ namespace n3ds
 						case Say::VOTEME:
 						case Say::FINDER:
 						case Say::HEAROUT:
+						case Say::LEAVEALONE:
+						case Say::JESTERTRAP:
+						case Say::FAIRPOINT:
+						case Say::TAKEBACK:
+						case Say::MIXEDUP:
+						case Say::WASMORPH:
+						case Say::MAYBEMORPH:
+						case Say::TWICE:
 							add(Say::GRATEFUL, from);
 							add(Say::VOUCH, from);
 							add(Say::WHERE, -1, mMyRoom);
@@ -2660,21 +2910,29 @@ namespace n3ds
 							add(Say::TRUSTME);
 							break;
 					}
+					addMixUps();			// Always possible
 					break;
 				}
 				case 1:
 					phrases.mTitle = "ABOUT ME";
 					if (mGame.getCornered() == mMe)
 						addHard();
+					addArrest();
 					add(Say::WHERE, -1, mMyRoom);
+					addLocked();
 					addCompany(1);
 					addJobs(2);
+					addMixUps();
 					addRoles(1);
+					addElsewhere();
 					addAll({ Say::WHERE, Say::WITH, Say::ALONE, Say::WORKING, Say::PASSING, Say::CAMEFROM, Say::GOINGTO, Say::SAWNOBODY, Say::TRUSTME });
 					addSlip(Say::EARLIER);
 					addSlip(Say::CORRECT);
 					addExcuses(-1);
-					addAll({ Say::FRAMED, Say::SPARED, Say::HONEST, Say::SORRY });
+					addAll({ Say::FRAMED, Say::SPARED, Say::HONEST, Say::SORRY, Say::WASNTME, Say::REGRET, Say::SHOWYOU, Say::MIXEDUP, Say::BOLD });
+					if (mGame.hasRoles())
+						addAll({ Say::NOTREALME, Say::WASMORPH, Say::TWICE });
+					addRoles(NUM_CREW_ROLES);			// Or somebody else entirely
 					break;
 				case 2:
 					phrases.mTitle = "I SAW";
@@ -2690,7 +2948,9 @@ namespace n3ds
 						add(Say::TRACKED, me.mTracks, mGame.getNotes(mMe, me.mTracks).back().mRoom);
 					if (me.mRole == Role::SCIENTIST)
 						add(Say::SCAN);
-					addAll({ Say::WITNESS, Say::VENTED, Say::TAMPER, Say::CHASED, Say::SAW, Say::JUSTBEFORE, Say::HEADING, Say::NEAR, Say::NOBODY });
+					if (mGame.hasWatched(mMe) || lies)
+						add(Say::WATCHING, -1, (mMyRoom == getLookout().mScopeRoom) ? mMyRoom : getLookout().mCamsRoom);
+					addAll({ Say::WITNESS, Say::CAMKILL, Say::VENTED, Say::TAMPER, Say::ONCAMS, Say::CHASED, Say::SAW, Say::JUSTBEFORE, Say::HEADING, Say::NEAR, Say::NOBODY });
 					break;
 				case 3:
 				{
@@ -2700,13 +2960,29 @@ namespace n3ds
 						addHard();
 					addChaser();
 					addExhibits(2, false);
+					for (size_t k = 0; k < seen.size(); ++k)
+					{
+						if (mGame.getCamSight(mMe, seen[k]) >= 0)
+							add(Say::CAMKILL, seen[k], mGame.getCamSight(mMe, seen[k]));
+					}
+					for (size_t k = 0, count = 0; k < seen.size() && count < 2; ++k)
+					{
+						const size_t before = phrases.mList.size();
+						addConclusions(seen[k], 2);
+						count += (phrases.mList.size() > before) ? 1 : 0;
+					}
 					const int caller = mGame.getCaller();
 					const bool isCallerThere = (caller != mMe && !mGame.getPlayer(caller).mIsOut);
 					for (size_t k = 0, count = 0; k < seen.size() && count < 2 && mGame.isAboutCapsule(); ++k)
 					{
 						if (seen[k] == caller || getAgo(seen[k]) > 25 * TICKS || mGame.getNotes(mMe, seen[k]).back().mRoom != mGame.getMeetingPlace())
 							continue;
-						add(Say::NEAR, seen[k]);
+						bool isSaid = false;
+						for (const Line& line : mGame.getLines())
+							isSaid = isSaid || (line.mFrom == mMe && line.mWho == seen[k] && (line.mSay == Say::NEAR || isPressing(line.mSay)));
+						if (!isSaid)
+							add(Say::NEAR, seen[k]);
+						addPresses(seen[k], isSaid ? 4 : 1);			// And don't let go
 						++count;
 					}
 					const int most = getMostAccused();
@@ -2717,9 +2993,23 @@ namespace n3ds
 					addAll({ Say::SUSPECT, Say::LIAR });
 					if (mGame.isAboutCapsule() && isCallerThere)
 						add(Say::SELFREPORT, caller);
-					addAll({ Say::PROOF, Say::BET, Say::SAWYOU, Say::EXHIBIT, Say::NOTWITHME, Say::CHANGED, Say::CHASED, Say::STALKS, Say::QUICK, Say::LAZY, Say::ALWAYS, Say::NOTYOU, Say::AGREE, Say::QUIET, Say::COVERS, Say::ODD, Say::FRAMED });
+					if (mGame.isAboutCapsule())
+						addAll({ Say::INROOM, Say::STOODBY, Say::NOREPORT, Say::WALKEDOFF, Say::WHATDOING, Say::ONLYYOU, Say::FRESH, Say::YOUTOO });
+					if (mGame.wasFast())
+						add(Say::FASTONE);
+					if (mGame.wasDark())
+						add(Say::INTHEDARK);
+					if (mGame.wasBroken())
+						add(Say::NOHELP);
+					if (mGame.getVictimOf() >= 0)
+					{
+						add(Say::LASTWITH);
+						phrases.mList.back().mExtra = (int8)mGame.getVictimOf();
+						addAll({ Say::LEFTUS, Say::ONLYLEFT });
+					}
+					addAll({ Say::PROOF, Say::BET, Say::SAWYOU, Say::EXHIBIT, Say::NOTWITHME, Say::CHANGED, Say::CHASED, Say::STALKS, Say::QUICK, Say::LAZY, Say::ALWAYS, Say::NOTYOU, Say::AGREE, Say::QUIET, Say::FAKEWORK, Say::MARINATE, Say::NERVOUS, Say::THIRDSPY, Say::COVERS, Say::ODD, Say::FRAMED });
 					if (mGame.hasRoles())
-						addAll({ Say::JESTERISH });
+						addAll({ Say::JESTERISH, Say::CONVENIENT });
 					break;
 				}
 				case 4:
@@ -2739,10 +3029,14 @@ namespace n3ds
 						else if (!mGame.getPlayer(mGame.getCaller()).mIsOut)
 							add(Say::FINDER, mGame.getCaller());
 					}
+					addArrest();
 					addOld();
-					addAll({ Say::VOUCH, Say::WASWITHME, Say::DENY, Say::DOUBT, Say::WRONGONE, Say::ALLONONE, Say::VOTEME, Say::ITRUST, Say::SEENWORK, Say::BACK, Say::TOOFAR, Say::HEAROUT, Say::CONVINCED, Say::GRATEFUL });
+					addSheriff();
+					if (mGame.isAboutCapsule())
+						add(Say::NOBODYTHERE);
+					addAll({ Say::VOUCH, Say::HARDCLEAR, Say::WASWITHME, Say::DENY, Say::DOUBT, Say::WRONGONE, Say::ALLONONE, Say::VOTEME, Say::ITRUST, Say::SEENWORK, Say::BACK, Say::TOOFAR, Say::HEAROUT, Say::CONVINCED, Say::GRATEFUL });
 					if (mGame.hasRoles())
-						addAll({ Say::JESTERTRAP, Say::VOTEDARE });
+						addAll({ Say::NOTREALME, Say::TWICE, Say::MAYBEMORPH, Say::JESTERTRAP, Say::VOTEDARE });
 					break;
 				}
 				case 5:
@@ -2761,13 +3055,13 @@ namespace n3ds
 					break;
 				case 6:
 					phrases.mTitle = "ASK ALL";
-					addAll({ Say::ASK_VOTE, Say::ASK_PROOF });
+					addAll({ Say::ASK_VOTE, Say::ASK_PROOF, Say::ASK_CAMS });
 					addVictims(Say::ASK_LAST);
 					addAll({ Say::ASK_ALL, Say::ASK_PLACE, Say::ASK_SKIP });
 					if (mGame.hasRoles())
-						add(Say::ASK_ROLES);
+						addAll({ Say::ASK_TWICE, Say::ASK_ROLES });
 					break;
-				default:  phrases.mTitle = "PLANS";		addAll({ Say::VOTEFOR, Say::SKIP, Say::STAY, Say::PAIRS, Say::MEETAT, Say::JOBSFIRST, Say::WATCH, Say::CALM, Say::ROBOTNIK, Say::JOKE });  break;
+				default:  phrases.mTitle = "PLANS";		addAll({ Say::VOTEFOR, Say::SKIP, Say::DONTSKIP, Say::BIGBRAIN, Say::STAY, Say::PAIRS, Say::MEETAT, Say::JOBSFIRST, Say::WATCH, Say::CALM, Say::ROBOTNIK, Say::JOKE });  break;
 			}
 			if (group == 0 && mQuestion.mFrom >= 0 && isWawarioTalking())
 			{
@@ -2836,15 +3130,17 @@ namespace n3ds
 
 		void Show::sayIt(const Line& line)
 		{
-			if (!mGame.canSay(mMe) || mSayPause > 0.0f)
+			if (mSayPause > 0.0f)
+				return;								// Tapped twice
+			if (!mGame.canSay(mMe))
 			{
 				playSound(SFX_WRONG);				// Not so fast
 				return;
 			}
-			send(Command::SAY, line.mSay, line.mWho, (line.mSay == Say::MYROLE || line.mSay == Say::WAWARIO) ? line.mExtra : line.mPlace);
+			send(Command::SAY, line.mSay, line.mWho, (line.mSay == Say::MYROLE || line.mSay == Say::CLAIM || line.mSay == Say::WAWARIO) ? line.mExtra : line.mPlace);
 			mShowsPhrases = true;				// The map only comes when it's asked for
 			mIdleTime = 60.0f;					// Ready for the next question
-			mSayPause = (mLink == Link::GUEST) ? 0.6f : 0.1f;
+			mSayPause = 0.6f;
 			mStep = Step::PHRASE;
 			mPhrase = 0;
 			mShowsAllOf = -1;
@@ -3203,6 +3499,7 @@ namespace n3ds
 							renderShip(alpha);
 							renderThings(alpha);
 							renderPeople(alpha);
+							renderWatch(alpha);
 							renderCover(alpha);
 							renderHud(alpha);
 						}
@@ -3614,6 +3911,19 @@ namespace n3ds
 				}
 			}
 
+			if (mGame.areCamsOn())
+			{
+				// Somebody's watching. Nobody can tell who
+				for (const int room : getLookout().mCams)
+				{
+					const int x = room % getMap().mPerDeck * ROOM_WIDTH + ROOM_WIDTH / 2;
+					const int y = room / getMap().mPerDeck * DECK_HEIGHT + 21 - topAt((float)x);
+					if (x - left < -20 || x - left > 420 || mRoomLight[room] < 0.5f || std::fmod(mClock, 0.8f) > 0.5f)
+						continue;
+					drawer.drawRect(Recti(x - left + 6, y, 3, 3), withAlpha(0xff3030, alpha));
+					drawer.drawRect(Recti(x - left + 3, y - 3, 9, 9), withAlpha(0xff3030, alpha * 0.35f));
+				}
+			}
 			for (int k = 0; k < getMap().mVents.mCount; ++k)
 			{
 				// A light on top of each vent, and somebody's eyes in the one the player is in
@@ -3721,6 +4031,70 @@ namespace n3ds
 				}
 				drawer.drawRect(Recti(x - 14, floor - 1, 28, 2), withAlpha(PURPLE, alpha * 0.8f));
 			}
+		}
+
+		void Show::renderWatch(float alpha)
+		{
+			const Player& me = mGame.getPlayer(mMe);
+			if (me.mWatch == 0)
+				return;
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const Color black(0.0f, 0.0f, 0.02f, alpha);
+			if (me.mWatch == 1)
+			{
+				// An old picture tube
+				for (int y = 0; y < 240; y += 4)
+					drawer.drawRect(Recti(0, y, 400, 1), Color(0.0f, 0.05f, 0.05f, alpha * 0.32f));
+				drawer.drawRect(Recti(0, 0, 400, 240), Color(0.2f, 0.9f, 0.7f, alpha * 0.07f));
+				const int band = (int)(mClock * 70.0f) % 300 - 40;
+				drawer.drawRect(Recti(0, band, 400, 22), Color(1.0f, 1.0f, 1.0f, alpha * 0.05f));
+				if (mCamNoise > 0.0f)
+				{
+					const uint32 seed = (uint32)(mClock * 60.0f);
+					for (int k = 0; k < 40; ++k)
+					{
+						const uint32 value = (seed * 7919u + (uint32)k * 104729u) * 2654435761u;
+						const float gray = (float)((value >> 8) & 0xff) / 255.0f;
+						drawer.drawRect(Recti(0, k * 6, 400, 6), Color(gray, gray, gray, alpha * std::min(mCamNoise * 4.0f, 0.85f)));
+					}
+				}
+				for (int k = 0; k < 4; ++k)
+				{
+					// The corners of the picture
+					const int x = (k & 1) ? 384 : 14;
+					const int y = (k & 2) ? 188 : 50;
+					drawer.drawRect(Recti((k & 1) ? (x - 14) : x, y, 16, 2), withAlpha(0xd8fff0, alpha * 0.8f));
+					drawer.drawRect(Recti(x, (k & 2) ? (y - 14) : y, 2, 16), withAlpha(0xd8fff0, alpha * 0.8f));
+				}
+				if (std::fmod(mClock, 1.0f) < 0.6f)
+					drawer.drawRect(Recti(24, 57, 7, 7), withAlpha(0xff3030, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(36, 56, 0, 10), "CAM " + std::to_string(me.mCam + 1) + " of " + std::to_string(NUM_CAMS), 1, withAlpha(0xffffff, alpha));
+				drawer.printText(global::mSonicFontB, Recti(200, 178, 0, 10), upper(getRoomName(getLookout().mCams[me.mCam])), 5, withAlpha(GOLD, alpha));
+				return;
+			}
+			// Two round holes next to each other, everything else is black
+			const float RADIUS = 88.0f;
+			const int middle = 112;
+			for (int y = 0; y < 240; y += 2)
+			{
+				const float dy = (float)(y + 1 - middle);
+				const int half = (std::fabs(dy) < RADIUS) ? roundToInt(std::sqrt(RADIUS * RADIUS - dy * dy)) : 0;
+				if (half == 0)
+				{
+					drawer.drawRect(Recti(0, y, 400, 2), black);
+					continue;
+				}
+				const int inner = std::max(62 - half, 0);			// Between them
+				drawer.drawRect(Recti(0, y, 138 - half, 2), black);
+				drawer.drawRect(Recti(262 + half, y, 138 - half, 2), black);
+				if (inner > 0)
+					drawer.drawRect(Recti(200 - inner, y, inner * 2, 2), black);
+			}
+			drawer.drawRect(Recti(194, middle, 13, 1), Color(1.0f, 1.0f, 1.0f, alpha * 0.6f));
+			drawer.drawRect(Recti(200, middle - 6, 1, 13), Color(1.0f, 1.0f, 1.0f, alpha * 0.6f));
+			const int room = clamp((int)me.mLookY / DECK_HEIGHT, 0, getMap().mDecks - 1) * getMap().mPerDeck + clamp((int)me.mLookX / ROOM_WIDTH, 0, getMap().mPerDeck - 1);
+			if (getMap().hasRoom(room))
+				drawer.printText(global::mOxyfontSmall, Recti(200, 190, 0, 10), getRoomName(room), 5, withAlpha(GOLD, alpha));
 		}
 
 		void Show::renderCover(float alpha)
@@ -4259,6 +4633,12 @@ namespace n3ds
 				drawer.printText(global::mOxyfontSmall, Recti(200, 205, 0, 10), me.mChecks ? "On the bottom screen!      B: close" : "On the bottom screen!      B: stop", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 				return;
 			}
+			if (me.mWatch != 0)
+			{
+				drawBox(drawer, Recti(72, 200, 256, 19), withAlpha(BLUE, alpha), withAlpha(NAVY, alpha * 0.92f));
+				drawer.printText(global::mOxyfontSmall, Recti(200, 205, 0, 10), (me.mWatch == 1) ? "<  Another camera  >      B: stop" : "D-pad: look around      B: stop", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				return;
+			}
 			std::vector<std::pair<std::string, uint32>> hints;
 			switch (mGame.getAction(mMe))
 			{
@@ -4283,6 +4663,8 @@ namespace n3ds
 				}
 				case Game::Action::LEVER:		hints.emplace_back("X: More light!", GOLD);  break;
 				case Game::Action::VITALS:		hints.emplace_back("X: Check the vitals", GOLD);  break;
+				case Game::Action::CAMS:		hints.emplace_back("X: Watch the cameras", GOLD);  break;
+				case Game::Action::SCOPE:		hints.emplace_back("X: Look through the binoculars", GOLD);  break;
 				case Game::Action::BUTTON:		hints.emplace_back("X: Call a meeting", GOLD);  break;
 				default:						break;
 			}
@@ -4363,8 +4745,10 @@ namespace n3ds
 
 		void Show::renderStatus(int y, float alpha)
 		{
-			// On the right: what the player can do, and when
+			// On the right: what the player can do, and when. Not into a notice in the middle
 			Drawer& drawer = EngineMain::instance().getDrawer();
+			if (!mNotice.empty() && mNoticeTime < 2.3f && (mGame.getSabotage() == Sabotage::NONE || mNoticeTime < 1.0f) && global::mOxyfontRegular.getWidth(mNotice) > 130)
+				return;
 			const Player& me = mGame.getPlayer(mMe);
 			const auto print = [&](const std::string& text, uint32 color)
 			{
@@ -5396,7 +5780,7 @@ namespace n3ds
 				case Ending::FEW_LEFT:	 reason = "There's nobody left who could stop them.";  break;
 				case Ending::TRICKS:	 reason = getMap().mBroken;  break;
 				case Ending::JESTER:	 reason = "You've thrown out exactly the wrong one. Hahaha!";  break;
-				case Ending::GLITCH:	 reason = "Nobody else is left. Not even the spies!";  break;
+				case Ending::GLITCH:	 reason = "The spies are gone, and hardly anybody else is left!";  break;
 				case Ending::LOVERS:	 reason = "The two of them made it to the end, together.";  break;
 				case Ending::ENGINE:	 reason = getMap().mExploded;  break;
 				default:				 break;
