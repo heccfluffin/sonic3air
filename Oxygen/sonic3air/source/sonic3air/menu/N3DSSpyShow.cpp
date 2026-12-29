@@ -276,6 +276,7 @@ namespace n3ds
 			setup.mMap = mArt.getMapIndex();
 			mMe = 0;
 			mNicknames.clear();
+			mArt.clearCostumes();
 			mLooks = guests::cast({ mLook }, getKnownGuests(), mSeed);
 			if (mLink != Link::NONE)
 			{
@@ -348,6 +349,9 @@ namespace n3ds
 			mDarkness = 0.0f;
 			mShake = 0.0f;
 			mCaught = -1.0f;
+			mHasCatch = false;
+			for (Climb& climb : mClimbs)
+				climb.mTime = -1.0f;
 			mCover = 0.0f;
 			mShout = 0.0f;
 			mShoutWho = -1;
@@ -415,6 +419,8 @@ namespace n3ds
 			const bool accept = (start || keys.A.justPressed());
 			const bool back = (keys.Back.justPressed() || keys.B.justPressed());
 			updateLink(timeElapsed);
+			if (mSelection.isOpen() && mState != State::LOBBY)
+				closeSelection();				// The captain has started, or is gone
 			if (mLeaving)
 			{
 				if (accept)
@@ -442,6 +448,11 @@ namespace n3ds
 			switch (mState)
 			{
 				case State::LOBBY:
+					if (mSelection.isOpen())
+					{
+						updateSelection(accept, back, timeElapsed);
+						break;
+					}
 					if (back)
 					{
 						playSound(SFX_BACK);
@@ -564,6 +575,12 @@ namespace n3ds
 						break;
 				}
 			}
+			if (((hidKeysDown() & KEY_X) || (accept && mRow == ROW_CHARACTER)) && mTime > 0.3f)
+			{
+				playSound(SFX_ACCEPT);
+				openSelection();
+				return;
+			}
 			const int otherColor = (mRow != ROW_CHARACTER || mLook.mGuest == 0) ? 0 : keys.R.justPressedOrRepeat() ? 1 : keys.L.justPressedOrRepeat() ? -1 : 0;
 			if (otherColor != 0)
 			{
@@ -626,6 +643,222 @@ namespace n3ds
 					}
 				}
 			}
+		}
+
+		void Show::openSelection()
+		{
+			// Another mix each time, of everybody there is: the crew, the guests, and all the colors the guests can have
+			uint32 state = (uint32)svcGetSystemTick() | 1;
+			const auto random = [&](int count)
+			{
+				state ^= state << 13;
+				state ^= state >> 17;
+				state ^= state << 5;
+				return (int)((state >> 4) % (uint32)count);
+			};
+			const auto shuffle = [&](std::vector<Selection::Entry>& list)
+			{
+				for (int k = (int)list.size() - 1; k > 0; --k)
+					std::swap(list[k], list[random(k + 1)]);
+			};
+			const auto isMe = [&](const Selection::Entry& entry)
+			{
+				return (mLook.mGuest != 0) ? (entry.mLook == mLook) : (entry.mLook.mGuest == 0 && entry.mCharacter == mCharacter);
+			};
+
+			std::vector<Selection::Entry> crew;
+			const int numCharacters = getNumCharacters();
+			for (int k = 0; k < numCharacters; ++k)
+			{
+				Selection::Entry entry;
+				entry.mCharacter = k;
+				entry.mIsBadnik = isBadnik(k);
+				entry.mName = getCharacterName(k);
+				entry.mText = Art::getKind(entry.mIsBadnik, k % MAX_PLAYERS);
+				crew.push_back(entry);
+			}
+			std::vector<uint32_t> guestIds;
+			if (mCast != CAST_BADNIKS)
+				guestIds = (mLink == Link::NONE) ? getKnownGuests() : std::vector<uint32_t>(spynet::LockedSession()->getCommonGuests());
+			std::vector<Selection::Entry> others;
+			for (const guests::Info& info : mGuests)
+			{
+				if (std::find(guestIds.begin(), guestIds.end(), info.mId) == guestIds.end())
+					continue;
+				for (int dye = 0; dye < guests::NUM_DYES; ++dye)
+				{
+					Selection::Entry entry;
+					entry.mCharacter = 0;
+					entry.mLook = guests::Look(info.mId, (uint8_t)dye);
+					entry.mName = guests::getName(entry.mLook, info.mName);
+					entry.mText = "A guest on board";
+					entry.mOriginal = (dye == 0) ? std::string() : info.mName;
+					entry.mAuthor = info.mAuthor;
+					others.push_back(entry);
+				}
+			}
+			shuffle(crew);
+			shuffle(others);
+
+			// The player's own choice is always there. Of the guests, there are about as many as of the crew, and nobody more than three times
+			const size_t count = Selection::NUM_CELLS - 1;
+			std::vector<Selection::Entry> mix;
+			for (const std::vector<Selection::Entry>* list : { &crew, &others })
+			{
+				for (const Selection::Entry& entry : *list)
+				{
+					if (isMe(entry))
+						mix.push_back(entry);
+				}
+			}
+			std::map<uint32, int> numbers;
+			const auto addOthers = [&](size_t upTo, int most)
+			{
+				for (const Selection::Entry& entry : others)
+				{
+					if (mix.size() < upTo && !isMe(entry) && numbers[entry.mLook.mGuest] < most)
+					{
+						mix.push_back(entry);
+						++numbers[entry.mLook.mGuest];
+					}
+				}
+				others.erase(std::remove_if(others.begin(), others.end(), [&](const Selection::Entry& entry)
+				{
+					for (const Selection::Entry& other : mix)
+					{
+						if (other.mLook == entry.mLook)
+							return true;
+					}
+					return false;
+				}), others.end());
+			};
+			addOthers(std::min<size_t>(count / 2 + 1, 1 + guestIds.size() * 2), 1);
+			addOthers(std::min<size_t>(count / 2 + 1, 1 + guestIds.size() * 2), 2);
+			for (const Selection::Entry& entry : crew)
+			{
+				if (mix.size() < count && !isMe(entry))
+					mix.push_back(entry);
+			}
+			addOthers(count, 3);
+			shuffle(mix);
+			int cursor = 0;
+			for (size_t k = 0; k < mix.size(); ++k)
+			{
+				if (isMe(mix[k]))
+					cursor = (int)k;
+			}
+			mArt.clearCostumes();				// Those of the last mix
+			mSelection.open(mArt, *mMap, mix, cursor);
+			mSelectionCast = mCast;
+		}
+
+		void Show::closeSelection()
+		{
+			mSelection.close();
+			mArt.clearCostumes();
+			showIntro();
+		}
+
+		void Show::updateSelection(bool accept, bool back, float timeElapsed)
+		{
+			if (mSelectionCast != mCast)
+				openSelection();				// The captain wants others on board
+			mSelection.update(timeElapsed, mLoaded);
+			if (mSelection.isChosen())
+			{
+				if (mSelection.isDone())
+				{
+					closeSelection();
+					if (mRow == ROW_CHARACTER && mLink != Link::GUEST)
+						mRow = ROW_PLAY;		// So that they can go right away
+				}
+				return;
+			}
+
+			// Friends are somebody else
+			std::vector<Selection::Entry>& entries = mSelection.getEntries();
+			if (mLink != Link::NONE)
+			{
+				for (Selection::Entry& entry : entries)
+				{
+					entry.mTakenBy.clear();
+					for (const spynet::Person& person : mPeople)
+					{
+						if (person.mId != journal::getSwapId() && entry.mCharacter >= 0 && ((entry.mLook.mGuest != 0) ? (person.mLook == entry.mLook) : (person.mCharacter == entry.mCharacter)))
+							entry.mTakenBy = person.mName;
+					}
+				}
+			}
+
+			const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
+			const Board::Pick pick = mMap->takePick();
+			if (back || pick.mKind == Board::Pick::BACK)
+			{
+				playSound(SFX_BACK);
+				closeSelection();
+				return;
+			}
+			if ((hidKeysDown() & KEY_Y) || pick.mKind == Board::Pick::MIX)
+			{
+				playSound(SFX_SPRING);
+				openSelection();
+				return;
+			}
+			const int moveX = keys.Right.justPressedOrRepeat() ? 1 : keys.Left.justPressedOrRepeat() ? -1 : 0;
+			const int moveY = keys.Down.justPressedOrRepeat() ? 1 : keys.Up.justPressedOrRepeat() ? -1 : 0;
+			if (moveX != 0 || moveY != 0)
+			{
+				playSound(SFX_MOVE);
+				mSelection.move(moveX, moveY);
+			}
+			if (pick.mKind == Board::Pick::WHO)
+			{
+				// The first tap shows them, the second one is a yes
+				if (pick.mIndex == mSelection.getCursor())
+					accept = true;
+				else
+				{
+					playSound(SFX_MOVE);
+					mSelection.moveTo(pick.mIndex);
+				}
+			}
+			if (!accept)
+				return;
+
+			int cell = mSelection.getCursor();
+			const bool isSurprise = mSelection.isSurprise(cell);
+			if (isSurprise)
+			{
+				const int first = (int)(svcGetSystemTick() >> 6 & 0xffff);
+				for (int k = 0; k < Selection::NUM_CELLS && mSelection.isSurprise(cell); ++k)
+				{
+					const int other = (first + k) % Selection::NUM_CELLS;
+					if (!mSelection.isSurprise(other) && entries[other].mTakenBy.empty())
+						cell = other;
+				}
+			}
+			const Selection::Entry entry = entries[cell];
+			bool isFree = (entry.mCharacter >= 0);
+			if (isFree && mLink != Link::NONE)
+			{
+				spynet::LockedSession session;
+				isFree = (entry.mLook.mGuest != 0) ? !session->isTaken(entry.mLook) : !session->isTaken((uint8_t)entry.mCharacter);
+			}
+			if (!isFree)
+			{
+				playSound(SFX_WRONG);
+				return;
+			}
+			if (entry.mLook.mGuest == 0)
+			{
+				mCharacter = entry.mCharacter;
+				if (mLink != Link::NONE)
+					spynet::LockedSession()->setCharacter((uint8_t)mCharacter);
+			}
+			chooseLook(entry.mLook);
+			mSelection.moveTo(cell);
+			mSelection.choose(isSurprise ? 0.8f : 0.25f);
+			playSound(SFX_ACCEPT);
 		}
 
 		std::vector<uint32_t> Show::getKnownGuests() const
@@ -941,7 +1174,19 @@ namespace n3ds
 			mLaunchTime += timeElapsed;
 			mShake = std::max(mShake - timeElapsed, 0.0f);
 			if (mCaught >= 0.0f)
+			{
+				const float before = mCaught;
 				mCaught += timeElapsed;
+				if (isCatching() && mGame.getPhase() == Phase::PLAYING && before < CATCH_SLAM && mCaught >= CATCH_SLAM)
+					playSound(SFX_CAPTURE);
+			}
+			for (Climb& climb : mClimbs)
+			{
+				if (climb.mTime >= 0.0f)
+					climb.mTime += timeElapsed;
+				if (climb.mTime >= CLIMB_TIME || mGame.getPhase() != Phase::PLAYING)
+					climb.mTime = -1.0f;
+			}
 
 			if (mGame.getPhase() == Phase::PLAYING)
 			{
@@ -1249,7 +1494,25 @@ namespace n3ds
 							mCaught = 0.0f;
 							mShake = 0.6f;
 							closeJob();
-							playSound(SFX_CAPTURE);
+							mHasCatch = false;
+							mCaptor = -1;
+							for (const Capsule& capsule : mGame.getCapsules())
+							{
+								if (capsule.mWho != mMe)
+									continue;
+								mHasCatch = true;
+								const Role by = (capsule.mBy >= 0) ? mGame.getPlayer(capsule.mBy).mRole : Role::NONE;
+								if (capsule.mBy < 0 || capsule.mBy == mMe)
+									mCatchText = (me.mRole == Role::SHERIFF) ? "That was the wrong one, Sheriff!" : (me.mModifier == Modifier::LOVER) ? "Not without my love!" : "Nobody saw that coming!";
+								else if (by == Role::BOMBER && std::fabs(mGame.getPlayer(capsule.mBy).mX - capsule.mX) > 40.0f)
+									mCatchText = "There was a bomb!";
+								else
+								{
+									mCaptor = capsule.mBy;
+									mCatchText = mNames[mCaptor] + " got you!";
+								}
+							}
+							playSound(mHasCatch ? SFX_DOORS : SFX_CAPTURE);
 						}
 						else if (me.mIsOut || (!mGame.getCapsules().empty() && mGame.canSeePlace(mMe, mGame.getCapsules().back().mX, mGame.getCapsules().back().mDeck)))
 						{
@@ -1260,7 +1523,29 @@ namespace n3ds
 					case Event::JUMP:		if (isMine) playSound(SFX_JUMP);  break;
 					case Event::SPRING:		if (isMine || isVisible) playSound(SFX_SPRING);  break;
 					case Event::JOB_DONE:	if (isMine) playSound(SFX_ACCEPT);  break;
-					case Event::VENT:		if (isMine || isVisible) playSound(SFX_VENT);  break;
+					case Event::VENT:
+					{
+						// Whoever is close enough sees them climb
+						const Player& player = mGame.getPlayer(info.mWho);
+						Climb& climb = mClimbs[info.mWho];
+						climb.mIn = (player.mVent >= 0);
+						int vent = std::max((int)player.mVent, 0);
+						for (int k = 0; k < NUM_VENTS && !climb.mIn; ++k)
+						{
+							const bool isHere = (getMap().mVents[k].mRoom == player.getRoom());
+							const bool wasHere = (getMap().mVents[vent].mRoom == player.getRoom());
+							if (isHere && (!wasHere || std::fabs((float)getMap().mVents[k].mX - player.mX) < std::fabs((float)getMap().mVents[vent].mX - player.mX)))
+								vent = k;
+						}
+						climb.mTime = 0.0f;
+						climb.mX = (float)getMap().mVents[vent].mX;
+						climb.mFromX = player.mX;
+						const bool isHidden = mGame.isInvisible(info.mWho) && !me.mIsSpy && !me.mIsOut;
+						climb.mIsVisible = isMine || (me.mVent < 0 && !isHidden && mGame.canSeePlace(mMe, climb.mX, getMap().mVents[vent].mRoom / getMap().mPerDeck));
+						if (climb.mIsVisible)
+							playSound(SFX_VENT);
+						break;
+					}
 					case Event::BUSY:		if (isMine) openJob(me.mStation);  break;
 					case Event::ALARM:
 						closeJob();
@@ -2519,7 +2804,12 @@ namespace n3ds
 			switch (mState)
 			{
 				case State::LOBBY:
-				case State::LOADING:	renderLobby(alpha);  break;
+				case State::LOADING:
+					if (mSelection.isOpen())
+						mSelection.render(alpha);
+					else
+						renderLobby(alpha);
+					break;
 				case State::SHIPS:		renderShips(alpha);  break;
 				case State::ROLE:		renderRole(alpha);  break;
 				case State::RESULT:		renderResult(alpha);  break;
@@ -2531,11 +2821,17 @@ namespace n3ds
 						renderReveal(alpha);
 					else
 					{
-						renderShip(alpha);
-						renderThings(alpha);
-						renderPeople(alpha);
-						renderCover(alpha);
-						renderHud(alpha);
+						const bool isCaught = isCatching() && mGame.getPhase() == Phase::PLAYING;
+						if (!isCaught || mCaught < 0.2f || mCaught > CATCH_TIME - 0.25f)
+						{
+							renderShip(alpha);
+							renderThings(alpha);
+							renderPeople(alpha);
+							renderCover(alpha);
+							renderHud(alpha);
+						}
+						if (isCaught)
+							renderCatch(alpha);
 						if (mGame.getPhase() == Phase::ALARM)
 							renderAlarm(alpha);
 					}
@@ -2667,7 +2963,7 @@ namespace n3ds
 				const bool isOpen = (spynet::getLinkState() == spynet::LinkState::CONNECTED);
 				const std::string line = !isOpen ? std::string("Starting local wireless...") : (mLink == Link::GUEST) ? (mIsUnderWay ? std::string("They're still on their way. You're in the next round!") : std::string("The captain decides when it starts")) :
 											(mPeople.size() < 2) ? std::string("Waiting for friends:  Eggspionage > Join a ship") : std::string("A: All aboard!");
-				drawer.printText(global::mOxyfontSmall, Recti(200, 203, 0, 10), line + "        B: Leave", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(200, 203, 0, 10), line + ((mPeople.size() < 2) ? "        B: Leave" : "      X: Characters      B: Leave"), 5, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 			else if (!mLinkProblem.empty())
 				drawer.printText(global::mOxyfontSmall, Recti(200, 206, 0, 10), mLinkProblem, 5, withAlpha(RED, alpha));
@@ -2679,7 +2975,7 @@ namespace n3ds
 			}
 			else
 			{
-				drawer.printText(global::mOxyfontSmall, Recti(200, 200, 0, 10), (mPlay == PLAY_OPEN) ? "A: Open the ship for friends nearby        B: Back" : (mPlay == PLAY_JOIN) ? "A: Look for ships nearby        B: Back" : "A: All aboard!        B: Back", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(200, 200, 0, 10), (mRow == ROW_CHARACTER) ? "A: Choose a character        B: Back" : (mPlay == PLAY_OPEN) ? "A: Open the ship for friends nearby      X: Characters      B: Back" : (mPlay == PLAY_JOIN) ? "A: Look for ships nearby      X: Characters      B: Back" : "A: All aboard!        X: Characters        B: Back", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 				if (mRow == ROW_MAP)
 					drawer.printText(global::mOxyfontTiny, Recti(200, 213, 0, 8), (mMapChoice < NUM_MAPS) ? getMap(mMapChoice).mHint : "Another place each time", 5, withAlpha(GREEN, alpha));
 				else if (mRow == ROW_ROLE && !isTogether() && mWanted != Role::NONE)
@@ -3177,6 +3473,108 @@ namespace n3ds
 				drawer.printText(global::mOxyfontSmall, Recti(clamp(x, 85, 315) + (((visitor.mTicks / 2) & 1) ? 1 : -1), roundToInt(y) - ((visitor.mGag == Gag::CARRY && visitor.mStage == Visitor::ACTS) ? 134 : (picture == props::WAWARIO_UPPER1) ? 122 : 88), 0, 10), line, 5, withAlpha(0xffe040, alpha));
 		}
 
+		void Show::renderClimb(int player, int figure, float x, float floor, float size, float alpha)
+		{
+			// The shutter goes up, they jump into it as a ball that gets smaller (or out of it), and it falls down again
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const Climb& climb = mClimbs[player];
+			const float time = clamp(climb.mTime / CLIMB_TIME, 0.0f, 1.0f);
+			const float way = climb.mIn ? time : (1.0f - time);		// 0 is outside
+			const float open = std::min(clamp(way * 6.0f, 0.0f, 1.0f), clamp((1.0f - way) * 5.0f, 0.0f, 1.0f));
+			const float inside = clamp((way - 0.12f) / 0.6f, 0.0f, 1.0f);
+			const float ventX = climb.mX - (float)roundToInt(mCamera.x);
+			const Recti hole(roundToInt(ventX) - 16, roundToInt(floor) - 23, 32, 22);
+			drawer.drawRect(hole, Color(0.03f, 0.0f, 0.05f, alpha));
+			const float outsideX = climb.mIn ? (climb.mFromX - (float)roundToInt(mCamera.x)) : x;
+			const float scale = size * (1.0f - 0.6f * inside);
+			const float light = 1.0f - 0.5f * inside;
+			if (way < 0.8f)
+				mArt.drawCharacter(mIsBadnik[figure], mFigure[figure], (inside > 0.0f) ? Pose::BALL : Pose::STAND, mClock * 60.0f, outsideX + (ventX - outsideX) * inside, floor - 2.0f * inside - 16.0f * std::sin(inside * PI_FLOAT), mGame.getPlayer(player).mToRight, Color(light, light, light, alpha), scale);
+			const int shutter = roundToInt((1.0f - open) * (float)hole.height);
+			for (int y = 0; y < shutter; ++y)
+			{
+				static const uint32 SLATS[5] = { 0x240024, 0x6c6c90, 0x48486c, 0x48486c, 0x242448 };
+				drawer.drawRect(Recti(hole.x, hole.y + y, hole.width, 1), withAlpha(SLATS[(y + hole.height - shutter) % 5], alpha));
+			}
+		}
+
+		void Show::renderCatch(float alpha)
+		{
+			// Only on the screen of whoever got caught: who that was, and the capsule that comes down
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const float time = mCaught;
+			const float closed = std::min(clamp(time / 0.18f, 0.0f, 1.0f), clamp((CATCH_TIME - time) / 0.22f, 0.0f, 1.0f));
+			const int bar = roundToInt(120.0f * closed);
+			drawer.drawRect(Recti(0, 0, 400, bar), Color(0.0f, 0.0f, 0.0f, alpha));
+			drawer.drawRect(Recti(0, 240 - bar, 400, bar), Color(0.0f, 0.0f, 0.0f, alpha));
+			const float open = std::min(clamp((time - 0.18f) / 0.15f, 0.0f, 1.0f), clamp((CATCH_TIME - 0.22f - time) / 0.15f, 0.0f, 1.0f));
+			if (open <= 0.0f)
+				return;
+
+			const int height = roundToInt(140.0f * open);
+			const int top = 104 - height / 2;
+			const float since = time - CATCH_SLAM;			// The capsule is down
+			const float shake = (since >= 0.0f && since < 0.4f) ? (std::sin(since * 70.0f) * 7.0f * (1.0f - since / 0.4f)) : 0.0f;
+			drawer.pushScissor(Recti(0, top, 400, height));
+			drawer.drawRect(Recti(0, top, 400, height), Color(0.36f, 0.03f, 0.10f, alpha));
+			for (int k = 0; k < 16; ++k)
+			{
+				// Everything rushes past
+				const int width = 60 + (k * 53) % 110;
+				const int x = 400 - (int)(time * (float)(420 + (k * 97) % 380) + (float)(k * 131)) % (400 + width);
+				drawer.drawRect(Recti(x, 36 + (k * 37) % 136, width, 2 + (k & 1)), Color(0.58f, 0.08f, 0.16f, alpha));
+			}
+			const float floor = 164.0f + shake;
+			drawer.drawRect(Recti(0, roundToInt(floor), 400, 60), Color(0.12f, 0.0f, 0.05f, alpha));
+
+			const Color white(1.0f, 1.0f, 1.0f, alpha);
+			const float meX = 136.0f;
+			const float SIZE = 2.0f;
+			if (mCaptor >= 0)
+			{
+				// They come running, take a swing, and are very happy about it
+				const float arrival = clamp((time - 0.25f) / 0.45f, 0.0f, 1.0f);
+				const float captorX = 470.0f - 196.0f * arrival * (2.0f - arrival);
+				const float windUp = clamp((time - 0.72f) / (CATCH_SLAM - 0.72f), 0.0f, 1.0f);
+				const float hop = (since > 0.3f) ? std::fabs(std::sin((since - 0.3f) * 8.0f)) * 16.0f : 0.0f;
+				const Vec2f stretch = (since < 0.0f) ? Vec2f(1.0f + 0.2f * windUp, 1.0f - 0.25f * windUp) : (since < 0.2f) ? Vec2f(0.85f, 1.2f) : Vec2f(1.0f, 1.0f);
+				mArt.drawCharacter(mIsBadnik[mCaptor], mFigure[mCaptor], (arrival < 1.0f) ? Pose::WALK : Pose::STAND, mClock * 60.0f, captorX, floor - hop, false, white, SIZE, stretch);
+			}
+			if (since < 0.05f)
+			{
+				const bool knows = (time > 0.55f);
+				mArt.drawCharacter(mIsBadnik[mMe], mFigure[mMe], knows ? Pose::HURT : Pose::STAND, mClock * 60.0f, meX + (knows ? std::sin(time * 60.0f) * 2.0f : 0.0f), floor, true, white, SIZE);
+			}
+			const float fall = clamp((time - CATCH_SLAM + 0.22f) / 0.22f, 0.0f, 1.0f);
+			if (fall > 0.0f)
+				mArt.drawCapsule(meX, floor - (1.0f - fall * fall) * 230.0f, white, SIZE);
+			if (since >= 0.0f && since < 0.5f)
+			{
+				for (int k = 0; k < 12; ++k)
+				{
+					// Dust to both sides
+					const float side = (k & 1) ? 1.0f : -1.0f;
+					const float speed = 60.0f + (float)((k * 41) % 90);
+					const int size = roundToInt((1.0f - since * 2.0f) * (float)(5 + k % 4));
+					drawer.drawRect(Recti(roundToInt(meX + side * (36.0f + speed * since)) - size / 2, roundToInt(floor - 4.0f - (float)((k * 23) % 40) * since) - size / 2, size, size), Color(1.0f, 0.85f, 0.75f, alpha));
+				}
+			}
+			if (since > 0.45f)
+			{
+				// And there goes the Flicky
+				const float up = since - 0.45f;
+				mArt.drawFlicky(mClock * 60.0f, meX - up * 40.0f, floor - 66.0f - up * 70.0f + std::sin(up * 14.0f) * 4.0f, false, white);
+			}
+			drawer.popScissor();
+			drawer.drawRect(Recti(0, top - 3, 400, 3), withAlpha(RED, alpha));
+			drawer.drawRect(Recti(0, top + height, 400, 3), withAlpha(RED, alpha));
+			if (since > 0.0f && open >= 1.0f)
+			{
+				drawer.printText(global::mSonicFontB, Recti(200 + roundToInt(shake), 188, 0, 10), "CAUGHT!", 5, withAlpha(RED, alpha));
+				drawer.printText(global::mOxyfontRegular, Recti(200, 212, 0, 10), mCatchText, 5, white);
+			}
+		}
+
 		void Show::renderPeople(float alpha)
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();
@@ -3189,7 +3587,8 @@ namespace n3ds
 				{
 					const Player& player = mGame.getPlayer(k);
 					const bool seesThrough = (mGame.getPlayer(mMe).mIsSpy || mGame.getPlayer(mMe).mIsOut);
-					const float shown = mShown[k] * alpha * ((mGame.isInvisible(k) && (k == mMe || seesThrough)) ? 0.4f : 1.0f);
+					const bool climbs = (mClimbs[k].mTime >= 0.0f && !player.mIsOut);
+					const float shown = (climbs ? (mClimbs[k].mIsVisible ? 1.0f : 0.0f) : mShown[k]) * alpha * ((mGame.isInvisible(k) && (k == mMe || seesThrough)) ? 0.4f : 1.0f);
 					const int look = mGame.getLook(mMe, k);			// Everybody else sees who they want to be
 					const int costume = (mGame.getPlayer(mMe).mHypnoTicks > 0) ? look : (player.mLooksLike >= 0 && !mGame.getPlayer(mMe).mIsOut) ? player.mLooksLike : k;
 					const float size = getSize(mGame.getPlayer(costume).mModifier);
@@ -3199,9 +3598,14 @@ namespace n3ds
 					const float whirl = isWhirled ? (float)visitor.mTicks * 0.3f : 0.0f;
 					const float x = isWhirled ? (visitor.mX + std::cos(whirl) * 44.0f - (float)left) : (player.mX - (float)left);		// Round and round
 					const float y = player.mY - (float)top - (isWhirled ? (14.0f + std::sin(whirl) * 7.0f) : 0.0f);
-					if (shown <= 0.0f || x < -40.0f || x > 440.0f || y < -10.0f || y > 290.0f || player.mVent >= 0 || (player.mWasThrown && k != mMe))
+					if (shown <= 0.0f || x < -40.0f || x > 440.0f || y < -10.0f || y > 290.0f || (player.mVent >= 0 && !climbs) || (player.mWasThrown && k != mMe))
 						continue;
 					const Color color(1.0f, 1.0f, 1.0f, shown);
+					if (climbs && pass == 0)
+					{
+						renderClimb(k, costume, x, y, size, shown);
+						continue;
+					}
 					if (pass == 0)
 					{
 						// Whoever has been sat on is as flat as a pancake, and pops up again
@@ -3444,7 +3848,8 @@ namespace n3ds
 			{
 				// The way to space comes first
 				const bool wasLaunched = (mLaunchWho == mMe);
-				if (mCaught >= 0.0f && mCaught < (wasLaunched ? 7.5f : 5.0f) && (!wasLaunched || mLaunchTime > 2.3f))
+				const float caught = mCaught - (mHasCatch ? CATCH_TIME : 0.0f);
+				if (mCaught >= 0.0f && caught >= 0.0f && caught < (wasLaunched ? 7.5f : 5.0f) && (!wasLaunched || mLaunchTime > 2.3f))
 				{
 					const std::string text = me.mIsSpy ? "But even a Flicky can peck at wires: SABOTAGE is still there!" : "But you go on as a Flicky, and your jobs still count!";
 					const int width = std::max(global::mOxyfontSmall.getWidth(text) + 20, 280);

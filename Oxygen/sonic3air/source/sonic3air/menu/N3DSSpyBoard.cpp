@@ -26,6 +26,7 @@ namespace n3ds
 			using gear::mix;
 
 			const int MAX_TRAIL = 150;
+			const int SELECT_BUTTONS_Y = 201;
 			const int VOTE_BUTTONS_Y = 201;
 			const int MAP_TOP = 26;						// The rows of the map in which something moves
 			const int MAP_BOTTOM = 174;
@@ -257,6 +258,13 @@ namespace n3ds
 			addText(mTitle);
 			if (mMode == Mode::JOB)
 				add(mTicks / 2);
+			else if (mMode == Mode::SELECT)
+			{
+				add(mWho);
+				add(mMix);
+				for (const Cell& cell : mCells)
+					add((cell.mHasFigure ? 1 : 0) + (cell.mIsSurprise ? 2 : 0) + (cell.mIsTaken ? 4 : 0));
+			}
 			else if (mMode == Mode::TEXT)
 			{
 				for (const std::string& line : mLines)
@@ -479,6 +487,23 @@ namespace n3ds
 
 		void Board::choose(int x, int y)
 		{
+			if (mMode == Mode::SELECT)
+			{
+				if (y >= SELECT_BUTTONS_Y)
+				{
+					mPick.mKind = (x < 106) ? Pick::BACK : Pick::MIX;
+					return;
+				}
+				for (int k = 0; k < (int)mCells.size(); ++k)
+				{
+					if (getCellRect(k).contains(Vec2i(x, y)))
+					{
+						mPick.mKind = Pick::WHO;
+						mPick.mIndex = k;
+					}
+				}
+				return;
+			}
 			if (mMode == Mode::MAP)
 			{
 				chooseOnMap(x, y);
@@ -670,6 +695,11 @@ namespace n3ds
 			{
 				mCanvas.drawPanel(Recti(238, 5, 76, 22), rgb(0x60ff78), 120);
 				mCanvas.drawLabel(Recti(238, 5, 76, 22), (mMode == Mode::TALK) ? "NOTES" : (mWho >= 0 || mPlace >= 0) ? "BACK" : "TALK", rgb(0xffffff));
+			}
+			if (mMode == Mode::SELECT)
+			{
+				drawSelection();
+				return;
 			}
 			if (mMode == Mode::TEXT || (mMode != Mode::TALK && (nullptr == mGame || mGame->getNumPlayers() == 0)))
 			{
@@ -1054,6 +1084,27 @@ namespace n3ds
 					text += ", at work";
 				mCanvas.drawText(global::mOxyfontTiny, Recti(rect.x + 19, rect.y + 6, rect.width - 21, 9), shorten(global::mOxyfontTiny, text, rect.width - 21), 4, rgb(0xd8e0ff));
 			}
+		}
+
+		void Board::drawSelection()
+		{
+			for (int k = 0; k < (int)mCells.size(); ++k)
+			{
+				const Cell& cell = mCells[k];
+				const Recti rect = getCellRect(k);
+				const bool isChosen = (mWho == k);
+				mCanvas.drawPanel(rect, isChosen ? rgb(0xffcc33) : cell.mIsTaken ? rgb(0xa04040) : rgb(0x6080ff), isChosen ? 170 : cell.mIsTaken ? 0 : 30, 5);
+				if (cell.mIsSurprise)
+					mCanvas.drawLabel(rect, "?", rgb(0xffcc33));
+				else if (cell.mHasFigure)
+					mCanvas.drawPicture(cell.mFigure, FIGURE_SIZE, rect.x + 6, rect.y + 1, cell.mIsTaken ? 80 : 256);
+			}
+			const Recti back(4, SELECT_BUTTONS_Y, 100, 35);
+			mCanvas.drawPanel(back, rgb(0x6080ff), 50);
+			mCanvas.drawLabel(back, "BACK", rgb(0xffffff));
+			const Recti mix(108, SELECT_BUTTONS_Y, 208, 35);
+			mCanvas.drawPanel(mix, rgb(0x60ff78), 120);
+			mCanvas.drawLabel(mix, "ANOTHER MIX", rgb(0xffffff));
 		}
 
 		void Board::drawVote()

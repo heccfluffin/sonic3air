@@ -12,6 +12,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyArt.h"
+#include "sonic3air/menu/N3DSSpySelect.h"
 #include "sonic3air/menu/N3DSSpyBoard.h"
 
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
@@ -41,6 +42,9 @@ namespace n3ds
 			void playMusic(uint8 music);
 			void updateMusic();
 			void updateLobby(bool accept);
+			void openSelection();
+			void closeSelection();
+			void updateSelection(bool accept, bool back, float timeElapsed);
 			bool canChange(int row) const;
 			bool isTogether() const;
 			int getNumSpies(int humans) const;
@@ -96,6 +100,9 @@ namespace n3ds
 			void renderRole(float alpha);
 			void renderShip(float alpha);
 			void renderPeople(float alpha);
+			void renderClimb(int player, int figure, float x, float floor, float size, float alpha);
+			void renderCatch(float alpha);
+			bool isCatching() const						{ return mHasCatch && mCaught >= 0.0f && mCaught < CATCH_TIME; }
 			void renderVisitor(float alpha);
 			void renderHud(float alpha);
 			void printLine(Font& font, int x, int y, const std::string& text, const Color& color, float alpha);
@@ -156,6 +163,9 @@ namespace n3ds
 			float mMapChosenAt = 0.0f;
 			uint32 mSeed = 0;
 
+			Selection mSelection;				// Another screen
+			int mSelectionCast = 0;
+
 			// With several consoles
 			enum class Link : uint8_t { NONE, HOST, GUEST };
 			Link mLink = Link::NONE;
@@ -188,6 +198,21 @@ namespace n3ds
 			float mDarkness = 0.0f;
 			float mShake = 0.0f;
 			float mCaught = -1.0f;				// Since the player got locked up
+			static constexpr float CATCH_TIME = 2.6f;
+			bool mHasCatch = false;				// It gets shown how that happened, but only to them
+			int mCaptor = -1;					// -1 for a bomb, or if it was their own fault
+			std::string mCatchText;
+			static constexpr float CATCH_SLAM = 1.0f;		// When the capsule hits the ground
+			struct Climb						// Into a vent or out of it
+			{
+				float mTime = -1.0f;			// -1 for not at all
+				bool mIn = false;
+				float mX = 0.0f;				// Of the vent
+				float mFromX = 0.0f;
+				bool mIsVisible = false;
+			};
+			static constexpr float CLIMB_TIME = 0.5f;
+			Climb mClimbs[MAX_PLAYERS];
 			float mCover = 0.0f;				// How much of the surroundings is hidden behind the work
 			int mCoverStation = -1;				// -1 for the vitals
 			float mShout = 0.0f;				// Time left of a big one in a meeting

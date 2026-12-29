@@ -58,8 +58,11 @@ namespace n3ds
 			void drawSky(int x, const Recti& rect, const Color& color);
 			// The feet are at the position
 			void drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color, float scale = 1.0f, const Vec2f& stretch = Vec2f(1.0f, 1.0f));
+			// The whole figure with its feet at the lower end of the rectangle, and smaller if it doesn't fit in there
+			void drawFigure(bool badniks, int character, const Recti& rect, const Color& color);
+			Rectf getBounds(bool badniks, int character);		// What there is to see of them while they stand around, seen from their feet
 			void drawPortrait(bool badniks, int character, const Recti& rect, const Color& color);		// The head
-			void drawCapsule(float x, float y, const Color& color);
+			void drawCapsule(float x, float y, const Color& color, float scale = 1.0f);
 			void drawDoctor(float ticks, float x, float y, const Color& color);		// Robotnik himself, in his Egg Mobile
 			void drawProp(props::Prop prop, float x, float y, bool flip, const Color& color, float scale = 1.0f);
 			void makeHole(int room, int x);		// In the wall, in the shape of somebody who's jumped through it
@@ -68,9 +71,11 @@ namespace n3ds
 			void drawFlicky(float ticks, float x, float y, bool toRight, const Color& color);
 
 			void getFace(bool badniks, int character, uint32* outPixels);		// 16 x 16, for the map
+			bool getFigure(bool badniks, int character, int size, uint32* outPixels);		// All of them, "size" x "size", for the select screen
 			void drawPart(Part part, int index, const Recti& rect, const Color& color);
 
 			static const std::string& getName(bool badniks, int character);
+			static const char* getKind(bool badniks, int character);		// Who that's supposed to be
 
 		private:
 			Picture* getActorPicture(int character, const gear::SpriteFrame* frame, bool flip);
@@ -116,6 +121,7 @@ namespace n3ds
 				std::unique_ptr<Picture> mPictures[guests::NUM_FRAMES][2];
 			};
 			std::vector<std::unique_ptr<Costume>> mCostumes;
+			std::map<int, Rectf> mBounds;
 		};
 	}
 }

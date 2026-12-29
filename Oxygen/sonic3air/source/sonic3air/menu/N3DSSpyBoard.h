@@ -23,10 +23,10 @@ namespace n3ds
 		class Board : public bottomscreen::Page
 		{
 		public:
-			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE };
+			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE, SELECT };
 			struct Pick
 			{
-				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WAWARIO, WRONG };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
+				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WAWARIO, MIX, WRONG };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
 				Kind mKind = NONE;
 				int mIndex = 0;
 			};
@@ -68,6 +68,19 @@ namespace n3ds
 			int mWawario = 0;							// For VOTE: 1 if he's there, too, 2 if he's been chosen
 			bool mHasVoted = false;						// For VOTE: "mWho" is the one that's been chosen, or -1 for nobody
 
+			// For SELECT: everybody to choose from, "mWho" is the one that's selected
+			static const int FIGURE_SIZE = 40;
+			struct Cell
+			{
+				bool mHasFigure = false;
+				bool mIsSurprise = false;
+				bool mIsTaken = false;
+				uint32 mFigure[FIGURE_SIZE * FIGURE_SIZE] = { 0 };
+			};
+			static const int CELL_COLUMNS = 6;
+			std::vector<Cell> mCells;
+			int mMix = 0;								// Another number for each one
+
 		private:
 			struct Face
 			{
@@ -90,6 +103,8 @@ namespace n3ds
 			void drawTalk();
 			int getNumPages() const						{ return ((int)mPhrases.size() <= 9) ? 1 : (((int)mPhrases.size() + 7) / 8); }
 			void drawVote();
+			void drawSelection();
+			Recti getCellRect(int index) const			{ return Recti(4 + index % CELL_COLUMNS * 52, 29 + index / CELL_COLUMNS * 43, 51, 42); }
 			void drawSabotages();
 			void drawVitals();
 			void drawNoSignal();

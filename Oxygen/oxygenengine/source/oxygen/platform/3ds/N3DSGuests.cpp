@@ -1420,7 +1420,7 @@ namespace n3ds
 
 			struct OwnDyes { int mFirst = 0, mSecond = 0; bool mIsDark = false; };		// The ones that would look nearly like the original
 			std::map<uint32_t, OwnDyes> gOwnDyes;
-			struct Hsl { int mHue; int mRange; int mLuma; };		// Hue in degrees
+			struct Hsl { int mHue; int mRange; int mLuma; bool mIsPale; };		// Hue in degrees
 			Hsl getHsl(uint32_t color)
 			{
 				const int r = color & 0xff;
@@ -1431,7 +1431,7 @@ namespace n3ds
 				int hue = 0;
 				if (range > 0)
 					hue = (high == r) ? (g - b) * 60 / range : (high == g) ? (120 + (b - r) * 60 / range) : (240 + (r - g) * 60 / range);
-				return { (hue + 360) % 360, range, (r * 5 + g * 8 + b * 3) / 16 };
+				return { (hue + 360) % 360, range, (r * 5 + g * 8 + b * 3) / 16, range * 5 <= high * 4 };
 			}
 			int getHueDistance(int a, int b)
 			{
@@ -1530,8 +1530,8 @@ namespace n3ds
 					return (color.mRange < 56 && color.mLuma >= 100);
 				if (part == DARK)
 					return (color.mRange < 56 && color.mLuma > 12 && color.mLuma < 150);
-				if (color.mHue >= 10 && color.mHue <= 45 && getHueDistance(color.mHue, hue) > 8 && color.mLuma > 125 && color.mRange < 150)
-					return false;					// That's the face of a red one
+				if (color.mHue >= 10 && color.mHue <= 45 && getHueDistance(color.mHue, hue) > 8 && color.mRange < 150 && (color.mLuma > 125 || color.mIsPale))
+					return false;					// That's the face of a red one, also where it's in the shadow
 				return (color.mRange >= 32 && getHueDistance(color.mHue, hue) <= 24);
 			};
 			uint64_t lumas = 0;

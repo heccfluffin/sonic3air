@@ -101,6 +101,23 @@ namespace n3ds
 				return (light < 128) ? mix(mix(rgb(0x000000), fur, 60), fur, light * 2) : mix(fur, rgb(0xfffcf0), (light - 128) * 3 / 2);
 			}
 
+			Recti getVisiblePart(const Bitmap& bitmap, int fromY, int toY)
+			{
+				Vec2i first(bitmap.getWidth(), bitmap.getHeight());
+				Vec2i last(-1, -1);
+				for (int y = std::max(fromY, 0); y < std::min(toY, bitmap.getHeight()); ++y)
+				{
+					for (int x = 0; x < bitmap.getWidth(); ++x)
+					{
+						if ((bitmap.getPixel(x, y) >> 24) < 0x80)
+							continue;
+						first = Vec2i(std::min(first.x, x), std::min(first.y, y));
+						last = Vec2i(std::max(last.x, x), std::max(last.y, y));
+					}
+				}
+				return (last.x < 0) ? Recti(0, 0, bitmap.getWidth(), bitmap.getHeight()) : Recti(first.x, first.y, last.x - first.x + 1, last.y - first.y + 1);
+			}
+
 			void shrink(const Bitmap& bitmap, const Recti& from, uint32* target)
 			{
 				// To 16 x 16
@@ -475,7 +492,11 @@ namespace n3ds
 			return mCostumes.back()->mIsThere ? (FIRST_COSTUME + (int)mCostumes.size() - 1) : -1;
 		}
 
-		void Art::clearCostumes()	{ mCostumes.clear(); }
+		void Art::clearCostumes()
+		{
+			mCostumes.clear();
+			mBounds.clear();
+		}
 
 		Art::Picture* Art::getGuestPicture(int costume, Pose pose, float ticks, bool flip, int& outBottom)
 		{
@@ -622,8 +643,12 @@ namespace n3ds
 				const Picture* picture = getGuestPicture(character, Pose::STAND, 0.0f, false, bottom);
 				if (nullptr != picture)
 				{
-					const int size = std::min(26, picture->mSize.y);
-					shrink(const_cast<DrawerTexture&>(picture->mTexture).accessBitmap(), Recti(picture->mOrigin.x - size / 2, 0, size, size), outPixels);
+					// Some of them have a bigger head than others, and it's not always right above their feet
+					const Bitmap& bitmap = const_cast<DrawerTexture&>(picture->mTexture).accessBitmap();
+					const int top = getVisiblePart(bitmap, 0, bitmap.getHeight()).y;
+					const Recti head = getVisiblePart(bitmap, top, top + 22);
+					const int size = clamp(head.width, 24, 32);
+					shrink(bitmap, Recti(head.x + (head.width - size) / 2, top, size, size), outPixels);
 				}
 				return;
 			}
@@ -1001,6 +1026,117 @@ namespace n3ds
 			draw(*picture, x, centerY, scale, color);
 		}
 
+		Rectf Art::getBounds(bool badniks, int character)
+		{
+			const int key = character * 2 + (badniks ? 1 : 0);
+			const auto it = mBounds.find(key);
+			if (it != mBounds.end())
+				return it->second;
+			int bottom = 0;
+			float size = 1.0f;
+			const Picture* picture = badniks ? mBadniks[character % MAX_PLAYERS][0][1].get() : getCrewPicture(character, Pose::STAND, 0.0f, false, bottom);
+			if (nullptr == picture)
+				return Rectf(-15.0f, -40.0f, 30.0f, 40.0f);		// It isn't there yet
+			const Recti part = getVisiblePart(const_cast<DrawerTexture&>(picture->mTexture).accessBitmap(), 0, picture->mSize.y);
+			if (badniks)
+				size = std::min(1.0f, std::min(46.0f / (float)picture->mSize.y, 60.0f / (float)picture->mSize.x));
+			Rectf bounds((float)(part.x - picture->mOrigin.x) * size, (float)(part.y - picture->mOrigin.y - bottom) * size, (float)part.width * size, (float)part.height * size);
+			if (badniks && isFlying(BADNIKS[character % MAX_PLAYERS]))
+				bounds.y -= 7.0f;
+			if (!badniks && character < FIRST_COSTUME && getMember(character).mBody == 1)
+			{
+				bounds.x -= 12.0f;				// Two tails
+				bounds.width += 12.0f;
+			}
+			mBounds[key] = bounds;
+			return bounds;
+		}
+
+		bool Art::getFigure(bool badniks, int character, int size, uint32* outPixels)
+		{
+			// In their real size with every pixel, except for those that are too big for it
+			std::vector<Picture*> pictures;
+			if (badniks)
+				pictures.push_back(mBadniks[character % MAX_PLAYERS][0][1].get());
+			else
+			{
+				int bottom = 0;
+				if (character < FIRST_COSTUME && getMember(character).mBody == 1)
+					pictures.push_back(getActorPicture(character, mActors[1].getTails(0, false), false));
+				pictures.push_back(getCrewPicture(character, Pose::STAND, 0.0f, false, bottom));
+			}
+			Recti all;								// Seen from their origin
+			bool isFirst = true;
+			for (Picture*& picture : pictures)
+			{
+				if (nullptr == picture)
+					continue;
+				Recti part = getVisiblePart(picture->mTexture.accessBitmap(), 0, picture->mSize.y);
+				part.x -= picture->mOrigin.x;
+				part.y -= picture->mOrigin.y;
+				if (isFirst)
+					all = part;
+				const int right = std::max(all.x + all.width, part.x + part.width);
+				const int bottom = std::max(all.y + all.height, part.y + part.height);
+				all.x = std::min(all.x, part.x);
+				all.y = std::min(all.y, part.y);
+				all.width = right - all.x;
+				all.height = bottom - all.y;
+				isFirst = false;
+			}
+			memset(outPixels, 0, (size_t)(size * size) * sizeof(uint32));
+			if (isFirst)
+				return false;
+			const int longest = std::max(size, std::max(all.width, all.height));
+			const int width = all.width * size / longest;
+			const int height = all.height * size / longest;
+			for (int y = 0; y < height; ++y)
+			{
+				for (int x = 0; x < width; ++x)
+				{
+					// The average of everything that ends up in this pixel
+					const int fromX = x * longest / size;
+					const int fromY = y * longest / size;
+					const int toX = std::max((x + 1) * longest / size, fromX + 1);
+					const int toY = std::max((y + 1) * longest / size, fromY + 1);
+					int sum[3] = { 0, 0, 0 };
+					int count = 0;
+					for (int row = fromY; row < toY; ++row)
+					{
+						for (int column = fromX; column < toX; ++column)
+						{
+							uint32 pixel = 0;
+							for (Picture* picture : pictures)
+							{
+								if (nullptr == picture)
+									continue;
+								const Bitmap& bitmap = picture->mTexture.accessBitmap();
+								const int sourceX = all.x + column + picture->mOrigin.x;
+								const int sourceY = all.y + row + picture->mOrigin.y;
+								if (sourceX >= 0 && sourceY >= 0 && sourceX < bitmap.getWidth() && sourceY < bitmap.getHeight() && (bitmap.getPixel(sourceX, sourceY) >> 24) >= 0x80)
+									pixel = bitmap.getPixel(sourceX, sourceY);
+							}
+							if (pixel == 0)
+								continue;
+							++count;
+							for (int i = 0; i < 3; ++i)
+								sum[i] += (pixel >> (i * 8)) & 0xff;
+						}
+					}
+					if (count * 2 >= (toX - fromX) * (toY - fromY))
+						outPixels[(size - width) / 2 + x + (size - height + y) * size] = 0xff000000 | (uint32)(sum[0] / count) | ((uint32)(sum[1] / count) << 8) | ((uint32)(sum[2] / count) << 16);
+				}
+			}
+			return true;
+		}
+
+		void Art::drawFigure(bool badniks, int character, const Recti& rect, const Color& color)
+		{
+			const Rectf bounds = getBounds(badniks, character);
+			const float scale = std::min(1.0f, std::min((float)rect.width / bounds.width, (float)rect.height / bounds.height));
+			drawCharacter(badniks, character, Pose::STAND, 0.0f, (float)rect.x + (float)rect.width * 0.5f - (bounds.x + bounds.width * 0.5f) * scale, (float)(rect.y + rect.height) - (bounds.y + bounds.height) * scale, true, color, scale);
+		}
+
 		void Art::drawPortrait(bool badniks, int character, const Recti& rect, const Color& color)
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();
@@ -1024,10 +1160,19 @@ namespace n3ds
 			drawer.popScissor();
 		}
 
-		void Art::drawCapsule(float x, float y, const Color& color)
+		const char* Art::getKind(bool badniks, int character)
+		{
+			static const char* const KINDS[4][3] = { { "Sonic's cousin", "Sonic in a costume", "Also quite fast" }, { "Tails' pen pal", "Two tails, no plane", "Knows about wires" }, { "Knuckles' neighbor", "Guards something, too", "Can't share grapes" }, { "Sonic's double", "Sonic's double", "Sonic's double" } };
+			static const char* const ORIGINALS[3] = { "The one and only", "The one with the plane", "The one with the emerald" };
+			if (badniks)
+				return "Built by Robotnik";
+			return (character < 3) ? ORIGINALS[character] : KINDS[getMember(character).mBody & 3][character % 3];
+		}
+
+		void Art::drawCapsule(float x, float y, const Color& color, float scale)
 		{
 			if (mCapsule)
-				draw(*mCapsule, x, y, 1.0f, color);
+				draw(*mCapsule, x, y, scale, color);
 		}
 
 		void Art::drawDoctor(float ticks, float x, float y, const Color& color)
