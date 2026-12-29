@@ -1978,6 +1978,27 @@ namespace n3ds
 					const Recti rect(secret.mFromX + (secret.mIsFromLeft ? 16 : 0) - cameraX, secret.mFromY - cameraY, secret.mToX - secret.mFromX - 16, secret.mToY - secret.mFromY);
 					if (secret.mIsCave && rect.x < screenWidth && rect.x + rect.width > 0 && rect.y < 240 && rect.y + rect.height > 0)
 						RenderParts::instance().getSpriteManager().addRectangle(rect, Color(0.09f, 0.06f, 0.12f), 0x1fd0, SpriteManager::Space::SCREEN, false);
+					// There's a draft: every few seconds, some dust comes out where the wall isn't one
+					const int doorX = (secret.mIsFromLeft ? secret.mFromX : secret.mToX) - cameraX;
+					const int doorY = secret.mToY - cameraY;
+					if (secret.mIsCave && gate == 0 && !isInside && doorX > -40 && doorX < screenWidth + 40 && doorY > 0 && doorY < 260)
+					{
+						const int time = (gTicks + (int)k * 61) % 210;
+						for (int grain = 0; grain < 6; ++grain)
+						{
+							const int age = time - grain * 7;
+							if (age < 0 || age >= 56)
+								continue;
+							const float way = (float)(age * (9 + grain * 3)) / 14.0f;
+							const float light = std::min(1.0f, (float)(56 - age) / 24.0f);
+							const int size = ((grain % 2 == 0) ? 3 : 2) - ((age < 34) ? 0 : 1);
+							const Recti dust(doorX + roundToInt(secret.mIsFromLeft ? -way : way), doorY - 7 - grain * 3 - age / 9 + roundToInt(std::sin((float)(age + grain * 20) * 0.16f) * 2.0f), size, size);
+							SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+							spriteManager.addRectangle(dust, Color(0.62f, 0.52f, 0.42f, light), 0xa980, SpriteManager::Space::SCREEN, false);
+							if (size > 1)
+								spriteManager.addRectangle(Recti(dust.x, dust.y, size - 1, size - 1), Color(0.96f, 0.92f, 0.82f, light), 0xa980, SpriteManager::Space::SCREEN, false);
+						}
+					}
 				}
 				for (size_t k = 0; k < gBackings.size(); ++k)
 				{

@@ -279,8 +279,8 @@ void AudioOut::setOwnSong(int number)
 {
 #if defined(PLATFORM_3DS)
 	// The first four belong to the zones Frostpine and Chimewood, two acts each; the others can come up in any act. See build/_3ds/music
-	static const int NUM_SONGS = 9;
-	static const wchar_t* const FILES[NUM_SONGS] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox", L"n3ds:pressworks", L"n3ds:hauntville", L"n3ds:ironkeep", L"n3ds:luckygrove", L"n3ds:skyline" };
+	static const int NUM_SONGS = 10;
+	static const wchar_t* const FILES[NUM_SONGS] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox", L"n3ds:pressworks", L"n3ds:hauntville", L"n3ds:ironkeep", L"n3ds:luckygrove", L"n3ds:skyline", L"n3ds:nightlight" };
 	static_assert(n3ds::madeact::NUM_OWN_SONGS == NUM_SONGS, "A song is missing here");
 	static uint64 keys[NUM_SONGS] = {};
 	if (number < 0 || number >= NUM_SONGS)

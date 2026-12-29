@@ -22,7 +22,8 @@ namespace n3ds
 			const char* mLine;		// What Robotnik, its only host, says about it
 			int8 mOwnSong = -1;		// One of those made for this port
 		};
-		static const int NUM_STATIONS = 41;
+		static const int NUM_STATIONS = 42;
+		int getNumStations();			// One of them can only be received at night
 		const Station& getStation(int index);
 
 		void setStation(int index);		// -1 turns it off: the act gets its own music back

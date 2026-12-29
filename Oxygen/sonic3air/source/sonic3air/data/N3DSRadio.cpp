@@ -21,6 +21,8 @@
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/Simulation.h"
 
+#include <ctime>
+
 
 namespace n3ds
 {
@@ -67,10 +69,11 @@ namespace n3ds
 				{ "Chimewood 1",		0x20, "A flower played this one. I've had it arrested.", 2 },
 				{ "Chimewood 2",		0x20, "Wind me up and I'll dance. No, don't write that down.", 3 },
 				{ "Pressworks",			0x20, "My favorite: factory noises! Oh, and some music.", 4 },
-				{ "Hauntville",			0x20, "I am NOT scared. Keep a light on anyway.", 5 },
+				{ "Hauntville",			0x20, "I am NOT scared. But what was that on 108.0 last night?", 5 },
 				{ "Ironkeep",			0x20, "At last, a march that's worthy of me!", 6 },
 				{ "Lucky Grove",		0x20, "The house always wins. I AM the house.", 7 },
-				{ "Skyline",			0x20, "One day, every one of these lights will be mine.", 8 }
+				{ "Skyline",			0x20, "One day, every one of these lights will be mine.", 8 },
+				{ "Nightlight",			0x20, "Who is THAT? This isn't one of my stations!", 9 }
 			};
 
 			const uint32 MUSIC_TABLE = 0x005f82;		// Which music each act has, see "PlayMusicAfterLevelResults"
@@ -103,6 +106,13 @@ namespace n3ds
 		}
 
 
+		int getNumStations()
+		{
+			const time_t now = time(nullptr);
+			const struct tm* local = localtime(&now);
+			return (local != nullptr && (local->tm_hour >= 22 || local->tm_hour < 6)) ? NUM_STATIONS : (NUM_STATIONS - 1);
+		}
+
 		const Station& getStation(int index)
 		{
 			return STATIONS[clamp(index, 0, NUM_STATIONS - 1)];
@@ -116,7 +126,7 @@ namespace n3ds
 		int getStation()
 		{
 			const int station = (ringbank::has(ringbank::Upgrade::RADIO) && features::isOn(features::Feature::SONIC_GEAR)) ? ringbank::get().getStation() : -1;
-			return (station < NUM_STATIONS) ? station : -1;
+			return (station < getNumStations()) ? station : -1;
 		}
 
 		bool isPlaying()

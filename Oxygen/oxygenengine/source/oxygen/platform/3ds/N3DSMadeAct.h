@@ -229,7 +229,7 @@ namespace n3ds
 		static const int ROBOTNIKLAND = 7;			// Carnival Night, under new management
 		static const uint8_t SNOW_MUSIC = 0x20;		// It gets the number of a song that only the Competition mode has, and that one is replaced while the act is there
 		static const int FIRST_LOOSE_SONG = 4;		// Of the ones made for this port: up to there, each belongs to an act of the zones below
-		static const int NUM_OWN_SONGS = 9;
+		static const int NUM_OWN_SONGS = 10;		// The last one is only for the radio
 		static const int SNOW_ZONE = 8;				// Frostpine: IceCap's hills, but everything on them is new. A forest, then a cave
 		static const int TUNE_ZONE = 9;				// Chimewood: the same with Marble Garden's hills. A garden made of instruments, then the inside of a music box
 		// Other places that borrow one of the game's acts, for the notes to friends as well

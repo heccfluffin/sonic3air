@@ -16,6 +16,7 @@
 - Act Machine and Egg Radio: five more songs, made for this port and played by the game's own instruments: PRESSWORKS, HAUNTVILLE, IRONKEEP, LUCKY GROVE and SKYLINE. They're new ones for steam presses, ghost towns, iron castles, casino forests and big cities at night. The Egg Radio has all nine songs of our zones now, and Robotnik has something to say about each
 - Act Machine: in a Full Zone, the acts often played the zone's usual song instead of the one that the machine had picked. Now you'll hear the right one
 - Act Machine: Marble Garden's own earthquakes could start in the middle of a made-up act, and then its ground disappeared! They stay asleep now
+- Act Machine: hidden caves have a tell-tale sign now. Every few seconds, a draft blows a bit of dust out of a wall that isn't really one
 - Act Machine: real BLUEPRINTS! Up to now, every act went down, along and up again, three times, always at the same height. That's why it felt like the same one over and over. Now there are mountains to climb, long basins, ridges, twin valleys, climbs and descents; acts start at the bottom, in the middle or high up; the routes over it rise and sink, and sometimes there's only open sky
 - Act Machine: six new kinds of places in all zones: bowls to race through, giant stairs with something at the top, trenches, pillars to jump across, long bridges over a canyon, and cascades. And each act only picks a few kinds, so it's got a character of its own
 - HIDE AND SEEK! A new mode on Eggspionage's seven maps, for up to twenty: alone with CPUs, or with friends nearby. The seekers shut their eyes for 25 seconds. Hide BEHIND a barrel, or turn INTO a barrel and creep around when nobody's looking! Seekers hear a heartbeat, very faintly, if somebody's close. And whoever gets found seeks, too!
@@ -59,6 +60,8 @@
 - Lights Out: pick up INVINCIBILITY, and its stars light up the whole place for as long as they're there. In the prank with the light switch, too.
 - Mod browser: downloads go on in the BACKGROUND! Leave the browser, play something, and once they're there, a message tells you. Open MODS, and they get installed.
 - Mod browser: the music doesn't stop anymore during many downloads, and leaving the browser doesn't freeze the game anymore.
+- Act Select: A starts the act now, too, not only START
+- And a few things that aren't written down here. Listen closely, stay up late, and look who's sitting at the table!
 
 ## b164 | Dec 29, 2026
 - Eggspionage: meetings are real arguments now! Say "I can't prove it", and you'll hear about it. Ask for their proof, call their excuse too easy, demand an apology, or change your mind. It goes back and forth, and there's a comeback for every accusation and every defense.

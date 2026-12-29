@@ -160,6 +160,7 @@ namespace n3ds
 			float mVisitTime = 99.0f;	// Since Wawario came
 			int mReturnStep = 0;			// He comes back
 			size_t mHolesMade = 0;
+			int mSpark = -1;
 			int mCorneredTicks = 0;
 			int mLaunchWho = -1;		// Somebody on the way to space, thanks to Wawario
 			float mLaunchTime = 0.0f;

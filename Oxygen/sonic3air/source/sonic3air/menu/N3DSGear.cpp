@@ -2517,7 +2517,7 @@ namespace n3ds
 
 						case Action::PREVIOUS_STATION:
 						case Action::NEXT_STATION:
-							tuneIn((mStation + ((button.mAction == Action::NEXT_STATION) ? 1 : radio::NUM_STATIONS - 1)) % radio::NUM_STATIONS, radio::getStation() >= 0);
+							tuneIn((mStation + ((button.mAction == Action::NEXT_STATION) ? 1 : radio::getNumStations() - 1)) % radio::getNumStations(), radio::getStation() >= 0);
 							gearsounds::play(Sound::TAP);
 							break;
 
@@ -2530,7 +2530,7 @@ namespace n3ds
 						}
 
 						case Action::SURPRISE:
-							tuneIn((mStation + 1 + (int)(svcGetSystemTick() / 7 % (radio::NUM_STATIONS - 1))) % radio::NUM_STATIONS, true);
+							tuneIn((mStation + 1 + (int)(svcGetSystemTick() / 7 % (radio::getNumStations() - 1))) % radio::getNumStations(), true);
 							gearsounds::play(Sound::POWER_ON);
 							break;
 
@@ -5125,14 +5125,14 @@ namespace n3ds
 						mDraw.fill(display, mix(rgb(0x000000), RADIO_COLOR, 150));
 						for (int y = 1; y < display.height - 1; ++y)
 							mDraw.fill(Recti(display.x + 1, display.y + y, display.width - 2, 1), mix(rgb(0x140a06), glow, (on ? 60 : 14) - y / 3 + ((y & 1) ? 0 : 6)));
-						const float frequency = 87.5f + (float)mStation * 0.65f;
+						const float frequency = 87.5f + (float)mStation * 0.5f;
 						mDraw.drawText(global::mOxyfontTiny, Recti(display.x + 8, display.y + 5, 80, 10), String(0, "%.1f MHz", frequency).toStdString(), 4, glow);
 						mDraw.drawText(global::mOxyfontTiny, Recti(display.x + 8, display.y + 5, display.width - 16, 10), on ? "ON AIR" : "OFF", 6, on ? rgb(0xff6050) : glow);
 						mDraw.drawText(global::mOxyfontRegular, Recti(display.x, display.y + 18, display.width, 18), station.mName, 5, on ? rgb(0xffffff) : rgb(0xb0a090));
 						// The scale
 						const int left = display.x + 12;
-						const float step = (float)(display.width - 24) / (float)(radio::NUM_STATIONS - 1);
-						for (int k = 0; k < radio::NUM_STATIONS; ++k)
+						const float step = (float)(display.width - 24) / (float)(radio::getNumStations() - 1);
+						for (int k = 0; k < radio::getNumStations(); ++k)
 						{
 							const bool large = (k % 5 == 0);
 							mDraw.fill(Recti(left + roundToInt((float)k * step), display.y + (large ? 46 : 51), 1, large ? 14 : 9), mix(rgb(0x140a06), glow, 200));

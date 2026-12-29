@@ -209,6 +209,8 @@ dkp_add_embedded_binary_library(s3air_3ds_luckygrove_song_data ${CMAKE_CURRENT_S
 target_link_libraries(oxygen s3air_3ds_luckygrove_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_skyline_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/skyline.smps)
 target_link_libraries(oxygen s3air_3ds_skyline_song_data)
+dkp_add_embedded_binary_library(s3air_3ds_nightlight_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/nightlight.smps)
+target_link_libraries(oxygen s3air_3ds_nightlight_song_data)
 # And the one of Robotnik's Quiz
 dkp_add_embedded_binary_library(s3air_3ds_quiz_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/quiz.smps)
 target_link_libraries(oxygen s3air_3ds_quiz_song_data)

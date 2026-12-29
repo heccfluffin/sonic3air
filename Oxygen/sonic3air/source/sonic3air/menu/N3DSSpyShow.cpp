@@ -367,14 +367,25 @@ namespace n3ds
 			mAsker = -1;
 			mWho = (mMe == 0) ? 1 : 0;
 			mMap->mMe = mMe;
+			// Now and then, somebody sits down with them who just wanted to see how it turned out
+			mSpark = -1;
+			const uint32 draw = (setup.mSeed ^ 0x5eed5eedu) * 2654435761u;
+			for (int step = 0; step < mGame.getNumPlayers() && (draw >> 8) % 14 == 0 && mSpark < 0; ++step)
+			{
+				const int k = (int)((draw >> 16) + step) % mGame.getNumPlayers();
+				if (k >= setup.mHumans && (size_t)k < mLooks.size() && !mIsBadnik[k] && mLooks[k].mDye != 0 && mArt.getCostume(mLooks[k]) >= 0)
+					mSpark = k;
+			}
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
 			{
 				// Some of them come from a mod
 				const guests::Look look = ((size_t)k < mLooks.size() && !mIsBadnik[k]) ? mLooks[k] : guests::Look();
 				const int costume = mArt.getCostume(look);
 				mFigure[k] = (costume >= 0) ? costume : mGame.getPlayer(k).mCharacter;
-				mArt.setHat(mIsBadnik[k], mFigure[k], ((size_t)k < roundHats.size()) ? roundHats[k] : hats::getForCpu(setup.mSeed, k));
+				mArt.setHat(mIsBadnik[k], mFigure[k], ((size_t)k < roundHats.size()) ? roundHats[k] : (k == mSpark) ? hats::SPARK : hats::getForCpu(setup.mSeed, k));
 				mNames[k] = (costume >= 0) ? guests::getName(look, getGuestName(look.mGuest)) : Art::getName(mIsBadnik[k], mFigure[k]);
+				if (k == mSpark)
+					mNames[k] = "CLAUDE";
 				mArt.getFace(mIsBadnik[k], mFigure[k], mMap->mFaces[k]);
 				mShown[k] = 0.0f;
 				mWalked[k] = 0.0f;
@@ -430,7 +441,16 @@ namespace n3ds
 			return phase == Phase::TALKING || phase == Phase::VOTING;
 		}
 
-		std::string Show::getLineText(const Line& line) const	{ return getText(line, mNames); }
+		std::string Show::getLineText(const Line& line) const
+		{
+			std::string text = getText(line, mNames);
+			if (mSpark >= 0 && line.mFrom == mSpark && line.mSay != Say::NONE && text.length() <= 34)
+			{
+				static const char* const MANNERS[8] = { "  I double-checked!", "", "  ...I think?", "", "  Sorry!", "  I made a list.", "", "  Happy to help!" };
+				text += MANNERS[(line.mTick / 7 + line.mVariant) % 8];
+			}
+			return text;
+		}
 
 		Color Show::getNameColor(int player, float alpha) const
 		{
@@ -5323,10 +5343,10 @@ namespace n3ds
 				const float caught = mCaught - (mHasCatch ? CATCH_TIME : 0.0f);
 				if (mCaught >= 0.0f && caught >= 0.0f && caught < (wasLaunched ? 7.5f : 5.0f) && (!wasLaunched || mLaunchTime > 2.3f))
 				{
-					const std::string text = me.mIsSpy ? "But even a Flicky can peck at wires: SABOTAGE is still there!" : "But you go on as a Flicky, and your jobs still count!";
+					const std::string text = me.mWasThrown ? "That's it for this round. But you can watch how it ends!" : me.mIsSpy ? "But even a Flicky can peck at wires: SABOTAGE is still there!" : "But you go on as a Flicky, and your jobs still count!";
 					const int width = std::max(global::mOxyfontSmall.getWidth(text) + 20, 280);
 					drawBox(drawer, Recti(200 - width / 2, 60, width, 44), withAlpha(RED, alpha), withAlpha(NAVY, alpha * 0.92f));
-					drawer.printText(global::mSonicFontB, Recti(200, 68, 0, 10), wasLaunched ? "GONE WITH A TWINKLE" : me.mWasThrown ? "THROWN OUT" : "LOCKED UP", 5, withAlpha(RED, alpha));
+					drawer.printText(global::mSonicFontB, Recti(200, 68, 0, 10), wasLaunched ? "GONE WITH A TWINKLE" : (me.mWasThrown && !mHasCatch) ? "THROWN OUT" : "LOCKED UP", 5, withAlpha(RED, alpha));
 					drawer.printText(global::mOxyfontSmall, Recti(200, 87, 0, 10), text, 5, Color(1.0f, 1.0f, 1.0f, alpha));
 				}
 				if (hints.empty())

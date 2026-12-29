@@ -5605,7 +5605,7 @@ void N3DSMenu::renderConfirmation(float alpha)
 
 	String title(0, "Buy %s?", item.mName.c_str());
 	drawer.printText(global::mSonicFontB, Recti(200, box.y + 10, 0, 10), title, 5, Color(1.0f, 1.0f, 1.0f, alpha));
-	drawer.printText(global::mOxyfontRegular, Recti(200, box.y + 30, 0, 10), String(0, item.mVoucher ? "%d Play Coins with your voucher  (you have %d)" : "%d Play Coins  (you have %d)", item.mPrice, mPlayCoins), 5, Color(1.0f, 0.85f, 0.2f, alpha));
+	drawer.printText(item.mVoucher ? global::mOxyfontSmall : global::mOxyfontRegular, Recti(200, box.y + 30, 0, 10), String(0, item.mVoucher ? "%d Play Coins with your voucher  (you have %d)" : "%d Play Coins  (you have %d)", item.mPrice, mPlayCoins), 5, Color(1.0f, 0.85f, 0.2f, alpha));
 	if (mActiveTab == Tab::Id::CHALLENGE)
 	{
 		// Which one goes
