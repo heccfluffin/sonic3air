@@ -21,6 +21,9 @@ public:
 	void createSprites(Vec2i screenSize);
 	void writeVisibleSpheresData(uint32 targetAddress, uint32 sourceAddress, uint16 px, uint16 py, uint8 rotation, EmulatorInterface& emulatorInterface);
 
+	// 3DS: where something else on the grid is on the screen (400 pixels wide), and how large: 0x4500 is the size of a sphere right in front. False if it's not in sight
+	static bool project(const Vec2f& cell, uint16 px, uint16 py, uint8 rotation, Vec2f& outPosition, float& outSize);
+
 private:
 	bool loadLookupData();
 	void performLookupCalculations();

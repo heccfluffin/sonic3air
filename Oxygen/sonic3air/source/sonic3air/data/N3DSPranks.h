@@ -32,7 +32,7 @@ namespace n3ds
 		bool isGone();			// Away from the act right now, on a trip or banished. It gets continued later
 		bool isBanished();
 		bool isFalseAlarm();								// The music of a miniboss, without one
-		void onControls(bool allowed);						// Before each new frame of the game
+		void onControls(bool allowed, bool allowedInExtras);	// Before each new frame of the game. The extras are bonus and special stages
 		void onPostFrame();									// After it: draws
 		void render(Drawer& drawer, int width, int height, bool playing);		// Over the picture. After the Chaos Challenge's, which sets the same effects
 	}

@@ -609,7 +609,7 @@ namespace n3ds
 			return true;
 		}
 
-		bool installPrison(int prison, uint32 seed, int theme)
+		bool installPrison(int prison, uint32 seed, int theme, int hue)
 		{
 			madeact::Act before;
 			if (gAct.isValid() && gAct.mLoopWidth == 0)
@@ -620,6 +620,7 @@ namespace n3ds
 				gAct = madeact::buildPrison((madeact::Prison)prison, (theme >= 0 && k < 4) ? theme : (int)((seed + k) % (uint32)madeact::getNumThemes()), seed + k, emu().getRom(), emu().getRomSize());
 			if (!gAct.isValid())
 				return false;
+			gAct.mHue = hue;
 			setUp();
 			return true;
 		}

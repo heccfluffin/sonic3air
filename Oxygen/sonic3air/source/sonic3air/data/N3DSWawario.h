@@ -26,6 +26,10 @@ namespace n3ds
 		void draw();					// After it, in the level
 		void render(Drawer& drawer, int width, int height);		// On top of everything
 		void stop();
+
+		uint64 getPicture(int prop);	// One of the "spygame::props", for his other appearances
+		void prepareSong();				// It plays instead of the act's song from now on...
+		void holdSong();				// ... as long as this gets called before each frame
 	}
 }
 

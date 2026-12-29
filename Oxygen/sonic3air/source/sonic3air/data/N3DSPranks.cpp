@@ -30,7 +30,9 @@
 #include "sonic3air/data/N3DSKnucklesShow.h"
 #include "sonic3air/data/N3DSDropPranks.h"
 #include "sonic3air/data/N3DSMischief.h"
+#include "sonic3air/data/N3DSTitleCard.h"
 #include "sonic3air/data/N3DSWawario.h"
+#include "sonic3air/data/N3DSWawarioLand.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSPrankTools.h"
@@ -48,6 +50,7 @@
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSMemory.h"
+#include "oxygen/platform/3ds/N3DSMusicLock.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
 #include "oxygen/rendering/parts/RenderParts.h"
@@ -234,6 +237,8 @@ namespace n3ds
 				int mFrames = 0;
 				int mKind = 0;					// Where to: see BANISHMENTS
 				bool mBonusStage = false;
+				bool mFromExtra = false;		// Wawario got them in a bonus or special stage
+				uint64 mSong = 0;				// The one that played there
 				int mNoExitTicks = 0;			// Since START was pressed there
 				float mGate = 0.0f;
 				std::vector<uint8> mState;
@@ -241,7 +246,25 @@ namespace n3ds
 			Away gAway;
 			Vec2i gSafePlace;
 			const int BANISH_FRAMES = 120 * 60;
-			enum Banishment { HALLWAY = 0, CELL, COMPANY, ROBOTNIKLAND, NUM_BANISHMENTS };
+			enum Banishment { HALLWAY = 0, CELL, COMPANY, ROBOTNIKLAND, NUM_BANISHMENTS, WAWARIO_LAND = NUM_BANISHMENTS };		// The last one isn't a banishment. It's an attraction
+
+			// Somebody ran away from Wawario, into a bonus or special stage
+			struct Extra
+			{
+				bool mActive = false;
+				bool mStarted = false;
+				bool mCaught = false;
+				std::string mFrom;
+				uint64 mFromId = 0;
+				bool mIsRobotniks = false;
+				int mTries = 0;
+				int mTicks = 0;
+				uint64 mSong = 0;
+			};
+			Extra gExtra;
+			int gExtraTicks = 0;		// How long they've been in one
+			int gSlow = 0;				// Coming back there, with some time to look around
+			const int SLOW_TICKS = 130;
 			const int CARNIVAL_NIGHT = 3;			// Of the Act Machine's themes
 			float gCloudX = 0.0f;
 			float gCloudY = 0.0f;
@@ -2812,6 +2835,9 @@ namespace n3ds
 						kept.push_back(emu().readMemory8(range.mAddress + k));
 				}
 
+				if (gAway.mKind == WAWARIO_LAND)
+					AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);
+
 				const Away away = std::move(gAway);
 				gAway = Away();
 				madezone::leavePrison();
@@ -2825,6 +2851,19 @@ namespace n3ds
 				{
 					for (uint32 k = 0; k < range.mSize; ++k)
 						emu().writeMemory8(range.mAddress + k, kept[index++]);
+				}
+				if (away.mFromExtra)
+				{
+					// The stage goes on where it was, just a bit slower at first
+					wawarioland::stopChase(false);
+					if (away.mSong != 0)
+						AudioOut::instance().playAudioDirect(away.mSong, AudioOut::SoundRegType::MUSIC, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_MUSIC);
+					musiclock::gLast = away.mSong;
+					gSlow = SLOW_TICKS;
+					gear::showNotice(gFrom, "hopes you liked Wawario Land! Careful, on you go...");
+					gWait = 600;
+					RMX_LOG_INFO("Pranks: back from Wawario Land");
+					return;
 				}
 				if (away.mWasInAir && away.mSafePlace.x > 0)
 				{
@@ -2864,6 +2903,13 @@ namespace n3ds
 				gAway.mNoExitTicks = std::max(gAway.mNoExitTicks - 1, 0);
 				emu().writeMemory8(0xfffffe1e, 0);				// The clock doesn't run here
 
+				if (gAway.mKind == WAWARIO_LAND)
+				{
+					++gAway.mFrames;
+					if (!wawarioland::updateLand())
+						gAway.mComeBack = true;
+					return;
+				}
 				const int x = emu().readMemory16(0xffffb010);
 				if (gAway.mKind == HALLWAY)
 				{
@@ -2889,6 +2935,137 @@ namespace n3ds
 				}
 				if (++gAway.mFrames >= BANISH_FRAMES)
 					gAway.mComeBack = true;
+			}
+
+			// ----- Wawario Land -----
+
+			bool startWawarioLand()
+			{
+				const uint32 dice = (uint32)(friends::getTime() / 7);
+				if (gAway.mState.empty() || !madezone::installPrison(0, dice, 0, 78))
+				{
+					madezone::leavePrison();
+					return false;
+				}
+				gAway.mKind = WAWARIO_LAND;
+				titlecard::setName("WAWARIO LAND", (uint8)(madezone::getZoneAct() >> 8));
+				gAway.mFromExtra = true;
+				gAway.mSong = gExtra.mSong;
+				const uint16 zoneAct = madezone::getZoneAct();
+				emu().writeMemory32(0xffffe660, 0);				// As above
+				emu().writeMemory16(0xfffffe10, zoneAct);
+				emu().writeMemory16(0xffffee4e, zoneAct);
+				emu().writeMemory8(0xfffffe2a, 0);
+				emu().writeMemory16(0xfffffe20, 0);
+				emu().writeMemory8(0xfffffe48, 0);				// global.stage_type
+				emu().writeMemory8(0xffffff96, 0);
+				emu().writeMemory8(0xffffff97, 0);				// global.in_extra_stage
+				emu().writeMemory16(0xfffffe02, 0x0100);		// level.restart. The Blue Spheres know what that means as well
+				wawarioland::openLand();
+				RMX_LOG_INFO("Pranks: off to Wawario Land");
+				return true;
+			}
+
+			void endExtra(bool withMusic)
+			{
+				if (gExtra.mStarted)
+					wawarioland::stopChase(withMusic);
+				gExtra = Extra();
+			}
+
+			// True if there's nothing else to do
+			bool updateExtra(bool allowed)
+			{
+				const uint8 gameMode = emu().readMemory8(0xfffff600) & 0x7f;
+				const bool inSpheres = (gameMode == 0x34);
+				const bool inBonusStage = (gameMode == 0x0c && emu().readMemory8(0xfffffe10) >= 0x13);
+				gExtraTicks = (inSpheres || inBonusStage) ? gExtraTicks + 1 : 0;
+				if (!allowed || (gAway.mActive && !gExtra.mActive))
+				{
+					endExtra(false);
+					return false;
+				}
+				if (!gExtra.mActive)
+				{
+					// Those that didn't get a chance yet aren't picky about the place either
+					const auto it = (gExtraTicks == 100) ? std::find_if(gWaiting.begin(), gWaiting.end(), [](const Waiting& waiting) { return waiting.mPrank == friends::PRANK_WAWARIO; }) : gWaiting.end();
+					if (it == gWaiting.end())
+						return false;
+					gExtra.mActive = true;
+					gExtra.mFrom = it->mFrom;
+					gExtra.mFromId = it->mFromId;
+					gExtra.mIsRobotniks = it->mIsRobotniks;
+					gWaiting.erase(it);
+				}
+				if (gExtra.mCaught)
+				{
+					if (wawarioland::updateCaught())
+						return true;
+					const std::string from = gExtra.mFrom;
+					const uint64 fromId = gExtra.mFromId;
+					gFrom = from;
+					gFromId = fromId;
+					if (!startWawarioLand())
+						gAway.mComeBack = !gAway.mState.empty();		// Closed today
+					gExtra = Extra();
+					return true;
+				}
+				if (!inSpheres && !inBonusStage)
+				{
+					if (gExtra.mStarted)
+					{
+						tell(friends::PRANK_WAWARIO, friends::PrankResult::DODGED, gExtra.mFromId);
+						endExtra(false);
+					}
+					else if (gameMode == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && ++gExtra.mTicks > 200)
+					{
+						// They didn't go there after all
+						Waiting waiting;
+						waiting.mPrank = friends::PRANK_WAWARIO;
+						waiting.mFrom = gExtra.mFrom;
+						waiting.mFromId = gExtra.mFromId;
+						waiting.mIsRobotniks = gExtra.mIsRobotniks;
+						waiting.mIsBack = waiting.mWasTold = true;
+						waiting.mTries = gExtra.mTries + 1;
+						if (waiting.mTries <= MAX_TRIES)
+							gWaiting.insert(gWaiting.begin(), waiting);
+						else
+							tell(friends::PRANK_WAWARIO, friends::PrankResult::LOST, gExtra.mFromId);
+						endExtra(false);
+					}
+					return false;
+				}
+				if ((inBonusStage && (int8)emu().readMemory8(0xfffff711) <= 0) || emu().readMemory16(0xfffff63a) != 0)
+					return true;
+				if (!gExtra.mStarted)
+				{
+					gExtra.mStarted = true;
+					wawarioland::startChase(inSpheres);
+					RMX_LOG_INFO("Pranks: Wawario follows into " << (inSpheres ? "the Blue Spheres" : "a bonus stage"));
+				}
+				switch (wawarioland::updateChase())
+				{
+					case wawarioland::Chase::GOES_ON:
+						break;
+					case wawarioland::Chase::GAVE_UP:
+						tell(friends::PRANK_WAWARIO, friends::PrankResult::DODGED, gExtra.mFromId);
+						endExtra(true);
+						break;
+					case wawarioland::Chase::CAUGHT:
+						gExtra.mSong = wawarioland::getSongBefore();
+						if (leave(true))
+						{
+							gExtra.mCaught = true;
+							tell(friends::PRANK_WAWARIO, friends::PrankResult::CAUGHT, gExtra.mFromId);
+						}
+						else
+						{
+							gAway = Away();
+							endExtra(true);
+						}
+						break;
+				}
+				return true;
 			}
 
 			// ----- The hunt -----
@@ -3215,8 +3392,18 @@ namespace n3ds
 
 		void update(bool inGame, bool inMainMenu)
 		{
-			if (gGameSpeed != 1.0f && (!inGame || !gPlaying || gCurrent != friends::PRANK_VISIT))
+			if (gSlow > 0 && inGame)
+			{
+				--gSlow;
+				pranktools::setGameSpeed((gSlow == 0) ? 1.0f : 1.0f - 0.7f * (float)gSlow / (float)SLOW_TICKS);
+			}
+			else if (gGameSpeed != 1.0f && (!inGame || !gPlaying || gCurrent != friends::PRANK_VISIT))
+			{
+				gSlow = 0;
 				pranktools::setGameSpeed(1.0f);
+			}
+			if (!inGame)
+				gExtra = Extra();
 
 			if (gAway.mActive && gAway.mComeBack && inGame)
 			{
@@ -3299,10 +3486,12 @@ namespace n3ds
 			return gCurrent == friends::PRANK_ALARM && emu().readMemory8(0xffffff91) == 0x2e && gMusicBefore != 0x2e;
 		}
 
-		void onControls(bool allowed)
+		void onControls(bool allowed, bool allowedInExtras)
 		{
 			gPlaying = false;
 			characterswap::onControls(gCurrent == friends::PRANK_SWAP || norbert::isTakingOver());
+			if (updateExtra(allowedInExtras))
+				return;
 			if (gAway.mActive && (gCurrent < 0 || gGo))
 			{
 				const uint8 gameMode = emu().readMemory8(0xfffff600) & 0x7f;
@@ -3338,8 +3527,20 @@ namespace n3ds
 			const uint8 state = emu().readMemory8(0xffffb005);
 			if (!inLevel || (state != 0x02 && state != 0x04))		// Normal or hurt
 			{
-				if (gCurrent >= 0 && !gHappened && gFrames < 100000)
+				if (gCurrent == friends::PRANK_WAWARIO && !gHappened && gFrames >= WARNING_FRAMES && gFrames < 100000 && state != 0x06 && allowedInExtras)
+				{
+					// Into a bonus stage, to get away from him? He'll have to have a look at that
+					gExtra = Extra();
+					gExtra.mActive = true;
+					gExtra.mFrom = gFrom;
+					gExtra.mFromId = gFromId;
+					gExtra.mIsRobotniks = gIsRobotniks;
+					gExtra.mTries = gTries;
+				}
+				else if (gCurrent >= 0 && !gHappened && gFrames < 100000)
+				{
 					putBack();
+				}
 				clearGuest();
 				gCurrent = -1;
 				gGo = false;
@@ -3549,10 +3750,21 @@ namespace n3ds
 
 		void onPostFrame()
 		{
+			if (gExtra.mActive)
+			{
+				if (gExtra.mStarted)
+					wawarioland::drawChase();
+				return;
+			}
 			if (gAway.mActive && gAway.mBanished && gAway.mLeft)
 			{
 				if ((emu().readMemory8(0xfffff600) & 0x7f) != 0x0c || (int8)emu().readMemory8(0xfffff711) <= 0)
 					return;
+				if (gAway.mKind == WAWARIO_LAND)
+				{
+					wawarioland::drawLand();
+					return;
+				}
 				if (gAway.mKind == ROBOTNIKLAND)
 					robotnikland::drawPark(gAway.mFrames, emu().readMemory16(0xffffee80), (int16)emu().readMemory16(0xffffee84));
 				if (gAway.mKind == COMPANY || gAway.mKind == ROBOTNIKLAND)
@@ -3656,6 +3868,17 @@ namespace n3ds
 
 		void render(Drawer& drawer, int width, int height, bool playing)
 		{
+			if (playing && gExtra.mActive && gExtra.mStarted)
+			{
+				wawarioland::renderChase(drawer, width, height);
+				return;
+			}
+			if (playing && gAway.mActive && gAway.mKind == WAWARIO_LAND)
+			{
+				if (gAway.mLeft && gAway.mFrames > 0)
+					wawarioland::renderLand(drawer, width, height, gFrom);
+				return;
+			}
 			if (playing && gAway.mActive && gAway.mBanished && gAway.mLeft && gAway.mFrames > 0)
 			{
 				// How much longer, for everyone who wants to know. (That's one person)

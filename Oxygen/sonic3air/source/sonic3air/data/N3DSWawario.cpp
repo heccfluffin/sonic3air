@@ -678,6 +678,17 @@ namespace n3ds
 			drawer.printText(global::mOxyfontRegular, rect, gLine, 5, Color(1.0f, 0.85f, 0.25f, alpha));
 		}
 
+		uint64 getPicture(int prop)  { return getPicture((props::Prop)prop); }
+
+		void prepareSong()
+		{
+			AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);
+			musiclock::onStop(0);
+			keepSong();
+		}
+
+		void holdSong()  { keepSong(); }
+
 		void stop()
 		{
 			if (isInAct())

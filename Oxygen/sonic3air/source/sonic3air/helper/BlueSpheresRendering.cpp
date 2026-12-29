@@ -283,6 +283,39 @@ void BlueSpheresRendering::writeVisibleSpheresData(uint32 targetAddress, uint32 
 	*(uint16*)(&originalOutputPtr[0]) = swapBytes16(count);
 }
 
+bool BlueSpheresRendering::project(const Vec2f& cell, uint16 px, uint16 py, uint8 rotation, Vec2f& outPosition, float& outSize)
+{
+	Vec3f cameraPosition;
+	Vec3f cameraFront;
+	Vec3f cameraRight;
+	Vec3f cameraUp;
+	getCameraTransform(cameraPosition, cameraFront, cameraRight, cameraUp);
+
+	Vec2f characterPosition;
+	Vec4f characterTransform;
+	getCharacterTransform(characterPosition, characterTransform, px, py, rotation);
+
+	// The world starts over after 32 cells
+	Vec2f gridPosition = characterPosition - Vec2f(-cell.x, cell.y);
+	gridPosition.x -= std::round(gridPosition.x / 32.0f) * 32.0f;
+	gridPosition.y -= std::round(gridPosition.y / 32.0f) * 32.0f;
+	Vec2f pos;
+	pos.x = (gridPosition.x * characterTransform.x + gridPosition.y * characterTransform.z) / GRID_SIZE;
+	pos.y = (gridPosition.x * characterTransform.y + gridPosition.y * characterTransform.w) / GRID_SIZE;
+	const float sqrLen = pos.sqrLen();
+	if (sqrLen >= 1.0f)
+		return false;
+
+	const Vec3f camRelative = Vec3f(pos.x, pos.y, std::sqrt(1.0f - sqrLen)) - cameraPosition;
+	const float distance = camRelative.dot(cameraFront);
+	if (distance < 0.02f)
+		return false;
+	outPosition.x = 199.5f + camRelative.dot(cameraRight) * PLANE_DISTANCE / distance;
+	outPosition.y = 111.5f - camRelative.dot(cameraUp) * PLANE_DISTANCE / distance;
+	outSize = (float)0x1000 / distance;
+	return true;
+}
+
 bool BlueSpheresRendering::loadLookupData()
 {
 	std::vector<uint8> fileContent;
