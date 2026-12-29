@@ -11,6 +11,8 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSSnowZone.h"
+#include "oxygen/platform/3ds/N3DSTuneZone.h"
+#include "oxygen/platform/3ds/N3DSZonePainter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -29,21 +31,6 @@ namespace n3ds
 			using madeact::BLOCK;
 			using madeact::NUM_ROWS;
 			const int BLOCKS = madeact::PIECE / BLOCK;
-
-			struct Dice
-			{
-				uint32_t mState;
-				explicit Dice(uint32_t seed) : mState((seed ^ 0x736e6f77u) * 2654435761u | 1)  { for (int k = 0; k < 4; ++k) next(); }
-				uint32_t next()
-				{
-					mState ^= mState << 13;
-					mState ^= mState >> 17;
-					mState ^= mState << 5;
-					return mState >> 4;
-				}
-				int get(int range)					{ return (int)(next() % (uint32_t)range); }
-				int between(int from, int to)		{ return from + get(to - from + 1); }
-			};
 
 			// ----- The land -----
 
@@ -276,13 +263,22 @@ namespace n3ds
 			}
 		}
 
-		const uint16_t* getColors(bool isCave, bool isDark)  { return isDark ? (isCave ? DARK_CAVE_COLORS : DARK_FOREST_COLORS) : (isCave ? CAVE_COLORS : FOREST_COLORS); }
-
-		static bool paintLand(Act& act, const Source& source, bool isCave, int simple)
+		const uint16_t* getColors(Act::Snow look, bool isDark)
 		{
+			if (isTune(look))
+				return tunezone::getColors(look == Act::Snow::BOX, isDark);
+			const bool isCave = (look == Act::Snow::CAVE);
+			return isDark ? (isCave ? DARK_CAVE_COLORS : DARK_FOREST_COLORS) : (isCave ? CAVE_COLORS : FOREST_COLORS);
+		}
+
+		static bool paintLand(Act& act, const Source& source, Act::Snow look, int simple)
+		{
+			const bool isCave = (look == Act::Snow::CAVE);
+			const bool isMusic = isTune(look);
+			const bool isBox = (look == Act::Snow::BOX);
 			const int width = act.mColumns * BLOCKS;
 			const int height = NUM_ROWS * BLOCKS;
-			Texture texture = isCave ? paintIce() : paintEarth();
+			Texture texture = isMusic ? tunezone::paintTexture(isBox) : isCave ? paintIce() : paintEarth();
 			if (simple >= 2)
 			{
 				// A quarter of it, with the seams out of sight: mirrored, the patterns can be used twice
@@ -623,6 +619,14 @@ namespace n3ds
 							}
 						}
 					}
+					// Not if it would be a single dark block next to brighter ones
+					bool isDeep = true;
+					for (int side = 0; side < 3 && isDeep; ++side)
+					{
+						for (int k = 0; k <= UP && isDeep; ++k)
+							isDeep = (y - k >= 0 && strips[side].mKinds[(size_t)(y - k)] == 1);
+					}
+					addToHash(isDeep ? 1 : 0);
 					const auto it = known.find(hash);
 					if (it != known.end())
 					{
@@ -646,9 +650,6 @@ namespace n3ds
 						const int row = y + ((pixelY + BLOCK * 8) / BLOCK - 8);
 						return row >= 0 && row < height && ((strips[side].mCells[(size_t)row].mSlab[pixelX & 15] >> (pixelY & 15)) & 1) != 0;
 					};
-					bool isDeep = true;
-					for (int k = 0; k <= UP && isDeep; ++k)
-						isDeep = (y - k >= 0 && strip.mKinds[(size_t)(y - k)] == 1);
 					uint8_t pixels[BLOCK * BLOCK] = { 0 };
 					for (int px = 0; px < BLOCK; ++px)
 					{
@@ -682,7 +683,8 @@ namespace n3ds
 									++left;
 								while (right < 4 && isLand(px + 1 + right, py))
 									++right;
-								pixel = getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isCave, simple, texture);
+								pixel = isMusic ? tunezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isBox, simple, texture)
+												: getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isCave, simple, texture);
 								fromTop = std::min(fromTop + 1, NONE);
 								hanging = 0;
 								slabTop = NONE;
@@ -695,10 +697,14 @@ namespace n3ds
 							{
 								const bool isEnd = !isSlab(px - 1, py - slabTop) || !isSlab(px + 1, py - slabTop);
 								const bool isNear = isSlab(px - 1, py - slabTop + 1) && isSlab(px + 1, py - slabTop + 1);
-								pixel = getSlabColor(realX, slabTop, (isEnd && !isNear) ? 0 : 1, isCave);
+								pixel = isMusic ? tunezone::getSlabColor(realX, slabTop, (isEnd && !isNear) ? 0 : 1, isBox) : getSlabColor(realX, slabTop, (isEnd && !isNear) ? 0 : 1, isCave);
 								++slabTop;
 							}
-							if (pixel == 0 && hanging != NONE && !isLoop)
+							if (pixel == 0 && hanging != NONE && !isLoop && isMusic)
+							{
+								pixel = tunezone::getHangingColor(realX, hanging, isBox);
+							}
+							else if (pixel == 0 && hanging != NONE && !isLoop)
 							{
 								const int left = getIcicle(realX, isCave) - hanging;
 								if (left > 0)
@@ -739,14 +745,14 @@ namespace n3ds
 			return true;
 		}
 
-		bool paintLand(Act& act, const Source& source, bool isCave)
+		bool paintLand(Act& act, const Source& source, Act::Snow look)
 		{
 			// With a bit less of everything if it's too much for the Mega Drive's memory
 			const std::vector<madeact::Behind> fronts = act.mFronts;
 			for (int simple = 0; simple < 3; ++simple)
 			{
 				act.mFronts = fronts;
-				if (paintLand(act, source, isCave, simple))
+				if (paintLand(act, source, look, simple))
 					return true;
 			}
 			return false;
@@ -756,48 +762,6 @@ namespace n3ds
 
 		namespace
 		{
-			inline uint32_t rgb(int r, int g, int b)  { return 0xff000000u | ((uint32_t)b << 16) | ((uint32_t)g << 8) | (uint32_t)r; }
-
-			struct Canvas
-			{
-				Picture& mPicture;
-				bool mWraps;
-
-				void create(int width, int height)
-				{
-					mPicture.mWidth = width;
-					mPicture.mHeight = height;
-					mPicture.mPixels.assign((size_t)(width * height), 0);
-				}
-				void set(int x, int y, uint32_t color)
-				{
-					if (mWraps)
-						x = (x % mPicture.mWidth + mPicture.mWidth) % mPicture.mWidth;
-					if (x >= 0 && y >= 0 && x < mPicture.mWidth && y < mPicture.mHeight)
-						mPicture.mPixels[(size_t)(y * mPicture.mWidth + x)] = color;
-				}
-				uint32_t get(int x, int y) const
-				{
-					if (mWraps)
-						x = (x % mPicture.mWidth + mPicture.mWidth) % mPicture.mWidth;
-					return (x >= 0 && y >= 0 && x < mPicture.mWidth && y < mPicture.mHeight) ? mPicture.mPixels[(size_t)(y * mPicture.mWidth + x)] : 0;
-				}
-				// A dark line all around it
-				void outline(uint32_t color)
-				{
-					const std::vector<uint32_t> before = mPicture.mPixels;
-					const auto isThere = [&](int x, int y)  { return x >= 0 && y >= 0 && x < mPicture.mWidth && y < mPicture.mHeight && before[(size_t)(y * mPicture.mWidth + x)] != 0; };
-					for (int y = 0; y < mPicture.mHeight; ++y)
-					{
-						for (int x = 0; x < mPicture.mWidth; ++x)
-						{
-							if (!isThere(x, y) && (isThere(x - 1, y) || isThere(x + 1, y) || isThere(x, y - 1) || isThere(x, y + 1)))
-								set(x, y, color);
-						}
-					}
-				}
-			};
-
 			struct TreeColors
 			{
 				uint32_t mDark, mMiddle, mLight, mSnow, mSnowShade, mSnowDark, mTrunk, mTrunkLight;
@@ -926,8 +890,11 @@ namespace n3ds
 			const uint32_t TEAL_CRYSTAL[5] = { rgb(236, 255, 248), rgb(148, 248, 228), rgb(56, 204, 196), rgb(24, 128, 152), rgb(12, 56, 96) };
 		}
 
-		Picture paintDecor(int kind, bool isCave)
+		Picture paintDecor(int kind, Act::Snow look)
 		{
+			if (isTune(look))
+				return tunezone::paintDecor(kind, look == Act::Snow::BOX);
+			const bool isCave = (look == Act::Snow::CAVE);
 			Picture picture;
 			Canvas canvas { picture, false };
 			const uint32_t dark = isCave ? rgb(20, 12, 72) : rgb(12, 24, 44);
@@ -1048,8 +1015,11 @@ namespace n3ds
 			return picture;
 		}
 
-		Layer paintLayer(int index, bool isCave)
+		Layer paintLayer(int index, Act::Snow look)
 		{
+			if (isTune(look))
+				return tunezone::paintLayer(index, look == Act::Snow::BOX);
+			const bool isCave = (look == Act::Snow::CAVE);
 			const int WIDTH = 512;
 			Layer layer;
 			Canvas canvas { layer.mPicture, true };
@@ -1278,8 +1248,25 @@ namespace n3ds
 			return layer;
 		}
 
-		void addDecors(Act& act, uint32_t seed, bool isCave)
+		void addDecors(Act& act, uint32_t seed, Act::Snow look)
 		{
+			// What's rare comes last
+			struct Kinds
+			{
+				int mHalves[NUM_DECORS];
+				int mNumCommon;
+				int mOneOutOf;						// How often it's something rare instead
+				int mSpace[2];
+			};
+			static const Kinds KINDS[4] =
+			{
+				{ { 34, 26, 18, 12, 18, 40, 12, 24, 12 }, 6, 22, { 26, 120 } },
+				{ { 34, 26, 20, 14, 12, 16, 16, 20, 18 }, 8, 14, { 70, 210 } },
+				{ { 40, 34, 40, 28, 28, 32, 22, 26, 24 }, 8, 34, { 30, 130 } },
+				{ { 38, 24, 38, 22, 24, 22, 24, 26, 32 }, 8, 26, { 60, 190 } }
+			};
+			const bool isForest = (look == Act::Snow::FOREST);
+			const Kinds& kinds = KINDS[(int)look - 1];
 			Dice dice(seed ^ 0x74726565u);
 			act.mDecors.clear();
 			// On flat ground only, and on the islands as well. Big ones need space around them
@@ -1289,9 +1276,8 @@ namespace n3ds
 				int lastKind = -1;
 				for (int x = 60 + dice.get(100); x < act.getWidth() - 60; )
 				{
-					const int kind = (dice.get(isCave ? 14 : 22) == 0) ? (isCave ? 8 : (dice.get(3) == 0) ? 8 : 6) : dice.get(isCave ? 8 : 6);
-					static const int HALVES[2][NUM_DECORS] = { { 34, 26, 18, 12, 18, 40, 12, 24, 12 }, { 34, 26, 20, 14, 12, 16, 16, 20, 18 } };
-					const int half = HALVES[isCave ? 1 : 0][kind];
+					const int kind = (dice.get(kinds.mOneOutOf) == 0) ? (!isForest ? 8 : (dice.get(3) == 0) ? 8 : 6) : dice.get(kinds.mNumCommon);
+					const int half = kinds.mHalves[kind];
 					bool isFlat = (kind != lastKind || kind < 3);
 					int lowest = 0;
 					for (int side = -half; side <= half && isFlat; side += 4)
@@ -1303,7 +1289,7 @@ namespace n3ds
 					}
 					// The boss needs a clear view
 					if (act.mArenaTo > 0 && x > act.mArenaFrom - 40 && x < act.mArenaTo + 40)
-						isFlat = isFlat && (kind == 3 || kind == 7);
+						isFlat = isFlat && (isTune(look) ? (kind == 1 || kind == 4) : (kind == 3 || kind == 7));
 					if (!isFlat)
 					{
 						x += 24;
@@ -1317,7 +1303,7 @@ namespace n3ds
 					act.mDecors.push_back(decor);
 					lastKind = kind;
 					// Now and then, there's a clearing
-					x += half + ((dice.get(6) == 0) ? dice.between(200, 420) : dice.between(isCave ? 70 : 26, isCave ? 210 : 120));
+					x += half + ((dice.get(6) == 0) ? dice.between(200, 420) : dice.between(kinds.mSpace[0], kinds.mSpace[1]));
 				}
 			}
 			std::stable_sort(act.mDecors.begin(), act.mDecors.end(), [](const madeact::Decor& a, const madeact::Decor& b)  { return a.mX < b.mX; });

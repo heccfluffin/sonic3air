@@ -20,6 +20,9 @@ namespace n3ds
 {
 	namespace snowzone
 	{
+		// The zone made of music gets built in here as well, but with the looks from "N3DSTuneZone"
+		inline bool isTune(madeact::Act::Snow look)  { return look == madeact::Act::Snow::GARDEN || look == madeact::Act::Snow::BOX; }
+
 		static const int FIRST_BLOCK = 1;
 		static const int LAST_BLOCK = 0x2ff;
 
@@ -32,10 +35,10 @@ namespace n3ds
 		};
 
 		// Paints the land. All blocks get replaced: afterwards, they're only good together with the act's new patterns, shapes and colors
-		bool paintLand(madeact::Act& act, const Source& source, bool isCave);
+		bool paintLand(madeact::Act& act, const Source& source, madeact::Act::Snow look);
 
 		// What stands around there
-		void addDecors(madeact::Act& act, uint32_t seed, bool isCave);
+		void addDecors(madeact::Act& act, uint32_t seed, madeact::Act::Snow look);
 
 		struct Picture
 		{
@@ -44,7 +47,7 @@ namespace n3ds
 		};
 		static const int NUM_DECORS = 9;			// For each of the two acts
 		static const int SNOWMAN = 8;				// Only in the forest
-		Picture paintDecor(int kind, bool isCave);	// Stands on the middle of its lower edge
+		Picture paintDecor(int kind, madeact::Act::Snow look);	// Stands on the middle of its lower edge
 
 		// The background, from the back to the front
 		static const int NUM_LAYERS = 4;
@@ -54,9 +57,9 @@ namespace n3ds
 			int mY = 0;								// On a screen of 256 pixels
 			int mSpeed = 0;							// Of 256, compared to the foreground
 		};
-		Layer paintLayer(int index, bool isCave);
+		Layer paintLayer(int index, madeact::Act::Snow look);
 
-		const uint16_t* getColors(bool isCave, bool isDark);		// 16 of them, as the Mega Drive wants them
+		const uint16_t* getColors(madeact::Act::Snow look, bool isDark);		// 16 of them, as the Mega Drive wants them
 	}
 }
 

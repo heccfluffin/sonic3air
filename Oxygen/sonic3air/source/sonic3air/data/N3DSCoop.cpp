@@ -707,6 +707,8 @@ namespace n3ds
 				return isZone ? "Full Zone" : "Act Machine";
 			if (theme == madeact::SNOW_ZONE)
 				return isZone ? "Full Frostpine" : "New Frostpine";
+			if (theme == madeact::TUNE_ZONE)
+				return isZone ? "Full Chimewood" : "New Chimewood";
 			if (theme == madeact::ROBOTNIKLAND)
 				return isZone ? "Full Robotnikland" : "Robotnikland";
 			madeact::getTheme(theme, zone, act);

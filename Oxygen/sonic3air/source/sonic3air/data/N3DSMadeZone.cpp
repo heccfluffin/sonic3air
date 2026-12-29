@@ -12,6 +12,7 @@
 
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSMadeBackdrop.h"
+#include "sonic3air/data/N3DSMadeMusic.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeVisitors.h"
 #include "sonic3air/data/N3DSRobotnikland.h"
@@ -569,10 +570,11 @@ namespace n3ds
 			madeguests::prepare(gAct);
 			madevisitors::prepare(gAct);
 			madebackdrop::prepare(gAct);
+			mademusic::prepare(gAct);
 			if (gAct.mMusic != 0)
 				setMusic(gAct.mMusic);
 			if (gAct.mSnow != madeact::Act::Snow::NONE)
-				AudioOut::instance().setReplacement(madeact::SNOW_MUSIC, AudioOut::instance().prepareSnowMusic(gAct.mSnow == madeact::Act::Snow::CAVE));
+				AudioOut::instance().setReplacement(madeact::SNOW_MUSIC, AudioOut::instance().prepareSnowMusic((int)gAct.mSnow - 1));
 			titlecard::setName(gAct.mName, gAct.mZone);
 		}
 
@@ -588,6 +590,7 @@ namespace n3ds
 			madeguests::clear();
 			madevisitors::clear();
 			madebackdrop::clear();
+			mademusic::clear();
 			gAct = madeact::Act();
 		}
 
@@ -758,6 +761,7 @@ namespace n3ds
 				madeguests::update(gAct);
 				madevisitors::update(gAct);
 				robotnikland::update(gAct);
+				mademusic::update(gAct);
 				updateWind();
 				updateLifts();
 			}
@@ -860,6 +864,7 @@ namespace n3ds
 			if (gAct.mLoopWidth == 0)
 			{
 				madebackdrop::draw(gAct, cameraX, cameraY);
+				mademusic::draw(cameraX, cameraY);
 				madeguests::draw(gAct, cameraX, cameraY);
 				madevisitors::draw(gAct, cameraX, cameraY);
 				robotnikland::draw(gAct, cameraX, cameraY);

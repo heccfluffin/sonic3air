@@ -206,6 +206,8 @@ namespace n3ds
 						daily.mTheme = madeact::ROBOTNIKLAND;			// The other days stay the same as in older builds
 					if (daily.mTheme == 2 && (daily.mSeed >> 20) % 2 == 0)
 						daily.mTheme = madeact::SNOW_ZONE;
+					if (daily.mTheme == 4 && (daily.mSeed >> 20) % 2 == 0)
+						daily.mTheme = madeact::TUNE_ZONE;
 					madeact::getTheme(daily.mTheme, daily.mZone, daily.mAct);
 				}
 				if (daily.mIsDoom)

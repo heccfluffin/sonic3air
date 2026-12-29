@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSMadeBackdrop.h"
+#include "sonic3air/data/N3DSMadeMusic.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 
 #include "oxygen/application/video/VideoOut.h"
@@ -98,6 +99,8 @@ namespace n3ds
 
 			void updateSnowmen(const Act& act, int cameraX, int screenWidth)
 			{
+				if (act.mSnow != Act::Snow::FOREST)
+					return;
 				if (gSnowmen.empty())
 				{
 					for (const madeact::Decor& decor : act.mDecors)
@@ -160,10 +163,9 @@ namespace n3ds
 
 			void prepareSnow(const Act& act)
 			{
-				const bool isCave = (act.mSnow == Act::Snow::CAVE);
 				for (int k = 0; k < snowzone::NUM_LAYERS; ++k)
 				{
-					const snowzone::Layer layer = snowzone::paintLayer(k, isCave);
+					const snowzone::Layer layer = snowzone::paintLayer(k, act.mSnow);
 					gSnowLayers[k].mKey = rmx::getMurmur2_64(String(0, "n3ds_madebackdrop_snow_%d", k));
 					gSnowLayers[k].mWidth = layer.mPicture.mWidth;
 					gSnowLayers[k].mY = layer.mY;
@@ -172,7 +174,7 @@ namespace n3ds
 				}
 				for (int k = 0; k < snowzone::NUM_DECORS; ++k)
 				{
-					const snowzone::Picture picture = snowzone::paintDecor(k, isCave);
+					const snowzone::Picture picture = snowzone::paintDecor(k, act.mSnow);
 					gDecorKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_madebackdrop_decor_%d", k));
 					gDecorWidths[k] = picture.mWidth;
 					setPicture(gDecorKeys[k], picture, Vec2i(picture.mWidth / 2, picture.mHeight));
@@ -201,8 +203,9 @@ namespace n3ds
 					if (place.x > -40 && place.x < screenWidth + 40 && place.y > -4 && place.y < 300)
 						spriteManager.drawCustomSprite(gDecorKeys[snowzone::SNOWMAN], place, 0, snowman.mFlipped ? 0x01 : 0x00, 0x1c00, Color::WHITE);
 				}
-				for (const madeact::Decor& decor : act.mDecors)
+				for (size_t index = 0; index < act.mDecors.size(); ++index)
 				{
+					const madeact::Decor& decor = act.mDecors[index];
 					if (decor.mKind == snowzone::SNOWMAN && act.mSnow == Act::Snow::FOREST)
 						continue;
 					const int x = decor.mX - cameraX;
@@ -212,7 +215,8 @@ namespace n3ds
 					const int half = gDecorWidths[decor.mKind] / 2 + 2;
 					if (x < -half || x > screenWidth + half || y < -4 || y > 420)
 						continue;
-					spriteManager.drawCustomSprite(gDecorKeys[decor.mKind], Vec2i(x, y), 0, decor.mFlipped ? 0x01 : 0x00, 0x1c00, Color::WHITE);
+					const mademusic::Pose pose = mademusic::getPose(index);
+					spriteManager.drawCustomSprite(gDecorKeys[decor.mKind], Vec2i(x, y), 0, decor.mFlipped ? 0x01 : 0x00, 0x1c00, Color::WHITE, pose.mAngle, pose.mScale);
 				}
 			}
 

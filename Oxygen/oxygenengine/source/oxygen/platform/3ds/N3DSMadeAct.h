@@ -210,7 +210,7 @@ namespace n3ds
 			std::vector<uint16_t> mBlockNumbers;
 
 			// The snow zone paints everything on its own, see "N3DSSnowZone"
-			enum class Snow : uint8_t { NONE = 0, FOREST, CAVE };
+			enum class Snow : uint8_t { NONE = 0, FOREST, CAVE, GARDEN, BOX };		// The last two are the zone made of music
 			Snow mSnow = Snow::NONE;
 			std::vector<uint8_t> mTiles;		// Patterns, 32 bytes each...
 			std::vector<uint16_t> mTileNumbers;	// ... and where they go
@@ -228,6 +228,7 @@ namespace n3ds
 		static const int ROBOTNIKLAND = 7;			// Carnival Night, under new management
 		static const uint8_t SNOW_MUSIC = 0x20;		// It gets the number of a song that only the Competition mode has, and that one is replaced while the act is there
 		static const int SNOW_ZONE = 8;				// Frostpine: IceCap's hills, but everything on them is new. A forest, then a cave
+		static const int TUNE_ZONE = 9;				// Chimewood: the same with Marble Garden's hills. A garden made of instruments, then the inside of a music box
 		// Other places that borrow one of the game's acts, for the notes to friends as well
 		static const uint8_t CODE_GOLDEN_VAULT = 0xd0;
 		static const uint8_t CODE_ESCAPE_ZONE = 0xd1;

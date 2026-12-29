@@ -274,20 +274,23 @@ uint64 AudioOut::prepareWawarioMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
-uint64 AudioOut::prepareSnowMusic(bool isCave)
+uint64 AudioOut::prepareSnowMusic(int number)
 {
-	static const std::string SONG_KEYS[2] = { "n3ds_frostpine_music", "n3ds_icecave_music" };
+	static const std::string SONG_KEYS[4] = { "n3ds_frostpine_music", "n3ds_icecave_music", "n3ds_chimewood_music", "n3ds_musicbox_music" };
+	number = clamp(number, 0, 3);
 #if defined(PLATFORM_3DS)
-	// The Act Machine's snow zone: a forest, and the cave below it. See build/_3ds/music/frostpine.py and icecave.py
-	static bool isAdded[2] = { false, false };
-	if (!isAdded[isCave ? 1 : 0])
+	// The Act Machine's snow zone: a forest, and the cave below it. And the zone made of music.
+	//  See build/_3ds/music/frostpine.py, icecave.py, chimewood.py and musicbox.py
+	static bool isAdded[4] = { false, false, false, false };
+	static const wchar_t* const FILES[4] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox" };
+	if (!isAdded[number])
 	{
-		isAdded[isCave ? 1 : 0] = true;
-		mAudioCollection.addEmulatedMusicFile(SONG_KEYS[isCave ? 1 : 0], isCave ? L"n3ds:icecave" : L"n3ds:frostpine", 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		isAdded[number] = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEYS[number], FILES[number], 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
 		determineActiveSourceRegistrations();
 	}
 #endif
-	return rmx::getMurmur2_64(SONG_KEYS[isCave ? 1 : 0]);
+	return rmx::getMurmur2_64(SONG_KEYS[number]);
 }
 
 void AudioOut::setReplacement(uint64 sfxId, uint64 replacement)
