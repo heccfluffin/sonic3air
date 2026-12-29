@@ -105,6 +105,22 @@ struct BlitterHelper
 	// but see-through pixels (most of a text) take next to no time.
 	static inline void blendLineAlphaTinted(uint32* RESTRICT dst, const uint32* RESTRICT src, size_t numPixels, const int* mult)
 	{
+		if (mult[0] == mult[1] && mult[0] == mult[2] && mult[0] >= 0 && mult[0] <= 0x100 && mult[3] == 0x100)
+		{
+			// Just darker (or like it is), which can't get out of range: red and blue at once, and without looking for repeated colors
+			const uint32 factor = (uint32)mult[0];
+			for (size_t x = 0; x < numPixels; ++x)
+			{
+				const uint32 color = src[x];
+				const uint32 alpha = color >> 24;
+				if (alpha == 0)
+					continue;
+				const uint32 tinted = ((((color & 0x00ff00ff) * factor) >> 8) & 0x00ff00ff) | ((((color & 0x0000ff00) * factor) >> 8) & 0x0000ff00);
+				dst[x] = (alpha == 0xff) ? (tinted | (dst[x] & 0xff000000)) : blendColors(tinted, dst[x], alpha);
+			}
+			return;
+		}
+
 		uint32 lastColor = 0;		// Often there are several pixels in a row with the same color
 		uint32 lastTinted = 0;
 		for (size_t x = 0; x < numPixels; ++x)

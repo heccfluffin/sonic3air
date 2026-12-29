@@ -79,8 +79,12 @@ namespace n3ds
 				int mArrow = 0;							// Where they went: -1 left, 1 right, 2 up or down
 			};
 			uint64 getState();
+			uint64 getBaseState() const;
+			Area updateMap(uint32* canvas, bool everything);
+			bool isMoving() const						{ return mMode == Mode::MAP && nullptr != mGame && mGame->getNumPlayers() > 0 && !mGame->getPlayer(mMe).mChecks && !isWithoutRadio(); }
 			void drawAll();
 			void drawMap();
+			void drawMovingParts();
 			void drawJobs();
 			void drawNotes();
 			void drawTalk();
@@ -119,6 +123,12 @@ namespace n3ds
 			int mSwapWho = -1;
 			LittleGame::Controls mControls;
 			uint64 mLastState = 0;
+			// While playing: everything that stays the same for a while, what's on the way to the screen, and when to look again
+			std::vector<uint32> mBase;
+			std::vector<uint32> mWork;
+			uint64 mLastBase = 0;
+			bool mHasBase = false;
+			int mPause = 0;
 			uint32 mTicks = 0;
 		};
 	}

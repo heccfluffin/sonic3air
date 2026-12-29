@@ -27,6 +27,9 @@ namespace n3ds
 
 			const int MAX_TRAIL = 150;
 			const int VOTE_BUTTONS_Y = 201;
+			const int MAP_TOP = 26;						// The rows of the map in which something moves
+			const int MAP_BOTTOM = 174;
+			const int MAP_PAUSE = 3;					// Frames from one look at the map to the next one
 			const uint32 REMEMBERED = 75 * TICKS;		// Longer ago doesn't help anymore
 
 			std::string shorten(Font& font, std::string text, int width)
@@ -99,6 +102,10 @@ namespace n3ds
 			}
 			if (touch.mDown && mMode != Mode::JOB)
 				choose(touch.mX, touch.mY);
+			mParts.clear();
+			if (isMoving())
+				return updateMap((uint32*)canvas, everything);
+			mHasBase = false;
 			if (isMap() && nullptr != mGame && mGame->getNumPlayers() > 0)
 				collectFaces();
 
@@ -113,6 +120,109 @@ namespace n3ds
 			area.mWidth = gear::Canvas::WIDTH;
 			area.mHeight = gear::Canvas::HEIGHT;
 			return area;
+		}
+
+		uint64 Board::getBaseState() const
+		{
+			// Everything on the map page that isn't drawn by "drawMovingParts"
+			uint64 state = 1;
+			const auto add = [&](int64 value)  { state = state * 1099511628211ull + (uint64)(value + 77); };
+			const Player& player = mGame->getPlayer(mMe);
+			add((int64)rmx::getMurmur2_64(mTitle));
+			add((int64)rmx::getMurmur2_64(mOtherLabel));
+			add(mMe);
+			add(player.mIsSpy);
+			add(player.mIsOut);
+			for (const Job& job : player.mJobs)
+				add(job.mStation * 2 + (job.mDone ? 1 : 0));
+			for (const Job& trick : mGame->getTricks())
+				add(trick.mStation * 2 + (trick.mDone ? 1 : 0));
+			add(!mOtherLabel.empty() && mGame->canUseOther(mMe));
+			for (int k = 1; k <= 4; ++k)
+				add(canSabotage((Sabotage)k));
+			add(mChoosesSabotage ? (1 + mGame->getSabotagePause() / TICKS + mGame->getDoorPause() / TICKS * 100) : 0);
+			add(mChoosesDoor ? (1 + ((mTicks / 24) & 1)) : 0);
+			for (int room = 0; room < NUM_ROOMS; ++room)
+				add(mGame->getDoorTicks(room) > 0);
+			return state;
+		}
+
+		bottomscreen::Page::Area Board::updateMap(uint32* canvas, bool everything)
+		{
+			// Somebody's always walking around, and drawing the whole page takes longer than a frame. So everything that stays the same is kept as a
+			// picture, the rest gets drawn over a copy of it, and only the parts that look different then go to the screen
+			const int WIDTH = gear::Canvas::WIDTH;
+			const int HEIGHT = gear::Canvas::HEIGHT;
+			const uint64 base = getBaseState();
+			const bool isNew = (everything || !mHasBase || base != mLastBase);
+			if (!isNew && --mPause > 0)
+				return Area();
+			mPause = MAP_PAUSE;
+			collectFaces();
+			const uint64 state = getState();
+			if (!isNew && state == mLastState)
+				return Area();
+			mLastState = state;
+			mLastBase = base;
+			mBase.resize((size_t)(WIDTH * HEIGHT));
+			mWork.resize((size_t)(WIDTH * HEIGHT));
+			if (isNew)
+			{
+				mHasBase = true;
+				mCanvas.setPixels(&mBase[0]);
+				drawAll();
+				mWork = mBase;
+			}
+			else
+				memcpy(&mWork[MAP_TOP * WIDTH], &mBase[MAP_TOP * WIDTH], (size_t)((MAP_BOTTOM - MAP_TOP) * WIDTH) * sizeof(uint32));
+			mCanvas.setPixels(&mWork[0]);
+			mCanvas.setClip(Recti(0, MAP_TOP, WIDTH, MAP_BOTTOM - MAP_TOP));
+			drawMovingParts();
+			mCanvas.resetClip();
+			mCanvas.setPixels(canvas);
+
+			Area area;
+			area.mWidth = WIDTH;
+			area.mHeight = HEIGHT;
+			if (everything)
+			{
+				memcpy(canvas, &mWork[0], (size_t)(WIDTH * HEIGHT) * sizeof(uint32));
+				return area;
+			}
+			const int TILE_WIDTH = 16;
+			const int TILE_HEIGHT = 8;
+			const int first = isNew ? 0 : (MAP_TOP / TILE_HEIGHT * TILE_HEIGHT);
+			const int last = isNew ? HEIGHT : MAP_BOTTOM;
+			for (int y = first; y < last; y += TILE_HEIGHT)
+			{
+				bool isLonger = false;				// The tile to the left has changed as well
+				for (int x = 0; x < WIDTH; x += TILE_WIDTH)
+				{
+					bool differs = false;
+					for (int row = y; row < y + TILE_HEIGHT; ++row)
+					{
+						const uint32* source = &mWork[x + row * WIDTH];
+						uint32* target = &canvas[x + row * WIDTH];
+						if (!differs && memcmp(source, target, TILE_WIDTH * sizeof(uint32)) == 0)
+							continue;
+						differs = true;
+						memcpy(target, source, TILE_WIDTH * sizeof(uint32));
+					}
+					if (differs && isLonger)
+						mParts.back().mWidth += TILE_WIDTH;
+					else if (differs)
+					{
+						Area part;
+						part.mX = x;
+						part.mY = y;
+						part.mWidth = TILE_WIDTH;
+						part.mHeight = TILE_HEIGHT;
+						mParts.push_back(part);
+					}
+					isLonger = differs;
+				}
+			}
+			return mParts.empty() ? Area() : area;
 		}
 
 		Board::Pick Board::takePick()
@@ -602,17 +712,14 @@ namespace n3ds
 
 		void Board::drawMap()
 		{
-			const Player& player = mGame->getPlayer(mMe);
 			const bool isMeeting = (mMode == Mode::NOTES);
 			const bool blink = ((mTicks / 24) & 1) != 0;
-			const int here = player.getRoom();
 			for (int room = 0; room < NUM_ROOMS; ++room)
 			{
 				const Recti rect = getRoomRect(room);
-				const bool broken = !isMeeting && (mGame->getSabotage() != Sabotage::NONE && getRepairRoom(mGame->getSabotage()) == room);
 				const bool found = isMeeting && (mGame->getMeetingPlace() == room);
 				const bool chosen = isMeeting && (mPlace == room);
-				mCanvas.fill(rect, chosen ? rgb(0x907820) : broken ? (blink ? rgb(0xb42424) : rgb(0x601018)) : found ? rgb(0x681828) : (room == here && !isMeeting) ? rgb(0x304888) : rgb(0x18204a));
+				mCanvas.fill(rect, chosen ? rgb(0x907820) : found ? rgb(0x681828) : rgb(0x18204a));
 				if (chosen)
 				{
 					mCanvas.fill(Recti(rect.x, rect.y, rect.width, 1), rgb(0xffe880));
@@ -638,15 +745,6 @@ namespace n3ds
 				}
 			}
 
-			// Where the player has been, darker for longer ago. Under everything that's to be read or tapped, and only inside of the rooms
-			for (size_t k = 0; k < mTrail.size(); ++k)
-			{
-				const Recti rect = getRoomRect(getRoomAt(mTrail[k].x, mTrail[k].y));
-				const int strength = 60 + (int)(k * 180 / mTrail.size());
-				const int x = clamp(toMapX(mTrail[k].x) - 1, rect.x, rect.x + rect.width - 2);
-				const int y = clamp(toMapY(mTrail[k].y) - 4, rect.y + 1, rect.y + rect.height - 5);
-				mCanvas.fill(Recti(x, y, 2, 2), mix(rgb(0x18204a), rgb(0x60ff78), strength));
-			}
 			for (int room = 0; room < NUM_ROOMS; ++room)
 			{
 				const Recti rect = getRoomRect(room);
@@ -684,6 +782,54 @@ namespace n3ds
 				}
 			}
 
+			if (isMeeting)
+				drawMovingParts();
+		}
+
+		void Board::drawMovingParts()
+		{
+			const Player& player = mGame->getPlayer(mMe);
+			const bool isMeeting = (mMode == Mode::NOTES);
+			const bool blink = ((mTicks / 24) & 1) != 0;
+
+			// The room the player is in, and the one where something has to be repaired. Just what's empty in them gets another color
+			const uint32 EMPTY = rgb(0x18204a);
+			const int here = isMeeting ? -1 : player.getRoom();
+			const int broken = (!isMeeting && mGame->getSabotage() != Sabotage::NONE) ? getRepairRoom(mGame->getSabotage()) : -1;
+			for (int room = 0; room < NUM_ROOMS; ++room)
+			{
+				if (room != here && room != broken)
+					continue;
+				const Recti rect = getRoomRect(room);
+				const uint32 color = (room == broken) ? (blink ? rgb(0xb42424) : rgb(0x601018)) : rgb(0x304888);
+				for (int y = rect.y; y < rect.y + rect.height; ++y)
+				{
+					for (int x = rect.x; x < rect.x + rect.width; ++x)
+					{
+						uint32& pixel = mCanvas.access(x, y);
+						if (pixel == EMPTY)
+							pixel = color;
+					}
+				}
+			}
+
+			// Where the player has been, darker for longer ago. Only where nothing's to be read, and only inside of the rooms. The latest first, as
+			// a place that already has a dot isn't empty anymore
+			for (size_t k = mTrail.size(); k-- > 0; )
+			{
+				const int room = getRoomAt(mTrail[k].x, mTrail[k].y);
+				const Recti rect = getRoomRect(room);
+				const uint32 empty = (room == broken) ? (blink ? rgb(0xb42424) : rgb(0x601018)) : (room == here) ? rgb(0x304888) : (isMeeting && mPlace == room) ? rgb(0x907820) : (isMeeting && mGame->getMeetingPlace() == room) ? rgb(0x681828) : EMPTY;
+				const uint32 color = mix(EMPTY, rgb(0x60ff78), (60 + (int)(k * 180 / mTrail.size())) & ~15);
+				const int left = clamp(toMapX(mTrail[k].x) - 1, rect.x, rect.x + rect.width - 2);
+				const int top = clamp(toMapY(mTrail[k].y) - 4, rect.y + 1, rect.y + rect.height - 5);
+				for (int i = 0; i < 4; ++i)
+				{
+					uint32& pixel = mCanvas.access(left + (i & 1), top + (i >> 1));
+					if (pixel == empty)
+						pixel = color;
+				}
+			}
 			for (const Face& face : mShownFaces)
 			{
 				const bool chosen = isMeeting && (mWho == face.mWho);

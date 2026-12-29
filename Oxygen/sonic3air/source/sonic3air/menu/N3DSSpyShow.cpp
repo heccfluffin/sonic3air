@@ -132,6 +132,17 @@ namespace n3ds
 
 			void drawBox(Drawer& drawer, const Recti& rect, const Color& border, const Color& inside)
 			{
+				if (border.a >= 1.0f && rect.width > 4 && rect.height > 4)
+				{
+					// The border's color also shines through the inside a bit, so nothing that's behind the box can be seen: no blending necessary
+					const float a = saturate(inside.a);
+					drawer.drawRect(Recti(rect.x + 2, rect.y, rect.width - 4, 2), border);
+					drawer.drawRect(Recti(rect.x + 2, rect.y + rect.height - 2, rect.width - 4, 2), border);
+					drawer.drawRect(Recti(rect.x, rect.y + 2, 2, rect.height - 4), border);
+					drawer.drawRect(Recti(rect.x + rect.width - 2, rect.y + 2, 2, rect.height - 4), border);
+					drawer.drawRect(Recti(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4), Color(border.r + (inside.r - border.r) * a, border.g + (inside.g - border.g) * a, border.b + (inside.b - border.b) * a));
+					return;
+				}
 				drawer.drawRect(Recti(rect.x + 2, rect.y, rect.width - 4, rect.height), border);
 				drawer.drawRect(Recti(rect.x, rect.y + 2, 2, rect.height - 4), border);
 				drawer.drawRect(Recti(rect.x + rect.width - 2, rect.y + 2, 2, rect.height - 4), border);
@@ -2502,7 +2513,9 @@ namespace n3ds
 		void Show::render(float alpha)
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();
-			drawer.drawRect(Recti(0, 0, 400, 240), Color(0.03f, 0.03f, 0.1f, alpha));
+			const bool isOnShip = (mState == State::GAME && !isMeeting() && mGame.getPhase() != Phase::REVEAL);
+			if (!isOnShip || alpha < 1.0f)
+				drawer.drawRect(Recti(0, 0, 400, 240), Color(0.03f, 0.03f, 0.1f, alpha));		// The ship fills the screen on its own
 			switch (mState)
 			{
 				case State::LOBBY:
@@ -2800,7 +2813,22 @@ namespace n3ds
 			const int shake = (mShake > 0.0f) ? (((int)(mShake * 30.0f) & 1) ? 2 : -2) : 0;
 			const int left = roundToInt(mCamera.x);
 			const int top = roundToInt(mCamera.y) + shake;
-			mArt.drawSky((int)(mClock * 26.0f) + left / 4, Recti(0, 0, 400, 240), Color(0.8f, 0.8f, 0.9f, alpha));
+			// The sky is only drawn where it's to be seen: around the rooms, not behind them
+			const Recti screen(0, 0, 400, 240);
+			const Recti rooms = Recti::getIntersection(screen, Recti(-left, -top, getMap().getWidth(), getMap().getHeight()));
+			const Recti around[4] = { Recti(0, 0, 400, rooms.y), Recti(0, rooms.y + rooms.height, 400, 240 - rooms.y - rooms.height), Recti(0, rooms.y, rooms.x, rooms.height), Recti(rooms.x + rooms.width, rooms.y, 400 - rooms.x - rooms.width, rooms.height) };
+			const bool isCovering = (alpha >= 1.0f);
+			for (int k = 0; k < ((isCovering && !rooms.isEmpty()) ? 4 : 1); ++k)
+			{
+				const Recti& part = (isCovering && !rooms.isEmpty()) ? around[k] : screen;
+				if (part.width <= 0 || part.height <= 0)
+					continue;
+				if (isCovering)
+					drawer.drawRect(part, Color(0.03f, 0.03f, 0.1f));
+				drawer.pushScissor(part);
+				mArt.drawSky((int)(mClock * 26.0f) + left / 4, screen, Color(0.8f, 0.8f, 0.9f, alpha));
+				drawer.popScissor();
+			}
 			const Player& me = mGame.getPlayer(mMe);
 			const bool alarm = (mGame.getSabotage() == Sabotage::ENGINE) && std::fmod(mClock, 1.0f) < 0.5f;
 			for (int room = 0; room < NUM_ROOMS; ++room)
@@ -2965,9 +2993,20 @@ namespace n3ds
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			const bool isVitals = (mCoverStation < 0);
 			const float open = mCover * (2.0f - mCover);
-			drawer.drawRect(Recti(0, 0, 400, 240), Color(0.0f, 0.0f, 0.03f, alpha * 0.72f * open));
 			const int y = 38 + roundToInt((1.0f - open) * 200.0f);
 			const Recti box(28, y, 344, 160);
+			// Darker around it. What's behind it can't be seen anyway (except for the corners, those are round)
+			const Recti behind(box.x + 2, box.y + 2, box.width - 4, std::min(box.height - 4, 240 - box.y - 2));
+			const Color shade(0.0f, 0.0f, 0.03f, alpha * 0.72f * open);
+			if (alpha >= 1.0f && behind.height > 0)
+			{
+				drawer.drawRect(Recti(0, 0, 400, behind.y), shade);
+				drawer.drawRect(Recti(0, behind.y + behind.height, 400, 240 - behind.y - behind.height), shade);
+				drawer.drawRect(Recti(0, behind.y, behind.x, behind.height), shade);
+				drawer.drawRect(Recti(behind.x + behind.width, behind.y, 400 - behind.x - behind.width, behind.height), shade);
+			}
+			else
+				drawer.drawRect(Recti(0, 0, 400, 240), shade);
 			drawBox(drawer, box, withAlpha(0x98a0c0, alpha), withAlpha(0x39415f, alpha));
 			for (int k = 0; k < 4; ++k)
 			{
@@ -4065,7 +4104,20 @@ namespace n3ds
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			const bool isVoting = (mGame.getPhase() == Phase::VOTING);
 			const Player& me = mGame.getPlayer(mMe);
-			mArt.drawRoom(getMap().mHall, -8, 40, Color(0.3f, 0.3f, 0.4f, alpha));
+			const Recti chatBox(4, 18, 392, 166);
+			if (isVoting || alpha < 1.0f)
+				mArt.drawRoom(getMap().mHall, -8, 40, Color(0.3f, 0.3f, 0.4f, alpha));
+			else
+			{
+				// Just what can be seen of it around the chat (whose corners are round)
+				const Recti around[3] = { Recti(0, 40, chatBox.x + 2, chatBox.y + chatBox.height - 42), Recti(chatBox.x + chatBox.width - 2, 40, 402 - chatBox.x - chatBox.width, chatBox.y + chatBox.height - 42), Recti(0, chatBox.y + chatBox.height - 2, 400, 194 - chatBox.y - chatBox.height) };
+				for (const Recti& part : around)
+				{
+					drawer.pushScissor(part);
+					mArt.drawRoom(getMap().mHall, -8, 40, Color(0.3f, 0.3f, 0.4f, alpha));
+					drawer.popScissor();
+				}
+			}
 
 			const int seconds = (isVoting ? mGame.getVotingTicksLeft() : mGame.getTalkingTicksLeft()) / TICKS;
 			drawer.printText(global::mOxyfontRegular, Recti(6, 5, 0, 10), isVoting ? "WHO IS THE SPY?" : "THE MEETING", 4, withAlpha(GOLD, alpha));
@@ -4121,7 +4173,7 @@ namespace n3ds
 				drawer.printText(global::mOxyfontSmall, Recti(230, 5, 0, 10), mNames[thinking] + " is thinking" + std::string((size_t)(mClock * 3.0f) % 4, '.'), 5, withAlpha(BLUE, alpha));
 			else
 				drawCaller();
-			renderChat(Recti(4, 18, 392, 166), alpha);
+			renderChat(chatBox, alpha);
 			renderEverybody(186, alpha);
 			renderShout(alpha);
 		}

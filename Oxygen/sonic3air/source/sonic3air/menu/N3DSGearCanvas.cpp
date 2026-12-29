@@ -1195,11 +1195,11 @@ namespace n3ds
 
 		void Canvas::fill(const Recti& rect, uint32 color)
 		{
-			for (int y = std::max(rect.y, mClip.y); y < std::min(rect.y + rect.height, mClip.y + mClip.height); ++y)
-			{
-				for (int x = std::max(rect.x, mClip.x); x < std::min(rect.x + rect.width, mClip.x + mClip.width); ++x)
-					mPixels[x + y * WIDTH] = color;
-			}
+			const int x0 = std::max(rect.x, mClip.x);
+			const int x1 = std::min(rect.x + rect.width, mClip.x + mClip.width);
+			const int y1 = std::min(rect.y + rect.height, mClip.y + mClip.height);
+			for (int y = std::max(rect.y, mClip.y); y < y1 && x0 < x1; ++y)
+				std::fill(mPixels + x0 + y * WIDTH, mPixels + x1 + y * WIDTH, color);
 		}
 
 		void Canvas::blend(int x, int y, uint32 color, int alpha)
@@ -1352,6 +1352,8 @@ namespace n3ds
 				for (int x = 0; x < mTextBitmap.getWidth(); ++x)
 				{
 					const uint32 pixel = mTextBitmap.getPixel(x, y);
+					if ((pixel >> 24) == 0)
+						continue;
 					const uint32 tinted = ((pixel & 0xff) * (color & 0xff) / 255) | (((pixel >> 8 & 0xff) * (color >> 8 & 0xff) / 255) << 8) | (((pixel >> 16 & 0xff) * (color >> 16 & 0xff) / 255) << 16);
 					blend(position.x + x, position.y + y, tinted, (int)(pixel >> 24));
 				}

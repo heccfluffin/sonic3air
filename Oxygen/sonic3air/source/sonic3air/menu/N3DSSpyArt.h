@@ -94,6 +94,7 @@ namespace n3ds
 			struct Repair { int mColumn = 0; Recti mRect; std::vector<uint32> mPixels; };		// What was there before
 			std::vector<Repair> mRepairs;
 			std::unique_ptr<Picture> mLogo;
+			bool mSkyIsOpaque = false;
 			std::unique_ptr<Picture> mSky;
 			std::unique_ptr<DrawerTexture> mParts;
 			std::unique_ptr<Picture> mCapsule;

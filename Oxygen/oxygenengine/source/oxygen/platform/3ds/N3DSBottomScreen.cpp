@@ -721,7 +721,7 @@ namespace n3ds
 			}
 
 			// What the page changed
-			void showCanvas(const Page::Area& area)
+			void showCanvas(const Page::Area& area, const std::vector<Page::Area>* parts = nullptr)
 			{
 				if (gNeedsFullRedraw)
 					setupScreen();
@@ -731,21 +731,32 @@ namespace n3ds
 				if (nullptr == framebuffer || width != SCREEN_HEIGHT || height != SCREEN_WIDTH)
 					return;
 				gNeedsFullRedraw = false;
-				const int x0 = std::min(std::max(area.mX, 0), SCREEN_WIDTH);
-				const int x1 = std::min(std::max(area.mX + area.mWidth, 0), SCREEN_WIDTH);
-				const int y0 = std::min(std::max(area.mY, 0), SCREEN_HEIGHT);
-				const int y1 = std::min(std::max(area.mY + area.mHeight, 0), SCREEN_HEIGHT);
-				if (x0 >= x1 || y0 >= y1)
-					return;
-				for (int x = x0; x < x1; ++x)
+				int first = SCREEN_WIDTH;
+				int last = 0;
+				const size_t count = (nullptr == parts || parts->empty()) ? 1 : parts->size();
+				for (size_t k = 0; k < count; ++k)
 				{
-					const uint32_t* src = &gCanvas[x + y0 * SCREEN_WIDTH];
-					u16* dst = &framebufferPixel(framebuffer, x, y0);
-					for (int y = y0; y < y1; ++y, src += SCREEN_WIDTH, --dst)
-						*dst = dimmed((u16)(((*src & 0xf8) << 8) | ((*src >> 5) & 0x07e0) | ((*src >> 19) & 0x001f)));
+					const Page::Area& part = (nullptr == parts || parts->empty()) ? area : (*parts)[k];
+					const int x0 = std::min(std::max(part.mX, 0), SCREEN_WIDTH);
+					const int x1 = std::min(std::max(part.mX + part.mWidth, 0), SCREEN_WIDTH);
+					const int y0 = std::min(std::max(part.mY, 0), SCREEN_HEIGHT);
+					const int y1 = std::min(std::max(part.mY + part.mHeight, 0), SCREEN_HEIGHT);
+					if (x0 >= x1 || y0 >= y1)
+						continue;
+					for (int x = x0; x < x1; ++x)
+					{
+						const uint32_t* src = &gCanvas[x + y0 * SCREEN_WIDTH];
+						u16* dst = &framebufferPixel(framebuffer, x, y0);
+						for (int y = y0; y < y1; ++y, src += SCREEN_WIDTH, --dst)
+							*dst = dimmed((u16)(((*src & 0xf8) << 8) | ((*src >> 5) & 0x07e0) | ((*src >> 19) & 0x001f)));
+					}
+					first = std::min(first, x0);
+					last = std::max(last, x1);
 				}
+				if (first >= last)
+					return;
 				// Only the columns in question
-				GSPGPU_FlushDataCache(&framebuffer[x0 * SCREEN_HEIGHT], (u32)(x1 - x0) * SCREEN_HEIGHT * 2);
+				GSPGPU_FlushDataCache(&framebuffer[first * SCREEN_HEIGHT], (u32)(last - first) * SCREEN_HEIGHT * 2);
 				gfxScreenSwapBuffers(GFX_BOTTOM, false);
 			}
 
@@ -986,7 +997,7 @@ namespace n3ds
 				const bool everything = gNeedsFullRedraw;
 				const Page::Area area = gPage->updatePage(pageTouch, gCanvas, everything);
 				if (nullptr != gPage && area.mWidth > 0)		// It may have closed itself
-					showCanvas(area);
+					showCanvas(area, &gPage->mParts);
 				return Request::NONE;
 			}
 

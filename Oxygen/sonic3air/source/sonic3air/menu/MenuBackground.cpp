@@ -201,6 +201,13 @@ void MenuBackground::render()
 	const float titleLeft  = interpolate(splitMin, splitMax, saturate(normalizedTitleLeft));
 	const float titleRight = interpolate(splitMin, splitMax, saturate(normalizedTitleRight));
 
+#if defined(PLATFORM_3DS)
+	// A show over the whole screen: drawing all this behind it would only cost time
+	const bool isCovered = m3DSMenu->coversEverything();
+#else
+	const bool isCovered = false;
+#endif
+
 	// Layers
 	{
 		if (titleLeft < titleRight)
@@ -233,17 +240,17 @@ void MenuBackground::render()
 			}
 		}
 
-		if (splitLight < splitBlue)
+		if (splitLight < splitBlue && !isCovered)
 		{
 			detail::drawQuad(drawer, splitLight, splitBlue, global::mDataSelectBackground);
 		}
 
-		if (splitBlue < splitMax)
+		if (splitBlue < splitMax && !isCovered)
 		{
 			detail::drawQuad(drawer, splitBlue, splitMax, global::mLevelSelectBackground);
 		}
 
-		if (splitAlter > splitMin)
+		if (splitAlter > splitMin && !isCovered)
 		{
 			detail::drawQuad(drawer, splitMin, splitAlter, global::mDataSelectAltBackground);
 		}
@@ -252,6 +259,7 @@ void MenuBackground::render()
 	// Separators
 	drawer.setSamplingMode(SamplingMode::BILINEAR);
 	drawer.setWrapMode(TextureWrapMode::REPEAT);
+	if (!isCovered)
 	{
 		const float separatorAnimationOffset = -mAnimationTimer * 3.0f;
 
@@ -273,7 +281,7 @@ void MenuBackground::render()
 	drawer.setSamplingMode(SamplingMode::POINT);
 	drawer.setWrapMode(TextureWrapMode::CLAMP);
 
-	if (mPreviewVisibility > 0.0f)
+	if (mPreviewVisibility > 0.0f && !isCovered)
 	{
 		for (int i = 0; i < 2; ++i)
 		{

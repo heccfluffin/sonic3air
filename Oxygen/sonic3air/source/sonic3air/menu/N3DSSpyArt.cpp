@@ -567,6 +567,9 @@ namespace n3ds
 					width *= 2;
 					paintStars(bitmap, 130);
 				}
+				mSkyIsOpaque = true;
+				for (int k = 0; k < bitmap.getWidth() * bitmap.getHeight(); ++k)
+					mSkyIsOpaque = mSkyIsOpaque && (bitmap.getData()[k] >> 24) == 0xff;
 				sky->mTexture.bitmapUpdated();
 				sky->mSize = Vec2i(width, 128);
 				mSky = std::move(sky);
@@ -854,8 +857,16 @@ namespace n3ds
 		void Art::drawRoom(int room, int x, int y, const Color& color)
 		{
 			std::unique_ptr<DrawerTexture>& column = mColumns[room % ATLAS_COLUMNS];
-			if (column)
-				EngineMain::instance().getDrawer().drawRect(Recti(x, y, W, H), *column, Recti(0, room / ATLAS_COLUMNS * H, W, H), color);
+			if (!column)
+				return;
+			// There's nothing to see through in a room, so one in full light is a plain copy
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const bool isPlain = (color.r >= 1.0f && color.g >= 1.0f && color.b >= 1.0f && color.a >= 1.0f);
+			if (isPlain)
+				drawer.setBlendMode(BlendMode::OPAQUE);
+			drawer.drawRect(Recti(x, y, W, H), *column, Recti(0, room / ATLAS_COLUMNS * H, W, H), isPlain ? Color::WHITE : color);
+			if (isPlain)
+				drawer.setBlendMode(BlendMode::ALPHA);
 		}
 
 		void Art::setBackdrop(int station)
@@ -883,9 +894,14 @@ namespace n3ds
 				return;
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			drawer.pushScissor(rect);
+			const bool isPlain = (mSkyIsOpaque && color.a >= 1.0f);		// Then every second line is just a copy of the one above
+			if (isPlain)
+				drawer.setBlendMode(BlendMode::OPAQUE);
 			const int width = mSky->mSize.x * 2;
 			for (int left = rect.x - ((x % width) + width) % width; left < rect.x + rect.width; left += width)
 				drawer.drawRect(Recti(left, rect.y + rect.height - mSky->mSize.y * 2, width, mSky->mSize.y * 2), mSky->mTexture, color);
+			if (isPlain)
+				drawer.setBlendMode(BlendMode::ALPHA);
 			drawer.popScissor();
 		}
 

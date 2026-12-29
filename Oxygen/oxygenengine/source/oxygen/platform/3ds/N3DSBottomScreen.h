@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 
 namespace n3ds
@@ -69,6 +70,9 @@ namespace n3ds
 			// Called each frame. "canvas" has 320 x 240 pixels in ABGR8888 (opaque) and keeps what's in it, "everything" means that it's
 			// new. Returns the part that changed, for the screen.
 			virtual Area updatePage(const Touch& touch, uint32_t* canvas, bool everything) = 0;
+
+			// If there's something in it, only these parts of the area have changed
+			std::vector<Area> mParts;
 		};
 		bool showPage(Page* page);		// nullptr for the controls. False if there's no memory for it
 		bool isShowingPage();

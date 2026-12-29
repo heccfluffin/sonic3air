@@ -43,6 +43,7 @@ public:
 	// takes seconds to respond, which froze the game when the menu got opened for the first time
 	void preload();
 
+	bool coversEverything() const  { return (mState == State::QUIZ || mState == State::SPYGAME || mState == State::CAPSULES) && mQuizFade >= 1.0f; }		// Nothing of the menu's background can be seen
 	inline bool isInQuiz() const  { return mState == State::QUIZ || mState == State::SPYGAME; }		// For the friends' lists
 
 private:
