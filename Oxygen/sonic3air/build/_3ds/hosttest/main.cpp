@@ -6161,7 +6161,8 @@ static void spyRounds()
 					for (size_t n = lines; n < game.getLines().size(); ++n)
 					{
 						const Line& line = game.getLines()[n];
-						isAnswered = isAnswered || ((line.mFrom == who || !needsWho(asking.mSay)) && std::find(asking.mAnswers.begin(), asking.mAnswers.end(), line.mSay) != asking.mAnswers.end());
+						const Say said = (line.mSay == Say::YES || line.mSay == Say::NO) ? (Say)(uint8_t)line.mExtra : (line.mSay == Say::CLAIM) ? Say::MYROLE : line.mSay;		// What it means
+						isAnswered = isAnswered || ((line.mFrom == who || !needsWho(asking.mSay)) && std::find(asking.mAnswers.begin(), asking.mAnswers.end(), said) != asking.mAnswers.end());
 					}
 				}
 				answered += isAnswered ? 1 : 0;

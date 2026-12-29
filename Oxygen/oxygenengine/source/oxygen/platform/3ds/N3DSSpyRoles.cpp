@@ -651,7 +651,7 @@ namespace n3ds
 				case Role::SCIENTIST:		uses = (random(30) == 0);  break;
 				case Role::MEDIC:			uses = (suspicion < 0.30f && random(6) == 0);  break;
 				case Role::VETERAN:			uses = (seenBy == 1 && random(14) == 0);  break;
-				case Role::SHERIFF:			uses = (player.mLover != target && (suspicion > 0.55f || (target >= 0 && mind.mCertain[getLook(index, target)])));  break;
+				case Role::SHERIFF:			uses = (player.mLover != target && (suspicion > 0.48f || (target >= 0 && mind.mCertain[getLook(index, target)])));  break;
 				case Role::DETECTIVE:		uses = (findCapsule(index) >= 0 || random(3) == 0);  break;
 				case Role::GLITCH:			uses = (random(6) == 0);  break;
 				case Role::SHAPESHIFTER:	uses = (seenBy == 0 && random(8) == 0);  break;
