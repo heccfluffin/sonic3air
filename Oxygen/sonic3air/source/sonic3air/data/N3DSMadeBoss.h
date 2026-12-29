@@ -34,6 +34,12 @@ namespace n3ds
 		void update();							// Before each frame of the game
 		void draw();							// After it
 		void render(Drawer& drawer, int width, int height, int pictureTop);		// What's left of it
+
+		// For Robotnik's bigger machines, see N3DSBossMachines
+		enum class Prop : uint8 { BOMB, FLAME, WAVE };
+		void hurtBy(float fromX);
+		void comment(const char* text, int frames);		// Unless he's already talking
+		void drawProp(Prop prop, float x, float y, uint16 queue, const Color& color, float angle, const Vec2f& scale, bool flip, int age);
 	}
 }
 

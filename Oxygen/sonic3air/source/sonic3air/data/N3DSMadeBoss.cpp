@@ -12,6 +12,7 @@
 
 #include "sonic3air/data/N3DSMadeBoss.h"
 #include "sonic3air/data/N3DSBossGuests.h"
+#include "sonic3air/data/N3DSBossMachines.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSMechaBoss.h"
@@ -103,6 +104,7 @@ namespace n3ds
 			int gLevel = 0;
 			Weapon gWeapons[2] = { Weapon::BOMBS, Weapon::DIVE };
 			int gGuestKind = -1;				// See N3DSBossGuests
+			int gMachine = -1;					// See N3DSBossMachines
 			Color gTint = Color::WHITE;
 			bossguests::Guest gGuest;
 			Boss gBoss;
@@ -729,9 +731,14 @@ namespace n3ds
 				}
 			}
 
+			// The machines have their own idea of what the boss is; hits, ways in and out are the same for all of them
+			bossmachines::Body gBody;
+
 			void onBeaten()
 			{
 				++gBoss.mRound;
+				if (gMachine >= 0)
+					bossmachines::onBeaten();
 				gThings.clear();
 				madeguests::removeDropped();
 				changeTheMusic(false);
@@ -743,6 +750,8 @@ namespace n3ds
 				const bool wasAngry = isAngry();
 				--gBoss.mHits;
 				gBoss.mFlash = 36;
+				if (gMachine >= 0)
+					bossmachines::onHit(gBody);
 				if (gBoss.mPhase == Phase::HOVERS)
 					gBoss.mTicks = std::max(gBoss.mTicks, getRest() - 16);		// He doesn't wait for the next one
 				playSound(SFX_HIT);
@@ -757,7 +766,9 @@ namespace n3ds
 				}
 				else if (isAngry() && !wasAngry)
 				{
-					tell("That's IT! Time for WEAPON NUMBER TWO!", 130);
+					if (gMachine >= 0)
+						bossmachines::onAngry();
+					tell((gMachine >= 0) ? bossmachines::getAngryLine((bossmachines::Kind)gMachine) : "That's IT! Time for WEAPON NUMBER TWO!", 130);
 				}
 				else if (gBossSpeech.mFrames < 20)
 				{
@@ -779,9 +790,19 @@ namespace n3ds
 						flyTo(Vec2f((gLeft + gRight) * 0.5f + 60.0f, ground - HIGH - 4.0f + std::sin((float)boss.mAge * 0.06f) * 5.0f), 2.6f, 0.08f);
 						boss.mFacingRight = (character.x > boss.mPosition.x);
 						if (boss.mTicks == 50)
-							tell("My machine builds BOSSES, too! HOHOHO!", 140);
-						if (boss.mTicks > 170)
+							tell((gMachine >= 0) ? bossmachines::getGreeting((bossmachines::Kind)gMachine) : "My machine builds BOSSES, too! HOHOHO!", 140);
+						if (gMachine >= 0)
+						{
+							gBody.mPosition = boss.mPosition;
+							gBody.mFacingRight = boss.mFacingRight;
+							bossmachines::updateEntrance(gBody);
+							if (boss.mTicks > 170)
+								enter(Phase::ATTACKS);
+						}
+						else if (boss.mTicks > 170)
+						{
 							startAttack();
+						}
 						break;
 
 					case Phase::HOVERS:
@@ -798,6 +819,16 @@ namespace n3ds
 					}
 
 					case Phase::ATTACKS:
+						if (gMachine >= 0)
+						{
+							gBody.mIsAngry = isAngry();
+							bossmachines::update(gBody);
+							boss.mPosition = gBody.mPosition;
+							boss.mFacingRight = gBody.mFacingRight;
+							if (boss.mPhase != Phase::ATTACKS)		// Its own weapon has beaten it
+								return;
+							break;
+						}
 						updateWeapon();
 						break;
 
@@ -810,6 +841,13 @@ namespace n3ds
 						}
 						if (boss.mTicks > 150)
 						{
+							if (gMachine >= 0)
+							{
+								// Only the Egg Mobile is left of it
+								for (int k = 0; k < 8; ++k)
+									robotnikraid::spawnExplosion(roundToInt(boss.mPosition.x) + (k % 4) * 22 - 33, roundToInt(boss.mPosition.y) + (k / 4) * 28 - 10 - (k & 1) * 12);
+								playSound(SFX_EXPLOSION);
+							}
 							enter(Phase::FLEES);
 							boss.mSpeed = Vec2f(0.0f, 2.0f);
 							boss.mFacingRight = true;
@@ -831,7 +869,24 @@ namespace n3ds
 						break;
 				}
 				if (boss.mPhase != Phase::ENTERS && boss.mPhase != Phase::HOVERS && boss.mPhase != Phase::ATTACKS)
+				{
+					if (gMachine >= 0)
+						bossmachines::updateRest();
 					return;
+				}
+				if (gMachine >= 0)
+				{
+					if (!isAlive() || boss.mFlash > 0 || boss.mPhase == Phase::ENTERS)
+						return;
+					const bossmachines::Touch touch = bossmachines::getTouch(gBody);
+					if (touch == bossmachines::Touch::NONE)
+						return;
+					if (isAttacking() && (touch == bossmachines::Touch::WEAK || isUntouchable()))
+						takeHit();
+					else
+						hurt(boss.mPosition.x);
+					return;
+				}
 				if (!isAlive() || boss.mFlash > 0 || std::fabs(character.x - boss.mPosition.x) > 36.0f || std::fabs(character.y - boss.mPosition.y) > 36.0f)
 					return;
 				if (isAttacking())
@@ -908,10 +963,13 @@ namespace n3ds
 			static const char* const SECOND[NUM_WEAPONS] = { "BOMBER", "WRECKER", "GRILL", "BLASTER", "BOUNCER", "HATCHER", "DIVER", "SQUASHER" };
 			static const Color TINTS[6] = { Color(1.0f, 1.0f, 1.0f), Color(1.0f, 0.75f, 0.7f), Color(0.75f, 0.95f, 1.0f), Color(0.8f, 1.0f, 0.75f), Color(1.0f, 0.95f, 0.6f), Color(0.9f, 0.75f, 1.0f) };
 			gTint = TINTS[dice(6)];
-			gName = (gGuestKind >= 0) ? std::string(GUEST_NAMES[gGuestKind]) : String(0, "EGG %s %s %d", FIRST[(int)gWeapons[0]], SECOND[(int)gWeapons[1]], 2 + dice(98)).toStdString();
+			gMachine = (gGuestKind < 0 && dice(100) < 66) ? dice((int)bossmachines::Kind::_NUM) : -1;
+			gName = (gMachine >= 0) ? std::string(bossmachines::getName((bossmachines::Kind)gMachine)) : (gGuestKind >= 0) ? std::string(GUEST_NAMES[gGuestKind]) : String(0, "EGG %s %s %d", FIRST[(int)gWeapons[0]], SECOND[(int)gWeapons[1]], 2 + dice(98)).toStdString();
 			preparePictures();
 			if (gGuestKind >= 0)
 				bossguests::prepare((bossguests::Kind)gGuestKind);
+			if (gMachine >= 0)
+				bossmachines::prepare((bossmachines::Kind)gMachine);
 			robotnikraid::prepareRobotnik();
 		}
 
@@ -931,6 +989,10 @@ namespace n3ds
 			gBoss.mMost = gBoss.mHits = getMostHits();
 			gBoss.mPosition = Vec2f((float)emu().readMemory16(0xffffee80) + (float)VideoOut::instance().getScreenWidth() + 50.0f, getGround(gRight) - 190.0f);
 			gBoss.mWait = 0;
+			gBody = bossmachines::Body();
+			gBody.mPosition = gBoss.mPosition;
+			if (gMachine >= 0)
+				bossmachines::begin((bossmachines::Kind)gMachine, gLeft, gRight);
 			enter((gGuestKind >= 0) ? Phase::ATTACKS : Phase::ENTERS);
 			changeTheMusic(true);
 			RMX_LOG_INFO("Act Machine: boss " << gName << ", " << gBoss.mHits << " hits");
@@ -946,8 +1008,23 @@ namespace n3ds
 				takeHit(true);
 		}
 
+		void hurtBy(float fromX)  { hurt(fromX); }
+
+		void comment(const char* text, int frames)
+		{
+			if (gBossSpeech.mFrames < 20)
+				tell(text, frames);
+		}
+
+		void drawProp(Prop prop, float x, float y, uint16 queue, const Color& color, float angle, const Vec2f& scale, bool flip, int age)
+		{
+			drawIt((prop == Prop::BOMB) ? BOMB : (prop == Prop::WAVE) ? WAVE : (Picture)(FLAME_1 + (age / 4) % 3), x, y, queue, color, angle, scale, flip);
+		}
+
 		void clear()
 		{
+			if (gMachine >= 0 && gBoss.mPhase != Phase::NONE)
+				bossmachines::clear();
 			if (!gThings.empty() || gBoss.mPhase != Phase::NONE)
 				madeguests::removeDropped();
 			if (gIsMecha)
@@ -1064,15 +1141,23 @@ namespace n3ds
 					}
 				}
 			}
+			if (gMachine >= 0)
+				bossmachines::drawArena();
 			const Vec2i place = toScreen(gBoss.mPosition.x, gBoss.mPosition.y);
 			const bool isHurt = (gBoss.mFlash > 0 || gBoss.mPhase == Phase::EXPLODES || gBoss.mPhase == Phase::FLEES);
 			const bool blinks = (gBoss.mFlash > 0 && (gBoss.mFlash / 2) % 2 == 0);
+			const int face = isHurt ? 2 : (gBossSpeech.mFrames > 10) ? ((gBoss.mAge / 6) & 1) : ((gBoss.mAge / 20) & 1);
+			if (gMachine >= 0 && gBoss.mPhase != Phase::FLEES && gBoss.mPhase != Phase::GONE)
+			{
+				gBody.mPosition = gBoss.mPosition;
+				bossmachines::draw(gBody, face, blinks || (gBoss.mPhase == Phase::EXPLODES && (gBoss.mTicks / 4) % 3 == 0), 1.0f);
+				return;
+			}
 			if (blinks)
 			{
 				RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[gBoss.mFacingRight ? WHITE_RIGHT : WHITE_LEFT], place, 0, 0, 0x9e12, Color::WHITE);
 				return;
 			}
-			const int face = isHurt ? 2 : (gBossSpeech.mFrames > 10) ? ((gBoss.mAge / 6) & 1) : ((gBoss.mAge / 20) & 1);
 			robotnikraid::drawRobotnik(face, place.x, place.y, gBoss.mFacingRight, 1.0f, Vec2f(1.0f, 1.0f), gTint);
 		}
 
@@ -1085,6 +1170,8 @@ namespace n3ds
 				mechaboss::render(drawer, width, height, pictureTop);
 				return;
 			}
+			if (gMachine >= 0)
+				bossmachines::render(drawer, width, height);
 			// Its name and what's left of it, on the right
 			const float shown = saturate((float)(gBoss.mAge - 20) / 20.0f);
 			if (gBoss.mPhase != Phase::FLEES && shown > 0.0f)

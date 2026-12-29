@@ -3,6 +3,16 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 29, 2026
+- Act Machine: Robotnik finally unpacked his big machines! Six new bosses, and each one turns the end of the act into its own arena.
+- EGG DRILLER: digs through the floor, and comes back up right where you are. After that, he's stuck. Oops.
+- EGG FREEZER: ice on the floor, icicles from above, and fog that freezes you. Mash the buttons to break out!
+- EGG GEYSER: he's too high up to reach, so ride the water and jump off the top. Run from his whirlpool!
+- EGG THUNDER: the lights on the floor tell where it gets electric. And that green ball? Spin into it, and send it back.
+- EGG CHAMPION: Big Arms from Launch Base, in a real boxing ring! Jump over the low rocket fists, stay down for the high ones, and bounce off the ropes.
+- EGG FORTRESS: a huge iron ball that bounces after you, over a floor on fire, with mines that roll your way.
+- They're in the Gauntlet, in Full Zone and in co-op, where you both hit the same one.
+
+## b160 | Dec 29, 2026
 - New pranks for the really mean ones, on the fifth page: MIXED BUTTONS, a FAKE CRASH, HICCUPS, LIGHTS OUT, a BEE SWARM and SCRIBBLES all over the screen. Your friend needs b160 for them, too.
 - Call Robotnik: six more ideas! He's their coach, serves ice cream (on their head), makes them disappear, blows bubbles, finds the remote control of their game, or hatches chickens.
 - Whoever else picks up Robotnik's phone has a lot more planned now: new badniks, an EVIL quiz, or a bit of gardening.
