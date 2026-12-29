@@ -238,7 +238,7 @@ namespace n3ds
 					// IceCap, out in the snow
 					{
 						5, 1, 5, 12,
-						{ { 0x1f, 0, 64, 4 }, { 0xa8, 0, 64, 1 }, { 0x04, 0, 0, 3 }, { 0x11, 0xad, 0, 1 }, { 0x11, 0x12, 0, 1 }, { 0x4d, 0, 96, 3 } },
+						{ { 0x1f, 0, 64, 4 }, { 0xa8, 0, 64, 1 }, { 0x04, 0, 0, 3 }, { 0x11, 0xad, 0, 1 }, { 0x11, 0x12, 0, 1 } },
 						{ { 0x1a, 0, 0, 32 }, { 0x2c, 0, 0, 64 }, { 0x1b, 0, 32, 64 }, { 0x63, 0, 32, 96 }, { 0x1c, 0, 64, 96 }, { 0x72, 0, 64, 96 }, { 0x2d, 0, 64, 128 }, { 0x1d, 0, 96, 128 },
 						  { 0x16, 0, 128, 96 }, { 0x17, 0, 96, 64 }, { 0x18, 0, 64, 32 }, { 0x19, 0, 32, 0 } },
 						{ 0x01 }, -1,
@@ -753,13 +753,14 @@ namespace n3ds
 			class Builder
 			{
 			public:
-				Builder(Act& act, const Theme& theme, const Zone& zone, uint32_t seed) : mAct(act), mTheme(theme), mKit(getKit(theme)), mZone(zone), mRandom(seed) {}
+				Builder(Act& act, const Theme& theme, const Zone& zone, uint32_t seed) : mAct(act), mTheme(theme), mKit(getKit(theme)), mZone(zone), mRandom(seed), mStyle(theme.mStyle) {}
 
 				Act& mAct;
 				const Theme& mTheme;
 				const Kit& mKit;
 				const Zone& mZone;
 				Random mRandom;
+				Style mStyle;							// The zone's, a bit different for each act
 				int mY = 0;								// The ground right now
 				int mHighest = 0, mLowest = 0;			// If set, it stays between those
 				int mFirstRow = 0, mLastRow = NUM_ROWS;	// Only those get filled: islands don't need more
@@ -4075,7 +4076,7 @@ namespace n3ds
 				// One more island behind the one that ends at "before". Moves the column to where there's room for something else again
 				bool addNext(int layer, int base, int& column, int to, int& before, int height = -1, bool isOnPillars = false)
 				{
-					const Style& style = mTheme.mStyle;
+					const Style& style = mStyle;
 					const bool isBehindChain = (height >= 0);
 					if (!isBehindChain)
 						height = mAct.mSurface[layer][(size_t)before];
@@ -4373,12 +4374,22 @@ namespace n3ds
 							mAct.mSurface[k].resize(mAct.mGround.size(), -1);
 							mAct.mUnderside[k].resize(mAct.mGround.size(), -1);
 						}
-						const int base = (mTheme.mLowestRow - 4 - 4 * layer) * PIECE + 64;
+						// It rises and sinks on the way, and not the same way in each act
+						const int usual = (mTheme.mLowestRow - 4 - 4 * layer) * PIECE + 64;
+						const int length = mRandom.between(22, 44), shift = mRandom.get(44);
+						const int most = (layer == 0) ? 40 : 112;
+						const auto getBase = [&](int at)
+						{
+							const int along = (at + shift) % length;
+							const int wave = (along * 2 < length) ? (along * 4 * most / length - most) : (3 * most - along * 4 * most / length);		// From -most to +most and back
+							return usual + ((layer == 0) ? wave : ((wave - most) / 2 + 16));
+						};
 						int column = from + ((layer == 0) ? 1 : mRandom.between(0, 3));
 						int before = -1;		// The right end of the island before
 						int numInRow = 0, ruins = 0;
 						while (column < to - 2)
 						{
+							const int base = getBase(column);
 							// Where the ground goes down, there's also the way straight on
 							if (layer == 0 && before < 0)
 							{
@@ -4423,7 +4434,7 @@ namespace n3ds
 							for (int tries = 0; tries < 8 && !isThere; ++tries)
 							{
 								island = Island();
-								const Style& style = mTheme.mStyle;
+								const Style& style = mStyle;
 								const int count = (tries < 5) ? mRandom.between(style.mShortest + 1, style.mLongest + 3) : mRandom.between(3, 4);
 								isThere = makeIsland(island, base + mRandom.between(-5, 4) * 16, count, tries < 3 && mRandom.chance(style.mThick), (tries < 5) ? pickShape(layer) : Shape::MIXED) && fits(island, layer, column, to);
 							}
@@ -4454,7 +4465,7 @@ namespace n3ds
 							before = column * PIECE + last;
 							numInRow = 0;
 							furnish(layer, edge, column * PIECE + last, island.mColumns.size() >= 6);
-							column += (int)island.mColumns.size() + mRandom.between(mTheme.mStyle.mNear, mTheme.mStyle.mFar);
+							column += (int)island.mColumns.size() + mRandom.between(mStyle.mNear, mStyle.mFar);
 							if (mRandom.chance(75))
 								++column;		// Room for a larger way up
 						}
@@ -5087,6 +5098,128 @@ namespace n3ds
 							}
 							break;
 						}
+						case Room::BOWL:
+						{
+							// Down and up again, best at full speed
+							const int count = mRandom.between(1, 2);
+							const int deep = mRandom.between(2, 4);
+							for (int k = 0; k < count; ++k)
+							{
+								slope(1, deep);
+								flat(1);
+								if (mRandom.chance(50))
+									badnik(getX() - 60);
+								slope(-1, deep);
+							}
+							for (int x = startX + 60; x < getX() - 150; x += mRandom.between(200, 300))
+								ringLine(x, 4);
+							flat(1);
+							break;
+						}
+						case Room::ZIGGURAT:
+						{
+							// Stairs for giants, and something nice at the top
+							const int floors = mRandom.between(2, 3);
+							int steps = 0;
+							for (int k = 0; k < floors && goUp(STEP); ++k, ++steps)
+								flat(1);
+							flat(1);
+							if (steps > 0)
+							{
+								monitor(getX() - 70, mY, (steps >= 3) ? 3 : -1);
+								for (int k = 0; k < steps; ++k)
+								{
+									if (!dropDown(STEP))
+										break;
+									flat(1);
+								}
+							}
+							badnik(getX() - 60);
+							break;
+						}
+						case Room::TRENCHES:
+						{
+							// One little hole after the other
+							const int count = mRandom.between(2, 4);
+							for (int k = 0; k < count; ++k)
+							{
+								const int high = mY;
+								if (!dropDown(STEP))
+									break;
+								const int from = getX();
+								flat(mRandom.between(1, 2));
+								if (k % 2 != 0 || !spikes(from + 60, 1))
+									ringLine(from + 40, 3);
+								if (!goUp(mY - high))
+									break;
+								flat(1);
+								if (mRandom.chance(40))
+									badnik(getX() - 50);
+							}
+							break;
+						}
+						case Room::PILLARS:
+						{
+							// Land that has been left standing: from one to the next with a good jump, or down there and up again
+							const int high = mY;
+							const int count = mRandom.between(2, 3);
+							for (int k = 0; k < count; ++k)
+							{
+								if (!dropDown(mRandom.between(5, 7) * 32))
+									break;
+								ringsInTheAir(getX() + 30, high - 50, 130);
+								flat(1);
+								if (k == 0 || mRandom.chance(40))
+									ringLine(getX() - 100, 3);
+								if (!goUp(mY - high + mRandom.between(-1, 1) * 48))
+									break;
+								flat(1);
+								if (k + 1 < count && mRandom.chance(35))
+									monitor(getX() - 60, ground(getX() - 60));
+							}
+							break;
+						}
+						case Room::BRIDGE:
+						{
+							// A whole way across. Down there, nobody's been for a while
+							const int high = mY;
+							if (!dropDown(mRandom.between(6, 8) * 32))
+								break;
+							const int first = (int)mColumns.size();
+							const int count = mRandom.between(4, 6);
+							flat(count, true);
+							if (mY - high >= 160)
+							{
+								const int hole = mRandom.between(1, count - 2);
+								addPlatform(first, hole, high & ~15);
+								if (count - hole - 1 > 0)
+									addPlatform(first + hole + 1, count - hole - 1, high & ~15);
+								for (int k = 0; k < count - 1; ++k)
+								{
+									if (k != hole && mRandom.chance(60))
+										ringLine((first + k) * PIECE + 30, 3, mY - high + 24);
+								}
+							}
+							badnik(first * PIECE + mRandom.between(1, count - 1) * PIECE);
+							monitor(first * PIECE + 60, mY, mRandom.chance(40) ? 3 : -1);
+							goUp(mY - high);
+							flat(1);
+							break;
+						}
+						case Room::CASCADE:
+						{
+							// Like down a waterfall
+							const int count = mRandom.between(2, 4);
+							for (int k = 0; k < count; ++k)
+							{
+								const int x = getX();
+								if (!dropDown(mRandom.between(4, 6) * 32))
+									break;
+								ringsOverEdge(x + 40, mAct.mGround[(size_t)x] - 24);
+								flat(mRandom.between(1, 2));
+							}
+							break;
+						}
 						default:	// TREASURE
 						{
 							flat(3);
@@ -5118,16 +5251,80 @@ namespace n3ds
 			}
 
 			// Which rooms, in which order: like from a shuffled deck, and what goes up is followed by something else
+			// Only a few of all there are, so that each act has got its own ones
 			std::vector<Room> chooseRooms(const Theme& theme, Random& random)
 			{
-				std::vector<Room> deck = theme.mStyle.mRooms;
-				for (int k = (int)deck.size() - 1; k > 0; --k)
-					std::swap(deck[(size_t)k], deck[(size_t)random.get(k + 1)]);
+				const auto shuffle = [&random](std::vector<Room>& deck)
+				{
+					for (int k = (int)deck.size() - 1; k > 0; --k)
+						std::swap(deck[(size_t)k], deck[(size_t)random.get(k + 1)]);
+				};
+				std::vector<Room> own = theme.mStyle.mRooms;
+				shuffle(own);
+				std::vector<Room> land = { Room::BOWL, Room::ZIGGURAT, Room::TRENCHES, Room::PILLARS, Room::BRIDGE, Room::CASCADE };
+				for (const Room room : { Room::STEPS_UP, Room::LEAP, Room::BIG_JUMP, Room::CANYON, Room::HILLS, Room::PLATFORMS, Room::HIGH_ROAD, Room::TOWER, Room::NOOK, Room::SPEEDWAY })
+				{
+					if (std::find(own.begin(), own.end(), room) == own.end())
+						land.push_back(room);
+				}
+				shuffle(land);
+				// What the zone is known for first, then the others in between
+				std::vector<Room> deck;
+				size_t nextOwn = 0, nextLand = 0;
+				while (deck.size() < 12 && (nextOwn < own.size() || nextLand < land.size()))
+				{
+					const bool isOwn = (nextLand >= land.size() || (nextOwn < own.size() && random.chance(58)));
+					const Room room = isOwn ? own[nextOwn++] : land[nextLand++];
+					if (std::find(deck.begin(), deck.end(), room) == deck.end())
+						deck.push_back(room);
+				}
 				// Quicksand always comes up early enough
-				const auto it = std::find(deck.begin(), deck.end(), Room::QUICKSAND);
-				if (it != deck.end())
-					std::swap(*it, deck[(size_t)random.get(3)]);
+				if (std::find(own.begin(), own.end(), Room::QUICKSAND) != own.end())
+				{
+					const auto it = std::find(deck.begin(), deck.end(), Room::QUICKSAND);
+					const size_t place = (size_t)random.get(3);
+					if (it != deck.end())
+						std::swap(*it, deck[place]);
+					else
+						deck[place] = Room::QUICKSAND;
+				}
 				return deck;
+			}
+
+			// Where the land goes from star post to star post. Never the same way twice in a row, and always with some land low enough for the
+			// middle route over it
+			std::vector<Part> chooseParts(int& outLevel, int numParts, bool isPark, Random& random)
+			{
+				std::vector<Part> parts;
+				for (int tries = 0; tries < 50; ++tries)
+				{
+					parts.clear();
+					int level = random.chance(40) ? 1 : random.chance(50) ? 0 : 2;
+					if (isPark)
+						level = 1;
+					outLevel = level;
+					int low = 0;
+					while ((int)parts.size() < numParts)
+					{
+						std::vector<Part> list;
+						if (level == 0)
+							list = { Part::BASIN, Part::CLIMB, Part::CLIMB, Part::MOUNTAIN, Part::MOUNTAIN };
+						else if (level == 1)
+							list = { Part::VALLEY, Part::VALLEY, Part::TWINS, Part::RIDGE, Part::MOUNTAIN, Part::DESCENT };
+						else
+							list = { Part::DESCENT, Part::DESCENT, Part::DESCENT, Part::RIDGE };
+						Part part = random.pick(list);
+						if (!parts.empty() && parts.back() == part)
+							continue;
+						parts.push_back(part);
+						low += (part == Part::RIDGE) ? 0 : 1;
+						// (Where it ends)
+						level = (part == Part::BASIN || part == Part::DESCENT) ? 0 : (part == Part::MOUNTAIN) ? ((level == 0) ? 1 : 0) : (part == Part::CLIMB) ? 1 : level;
+					}
+					if (low >= numParts - 1)
+						break;
+				}
+				return parts;
 			}
 
 			// The numbers of the pieces the background needs: those stay
@@ -5344,10 +5541,16 @@ namespace n3ds
 				std::vector<Data> added;
 				std::vector<int> numbers((size_t)(act.mColumns * NUM_ROWS));
 				std::map<size_t, int> kinds;
+				const int lastRow = std::min(act.mBottom / PIECE + 1, NUM_ROWS - 1);		// Nobody ever sees the ones below that: all the same, or they'd take the space of a longer act
 				for (int row = 0; row < NUM_ROWS; ++row)
 				{
 					for (int column = 0; column < act.mColumns; ++column)
 					{
+						if (row > lastRow)
+						{
+							numbers[(size_t)(row * act.mColumns + column)] = numbers[(size_t)(lastRow * act.mColumns + column)];
+							continue;
+						}
 						Data data(128);
 						for (int k = 0; k < BLOCKS * BLOCKS; ++k)
 						{
@@ -5550,8 +5753,22 @@ namespace n3ds
 				// to the bottom one, with the other two over it
 				const int ground = theme.mLowestRow * PIECE;
 				const Flat& first = random.pick(theme.mFlats);
-				builder.mHighest = ground - 5 * PIECE;
-				builder.mY = ground - 4 * PIECE + first.mHeight;
+				const int NUM_PARTS = isDuel ? 0 : 3;
+				const int LEVELS[3] = { ground, ground - 4 * PIECE + 64, ground - 6 * PIECE + 32 };		// Down there, at the height of the middle route, and even higher
+				if (!isDuel)
+				{
+					act.mParts = chooseParts(act.mStartLevel, NUM_PARTS, isPark(theme), random);
+					// More land up there, or more air
+					Style& style = builder.mStyle;
+					const int air = random.get(4);
+					style.mNear = std::max(1, style.mNear - ((air == 0) ? 1 : 0));
+					style.mFar = std::max(style.mNear, style.mFar + ((air == 3) ? 1 : (air == 0) ? -1 : 0));
+					style.mLongest += (air == 0) ? 3 : (air == 3) ? -1 : 0;
+					style.mShortest += (air == 0) ? 1 : 0;
+					style.mLongest = std::max(style.mLongest, style.mShortest + 1);
+				}
+				builder.mHighest = ground - ((act.mStartLevel == 2) ? 7 : 5) * PIECE;
+				builder.mY = ((act.mStartLevel == 0) ? (ground - PIECE) : (act.mStartLevel == 2) ? (ground - 6 * PIECE) : (ground - 4 * PIECE)) + first.mHeight;
 				builder.flat(4);
 				act.mStartX = 200;
 				act.mStartY = builder.ground(200);
@@ -5570,7 +5787,6 @@ namespace n3ds
 
 				const std::vector<Room> rooms = chooseRooms(theme, random);
 				const auto isWayDown = [](Room room)  { return room == Room::LEAP || room == Room::STEPS_DOWN || room == Room::CANYON || room == Room::CROSSING; };
-				const int NUM_PARTS = isDuel ? 0 : 3;
 				if (isDuel)
 				{
 					// Some rings and a shield, and then it's only the two of them
@@ -5586,71 +5802,220 @@ namespace n3ds
 				}
 				size_t next = 0;
 				int pitsLeft = random.between(2, 4);
+				int slidesLeft = random.chance(theme.mStyle.mSlide) ? 2 : 1;
 				int trapPart = random.chance(75) ? random.get(NUM_PARTS) : -1;
+				Room lastRoom = Room::_NUM;
+				std::vector<int> partStarts;
+
+				// So many pieces of rooms, around that height
+				const auto addRooms = [&](int length, int height)
+				{
+					const int from = (int)builder.mColumns.size();
+					for (int tries = 0; tries < 24 && (int)builder.mColumns.size() - from < length; ++tries)
+					{
+						if ((int)builder.mColumns.size() > (int)partStarts.size() * 54 && (int)builder.mColumns.size() > from)
+							break;			// Long enough by now
+						const Room room = rooms[next++ % rooms.size()];
+						if (room == lastRoom)
+							continue;
+						if ((isWayDown(room) || room == Room::PILLARS || room == Room::BRIDGE || room == Room::CASCADE || room == Room::NOOK) && builder.mY > builder.getLowest() - 100)
+							continue;
+						if (random.chance(35) && builder.addStretch(8))
+							builder.flat(1);
+						act.mRooms.push_back(room);
+						lastRoom = room;
+						builder.build(room);
+						builder.flat(1);
+						if (pitsLeft > 0 && random.chance(40) && builder.addPit((Pit::Shape)random.get((int)Pit::Shape::_NUM)))
+						{
+							--pitsLeft;
+							if (random.chance(35))
+								builder.addPit(random.chance(50) ? Pit::Shape::STEPS : Pit::Shape::GAP, 0);		// And another one, with just a bit of land in between
+							builder.flat(1);
+						}
+						// Not too far away from where it's supposed to be
+						if (height >= 0 && builder.mY > height + 200)
+							builder.goUp(builder.mY - height);
+						else if (height >= 0 && builder.mY < height - 200)
+							builder.dropDown(height - builder.mY);
+						if (std::abs(builder.mY - height) > 0)
+							builder.flat(1);
+					}
+				};
+				const auto goDown = [&](int height)
+				{
+					for (int tries = 0; tries < 5 && builder.mY < height - 80; ++tries)
+					{
+						const int before = builder.mY;
+						if (theme.mZone == 8 && random.chance(65) && builder.addSandSlide(8))
+						{
+							act.mRooms.push_back(Room::SAND_SLIDE);
+						}
+						else if (slidesLeft > 0 && random.chance(theme.mStyle.mSlide))
+						{
+							--slidesLeft;
+							const int x = builder.getX();
+							for (int k = 0; k < 14 && builder.mY < height - 40; ++k)
+							{
+								if (!builder.addSlope(1))
+									break;
+							}
+							for (int k = x + 60; k < builder.getX() - 130; k += random.between(200, 320))
+							{
+								if (random.chance(75))
+									builder.ringLine(k, 5);
+								else
+									builder.badnik(k);
+							}
+							act.mRooms.push_back(Room::SLIDE);
+						}
+						else
+						{
+							static const Room WAYS[4] = { Room::LEAP, Room::STEPS_DOWN, Room::CASCADE, Room::STEPS_DOWN };
+							const int way = random.get(5);
+							if (way < 4)
+							{
+								act.mRooms.push_back(WAYS[way]);
+								builder.build(WAYS[way]);
+							}
+							else
+								builder.dropDown(random.between(8, 14) * 32);
+						}
+						builder.flat(1);
+						if (tries >= 3 || builder.mY <= before)
+							break;
+					}
+					if (builder.mY < height - 80)
+						builder.dropDown(height + 32 - builder.mY);
+					builder.flat(1);
+				};
+				const auto goUp = [&](int height)
+				{
+					for (int tries = 0; tries < 6 && builder.mY > height + 40; ++tries)
+					{
+						const int before = builder.mY;
+						const int way = random.get(10);
+						const int distance = builder.mY - height;
+						if (way < 5 && builder.goUpRamp(std::min(distance, MOST_RAMP)))
+						{
+							act.mRooms.push_back(Room::RAMP);
+						}
+						else if (way >= 8 && distance > 160)
+						{
+							act.mRooms.push_back(Room::STEPS_UP);
+							builder.build(Room::STEPS_UP);
+						}
+						else
+							builder.goUp(std::min(distance, (distance > 640) ? 400 : 496));
+						builder.flat(1);
+						if (builder.mY >= before && tries >= 3)
+							break;
+					}
+				};
 				for (int part = 0; part < NUM_PARTS; ++part)
 				{
+					partStarts.push_back((int)builder.mColumns.size());
 					if (part == trapPart)
 					{
 						builder.addTrap();
 						builder.flat(1);
 					}
 					const int from = (int)builder.mColumns.size();
-					const int way = random.get(3);
-					if (theme.mZone == 8 && random.chance(65) && builder.addSandSlide(8))
+					const int deep = ground - theme.mStyle.mRelief * PIECE;
+					const int middle = LEVELS[1], high = LEVELS[2];
+					const bool isLastPart = (part + 1 == NUM_PARTS);
+					switch (act.mParts[(size_t)part])
 					{
-						act.mRooms.push_back(Room::SAND_SLIDE);
-						builder.flat(1);
-					}
-					else if (random.chance(theme.mStyle.mSlide))
-					{
-						const int x = builder.getX();
-						for (int k = 0; k < 14 && builder.mY < ground - 40; ++k)
+						case Part::VALLEY:
+							goDown(ground);
+							builder.mHighest = deep;
+							addRooms(random.between(8, 14), -1);
+							builder.mHighest = ground - 5 * PIECE;
+							goUp(middle);
+							break;
+						case Part::TWINS:
+							for (int k = 0; k < 2; ++k)
+							{
+								goDown(ground - ((k == 0) ? 0 : PIECE));
+								builder.mHighest = deep;
+								addRooms(random.between(5, 8), -1);
+								builder.mHighest = ground - 5 * PIECE;
+								goUp(middle);
+								builder.flat(k == 0 ? 2 : 1);
+							}
+							break;
+						case Part::RIDGE:
 						{
-							if (!builder.addSlope(1))
-								break;
+							// Stays up there
+							const int height = (builder.mY < middle - 128) ? high : middle;
+							builder.mHighest = height - 2 * PIECE;
+							addRooms(random.between(9, 14), height);
+							break;
 						}
-						for (int k = x + 60; k < builder.getX() - 130; k += random.between(200, 320))
+						case Part::MOUNTAIN:
 						{
-							if (random.chance(75))
-								builder.ringLine(k, 5);
+							// Up to the top and down again
+							const bool isFromBelow = (builder.mY > middle + 128);
+							builder.mHighest = high - PIECE;
+							goUp(isFromBelow ? middle : high);
+							addRooms(random.between(4, 7), isFromBelow ? middle : high);
+							if (isFromBelow)
+							{
+								goUp(high);
+								if (random.chance(50))
+									addRooms(4, high);
+								goDown(middle);
+							}
 							else
-								builder.badnik(k);
+							{
+								goDown(random.chance(50) ? (middle + PIECE) : ground);
+								if (builder.mY < ground - 200)
+								{
+									addRooms(4, -1);
+									goDown(ground);
+								}
+								addRooms(6, -1);
+							}
+							break;
 						}
-						act.mRooms.push_back(Room::SLIDE);
-					}
-					else if (way < 2)
-					{
-						act.mRooms.push_back((way == 0) ? Room::LEAP : Room::STEPS_DOWN);
-						builder.build(act.mRooms.back());
-					}
-					if (ground - builder.mY > 0)
-						builder.dropDown(ground + 32 - builder.mY);
-					builder.flat(1);
-					builder.mHighest = ground - theme.mStyle.mRelief * PIECE;
-					while ((int)builder.mColumns.size() - from < 19 && next < rooms.size() * 2)
-					{
-						const Room room = rooms[next++ % rooms.size()];
-						if (isWayDown(room) && builder.mY > ground - 100)
-							continue;
-						if (random.chance(45) && builder.addStretch(8))
-							builder.flat(1);
-						act.mRooms.push_back(room);
-						builder.build(room);
-						builder.flat(1);
-						if (pitsLeft > 0 && random.chance(45) && builder.addPit(isDuel ? Pit::Shape::GAP : (Pit::Shape)random.get((int)Pit::Shape::_NUM)))
+						case Part::DESCENT:
 						{
-							--pitsLeft;
-							if (!isDuel && random.chance(35))
-								builder.addPit(random.chance(50) ? Pit::Shape::STEPS : Pit::Shape::GAP, 0);		// And another one, with just a bit of land in between
-							builder.flat(1);
+							// One floor after the other
+							builder.mHighest = builder.mY - 2 * PIECE;
+							const int start = builder.mY;
+							for (int k = 1; k <= 3; ++k)
+							{
+								const int height = start + (ground - start) * k / 3;
+								goDown(height);
+								addRooms((k == 3) ? random.between(4, 7) : random.between(2, 3), height);
+							}
+							break;
 						}
+						case Part::CLIMB:
+						{
+							const int goal = random.chance(50) ? high : middle;
+							builder.mHighest = goal - PIECE;
+							const int start = builder.mY;
+							addRooms(random.between(4, 7), ground);
+							const int floors = (goal == high) ? 3 : 2;
+							for (int k = 1; k <= floors; ++k)
+							{
+								const int height = start + (goal - start) * k / floors;
+								goUp(height);
+								addRooms(random.between(3, 5), height);
+							}
+							break;
+						}
+						default:
+							// All the way down there
+							builder.mHighest = deep;
+							addRooms(random.between(10, 15), -1);
+							break;
 					}
-					builder.mHighest = ground - 5 * PIECE;
+					builder.mHighest = std::min(builder.mY - PIECE, ground - 5 * PIECE);
 					const int to = (int)builder.mColumns.size() + 1;
-					if (!random.chance(60) || !builder.goUpRamp(std::min(builder.mY - (ground - 4 * PIECE + 64), MOST_RAMP)))
-						builder.goUp(std::min(builder.mY - (ground - 4 * PIECE + 64), 496));
 					builder.flat(3);
-					if (part < NUM_PARTS - 1)
+					if (!isLastPart)
 					{
 						const int x = builder.getX() - 200;
 						builder.addObject(x, builder.ground(x) - 24, STAR_POST, (uint8_t)(part + 2));		// The start counts as the first one
@@ -5665,7 +6030,21 @@ namespace n3ds
 				}
 				if (!isDuel)
 				{
-					builder.addLayer(1, 6, (int)builder.mColumns.size() - 2);		// The top route is there all the way
+					// The top route is there nearly all the way: sometimes there's nothing but sky
+					const int end = (int)builder.mColumns.size() - 2;
+					const int open = random.chance(45) ? random.get((int)partStarts.size()) : -1;
+					for (int k = 0; k < (int)partStarts.size(); )
+					{
+						if (k == open)
+						{
+							++k;
+							continue;
+						}
+						const int from = std::max(6, partStarts[(size_t)k]);
+						while (k < (int)partStarts.size() && k != open)
+							++k;
+						builder.addLayer(1, from, (k < (int)partStarts.size()) ? (partStarts[(size_t)k] - 1) : end);
+					}
 					if (theme.mZone == 8)
 						builder.addSandfalls();
 					for (int k = random.between(1, 2); k > 0; --k)
@@ -5696,7 +6075,7 @@ namespace n3ds
 					act.mUnderside[layer].resize(act.mGround.size(), -1);
 				}
 				act.mColumns = (int)builder.mColumns.size();
-				if (!isPlayable(act))
+				if (act.mColumns > 224 || !isPlayable(act))		// (The game doesn't know positions of 32768 or more)
 					return Act();
 				builder.mend();
 				builder.paintPillars();

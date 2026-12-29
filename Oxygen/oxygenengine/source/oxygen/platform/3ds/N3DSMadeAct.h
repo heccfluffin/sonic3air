@@ -77,9 +77,14 @@ namespace n3ds
 		{
 			HILLS = 0, STEPS_UP, STEPS_DOWN, LEAP, BIG_JUMP, LOOP, PLATFORMS, HIGH_ROAD, TOWER, CANYON, SPIKES, BADNIKS, SPEEDWAY, NOOK, TOYS, TREASURE,
 			CROSSING, RUBBLE, SLIDE, HAZARDS, WHEEL, STAIRCASE, RAMP, QUICKSAND, SAND_SLIDE,		// Each of these only in some of the zones
+			BOWL, ZIGGURAT, TRENCHES, PILLARS, BRIDGE, CASCADE,		// Shapes of the land
 			_NUM
 		};
 		static const int NUM_ROOMS = (int)Room::_NUM;
+
+		// The parts between the star posts, and how the land goes there
+		enum class Part : uint8_t { VALLEY = 0, TWINS, RIDGE, MOUNTAIN, DESCENT, CLIMB, BASIN, _NUM };
+		static const int NUM_PART_KINDS = (int)Part::_NUM;
 
 		// How to get up to the next route
 		enum class Way : uint8_t
@@ -169,6 +174,8 @@ namespace n3ds
 			std::vector<Behind> mFronts;		// The blocks in front of the secrets
 			std::vector<Behind> mBehind;
 			std::vector<Room> mRooms;
+			std::vector<Part> mParts;
+			int mStartLevel = 1;				// 0 is all the way down, 2 is high up
 			// What makes it look and sound different each time
 			static const int NUM_GUEST_KINDS = 5;
 			uint8_t mGuestKinds[NUM_GUEST_KINDS] = { 0 };		// See N3DSBadniks
