@@ -13,6 +13,7 @@
 #include "sonic3air/data/N3DSVisitJobs.h"
 #include "sonic3air/data/N3DSPrankTools.h"
 #include "sonic3air/data/N3DSRobotnikland.h"
+#include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/SharedResources.h"
 
@@ -350,6 +351,232 @@ namespace n3ds
 			};
 			const char* const NOTE_ART[] = { "...kkkk", "...kyyk", "...kkyk", "...k.kk", "...k...", ".kkk...", "kyyk...", "kyyk...", ".kk...." };
 
+			const char* const HAT_ART[] =
+			{
+				"...kkkkkkkkkkkk...",
+				"...kuukkkkkkkkk...",
+				"...kuuukkkkkkkk...",
+				"...kuuukkkkkkkk...",
+				"...kuuukkkkkkkk...",
+				"...kuuukkkkkkkk...",
+				"...krrrrrrrrrrk...",
+				"...krrrrrrrrrrk...",
+				"kkkuuuukkkkkkkkkkk",
+				"kuuuuuukkkkkkkkkkk",
+				".kkkkkkkkkkkkkkkk."
+			};
+			const char* const CONE_ART[] =
+			{
+				"kkkkkkkkkkkkk",
+				"kttbttbttbttk",
+				".kbttbttbttk.",
+				".kttbttbttbk.",
+				"..kttbttbtk..",
+				"..ktbttbttk..",
+				"...kttbttk...",
+				"...kbttbtk...",
+				"....kttbk....",
+				"....ktbtk....",
+				".....ktk.....",
+				".....ktk.....",
+				"......k......"
+			};
+			const char* const SCOOP_ART[] =
+			{
+				"....kkkkkkk....",
+				"..kkwwwwwsskk..",
+				".kwwwwwwwwsssk.",
+				".kwwwwwwwwsssk.",
+				"kwwwwwwwwwssssk",
+				"kwwwwwwwwsssssk",
+				"kwwwwwwwssssddk",
+				"kswwwwssssssddk",
+				".ksskssskssskk.",
+				"..kk.kkk.kkk..."
+			};
+			const char* const CHICK_1_ART[] =
+			{
+				"....kkkkk....",
+				"...kyYYyyk...",
+				"..kyYYyyyyk..",
+				"..kyyykyykk..",
+				"..kyyyyyyook.",
+				".kkyyyyyykkk.",
+				"kyykyyyyyyk..",
+				"kyyykyyyyyk..",
+				".kyyyyyyyok..",
+				"..kkyyyookk..",
+				"....koko.....",
+				"....oo.oo...."
+			};
+			const char* const CHICK_2_ART[] =
+			{
+				"....kkkkk....",
+				"...kyYYyyk...",
+				"..kyYYyyyyk..",
+				"..kyyykyykk..",
+				".kkyyyyyyook.",
+				"kyykyyyyykkk.",
+				"kyyykyyyyyk..",
+				".kyyyyyyyyk..",
+				".kyyyyyyyok..",
+				"..kkyyyookk..",
+				"...ko..ok....",
+				"..oo....oo..."
+			};
+			const char* const EGG_ART[] =
+			{
+				"....kkk....",
+				"...kwwwk...",
+				"..kwwwssk..",
+				".kwwwwssk..",
+				".kwwwwwssk.",
+				"kwwwwwwsssk",
+				"kwwwwwwsssk",
+				"kwwwwwssssk",
+				"kswwwwsssdk",
+				".kssssssdk.",
+				".kkssssdkk.",
+				"...kkkkk..."
+			};
+			const char* const DUCK_ART[] =
+			{
+				".....kkkkk.......",
+				"....kyYYyyk......",
+				"...kyYYyyyyk.....",
+				"...kyyykwyyk.....",
+				"...kyyykkyykkk...",
+				"...kyyyyyyoooook.",
+				"....kyyyyykkoook.",
+				".kk..kyyyyk.kkk..",
+				"kyyk.kyyyyyk.....",
+				"kyyykyyyyyyyk....",
+				"kyyyyyyyyyyyyk...",
+				"kyyyyYYyyyyyyk...",
+				".kyyyyYYYyyyok...",
+				".kyyyyyyyyyook...",
+				"..kkyyyyyoookk...",
+				"....kkkkkkkk....."
+			};
+			const char* const KETTLE_ART[] =
+			{
+				"......kkkk..........",
+				".....kddddk.........",
+				"....kkkkkkkk........",
+				"...kddkkkkddk.......",
+				"..kdk..kk..kdk......",
+				"..kk.kkrrkk.kk..kk..",
+				"...kkrwrrrrkk..krrk.",
+				"..krwwrrrrrrrkkrrk..",
+				".krwwrrrrrrrrrkrrk..",
+				".krwrrrrrrrrrrrrk...",
+				"krrwrwwrrwwrrrrk....",
+				"krrrrwkrrwkrrrk.....",
+				"krrrrwkrrwkrrrk.....",
+				"krrrrrrkkrrrrrk.....",
+				".krrrrrrrrrrrk......",
+				".krrrrrrrrrrrk......",
+				"..kkkkkkkkkkk......."
+			};
+			const char* const PRINTER_ART[] =
+			{
+				".....kkkkkkkkkkkk.....",
+				".....kwwwwwwwwwwk.....",
+				".....kwaaaaawwwwk.....",
+				".....kwwwwwwwwwwk.....",
+				".....kwaaaaaaaawk.....",
+				".kkkkkwwwwwwwwwwkkkkk.",
+				"kssssskkkkkkkkkksssssk",
+				"kswwwwwwwwwwwwwwwwwssk",
+				"kswwkkwwwwwwkkwwwcwssk",
+				"kswwkkwwwwwwkkwwwwwsdk",
+				"kssssssssssssssssssddk",
+				"ksskkkkkkkkkkkkkkssddk",
+				"kssk............kssddk",
+				"ksskwwwwwwwwwwwwkssddk",
+				".kkkwwwwwwwwwwwwkkkkk.",
+				"...kwwwwwwwwwwwwk.....",
+				"...kkkkkkkkkkkkkk....."
+			};
+			const char* const FLOWER_ART[] =
+			{
+				"...kkk.kkk...",
+				"..kwwskwwsk..",
+				"..kwwskwwsk..",
+				".kkkkyyykkkk.",
+				"kwwskyyykwwsk",
+				"kwwskyyykwwsk",
+				".kkkkkkkkkkk.",
+				"...kwwkwwsk..",
+				"...kwskwssk..",
+				"....kkkkkk...",
+				".....kck.....",
+				"..kk.kck.....",
+				".kgckkck.kk..",
+				"..kcckckkgck.",
+				"...kkccccck..",
+				".....kckkk...",
+				".....kck....."
+			};
+			const char* const MEGAPHONE_ART[] =
+			{
+				"..............kkk.",
+				"...........kkkrrk.",
+				"........kkkwwkrrk.",
+				".....kkkwwwwwkrrk.",
+				"kkkkkwwwwwwwwkrrk.",
+				"kddkwwwwwwwwwkrrkk",
+				"kddkwwwwwwwwwkrrkk",
+				"kddksssssssswkrrk.",
+				"kkkkkssssssswkrrk.",
+				"...kdkkksssskkrrk.",
+				"...kddk.kkkkwkrrk.",
+				"...kddk....kkkrrk.",
+				"...kkkk.......kkk."
+			};
+			const char* const REMOTE_ART[] =
+			{
+				".kkkkkkk.",
+				"kddddddsk",
+				"kdrrdddsk",
+				"kdrrdddsk",
+				"kddddddsk",
+				"kdwdwdwsk",
+				"kddddddsk",
+				"kdydydysk",
+				"kddddddsk",
+				"kdwdwdwsk",
+				"kddddddsk",
+				"kdcdadrsk",
+				"kddddddsk",
+				"kddddddsk",
+				".kkkkkkk."
+			};
+			const char* const BEE_1_ART[] =
+			{
+				"...kkkk......",
+				"..kwwaak.....",
+				"..kwaaak.....",
+				"...kaak.kk...",
+				"..kkkkkkyyk..",
+				".kykykykykyk.",
+				"kkykykykyyyk.",
+				".kykykykykk..",
+				"..kkkkkkkk..."
+			};
+			const char* const BEE_2_ART[] =
+			{
+				".............",
+				".............",
+				".............",
+				"........kk...",
+				"..kkkkkkyyk..",
+				".kykykykykyk.",
+				"kkykkwwkyyyk.",
+				".kykwaakykk..",
+				"..kkkkkkkk..."
+			};
+
 			struct Art { const char* const* mRows; int mHeight; };
 			#define ART(name)  { name, (int)(sizeof(name) / sizeof(name[0])) }
 			namespace arts
@@ -376,7 +603,22 @@ namespace n3ds
 					ART(CARTON_ART),
 					{ nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 },		// The spark
 					ART(NOTE_ART),
-					ART(RING_ART)
+					ART(RING_ART),
+					ART(HAT_ART),
+					ART(CONE_ART),
+					ART(SCOOP_ART),
+					ART(CHICK_1_ART),
+					ART(CHICK_2_ART),
+					ART(EGG_ART),
+					ART(DUCK_ART),
+					ART(KETTLE_ART),
+					ART(PRINTER_ART),
+					ART(FLOWER_ART),
+					ART(MEGAPHONE_ART),
+					ART(REMOTE_ART),
+					ART(BEE_1_ART),
+					ART(BEE_2_ART),
+					{ nullptr, 0 }			// The bubble
 				};
 			}
 			#undef ART
@@ -455,6 +697,28 @@ namespace n3ds
 				}
 			}
 
+			// Thin, and in all colors at once
+			void paintBubble(Bitmap& bitmap)
+			{
+				const int SIZE = 49, MIDDLE = 24;
+				bitmap.create(SIZE, SIZE, 0);
+				for (int y = 0; y < SIZE; ++y)
+				{
+					for (int x = 0; x < SIZE; ++x)
+					{
+						const float dx = (float)(x - MIDDLE), dy = (float)(y - MIDDLE);
+						const float distance = std::sqrt(dx * dx + dy * dy);
+						if (distance > 23.6f)
+							continue;
+						const float angle = std::atan2(dy, dx);
+						const float edge = saturate((distance - 17.0f) / 6.0f);
+						const Color color(0.80f + 0.20f * std::sin(angle * 2.0f), 0.86f + 0.14f * std::sin(angle * 2.0f + 2.1f), 0.94f + 0.06f * std::sin(angle * 2.0f + 4.2f), (distance > 22.2f) ? 0.95f : (0.10f + edge * edge * 0.42f));
+						const bool isLight = (std::fabs(distance - 17.0f) < 1.6f && angle < -1.9f && angle > -2.9f) || (std::fabs(dx - 11.0f) < 1.6f && std::fabs(dy - 12.0f) < 1.6f);
+						bitmap.setPixel(x, y, isLight ? 0xf0ffffff : color.getABGR32());
+					}
+				}
+			}
+
 			EmulatorInterface& emu()	{ return EmulatorInterface::instance(); }
 			Vec2f getCharacter()		{ return Vec2f((float)emu().readMemory16(0xffffb010), (float)emu().readMemory16(0xffffb014)); }
 			Vec2f getCharacterSpeed()	{ return Vec2f((float)(int16)emu().readMemory16(0xffffb018) / 256.0f, (float)(int16)emu().readMemory16(0xffffb01a) / 256.0f); }
@@ -466,7 +730,7 @@ namespace n3ds
 
 			// ----- What flies around and lies on the ground -----
 
-			enum class What : uint8 { RING_TO_HIM, RING_TO_THEM, SPLASH, PAINT, SNOWBALL, PIZZA, NOTE, TOMATO, POPPED, BUG, TOASTER, TOAST, PLANE, STATUE, WRECK };
+			enum class What : uint8 { RING_TO_HIM, RING_TO_THEM, SPLASH, PAINT, SNOWBALL, PIZZA, NOTE, TOMATO, POPPED, BUG, TOASTER, TOAST, PLANE, STATUE, WRECK, HEAVY_BALL, SCOOP, BUBBLE, EGG, CHICK, DUCK, KETTLE, PRINTER, FLOWER, STEAM };
 			struct Thing
 			{
 				What mWhat = What::SPLASH;
@@ -502,6 +766,25 @@ namespace n3ds
 			struct Balloon { float mPop = 0.0f; bool mGone = false; Vec2f mPlace; };
 			Balloon gBalloons[4];
 			Vec2f gBait;
+
+			// The newer ones
+			std::vector<Color> gScoops;			// On their head, from the bottom up
+			int gHeld = 0;						// Ticks in a bubble
+			int gVariant = 0;					// What the stand-in came up with
+			int gCommand = -1;					// The coach's
+			int gLastCommand = -1;
+			int gCommandTicks = 0;
+			int gDoing = 0;						// How long they've been doing as told
+			int gResult = 0, gResultTicks = 0;	// Of the last one: 1 for done, -1 for not
+			int gNumAsked = 0;
+			struct Step { uint16 mX = 0; uint16 mY = 0; uint16 mLayer = 0; uint8 mFlags = 0; uint8 mAnimation = 0; };
+			std::vector<Step> gPath;			// Where they've been, the newest at the end
+			const size_t LONGEST_PATH = 190;
+			bool gIsHolding = false;			// The character, for a pause or to rewind
+			bool gIsMuted = false;
+			uint16 gSpeedBefore[3] = { 0 };
+			bool gWasInAir = false;
+			float gLastFlowerX = 0.0f;
 
 			const Color COLORS[7] = { Color(1.0f, 0.25f, 0.25f), Color(1.0f, 0.85f, 0.2f), Color(0.3f, 0.9f, 0.4f), Color(0.3f, 0.65f, 1.0f), Color(1.0f, 0.5f, 0.9f), Color(1.0f, 0.55f, 0.15f), Color(0.7f, 0.4f, 1.0f) };
 			const int LAST_WORDS = 1190;
@@ -752,7 +1035,12 @@ namespace n3ds
 					case What::BUG:
 					case What::TOASTER:
 					case What::PLANE:
+					case What::DUCK:
+					case What::KETTLE:
+					case What::PRINTER:
 					{
+						if (thing.mWhat == What::PLANE && thing.mTouched && thing.mTicks > 420)
+							thing.mGone = true;			// Fresh from the printer, they don't last that long
 						if (thing.mWhat == What::PLANE)
 						{
 							// Loops around them, more or less
@@ -797,6 +1085,54 @@ namespace n3ds
 								}
 							}
 						}
+						else if (thing.mWhat == What::DUCK)
+						{
+							// Right behind them, wherever they go. Squeak, squeak
+							const float x = thing.mPosition.x + ((character.x > thing.mPosition.x) ? 0.75f : -0.75f);
+							float ground = 0.0f;
+							if (std::fabs(character.x - thing.mPosition.x) > 4.0f && !robotnikraid::isSolid(roundToInt(x), roundToInt(thing.mPosition.y) - 12) && findGround(roundToInt(x), roundToInt(thing.mPosition.y) - 8, 18, ground))
+								thing.mPosition = Vec2f(x, ground);
+							if (thing.mTicks % 66 == 0)
+								gearsounds::play(Sound::SQUEAK_STEP);
+						}
+						else if (thing.mWhat == What::KETTLE)
+						{
+							// Boils, whistles, and blows off steam. Whoever is above it gets a free ride
+							thing.mWait = (thing.mWait + 1) % 170;
+							if (thing.mWait == 100)
+								gearsounds::play(Sound::AIM);
+							if (thing.mWait >= 130)
+							{
+								const Vec2f spout = thing.mPosition - Vec2f(0.0f, 20.0f);
+								if (thing.mWait % 2 == 0)
+									add(What::STEAM, spout + Vec2f(roll() * 8.0f - 4.0f, 0.0f), Vec2f(roll() * 1.2f - 0.6f, -2.6f - roll() * 1.6f));
+								if (isFree() && std::fabs(character.x - spout.x) < 20.0f && character.y < spout.y && character.y > spout.y - 100.0f)
+								{
+									push(getCharacterSpeed().x, -6.6f, true);
+									if (getSpeechLeft() < 40 && left > 540)
+										say("Whee! ...I mean: BURN! No, not BURN! Sorry!", 120);
+								}
+								if (left < 60)
+									thing.mWait = 0;
+							}
+						}
+						else if (thing.mWhat == What::PRINTER)
+						{
+							if (++thing.mWait % 85 == 0 && thing.mTurn < 4.0f)
+							{
+								thing.mTurn += 1.0f;
+								Thing& plane = add(What::PLANE, thing.mPosition - Vec2f(0.0f, 16.0f), Vec2f(0.0f, -2.0f));
+								plane.mTouched = true;
+								plane.mTurn = thing.mTurn * 1.4f;
+								gearsounds::play(Sound::SEND);
+								return;
+							}
+							if (thing.mTurn >= 4.0f && thing.mWait % 85 == 60 && thing.mWait < 500)
+							{
+								thing.mWait = 500;
+								say("PAPER JAM?! It's always a PAPER JAM!", 120);
+							}
+						}
 						else if (--thing.mWait <= 0)
 						{
 							// Toasters hop. Everyone knows that
@@ -825,7 +1161,7 @@ namespace n3ds
 								splash(thing.mPosition - Vec2f(0.0f, 8.0f), COLORS[gCount % 7], 12, 2.6f);
 								if ((int16)emu().readMemory16(0xffffb01a) > 0)
 									emu().writeMemory16(0xffffb01a, (uint16)(int16)-(int16)emu().readMemory16(0xffffb01a));
-								const char* text = (thing.mWhat == What::BUG) ? "Buggy, NO! ...You found a bug! Good job!" : (thing.mWhat == What::TOASTER) ? "My toaster! It was still under WARRANTY!" : "My paper plane! I folded that by hand!";
+								const char* text = (thing.mWhat == What::BUG) ? "Buggy, NO! ...You found a bug! Good job!" : (thing.mWhat == What::TOASTER) ? "My toaster! It was still under WARRANTY!" : (thing.mWhat == What::DUCK) ? "NOT THE DUCK! He helps me find bugs!" : (thing.mWhat == What::KETTLE) ? "There goes tea time. How RUDE! ...Nice hit!" : (thing.mWhat == What::PRINTER) ? "Honestly? Thank you. I hated that printer." : "My paper plane! I folded that by hand!";
 								if (left > 540 || getSpeechLeft() < 30)
 									say(text, 130);
 							}
@@ -887,6 +1223,141 @@ namespace n3ds
 							if (getSpeechLeft() < 50)
 								say("HANDS OFF! Fingerprints!", 90);
 						}
+						break;
+
+					case What::HEAVY_BALL:
+						thing.mAngle += 0.12f;
+						if (!thing.mTouched && isTouching(thing.mPosition - Vec2f(0.0f, 8.0f), 18.0f, 26.0f) && bump(thing.mPosition, 2.8f))
+							thing.mTouched = true;
+						if (fall(thing))
+						{
+							playSound(0x5f);
+							if (++thing.mWait >= 3)
+							{
+								thing.mGone = true;
+								splash(thing.mPosition, Color(0.6f, 0.4f, 0.25f), 6, 1.6f);
+								break;
+							}
+							thing.mSpeed = Vec2f((roll() - 0.5f) * 2.0f, -3.4f + (float)thing.mWait);
+						}
+						break;
+
+					case What::SCOOP:
+						if (isTouching(thing.mPosition + Vec2f(0.0f, 24.0f + (float)gScoops.size() * 7.0f), 17.0f, 14.0f) && !isRolling() && gScoops.size() < 9 && thing.mSpeed.y > 0.0f)
+						{
+							thing.mGone = true;
+							gScoops.push_back(thing.mColor);
+							++gCount;
+							gWait = 16;
+							gearsounds::play(Sound::BLIP);
+							static const char* const LINES[4] = { "Hold STILL! I'm not done with your HAIRCUT!", "Another scoop! For the LITTLE hedgehog!", "It LEANS! Like all great architecture!", "I'm an ARTIST! With SPRINKLES!" };
+							if (gCount % 2 == 0 && getSpeechLeft() < 20)
+								say(LINES[(gCount / 2 - 1) & 3], 110);
+						}
+						else if (fall(thing) || thing.mPosition.y > character.y + 400.0f)
+						{
+							thing.mGone = true;
+							splash(thing.mPosition, thing.mColor, 9, 1.8f);
+						}
+						break;
+
+					case What::BUBBLE:
+					{
+						// It drifts to wherever they are, a bit slower than they are
+						const Vec2f way = character - thing.mPosition;
+						thing.mSpeed.x = clamp(thing.mSpeed.x + ((way.x > 0.0f) ? 0.03f : -0.03f), -1.7f, 1.7f);
+						thing.mSpeed.y = clamp(thing.mSpeed.y + ((way.y > 0.0f) ? 0.025f : -0.05f), -1.0f, 1.1f);
+						thing.mPosition += thing.mSpeed + Vec2f(0.0f, std::sin((float)thing.mTicks * 0.08f) * 0.35f);
+						if (thing.mTicks > 480 || left < 90 || std::fabs(way.x) > 700.0f)
+						{
+							thing.mGone = true;
+							splash(thing.mPosition, Color(0.8f, 0.95f, 1.0f), 6, 1.2f);
+						}
+						else if (std::fabs(way.x) < 21.0f && std::fabs(way.y) < 25.0f && thing.mTicks > 20)
+						{
+							if (isRolling())
+							{
+								thing.mGone = true;
+								playSound(0x3d);
+								splash(thing.mPosition, Color(0.8f, 0.95f, 1.0f), 10, 2.0f);
+								giveBack(thing.mPosition, 1);
+							}
+							else if (gHeld == 0 && isFree() && gWait == 0)
+							{
+								thing.mGone = true;
+								gHeld = 1;
+								++gCount;
+								push(0.0f, -1.0f, true);
+								gearsounds::play(Sound::CATCH);
+								static const char* const LINES[4] = { "It FLOATS! I'm a GENIUS! Bye bye!", "Up, up and AWAY from my factory!", "Hedgehog in a BALL! That's MY idea now!", "Smile! You're a SNOW GLOBE!" };
+								say(LINES[(gCount - 1) & 3], 110);
+							}
+						}
+						break;
+					}
+
+					case What::EGG:
+						if (!thing.mLies)
+						{
+							if (fall(thing))
+							{
+								thing.mLies = true;
+								thing.mTicks = 0;
+								playSound(0x5b);
+							}
+							else if (thing.mPosition.y > character.y + 400.0f)
+							{
+								// Not everybody lands on their feet
+								thing.mPosition = character;
+								thing.mLies = true;
+								thing.mTicks = 0;
+							}
+							break;
+						}
+						if (thing.mTicks < 70)
+							break;
+						// Hatched. The first thing it sees is them
+						splash(thing.mPosition - Vec2f(0.0f, 8.0f), Color(1.0f, 1.0f, 0.95f), 9, 1.8f);
+						gearsounds::play(Sound::SQUEAK);
+						thing.mWhat = What::CHICK;
+						thing.mTicks = 0;
+						thing.mWait = gCount++;
+						if (gCount == 1)
+							say("It HATCHED! Now PECK them! ...Peck!", 120);
+						else if (gCount == 3)
+							say("Why are they FOLLOWING you?! I'm your MOM!", 130);
+						else if (gCount == 6)
+							say("SIX traitors! I sat on those MYSELF!", 130);
+						break;
+
+					case What::CHICK:
+					{
+						if (gPath.empty())
+							break;
+						const size_t back = (size_t)(4 + thing.mWait * 4);
+						const Step& step = gPath[gPath.size() - 1 - std::min(back, gPath.size() - 1)];
+						const Vec2f goal((float)step.mX + (float)(thing.mWait % 2) * 3.0f, (float)step.mY + 19.0f);
+						const Vec2f way = goal - thing.mPosition;
+						if (std::fabs(way.x) > 500.0f || std::fabs(way.y) > 400.0f)
+							thing.mPosition = goal;			// The camera went somewhere else
+						const Vec2f move(clamp(way.x * 0.3f, -13.0f, 13.0f), clamp(way.y * 0.35f, -13.0f, 13.0f));
+						thing.mPosition += move;
+						thing.mLies = (std::fabs(move.x) < 0.3f && std::fabs(move.y) < 0.4f);
+						if (std::fabs(move.x) > 0.3f)
+							thing.mTurn = move.x;
+						else if (std::fabs(way.x) < 2.0f)
+							thing.mTurn = character.x - thing.mPosition.x;
+						if (thing.mTicks % (260 + thing.mWait * 37) == 200)
+							gearsounds::play(Sound::SQUEAK_STEP);
+						break;
+					}
+
+					case What::FLOWER:
+						break;
+
+					case What::STEAM:
+						thing.mPosition += thing.mSpeed;
+						thing.mGone = (thing.mTicks > 40);
 						break;
 
 					default:
@@ -1202,32 +1673,580 @@ namespace n3ds
 					say((gCount == 0) ? "You LIKE them! I knew you had TASTE!" : "I'm sending you the BILL for those!", 170);
 			}
 
-			// Somebody else picked up the phone
-			void updateStandIn(int frame, const Visitor& visitor)
+			// ----- Later ideas -----
+
+			void letGo()
+			{
+				if (!gIsHolding)
+					return;
+				gIsHolding = false;
+				emu().writeMemory8(0xffffb02e, 0);
+			}
+
+			void mute(bool on)
+			{
+				if (gIsMuted == on)
+					return;
+				gIsMuted = on;
+				if (on)
+					AudioOut::instance().pauseSoundContext(AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_MUSIC);
+				else
+					AudioOut::instance().resumeSoundContext(AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_MUSIC);
+			}
+
+			void rememberStep()
+			{
+				if (gIsHolding)
+					return;
+				Step step;
+				step.mX = emu().readMemory16(0xffffb010);
+				step.mY = emu().readMemory16(0xffffb014);
+				step.mLayer = emu().readMemory16(0xffffb046);
+				step.mFlags = emu().readMemory8(0xffffb02a);
+				step.mAnimation = emu().readMemory8(0xffffb020);
+				// The chicks only care about the way, not about when: they don't all stand in the same place then
+				if (gKind == Kind::CHICKS && !gPath.empty() && std::abs((int)gPath.back().mX - (int)step.mX) + std::abs((int)gPath.back().mY - (int)step.mY) < 3)
+					return;
+				if (gPath.size() >= LONGEST_PATH)
+					gPath.erase(gPath.begin());
+				// Somewhere else all of a sudden: what was before doesn't count
+				if (!gPath.empty() && (std::abs((int)gPath.back().mX - (int)step.mX) > 60 || std::abs((int)gPath.back().mY - (int)step.mY) > 60))
+					gPath.clear();
+				gPath.push_back(step);
+			}
+
+			void say3(bool first, const char* text, int frames)
+			{
+				if (first)
+					say(text, frames);
+			}
+
+			const char* const COMMANDS[5] = { "JUMP", "DUCK", "RUN", "FREEZE", "ROLL" };
+			const int COMMAND_FRAMES = 105;
+
+			void updateCoach(int frame, const Visitor& visitor)
+			{
+				say3(frame == 130, "I'm your new COACH! Your legs belong to ME now!", 140);
+				gResultTicks = std::max(gResultTicks - 1, 0);
+				if (frame >= 300 && frame <= 1040 && (frame - 300) % 185 == 0)
+				{
+					do
+						gCommand = std::min((int)(roll() * 5.0f), 4);
+					while (gCommand == gLastCommand);
+					gLastCommand = gCommand;
+					gCommandTicks = gDoing = 0;
+					gWasInAir = true;
+					++gNumAsked;
+					gearsounds::play(Sound::COUNT);
+				}
+				if (gCommand >= 0)
+				{
+					const uint8 pad = emu().readMemory8(0xfffff604);
+					const bool inAir = !isOnGround();
+					const float speed = std::fabs(getCharacterSpeed().x);
+					bool done = false;
+					switch (gCommand)
+					{
+						case 0:		done = (inAir && !gWasInAir && getCharacterSpeed().y < 0.0f);  break;
+						case 1:		gDoing = ((pad & 0x02) && !inAir && speed < 0.3f) ? (gDoing + 1) : 0;  done = (gDoing > 14);  break;
+						case 2:		done = (speed > 4.6f);  break;
+						case 3:		gDoing = (!inAir && speed < 0.1f && (pad & 0x0c) == 0) ? (gDoing + 1) : 0;  done = (gDoing > 26);  break;
+						default:	done = (isRolling() && !inAir);  break;
+					}
+					gWasInAir = inAir;
+					if (done || ++gCommandTicks > COMMAND_FRAMES)
+					{
+						gResult = done ? 1 : -1;
+						gResultTicks = 50;
+						gCommand = -1;
+						if (done)
+						{
+							static const char* const PRAISE[4] = { "GOOD! Now do it 500 more times!", "Not BAD! For a RODENT!", "YES! Feel the BURN!", "Faster than my GRANDMOTHER! Barely!" };
+							say(PRAISE[gCount++ & 3], 90);
+							giveBack(getMobile(visitor), 3);
+							gearsounds::play(Sound::BUY);
+						}
+						else
+						{
+							static const char* const SCOLDING[4] = { "WRONG! CATCH!", "LAZY! Think FAST!", "My BADNIKS listen better! TAKE THIS!", "PATHETIC! HEADS UP!" };
+							say(SCOLDING[(gNumAsked - 1) & 3], 90);
+							lob(What::HEAVY_BALL, getMobile(visitor), 0.0f);
+							gearsounds::play(Sound::SEND);
+						}
+					}
+				}
+				say3(frame == LAST_WORDS, (gCount == 0) ? "You did NOTHING! Worst student EVER! ...I'm so PROUD!" : (gCount >= gNumAsked) ? "PERFECT?! Wait. Why am I making you FASTER?!" : "Same time tomorrow! Bring a TOWEL!", 170);
+			}
+
+			void renderCoach(Drawer& drawer, int width, int height)
+			{
+				const int y = height - 72;			// Below what he says
+				if (gCommand >= 0)
+				{
+					const int shake = (gCommandTicks < 20) ? (((gCommandTicks / 2) & 1) ? 3 : -3) : 0;
+					drawer.printText(global::mSonicFontC, Recti(shake, y, width, 18), COMMANDS[gCommand], 5, ((gCommandTicks / 8) & 1) ? Color(1.0f, 0.95f, 0.4f) : Color(1.0f, 0.6f, 0.2f));
+					const int left = 90 * std::max(COMMAND_FRAMES - gCommandTicks, 0) / COMMAND_FRAMES;
+					drawer.drawRect(Recti(width / 2 - 46, y + 22, 92, 6), Color(0.05f, 0.05f, 0.1f));
+					drawer.drawRect(Recti(width / 2 - 45, y + 23, left, 4), (left > 30) ? Color(0.3f, 1.0f, 0.4f) : Color(1.0f, 0.3f, 0.2f));
+				}
+				else if (gResultTicks > 0)
+				{
+					drawer.printText(global::mSonicFontC, Recti(0, y - (50 - gResultTicks) / 4, width, 18), (gResult > 0) ? "GOOD" : "TOO SLOW", 5, (gResult > 0) ? Color(0.4f, 1.0f, 0.5f, saturate((float)gResultTicks / 14.0f)) : Color(1.0f, 0.35f, 0.3f, saturate((float)gResultTicks / 14.0f)));
+				}
+			}
+
+			void updateIceCream(int frame, const Visitor& visitor)
+			{
+				say3(frame == 130, "ICE CREAM! You look like you need a HAT!", 130);
+				gWait = std::max(gWait - 1, 0);
+				static const Color FLAVORS[6] = { Color(1.0f, 0.62f, 0.75f), Color(1.0f, 0.95f, 0.78f), Color(0.62f, 0.42f, 0.30f), Color(0.65f, 1.0f, 0.80f), Color(0.55f, 0.75f, 1.0f), Color(1.0f, 0.85f, 0.35f) };
+				if (frame >= 290 && frame < LAST_WORDS - 80 && (frame - 290) % 72 == 0)
+				{
+					Thing& scoop = lob(What::SCOOP, getMobile(visitor) + Vec2f(visitor.mFacingRight ? 26.0f : -26.0f, -8.0f), 0.0f);
+					scoop.mColor = FLAVORS[((frame - 290) / 72) % 6];
+					gearsounds::play(Sound::TAP);
+				}
+				const Vec2f character = getCharacter();
+				if (isRolling() && !gScoops.empty())
+				{
+					// It doesn't survive that
+					for (size_t k = 0; k < gScoops.size(); ++k)
+						splash(character - Vec2f(0.0f, 20.0f + (float)k * 7.0f), gScoops[k], 5, 2.4f);
+					if (gScoops.size() >= 3 && getSpeechLeft() < 60 && frame < LAST_WORDS - 60)
+						say("NOOO! That was my MASTERPIECE!", 110);
+					gScoops.clear();
+					gearsounds::play(Sound::KICK);
+				}
+				if (frame == LAST_WORDS)
+				{
+					say(gScoops.empty() ? "It's all on the FLOOR! ...Five-second rule!" : "And RINGS on top! ...Is that FUR in there? EWW!", 170);
+					if (!gScoops.empty())
+						giveBack(character - Vec2f(0.0f, 30.0f), (int)gScoops.size() * 2);
+				}
+			}
+
+			const int VANISH = 330;
+			const int REAPPEAR = 1000;
+
+			void updateMagician(int frame, const Visitor& visitor)
 			{
 				switch (frame)
 				{
+					case 130:	say("Behold: ROBOTNIK the MAGNIFICENT! Nothing up my sleeves!", 150);  break;
+					case VANISH:	say("I make YOU... DISAPPEAR! TA-DAA!", 120);  break;
+					case 520:	say("Where ARE you? Ha! Not even I know!", 110);  break;
+					case 660:	say("OK. And now... BACK! Abracadabra!", 100);  break;
+					case 780:	say("ABRACADABRA! ...Hmm. HOCUS POCUS?", 100);  break;
+					case 895:	say("Where did I put that BOOK? Page 1... 'Do NOT try this'...", 100);  break;
+					case REAPPEAR:	say("THERE you are! Um. Close enough!", 120);  break;
+					case LAST_WORDS:	say("THANK you! I'm here all week! Tip your BADNIKS!", 170);  break;
+					default:	break;
+				}
+				const Vec2f character = getCharacter();
+				if (frame == VANISH || frame == REAPPEAR || frame == REAPPEAR + 170)
+				{
+					playSound(0x3d);
+					gearsounds::play(Sound::POWER_ON);
+					for (int k = 0; k < 4; ++k)
+						splash(character + Vec2f(0.0f, -10.0f + (float)k * 7.0f), COLORS[k], 7, 2.6f);
+				}
+				if (frame == 660 || frame == 780)
+				{
+					// Something else comes out of there instead
+					for (int k = 0; k < 5; ++k)
+						splash(getMobile(visitor) - Vec2f(0.0f, 36.0f), COLORS[k], 5, 3.0f);
+					gearsounds::play(Sound::SQUEAK);
+				}
+				// Only a glitter gives them away
+				if (frame > VANISH && frame < REAPPEAR && frame % 16 == 0)
+				{
+					Thing& bit = add(What::SPLASH, character + Vec2f(roll() * 22.0f - 11.0f, roll() * 30.0f - 15.0f), Vec2f(0.0f, 0.2f), 0.02f);
+					bit.mColor = Color(1.0f, 0.95f, 0.6f);
+				}
+			}
+
+			void updateBubbles(int frame, const Visitor& visitor)
+			{
+				say3(frame == 130, "BUBBLES! Who doesn't love BUBBLES? Hohoho!", 130);
+				gWait = std::max(gWait - 1, 0);
+				if (frame >= 290 && frame < LAST_WORDS - 160 && (frame - 290) % 95 == 0)
+				{
+					add(What::BUBBLE, getMobile(visitor) + Vec2f(visitor.mFacingRight ? 34.0f : -34.0f, 0.0f), Vec2f(visitor.mFacingRight ? 0.9f : -0.9f, 0.4f));
+					gearsounds::play(Sound::BLIP);
+				}
+				if (gHeld > 0)
+				{
+					// Up they go, until it pops. Jumping helps
+					const Vec2f character = getCharacter();
+					const bool wantsOut = (gHeld > 12 && (emu().readMemory8(0xfffff605) & 0x70) != 0);
+					const bool blocked = robotnikraid::isSolid(roundToInt(character.x), roundToInt(character.y) - 26) || (int)character.y < (int)emu().readMemory16(0xffffee84) + 24;
+					if (++gHeld > 170 || wantsOut || blocked || !isFree() || frame >= LAST_WORDS)
+					{
+						gHeld = 0;
+						gWait = 70;
+						playSound(0x3d);
+						splash(character, Color(0.8f, 0.95f, 1.0f), 16, 2.4f);
+						if (isFree())
+							push(getCharacterSpeed().x, wantsOut ? -5.0f : -1.0f, true);
+						protect(50);
+					}
+					else
+					{
+						const float sway = std::sin((float)gHeld * 0.06f) * 0.5f;
+						emu().writeMemory16(0xffffb018, (uint16)(int16)roundToInt(sway * 256.0f));
+						emu().writeMemory16(0xffffb01a, (uint16)(int16)-(0x38 + 0x100));		// The rest is what gravity takes away
+					}
+				}
+				say3(frame == LAST_WORDS, (gCount == 0) ? "You popped them ALL! You MONSTER! I'm out of soap!" : "And you're CLEAN now! You're WELCOME!", 170);
+			}
+
+			// What his remote control can do, and when
+			struct Button { int mFrom; int mTo; const char* mName; };
+			enum { BUTTON_PAUSE = 0, BUTTON_MUTE, BUTTON_SLOW, BUTTON_CHANNEL, BUTTON_FAST, BUTTON_REWIND };
+			const Button BUTTONS[6] = { { 330, 395, "PAUSE" }, { 480, 620, "MUTE" }, { 670, 760, "SLOW MOTION" }, { 800, 840, "EGG TV" }, { 870, 990, "FAST FORWARD" }, { 1040, 1130, "REWIND" } };
+
+			void hold()
+			{
+				if (gIsHolding)
+					return;
+				gIsHolding = true;
+				for (int k = 0; k < 3; ++k)
+					gSpeedBefore[k] = emu().readMemory16(0xffffb018 + k * 2);
+				emu().writeMemory8(0xffffb02e, 0x81);
+			}
+
+			void updateRemote(int frame)
+			{
+				switch (frame)
+				{
+					case 130:	say("Look what I found: the REMOTE CONTROL for your GAME!", 140);  break;
+					case 400:	say("It WORKS! Hohoho! What does THIS one do?", 78);  break;
+					case 545:	say("(You can't HEAR me, but I'm LAUGHING!)", 75);  break;
+					case 765:	say("Ugh, SO slow! Anything good on TV?", 34);  break;
+					case 845:	say("Nothing. BORING! Skip to the ENDING!", 60);  break;
+					case 995:	say("WAIT! I missed something! Go BACK!", 45);  break;
+					case LAST_WORDS:	say("The BATTERIES! Not NOW! ...Do YOU have any?", 170);  break;
+					default:	break;
+				}
+				++gCommandTicks;
+				for (int k = 0; k < 6; ++k)
+				{
+					if (frame == BUTTONS[k].mFrom)
+					{
+						// Holding the character only works while nothing else does
+						if ((k == BUTTON_PAUSE || k == BUTTON_REWIND) && (!isFree() || (k == BUTTON_REWIND && gPath.size() < 100)))
+							break;
+						gCommand = k;
+						gCommandTicks = 0;
+						gearsounds::play(Sound::TAP);
+						if (k == BUTTON_PAUSE || k == BUTTON_REWIND)
+							hold();
+						if (k == BUTTON_MUTE)
+							mute(true);
+						if (k == BUTTON_REWIND)
+							gearsounds::play(Sound::AIM);
+					}
+				}
+				if (gCommand < 0)
+					return;
+				const bool isOver = (frame >= BUTTONS[gCommand].mTo);
+				switch (gCommand)
+				{
+					case BUTTON_PAUSE:
+						protect(20);
+						ControlsIn::instance().getGamepad(0).mCurrentInput = 0;
+						for (int k = 0; k < 3; ++k)
+							emu().writeMemory16(0xffffb018 + k * 2, isOver ? gSpeedBefore[k] : 0);
+						if (isOver)
+							letGo();
+						break;
+
+					case BUTTON_MUTE:
+						if (isOver)
+							mute(false);
+						break;
+
+					case BUTTON_SLOW:	setGameSpeed(isOver ? 1.0f : 0.5f);  break;
+					case BUTTON_FAST:	setGameSpeed(isOver ? 1.0f : 1.6f);  break;
+
+					case BUTTON_REWIND:
+					{
+						protect(30);
+						ControlsIn::instance().getGamepad(0).mCurrentInput = 0;
+						if (gPath.size() > 2 && !isOver)
+						{
+							const Step step = gPath.back();
+							gPath.pop_back();
+							gPath.pop_back();
+							emu().writeMemory16(0xffffb010, step.mX);
+							emu().writeMemory16(0xffffb014, step.mY);
+							emu().writeMemory16(0xffffb046, step.mLayer);
+							emu().writeMemory8(0xffffb02a, (step.mFlags & ~0x28) | 0x02);
+							emu().writeMemory8(0xffffb020, step.mAnimation);
+							for (int k = 0; k < 3; ++k)
+								emu().writeMemory16(0xffffb018 + k * 2, 0);
+							break;
+						}
+						letGo();
+						gCommand = -1;
+						return;
+					}
+
+					default:
+						break;
+				}
+				if (isOver)
+					gCommand = -1;
+			}
+
+			void renderRemote(Drawer& drawer, int width, int height, int frame)
+			{
+				if (gCommand < 0)
+					return;
+				const Color green(0.45f, 1.0f, 0.5f);
+				if (gCommandTicks < 5 || (gCommand == BUTTON_CHANNEL && (gCommandTicks < 12 || gCommandTicks > 30)))
+				{
+					// Snow
+					uint32 random = (uint32)frame * 2654435761u + 7u;
+					for (int y = 0; y < height; y += 12)
+					{
+						for (int x = 0; x < width; x += 20)
+						{
+							random = random * 1103515245 + 12345;
+							const float gray = (float)((random >> 16) & 0xff) / 255.0f;
+							drawer.drawRect(Recti(x, y, 20, 12), Color(gray, gray, gray, 0.75f));
+						}
+					}
+				}
+				else if (gCommand == BUTTON_CHANNEL)
+				{
+					// Test card. It's the only thing on
+					for (int k = 0; k < 7; ++k)
+						drawer.drawRect(Recti(k * width / 7, 0, width / 7 + 1, height), COLORS[k]);
+					drawer.drawRect(Recti(width / 2 - 100, height / 2 - 22, 200, 44), Color(0.05f, 0.05f, 0.08f));
+					drawer.printText(global::mSonicFontC, Recti(0, height / 2 - 18, width, 18), "EGG TV", 5, Color(1.0f, 0.85f, 0.25f));
+					drawer.printText(global::mOxyfontTiny, Recti(0, height / 2 + 5, width, 10), "All Robotnik. All day.", 5, Color::WHITE);
+				}
+				else if (gCommand == BUTTON_REWIND || gCommand == BUTTON_FAST)
+				{
+					// Tapes looked like that
+					for (int k = 0; k < 5; ++k)
+					{
+						const int y = ((k * 53 + frame * ((gCommand == BUTTON_REWIND) ? 7 : -9)) % height + height) % height;
+						drawer.drawRect(Recti(0, y, width, 2 + (k & 1) * 2), Color(1.0f, 1.0f, 1.0f, 0.28f));
+					}
+				}
+				drawer.drawRect(Recti(8, height - 70, global::mSonicFontC.getWidth(BUTTONS[gCommand].mName) + 42, 26), Color(0.0f, 0.03f, 0.0f, 0.6f));
+				drawer.printText(global::mSonicFontC, Recti(40, height - 66, 0, 18), BUTTONS[gCommand].mName, 1, green);
+				const int x = 16, y = height - 64;
+				const auto drawTriangle = [&](int left, bool toTheRight)
+				{
+					for (int k = 0; k < 7; ++k)
+						drawer.drawRect(Recti(toTheRight ? (left + k) : (left + 6 - k), y + k, 1, 14 - k * 2), green);
+				};
+				switch (gCommand)
+				{
+					case BUTTON_PAUSE:
+						drawer.drawRect(Recti(x + 2, y, 5, 14), green);
+						drawer.drawRect(Recti(x + 11, y, 5, 14), green);
+						break;
+					case BUTTON_MUTE:
+						drawer.drawRect(Recti(x + 2, y + 4, 5, 6), green);
+						for (int k = 0; k < 6; ++k)
+							drawer.drawRect(Recti(x + 6 + k, y + 5 - k, 1, 4 + k * 2), green);
+						for (int k = 0; k < 7; ++k)
+						{
+							drawer.drawRect(Recti(x + 13 + k, y + 4 + k, 2, 1), Color(1.0f, 0.3f, 0.3f));
+							drawer.drawRect(Recti(x + 13 + k, y + 10 - k, 2, 1), Color(1.0f, 0.3f, 0.3f));
+						}
+						break;
+					case BUTTON_REWIND:		drawTriangle(x, false);  drawTriangle(x + 8, false);  break;
+					case BUTTON_FAST:		drawTriangle(x, true);  drawTriangle(x + 8, true);  break;
+					case BUTTON_SLOW:		drawer.drawRect(Recti(x, y, 3, 14), green);  drawTriangle(x + 6, true);  break;
+					default:				drawTriangle(x + 4, true);  break;
+				}
+			}
+
+			void updateChicks(int frame, const Visitor& visitor)
+			{
+				say3(frame == 130, "EGGS! From my own CHICKENS! Fear them!", 130);
+				if (frame == 250)
+				{
+					// Room for all of them, even if nobody has moved so far
+					const Vec2f character = getCharacter();
+					const Step now = gPath.empty() ? Step() : gPath.back();
+					float ground = character.y + 19.0f;
+					std::vector<Step> path;
+					for (int k = 1; k <= 30; ++k)
+					{
+						const float x = character.x + (float)(isFacingLeft() ? k : -k) * 3.5f;
+						if (robotnikraid::isSolid(roundToInt(x), roundToInt(ground) - 14) || !findGround(roundToInt(x), roundToInt(ground) - 10, 24, ground))
+							break;
+						Step step = now;
+						step.mX = (uint16)roundToInt(x);
+						step.mY = (uint16)(roundToInt(ground) - 19);
+						path.insert(path.begin(), step);
+					}
+					if (gPath.size() < 28 && !path.empty())
+						gPath.insert(gPath.begin(), path.begin(), path.end());
+				}
+				if (frame >= 290 && frame < 290 + 6 * 105 && (frame - 290) % 105 == 0)
+				{
+					lob(What::EGG, getMobile(visitor) + Vec2f(0.0f, 20.0f), 40.0f);
+					gearsounds::play(Sound::SEND);
+				}
+				if (frame == LAST_WORDS)
+					say("They like you BETTER?! FINE! I'm keeping the OMELETTE!", 170);
+				if (frame == 1400)
+				{
+					// They leave something for their mom
+					if (gCount > 0)
+						giveBack(getCharacter() + Vec2f(0.0f, 10.0f), gCount * 2);
+				}
+			}
+
+			// ----- Somebody else picked up the phone -----
+
+			const What OWN_BADNIKS[6] = { What::BUG, What::TOASTER, What::PLANE, What::DUCK, What::KETTLE, What::PRINTER };
+			struct Question { const char* mText; bool mIsYes; const char* mRight; const char* mWrong; };
+			const Question QUESTIONS[9] =
+			{
+				{ "Is a hedgehog FASTER than a printer?",		true,	"YES! Everything is!",				"Have you ever MET a printer?" },
+				{ "Do I have a REAL mustache?",					false,	"Right! I mean... HEY!",			"Aww, thank you! It's cardboard." },
+				{ "Is 1 + 1 = 11?",								false,	"Correct! I checked. Twice.",		"In JavaScript, maybe!" },
+				{ "Would YOU share a chili dog with me?",		true,	"You're so KIND! *sniff*",			"...I don't have a mouth anyway." },
+				{ "Is Tails' real name MILES PER HOUR?",		false,	"It's Miles PROWER! Good one!",		"So close! It's Prower!" },
+				{ "Is this the most evil quiz EVER?",			true,	"MUAHAHA! ...Ha. Was that OK?",		"I'll try to be more evil. Sorry!" },
+				{ "Should you drink water sometimes?",			true,	"YES! Go get some, I'll wait!",		"Drink water! That's an ORDER! Please!" },
+				{ "Can Knuckles share POWER in the end?",		false,	"He'd rather FLEX his muscles!",	"His muscles say: nope!" },
+				{ "Are my badniks at least a LITTLE scary?",	true,	"Yay! I'll tell the duck!",			"The duck heard that, you know." }
+			};
+			const int QUIZ_FRAMES = 125;
+			int gAsked[3] = { 0, 1, 2 };
+
+			void updateQuiz(int frame, const Visitor& visitor)
+			{
+				if (frame == 1)
+				{
+					for (int k = 0; k < 3; ++k)
+						gAsked[k] = (k * 3 + std::min((int)(roll() * 3.0f), 2));
+				}
+				for (int k = 0; k < 3; ++k)
+				{
+					const Question& question = QUESTIONS[gAsked[k]];
+					const int time = frame - (400 + k * 192);
+					if (time == 0)
+					{
+						say(question.mText, QUIZ_FRAMES + 5);
+						gCommand = k;
+						gCommandTicks = gDoing = 0;
+						gWasInAir = true;
+						gearsounds::play(Sound::COUNT);
+					}
+					if (time < 0 || time > QUIZ_FRAMES || gCommand != k)
+						continue;
+					++gCommandTicks;
+					const bool inAir = !isOnGround();
+					if (inAir && !gWasInAir && time > 12)
+					{
+						gDoing = 1;
+						gearsounds::play(Sound::BLIP);
+					}
+					gWasInAir = inAir;
+					if (time < QUIZ_FRAMES)
+						continue;
+					const bool isRight = ((gDoing != 0) == question.mIsYes);
+					say(isRight ? question.mRight : question.mWrong, 62);
+					gearsounds::play(isRight ? Sound::BUY : Sound::REFUSED);
+					if (isRight)
+						++gCount;
+					giveBack(getMobile(visitor), isRight ? 5 : 1);			// There are no losers in this quiz
+					gCommand = -1;
+				}
+			}
+
+			void renderQuiz(Drawer& drawer, int width, int height)
+			{
+				const Recti box(width / 2 - 66, height - 48, 132, 24);
+				drawer.drawRect(box, Color(0.08f, 0.05f, 0.14f, 0.88f));
+				for (int side = 0; side < 2; ++side)
+				{
+					const bool isChosen = ((gDoing != 0) == (side == 0));
+					const Recti rect(box.x + 3 + side * 64, box.y + 3, 62, 13);
+					drawer.drawRect(rect, !isChosen ? Color(0.2f, 0.18f, 0.26f) : (side == 0) ? Color(0.15f, 0.6f, 0.25f) : Color(0.75f, 0.2f, 0.2f));
+					drawer.printText(global::mOxyfontTiny, rect, (side == 0) ? "YES (jump!)" : "NO", 5, isChosen ? Color::WHITE : Color(0.6f, 0.6f, 0.65f));
+				}
+				drawer.drawRect(Recti(box.x + 3, box.y + 18, 126 * std::max(QUIZ_FRAMES - gCommandTicks, 0) / QUIZ_FRAMES, 3), Color(0.92f, 0.5f, 0.35f));
+			}
+
+			void updateGarden(int frame)
+			{
+				const Vec2f character = getCharacter();
+				if (frame > 370 && frame < 1280 && isOnGround() && std::fabs(character.x - gLastFlowerX) > 27.0f && gCount < 45)
+				{
+					float ground = 0.0f;
+					if (findGround(roundToInt(character.x), roundToInt(character.y) + 4, 34, ground))
+					{
+						gLastFlowerX = character.x;
+						Thing& flower = add(What::FLOWER, Vec2f(character.x, ground));
+						const Color& color = COLORS[gCount % 7];
+						flower.mColor = Color(0.45f + color.r * 0.55f, 0.45f + color.g * 0.55f, 0.45f + color.b * 0.55f);
+						if (++gCount % 3 == 0)
+							gearsounds::play(Sound::BLIP);
+					}
+				}
+			}
+
+			void updateStandIn(int frame, const Visitor& visitor)
+			{
+				static const char* const PLANS[3] = { "Go, my BADNIKS! I built them MYSELF!", "", "I planted BOMBS! They go off when you WALK!" };
+				switch (frame)
+				{
 					case 100:	say("HOHO... HO? I am the EGG MAN! Grrr!", 130);  break;
-					case 245:	say("(Was that evil enough? I practiced.)", 110);  break;
-					case 370:	say("Go, my BADNIKS! I built them MYSELF!", 120);  break;
-					case 700:	say("Behold my, uh, EVIL... folding skills!", 110);  break;
+					case 245:	say((gVariant == 1) ? "Answer my EVIL QUIZ! JUMP if it's YES!" : "(Was that evil enough? I practiced.)", (gVariant == 1) ? 145 : 110);  break;
+					case 370:
+						if (gVariant != 1)
+							say(PLANS[gVariant], 120);
+						break;
+					case 560:
+						if (gVariant == 2)
+							say("Wait. These bombs have PETALS.", 120);
+						break;
+					case 700:
+						if (gVariant == 0)
+							say("Behold my, uh, EVIL... household items!", 110);
+						break;
+					case 790:
+						if (gVariant == 2)
+							say("I think I ordered the wrong SEEDS. Keep walking?", 130);
+						break;
 					case 980:	say("Ah! My MUSTACHE! Don't look!", 110);  gearsounds::play(Sound::SQUEAK);  break;
 					case 1100:	say("OK, OK. It's me, Claude. Robotnik was in the bathtub.", 170);  break;
 					case 1290:
-						say("You're doing GREAT, by the way! Here, 10 rings!", 170);
-						giveBack(getMobile(visitor), 10);
+						say((gVariant == 2) ? "Look at this GARDEN! One ring per flower, and 10 more!" : (gVariant == 1 && gCount == 3) ? "ALL THREE right! You're a genius! Here, 10 rings!" : "You're doing GREAT, by the way! Here, 10 rings!", 170);
+						giveBack(getMobile(visitor), (gVariant == 2) ? (10 + std::min(gCount, 45)) : 10);
 						break;
 					default:	break;
 				}
+				if (gVariant == 1)
+					updateQuiz(frame, visitor);
+				else if (gVariant == 2)
+					updateGarden(frame);
+				if (gVariant != 0)
+					return;
 				static const int TIMES[5] = { 390, 500, 640, 760, 880 };
-				static const What WHO[5] = { What::BUG, What::TOASTER, What::BUG, What::PLANE, What::TOASTER };
+				if (frame == 1)
+					gNumAsked = (int)(roll() * 720.0f);			// Which ones it brought
 				for (int k = 0; k < 5; ++k)
 				{
 					if (frame != TIMES[k])
 						continue;
-					Thing& badnik = lob(WHO[k], getMobile(visitor), 60.0f);
+					// Each time others, and no two the same in a row
+					const What what = OWN_BADNIKS[(gNumAsked + k * ((gNumAsked & 64) ? 5 : 1)) % 6];
+					static const float AHEAD[5] = { 64.0f, -58.0f, 104.0f, -96.0f, 30.0f };
+					Thing& badnik = lob(what, getMobile(visitor), AHEAD[k]);
 					badnik.mTicks = 0;
-					badnik.mTurn = (WHO[k] == What::PLANE) ? 1.0f : 0.0f;
+					badnik.mTurn = (what == What::PLANE) ? 1.0f : 0.0f;
 					gearsounds::play(Sound::SEND);
 				}
 			}
@@ -1245,7 +2264,7 @@ namespace n3ds
 				paint((Picture)k, sprite.accessBitmap());
 				const int width = sprite.getBitmap().getWidth(), height = sprite.getBitmap().getHeight();
 				// What stands on the ground is measured from its feet, a balloon from its knot
-				const bool stands = (k == BANANA || k == PIZZA || k == BALLOON || k == PARACHUTE || k == SIGN || (k >= BUG_1 && k <= TOASTER_2));
+				const bool stands = (k == BANANA || k == PIZZA || k == BALLOON || k == PARACHUTE || k == SIGN || (k >= BUG_1 && k <= TOASTER_2) || (k >= CHICK_1 && k <= FLOWER));
 				sprite.mOffset = Vec2i(-width / 2, stands ? -height : (k == NOZZLE || k == HOOK) ? 0 : (-height / 2));
 				++item.mChangeCounter;
 			}
@@ -1256,6 +2275,11 @@ namespace n3ds
 			if (picture >= SPARK && picture <= SPARK_TALKING)
 			{
 				paintSpark(picture - SPARK, outBitmap);
+				return;
+			}
+			if (picture == SOAP_BUBBLE)
+			{
+				paintBubble(outBitmap);
 				return;
 			}
 			const Art& art = arts::ALL[picture];
@@ -1290,7 +2314,15 @@ namespace n3ds
 			gLastX = 0.0f;
 			for (Balloon& balloon : gBalloons)
 				balloon = Balloon();
+			gScoops.clear();
+			gPath.clear();
+			gHeld = gCommandTicks = gDoing = gResult = gResultTicks = gNumAsked = 0;
+			gCommand = gLastCommand = -1;
+			gLastFlowerX = -1000.0f;
+			gVariant = std::min((int)(roll() * 3.0f), 2);
 			preparePictures();
+			if (kind == Kind::REMOTE || kind == Kind::CHICKS)
+				gPath.reserve(LONGEST_PATH + 1);
 			if (kind == Kind::STATUES)
 				robotnikland::prepareStatue();
 		}
@@ -1299,6 +2331,8 @@ namespace n3ds
 		{
 			gHurtFace = std::max(gHurtFace - 1, 0);
 			gTint = std::max(gTint - 1, 0);
+			if (gKind == Kind::REMOTE || gKind == Kind::CHICKS)
+				rememberStep();
 			for (size_t k = 0; k < gThings.size(); ++k)
 			{
 				// By value: some of them make more
@@ -1320,6 +2354,12 @@ namespace n3ds
 				case Kind::FISHING:		updateFishing(frame, visitor);	break;
 				case Kind::STATUES:		updateStatues(frame);			break;
 				case Kind::STAND_IN:	updateStandIn(frame, visitor);	break;
+				case Kind::COACH:		updateCoach(frame, visitor);	break;
+				case Kind::ICE_CREAM:	updateIceCream(frame, visitor);	break;
+				case Kind::MAGICIAN:	updateMagician(frame, visitor);	break;
+				case Kind::BUBBLES:		updateBubbles(frame, visitor);	break;
+				case Kind::REMOTE:		updateRemote(frame);			break;
+				case Kind::CHICKS:		updateChicks(frame, visitor);	break;
 				default:				break;
 			}
 		}
@@ -1329,6 +2369,9 @@ namespace n3ds
 			if (gTaken > 0)
 				changeRings(gTaken);
 			gTaken = 0;
+			letGo();
+			mute(false);
+			setGameSpeed(1.0f);
 			gThings.clear();
 		}
 
@@ -1352,6 +2395,15 @@ namespace n3ds
 			const Vec2i camera = getCamera();
 			robotnikraid::drawRobotnik(2, roundToInt(mobile.x) - camera.x + ((gHurtFace & 2) ? 1 : -1), roundToInt(mobile.y) - camera.y, visitor.mFacingRight, visitor.mAlpha);
 			return true;
+		}
+
+		namespace
+		{
+			void drawBubble(const Vec2f& center, float scale, float grown, float fade)
+			{
+				const float size = std::max(scale * grown, 0.05f);
+				drawPicture(SOAP_BUBBLE, center.x, center.y, 0x9e16, Color(1.0f, 1.0f, 1.0f, fade), 0.0f, Vec2f(size, size));
+			}
 		}
 
 		void draw(int frame, float fade, const Visitor& visitor)
@@ -1402,6 +2454,37 @@ namespace n3ds
 					{
 						const float squash = (thing.mLies && thing.mWait < 12) ? 0.16f : 0.0f;
 						drawPicture((thing.mLies && thing.mWait >= 12) ? TOASTER_1 : TOASTER_2, p.x, p.y + 1.0f, 0x9e10, color, 0.0f, Vec2f(1.3f + squash, 1.3f - squash), thing.mPosition.x > character.x);
+						break;
+					}
+
+					case What::HEAVY_BALL:
+						drawPicture(BLOB, p.x, p.y - 9.0f, 0x9e15, Color(0.75f, 0.42f, 0.2f, fade), thing.mAngle, Vec2f(1.9f, 1.9f));
+						break;
+
+					case What::SCOOP:		drawPicture(visitjobs::SCOOP, p.x, p.y, 0x9e13, color);  break;
+					case What::BUBBLE:		drawBubble(p, 1.0f + std::sin((float)thing.mTicks * 0.1f) * 0.05f, saturate((float)thing.mTicks / 20.0f), fade);  break;
+					case What::EGG:			drawPicture(visitjobs::EGG, p.x + ((thing.mLies && thing.mTicks > 35) ? (((thing.mTicks / 3) & 1) ? 1.0f : -1.0f) : 0.0f), p.y + 1.0f, 0x9e10, color, thing.mLies ? 0.0f : (float)thing.mTicks * 0.1f);  break;
+					case What::CHICK:
+					{
+						const float hop = thing.mLies ? 0.0f : std::fabs(std::sin((float)(thing.mTicks + thing.mWait * 5) * 0.28f)) * 5.0f;
+						drawPicture((!thing.mLies && ((thing.mTicks / 4) & 1)) ? CHICK_2 : CHICK_1, p.x, p.y + 1.0f - hop, 0x9e10, color, 0.0f, Vec2f(1.0f, 1.0f), thing.mTurn < 0.0f);
+						break;
+					}
+					case What::DUCK:		drawPicture(visitjobs::DUCK, p.x, p.y + 1.0f, 0x9e10, color, thing.mLies ? (std::sin((float)thing.mTicks * 0.2f) * 0.14f) : 0.0f, Vec2f(1.2f, 1.2f), thing.mPosition.x > character.x);  break;
+					case What::KETTLE:
+					{
+						const float shake = (thing.mWait > 90 && thing.mWait < 130) ? (((thing.mTicks / 2) & 1) ? 1.0f : -1.0f) : 0.0f;
+						drawPicture(visitjobs::KETTLE, p.x + shake, p.y + 1.0f, 0x9e10, color, 0.0f, Vec2f(1.2f, 1.2f));
+						break;
+					}
+					case What::PRINTER:		drawPicture(visitjobs::PRINTER, p.x + ((thing.mWait >= 500 || (thing.mLies && thing.mWait % 85 > 60)) ? (((thing.mTicks / 2) & 1) ? 1.0f : 0.0f) : 0.0f), p.y + 1.0f, 0x9e10, color, 0.0f, Vec2f(1.25f, 1.25f));  break;
+					case What::STEAM:		drawPicture(BLOB, p.x, p.y, 0x9e13, Color(1.4f, 1.4f, 1.5f, fade * 0.6f * (1.0f - (float)thing.mTicks / 41.0f)), 0.0f, Vec2f(0.8f + (float)thing.mTicks * 0.05f, 0.8f + (float)thing.mTicks * 0.05f));  break;
+					case What::FLOWER:
+					{
+						// Up it grows, a bit too far, and back
+						const float age = (float)thing.mTicks;
+						const float grown = 1.35f * ((age < 14.0f) ? (age / 14.0f * 1.2f) : std::max(1.2f - (age - 14.0f) * 0.03f, 1.0f));
+						drawPicture(visitjobs::FLOWER, p.x, p.y + 1.0f, 0x9e10, color, std::sin(age * 0.05f + p.x) * 0.08f, Vec2f(grown, grown));
 						break;
 					}
 
@@ -1543,6 +2626,83 @@ namespace n3ds
 					break;
 				}
 
+				case Kind::COACH:
+				{
+					const float side = visitor.mFacingRight ? 1.0f : -1.0f;
+					const float shout = (gCommand >= 0 && gCommandTicks < 24) ? std::sin((float)gCommandTicks * 0.9f) * 0.12f : 0.0f;
+					drawPicture(visitjobs::MEGAPHONE, mobile.x + side * 27.0f, mobile.y - 4.0f, 0x9e14, faded, 0.0f, Vec2f(1.1f + shout, 1.1f + shout), side < 0.0f);
+					drawBar(mobile.x - 14.0f, mobile.y - 25.0f, 28.0f, 3.0f, Color(0.9f, 0.1f, 0.1f, visitor.mAlpha), 0x9e13);		// A headband
+					break;
+				}
+
+				case Kind::ICE_CREAM:
+				{
+					drawPicture(visitjobs::CONE, mobile.x + (visitor.mFacingRight ? 28.0f : -28.0f), mobile.y + 6.0f, 0x9e14, faded, 0.0f, Vec2f(1.2f, 1.2f));
+					drawPicture(visitjobs::SCOOP, mobile.x + (visitor.mFacingRight ? 28.0f : -28.0f), mobile.y - 5.0f, 0x9e13, Color(1.0f, 0.65f, 0.8f, visitor.mAlpha));
+					// The higher, the wobblier
+					const float lean = clamp(getCharacterSpeed().x * -0.55f, -4.0f, 4.0f);
+					for (size_t k = 0; k < gScoops.size(); ++k)
+					{
+						const float share = (float)(k + 1);
+						const float x = character.x + lean * share * share * 0.12f + std::sin((float)frame * 0.09f + share * 0.5f) * share * 0.45f;
+						const float squash = (gWait > 0) ? std::sin((float)gWait * 0.4f) * 0.12f : 0.0f;
+						Color color = gScoops[k];
+						color.a = fade;
+						drawPicture(visitjobs::SCOOP, x, character.y - 21.0f - (float)k * 7.5f, 0x9e10 + (uint16)k, color, 0.0f, Vec2f(1.05f + squash, 1.05f - squash));
+					}
+					break;
+				}
+
+				case Kind::MAGICIAN:
+				{
+					drawPicture(visitjobs::HAT, mobile.x, mobile.y - 31.0f, 0x9e14, faded, visitor.mFacingRight ? 0.12f : -0.12f, Vec2f(1.25f, 1.25f));
+					const float side = visitor.mFacingRight ? 1.0f : -1.0f;
+					const float wave = std::sin((float)frame * 0.12f) * 6.0f;
+					for (int k = 0; k < 8; ++k)
+						drawBar(mobile.x + side * (20.0f + (float)k * 2.0f), mobile.y + 6.0f - (float)k * (1.2f + wave * 0.12f), 3.0f, 2.0f, (k > 5) ? Color(1.0f, 1.0f, 1.0f, visitor.mAlpha) : Color(0.1f, 0.08f, 0.12f, visitor.mAlpha), 0x9e14);
+					if (frame >= VANISH && frame < REAPPEAR)
+					{
+						// Now you see them, now you don't
+						const float gone = saturate((float)(frame - VANISH) / 14.0f);
+						const float glimpse = (frame % 130 > 118) ? 0.35f : 0.0f;
+						tint = Color(1.0f, 1.0f, 1.0f, std::max(1.0f - gone, glimpse));
+						changeCharacter(Vec2f(1.0f, 1.0f), &tint);
+					}
+					else if (frame >= REAPPEAR && frame < REAPPEAR + 190)
+					{
+						// Close enough
+						const bool isWrong = (frame < REAPPEAR + 170);
+						const float pop = std::max(1.0f - (float)(frame - REAPPEAR) / 14.0f, 0.0f);
+						tint = Color(0.55f, 1.35f, 0.6f);
+						changeCharacter(isWrong ? Vec2f(1.35f + pop, 0.72f + pop) : Vec2f(1.0f, 1.0f), isWrong ? &tint : nullptr);
+					}
+					break;
+				}
+
+				case Kind::BUBBLES:
+				{
+					const Vec2f ring = mobile + Vec2f(visitor.mFacingRight ? 34.0f : -34.0f, 0.0f);
+					for (int k = 0; k < 14; ++k)
+					{
+						const float angle = (float)k / 14.0f * 6.2832f;
+						drawBar(ring.x + std::cos(angle) * 8.0f - 1.0f, ring.y + std::sin(angle) * 9.0f - 1.0f, 2.0f, 2.0f, Color(1.0f, 0.4f, 0.75f, visitor.mAlpha), 0x9e14);
+					}
+					drawBar(ring.x, ring.y + 9.0f, 2.0f, 13.0f, Color(1.0f, 0.4f, 0.75f, visitor.mAlpha), 0x9e14);
+					if (gHeld > 0)
+						drawBubble(character, 1.25f + std::sin((float)gHeld * 0.25f) * 0.05f, 1.0f, 1.0f);
+					break;
+				}
+
+				case Kind::REMOTE:
+				{
+					const float side = visitor.mFacingRight ? 1.0f : -1.0f;
+					const bool isPressing = (gCommand >= 0 && gCommandTicks < 16);
+					drawPicture(visitjobs::REMOTE, mobile.x + side * 26.0f, mobile.y + (isPressing ? 4.0f : 7.0f), 0x9e14, faded, side * 0.5f, Vec2f(1.15f, 1.15f));
+					if (isPressing && (frame & 2))
+						drawBar(mobile.x + side * 30.0f - 1.0f, mobile.y - 6.0f, 4.0f, 4.0f, Color(1.0f, 0.2f, 0.2f), 0x9e15);
+					break;
+				}
+
 				case Kind::STAND_IN:
 				{
 					// It was only glued on
@@ -1575,7 +2735,13 @@ namespace n3ds
 		{
 			const Vec2i camera = getCamera();
 			const Vec2f mobile = getMobile(visitor);
-			if (gKind == Kind::SNOW)
+			if (gKind == Kind::COACH)
+				renderCoach(drawer, width, height);
+			else if (gKind == Kind::REMOTE)
+				renderRemote(drawer, width, height, frame);
+			else if (gKind == Kind::STAND_IN && gVariant == 1 && gCommand >= 0)
+				renderQuiz(drawer, width, height);
+			else if (gKind == Kind::SNOW)
 			{
 				const float amount = saturate((float)(frame - 250) / 80.0f) * saturate((float)(1430 - frame) / 80.0f);
 				for (int k = 0; k < 130 && amount > 0.0f; ++k)

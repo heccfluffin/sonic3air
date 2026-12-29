@@ -113,7 +113,7 @@ namespace n3ds
 			data[73] = note.mTeamDay;
 			for (int k = 0; k < 3; ++k)
 				put(&data[172 + k * 2], note.mTeamProgress[k], 2);
-			data[193] = (note.mKnowsPartners ? 1 : 0) | (note.mKnowsPrankNews ? 2 : 0) | (note.mKnowsMoreJobs ? 4 : 0) | (note.mKnowsGolden ? 8 : 0);
+			data[193] = (note.mKnowsPartners ? 1 : 0) | (note.mKnowsPrankNews ? 2 : 0) | (note.mKnowsMoreJobs ? 4 : 0) | (note.mKnowsGolden ? 8 : 0) | (note.mKnowsMischief ? 16 : 0);
 			put(&data[194], note.mBuild, 2);
 			if (note.mLook.isSet())
 			{
@@ -190,6 +190,7 @@ namespace n3ds
 					note.mKnowsPartners = (data[193] & 1) != 0;
 					note.mKnowsMoreJobs = (data[193] & 4) != 0;
 					note.mKnowsGolden = (data[193] & 8) != 0;
+					note.mKnowsMischief = (data[193] & 16) != 0;
 					note.mKnowsPrankNews = (data[193] & 2) != 0;
 				}
 				if (size >= B141_NOTE_SIZE)
@@ -331,6 +332,7 @@ namespace n3ds
 					other.mNote.mKnowsPartners = before.mKnowsPartners;
 					other.mNote.mKnowsMoreJobs = before.mKnowsMoreJobs;
 					other.mNote.mKnowsGolden = before.mKnowsGolden;
+					other.mNote.mKnowsMischief = before.mKnowsMischief;
 					other.mNote.mKnowsPrankNews = before.mKnowsPrankNews;
 					other.mNote.mBuild = before.mBuild;
 					other.mNote.mTakesRaids = before.mTakesRaids;
@@ -1126,6 +1128,7 @@ namespace n3ds
 				gMine.mKnowsPartners = true;
 				gMine.mKnowsMoreJobs = true;
 				gMine.mKnowsGolden = true;
+				gMine.mKnowsMischief = true;
 				gMine.mKnowsPrankNews = true;
 				gMine.mBuild = (uint16_t)updater::getOwnBuild();
 				gMine.mTakesRaids = gear && features::isOn(features::Feature::RAIDS);

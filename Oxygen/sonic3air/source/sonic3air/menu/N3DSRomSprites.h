@@ -25,6 +25,7 @@ namespace n3ds
 			uint32 mAddress = 0;		// In the ROM, or the cue's index; for CHARACTER_FRAME and OBJECT_FRAME the table of art pieces per frame
 			uint16 mTarget = 0;			// In VRAM; for the two with frames the frame (its art goes to the start of VRAM)
 			uint32 mSource = 0;			// CHARACTER_FRAME and OBJECT_FRAME only: the uncompressed art the pieces are copied from
+			uint16 mOffset = 0;			// The same two: in VRAM, if not to the start of it
 		};
 
 		// One sprite of a boss: like a child object the game spawns, with its mappings, tiles, frame and offset

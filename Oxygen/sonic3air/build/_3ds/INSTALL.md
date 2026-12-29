@@ -382,7 +382,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   A big stone head with a bulging eye in a wall? Three hits, and it opens the way. And not every pit is bottomless: follow the rings.
   Each act pays rings and XP, more with a better medal (C, B, A or S: be quick, collect rings, don't get hurt). The first one of the day pays twice, and
   every tenth one brings a Bonus Box. After the goal, **A** goes on with another act and **SELECT** goes back to the menu.
-  - **Full Zone:** act 1 and act 2 of the same place, with one of nine rides in between (a cannon, the Tornado, a rocket, Robotnik's taxi...) and a boss at
+  - **Full Zone:** act 1 and act 2 of the same place, with one of ten rides in between (a cannon, the Tornado, a rocket that lifts off and crashes in the next act, a geyser, Robotnik's taxi...) and a boss at
     the end. The machine makes it up: an Egg Mobile with two out of eight weapons and 8 hits or more, or sometimes Hey Ho, the Death Ball machine or the Heat Arms.
     There's a medal to collect for each of the eight zones, 500 to 1,500 rings, and a voucher once a day.
   - **The Gauntlet:** act after act with three lives, each in another zone. Every second one has a boss (they get tougher), from the third on
@@ -503,7 +503,11 @@ color themes.
     your friend is, then choose what he does there: put a bounty on them, bomb them, lock them up (mash jump to break out), fire
     the Egg Ray or send the claw he took the Master Emerald with (mash jump, or he puts you in his jail). From b149 on, he also vacuums rings (you get them back),
     runs a speed trap, paints, sings, ties balloons to you, throws a disco, makes it snow, orders 40 pizzas, goes fishing or puts up statues of himself: OTHER IDEAS! shows more of them.
-    And sometimes, it isn't him who picks up. All of it can be dodged. **Banana Peels** make you slip, and with **Badnik Drop**, badniks come down on parachutes (those do take your rings if they get you). Tap the phone to hang up. To not get any pranks, set **Pranks** on the Friends tab to NO THANKS,
+    From b160 on, he's also a coach (do what he shouts, or a ball comes flying), piles ice cream on your head, makes you invisible and forgets how to undo it,
+    blows bubbles that lift you up (jump to pop them), finds the remote control of your game, or hatches chickens (they'll follow you anywhere).
+    And sometimes, it isn't him who picks up. All of it can be dodged. **Banana Peels** make you slip, and with **Badnik Drop**, badniks come down on parachutes (those do take your rings if they get you). The fifth page has the mean ones (your friend needs b160 or newer): **Mixed Buttons** (left is right and up is down, on and off),
+    **Fake Crash** (looks real for four seconds; nothing can happen to them meanwhile, and nothing's lost), **Hiccups** (water helps), **Lights Out** (find the switch, it glows), **Bee Swarm** (they sting whoever stands
+    around; rolling scares them off) and **Scribbles** (a marker, all over the screen). Tap the phone to hang up. To not get any pranks, set **Pranks** on the Friends tab to NO THANKS,
     or to MAIN GAME ONLY to keep them out of the Act Machine (they wait until you're in a normal act). While you pick a prank, ON THE WAY shows the ones you've sent and how they're doing.
     The Surprise Trip sends them to a special or bonus stage, and afterwards back to where they were, with their rings and time.
     **Timber!**, **Strike!** and **Big Hand** send Hey Ho, the Death Ball machine and Heat Arms' hand, who only throw your friend around

@@ -20,10 +20,10 @@ namespace n3ds
 	namespace visitjobs
 	{
 		// In the same order as those in "n3ds::pranks::Job", which has five more in front
-		enum class Kind : uint8 { VACUUM = 0, TICKETS, PAINT, KARAOKE, BALLOONS, DISCO, SNOW, PIZZA, FISHING, STATUES, STAND_IN, _NUM };
+		enum class Kind : uint8 { VACUUM = 0, TICKETS, PAINT, KARAOKE, BALLOONS, DISCO, SNOW, PIZZA, FISHING, STATUES, STAND_IN, COACH, ICE_CREAM, MAGICIAN, BUBBLES, REMOTE, CHICKS, _NUM };
 
 		// Pictures that others can use, too
-		enum Picture { BANANA = 0, PIZZA, HOOK, NOZZLE, BAG, BALLOON, PARACHUTE, BLOB, BALL, SIGN, MUSTACHE, BUG_1, BUG_2, TOASTER_1, TOASTER_2, TOAST, PLANE, CARTON, SPARK, SPARK_BLINKING, SPARK_TALKING, NOTE, RING, _NUM_PICTURES };
+		enum Picture { BANANA = 0, PIZZA, HOOK, NOZZLE, BAG, BALLOON, PARACHUTE, BLOB, BALL, SIGN, MUSTACHE, BUG_1, BUG_2, TOASTER_1, TOASTER_2, TOAST, PLANE, CARTON, SPARK, SPARK_BLINKING, SPARK_TALKING, NOTE, RING, HAT, CONE, SCOOP, CHICK_1, CHICK_2, EGG, DUCK, KETTLE, PRINTER, FLOWER, MEGAPHONE, REMOTE, BEE_1, BEE_2, SOAP_BUBBLE, _NUM_PICTURES };
 		void preparePictures();
 		void drawPicture(Picture picture, float x, float y, uint16 queue, const Color& color = Color::WHITE, float angle = 0.0f, const Vec2f& scale = Vec2f(1.0f, 1.0f), bool flip = false);		// In the level
 		void paint(Picture picture, Bitmap& outBitmap);

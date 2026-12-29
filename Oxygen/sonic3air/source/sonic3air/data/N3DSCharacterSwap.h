@@ -23,6 +23,7 @@ namespace n3ds
 		bool canSwapTo(uint8 character);	// Tails also has to wait for the other Tails to have his hands free: that one leaves for the time being
 		bool canBecome(uint8 character);	// Whether that's any different from now. For somebody from a mod, it always is
 		uint8 pick();				// 0 Sonic, 1 Tails, 2 Knuckles; not the one it is, and not Tails when he's there anyway
+		bool canSwapInBonusStage();		// The slot machine has own code for the characters, there it only works for Sonic
 		void swapTo(uint8 character);
 		bool isSwapped();
 		bool isNow(uint8 character);	// Because of a swap, that is. Also for a mod's character turned into the one it's based on

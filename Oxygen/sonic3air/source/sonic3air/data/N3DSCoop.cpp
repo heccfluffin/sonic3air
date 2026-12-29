@@ -748,6 +748,7 @@ namespace n3ds
 						gLastTransit = (int)gTransit;
 					}
 					transit::prepare(gTransit);
+					madezone::setArrivalHeight(transit::getStartHeight(gTransit));
 				}
 				gHasBoss = (gZoneAct == 1);
 				if (gHasBoss)

@@ -2,7 +2,15 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Dec 28, 2026
+## next | Dec 29, 2026
+- New pranks for the really mean ones, on the fifth page: MIXED BUTTONS, a FAKE CRASH, HICCUPS, LIGHTS OUT, a BEE SWARM and SCRIBBLES all over the screen. Your friend needs b160 for them, too.
+- Call Robotnik: six more ideas! He's their coach, serves ice cream (on their head), makes them disappear, blows bubbles, finds the remote control of their game, or hatches chickens.
+- Whoever else picks up Robotnik's phone has a lot more planned now: new badniks, an EVIL quiz, or a bit of gardening.
+- Act Machine: the rides between two acts feel a lot more like Sonic 3. The rocket slams down, lifts off with explosions, drops its boosters, runs out of fuel in the next act and crashes without you.
+- Act Machine: a new ride, the geyser. And with most of them, you come down from way up in the sky now, with the camera right behind you.
+- Fixed: Sonic's cousin quietly went home when you entered a bonus stage. He comes along now (and has opinions about it), and he's still there when you're back in the act.
+
+## b159 | Dec 28, 2026
 - New: the GOLDEN SWITCHEROO! Tap the Switcheroo on the Friends page and choose who your friend turns into: Sonic, Tails or Knuckles, for a minute and a half. It costs 20 Play Coins, and you don't have to unlock it in the Ring Bank. If it doesn't get there, the next one is free.
 - Golden Switcheroo: know Sonic's cousin? Then you can send him, too. You monster.
 - The Switcheroo's surprise is still free. And whoever plays as Sonic & Tails can become Tails now: the other one flies off, and comes back afterwards.

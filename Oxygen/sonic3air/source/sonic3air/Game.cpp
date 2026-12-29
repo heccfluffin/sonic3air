@@ -718,7 +718,7 @@ void Game::onUpdateControls()
 		// The Act Machine isn't as serious as the other challenges: pranks are fine there, unless the player doesn't want that
 		const bool pranksAllowed = visitorsAllowed || (isChallengeModeActive() && n3ds::chaosmode::allowsPranks() && !racing && !rushing && (banished || n3ds::features::isOn(n3ds::features::Feature::MADE_ACT_PRANKS)));
 		n3ds::pranks::onControls(pranksAllowed);
-		n3ds::norbert::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !rushing && !banished);
+		n3ds::norbert::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !rushing && !banished, isChallengeModeActive() && !racing && !rushing, banished);
 		n3ds::partner::onControls(visitorsAllowed && !banished);
 		n3ds::petfollower::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !banished, visitorsAllowed);		// It comes along in challenges, but doesn't help
 
@@ -1033,6 +1033,9 @@ void Game::startIntoGameInternal()
 	mLastCharacters = 0;
 	mReceivedTimeAttackFinished = false;
 	mSkippableCutsceneFrames = 0;
+#if defined(PLATFORM_3DS)
+	n3ds::norbert::reset();
+#endif
 
 	Simulation& simulation = Application::instance().getSimulation();
 	simulation.setRunning(true);

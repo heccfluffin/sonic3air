@@ -38,6 +38,7 @@ namespace n3ds
 
 			// Character.BaseUpdate of each one, and their sprites' mappings
 			const uint32 CODE[3] = { 0x010a94, 0x01365c, 0x016444 };
+			const uint32 SLOT_MACHINE_CODE = 0x04b958;
 			const uint32 MAPPINGS[3] = { 0x146620, 0x148eb8, 0x14a8d6 };
 
 			// In the memory the scripts share with this side: nothing else uses it there, and it's a part of each saved state
@@ -317,6 +318,13 @@ namespace n3ds
 			return character <= 2 && (character != getCurrent() || isFromMod());
 		}
 
+		bool canSwapInBonusStage()
+		{
+			if (emu().readMemory8(0xfffffe10) != 0x15)
+				return canSwap();
+			return getCurrent() <= 2 && emu().readMemory32(CHARACTER) == SLOT_MACHINE_CODE && emu().readMemory8(CHARACTER + 0x05) == 0x02;
+		}
+
 		uint8 pick()
 		{
 			const uint8 current = getCurrent();
@@ -336,8 +344,14 @@ namespace n3ds
 			const uint8 before = getCurrent();
 			if (character == 1 && before != 1)
 				putFollowerAway();
+			const bool inSlotMachine = (emu().readMemory32(CHARACTER) == SLOT_MACHINE_CODE);
 			hideModCharacter(character);
 			change(character);
+			if (inSlotMachine)
+			{
+				emu().writeMemory32(CHARACTER, SLOT_MACHINE_CODE);
+				clearObject(SHIELD);					// Nobody has one in there
+			}
 			if (character != 1)
 				bringBackFollower(true);
 			if ((emu().readMemory8(MARK) & 0xfc) != MARK_SET)		// Otherwise it has who they really are already

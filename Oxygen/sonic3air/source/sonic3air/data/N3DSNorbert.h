@@ -44,7 +44,9 @@ namespace n3ds
 		bool isPlaying();				// Now, for whatever reason
 		const Look& getLook();			// For friends
 
-		void onControls(bool allowed);	// Before each new frame of the game. Not allowed in races, for example
+		// Before each new frame of the game. Not allowed in races, for example. He goes along to bonus stages, and is back in the act afterwards
+		void onControls(bool allowed, bool tripsAllowed, bool banished);
+		void reset();					// The game starts from the menu
 		void onPostFrame();				// After it: puts his pictures in the place of Sonic's
 		void render(Drawer& drawer, int width, int height, bool playing);		// What he says
 		void onActCompleted();

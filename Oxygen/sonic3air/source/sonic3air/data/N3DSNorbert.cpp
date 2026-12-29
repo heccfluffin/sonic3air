@@ -66,6 +66,12 @@ namespace n3ds
 			bool gActDone = false;
 			uint16 gZoneAct = 0xffff;
 
+			// Bonus stages, special stages, banishment: the act goes on afterwards, and it's still his
+			bool gAway = false;
+			bool gComesBack = false;		// He takes over again as soon as the moment is right
+			bool gSwappedThere = false;		// In this bonus stage
+			uint16 gAwayFrom = 0xffff;
+
 			struct Now
 			{
 				int mFrames = 0;			// In this act
@@ -97,6 +103,8 @@ namespace n3ds
 				int mPoof = 0;
 			};
 			Now gNow;
+			Now gBefore;					// The trip
+			bool gHasBefore = false;
 
 			struct Paper
 			{
@@ -580,6 +588,8 @@ namespace n3ds
 			{
 				gTakesOver = false;
 				gWaits = false;
+				gAway = false;
+				gComesBack = false;
 				stop();
 			}
 
@@ -589,6 +599,75 @@ namespace n3ds
 					return false;
 				const uint16 characters = emu().readMemory16(0xffffff08);
 				return characters <= 1 && emu().readMemory8(0xffffb038) == 0 && extrachars::getPlaying() < 0 && !extrachars::getNumberedLook(characters).isSet() && !characterswap::isSwapped();
+			}
+		}
+
+
+		namespace
+		{
+			// What he has done in the act so far counts for the time after the trip, too
+			void leaveForTrip()
+			{
+				gAway = true;
+				gAwayFrom = gZoneAct;
+				gBefore = gPlaying ? gNow : Now();
+				if (gPlaying)
+					stop();
+				if (gTakesOver && !gWaits)
+				{
+					gWaits = true;
+					gComesBack = true;
+				}
+			}
+
+			// True if it's the same act as before
+			bool returnFromTrip(uint16 zoneAct)
+			{
+				gAway = false;
+				gSwappedThere = false;
+				if (gPlaying)
+					stop();
+				if (zoneAct == gAwayFrom)
+				{
+					gHasBefore = true;
+					return true;
+				}
+				if (gComesBack)
+					endTakeOver();
+				return false;
+			}
+
+			// The game's code there is the same or a simple one, so it's just his looks (and his opinion)
+			void updateInBonusStage(uint8 zone)
+			{
+				if (gComesBack && !gSwappedThere)
+				{
+					if (!characterswap::canSwapInBonusStage())
+						return;
+					characterswap::swapTo(0);						// If it was somebody else's turn, before Norbert's
+					gSwappedThere = true;
+				}
+				if (!gComesBack && !isChosenHere())
+				{
+					if (gPlaying)
+						stop();
+					return;
+				}
+				preparePictures();
+				if (!gPlaying)
+				{
+					gPlaying = true;
+					gNow = Now();
+					static const char* const GUMBALLS[3] = { "Free gumballs? There's always a catch.", "I'm not allowed to chew at work.", "Is this a team-building exercise?" };
+					static const char* const SPHERES[3] = { "Who left all the lights on?!", "Up? I'm more of a ground floor person.", "Is this thing up to code?" };
+					static const char* const SLOTS[3] = { "Gambling? With COMPANY rings?!", "The odds are terrible. I did the math.", "I'm getting dizzy. Is there a form for that?" };
+					talk((zone == 0x13) ? GUMBALLS : (zone == 0x14) ? SPHERES : SLOTS, 200);
+				}
+				if (gTextLeft > 0)
+				{
+					++gTextAge;
+					--gTextLeft;
+				}
 			}
 		}
 
@@ -623,7 +702,19 @@ namespace n3ds
 			RMX_LOG_INFO("Norbert: is on his way");
 		}
 
-		bool isTakingOver()		{ return gTakesOver && !gWaits; }
+		bool isTakingOver()		{ return gTakesOver && (!gWaits || gComesBack); }
+
+		void reset()
+		{
+			if (gTakesOver || gPlaying)
+				endTakeOver();
+			gAway = false;
+			gHasBefore = false;
+			gSwappedThere = false;
+			gActDone = false;
+			gZoneAct = 0xffff;
+		}
+
 		bool isPlaying()		{ return gPlaying; }
 
 		const Look& getLook()
@@ -640,12 +731,36 @@ namespace n3ds
 			return look;
 		}
 
-		void onControls(bool allowed)
+		void onControls(bool allowed, bool tripsAllowed, bool banished)
 		{
 			load();
 			const uint8 state = emu().readMemory8(0xffffb005);
 			const uint16 zoneAct = emu().readMemory16(0xfffffe10);
 			const bool inLevel = emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0;
+			const uint8 gameMode = emu().readMemory8(0xfffff600) & 0x7f;
+			if ((!allowed || !inLevel) && tripsAllowed && !gActDone && (gameMode == 0x0c || gameMode == 0x34 || gameMode == 0x48))		// The level, a special stage, its results
+			{
+				const bool leaves = (emu().readMemory8(0xffffff97) != 0 || banished);			// global.in_extra_stage
+				if (!gAway && leaves && gZoneAct != 0xffff && (gPlaying || isTakingOver()))
+					leaveForTrip();
+				if (gAway)
+				{
+					const uint8 zone = (uint8)(zoneAct >> 8);
+					if (inLevel && zone >= 0x13 && zone <= 0x15)
+						updateInBonusStage(zone);
+					else
+					{
+						if (gPlaying)
+							stop();
+						if (!inLevel)
+							gSwappedThere = false;
+					}
+					gZoneAct = 0xffff;
+					return;
+				}
+			}
+			if (gAway)
+				returnFromTrip(zoneAct);
 			if (allowed && inLevel && zoneAct == gZoneAct && state >= 0x06 && gPlaying && !gTakesOver)
 				return;											// He was chosen, so it's him who loses the life
 			if (!allowed || !inLevel || zoneAct != gZoneAct || state >= 0x06)
@@ -675,12 +790,15 @@ namespace n3ds
 			if (emu().readMemory16(0xfffff63a) != 0)			// global.game.paused
 				return;
 
+			bool cameBack = false;
 			if (gWaits)
 			{
 				if (!characterswap::canSwap() || gActDone)
 					return;
 				characterswap::swapTo(0);						// Only does something if it's a mod's character
 				gWaits = false;
+				cameBack = gComesBack;
+				gComesBack = false;
 			}
 			const bool isSuper = (emu().readMemory8(0xfffffe19) != 0);
 			const bool wanted = (gTakesOver || isChosenHere()) && !isSuper && emu().readMemory8(0xffffb038) == 0;
@@ -695,10 +813,22 @@ namespace n3ds
 			{
 				gPlaying = true;
 				gNow = Now();
+				if (gHasBefore)
+				{
+					gNow.mFrames = gBefore.mFrames;
+					gNow.mFees = gBefore.mFees;
+					gHasBefore = false;
+				}
 				gNow.mStarPost = emu().readMemory8(0xfffffe2a);
 				gNow.mToTrip = roll(500, 1000);
 				gNow.mPoof = gTakesOver ? 24 : 0;
-				if (gTakesOver)
+				if (cameBack)
+				{
+					static const char* const LINES[4] = { "Back to work. Already?", "That was my lunch break. It was too short.", "Did anybody notice I was gone?", "I kept the receipt. For the trip." };
+					pranktools::playSound(0xaf);
+					talk(LINES, 200);
+				}
+				else if (gTakesOver)
 				{
 					pranktools::playSound(0xaf);
 					talk(gRecord.mMet ? "Hi, it's me again. Norbert." : "Hi! Norbert, from accounting. Sonic's cousin.", 220);

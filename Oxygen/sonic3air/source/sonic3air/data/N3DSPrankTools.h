@@ -35,6 +35,7 @@ namespace n3ds
 		void push(float speedX, float speedY, bool tumbles);				// Off the ground
 		uint8 changeMusic(uint8 song);					// The act's song from now on; returns the one before
 		void drawSpeech(Drawer& drawer, int width, int height, const std::string& text, int age, int left, const Vec2i& mouth, bool beside = false);	// Appears letter by letter; on the whole screen
+		void setGameSpeed(float speed);					// 1 for normal. It goes back to that by itself when the game is left or paused
 		bool isRolling();								// Or in a jump: whoever gets touched by that is done for
 	}
 }

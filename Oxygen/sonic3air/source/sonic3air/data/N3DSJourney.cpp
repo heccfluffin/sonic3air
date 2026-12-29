@@ -674,6 +674,7 @@ namespace n3ds
 			transit::clear();
 			if (gToArrive)
 				transit::prepare(gTrip.mTransit);
+			madezone::setArrivalHeight(gToArrive ? transit::getStartHeight(gTrip.mTransit) : 0);
 			if (gTrip.mHasArena)
 			{
 				// In the gauntlet, he's each third boss

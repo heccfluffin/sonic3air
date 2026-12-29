@@ -29,6 +29,7 @@
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSKnucklesShow.h"
 #include "sonic3air/data/N3DSDropPranks.h"
+#include "sonic3air/data/N3DSMischief.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSPrankTools.h"
@@ -103,8 +104,15 @@ namespace n3ds
 				{ "SWITCHEROO",		"they're somebody else for a bit",		"",											2760 },
 				{ "& KNUCKLES",		"many of him, then a fight",					"featured you with somebody: & Knuckles!",	knucklesshow::LONGEST },
 				{ "BANANA PEELS",	"watch your step, it's slippery",		"had some bananas. Mind the peels!",		1260 },
-				{ "BADNIK DROP",	"badniks with parachutes",				"sends you some badniks. By air mail!",		1700 }
+				{ "BADNIK DROP",	"badniks with parachutes",				"sends you some badniks. By air mail!",		1700 },
+				{ "MIXED BUTTONS",	"left is right, up is down. Sometimes",	"rewired your buttons!",					1380 },
+				{ "FAKE CRASH",		"looks real, for four seconds",			"",											1500 },		// Usually over much sooner
+				{ "HICCUPS",		"hic! Water helps",						"gave you the hiccups. HIC!",				1500 },
+				{ "LIGHTS OUT",		"somebody's at the switch",				"turned the lights off. Find the switch!",	1500 },
+				{ "BEE SWARM",		"they sting whoever stands around",		"kicked a beehive. RUN!",					1320 },
+				{ "SCRIBBLES",		"a marker, all over the screen",		"found a marker. Hold still!",				1080 }
 			};
+			float gGameSpeed = 1.0f;			// Robotnik's remote control
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture
 
 			struct Waiting
@@ -162,7 +170,13 @@ namespace n3ds
 				"",
 				"I told Knuckles you're after his EMERALD!",
 				"I ate SEVEN bananas! Mind the peels!",
-				"SPECIAL DELIVERY! No need to sign!"
+				"SPECIAL DELIVERY! No need to sign!",
+				"I rewired your buttons. You're WELCOME!",
+				"",
+				"I scared you SO much, you got HICCUPS!",
+				"I didn't pay the electricity bill! Hoho!",
+				"BEES! Not even a badnik! Just BEES!",
+				"I'm an ARTIST! Your screen is my CANVAS!"
 			};
 			int gRobotnikFrames = -1;		// Not loaded yet
 			int gRobotniksLast = -1;		// Never the same one twice in a row
@@ -1370,6 +1384,8 @@ namespace n3ds
 				}
 			}
 
+			bool isMischief(int prank)  { return prank >= friends::PRANK_BUTTONS && prank <= friends::PRANK_SCRIBBLES; }
+
 			void clearGuest()
 			{
 				if (gCurrent == friends::PRANK_SWAP)
@@ -1380,6 +1396,8 @@ namespace n3ds
 					droppranks::stop();
 				if (gCurrent == friends::PRANK_VISIT)
 					visitjobs::stop();
+				if (isMischief(gCurrent))
+					mischief::stop();
 				gPoof = 0;
 				if (gGuest.holdsCharacter() && emu().readMemory8(0xffffb020) == 0x0e)
 					emu().writeMemory8(0xffffb020, 0x0f);		// Let go
@@ -2615,6 +2633,8 @@ namespace n3ds
 				}
 				else if (gCurrent == friends::PRANK_BANANA || gCurrent == friends::PRANK_BADNIKS)
 					droppranks::start((gCurrent == friends::PRANK_BANANA) ? droppranks::Kind::BANANAS : droppranks::Kind::BADNIKS);
+				else if (isMischief(gCurrent))
+					mischief::start((mischief::Kind)(gCurrent - friends::PRANK_BUTTONS + 1), next.mFrom);
 				if (next.mIsBack && isHunt(gCurrent))
 					gear::showNotice(next.mFrom, (gCurrent == friends::PRANK_BANISH) ? "didn't forget: the hole is back!" : "still has that trip for you!");
 				else if (gIsRobotniks)
@@ -3188,6 +3208,9 @@ namespace n3ds
 
 		void update(bool inGame, bool inMainMenu)
 		{
+			if (gGameSpeed != 1.0f && (!inGame || !gPlaying || gCurrent != friends::PRANK_VISIT))
+				pranktools::setGameSpeed(1.0f);
+
 			if (gAway.mActive && gAway.mComeBack && inGame)
 			{
 				gCurrent = -1;
@@ -3423,6 +3446,11 @@ namespace n3ds
 				if (droppranks::update(gFrames, getLength() - gFrames))
 					onHappened();
 			}
+			else if (isMischief(gCurrent))
+			{
+				if (gFrames >= WARNING_FRAMES && !mischief::update(gFrames - WARNING_FRAMES, getLength() - gFrames))
+					end();
+			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
 				if (gFrames == WARNING_FRAMES || gFrames == getLength() - 48)
@@ -3591,6 +3619,11 @@ namespace n3ds
 			{
 				droppranks::draw(getLength() - gFrames);
 			}
+			else if (isMischief(gCurrent))
+			{
+				if (gFrames >= WARNING_FRAMES)
+					mischief::draw(gFrames - WARNING_FRAMES, getLength() - gFrames);
+			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
 				drawShrunk();
@@ -3695,6 +3728,8 @@ namespace n3ds
 				}
 
 				default:
+					if (isMischief(gCurrent))
+						mischief::render(drawer, width, height, frames, left);
 					break;
 			}
 		}
@@ -3746,6 +3781,15 @@ namespace n3ds
 					drawer.drawRect(Recti(tail - 4 + k, box.y + box.height - 1 + k, 9 - k * 2, 1), inside);
 			}
 			drawer.printText(font, Recti(box.x, box.y + 1, box.width, box.height - 2), text.substr(0, (size_t)age + 1), 5, Color(1.0f, 0.95f, 0.85f, alpha));
+		}
+
+		void setGameSpeed(float speed)
+		{
+			if (pranks::gGameSpeed == speed)
+				return;
+			pranks::gGameSpeed = speed;
+			Simulation& simulation = Application::instance().getSimulation();
+			simulation.setSpeed(simulation.getDefaultSpeed() * speed);
 		}
 
 		bool isRolling()								{ return (EmulatorInterface::instance().readMemory8(0xffffb02a) & 0x04) != 0; }

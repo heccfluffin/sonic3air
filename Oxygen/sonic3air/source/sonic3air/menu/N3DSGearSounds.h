@@ -46,6 +46,7 @@ namespace n3ds
 			RINGING,		// Robotnik's phone
 			PHONE,			// Picked up or put down
 			CAMERA,			// Click!
+			BUZZ,			// Bees
 			DIALING,		// Robotnik's number. Not made here: it's by celi
 			_NUM
 		};

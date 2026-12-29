@@ -39,6 +39,7 @@ namespace n3ds
 			madeact::Act gBefore;		// While gAct is a prison
 			int gFrames = 0;
 			int gGateX = 0;
+			int gArrivalHeight = 0;
 			int gGateFrames = 0;		// Since the character went through
 			bool gIsPosing = false;
 			int gNumber = -1;			// The act's, on the title card
@@ -626,6 +627,17 @@ namespace n3ds
 		uint16 getZoneAct()				{ return (uint16)((gAct.mZone << 8) | gAct.mAct); }
 		const std::string& getName()	{ return gAct.mName; }
 
+		void setArrivalHeight(int height)  { gArrivalHeight = height; }
+
+		void endArrivalHeight()
+		{
+			// Who loses a life starts on the ground
+			if (!gAct.isValid() || emu().readMemory8(0xfffffe2a) != 1)
+				return;
+			emu().writeMemory16(0xfffffe30, (uint16)(gAct.mStartY - 20));
+			emu().writeMemory16(0xfffffe3e, (uint16)(gAct.mStartY - 116));
+		}
+
 		void onLoading(uint16 zoneAndAct)
 		{
 			if (!gAct.isValid() || zoneAndAct != getZoneAct())
@@ -644,19 +656,21 @@ namespace n3ds
 				return;
 
 			// From the start: as if there was a star post, as the act's own starting position is part of the ROM
+			const int up = clamp(gArrivalHeight, 0, std::max(gAct.mStartY - 116 - 8, 0));
+			gArrivalHeight = 0;
 			const int halfWidth = VideoOut::instance().getScreenWidth() / 2;
 			emulatorInterface.writeMemory8(0xfffffe2a, 1);
 			emulatorInterface.writeMemory8(0xfffffe2b, 1);						// checkpoint.number.backup
 			emulatorInterface.writeMemory16(0xfffffe2c, zoneAndAct);			// checkpoint.zone_act
 			emulatorInterface.writeMemory16(0xffffff9a, (gNumber >= 0) ? (uint16)((zoneAndAct & 0xff00) | gNumber) : zoneAndAct);		// checkpoint.zone_act.apparent
 			emulatorInterface.writeMemory16(0xfffffe2e, (uint16)gAct.mStartX);	// checkpoint.x, .y
-			emulatorInterface.writeMemory16(0xfffffe30, (uint16)(gAct.mStartY - 20));
+			emulatorInterface.writeMemory16(0xfffffe30, (uint16)(gAct.mStartY - 20 - up));
 			emulatorInterface.writeMemory16(0xfffffe32, 0);						// checkpoint.rings
 			emulatorInterface.writeMemory32(0xfffffe34, 0);						// checkpoint.time
 			emulatorInterface.writeMemory16(0xfffffe38, 0x0680);				// checkpoint.sprite_attr
 			emulatorInterface.writeMemory16(0xfffffe3a, 0x0c0d);				// checkpoint.layer_flags
 			emulatorInterface.writeMemory16(0xfffffe3c, (uint16)std::max(gAct.mStartX - halfWidth, 1));		// checkpoint.camera.x, .y
-			emulatorInterface.writeMemory16(0xfffffe3e, (uint16)(gAct.mStartY - 116));
+			emulatorInterface.writeMemory16(0xfffffe3e, (uint16)(gAct.mStartY - 116 - up));
 			emulatorInterface.writeMemory16(0xfffffe40, 0x1000);				// checkpoint.water.height: nowhere
 			emulatorInterface.writeMemory8(0xfffffe42, 0);
 			emulatorInterface.writeMemory8(0xfffffe43, 0);						// checkpoint.lives_granted

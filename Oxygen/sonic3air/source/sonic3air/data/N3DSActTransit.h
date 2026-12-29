@@ -19,10 +19,11 @@ namespace n3ds
 {
 	namespace transit
 	{
-		enum class Kind : uint8 { CANNON = 0, TORNADO, RING, HOLE, TAXI, BALLOONS, WHIRLWIND, ROCKET, RUN, _NUM };
+		enum class Kind : uint8 { CANNON = 0, TORNADO, RING, HOLE, TAXI, BALLOONS, WHIRLWIND, ROCKET, RUN, GEYSER, _NUM };
 		Kind pick(uint32 random, int last);		// Not the same again, and nothing that doesn't fit to the character
 
 		void prepare(Kind kind);				// Its pictures; that takes a moment
+		int getStartHeight(Kind kind);			// They arrive from that far above the ground, if the act is high enough
 		void leave(Kind kind);					// From where the character is now, on the ground
 		void arrive(Kind kind, int x);			// In the next act, onto the ground there
 		void clear();

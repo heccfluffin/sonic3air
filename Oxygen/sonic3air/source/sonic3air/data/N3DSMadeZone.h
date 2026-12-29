@@ -36,6 +36,8 @@ namespace n3ds
 		bool isAtGate(int x);
 		int getWidth();							// Up to the gate
 		int getStartX();
+		void setArrivalHeight(int height);		// The next time it gets loaded, it starts that far above the ground...
+		void endArrivalHeight();				// ...but only once
 
 		// A boss waits at the end: the gate only comes after that
 		int getGuestKind(int index);			// The badniks from other zones in this act; -1 for none

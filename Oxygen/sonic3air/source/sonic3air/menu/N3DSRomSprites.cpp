@@ -294,7 +294,7 @@ namespace n3ds
 						// The players' art isn't compressed: for each frame, a list of tile runs to copy (character_graphics.lemon)
 						uint32 address = artLoad.mAddress + rom.read16(artLoad.mAddress + artLoad.mTarget * 2);
 						const int count = std::min<int>(rom.read16(address), 16);
-						uint16 target = 0;
+						uint16 target = artLoad.mOffset;
 						for (int i = 0; i < count; ++i)
 						{
 							address += 2;
@@ -315,7 +315,7 @@ namespace n3ds
 						// Nearly the same for bosses and badniks, just with other lists (objects/shared.lemon, Object.LoadSpritePatterns)
 						uint32 address = artLoad.mAddress + rom.read16(artLoad.mAddress + artLoad.mTarget * 2);
 						const int count = std::min<int>(rom.read16(address) + 1, 32);
-						uint16 target = 0;
+						uint16 target = artLoad.mOffset;
 						for (int i = 0; i < count; ++i)
 						{
 							address += 2;
@@ -436,7 +436,7 @@ namespace n3ds
 			for (int k = 0; k < count; ++k)
 			{
 				single.mParts[0].mFrame = frames[k];
-				if (sprite.mLoads[0].mType == ArtLoad::Type::OBJECT_FRAME)
+				if (sprite.mLoads[0].mType == ArtLoad::Type::OBJECT_FRAME || sprite.mLoads[0].mType == ArtLoad::Type::CHARACTER_FRAME)
 				{
 					// These have art of their own for each frame
 					single.mLoads[0].mTarget = frames[k];

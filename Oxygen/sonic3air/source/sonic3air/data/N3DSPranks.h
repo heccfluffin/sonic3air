@@ -24,7 +24,7 @@ namespace n3ds
 		const char* getDescription(uint8 prank);	// For the one who sends it
 
 		// What Robotnik does when he visits someone
-		enum class Job : uint8 { BOUNTY = 0, BOMBS, CAGE, RAY, CLAW, VACUUM, TICKETS, PAINT, KARAOKE, BALLOONS, DISCO, SNOW, PIZZA, FISHING, STATUES, STAND_IN, _NUM };		// From VACUUM on, see N3DSVisitJobs. The last one isn't Robotnik at all, and nobody can ask for it
+		enum class Job : uint8 { BOUNTY = 0, BOMBS, CAGE, RAY, CLAW, VACUUM, TICKETS, PAINT, KARAOKE, BALLOONS, DISCO, SNOW, PIZZA, FISHING, STATUES, STAND_IN, COACH, ICE_CREAM, MAGICIAN, BUBBLES, REMOTE, CHICKS, _NUM };		// From VACUUM on, see N3DSVisitJobs. The stand-in isn't Robotnik at all, and nobody can ask for it
 
 		void add(uint8 prank, const std::string& from, uint64 fromId, uint8 job = 0);		// Waits for a good moment in the next act
 		void update(bool inGame, bool inMainMenu);			// Not while a frame of the game is made

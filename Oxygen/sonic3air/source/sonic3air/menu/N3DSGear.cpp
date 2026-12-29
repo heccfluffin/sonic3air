@@ -756,7 +756,7 @@ namespace n3ds
 					std::string mName;
 					std::string mPlace;
 					std::string mLine;
-					uint8 mJobs[(int)pranks::Job::STAND_IN] = { 0 };	// What he can think of, in the order he offers it
+					uint8 mJobs[(int)pranks::Job::_NUM] = { 0 };	// What he can think of, in the order he offers it
 					int mNumJobs = 0;
 					int mFirstJob = 0;
 					bool mIsStandIn = false;	// Sometimes it's not him who picks up
@@ -1651,8 +1651,8 @@ namespace n3ds
 							gearsounds::play(Sound::TAP);
 							if (mPrankRow > 0)
 							{
-								static_assert(NUM_PRANK_ROWS == 4, "A line for each page");
-								static const char* const LINES[NUM_PRANK_ROWS] = { "Pranks, 1 of 4! Tap MORE for the others.", "2 of 4: banishment, trips, disguises...", "3 of 4: vines, springs, 1000 tons...", "4 of 4: bosses, bananas, flying badniks..." };
+								static_assert(NUM_PRANK_ROWS == 5, "A line for each page");
+								static const char* const LINES[NUM_PRANK_ROWS] = { "Pranks, 1 of 5! Tap MORE for the others.", "2 of 5: banishment, trips, disguises...", "3 of 5: vines, springs, 1000 tons...", "4 of 5: bosses, bananas, flying badniks...", "5 of 5: the REALLY mean ones. Bees!" };
 								setStatus(LINES[mPrankRow - 1], rgb(0xffe060), 8.0f);
 							}
 							else
@@ -1685,7 +1685,7 @@ namespace n3ds
 								refuse(other->mNote.mName + ((other->mNote.mCanRace || other->mNote.mHasBank) ? " doesn't want any pranks." : " needs a newer build for pranks."));
 								break;
 							}
-							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks) || (index >= friends::PRANK_TIMBER && !other->mNote.mKnowsBossPranks) || (index >= friends::PRANK_SWAP && !other->mNote.mKnowsPartners) || (index >= friends::PRANK_BANANA && !other->mNote.mKnowsMoreJobs)))
+							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks) || (index >= friends::PRANK_TIMBER && !other->mNote.mKnowsBossPranks) || (index >= friends::PRANK_SWAP && !other->mNote.mKnowsPartners) || (index >= friends::PRANK_BANANA && !other->mNote.mKnowsMoreJobs) || (index >= friends::PRANK_BUTTONS && !other->mNote.mKnowsMischief)))
 							{
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
@@ -2974,9 +2974,13 @@ namespace n3ds
 					mCall.mLine = HELLOS[friends::getTime() / 100 % 5];
 					// The first five are the ones that every build knows
 					const bool knowsAll = (nullptr != other && other->mNote.mKnowsMoreJobs);
-					mCall.mNumJobs = knowsAll ? (int)pranks::Job::STAND_IN : (int)pranks::Job::VACUUM;
-					for (int k = 0; k < mCall.mNumJobs; ++k)
-						mCall.mJobs[k] = (uint8)k;
+					const int numKnown = !knowsAll ? (int)pranks::Job::VACUUM : other->mNote.mKnowsMischief ? (int)pranks::Job::_NUM : (int)pranks::Job::STAND_IN;
+					mCall.mNumJobs = 0;
+					for (int k = 0; k < numKnown; ++k)
+					{
+						if (k != (int)pranks::Job::STAND_IN)		// Nobody can ask for that one
+							mCall.mJobs[mCall.mNumJobs++] = (uint8)k;
+					}
 					uint32 random = (uint32)(svcGetSystemTick() >> 6);
 					const auto roll = [&](int count)  { random = random * 1103515245 + 12345;  return (int)((random >> 16) % (uint32)count); };
 					for (int k = mCall.mNumJobs - 1; k > 0 && knowsAll; --k)
@@ -2999,7 +3003,8 @@ namespace n3ds
 				{
 					static const char* const GOODBYES[(int)pranks::Job::_NUM] = { "Everyone will hunt them! For FIVE whole rings!", "Load the airship! They won't know what hit them!", "My finest cage! It even has a doorbell!", "Charge the EGG RAY! And bring my good glasses!", "The CLAW! It lifts emeralds. It lifts PESTS, too!",
 						"The EGG-VAC! It cleans up RINGS!", "My speed trap! I even have a little HAT!", "Paint! I'll make them FABULOUS!", "My new SONG! They'll cry! They ALL cry!", "Balloons! They'll never come DOWN!", "DISCO! I still have the moves!",
-						"SNOW! I'll bring my long underwear!", "PIZZA! Forty of them! ...Who's paying?", "Fishing! I know just the BAIT!", "STATUES! Of the most handsome man alive!", "I'll send my badniks! I made them MYSELF! Hoho... ho?" };
+						"SNOW! I'll bring my long underwear!", "PIZZA! Forty of them! ...Who's paying?", "Fishing! I know just the BAIT!", "STATUES! Of the most handsome man alive!", "I'll send my badniks! I made them MYSELF! Hoho... ho?",
+						"I'll need a WHISTLE! And a headband!", "Ice cream! Double scoops! Of DOOM!", "My magic HAT! The rabbit quit, but who needs him!", "SOAP! Finally I have a use for it!", "The REMOTE! It was in the couch ALL ALONG!", "EGGS! I've been sitting on those for WEEKS!" };
 					const bool bouncy = (mCall.mPrank == friends::PRANK_BOUNCE);
 					const bool sent = friends::sendPrank(mCall.mPrank, mCall.mTarget, job);
 					if (sent)
@@ -3195,8 +3200,9 @@ namespace n3ds
 
 					if (step == Call::Step::CHOOSING)
 					{
-						static const char* const NAMES[(int)pranks::Job::STAND_IN] = { "PUT A BOUNTY ON THEM!", "BOMB THEM!", "LOCK THEM UP!", "FIRE THE EGG RAY!", "SEND THE CLAW!", "VACUUM THEIR RINGS!", "SPEED TRAP!",
-							"PAINT THEM!", "SING FOR THEM!", "BALLOONS!", "DISCO!", "MAKE IT SNOW!", "ORDER 40 PIZZAS!", "GO FISHING!", "STATUES OF YOU!" };
+						static const char* const NAMES[(int)pranks::Job::_NUM] = { "PUT A BOUNTY ON THEM!", "BOMB THEM!", "LOCK THEM UP!", "FIRE THE EGG RAY!", "SEND THE CLAW!", "VACUUM THEIR RINGS!", "SPEED TRAP!",
+							"PAINT THEM!", "SING FOR THEM!", "BALLOONS!", "DISCO!", "MAKE IT SNOW!", "ORDER 40 PIZZAS!", "GO FISHING!", "STATUES OF YOU!",
+							"", "BE THEIR COACH!", "ICE CREAM!", "DO MAGIC TRICKS!", "BLOW BUBBLES!", "USE THE REMOTE!", "HATCH CHICKENS!" };
 						for (int k = 0; k < JOBS_PER_PAGE; ++k)
 						{
 							const bool isMore = (mCall.mNumJobs > JOBS_PER_PAGE && k == JOBS_PER_PAGE - 1);
@@ -3412,7 +3418,7 @@ namespace n3ds
 						{
 							// Which page of them it is
 							for (int row = 1; row <= NUM_PRANK_ROWS; ++row)
-								mDraw.fill(Recti(rect.x + 7 + (row - 1) * 11, rect.y + rect.height - 8, 7, 3), (row == mPrankRow) ? rgb(0xffffff) : rgb(0x601008));
+								mDraw.fill(Recti(rect.x + 7 + (row - 1) * 9, rect.y + rect.height - 8, 6, 3), (row == mPrankRow) ? rgb(0xffffff) : rgb(0x601008));
 						}
 					}
 				}

@@ -100,6 +100,12 @@ namespace n3ds
 			PRANK_KNUCKLES,		// & Knuckles. Many of them
 			PRANK_BANANA,		// Peels on the ground. This one and the next are only known since b149
 			PRANK_BADNIKS,		// With parachutes
+			PRANK_BUTTONS,		// Left is right. This one and all that follow are only known since b160
+			PRANK_CRASH,		// It only looks like one
+			PRANK_HICCUPS,
+			PRANK_DARK,			// Somebody's at the light switch
+			PRANK_BEES,
+			PRANK_SCRIBBLES,	// A marker on the screen
 			NUM_PRANKS
 		};
 
@@ -154,6 +160,7 @@ namespace n3ds
 			bool mKnowsMorePranks = false;	// Builds before b131 don't: PRANK_BANISH and what comes after it
 			bool mKnowsBossPranks = false;	// Builds before b139 don't: PRANK_TIMBER and what comes after it
 			bool mKnowsPartners = false;	// Builds before b142 don't: PRANK_SWAP and what comes after it, and GIFT_PARTNER
+			bool mKnowsMischief = false;	// Builds before b160 don't: PRANK_BUTTONS and what comes after it, and Robotnik's jobs after the stand-in
 			bool mKnowsGolden = false;		// Builds before b159 don't: a Switcheroo with a choice
 			bool mKnowsMoreJobs = false;	// Builds before b149 don't: PRANK_BANANA and what comes after it, and Robotnik's jobs from the sixth one on
 			bool mKnowsPrankNews = false;	// Builds before b148 don't: PrankResult::WENT_OFF and what comes after it
