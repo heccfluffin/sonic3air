@@ -67,6 +67,7 @@ SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSPet.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSQuiz.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSSpyGame.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSSpyRoles.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSSongLayers.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSSpyMaps.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSSpyNet.cpp"

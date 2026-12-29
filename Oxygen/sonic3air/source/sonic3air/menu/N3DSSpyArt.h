@@ -56,7 +56,7 @@ namespace n3ds
 			void setBackdrop(int station);		// For its little game
 			void drawSky(int x, const Recti& rect, const Color& color);
 			// The feet are at the position
-			void drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color);
+			void drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color, float scale = 1.0f);
 			void drawPortrait(bool badniks, int character, const Recti& rect, const Color& color);		// The head
 			void drawCapsule(float x, float y, const Color& color);
 			void drawDoctor(float ticks, float x, float y, const Color& color);		// Robotnik himself, in his Egg Mobile

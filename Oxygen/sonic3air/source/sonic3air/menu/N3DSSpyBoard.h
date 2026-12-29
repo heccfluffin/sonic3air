@@ -26,7 +26,7 @@ namespace n3ds
 			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE };
 			struct Pick
 			{
-				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY };
+				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WRONG };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
 				Kind mKind = NONE;
 				int mIndex = 0;
 			};
@@ -64,6 +64,7 @@ namespace n3ds
 			int mPhrase = 0;
 			int mWho = -1;								// To be chosen right now, or -1
 			int mPlace = -1;
+			std::string mOtherLabel;					// While playing: what the player can do besides their role, on a button of its own. Empty for nothing
 			bool mHasVoted = false;						// For VOTE: "mWho" is the one that's been chosen, or -1 for nobody
 
 		private:
@@ -84,17 +85,26 @@ namespace n3ds
 			void drawTalk();
 			int getNumPages() const						{ return ((int)mPhrases.size() <= 9) ? 1 : (((int)mPhrases.size() + 7) / 8); }
 			void drawVote();
+			void drawSabotages();
+			void drawVitals();
+			void drawNoSignal();
+			void chooseOnMap(int x, int y);
+			bool isWithoutRadio() const;
+			bool canSabotage(Sabotage sabotage) const;
+			bool hasSabotage() const					{ return nullptr != mGame && mMode == Mode::MAP && mGame->getNumPlayers() > 0 && mGame->getPlayer(mMe).mIsSpy; }
+			Recti getSabotageRect(int index) const		{ return Recti(4 + index * 78, 174, 76, 62); }
 			void drawReporter(int x, int y);
 			bool isCrowded() const						{ return nullptr != mGame && mGame->getNumPlayers() > 10; }		// Everything's a bit smaller then
+			bool isPacked() const						{ return nullptr != mGame && mGame->getNumPlayers() > 15; }
 			int getDeckHeight() const					{ return ((mMode != Mode::NOTES) ? 138 : isCrowded() ? 96 : 124) / getMap().mDecks; }
-			Recti getVoteRect(int index) const			{ return isCrowded() ? Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 21, 155, 20) : Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 33, 155, 31); }
+			Recti getVoteRect(int index) const			{ return isPacked() ? Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 17, 155, 16) : isCrowded() ? Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 21, 155, 20) : Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 33, 155, 31); }
 			void collectFaces();
 			void choose(int x, int y);
 			Recti getRoomRect(int room) const;
 			int toMapX(float x) const					{ return 4 + roundToInt(x * 312.0f / (float)getMap().getWidth()); }
 			bool hasLongRooms() const					{ return getMap().mPerDeck < 6; }
 			int toMapY(float y) const;
-			Recti getNoteRect(int index) const			{ return Recti(4 + (index & 1) * 157, (isCrowded() ? 129 : 158) + (index >> 1) * 16, 155, 15); }
+			Recti getNoteRect(int index) const			{ return isPacked() ? Recti(4 + (index % 3) * 104, 129 + (index / 3) * 16, 103, 15) : Recti(4 + (index & 1) * 157, (isCrowded() ? 129 : 158) + (index >> 1) * 16, 155, 15); }
 			bool isMap() const							{ return mMode == Mode::MAP || mMode == Mode::NOTES; }
 
 		private:
@@ -102,6 +112,10 @@ namespace n3ds
 			std::vector<Face> mShownFaces;
 			std::vector<int> mNoteOrder;
 			Pick mPick;
+			bool mChoosesSabotage = false;
+			bool mChoosesDoor = false;
+			bool mChoosesSwap = false;
+			int mSwapWho = -1;
 			LittleGame::Controls mControls;
 			uint64 mLastState = 0;
 			uint32 mTicks = 0;

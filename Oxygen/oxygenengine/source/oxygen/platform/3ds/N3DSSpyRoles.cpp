@@ -1,0 +1,949 @@
+/*
+*	Part of the unofficial New 3DS port of Sonic 3 A.I.R.
+*
+*	Eggspionage (celi's idea): what everybody's role can do, and what they are on top of it.
+*	Most of them work like in Among Us or its mod Town of Us.
+*/
+
+#if __has_include("oxygen/pch.h")
+	#include "oxygen/pch.h"
+#endif
+
+#include "N3DSSpyGame.h"
+
+#include <algorithm>
+#include <cmath>
+
+
+namespace n3ds
+{
+	namespace spygame
+	{
+		namespace
+		{
+			const float SKILL_REACH = 70.0f;
+			const float CAPSULE_REACH = 40.0f;
+			const int DISGUISE_TICKS = 13 * TICKS;
+			const int HACK_TICKS = 12 * TICKS;
+			const int HYPNO_TICKS = 22 * TICKS;
+			const int ALERT_TICKS = 8 * TICKS;
+
+			bool isAccusing(Say say)
+			{
+				return say == Say::SUSPECT || say == Say::WITNESS || say == Say::VENTED || say == Say::PROOF || say == Say::NEAR || say == Say::BET || say == Say::AGREE || say == Say::VOTEFOR ||
+					   say == Say::SELFREPORT || say == Say::LIAR || say == Say::TAMPER || say == Say::LASTCHANCE || say == Say::HARDSAW || say == Say::HARDVENT;
+			}
+		}
+
+		const char* getRoleName(Role role)
+		{
+			static const char* const NAMES[(int)Role::_NUM] =
+			{
+				"Crew Member", "Noisemaker", "Engineer", "Tracker", "Scientist", "Guardian", "Medic", "Sheriff", "Veteran", "Swapper", "Detective",
+				"Jester", "Glitch",
+				"Shapeshifter", "Phantom", "Morphling", "Swooper", "Bomber", "Escapist", "Hypnotist", "Janitor", "Viper"
+			};
+			return NAMES[(int)role % (int)Role::_NUM];
+		}
+
+		const char* getModifierName(Modifier modifier)
+		{
+			static const char* const NAMES[(int)Modifier::_NUM] = { "", "Button Barry", "Bait", "Lover", "Shy", "Sixth Sense", "Tiebreaker", "Giant", "Mini" };
+			return NAMES[(int)modifier % (int)Modifier::_NUM];
+		}
+
+		bool isSpyRole(Role role)		{ return role >= Role::SHAPESHIFTER && role < Role::_NUM; }
+		bool isNeutralRole(Role role)	{ return role == Role::JESTER || role == Role::GLITCH; }
+
+
+		void Game::giveRoles()
+		{
+			std::vector<int> crew;
+			std::vector<int> spies;
+			for (int k = 0; k < getNumPlayers(); ++k)
+				(mPlayers[k].mIsSpy ? spies : crew).push_back(k);
+			const size_t numSpies = spies.size();
+			const size_t numCrew = crew.size();
+			const auto takeOne = [&](std::vector<int>& people)
+			{
+				const size_t pick = random((uint32_t)people.size());
+				const int who = people[pick];
+				people.erase(people.begin() + pick);
+				return who;
+			};
+			const auto give = [&](std::vector<int>& people, int first, int number, int most)
+			{
+				std::vector<int> roles;
+				for (int k = 0; k < number; ++k)
+				{
+					if ((Role)(first + k) != mSetup.mWanted)
+						roles.push_back(first + k);
+				}
+				for (int k = 0; k < most && !roles.empty() && !people.empty(); ++k)
+				{
+					const size_t role = random((uint32_t)roles.size());
+					mPlayers[takeOne(people)].mRole = (Role)roles[role];
+					roles.erase(roles.begin() + role);
+				}
+			};
+
+			// The one that has been chosen
+			const Role wanted = (mSetup.mHumans == 1) ? mSetup.mWanted : Role::NONE;
+			if (wanted != Role::NONE && isSpyRole(wanted) == mPlayers[0].mIsSpy)
+			{
+				mPlayers[0].mRole = wanted;
+				std::vector<int>& people = mPlayers[0].mIsSpy ? spies : crew;
+				people.erase(std::remove(people.begin(), people.end(), 0), people.end());
+			}
+
+			// On nobody's side: not on a small ship, there wouldn't be enough left for the others
+			if (getNumPlayers() >= 7 && !isNeutralRole(wanted) && random(10) < 6)
+			{
+				const Role role = (random(3) != 0) ? Role::JESTER : Role::GLITCH;
+				mPlayers[takeOne(crew)].mRole = role;
+				if (getNumPlayers() >= 12 && random(3) == 0)
+					mPlayers[takeOne(crew)].mRole = (role == Role::JESTER) ? Role::GLITCH : Role::JESTER;
+			}
+			give(crew, (int)Role::NOISEMAKER, NUM_CREW_ROLES, std::min((int)numCrew * 3 / 5, NUM_CREW_ROLES) - ((numSpies == 1) ? 2 : 0));
+			give(spies, (int)Role::SHAPESHIFTER, NUM_SPY_ROLES, (int)numSpies);
+
+			// And what they are on top of it
+			std::vector<int> all;
+			for (int k = 0; k < getNumPlayers(); ++k)
+				all.push_back(k);
+			int left = getNumPlayers() / 3;
+			if (getNumPlayers() >= 7 && random(3) == 0)
+			{
+				// One of the crew, and anybody. But not two spies
+				std::vector<int> first;
+				std::vector<int> second;
+				for (int k : all)
+				{
+					if (isNeutral(k))
+						continue;
+					if (!mPlayers[k].mIsSpy)
+						first.push_back(k);
+					second.push_back(k);
+				}
+				const int a = takeOne(first);
+				second.erase(std::remove(second.begin(), second.end(), a), second.end());
+				const int b = takeOne(second);
+				mPlayers[a].mModifier = mPlayers[b].mModifier = Modifier::LOVER;
+				mPlayers[a].mLover = (int8_t)b;
+				mPlayers[b].mLover = (int8_t)a;
+				all.erase(std::remove_if(all.begin(), all.end(), [&](int k) { return k == a || k == b; }), all.end());
+				left -= 2;
+			}
+			std::vector<Modifier> modifiers = { Modifier::BARRY, Modifier::BAIT, Modifier::SHY, Modifier::SIXTH_SENSE, Modifier::TIEBREAKER, Modifier::GIANT, Modifier::MINI };
+			for (; left > 0 && !modifiers.empty() && !all.empty(); --left)
+			{
+				const size_t pick = random((uint32_t)modifiers.size());
+				const Modifier modifier = modifiers[pick];
+				modifiers.erase(modifiers.begin() + pick);
+				const int who = takeOne(all);
+				// Those don't fit: a glitch has another thing to do already, and nobody locks up the spies
+				if (isHunter(who) && (modifier == Modifier::BAIT || modifier == Modifier::BARRY))
+					continue;
+				mPlayers[who].mModifier = modifier;
+			}
+
+			for (Player& player : mPlayers)
+			{
+				player.mSkillTicks = isSpyRole(player.mRole) ? (14 * TICKS) : (player.mRole == Role::SHERIFF) ? (20 * TICKS) : (4 * TICKS);
+				player.mOtherTicks = 12 * TICKS;
+				player.mUses = (player.mRole == Role::VETERAN) ? 3 : 1;
+			}
+		}
+
+
+		bool Game::isBlocked(int index) const
+		{
+			const Player& player = mPlayers[index];
+			return player.mHackTicks > 0 || (mSabotage == Sabotage::COMMS && !isHunter(index) && player.mRole != Role::JESTER);
+		}
+
+		bool Game::isShut(int deck, int column) const
+		{
+			const int perDeck = getMap().mPerDeck;
+			if (column <= 0 || column >= perDeck || deck < 0 || deck * perDeck >= NUM_ROOMS)
+				return false;
+			return mDoorTicks[deck * perDeck + column - 1] > 0 || mDoorTicks[deck * perDeck + column] > 0;
+		}
+
+		bool Game::hasWon(int index) const
+		{
+			const Player& player = mPlayers[index];
+			switch (mEnding)
+			{
+				case Ending::NONE:		return false;
+				case Ending::JESTER:
+				case Ending::GLITCH:	return index == mWinner;
+				case Ending::LOVERS:	return player.mModifier == Modifier::LOVER;
+				default:				return !isNeutral(index) && player.mIsSpy == haveSpiesWon();
+			}
+		}
+
+		int Game::getLook(int viewer, int index) const
+		{
+			const Player& player = mPlayers[index];
+			if (viewer == index || mPlayers[viewer].mIsOut)
+				return index;
+			if (mPlayers[viewer].mHypnoTicks > 0 && !player.mIsOut)
+			{
+				// Everybody seems to be the next one, or the one after that, ...
+				int others[MAX_PLAYERS];
+				int count = 0;
+				int position = 0;
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (k == viewer || mPlayers[k].mIsOut)
+						continue;
+					if (k == index)
+						position = count;
+					others[count++] = k;
+				}
+				if (count >= 2)
+					return others[(position + 1 + viewer % (count - 1)) % count];
+			}
+			if (player.mLooksLike < 0 || (mPlayers[viewer].mIsSpy && player.mIsSpy))
+				return index;
+			return player.mLooksLike;
+		}
+
+		int Game::findLook(int viewer, int as) const
+		{
+			if (as != viewer && !mPlayers[as].mIsOut && getLook(viewer, as) == as && canSee(viewer, as))
+				return as;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k != as && k != viewer && !mPlayers[k].mIsOut && getLook(viewer, k) == as && canSee(viewer, k))
+					return k;
+			}
+			return -1;
+		}
+
+		int Game::findCapsule(int index) const
+		{
+			const Player& player = mPlayers[index];
+			int best = -1;
+			float bestDistance = CAPSULE_REACH;
+			for (size_t k = 0; k < mCapsules.size(); ++k)
+			{
+				const float distance = std::fabs(mCapsules[k].mX - player.mX);
+				if (mCapsules[k].mDeck != player.getDeck() || distance > bestDistance)
+					continue;
+				best = (int)k;
+				bestDistance = distance;
+			}
+			return best;
+		}
+
+		int Game::getSkillTarget(int index) const
+		{
+			const Player& player = mPlayers[index];
+			int best = -1;
+			float bestDistance = SKILL_REACH;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				const Player& other = mPlayers[k];
+				if (k == index || other.mIsOut || other.mVent >= 0 || std::fabs(other.mY - player.mY) > 60.0f)
+					continue;
+				const float distance = std::fabs(other.mX - player.mX);
+				if (distance > bestDistance)
+					continue;
+				if ((player.mRole == Role::GUARDIAN && other.mShieldTicks > 0) || (player.mRole == Role::HYPNOTIST && (other.mIsSpy || other.mHypnotized)) || (player.mRole == Role::GLITCH && other.mHackTicks > 0) ||
+					(player.mRole == Role::MEDIC && other.mMedic >= 0) || !canSee(index, k))
+					continue;
+				best = k;
+				bestDistance = distance;
+			}
+			return best;
+		}
+
+		bool Game::canUseSkill(int index) const
+		{
+			const Player& player = mPlayers[index];
+			if (mPhase != Phase::PLAYING || player.mSkillTicks > 0 || player.mActiveTicks > 0 || player.mVent >= 0 || player.mHackTicks > 0 || isBusy(player))
+				return false;
+			if (player.mRole == Role::GUARDIAN)
+				return player.mIsOut && !isBlocked(index) && getSkillTarget(index) >= 0;
+			if (player.mIsOut)
+				return false;
+			if (player.mRole == Role::ENGINEER)
+				return player.mUses > 0 && (mSabotage == Sabotage::LIGHTS || mSabotage == Sabotage::ENGINE || mSabotage == Sabotage::COMMS);		// Even without the radio, that's their job
+			if (isBlocked(index))
+				return false;
+			switch (player.mRole)
+			{
+				case Role::TRACKER:			return player.mTracks < 0 && getSkillTarget(index) >= 0;
+				case Role::SCIENTIST:		return true;
+				case Role::MEDIC:			return player.mUses > 0 && getSkillTarget(index) >= 0;
+				case Role::VETERAN:			return player.mUses > 0;
+				case Role::SHERIFF:
+				case Role::GLITCH:			return getSkillTarget(index) >= 0;
+				case Role::DETECTIVE:		return findCapsule(index) >= 0 || (player.mScene >= 0 && getSkillTarget(index) >= 0);
+				case Role::SHAPESHIFTER:	return countActive(false) > 1;
+				case Role::PHANTOM:
+				case Role::SWOOPER:			return true;
+				case Role::MORPHLING:		return (player.mSample >= 0) ? !mPlayers[player.mSample].mIsOut : (getSkillTarget(index) >= 0);
+				case Role::BOMBER:			return player.mCooldown == 0 && player.mOnGround;
+				case Role::ESCAPIST:		return player.mMarked || player.mOnGround;
+				case Role::HYPNOTIST:
+				{
+					if (getSkillTarget(index) >= 0)
+						return true;
+					for (const Player& other : mPlayers)
+					{
+						if (other.mHypnotized && !other.mIsOut)
+							return true;
+					}
+					return false;
+				}
+				case Role::JANITOR:			return findCapsule(index) >= 0;
+				default:					return false;
+			}
+		}
+
+		void Game::notice(int index, float change)
+		{
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k == index || mPlayers[k].mIsHuman || mPlayers[k].mIsOut || isFriend(k, index) || !canSee(k, index))
+					continue;
+				const int look = getLook(k, index);
+				if (look != k)
+					suspect(k, look, change);
+			}
+		}
+
+		void Game::disguise(int index, int as, int ticks)
+		{
+			notice(index, 0.45f);			// Right in front of somebody, that's not very clever
+			mPlayers[index].mLooksLike = (int8_t)as;
+			mPlayers[index].mActiveTicks = ticks;
+		}
+
+		bool Game::meetsVeteran(int index, int target)
+		{
+			if (mPlayers[target].mRole != Role::VETERAN || mPlayers[target].mActiveTicks == 0)
+				return false;
+			addEvent(Event::ALERT, target);
+			lockUp(index, target, true);
+			return true;
+		}
+
+		void Game::useSkill(int index)
+		{
+			if (!canUseSkill(index))
+				return;
+			Player& player = mPlayers[index];
+			const int target = getSkillTarget(index);
+			const auto touch = [&]()
+			{
+				if (mPlayers[target].mModifier == Modifier::SIXTH_SENSE)
+					addEvent(Event::SENSE, target);
+			};
+			// Somebody else, anybody. Rather not one of those who are right here
+			const auto findOther = [&]()
+			{
+				std::vector<int> others;
+				for (int pass = 0; pass < 2 && others.empty(); ++pass)
+				{
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						if (k != index && !mPlayers[k].mIsOut && !isFriend(index, k) && (pass == 1 || !canSee(index, k)))
+							others.push_back(k);
+					}
+				}
+				return others.empty() ? -1 : others[random((uint32_t)others.size())];
+			};
+			switch (player.mRole)
+			{
+				case Role::ENGINEER:
+					--player.mUses;
+					mSabotage = Sabotage::NONE;
+					mSabotagePause = SABOTAGE_PAUSE;
+					for (Player& other : mPlayers)
+						other.mRepairs = false;
+					addEvent(Event::REPAIRED);
+					break;
+				case Role::TRACKER:
+					player.mTracks = (int8_t)getLook(index, target);
+					touch();
+					break;
+				case Role::SCIENTIST:
+					player.mChecks = true;
+					player.mSpeedX = 0.0f;
+					player.mWorkTicks = 80;
+					player.mSkillTicks = 25 * TICKS;
+					break;
+				case Role::GUARDIAN:
+					mPlayers[target].mShieldTicks = 15 * TICKS;
+					player.mSkillTicks = 40 * TICKS;
+					addEvent(Event::SHIELD, target);
+					touch();
+					break;
+				case Role::MEDIC:
+					--player.mUses;
+					mPlayers[target].mMedic = (int8_t)index;
+					addEvent(Event::SHIELD, target);
+					touch();
+					break;
+				case Role::VETERAN:
+					--player.mUses;
+					player.mActiveTicks = ALERT_TICKS;
+					player.mSkillTicks = ALERT_TICKS + 20 * TICKS;
+					break;
+				case Role::SHERIFF:
+				{
+					player.mSkillTicks = 25 * TICKS;
+					touch();
+					if (meetsVeteran(index, target))
+						return;
+					const bool isRight = isHunter(target);
+					addEvent(Event::ARREST, isRight ? target : index);
+					lockUp(isRight ? target : index, isRight ? index : -1, !isRight);
+					return;
+				}
+				case Role::DETECTIVE:
+				{
+					const int capsule = findCapsule(index);
+					if (capsule >= 0)
+					{
+						player.mScene = (int8_t)mCapsules[capsule].mBy;
+						player.mFinding = 0;
+						player.mFindingWho = -1;
+						player.mSkillTicks = 2 * TICKS;
+						break;
+					}
+					const int look = getLook(index, target);
+					player.mFindingWho = (int8_t)look;
+					player.mFinding = (target == player.mScene) ? 2 : 1;
+					player.mSkillTicks = 20 * TICKS;
+					touch();
+					if (!player.mIsHuman)
+					{
+						if (player.mFinding == 2)
+							suspect(index, look, 0.6f);
+						else
+							suspect(index, look, -0.25f);
+					}
+					addEvent(Event::EXAMINED, index);
+					break;
+				}
+				case Role::GLITCH:
+					player.mSkillTicks = 30 * TICKS;
+					touch();
+					if (meetsVeteran(index, target))
+						return;
+					cancelWork(target);
+					mPlayers[target].mHackTicks = HACK_TICKS;
+					addEvent(Event::HACKED, target);
+					break;
+				case Role::SHAPESHIFTER:
+				{
+					const int other = findOther();
+					if (other < 0)
+						return;
+					disguise(index, other, DISGUISE_TICKS);
+					player.mSkillTicks = 40 * TICKS;
+					break;
+				}
+				case Role::MORPHLING:
+					if (player.mSample < 0)
+					{
+						touch();
+						if (meetsVeteran(index, target))
+							return;
+						player.mSample = (int8_t)target;
+						player.mSkillTicks = 3 * TICKS;
+						break;
+					}
+					disguise(index, player.mSample, DISGUISE_TICKS);
+					player.mSkillTicks = 32 * TICKS;
+					break;
+				case Role::PHANTOM:
+					notice(index, 0.45f);
+					player.mActiveTicks = 7 * TICKS;
+					player.mSkillTicks = 35 * TICKS;
+					break;
+				case Role::SWOOPER:
+					notice(index, 0.45f);
+					player.mActiveTicks = 4 * TICKS;
+					player.mSkillTicks = 32 * TICKS;
+					break;
+				case Role::BOMBER:
+				{
+					Bomb bomb;
+					bomb.mX = player.mX;
+					bomb.mDeck = player.getDeck();
+					bomb.mTicks = BOMB_TICKS;
+					bomb.mBy = index;
+					mBombs.push_back(bomb);
+					player.mCooldown = getCooldown();
+					player.mSkillTicks = 5 * TICKS;
+					addEvent(Event::BOMB, index);
+					break;
+				}
+				case Role::ESCAPIST:
+					if (!player.mMarked)
+					{
+						player.mMarked = true;
+						player.mMarkX = player.mX;
+						player.mMarkDeck = (int8_t)player.getDeck();
+						player.mSkillTicks = 3 * TICKS;
+						break;
+					}
+					notice(index, 0.6f);
+					player.mX = player.mMarkX;
+					player.mY = (float)getFloor(player.mMarkDeck);
+					player.mSpeedX = player.mSpeedY = 0.0f;
+					player.mOnGround = true;
+					player.mMarked = false;
+					player.mSkillTicks = 30 * TICKS;
+					notice(index, 0.6f);
+					addEvent(Event::TELEPORT, index);
+					break;
+				case Role::HYPNOTIST:
+					if (target >= 0)
+					{
+						touch();
+						if (meetsVeteran(index, target))
+							return;
+						mPlayers[target].mHypnotized = true;
+						player.mSkillTicks = 12 * TICKS;
+						addEvent(Event::HYPNOTIZED, target);
+						break;
+					}
+					for (Player& other : mPlayers)
+					{
+						if (other.mHypnotized && !other.mIsOut)
+							other.mHypnoTicks = HYPNO_TICKS;
+						other.mHypnotized = false;
+					}
+					player.mSkillTicks = 40 * TICKS;
+					addEvent(Event::HYSTERIA, index);
+					break;
+				case Role::JANITOR:
+					notice(index, 0.7f);
+					mCapsules.erase(mCapsules.begin() + findCapsule(index));
+					player.mCooldown = std::max(player.mCooldown, 5 * TICKS);
+					addEvent(Event::CLEANED, index);
+					break;
+				default:
+					break;
+			}
+			addEvent(Event::SKILL, index);
+		}
+
+		bool Game::canUseOther(int index) const
+		{
+			const Player& player = mPlayers[index];
+			if (mPhase != Phase::PLAYING || player.mIsOut || player.mVent >= 0 || player.mHackTicks > 0 || isBusy(player))
+				return false;
+			if (player.mRole == Role::GLITCH)
+				return player.mOtherTicks == 0 && player.mActiveTicks == 0 && countActive(false) + countActive(true) > 2;
+			return player.mModifier == Modifier::BARRY && player.mCalls > 0 && mSabotage == Sabotage::NONE && player.mOtherTicks == 0;
+		}
+
+		void Game::useOther(int index)
+		{
+			if (!canUseOther(index))
+				return;
+			Player& player = mPlayers[index];
+			if (player.mRole != Role::GLITCH)
+			{
+				--player.mCalls;
+				callMeeting(index, -1);
+				return;
+			}
+			std::vector<int> others;
+			for (int pass = 0; pass < 2 && others.empty(); ++pass)
+			{
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (k != index && !mPlayers[k].mIsOut && (pass == 1 || !canSee(index, k)))
+						others.push_back(k);
+				}
+			}
+			disguise(index, others[random((uint32_t)others.size())], 10 * TICKS);
+			player.mOtherTicks = 35 * TICKS;
+			addEvent(Event::SKILL, index);
+		}
+
+		void Game::updateSkills(int index)
+		{
+			Player& player = mPlayers[index];
+			player.mSkillTicks = std::max(player.mSkillTicks - 1, 0);
+			player.mOtherTicks = std::max(player.mOtherTicks - 1, 0);
+			player.mShieldTicks = std::max(player.mShieldTicks - 1, 0);
+			player.mHackTicks = std::max(player.mHackTicks - 1, 0);
+			player.mHypnoTicks = std::max(player.mHypnoTicks - 1, 0);
+			if (player.mActiveTicks > 0 && --player.mActiveTicks == 0)
+			{
+				player.mLooksLike = -1;
+				if (player.mRole == Role::ENGINEER)
+				{
+					player.mSkillTicks = 15 * TICKS;
+					if (player.mVent >= 0)
+						leaveVent(index);				// It's hot in there
+				}
+				else
+				{
+					if (player.mRole != Role::VETERAN)
+						notice(index, 0.45f);
+					addEvent(Event::SKILL, index);
+				}
+			}
+			if (!player.mIsHuman && !player.mWasThrown && ((mTick + (uint32_t)index) % 30) == 0)
+				useSkillOfBot(index);
+		}
+
+		void Game::useSkillOfBot(int index)
+		{
+			Player& player = mPlayers[index];
+			Mind& mind = mMinds[index];
+			if (player.mRole == Role::GLITCH && random(12) == 0 && canUseOther(index))
+			{
+				useOther(index);
+				return;
+			}
+			if (player.mRole == Role::GUARDIAN && player.mIsOut && player.mSkillTicks == 0 && !isBlocked(index))
+			{
+				if (random(6) != 0)
+					return;
+				// Whoever's on their own, and Flickies are fast
+				std::vector<int> others;
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (!mPlayers[k].mIsOut && !isHunter(k) && mPlayers[k].mVent < 0)
+						others.push_back(k);
+				}
+				if (others.empty())
+					return;
+				const int target = others[random((uint32_t)others.size())];
+				mPlayers[target].mShieldTicks = 15 * TICKS;
+				player.mSkillTicks = 40 * TICKS;
+				addEvent(Event::SHIELD, target);
+				return;
+			}
+			if (!canUseSkill(index))
+				return;
+
+			const int target = getSkillTarget(index);
+			const float suspicion = (target >= 0) ? mind.mSuspicion[getLook(index, target)] : 0.0f;
+			int seenBy = 0;				// By those who'd wonder about it
+			int close = 0;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k == index || mPlayers[k].mIsOut || isFriend(index, k) || mPlayers[k].mVent >= 0)
+					continue;
+				seenBy += canSee(k, index) ? 1 : 0;
+				close += (mPlayers[k].getDeck() == player.getDeck() && std::fabs(mPlayers[k].mX - player.mX) < (float)BOMB_REACH && !isSpared(index, k)) ? 1 : 0;
+			}
+			bool uses = false;
+			switch (player.mRole)
+			{
+				case Role::ENGINEER:		uses = (random((mSabotage == Sabotage::ENGINE) ? 8 : 40) == 0);  break;
+				case Role::TRACKER:			uses = (suspicion > 0.35f);  break;
+				case Role::SCIENTIST:		uses = (random(30) == 0);  break;
+				case Role::MEDIC:			uses = (suspicion < 0.30f && random(6) == 0);  break;
+				case Role::VETERAN:			uses = (seenBy == 1 && random(14) == 0);  break;
+				case Role::SHERIFF:			uses = (player.mLover != target && (suspicion > 0.62f || (target >= 0 && mind.mCertain[getLook(index, target)])));  break;
+				case Role::DETECTIVE:		uses = (findCapsule(index) >= 0 || random(3) == 0);  break;
+				case Role::GLITCH:			uses = (random(6) == 0);  break;
+				case Role::SHAPESHIFTER:	uses = (seenBy == 0 && random(8) == 0);  break;
+				case Role::PHANTOM:			uses = (seenBy == 0 && (mind.mPlan == Plan::FLEE || random(20) == 0));  break;
+				case Role::MORPHLING:		uses = (player.mSample < 0) ? (target >= 0 && !isFriend(index, target) && random(3) == 0) : (seenBy == 0 && player.mCooldown < 5 * TICKS && random(5) == 0);  break;
+				case Role::SWOOPER:			uses = (seenBy == 0 && player.mCooldown < 2 * TICKS && random(5) == 0);  break;
+				case Role::BOMBER:			uses = (close >= 2 && seenBy <= 3 && random(4) == 0);  break;
+				case Role::ESCAPIST:		uses = !player.mMarked ? (seenBy == 0 && random(12) == 0) : (mind.mPlan == Plan::FLEE && seenBy == 0);  break;
+				case Role::HYPNOTIST:
+				{
+					int ready = 0;
+					for (const Player& other : mPlayers)
+						ready += (other.mHypnotized && !other.mIsOut) ? 1 : 0;
+					uses = (target >= 0) ? (random(3) == 0) : (ready >= 2 && player.mCooldown < 3 * TICKS && random(4) == 0);
+					break;
+				}
+				case Role::JANITOR:			uses = (seenBy == 0 && random(2) == 0);  break;
+				default:					break;
+			}
+			if (uses)
+				useSkill(index);
+		}
+
+		void Game::updateBombs()
+		{
+			mDoorPause = std::max(mDoorPause - 1, 0);
+			for (int& ticks : mDoorTicks)
+				ticks = std::max(ticks - 1, 0);
+
+			mCapsules.erase(std::remove_if(mCapsules.begin(), mCapsules.end(), [&](const Capsule& capsule) { return capsule.mMelts && mTick - capsule.mTick >= (uint32_t)MELT_TICKS; }), mCapsules.end());
+
+			for (size_t k = 0; k < mBombs.size(); )
+			{
+				if (--mBombs[k].mTicks > 0)
+				{
+					++k;
+					continue;
+				}
+				const Bomb bomb = mBombs[k];
+				mBombs.erase(mBombs.begin() + k);
+				addEvent(Event::BOOM, bomb.mBy);
+				int left = 2;
+				for (int i = 0; i < getNumPlayers() && left > 0; ++i)
+				{
+					Player& player = mPlayers[i];
+					if (player.mIsOut || player.mVent >= 0 || i == bomb.mBy || isFriend(bomb.mBy, i) || player.getDeck() != bomb.mDeck || std::fabs(player.mX - bomb.mX) > (float)BOMB_REACH || std::fabs(player.mY - (float)getFloor(bomb.mDeck)) > 50.0f)
+						continue;
+					if (player.mShieldTicks > 0 || player.mMedic >= 0)
+					{
+						player.mShieldTicks = 0;
+						player.mMedic = -1;
+						addEvent(Event::SHIELDED, i);
+						continue;
+					}
+					--left;
+					++mMinds[bomb.mBy].mCaptures;
+					++mTotalCaptures;
+					lockUp(i, bomb.mBy, true);
+					if (mPhase != Phase::PLAYING)
+						return;
+				}
+			}
+		}
+
+		void Game::lockUp(int victim, int by, bool leavesCapsule)
+		{
+			Player& player = mPlayers[victim];
+			if (player.mIsOut)
+				return;
+			const float x = player.mX;
+			const int deck = player.getDeck();
+			if (leavesCapsule)
+			{
+				Capsule capsule;
+				capsule.mWho = victim;
+				capsule.mX = x;
+				capsule.mDeck = deck;
+				capsule.mTick = mTick;
+				capsule.mBy = by;
+				capsule.mMelts = (by >= 0 && mPlayers[by].mRole == Role::VIPER);
+				mCapsules.push_back(capsule);
+			}
+			player.mIsOut = true;
+			player.mOutTick = std::max<uint32_t>(mTick, 1);
+			player.mWasThrown = isHunter(victim) || isNeutral(victim);		// The others may go on with their work as a Flicky
+			player.mStation = -1;
+			player.mRepairs = false;
+			player.mTampers = false;
+			player.mChecks = false;
+			player.mVent = -1;
+			player.mSpeedX = 0.0f;
+			player.mSpeedY = -1.5f;
+			player.mY -= 24.0f;
+			player.mActiveTicks = 0;
+			player.mLooksLike = -1;
+			player.mTracks = -1;
+			player.mHypnotized = false;
+			player.mHypnoTicks = 0;
+			player.mHackTicks = 0;
+			player.mBaitTicks = 0;
+			mMinds[victim].mPlan = Plan::IDLE;
+			mMinds[victim].mPause = 60;
+			if (player.mRole == Role::HYPNOTIST)
+			{
+				// That was that
+				for (Player& other : mPlayers)
+				{
+					other.mHypnotized = false;
+					other.mHypnoTicks = 0;
+				}
+			}
+			addEvent(Event::CAPTURE, victim);
+			if (player.mRole == Role::NOISEMAKER)
+			{
+				mNoise.mX = x;
+				mNoise.mDeck = deck;
+				mNoise.mTicks = 9 * TICKS;
+				mNoise.mWho = victim;
+				addEvent(Event::NOISE, victim);
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					Mind& mind = mMinds[k];
+					if (mPlayers[k].mIsOut || isHunter(k) || mPlayers[k].mIsHuman || mind.mPlan == Plan::REPORT || mind.mPlan == Plan::BUTTON || random(3) == 0)
+						continue;
+					cancelWork(k);
+					mind.mPlan = Plan::WANDER;
+					mind.mPlanTicks = 15 * TICKS;
+					mind.mPause = 15 + (int)random(30);
+					mind.mGoalX = x;
+					mind.mGoalDeck = deck;
+				}
+			}
+			if (player.mLover >= 0 && !mPlayers[player.mLover].mIsOut)
+			{
+				addEvent(Event::HEARTBREAK, player.mLover);
+				lockUp(player.mLover, -1, true);
+				return;
+			}
+			checkEnding();
+		}
+
+		void Game::finishVitals(int bot)
+		{
+			mPlayers[bot].mChecks = false;
+			Mind& mind = mMinds[bot];
+			mind.mPlan = Plan::IDLE;
+			mind.mPause = 20;
+			bool isMissing = false;
+			for (const Player& player : mPlayers)
+				isMissing = isMissing || (player.mIsOut && player.mOutTick != 0);
+			if (!isMissing || isHunter(bot))
+				return;
+			mind.mScanned = true;
+			if (mPlayers[bot].mCalls > 0 && random(3) != 0)
+			{
+				mind.mPlan = Plan::BUTTON;
+				mind.mPlanTicks = 15 * TICKS;
+				mind.mGoalX = (float)getMap().mButtonX;
+				mind.mGoalDeck = getMap().mHall / getMap().mPerDeck;
+			}
+		}
+
+
+		// ----- The showdown -----
+
+		void Game::findCornered()
+		{
+			int active = 0;
+			uint32_t accusers[MAX_PLAYERS] = { 0 };
+			for (int k = 0; k < getNumPlayers(); ++k)
+				active += mPlayers[k].mIsOut ? 0 : 1;
+			for (const Line& line : mLines)
+			{
+				if (line.mWho >= 0 && line.mFrom >= 0 && line.mWho != line.mFrom && isAccusing(line.mSay))
+					accusers[line.mWho] |= (1u << line.mFrom);
+				else if (line.mWho >= 0 && line.mFrom >= 0 && (line.mSay == Say::DOUBT || line.mSay == Say::VOUCH || line.mSay == Say::BACK || line.mSay == Say::CONVINCED))
+					accusers[line.mWho] &= ~(1u << line.mFrom);		// Has changed their mind
+			}
+			const int needed = std::max(3, active / 2);
+			int best = -1;
+			int most = 0;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				int count = 0;
+				for (uint32_t bits = accusers[k]; bits != 0; bits &= bits - 1)
+					++count;
+				if (!mPlayers[k].mIsOut && count >= needed && (count > most || (count == most && k == mCornered)))
+				{
+					best = k;
+					most = count;
+				}
+			}
+			if (best == mCornered)
+				return;
+			mCornered = best;
+			if (best < 0)
+				return;
+			mOvertime = std::max(mOvertime, std::max(mPhaseTicks + 25 * TICKS - getTalkingTicks(), 0));
+			mMinds[best].mTurn = std::min(mMinds[best].mTurn, 40);
+		}
+
+		bool Game::showdown(int bot, int place)
+		{
+			Mind& mind = mMinds[bot];
+			const Player& player = mPlayers[bot];
+			if (player.mRole == Role::JESTER && random(4) == 0)
+			{
+				// Look at me! I'm SO suspicious!
+				switch (random(4))
+				{
+					case 0:		addLine(bot, Say::DUNNO, -1, -1);  break;
+					case 1:		addLine(bot, Say::ALONE, -1, (mMeetingPlace >= 0) ? mMeetingPlace : place);  break;
+					case 2:		addLine(bot, Say::ADMIT, -1, -1);  break;
+					default:	addLine(bot, Say::NOJOB, -1, -1);  break;
+				}
+				return true;
+			}
+			if (mCornered < 0)
+				return false;
+			const auto countHard = [&]()
+			{
+				int count = 0;
+				for (const Line& line : mLines)
+					count += (line.mFrom == bot && isHard(line.mSay)) ? 1 : 0;
+				return count;
+			};
+			if (mCornered == bot)
+			{
+				if (!hasBeenSaid(Say::ALLWRONG, bot))
+				{
+					addLine(bot, Say::ALLWRONG, -1, -1);
+					mind.mTurn = 70;
+					for (int k = 0; k < getNumPlayers(); ++k)
+					{
+						if (k != bot && (mMinds[k].mAccusedOnes & (1u << bot)) != 0)
+							mMinds[k].mTurn = std::min(mMinds[k].mTurn, 100 + (int)random(200));
+					}
+					return true;
+				}
+				const int count = countHard();
+				if (count >= 2)
+					return false;
+				mind.mTurn = 200;
+				// Who was with them, the longest time
+				int best = -1;
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (k != bot && !mPlayers[k].mIsOut && mind.mSeen[k].mTogether > 4 * TICKS && (best < 0 || mind.mSeen[k].mTogether > mind.mSeen[best].mTogether))
+						best = k;
+				}
+				if (best >= 0 && !hasBeenSaid(Say::HARDALIBI, bot))
+				{
+					addLine(bot, Say::HARDALIBI, best, isHunter(bot) ? place : player.getRoom());
+					return true;
+				}
+				if (hasBeenSaid(Say::HARDJOB, bot))
+					return false;
+				for (const Job& job : player.mJobs)
+				{
+					if (!job.mDone && !isHunter(bot))
+						continue;
+					addLine(bot, Say::HARDJOB, -1, getMap().mStations[job.mStation].mRoom);		// A spy only says so
+					return true;
+				}
+				if (!isHunter(bot) || random(2) == 0)
+					return false;
+				// All or nothing
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (k == bot || mPlayers[k].mIsOut || (!isFriend(bot, k) && (mMinds[k].mAccusedOnes & (1u << bot)) != 0))
+						continue;
+					best = (best < 0 || isFriend(bot, k)) ? k : best;
+				}
+				if (best < 0)
+					return false;
+				addLine(bot, Say::HARDALIBI, best, place);
+				return true;
+			}
+			if (!isShowdown() || countHard() > 0 || isFriend(bot, mCornered))
+				return false;
+			if (mind.mCertain[mCornered])
+			{
+				if (mind.mSeenVent[mCornered])
+					addLine(bot, Say::HARDVENT, mCornered, mind.mVentRoom[mCornered]);
+				else
+					addLine(bot, Say::HARDSAW, mCornered, -1);
+				return true;
+			}
+			if (isHunter(bot) && (mind.mAccusedOnes & (1u << mCornered)) != 0 && random(6) == 0)
+			{
+				addLine(bot, Say::HARDSAW, mCornered, -1);				// Risky
+				return true;
+			}
+			return false;
+		}
+	}
+}

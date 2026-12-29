@@ -33,7 +33,32 @@ namespace n3ds
 			SONG,		// When it plays; music that isn't from a zone
 			CLUE,		// A badnik again, but there's only what Robotnik says about it
 			RESIDENT,	// Which badnik is from a zone
-			FIRST		// Of four zones, the first or the last one
+			FIRST,		// Of four zones, the first or the last one
+			MATH,		// Made up each time; the answers near the right one are the mistakes one could make
+			TRICK,		// He really wants you to fall for these
+			ACT,		// Music of a zone: which act, or isn't it from there at all? The subject is the music in the lowest byte, as for the next ones
+			NEXT_MUSIC,	// Which zone comes after the one with this music
+			HOME_MUSIC,	// Which badnik lives where this plays
+			SEQUENCE,	// Three sounds, a byte of the subject for each, and in the one above them which of them is asked for
+			NEXT_PLACE,	// Which zone comes after the one in the picture
+			HOME_PLACE,	// Which badnik lives in it
+			ODD,		// Three badniks from a zone, and one who isn't
+			ANAGRAM,	// A zone's name, shaken well
+			NUMBER		// Which zone is number something
+		};
+		static const int NUM_KINDS = (int)Kind::NUMBER + 1;
+
+		inline bool isMusic(Kind kind)		{ return kind == Kind::MUSIC || kind == Kind::SONG || kind == Kind::ACT || kind == Kind::NEXT_MUSIC || kind == Kind::HOME_MUSIC; }
+		inline bool isSound(Kind kind)		{ return kind == Kind::SOUND || kind == Kind::SEQUENCE; }
+		inline bool isPlace(Kind kind)		{ return kind == Kind::PLACE || kind == Kind::NEXT_PLACE || kind == Kind::HOME_PLACE; }
+
+		// The host doesn't always play fair
+		enum class Mischief : uint8_t
+		{
+			NONE,
+			SWAP,		// The answers trade their places while you're still reading
+			LIE,		// He recommends an answer, and it's never the right one
+			RUSH		// His clock is a bit fast
 		};
 
 		struct Question
@@ -46,15 +71,21 @@ namespace n3ds
 			std::string mAnswers[NUM_ANSWERS];
 			int mCorrect = 0;						// -1 if all of them are
 			std::string mNote;						// Something about it, for afterwards
+			Mischief mMischief = Mischief::NONE;
+			int mLie = -1;							// What he recommends
 
 			inline bool isCorrect(int answer) const  { return answer >= 0 && answer < NUM_ANSWERS && (mCorrect < 0 || mCorrect == answer); }
 		};
+
+		void swapAnswers(Question& question);		// For the mischief: each one goes somewhere else
 
 		// What there is; the answers of these are in order, the right one first
 		int getNumTexts();
 		Question getText(int index);
 		int getNumGags();
 		Question getGag(int index);
+		int getNumTricks();
+		Question getTrick(int index);
 
 		class Random
 		{
@@ -89,7 +120,7 @@ namespace n3ds
 			std::vector<uint32_t> mUsed;		// The last ones, so nothing comes twice in a short time
 		};
 
-		float getSeconds(bool daily, int number);						// For an answer
+		float getSeconds(bool daily, int number, Kind kind = Kind::TEXT);	// For an answer
 		int getPoints(float secondsLeft, float seconds, int streak);	// For a right one; the streak without it
 
 		struct Reward

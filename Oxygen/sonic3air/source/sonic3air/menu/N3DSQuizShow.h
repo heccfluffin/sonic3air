@@ -59,7 +59,8 @@ namespace n3ds
 			void say(const char* const* lines, int count);
 			void say(const std::string& line);
 			void setHost(Host host, Face face, float seconds);
-			void playMusic(uint8 music);
+			void playMusic(uint8 music);					// 0 for the show's own song
+			void updateMischief(float timeElapsed);
 			void stopMusic();
 
 			Picture* getActorPicture(const gear::SpriteFrame* frame);
@@ -91,6 +92,9 @@ namespace n3ds
 			int mTick = 0;					// The last seconds that made a sound
 			bool mHurry = false;
 			float mNextSound = 0.0f;
+			int mSoundsPlayed = 0;			// Of three in a row
+			float mMischiefTime = -1.0f;	// Since he has done something mean, -1 for not yet
+			bool mOwnSong = false;			// It's playing, and it goes on during the next question
 			std::vector<bool> mResults;		// So far, for the lights at the top
 			int mStreak = 0;
 			int mPoints = 0;

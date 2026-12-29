@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 
 namespace n3ds
@@ -190,7 +191,34 @@ namespace n3ds
 				{ 2, "What do you get for finishing an act at exactly 9:59?", { "100,000 points", "Nothing", "A Time Over", "50 rings" }, "Who plays like that?!" },
 				{ 2, "How many points does a very long row of badniks bring for each?", { "10,000", "1,000", "5,000", "50,000" }, "That needs sixteen of them. SIXTEEN!" },
 				{ 2, "Where can you ride in a spinning cup?", { "Launch Base", "Carnival Night", "Mushroom Hill", "Flying Battery" }, "It's an elevator. The tea is extra." },
-				{ 2, "What do yellow spheres in special stages do?", { "They launch you far", "They give rings", "They slow you down", "They end the stage" }, "Look before you leap." }
+				{ 2, "What do yellow spheres in special stages do?", { "They launch you far", "They give rings", "They slow you down", "They end the stage" }, "Look before you leap." },
+
+				// All around the zones
+				{ 0, "Which zone is covered in snow?", { "IceCap", "Sky Sanctuary", "Marble Garden", "Launch Base" }, "Bring a scarf. And a warm robot." },
+				{ 0, "Which zone is one big amusement park?", { "Carnival Night", "Launch Base", "Death Egg", "Hydrocity" }, "I own it, so the rides are all dangerous." },
+				{ 0, "Which zone has a pyramid in it?", { "Sandopolis", "Marble Garden", "Lava Reef", "Angel Island" }, "Watch out for the residents." },
+				{ 0, "In which zone do you find lots of quicksand?", { "Sandopolis", "Lava Reef", "IceCap", "Mushroom Hill" }, "Take your time. It does, too." },
+				{ 0, "Where did I build my rocket base?", { "Launch Base", "Hydrocity", "Mushroom Hill", "Sandopolis" }, "The name was my idea." },
+				{ 0, "Which zone lies in ruins high above the clouds?", { "Sky Sanctuary", "Marble Garden", "Flying Battery", "IceCap" }, "The view is lovely. Don't look down!" },
+				{ 0, "Which zone is out in space?", { "Death Egg", "Sky Sanctuary", "Launch Base", "Lava Reef" }, "No air, no neighbors. Perfect!" },
+				{ 0, "Which zone is the hottest one?", { "Lava Reef", "IceCap", "Hydrocity", "Mushroom Hill" }, "I tried to get a sauna built there." },
+				{ 1, "Who turns the lights off in Carnival Night?", { "Knuckles", "Me, Robotnik", "A Batbot", "Nobody" }, "He found the big switch. I was so proud." },
+				{ 1, "Where can Sonic run on top of the water?", { "Hydrocity", "Launch Base", "Angel Island", "Carnival Night" }, "Physics! That hedgehog should read about it." },
+				{ 1, "Where does a huge wall try to squash Sonic?", { "Hydrocity", "Marble Garden", "IceCap", "Sky Sanctuary" }, "So close! So very close!" },
+				{ 1, "Where do I stir up a whirlpool to catch Sonic?", { "Hydrocity", "Launch Base", "Carnival Night", "Angel Island" }, "Round and round he goes. Hohoho!" },
+				{ 1, "In which zone can a machine freeze you solid?", { "IceCap", "Launch Base", "Flying Battery", "Death Egg" }, "Hedgehog on ice. My favorite dessert." },
+				{ 1, "Which zone is full of old ruins, and shaken by earthquakes?", { "Marble Garden", "Sandopolis", "Sky Sanctuary", "Lava Reef" }, "It's my drill. The neighbors complain." },
+				{ 1, "How does Sonic get into Flying Battery?", { "He hops on as it flies by", "He buys a ticket", "The Tornado lands on it", "Through a teleporter" }, "No boarding pass! Unbelievable." },
+				{ 1, "How does Sonic get from Hidden Palace up to Sky Sanctuary?", { "With a teleporter", "On a geyser", "With the Tornado", "By elevator" }, "They had teleporters all along?!" },
+				{ 1, "Who shows Sonic the way out of Hidden Palace?", { "Knuckles", "Tails", "An Egg Robo", "A sign" }, "First he fights, then he guides. Make up your mind!" },
+				{ 1, "Who can NOT race in Competition mode?", { "Me, Robotnik", "Sonic", "Tails", "Knuckles" }, "An outrage! I would've won!" },
+				{ 1, "Who is allowed into The Doomsday?", { "Super and Hyper Sonic", "Anyone who's fast", "Only Tails", "Knuckles" }, "I had a dress code. He had one, too. Gold!" },
+				{ 1, "What fires Sonic out of Carnival Night, over to IceCap?", { "A giant cannon", "A giant spring", "A catapult", "My boot" }, "He lands in the snow, on his feet. Hmph!" },
+				{ 2, "What takes off again while Sonic is in Lava Reef?", { "The Death Egg", "Flying Battery", "Angel Island", "The Tornado" }, "Up, up and away!" },
+				{ 2, "How many laps is a race in Competition mode?", { "Five", "Three", "Ten", "One" }, "Enough to get dizzy." },
+				{ 2, "How many zones of Sonic's trip come before Launch Base?", { "Five", "Four", "Six", "Seven" }, "Island, water, ruins, carnival, snow. That's five!" },
+				{ 2, "How many S3&K zones start with an L?", { "Two", "One", "Three", "None" }, "Launch Base and Lava Reef." },
+				{ 2, "Which zone comes right after Sandopolis?", { "Lava Reef", "Flying Battery", "Hidden Palace", "Mushroom Hill" }, "From the frying pan into the lava." }
 			};
 			const int NUM_TEXTS = (int)(sizeof(TEXTS) / sizeof(TEXTS[0]));
 
@@ -202,9 +230,43 @@ namespace n3ds
 				{ 1, "Which one is my best side?", { "The left one", "The right one", "The front", "All of them" }, "Correct. There's a lot of it, too." },
 				{ 1, "Why did all my plans fail?", { "Bad luck", "The hedgehog cheated", "The weather", "They didn't!" }, "Exactly! It was never my fault." },
 				{ 1, "What's my IQ?", { "300", "Over 300", "Too high to measure", "Yes" }, "See? It wasn't that hard." },
-				{ 1, "What am I going to do tonight?", { "Conquer the world", "Build a new robot", "Polish the Egg Mobile", "Practice my laugh" }, "Correct. It's a long night." }
+				{ 1, "What am I going to do tonight?", { "Conquer the world", "Build a new robot", "Polish the Egg Mobile", "Practice my laugh" }, "Correct. It's a long night." },
+				{ 1, "Which song of this show is the best one?", { "The one about me", "All of them", "Can I have the CD?", "I'm dancing right now" }, "I hum it in the shower, you know." },
+				{ 1, "Why do I ask so many math questions?", { "Because you're a genius", "To make me cry", "Numbers fear you", "It's educational" }, "Five plus five is ME!" },
+				{ 1, "What would make this studio even better?", { "A statue of you", "More pie", "A bigger logo", "Nothing. It's perfect" }, "I'm writing all of that down." }
 			};
 			const int NUM_GAGS = (int)(sizeof(GAGS) / sizeof(GAGS[0]));
+
+			// These have a right answer, but it's not the one that comes to mind first
+			const Text TRICKS[] =
+			{
+				{ 1, "I have ten badniks. All but three get smashed. How many are left?", { "Three", "Seven", "Ten", "None" }, "ALL BUT three! Listen, rodent!" },
+				{ 1, "In a race, you pass the one in second place. What place are you in?", { "Second", "First", "Third", "Last" }, "You passed the second one, not the first!" },
+				{ 1, "Some months have 31 days. How many have 28?", { "All twelve", "One", "None", "Four" }, "All of them do. Some just go on." },
+				{ 1, "What's heavier: a ton of rings or a ton of feathers?", { "They weigh the same", "The rings", "The feathers", "My mustache" }, "A ton is a ton is a ton." },
+				{ 2, "Divide 30 by one half, then add 10. What do you get?", { "70", "25", "40", "15" }, "BY one half, not IN half. Hohoho!" },
+				{ 1, "How often can you take 10 rings away from 100 rings?", { "Once", "Ten times", "Nine times", "Never" }, "After that it's only 90 rings!" },
+				{ 1, "My electric train goes north, the wind blows south. Where does its smoke go?", { "There is no smoke", "South", "North", "Straight up" }, "It's ELECTRIC! Zero emissions, full evil." },
+				{ 1, "What comes once in a minute, twice in a moment, but never in an hour?", { "The letter M", "A ring", "My laugh", "A badnik" }, "Not everything is about time!" },
+				{ 1, "What's the last word of this question?", { "Question", "Robotnik", "Word", "Pie" }, "It was right in front of you." },
+				{ 2, "How many words does this question have?", { "Seven", "Six", "Eight", "Five" }, "How-many-words-does-this-question-have. Seven!" },
+				{ 1, "Which one of these is spelled wrong?", { "Robotnick", "Robotnik", "Echidna", "Hedgehog" }, "People get my name wrong ALL the time." },
+				{ 1, "Three of these answers are pie. Which one isn't?", { "3.41", "3.14", "Cherry", "Blueberry" }, "Pi, pie, who cares. It flies!" },
+				{ 1, "Quick, pick the WRONG one: how much is 2 + 2?", { "5", "4", "2 x 2", "8 / 2" }, "I said the WRONG one. So wrong is right." },
+				{ 1, "Which of these is NOT not a zone?", { "Hydrocity", "Hydropolis", "Aqua Town", "Water World" }, "Not not means it IS one. Not not fun!" },
+				{ 1, "A plane crashes right between two zones. Where do you bury the survivors?", { "Nowhere, they're alive", "In the first zone", "In the second zone", "Half and half" }, "SURVIVORS! They're a bit upset now." },
+				{ 1, "Sonic has 50 rings and drops all of them. He catches 20. How many did he drop?", { "50", "30", "20", "70" }, "I asked how many he DROPPED." },
+				{ 2, "It takes 5 robots 5 minutes for 5 badniks. How long do 100 need for 100?", { "5 minutes", "100 minutes", "20 minutes", "500 minutes" }, "Each one needs five minutes for his badnik." },
+				{ 2, "The slime doubles each day. Day 30: the lake is full. When was it half full?", { "On day 29", "On day 15", "On day 10", "On day 28" }, "One day earlier. It DOUBLES!" },
+				{ 2, "A pie and a plate cost 110 rings. The pie costs 100 more. And the plate?", { "5 rings", "10 rings", "100 rings", "15 rings" }, "105 and 5! Everybody says ten. Hohoho!" },
+				{ 2, "What's twice in Knuckles, once in Tails, and never in Robotnik?", { "Nothing at all", "The letter K", "The letter L", "The letter S" }, "K? L? S? Not one of them fits. I made that up!" },
+				{ 1, "Which one is the odd one out?", { "Ring", "Badnik", "Egg Robo", "Mecha Sonic" }, "The others are all MINE. For now." },
+				{ 1, "How many tails do Sonic, Tails and Knuckles have, all together?", { "Four", "Two", "Three", "Five" }, "Sonic and Knuckles have one, too!" },
+				{ 1, "I'm holding three pies. I throw two. How many pies did I have?", { "Three", "One", "Two", "Five" }, "HAD. I'm a grammar villain, too." },
+				{ 1, "Which color is the BLUE sphere after you have touched it?", { "Red", "Blue", "Yellow", "Gone" }, "And don't touch it again!" },
+				{ 2, "Which word gets shorter when you add two letters to it?", { "Short", "Long", "Ring", "Tiny" }, "Short, and with E and R: shorter!" }
+			};
+			const int NUM_TRICKS = (int)(sizeof(TRICKS) / sizeof(TRICKS[0]));
 
 			// As they come in the game
 			struct Zone
@@ -272,7 +334,24 @@ namespace n3ds
 				{ 0x6e, "Hitting a big machine", "Do you know what that costs?!" },
 				{ 0xb0, "The points at the end", "Ka-ching! That should be MY sound." },
 				{ 0xb3, "Jumping into a giant ring", "Off to the emeralds. Hmph!" },
-				{ 0xb6, "Letting go of a spin dash", "Out of the way!" }
+				{ 0xb6, "Letting go of a spin dash", "Out of the way!" },
+				{ 0x77, "A balloon in Carnival Night", "Pop! And there goes the decoration." },
+				{ 0xaa, "Bouncing off a round bumper", "Ping! Pong! Hohoho!" },
+				{ 0x7f, "IceCap's freezing machine", "Chilled hedgehog, coming right up." },
+				{ 0x86, "A Flybot's alarm", "He has seen you. I taught him to be loud." },
+				{ 0x87, "Bouncing on a big mushroom", "It's not a trampoline! Have some respect." },
+				{ 0x79, "A badnik's lightning", "Sparkle does that. And my toaster." },
+				{ 0x6a, "Leaving a special stage", "Did you touch a red one? Hohoho!" },
+				{ 0xb7, "The slot machine's reels", "Three of my faces, please!" },
+				{ 0xb4, "A big explosion", "I didn't do it. This time." },
+				{ 0x73, "A teleporter", "Handy! Until your shoes arrive first." },
+				{ 0x68, "A perfect special stage", "Every single ring? Show-off." },
+				{ 0x83, "A bridge falling apart", "I said it needed repairs." },
+				{ 0x8b, "An axe in a tree", "My lumberjack takes no breaks." },
+				{ 0x5d, "Something heavy landing", "That was NOT me sitting down." },
+				{ 0x81, "Being shot out of a tube", "Please keep your quills inside." },
+				{ 0x8f, "A heavy stone door", "Slam! Hope you're on the right side." },
+				{ 0x97, "A badnik blowing hard", "Cluckoid. He had onions." }
 			};
 			const int NUM_SOUNDS = (int)(sizeof(SOUNDS) / sizeof(SOUNDS[0]));
 
@@ -295,7 +374,9 @@ namespace n3ds
 				{ 0x2d, "In the Competition menu", "Hardly anyone goes there. A pity!" },
 				{ 0x2f, "Where you choose a save", "I tried to delete them all." },
 				{ 0x30, "While Big Arms attacks", "He gives the best hugs." },
-				{ 0x31, "When the air runs out", "5... 4... 3... 2... Hohoho!" }
+				{ 0x31, "When the air runs out", "5... 4... 3... 2... Hohoho!" },
+				{ 0x2a, "When you get an extra life", "As if one hedgehog wasn't enough!" },
+				{ 0x26, "In the credits", "They wrote my name way too small." }
 			};
 			const int NUM_SONGS = (int)(sizeof(SONGS) / sizeof(SONGS[0]));
 
@@ -308,7 +389,7 @@ namespace n3ds
 				question.mText = text.mText;
 				for (int k = 0; k < Question::NUM_ANSWERS; ++k)
 					question.mAnswers[k] = text.mAnswers[k];
-				question.mCorrect = (kind == Kind::GAG) ? -1 : 0;
+				question.mCorrect = (kind == Kind::GAG) ? -1 : 0;		// All of them, or the first one
 				question.mNote = text.mNote;
 				return question;
 			}
@@ -346,6 +427,213 @@ namespace n3ds
 						return k;
 				}
 				return 0;
+			}
+
+			// The text for what's in the numbers, with the mistakes one can make as wrong answers. The right one is first in there
+			void setNumbers(Question& question, Random& random, std::initializer_list<int> values, const char* format = "%d")
+			{
+				int numbers[Question::NUM_ANSWERS];
+				int count = 0;
+				for (const int value : values)
+				{
+					if (count < Question::NUM_ANSWERS && value >= 0 && std::find(numbers, numbers + count, value) == numbers + count)
+						numbers[count++] = value;
+				}
+				static const int OFFSETS[8] = { 10, -10, 1, -1, 2, -2, 20, 5 };
+				for (int tries = 0; count < Question::NUM_ANSWERS; ++tries)
+				{
+					const int value = numbers[0] + ((tries < 20) ? OFFSETS[random.get(8)] : tries);
+					if (value >= 0 && std::find(numbers, numbers + count, value) == numbers + count)
+						numbers[count++] = value;
+				}
+				for (int k = 0; k < Question::NUM_ANSWERS; ++k)
+				{
+					char text[32];
+					snprintf(text, sizeof(text), format, numbers[k]);
+					question.mAnswers[k] = text;
+				}
+			}
+
+			void makeMath(Question& question, Random& random, int difficulty)
+			{
+				char text[128];
+				const auto number = [&](int from, int to) { return from + random.get(to - from + 1); };
+				const int what = (difficulty == 0) ? random.get(4) : (difficulty == 1) ? 2 + random.get(8) : 6 + random.get(10);
+				switch (what)
+				{
+					case 0:
+					{
+						const int rings = number(11, 79), monitors = number(2, 6);
+						snprintf(text, sizeof(text), "You have %d rings, and break %d ring monitors. How many now?", rings, monitors);
+						setNumbers(question, random, { rings + monitors * 10, rings + monitors, rings + monitors * 5, rings + (monitors + 1) * 10 });
+						question.mNote = "Ten in each of them. And they're all mine!";
+						break;
+					}
+					case 1:
+					{
+						const int a = number(14, 69), b = number(13, 59);
+						snprintf(text, sizeof(text), "Warming up! How much is %d + %d?", a, b);
+						setNumbers(question, random, { a + b, a + b + 10, a + b - 10, a + b + 1 });
+						question.mNote = "My calculator says so, too. I am the calculator.";
+						break;
+					}
+					case 2:
+					{
+						const int a = number(6, 9), b = number(6, 12);
+						snprintf(text, sizeof(text), "%d robots with %d screws each. How many screws do I need?", a, b);
+						setNumbers(question, random, { a * b, a * b + a, a * b - b, a + b });
+						question.mNote = "And then there's always one left over. Scary!";
+						break;
+					}
+					case 3:
+					{
+						const int a = number(120, 200), b = number(35, 99);
+						snprintf(text, sizeof(text), "%d badniks. A hedgehog smashes %d of them. How many are left?", a, b);
+						setNumbers(question, random, { a - b, a - b + 10, a - b - 10, a + b });
+						question.mNote = "Do you know how long it takes to build ONE?!";
+						break;
+					}
+					case 4:
+					{
+						// 50 rings at the least, and one of them each second
+						const int rings = number(100, 180), seconds = number(65, 95);
+						snprintf(text, sizeof(text), "Super with %d rings. How many are left after 1 minute and %d seconds?", rings, seconds - 60);
+						setNumbers(question, random, { rings - seconds, rings - (seconds - 60) - 50, rings - seconds + 10, rings - (seconds - 60) });
+						question.mNote = "One each second, " + std::to_string(seconds) + " seconds. And then: ouch!";
+						break;
+					}
+					case 5:
+					{
+						static const int POINTS[6] = { 0, 100, 300, 800, 1800, 2800 };
+						const int badniks = number(3, 5);
+						snprintf(text, sizeof(text), "You smash %d badniks in one go, without landing. How many points is that?", badniks);
+						setNumbers(question, random, { POINTS[badniks], badniks * 100, POINTS[badniks - 1], badniks * 500 });
+						question.mNote = (badniks == 3) ? "100, 200 and 500." : (badniks == 4) ? "100, 200, 500 and 1,000." : "100, 200, 500, and then 1,000 each.";
+						break;
+					}
+					case 6:
+					{
+						// First the multiplication!
+						const int a = number(3, 9), b = number(3, 9), c = number(3, 9), d = number(1, 9);
+						snprintf(text, sizeof(text), "How much is %d + %d x %d - %d?", a, b, c, d);
+						setNumbers(question, random, { a + b * c - d, (a + b) * c - d, a + b * c + d, std::abs(a + b * (c - d)) });
+						question.mNote = "First " + std::to_string(b) + " x " + std::to_string(c) + ". Did you go from left to right? Hohoho!";
+						break;
+					}
+					case 7:
+					{
+						const int percent = number(1, 4) * 5 + 10, total = number(6, 15) * 20;
+						snprintf(text, sizeof(text), "%d badniks, and %d%% of them get smashed. How many are left?", total, percent);
+						setNumbers(question, random, { total - total * percent / 100, total * percent / 100, total - percent, total - total * percent / 100 + 10 });
+						question.mNote = std::to_string(total * percent / 100) + " of them are gone. I knew them all by name.";
+						break;
+					}
+					case 8:
+					{
+						const int from = number(61, 200), needed = number(61, 340);
+						const int until = from + needed;
+						snprintf(text, sizeof(text), "Act 1 took you %d:%02d. With act 2 it's %d:%02d. How long was act 2?", from / 60, from % 60, until / 60, until % 60);
+						question.mAnswers[0] = std::to_string(needed / 60) + ":" + std::to_string(needed % 60 + 100).substr(1);
+						const int others[3] = { needed + 60, needed - 60, needed + 10 };
+						for (int k = 0; k < 3; ++k)
+							question.mAnswers[k + 1] = std::to_string(others[k] / 60) + ":" + std::to_string(others[k] % 60 + 100).substr(1);
+						question.mNote = "A minute has 60 seconds. I tried to change that.";
+						break;
+					}
+					case 9:
+					{
+						const int start = number(1, 9), step = number(2, 5);
+						int row[6] = { start };
+						for (int k = 1; k < 6; ++k)
+							row[k] = row[k - 1] + step * k;
+						snprintf(text, sizeof(text), "What comes next? %d, %d, %d, %d, %d...", row[0], row[1], row[2], row[3], row[4]);
+						setNumbers(question, random, { row[5], row[4] + step * 4, row[5] + step, row[4] * 2 });
+						question.mNote = "Always " + std::to_string(step) + " more than the step before.";
+						break;
+					}
+					case 10:
+					{
+						const int a = number(12, 29), b = number(12, 29);
+						snprintf(text, sizeof(text), "No paper, no calculator: how much is %d x %d?", a, b);
+						setNumbers(question, random, { a * b, a * b + 10, a * b - a, (a / 10) * (b / 10) * 100 + (a % 10) * (b % 10) });
+						question.mNote = "I did that one in my sleep. Snoring.";
+						break;
+					}
+					case 11:
+					{
+						// He needs both kinds
+						const int legs = number(3, 9), wheels = number(3, 9);
+						snprintf(text, sizeof(text), "%d badniks, %d feet: some have 2, some have 4. How many have 4?", legs + wheels, legs * 2 + wheels * 4);
+						setNumbers(question, random, { wheels, legs, wheels + 1, wheels - 1 });
+						question.mNote = std::to_string(legs) + " with two, " + std::to_string(wheels) + " with four. Socks cost a fortune!";
+						break;
+					}
+					case 12:
+					{
+						const int a = number(2, 5), first = number(2, 6);
+						int row[6] = { first };
+						for (int k = 1; k < 6; ++k)
+							row[k] = row[k - 1] * 2 + (k % 2 ? a : -a);
+						snprintf(text, sizeof(text), "What comes next? %d, %d, %d, %d, %d...", row[0], row[1], row[2], row[3], row[4]);
+						setNumbers(question, random, { row[5], row[4] * 2 - a, row[4] * 2, row[4] + row[3] });
+						question.mNote = "Times two, plus " + std::to_string(a) + ". Times two, minus " + std::to_string(a) + ". Obviously.";
+						break;
+					}
+					case 13:
+					{
+						const int minutes = number(2, 9) * 5, speed = number(3, 9) * 120;
+						snprintf(text, sizeof(text), "My airship does %d km an hour. How far does it get in %d minutes?", speed, minutes);
+						setNumbers(question, random, { speed * minutes / 60, speed * minutes / 60 + speed / 12, speed / minutes, speed * minutes / 100 }, "%d km");
+						question.mNote = "And it's still late. Blame the hedgehog.";
+						break;
+					}
+					case 14:
+					{
+						const int x = number(4, 15), a = number(3, 9), b = number(11, 39);
+						snprintf(text, sizeof(text), "%d times my secret number, plus %d, is %d. What's my number?", a, b, a * x + b);
+						setNumbers(question, random, { x, x + 1, x - 1, (a * x + b) / a });
+						question.mNote = "Now I need a new secret number. Thanks a lot.";
+						break;
+					}
+					default:
+					{
+						const int a = number(3, 8), b = number(2, 5);
+						const int before = a * b * number(2, 6);
+						snprintf(text, sizeof(text), "I give 1/%d of my %d rings away, then 1/%d of the rest. How many do I keep?", a, before * a, b);
+						const int rest = before * (a - 1);
+						setNumbers(question, random, { rest - rest / b, rest, before * a - before - before * a / b, rest / b });
+						question.mNote = "Give rings away? ME? That's the real trick here.";
+						break;
+					}
+				}
+				question.mText = text;
+				uint32_t hash = 5381;
+				for (const char character : question.mText)
+					hash = hash * 33 + (uint8_t)character;
+				question.mSubject = (int)(hash & 0xffffff);
+			}
+
+			// One badnik from the zone, and three who aren't. Mecha Sonic and the Egg Robos aren't really at home anywhere
+			void setResidents(Question& question, Random& random, int zone, int resident)
+			{
+				question.mAnswers[0] = badniks::getInfo(resident).mName;
+				question.mNote = badniks::getInfo(resident).mNote;
+				addWrongAnswers(question, random, badniks::NUM_BADNIKS - 1, [&](int index)
+				{
+					const badniks::Info& other = badniks::getInfo(index);
+					return (other.mZone == zone || other.mZone == 10) ? question.mAnswers[0] : std::string(other.mName);
+				});
+			}
+
+			int pickResident(Random& random, int zone)			// Any zone if -1
+			{
+				while (true)
+				{
+					const int index = random.get(badniks::NUM_BADNIKS - 1);
+					const int home = badniks::getInfo(index).mZone;
+					if (home != 10 && (zone < 0 || home == zone))
+						return index;
+				}
 			}
 
 			Question makeQuestion(Kind kind, Random& random, int difficulty)
@@ -438,6 +726,158 @@ namespace n3ds
 							const badniks::Info& other = badniks::getInfo(index);
 							return (other.mZone == info.mZone || other.mZone == 10) ? question.mAnswers[0] : std::string(other.mName);
 						});
+						break;
+					}
+					case Kind::MATH:
+						makeMath(question, random, difficulty);
+						break;
+					case Kind::TRICK:
+						question = fromText(TRICKS[random.get(NUM_TRICKS)], kind, 0);
+						for (int k = 0; k < NUM_TRICKS; ++k)
+						{
+							if (question.mText == TRICKS[k].mText)
+								question.mSubject = k;
+						}
+						break;
+					case Kind::ACT:
+					{
+						// The ones with a song for each act
+						const int zone = random.get(10);
+						const int act = random.get(3);
+						int other = zone;
+						while (other == zone)
+							other = random.get(12);
+						const std::string name = ZONES[zone].mName;
+						question.mSubject = (act < 2) ? ZONES[zone].mMusic[act] : ZONES[other].mMusic[random.get(2)];
+						question.mSubject |= zone << 8;
+						question.mText = "Is that " + name + "? And if it is, which act?";
+						const std::string answers[4] = { "Act 1", "Act 2", "That's another zone!", "That's no zone at all" };
+						question.mAnswers[0] = answers[act];
+						for (int k = 0, count = 1; k < 4; ++k)
+						{
+							if (k != act)
+								question.mAnswers[count++] = answers[k];
+						}
+						question.mNote = (act < 2) ? ("It's " + name + ", act " + std::to_string(act + 1) + ".") : (std::string("That was ") + ZONES[other].mName + "! Hohoho!");
+						break;
+					}
+					case Kind::NEXT_MUSIC:
+					case Kind::NEXT_PLACE:
+					{
+						const int zone = random.get(NUM_IN_ORDER - 1);
+						const int act = random.get(2);
+						question.mSubject = (kind == Kind::NEXT_MUSIC) ? ZONES[zone].mMusic[act] : (ZONES[zone].mNumber * 0x100 + act);
+						question.mText = (kind == Kind::NEXT_MUSIC) ? "Listen! Which zone comes right AFTER this one?" : "I was here on vacation. Which zone comes right AFTER it?";
+						question.mAnswers[0] = ZONES[zone + 1].mName;
+						question.mAnswers[1] = ZONES[zone].mName;		// Who doesn't listen takes this one
+						question.mNote = std::string("That was ") + ZONES[zone].mName + ", and then comes " + ZONES[zone + 1].mName + ".";
+						for (int k = 2; k < Question::NUM_ANSWERS; )
+						{
+							const std::string name = getZone(random.get(NUM_IN_ORDER + 2));
+							if (std::find(question.mAnswers, question.mAnswers + k, name) == question.mAnswers + k)
+								question.mAnswers[k++] = name;
+						}
+						break;
+					}
+					case Kind::HOME_MUSIC:
+					case Kind::HOME_PLACE:
+					{
+						const int resident = pickResident(random, -1);
+						const int number = badniks::getInfo(resident).mZone;
+						const int zone = findZone((uint8_t)number);
+						const int act = random.get(2);
+						question.mSubject = (kind == Kind::HOME_MUSIC) ? ZONES[zone].mMusic[act] : (number * 0x100 + act);
+						question.mText = (kind == Kind::HOME_MUSIC) ? "Listen! Which of my badniks do you meet there?" : "Which of my badniks do you meet in this place?";
+						setResidents(question, random, number, resident);
+						question.mNote = std::string(badniks::getInfo(resident).mName) + " lives in " + ZONES[zone].mName + ".";
+						break;
+					}
+					case Kind::SEQUENCE:
+					{
+						int sounds[Question::NUM_ANSWERS];
+						for (int k = 0; k < Question::NUM_ANSWERS; )
+						{
+							const int sound = random.get(NUM_SOUNDS);
+							if (std::find(sounds, sounds + k, sound) == sounds + k)
+								sounds[k++] = sound;
+						}
+						const int asked = random.get(3);
+						static const char* const WHICH[3] = { "first", "second", "third" };
+						question.mSubject = SOUNDS[sounds[0]].mNumber | (SOUNDS[sounds[1]].mNumber << 8) | (SOUNDS[sounds[2]].mNumber << 16) | (asked << 24);
+						question.mText = std::string("Three sounds in a row! What was the ") + WHICH[asked] + " one?";
+						question.mAnswers[0] = SOUNDS[sounds[asked]].mName;
+						for (int k = 0, count = 1; k < Question::NUM_ANSWERS; ++k)
+						{
+							if (k != asked)
+								question.mAnswers[count++] = SOUNDS[sounds[k]].mName;
+						}
+						question.mNote = SOUNDS[sounds[asked]].mNote;
+						break;
+					}
+					case Kind::ODD:
+					{
+						// Three neighbors, and one from somewhere else
+						int residents[Question::NUM_ANSWERS] = { 0 };
+						int zone = 0;
+						while (true)
+						{
+							zone = badniks::getInfo(pickResident(random, -1)).mZone;
+							int count = 1;
+							for (int k = 0; k < badniks::NUM_BADNIKS - 1; ++k)
+								count += (badniks::getInfo(k).mZone == zone) ? 1 : 0;
+							if (count >= Question::NUM_ANSWERS)
+								break;
+						}
+						do
+						{
+							residents[0] = pickResident(random, -1);
+						}
+						while (badniks::getInfo(residents[0]).mZone == zone);
+						for (int k = 1; k < Question::NUM_ANSWERS; )
+						{
+							const int resident = pickResident(random, zone);
+							if (std::find(residents, residents + k, resident) == residents + k)
+								residents[k++] = resident;
+						}
+						question.mSubject = residents[0] * 0x100 + zone;
+						question.mText = "Three of these badniks are neighbors. Who lives somewhere else?";
+						for (int k = 0; k < Question::NUM_ANSWERS; ++k)
+							question.mAnswers[k] = badniks::getInfo(residents[k]).mName;
+						question.mNote = std::string(ZONES[findZone(badniks::getInfo(residents[0]).mZone)].mName) + "! The others are from " + ZONES[findZone((uint8_t)zone)].mName + ".";
+						break;
+					}
+					case Kind::ANAGRAM:
+					{
+						const int zone = random.get(NUM_ZONES);
+						const std::string name = ZONES[zone].mName;
+						std::string letters;
+						for (const char character : name)
+						{
+							if (character != ' ')
+								letters += (char)((character >= 'a' && character <= 'z') ? (character - 32) : character);
+						}
+						const std::string original = letters;
+						while (letters == original)
+						{
+							for (int k = (int)letters.size() - 1; k > 0; --k)
+								std::swap(letters[k], letters[random.get(k + 1)]);
+						}
+						question.mSubject = zone;
+						question.mText = "I dropped the sign of a zone! It says \"" + letters + "\". Which one is it?";
+						question.mAnswers[0] = name;
+						question.mNote = "Who needs signs? Everything here is mine anyway.";
+						addWrongAnswers(question, random, NUM_ZONES, getZone);
+						break;
+					}
+					case Kind::NUMBER:
+					{
+						static const char* const NUMBERS[NUM_IN_ORDER] = { "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth" };
+						const int zone = random.get(NUM_IN_ORDER);
+						question.mSubject = zone;
+						question.mText = std::string("Which one is the ") + NUMBERS[zone] + " zone of Sonic's trip?";
+						question.mAnswers[0] = ZONES[zone].mName;
+						question.mNote = (zone > 0) ? (std::string("Right after ") + ZONES[zone - 1].mName + ".") : std::string("That's where he always lands. Literally.");
+						addWrongAnswers(question, random, NUM_IN_ORDER + 2, getZone);
 						break;
 					}
 					case Kind::FIRST:
@@ -533,6 +973,34 @@ namespace n3ds
 		}
 
 
+		namespace
+		{
+			// Only after the answers are where they stay
+			void addMischief(Question& question, Random& random)
+			{
+				if (question.mCorrect < 0)
+					return;			// Everything's right there, for once he's nice
+				question.mMischief = (Mischief)(1 + random.get(3));
+				if (question.mMischief == Mischief::RUSH && isSound(question.mKind))
+					question.mMischief = Mischief::LIE;
+				if (question.mMischief == Mischief::LIE)
+					question.mLie = (question.mCorrect + 1 + random.get(3)) % Question::NUM_ANSWERS;
+			}
+
+			template<int COUNT> Kind pickKind(Random& random, const Kind (&kinds)[COUNT])  { return kinds[random.get(COUNT)]; }
+		}
+
+		void swapAnswers(Question& question)
+		{
+			std::rotate(question.mAnswers, question.mAnswers + 1, question.mAnswers + Question::NUM_ANSWERS);
+			if (question.mCorrect >= 0)
+				question.mCorrect = (question.mCorrect + Question::NUM_ANSWERS - 1) % Question::NUM_ANSWERS;
+			if (question.mLie >= 0)
+				question.mLie = (question.mLie + Question::NUM_ANSWERS - 1) % Question::NUM_ANSWERS;
+		}
+
+		int getNumTricks()				{ return NUM_TRICKS; }
+		Question getTrick(int index)	{ return fromText(TRICKS[index], Kind::TRICK, index); }
 		int getNumTexts()				{ return NUM_TEXTS; }
 		Question getText(int index)		{ return fromText(TEXTS[index], Kind::TEXT, index); }
 		int getNumGags()				{ return NUM_GAGS; }
@@ -551,20 +1019,37 @@ namespace n3ds
 					case 0:  question = getText(pickText(0, day));  break;
 					case 1:  question = makeQuestion((random.get(2) == 0) ? Kind::BADNIK : Kind::SHADOW, random, 0);  break;
 					case 2:  question = getText(pickText(1, day * 2));  break;
-					case 3:  question = makeQuestion((random.get(3) == 0) ? Kind::SONG : Kind::MUSIC, random, 1);  break;
-					case 4:  question = getText(pickText(1, day * 2 + 1));  break;
-					case 5:  question = (random.get(3) == 0) ? getGag((int)(day % (uint32_t)NUM_GAGS)) : makeQuestion(Kind::SOUND, random, 1);  break;
-					case 6:  question = makeQuestion(Kind::PLACE, random, 1);  break;
-					case 7:  question = getText(pickText(2, day * 2));  break;
+					case 3:
+					{
+						static const Kind KINDS[] = { Kind::MUSIC, Kind::MUSIC, Kind::SONG, Kind::SONG, Kind::ACT, Kind::NEXT_MUSIC, Kind::HOME_MUSIC };
+						question = makeQuestion(pickKind(random, KINDS), random, 1);
+						break;
+					}
+					case 4:  question = (random.get(3) == 0) ? makeQuestion(Kind::MATH, random, 1) : getText(pickText(1, day * 2 + 1));  break;
+					case 5:
+					{
+						static const Kind KINDS[] = { Kind::SOUND, Kind::SOUND, Kind::SEQUENCE };
+						question = (random.get(5) == 0) ? getGag((int)(day % (uint32_t)NUM_GAGS)) : makeQuestion(pickKind(random, KINDS), random, 1);
+						break;
+					}
+					case 6:
+					{
+						static const Kind KINDS[] = { Kind::PLACE, Kind::PLACE, Kind::NEXT_PLACE, Kind::HOME_PLACE, Kind::ANAGRAM };
+						question = makeQuestion(pickKind(random, KINDS), random, 1);
+						break;
+					}
+					case 7:  question = (random.get(2) == 0) ? makeQuestion(Kind::MATH, random, 2) : getText(pickText(2, day * 2));  break;
 					case 8:
 					{
-						static const Kind KINDS[5] = { Kind::HOME, Kind::ORDER, Kind::CLUE, Kind::RESIDENT, Kind::FIRST };
-						question = makeQuestion(KINDS[random.get(5)], random, 2);
+						static const Kind KINDS[] = { Kind::HOME, Kind::ORDER, Kind::CLUE, Kind::RESIDENT, Kind::FIRST, Kind::ODD, Kind::NUMBER, Kind::TRICK, Kind::TRICK, Kind::TRICK };
+						question = makeQuestion(pickKind(random, KINDS), random, 2);
 						break;
 					}
 					default: question = getText(pickText(2, day * 2 + 1));  break;
 				}
 				shuffleAnswers(question, random);
+				if (k == 7 || (k == 4 && random.get(3) == 0))
+					addMischief(question, random);		// Once or twice a day
 				questions.push_back(question);
 			}
 			return questions;
@@ -579,19 +1064,20 @@ namespace n3ds
 			{
 				const int difficulty = std::max(0, hardest - mRandom.get(2));
 				const int what = mRandom.get(100);
-				if (what < 40)
+				if (what < 32)
 					question = getText(pickText(difficulty, mTextsSeen[difficulty]++));		// Not again until all others have been there
-				else if (what < 43)
+				else if (what < 34)
 					question = getGag(mRandom.get(NUM_GAGS));
 				else
 				{
 					// What there's to see and to hear comes a bit more often
-					static const Kind KINDS[16] = { Kind::BADNIK, Kind::BADNIK, Kind::SHADOW, Kind::SHADOW, Kind::MUSIC, Kind::MUSIC, Kind::MUSIC, Kind::SONG, Kind::SONG, Kind::SOUND, Kind::SOUND, Kind::PLACE, Kind::PLACE, Kind::HOME, Kind::ORDER, Kind::FIRST };
-					static const Kind MORE[2] = { Kind::CLUE, Kind::RESIDENT };
-					const int number = mRandom.get(20);
-					question = makeQuestion((number < 16) ? KINDS[number] : MORE[number % 2], mRandom, difficulty);
+					static const Kind HEAR[] = { Kind::MUSIC, Kind::MUSIC, Kind::MUSIC, Kind::SONG, Kind::SONG, Kind::SONG, Kind::SOUND, Kind::SOUND, Kind::SOUND, Kind::SEQUENCE, Kind::SEQUENCE, Kind::ACT, Kind::ACT, Kind::NEXT_MUSIC, Kind::HOME_MUSIC };
+					static const Kind SEE[] = { Kind::BADNIK, Kind::BADNIK, Kind::SHADOW, Kind::SHADOW, Kind::PLACE, Kind::PLACE, Kind::NEXT_PLACE, Kind::HOME_PLACE, Kind::HOME };
+					static const Kind KNOW[] = { Kind::ORDER, Kind::FIRST, Kind::CLUE, Kind::RESIDENT, Kind::ODD, Kind::ANAGRAM, Kind::ANAGRAM, Kind::NUMBER };
+					const Kind kind = (what < 57) ? pickKind(mRandom, HEAR) : (what < 73) ? pickKind(mRandom, SEE) : (what < 84) ? pickKind(mRandom, KNOW) : (what < 93) ? Kind::MATH : Kind::TRICK;
+					question = makeQuestion(kind, mRandom, difficulty);
 				}
-				const uint32_t id = (uint32_t)question.mKind * 0x10000 + (uint32_t)question.mSubject;
+				const uint32_t id = ((uint32_t)question.mKind << 26) + (uint32_t)question.mSubject;
 				if (std::find(mUsed.begin(), mUsed.end(), id) != mUsed.end())
 					continue;
 				mUsed.push_back(id);
@@ -600,12 +1086,16 @@ namespace n3ds
 				break;
 			}
 			shuffleAnswers(question, mRandom);
+			if (number >= 4 && mRandom.get(100) < std::min(12 + number, 35))
+				addMischief(question, mRandom);
 			return question;
 		}
 
-		float getSeconds(bool daily, int number)
+		float getSeconds(bool daily, int number, Kind kind)
 		{
-			return daily ? 20.0f : std::max(20.0f - (float)(number / 5) * 2.0f, 10.0f);
+			// Some take longer, no matter how clever one is
+			const float extra = (kind == Kind::MATH) ? 10.0f : (kind == Kind::SEQUENCE || kind == Kind::TRICK) ? 5.0f : 0.0f;
+			return (daily ? 20.0f : std::max(20.0f - (float)(number / 5) * 2.0f, 10.0f)) + extra;
 		}
 
 		int getPoints(float secondsLeft, float seconds, int streak)

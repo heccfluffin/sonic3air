@@ -60,13 +60,18 @@ namespace n3ds
 				{ "AGNES",	  1, rgb(0x50a8f0) },
 				{ "WALDO",	  2, rgb(0x4858c8) },
 				{ "HUGO",	  0, rgb(0xa83048) },
-				{ "MABEL",	  1, rgb(0x88c038) }
+				{ "MABEL",	  1, rgb(0x88c038) },
+				{ "FERGUS",	  2, rgb(0x38a060) },
+				{ "CLYDE",	  0, rgb(0xd8c040) },
+				{ "BERTHA",	  1, rgb(0xd85058) },
+				{ "MONTY",	  0, rgb(0x30b8b0) },
+				{ "DORIS",	  2, rgb(0xb058c0) }
 			};
 			const Member MILTON = { "MILTON", 0, rgb(0xe07020) };		// As long as Norbert is a secret
 
-			const int BADNIKS[MAX_PLAYERS] = { 1, 17, 12, 18, 21, 22, 26, 27, 29, 36, 30, 5, 15, 16, 37 };
+			const int BADNIKS[MAX_PLAYERS] = { 1, 17, 12, 18, 21, 22, 26, 27, 29, 36, 30, 5, 15, 16, 37, 0, 2, 3, 25, 28 };
 
-			bool isFlying(int badnik)	{ return (badnik == 21 || badnik == 27 || badnik == 36 || badnik == 5 || badnik == 15 || badnik == 37); }
+			bool isFlying(int badnik)	{ return (badnik == 21 || badnik == 27 || badnik == 36 || badnik == 5 || badnik == 15 || badnik == 37 || badnik == 28); }
 
 			const Member& getMember(int character)
 			{
@@ -268,13 +273,39 @@ namespace n3ds
 						}
 					}
 				}
-				const int repair[2] = { getRepairRoom(Sabotage::LIGHTS), getRepairRoom(Sabotage::ENGINE) };
+				const int repair[3] = { getRepairRoom(Sabotage::LIGHTS), getRepairRoom(Sabotage::ENGINE), getRepairRoom(Sabotage::COMMS) };
 				for (int k = 0; k < 2; ++k)
 				{
 					if (repair[k] != room)
 						continue;
 					const int x = getRepairX((k == 0) ? Sabotage::LIGHTS : Sabotage::ENGINE) - left;
 					icons::paintMonitor(paint.mBitmap, paint.mX + x, paint.mY + FLOOR_Y, (k == 0) ? icons::LIGHTNING : icons::FIRE, (k == 0) ? rgb(0xfcb400) : rgb(0xd82424));
+				}
+				if (repair[2] == room)
+				{
+					// The radio, with a mast and its waves
+					const int x = getRepairX(Sabotage::COMMS) - left;
+					icons::paintMonitor(paint.mBitmap, paint.mX + x, paint.mY + FLOOR_Y, icons::STATIC, rgb(0x3890e0));
+					paint.box(x - 7, FLOOR_Y - 29, 14, 14, rgb(0x102850));
+					paint.rect(x - 1, FLOOR_Y - 23, 2, 7, rgb(0xfcfcfc));
+					for (int k = -1; k <= 1; k += 2)
+					{
+						paint.rect(x + k * 3 - ((k < 0) ? 1 : 0), FLOOR_Y - 24, 1, 5, rgb(0x80d8fc));
+						paint.rect(x + k * 5 - ((k < 0) ? 1 : 0), FLOOR_Y - 26, 1, 8, rgb(0x80d8fc));
+					}
+				}
+				if (getMap().mVitalsRoom == room)
+				{
+					// Who's still well: a green line on a dark screen
+					static const int BEAT[20] = { 0, 0, 0, 0, 0, -1, 0, 1, -5, -8, 4, 6, 0, 0, -2, -1, 0, 0, 0, 0 };
+					const int x = getMap().mVitalsX - left;
+					paint.box(x - 3, FLOOR_Y - 18, 6, 18, rgb(0x687090));
+					paint.box(x - 15, FLOOR_Y - 42, 30, 25, rgb(0xd8d8fc));
+					paint.rect(x - 12, FLOOR_Y - 39, 24, 19, rgb(0x082818));
+					for (int k = 0; k < 20; ++k)
+						paint.rect(x - 10 + k, FLOOR_Y - 29 + BEAT[k], 1, (k > 0 && std::abs(BEAT[k] - BEAT[k - 1]) > 2) ? 4 : 2, rgb(0x50fc70));
+					paint.rect(x + 7, FLOOR_Y - 37, 3, 1, rgb(0xfc4040));
+					paint.rect(x + 8, FLOOR_Y - 38, 1, 3, rgb(0xfc4040));
 				}
 				for (int k = 0; k < NUM_STATIONS; ++k)
 				{
@@ -937,7 +968,7 @@ namespace n3ds
 			return (member.mBody == 3) ? getNorbertPicture(frame, flip) : getActorPicture(character, actor.getFrame(frame), flip);
 		}
 
-		void Art::drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color)
+		void Art::drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color, float scale)
 		{
 			if (badniks)
 			{
@@ -952,21 +983,21 @@ namespace n3ds
 				if (isFlying(kind))
 					y -= 7.0f - std::sin(ticks * 0.08f) * 2.5f;		// Those three fly
 				const float hop = (pose == Pose::WALK) ? std::fabs(std::sin(ticks * 0.16f)) * 3.0f : 0.0f;
-				draw(*picture, x, y - hop, size, color);
+				draw(*picture, x, y - hop, size * scale, color);
 				return;
 			}
 			int bottom = 0;
 			Picture* picture = getCrewPicture(character, pose, ticks, !toRight, bottom);
 			if (nullptr == picture)
 				return;
-			const float centerY = y - (float)bottom;
+			const float centerY = y - (float)bottom * scale;
 			if (character < FIRST_COSTUME && getMember(character).mBody == 1 && pose != Pose::BALL && pose != Pose::HURT)
 			{
 				Picture* tails = getActorPicture(character, mActors[1].getTails((int)ticks, false), !toRight);
 				if (nullptr != tails)
-					draw(*tails, x, centerY, 1.0f, color);
+					draw(*tails, x, centerY, scale, color);
 			}
-			draw(*picture, x, centerY, 1.0f, color);
+			draw(*picture, x, centerY, scale, color);
 		}
 
 		void Art::drawPortrait(bool badniks, int character, const Recti& rect, const Color& color)

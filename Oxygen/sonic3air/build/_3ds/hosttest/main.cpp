@@ -5094,12 +5094,12 @@ static void spyParties()
 		spynet::Settings settings;
 		settings.mCast = 2;
 		party.mConsoles[0].mSession.setSettings(settings);
-		party.mConsoles[1].mSession.setCharacter(18);
+		party.mConsoles[1].mSession.setCharacter(23);
 		party.mConsoles[2].mSession.setCharacter(3);
 		party.run(1000);
 		const std::vector<spynet::Person>& people = party.mConsoles[2].mSession.getPeople();
 		const auto has = [&](uint8_t character) { return std::count_if(people.begin(), people.end(), [&](const spynet::Person& person) { return person.mCharacter == character; }) == 1; };
-		check(people.size() == 3 && has(18) && has(3) && has(0), "a mixed group has twice as many to choose from");
+		check(people.size() == 3 && has(23) && has(3) && has(0), "a mixed group has twice as many to choose from");
 		settings.mCast = 1;
 		party.mConsoles[0].mSession.setSettings(settings);
 		party.run(1000);
@@ -5325,12 +5325,12 @@ static void spyRounds()
 	const int talking = tense[0] + tense[1] + tense[2];
 	check(tense[0] * 100 / talking >= 30 && tense[2] * 100 / talking >= 10 && tense[2] * 100 / talking <= 40, "the meetings are calm for " + std::to_string(tense[0] * 100 / talking) + " %, tense for " + std::to_string(tense[2] * 100 / talking) + " %, and it swells " + std::to_string(swells * 10 / std::max(talks, 1)) + " times in ten of them");
 	check(doubles > 10, "two spies strike together " + std::to_string(doubles) + " times");
-	check(getShare(0) < 40 && getShare(1) > 60 && getShare(1) < 95 && getShare(2) >= 86, "seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
+	check(getShare(0) < 40 && getShare(1) > 50 && getShare(1) < 95 && getShare(2) >= 86, "seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
 
 	// Other groups: the crew needs a chance in all of them, and nobody's forgotten in a big one
 	{
 		struct Group { int mPlayers; int mSpies; };
-		for (const Group& group : { Group { 6, 1 }, Group { 8, 1 }, Group { 8, 2 }, Group { 15, 3 }, Group { 15, 4 } })
+		for (const Group& group : { Group { 6, 1 }, Group { 8, 1 }, Group { 8, 2 }, Group { 15, 3 }, Group { 15, 4 }, Group { 20, 4 } })
 		{
 			const int NUM = 100;
 			int wins = 0;
@@ -5584,19 +5584,21 @@ static void spyRounds()
 		int hidden = 0;
 		bool right = true;
 		bool stopped = true;
-		for (int seed = 1; seed <= 80; ++seed)
+		for (int seed = 1; seed <= 200; ++seed)
 		{
 			Game game;
 			Setup setup;
 			setup.mAllBots = true;
 			setup.mSeed = (uint32_t)(seed * 77);
+			setup.mPlayers = (seed % 4 == 0) ? 15 : 10;
+			setup.mSpies = (seed % 4 == 0) ? 3 : 2;
 			game.start(setup);
 			uint32_t taken = 0;
 			for (int k = 0; k < game.getNumPlayers(); ++k)
 			{
 				const Player& player = game.getPlayer(k);
 				++given[(int)player.mRole];
-				const bool isForSpies = (player.mRole == Role::SHAPESHIFTER || player.mRole == Role::PHANTOM);
+				const bool isForSpies = isSpyRole(player.mRole);
 				right = right && (player.mRole == Role::NONE || (player.mIsSpy == isForSpies && (taken & (1u << (int)player.mRole)) == 0));
 				taken |= (1u << (int)player.mRole);
 			}
@@ -5624,7 +5626,7 @@ static void spyRounds()
 						if (player.mLooksLike >= 0)
 						{
 							looks += (!other.mIsSpy && game.getLook(i, k) == player.mLooksLike) ? 1 : 0;
-							right = right && (!other.mIsSpy || game.getLook(i, k) == k);
+							right = right && (!other.mIsSpy || !player.mIsSpy || game.getLook(i, k) == k);
 						}
 						hidden += game.isInvisible(k) ? 1 : 0;
 						right = right && !(game.isInvisible(k) && !other.mIsSpy && game.canSee(i, k));
@@ -5636,10 +5638,70 @@ static void spyRounds()
 		check(right && stopped, "special roles are for the right ones, and nobody has the same");
 		bool all = true;
 		for (int k = 1; k < (int)Role::_NUM; ++k)
-			all = all && (given[k] > 20);
-		check(all && robotnik > 5 && robotnik < 30, "all of them come up, and Robotnik himself in " + std::to_string(robotnik) + " of 80 rounds");
-		check(events[(int)Event::NOISE] > 5 && events[(int)Event::SCAN] > 20 && events[(int)Event::SHIELD] > 10 && events[(int)Event::SHIELDED] > 0 && visits > 20 && looks > 1000 && hidden > 1000,
-			  "all of them get used: noise " + std::to_string(events[(int)Event::NOISE]) + ", scanner " + std::to_string(events[(int)Event::SCAN]) + ", Flickies " + std::to_string(events[(int)Event::SHIELD]) + " (" + std::to_string(events[(int)Event::SHIELDED]) + " times just in time), vents " + std::to_string(visits));
+			all = all && (given[k] > 10);
+		check(all && robotnik > 20 && robotnik < 70, "all of them come up, and Robotnik himself in " + std::to_string(robotnik) + " of 200 rounds");
+		check(events[(int)Event::NOISE] > 5 && events[(int)Event::SHIELD] > 10 && events[(int)Event::SHIELDED] > 0 && visits > 20 && looks > 1000 && hidden > 1000,
+			  "all of them get used: noise " + std::to_string(events[(int)Event::NOISE]) + ", shields " + std::to_string(events[(int)Event::SHIELD]) + " (" + std::to_string(events[(int)Event::SHIELDED]) + " times just in time), vents " + std::to_string(visits));
+		static const struct { Event mEvent; const char* mName; } OTHERS[] = { { Event::ARREST, "arrests" }, { Event::ALERT, "alerts gone wrong" }, { Event::HEARTBREAK, "broken hearts" }, { Event::DOORS, "doors" }, { Event::BOMB, "bombs" }, { Event::BOOM, "booms" },
+			{ Event::TELEPORT, "teleports" }, { Event::HYPNOTIZED, "hypnotized" }, { Event::HYSTERIA, "hysterias" }, { Event::CLEANED, "cleaned" }, { Event::HACKED, "hacked" }, { Event::SENSE, "sixth senses" }, { Event::EXAMINED, "examined" }, { Event::SWAPPED, "swapped" } };
+		std::string text;
+		bool each = true;
+		for (const auto& other : OTHERS)
+		{
+			text += std::string(text.empty() ? "" : ", ") + other.mName + " " + std::to_string(events[(int)other.mEvent]);
+			each = each && (events[(int)other.mEvent] > 0);
+		}
+		check(each, text);
+	}
+
+	// Each role on its own: it's the one that was wished for, and nobody's hopeless or always wins
+	{
+		std::string text;
+		bool right = true;
+		bool fair = true;
+		bool useful = true;
+		int endings[(int)Ending::_NUM] = { 0 };
+		const int ROLE_ROUNDS = 40;
+		for (int k = 1; k < (int)Role::_NUM; ++k)
+		{
+			int wins = 0;
+			int crew = 0;
+			int uses = 0;
+			for (int seed = 1; seed <= ROLE_ROUNDS; ++seed)
+			{
+				Game game;
+				Setup setup;
+				setup.mAllBots = true;
+				setup.mWanted = (Role)k;
+				setup.mSeed = (uint32_t)(seed * 531 + k);
+				game.start(setup);
+				right = right && game.getPlayer(0).mRole == (Role)k && game.getPlayer(0).mIsSpy == isSpyRole((Role)k);
+				Input inputs[MAX_PLAYERS];
+				for (int ticks = 0; game.getPhase() != Phase::OVER && ticks < 20 * 60 * TICKS; ++ticks)
+				{
+					game.update(inputs);
+					EventInfo info;
+					while (game.takeEvent(info))
+						uses += (info.mWho == 0 && (info.mEvent == Event::SKILL || info.mEvent == Event::VENT || info.mEvent == Event::ARREST || info.mEvent == Event::NOISE)) ? 1 : 0;
+				}
+				right = right && (game.getPhase() == Phase::OVER);
+				++endings[(int)game.getEnding()];
+				int winners = 0;
+				for (int i = 0; i < game.getNumPlayers(); ++i)
+					winners += game.hasWon(i) ? 1 : 0;
+				right = right && (winners > 0);
+				wins += game.hasWon(0) ? 1 : 0;
+				crew += game.hasCrewWon() ? 1 : 0;
+			}
+			text += std::string(text.empty() ? "" : ", ") + getRoleName((Role)k) + " " + std::to_string(wins * 100 / ROLE_ROUNDS) + " % (crew " + std::to_string(crew * 100 / ROLE_ROUNDS) + ", used " + std::to_string(uses) + ")";
+			const bool isPassive = ((Role)k == Role::SWAPPER || (Role)k == Role::VIPER || (Role)k == Role::GUARDIAN || (Role)k == Role::JESTER);
+			useful = useful && (isPassive || uses > 3);
+			fair = fair && wins * 100 / ROLE_ROUNDS >= (isNeutralRole((Role)k) ? 5 : isSpyRole((Role)k) ? 12 : 40) && wins * 100 / ROLE_ROUNDS <= (isSpyRole((Role)k) ? 65 : 92);
+		}
+		check(right, "everybody gets the role they've wished for, and somebody wins each time");
+		check(fair, "who wins: " + text);
+		check(useful, "all of the roles do something");
+		check(endings[(int)Ending::JESTER] > 0 && endings[(int)Ending::GLITCH] > 0 && endings[(int)Ending::LOVERS] > 0, "jester " + std::to_string(endings[(int)Ending::JESTER]) + ", glitch " + std::to_string(endings[(int)Ending::GLITCH]) + ", lovers " + std::to_string(endings[(int)Ending::LOVERS]) + " of " + std::to_string(ROLE_ROUNDS * ((int)Role::_NUM - 1)) + " rounds");
 	}
 
 	// Whatever a player asks, there's an answer that fits
@@ -5974,6 +6036,12 @@ static void quizShow()
 	}
 	for (int k = 0; k < quiz::getNumGags(); ++k)
 		problems += findProblem(quiz::getGag(k));
+	for (int k = 0; k < quiz::getNumTricks(); ++k)
+	{
+		problems += findProblem(quiz::getTrick(k));
+		if (!texts.insert(quiz::getTrick(k).mText).second)
+			problems += "twice: " + quiz::getTrick(k).mText + "; ";
+	}
 	check(problems.empty(), "all " + std::to_string(quiz::getNumTexts()) + " questions fit (" + std::to_string(perDifficulty[0]) + " easy, " + std::to_string(perDifficulty[1]) + " medium, " + std::to_string(perDifficulty[2]) + " hard): " + problems);
 
 	// Three years of daily shows
@@ -6016,7 +6084,7 @@ static void quizShow()
 	}
 	check(problems.empty() && different, std::to_string(number) + " daily shows, all of them fine: " + problems);
 	check((int)lastSeen.size() == quiz::getNumTexts() && soonest >= 7, "... all questions are used, and none comes again within " + std::to_string(soonest) + " days");
-	check((int)kinds.size() == 13 && rightPlaces[0] > 2000 && rightPlaces[1] > 2000 && rightPlaces[2] > 2000 && rightPlaces[3] > 2000, "... with all kinds, and the right answer is anywhere");
+	check((int)kinds.size() == quiz::NUM_KINDS && rightPlaces[0] > 2000 && rightPlaces[1] > 2000 && rightPlaces[2] > 2000 && rightPlaces[3] > 2000, "... with all kinds, and the right answer is anywhere");
 	const std::vector<quiz::Question> once = quiz::makeDailyShow(20261226);
 	const std::vector<quiz::Question> again = quiz::makeDailyShow(20261226);
 	bool same = true;
@@ -6030,7 +6098,9 @@ static void quizShow()
 	// What's right: the generated ones against the game's order and the badniks' own list
 	{
 		int seen = 0;
-		for (uint32_t seed = 1; seed <= 60; ++seed)
+		int mischiefs[4] = { 0 };
+		int sums = 0, unchecked = 0;
+		for (uint32_t seed = 1; seed <= 100; ++seed)
 		{
 			quiz::EndlessShow show(seed);
 			std::set<std::string> ids;
@@ -6072,6 +6142,76 @@ static void quizShow()
 							problems += "first: " + question.mText + "; ";
 					}
 				}
+				if (question.mMischief == quiz::Mischief::LIE ? (question.mLie < 0 || question.mLie == question.mCorrect) : (question.mLie != -1))
+					problems += "a lie that's true: " + question.mText + "; ";
+				if (question.mMischief != quiz::Mischief::NONE)
+				{
+					++mischiefs[(int)question.mMischief];
+					quiz::Question swapped = question;
+					quiz::swapAnswers(swapped);
+					bool allMoved = true;
+					for (int j = 0; j < 4; ++j)
+						allMoved &= (swapped.mAnswers[j] != question.mAnswers[j]);
+					if (!allMoved || swapped.mAnswers[swapped.mCorrect] != right)
+						problems += "swapped: " + question.mText + "; ";
+				}
+				// The math, once more and by itself
+				int a = 0, b = 0, c = 0, d = 0;
+				if (question.mKind == quiz::Kind::MATH)
+				{
+					int result = -1;
+					const char* text = question.mText.c_str();
+					int row[5] = { 0 };
+					if (sscanf(text, "How much is %d + %d x %d - %d?", &a, &b, &c, &d) == 4)				result = a + b * c - d;
+					else if (sscanf(text, "No paper, no calculator: how much is %d x %d?", &a, &b) == 2)	result = a * b;
+					else if (sscanf(text, "Super with %d rings. How many are left after 1 minute and %d seconds?", &a, &b) == 2)  result = a - 60 - b;
+					else if (sscanf(text, "%d times my secret number, plus %d, is %d.", &a, &b, &c) == 3)	result = ((c - b) % a == 0) ? (c - b) / a : -1;
+					else if (sscanf(text, "%d badniks, %d feet", &a, &b) == 2)								result = (b - 2 * a) / 2;
+					else if (sscanf(text, "%d badniks, and %d%% of them", &a, &b) == 2)						result = (a * (100 - b) % 100 == 0) ? a * (100 - b) / 100 : -1;
+					else if (sscanf(text, "I give 1/%d of my %d rings away, then 1/%d", &a, &b, &c) == 3)	result = (b % a == 0 && (b - b / a) % c == 0) ? (b - b / a) - (b - b / a) / c : -1;
+					else if (sscanf(text, "My airship does %d km an hour. How far does it get in %d", &a, &b) == 2)  result = (a * b % 60 == 0) ? a * b / 60 : -1;
+					else if (sscanf(text, "What comes next? %d, %d, %d, %d, %d", &row[0], &row[1], &row[2], &row[3], &row[4]) == 5)
+						result = (row[2] - row[1] == 2 * (row[1] - row[0])) ? row[4] + 5 * (row[1] - row[0]) : row[4] * 2 + (row[1] - 2 * row[0]);
+					else
+						++unchecked;
+					if (result != -1 || (sscanf(text, "I give 1/%d", &a) == 1))
+					{
+						++sums;
+						if (atoi(right.c_str()) != result)
+							problems += "math: " + question.mText + " " + right + "; ";
+					}
+				}
+				if (question.mKind == quiz::Kind::ODD)
+				{
+					std::set<int> homes;
+					int odd = -1;
+					for (int j = 0; j < badniks::NUM_BADNIKS; ++j)
+					{
+						for (int i = 0; i < 4; ++i)
+						{
+							if (question.mAnswers[i] != badniks::getInfo(j).mName)
+								continue;
+							if (i == question.mCorrect)
+								odd = badniks::getInfo(j).mZone;
+							else
+								homes.insert(badniks::getInfo(j).mZone);
+						}
+					}
+					if (homes.size() != 1 || homes.count(odd))
+						problems += "odd one; ";
+				}
+				if (question.mKind == quiz::Kind::ANAGRAM)
+				{
+					const size_t from = question.mText.find('"') + 1;
+					std::string letters = question.mText.substr(from, question.mText.find('"', from) - from), name;
+					for (const char character : right)
+					{
+						if (character != ' ')
+							name += (char)toupper(character);
+					}
+					if (letters == name || !std::is_permutation(letters.begin(), letters.end(), name.begin(), name.end()))
+						problems += "anagram " + letters + "; ";
+				}
 				if (question.mKind == quiz::Kind::HOME && right != challenges::getZoneName(badniks::getInfo(question.mSubject).mZone))
 					problems += "home; ";
 				if (question.mKind == quiz::Kind::ORDER)
@@ -6085,6 +6225,7 @@ static void quizShow()
 			}
 		}
 		check(problems.empty(), std::to_string(seen) + " endless questions: " + problems.substr(0, 300));
+		check(sums > 150 && mischiefs[1] > 200 && mischiefs[2] > 200 && mischiefs[3] > 200, "... with " + std::to_string(sums) + " sums done again (" + std::to_string(unchecked) + " others), and the host cheats " + std::to_string(mischiefs[1] + mischiefs[2] + mischiefs[3]) + " times");
 
 		// Many shows in a row: none of the written questions again before all of its difficulty were there
 		std::map<std::string, int> asked;

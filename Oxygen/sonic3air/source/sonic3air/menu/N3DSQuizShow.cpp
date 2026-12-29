@@ -30,7 +30,7 @@ namespace n3ds
 	{
 		namespace
 		{
-			const uint8 MUSIC_SHOW = 0x1d;			// The slot machine's
+			const uint8 MUSIC_SHOW = 0;				// "Final Answer", the show's own
 			const uint8 MUSIC_HURRY = 0x31;			// The one for when there's no air left
 			const uint8 MUSIC_PERFECT = 0x2b;		// An emerald
 			const uint8 MUSIC_MENU = 0x2f;
@@ -49,6 +49,9 @@ namespace n3ds
 			const float PIE_FROM = 0.25f;
 			const float PIE_AT = 0.65f;
 			const float ANSWERED_SECONDS = 4.2f;
+			const float SWAP_AT = 0.3f;				// Part of the time
+			const float SWAP_SECONDS = 0.45f;
+			const float RUSH_SPEED = 1.6f;
 			const int FLOOR = 106;
 			const int PLAYER_X = 170;
 			const int MACHINE_X = 326;
@@ -66,6 +69,11 @@ namespace n3ds
 			const char* const ALL_RIGHT[] = { "Correct! What excellent taste!", "Finally, a clever answer!" };
 			const char* const HURRY[] = { "Tick, tock! Hohoho!", "I love this song!", "Hurry! Or don't!" };
 			const char* const ASKING[] = { "Think fast, hedgehog!", "You'll never get this one.", "Ha! This one's a killer.", "Even Tails doesn't know that.", "Hmm? Cat got your tongue?", "I wrote this one myself." };
+			const char* const TRICKING[] = { "Read this one very carefully. Or don't!", "There's NO trick here. Promise!", "This one is SO easy. Hohoho!", "Quick! Don't think! Just press!" };
+			const char* const CALCULATING[] = { "Time for some math! Where are you going?", "Count on your fingers! All of them!", "Numbers! My second favorite thing!", "I already know this one. I'm a genius!" };
+			const char* const SWAPPING[] = { "Oops! My finger slipped! Hohoho!", "Let's mix that up a little!", "Were you about to press that? Too bad!" };
+			const char* const RUSHING[] = { "Did somebody touch the clock? Not me!", "My clock's a bit fast today. Hohoho!", "Time flies when I'm having fun!" };
+			const char* const LYING[] = { "Psst! It's number %d. Trust me!", "I'd take number %d. Would I ever lie?", "Between friends: number %d!", "My mustache says it's number %d." };
 			const char* const HALF[] = { "Fine! I'll take two of them away.", "Half the answers for half a brain!" };
 
 			uint32 random(uint32 range)
@@ -164,6 +172,7 @@ namespace n3ds
 			mHelper.set((player == gear::Character::TAILS) ? gear::Character::SONIC : gear::Character::TAILS, true);
 			mClock = 0.0f;
 			mLeaving = false;
+			mOwnSong = false;
 			mResults.clear();
 			mNumber = 0;
 			mStreak = 0;
@@ -268,8 +277,26 @@ namespace n3ds
 				mHelper.prepare();
 		}
 
-		void Show::playMusic(uint8 music)	{ AudioOut::instance().setMenuMusic(music); }
-		void Show::stopMusic()				{ AudioOut::instance().stopSoundContext(AudioOut::CONTEXT_MENU + AudioOut::CONTEXT_MUSIC); }
+		void Show::playMusic(uint8 music)
+		{
+			if (music == MUSIC_SHOW)
+			{
+				if (!mOwnSong)
+					AudioOut::instance().setMenuMusic(AudioOut::instance().prepareQuizMusic());
+				mOwnSong = true;
+			}
+			else
+			{
+				AudioOut::instance().setMenuMusic(music);
+				mOwnSong = false;
+			}
+		}
+
+		void Show::stopMusic()
+		{
+			AudioOut::instance().stopSoundContext(AudioOut::CONTEXT_MENU + AudioOut::CONTEXT_MUSIC);
+			mOwnSong = false;
+		}
 
 		void Show::setPhase(Phase phase)
 		{
@@ -308,16 +335,22 @@ namespace n3ds
 			mGiven = -1;
 			for (bool& hidden : mHidden)
 				hidden = false;
-			mSeconds = getSeconds(mDaily, mNumber);
+			mSeconds = getSeconds(mDaily, mNumber, mQuestion.mKind);
 			mSecondsLeft = mSeconds;
 			mTick = 0;
 			mHurry = false;
 			mHelperTime = -1.0f;
 			mCream = false;
 			mNextSound = 0.5f;
+			mSoundsPlayed = 0;
+			mMischiefTime = -1.0f;
 			setHost(Host::NODDING, Face::CALM, 1.5f);
 			if ((mNumber % 3) == 1 || mQuestion.mKind == Kind::GAG)
 				say((mQuestion.mKind == Kind::GAG) ? "And now, the most important question!" : "Think about it. Not too long!");
+			else if (mQuestion.mKind == Kind::TRICK)
+				say(TRICKING, getCount(TRICKING));
+			else if (mQuestion.mKind == Kind::MATH)
+				say(CALCULATING, getCount(CALCULATING));
 			else
 				say(ASKING, getCount(ASKING));
 
@@ -325,14 +358,56 @@ namespace n3ds
 			for (auto& picture : mBadnikPictures)
 				picture.reset();
 			mBadnik.set(withBadnik ? mQuestion.mSubject : -1);
-			mPlaceKey = (mQuestion.mKind == Kind::PLACE) ? getPlacePicture(mQuestion.mSubject, mPlaceSize) : 0;
-			if (mQuestion.mKind == Kind::MUSIC || mQuestion.mKind == Kind::SONG)
+			mPlaceKey = isPlace(mQuestion.mKind) ? getPlacePicture(mQuestion.mSubject, mPlaceSize) : 0;
+			if (isMusic(mQuestion.mKind))
 				playMusic((uint8)mQuestion.mSubject);
-			else if (mQuestion.mKind == Kind::SOUND)
+			else if (isSound(mQuestion.mKind))
 				stopMusic();
 			else
 				playMusic(MUSIC_SHOW);
 			RMX_LOG_INFO("Quiz: question " << (mNumber + 1) << ": " << mQuestion.mText << " " << ((mQuestion.mCorrect < 0) ? std::string("(all)") : (std::to_string(mQuestion.mCorrect + 1) + " " + mQuestion.mAnswers[mQuestion.mCorrect])));
+		}
+
+		void Show::updateMischief(float timeElapsed)
+		{
+			if (mMischiefTime >= 0.0f)
+			{
+				const float before = mMischiefTime;
+				mMischiefTime += timeElapsed;
+				if (mQuestion.mMischief == Mischief::SWAP && before < SWAP_SECONDS && mMischiefTime >= SWAP_SECONDS)
+				{
+					// They've arrived. The cursor stays where it is, and that's the mean part
+					swapAnswers(mQuestion);
+					std::rotate(mHidden, mHidden + 1, mHidden + Question::NUM_ANSWERS);
+					while (mHidden[mSelected])
+						mSelected = (mSelected + 1) % Question::NUM_ANSWERS;
+					mHelperTime = -1.0f;			// He's talking about the old numbers
+				}
+				return;
+			}
+			switch (mQuestion.mMischief)
+			{
+				case Mischief::SWAP:
+					if (mSecondsLeft > mSeconds * (1.0f - SWAP_AT))
+						return;
+					say(SWAPPING, getCount(SWAPPING));
+					playSound(SFX_THROW);
+					break;
+				case Mischief::RUSH:
+					if (mTime < 1.8f)
+						return;
+					say(RUSHING, getCount(RUSHING));
+					break;
+				case Mischief::LIE:
+					if (mTime < 2.2f || mHidden[mQuestion.mLie])
+						return;
+					say(String(0, LYING[random((uint32)getCount(LYING))], mQuestion.mLie + 1).toStdString());
+					break;
+				default:
+					return;
+			}
+			mMischiefTime = 0.0f;
+			setHost(Host::LAUGHING, Face::CALM, 1.6f);
 		}
 
 		void Show::answer(int index)
@@ -543,11 +618,13 @@ namespace n3ds
 						mSelected = selected;
 						playSound(SFX_MOVE);
 					}
+					updateMischief(timeElapsed);
+					const bool isMoving = (mQuestion.mMischief == Mischief::SWAP && mMischiefTime >= 0.0f && mMischiefTime < SWAP_SECONDS + 0.35f);
 					if (mTime < 0.4f)
 						break;				// Not with the same press of the button as the last one
-					if (keys.Y.justPressed() && (mJokers & (1 << JOKER_HALF)) == 0)
+					if (keys.Y.justPressed() && !isMoving && (mJokers & (1 << JOKER_HALF)) == 0)
 						useHalf();
-					if (keys.X.justPressed() && (mJokers & (1 << JOKER_HELPER)) == 0)
+					if (keys.X.justPressed() && !isMoving && (mJokers & (1 << JOKER_HELPER)) == 0)
 						askHelper();
 
 					if (mQuestion.mKind == Kind::SOUND)
@@ -559,14 +636,24 @@ namespace n3ds
 							playSound((uint8)mQuestion.mSubject);
 						}
 					}
-					mSecondsLeft -= timeElapsed;
-					if (mSecondsLeft < HURRY_SECONDS && !mHurry && mQuestion.mKind != Kind::MUSIC && mQuestion.mKind != Kind::SONG && mQuestion.mKind != Kind::SOUND)
+					else if (mQuestion.mKind == Kind::SEQUENCE)
+					{
+						mNextSound -= timeElapsed;
+						if (mNextSound <= 0.0f)
+						{
+							playSound((uint8)(mQuestion.mSubject >> (mSoundsPlayed % 3 * 8)));
+							++mSoundsPlayed;
+							mNextSound = (mSoundsPlayed % 3 == 0) ? 3.2f : 1.4f;
+						}
+					}
+					mSecondsLeft -= timeElapsed * ((mQuestion.mMischief == Mischief::RUSH && mMischiefTime >= 0.0f) ? RUSH_SPEED : 1.0f);
+					if (mSecondsLeft < HURRY_SECONDS && !mHurry && !isMusic(mQuestion.mKind) && !isSound(mQuestion.mKind))
 					{
 						mHurry = true;
 						playMusic(MUSIC_HURRY);
 						say(HURRY, getCount(HURRY));
 					}
-					if (accept)
+					if (accept && !isMoving)
 						answer(mSelected);
 					else if (mSecondsLeft <= 0.0f)
 						answer(-1);
@@ -688,6 +775,10 @@ namespace n3ds
 			Kind kind = (mPhase == Phase::QUESTION || mPhase == Phase::ANSWERED) ? mQuestion.mKind : Kind::TEXT;
 			if (kind == Kind::CLUE || kind == Kind::RESIDENT)
 				kind = revealed ? Kind::BADNIK : Kind::TEXT;		// The picture would give it away
+			else if (isMusic(kind))
+				kind = Kind::MUSIC;
+			else if (isPlace(kind))
+				kind = Kind::PLACE;
 			switch (kind)
 			{
 				case Kind::BADNIK:
@@ -728,7 +819,6 @@ namespace n3ds
 					break;
 				}
 				case Kind::MUSIC:
-				case Kind::SONG:
 				{
 					for (int k = 0; k < 14; ++k)
 					{
@@ -757,6 +847,44 @@ namespace n3ds
 					}
 					break;
 				}
+				case Kind::SEQUENCE:
+				{
+					// Three lights, and the one that's asked for has a question mark
+					const int playing = (mSoundsPlayed > 0) ? ((mSoundsPlayed - 1) % 3) : -1;
+					const float pause = (playing == 2) ? 3.2f : 1.4f;
+					const bool loud = (mPhase == Phase::QUESTION && playing >= 0 && pause - mNextSound < 0.9f);
+					for (int k = 0; k < 3; ++k)
+					{
+						const bool asked = (k == (mQuestion.mSubject >> 24));
+						const bool lit = (loud && k == playing);
+						const int bounce = lit ? roundToInt(std::fabs(std::sin(mClock * 14.0f)) * 5.0f) : 0;
+						const Recti lamp(center.x - 52 + k * 36, center.y - 16 - bounce, 32, 32);
+						drawBox(drawer, lamp, lit ? Color(1.0f, 1.0f, 0.8f, alpha) : Color(0.35f, 0.4f, 0.65f, alpha), lit ? Color(1.0f, 0.75f, 0.1f, alpha) : asked ? Color(0.45f, 0.1f, 0.2f, alpha) : Color(0.12f, 0.16f, 0.36f, alpha));
+						if (asked)
+							drawPixels(drawer, MARK, 10, lamp.x + 9, lamp.y + 6, 2, alpha, { { 'q', 0xffffff } });
+						else
+							drawPixels(drawer, NOTE, 10, lamp.x + 6, lamp.y + 6, 2, alpha, { { 'm', lit ? 0xffffff : 0x7080b0 } });
+					}
+					break;
+				}
+				case Kind::MATH:
+				{
+					// A blackboard, and he has written all over it
+					drawer.drawRect(rect, Color(0.04f, 0.2f, 0.13f, alpha));
+					static const char* const SCRIBBLES[6] = { "a+b=PIE", "7x8=57?", "e=mc3", "300 IQ", "1+1=ME", "x=egg" };
+					for (int k = 0; k < 6; ++k)
+						drawer.printText(global::mOxyfontTiny, Recti(rect.x + 4 + (k & 1) * (rect.width / 2), rect.y + 5 + (k / 2) * (rect.height / 3), 0, 10), SCRIBBLES[(k + (int)(mClock * 0.25f)) % 6], 1, Color(0.75f, 0.9f, 0.8f, alpha * 0.45f));
+					static const char* const SIGNS[4][7] =
+					{
+						{ "...s...", "...s...", "...s...", "sssssss", "...s...", "...s...", "...s..." },
+						{ ".......", ".......", ".......", "sssssss", ".......", ".......", "......." },
+						{ "s.....s", ".s...s.", "..s.s..", "...s...", "..s.s..", ".s...s.", "s.....s" },
+						{ ".......", "...s...", ".......", "sssssss", ".......", "...s...", "......." }
+					};
+					drawPixels(drawer, SIGNS[(int)(mClock * 1.5f) & 3], 7, center.x - 17, center.y - 17 + roundToInt(std::sin(mClock * 3.0f) * 3.0f), 5, alpha, { { 's', 0xffe060 } });
+					break;
+				}
+				case Kind::TRICK:
 				case Kind::GAG:
 				{
 					for (int k = 0; k < 8; ++k)
@@ -1005,7 +1133,16 @@ namespace n3ds
 			{
 				// One after the other
 				const float in = answered ? 0.0f : saturate(1.0f - (mTime - 0.08f * (float)k) / 0.2f);
-				const Recti rect(6 + (k & 1) * 196, 148 + (k / 2) * 26 + roundToInt(in * in * 70.0f), 192, 24);
+				Recti rect(6 + (k & 1) * 196, 148 + (k / 2) * 26 + roundToInt(in * in * 70.0f), 192, 24);
+				if (mQuestion.mMischief == Mischief::SWAP && mMischiefTime >= 0.0f && mMischiefTime < SWAP_SECONDS && !answered)
+				{
+					// On the way to the place before
+					const int to = (k + Question::NUM_ANSWERS - 1) % Question::NUM_ANSWERS;
+					const float part = mMischiefTime / SWAP_SECONDS;
+					const float way = part * part * (3.0f - 2.0f * part);
+					rect.x += roundToInt((float)((to & 1) - (k & 1)) * 196.0f * way);
+					rect.y += roundToInt((float)(to / 2 - k / 2) * 26.0f * way);
+				}
 				const bool isRight = answered && mQuestion.isCorrect(k);
 				const bool isWrong = answered && k == mGiven && !mWasRight;
 				const bool isSelected = !answered && k == mSelected;

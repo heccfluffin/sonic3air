@@ -99,6 +99,13 @@ namespace n3ds
 			void renderHud(float alpha);
 			void printLine(Font& font, int x, int y, const std::string& text, const Color& color, float alpha);
 			void renderAlarm(float alpha);
+			void renderThings(float alpha);
+			void renderCover(float alpha);
+			void renderShout(float alpha);
+			void renderStatus(int y, float alpha);
+			std::string getMapTitle() const;
+			std::string getClueText() const;
+			std::vector<Line> getHardOnes() const;
 			void renderMeeting(float alpha);
 			void renderReveal(float alpha);
 			void renderResult(float alpha);
@@ -129,6 +136,7 @@ namespace n3ds
 			int mCast = 0;						// Sonic and friends, badniks, or both
 			int mSize = 2;						// Of the group
 			int mRole = 0;
+			Role mWanted = Role::NONE;			// When playing alone, one can choose exactly what to be
 			bool mSpecials = true;				// Noisemakers and all of them
 			int mMapChoice = 0;					// NUM_MAPS: a surprise
 			float mMapChosenAt = 0.0f;
@@ -166,6 +174,12 @@ namespace n3ds
 			float mDarkness = 0.0f;
 			float mShake = 0.0f;
 			float mCaught = -1.0f;				// Since the player got locked up
+			float mCover = 0.0f;				// How much of the surroundings is hidden behind the work
+			int mCoverStation = -1;				// -1 for the vitals
+			float mShout = 0.0f;				// Time left of a big one in a meeting
+			int mShoutWho = -1;
+			Say mShoutSay = Say::NONE;
+			int mLastCornered = -1;
 			std::string mNotice;
 			float mNoticeTime = 0.0f;
 

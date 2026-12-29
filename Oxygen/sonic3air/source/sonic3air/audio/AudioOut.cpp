@@ -226,6 +226,22 @@ uint64 AudioOut::prepareMeetingMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareQuizMusic()
+{
+	static const std::string SONG_KEY = "n3ds_quiz_music";
+#if defined(PLATFORM_3DS)
+	// "Final Answer", also for the game's sound driver. See build/_3ds/music/quiz.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:quiz", 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
 void AudioOut::restartMenuMusic()
 {
 	stopSoundContext(CONTEXT_MENU + CONTEXT_MUSIC);

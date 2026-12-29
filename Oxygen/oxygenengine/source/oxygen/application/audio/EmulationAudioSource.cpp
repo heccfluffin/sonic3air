@@ -11,6 +11,8 @@
 #include "oxygen/application/audio/EmulationAudioSource.h"
 #if defined(PLATFORM_3DS)
 	#include "meeting_smps.h"
+	#include "quiz_smps.h"
+	#include "oxygen/simulation/EmulatorInterface.h"
 #endif
 #include "oxygen/application/Configuration.h"
 
@@ -65,6 +67,21 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 		{
 			mCompressedContent.assign(meeting_smps, meeting_smps + meeting_smps_size);
 			mHasLayers = true;
+		}
+		else if (filename == L"n3ds:quiz")		// The same (quiz.smps), but it only has the addresses of its instruments, which are in the player's ROM
+		{
+			mCompressedContent.assign(quiz_smps, quiz_smps + quiz_smps_size);
+			const size_t VOICE_SIZE = 25;
+			for (size_t k = 0; k + VOICE_SIZE <= mCompressedContent.size(); ++k)
+			{
+				uint8* voice = &mCompressedContent[k];
+				if (memcmp(voice, "FROM", 4) != 0)
+					continue;
+				const uint32 address = (uint32)voice[4] << 16 | (uint32)voice[5] << 8 | voice[6];
+				if (address + VOICE_SIZE <= 0x400000)
+					memcpy(voice, EmulatorInterface::instance().getRom() + address, VOICE_SIZE);
+				k += VOICE_SIZE - 1;
+			}
 		}
 		else
 	#endif
