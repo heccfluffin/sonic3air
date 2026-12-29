@@ -964,7 +964,11 @@ namespace n3ds
 			if (look.mGuest == 0)
 				return getCharacterName(character);
 			const std::string original = getGuestName(look.mGuest);
-			return (look.mDye == 0) ? original : (guests::getName(look, original) + ", the " + guests::getColor(look) + " " + original);
+			if (look.mDye == 0)
+				return original;
+			const std::string name = guests::getName(look, original);
+			const std::string text = name + ", the " + guests::getColor(look) + " " + original;
+			return (text.length() <= 23) ? text : (name + " (" + original + ")");		// Not too long for its place
 		}
 
 		int Show::getNumCharacters() const						{ return (mCast == CAST_MIXED) ? (2 * MAX_PLAYERS) : MAX_PLAYERS; }
@@ -1069,6 +1073,7 @@ namespace n3ds
 					playSound(SFX_ACCEPT);
 					mHostName = ship.mName;
 					spynet::join(ship.mNumber);
+					tellAboutGuests();
 				}
 			}
 		}

@@ -1300,8 +1300,20 @@ namespace n3ds
 				if (effects && has(Modifier::LIGHTS_OUT))
 				{
 					// The dark closing in around the character; more light in boss fights
-					const float target = gBossFight ? 110.0f : 74.0f;
-					gLight += clamp(target - gLight, -5.0f, 1.5f);
+					// The stars of invincibility light everything up, until shortly before they're gone; a super form glows a bit, too
+					float target = gBossFight ? 110.0f : 74.0f;
+					float brighter = 1.5f;
+					if ((emu().readMemory8(0xffffb02b) & 0x02) != 0 && emu().readMemory8(0xffffb035) > 8)
+					{
+						target = 480.0f;
+						brighter = 10.0f;
+					}
+					else if (emu().readMemory8(0xfffffe19) != 0)
+					{
+						target += 50.0f;
+						brighter = 4.0f;
+					}
+					gLight += clamp(target - gLight, -5.0f, brighter);
 					const int offsetY = (height - VideoOut::instance().getScreenHeight()) / 2;
 					const int x = (int16)(emu().readMemory16(0xffffb010) - emu().readMemory16(0xffffee80));
 					const int y = (int16)(emu().readMemory16(0xffffb014) - emu().readMemory16(0xffffee84)) + offsetY;

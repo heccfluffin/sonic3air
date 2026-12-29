@@ -83,6 +83,8 @@ namespace n3ds
 			const uint8 MUSIC_BOSS = 0x19;
 			const float CLAW_ABOVE = 22.0f;				// The emerald
 			const float MOBILE_ABOVE = 58.0f;
+			const float EMERALD_BOTTOM = 24.0f;			// From its middle
+			const float EMERALD_TOP = 22.0f;
 			const float BOMBS_APART = 58.0f;
 			const int NUM_BOMBS = 7;					// To each side
 			const int FIRST_HITS = 6;
@@ -147,6 +149,12 @@ namespace n3ds
 				float mSpeed = 0.0f;
 				int mShine = 0;
 				int mAge = 0;
+				enum class Place : uint8 { CLAW, FALLS, LIES };
+				Place mPlace = Place::CLAW;
+				Vec2f mClaw;				// Where it is, or would be, in the claw
+				float mDropX = 0.0f;
+				bool mIsWanted = false;
+				int mUnwanted = 0;			// Frames since then
 			};
 
 			// Robotnik, who brings it
@@ -177,6 +185,7 @@ namespace n3ds
 			uint64 gKeys[NUM_FRAMES] = {};
 			uint64 gEffects[2][NUM_EFFECTS] = {};		// In both of his colors
 			uint64 gEmeraldKeys[2] = {};
+			uint64 gSpikeKey = 0;
 			enum Claw { CLAW_OPEN, CLAW_OPEN_BACK, CLAW_SHUT, CLAW_SHUT_BACK, CHAIN, NUM_CLAWS };
 			uint64 gClawKeys[NUM_CLAWS] = {};
 			PaletteBase gPalette;
@@ -255,6 +264,36 @@ namespace n3ds
 				gPalette.writeRawColors(colors, 64);
 			}
 
+			// One of the spikes on his back, made of gold by now. It points to the right
+			void makeSpike()
+			{
+				static const char* const ROWS[9] =
+				{
+					"oooo..................",
+					"obgyoooo..............",
+					"obgyywygoooo..........",
+					"obgyywwwwyyygoooo.....",
+					"obgyyywwwwwwwwyyygggoo",
+					"obgggyyyyyggggoooo....",
+					"obbgggggoooo..........",
+					"obbboooo..............",
+					"oooo.................."
+				};
+				Bitmap bitmap;
+				bitmap.create(22, 9, 0);
+				for (int y = 0; y < 9; ++y)
+				{
+					for (int x = 0; x < 22; ++x)
+					{
+						const char c = ROWS[y][x];
+						if (c != '.')
+							bitmap.setPixel(x, y, (c == 'o') ? 0xff00204a : (c == 'b') ? 0xff0058a8 : (c == 'g') ? 0xff10a0f0 : (c == 'y') ? 0xff50e0ff : 0xfff0ffff);		// 0xAABBGGRR
+					}
+				}
+				gSpikeKey = rmx::getMurmur2_64(String("n3ds_mechaboss_spike"));
+				setPicture(gSpikeKey, bitmap, Vec2i(9, 4));
+			}
+
 			void preparePictures()
 			{
 				preparePalette();
@@ -266,6 +305,7 @@ namespace n3ds
 				}
 				if (gEmeraldKeys[0] != 0 && collection.hasSprite(gEmeraldKeys[0]))
 					return;
+				makeSpike();
 				using namespace romsprites;
 				static uint8 frames[NUM_EFFECTS];
 				for (int k = 0; k < NUM_EFFECTS; ++k)
@@ -500,9 +540,13 @@ namespace n3ds
 			{
 				gMecha.mSpeed = Vec2f(0.0f, 0.0f);
 				gMecha.mFrame = STAND;
+				gMecha.mPosition.y = getGround(gMecha.mPosition.x) - FEET;		// Rolled up, his middle was lower
 				lookAtCharacter();
 				enter(Move::RESTS);
 			}
+
+			// Where his middle is while he stands on it
+			Vec2f getOntoEmerald()  { return gEmerald.mPosition - Vec2f(0.0f, EMERALD_TOP + FEET); }
 
 			void chooseSuperMove()
 			{
@@ -954,7 +998,7 @@ namespace n3ds
 							tell("REBOOTING...", 90);
 							gEmerald = Emerald();
 							gEmerald.mIsThere = true;
-							gEmerald.mPosition = Vec2f(getMiddle() + 150.0f, getGround(getMiddle()) - 330.0f);
+							gEmerald.mPosition = gEmerald.mClaw = Vec2f(getMiddle() + 130.0f, getGround(getMiddle()) - 300.0f);
 							gRefills = 0;
 						}
 						mecha.mFrame = (ticks < 50) ? KNEEL : (ticks < 62) ? CROUCH : STAND;
@@ -969,29 +1013,38 @@ namespace n3ds
 						}
 						if (ticks > 62)
 							mecha.mFacingRight = (gEmerald.mPosition.x > mecha.mPosition.x);
-						if (ticks > 150)
+						if (ticks > 110 && gEmerald.mPlace == Emerald::Place::LIES)
 							enter(Move::LEAPS);
 						break;
 					}
 
 					case Move::LEAPS:
-						// Up to the emerald
+						// Onto the emerald, in one jump
 						if (ticks == 1)
 						{
 							mecha.mFacingRight = (gEmerald.mPosition.x > mecha.mPosition.x);
 							mecha.mSpeed = Vec2f(0.0f, 0.0f);
-							playSound(SFX_ROLL);
 						}
 						if (ticks < 12)
 						{
 							mecha.mFrame = CROUCH;
 							break;
 						}
-						mecha.mFrame = RISE;
-						flyTo(gEmerald.mPosition + Vec2f(0.0f, 4.0f), 5.5f);
-						if (ticks > 60)
+						if (ticks == 12)
+						{
+							const float LASTS = 42.0f;
+							const Vec2f way = getOntoEmerald() - mecha.mPosition;
+							mecha.mSpeed = Vec2f(way.x / LASTS, way.y / LASTS - GRAVITY * LASTS * 0.5f);
+							playSound(SFX_ROLL);
+						}
+						mecha.mSpeed.y += GRAVITY;
+						mecha.mPosition += mecha.mSpeed;
+						mecha.mFrame = (mecha.mSpeed.y < 0.0f) ? RISE : FALL;
+						if (mecha.mSpeed.y > 0.0f && mecha.mPosition.y >= getOntoEmerald().y)
 						{
 							mecha.mSpeed = Vec2f(0.0f, 0.0f);
+							mecha.mPosition = getOntoEmerald();
+							playSound(SFX_CLANG);
 							enter(Move::CHARGES);
 						}
 						break;
@@ -1000,9 +1053,11 @@ namespace n3ds
 					{
 						const bool isFirst = (gBanner == 0);
 						const int until = isFirst ? (((gAttempts > 1 && gWasSecond && mecha.mAge < 700) ? 330 : INTRO) - mecha.mSongAge) : (80 - ticks);
-						flyTo(gEmerald.mPosition + Vec2f(0.0f, 4.0f), 3.0f);
-						mecha.mFrame = POWER + ((ticks / 4) & 1);
+						mecha.mPosition = getOntoEmerald();
+						mecha.mFrame = (ticks < 8) ? CROUCH : (POWER + ((ticks / 4) & 1));
 						gEmerald.mShine = 4;
+						if (ticks % 6 == 2)
+							shoot(Shot::What::ZAP, gEmerald.mPosition + Vec2f((float)(dice(44) - 22), (float)(dice(16) - 8)), Vec2f(0.0f, -3.4f));		// Out of it, and up into him
 						if (ticks % 10 == 1)
 							playSound(SFX_POWER);
 						if (ticks % 5 == 0)
@@ -1410,6 +1465,7 @@ namespace n3ds
 				{
 					RMX_LOG_INFO("Mecha Sonic: beaten after " << gFrames / 60 << " seconds and " << gAttempts << " attempts");
 					gEmerald.mLeaves = true;
+					gEmerald.mSpeed = 0.0f;
 					if (gEmerald.mIsThere)
 						say("MY MECHA! ...At least I still have the emerald. BYE!", 170);
 					protect(200);
@@ -1453,31 +1509,108 @@ namespace n3ds
 				}
 			}
 
+			void moveClaw(const Vec2f& goal, float fastest)
+			{
+				gEmerald.mClaw.x += clamp((goal.x - gEmerald.mClaw.x) * 0.06f, -fastest, fastest);
+				gEmerald.mClaw.y += clamp((goal.y - gEmerald.mClaw.y) * 0.06f, -fastest, fastest);
+			}
+
+			bool isClawAt(const Vec2f& goal, float distance)  { return std::fabs(gEmerald.mClaw.x - goal.x) < distance && std::fabs(gEmerald.mClaw.y - goal.y) < distance; }
+
+			// Down to where it lies, and then it's his again
+			void fetchEmerald(float fastest)
+			{
+				moveClaw(gEmerald.mPosition, fastest);
+				if (!isClawAt(gEmerald.mPosition, 5.0f))
+					return;
+				gEmerald.mClaw = gEmerald.mPosition;
+				gEmerald.mPlace = Emerald::Place::CLAW;
+				playSound(SFX_CLANG);
+			}
+
 			void updateEmerald()
 			{
+				using Place = Emerald::Place;
 				if (!gEmerald.mIsThere)
 					return;
 				gEmerald.mShine = std::max(gEmerald.mShine - 1, 0);
 				++gEmerald.mAge;
+				if (gEmerald.mPlace == Place::FALLS)
+				{
+					gEmerald.mSpeed += GRAVITY;
+					gEmerald.mPosition.y += gEmerald.mSpeed;
+					const float floor = getGround(gEmerald.mPosition.x) - EMERALD_BOTTOM;
+					if (gEmerald.mPosition.y >= floor)
+					{
+						gEmerald.mPosition.y = floor;
+						for (int k = -1; k <= 1; k += 2)
+							shoot(Shot::What::ZAP, Vec2f(gEmerald.mPosition.x + (float)k * 24.0f, floor + EMERALD_BOTTOM - 6.0f), Vec2f((float)k * 1.4f, -0.8f), 1);		// Dust
+						if (gEmerald.mSpeed > 2.0f)
+						{
+							// It's heavy, so that's only a tiny jump
+							playSound(SFX_CRASH);
+							gEmerald.mSpeed *= -0.3f;
+							gEmerald.mShine = 30;
+						}
+						else
+						{
+							gEmerald.mSpeed = 0.0f;
+							gEmerald.mPlace = Place::LIES;
+						}
+					}
+				}
 				if (gEmerald.mLeaves)
 				{
 					// He's a lot faster when it's about himself
 					if (gMecha.mMove == Move::EXPLODES && gMecha.mStep == 0)
 						return;
+					if (gEmerald.mPlace != Place::CLAW)
+					{
+						if (gEmerald.mPlace == Place::LIES)
+							fetchEmerald(7.0f);
+						return;
+					}
 					gEmerald.mSpeed = std::max(gEmerald.mSpeed - 0.05f, -4.0f);
-					gEmerald.mPosition.y += gEmerald.mSpeed;
-					gEmerald.mPosition.x -= gEmerald.mSpeed * 0.8f;
+					gEmerald.mClaw.y += gEmerald.mSpeed;
+					gEmerald.mClaw.x -= gEmerald.mSpeed * 0.8f;
+					gEmerald.mPosition = gEmerald.mClaw;
 					if (gEmerald.mPosition.y < getGround(getMiddle()) - 400.0f)
 						gEmerald.mIsThere = false;
 					return;
 				}
+
 				// Down when it's needed, and otherwise out of the way
 				const Move move = gMecha.mMove;
-				const bool isNeeded = (move == Move::REBOOTS || move == Move::LEAPS || move == Move::CHARGES || (move == Move::EXHAUSTED && (gMecha.mTicks > 40 || gMecha.mTaken > 0)));
-				const float goalY = getGround(getMiddle()) - (isNeeded ? 80.0f : 205.0f) + std::sin((float)gMecha.mAge * 0.04f) * 4.0f;
-				const float goalX = getMiddle() + (isNeeded ? 0.0f : std::sin((float)gMecha.mAge * 0.008f) * 90.0f);
-				gEmerald.mPosition.x += clamp((goalX - gEmerald.mPosition.x) * 0.06f, -3.4f, 3.4f);
-				gEmerald.mPosition.y += clamp((goalY - gEmerald.mPosition.y) * 0.06f, -3.4f, 3.4f);
+				const bool isWanted = (move == Move::REBOOTS || move == Move::LEAPS || move == Move::CHARGES || (move == Move::EXHAUSTED && (gMecha.mTicks > 40 || gMecha.mTaken > 0)));
+				if (isWanted && !gEmerald.mIsWanted && gEmerald.mPlace == Place::CLAW)
+				{
+					// Not on his head, and not in the middle: there, he'd be behind Robotnik afterwards
+					gEmerald.mDropX = getMiddle() + ((gMecha.mPosition.x > getMiddle()) ? -84.0f : 84.0f);
+				}
+				gEmerald.mIsWanted = isWanted;
+				gEmerald.mUnwanted = isWanted ? 0 : (gEmerald.mUnwanted + 1);
+				const float sway = std::sin((float)gMecha.mAge * 0.04f) * 4.0f;
+				if (gEmerald.mPlace == Place::CLAW && isWanted)
+				{
+					const Vec2f goal(gEmerald.mDropX, getGround(gEmerald.mDropX) - 116.0f);
+					moveClaw(goal, 4.0f);
+					if (isClawAt(goal, 4.0f))
+					{
+						gEmerald.mPlace = Place::FALLS;
+						gEmerald.mSpeed = 0.0f;
+						playSound(SFX_BOUNCE);
+					}
+				}
+				else if (gEmerald.mPlace == Place::LIES && gEmerald.mUnwanted > 70)			// Not through Mecha Sonic, who just took off from it
+				{
+					fetchEmerald(4.0f);
+				}
+				else
+				{
+					moveClaw(Vec2f(getMiddle() + std::sin((float)gMecha.mAge * 0.008f) * 90.0f, getGround(getMiddle()) - 205.0f + sway), 3.4f);
+				}
+				if (gEmerald.mPlace == Place::CLAW)
+					gEmerald.mPosition = gEmerald.mClaw;
 			}
 		}
 
@@ -1585,15 +1718,16 @@ namespace n3ds
 				// It hangs in the claw of Robotnik's Egg Mobile
 				robotnikraid::prepareRobotnik();
 				const float swing = std::sin((float)gEmerald.mAge * 0.05f) * 1.5f;
-				const float x = gEmerald.mPosition.x, y = gEmerald.mPosition.y - CLAW_ABOVE;
-				const float top = gEmerald.mPosition.y - MOBILE_ABOVE;
+				const bool isShut = (gEmerald.mPlace == Emerald::Place::CLAW);
+				const float x = gEmerald.mClaw.x, y = gEmerald.mClaw.y - CLAW_ABOVE;
+				const float top = gEmerald.mClaw.y - MOBILE_ABOVE;
 				for (float bottom = y - 15.0f; bottom > top + 6.0f; bottom -= 32.0f)
 					spriteManager.drawCustomSprite(gClawKeys[CHAIN], toScreen(x, bottom - 32.0f), 0, 0x40, QUEUE_EMERALD - 2);
-				spriteManager.drawCustomSprite(gClawKeys[CLAW_SHUT_BACK], toScreen(x, y), 0, 0x40, QUEUE_EMERALD - 1);
-				spriteManager.drawCustomSprite(gClawKeys[CLAW_SHUT], toScreen(x, y), 0, 0x40, QUEUE_EMERALD + 1);
+				spriteManager.drawCustomSprite(gClawKeys[isShut ? CLAW_SHUT_BACK : CLAW_OPEN_BACK], toScreen(x, y), 0, 0x40, QUEUE_EMERALD - 1);
+				spriteManager.drawCustomSprite(gClawKeys[isShut ? CLAW_SHUT : CLAW_OPEN], toScreen(x, y), 0, 0x40, QUEUE_EMERALD + 1);
 				const Vec2i place = toScreen(x + swing, top);
 				const bool isShocked = gEmerald.mLeaves && (mecha.mMove == Move::EXPLODES);
-				robotnikraid::drawRobotnik(isShocked ? 2 : (gWords.mFrames > 10) ? ((mecha.mAge / 6) & 1) : 0, place.x, place.y, (getCharacter().x > gEmerald.mPosition.x));
+				robotnikraid::drawRobotnik(isShocked ? 2 : (gWords.mFrames > 10) ? ((mecha.mAge / 6) & 1) : 0, place.x, place.y, (getCharacter().x > x));
 			}
 			for (const Shot& shot : gShots)
 			{
@@ -1601,7 +1735,10 @@ namespace n3ds
 				switch (shot.mWhat)
 				{
 					case Shot::What::ORB:	drawEffect((shot.mAge < 6) ? ORB : (shot.mAge < 12) ? (ORB + 1) : (shot.mAge & 2) ? (ORB + 2) : (ORB + 3), x, y, QUEUE + 2, false, true);  break;
-					case Shot::What::STAR:	drawEffect(RING_SHOT, x, y, QUEUE + 2, false, false, ((shot.mAge / 3) & 1) ? Color(1.0f, 0.5f, 0.3f) : Color(1.0f, 0.25f, 0.2f), (float)shot.mAge * 0.2f, 1.25f);  break;		// Nobody should want to collect these
+					case Shot::What::STAR:
+						if (gSpikeKey != 0)
+							spriteManager.drawCustomSprite(gSpikeKey, toScreen(x, y), 0, 0x40, QUEUE + 2, ((shot.mAge / 3) & 1) ? Color::WHITE : Color(1.0f, 0.7f, 0.5f), std::atan2(shot.mSpeed.y, shot.mSpeed.x), 1.25f);
+						break;
 					case Shot::What::SCRAP:	drawEffect(SCRAP + shot.mKind, x, y, QUEUE + 2, false, false, Color::WHITE, (float)shot.mAge * 0.3f, 1.6f);  break;
 					case Shot::What::ZAP:	drawEffect((shot.mKind == 1) ? (DUST + std::min(shot.mAge / 5, 2)) : (SPARK + std::min(shot.mAge / 8, 2)), x, y, QUEUE + 2, false, false, Color::WHITE, 0.0f, (shot.mKind == 1) ? 1.0f : 1.8f);  break;
 					case Shot::What::WAVE:	drawEffect(((shot.mAge / 3) & 1) ? JET : (JET + 1), x, y, QUEUE + 2, false, true, Color::WHITE, -1.5708f, 0.8f);  break;
@@ -1705,7 +1842,7 @@ namespace n3ds
 
 			if (gWords.mFrames > 0 && gEmerald.mIsThere)
 			{
-				const Vec2i place = toScreen(gEmerald.mPosition.x, gEmerald.mPosition.y - MOBILE_ABOVE);
+				const Vec2i place = toScreen(gEmerald.mClaw.x, gEmerald.mClaw.y - MOBILE_ABOVE);
 				drawSpeech(drawer, width, height, gWords.mText, gWords.mAge, gWords.mFrames, Vec2i(place.x, place.y + pictureTop - 40));
 			}
 

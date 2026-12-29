@@ -1237,7 +1237,9 @@ namespace n3ds
 		{
 			prepare();
 			Locked lock;
-			gSession = Session(false, gMyId, gMyName, number, gCharacter);
+			Session session(false, gMyId, gMyName, number, gCharacter);
+			session.takeGuestsFrom(gSession);		// Who they know, and who they'd like to be. Otherwise nobody from a mod is allowed on board
+			gSession = std::move(session);
 			gJoin = number;
 			if (gState == LinkState::SEARCHING)
 				gState = LinkState::JOINING;

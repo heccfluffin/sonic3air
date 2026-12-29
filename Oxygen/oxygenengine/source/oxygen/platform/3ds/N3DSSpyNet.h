@@ -81,6 +81,7 @@ namespace n3ds
 			void setCharacter(uint8_t character);			// Guests get it if it's still free
 			// Characters from mods: only those that everybody here has. The seat stays, it's only for the looks
 			void setKnownGuests(const std::vector<uint32_t>& ids);
+			void takeGuestsFrom(const Session& other)		{ mKnownGuests = other.mKnownGuests; mLook = other.mLook; }
 			const std::vector<uint32_t>& getCommonGuests() const	{ return mCommonGuests; }
 			void setLook(const guests::Look& look);
 			bool isTaken(const guests::Look& look) const;

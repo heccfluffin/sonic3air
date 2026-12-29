@@ -414,7 +414,11 @@ namespace n3ds
 				float target = isEnding ? 420.0f : 62.0f;
 				if (!isEnding && gTicks % 230 > 200 && ((gTicks / 5) & 1))
 					target = 34.0f;
-				gLight += clamp(target - gLight, -11.0f, isEnding ? 14.0f : 6.0f);
+				// The stars of invincibility light everything up, until shortly before they're gone
+				const bool isShining = (emu().readMemory8(0xffffb02b) & 0x02) != 0 && emu().readMemory8(0xffffb035) > 8;
+				if (isShining)
+					target = 480.0f;
+				gLight += clamp(target - gLight, -11.0f, (isEnding || isShining) ? 14.0f : 6.0f);
 				// Drawn right here instead of with "gpu::setLight", so that there can still be something in the dark
 				const int STEP = 4;
 				for (int y = 0; y < height && gLight < 400.0f; y += STEP)
