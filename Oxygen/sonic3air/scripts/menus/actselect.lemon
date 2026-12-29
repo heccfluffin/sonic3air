@@ -473,7 +473,7 @@ function void ActSelect.Menu(u8 fadeInMethod)
 			}
 		}
 
-		if (Input.buttonPressed(BUTTON_START) || Input.buttonPressed(BUTTON_A))
+		if (Input.buttonPressed(BUTTON_START))
 		{
 			result = (selectedEntry == 3) ? RESULT_GO_BACK : RESULT_START_GAME
 		}

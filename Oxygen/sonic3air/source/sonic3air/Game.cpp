@@ -400,6 +400,15 @@ void Game::startIntoDataSelect()
 	startIntoGameInternal();
 }
 
+#if defined(PLATFORM_3DS)
+namespace
+{
+	bool gInActSelect = false;			// In the act select itself, not in the act started from there
+	bool gActSelectReady = false;		// The A button has been let go since then
+	uint8 gActSelectGameMode = 0;
+}
+#endif
+
 void Game::startIntoActSelect()
 {
 	mMode = Mode::ACT_SELECT;
@@ -408,6 +417,11 @@ void Game::startIntoActSelect()
 	simulation.resetIntoGame("EntryFunctions.actSelectMenu");
 
 	startIntoGameInternal();
+#if defined(PLATFORM_3DS)
+	gInActSelect = true;
+	gActSelectReady = false;
+	gActSelectGameMode = EmulatorInterface::instance().readMemory8(0xfffff600);
+#endif
 }
 
 void Game::startIntoLevel(Mode mode, uint32 submode, uint16 zoneAndAct, uint8 characters, bool chaosChallenge)
@@ -743,6 +757,22 @@ void Game::onUpdateControls()
 		if (controlsIn.getGamepad(0).isPressed(ControlsIn::Button::A))
 			controlsIn.addInputFlags(0, (uint16)ControlsIn::Button::START);
 	}
+
+	// The same for the act select, that's a part of the game's scripts as well. Not with the press that has just opened it, and only until
+	// a level starts (the game mode in there can still be the one of the last level, so its change is what counts)
+	if (gInActSelect && mMode == Mode::ACT_SELECT)
+	{
+		const uint8 gameMode = EmulatorInterface::instance().readMemory8(0xfffff600);
+		if (gameMode != gActSelectGameMode && (gameMode & 0x7f) == 0x0c)
+			gInActSelect = false;
+		gActSelectGameMode = gameMode;
+
+		ControlsIn& controlsIn = ControlsIn::instance();
+		if (!controlsIn.getGamepad(0).isPressed(ControlsIn::Button::A))
+			gActSelectReady = true;
+		else if (gActSelectReady && gInActSelect)
+			controlsIn.addInputFlags(0, (uint16)ControlsIn::Button::START);
+	}
 #endif
 }
 
@@ -1038,6 +1068,7 @@ void Game::startIntoGameInternal()
 	mReceivedTimeAttackFinished = false;
 	mSkippableCutsceneFrames = 0;
 #if defined(PLATFORM_3DS)
+	gInActSelect = false;
 	n3ds::norbert::reset();
 #endif
 
