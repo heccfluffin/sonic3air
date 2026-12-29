@@ -897,14 +897,17 @@ namespace n3ds
 
 		std::string getSubtitle(const char* zoneName)
 		{
+			const bool isPainted = (gTrip.mTheme == madeact::SNOW_ZONE || gTrip.mTheme == madeact::TUNE_ZONE);
 			if (gTrip.mKind == Journey::SINGLE)
-				return String(0, "Brand-new, built from %s", zoneName).toStdString();
+				return isPainted ? std::string("Brand-new, and painted by the machine itself") : String(0, "Brand-new, built from %s", zoneName).toStdString();
 			if (gTrip.mKind == Journey::DUEL)
 				return "Someone wants to be the only Sonic...";
 			if (gTrip.mHasArena)
 				return String(0, "Act %d: something waits at the end...", gTrip.mIndex + 1).toStdString();
 			if (gTrip.mKind == Journey::GAUNTLET)
 				return (gTrip.mIndex == 0) ? std::string("3 lives. How far will you get?") : String(0, (gTrip.mLives == 1) ? "Act %d, and it's your last life!" : "Act %d, with %d lives left", gTrip.mIndex + 1, gTrip.mLives).toStdString();
+			if (isPainted)
+				return String(0, "Act %d of %d, painted by the machine", gTrip.mIndex + 1, machine::ZONE_ACTS).toStdString();
 			return String(0, "Act %d of %d, built from %s", gTrip.mIndex + 1, machine::ZONE_ACTS, zoneName).toStdString();
 		}
 	}

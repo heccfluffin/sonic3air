@@ -98,6 +98,9 @@ void ControllerSetupMenu::initialize()
 		entry.addOption("Switch", 2);
 		entry.mMarginAbove += 5;
 		entry.setSelectedIndexByValue(ConfigurationImpl::instance().mGamepadVisualStyle);
+	#if defined(PLATFORM_3DS)
+		entry.setVisible(false);		// The console's own buttons are the only ones there
+	#endif
 
 		const bool isGamepad = (nullptr != getSelectedDevice() && getSelectedDevice()->mType == InputConfig::DeviceType::GAMEPAD);
 		entry.setVisible(isGamepad);
@@ -219,7 +222,9 @@ void ControllerSetupMenu::update(float timeElapsed)
 					case ::CONTROLLER_SELECT:
 					{
 						const bool isGamepad = (nullptr != getSelectedDevice() && getSelectedDevice()->mType == InputConfig::DeviceType::GAMEPAD);
+					#if !defined(PLATFORM_3DS)
 						mMenuEntries.getEntryByData(::VISUAL_STYLE)->setVisible(isGamepad);
+					#endif
 						break;
 					}
 

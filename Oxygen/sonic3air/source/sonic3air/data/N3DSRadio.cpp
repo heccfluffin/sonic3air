@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSRadio.h"
+#include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/N3DSGear.h"
 
 #include "oxygen/application/Application.h"
@@ -60,11 +61,28 @@ namespace n3ds
 				{ "Endless Mine",		0x24, "The way out? What way out?" },
 				{ "Special Stage",		0x1c, "Get blue spheres. Leave me the emerald." },
 				{ "Data Select",		0x2f, "You've heard it. Longer than you'd admit." },
-				{ "Big Arms",			0x30, "And now: ME!" }
+				{ "Big Arms",			0x30, "And now: ME!" },
+				{ "Frostpine 1",		0x20, "A forest without a single badnik in it. Outrageous!", 0 },
+				{ "Frostpine 2",		0x20, "This cave has a wonderful echo. ROBOTNIK! ...Nik! ...Nik!", 1 },
+				{ "Chimewood 1",		0x20, "A flower played this one. I've had it arrested.", 2 },
+				{ "Chimewood 2",		0x20, "Wind me up and I'll dance. No, don't write that down.", 3 },
+				{ "Pressworks",			0x20, "My favorite: factory noises! Oh, and some music.", 4 },
+				{ "Hauntville",			0x20, "I am NOT scared. Keep a light on anyway.", 5 },
+				{ "Ironkeep",			0x20, "At last, a march that's worthy of me!", 6 },
+				{ "Lucky Grove",		0x20, "The house always wins. I AM the house.", 7 },
+				{ "Skyline",			0x20, "One day, every one of these lights will be mine.", 8 }
 			};
 
 			const uint32 MUSIC_TABLE = 0x005f82;		// Which music each act has, see "PlayMusicAfterLevelResults"
 			uint8 gApplied = 0;							// The radio's music that's the act's own right now
+			int gOwnSong = -1;							// What plays instead of Azure Lake's song
+
+			void setOwnSong(int number)
+			{
+				if (gOwnSong != number)
+					AudioOut::instance().setOwnSong(number);
+				gOwnSong = number;
+			}
 			bool gPlaying = false;
 
 			inline EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
@@ -112,6 +130,10 @@ namespace n3ds
 			const uint8 zone = emulatorInterface.readMemory8(0xfffffe10);
 			const int station = getStation();
 			gPlaying = false;
+			if (!allowed)
+				gOwnSong = -2;			// Who knows? The Act Machine takes care of that itself
+			else if ((emulatorInterface.readMemory8(0xfffff600) & 0x7f) != 0x0c || zone > 0x0b || gOwnSong == -2)
+				setOwnSong(-1);
 			if ((station < 0 && gApplied == 0) || !allowed || emulatorInterface.readMemory8(0xfffff600) != 0x0c || zone > 0x0b)
 				return;
 			// Not before the act has really started, and not in a boss fight. Where there can be an intro, not before that's over
@@ -125,8 +147,10 @@ namespace n3ds
 			const uint8 own = emulatorInterface.readMemory8(MUSIC_TABLE + (uint32)emulatorInterface.readMemory8(0xffffee4e) * 2 + (emulatorInterface.readMemory8(0xffffee4f) & 1));
 			const uint8 wanted = (station >= 0) ? STATIONS[station].mMusic : own;
 			const uint8 current = emulatorInterface.readMemory8(0xffffff91);		// level.default_music
-			if (current != wanted && current != 0 && (current == own || current == gApplied))
+			const int wantedSong = (station >= 0) ? STATIONS[station].mOwnSong : -1;
+			if ((current != wanted || gOwnSong != wantedSong) && current != 0 && (current == own || current == gApplied))
 			{
+				setOwnSong(wantedSong);
 				emulatorInterface.writeMemory8(0xffffff91, wanted);
 				chooseMusic();
 				RMX_LOG_INFO("Egg Radio: music " << rmx::hexString(wanted, 2) << " (instead of " << rmx::hexString(current, 2) << ")");

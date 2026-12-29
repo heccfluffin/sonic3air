@@ -20,8 +20,9 @@ namespace n3ds
 			const char* mName;
 			uint8 mMusic;			// The game's own number for it
 			const char* mLine;		// What Robotnik, its only host, says about it
+			int8 mOwnSong = -1;		// One of those made for this port
 		};
-		static const int NUM_STATIONS = 32;
+		static const int NUM_STATIONS = 41;
 		const Station& getStation(int index);
 
 		void setStation(int index);		// -1 turns it off: the act gets its own music back

@@ -18,6 +18,11 @@
 	#include "icecave_smps.h"
 	#include "chimewood_smps.h"
 	#include "musicbox_smps.h"
+	#include "pressworks_smps.h"
+	#include "hauntville_smps.h"
+	#include "ironkeep_smps.h"
+	#include "luckygrove_smps.h"
+	#include "skyline_smps.h"
 	#include "oxygen/simulation/EmulatorInterface.h"
 #endif
 #include "oxygen/application/Configuration.h"
@@ -74,7 +79,7 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 			mCompressedContent.assign(meeting_smps, meeting_smps + meeting_smps_size);
 			mHasLayers = true;
 		}
-		else if (filename == L"n3ds:quiz" || filename == L"n3ds:cornered" || filename == L"n3ds:wawario" || filename == L"n3ds:frostpine" || filename == L"n3ds:icecave" || filename == L"n3ds:chimewood" || filename == L"n3ds:musicbox")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
+		else if (filename == L"n3ds:quiz" || filename == L"n3ds:cornered" || filename == L"n3ds:wawario" || filename == L"n3ds:frostpine" || filename == L"n3ds:icecave" || filename == L"n3ds:chimewood" || filename == L"n3ds:musicbox" || filename == L"n3ds:pressworks" || filename == L"n3ds:hauntville" || filename == L"n3ds:ironkeep" || filename == L"n3ds:luckygrove" || filename == L"n3ds:skyline")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
 		{
 			if (filename == L"n3ds:quiz")
 				mCompressedContent.assign(quiz_smps, quiz_smps + quiz_smps_size);
@@ -88,6 +93,16 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 				mCompressedContent.assign(chimewood_smps, chimewood_smps + chimewood_smps_size);
 			else if (filename == L"n3ds:musicbox")
 				mCompressedContent.assign(musicbox_smps, musicbox_smps + musicbox_smps_size);
+			else if (filename == L"n3ds:pressworks")
+				mCompressedContent.assign(pressworks_smps, pressworks_smps + pressworks_smps_size);
+			else if (filename == L"n3ds:hauntville")
+				mCompressedContent.assign(hauntville_smps, hauntville_smps + hauntville_smps_size);
+			else if (filename == L"n3ds:ironkeep")
+				mCompressedContent.assign(ironkeep_smps, ironkeep_smps + ironkeep_smps_size);
+			else if (filename == L"n3ds:luckygrove")
+				mCompressedContent.assign(luckygrove_smps, luckygrove_smps + luckygrove_smps_size);
+			else if (filename == L"n3ds:skyline")
+				mCompressedContent.assign(skyline_smps, skyline_smps + skyline_smps_size);
 			else
 				mCompressedContent.assign(cornered_smps, cornered_smps + cornered_smps_size);
 			const size_t VOICE_SIZE = 25;

@@ -5808,7 +5808,17 @@ namespace n3ds
 					0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
 					0x20, 0x21, 0x22, 0x23, 0x24		// Those of the Competition mode
 				};
-				act.mMusic = SONGS[random.get((int)sizeof(SONGS))];
+				const int NUM_LOOSE = NUM_OWN_SONGS - FIRST_LOOSE_SONG;
+				const int song = random.get((int)sizeof(SONGS) + NUM_LOOSE * 2);		// Those that can only be heard here come up more often
+				if (song < (int)sizeof(SONGS))
+				{
+					act.mMusic = SONGS[song];
+				}
+				else
+				{
+					act.mMusic = SNOW_MUSIC;
+					act.mOwnSong = (int8_t)(FIRST_LOOSE_SONG + (song - (int)sizeof(SONGS)) / 2);
+				}
 				if (random.chance(55))
 					act.mWeather = (Weather)random.between(1, (int)Weather::BUBBLES);
 				if (act.mZone != 9 && random.chance(60))		// In Lava Reef, there's rock behind everything anyway
@@ -5830,6 +5840,7 @@ namespace n3ds
 				if (isPark(theme))
 				{
 					act.mMusic = BALLOON_PARK;
+					act.mOwnSong = -1;
 					act.mWeather = Weather::CONFETTI;
 					act.mBackdrop = Backdrop::OWN;
 					act.mHue = ((seed & 1) == 0) ? 0 : act.mHue;
@@ -5850,6 +5861,8 @@ namespace n3ds
 					act.mBackdrop = Backdrop::OWN;
 					act.mHue = 0;
 				}
+				if (act.mSnow != Act::Snow::NONE)
+					act.mOwnSong = (int8_t)((int)act.mSnow - 1);
 				act.mBottom = std::min((theme.mLowestRow + 2) * PIECE, NUM_ROWS * PIECE);
 				Builder builder(act, theme, zone, seed);
 				Random& random = builder.mRandom;

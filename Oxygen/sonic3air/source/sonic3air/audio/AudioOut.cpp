@@ -8,6 +8,7 @@
 
 #include "sonic3air/pch.h"
 #include "sonic3air/audio/AudioOut.h"
+#include "oxygen/platform/3ds/N3DSMadeAct.h"
 #include "sonic3air/audio/CustomAudioMixer.h"
 #include "sonic3air/data/SharedDatabase.h"
 #include "sonic3air/ConfigurationImpl.h"
@@ -274,23 +275,28 @@ uint64 AudioOut::prepareWawarioMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
-uint64 AudioOut::prepareSnowMusic(int number)
+void AudioOut::setOwnSong(int number)
 {
-	static const std::string SONG_KEYS[4] = { "n3ds_frostpine_music", "n3ds_icecave_music", "n3ds_chimewood_music", "n3ds_musicbox_music" };
-	number = clamp(number, 0, 3);
 #if defined(PLATFORM_3DS)
-	// The Act Machine's snow zone: a forest, and the cave below it. And the zone made of music.
-	//  See build/_3ds/music/frostpine.py, icecave.py, chimewood.py and musicbox.py
-	static bool isAdded[4] = { false, false, false, false };
-	static const wchar_t* const FILES[4] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox" };
-	if (!isAdded[number])
+	// The first four belong to the zones Frostpine and Chimewood, two acts each; the others can come up in any act. See build/_3ds/music
+	static const int NUM_SONGS = 9;
+	static const wchar_t* const FILES[NUM_SONGS] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox", L"n3ds:pressworks", L"n3ds:hauntville", L"n3ds:ironkeep", L"n3ds:luckygrove", L"n3ds:skyline" };
+	static_assert(n3ds::madeact::NUM_OWN_SONGS == NUM_SONGS, "A song is missing here");
+	static uint64 keys[NUM_SONGS] = {};
+	if (number < 0 || number >= NUM_SONGS)
 	{
-		isAdded[number] = true;
-		mAudioCollection.addEmulatedMusicFile(SONG_KEYS[number], FILES[number], 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		setReplacement(0, 0);
+		return;
+	}
+	if (keys[number] == 0)
+	{
+		const std::string name = *String(0, "n3ds_own_song_%d", number);
+		keys[number] = rmx::getMurmur2_64(name);
+		mAudioCollection.addEmulatedMusicFile(name, FILES[number], 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
 		determineActiveSourceRegistrations();
 	}
+	setReplacement(n3ds::madeact::SNOW_MUSIC, keys[number]);
 #endif
-	return rmx::getMurmur2_64(SONG_KEYS[number]);
 }
 
 void AudioOut::setReplacement(uint64 sfxId, uint64 replacement)

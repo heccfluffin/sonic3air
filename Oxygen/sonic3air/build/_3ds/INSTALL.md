@@ -396,10 +396,12 @@ in zones you've already reached. They count in a normal game and in Act Select.
   row while something's still missing, and every eighth new figure brings a bonus box. All of them are worth 5,000 rings and 1,000 XP, all of them in gold
   20,000 rings. Saved in `savedata/3ds_capsules.txt`.
 - **Act Machine:** builds a new act each time, from the pieces of a real one: Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden,
-  Lava Reef, Death Egg, Robotnikland, his own theme park, or Frostpine, a snowy forest and an ice cave made just for this port. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
+  Lava Reef, Death Egg, Robotnikland, his own theme park, or one of two zones that are made just for this port: Frostpine, a snowy forest and an ice cave, and Chimewood, a garden
+  made of instruments with piano keys as its ground, and the inside of a giant music box. The ground and the instruments there can be played. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
   gaps to fall down. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
   balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Look for caves, too: a glimmer in the wall means that somebody hides in there. Each act has a name of its own, and a goal sign at the end. The game makes sure there's always a way through.
+  Any song of the game can play there, and five that were made for this port: Pressworks, Hauntville, Ironkeep, Lucky Grove and Skyline.
   A big stone head with a bulging eye in a wall? Three hits, and it opens the way. And not every pit is bottomless: follow the rings.
   Each act pays rings and XP, more with a better medal (C, B, A or S: be quick, collect rings, don't get hurt). The first one of the day pays twice, and
   every tenth one brings a Bonus Box. After the goal, **A** goes on with another act and **SELECT** goes back to the menu.
@@ -642,7 +644,7 @@ color themes.
     all pets, and friendship grows twice as fast with five of them and three times with fifteen. It never
     gets sad or runs away, and you can change pets at any time: each one remembers its friend. In Time Attack and races it stays at home, and in the
     Chaos Challenge and Ring Rush it's only there to look cute. With a friend nearby, their pet comes to visit.
-- **Radio:** plays any zone's music in every act, instead of the act's own. Boss fights, invincibility and the like keep theirs, and so does the
+- **Radio:** plays any zone's music in every act, or one of nine songs made for this port, instead of the act's own. Boss fights, invincibility and the like keep theirs, and so does the
   Chaos Challenge.
 - **Log:** who you've met, how often, and how your races went, along with all rings you've collected.
 - **With mods:** friends with mods show up as "with mods". A character or zone that only exists in a mod shows a stand-in face

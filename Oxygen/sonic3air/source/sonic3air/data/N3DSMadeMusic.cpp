@@ -247,6 +247,7 @@ namespace n3ds
 			bool gWasInAir = false;
 			int gFallSpeed = 0;
 			int gLastKey = -1;
+			int gScale = 0;					// How many keys in a row, from the lowest one on
 			int gFrames = 0;
 
 			inline EmulatorInterface& emu()  { return Application::instance().getSimulation().getCodeExec().getEmulatorInterface(); }
@@ -299,6 +300,7 @@ namespace n3ds
 			gPlayers.resize(act.mDecors.size());
 			gWasInAir = false;
 			gLastKey = -1;
+			gScale = 0;
 			paintNotes(gIsBox);
 			const int set = gIsBox ? 1 : 0;
 			if (!gStarted[set])
@@ -359,7 +361,20 @@ namespace n3ds
 				{
 					const int key = tunezone::getKey(std::max(x, 0));
 					play(KEYS + key, volume);
+					// All seven of them, one after the other: whoever can do that has earned a little concert
+					gScale = (key == 0) ? 1 : (gScale > 0 && key == gLastKey + 1) ? (gScale + 1) : (gScale > 0 && key == gLastKey) ? gScale : 0;
 					gLastKey = key;
+					if (gScale == 7)
+					{
+						gScale = 0;
+						play(gIsBox ? (int)BOX_SOLO : (int)SOLO, 0.6f);
+						for (int i = 0; i < 18; ++i)
+							addNote((float)(x - 80 + (i * 53) % 160), (float)(y - 10 - (i * 29) % 70), i * 4);
+						emulatorInterface.writeMemory16(0xfffffe20, (uint16)std::min(emulatorInterface.readMemory16(0xfffffe20) + 50, 999));
+						emulatorInterface.writeMemory8(0xfffffe1d, emulatorInterface.readMemory8(0xfffffe1d) | 0x80);
+						AudioOut::instance().playAudioDirect(0xb3, AudioOut::SoundRegType::SOUND);
+						RMX_LOG_INFO("Act Machine: a perfect scale");
+					}
 				}
 				addNote((float)x + (float)((gFrames & 1) ? 6 : -6), (float)(y + 4), 0);
 			}

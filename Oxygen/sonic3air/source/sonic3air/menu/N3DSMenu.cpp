@@ -5530,7 +5530,7 @@ void N3DSMenu::renderCredits(float alpha)
 			{ "WAWARIO", "A fan character, let in by heccfluffin", "Nobody else would have! The MIDI behind his theme is by MrCheese_-" },
 			{ "ROLES IN EGGSPIONAGE", "Town of Us (eDonnes124)", "Many of them are inspired by that mod for Among Us" },
 			{ "ESPIO: THE SPRITES OF MANY PEOPLE", "Geo the Fox, Deebs, Tanuke, Radth, Silverbolt", "Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash,\nCylent Nite, Sparks, Darkshrine, T0ms0nic, Fox Omega, Bonzai,\nDamien, Zach \"Zin\" Furr, Tails Fox, MKAmeX, Motoroach,\nDolphman" },
-			{ "", "", "" }
+			{ "CHIMEWOOD, HAUNTVILLE, IRONKEEP, LUCKY GROVE, SKYLINE...", "Claude", "More songs for this port. They're in the Act Machine, and on the Egg Radio" }
 		},
 		{
 			{ "TRIP: THE SPRITES OF MANY PEOPLE", "miniluv73, sleppyspirit, guerreroend", "Selphy Geumja, zacky4209, emeraldbonus, benkoopa, sjett34,\nTarkan809, _sumgaiondicord, ritz_blitz09, kaching720, Rookie,\ndeltaconduit, A+Start, SEGA" },

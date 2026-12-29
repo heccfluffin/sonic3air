@@ -1,4 +1,4 @@
-# What the snow zone's songs share: notes as text, the game's instruments, and the way to its sound driver's bytes.
+# What the songs of the Act Machine's own zones share: notes as text, the game's instruments, and the way to its sound driver's bytes.
 # There's no sound in here, only numbers: the driver takes the instruments that most of the game's songs share, and the drums, from the player's ROM.
 import re, sys
 
@@ -11,17 +11,35 @@ KICK, SNARE, TOM1, TOM2, TOM3, TOM4, CRASH, BOOM = 0x86, 0x81, 0x82, 0x83, 0x84,
 UP = {}
 SINGS = set()
 
+# Chords by their names: the note of the bass, and four others close to each other in the middle
+KINDS = {'': (0, 4, 7), 'm': (0, 3, 7), '7': (0, 4, 7, 10), 'm7': (0, 3, 7, 10), 'M7': (0, 4, 7, 11), 'dim': (0, 3, 6)}
+def chord(name, low='D4'):
+    root, kind = re.match(r'([A-G][#b]?)(.*)', name).groups(); root = N[root]
+    steps = sorted((root + k - p(low)) % 12 + p(low) for k in KINDS[kind])
+    low = 24 + root + (12 if root < 5 else 0)
+    return low, (steps + [steps[0] + 12])[:4]
+
 class Song:
     def __init__(self, frames, bars):
         self.E8, self.BAR, self.BARS = frames, frames * 8, bars
+        self.swing = False
         self.FM = {k: [] for k in range(1, 6)}; self.PSG = {k: [] for k in range(1, 4)}; self.DAC = []; self.VOICES = []
     def voice(self, bank, k, sings=False):
         self.VOICES.append(bank + k * 25); n = len(self.VOICES) - 1
         if sings: SINGS.add(n)
         return n
-    def fm(self, ch, b, a, l, n, ins, vol, pan=0): self.FM[ch].append((b * self.BAR + round(a * self.E8), max(round(l * self.E8), 2), n + UP.get(ins, 0), ins, vol + 4, pan, 0))
-    def psg(self, ch, b, a, l, n, env, vol): self.PSG[ch].append((b * self.BAR + round(a * self.E8), max(round(l * self.E8), 2), n, env, vol, 0, 0))
-    def drum(self, b, a, n): self.DAC.append((b * self.BAR + round(a * self.E8), n))
+    # With a swing, each second eighth comes late
+    def at(self, a):
+        if not self.swing: return a
+        rest = a % 2
+        return a - rest + (rest * 4 / 3 if rest <= 1 else 4 / 3 + (rest - 1) * 2 / 3)
+    def fm(self, ch, b, a, l, n, ins, vol, pan=0):
+        a, l = self.at(a), self.at(a + l) - self.at(a)
+        self.FM[ch].append((b * self.BAR + round(a * self.E8), max(round(l * self.E8), 2), n + UP.get(ins, 0), ins, vol + 4, pan, 0))
+    def psg(self, ch, b, a, l, n, env, vol):
+        a, l = self.at(a), self.at(a + l) - self.at(a)
+        self.PSG[ch].append((b * self.BAR + round(a * self.E8), max(round(l * self.E8), 2), n, env, vol, 0, 0))
+    def drum(self, b, a, n): self.DAC.append((b * self.BAR + round(self.at(a) * self.E8), n))
     def play(self, ch, start, part, ins, vol, pan=0, up=0, short=.95):
         for k, s in part.items():
             for a, n, l in notes(s): self.fm(ch, start + k, a, l * short, n + up, ins, vol, pan)

@@ -573,8 +573,7 @@ namespace n3ds
 			mademusic::prepare(gAct);
 			if (gAct.mMusic != 0)
 				setMusic(gAct.mMusic);
-			if (gAct.mSnow != madeact::Act::Snow::NONE)
-				AudioOut::instance().setReplacement(madeact::SNOW_MUSIC, AudioOut::instance().prepareSnowMusic((int)gAct.mSnow - 1));
+			AudioOut::instance().setOwnSong(gAct.mOwnSong);
 			titlecard::setName(gAct.mName, gAct.mZone);
 		}
 
@@ -585,7 +584,7 @@ namespace n3ds
 			restorePatches();
 			titlecard::clear();
 			setMusic(-1);
-			AudioOut::instance().setReplacement(0, 0);
+			AudioOut::instance().setOwnSong(-1);
 			setHue(0);
 			madeguests::clear();
 			madevisitors::clear();
