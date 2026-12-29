@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyArt.h"
+#include "sonic3air/menu/N3DSSpyRooms.h"
 #include "sonic3air/menu/N3DSSpyIcons.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/data/N3DSNorbert.h"
@@ -31,120 +32,10 @@ namespace n3ds
 			using gear::rgb;
 			using gear::mix;
 			using romsprites::ArtLoad;
-			using romsprites::LevelPiece;
 			using romsprites::RomSprite;
 
 			const int W = ROOM_WIDTH;
 			const int H = DECK_HEIGHT;
-
-			// The rooms are places from the acts, as they are: a level floor from one side to the other, and what's above it (a bit darker, so that
-			// everybody stands out). Those of an act are below each other
-			#define ROW(y) ((y) * H)
-			#define PLACE(x, floorY, y, shade) { false, x, (floorY) - FLOOR_Y, Recti(0, y, W, FLOOR_Y), shade, 0 }, { false, x, floorY, Recti(0, (y) + FLOOR_Y, W, H - FLOOR_Y), 0, 0 }
-			#define PLATFORM(x, y)		{ false, 0x3d80, 0x0200, Recti(x, y, 128, 32), 0, 0 }		// A whole one, with both of its ends
-			const LevelPiece BATTERY[] =
-			{
-				// Sky Deck, outside
-				{ true,  0x0200, 0x0060, Recti(0, ROW(0), W, H), 0, 0 },
-				PLACE(0x3d00, 0x0280, ROW(0), 30),
-				PLATFORM(236, ROW(0) + 78),
-				// Cargo Hold
-				{ true,  0x0000, 0x01b8, Recti(0, ROW(1), W, H), 60, 0 },
-				PLACE(0x0500, 0x0a80, ROW(1), 40),
-				PLATFORM(104, ROW(1) + 88),
-				// Engine Room
-				{ true,  0x0000, 0x01b8, Recti(0, ROW(2), W, H), 60, 0 },
-				PLACE(0x1f00, 0x0600, ROW(2), 60),
-				{ false, 0x1f00, 0x0600, Recti(384, ROW(2) + FLOOR_Y, 32, H - FLOOR_Y), 0, 0 },
-				PLATFORM(240, ROW(2) + 82)
-			};
-			const LevelPiece BRIDGE[] =
-			{
-				// Below the ship's belly, with a view
-				{ true,  0x0200, 0x0060, Recti(0, 0, W, H), 0, 0 },
-				PLACE(0x3070, 0x0580, 0, 20)
-			};
-			const LevelPiece CASINO[] =
-			{
-				{ true,  0x0000, 0x0100, Recti(0, 0, W, H), 30, 0xff000000 },
-				PLACE(0x0a80, 0x0140, 0, 60)
-			};
-			const LevelPiece GARDEN[] =
-			{
-				{ true,  0x0000, 0x0100, Recti(0, 0, W, H), 20, 0 },
-				PLACE(0x2940, 0x0470, 0, 50),
-				{ false, 0x2940, 0x0466, Recti(0, 125, 176, 27), 0, 0 },
-				{ false, 0x2940, 0x0466, Recti(176, 125, 176, 27), 0, 0 },
-				{ false, 0x2940, 0x0466, Recti(352, 125, 64, 27), 0, 0 }
-			};
-			const LevelPiece ICE[] =
-			{
-				{ true,  0x0000, 0x0100, Recti(0, 0, W, H), 50, 0xff000000 },
-				PLACE(0x3610, 0x0680, 0, 60),
-				{ false, 0x3610, 0x067b, Recti(0, 130, 96, 22), 0, 0 },
-				{ false, 0x3610, 0x067b, Recti(96, 130, 96, 22), 0, 0 },
-				{ false, 0x3610, 0x067b, Recti(192, 130, 96, 22), 0, 0 },
-				{ false, 0x3610, 0x067b, Recti(288, 130, 96, 22), 0, 0 },
-				{ false, 0x3610, 0x067b, Recti(384, 130, 32, 22), 0, 0 }
-			};
-			const LevelPiece CELLAR[] =
-			{
-				{ true,  0x0000, 0x0138, Recti(0, 0, W, H), 70, 0 },
-				PLACE(0x3720, 0x0780, 0, 60),
-				{ false, 0x3752, 0x0753, Recti(176, 90, 48, 45), 0, 0 },
-				{ false, 0x3752, 0x0753, Recti(360, 90, 48, 45), 0, 0 },
-				{ false, 0x0380, 0x067a, Recti(0, 129, W, 23), 0, 0 }
-			};
-			const LevelPiece HALL[] =
-			{
-				// Two more of the golden columns, so that they're on both sides of the table
-				{ true,  0x0000, 0x0000, Recti(0, 0, W, H), 60, 0 },
-				PLACE(0x4070, 0x0400, 0, 50),
-				{ false, 0x4150, 0x0379, Recti(160, 0, 64, FLOOR_Y), 50, 0 },
-				{ false, 0x4150, 0x0400, Recti(160, FLOOR_Y, 64, H - FLOOR_Y), 0, 0 },
-				{ false, 0x4110, 0x0379, Recti(96, 0, 64, H), 20, 0 },
-				{ false, 0x4110, 0x0379, Recti(288, 0, 64, H), 20, 0 }
-			};
-			const LevelPiece POOL[] =
-			{
-				{ true,  0x0000, 0x0060, Recti(0, 0, W, H), 30, 0 },
-				PLACE(0x2a80, 0x0840, 0, 60)
-			};
-			const LevelPiece PYRAMID[] =
-			{
-				{ true,  0x0000, 0x0000, Recti(0, 0, W, H), 40, 0 },
-				PLACE(0x2980, 0x0180, 0, 40)
-			};
-			const LevelPiece BOILERS[] =
-			{
-				{ true,  0x0000, 0x0000, Recti(0, 0, W, H), 40, 0 },
-				PLACE(0x1ae0, 0x05c0, 0, 50)
-			};
-
-			struct Batch
-			{
-				uint8 mZone;
-				uint8 mAct;
-				const LevelPiece* mPieces;
-				size_t mCount;
-				int mRooms[6];
-				int mNumRooms;
-			};
-			#define PIECES(list) list, sizeof(list) / sizeof(list[0])
-			const int NUM_BATCHES = 10;
-			const Batch BATCHES[NUM_BATCHES] =
-			{
-				{ 4, 0, PIECES(BATTERY), { 3, 8, 7 }, 3 },
-				{ 4, 1, PIECES(BRIDGE),	 { 5 }, 1 },
-				{ 3, 0, PIECES(CASINO),	 { 1 }, 1 },
-				{ 0, 0, PIECES(GARDEN),	 { 0 }, 1 },
-				{ 5, 0, PIECES(ICE),	 { 9 }, 1 },
-				{ 7, 0, PIECES(CELLAR),	 { 10 }, 1 },
-				{ 6, 0, PIECES(HALL),	 { 2 }, 1 },
-				{ 1, 0, PIECES(POOL),	 { 4 }, 1 },
-				{ 8, 1, PIECES(PYRAMID), { 11 }, 1 },
-				{ 9, 1, PIECES(BOILERS), { 6 }, 1 }
-			};
 
 			// Norbert has brought his colleagues. Who they're based on, and the color of their fur
 			struct Member
@@ -232,6 +123,21 @@ namespace n3ds
 				}
 			}
 
+			void paintStars(Bitmap& bitmap, int count)
+			{
+				// Only where it's completely black, that's outer space
+				uint32 random = 12345;
+				const auto isBlack = [&](int x, int y)  { return (bitmap.getPixel(x, y) & 0xffffff) == 0; };
+				for (int k = 0; k < count; ++k)
+				{
+					random = random * 1664525u + 1013904223u;
+					const int x = 2 + (int)(random >> 8) % (bitmap.getWidth() - 4);
+					const int y = 2 + (int)((random >> 4) ^ (random >> 17)) % (bitmap.getHeight() - 4);
+					if (isBlack(x, y) && isBlack(x - 2, y) && isBlack(x + 2, y) && isBlack(x, y - 2) && isBlack(x, y + 2))
+						bitmap.setPixel(x, y, (k % 3 == 0) ? 0xffffffff : 0xffa08070);
+				}
+			}
+
 			struct Painter
 			{
 				Bitmap& mBitmap;
@@ -254,13 +160,28 @@ namespace n3ds
 				}
 			};
 
-			void paintProps(Painter paint, int room)
+			void paintProps(Painter paint, int map, int room)
 			{
-				const int column = room % ROOMS_PER_DECK;
-				const int deck = room / ROOMS_PER_DECK;
+				const bool isShip = (map == 0);
+				const int column = room % getMap().mPerDeck;
+				const int deck = room / getMap().mPerDeck;
 				const int left = column * ROOM_WIDTH;
 
-				if (room == 5)
+				if (getMap().mRooms[room].mGround == Ground::ICE)
+				{
+					// So smooth that it shines
+					for (int y = FLOOR_Y; y < H; ++y)
+					{
+						for (int x = 0; x < W; ++x)
+						{
+							uint32 color = mix(paint.mBitmap.getPixel(paint.mX + x, paint.mY + y), rgb(0x58b8f0), 110 + (y - FLOOR_Y) * 6);
+							if (y < FLOOR_Y + 2 || (x + y * 3) % 88 < 9 || (x + y * 3) % 88 == 13)
+								color = mix(color, rgb(0xffffff), (y < FLOOR_Y + 2) ? 170 : 110);
+							paint.rect(x, y, 1, 1, color);
+						}
+					}
+				}
+				if (isShip && room == 5)
 				{
 					// The big windows' frames, and a rail in front of them
 					const uint32 steel = rgb(0xb4b4d8);
@@ -268,7 +189,7 @@ namespace n3ds
 						paint.box(18 + k * 94, 70, 5, 65, steel);
 					paint.box(8, 119, 400, 4, steel);
 				}
-				if (room == 8)
+				if (isShip && room == 8)
 				{
 					// The cargo. Two of them on the ground, and one on top
 					static const int CRATES[3][2] = { { 242, 103 }, { 276, 103 }, { 259, 71 } };
@@ -286,10 +207,10 @@ namespace n3ds
 							paint.rect(crate[0] + ((k & 1) ? 29 : 2), crate[1] + ((k & 2) ? 28 : 2), 2, 2, rgb(0xfcd8a0));
 					}
 				}
-				if (room == DINING_HALL)
+				if (room == getMap().mHall)
 				{
 					// The long table, with the button in the middle
-					const int middle = BUTTON_X - left;
+					const int middle = getMap().mButtonX - left;
 					paint.box(middle - 70, 112, 140, 6, rgb(0xb46c24));
 					for (int k = 0; k < 4; ++k)
 						paint.box(middle - 64 + k * 41, 117, 5, 18, rgb(0x6c3600));
@@ -302,21 +223,22 @@ namespace n3ds
 					paint.box(middle - 9, 107, 18, 6, rgb(0xfcd800));
 					paint.box(middle - 6, 102, 12, 6, rgb(0xfc2424));
 				}
-				if (room == 11)
+				if ((isShip || map == 2) && room == 11)
 				{
 					// Robotnik's rings
+					const int pileX = isShip ? 84 : 96;
 					for (int k = 0; k < 46; ++k)
 					{
 						const int row = (k < 16) ? 0 : (k < 29) ? 1 : (k < 39) ? 2 : 3;
 						const int first = (row == 0) ? 0 : (row == 1) ? 16 : (row == 2) ? 29 : 39;
-						const int x = 84 + row * 7 + (k - first) * 5;
+						const int x = pileX + row * 7 + (k - first) * 5;
 						const int y = 129 - row * 4;
-						if (x > 170)
+						if (x > pileX + 86)
 							continue;
 						icons::paintRing(paint.mBitmap, paint.mX + x - 2, paint.mY + y - 4, 10);
 					}
 				}
-				for (const Platform& platform : PLATFORMS)
+				for (const Platform& platform : getMap().mPlatforms)
 				{
 					if (platform.mRoom != room || !platform.mIsLedge)
 						continue;
@@ -356,10 +278,25 @@ namespace n3ds
 				}
 				for (int k = 0; k < NUM_STATIONS; ++k)
 				{
-					if (STATIONS[k].mRoom == room)
-						icons::paintMonitor(paint.mBitmap, paint.mX + STATIONS[k].mX - left, paint.mY + STATIONS[k].mY, k);
+					if (getMap().mStations[k].mRoom == room)
+						icons::paintMonitor(paint.mBitmap, paint.mX + getMap().mStations[k].mX - left, paint.mY + getMap().mStations[k].mY, k);
 				}
-				for (const Vent& vent : VENTS)
+				for (const Lever& lever : getMap().mLevers)
+				{
+					if (lever.mRoom != room)
+						continue;
+					// A handle on a rope
+					const int x = lever.mX - left;
+					for (int y = 0; y < 86; ++y)
+						paint.rect(x - 1, y, 3, 1, ((y / 3) & 1) ? rgb(0xd8a860) : rgb(0x906020));
+					paint.box(x - 9, 84, 19, 6, rgb(0xfcb424));
+					for (int k = 0; k < 360; k += 6)
+					{
+						const float angle = (float)k * 0.0174533f;
+						paint.rect(x + roundToInt(std::cos(angle) * 6.0f), 96 + roundToInt(std::sin(angle) * 6.0f), 2, 2, (k < 180) ? rgb(0xb46c10) : rgb(0xfcd848));
+					}
+				}
+				for (const Vent& vent : getMap().mVents)
 				{
 					if (vent.mRoom != room)
 						continue;
@@ -377,7 +314,7 @@ namespace n3ds
 						paint.rect(x - 17, 114 + k * 6, 34, 2, rgb(0x6c6c90));
 					}
 				}
-				for (const Shaft& shaft : SHAFTS)
+				for (const Shaft& shaft : getMap().mShafts)
 				{
 					if (shaft.mDeck == deck && shaft.mSpringX / ROOM_WIDTH == column)
 					{
@@ -418,10 +355,10 @@ namespace n3ds
 				}
 
 				// The walls end above the doorways. There's nothing beyond the ship's own
-				const uint32 steel = rgb(0x6c6c90);
+				const uint32 steel = rgb(getMapArt(map).mWalls);
 				for (int side = 0; side < 2; ++side)
 				{
-					const bool isHull = (side == 0) ? (column == 0) : (column == ROOMS_PER_DECK - 1);
+					const bool isHull = (side == 0) ? (column == 0) : (column == getMap().mPerDeck - 1);
 					const int x = (side == 0) ? 0 : (ROOM_WIDTH - 8);
 					paint.box(x, 0, 8, isHull ? 135 : 66, steel);
 					for (int k = 6; k < (isHull ? 130 : 62); k += 12)
@@ -486,6 +423,7 @@ namespace n3ds
 		void Art::release()
 		{
 			mStep = 0;
+			mMapStep = 0;
 			mFailed = false;
 			for (auto& column : mColumns)
 				column.reset();
@@ -516,7 +454,7 @@ namespace n3ds
 
 		int Art::getPercent() const
 		{
-			return std::min(mStep * 100 / (NUM_BATCHES + 1 + MAX_PLAYERS * 2 + 90), 100);
+			return std::min((mStep + mMapStep * 4) * 100 / ((int)getMapArt(mMap).mNumBatches * 4 + MAX_PLAYERS * 2 + 90), 100);
 		}
 
 		void Art::finishRoom(int room, const Bitmap& bitmap, int fromY)
@@ -534,19 +472,47 @@ namespace n3ds
 				for (int x = 0; x < W; ++x)
 					target.setPixel(x, top + y, bitmap.getPixel(x, fromY + y) | 0xff000000);
 			}
-			paintProps(Painter { target, 0, top }, room);
+			paintProps(Painter { target, 0, top }, mMap, room);
 
 			column->bitmapUpdated();
 		}
 
-		bool Art::prepareRooms(int step)
+		void Art::setMap(int map)
 		{
-			const Batch& batch = BATCHES[step];
+			if (mMap == map)
+				return;
+			mMap = map;
+			mMapStep = 0;
+		}
+
+		bool Art::prepareRooms()
+		{
+			// The game might still have another one
+			useMap(mMap);
+			const MapArt& art = getMapArt(mMap);
+			if (mMapStep == 0)
+			{
+				std::unique_ptr<Picture> sky(new Picture());
+				Bitmap& bitmap = sky->mTexture.accessBitmap();
+				if (!romsprites::drawLevelPieces(art.mSkyZone, art.mSkyAct, art.mSky, 1, 512, 128, bitmap))
+					return false;
+				if (art.mHasStars)
+					paintStars(bitmap, 90);
+				sky->mTexture.bitmapUpdated();
+				sky->mSize = Vec2i(512, 128);
+				mSky = std::move(sky);
+				++mMapStep;
+				return true;
+			}
+			const MapArt::Batch& batch = art.mBatches[mMapStep - 1];
 			Bitmap bitmap;
 			if (!romsprites::drawLevelPieces(batch.mZone, batch.mAct, batch.mPieces, batch.mCount, W, H * batch.mNumRooms, bitmap, 0xff100818))
 				return false;
+			if (art.mHasStars && batch.mZone == art.mSkyZone && batch.mAct == art.mSkyAct)
+				paintStars(bitmap, 130 * batch.mNumRooms);
 			for (int k = 0; k < batch.mNumRooms; ++k)
 				finishRoom(batch.mRooms[k], bitmap, k * H);
+			++mMapStep;
 			return true;
 		}
 
@@ -741,20 +707,14 @@ namespace n3ds
 				prepareLogo();
 				return true;
 			}
-			const int step = mStep++;
-			if (step < NUM_BATCHES)
+			if (mMapStep <= (int)getMapArt(mMap).mNumBatches)
 			{
-				mFailed = !prepareRooms(step);
+				mFailed = !prepareRooms();
 				return !mFailed;
 			}
-			if (step == NUM_BATCHES)
+			const int step = mStep++;
+			if (step == 0)
 			{
-				static const LevelPiece SKY[] = { { true, 0x0200, 0x0060, Recti(0, 0, 512, 128), 0, 0 } };
-				mSky.reset(new Picture());
-				romsprites::drawLevelPieces(4, 0, SKY, 1, 512, 128, mSky->mTexture.accessBitmap());
-				mSky->mTexture.bitmapUpdated();
-				mSky->mSize = Vec2i(512, 128);
-
 				Bitmap bitmap;
 				Vec2i origin;
 				const RomSprite capsule = { { { ArtLoad::Type::NEMESIS, 0x0dd990, 0x9280 } }, 0x0a8a3c, { { 0x086bfc, 0x8494, 0, 0, 0, 0x200 } } };
@@ -778,7 +738,7 @@ namespace n3ds
 				}
 				return true;
 			}
-			const int badnikStep = step - NUM_BATCHES - 1;
+			const int badnikStep = step - 1;
 			if (badnikStep < MAX_PLAYERS * 2)
 			{
 				const int index = badnikStep / 2;
@@ -821,7 +781,7 @@ namespace n3ds
 		void Art::setBackdrop(int station)
 		{
 			// The place around it, or the sky for those who steer
-			const Station& job = STATIONS[station];
+			const Station& job = getMap().mStations[station];
 			if (job.mWork == Work::STEER)
 			{
 				if (mSky)

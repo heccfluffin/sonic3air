@@ -438,7 +438,7 @@ namespace n3ds
 				gPictures.reset(new Pictures());
 			mActive = true;
 			mStation = station;
-			mWork = STATIONS[station].mWork;
+			mWork = getMap().mStations[station].mWork;
 			mIsTrick = isTrick;
 			mRandom = seed | 1;
 			for (int k = 0; k < 5; ++k)
@@ -1086,7 +1086,7 @@ namespace n3ds
 			canvas.fill(Recti(0, 32, 320, 2), frame);
 			canvas.fill(Recti(0, 210, 320, 2), frame);
 			canvas.drawPanel(Recti(6, 5, 276, 23), mIsTrick ? RED : GOLD, 90);
-			canvas.drawLabel(Recti(6, 5, 276, 23), std::string(mIsTrick ? "SABOTAGE:  " : "") + STATIONS[mStation].mName, WHITE);
+			canvas.drawLabel(Recti(6, 5, 276, 23), std::string(mIsTrick ? "SABOTAGE:  " : "") + getMap().mStations[mStation].mName, WHITE);
 			canvas.drawPanel(Recti(287, 5, 28, 23), RED, 120);
 			canvas.drawLabel(Recti(287, 5, 28, 23), "B", WHITE);
 

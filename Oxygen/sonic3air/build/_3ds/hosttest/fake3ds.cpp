@@ -114,13 +114,17 @@ u64 osGetTime()				{ return 3373000000000ull + (u64)(secondsSinceStart() * 1000.
 void svcSleepThread(int64_t ns)	{ std::this_thread::sleep_for(std::chrono::nanoseconds(ns)); }
 Result svcGetThreadPriority(s32* out, Handle)	{ *out = 0x30; return 0; }
 
-struct ThreadInfo {};
-Thread threadCreate(ThreadFunc entrypoint, void* arg, size_t, int, int, bool)
+struct ThreadInfo { std::thread mThread; };
+Thread threadCreate(ThreadFunc entrypoint, void* arg, size_t, int, int, bool detached)
 {
+	if (!detached)
+		return new ThreadInfo { std::thread(entrypoint, arg) };
 	std::thread(entrypoint, arg).detach();
 	static ThreadInfo info;
 	return &info;
 }
+Result threadJoin(Thread thread, u64)	{ thread->mThread.join(); return 0; }
+void threadFree(Thread thread)			{ delete thread; }
 
 void LightLock_Init(LightLock*)			{}
 void LightLock_Lock(LightLock* lock)	{ lock->mMutex.lock(); }

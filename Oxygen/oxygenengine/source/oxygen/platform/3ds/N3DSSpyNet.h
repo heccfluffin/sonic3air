@@ -49,7 +49,8 @@ namespace n3ds
 			uint8_t mSize = 0;
 			uint8_t mRole = 0;
 			uint8_t mSpecials = 1;		// Special roles
-			bool operator==(const Settings& other) const	{ return mCast == other.mCast && mSize == other.mSize && mRole == other.mRole && mSpecials == other.mSpecials; }
+			uint8_t mMap = 0;			// NUM_MAPS: any
+			bool operator==(const Settings& other) const	{ return mCast == other.mCast && mSize == other.mSize && mRole == other.mRole && mSpecials == other.mSpecials && mMap == other.mMap; }
 		};
 
 		struct Person

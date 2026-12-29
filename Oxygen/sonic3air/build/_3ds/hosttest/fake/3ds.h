@@ -29,6 +29,11 @@ Result svcGetThreadPriority(s32* out, Handle handle);
 struct ThreadInfo;
 typedef ThreadInfo* Thread;
 typedef void (*ThreadFunc)(void*);
+#ifndef U64_MAX
+#define U64_MAX UINT64_MAX
+#endif
+Result threadJoin(Thread thread, u64 timeout);
+void threadFree(Thread thread);
 Thread threadCreate(ThreadFunc entrypoint, void* arg, size_t stackSize, int prio, int core, bool detached);
 
 struct LightLock { std::mutex mMutex; };

@@ -35,6 +35,7 @@ namespace n3ds
 		private:
 			enum class State : uint8 { LOBBY, SHIPS, LOADING, ROLE, GAME, RESULT };
 
+			void startLoading();
 			void startGame();
 			void setState(State state);
 			void playMusic(uint8 music);
@@ -94,7 +95,10 @@ namespace n3ds
 			void renderMeeting(float alpha);
 			void renderReveal(float alpha);
 			void renderResult(float alpha);
-			void renderPlayerBox(int player, const Recti& rect, bool selected, float alpha);
+			void renderChat(const Recti& rect, float alpha);
+			void renderEverybody(int y, float alpha);
+			void renderVoters(float alpha);
+			void renderReporter(int x, int y, float alpha);
 
 		private:
 			Art mArt;
@@ -114,6 +118,9 @@ namespace n3ds
 			int mSize = 2;						// Of the group
 			int mRole = 0;
 			bool mSpecials = true;				// Noisemakers and all of them
+			int mMapChoice = 0;					// NUM_MAPS: a surprise
+			float mMapChosenAt = 0.0f;
+			uint32 mSeed = 0;
 
 			// With several consoles
 			enum class Link : uint8_t { NONE, HOST, GUEST };
@@ -160,6 +167,8 @@ namespace n3ds
 			int mAsker = -1;
 			bool mShowsPhrases = false;			// On the bottom screen
 			float mThinkPause = 0.0f;
+			int mChatBack = 0;					// How many lines the chat has been scrolled back
+			size_t mChatLines = 0;
 			int mMyRoom = 0;					// Where the player says they've been
 			int mWho = 0;
 			int mPlace = 0;

@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -21,17 +22,11 @@ namespace n3ds
 		static const int MAX_PLAYERS = 15;
 		static const int TICKS = 60;				// In a second
 
-		// The ship: two long decks with six rooms each, and ledges to climb around on
-		static const int NUM_DECKS = 2;				// 0 is the one at the top
-		static const int ROOMS_PER_DECK = 6;
-		static const int NUM_ROOMS = NUM_DECKS * ROOMS_PER_DECK;
+		// Always twelve rooms, on a few decks. How many of them are next to each other depends on the map, and there are ledges to climb around on
+		static const int NUM_ROOMS = 12;
 		static const int ROOM_WIDTH = 416;
 		static const int DECK_HEIGHT = 152;
 		static const int FLOOR_Y = 135;				// In a room
-		static const int SHIP_WIDTH = ROOM_WIDTH * ROOMS_PER_DECK;
-		static const int SHIP_HEIGHT = DECK_HEIGHT * NUM_DECKS;
-		static const int DINING_HALL = 2;			// Where everyone starts and meets
-		static const int BUTTON_X = ROOM_WIDTH * 2 + 208;
 
 		struct Platform { int mRoom, mX, mWidth, mY; bool mIsLedge; };		// In the room. Everyone can jump up through it. Ledges aren't in the pictures of the rooms yet
 		struct Shaft { int mDeck, mSpringX, mTrapX; };		// From this deck up to the next, and back down through a trapdoor there
@@ -57,18 +52,63 @@ namespace n3ds
 		};
 		struct Station { int mRoom, mX, mY; Work mWork; const char* mName; };		// In the ship, but the height is in the room
 		struct Vent { int mRoom, mX, mNext; };
-		static const int NUM_PLATFORMS = 21;
-		static const int NUM_SHAFTS = 4;
 		static const int NUM_STATIONS = 16;
 		static const int NUM_VENTS = 9;
 		static const int TRAP_WIDTH = 32;
-		extern const Platform PLATFORMS[NUM_PLATFORMS];
-		extern const Shaft SHAFTS[NUM_SHAFTS];
-		extern const Station STATIONS[NUM_STATIONS];
-		extern const Vent VENTS[NUM_VENTS];
+		enum class Ground : uint8_t
+		{
+			PLAIN = 0,
+			SNOW,				// Whoever walks through it leaves tracks
+			ICE					// It takes a while to stop
+		};
+		struct Room { const char* mName; const char* mIn; bool mHasArticle; Ground mGround; };		// "in the Vault", "on the Bridge"
+		struct Lever { int mRoom, mX; };
+
+		template<typename T> struct List
+		{
+			const T* mFirst;
+			int mCount;
+			const T* begin() const				{ return mFirst; }
+			const T* end() const				{ return mFirst + mCount; }
+			const T& operator[](int index) const { return mFirst[index]; }
+		};
+
+		struct Map
+		{
+			const char* mName;
+			const char* mHint;					// What's different there
+			int mDecks;							// 0 is the one at the top
+			int mPerDeck;						// Rooms next to each other
+			const Room* mRooms;
+			List<Platform> mPlatforms;
+			List<Shaft> mShafts;
+			List<Station> mStations;			// Always the same games, in the order of the icons
+			List<Vent> mVents;					// Three ways through, with three rooms each
+			List<Lever> mLevers;				// If there are any, then it gets darker and darker inside until somebody pulls one
+			int mHall;							// Where everyone starts and meets
+			int mButtonX;
+			int mRepairRoom[2];					// The lights, and the engine
+			int mRepairX[2];
+			float mGravity;						// 1 is what it's like on Earth
+			int mBrightDecks;					// How many of them, from the top, have daylight
+			// Words
+			const char* mPlace;					// "ship"
+			const char* mEngine;				// What the spies can overheat
+			const char* mArrived;				// The endings
+			const char* mBroken;
+			const char* mExploded;
+
+			int getWidth() const				{ return mPerDeck * ROOM_WIDTH; }
+			int getHeight() const				{ return mDecks * DECK_HEIGHT; }
+		};
+		static const int NUM_MAPS = 4;
+		const Map& getMap(int index);
+		const Map& getMap();					// Of the round that's being played
+		void useMap(int index);
+
 		const char* getRoomName(int room);
 		inline int getFloor(int deck)				{ return deck * DECK_HEIGHT + FLOOR_Y; }
-		inline int getStationY(const Station& station)	{ return station.mRoom / ROOMS_PER_DECK * DECK_HEIGHT + station.mY; }
+		inline int getStationY(const Station& station)	{ return station.mRoom / getMap().mPerDeck * DECK_HEIGHT + station.mY; }
 		int getRoomAt(float x, float y);
 
 		// Something special. Everybody knows their own one, and nobody else's
@@ -195,6 +235,30 @@ namespace n3ds
 			NOTSEENYOU,		// Who
 			ROBOTNIK,		// "He's behind you!"
 			HOHO,			// If somebody says that, it might be true
+			// Excuses. Some of them can be checked, too
+			DARK,			// "It was too dark!"
+			REPAIR,			// "I was on my way to fix it!"
+			LOST,
+			FLED,			// "I ran away from somebody!"
+			COINCIDENCE,
+			CHECKME,		// "Come along and watch me work!"
+			SPARED,			// Who: "If it was me, you'd be in a capsule by now!"
+			FRAMED,			// Who: "They want to frame me!"
+			// About others
+			TOOFAR,			// Who was much too far away
+			CONVINCED,		// Who: "That makes sense"
+			ODD,			// Who: "That makes no sense"
+			QUIET,			// Who hasn't said a word yet
+			COVERS,			// Who protects somebody
+			HEAROUT,		// Who: "Let them explain it first!"
+			LASTCHANCE,		// Who: "The truth, now!"
+			// Plans
+			MEETAT,			// Place: "Everybody goes there!" And many of them do
+			JOBSFIRST,
+			// About whoever has reported the capsule
+			SELFREPORT,		// Who
+			NOTSELF,		// "Why would I report my own capsule?"
+			FINDER,			// Who has only found it
 			_NUM
 		};
 		struct Line
@@ -278,10 +342,11 @@ namespace n3ds
 			int8_t mTracks = -1;
 			int mShieldTicks = 0;		// Protected by a Flicky
 			int mCalls = 1;				// How often the button may still be pressed
+			float mPrintX = -1000.0f;	// Of the last one in the snow
 			std::vector<Job> mJobs;
 
 			int getRoom() const			{ return getRoomAt(mX, mY); }
-			int getDeck() const			{ return getRoom() / ROOMS_PER_DECK; }
+			int getDeck() const			{ return getRoom() / getMap().mPerDeck; }
 			int getJobsDone() const;
 		};
 
@@ -294,7 +359,7 @@ namespace n3ds
 		};
 
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
-		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED };
+		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED, LEVER };
 		struct EventInfo { Event mEvent; int mWho; };
 		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS };
 
@@ -309,6 +374,7 @@ namespace n3ds
 			int mOthers[MAX_PLAYERS] = { 0 };	// Characters of the humans, from the second one on
 			bool mAllBots = false;
 			bool mHasRoles = true;
+			int mMap = 0;
 			uint32_t mSeed = 1;
 		};
 
@@ -341,6 +407,8 @@ namespace n3ds
 			uint32_t getChecksum() const;				// The same on all consoles, or something's wrong
 
 			inline Phase getPhase() const				{ return mPhase; }
+			bool wasDark() const						{ return wasRecent(mDarkTick); }		// Shortly before the meeting
+			bool wasBroken() const						{ return wasRecent(mBrokenTick); }
 			inline int getPhaseTicks() const			{ return mPhaseTicks; }
 			inline uint32_t getTick() const				{ return mTick; }
 			inline int getNumPlayers() const			{ return (int)mPlayers.size(); }
@@ -349,6 +417,11 @@ namespace n3ds
 			inline Sabotage getSabotage() const			{ return mSabotage; }
 			inline int getSabotageTicks() const			{ return mSabotageTicks; }		// Left for the engine
 			inline int getSabotagePause() const			{ return mSabotagePause; }
+			float getLight(int deck) const;				// 0 for the middle of the night. Only changes on maps with levers
+			struct Print { int16_t mX = 0; int8_t mDeck = 0; bool mToRight = false; uint32_t mTick = 0; };
+			static const int PRINT_STEP = 22;
+			static const int PRINT_TICKS = 24 * TICKS;	// Then the snow has covered them again
+			inline const std::deque<Print>& getPrints() const	{ return mPrints; }
 			int getRepairPercent() const;
 			int getWorkPercent() const;
 			inline const std::vector<Job>& getTricks() const	{ return mTricks; }		// The spies' secret jobs. If all of them are done, they win
@@ -359,7 +432,7 @@ namespace n3ds
 			float getVision(int player) const;
 
 			// What there is to do for someone who's there
-			enum class Action : uint8_t { NONE = 0, REPORT, REPAIR, WORK, VENT, BUTTON, LEAVE_VENT };
+			enum class Action : uint8_t { NONE = 0, REPORT, REPAIR, WORK, VENT, BUTTON, LEAVE_VENT, LEVER };
 			Action getAction(int player) const;
 			// Roles
 			struct Noise { float mX = 0.0f; int mDeck = 0; int mTicks = 0; int mWho = -1; };
@@ -378,6 +451,7 @@ namespace n3ds
 
 			// The meeting
 			inline int getCaller() const				{ return mCaller; }
+			inline bool isAboutCapsule() const			{ return mMeetingPlace >= 0; }		// Or did they press the button?
 			inline int getMeetingPlace() const			{ return mMeetingPlace; }		// -1: somebody has pressed the button
 			inline const std::vector<Line>& getLines() const  { return mLines; }
 			bool canSay(int player) const;				// False if it's too soon after the last one
@@ -422,7 +496,7 @@ namespace n3ds
 				int8_t mRoom = -1;
 				int mTogether = 0;				// For how long, it wears off slowly
 			};
-			enum class Plan : uint8_t { IDLE = 0, WORK, WANDER, REPAIR, REPORT, BUTTON, HUNT, FLEE, ESCORT, LURK, TRICK };
+			enum class Plan : uint8_t { IDLE = 0, WORK, WANDER, REPAIR, REPORT, BUTTON, HUNT, FLEE, ESCORT, LURK, TRICK, LEVER };
 			// Everybody has a way of playing, and may change it after a meeting
 			enum class Style : uint8_t
 			{
@@ -520,6 +594,10 @@ namespace n3ds
 				bool mSaidNoRole = false;
 				bool mScanned = false;			// The scanner went off since the last meeting
 				int mAccusedPlace = -1;
+				int mMeetAt = -1;				// Goes there after the meeting
+				int mEager = 0;					// Plans to work first, that often
+				int mConvinced = -1;			// By whose explanation, or not
+				int mPuzzled = -1;
 				bool mSlipped = false;			// Robotnik can't help it
 				int mWitnesses[MAX_PLAYERS] = { 0 };		// How many have seen it, as far as they've heard
 				uint32_t mHeard[MAX_PLAYERS] = { 0 };		// About whom, a bit for each speaker
@@ -576,6 +654,8 @@ namespace n3ds
 			void speak(int bot);
 			void answer(int bot, Say question, int from, int top, int place);
 			void tellRole(int bot);
+			bool excuse(int bot, int accuser);
+			bool wasRecent(uint32_t tick) const;
 			bool isExposed(int liar, int by) const;		// Somebody has already said what's wrong with their story
 			void giveReason(int bot, int who);
 			void askSomething(int bot, int who);
@@ -620,6 +700,11 @@ namespace n3ds
 			bool mIsTie = false;
 			int mTotalCaptures = 0;
 			Noise mNoise;
+			std::deque<Print> mPrints;
+			uint32_t mDarkTick = 0;			// The last time it was too dark to see much
+			uint32_t mBrokenTick = 0;		// ... and that something was sabotaged
+			int mBrokenRoom = -1;
+			int mLightTicks = 0;			// Until it's completely dark
 			int mRobotnik = -1;
 			int mThinking = -1;
 			int mThinkTicks = 0;

@@ -210,6 +210,22 @@ uint64 AudioOut::prepareMechaMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareMeetingMusic()
+{
+	static const std::string SONG_KEY = "n3ds_meeting_music";
+#if defined(PLATFORM_3DS)
+	// Eggspionage's meetings: the port's own song, see build/_3ds/music/meeting. All of it is the loop
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addMusicFile(SONG_KEY, L"n3ds:meeting", 0.7f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
 void AudioOut::restartMenuMusic()
 {
 	stopSoundContext(CONTEXT_MENU + CONTEXT_MUSIC);

@@ -680,6 +680,21 @@ namespace n3ds
 					}
 				}
 
+				// Sandopolis: the pyramids far away, and the wall paintings that go dark together with the light (here with the light on)
+				if (view.mZone == 8 && view.mAct == 0)
+				{
+					const uint32 bytes1 = rom.read16(0x0281b8) * 2;
+					const uint32 bytes2 = rom.read16(0x0281ba) * 2;
+					if (rom.valid(0x0bd9c0, std::max(bytes1, bytes2)) && rom.valid(0x0be5c0, 0xc0))
+					{
+						level.mVram.put(0x6600, rom.mData + 0x0bd9c0, bytes1);
+						level.mVram.put(0x6600 + bytes1, rom.mData + 0x0bd9c0, bytes2);
+						level.mVram.put(0x6780, rom.mData + 0x0be5c0, 0xc0);
+					}
+				}
+				else if (view.mZone == 8 && rom.valid(0x0bfdc0, 0xc0))
+					level.mVram.put(0x6600, rom.mData + 0x0bfdc0, 0xc0);
+
 				// What Angel Island 2 loads before Sonic's boss (level_aiz.lemon): other blocks, more art, the bombing scene palette
 				if (view.mSetup == LevelView::Setup::AIZ2_BOSS)
 				{

@@ -40,7 +40,7 @@ namespace n3ds
 			// Packets: 0 magic, 4 version, 5 kind, 6 flags, 7 round, 8 sender's ID, 16 the ship's number, 20 hash of everything (with zero here),
 			// then what's in "makePacket"
 			const uint8_t MAGIC[4] = { 'S', '3', 'N', 'B' };
-			const uint8_t VERSION = 1;
+			const uint8_t VERSION = 2;
 			const uint8_t KIND_SHIP = 7;			// See the kinds in N3DSFriends and N3DSRace
 			const size_t HEADER_SIZE = 24;
 			const uint8_t FLAG_HOST = 0x01;
@@ -496,6 +496,7 @@ namespace n3ds
 					data.push_back(mSettings.mSize);
 					data.push_back(mSettings.mRole);
 					data.push_back(mSettings.mSpecials);
+					data.push_back(mSettings.mMap);
 					data.push_back(mIsPlaying ? 1 : 0);
 					data.push_back((uint8_t)mPeople.size());
 					for (const Person& person : mPeople)
@@ -512,6 +513,7 @@ namespace n3ds
 						data.push_back(mRoundSettings.mSize);
 						data.push_back(mRoundSettings.mRole);
 						data.push_back(mRoundSettings.mSpecials);
+						data.push_back(mRoundSettings.mMap);
 						data.push_back((uint8_t)mRoundPeople.size());
 						for (const Person& person : mRoundPeople)
 						{
@@ -678,6 +680,7 @@ namespace n3ds
 				settings.mSize = (uint8_t)reader.get(1);
 				settings.mRole = (uint8_t)reader.get(1);
 				settings.mSpecials = (uint8_t)reader.get(1);
+				settings.mMap = (uint8_t)reader.get(1);
 				const bool isPlaying = (reader.get(1) != 0);
 				std::vector<Person> people;
 				readPeople(people, true);
@@ -691,6 +694,7 @@ namespace n3ds
 					roundSettings.mSize = (uint8_t)reader.get(1);
 					roundSettings.mRole = (uint8_t)reader.get(1);
 					roundSettings.mSpecials = (uint8_t)reader.get(1);
+					roundSettings.mMap = (uint8_t)reader.get(1);
 					readPeople(roundPeople, false);
 				}
 				if (reader.mFailed)

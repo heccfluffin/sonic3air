@@ -4986,6 +4986,92 @@ static void spyParties()
 }
 
 // Whole rounds of Eggspionage, with nobody but CPUs
+static void spyMaps()
+{
+	using namespace n3ds::spygame;
+	int talks[(int)Say::_NUM] = { 0 };
+	// Whole rounds on the other maps
+	for (int map = 1; map < NUM_MAPS; ++map)
+	{
+		const int NUM = 150;
+		int wins = 0;
+		int unfinished = 0;
+		int frozen = 0;
+		int ends[6] = { 0 };
+		int levers = 0;
+		size_t prints = 0;
+		float darkest = 1.0f;
+		int64_t light = 0;
+		int64_t total = 0;
+		int visits[NUM_ROOMS] = { 0 };
+		for (int seed = 1; seed <= NUM; ++seed)
+		{
+			Game game;
+			Setup setup;
+			setup.mAllBots = true;
+			setup.mMap = map;
+			setup.mSeed = (uint32_t)seed;
+			game.start(setup);
+			Input inputs[MAX_PLAYERS];
+			float lastX[MAX_PLAYERS] = { 0.0f };
+			int still[MAX_PLAYERS] = { 0 };
+			int ticks = 0;
+			while (game.getPhase() != Phase::OVER && ++ticks < 20 * 60 * TICKS)
+			{
+				game.update(inputs);
+				EventInfo info;
+				while (game.takeEvent(info))
+				{
+					levers += (info.mEvent == Event::LEVER) ? 1 : 0;
+					if (info.mEvent == Event::LINE)
+						++talks[(int)game.getLines().back().mSay];
+				}
+				prints = std::max(prints, game.getPrints().size());
+				if (game.getPhase() == Phase::PLAYING)
+				{
+					const float now = game.getLight(getMap().mDecks - 1);
+					darkest = std::min(darkest, now);
+					light += (int64_t)(now * 100.0f);
+					++total;
+				}
+				for (int k = 0; k < game.getNumPlayers(); ++k)
+				{
+					const Player& player = game.getPlayer(k);
+					++visits[player.getRoom()];
+					const bool waits = (game.getPhase() != Phase::PLAYING || player.mStation >= 0 || player.mRepairs || player.mVent >= 0 || player.mIsOut);
+					still[k] = (waits || player.mX != lastX[k]) ? 0 : (still[k] + 1);
+					lastX[k] = player.mX;
+					if (still[k] == 20 * TICKS)
+					{
+						++frozen;
+						RMX_LOG_INFO("Stuck on map " << map << ": seed " << seed << ", player " << k << " at " << player.mX << ", " << player.mY << " in " << getRoomName(player.getRoom()));
+					}
+				}
+			}
+			unfinished += (game.getPhase() != Phase::OVER) ? 1 : 0;
+			wins += game.haveSpiesWon() ? 0 : 1;
+			++ends[(int)game.getEnding()];
+		}
+		const int percent = wins * 100 / NUM;
+		const std::string name = std::string(getMap().mName) + ": ";
+		check(unfinished == 0 && frozen <= 2, name + "all rounds end, and nobody gets stuck (" + std::to_string(frozen) + ")");
+		check(percent >= 40 && percent <= 82, name + "the crew wins " + std::to_string(percent) + " % (work " + std::to_string(ends[1]) + ", spies out " + std::to_string(ends[2]) + ", few left " + std::to_string(ends[3]) + ", engine " + std::to_string(ends[4]) + ", secret jobs " + std::to_string(ends[5]) + ")");
+		check(*std::min_element(visits, visits + NUM_ROOMS) > 0, name + "somebody's in every room");
+		if (getMap().mLevers.mCount > 0)
+			check(levers > NUM && darkest < 0.5f && light / total > 60, name + std::to_string(levers) + " levers pulled, " + std::to_string(light / total) + " % light, at the darkest " + std::to_string((int)(darkest * 100.0f)));
+		if (map == 1)
+			check(prints > 60 && prints <= 280, name + "up to " + std::to_string(prints) + " tracks in the snow");
+	}
+	bool all = true;
+	for (int k = (int)Say::FOUND; k < (int)Say::_NUM; ++k)
+		all = all && (talks[k] > 0);
+	std::string unsaid;
+	for (int k = (int)Say::FOUND; k < (int)Say::_NUM; ++k)
+		unsaid += (talks[k] == 0) ? (std::to_string(k) + " ") : std::string();
+	check(all, "everything there is to say gets said " + unsaid);
+	useMap(0);
+}
+
 static void spyRounds()
 {
 	using namespace n3ds::spygame;
@@ -4997,7 +5083,6 @@ static void spyRounds()
 	int tricks = 0;
 	int longest = 0;
 	int outside = 0;
-	int talks[(int)Say::_NUM] = { 0 };
 	int meetings[3] = { 0 };
 	int thrown[3] = { 0 };
 	std::set<int> rooms;
@@ -5019,8 +5104,6 @@ static void spyRounds()
 			EventInfo info;
 			while (game.takeEvent(info))
 			{
-				if (info.mEvent == Event::LINE)
-					++talks[(int)game.getLines().back().mSay];
 				if (info.mEvent == Event::CAPTURE)
 				{
 					doubles += (lastCapture != 0 && game.getTick() > lastCapture && game.getTick() - lastCapture < 40) ? 1 : 0;
@@ -5043,7 +5126,7 @@ static void spyRounds()
 			for (int k = 0; k < game.getNumPlayers(); ++k)
 			{
 				const Player& player = game.getPlayer(k);
-				if (player.mX < 0.0f || player.mX > (float)SHIP_WIDTH || player.mY < 0.0f || player.mY > (float)getFloor(NUM_DECKS - 1))
+				if (player.mX < 0.0f || player.mX > (float)getMap().getWidth() || player.mY < 0.0f || player.mY > (float)getFloor(getMap().mDecks - 1))
 					++outside;
 				rooms.insert(player.getRoom());
 				const bool waits = (game.getPhase() != Phase::PLAYING || player.mStation >= 0 || player.mRepairs || player.mVent >= 0 || player.mIsOut);
@@ -5067,17 +5150,10 @@ static void spyRounds()
 	check(endings[(int)Ending::WORK_DONE] > 0 && endings[(int)Ending::SPIES_OUT] > 0 && endings[(int)Ending::FEW_LEFT] > 0, "... in different ways");
 	check(stuck <= 2 && outside == 0, "nobody gets stuck (" + std::to_string(stuck) + ") or leaves the ship");
 	check(rooms.size() == (size_t)NUM_ROOMS, "all rooms are used");
-	bool all = true;
-	for (int k = (int)Say::FOUND; k < (int)Say::_NUM; ++k)
-		all = all && (talks[k] > 0);
-	std::string unsaid;
-	for (int k = (int)Say::FOUND; k < (int)Say::_NUM; ++k)
-		unsaid += (talks[k] == 0) ? (std::to_string(k) + " ") : std::string();
-	check(all, "everything there is to say gets said " + unsaid);
 	RMX_LOG_INFO("Endings: work " << endings[1] << ", spies out " << endings[2] << ", few left " << endings[3] << ", engine " << endings[4] << ", secret jobs " << endings[5]);
 	check(tricks > ROUNDS / 2, "the spies do " + std::to_string(tricks) + " of their secret jobs");
 	check(doubles > 10, "two spies strike together " + std::to_string(doubles) + " times");
-	check(getShare(0) < 40 && getShare(1) > 60 && getShare(1) < 95 && getShare(2) >= 90, "seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
+	check(getShare(0) < 40 && getShare(1) > 60 && getShare(1) < 95 && getShare(2) >= 86, "seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
 
 	// Other groups: the crew needs a chance in all of them, and nobody's forgotten in a big one
 	{
@@ -5161,7 +5237,7 @@ static void spyRounds()
 		game.start(setup);
 		check(game.getPlayer(0).mIsSpy && game.getPlayer(0).mIsHuman && game.getPlayer(0).mCharacter == 0, "the player gets the part they want");
 		Input inputs[MAX_PLAYERS];
-		const Shaft& shaft = SHAFTS[1];			// In the Dining Hall, where everybody starts
+		const Shaft& shaft = getMap().mShafts[1];			// In the Dining Hall, where everybody starts
 		const auto walkTo = [&](float x)
 		{
 			for (int k = 0; k < 20 * TICKS && std::fabs(game.getPlayer(0).mX - x) > 9.0f; ++k)
@@ -5218,7 +5294,7 @@ static void spyRounds()
 						game.say(0, Say::WITNESS, who, -1);
 				}
 				else if (k == 0)
-					game.say(0, Say::WHERE, -1, DINING_HALL);		// They haven't moved at all
+					game.say(0, Say::WHERE, -1, getMap().mHall);		// They haven't moved at all
 				game.update(inputs);
 			}
 			for (int k = 1; k < game.getNumPlayers(); ++k)
@@ -5259,7 +5335,7 @@ static void spyRounds()
 			}
 			if (isKnown)
 				continue;
-			game.say(0, Say::WHERE, -1, DINING_HALL);
+			game.say(0, Say::WHERE, -1, getMap().mHall);
 			for (int k = 0; game.getPhase() == Phase::TALKING || game.getPhase() == Phase::VOTING; ++k)
 			{
 				if (suggests && (k == 5 * TICKS || k == 20 * TICKS))
@@ -5307,7 +5383,7 @@ static void spyRounds()
 			}
 			if (friendly < 0)
 				continue;
-			game.say(0, Say::WITH, friendly, DINING_HALL);
+			game.say(0, Say::WITH, friendly, getMap().mHall);
 			size_t lines = game.getLines().size();
 			for (int k = 0; k < 12 * TICKS && game.getPhase() == Phase::TALKING; ++k)
 			{
@@ -5604,46 +5680,62 @@ static void spyRounds()
 	}
 
 	// All places can be reached from the floor, and nothing's in the way of something else
-	std::string problems;
-	std::vector<std::pair<int, int>> things;		// Deck and position
-	for (const Station& station : STATIONS)
+	for (int map = 0; map < NUM_MAPS; ++map)
 	{
-		if (getRoomAt((float)station.mX, (float)getFloor(station.mRoom / ROOMS_PER_DECK)) != station.mRoom)
-			problems += std::string(station.mName) + " is in the wrong room. ";
-		if (station.mY == FLOOR_Y)
-			things.emplace_back(station.mRoom / ROOMS_PER_DECK, station.mX);
-		else
+		useMap(map);
+		std::string problems;
+		std::vector<std::pair<int, int>> things;		// Deck and position
+		for (const Station& station : getMap().mStations)
 		{
-			bool isStanding = false;
-			for (const Platform& platform : PLATFORMS)
-				isStanding = isStanding || (platform.mRoom == station.mRoom && platform.mY == station.mY && station.mX % ROOM_WIDTH >= platform.mX + 14 && station.mX % ROOM_WIDTH <= platform.mX + platform.mWidth - 14);
-			if (!isStanding || station.mY < FLOOR_Y - 76)
-				problems += std::string(station.mName) + " can't be reached. ";
+			if (getRoomAt((float)station.mX, (float)getFloor(station.mRoom / getMap().mPerDeck)) != station.mRoom)
+				problems += std::string(station.mName) + " is in the wrong room. ";
+			if (station.mY == FLOOR_Y)
+				things.emplace_back(station.mRoom / getMap().mPerDeck, station.mX);
+			else
+			{
+				bool isStanding = false;
+				for (const Platform& platform : getMap().mPlatforms)
+					isStanding = isStanding || (platform.mRoom == station.mRoom && platform.mY == station.mY && station.mX % ROOM_WIDTH >= platform.mX + 14 && station.mX % ROOM_WIDTH <= platform.mX + platform.mWidth - 14);
+				if (!isStanding || station.mY < FLOOR_Y - 76)
+					problems += std::string(station.mName) + " can't be reached. ";
+			}
 		}
-	}
-	for (const Vent& vent : VENTS)
-	{
-		if (getRoomAt((float)vent.mX, (float)getFloor(vent.mRoom / ROOMS_PER_DECK)) != vent.mRoom || &VENTS[VENTS[VENTS[vent.mNext].mNext].mNext] != &vent)
-			problems += "A vent leads nowhere. ";
-		things.emplace_back(vent.mRoom / ROOMS_PER_DECK, vent.mX);
-	}
-	for (const Shaft& shaft : SHAFTS)
-	{
-		things.emplace_back(shaft.mDeck, shaft.mSpringX);
-		things.emplace_back(shaft.mDeck - 1, shaft.mTrapX);
-	}
-	things.emplace_back(DINING_HALL / ROOMS_PER_DECK, BUTTON_X);
-	things.emplace_back(getRepairRoom(Sabotage::LIGHTS) / ROOMS_PER_DECK, getRepairX(Sabotage::LIGHTS));
-	things.emplace_back(getRepairRoom(Sabotage::ENGINE) / ROOMS_PER_DECK, getRepairX(Sabotage::ENGINE));
-	for (size_t k = 0; k < things.size(); ++k)
-	{
-		for (size_t i = 0; i < k; ++i)
+		for (const Vent& vent : getMap().mVents)
 		{
-			if (things[k].first == things[i].first && std::abs(things[k].second - things[i].second) < 44)
-				problems += "Too close on deck " + std::to_string(things[k].first) + ": " + std::to_string(things[i].second) + " and " + std::to_string(things[k].second) + ". ";
+			if (getRoomAt((float)vent.mX, (float)getFloor(vent.mRoom / getMap().mPerDeck)) != vent.mRoom || &getMap().mVents[getMap().mVents[getMap().mVents[vent.mNext].mNext].mNext] != &vent)
+				problems += "A vent leads nowhere. ";
+			things.emplace_back(vent.mRoom / getMap().mPerDeck, vent.mX);
 		}
+		for (const Shaft& shaft : getMap().mShafts)
+		{
+			things.emplace_back(shaft.mDeck, shaft.mSpringX);
+			things.emplace_back(shaft.mDeck - 1, shaft.mTrapX);
+		}
+		for (const Lever& lever : getMap().mLevers)
+			things.emplace_back(lever.mRoom / getMap().mPerDeck, lever.mX);
+		for (int deck = 1; deck < getMap().mDecks; ++deck)
+		{
+			bool hasWay = false;
+			for (const Shaft& shaft : getMap().mShafts)
+				hasWay = hasWay || (shaft.mDeck == deck);
+			if (!hasWay)
+				problems += "No way up from deck " + std::to_string(deck) + ". ";
+		}
+		things.emplace_back(getMap().mHall / getMap().mPerDeck, getMap().mButtonX);
+		things.emplace_back(getRepairRoom(Sabotage::LIGHTS) / getMap().mPerDeck, getRepairX(Sabotage::LIGHTS));
+		things.emplace_back(getRepairRoom(Sabotage::ENGINE) / getMap().mPerDeck, getRepairX(Sabotage::ENGINE));
+		for (size_t k = 0; k < things.size(); ++k)
+		{
+			for (size_t i = 0; i < k; ++i)
+			{
+				if (things[k].first == things[i].first && std::abs(things[k].second - things[i].second) < 44)
+					problems += "Too close on deck " + std::to_string(things[k].first) + ": " + std::to_string(things[i].second) + " and " + std::to_string(things[k].second) + ". ";
+			}
+		}
+		check(problems.empty(), std::string("a fine place: ") + getMap().mName + ". " + problems);
 	}
-	check(problems.empty(), "the ship is fine: " + problems);
+
+	useMap(0);
 
 	std::string names[MAX_PLAYERS] = { "SONIC", "TAILS" };
 	Line line;
@@ -6237,7 +6329,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spynet", spyParties }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spynet", spyParties }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

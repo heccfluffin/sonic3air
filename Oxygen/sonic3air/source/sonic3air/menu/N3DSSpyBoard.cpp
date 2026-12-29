@@ -35,6 +35,50 @@ namespace n3ds
 					text.erase(text.length() - ((text.compare(text.length() - 2, 2, "..") == 0) ? 3 : 1), 1).append((text.compare(text.length() - 2, 2, "..") == 0) ? "" : "..");
 				return text;
 			}
+
+			// In two lines if there's no other way. Returns where the second one starts
+			size_t findSplit(Font& font, const std::string& text, int width)
+			{
+				size_t split = text.length();
+				while (split != std::string::npos && split > 0 && font.getWidth(text.substr(0, split)) > width)
+					split = text.rfind(' ', split - 1);
+				return (split == std::string::npos || split >= text.length()) ? std::string::npos : split;
+			}
+		}
+
+		uint32 Board::getIconPixel(bool capsule, int x, int y)
+		{
+			static const char* const CAPSULE[ICON_SIZE] = { "...oyo...", "..gwggg..", ".gwggggd.", ".ggggggd.", "yyyyyyyoo", ".bcbbbbn.", ".bcbbbbn.", ".bbbbbbn.", "ooooooooo" };
+			static const char* const BUTTON[ICON_SIZE] = { ".........", ".........", "..rrrrr..", ".rprrrrm.", ".rrrrrrm.", "sssssssss", "stttttttt", "stttttttt", "ttttttttt" };
+			if (x < 0 || y < 0 || x >= ICON_SIZE || y >= ICON_SIZE)
+				return 0;
+			switch ((capsule ? CAPSULE : BUTTON)[y][x])
+			{
+				case 'o':  return 0xc08018;
+				case 'y':  return 0xffe060;
+				case 'g':  return 0xa8d8f8;
+				case 'w':  return 0xffffff;
+				case 'd':  return 0x6898d0;
+				case 'b':  return 0x3858e0;
+				case 'c':  return 0x90a8ff;
+				case 'n':  return 0x182c90;
+				case 'r':  return 0xf03028;
+				case 'p':  return 0xffb0a0;
+				case 'm':  return 0xa01010;
+				case 's':  return 0xd8dce8;
+				case 't':  return 0x7880a0;
+				default:   return 0;
+			}
+		}
+
+		void Board::drawReporter(int x, int y)
+		{
+			for (int k = 0; k < ICON_SIZE * ICON_SIZE; ++k)
+			{
+				const uint32 color = getIconPixel(mGame->isAboutCapsule(), k % ICON_SIZE, k / ICON_SIZE);
+				if (color != 0)
+					mCanvas.fill(Recti(x + k % ICON_SIZE, y + k / ICON_SIZE, 1, 1), rgb(color));
+			}
 		}
 
 
@@ -103,6 +147,7 @@ namespace n3ds
 			}
 			else if (mMode == Mode::TALK)
 			{
+				add(mIsReady);
 				add(mTab);
 				add(mPhrase);
 				for (const std::string& text : mTabs)
@@ -134,6 +179,7 @@ namespace n3ds
 				add((int64)mTrail.size());
 				add(mWho);
 				add(mPlace);
+				addText(mSentence);
 				add(mCanTalk);
 				for (const Face& face : mShownFaces)
 				{
@@ -149,13 +195,14 @@ namespace n3ds
 		Recti Board::getRoomRect(int room) const
 		{
 			const int height = getDeckHeight();
-			return Recti(4 + room % ROOMS_PER_DECK * 52, 31 + room / ROOMS_PER_DECK * height, 51, height - 3);
+			const int width = 312 / getMap().mPerDeck;
+			return Recti(4 + room % getMap().mPerDeck * width, 31 + room / getMap().mPerDeck * height, width - 1, height - 3);
 		}
 
 		int Board::toMapY(float y) const
 		{
 			const int height = getDeckHeight();
-			const int deck = clamp((int)(y / (float)DECK_HEIGHT), 0, NUM_DECKS - 1);
+			const int deck = clamp((int)(y / (float)DECK_HEIGHT), 0, getMap().mDecks - 1);
 			return 31 + deck * height + roundToInt((y - (float)(deck * DECK_HEIGHT)) * (float)(height - 5) / (float)FLOOR_Y);
 		}
 
@@ -215,7 +262,7 @@ namespace n3ds
 				face.mX = count[face.mRoom]++;			// Gets a place below, once it's known how many there are
 				face.mStrength = 256 - (int)(ago * 150 / REMEMBERED);
 				if (isMeeting && note.mHeading >= 0 && note.mHeading != note.mRoom)
-					face.mArrow = (note.mHeading / ROOMS_PER_DECK != note.mRoom / ROOMS_PER_DECK) ? 2 : (note.mHeading > note.mRoom) ? 1 : -1;
+					face.mArrow = (note.mHeading / getMap().mPerDeck != note.mRoom / getMap().mPerDeck) ? 2 : (note.mHeading > note.mRoom) ? 1 : -1;
 				mShownFaces.push_back(face);
 			}
 			for (Face& face : mShownFaces)
@@ -224,10 +271,10 @@ namespace n3ds
 					continue;
 				// In rows, and closer together if they'd be over the room's name
 				const Recti rect = getRoomRect(face.mRoom);
-				const int most = (rect.height - 18) / 16;
-				const int columns = std::max((count[face.mRoom] + most - 1) / most, 3);
+				const int most = std::max((rect.height - (hasLongRooms() ? 9 : 18)) / 16, 1);
+				const int columns = std::max((count[face.mRoom] + most - 1) / most, hasLongRooms() ? 4 : 3);
 				const int index = face.mX;
-				face.mX = rect.x + 1 + index % columns * 34 / (columns - 1);
+				face.mX = rect.x + 1 + index % columns * (rect.width - 17) / (columns - 1);
 				face.mY = rect.y + rect.height - 18 - index / columns * 16;
 			}
 			if (isMeeting)
@@ -261,7 +308,7 @@ namespace n3ds
 				return;
 			if (y < 30)
 			{
-				mPick.mKind = (x > 236) ? Pick::SWITCH : Pick::NONE;
+				mPick.mKind = (x > 236) ? Pick::SWITCH : (mMode == Mode::TALK && x > 172) ? Pick::READY : Pick::NONE;
 				return;
 			}
 			if (mMode == Mode::TALK)
@@ -341,10 +388,23 @@ namespace n3ds
 			for (int k = 0; k < 40; ++k)
 				mCanvas.fill(Recti((k * 83) % 320, (k * 47) % 240, 1, 1), rgb(0x484878));
 			const bool hasButton = mCanTalk && (mMode == Mode::NOTES || mMode == Mode::TALK);
-			const Recti title(6, 5, hasButton ? 228 : 308, 22);
+			const Recti title(6, 5, !hasButton ? 308 : (mMode == Mode::TALK) ? 164 : 228, 22);
 			mCanvas.drawPanel(title, rgb(0xffcc33), 90);
-			const bool isAsking = (mMode == Mode::NOTES && mCanTalk);
-			mCanvas.drawLabel(title, (isAsking && mWho >= 0) ? "WHO?  TAP A HEAD" : (isAsking && mPlace >= 0) ? "WHERE?  TAP A ROOM" : mTitle, rgb(0xffffff));
+			const bool isAsking = (mMode == Mode::NOTES && mCanTalk && (mWho >= 0 || mPlace >= 0));
+			if (isAsking)
+			{
+				// The sentence so far
+				mCanvas.drawText(global::mOxyfontTiny, Recti(title.x + 5, title.y + 1, title.width - 10, 9), (mWho >= 0) ? "WHO?  TAP A HEAD" : "WHERE?  TAP A ROOM", 5, rgb(0xffcc33));
+				mCanvas.drawText(global::mOxyfontTiny, Recti(title.x + 5, title.y + 10, title.width - 10, 9), shorten(global::mOxyfontTiny, mSentence, title.width - 12), 5, rgb(0xffffff));
+			}
+			else
+				mCanvas.drawLabel(title, mTitle, rgb(0xffffff));
+			if (hasButton && mMode == Mode::TALK)
+			{
+				const Recti ready(173, 5, 62, 22);
+				mCanvas.drawPanel(ready, mIsReady ? rgb(0x303858) : rgb(0xff5548), mIsReady ? 0 : 110);
+				mCanvas.drawLabel(ready, mIsReady ? "READY" : "VOTE!", mIsReady ? rgb(0x60ff78) : rgb(0xffffff));
+			}
 			if (hasButton)
 			{
 				mCanvas.drawPanel(Recti(238, 5, 76, 22), rgb(0x60ff78), 120);
@@ -412,21 +472,26 @@ namespace n3ds
 				const std::string name = getRoomName(room);
 				const size_t space = name.find(' ');
 				const uint32 color = found ? rgb(0xff9088) : rgb(0xa8b8f0);
+				if (hasLongRooms())
+				{
+					mCanvas.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 1, rect.width, 9), name, 5, color);
+					continue;
+				}
 				mCanvas.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 1, rect.width, 9), name.substr(0, space), 5, color);
 				if (space != std::string::npos)
 					mCanvas.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 9, rect.width, 9), name.substr(space + 1), 5, color);
 			}
-			for (const Platform& platform : PLATFORMS)
+			for (const Platform& platform : getMap().mPlatforms)
 			{
 				const Recti rect = getRoomRect(platform.mRoom);
-				const int x = toMapX((float)(platform.mRoom % ROOMS_PER_DECK * ROOM_WIDTH + platform.mX));
-				mCanvas.fill(Recti(x, toMapY((float)(platform.mRoom / ROOMS_PER_DECK * DECK_HEIGHT + platform.mY)), platform.mWidth / 8, 1), rgb(0x7c5428));
+				const int x = toMapX((float)(platform.mRoom % getMap().mPerDeck * ROOM_WIDTH + platform.mX));
+				mCanvas.fill(Recti(x, toMapY((float)(platform.mRoom / getMap().mPerDeck * DECK_HEIGHT + platform.mY)), toMapX((float)(platform.mRoom % getMap().mPerDeck * ROOM_WIDTH + platform.mX + platform.mWidth)) - x, 1), rgb(0x7c5428));
 				(void)rect;
 			}
-			for (const Shaft& shaft : SHAFTS)
+			for (const Shaft& shaft : getMap().mShafts)
 			{
 				// Up with the spring, and down through the trapdoor
-				const int y = getRoomRect(shaft.mDeck * ROOMS_PER_DECK).y - 2;
+				const int y = getRoomRect(shaft.mDeck * getMap().mPerDeck).y - 2;
 				const int up = toMapX((float)shaft.mSpringX);
 				const int down = toMapX((float)shaft.mTrapX);
 				for (int k = 0; k < 5; ++k)
@@ -461,7 +526,7 @@ namespace n3ds
 			const bool knowsVents = (player.mIsSpy || player.mRole == Role::ENGINEER);
 			for (int k = 0; k < NUM_VENTS; ++k)
 			{
-				const Vent& vent = VENTS[k];
+				const Vent& vent = getMap().mVents[k];
 				const Recti rect = getRoomRect(vent.mRoom);
 				const int x = toMapX((float)vent.mX);
 				const int y = rect.y + rect.height - 11;
@@ -473,7 +538,7 @@ namespace n3ds
 				if (!knowsVents)
 					continue;
 				// To the next one, in dots
-				const Vent& next = VENTS[vent.mNext];
+				const Vent& next = getMap().mVents[vent.mNext];
 				const Recti other = getRoomRect(next.mRoom);
 				const float toX = (float)(toMapX((float)next.mX) - x);
 				const float toY = (float)(other.y + other.height - 11 - y);
@@ -486,7 +551,7 @@ namespace n3ds
 				// Somebody's very loud over there
 				const Game::Noise& noise = mGame->getNoise();
 				const float x = (float)toMapX(noise.mX);
-				const float y = (float)(getRoomRect(noise.mDeck * ROOMS_PER_DECK).y + getDeckHeight() - 12);
+				const float y = (float)(getRoomRect(noise.mDeck * getMap().mPerDeck).y + getDeckHeight() - 12);
 				mCanvas.drawDisc(x, y, blink ? 9.0f : 6.0f, rgb(0xff3020));
 				mCanvas.drawDisc(x, y, 3.0f, rgb(0xffffff));
 			}
@@ -496,7 +561,7 @@ namespace n3ds
 				{
 					if (trick.mDone)
 						continue;
-					const Station& station = STATIONS[trick.mStation];
+					const Station& station = getMap().mStations[trick.mStation];
 					const int x = toMapX((float)station.mX);
 					const int y = toMapY((float)getStationY(station)) - 6;
 					mCanvas.drawDisc((float)x, (float)y, 5.0f, rgb(0x080a1c));
@@ -511,7 +576,7 @@ namespace n3ds
 			{
 				if (job.mDone)
 					continue;
-				const Station& station = STATIONS[job.mStation];
+				const Station& station = getMap().mStations[job.mStation];
 				const float x = (float)toMapX((float)station.mX);
 				const float y = (float)(toMapY((float)getStationY(station)) - 6);
 				mCanvas.drawDisc(x, y, 4.5f, rgb(0x080a1c));
@@ -532,7 +597,7 @@ namespace n3ds
 				// The secret ones, for all spies together. The alibis are only on the map
 				for (const Job& trick : mGame->getTricks())
 				{
-					const Station& station = STATIONS[trick.mStation];
+					const Station& station = getMap().mStations[trick.mStation];
 					const Recti line(14 + (row & 1) * 150, 175 + row / 2 * 19, 146, 18);
 					mCanvas.fill(Recti(line.x, line.y + 1, 7, 7), rgb(0xb04848));
 					mCanvas.fill(Recti(line.x + 1, line.y + 2, 5, 5), trick.mDone ? rgb(0xff5548) : rgb(0x080a1c));
@@ -544,7 +609,7 @@ namespace n3ds
 			}
 			for (const Job& job : player.mJobs)
 			{
-				const Station& station = STATIONS[job.mStation];
+				const Station& station = getMap().mStations[job.mStation];
 				const std::string text = std::string(station.mName) + "  -  " + getRoomName(station.mRoom);
 				mCanvas.drawText(global::mOxyfontSmall, Recti(26, 173 + row * 13, 280, 12), text, 4, job.mDone ? rgb(0x509060) : rgb(0xd8e0ff));
 				mCanvas.fill(Recti(12, 176 + row * 13, 7, 7), rgb(0x6070b0));
@@ -599,6 +664,8 @@ namespace n3ds
 				const bool isFlat = (rect.height < 30);
 				mCanvas.drawPicture(mFaces[k], FACE_SIZE, rect.x + 6, rect.y + (isFlat ? 2 : 7), isOut ? 60 : 256);
 				mCanvas.drawText(isFlat ? global::mOxyfontTiny : global::mOxyfontSmall, Recti(rect.x + 27, rect.y + (isFlat ? 1 : 4), 100, isFlat ? 9 : 12), mNames[k], 4, isOut ? rgb(0x586080) : rgb(0xffffff));
+				if (k == mGame->getCaller())
+					drawReporter(rect.x + 31 + (isFlat ? global::mOxyfontTiny : global::mOxyfontSmall).getWidth(mNames[k]), rect.y + (isFlat ? 1 : 5));
 				std::string text;
 				if (isOut)
 					text = "locked up";
@@ -665,7 +732,16 @@ namespace n3ds
 				mCanvas.fill(Recti(rect.x, rect.y + 17, rect.width, 1), rgb(0x080a1c));
 				Font& font = isChosen ? global::mOxyfontSmallNoOutline : global::mOxyfontSmall;
 				const bool fits = (font.getWidth(mPhrases[k]) <= 232);
-				mCanvas.drawText(fits ? font : (isChosen ? global::mOxyfontTinySimple : global::mOxyfontTiny), Recti(rect.x + 6, rect.y, 234, 17), mPhrases[k], 4, isChosen ? rgb(0x181848) : rgb(0xffffff));
+				const uint32 color = isChosen ? rgb(0x181848) : rgb(0xffffff);
+				Font& tiny = isChosen ? global::mOxyfontTinySimple : global::mOxyfontTiny;
+				const size_t split = fits ? std::string::npos : findSplit(tiny, mPhrases[k], 232);
+				if (split == std::string::npos)
+					mCanvas.drawText(fits ? font : tiny, Recti(rect.x + 6, rect.y, 234, 17), mPhrases[k], 4, color);
+				else
+				{
+					mCanvas.drawText(tiny, Recti(rect.x + 6, rect.y, 234, 9), mPhrases[k].substr(0, split), 4, color);
+					mCanvas.drawText(tiny, Recti(rect.x + 6, rect.y + 8, 234, 9), shorten(tiny, mPhrases[k].substr(split + 1), 234), 4, color);
+				}
 			}
 		}
 	}

@@ -15,11 +15,11 @@ mkdir -p "$OUT/gen" "$OUT/shots"
 python3 - "$ART" "$OUT/gen" <<'PY'
 import os, sys
 art, gen = sys.argv[1], sys.argv[2]
-files = [f for f in os.listdir(art) if f.startswith('s3air_bottom_screen_') and f.endswith('.bin')] + ['s3air_theme_template.png']
+files = [f for f in os.listdir(art) if f.startswith('s3air_bottom_screen_') and f.endswith('.bin')] + ['s3air_theme_template.png', '../guests/espio.guest']
 with open(os.path.join(gen, 'embedded.c'), 'w') as c:
 	c.write('#include <stdint.h>\n')
 	for f in sorted(files):
-		name = f.replace('.', '_')
+		name = os.path.basename(f).replace('.', '_')
 		data = open(os.path.join(art, f), 'rb').read()
 		with open(os.path.join(gen, name + '.h'), 'w') as h:
 			h.write(f'#pragma once\n#include <stdint.h>\n#ifdef __cplusplus\nextern "C" {{\n#endif\nextern const uint8_t {name}[];\nextern const uint32_t {name}_size;\n#ifdef __cplusplus\n}}\n#endif\n')
@@ -41,6 +41,7 @@ SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSShop.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSFeatures.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSProfile.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSGuests.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSFileWriter.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSJournal.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSPostcardSwap.cpp"
@@ -66,6 +67,7 @@ SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSPet.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSQuiz.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSSpyGame.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSSpyMaps.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSSpyNet.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSMachine.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSCapsules.cpp"
@@ -92,7 +94,7 @@ g++ "$OUT"/obj/*.o "$OUT/jsoncpp.a" "$OUT/ioapi.o" "$OUT/unzip.o" "$OUT/embedded
 	-Wl,--wrap=time -Wl,--wrap=write -lcurl -lturbojpeg -larchive -lz -pthread -o "$OUT/hosttest"
 
 # Each scenario has its own folder as the SD card, so a few of them run side by side; the output comes in order afterwards
-SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race coop looks modfaces online passersby passersbyreload ringbank ringbankreload heists ringrush goldvaults features badniks badniksreload pets petsreload spygame spynet quiz quizreload machine machinereload unlocks capsules capsulesreload nickname nicknamereload challengelights editedfiles modserver updater memorypool packedpictures uninstall downloads queue gamebanana"
+SCENARIOS="clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race coop looks modfaces online passersby passersbyreload ringbank ringbankreload heists ringrush goldvaults features badniks badniksreload pets petsreload spygame spymaps spynet quiz quizreload machine machinereload unlocks capsules capsulesreload nickname nicknamereload challengelights editedfiles modserver updater memorypool packedpictures uninstall downloads queue gamebanana"
 run_scenario() {
 	mkdir -p "$OUT/sd_$1/sdmc:"		# The SD card itself, which always exists on the 3DS
 	(cd "$OUT/sd_$1" && "$OUT/hosttest" "$1" "$OUT/shots") > "$OUT/$1.log" 2>&1 || touch "$OUT/$1.failed"

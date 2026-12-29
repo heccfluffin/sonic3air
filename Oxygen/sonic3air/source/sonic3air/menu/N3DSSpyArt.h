@@ -40,6 +40,8 @@ namespace n3ds
 		public:
 			void start();
 			void release();
+			void setMap(int map);				// Its rooms need to be prepared then
+			int getMapIndex() const				{ return mMap; }
 			bool prepare();						// One thing each time. False if everything is there
 			int getPercent() const;
 			bool hasFailed() const				{ return mFailed; }		// Not the right ROM
@@ -65,13 +67,15 @@ namespace n3ds
 			Picture* getNorbertPicture(uint8 frame, bool flip);
 			Picture* getCrewPicture(int character, Pose pose, float ticks, bool flip, int& outBottom);
 			static void draw(const Picture& picture, float x, float y, float size, const Color& color);
-			bool prepareRooms(int step);
+			bool prepareRooms();
 			void prepareLogo();
 			void prepareParts();
 			void finishRoom(int room, const Bitmap& bitmap, int fromY);
 
 		private:
 			int mStep = 0;
+			int mMap = 0;
+			int mMapStep = 0;
 			bool mFailed = false;
 			static const int ATLAS_COLUMNS = 4;			// Three rooms fit into one picture
 			static const int ATLAS_ROWS = (NUM_ROOMS + ATLAS_COLUMNS - 1) / ATLAS_COLUMNS;

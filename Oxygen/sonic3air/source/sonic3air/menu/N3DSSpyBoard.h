@@ -26,11 +26,14 @@ namespace n3ds
 			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE };
 			struct Pick
 			{
-				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK };
+				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY };
 				Kind mKind = NONE;
 				int mIndex = 0;
 			};
 			static const int FACE_SIZE = 16;
+			// Next to whoever has called the meeting: a little capsule, or the button
+			static const int ICON_SIZE = 9;
+			static uint32 getIconPixel(bool capsule, int x, int y);		// 0xrrggbb, or 0 for nothing
 
 		public:
 			virtual Area updatePage(const Touch& touch, uint32_t* canvas, bool everything) override;
@@ -52,6 +55,8 @@ namespace n3ds
 
 			// In a meeting
 			bool mCanTalk = false;
+			bool mIsReady = false;						// For the vote
+			std::string mSentence;						// What's being put together, while choosing who or where
 			std::vector<std::string> mTabs;				// Empty ones have nothing in them
 			std::vector<std::string> mPhrases;
 			std::vector<std::string> mQuick;			// Four short questions to everybody, always at the bottom
@@ -79,13 +84,15 @@ namespace n3ds
 			void drawTalk();
 			int getNumPages() const						{ return ((int)mPhrases.size() <= 9) ? 1 : (((int)mPhrases.size() + 7) / 8); }
 			void drawVote();
+			void drawReporter(int x, int y);
 			bool isCrowded() const						{ return nullptr != mGame && mGame->getNumPlayers() > 10; }		// Everything's a bit smaller then
-			int getDeckHeight() const					{ return (mMode != Mode::NOTES) ? 69 : isCrowded() ? 48 : 62; }
+			int getDeckHeight() const					{ return ((mMode != Mode::NOTES) ? 138 : isCrowded() ? 96 : 124) / getMap().mDecks; }
 			Recti getVoteRect(int index) const			{ return isCrowded() ? Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 21, 155, 20) : Recti(4 + (index & 1) * 157, 31 + (index >> 1) * 33, 155, 31); }
 			void collectFaces();
 			void choose(int x, int y);
 			Recti getRoomRect(int room) const;
-			int toMapX(float x) const					{ return 4 + roundToInt(x / 8.0f); }
+			int toMapX(float x) const					{ return 4 + roundToInt(x * 312.0f / (float)getMap().getWidth()); }
+			bool hasLongRooms() const					{ return getMap().mPerDeck < 6; }
 			int toMapY(float y) const;
 			Recti getNoteRect(int index) const			{ return Recti(4 + (index & 1) * 157, (isCrowded() ? 129 : 158) + (index >> 1) * 16, 155, 15); }
 			bool isMap() const							{ return mMode == Mode::MAP || mMode == Mode::NOTES; }
