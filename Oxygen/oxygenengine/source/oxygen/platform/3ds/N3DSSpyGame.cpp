@@ -668,6 +668,10 @@ namespace n3ds
 			if (mSetup.mHasRoles)
 				giveRoles();
 			placeEveryone();
+			if (mSetup.mWantsVisitor)
+				mVisitTicks = 5 * TICKS;
+			else if (random(8) == 0)
+				mVisitTicks = (15 + (int)random(75)) * TICKS;
 			setPhase(Phase::PLAYING);
 		}
 
@@ -752,6 +756,7 @@ namespace n3ds
 				player.mSample = -1;
 				player.mHypnoTicks = 0;
 				player.mHackTicks = 0;
+				player.mStunTicks = player.mDizzyTicks = player.mStinkTicks = 0;
 				player.mMarked = false;
 				player.mChecks = false;
 				player.mStillTicks = 0;
@@ -861,7 +866,7 @@ namespace n3ds
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				const Player& other = mPlayers[k];
-				if (k == index || other.mIsOut || isFriend(index, k) || other.mVent >= 0 || std::fabs(other.mY - spy.mY) > 40.0f || other.getDeck() != spy.getDeck())
+				if (k == index || other.mIsOut || isFriend(index, k) || other.mVent >= 0 || other.mStunTicks > 0 || std::fabs(other.mY - spy.mY) > 40.0f || other.getDeck() != spy.getDeck())
 					continue;
 				const float distance = std::fabs(other.mX - spy.mX);
 				if (distance <= bestDistance)
@@ -1055,7 +1060,18 @@ namespace n3ds
 					if (!player.mIsHuman)
 						look(k);
 				}
-				const Input input = player.mIsHuman ? inputs[k] : think(k);
+				Input input = player.mIsHuman ? inputs[k] : think(k);
+				player.mStinkTicks = std::max(player.mStinkTicks - 1, 0);
+				if (player.mStunTicks > 0)
+				{
+					--player.mStunTicks;
+					input = Input();
+				}
+				else if (player.mDizzyTicks > 0)
+				{
+					--player.mDizzyTicks;
+					input.mMove = -input.mMove;
+				}
 				act(k, input);
 				if (mPhase != Phase::PLAYING)
 					return;
@@ -1067,6 +1083,9 @@ namespace n3ds
 				}
 			}
 			updateBombs();
+			if (mPhase != Phase::PLAYING)
+				return;
+			updateVisitor();
 			if (mPhase != Phase::PLAYING)
 				return;
 
@@ -2703,6 +2722,7 @@ namespace n3ds
 						suspect(bot, mCaller, (float)(reports - 1) * 0.06f + (isFresh ? 0.05f : 0.0f));
 				}
 			}
+			dismissVisitor();
 			mLines.clear();
 			mSilence = 0;
 			mNextLine = 100;
@@ -2854,9 +2874,12 @@ namespace n3ds
 			add((uint32_t)mSabotage | ((uint32_t)mSabotageTicks << 4));
 			add((uint32_t)mLines.size() | ((uint32_t)mCapsules.size() << 16) | ((uint32_t)mBombs.size() << 24));
 			add((uint32_t)mDoorPause | ((uint32_t)(mCornered + 1) << 16) | ((uint32_t)(mSwap[0] + 1) << 21) | ((uint32_t)(mSwap[1] + 1) << 26));
+			add((uint32_t)mVisitTicks | ((uint32_t)mVisitor.mStage << 14) | ((uint32_t)mVisitor.mGag << 17) | ((uint32_t)(mVisitor.mTarget + 1) << 21));
+			addFloat(mVisitor.mX);
 			for (size_t k = 0; k < mPlayers.size(); ++k)
 			{
 				const Player& player = mPlayers[k];
+				add((uint32_t)player.mStunTicks | ((uint32_t)player.mDizzyTicks << 10) | ((uint32_t)player.mStinkTicks << 20));
 				addFloat(player.mX);
 				addFloat(player.mY);
 				addFloat(player.mSpeedX);

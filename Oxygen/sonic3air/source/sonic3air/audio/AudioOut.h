@@ -41,6 +41,8 @@ public:
 	void restartMenuMusic();
 	uint64 prepareMechaMusic();		// 3DS: the port's own song for the fight against Mecha Sonic, returns its key
 	uint64 prepareMeetingMusic();		// For Eggspionage
+	uint64 prepareCorneredMusic();		// The same, when everybody accuses the same one
+	uint64 prepareWawarioMusic();		// Oh no
 	uint64 prepareQuizMusic();			// For Robotnik's Quiz
 	void moveMenuMusicToIngame();
 	void moveIngameMusicToMenu();

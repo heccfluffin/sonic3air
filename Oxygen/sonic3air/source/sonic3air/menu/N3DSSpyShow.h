@@ -96,6 +96,7 @@ namespace n3ds
 			void renderRole(float alpha);
 			void renderShip(float alpha);
 			void renderPeople(float alpha);
+			void renderVisitor(float alpha);
 			void renderHud(float alpha);
 			void printLine(Font& font, int x, int y, const std::string& text, const Color& color, float alpha);
 			void renderAlarm(float alpha);
@@ -125,6 +126,11 @@ namespace n3ds
 			bool mLoaded = false;
 			bool mLeaving = false;
 			uint8 mMusic = 0;
+			int mCorneredTicks = 0;
+			int mLaunchWho = -1;		// Somebody on the way to space, thanks to Wawario
+			float mLaunchTime = 0.0f;
+			float mLaunchX = 0.0f;
+			float mLaunchY = 0.0f;
 
 			// The lobby
 			int mRow = 0;

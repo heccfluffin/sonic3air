@@ -199,34 +199,12 @@ namespace n3ds
 					// The cargo. Two of them on the ground, and one on top
 					static const int CRATES[3][2] = { { 242, 103 }, { 276, 103 }, { 259, 71 } };
 					for (const auto& crate : CRATES)
-					{
-						const uint32 wood = rgb(0xb46c24);
-						paint.box(crate[0], crate[1], 33, 32, wood);
-						paint.rect(crate[0] + 5, crate[1] + 5, 23, 22, rgb(0x6c3600));
-						for (int k = 0; k < 22; ++k)
-						{
-							paint.rect(crate[0] + 4 + k, crate[1] + 5 + k, 4, 1, rgb(0xd89048));
-							paint.rect(crate[0] + 25 - k, crate[1] + 5 + k, 4, 1, wood);
-						}
-						for (int k = 0; k < 4; ++k)
-							paint.rect(crate[0] + ((k & 1) ? 29 : 2), crate[1] + ((k & 2) ? 28 : 2), 2, 2, rgb(0xfcd8a0));
-					}
+						props::paint(paint.mBitmap, paint.mX + crate[0], paint.mY + crate[1], props::CRATE);
 				}
 				if (room == getMap().mHall)
 				{
 					// The long table, with the button in the middle
-					const int middle = getMap().mButtonX - left;
-					paint.box(middle - 70, 112, 140, 6, rgb(0xb46c24));
-					for (int k = 0; k < 4; ++k)
-						paint.box(middle - 64 + k * 41, 117, 5, 18, rgb(0x6c3600));
-					for (int k = 0; k < 6; ++k)
-					{
-						const int x = middle - 62 + k * 22 + ((k >= 3) ? 8 : 0);
-						paint.rect(x, 110, 11, 2, rgb(0xfcfcfc));
-						paint.rect(x + 2, 108, 7, 2, (k & 1) ? rgb(0xfc9048) : rgb(0xd86c48));
-					}
-					paint.box(middle - 9, 107, 18, 6, rgb(0xfcd800));
-					paint.box(middle - 6, 102, 12, 6, rgb(0xfc2424));
+					props::paint(paint.mBitmap, paint.mX + getMap().mButtonX - left, paint.mY + FLOOR_Y - 1, props::TABLE);
 				}
 				if ((isShip || map == 2) && room == 11)
 				{
@@ -284,28 +262,12 @@ namespace n3ds
 				if (repair[2] == room)
 				{
 					// The radio, with a mast and its waves
-					const int x = getRepairX(Sabotage::COMMS) - left;
-					icons::paintMonitor(paint.mBitmap, paint.mX + x, paint.mY + FLOOR_Y, icons::STATIC, rgb(0x3890e0));
-					paint.box(x - 7, FLOOR_Y - 29, 14, 14, rgb(0x102850));
-					paint.rect(x - 1, FLOOR_Y - 23, 2, 7, rgb(0xfcfcfc));
-					for (int k = -1; k <= 1; k += 2)
-					{
-						paint.rect(x + k * 3 - ((k < 0) ? 1 : 0), FLOOR_Y - 24, 1, 5, rgb(0x80d8fc));
-						paint.rect(x + k * 5 - ((k < 0) ? 1 : 0), FLOOR_Y - 26, 1, 8, rgb(0x80d8fc));
-					}
+					props::paint(paint.mBitmap, paint.mX + getRepairX(Sabotage::COMMS) - left, paint.mY + FLOOR_Y - 1, props::RADIO);
 				}
 				if (getMap().mVitalsRoom == room)
 				{
 					// Who's still well: a green line on a dark screen
-					static const int BEAT[20] = { 0, 0, 0, 0, 0, -1, 0, 1, -5, -8, 4, 6, 0, 0, -2, -1, 0, 0, 0, 0 };
-					const int x = getMap().mVitalsX - left;
-					paint.box(x - 3, FLOOR_Y - 18, 6, 18, rgb(0x687090));
-					paint.box(x - 15, FLOOR_Y - 42, 30, 25, rgb(0xd8d8fc));
-					paint.rect(x - 12, FLOOR_Y - 39, 24, 19, rgb(0x082818));
-					for (int k = 0; k < 20; ++k)
-						paint.rect(x - 10 + k, FLOOR_Y - 29 + BEAT[k], 1, (k > 0 && std::abs(BEAT[k] - BEAT[k - 1]) > 2) ? 4 : 2, rgb(0x50fc70));
-					paint.rect(x + 7, FLOOR_Y - 37, 3, 1, rgb(0xfc4040));
-					paint.rect(x + 8, FLOOR_Y - 38, 1, 3, rgb(0xfc4040));
+					props::paint(paint.mBitmap, paint.mX + getMap().mVitalsX - left, paint.mY + FLOOR_Y - 1, props::VITALS);
 				}
 				for (int k = 0; k < NUM_STATIONS; ++k)
 				{
@@ -320,30 +282,14 @@ namespace n3ds
 					const int x = lever.mX - left;
 					for (int y = 0; y < 86; ++y)
 						paint.rect(x - 1, y, 3, 1, ((y / 3) & 1) ? rgb(0xd8a860) : rgb(0x906020));
-					paint.box(x - 9, 84, 19, 6, rgb(0xfcb424));
-					for (int k = 0; k < 360; k += 6)
-					{
-						const float angle = (float)k * 0.0174533f;
-						paint.rect(x + roundToInt(std::cos(angle) * 6.0f), 96 + roundToInt(std::sin(angle) * 6.0f), 2, 2, (k < 180) ? rgb(0xb46c10) : rgb(0xfcd848));
-					}
+					props::paint(paint.mBitmap, paint.mX + x, paint.mY + 84, props::HANDLE);
 				}
 				for (const Vent& vent : getMap().mVents)
 				{
 					if (vent.mRoom != room)
 						continue;
-					const int x = vent.mX - left;
 					// In a yellow and black frame, so that nobody has to look for it
-					for (int k = 0; k < 44; ++k)
-					{
-						for (int i = 0; i < 28; ++i)
-							paint.rect(x - 22 + k, 107 + i, 1, 1, (k == 0 || k == 43 || i == 0) ? rgb(0x100818) : (((k + i) / 5) & 1) ? rgb(0xfcd800) : rgb(0x202028));
-					}
-					paint.rect(x - 18, 111, 36, 24, rgb(0x04040a));
-					for (int k = 0; k < 4; ++k)
-					{
-						paint.rect(x - 17, 113 + k * 6, 34, 1, rgb(0xb4b4d8));
-						paint.rect(x - 17, 114 + k * 6, 34, 2, rgb(0x6c6c90));
-					}
+					props::paint(paint.mBitmap, paint.mX + vent.mX - left, paint.mY + FLOOR_Y - 1, props::VENT);
 				}
 				for (const Shaft& shaft : getMap().mShafts)
 				{
@@ -465,6 +411,8 @@ namespace n3ds
 			mCostumes.clear();
 			for (std::unique_ptr<Picture>& doctor : mDoctor)
 				doctor.reset();
+			for (auto& prop : mProps)
+				prop[0].reset(), prop[1].reset();
 			for (auto& frame : mFlicky)
 			{
 				for (auto& picture : frame)
@@ -1034,6 +982,20 @@ namespace n3ds
 			const std::unique_ptr<Picture>& picture = mDoctor[((int)ticks / 8) & 1];		// He laughs
 			if (picture)
 				draw(*picture, x, y, 1.0f, color);
+		}
+
+		void Art::drawProp(props::Prop prop, float x, float y, bool flip, const Color& color)
+		{
+			std::unique_ptr<Picture>& picture = mProps[prop][flip ? 1 : 0];
+			if (!picture)
+			{
+				const Vec2i size = props::getSize(prop);
+				Bitmap bitmap;
+				bitmap.create(size.x, size.y, 0);
+				props::paint(bitmap, props::getOrigin(prop).x, props::getOrigin(prop).y, prop);
+				picture = makePicture(bitmap, props::getOrigin(prop), flip);
+			}
+			draw(*picture, x, y, 1.0f, color);
 		}
 
 		void Art::drawFlicky(float ticks, float x, float y, bool toRight, const Color& color)

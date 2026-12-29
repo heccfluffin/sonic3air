@@ -410,6 +410,9 @@ namespace n3ds
 			int mStillTicks = 0;
 			int mBaitTicks = 0;			// Until they have to report it
 			uint32_t mOutTick = 0;		// Since when they're gone
+			int mStunTicks = 0;			// Wawario was here
+			int mDizzyTicks = 0;
+			int mStinkTicks = 0;
 			std::vector<Job> mJobs;
 
 			int getRoom() const			{ return getRoomAt(mX, mY); }
@@ -426,6 +429,7 @@ namespace n3ds
 			int mBy = -1;
 			bool mMelts = false;
 		};
+		static const int LAUNCH_TICKS = 50;		// Wawario winds up
 		static const int MELT_TICKS = 14 * TICKS;
 
 		struct Bomb { float mX = 0.0f; int mDeck = 0; int mTicks = 0; int mBy = -1; };
@@ -433,9 +437,24 @@ namespace n3ds
 		static const int BOMB_REACH = 58;
 		static const int BOMB_WARNING = 5 * TICKS / 2;		// From then on, everybody can see and hear it
 
+		// Rarely, somebody comes who hasn't been invited. An idea by heccfluffin
+		enum class Gag : uint8_t { BONK = 0, SQUASH, CARRY, STINK, DIZZY, HELP, SHOUT, LAUNCH, _NUM };
+		struct Visitor
+		{
+			enum Stage : uint8_t { AWAY = 0, COMES, ACTS, LEAVES };
+			Stage mStage = AWAY;
+			Gag mGag = Gag::BONK;
+			int mTarget = -1;
+			int mTicks = 0;				// In this stage
+			float mX = 0.0f;
+			float mY = 0.0f;
+			float mGoal = 0.0f;
+			bool mToRight = false;
+		};
+
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
 		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED, LEVER,
-			ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED };
+			ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED, VISIT, VISITED, VISITOR_LEAVES, LAUNCHED };
 		struct EventInfo { Event mEvent; int mWho; };
 		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS, JESTER, GLITCH, LOVERS, _NUM };
 
@@ -450,6 +469,8 @@ namespace n3ds
 			int mOthers[MAX_PLAYERS] = { 0 };	// Characters of the humans, from the second one on
 			bool mAllBots = false;
 			bool mHasRoles = true;
+			bool mWantsVisitor = false;	// He comes for sure, and soon
+			int mWantsGag = -1;			// And does this
 			Role mWanted = Role::NONE;	// Of the first one, if there's only one human
 			int mMap = 0;
 			uint32_t mSeed = 1;
@@ -541,6 +562,7 @@ namespace n3ds
 			int getDoorPause() const					{ return mDoorPause; }
 			inline const std::vector<Bomb>& getBombs() const  { return mBombs; }
 			bool canUseOther(int player) const;
+			inline const Visitor& getVisitor() const	{ return mVisitor; }
 			int findCapsule(int player) const;			// Which one is right there, or -1
 			int getCornered() const						{ return mCornered; }		// Whom nearly everybody accuses, or -1
 			bool isShowdown() const						{ return mCornered >= 0 && hasBeenSaid(Say::ALLWRONG, mCornered); }
@@ -735,6 +757,10 @@ namespace n3ds
 			void notice(int index, float change);		// Those who see it think about it
 			void lockUp(int victim, int by, bool leavesCapsule);
 			void updateBombs();
+			void updateVisitor();
+			void playGag();
+			bool mayLaunch(int player) const;
+			void dismissVisitor();
 			void finishVitals(int bot);
 			void giveRoles();
 			bool showdown(int bot, int place);
@@ -810,6 +836,8 @@ namespace n3ds
 			std::vector<Capsule> mCapsules;
 			std::vector<Bomb> mBombs;
 			int mDoorTicks[NUM_ROOMS] = { 0 };
+			Visitor mVisitor;
+			int mVisitTicks = 0;					// Until he comes, 0 if he doesn't
 			int mDoorPause = 0;
 			int mSwap[2] = { -1, -1 };
 			int mWinner = -1;						// If it's nobody's side

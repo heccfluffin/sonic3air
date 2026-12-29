@@ -85,25 +85,26 @@ SIGH = {-1: '7E5,1', 0: '0G5,1.4 1.5G5,1.4 3F5,7.5', 1: '5.5D5,.5 6F5,1 7G5,1', 
 # The second time around it's somebody else, and a second voice joins in
 RISE = {7: '5A4,1 6C5,1 7E5,1', 8: '0G5,1.4 1.5G5,1.4 3F5,7.5', 9: '4F5,1.4 5.5F5,.5 6G5,2', 10: '0F5,1.4 1.5F5,1.4 3E5,7.5', 11: '4E5,1.4 5.5E5,.5 6F5,2', 12: '0E5,1.4 1.5E5,1.4 3D5,4 7B4,3.6', 13: '4C5,1.4 5.5C5,.5 6B4,2',
         14: '0A4,1.4 1.5B4,1.4 3A4,6.5', 15: '2E5,2 4D5,1 5B4,1 6G#4,1 7B4,1'}
-lead(28, SIGH, FLUTE, 0x07, 0, .99)
-lead(28, RISE, PIPE, 0x04, 0, .97)
+lead(28, SIGH, FLUTE, 0x02, 0, .99)
+lead(28, RISE, PIPE, 0x00, 0, .97)
 for k, v in RISE.items():
     for a, n, l in notes(v):
         if (28 + k) < 36: continue
         t = [p(x) + o for x in chord(28 + k, a)[2].split() for o in (-12, 0, 12)]
         fm(5, 28 + k, a, l * .97, max(x for x in t if x <= n - 3), STAB, 0x06, 1)
-lead(44, {0: '0C5,1 1A4,1 2F4,1 3C5,1 4A4,1 5F4,1 6C5,1 7A4,1', 1: '0D5,1 1B4,1 2G4,1 3D5,1 4B4,1 5G4,1 6D5,1 7B4,1', 2: '0E5,1 1C5,1 2A4,1 3E5,1 4C5,1 5A4,1 6G5,1 7F5,1', 3: '0D5,1 1F5,1 2G5,1 3B5,4.6'}, BRASS, 0x0a, 0, .85)
+# It doesn't stop there: the same player goes on in the same rhythm, step by step up to the top and home again, right where the show's call begins
+lead(44, {0: '0A4,1.4 1.5A4,1.4 3C5,4 7D5,1', 1: '0D5,1.4 1.5D5,1.4 3F5,4 7G5,1', 2: '0A5,1.4 1.5G5,1.4 3E5,1 4F5,3 7A5,1', 3: '0G5,1.4 1.5F5,1.4 3D5,1.4 4.5F5,1.4 6D5,1 7B4,1', 4: '0C5,1.8'}, PIPE, 0x00, 0, .97)
 
 # ----- Nobody has known that one, so he gets the whole band
 THEME = {0: '0A4,3 3A4,1 4A4,1 5B4,1 6C5,1 7D5,1', 1: '0E5,2 2D5,2 4C5,2 6B4,2', 2: '0C5,1 1A4,.6 2A4,.6 3A4,1 4E4,.6 5E4,.6 6A4,1 7B4,.8', 3: '0D5,1 1C5,1 2B4,1 3D5,2.6'}
 lead(56, THEME, BRASS, 0x05); play(5, 56, THEME, STAB, 0x0a, 1, -12)
 lead(56, {3: '6E5,.5 6.5G#5,.5 7B5,.8'}, PLUCK, 0x08)
 FINALE = {0: '0A4,3 3A4,1 4A4,1 5B4,1 6C5,1 7D5,1', 1: '0E5,2 2D5,2 4C5,2 6B4,2', 2: '0C5,1 1A4,.6 2A4,.6 3A4,1 4E4,.6 5E4,.6 6A4,1 7B4,.8', 3: '0D5,1 1C5,1 2B4,1 3D5,2 5B4,1 6G4,1 7F4,1'}
-lead(60, FINALE, LEAD, 0x04, 12); play(5, 60, FINALE, STAB, 0x08, 1, 0)
+lead(60, FINALE, CITY, 0x01, 12); play(5, 60, FINALE, STAB, 0x08, 1, 0)
 
 # ----- One last call, and round again
 LAST = {0: '0E5,1.6 2C5,1 3G4,1.7 5Bb4,1 6C5,1 7E5,1', 1: '0G5,1.6 2E5,1 3C5,1.7 5A4,1 6B4,1 7D5,1', 2: '0Eb5,1.6 2C5,1 3A4,1 4F5,1.7 6Eb5,1 7C5,1', 3: '0G#4,.7 1B4,.7 2D5,.7 3E5,1.6 5E4,.5 5.5F#4,.5 6G#4,.5 6.5B4,.5 7D5,.9'}
-lead(64, LAST, CITY, 0x05)
+lead(64, LAST, BRASS, 0x00)
 
 # ----- The echo: a second player, a bit late, out of tune by a hair, and further away
 for s, l, n, ins, vol, pan, x in sorted(FM[2]):
@@ -125,7 +126,7 @@ def groove(b):
     if b == 67: return 'stop'
     if b < 4 or 56 <= b < 64: return 'march'
     if b < 20: return 'sneak'
-    return 'think' if 28 <= b < 36 else 'rise' if 36 <= b < 44 else 'climb' if 44 <= b < 48 else 'show'
+    return 'think' if 28 <= b < 36 else 'rise' if 36 <= b < 46 else 'climb' if 46 <= b < 48 else 'show'
 for b in range(BARS):
     g = GROOVES[groove(b)]
     for a, i, l in g[b % len(g)]:
@@ -148,16 +149,16 @@ for b in range(BARS):
         for a in range(16):
             if b < 32 and a % 2: continue       # Calm at first
             w = sorted(p(x) + o for x in chord(b, a / 2)[2].split() for o in (12, 24))
-            fm(4, b, a * .5, .47 if b >= 32 else .95, w[([0, 1, 2, 3, 4, 5, 4, 3, 2, 3, 4, 5, 4, 3, 2, 1] if b % 2 == 0 else [2, 1, 2, 3, 4, 3, 4, 5, 4, 5, 4, 3, 2, 3, 2, 1])[a]], PLUCK if b < 44 else BELLS, (0x0b if a % 4 == 0 else 0x0f) + (2 if b < 36 else 1 if b < 44 else 0), -1)
+            fm(4, b, a * .5, .47 if b >= 32 else .95, w[([0, 1, 2, 3, 4, 5, 4, 3, 2, 3, 4, 5, 4, 3, 2, 1] if b % 2 == 0 else [2, 1, 2, 3, 4, 3, 4, 5, 4, 5, 4, 3, 2, 3, 2, 1])[a]], PLUCK, (0x0b if a % 4 == 0 else 0x0f) + (2 if b < 36 else 1 if b < 46 else 0), -1)
         continue
     for a, l, i in HITS[g][b % len(HITS[g])]:
         v = [p(x) for x in chord(b, a)[2].split()]; v += [v[0] + 12]
-        fm(4, b, a, l, v[i], STAB, 0x05 if a in (0, 4) else 0x08, -1)
-        if not 56 <= b < 64: fm(5, b, a, l, v[i + 1], STAB, 0x05 if a in (0, 4) else 0x08, 1)
+        fm(4, b, a, l, v[i], STAB, (0x05 if a in (0, 4) else 0x08) + (4 if b >= 60 else 0), -1)
+        if not 56 <= b < 64: fm(5, b, a, l, v[i + 1], STAB, (0x05 if a in (0, 4) else 0x08) + (4 if b >= 60 else 0), 1)
 # The strings below the melody, and their runs while it holds a note
-play(5, 28, {0: '0A4,8', 1: '0B4,4', 2: '0G4,8', 3: '0G4,1.9', 4: '0F#4,8', 5: '0G#4,1.9', 6: '0A4,4 4F#4,4', 7: '0G4,4', 16: '0F4,4 4A4,4', 17: '0G4,4', 18: '0A4,4 4C5,4'}, STRINGS, 0x09, 1, 0, .98)
+play(5, 28, {0: '0A4,8', 1: '0B4,4', 2: '0G4,8', 3: '0G4,1.9', 4: '0F#4,8', 5: '0G#4,1.9', 6: '0A4,4 4F#4,4', 7: '0G4,4', 16: '0F4,4 4A4,4', 17: '0B4,8', 18: '0A4,4 4C5,4'}, STRINGS, 0x09, 1, 0, .98)
 RUN = {1: '4D4,.5 4.5F4,.5 5G4,.5 5.5B4,.5 6D5,.5 6.5B4,.5', 3: '2A4,.5 2.5Bb4,.5 3C#5,.5 3.5E5,.5 4G5,.5 4.5E5,.5 5C#5,.5 5.5A4,.5', 5: '2E4,.5 2.5G#4,.5 3B4,.5 3.5D5,.5 4G#5,.5 4.5E5,.5 5D5,.5 5.5B4,.5',
-       17: '4B4,.5 4.5C5,.5 5D5,.5 5.5E5,.5 6F5,.5 6.5E5,.5 7D5,.5 7.5B4,.5', 19: '0G4,.5 .5A4,.5 1B4,.5 1.5C5,.5 2D5,.5 2.5E5,.5 3F5,.5 3.5G5,.5 4F5,.5 4.5E5,.5 5D5,.5 5.5E5,.5 6F5,.5 6.5G5,.5 7A5,.5 7.5B5,.5'}
+       19: '0G4,.5 .5A4,.5 1B4,.5 1.5C5,.5 2D5,.5 2.5E5,.5 3F5,.5 3.5G5,.5 4F5,.5 4.5E5,.5 5D5,.5 5.5E5,.5 6F5,.5 6.5G5,.5 7A5,.5 7.5B5,.5'}
 play(5, 28, RUN, STRINGS, 0x0a, 1, 0, 1)
 # ----- The versus riff runs below each long note of his, in the squares. And lights all around the stage
 VERSUS = [(0, 'A4'), (.5, 'B4'), (1, 'C5'), (1.5, 'A4'), (2, 'E5'), (3, 'A4'), (3.5, 'B4'), (4, 'C5'), (4.5, 'A4'), (5, 'F5'), (6, 'A4'), (6.5, 'B4'), (7, 'C5'), (7.5, 'A4')]
@@ -186,8 +187,8 @@ for b in range(BARS):
         if b == 35: s = [(0, KICK), (3, KICK), (4, SNARE), (5, TOM1), (5.5, TOM1), (6, TOM2), (6.5, TOM3), (7, SNARE), (7.5, SNARE)]
     elif g == 'rise':
         s = [(0, KICK), (1.5, KICK), (2, SNARE), (3, KICK), (4, KICK), (6, SNARE)] + [e for e in CONGAS if e[0] not in (1.5, 3)]
-        if b == 43: s = [(0, KICK), (2, SNARE), (4, SNARE), (5, TOM1), (5.5, TOM1), (6, TOM2), (6.5, TOM3), (7, SNARE), (7.5, SNARE)]
-    elif g == 'climb': s = [(0, KICK), (2, KICK), (4, KICK), (6, KICK)] + CONGAS if o < 34 else [(k, SNARE) for k in range(8)] + [(7.5, SNARE)]
+        if b == 43: s = [(0, KICK), (1.5, KICK), (2, SNARE), (3, KICK), (4, KICK), (5, TOM1), (5.5, TOM2), (6, SNARE), (7, TOM2), (7.5, TOM3)]
+    elif g == 'climb': s = [(0, KICK), (2, KICK), (4, KICK), (6, KICK)] + CONGAS if o < 35 else [(k, SNARE) for k in range(8)] + [(7.5, SNARE)]
     elif g == 'sneak': s = [(0, KICK), (2, SNARE if b >= 12 else KICK), (4, KICK), (6, SNARE)] + CONGAS
     else: s = [(0, KICK), (2, SNARE), (3, KICK), (4, KICK), (6, SNARE)] + [e for e in CONGAS if e[0] != 3] + ([(4.5, KICK)] if b % 2 else [])
     beat(b, s)

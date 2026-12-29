@@ -12,6 +12,8 @@
 #if defined(PLATFORM_3DS)
 	#include "meeting_smps.h"
 	#include "quiz_smps.h"
+	#include "cornered_smps.h"
+	#include "wawario_smps.h"
 	#include "oxygen/simulation/EmulatorInterface.h"
 #endif
 #include "oxygen/application/Configuration.h"
@@ -68,9 +70,14 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 			mCompressedContent.assign(meeting_smps, meeting_smps + meeting_smps_size);
 			mHasLayers = true;
 		}
-		else if (filename == L"n3ds:quiz")		// The same (quiz.smps), but it only has the addresses of its instruments, which are in the player's ROM
+		else if (filename == L"n3ds:quiz" || filename == L"n3ds:cornered" || filename == L"n3ds:wawario")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
 		{
-			mCompressedContent.assign(quiz_smps, quiz_smps + quiz_smps_size);
+			if (filename == L"n3ds:quiz")
+				mCompressedContent.assign(quiz_smps, quiz_smps + quiz_smps_size);
+			else if (filename == L"n3ds:wawario")
+				mCompressedContent.assign(wawario_smps, wawario_smps + wawario_smps_size);
+			else
+				mCompressedContent.assign(cornered_smps, cornered_smps + cornered_smps_size);
 			const size_t VOICE_SIZE = 25;
 			for (size_t k = 0; k + VOICE_SIZE <= mCompressedContent.size(); ++k)
 			{

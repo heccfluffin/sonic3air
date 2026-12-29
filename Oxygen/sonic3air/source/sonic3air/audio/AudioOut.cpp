@@ -242,6 +242,38 @@ uint64 AudioOut::prepareQuizMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareCorneredMusic()
+{
+	static const std::string SONG_KEY = "n3ds_cornered_music";
+#if defined(PLATFORM_3DS)
+	// "Cornered!", when everybody accuses the same one, also for the game's sound driver. See build/_3ds/music/cornered.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:cornered", 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
+uint64 AudioOut::prepareWawarioMusic()
+{
+	static const std::string SONG_KEY = "n3ds_wawario_music";
+#if defined(PLATFORM_3DS)
+	// When Wawario comes for a visit, also for the game's sound driver. See build/_3ds/music/wawario.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:wawario", 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
 void AudioOut::restartMenuMusic()
 {
 	stopSoundContext(CONTEXT_MENU + CONTEXT_MUSIC);

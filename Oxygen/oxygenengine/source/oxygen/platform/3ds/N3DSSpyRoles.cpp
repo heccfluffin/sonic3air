@@ -813,6 +813,213 @@ namespace n3ds
 		}
 
 
+		// ----- Wawario -----
+
+		void Game::updateVisitor()
+		{
+			const float SPEED = 4.3f;
+			Visitor& visitor = mVisitor;
+			if (visitor.mStage == Visitor::AWAY)
+			{
+				if (mVisitTicks == 0 || --mVisitTicks > 0)
+					return;
+				std::vector<int> targets;
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (!mPlayers[k].mIsOut && mPlayers[k].mVent < 0)
+						targets.push_back(k);
+				}
+				if (targets.empty())
+					return;
+				const Player& target = mPlayers[targets[random((uint32_t)targets.size())]];
+				visitor = Visitor();
+				visitor.mStage = Visitor::COMES;
+				visitor.mTarget = (int)(&target - &mPlayers[0]);
+				// The last one's for good, so that's rare even for him
+				visitor.mGag = (random(12) == 0) ? Gag::LAUNCH : (Gag)random((uint32_t)Gag::LAUNCH);
+				if (mSetup.mWantsGag >= 0)
+					visitor.mGag = (Gag)mSetup.mWantsGag;
+				// From the side where there's more room, and not out of thin air
+				const float width = (float)getMap().getWidth();
+				visitor.mToRight = (target.mX > width * 0.5f);
+				visitor.mX = target.mX + (visitor.mToRight ? -330.0f : 330.0f);
+				visitor.mY = (float)getFloor(target.getDeck());
+				addEvent(Event::VISIT, visitor.mTarget);
+				return;
+			}
+
+			++visitor.mTicks;
+			Player& target = mPlayers[visitor.mTarget];
+			if (visitor.mStage == Visitor::LEAVES)
+			{
+				visitor.mX += visitor.mToRight ? SPEED : -SPEED;
+				if (visitor.mTicks > 110)
+					dismissVisitor();
+				return;
+			}
+			if (target.mIsOut && !(visitor.mStage == Visitor::ACTS && visitor.mGag == Gag::LAUNCH))
+			{
+				visitor.mStage = Visitor::LEAVES;
+				visitor.mTicks = 0;
+				addEvent(Event::VISITOR_LEAVES, visitor.mTarget);
+				return;
+			}
+			if (visitor.mStage == Visitor::COMES)
+			{
+				// Neither doors nor floors can stop him
+				if (target.mVent < 0)
+				{
+					const float floor = (float)getFloor(target.getDeck());
+					visitor.mY += std::max(-5.0f, std::min(floor - visitor.mY, 5.0f));
+					if (std::fabs(target.mX - visitor.mX) > SPEED)
+					{
+						visitor.mToRight = (target.mX > visitor.mX);
+						visitor.mX += visitor.mToRight ? SPEED : -SPEED;
+					}
+					if (std::fabs(target.mX - visitor.mX) < 20.0f && std::fabs(floor - visitor.mY) < 1.0f)
+					{
+						if (visitor.mGag == Gag::LAUNCH && !mayLaunch(visitor.mTarget))
+							visitor.mGag = Gag::BONK;
+						visitor.mStage = Visitor::ACTS;
+						visitor.mTicks = 0;
+						playGag();
+						return;
+					}
+				}
+				if (visitor.mTicks > 12 * TICKS)
+				{
+					visitor.mStage = Visitor::LEAVES;		// Too fast for him
+					visitor.mTicks = 0;
+					addEvent(Event::VISITOR_LEAVES, visitor.mTarget);
+				}
+				return;
+			}
+
+			int duration = 3 * TICKS;
+			if (visitor.mGag == Gag::LAUNCH)
+			{
+				duration = 4 * TICKS;
+				if (visitor.mTicks < LAUNCH_TICKS)
+					target.mStunTicks = 2;
+				else if (visitor.mTicks == LAUNCH_TICKS)
+				{
+					// Through the roof, and gone. There's no capsule to be found
+					addEvent(Event::LAUNCHED, visitor.mTarget);
+					lockUp(visitor.mTarget, -1, false);
+					return;
+				}
+			}
+			if (visitor.mGag == Gag::SQUASH)
+			{
+				duration = 4 * TICKS;
+				target.mStunTicks = 2;
+				target.mSpeedX = 0.0f;
+				visitor.mX = target.mX;
+			}
+			else if (visitor.mGag == Gag::CARRY)
+			{
+				duration = 7 * TICKS;
+				target.mStunTicks = 2;
+				if (std::fabs(visitor.mGoal - visitor.mX) > SPEED)
+				{
+					visitor.mToRight = (visitor.mGoal > visitor.mX);
+					visitor.mX += visitor.mToRight ? SPEED : -SPEED;
+					target.mX = visitor.mX;
+					target.mY = visitor.mY - 66.0f;
+					target.mSpeedX = target.mSpeedY = 0.0f;
+					target.mOnGround = false;
+				}
+				else
+					duration = visitor.mTicks;			// And drops them
+			}
+			if (visitor.mTicks >= duration)
+			{
+				visitor.mStage = Visitor::LEAVES;
+				visitor.mTicks = 0;
+				addEvent(Event::VISITOR_LEAVES, visitor.mTarget);
+			}
+		}
+
+		bool Game::mayLaunch(int player) const
+		{
+			// He's funny, but he doesn't decide who wins
+			const int spies = countActive(true);
+			const int others = countActive(false);
+			const Player& target = mPlayers[player];
+			return (target.mShieldTicks <= 0 && target.mMedic < 0 && target.mLover < 0 && !isNeutral(player) && (isHunter(player) ? (spies > 1) : (others > spies + 3)));
+		}
+
+		void Game::playGag()
+		{
+			const int index = mVisitor.mTarget;
+			Player& target = mPlayers[index];
+			target.mStation = -1;
+			target.mRepairs = false;
+			target.mChecks = false;
+			target.mTampers = false;
+			target.mWorkTicks = 0;
+			switch (mVisitor.mGag)
+			{
+				case Gag::BONK:
+					target.mSpeedX = mVisitor.mToRight ? 2.7f : -2.7f;
+					target.mSpeedY = -5.0f;
+					target.mOnGround = false;
+					target.mRolling = true;
+					target.mSprung = true;
+					target.mStunTicks = 80;
+					break;
+				case Gag::CARRY:
+				{
+					// To the next room, or the one after that
+					const float way = (float)ROOM_WIDTH * (0.8f + randomFloat());
+					const float width = (float)getMap().getWidth();
+					const bool toRight = (target.mX + way > width - 60.0f) ? false : (target.mX - way < 60.0f) ? true : (random(2) == 0);
+					mVisitor.mGoal = std::max(60.0f, std::min(target.mX + (toRight ? way : -way), width - 60.0f));
+					break;
+				}
+				case Gag::STINK:
+					target.mStinkTicks = 30 * TICKS;
+					target.mStunTicks = 50;
+					break;
+				case Gag::DIZZY:
+					target.mStunTicks = 40;
+					target.mDizzyTicks = 9 * TICKS;
+					break;
+				case Gag::HELP:
+				{
+					// He's in a good mood
+					for (Job& job : target.mJobs)
+					{
+						if (job.mDone)
+							continue;
+						job.mDone = true;
+						addEvent(Event::JOB_DONE, index);
+						break;
+					}
+					break;
+				}
+				case Gag::SHOUT:
+					// WAAA! So everybody knows where they are
+					target.mStunTicks = 60;
+					mNoise.mX = target.mX;
+					mNoise.mDeck = target.getDeck();
+					mNoise.mTicks = 8 * TICKS;
+					mNoise.mWho = index;
+					break;
+				default:
+					break;
+			}
+			addEvent(Event::VISITED, index);
+			checkEnding();
+		}
+
+		void Game::dismissVisitor()
+		{
+			// Only once in a round
+			mVisitor = Visitor();
+			mVisitTicks = 0;
+		}
+
 		// ----- The showdown -----
 
 		void Game::findCornered()

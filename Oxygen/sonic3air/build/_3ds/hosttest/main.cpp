@@ -5372,6 +5372,64 @@ static void spyRounds()
 		}
 	}
 
+	// Wawario: comes, does his thing, and goes. Nobody stays stuck, and both consoles see the same
+	{
+		static const char* const NAMES[(int)Gag::_NUM] = { "bonks", "squashes", "carries", "stinks", "spins", "helps", "shouts", "punches somebody into space" };
+		for (int gag = 0; gag < (int)Gag::_NUM; ++gag)
+		{
+			int visits = 0, acts = 0, leaves = 0, launched = 0, moved = 0, wrong = 0, twice = 0;
+			for (int seed = 1; seed <= 25; ++seed)
+			{
+				Game game[2];
+				Setup setup;
+				setup.mAllBots = true;
+				setup.mPlayers = 15;
+				setup.mSpies = 3;
+				setup.mSeed = (uint32_t)seed;
+				setup.mWantsVisitor = true;
+				setup.mWantsGag = gag;
+				game[0].start(setup);
+				game[1].start(setup);
+				Input inputs[MAX_PLAYERS];
+				int before = 0;
+				float from = 0.0f;
+				int target = -1;
+				for (int ticks = 0; ticks < 40 * TICKS && game[0].getPhase() == Phase::PLAYING; ++ticks)
+				{
+					game[0].update(inputs);
+					game[1].update(inputs);
+					wrong += (game[0].getChecksum() != game[1].getChecksum()) ? 1 : 0;
+					const Visitor& visitor = game[0].getVisitor();
+					if (visitor.mStage != Visitor::AWAY && target < 0)
+						target = visitor.mTarget;
+					EventInfo info;
+					while (game[1].takeEvent(info)) {}
+					while (game[0].takeEvent(info))
+					{
+						before += (info.mEvent == Event::VISIT) ? 1 : 0;
+						if (info.mEvent == Event::VISITED)
+						{
+							++acts;
+							from = game[0].getPlayer(target).mX;
+						}
+						launched += (info.mEvent == Event::LAUNCHED) ? 1 : 0;
+						if (info.mEvent == Event::VISITOR_LEAVES)
+						{
+							++leaves;
+							moved += (std::fabs(game[0].getPlayer(target).mX - from) > 60.0f) ? 1 : 0;
+						}
+					}
+				}
+				visits += before;
+				twice += (before > 1) ? 1 : 0;
+				if (game[0].getPhase() == Phase::PLAYING && target >= 0 && (game[0].getPlayer(target).mStunTicks > 0 || game[0].getVisitor().mStage != Visitor::AWAY))
+					++wrong;
+			}
+			const bool special = (gag == (int)Gag::CARRY) ? (moved >= acts / 2) : (gag == (int)Gag::LAUNCH) ? (launched >= 5) : (launched == 0);
+			check(visits > 15 && acts > 10 && twice == 0 && wrong == 0 && special, std::string("Wawario ") + NAMES[gag] + ": " + std::to_string(visits) + " visits, " + std::to_string(acts) + " times, " + std::to_string(launched) + " in space, " + std::to_string(moved) + " somewhere else, " + std::to_string(wrong) + " wrong");
+		}
+	}
+
 	// Friends as the spies
 	{
 		bool good = true;

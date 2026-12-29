@@ -10,6 +10,7 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "sonic3air/menu/N3DSSpyProps.h"
 #include "sonic3air/menu/N3DSGearActors.h"
 #include "sonic3air/menu/N3DSGearRadar.h"
 #include "oxygen/drawing/DrawerTexture.h"
@@ -60,6 +61,7 @@ namespace n3ds
 			void drawPortrait(bool badniks, int character, const Recti& rect, const Color& color);		// The head
 			void drawCapsule(float x, float y, const Color& color);
 			void drawDoctor(float ticks, float x, float y, const Color& color);		// Robotnik himself, in his Egg Mobile
+			void drawProp(props::Prop prop, float x, float y, bool flip, const Color& color);
 			void drawFlicky(float ticks, float x, float y, bool toRight, const Color& color);
 
 			void getFace(bool badniks, int character, uint32* outPixels);		// 16 x 16, for the map
@@ -92,6 +94,7 @@ namespace n3ds
 			std::unique_ptr<Picture> mCapsule;
 			std::unique_ptr<Picture> mDoctor[2];
 			std::unique_ptr<Picture> mFlicky[2][2];
+			std::unique_ptr<Picture> mProps[props::NUM_PROPS][2];
 			std::unique_ptr<Picture> mBadniks[MAX_PLAYERS][2][2];
 			gear::BadnikPicture mBadnik;
 			uint32 mBadnikFaces[MAX_PLAYERS][16 * 16] = { { 0 } };

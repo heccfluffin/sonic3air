@@ -43,7 +43,9 @@ namespace n3ds
 			const uint8 MUSIC_LOBBY = 0x1d;
 			const uint8 MUSIC_MAPS[NUM_MAPS] = { 0x0a, 0x0b, 0x12, 0x16 };		// Their zone's one: Flying Battery, Ice Cap, Sandopolis, Death Egg
 			const uint8 MUSIC_ALARM = 0x31;
-			const uint8 MUSIC_MEETING = 0xff;		// The port's own song
+			const uint8 MUSIC_MEETING = 0xff;		// The port's own songs
+			const uint8 MUSIC_CORNERED = 0xfe;
+			const uint8 MUSIC_WAWARIO = 0xfd;
 			const uint8 MUSIC_WON = 0x29;
 			const uint8 MUSIC_LOST = 0x27;
 			const uint8 SFX_MOVE = 0x5b;
@@ -237,7 +239,7 @@ namespace n3ds
 			if (mMusic == music)
 				return;
 			mMusic = music;
-			AudioOut::instance().setMenuMusic((music == MUSIC_MEETING) ? AudioOut::instance().prepareMeetingMusic() : music);
+			AudioOut::instance().setMenuMusic((music == MUSIC_MEETING) ? AudioOut::instance().prepareMeetingMusic() : (music == MUSIC_CORNERED) ? AudioOut::instance().prepareCorneredMusic() : (music == MUSIC_WAWARIO) ? AudioOut::instance().prepareWawarioMusic() : music);
 		}
 
 		void Show::startLoading()
@@ -335,6 +337,8 @@ namespace n3ds
 			mShout = 0.0f;
 			mShoutWho = -1;
 			mLastCornered = -1;
+			mCorneredTicks = 0;
+			mLaunchWho = -1;
 			mNotice.clear();
 			mCorrectVotes = 0;
 			mLastPhase = Phase::PLAYING;
@@ -919,6 +923,7 @@ namespace n3ds
 			const Player& me = mGame.getPlayer(mMe);
 			mPhaseTime += timeElapsed;
 			mNoticeTime += timeElapsed;
+			mLaunchTime += timeElapsed;
 			mShake = std::max(mShake - timeElapsed, 0.0f);
 			if (mCaught >= 0.0f)
 				mCaught += timeElapsed;
@@ -1161,10 +1166,19 @@ namespace n3ds
 		{
 			if (mState != State::GAME)
 				return;
-			if (mGame.getPhase() == Phase::PLAYING)
+			if (mGame.getPhase() == Phase::PLAYING && mGame.getVisitor().mStage != Visitor::AWAY)
+				playMusic(MUSIC_WAWARIO);				// Everything stops for him
+			else if (mGame.getPhase() == Phase::PLAYING)
 				playMusic((mGame.getSabotage() == Sabotage::ENGINE && mGame.getSabotageTicks() < 13 * TICKS) ? MUSIC_ALARM : MUSIC_MAPS[mArt.getMapIndex()]);
 			else if (isMeeting())
-				playMusic(MUSIC_MEETING);
+			{
+				// Nearly everybody against one: that's a song of its own, until they've been cleared or voted out
+				if (mGame.getCornered() >= 0)
+					mCorneredTicks = 8 * TICKS;
+				else if (mCorneredTicks > 0)
+					--mCorneredTicks;
+				playMusic((mCorneredTicks > 0) ? MUSIC_CORNERED : MUSIC_MEETING);
+			}
 			songlayers::setTension(mTension.update(mGame));			// Its layers
 		}
 
@@ -1359,6 +1373,43 @@ namespace n3ds
 							playSound((me.mFinding == 2) ? SFX_ALARM : SFX_ACCEPT);
 						}
 						break;
+					case Event::VISIT:
+						mNotice = isMine ? "WAWARIO IS HERE!  AND HE'S LOOKING AT YOU!" : "WAWARIO IS HERE!  WHO IS HE AFTER?";
+						mNoticeTime = -2.0f;
+						mShake = 0.4f;
+						playSound(SFX_BOOM);
+						break;
+					case Event::VISITED:
+						if (isMine)
+							closeJob();
+						if (isMine || isVisible || mGame.getVisitor().mGag == Gag::SHOUT)
+						{
+							static const char* const MINE[(int)Gag::_NUM] = { "WAWARIO BONKED YOU!", "WAWARIO SITS ON YOU!", "WAWARIO TAKES YOU FOR A WALK!", "PHEW! YOU SMELL LIKE GARLIC NOW!", "WAWARIO SPUN YOU AROUND! LEFT IS RIGHT!", "WAWARIO DID A JOB FOR YOU?!", "\"WAAA! LOOK WHO IS HERE!\"", "UH-OH. HE'S WINDING UP..." };
+							static const char* const OTHERS[(int)Gag::_NUM] = { " GOT BONKED!", " IS FLAT NOW!", " IS BEING CARRIED AWAY!", " SMELLS LIKE GARLIC!", " IS VERY DIZZY!", " GOT SOME HELP?!", "! WAWARIO TELLS EVERYBODY: ", " IS IN BIG TROUBLE!" };
+							const int gag = (int)mGame.getVisitor().mGag;
+							mNotice = isMine ? std::string(MINE[gag]) : (mNames[mGame.getLook(mMe, info.mWho)] + OTHERS[gag]);
+							if (!isMine && mGame.getVisitor().mGag == Gag::SHOUT)
+								mNotice += upper(getPlaceText(mGame.getPlayer(info.mWho).getRoom(), true)) + "!";
+							mNoticeTime = -2.0f;
+							mShake = 0.5f;
+							playSound((mGame.getVisitor().mGag == Gag::HELP) ? SFX_ACCEPT : (mGame.getVisitor().mGag == Gag::BONK) ? SFX_SPRING : (mGame.getVisitor().mGag == Gag::STINK) ? SFX_VENT : SFX_BOOM);
+						}
+						break;
+					case Event::LAUNCHED:
+					{
+						const Player& gone = mGame.getPlayer(info.mWho);
+						mLaunchWho = info.mWho;
+						mLaunchTime = 0.0f;
+						mLaunchX = gone.mX;
+						mLaunchY = gone.mY;
+						mNotice = isMine ? "WAWARIO PUNCHED YOU INTO SPACE!" : (mNames[mGame.getLook(mMe, info.mWho)] + " GOT PUNCHED INTO SPACE!");
+						mNoticeTime = -3.0f;
+						mShake = 0.8f;
+						playSound(SFX_BOOM);
+						playSound(SFX_SPRING);
+						break;
+					}
+					case Event::VISITOR_LEAVES:	break;
 					case Event::SWAPPED:	break;				// It comes to light with the votes
 					case Event::LINE:
 						if (!mGame.getLines().empty() && (mGame.getLines().back().mSay == Say::ALLWRONG || isHard(mGame.getLines().back().mSay)))
@@ -2785,14 +2836,7 @@ namespace n3ds
 					const int floor = getFloor(deck) - top;
 					if (!mGame.isShut(deck, column) || x < -20 || x > 420 || floor < 0 || floor > 330)
 						continue;
-					// Steel, with a warning on it
-					drawer.drawRect(Recti(x - 10, floor - 92, 20, 92), withAlpha(0x303850, alpha));
-					drawer.drawRect(Recti(x - 8, floor - 92, 16, 92), withAlpha(0x8890b0, alpha));
-					drawer.drawRect(Recti(x - 8, floor - 92, 3, 92), withAlpha(0xc8d0e8, alpha));
-					for (int k = 0; k < 6; ++k)
-						drawer.drawRect(Recti(x - 8, floor - 88 + k * 16, 16, 2), withAlpha(0x505878, alpha));
-					for (int k = 0; k < 16; ++k)
-						drawer.drawRect(Recti(x - 8 + k, floor - 52, 1, 14), withAlpha(((k / 4) & 1) ? 0x201810 : 0xffc820, alpha));
+					mArt.drawProp(props::DOOR, (float)x, (float)floor, false, Color(1.0f, 1.0f, 1.0f, alpha));
 					const bool isOn = std::fmod(mClock, 0.6f) < 0.3f;
 					drawer.drawRect(Recti(x - 3, floor - 100, 6, 6), withAlpha(isOn ? 0xff4030 : 0x601010, alpha));
 				}
@@ -2807,12 +2851,8 @@ namespace n3ds
 				if (x < -80 || x > 480 || floor < 0 || floor > 260)
 					continue;
 				const bool blinks = std::fmod((float)bomb.mTicks, isLoud ? 12.0f : 40.0f) < (isLoud ? 6.0f : 8.0f);
-				static const int WIDTHS[12] = { 6, 10, 12, 14, 14, 14, 14, 14, 14, 12, 10, 6 };
-				for (int k = 0; k < 12; ++k)
-					drawer.drawRect(Recti(x - WIDTHS[k] / 2, floor - 12 + k, WIDTHS[k], 1), withAlpha(blinks ? 0xd03020 : 0x202030, alpha));
-				drawer.drawRect(Recti(x - 4, floor - 10, 3, 3), withAlpha(0xb0b8d0, alpha));
-				drawer.drawRect(Recti(x - 1, floor - 16, 3, 4), withAlpha(0x806040, alpha));
-				drawer.drawRect(Recti(x + ((bomb.mTicks >> 2) & 1), floor - 19, 2, 3), withAlpha(0xffe060, alpha));
+				mArt.drawProp(props::BOMB, (float)x, (float)floor, false, Color(1.0f, blinks ? 0.35f : 1.0f, blinks ? 0.3f : 1.0f, alpha));
+				drawer.drawRect(Recti(x + 5 + ((bomb.mTicks >> 2) & 1), floor - 25, 2, 3), withAlpha(0xffe060, alpha));
 				if (isLoud)
 				{
 					// Out of there!
@@ -2820,6 +2860,7 @@ namespace n3ds
 					drawer.printText(global::mOxyfontRegular, Recti(x, floor - 36, 0, 10), std::to_string(bomb.mTicks / TICKS + 1), 5, withAlpha(RED, alpha));
 				}
 			}
+			renderVisitor(alpha);
 			if (me.mMarked && !me.mIsOut)
 			{
 				// Only for whoever has made it
@@ -2885,6 +2926,70 @@ namespace n3ds
 			drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 140, 0, 10), text, 5, withAlpha(BLUE, alpha));
 		}
 
+		void Show::renderVisitor(float alpha)
+		{
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const int left = roundToInt(mCamera.x);
+			const int top = roundToInt(mCamera.y);
+			for (int k = 0; k < mGame.getNumPlayers(); ++k)
+			{
+				const Player& player = mGame.getPlayer(k);
+				if (player.mStinkTicks <= 0 || player.mIsOut || player.mVent >= 0)
+					continue;
+				// Nobody can hide with that
+				for (int i = 0; i < 7; ++i)
+				{
+					const float way = std::fmod(mClock * 0.5f + (float)i * 0.143f, 1.0f);
+					const int size = 3 + roundToInt(way * 5.0f);
+					const int x = roundToInt(player.mX + std::sin(mClock * 2.0f + (float)i * 2.1f) * 13.0f) - left;
+					drawer.drawRect(Recti(x - size / 2, roundToInt(player.mY - 14.0f - way * 38.0f) - top, size, size - 1), withAlpha((i & 1) ? 0x90b428 : 0x6c9024, alpha * 0.7f * (1.0f - way)));
+				}
+			}
+			if (mLaunchWho >= 0)
+			{
+				// Up, up, and away: smaller and smaller, then a twinkle
+				const float x = mLaunchX - (float)left;
+				const float y = mLaunchY - (float)top;
+				const float way = std::min(mLaunchTime / 1.6f, 1.0f);
+				const float toX = 200.0f + ((mLaunchX - mCamera.x < 200.0f) ? 90.0f : -90.0f);
+				if (way < 1.0f)
+				{
+					const float ease = 1.0f - (1.0f - way) * (1.0f - way);
+					mArt.drawCharacter(mIsBadnik[mLaunchWho], mFigure[mLaunchWho], ((int)(mLaunchTime * 14.0f) & 1) ? Pose::HURT : Pose::BALL, mClock * 60.0f, x + (toX - x) * ease, y + (52.0f - y) * ease, mLaunchX > mCamera.x + 200.0f, Color(1.0f, 1.0f, 1.0f, alpha), 1.0f - 0.93f * ease);
+				}
+				else if (mLaunchTime < 2.2f)
+				{
+					const float age = (mLaunchTime - 1.6f) / 0.6f;
+					const int size = roundToInt(std::sin(age * 3.1416f) * 11.0f);
+					const Color color = withAlpha(0xffffff, alpha);
+					drawer.drawRect(Recti(roundToInt(toX) - size, 49, size * 2 + 1, 1), color);
+					drawer.drawRect(Recti(roundToInt(toX), 49 - size, 1, size * 2 + 1), color);
+					drawer.drawRect(Recti(roundToInt(toX) - size / 3, 49 - size / 3, size / 3 * 2 + 1, size / 3 * 2 + 1), withAlpha(0xffffa0, alpha));
+				}
+			}
+			const Visitor& visitor = mGame.getVisitor();
+			if (visitor.mStage == Visitor::AWAY || mGame.getPhase() != Phase::PLAYING)
+				return;
+			props::Prop picture = props::WAWARIO_RUN0;
+			float y = visitor.mY - (float)top + 1.0f;
+			const bool runs = (visitor.mStage != Visitor::ACTS || visitor.mGag == Gag::CARRY);
+			if (runs)
+			{
+				static const props::Prop STEPS[4] = { props::WAWARIO_RUN0, props::WAWARIO_RUN1, props::WAWARIO_RUN2, props::WAWARIO_RUN1 };
+				picture = STEPS[(visitor.mTicks / 5) & 3];
+			}
+			else if (visitor.mGag == Gag::SQUASH && visitor.mTicks < 24)
+			{
+				picture = props::WAWARIO_STOMP;
+				y -= std::sin((float)visitor.mTicks / 24.0f * 3.1416f) * 40.0f;
+			}
+			else if (visitor.mGag == Gag::LAUNCH && visitor.mTicks < LAUNCH_TICKS + 12)
+				picture = (visitor.mTicks < LAUNCH_TICKS) ? (((visitor.mTicks / 3) & 1) ? props::WAWARIO_RUN2 : props::WAWARIO_RUN0) : props::WAWARIO_STOMP;
+			else
+				picture = ((visitor.mTicks / 7) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
+			mArt.drawProp(picture, visitor.mX - (float)left, y, !visitor.mToRight && runs, Color(1.0f, 1.0f, 1.0f, alpha));
+		}
+
 		void Show::renderPeople(float alpha)
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();
@@ -2936,6 +3041,14 @@ namespace n3ds
 							// Nothing but noise
 							for (int i = 0; i < 9; ++i)
 								drawer.drawRect(Recti(roundToInt(x) - 16 + ((i * 13 + (int)(mClock * 20.0f) * 7) % 30), roundToInt(y) - 4 - ((i * 17 + (int)(mClock * 20.0f) * 5) % 40), 6, 2), withAlpha((i & 1) ? 0x40ff80 : 0xff40c0, shown * 0.8f));
+						}
+						if (player.mDizzyTicks > 0 && !player.mIsOut)
+						{
+							for (int i = 0; i < 4; ++i)
+							{
+								const float angle = mClock * 6.0f + (float)i * 1.5708f;
+								drawer.drawRect(Recti(roundToInt(x + std::cos(angle) * 15.0f) - 1, roundToInt(y - 46.0f * size + std::sin(angle) * 4.0f) - 1, 3, 3), withAlpha((i & 1) ? 0xffffff : 0xffe040, shown));
+							}
 						}
 						if (mGame.getPlayer(mMe).mTracks == k)
 							drawArrow(drawer, roundToInt(x), roundToInt(y) - 66, 2, 4, withAlpha(BLUE, shown));
