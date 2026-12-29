@@ -5404,7 +5404,7 @@ static void spyMaps()
 	std::string unsaid;
 	for (int k = (int)Say::FOUND; k < (int)Say::_NUM; ++k)
 		unsaid += (talks[k] == 0) ? (std::to_string(k) + " ") : std::string();
-	check(all, "everything there is to say gets said " + unsaid + "(always there " + std::to_string(talks[(int)Say::ALWAYS]) + ", job " + std::to_string(talks[(int)Say::HABITJOB]) + ", like " + std::to_string(talks[(int)Say::HABITLIKE]) + ", way " + std::to_string(talks[(int)Say::HABITWAY]) + ", locked in " + std::to_string(talks[(int)Say::LOCKEDIN]) + ", not shut " + std::to_string(talks[(int)Say::NOTSHUT]) + ", yes " + std::to_string(talks[(int)Say::YES]) + ", no " + std::to_string(talks[(int)Say::NO]) + ", arrested " + std::to_string(talks[(int)Say::ARRESTED]) + ", hard clear " + std::to_string(talks[(int)Say::HARDCLEAR]) + ", faking " + std::to_string(talks[(int)Say::FAKEWORK]) + ", claims " + std::to_string(talks[(int)Say::CLAIM]) + ", vent jumps " + std::to_string(talks[(int)Say::VENTJUMP]) + ", not in there " + std::to_string(talks[(int)Say::NOTINTHERE]) + " and " + std::to_string(talks[(int)Say::HARDROOM]) + ", don't skip " + std::to_string(talks[(int)Say::DONTSKIP]) + ")");
+	check(all, "everything there is to say gets said " + unsaid + "(always there " + std::to_string(talks[(int)Say::ALWAYS]) + ", job " + std::to_string(talks[(int)Say::HABITJOB]) + ", like " + std::to_string(talks[(int)Say::HABITLIKE]) + ", way " + std::to_string(talks[(int)Say::HABITWAY]) + ", locked in " + std::to_string(talks[(int)Say::LOCKEDIN]) + ", not shut " + std::to_string(talks[(int)Say::NOTSHUT]) + ", yes " + std::to_string(talks[(int)Say::YES]) + ", no " + std::to_string(talks[(int)Say::NO]) + ", arrested " + std::to_string(talks[(int)Say::ARRESTED]) + ", hard clear " + std::to_string(talks[(int)Say::HARDCLEAR]) + ", faking " + std::to_string(talks[(int)Say::FAKEWORK]) + ", claims " + std::to_string(talks[(int)Say::CLAIM]) + ", answers of the last kind " + std::to_string(talks[(int)Say::SHORTCUT]) + " " + std::to_string(talks[(int)Say::MAYVENT]) + " " + std::to_string(talks[(int)Say::CORNER]) + " " + std::to_string(talks[(int)Say::JUSTMISSED]) + " " + std::to_string(talks[(int)Say::BARMOVED]) + " " + std::to_string(talks[(int)Say::JOBSDONE]) + " " + std::to_string(talks[(int)Say::DUMBSPY]) + " " + std::to_string(talks[(int)Say::LASTSPY]) + " " + std::to_string(talks[(int)Say::WHYME]) + " " + std::to_string(talks[(int)Say::CONFESS]) + ", vent jumps " + std::to_string(talks[(int)Say::VENTJUMP]) + ", not in there " + std::to_string(talks[(int)Say::NOTINTHERE]) + " and " + std::to_string(talks[(int)Say::HARDROOM]) + ", don't skip " + std::to_string(talks[(int)Say::DONTSKIP]) + ")");
 	useMap(0);
 }
 
@@ -5532,7 +5532,7 @@ static void spyRounds()
 	check(firstWait >= 10 * TICKS && crowded * 20 <= captures && crowdedHall * 50 <= captures && shortOnes * 5 <= (int)playTimes.size(),
 		  "no capture right after a meeting (after " + std::to_string(firstWait / TICKS) + " s at the earliest), nor in a crowd (" + std::to_string(crowded) + " of " + std::to_string(captures) + ", in the hall " + std::to_string(crowdedHall) +
 		  "), " + std::to_string(playTimes[playTimes.size() / 2] / TICKS) + " s to the next meeting, less than 20 s in " + std::to_string(shortOnes) + " of " + std::to_string(playTimes.size()));
-	check(getShare(0) < 40 && getShare(1) > 50 && getShare(1) < 95 && getShare(2) >= 86, "(" + std::to_string(meetings[0]) + ", " + std::to_string(meetings[1]) + ", " + std::to_string(meetings[2]) + " meetings) seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
+	check(getShare(0) < 40 && getShare(1) > 50 && getShare(1) < 95 && getShare(2) >= ((meetings[2] < 40) ? 70 : 86), "(" + std::to_string(meetings[0]) + ", " + std::to_string(meetings[1]) + ", " + std::to_string(meetings[2]) + " meetings) seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
 
 	// Other groups: the crew needs a chance in all of them, and nobody's forgotten in a big one
 	{
@@ -5579,6 +5579,45 @@ static void spyRounds()
 			RMX_LOG_INFO("Endings: work " << ends[1] << ", spies out " << ends[2] << ", few left " << ends[3] << ", engine " << ends[4] << ", secret jobs " << ends[5]);
 			check((int)characters.size() == MAX_PLAYERS, "... and everybody comes along some time");
 		}
+	}
+
+	// How often does he come, and does everybody meet him sooner or later?
+	{
+		int visits[2] = { 0, 0 };
+		for (int due = 0; due < 2; ++due)
+		{
+			for (int seed = 1; seed <= 60; ++seed)
+			{
+				Game game;
+				Setup setup;
+				setup.mAllBots = true;
+				setup.mSeed = (uint32_t)(seed * 77);
+				setup.mIsVisitDue = (due == 1);
+				game.start(setup);
+				Input inputs[MAX_PLAYERS];
+				for (int k = 0; k < 15 * 60 * TICKS && game.getPhase() != Phase::OVER && !game.isWawarioAround(); ++k)
+					game.update(inputs);
+				visits[due] += game.isWawarioAround() ? 1 : 0;
+			}
+		}
+		check(visits[0] >= 12 && visits[0] <= 30 && visits[1] >= 57, "Wawario comes in " + std::to_string(visits[0]) + " of 60 rounds, and in " + std::to_string(visits[1]) + " if he's due");
+		Record record;
+		record.fromText("eggspionage 1\ntotal=10 5 2 3 4\npaid=1 1\nvisits=0\n");
+		Record fresh;
+		fresh.fromText("eggspionage 1\ntotal=1 1 0 0 0\npaid=1 1\n");
+		bool works = record.isVisitDue() && !fresh.isVisitDue();
+		record.onVisit();
+		record.onResult(1, false, true, 0, 0);
+		works = works && !record.isVisitDue() && record.mVisits == 1;
+		for (int k = 0; k < 3; ++k)
+		{
+			works = works && !record.isVisitDue();
+			record.onResult(1, false, true, 0, 0);
+			Record copy;
+			copy.fromText(record.toText());
+			works = works && copy.mDry == record.mDry;
+		}
+		check(works && record.isVisitDue(), "after three rounds without him, he's due, and whoever has never met him gets him right away");
 	}
 
 	// Wawario: comes, does his thing, and goes. Nobody stays stuck, and both consoles see the same

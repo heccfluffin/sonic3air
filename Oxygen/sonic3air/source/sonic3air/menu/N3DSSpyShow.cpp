@@ -295,7 +295,8 @@ namespace n3ds
 				mCast = settings.mCast % NUM_CASTS;
 				mSize = std::min((int)settings.mSize, NUM_SIZES - 1);
 				mRole = std::min((int)settings.mRole, ROLE_FRIENDS);
-				mSpecials = (settings.mSpecials != 0);
+				mSpecials = ((settings.mSpecials & 1) != 0);
+				setup.mIsVisitDue = ((settings.mSpecials & 2) != 0);
 				mLooks = session->getRoundLooks();
 				setup.mSeed = session->getSeed();
 				setup.mHumans = (int)people.size();
@@ -309,6 +310,8 @@ namespace n3ds
 			setup.mSpies = getNumSpies(setup.mHumans);
 			setup.mRole = mRole;
 			setup.mHasRoles = mSpecials;
+			if (mLink == Link::NONE)
+				setup.mIsVisitDue = getRecord().isVisitDue();
 			setup.mWanted = (mLink == Link::NONE && mSpecials) ? mWanted : Role::NONE;
 			// Who's a badnik: in a mixed group that's up to each player, and to chance for the CPUs
 			for (int k = 0; k < MAX_PLAYERS; ++k)
@@ -1118,7 +1121,7 @@ namespace n3ds
 					settings.mCast = (uint8_t)mCast;
 					settings.mSize = (uint8_t)mSize;
 					settings.mRole = (uint8_t)mRole;
-					settings.mSpecials = mSpecials ? 1 : 0;
+					settings.mSpecials = (mSpecials ? 1 : 0) | (getRecord().isVisitDue() ? 2 : 0);		// If the host has waited long enough for Wawario, he comes to everybody
 					settings.mMap = (uint8_t)mMapChoice;
 					session->setSettings(settings);
 				}
@@ -1129,7 +1132,7 @@ namespace n3ds
 						mCast = session->getSettings().mCast % NUM_CASTS;
 						mSize = std::min((int)session->getSettings().mSize, NUM_SIZES - 1);
 						mRole = std::min((int)session->getSettings().mRole, ROLE_FRIENDS);
-						mSpecials = (session->getSettings().mSpecials != 0);
+						mSpecials = ((session->getSettings().mSpecials & 1) != 0);
 						mMapChoice = std::min((int)session->getSettings().mMap, OPEN_MAPS);
 					}
 					// Another round
@@ -2644,7 +2647,11 @@ namespace n3ds
 						else if (say == Say::LOCKEDIN)
 							addLocked();
 						else if (say != Say::MIDJOB)
+						{
 							add(say, from, place);
+							if (say == Say::JOBSDONE)
+								phrases.mList.back().mExtra = (int8_t)mGame.getJobsToTell(mMe);
+						}
 					}
 					if (!comebacks.empty() && (question->mWho != mMe || isComeback(question->mSay)))
 						break;				// (Those to everybody don't have a name in them)
@@ -2971,6 +2978,14 @@ namespace n3ds
 					addSlip(Say::EARLIER);
 					addSlip(Say::CORRECT);
 					addExcuses(-1);
+					if (mGame.getJobsToTell(mMe) > 0)
+					{
+						add(Say::JOBSDONE);
+						phrases.mList.back().mExtra = (int8_t)mGame.getJobsToTell(mMe);
+						add(Say::BARMOVED);
+					}
+					if (lies)
+						add(Say::CONFESS);
 					addAll({ Say::FRAMED, Say::SPARED, Say::HONEST, Say::SORRY, Say::WASNTME, Say::REGRET, Say::SHOWYOU, Say::MIXEDUP, Say::BOLD });
 					if (mGame.hasRoles())
 						addAll({ Say::NOTREALME, Say::WASMORPH, Say::TWICE });

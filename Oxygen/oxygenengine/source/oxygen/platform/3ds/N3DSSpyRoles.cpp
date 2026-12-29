@@ -850,13 +850,16 @@ namespace n3ds
 						targets.push_back(k);
 				}
 				if (targets.empty())
+				{
+					mVisitTicks = 60;				// He just tries again
 					return;
+				}
 				const Player& target = mPlayers[targets[random((uint32_t)targets.size())]];
 				visitor = Visitor();
 				visitor.mStage = Visitor::COMES;
 				visitor.mTarget = (int)(&target - &mPlayers[0]);
 				// The last one's for good, so that's rare even for him
-				visitor.mGag = (random(12) == 0) ? Gag::LAUNCH : (Gag)random((uint32_t)Gag::LAUNCH);
+				visitor.mGag = (random(mHasVisited ? 40 : 12) == 0) ? Gag::LAUNCH : (Gag)random((uint32_t)Gag::LAUNCH);
 				if (mSetup.mWantsGag >= 0)
 					visitor.mGag = (Gag)mSetup.mWantsGag;
 				// From the side where there's more room, and not out of thin air
@@ -1053,9 +1056,8 @@ namespace n3ds
 
 		void Game::dismissVisitor()
 		{
-			// Only once in a round
+			// Just for the meeting. Only being voted out keeps him away
 			mVisitor = Visitor();
-			mVisitTicks = 0;
 		}
 
 		// ----- Throwing him out -----
@@ -1063,7 +1065,7 @@ namespace n3ds
 		int Game::chooseOther(int bot, int best, float certainty)
 		{
 			// Whoever isn't sure could at least get rid of him. The more of them think so, and the more he's been told off, the better
-			if (!isWawarioAround() || (best >= 0 && certainty > 0.8f))
+			if (!isWawarioAround() || (best >= 0 && certainty > 0.6f))
 				return best;
 			float chance = 0.10f + mMinds[bot].mTraits.mBold * 0.15f;
 			for (int k = 0; k < getNumPlayers(); ++k)
@@ -1078,7 +1080,7 @@ namespace n3ds
 		{
 			// Is that it? The first time it's more likely that he comes back
 			Hole hole = { 0, 0 };
-			if ((int)random(100) < (mHoles.empty() ? 60 : 35) && (int)mHoles.size() < MAX_HOLES && findHole(hole))
+			if ((int)random(100) < (mHoles.empty() ? 45 : 20) && (int)mHoles.size() < MAX_HOLES && findHole(hole))
 				mHoles.push_back(hole);
 			else
 				mIsWawarioGone = true;
@@ -1288,6 +1290,21 @@ namespace n3ds
 			const Player& player = mPlayers[bot];
 			if (player.mRole == Role::JESTER && playJester(bot, place))
 				return true;
+			if (player.mIsSpy && mCornered == bot && isShowdown() && random(12) == 0 && !hasBeenSaid(Say::CONFESS))
+			{
+				// It's over. But whom do they take along? Hardly ever the right one
+				std::vector<int> others;
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (k != bot && !mPlayers[k].mIsOut && (!isFriend(bot, k) || random(4) == 0))
+						others.push_back(k);
+				}
+				if (!others.empty())
+				{
+					addLine(bot, Say::CONFESS, others[random((uint32_t)others.size())], -1);
+					return true;
+				}
+			}
 			if (player.mIsSpy && mSetup.mHasRoles && mind.mAccused && random(16) == 0 && !hasBeenSaid(Say::VOTEDARE))
 			{
 				// Maybe they'll think it's the Jester

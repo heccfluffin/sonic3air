@@ -507,6 +507,16 @@ namespace n3ds
 			VENTJUMP,		// Who, and where they came out. Extra: where they were before. "First here, then there? You took the vent!"
 			NOTINTHERE,		// Who, and the place they've told. Extra: somebody who was in there, too, or -1. "We didn't see you!"
 			HARDROOM,		// The same, with all the evidence on the table
+			SHORTCUT,		// "That wasn't a vent, I'm just fast!"
+			MAYVENT,		// "I'm the ENGINEER, I'm allowed to do that!" Extra: the role
+			CORNER,			// "I was there! You ran right past me!"
+			JUSTMISSED,		// Who: "I came in when you'd left!"
+			BARMOVED,		// "Look at the work, it moved when I did that!"
+			JOBSDONE,		// Extra: how many. "Would a spy do that?"
+			DUMBSPY,		// Who: "Nobody's that dumb!"
+			LASTSPY,		// Who: "That's what the last one said, too!"
+			WHYME,			// Who: "Why always me?"
+			CONFESS,		// Who they drag along: "You got me! But they're a spy, too!"
 			BIGBRAIN,		// "That's what they WANT us to think!"
 			WAWARIO,		// Something for Wawario, who thinks he's part of the meeting. Extra: which one
 			_NUM
@@ -710,6 +720,7 @@ namespace n3ds
 			bool mAllBots = false;
 			bool mHasRoles = true;
 			bool mWantsVisitor = false;	// He comes for sure, and soon
+			bool mIsVisitDue = false;	// He comes for sure, but nobody knows when
 			int mWantsGag = -1;			// And does this
 			Role mWanted = Role::NONE;	// Of the first one, if there's only one human
 			int mMap = 0;
@@ -867,6 +878,8 @@ namespace n3ds
 			bool canDeny(int from, int who, int& outOther) const;
 			// Do the notes show somebody in two rooms with a vent between them, one right after the other? Nobody who walks is that fast, with outFast
 			bool findVentTrip(int from, int who, int& outBefore, int& outAfter, bool& outFast) const;
+			int countJobsDone(int player) const;
+			int getJobsToTell(int player) const;		// Some of them make it up
 			bool knowsTheSpy(int bot) const;			// Is there somebody they've seen doing it, and who's still there?
 			const Capsule* getReported() const;		// The one this meeting is about
 			bool hasSeenThere(int player, int who, int room) const	{ return nullptr != findNote(player, who, room, 20 * TICKS); }
@@ -1020,6 +1033,7 @@ namespace n3ds
 				bool mAccused = false;
 				bool mDenied = false;
 				int mClaim = -1;				// The room they've said
+				uint32_t mPastAccused = 0;		// The same for the meetings before
 				uint32_t mAccusedOnes = 0;		// A bit for each one they have accused
 				int mAccusedFrom = -1;
 				int mAccuser = -1;				// Says they've SEEN it
@@ -1246,9 +1260,12 @@ namespace n3ds
 			uint32_t mPaidDate = 0;			// The first three wins of a day bring rings
 			uint32_t mPaidWins = 0;
 			uint32_t mVisits = 0;			// How often Wawario came
+			int32_t mDry = 0;				// Rounds since then
 
 			std::string toText() const;
 			void fromText(const std::string& text);
+			inline bool isVisitDue() const	{ return mDry >= 3; }
+			void onVisit();
 			uint32_t onResult(uint32_t date, bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes);		// Returns the rings for it
 		};
 	#if defined(PLATFORM_3DS)
