@@ -1474,6 +1474,7 @@ namespace n3ds
 				return;
 			static const uint32_t SHARE = 14;		// Percent
 			std::vector<uint32_t> counts(guest.mPalette.size(), 0);
+			std::vector<uint32_t> balls(guest.mPalette.size(), 0);
 			uint32_t total = 0;
 			for (const int number : { (int)STAND, (int)WALK, (int)ROLL })
 			{
@@ -1486,6 +1487,15 @@ namespace n3ds
 					}
 				}
 			}
+			// Rolled up, there's mostly fur to see, and no hat
+			for (int number = ROLL; number < NUM_FRAMES; ++number)
+			{
+				for (const uint8_t pixel : guest.mFrames[number].mPixels)
+				{
+					if (pixel != 0 && pixel < balls.size())
+						++balls[pixel];
+				}
+			}
 			// The color with the most pixels, unless they're nearly black, white or gray
 			uint32_t hues[36] = { 0 };
 			uint32_t colorful = 0;
@@ -1494,7 +1504,9 @@ namespace n3ds
 				const Hsl color = getHsl(guest.mPalette[k]);
 				if (color.mRange < 56)
 					continue;
-				hues[color.mHue / 10] += counts[k];
+				// Dark brown is more often a hat, gloves or boots than their fur
+				const bool isLeather = (color.mHue >= 15 && color.mHue <= 45 && color.mIsPale == false && color.mLuma < 115);
+				hues[color.mHue / 10] += isLeather ? (balls[k] * 2) : (balls[k] * 3);
 				colorful += counts[k];
 			}
 			int hue = -1;							// Gray ones
@@ -1532,7 +1544,7 @@ namespace n3ds
 					return (color.mRange < 56 && color.mLuma > 12 && color.mLuma < 150);
 				if (color.mHue >= 10 && color.mHue <= 45 && getHueDistance(color.mHue, hue) > 8 && color.mRange < 150 && (color.mLuma > 125 || color.mIsPale))
 					return false;					// That's the face of a red one, also where it's in the shadow
-				return (color.mRange >= 32 && getHueDistance(color.mHue, hue) <= 24);
+				return (color.mRange >= 32 && getHueDistance(color.mHue, hue) <= ((hue >= 220 && hue < 300) ? 32 : 24));		// From blue to purple, highlights often have another hue
 			};
 			uint64_t lumas = 0;
 			uint64_t sums[3] = { 0, 0, 0 };

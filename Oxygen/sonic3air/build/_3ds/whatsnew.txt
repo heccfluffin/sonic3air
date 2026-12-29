@@ -7,6 +7,7 @@
 - Eggspionage: CHOOSE YOUR CHARACTER! Press X in the lobby for a character select screen, with another mix of characters and recolors each time. Tap a face, get another mix with Y, or let the "?" decide.
 - Eggspionage: when somebody catches you, you get to see who it was. Only you, though, and Flickies can't talk.
 - Eggspionage: spies don't just vanish into the vents anymore. They climb in, and they climb out, so keep your eyes open: you could be the one who sees it.
+- Eggspionage: recolors look better. Fang gets a new color for his fur instead of his hat, and Eggman and Shadow keep the color of their skin.
 
 ## b162 | Dec 29, 2026
 - Eggspionage: three new places! The ICE CAP STATION has slippery floors, and everybody leaves footprints in the snow: whose are those, and where do they go? In the SANDOPOLIS PYRAMID, the light keeps fading until somebody pulls a lever. And the DEATH EGG has low gravity: high jumps, and a long way down. Choose one in the lobby, or let it surprise you.
