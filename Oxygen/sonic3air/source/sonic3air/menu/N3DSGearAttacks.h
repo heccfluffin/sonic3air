@@ -33,7 +33,13 @@ namespace n3ds
 			BOMB,			// Blows itself up when someone's close
 			BALL,			// A spiky ball on a chain
 			CHAINS,			// Spikes up and down
-			SPLASH			// Nothing but sand flying around
+			SPLASH,			// Nothing but sand flying around
+			BITE,			// Holds on to the player, and eats rings
+			LEAP,			// Straight up, as soon as someone's close
+			WEIGHTS,		// Swings what it carries to both sides
+			HAT,			// Loses it with the first hit, and bounces away without
+			BLOW,			// Blows the player away, and rings out of the capsule
+			ROCK			// Looks like one until it runs
 		};
 
 		// How they get around, if not like everyone else with that job

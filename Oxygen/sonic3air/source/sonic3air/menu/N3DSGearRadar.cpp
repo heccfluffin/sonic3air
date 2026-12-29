@@ -217,7 +217,7 @@ namespace n3ds
 			const Part* other = nullptr;
 			for (const Part& part : look.mParts)
 			{
-				if (nullptr == other && part.mMapping != 0)
+				if (nullptr == other && (part.mMapping != 0 || part.mAttributes != 0))
 					other = &part;
 			}
 			RomSprite sprite;
@@ -225,8 +225,8 @@ namespace n3ds
 			sprite.mLoads[1] = look.mSecondLoad;
 			sprite.mPaletteLine1 = look.mPalette;
 			sprite.mPaletteLine2 = look.mPalette + 0x20;
-			sprite.mParts[0].mMapping = (ofParts && nullptr != other) ? other->mMapping : look.mMapping;
-			sprite.mParts[0].mAttributes = (ofParts && nullptr != other) ? other->mAttributes : look.mAttributes;
+			sprite.mParts[0].mMapping = (ofParts && nullptr != other && other->mMapping != 0) ? other->mMapping : look.mMapping;
+			sprite.mParts[0].mAttributes = (ofParts && nullptr != other && other->mAttributes != 0) ? other->mAttributes : look.mAttributes;
 			sprite.mParts[0].mPriority = 0x100;
 			romsprites::drawFrames(sprite, frames, count, receive);
 		}

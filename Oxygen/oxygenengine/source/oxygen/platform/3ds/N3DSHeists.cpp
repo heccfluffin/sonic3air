@@ -39,7 +39,7 @@ namespace n3ds
 				{ 26, 22, 12, 32, 6 },						// Mushmeanie, Ribot, Mantis, Sandworm, Mega Chopper
 				{ 5, 15, 24, 27, 11, 14, 23, 28, 33, 9 },	// Buggernaut, Batbot, Flybot767, Butterdroid, Bubbles, Sparkle, Corkey, Dragonfly, Fireworm, Jawz
 				{ 8, 30, 19, 21, 37, 38, 7 },				// Turbo Spiker, Skorp, Star Pointer, Orbinaut, Spikebonker, Chainspike, Pointdexter
-				{ 0, 4, 2, 13, 35, 10, 20 }					// Bloominator, Blastoid, Monkey Dude, Clamer, Toxomister, Spiker, Snale Blaster
+				{ 0, 4, 2, 13, 35, 10, 20, 29 }				// Bloominator, Blastoid, Monkey Dude, Clamer, Toxomister, Spiker, Snale Blaster, Cluckoid
 			};
 
 			uint32_t scramble(uint32_t value)
@@ -265,6 +265,12 @@ namespace n3ds
 				badnik = all[chosen];
 				all.erase(all.begin() + chosen);
 			}
+		}
+
+		bool isGoodAt(int badnik, char kind)
+		{
+			const size_t index = std::string("rwhfst").find(kind);
+			return index != std::string::npos && std::find(EVERYONE[index].begin(), EVERYONE[index].end(), badnik) != EVERYONE[index].end();
 		}
 
 		uint8_t makeSquad(const int (&kinds)[SQUAD_SIZE])

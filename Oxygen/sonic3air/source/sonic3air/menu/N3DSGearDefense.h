@@ -17,6 +17,7 @@
 #include "sonic3air/menu/N3DSGearRadar.h"
 
 #include "oxygen/platform/3ds/N3DSHeists.h"
+#include "oxygen/platform/3ds/N3DSRaidCrew.h"
 
 
 namespace n3ds
@@ -31,7 +32,10 @@ namespace n3ds
 			struct Setup
 			{
 				Kind mKind = Kind::HEIST;
-				uint8 mSquad = 0;			// For a raid: who comes, see "n3ds::heists"
+				uint8 mSquad = 0;			// For a raid from an older build: who comes, see "n3ds::heists"
+				bool mHasCrew = false;		// For all others
+				raids::Crew mCrew;
+				bool mIsPractice = false;	// The player's own badniks, just for fun
 				std::string mFrom;			// And whose they are
 				std::string mRival;			// For the heist of the day: the best friend nearby, if there's one
 				uint32 mRivalScore = 0;
@@ -53,6 +57,7 @@ namespace n3ds
 			inline int getWave() const		{ return mWave; }
 			inline int getNumWaves() const	{ return (int)mPlan.mWaves.size(); }
 			inline Kind getKind() const		{ return mSetup.mKind; }
+			inline bool isPractice() const	{ return mSetup.mIsPractice; }
 			bool takeRaidResult(int& outStolen);		// Once after each raid, also if the player left
 			static Recti getPerkRect(int index)	{ return Recti(8 + index * 104, 48, 96, 124); }		// Those three to choose from
 			void choosePerk(int index);
@@ -115,6 +120,10 @@ namespace n3ds
 				int mCombo = 0;
 				bool mBounced = false;		// Up for as long as it takes, whatever the button does
 				bool mInWater = false;
+				int mMist = 0;				// Ticks in Toxomister's gas
+				int mShakes = 0;			// How often he turned around, one time after the other
+				int mShakeTicks = 0;
+				int mLastWay = 0;
 			};
 			struct LooseRing
 			{
@@ -335,10 +344,20 @@ namespace n3ds
 			Vec2f getSegment(const Thief& thief, int index) const;
 			Vec2f getStar(const Thief& thief, int index) const;
 			Vec2f getBall(const Thief& thief) const;
-			float getChain(const Thief& thief) const;		// How far they are out
+			float getChain(const Thief& thief) const;
+			float getSwing(const Thief& thief) const;		// Ribot's weights		// How far they are out
 			int getSegments(const Thief& thief) const;
 			int getShotPause() const		{ return std::max(150 - mHeist * 2, 90); }
 			bool isPuffed(const Thief& thief) const;
+			bool isBiting(const Thief& thief) const;		// It holds on to the player
+			bool isRock(const Thief& thief) const;
+			bool letsBite(Thief& thief);					// Instead of getting hurt
+			void stepBite(Thief& thief);
+			bool shakesOff();								// Left, right, left, right. Or a spin dash
+			void stepMist();
+			void drawMist(Canvas& canvas) const;
+			void stepGust(Thief& thief);
+			void loseHat(Thief& thief);
 			int getSink(const Thief& thief) const;			// How deep it is in its hatch
 			bool isClinging(const Thief& thief) const;		// To the ceiling
 			bool hasSpikesOnTop(const Thief& thief) const;

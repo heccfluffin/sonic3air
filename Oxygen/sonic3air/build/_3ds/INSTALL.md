@@ -587,6 +587,9 @@ color themes.
     each one saved, and 40 more if none is missing: 100 for a perfect first heist. A better try later that day pays the difference.
     Save half of the rings, and the robbers come back stronger: faster, more of them, more waves. Lose all, and they get careless.
     Each heist makes the bonus 10% bigger.
+    The badniks do what they do in their zones. Some need more than a jump: a **Mega Chopper** bites, holds on and eats rings until you shake it off
+    (left, right, left, right, or a spin dash), and **Toxomister's** gas makes you slow until you do the same. **Cluckoids** blow you away, and rings out of the capsule
+    (duck, and you stay where you are), a **Rock'n** that plays dead can't be hurt (but a fast roll breaks through), and **Mushmeanies** lose their hat first.
     Most waves have something else going on: **bombs** that roll towards the capsule (spin into them, or pick one up with X or Y and throw it; next to the capsule, they make rings
     fly out that you can catch), a **claw** that takes rings from above (once it's hit, it goes after you and drops: get it while it's on the floor), **moles** who dig their way in (jump on the
     mound before they come out) and **power cuts** (jump into three switches, one after the other; the gadgets don't work until then, and the robbers get a shock after that).
@@ -603,9 +606,14 @@ color themes.
     above, or with a full spin dash.
   - **Heist of the day:** the same waves, twist and boss for everybody with the same date, in any of the eight vaults (you don't need to own it),
     without gadgets. Up to 200 rings for the best try. Friends nearby see each other's best score.
-  - **Raid a friend:** choose three badniks, one for each wave, and a friend nearby (one raid every 5 minutes each). They get an alarm, and five minutes to
+  - **Raid a friend:** build a crew, and send it to a friend nearby (one raid every 5 minutes each). They get an alarm, and five minutes to
     open the Gear and defend their vault, with their gadgets. Nobody loses rings from their bank: the defender gets two for each one
     saved, you get two for each one stolen, for up to six raids a day in total. Raids can be switched off (see below).
+    There's room for three crews. For each of the three waves, choose who leads it (six badniks are always there, all others once you've caught them with the Badnik
+    Radar) and what they bring along: pairs, helmets, shields, bombs, the claw, tunnels or a power cut. Then a twist for the whole raid, a boss for the end, and
+    what your friend reads when the alarm goes off. Everything costs crew points: you have 8, and one more for every 25 rings your raids ever stole, up to 18.
+    A golden robber helps the other side, so that one gives you two points. **TRY IT** sends the crew into your own vault, without any rings at stake.
+    A friend with an older build than b165 gets the same kinds of badniks, but without everything else.
   - **Vaults:** tap Robotnik, or the bar on the page of the upgrades. Seven more are for sale, on two pages: the **Sky Deck** (5,000 rings), where gusts of
     wind push everyone around, the **Engine Room** (10,000) with a lift, and the **Cargo Belt** (20,000), whose floor moves,
     the **Mushroom Cellar** (30,000) with mushrooms that bounce you up high, the **Sunken Palace** (40,000), where the tide comes in and slows everybody down, the **Ice Box** (50,000),

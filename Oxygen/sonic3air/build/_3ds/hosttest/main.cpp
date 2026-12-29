@@ -24,6 +24,7 @@
 #include "oxygen/platform/3ds/N3DSHeists.h"
 #include "oxygen/platform/3ds/N3DSGoldVault.h"
 #include "oxygen/platform/3ds/N3DSGoalHunt.h"
+#include "oxygen/platform/3ds/N3DSRaidCrew.h"
 #include "oxygen/platform/3ds/N3DSRingRush.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
@@ -5447,6 +5448,104 @@ static n3ds::spygame::Record::Result makeResult(bool wasSpy, bool won, uint32_t 
 	return result;
 }
 
+static void raidCrew()
+{
+	using namespace n3ds::raids;
+	int leaders = 0;
+	for (int k = 0; k < n3ds::badniks::NUM_BADNIKS; ++k)
+		leaders += canLead(k) ? 1 : 0;
+	check(leaders == 38 && !canLead(36) && !canLead(39), "Raids: everybody but the Egg Robo and Mecha Sonic can lead a wave");
+
+	// There and back again, whatever it is
+	n3ds::heists::Random random(12345);
+	int good = 0, tooExpensive = 0, wrong = 0;
+	for (int k = 0; k < 60000; ++k)
+	{
+		Crew crew;
+		for (int w = 0; w < NUM_WAVES; ++w)
+		{
+			do { crew.mBadniks[w] = (uint8_t)random.next(40); } while (!canLead(crew.mBadniks[w]));
+			crew.mExtras[w] = (Extra)random.next(NUM_EXTRAS);
+		}
+		crew.mTwist = (n3ds::heists::Twist)random.next(n3ds::heists::NUM_TWISTS);
+		crew.mBoss = (n3ds::heists::Boss)random.next(NUM_BOSSES);
+		crew.mTaunt = (uint8_t)random.next(NUM_TAUNTS);
+		uint8_t value = 0;
+		uint32_t number = 0;
+		pack(crew, (uint32_t)k, value, number);
+		int kinds[3];
+		Crew other;
+		const bool read = unpack(value, number, other);
+		if (getCost(crew) > getBudget(1000000))
+			tooExpensive += read ? 0 : 1;
+		else if (read && other == crew && number != 0 && value >= 216 && !n3ds::heists::readSquad(value, kinds))
+			++good;
+		else
+			++wrong;
+	}
+	check(wrong == 0 && good > 5000 && tooExpensive > 1000, "Raids: every crew fits into a message, and nobody can send one that's too expensive (" + std::to_string(good) + ", " + std::to_string(tooExpensive) + ", " + std::to_string(wrong) + ")");
+	{
+		uint8_t values[2];
+		uint32_t numbers[2];
+		Crew crew;
+		pack(crew, 1, values[0], numbers[0]);
+		pack(crew, 2, values[1], numbers[1]);
+		check(numbers[0] != numbers[1], "Raids: the same crew twice is two messages");
+		Crew other;
+		check(!unpack(100, numbers[0], other) && !unpack(216, 0, other) && !unpack(216, 0xffffffffu, other), "Raids: nonsense isn't a crew");
+		int kinds[3];
+		check(n3ds::heists::readSquad(makeOldSquad(crew), kinds), "Raids: older builds get something they know");
+	}
+
+	// What comes out of it
+	Crew crew;
+	crew.mBadniks[0] = 6;
+	crew.mBadniks[1] = 12;
+	crew.mBadniks[2] = 29;
+	crew.mExtras[0] = Extra::PAIRS;
+	crew.mExtras[1] = Extra::BOMBS;
+	crew.mExtras[2] = Extra::HELMETS;
+	crew.mBoss = n3ds::heists::Boss::DEATH_BALL;
+	bool fine = true;
+	size_t most = 0;
+	for (int heist = 1; heist <= 60; ++heist)
+	{
+		for (uint32_t seed = 1; seed < 20; ++seed)
+		{
+			const n3ds::heists::Plan plan = makePlan(crew, heist, seed * 7919);
+			fine = fine && plan.mWaves.size() == 3 && plan.mJobs.size() == 3 && plan.mJobs[1] == n3ds::heists::Job::BOMBS && plan.mWaves[2].back().mKind == 'X' && plan.mBoss == crew.mBoss;
+			for (size_t w = 0; w < plan.mWaves.size(); ++w)
+			{
+				most = std::max(most, plan.mWaves[w].size());
+				int own = 0;
+				for (const n3ds::heists::Robber& robber : plan.mWaves[w])
+				{
+					own += (robber.mVariant == (int)w) ? 1 : 0;
+					fine = fine && (robber.mKind == 'X' || (robber.mVariant >= 0 && robber.mVariant < 3 && robber.mKind == getKind(crew.mBadniks[robber.mVariant])));
+					fine = fine && (w != 2 || robber.mKind == 'X' || robber.mHelmet > 0);
+				}
+				fine = fine && own >= 4 && plan.mWaves[w][0].mVariant == (int)w;
+			}
+		}
+	}
+	check(fine && most <= 20, "Raids: each wave is led by its badnik, with what it brings along");
+
+	Record record;
+	record.mCrews[1] = crew;
+	record.mCurrent = 1;
+	record.mStolen = 77;
+	record.mSalt = 5;
+	Record again;
+	again.read(record.write());
+	check(again.mCrews[1] == crew && again.mCurrent == 1 && again.mStolen == 77 && again.mSalt == 5, "Raids: crews are saved");
+	again = Record();
+	again.read("crew1=99 0 0 0 0 0 0 0 0\ncrew7=1 1 1 0 0 0 0 0 0\ncrew0=1 5 8 0 0 0 0 0\ncurrent=9\nstolen=oops\ncrew2=1 5 36 0 0 0 0 0 0");
+	check(again.mCrews[1] == Record().mCrews[1] && again.mCrews[2] == Record().mCrews[2] && again.mCurrent == 0, "Raids: a damaged file doesn't matter");
+	for (const Crew& first : Record().mCrews)
+		check(getCost(first) <= getBudget(0), "Raids: the crews at the start can be paid");
+	check(getBudget(0) == 8 && getBudget(24) == 8 && getBudget(25) == 9 && getBudget(100000) == 18 && getRingsToNext(30) == 20 && getRingsToNext(100000) == 0, "Raids: more points for stolen rings");
+}
+
 static void goalHunt()
 {
 	using namespace n3ds::goalhunt;
@@ -7505,7 +7604,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

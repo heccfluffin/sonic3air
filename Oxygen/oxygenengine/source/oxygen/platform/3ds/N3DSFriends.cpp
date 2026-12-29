@@ -16,6 +16,7 @@
 #include "oxygen/platform/3ds/N3DSInternet.h"
 #include "oxygen/platform/3ds/N3DSOnline.h"
 #include "oxygen/platform/3ds/N3DSHeists.h"
+#include "oxygen/platform/3ds/N3DSRaidCrew.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
 
@@ -164,13 +165,14 @@ namespace n3ds
 						message.mNumber = (uint32_t)read(&in[2], 4);
 						message.mTo = read(&in[6], 8);
 						int squad[heists::SQUAD_SIZE];
+						raids::Crew crew;
 						uint8_t prank = 0;
 						PrankResult prankResult = PrankResult::CAUGHT;
 						// Nothing this build doesn't know
 						const bool valid = (message.mKind == Message::Kind::EMOTE) ? (message.mValue < NUM_EMOTES) :
 										   (message.mKind == Message::Kind::GIFT) ? (message.mValue < NUM_GIFTS && message.mTo != 0) :
 										   (message.mKind == Message::Kind::PRANK) ? (message.mValue < NUM_PRANKS && message.mTo != 0) :
-										   (message.mKind == Message::Kind::RAID) ? (heists::readSquad(message.mValue, squad) && message.mTo != 0) :
+										   (message.mKind == Message::Kind::RAID) ? ((heists::readSquad(message.mValue, squad) || raids::unpack(message.mValue, message.mNumber, crew)) && message.mTo != 0) :
 										   (message.mKind == Message::Kind::RAID_RESULT) ? (heists::isRaidResult(message.mValue) && message.mTo != 0) :
 										   (message.mKind == Message::Kind::PRANK_NEWS) ? (readPrankNews(message.mValue, prank, prankResult) && message.mTo != 0) : false;
 						if (valid && message.mNumber != 0)
@@ -1311,12 +1313,12 @@ namespace n3ds
 			return gMailbox.send(Message::Kind::PRANK, prank, to, makeJobNumber(makeNumber(), job), getTime());
 		}
 
-		bool sendRaid(uint8_t squad, uint64_t to)
+		bool sendRaid(uint8_t squad, uint64_t to, uint32_t number)
 		{
 			prepare();
 			Locked lock;
 			gTalkingUntil = getTime() + 60 * 1000;
-			return gMailbox.send(Message::Kind::RAID, squad, to, makeNumber(), getTime());
+			return gMailbox.send(Message::Kind::RAID, squad, to, (number != 0) ? number : makeNumber(), getTime());
 		}
 
 		bool sendRaidResult(uint8_t result, uint64_t to)

@@ -356,7 +356,7 @@ namespace n3ds
 				number ^= 0x01000000;
 			return number;
 		}
-		bool sendRaid(uint8_t squad, uint64_t to);
+		bool sendRaid(uint8_t squad, uint64_t to, uint32_t number = 0);		// The number is for "n3ds::raids"
 		bool sendPrankNews(uint8_t prank, PrankResult result, uint64_t to);		// The same here. True as well if their build doesn't know that result
 		bool sendRaidResult(uint8_t result, uint64_t to);		// False if there's no room right now
 		uint64_t getGiftWait(uint64_t to);

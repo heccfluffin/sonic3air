@@ -33,6 +33,8 @@ namespace n3ds
 			const uint8 SFX_SAND = 0x6c;
 			const uint8 SFX_BOSS_HIT = 0x6e;
 			const uint8 SFX_CHAIN = 0x74;
+			const uint8 SFX_JUMP = 0x62;
+			const uint8 SFX_SPILL = 0xb9;
 			const uint8 SFX_BALL = 0x8a;
 
 			const float FLOOR = 161.0f;
@@ -51,6 +53,15 @@ namespace n3ds
 			const int CHAIN_TICKS = 44;
 			const int SPLASH_TICKS = 18;
 			const int REST_TICKS = 12;
+			const int WEIGHTS_TICKS = 56;
+			const float WEIGHTS_REACH = 46.0f;
+			const int ROCK_TICKS = 64;			// Sits there that long before it runs
+			const int BITE_TICKS = 52;			// For each ring
+			const int MAX_BITES = 5;
+			const int MAX_BITERS = 2;
+			const int MIST_TICKS = 330;
+			const int GUST_TICKS = 56;
+			const float GUST_REACH = 210.0f;
 			const float CHAIN_LENGTH = 40.0f;
 			const int SKORP_LINKS = 6;
 
@@ -68,11 +79,13 @@ namespace n3ds
 				{ 3,  Attack::FLAMES, true,	 1.1f,	true,  6, 11, false, { 1, 2, 3, 4, 5 } },					// Caterkiller Jr.: body, its end, flames
 				{ 4,  Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 1, 2, 3 } },							// Blastoid
 				{ 5,  Attack::SWOOP,  false, 0.75f, false, 1, 24, false, { 3, 4, 5 } },						// Buggernaut: its little one
+				{ 6,  Attack::BITE },																			// Mega Chopper
 				{ 7,  Attack::PUFF,	  true,	 0.6f,	false, 0, 0,  false, { 1, 2 } },							// Pointdexter: getting there, and there
 				{ 8,  Attack::SHELL,  false, 0.0f,	true,  0, 0,  false, { 3, 4, 5, 6 } },						// Turbo Spiker: shell, fire
 				{ 9,  Attack::DASH,	  false, 0.0f },															// Jawz: a torpedo, so straight on
 				{ 10, Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 1, 5, 6 } },							// Spiker
 				{ 11, Attack::PUFF,	  false, 0.75f, false, 0, 0,  false, { 3, 4 } },							// Bubbles
+				{ 12, Attack::LEAP,	  false, 0.0f,	false, 0, 0,  false, { 1, 2 } },							// Mantis: long legs
 				{ 13, Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 7, 9 } },							// Clamer
 				{ 14, Attack::BEAM,	  false, 0.0f,	false, 0, 0,  false, { 1, 3, 4, 5 }, Way::FLOOR },			// Sparkle: glowing, lightning
 				{ 15, Attack::SWOOP },																			// Batbot
@@ -82,13 +95,16 @@ namespace n3ds
 				{ 19, Attack::ORBIT,  true,	 0.6f,	true,  0, 0,  false, { 1 } },								// Star Pointer
 				{ 20, Attack::NONE,	  false, 0.0f,	false, 0, 0,  false, { 4, 9 }, Way::WALL },				// Snale Blaster: looking out, shot
 				{ 21, Attack::ORBIT,  true,	 0.6f,	true,  0, 0,  false, { 1 } },								// Orbinaut
+				{ 22, Attack::WEIGHTS, false, 0.0f,	true,  0, 0,  false, { 6, 7, 1 } },							// Ribot: arm, weight
 				{ 23, Attack::BEAM,	  false, 0.0f,	false, 0, 0,  false, { 3, 4, 5, 6 }, Way::RAIL },			// Corkey: glowing coil, laser
 				{ 24, Attack::SWOOP },																			// Flybot767
 				{ 25, Attack::THROW,  false, 0.0f,	true,  0, 0,  false, { 4, 13, 5, 6, 7, 8, 9, 10, 11, 12 }, Way::HATCH },	// Madmole: empty hands, its hatch, mushroom
+				{ 26, Attack::HAT,	  false, 0.0f,	true,  0, 0,  true,	 { 0 } },								// Mushmeanie: its hat
 				{ 27, Attack::SWOOP },																			// Butterdroid
 				{ 28, Attack::NONE,	  false, 1.9f },															// Dragonfly: up and down, all day long
+				{ 29, Attack::BLOW,	  false, 0.0f,	false, 0, 0,  false, { 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12 } },	// Cluckoid: breathes in, and out
 				{ 30, Attack::TAIL,	  false, 0.0f,	true,  0, 0,  false, { 3, 4 } },							// Skorp: chain, sting
-				{ 31, Attack::DASH },																			// Rock'n
+				{ 31, Attack::ROCK,	  false, 0.0f,	false, 0, 0,  false, { 0, 4 } },							// Rock'n: as a rock, eyes closed
 				{ 32, Attack::SPLASH, false, 0.0f,	true,  5, 9,  false, { 1, 5, 6, 7, 8 } },					// Sandworm: body, sand
 				{ 33, Attack::FLAMES, false, 1.1f,	true,  4, 15, true,	 { 1, 2, 4, 5, 6 } },					// Fireworm
 				{ 34, Attack::BOMB,	  false, 0.0f,	false, 0, 0,  false, { 4, 6, 7, 8, 9 } },					// Iwamodoki: nervous, what's left
@@ -154,6 +170,26 @@ namespace n3ds
 					return (costume.mBadnik == 14 && thief.mAttack > 0 && (mTick / 3) % 2 == 0) ? getExtra(thief, 0) : nullptr;
 				case Attack::THROW:
 					return (costume.mBadnik == 25 && thief.mAttack == 2) ? getExtra(thief, 0) : nullptr;
+				case Attack::LEAP:
+				{
+					// The legs get long once there's room for them
+					if (thief.mOnFloor)
+						return nullptr;
+					const float high = FLOOR - thief.mY - getHalf(thief);
+					return getExtra(thief, (thief.mSpeedY < 1.0f && high > 16.0f * (float)thief.mSize * 0.5f) ? 1 : 0);
+				}
+				case Attack::WEIGHTS:
+					return (thief.mAttack == 2) ? getExtra(thief, 2) : nullptr;
+				case Attack::ROCK:
+					return isRock(thief) ? getExtra(thief, 0) : nullptr;
+				case Attack::BLOW:
+				{
+					if (thief.mMoveTicks > 0)
+						return getExtra(thief, 10 - std::min(thief.mMoveTicks * 5 / GUST_TICKS, 4));
+					const int pause = getShotPause();
+					const int left = pause - thief.mTicks % pause;
+					return (thief.mState == State::SHOOTING && left <= 42) ? getExtra(thief, 5 - std::min(left / 7, 5)) : nullptr;
+				}
 				case Attack::BOMB:
 					return (thief.mAttack == 1 && (thief.mAttackTicks / ((thief.mAttackTicks > 28) ? 3 : 6)) % 2 == 0) ? getExtra(thief, 0) : nullptr;
 				default:
@@ -236,6 +272,16 @@ namespace n3ds
 			return (thief.mAttack == 2 && getCostumeOf(thief).mAttack == Attack::PUFF);
 		}
 
+		bool VaultDefense::isBiting(const Thief& thief) const
+		{
+			return (thief.mAttack == 2 && getCostumeOf(thief).mAttack == Attack::BITE);
+		}
+
+		bool VaultDefense::isRock(const Thief& thief) const
+		{
+			return (thief.mAttack == 1 && getCostumeOf(thief).mAttack == Attack::ROCK);
+		}
+
 		bool VaultDefense::hasSpikesOnTop(const Thief& thief) const
 		{
 			if (thief.mRole != Role::SPIKY)
@@ -308,6 +354,9 @@ namespace n3ds
 				case Attack::BOMB:		return coming && std::fabs(dx) < 44.0f && std::fabs(dy) < 50.0f;
 				case Attack::BALL:		return ahead && std::fabs(dx) < 86.0f && std::fabs(dy) < 60.0f;
 				case Attack::CHAINS:	return std::fabs(dx) < 44.0f;
+				case Attack::LEAP:		return coming && thief.mOnFloor && std::fabs(dx) < 76.0f && std::fabs(thief.mGoal - thief.mX) > 14.0f;
+				case Attack::WEIGHTS:	return thief.mOnFloor && std::fabs(dx) < 92.0f && dy > -40.0f;
+				case Attack::ROCK:		return coming && thief.mOnFloor && std::fabs(dx) < 104.0f && std::fabs(thief.mGoal - thief.mX) > 50.0f;
 				default:				return false;
 			}
 		}
@@ -356,10 +405,151 @@ namespace n3ds
 				mBank->say("KABOOM! That one did it all by itself!");
 		}
 
+		bool VaultDefense::shakesOff()
+		{
+			const bool spins = (mPlayer.mMode == Mode::CHARGE);
+			if (mPlayer.mShakes < 4 && !spins)
+				return false;
+			mPlayer.mShakes = 0;
+			return true;
+		}
+
+		bool VaultDefense::letsBite(Thief& thief)
+		{
+			if (getCostumeOf(thief).mAttack != Attack::BITE || thief.mState == State::GRABBING || thief.mLoot > 0)
+				return false;
+			int others = 0;
+			for (const Thief& other : mThieves)
+				others += (other.mState < State::BEATEN && isBiting(other)) ? 1 : 0;
+			if (others >= MAX_BITERS)
+				return false;
+			thief.mAttack = 2;
+			thief.mAttackTicks = 0;
+			mPlayer.mShakes = 0;
+			addNote(mPlayer.mX, mPlayer.mY - 26.0f, "SHAKE IT OFF!", rgb(0xffe060));
+			playSound(SFX_THROW);
+			if (random(2) == 0)
+				mBank->say("It BITES! Left! Right! Left! Right! SHAKE it off!");
+			return true;
+		}
+
+		void VaultDefense::stepBite(Thief& thief)
+		{
+			// On the side it came from, and nobody can pull it off
+			++thief.mAttackTicks;
+			const float side = (thief.mSide < 0) ? -1.0f : 1.0f;
+			thief.mX = mPlayer.mX + side * 13.0f;
+			thief.mY = mPlayer.mY + (mPlayer.mDucking ? 7.0f : -2.0f) + std::sin((float)thief.mAttackTicks * 0.5f) * 1.5f;
+			thief.mToRight = (side < 0.0f);
+			thief.mSpeedY = 0.0f;
+			thief.mOnFloor = false;
+			if (thief.mAttackTicks % BITE_TICKS == 0 && mRings > 0)
+			{
+				// It goes where all of them go
+				--mRings;
+				++thief.mLoot;
+				addNote(thief.mX, thief.mY - 14.0f, "CHOMP!", rgb(0xff6050));
+				playSound(SFX_SPILL);
+			}
+			if (isStarry() || shakesOff())
+			{
+				addNote(thief.mX, thief.mY - 24.0f, "GET OFF!", rgb(0xffe060));
+				thief.mAttack = 0;
+				mPlayer.mSafe = std::max(mPlayer.mSafe, 40);
+				hit(thief, false);
+				if (thief.mState < State::BEATEN)
+				{
+					thief.mKnock = side * 3.0f;
+					thief.mSpeedY = -3.0f;
+				}
+				return;
+			}
+			if (thief.mAttackTicks >= BITE_TICKS * MAX_BITES + 20 || mPhase != Phase::PLAYING)
+			{
+				// It's had enough
+				thief.mAttack = 0;
+				thief.mAttackIn = 200;
+				thief.mState = State::FLEEING;
+				thief.mTicks = 0;
+				thief.mToRight = (thief.mSide > 0);
+				thief.mSpeedY = -3.0f;
+				mPlayer.mSafe = std::max(mPlayer.mSafe, 60);
+			}
+		}
+
+		void VaultDefense::stepMist()
+		{
+			Player& player = mPlayer;
+			player.mShakeTicks = std::max(player.mShakeTicks - 1, 0);
+			if (player.mShakeTicks == 0)
+				player.mShakes = 0;
+			if (player.mMist == 0)
+				return;
+			--player.mMist;
+			for (const Thief& thief : mThieves)
+			{
+				if (isBiting(thief))
+					return;			// One after the other
+			}
+			if (isStarry() || shakesOff())
+			{
+				player.mMist = 0;
+				player.mSafe = std::max(player.mSafe, 30);
+				addNote(player.mX, player.mY - 26.0f, "PHEW!", rgb(0xf8d8fc));
+				playSound(SFX_ROLL);
+			}
+		}
+
+		void VaultDefense::stepGust(Thief& thief)
+		{
+			// Whoever ducks isn't blown away that far
+			if (thief.mMoveTicks <= 0)
+				return;
+			const float way = thief.mToRight ? 1.0f : -1.0f;
+			const float away = (mPlayer.mX - thief.mX) * way;
+			if (away > 0.0f && away < GUST_REACH && std::fabs(mPlayer.mY - thief.mY) < 46.0f && mPlayer.mMode != Mode::HURT && !isStarry())
+			{
+				const float push = 2.9f * (1.0f - away / GUST_REACH * 0.7f);
+				mPlayer.mX = clamp(mPlayer.mX + way * push * ((mPlayer.mDucking || mPlayer.mMode == Mode::CHARGE) ? 0.2f : mPlayer.mOnGround ? 0.8f : 1.0f), 12.0f, 308.0f);
+			}
+			for (LooseRing& ring : mLooseRings)
+			{
+				const float distance = (ring.mPosition.x - thief.mX) * way;
+				if (distance > 0.0f && distance < GUST_REACH && std::fabs(ring.mPosition.y - thief.mY) < 50.0f)
+					ring.mPosition.x += way * 0.8f;
+			}
+			if (thief.mMoveTicks == GUST_TICKS - 18 && mRings > 0 && mPhase == Phase::PLAYING)
+			{
+				// One flies right over the edge of the capsule
+				--mRings;
+				LooseRing ring;
+				ring.mPosition = Vec2f(CAPSULE_X, 78.0f);
+				ring.mSpeed = Vec2f(way * 1.5f, -2.4f);
+				ring.mLost = true;
+				mLooseRings.push_back(ring);
+				mBank->shake(5);
+				mBank->upset(4);
+				if (random(3) == 0)
+					mBank->say("Who left the window open?! My rings are FLYING!");
+			}
+			--thief.mMoveTicks;
+		}
+
+		void VaultDefense::loseHat(Thief& thief)
+		{
+			// It flies up, and lands on somebody's head, if there's anyone
+			thief.mLaunched = true;
+			thief.mFlash = 26;
+			launch(thief, getOrigin(thief) - Vec2f(0.0f, 4.0f), Vec2f((mPlayer.mX < thief.mX) ? 1.9f : -1.9f, -4.4f), 0.0f, 0, 1);
+			mShots.back().mKnockedAway = true;
+			addNote(thief.mX, thief.mY - 22.0f, "HATS OFF!", rgb(0xb0b8d8));
+			playSound(SFX_BOSS_HIT);
+		}
+
 		float VaultDefense::stepAttack(Thief& thief)
 		{
 			const Costume& costume = getCostumeOf(thief);
-			if (costume.mAttack == Attack::NONE)
+			if (costume.mAttack == Attack::NONE || costume.mAttack == Attack::BITE || costume.mAttack == Attack::HAT || costume.mAttack == Attack::BLOW)
 				return 1.0f;
 			if (costume.mAttack == Attack::SPLASH)
 			{
@@ -398,6 +588,8 @@ namespace n3ds
 				}
 				thief.mAttack = 1;
 				thief.mAttackTicks = 0;
+				if (costume.mAttack == Attack::LEAP || costume.mAttack == Attack::WEIGHTS)
+					thief.mSpeedY = 0.0f;			// No more hopping around
 				if (!mSawAttack)
 				{
 					mSawAttack = true;
@@ -415,14 +607,15 @@ namespace n3ds
 			};
 			if (thief.mAttack == 1)
 			{
-				const int warning = (costume.mAttack == Attack::PUFF || costume.mAttack == Attack::FLAMES) ? 16 : (costume.mAttack == Attack::BOMB) ? 54 : getWarning();
-				if (costume.mAttack == Attack::THROW || costume.mAttack == Attack::ORBIT)
+				const int warning = (costume.mAttack == Attack::PUFF || costume.mAttack == Attack::FLAMES) ? 16 : (costume.mAttack == Attack::BOMB) ? 54 : (costume.mAttack == Attack::ROCK) ? ROCK_TICKS : (costume.mAttack == Attack::LEAP) ? 16 : getWarning();
+				if (costume.mAttack == Attack::THROW || costume.mAttack == Attack::ORBIT || costume.mAttack == Attack::LEAP)
 					thief.mToRight = (mPlayer.mX > thief.mX);
 				if (ticks < warning)
 					return (costume.mAttack == Attack::PUFF || costume.mAttack == Attack::FLAMES) ? 1.0f : 0.0f;
 				switch (costume.mAttack)
 				{
 					case Attack::DASH:
+					case Attack::ROCK:
 						begin(SFX_ROLL);
 						break;
 					case Attack::SWOOP:
@@ -475,6 +668,11 @@ namespace n3ds
 						begin(SFX_ZAP);
 						break;
 					case Attack::TAIL:		begin(SFX_THROW);  break;
+					case Attack::WEIGHTS:	begin(SFX_BALL);  break;
+					case Attack::LEAP:
+						thief.mSpeedY = isTwist(heists::Twist::MOON) ? -4.6f : -6.4f;
+						begin(SFX_JUMP);
+						break;
 					case Attack::BALL:		begin(SFX_BALL);  break;
 					case Attack::CHAINS:	begin(SFX_CHAIN);  break;
 					default:				begin(0);  break;
@@ -485,6 +683,7 @@ namespace n3ds
 			switch (costume.mAttack)
 			{
 				case Attack::DASH:
+				case Attack::ROCK:
 					if (ticks >= DASH_TICKS || std::fabs(thief.mGoal - thief.mX) < 14.0f)
 						stopAttack(thief);
 					return 2.7f;
@@ -536,6 +735,14 @@ namespace n3ds
 					if (ticks >= BALL_TICKS)
 						stopAttack(thief);
 					return 0.0f;
+				case Attack::WEIGHTS:
+					if (ticks >= WEIGHTS_TICKS)
+						stopAttack(thief);
+					return 0.0f;
+				case Attack::LEAP:
+					if (ticks > 6 && thief.mOnFloor)
+						stopAttack(thief);
+					return 0.25f;
 				case Attack::CHAINS:
 					if (ticks >= CHAIN_TICKS)
 						stopAttack(thief);
@@ -598,6 +805,14 @@ namespace n3ds
 				case Attack::TAIL:
 					add(getBall(thief), 7.0f, 7.0f);
 					break;
+				case Attack::WEIGHTS:
+				{
+					const Vec2f origin = getOrigin(thief);
+					const float reach = (26.0f + getSwing(thief)) * scale;
+					add(origin + Vec2f(-reach, scale), 7.0f, 7.0f);
+					add(origin + Vec2f(reach, scale), 7.0f, 7.0f);
+					break;
+				}
 				case Attack::CHAINS:
 				{
 					const float reach = getChain(thief);
@@ -618,6 +833,13 @@ namespace n3ds
 				return 0.0f;
 			const float ticks = (float)thief.mAttackTicks;
 			return saturate(std::min(ticks / 9.0f, ((float)CHAIN_TICKS - ticks) / 14.0f)) * CHAIN_LENGTH;
+		}
+
+		float VaultDefense::getSwing(const Thief& thief) const
+		{
+			if (thief.mAttack == 1)
+				return -std::min((float)thief.mAttackTicks * 0.4f, 7.0f);		// Pulls them in first
+			return (thief.mAttack == 2) ? (std::sin(std::min((float)thief.mAttackTicks / (float)WEIGHTS_TICKS, 1.0f) * 3.1415927f) * WEIGHTS_REACH) : 0.0f;
 		}
 
 		void VaultDefense::checkHazards()
@@ -657,6 +879,24 @@ namespace n3ds
 			const SpriteFrame* frame = getExtra(thief, index);
 			if (nullptr != frame)
 				drawSprite(canvas, *frame, roundToInt(position.x), roundToInt(position.y), flip, flash, thief.mSize);
+		}
+
+		void VaultDefense::drawMist(Canvas& canvas) const
+		{
+			// Pink clouds all around him, thinner and thinner
+			const int mist = mPlayer.mMist;
+			if (mist == 0)
+				return;
+			const int alpha = std::min(40 + mist / 3, 130);
+			for (int k = 0; k < 7; ++k)
+			{
+				const float angle = (float)mTick * 0.045f * ((k & 1) ? 1.0f : -1.0f) + (float)k * 0.9f;
+				const float x = mPlayer.mX + std::cos(angle) * (9.0f + (float)(k % 3) * 3.0f);
+				const float y = mPlayer.mY + std::sin(angle) * 11.0f + 2.0f;
+				const float size = 6.5f + std::sin((float)(mTick + k * 11) * 0.12f) * 1.5f;
+				canvas.drawDisc(x, y, size + 1.0f, rgb(0xc878d0), alpha * 2 / 3);
+				canvas.drawDisc(x, y - 1.0f, size, rgb(0xf8d8fc), alpha);
+			}
 		}
 
 		void VaultDefense::drawAttack(Canvas& canvas, const Thief& thief, bool inFront) const
@@ -807,6 +1047,55 @@ namespace n3ds
 						const int y = roundToInt(origin.y) + side * from;
 						drawUpright(*chain, x, y, upsideDown, chain->mBitmap.getHeight() * 8 - length, length);
 						drawUpright(*point, x, y + side * length, upsideDown, 0, point->mBitmap.getHeight());
+					}
+					break;
+				}
+
+				case Attack::HAT:
+					if (inFront && !thief.mLaunched)
+						drawExtra(canvas, thief, 0, origin, flip, flash);
+					break;
+
+				case Attack::ROCK:
+					if (inFront && isRock(thief))
+						drawExtra(canvas, thief, 1, origin + Vec2f(way * -20.0f, -8.0f) * scale, flip, flash);
+					break;
+
+				case Attack::WEIGHTS:
+				{
+					if (!inFront)
+						break;
+					if (!thief.mOnFloor && thief.mSpeedY < 0.0f)
+					{
+						// Over its head, as in every second jump
+						drawExtra(canvas, thief, 0, origin + Vec2f(0.0f, -18.0f) * scale, flip, flash);
+						drawExtra(canvas, thief, 1, origin + Vec2f(0.0f, -26.0f) * scale, flip, flash);
+						break;
+					}
+					const float reach = getSwing(thief);
+					for (const float side : { -1.0f, 1.0f })
+					{
+						for (int k = 0; k < ((reach > 12.0f) ? 4 : 1); ++k)
+							drawExtra(canvas, thief, 0, origin + Vec2f(side * (18.0f + reach * (float)k * 0.25f), 0.0f) * scale, flip, flash);
+						drawExtra(canvas, thief, 1, origin + Vec2f(side * (26.0f + reach), 1.0f) * scale, flip, (thief.mAttack == 1 && (mTick / 3) % 2 == 0) ? 160 : flash);
+					}
+					break;
+				}
+
+				case Attack::BLOW:
+				{
+					if (!inFront || thief.mMoveTicks <= 0)
+						break;
+					// Lines of wind, right through the room
+					const int age = GUST_TICKS - thief.mMoveTicks;
+					for (int k = 0; k < 9; ++k)
+					{
+						const float distance = 22.0f + (float)((age * 7 + k * 47) % (int)GUST_REACH);
+						if (distance > 22.0f + (float)age * 7.0f)
+							continue;
+						const float y = origin.y - 20.0f + (float)((k * 23) % 44) + std::sin(distance * 0.05f + (float)k) * 3.0f;
+						const Vec2f from(thief.mX + way * distance, y);
+						canvas.drawLine(from, from + Vec2f(way * (10.0f + (float)(k % 3) * 5.0f), 0.0f), 1.2f, rgb(0xe8f4fc));
 					}
 					break;
 				}

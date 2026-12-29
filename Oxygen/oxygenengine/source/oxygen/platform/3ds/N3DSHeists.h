@@ -81,6 +81,7 @@ namespace n3ds
 			uint8_t mHelmet = 0;		// So many hits more
 			bool mShield = false;		// In front
 			bool mTogether = false;		// With the one before, from the other side
+			int8_t mVariant = -1;		// Which one of those with the same job, or anyone
 		};
 		struct Plan
 		{
@@ -120,7 +121,9 @@ namespace n3ds
 		static const int NUM_VARIANTS = 3;
 		void getBadniks(char kind, uint32_t seed, int (&outBadniks)[NUM_VARIANTS]);
 
-		// A raid: three badniks, each leads a wave. Fits into a byte
+		bool isGoodAt(int badnik, char kind);	// One of "rwhfst"
+
+		// A raid as builds before b165 know it: three badniks, each leads a wave. Fits into a byte
 		static const char SQUAD_KINDS[6] = { 'r', 'w', 'h', 'f', 's', 'B' };
 		static const int SQUAD_SIZE = 3;
 		uint8_t makeSquad(const int (&kinds)[SQUAD_SIZE]);
