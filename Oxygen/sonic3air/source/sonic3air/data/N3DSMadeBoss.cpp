@@ -881,7 +881,9 @@ namespace n3ds
 					const bossmachines::Touch touch = bossmachines::getTouch(gBody);
 					if (touch == bossmachines::Touch::NONE)
 						return;
-					if (isAttacking() && (touch == bossmachines::Touch::WEAK || isUntouchable()))
+					// Spikes don't mind somebody who's only blinking, it takes real invincibility or a super form
+					const bool isInvincible = (emu().readMemory8(0xffffb02b) & 0x02) != 0 || emu().readMemory8(0xfffffe19) != 0;
+					if (isAttacking() && (touch == bossmachines::Touch::WEAK || isInvincible))
 						takeHit();
 					else
 						hurt(boss.mPosition.x);

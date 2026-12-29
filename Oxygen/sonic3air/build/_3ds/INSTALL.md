@@ -391,8 +391,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
   - Many bosses are one of **Robotnik's big machines**, and each one brings its own arena: the **Egg Driller** (digs through the floor and gets
     stuck), the **Egg Freezer** (slippery ice, and fog that freezes you: mash the buttons), the **Egg Geyser** (jump off the top of the water to
     reach him), the **Egg Thunder** (the floor's lights warn of the current; spin into the green ball to send it back), the **Egg Champion**
-    (Big Arms in a boxing ring, with rocket fists and ropes to bounce off) and the **Egg Fortress** (an iron ball, mines and fire from the
-    floor; its top has spikes and a saw). Once they've lost a third of their health, they get faster.
+    (Big Arms in a boxing ring, with rocket fists and ropes to bounce off) and the **Egg Fortress** (as in Lava Reef: he stands
+    in the lava, everything drifts towards him, so hop from rock to rock, and his own mines are what hits him). Once they've lost a third of their health, they get faster.
   - Every third boss of the Gauntlet is **Mecha Sonic** (see below).
   - Whoever loses against a boss starts again right in front of it. All of it is saved in `savedata/3ds_machine.txt`.
 - **Mecha Sonic:** a boss fight in two parts, with a song made by celi. First he homes in, bounces, drop dashes, spin dashes and slides: hit him

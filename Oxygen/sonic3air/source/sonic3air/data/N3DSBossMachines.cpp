@@ -18,13 +18,16 @@
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/SharedResources.h"
 
+#include "oxygen/application/Application.h"
 #include "oxygen/application/input/ControlsIn.h"
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/sprite/ComponentSprite.h"
 #include "oxygen/resources/SpriteCollection.h"
+#include "oxygen/simulation/CodeExec.h"
 #include "oxygen/simulation/EmulatorInterface.h"
+#include "oxygen/simulation/Simulation.h"
 
 
 namespace n3ds
@@ -47,6 +50,7 @@ namespace n3ds
 			const uint16 QUEUE_BODY = 0x9e13;
 			const uint16 QUEUE_FRONT = 0x9e14;
 			const uint16 QUEUE_OVER = 0xae14;
+			const uint16 QUEUE_LAVA = 0xae10;			// In front of everything that's in it
 
 			// ----- The parts, see the scripts of the bosses they come from -----
 
@@ -62,6 +66,7 @@ namespace n3ds
 			enum ArmsPart { ARMS_BODY = 0, ARMS_INSIDE, FOREARM, JOINT, FIST, FIST_BACK, EXHAUST };
 			const uint8 FORTRESS_FRAMES[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 			enum FortressPart { FORTRESS_BODY = 0, ROTOR, MINE = 4, BURST };
+			const uint8 RAFT_FRAMES[] = { 1 };
 			const uint8 PILOT_FRAMES[] = { 5, 0, 1, 2 };			// The Egg Mobile with its glass, and his head
 
 			struct Art
@@ -74,7 +79,7 @@ namespace n3ds
 				int mCount;
 				int mWhites;			// So many of them can be hit, and flash
 			};
-			const Art ARTS[NUM_KINDS + 1] =
+			const Art ARTS[NUM_KINDS + 2] =
 			{
 				{ { { ArtLoad::Type::KOSINSKI_MODULED, 0x36b340, 0x67e0 } }, 0x06d97c, 0x362608, 0x233f, DRILLER_FRAMES, 13, 1 },
 				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x70, 0 } }, 0x0723b0, 0x362cb4, 0xa2a6, FREEZER_FRAMES, 16, 2 },
@@ -82,17 +87,23 @@ namespace n3ds
 				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x6e, 0 } }, 0x06ee48, 0x3609aa, 0x2430, THUNDER_FRAMES, 8, 1 },
 				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x71, 0 }, { ArtLoad::Type::KOSINSKI_MODULED, 0x376874, 0x7b20 } }, 0x0751aa, 0x364a96, 0x23d9, ARMS_FRAMES, 7, 1 },
 				{ { { ArtLoad::Type::KOSINSKI_MODULED, 0x1715f2, 0x7980 } }, 0x07a1ee, 0x187382, 0x23cc, FORTRESS_FRAMES, 10, 1 },
-				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x6b, 0 } }, 0x069e80, 0x06820c, 0x052e, PILOT_FRAMES, 4, 1 }
+				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x6b, 0 } }, 0x069e80, 0x06820c, 0x052e, PILOT_FRAMES, 4, 1 },
+				{ { { ArtLoad::Type::KOSINSKI_MODULED, 0x1bee58, 0 } }, 0x0a9d1c, 0x1874b4, 0x2001, RAFT_FRAMES, 1, 0 }		// The rocks in Lava Reef's lava
 			};
 			const int PILOT = NUM_KINDS;
+			const int RAFT = NUM_KINDS + 1;
 			const int MOST_FRAMES = 16;
 
 			// And some more that no zone has
-			enum Own { ROCK = 0, CRACK, ICE_FLOOR, ICICLE, ICE_BLOCK, VENT, PLATE, PLATE_LIT, POST, GRATE, NUM_OWN };
+			enum Own { ROCK = 0, CRACK, ICE_FLOOR, ICICLE, ICE_BLOCK, VENT, PLATE, PLATE_LIT, POST, NUM_OWN };
 
-			uint64 gKeys[NUM_KINDS + 1][MOST_FRAMES] = {};
-			uint64 gWhites[NUM_KINDS + 1] = {};				// Of the first frame, plus one for each of the next
+			uint64 gKeys[NUM_KINDS + 2][MOST_FRAMES] = {};
+			uint64 gWhites[NUM_KINDS + 2] = {};				// Of the first frame, plus one for each of the next
 			uint64 gOwn[NUM_OWN] = {};
+
+			// The lava: a picture that repeats, cut into columns, so that its surface can go up and down
+			const int LAVA_COLUMN = 16, LAVA_COLUMNS = 8, LAVA_FRAMES = 4, LAVA_DEPTH = 112;
+			uint64 gLavaKeys[LAVA_COLUMNS * LAVA_FRAMES] = {};
 
 			// ----- The fight -----
 
@@ -104,12 +115,12 @@ namespace n3ds
 				PATROL, TWISTER, TIRED,								// Geyser
 				FLOOR, BALL, BOLTS,									// Thunder
 				PUNCHES, LEAP, CLAP,								// Arms
-				BOUNCES, MINES, LANDED								// Fortress
+				PLUNGE, SUNK, RISES, SHOOTS, DRAINS, SINKS, LEAPS	// Fortress
 			};
 
 			struct Thing
 			{
-				enum class What : uint8 { ROCK, CHIP, CLOUD, ICICLE, BOMB, FLAMES, MINE, BURST, WAVE, DROP };
+				enum class What : uint8 { ROCK, CHIP, CLOUD, ICICLE, BOMB, FLAMES, MINE, BURST, WAVE, DROP, EMBER };
 				What mWhat = What::ROCK;
 				Vec2f mPosition;
 				Vec2f mSpeed;
@@ -117,6 +128,7 @@ namespace n3ds
 				float mSize = 1.0f;
 				int mAge = 0;
 				int mWait = 0;			// Before it does anything
+				int mState = 0;
 				bool mGone = false;
 			};
 
@@ -135,6 +147,18 @@ namespace n3ds
 				Vec2f mArm;				// Where it belongs
 				bool mFlies = false;
 				bool mFacingRight = false;
+			};
+
+			// Something to stand on: an object of the game that does nothing by itself
+			struct Raft
+			{
+				float mX = 0.0f;
+				float mY = 0.0f;		// Its middle
+				float mPhase = 0.0f;
+				float mWeight = 0.0f;	// With somebody on it, it's a bit lower
+				uint32 mObject = 0;
+				uint16 mLastX = 0;
+				bool mCrushed = false;
 			};
 
 			struct Fight
@@ -158,11 +182,17 @@ namespace n3ds
 				int mOrbState = 0;		// 1: on its way, 2: back to him, at full speed
 				int mBell = 0;
 				int mRoundNumber = 0;
+				float mFlow = 0.0f;		// Where the lava flows, and how fast
+				float mTilt = 0.0f;		// It's lower on his side
+				uint32 mLavaObject = 0;
+				uint16 mLavaX = 0;
+				bool mHitHimself = false;
 			};
 
 			Kind gKind = Kind::DRILLER;
 			Fight gFight;
 			std::vector<Thing> gThings;
+			std::vector<Raft> gRafts;
 			float gLeft = 0.0f, gRight = 0.0f;
 			int gFrozen = 0;
 			uint16 gButtons = 0;
@@ -317,6 +347,214 @@ namespace n3ds
 
 			// ----- What flies around -----
 
+			// ----- Lava -----
+
+			const uint32 IDLE_OBJECT = 0x079a52;		// It really does nothing
+			const float LAVA_HEIGHT = 34.0f;
+			const float RAFT_HALF = 24.0f;
+			const float RAFT_TOP = 13.0f;				// Its middle is that far below its top
+
+			float getLavaLevel(float x)
+			{
+				const float ground = getGround(getMiddle());
+				const float level = ground + 58.0f - (58.0f + LAVA_HEIGHT) * gFight.mArena;
+				return level + clamp((x - getMiddle()) / (gRight - gLeft), -0.6f, 0.6f) * gFight.mTilt * 26.0f;
+			}
+
+			float getLava(float x)  { return getLavaLevel(x) + std::sin((float)gFight.mAge * 0.05f + x * 0.045f) * 1.6f; }
+
+			uint32 createObject()
+			{
+				EmulatorInterface& memory = emu();
+				for (uint32 address = 0xffffb0de + 0x4a * 0x58; address > 0xffffb0de; address -= 0x4a)
+				{
+					if (memory.readMemory32(address) != 0)
+						continue;
+					for (uint32 k = 0; k < 0x4a; ++k)
+						memory.writeMemory8(address + k, 0);
+					memory.writeMemory32(address, IDLE_OBJECT);
+					return address;
+				}
+				return 0;
+			}
+
+			void removeObject(uint32& address)
+			{
+				EmulatorInterface& memory = emu();
+				if (address != 0 && memory.readMemory32(address) == IDLE_OBJECT)
+				{
+					// Nobody may stay on it
+					for (int k = 0; k < 2; ++k)
+					{
+						const uint32 character = 0xffffb000 + k * 0x4a;
+						if ((memory.readMemory8(address + 0x2a) & (0x08 << k)) != 0 && memory.readMemory16(character + 0x42) == (uint16)address)
+							memory.writeMemory8(character + 0x2a, (memory.readMemory8(character + 0x2a) & ~0x08) | 0x02);
+					}
+					for (uint32 k = 0; k < 0x4a; ++k)
+						memory.writeMemory8(address + k, 0);
+				}
+				address = 0;
+			}
+
+			// Both characters can stand on it, and move with it; true if the first one does
+			bool standOn(uint32& address, uint16& lastX, float x, float top, float half)
+			{
+				EmulatorInterface& memory = emu();
+				if (address == 0 || memory.readMemory32(address) != IDLE_OBJECT)
+				{
+					address = createObject();
+					lastX = (uint16)roundToInt(x);
+					if (address == 0)
+						return false;
+				}
+				const uint16 nowX = (uint16)roundToInt(x);
+				memory.writeMemory16(address + 0x10, nowX);
+				memory.writeMemory16(address + 0x14, (uint16)roundToInt(top));
+				const uint8 riders = memory.readMemory8(address + 0x2a) & 0x18;
+				const float distance = std::min(std::fabs((float)memory.readMemory16(0xffffb010) - x), std::fabs((float)memory.readMemory16(0xffffb05a) - x));
+				if (riders != 0 || distance < half + 12.0f)
+				{
+					uint32 registers[16];
+					for (size_t k = 0; k < 16; ++k)
+						registers[k] = memory.getRegister(k);
+					memory.getRegister(EmulatorInterface::Register::A0) = address;
+					memory.getRegister(EmulatorInterface::Register::D1) = (uint32)roundToInt(half);
+					memory.getRegister(EmulatorInterface::Register::D2) = lastX;
+					memory.getRegister(EmulatorInterface::Register::D3) = 0;
+					memory.getRegister(EmulatorInterface::Register::D4) = lastX;
+					Application::instance().getSimulation().getCodeExec().executeScriptFunction("PlatformCheckClimbOn", false);
+					for (size_t k = 0; k < 16; ++k)
+						memory.getRegister(k) = registers[k];
+				}
+				lastX = nowX;
+				return (memory.readMemory8(address + 0x2a) & 0x08) != 0;
+			}
+
+			void removeRafts()
+			{
+				for (Raft& raft : gRafts)
+					removeObject(raft.mObject);
+				gRafts.clear();
+				removeObject(gFight.mLavaObject);
+			}
+
+			void addRaft(float x)
+			{
+				if (gRafts.size() >= 7)
+					return;
+				Raft raft;
+				raft.mX = x;
+				raft.mY = getLavaLevel(x) + 30.0f;
+				raft.mPhase = roll() * 6.28f;
+				gRafts.push_back(raft);
+			}
+
+			void addSplash(float x, int count)
+			{
+				for (int k = 0; k < count; ++k)
+					add(Thing::What::EMBER, Vec2f(x + (roll() - 0.5f) * 56.0f, getLavaLevel(x) - 2.0f), Vec2f((roll() - 0.5f) * 5.0f, -2.0f - roll() * 4.0f));
+			}
+
+			void updateLava(const Body* body)
+			{
+				Fight& fight = gFight;
+				const float ground = getGround(getMiddle());
+				const float distance = 104.0f;
+				if (fight.mAge == 30 && !fight.mIsOver)
+				{
+					// The first ones come up out of the floor, one of them under the character
+					const float x = clamp(getCharacter().x, gLeft + 16.0f, gRight - 16.0f);
+					addRaft(x);
+					for (int k = 1; k < 4; ++k)
+					{
+						if (x - distance * (float)k > gLeft + 10.0f)
+							addRaft(x - distance * (float)k);
+						if (x + distance * (float)k < gRight - 10.0f)
+							addRaft(x + distance * (float)k);
+					}
+				}
+
+				// New ones come in from the other side
+				if (fight.mFlow != 0.0f && !fight.mIsOver)
+				{
+					const float start = (fight.mFlow > 0.0f) ? (gLeft - 40.0f) : (gRight + 40.0f);
+					float nearest = 1000.0f;
+					for (const Raft& raft : gRafts)
+						nearest = std::min(nearest, std::fabs(raft.mX - start));
+					if (nearest >= distance)
+						addRaft(start);
+				}
+
+				for (Raft& raft : gRafts)
+				{
+					raft.mX += fight.mFlow;
+					const float goal = getLavaLevel(raft.mX) + std::sin((float)fight.mAge * 0.045f + raft.mPhase) * 2.0f + raft.mWeight - 1.0f;
+					raft.mY += clamp(goal - raft.mY, -2.2f, 2.2f);
+					const float top = raft.mY - RAFT_TOP;
+					bool hasRider = false;
+					if (top < ground - 3.0f)
+						hasRider = standOn(raft.mObject, raft.mLastX, raft.mX, top, RAFT_HALF);
+					else
+						removeObject(raft.mObject);			// Back in the floor
+					raft.mWeight += ((hasRider ? 3.0f : 0.0f) - raft.mWeight) * 0.15f;
+					if (body != nullptr && !fight.mIsOver && fight.mMove != Move::SUNK && fight.mMove != Move::START && std::fabs(raft.mX - body->mPosition.x) < 52.0f && std::fabs(raft.mY - body->mPosition.y) < 44.0f)
+					{
+						// He goes right through them
+						raft.mCrushed = true;
+						playSound(0x5f);
+						addChips(Vec2f(raft.mX, raft.mY - 6.0f), 7, 4.5f);
+					}
+					if (raft.mX < gLeft - 60.0f || raft.mX > gRight + 60.0f || (fight.mIsOver && raft.mY - RAFT_TOP > ground + 8.0f))
+						raft.mCrushed = true;
+					if (raft.mCrushed)
+						removeObject(raft.mObject);
+				}
+				gRafts.erase(std::remove_if(gRafts.begin(), gRafts.end(), [](const Raft& raft) { return raft.mCrushed; }), gRafts.end());
+
+				// It carries whoever falls in, but it's hot
+				const float x = getCharacter().x;
+				const float lava = getLavaLevel(x);
+				if (lava < ground - 9.0f && !fight.mIsOver)
+				{
+					if (standOn(fight.mLavaObject, fight.mLavaX, getMiddle(), lava + 7.0f, (gRight - gLeft) * 0.5f + 24.0f) && (emu().readMemory8(0xffffb02b) & 0x10) == 0)
+					{
+						if (!isUntouchable())
+							addSplash(x, 6);
+						madeboss::hurtBy(x + ((x < getMiddle()) ? -10.0f : 10.0f));
+					}
+				}
+				else
+				{
+					removeObject(fight.mLavaObject);
+				}
+			}
+
+			// Between two of the rocks, as far away from him as possible: so there's always a way over a mine
+			float findGap()
+			{
+				const float far = (gFight.mAim.x > getMiddle()) ? gLeft : gRight;
+				float best = far + ((gFight.mAim.x > getMiddle()) ? 30.0f : -30.0f);
+				float shortest = 1000.0f;
+				for (const Raft& raft : gRafts)
+				{
+					for (float side = -52.0f; side < 60.0f; side += 104.0f)
+					{
+						const float x = raft.mX + side;
+						if (x < gLeft + 12.0f || x > gRight - 12.0f || std::fabs(x - far) >= shortest)
+							continue;
+						bool isFree = true;
+						for (const Raft& other : gRafts)
+							isFree &= (std::fabs(other.mX - x) > 40.0f);
+						if (isFree)
+						{
+							shortest = std::fabs(x - far);
+							best = x;
+						}
+					}
+				}
+				return best;
+			}
+
 			void updateThings()
 			{
 				for (size_t index = 0; index < gThings.size(); ++index)
@@ -403,30 +641,64 @@ namespace n3ds
 							thing.mGone = (thing.mAge > 104);
 							break;
 
-						case Thing::What::MINE:
-							thing.mSpeed.y = std::min(thing.mSpeed.y + 0.2f, 6.0f);
+						case Thing::What::EMBER:
+							thing.mSpeed.y += 0.24f;
 							thing.mPosition += thing.mSpeed;
-							thing.mAngle += thing.mSpeed.x * 0.06f;
-							if (thing.mPosition.y > ground - 15.0f)
+							thing.mGone = (thing.mPosition.y > getLavaLevel(thing.mPosition.x) + 4.0f || thing.mAge > 90);
+							break;
+
+						case Thing::What::MINE:
+						{
+							const float lava = getLava(thing.mPosition.x) - 5.0f;
+							if (thing.mState == 0)
 							{
-								if (thing.mSpeed.y > 2.0f)
+								// Up and out of sight, then down on the other side
+								thing.mSpeed.y += 0.125f;
+								thing.mPosition.y += thing.mSpeed.y;
+								if (thing.mAge % 4 == 0)
+									add(Thing::What::BURST, thing.mPosition + Vec2f(0.0f, 14.0f), Vec2f());
+								if (thing.mSpeed.y >= 0.0f)
 								{
-									thing.mSpeed.x = ((getCharacter().x < thing.mPosition.x) ? -1.0f : 1.0f) * (1.4f + roll() * 0.8f);		// Rolls after them
-									playSound(0x7b);
+									thing.mState = 1;
+									thing.mPosition.x = findGap();
 								}
-								thing.mPosition.y = ground - 15.0f;
-								thing.mSpeed.y = 0.0f;
 							}
-							if ((thing.mPosition.x < gLeft + 16.0f && thing.mSpeed.x < 0.0f) || (thing.mPosition.x > gRight - 16.0f && thing.mSpeed.x > 0.0f))
-								thing.mSpeed.x *= -1.0f;
-							if (thing.mAge > 200 || isNear(thing.mPosition, 20.0f, 28.0f))
+							else
+							{
+								thing.mPosition.x += gFight.mFlow;
+								thing.mAngle += gFight.mFlow * 0.02f;
+								if (thing.mState == 1)
+								{
+									thing.mSpeed.y = std::min(thing.mSpeed.y + 0.125f, 6.0f);
+									thing.mPosition.y += thing.mSpeed.y;
+									if (thing.mPosition.y >= lava)
+									{
+										thing.mState = 2;
+										addSplash(thing.mPosition.x, 5);
+										playSound(0x7b);
+									}
+								}
+								else
+								{
+									thing.mPosition.y = lava;
+								}
+							}
+							const bool hitsHim = (thing.mState == 2 && std::fabs(thing.mPosition.x - gFight.mAim.x) < 42.0f && gFight.mMove != Move::SUNK);
+							if (hitsHim || thing.mAge > 900 || (thing.mAge > 20 && isNear(thing.mPosition, 20.0f, 28.0f)))
 							{
 								thing.mGone = true;
 								add(Thing::What::BURST, Vec2f(thing.mPosition.x, thing.mPosition.y + 15.0f), Vec2f());
 								playSound(0xb4);
-								if (isNear(thing.mPosition, 32.0f, 38.0f))
+								if (hitsHim)
+									gFight.mHitHimself = true;
+								else if (isNear(thing.mPosition, 32.0f, 38.0f))
 									madeboss::hurtBy(thing.mPosition.x);
 							}
+							break;
+						}
+
+						case Thing::What::BURST:
+							thing.mGone = (thing.mAge > 28);
 							break;
 
 						case Thing::What::WAVE:
@@ -437,9 +709,6 @@ namespace n3ds
 							thing.mGone = (thing.mPosition.x < gLeft - 20.0f || thing.mPosition.x > gRight + 20.0f);
 							break;
 
-						case Thing::What::BURST:
-							thing.mGone = (thing.mAge > 28);
-							break;
 					}
 					gThings[index] = thing;
 				}
@@ -1208,88 +1477,171 @@ namespace n3ds
 				}
 			}
 
-			// ----- The Fortress: a ball of iron over a floor on fire -----
+			// ----- The Fortress, as in Lava Reef: it stands in the lava, and its own mines come back to it -----
 
 			void updateFortress(Body& body)
 			{
 				Fight& fight = gFight;
-				const Vec2f character = getCharacter();
-				const float ground = getGround(body.mPosition.x);
-				const float LOW = 42.0f;
+				const float DEEP = 74.0f;
+				const float level = getLavaLevel(body.mPosition.x);
+				const float FLOATS = 17.0f;
+				const auto goTo = [&fight](float flow, float tilt)
+				{
+					fight.mFlow += clamp(flow - fight.mFlow, -0.02f, 0.02f);
+					if (flow == 0.0f && std::fabs(fight.mFlow) < 0.02f)
+						fight.mFlow = 0.0f;
+					fight.mTilt += clamp(tilt - fight.mTilt, -0.016f, 0.016f);
+				};
+				const float side = (fight.mAim.x > getMiddle()) ? 1.0f : -1.0f;
+				if (fight.mHitHimself)
+				{
+					fight.mHitHimself = false;
+					if (fight.mRound == 1 || roll() < 0.4f)
+						madeboss::comment((roll() < 0.5f) ? "OW! Who put MINES there?!" : "OW! That one was for YOU!", 90);
+					madeboss::hitFromAfar();
+					if (fight.mIsOver)
+						return;
+				}
 				switch (fight.mMove)
 				{
 					case Move::START:
-						begin((fight.mRound++ % 2 == 0) ? Move::BOUNCES : Move::MINES);
-						fight.mFrom = body.mPosition;
-						fight.mAim = Vec2f(clamp(character.x, gLeft + 46.0f, gRight - 46.0f), ground - LOW);
+						fight.mAim = Vec2f((getCharacter().x < getMiddle()) ? (gRight - 38.0f) : (gLeft + 38.0f), level);
+						body.mSpeed = Vec2f(0.0f, -2.0f);
+						begin(Move::PLUNGE);
 						break;
 
-					case Move::BOUNCES:
+					case Move::PLUNGE:
+					case Move::SINKS:
 					{
-						const int TIME = body.mIsAngry ? 56 : 68;
-						if (fight.mTicks == 1)
+						goTo(0.0f, 0.0f);
+						const bool wasOut = (body.mPosition.y < level);
+						if (fight.mMove == Move::PLUNGE)
 						{
-							fight.mFrom = body.mPosition;
-							const float goal = character.x + (float)(int16)emu().readMemory16(0xffffb018) / 256.0f * 14.0f;
-							fight.mAim = Vec2f(clamp(clamp(goal, body.mPosition.x - 170.0f, body.mPosition.x + 170.0f), gLeft + 46.0f, gRight - 46.0f), ground - LOW);
-							playSound(0x7a);
+							body.mSpeed.y = std::min(body.mSpeed.y + 0.25f, 5.0f);
+							body.mPosition.y += body.mSpeed.y;
 						}
-						const float share = saturate((float)fight.mTicks / (float)TIME);
-						body.mPosition.x = fight.mFrom.x + (fight.mAim.x - fight.mFrom.x) * share;
-						body.mPosition.y = fight.mFrom.y + (fight.mAim.y - fight.mFrom.y) * share - std::sin(share * 3.1416f) * 88.0f;
-						body.mSpeed.y = (share > 0.5f) ? 4.0f : -4.0f;
+						else
+						{
+							body.mPosition.y += 1.1f;
+						}
+						if (wasOut && body.mPosition.y >= level)
+						{
+							playSound(0x7a);
+							addSplash(body.mPosition.x, 14);
+						}
+						if (body.mPosition.y > level + DEEP)
+						{
+							if (fight.mMove == Move::SINKS)
+								fight.mAim.x = gLeft + gRight - fight.mAim.x;
+							begin(Move::SUNK);
+						}
+						break;
+					}
+
+					case Move::SUNK:
+						// Bubbles show where he'll come up
+						goTo(0.0f, 0.0f);
+						body.mPosition = Vec2f(fight.mAim.x, getLavaLevel(fight.mAim.x) + DEEP);
+						body.mFacingRight = (fight.mAim.x < getMiddle());
+						if (fight.mTicks % 5 == 0)
+							addSplash(fight.mAim.x, 2);
+						if (fight.mTicks % 22 == 1)
+							playSound(0x43);
+						if (fight.mTicks > (body.mIsAngry ? 64 : 84))
+						{
+							++fight.mRound;
+							begin(Move::RISES);
+							body.mSpeed = Vec2f(0.0f, -5.4f);
+							playSound(0x7a);
+							shake();
+							addSplash(fight.mAim.x, 14);
+						}
+						break;
+
+					case Move::RISES:
+						body.mSpeed.y += 0.125f;
+						body.mPosition.y += body.mSpeed.y;
+						if (body.mSpeed.y > 0.0f && body.mPosition.y >= level - FLOATS)
+						{
+							addSplash(body.mPosition.x, 8);
+							begin(Move::SHOOTS);
+						}
+						break;
+
+					case Move::SHOOTS:
+					case Move::DRAINS:
+					{
+						goTo(side * (body.mIsAngry ? 1.3f : 0.95f), side);
+						body.mPosition.x = fight.mAim.x;
+						body.mPosition.y += (level - FLOATS + std::sin((float)fight.mAge * 0.07f) * 2.0f - body.mPosition.y) * 0.2f;
+						if (fight.mMove == Move::SHOOTS)
+						{
+							const int step = body.mIsAngry ? 76 : 98;
+							if (fight.mTicks >= 40 && (fight.mTicks - 40) % step == 0)
+							{
+								add(Thing::What::MINE, body.mPosition + Vec2f(0.0f, -30.0f), Vec2f(0.0f, -8.0f));
+								add(Thing::What::BURST, body.mPosition + Vec2f(0.0f, -34.0f), Vec2f());
+								playSound(0x51);
+								if (++fight.mCount >= (body.mIsAngry ? 4 : 3))
+								{
+									begin(Move::DRAINS);
+									break;
+								}
+							}
+						}
+						// It spits now and then, and more when he's angry
+						if (fight.mTicks % (body.mIsAngry ? 90 : 170) == 60)
+						{
+							const float x = clamp(getCharacter().x + side * -30.0f + (roll() - 0.5f) * 40.0f, gLeft + 14.0f, gRight - 14.0f);
+							add(Thing::What::FLAMES, Vec2f(x, getLavaLevel(x) + 2.0f), Vec2f());
+						}
+						if (fight.mMove == Move::DRAINS)
+						{
+							bool hasMines = false;
+							for (const Thing& thing : gThings)
+								hasMines |= (thing.mWhat == Thing::What::MINE);
+							if ((!hasMines && fight.mTicks > 20) || fight.mTicks > 700)
+							{
+								if (body.mIsAngry)
+								{
+									begin(Move::LEAPS);
+									fight.mFrom = body.mPosition;
+									playSound(0x7a);
+									addSplash(body.mPosition.x, 14);
+								}
+								else
+								{
+									begin(Move::SINKS);
+								}
+							}
+						}
+						break;
+					}
+
+					case Move::LEAPS:
+					{
+						// Over everybody's head to the other side
+						goTo(0.0f, 0.0f);
+						const float share = saturate((float)fight.mTicks / 92.0f);
+						const float goal = gLeft + gRight - fight.mAim.x;
+						body.mPosition.x = fight.mFrom.x + (goal - fight.mFrom.x) * share;
+						body.mPosition.y = level - FLOATS + share * share * 40.0f - std::sin(share * 3.1416f) * 122.0f;
 						if (share >= 1.0f)
 						{
-							playSound(0x5f);
+							fight.mAim.x = goal;
+							body.mPosition.x = goal;
 							shake();
-							body.mSpeed = Vec2f();
-							const float side = (fight.mCount & 1) ? 1.0f : -1.0f;
-							for (int k = 0; k < (body.mIsAngry ? 2 : 1); ++k)
-							{
-								const float x = body.mPosition.x + ((k == 0) ? side : -side) * 78.0f;
-								if (x > gLeft + 16.0f && x < gRight - 16.0f)
-									add(Thing::What::FLAMES, Vec2f(x, ground), Vec2f());
-							}
-							const int bounces = fight.mCount + 1;
-							if (bounces < (body.mIsAngry ? 5 : 4))
-							{
-								begin(Move::BOUNCES);
-								fight.mCount = bounces;
-							}
-							else
-							{
-								rest(Move::LANDED, body.mIsAngry ? 78 : 104);
-								if (roll() < 0.5f)
-									madeboss::comment("Oof. No more bouncing after lunch.", 100);
-							}
+							playSound(0x7a);
+							addSplash(goal, 14);
+							body.mFacingRight = (goal < getMiddle());
+							++fight.mRound;
+							begin(Move::SHOOTS);
 						}
 						break;
 					}
 
-					case Move::MINES:
-					{
-						flyTo(body, Vec2f(getMiddle() + std::sin((float)fight.mTicks * 0.02f) * 120.0f, ground - 112.0f), 2.8f, 0.12f);
-						const int step = body.mIsAngry ? 44 : 60;
-						if (fight.mTicks > 50 && (fight.mTicks - 50) % step == 0 && fight.mCount < (body.mIsAngry ? 5 : 4))
-						{
-							++fight.mCount;
-							add(Thing::What::MINE, body.mPosition + Vec2f(0.0f, 40.0f), Vec2f((roll() - 0.5f) * 2.0f, 0.5f));
-							playSound(0x51);
-						}
-						if (fight.mTicks % 80 == 60)
-							add(Thing::What::FLAMES, Vec2f(clamp(character.x + (roll() - 0.5f) * 60.0f, gLeft + 20.0f, gRight - 20.0f), ground), Vec2f());
-						if (fight.mTicks > 50 + step * 5 + 20)
-						{
-							begin(Move::BOUNCES);
-							fight.mCount = body.mIsAngry ? 3 : 2;		// Two more, then a break
-						}
-						break;
-					}
-
-					default:		// LANDED
-						body.mPosition.y += (ground - LOW - body.mPosition.y) * 0.3f;
-						if (fight.mTicks >= fight.mRest)
-							begin(Move::START);
+					default:
+						begin(Move::START);
 						break;
 				}
 			}
@@ -1462,19 +1814,36 @@ namespace n3ds
 						origin = Vec2i(8, 65);
 						break;
 
-					default:		// GRATE
-						bitmap.create(50, 10, 0);
-						for (int y = 0; y < 10; ++y)
-						{
-							for (int x = 0; x < 50; ++x)
-							{
-								const bool isBar = (y < 2) || (x % 10) < 3 || y == 9;
-								const float light = (y == 0) ? 1.0f : (y == 1) ? 0.7f : 0.5f;
-								bitmap.setPixel(x, y, isBar ? toPixel((int)(150.0f * light), (int)(128.0f * light), (int)(142.0f * light)) : toPixel(255 - y * 8, 60 + y * 16, 16));
-							}
-						}
-						origin = Vec2i(0, 1);
+					default:
+						bitmap.create(1, 1, 0);
 						break;
+				}
+			}
+
+			// Bright at the surface, darker below, with currents that drift along
+			void paintLava(int frame, Bitmap& whole)
+			{
+				const int width = LAVA_COLUMN * LAVA_COLUMNS;
+				whole.create(width, LAVA_DEPTH, 0);
+				static const uint32 COLORS[6] = { toPixel(96, 8, 16), toPixel(150, 16, 12), toPixel(204, 40, 8), toPixel(240, 88, 8), toPixel(255, 156, 24), toPixel(255, 232, 104) };
+				const float turn = (float)frame / (float)LAVA_FRAMES * 6.2832f;
+				for (int y = 0; y < LAVA_DEPTH; ++y)
+				{
+					for (int x = 0; x < width; ++x)
+					{
+						const float round = (float)x / (float)width * 6.2832f;
+						const float down = (float)y;
+						const float bend = 1.3f * std::sin(down * 0.13f + round) + 0.8f * std::sin(down * 0.071f - round * 2.0f + turn);
+						const float current = std::sin(round * 2.0f + bend) * std::sin(down * 0.24f + bend + std::sin(round + turn)) * 1.5f + 0.6f * std::sin(round * 3.0f - down * 0.17f - turn + bend) + 0.35f * std::sin(round * 7.0f + down * 0.5f + turn);
+						float level = 3.3f - down * 0.028f + current * 0.62f;
+						if (y < 2)
+							level = 5.0f;
+						else if (y < 5)
+							level = std::max(level, 4.0f);
+						// Between two colors, the pixels take turns
+						const bool more = (level - std::floor(level) > 0.5f) && ((x + y) & 1) != 0;
+						whole.setPixel(x, y, COLORS[clamp((int)std::floor(level) + (more ? 1 : 0), 0, 5)]);
+					}
 				}
 			}
 
@@ -1485,6 +1854,29 @@ namespace n3ds
 				sprite.accessBitmap() = bitmap;
 				sprite.mOffset = Vec2i(-origin.x, -origin.y);
 				++item.mChangeCounter;
+			}
+
+			void prepareLava()
+			{
+				if (gLavaKeys[0] != 0 && SpriteCollection::instance().hasSprite(gLavaKeys[0]))
+					return;
+				Bitmap whole, column;
+				for (int frame = 0; frame < LAVA_FRAMES; ++frame)
+				{
+					paintLava(frame, whole);
+					for (int k = 0; k < LAVA_COLUMNS; ++k)
+					{
+						column.create(LAVA_COLUMN, LAVA_DEPTH, 0);
+						for (int y = 0; y < LAVA_DEPTH; ++y)
+						{
+							for (int x = 0; x < LAVA_COLUMN; ++x)
+								column.setPixel(x, y, whole.getPixel(k * LAVA_COLUMN + x, y));
+						}
+						uint64& key = gLavaKeys[frame * LAVA_COLUMNS + k];
+						key = rmx::getMurmur2_64(String(0, "n3ds_machine_lava_%d_%d", frame, k));
+						store(key, column, Vec2i());
+					}
+				}
 			}
 
 			void prepareSet(int set)
@@ -1611,8 +2003,15 @@ namespace n3ds
 						}
 
 						case Thing::What::MINE:
-							drawPart(MINE, x, y, QUEUE_FRONT, false, (thing.mAge > 160 && (thing.mAge & 4)) ? Color(1.0f, 0.5f, 0.4f) : Color::WHITE, thing.mAngle);
+							drawPart(MINE, x, y, QUEUE_FRONT, false, Color::WHITE, thing.mAngle);
 							break;
+
+						case Thing::What::EMBER:
+						{
+							const float size = (thing.mAge < 26) ? 4.0f : 2.0f;
+							drawBar(x - size * 0.5f, y - size * 0.5f, size, size, (thing.mAge < 14) ? Color(1.0f, 0.92f, 0.45f) : (thing.mAge < 30) ? Color(1.0f, 0.62f, 0.1f) : Color(0.88f, 0.3f, 0.05f), QUEUE_LAVA - 1);
+							break;
+						}
 
 						case Thing::What::BURST:
 							drawPart(BURST + std::min(thing.mAge / 6, 4), x, y, QUEUE_FRONT);
@@ -1641,7 +2040,7 @@ namespace n3ds
 
 		const char* getGreeting(Kind kind)
 		{
-			static const char* const LINES[NUM_KINDS] = { "The DRILLER! Watch your feet! HOHOHO!", "Did you bring a SCARF, rodent?", "Can't JUMP this high, can you? HOHOHO!", "This floor is REALLY exciting! HOHOHO!", "In THIS corner: ME! The CHAMPION!", "You can't break THIS one! It's all IRON!" };
+			static const char* const LINES[NUM_KINDS] = { "The DRILLER! Watch your feet! HOHOHO!", "Did you bring a SCARF, rodent?", "Can't JUMP this high, can you? HOHOHO!", "This floor is REALLY exciting! HOHOHO!", "In THIS corner: ME! The CHAMPION!", "HOP ON something! The floor is LAVA!" };
 			return LINES[(int)kind];
 		}
 
@@ -1656,6 +2055,11 @@ namespace n3ds
 			gKind = kind;
 			prepareSet((int)kind);
 			prepareSet(PILOT);
+			if (kind == Kind::FORTRESS)
+			{
+				prepareSet(RAFT);
+				prepareLava();
+			}
 			if (gOwn[0] != 0 && SpriteCollection::instance().hasSprite(gOwn[0]))
 				return;
 			for (int k = 0; k < NUM_OWN; ++k)
@@ -1688,6 +2092,7 @@ namespace n3ds
 			}
 			updateSlipping(false);
 			gThings.clear();
+			removeRafts();
 			gFight = Fight();
 		}
 
@@ -1700,6 +2105,11 @@ namespace n3ds
 			if (gKind == Kind::FREEZER)
 				updateSlipping(gFight.mArena >= 1.0f && isOnGround());
 			setArms(body);
+			if (gKind == Kind::FORTRESS)
+			{
+				gFight.mArena = saturate((float)(gFight.mAge - 30) / 110.0f);		// Slowly, there has to be time to get up on something
+				updateLava(nullptr);
+			}
 			gFight.mBell = std::max(gFight.mBell - 1, 0);
 			if (gKind == Kind::ARMS && gFight.mAge == 100)
 				ringBell();
@@ -1722,7 +2132,10 @@ namespace n3ds
 				case Kind::GEYSER:		updateGeyser(body);		break;
 				case Kind::THUNDER:		updateThunder(body);	break;
 				case Kind::ARMS:		updateArms(body);		break;
-				default:				updateFortress(body);	break;
+				default:
+					updateLava(&body);
+					updateFortress(body);
+					break;
 			}
 			updateThings();
 		}
@@ -1731,6 +2144,12 @@ namespace n3ds
 		{
 			++gFight.mAge;
 			gFight.mArena = std::max(gFight.mArena - 0.012f, 0.0f);
+			if (gKind == Kind::FORTRESS)
+			{
+				gFight.mFlow = 0.0f;
+				gFight.mTilt *= 0.95f;
+				updateLava(nullptr);
+			}
 			gFight.mBell = std::max(gFight.mBell - 1, 0);
 			updateThings();
 		}
@@ -1778,11 +2197,8 @@ namespace n3ds
 					return isIn(front * -10.0f, -10.0f, 34.0f, 30.0f) ? Touch::WEAK : Touch::NONE;
 
 				default:
-					if (way.y < -34.0f && isIn(0.0f, -42.0f, 30.0f, 8.0f))
-						return Touch::DANGER;			// Spikes, and a saw blade
-					if (move == Move::BOUNCES && body.mSpeed.y > 0.0f && way.y > 16.0f && isIn(0.0f, 30.0f, 26.0f, 14.0f))
-						return Touch::DANGER;
-					return isIn(0.0f, 0.0f, 33.0f, 27.0f) ? Touch::WEAK : Touch::NONE;
+					// All iron and spikes: only his own mines can hurt it
+					return (move != Move::SUNK && isIn(0.0f, -4.0f, 32.0f, 30.0f)) ? Touch::DANGER : Touch::NONE;
 			}
 			return isIn(0.0f, 0.0f, 27.0f, 22.0f) ? Touch::WEAK : Touch::NONE;
 		}
@@ -1792,7 +2208,7 @@ namespace n3ds
 			// There's time for one more, if somebody is quick
 			switch (gFight.mMove)
 			{
-				case Move::STUCK: case Move::WALL: case Move::STANDS: case Move::TIRED: case Move::REST: case Move::LANDED:
+				case Move::STUCK: case Move::WALL: case Move::STANDS: case Move::TIRED: case Move::REST:
 					gFight.mRest = std::min(gFight.mRest, gFight.mTicks + 52);
 					break;
 				default:
@@ -1947,6 +2363,8 @@ namespace n3ds
 				}
 
 				default:
+					if (move == Move::SUNK)
+						break;
 					drawPart(ROTOR + (fight.mAge / 2) % 3, x, y - 18.0f, QUEUE_BODY, flip, color);
 					drawPart(FORTRESS_BODY, x, y, QUEUE_BACK, flip, color, 0.0f, Vec2f(1.0f, 1.0f), isWhite);
 					drawHead(-21.0f, 1.0f);
@@ -2066,12 +2484,21 @@ namespace n3ds
 
 				default:
 				{
-					const int count = (int)std::ceil(width / 50.0f);
-					const float glow = 0.8f + 0.2f * std::sin((float)fight.mAge * 0.08f);
-					for (int k = 0; k < count; ++k)
+					for (const Raft& raft : gRafts)
 					{
-						const float x = left + (float)k * 50.0f;
-						drawOwn(GRATE, x, getGround(x + 25.0f) + (1.0f - there) * 14.0f, QUEUE_FLOOR + 1, Color(1.0f, glow, glow, there));
+						const Vec2i place = toScreen(raft.mX, raft.mY);
+						RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[RAFT][0], place, 0, 0, QUEUE_BACK - 1, Color::WHITE);
+					}
+					const int frame = (fight.mAge / 9) % LAVA_FRAMES;
+					const float bottom = getTop() + 240.0f;
+					const int first = (int)std::floor(left / (float)LAVA_COLUMN);
+					const int last = (int)std::floor((left + width) / (float)LAVA_COLUMN);
+					for (int k = first; k <= last; ++k)
+					{
+						const float x = (float)(k * LAVA_COLUMN);
+						const float y = std::round(getLava(x + (float)LAVA_COLUMN * 0.5f));
+						if (y < bottom)
+							RenderParts::instance().getSpriteManager().drawCustomSprite(gLavaKeys[frame * LAVA_COLUMNS + (k & (LAVA_COLUMNS - 1))], toScreen(x, y), 0, 0x40, QUEUE_LAVA, Color::WHITE);
 					}
 					break;
 				}
