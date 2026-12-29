@@ -147,7 +147,19 @@ protected:
 			page.mSize = mPageSize;
 
 			const size_t memorySize = sizeof(Item) * page.mSize;
+		#if defined(PLATFORM_3DS)
+			// Everything that could run out of memory comes first, so there's nothing left half done. And with room for all objects there,
+			// "freeObject" never needs memory: that would be fatal while cleaning up because there's none left
+			size_t totalNumberOfObjects = page.mSize;
+			for (const Page& other : mPages)
+				totalNumberOfObjects += other.mSize;
+			mPages.reserve(mPages.size() + 1);
+			if (mFreeItems.capacity() < totalNumberOfObjects)
+				mFreeItems.reserve(std::max(totalNumberOfObjects, mFreeItems.capacity() + mFreeItems.capacity() / 2));
+			page.mItems = static_cast<Item*>(::operator new(memorySize));		// In contrast to "malloc", it never returns null
+		#else
 			page.mItems = static_cast<Item*>(malloc(memorySize));
+		#endif
 
 			// Initialize items
 			for (size_t i = 0; i < page.mSize; ++i)
@@ -318,7 +330,11 @@ private:
 				item.mObject.~T();
 			}
 		}
+	#if defined(PLATFORM_3DS)
+		::operator delete(page.mItems);
+	#else
 		free(page.mItems);
+	#endif
 	}
 
 	inline void shrinkInternal()

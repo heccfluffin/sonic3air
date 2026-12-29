@@ -11,6 +11,9 @@
 - EGG CHAMPION: Big Arms from Launch Base, in a real boxing ring! Jump over the low rocket fists, stay down for the high ones, and bounce off the ropes.
 - EGG FORTRESS: the floor is LAVA! Hop from rock to rock while it all drifts his way, and let his own mines hit him.
 - They're in the Gauntlet, in Full Zone and in co-op, where you both hit the same one.
+- Mods: the browser gets two mods now that aren't on GameBanana! EXTRA SLOT COSMO by ZeroGrandark, and the framework that such characters need, EXTRA CHARACTER SLOTS (ESU) by FadeInside, iCloudius and Lave sIime. They come straight from where their makers put them, and Cosmo gets the framework along with her.
+- Mods: Extra Slot characters (Cosmo, Cream, Vector...) work together with the MISC ones and the Extra Character Framework now, the game puts them in the right order. In Act Select, pick the act with Sonic, and their own page comes up next. In Data Select, they're all in one list.
+- Mods: the Extra Slots framework loads a lot faster and needs a lot less memory. Turning it on in the menu could crash the game before.
 
 ## b160 | Dec 29, 2026
 - New pranks for the really mean ones, on the fifth page: MIXED BUTTONS, a FAKE CRASH, HICCUPS, LIGHTS OUT, a BEE SWARM and SCRIBBLES all over the screen. Your friend needs b160 for them, too.

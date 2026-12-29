@@ -61,8 +61,9 @@ namespace n3ds
 
 		// Unpacks a mod's .zip into the mods folder, with the checks described above (also used by the GameBanana browser).
 		// "tempDirectory" (ending with '/', on the same SD card) is where it's unpacked first; "progress" gets (files done, total).
+		// "onlyFolder" is for an archive with several mods: just the one in the folder of that name.
 		// Blocks while the SD card works, so call it from a background thread.
-		InstallResult installZip(const std::string& zipPath, const std::string& nameHint, const std::string& modsDirectory, const std::string& tempDirectory, const std::function<void(int, int)>& progress);
+		InstallResult installZip(const std::string& zipPath, const std::string& nameHint, const std::string& modsDirectory, const std::string& tempDirectory, const std::function<void(int, int)>& progress, const std::string& onlyFolder = std::string());
 
 		// The mods folder, and a folder for the upload and unpacking (on the same SD card, so the result can be moved in place)
 		bool start(const std::string& modsDirectory, const std::string& workDirectory, uint32_t ipAddress);

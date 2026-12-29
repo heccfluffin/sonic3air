@@ -21,6 +21,7 @@
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/network/EngineServerClient.h"
 #include "oxygen/platform/3ds/N3DSInternet.h"
+#include "oxygen/platform/3ds/N3DSModsElsewhere.h"
 #include "oxygen_netcore/network/Sockets.h"
 
 #include <3ds.h>
@@ -548,6 +549,14 @@ void GameBananaBrowser::startInstall()
 	const ModDetails& details = mState.mDetails;
 	if (mSelectedFile < 0 || mSelectedFile >= (int)details.mFiles.size())
 		return;
+	if (const n3ds::elsewhere::Mod* mod = n3ds::elsewhere::find(details.mId))
+	{
+		// What it needs comes first, those are hard to find otherwise
+		InstalledMod installed;
+		const n3ds::elsewhere::Mod* needed = n3ds::elsewhere::find(mod->mNeeds);
+		if (nullptr != needed && !getInstalledMod(needed->mId, installed))
+			requestInstall(n3ds::elsewhere::getDetails(*needed).mFiles[0], needed->mName, needed->mId, needed->mDate);		// Nothing happens if it's in the queue already
+	}
 	const bool success = (requestInstall(details.mFiles[mSelectedFile], details.mName, details.mId, details.mDateUpdated) != 0);
 	GameMenuBase::playMenuSound(success ? 0x63 : 0xb2);
 	if (success)
@@ -885,7 +894,7 @@ void GameBananaBrowser::renderList(Drawer& drawer, float alpha)
 			renderPicture(drawer, mod.mThumbnailUrl, 9, y + 1, THUMB_WIDTH, THUMB_HEIGHT - 2, alpha);
 
 			const int textX = 9 + THUMB_WIDTH + 8;
-			const std::string likes = formatCount(mod.mLikes) + " likes";
+			const std::string likes = mod.mSite.empty() ? formatCount(mod.mLikes) + " likes" : mod.mSite;
 			const int likesWidth = global::mOxyfontSmall.getWidth(likes);
 			drawer.printText(global::mOxyfontRegular, Recti(textX, y + 3, 0, 10), fitText(global::mOxyfontRegular, mod.mName, 384 - textX - likesWidth - 8), 1, selected ? Color(1.0f, 1.0f, 0.85f, alpha) : white);
 			drawer.printText(global::mOxyfontSmall, Recti(392 - likesWidth, y + 4, 0, 10), likes, 1, Color(1.0f, 0.62f, 0.7f, alpha));
@@ -895,10 +904,9 @@ void GameBananaBrowser::renderList(Drawer& drawer, float alpha)
 				info = mod.mNote + "  -  " + info;
 			else if (!mod.mCategory.empty())
 				info += "  -  " + mod.mCategory;
-			drawer.printText(global::mOxyfontSmall, Recti(textX, y + 19, 0, 10), fitText(global::mOxyfontSmall, info, 300 - textX), 1, gray);
 			// Already there? Then whether GameBanana has a newer version than the one installed
 			InstalledMod installed;
-			std::string note = mod.mObsolete ? "outdated" : !mod.mHasFiles ? "no download here" : formatCount(mod.mViews) + " views";
+			std::string note = mod.mObsolete ? "outdated" : !mod.mHasFiles ? "no download here" : !mod.mSite.empty() ? std::string() : formatCount(mod.mViews) + " views";
 			Color noteColor = mod.mObsolete || !mod.mHasFiles ? Color(1.0f, 0.6f, 0.4f, alpha) : gray;
 			if (getInstalledMod(mod.mId, installed))
 			{
@@ -906,7 +914,9 @@ void GameBananaBrowser::renderList(Drawer& drawer, float alpha)
 				note = update ? "UPDATE!" : "INSTALLED";
 				noteColor = update ? Color(1.0f, 0.85f, 0.2f, alpha) : Color(0.5f, 1.0f, 0.55f, alpha);
 			}
-			drawer.printText(global::mOxyfontSmall, Recti(392 - global::mOxyfontSmall.getWidth(note), y + 19, 0, 10), note, 1, noteColor);
+			const int noteWidth = note.empty() ? 0 : global::mOxyfontSmall.getWidth(note);
+			drawer.printText(global::mOxyfontSmall, Recti(textX, y + 19, 0, 10), fitText(global::mOxyfontSmall, info, std::min(384 - noteWidth, noteWidth == 0 ? 390 : 300) - textX), 1, gray);
+			drawer.printText(global::mOxyfontSmall, Recti(392 - noteWidth, y + 19, 0, 10), note, 1, noteColor);
 		}
 
 		// Scroll indicator
@@ -977,12 +987,13 @@ void GameBananaBrowser::renderDetails(Drawer& drawer, float alpha)
 		return;
 	}
 
-	std::string line1 = details.mCategory;
+	std::string line1 = details.mSite.empty() ? details.mCategory : "not on GameBanana";
 	if (!details.mVersion.empty())
 		line1 += (line1.empty() ? "" : "  -  ") + std::string("version ") + details.mVersion;
 	drawer.printText(global::mOxyfontSmall, Recti(160, y, 0, 10), fitText(global::mOxyfontSmall, line1, 232), 1, gray);
 	y += 13;
-	drawer.printText(global::mOxyfontSmall, Recti(160, y, 0, 10), formatCount(details.mLikes) + " likes   " + formatCount(details.mDownloads) + " downloads   " + formatCount(details.mViews) + " views", 1, Color(1.0f, 0.62f, 0.7f, alpha));
+	drawer.printText(global::mOxyfontSmall, Recti(160, y, 0, 10), !details.mSite.empty() ? "from " + details.mSite :
+					 formatCount(details.mLikes) + " likes   " + formatCount(details.mDownloads) + " downloads   " + formatCount(details.mViews) + " views", 1, Color(1.0f, 0.62f, 0.7f, alpha));
 	y += 13;
 	InstalledMod installed;
 	const bool isInstalled = getInstalledMod(details.mId, installed);
@@ -1121,7 +1132,7 @@ void GameBananaBrowser::renderDownloads(Drawer& drawer, float alpha)
 		{
 			case QueueItem::Stage::WAITING:		status = "waiting (" + formatSize(item.mFile.mSize) + ")";  break;
 			case QueueItem::Stage::DOWNLOADING:	status = formatSize(item.mBytes) + " of " + formatSize(item.mTotalBytes);  color = yellow;  break;
-			case QueueItem::Stage::UNPACKING:	status = "unpacking, " + std::to_string(item.mFilesDone) + " of " + std::to_string(item.mFilesTotal);  color = yellow;  break;
+			case QueueItem::Stage::UNPACKING:	status = (item.mFilesTotal == 0) ? std::string("checking the file") : "unpacking, " + std::to_string(item.mFilesDone) + " of " + std::to_string(item.mFilesTotal);  color = yellow;  break;
 			case QueueItem::Stage::INSTALLED:	status = "installed";  color = green;  break;
 			case QueueItem::Stage::FAILED:		status = "didn't work";  color = red;  break;
 		}

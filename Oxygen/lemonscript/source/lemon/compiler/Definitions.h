@@ -24,6 +24,9 @@ namespace lemon
 		std::wstring mOutputNativizedSource;
 		std::wstring mOutputTranslatedSource;
 		bool mConsumeProcessedPragmas = true;
+	#if defined(PLATFORM_3DS)
+		std::function<void(const std::wstring&, String&)> mFileFilter;		// Can change a file's content before it gets compiled; with its path below the main script
+	#endif
 
 		// Set during compilation
 		static const uint32 MAX_SCRIPT_FEATURE_LEVEL = 2;

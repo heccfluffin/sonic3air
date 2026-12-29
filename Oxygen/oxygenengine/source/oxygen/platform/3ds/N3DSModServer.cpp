@@ -431,7 +431,7 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				return std::make_unique<LibarchiveReader>();
 			}
 
-			InstallResult unpack(const std::string& zipPath, const std::string& uploadName, const std::string& modsDirectory, const std::string& installDir, const std::function<void(int, int)>& progress)
+			InstallResult unpack(const std::string& zipPath, const std::string& uploadName, const std::string& modsDirectory, const std::string& installDir, const std::function<void(int, int)>& progress, const std::string& onlyFolder = std::string())
 			{
 				InstallResult result;
 				const uint64_t startTicks = svcGetSystemTick();
@@ -479,6 +479,19 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				{
 					result.mMessage = error;
 					return result;
+				}
+				if (!onlyFolder.empty())
+				{
+					roots.erase(std::remove_if(roots.begin(), roots.end(), [&onlyFolder](const std::string& root)
+					{
+						const std::string ending = "/" + onlyFolder + "/";
+						return !endsWith("/" + root, ending.c_str());
+					}), roots.end());
+					if (roots.empty())
+					{
+						result.mMessage = "There's no \"" + onlyFolder + "\" in it.";
+						return result;
+					}
 				}
 				for (const std::string& entry : entries)
 				{
@@ -638,7 +651,8 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 					{
 						const uint32_t width = ((uint32_t)header[16] << 24) | ((uint32_t)header[17] << 16) | ((uint32_t)header[18] << 8) | header[19];
 						const uint32_t height = ((uint32_t)header[20] << 24) | ((uint32_t)header[21] << 16) | ((uint32_t)header[22] << 8) | header[23];
-						if ((int)std::max(width, height) > MAX_IMAGE_SIDE && bigImages.size() < 3)
+						// (Not those for the author's page, like "_img/thumbnail.png": the game never loads them)
+						if ((int)std::max(width, height) > MAX_IMAGE_SIDE && bigImages.size() < 3 && relative[0] != '_')
 							bigImages.push_back(relative + " (" + std::to_string(width) + "x" + std::to_string(height) + ")");
 					}
 					++done;
@@ -1158,9 +1172,9 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 			}
 		}
 
-		InstallResult installZip(const std::string& zipPath, const std::string& nameHint, const std::string& modsDirectory, const std::string& tempDirectory, const std::function<void(int, int)>& progress)
+		InstallResult installZip(const std::string& zipPath, const std::string& nameHint, const std::string& modsDirectory, const std::string& tempDirectory, const std::function<void(int, int)>& progress, const std::string& onlyFolder)
 		{
-			return unpack(zipPath, nameHint, modsDirectory, tempDirectory, progress);
+			return unpack(zipPath, nameHint, modsDirectory, tempDirectory, progress, onlyFolder);
 		}
 
 		bool start(const std::string& modsDirectory, const std::string& workDirectory, uint32_t ipAddress)

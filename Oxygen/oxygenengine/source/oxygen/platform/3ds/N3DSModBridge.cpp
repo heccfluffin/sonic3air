@@ -301,6 +301,25 @@ function void PostFrameUpdate()
 		Knuckles.StandaloneChar = 0
 }
 )";
+
+			// "Extra Slots Unlimited" asks for one of its characters after Act Select, also if somebody else's was already chosen there. The MISC mods
+			// know that, but only for themselves, and only if they're above it
+			const char* const EXTRA_SLOTS = R"(
+function bool N3DSBridge.hasOtherCharacter()
+{
+	return %s
+}
+
+function u8 ExtraChar.getHighestSlot()
+{
+	if (global.game_mode == 0 && N3DSBridge.hasOtherCharacter())
+	{
+		u8[0xffffe654] = 0		// The one from the last time
+		return 0
+	}
+	return base.ExtraChar.getHighestSlot()
+}
+)";
 		}
 
 		std::string getScript(const std::vector<lemon::Module*>& modules)
@@ -308,6 +327,7 @@ function void PostFrameUpdate()
 			bool hasMisc = false;
 			bool hasFramework = false;
 			bool hasStandalone = false;
+			bool hasExtraSlots = false;
 			for (const lemon::Module* module : modules)
 			{
 				for (const lemon::ScriptFunction* function : module->getScriptFunctions())
@@ -315,6 +335,7 @@ function void PostFrameUpdate()
 					const std::string_view name = function->getName().getString();
 					hasMisc |= (name == "MISC.actSelectWorkaroundForECF");
 					hasFramework |= (name == "ECF_isSelectionHidden");
+					hasExtraSlots |= (name == "ExtraChar.startupWithExtraChar");
 					hasStandalone |= (name == "SonicBase.CharSelectGetCharacterName");
 				}
 			}
@@ -323,6 +344,12 @@ function void PostFrameUpdate()
 				script += CHARACTER_LISTS;
 			if (hasStandalone)
 				script += STANDALONE_PLACES;
+			if (hasExtraSlots)
+			{
+				std::string part = EXTRA_SLOTS;
+				part.replace(part.find("%s"), 2, hasFramework ? "levelselect.characters > CHARS_KNUCKLES_AND_TAILS || global_ExChar_num[0] != 0" : "levelselect.characters > CHARS_KNUCKLES_AND_TAILS");
+				script += part;
+			}
 			return script;
 		}
 

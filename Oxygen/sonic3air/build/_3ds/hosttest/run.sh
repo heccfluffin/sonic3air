@@ -79,6 +79,8 @@ SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSWhatsNew.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSHttp.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSGameBanana.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSModsElsewhere.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSExtraSlots.cpp"
 	"$HERE/fake3ds.cpp" "$HERE/main.cpp"
 )
 export FLAGS HERE

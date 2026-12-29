@@ -13,6 +13,8 @@
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSOnline.h"
 #include "oxygen/platform/3ds/N3DSGameBanana.h"
+#include "oxygen/platform/3ds/N3DSModsElsewhere.h"
+#include "oxygen/platform/3ds/N3DSExtraSlots.h"
 #include "oxygen/platform/3ds/N3DSGhostSwap.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSModServer.h"
@@ -4227,6 +4229,20 @@ void modServer()
 		}
 	}
 
+	// Several mods in one archive, but only one of them is wanted
+	{
+		mkdir("sdmc:/3ds", 0777);
+		mkdir("sdmc:/3ds/sonic3air", 0777);
+		run("mkdir -p 'pack_src/All/One' 'pack_src/All/Not One' && printf '{\\\"Metadata\\\":{\\\"Name\\\":\\\"The One\\\"}}' > 'pack_src/All/One/mod.json' && cp 'pack_src/All/One/mod.json' 'pack_src/All/Not One/mod.json'");
+		run("cd pack_src && python3 -m zipfile -c ../several.zip All");
+		const std::string target = "sdmc:/3ds/sonic3air/modsone/";
+		const modserver::InstallResult one = modserver::installZip("several.zip", "several.zip", target, "sdmc:/3ds/sonic3air/one_install/", nullptr, "One");
+		struct stat info;
+		check(one.mSuccess && one.mFolder == "One" && one.mFolders.size() == 1 && stat((target + "One/mod.json").c_str(), &info) == 0 && stat((target + "Not One").c_str(), &info) != 0, "only one mod out of an archive with several: " + one.mMessage);
+		const modserver::InstallResult none = modserver::installZip("several.zip", "several.zip", target, "sdmc:/3ds/sonic3air/one_install/", nullptr, "Another");
+		check(!none.mSuccess, "or none if it isn't in there: " + none.mMessage);
+	}
+
 	// A .7z made right here (with the 7z tool, if it's there), and a file that's no archive at all
 	if (run("command -v 7z").find("7z") != std::string::npos)
 	{
@@ -4353,6 +4369,54 @@ void gameBanana()
 	const std::string recommendedUrl = gamebanana::getListUrl(gamebanana::Listing::RECOMMENDED, "", 1);
 	check(recommendedUrl.find("https://gamebanana.com/apiv11/Mod/Multi?_csvRowIds=650382,500302,") == 0 && recommendedUrl.find(",532047&_csvProperties=_idRow,") != std::string::npos, "recommended mods, all with one request: " + recommendedUrl);
 
+	// Mods that aren't on GameBanana
+	{
+		const std::string button = "<a class=\"input popsok\" aria-label=\"Download file\" href=\"";
+		const std::string link = "https://download941.mediafire.com/i4491m-_x/rpi9ewrethooyj9/Extra+Slot+Cosmo.zip";
+		check(elsewhere::findDownloadLink("<a href=\"https://downloads.example.com/a.zip\"><a href=\"https://download1.mediafire.com.example.com/a.zip\"><a href=\"https://download.example.com/x.mediafire.com/a\">" + button + link + "\" id=\"downloadButton\">") == link,
+			  "MediaFire: the address behind the button, and not the advertising");
+		check(elsewhere::findDownloadLink("<html>Invalid or Deleted File.</html>").empty() && elsewhere::findDownloadLink(button + link).empty() && elsewhere::findDownloadLink("").empty(), "MediaFire: no button, no address");
+
+		const elsewhere::Mod* cosmo = elsewhere::find(elsewhere::EXTRA_SLOT_COSMO);
+		const elsewhere::Mod* framework = elsewhere::find(elsewhere::EXTRA_SLOTS_UNLIMITED);
+		check(nullptr != cosmo && nullptr != framework && cosmo->mNeeds == framework->mId && nullptr == elsewhere::find(650382) && nullptr == elsewhere::find(0), "Cosmo needs the framework");
+		const gamebanana::ModDetails details = elsewhere::getDetails(*cosmo);
+		check(details.mFiles.size() == 1 && details.mFiles[0].mSize == 943751 && details.mRequirements.size() == 1 && details.mRequirements[0].mModId == framework->mId && gamebanana::getFileProblem(details.mFiles[0]) == nullptr,
+			  "its details: " + details.mName + " by " + details.mAuthor + " from " + details.mSite);
+		check(elsewhere::search("cosmo").size() == 1 && elsewhere::search("Extra SLOT").size() == 2 && elsewhere::search("zerograndark cosmo").size() == 1 && elsewhere::search("amy").empty() && elsewhere::search(" ").empty(), "found by name and author");
+		check(elsewhere::findNeeded("ESU Framekwork", "") == framework->mId && elsewhere::findNeeded("Extra Character Slots - Unlimited", "") == framework->mId && elsewhere::findNeeded("Resume", "") == 0 && elsewhere::findNeeded("Extra Slot Characters", "") == 0,
+			  "what others mean by \"ESU\"");
+		check(elsewhere::readUniqueId("{ \"Metadata\": { \"UniqueID\": \"es-cosmo\" } }") == "es-cosmo" && elsewhere::readUniqueId("{ \"UniqueID\": 5 }").empty() && elsewhere::readUniqueId("").empty() && elsewhere::findByUniqueId("es-cosmo") == cosmo, "known by its own ID");
+
+		// Only exactly the file that was tried out
+		const auto writeFile = [](const std::string& path, const std::string& content) { std::ofstream(path, std::ios::binary) << content; };
+		elsewhere::Mod mod = *cosmo;
+		mod.mSize = 3;
+		mod.mHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";		// The example from the standard, "abc"
+		writeFile("elsewhere.bin", "abc");
+		const bool same = elsewhere::checkFile(mod, "elsewhere.bin").empty();
+		writeFile("elsewhere.bin", "abd");
+		const bool other = elsewhere::checkFile(mod, "elsewhere.bin").empty();
+		writeFile("elsewhere.bin", "abcd");
+		const bool longer = elsewhere::checkFile(mod, "elsewhere.bin").empty();
+		check(same && !other && !longer && !elsewhere::checkFile(mod, "nothere.bin").empty(), "a changed file isn't installed: " + elsewhere::checkFile(mod, "elsewhere.bin"));
+	}
+
+	// The framework for them: places without a character are left out
+	{
+		std::bitset<256> used;
+		extraslots::addUsed("{ \"dataSel_slot164\": 1, \"hud_lives_icon_slot164\": 2, \"monitor_icon_slot7_speedshoes\": 3, \"slots\": 4, \"slot999\": 5 }", used);
+		check(used.count() == 2 && used.test(164) && used.test(7), "characters found by their pictures: " + std::to_string(used.count()));
+		check(extraslots::getSlot(L"charscripts/char164.lemon") == 164 && extraslots::getSlot(L"charscripts/char.lemon") == -1 && extraslots::getSlot(L"charscripts/char256.lemon") == -1 && extraslots::getSlot(L"maingame/character/character.lemon") == -1, "which place a script is for");
+		std::string script = "function void ExtraChar.startup_char5()\r\n{\r\n\tif (true)\r\n\t{\r\n\t\tx = 1\r\n\t}\r\n}\r\n\r\n//@ Original function\r\nfunction u64 ExtraChar.getIconSpriteKey_char5(u8 type)\r\n{\r\n\treturn 5\r\n}\r\n";
+		check(extraslots::shorten(script) && script == "function void ExtraChar.startup_char5()\n{\n}\nfunction u64 ExtraChar.getIconSpriteKey_char5(u8 type)\n{\n\treturn 0\n}\n", "a place without a character");
+		for (const char* text : { "//# address-hook(0x1234)\nfunction void a()\n{\n}\n", "global u8 x\n", "function string a()\n{\n}\n", "function void a()\n{\n", "" })
+		{
+			script = text;
+			check(!extraslots::shorten(script) && script == text, "something else stays the same");
+		}
+	}
+
 	// Lists
 	{
 		std::vector<gamebanana::ModSummary> mods;
@@ -4478,6 +4542,26 @@ void gameBanana()
 	check(listed.second.mListLoad == gamebanana::Load::READY && listed.second.mMods.size() == 15,
 		  "online, newest: " + std::to_string(listed.second.mMods.size()) + " mods in " + seconds() + (listed.second.mListError.empty() ? "" : " - " + listed.second.mListError) +
 		  (listed.second.mMods.empty() ? "" : ", first \"" + listed.second.mMods[0].mName + "\""));
+
+	// Those from elsewhere: the list has them, and MediaFire and the Sonic Hacking Contest still send the same files
+	{
+		gamebanana::requestList(gamebanana::Listing::RECOMMENDED, "", 1);
+		const auto recommended = waitFor([](const gamebanana::State& s) { return s.mListing == gamebanana::Listing::RECOMMENDED && (s.mListLoad == gamebanana::Load::READY || s.mListLoad == gamebanana::Load::FAILED); }, 30);
+		check(recommended.second.mMods.size() >= 5 && recommended.second.mMods.back().mId == elsewhere::EXTRA_SLOTS_UNLIMITED, "online: " + std::to_string(recommended.second.mMods.size()) + " recommended mods, with those from elsewhere");
+		for (const uint32_t id : { elsewhere::EXTRA_SLOTS_UNLIMITED, elsewhere::EXTRA_SLOT_COSMO })
+		{
+			t0 = std::chrono::steady_clock::now();
+			const gamebanana::ModDetails details = elsewhere::getDetails(*elsewhere::find(id));
+			gamebanana::requestInstall(details.mFiles[0], details.mName, details.mId, details.mDateUpdated);
+			const auto installed = waitFor(isInstallDone, 60);
+			const gamebanana::QueueItem item = installed.second.mQueue.empty() ? gamebanana::QueueItem() : installed.second.mQueue.back();
+			std::string folder;
+			gamebanana::InstalledMod note;
+			check(item.mStage == gamebanana::QueueItem::Stage::INSTALLED && gamebanana::takeInstalledMod(folder) && gamebanana::getInstalledMod(id, note) && note.mFolder == folder && exists(modsDir + folder + "/mod.json"),
+				  "online, from " + details.mSite + " in " + seconds() + ": " + item.mMessage);
+		}
+		check(!exists(modsDir + "Extra Slot Mighty"), "only the framework, not the characters that come with it");
+	}
 
 	// Requests replace each other: only the last list counts
 	t0 = std::chrono::steady_clock::now();

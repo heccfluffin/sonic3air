@@ -14,6 +14,7 @@
 #include "oxygen/helper/Utils.h"
 #include "oxygen/platform/PlatformFunctions.h"
 #if defined(PLATFORM_3DS)
+	#include "oxygen/platform/3ds/N3DSExtraSlots.h"
 	#include "oxygen/platform/3ds/N3DSMemory.h"
 	#include "oxygen/platform/3ds/N3DSModBridge.h"
 	#include "oxygen/platform/3ds/N3DSModOrder.h"
@@ -551,11 +552,34 @@ LemonScriptProgram::LoadingResult LemonScriptProgram::loadScriptModule(lemon::Mo
 	lemon::CompileOptions options;
 	//options.mOutputCombinedSource = L"combined_source.lemon";	// Just for debugging preprocessor issues
 	//options.mOutputTranslatedSource = L"output.cpp";			// For testing translation
+#if defined(PLATFORM_3DS)
+	int shortenedSlots = 0;
+	if (module.getModuleName() == n3ds::extraslots::FRAMEWORK_ID)
+	{
+		const std::bitset<256> used = n3ds::extraslots::findUsed();
+		options.mFileFilter = [used, &shortenedSlots](const std::wstring& localPath, String& content)
+		{
+			const int slot = n3ds::extraslots::getSlot(localPath);
+			if (slot < 0 || used.test((size_t)slot))
+				return;
+			std::string text(content.toStdString());
+			if (n3ds::extraslots::shorten(text))
+			{
+				content = text;
+				++shortenedSlots;
+			}
+		};
+	}
+#endif
 	lemon::Compiler compiler(module, globalsLookup, options);
 
 	try
 	{
 		const bool compileSuccess = compiler.loadScript(filename);
+	#if defined(PLATFORM_3DS)
+		if (shortenedSlots > 0)
+			RMX_LOG_INFO("Extra slots: " << shortenedSlots << " without a character, left out");
+	#endif
 		if (compileSuccess || compiler.getErrors().empty())
 			return LoadingResult::SUCCESS;
 	}

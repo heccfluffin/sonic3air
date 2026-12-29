@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSGameBanana.h"
 #include "oxygen/platform/3ds/N3DSHttp.h"
+#include "oxygen/platform/3ds/N3DSModsElsewhere.h"
 #include "oxygen/platform/3ds/N3DSModServer.h"
 
 #include <3ds.h>
@@ -219,11 +220,22 @@ namespace n3ds
 				if (result.mSuccess && request.mListing == Listing::RECOMMENDED)
 				{
 					parsed = parseRecommended(body, mods, error);
+					if (parsed)
+					{
+						for (ModSummary& mod : elsewhere::getList())
+							mods.push_back(std::move(mod));
+					}
 					total = (int)mods.size();
 				}
 				else if (result.mSuccess)
 				{
 					parsed = parseModList(body, mods, total, error);
+					if (parsed && request.mListing == Listing::SEARCH && request.mPage <= 1)
+					{
+						const std::vector<ModSummary> found = elsewhere::search(request.mSearch);
+						mods.insert(mods.begin(), found.begin(), found.end());
+						total = std::max(total, (int)mods.size());
+					}
 				}
 				if (parsed)
 					setListState(Load::READY, "", request, &mods, total);
@@ -233,17 +245,34 @@ namespace n3ds
 
 			void doDetails(uint32_t modId)
 			{
-				std::string body;
-				const http::Result result = http::get(getDetailsUrl(modId), body);
 				ModDetails details;
-				std::string error = result.mError;
-				const bool success = result.mSuccess && parseModDetails(body, details, error);
+				std::string error;
+				bool success = true;
+				if (const elsewhere::Mod* mod = elsewhere::find(modId))
+				{
+					details = elsewhere::getDetails(*mod);		// Known already
+				}
+				else
+				{
+					std::string body;
+					const http::Result result = http::get(getDetailsUrl(modId), body);
+					error = result.mError;
+					success = result.mSuccess && parseModDetails(body, details, error);
+				}
 				Locked lock;
 				if (gShared.mDetailsRequest != 0)
 					return;		// Outdated
 				if (success)
 				{
 					details.mId = modId;
+					const elsewhere::Mod* needed = elsewhere::find(elsewhere::findNeededBy(modId));
+					if (nullptr != needed && details.mRequirements.empty())
+					{
+						Requirement requirement;
+						requirement.mName = needed->mName;
+						requirement.mModId = needed->mId;
+						details.mRequirements.push_back(requirement);
+					}
 					gShared.mState.mDetails = details;
 					gShared.mState.mDetailsLoad = Load::READY;
 				}
@@ -292,6 +321,19 @@ namespace n3ds
 			const char* const INSTALLED_NOTE = "3ds_gamebanana.txt";
 
 			// Which mods in the mods folder came from GameBanana (a note in each of their folders)
+			std::string readModId(const std::string& modFolderPath)
+			{
+				std::string json;
+				if (FILE* file = fopen((modFolderPath + "/mod.json").c_str(), "rb"))
+				{
+					// It's at the beginning, with the name and the author
+					json.resize(4096);
+					json.resize(fread(&json[0], 1, json.size(), file));
+					fclose(file);
+				}
+				return elsewhere::readUniqueId(json);
+			}
+
 			void scanInstalledMods()
 			{
 				std::map<uint32_t, InstalledMod> found;
@@ -311,6 +353,15 @@ namespace n3ds
 						{
 							mod.mFolder = folder;
 							found[mod.mModId] = mod;
+						}
+						else if (const elsewhere::Mod* known = elsewhere::findByUniqueId(readModId(gModsDirectory + folder)))
+						{
+							// Without the browser, like over Wi-Fi. Those have no newer versions
+							mod.mModId = known->mId;
+							mod.mModUpdated = known->mDate;
+							mod.mFolder = folder;
+							if (found.count(mod.mModId) == 0)
+								found[mod.mModId] = mod;
 						}
 					}
 				}
@@ -344,7 +395,26 @@ namespace n3ds
 				RMX_LOG_INFO("GameBanana: downloading " << file.mName << " (" << file.mSize << " bytes) for \"" << item.mName << "\"");
 				const std::string zipPath = gWorkDirectory + "gamebanana_download.bin";		// .zip, .rar or .7z: told by its first bytes
 				mkdir(gWorkDirectory.substr(0, gWorkDirectory.size() - 1).c_str(), 0777);
-				const http::Result result = http::download(file.mUrl, zipPath, &gDownloadProgress);
+				const elsewhere::Mod* const other = elsewhere::find(item.mModId);
+				std::string url = file.mUrl;
+				http::Result result;
+				result.mSuccess = true;
+				if (nullptr != other && nullptr != other->mPageUrl)
+				{
+					// The page first: the address behind its button is another one each time
+					std::string page;
+					result = http::get(url, page, &gDownloadProgress, 2 * 1024 * 1024);
+					url = result.mSuccess ? elsewhere::findDownloadLink(page) : std::string();
+					if (url.empty() && (result.mSuccess || result.mStatusCode != 0) && !gPaused && !gStopRequested)
+					{
+						finishInstall(item.mNumber, false, std::string("The link on ") + other->mSite + " seems to have stopped working, so this mod can't be downloaded here right now.", {}, {});
+						return;
+					}
+					gDownloadProgress.mBytes = 0;
+					gDownloadProgress.mTotalBytes = file.mSize;
+				}
+				if (result.mSuccess)
+					result = http::download(url, zipPath, &gDownloadProgress);
 				if (!result.mSuccess && gPaused && !gStopRequested)
 				{
 					Locked lock;
@@ -368,7 +438,18 @@ namespace n3ds
 					}
 					current->mStage = QueueItem::Stage::UNPACKING;
 				}
-				const modserver::InstallResult installed = modserver::installZip(zipPath, file.mName, gModsDirectory, gWorkDirectory + "gamebanana_install/", &setInstallProgress);
+				if (nullptr != other)
+				{
+					const std::string problem = elsewhere::checkFile(*other, zipPath);
+					if (!problem.empty())
+					{
+						unlink(zipPath.c_str());
+						finishInstall(item.mNumber, false, problem, {}, {});
+						return;
+					}
+				}
+				const modserver::InstallResult installed = modserver::installZip(zipPath, file.mName, gModsDirectory, gWorkDirectory + "gamebanana_install/", &setInstallProgress,
+																				 (nullptr != other && nullptr != other->mOnlyFolder) ? other->mOnlyFolder : "");
 				unlink(zipPath.c_str());
 				if (installed.mSuccess && item.mModId != 0)
 				{
@@ -852,8 +933,12 @@ namespace n3ds
 			FILE* file = fopen((modFolderPath + "/" + INSTALLED_NOTE).c_str(), "wb");
 			if (nullptr == file)
 				return false;
-			fprintf(file, "# Installed from GameBanana by the 3DS port's mod browser (https://gamebanana.com/mods/%u)\nmod=%u\nfile=%u\nupdated=%lld\n",
-					(unsigned)mod.mModId, (unsigned)mod.mModId, (unsigned)mod.mFileId, (long long)mod.mModUpdated);
+			if (const elsewhere::Mod* other = elsewhere::find(mod.mModId))
+				fprintf(file, "# Installed from %s by the 3DS port's mod browser\n", other->mSite);
+			else
+				fprintf(file, "# Installed from GameBanana by the 3DS port's mod browser (https://gamebanana.com/mods/%u)\n", (unsigned)mod.mModId);
+			fprintf(file, "mod=%u\nfile=%u\nupdated=%lld\n",
+					(unsigned)mod.mModId, (unsigned)mod.mFileId, (long long)mod.mModUpdated);
 			return (fclose(file) == 0);
 		}
 
@@ -869,6 +954,8 @@ namespace n3ds
 				if (mod.mModId == modId)
 					return mod.mNote;
 			}
+			if (const elsewhere::Mod* mod = elsewhere::find(modId))
+				return mod->mNote;
 			return nullptr;
 		}
 
@@ -1010,6 +1097,8 @@ namespace n3ds
 					if (pos != std::string::npos)
 						requirement.mModId = (uint32_t)strtoul(url.c_str() + pos + strlen(MOD_ADDRESS), nullptr, 10);
 					requirement.mIsGame = (url.find("eukaryot/sonic3air") != std::string::npos || url.find("sonic3air.org") != std::string::npos);
+					if (requirement.mModId == 0 && !requirement.mIsGame)
+						requirement.mModId = elsewhere::findNeeded(requirement.mName, url);
 					if (!requirement.mName.empty())
 						outDetails.mRequirements.push_back(requirement);
 				}

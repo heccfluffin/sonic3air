@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSModOrder.h"
+#include "oxygen/platform/3ds/N3DSExtraSlots.h"
 #include "oxygen/application/modding/Mod.h"
 #include "oxygen/application/modding/ModManager.h"
 
@@ -71,6 +72,18 @@ namespace n3ds
 				{
 					if (isMod(mod, rule.mAbove) && isMod(other, rule.mBelow))
 						return -1;
+				}
+
+				// Character mods of other kinds only leave room for the ones of "Extra Slots Unlimited" if it's already there when they get compiled.
+				// So it goes below everything that doesn't say something else itself
+				if (mod.mUniqueID == extraslots::FRAMEWORK_ID)
+				{
+					for (const Mod::OtherModInfo& info : other.mOtherModInfos)
+					{
+						if (!info.mIsConflict && info.mRelativePriority > 0 && ModManager::instance().findModByIDHash(info.mModIDHash) == &mod)
+							return 0;
+					}
+					return 1;
 				}
 				return 0;
 			}

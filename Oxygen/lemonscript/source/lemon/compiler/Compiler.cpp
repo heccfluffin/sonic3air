@@ -262,6 +262,8 @@ namespace lemon
 
 	#if defined(PLATFORM_3DS)
 		fixCharacterNames(scriptFile.mContent);
+		if (mCompileOptions.mFileFilter)
+			mCompileOptions.mFileFilter(localFilePath, scriptFile.mContent);
 	#endif
 
 		// Register source file at module

@@ -46,6 +46,7 @@ namespace n3ds
 			bool mHasFiles = true;
 			bool mObsolete = false;
 			std::string mNote;				// Only in the recommended ones: what's good to know, or empty
+			std::string mSite;				// Only if it isn't on GameBanana: where it comes from, see elsewhere::Mod
 		};
 
 		struct FileInfo
@@ -74,6 +75,7 @@ namespace n3ds
 			std::string mAuthor;
 			std::string mCategory;
 			std::string mVersion;
+			std::string mSite;				// Only if it isn't on GameBanana
 			std::string mSummary;			// The one-line description
 			std::string mText;				// The full description, as plain text
 			int mLikes = 0;
