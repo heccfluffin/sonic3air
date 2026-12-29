@@ -84,6 +84,8 @@ namespace n3ds
 			static const int CELL_COLUMNS = 6;
 			std::vector<Cell> mCells;
 			int mMix = 0;								// Another number for each one
+			static constexpr const char* ANOTHER_MIX = "ANOTHER MIX";
+			std::string mMixText = ANOTHER_MIX;			// The other button
 
 		private:
 			struct Face
@@ -104,6 +106,8 @@ namespace n3ds
 			void drawVents();
 			void drawMovingParts();
 			void drawJobs();
+			void drawHunt();
+			void drawCalls();
 			void drawNotes();
 			void drawTalk();
 			Recti getChoiceRect(int index, int count) const;

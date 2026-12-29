@@ -178,6 +178,8 @@ namespace n3ds
 				case Ending::NONE:		return false;
 				case Ending::JESTER:
 				case Ending::GLITCH:	return index == mWinner;
+				case Ending::ALL_FOUND:	return player.mSoughtFirst;
+				case Ending::STILL_HIDDEN: return !player.mSeeks;
 				case Ending::LOVERS:	return player.mModifier == Modifier::LOVER;
 				default:				return !isNeutral(index) && player.mIsSpy == haveSpiesWon();
 			}
@@ -541,6 +543,8 @@ namespace n3ds
 		bool Game::canUseOther(int index) const
 		{
 			const Player& player = mPlayers[index];
+			if (mSetup.mIsHunt)
+				return mPhase == Phase::PLAYING && !player.mSeeks && player.mSkillTicks == 0 && getHidingTicksLeft() == 0;
 			if (mPhase != Phase::PLAYING || player.mIsOut || player.mVent >= 0 || player.mRide >= 0 || player.mHackTicks > 0 || isBusy(player))
 				return false;
 			if (player.mRole == Role::GLITCH)

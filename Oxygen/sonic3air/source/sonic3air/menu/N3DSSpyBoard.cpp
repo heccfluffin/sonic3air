@@ -134,6 +134,8 @@ namespace n3ds
 			add(mMe);
 			add(player.mIsSpy);
 			add(player.mIsOut);
+			for (int k = 0; k < mGame->getNumPlayers() && mGame->isHunt(); ++k)
+				add(mGame->getPlayer(k).mSeeks);
 			for (const Job& job : player.mJobs)
 				add(job.mStation * 2 + (job.mDone ? 1 : 0));
 			for (const Job& trick : mGame->getTricks())
@@ -307,6 +309,12 @@ namespace n3ds
 				add(player.mIsOut);
 				add(player.mVent);
 				add(mGame->getNoise().mTicks > 0);
+				if (mGame->isHunt())
+				{
+					add(mGame->countHidden());
+					add(player.mSeeks);
+					add(mGame->getCalls().empty() ? 0 : (int64)(mGame->getTick() / 4));
+				}
 				add(player.getJobsDone());
 				add(mGame->getTricksDone());
 				add((int64)mGame->getSabotage());
@@ -380,6 +388,8 @@ namespace n3ds
 			{
 				const Player& player = mGame->getPlayer(k);
 				const int look = mGame->getLook(mMe, k);		// Or whoever that seems to be
+				if (mGame->isHunt() && player.mDisguise != 0 && mGame->getPlayer(mMe).mSeeks)
+					continue;						// It's only a thing!
 				if (k == mMe || look == mMe || player.mIsOut || isShown[look])
 					continue;
 				if (mGame->canSee(mMe, k) || mGame->getPlayer(mMe).mTracks == k)
@@ -1058,7 +1068,9 @@ namespace n3ds
 				return;
 
 			// Where the cameras are, and what the player's looking at
-			for (int k = 0; k < NUM_CAMS; ++k)
+			if (mGame->isHunt())
+				drawCalls();
+			for (int k = 0; k < NUM_CAMS && !mGame->isHunt(); ++k)
 			{
 				const Recti rect = getRoomRect(getLookout().mCams[k]);
 				const int x = rect.x + rect.width / 2;
@@ -1084,7 +1096,8 @@ namespace n3ds
 				}
 			}
 
-			drawVents();
+			if (!mGame->isHunt())
+				drawVents();
 			if (mGame->getNoise().mTicks > 0)
 			{
 				// Somebody's very loud over there
@@ -1124,7 +1137,7 @@ namespace n3ds
 			const float x = (float)toMapX(player.mX);
 			const float y = std::max((float)toMapY(player.mX, player.mY) - 7.0f, 38.0f);
 			mCanvas.drawDisc(x, y, 6.0f, rgb(0x000000));
-			mCanvas.drawDisc(x, y, 4.6f, player.mIsOut ? rgb(0xc8d8ff) : player.mIsSpy ? rgb(0xff5548) : rgb(0x60ff78));
+			mCanvas.drawDisc(x, y, 4.6f, player.mIsOut ? rgb(0xc8d8ff) : (player.mIsSpy || player.mSeeks) ? rgb(0xff5548) : rgb(0x60ff78));
 		}
 
 		void Board::drawSabotages()
@@ -1206,8 +1219,55 @@ namespace n3ds
 			mCanvas.drawText(global::mOxyfontSmall, Recti(50, 140, 220, 12), "Fix the radio " + getPlaceText(getRepairRoom(Sabotage::COMMS), true) + "!", 5, rgb(0xffcc33));
 		}
 
+		void Board::drawHunt()
+		{
+			// Who's still hidden, and who's after them
+			for (int side = 0, y = 172; side < 2; ++side)
+			{
+				std::vector<int> group;
+				for (int k = 0; k < mGame->getNumPlayers(); ++k)
+				{
+					if (mGame->getPlayer(k).mSeeks == (side == 1))
+						group.push_back(k);
+				}
+				mCanvas.drawText(global::mOxyfontTiny, Recti(6, y, 100, 9), side ? "THEY SEEK" : "STILL HIDDEN", 4, side ? rgb(0xff9088) : rgb(0x60ff78));
+				const int width = std::min(308 / std::max((int)group.size(), 1), 30);
+				for (size_t k = 0; k < group.size(); ++k)
+				{
+					const int x = 6 + (int)k * width;
+					mCanvas.fill(Recti(x, y + 11, std::min(width - 1, FACE_SIZE + 2), FACE_SIZE + 2), (group[k] == mMe) ? rgb(0xffcc33) : side ? rgb(0x802028) : rgb(0x206838));
+					mCanvas.drawPicture(mFaces[group[k]], FACE_SIZE, x + 1, y + 12, 256);
+				}
+				y += 33;
+			}
+		}
+
+		void Board::drawCalls()
+		{
+			// They've made a noise: rings around the place, and only roughly there
+			for (const Call& call : mGame->getCalls())
+			{
+				const int age = (int)(mGame->getTick() - call.mTick);
+				const float x = (float)toMapX(call.mX);
+				const float y = (float)(getRoomRect(getRoomAt(call.mX, (float)getFloor(call.mDeck, call.mX))).y + getDeckHeight() - 14);
+				const uint32 color = (call.mWho == mMe) ? rgb(0x60ff78) : rgb(0xffcc33);
+				for (int ring = 0; ring < 2; ++ring)
+				{
+					const float radius = 3.0f + (float)((age / 4 + ring * 6) % 12);
+					for (int k = 0; k < 24; ++k)
+						mCanvas.fill(Recti(roundToInt(x + std::cos((float)k * 0.2618f) * radius), roundToInt(y + std::sin((float)k * 0.2618f) * radius * 0.8f), 2, 2), color);
+				}
+				mCanvas.drawDisc(x, y, 2.6f, rgb(0xffffff));
+			}
+		}
+
 		void Board::drawJobs()
 		{
+			if (mGame->isHunt())
+			{
+				drawHunt();
+				return;
+			}
 			const Player& player = mGame->getPlayer(mMe);
 			int row = 0;
 			if (player.mIsSpy)
@@ -1293,7 +1353,7 @@ namespace n3ds
 			mCanvas.drawLabel(back, "BACK", rgb(0xffffff));
 			const Recti mix(108, SELECT_BUTTONS_Y, 208, 35);
 			mCanvas.drawPanel(mix, rgb(0x60ff78), 120);
-			mCanvas.drawLabel(mix, "ANOTHER MIX", rgb(0xffffff));
+			mCanvas.drawLabel(mix, mMixText.c_str(), rgb(0xffffff));
 		}
 
 		void Board::drawVote()

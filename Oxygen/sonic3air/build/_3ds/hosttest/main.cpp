@@ -31,6 +31,7 @@
 #include "oxygen/platform/3ds/N3DSQuiz.h"
 #include "oxygen/platform/3ds/N3DSSongLayers.h"
 #include "oxygen/platform/3ds/N3DSSpyGame.h"
+#include "oxygen/platform/3ds/N3DSSpyHats.h"
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
 #include "oxygen/platform/3ds/N3DSMachine.h"
 #include "oxygen/platform/3ds/N3DSCapsules.h"
@@ -4750,6 +4751,7 @@ struct SpyParty
 	int mStalled = 0;					// Ticks without anything to do
 	int mDifferent = 0;
 	int mCompared = 0;
+	bool mIsHunt = false;				// Hide and seek
 	int mBreakAt = 0;					// One of them calculates something else from that tick on
 
 	static uint32_t roll(uint32_t& random, uint32_t range)	{ random = random * 1103515245u + 12345u; return (random >> 8) % range; }
@@ -4777,6 +4779,8 @@ struct SpyParty
 		setup.mPlayers = 8;
 		setup.mSpies = 2;
 		setup.mSeed = console.mSession.getSeed();
+		setup.mIsHunt = mIsHunt;
+		setup.mHasRoles = !mIsHunt;
 		const std::vector<spynet::Person>& people = console.mSession.getRoundPeople();
 		setup.mHumans = (int)people.size();
 		setup.mCharacter = people[0].mCharacter;
@@ -4804,6 +4808,11 @@ struct SpyParty
 		frame.mInput.mJump = (roll(random, 80) == 0);
 		frame.mInput.mUse = (roll(random, 60) == 0);
 		frame.mInput.mCapture = (roll(random, 90) == 0);
+		if (mIsHunt)
+		{
+			frame.mInput.mSpecial = (roll(random, 300) == 0);
+			frame.mInput.mOther = (roll(random, 900) == 0);
+		}
 		if (roll(random, 200) == 0)
 			frame.mInput.mCapture = true;
 		if (roll(random, 900) == 0)
@@ -5046,6 +5055,8 @@ static void spyParties()
 		party.mConsoles[0].mSession.setLook({ 22, 3 });
 		party.mConsoles[1].mSession.setLook({ 22, 3 });
 		party.mConsoles[2].mSession.setLook({ 44, 0 });
+		for (int k = 0; k < 3; ++k)
+			party.mConsoles[k].mSession.setHat((uint8_t)(4 + k), (uint8_t)(10 + k));
 		party.run(3000);
 		bool common = true, looks = true;
 		for (const SpyParty::Console& console : party.mConsoles)
@@ -5070,13 +5081,30 @@ static void spyParties()
 		bool same = true;
 		for (const SpyParty::Console& console : party.mConsoles)
 			same = same && console.mSession.getRoundLooks().size() == (size_t)guests::MAX_SEATS && console.mSession.getRoundLooks() == party.mConsoles[0].mSession.getRoundLooks();
+		bool dressed = true;
+		for (const SpyParty::Console& console : party.mConsoles)
+		{
+			for (const std::vector<spynet::Person>* people : { &console.mSession.getPeople(), &console.mSession.getRoundPeople() })
+			{
+				int sum = 0;
+				for (const spynet::Person& person : *people)
+				{
+					sum += person.mHat;
+					dressed = dressed && person.mLevel == person.mHat + 6;
+				}
+				dressed = dressed && sum == 4 + 5 + 6;
+			}
+		}
+		check(dressed, "everybody sees the hats of the others, and their level");
 		check(same && party.mConsoles[0].mSession.getRoundLooks()[0] == guests::Look({ 22, 3 }), "in a round everybody sees the same ones, also for the CPUs");
 		check(party.mDifferent == 0, "and it still runs in step");
 	}
-	for (const int consoles : { 2, 6 })
+	for (const int consoles : { 2, 6, 5 })
 	{
-		const std::string who = std::to_string(consoles) + " consoles";
+		const bool isHunt = (consoles == 5);
+		const std::string who = std::to_string(consoles) + (isHunt ? " consoles, hide and seek" : " consoles");
 		SpyParty party(consoles);
+		party.mIsHunt = isHunt;
 		party.mLoss = 20;
 		party.run(3000);
 		std::set<int> characters;
@@ -5408,6 +5436,227 @@ static void spyMaps()
 	useMap(0);
 }
 
+static n3ds::spygame::Record::Result makeResult(bool wasSpy, bool won, uint32_t captures = 0, uint32_t correctVotes = 0)
+{
+	n3ds::spygame::Record::Result result;
+	result.mWasSpy = wasSpy;
+	result.mWon = won;
+	result.mCaptures = captures;
+	result.mCorrectVotes = correctVotes;
+	return result;
+}
+
+static void spyHunt()
+{
+	using namespace n3ds::spygame;
+	{
+		// What it brings: XP and rings, but no win as crew or spy, and it doesn't bring Wawario any closer
+		Record record;
+		Record::Result result;
+		result.mIsHunt = true;
+		result.mWon = true;
+		result.mHuntXp = 31;
+		const int dry = record.mDry;
+		const uint32_t rings = record.onResult(7, result);
+		check(record.mLastXp == 20 + 25 + 31 && rings == 60 + (uint32_t)(hats::getLevel(76) - 1) * 50 && record.mCrewWins + record.mSpyWins + record.mOtherWins == 0 && record.mDry == dry, "hide and seek brings XP and rings, and doesn't count as a win for the crew");
+	}
+	int places = 0;
+	bool allFree = true;
+	for (int map = 0; map < NUM_MAPS; ++map)
+	{
+		Game game;
+		Setup setup;
+		setup.mIsHunt = true;
+		setup.mHasRoles = false;
+		setup.mMap = map;
+		setup.mPlayers = 10;
+		setup.mSpies = 1;
+		setup.mSeed = 5 + map;
+		game.start(setup);
+		std::vector<int> perRoom((size_t)getMap().getNumRooms(), 0);
+		for (const Thing& thing : game.getThings())
+			++perRoom[thing.mRoom];
+		for (int room = 0; room < getMap().getNumRooms(); ++room)
+		{
+			allFree = allFree && (getMap().hasRoom(room) ? (perRoom[room] >= 2) : (perRoom[room] == 0));
+			if (getMap().hasRoom(room) && perRoom[room] < 2)
+				RMX_LOG_INFO("Map " << map << ", room " << room << ": only " << perRoom[room]);
+		}
+		places += (int)game.getThings().size();
+	}
+	check(allFree, "every room of all maps has at least two things to hide behind (" + std::to_string(places) + " in all)");
+
+	const struct { int mPlayers, mSpies; } GROUPS[] = { { 6, 1 }, { 8, 1 }, { 10, 1 }, { 15, 2 }, { 20, 3 } };
+	for (const auto& group : GROUPS)
+	{
+		const int NUM = 70;
+		int allFound = 0;
+		int hidden = 0;
+		int finds = 0;
+		int64_t seconds = 0;
+		int firstFind = 0;
+		int neverHid = 0;
+		int moves = 0;
+		int disguises = 0;
+		int whistles = 0;
+		int stuck = 0;
+		bool sane = true;
+		int events[64] = { 0 };
+		const auto before = std::chrono::steady_clock::now();
+		int64_t ticks = 0;
+		for (int seed = 1; seed <= NUM; ++seed)
+		{
+			Game game;
+			Setup setup;
+			setup.mIsHunt = true;
+			setup.mHasRoles = false;
+			setup.mAllBots = true;
+			setup.mMap = seed % NUM_MAPS;
+			setup.mPlayers = group.mPlayers;
+			setup.mSpies = group.mSpies;
+			setup.mSeed = (uint32_t)seed * 7919;
+			game.start(setup);
+			Input inputs[MAX_PLAYERS];
+			int first = 0;
+			float walked[MAX_PLAYERS] = { 0 };
+			while (game.getPhase() != Phase::OVER && game.getTick() < 60000)
+			{
+				game.update(inputs);
+				EventInfo event;
+				while (game.takeEvent(event))
+				{
+					++events[(int)event.mEvent];
+					if (event.mEvent == Event::FOUND && first == 0)
+						first = (int)game.getTick();
+				}
+				if (game.getPhaseTicks() == hunt::HIDE_TICKS)
+				{
+					for (int k = 0; k < game.getNumPlayers(); ++k)
+						neverHid += (!game.getPlayer(k).mSeeks && game.getPlayer(k).mBehind < 0 && game.getPlayer(k).mDisguise == 0) ? 1 : 0;
+				}
+				for (int k = 0; k < game.getNumPlayers(); ++k)
+				{
+					const Player& player = game.getPlayer(k);
+					sane = sane && !(player.mSeeks && (player.mBehind >= 0 || player.mDisguise != 0)) && player.mX > 0.0f && player.mX < (float)getMap().getWidth();
+					if (player.mSeeks && game.getPhaseTicks() > hunt::HIDE_TICKS)
+						walked[k] += std::fabs(player.mSpeedX);
+				}
+			}
+			ticks += game.getTick();
+			allFound += (game.getEnding() == Ending::ALL_FOUND) ? 1 : 0;
+			hidden += game.countHidden();
+			finds += game.getNumPlayers() - game.countHidden() - group.mSpies;
+			firstFind += (first > 0) ? (first - hunt::HIDE_TICKS) / 60 : 200;
+			seconds += (int64_t)game.getTick() / 60;
+			for (int k = 0; k < game.getNumPlayers(); ++k)
+			{
+				if (game.getPlayer(k).mSoughtFirst && walked[k] < 1500.0f)
+				{
+					++stuck;
+					RMX_LOG_INFO("Seeker hardly walked: seed " << seed << ", map " << setup.mMap << ", " << walked[k] << " at " << game.getPlayer(k).mX << ", " << game.getPlayer(k).mY);
+				}
+			}
+		}
+		const int us = (int)(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - before).count() / std::max<int64_t>(ticks, 1));
+		RMX_LOG_INFO(group.mPlayers << " with " << group.mSpies << ": all found " << allFound * 100 / NUM << " %, still hidden " << (float)hidden / (float)NUM << ", found " << (float)finds / (float)NUM << ", the first after " << firstFind / NUM << " s, " << seconds / NUM << " s in all, not in time " << (float)neverHid / (float)NUM
+			<< ", searches " << events[(int)Event::SEARCHES] / NUM << ", empty " << events[(int)Event::EMPTY] / NUM << ", disguises " << events[(int)Event::DISGUISED] / NUM << ", whistles " << events[(int)Event::WHISTLE] / NUM << ", " << us << " us a tick");
+		(void)moves; (void)disguises; (void)whistles;
+		check(sane && stuck == 0, std::to_string(group.mPlayers) + " with " + std::to_string(group.mSpies) + " seekers: nobody gets lost");
+		check(allFound * 100 / NUM >= 20 && allFound * 100 / NUM <= 80, "... and both sides win now and then: all found in " + std::to_string(allFound * 100 / NUM) + " %");
+	}
+}
+
+static void spyHats()
+{
+	using namespace n3ds::spygame;
+	bool allThere = true;
+	bool drawn = true;
+	std::set<std::string> names;
+	std::set<int> levels;
+	std::ofstream sheet(gOut + "/spy_hats.ppm", std::ios::binary);
+	const int CELL = 34;
+	std::vector<uint32_t> all(CELL * 8 * CELL * 3, 0xff907060);
+	for (int hat = 1; hat < hats::NUM_HATS; ++hat)
+	{
+		const hats::Info& info = hats::getInfo(hat);
+		names.insert(info.mName);
+		if (info.mLevel > 0)
+			levels.insert(info.mLevel);
+		allThere = allThere && info.mWidth > 4 && info.mWidth <= hats::MAX_SIZE && info.mHeight > 4 && info.mHeight <= hats::MAX_SIZE && info.mDepth < 18 && strlen(info.mText) < 60 && !hats::getHint(hat).empty();
+		for (int frame = 0; frame < 2; ++frame)
+		{
+			std::vector<uint32_t> pixels(info.mWidth * info.mHeight, 1);
+			hats::paint(hat, frame, pixels.data());
+			int count = 0;
+			for (const uint32_t pixel : pixels)
+			{
+				drawn = drawn && (pixel == 0 || (pixel >> 24) == 0xff);
+				count += (pixel != 0) ? 1 : 0;
+			}
+			drawn = drawn && count * 5 > (int)pixels.size();
+			for (int k = 0; k < (int)pixels.size() && frame == 0; ++k)
+			{
+				if (pixels[k] != 0)
+					all[(hat % 8 * CELL + 2 + k % info.mWidth) + (hat / 8 * CELL + 2 + k / info.mWidth) * CELL * 8] = pixels[k];
+			}
+		}
+	}
+	sheet << "P6\n" << CELL * 8 * 3 << " " << CELL * 3 * 3 << "\n255\n";
+	for (int y = 0; y < CELL * 9; ++y)
+	{
+		for (int x = 0; x < CELL * 24; ++x)
+		{
+			const uint32_t pixel = all[x / 3 + y / 3 * CELL * 8];
+			sheet << (char)pixel << (char)(pixel >> 8) << (char)(pixel >> 16);
+		}
+	}
+	check(allThere && names.size() == hats::NUM_HATS - 1 && levels.size() == hats::NUM_HATS - 3, "all hats have a name, a picture and a level of their own");
+	check(drawn, "... and every pixel of them has a color");
+
+	bool rises = true;
+	for (int level = 2; level < 60; ++level)
+		rises = rises && hats::getLevel(hats::getXpFor(level)) == level && hats::getLevel(hats::getXpFor(level) - 1) == level - 1 && hats::getXpFor(level + 1) - hats::getXpFor(level) >= hats::getXpFor(level) - hats::getXpFor(level - 1);
+	check(rises, "levels: 5 with " + std::to_string(hats::getXpFor(5)) + ", 10 with " + std::to_string(hats::getXpFor(10)) + ", 30 with " + std::to_string(hats::getXpFor(30)));
+
+	Record record;
+	const auto count = [&](int month)
+	{
+		int number = 0;
+		for (int hat = 0; hat < hats::NUM_HATS; ++hat)
+			number += hats::isUnlocked(hat, record, month) ? 1 : 0;
+		return number;
+	};
+	check(count(6) == 1 && count(12) == 2 && hats::isUnlocked(hats::SANTA, record, 12), "at first there's no hat, except for one in December");
+	int rounds = 0;
+	while (!hats::isUnlocked(hats::GAMER, record, 6) && rounds < 100)
+	{
+		Record::Result result = makeResult(rounds % 4 == 0, rounds % 2 == 0, (rounds % 4 == 0) ? 3 : 0, 1);
+		result.mJobs = 4;
+		record.onResult(20270101 + rounds++ / 6, result);
+	}
+	check(rounds >= 3 && rounds <= 8, "the GAMER cap takes " + std::to_string(rounds) + " rounds");
+	check(!hats::isUnlocked(hats::SPARK, record, 6) && !hats::isUnlocked(hats::GARLIC, record, 6), "the secret ones are still secret");
+	Record::Result jester = makeResult(false, true);
+	jester.mWasOther = true;
+	record.onResult(20270103, jester);
+	record.mVisits = 3;
+	record.mHat = hats::GAMER;
+	Record copy;
+	copy.fromText(record.toText());
+	check(hats::isUnlocked(hats::SPARK, copy, 6) && hats::isUnlocked(hats::GARLIC, copy, 6) && copy.mHat == hats::GAMER && copy.mXp == record.mXp, "... until they aren't, and all of it is kept");
+	copy.fromText("eggspionage 1\ntotal=10 4 2 3 4\npaid=1 1\nvisits=1\ndry=2\n");
+	check(copy.mXp > 300 && copy.mHat == 0 && hats::getLevel(copy.mXp) >= 5, "whoever has already played a lot starts at level " + std::to_string(hats::getLevel(copy.mXp)));
+	int dressed = 0;
+	bool same = true;
+	for (int k = 0; k < 2000; ++k)
+	{
+		const int hat = hats::getForCpu(1234567u * (uint32_t)(k / 20 + 1), k % 20);
+		same = same && hat == hats::getForCpu(1234567u * (uint32_t)(k / 20 + 1), k % 20) && hat < hats::GARLIC;
+		dressed += (hat != 0) ? 1 : 0;
+	}
+	check(same && dressed > 400 && dressed < 900, std::to_string(dressed / 20) + " % of the CPUs wear something, but none of the secret ones");
+}
+
 static void spyRounds()
 {
 	using namespace n3ds::spygame;
@@ -5607,12 +5856,12 @@ static void spyRounds()
 		fresh.fromText("eggspionage 1\ntotal=1 1 0 0 0\npaid=1 1\n");
 		bool works = record.isVisitDue() && !fresh.isVisitDue();
 		record.onVisit();
-		record.onResult(1, false, true, 0, 0);
+		record.onResult(1, makeResult(false, true));
 		works = works && !record.isVisitDue() && record.mVisits == 1;
 		for (int k = 0; k < 3; ++k)
 		{
 			works = works && !record.isVisitDue();
-			record.onResult(1, false, true, 0, 0);
+			record.onResult(1, makeResult(false, true));
 			Record copy;
 			copy.fromText(record.toText());
 			works = works && copy.mDry == record.mDry;
@@ -6524,9 +6773,20 @@ static void spyRounds()
 
 	Record record;
 	uint32_t rings = 0;
+	int levelUps = 0;
+	const auto play = [&](uint32_t date, const Record::Result& result)
+	{
+		const int level = hats::getLevel(record.mXp);
+		const uint32_t all = record.onResult(date, result);
+		levelUps += hats::getLevel(record.mXp) - level;
+		return all - (uint32_t)(hats::getLevel(record.mXp) - level) * 50;		// Those are extra
+	};
 	for (int k = 0; k < 5; ++k)
-		rings += record.onResult(20261228, k == 0, true, 2, 1);
-	check(rings == 80 + 60 + 60 && record.onResult(20261228, false, false, 0, 0) == 0 && record.onResult(20261229, false, true, 0, 0) == 60, "the first three wins of a day bring rings");
+		rings += play(20261228, makeResult(k == 0, true, 2, 1));
+	const uint32_t lost = play(20261228, makeResult(false, false));
+	const uint32_t next = play(20261229, makeResult(false, true));
+	check(levelUps >= 2, "... and each level brings some more: " + std::to_string(levelUps));
+	check(rings == 80 + 60 + 60 && lost == 0 && next == 60, "the first three wins of a day bring rings");
 	Record again;
 	again.fromText(record.toText());
 	check(again.toText() == record.toText() && again.mPlayed == 7 && again.mCrewWins == 5 && again.mSpyWins == 1, "the record is kept");
@@ -7186,7 +7446,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

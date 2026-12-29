@@ -71,10 +71,13 @@ namespace n3ds
 			const uint8 SFX_DOORS = 0x8f;
 			const uint8 SFX_BOOM = 0xb4;
 			const uint8 SFX_SHOUT = 0x9f;
+			const uint8 SFX_HEART = 0x5d;
 
 			const int NUM_SIZES = 5;
 			const int GROUP_SIZES[NUM_SIZES] = { 6, 8, 10, 15, 20 };
 			const int GROUP_SPIES[NUM_SIZES] = { 1, 1, 2, 3, 4 };
+			const int GROUP_SEEKERS[NUM_SIZES] = { 1, 1, 1, 2, 3 };
+			const char* const THING_NAMES[hunt::NUM_KINDS] = { "crate", "barrel", "monitor", "plant", "lamp", "vase", "chest", "golden bird" };
 			const int ROLE_FRIENDS = 3;			// All of the humans are spies, for playing together only
 
 			const int NUM_GROUPS = 8;
@@ -131,6 +134,13 @@ namespace n3ds
 			enum Play { PLAY_ALONE = 0, PLAY_OPEN, PLAY_JOIN };
 
 			void playSound(uint8 sfx)  { GameMenuBase::playMenuSound(sfx); }
+
+			void playSoundAt(uint8 sfx, float volume)
+			{
+				AudioReference ref;
+				AudioOut::instance().playAudioDirect(sfx, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_MENU + AudioOut::CONTEXT_SOUND, &ref);
+				ref.setVolume(volume);
+			}
 
 			Color withAlpha(uint32 rgb, float alpha)
 			{
@@ -208,8 +218,9 @@ namespace n3ds
 		Show::Show()  {}
 		Show::~Show() { stop(); }
 
-		void Show::start(int character)
+		void Show::start(int character, bool isHunt)
 		{
+			mIsHunt = isHunt;
 			mCharacter = character;
 			mArt.start();
 			mLook = guests::Look();
@@ -226,6 +237,14 @@ namespace n3ds
 		void Show::showIntro()
 		{
 			mMap->mMode = Board::Mode::TEXT;
+			if (mIsHunt)
+			{
+				mMap->mTitle = "HIDE AND SEEK";
+				mMap->mLines = { "Seekers shut their eyes for 25 seconds while the", "others hide. Whoever gets found seeks, too!", "",
+								 "X: hide behind something, or look behind it", "Y: turn into something. You can even creep around!", "L: \"You'll never find me!\" Brave, and brings XP",
+								 "Seekers: do you hear a heart? They're very close!", "And now and then, everybody has to breathe:", "look at the map!" };
+				return;
+			}
 			mMap->mTitle = "EGGSPIONAGE";
 			mMap->mLines = { "A ship, a station, a pyramid... and everybody has", "work to do. But somebody among you is a SPY!", "",
 							 "Circle Pad or D-Pad: walk    A: jump    X: work", "Your jobs: down here, by stylus or buttons", "Up on a red spring, Down on a trapdoor",
@@ -285,6 +304,7 @@ namespace n3ds
 			mNicknames.clear();
 			mArt.clearCostumes();
 			mLooks = guests::cast({ mLook }, getKnownGuests(), mSeed);
+			std::vector<int> roundHats = { getOwnHat() };
 			if (mLink != Link::NONE)
 			{
 				// The same for everybody
@@ -297,11 +317,14 @@ namespace n3ds
 				mRole = std::min((int)settings.mRole, ROLE_FRIENDS);
 				mSpecials = ((settings.mSpecials & 1) != 0);
 				setup.mIsVisitDue = ((settings.mSpecials & 2) != 0);
+				mIsHunt = ((settings.mSpecials & 4) != 0);
 				mLooks = session->getRoundLooks();
 				setup.mSeed = session->getSeed();
 				setup.mHumans = (int)people.size();
+				roundHats.clear();
 				for (size_t k = 0; k < people.size(); ++k)
 				{
+					roundHats.push_back(people[k].mHat % hats::NUM_HATS);
 					((k == 0) ? setup.mCharacter : setup.mOthers[k]) = people[k].mCharacter;
 					mNicknames.push_back(people[k].mName);
 				}
@@ -309,10 +332,11 @@ namespace n3ds
 			setup.mPlayers = GROUP_SIZES[mSize];
 			setup.mSpies = getNumSpies(setup.mHumans);
 			setup.mRole = mRole;
-			setup.mHasRoles = mSpecials;
+			setup.mHasRoles = mSpecials && !mIsHunt;
+			setup.mIsHunt = mIsHunt;
 			if (mLink == Link::NONE)
 				setup.mIsVisitDue = getRecord().isVisitDue();
-			setup.mWanted = (mLink == Link::NONE && mSpecials) ? mWanted : Role::NONE;
+			setup.mWanted = (mLink == Link::NONE && setup.mHasRoles) ? mWanted : Role::NONE;
 			// Who's a badnik: in a mixed group that's up to each player, and to chance for the CPUs
 			for (int k = 0; k < MAX_PLAYERS; ++k)
 			{
@@ -325,6 +349,10 @@ namespace n3ds
 				((k == 0) ? setup.mCharacter : setup.mOthers[k]) = character % MAX_PLAYERS;
 			}
 			mGame.start(setup);
+			mPuffs.clear();
+			mBeatTime = 0.0f;
+			mBeats = 0;
+			mBeatVolume = 0.0f;
 			mMetWawario = false;
 			mReturnStep = 0;
 			mHolesMade = 0;
@@ -345,6 +373,7 @@ namespace n3ds
 				const guests::Look look = ((size_t)k < mLooks.size() && !mIsBadnik[k]) ? mLooks[k] : guests::Look();
 				const int costume = mArt.getCostume(look);
 				mFigure[k] = (costume >= 0) ? costume : mGame.getPlayer(k).mCharacter;
+				mArt.setHat(mIsBadnik[k], mFigure[k], ((size_t)k < roundHats.size()) ? roundHats[k] : hats::getForCpu(setup.mSeed, k));
 				mNames[k] = (costume >= 0) ? guests::getName(look, getGuestName(look.mGuest)) : Art::getName(mIsBadnik[k], mFigure[k]);
 				mArt.getFace(mIsBadnik[k], mFigure[k], mMap->mFaces[k]);
 				mShown[k] = 0.0f;
@@ -382,12 +411,14 @@ namespace n3ds
 			mMap->mMode = Board::Mode::MAP;
 			setState(State::ROLE);
 			playMusic(MUSIC_MAPS[mArt.getMapIndex()]);
-			playSound(mGame.isHunter(mMe) ? SFX_ALARM : SFX_ACCEPT);
+			playSound((mGame.isHunter(mMe) || mGame.getPlayer(mMe).mSeeks) ? SFX_ALARM : SFX_ACCEPT);
 		}
 
 		std::string Show::getMapTitle() const
 		{
 			// Short, if there's a button next to it
+			if (mGame.isHunt())
+				return mGame.getPlayer(mMe).mSeeks ? "FIND THEM ALL" : "HIDE!";
 			if (mGame.getPlayer(mMe).mIsSpy)
 				return "YOUR SECRET JOBS";
 			return (mGame.getPlayer(mMe).mModifier == Modifier::BARRY || mGame.getPlayer(mMe).mRole == Role::GLITCH) ? std::string("YOUR JOBS") : ("THE " + upper(getMap().mPlace) + "  -  AND YOUR JOBS");
@@ -407,6 +438,8 @@ namespace n3ds
 			if (player == mMe)
 				return withAlpha(GREEN, alpha);
 			const bool known = mGame.getPlayer(mMe).mIsSpy && mGame.getPlayer(player).mIsSpy;
+			if (mGame.isHunt())
+				return withAlpha(mGame.getPlayer(player).mSeeks ? RED : mGame.getPlayer(player).mIsHuman ? BLUE : 0xffffff, alpha);
 			return withAlpha(known ? RED : mGame.getPlayer(player).mIsHuman ? BLUE : 0xffffff, alpha);		// Friends on other consoles, too
 		}
 
@@ -432,6 +465,8 @@ namespace n3ds
 			updateLink(timeElapsed);
 			if (mSelection.isOpen() && mState != State::LOBBY)
 				closeSelection();				// The captain has started, or is gone
+			if (mWardrobe.isOpen() && mState != State::LOBBY)
+				mWardrobe.close();
 			if (mLeaving)
 			{
 				// It takes a choice, not just the same button once more
@@ -469,6 +504,11 @@ namespace n3ds
 					if (mSelection.isOpen())
 					{
 						updateSelection(accept, back, timeElapsed);
+						break;
+					}
+					if (mWardrobe.isOpen())
+					{
+						updateWardrobe(accept, back, timeElapsed);
 						break;
 					}
 					if (back)
@@ -570,7 +610,7 @@ namespace n3ds
 						break;
 					case ROW_ROLE:
 					{
-						if (!isTogether() && mSpecials)
+						if (!isTogether() && mSpecials && !mIsHunt)
 						{
 							// After the three sides, everything one can be
 							const int all = 2 + (int)Role::_NUM;
@@ -586,8 +626,16 @@ namespace n3ds
 						break;
 					}
 					case ROW_SPECIALS:
-						mSpecials = !mSpecials;
+					{
+						// Everybody has something special, nobody has, or it's another game altogether
+						const int kind = ((mIsHunt ? 2 : mSpecials ? 0 : 1) + change + 3) % 3;
+						mIsHunt = (kind == 2);
+						if (!mIsHunt)
+							mSpecials = (kind == 0);
 						mWanted = Role::NONE;
+						showIntro();
+						break;
+					}
 						break;
 					default:
 						changeCharacter(change);
@@ -598,6 +646,12 @@ namespace n3ds
 			{
 				playSound(SFX_ACCEPT);
 				openSelection();
+				return;
+			}
+			if ((hidKeysDown() & KEY_Y) && mTime > 0.3f && mLoaded)
+			{
+				playSound(SFX_ACCEPT);
+				openWardrobe();
 				return;
 			}
 			const int otherColor = (mRow != ROW_CHARACTER || mLook.mGuest == 0) ? 0 : keys.R.justPressedOrRepeat() ? 1 : keys.L.justPressedOrRepeat() ? -1 : 0;
@@ -776,6 +830,50 @@ namespace n3ds
 			mSelection.close();
 			mArt.clearCostumes();
 			showIntro();
+		}
+
+		void Show::openWardrobe()
+		{
+			const int costume = mArt.getCostume(mLook);
+			mWardrobe.open(mArt, *mMap, costume < 0 && isBadnik(mCharacter), (costume >= 0) ? costume : (mCharacter % MAX_PLAYERS));
+		}
+
+		void Show::updateWardrobe(bool accept, bool back, float timeElapsed)
+		{
+			mWardrobe.update(timeElapsed);
+			const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
+			const Board::Pick pick = mMap->takePick();
+			if (back || pick.mKind == Board::Pick::BACK)
+			{
+				playSound(SFX_BACK);
+				mWardrobe.close();
+				showIntro();
+				return;
+			}
+			const int moveX = keys.Right.justPressedOrRepeat() ? 1 : keys.Left.justPressedOrRepeat() ? -1 : 0;
+			const int moveY = keys.Down.justPressedOrRepeat() ? 1 : keys.Up.justPressedOrRepeat() ? -1 : 0;
+			if (moveX != 0 || moveY != 0)
+			{
+				playSound(SFX_MOVE);
+				mWardrobe.move(moveX, moveY);
+			}
+			if (pick.mKind == Board::Pick::WHO)
+			{
+				if (pick.mIndex == mWardrobe.getCursor())
+					accept = true;
+				else
+				{
+					playSound(SFX_MOVE);
+					mWardrobe.moveTo(pick.mIndex);
+				}
+			}
+			if ((hidKeysDown() & KEY_Y) || pick.mKind == Board::Pick::MIX)
+			{
+				mWardrobe.moveTo(0);
+				accept = true;
+			}
+			if (accept)
+				playSound(mWardrobe.choose() ? SFX_ACCEPT : SFX_WRONG);
 		}
 
 		void Show::updateSelection(bool accept, bool back, float timeElapsed)
@@ -982,7 +1080,7 @@ namespace n3ds
 
 		int Show::getNumSpies(int humans) const
 		{
-			const int spies = GROUP_SPIES[mSize];
+			const int spies = mIsHunt ? GROUP_SEEKERS[mSize] : GROUP_SPIES[mSize];
 			return (isTogether() && mRole == ROLE_FRIENDS) ? std::max(spies, std::min(humans, (GROUP_SIZES[mSize] - 1) / 3)) : spies;
 		}
 
@@ -1115,13 +1213,19 @@ namespace n3ds
 					playSound((mPeople.size() < session->getPeople().size()) ? SFX_ACCEPT : SFX_BACK);
 				mPeople = session->getPeople();
 				mIsUnderWay = session->isPlaying();
+				for (const spynet::Person& person : mPeople)
+				{
+					const uint8_t level = (uint8_t)hats::getLevel(getRecord().mXp);
+					if (person.mId == journal::getSwapId() && (person.mHat != getOwnHat() || person.mLevel != level))
+						session->setHat((uint8_t)getOwnHat(), level);
+				}
 				if (mLink == Link::HOST)
 				{
 					spynet::Settings settings;
 					settings.mCast = (uint8_t)mCast;
 					settings.mSize = (uint8_t)mSize;
 					settings.mRole = (uint8_t)mRole;
-					settings.mSpecials = (mSpecials ? 1 : 0) | (getRecord().isVisitDue() ? 2 : 0);		// If the host has waited long enough for Wawario, he comes to everybody
+					settings.mSpecials = (mSpecials ? 1 : 0) | (getRecord().isVisitDue() ? 2 : 0) | (mIsHunt ? 4 : 0);		// If the host has waited long enough for Wawario, he comes to everybody
 					settings.mMap = (uint8_t)mMapChoice;
 					session->setSettings(settings);
 				}
@@ -1133,6 +1237,11 @@ namespace n3ds
 						mSize = std::min((int)session->getSettings().mSize, NUM_SIZES - 1);
 						mRole = std::min((int)session->getSettings().mRole, ROLE_FRIENDS);
 						mSpecials = ((session->getSettings().mSpecials & 1) != 0);
+						if (mIsHunt != ((session->getSettings().mSpecials & 4) != 0))
+						{
+							mIsHunt = !mIsHunt;
+							showIntro();
+						}
 						mMapChoice = std::min((int)session->getSettings().mMap, OPEN_MAPS);
 					}
 					// Another round
@@ -1170,7 +1279,7 @@ namespace n3ds
 				mMap->mTitle = (mLink == Link::HOST) ? "YOUR SHIP" : (mHostName + "'s SHIP");
 				mMap->mLines = { "On board:" };
 				for (size_t k = 0; k < mPeople.size(); ++k)
-					mMap->mLines.push_back("   " + mPeople[k].mName + ((k == 0) ? " (captain)" : "") + ":  " + getLookName(mPeople[k].mCharacter, mPeople[k].mLook));
+					mMap->mLines.push_back("   " + mPeople[k].mName + ((k == 0) ? " (captain)" : "") + ":  " + getLookName(mPeople[k].mCharacter, mPeople[k].mLook) + ", level " + std::to_string(mPeople[k].mLevel));
 				if ((int)mPeople.size() < spynet::MAX_HUMANS)
 					mMap->mLines.push_back("   ... and room for " + std::to_string(spynet::MAX_HUMANS - (int)mPeople.size()) + " more");
 				mMap->mLines.push_back("CPUs play everybody else.");
@@ -1223,6 +1332,14 @@ namespace n3ds
 				else
 				{
 					mPending.mJump |= (pressed & (KEY_A | KEY_B)) != 0;
+					if (mGame.isHunt())
+					{
+						mPending.mUse |= (pressed & (me.mSeeks ? (KEY_X | KEY_Y) : KEY_X)) != 0;
+						mPending.mSpecial |= !me.mSeeks && (pressed & KEY_Y) != 0;
+						mPending.mOther |= !me.mSeeks && (pressed & (KEY_L | KEY_R | KEY_SELECT)) != 0;
+					}
+					else
+					{
 					mPending.mUse |= (pressed & KEY_X) != 0;
 					mPending.mCapture |= (pressed & KEY_Y) != 0;
 					mPending.mSpecial |= (pressed & (mGame.isHunter(mMe) ? KEY_SELECT : (KEY_SELECT | KEY_Y))) != 0;
@@ -1231,11 +1348,17 @@ namespace n3ds
 						mPending.mSabotage = Sabotage::LIGHTS;
 					else if (me.mIsSpy && (pressed & KEY_R))
 						mPending.mSabotage = Sabotage::ENGINE;
+					}
 
 					// And the buttons down there
-					mMap->mOtherLabel = (me.mIsOut || me.mIsSpy) ? "" : (me.mRole == Role::GLITCH) ? "DISGUISE" : (me.mModifier == Modifier::BARRY && me.mCalls > 0) ? "MEETING!" : "";
+					mMap->mOtherLabel = mGame.isHunt() ? (me.mSeeks ? "" : "TEASE THEM!") : (me.mIsOut || me.mIsSpy) ? "" : (me.mRole == Role::GLITCH) ? "DISGUISE" : (me.mModifier == Modifier::BARRY && me.mCalls > 0) ? "MEETING!" : "";
 					mMap->mRole.clear();
-					if (me.mRole != Role::NONE)
+					if (mGame.isHunt())
+					{
+						mMap->mRole.emplace_back(me.mSeeks ? "SEEKER" : "HIDER");
+						mMap->mRole.emplace_back(me.mSeeks ? "X in front of something: is somebody there? Listen closely, and look at the map when they make a noise. Whoever runs around only has to be touched!" : "X: hide behind something. Y: turn into something, and stand where it fits in. L: tease them, for more XP. Whoever gets found seeks, too!");
+					}
+					else if (me.mRole != Role::NONE)
 					{
 						mMap->mRole.emplace_back(upper(getRoleName(me.mRole)));
 						mMap->mRole.emplace_back(getRoleHint(me.mRole));
@@ -1389,6 +1512,8 @@ namespace n3ds
 			if (isMeeting())
 				updateBoard();
 			updateMusic();
+			if (mGame.isHunt())
+				updateHunt(timeElapsed);
 
 			// Whoever works has eyes for nothing else
 			const bool isCovered = mGame.getPhase() == Phase::PLAYING && (mGame.isAbsorbed(mMe) || me.mChecks);
@@ -1558,6 +1683,8 @@ namespace n3ds
 			}
 			else if (mGame.getPhase() == Phase::REVEAL && mReturnStep > 0)
 				playMusic(MUSIC_WAWARIO);
+			else if (mGame.isHunt() && mGame.getPhase() == Phase::PLAYING)
+				playMusic((mGame.getHuntTicksLeft() < 13 * TICKS) ? MUSIC_ALARM : MUSIC_MAPS[mArt.getMapIndex()]);
 			else if (mGame.getPhase() == Phase::PLAYING)
 				playMusic((mGame.getSabotage() == Sabotage::ENGINE && mGame.getSabotageTicks() < 13 * TICKS) ? MUSIC_ALARM : MUSIC_MAPS[mArt.getMapIndex()]);
 			else if (isMeeting())
@@ -1873,19 +2000,213 @@ namespace n3ds
 						}
 						break;
 					case Event::OVER:		finish();  return;
-					default:				break;
+					default:				if (mGame.isHunt()) takeHuntEvent(info);  break;
 				}
 			}
 		}
 
+		void Show::takeHuntEvent(const EventInfo& info)
+		{
+			const Player& me = mGame.getPlayer(mMe);
+			const bool isMine = (info.mWho == mMe);
+			const bool isVisible = (info.mWho >= 0 && mGame.canSee(mMe, info.mWho));
+			const auto getVolume = [&](int who)
+			{
+				// The farther away, the quieter
+				const Player& player = mGame.getPlayer(who);
+				const float distance = std::fabs(player.mX - me.mX) + (float)std::abs(player.getDeck() - me.getDeck()) * 420.0f;
+				return clamp(1.0f - distance / 1400.0f, 0.12f, 1.0f);
+			};
+			switch (info.mEvent)
+			{
+				case Event::SEEK:
+					setNotice(me.mSeeks ? "READY OR NOT, HERE YOU COME!" : "THEY'RE COMING!", 1.0f);
+					playSound(SFX_ALARM);
+					break;
+				case Event::HIDES:
+					if (isMine || (isVisible && !me.mSeeks))
+						playSound(SFX_MOVE);
+					break;
+				case Event::OCCUPIED:
+					if (isMine)
+					{
+						setNotice("SOMEBODY'S ALREADY THERE!");
+						playSound(SFX_WRONG);
+					}
+					break;
+				case Event::DISGUISED:
+					if (isMine || isVisible)
+					{
+						Puff puff;
+						puff.mX = mGame.getPlayer(info.mWho).mX;
+						puff.mY = mGame.getPlayer(info.mWho).mY;
+						mPuffs.push_back(puff);
+						playSound(SFX_VENT);
+					}
+					break;
+				case Event::WHISTLE:
+					playSoundAt(SFX_CALLED, isMine ? 1.0f : getVolume(info.mWho));
+					setNotice(isMine ? std::string("\"YOU'LL NEVER FIND ME!\"   +5 XP") : me.mSeeks ? std::string("\"YOU'LL NEVER FIND ME!\"   LOOK AT THE MAP!") : ("\"YOU'LL NEVER FIND ME!\", SAYS " + upper(mNames[info.mWho])));
+					break;
+				case Event::SEARCHES:
+				{
+					// Whoever is right behind it had better not breathe
+					const int target = mGame.getPlayer(info.mWho).mSearches;
+					const bool isAtMe = !me.mSeeks && (target == hunt::PLAYER + mMe || (me.mBehind >= 0 && target == me.mBehind));
+					if (isMine || isVisible || isAtMe)
+						playSound(SFX_GRAB);
+					break;
+				}
+				case Event::EMPTY:
+				{
+					const Player& player = mGame.getPlayer(info.mWho);
+					if (isMine)
+					{
+						static const char* const NOTHING[4] = { "JUST A ", "NOBODY HERE. A ", "HMM, REALLY ONLY A ", "THAT WAS A VERY REAL " };
+						const bool isThing = (player.mSearches >= 0 && player.mSearches < (int)mGame.getThings().size());
+						setNotice(isThing ? (NOTHING[mGame.getTick() / 7 % 4] + upper(THING_NAMES[mGame.getThings()[player.mSearches].mKind % hunt::NUM_KINDS])) : std::string("IT'S GONE?!"));
+						playSound(SFX_WRONG);
+					}
+					break;
+				}
+				case Event::FOUND:
+				{
+					const int by = mGame.getPlayer(info.mWho).mFoundBy;
+					setNotice(isMine ? (upper(mNames[by]) + " FOUND YOU! NOW YOU SEEK, TOO") : (by == mMe) ? ("YOU FOUND " + upper(mNames[info.mWho]) + "!") : (upper(mNames[by]) + " FOUND " + upper(mNames[info.mWho])), 0.8f);
+					if (isMine || by == mMe)
+					{
+						mShake = 0.3f;
+						playSound(isMine ? SFX_CAPTURE : SFX_ACCEPT);
+						mMap->mTitle = getMapTitle();
+					}
+					else
+						playSoundAt(SFX_CAPTURE, getVolume(info.mWho));
+					break;
+				}
+				case Event::LAST_ONE:
+					setNotice(!me.mSeeks ? "YOU'RE THE LAST ONE! HOLD ON!" : "ONLY ONE IS LEFT!", 1.6f);
+					break;
+				case Event::CALLS:
+					playSound(SFX_AIR);
+					if (mNoticeTime > 1.0f)
+						setNotice(me.mSeeks ? "THEY HAD TO BREATHE! LOOK AT THE MAP" : "PHEW! THEY HEARD ALL OF YOU BREATHE", 0.5f);
+					break;
+				default:	break;
+			}
+		}
+
+		void Show::updateHunt(float timeElapsed)
+		{
+			for (Puff& puff : mPuffs)
+				puff.mTime += timeElapsed;
+			mPuffs.erase(std::remove_if(mPuffs.begin(), mPuffs.end(), [](const Puff& puff) { return puff.mTime > 0.5f; }), mPuffs.end());
+
+			// A heart nearby, louder and faster the closer it is. Those who hide hear their own one if a seeker comes along
+			float volume = 0.0f;
+			if (mGame.getPhase() == Phase::PLAYING && mGame.getHidingTicksLeft() == 0)
+			{
+				int who = -1;
+				if (mGame.getPlayer(mMe).mSeeks)
+					volume = mGame.getHeartbeat(mMe, who);
+				else
+				{
+					for (int k = 0; k < mGame.getNumPlayers(); ++k)
+					{
+						const Player& other = mGame.getPlayer(k);
+						if (other.mSeeks && other.getDeck() == mGame.getPlayer(mMe).getDeck())
+							volume = std::max(volume, (1.0f - std::fabs(other.mX - mGame.getPlayer(mMe).mX) / hunt::HEARING) * 0.8f);
+					}
+				}
+			}
+			mBeatVolume += clamp(volume - mBeatVolume, -timeElapsed * 1.5f, timeElapsed * 3.0f);
+			mBeatTime -= timeElapsed;
+			if (mBeatTime <= 0.0f && volume > 0.0f)
+			{
+				// Lub-dub
+				playSoundAt(SFX_HEART, (0.08f + 0.8f * volume * volume) * ((mBeats & 1) ? 0.7f : 1.0f));
+				const float pause = 1.05f - 0.5f * volume;
+				mBeatTime = (mBeats & 1) ? (pause - 0.2f) : 0.2f;
+				++mBeats;
+			}
+		}
+
+		void Show::finishHunt()
+		{
+			const Player& me = mGame.getPlayer(mMe);
+			mWon = mGame.hasWon(mMe);
+			bool wasUnlocked[hats::NUM_HATS];
+			for (int hat = 0; hat < hats::NUM_HATS; ++hat)
+				wasUnlocked[hat] = hats::isUnlocked(hat, getRecord(), 0);
+			const int level = hats::getLevel(getRecord().mXp);
+			Record::Result result;
+			result.mIsHunt = true;
+			result.mWon = mWon;
+			// For every ten seconds in hiding, for everybody found, and for being cheeky
+			const uint32 hidden = me.mSoughtFirst ? 0 : ((me.mSeeks ? me.mOutTick : mGame.getTick()) - std::min<uint32>(hunt::HIDE_TICKS, me.mSeeks ? me.mOutTick : mGame.getTick()));
+			result.mHuntXp = hidden / (10 * TICKS) * 2 + (uint32)me.mFinds * 6 + (uint32)std::min(me.mUses, 6) * 5;
+			mRings = onResult(result, 0);
+			mHasNewLevel = hats::getLevel(getRecord().mXp) > level;
+			mNewHats.clear();
+			for (int hat = 0; hat < hats::NUM_HATS; ++hat)
+			{
+				if (!wasUnlocked[hat] && hats::isUnlocked(hat, getRecord(), 0))
+					mNewHats += (mNewHats.empty() ? "" : ", ") + std::string(hats::getInfo(hat).mName);
+			}
+			mMap->mMode = Board::Mode::TEXT;
+			mMap->mLines.clear();
+			for (int k = 0; k < mGame.getNumPlayers(); ++k)
+			{
+				const Player& player = mGame.getPlayer(k);
+				const std::string name = mNames[k] + ((k < (int)mNicknames.size() && k != mMe) ? (" (" + mNicknames[k] + ")") : std::string());
+				const int seconds = (int)(player.mOutTick / TICKS) - hunt::HIDE_TICKS / TICKS;
+				String text;
+				if (player.mSoughtFirst)
+					text.format("%s:  sought from the start,  found %d", name.c_str(), player.mFinds);
+				else if (!player.mSeeks)
+					text.format("%s:  NEVER FOUND!", name.c_str());
+				else
+					text.format("%s:  found after %d s,  then found %d", name.c_str(), std::max(seconds, 0), player.mFinds);
+				mMap->mLines.push_back(text.toStdString());
+			}
+			mMap->mTitle = mWon ? "WELL DONE!" : "NEXT TIME!";
+			setState(State::RESULT);
+			playMusic(mWon ? MUSIC_WON : MUSIC_LOST);
+		}
+
 		void Show::finish()
 		{
+			if (mGame.isHunt())
+			{
+				if (mLink == Link::HOST)
+					spynet::LockedSession()->endRound();
+				mLeaving = false;
+				finishHunt();
+				return;
+			}
 			const bool isSpy = mGame.getPlayer(mMe).mIsSpy;
 			mWon = mGame.hasWon(mMe);
 			if (mLink == Link::HOST)
 				spynet::LockedSession()->endRound();
 			mLeaving = false;
-			mRings = onResult(isSpy, mWon, (uint32)mGame.getNumCaptures(mMe), (uint32)mCorrectVotes, (!isSpy && mGame.isThrownOut(mGame.getRobotnik())) ? 40 : 0);
+			bool wasUnlocked[hats::NUM_HATS];
+			for (int hat = 0; hat < hats::NUM_HATS; ++hat)
+				wasUnlocked[hat] = hats::isUnlocked(hat, getRecord(), 0);
+			const int level = hats::getLevel(getRecord().mXp);
+			Record::Result result;
+			result.mWasSpy = isSpy;
+			result.mWasOther = mGame.isNeutral(mMe);
+			result.mWon = mWon;
+			result.mCaptures = (uint32)mGame.getNumCaptures(mMe);
+			result.mCorrectVotes = (uint32)mCorrectVotes;
+			result.mJobs = mGame.isHunter(mMe) ? 0 : (uint32)mGame.getPlayer(mMe).getJobsDone();
+			mRings = onResult(result, (!isSpy && mGame.isThrownOut(mGame.getRobotnik())) ? 40 : 0);
+			mHasNewLevel = hats::getLevel(getRecord().mXp) > level;
+			mNewHats.clear();
+			for (int hat = 0; hat < hats::NUM_HATS; ++hat)
+			{
+				if (!wasUnlocked[hat] && hats::isUnlocked(hat, getRecord(), 0))
+					mNewHats += (mNewHats.empty() ? "" : ", ") + std::string(hats::getInfo(hat).mName);
+			}
 			mMap->mJob.stop();
 			mMap->mMode = Board::Mode::TEXT;
 			mMap->mLines.clear();
@@ -3538,6 +3859,8 @@ namespace n3ds
 				case State::LOADING:
 					if (mSelection.isOpen())
 						mSelection.render(alpha);
+					else if (mWardrobe.isOpen())
+						mWardrobe.render(alpha);
 					else
 						renderLobby(alpha);
 					break;
@@ -3556,11 +3879,19 @@ namespace n3ds
 						if (!isCaught || mCaught < 0.2f || mCaught > CATCH_TIME - 0.25f)
 						{
 							renderShip(alpha);
-							renderThings(alpha);
+							if (mGame.isHunt())
+								renderHidingPlaces(alpha);
+							else
+								renderThings(alpha);
 							renderPeople(alpha);
 							renderWatch(alpha);
 							renderCover(alpha);
-							renderHud(alpha);
+							if (mGame.isHunt() && mGame.getPlayer(mMe).mSeeks && mGame.getHidingTicksLeft() > 0)
+								renderEyesShut(alpha);
+							if (mGame.isHunt())
+								renderHuntHud(alpha);
+							else
+								renderHud(alpha);
 						}
 						if (isCaught)
 							renderCatch(alpha);
@@ -3596,7 +3927,7 @@ namespace n3ds
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			mArt.drawSky((int)(mClock * 26.0f), Recti(0, 0, 400, 240), Color(0.9f, 0.9f, 1.0f, alpha));
-			mArt.drawLogo(mClock * 60.0f, 200, 1, Color(1.0f, 1.0f, 1.0f, alpha));
+			mArt.drawLogo(mIsHunt, 200, 1, Color(1.0f, 1.0f, 1.0f, alpha));
 
 			// The group, on a deck of the ship
 			const int size = GROUP_SIZES[mSize];
@@ -3645,6 +3976,13 @@ namespace n3ds
 						look = person.mLook;
 				}
 				const int costume = mArt.getCostume(look);
+				int hat = isMe ? getOwnHat() : 0;
+				for (const spynet::Person& person : mPeople)
+				{
+					if (person.mCharacter == k && !isMe)
+						hat = person.mHat % hats::NUM_HATS;
+				}
+				mArt.setHat(costume < 0 && isBadnik(k), (costume >= 0) ? costume : (k % MAX_PLAYERS), hat);
 				mArt.drawCharacter(costume < 0 && isBadnik(k), (costume >= 0) ? costume : (k % MAX_PLAYERS), runs ? Pose::WALK : Pose::STAND, mClock * 60.0f, x, 97.0f - back, true, isHuman ? Color(1.0f, 1.0f, 1.0f, alpha) : Color(0.55f, 0.55f, 0.65f, alpha));
 				for (const spynet::Person& person : mPeople)
 				{
@@ -3668,10 +4006,11 @@ namespace n3ds
 			const int friends = (mLink != Link::NONE) ? (int)mPeople.size() : 2;
 			const int spies = getNumSpies(friends);
 			const std::string allies = (friends == 2) ? std::string("Both of us!") : (friends <= spies) ? std::string("All of us!") : (std::string(NUMBERS[spies]) + " of us");
-			const char* const LABELS[NUM_ROWS] = { "Playing", "Where", "Who's on board", "You are", "How many", isTogether() ? (spies == 1 ? "The spy" : "The spies") : "Your part", "Special roles" };
+			const char* const LABELS[NUM_ROWS] = { "Playing", "Where", "Who's on board", "You are", "How many", !isTogether() ? "Your part" : mIsHunt ? (spies == 1 ? "The seeker" : "The seekers") : (spies == 1) ? "The spy" : "The spies", "The game" };
+			static const char* const PARTS[3] = { "Surprise me!", "Hiding", "Seeking" };
 			const std::string values[NUM_ROWS] = { (mLink != Link::NONE) ? "Together, over wireless" : PLAYS[mPlay], (mMapChoice < OPEN_MAPS) ? getMap(mMapChoice).mName : "Surprise me!", CASTS[mCast], getLookName(mCharacter, mLook),
-											std::to_string(size) + ", with " + NUMBERS[spies] + (spies == 1 ? " spy" : " spies"), !isTogether() ? ((mWanted != Role::NONE) ? std::string(getRoleName(mWanted)) : std::string(ROLES[std::min(mRole, 2)])) : (mRole == ROLE_FRIENDS) ? allies : std::string(SPIES[mRole]),
-											mSpecials ? "Yes, for some of you" : "No, all the same" };
+											std::to_string(size) + ", with " + NUMBERS[spies] + (mIsHunt ? (spies == 1 ? " seeker" : " seekers") : (spies == 1) ? " spy" : " spies"), !isTogether() ? mIsHunt ? std::string(PARTS[std::min(mRole, 2)]) : ((mWanted != Role::NONE) ? std::string(getRoleName(mWanted)) : std::string(ROLES[std::min(mRole, 2)])) : (mRole == ROLE_FRIENDS) ? allies : std::string(SPIES[mRole]),
+											mIsHunt ? "HIDE AND SEEK!" : mSpecials ? "Spies, special roles" : "Spies, all the same" };
 			drawBox(drawer, Recti(50, 113, 300, 86), withAlpha(GOLD, alpha), Color(0.05f, 0.07f, 0.24f, alpha * 0.92f));
 			for (int k = 0; k < NUM_ROWS; ++k)
 			{
@@ -3694,30 +4033,40 @@ namespace n3ds
 			{
 				const bool isOpen = (spynet::getLinkState() == spynet::LinkState::CONNECTED);
 				const std::string line = !isOpen ? std::string("Starting local wireless...") : (mLink == Link::GUEST) ? (mIsUnderWay ? std::string("They're still on their way. You're in the next round!") : std::string("The captain decides when it starts")) :
-											(mPeople.size() < 2) ? std::string("Waiting for friends:  Eggspionage > Join a ship") : std::string("A: All aboard!");
-				drawer.printText(global::mOxyfontSmall, Recti(200, 203, 0, 10), line + ((mPeople.size() < 2) ? "        B: Leave" : "      X: Characters      B: Leave"), 5, Color(1.0f, 1.0f, 1.0f, alpha));
+											(mPeople.size() < 2) ? std::string((mIsHunt ? "Waiting for friends:  Hide and Seek > Join a ship" : "Waiting for friends:  Eggspionage > Join a ship")) : std::string("A: All aboard!");
+				drawer.printText(global::mOxyfontSmall, Recti(200, 203, 0, 10), line + ((mPeople.size() < 2) ? "      Y: Hats      B: Leave" : "    X: Characters    Y: Hats    B: Leave"), 5, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
 			else if (!mLinkProblem.empty())
 				drawer.printText(global::mOxyfontSmall, Recti(200, 206, 0, 10), mLinkProblem, 5, withAlpha(RED, alpha));
 			else if (mState == State::LOADING)
 			{
-				drawer.printText(global::mOxyfontSmall, Recti(200, 201, 0, 10), "Everybody on board, please...", 5, withAlpha(GOLD, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(200, 201, 0, 10), mIsHunt ? "Putting barrels everywhere..." : "Everybody on board, please...", 5, withAlpha(GOLD, alpha));
 				drawer.drawRect(Recti(100, 214, 200, 4), Color(0.0f, 0.0f, 0.0f, alpha));
 				drawer.drawRect(Recti(100, 214, 2 * mArt.getPercent(), 4), withAlpha(GOLD, alpha));
 			}
 			else
 			{
-				drawer.printText(global::mOxyfontSmall, Recti(200, 200, 0, 10), (mRow == ROW_CHARACTER) ? "A: Choose a character        B: Back" : (mPlay == PLAY_OPEN) ? "A: Open the ship for friends nearby      X: Characters      B: Back" : (mPlay == PLAY_JOIN) ? "A: Look for ships nearby      X: Characters      B: Back" : "A: All aboard!        X: Characters        B: Back", 5, Color(1.0f, 1.0f, 1.0f, alpha));
-				if (mRow == ROW_MAP)
+				drawer.printText(global::mOxyfontSmall, Recti(200, 200, 0, 10), (mRow == ROW_CHARACTER) ? "A: Choose a character      Y: Hats      B: Back" : (mPlay == PLAY_OPEN) ? "A: Open for friends nearby    X: Characters    Y: Hats    B: Back" : (mPlay == PLAY_JOIN) ? "A: Look for ships    X: Characters    Y: Hats    B: Back" : "A: All aboard!     X: Characters     Y: Hats     B: Back", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				if (mRow != ROW_MAP && mRow != ROW_SPECIALS && !(mRow == ROW_CHARACTER && mLook.mGuest != 0) && mIsHunt)
+				{
+					drawer.printText(global::mOxyfontTiny, Recti(124, 213, 0, 8), "Level " + std::to_string(hats::getLevel(record.mXp)), 6, withAlpha(GOLD, alpha));
+					drawLevel(drawer, Recti(130, 214, 54, 6), record.mXp, alpha);
+					drawer.printText(global::mOxyfontTiny, Recti(192, 213, 0, 8), "The same levels and hats as in Eggspionage", 4, withAlpha(BLUE, alpha));
+				}
+				else if (mRow == ROW_MAP)
 					drawer.printText(global::mOxyfontTiny, Recti(200, 213, 0, 8), (mMapChoice < OPEN_MAPS) ? getMap(mMapChoice).mHint : "Another place each time", 5, withAlpha(GREEN, alpha));
 				else if (mRow == ROW_ROLE && !isTogether() && mWanted != Role::NONE)
 					drawer.printText(global::mOxyfontTiny, Recti(200, 213, 0, 8), getRoleHint(mWanted), 5, withAlpha(isSpyRole(mWanted) ? RED : isNeutralRole(mWanted) ? PURPLE : GREEN, alpha));
 				else if (mRow == ROW_SPECIALS)
-					drawer.printText(global::mOxyfontTiny, Recti(200, 213, 0, 8), "Sheriffs, medics, bombers, a jester... and lovers, giants and more", 5, withAlpha(GREEN, alpha));
+					drawer.printText(global::mOxyfontTiny, Recti(200, 213, 0, 8), mIsHunt ? "Behind a barrel, or as a barrel? Whoever gets found seeks, too" : mSpecials ? "Sheriffs, medics, bombers, a jester... and lovers, giants and more" : "Only the crew and the spies among them. Good for the first time", 5, withAlpha(GREEN, alpha));
 				else if (mRow == ROW_CHARACTER && mLook.mGuest != 0)
 					drawer.printText(global::mOxyfontTiny, Recti(200, 213, 0, 8), "L / R: other colors, and another name", 5, withAlpha(GREEN, alpha));
 				else
-					drawer.printText(global::mOxyfontTiny, Recti(200, 213, 0, 8), String(0, "Won %d times with the crew, %d times as the spy", record.mCrewWins, record.mSpyWins), 5, withAlpha(BLUE, alpha));
+				{
+					drawer.printText(global::mOxyfontTiny, Recti(124, 213, 0, 8), "Level " + std::to_string(hats::getLevel(record.mXp)), 6, withAlpha(GOLD, alpha));
+					drawLevel(drawer, Recti(130, 214, 54, 6), record.mXp, alpha);
+					drawer.printText(global::mOxyfontTiny, Recti(192, 213, 0, 8), String(0, "Won: %d as crew, %d as spy", record.mCrewWins, record.mSpyWins), 4, withAlpha(BLUE, alpha));
+				}
 			}
 		}
 
@@ -3725,7 +4074,7 @@ namespace n3ds
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			mArt.drawSky((int)(mClock * 26.0f), Recti(0, 0, 400, 240), Color(0.9f, 0.9f, 1.0f, alpha));
-			mArt.drawLogo(mClock * 60.0f, 200, 1, Color(1.0f, 1.0f, 1.0f, alpha));
+			mArt.drawLogo(mIsHunt, 200, 1, Color(1.0f, 1.0f, 1.0f, alpha));
 			drawBox(drawer, Recti(50, 78, 300, 118), withAlpha(GOLD, alpha), Color(0.05f, 0.07f, 0.24f, alpha * 0.92f));
 			const spynet::LinkState link = spynet::getLinkState();
 			std::string dots((size_t)(1 + (int)(mClock * 2.5f) % 3), '.');
@@ -3763,19 +4112,23 @@ namespace n3ds
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			const Player& me = mGame.getPlayer(mMe);
-			const uint32 color = me.mIsSpy ? RED : mGame.isNeutral(mMe) ? PURPLE : BLUE;
+			const bool isHunt = mGame.isHunt();
+			const bool isRed = (me.mIsSpy || me.mSeeks);
+			const uint32 color = isRed ? RED : mGame.isNeutral(mMe) ? PURPLE : BLUE;
 			const float open = std::min(mTime * 2.5f, 1.0f);
-			drawer.drawRect(Recti(0, 120 - roundToInt(52.0f * open), 400, roundToInt(104.0f * open)), me.mIsSpy ? Color(0.35f, 0.04f, 0.06f, alpha) : mGame.isNeutral(mMe) ? Color(0.22f, 0.07f, 0.32f, alpha) : Color(0.05f, 0.14f, 0.36f, alpha));
+			drawer.drawRect(Recti(0, 120 - roundToInt(52.0f * open), 400, roundToInt(104.0f * open)), isRed ? Color(0.35f, 0.04f, 0.06f, alpha) : mGame.isNeutral(mMe) ? Color(0.22f, 0.07f, 0.32f, alpha) : Color(0.05f, 0.14f, 0.36f, alpha));
 			if (open < 1.0f)
 				return;
 			drawer.printText(global::mOxyfontTiny, Recti(200, 12, 0, 8), upper(getMap().mName) + ":  " + getMap().mHint, 5, withAlpha(GOLD, alpha));
 			const bool isAlone = mGame.isNeutral(mMe);
-			drawer.printText(global::mSonicFontB, Recti(200, 30, 0, 10), me.mIsSpy ? "YOU ARE THE SPY" : isAlone ? "YOU ARE ON NOBODYS SIDE" : "YOU ARE ONE OF THE CREW", 5, withAlpha(color, alpha));
+			drawer.printText(global::mSonicFontB, Recti(200, 30, 0, 10), isHunt ? (me.mSeeks ? "YOU SEEK" : "YOU HIDE") : me.mIsSpy ? "YOU ARE THE SPY" : isAlone ? "YOU ARE ON NOBODYS SIDE" : "YOU ARE ONE OF THE CREW", 5, withAlpha(color, alpha));
 			std::string line;
 			int spies = 0;
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
 				spies += mGame.getPlayer(k).mIsSpy ? 1 : 0;
-			if (me.mRole == Role::JESTER)
+			if (isHunt)
+				line = me.mSeeks ? "Shut your eyes for 25 seconds, and then find them all!" : "25 seconds to find a good place. Stay hidden until the end!";
+			else if (me.mRole == Role::JESTER)
 				line = "All you want is to be thrown out in a vote. That's your joke!";
 			else if (me.mRole == Role::GLITCH)
 				line = "Neither crew nor spy: be the last one on board!";
@@ -3791,7 +4144,7 @@ namespace n3ds
 			std::vector<int> group;
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
 			{
-				if (!me.mIsSpy || mGame.getPlayer(k).mIsSpy)
+				if (isHunt ? (mGame.getPlayer(k).mSeeks == me.mSeeks) : (!me.mIsSpy || mGame.getPlayer(k).mIsSpy))
 					group.push_back(k);
 			}
 			for (size_t n = 0; n < group.size(); ++n)
@@ -3821,7 +4174,12 @@ namespace n3ds
 				print(global::mOxyfontSmall, "You're in love with " + mNames[me.mLover] + ". Stay together until the end!", 0xff90c0, 13);
 			else if (me.mModifier != Modifier::NONE)
 				print(global::mOxyfontSmall, std::string(getModifierName(me.mModifier)) + ": " + getModifierHint(me.mModifier), BLUE, 13);
-			if (me.mIsSpy)
+			if (isHunt)
+			{
+				print(global::mOxyfontSmall, me.mSeeks ? "X: look behind something. Running ones only have to be touched" : "X: hide behind something      Y: turn into something", GOLD, 13);
+				print(global::mOxyfontSmall, me.mSeeks ? "Close to somebody, you can hear their heart beat!" : "Whoever gets found helps the seekers", 0xc8c8d8, 13);
+			}
+			else if (me.mIsSpy)
 			{
 				print(global::mOxyfontSmall, "Y: lock up      Sabotage: on the bottom screen", GOLD, 13);
 				print(global::mOxyfontSmall, "Do the secret jobs on your map, but don't get seen!", 0xc8c8d8, 13);
@@ -4475,6 +4833,10 @@ namespace n3ds
 					const float whirl = isWhirled ? (float)visitor.mTicks * 0.3f : 0.0f;
 					const float x = isWhirled ? (visitor.mX + std::cos(whirl) * 44.0f - (float)left) : (player.mX - (float)left);		// Round and round
 					const float y = player.mY - (float)topAt(isWhirled ? visitor.mX : player.mX) - (isWhirled ? (14.0f + std::sin(whirl) * 7.0f) : 0.0f);
+					const bool isThing = (mGame.isHunt() && player.mDisguise != 0);
+					const bool isBehind = (mGame.isHunt() && player.mBehind >= 0);
+					if (isThing && pass == 1 && k != mMe && mGame.getPlayer(mMe).mSeeks)
+						continue;			// Just a thing. Isn't it?
 					if (shown <= 0.0f || x < -40.0f || x > 440.0f || y < -10.0f || y > 290.0f || (player.mVent >= 0 && !climbs) || (player.mWasThrown && k != mMe))
 						continue;
 					const Color color(1.0f, 1.0f, 1.0f, shown);
@@ -4494,6 +4856,13 @@ namespace n3ds
 							rides::drawHandle(roundToInt(x), roundToInt(y), shown);
 						else if (ride->mKind == RideKind::CANNON)
 							rides::drawSmoke(ride->mPath[0].mX - left, ride->mPath[0].mY - topAt((float)ride->mPath[0].mX), player.mRideTicks - LOADING_TICKS, shown);
+					}
+					if (isThing && pass == 0)
+					{
+						// It sways if it walks. Things don't walk!
+						const float sway = (std::fabs(player.mSpeedX) > 0.05f) ? std::fabs(std::sin(mWalked[k] * 0.35f)) * 3.0f : 0.0f;
+						mArt.drawThing(player.mDisguise - 1, x + getTremble(hunt::PLAYER + k), y + 1.0f - sway, color);
+						continue;
 					}
 					if (pass == 0)
 					{
@@ -4523,9 +4892,11 @@ namespace n3ds
 								pose = Pose::BALL;
 							else if (std::fabs(player.mSpeedX) > 0.3f || !player.mOnGround)
 								pose = Pose::WALK;
-							else if (player.mStation >= 0 || player.mRepairs)
+							else if (player.mStation >= 0 || player.mRepairs || player.mSearchTicks > 0)
 								pose = Pose::WORK;
-							mArt.drawCharacter(mIsBadnik[costume], mFigure[costume], pose, mWalked[k], x, y, player.mToRight, (k == mMe && player.mModifier == Modifier::SHY && player.mStillTicks > 2 * TICKS) ? Color(1.0f, 1.0f, 1.0f, shown * 0.45f) : color, size, stretch);
+							if (mGame.isHunt() && player.mStunTicks > 0)
+								pose = Pose::HURT;
+							mArt.drawCharacter(mIsBadnik[costume], mFigure[costume], pose, mWalked[k], x, y, player.mToRight, (k == mMe && player.mModifier == Modifier::SHY && player.mStillTicks > 2 * TICKS) ? Color(1.0f, 1.0f, 1.0f, shown * 0.45f) : isBehind ? Color(0.75f, 0.85f, 1.0f, shown * 0.6f) : color, size, stretch);
 							if (nullptr != ride && ride->mKind == RideKind::TUBE)
 								rides::drawGlass(roundToInt(x), roundToInt(y), shown);
 						}
@@ -4597,7 +4968,9 @@ namespace n3ds
 					names.emplace_back(roundToInt(x), nameY, nameWidth, 8);
 					drawer.printText(global::mOxyfontTiny, Recti(roundToInt(x), nameY, 0, 8), mNames[look], 5, (look == mMe && k != mMe) ? Color(1.0f, 1.0f, 1.0f, shown * 0.9f) : getNameColor(look, shown * (player.mIsOut ? 0.6f : 0.9f)));
 
-					if (k != mMe && !player.mIsHuman && !player.mIsOut && !mGame.getPlayer(mMe).mIsOut)
+					if (isThing || isBehind)
+						drawArrow(drawer, roundToInt(x), nameY + 13 + roundToInt(std::sin(mClock * 5.0f + (float)k) * 1.5f), 2, 4, withAlpha((k == mMe) ? GREEN : BLUE, shown));
+					if (k != mMe && !player.mIsHuman && !player.mIsOut && !mGame.getPlayer(mMe).mIsOut && !mGame.isHunt())
 						drawHeart(drawer, roundToInt(x) - 3, nameY + 9, mGame.getTrust((look == mMe) ? k : look, mMe), shown);
 				}
 			}
@@ -4613,6 +4986,177 @@ namespace n3ds
 						drawer.drawRect(Recti(k * 8, 0, 8, 240), Color(0.0f, 0.0f, 0.03f, dark * alpha));
 				}
 			}
+		}
+
+		float Show::getTremble(int thing) const
+		{
+			// Somebody's looking behind it... or somebody's behind it and can't stand quite still. That's rare, and only for good eyes
+			for (int k = 0; k < mGame.getNumPlayers(); ++k)
+			{
+				if (mGame.getPlayer(k).mSearchTicks > 0 && mGame.getPlayer(k).mSearches == thing)
+					return (mGame.getPlayer(k).mSearchTicks & 4) ? 1.0f : -1.0f;
+			}
+			if (thing < hunt::PLAYER && mGame.getSomebodyBehind(thing) < 0)
+				return 0.0f;
+			const int phase = (int)((mGame.getTick() + (uint32)thing * 197) % 780);
+			return (phase < 10 && mGame.getHidingTicksLeft() == 0) ? ((phase & 4) ? 1.0f : -1.0f) : 0.0f;
+		}
+
+		void Show::renderHidingPlaces(float alpha)
+		{
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const int left = roundToInt(mCamera.x);
+			const int top = roundToInt(mCamera.y);
+			for (size_t k = 0; k < mGame.getThings().size(); ++k)
+			{
+				const Thing& thing = mGame.getThings()[k];
+				const int x = thing.mX - left;
+				const int floor = getFloor(thing.mRoom / getMap().mPerDeck, (float)thing.mX) - top - getLift((float)thing.mX);
+				if (x < -30 || x > 430 || floor < -4 || floor > 290)
+					continue;
+				const float light = 0.22f + 0.78f * mRoomLight[thing.mRoom];
+				mArt.drawThing(thing.mKind, (float)x + getTremble((int)k), (float)floor + 1.0f, Color(light, light, light, alpha));
+			}
+			for (const Puff& puff : mPuffs)
+			{
+				const float size = puff.mTime * 2.0f;
+				for (int i = 0; i < 9; ++i)
+				{
+					const float angle = (float)i * 0.698f;
+					const int radius = std::max(roundToInt(5.0f * (1.0f - size)), 1);
+					drawer.drawRect(Recti(roundToInt(puff.mX + std::cos(angle) * (8.0f + 22.0f * size)) - left - radius, roundToInt(puff.mY - 18.0f + std::sin(angle) * (8.0f + 18.0f * size)) - top - getLift(puff.mX) - radius, radius * 2, radius * 2), Color(1.0f, 1.0f, 1.0f, alpha * (1.0f - size * 0.7f)));
+				}
+			}
+		}
+
+		void Show::renderEyesShut(float alpha)
+		{
+			// No peeking!
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			drawer.drawRect(Recti(0, 0, 400, 240), Color(0.01f, 0.01f, 0.05f, alpha));
+			for (int k = 0; k < 46; ++k)
+			{
+				// What one sees with closed eyes
+				const float time = mClock * 0.35f + (float)k * 0.37f;
+				const float x = 200.0f + std::cos(time * 1.3f + (float)k) * (50.0f + (float)(k * 23 % 150));
+				const float y = 112.0f + std::sin(time + (float)k * 2.0f) * (20.0f + (float)(k * 17 % 80));
+				drawer.drawRect(Recti(roundToInt(x), roundToInt(y), 2, 2), withAlpha((k % 3 == 0) ? 0x6048c0 : (k % 3 == 1) ? 0x305090 : 0x803070, alpha * (0.3f + 0.3f * std::sin(time * 3.0f))));
+			}
+			mArt.drawCharacter(mIsBadnik[mMe], mFigure[mMe], Pose::WORK, mClock * 60.0f, 200.0f, 172.0f, true, Color(0.75f, 0.75f, 1.0f, alpha));
+			const int ticks = mGame.getHidingTicksLeft();
+			drawer.printText(global::mSonicFontB, Recti(200, 58, 0, 10), "NO PEEKING", 5, withAlpha(GOLD, alpha));
+			drawer.printText(global::mSonicFontC, Recti(200, 78, 0, 20), std::to_string((ticks + TICKS - 1) / TICKS), 5, Color(1.0f, 1.0f, 1.0f, alpha));
+			drawer.printText(global::mOxyfontSmall, Recti(200, 186, 0, 10), (ticks > 8 * TICKS) ? "The others are looking for a place to hide" : "Almost! Did you hear something over there?", 5, withAlpha(BLUE, alpha));
+		}
+
+		void Show::renderHintBoxes(const std::vector<std::pair<std::string, uint32>>& hints, float alpha)
+		{
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			for (size_t k = 0; k < hints.size(); ++k)
+			{
+				const int width = std::min(global::mOxyfontRegular.getWidth(hints[k].first) + 16, 398);
+				const int y = 200 - (int)(hints.size() - 1 - k) * 21;
+				drawBox(drawer, Recti(200 - width / 2, y, width, 19), withAlpha(hints[k].second, alpha), withAlpha(NAVY, alpha * 0.92f));
+				drawer.printText(global::mOxyfontRegular, Recti(200, y + 5, 0, 10), hints[k].first, 5, withAlpha(hints[k].second, alpha));
+			}
+		}
+
+		void Show::renderHuntHud(float alpha)
+		{
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const Player& me = mGame.getPlayer(mMe);
+			if (mBeatVolume > 0.02f)
+			{
+				// The heart, at the edges of the screen
+				const float beat = mBeatVolume * (0.55f + 0.45f * clamp(1.0f - (0.35f - mBeatTime) * 3.0f, 0.0f, 1.0f)) * alpha;
+				for (int k = 0; k < 6; ++k)
+				{
+					const Color color(0.85f, 0.05f, 0.12f, beat * 0.30f * (float)(6 - k) / 6.0f);
+					drawer.drawRect(Recti(k * 5, 0, 5, 240), color);
+					drawer.drawRect(Recti(395 - k * 5, 0, 5, 240), color);
+				}
+			}
+
+			// How long, and how many
+			const bool isHiding = (mGame.getHidingTicksLeft() > 0);
+			const int ticks = isHiding ? mGame.getHidingTicksLeft() : mGame.getHuntTicksLeft();
+			const int seconds = (ticks + TICKS - 1) / TICKS;
+			const bool isUrgent = (seconds <= 10 && std::fmod(mClock, 0.5f) < 0.25f);
+			drawBox(drawer, Recti(6, 5, 118, 17), isUrgent ? withAlpha(RED, alpha) : Color(0.75f, 0.78f, 0.95f, alpha), Color(0.04f, 0.06f, 0.2f, alpha));
+			drawer.printText(global::mOxyfontTiny, Recti(12, 10, 0, 8), isHiding ? "HIDING" : "TIME", 4, withAlpha(BLUE, alpha));
+			drawer.printText(global::mOxyfontRegular, Recti(118, 9, 0, 10), String(0, "%d:%02d", seconds / 60, seconds % 60), 6, isUrgent ? withAlpha(RED, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
+			drawBox(drawer, Recti(129, 5, 92, 17), Color(0.75f, 0.78f, 0.95f, alpha), Color(0.04f, 0.06f, 0.2f, alpha));
+			drawer.printText(global::mOxyfontTiny, Recti(135, 10, 0, 8), "HIDDEN", 4, withAlpha(BLUE, alpha));
+			drawer.printText(global::mOxyfontRegular, Recti(215, 9, 0, 10), String(0, "%d", mGame.countHidden()), 6, withAlpha(GOLD, alpha));
+			drawer.printText(global::mOxyfontSmall, Recti(394, 6, 0, 10), getRoomName(me.getRoom()), 6, Color(1.0f, 1.0f, 1.0f, alpha));
+			if (!me.mSeeks && me.mSkillTicks == 0 && !isHiding)
+				drawer.printText(global::mOxyfontSmall, Recti(394, 20, 0, 10), "L: tease them!", 6, withAlpha(PURPLE, alpha));
+			else if (me.mSeeks && me.mFinds > 0)
+				drawer.printText(global::mOxyfontSmall, Recti(394, 20, 0, 10), "You found " + std::to_string(me.mFinds), 6, withAlpha(GREEN, alpha));
+			if (!mNotice.empty() && mNoticeTime < 2.5f)
+			{
+				const int width = global::mOxyfontRegular.getWidth(mNotice) + 12;
+				const float show = clamp((2.5f - mNoticeTime) * 3.0f, 0.0f, 1.0f);
+				drawer.drawRect(Recti(200 - width / 2, 32, width, 14), Color(0.0f, 0.0f, 0.05f, alpha * 0.55f * show));
+				drawer.printText(global::mOxyfontRegular, Recti(200, 34, 0, 10), mNotice, 5, withAlpha(GOLD, alpha * show));
+			}
+			if (mGame.getPhase() != Phase::PLAYING || (me.mSeeks && isHiding) || me.mStunTicks > 0)
+				return;
+
+			std::vector<std::pair<std::string, uint32>> hints;
+			if (me.mSeeks)
+			{
+				if (me.mSearchTicks > 0)
+					hints.emplace_back("Is somebody there...?", GOLD);
+				else
+				{
+					const int target = mGame.getSearchTarget(mMe);
+					if (target >= 0)
+					{
+						const int kind = (target >= hunt::PLAYER) ? (mGame.getPlayer(target - hunt::PLAYER).mDisguise - 1) : mGame.getThings()[target].mKind;
+						hints.emplace_back(std::string("X: Search the ") + THING_NAMES[clamp(kind, 0, hunt::NUM_KINDS - 1)], (me.mCooldown > 0) ? 0x9098b0 : GOLD);
+					}
+				}
+			}
+			else if (me.mBehind >= 0)
+			{
+				const Thing& thing = mGame.getThings()[me.mBehind];
+				hints.emplace_back(std::string("Behind the ") + THING_NAMES[thing.mKind % hunt::NUM_KINDS] + "      X: come out", GREEN);
+			}
+			else if (me.mRide < 0)
+			{
+				const int thing = mGame.getThingAt(mMe);
+				if (thing >= 0)
+				{
+					const bool isTaken = (mGame.getSomebodyBehind(thing) >= 0);
+					hints.emplace_back(isTaken ? std::string("Somebody's already there") : (std::string("X: Hide behind the ") + THING_NAMES[mGame.getThings()[thing].mKind % hunt::NUM_KINDS]), isTaken ? 0x9098b0 : GOLD);
+				}
+				if (me.mDisguise != 0)
+					hints.emplace_back("Y: be yourself again      (you can creep around)", GREEN);
+				else if (me.mOnGround)
+				{
+					const int copy = mGame.getThingAt(mMe, hunt::COPY_REACH);
+					hints.emplace_back(std::string("Y: Turn into a ") + THING_NAMES[((copy >= 0) ? mGame.getThings()[copy].mKind : me.mLastKind) % hunt::NUM_KINDS], PURPLE);
+				}
+			}
+			if (me.mRide < 0 && me.mBehind < 0 && me.mSearchTicks == 0 && me.mDisguise == 0)
+			{
+				bool back = false;
+				const int index = mGame.getRide(mMe, back);
+				if (index >= 0 && hints.size() < 3)
+					hints.emplace_back(rides::getHint(getMap().mRides[index], back), rides::getColor(getMap().mRides[index].mKind));
+				if (hints.size() < 2 && me.mOnGround)
+				{
+					for (const Shaft& shaft : getMap().mShafts)
+					{
+						if (shaft.mDeck == me.getDeck() && std::fabs(me.mX - (float)shaft.mSpringX) < 18.0f)
+							hints.emplace_back("Up: to the next deck", BLUE);
+						if (shaft.mDeck == me.getDeck() + 1 && std::fabs(me.mX - (float)shaft.mTrapX) < 20.0f)
+							hints.emplace_back("Down: through the trapdoor", BLUE);
+					}
+				}
+			}
+			renderHintBoxes(hints, alpha);
 		}
 
 		void Show::renderHud(float alpha)
@@ -4769,13 +5313,7 @@ namespace n3ds
 					hints.emplace_back(rides::getHint(ride, back), rides::getColor(ride.mKind));
 				}
 			}
-			for (size_t k = 0; k < hints.size(); ++k)
-			{
-				const int width = std::min(global::mOxyfontRegular.getWidth(hints[k].first) + 16, 398);
-				const int y = 200 - (int)(hints.size() - 1 - k) * 21;
-				drawBox(drawer, Recti(200 - width / 2, y, width, 19), withAlpha(hints[k].second, alpha), withAlpha(NAVY, alpha * 0.92f));
-				drawer.printText(global::mOxyfontRegular, Recti(200, y + 5, 0, 10), hints[k].first, 5, withAlpha(hints[k].second, alpha));
-			}
+			renderHintBoxes(hints, alpha);
 
 			renderStatus(20 + ((sabotage != Sabotage::NONE) ? 18 : 0), alpha);
 			if (me.mIsOut)
@@ -5830,10 +6368,13 @@ namespace n3ds
 			mArt.drawSky((int)(mClock * 26.0f), Recti(0, 0, 400, 240), mWon ? Color(0.9f, 0.9f, 1.0f, alpha) : Color(0.6f, 0.35f, 0.45f, alpha));
 			const Player& me = mGame.getPlayer(mMe);
 			const Ending ending = mGame.getEnding();
-			drawer.printText(global::mSonicFontB, Recti(200, 22, 0, 10), (ending == Ending::JESTER) ? "THE JESTER HAS WON" : (ending == Ending::GLITCH) ? "THE GLITCH HAS WON" : (ending == Ending::LOVERS) ? "LOVE HAS WON" : mGame.haveSpiesWon() ? "THE SPIES HAVE WON" : "THE CREW HAS WON", 5, mWon ? withAlpha(GREEN, alpha) : withAlpha(RED, alpha));
+			drawer.printText(global::mSonicFontB, Recti(200, 22, 0, 10), (ending == Ending::ALL_FOUND) ? "EVERYBODY HAS BEEN FOUND" : (ending == Ending::STILL_HIDDEN) ? (me.mSeeks ? "THE TIME IS UP" : "THEY NEVER FOUND YOU") : (ending == Ending::JESTER) ? "THE JESTER HAS WON" : (ending == Ending::GLITCH) ? "THE GLITCH HAS WON" : (ending == Ending::LOVERS) ? "LOVE HAS WON" : mGame.haveSpiesWon() ? "THE SPIES HAVE WON" : "THE CREW HAS WON", 5, mWon ? withAlpha(GREEN, alpha) : withAlpha(RED, alpha));
 			const char* reason = "";
+			const std::string found = (ending == Ending::STILL_HIDDEN) ? ((mGame.countHidden() == 1) ? std::string("One of you was too well hidden!") : (std::to_string(mGame.countHidden()) + " of you were too well hidden!")) : std::string();
 			switch (mGame.getEnding())
 			{
+				case Ending::ALL_FOUND:	 reason = "Not one hiding place was good enough.";  break;
+				case Ending::STILL_HIDDEN: reason = found.c_str();  break;
 				case Ending::WORK_DONE:	 reason = getMap().mArrived;  break;
 				case Ending::SPIES_OUT:	 reason = "There's no spy left on board!";  break;
 				case Ending::FEW_LEFT:	 reason = "There's nobody left who could stop them.";  break;
@@ -5870,7 +6411,12 @@ namespace n3ds
 						name.pop_back();
 					drawer.printText(global::mOxyfontTiny, Recti(roundToInt(x), (back > 0.0f) ? 145 : 138, 0, 8), name, 5, withAlpha((k == mMe) ? GREEN : BLUE, alpha));
 				}
-				if (player.mIsSpy)
+				if (mGame.isHunt())
+				{
+					if (player.mSoughtFirst || !player.mSeeks)
+						drawer.printText(global::mOxyfontTiny, Recti(roundToInt(x), 72 - roundToInt(back + hop * 0.5f), 0, 8), player.mSeeks ? "SEEKER" : "HIDDEN!", 5, withAlpha(player.mSeeks ? RED : GREEN, alpha));
+				}
+				else if (player.mIsSpy)
 				{
 					drawer.printText(global::mOxyfontTiny, Recti(roundToInt(x), 72 - roundToInt(back) - (isDoctor ? 8 : 0), 0, 8), isDoctor ? "ROBOTNIK!" : "SPY!", 5, withAlpha(RED, alpha));
 					drawArrow(drawer, roundToInt(x), 82 - roundToInt(back) - (isDoctor ? 8 : 0), 2, 4, withAlpha(RED, alpha));
@@ -5882,17 +6428,33 @@ namespace n3ds
 				}
 			}
 			std::string line;
-			if (me.mRole == Role::JESTER)
+			if (mGame.isHunt())
+			{
+				const int seconds = std::max((int)((me.mSeeks ? me.mOutTick : mGame.getTick()) / TICKS) - hunt::HIDE_TICKS / TICKS, 0);
+				line = me.mSoughtFirst ? ("You found " + std::to_string(me.mFinds) + " of them") : !me.mSeeks ? std::string("Not a trace of you! Nobody found you") : ("Found after " + std::to_string(seconds) + " seconds, and then you found " + std::to_string(me.mFinds));
+			}
+			else if (me.mRole == Role::JESTER)
 				line = mWon ? "They fell for it!" : "Nobody got the joke";
 			else if (mGame.isHunter(mMe))
 				line = "You locked up " + std::to_string(mGame.getNumCaptures(mMe)) + " of them";
 			else
 				line = "You did " + std::to_string(me.getJobsDone()) + " of " + std::to_string(me.mJobs.size()) + " jobs" + (mCorrectVotes > 0 ? ", and unmasked " + std::to_string(mCorrectVotes) + (mCorrectVotes == 1 ? " spy" : " spies") : std::string());
-			drawBox(drawer, Recti(60, 152, 280, 44), withAlpha(GOLD, alpha), withAlpha(NAVY, alpha));
-			drawer.printText(global::mOxyfontRegular, Recti(200, 159, 0, 10), line, 5, Color(1.0f, 1.0f, 1.0f, alpha));
-			drawer.printText(global::mOxyfontSmall, Recti(200, 178, 0, 10), (mRings > 0) ? String(0, "+%d rings for your Ring Bank!", mRings) : mWon ? String("The first three wins of each day bring rings") : String("No rings this time"), 5, withAlpha((mRings > 0) ? GOLD : BLUE, alpha));
+			drawBox(drawer, Recti(50, 151, 300, 56), withAlpha(GOLD, alpha), withAlpha(NAVY, alpha));
+			drawer.printText(global::mOxyfontRegular, Recti(200, 156, 0, 10), line, 5, Color(1.0f, 1.0f, 1.0f, alpha));
+			drawer.printText(global::mOxyfontSmall, Recti(200, 169, 0, 10), (mRings > 0) ? String(0, "+%d rings for your Ring Bank!", mRings) : mWon ? String("The first three wins of each day bring rings") : String("No rings this time"), 5, withAlpha((mRings > 0) ? GOLD : BLUE, alpha));
+			// The bar fills up
+			const Record& record = getRecord();
+			const uint32 xp = record.mXp - (uint32)((float)record.mLastXp * (1.0f - clamp(mTime - 0.8f, 0.0f, 1.2f) / 1.2f));
+			drawer.printText(global::mOxyfontSmall, Recti(104, 181, 0, 10), "Level " + std::to_string(hats::getLevel(xp)), 6, withAlpha(GOLD, alpha));
+			drawLevel(drawer, Recti(112, 183, 176, 7), xp, alpha);
+			drawer.printText(global::mOxyfontSmall, Recti(296, 181, 0, 10), "+" + std::to_string(record.mLastXp) + " XP", 4, withAlpha(GREEN, alpha));
+			if (mTime > 2.0f && (mHasNewLevel || !mNewHats.empty()))
+			{
+				const std::string text = mNewHats.empty() ? std::string("LEVEL UP!") : ((mHasNewLevel ? "LEVEL UP! New in the wardrobe: " : "New in the wardrobe: ") + mNewHats);
+				drawer.printText((global::mOxyfontSmall.getWidth(text) > 288) ? global::mOxyfontTiny : global::mOxyfontSmall, Recti(200, 194, 0, 10), text, 5, (std::fmod(mClock, 0.6f) < 0.4f) ? withAlpha(GOLD, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
+			}
 			if (mTime > 1.5f)
-				drawer.printText(global::mOxyfontSmall, Recti(200, 205, 0, 10), "A: Back to the harbor", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(200, 212, 0, 10), "A: Back to the harbor", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 		}
 	}
 }

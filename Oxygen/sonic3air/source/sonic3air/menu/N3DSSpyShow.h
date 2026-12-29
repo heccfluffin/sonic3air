@@ -13,6 +13,7 @@
 
 #include "sonic3air/menu/N3DSSpyArt.h"
 #include "sonic3air/menu/N3DSSpySelect.h"
+#include "sonic3air/menu/N3DSSpyWardrobe.h"
 #include "sonic3air/menu/N3DSSpyBoard.h"
 
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
@@ -28,7 +29,7 @@ namespace n3ds
 			Show();
 			~Show();
 
-			void start(int character);
+			void start(int character, bool isHunt = false);
 			void stop();
 			bool update(float timeElapsed);			// False once the player wants to go
 			void render(float alpha);
@@ -44,6 +45,8 @@ namespace n3ds
 			void updateLobby(bool accept);
 			void openSelection();
 			void closeSelection();
+			void openWardrobe();
+			void updateWardrobe(bool accept, bool back, float timeElapsed);
 			void updateSelection(bool accept, bool back, float timeElapsed);
 			bool canChange(int row) const;
 			bool isTogether() const;
@@ -107,6 +110,15 @@ namespace n3ds
 			bool isCatching() const						{ return mHasCatch && mCaught >= 0.0f && mCaught < CATCH_TIME; }
 			void renderVisitor(float alpha);
 			void renderHud(float alpha);
+			void renderHidingPlaces(float alpha);
+			float getTremble(int thing) const;
+			void renderEyesShut(float alpha);
+			void renderHuntHud(float alpha);
+			void takeHuntEvent(const EventInfo& info);
+			void updateHunt(float timeElapsed);
+			void finishHunt();
+			void setNotice(const std::string& text, float hold = 0.0f)	{ mNotice = text;  mNoticeTime = -hold; }
+			void renderHintBoxes(const std::vector<std::pair<std::string, uint32>>& hints, float alpha);
 			void printLine(Font& font, int x, int y, const std::string& text, const Color& color, float alpha);
 			void renderAlarm(float alpha);
 			void renderThings(float alpha);
@@ -166,12 +178,21 @@ namespace n3ds
 			int mRole = 0;
 			Role mWanted = Role::NONE;			// When playing alone, one can choose exactly what to be
 			bool mSpecials = true;				// Noisemakers and all of them
+			bool mIsHunt = false;				// Hide and seek instead of spies
+			struct Puff { float mX = 0.0f, mY = 0.0f, mTime = 0.0f; };
+			std::vector<Puff> mPuffs;			// Where somebody has turned into something
+			float mBeatTime = 0.0f;				// Of the heart somebody can hear
+			int mBeats = 0;
+			float mBeatVolume = 0.0f;
 			int mMapChoice = 0;					// NUM_MAPS: a surprise
 			float mMapChosenAt = 0.0f;
 			uint32 mSeed = 0;
 
 			Selection mSelection;				// Another screen
 			int mSelectionCast = 0;
+			Wardrobe mWardrobe;					// And one more
+			std::string mNewHats;				// After a round
+			bool mHasNewLevel = false;
 
 			// With several consoles
 			enum class Link : uint8_t { NONE, HOST, GUEST };

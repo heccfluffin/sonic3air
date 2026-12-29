@@ -40,7 +40,7 @@ namespace n3ds
 			// Packets: 0 magic, 4 version, 5 kind, 6 flags, 7 round, 8 sender's ID, 16 the ship's number, 20 hash of everything (with zero here),
 			// then what's in "makePacket"
 			const uint8_t MAGIC[4] = { 'S', '3', 'N', 'B' };
-			const uint8_t VERSION = 2;
+			const uint8_t VERSION = 3;
 			const uint8_t KIND_SHIP = 7;			// See the kinds in N3DSFriends and N3DSRace
 			const size_t HEADER_SIZE = 24;
 			const uint8_t FLAG_HOST = 0x01;
@@ -265,6 +265,14 @@ namespace n3ds
 				updatePeople();
 		}
 
+		void Session::setHat(uint8_t hat, uint8_t level)
+		{
+			mHat = hat;
+			mLevel = level;
+			if (mIsHost)
+				updatePeople();
+		}
+
 		bool Session::isTaken(const guests::Look& look) const
 		{
 			for (const Person& person : mPeople)
@@ -316,6 +324,8 @@ namespace n3ds
 			me.mId = mMyId;
 			me.mName = mMyName;
 			me.mCharacter = mCharacter;
+			me.mHat = mHat;
+			me.mLevel = mLevel;
 			me.mLook = getLook(mLook);
 			me.mIsLoaded = (mLoadedRound == mRound);
 			mPeople.push_back(me);
@@ -581,6 +591,8 @@ namespace n3ds
 			{
 				putText(data, mMyName);
 				data.push_back(mCharacter);
+				data.push_back(mHat);
+				data.push_back(mLevel);
 				putLook(data, mLook);
 				if (mIsPlaying && mRound != 0 && mLoadedRound == mRound)
 					data.push_back(0xff);				// That's for the lobby
@@ -614,6 +626,8 @@ namespace n3ds
 						put(data, person.mId, 8);
 						putText(data, person.mName);
 						data.push_back(person.mCharacter);
+						data.push_back(person.mHat);
+						data.push_back(person.mLevel);
 						data.push_back(person.mIsLoaded ? 1 : 0);
 						putLook(data, person.mLook);
 					}
@@ -632,6 +646,8 @@ namespace n3ds
 							put(data, person.mId, 8);
 							putText(data, person.mName);
 							data.push_back(person.mCharacter);
+							data.push_back(person.mHat);
+							data.push_back(person.mLevel);
 						}
 						data.push_back((uint8_t)mRoundLooks.size());
 						for (const guests::Look& look : mRoundLooks)
@@ -696,6 +712,8 @@ namespace n3ds
 			const uint32_t count = (uint32_t)reader.get(4);
 			const std::string name = reader.getText();
 			const uint8_t wish = (uint8_t)reader.get(1);
+			const uint8_t hat = (uint8_t)reader.get(1);
+			const uint8_t level = (uint8_t)reader.get(1);
 			const guests::Look lookWish = reader.getLook();
 			std::vector<uint32_t> known;
 			const bool hasKnown = reader.getIds(known);
@@ -742,6 +760,8 @@ namespace n3ds
 				return;							// An old one
 			guest->mPacketCount = count;
 			guest->mPerson.mName = name;
+			guest->mPerson.mHat = hat;
+			guest->mPerson.mLevel = level;
 			guest->mWish = wish;
 			guest->mLookWish = lookWish;
 			if (hasKnown)
@@ -797,6 +817,8 @@ namespace n3ds
 						person.mId = reader.get(8);
 						person.mName = reader.getText();
 						person.mCharacter = (uint8_t)std::min((int)reader.get(1), 2 * MAX_PLAYERS - 1);
+						person.mHat = (uint8_t)reader.get(1);
+						person.mLevel = (uint8_t)reader.get(1);
 						person.mIsLoaded = withLoaded && (reader.get(1) != 0);
 						if (withLoaded)
 							person.mLook = reader.getLook();

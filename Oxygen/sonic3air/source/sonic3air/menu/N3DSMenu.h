@@ -117,7 +117,7 @@ private:
 	void openWhatsNew();
 	void renderWhatsNew(float alpha);
 	void startQuiz();
-	void startSpyGame();
+	void startSpyGame(bool isHunt = false);
 	void startCapsules();
 	void updateCredits(float timeElapsed, bool accept, bool back);
 	void renderCredits(float alpha);

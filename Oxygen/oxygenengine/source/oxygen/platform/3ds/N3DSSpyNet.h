@@ -59,6 +59,8 @@ namespace n3ds
 			uint64_t mId = 0;
 			std::string mName;
 			uint8_t mCharacter = 0;
+			uint8_t mHat = 0;			// Only for the looks, see "N3DSSpyHats.h"
+			uint8_t mLevel = 1;
 			guests::Look mLook;
 			bool mIsLoaded = false;		// For the current round
 		};
@@ -85,6 +87,7 @@ namespace n3ds
 			const std::vector<uint32_t>& getCommonGuests() const	{ return mCommonGuests; }
 			void setLook(const guests::Look& look);
 			bool isTaken(const guests::Look& look) const;
+			void setHat(uint8_t hat, uint8_t level);
 			const std::vector<guests::Look>& getRoundLooks() const	{ return mRoundLooks; }		// Of all seats, also the CPUs'
 			void setSettings(const Settings& settings)		{ mSettings = settings; }
 			const Settings& getSettings() const				{ return mSettings; }
@@ -155,6 +158,8 @@ namespace n3ds
 			std::string mMyName;
 			uint32_t mNumber = 0;
 			uint8_t mCharacter = 0;
+			uint8_t mHat = 0;
+			uint8_t mLevel = 1;
 			guests::Look mLook;
 			std::vector<uint32_t> mKnownGuests;
 			std::vector<uint32_t> mCommonGuests;

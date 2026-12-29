@@ -16,6 +16,7 @@
 #endif
 
 #include "N3DSSpyGame.h"
+#include "N3DSSpyHats.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1592,6 +1593,8 @@ namespace n3ds
 				mVisitTicks = 5 * TICKS;
 			else if (random(3) == 0 || mSetup.mIsVisitDue)
 				mVisitTicks = (15 + (int)random(45)) * TICKS;
+			if (mSetup.mIsHunt)
+				startHunt();
 			setPhase(Phase::PLAYING);
 			mWorkTick = mTick;
 		}
@@ -1853,6 +1856,8 @@ namespace n3ds
 
 		bool Game::canSee(int from, int to) const
 		{
+			if (mSetup.mIsHunt)
+				return canSeeInHunt(from, to);
 			const Player& other = mPlayers[to];
 			if (from == to)
 				return true;
@@ -1911,7 +1916,7 @@ namespace n3ds
 		Game::Action Game::getAction(int index) const
 		{
 			const Player& player = mPlayers[index];
-			if (mPhase != Phase::PLAYING)
+			if (mPhase != Phase::PLAYING || mSetup.mIsHunt)
 				return Action::NONE;
 			if (player.mVent >= 0)
 				return Action::LEAVE_VENT;
@@ -2040,7 +2045,12 @@ namespace n3ds
 			++mPhaseTicks;
 			switch (mPhase)
 			{
-				case Phase::PLAYING:	updatePlaying(inputs);  break;
+				case Phase::PLAYING:
+					if (mSetup.mIsHunt)
+						updateHunt(inputs);
+					else
+						updatePlaying(inputs);
+					break;
 				case Phase::ALARM:
 					if (mPhaseTicks >= ALARM_TICKS)
 						startTalking();
@@ -2236,7 +2246,7 @@ namespace n3ds
 			{
 				player.mSpeedX = (player.mSpeedX > 0.0f) ? std::max(player.mSpeedX - braking, 0.0f) : std::min(player.mSpeedX + braking, 0.0f);
 			}
-			const float top = player.mIsOut ? TOP_SPEED * 1.25f : (player.mModifier == Modifier::GIANT) ? TOP_SPEED * 0.8f : (player.mModifier == Modifier::MINI) ? TOP_SPEED * 1.15f : TOP_SPEED;
+			const float top = player.mIsOut ? TOP_SPEED * 1.25f : (player.mModifier == Modifier::GIANT) ? TOP_SPEED * 0.8f : (player.mModifier == Modifier::MINI) ? TOP_SPEED * 1.15f : player.mSeeks ? TOP_SPEED * 1.08f : (player.mDisguise != 0) ? TOP_SPEED * 0.4f : TOP_SPEED;
 			player.mSpeedX = clampTo(player.mSpeedX, -top, top);
 			const float before = player.mX;
 			const int deckBefore = player.getDeck();
@@ -4493,6 +4503,7 @@ namespace n3ds
 				add((uint32_t)(player.mRide + 1) | ((uint32_t)player.mRideTicks << 8));
 				add((uint32_t)player.mWatch | ((uint32_t)player.mCam << 2) | ((uint32_t)player.mCamPause << 5));
 				addFloat(player.mLookX + player.mLookY * 4096.0f);
+				add((player.mSeeks ? 1 : 0) | ((uint32_t)(player.mBehind + 1) << 1) | ((uint32_t)player.mDisguise << 9) | ((uint32_t)player.mSearchTicks << 14) | ((uint32_t)player.mFinds << 22));
 				add((uint32_t)mVotes[k]);
 				if (k < mHoles.size())
 					add((uint32_t)(mHoles[k].mRoom * 1000 + mHoles[k].mX));
@@ -8457,8 +8468,8 @@ namespace n3ds
 
 		std::string Record::toText() const
 		{
-			char text[200];
-			snprintf(text, sizeof(text), "eggspionage 1\ntotal=%u %u %u %u %u\npaid=%u %u\nvisits=%u\ndry=%d\n", (unsigned)mPlayed, (unsigned)mCrewWins, (unsigned)mSpyWins, (unsigned)mCaptures, (unsigned)mCorrectVotes, (unsigned)mPaidDate, (unsigned)mPaidWins, (unsigned)mVisits, (int)mDry);
+			char text[256];
+			snprintf(text, sizeof(text), "eggspionage 1\ntotal=%u %u %u %u %u\npaid=%u %u\nvisits=%u\ndry=%d\nxp=%u %u %u\n", (unsigned)mPlayed, (unsigned)mCrewWins, (unsigned)mSpyWins, (unsigned)mCaptures, (unsigned)mCorrectVotes, (unsigned)mPaidDate, (unsigned)mPaidWins, (unsigned)mVisits, (int)mDry, (unsigned)mXp, (unsigned)mHat, (unsigned)mOtherWins);
 			return text;
 		}
 
@@ -8479,6 +8490,16 @@ namespace n3ds
 			mVisits = (position == std::string::npos) ? 0 : (uint32_t)strtoul(text.c_str() + position + 7, nullptr, 10);
 			const size_t dry = text.find("dry=");				// The same. Whoever has played a lot and never met him doesn't have to wait any longer
 			mDry = (dry != std::string::npos) ? (int32_t)strtol(text.c_str() + dry + 4, nullptr, 10) : (mVisits == 0) ? (int32_t)std::min<uint32_t>(mPlayed, 3) : 0;
+			const size_t xp = text.find("xp=");
+			unsigned more[3] = { 0 };
+			if (xp != std::string::npos && sscanf(text.c_str() + xp, "xp=%u %u %u", &more[0], &more[1], &more[2]) == 3)
+			{
+				mXp = more[0];
+				mHat = more[1];
+				mOtherWins = more[2];
+			}
+			else
+				mXp = mPlayed * 25 + (mCrewWins + mSpyWins) * 25 + (mCaptures + mCorrectVotes) * 10;		// All the rounds from before there were levels count as well
 		}
 
 		void Record::onVisit()
@@ -8487,24 +8508,34 @@ namespace n3ds
 			mDry = -1;							// This round doesn't count
 		}
 
-		uint32_t Record::onResult(uint32_t date, bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes)
+		uint32_t Record::onResult(uint32_t date, const Result& result)
 		{
+			// Playing along always counts, and whoever does something for their side gets more
+			const int before = hats::getLevel(mXp);
+			mLastXp = 20 + result.mJobs * 4 + result.mCaptures * 10 + result.mCorrectVotes * 10 + (result.mWon ? 25 : 0) + (result.mIsHunt ? result.mHuntXp : 0);
+			mXp += mLastXp;
+			const uint32_t levelRings = (uint32_t)(hats::getLevel(mXp) - before) * 50;
+
+			mIsPaid = false;
 			++mPlayed;
-			++mDry;
-			mCaptures += captures;
-			mCorrectVotes += correctVotes;
-			if (!won)
-				return 0;
-			++(wasSpy ? mSpyWins : mCrewWins);
+			if (!result.mIsHunt)
+				++mDry;
+			mCaptures += result.mCaptures;
+			mCorrectVotes += result.mCorrectVotes;
+			if (!result.mWon)
+				return levelRings;
+			if (!result.mIsHunt)
+				++(result.mWasSpy ? mSpyWins : result.mWasOther ? mOtherWins : mCrewWins);
 			if (mPaidDate != date)
 			{
 				mPaidDate = date;
 				mPaidWins = 0;
 			}
 			if (mPaidWins >= 3)
-				return 0;
+				return levelRings;
 			++mPaidWins;
-			return wasSpy ? 80 : 60;
+			mIsPaid = true;
+			return levelRings + (result.mWasSpy ? 80 : 60);
 		}
 	}
 }
@@ -8556,11 +8587,18 @@ namespace n3ds
 			return gRecord;
 		}
 
-		uint32_t onResult(bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes, uint32_t extraRings)
+		void setHat(int hat)
 		{
 			getRecord();
-			uint32_t rings = gRecord.onResult(quiz::getToday(), wasSpy, won, captures, correctVotes);
-			if (rings > 0)
+			gRecord.mHat = (uint32_t)hat;
+			saveRecord();
+		}
+
+		uint32_t onResult(const Record::Result& result, uint32_t extraRings)
+		{
+			getRecord();
+			uint32_t rings = gRecord.onResult(quiz::getToday(), result);
+			if (gRecord.mIsPaid)
 				rings += extraRings;
 			saveRecord();
 			if (rings > 0)

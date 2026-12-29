@@ -661,6 +661,16 @@ namespace n3ds
 			int mDizzyTicks = 0;
 			int mStinkTicks = 0;
 			std::vector<Job> mJobs;
+			// Hide and seek
+			bool mSeeks = false;
+			bool mSoughtFirst = false;	// From the start
+			int8_t mBehind = -1;		// That thing
+			uint8_t mDisguise = 0;		// Looks like one: its kind + 1
+			uint8_t mLastKind = 0;
+			int8_t mSearches = 0;		// A thing, or a player + hunt::PLAYER
+			int mSearchTicks = 0;
+			int mFinds = 0;
+			int8_t mFoundBy = -1;
 
 			int getRoom() const			{ return getRoomAt(mX, mY); }
 			int getDeck() const			{ return getRoom() / getMap().mPerDeck; }
@@ -704,12 +714,29 @@ namespace n3ds
 
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
 		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED, LEVER,
-			RIDE, RIDE_ENDS, ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED, VISIT, VISITED, VISITOR_LEAVES, LAUNCHED };
+			RIDE, RIDE_ENDS, ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED, VISIT, VISITED, VISITOR_LEAVES, LAUNCHED,
+			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS };
 		struct EventInfo { Event mEvent; int mWho; };
-		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS, JESTER, GLITCH, LOVERS, _NUM };
+		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS, JESTER, GLITCH, LOVERS, ALL_FOUND, STILL_HIDDEN, _NUM };
+
+		// Hide and seek, on the same maps (see "N3DSSpyHunt.cpp")
+		namespace hunt
+		{
+			enum class Kind : uint8_t { CRATE = 0, BARREL, MONITOR, PLANT, LAMP, VASE, CHEST, STATUE };
+			static const int NUM_KINDS = 8;
+			static constexpr float COPY_REACH = 80.0f;		// To turn into something
+			static const int HIDE_TICKS = 25 * TICKS;		// The seekers count
+			static const int CALL_EVERY = 40 * TICKS;		// Everybody who hides makes a noise
+			static const int CALL_TICKS = 5 * TICKS;		// For so long the map shows where that was
+			static const int PLAYER = 100;					// For what's searched: these are players that look like a thing
+			static constexpr float HEARING = 190.0f;
+		}
+		struct Thing { int mRoom = 0; int mX = 0; uint8_t mKind = 0; };
+		struct Call { float mX; int mDeck; uint32_t mTick; int mWho; };
 
 		struct Setup
 		{
+			bool mIsHunt = false;		// Spies are the seekers, then
 			int mPlayers = 10;
 			int mSpies = 2;
 			int mJobs = 5;
@@ -772,6 +799,19 @@ namespace n3ds
 			void update(const Input* inputs);			// One for each player, only those of humans matter
 			void apply(int player, const Command& command);		// Before the update
 			uint32_t getChecksum() const;				// The same on all consoles, or something's wrong
+
+			// Hide and seek
+			inline bool isHunt() const					{ return mSetup.mIsHunt; }
+			int getHuntTicks() const;
+			int getHuntTicksLeft() const;
+			inline int getHidingTicksLeft() const		{ return std::max(hunt::HIDE_TICKS - mPhaseTicks, 0); }
+			int countHidden() const;
+			inline const std::vector<Thing>& getThings() const	{ return mThings; }
+			inline const std::vector<Call>& getCalls() const	{ return mCalls; }		// Of the last few seconds
+			int getThingAt(int player, float reach = 24.0f) const;
+			int getSomebodyBehind(int thing) const;
+			int getSearchTarget(int player) const;
+			float getHeartbeat(int seeker, int& outWho) const;
 
 			inline Phase getPhase() const				{ return mPhase; }
 			bool wasFast() const						{ const Capsule* reported = getReported(); return nullptr != reported && !reported->mIsOld && reported->mTick + 15 * TICKS > mMeetingTick; }
@@ -1077,6 +1117,16 @@ namespace n3ds
 			void placeEveryone();
 
 			void updatePlaying(const Input* inputs);
+			void startHunt();
+			void placeThings();
+			bool isFree(int room, int x, int distance, float space = 1.0f) const;
+			void updateHunt(const Input* inputs);
+			void actInHunt(int index, const Input& input);
+			void find(int who, int by);
+			bool canSeeInHunt(int from, int to) const;
+			bool isSeekerNear(int index, float distance) const;
+			Input thinkAsHider(int bot);
+			Input thinkAsSeeker(int bot);
 			void move(int index, const Input& input);
 			void act(int index, const Input& input);
 			void useSkill(int index);
@@ -1101,7 +1151,7 @@ namespace n3ds
 			void findCornered();
 			void updateSkills(int index);
 			int findLook(int viewer, int as) const;		// Who's there and looks like that one, or -1
-			bool isBusy(const Player& player) const		{ return player.mStation >= 0 || player.mRepairs || player.mChecks || player.mWatch != 0; }
+			bool isBusy(const Player& player) const		{ return player.mStation >= 0 || player.mRepairs || player.mChecks || player.mWatch != 0 || player.mSearchTicks > 0; }
 			void capture(int spy, int victim);
 			void enterVent(int spy, int vent);
 			void leaveVent(int spy);
@@ -1187,6 +1237,29 @@ namespace n3ds
 			std::vector<Mind> mMinds;
 			std::vector<Capsule> mCapsules;
 			std::vector<Bomb> mBombs;
+			struct HuntMind
+			{
+				int mGoal = -1;				// A thing, or a player + hunt::PLAYER
+				int mRoom = -1;
+				bool mCopies = false;
+				bool mIsSettled = false;
+				bool mFlees = false;
+				float mSpot = 0.0f;
+				int mStay = 0;
+				int mPause = 0;
+				int mPatience = 0;
+				int mStuck = 0;
+				int mLastSeen = -1;
+				float mLastX = 0.0f;
+				int mLastDeck = 0;
+				std::vector<uint32_t> mSearched;
+				std::vector<uint32_t> mVisited;
+				uint32_t mFakes[MAX_PLAYERS] = { 0 };
+			};
+			std::vector<HuntMind> mHuntMinds;
+			std::vector<Thing> mThings;
+			std::vector<Call> mCalls;
+			int mNextCall = 0;
 			int mDoorTicks[MAX_ROOMS] = { 0 };
 			uint32_t mShutTick[MAX_ROOMS] = { 0 };	// The last time they were
 			Visitor mVisitor;
@@ -1261,17 +1334,34 @@ namespace n3ds
 			uint32_t mPaidWins = 0;
 			uint32_t mVisits = 0;			// How often Wawario came
 			int32_t mDry = 0;				// Rounds since then
+			uint32_t mOtherWins = 0;		// As neither of the crew nor a spy; older ones are among those of the crew
+			uint32_t mXp = 0;				// For the levels, see "N3DSSpyHats.h"
+			uint32_t mHat = 0;				// What's worn
+			uint32_t mLastXp = 0;			// By the last round. Not saved
+			bool mIsPaid = false;			// Whether the last round was one of those with rings. The same
 
 			std::string toText() const;
 			void fromText(const std::string& text);
 			inline bool isVisitDue() const	{ return mDry >= 3; }
 			void onVisit();
-			uint32_t onResult(uint32_t date, bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes);		// Returns the rings for it
+			struct Result
+			{
+				bool mWasSpy = false;
+				bool mWasOther = false;		// Neither of the crew nor a spy
+				bool mWon = false;
+				uint32_t mCaptures = 0;
+				uint32_t mCorrectVotes = 0;
+				uint32_t mJobs = 0;
+				bool mIsHunt = false;		// Hide and seek: brings XP and rings as well, but is no win as crew or spy
+				uint32_t mHuntXp = 0;
+			};
+			uint32_t onResult(uint32_t date, const Result& result);		// Returns the rings for it
 		};
 	#if defined(PLATFORM_3DS)
 		const Record& getRecord();
 		void onVisit();					// He's here! After that, he can also be sent to friends
-		uint32_t onResult(bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes, uint32_t extraRings);
+		void setHat(int hat);
+		uint32_t onResult(const Record::Result& result, uint32_t extraRings);
 	#endif
 	}
 }

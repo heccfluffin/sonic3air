@@ -37,6 +37,7 @@ namespace n3ds
 				DrawerTexture mTexture;
 				Vec2i mSize;
 				Vec2i mOrigin;
+				Vec2i mHead = Vec2i(-1, 0);		// The middle of its upper end, once somebody has asked for it
 			};
 
 		public:
@@ -51,8 +52,11 @@ namespace n3ds
 			// Characters from mods. They're drawn like one of the crew, with the number from here. -1 if there's no such one
 			int getCostume(const guests::Look& look);
 			void clearCostumes();
+			void setHat(bool badniks, int character, int hat);		// From then on, wherever they're drawn. 0 for none
+			void clearHats()					{ mHats.clear(); }
+			void drawHat(int hat, int frame, float x, float y, bool flip, const Color& color, float scale);		// On its own. The position is the middle of its lower end
 
-			void drawLogo(float ticks, int centerX, int y, const Color& color);
+			void drawLogo(bool isHunt, int centerX, int y, const Color& color);
 			inline bool hasRide(int room) const	{ return ((mGapsWithRide >> room) & 1) != 0; }
 			void drawRoom(int room, int x, int y, const Color& color, int from = 0, int width = spygame::ROOM_WIDTH);
 			void setBackdrop(int station);		// For its little game
@@ -66,6 +70,7 @@ namespace n3ds
 			void drawCapsule(float x, float y, const Color& color, float scale = 1.0f);
 			void drawDoctor(float ticks, float x, float y, const Color& color);		// Robotnik himself, in his Egg Mobile
 			void drawProp(props::Prop prop, float x, float y, bool flip, const Color& color, float scale = 1.0f);
+			void drawThing(int kind, float x, float y, const Color& color, const Vec2f& stretch = Vec2f(1.0f, 1.0f));		// For hide and seek
 			void makeHole(int room, int x);		// In the wall, in the shape of somebody who's jumped through it
 			void repairHoles();
 			void drawWawarioPortrait(const Recti& rect, bool laughs, const Color& color);
@@ -83,9 +88,11 @@ namespace n3ds
 			Picture* getNorbertPicture(uint8 frame, bool flip);
 			Picture* getCrewPicture(int character, Pose pose, float ticks, bool flip, int& outBottom);
 			Picture* getGuestPicture(int costume, Pose pose, float ticks, bool flip, int& outBottom);
+			void drawHatOn(bool badniks, int character, Picture& picture, float ticks, float x, float y, bool toRight, float size, const Color& color);
+			Picture* getHatPicture(int hat, int frame, bool flip);
 			static void draw(const Picture& picture, float x, float y, float size, const Color& color);
 			bool prepareRooms();
-			void prepareLogo();
+			void prepareLogo(bool isHunt);
 			void prepareParts();
 			void finishRoom(int room, const Bitmap& bitmap, int fromY, int bodyY);
 
@@ -99,7 +106,7 @@ namespace n3ds
 			std::unique_ptr<DrawerTexture> mColumns[ATLAS_COLUMNS];
 			struct Repair { int mColumn = 0; Recti mRect; std::vector<uint32> mPixels; };		// What was there before
 			std::vector<Repair> mRepairs;
-			std::unique_ptr<Picture> mLogo;
+			std::unique_ptr<Picture> mLogo[2];
 			bool mSkyIsOpaque = false;
 			std::unique_ptr<Picture> mSky;
 			std::unique_ptr<DrawerTexture> mParts;
@@ -107,6 +114,7 @@ namespace n3ds
 			std::unique_ptr<Picture> mDoctor[2];
 			std::unique_ptr<Picture> mFlicky[2][2];
 			std::unique_ptr<Picture> mProps[props::NUM_PROPS][2];
+			std::unique_ptr<Picture> mThings[hunt::NUM_KINDS];
 			std::unique_ptr<Picture> mBadniks[MAX_PLAYERS][2][2];
 			gear::BadnikPicture mBadnik;
 			uint32 mBadnikFaces[MAX_PLAYERS][16 * 16] = { { 0 } };
@@ -123,6 +131,8 @@ namespace n3ds
 			};
 			std::vector<std::unique_ptr<Costume>> mCostumes;
 			std::map<int, Rectf> mBounds;
+			std::map<int, int> mHats;				// By the character
+			std::map<int, std::unique_ptr<Picture>> mHatPictures;
 		};
 	}
 }

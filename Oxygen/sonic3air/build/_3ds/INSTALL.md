@@ -375,6 +375,12 @@ in zones you've already reached. They count in a normal game and in Act Select.
     **A**, the others choose "Join a ship". Everybody picks a character, and the captain picks the rest (also if all of you are spies together) and starts with **A**. Friends have light blue names.
     All of you need the very same build. If somebody leaves or loses the connection, a CPU takes over, and if it's the captain, everybody goes on alone from there.
   Saved in `savedata/3ds_eggspionage.txt`.
+  Every round brings XP, and new levels unlock hats for whoever you play as (**Y** in the lobby: the wardrobe). Everybody you play with sees them.
+- **Hide and Seek** (3DS menu, CHALLENGE, or "The game" in Eggspionage's lobby): on the same maps, for six to twenty. The seekers can't see anything for 25 seconds.
+  With **X** you hide behind something, with **Y** you turn into something and can creep around as it. Things don't walk, so don't let anybody see that!
+  Seekers look behind things with **X**, and only have to touch whoever runs around. Close to somebody hidden, they hear a heartbeat. Now and then
+  everybody makes a noise, shown as rings on the seekers' map. Teasing them with **L** does that as well, for more XP. Whoever gets found seeks, too.
+  Those who are still hidden at the end win, and the first seekers win if they find everybody. It brings XP for the same levels and hats.
 - **Robotnik's Capsule Machine** (3DS menu, Journal): something to do with all those vouchers. One voucher turns the crank of the gumball machine
   once (**A**), ten of them do it ten times (**X**), and each capsule has a little figure in it. There are 48: all the badniks and the cast, on four
   shelves (**Y**). Some are rare, and any of them can be a golden one. Doubles are paid back in rings, there are never more than three of them in a

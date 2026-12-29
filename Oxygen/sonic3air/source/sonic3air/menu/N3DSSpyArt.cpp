@@ -11,11 +11,13 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyArt.h"
+#include "sonic3air/menu/N3DSSpyThings.h"
 #include "sonic3air/menu/N3DSSpyRooms.h"
 #include "sonic3air/menu/N3DSSpyRides.h"
 #include "sonic3air/menu/N3DSSpyIcons.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/data/N3DSNorbert.h"
+#include "oxygen/platform/3ds/N3DSSpyHats.h"
 #include "sonic3air/data/N3DSNorbertArt.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/data/N3DSTitleCard.h"
@@ -514,14 +516,18 @@ namespace n3ds
 			for (auto& column : mColumns)
 				column.reset();
 			mSky.reset();
-			mLogo.reset();
+			mLogo[0].reset(), mLogo[1].reset();
 			mParts.reset();
 			mCapsule.reset();
 			mCostumes.clear();
+			mHats.clear();
+			mHatPictures.clear();
 			for (std::unique_ptr<Picture>& doctor : mDoctor)
 				doctor.reset();
 			for (auto& prop : mProps)
 				prop[0].reset(), prop[1].reset();
+			for (std::unique_ptr<Picture>& thing : mThings)
+				thing.reset();
 			for (auto& frame : mFlicky)
 			{
 				for (auto& picture : frame)
@@ -591,6 +597,7 @@ namespace n3ds
 		{
 			mCostumes.clear();
 			mBounds.clear();
+			mHats.clear();						// Their numbers belong to others from now on
 		}
 
 		Art::Picture* Art::getGuestPicture(int costume, Pose pose, float ticks, bool flip, int& outBottom)
@@ -793,10 +800,11 @@ namespace n3ds
 				outPixels[k] = (outPixels[k] & 0xff000000) | (dye(outPixels[k], member.mBody, member.mFur) & 0xffffff);
 		}
 
-		void Art::prepareLogo()
+		void Art::prepareLogo(bool isHunt)
 		{
 			// The title cards' letters in gold, with the doctor behind them and two who'd rather not be seen
-			mLogo.reset(new Picture());
+			std::unique_ptr<Picture>& result = mLogo[isHunt ? 1 : 0];
+			result.reset(new Picture());
 			const int WIDTH = 236;
 			const int HEIGHT = 52;
 			const int TEXT_Y = 25;
@@ -831,16 +839,17 @@ namespace n3ds
 			}
 
 			Bitmap word;
-			if (titlecard::drawWord("EGGSPIONAGE", word))
+			if (titlecard::drawWord(isHunt ? "HIDEANDSEEK" : "EGGSPIONAGE", word))
 			{
 				// Only what's bright in there belongs to the letters. Bolder here, and evenly spaced
 				std::vector<uint8> mask(WIDTH * HEIGHT, 0);
-				static const uint8 WIDTHS[11] = { 16, 16, 16, 16, 16, 8, 24, 16, 16, 16, 16 };
+				static const uint8 ALL_WIDTHS[2][11] = { { 16, 16, 16, 16, 16, 8, 24, 16, 16, 16, 16 }, { 16, 8, 16, 16, 16, 16, 16, 16, 16, 16, 16 } };
+				const uint8* const WIDTHS = ALL_WIDTHS[isHunt ? 1 : 0];
+				const auto getGap = [&](int k)  { return (isHunt && (k == 4 || k == 7)) ? 13 : 4; };		// In front of that letter
 				int inkFrom[11];
 				int inkTo[11];
 				int total = 0;
 				const auto isInk = [&](int x, int y)  { const uint32 pixel = word.getPixel(x, y);  return (pixel >> 24) != 0 && std::max(pixel & 0xff, (pixel >> 8) & 0xff) >= 0x60; };
-				const int GAP = 4;
 				for (int k = 0, from = 0; k < 11; from += WIDTHS[k], ++k)
 				{
 					inkFrom[k] = from + WIDTHS[k];
@@ -856,7 +865,7 @@ namespace n3ds
 							}
 						}
 					}
-					total += std::max(inkTo[k] - inkFrom[k], 0) + 1 + ((k > 0) ? GAP : 0);
+					total += std::max(inkTo[k] - inkFrom[k], 0) + 1 + ((k > 0) ? getGap(k) : 0);
 				}
 				int to = (WIDTH - total) / 2;
 
@@ -877,6 +886,7 @@ namespace n3ds
 
 				for (int k = 0; k < 11; ++k)
 				{
+					to += (k > 0) ? getGap(k) : 0;
 					for (int y = 0; y < word.getHeight(); ++y)
 					{
 						for (int x = inkFrom[k]; x < inkTo[k]; ++x)
@@ -886,7 +896,7 @@ namespace n3ds
 								mask[toX + (TEXT_Y + y) * WIDTH] = mask[toX + 1 + (TEXT_Y + y) * WIDTH] = 1;
 						}
 					}
-					to += inkTo[k] - inkFrom[k] + 1 + GAP;
+					to += inkTo[k] - inkFrom[k] + 1;
 				}
 				const auto isLetter = [&](int x, int y)  { return x >= 0 && y >= 0 && x < WIDTH && y < HEIGHT && mask[x + y * WIDTH] != 0; };
 				for (int y = 0; y < HEIGHT; ++y)
@@ -917,24 +927,23 @@ namespace n3ds
 					}
 				}
 			}
-			mLogo = makePicture(logo, Vec2i(WIDTH / 2, 0), false);
+			result = makePicture(logo, Vec2i(WIDTH / 2, 0), false);
 		}
 
-		void Art::drawLogo(float ticks, int centerX, int y, const Color& color)
+		void Art::drawLogo(bool isHunt, int centerX, int y, const Color& color)
 		{
-			if (!mLogo)
-				return;
-			draw(*mLogo, (float)centerX, (float)y, 1.0f, color);
-			(void)ticks;
+			if (!mLogo[isHunt ? 1 : 0])
+				prepareLogo(isHunt);
+			draw(*mLogo[isHunt ? 1 : 0], (float)centerX, (float)y, 1.0f, color);
 		}
 
 		bool Art::prepare()
 		{
 			if (mFailed)
 				return false;
-			if (!mLogo)
+			if (!mLogo[0])
 			{
-				prepareLogo();
+				prepareLogo(false);
 				return true;
 			}
 			if (mMapStep <= (int)getMapArt(mMap).mNumBatches)
@@ -1122,7 +1131,7 @@ namespace n3ds
 			{
 				const int frame = ((int)(ticks / 9.0f) & 1);
 				const auto& pictures = mBadniks[character % MAX_PLAYERS];
-				const Picture* picture = pictures[pictures[frame][0] ? frame : 0][toRight ? 1 : 0].get();
+				Picture* picture = pictures[pictures[frame][0] ? frame : 0][toRight ? 1 : 0].get();
 				if (nullptr == picture)
 					return;
 				const Picture& first = pictures[0][0] ? *pictures[0][0] : *picture;
@@ -1132,6 +1141,7 @@ namespace n3ds
 					y -= 7.0f - std::sin(ticks * 0.08f) * 2.5f;		// Those three fly
 				const float hop = (pose == Pose::WALK) ? std::fabs(std::sin(ticks * 0.16f)) * 3.0f : 0.0f;
 				draw(*picture, x, y - hop, size * scale, color);
+				drawHatOn(true, character, *picture, ticks, x, y - hop, toRight, size * scale, color);
 				return;
 			}
 			int bottom = 0;
@@ -1146,6 +1156,71 @@ namespace n3ds
 					draw(*tails, x, centerY, scale, color);
 			}
 			draw(*picture, x, centerY, scale, color);
+			if (pose != Pose::BALL)
+				drawHatOn(false, character, *picture, ticks, x, centerY, toRight, scale, color);
+		}
+
+		void Art::setHat(bool badniks, int character, int hat)
+		{
+			mHats[character * 2 + (badniks ? 1 : 0)] = hat;
+		}
+
+		Art::Picture* Art::getHatPicture(int hat, int frame, bool flip)
+		{
+			const hats::Info& info = hats::getInfo(hat);
+			if (info.mWidth == 0)
+				return nullptr;
+			frame = info.mMoves ? (frame & 1) : 0;
+			flip = flip && info.mTurns;
+			std::unique_ptr<Picture>& picture = mHatPictures[hat * 4 + frame * 2 + (flip ? 1 : 0)];
+			if (!picture)
+			{
+				Bitmap bitmap;
+				bitmap.create(info.mWidth, info.mHeight, 0);
+				hats::paint(hat, frame, (uint32_t*)bitmap.getData());
+				picture = makePicture(bitmap, Vec2i(info.mWidth / 2, info.mHeight), flip);
+			}
+			return picture.get();
+		}
+
+		void Art::drawHat(int hat, int frame, float x, float y, bool flip, const Color& color, float scale)
+		{
+			const Picture* picture = getHatPicture(hat, frame, flip);
+			if (nullptr != picture)
+				draw(*picture, x, y, scale, color);
+		}
+
+		void Art::drawHatOn(bool badniks, int character, Picture& picture, float ticks, float x, float y, bool toRight, float size, const Color& color)
+		{
+			if (mHats.empty())
+				return;
+			const auto it = mHats.find(character * 2 + (badniks ? 1 : 0));
+			if (it == mHats.end() || it->second == hats::NONE)
+				return;
+			if (picture.mHead.x < 0)
+			{
+				// Where's the head? The first few rows that aren't empty
+				const Bitmap& bitmap = picture.mTexture.accessBitmap();
+				int top = -1;
+				int sum = 0;
+				int count = 0;
+				for (int row = 0; row < picture.mSize.y && (top < 0 || row < top + 10); ++row)
+				{
+					for (int column = 0; column < picture.mSize.x; ++column)
+					{
+						if ((bitmap.getPixel(column, row) >> 24) < 0x80)
+							continue;
+						if (top < 0)
+							top = row;
+						sum += column;
+						++count;
+					}
+				}
+				picture.mHead = (count > 0) ? Vec2i(sum / count, top) : Vec2i(picture.mSize.x / 2, 0);
+			}
+			const hats::Info& info = hats::getInfo(it->second);
+			const float bob = (info.mDepth < 0) ? std::sin(ticks * 0.07f) * 1.5f : 0.0f;		// Some of them float
+			drawHat(it->second, (int)(ticks / 6.0f), x + (float)(picture.mHead.x - picture.mOrigin.x) * size * gStretch.x, y + ((float)(picture.mHead.y - picture.mOrigin.y + info.mDepth) + bob) * size * gStretch.y, !toRight, color, size);
 		}
 
 		Rectf Art::getBounds(bool badniks, int character)
@@ -1277,7 +1352,16 @@ namespace n3ds
 				int bottom = 0;
 				Picture* picture = getCrewPicture(character, Pose::STAND, 0.0f, false, bottom);
 				if (nullptr != picture)
-					draw(*picture, (float)(rect.x + rect.width / 2) - 1.0f, (float)(rect.y + picture->mOrigin.y), 1.0f, color);
+				{
+					// With a hat, it needs a bit more room above the head
+					const auto it = mHats.find(character * 2);
+					const hats::Info& hat = hats::getInfo((it != mHats.end()) ? it->second : 0);
+					const int down = clamp(hat.mHeight - hat.mDepth, 0, rect.height / 3);
+					const float x = (float)(rect.x + rect.width / 2) - 1.0f;
+					const float y = (float)(rect.y + picture->mOrigin.y + down);
+					draw(*picture, x, y, 1.0f, color);
+					drawHatOn(false, character, *picture, 0.0f, x, y, true, 1.0f, color);
+				}
 			}
 			drawer.popScissor();
 		}
@@ -1316,6 +1400,20 @@ namespace n3ds
 				picture = makePicture(bitmap, props::getOrigin(prop), flip);
 			}
 			draw(*picture, x, y, scale, color);
+		}
+
+		void Art::drawThing(int kind, float x, float y, const Color& color, const Vec2f& stretch)
+		{
+			std::unique_ptr<Picture>& picture = mThings[kind % hunt::NUM_KINDS];
+			if (!picture)
+			{
+				Bitmap bitmap;
+				things::paint(bitmap, kind);
+				picture = makePicture(bitmap, Vec2i(bitmap.getWidth() / 2, bitmap.getHeight() - 1), false);
+			}
+			gStretch = stretch;
+			draw(*picture, x, y, 1.0f, color);
+			gStretch = Vec2f(1.0f, 1.0f);
 		}
 
 		void Art::makeHole(int room, int x)
