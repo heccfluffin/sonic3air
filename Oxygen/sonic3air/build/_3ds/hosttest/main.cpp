@@ -6007,24 +6007,28 @@ static void spyRounds()
 				visits[due] += game.isWawarioAround() ? 1 : 0;
 			}
 		}
-		check(visits[0] >= 12 && visits[0] <= 30 && visits[1] >= 57, "Wawario comes in " + std::to_string(visits[0]) + " of 60 rounds, and in " + std::to_string(visits[1]) + " if he's due");
+		check(visits[0] >= 2 && visits[0] <= 15 && visits[1] >= 57, "Wawario comes in " + std::to_string(visits[0]) + " of 60 rounds, and in " + std::to_string(visits[1]) + " if he's due");
 		Record record;
 		record.fromText("eggspionage 1\ntotal=10 5 2 3 4\npaid=1 1\nvisits=0\n");
 		Record fresh;
 		fresh.fromText("eggspionage 1\ntotal=1 1 0 0 0\npaid=1 1\n");
-		bool works = record.isVisitDue() && !fresh.isVisitDue();
-		record.onVisit();
+		bool works = record.isVisitDue(1) && !fresh.isVisitDue(1);
+		record.onVisit(1);
 		record.onResult(1, makeResult(false, true));
-		works = works && !record.isVisitDue() && record.mVisits == 1;
-		for (int k = 0; k < 3; ++k)
+		works = works && !record.isVisitDue(1) && !record.isVisitDue(2) && record.mVisits == 1;
+		for (int k = 0; k < Record::VISIT_DUE_AFTER; ++k)
 		{
-			works = works && !record.isVisitDue();
+			works = works && !record.isVisitDue(2);
 			record.onResult(1, makeResult(false, true));
 			Record copy;
 			copy.fromText(record.toText());
-			works = works && copy.mDry == record.mDry;
+			works = works && copy.mDry == record.mDry && copy.mDueDate == 1;
 		}
-		check(works && record.isVisitDue(), "after three rounds without him, he's due, and whoever has never met him gets him right away");
+		works = works && !record.isVisitDue(1) && record.isVisitDue(2);
+		record.onResult(1, makeResult(false, true));
+		works = works && !record.isVisitDue(1);
+		record.onResult(1, makeResult(false, true));
+		check(works && record.isVisitDue(1), "after eight rounds without him, he's due, after ten if that was already the case that day, and whoever has never met him gets him right away");
 	}
 
 	// Wawario: comes, does his thing, and goes. Nobody stays stuck, and both consoles see the same

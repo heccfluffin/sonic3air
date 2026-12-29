@@ -335,7 +335,7 @@ namespace n3ds
 			setup.mHasRoles = mSpecials && !mIsHunt;
 			setup.mIsHunt = mIsHunt;
 			if (mLink == Link::NONE)
-				setup.mIsVisitDue = getRecord().isVisitDue();
+				setup.mIsVisitDue = isVisitDue();
 			setup.mWanted = (mLink == Link::NONE && setup.mHasRoles) ? mWanted : Role::NONE;
 			// Who's a badnik: in a mixed group that's up to each player, and to chance for the CPUs
 			for (int k = 0; k < MAX_PLAYERS; ++k)
@@ -1245,7 +1245,7 @@ namespace n3ds
 					settings.mCast = (uint8_t)mCast;
 					settings.mSize = (uint8_t)mSize;
 					settings.mRole = (uint8_t)mRole;
-					settings.mSpecials = (mSpecials ? 1 : 0) | (getRecord().isVisitDue() ? 2 : 0) | (mIsHunt ? 4 : 0);		// If the host has waited long enough for Wawario, he comes to everybody
+					settings.mSpecials = (mSpecials ? 1 : 0) | (isVisitDue() ? 2 : 0) | (mIsHunt ? 4 : 0);		// If the host has waited long enough for Wawario, he comes to everybody
 					settings.mMap = (uint8_t)mMapChoice;
 					session->setSettings(settings);
 				}

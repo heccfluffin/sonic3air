@@ -1333,7 +1333,10 @@ namespace n3ds
 			uint32_t mPaidDate = 0;			// The first three wins of a day bring rings
 			uint32_t mPaidWins = 0;
 			uint32_t mVisits = 0;			// How often Wawario came
+			static const constexpr int32_t VISIT_DUE_AFTER = 8;		// Rounds without him, then he comes for sure
+			static const constexpr int32_t VISIT_DUE_AGAIN = 10;	// The same, if that has already happened today
 			int32_t mDry = 0;				// Rounds since then
+			uint32_t mDueDate = 0;			// When he last came for sure
 			uint32_t mOtherWins = 0;		// As neither of the crew nor a spy; older ones are among those of the crew
 			uint32_t mXp = 0;				// For the levels, see "N3DSSpyHats.h"
 			uint32_t mHat = 0;				// What's worn
@@ -1342,8 +1345,8 @@ namespace n3ds
 
 			std::string toText() const;
 			void fromText(const std::string& text);
-			inline bool isVisitDue() const	{ return mDry >= 3; }
-			void onVisit();
+			inline bool isVisitDue(uint32_t date) const	{ return mDry >= ((mDueDate == date) ? VISIT_DUE_AGAIN : VISIT_DUE_AFTER); }
+			void onVisit(uint32_t date);
 			struct Result
 			{
 				bool mWasSpy = false;
@@ -1359,6 +1362,7 @@ namespace n3ds
 		};
 	#if defined(PLATFORM_3DS)
 		const Record& getRecord();
+		bool isVisitDue();				// Whether Wawario comes for sure in the next round
 		void onVisit();					// He's here! After that, he can also be sent to friends
 		void setHat(int hat);
 		uint32_t onResult(const Record::Result& result, uint32_t extraRings);

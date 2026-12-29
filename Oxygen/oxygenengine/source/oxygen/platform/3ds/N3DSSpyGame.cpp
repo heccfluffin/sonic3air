@@ -1591,7 +1591,7 @@ namespace n3ds
 			placeEveryone();
 			if (mSetup.mWantsVisitor)
 				mVisitTicks = 5 * TICKS;
-			else if (random(3) == 0 || mSetup.mIsVisitDue)
+			else if (random(8) == 0 || mSetup.mIsVisitDue)
 				mVisitTicks = (15 + (int)random(45)) * TICKS;
 			if (mSetup.mIsHunt)
 				startHunt();
@@ -8469,7 +8469,7 @@ namespace n3ds
 		std::string Record::toText() const
 		{
 			char text[256];
-			snprintf(text, sizeof(text), "eggspionage 1\ntotal=%u %u %u %u %u\npaid=%u %u\nvisits=%u\ndry=%d\nxp=%u %u %u\n", (unsigned)mPlayed, (unsigned)mCrewWins, (unsigned)mSpyWins, (unsigned)mCaptures, (unsigned)mCorrectVotes, (unsigned)mPaidDate, (unsigned)mPaidWins, (unsigned)mVisits, (int)mDry, (unsigned)mXp, (unsigned)mHat, (unsigned)mOtherWins);
+			snprintf(text, sizeof(text), "eggspionage 1\ntotal=%u %u %u %u %u\npaid=%u %u\nvisits=%u\ndry=%d\nxp=%u %u %u\ndue=%u\n", (unsigned)mPlayed, (unsigned)mCrewWins, (unsigned)mSpyWins, (unsigned)mCaptures, (unsigned)mCorrectVotes, (unsigned)mPaidDate, (unsigned)mPaidWins, (unsigned)mVisits, (int)mDry, (unsigned)mXp, (unsigned)mHat, (unsigned)mOtherWins, (unsigned)mDueDate);
 			return text;
 		}
 
@@ -8489,7 +8489,9 @@ namespace n3ds
 			const size_t position = text.find("visits=");		// Not in older ones
 			mVisits = (position == std::string::npos) ? 0 : (uint32_t)strtoul(text.c_str() + position + 7, nullptr, 10);
 			const size_t dry = text.find("dry=");				// The same. Whoever has played a lot and never met him doesn't have to wait any longer
-			mDry = (dry != std::string::npos) ? (int32_t)strtol(text.c_str() + dry + 4, nullptr, 10) : (mVisits == 0) ? (int32_t)std::min<uint32_t>(mPlayed, 3) : 0;
+			mDry = (dry != std::string::npos) ? (int32_t)strtol(text.c_str() + dry + 4, nullptr, 10) : (mVisits == 0) ? (int32_t)std::min<uint32_t>(mPlayed, (uint32_t)VISIT_DUE_AFTER) : 0;
+			const size_t due = text.find("due=");
+			mDueDate = (due == std::string::npos) ? 0 : (uint32_t)strtoul(text.c_str() + due + 4, nullptr, 10);
 			const size_t xp = text.find("xp=");
 			unsigned more[3] = { 0 };
 			if (xp != std::string::npos && sscanf(text.c_str() + xp, "xp=%u %u %u", &more[0], &more[1], &more[2]) == 3)
@@ -8502,8 +8504,10 @@ namespace n3ds
 				mXp = mPlayed * 25 + (mCrewWins + mSpyWins) * 25 + (mCaptures + mCorrectVotes) * 10;		// All the rounds from before there were levels count as well
 		}
 
-		void Record::onVisit()
+		void Record::onVisit(uint32_t date)
 		{
+			if (isVisitDue(date))
+				mDueDate = date;				// The next time today takes a bit longer
 			++mVisits;
 			mDry = -1;							// This round doesn't count
 		}
@@ -8563,10 +8567,15 @@ namespace n3ds
 			}
 		}
 
+		bool isVisitDue()
+		{
+			return getRecord().isVisitDue(quiz::getToday());
+		}
+
 		void onVisit()
 		{
 			getRecord();
-			gRecord.onVisit();
+			gRecord.onVisit(quiz::getToday());
 			saveRecord();
 		}
 
