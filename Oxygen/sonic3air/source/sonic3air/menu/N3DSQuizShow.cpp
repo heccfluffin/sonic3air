@@ -1196,7 +1196,7 @@ namespace n3ds
 			const Color white(1.0f, 1.0f, 1.0f, alpha);
 			const Color blue(0.65f, 0.85f, 1.0f, alpha);
 			int y = box.y + 9;
-			drawer.printText(global::mSonicFontB, Recti(200, y, 0, 10), mDaily ? (mRight >= DAILY_QUESTIONS ? String("PERFECT!  10 OF 10") : String(0, "%d OF %d RIGHT", mRight, DAILY_QUESTIONS)) : String(0, "%d RIGHT ANSWERS", mRight), 5, yellow);
+			drawer.printText(global::mSonicFontB, Recti(200, y, 0, 10), mDaily ? (mRight >= DAILY_QUESTIONS ? String("PERFECT!  10 OF 10") : String(0, "%d OF %d RIGHT", mRight, DAILY_QUESTIONS)) : String(0, (mRight == 1) ? "%d RIGHT ANSWER" : "%d RIGHT ANSWERS", mRight), 5, yellow);
 			y += 19;
 			drawer.printText(global::mOxyfontRegular, Recti(200, y, 0, 10), String(0, "%d points", mPoints), 5, white);
 			y += 18;
@@ -1280,7 +1280,7 @@ namespace n3ds
 				const Recti box(70, 82, 260, 66);
 				drawBox(drawer, box, Color(1.0f, 0.8f, 0.2f, alpha), Color(0.05f, 0.07f, 0.24f, alpha));
 				drawer.printText(global::mSonicFontB, Recti(200, box.y + 10, 0, 10), "LEAVE THE SHOW", 5, Color(1.0f, 0.85f, 0.25f, alpha));
-				drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 28, 0, 10), mDaily ? String("You can go on right here, later today") : String(0, "Your %d right answers count", mRight), 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 28, 0, 10), mDaily ? String("You can go on right here, later today") : String(0, (mRight == 1) ? "Your %d right answer counts" : "Your %d right answers count", mRight), 5, Color(1.0f, 1.0f, 1.0f, alpha));
 				drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 46, 0, 10), "A: Leave        B: Stay", 5, Color(1.0f, 1.0f, 0.6f, alpha));
 			}
 		}

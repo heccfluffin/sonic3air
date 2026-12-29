@@ -4165,7 +4165,7 @@ void N3DSMenu::render()
 					const n3ds::spygame::Record& record = n3ds::spygame::getRecord();
 					status = (record.mPlayed == 0) ? std::string("NEW!") : String(0, "%d WON", record.mCrewWins + record.mSpyWins).toStdString();
 					statusColor = Color(1.0f, 0.5f, 0.45f, tabAlpha);
-					description = "Up to ten of you on an airship, and one or two are spies! Do your jobs, talk, vote... or lie to everyone. An idea by celi.";
+					description = "Up to twenty on board, and up to four are spies! Do your jobs, talk, vote... or lie to everyone. An idea by celi.";
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_QUIZ)
 				{
@@ -4200,7 +4200,7 @@ void N3DSMenu::render()
 						status = "NEW SHOW!";
 					statusColor = Color(1.0f, 0.75f, 0.35f, tabAlpha);
 					if (mQuizChoice != 0)
-						description = String(0, "He won't stop asking until your third mistake. Just for fun and the record: %d right answers.", record.mBestEndless).toStdString();
+						description = String(0, "He won't stop asking until your third mistake. Just for fun. Your record: %d right.", record.mBestEndless).toStdString();
 					else if (record.mPaid)
 						description = String(0, "Today: %d right, %d points. New questions tomorrow, or try the endless show with Left / Right!", record.mRight, record.mPoints).toStdString();
 					else if (record.mAnswered > 0)
@@ -5431,11 +5431,11 @@ void N3DSMenu::renderCredits(float alpha)
 		},
 		{
 			{ "WHO'S THE SPY?, CORNERED!, FINAL ANSWER, WAWARIO'S THEME", "Claude", "Songs for this port, played by the instruments of the game itself" },
-			{ "MELODIES THEY BORROW FROM, WITH LOVE", "Falk, Toby Fox, David Javelosa, SEGA", "Ode to Shattered Illusions, the quiz of Deltarune, Mean Bean Machine, Team Chaotix" },
+			{ "MELODIES THEY BORROW FROM, WITH LOVE", "Falk, Toby Fox, David Javelosa, SEGA", "Ode to Shattered Illusions, Deltarune, Mean Bean Machine, Chaotix" },
 			{ "WAWARIO", "A fan character, let in by heccfluffin", "Nobody else would have. With the tune that has everybody's name in it" },
-			{ "ROLES IN EGGSPIONAGE, AND THE SONIC 1 BADNIKS WITH PARACHUTES", "Town of Us (eDonnes124), and T.I.S.", "Lots of roles are inspired by that mod for Among Us. The badniks were drawn by T.I.S." },
-			{ "ESPIO: THE SPRITES OF MANY PEOPLE", "Geo the Fox, Deebs, Tanuke, Radth, Silverbolt", "Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash, Cylent Nite, Sparks" },
-			{ "", "", "Darkshrine, T0ms0nic, Fox Omega, Bonzai, Damien, Zach \"Zin\" Furr, Tails Fox, MKAmeX, Motoroach, Dolphman" }
+			{ "ROLES IN EGGSPIONAGE, AND THE SONIC 1 BADNIKS WITH PARACHUTES", "Town of Us (eDonnes124), and T.I.S.", "The roles are inspired by that mod for Among Us. T.I.S. drew the badniks" },
+			{ "ESPIO: THE SPRITES OF MANY PEOPLE", "Geo the Fox, Deebs, Tanuke, Radth, Silverbolt", "Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash," },
+			{ "", "", "" }
 		}
 	};
 	for (int k = 0; k < 6; ++k)
@@ -5447,8 +5447,10 @@ void N3DSMenu::renderCredits(float alpha)
 		const Credit& credit = CREDITS[mCreditsPage][k];
 		if (credit.mWho[0] == 0)
 		{
-			// The rest of the names from above
-			drawer.printText(global::mOxyfontTiny, Recti(x, y + 1, 0, 10), credit.mNote, 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
+			// The rest of the names from above, next to the spark
+			static const char* NAMES[3] = { "Cylent Nite, Sparks, Darkshrine, T0ms0nic, Fox Omega, Bonzai,", "Damien, Zach \"Zin\" Furr, Tails Fox, MKAmeX, Motoroach,", "Dolphman" };
+			for (int i = 0; i < 3; ++i)
+				drawer.printText(global::mOxyfontTiny, Recti(x, y + i * 9 - 1, 0, 10), NAMES[i], 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
 			continue;
 		}
 		drawer.printText(global::mOxyfontTiny, Recti(x, y, 0, 10), credit.mWhat, 1, Color(0.6f, 0.9f, 1.0f, alpha * in));
