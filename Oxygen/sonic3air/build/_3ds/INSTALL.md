@@ -348,7 +348,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Tails (who isn't always right). You can leave with **B** and go on later the same day. Each right answer is worth 5 XP and
   10 rings for the Ring Bank, and all ten bring 25 XP more and a voucher. The endless show (Left / Right) goes on until the
   third mistake, just for the record. Saved in `savedata/3ds_quiz.txt`. You play as whoever is chosen for the Chaos Challenge.
-- **Eggspionage** (3DS menu, CHALLENGE; an idea by celi): six, eight, ten or fifteen of you aboard Robotnik's airship, one to three of them spies in disguise.
+- **Eggspionage** (3DS menu, CHALLENGE; an idea by celi): six to twenty of you aboard Robotnik's airship, one to four of them spies in disguise.
   You're one of them, the others are CPUs or friends. In the lobby you choose Sonic's friends, badniks or both, who you are, how many, and your part (or a surprise).
   Walk with the Circle Pad or the D-Pad, jump with **A** (also up to the ledges), do something with **X**; Up on a red spring and Down on a trapdoor
   lead to the other deck. The bottom screen has the map with your jobs. It shows where you've been, and everybody's head where you saw them last, with
@@ -356,10 +356,15 @@ in zones you've already reached. They count in a normal game and in Act Select.
   The crew wins by finishing all jobs or by throwing all spies off the ship.
   Spies lock somebody up with **Y**, turn off the lights with **L**, overheat the engine with **R**, use the vents with **X**, and have secret jobs (red
   crosses on the map); they win when there are as many of them as of the others, when nobody fixes the engine, or when all secret jobs are done.
-  With **special roles** (can be turned off in the lobby), some of you can do more. The crew: Noisemaker (everybody hears where they get locked up),
-  Engineer (uses the vents for ten seconds, repairs twice as fast), Tracker (**Y** next to somebody: always on the map until the next meeting), Scientist (a scanner
-  tells right away if somebody's locked up) and Guardian (as a Flicky, **Y** protects somebody once). The spies: Shapeshifter (**SELECT**: looks like somebody
-  else for 13 seconds) and Phantom (**SELECT**: invisible for 7 seconds, but can't lock anybody up meanwhile). In about one of five rounds, one of the CPU spies is Robotnik himself.
+  The **SABOTAGE** button on the bottom screen has the rest: cut the radio (no map, no job list, no vitals) or shut the doors of a room. While you do a job, you
+  only see the job, so somebody may well sneak up on you. The panel on the wall (vitals) tells who's still free.
+  With **special roles** (can be turned off in the lobby), some of you can do more, with **Y** or **SELECT**; the game tells you how when the round starts. Lots of them
+  are inspired by [Town of Us](https://github.com/eDonnes124/Town-Of-Us-R), a mod for Among Us.
+  The crew: Engineer, Medic, Noisemaker, Sheriff, Veteran, Tracker, Swapper, Detective, Scientist, Guardian. The spies: Morphling, Shapeshifter, Swooper, Phantom, Bomber,
+  Escapist, Hypnotist, Janitor, Viper. On nobody's side: the Jester (wants to be thrown out) and the Glitch (wants to be the last one). On top of that, somebody
+  can be a Lover, Bait, Giant, Mini, Shy, a Tiebreaker, have a sixth sense, or call a meeting from anywhere (Button Barry).
+  Rarely, a visitor drops in whom nobody has invited. His name is Wawario. He chooses somebody, and then he does something to them.
+  In about one of five rounds, one of the CPU spies is Robotnik himself.
   Report a capsule with **X**, or press the red button in the Dining Hall, and everybody meets. The bottom screen then has your notes (who you saw, where
   and when) and the page with things to say: tap one, or use the D-Pad and **A**. The four questions at the bottom of it are for everybody. **SELECT** goes from one page to the other. If somebody asks you
   something, there are answers taken from your own notes; the others go on talking meanwhile. **START** votes: tap somebody and THROW OUT, or NOBODY
@@ -667,6 +672,19 @@ Characters of the Extra Character Framework (like Amy, Mighty or Ray) and of MIS
 **Extra Slot** characters (the ones for "Extra Character Slots", also called ESU) can be on together with those, too: in Act Select, start the act with one of the game's own characters, and a page with the Extra Slot ones comes up. In Data Select, they're in the same list as the others.
 For the Standalone Characters Framework, press SELECT in an act to choose the character. Its TEMPLATES are only for making your own characters. They stay off, you don't need them to play.
 
+
+## Music and sprites in Eggspionage and Robotnik's Quiz
+
+- **"Who's the Spy?"** (meetings), **"Cornered!"** (when nearly everybody accuses the same one), **"Final Answer"** (Robotnik's Quiz) and **Wawario's theme** were composed
+  and arranged by Claude for this port. The game plays them with its own sound driver, and with instruments and drums from your ROM. They borrow from other songs, with love:
+  - "Cornered!": the mini-boss theme of Sonic 3 & Knuckles, and "Team Chaotix" from Sonic Heroes (Jun Senoue)
+  - "Final Answer": the quiz song of Deltarune's chapter 3 (Toby Fox), the boss theme of Sonic 3, "2 Player vs." from Dr. Robotnik's Mean Bean Machine
+    (David Javelosa), and the melody of "Ode to Shattered Illusions" from Sonic Before the Sequel (Falk)
+  - Wawario's theme: the tune of "Mario, Luigi, Wario, Waluigi, Wawario and Wawaluigi", and the style of Knuckles' theme from Sonic & Knuckles
+- **Espio's sprites:** Geo the Fox, Deebs, Tanuke, Radth, Silverbolt, Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash, Cylent Nite, Sparks, Darkshrine,
+  T0ms0nic, Fox Omega, Bonzai, Damien, Zach "Zin" Furr, Tails Fox, MKAmeX, Motoroach, Dolphman. Thank you!
+- **The Sonic 1 badniks** of the badnik prank, in the style of Sonic 3: made by T.I.S. Thank you!
+- **Wawario** is a fan character, let in by heccfluffin. His sprite was made for this port.
 
 ## Troubleshooting
 

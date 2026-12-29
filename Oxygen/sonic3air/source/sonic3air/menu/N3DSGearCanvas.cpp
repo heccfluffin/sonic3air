@@ -688,6 +688,24 @@ namespace n3ds
 					"....RRR..RR....R",
 					"................"
 				},
+				{	// PRANK_WAWARIO: who?!
+					"................",
+					"....KKKKKKK.....",
+					"...KOOYOYOOK....",
+					"..KOOOYYYOOOK...",
+					"..KOOOYOYOOOK...",
+					".KKKKKKKKKKKKK..",
+					".KSKKKSSSKKKSK..",
+					"..KSSSSSSSSSK...",
+					".KKKKSSSSSKKKK..",
+					"KKKKKKSSSKKKKKK.",
+					".KKKSSKKKSSKKK..",
+					"..KSRRRRRRRSK...",
+					"..KSRWWWWWRSK...",
+					"...KSRRRRRSK....",
+					"....KKKKKKK.....",
+					"................"
+				},
 				{	// PARTNER: two are more fun
 					"................",
 					"...KKKK.........",

@@ -303,6 +303,7 @@ namespace n3ds
 				((k == 0) ? setup.mCharacter : setup.mOthers[k]) = character % MAX_PLAYERS;
 			}
 			mGame.start(setup);
+			mMetWawario = false;
 			mCommands.clear();
 			mHasVoted = false;
 			mSayPause = 0.0f;
@@ -1046,6 +1047,7 @@ namespace n3ds
 					mPhrase = 0;
 					mShowsPhrases = true;
 					mChatBack = 0;
+					mNonsenseLines = 0;
 					mThinkPause = 0.0f;
 					mGroup = 1;
 					mStep = Step::PHRASE;
@@ -1167,7 +1169,14 @@ namespace n3ds
 			if (mState != State::GAME)
 				return;
 			if (mGame.getPhase() == Phase::PLAYING && mGame.getVisitor().mStage != Visitor::AWAY)
+			{
 				playMusic(MUSIC_WAWARIO);				// Everything stops for him
+				if (!mMetWawario)
+				{
+					mMetWawario = true;
+					onVisit();
+				}
+			}
 			else if (mGame.getPhase() == Phase::PLAYING)
 				playMusic((mGame.getSabotage() == Sabotage::ENGINE && mGame.getSabotageTicks() < 13 * TICKS) ? MUSIC_ALARM : MUSIC_MAPS[mArt.getMapIndex()]);
 			else if (isMeeting())
@@ -1374,7 +1383,7 @@ namespace n3ds
 						}
 						break;
 					case Event::VISIT:
-						mNotice = isMine ? "WAWARIO IS HERE!  AND HE'S LOOKING AT YOU!" : "WAWARIO IS HERE!  WHO IS HE AFTER?";
+						mNotice = isMine ? "WAWARIO WANTS YOU!" : "WAWARIO IS HERE!";
 						mNoticeTime = -2.0f;
 						mShake = 0.4f;
 						playSound(SFX_BOOM);
@@ -1384,7 +1393,7 @@ namespace n3ds
 							closeJob();
 						if (isMine || isVisible || mGame.getVisitor().mGag == Gag::SHOUT)
 						{
-							static const char* const MINE[(int)Gag::_NUM] = { "WAWARIO BONKED YOU!", "WAWARIO SITS ON YOU!", "WAWARIO TAKES YOU FOR A WALK!", "PHEW! YOU SMELL LIKE GARLIC NOW!", "WAWARIO SPUN YOU AROUND! LEFT IS RIGHT!", "WAWARIO DID A JOB FOR YOU?!", "\"WAAA! LOOK WHO IS HERE!\"", "UH-OH. HE'S WINDING UP..." };
+							static const char* const MINE[(int)Gag::_NUM] = { "WAWARIO BONKED YOU!", "WAWARIO SITS ON YOU!", "WAWARIO TAKES YOU FOR A WALK!", "PHEW! YOU SMELL LIKE GARLIC NOW!", "SPUN AROUND! LEFT IS RIGHT!", "WAWARIO DID A JOB FOR YOU?!", "\"WAAA! LOOK WHO IS HERE!\"", "UH-OH. HE'S WINDING UP..." };
 							static const char* const OTHERS[(int)Gag::_NUM] = { " GOT BONKED!", " IS FLAT NOW!", " IS BEING CARRIED AWAY!", " SMELLS LIKE GARLIC!", " IS VERY DIZZY!", " GOT SOME HELP?!", "! WAWARIO TELLS EVERYBODY: ", " IS IN BIG TROUBLE!" };
 							const int gag = (int)mGame.getVisitor().mGag;
 							mNotice = isMine ? std::string(MINE[gag]) : (mNames[mGame.getLook(mMe, info.mWho)] + OTHERS[gag]);
@@ -2183,7 +2192,15 @@ namespace n3ds
 			if (mGame.getPhase() == Phase::TALKING)
 			{
 				// Back to what's been said before. It stays there, even if somebody says something
-				const size_t lines = mGame.getLines().size();
+				const std::vector<int> chat = getChat();
+				const size_t lines = chat.size();
+				const int nonsense = (int)std::count_if(chat.begin(), chat.end(), [](int line) { return line < 0; });
+				if (nonsense > mNonsenseLines)
+				{
+					playSound(SFX_CAPTURE);			// Bonk! Here he is again
+					mShake = std::max(mShake, 0.25f);
+				}
+				mNonsenseLines = nonsense;
 				if (mChatBack > 0 && lines > mChatLines)
 					mChatBack += (int)(lines - mChatLines);
 				mChatLines = lines;
@@ -2981,13 +2998,29 @@ namespace n3ds
 			else if (visitor.mGag == Gag::SQUASH && visitor.mTicks < 24)
 			{
 				picture = props::WAWARIO_STOMP;
-				y -= std::sin((float)visitor.mTicks / 24.0f * 3.1416f) * 40.0f;
+				y -= std::sin((float)visitor.mTicks / 24.0f * 3.1416f) * 64.0f;
+			}
+			else if (visitor.mGag == Gag::SQUASH)
+			{
+				// He makes himself comfortable, and bounces a bit. There's somebody below him
+				picture = ((visitor.mTicks / 9) & 1) ? props::WAWARIO_SIT0 : props::WAWARIO_SIT1;
+				y -= 9.0f + std::fabs(std::sin((float)(visitor.mTicks - 24) * 0.17f)) * 4.0f;
 			}
 			else if (visitor.mGag == Gag::LAUNCH && visitor.mTicks < LAUNCH_TICKS + 12)
 				picture = (visitor.mTicks < LAUNCH_TICKS) ? (((visitor.mTicks / 3) & 1) ? props::WAWARIO_RUN2 : props::WAWARIO_RUN0) : props::WAWARIO_STOMP;
 			else
 				picture = ((visitor.mTicks / 7) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
 			mArt.drawProp(picture, visitor.mX - (float)left, y, !visitor.mToRight && runs, Color(1.0f, 1.0f, 1.0f, alpha));
+
+			// He can't keep his mouth shut, either. Everybody sees something else, but that's all he has to say anyway
+			static const char* const COMES[4] = { "WAWARIO TIIIME!", "NOBODY INVITED ME! WAHAHA!", "DID SOMEBODY SAY GARLIC?!", "IS THIS THE BUFFET?!" };
+			static const char* const LEAVES[4] = { "TEN OUT OF TEN! WAHAHA!", "I'M A GENIUS! WAHAHA!", "SAME TIME TOMORROW!", "WHO'S THE SPY? WHO CARES!" };
+			static const char* const GAGS[(int)Gag::_NUM] = { "HAVE A FIST!", "MIND THE BELLY!", "YOU'RE COMING WITH ME!", "PULL MY FINGER!", "MERRY-GO-WAWAAA!", "I CAN DO THAT, TOO!", "WAWAAAAAAAA!!!", "WAWARIOOOOO!!!" };
+			const int which = (int)(mGame.getTick() - (uint32_t)visitor.mTicks) & 3;
+			const char* line = (visitor.mStage == Visitor::COMES) ? ((visitor.mTicks < 150) ? COMES[which] : nullptr) : (visitor.mStage == Visitor::LEAVES) ? ((visitor.mTicks < 130) ? LEAVES[which] : nullptr) : GAGS[(int)visitor.mGag];
+			const int x = roundToInt(visitor.mX) - left;
+			if (nullptr != line && x > -20 && x < 420)
+				drawer.printText(global::mOxyfontSmall, Recti(clamp(x, 85, 315) + (((visitor.mTicks / 2) & 1) ? 1 : -1), roundToInt(y) - ((visitor.mGag == Gag::CARRY && visitor.mStage == Visitor::ACTS) ? 122 : 88), 0, 10), line, 5, withAlpha(0xffe040, alpha));
 		}
 
 		void Show::renderPeople(float alpha)
@@ -3006,25 +3039,44 @@ namespace n3ds
 					const int look = mGame.getLook(mMe, k);			// Everybody else sees who they want to be
 					const int costume = (mGame.getPlayer(mMe).mHypnoTicks > 0) ? look : (player.mLooksLike >= 0 && !mGame.getPlayer(mMe).mIsOut) ? player.mLooksLike : k;
 					const float size = getSize(mGame.getPlayer(costume).mModifier);
-					const float x = player.mX - (float)left;
-					const float y = player.mY - (float)top;
+					const Visitor& visitor = mGame.getVisitor();
+					const bool isWithHim = (visitor.mStage == Visitor::ACTS && visitor.mTarget == k && !player.mIsOut);
+					const bool isWhirled = (isWithHim && visitor.mGag == Gag::DIZZY);
+					const float whirl = isWhirled ? (float)visitor.mTicks * 0.3f : 0.0f;
+					const float x = isWhirled ? (visitor.mX + std::cos(whirl) * 44.0f - (float)left) : (player.mX - (float)left);		// Round and round
+					const float y = player.mY - (float)top - (isWhirled ? (14.0f + std::sin(whirl) * 7.0f) : 0.0f);
 					if (shown <= 0.0f || x < -40.0f || x > 440.0f || y < -10.0f || y > 290.0f || player.mVent >= 0 || (player.mWasThrown && k != mMe))
 						continue;
 					const Color color(1.0f, 1.0f, 1.0f, shown);
 					if (pass == 0)
 					{
+						// Whoever has been sat on is as flat as a pancake, and pops up again
+						Vec2f stretch(1.0f, 1.0f);
+						if (visitor.mGag == Gag::SQUASH && visitor.mTarget == k && !player.mIsOut)
+						{
+							if (visitor.mStage == Visitor::ACTS && visitor.mTicks >= 24)
+								stretch = Vec2f(2.3f + 0.12f * std::sin((float)(visitor.mTicks - 24) * 0.34f), 0.24f);
+							else if (visitor.mStage == Visitor::LEAVES && visitor.mTicks < 50)
+							{
+								const float way = (float)visitor.mTicks / 50.0f;
+								const float height = 1.0f - 0.76f * std::cos(way * 14.0f) * (1.0f - way);
+								stretch = Vec2f(1.0f + (1.0f - height) * 1.5f, height);
+							}
+						}
 						if (player.mIsOut)
 							mArt.drawFlicky(mClock * 60.0f + (float)(k * 7), x, y - 8.0f + std::sin(mClock * 5.0f + (float)k) * 2.0f, player.mToRight, Color(1.0f, 1.0f, 1.0f, shown * 0.85f));
 						else
 						{
 							Pose pose = Pose::STAND;
-							if (!player.mOnGround && player.mRolling)
+							if (isWhirled)
+								pose = Pose::HURT;
+							else if (!player.mOnGround && player.mRolling)
 								pose = Pose::BALL;
 							else if (std::fabs(player.mSpeedX) > 0.3f || !player.mOnGround)
 								pose = Pose::WALK;
 							else if (player.mStation >= 0 || player.mRepairs)
 								pose = Pose::WORK;
-							mArt.drawCharacter(mIsBadnik[costume], mFigure[costume], pose, mWalked[k], x, y, player.mToRight, (k == mMe && player.mModifier == Modifier::SHY && player.mStillTicks > 2 * TICKS) ? Color(1.0f, 1.0f, 1.0f, shown * 0.45f) : color, size);
+							mArt.drawCharacter(mIsBadnik[costume], mFigure[costume], pose, mWalked[k], x, y, player.mToRight, (k == mMe && player.mModifier == Modifier::SHY && player.mStillTicks > 2 * TICKS) ? Color(1.0f, 1.0f, 1.0f, shown * 0.45f) : color, size, stretch);
 						}
 						const bool knowsShield = (player.mMedic >= 0 && !player.mIsOut && (player.mMedic == mMe || mGame.getPlayer(mMe).mIsOut));
 						const bool isAlert = (player.mRole == Role::VETERAN && player.mActiveTicks > 0 && (k == mMe || mGame.getPlayer(mMe).mIsOut));
@@ -3074,6 +3126,8 @@ namespace n3ds
 						}
 						continue;
 					}
+					if (isWithHim && (visitor.mGag == Gag::SQUASH || visitor.mGag == Gag::CARRY || isWhirled))
+						continue;			// It's down there somewhere
 					int nameY = roundToInt(y) - (player.mIsOut ? 24 : (size > 1.0f) ? 70 : (size < 1.0f) ? 42 : 54);
 					const int nameWidth = global::mOxyfontTiny.getWidth(mNames[look]);
 					for (bool isFree = false; !isFree && nameY > 30; )
@@ -3234,11 +3288,15 @@ namespace n3ds
 			renderStatus(20 + ((sabotage != Sabotage::NONE) ? 18 : 0), alpha);
 			if (me.mIsOut)
 			{
-				if (mCaught >= 0.0f && mCaught < 5.0f)
+				// The way to space comes first
+				const bool wasLaunched = (mLaunchWho == mMe);
+				if (mCaught >= 0.0f && mCaught < (wasLaunched ? 7.5f : 5.0f) && (!wasLaunched || mLaunchTime > 2.3f))
 				{
-					drawBox(drawer, Recti(60, 60, 280, 44), withAlpha(RED, alpha), withAlpha(NAVY, alpha * 0.92f));
-					drawer.printText(global::mSonicFontB, Recti(200, 68, 0, 10), me.mWasThrown ? "THROWN OUT" : "LOCKED UP", 5, withAlpha(RED, alpha));
-					drawer.printText(global::mOxyfontSmall, Recti(200, 87, 0, 10), me.mIsSpy ? "But even a Flicky can peck at wires: SABOTAGE is still there!" : "But you go on as a Flicky, and your jobs still count!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+					const std::string text = me.mIsSpy ? "But even a Flicky can peck at wires: SABOTAGE is still there!" : "But you go on as a Flicky, and your jobs still count!";
+					const int width = std::max(global::mOxyfontSmall.getWidth(text) + 20, 280);
+					drawBox(drawer, Recti(200 - width / 2, 60, width, 44), withAlpha(RED, alpha), withAlpha(NAVY, alpha * 0.92f));
+					drawer.printText(global::mSonicFontB, Recti(200, 68, 0, 10), wasLaunched ? "GONE WITH A TWINKLE" : me.mWasThrown ? "THROWN OUT" : "LOCKED UP", 5, withAlpha(RED, alpha));
+					drawer.printText(global::mOxyfontSmall, Recti(200, 87, 0, 10), text, 5, Color(1.0f, 1.0f, 1.0f, alpha));
 				}
 				if (hints.empty())
 					drawer.printText(global::mOxyfontSmall, Recti(200, 208, 0, 10), canSpeedUp() ? "Hold R: faster        START: leave" : "START: leave", 5, Color(1.0f, 1.0f, 1.0f, alpha * 0.8f));
@@ -3400,28 +3458,101 @@ namespace n3ds
 			}
 		}
 
+		std::vector<int> Show::getChat() const
+		{
+			// If Wawario has been here, he thinks he's part of the meeting. Nobody listens, and nothing he says counts, so it's only made up on the screen:
+			//  a negative number is what he has to say after that line. Every console comes to the same nonsense
+			std::vector<int> chat;
+			const std::vector<Line>& lines = mGame.getLines();
+			int last = -1;
+			int count = 0;
+			for (int k = 0; k < (int)lines.size(); ++k)
+			{
+				chat.push_back(k);
+				if (!mMetWawario || k < 1 || count >= 7 || (last >= 0 && k - last < 3))
+					continue;
+				const uint32 dice = ((lines[k].mTick + (uint32)k * 77u) * 2654435761u) >> 16;
+				if (last >= 0 && dice % 5 > 1)
+					continue;
+				last = k;
+				++count;
+				if (mGame.getTick() > lines[k].mTick + 40)
+					chat.push_back(-1 - k);
+			}
+			return chat;
+		}
+
+		std::string Show::getNonsense(int line) const
+		{
+			static const char* const HELLOS[] = { "WAHAHA! DID YOU MISS ME?!", "WAWARIO IS HERE! YOU CAN START NOW!", "MOVE OVER! THIS IS MY CHAIR!", "A MEETING?! AND NOBODY ORDERED PIZZA?!" };
+			static const char* const BLAMES[] = {
+				"IT WAS %! I SAW NOTHING!", "%! YOU SMELL LIKE A SPY! OR LIKE FISH!", "THROW OUT %! I WANT THAT CHAIR!", "% ATE MY GARLIC! GUILTY!",
+				"I SAW % WALKING! WITH FEET!", "% IS TWO BADNIKS IN A TRENCH COAT!", "MY LEFT SHOE SAYS IT'S %!", "% BLINKED! TWICE! WHO DOES THAT?!",
+				"HARD EVIDENCE: % IS UGLY! WAHAHA!", "IT'S %! OR %! OR BOTH! OR ME!", "% OWES ME NINE BILLION RINGS!", "I ASKED A CRATE. THE CRATE SAYS: %!",
+				"%, WHERE WERE YOU IN 1994?!", "% BREATHES VERY SUSPICIOUSLY!", "I VOTE FOR %! ELEVEN TIMES!", "I SAT ON %. FELT LIKE A ROBOT!" };
+			static const char* const NONSENSE[] = {
+				"I WAS IN THE FRIDGE! ALL DAY!", "WHO'S THE SPY? IS IT A SANDWICH?", "I DID ALL THE JOBS! WITH MY BUTT!", "OBJECTION! I'M HUNGRY!",
+				"CAN WE VOTE FOR LUNCH INSTEAD?", "WAAAAAAAAAAAAAAAA!", "I'M NOT THE SPY! I'M THE BOSS!", "THE VENTS ARE TOO SMALL! I TRIED! TWICE!",
+				"I FARTED! DON'T TELL ANYBODY!", "THIS TABLE TASTES TERRIBLE!", "IF I'M THE SPY, WHERE'S MY MONEY?!", "I PRESSED THE BUTTON! WHICH BUTTON? ALL OF THEM!",
+				"SHHH! I'M THINKING! ...DONE! NOTHING!", "I CAN COUNT TO WAWA!" };
+			uint32 dice = mGame.getLines()[line].mTick * 40503u + (uint32)line * 2654435761u;
+			const auto roll = [&dice](uint32 range)
+			{
+				dice = dice * 1103515245u + 12345u;
+				return (dice >> 16) % range;
+			};
+			if (line == 1)
+				return HELLOS[roll(sizeof(HELLOS) / sizeof(HELLOS[0]))];
+			if (roll(5) < 2)
+				return NONSENSE[roll(sizeof(NONSENSE) / sizeof(NONSENSE[0]))];
+			std::string text = BLAMES[roll(sizeof(BLAMES) / sizeof(BLAMES[0]))];
+			std::vector<int> names;
+			for (int k = 0; k < mGame.getNumPlayers(); ++k)
+			{
+				if (!mGame.getPlayer(k).mIsOut)
+					names.push_back(k);
+			}
+			for (size_t at = text.find('%'); at != std::string::npos && !names.empty(); at = text.find('%'))
+			{
+				const size_t which = roll((uint32)names.size());
+				text.replace(at, 1, mNames[names[which]]);
+				names.erase(names.begin() + which);
+			}
+			return text;
+		}
+
 		void Show::renderChat(const Recti& rect, float alpha)
 		{
 			// Others on the left, the player on the right, and the newest at the bottom
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			drawBox(drawer, rect, Color(0.3f, 0.36f, 0.62f, alpha), Color(0.04f, 0.05f, 0.16f, alpha * 0.92f));
 			const std::vector<Line>& lines = mGame.getLines();
-			const int last = (int)lines.size() - mChatBack;
+			const std::vector<int> chat = getChat();
+			const int last = (int)chat.size() - mChatBack;
 			const int first = std::max(last - CHAT_ROWS, 0);
 			const int height = (rect.height - 3) / CHAT_ROWS;
 			for (int k = first; k < last; ++k)
 			{
-				const Line& line = lines[k];
+				const bool isWawario = (chat[k] < 0);
+				Line line = lines[isWawario ? (-1 - chat[k]) : chat[k]];
+				const std::string text = isWawario ? getNonsense(-1 - chat[k]) : getLineText(line);
+				if (isWawario)
+				{
+					line.mTick += 40;
+					line.mSay = Say::NONE;
+					line.mFrom = line.mWho = -1;
+					line.mIsDirect = false;
+				}
+				const std::string name = isWawario ? std::string("WAWARIO") : mNames[line.mFrom];
 				const int y = rect.y + 2 + (k - first) * height;
 				const bool isMine = (line.mFrom == mMe);
 				const bool isAboutMe = (line.mWho == mMe);
-				const bool isNew = (k == (int)lines.size() - 1);
+				const bool isNew = (k == (int)chat.size() - 1);
 				const bool isStrong = (line.mSay == Say::WITNESS || line.mSay == Say::FOUND || line.mSay == Say::PROOF || line.mSay == Say::VENTED || line.mSay == Say::TAMPER || line.mSay == Say::SELFREPORT || line.mSay == Say::ALLWRONG);
 				const bool isHardOne = isHard(line.mSay) || line.mSay == Say::ALLWRONG;
 				const Color textColor = isStrong ? withAlpha(0xffa098, alpha) : Color(1.0f, 1.0f, 1.0f, alpha);
 
 				const int most = rect.width - 52;
-				const std::string text = getLineText(line);
 				Font* font = &global::mOxyfontSmall;
 				std::string second;
 				if (font->getWidth(text) > most)
@@ -3434,8 +3565,8 @@ namespace n3ds
 						second = text.substr(split + 1);
 				}
 				const std::string top = second.empty() ? text : text.substr(0, text.length() - second.length() - 1);
-				const bool isReporter = (line.mFrom == mGame.getCaller());
-				const int nameWidth = global::mOxyfontTiny.getWidth(mNames[line.mFrom]) + (isReporter ? (Board::ICON_SIZE + 4) : 0);
+				const bool isReporter = !isWawario && (line.mFrom == mGame.getCaller());
+				const int nameWidth = global::mOxyfontTiny.getWidth(name) + (isReporter ? (Board::ICON_SIZE + 4) : 0);
 				const int width = std::max({ font->getWidth(top), second.empty() ? 0 : font->getWidth(second), nameWidth }) + 10;
 				const Recti bubble(isMine ? (rect.x + rect.width - 32 - width) : (rect.x + 32), y, width, height - 1);
 
@@ -3445,6 +3576,8 @@ namespace n3ds
 				Color fill = isMine ? Color(0.08f, 0.30f, 0.20f, light) : isNew ? Color(0.22f, 0.28f, 0.54f, light) : Color(0.12f, 0.15f, 0.33f, light);
 				if (isAboutMe)
 					fill = isNew ? Color(0.52f + 0.1f * std::sin(mClock * 7.0f), 0.40f, 0.08f, light) : Color(0.36f, 0.28f, 0.08f, light);
+				if (isWawario)
+					fill = Color(0.30f, 0.10f, 0.42f, light);
 				if (isHardOne)
 				{
 					// Those hit the table
@@ -3455,10 +3588,13 @@ namespace n3ds
 				drawer.drawRect(Recti(bubble.x, bubble.y + 1, bubble.width, bubble.height - 2), fill);
 				for (int i = 0; i < 4; ++i)
 					drawer.drawRect(Recti(isMine ? (bubble.x + bubble.width + i) : (bubble.x - 1 - i), bubble.y + 9 + i, 1, 7 - i * 2 + ((i == 3) ? 1 : 0)), fill);
-				mArt.drawPortrait(mIsBadnik[line.mFrom], mFigure[line.mFrom], Recti(isMine ? (rect.x + rect.width - 28) : (rect.x + 3), y, 25, height - 1), Color(1.0f, 1.0f, 1.0f, light));
+				if (isWawario)
+					mArt.drawWawarioPortrait(Recti(rect.x + 3, y, 25, height - 1), isNew && ((int)(mClock * 8.0f) & 1), Color(1.0f, 1.0f, 1.0f, light));
+				else
+					mArt.drawPortrait(mIsBadnik[line.mFrom], mFigure[line.mFrom], Recti(isMine ? (rect.x + rect.width - 28) : (rect.x + 3), y, 25, height - 1), Color(1.0f, 1.0f, 1.0f, light));
 
 				const int x = bubble.x + 5;
-				drawer.printText(global::mOxyfontTiny, Recti(x, y + (second.empty() ? 2 : 0), 0, 8), mNames[line.mFrom], 4, getNameColor(line.mFrom, light));
+				drawer.printText(global::mOxyfontTiny, Recti(x, y + (second.empty() ? 2 : 0), 0, 8), name, 4, isWawario ? withAlpha(0xffe040, light) : getNameColor(line.mFrom, light));
 				if (isReporter)
 					renderReporter(x + nameWidth - Board::ICON_SIZE, y + (second.empty() ? 1 : 0), light);
 				if (second.empty())

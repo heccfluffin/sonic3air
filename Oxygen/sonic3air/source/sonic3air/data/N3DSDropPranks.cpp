@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSDropPranks.h"
+#include "sonic3air/data/N3DSClassicBadniks.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSPrankTools.h"
@@ -53,7 +54,7 @@ namespace n3ds
 
 			struct Parachute
 			{
-				int mKind = 0;
+				int mKind = 0;			// From CLASSIC on, it's one from Sonic 1
 				Vec2f mPosition;		// The feet of whoever hangs on it
 				float mStartX = 0.0f;
 				int mTicks = 0;
@@ -65,6 +66,9 @@ namespace n3ds
 			const int FIRST_BADNIK = 80;
 			const int BADNIK_STEP = 190;
 			const int NUM_BADNIKS = 6;
+			const int CLASSIC = 1000;
+			int gFirstClassic = 0;
+			int gNumClassic = 0;
 			const float HOVER = 44.0f;	// Those that fly let go up there
 
 			Kind gKind = Kind::NONE;
@@ -168,11 +172,14 @@ namespace n3ds
 
 			void dropBadnik()
 			{
+				// Every other one is a guest from the first game
+				const bool isClassic = ((gNumClassic + gFirstClassic) & 1) != 0;
 				int kind = roll(madeact::Act::NUM_GUEST_KINDS);
 				for (int tries = 0; tries < madeact::Act::NUM_GUEST_KINDS && !madeguests::isReadyToDrop(kind); ++tries)
 					kind = (kind + 1) % madeact::Act::NUM_GUEST_KINDS;
-				if (!madeguests::isReadyToDrop(kind))
-					return;
+				if (isClassic || !madeguests::isReadyToDrop(kind))
+					kind = CLASSIC + (gFirstClassic + (gNumClassic / 2) * 3) % classicbadniks::NUM_KINDS;		// A different one each time
+				++gNumClassic;
 				Parachute parachute;
 				parachute.mKind = kind;
 				const float ahead = clamp(getSpeed() * 60.0f, -300.0f, 300.0f) + (isFacingLeft() ? -1.0f : 1.0f) * (float)(70 + roll(60));
@@ -196,14 +203,17 @@ namespace n3ds
 					++parachute.mTicks;
 					parachute.mPosition.x = parachute.mStartX + std::sin((float)parachute.mTicks * 0.05f) * 9.0f;
 					parachute.mPosition.y += 1.7f;
-					const float below = madeguests::isFlying(parachute.mKind) ? HOVER : 0.0f;
+					const float below = ((parachute.mKind >= CLASSIC) ? classicbadniks::isFlying(parachute.mKind - CLASSIC) : madeguests::isFlying(parachute.mKind)) ? HOVER : 0.0f;
 					const bool isSolid = robotnikraid::isSolid(roundToInt(parachute.mPosition.x), roundToInt(parachute.mPosition.y + below));
 					parachute.mWasFree |= !isSolid;
 					if (!isSolid || !parachute.mWasFree || parachute.mPosition.y < character.y - 150.0f || left < 60)
 						continue;
 					float ground = parachute.mPosition.y + below;
 					findGround(roundToInt(parachute.mPosition.x), roundToInt(ground) - 10, 14, ground);
-					madeguests::drop(parachute.mKind, roundToInt(parachute.mPosition.x), roundToInt(ground));
+					if (parachute.mKind >= CLASSIC)
+						classicbadniks::drop(parachute.mKind - CLASSIC, parachute.mPosition.x, ground - below);
+					else
+						madeguests::drop(parachute.mKind, roundToInt(parachute.mPosition.x), roundToInt(ground));
 					parachute.mPosition.y = ground - below;
 					parachute.mLanded = 1;
 					gearsounds::play(Sound::TAP);
@@ -225,7 +235,12 @@ namespace n3ds
 			gRandom = (uint32)(svcGetSystemTick() >> 6) | 1;
 			visitjobs::preparePictures();
 			if (kind == Kind::BADNIKS)
+			{
 				prepareBadniks();
+				classicbadniks::prepare();
+				gFirstClassic = roll(classicbadniks::NUM_KINDS);
+				gNumClassic = 0;
+			}
 		}
 
 		bool update(int frame, int left)
@@ -243,8 +258,12 @@ namespace n3ds
 			const bool landed = updateParachutes(left);
 			if (gIsOwnAct)
 				madeguests::update(gOwnAct);
+			classicbadniks::update();
 			if (left == 1)
+			{
 				madeguests::removeDropped();		// In a puff of smoke
+				classicbadniks::clear(true);
+			}
 			return landed;
 		}
 
@@ -265,11 +284,12 @@ namespace n3ds
 			{
 				if (gIsOwnAct)
 					madeguests::draw(gOwnAct, camera.x, camera.y);
+				classicbadniks::draw();
 				for (Parachute& parachute : gParachutes)
 				{
 					const Vec2f& p = parachute.mPosition;
 					if (parachute.mLanded == 0)
-						parachute.mHeight = madeguests::drawFalling(parachute.mKind, roundToInt(p.x) - camera.x, roundToInt(p.y) - camera.y, 0x9e10);
+						parachute.mHeight = (parachute.mKind >= CLASSIC) ? classicbadniks::drawFalling(parachute.mKind - CLASSIC, roundToInt(p.x) - camera.x, roundToInt(p.y) - camera.y, 0x9e10) : madeguests::drawFalling(parachute.mKind, roundToInt(p.x) - camera.x, roundToInt(p.y) - camera.y, 0x9e10);
 					// It folds up and is gone
 					const float share = (float)parachute.mLanded / 40.0f;
 					visitjobs::drawPicture(visitjobs::PARACHUTE, p.x + share * 14.0f, p.y - (float)parachute.mHeight * (1.0f - share) + 4.0f, 0x9e0f, Color(1.0f, 1.0f, 1.0f, saturate((1.0f - share) * 2.0f)),
@@ -287,6 +307,7 @@ namespace n3ds
 					madeguests::clear();
 				else
 					madeguests::removeDropped();
+				classicbadniks::clear(false);
 			}
 			gKind = Kind::NONE;
 			gPeels.clear();

@@ -4940,7 +4940,7 @@ namespace n3ds
 		std::string Record::toText() const
 		{
 			char text[160];
-			snprintf(text, sizeof(text), "eggspionage 1\ntotal=%u %u %u %u %u\npaid=%u %u\n", (unsigned)mPlayed, (unsigned)mCrewWins, (unsigned)mSpyWins, (unsigned)mCaptures, (unsigned)mCorrectVotes, (unsigned)mPaidDate, (unsigned)mPaidWins);
+			snprintf(text, sizeof(text), "eggspionage 1\ntotal=%u %u %u %u %u\npaid=%u %u\nvisits=%u\n", (unsigned)mPlayed, (unsigned)mCrewWins, (unsigned)mSpyWins, (unsigned)mCaptures, (unsigned)mCorrectVotes, (unsigned)mPaidDate, (unsigned)mPaidWins, (unsigned)mVisits);
 			return text;
 		}
 
@@ -4957,6 +4957,8 @@ namespace n3ds
 			mCorrectVotes = values[4];
 			mPaidDate = values[5];
 			mPaidWins = values[6];
+			const size_t position = text.find("visits=");		// Not in older ones
+			mVisits = (position == std::string::npos) ? 0 : (uint32_t)strtoul(text.c_str() + position + 7, nullptr, 10);
 		}
 
 		uint32_t Record::onResult(uint32_t date, bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes)
@@ -4991,6 +4993,23 @@ namespace n3ds
 			const char* const FILE_PATH = "sdmc:/3ds/sonic3air/savedata/3ds_eggspionage.txt";
 			Record gRecord;
 			bool gLoaded = false;
+
+			void saveRecord()
+			{
+				const std::string text = gRecord.toText();
+				filewriter::writeFile(FILE_PATH, std::vector<uint8_t>(text.begin(), text.end()), [](bool success, uint32_t)
+				{
+					if (!success)
+						RMX_LOG_INFO("Eggspionage: could not save " << FILE_PATH);
+				});
+			}
+		}
+
+		void onVisit()
+		{
+			getRecord();
+			++gRecord.mVisits;
+			saveRecord();
 		}
 
 		const Record& getRecord()
@@ -5016,12 +5035,7 @@ namespace n3ds
 			uint32_t rings = gRecord.onResult(quiz::getToday(), wasSpy, won, captures, correctVotes);
 			if (rings > 0)
 				rings += extraRings;
-			const std::string text = gRecord.toText();
-			filewriter::writeFile(FILE_PATH, std::vector<uint8_t>(text.begin(), text.end()), [](bool success, uint32_t)
-			{
-				if (!success)
-					RMX_LOG_INFO("Eggspionage: could not save " << FILE_PATH);
-			});
+			saveRecord();
 			if (rings > 0)
 				ringbank::payBonus(rings);
 			return rings;

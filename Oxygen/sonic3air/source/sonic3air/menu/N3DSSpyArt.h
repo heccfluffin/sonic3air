@@ -57,11 +57,12 @@ namespace n3ds
 			void setBackdrop(int station);		// For its little game
 			void drawSky(int x, const Recti& rect, const Color& color);
 			// The feet are at the position
-			void drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color, float scale = 1.0f);
+			void drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color, float scale = 1.0f, const Vec2f& stretch = Vec2f(1.0f, 1.0f));
 			void drawPortrait(bool badniks, int character, const Recti& rect, const Color& color);		// The head
 			void drawCapsule(float x, float y, const Color& color);
 			void drawDoctor(float ticks, float x, float y, const Color& color);		// Robotnik himself, in his Egg Mobile
-			void drawProp(props::Prop prop, float x, float y, bool flip, const Color& color);
+			void drawProp(props::Prop prop, float x, float y, bool flip, const Color& color, float scale = 1.0f);
+			void drawWawarioPortrait(const Recti& rect, bool laughs, const Color& color);
 			void drawFlicky(float ticks, float x, float y, bool toRight, const Color& color);
 
 			void getFace(bool badniks, int character, uint32* outPixels);		// 16 x 16, for the map

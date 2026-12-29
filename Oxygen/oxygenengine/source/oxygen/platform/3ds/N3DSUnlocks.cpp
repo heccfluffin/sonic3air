@@ -15,7 +15,9 @@
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
+#include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
+#include "oxygen/platform/3ds/N3DSSpyGame.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -102,6 +104,7 @@ namespace n3ds
 				mMedalLevel = state.mMedalLevel;
 				mHasPet = (state.mBadniks > 0);
 				mHasEmeralds = (state.mEmeralds >= chaos::EMERALD_SET);
+				mKnowsWawario = state.mKnowsWawario;
 				return false;
 			}
 
@@ -139,6 +142,13 @@ namespace n3ds
 				outNews.mKind = News::Kind::PET;
 				return true;
 			}
+			if (!mKnowsWawario && state.mKnowsWawario)
+			{
+				mKnowsWawario = true;
+				outNews.mKind = News::Kind::PRANK;
+				outNews.mValue = friends::PRANK_WAWARIO;
+				return true;
+			}
 			// Of what's for sale, only the best: with a lot of rings at once, it would never stop otherwise
 			const uint32_t newVaults = vaults & ~(mVaults | state.mVaults);
 			mVaults |= vaults;
@@ -173,8 +183,8 @@ namespace n3ds
 			if (!mHasStarted && mSparks == 0)
 				return std::string();
 			char text[256];
-			snprintf(text, sizeof(text), "started=%d\nvaults=%u\nupgrades=%u\nprizes=%u\nmedal=%d\npet=%d\nemeralds=%d\nsparks=%u\nspark=%u\n", mHasStarted ? 1 : 0, (unsigned)mVaults, (unsigned)mUpgrades,
-					 (unsigned)mPrizes, mMedalLevel, mHasPet ? 1 : 0, mHasEmeralds ? 1 : 0, (unsigned)mSparks, (unsigned)mSparkDate);
+			snprintf(text, sizeof(text), "started=%d\nvaults=%u\nupgrades=%u\nprizes=%u\nmedal=%d\npet=%d\nemeralds=%d\nwawario=%d\nsparks=%u\nspark=%u\n", mHasStarted ? 1 : 0, (unsigned)mVaults, (unsigned)mUpgrades,
+					 (unsigned)mPrizes, mMedalLevel, mHasPet ? 1 : 0, mHasEmeralds ? 1 : 0, mKnowsWawario ? 1 : 0, (unsigned)mSparks, (unsigned)mSparkDate);
 			return text;
 		}
 
@@ -194,6 +204,7 @@ namespace n3ds
 			mMedalLevel = (int)read("medal");
 			mHasPet = (read("pet") != 0);
 			mHasEmeralds = (read("emeralds") != 0);
+			mKnowsWawario = (read("wawario") != 0);
 			mSparks = read("sparks");
 			mSparkDate = read("spark");
 		}
@@ -213,6 +224,7 @@ namespace n3ds
 			state.mMedalLevel = challenges::getLevel(challenges::get().mXp);
 			state.mBadniks = badniks::get().getNumKinds();
 			state.mEmeralds = chaos::get().mEmeralds;
+			state.mKnowsWawario = spygame::getRecord().mVisits > 0;
 
 			const std::string before = gLog.toText();
 			const bool result = gLog.take(state, outNews);

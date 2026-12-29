@@ -856,11 +856,13 @@ namespace n3ds
 			drawer.popScissor();
 		}
 
+		static Vec2f gStretch(1.0f, 1.0f);		// For somebody who's been sat on
+
 		void Art::draw(const Picture& picture, float x, float y, float size, const Color& color)
 		{
 			if (picture.mSize.x <= 0)
 				return;
-			const Rectf rect((float)roundToInt(x - (float)picture.mOrigin.x * size), (float)roundToInt(y - (float)picture.mOrigin.y * size), (float)picture.mSize.x * size, (float)picture.mSize.y * size);
+			const Rectf rect((float)roundToInt(x - (float)picture.mOrigin.x * size * gStretch.x), (float)roundToInt(y - (float)picture.mOrigin.y * size * gStretch.y), (float)picture.mSize.x * size * gStretch.x, (float)picture.mSize.y * size * gStretch.y);
 			EngineMain::instance().getDrawer().drawRect(rect, const_cast<DrawerTexture&>(picture.mTexture), color);
 		}
 
@@ -916,8 +918,10 @@ namespace n3ds
 			return (member.mBody == 3) ? getNorbertPicture(frame, flip) : getActorPicture(character, actor.getFrame(frame), flip);
 		}
 
-		void Art::drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color, float scale)
+		void Art::drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color, float scale, const Vec2f& stretch)
 		{
+			gStretch = stretch;
+			struct Reset { ~Reset()  { gStretch = Vec2f(1.0f, 1.0f); } } reset;
 			if (badniks)
 			{
 				const int frame = ((int)(ticks / 9.0f) & 1);
@@ -938,7 +942,7 @@ namespace n3ds
 			Picture* picture = getCrewPicture(character, pose, ticks, !toRight, bottom);
 			if (nullptr == picture)
 				return;
-			const float centerY = y - (float)bottom * scale;
+			const float centerY = y - (float)bottom * scale * stretch.y;
 			if (character < FIRST_COSTUME && getMember(character).mBody == 1 && pose != Pose::BALL && pose != Pose::HURT)
 			{
 				Picture* tails = getActorPicture(character, mActors[1].getTails((int)ticks, false), !toRight);
@@ -984,7 +988,7 @@ namespace n3ds
 				draw(*picture, x, y, 1.0f, color);
 		}
 
-		void Art::drawProp(props::Prop prop, float x, float y, bool flip, const Color& color)
+		void Art::drawProp(props::Prop prop, float x, float y, bool flip, const Color& color, float scale)
 		{
 			std::unique_ptr<Picture>& picture = mProps[prop][flip ? 1 : 0];
 			if (!picture)
@@ -995,7 +999,16 @@ namespace n3ds
 				props::paint(bitmap, props::getOrigin(prop).x, props::getOrigin(prop).y, prop);
 				picture = makePicture(bitmap, props::getOrigin(prop), flip);
 			}
-			draw(*picture, x, y, 1.0f, color);
+			draw(*picture, x, y, scale, color);
+		}
+
+		void Art::drawWawarioPortrait(const Recti& rect, bool laughs, const Color& color)
+		{
+			// Too big for it, like for everything
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			drawer.pushScissor(rect);
+			drawProp(laughs ? props::WAWARIO_LAUGH1 : props::WAWARIO_LAUGH0, (float)(rect.x + rect.width / 2), (float)(rect.y + rect.height) + 17.0f, false, color, 0.56f);
+			drawer.popScissor();
 		}
 
 		void Art::drawFlicky(float ticks, float x, float y, bool toRight, const Color& color)

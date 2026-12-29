@@ -3551,7 +3551,16 @@ namespace
 				full.mKnowsMischief = false;
 				check(readNote(plainData.data(), plainData.size(), mischief) && !mischief.mKnowsMischief && readNote(mischiefData.data(), mischiefData.size(), mischief) && mischief.mKnowsMischief && mischief.mKnowsPartners && mischief.mBuild == 1234,
 					  "a note says whether the fifth page of pranks is known");
-				check(PRANK_SCRIBBLES == NUM_PRANKS - 1 && readPrankNews(makePrankNews(PRANK_SCRIBBLES, PrankResult::CAUGHT), prankOfNews, resultOfNews) && prankOfNews == PRANK_SCRIBBLES && resultOfNews == PrankResult::CAUGHT, "news about the scribbles arrive");
+				check(PRANK_WAWARIO == NUM_PRANKS - 1 && readPrankNews(makePrankNews(PRANK_WAWARIO, PrankResult::WENT_OFF), prankOfNews, resultOfNews) && prankOfNews == PRANK_WAWARIO && resultOfNews == PrankResult::WENT_OFF, "news about Wawario arrive");
+				{
+					Note visitor;
+					const std::vector<uint8_t> without = makeNote(full);
+					full.mKnowsWawario = true;
+					const std::vector<uint8_t> with = makeNote(full);
+					full.mKnowsWawario = false;
+					check(readNote(without.data(), without.size(), visitor) && !visitor.mKnowsWawario && readNote(with.data(), with.size(), visitor) && visitor.mKnowsWawario && !visitor.mKnowsMischief, "a note says whether Wawario can come");
+				}
+				check(readPrankNews(makePrankNews(PRANK_SCRIBBLES, PrankResult::CAUGHT), prankOfNews, resultOfNews) && prankOfNews == PRANK_SCRIBBLES && resultOfNews == PrankResult::CAUGHT, "news about the scribbles arrive");
 				full.mKnowsMoreJobs = true;
 				const std::vector<uint8_t> moreData = makeNote(full);
 				check(!got.mKnowsGolden && !makeNote(got).empty(), "no golden Switcheroo for older builds");

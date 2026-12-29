@@ -30,6 +30,7 @@
 #include "sonic3air/data/N3DSKnucklesShow.h"
 #include "sonic3air/data/N3DSDropPranks.h"
 #include "sonic3air/data/N3DSMischief.h"
+#include "sonic3air/data/N3DSWawario.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSPrankTools.h"
@@ -110,7 +111,8 @@ namespace n3ds
 				{ "HICCUPS",		"hic! Water helps",						"gave you the hiccups. HIC!",				1500 },
 				{ "LIGHTS OUT",		"somebody's at the switch",				"turned the lights off. Find the switch!",	1500 },
 				{ "BEE SWARM",		"they sting whoever stands around",		"kicked a beehive. RUN!",					1320 },
-				{ "SCRIBBLES",		"a marker, all over the screen",		"found a marker. Hold still!",				1080 }
+				{ "SCRIBBLES",		"a marker, all over the screen",		"found a marker. Hold still!",				1080 },
+				{ "WAWARIO",		"nobody knows what he'll do. Nobody",	"sent you... wait. Who is THAT?!",			1500 }		// Usually over sooner
 			};
 			float gGameSpeed = 1.0f;			// Robotnik's remote control
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture
@@ -176,7 +178,8 @@ namespace n3ds
 				"I scared you SO much, you got HICCUPS!",
 				"I didn't pay the electricity bill! Hoho!",
 				"BEES! Not even a badnik! Just BEES!",
-				"I'm an ARTIST! Your screen is my CANVAS!"
+				"I'm an ARTIST! Your screen is my CANVAS!",
+				nullptr				// Even Robotnik won't have anything to do with him
 			};
 			int gRobotnikFrames = -1;		// Not loaded yet
 			int gRobotniksLast = -1;		// Never the same one twice in a row
@@ -1398,6 +1401,8 @@ namespace n3ds
 					visitjobs::stop();
 				if (isMischief(gCurrent))
 					mischief::stop();
+				if (gCurrent == friends::PRANK_WAWARIO)
+					wawarioprank::stop();
 				gPoof = 0;
 				if (gGuest.holdsCharacter() && emu().readMemory8(0xffffb020) == 0x0e)
 					emu().writeMemory8(0xffffb020, 0x0f);		// Let go
@@ -2635,6 +2640,8 @@ namespace n3ds
 					droppranks::start((gCurrent == friends::PRANK_BANANA) ? droppranks::Kind::BANANAS : droppranks::Kind::BADNIKS);
 				else if (isMischief(gCurrent))
 					mischief::start((mischief::Kind)(gCurrent - friends::PRANK_BUTTONS + 1), next.mFrom);
+				else if (gCurrent == friends::PRANK_WAWARIO)
+					wawarioprank::start(next.mJob);
 				if (next.mIsBack && isHunt(gCurrent))
 					gear::showNotice(next.mFrom, (gCurrent == friends::PRANK_BANISH) ? "didn't forget: the hole is back!" : "still has that trip for you!");
 				else if (gIsRobotniks)
@@ -2687,7 +2694,7 @@ namespace n3ds
 					tell((uint8)gCurrent, friends::PrankResult::WENT_OFF, gFromId);
 			}
 
-			bool hasToBeHit(int prank)  { return prank == friends::PRANK_VINES || prank == friends::PRANK_SPRINGS || prank == friends::PRANK_WEIGHT || prank == friends::PRANK_BANANA || isHunt(prank); }
+			bool hasToBeHit(int prank)  { return prank == friends::PRANK_VINES || prank == friends::PRANK_SPRINGS || prank == friends::PRANK_WEIGHT || prank == friends::PRANK_BANANA || prank == friends::PRANK_WAWARIO || isHunt(prank); }
 
 			uint8 gMusicBefore = 0;
 
@@ -3451,6 +3458,13 @@ namespace n3ds
 				if (gFrames >= WARNING_FRAMES && !mischief::update(gFrames - WARNING_FRAMES, getLength() - gFrames))
 					end();
 			}
+			else if (gCurrent == friends::PRANK_WAWARIO)
+			{
+				if (gFrames >= WARNING_FRAMES && !wawarioprank::update(getLength() - gFrames))
+					end();
+				else if (wawarioprank::hasHappened())
+					onHappened();
+			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
 				if (gFrames == WARNING_FRAMES || gFrames == getLength() - 48)
@@ -3624,6 +3638,11 @@ namespace n3ds
 				if (gFrames >= WARNING_FRAMES)
 					mischief::draw(gFrames - WARNING_FRAMES, getLength() - gFrames);
 			}
+			else if (gCurrent == friends::PRANK_WAWARIO)
+			{
+				if (gFrames >= WARNING_FRAMES)
+					wawarioprank::draw();
+			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
 				drawShrunk();
@@ -3730,6 +3749,8 @@ namespace n3ds
 				default:
 					if (isMischief(gCurrent))
 						mischief::render(drawer, width, height, frames, left);
+					else if (gCurrent == friends::PRANK_WAWARIO)
+						wawarioprank::render(drawer, width, height);
 					break;
 			}
 		}

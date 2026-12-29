@@ -28,6 +28,7 @@ namespace n3ds
 			int mMedalLevel = 1;
 			int mBadniks = 0;				// Kinds that were caught
 			uint32_t mEmeralds = 0;			// Won in Chaos Challenges, for a save
+			bool mKnowsWawario = false;		// Met him in Eggspionage, and that opens a prank
 		};
 
 		struct News
@@ -58,6 +59,7 @@ namespace n3ds
 			int mMedalLevel = 0;
 			bool mHasPet = false;
 			bool mHasEmeralds = false;		// Until they are gone again
+			bool mKnowsWawario = false;
 			uint32_t mSparks = 0;
 			uint32_t mSparkDate = 0;
 		};

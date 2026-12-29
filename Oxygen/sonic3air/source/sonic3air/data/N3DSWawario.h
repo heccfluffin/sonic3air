@@ -1,0 +1,32 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: the secret prank. Whoever has met Wawario in Eggspionage can send him to a friend: he runs into their level with
+*	a song of his own, does something silly to them, laughs about it and leaves. Nobody loses anything, except for their dignity
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+#include <rmxbase.h>
+
+class Drawer;
+
+
+namespace n3ds
+{
+	namespace wawarioprank
+	{
+		void start(uint8 gag);			// 0 for any
+		bool update(int left);			// Before each frame of the game, false once he's gone
+		bool hasHappened();
+		void draw();					// After it, in the level
+		void render(Drawer& drawer, int width, int height);		// On top of everything
+		void stop();
+	}
+}
+
+#endif

@@ -111,6 +111,8 @@ namespace n3ds
 			void renderReveal(float alpha);
 			void renderResult(float alpha);
 			void renderChat(const Recti& rect, float alpha);
+			std::vector<int> getChat() const;
+			std::string getNonsense(int line) const;
 			void renderEverybody(int y, float alpha);
 			void renderVoters(float alpha);
 			void renderReporter(int x, int y, float alpha);
@@ -126,6 +128,7 @@ namespace n3ds
 			bool mLoaded = false;
 			bool mLeaving = false;
 			uint8 mMusic = 0;
+			bool mMetWawario = false;		// In this round
 			int mCorneredTicks = 0;
 			int mLaunchWho = -1;		// Somebody on the way to space, thanks to Wawario
 			float mLaunchTime = 0.0f;
@@ -202,6 +205,7 @@ namespace n3ds
 			float mThinkPause = 0.0f;
 			int mChatBack = 0;					// How many lines the chat has been scrolled back
 			size_t mChatLines = 0;
+			int mNonsenseLines = 0;
 			int mMyRoom = 0;					// Where the player says they've been
 			int mWho = 0;
 			int mPlace = 0;

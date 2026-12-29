@@ -1,13 +1,14 @@
 # "Cornered!", what Eggspionage's meetings switch to when nearly everybody accuses the same one. D minor, and in a hurry.
 # It's the tune of "Who's the spy?" (meeting.py), chased.
 # In the middle, the song of this very game's mini-bosses joins the chase: its creeping half steps, and the tune that breaks out of them, both reworked.
+# And before the end, the detectives arrive: a verse and the chorus of "Team Chaotix" (Sonic Heroes), reworked as well.
 # Writes a file for the game's own sound driver: python3 cornered.py cornered.smps
 # There's no sound in here, only numbers: the driver takes the instruments that most of the game's songs share, and the drums, from the player's ROM.
 import re, sys
 
 E8 = 11                                   # Frames of an eighth note: 164 beats per minute
 BAR = 8 * E8
-BARS = 48
+BARS = 60
 N = {n: i for i, n in enumerate('C C# D Eb E F F# G G# A Bb B'.split())}; N.update({'Db': 1, 'D#': 3, 'Gb': 6, 'Ab': 8, 'A#': 10})
 def p(s): return N[s[:-1]] + 12 * (int(s[-1]) + 1)
 def notes(s): return [(float(a), p(n), float(l)) for a, n, l in re.findall(r'([\d.]+)([A-G][#b]?\d),([\d.]+)', s)]
@@ -36,9 +37,9 @@ KICK, SNARE, TOM1, TOM2, TOM3, TOM4, LOWHIT, HIT, HIGHHIT, CRASH = 0x86, 0x81, 0
 BOOM = 0x9d                               # Carnival Night's kick, the biggest one there is, for the start of a bar
 
 # Chords: the bass, its seventh, and what's on top of it. With a | there are two in a bar
-CH = {'Dm': ('D2', 10, 'A3 D4 F4'), 'Bb': ('Bb1', 9, 'Bb3 D4 F4'), 'C': ('C2', 10, 'G3 C4 E4'), 'Am': ('A1', 10, 'A3 C4 E4'), 'Gm': ('G1', 10, 'Bb3 D4 G4'), 'A7': ('A1', 10, 'G3 C#4 E4'),
+CH = {'G7': ('G1', 10, 'G3 B3 D4'), 'A': ('A1', 12, 'A3 C#4 E4'), 'Ab': ('Ab1', 12, 'Ab3 C4 Eb4'), 'Dm': ('D2', 10, 'A3 D4 F4'), 'Bb': ('Bb1', 9, 'Bb3 D4 F4'), 'C': ('C2', 10, 'G3 C4 E4'), 'Am': ('A1', 10, 'A3 C4 E4'), 'Gm': ('G1', 10, 'Bb3 D4 G4'), 'A7': ('A1', 10, 'G3 C#4 E4'),
       'F': ('F1', 9, 'A3 C4 F4'), 'Bo': ('B1', 9, 'B3 D4 F4'), 'C#o': ('C#2', 9, 'G3 C#4 E4'), 'Dm6b': ('D2', 9, 'Bb3 D4 F4'), 'Dm6': ('D2', 9, 'B3 D4 F4')}
-PROG = ('Dm Dm|C Bb A7 ' + 'Dm Dm Bb C Dm Dm Gm A7 ' + 'Dm Bb C Am Dm Bb Gm A7 ' + 'Bb C Dm Dm|C Bb C F A7 ' + 'Dm Dm6b Dm6 Dm6b Dm Gm|Dm Dm|Bb A7 ' + 'Gm A7 Dm Bb Gm C A7 A7 ' + 'Bb Bo C C#o').split()
+PROG = ('Dm Dm|C Bb A7 ' + 'Dm Dm Bb C Dm Dm Gm A7 ' + 'Dm Bb C Am Dm Bb Gm A7 ' + 'Bb C Dm Dm|C Bb C F A7 ' + 'Dm Dm6b Dm6 Dm6b Dm Gm|Dm Dm|Bb A7 ' + 'Gm A7 Dm Bb Gm C A7 A7 ' + 'Dm|F Dm|Gm Dm|Bb Gm ' + 'Dm F G7 A Dm F G7 A7 ' + 'Bb Bo C C#o').split()
 assert len(PROG) == BARS
 def chord(b, a): c = PROG[b % BARS].split('|'); return CH[c[-1] if a >= 4 else c[0]]
 def tones(b, a, octaves): return sorted(p(x) + o for x in chord(b, a)[2].split() for o in octaves)
@@ -79,9 +80,17 @@ TRAP = {0: '0G5,.5 .5A5,.5 1Bb5,1 2D5,1 3G5,1 4Bb5,.5 4.5A5,.5 5G5,1 6D5,1.8', 1
         4: '0Bb5,.5 .5A5,.5 1G5,1 2D5,1 3G5,1 4A5,.5 4.5Bb5,.5 5D6,1 6Bb5,1.8', 5: '0C6,.5 .5Bb5,.5 1G5,1 2E5,1 3G5,1 4E5,.5 4.5G5,.5 5C6,1 6G5,1.8', 6: '0A5,1.4 1.5C#6,1.4 3E6,1 4C#6,1.4 5.5A5,1.4 7G5,1', 7: '0A5,.5 .5G5,.5 1E5,.5 1.5C#5,.5 2G5,.5 2.5E5,.5 3C#5,.5 3.5A4,.5 4C#5,.5 4.5E5,.5 5G5,.5 5.5A5,.5 6C#6,1.8'}
 lead(36, TRAP, FAIR, 0x02); second(36, TRAP, STAB, 0x07)
 
+# ----- The detectives are on the case: questions with a pause after each of them, a riff that everybody plays together...
+CASE = {0: '1D5,.9 2D5,.9 3C5,.9 4D5,1.9 6D5,.9 7C5,.9', 1: '0D5,1.4 2D5,1.9 4F5,.45 4.5G5,.45 5F5,.9 6A5,.9 7A5,.95', 2: '0A5,.9 1D5,.9 2D5,.9 3C5,.9 4F5,1.4 5.5F5,1.4 7G5,.95', 3: '0G5,.9 1F5,.9 2G5,.9 3Ab5,1.9 5G5,.9 6D5,.9 7F5,.9'}
+lead(44, CASE, LEAD, 0x01); second(44, CASE, STAB, 0x06)
+# ... and the verdict
+VERDICT = {0: '0D6,3.8 4F6,1.9 6E6,1.9', 1: '0G5,1.9 2A5,.9 3G5,1.9 5F5,2.8', 2: '0G5,.9 1F5,1.9 3G5,1.9 5F5,1.9 7A5,1', 3: '0A5,4.8 5C#6,.9 6E6,.9 7C#6,.9',
+           4: '0D6,1.9 2F6,1.9 4E6,.9 5D6,.9 6C6,.9 7Bb5,.9', 5: '0G5,1.9 2A5,.9 3G5,1.9 5F5,.9 6A5,.9 7C6,.9', 6: '0D6,.9 1B5,1.9 3D6,1.9 5C6,1.9 7E6,1', 7: '0E6,2.8 3C#6,.9 4A5,.45 4.5Bb5,.45 5B5,.45 5.5C6,.45 6C#6,1.8'}
+lead(48, VERDICT, BRASS, 0x00); second(48, VERDICT, STAB, 0x05)
+
 # ----- And the walls come closer, half a step at a time
 WALLS = {0: '0Bb4,1.4 1.5D5,1.4 3F5,1 4Bb4,1.4 5.5D5,1.4 7F5,1', 1: '0B4,1.4 1.5D5,1.4 3F5,1 4B4,1.4 5.5D5,1.4 7Ab5,1', 2: '0C5,1.4 1.5E5,1.4 3G5,1 4C5,1.4 5.5E5,1.4 7Bb5,1', 3: '0C#5,1 1E5,1 2G5,1 3Bb5,1 4A5,3.6'}
-lead(44, WALLS, BRASS, 0x03); second(44, WALLS, STAB, 0x05)
+lead(56, WALLS, BRASS, 0x03); second(56, WALLS, STAB, 0x05)
 
 # ----- The echo: a second player, a bit late, out of tune by a hair, and further away
 for s, l, n, ins, vol, pan, x in sorted(FM[2]): FM[3].append((s + 16, l, n, ins, vol + 0x0b, 1 if (s // BAR) % 2 else -1, 0))
@@ -89,8 +98,9 @@ for s, l, n, ins, vol, pan, x in sorted(FM[2]): FM[3].append((s + 16, l, n, ins,
 # ----- The bass gallops: what's added to the root, 's' its seventh, 'n' right next to the one that follows
 RIDE = [[(0, 0), (1, 0), (1.5, 0), (2, 12), (3, 0), (3.5, 0), (4, 's'), (5, 0), (5.5, 0), (6, 7), (7, 0), (7.5, 'n')],
         [(0, 0), (1, 0), (1.5, 0), (2, 12), (2.5, 's'), (3, 7), (3.5, 0), (4, 0), (4.5, 12), (5, 0), (6, 's'), (6.5, 7), (7, 0), (7.5, 'n')]]
+UNISON = [(0, 0), (.5, 0), (1, -2), (2, 0), (3, 1), (4, 1), (5, 0), (6, 7), (7, -2), (7.5, -2)]
 for b in range(BARS):
-    g = [(0, 0), (1.5, 0), (3, 0), (4, 0), (5, 7), (6, 's'), (7, 0), (7.5, 0)] if b < 3 else [(k * .5, 12 if k % 4 == 2 else 0) for k in range(16)] if b == 3 or b >= 44 else RIDE[b % 2]
+    g = [(0, 0), (1.5, 0), (3, 0), (4, 0), (5, 7), (6, 's'), (7, 0), (7.5, 0)] if b < 3 else [(k * .5, 12 if k % 4 == 2 else 0) for k in range(16)] if b == 3 or b >= 56 else [(0, 0), (.5, 0), (1, 0), (3, 0), (3.5, 0), (4, 0), (4.5, 0), (5, 0), (6, 12), (7, 0), (7.5, 0)] if 44 <= b < 47 else UNISON if b == 47 else [(k * .5, 12 if k in (4, 6) else 0) for k in range(14)] + [(7, 's'), (7.5, 'n')] if b >= 48 else RIDE[b % 2]
     for a, i in g:
         root, seventh, _ = chord(b, a); r = p(root); r += 12 if r < p('F1') else 0
         nx = p(chord(b + 1, 0)[0]); nx += 12 if nx < p('F1') else 0
@@ -100,7 +110,8 @@ for b in range(BARS):
 # ----- The clock: a figure that never stops. And hits together with the intro's melody
 FIGURE = [[0, 3, 0, 4, 0, 5, 0, 4, 0, 3, 0, 4, 1, 5, 2, 4], [0, 3, 1, 4, 2, 5, 1, 4, 0, 3, 1, 4, 2, 5, 4, 3]]
 for b in range(BARS):
-    if b < 3 or b >= 44:
+    if b == 47: play(4, b, {0: CASE[3]}, STAB, 0x04, -1, -12)
+    elif b < 3 or b >= 56:
         for a in (0, 1.5, 3, 4, 5, 6) if b < 3 else (0, 1.5, 3, 4, 5.5, 7):
             v = tones(b, a, (0,)); fm(4, b, a, .8, v[0], STAB, 0x04, -1)
             if b < 3: fm(5, b, a, .8, v[1], STAB, 0x04, 1)
@@ -117,12 +128,13 @@ def beat(b, s):
     for a, n in s: drum(b, a, BOOM if n == KICK and a == 0 else n)
 for b in range(BARS):
     if b < 3: s = [(0, KICK), (1.5, KICK), (3, KICK), (4, SNARE), (5, SNARE), (6, SNARE), (6.5, TOM1), (7, TOM2), (7.5, TOM3)]
-    elif b in (3, 47): s = [(k * .5, SNARE) for k in range(12)] + [(6, TOM1), (6.5, TOM2), (7, TOM3), (7.5, TOM4)]
-    elif b >= 44: s = [(0, KICK), (1, SNARE), (1.5, KICK), (2, SNARE), (3, KICK), (4, KICK), (5, SNARE), (5.5, KICK), (6, SNARE), (7, KICK), (7.5, SNARE)]
+    elif b in (3, 59): s = [(k * .5, SNARE) for k in range(12)] + [(6, TOM1), (6.5, TOM2), (7, TOM3), (7.5, TOM4)]
+    elif b == 47: s = [(0, SNARE), (1, KICK), (2, SNARE), (3, KICK), (4, SNARE), (5, SNARE), (6, SNARE), (6.5, TOM2), (7, SNARE), (7.5, TOM4)]
+    elif b >= 56: s = [(0, KICK), (1, SNARE), (1.5, KICK), (2, SNARE), (3, KICK), (4, KICK), (5, SNARE), (5.5, KICK), (6, SNARE), (7, KICK), (7.5, SNARE)]
     elif b % 8 == 3: s = [(0, KICK), (1, KICK), (2, SNARE), (3, KICK), (4, SNARE), (4.5, SNARE), (5, TOM1), (5.5, TOM1), (6, TOM2), (6.5, TOM2), (7, TOM3), (7.5, TOM4)]
     else: s = [(0, KICK), (1, KICK), (1.5, HIGHHIT), (2, SNARE), (3, KICK), (3.5, LOWHIT), (4, KICK), (5, KICK), (5.5, HIGHHIT), (6, SNARE), (7, KICK if b % 2 else TOM2), (7.5, SNARE if b % 2 else TOM3)]
     beat(b, s)
-    if b in (0, 4, 12, 20, 28, 32, 36, 44): DAC[:] = [e for e in DAC if e[0] != b * BAR]; drum(b, 0, CRASH)
+    if b in (0, 4, 12, 20, 28, 32, 36, 44, 48, 52, 56): DAC[:] = [e for e in DAC if e[0] != b * BAR]; drum(b, 0, CRASH)
     for a in range(16):
         hit = any(x == a * .5 and n == SNARE for x, n in s)
         psg(3, b, a * .5, .48, 0, 0x02 if hit else 0x01, 0 if hit else 2 if a % 2 == 0 else 5)

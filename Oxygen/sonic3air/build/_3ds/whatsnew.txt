@@ -5,6 +5,18 @@
 ## next | Dec 29, 2026
 - Eggspionage: three new places! The ICE CAP STATION has slippery floors, and everybody leaves footprints in the snow: whose are those, and where do they go? In the SANDOPOLIS PYRAMID, the light keeps fading until somebody pulls a lever. And the DEATH EGG has low gravity: high jumps, and a long way down. Choose one in the lobby, or let it surprise you.
 - Eggspionage: seventeen new things to say, for both sides. Excuses like "It was too dark!" or "I was on my way to fix it!" (and the others know whether it really was), "They want to frame me!", "Way too far away!", "Last chance: the truth!", or "Everybody meets in the Crystal Hall!", and many of them really go there.
+- Eggspionage: bigger crews! Up to twenty of you, with four spies among them.
+- Eggspionage: SABOTAGE has a button of its own now. Overheat the engine, turn off the lights, cut the radio (no map, no jobs, no vitals), or shut the doors of a room.
+- Eggspionage: more roles than ever. Spies can be a MORPHLING, BOMBER, SWOOPER, ESCAPIST, HYPNOTIST, JANITOR or VIPER. The crew gets a MEDIC, SHERIFF, VETERAN, SWAPPER, DETECTIVE and others. And watch out for the JESTER, who wants to be thrown out, and the GLITCH, who's on nobody's side.
+- Eggspionage: some of you are a little special on top of that: lovers, giants, minis, somebody with a sixth sense, or somebody who can call a meeting from anywhere.
+- Eggspionage: while you work, you only see your work. Who's that behind you? And a panel on the wall tells whether everybody's fine.
+- Eggspionage: when nearly everybody accuses the same one, it gets serious. "You've got it ALL WRONG!" And then: a hard defense, or hard evidence.
+- Eggspionage: meetings have their own songs, "Who's the Spy?" and "Cornered!". The more tense it gets, the more of the band joins in.
+- Eggspionage: the table, crates, vents, doors and other things look like they belong into the game now.
+- Eggspionage: rarely, somebody comes to visit whom nobody has invited. He's called Wawario, and he thinks he's invited to your meetings, too. Good luck.
+- Robotnik's Quiz: a real quiz show song, a lot more to ask about, tricky math, and Robotnik doesn't always play fair.
+- Pranks have categories now: SILLY, SCREEN, TRAPS, VISITS and MAGIC. No more searching! (There might be one more category. Only those who have met a certain somebody get to see it.)
+- Badnik prank: badniks from Sonic 1 come by parachute, too! Motobugs, Crabmeats, Buzz Bombers, Splats, Rollers, Burrobots and Batbrains, drawn in the style of Sonic 3 by T.I.S. They act like they always did.
 
 ## b161 | Dec 29, 2026
 - Act Machine: Robotnik finally unpacked his big machines! Six new bosses, and each one turns the end of the act into its own arena.

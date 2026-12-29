@@ -2077,6 +2077,13 @@ void N3DSMenu::update(float timeElapsed)
 	}
 	else if (mState == State::CREDITS)
 	{
+		const int page = (keys.Right.justPressed() || keys.R.justPressed()) ? 1 : (keys.Left.justPressed() || keys.L.justPressed()) ? 0 : mCreditsPage;
+		if (page != mCreditsPage)
+		{
+			mCreditsPage = page;
+			mCreditsTime = 0.0f;
+			playMenuSound(0x5b);
+		}
 		updateCredits(timeElapsed, accept, back);
 	}
 	else if (mState == State::CALENDAR)
@@ -2638,6 +2645,7 @@ void N3DSMenu::onAccept()
 			mCreditsTime = 0.0f;
 			mSparkJump = 0.0f;
 			mSparkJumps = 0;
+			mCreditsPage = 0;
 			mState = State::CREDITS;
 			return;
 		}
@@ -5411,14 +5419,24 @@ void N3DSMenu::renderCredits(float alpha)
 		const char* mWho;
 		const char* mNote;
 	};
-	static const Credit CREDITS[6] =
+	static const Credit CREDITS[2][6] =
 	{
+		{
 		{ "SONIC 3 & KNUCKLES", "SEGA and Sonic Team", "The game itself. This is a fan project, not one of theirs" },
 		{ "SONIC 3 A.I.R.", "Eukaryot and contributors", "The remaster that all of this is built on" },
 		{ "3DS PORT: IDEAS, DIRECTION AND TESTING", "heccfluffin", "Dreamed it up, and tries it out on real consoles" },
 		{ "3DS PORT: CODE", "Claude, an AI made by Anthropic", "Wrote it, tested it, and hid a spark or two in it" },
 		{ "MOD BROWSER SONG, MECHA SONIC'S SONG, ROBOTNIK'S PHONE", "celi", "Made for this port. Lots of its ideas are celi's, too" },
 		{ "ROBOTNIKLAND'S GOLDEN STATUE", "The Sonic CD team", "Inspired by theirs in Wacky Workbench. Better not touch it" }
+		},
+		{
+			{ "WHO'S THE SPY?, CORNERED!, FINAL ANSWER, WAWARIO'S THEME", "Claude", "Songs for this port, played by the instruments of the game itself" },
+			{ "MELODIES THEY BORROW FROM, WITH LOVE", "Falk, Toby Fox, David Javelosa, SEGA", "Ode to Shattered Illusions, the quiz of Deltarune, Mean Bean Machine, Team Chaotix" },
+			{ "WAWARIO", "A fan character, let in by heccfluffin", "Nobody else would have. With the tune that has everybody's name in it" },
+			{ "ROLES IN EGGSPIONAGE, AND THE SONIC 1 BADNIKS WITH PARACHUTES", "Town of Us (eDonnes124), and T.I.S.", "Lots of roles are inspired by that mod for Among Us. The badniks were drawn by T.I.S." },
+			{ "ESPIO: THE SPRITES OF MANY PEOPLE", "Geo the Fox, Deebs, Tanuke, Radth, Silverbolt", "Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash, Cylent Nite, Sparks" },
+			{ "", "", "Darkshrine, T0ms0nic, Fox Omega, Bonzai, Damien, Zach \"Zin\" Furr, Tails Fox, MKAmeX, Motoroach, Dolphman" }
+		}
 	};
 	for (int k = 0; k < 6; ++k)
 	{
@@ -5426,12 +5444,20 @@ void N3DSMenu::renderCredits(float alpha)
 		const float in = saturate((mCreditsTime - (float)k * 0.12f) * 5.0f);
 		const int x = box.x + 14 - roundToInt((1.0f - in) * (1.0f - in) * 60.0f);
 		const int y = box.y + 22 + k * 30;
-		drawer.printText(global::mOxyfontTiny, Recti(x, y, 0, 10), CREDITS[k].mWhat, 1, Color(0.6f, 0.9f, 1.0f, alpha * in));
-		drawer.printText(global::mOxyfontRegular, Recti(x, y + 8, 0, 10), CREDITS[k].mWho, 1, Color(1.0f, 0.85f, 0.2f, alpha * in));
-		drawer.printText(global::mOxyfontTiny, Recti(x, y + 20, 0, 10), CREDITS[k].mNote, 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
+		const Credit& credit = CREDITS[mCreditsPage][k];
+		if (credit.mWho[0] == 0)
+		{
+			// The rest of the names from above
+			drawer.printText(global::mOxyfontTiny, Recti(x, y + 1, 0, 10), credit.mNote, 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
+			continue;
+		}
+		drawer.printText(global::mOxyfontTiny, Recti(x, y, 0, 10), credit.mWhat, 1, Color(0.6f, 0.9f, 1.0f, alpha * in));
+		drawer.printText(global::mOxyfontRegular, Recti(x, y + 8, 0, 10), credit.mWho, 1, Color(1.0f, 0.85f, 0.2f, alpha * in));
+		drawer.printText(global::mOxyfontTiny, Recti(x, y + 20, 0, 10), credit.mNote, 1, Color(0.85f, 0.85f, 0.9f, alpha * in));
 	}
 	drawer.drawRect(Recti(box.x + 12, box.y + 204, box.width - 24, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
 	drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 209, 0, 10), "And you, for playing it. Thank you!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+	drawer.printText(global::mOxyfontTiny, Recti(box.x + 12, box.y + 210, 0, 10), (mCreditsPage == 0) ? "Right: more" : "Left: back", 1, Color(1.0f, 0.85f, 0.2f, alpha));
 
 	// The spark runs in, and then waits for somebody to press A
 	const float run = saturate(mCreditsTime / 1.1f);

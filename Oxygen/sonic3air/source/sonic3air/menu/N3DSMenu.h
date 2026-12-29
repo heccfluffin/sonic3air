@@ -212,6 +212,7 @@ private:
 	n3ds::ChallengeCalendar mCalendar;
 	float mSparkJump = 0.0f;		// Seconds left of it
 	int mSparkJumps = 0;
+	int mCreditsPage = 0;
 
 	// Sonic's move sprites for the Drop Dash and Super Peel-Out secrets (animated)
 	DrawerTexture mDropDashFrames[2];

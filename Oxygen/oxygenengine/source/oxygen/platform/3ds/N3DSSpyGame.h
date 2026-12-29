@@ -891,6 +891,7 @@ namespace n3ds
 			uint32_t mCorrectVotes = 0;
 			uint32_t mPaidDate = 0;			// The first three wins of a day bring rings
 			uint32_t mPaidWins = 0;
+			uint32_t mVisits = 0;			// How often Wawario came
 
 			std::string toText() const;
 			void fromText(const std::string& text);
@@ -898,6 +899,7 @@ namespace n3ds
 		};
 	#if defined(PLATFORM_3DS)
 		const Record& getRecord();
+		void onVisit();					// He's here! After that, he can also be sent to friends
 		uint32_t onResult(bool wasSpy, bool won, uint32_t captures, uint32_t correctVotes, uint32_t extraRings);
 	#endif
 	}

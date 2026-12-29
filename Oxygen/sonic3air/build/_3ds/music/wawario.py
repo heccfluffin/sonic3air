@@ -5,9 +5,9 @@
 # There's no sound in here, only numbers: the driver takes the instruments that most of the game's songs share, and the drums, from the player's ROM.
 import re, sys
 
-E8 = 13                                   # Frames of an eighth note: 138 beats per minute
+E8 = 15                                   # Frames of an eighth note: 120 beats per minute
 BAR = 8 * E8
-BARS = 32
+BARS = 24
 N = {n: i for i, n in enumerate('C C# D Eb E F F# G G# A Bb B'.split())}; N.update({'Db': 1, 'D#': 3, 'Gb': 6, 'Ab': 8, 'A#': 10})
 def p(s): return N[s[:-1]] + 12 * (int(s[-1]) + 1)
 def notes(s): return [(float(a), p(n), float(l)) for a, n, l in re.findall(r'([\d.]+)([A-G][#b]?\d),([\d.]+)', s)]
@@ -35,11 +35,14 @@ def psg(ch, b, a, l, n, env, vol): PSG[ch].append((b * BAR + round(a * E8), max(
 def drum(b, a, n): DAC.append((b * BAR + round(a * E8), n))
 KICK, SNARE, TOM1, TOM2, TOM3, TOM4, LOWHIT, HIT, HIGHHIT, CRASH = 0x86, 0x81, 0x82, 0x83, 0x84, 0x85, 0x8a, 0x8b, 0x8c, 0x88
 KICK, SNARE, SCRATCH = 0x97, 0x93, 0xb2    # And its drummer
+BIG = 0x9f                                 # A snare that takes a window with it
+STOMP, SLAM, WOO, GO, COMEON, HEY = 0xc3, 0xc0, 0xa9, 0xaa, 0xa5, 0xb6    # The heaviest kick there is, one with a shout on top, and voices. All of them from the game
+DROP = 0xbd
 BOOM = 0x9d                               # Carnival Night's kick, the biggest one there is, for the start of a bar
 
 # Chords: the bass, its seventh, and what's on top of it. With a | there are two in a bar
 CH = {'Gm': ('G1', 10, 'G3 Bb3 D4'), 'D7': ('D2', 10, 'F#3 C4 D4'), 'Eb': ('Eb2', 9, 'G3 Bb3 Eb4'), 'Cm': ('C2', 10, 'G3 C4 Eb4'), 'A7': ('A1', 10, 'G3 C#4 E4'), 'Ab': ('Ab1', 9, 'Ab3 C4 Eb4'), 'Gb': ('F#1', 9, 'F#3 A3 D4')}
-PROG = ('Gm Gm ' + 'Gm Gm Gm Gm ' + 'Gm Gm D7 Gm Eb Cm A7|D7 Gm ' + 'D7 Gm Cm D7 Gm|Eb Cm Ab|D7 Gm ' + 'Gm Gm Cm Gm Eb D7 ' + 'Eb Eb D7 D7').split()
+PROG = ('Gm Gm ' + 'Gm Gm Gm Gm ' + 'Gm Gm D7 Gm Gm Gm Eb D7 ' + 'Gm Gm Gm Gm ' + 'D7 Gm Cm D7 ' + 'Eb D7').split()
 assert len(PROG) == BARS
 def chord(b, a): c = PROG[b % BARS].split('|'); return CH[c[-1] if a >= 4 else c[0]]
 def tones(b, a, octaves): return sorted(p(x) + o for x in chord(b, a)[2].split() for o in octaves)
@@ -52,98 +55,81 @@ def second(start, part, ins, vol, up=0):
     for k, s in part.items():
         for a, n, l in notes(s): fm(5, start + k, a, l * .95, max(x for x in tones(start + k, a, (-12, 0, 12, 24)) if x <= n + up - 3), ins, vol, 1)
 
-# ----- THUMP. Everybody looks. And there he stands
-lead(0, {0: '0G4,.25 .25G4,.25 .5D5,.25 .75Bb5,.25 1D6,1.4', 1: '0G5,.25 .25G5,.25 .5G5,.25 .75G5,.4 1.75A5,.45 2.75Bb5,.25 3C6,.25 3.25Bb5,.25 3.5A5,1.4 5.5D5,.4 6F#5,.4 6.5A5,.4 7C6,.9'}, BRASS, 0x00)
-lead(0, {0: '4G4,.25 4.25G4,.25 4.5D5,.25 4.75Bb5,.25 5D6,.9 6.5C#6,.45 7D6,.9'}, FAIR, 0x02)
+# One thing that's his: four knocks, a step up, and back. Everything else waits for it, or laughs at it
+HOOK = '0G4,.7 1G4,.7 2G4,.7 3G4,.7 4Bb4,.95 5G4,1.6'
+def horns(b, text, vol=0x00): lead(b, {0: text}, BITE, vol - 4); play(5, b, {0: text}, BITE, vol + 2, 1, -12)
 
-# ----- He walks, with his fists swinging. The bass has the floor, and a whistle makes fun of it
-lead(2, {1: '4D5,.45 4.5G5,.45 5Bb5,.9 6A5,.45 6.5Bb5,.45 7G5,.45', 3: '4D5,.45 4.5G5,.45 5C6,.9 6Bb5,.45 6.5A5,.45 7F5,.45'}, FAIR, 0x02)
-lead(2, {0: '1.5D6,.3 2D6,.8 5.5C6,.3 6D6,.8', 2: '1.5D6,.3 2D6,.8 5.5F6,.3 6D6,.8'}, BITE, 0x02)
+# ----- Here he is
+horns(0, '0G4,.8 1G4,.8 2G4,.8 3G4,.8 4Bb4,.95 5G4,.9 6Bb4,.45 6.5C5,.45 7D5,.9')
+horns(1, '0Bb4,.8 1Bb4,.8 2Bb4,.8 4Bb4,.9 5C5,1.4 7D5,.95')
 
-# ----- The break: a horn with too much confidence, sliding down on its nose, and the fair laughs back
-SWAGGER = {0: '0D5,.45 .5F5,.45 1G5,1.4 3G5,.45 3.5Bb5,.45 4G5,.45 4.5F#5,.45 5F5,.45 5.5D5,1.2', 2: '0G5,.45 .5Bb5,.45 1C6,1.4 3C6,.45 3.5Eb6,.45 4C6,.45 4.5B5,.45 5Bb5,.45 5.5G5,1.2',
-           4: '0Bb5,.9 1G5,.45 1.5Bb5,.9 3Eb6,.9 4D6,.45 4.5C#6,.45 5C6,.45 5.5Bb5,1.2', 5: '0A5,.45 .5C6,.45 1D6,1.4 3A5,.45 3.5C6,.45 4F#5,.45 4.5A5,.45 5D5,.45 5.5F#5,.45 6A5,.45 6.5C6,.45 7D6,.9'}
-lead(22, SWAGGER, BITE, 0x00); second(22, {k: v for k, v in SWAGGER.items() if k > 1}, STAB, 0x06)
-lead(22, {1: '0D6,.25 .5D6,.25 1Bb5,.25 1.5D6,.25 2G6,.9 4F6,.45 4.5D6,.45 5Bb5,.45 5.5G5,1.2', 3: '0D6,.25 .5D6,.25 1Bb5,.25 1.5D6,.25 2G6,.9 4Bb5,.25 4.5C6,.25 5C#6,.25 5.5D6,.9 7G6,.4'}, FAIR, 0x01)
+# ----- The knocks, and somebody at the fair who can't stop laughing about them
+def swagger(at, loud):
+    for b in (0, 2): horns(at + b, HOOK, 0x00)
+    lead(at, {0: '6.5D5,.3 7F5,.3 7.5F#5,.3', 1: '0G5,1.4 2F5,.45 2.5D5,.45 3F5,.9 4D5,.3 4.5C#5,.3 5C5,.3 5.5Bb4,1.2', 2: '6.5G5,.3 7F#5,.3 7.5F5,.3', 3: '0D5,.9 1.5Bb5,.3 2A5,.3 2.5Ab5,.3 3G5,1.4 5D5,.45 5.5F5,.45 6G5,1.3'}, FAIR, loud - 3)
+swagger(2, 0x01)
 
-# ----- The song, and an answer whenever it takes a breath
-NAMES = {0: '0G5,.9 1G5,.9 2G5,.9 3G5,.9 4Bb5,.95 5G5,1.4', 1: '0G5,.9 1G5,.45 1.5G5,.9 3G5,.45 3.5G5,.45 4Bb5,.95 5G5,1.4 7Bb5,.9', 2: '0A5,.9 1A5,.9 2A5,.9 3A5,.9 4A5,.9 5G5,.9 6A5,.9 7Bb5,.9', 3: '0A5,.45 .5Bb5,.45 1G5,2.4',
-         4: '0G5,.9 1G5,.9 2Bb5,.9 3G5,.9 4Eb6,.95 5D6,.45 5.5C6,.45 6Bb5,.9 7G5,.9', 5: '0C6,.9 1C6,.45 1.5Bb5,.9 3G5,.9 4Eb5,.9 5G5,1.4', 6: '0A5,.9 1A5,.45 1.5G5,.45 2E5,.9 3A5,.9 4C6,.95 5A5,.45 5.5F#5,.45 6D5,.9 7F#5,.9', 7: '0A5,.45 .5Bb5,.45 1G5,2.4'}
-lead(6, NAMES, BITE, 0x02); second(6, NAMES, STAB, 0x08)
-lead(6, {0: '6.5D5,.3 7F5,.3 7.5F#5,.3', 3: '4D5,.25 4.25C5,.25 4.5Bb4,.25 4.75A4,.25 5G4,.9 6G4,.25 6.25A4,.25 6.5Bb4,.25 6.75C5,.25 7D5,.9', 7: '4D6,.25 4.25C6,.25 4.5Bb5,.25 4.75A5,.25 5G5,.45 5.5D5,.45 6Eb5,.45 6.5E5,.45 7F5,.45 7.5F#5,.45'}, FAIR, 0x02)
+# ----- The song: everybody's name in it, and his own at the end
+SONG = {0: '0G4,.8 1G4,.8 2G4,.8 3G4,.8 4Bb4,.95 5G4,1.4', 1: '0G4,.8 1G4,.45 1.5G4,.9 3G4,.45 3.5G4,.45 4Bb4,.95 5G4,1.2 7Bb4,.9', 2: '0A4,.8 1A4,.8 2A4,.8 3A4,.8 4A4,.9 5G4,.9 6A4,.9 7Bb4,.95', 3: '1G4,2.4',
+        4: '1G4,.8 2G4,1.4 4G4,.8 5G4,.8 6G4,.8 7G4,.8', 5: '1G4,.45 1.5G4,.45 2G4,.8 3G4,1.4 5G4,.8 6Bb4,.8 7C5,.9', 6: '0Bb4,.95 1Bb4,.8 2C5,.8 3D5,1.4 5Eb5,1.4 7D5,.9', 7: '0C5,.45 .5D5,.45 1C5,.9 2A4,.9 3F#4,.9 4D5,2.4'}
+for b, x in SONG.items(): horns(6 + b, x, 0x01)
+lead(6, {3: '4D5,.25 4.25C5,.25 4.5Bb4,.25 4.75A4,.25 5G4,.9 6.5D5,.3 7F5,.3 7.5F#5,.3'}, FAIR, 0x01)
 
-# ----- And now with feeling
-STRUT = {0: '0F#5,1.9 2D5,.9 3C6,1.9 5D6,1.9 7C6,.9', 1: '1Bb5,2.8 5D6,1.9 7D6,.9', 2: '0Eb6,.9 1D6,.9 2D6,.9 3C6,.9 4C6,.9 5Bb5,.9 6A5,.9 7D6,.9', 3: '1C6,2.8 4A5,1.9 6Bb5,.9 7A5,.9',
-         4: '0G5,.95 1G5,.45 1.5A5,.45 2Bb5,.95 3D6,.95 4Eb6,1.9 6D6,.9 7Bb5,.9', 5: '0Eb6,.9 1D6,.45 1.5Eb6,.45 2D6,.9 3C6,.9 4G5,1.9 6Bb5,.9 7C6,.9', 6: '0Eb6,.9 1C6,.9 2Ab5,.9 3C6,.9 4D6,.95 5C6,.45 5.5A5,.45 6Bb5,.45 6.5A5,.45 7F#5,.9', 7: '0G5,2.4'}
-lead(14, STRUT, BRASS, 0x00); second(14, STRUT, STAB, 0x06)
-lead(14, {1: '4G5,.25 4.25A5,.25 4.5Bb5,.25 4.75C6,.25', 3: '0F#5,.25 .25G5,.25 .5A5,.25 .75Bb5,.25', 7: '3D6,.25 3.25C6,.25 3.5Bb5,.25 3.75A5,.25 4G5,.45 4.5Bb5,.45 5D6,.45 5.5C#6,.45 6D6,1.4'}, FAIR, 0x02)
+# ----- Again, with his chest out
+swagger(14, 0x00)
 
-# ----- He gets bigger, and bigger, and he laughs
-RISE = {0: '0Bb5,.95 1Bb5,.95 2Bb5,.95 4Bb5,.95 5C6,1.4 7D6,.9', 1: '0Eb6,.95 1D6,.45 1.5C6,.45 2Bb5,.95 4Bb5,.95 5C6,.95 6D6,.95 7Eb6,.9', 2: '0D6,.25 .25D6,.25 .5D6,.25 .75D6,.25 1D6,.25 1.25D6,.25 1.75D6,.25 2.25D6,.25 3D6,.45 4D6,.45 5C#6,.45 6C#6,.45 7C#6,.25 7.25D6,.6',
-        3: '0D6,.45 .5C6,.45 1A5,.45 1.5F#5,.45 2D6,.45 2.5C6,.45 3A5,.45 3.5F#5,.45 4D5,.25 4.25Eb5,.25 4.5E5,.25 4.75F5,.25 5F#5,.25 5.25G5,.25 5.5G#5,.25 5.75A5,.25 6D6,1.4'}
-lead(28, RISE, PIPE, 0x00); second(28, RISE, STAB, 0x05)
+# ----- And off he goes, not in a straight line
+STROLL = {0: '0F#5,1.4 2D5,.9 3C6,1.6 5D6,1.6 7C6,.9', 1: '1Bb5,2.4 5D6,2.4', 2: '0Eb6,.9 1D6,.9 2D6,.9 3C6,.9 4C6,1.9 6A5,.9 7D6,.95', 3: '1C6,2.8 4A5,1.9 6Bb5,.9 7A5,.95'}
+lead(18, STROLL, PIPE, -0x04)
+# Behind that, the horns have a riff of their own, and it doesn't care about the tune
+for b in range(18, 22):
+    for a, i, l in ((0, 0, .45), (1.5, 1, .45), (2, 0, .45), (3.5, 2, 1.2), (5, 1, .45), (5.5, 0, .45), (6.5, 2, .45), (7, 1, .8)): fm(5, b, a, l, tones(b, a, (0, 12))[i + 1], BITE, 0x05 if a in (0, 3.5) else 0x08, 1)
+horns(22, '0G4,.8 1Bb4,.8 2Bb4,.8 4Bb4,.9 5C5,1.4 7D5,.95')
+horns(23, '0D5,.25 .25D5,.25 .5D5,.45 1C5,.45 1.5A4,.45 2F#4,.9 4D4,.45 4.5Eb4,.45 5E4,.45 5.5F4,.45 6F#4,1.3')
 
 # ----- The echo: a second player, a bit late, out of tune by a hair, and further away
 for s, l, n, ins, vol, pan, x in sorted(FM[2]): FM[3].append((s + 12, l, n, ins, vol + 0x0b, 1 if (s // BAR) % 2 else -1, 0))
 
-# ----- The bass comes in late, climbs down from the fifth, and stays on the floor with a kick now and then. In every second bar it turns around
-MAJOR = {'D7': 1, 'A7': 1, 'Eb': 1, 'Ab': 1, 'Gb': 1}
+# ----- The bass comes in late, climbs down from the fifth, and stays on the floor. It hardly ever does anything else
 for b in range(BARS):
-    c = chord(b, 0); th = 4 if PROG[b].split('|')[0] in MAJOR else 3
-    if b == 0: g = [(0, 0, .25), (.25, 0, .25), (.5, 7, .25), (.75, 12, .25), (1, 0, 2), (4, 0, .25), (4.25, 0, .25), (4.5, 7, .25), (4.75, 12, .25), (5, 0, 1.2), (6.5, 7, .45), (7, 0, .8)]
-    elif b == 1: g = [(0, 0, .25), (.25, 0, .25), (.5, 0, .25), (.75, 0, .4), (1.75, 2, .45), (2.75, 3, .25), (3, 5, .25), (3.25, 3, .25), (3.5, 2, 1.4), (5.5, 7, .4), (6, 5, .4), (6.5, 3, .4), (7, 2, .8)]
-    elif b == 30: g = [(k * .25, 0, .22) for k in range(6)] + [(1.75, 0, .22), (2.25, 0, .22), (3, 0, .45), (4, 0, .45), (5, -1, .45), (6, -1, .45), (7, 0, .8)]
-    elif b == 31: g = [(k * .5, 0 if k % 2 == 0 else 12, .4) for k in range(12)] + [(6, 0, 1.4)]
-    elif '|' in PROG[b]: g = [(0, 0, .6), (1, 7, .6), (2, 5, .6), (3, 3, .6), (4, 0, .6), (5, 7, .6), (6, 0, .6), (6.5, 12, .3), (7, 'n', .8)]
-    elif b % 2 == 0: g = [(0, 0, .35), (1, 7, .75), (2, 7, .75), (3, 5, .75), (4, th, .75), (5, 0, .6), (6, 0, .6), (6.5, 12, .3), (7, 0, .6)]
-    else: g = [(0, 's', .6), (1, 0, .6), (1.5, 12, .3), (2, 0, .6), (3, 0, .6), (4, th, .75), (5, 0, .6), (6, 0, .6), (7, 'n', .8)]
+    th = 4 if PROG[b] in ('D7', 'Eb') else 3
+    if b in (0, 1, 22): g = [(0, 0, .8), (1, 0, .8), (2, 0, .8)] + ([(3, 0, .8)] if b == 0 else []) + [(4, 0, .9), (5, 0, .8), (7, 'n', .8)]
+    elif b == 23: g = [(0, 0, .4), (.5, 0, .4), (1, -2, .4), (1.5, 0, .4), (2, 0, .9), (4, 0, .45), (4.5, 1, .45), (5, 2, .45), (5.5, 3, .45), (6, 4, 1.3)]
+    elif 18 <= b < 22: g = [(0, 0, .95), (1, 0, .45), (1.5, 0, .45), (2, 12, .45), (2.5, 0, .45), (3, 0, .45), (3.5, 's', .45), (4, 0, .95), (5, 0, .45), (5.5, 0, .45), (6, 12, .45), (6.5, 7, .45), (7, 0, .45), (7.5, 'n', .45)]
+    elif b % 2 == 0: g = [(0, 0, .95), (1, 7, .75), (2, 7, .75), (3, 5, .75), (4, th, .75), (5, 0, .5), (6, 0, .5), (7, 0, .5)]
+    else: g = [(0, 0, .95), (1, 's', .75), (2, 0, .5), (3, 0, .5), (4, th, .75), (5, 0, .5), (6, 0, .5), (7, 'n', .7)]
     for a, i, l in g:
-        root, seventh, _ = chord(b, a); r = p(root); r += 12 if r < p('F1') else 0
+        root, seventh, _ = chord(b, a); x = p(root); x += 12 if x < p('F1') else 0
         nx = p(chord(b + 1, 0)[0]); nx += 12 if nx < p('F1') else 0
-        n = (nx - 1 if nx > r else nx + 1) if i == 'n' else r + (seventh if i == 's' else i)
-        fm(1, b, a, l, n + 12, RIFF, 0x04 if a in (0, 4) else 0x06)
+        n = (nx - 1 if nx > x else nx - 2 if nx == x else nx + 1) if i == 'n' else x + (seventh - 12 if i == 's' else i)
+        fm(1, b, a, l, n + 12, RIFF, 0x02 if a in (0, 4) else 0x05)
+        low = n if n >= p('E1') else n + 12
+        fm(4, b, a, l, low + (12 if low < p('C2') and i == 12 else 0), BASS, 0x04)             # And the same again from below, so the floor shakes
 
-# ----- Underneath: a drum that knows two notes, and says them three times
-for b in range(2, 30):
-    for h in (0, 4):
-        root = p(chord(b, h)[0]); root += 12 if root < p('C2') else 0
-        for a, i, l in ((h, 0, .7), (h + 1.5, 0, .4), (h + 2, -5, .9)): fm(4, b, a, l, root + 12 + i, THUD, 0x00)
-
-# ----- Chords off the beat, short, like an accordion that's in on the joke
-for b in range(2, 30):
-    for a in ((1, 3, 5, 6.5) if b % 2 == 0 else (1, 2.5, 3, 5, 6)):
-        v = tones(b, a, (0, 12))
-        if b < 6 or 22 <= b < 24 or b == 25: fm(5, b, a, .38, v[3 if a in (3, 6, 6.5) else 2], ORGAN, 0x06, 1)
-play(4, 30, {0: '0F#4,3 3F#4,.9 4F#4,.9 5G4,.9 6G4,.9 7F#4,.9', 1: '0C5,1.8 2A4,1.8 4F#4,1.8 6F#4,1.4'}, STAB, 0x05, -1)
-# Lights around him
-for start, part in ((6, NAMES), (14, STRUT)):
+# ----- The squares repeat what the horns say, from across the street
+for start, part in ((2, {0: HOOK, 2: HOOK}), (6, SONG), (14, {0: HOOK, 2: HOOK})):
     for k, x in part.items():
-        for a, n, l in notes(x): psg(1, start + k, a, l * .95, n, 0x02, 2); psg(2, start + k, a + .5, l * .95, n, 0x02, 6)
-for b in range(22, BARS):
+        for a, n, l in notes(x): psg(1, start + k, a, l * .9, n + 12, 0x02, 3); psg(2, start + k, a + .5, l * .9, n + 12, 0x02, 7)
+for b in range(18, 22):
     for a in range(16):
-        if b < 28 and a % 2 == 0 or b in (30, 31) and a > 11: continue
-        n = tones(b, a / 2, (24,)); n = (n + [n[0] + 12])[[0, 1, 2, 3, 2, 1, 2, 3][a % 8]]
-        psg(1, b, a * .5, .42, n, 0x02, 3 if a % 4 == 0 else 5); psg(2, b, a * .5 + .75, .42, n, 0x02, 8)
+        n = tones(b, a / 2, (12, 24)); n = n[[0, 2, 1, 3, 2, 4, 3, 5, 4, 3, 5, 4, 2, 3, 1, 2][a]]
+        psg(1, b, a * .5, .42, n, 0x02, 2 if a % 4 == 0 else 4); psg(2, b, a * .5 + .75, .42, n, 0x02, 7)
 
-# ----- Drums. The heavy ones are his feet
-def beat(b, s):
-    for a, n in s: drum(b, a, BOOM if n == KICK and a in (0, 4) else n)
+# ----- Knuckles' drummer. Whatever's heavy are his feet, and there's one of them at the start of every bar. And people shout at him
 for b in range(BARS):
-    if b == 0: s = [(0, KICK), (1, CRASH), (3, TOM1), (3.25, TOM2), (3.5, TOM3), (4, KICK), (5, SNARE), (6.5, SNARE), (7, KICK), (7.5, SNARE)]
-    elif b == 1: s = [(0, SNARE), (.25, SNARE), (.5, SNARE), (.75, KICK), (1.75, KICK), (2.75, SNARE), (3.5, KICK), (4.5, HIGHHIT), (5, LOWHIT), (5.5, SNARE), (6, SNARE), (6.5, TOM1), (6.75, TOM1), (7, TOM2), (7.25, TOM2), (7.5, TOM3), (7.75, TOM4)]
-    elif b == 30: s = [(k * .25, SNARE) for k in range(6)] + [(1.75, SNARE), (2.25, SNARE), (3, KICK), (4, KICK), (5, KICK), (6, KICK), (7, SNARE), (7.25, SNARE), (7.5, SNARE)]
-    elif b == 31: s = [(0, KICK), (1, SNARE), (2, KICK), (3, SNARE), (4, TOM1), (4.25, TOM1), (4.5, TOM2), (4.75, TOM2), (5, TOM3), (5.25, TOM3), (5.5, TOM4), (6, CRASH), (7, SNARE), (7.5, SNARE)]
+    one = SLAM if b % 2 == 0 else STOMP
+    if b in (0, 1, 22): s = [(0, STOMP), (1, SNARE), (2, SNARE)] + ([(3, SNARE)] if b == 0 else [(3, SCRATCH)]) + [(4, SLAM if b else STOMP), (5, TOM3), (6, SCRATCH if b else WOO)] + ([(7.5, SNARE)] if b else [])
+    elif b == 23: s = [(0, STOMP), (.5, SNARE), (1, DROP), (2, SNARE), (3, DROP), (4, TOM1), (4.5, TOM2), (5, TOM3), (5.5, TOM4), (6, COMEON)]
     else:
-        # Broken: the kick stumbles, the snare doesn't. And the toms from the low end of the room, always three
-        s = [(0, KICK), (1, SCRATCH), (1.5, SCRATCH), (2, SNARE), (3, SCRATCH), (3.25, SCRATCH), (3.5, KICK), (4, KICK), (5, SCRATCH), (5.5, KICK), (6, SNARE)]
-        s += [(6.5, SNARE), (6.75, SNARE), (7, TOM1), (7.25, TOM2), (7.5, TOM3), (7.75, TOM4)] if b % 4 == 1 else [(6.75, KICK), (7, SCRATCH), (7.25, SCRATCH), (7.5, SNARE)] if b % 2 else [(7, SCRATCH), (7.25, SCRATCH), (7.5, KICK)]
-    beat(b, s)
-    if b in (2, 6, 14, 22, 28): DAC[:] = [e for e in DAC if e[0] != b * BAR]; drum(b, 0, CRASH)
-    if b < 2: continue
+        s = [(0, one), (1, SCRATCH), (2, BIG), (3, SCRATCH), (3.5, DROP), (4, DROP), (6, BIG)]
+        s += {3: [(5, WOO), (7, TOM1), (7.5, TOM3)], 1: [(5, HEY), (6.5, BIG), (7, TOM1), (7.5, TOM3)], 0: [(5, DROP), (7, SCRATCH)], 2: [(5, DROP), (7, GO)]}[b % 4]
+    for a, n in s: drum(b, a, n)
+    # A stamp from the low end under it, and noise on top
+    psg(3, b, 0, .9, 0, 0x03, 0)
     for a in range(16):
-        hit = any(x == a * .5 and n == SNARE for x, n in s)
-        if b >= 30 and a % 2: continue
-        psg(3, b, a * .5, .48, 0, 0x02 if hit or a == 6 else 0x01, 0 if hit else 2 if a % 2 == 0 else 5)
+        hit = any(x == a * .5 and n in (SNARE, BIG) for x, n in s)
+        if a < 2 or a % 2 and not hit and a not in (7, 15) or b in (0, 1, 22, 23) and not hit: continue
+        psg(3, b, a * .5, .48, 0, 0x02 if hit or a == 14 and b % 2 else 0x01, 0 if hit else 2 if a % 4 == 0 else 4)
 
 # ----- And all of it as bytes
 HEADER = 6 + 6 * 4 + 3 * 6
@@ -172,7 +158,8 @@ def track(events, kind, at):
             flag('vol', vol, 0xe4, 0x7f - vol)
             flag('pan', pan, 0xe0, {-1: 0x80, 0: 0xc0, 1: 0x40}[pan])
             sings = ins in SINGS
-            flag('mod', sings, *((0xf0, 0x0d, 0x01, 0x05, 0x04) if sings else (0xfa,)))      # Vibrato, once a note has been there for a moment
+            held = sings and l >= 18
+            flag('mod', held, *((0xf0, 0x0a, 0x01, 0x09, 0x04) if held else (0xfa,)))      # Vibrato, wide and shameless, but only on notes that stay for a while
             base = 0x81 - 12
         else:
             flag('ins', ins, 0xf5, ins); flag('vol', vol, 0xe4, (15 - vol) << 3); base = 0x81 - 36
