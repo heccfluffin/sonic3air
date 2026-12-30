@@ -26,6 +26,7 @@ namespace n3ds
 		void draw();					// After it, in the level
 		void render(Drawer& drawer, int width, int height);		// On top of everything
 		void stop();
+		void refusePause();				// START was pressed, and he doesn't like that at all
 
 		// The other one: they can't move, he comes, and kicks them into a special stage's ring
 		void startKick();
