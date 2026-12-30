@@ -222,7 +222,15 @@ namespace n3ds
 					"oSSSSSoSBWBBSo" "oSoooooSBBBbSo"
 					"oSSSSSSSSbbSSo" "oSSSSSSSSSSSSo"
 					"oSSSEESSSSSSSo" "oSSEeeESSSSSSo"
-					"oSSSEESSSSSSSo" "oooooooooooooo"
+					"oSSSEESSSSSSSo" "oooooooooooooo",
+					// Load the data
+					"GGGGGGGGGGGGGG" "GKKKKKKKKKKKKG"
+					"GKKKKKEEKKKKKG" "GKKKKKEEKKKKKG"
+					"GKKKKKEEKKKKKG" "GKKEEEEEEEEKKG"
+					"GKKKEEEEEEKKKG" "GKKKKEEEEKKKKG"
+					"GKKKKKEEKKKKKG" "GKKKKKKKKKKKKG"
+					"GKEEEEEEEDDDKG" "GGGGGGGGGGGGGG"
+					"....DDDDDD...." "..GGGGGGGGGG.."
 				};
 
 				uint32 getColor(char letter)

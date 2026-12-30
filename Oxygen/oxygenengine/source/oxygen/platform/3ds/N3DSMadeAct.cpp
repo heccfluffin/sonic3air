@@ -183,6 +183,20 @@ namespace n3ds
 				Style mStyle;
 			};
 
+			// What breaks in the zones' own acts. All of the walls are 32 pixels wide and 64 high, and need a character that rolls into them.
+			// The platforms fall apart a moment after somebody has landed on them, with their surface 16 pixels above the position
+			struct Breakable
+			{
+				int8_t mWall;						// -1 if there are none
+				int8_t mFalling;
+				uint8_t mHalfWidth;
+			};
+			const Breakable BREAKABLES[10] =
+			{
+				{ 0x00, -1, 0 }, { 0x04, 0x02, 32 }, { -1, -1, 0 }, { 0x02, -1, 0 }, { 0x00, 0x02, 64 },
+				{ 0x00, 0x00, 32 }, { -1, -1, 0 }, { 0x02, -1, 0 }, { -1, -1, 0 }, { -1, -1, 0 }
+			};
+
 			// Robotnik's own park. Everything is borrowed from Carnival Night, but he put his name on it
 			const uint8_t BALLOON_PARK = 0x21;			// The song of the Competition mode's stage
 			const uint8_t PARK_CODE = 0xc0;
@@ -2689,21 +2703,41 @@ namespace n3ds
 					monitor(x, y, kind);
 					mUsualMonitors.pop_back();
 				}
+				// One here and there is something to be glad about, but a whole row of them isn't
 				void removeSomeMonitors(int most)
 				{
+					for (size_t index = 0; index < mUsualMonitors.size(); )
+					{
+						const Ring place = mUsualMonitors[index];
+						const bool isCrowded = std::any_of(mAct.mObjects.begin(), mAct.mObjects.end(), [&place](const Object& object)
+						{
+							return object.mType == MONITOR && std::abs(object.mX - place.mX) < 420 && std::abs(object.mY + 16 - place.mY) < 230 && (object.mX != place.mX || object.mY + 16 != place.mY);
+						});
+						if (!isCrowded)
+						{
+							++index;
+							continue;
+						}
+						mUsualMonitors.erase(mUsualMonitors.begin() + (int)index);
+						removeMonitor(place);
+					}
 					while ((int)mUsualMonitors.size() > most)
 					{
 						const size_t index = (size_t)mRandom.get((int)mUsualMonitors.size());
 						const Ring place = mUsualMonitors[index];
 						mUsualMonitors.erase(mUsualMonitors.begin() + (int)index);
-						for (size_t k = 0; k < mAct.mObjects.size(); ++k)
-						{
-							const Object& object = mAct.mObjects[k];
-							if (object.mType != MONITOR || object.mX != place.mX || object.mY != place.mY - 16)
-								continue;
-							mAct.mObjects.erase(mAct.mObjects.begin() + (int)k);
-							break;
-						}
+						removeMonitor(place);
+					}
+				}
+				void removeMonitor(const Ring& place)
+				{
+					for (size_t k = 0; k < mAct.mObjects.size(); ++k)
+					{
+						const Object& object = mAct.mObjects[k];
+						if (object.mType != MONITOR || object.mX != place.mX || object.mY != place.mY - 16)
+							continue;
+						mAct.mObjects.erase(mAct.mObjects.begin() + (int)k);
+						break;
 					}
 				}
 				void monitor(int x, int y, int kind = -1)
@@ -3850,7 +3884,15 @@ namespace n3ds
 							secret.mIsCave = true;
 							secret.mIsFromLeft = (side > 0);
 							mAct.mSecrets.push_back(secret);
-							if (mRandom.chance(65))
+							// Either a wall that breaks, or something to shoot at, or nothing at all
+							const Breakable& breakable = BREAKABLES[&mTheme - getThemes().data()];
+							const bool hasWall = (breakable.mWall >= 0 && (low & 15) <= 4 && mRandom.chance(55));
+							const auto isMouth = [&](int k)  { return hasWall && ((side > 0) ? (k < 2) : (k >= length - 2)); };
+							if (hasWall)
+							{
+								addObject(((side > 0) ? secret.mFromX : secret.mToX) + side * 16, low - 32, 0x0d, (uint8_t)breakable.mWall);
+							}
+							else if (mRandom.chance(65))
 							{
 								// Its flat back against the wall, and nobody gets in before its eye is broken
 								Visitor head;
@@ -3865,7 +3907,13 @@ namespace n3ds
 							}
 							for (int k = 0; k < length; ++k)
 							{
-								for (int y = floor - 5; y < floor; ++y)
+								if (isMouth(k))
+								{
+									for (int y = floor - 4; y < floor; ++y)
+										blockAt(left + k, y) = 0;
+									close(left + k, floor - 5);
+								}
+								for (int y = floor - 5; y < floor && !isMouth(k); ++y)
 								{
 									Behind front;
 									front.mX = (int16_t)(left + k);
@@ -5710,7 +5758,14 @@ namespace n3ds
 							for (int k = 0; k < count; ++k)
 							{
 								const int y = mY - low - ((k % 2 != 0) ? 64 : 0);
-								addPlatform(start + 1 + k, 1, y);
+								const Breakable& breakable = BREAKABLES[&mTheme - getThemes().data()];
+								if (breakable.mFalling >= 0 && k > 0 && mRandom.chance(60))
+								{
+									for (int x = breakable.mHalfWidth; x < PIECE; x += breakable.mHalfWidth * 2)
+										addObject(startX + (1 + k) * PIECE + x, (y & ~15) + 16, 0x0f, (uint8_t)breakable.mFalling);
+								}
+								else
+									addPlatform(start + 1 + k, 1, y);
 								if (mRandom.chance(70))
 								{
 									for (int n = 0; n < 4; ++n)
@@ -7170,7 +7225,7 @@ namespace n3ds
 				}
 				builder.removeTraps();
 				if (!isDuel)
-					builder.removeSomeMonitors(act.getWidth() / 1500);
+					builder.removeSomeMonitors(act.getWidth() / 2200);
 				finishAct(act, builder);
 				moveBehind(act, zone);
 
@@ -7223,7 +7278,7 @@ namespace n3ds
 							groups[n] = groups[k];
 					}
 				}
-				const int most = act.getWidth() * 13 / 1000;
+				const int most = act.getWidth() * 9 / 1000;
 				int left = (int)rings.size();
 				for (int tries = 0; tries < 2000 && left > most && !sizes.empty(); ++tries)
 				{

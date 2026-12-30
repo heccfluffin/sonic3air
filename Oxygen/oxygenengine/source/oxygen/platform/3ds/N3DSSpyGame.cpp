@@ -51,9 +51,10 @@ namespace n3ds
 			const float VISION = 200.0f;
 			const float VISION_DARK = 74.0f;
 			const float DOORWAY = 76.0f;			// From here, there's something to see of the next room
-			const int FIRST_COOLDOWN = 10 * TICKS;
-			const int NEXT_COOLDOWN = 10 * TICKS;		// After each meeting: everybody's in the same room then, and needs some time to get to work
-			const int COOLDOWN = 30 * TICKS;		// The same for everybody, on every ship
+			const int FIRST_COOLDOWN = 25 * TICKS;
+			const int NEXT_COOLDOWN = 30 * TICKS;		// After each meeting: everybody's in the same room then, and needs some time to get to work
+			const int HUNGER_TICKS = 18 * TICKS;	// The CPUs get less picky with time about the place
+			const int COOLDOWN = 45 * TICKS;		// The same for everybody, on every ship
 			const int ENGINE_TICKS = 45 * TICKS;
 			const int REPAIR_TICKS = 3 * TICKS;
 			const int TRICK_TICKS = 6 * TICKS;
@@ -62,8 +63,12 @@ namespace n3ds
 			const int TALKING_TICKS = 40 * TICKS;
 			const int VOTING_TICKS = 15 * TICKS;
 			const int REVEAL_TICKS = 6 * TICKS;
+			const int BLAME_TICKS = 9 * TICKS;			// If there's more to read: whose idea that was
 			const int RETURN_TICKS = 11 * TICKS;			// Somebody comes back
 			const int OUT = -1;
+
+			const int NUM_DATA = 12;
+			const char* const DATA[NUM_DATA] = { "the flight plan", "Robotnik's diary", "the pizza menu", "the high scores", "the weather report", "the holiday photos", "the badnik plans", "the ring count", "the elevator music", "the fan mail", "the security update", "the mustache guide" };
 
 			//                              gullible talk  bold  eyes  work
 			const Personality PERSONALITIES[NUM_PERSONALITIES] =
@@ -1540,9 +1545,44 @@ namespace n3ds
 				player.mCooldown = FIRST_COOLDOWN + (player.mIsHuman ? 0 : (int)random(8 * TICKS));
 				// Spies have a list, too, for pretending
 				std::vector<int> stations;
+				std::vector<int> terminals;
 				for (int i = 0; i < getMap().mStations.mCount; ++i)
-					stations.push_back(i);
-				for (int i = 0; i < mSetup.mJobs; ++i)
+					((getMap().mStations[i].mWork == Work::LOAD) ? terminals : stations).push_back(i);
+				// Something has to be fetched on one side of the place, and brought to the other
+				const int errands = std::min((count >= 15) ? 3 : std::max(mSetup.mJobs / 2, 1), (int)terminals.size() / 2);
+				for (int i = 0; i < errands; ++i)
+				{
+					Job job;
+					job.mData = (int8_t)random((uint32_t)NUM_DATA);
+					for (size_t n = 0; n < player.mJobs.size(); ++n)
+					{
+						if (player.mJobs[n].mData == job.mData)
+						{
+							job.mData = (int8_t)((job.mData + 1) % NUM_DATA);		// Something else
+							n = (size_t)-1;
+						}
+					}
+					const size_t pick = random((uint32_t)terminals.size());
+					job.mStation = (int8_t)terminals[pick];
+					terminals.erase(terminals.begin() + pick);
+					const Station& from = getMap().mStations[job.mStation];
+					size_t best = 0;
+					int bestWay = -1;
+					for (size_t n = 0; n < terminals.size(); ++n)
+					{
+						const Station& to = getMap().mStations[terminals[n]];
+						const int way = std::abs(to.mX - from.mX) + std::abs(to.mRoom / getMap().mPerDeck - from.mRoom / getMap().mPerDeck) * 500 + (int)random(500);
+						if (way <= bestWay)
+							continue;
+						best = n;
+						bestWay = way;
+					}
+					job.mNext = (int8_t)terminals[best];
+					terminals.erase(terminals.begin() + best);
+					player.mJobs.push_back(job);
+				}
+				const int jobs = mSetup.mJobs + ((count >= 15 && getMap().getNumRooms() < 20) ? 1 : 0);		// It's not far there
+				for (int i = errands; i < jobs; ++i)
 				{
 					const size_t pick = random((uint32_t)stations.size());
 					Job job;
@@ -1564,7 +1604,7 @@ namespace n3ds
 				vary(traits.mWork, 0.10f, 1.4f);
 				chooseStyle(k);
 			}
-			while ((int)mTricks.size() < 1 + mSetup.mSpies * TRICKS_PER_SPY)
+			while ((int)mTricks.size() < ((mSetup.mSpies == 1) ? 2 : 1) + mSetup.mSpies * ((getMap().getNumRooms() >= 20) ? (TRICKS_PER_SPY + 1) : TRICKS_PER_SPY) + ((getMap().getNumRooms() >= 30) ? 2 : 0))		// There's more time in the bigger places
 			{
 				Job trick;
 				trick.mStation = (int8_t)random((uint32_t)getMap().mStations.mCount);
@@ -1601,6 +1641,24 @@ namespace n3ds
 				startHunt();
 			setPhase(Phase::PLAYING);
 			mWorkTick = mTick;
+		}
+
+		std::string Job::getName() const
+		{
+			const Station& station = getMap().mStations[mStation];
+			return (mData < 0) ? std::string(station.mName) : ((mIsLoaded ? "Upload " : "Download ") + std::string(DATA[mData % NUM_DATA]));
+		}
+
+		std::string Game::getWorkName(int index, int station) const
+		{
+			if (station < 0 || station >= getMap().mStations.mCount)
+				return std::string();
+			for (const Job& job : mPlayers[index].mJobs)
+			{
+				if (job.mStation == station && !job.mDone)
+					return job.getName();
+			}
+			return getMap().mStations[station].mName;
 		}
 
 		int Game::getTricksDone() const
@@ -1988,6 +2046,14 @@ namespace n3ds
 			{
 				if (job.mStation != player.mStation || job.mDone)
 					continue;
+				if (job.mNext >= 0)
+				{
+					job.mStation = job.mNext;
+					job.mNext = -1;
+					job.mIsLoaded = true;
+					addEvent(Event::JOB_HALF, index);
+					break;
+				}
 				job.mDone = true;
 				addEvent(Event::JOB_DONE, index);
 				if (player.mIsOut && isNeutral(index))
@@ -2077,7 +2143,7 @@ namespace n3ds
 					break;
 				}
 				case Phase::REVEAL:
-					if (mPhaseTicks >= (hasWawarioReturned() ? RETURN_TICKS : REVEAL_TICKS))
+					if (mPhaseTicks >= (hasWawarioReturned() ? RETURN_TICKS : (mThrown >= 0 && getMisleader() >= 0) ? BLAME_TICKS : REVEAL_TICKS))
 					{
 						// Those that nobody has found are still there in the next round
 						mCapsules.erase(std::remove_if(mCapsules.begin(), mCapsules.end(), [&](const Capsule& capsule) { return capsule.mMelts || getRoomAt(capsule.mX, (float)getFloor(capsule.mDeck)) == mMeetingPlace; }), mCapsules.end());
@@ -2100,15 +2166,15 @@ namespace n3ds
 							placeEveryone();
 						for (int k = 0; k < getNumPlayers(); ++k)
 						{
-							mPlayers[k].mCooldown = NEXT_COOLDOWN + ((mPlayers[k].mIsHuman || !mPlayers[k].mIsSpy) ? 0 : (int)random((mSetup.mSpies >= 2 && getNumPlayers() < 10) ? 34 * TICKS : (mSetup.mSpies >= 2 && getNumPlayers() < 15) ? 14 * TICKS : 5 * TICKS));		// Against that many of them there's no time to lose
+							mPlayers[k].mCooldown = NEXT_COOLDOWN + ((mPlayers[k].mIsHuman || !mPlayers[k].mIsSpy) ? 0 : (int)random((mSetup.mSpies >= 2) ? 40 * TICKS : 10 * TICKS));		// Not all of them at once, as soon as they can
 							mMinds[k].mStrikes = false;
 							mMinds[k].mAim = 0;
 							mMinds[k].mBodyRoom = -1;
 							if (mPlayers[k].mRole == Role::SHERIFF)
 								mPlayers[k].mSkillTicks = std::max(mPlayers[k].mSkillTicks, NEXT_COOLDOWN);
 						}
-						if (isWawarioAround())
-							mVisitTicks = 14 * TICKS + (int)random(35 * TICKS);		// He's not done yet, until somebody votes him out
+						if (isWawarioAround() && mPhase == Phase::PLAYING && !mSetup.mIsHunt)
+							settleVisitor((float)getMap().mButtonX + 90.0f, getMap().mHall / getMap().mPerDeck);		// He's not done yet, until somebody votes him out
 						else if (mHasVisited)
 							mVisitTicks = 0;
 						else if (mVisitTicks > 0)
@@ -2536,6 +2602,8 @@ namespace n3ds
 					player.mTampers = (getTrick(index) >= 0);
 					player.mSpeedX = 0.0f;
 					player.mWorkTicks = (int)((5.0f + randomFloat() * 4.0f) * (float)TICKS / mMinds[index].mTraits.mWork * ((getNumPlayers() >= 15) ? 1.2f : 1.0f));		// That many of them get in each other's way
+					if (getMap().mStations[player.mStation].mWork == Work::LOAD)
+						player.mWorkTicks = LOAD_TICKS + (int)random(TICKS);
 					addEvent(Event::BUSY, index);
 					break;
 				case Action::VENT:
@@ -2656,7 +2724,7 @@ namespace n3ds
 
 		int Game::getCooldown() const
 		{
-			return COOLDOWN;
+			return COOLDOWN + std::max(mSetup.mSpies - 1, 0) * 5 * TICKS;		// The more of them, the longer. Else it's too much at once
 		}
 
 		void Game::witness(int spy, int ventRoom)
@@ -3016,6 +3084,17 @@ namespace n3ds
 			{
 				if (capsule.mIsOld || !canSeePlace(bot, capsule.mX, capsule.mDeck) || randomFloat() > eyes * 0.6f)		// Everybody knows about the old ones
 					continue;
+				// Easy to miss for somebody who's busy, or looks the other way
+				const float way = capsule.mX - player.mX;
+				if (player.mWatch == 0 && std::fabs(way) > ((player.mStation >= 0) ? 50.0f : ((way > 0.0f) == player.mToRight) ? 130.0f : 50.0f))
+					continue;
+				// In a hurry, one runs past it, too. It's decided once each time they come by, not over and over again
+				uint32_t luck = (mSetup.mSeed ^ (capsule.mTick * 2654435761u)) + (uint32_t)bot * 40503u + mTick / (6 * TICKS) * 69069u;
+				luck ^= luck >> 15;
+				luck *= 2246822519u;
+				luck ^= luck >> 13;
+				if (std::fabs(way) > 14.0f && player.mWatch == 0 && (float)(luck % 1000) * 0.001f > 0.25f + eyes * 0.5f)
+					continue;
 				if (isHunter(bot))
 				{
 					// Not a good idea right after it, but later on it looks innocent
@@ -3102,11 +3181,14 @@ namespace n3ds
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				const Sighting& seen = mMinds[spy].mSeen[k];
-				if (k == spy || k == victim || mPlayers[k].mIsOut || isFriend(spy, k) || seen.mTick == 0 || seen.mTick + 6 * TICKS < mTick)
+				if (k == spy || k == victim || mPlayers[k].mIsOut || isFriend(spy, k) || seen.mTick == 0 || seen.mTick + 9 * TICKS < mTick)
 					continue;
-				around += (seen.mRoom == room) ? 2 : areNeighbors(seen.mRoom, room) ? 1 : 0;
+				around += (seen.mRoom == room) ? 3 : areNeighbors(seen.mRoom, room) ? 1 : 0;
+				// Somebody busy next to them doesn't notice a thing. But they'd stumble over the capsule a moment later
+				if (isAbsorbed(k) && seen.mTick + 3 * TICKS >= mTick && mPlayers[k].getDeck() == player.getDeck() && std::fabs(mPlayers[k].mX - player.mX) < 300.0f)
+					around += 3;
 			}
-			danger += std::min(around, 3);
+			danger += std::min(around, 8);
 			if (getCamAt(room) >= 0 && areCamsOn())
 				danger += 2;
 			// Behind shut doors or in the dark, nobody sees it. And with a vent, they're gone in no time
@@ -3303,7 +3385,7 @@ namespace n3ds
 				for (int k = 0; k < getNumPlayers(); ++k)
 				{
 					// Whoever has seen it goes and tells everyone
-					if (mind.mCertain[k] && !mPlayers[k].mIsOut && player.mCalls > 0 && mSabotage != Sabotage::ENGINE)
+					if (mind.mCertain[k] && !mPlayers[k].mIsOut && player.mCalls > 0 && mSabotage != Sabotage::ENGINE && mPhaseTicks > 40 * TICKS)		// Let everybody get some work done first
 					{
 						mind.mPlan = Plan::BUTTON;
 						mind.mGoalX = (float)getMap().mButtonX;
@@ -3645,7 +3727,7 @@ namespace n3ds
 						++others;
 						near += (std::fabs(other.mX - player.mX) < CAPTURE_REACH - 6.0f && std::fabs(other.mY - player.mY) < 40.0f && !isSpared(bot, k)) ? 1 : 0;
 					}
-					if (near == 1 && others == 1 && player.mCooldown == 0 && player.mVentTicks > 30 && (getDanger(bot, -1) <= 3 + mind.mHunger / (10 * TICKS) || countActive(false) - 1 <= countActive(true)))
+					if (near == 1 && others == 1 && player.mCooldown == 0 && player.mVentTicks > 30 && (getDanger(bot, -1) <= 2 + mind.mHunger / HUNGER_TICKS || countActive(false) - 1 <= countActive(true)))
 					{
 						mind.mLurks = false;
 						mind.mAim = 12;						// Out of nowhere
@@ -3706,7 +3788,7 @@ namespace n3ds
 					mind.mStrikes = mind.mStrikes && isSudden;
 					bool strikes = mind.mStrikes || (partner >= 0 && player.getRoom() != hall);		// Never in front of the others, and least of all where they all meet
 					// A better place comes sooner or later. But nobody waits for it forever
-					const int patience = mind.mHunger / (10 * TICKS) + ((mind.mTraits.mEyes < 0.3f) ? 1 : 0);
+					const int patience = mind.mHunger / HUNGER_TICKS + ((mind.mTraits.mEyes < 0.3f) ? 1 : 0);
 					const bool isSafe = last || getDanger(bot, victim) <= patience;
 					if (inHall > 0 && !last)
 						strikes = false;
@@ -3957,6 +4039,12 @@ namespace n3ds
 						return input;
 					}
 					const Player& other = mPlayers[leader];
+					if (other.mVent < 0 && other.getDeck() == player.getDeck() && isBusy(other) && std::fabs(other.mX - player.mX) < 90.0f)
+					{
+						// Nobody just stands there for as long as that takes. From one side to the other, now and then
+						const bool side = ((((int)mTick + bot * 97) / (7 * TICKS)) & 1) != 0;
+						return walkTo(bot, other.mX + (side ? 34.0f : -34.0f), other.getDeck(), there);
+					}
 					if (other.mVent >= 0 || (other.getDeck() == player.getDeck() && std::fabs(other.mX - player.mX) < 46.0f + (float)(bot * 5)))
 					{
 						// No use in standing around, except next to somebody who's busy

@@ -296,6 +296,10 @@ namespace n3ds
 				Recti mClip = Recti(0, 34, 320, 176);
 			};
 
+			// As reliable as ever
+			const int NUM_TIMES = 10;
+			const char* const TIMES[NUM_TIMES] = { "1 minute left", "3 days left", "2 seconds left", "Almost done. Probably", "About 99 rings left", "14 years left", "Asking Tails...", "Just a moment", "Still faster than the mail", "7 minutes left, or 7 hours" };
+
 			void drawBox(Pixels& canvas, int x, int y, int width, int height, uint32 color)
 			{
 				// As thick as one of the big pixels
@@ -439,13 +443,15 @@ namespace n3ds
 			return sound;
 		}
 
-		void LittleGame::start(int station, bool isTrick, uint32 seed)
+		void LittleGame::start(int station, bool isTrick, uint32 seed, const std::string& name, bool isUpload)
 		{
 			*this = LittleGame();
 			if (!gPictures)
 				gPictures.reset(new Pictures());
 			mActive = true;
 			mStation = station;
+			mName = name;
+			mIsUpload = isUpload;
 			mWork = getMap().mStations[station].mWork;
 			mIsTrick = isTrick;
 			mRandom = seed | 1;
@@ -622,6 +628,11 @@ namespace n3ds
 					break;
 				}
 				default:			break;
+			}
+			if (mWork == Work::LOAD)
+			{
+				mOrder[0] = random(NUM_TIMES);
+				mCursor = 0;
 			}
 		}
 
@@ -1356,6 +1367,31 @@ namespace n3ds
 					break;
 				}
 
+				case Work::LOAD:
+				{
+					// Once it has begun, there's nothing to do but wait. And to hope that nobody is standing behind you...
+					if (!mIsReady)
+					{
+						mIsReady = pressed || (controls.mDown && isAt(160.0f, 176.0f, 60.0f));
+						if (mIsReady)
+							playSound(SFX_SWITCH);
+						break;
+					}
+					// Not at the same speed all the time, that wouldn't be a real progress bar
+					mTimer += timeElapsed;
+					const float speed = (mValues[0] > 0.42f && mValues[0] < 0.52f) ? 0.045f : (mValues[0] > 0.9f) ? 0.055f : 0.18f;
+					mValues[0] = std::min(mValues[0] + timeElapsed * speed, 1.0f);
+					if ((int)(mValues[0] * 7.0f) != mCursor)
+					{
+						mCursor = (int)(mValues[0] * 7.0f);
+						mOrder[0] = (mOrder[0] + 1 + random(NUM_TIMES - 1)) % NUM_TIMES;
+						playSound(SFX_STEP);
+					}
+					if (mValues[0] >= 1.0f)
+						goOn(SFX_RING);
+					break;
+				}
+
 				case Work::MARBLE:
 				{
 					Vec2f tilt = direction;
@@ -1454,7 +1490,7 @@ namespace n3ds
 			canvas.fill(Recti(0, 32, 320, 2), frame);
 			canvas.fill(Recti(0, 210, 320, 2), frame);
 			canvas.drawPanel(Recti(6, 5, 276, 23), mIsTrick ? RED : GOLD, 90);
-			canvas.drawLabel(Recti(6, 5, 276, 23), std::string(mIsTrick ? "SABOTAGE:  " : "") + getMap().mStations[mStation].mName, WHITE);
+			canvas.drawLabel(Recti(6, 5, 276, 23), std::string(mIsTrick ? "SABOTAGE:  " : "") + ((mIsTrick && mWork == Work::LOAD) ? std::string("Send a virus") : mName), WHITE);
 			canvas.drawPanel(Recti(287, 5, 28, 23), RED, 120);
 			canvas.drawLabel(Recti(287, 5, 28, 23), "B", WHITE);
 
@@ -1488,6 +1524,7 @@ namespace n3ds
 				case Work::TUNE:	hint = "Hit each note right on the line!";  break;
 				case Work::WEIGH:	hint = "Until both sides are level!";  break;
 				case Work::MARBLE:	hint = "Tilt it into the green hole!";  break;
+				case Work::LOAD:	hint = !mIsReady ? "Press A to begin!" : mIsTrick ? "Hopefully nobody's looking..." : "It takes a while. Mind your back!";  break;
 				default:			hint = "Round and round!   (Up, Right, Down, Left)";  break;
 			}
 			canvas.drawText(global::mOxyfontRegular, Recti(8, 215, 304, 20), isDone ? "Done!" : (mFlash >= 0.0f) ? ((mWork == Work::CARD) ? ((mCursor == 1) ? "Too fast!" : "Too slow!") : "Oops!") : hint, 5, isDone ? GREEN : (mFlash >= 0.0f) ? RED : WHITE);
@@ -2146,6 +2183,63 @@ namespace n3ds
 						drawBall(canvas, (float)x + 16.0f, 184.0f, 5.0f + (float)k, WIRE_COLORS[k & 3]);
 						canvas.drawText(global::mOxyfontRegular, Recti(x + 26, 176, 20, 16), std::to_string(WEIGHTS[k]), 5, WHITE);
 					}
+					break;
+				}
+
+				case Work::LOAD:
+				{
+					// Two computers, and a Flicky that carries it from one to the other
+					const uint32 tint = mIsTrick ? RED : rgb(0x40e070);
+					const float part = std::min(mValues[0], 1.0f);
+					for (int k = 0; k < 2; ++k)
+					{
+						const int x = 24 + k * 196;
+						drawBox(canvas, x + 26, 116, 24, 10, rgb(0x707890));
+						drawBox(canvas, x + 12, 124, 52, 8, rgb(0x9098b0));
+						drawBox(canvas, x, 58, 76, 60, rgb(0x9098b0));
+						drawBox(canvas, x + 6, 64, 64, 46, rgb(0x08200e));
+						const bool isHere = ((k == 1) == mIsUpload);		// The computer in this room. The other one is your own
+						for (int row = 0; row < 5; ++row)
+						{
+							const float filled = (k == 0) ? (1.0f - part) : part;
+							if ((float)row < filled * 5.0f || (mDone < 0.0f && !mIsReady && k == 0))
+								canvas.fill(Recti(x + 12, 100 - row * 8, 20 + ((row * 13 + k * 7) % 5) * 7, 4), (row & 1) ? mix(tint, BLACK, 90) : tint);
+						}
+						canvas.drawText(global::mOxyfontSmall, Recti(x - 10, 42, 96, 14), isHere ? "HERE" : mIsTrick ? "ROBOTNIK" : "YOUR DISK", 5, WHITE);
+					}
+					const bool moves = (mIsReady && mDone < 0.0f);
+					const float beat = moves ? std::fmod(mTimer * 0.62f, 1.0f) : 0.0f;
+					const bool goesBack = (beat > 0.55f);
+					const float way = goesBack ? (1.0f - (beat - 0.55f) / 0.45f) : (beat / 0.55f);
+					const float x = 112.0f + way * 96.0f;
+					const float y = 100.0f - std::sin(way * PI) * 26.0f;
+					canvas.drawPicture(FLICKY + (moves ? (1 + ((int)(mTime * 14.0f) & 1)) : 0), x, y, 2.0f, mIsTrick ? rgb(0xc02848) : rgb(0x3890f8), true, goesBack);
+					if (!goesBack && mDone < 0.0f)
+					{
+						// The page it carries
+						drawBox(canvas, (int)x - 8, (int)y + 4, 16, 20, WHITE);
+						for (int k = 0; k < 3; ++k)
+							canvas.fill(Recti(((int)x - 4) & ~1, (((int)y + 8) & ~1) + k * 4, 8, 2), mIsTrick ? RED : rgb(0x7080a8));
+					}
+					if (!mIsReady)
+					{
+						drawBox(canvas, 100, 160, 120, 32, mIsTrick ? rgb(0xa82038) : rgb(0x209848));
+						canvas.drawLabel(Recti(100, 160, 120, 32), mIsTrick ? "A:  SEND" : mIsUpload ? "A:  UPLOAD" : "A:  DOWNLOAD", WHITE);
+						break;
+					}
+					drawBox(canvas, 28, 148, 264, 24, rgb(0x20284c));
+					const int width = (int)(256.0f * part) & ~1;
+					canvas.fill(Recti(32, 152, width, 16), mix(tint, BLACK, 60));
+					canvas.fill(Recti(32, 152, width, 6), mix(tint, WHITE, 80));
+					for (int stripe = (int)(mTime * 30.0f) % 24 - 24; stripe < width; stripe += 24)
+					{
+						const int from = std::max(stripe, 0) & ~1;
+						const int to = std::min(stripe + 8, width) & ~1;
+						if (to > from)
+							canvas.fill(Recti(32 + from, 152, to - from, 16), tint);
+					}
+					canvas.drawText(global::mOxyfontRegular, Recti(120, 150, 80, 20), std::to_string((int)(part * 100.0f)) + " %", 5, WHITE);
+					canvas.drawText(global::mOxyfontRegular, Recti(28, 178, 264, 20), (mDone >= 0.0f) ? "" : TIMES[mOrder[0] % NUM_TIMES], 5, rgb(0xc0c8f0));
 					break;
 				}
 

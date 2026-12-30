@@ -35,7 +35,7 @@ namespace n3ds
 			};
 
 		public:
-			void start(int station, bool isTrick, uint32 seed);
+			void start(int station, bool isTrick, uint32 seed, const std::string& name, bool isUpload);
 			void stop()							{ mActive = false; }
 			void update(float timeElapsed, const Controls& controls);
 			void draw(gear::Canvas& canvas);
@@ -69,6 +69,8 @@ namespace n3ds
 			bool mStops = false;
 			bool mIsTrick = false;
 			int mStation = 0;
+			std::string mName;
+			bool mIsUpload = false;				// The second half of a job in two places
 			Work mWork = Work::PUMP;
 			Controls mControls;
 			uint32 mRandom = 1;

@@ -101,7 +101,7 @@ namespace n3ds
 			int mMap = 0;
 			int mMapStep = 0;
 			bool mFailed = false;
-			static const int ATLAS_COLUMNS = 4;			// Three rooms fit into one picture
+			static const int ATLAS_COLUMNS = 6;			// Up to six rooms fit into one picture
 			uint32 mGapsWithRide = 0;
 			std::unique_ptr<DrawerTexture> mColumns[ATLAS_COLUMNS];
 			struct Repair { int mColumn = 0; Recti mRect; std::vector<uint32> mPixels; };		// What was there before

@@ -61,6 +61,7 @@ namespace n3ds
 			bool mCanVote = true;
 			std::string mSentence;						// What's being put together, while choosing who or where
 			std::vector<std::string> mTabs;				// Empty ones have nothing in them
+			int getTabHeight() const	{ return (mTabs.size() > 8) ? 19 : 22; }
 			std::vector<std::string> mPhrases;
 			std::vector<std::string> mQuick;			// Four short questions to everybody, always at the bottom
 			int mTab = 0;

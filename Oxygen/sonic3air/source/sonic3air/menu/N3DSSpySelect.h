@@ -18,6 +18,16 @@ namespace n3ds
 {
 	namespace spygame
 	{
+		// What all of this mode's screens look like: a checkered curtain on the move, framed cells, and a stage with light from above
+		namespace look
+		{
+			void drawCurtain(Drawer& drawer, float clock, float alpha, bool isRed = false);
+			void drawFrame(Drawer& drawer, const Recti& rect, int size, const Color& color);
+			void drawCell(Drawer& drawer, const Recti& rect, bool isHere, float clock, float alpha);
+			void drawStage(Drawer& drawer, const Recti& rect, int floorY, float alpha);		// Without its frame, that comes last
+			void drawStageFrame(Drawer& drawer, const Recti& rect, float alpha);
+		}
+
 		class Selection
 		{
 		public:

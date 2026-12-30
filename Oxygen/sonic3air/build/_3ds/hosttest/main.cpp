@@ -6032,12 +6032,12 @@ static void spyRounds()
 		check(works && record.isVisitDue(1), "after eight rounds without him, he's due, after ten if that was already the case that day, and whoever has never met him gets him right away");
 	}
 
-	// Wawario: comes, does his thing, and goes. Nobody stays stuck, and both consoles see the same
+	// Wawario: comes, does his thing, and stays until he's voted out. Nobody stays stuck, and both consoles see the same
 	{
 		static const char* const NAMES[(int)Gag::_NUM] = { "bonks", "squashes", "carries", "stinks", "spins", "helps", "shouts", "punches somebody into space" };
 		for (int gag = 0; gag < (int)Gag::_NUM; ++gag)
 		{
-			int visits = 0, acts = 0, leaves = 0, launched = 0, moved = 0, wrong = 0, twice = 0;
+			int visits = 0, acts = 0, leaves = 0, launched = 0, moved = 0, wrong = 0, twice = 0, gone = 0, again = 0;
 			for (int seed = 1; seed <= 25; ++seed)
 			{
 				Game game[2];
@@ -6054,18 +6054,27 @@ static void spyRounds()
 				int before = 0;
 				float from = 0.0f;
 				int target = -1;
-				for (int ticks = 0; ticks < 40 * TICKS && game[0].getPhase() == Phase::PLAYING; ++ticks)
+				bool isDone = false;			// With the first one
+				bool wantsMore = false;
+				for (int ticks = 0; ticks < 70 * TICKS && game[0].getPhase() == Phase::PLAYING; ++ticks)
 				{
 					game[0].update(inputs);
 					game[1].update(inputs);
 					wrong += (game[0].getChecksum() != game[1].getChecksum()) ? 1 : 0;
 					const Visitor& visitor = game[0].getVisitor();
+					if (game[0].getPhase() == Phase::PLAYING && game[0].hasVisited())
+						gone += (visitor.mStage == Visitor::AWAY || visitor.mX < 0.0f || visitor.mX > (float)getMap().getWidth()) ? 1 : 0;
 					if (visitor.mStage != Visitor::AWAY && target < 0)
 						target = visitor.mTarget;
 					EventInfo info;
 					while (game[1].takeEvent(info)) {}
 					while (game[0].takeEvent(info))
 					{
+						if (isDone)
+						{
+							wantsMore = wantsMore || (info.mEvent == Event::VISIT);
+							continue;
+						}
 						before += (info.mEvent == Event::VISIT) ? 1 : 0;
 						if (info.mEvent == Event::VISITED)
 						{
@@ -6077,16 +6086,18 @@ static void spyRounds()
 						{
 							++leaves;
 							moved += (std::fabs(game[0].getPlayer(target).mX - from) > 60.0f) ? 1 : 0;
+							isDone = true;
 						}
 					}
 				}
+				again += wantsMore ? 1 : 0;
 				visits += before;
 				twice += (before > 1) ? 1 : 0;
-				if (game[0].getPhase() == Phase::PLAYING && target >= 0 && (game[0].getPlayer(target).mStunTicks > 0 || game[0].getVisitor().mStage != Visitor::AWAY))
+				if (game[0].getPhase() == Phase::PLAYING && target >= 0 && game[0].getVisitor().mStage != Visitor::ACTS && game[0].getPlayer(target).mStunTicks > 2)
 					++wrong;
 			}
 			const bool special = (gag == (int)Gag::CARRY) ? (moved >= acts / 2) : (gag == (int)Gag::LAUNCH) ? (launched >= 5) : (launched == 0);
-			check(visits > 15 && acts > 10 && twice == 0 && wrong == 0 && special, std::string("Wawario ") + NAMES[gag] + ": " + std::to_string(visits) + " visits, " + std::to_string(acts) + " times, " + std::to_string(launched) + " in space, " + std::to_string(moved) + " somewhere else, " + std::to_string(wrong) + " wrong");
+			check(visits > 15 && acts > 10 && twice == 0 && wrong == 0 && gone == 0 && again >= 5 && special, std::string("Wawario ") + NAMES[gag] + ": " + std::to_string(visits) + " visits, " + std::to_string(acts) + " times, " + std::to_string(launched) + " in space, " + std::to_string(moved) + " somewhere else, " + std::to_string(again) + " stay for another, " + std::to_string(gone) + " ticks without him, " + std::to_string(wrong) + " wrong");
 		}
 	}
 
@@ -6697,7 +6708,10 @@ static void spyRounds()
 				Player& me = game.editPlayer(0);
 				me.mIsOut = true;
 				me.mWasThrown = isNeutralRole(role);
-				const Station& station = getMap().mStations[me.mJobs[0].mStation];
+				size_t job = 0;
+				while (job + 1 < me.mJobs.size() && me.mJobs[job].mNext >= 0)		// Something that's done at one place
+					++job;
+				const Station& station = getMap().mStations[me.mJobs[job].mStation];
 				me.mX = (float)station.mX;
 				me.mY = (float)getStationY(station);
 				me.mSpeedX = me.mSpeedY = 0.0f;

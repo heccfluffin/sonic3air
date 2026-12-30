@@ -33,14 +33,6 @@ namespace n3ds
 
 			Color withAlpha(const Color& color, float alpha)  { return Color(color.r, color.g, color.b, alpha); }
 
-			void drawFrame(Drawer& drawer, const Recti& rect, int size, const Color& color)
-			{
-				drawer.drawRect(Recti(rect.x, rect.y, rect.width, size), color);
-				drawer.drawRect(Recti(rect.x, rect.y + rect.height - size, rect.width, size), color);
-				drawer.drawRect(Recti(rect.x, rect.y + size, size, rect.height - size * 2), color);
-				drawer.drawRect(Recti(rect.x + rect.width - size, rect.y + size, size, rect.height - size * 2), color);
-			}
-
 			void drawQuestionMark(Drawer& drawer, int x, int y, float size, const Color& color)
 			{
 				// Out of blocks. The position is the middle of its upper end
@@ -60,6 +52,65 @@ namespace n3ds
 				drawer.printText(font, Recti(x, y, 0, 10), text, 5, color);
 			}
 		}
+
+		namespace look
+		{
+			void drawFrame(Drawer& drawer, const Recti& rect, int size, const Color& color)
+			{
+				drawer.drawRect(Recti(rect.x, rect.y, rect.width, size), color);
+				drawer.drawRect(Recti(rect.x, rect.y + rect.height - size, rect.width, size), color);
+				drawer.drawRect(Recti(rect.x, rect.y + size, size, rect.height - size * 2), color);
+				drawer.drawRect(Recti(rect.x + rect.width - size, rect.y + size, size, rect.height - size * 2), color);
+			}
+
+			void drawCurtain(Drawer& drawer, float clock, float alpha, bool isRed)
+			{
+				drawer.drawRect(Recti(0, 0, 400, 240), isRed ? Color(0.17f, 0.04f, 0.10f, alpha) : Color(0.05f, 0.07f, 0.22f, alpha));
+				const int shift = (int)(clock * 14.0f) % 40;
+				for (int y = -1; y < 7; ++y)
+				{
+					for (int x = -1; x < 11; ++x)
+					{
+						if (((x + y) & 1) == 0)
+							drawer.drawRect(Recti(x * 40 + shift, y * 40 + shift, 40, 40), isRed ? Color(0.24f, 0.06f, 0.13f, alpha) : Color(0.08f, 0.11f, 0.30f, alpha));
+					}
+				}
+			}
+
+			void drawCell(Drawer& drawer, const Recti& rect, bool isHere, float clock, float alpha)
+			{
+				drawer.drawRect(rect, isHere ? Color(0.30f, 0.36f, 0.76f, alpha) : Color(0.10f, 0.14f, 0.36f, alpha));
+				if (isHere)
+				{
+					const float pulse = 0.8f + 0.2f * std::sin(clock * 8.0f);
+					drawFrame(drawer, Recti(rect.x - 1, rect.y - 1, rect.width + 2, rect.height + 2), 2, Color(GOLD.r * pulse, GOLD.g * pulse, GOLD.b * pulse, alpha));
+				}
+				else
+					drawFrame(drawer, rect, 1, Color(0.25f, 0.32f, 0.65f, alpha));
+			}
+
+			void drawStage(Drawer& drawer, const Recti& stage, int floorY, float alpha)
+			{
+				drawer.drawRect(stage, Color(0.03f, 0.04f, 0.14f, alpha));
+				const int middle = stage.x + stage.width / 2;
+				const int step = std::max((floorY - stage.y) / 6 + 1, 1);
+				for (int k = 0; k < 6; ++k)
+				{
+					// Light from above, wider at the bottom
+					const int width = 36 + k * 13;
+					const int y = stage.y + 2 + k * step;
+					drawer.drawRect(Recti(middle - width / 2, y, width, std::min(step, floorY - y)), Color(0.35f, 0.45f, 0.85f, alpha * (0.10f + 0.03f * (float)k)));
+				}
+				drawer.drawRect(Recti(stage.x, floorY, stage.width, 5), Color(0.85f, 0.42f, 0.14f, alpha));
+				drawer.drawRect(Recti(stage.x, floorY + 5, stage.width, stage.y + stage.height - floorY - 5), Color(0.20f, 0.10f, 0.12f, alpha));
+			}
+
+			void drawStageFrame(Drawer& drawer, const Recti& rect, float alpha)
+			{
+				drawFrame(drawer, rect, 2, Color(0.5f, 0.6f, 1.0f, alpha));
+			}
+		}
+		using look::drawFrame;
 
 		void Selection::open(Art& art, Board& board, const std::vector<Entry>& entries, int cursor)
 		{
@@ -160,33 +211,15 @@ namespace n3ds
 			const Entry& entry = mEntries[mCursor];
 			const bool surprise = isSurprise(mCursor);
 
-			// A checkered curtain on the move, and a stage on the left
-			drawer.drawRect(Recti(0, 0, 400, 240), Color(0.05f, 0.07f, 0.22f, alpha));
-			const int shift = (int)(mClock * 14.0f) % 40;
-			for (int y = -1; y < 7; ++y)
-			{
-				for (int x = -1; x < 11; ++x)
-				{
-					if (((x + y) & 1) == 0)
-						drawer.drawRect(Recti(x * 40 + shift, y * 40 + shift, 40, 40), Color(0.08f, 0.11f, 0.30f, alpha));
-				}
-			}
+			look::drawCurtain(drawer, mClock, alpha);
 			drawer.drawRect(Recti(0, 0, 400, 24), Color(0.02f, 0.03f, 0.10f, alpha));
 			drawer.drawRect(Recti(0, 24, 400, 2), withAlpha(GOLD, alpha));
 			drawer.printText(global::mSonicFontB, Recti(200, 7, 0, 10), "CHOOSE YOUR CHARACTER", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 
 			const Recti stage(6, GRID_Y, 122, 175);
-			drawer.drawRect(stage, Color(0.03f, 0.04f, 0.14f, alpha));
+			look::drawStage(drawer, stage, (int)FLOOR, alpha);
 			drawer.pushScissor(Recti(stage.x + 2, stage.y + 2, stage.width - 4, stage.height - 4));
 			const int middle = stage.x + stage.width / 2;
-			for (int k = 0; k < 6; ++k)
-			{
-				// Light from above, wider at the bottom
-				const int width = 36 + k * 13;
-				drawer.drawRect(Recti(middle - width / 2, stage.y + 2 + k * 22, width, 22), Color(0.35f, 0.45f, 0.85f, alpha * (0.10f + 0.03f * (float)k)));
-			}
-			drawer.drawRect(Recti(stage.x, (int)FLOOR, stage.width, 5), Color(0.85f, 0.42f, 0.14f, alpha));
-			drawer.drawRect(Recti(stage.x, (int)FLOOR + 5, stage.width, 60), Color(0.20f, 0.10f, 0.12f, alpha));
 
 			// They drop in as a ball, land, and look around
 			const float drop = clamp(mSince / 0.22f, 0.0f, 1.0f);
@@ -214,7 +247,7 @@ namespace n3ds
 				mArt->drawCharacter(entry.mIsBadnik, figure, pose, mClock * 60.0f, (float)middle, y, true, color, scale);
 			}
 			drawer.popScissor();
-			drawFrame(drawer, stage, 2, Color(0.5f, 0.6f, 1.0f, alpha));
+			look::drawStageFrame(drawer, stage, alpha);
 
 			if (surprise)
 			{

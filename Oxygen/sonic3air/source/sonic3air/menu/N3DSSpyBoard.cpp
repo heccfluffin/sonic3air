@@ -666,7 +666,7 @@ namespace n3ds
 				}
 				else if (x < 72)
 				{
-					mPick.mIndex = (y - 32) / 22;
+					mPick.mIndex = (y - 32) / getTabHeight();
 					if (mPick.mIndex >= 0 && mPick.mIndex < (int)mTabs.size())
 						mPick.mKind = Pick::TAB;
 				}
@@ -1322,19 +1322,20 @@ namespace n3ds
 					const Recti line(14 + (row & 1) * 150, 175 + row / 2 * 19, 146, 18);
 					mCanvas.fill(Recti(line.x, line.y + 1, 7, 7), rgb(0xb04848));
 					mCanvas.fill(Recti(line.x + 1, line.y + 2, 5, 5), trick.mDone ? rgb(0xff5548) : rgb(0x080a1c));
-					mCanvas.drawText(global::mOxyfontTiny, Recti(line.x + 12, line.y, 134, 9), station.mName, 4, trick.mDone ? rgb(0x906060) : rgb(0xffc0b8));
+					mCanvas.drawText(global::mOxyfontTiny, Recti(line.x + 12, line.y, 134, 9), (station.mWork == Work::LOAD) ? "Send a virus" : station.mName, 4, trick.mDone ? rgb(0x906060) : rgb(0xffc0b8));
 					mCanvas.drawText(global::mOxyfontTiny, Recti(line.x + 12, line.y + 9, 134, 9), getRoomName(station.mRoom), 4, rgb(0x9098c0));
 					++row;
 				}
 				return;
 			}
+			const int step = (player.mJobs.size() > 5) ? 11 : 13;
 			for (const Job& job : player.mJobs)
 			{
 				const Station& station = getMap().mStations[job.mStation];
-				const std::string text = std::string(station.mName) + "  -  " + getRoomName(station.mRoom);
-				mCanvas.drawText(global::mOxyfontSmall, Recti(26, 173 + row * 13, 280, 12), text, 4, job.mDone ? rgb(0x509060) : rgb(0xd8e0ff));
-				mCanvas.fill(Recti(12, 176 + row * 13, 7, 7), rgb(0x6070b0));
-				mCanvas.fill(Recti(13, 177 + row * 13, 5, 5), job.mDone ? rgb(0x60ff78) : rgb(0x080a1c));
+				const std::string text = job.getName() + "  -  " + getRoomName(station.mRoom);
+				mCanvas.drawText(global::mOxyfontSmall, Recti(26, 173 + row * step, 280, 12), text, 4, job.mDone ? rgb(0x509060) : rgb(0xd8e0ff));
+				mCanvas.fill(Recti(12, 176 + row * step, 7, 7), rgb(0x6070b0));
+				mCanvas.fill(Recti(13, 177 + row * step, 5, 5), job.mDone ? rgb(0x60ff78) : rgb(0x080a1c));
 				++row;
 			}
 		}
@@ -1572,10 +1573,12 @@ namespace n3ds
 		{
 			for (size_t k = 0; k < mTabs.size(); ++k)
 			{
-				const Recti rect(4, 32 + (int)k * 22, 66, 21);
+				const int height = getTabHeight();
+				const Recti rect(4, 32 + (int)k * height, 66, height - 1);
 				const bool isOpen = ((int)k == mTab);
 				const bool isAnswer = (k == 0);
-				mCanvas.drawPanel(rect, mTabs[k].empty() ? rgb(0x303858) : isAnswer ? rgb(0xff5548) : rgb(0x6080ff), isOpen ? 200 : mTabs[k].empty() ? 0 : 50, 5);
+				const uint32 color = isAnswer ? rgb(0xff5548) : (k >= 8) ? rgb(0xc060ff) : rgb(0x6080ff);		// The last one is Wawario's
+				mCanvas.drawPanel(rect, mTabs[k].empty() ? rgb(0x303858) : color, isOpen ? 200 : mTabs[k].empty() ? 0 : 50, 5);
 				mCanvas.drawText(global::mOxyfontTiny, rect, mTabs[k].empty() ? std::string("ANSWER") : mTabs[k], 5, mTabs[k].empty() ? rgb(0x404868) : rgb(0xffffff));
 			}
 			const int pages = getNumPages();

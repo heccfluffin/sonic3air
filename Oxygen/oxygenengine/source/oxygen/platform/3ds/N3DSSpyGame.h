@@ -25,7 +25,7 @@ namespace n3ds
 
 		// Rooms on a few decks, all of the same size. How many of them there are, and how many next to each other, depends on the map. The big ones have
 		// gaps in between, walls without a doorway, and rides that go somewhere else
-		static const int MAX_ROOMS = 24;
+		static const int MAX_ROOMS = 32;
 		static const int ROOM_WIDTH = 416;
 		static const int DECK_HEIGHT = 152;
 		static const int FLOOR_Y = 135;				// In a room
@@ -58,6 +58,7 @@ namespace n3ds
 			TUNE,			// Each note as soon as it's on the line
 			WEIGH,			// Until both sides are level
 			MARBLE,			// Tilt the board
+			LOAD,			// Takes its time. And then the same again, at another terminal far away
 			_NUM
 		};
 		struct Station { int mRoom, mX, mY; Work mWork; const char* mName; };		// In the ship, but the height is in the room
@@ -98,6 +99,7 @@ namespace n3ds
 			void getPosition(int ticks, bool back, float& outX, float& outY) const;
 		};
 		struct Hill { int mDeck, mX, mRise; };		// How high the ground is there (or how far the ceiling hangs down). It's smooth in between
+		static const int LOAD_TICKS = 8 * 60;		// Of data. The others are done sooner
 		static const int LOADING_TICKS = 34;		// Into the cannon
 		static const int RIDE_REACH = 18;
 
@@ -160,8 +162,10 @@ namespace n3ds
 		static const int NUM_CAMS = 4;
 		static const int SCOPE_X = 150;			// How far one can see around the middle
 		static const int SCOPE_Y = 84;
-		static const int NUM_MAPS = 7;
-		static const int OPEN_MAPS = 7;			// The ones after that aren't finished yet
+		static const int NUM_MAPS = 8;
+		static const int FIRST_BIG_MAP = 4;
+		static const int HUGE_MAP = 7;
+		static const int OPEN_MAPS = 8;			// The ones after that aren't finished yet
 		const Map& getMap(int index);
 		const Map& getMap();					// Of the round that's being played
 		void useMap(int index);
@@ -595,6 +599,11 @@ namespace n3ds
 		{
 			int8_t mStation = 0;
 			bool mDone = false;
+			int8_t mNext = -1;			// From there, it has to be brought to that one
+			int8_t mData = -1;			// What it is
+			bool mIsLoaded = false;		// It's on its way
+
+			std::string getName() const;
 		};
 
 		struct Player
@@ -702,7 +711,7 @@ namespace n3ds
 		enum class Gag : uint8_t { BONK = 0, SQUASH, CARRY, STINK, DIZZY, HELP, SHOUT, LAUNCH, _NUM };
 		struct Visitor
 		{
-			enum Stage : uint8_t { AWAY = 0, COMES, ACTS, LEAVES };
+			enum Stage : uint8_t { AWAY = 0, COMES, ACTS, LEAVES, STAYS };		// He only goes away when he's voted out
 			Stage mStage = AWAY;
 			Gag mGag = Gag::BONK;
 			int mTarget = -1;
@@ -711,6 +720,9 @@ namespace n3ds
 			float mY = 0.0f;
 			float mGoal = 0.0f;
 			bool mToRight = false;
+			int mDeck = 0;				// While he stays: where he walks around...
+			int mRest = 0;				// ...and for how long he stands still now
+			bool mWasHere = false;		// He didn't come from outside this time
 			enum Mood : uint8_t { NORMAL = 0, ANGRY, GRATEFUL };
 			Mood mMood = NORMAL;		// About what they've said about his rapping
 		};
@@ -718,7 +730,7 @@ namespace n3ds
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
 		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED, LEVER,
 			RIDE, RIDE_ENDS, ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED, VISIT, VISITED, VISITOR_LEAVES, LAUNCHED,
-			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS, RAP, BOOED, VERDICT, RAP_ENDS };
+			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS, RAP, BOOED, VERDICT, RAP_ENDS, JOB_HALF };
 		struct EventInfo { Event mEvent; int mWho; };
 		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS, JESTER, GLITCH, LOVERS, ALL_FOUND, STILL_HIDDEN, _NUM };
 
@@ -921,6 +933,7 @@ namespace n3ds
 			inline bool isThrownOut(int player) const	{ return player >= 0 && mPlayers[player].mWasThrown; }
 			inline int getRobotnik() const				{ return mRobotnik; }			// One of the spies is Robotnik himself. Not to be told before the end!
 			int getVictim(int player) const;			// Of a spy; -1 for nobody in reach
+			std::string getWorkName(int player, int station) const;		// What it means for them
 			int getStation(int player) const;			// With something to do for them
 			void finishWork(int player);				// A human has done it, or gave up
 			void cancelWork(int player);
@@ -1170,6 +1183,7 @@ namespace n3ds
 			void playGag();
 			bool mayLaunch(int player) const;
 			void dismissVisitor();
+			void settleVisitor(float x, int deck);		// He stays there, for now
 			void finishVitals(int bot);
 			void giveRoles();
 			bool showdown(int bot, int place);

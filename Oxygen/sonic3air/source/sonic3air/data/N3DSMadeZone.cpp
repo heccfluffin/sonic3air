@@ -11,7 +11,9 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSMadeZone.h"
+#include "sonic3air/data/N3DSCoop.h"
 #include "sonic3air/data/N3DSMadeBackdrop.h"
+#include "sonic3air/data/N3DSMadeLoading.h"
 #include "sonic3air/data/N3DSMadeMusic.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeVisitors.h"
@@ -644,7 +646,7 @@ namespace n3ds
 			wishes.mHasArena = hasArena;
 			wishes.mIsDuel = isDuel;
 			gNumber = number;
-			gAct = madeact::build(theme, seed, emu().getRom(), emu().getRomSize(), wishes);
+			gAct = madeloading::build(theme, seed, wishes, coop::isRunning());
 			if (!gAct.isValid())
 			{
 				RMX_LOG_INFO("Act Machine: couldn't build an act");

@@ -87,7 +87,11 @@ namespace n3ds
 				{ 7, at(1, 200),  FLOOR_Y, Work::BOLTS,	  "Tighten the bolts" },
 				{ 7, at(1, 310),  82,	   Work::OIL,	  "Oil the engine" },
 				{ 11, at(5, 278), 80,	   Work::DIAL,	  "Open the safe" },
-				{ 6, at(0, 210),  FLOOR_Y, Work::STIR,	  "Stir the lava" }
+				{ 6, at(0, 210),  FLOOR_Y, Work::STIR,	  "Stir the lava" },
+				{ 0, at(0, 290), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 5, at(5, 274), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 8, at(2, 120), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 10, at(4, 130), FLOOR_Y, Work::LOAD, "Load the data" }
 			};
 			const Vent SHIP_VENTS[] =
 			{
@@ -154,7 +158,11 @@ namespace n3ds
 				{ 10, at(2, 190), FLOOR_Y, Work::BOLTS, "Tighten the bolts" },
 				{ 10, at(2, 306), 80, Work::OIL, "Oil the generator" },
 				{ 3, at(3, 228), 88, Work::DIAL, "Open the frozen safe" },
-				{ 4, at(0, 200), FLOOR_Y, Work::STIR, "Stir the lava heater" }
+				{ 4, at(0, 200), FLOOR_Y, Work::STIR, "Stir the lava heater" },
+				{ 0, at(0, 140), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 3, at(3, 280), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 8, at(0, 190), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 11, at(3, 310), FLOOR_Y, Work::LOAD, "Load the data" }
 			};
 			const Vent ICE_VENTS[] =
 			{
@@ -228,7 +236,11 @@ namespace n3ds
 				{ 9, at(0, 220), FLOOR_Y, Work::BOLTS, "Tighten the bolts" },
 				{ 2, at(2, 238), 84, Work::OIL, "Oil the stone door" },
 				{ 11, at(2, 230), FLOOR_Y, Work::DIAL, "Open the golden safe" },
-				{ 10, at(1, 230), FLOOR_Y, Work::STIR, "Stir the lava" }
+				{ 10, at(1, 230), FLOOR_Y, Work::STIR, "Stir the lava" },
+				{ 0, at(0, 260), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 5, at(2, 270), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 6, at(0, 140), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 11, at(2, 290), FLOOR_Y, Work::LOAD, "Load the data" }
 			};
 			const Vent PYRAMID_VENTS[] =
 			{
@@ -306,7 +318,11 @@ namespace n3ds
 				{ 11, at(3, 250), FLOOR_Y, Work::BOLTS, "Tighten the bolts" },
 				{ 7, at(3, 212), 84, Work::OIL, "Oil the robots" },
 				{ 2, at(2, 248), 84, Work::DIAL, "Open the safe" },
-				{ 3, at(3, 110), 80, Work::STIR, "Stir the plasma" }
+				{ 3, at(3, 110), 80, Work::STIR, "Stir the plasma" },
+				{ 2, at(2, 130), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 3, at(3, 280), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 8, at(0, 260), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 11, at(3, 190), FLOOR_Y, Work::LOAD, "Load the data" }
 			};
 			const Vent DEATH_EGG_VENTS[] =
 			{
@@ -404,7 +420,13 @@ namespace n3ds
 				{ 4, at(4, 242), 78, Work::ANTENNA, "Point the antenna" },
 				{ 19, at(1, 290), 90, Work::TUNE, "Repeat the tune" },
 				{ 10, at(4, 102), FLOOR_Y, Work::WEIGH, "Weigh the cargo" },
-				{ 13, at(1, 230), 82, Work::MARBLE, "Guide the marble" }
+				{ 13, at(1, 230), 82, Work::MARBLE, "Guide the marble" },
+				{ 3, at(3, 250), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 6, at(0, 310), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 11, at(5, 200), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 15, at(3, 280), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 19, at(1, 140), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 22, at(4, 280), FLOOR_Y, Work::LOAD, "Load the data" }
 			};
 			const Vent LAUNCH_VENTS[] =
 			{
@@ -522,7 +544,13 @@ namespace n3ds
 				{ 3, at(3, 178), 90, Work::ANTENNA, "Turn the sundial" },
 				{ 14, at(2, 178), 86, Work::TUNE, "Repeat the birds' tune" },
 				{ 17, at(5, 134), FLOOR_Y, Work::WEIGH, "Weigh the oranges" },
-				{ 14, at(2, 212), FLOOR_Y, Work::MARBLE, "Guide the marble" }
+				{ 14, at(2, 212), FLOOR_Y, Work::MARBLE, "Guide the marble" },
+				{ 0, at(0, 220), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 4, at(4, 140), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 11, at(5, 300), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 12, at(0, 240), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 20, at(2, 140), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 23, at(5, 270), FLOOR_Y, Work::LOAD, "Load the data" }
 			};
 			const Vent GARDEN_VENTS[] =
 			{
@@ -634,7 +662,13 @@ namespace n3ds
 				{ 0, at(0, 130), 78, Work::ANTENNA, "Listen for whales" },
 				{ 10, at(0, 210), 86, Work::TUNE, "Repeat the tune" },
 				{ 14, at(4, 278), 86, Work::WEIGH, "Weigh the pearls" },
-				{ 6, at(1, 186), 86, Work::MARBLE, "Guide the marble" }
+				{ 6, at(1, 186), 86, Work::MARBLE, "Guide the marble" },
+				{ 0, at(0, 280), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 4, at(4, 120), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 8, at(3, 270), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 12, at(2, 300), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 15, at(0, 280), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 19, at(4, 290), FLOOR_Y, Work::LOAD, "Load the data" }
 			};
 			const Vent HYDRO_VENTS[] =
 			{
@@ -887,6 +921,196 @@ namespace n3ds
 				{ 0, 1676, 48 }
 			};
 
+			// The whole island: snow on its mountain, a temple, dunes and a launch pad, and caves with lava, lakes and a power plant below
+
+			const Room ISLAND_ROOMS[] =
+			{
+				{ "Cloud Shrine", "at", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Snowy Peak", "on", true, Ground::SNOW },
+				{ "Pine Grove", "in", true, Ground::SNOW },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Telescope", "at", true, Ground::PLAIN },
+				{ "Tower", "on", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Fountain", "at", true, Ground::PLAIN },
+				{ "Garden", "in", true, Ground::PLAIN },
+				{ "Orchard", "in", true, Ground::PLAIN },
+				{ "Marble Hall", "in", true, Ground::PLAIN },
+				{ "Dunes", "in", true, Ground::PLAIN },
+				{ "Front Gate", "at", true, Ground::PLAIN },
+				{ "Hangar", "in", true, Ground::PLAIN },
+				{ "Launch Pad", "on", true, Ground::PLAIN },
+				{ "Great Basin", "in", true, Ground::PLAIN },
+				{ "Mosaic Room", "in", true, Ground::PLAIN },
+				{ "Crystal Hall", "in", true, Ground::ICE },
+				{ "Column Room", "in", true, Ground::PLAIN },
+				{ "Throne Room", "in", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Bunk Room", "in", true, Ground::PLAIN },
+				{ "Pipe Works", "in", true, Ground::PLAIN },
+				{ "Sunken Temple", "in", true, Ground::PLAIN },
+				{ "Lake Cave", "in", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Crystal Cave", "in", true, Ground::PLAIN },
+				{ "Lava Chamber", "in", true, Ground::PLAIN },
+				{ "Sand Cellar", "in", true, Ground::PLAIN },
+				{ "Power Plant", "in", true, Ground::PLAIN },
+				{ "Sub Dock", "at", true, Ground::PLAIN }
+			};
+			const Platform ISLAND_PLATFORMS[] =
+			{
+				{ 0, 36, 92, 78, true },
+				{ 2, 156, 108, 86, true },
+				{ 3, 84, 92, 90, true },
+				{ 5, 152, 108, 82, true },
+				{ 6, 132, 92, 86, true },
+				{ 8, 72, 108, 78, true },
+				{ 9, 208, 92, 82, true },
+				{ 10, 240, 100, 86, true },
+				{ 12, 272, 92, 78, true },
+				{ 13, 152, 100, 82, true },
+				{ 14, 156, 108, 86, true },
+				{ 15, 212, 92, 90, true },
+				{ 16, 128, 100, 78, true },
+				{ 18, 140, 92, 86, true },
+				{ 19, 160, 100, 90, true },
+				{ 20, 232, 108, 78, true },
+				{ 22, 160, 100, 86, true },
+				{ 23, 152, 108, 90, true },
+				{ 24, 132, 92, 78, true },
+				{ 25, 152, 100, 82, true },
+				{ 27, 220, 92, 90, true },
+				{ 28, 240, 100, 78, true },
+				{ 29, 156, 108, 82, true },
+				{ 30, 84, 92, 86, true },
+				{ 31, 152, 100, 90, true }
+			};
+			const Shaft ISLAND_SHAFTS[] =
+			{
+				{ 1, at(0, 200), at(0, 150) },
+				{ 1, at(2, 60), at(2, 120) },
+				{ 1, at(5, 330), at(5, 60) },
+				{ 1, at(6, 60), at(6, 120) },
+				{ 2, at(0, 60), at(0, 120) },
+				{ 2, at(3, 60), at(3, 110) },
+				{ 2, at(4, 200), at(4, 300) },
+				{ 2, at(7, 60), at(7, 120) },
+				{ 3, at(0, 60), at(0, 120) },
+				{ 3, at(1, 330), at(1, 270) },
+				{ 3, at(3, 60), at(3, 110) },
+				{ 3, at(4, 60), at(4, 120) },
+				{ 3, at(6, 330), at(6, 270) },
+				{ 3, at(7, 330), at(7, 250) }
+			};
+			const Station ISLAND_STATIONS[] =
+			{
+				{ 6, at(6, 178), 86, Work::PUMP, "Pump up the balloon" },
+				{ 10, at(2, 208), FLOOR_Y, Work::FEED, "Feed the Flickies" },
+				{ 31, at(7, 202), 90, Work::STEER, "Steer the submarine" },
+				{ 5, at(5, 208), FLOOR_Y, Work::PHONE, "Answer the phone" },
+				{ 22, at(6, 210), 86, Work::REELS, "Try the slot machine" },
+				{ 19, at(3, 210), 90, Work::BULBS, "Change the light bulbs" },
+				{ 9, at(1, 254), 82, Work::WATER, "Water the flowers" },
+				{ 18, at(2, 186), 86, Work::CUT, "Cut the ice cream" },
+				{ 27, at(3, 266), 90, Work::BELLOWS, "Air the cave" },
+				{ 17, at(1, 82), FLOOR_Y, Work::WIPE, "Clean the mosaic" },
+				{ 29, at(5, 208), FLOOR_Y, Work::SORT, "Sort the treasures" },
+				{ 25, at(1, 208), FLOOR_Y, Work::MIX, "Mix the lake's water" },
+				{ 15, at(7, 258), 90, Work::BOLTS, "Tighten the rocket's bolts" },
+				{ 23, at(7, 206), 90, Work::OIL, "Oil the valves" },
+				{ 20, at(4, 286), 78, Work::DIAL, "Open the king's chest" },
+				{ 28, at(4, 208), FLOOR_Y, Work::STIR, "Stir the lava" },
+				{ 13, at(5, 208), FLOOR_Y, Work::CARD, "Show the ticket" },
+				{ 30, at(6, 130), 86, Work::WIRES, "Connect the cables" },
+				{ 2, at(2, 210), 86, Work::SHOOT, "Shoot down the balloons" },
+				{ 24, at(0, 178), 78, Work::CODE, "Press the old buttons" },
+				{ 5, at(5, 206), 82, Work::ANTENNA, "Point the antenna" },
+				{ 3, at(3, 130), 90, Work::TUNE, "Repeat the birds' tune" },
+				{ 14, at(6, 210), 86, Work::WEIGH, "Weigh the cargo" },
+				{ 16, at(0, 178), 78, Work::MARBLE, "Guide the marble" },
+				{ 0, at(0, 120), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 3, at(3, 208), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 15, at(7, 238), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 17, at(1, 250), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 22, at(6, 300), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 28, at(4, 312), FLOOR_Y, Work::LOAD, "Load the data" }
+			};
+			const Vent ISLAND_VENTS[] =
+			{
+				{ 9, at(1, 208), 1 },
+				{ 18, at(2, 208), 2 },
+				{ 25, at(1, 104), 0 },
+				{ 5, at(5, 136), 4 },
+				{ 12, at(4, 34), 5 },
+				{ 20, at(4, 284), 3 },
+				{ 14, at(6, 312), 7 },
+				{ 23, at(7, 154), 8 },
+				{ 29, at(5, 104), 6 },
+				{ 2, at(2, 230), 10 },
+				{ 19, at(3, 220), 11 },
+				{ 30, at(6, 104), 9 }
+			};
+			const Wall ISLAND_WALLS[] =
+			{
+				{ 1, 4 },
+				{ 2, 4 },
+				{ 3, 5 },
+				{ 1, 6 },
+				{ 2, 1 }
+			};
+			const Ride ISLAND_RIDES[] =
+			{
+				{ RideKind::DRAFT, false, 4, { { at(0, 300), down(3, FLOOR_Y) }, { at(0, 300), down(1, 80) }, { at(0, 330), down(1, 60) }, { at(0, 340), down(1, FLOOR_Y) } } },
+				{ RideKind::ZIPLINE, false, 4, { { at(0, 300), down(0, FLOOR_Y) }, { at(0, 300), down(0, 62) }, { at(2, 40), down(0, 100) }, { at(2, 40), down(0, FLOOR_Y) } } },
+				{ RideKind::CANNON, false, 5, { { at(4, 130), down(1, FLOOR_Y) }, { at(4, 130), down(0, 40) }, { at(4, 60), down(0, 12) }, { at(3, 376), down(0, 50) }, { at(3, 376), down(0, FLOOR_Y) } } },
+				{ RideKind::ZIPLINE, false, 4, { { at(6, 372), down(0, FLOOR_Y) }, { at(6, 372), down(0, 60) }, { at(7, 130), down(1, 90) }, { at(7, 130), down(1, FLOOR_Y) } } },
+				{ RideKind::LIFT, true, 2, { { at(3, 340), down(3, FLOOR_Y) }, { at(3, 340), down(1, FLOOR_Y) } } },
+				{ RideKind::TUBE, true, 4, { { at(4, 372), down(2, FLOOR_Y) }, { at(4, 372), down(2, 56) }, { at(6, 50), down(2, 56) }, { at(6, 50), down(2, FLOOR_Y) } } },
+				{ RideKind::TUBE, true, 4, { { at(1, 372), down(3, FLOOR_Y) }, { at(1, 372), down(3, 56) }, { at(3, 190), down(3, 56) }, { at(3, 190), down(3, FLOOR_Y) } } },
+				{ RideKind::SLIDE, false, 4, { { at(1, 40), down(1, FLOOR_Y) }, { at(1, 110), down(1, FLOOR_Y) }, { at(1, 300), down(2, FLOOR_Y) }, { at(2, 60), down(2, FLOOR_Y) } } }
+			};
+			const Hill ISLAND_HILLS[] =
+			{
+				{ 0, 0, 0 }, { 0, 16, 4 }, { 0, 64, 4 }, { 0, 120, 0 }, { 0, 982, 0 }, { 0, 1036, 20 }, { 0, 1088, 20 }, { 0, 1133, 4 },
+				{ 0, 1190, 4 }, { 0, 1238, 20 }, { 0, 1329, 0 }, { 0, 1348, 0 }, { 0, 1432, 16 }, { 0, 1480, 16 }, { 0, 1508, 12 }, { 0, 1590, 0 },
+				{ 0, 2170, 0 }, { 0, 2190, 4 }, { 0, 2242, 4 }, { 0, 2264, 0 }, { 0, 2646, 0 }, { 0, 2702, 20 }, { 0, 2750, 20 }, { 0, 2834, 0 },
+				{ 0, 3327, 0 }, { 1, 0, 0 }, { 1, 650, 0 }, { 1, 714, 24 }, { 1, 862, 0 }, { 1, 922, 0 }, { 1, 1016, 16 }, { 1, 1064, 16 },
+				{ 1, 1117, 4 }, { 1, 1278, 0 }, { 1, 1622, 0 }, { 1, 1672, 12 }, { 1, 1724, 12 }, { 1, 1760, 0 }, { 1, 1994, 0 }, { 1, 2047, 20 },
+				{ 1, 2161, 4 }, { 1, 2264, 16 }, { 1, 2312, 16 }, { 1, 2380, 0 }, { 1, 2586, 0 }, { 1, 2627, 12 }, { 1, 2659, 12 }, { 1, 2680, 4 },
+				{ 1, 2728, 4 }, { 1, 2782, 16 }, { 1, 2834, 16 }, { 1, 2891, 0 }, { 1, 3076, 0 }, { 1, 3126, 12 }, { 1, 3174, 12 }, { 1, 3223, 4 },
+				{ 1, 3327, 4 }, { 2, 0, 0 }, { 2, 150, 0 }, { 2, 193, 16 }, { 2, 267, 0 }, { 2, 369, 0 }, { 2, 474, 28 }, { 2, 522, 28 },
+				{ 2, 577, 8 }, { 2, 656, 0 }, { 2, 926, 0 }, { 2, 1014, 20 }, { 2, 1066, 20 }, { 2, 1110, 4 }, { 2, 1160, 20 }, { 2, 1278, 0 },
+				{ 2, 1388, 0 }, { 2, 1442, 16 }, { 2, 1494, 16 }, { 2, 1550, 0 }, { 2, 1894, 0 }, { 2, 1922, 8 }, { 2, 1974, 8 }, { 2, 2002, 0 },
+				{ 2, 2580, 0 }, { 2, 2632, 16 }, { 2, 2680, 16 }, { 2, 2736, 0 }, { 2, 3002, 0 }, { 2, 3040, 12 }, { 2, 3092, 12 }, { 2, 3132, 0 },
+				{ 2, 3327, 0 }, { 3, 0, 0 }, { 3, 90, 0 }, { 3, 156, 24 }, { 3, 266, 0 }, { 3, 334, 0 }, { 3, 381, 16 }, { 3, 494, 4 },
+				{ 3, 546, 4 }, { 3, 600, 20 }, { 3, 648, 20 }, { 3, 716, 0 }, { 3, 1754, 0 }, { 3, 1848, 28 }, { 3, 1896, 28 }, { 3, 1952, 8 },
+				{ 3, 2000, 8 }, { 3, 2056, 20 }, { 3, 2100, 20 }, { 3, 2158, 4 }, { 3, 2210, 4 }, { 3, 2264, 24 }, { 3, 2312, 24 }, { 3, 2359, 12 },
+				{ 3, 2415, 28 }, { 3, 2474, 12 }, { 3, 2574, 0 }, { 3, 2626, 0 }, { 3, 2680, 20 }, { 3, 2728, 20 }, { 3, 2796, 0 }, { 3, 2856, 0 },
+				{ 3, 2888, 12 }, { 3, 2929, 12 }, { 3, 3045, 0 }, { 3, 3138, 12 }, { 3, 3165, 12 }, { 3, 3212, 0 }, { 3, 3327, 0 }
+			};
+			const Hill ISLAND_ROOFS[] =
+			{
+				{ 0, 0, 0 }, { 0, 79, 12 }, { 0, 105, 12 }, { 0, 154, 0 }, { 0, 944, 0 }, { 0, 1014, 12 }, { 0, 1105, 24 }, { 0, 1176, 0 },
+				{ 0, 1267, 12 }, { 0, 1362, 0 }, { 0, 1426, 24 }, { 0, 1458, 24 }, { 0, 1508, 12 }, { 0, 1596, 0 }, { 0, 2062, 0 }, { 0, 2158, 12 },
+				{ 0, 2184, 12 }, { 0, 2251, 4 }, { 0, 2297, 4 }, { 0, 2352, 20 }, { 0, 2449, 0 }, { 0, 2473, 0 }, { 0, 2580, 24 }, { 0, 2629, 0 },
+				{ 0, 3327, 0 }, { 1, 0, 0 }, { 1, 551, 0 }, { 1, 639, 20 }, { 1, 707, 20 }, { 1, 811, 0 }, { 1, 996, 0 }, { 1, 1077, 24 },
+				{ 1, 1104, 24 }, { 1, 1169, 4 }, { 1, 1232, 8 }, { 1, 1295, 8 }, { 1, 1392, 24 }, { 1, 1396, 24 }, { 1, 1458, 0 }, { 1, 1901, 0 },
+				{ 1, 1965, 12 }, { 1, 2080, 0 }, { 1, 2193, 0 }, { 1, 2302, 20 }, { 1, 2313, 20 }, { 1, 2361, 0 }, { 1, 2712, 0 }, { 1, 2762, 20 },
+				{ 1, 2810, 4 }, { 1, 2925, 0 }, { 1, 3089, 0 }, { 1, 3204, 24 }, { 1, 3327, 0 }, { 2, 0, 0 }, { 2, 139, 0 }, { 2, 197, 4 },
+				{ 2, 272, 0 }, { 2, 309, 0 }, { 2, 426, 8 }, { 2, 513, 0 }, { 2, 926, 0 }, { 2, 1028, 12 }, { 2, 1143, 4 }, { 2, 1199, 24 },
+				{ 2, 1262, 0 }, { 2, 1605, 0 }, { 2, 1670, 12 }, { 2, 1764, 0 }, { 2, 2598, 0 }, { 2, 2660, 24 }, { 2, 2705, 24 }, { 2, 2756, 0 },
+				{ 2, 2839, 20 }, { 2, 2918, 0 }, { 2, 3060, 0 }, { 2, 3130, 24 }, { 2, 3220, 0 }, { 2, 3327, 0 }, { 3, 0, 0 }, { 3, 378, 0 },
+				{ 3, 495, 12 }, { 3, 549, 12 }, { 3, 609, 4 }, { 3, 660, 0 }, { 3, 1856, 0 }, { 3, 1935, 12 }, { 3, 2051, 0 }, { 3, 2158, 20 },
+				{ 3, 2278, 0 }, { 3, 2311, 0 }, { 3, 2409, 20 }, { 3, 2434, 20 }, { 3, 2489, 0 }, { 3, 2508, 0 }, { 3, 2567, 24 }, { 3, 2680, 0 },
+				{ 3, 2942, 0 }, { 3, 3027, 24 }, { 3, 3111, 0 }, { 3, 3327, 0 }
+			};
+			const Hill ISLAND_LIFTS[] =
+			{
+				{ 0, 0, 150 }, { 0, 366, 150 }, { 0, 520, 96 }, { 0, 800, 96 }, { 0, 900, 120 }, { 0, 1500, 120 }, { 0, 1660, 40 }, { 0, 2050, 40 },
+				{ 0, 2180, 84 }, { 0, 2560, 84 }, { 0, 2700, 30 }, { 0, 3327, 30 }
+			};
+
 			const Map MAPS[NUM_MAPS] =
 			{
 				{
@@ -972,6 +1196,18 @@ namespace n3ds
 					"All the work is done, and the city stays dry!",
 					"Everything's broken! The water is rising...",
 					"The pump! Everyone out! EVERYONE OUT!"
+				},
+				{
+					"Angel Island",
+					"The whole island at once. Best with 10 or more!",
+					4, 8, ISLAND_ROOMS, LIST(ISLAND_PLATFORMS), LIST(ISLAND_SHAFTS), LIST(ISLAND_STATIONS), LIST(ISLAND_VENTS), { nullptr, 0 }, LIST(ISLAND_WALLS), LIST(ISLAND_RIDES), LIST(ISLAND_HILLS), LIST(ISLAND_ROOFS), LIST(ISLAND_LIFTS), 0x7fff0820,
+					11, at(3, 208),
+					{ 14, 30, 6 }, { at(6, 208), at(6, 208), at(6, 230) }, 22, at(6, 160),
+					1.0f, 2,
+					"island", "lava pump",
+					"All the work is done, and the island stays up in the sky!",
+					"Everything's broken! The island is falling into the sea...",
+					"The lava pump! Everyone out! EVERYONE OUT!"
 				}
 			};
 			const Lookout LOOKOUTS[NUM_MAPS] =
@@ -982,13 +1218,14 @@ namespace n3ds
 				{ 1, at(1, 132),	0, at(0, 80),	{ 3, 4, 5, 7 } },
 				{ 15, at(3, 100),	1, at(1, 44),	{ 6, 8, 12, 19 } },
 				{ 14, at(2, 64),	4, at(4, 88),	{ 8, 12, 17, 20 } },
-				{ 9, at(4, 200),	1, at(1, 96),	{ 5, 7, 12, 15 } }
+				{ 9, at(4, 200),	1, at(1, 96),	{ 5, 7, 12, 15 } },
+				{ 12, at(4, 260),	5, at(5, 310),	{ 3, 9, 18, 30 } }
 			};
 			const Map* mCurrent = &MAPS[0];
 
 			// The ground of that one, for each pixel from left to right. Whole numbers only, it has to be the same on every console
 			const int MOST_DECKS = 5;
-			const int MOST_WIDTH = 6 * ROOM_WIDTH;
+			const int MOST_WIDTH = 8 * ROOM_WIDTH;
 			const Map* mGroundOf = nullptr;
 			int8_t mRises[MOST_DECKS][MOST_WIDTH] = { { 0 } };
 			int8_t mDrops[MOST_DECKS][MOST_WIDTH] = { { 0 } };

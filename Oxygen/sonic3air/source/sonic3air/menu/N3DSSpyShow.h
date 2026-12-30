@@ -162,6 +162,7 @@ namespace n3ds
 			float mNotYet = 0.0f;
 			uint8 mMusic = 0;
 			bool mMetWawario = false;		// In this round
+			bool mIsWawarioNear = false;
 			float mVisitTime = 99.0f;	// Since Wawario came
 			int mReturnStep = 0;			// He comes back
 			size_t mHolesMade = 0;
@@ -257,6 +258,8 @@ namespace n3ds
 			float mCover = 0.0f;				// How much of the surroundings is hidden behind the work
 			int mWatched = -1;					// Room of the camera, 100 for the binoculars, -1 for neither
 			float mCamNoise = 0.0f;
+			uint32 mStageLook = 0;				// Who's on the lobby's stage
+			float mStageSince = 0.0f;			// ... and when they came
 			int mCoverStation = -1;				// -1 for the vitals
 			float mShout = 0.0f;				// Time left of a big one in a meeting
 			int mShoutWho = -1;

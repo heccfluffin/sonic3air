@@ -843,8 +843,32 @@ namespace n3ds
 		{
 			const float SPEED = 4.3f;
 			Visitor& visitor = mVisitor;
-			if (visitor.mStage == Visitor::AWAY)
+			if (visitor.mStage == Visitor::AWAY || visitor.mStage == Visitor::STAYS)
 			{
+				const bool wasHere = (visitor.mStage == Visitor::STAYS);
+				if (wasHere)
+				{
+					// Up and down, as if it was all his. Neither doors nor walls can stop him
+					++visitor.mTicks;
+					const float floor = (float)getFloor(visitor.mDeck, visitor.mX);
+					visitor.mY += std::max(-5.0f, std::min(floor - visitor.mY, 5.0f));
+					if (visitor.mRest > 0)
+						--visitor.mRest;
+					else if (std::fabs(visitor.mGoal - visitor.mX) > 2.0f)
+					{
+						visitor.mToRight = (visitor.mGoal > visitor.mX);
+						visitor.mX += visitor.mToRight ? 1.8f : -1.8f;
+					}
+					else
+					{
+						const int column = std::max(0, std::min((int)visitor.mX / ROOM_WIDTH, getMap().mPerDeck - 1));
+						const int next = column + (int)random(3) - 1;
+						const int there = (next >= 0 && next < getMap().mPerDeck && getMap().hasRoom(visitor.mDeck * getMap().mPerDeck + next)) ? next : column;
+						visitor.mGoal = (float)(there * ROOM_WIDTH + 60 + (int)random(ROOM_WIDTH - 120));
+						visitor.mRest = 2 * TICKS + (int)random(4 * TICKS);
+						visitor.mTicks = 0;
+					}
+				}
 				if (mVisitTicks == 0 || --mVisitTicks > 0)
 					return;
 				std::vector<int> targets;
@@ -858,7 +882,21 @@ namespace n3ds
 					mVisitTicks = 60;				// He just tries again
 					return;
 				}
+				if (wasHere)
+				{
+					// Somebody who isn't too far away, if there's anybody
+					std::vector<int> near;
+					for (const int k : targets)
+					{
+						if (std::fabs(mPlayers[k].mX - visitor.mX) + std::fabs(mPlayers[k].mY - visitor.mY) * 2.0f < 1100.0f)
+							near.push_back(k);
+					}
+					if (!near.empty())
+						targets.swap(near);
+				}
+				const Visitor before = visitor;
 				visitor = Visitor();
+				visitor.mWasHere = wasHere;
 				visitor.mStage = Visitor::COMES;
 				visitor.mTarget = targets[random((uint32_t)targets.size())];
 				// The last one's for good, so that's rare even for him
@@ -896,6 +934,12 @@ namespace n3ds
 				visitor.mToRight = (target.mX > width * 0.5f);
 				visitor.mX = target.mX + (visitor.mToRight ? -330.0f : 330.0f);
 				visitor.mY = (float)getFloor(target.getDeck(), visitor.mX);
+				if (wasHere)
+				{
+					visitor.mX = before.mX;
+					visitor.mY = before.mY;
+					visitor.mToRight = (target.mX > visitor.mX);
+				}
 				addEvent(Event::VISIT, visitor.mTarget);
 				mHasVisited = true;
 				return;
@@ -905,9 +949,20 @@ namespace n3ds
 			Player& target = mPlayers[visitor.mTarget];
 			if (visitor.mStage == Visitor::LEAVES)
 			{
-				visitor.mX += visitor.mToRight ? SPEED : -SPEED;
+				if (mSetup.mIsHunt)
+				{
+					visitor.mX += visitor.mToRight ? SPEED : -SPEED;
+					if (visitor.mTicks > 110)
+						dismissVisitor();
+					return;
+				}
+				// Just a few steps away
+				const float next = visitor.mX + (visitor.mToRight ? SPEED : -SPEED);
+				const int deck = std::max(0, std::min((int)(visitor.mY - 1.0f) / DECK_HEIGHT, getMap().mDecks - 1));
+				if (visitor.mTicks < 60 && next > 40.0f && next < (float)getMap().getWidth() - 40.0f && getMap().hasRoom(deck * getMap().mPerDeck + (int)next / ROOM_WIDTH))
+					visitor.mX = next;
 				if (visitor.mTicks > 110)
-					dismissVisitor();
+					settleVisitor(visitor.mX, deck);
 				return;
 			}
 			if (target.mIsOut && !(visitor.mStage == Visitor::ACTS && visitor.mGag == Gag::LAUNCH))
@@ -1085,6 +1140,16 @@ namespace n3ds
 			checkEnding();
 		}
 
+		void Game::settleVisitor(float x, int deck)
+		{
+			mVisitor = Visitor();
+			mVisitor.mStage = Visitor::STAYS;
+			mVisitor.mX = mVisitor.mGoal = x;
+			mVisitor.mDeck = deck;
+			mVisitor.mY = (float)getFloor(deck, x);
+			mVisitor.mRest = 3 * TICKS;
+			mVisitTicks = 16 * TICKS + (int)random(26 * TICKS);		// Until he thinks of something new
+		}
 		void Game::dismissVisitor()
 		{
 			// Just for the meeting. Only being voted out keeps him away
