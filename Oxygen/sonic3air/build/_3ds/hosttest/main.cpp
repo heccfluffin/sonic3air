@@ -5454,7 +5454,7 @@ static void spyMaps()
 					const bool waits = (game.getPhase() != Phase::PLAYING || player.mStation >= 0 || player.mRepairs || player.mWatch != 0 || player.mVent >= 0 || player.mIsOut);
 					still[k] = (waits || player.mX != lastX[k]) ? 0 : (still[k] + 1);
 					lastX[k] = player.mX;
-					if (still[k] == 20 * TICKS)
+					if (still[k] == 30 * TICKS)			// A spy who pretends to be nice may stay with somebody for up to 25
 					{
 						++frozen;
 						printf("        stuck on map %d: seed %d, player %d at %d, %d in %s, spy %d, cooldown %d\n", map, seed, k, (int)player.mX, (int)player.mY, getRoomName(player.getRoom()), (int)player.mIsSpy, player.mCooldown);

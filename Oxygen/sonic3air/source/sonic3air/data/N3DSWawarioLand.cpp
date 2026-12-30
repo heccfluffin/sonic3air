@@ -234,7 +234,7 @@ namespace n3ds
 
 			bool touchesRed()
 			{
-				// Just before the game would notice
+				// Before the game would notice: that's from 0x1f on, with steps of up to 0x20
 				const int x = emu().readMemory16(0xffffe422);
 				const int y = emu().readMemory16(0xffffe424);
 				const int cell = (((y + 0x80) >> 8) & 31) * 32 + (((x + 0x80) >> 8) & 31);
@@ -245,7 +245,7 @@ namespace n3ds
 				}
 				if ((emu().readMemory8(0xffffe432) & 0x80) != 0)
 					return false;
-				const auto isClose = [](int position) { return ((position + 0x38) & 0xff) < 0x70; };
+				const auto isClose = [](int position) { return ((position + 0x60) & 0xff) < 0xc0; };
 				return gHunter.mCellIsRed && isClose(x) && isClose(y) && emu().readMemory8(SPHERES + (uint32)gHunter.mCell) == 1;
 			}
 
@@ -348,7 +348,8 @@ namespace n3ds
 				const bool isReady = !hunter.mIsBlueSpheres || (emu().readMemory8(0xffffe450) != 0 && emu().readMemory16(0xffffe428) != 0);
 				if (!isReady)
 					hunter.mTicks = 0;
-				if (hunter.mTicks < COMES_AFTER && !(hunter.mIsKick && isReady && touchesRed()))
+				const bool isRed = hunter.mIsKick && isReady && touchesRed();
+				if (hunter.mTicks < COMES_AFTER && !isRed)
 					return Chase::GOES_ON;
 				hunter.mIsHere = true;
 				hunter.mSongBefore = musiclock::gLast;
@@ -359,6 +360,11 @@ namespace n3ds
 				{
 					static const char* const YUCK[4] = { "RED ONES?! YUCK! WAIT...", "WHO PAINTED THIS?! TERRIBLE!", "TOO MUCH RED! WAWA FIX!", "I HATE RED! IT TASTES RED!" };
 					hunter.mLine.say(YUCK[pickOne(4)], PAINT_FROM + 6);
+					if (isRed)
+					{
+						updateKicked();			// Right now, there's no time to lose
+						return (hunter.mCaught > 0) ? Chase::CAUGHT : Chase::GOES_ON;
+					}
 				}
 				else if (hunter.mIsBlueSpheres)
 				{
