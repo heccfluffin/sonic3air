@@ -408,6 +408,14 @@ namespace n3ds
 			{
 				EmulatorInterface& emulatorInterface = emu();
 				const bool isFree = (gKind == Kind::RUN && gLeaving);
+				if (gLeaving && !isFree)
+				{
+					// Whoever arrives in a hurry is far off the middle of the picture, and what's coming would be right at its edge
+					const float off = gPlace.x + ((gKind == Kind::CANNON) ? 64.0f : 0.0f) - (float)VideoOut::instance().getScreenWidth() * 0.5f - gCamera.x;
+					const float most = (gKind == Kind::CANNON) ? 0.0f : 48.0f;		// All others don't need it that exactly
+					if (std::fabs(off) > most)
+						gCamera.x = std::max(gCamera.x + clamp(((off > 0.0f) ? (off - most) : (off + most)) * 0.12f, -6.0f, 6.0f), 0.0f);
+				}
 				int shaking = 0;
 				if (gShaking > 0)
 				{
@@ -423,7 +431,11 @@ namespace n3ds
 				for (uint32 address : { 0xffffee10u, 0xffffee12u, 0xffffee18u, 0xffffee1au })			// top and bottom
 					emulatorInterface.writeMemory16(address, y);
 				if (!isFree)
+				{
 					emulatorInterface.writeMemory16(0xffffee7c, y);			// It only looks at the limits when the character makes it move
+					if (gLeaving)
+						emulatorInterface.writeMemory16(0xffffee78, x);
+				}
 			}
 
 			// Off the screen, and not just for a moment
