@@ -2539,7 +2539,7 @@ namespace n3ds
 				mMap->mPhrases.push_back((line.mSay == Say::NONE) ? ("More...   (" + std::to_string((int)line.mExtra) + ")") : getLineText(line));
 			mMap->mQuick.clear();
 			for (const Line& line : getQuickOnes())
-				mMap->mQuick.push_back((line.mSay == Say::ASK_VOTE) ? "VOTE FOR WHO?" : (line.mSay == Say::ASK_PROOF) ? "ANY PROOF?" : (line.mSay == Say::ASK_SKIP) ? "DO WE SKIP?" : (line.mSay == Say::ASK_LAST) ? "LAST SEEN?" : (line.mSay == Say::JESTERTRAP) ? "A JESTER?" : (line.mSay == Say::VOTEDARE) ? "GO ON, VOTE!" : (line.mSay == Say::ALLWRONG) ? "ALL WRONG!" : (line.mSay == Say::HARDSAW) ? "HARD EVIDENCE!" : isHard(line.mSay) ? "HARD DEFENSE!" : "WHERE WERE YOU?");
+				mMap->mQuick.push_back((line.mSay == Say::ASK_VOTE) ? "VOTE FOR WHO?" : (line.mSay == Say::ASK_PROOF) ? "ANY PROOF?" : (line.mSay == Say::ASK_SKIP) ? "DO WE SKIP?" : (line.mSay == Say::ASK_LAST) ? "LAST SEEN?" : (line.mSay == Say::JESTERTRAP) ? "A JESTER?" : (line.mSay == Say::VOTEDARE) ? "GO ON, VOTE!" : (line.mSay == Say::ALLWRONG) ? "ALL WRONG!" : (line.mSay == Say::HARDSAW) ? "HARD EVIDENCE!" : isHard(line.mSay) ? "HARD DEFENSE!" : "YOUR ALIBI?");
 			mMap->mTab = mGroup;
 			mMap->mPhrase = mPhrase;
 		}

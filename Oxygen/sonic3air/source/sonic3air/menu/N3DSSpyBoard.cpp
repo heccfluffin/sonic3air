@@ -1737,12 +1737,14 @@ namespace n3ds
 			{
 				const Recti rect(74, 32 + (int)(k - first) * 19, 242, 18);
 				const bool isChosen = ((int)k == mPhrase);
-				mCanvas.fill(rect, isChosen ? rgb(0xe8ecff) : rgb(0x1c2654));
+				mCanvas.fill(rect, isChosen ? rgb(0x3c64dc) : rgb(0x1c2654));
 				mCanvas.fill(Recti(rect.x, rect.y + 17, rect.width, 1), rgb(0x080a1c));
-				Font& font = isChosen ? global::mOxyfontSmallNoOutline : global::mOxyfontSmall;
+				if (isChosen)
+					mCanvas.fill(Recti(rect.x, rect.y, 3, 17), rgb(0xffcc33));
+				Font& font = global::mOxyfontSmall;
 				const bool fits = (font.getWidth(mPhrases[k]) <= 232);
-				const uint32 color = isChosen ? rgb(0x181848) : rgb(0xffffff);
-				Font& tiny = isChosen ? global::mOxyfontTinySimple : global::mOxyfontTiny;
+				const uint32 color = rgb(0xffffff);
+				Font& tiny = global::mOxyfontTiny;
 				if (k < mMarks.size() && mMarks[k] >= 0)
 					drawMark(rect.x + rect.width - 12, rect.y + 5, mMarks[k]);
 				const size_t split = fits ? std::string::npos : findSplit(tiny, mPhrases[k], 232);
