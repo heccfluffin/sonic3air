@@ -632,32 +632,94 @@ namespace n3ds
 					put((uint8)(loot::DRILL0 + (gFight.mTicks / 2) % 3), getMiddle() + Vec2f(std::sin(angle), -std::cos(angle)) * 56.0f * fight.mSize, angle, 1.7f);
 				}
 
+				// The arms go around so fast that there's a disc of them
+				void drawRotor(float tilt)
+				{
+					Fight& fight = gFight;
+					look(props::WAWARIO_WHIRL0 + (fight.mTicks / 2) % 3, tilt, false);
+					const Vec2f hub = fight.mPosition + Vec2f(std::sin(tilt) * 60.0f, -std::cos(tilt) * 60.0f) * fight.mSize;
+					fight.mBlurUntil = fight.mTicks + 1;
+					for (int k = 0; k < 40; ++k)
+					{
+						// Each hand draws a thin arc behind it, a third of the way around. The far side goes behind him
+						const float angle = (float)fight.mTicks * 0.55f - (float)(k % 20) * PI / 30.0f + (float)(k / 20) * PI;
+						const Vec2f reach = Vec2f(std::cos(angle) * 80.0f, std::sin(angle) * 15.0f) * fight.mSize;
+						const Vec2f place = hub + Vec2f(reach.x * std::cos(tilt) - reach.y * std::sin(tilt), reach.x * std::sin(tilt) + reach.y * std::cos(tilt));
+						const Vec2f size = Vec2f(3.0f + std::fabs(std::sin(angle)) * 8.0f, 2.0f) * fight.mSize;
+						drawGlow(place - size * 0.5f, size, Color(1.0f, 1.0f, 1.0f, 0.9f - (float)(k % 20) * 0.04f), (std::sin(angle) > 0.0f) ? 1 : -6);
+					}
+					if (fight.mTicks % 7 == 0)
+						playSound(0x5f);
+				}
+
 				void doHelicopter()
 				{
 					// Turns the other way than the hat
 					Fight& fight = gFight;
 					const Stage stage = getStage();
-					begins("WAWACOPTER! BRRRRRRR!");
-					const int length = 170 + stage.mMood * 40;
-					const float height = std::min((float)fight.mTicks * 2.0f, 104.0f);
+					if (begins("WAWACOPTER! BRRRRRRR!"))
+						fight.mRounds = 1 + stage.mMood;
 					if (fight.mPart == 0)
 					{
-						fight.mPosition.x = clamp(fight.mPosition.x + clamp((stage.mThem.x - fight.mPosition.x) * 0.05f, -3.2f, 3.2f) * stage.mHaste, stage.mLeft, stage.mRight);
+						// Up and after them, with garlic on board
+						const float height = std::min((float)fight.mPartTicks * 2.6f, 104.0f);
+						const float pull = clamp((stage.mThem.x - fight.mPosition.x) * 0.05f, -3.4f, 3.4f) * stage.mHaste;
+						fight.mPosition.x = clamp(fight.mPosition.x + pull, stage.mLeft, stage.mRight);
 						fight.mPosition.y = stage.mFloor - height + std::sin((float)fight.mTicks * 0.15f) * 8.0f;
-						look(props::WAWARIO_WHIRL0 + (fight.mTicks / 2) % 3, 0.0f, false);
+						drawRotor(pull * 0.06f);
 						put((uint8)(loot::DRILL0 + (gFight.mTicks / 2) % 3), at(0.0f, 86.0f), 0.0f, 1.7f);
-						if (fight.mTicks % 7 == 0)
-							playSound(0x5f);
-						if (fight.mTicks > 50 && fight.mTicks % (30 - stage.mMood * 6) == 0)
+						if (fight.mPartTicks > 45 && fight.mPartTicks % (24 - stage.mMood * 5) == 0)
 						{
 							Thing& thing = fling(props::THROWN_GARLIC, getMiddle(), getAim(getMiddle(), stage.mThem, 3.8f * stage.mHaste));
 							thing.mSpin = 0.2f;
 						}
-						if (fight.mTicks > length)
+						if (fight.mPartTicks > 110)
+						{
+							fight.mToRight = (fight.mPosition.x < stage.mMiddle);
 							go(1);
+						}
 						return;
 					}
-					// Point first
+					if (fight.mPart == 1)
+					{
+						// To the edge, nose down, and then right through where they are
+						const float edge = fight.mToRight ? stage.mLeft + 14.0f : stage.mRight - 14.0f;
+						const float low = std::min(stage.mThem.y + 40.0f, stage.mFloor - 4.0f);
+						if (fight.mPartTicks < 34)
+						{
+							if (fight.mPartTicks == 1)
+								shout("CHOP CHOP CHOP CHOP!", 60);
+							fight.mPosition.x += clamp(edge - fight.mPosition.x, -9.0f, 9.0f);
+							fight.mPosition.y += clamp(low - fight.mPosition.y, -3.2f, 3.2f);
+							drawRotor(getWay() * (float)std::min(fight.mPartTicks, 20) * -0.012f);
+							return;
+						}
+						fight.mPosition.x += getWay() * (8.0f + (float)stage.mMood * 1.2f) * stage.mHaste;
+						fight.mPosition.y += clamp(low - fight.mPosition.y, -0.8f, 0.8f);
+						drawRotor(getWay() * 0.42f);
+						gLook.mIsDangerous = gLook.mHasTrail = true;
+						if (fight.mToRight ? (fight.mPosition.x > stage.mRight) : (fight.mPosition.x < stage.mLeft))
+						{
+							fight.mPosition.x = fight.mToRight ? stage.mRight : stage.mLeft;
+							fight.mToRight = !fight.mToRight;
+							if (--fight.mRounds > 0)
+								go(1);
+							else
+								go(2);
+						}
+						return;
+					}
+					if (fight.mPart == 2)
+					{
+						// High up above them...
+						fight.mPosition.x = clamp(fight.mPosition.x + clamp((stage.mThem.x - fight.mPosition.x) * 0.14f, -9.0f, 9.0f), stage.mLeft, stage.mRight);
+						fight.mPosition.y += clamp(stage.mFloor - 116.0f - fight.mPosition.y, -7.0f, 7.0f);
+						drawRotor(0.0f);
+						if (fight.mPartTicks > 32)
+							go(3);
+						return;
+					}
+					// ...and point first
 					look(props::WAWARIO_ROCKET, PI, false);
 					gLook.mIsDangerous = gLook.mHasTrail = true;
 					put((uint8)(loot::DRILL0 + (gFight.mTicks / 2) % 3), getMiddle() + Vec2f(0.0f, 56.0f) * fight.mSize, PI, 1.7f);
@@ -671,7 +733,7 @@ namespace n3ds
 							add(Thing::Kind::WAVE, fight.mPosition, Vec2f(-3.2f, 0.0f));
 							add(Thing::Kind::WAVE, fight.mPosition, Vec2f(3.2f, 0.0f));
 						}
-						finish("I DUG MYSELF A BED!");
+						finish(gFight.mIsMidAir ? "HEY! WHO STOLE THE FLOOR?!" : "I DUG MYSELF A BED!");
 					}
 				}
 
@@ -2166,7 +2228,7 @@ namespace n3ds
 					// The last part: off with the emerald. It's heavier than he is
 					Fight& fight = gFight;
 					const Stage stage = getStage();
-					if (begins("BYE BYE! THE BIG GREEN ONE IS MINE!"))
+					if (begins("BYE BYE! THE SHINY RED ONE IS MINE!"))
 						fight.mRounds = 3;
 					fight.mToRight = true;
 					const float ahead = stage.mRight - 46.0f;

@@ -143,6 +143,7 @@ namespace n3ds
 				float mWay = 0.0f;
 				int mAct = 0;					// Which one of the act's own moves
 				bool mIsMirrored = false;		// For him, down is up
+				int mBlurUntil = -1;				// His arms go around: they're seen in more than one place until then
 			};
 			extern Fight gFight;
 			extern std::vector<Thing> gThings;

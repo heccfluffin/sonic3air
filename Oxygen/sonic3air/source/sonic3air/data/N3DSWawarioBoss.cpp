@@ -66,7 +66,9 @@ namespace n3ds
 			bool isBossCode(uint32 address)		{ return (address >= 0x068000 && address < 0x083c00) || (address >= 0x0884d0 && address < 0x088b00) || (address >= 0x08cf80 && address < 0x08d0c0); }		// Marble Garden's driller and Launch Base's first are further back
 
 			// The last ones are different: they don't count hits like the others, or it's somebody else who does it for them
-			const uint32 ROBOT = 0x07fd68, GETAWAY = 0x080160, DOOMSDAY = 0x0817da, RED_EYE = 0x07e0a6, UPSIDE_DOWN = 0x07f0da, STONE_GOLEM = 0x07764e, HEAT_ARMS = 0x078538;
+			const uint32 ROBOT = 0x07fd68, GETAWAY = 0x080160, DOOMSDAY = 0x0817da, RED_EYE = 0x07e0a6, UPSIDE_DOWN = 0x07f0da, WALKING_CAPSULE = 0x06ee72, STONE_GOLEM = 0x07764e, LAVA_CRAWLER = 0x0797fa, HEAT_ARMS = 0x078538;
+			const float RAMP_LEVEL = 238.0f;					// Death Egg's last bit of floor, on the run
+			const float LAVA_LEVEL = 1556.0f;					// Lava Reef's last lake, with nobody pushing it down
 
 			bool isOnScreen(uint32 slot)
 			{
@@ -106,22 +108,29 @@ namespace n3ds
 						continue;
 					const uint8 hits = emu().readMemory8(slot + 0x29);
 					const uint8 collision = emu().readMemory8(slot + 0x28);
-					// Death Egg's second machine can't be touched by anybody but its own ball, and Sandopolis' only while it's open
+					// Death Egg's second machine can't be touched by anybody but its own ball, Sandopolis' only while it's open, and Flying Battery's capsule only hits itself
 					const uint32 code = emu().readMemory32(slot);
 					const uint8 state = emu().readMemory8(slot + 0x05);
-					const bool isClosed = (zoneAct == 0x0b01 && code == UPSIDE_DOWN && state >= 0x04) || (zoneAct == 0x0801 && code == STONE_GOLEM && state >= 0x06);
-					if (hits < 1 || hits > 14 || (collision == 0 && !isClosed) || (collision & 0xc0) != 0)
+					const bool isClosed = (zoneAct == 0x0b01 && code == UPSIDE_DOWN && state >= 0x04) || (zoneAct == 0x0801 && code == STONE_GOLEM && state >= 0x06) ||
+										  (zoneAct == 0x0400 && code == WALKING_CAPSULE && state >= 0x08);
+					const bool isSpiky = (zoneAct == 0x1600 && code == LAVA_CRAWLER && state == 0x04);		// Only what he throws hurts him. That's when the lava flows
+					if (hits < 1 || hits > 14 || (collision == 0 && !isClosed) || ((collision & 0xc0) != 0 && !isSpiky))
 						continue;
 					const float x = (float)emu().readMemory16(slot + 0x10) - getCamera().x;
 					const float y = (float)emu().readMemory16(slot + 0x14) - getCamera().y;
 					if (zoneAct == 0x0401 && code == 0x06fd16 && state < 0x06)
 						continue;			// The laser is still folding itself out, and nothing counts until it's done
+					if (code == 0x06c31a && (state < 0x1a || x > getScreenWidth() - 50.0f))
+						continue;			// Marble Garden's fight only begins once the ground is gone
 					if (x > 0.0f && x < getScreenWidth() && y > -10.0f && y < getScreenHeight())
 						return slot;
 				}
 				return 0;
 			}
 
+
+			// Lava Reef's last lake has platforms that drift by, and something that makes new ones. They're for whoever fights there
+			bool isFloating(uint32 code)	{ return (code >= 0x079a54 && code <= 0x079a70) || (code >= 0x079c52 && code <= 0x079e7c); }
 
 			void freeze(uint32 boss)
 			{
@@ -137,7 +146,7 @@ namespace n3ds
 					{
 						const uint32 slot = FIRST_SLOT + (uint32)k * SLOT_SIZE;
 						const uint32 code = emu().readMemory32(slot);
-						if (code == 0 || std::find(slots.begin(), slots.end(), slot) != slots.end())
+						if (code == 0 || isFloating(code) || std::find(slots.begin(), slots.end(), slot) != slots.end())
 							continue;
 						const uint32 parent = 0xffff0000 | emu().readMemory16(slot + 0x46);
 						if ((isBossCode(code) && takesAll) || std::find(slots.begin(), slots.end(), parent) != slots.end())
@@ -306,6 +315,15 @@ namespace n3ds
 						emu().writeMemory16(emerald + 0x18, (uint16)-0x400);
 						emu().writeMemory16(emerald + 0x1a, 0);
 					}
+					gParts.clear();
+					return;
+				}
+				if (code == WALKING_CAPSULE)
+				{
+					// As if one of its own arms had hit it, for the last time
+					emu().writeMemory8(slot + 0x20, 0);
+					emu().writeMemory8(slot + 0x29, 1);
+					emu().writeMemory8(slot + 0x3a, emu().readMemory8(slot + 0x3a) | 0x40);
 					gParts.clear();
 					return;
 				}
@@ -564,12 +582,12 @@ namespace n3ds
 			void getArena(float& outLeft, float& outRight)
 			{
 				const Vec2f camera = getCamera();
-				outLeft = std::max((float)emu().readMemory16(0xffffee14), camera.x - 6.0f) + 14.0f;
-				outRight = std::min((float)emu().readMemory16(0xffffee16) + getScreenWidth(), camera.x + getScreenWidth() + 6.0f) - 14.0f;
+				outLeft = std::max((float)emu().readMemory16(0xffffee14), camera.x - 6.0f) + 30.0f;
+				outRight = std::min((float)emu().readMemory16(0xffffee16) + getScreenWidth(), camera.x + getScreenWidth() + 6.0f) - 30.0f;
 				if (outRight - outLeft < 200.0f)
 				{
-					outLeft = camera.x + 14.0f;
-					outRight = camera.x + getScreenWidth() - 14.0f;
+					outLeft = camera.x + 30.0f;
+					outRight = camera.x + getScreenWidth() - 30.0f;
 				}
 			}
 
@@ -2289,6 +2307,7 @@ namespace n3ds
 
 		bool isRunning()  { return gFight.mIsRunning; }
 		bool isBeaten()   { return gFight.mIsRunning && gFight.mMove >= Move::PINBALL; }
+		bool isMoreToCome()  { return (gAct != nullptr && gAct->mZoneAct == 0x1700 && gAct->mLast == 0); }
 
 		bool update()
 		{
@@ -2311,9 +2330,9 @@ namespace n3ds
 				musiclock::keepSong(gSong);
 
 			const uint16 zoneAct = emu().readMemory16(0xfffffe10);
-			if (gIsFrozen && zoneAct == 0x1700 && gAct->mLast != 0)
+			if (gIsFrozen && zoneAct == 0x1700 && gAct->mLast != 0 && fight.mMove > Move::POSES)
 			{
-				// The machine pulled the picture along. Somebody still has to
+				// The machine pulled the picture along. Somebody still has to, once he's done with it
 				const uint32 speed = std::min<uint32>(emu().readMemory32(0xfffffa84) + 0x1000, 0x40000);
 				emu().writeMemory32(0xfffffa84, speed);
 				const uint32 position = emu().readMemory32(0xffffee78) + speed;
@@ -2321,6 +2340,12 @@ namespace n3ds
 				emu().writeMemory16(0xffffee80, (uint16)(position >> 16));
 				emu().writeMemory16(0xffffee14, (uint16)(position >> 16));
 				emu().writeMemory16(0xffffee16, (uint16)(position >> 16));
+			}
+			if (gIsFrozen && zoneAct == 0x1600)
+			{
+				// The lava calms down, and flows by slowly from now on. Not while everybody has to watch him, though
+				emu().writeMemory8(0xffffeedb, 0);
+				emu().writeMemory16(0xfffffa84, (fight.mMove > Move::POSES) ? 0xc0 : 0);
 			}
 			if (gIsFrozen && (zoneAct >> 8) == 0x0c)
 			{
@@ -2362,6 +2387,14 @@ namespace n3ds
 				if (fight.mTicks == 0 || fight.mMove == Move::REVS || fight.mMove == Move::RESTS)
 					fight.mStoodAt += clamp(character.y + 19.0f - fight.mStoodAt, -2.5f, 2.5f);
 				fight.mInAir = isOnGround() ? 0 : 200;
+			}
+			else if (zoneAct == 0x1600)
+			{
+				fight.mStoodAt = LAVA_LEVEL;
+			}
+			else if (zoneAct == 0x1700 && gAct->mLast != 0)
+			{
+				fight.mStoodAt = RAMP_LEVEL;
 			}
 			else if (isOnGround())
 			{
@@ -2520,6 +2553,14 @@ namespace n3ds
 			}
 			const bool isGolden = (fight.mHasGrown && gAct->mFinale == Act::Finale::GOLDEN);
 			const Color color = blinks ? Color(1.0f, 0.45f, 0.4f) : acts && gLook.mColor != Color::WHITE ? gLook.mColor : isGolden ? (((fight.mAge / 5) & 1) ? Color(1.0f, 0.95f, 0.35f) : Color(1.0f, 0.78f, 0.15f)) : (fight.mHasGrown && fight.mMove >= Move::RESTS && ((fight.mAge / 4) & 3) == 0) ? Color(1.0f, 0.85f, 0.35f) : Color::WHITE;
+			if (fight.mTicks <= fight.mBlurUntil && picture >= props::WAWARIO_WHIRL0 && picture <= props::WAWARIO_WHIRL2)
+			{
+				for (int k = 0; k < 4; ++k)
+				{
+					const uint8 other = (uint8)(props::WAWARIO_WHIRL0 + (picture - props::WAWARIO_WHIRL0 + 1 + k / 2) % 3);
+					drawHim(position, other, (k & 1) != 0, fight.mSize, Color(1.0f, 1.0f, 1.0f, 0.5f - (float)k * 0.07f), 0x9e24, angle);
+				}
+			}
 			drawHim(position, picture, flip, fight.mSize, color, 0x9e26, angle, fight.mIsMirrored);
 
 			if (fight.mMove == Move::BONKS)
