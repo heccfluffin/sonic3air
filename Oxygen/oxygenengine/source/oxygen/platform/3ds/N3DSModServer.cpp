@@ -842,6 +842,65 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 
 			// --- HTTP ---
 
+			const char* const PHOTOS_HTML = R"HTML(<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sonic 3 A.I.R. 3DS - Photos</title>
+<style>
+:root { color-scheme: dark; }
+body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: #101830; color: #e8ecf8; }
+main { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; }
+h1 { font-size: 22px; margin: 4px 0 2px; } p { margin: 6px 0; color: #b8c2dc; }
+figure { margin: 18px 0; background: #18244a; border-radius: 12px; padding: 10px; }
+img { display: block; width: 100%; min-height: 120px; border-radius: 6px; background: #000; image-rendering: pixelated; }
+figcaption { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+figcaption span { flex: 1 1 100%; color: #b8c2dc; font-size: 14px; }
+a { font-weight: 600; padding: 9px 16px; border-radius: 8px; background: #ffcc33; color: #1a1a1a; text-decoration: none; }
+a.second { background: #5878c8; color: #fff; }
+</style></head><body><main>
+<h1>Photos from your 3DS</h1>
+<p id="hint">Hold a picture to save or share it, or use the buttons. New ones appear by themselves: press L + R on the 3DS!</p>
+<div id="list"></div>
+<script>
+const list = document.getElementById('list'), hint = document.getElementById('hint');
+let known = '';
+function link(name, text, second) {
+  const a = document.createElement('a');
+  a.href = '/photo/' + name; a.download = name; a.textContent = text;
+  if (second) a.className = 'second';
+  return a;
+}
+function show(photo) {
+  const figure = document.createElement('figure'), img = document.createElement('img'), caption = document.createElement('figcaption'), when = document.createElement('span');
+  img.loading = 'lazy'; img.alt = 'Screenshot'; img.src = '/photo/' + (photo.both || photo.top);
+  const m = photo.top.match(/_(\d+-\d+-\d+)_(\d+)-(\d+)/);
+  when.textContent = m ? m[1] + ', ' + m[2] + ':' + m[3] : photo.top;
+  caption.append(when);
+  if (photo.both) caption.append(link(photo.both, 'Save both screens'));
+  caption.append(link(photo.top, photo.both ? 'Only the top one' : 'Save', !!photo.both));
+  figure.append(img, caption);
+  return figure;
+}
+async function update() {
+  try {
+    const text = await (await fetch('/list', { cache: 'no-store' })).text();
+    if (text !== known) {
+      const old = new Set(known ? JSON.parse(known).map(p => p.top + p.both) : []), photos = JSON.parse(text);
+      if (known) { for (const p of photos.filter(p => !old.has(p.top + p.both)).reverse()) list.prepend(show(p)); }
+      else for (const p of photos) list.append(show(p));
+      if (!photos.length) hint.textContent = 'No photos yet. Press L + R on the 3DS to take one, and it appears here!';
+      else hint.textContent = 'Hold a picture to save or share it, or use the buttons. New ones appear by themselves: press L + R on the 3DS!';
+      known = text;
+    }
+  } catch (e) { hint.textContent = 'The 3DS is not there right now. Is the PHOTOS page still open in the Sonic Gear?'; }
+  setTimeout(update, 2500);
+}
+update();
+</script></main></body></html>
+)HTML";
+
+			bool gIsPhotos = false;
+			std::string gPhotosFolder;
+
 			bool sendAll(int socket, const char* data, size_t size)
 			{
 				while (size > 0)
@@ -1039,6 +1098,68 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				});
 			}
 
+			// --- Screenshots ---
+
+			std::vector<Photo> listPhotos()
+			{
+				std::vector<std::string> names;
+				if (DIR* directory = opendir(gPhotosFolder.c_str()))
+				{
+					while (const dirent* entry = readdir(directory))
+						names.push_back(entry->d_name);
+					closedir(directory);
+				}
+				return sortPhotos(names);
+			}
+
+			void handlePhotos(int socket, const std::string& method, const std::string& path)
+			{
+				static const char* const PREFIX = "/photo/";
+				if (method != "GET")
+				{
+					sendResponse(socket, 404, "text/plain", "Not found");
+				}
+				else if (path == "/" || path == "/index.html")
+				{
+					sendResponse(socket, 200, "text/html; charset=utf-8", PHOTOS_HTML);
+				}
+				else if (path == "/list")
+				{
+					const std::vector<Photo> photos = listPhotos();
+					std::string json = "[";
+					for (size_t k = 0; k < photos.size() && k < 60; ++k)
+						json += std::string((k > 0) ? "," : "") + "{\"top\":\"" + escapeJson(photos[k].mName) + "\",\"both\":\"" + escapeJson(photos[k].mBoth) + "\"}";
+					sendJson(socket, 200, json + "]");
+				}
+				else if (path.compare(0, strlen(PREFIX), PREFIX) == 0)
+				{
+					// Only what's in the list, so there's no way to anything else on the SD card
+					const std::string name = path.substr(strlen(PREFIX));
+					bool isThere = false;
+					for (const Photo& photo : listPhotos())
+						isThere |= (name == photo.mName || (name == photo.mBoth && !name.empty()));
+					FILE* const file = isThere ? fopen((gPhotosFolder + name).c_str(), "rb") : nullptr;
+					if (nullptr == file)
+					{
+						sendResponse(socket, 404, "text/plain", "Not found");
+						return;
+					}
+					std::string content;
+					std::vector<char> buffer(32 * 1024);
+					size_t bytes = 0;
+					while (content.size() < 4 * 1024 * 1024 && (bytes = fread(buffer.data(), 1, buffer.size(), file)) > 0)
+						content.append(buffer.data(), bytes);
+					fclose(file);
+					sendResponse(socket, 200, "image/png", content);
+					Locked lock;
+					++gShared.mStatus.mPhotosSent;
+				}
+				else
+				{
+					sendResponse(socket, 404, "text/plain", "Not found");
+				}
+			}
+
 			void handleConnection(int socket)
 			{
 				// The request line and headers
@@ -1071,6 +1192,11 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				const std::string method = requestLine.substr(0, space1);
 				std::string path = requestLine.substr(space1 + 1, space2 - space1 - 1);
 				path = path.substr(0, path.find('?'));
+				if (gIsPhotos)
+				{
+					handlePhotos(socket, method, path);
+					return;
+				}
 
 				uint64_t contentLength = 0;
 				bool hasContentLength = false;
@@ -1187,6 +1313,8 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 			}
 		}
 
+		static bool openServer(uint32_t ipAddress);
+
 		InstallResult installZip(const std::string& zipPath, const std::string& nameHint, const std::string& modsDirectory, const std::string& tempDirectory, const std::function<void(int, int)>& progress, const std::string& onlyFolder)
 		{
 			return unpack(zipPath, nameHint, modsDirectory, tempDirectory, progress, onlyFolder);
@@ -1202,7 +1330,82 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 			removeRecursively(tempDirectory.substr(0, tempDirectory.size() - 1));
 		}
 
+		bool startPhotos(const std::string& folder, uint32_t ipAddress)
+		{
+			if (gThreadRunning)
+			{
+				if (!gIsPhotos)
+					return false;		// Mods are being installed
+				return true;
+			}
+			gPhotosFolder = folder;
+			gIsPhotos = true;
+			gIsPhotos = openServer(ipAddress);
+			return gIsPhotos;
+		}
+
+		bool isSharingPhotos()
+		{
+			return gThreadRunning && gIsPhotos;
+		}
+
+		std::vector<Photo> sortPhotos(const std::vector<std::string>& fileNames)
+		{
+			// "s3air_2026-12-30_04-26.png", or "..._2.png" for more in the same minute; and each with "_both" at its end
+			struct Entry
+			{
+				std::string mMinute;
+				int mNumber = 1;
+				Photo mPhoto;
+			};
+			std::vector<Entry> entries;
+			std::set<std::string> boths;
+			const size_t LENGTH = strlen("s3air_2026-12-30_04-26");
+			for (const std::string& name : fileNames)
+			{
+				if (name.size() < LENGTH + 4 || name.compare(0, 6, "s3air_") != 0 || !endsWith(name, ".png") || name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-.") != std::string::npos)
+					continue;
+				if (endsWith(name, "_both.png"))
+				{
+					boths.insert(name);
+					continue;
+				}
+				Entry entry;
+				entry.mMinute = name.substr(0, LENGTH);
+				if (name[LENGTH] == '_')
+					entry.mNumber = atoi(name.c_str() + LENGTH + 1);
+				entry.mPhoto.mName = name;
+				entries.push_back(entry);
+			}
+			std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b)
+			{
+				return (a.mMinute != b.mMinute) ? (a.mMinute > b.mMinute) : (a.mNumber > b.mNumber);
+			});
+			std::vector<Photo> photos;
+			for (Entry& entry : entries)
+			{
+				const std::string both = entry.mPhoto.mName.substr(0, entry.mPhoto.mName.size() - 4) + "_both.png";
+				if (boths.count(both) > 0)
+					entry.mPhoto.mBoth = both;
+				photos.push_back(entry.mPhoto);
+			}
+			return photos;
+		}
+
 		bool start(const std::string& modsDirectory, const std::string& workDirectory, uint32_t ipAddress)
+		{
+			if (gThreadRunning && gIsPhotos)
+				stop();
+			if (!gThreadRunning)
+			{
+				gIsPhotos = false;
+				gModsDirectory = modsDirectory;
+				gWorkDirectory = workDirectory;
+			}
+			return openServer(ipAddress);
+		}
+
+		static bool openServer(uint32_t ipAddress)
 		{
 			if (!gLockReady)
 			{
@@ -1224,8 +1427,6 @@ setInterval(() => { if (!busy) loadMods(); }, 5000);
 				return false;
 			}
 
-			gModsDirectory = modsDirectory;
-			gWorkDirectory = workDirectory;
 			int port = 80;
 			gListenSocket = openListenSocket(port);
 			if (gListenSocket < 0)

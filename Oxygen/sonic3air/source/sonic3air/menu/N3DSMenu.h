@@ -44,7 +44,8 @@ public:
 	void preload();
 
 	bool coversEverything() const  { return (mState == State::QUIZ || mState == State::SPYGAME || mState == State::CAPSULES) && mQuizFade >= 1.0f; }		// Nothing of the menu's background can be seen
-	inline bool isInQuiz() const  { return mState == State::QUIZ || mState == State::SPYGAME; }		// For the friends' lists
+	inline bool isInQuiz() const  { return mState == State::QUIZ; }		// For the friends' lists
+	const n3ds::spygame::Show* getSpyShow() const  { return (mState == State::SPYGAME) ? mSpyShow.get() : nullptr; }
 
 private:
 	enum class State
@@ -203,10 +204,13 @@ private:
 	{
 		std::string mText;
 		std::string mRightText;		// The date, next to a build
-		enum class Kind { BUILD, POINT, POINT_CONTINUED, GAP } mKind = Kind::POINT;
+		enum class Kind { BUILD, TOPIC, HEADLINE, POINT, POINT_CONTINUED, SMALL_GAP, GAP } mKind = Kind::POINT;
+		int mIndent = 0;
 	};
 	std::vector<WhatsNewLine> mWhatsNewLines;
 	int mWhatsNewScroll = 0;
+	int getWhatsNewHeight(size_t line) const;
+	int getWhatsNewMaxScroll() const;
 
 	DrawerTexture mSparkTextures[3];
 	bool mHasSparkTextures = false;

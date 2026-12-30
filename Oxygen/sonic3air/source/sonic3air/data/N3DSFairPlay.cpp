@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSFairPlay.h"
+#include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 
 
@@ -113,6 +114,50 @@ namespace n3ds
 					answer = isLoopBlock((x >> 4) + dx, (y >> 4) + dy);
 			}
 			return answer;
+		}
+
+		bool isSafeToHop()
+		{
+			EmulatorInterface& emulatorInterface = emu();
+			const uint8 flags = emulatorInterface.readMemory8(0xffffb02a);
+			if ((flags & 0x26) != 0 || emulatorInterface.readMemory8(0xffffb005) != 0x02 || emulatorInterface.readMemory8(0xffffb03d) != 0)		// In the air, rolling, pushing; spin dash
+				return false;
+			const uint8 animation = emulatorInterface.readMemory8(0xffffb020);
+			if (animation == 0x08 || animation == 0x09 || std::abs((int)(int8)emulatorInterface.readMemory8(0xffffb026)) > 0x18 || isInLoop() || isWaiting())		// Crouching, or it's steep
+				return false;
+
+			// A hop takes about three quarters of a second
+			const int x = emulatorInterface.readMemory16(0xffffb010);
+			const int y = emulatorInterface.readMemory16(0xffffb014);
+			const int way = (int16)emulatorInterface.readMemory16(0xffffb01c) * 45 / 0x100;
+			const int left = x - 72 + std::min(way, 0) * 5 / 4;
+			const int right = x + 72 + std::max(way, 0) * 5 / 4;
+			for (uint32 address = 0xffffb0de; address < 0xffffcfcb - 0x4a; address += 0x4a)
+			{
+				const uint32 code = emulatorInterface.readMemory32(address);
+				if (code == 0)
+					continue;
+				const int objectX = emulatorInterface.readMemory16(address + 0x10);
+				const int objectY = emulatorInterface.readMemory16(address + 0x14);
+				if (objectX < left - 24 || objectX > right + 24 || std::abs(objectY - y) > 150)
+					continue;
+				if (code >= 0x023f84 && code < 0x024456)		// All kinds of spikes, also the ones to push
+					return false;
+				if (code >= 0x01ccae && code < 0x01d100)		// The switches at a loop
+					return false;
+				const uint8 touch = emulatorInterface.readMemory8(address + 0x28);
+				if (touch != 0 && (touch & 0x40) == 0)			// A badnik, or something that hurts
+					return false;
+			}
+			for (int place = left; place <= right; place += 24)
+			{
+				bool isThere = false;
+				for (int depth = -48; depth < 130 && !isThere; depth += 8)
+					isThere = robotnikraid::isSolid(place, y + depth);
+				if (!isThere)
+					return false;
+			}
+			return true;
 		}
 
 		bool isWaiting()

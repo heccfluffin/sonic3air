@@ -81,6 +81,8 @@
 	#include "sonic3air/data/N3DSRushMode.h"
 	#include "sonic3air/menu/N3DSPinnedChallenge.h"
 	#include "sonic3air/menu/N3DSGear.h"
+	#include "sonic3air/menu/N3DSSpyShow.h"
+	#include "sonic3air/data/N3DSPhotoShare.h"
 	#include "sonic3air/data/N3DSLiveRace.h"
 	#include "sonic3air/data/N3DSPranks.h"
 	#include "oxygen/platform/3ds/N3DSPassersby.h"
@@ -888,6 +890,10 @@ void GameApp::updateFriends()
 	{
 		note.mPlace = n3ds::friends::Place::QUIZ;
 	}
+	else if (nullptr != mMenuBackground->getSpyShow())
+	{
+		mMenuBackground->getSpyShow()->describe(note);
+	}
 	else if (n3ds::gear::isDefending())
 	{
 		note.mPlace = n3ds::friends::Place::VAULT_DEFENSE;
@@ -923,7 +929,8 @@ void GameApp::updateFriends()
 		else if ((++checkFrames % 60) == 0 && !n3ds::internet::isConnected())
 			n3ds::internet::request();
 	}
-	const bool blocked = isDownloading || n3ds::gamebanana::isUsingNetwork() || (hasModsMenu && mMenuBackground->getModsMenu().isUsingInternet()) || n3ds::updater::needsInternet() || ConfigurationImpl::instance().mGameServerImpl.mGhostSync.mEnabled ||
+	n3ds::photoshare::update(isWirelessHeld, hasModsMenu || n3ds::updater::needsInternet());
+	const bool blocked = isDownloading || n3ds::photoshare::getState() >= n3ds::photoshare::State::CONNECTING || n3ds::gamebanana::isUsingNetwork() || (hasModsMenu && mMenuBackground->getModsMenu().isUsingInternet()) || n3ds::updater::needsInternet() || ConfigurationImpl::instance().mGameServerImpl.mGhostSync.mEnabled ||
 						 connection == EngineServerClient::ConnectionState::CONNECTING || connection == EngineServerClient::ConnectionState::WAIT_FOR_FEATURES ||
 						 (connection == EngineServerClient::ConnectionState::READY && (updateCheck == UpdateCheck::State::SEND_QUERY || updateCheck == UpdateCheck::State::WAITING_FOR_RESPONSE)) ||
 						 nullptr != netplayManager.getNetplayHost() || nullptr != netplayManager.getNetplayClient();

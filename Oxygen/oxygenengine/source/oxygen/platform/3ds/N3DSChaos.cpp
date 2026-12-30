@@ -579,7 +579,7 @@ namespace n3ds
 				case Modifier::TURBO:			return "Twice as fast. Good luck stopping";
 				case Modifier::ICE:				return "Everything is ice";
 				case Modifier::WIND:			return "Gusts carry you off in the air";
-				case Modifier::HICCUPS:			return "Hic! Jumps out of nowhere";
+				case Modifier::HICCUPS:			return "Hic! Jump to swallow it";
 				case Modifier::RUBBER_SOLES:	return "Boing! Hold jump to keep bouncing";
 				case Modifier::SUGAR_RUSH:		return "Can't stop running. Duck to stay put";
 				case Modifier::FLAPPY:			return "Tap jump in the air to flap";

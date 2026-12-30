@@ -17,6 +17,7 @@
 #include "sonic3air/menu/N3DSSpyBoard.h"
 #include "sonic3air/menu/N3DSSpyStage.h"
 
+#include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
 
 
@@ -33,6 +34,7 @@ namespace n3ds
 			void start(int character, bool isHunt = false);
 			void stop();
 			bool update(float timeElapsed);			// False once the player wants to go
+			void describe(friends::Note& outNote) const;		// For the friends' lists: nothing that would help anybody in the round
 			void render(float alpha);
 
 		private:

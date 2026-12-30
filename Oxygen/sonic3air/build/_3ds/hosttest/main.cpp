@@ -1575,11 +1575,25 @@ void check(bool condition, const std::string& what)
 						seen.push_back(message.mNumber);
 				}
 			}
-			check(sent == (int)Mailbox::MAX_FOR_ONE && seen.size() == Mailbox::MAX_FOR_ONE && emoteAlways, "six pranks for six friends: each one is in a note now and then, and the emote always");
+			check(sent == 10 && seen.size() == 10 && emoteAlways, "ten pranks for ten friends: each one is in a note now and then, and the emote always");
 			full.update(now + 6 * 60 * 1000);
 			check(full.isWaitingForReceipt(), "after 6 minutes they're still on their way");
 			full.update(now + Mailbox::GIFT_TIME);
 			check(!full.isBusy(), "but not forever");
+
+			// Somebody whose console doesn't answer only blocks their own queue, and all of it can be called back
+			Mailbox stuck;
+			uint64_t time = now;
+			int forOne = 0;
+			for (uint32_t k = 0; k < 9; ++k, time += Mailbox::PRANK_PAUSE)
+				forOne += stuck.send(Kind::PRANK, PRANK_WEIGHT, B, 1000 + k, time) ? 1 : 0;
+			const bool otherIsFine = stuck.send(Kind::PRANK, PRANK_WEIGHT, C, 1020, time);
+			stuck.send(Kind::GIFT, GIFT_RINGS, C, 1021, time);
+			const bool hadToWait = (stuck.getWait(Kind::PRANK, C, time) > 0);
+			const std::vector<Message> canceled = stuck.cancelPranks();
+			Mailbox::Delivery nothing;
+			check(forOne == (int)Mailbox::MAX_FOR_ONE && otherIsFine && hadToWait && canceled.size() == Mailbox::MAX_FOR_ONE + 1 && stuck.getWait(Kind::PRANK, C, time) == 0 && stuck.isBusy() && !stuck.takeDelivery(nothing) && stuck.cancelPranks().empty(),
+				  "six pranks for one friend at most, others still get theirs; canceled ones are gone, the gift isn't");
 			full.send(Kind::PRANK, PRANK_BANISH, B, 960, now);
 			full.update(now + Mailbox::GIFT_TIME);
 			check(full.getWait(Kind::PRANK, B, now + 1000, PRANK_BANISH) == 0, "one that didn't get there doesn't keep the next one waiting");
@@ -3053,6 +3067,14 @@ void check(bool condition, const std::string& what)
 		check(parseInfo(content, info) && info.mBuild == 9000 && info.mLabel == "b9000-1234567" && info.mCia.mSize == 3 && info.m3dsx.mSize == 5, "CI's update.txt can be read " + made);
 		check(info.mCia.mHash.length() == 64 && info.mCia.mHash != info.m3dsx.mHash && info.mNews.size() == 6 && !info.mNews[0].mPoints.empty(), "... with the hashes, and what's new in " + std::to_string(info.mNews.size()) + " builds");
 		check(content.size() < 40 * 1024, "... it's small: " + std::to_string(content.size()) + " bytes");
+		{
+			using n3ds::whatsnew::splitPoint;
+			const n3ds::whatsnew::Point one = splitPoint("Eggspionage: levels and hats! Every round brings XP.");
+			const n3ds::whatsnew::Point two = splitPoint("Friends see it. All of them");
+			const n3ds::whatsnew::Point three = splitPoint("Say \"No! Never!\" to them, and it's over: really");
+			check(one.mTopic == "Eggspionage" && one.mHeadline == "Levels and hats!" && one.mText == "Every round brings XP." && two.mTopic.empty() && two.mHeadline == "Friends see it" && two.mText == "All of them" &&
+				  three.mTopic.empty() && three.mHeadline.empty() && three.mText.length() == 47, "What's New: points with topics and headlines");
+		}
 		const std::vector<n3ds::whatsnew::Entry> all = getNewsSince(info, 1);
 		check(all.size() == info.mNews.size() && getNewsSince(info, 9000).empty(), "all of the news for an old build, none for the same one");
 
@@ -3734,6 +3756,24 @@ void check(bool condition, const std::string& what)
 			playing.mPlace = Place::MODS;
 			const std::vector<uint8_t> bytes2 = makeNote(playing);
 			check(readNote(bytes2.data(), bytes2.size(), received) && received.mZone == 3 && received.mPlace == Place::NONE, "in a level, it's the zone");
+			browsing.mPlace = Place::SPYGAME;
+			browsing.mAct = packRound(Round::MEETING, 0);
+			const std::vector<uint8_t> bytes4 = makeNote(browsing);
+			check(readNote(bytes4.data(), bytes4.size(), received) && describePlace(received) == "Eggspionage: in a MEETING" && !needsInternet(received.mPlace), "in Eggspionage, friends see what's going on");
+			browsing.mAct = packRound(Round::LOBBY, -1);
+			const std::vector<uint8_t> bytes5 = makeNote(browsing);
+			check(readNote(bytes5.data(), bytes5.size(), received) && describePlace(received) == "Eggspionage: in the lobby", "... and in its lobby");
+			bool allFit = true;
+			for (int k = 0; k < 4 * n3ds::spygame::NUM_MAPS; ++k)
+			{
+				for (const Place place : { Place::SPYGAME, Place::HIDE_AND_SEEK })
+				{
+					browsing.mPlace = place;
+					browsing.mAct = packRound((Round)(k % 4), k / 4);
+					allFit = allFit && describePlace(browsing).length() <= 32 && describePlace(browsing).length() > 10;
+				}
+			}
+			check(allFit, "... short enough for the friends list, with every map");
 		}
 		Note waiting = makeFriend(2, Activity::SWAPPING_GHOSTS);
 		waiting.mMedalLevel = 0;
@@ -4259,6 +4299,12 @@ void modServer()
 		check(!modserver::isSafeZipPath("../evil.txt") && !modserver::isSafeZipPath("a/../../b") && !modserver::isSafeZipPath("/abs") &&
 			  !modserver::isSafeZipPath("sdmc:/x") && modserver::isSafeZipPath("a/b..c/d.png"), "unsafe paths in zips are refused");
 		check(modserver::cleanFolderName("My Mod: v2?") == "My Mod_ v2_" && modserver::cleanFolderName(" .. ") == "mod", "folder names are cleaned up");
+		{
+			const std::vector<modserver::Photo> photos = modserver::sortPhotos({ ".", "..", "notes.txt", "s3air_2026-12-30_04-26.png", "s3air_2026-12-30_04-26_2.png", "s3air_2026-12-30_04-26_10.png", "s3air_2026-12-30_04-26_2_both.png",
+																				 "s3air_2027-01-01_00-00.png", "s3air_2027-01-01_00-00_both.png", "s3air_2025-06-01_12-00_both.png", "s3air_../../../../x.png", "s3air_2026-12-30_04-26<b>.png" });
+			check(photos.size() == 4 && photos[0].mName == "s3air_2027-01-01_00-00.png" && photos[0].mBoth == "s3air_2027-01-01_00-00_both.png" && photos[1].mName == "s3air_2026-12-30_04-26_10.png" && photos[1].mBoth.empty() &&
+				  photos[2].mBoth == "s3air_2026-12-30_04-26_2_both.png" && photos[3].mName == "s3air_2026-12-30_04-26.png", "photos for the phone: newest first, and nothing but photos");
+		}
 		check(modserver::cleanFilePath("Extra MMM\\I\xef""LL CRUSH YOU!!!.jpeg") == "Extra MMM/I_LL CRUSH YOU!!!.jpeg" && modserver::cleanFilePath("a /b./c?.png") == "a_/b_/c_.png" &&
 			  modserver::cleanFilePath("Pok\xc3\xa9/mod.json") == "Pok\xc3\xa9/mod.json" && modserver::cleanFilePath("a/../b/") == "a/../b/", "file names the SD card can't have are cleaned up");
 	}
@@ -5574,6 +5620,28 @@ static void goalHunt()
 		}
 	}
 	check(least >= 9 && isInside && isApart, "Secret Goal: " + std::to_string(getNumActs()) + " acts, at least " + std::to_string(least) + " places in each, for everybody and well apart");
+	bool isSpread = true;
+	std::set<int> firstParts;
+	for (uint32_t k = 0; k < 60; ++k)
+	{
+		const Plan plan = makePlan(k * 131);
+		int parts = 0;
+		for (int i = 0; i < NUM_ROUNDS; ++i)
+		{
+			const int part = getPart(plan.mSeed, i);
+			parts |= 1 << part;
+			const Act& act = getAct(plan.mActs[i]);
+			const Spot& spot = getSpot(plan.mActs[i], plan.mSeed + (uint32_t)i * 7919, 0, BOTH, part);
+			isSpread = isSpread && (int)(&spot - act.mSpots) * 3 / act.mNumSpots == part;
+			std::set<const Spot*> all;
+			for (int moves = 0; moves < 9; ++moves)
+				all.insert(&getSpot(plan.mActs[i], plan.mSeed + (uint32_t)i * 7919, moves, BOTH, part));
+			isSpread = isSpread && all.size() == 9;
+		}
+		isSpread = isSpread && parts == 7;
+		firstParts.insert(getPart(plan.mSeed, 0));
+	}
+	check(isSpread && firstParts.size() == 3, "Secret Goal: one close to the start, one in the middle and one far away, in any order");
 	std::set<int> zones;
 	bool isDifferent = true;
 	for (uint32_t k = 0; k < 300; ++k)

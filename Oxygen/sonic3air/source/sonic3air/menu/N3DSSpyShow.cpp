@@ -4010,6 +4010,21 @@ namespace n3ds
 
 		// ----- The pictures -----
 
+		void Show::describe(friends::Note& outNote) const
+		{
+			const bool isPlaying = (mState == State::ROLE || mState == State::GAME || mState == State::RESULT);
+			const Phase phase = mGame.getPhase();
+			int map = -1;
+			for (int k = 0; k < NUM_MAPS && isPlaying; ++k)
+			{
+				if (&getMap(k) == &getMap())
+					map = k;
+			}
+			outNote.mPlace = mIsHunt ? friends::Place::HIDE_AND_SEEK : friends::Place::SPYGAME;
+			outNote.mAct = friends::packRound(!isPlaying ? friends::Round::LOBBY : (mState == State::RESULT || phase == Phase::OVER) ? friends::Round::OVER :
+											  (mState == State::GAME && !mIsHunt && phase != Phase::PLAYING) ? friends::Round::MEETING : friends::Round::PLAYING, map);
+		}
+
 		void Show::render(float alpha)
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();

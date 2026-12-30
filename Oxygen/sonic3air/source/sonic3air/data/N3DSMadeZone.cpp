@@ -838,6 +838,10 @@ namespace n3ds
 				for (uint32 address = 0xffffeee4; address <= 0xffffeee6; ++address)
 					emulatorInterface.writeMemory8(address, 0xff);
 			}
+			if (gAct.mZone == 2)
+				emulatorInterface.writeMemory8(0xffffee33, 4);		// Done with watching the camera: far into the act and at the height of its boss, it opened the boss' arena, and the ground fell down
+			if (gAct.mZone == 5)
+				emulatorInterface.writeMemory8(0xffffee33, (emulatorInterface.readMemory8(0xfffffe11) == 0) ? 4 : 2);		// IceCap watches it as well
 			if (gAct.mZone == 7)
 				emulatorInterface.writeMemory8(0xffffeed2, 0xff);	// Mushroom Hill's own events, like the boss: they're at places that are something else here
 		}

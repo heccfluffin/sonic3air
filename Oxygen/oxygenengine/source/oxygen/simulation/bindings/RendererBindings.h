@@ -18,4 +18,5 @@ class RendererBindings
 {
 public:
 	static void registerBindings(lemon::Module& module);
+	static void resetWriteIncrement();	// Not part of save states. Stuck at something else, each copied picture turns into garbage
 };

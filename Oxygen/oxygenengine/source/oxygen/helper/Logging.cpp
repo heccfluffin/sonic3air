@@ -10,7 +10,9 @@
 #include "oxygen/helper/Logging.h"
 #include "oxygen/platform/PlatformFunctions.h"
 #include "oxygen/simulation/LemonScriptRuntime.h"
+#include "oxygen/simulation/bindings/RendererBindings.h"
 #if defined(PLATFORM_3DS)
+	#include <lemon/runtime/RuntimeFunction.h>
 	#include "oxygen/platform/3ds/N3DSLog.h"
 #endif
 
@@ -63,6 +65,18 @@ namespace
 					isInScript = true;
 				#endif
 					text += "\n\nCaused during script execution in function '" + std::string(functionName) + "' at line " + std::to_string(lineNumber) + " of file '" + WString(fileName).toStdString() + "' in module '" + moduleName + "'.";
+				#if defined(PLATFORM_3DS)
+					// How it got there. Often that says more than the place itself
+					if (const lemon::ControlFlow* controlFlow = lemon::Runtime::getActiveControlFlow())
+					{
+						std::string way;
+						const auto& callStack = controlFlow->getCallStack();
+						for (size_t k = 0; k < callStack.count; ++k)
+							way += ((k == 0) ? "" : " > ") + std::string(callStack[k].mRuntimeFunction->mFunction->getName().getString()) + ((callStack[k].mBaseCallIndex != 0) ? ("(" + std::to_string(callStack[k].mBaseCallIndex) + ")") : std::string());
+						RendererBindings::resetWriteIncrement();
+						RMX_LOG_INFO("Script error: value stack " << (int)controlFlow->getValueStackSize() << ", " << way);
+					}
+				#endif
 				}
 			}
 

@@ -87,6 +87,40 @@ namespace n3ds
 			}
 		}
 
+		Point splitPoint(const std::string& point)
+		{
+			const size_t LONGEST_TOPIC = 30;
+			const size_t LONGEST_HEADLINE = 52;
+			Point result;
+			result.mText = point;
+
+			// What it's about: something short before a colon, and not a sentence of its own
+			const size_t colon = point.find(": ");
+			if (colon != std::string::npos && colon > 0 && colon <= LONGEST_TOPIC && point.find_first_of(".!?\"(") > colon)
+			{
+				result.mTopic = point.substr(0, colon);
+				result.mText = point.substr(colon + 2);
+			}
+			if (!result.mText.empty() && result.mText[0] >= 'a' && result.mText[0] <= 'z')
+				result.mText[0] = (char)(result.mText[0] - 'a' + 'A');		// It was in the middle of a sentence before
+
+			// The first sentence, if it's a short one with something after it
+			const std::string& text = result.mText;
+			for (size_t k = 0; k + 2 < text.length() && k < LONGEST_HEADLINE; ++k)
+			{
+				if (text[k] == '"')
+					break;				// Something that somebody says
+				if ((text[k] != '.' && text[k] != '!' && text[k] != '?') || text[k + 1] != ' ')
+					continue;
+				if (text[k] == '.' && k >= 1 && (k < 3 || text[k - 1] == '.' || (text[k - 2] == '.' || text[k - 2] == ' ')))
+					continue;			// "...", and "Sonic 3 A.I.R. now" isn't at its end either
+				result.mHeadline = text.substr(0, (text[k] == '.') ? k : (k + 1));
+				result.mText = std::string(text.substr(k + 2));
+				break;
+			}
+			return result;
+		}
+
 		std::string getShortBuildName()
 		{
 			// CI builds are "b<number>-<commit>" (or "<tag>-b<number>" for releases); local builds just the commit

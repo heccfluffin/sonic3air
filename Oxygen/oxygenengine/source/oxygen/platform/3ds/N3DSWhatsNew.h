@@ -31,6 +31,16 @@ namespace n3ds
 		const std::vector<Entry>& getEntries();
 
 		// This build, short: "b113" for a numbered build, otherwise "this build"
+		// A point as it's shown: "Eggspionage: LEVELS and HATS! Every round..." is about "Eggspionage", the headline is "LEVELS and HATS!", and the rest is the text.
+		// Each of the first two can be empty
+		struct Point
+		{
+			std::string mTopic;
+			std::string mHeadline;
+			std::string mText;
+		};
+		Point splitPoint(const std::string& point);
+
 		std::string getShortBuildName();
 
 		// Reads the file format: "## <build> | <date>" starts an entry, "- " a point, "#" a comment; "next" becomes "thisBuild"

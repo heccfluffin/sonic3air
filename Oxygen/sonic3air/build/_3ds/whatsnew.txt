@@ -3,6 +3,20 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 30, 2026
+- Pranks: CANCEL ALL! Calls back every prank that's still on its way.
+- Pranks: Nobody blocks the line anymore! If one friend's 3DS doesn't answer, the pranks for everybody else still go out.
+- Pranks: Wawario takes his time now. He does what he came for, and then a few more things. You'll get to know him well...
+- Mod characters: The game goes on right where it was. After a special stage, Wawario Land or LOAD STATE, even with several character mods on.
+- Mod characters: No more scrambled pictures after a script error in a mod.
+- Challenges: HICCUPS are fair now! You hear them coming ("UH OH"), and a jump of your own swallows them. They leave you alone while you roll or charge, and near spikes, badniks, loops and pits.
+- Challenges: Find the Ring hides it all over the act. One round close to the start, one in the middle and one far away, in any order.
+- PHOTOS ON YOUR PHONE! Open PHOTOS in the Sonic Gear and scan the code: all your L + R screenshots are there to save and share. The phone has to be in the same Wi-Fi. New photos have both screens!
+- Friends see what you're playing. In Eggspionage and Hide and Seek too: in the lobby, in a round or in a meeting, and on which map.
+- The cannon between two acts stands in the middle of the picture now, and its lamp is in front, as in Carnival Night.
+- Marble Garden in the Act Machine: the ground doesn't fall away at the end of some acts anymore.
+- What's New is easier to read! Headlines, colors for each topic, and Left / Right for the next build.
+
+## b167 | Dec 30, 2026
 - WAWARIO RAPS! If he's at an Eggspionage meeting, there's a 30% chance that he grabs the microphone and performs a diss track about somebody. Nobody can say a word until he's done, and the clock waits for him, too
 - 21 different tracks, each with its own song, made for this port, and lyrics that light up on the beat: YOU STINK (OFFICIAL), LASAGNA VENDETTA, DOOM TUTU, MY HORSE IS SMARTER... He plays the ones you don't know first
 - He's got the moves, too: he raps on the beat with the microphone in his hand, points at whoever it's about, and in between he puts it back and DANCES. Disco, robot, a cabbage patch, a head spin, and something with his butt. Each track has its own three

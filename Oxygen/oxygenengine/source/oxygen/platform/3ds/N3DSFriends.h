@@ -52,6 +52,8 @@ namespace n3ds
 			UPDATE,
 			QUIZ,				// Robotnik's
 			VAULT_DEFENSE,
+			SPYGAME,			// These two with what's going on there in the note's "mAct", see "packRound". Since b168
+			HIDE_AND_SEEK,
 			_NUM
 		};
 		inline bool needsInternet(Place place)  { return place >= Place::MOD_BROWSER && place <= Place::UPDATE; }
@@ -254,7 +256,8 @@ namespace n3ds
 		public:
 			static const uint64_t EMOTE_TIME = 150 * 1000;			// Long enough to meet someone who's only on the air every 2 minutes
 			static const uint64_t GIFT_TIME = 15 * 60 * 1000;		// They might be out of reach for a while
-			static const size_t MAX_FOR_ONE = 6;					// On their way at once. If they don't all fit into a note, they take turns
+			static const size_t MAX_FOR_ONE = 6;					// On their way at once to the same friend. If they don't all fit into a note, they take turns
+			static const size_t MAX_ON_THEIR_WAY = 14;				// And to all of them together. One whose console doesn't answer shouldn't be in everybody else's way
 			static const uint64_t EMOTE_PAUSE = 1500;
 			static const uint64_t GIFT_PAUSE = 3 * 60 * 1000;		// For each friend
 			static const uint64_t PRANK_PAUSE = 60 * 1000;			// Also for each, and not the same as for gifts
@@ -281,12 +284,13 @@ namespace n3ds
 		public:
 			bool send(Message::Kind kind, uint8_t value, uint64_t to, uint32_t number, uint64_t now);	// False if it's too early for another one
 			uint64_t getWait(Message::Kind kind, uint64_t to, uint64_t now, uint8_t value = 0) const;		// Until the next gift or this prank for this friend
+			std::vector<Message> cancelPranks();					// Gives back those that were still on their way. The next ones can go out right away
 			void onNote(uint64_t myId, const Note& note, uint64_t now);
 			void update(uint64_t now);
 			void addTo(Note& mine) const;
 			bool isBusy() const  { return !mOutbox.empty(); }
 			bool isWaitingForReceipt() const;		// For something that's only for one friend
-			void nextTurn()  { ++mTurn; }			// Before each time on the air
+			void nextTurn()  { mTurn += MAX_MESSAGES - 1; }			// Before each time on the air
 			bool takeReceived(Received& outReceived);
 			size_t getNumReceived() const  { return mReceived.size(); }
 			bool takeDelivery(Delivery& outDelivery);
@@ -331,6 +335,7 @@ namespace n3ds
 		// To a friend's ID, or 0 for everyone nearby (emotes only). False if it's too early for another one
 		bool sendEmote(uint8_t emote, uint64_t to);
 		bool sendGift(uint8_t gift, uint64_t to);
+		std::vector<Message> cancelPranks();
 		bool sendPrank(uint8_t prank, uint64_t to, uint8_t job = 0);		// The job, from 0 to 31, is for Robotnik's visit: see "getJob"
 		// It's in the number, so older builds don't mind. There were only four at first: for those, the fifth one looks like the third
 		static const uint32_t FIFTH_JOB = 0xaa;
@@ -390,6 +395,10 @@ namespace n3ds
 		void setGearOpen(bool open);		// The Sonic Gear on the bottom screen: on the air as well, unless the visibility is OFF
 		bool isBlocked();
 		const char* describePlace(Place place);		// Like "Browsing mods"; empty for NONE
+		std::string describePlace(const Note& note);	// With more about it, like "Eggspionage: meeting, Egg Carrier"
+
+		enum class Round : uint8_t { LOBBY = 0, PLAYING, MEETING, OVER };
+		uint8_t packRound(Round round, int map);		// The map can be -1
 
 		// Before the wireless goes to the Internet: is there anyone to tell it, and did they get to hear it?
 		bool shouldSayGoodbye();

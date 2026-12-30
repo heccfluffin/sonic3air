@@ -957,6 +957,11 @@ namespace lemon
 }
 
 
+void RendererBindings::resetWriteIncrement()
+{
+	mWriteIncrement = 2;
+}
+
 void RendererBindings::registerBindings(lemon::Module& module)
 {
 	lemon::ModuleBindingsBuilder builder(module);
