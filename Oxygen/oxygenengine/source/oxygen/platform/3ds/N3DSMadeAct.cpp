@@ -3302,6 +3302,13 @@ namespace n3ds
 							if (mZone.isGround(at(mColumns[(size_t)(x / BLOCKS)], x % BLOCKS, y)))
 								return false;
 						}
+						// Some of what hangs up there is hollow: only its surface is solid
+						for (int layer = 0; layer < 2; ++layer)
+						{
+							const size_t middle = (size_t)(x * BLOCK + BLOCK / 2);
+							if (middle < mAct.mUnderside[layer].size() && mAct.mUnderside[layer][middle] >= fromY && mAct.mSurface[layer][middle] >= 0 && mAct.mSurface[layer][middle] <= toY)
+								return false;
+						}
 					}
 					return true;
 				}
@@ -6669,7 +6676,7 @@ namespace n3ds
 				for (int way = 0; way < 2; ++way)
 				{
 					RomPatch patch;
-					patch.mAddress = (way == 0) ? shapes : otherShapes;
+					patch.mAddress = act.mShapeTables[way] = (way == 0) ? shapes : otherShapes;
 					patch.mData.assign(rom + patch.mAddress, rom + patch.mAddress + NUM_BLOCKS * 2 - 1);
 					for (size_t k = 0; k < act.mBlockNumbers.size(); ++k)
 						patch.mData[(size_t)act.mBlockNumbers[k] * 2] = (uint8_t)((way == 0) ? (act.mBlockShapes[k] >> 8) : act.mBlockShapes[k]);

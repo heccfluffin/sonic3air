@@ -13,6 +13,7 @@
 
 #include <stdint.h>
 #include <string>
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -213,19 +214,46 @@ namespace n3ds
 			int mNumbersUsed = 0;
 			std::vector<uint8_t> mBlockData;	// The same for blocks, 8 bytes each
 			std::vector<uint16_t> mBlockNumbers;
+			std::vector<std::pair<int16_t, int16_t>> mBlockColumns;		// As with the pieces; those without any are always there
 
 			// The snow zone paints everything on its own, see "N3DSSnowZone"
 			enum class Snow : uint8_t { NONE = 0, FOREST, CAVE, GARDEN, BOX };		// The last two are the zone made of music
 			Snow mSnow = Snow::NONE;
 			std::vector<uint8_t> mTiles;		// Patterns, 32 bytes each...
 			std::vector<uint16_t> mTileNumbers;	// ... and where they go
+			std::vector<std::pair<int16_t, int16_t>> mTileColumns;
 			std::vector<uint16_t> mBlockShapes;	// The number of each new block's shape: one byte for each way through a loop
 			std::vector<RomPatch> mRomPatches;	// Shapes and colors
 			std::vector<Decor> mDecors;			// From left to right
 
+			uint32_t mShapeTables[2] = { 0, 0 };	// Where the shapes are in the ROM, if there are any new ones
+
 			inline int getWidth() const  { return mColumns * PIECE; }
 			inline bool isValid() const  { return mColumns > 0; }
 		};
+
+		// There are more pieces, blocks and patterns in an act than there are numbers for them. For each number, this one tells which of those that have it
+		// is the right one around a column: the nearest one. "result" gets their indices
+		template<typename NUMBER>
+		void getNearest(const std::vector<NUMBER>& numbers, const std::vector<std::pair<int16_t, int16_t>>& columns, int column, std::vector<int>& result)
+		{
+			std::vector<int> best(0x800, -1), distances(0x800, 0);
+			for (size_t k = 0; k < numbers.size(); ++k)
+			{
+				const int distance = (k >= columns.size()) ? 0 : (column < columns[k].first) ? (columns[k].first - column) : std::max(column - columns[k].second, 0);
+				const size_t number = numbers[k];
+				if (best[number] >= 0 && distances[number] <= distance)
+					continue;
+				best[number] = (int)k;
+				distances[number] = distance;
+			}
+			result.clear();
+			for (const int index : best)
+			{
+				if (index >= 0)
+					result.push_back(index);
+			}
+		}
 
 		int getNumThemes();
 		static const int CARNIVAL_NIGHT = 3;

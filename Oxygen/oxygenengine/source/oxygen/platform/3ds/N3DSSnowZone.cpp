@@ -473,13 +473,57 @@ namespace n3ds
 				if (nullptr == source.mUsedPatterns || !(*source.mUsedPatterns)[(size_t)k])
 					freePatterns.push_back((uint16_t)k);
 			}
+			// All of that is painted from left to right. What hasn't been used for a while on the way makes room for something new: nobody sees both of them
+			// at the same time, see "Act::PIECES_APART"
+			const int FOREVER = 0x7000;
+			struct Place
+			{
+				int mPart = -1;				// The last one that has it
+				int mLast = -1000;			// The last column of pieces it's in
+				int mAge = 0;				// How often it has been something else already
+			};
+			std::vector<Place> patternPlaces(0x800), blockPlaces(0x400);
+			std::map<uint16_t, std::vector<uint8_t>> patternKeys;
+			std::map<uint16_t, std::vector<uint16_t>> blockKeys;
+			int now = 0;					// The column of pieces right now
 			size_t numPatterns = 0;
 			int numBlocks = FIRST_BLOCK;
+			const auto usePattern = [&](uint16_t number)
+			{
+				number &= 0x7ff;
+				if (number == 0)
+					return;
+				Place& place = patternPlaces[number];
+				place.mLast = std::max(place.mLast, now);
+				act.mTileColumns[(size_t)place.mPart].second = (int16_t)place.mLast;
+			};
+			const auto useBlock = [&](uint16_t number)
+			{
+				number &= 0x3ff;
+				if (number == 0)
+					return;
+				Place& place = blockPlaces[number];
+				place.mLast = std::max(place.mLast, now);
+				act.mBlockColumns[(size_t)place.mPart].second = (int16_t)place.mLast;
+				for (int k = 0; k < 4; ++k)
+					usePattern(blockKeys[number][(size_t)k]);
+			};
+			const auto forgetBlock = [&](uint16_t number)
+			{
+				const auto it = blockKeys.find(number);
+				if (it == blockKeys.end())
+					return;
+				blocks.erase(it->second);
+				blockKeys.erase(it);
+				++blockPlaces[number].mAge;
+			};
 			act.mTiles.clear();
 			act.mTileNumbers.clear();
 			act.mBlockData.clear();
 			act.mBlockNumbers.clear();
 			act.mBlockShapes.clear();
+			act.mTileColumns.clear();
+			act.mBlockColumns.clear();
 			bool isTooMuch = false;
 
 			const auto addPattern = [&](const uint8_t* pixels, int rowLength) -> uint16_t
@@ -495,7 +539,10 @@ namespace n3ds
 					return 0;
 				const auto it = patterns.find(key);
 				if (it != patterns.end())
+				{
+					usePattern(it->second);
 					return it->second;
+				}
 				// Turned around, it may be there already
 				for (int flip = 1; flip < 4; ++flip)
 				{
@@ -504,15 +551,43 @@ namespace n3ds
 						other[(size_t)k] = key[(size_t)(((flip & 2) ? (7 - k / 8) : (k / 8)) * 8 + ((flip & 1) ? (7 - k % 8) : (k % 8)))];
 					const auto found = patterns.find(other);
 					if (found != patterns.end() && (found->second & 0x1800) == 0)
+					{
+						usePattern(found->second);
 						return (uint16_t)(found->second | (flip << 11));
+					}
 				}
-				if (numPatterns >= freePatterns.size())
+				uint16_t number = 0;
+				if (numPatterns < freePatterns.size())
 				{
-					isTooMuch = true;
-					return 0;
+					number = freePatterns[numPatterns++];
 				}
-				const uint16_t number = freePatterns[numPatterns++];
+				else
+				{
+					for (const uint16_t other : freePatterns)
+						number = (patternPlaces[other].mLast + Act::PIECES_APART <= now && (number == 0 || patternPlaces[other].mLast < patternPlaces[number].mLast)) ? other : number;
+					if (number == 0)
+					{
+						isTooMuch = true;
+						return 0;
+					}
+					patterns.erase(patternKeys[number]);
+					std::vector<uint16_t> gone;
+					for (const auto& pair : blockKeys)
+					{
+						for (int k = 0; k < 4; ++k)
+						{
+							if ((pair.second[(size_t)k] & 0x7ff) == number && (gone.empty() || gone.back() != pair.first))
+								gone.push_back(pair.first);
+						}
+					}
+					for (const uint16_t block : gone)
+						forgetBlock(block);
+				}
 				patterns[key] = number;
+				patternKeys[number] = key;
+				patternPlaces[number].mPart = (int)act.mTileNumbers.size();
+				patternPlaces[number].mLast = now;
+				act.mTileColumns.push_back(std::make_pair((int16_t)now, (int16_t)now));
 				act.mTileNumbers.push_back(number);
 				for (int k = 0; k < 64; k += 2)
 					act.mTiles.push_back((uint8_t)((key[(size_t)k] << 4) | key[(size_t)k + 1]));
@@ -533,14 +608,31 @@ namespace n3ds
 				key[4] = shape;
 				const auto it = blocks.find(key);
 				if (it != blocks.end())
-					return it->second;
-				if (numBlocks > LAST_BLOCK)
 				{
-					isTooMuch = true;
-					return 0;
+					useBlock(it->second);
+					return it->second;
 				}
-				const uint16_t number = (uint16_t)numBlocks++;
+				uint16_t number = 0;
+				if (numBlocks <= LAST_BLOCK)
+				{
+					number = (uint16_t)numBlocks++;
+				}
+				else
+				{
+					for (uint16_t other = FIRST_BLOCK; other <= LAST_BLOCK; ++other)
+						number = (blockPlaces[other].mLast + Act::PIECES_APART <= now && (number == 0 || blockPlaces[other].mLast < blockPlaces[number].mLast)) ? other : number;
+					if (number == 0)
+					{
+						isTooMuch = true;
+						return 0;
+					}
+					forgetBlock(number);
+				}
 				blocks[key] = number;
+				blockKeys[number] = key;
+				blockPlaces[number].mPart = (int)act.mBlockNumbers.size();
+				blockPlaces[number].mLast = now;
+				act.mBlockColumns.push_back(std::make_pair((int16_t)now, (int16_t)now));
 				act.mBlockNumbers.push_back(number);
 				for (int k = 0; k < 4; ++k)
 				{
@@ -565,8 +657,33 @@ namespace n3ds
 				return (number == 0) ? 0 : (uint16_t)((old & 0xfc00) | number);
 			};
 
+			// What hides the secrets: the same rock as everywhere. It's drawn on its own, so it stays all the time
+			now = FOREVER;
+			std::map<int, uint16_t> rocks;
+			for (madeact::Behind& front : act.mFronts)
+			{
+				const int phase = (front.mX & 3) * 4 + (front.mY & 3);
+				const auto it = rocks.find(phase);
+				if (it != rocks.end())
+				{
+					front.mBlock = it->second;
+					continue;
+				}
+				uint8_t pixels[BLOCK * BLOCK];
+				for (int k = 0; k < BLOCK * BLOCK; ++k)
+					pixels[k] = texture[(size_t)(((front.mY & 3) * BLOCK + k / BLOCK) * TEXTURE + (front.mX & 3) * BLOCK + k % BLOCK)];
+				front.mBlock = addBlock(pixels, 0, true, false);
+				rocks[phase] = front.mBlock;
+			}
+			for (std::pair<int16_t, int16_t>& columns : act.mTileColumns)
+				columns.first = -FOREVER;
+			for (std::pair<int16_t, int16_t>& columns : act.mBlockColumns)
+				columns.first = -FOREVER;
+			now = 0;
+
 			std::vector<uint16_t> result(act.mBlocks.size(), 0);
-			std::map<uint64_t, uint16_t> known;		// What it looks like all around, and the block that was made from it
+			struct Known { uint16_t mBlock; int mAge; };
+			std::map<uint64_t, Known> known;		// What it looks like all around, and the block that was made from it
 			const int UP = 3, DOWN = 2;				// So many blocks count above and below
 			for (int k = 0; k < 2; ++k)
 				loadStrip(strips[k + 1], k);
@@ -579,6 +696,7 @@ namespace n3ds
 					std::swap(strips[1], strips[2]);
 					loadStrip(strips[2], x + 1);
 				}
+				now = x / BLOCKS;
 				const Strip& strip = strips[1];
 				for (int y = 0; y < height; ++y)
 				{
@@ -628,9 +746,10 @@ namespace n3ds
 					}
 					addToHash(isDeep ? 1 : 0);
 					const auto it = known.find(hash);
-					if (it != known.end())
+					if (it != known.end() && ((it->second.mBlock & 0x3ff) == 0 || it->second.mAge == blockPlaces[it->second.mBlock & 0x3ff].mAge))
 					{
-						result[(size_t)(y * width + x)] = it->second;
+						useBlock(it->second.mBlock);
+						result[(size_t)(y * width + x)] = it->second.mBlock;
 						continue;
 					}
 
@@ -716,28 +835,11 @@ namespace n3ds
 					}
 					const bool isInFront = (strip.mKinds[(size_t)y] != 0 && (old & 0xa000) != 0);
 					const uint16_t block = addTurnedBlock(pixels, old, isInFront, isDeep);
-					known[hash] = block;
+					known[hash] = Known { block, blockPlaces[block & 0x3ff].mAge };
 					result[(size_t)(y * width + x)] = block;
 				}
 			}
 
-			// What hides the secrets: the same rock as everywhere
-			std::map<int, uint16_t> rocks;
-			for (madeact::Behind& front : act.mFronts)
-			{
-				const int phase = (front.mX & 3) * 4 + (front.mY & 3);
-				const auto it = rocks.find(phase);
-				if (it != rocks.end())
-				{
-					front.mBlock = it->second;
-					continue;
-				}
-				uint8_t pixels[BLOCK * BLOCK];
-				for (int k = 0; k < BLOCK * BLOCK; ++k)
-					pixels[k] = texture[(size_t)(((front.mY & 3) * BLOCK + k / BLOCK) * TEXTURE + (front.mX & 3) * BLOCK + k % BLOCK)];
-				front.mBlock = addBlock(pixels, 0, true, false);
-				rocks[phase] = front.mBlock;
-			}
 			act.mBehind.clear();
 			if (isTooMuch)
 				return false;

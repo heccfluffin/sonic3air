@@ -42,7 +42,7 @@ namespace n3ds
 			int gGateX = 0;
 			std::vector<madeact::RomPatch> gOwnRom;		// What was there before
 			std::vector<uint16> gTileWords;
-			std::vector<int> gPiecesOf[256];	// For each number: which new pieces have it, from left to right
+			std::vector<int> gNearPieces, gNearBlocks, gNearTiles;		// Those that have their number around the camera
 			int gPieceColumn = -1;				// Where the camera was the last time
 			int gArrivalHeight = 0;
 			int gGateFrames = 0;		// Since the character went through
@@ -433,39 +433,45 @@ namespace n3ds
 				emulatorInterface.writeMemory8(character + 0x3d, 0);
 			}
 
-			void sortPieces()
-			{
-				for (std::vector<int>& pieces : gPiecesOf)
-					pieces.clear();
-				for (size_t k = 0; k < gAct.mPieceNumbers.size(); ++k)
-					gPiecesOf[gAct.mPieceNumbers[k]].push_back((int)k);
-				gPieceColumn = -1;
-			}
-
 			// The game only has 256 different pieces, and an act is made of more than that: the ones that are in the RAM are those around the camera. The
 			// others with the same number are at least "PIECES_APART" columns away, so nobody ever sees one of them change
 			void updatePieces(int column)
 			{
-				uint8* ram = emu().getRam();
-				for (int number = 0; number < 256; ++number)
+				if (column != gPieceColumn)
 				{
-					const std::vector<int>& pieces = gPiecesOf[number];
-					if (pieces.empty())
-						continue;
-					size_t index = pieces.size() - 1;
-					while (index > 0 && column * 2 < gAct.mPieceColumns[(size_t)pieces[index - 1]].second + gAct.mPieceColumns[(size_t)pieces[index]].first)
-						--index;
-					const uint8* data = &gAct.mPieces[(size_t)pieces[index] * 128];
-					if (memcmp(ram + number * 128, data, 128) != 0)
-						memcpy(ram + number * 128, data, 128);
+					madeact::getNearest(gAct.mPieceNumbers, gAct.mPieceColumns, column, gNearPieces);
+					madeact::getNearest(gAct.mBlockNumbers, gAct.mBlockColumns, column, gNearBlocks);
+					madeact::getNearest(gAct.mTileNumbers, gAct.mTileColumns, column, gNearTiles);
+					gPieceColumn = column;
 				}
-				gPieceColumn = column;
+				uint8* ram = emu().getRam();
+				for (const int index : gNearPieces)
+				{
+					uint8* piece = ram + (size_t)gAct.mPieceNumbers[(size_t)index] * 128;
+					const uint8* data = &gAct.mPieces[(size_t)index * 128];
+					if (memcmp(piece, data, 128) != 0)
+						memcpy(piece, data, 128);
+				}
+				uint8* rom = emu().getRom();
+				for (const int index : gNearBlocks)
+				{
+					const uint32 number = gAct.mBlockNumbers[(size_t)index];
+					uint8* block = ram + 0x9000 + number * 8;
+					const uint8* data = &gAct.mBlockData[(size_t)index * 8];
+					if (memcmp(block, data, 8) != 0)
+						memcpy(block, data, 8);
+					if (gAct.mShapeTables[0] != 0 && !gOwnRom.empty())
+					{
+						rom[gAct.mShapeTables[0] + number * 2] = (uint8)(gAct.mBlockShapes[(size_t)index] >> 8);
+						rom[gAct.mShapeTables[1] + number * 2] = (uint8)gAct.mBlockShapes[(size_t)index];
+					}
+				}
 			}
 
 			void updatePieces()
 			{
 				EmulatorInterface& emulatorInterface = emu();
-				if (gAct.mPieceNumbers.empty() || emulatorInterface.readMemory8(0xfffff600) != 0x0c || emulatorInterface.readMemory16(0xfffffe10) != ((gAct.mZone << 8) | gAct.mAct))
+				if ((gAct.mPieceNumbers.empty() && gAct.mBlockNumbers.empty()) || emulatorInterface.readMemory8(0xfffff600) != 0x0c || emulatorInterface.readMemory16(0xfffffe10) != ((gAct.mZone << 8) | gAct.mAct))
 					return;
 				const int column = (emulatorInterface.readMemory16(0xffffee78) + VideoOut::instance().getScreenWidth() / 2) / madeact::PIECE;
 				if (column != gPieceColumn || (gFrames & 7) == 0)			// Now and then in any case: a loaded state or a rewound game has those of another time
@@ -477,11 +483,6 @@ namespace n3ds
 				// The zone's own pieces have just been unpacked to the start of the RAM: the new ones take the place of some that aren't needed
 				const int x = (emu().readMemory8(0xfffffe2a) != 0) ? emu().readMemory16(0xfffffe2e) : gAct.mStartX;
 				updatePieces(x / madeact::PIECE);
-				for (size_t k = 0; k < gAct.mBlockNumbers.size(); ++k)
-				{
-					for (uint32 i = 0; i < 8; ++i)
-						emu().writeMemory8(0xffff9000 + (uint32)gAct.mBlockNumbers[k] * 8 + i, gAct.mBlockData[k * 8 + i]);
-				}
 			}
 		}
 
@@ -539,8 +540,9 @@ namespace n3ds
 					emulatorInterface.writeMemory16(0xfffffc40 + k, (uint16)((colors[k] << 8) | colors[k + 1]));
 			}
 			const uint8* vram = emulatorInterface.getVRam();
-			for (size_t k = 0; k < gAct.mTileNumbers.size(); ++k)
+			for (const int index : gNearTiles)
 			{
+				const size_t k = (size_t)index;
 				const uint16 address = (uint16)(gAct.mTileNumbers[k] * 32);
 				const uint16* words = &gTileWords[k * 16];
 				if (memcmp(vram + address, words, 32) == 0)
@@ -566,7 +568,7 @@ namespace n3ds
 				gTileWords[k] = (uint16)((gAct.mTiles[k * 2] << 8) | gAct.mTiles[k * 2 + 1]);
 			restoreLimits();
 			setLimits();
-			sortPieces();
+			gPieceColumn = -1;
 			std::vector<uint8> objects;
 			for (const madeact::Object& object : gAct.mObjects)
 			{
