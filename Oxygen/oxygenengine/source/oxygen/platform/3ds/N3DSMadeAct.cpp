@@ -7914,10 +7914,13 @@ namespace n3ds
 				const auto addRooms = [&](int columns, int height)
 				{
 					const int most = std::max(3, columns * length / 100);
+					const int enough = (int)partStarts.size() * (12 + 35 * std::min(length, 92) / 92);
+					if ((int)builder.mColumns.size() > enough + 24)
+						return;			// Not even one: it would only get too long, and all of the work would be for nothing
 					const int from = (int)builder.mColumns.size();
 					for (int tries = 0; tries < 24 && (int)builder.mColumns.size() - from < most; ++tries)
 					{
-						if ((int)builder.mColumns.size() > (int)partStarts.size() * (12 + 35 * std::min(length, 92) / 92) && (int)builder.mColumns.size() > from)
+						if ((int)builder.mColumns.size() > enough && (int)builder.mColumns.size() > from)
 							break;			// Long enough by now
 						const Room room = rooms[next++ % rooms.size()];
 						if (room == lastRoom)
@@ -8599,7 +8602,7 @@ namespace n3ds
 			Weaver weaver;
 			weaver.learn(zone, theme);
 			weaver.weigh(zone, theme);
-			int newColumns = (theme.mZone == 5 || isSnow(theme)) ? 240 : (theme.mZone == 8) ? 300 : 400;		// Those have so much of their own that it hardly ever fits otherwise
+			int newColumns = (theme.mZone == 9 || isSnow(theme)) ? 240 : (theme.mZone == 8) ? 270 : 400;		// Those have so much of their own that it hardly ever fits otherwise
 			int length = 92;
 			for (uint32_t tries = 0; tries < 40; ++tries)
 			{

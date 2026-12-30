@@ -31,6 +31,8 @@
 - CANCEL ALL: call back the pranks that are still on their way. And somebody whose 3DS doesn't answer no longer blocks the pranks for everybody else
 - The Wawario prank lasts. He does what he came for, and then a few more things. You'll get to know him well
 - No more gaps under the edges of cliffs in the Act Machine, and the pulley lift has the pole it climbs
+- MOD CHARACTERS: after a special stage, Wawario Land or LOAD STATE, the game goes on exactly where it was, even with several character mods on. And if a mod's script ever fails, it doesn't scramble the pictures anymore
+- The cannon at the end of an act stands in the middle of the picture, not at its edge
 
 ## b167 | Dec 30, 2026
 - WAWARIO RAPS! If he's at an Eggspionage meeting, there's a 30% chance that he grabs the microphone and performs a diss track about somebody. Nobody can say a word until he's done, and the clock waits for him, too
