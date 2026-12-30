@@ -64,7 +64,17 @@ namespace n3ds
 				{ { { Type::NEMESIS, 0x372f1e, 0x54c0 } }, 0x0723b0, 0, 0x362cb4, 0xa2a6, SNOW, 1, { 7 } },
 				{ { { Type::NEMESIS, 0x371b0e, 0x76c0 } }, 0x0a915c, 0x0a917c, 0x363c44, 0xc3b6, CRYSTAL, 2, { 2, 18 } },
 				{ { { Type::NEMESIS, 0x14dbc0, 0x5ca0 } }, 0x0a909c, 0x0a90bc, 0x03c78e, 0xa32b, BOMB, 2, { 2, 3 } },
-				{ { { Type::KOSINSKI_MODULED, 0x1715f2, 0x7980 } }, 0x07a1ee, 0, 0x187382, 0x23cc, SPINY_BALL, 1, { 4 } }
+				{ { { Type::KOSINSKI_MODULED, 0x1715f2, 0x7980 } }, 0x07a1ee, 0, 0x187382, 0x23cc, SPINY_BALL, 1, { 4 } },
+				{ { { Type::CHARACTER_FRAME, 0x019ce6, 15, 0x18c704 } }, 0, 0, 0x019ac6, 0x0000, SHIELD_FIRE0, 1, { 15 } },
+				{ { { Type::CHARACTER_FRAME, 0x019ce6, 17, 0x18c704 } }, 0, 0, 0x019ac6, 0x0000, SHIELD_FIRE1, 1, { 17 } },
+				{ { { Type::CHARACTER_FRAME, 0x019ce6, 19, 0x18c704 } }, 0, 0, 0x019ac6, 0x0000, SHIELD_FIRE2, 1, { 19 } },
+				{ { { Type::CHARACTER_FRAME, 0x019ce6, 21, 0x18c704 } }, 0, 0, 0x019ac6, 0x0000, SHIELD_FIRE3, 1, { 21 } },
+				{ { { Type::CHARACTER_FRAME, 0x019efa, 9, 0x18e8a4 } }, 0, 0, 0x019dc8, 0x0000, SHIELD_BOLT0, 1, { 9 } },
+				{ { { Type::CHARACTER_FRAME, 0x019efa, 10, 0x18e8a4 } }, 0, 0, 0x019dc8, 0x0000, SHIELD_BOLT1, 1, { 10 } },
+				{ { { Type::CHARACTER_FRAME, 0x019efa, 11, 0x18e8a4 } }, 0, 0, 0x019dc8, 0x0000, SHIELD_BOLT2, 1, { 11 } },
+				{ { { Type::CHARACTER_FRAME, 0x01a076, 9, 0x18f984 } }, 0, 0, 0x019f82, 0x0000, SHIELD_BUBBLE0, 1, { 9 } },
+				{ { { Type::CHARACTER_FRAME, 0x01a076, 10, 0x18f984 } }, 0, 0, 0x019f82, 0x0000, SHIELD_BUBBLE1, 1, { 10 } },
+				{ { { Type::CHARACTER_FRAME, 0x01a076, 12, 0x18f984 } }, 0, 0, 0x019f82, 0x0000, SHIELD_BUBBLE2, 1, { 12 } }
 			};
 
 			struct Picture
@@ -100,6 +110,23 @@ namespace n3ds
 						{
 							for (int x = std::max(origin.x - 31, 0); x < bitmap.getWidth(); ++x)
 								bitmap.setPixel(x, y, 0);
+						}
+						// And not with its hands still on it, either: behind the blade there's only the handle, as it looks between them
+						const int clean = origin.x - 10;
+						for (int x = std::max(origin.x - 29, 0); x < std::min(origin.x + 20, bitmap.getWidth()); ++x)
+						{
+							for (int y = std::max(origin.y + 17, 0); y < bitmap.getHeight(); ++y)
+							{
+								const uint32 color = bitmap.getPixel(x, y);
+								const int red = (int)(color & 0xff);
+								const int blue = (int)((color >> 16) & 0xff);
+								const bool isBlade = (x < origin.x - 23) && (red > blue + 24 || y < origin.y + 20 || y > origin.y + 37);
+								const bool isHandle = (y >= origin.y + 27 && y <= origin.y + 32);
+								if (isHandle && x != clean)
+									bitmap.setPixel(x, y, (x < origin.x - 23 && isBlade) ? color : bitmap.getPixel(clean, y));
+								else if (!isBlade && x != clean)
+									bitmap.setPixel(x, y, 0);
+							}
 						}
 					}
 					const uint64 key = rmx::getMurmur2_64(String(0, "n3ds_bossloot_%d", loot));

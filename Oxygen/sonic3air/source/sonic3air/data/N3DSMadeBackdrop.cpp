@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSMadeBackdrop.h"
+#include "sonic3air/data/N3DSCastleArt.h"
 #include "sonic3air/data/N3DSMadeMusic.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 
@@ -163,6 +164,7 @@ namespace n3ds
 
 			void prepareSnow(const Act& act)
 			{
+				castleart::connect();
 				for (int k = 0; k < snowzone::NUM_LAYERS; ++k)
 				{
 					const snowzone::Layer layer = snowzone::paintLayer(k, act.mSnow);
@@ -172,13 +174,14 @@ namespace n3ds
 					gSnowLayers[k].mSpeed = layer.mSpeed;
 					setPicture(gSnowLayers[k].mKey, layer.mPicture, Vec2i(0, 0));
 				}
-				for (int k = 0; k < snowzone::NUM_DECORS; ++k)
+				for (int k = 0; k < (snowzone::isCastle(act.mSnow) ? snowzone::NUM_DECORS : snowzone::NUM_USUAL_DECORS); ++k)
 				{
 					const snowzone::Picture picture = snowzone::paintDecor(k, act.mSnow);
 					gDecorKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_madebackdrop_decor_%d", k));
 					gDecorWidths[k] = picture.mWidth;
 					setPicture(gDecorKeys[k], picture, Vec2i(picture.mWidth / 2, picture.mHeight));
 				}
+				castleart::release();
 				gIsSnow = true;
 			}
 

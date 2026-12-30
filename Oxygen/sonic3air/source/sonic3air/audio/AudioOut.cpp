@@ -291,6 +291,22 @@ uint64 AudioOut::prepareWawarioBossMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareWawarioMiniBossMusic()
+{
+	static const std::string SONG_KEY = "n3ds_wawamini_music";
+#if defined(PLATFORM_3DS)
+	// And when he's the one at the end of a first act. See build/_3ds/music/wawamini.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:wawamini", 0x18, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
 uint64 AudioOut::prepareWawarioFinalMusic()
 {
 	static const std::string SONG_KEY = "n3ds_wawafinal_music";
@@ -342,9 +358,9 @@ uint64 AudioOut::prepareWawaRap(int track)
 void AudioOut::setOwnSong(int number)
 {
 #if defined(PLATFORM_3DS)
-	// The first four belong to the zones Frostpine and Chimewood, two acts each; the others can come up in any act. See build/_3ds/music
-	static const int NUM_SONGS = 10;
-	static const wchar_t* const FILES[NUM_SONGS] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox", L"n3ds:pressworks", L"n3ds:hauntville", L"n3ds:ironkeep", L"n3ds:luckygrove", L"n3ds:skyline", L"n3ds:nightlight" };
+	// The first four belong to the zones Frostpine and Chimewood, two acts each, and the last two to the castle; the others can come up in any act. See build/_3ds/music
+	static const int NUM_SONGS = 12;
+	static const wchar_t* const FILES[NUM_SONGS] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox", L"n3ds:pressworks", L"n3ds:hauntville", L"n3ds:ironkeep", L"n3ds:luckygrove", L"n3ds:skyline", L"n3ds:nightlight", L"n3ds:courtyard", L"n3ds:clocktower" };
 	static_assert(n3ds::madeact::NUM_OWN_SONGS == NUM_SONGS, "A song is missing here");
 	static uint64 keys[NUM_SONGS] = {};
 	if (number < 0 || number >= NUM_SONGS)

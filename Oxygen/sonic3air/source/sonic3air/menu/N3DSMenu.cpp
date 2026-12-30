@@ -1706,7 +1706,7 @@ void N3DSMenu::rebuildTabs()
 				uint8 zone = 0;
 				uint8 act = 0;
 				n3ds::madeact::getTheme(k, zone, act);
-				String text(0, "%s", (k == n3ds::madeact::ROBOTNIKLAND) ? "Robotnikland" : (k == n3ds::madeact::SNOW_ZONE) ? "Frostpine" : (k == n3ds::madeact::TUNE_ZONE) ? "Chimewood" : n3ds::challenges::getZoneName(zone));
+				String text(0, "%s", (k == n3ds::madeact::ROBOTNIKLAND) ? "Robotnikland" : (k == n3ds::madeact::SNOW_ZONE) ? "Frostpine" : (k == n3ds::madeact::TUNE_ZONE) ? "Chimewood" : (k == n3ds::madeact::CASTLE_ZONE) ? ((n3ds::spygame::getRecord().mVisits > 0) ? "Wawario Castle" : "?????") : n3ds::challenges::getZoneName(zone));
 				text.upperCase();
 				entry.addOption(text.toStdString(), (uint32)(k + 1));
 			}

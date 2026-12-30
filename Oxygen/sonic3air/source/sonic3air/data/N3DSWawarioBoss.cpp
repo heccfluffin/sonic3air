@@ -63,7 +63,7 @@ namespace n3ds
 			std::vector<Part> gParts;			// The boss itself comes first
 			bool gIsFrozen = false;
 
-			bool isBossCode(uint32 address)		{ return address >= 0x068000 && address < 0x083c00; }
+			bool isBossCode(uint32 address)		{ return (address >= 0x068000 && address < 0x083c00) || (address >= 0x0884d0 && address < 0x088b00) || (address >= 0x08cf80 && address < 0x08d0c0); }		// Marble Garden's driller and Launch Base's first are further back
 
 			// The last ones are different: they don't count hits like the others, or it's somebody else who does it for them
 			const uint32 ROBOT = 0x07fd68, GETAWAY = 0x080160, DOOMSDAY = 0x0817da, RED_EYE = 0x07e0a6;
@@ -110,11 +110,14 @@ namespace n3ds
 						continue;
 					const float x = (float)emu().readMemory16(slot + 0x10) - getCamera().x;
 					const float y = (float)emu().readMemory16(slot + 0x14) - getCamera().y;
+					if (zoneAct == 0x0401 && emu().readMemory32(slot) == 0x06fd16 && emu().readMemory8(slot + 0x05) < 0x06)
+						continue;			// The laser is still folding itself out, and nothing counts until it's done
 					if (x > 0.0f && x < getScreenWidth() && y > -10.0f && y < getScreenHeight())
 						return slot;
 				}
 				return 0;
 			}
+
 
 			void freeze(uint32 boss)
 			{
@@ -224,6 +227,9 @@ namespace n3ds
 				if (gParts.empty())
 					return;
 				const uint32 slot = gParts[0].mSlot;
+				std::vector<uint32> twins;			// Knuckles meets two at once in Launch Base, and both have to go
+				for (size_t k = 1; k < gParts.size(); ++k)
+					twins.push_back(gParts[k].mSlot);
 				bringBossBack();
 				const uint16 zoneAct = emu().readMemory16(0xfffffe10);
 				const uint32 code = emu().readMemory32(slot);
@@ -276,8 +282,25 @@ namespace n3ds
 					gParts.clear();
 					return;
 				}
+				if (zoneAct == 0x0600)
+				{
+					for (const uint32 twin : twins)
+					{
+						if (emu().readMemory32(twin) != code)
+							continue;
+						emu().writeMemory8(twin + 0x20, 0);
+						emu().writeMemory8(twin + 0x28, 0);
+						emu().writeMemory8(twin + 0x29, 0);
+					}
+				}
 				emu().writeMemory8(slot + 0x1c, 0);
 				emu().writeMemory8(slot + 0x20, 0);					// Not blinking
+				if (zoneAct == 0x0300)
+				{
+					// The one in the Carnival counts what its own ball does to it
+					emu().writeMemory8(slot + 0x44, 1);
+					emu().writeMemory8(slot + 0x45, 1);
+				}
 				if (zoneAct == 0x0901 || zoneAct == 0x1600)
 				{
 					// Lava Reef's last machine only counts what its own spikes do to it
@@ -291,7 +314,8 @@ namespace n3ds
 					emu().writeMemory8(slot + 0x25, emu().readMemory8(slot + 0x28));
 					emu().writeMemory8(slot + 0x28, 0);
 					emu().writeMemory8(slot + 0x29, (zoneAct == 0x0701) ? 1 : 0);
-					emu().writeMemory8(slot + 0x2a, emu().readMemory8(slot + 0x2a) | 0x80);
+					if (zoneAct != 0x0300)
+						emu().writeMemory8(slot + 0x2a, emu().readMemory8(slot + 0x2a) | 0x80);
 				}
 				RMX_LOG_INFO("Wawario: crashed into " << rmx::hexString(emu().readMemory32(slot), 6));
 				gParts.clear();
@@ -849,6 +873,15 @@ namespace n3ds
 				fight.mPosition.y += clamp(floor - fight.mPosition.y, -12.0f, 12.0f);
 			}
 
+			// The ones in the first acts have got a song of their own. In IceCap, that fight is in the second act's part of the zone
+			bool isMiniBoss()
+			{
+				if (!gFight.mTakesOver || gAct->mIsFinal)
+					return false;
+				const uint16 zoneAct = emu().readMemory16(0xfffffe10);
+				return ((zoneAct & 0xff) == 0 && (zoneAct >> 8) < 0x0a) || zoneAct == 0x0b00 || (zoneAct == 0x0501 && emu().readMemory16(0xffffb010) < 0x1000);
+			}
+
 			void updateIntro()
 			{
 				Fight& fight = gFight;
@@ -953,7 +986,7 @@ namespace n3ds
 						if (fight.mTicks == 1)
 						{
 							faceThem();
-							playSong(!gAct->mIsFinal ? AudioOut::instance().prepareWawarioBossMusic() : ((emu().readMemory16(0xfffffe10) >> 8) == 0x0c) ? AudioOut::instance().prepareWawarioDoomsdayMusic() : AudioOut::instance().prepareWawarioFinalMusic());
+							playSong(isMiniBoss() ? AudioOut::instance().prepareWawarioMiniBossMusic() : !gAct->mIsFinal ? AudioOut::instance().prepareWawarioBossMusic() : ((emu().readMemory16(0xfffffe10) >> 8) == 0x0c) ? AudioOut::instance().prepareWawarioDoomsdayMusic() : AudioOut::instance().prepareWawarioFinalMusic());
 							shout(gAct->mBoast, 120);
 						}
 						moveOnFloor(0.0f);
@@ -2380,7 +2413,7 @@ namespace n3ds
 			{
 				// Everybody gets one of these. His is bigger
 				const float shown = saturate((float)fight.mTicks / 10.0f) * saturate((float)(130 - fight.mTicks) / 12.0f);
-				const int y = height / 2 - 34;
+				const int y = height / 2 - 58;		// Over what he shouts
 				drawer.drawRect(Recti(0, y - roundToInt(17.0f * shown) + 17, width, roundToInt(34.0f * shown)), Color(0.42f, 0.10f, 0.52f, 0.85f * shown));
 				drawer.drawRect(Recti(0, y - roundToInt(17.0f * shown) + 17, width, 2), Color(1.0f, 0.85f, 0.2f, shown));
 				drawer.drawRect(Recti(0, y + roundToInt(17.0f * shown) + 15, width, 2), Color(1.0f, 0.85f, 0.2f, shown));

@@ -3,6 +3,15 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 30, 2026
+- Pranks: Wawario wants to be the boss! It's in the WA?! group, for whoever has met him: he beats up a friend's boss and takes its place. A different fight in every zone, with moves he stole.
+- Pranks: He's in the finales, too! Death Egg in several rounds, and a race through space.
+- 3DS menu: Wawario Mode! Whoever has met him can switch it on in CHALLENGE: he beats up every boss, so you always fight HIM.
+- Act Machine: There's a castle now! Whoever has met its owner finds it in the list: a courtyard at night, a great hall with a giant clock, and HIM at the end.
+- Music: Six new songs! Themes for his small, big and last fights and for his race through space, and two for his castle, all of them on the Mega Drive's own sound chip.
+- Fixed: Wawario's song stops now! It went on for the rest of the level after his visit.
+- Pranks: No running away from Wawario. While he's there, the game can't be paused or left.
+
+## b169 | Dec 30, 2026
 - Mods: "Not enough memory" is fixed! There was plenty left, just in too many small pieces. Big mods like Rouge turn on again, also after switching mods a few times.
 - Mods: No more scrambled Rouge! Amy Galore Plus took the other characters' pictures away. Both work together now.
 - Mods: Your order stays your order. Character mods don't get moved to the bottom anymore.

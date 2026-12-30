@@ -28,6 +28,9 @@
 	#include "luckygrove_smps.h"
 	#include "skyline_smps.h"
 	#include "nightlight_smps.h"
+	#include "courtyard_smps.h"
+	#include "clocktower_smps.h"
+	#include "wawamini_smps.h"
 	#include "oxygen/simulation/EmulatorInterface.h"
 #endif
 #include "oxygen/application/Configuration.h"
@@ -84,7 +87,7 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 			mCompressedContent.assign(meeting_smps, meeting_smps + meeting_smps_size);
 			mHasLayers = true;
 		}
-		else if (filename == L"n3ds:quiz" || filename == L"n3ds:cornered" || filename == L"n3ds:wawafinal" || filename == L"n3ds:wawadoom" || filename == L"n3ds:wawario" || filename == L"n3ds:wawaboss" || filename.compare(0, 8, L"n3ds:rap") == 0 || filename == L"n3ds:frostpine" || filename == L"n3ds:icecave" || filename == L"n3ds:chimewood" || filename == L"n3ds:musicbox" || filename == L"n3ds:pressworks" || filename == L"n3ds:hauntville" || filename == L"n3ds:ironkeep" || filename == L"n3ds:luckygrove" || filename == L"n3ds:skyline" || filename == L"n3ds:nightlight")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
+		else if (filename == L"n3ds:quiz" || filename == L"n3ds:courtyard" || filename == L"n3ds:clocktower" || filename == L"n3ds:wawamini" || filename == L"n3ds:cornered" || filename == L"n3ds:wawafinal" || filename == L"n3ds:wawadoom" || filename == L"n3ds:wawario" || filename == L"n3ds:wawaboss" || filename.compare(0, 8, L"n3ds:rap") == 0 || filename == L"n3ds:frostpine" || filename == L"n3ds:icecave" || filename == L"n3ds:chimewood" || filename == L"n3ds:musicbox" || filename == L"n3ds:pressworks" || filename == L"n3ds:hauntville" || filename == L"n3ds:ironkeep" || filename == L"n3ds:luckygrove" || filename == L"n3ds:skyline" || filename == L"n3ds:nightlight")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
 		{
 			if (filename == L"n3ds:quiz")
 				mCompressedContent.assign(quiz_smps, quiz_smps + quiz_smps_size);
@@ -123,6 +126,12 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 				mCompressedContent.assign(luckygrove_smps, luckygrove_smps + luckygrove_smps_size);
 			else if (filename == L"n3ds:skyline")
 				mCompressedContent.assign(skyline_smps, skyline_smps + skyline_smps_size);
+			else if (filename == L"n3ds:courtyard")
+				mCompressedContent.assign(courtyard_smps, courtyard_smps + courtyard_smps_size);
+			else if (filename == L"n3ds:clocktower")
+				mCompressedContent.assign(clocktower_smps, clocktower_smps + clocktower_smps_size);
+			else if (filename == L"n3ds:wawamini")
+				mCompressedContent.assign(wawamini_smps, wawamini_smps + wawamini_smps_size);
 			else if (filename == L"n3ds:nightlight")
 				mCompressedContent.assign(nightlight_smps, nightlight_smps + nightlight_smps_size);
 			else

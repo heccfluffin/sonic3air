@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSSnowZone.h"
 #include "oxygen/platform/3ds/N3DSTuneZone.h"
+#include "oxygen/platform/3ds/N3DSCastleZone.h"
 #include "oxygen/platform/3ds/N3DSZonePainter.h"
 
 #include <algorithm>
@@ -265,6 +266,8 @@ namespace n3ds
 
 		const uint16_t* getColors(Act::Snow look, bool isDark)
 		{
+			if (isCastle(look))
+				return castlezone::getColors(look == Act::Snow::TOWER, isDark);
 			if (isTune(look))
 				return tunezone::getColors(look == Act::Snow::BOX, isDark);
 			const bool isCave = (look == Act::Snow::CAVE);
@@ -275,10 +278,11 @@ namespace n3ds
 		{
 			const bool isCave = (look == Act::Snow::CAVE);
 			const bool isMusic = isTune(look);
-			const bool isBox = (look == Act::Snow::BOX);
+			const bool isOld = isCastle(look);
+			const bool isBox = (look == Act::Snow::BOX || look == Act::Snow::TOWER);
 			const int width = act.mColumns * BLOCKS;
 			const int height = NUM_ROWS * BLOCKS;
-			Texture texture = isMusic ? tunezone::paintTexture(isBox) : isCave ? paintIce() : paintEarth();
+			Texture texture = isOld ? castlezone::paintTexture(isBox) : isMusic ? tunezone::paintTexture(isBox) : isCave ? paintIce() : paintEarth();
 			if (simple >= 2)
 			{
 				// A quarter of it, with the seams out of sight: mirrored, the patterns can be used twice
@@ -683,7 +687,8 @@ namespace n3ds
 									++left;
 								while (right < 4 && isLand(px + 1 + right, py))
 									++right;
-								pixel = isMusic ? tunezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isBox, simple, texture)
+								pixel = isOld ? castlezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isBox, simple, texture)
+									  : isMusic ? tunezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isBox, simple, texture)
 												: getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isCave, simple, texture);
 								fromTop = std::min(fromTop + 1, NONE);
 								hanging = 0;
@@ -697,12 +702,12 @@ namespace n3ds
 							{
 								const bool isEnd = !isSlab(px - 1, py - slabTop) || !isSlab(px + 1, py - slabTop);
 								const bool isNear = isSlab(px - 1, py - slabTop + 1) && isSlab(px + 1, py - slabTop + 1);
-								pixel = isMusic ? tunezone::getSlabColor(realX, slabTop, (isEnd && !isNear) ? 0 : 1, isBox) : getSlabColor(realX, slabTop, (isEnd && !isNear) ? 0 : 1, isCave);
+								pixel = isOld ? castlezone::getSlabColor(realX, slabTop, (isEnd && !isNear) ? 0 : 1, isBox) : isMusic ? tunezone::getSlabColor(realX, slabTop, (isEnd && !isNear) ? 0 : 1, isBox) : getSlabColor(realX, slabTop, (isEnd && !isNear) ? 0 : 1, isCave);
 								++slabTop;
 							}
-							if (pixel == 0 && hanging != NONE && !isLoop && isMusic)
+							if (pixel == 0 && hanging != NONE && !isLoop && (isMusic || isOld))
 							{
-								pixel = tunezone::getHangingColor(realX, hanging, isBox);
+								pixel = isOld ? castlezone::getHangingColor(realX, hanging, isBox) : tunezone::getHangingColor(realX, hanging, isBox);
 							}
 							else if (pixel == 0 && hanging != NONE && !isLoop)
 							{
@@ -892,6 +897,8 @@ namespace n3ds
 
 		Picture paintDecor(int kind, Act::Snow look)
 		{
+			if (isCastle(look))
+				return castlezone::paintDecor(kind, look == Act::Snow::TOWER);
 			if (isTune(look))
 				return tunezone::paintDecor(kind, look == Act::Snow::BOX);
 			const bool isCave = (look == Act::Snow::CAVE);
@@ -1017,6 +1024,8 @@ namespace n3ds
 
 		static Layer paintPlainLayer(int index, Act::Snow look)
 		{
+			if (isCastle(look))
+				return castlezone::paintLayer(index, look == Act::Snow::TOWER);
 			if (isTune(look))
 				return tunezone::paintLayer(index, look == Act::Snow::BOX);
 			const bool isCave = (look == Act::Snow::CAVE);
@@ -1277,16 +1286,18 @@ namespace n3ds
 				int mOneOutOf;						// How often it's something rare instead
 				int mSpace[2];
 			};
-			static const Kinds KINDS[4] =
+			static const Kinds KINDS[6] =
 			{
 				{ { 34, 26, 18, 12, 18, 40, 12, 24, 12 }, 6, 22, { 26, 120 } },
 				{ { 34, 26, 20, 14, 12, 16, 16, 20, 18 }, 8, 14, { 70, 210 } },
 				{ { 40, 34, 40, 28, 28, 32, 22, 26, 24 }, 8, 34, { 30, 130 } },
-				{ { 38, 24, 38, 22, 24, 22, 24, 26, 32 }, 8, 26, { 60, 190 } }
+				{ { 38, 24, 38, 22, 24, 22, 24, 26, 32 }, 8, 26, { 60, 190 } },
+				{ { 28, 62, 22, 56, 12, 30, 34, 58, 34, 26, 38, 28 }, 11, 30, { 30, 120 } },
+				{ { 30, 26, 44, 34, 18, 26, 27, 46, 18, 28, 40, 30 }, 11, 14, { 50, 160 } }
 			};
 			const bool isForest = (look == Act::Snow::FOREST);
 			const Kinds& kinds = KINDS[(int)look - 1];
-			const int maxStep = isTune(look) ? 7 : 14;		// A tree can stand on a slope, but a harp?
+			const int maxStep = (isTune(look) || isCastle(look)) ? 7 : 14;		// A tree can stand on a slope, but a harp?
 			Dice dice(seed ^ 0x74726565u);
 			act.mDecors.clear();
 			// On flat ground only, and on the islands as well. Big ones need space around them
@@ -1296,7 +1307,10 @@ namespace n3ds
 				int lastKind = -1;
 				for (int x = 60 + dice.get(100); x < act.getWidth() - 60; )
 				{
-					const int kind = (dice.get(kinds.mOneOutOf) == 0) ? (!isForest ? 8 : (dice.get(3) == 0) ? 8 : 6) : dice.get(kinds.mNumCommon);
+					const bool isRare = (dice.get(kinds.mOneOutOf) == 0);
+					int kind = isRare ? (!isForest ? 8 : (dice.get(3) == 0) ? 8 : 6) : dice.get(kinds.mNumCommon);
+					if (isCastle(look) && kind >= 8 && kinds.mNumCommon > 8 && !isRare)
+						++kind;			// The rare one is in the middle of them
 					const int half = kinds.mHalves[kind];
 					bool isFlat = (kind != lastKind || kind < 3);
 					int lowest = 0;
@@ -1309,7 +1323,7 @@ namespace n3ds
 					}
 					// The boss needs a clear view
 					if (act.mArenaTo > 0 && x > act.mArenaFrom - 40 && x < act.mArenaTo + 40)
-						isFlat = isFlat && (isTune(look) ? (kind == 1 || kind == 4) : (kind == 3 || kind == 7));
+						isFlat = isFlat && (isCastle(look) ? (kind == 1 || kind == 4) : isTune(look) ? (kind == 1 || kind == 4) : (kind == 3 || kind == 7));
 					if (!isFlat)
 					{
 						x += 24;

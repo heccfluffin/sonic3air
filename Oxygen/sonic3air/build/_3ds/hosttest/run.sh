@@ -53,6 +53,7 @@ SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSMadeAct.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSSnowZone.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSTuneZone.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSCastleZone.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSEscapeMaps.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSLook.cpp"
 	"$HERE/../../../source/sonic3air/menu/N3DSEmotes.cpp"

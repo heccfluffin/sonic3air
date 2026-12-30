@@ -18,7 +18,7 @@ namespace n3ds
 		// Numbered after the pictures in N3DSSpyProps.h, so that both fit in the same place
 		enum Loot : uint8
 		{
-			FIRST = 200,
+			FIRST = 180,
 			FIRE0 = FIRST, FIRE1, FIRE2,			// Upwards
 			JET0, JET1, JET2,						// To the right
 			BURST0, BURST1, BURST2, BURST3, BURST4, BURST5,
@@ -43,6 +43,9 @@ namespace n3ds
 			SNOW, CRYSTAL, ICE,
 			BOMB, PARACHUTE,
 			SPINY_BALL,
+			SHIELD_FIRE0, SHIELD_FIRE1, SHIELD_FIRE2, SHIELD_FIRE3,		// Not from a boss, but he takes what he gets
+			SHIELD_BOLT0, SHIELD_BOLT1, SHIELD_BOLT2,
+			SHIELD_BUBBLE0, SHIELD_BUBBLE1, SHIELD_BUBBLE2,			// The last one is flat
 			END
 		};
 

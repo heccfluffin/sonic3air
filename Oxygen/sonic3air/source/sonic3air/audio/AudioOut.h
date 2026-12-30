@@ -47,7 +47,8 @@ public:
 	uint64 prepareCorneredMusic();		// The same, when everybody accuses the same one
 	uint64 prepareWawarioMusic();		// Oh no
 	uint64 prepareWawarioBossMusic();		// He's the boss now
-	uint64 prepareWawarioFinalMusic();		// Even the last one
+	uint64 prepareWawarioFinalMusic();
+	uint64 prepareWawarioMiniBossMusic();		// Even the last one
 	uint64 prepareWawarioDoomsdayMusic();	// And up in space
 	uint64 prepareWawaRap(int track);
 	void setOwnSong(int number);			// One of the songs made for the Act Machine takes the place of a song that only the Competition mode has. -1: not any more

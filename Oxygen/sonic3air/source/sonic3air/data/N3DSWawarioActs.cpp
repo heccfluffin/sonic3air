@@ -2304,6 +2304,170 @@ namespace n3ds
 				}
 
 
+				void doStolenShields()
+				{
+					// There were monitors on the way here. He was faster: first the fire, then the lightning, then the bubble
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (fight.mTicks == 1)
+					{
+						static const char* const LINES[3] = { "YOUR FIRE SHIELD? WAS YOURS!", "YOUR LIGHTNING SHIELD? TASTY!", "YOUR BUBBLE SHIELD? BLUB BLUB!" };
+						fight.mSide = (fight.mSide + 1) % 3;
+						shout(LINES[fight.mSide], 70);
+						faceThem();
+						fight.mRounds = 3 + stage.mMood;
+					}
+					const int kind = fight.mSide;
+					const Vec2f middle = getMiddle();
+					if (fight.mPart == 0)
+					{
+						moveOnFloor(0.0f);
+						look((fight.mPartTicks < 24) ? props::WAWARIO_SLAM0 : props::WAWARIO_FLEX);
+						if (fight.mPartTicks == 24)
+						{
+							playSound((kind == 0) ? 0x3e : (kind == 1) ? 0x41 : 0x3f);
+							addStars(at(20.0f, 14.0f), 5);
+							addPuffs(at(20.0f, 14.0f), 3);
+						}
+					}
+					if (fight.mPart > 0 || fight.mPartTicks >= 24)
+					{
+						const int frame = fight.mTicks / 2;
+						const bool isFlat = (kind == 2 && fight.mPart == 2 && fight.mPartTicks < 6 && fight.mInAir == 0 && fight.mSpeed.y >= 0.0f);
+						const uint8 picture = (kind == 0) ? (uint8)(loot::SHIELD_FIRE0 + frame % 4) : (kind == 1) ? (uint8)(loot::SHIELD_BOLT0 + frame % 3) : isFlat ? (uint8)loot::SHIELD_BUBBLE2 : (uint8)(loot::SHIELD_BUBBLE0 + (frame / 3) % 2);
+						put(picture, middle, 0.0f, 1.75f);
+					}
+					if (fight.mPart == 0)
+					{
+						if (fight.mPartTicks > 46)
+							go(1);
+						return;
+					}
+
+					if (kind == 0)
+					{
+						// Dashes through the air, at the height of whoever is in the way. A jump comes first
+						if (fight.mPart == 1)
+						{
+							look(props::WAWARIO_JUMP);
+							if (fight.mPartTicks == 1)
+							{
+								faceThem();
+								playSound(0x62);
+								fight.mSpeed.y = -7.0f;
+							}
+							fight.mSpeed.y += 0.5f;
+							fight.mPosition.y += fight.mSpeed.y;
+							if (fight.mSpeed.y >= 0.0f)
+							{
+								faceThem();
+								fight.mTarget.y = clamp(stage.mThem.y + 24.0f, stage.mFloor - 90.0f, stage.mFloor);
+								playSound(0x43);
+								go(2);
+							}
+							return;
+						}
+						look(props::WAWARIO_ROCKET, getWay() * PI * 0.5f, false);
+						gLook.mHasTrail = true;
+						gLook.mIsDangerous = true;
+						fight.mPosition.x += getWay() * 9.5f * stage.mHaste;
+						fight.mPosition.y += clamp(fight.mTarget.y - fight.mPosition.y, -5.0f, 5.0f);
+						if (fight.mPartTicks % 5 == 0)
+							fling((uint8)(loot::FIRE0 + dice(3)), middle, Vec2f(0.0f, 0.5f), 0.9f, 0.18f).mStays = 40;
+						const bool isAtWall = fight.mToRight ? (fight.mPosition.x > stage.mRight - 12.0f) : (fight.mPosition.x < stage.mLeft + 12.0f);
+						if (isAtWall)
+						{
+							fight.mPosition.x = fight.mToRight ? stage.mRight - 12.0f : stage.mLeft + 12.0f;
+							thud(8);
+							if (--fight.mRounds > 0)
+							{
+								go(1);
+								return;
+							}
+							fight.mPosition.y = std::min(fight.mPosition.y, stage.mFloor);
+							finish("HOT! HOT! WHO TURNED ME ON?!");
+						}
+						return;
+					}
+
+					if (kind == 1)
+					{
+						// Jumps, and then once more in the air. Sparks fly in every direction, and everybody's rings like him
+						if (fight.mPart == 1)
+						{
+							look(props::WAWARIO_JUMP);
+							if (fight.mPartTicks == 1)
+							{
+								faceThem();
+								playSound(0x62);
+								fight.mSpeed = Vec2f(clamp((stage.mThem.x - fight.mPosition.x) / 44.0f, -5.0f, 5.0f), -7.5f);
+							}
+						}
+						else
+						{
+							look((uint8)(props::WAWARIO_SPIN0 + (fight.mTicks / 2) % 4));
+							gLook.mIsDangerous = true;
+						}
+						fight.mSpeed.y += 0.42f;
+						fight.mPosition += fight.mSpeed;
+						fight.mPosition.x = clamp(fight.mPosition.x, stage.mLeft, stage.mRight);
+						if (fight.mPart == 1 && fight.mSpeed.y > 0.5f)
+						{
+							playSound(0x45);
+							const int sparks = 5 + stage.mMood * 2;
+							for (int k = 0; k < sparks; ++k)
+							{
+								const float angle = 2.0f * PI * (float)k / (float)sparks + (float)(fight.mRounds & 1) * 0.3f;
+								fling(loot::ORB, getMiddle(), Vec2f(std::cos(angle), std::sin(angle)) * 3.4f, 0.8f).mStays = 90;
+							}
+							fight.mSpeed = Vec2f(clamp((stage.mThem.x - fight.mPosition.x) / 36.0f, -5.0f, 5.0f), -6.5f);
+							go(2);
+						}
+						if (fight.mPart == 2 && fight.mPosition.y >= stage.mFloor && fight.mSpeed.y > 0.0f)
+						{
+							fight.mPosition.y = stage.mFloor;
+							thud(6);
+							if (--fight.mRounds > 1)
+								go(1);
+							else
+								finish("MY HAIR! ALL FOUR OF THEM STAND UP!");
+						}
+						return;
+					}
+
+					// Bounces like a ball, higher each time, and the ground doesn't like it
+					look((fight.mSpeed.y > 0.0f) ? (uint8)props::WAWARIO_SIT0 : (uint8)props::WAWARIO_CURL);
+					gLook.mIsDangerous = (fight.mSpeed.y > 0.0f);
+					if (fight.mPart == 1)
+					{
+						faceThem();
+						fight.mSpeed = Vec2f(clamp((stage.mThem.x - fight.mPosition.x) / 40.0f, -5.5f, 5.5f), -8.0f);
+						playSound(0x62);
+						go(2);
+					}
+					fight.mSpeed.y += (fight.mSpeed.y > 0.0f) ? 0.9f : 0.42f;
+					fight.mPosition += fight.mSpeed;
+					fight.mPosition.x = clamp(fight.mPosition.x, stage.mLeft, stage.mRight);
+					if (fight.mPosition.y >= stage.mFloor && fight.mSpeed.y > 0.0f)
+					{
+						fight.mPosition.y = stage.mFloor;
+						playSound(0x44);
+						fight.mShake = std::max(fight.mShake, 8);
+						for (int side = -1; side <= 1; side += 2)
+							add(Thing::Kind::WAVE, fight.mPosition + Vec2f((float)side * 20.0f, 0.0f), Vec2f((float)side * (3.6f + 0.5f * (float)stage.mMood), 0.0f));
+						if (--fight.mRounds > 0)
+						{
+							fight.mSpeed = Vec2f(clamp((stage.mThem.x - fight.mPosition.x) / 40.0f, -5.5f, 5.5f), -8.4f);
+							go(2);
+						}
+						else
+						{
+							finish("IT POPPED. ALL MY AIR WAS IN THERE.");
+						}
+					}
+				}
+
+
 				// ----- And who does what
 
 				typedef Act::Finale Finale;
@@ -2347,7 +2511,7 @@ namespace n3ds
 					{ 0x1700, 0x080160, 0x0803ff, "thief of the century (the 1st one)",	"FINDERS KEEPERS! LOSERS RUN!",			Finale::POCKET,	true,	loot::BOMB,		loot::ASTEROID,		{ OWN(doGetaway), NONE, NONE, NONE } },
 					{ 0x1700, 0, 0, "emperor of everything, since today",			"THE LAST BOSS IS ME! IT WAS ALWAYS ME!",	Finale::MEGA,	true,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doGiantHands), OWN(doLaserEyes), OWN(doBlackHole), NONE } },
 					{ 0x0c00, 0, 0, "he can't breathe here either",					"I'M FLYING! WHY AM I FLYING?!",		Finale::GOLDEN,	true,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doMissileRodeo), OWN(doGarlicStars), NONE, NONE } },
-					{ 0xffff, 0, 0, "lord of the castle, best at everything",		"WELCOME TO MY CASTLE! NOW GET OUT!",	Finale::MEGA,	false,	props::THROWN_COIN0,	loot::SPIKE_BALL,	{ OWN(doRoyalOrder), LIKE(WINDS_UP), OWN(doRocketFist), LIKE(CROWD) } }
+					{ 0xffff, 0, 0, "lord of the castle, best at everything",		"WELCOME TO MY CASTLE! NOW GET OUT!",	Finale::MEGA,	false,	props::THROWN_COIN0,	loot::SPIKE_BALL,	{ OWN(doStolenShields), OWN(doRoyalOrder), OWN(doStolenShields), LIKE(CROWD) } }
 				};
 				#undef OWN
 				#undef LIKE

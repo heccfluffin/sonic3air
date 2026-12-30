@@ -709,6 +709,8 @@ namespace n3ds
 				return isZone ? "Full Frostpine" : "New Frostpine";
 			if (theme == madeact::TUNE_ZONE)
 				return isZone ? "Full Chimewood" : "New Chimewood";
+			if (theme == madeact::CASTLE_ZONE)
+				return isZone ? "Full Wawario Castle" : "Wawario Castle";
 			if (theme == madeact::ROBOTNIKLAND)
 				return isZone ? "Full Robotnikland" : "Robotnikland";
 			madeact::getTheme(theme, zone, act);
