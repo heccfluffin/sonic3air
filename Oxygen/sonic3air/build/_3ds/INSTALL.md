@@ -225,7 +225,8 @@ The main menu has a **3DS** entry (it can be hidden in Options → System). Ther
 - **Your own mod browser music**, for free: put a song as `menu.ogg` (Ogg Vorbis) into `sdmc:/3ds/sonic3air/music/`, a folder you
   create yourself. It plays while you browse mods on GameBanana, instead of the song that comes with the port (made by celi).
 - **Secrets** that you'd otherwise unlock by playing.
-- **A starting shield** you get at the start of each act and after losing a life.
+- **Starting shields** (10 Play Coins for three): you get one when an act or a new life starts and you have none. Only those you
+  really get are used up, and you can choose the kind any time. Bought it when it still lasted forever? Then you have 15.
 - **Bonus boxes** (15 Play Coins, buy as many as you like, on the Shield tab): the same boxes stamp cards give, opened
   in the Journal for a shield or 50 rings at the start of your next act.
 - **A new challenge** (10 Play Coins, any time, on the Challenge tab): swaps one of today's challenges you haven't

@@ -73,7 +73,8 @@ namespace n3ds
 			uint32_t mOwnedThemes = (1 << THEME_BLUE);
 			int mSelectedTheme = THEME_BLUE;
 			std::string mCustomTheme;		// File name (UTF-8) in CUSTOM_THEMES_FOLDER, if mSelectedTheme == THEME_CUSTOM
-			bool mOwnsShield = false;
+			bool mOwnsShield = false;			// Has bought one before, so there's one to choose
+			int mShieldUses = 0;				// So many are left; one is gone each time it's really given
 			int mSelectedShield = SHIELD_OFF;
 			int mPaidSwaps = 0;			// Golden Switcheroos that are paid for, but didn't get to anybody
 			bool mShowMenu = true;		// The "3DS" entry in the main menu (option in the System tab of the options)
@@ -91,6 +92,10 @@ namespace n3ds
 		// Whether the bottom screen should be dimmed right now
 		bool isNightModeActive();
 
+		static const int SHIELD_USES = 3;				// That's what one purchase brings
+		static const int MOST_SHIELD_USES = 99;
+		static const int EARLY_SHIELD_USES = 15;		// For those who bought it when it lasted forever, for 50 Play Coins
+		bool hasStartingShield();				// Chosen, and at least one is left
 		uint8_t getShieldFlags(int shield);		// Flags for the game's "char.bonus" byte, 0 for SHIELD_OFF
 	}
 }

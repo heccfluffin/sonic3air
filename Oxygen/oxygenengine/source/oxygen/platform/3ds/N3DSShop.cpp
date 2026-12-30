@@ -32,7 +32,7 @@ namespace n3ds
 
 			bool operator!=(const Data& a, const Data& b)
 			{
-				return a.mOwnedThemes != b.mOwnedThemes || a.mSelectedTheme != b.mSelectedTheme || a.mOwnsShield != b.mOwnsShield || a.mPaidSwaps != b.mPaidSwaps ||
+				return a.mOwnedThemes != b.mOwnedThemes || a.mSelectedTheme != b.mSelectedTheme || a.mOwnsShield != b.mOwnsShield || a.mShieldUses != b.mShieldUses || a.mPaidSwaps != b.mPaidSwaps ||
 					   a.mSelectedShield != b.mSelectedShield || a.mShowMenu != b.mShowMenu || a.mCustomTheme != b.mCustomTheme ||
 					   a.mNightMode != b.mNightMode || a.mNightStart != b.mNightStart || a.mNightEnd != b.mNightEnd;
 			}
@@ -49,6 +49,7 @@ namespace n3ds
 
 				// Simple "key=value" lines
 				char line[384];
+				bool knowsUses = false;
 				while (nullptr != fgets(line, sizeof(line), file))
 				{
 					unsigned int value = 0;
@@ -64,6 +65,11 @@ namespace n3ds
 						gData.mSelectedTheme = (int)value;
 					else if (sscanf(line, "owns_shield=%u", &value) == 1)
 						gData.mOwnsShield = (value != 0);
+					else if (sscanf(line, "shield_uses=%u", &value) == 1)
+					{
+						gData.mShieldUses = (int)std::min<unsigned int>(value, MOST_SHIELD_USES);
+						knowsUses = true;
+					}
 					else if (sscanf(line, "paid_swaps=%u", &value) == 1)
 						gData.mPaidSwaps = (int)std::min(value, 99u);
 					else if (sscanf(line, "shield=%u", &value) == 1)
@@ -93,6 +99,8 @@ namespace n3ds
 				{
 					gData.mSelectedTheme = THEME_BLUE;
 				}
+				if (gData.mOwnsShield && !knowsUses)
+					gData.mShieldUses = EARLY_SHIELD_USES;
 				if (!gData.mOwnsShield || gData.mSelectedShield < 0 || gData.mSelectedShield >= _NUM_SHIELDS)
 					gData.mSelectedShield = SHIELD_OFF;
 				gSavedData = gData;
@@ -119,6 +127,7 @@ namespace n3ds
 			content += "night_mode=" + std::to_string(gData.mNightMode) + "\n";
 			content += "night_start=" + std::to_string(gData.mNightStart) + "\n";
 			content += "night_end=" + std::to_string(gData.mNightEnd) + "\n";
+			content += "shield_uses=" + std::to_string(gData.mShieldUses) + "\n";
 			content += "paid_swaps=" + std::to_string(gData.mPaidSwaps) + "\n";
 			if (!gData.mCustomTheme.empty())
 				content += "custom_theme=" + gData.mCustomTheme + "\n";
@@ -177,6 +186,12 @@ namespace n3ds
 				default:
 					return false;
 			}
+		}
+
+		bool hasStartingShield()
+		{
+			const Data& data = get();
+			return data.mOwnsShield && data.mShieldUses > 0 && data.mSelectedShield != SHIELD_OFF;
 		}
 
 		uint8_t getShieldFlags(int shield)

@@ -22,9 +22,22 @@
 - Act Machine: much more different ground, so you rarely see the same thing again. Walls you can break, platforms that fall apart, fewer monitors and rings, more to find
 - Act Machine: REAL UPPER ROUTES in the Act Machine: long paths with hills, loops and hanging rock, instead of rows of little platforms
 - Act Machine: LAVA REEF IS A CAVE now: chambers and low passages, Robotnik's TUBES to ride through the rock, conveyor pipes, fire out of nozzles and spiked balls on chains
+- Act Machine: ROBOTNIK FIGHTS LIKE THE REAL THING! The drills, the freezing fog, the whirlpool, the magnet and Big Arms' grip: all as in their own zones. The tricks he'd made up are gone.
 - Act Machine: A loading screen while an act is being made, in co-op as well
 - Act Machine: The box with the parachute bombs sits in the ground now, not on top of it
 - Act Machine: No more gaps under the edges of cliffs in the Act Machine, and the pulley lift has the pole it climbs
+- Shop: Starting shields come in threes! 10 Play Coins for three of them, and only those you really get are used up. Bought it when it still cost 50? Then you have 15.
+- Pranks: Taking a break? Not while somebody's visiting. That START button looks tasty, too.
+
+## b169 | Dec 30, 2026
+- Mods: "Not enough memory" is fixed! There was plenty left, just in too many small pieces. Big mods like Rouge turn on again, also after switching mods a few times.
+- Mods: No more scrambled Rouge! Amy Galore Plus took the other characters' pictures away. Both work together now.
+- Mods: Your order stays your order. Character mods don't get moved to the bottom anymore.
+- Mods: Marble Garden's mud is mud again! With Metal Sonic Race on, it was made of numbers.
+- Eggspionage: Straight ground, real slopes! Nothing gets bent anymore, on all of the bigger maps. The ground and the ceilings are made of proper tiles.
+- Eggspionage: Hydrocity without all those walls! You can walk right through most of the city now.
+- Eggspionage: The rides are the real ones! Hydrocity's geyser and fans, Launch Base's lift, capsules and grapple, and Carnival Night's cannon.
+- Pranks: Somebody has new boots... Whoever has met him before finds something new in the WA?! group. Better don't stand still.
 
 ## b168 | Dec 30, 2026
 - Pranks: CANCEL ALL! Calls back every prank that's still on its way.

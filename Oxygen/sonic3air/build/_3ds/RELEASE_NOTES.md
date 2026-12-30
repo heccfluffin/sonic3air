@@ -53,7 +53,7 @@ a PC: it finds the ROM in your Steam library and checks both.
 Spend the **Play Coins** you earn by walking with your 3DS:
 
 - **Bottom screen themes** (16 of them, plus your own pictures for free), **Time of Day** and **Night Mode**
-- **Secrets** unlocked early, and a **starting shield** (Classic, Fire, Lightning or Bubble)
+- **Secrets** unlocked early, and **starting shields** (Classic, Fire, Lightning or Bubble; three at a time)
 - **Bonus boxes** and **new challenges**, as often as you like
 
 ### The Journal

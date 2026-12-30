@@ -650,9 +650,26 @@ void check(bool condition, const std::string& what)
 		FTX::FileSystem->createDirectory(L"sdmc:/3ds/sonic3air/savedata");
 		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_shop.txt") << "owned_themes=1\ntheme=101\nowns_shield=0\nshield=0\nshow_menu=1\nnight_mode=2\nnight_start=1350\nnight_end=420\n";
 		check(n3ds::shop::get().mSelectedTheme == n3ds::shop::THEME_AUTO, "Time of Day is kept after a restart");
+		check(!n3ds::shop::hasStartingShield() && n3ds::shop::get().mShieldUses == 0, "nobody has a starting shield without buying one");
 		check(n3ds::shop::get().mNightMode == n3ds::shop::NIGHT_MODE_ALWAYS, "night mode is kept after a restart");
 		check(n3ds::shop::get().mNightStart == 22 * 60 + 30 && n3ds::shop::get().mNightEnd == 7 * 60, "own night times are kept after a restart");
 		check(n3ds::profile::formatTime(22 * 60 + 30) == "22:30", "times shown as 22:30 on a European 3DS");
+	}
+
+	void shopShields()
+	{
+		// Whoever bought the shield when it lasted forever doesn't lose out
+		FTX::FileSystem->createDirectory(L"sdmc:/3ds/sonic3air/savedata");
+		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_shop.txt") << "owned_themes=1\ntheme=0\nowns_shield=1\nshield=2\nshow_menu=1\n";
+		n3ds::shop::Data& shop = n3ds::shop::get();
+		check(shop.mShieldUses == n3ds::shop::EARLY_SHIELD_USES && shop.mSelectedShield == n3ds::shop::SHIELD_FIRE, "an old starting shield turns into " + std::to_string(shop.mShieldUses) + " of them, still the same kind");
+		check(n3ds::shop::hasStartingShield(), "... and it's still switched on");
+		shop.mShieldUses = 1;
+		n3ds::shop::save();
+		n3ds::filewriter::waitUntilDone();
+		check(readFile("sdmc:/3ds/sonic3air/savedata/3ds_shop.txt").find("shield_uses=1\n") != std::string::npos, "how many are left is saved");
+		shop.mShieldUses = 0;
+		check(!n3ds::shop::hasStartingShield(), "without any left there's no starting shield");
 	}
 
 	void writeJournal(const std::string& text)
@@ -7844,7 +7861,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

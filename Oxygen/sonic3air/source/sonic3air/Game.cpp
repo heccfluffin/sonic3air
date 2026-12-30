@@ -1326,8 +1326,7 @@ bool Game::isStartingShieldAllowed() const
 		return false;
 	if (n3ds::liverace::isInAct() || !n3ds::features::isOn(n3ds::features::Feature::EXTRAS))		// Not everyone has one
 		return false;
-	const n3ds::shop::Data& shop = n3ds::shop::get();
-	return shop.mOwnsShield && shop.mSelectedShield != n3ds::shop::SHIELD_OFF;
+	return n3ds::shop::hasStartingShield();
 }
 
 void Game::updateStartingShield()
@@ -1362,7 +1361,14 @@ void Game::updateStartingShield()
 	// Only if the character doesn't have a shield already (e.g. one kept from a checkpoint)
 	if (emulatorInterface.readMemory8(0xffffb000 + 0x2b) & 0x71)		// char.bonus.ALL_SHIELDS
 		return;
-	giveShield(n3ds::shop::get().mSelectedShield);
+	n3ds::shop::Data& shop = n3ds::shop::get();
+	giveShield(shop.mSelectedShield);
+
+	// Only those that were really given count
+	shop.mShieldUses = std::max(shop.mShieldUses - 1, 0);
+	n3ds::shop::save();
+	if (shop.mShieldUses == 0)
+		GameApp::instance().showUnlockedWindow(SecretUnlockedWindow::EntryType::SECRET, "Your last starting shield!", "There are more of them in the 3DS menu, on the SHIELD tab.");
 }
 
 void Game::updateBonusGift()

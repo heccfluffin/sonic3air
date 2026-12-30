@@ -629,7 +629,7 @@ namespace
 		{ SharedDatabase::Secret::SECRET_BLUE_SPHERE,	 120 },
 	};
 
-	const constexpr int SHIELD_PRICE = 50;
+	const constexpr int SHIELD_PRICE = 10;			// For three of them
 	const constexpr int BONUS_BOX_PRICE = 15;			// These two can be bought again and again
 	const constexpr int CHALLENGE_SWAP_PRICE = 10;
 
@@ -1559,10 +1559,7 @@ void N3DSMenu::rebuildTabs()
 			for (int shield = 0; shield < n3ds::shop::_NUM_SHIELDS; ++shield)
 				entries.addEntry(SHIELDS[shield].mName, SHIELD_SELECT + shield);
 		}
-		else
-		{
-			entries.addEntry("Starting Shield", SHIELD_BUY);
-		}
+		entries.addEntry("Starting Shields", SHIELD_BUY);
 		entries.addEntry("Bonus Box", BONUS_BUY);
 		entries.addEntry("Back", BACK);
 		entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
@@ -1603,7 +1600,7 @@ void N3DSMenu::rebuildTabs()
 			// The gifts a bonus box can hold: shields only without a starting shield (it would replace that one), rings always
 			const n3ds::journal::Data& journal = n3ds::journal::get();
 			GameMenuEntry& entry = entries.addEntry("Bonus Box", JOURNAL_BONUS);
-			const bool startingShield = shop.mOwnsShield && shop.mSelectedShield != n3ds::shop::SHIELD_OFF;
+			const bool startingShield = n3ds::shop::hasStartingShield();
 			for (int gift = n3ds::journal::BONUS_FIRE_SHIELD; gift <= n3ds::journal::BONUS_RINGS; ++gift)
 			{
 				if (gift == n3ds::journal::BONUS_RINGS || !startingShield)
@@ -1967,9 +1964,9 @@ bool N3DSMenu::getItem(size_t tabIndex, uint32 data, Item& outItem) const
 			}
 			if (data != SHIELD_BUY)
 				return false;
-			outItem.mName = "Starting Shield";
+			outItem.mName = String(0, "%d Starting Shields", n3ds::shop::SHIELD_USES).toStdString();
 			outItem.mPrice = SHIELD_PRICE;
-			outItem.mOwned = shop.mOwnsShield;
+			outItem.mOwned = (shop.mShieldUses + n3ds::shop::SHIELD_USES > n3ds::shop::MOST_SHIELD_USES);
 			applyVoucher(outItem);
 			return true;
 
@@ -2949,9 +2946,12 @@ void N3DSMenu::buySelected()
 				boughtMessage = "Bonus Box bought! Open it in the Journal tab";
 				break;
 			}
+			if (!shop.mOwnsShield)
+				shop.mSelectedShield = n3ds::shop::SHIELD_CLASSIC;
 			shop.mOwnsShield = true;
-			shop.mSelectedShield = n3ds::shop::SHIELD_CLASSIC;
+			shop.mShieldUses = std::min(shop.mShieldUses + n3ds::shop::SHIELD_USES, n3ds::shop::MOST_SHIELD_USES);
 			n3ds::shop::save();
+			boughtMessage = String(0, "%d starting shields left", shop.mShieldUses).toStdString();
 			break;
 
 		case Tab::Id::CHALLENGE:
@@ -3029,7 +3029,7 @@ void N3DSMenu::render()
 							   (tabIndex == Tab::Id::JOURNAL) ? "Your days with Sonic 3 A.I.R. on this 3DS" :
 							   (tabIndex == Tab::Id::CHALLENGE) ? "Daily challenges from Doctor Robotnik" :
 							   (tabIndex == Tab::Id::FRIENDS) ? "Friends nearby and what they play" :
-							   shop.mOwnsShield ? "Start each act and life with this shield" : "Start each act and life with a shield";
+							   "Start an act or a new life with a shield";
 			py += 3;
 			drawer.printText(global::mSonicFontB, Recti(baseX, py, 0, 10), text, 5, Color(0.6f, 0.8f, 1.0f, tabAlpha));
 			py += 10;
@@ -4708,7 +4708,7 @@ void N3DSMenu::render()
 					// A bonus box to buy: the ring monitor, like the one in the journal
 					const n3ds::journal::Data& journal = n3ds::journal::get();
 					const uint32 waiting = journal.mBonusBoxes;
-					const bool startingShield = shop.mOwnsShield && shop.mSelectedShield != n3ds::shop::SHIELD_OFF;		// Then the box holds rings only
+					const bool startingShield = n3ds::shop::hasStartingShield();		// Then the box holds rings only
 					description = std::string(startingShield ? "50 rings (or a shield, with your starting shield off)" : "A shield or 50 rings") +
 								  " at the start of your next act - open it in the Journal tab. Buy as many as you like." +
 								  ((waiting == 0) ? std::string() : (waiting == 1) ? std::string(" 1 is waiting.") : (" " + formatNumber(waiting) + " are waiting."));
@@ -4722,12 +4722,17 @@ void N3DSMenu::render()
 					const Color& shieldColor = SHIELDS[clamp(shield, 0, (int)n3ds::shop::_NUM_SHIELDS - 1)].mColor;
 					if (entry.mData == SHIELD_BUY)
 					{
-						description = "Buy once, then choose Classic, Fire, Lightning or Bubble any time.";
+						description = String(0, "%d shields: you get one when an act or a new life starts and you have none. Choose which kind any time.%s", n3ds::shop::SHIELD_USES, (shop.mShieldUses == 0) ? "" : String(0, " %d left.", shop.mShieldUses).toStdString().c_str()).toStdString();
 					}
 					else
 					{
 						description = SHIELDS[shield].mDescription;
-						if (shop.mSelectedShield == shield)
+						if (shop.mSelectedShield == shield && shield != n3ds::shop::SHIELD_OFF)
+						{
+							status = (shop.mShieldUses > 0) ? String(0, "%d LEFT", shop.mShieldUses).toStdString() : "NONE LEFT";
+							statusColor = (shop.mShieldUses > 0) ? Color(0.4f, 1.0f, 1.0f, tabAlpha) : Color(1.0f, 0.6f, 0.4f, tabAlpha);
+						}
+						else if (shop.mSelectedShield == shield)
 						{
 							status = "ACTIVE";
 							statusColor = Color(0.4f, 1.0f, 1.0f, tabAlpha);
@@ -5777,7 +5782,7 @@ void N3DSMenu::renderConfirmation(float alpha)
 	else if (mActiveMenu->selected().mData == BONUS_BUY)
 	{
 		const n3ds::shop::Data& shop = n3ds::shop::get();
-		const bool startingShield = shop.mOwnsShield && shop.mSelectedShield != n3ds::shop::SHIELD_OFF;
+		const bool startingShield = n3ds::shop::hasStartingShield();
 		drawer.printText(global::mOxyfontTiny, Recti(200, box.y + 44, 0, 10), startingShield ? "50 rings for your next act, or a shield with your starting shield off" : "A shield or 50 rings - you choose when you open it",
 						 5, Color(0.8f, 0.9f, 1.0f, alpha));
 	}

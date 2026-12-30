@@ -54,16 +54,16 @@ namespace n3ds
 
 			// ----- The parts, see the scripts of the bosses they come from -----
 
-			const uint8 DRILLER_FRAMES[] = { 0, 30, 4, 5, 32, 33, 34, 15, 16, 17, 9, 10, 11 };
-			enum DrillerPart { DRILLER_BODY = 0, SHAFT_DOWN, SHAFT_UP, SHAFT_SIDE, DRILL_DOWN, DRILL_UP = DRILL_DOWN + 3, DRILL_SIDE = DRILL_UP + 3 };
-			const uint8 FREEZER_FRAMES[] = { 0, 3, 2, 24, 6, 7, 8, 11, 12, 13, 14, 15, 17, 18, 19, 20 };
-			enum FreezerPart { FREEZER_BODY = 0, TANK, PLATFORM, NOZZLE, CLOUD };
-			const uint8 GEYSER_FRAMES[] = { 0, 2, 3, 4, 5, 32, 33, 34, 36, 37, 38, 11, 12 };
-			enum GeyserPart { GUN = 0, PROPELLER, FOAM = 5, WATER = 8, SPLASH = 11 };
+			const uint8 DRILLER_FRAMES[] = { 0, 30, 3, 4, 32, 33, 34, 12, 13, 14, 15, 16, 17, 38, 39, 40, 22 };
+			enum DrillerPart { DRILLER_BODY = 0, SHAFT_DOWN, SHAFT_DIAGONAL, SHAFT_UP, DRILL_DOWN, DRILL_DOWN_LEFT = 7, DRILL_UP = 10, DRILL_UP_RIGHT = 13, DRILL_LINK = 16 };
+			const uint8 FREEZER_FRAMES[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24 };
+			enum FreezerPart { FREEZER_BODY = 0, POLE, PLATFORM, TANK, TANK_BROKEN, CLOUD, NOZZLE = 22 };
+			const uint8 GEYSER_FRAMES[] = { 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 28, 29, 30, 31, 13, 15, 17, 32, 33, 34, 36, 37, 38 };
+			enum GeyserPart { GUN = 0, PROPELLER, CHARGE = 5, SPLASH = 7, SPLASH_THIN = 12, SURFACE = 17, FOAM = 20, WATER = 23 };
 			const uint8 THUNDER_FRAMES[] = { 0, 1, 2, 3, 4, 5, 6, 7 };
 			enum ThunderPart { THUNDER_BODY = 0, BULB, ORB = 4, ORB_WHITE, LIGHTNING };
-			const uint8 ARMS_FRAMES[] = { 0, 1, 2, 3, 4, 8, 12 };
-			enum ArmsPart { ARMS_BODY = 0, ARMS_INSIDE, FOREARM, JOINT, FIST, FIST_BACK, EXHAUST };
+			const uint8 ARMS_FRAMES[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
+			enum ArmsPart { ARMS_BODY = 0, ARMS_INSIDE, FOREARM, JOINT, FIST, FIST_HOLDS = 7, FIST_BACK, FIST_BACK_HOLDS = 11, EXHAUST };
 			const uint8 FORTRESS_FRAMES[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 			enum FortressPart { FORTRESS_BODY = 0, ROTOR, MINE = 4, BURST };
 			const uint8 RAFT_FRAMES[] = { 1 };
@@ -81,21 +81,21 @@ namespace n3ds
 			};
 			const Art ARTS[NUM_KINDS + 2] =
 			{
-				{ { { ArtLoad::Type::KOSINSKI_MODULED, 0x36b340, 0x67e0 } }, 0x06d97c, 0x362608, 0x233f, DRILLER_FRAMES, 13, 1 },
-				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x70, 0 } }, 0x0723b0, 0x362cb4, 0xa2a6, FREEZER_FRAMES, 16, 2 },
-				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x6c, 0 } }, 0x06bf0a, 0x3634d4, 0xa320, GEYSER_FRAMES, 13, 1 },
+				{ { { ArtLoad::Type::KOSINSKI_MODULED, 0x36b340, 0x67e0 } }, 0x06d97c, 0x362608, 0x233f, DRILLER_FRAMES, 17, 1 },
+				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x70, 0 } }, 0x0723b0, 0x362cb4, 0xa2a6, FREEZER_FRAMES, 23, 1 },
+				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x6c, 0 } }, 0x06bf0a, 0x3634d4, 0xa320, GEYSER_FRAMES, 26, 1 },
 				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x6e, 0 } }, 0x06ee48, 0x3609aa, 0x2430, THUNDER_FRAMES, 8, 1 },
-				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x71, 0 }, { ArtLoad::Type::KOSINSKI_MODULED, 0x376874, 0x7b20 } }, 0x0751aa, 0x364a96, 0x23d9, ARMS_FRAMES, 7, 1 },
+				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x71, 0 }, { ArtLoad::Type::KOSINSKI_MODULED, 0x376874, 0x7b20 } }, 0x0751aa, 0x364a96, 0x23d9, ARMS_FRAMES, 13, 1 },
 				{ { { ArtLoad::Type::KOSINSKI_MODULED, 0x1715f2, 0x7980 } }, 0x07a1ee, 0x187382, 0x23cc, FORTRESS_FRAMES, 10, 1 },
 				{ { { ArtLoad::Type::PATTERN_LOADING_CUE, 0x6b, 0 } }, 0x069e80, 0x06820c, 0x052e, PILOT_FRAMES, 4, 1 },
 				{ { { ArtLoad::Type::KOSINSKI_MODULED, 0x1bee58, 0 } }, 0x0a9d1c, 0x1874b4, 0x2001, RAFT_FRAMES, 1, 0 }		// The rocks in Lava Reef's lava
 			};
 			const int PILOT = NUM_KINDS;
 			const int RAFT = NUM_KINDS + 1;
-			const int MOST_FRAMES = 16;
+			const int MOST_FRAMES = 28;
 
 			// And some more that no zone has
-			enum Own { ROCK = 0, CRACK, ICE_FLOOR, ICICLE, ICE_BLOCK, VENT, PLATE, PLATE_LIT, POST, NUM_OWN };
+			enum Own { ROCK = 0, CRACK, ICE_FLOOR, ICICLE, ICE_BLOCK, NUM_OWN };
 
 			uint64 gKeys[NUM_KINDS + 2][MOST_FRAMES] = {};
 			uint64 gWhites[NUM_KINDS + 2] = {};				// Of the first frame, plus one for each of the next
@@ -110,18 +110,19 @@ namespace n3ds
 			enum class Move : uint8
 			{
 				START, REST,
-				DIVE, UNDERGROUND, BURST, STUCK, CHARGE, WALL,		// Driller
-				FOG, SLAM, STANDS,									// Freezer
-				PATROL, TWISTER, TIRED,								// Geyser
-				FLOOR, BALL, BOLTS,									// Thunder
-				PUNCHES, LEAP, CLAP,								// Arms
-				PLUNGE, SUNK, RISES, SHOOTS, DRAINS, SINKS, LEAPS	// Fortress
+				HIDES,
+				SCOUTS, FOLLOWS,									// Driller
+				FOG, SINKS,											// Freezer
+				DIPS, LIFTS, TWISTER, PATROL,						// Geyser
+				DROPS, OVER, CHARGES, BOLTS, COOLS, FETCHES,		// Thunder
+				SWOOPS, ABOVE, FALLS, CRAWLS, LEAVES, HOLDS, SLAMS, LETS_GO,		// Arms
+				PLUNGE, SUNK, RISES, SHOOTS, DRAINS, LEAPS			// Fortress
 			};
 
 			struct Thing
 			{
-				enum class What : uint8 { ROCK, CHIP, CLOUD, ICICLE, BOMB, FLAMES, MINE, BURST, WAVE, DROP, EMBER };
-				What mWhat = What::ROCK;
+				enum class What : uint8 { CHIP, DRILL, LINK, CLOUD, PLATFORM, BOMB, SPLASH, FLAMES, MINE, BURST, DROP, EMBER };
+				What mWhat = What::CHIP;
 				Vec2f mPosition;
 				Vec2f mSpeed;
 				float mAngle = 0.0f;
@@ -132,20 +133,10 @@ namespace n3ds
 				bool mGone = false;
 			};
 
-			struct Jet
-			{
-				float mX = 0.0f;
-				int mTicks = -1;		// -1 while it's quiet
-				float mHeight = 0.0f;
-				int mJumpedOff = 0;
-			};
-
 			struct Fist
 			{
 				Vec2f mPosition;
-				Vec2f mSpeed;
 				Vec2f mArm;				// Where it belongs
-				bool mFlies = false;
 				bool mFacingRight = false;
 			};
 
@@ -174,14 +165,23 @@ namespace n3ds
 				float mSide = 1.0f;
 				bool mIsOver = false;
 				float mArena = 0.0f;	// How much of it is there
-				Jet mJets[3];
+				Vec2f mLineStart[2];	// Where the drills go, see DRILL_LINES
+				int mLineType[2] = {};
+				float mReach = 0.0f;	// How far the platform is out, or how high the arms are
+				float mHeight = 0.0f;
+				bool mIsBroken = false;
+				uint32 mPlatform = 0;
+				uint16 mPlatformX = 0;
+				bool mIsCaught = false;	// In the whirlpool
+				float mTurn = 0.0f;		// The bulbs, 256 is once around
+				float mPull = 0.0f;
 				Fist mFists[2];
-				bool mHot[5] = {};
+				float mSlows = 0.0f;
+				bool mIsHolding = false;
+				int mOpens = 0;
 				Vec2f mOrb;
 				Vec2f mOrbSpeed;
-				int mOrbState = 0;		// 1: on its way, 2: back to him, at full speed
-				int mBell = 0;
-				int mRoundNumber = 0;
+				int mOrbState = 0;		// 1: he has dropped it
 				float mFlow = 0.0f;		// Where the lava flows, and how fast
 				float mTilt = 0.0f;		// It's lower on his side
 				uint32 mLavaObject = 0;
@@ -195,9 +195,8 @@ namespace n3ds
 			std::vector<Raft> gRafts;
 			float gLeft = 0.0f, gRight = 0.0f;
 			int gFrozen = 0;
+			float gFrozenFalls = 0.0f;
 			uint16 gButtons = 0;
-			uint16 gHandling[2] = {};		// Acceleration and deceleration, as they were before the ice
-			bool gSlips = false;
 
 			EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
 			Vec2f getCharacter()  { return Vec2f((float)emu().readMemory16(0xffffb010), (float)emu().readMemory16(0xffffb014)); }
@@ -255,16 +254,6 @@ namespace n3ds
 				}
 			}
 
-			// From above, after a warning; at least one of them is where the character is
-			void dropFromAbove(Thing::What what, int count, float top)
-			{
-				for (int k = 0; k < count; ++k)
-				{
-					const float x = (k == 0) ? getCharacter().x : (gLeft + 24.0f + (gRight - gLeft - 48.0f) * ((float)k - 0.7f + roll() * 0.4f) / (float)(count - 1));
-					add(what, Vec2f(clamp(x, gLeft + 16.0f, gRight - 16.0f), top), Vec2f(0.0f, 0.0f), 34 + k * 9);
-				}
-			}
-
 			float getTop()  { return (float)(int16)emu().readMemory16(0xffffee84); }
 
 			// ----- Ice -----
@@ -285,7 +274,9 @@ namespace n3ds
 				if (gFrozen > 0 || isUntouchable() || !isFree() || (emu().readMemory8(0xffffb02b) & 0x10) != 0)		// Not with a fire shield
 					return;
 				gFrozen = 120;
+				gFrozenFalls = 0.0f;
 				emu().writeMemory8(0xffffb02e, 0x81);
+				emu().writeMemory8(0xffffb02a, (emu().readMemory8(0xffffb02a) | 0x02) & ~0x08);
 				playSound(0x7f);
 				madeboss::comment("FREEZE! Hahaha, get it?", 90);
 			}
@@ -308,40 +299,18 @@ namespace n3ds
 				}
 				Vec2f position = getCharacter();
 				const float ground = getGround(position.x) - 19.0f;
-				position.y = std::min(position.y + 5.0f, ground);
+				gFrozenFalls = std::min(gFrozenFalls + 0.22f, 9.0f);
+				position.y = std::min(position.y + gFrozenFalls, ground);
 				memory.writeMemory16(0xffffb014, (uint16)roundToInt(position.y));
 				for (uint32 address = 0xffffb018; address <= 0xffffb01c; address += 2)
 					memory.writeMemory16(address, 0);
 				if (--gFrozen <= 0)
 				{
+					// Whoever doesn't get out in time is hurt, as in Ice Cap
 					gFrozen = 1;
 					thaw();
-				}
-			}
-
-			void updateSlipping(bool onIce)
-			{
-				EmulatorInterface& memory = emu();
-				const uint16 now[2] = { memory.readMemory16(0xfffff762), memory.readMemory16(0xfffff764) };
-				if (onIce)
-				{
-					if (!gSlips || now[0] != 5 || now[1] != 24)
-					{
-						gHandling[0] = now[0];
-						gHandling[1] = now[1];
-						gSlips = true;
-						memory.writeMemory16(0xfffff762, 5);
-						memory.writeMemory16(0xfffff764, 24);
-					}
-				}
-				else if (gSlips)
-				{
-					gSlips = false;
-					if (now[0] == 5 && now[1] == 24)
-					{
-						memory.writeMemory16(0xfffff762, gHandling[0]);
-						memory.writeMemory16(0xfffff764, gHandling[1]);
-					}
+					memory.writeMemory8(0xffffb034, 0);
+					madeboss::hurtBy(position.x + (((memory.readMemory8(0xffffb02a) & 0x01) != 0) ? -8.0f : 8.0f));
 				}
 			}
 
@@ -432,6 +401,7 @@ namespace n3ds
 
 			void removeRafts()
 			{
+				removeObject(gFight.mPlatform);
 				for (Raft& raft : gRafts)
 					removeObject(raft.mObject);
 				gRafts.clear();
@@ -555,6 +525,24 @@ namespace n3ds
 				return best;
 			}
 
+			const float PLATFORM_AT = 66.0f;		// The Freezer's, below him
+			const int SPLASH_LASTS = 50;
+			void spin(float x, float upSpeed);
+
+			// Three kinds of clouds, each with its own pictures and times; -1 when it's gone
+			int getCloudPicture(int kind, int age)
+			{
+				static const uint8 PICTURES[3][7] = { { 0, 0, 1, 2, 3, 4, 5 }, { 6, 6, 7, 8, 9, 10, 10 }, { 11, 11, 12, 13, 14, 15, 16 } };
+				static const uint8 TIMES[3][7] = { { 2, 2, 2, 3, 4, 5, 6 }, { 3, 3, 4, 5, 6, 5, 2 }, { 2, 2, 2, 3, 3, 3, 3 } };
+				for (int k = 0; k < 7; ++k)
+				{
+					if (age < (int)TIMES[kind][k] + 1)
+						return PICTURES[kind][k];
+					age -= TIMES[kind][k];
+				}
+				return -1;
+			}
+
 			void updateThings()
 			{
 				for (size_t index = 0; index < gThings.size(); ++index)
@@ -563,8 +551,6 @@ namespace n3ds
 					if (thing.mWait > 0)
 					{
 						--thing.mWait;
-						if (thing.mWhat == Thing::What::ROCK && thing.mWait % 10 == 0)
-							add(Thing::What::DROP, thing.mPosition + Vec2f((roll() - 0.5f) * 16.0f, 4.0f), Vec2f(0.0f, 1.0f));
 						gThings[index].mWait = thing.mWait;
 						continue;
 					}
@@ -572,24 +558,6 @@ namespace n3ds
 					const float ground = getGround(thing.mPosition.x);
 					switch (thing.mWhat)
 					{
-						case Thing::What::ROCK:
-						case Thing::What::ICICLE:
-						{
-							const bool isRock = (thing.mWhat == Thing::What::ROCK);
-							thing.mSpeed.y = std::min(thing.mSpeed.y + (isRock ? 0.16f : 0.22f), 6.5f);
-							thing.mPosition += thing.mSpeed;
-							thing.mAngle += isRock ? 0.05f : 0.0f;
-							if (isNear(thing.mPosition, isRock ? 19.0f : 13.0f, 26.0f))
-								madeboss::hurtBy(thing.mPosition.x);
-							if (thing.mPosition.y > ground - 10.0f)
-							{
-								thing.mGone = true;
-								playSound(isRock ? 0x5f : 0x6f);
-								addChips(Vec2f(thing.mPosition.x, ground - 4.0f), 5, 3.5f);
-							}
-							break;
-						}
-
 						case Thing::What::CHIP:
 						case Thing::What::DROP:
 							thing.mSpeed.y += 0.2f;
@@ -598,38 +566,88 @@ namespace n3ds
 							thing.mGone = (thing.mPosition.y > ground + 6.0f || thing.mAge > 90);
 							break;
 
-						case Thing::What::CLOUD:
+						case Thing::What::DRILL:
 							thing.mPosition += thing.mSpeed;
-							thing.mSpeed = thing.mSpeed * 0.97f;
-							if (thing.mPosition.y > ground - 14.0f)
+							if (thing.mAge % 5 == 0)
 							{
-								thing.mPosition.y = ground - 14.0f;
-								if (std::fabs(thing.mSpeed.x) < 0.3f)
-									thing.mSpeed.x = (roll() - 0.5f) * 2.0f;
+								if (Thing* link = add(Thing::What::LINK, thing.mPosition, Vec2f()))
+									link->mState = thing.mState / 4;
 							}
-							if (thing.mAge > 6 && thing.mAge < 46 && isNear(thing.mPosition, 19.0f, 26.0f))
+							if (isNear(thing.mPosition, 16.0f, 22.0f) && thing.mPosition.y < ground)
+								madeboss::hurtBy(thing.mPosition.x);
+							if (thing.mSpeed.y > 0.0f && thing.mPosition.y >= ground)
+							{
+								thing.mGone = true;
+								playSound(0x59);
+								addChips(Vec2f(thing.mPosition.x, ground), 6, 4.0f);
+							}
+							thing.mGone |= (thing.mSpeed.y < 0.0f && thing.mPosition.y < getTop() - 24.0f);
+							break;
+
+						case Thing::What::LINK:
+							thing.mGone |= (thing.mAge > 900);
+							break;
+
+						case Thing::What::CLOUD:
+						{
+							// He takes them along; they're cold as soon as they're big
+							thing.mPosition = gFight.mFrom + thing.mSpeed + Vec2f(0.0f, ((thing.mState & 4) != 0) ? (PLATFORM_AT + gFight.mReach) : 0.0f);
+							if ((thing.mState & 8) != 0)
+								thing.mPosition.x = gFight.mFrom.x + (24.0f + thing.mSpeed.x) * -gFight.mSide;
+							const int from = ((thing.mState & 3) == 1) ? 15 : 9;
+							if (thing.mAge >= from && thing.mAge < from + 11 && isNear(thing.mPosition, ((thing.mState & 3) == 2) ? 13.0f : 18.0f, 24.0f))
 								freeze();
-							thing.mGone = (thing.mAge >= 58);
+							thing.mGone = (getCloudPicture(thing.mState & 3, thing.mAge) < 0);
+							break;
+						}
+
+						case Thing::What::PLATFORM:
+							thing.mSpeed.y += 0.21875f;
+							thing.mPosition += thing.mSpeed;
+							if (thing.mPosition.y > ground - 8.0f)
+							{
+								thing.mGone = true;
+								playSound(0x5f);
+								shake();
+								for (int k = -1; k <= 1; ++k)
+									robotnikraid::spawnExplosion(roundToInt(thing.mPosition.x) + k * 18, roundToInt(ground) - 8);
+							}
 							break;
 
 						case Thing::What::BOMB:
+							// It sinks to the ground, blinks faster and faster, and then there's a fountain
 							thing.mSpeed.y = std::min(thing.mSpeed.y + 0.18f, 6.0f);
 							thing.mPosition += thing.mSpeed;
-							thing.mAngle += 0.05f;
-							if (thing.mPosition.y > ground - 8.0f)
+							if (thing.mPosition.y > ground - 7.0f)
 							{
-								thing.mPosition.y = ground - 8.0f;
-								thing.mSpeed.y *= -0.35f;
+								thing.mPosition.y = ground - 7.0f;
+								if (thing.mSpeed.x != 0.0f)
+								{
+									thing.mSpeed.x = 0.0f;
+									thing.mAge = 100;
+									playSound(0x7b);
+								}
+								thing.mSpeed.y = 0.0f;
 							}
-							if (thing.mAge > 88)
+							if (thing.mAge == 160)
 							{
 								thing.mGone = true;
-								playSound(0xb4);
-								for (int k = 0; k < 3; ++k)
-									robotnikraid::spawnExplosion(roundToInt(thing.mPosition.x) + (k - 1) * 16, roundToInt(thing.mPosition.y) - ((k == 1) ? 14 : 0));
-								if (isNear(thing.mPosition, 34.0f, 38.0f))
+								playSound(0x4e);
+								robotnikraid::spawnExplosion(roundToInt(thing.mPosition.x), roundToInt(thing.mPosition.y));
+								if (isNear(thing.mPosition, 18.0f, 24.0f))
 									madeboss::hurtBy(thing.mPosition.x);
+								add(Thing::What::SPLASH, Vec2f(thing.mPosition.x, ground), Vec2f(), 6);
 							}
+							break;
+
+						case Thing::What::SPLASH:
+							// Up they go
+							if (thing.mAge < SPLASH_LASTS && isFree() && isAlive() && std::fabs(getCharacter().x - thing.mPosition.x) < 15.0f && getCharacter().y > ground - 64.0f)
+							{
+								spin(getCharacter().x, 8.0f);
+								playSound(0x39);
+							}
+							thing.mGone = (thing.mAge > SPLASH_LASTS + 14);
 							break;
 
 						case Thing::What::FLAMES:
@@ -701,550 +719,541 @@ namespace n3ds
 							thing.mGone = (thing.mAge > 28);
 							break;
 
-						case Thing::What::WAVE:
-							thing.mPosition.x += thing.mSpeed.x;
-							thing.mPosition.y = ground;
-							if (isOnGround() && isNear(thing.mPosition + Vec2f(0.0f, -14.0f), 14.0f, 20.0f))
-								madeboss::hurtBy(thing.mPosition.x);
-							thing.mGone = (thing.mPosition.x < gLeft - 20.0f || thing.mPosition.x > gRight + 20.0f);
-							break;
-
 					}
 					gThings[index] = thing;
 				}
 				gThings.erase(std::remove_if(gThings.begin(), gThings.end(), [](const Thing& thing) { return thing.mGone; }), gThings.end());
 			}
 
-			// ----- The Driller: comes from below, and gets stuck a lot -----
+			// ----- The Driller, as in Marble Garden (Knuckles' way): two drills show the way through the ground, he follows them -----
+
+			// The lines: 0 to 3 from above (1 to the left, 3 to the right), 4 to 7 from below (5 to the left, 7 to the right)
+			struct DrillLine
+			{
+				Vec2f mWay;
+				Vec2f mBody;		// Where he is when the tip of the drill is at the line's start
+				Vec2f mShaft;		// Seen from him, when he faces to the left
+				Vec2f mDrill;		// Seen from its shaft
+				bool mFacingRight;
+			};
+			const DrillLine DRILL_LINES[8] =
+			{
+				{ Vec2f(0.0f, 1.0f),   Vec2f(-12.0f, -44.0f), Vec2f(12.0f, 28.0f),   Vec2f(0.0f, 32.0f),   false },
+				{ Vec2f(-1.0f, 1.0f),  Vec2f(26.0f, -40.0f),  Vec2f(-10.0f, 24.0f),  Vec2f(-17.0f, 22.0f), false },
+				{ Vec2f(0.0f, 1.0f),   Vec2f(12.0f, -44.0f),  Vec2f(12.0f, 28.0f),   Vec2f(0.0f, 32.0f),   true },
+				{ Vec2f(1.0f, 1.0f),   Vec2f(-26.0f, -40.0f), Vec2f(-10.0f, 24.0f),  Vec2f(-17.0f, 22.0f), true },
+				{ Vec2f(0.0f, -1.0f),  Vec2f(20.0f, 36.0f),   Vec2f(20.0f, -20.0f),  Vec2f(0.0f, -32.0f),  true },
+				{ Vec2f(-1.0f, -1.0f), Vec2f(48.0f, 28.0f),   Vec2f(32.0f, -12.0f),  Vec2f(16.0f, -16.0f), true },
+				{ Vec2f(0.0f, -1.0f),  Vec2f(-20.0f, 36.0f),  Vec2f(20.0f, -20.0f),  Vec2f(0.0f, -32.0f),  false },
+				{ Vec2f(1.0f, -1.0f),  Vec2f(-48.0f, 28.0f),  Vec2f(32.0f, -12.0f),  Vec2f(16.0f, -16.0f), false }
+			};
+
+			// Diagonal ones have to stay inside of the arena
+			void chooseLine(int which, float x, float y, float height)
+			{
+				gFight.mLineStart[which] = Vec2f(clamp(x, gLeft + 36.0f, gRight - 36.0f), y);
+				int type = (int)(roll() * 4.0f) & 3;
+				const float end = gFight.mLineStart[which].x + ((type == 1) ? -height : (type == 3) ? height : 0.0f);
+				if (end < gLeft + 10.0f || end > gRight - 10.0f)
+					type = (type == 1) ? 0 : 2;
+				gFight.mLineType[which] = type + which * 4;
+			}
+
+			void sendDrill(int which)
+			{
+				if (Thing* drill = add(Thing::What::DRILL, gFight.mLineStart[which], DRILL_LINES[gFight.mLineType[which]].mWay * 4.0f))
+					drill->mState = gFight.mLineType[which];
+				playSound(0x59);
+				addChips(gFight.mLineStart[which], 5, 3.0f);
+			}
 
 			void updateDriller(Body& body)
 			{
 				Fight& fight = gFight;
-				const Vec2f character = getCharacter();
-				const float ground = getGround(body.mPosition.x);
+				const float ground = getGround(getMiddle());
+				const float top = std::min(getTop(), ground - 176.0f);
+				const int WAIT = body.mIsAngry ? 40 : 64;
 				switch (fight.mMove)
 				{
 					case Move::START:
-						fight.mSide = (character.x < getMiddle()) ? 1.0f : -1.0f;
-						begin((fight.mRound++ % 2 == 0) ? Move::DIVE : Move::CHARGE);
+						// Up and out of sight, first of all
+						body.mSpeed = Vec2f(0.0f, std::max(body.mSpeed.y - 0.12f, -4.0f));
+						body.mPosition += body.mSpeed;
+						if (body.mPosition.y > top - 70.0f)
+							break;
+						begin(Move::SCOUTS);
 						break;
 
-					case Move::DIVE:
-						if (fight.mTicks < 50)
+					case Move::SCOUTS:
+						if (fight.mTicks == 1)
 						{
-							flyTo(body, Vec2f(clamp(character.x + fight.mSide * 70.0f, gLeft + 50.0f, gRight - 50.0f), ground - 112.0f), 3.6f, 0.2f);
-							body.mFacingRight = (character.x > body.mPosition.x);
+							const float height = ground - top;
+							chooseLine(0, getMiddle() + 8.0f + (roll() - 0.5f) * 256.0f, top - 8.0f, height);
+							const float side = ((fight.mLineType[0] == 0 || fight.mLineType[0] == 3) ? 1.0f : -1.0f);
+							chooseLine(1, getMiddle() + side * roll() * 128.0f, ground + 8.0f, height);
+							if (roll() < 0.3f)
+								madeboss::comment((roll() < 0.5f) ? "Now, where will I come OUT? HOHOHO!" : "Watch the DRILLS, rodent! HOHOHO!", 100);
 						}
-						else if (fight.mTicks < 72)
-						{
-							body.mSpeed = Vec2f();
-							body.mPosition.x += ((fight.mTicks / 2) & 1) ? 1.5f : -1.5f;
-							if (fight.mTicks % 8 == 0)
-								playSound(0x60);
-						}
-						else
-						{
-							const float before = body.mPosition.y;
-							body.mSpeed = Vec2f(0.0f, std::min(body.mSpeed.y + 0.6f, 8.0f));
-							body.mPosition.y += body.mSpeed.y;
-							if (before + 70.0f < ground && body.mPosition.y + 70.0f >= ground)
-							{
-								playSound(0x59);
-								shake();
-								addChips(Vec2f(body.mPosition.x, ground), 10, 6.0f);
-							}
-							if (body.mPosition.y > ground + 74.0f)
-							{
-								fight.mAim = Vec2f(body.mPosition.x, ground);
-								body.mSpeed = Vec2f();
-								begin(Move::UNDERGROUND);
-							}
-						}
+						if (fight.mTicks == WAIT)
+							sendDrill(0);
+						if (fight.mTicks == WAIT + 55 + 32)
+							sendDrill(1);
+						if (fight.mTicks == WAIT + 55 + 32 + 48 + 32)
+							begin(Move::FOLLOWS);
 						break;
 
-					case Move::UNDERGROUND:
+					case Move::FOLLOWS:
 					{
-						const int FOLLOWS = body.mIsAngry ? 78 : 104;
-						const float fastest = body.mIsAngry ? 4.0f : 3.1f;
-						if (fight.mTicks < FOLLOWS)
-							fight.mAim.x = clamp(fight.mAim.x + clamp((character.x - fight.mAim.x) * 0.12f, -fastest, fastest), gLeft + 34.0f, gRight - 34.0f);
-						if (fight.mTicks % 5 == 0)
-							addChips(Vec2f(fight.mAim.x, ground), 1, (fight.mTicks < FOLLOWS) ? 2.0f : 4.5f);
-						if (fight.mTicks % 12 == 0)
-							playSound(0x60);
-						if (fight.mTicks >= FOLLOWS + 30)
+						// mCount: 0 from above, 1 from below
+						const int which = fight.mCount;
+						const DrillLine& line = DRILL_LINES[fight.mLineType[which]];
+						const Vec2f start = fight.mLineStart[which];
+						if (fight.mTicks == 1)
 						{
-							body.mPosition = Vec2f(fight.mAim.x, ground + 74.0f);
-							body.mSpeed = Vec2f(0.0f, -10.2f);
-							const int count = fight.mCount;
-							begin(Move::BURST);
-							fight.mCount = count;
+							body.mPosition = start + line.mBody;
+							body.mFacingRight = line.mFacingRight;
 							playSound(0x59);
 							shake();
-							addChips(fight.mAim, 14, 8.0f);
+						}
+						body.mSpeed = line.mWay * 2.0f;
+						body.mPosition += body.mSpeed;
+
+						// Out of the ceiling and into the ground, or the other way around
+						const float side = body.mFacingRight ? -1.0f : 1.0f;
+						const Vec2f tip = body.mPosition + Vec2f((line.mShaft.x + line.mDrill.x) * side, line.mShaft.y + line.mDrill.y + line.mWay.y * 8.0f);
+						if (fight.mTicks <= 40 && fight.mTicks % 4 == 1 && which == 0)
+							addChips(start, 1, 2.0f);
+						if (std::fabs(tip.y - ground) <= 1.5f && fight.mAim.y != 1.0f)
+						{
+							fight.mAim = Vec2f(tip.x, 1.0f);
+							fight.mFrom = Vec2f(tip.x, 44.0f);
+							playSound(0x59);
+							shake();
+						}
+						for (Thing& thing : gThings)
+						{
+							if (thing.mWhat == Thing::What::LINK && thing.mState == which && (thing.mPosition.y - body.mPosition.y) * line.mWay.y < 8.0f)
+								thing.mGone = true;
+						}
+						if ((which == 0) ? (body.mPosition.y > ground + 40.0f) : (body.mPosition.y < top - 40.0f))
+						{
+							for (Thing& thing : gThings)
+								thing.mGone |= (thing.mWhat == Thing::What::LINK && thing.mState == which);
+							fight.mAim = Vec2f();
+							rest(Move::HIDES, (which == 0) ? WAIT : (body.mIsAngry ? 76 : 120));
+							fight.mCount = which;
 						}
 						break;
 					}
 
-					case Move::BURST:
-						body.mSpeed.y += 0.24f;
-						body.mPosition.y += body.mSpeed.y;
-						if (body.mSpeed.y > 0.0f && body.mPosition.y >= ground - 46.0f)
-						{
-							body.mPosition.y = ground - 46.0f;
-							body.mSpeed = Vec2f();
-							playSound(0x5f);
-							shake();
-							addChips(Vec2f(body.mPosition.x, ground), 8, 4.0f);
-							rest(Move::STUCK, body.mIsAngry ? 78 : 104);
-							if (roll() < 0.6f)
-								madeboss::comment((roll() < 0.5f) ? "It's STUCK! Who built this thing?!" : "Pull! PULL! Oh, no...", 100);
-						}
-						break;
-
-					case Move::STUCK:
-						body.mPosition.x += (fight.mTicks % 24 < 10) ? (((fight.mTicks / 2) & 1) ? 1.0f : -1.0f) : 0.0f;
-						if (fight.mTicks >= fight.mRest)
-							begin(Move::START);
-						break;
-
-					case Move::CHARGE:
-					{
-						const float start = (fight.mSide > 0.0f) ? (gRight - 40.0f) : (gLeft + 40.0f);
-						body.mFacingRight = (fight.mSide < 0.0f);
+					default:		// HIDES
+						if (fight.mTicks < fight.mRest)
+							break;
 						if (fight.mCount == 0)
 						{
-							flyTo(body, Vec2f(start, ground - 32.0f), 4.0f, 0.22f);
-							if (fight.mTicks > 60 && std::fabs(body.mPosition.x - start) < 5.0f)
-							{
-								fight.mCount = 1;
-								fight.mTicks = 0;
-								body.mSpeed = Vec2f();
-							}
-						}
-						else if (fight.mTicks < 40)
-						{
-							body.mPosition.x += ((fight.mTicks / 2) & 1) ? 1.5f : -1.5f;
-							if (fight.mTicks % 8 == 0)
-								playSound(0xab);
+							begin(Move::FOLLOWS);
+							fight.mCount = 1;
 						}
 						else
 						{
-							if (fight.mTicks == 40)
-								playSound(0xb6);
-							body.mPosition.x -= fight.mSide * (body.mIsAngry ? 5.8f : 4.7f);
-							body.mPosition.y = ground - 32.0f;
-							if ((fight.mSide > 0.0f) ? (body.mPosition.x < gLeft + 62.0f) : (body.mPosition.x > gRight - 62.0f))
-							{
-								playSound(0x5f);
-								shake();
-								dropFromAbove(Thing::What::ROCK, body.mIsAngry ? 7 : 5, getTop() - 12.0f);
-								rest(Move::WALL, body.mIsAngry ? 92 : 112);
-							}
+							begin(Move::SCOUTS);
 						}
 						break;
-					}
+				}
 
-					default:		// WALL
-						body.mPosition.x += (fight.mTicks % 30 < 8) ? (((fight.mTicks / 2) & 1) ? 1.0f : -1.0f) : 0.0f;
-						if (fight.mTicks >= fight.mRest)
-							begin(Move::START);
-						break;
+				// The ground flies around where he went through it
+				if (fight.mFrom.y > 0.0f)
+				{
+					fight.mFrom.y -= 1.0f;
+					if ((int)fight.mFrom.y % 4 == 0)
+						addChips(Vec2f(fight.mFrom.x, ground), 1, 4.5f);
 				}
 			}
 
-			// ----- The Freezer: the floor is ice, and so is everybody who gets into its fog -----
+			// ----- The Freezer, as in Ice Cap: he lowers a platform, that's the way up to him. And its spikes point down -----
+
+			float getPlatformY(const Body& body)  { return body.mPosition.y + PLATFORM_AT + gFight.mReach; }
+
+			void addPuffs(int kind)
+			{
+				struct Puff { int mX, mY, mWait, mPicture; };
+				static const Puff MIDDLE[6] = { { 0, 60, 11, 1 }, { -16, 64, 14, 1 }, { 8, 64, 8, 1 }, { -8, 60, 5, 1 }, { -4, 52, 2, 0 }, { -4, 40, 0, 0 } };
+				static const Puff SIDE[7] = { { -80, 20, 17, 1 }, { -64, 20, 14, 1 }, { -72, 4, 11, 1 }, { -64, 4, 8, 1 }, { -52, 12, 5, 0 }, { -36, 8, 2, 0 }, { -28, 4, 0, 0 } };
+				static const Puff LEAK[4] = { { 24, -4, 8, 2 }, { 20, 0, 5, 2 }, { 16, -8, 2, 2 }, { 8, -4, 0, 2 } };
+				const Puff* puffs = (kind == 2) ? MIDDLE : (kind == 6) ? LEAK : SIDE;
+				const int count = (kind == 2) ? 6 : (kind == 6) ? 4 : 7;
+				for (int k = 0; k < count; ++k)
+				{
+					const Puff& puff = puffs[k];
+					const float side = (kind == 4) ? -1.0f : 1.0f;
+					// Its speed is where it belongs: the clouds move along with him
+					if (Thing* thing = add(Thing::What::CLOUD, Vec2f(), Vec2f((float)puff.mX * side, (float)puff.mY), puff.mWait))
+						thing->mState = puff.mPicture + ((kind == 0 || kind == 4) ? 4 : (kind == 6) ? 8 : 0);
+				}
+			}
 
 			void updateFreezer(Body& body)
 			{
 				Fight& fight = gFight;
 				const Vec2f character = getCharacter();
-				const float ground = getGround(body.mPosition.x);
-				switch (fight.mMove)
+				const float ground = getGround(getMiddle());
+				const float HOVERS = ground - 128.0f, LOW = ground - 64.0f;
+				fight.mFrom = body.mPosition;
+				const bool isLast = (madeboss::getHitsLeft() <= 2);
+				if (fight.mMove == Move::START)
 				{
-					case Move::START:
-						fight.mSide = (body.mPosition.x < getMiddle()) ? 1.0f : -1.0f;
-						begin((fight.mRound++ % 2 == 0) ? Move::FOG : Move::SLAM);
-						break;
-
-					case Move::FOG:
+					flyTo(body, Vec2f(getMiddle(), HOVERS), 2.4f, 0.1f);
+					if (fight.mTicks > 40 && std::fabs(body.mPosition.x - getMiddle()) < 6.0f && std::fabs(body.mPosition.y - HOVERS) < 3.0f)
 					{
-						// Not all the time: there's a gap to get through
-						const float start = (fight.mSide > 0.0f) ? (gLeft + 36.0f) : (gRight - 36.0f);
-						body.mFacingRight = (fight.mSide > 0.0f);
-						if (fight.mCount == 0)
-						{
-							flyTo(body, Vec2f(start, ground - 100.0f), 3.6f, 0.18f);
-							if (fight.mTicks > 40 && std::fabs(body.mPosition.x - start) < 8.0f)
-							{
-								fight.mCount = 1;
-								fight.mTicks = 0;
-							}
-							break;
-						}
-						body.mSpeed = Vec2f(fight.mSide * (body.mIsAngry ? 2.1f : 1.6f), 0.0f);
-						body.mPosition.x += body.mSpeed.x;
-						body.mPosition.y += (ground - 98.0f + std::sin((float)fight.mAge * 0.07f) * 4.0f - body.mPosition.y) * 0.1f;
-						const int part = fight.mTicks % 92;
-						if (part < 50 && fight.mTicks % 5 == 0)
-							add(Thing::What::CLOUD, body.mPosition + Vec2f((roll() - 0.5f) * 8.0f, 36.0f), Vec2f((roll() - 0.5f) * 1.6f, 2.3f + roll() * 0.6f));
-						if (part < 50 && fight.mTicks % 16 == 0)
-							playSound(0x7f);
-						if (gFrozen > 0 || ((fight.mSide > 0.0f) ? (body.mPosition.x > gRight - 36.0f) : (body.mPosition.x < gLeft + 36.0f)))
-							begin(Move::SLAM);
-						break;
+						begin(Move::FOG);
+						fight.mSide = (character.x > body.mPosition.x) ? 1.0f : -1.0f;
+						fight.mReach = -34.0f;
+						fight.mRest = 191;
+						playSound(0x63);
 					}
-
-					case Move::SLAM:
-					{
-						const int FOLLOWS = (gFrozen > 0) ? 58 : body.mIsAngry ? 62 : 80;
-						if (fight.mTicks < FOLLOWS)
-						{
-							flyTo(body, Vec2f(clamp(character.x, gLeft + 32.0f, gRight - 32.0f), ground - 112.0f), 4.0f, 0.24f);
-							body.mFacingRight = (character.x > body.mPosition.x);
-						}
-						else if (fight.mTicks < FOLLOWS + 20)
-						{
-							body.mSpeed = Vec2f();
-							body.mPosition.x += ((fight.mTicks / 2) & 1) ? 1.5f : -1.5f;
-							if (fight.mTicks % 8 == 0)
-								playSound(0x63);
-						}
-						else
-						{
-							body.mSpeed.y = std::min(body.mSpeed.y + 0.75f, 11.0f);
-							body.mPosition.y += body.mSpeed.y;
-							if (body.mPosition.y >= ground - 73.0f)
-							{
-								body.mPosition.y = ground - 73.0f;
-								body.mSpeed = Vec2f();
-								playSound(0x5f);
-								shake();
-								addChips(Vec2f(body.mPosition.x, ground), 12, 6.0f);
-								thaw();
-								dropFromAbove(Thing::What::ICICLE, body.mIsAngry ? 7 : 5, getTop() + 8.0f);
-								rest(Move::STANDS, body.mIsAngry ? 88 : 112);
-							}
-						}
-						break;
-					}
-
-					default:		// STANDS
-						if (fight.mTicks >= fight.mRest)
-							begin(Move::START);
-						break;
+					return;
 				}
+
+				if (isLast && !fight.mIsBroken)
+				{
+					// The tank has a leak now, and the platform falls off
+					fight.mIsBroken = true;
+					begin(Move::SINKS);
+					robotnikraid::spawnExplosion(roundToInt(body.mPosition.x) + (body.mFacingRight ? -24 : 24), roundToInt(body.mPosition.y) + 6);
+					playSound(0xb4);
+					removeObject(fight.mPlatform);
+					if (Thing* platform = add(Thing::What::PLATFORM, Vec2f(body.mPosition.x, getPlatformY(body)), Vec2f()))
+						platform->mState = body.mFacingRight ? 1 : 0;
+					madeboss::comment("My TANK! That was full of NITROGEN!", 110);
+				}
+
+				// From side to side, with a bit of bobbing
+				const float speed = body.mIsAngry ? 0.7f : 0.5f;
+				body.mPosition.x += fight.mSide * speed;
+				body.mFacingRight = (fight.mSide > 0.0f);
+				if (--fight.mRest <= 0 || (body.mPosition.x < gLeft + 70.0f && fight.mSide < 0.0f) || (body.mPosition.x > gRight - 70.0f && fight.mSide > 0.0f))
+				{
+					fight.mSide = -fight.mSide;
+					fight.mRest = 383;
+				}
+				if (fight.mMove == Move::SINKS)
+				{
+					fight.mHeight = std::min(HOVERS + (float)fight.mTicks * 0.5f, LOW);
+					if (fight.mTicks >= 128)
+						begin(Move::FOG);
+				}
+				else
+				{
+					fight.mHeight = fight.mIsBroken ? LOW : HOVERS;
+				}
+				body.mPosition.y += (fight.mHeight + std::sin((float)fight.mAge * 0.083f) * 4.5f - body.mPosition.y) * 0.3f;
+
+				if (!fight.mIsBroken)
+				{
+					// Down it goes. For Knuckles, who doesn't jump that high, it goes up and down
+					const bool isKnuckles = (emu().readMemory8(0xffffb038) == 2);
+					const float goal = (isKnuckles && (fight.mTicks / 128) % 2 == 1) ? 20.0f : 0.0f;
+					fight.mReach += clamp(goal - fight.mReach, -0.5f, 0.5f);
+					standOn(fight.mPlatform, fight.mPlatformX, body.mPosition.x, getPlatformY(body) - 5.0f, 24.0f);
+				}
+
+				// The clouds: always the same order
+				if (fight.mTicks % 126 == 63 && fight.mMove == Move::FOG && gFrozen == 0)
+				{
+					static const uint8 ORDER[16] = { 0, 2, 4, 2, 0, 2, 4, 2, 0, 2, 0, 2, 4, 2, 2, 4 };
+					addPuffs(fight.mIsBroken ? 2 : ORDER[fight.mRound++ & 15]);
+					playSound(0x7f);
+				}
+				if (fight.mIsBroken && fight.mAge % 20 == 0)
+					addPuffs(6);
 			}
 
-			// ----- The Geyser: too high to reach, unless the water helps -----
+			// ----- The Geyser, as in Hydrocity: a whirlpool that pulls everybody in, then bombs that make fountains, and those lead up to him -----
 
-			const float JET_HEIGHT = 92.0f;
-
-			void updateJets(bool isAngry)
+			void spin(float x, float upSpeed)
 			{
-				const uint16 buttons = ControlsIn::instance().getGamepad(0).mCurrentInput;
-				const bool jumps = ((buttons & ~gButtons & 0x70) != 0);
-				gButtons = buttons;
-				int running = 0;
-				for (Jet& jet : gFight.mJets)
-					running += (jet.mTicks >= 0 && jet.mTicks < 150);
-				if (running == 0 && gFight.mArena >= 1.0f)
-				{
-					int next = (int)(roll() * 3.0f) % 3;
-					if (gFight.mJets[next].mTicks >= 0)
-						next = (next + 1) % 3;
-					gFight.mJets[next].mTicks = 0;
-				}
 				EmulatorInterface& memory = emu();
-				for (Jet& jet : gFight.mJets)
+				memory.writeMemory16(0xffffb010, (uint16)roundToInt(clamp(x, gLeft + 12.0f, gRight - 12.0f)));
+				memory.writeMemory16(0xffffb018, 0);
+				memory.writeMemory16(0xffffb01c, 0);
+				memory.writeMemory16(0xffffb01a, (uint16)(int16)roundToInt((-upSpeed - 0.22f) * 256.0f));
+				if (!isRolling())
 				{
-					if (jet.mTicks < 0)
-						continue;
-					const int WARNS = 40;
-					++jet.mTicks;
-					jet.mJumpedOff = std::max(jet.mJumpedOff - 1, 0);
-					const float ground = getGround(jet.mX);
-					if (jet.mTicks < WARNS)
-					{
-						if (jet.mTicks % 5 == 0)
-							add(Thing::What::DROP, Vec2f(jet.mX + (roll() - 0.5f) * 20.0f, ground - 3.0f), Vec2f((roll() - 0.5f) * 1.5f, -2.0f - roll() * 2.0f));
-						jet.mHeight = 6.0f;
-						continue;
-					}
-					if (jet.mTicks == WARNS)
-						playSound(0x4e);
-					const int stays = isAngry ? 120 : 150;
-					jet.mHeight = JET_HEIGHT * saturate((float)(jet.mTicks - WARNS) / 16.0f) * saturate((float)(WARNS + 16 + stays + 24 - jet.mTicks) / 24.0f);
-					if (jet.mTicks > WARNS + 16 + stays + 24)
-					{
-						jet.mTicks = -1;
-						jet.mHeight = 0.0f;
-						continue;
-					}
-
-					// It carries whoever is in it up to its top, spinning
-					const Vec2f character = getCharacter();
-					const float top = ground - jet.mHeight;
-					if (jet.mHeight > 24.0f && std::fabs(character.x - jet.mX) < 20.0f && character.y > top - 16.0f && isFree() && isAlive())
-					{
-						const bool isUp = (std::fabs(character.y - top + 8.0f) < 18.0f);
-						const float wanted = clamp((top - 8.0f - character.y) * 0.12f, -6.0f, 1.0f);
-						if (isUp && jumps)
-						{
-							// Off the top, and that's high enough for him
-							memory.writeMemory16(0xffffb01a, 0xfa80);
-							memory.writeMemory8(0xffffb040, 1);
-							playSound(0x62);
-							jet.mJumpedOff = 30;
-							continue;
-						}
-						if (jet.mJumpedOff > 0)
-							continue;
-						memory.writeMemory16(0xffffb01a, (uint16)(int16)roundToInt((wanted - 0.22f) * 256.0f));
-						if (!isRolling())
-						{
-							memory.writeMemory8(0xffffb01e, 0x0e);
-							memory.writeMemory8(0xffffb01f, 0x07);
-							memory.writeMemory8(0xffffb020, 0x02);
-							playSound(0x39);
-						}
-						memory.writeMemory8(0xffffb02a, (memory.readMemory8(0xffffb02a) | 0x06) & ~0x38);
-						memory.writeMemory8(0xffffb040, 0);
-					}
+					memory.writeMemory8(0xffffb01e, 0x0e);
+					memory.writeMemory8(0xffffb01f, 0x07);
+					memory.writeMemory8(0xffffb020, 0x02);
 				}
+				memory.writeMemory8(0xffffb02a, (memory.readMemory8(0xffffb02a) | 0x06) & ~0x38);
+				memory.writeMemory8(0xffffb040, 0);
 			}
 
 			void updateGeyser(Body& body)
 			{
 				Fight& fight = gFight;
 				const Vec2f character = getCharacter();
-				const float ground = getGround(body.mPosition.x);
-				updateJets(body.mIsAngry);
+				const float ground = getGround(getMiddle());
+				const float HOVERS = ground - 156.0f, LOW = HOVERS + 80.0f;
+				if (std::fabs(character.x - body.mPosition.x) > 12.0f && fight.mMove != Move::PATROL)
+					body.mFacingRight = (character.x > body.mPosition.x);
 				switch (fight.mMove)
 				{
 					case Move::START:
-						begin((fight.mRound++ % 2 == 0) ? Move::PATROL : Move::TWISTER);
+						flyTo(body, Vec2f(clamp(body.mPosition.x, gLeft + 80.0f, gRight - 80.0f), HOVERS), 2.4f, 0.1f);
+						if (fight.mTicks > 63 && std::fabs(body.mPosition.y - HOVERS) < 2.0f)
+							begin(Move::DIPS);
 						break;
 
-					case Move::PATROL:
-					{
-						flyTo(body, Vec2f(getMiddle() + std::sin((float)fight.mAge * 0.016f) * (gRight - gLeft) * 0.36f, ground - 144.0f + std::sin((float)fight.mAge * 0.07f) * 4.0f), 2.6f, 0.1f);
-						body.mFacingRight = (character.x > body.mPosition.x);
-						const int step = body.mIsAngry ? 48 : 70;
-						if (fight.mTicks % step == step - 1)
-						{
-							add(Thing::What::BOMB, body.mPosition + Vec2f(body.mFacingRight ? 34.0f : -34.0f, 14.0f), Vec2f(clamp((character.x - body.mPosition.x) / 70.0f, -2.6f, 2.6f), -1.0f));
-							playSound(0x51);
-						}
-						if (fight.mTicks > 330)
-							begin(Move::START);
-						break;
-					}
-
-					case Move::TWISTER:
-					{
-						const int LASTS = body.mIsAngry ? 210 : 250;
-						if (fight.mTicks < 50)
-						{
-							flyTo(body, Vec2f(clamp(body.mPosition.x, gLeft + 60.0f, gRight - 60.0f), ground - 112.0f), 3.0f, 0.16f);
-							if (fight.mTicks % 12 == 0)
-								playSound(0x63);
-							break;
-						}
-						flyTo(body, Vec2f(clamp(character.x, gLeft + 40.0f, gRight - 40.0f), ground - 108.0f), body.mIsAngry ? 1.25f : 0.9f, 0.05f);
+					case Move::DIPS:
+						// The propeller starts, and goes down into the water
+						body.mSpeed = Vec2f();
+						body.mPosition.y = std::min(body.mPosition.y + 0.5f, LOW);
 						if (fight.mTicks % 14 == 0)
 							playSound(0xc0);
-						const float way = body.mPosition.x - character.x;
-						if (isFree() && std::fabs(way) < 150.0f)
+						if (fight.mTicks >= 160)
+							begin(Move::LIFTS);
+						break;
+
+					case Move::LIFTS:
+					case Move::TWISTER:
+					{
+						// And up again, with the water
+						if (fight.mTicks % 14 == 0)
+							playSound(0xc0);
+						if (fight.mMove == Move::LIFTS)
 						{
-							// It pulls, but whoever runs gets away
-							const float pull = ((way > 0.0f) ? 1.0f : -1.0f) * (1.7f - std::fabs(way) / 150.0f);
-							const int x = roundToInt(character.x + pull);
-							if (!robotnikraid::isSolid(x + ((way > 0.0f) ? 10 : -10), roundToInt(character.y)))
-								emu().writeMemory16(0xffffb010, (uint16)x);
+							body.mPosition.y = std::max(body.mPosition.y - 1.0f, HOVERS);
+							if (fight.mTicks >= 80)
+							{
+								const bool isCaught = fight.mIsCaught;
+								begin(Move::TWISTER);
+								fight.mIsCaught = isCaught;
+							}
 						}
-						if (fight.mTicks > 64 && std::fabs(way) < 19.0f && character.y > body.mPosition.y + 30.0f)
-							madeboss::hurtBy(body.mPosition.x);
-						if (fight.mTicks > 50 + LASTS)
+						else if (fight.mTicks > 255)
 						{
-							rest(Move::TIRED, body.mIsAngry ? 96 : 124);
-							madeboss::comment("The propeller! It's full of WATER!", 100);
+							fight.mIsCaught = false;
+							begin(Move::PATROL);
+							fight.mSide = (body.mPosition.x < getMiddle()) ? 1.0f : -1.0f;
 							playSound(0x57);
+							break;
+						}
+						const float way = body.mPosition.x - character.x;
+						const float propeller = body.mPosition.y + 40.0f;
+						if (fight.mIsCaught)
+						{
+							// Round and round, up into the propeller
+							if (!isFree() || !isAlive())
+							{
+								fight.mIsCaught = false;
+							}
+							else if (character.y < propeller + 18.0f)
+							{
+								fight.mIsCaught = false;
+								madeboss::hurtBy(body.mPosition.x + ((way > 0.0f) ? 8.0f : -8.0f));
+							}
+							else
+							{
+								spin(body.mPosition.x + std::sin((float)fight.mAge * 0.3f) * 14.0f, 1.0f);
+							}
+						}
+						else if (isFree() && character.y > propeller - 8.0f)
+						{
+							if (std::fabs(way) < 16.0f && character.y > propeller + 18.0f && !isUntouchable())
+							{
+								fight.mIsCaught = true;
+								playSound(0x39);
+							}
+							else
+							{
+								const float pull = ((way > 0.0f) ? 1.0f : -1.0f) * ((std::fabs(way) < 120.0f) ? 2.0f : 1.2f);
+								const int x = roundToInt(character.x + pull);
+								if (!robotnikraid::isSolid(x + ((way > 0.0f) ? 10 : -10), roundToInt(character.y)))
+									emu().writeMemory16(0xffffb010, (uint16)x);
+							}
 						}
 						break;
 					}
 
-					default:		// TIRED
-						flyTo(body, Vec2f(clamp(body.mPosition.x, gLeft + 44.0f, gRight - 44.0f), ground - 52.0f + std::sin((float)fight.mAge * 0.2f) * 3.0f), 2.4f, 0.12f);
-						if (fight.mTicks % 9 == 0)
-							add(Thing::What::DROP, body.mPosition + Vec2f((roll() - 0.5f) * 40.0f, 24.0f), Vec2f(0.0f, 0.5f));
-						if (fight.mTicks >= fight.mRest)
+					default:		// PATROL: eight bombs
+					{
+						const int step = body.mIsAngry ? 76 : 96;
+						body.mPosition.x += fight.mSide * (body.mIsAngry ? 1.25f : 1.0f);
+						body.mPosition.y = HOVERS + std::sin((float)fight.mAge * 0.07f) * 3.0f;
+						body.mFacingRight = (fight.mSide > 0.0f);
+						if ((body.mPosition.x < gLeft + 50.0f && fight.mSide < 0.0f) || (body.mPosition.x > gRight - 50.0f && fight.mSide > 0.0f))
+							fight.mSide = -fight.mSide;
+						if (fight.mTicks % step == 0 && fight.mCount < 8)
+						{
+							++fight.mCount;
+							add(Thing::What::BOMB, body.mPosition + Vec2f(fight.mSide * 32.0f, 12.0f), Vec2f(fight.mSide, 0.0f));
+							playSound(0x51);
+						}
+						if (fight.mTicks > step * 8 + 150)
 							begin(Move::START);
 						break;
+					}
 				}
 			}
 
-			// ----- The Thunder: the floor is electric, but not everywhere -----
+			// ----- The Thunder, as in Carnival Night: he drops his ball, and then there's lightning between the two of them -----
 
-			const int PLATES = 5;
-			const int PLATE_WARNS = 70;
-			const int PLATE_LASTS = 40;
-			float getPlateWidth()  { return (gRight - gLeft) / (float)PLATES; }
-			int getPlateAt(float x)  { return clamp((int)((x - gLeft) / getPlateWidth()), 0, PLATES - 1); }
+			// The four bulbs around him: how far they are, and whether they're in front
+			float getBulbAngle(int k)  { return (gFight.mTurn + (float)k * 64.0f) * (6.2832f / 256.0f); }
+			Vec2f getBulb(const Body& body, int k)  { return body.mPosition + Vec2f(std::cos(getBulbAngle(k)) * 48.0f, 8.0f + std::sin(getBulbAngle(k)) * 10.0f); }
 
 			void updateThunder(Body& body)
 			{
 				Fight& fight = gFight;
 				const Vec2f character = getCharacter();
-				const float ground = getGround(body.mPosition.x);
+				const float ground = getGround(getMiddle());
+				const float HOVERS = ground - 112.0f;
 				const bool isInsulated = (emu().readMemory8(0xffffb02b) & 0x20) != 0;		// The lightning shield
-				body.mFacingRight = (character.x > body.mPosition.x);
+				const float speed = body.mIsAngry ? 1.4f : 1.0f;
+				const float bob = std::sin((float)fight.mAge * 0.083f) * 4.5f;
+				const int STEP = body.mIsAngry ? 44 : 64;			// The bulbs get faster, one step at a time
+				const auto turnBulbs = [&](int step)  { fight.mTurn = std::fmod(fight.mTurn + (float)step, 256.0f); };
 				switch (fight.mMove)
 				{
 					case Move::START:
 					{
-						static const Move MOVES[3] = { Move::FLOOR, Move::BALL, Move::BOLTS };
-						begin(MOVES[fight.mRound++ % 3]);
-						break;
-					}
-
-					case Move::FLOOR:
-					{
-						const int ROUND = PLATE_WARNS + PLATE_LASTS + 16;
-						const int part = fight.mTicks % ROUND;
-						flyTo(body, Vec2f(getMiddle() + std::sin((float)fight.mAge * 0.013f) * 120.0f, ground - 92.0f + std::sin((float)fight.mAge * 0.06f) * 6.0f), 2.0f, 0.08f);
-						if (part == 1)
+						// After the character, if that's not right below him
+						if (std::fabs(character.x - body.mPosition.x) >= 16.0f)
 						{
-							// A safe one is never further than two plates away
-							const int here = getPlateAt(character.x);
-							const int safe = clamp(here + (int)(roll() * 5.0f) - 2, 0, PLATES - 1);
-							const int alsoSafe = body.mIsAngry ? safe : (safe + 1 + (int)(roll() * (float)(PLATES - 1))) % PLATES;
-							for (int k = 0; k < PLATES; ++k)
-								fight.mHot[k] = (k != safe && k != alsoSafe);
+							body.mFacingRight = (character.x > body.mPosition.x);
+							body.mPosition.x = clamp(body.mPosition.x + (body.mFacingRight ? speed : -speed), gLeft + 40.0f, gRight - 40.0f);
 						}
-						if (part < PLATE_WARNS && part % 14 == 1)
-							playSound(0x5b);
-						if (part == PLATE_WARNS)
-							playSound(0x78);
-						if (part >= PLATE_WARNS && part < PLATE_WARNS + PLATE_LASTS && fight.mHot[getPlateAt(character.x)] && character.y > ground - 32.0f && !isInsulated)
-							madeboss::hurtBy(body.mPosition.x);
-						if (fight.mTicks >= ROUND * 3 - 2)
-							rest(Move::REST, body.mIsAngry ? 72 : 96);
-						break;
-					}
-
-					case Move::BALL:
-						flyTo(body, Vec2f(getMiddle() + ((fight.mSide > 0.0f) ? 90.0f : -90.0f), ground - 112.0f), 2.6f, 0.12f);
-						if (fight.mTicks == 1)
+						body.mPosition.y += (HOVERS + bob - body.mPosition.y) * 0.1f;
+						if (fight.mTicks >= (body.mIsAngry ? 130 : 180))
 						{
-							fight.mSide = -fight.mSide;
-							fight.mOrbState = 0;
-						}
-						if (fight.mTicks == 60)
-						{
-							fight.mOrb = body.mPosition + Vec2f(0.0f, 20.0f);
-							fight.mOrbSpeed = Vec2f((character.x > fight.mOrb.x) ? 1.9f : -1.9f, 0.0f);
+							begin(Move::DROPS);
 							fight.mOrbState = 1;
-							playSound(0x51);
-							madeboss::comment("Don't you DARE to send that back!", 110);
+							fight.mOrb = body.mPosition + Vec2f(0.0f, 20.0f);
+							fight.mOrbSpeed = Vec2f((character.x > body.mPosition.x) ? 1.0f : -1.0f, 0.0f);
 						}
-						if (fight.mOrbState == 1)
+						break;
+					}
+
+					case Move::DROPS:
+						body.mPosition.y += (HOVERS + bob - body.mPosition.y) * 0.1f;
+						fight.mOrbSpeed.y += 0.21875f;
+						fight.mOrb += fight.mOrbSpeed;
+						if ((fight.mOrb.x < gLeft + 24.0f && fight.mOrbSpeed.x < 0.0f) || (fight.mOrb.x > gRight - 24.0f && fight.mOrbSpeed.x > 0.0f))
+							fight.mOrbSpeed.x = -fight.mOrbSpeed.x;
+						if (fight.mOrb.y > ground - 16.0f && fight.mOrbSpeed.y > 0.0f)
 						{
-							fight.mOrbSpeed.y += 0.2f;
-							fight.mOrb += fight.mOrbSpeed;
-							if (fight.mOrb.y > ground - 16.0f && fight.mOrbSpeed.y > 0.0f)
-							{
-								fight.mOrb.y = ground - 16.0f;
-								fight.mOrbSpeed.y = body.mIsAngry ? -4.6f : -5.4f;
-								fight.mOrbSpeed.x = clamp(fight.mOrbSpeed.x + ((character.x > fight.mOrb.x) ? 1.1f : -1.1f), -2.8f, 2.8f);
-								playSound(0x7b);
-								++fight.mCount;
-							}
-							if ((fight.mOrb.x < gLeft + 18.0f && fight.mOrbSpeed.x < 0.0f) || (fight.mOrb.x > gRight - 18.0f && fight.mOrbSpeed.x > 0.0f))
-								fight.mOrbSpeed.x *= -1.0f;
-							if (isNear(fight.mOrb, 24.0f, 28.0f))
-							{
-								if (isRolling() && !isUntouchable())
-								{
-									// Back to the sender
-									fight.mOrbState = 2;
-									playSound(0x44);
-									emu().writeMemory16(0xffffb01a, 0xfd00);
-								}
-								else if (!isInsulated)
-								{
-									madeboss::hurtBy(fight.mOrb.x);
-								}
-							}
-							if (fight.mCount >= 7)
-							{
-								robotnikraid::spawnExplosion(roundToInt(fight.mOrb.x), roundToInt(fight.mOrb.y));
-								playSound(0xb4);
-								fight.mOrbState = 0;
-								begin(Move::START);
-							}
-						}
-						else if (fight.mOrbState == 2)
-						{
-							Vec2f way = body.mPosition - fight.mOrb;
-							const float distance = std::sqrt(way.x * way.x + way.y * way.y);
-							if (distance < 24.0f)
-							{
-								fight.mOrbState = 0;
-								robotnikraid::spawnExplosion(roundToInt(fight.mOrb.x), roundToInt(fight.mOrb.y));
-								rest(Move::REST, body.mIsAngry ? 90 : 116);
-								madeboss::hitFromAfar();
-							}
+							fight.mOrb.y = ground - 16.0f;
+							playSound(0x5d);
+							if (fight.mOrbSpeed.y >= 0.6f)
+								fight.mOrbSpeed.y *= -0.5f;
 							else
-							{
-								fight.mOrb += way * (7.0f / distance);
-							}
+								begin(Move::OVER);
+						}
+						break;
+
+					case Move::OVER:
+					{
+						const float way = fight.mOrb.x - body.mPosition.x;
+						body.mPosition.y += (HOVERS + bob - body.mPosition.y) * 0.1f;
+						if (std::fabs(way) > speed)
+						{
+							body.mPosition.x += (way > 0.0f) ? speed : -speed;
+							body.mFacingRight = (way > 0.0f);
+							break;
+						}
+						body.mPosition.x = fight.mOrb.x;
+						begin(Move::CHARGES);
+						break;
+					}
+
+					case Move::CHARGES:
+						turnBulbs(1 + (fight.mTicks - 1) / STEP);
+						if (fight.mTicks % 16 == 1)
+							playSound(0x5b);
+						if (fight.mTicks >= STEP * 3)
+						{
+							begin(Move::BOLTS);
+							if (roll() < 0.4f)
+								madeboss::comment("Come HERE! It's magnetic! HOHOHO!", 100);
 						}
 						break;
 
 					case Move::BOLTS:
 					{
-						const int ROUND = body.mIsAngry ? 88 : 104;
-						const int part = fight.mTicks % ROUND;
-						const float fastest = (part < 40) ? (body.mIsAngry ? 3.0f : 2.4f) : 0.0f;
-						if (fastest > 0.0f)
-							flyTo(body, Vec2f(clamp(character.x, gLeft + 30.0f, gRight - 30.0f), ground - 112.0f), fastest, 0.2f);
-						else
-							body.mSpeed = Vec2f();
-						if (part >= 40 && part < 58 && part % 6 == 0)
-							playSound(0x63);
-						if (part == 58)
+						turnBulbs(4);
+						if (fight.mTicks % 10 == 1)
 							playSound(0x78);
-						if (part >= 58 && part < 58 + 24 && std::fabs(character.x - body.mPosition.x) < 21.0f && character.y > body.mPosition.y && !isInsulated)
-							madeboss::hurtBy(body.mPosition.x);
-						if (part == 60)
+						// Everybody is pulled over, the closer the faster
+						static const float PULLS[8] = { 2.5f, 2.0f, 1.75f, 1.5f, 1.25f, 1.0f, 0.75f, 0.5f };
+						const float way = body.mPosition.x - character.x;
+						if (isFree() && std::fabs(way) > 3.0f)
 						{
-							// It runs along the floor, too
-							add(Thing::What::WAVE, Vec2f(body.mPosition.x - 14.0f, ground), Vec2f(-3.2f, 0.0f));
-							add(Thing::What::WAVE, Vec2f(body.mPosition.x + 14.0f, ground), Vec2f(3.2f, 0.0f));
+							fight.mPull += ((way > 0.0f) ? 1.0f : -1.0f) * PULLS[std::min((int)std::fabs(way) / 64, 7)];
+							const int steps = (int)fight.mPull;
+							fight.mPull -= (float)steps;
+							const int x = roundToInt(character.x) + steps;
+							if (!robotnikraid::isSolid(x + ((way > 0.0f) ? 10 : -10), roundToInt(character.y)))
+								emu().writeMemory16(0xffffb010, (uint16)x);
 						}
-						if (fight.mTicks >= ROUND * (body.mIsAngry ? 4 : 3) - 2)
-							rest(Move::REST, body.mIsAngry ? 78 : 100);
+						if (!isInsulated)
+						{
+							for (int k = 0; k < 4; ++k)
+							{
+								if (std::fabs(character.x - getBulb(body, k).x) < 14.0f && character.y > body.mPosition.y + 30.0f)
+									madeboss::hurtBy(body.mPosition.x);
+							}
+							if (std::fabs(way) < 28.0f && character.y > body.mPosition.y + 30.0f)
+								madeboss::hurtBy(body.mPosition.x);
+						}
+						if (fight.mTicks >= (body.mIsAngry ? 210 : 256))
+							begin(Move::COOLS);
 						break;
 					}
 
-					default:		// REST: it has to be charged again
-						flyTo(body, Vec2f(clamp(body.mPosition.x, gLeft + 44.0f, gRight - 44.0f), ground - 58.0f + std::sin((float)fight.mAge * 0.08f) * 4.0f), 2.8f, 0.14f);
-						if (fight.mTicks >= fight.mRest)
+					case Move::COOLS:
+						turnBulbs(std::max(4 - (fight.mTicks - 1) / STEP, 1));
+						if (fight.mTicks >= STEP * 4)
+						{
+							// Back to where they were
+							if (std::fmod(fight.mTurn, 64.0f) != 0.0f)
+								fight.mTurn = std::floor(fight.mTurn);
+							begin(Move::FETCHES);
+						}
+						break;
+
+					case Move::FETCHES:
+						if (std::fmod(fight.mTurn, 64.0f) != 0.0f)
+							turnBulbs(1);
+						body.mPosition.y += speed;
+						if (body.mPosition.y >= fight.mOrb.y - 20.0f)
+						{
+							body.mPosition.y = fight.mOrb.y - 20.0f;
+							fight.mOrbState = 0;
+							begin(Move::RISES);
+						}
+						break;
+
+					default:		// RISES
+						if (std::fmod(fight.mTurn, 64.0f) != 0.0f)
+							turnBulbs(1);
+						body.mPosition.y -= speed;
+						if (body.mPosition.y <= HOVERS)
 							begin(Move::START);
 						break;
 				}
+
+				// The ball is heavy, and it's under power
+				if (fight.mOrbState != 0 && !isInsulated && isNear(fight.mOrb, 23.0f, 29.0f))
+					madeboss::hurtBy(fight.mOrb.x);
 			}
 
-			// ----- The Big Arms: a boxing match -----
+			// ----- The Big Arms, as in Launch Base: he swoops in from the sides and grabs, and there's a way to get past him -----
 
 			const Vec2f FIST_AT(-42.0f, -2.0f);			// Seen from its arm
 
 			Vec2f getArmHome(const Body& body, int which)
 			{
 				const float side = body.mFacingRight ? -1.0f : 1.0f;
-				const float bob = std::sin((float)gFight.mAge * 0.09f + (float)which * 1.8f) * 2.0f;
-				return body.mPosition + ((which == 0) ? Vec2f(-13.0f * side, 13.0f + bob) : Vec2f(-26.0f * side, -3.0f + bob));
+				return body.mPosition + ((which == 0) ? Vec2f(-13.0f * side, 13.0f + gFight.mReach) : Vec2f(-26.0f * side, -3.0f + gFight.mReach * 0.8f));
 			}
 
 			Vec2f getFistAt(const Fist& fist)  { return fist.mArm + Vec2f(fist.mFacingRight ? -FIST_AT.x : FIST_AT.x, FIST_AT.y); }
@@ -1260,221 +1269,262 @@ namespace n3ds
 				}
 			}
 
-			void updateFists(const Body& body)
+			// Whoever he has in his hand
+			void hold(bool begins)
 			{
-				for (int k = 0; k < 2; ++k)
-				{
-					Fist& fist = gFight.mFists[k];
-					// Before a punch, the whole arm goes there
-					const bool isAiming = (fist.mFlies && gFight.mMove == Move::PUNCHES && fist.mSpeed.x == 0.0f);
-					const Vec2f goal = isAiming ? (fist.mPosition - Vec2f(fist.mFacingRight ? -FIST_AT.x : FIST_AT.x, FIST_AT.y)) : getArmHome(body, k);
-					fist.mArm += (goal - fist.mArm) * (isAiming ? 0.6f : 0.3f);
-					if (fist.mFlies)
-					{
-						fist.mPosition += fist.mSpeed;
-						if (isNear(fist.mPosition, 25.0f, 27.0f) && std::fabs(fist.mSpeed.x) > 0.5f)
-							madeboss::hurtBy(fist.mPosition.x);
-						continue;
-					}
-					fist.mFacingRight = body.mFacingRight;
-					const Vec2f way = getFistAt(fist) - fist.mPosition;
-					fist.mPosition += (std::fabs(way.x) + std::fabs(way.y) < 14.0f) ? way : (way * 0.3f);
-				}
-			}
-
-			void ringBell()
-			{
-				gFight.mBell = 110;
-				++gFight.mRoundNumber;
-				playSound(0xa9);
-			}
-
-			void updateRopes()
-			{
-				if (gFight.mArena < 1.0f || !isFree())
+				EmulatorInterface& memory = emu();
+				gFight.mIsHolding = begins;
+				memory.writeMemory8(0xffffb02e, begins ? 0x81 : 0);
+				memory.writeMemory8(0xffffee0a, begins ? 1 : 0);			// The camera doesn't go up with them
+				if (!begins)
 					return;
-				const Vec2f character = getCharacter();
-				const float speed = (float)(int16)emu().readMemory16(0xffffb018) / 256.0f;
-				if ((character.x < gLeft + 20.0f && speed < -1.5f) || (character.x > gRight - 20.0f && speed > 1.5f))
-				{
-					// The ropes give everything back, and a bit more
-					const float back = -clamp(speed * 1.15f, -8.0f, 8.0f);
-					emu().writeMemory16(0xffffb018, (uint16)(int16)roundToInt(back * 256.0f));
-					emu().writeMemory16(0xffffb01c, (uint16)(int16)roundToInt(back * 256.0f));
-					emu().writeMemory8(0xffffb02a, emu().readMemory8(0xffffb02a) ^ 0x01);
-					playSound(0xb1);
-				}
+				for (uint32 address = 0xffffb018; address <= 0xffffb01c; address += 2)
+					memory.writeMemory16(address, 0);
+				memory.writeMemory8(0xffffb020, 0x02);
+				memory.writeMemory8(0xffffb02a, (memory.readMemory8(0xffffb02a) | 0x02) & ~0x08);
+				memory.writeMemory8(0xffffb03d, 0);
 			}
+
+			void letGo()
+			{
+				if (gFight.mIsHolding)
+					hold(false);
+			}
+
+			bool isLow()  { return gFight.mMove == Move::FALLS || gFight.mMove == Move::CRAWLS; }
 
 			void updateArms(Body& body)
 			{
 				Fight& fight = gFight;
 				const Vec2f character = getCharacter();
-				const float ground = getGround(body.mPosition.x);
-				updateRopes();
-				updateFists(body);
+				const float ground = getGround(getMiddle());
+				const float top = std::min(getTop(), ground - 176.0f);
+				const float speed = body.mIsAngry ? 3.5f : 3.0f;
+				const float way = (fight.mSide > 0.0f) ? 1.0f : -1.0f;
 				switch (fight.mMove)
 				{
 					case Move::START:
-					{
-						fight.mSide = (character.x < getMiddle()) ? 1.0f : -1.0f;
-						const int next = fight.mRound++ % (body.mIsAngry ? 3 : 2);
-						begin((next == 0) ? Move::PUNCHES : (next == 1) ? Move::LEAP : Move::CLAP);
+						// Off he goes, for now
+						body.mSpeed = Vec2f(0.0f, std::max(body.mSpeed.y - 0.12f, -4.0f));
+						body.mPosition += body.mSpeed;
+						if (body.mPosition.y < top - 80.0f)
+							rest(Move::HIDES, 60);
 						break;
-					}
 
-					case Move::PUNCHES:
+					case Move::HIDES:
 					{
-						// Low: jump over it. High: stay down
-						const int ROUND = body.mIsAngry ? 118 : 140;
-						const int PULLS = body.mIsAngry ? 34 : 46;
-						const float place = (fight.mSide > 0.0f) ? (gRight - 66.0f) : (gLeft + 66.0f);
-						body.mFacingRight = (fight.mSide < 0.0f);
-						flyTo(body, Vec2f(place, ground - 42.0f + std::sin((float)fight.mAge * 0.08f) * 3.0f), 3.4f, 0.16f);
-						if (fight.mTicks < 50)
+						if (fight.mTicks < fight.mRest)
 							break;
-						const int part = (fight.mTicks - 50) % ROUND;
-						const int punch = (fight.mTicks - 50) / ROUND;
-						if (punch >= (body.mIsAngry ? 4 : 3))
+						fight.mSide = -fight.mSide;
+						body.mFacingRight = (fight.mSide > 0.0f);
+						fight.mReach = 0.0f;
+						if ((fight.mRound++ & 2) == 0)
 						{
-							rest(Move::REST, body.mIsAngry ? 72 : 96);
-							break;
+							// Straight, down and up again, up and slowly down, or straight and lower
+							begin(Move::SWOOPS);
+							fight.mCount = (int)(roll() * 4.0f) & 3;
+							static const float HEIGHTS[4] = { 96.0f, 176.0f, 32.0f, 64.0f };
+							static const float SPEEDS[4] = { 0.0f, 2.0f, -2.0f, 0.0f };
+							body.mPosition = Vec2f((fight.mSide > 0.0f) ? (gLeft - 104.0f) : (gRight + 104.0f), ground - HEIGHTS[fight.mCount]);
+							body.mSpeed = Vec2f(fight.mSide * speed, SPEEDS[fight.mCount]);
+							fight.mSlows = 0.03125f;
 						}
-						Fist& fist = fight.mFists[punch & 1];
-						const float height = ((punch * 7 + fight.mRound) % 3 == 1) ? (ground - 62.0f) : (ground - 17.0f);
-						const float way = -fight.mSide;
-						if (part == 0)
+						else
 						{
-							fist.mFlies = true;
-							fist.mSpeed = Vec2f();
-							playSound(0x4a);
-						}
-						if (part < PULLS)
-						{
-							const Vec2f goal(body.mPosition.x + way * 58.0f + ((part > PULLS - 14) ? (-way * 14.0f + ((part & 2) ? 1.5f : -1.5f)) : 0.0f), height);
-							fist.mPosition += (goal - fist.mPosition) * 0.18f;
-						}
-						else if (part == PULLS)
-						{
-							fist.mSpeed = Vec2f(way * (body.mIsAngry ? 8.0f : 6.6f), 0.0f);
-							playSound(0x61);
-						}
-						else if (fist.mFlies)
-						{
-							if (fist.mSpeed.x * way > 0.0f)
-							{
-								if ((way < 0.0f) ? (fist.mPosition.x < gLeft + 22.0f) : (fist.mPosition.x > gRight - 22.0f))
-								{
-									fist.mSpeed.x = -way * 0.4f;
-									playSound(0x5f);
-									shake();
-								}
-							}
-							else
-							{
-								fist.mSpeed.x = clamp(fist.mSpeed.x - way * 0.5f, -10.0f, 10.0f);
-								if ((body.mPosition.x - fist.mPosition.x) * way > -62.0f)
-								{
-									fist.mFlies = false;
-									fist.mSpeed = Vec2f();
-								}
-							}
-						}
-						if (part == ROUND - 1)
-							fist.mFlies = false;
-						break;
-					}
-
-					case Move::LEAP:
-					{
-						// Up, and down where the character is
-						const int TIME = body.mIsAngry ? 50 : 62;
-						if (fight.mTicks < 34)
-						{
-							flyTo(body, Vec2f(body.mPosition.x, ground - 33.0f), 2.0f, 0.14f);
-							body.mFacingRight = (character.x > body.mPosition.x);
-							fight.mFrom = body.mPosition;
-							fight.mAim = Vec2f(clamp(character.x, gLeft + 44.0f, gRight - 44.0f), ground - 33.0f);
-							break;
-						}
-						const float share = saturate((float)(fight.mTicks - 34) / (float)TIME);
-						if (fight.mTicks == 34)
-							playSound(0xb1);
-						if (share < 0.45f)
-							fight.mAim.x = clamp(character.x, gLeft + 44.0f, gRight - 44.0f);
-						body.mPosition.x += (fight.mAim.x - body.mPosition.x) * ((share < 0.45f) ? 0.1f : 0.16f);
-						body.mPosition.y = fight.mFrom.y + (fight.mAim.y - fight.mFrom.y) * share - std::sin(share * 3.1416f) * 112.0f;
-						body.mSpeed = Vec2f(0.0f, (share > 0.5f) ? 4.0f : -4.0f);
-						if (share >= 1.0f)
-						{
-							playSound(0x5f);
-							shake();
-							add(Thing::What::WAVE, Vec2f(body.mPosition.x - 24.0f, ground), Vec2f(-3.4f, 0.0f));
-							add(Thing::What::WAVE, Vec2f(body.mPosition.x + 24.0f, ground), Vec2f(3.4f, 0.0f));
-							body.mSpeed = Vec2f();
-							const int jumps = fight.mCount + 1;
-							if (jumps < (body.mIsAngry ? 3 : 2))
-							{
-								begin(Move::LEAP);
-								fight.mCount = jumps;
-							}
-							else
-							{
-								rest(Move::REST, body.mIsAngry ? 76 : 100);
-							}
+							fight.mRound = 0;
+							begin(Move::ABOVE);
+							body.mPosition = Vec2f((fight.mSide > 0.0f) ? (gLeft + 60.0f) : (gRight - 60.0f), top - 70.0f);
+							body.mSpeed = Vec2f(fight.mSide * speed, 0.0f);
+							fight.mRest = 192 + (int)(roll() * 127.0f);
 						}
 						break;
 					}
 
-					case Move::CLAP:
-					{
-						// From both sides at once
-						flyTo(body, Vec2f(getMiddle(), ground - 108.0f), 3.0f, 0.14f);
-						const int part = fight.mTicks % 150;
-						for (int k = 0; k < 2; ++k)
+					case Move::SWOOPS:
+						if (fight.mCount == 1)
 						{
-							Fist& fist = fight.mFists[k];
-							const float side = (k == 0) ? -1.0f : 1.0f;
-							fist.mFlies = true;
-							fist.mFacingRight = (k == 0);
-							if (part < 62)
-							{
-								fist.mSpeed = Vec2f();
-								fist.mPosition += (Vec2f((k == 0) ? (gLeft + 24.0f) : (gRight - 24.0f), ground - 17.0f) - fist.mPosition) * 0.11f;
-								if (part > 44)
-									fist.mPosition.x += (part & 2) ? 1.5f : -1.5f;
-							}
-							else if (part == 62)
-							{
-								fist.mSpeed = Vec2f(-side * 5.4f, 0.0f);
-								if (k == 0)
-									playSound(0x61);
-							}
-							else if ((fist.mPosition.x - getMiddle()) * side < 20.0f)
-							{
-								if (fist.mSpeed.x != 0.0f && k == 0)
-								{
-									playSound(0x5f);
-									shake();
-								}
-								fist.mSpeed = Vec2f();
-							}
+							body.mSpeed.y -= 0.015625f;
 						}
-						if (fight.mTicks >= 296)
+						else if (fight.mCount == 2)
 						{
-							fight.mFists[0].mFlies = fight.mFists[1].mFlies = false;
-							rest(Move::REST, 76);
+							body.mSpeed.y += fight.mSlows;
+							if (body.mSpeed.y >= 0.0f)
+								fight.mSlows = 0.0078125f;
 						}
+						else if (fight.mCount == 8)
+						{
+							body.mPosition.y -= 4.0f;			// Hit: he gets away
+						}
+						body.mPosition += body.mSpeed;
+						body.mPosition.y = std::min(body.mPosition.y, ground - 32.0f);
+						if ((fight.mSide > 0.0f) ? (body.mPosition.x > gRight + 110.0f) : (body.mPosition.x < gLeft - 110.0f))
+							rest(Move::HIDES, body.mIsAngry ? 84 : 127);
 						break;
-					}
 
-					default:		// REST: out of breath
-						body.mSpeed.x *= 0.8f;
-						flyTo(body, Vec2f(body.mPosition.x, ground - 33.0f + std::sin((float)fight.mAge * 0.16f) * 2.0f), 2.2f, 0.12f);
+					case Move::ABOVE:
+						// Up there, only the hands can be seen. That's the warning
+						body.mPosition.x += body.mSpeed.x;
+						body.mPosition.y += clamp(top + 2.0f - body.mPosition.y, -3.0f, 3.0f);
+						if ((body.mPosition.x < gLeft + 80.0f && body.mSpeed.x < 0.0f) || (body.mPosition.x > gRight - 80.0f && body.mSpeed.x > 0.0f))
+							body.mSpeed.x = -body.mSpeed.x;
+						body.mFacingRight = (body.mSpeed.x > 0.0f);
 						if (fight.mTicks >= fight.mRest)
-							begin(Move::START);
+						{
+							begin(Move::FALLS);
+							body.mSpeed = Vec2f();
+						}
+						break;
+
+					case Move::FALLS:
+						// Down behind the edge, up once more, and there he stays
+						if (fight.mTicks < 32)
+							break;
+						if (fight.mCount == 0)
+						{
+							body.mSpeed.y += 0.125f;
+							if (body.mPosition.y > ground)
+							{
+								fight.mCount = 1;
+								playSound(0x5f);
+								shake();
+								addChips(Vec2f(body.mPosition.x, ground), 8, 5.0f);
+							}
+						}
+						else if (fight.mCount == 1)
+						{
+							body.mSpeed.y -= 0.5f;
+							if (body.mSpeed.y < 0.0f && body.mPosition.y <= ground + 40.0f)
+								fight.mCount = 2;
+						}
+						else if (fight.mCount == 2)
+						{
+							body.mSpeed.y += 0.25f;
+							if (body.mSpeed.y >= 0.0f && body.mPosition.y >= ground + 14.0f)
+							{
+								body.mPosition.y = ground + 14.0f;
+								body.mSpeed.y = 0.0f;
+								fight.mCount = 3;
+								fight.mRest = fight.mTicks + 32;
+							}
+						}
+						else if (fight.mTicks >= fight.mRest)
+						{
+							begin(Move::CRAWLS);
+							body.mFacingRight = (character.x > body.mPosition.x);
+							body.mSpeed.x = body.mFacingRight ? speed : -speed;
+							fight.mRest = 192 + (int)(roll() * 127.0f);
+						}
+						body.mPosition.y += body.mSpeed.y;
+						break;
+
+					case Move::CRAWLS:
+						if (fight.mTicks < fight.mRest)
+						{
+							body.mPosition.x += body.mSpeed.x;
+							if ((body.mPosition.x < gLeft + 48.0f && body.mSpeed.x < 0.0f) || (body.mPosition.x > gRight - 48.0f && body.mSpeed.x > 0.0f))
+								body.mSpeed.x = -body.mSpeed.x;
+							body.mFacingRight = (body.mSpeed.x > 0.0f);
+						}
+						else if (fight.mTicks >= fight.mRest + 32)
+						{
+							begin(Move::LEAVES);
+							fight.mSide = body.mFacingRight ? 1.0f : -1.0f;
+							body.mSpeed.y = -4.0f;
+						}
+						break;
+
+					case Move::LEAVES:
+						body.mPosition += body.mSpeed;
+						if (body.mPosition.y < top - 80.0f)
+							rest(Move::HIDES, body.mIsAngry ? 84 : 127);
+						break;
+
+					case Move::HOLDS:
+						if (!isAlive())
+						{
+							letGo();
+							begin(Move::LEAVES);
+							break;
+						}
+						if (fight.mTicks > 64)
+							body.mPosition.y -= 4.0f;
+						if (body.mPosition.y < top - 96.0f)
+							begin(Move::SLAMS);
+						break;
+
+					case Move::SLAMS:
+						if (fight.mTicks < 64)
+							break;
+						if (fight.mTicks == 64)
+						{
+							// Never next to the wall
+							body.mFacingRight = (body.mPosition.x <= getMiddle());
+							body.mPosition.x = body.mFacingRight ? (gLeft + 96.0f) : (gRight - 96.0f);
+						}
+						if (body.mPosition.y < ground - 40.0f)
+						{
+							body.mPosition.y = std::min(body.mPosition.y + 8.0f, ground - 40.0f);
+							if (body.mPosition.y >= ground - 40.0f)
+							{
+								playSound(0x61);
+								shake();
+								addChips(Vec2f(body.mPosition.x + (body.mFacingRight ? 54.0f : -54.0f), ground), 8, 5.0f);
+								fight.mRest = fight.mTicks + 8;
+							}
+							break;
+						}
+						if (fight.mTicks >= fight.mRest)
+						{
+							letGo();
+							madeboss::hurtBy(body.mPosition.x);
+							begin(Move::LETS_GO);
+							body.mPosition.y -= 16.0f;
+							body.mSpeed = Vec2f(body.mFacingRight ? -4.0f : 4.0f, -6.0f);
+							fight.mRound ^= 2;
+						}
+						break;
+
+					default:		// LETS_GO
+						body.mSpeed.y += 0.21875f;
+						body.mPosition += body.mSpeed;
+						if (fight.mTicks >= 64)
+						{
+							body.mPosition.y = top - 100.0f;
+							rest(Move::HIDES, body.mIsAngry ? 84 : 127);
+						}
 						break;
 				}
+
+				// The arms go after the character, but not that fast
+				if (fight.mMove == Move::SWOOPS && !fight.mIsHolding)
+				{
+					const float goal = clamp(character.y - (body.mPosition.y + 6.0f), -40.0f, 2.0f);
+					fight.mReach += clamp(goal - fight.mReach, -0.8f, 0.8f);
+				}
+				setArms(body);
+
+				fight.mOpens = std::max(fight.mOpens - 1, 0);
+				if (fight.mIsHolding)
+				{
+					const Vec2f fist = fight.mFists[0].mPosition;
+					emu().writeMemory16(0xffffb010, (uint16)roundToInt(fist.x));
+					emu().writeMemory16(0xffffb014, (uint16)roundToInt(fist.y));
+					emu().writeMemory8(0xffffb02e, 0x81);
+					fight.mOpens = 64;
+				}
+				else if (fight.mMove == Move::SWOOPS && fight.mCount != 8 && fight.mOpens == 0 && isFree() && isAlive() && !isUntouchable())
+				{
+					const Vec2f fist = fight.mFists[0].mPosition;
+					if (isNear(fist, 24.0f, 26.0f))
+					{
+						begin(Move::HOLDS);
+						body.mSpeed = Vec2f();
+						hold(true);
+						playSound(0x4a);
+						madeboss::comment("GOTCHA! Going UP! HOHOHO!", 100);
+					}
+				}
+				(void)way;
 			}
 
 			// ----- The Fortress, as in Lava Reef: it stands in the lava, and its own mines come back to it -----
@@ -1752,68 +1802,6 @@ namespace n3ds
 						origin = Vec2i(19, 22);
 						break;
 
-					case VENT:
-						bitmap.create(48, 9, 0);
-						for (int y = 0; y < 9; ++y)
-						{
-							for (int x = 0; x < 48; ++x)
-							{
-								const int in = (y < 3) ? 0 : 4;
-								if (x < in || x >= 48 - in)
-									continue;
-								const float light = (y == 0) ? 1.0f : (y < 3) ? 0.78f : (((x - 4) % 10) < 3) ? 0.62f : 0.24f;
-								const float round = 0.6f + 0.4f * std::sin((float)x / 48.0f * 3.1416f);
-								bitmap.setPixel(x, y, toPixel((int)(196.0f * light * round), (int)(204.0f * light * round), (int)(232.0f * light * round)));
-							}
-						}
-						origin = Vec2i(24, 1);
-						break;
-
-					case PLATE:
-					case PLATE_LIT:
-					{
-						const bool lit = (picture == PLATE_LIT);
-						bitmap.create(76, 10, 0);
-						for (int y = 0; y < 10; ++y)
-						{
-							for (int x = 0; x < 76; ++x)
-							{
-								const bool isEdge = (y == 0 || y == 9 || x == 0 || x == 75);
-								const bool isLamp = (y > 2 && y < 7 && (x % 19) > 5 && (x % 19) < 14);
-								const bool isBolt = !isLamp && y == 5 && (x % 19) == 1;
-								uint32 color = isEdge ? toPixel(40, 44, 66) : (y == 1) ? toPixel(228, 234, 250) : (y < 3) ? toPixel(160, 166, 196) : toPixel(104, 108, 142);
-								if (isLamp)
-									color = lit ? ((y == 3) ? toPixel(255, 255, 220) : toPixel(255, 214, 40)) : ((y == 3) ? toPixel(80, 122, 96) : toPixel(36, 78, 58));
-								else if (isBolt)
-									color = toPixel(230, 230, 240);
-								bitmap.setPixel(x, y, color);
-							}
-						}
-						origin = Vec2i(38, 1);
-						break;
-					}
-
-					case POST:
-						bitmap.create(16, 66, 0);
-						for (int y = 0; y < 66; ++y)
-						{
-							for (int x = 0; x < 16; ++x)
-							{
-								const float side = ((float)x + 0.5f - 8.0f);
-								const bool isPad = (y % 18) < 13 && y > 6;
-								const float half = (y < 6) ? 4.0f : isPad ? 7.5f : 3.5f;
-								if (std::fabs(side) > half)
-									continue;
-								const float light = (std::fabs(side) > half - 1.0f) ? 0.35f : (side < -half * 0.2f) ? 1.0f : (side < half * 0.35f) ? 0.8f : 0.58f;
-								if (isPad)
-									bitmap.setPixel(x, y, (((y / 18) & 1) != 0) ? toPixel((int)(60.0f * light), (int)(96.0f * light), (int)(238.0f * light)) : toPixel((int)(238.0f * light), (int)(44.0f * light), (int)(44.0f * light)));
-								else
-									bitmap.setPixel(x, y, (y < 6) ? toPixel((int)(255.0f * light), (int)(210.0f * light), (int)(70.0f * light)) : toPixel((int)(190.0f * light), (int)(190.0f * light), (int)(206.0f * light)));
-							}
-						}
-						origin = Vec2i(8, 65);
-						break;
-
 					default:
 						bitmap.create(1, 1, 0);
 						break;
@@ -1936,14 +1924,11 @@ namespace n3ds
 					drawPart(WATER + frame, x, std::max(y, top + 16.0f), queue, false, color, 0.0f, Vec2f(width, 1.0f));
 			}
 
-			// Up from the floor, a different way each time
-			void drawSpark(float x, float ground, float height, int turn)
+			// The small ones and the big one have the same drills
+			void drawDrill(int line, float x, float y, int turn, uint16 queue)
 			{
-				for (float up = 0.0f; up < height; up += 4.0f)
-				{
-					drawBar(x - 1.0f, ground - up - 4.0f, 3.0f, 4.0f, (((int)up / 4) & 1) ? Color(0.6f, 0.85f, 1.0f, 0.9f) : Color(1.0f, 1.0f, 1.0f, 0.95f), QUEUE_FRONT);
-					x += (getNoise(turn + (int)up, 5) - 0.5f) * 9.0f;
-				}
+				static const uint8 PARTS[8] = { DRILL_DOWN, DRILL_DOWN_LEFT, DRILL_DOWN, DRILL_DOWN_LEFT, DRILL_UP, DRILL_UP_RIGHT, DRILL_UP, DRILL_UP_RIGHT };
+				drawPart(PARTS[line] + turn, x, y, queue, line == 3 || line == 5);
 			}
 
 			void drawThings()
@@ -1953,11 +1938,6 @@ namespace n3ds
 					const float x = thing.mPosition.x, y = thing.mPosition.y;
 					switch (thing.mWhat)
 					{
-						case Thing::What::ROCK:
-							if (thing.mWait == 0)
-								drawOwn(ROCK, x, y, QUEUE_FRONT, Color::WHITE, thing.mAngle);
-							break;
-
 						case Thing::What::CHIP:
 							if (gKind == Kind::FREEZER)
 								drawOwn(ICICLE, x, y, QUEUE_FRONT, Color::WHITE, thing.mAngle, Vec2f(thing.mSize * 1.4f, thing.mSize));
@@ -1972,21 +1952,38 @@ namespace n3ds
 								drawBar(x - 1.0f, y - 1.0f, 2.0f, 2.0f, Color(0.75f, 0.62f, 0.5f), QUEUE_FRONT);
 							break;
 
-						case Thing::What::CLOUD:
-							drawPart(CLOUD + std::min(thing.mAge / 5, 11), x, y, QUEUE_FRONT, false, Color(1.0f, 1.0f, 1.0f, 0.85f));
+						case Thing::What::DRILL:
+							drawDrill(thing.mState, x, y, ((thing.mAge / 2) % 3), QUEUE_FRONT);
 							break;
 
-						case Thing::What::ICICLE:
+						case Thing::What::LINK:
+							drawPart(DRILL_LINK, x, y, QUEUE_FLOOR + 2);
+							break;
+
+						case Thing::What::CLOUD:
+							if (thing.mWait == 0 && thing.mAge > 0)
+								drawPart(CLOUD + std::max(getCloudPicture(thing.mState & 3, thing.mAge), 0), x, y, QUEUE_FRONT + 1, (thing.mSpeed.x > 0.0f) == ((thing.mState & 4) != 0));
+							break;
+
+						case Thing::What::PLATFORM:
+							drawPart(PLATFORM, x, y, QUEUE_BACK, thing.mState != 0);
+							break;
+
+						case Thing::What::BOMB:
 						{
-							const float grown = (thing.mWait > 0) ? saturate((float)(44 - thing.mWait % 44) / 24.0f) : 1.0f;
-							const float wobble = (thing.mWait > 0 && thing.mWait < 22) ? ((thing.mWait & 2) ? 1.0f : -1.0f) : 0.0f;
-							drawOwn(ICICLE, x + wobble, y, QUEUE_FRONT, Color::WHITE, 0.0f, Vec2f(1.0f, grown));
+							const int step = (thing.mAge < 130) ? 8 : 3;
+							drawPart(CHARGE + ((thing.mAge >= 100) ? (thing.mAge / step) & 1 : 0), x, y, QUEUE_FRONT);
 							break;
 						}
 
-						case Thing::What::BOMB:
-							madeboss::drawProp(Prop::BOMB, x, y, QUEUE_FRONT, (thing.mAge > 50 && (thing.mAge / 4) % 2 == 0) ? Color(1.0f, 0.4f, 0.35f) : Color::WHITE, thing.mAngle, Vec2f(1.0f, 1.0f), false, 0);
+						case Thing::What::SPLASH:
+						{
+							if (thing.mWait > 0)
+								break;
+							const int picture = (thing.mAge < 4) ? 0 : (thing.mAge < 8) ? 1 : (thing.mAge < SPLASH_LASTS) ? 2 : (thing.mAge < SPLASH_LASTS + 6) ? 3 : 4;
+							drawPart(((thing.mAge & 1) ? SPLASH_THIN : SPLASH) + picture, x, y - 28.0f, QUEUE_FRONT, false, Color::WHITE, 0.0f, Vec2f(1.25f, 1.7f));
 							break;
+						}
 
 						case Thing::What::FLAMES:
 						{
@@ -2017,15 +2014,6 @@ namespace n3ds
 							drawPart(BURST + std::min(thing.mAge / 6, 4), x, y, QUEUE_FRONT);
 							break;
 
-						case Thing::What::WAVE:
-							if (gKind == Kind::THUNDER)
-							{
-								for (int k = -1; k <= 1; ++k)
-									drawSpark(x + (float)k * 7.0f, y, (k == 0) ? 24.0f : 14.0f, thing.mAge / 2 + k * 19);
-								break;
-							}
-							madeboss::drawProp(Prop::WAVE, x, y + 1.0f, QUEUE_FRONT, Color(1.0f, 1.0f, 1.0f, 0.9f), 0.0f, Vec2f(1.0f, 1.0f), thing.mSpeed.x < 0.0f, 0);
-							break;
 					}
 				}
 			}
@@ -2034,19 +2022,19 @@ namespace n3ds
 
 		const char* getName(Kind kind)
 		{
-			static const char* const NAMES[NUM_KINDS] = { "EGG DRILLER", "EGG FREEZER", "EGG GEYSER", "EGG THUNDER", "EGG CHAMPION", "EGG FORTRESS" };
+			static const char* const NAMES[NUM_KINDS] = { "EGG DRILLER", "EGG FREEZER", "EGG GEYSER", "EGG THUNDER", "BIG ARMS", "EGG FORTRESS" };
 			return NAMES[(int)kind];
 		}
 
 		const char* getGreeting(Kind kind)
 		{
-			static const char* const LINES[NUM_KINDS] = { "The DRILLER! Watch your feet! HOHOHO!", "Did you bring a SCARF, rodent?", "Can't JUMP this high, can you? HOHOHO!", "This floor is REALLY exciting! HOHOHO!", "In THIS corner: ME! The CHAMPION!", "HOP ON something! The floor is LAVA!" };
+			static const char* const LINES[NUM_KINDS] = { "The DRILL is back! Watch your head! And your feet!", "Did you bring a SCARF, rodent?", "Can't JUMP this high, can you? HOHOHO!", "You'll find me VERY attractive! HOHOHO!", "BIG ARMS! All the better to GRAB you!", "HOP ON something! The floor is LAVA!" };
 			return LINES[(int)kind];
 		}
 
 		const char* getAngryLine(Kind kind)
 		{
-			static const char* const LINES[NUM_KINDS] = { "I'll drill a hole right through YOU!", "ABSOLUTE ZERO! That's your SCORE!", "Turn up the PRESSURE!", "HIGH VOLTAGE! No more mister nice egg!", "ROUND TWO! No more RULES!", "Turn up the HEAT!" };
+			static const char* const LINES[NUM_KINDS] = { "I'll drill a hole right through YOU!", "ABSOLUTE ZERO! That's your SCORE!", "Turn up the PRESSURE!", "HIGH VOLTAGE! No more mister nice egg!", "Now I'm getting HANDS-ON!", "Turn up the HEAT!" };
 			return LINES[(int)kind];
 		}
 
@@ -2078,8 +2066,6 @@ namespace n3ds
 			gKind = kind;
 			gLeft = left;
 			gRight = right;
-			for (int k = 0; k < 3; ++k)
-				gFight.mJets[k].mX = left + (right - left) * (0.2f + 0.3f * (float)k);
 			gFight.mSide = (roll() < 0.5f) ? 1.0f : -1.0f;
 		}
 
@@ -2090,7 +2076,7 @@ namespace n3ds
 				gFrozen = 0;
 				emu().writeMemory8(0xffffb02e, 0);
 			}
-			updateSlipping(false);
+			letGo();
 			gThings.clear();
 			removeRafts();
 			gFight = Fight();
@@ -2102,17 +2088,12 @@ namespace n3ds
 			gFight.mArena = saturate((float)(gFight.mAge - 40) / 80.0f);
 			if (gFight.mAge == 42)
 				playSound((gKind == Kind::FREEZER) ? 0x7f : 0x52);
-			if (gKind == Kind::FREEZER)
-				updateSlipping(gFight.mArena >= 1.0f && isOnGround());
 			setArms(body);
 			if (gKind == Kind::FORTRESS)
 			{
 				gFight.mArena = saturate((float)(gFight.mAge - 30) / 110.0f);		// Slowly, there has to be time to get up on something
 				updateLava(nullptr);
 			}
-			gFight.mBell = std::max(gFight.mBell - 1, 0);
-			if (gKind == Kind::ARMS && gFight.mAge == 100)
-				ringBell();
 			updateThings();
 		}
 
@@ -2121,10 +2102,7 @@ namespace n3ds
 			++gFight.mAge;
 			++gFight.mTicks;
 			gFight.mArena = 1.0f;
-			gFight.mBell = std::max(gFight.mBell - 1, 0);
 			updateFrozen();
-			if (gKind == Kind::FREEZER)
-				updateSlipping(isOnGround());
 			switch (gKind)
 			{
 				case Kind::DRILLER:		updateDriller(body);	break;
@@ -2150,7 +2128,6 @@ namespace n3ds
 				gFight.mTilt *= 0.95f;
 				updateLava(nullptr);
 			}
-			gFight.mBell = std::max(gFight.mBell - 1, 0);
 			updateThings();
 		}
 
@@ -2164,37 +2141,46 @@ namespace n3ds
 			switch (gKind)
 			{
 				case Kind::DRILLER:
-					if (move == Move::UNDERGROUND)
+				{
+					if (move == Move::HIDES || move == Move::SCOUTS || body.mPosition.y > getGround(body.mPosition.x) + 6.0f)
 						return Touch::NONE;
-					if (move == Move::CHARGE && isIn(front * 60.0f, 16.0f, 18.0f, 8.0f))
-						return Touch::DANGER;
-					if ((move == Move::DIVE || (move == Move::BURST && body.mSpeed.y > 0.0f)) && isIn(0.0f, 64.0f, 8.0f, 14.0f))
-						return Touch::DANGER;
-					if (move == Move::BURST && body.mSpeed.y <= 0.0f && way.y < 0.0f && isIn(0.0f, -56.0f, 16.0f, 30.0f))
+					if (move != Move::FOLLOWS)
+						break;
+					const DrillLine& line = DRILL_LINES[gFight.mLineType[gFight.mCount]];
+					if (isIn((line.mShaft.x + line.mDrill.x) * -front, line.mShaft.y + line.mDrill.y, 6.0f, 6.0f))
 						return Touch::DANGER;
 					break;
+				}
 
 				case Kind::FREEZER:
-					if (move == Move::SLAM && body.mSpeed.y > 2.0f && isIn(0.0f, 62.0f, 22.0f, 14.0f))
-						return Touch::DANGER;
+					if (!gFight.mIsBroken && move != Move::START && isIn(0.0f, PLATFORM_AT + gFight.mReach + 12.0f, 12.0f, 3.0f) && way.y > PLATFORM_AT + gFight.mReach + 8.0f)
+						return Touch::DANGER;			// The spikes under the platform
 					break;
 
 				case Kind::GEYSER:
-					if (move == Move::TWISTER && isIn(0.0f, 40.0f, 24.0f, 4.0f) && way.y > 24.0f)
+					if (gFight.mIsCaught)
+						return Touch::NONE;
+					if ((move == Move::DIPS || move == Move::LIFTS || move == Move::TWISTER) && isIn(0.0f, 38.0f, 16.0f, 4.0f) && way.y > 26.0f)
 						return Touch::DANGER;			// The propeller, at full speed
 					break;
 
 				case Kind::THUNDER:
-					if (move == Move::BALL && isIn(0.0f, 0.0f, 26.0f, 24.0f))
-						return Touch::DANGER;			// Under power
+					for (int k = 0; k < 4; ++k)
+					{
+						// While they stand still, two are in front and behind
+						const Vec2f bulb = getBulb(body, k);
+						const bool turns = (move == Move::CHARGES || move == Move::BOLTS || move == Move::COOLS);
+						if ((turns || std::fabs(bulb.x - body.mPosition.x) > 40.0f) && isNear(bulb, 14.0f, 19.0f))
+							return Touch::DANGER;
+					}
 					break;
 
 				case Kind::ARMS:
-					if (way.y < -48.0f && isIn(front * -10.0f, -62.0f, 26.0f, 8.0f))
+					if (gFight.mIsHolding || move == Move::HIDES || move == Move::SLAMS || move == Move::LETS_GO)
+						return Touch::NONE;
+					if (way.y < -48.0f && isIn(front * -4.0f, -54.0f, 24.0f, 4.0f))
 						return Touch::DANGER;			// The spikes on the helmet
-					if (move == Move::LEAP && body.mSpeed.y > 0.0f && way.y > 20.0f && isIn(0.0f, 24.0f, 28.0f, 12.0f))
-						return Touch::DANGER;
-					return isIn(front * -10.0f, -10.0f, 34.0f, 30.0f) ? Touch::WEAK : Touch::NONE;
+					return isIn(front * -10.0f, -14.0f, 26.0f, 26.0f) ? Touch::WEAK : Touch::NONE;
 
 				default:
 					// All iron and spikes: only his own mines can hurt it
@@ -2203,35 +2189,26 @@ namespace n3ds
 			return isIn(0.0f, 0.0f, 27.0f, 22.0f) ? Touch::WEAK : Touch::NONE;
 		}
 
-		void onHit(Body& body)
+		void onHit(Body&)
 		{
-			// There's time for one more, if somebody is quick
-			switch (gFight.mMove)
-			{
-				case Move::STUCK: case Move::WALL: case Move::STANDS: case Move::TIRED: case Move::REST:
-					gFight.mRest = std::min(gFight.mRest, gFight.mTicks + 52);
-					break;
-				default:
-					break;
-			}
+			// In the middle of an attack, he flies away
+			if (gKind == Kind::ARMS && gFight.mMove == Move::SWOOPS)
+				gFight.mCount = 8;
 		}
 
 		void onAngry()
 		{
-			if (gKind == Kind::ARMS)
-				ringBell();
 		}
 
 		void onBeaten()
 		{
 			gFight.mIsOver = true;
 			thaw();
-			updateSlipping(false);
+			letGo();
+			removeObject(gFight.mPlatform);
 			gThings.clear();
-			for (Jet& jet : gFight.mJets)
-				jet.mHeight = 0.0f;
 			gFight.mOrbState = 0;
-			gFight.mFists[0].mFlies = gFight.mFists[1].mFlies = false;
+			gFight.mIsCaught = false;
 			gFight.mMove = Move::REST;
 		}
 
@@ -2253,56 +2230,49 @@ namespace n3ds
 			{
 				case Kind::DRILLER:
 				{
-					if (move == Move::UNDERGROUND)
+					if (move == Move::HIDES || move == Move::SCOUTS)
 						break;
 					const int turn = (fight.mAge / 3) % 3;
 					const float ground = getGround(x);
-					const bool isBuried = (y + 26.0f > ground);
-					const auto layer = [&](float bottom, uint16 queue)  { return (isBuried || y + bottom > ground + 4.0f) ? (uint16)(QUEUE_BURIED + (queue - QUEUE_FLOOR)) : queue; };
-					if (move == Move::CHARGE || move == Move::WALL)
-					{
-						drawPart(SHAFT_SIDE, x - 40.0f * side, y + 16.0f, QUEUE_BACK, flip, color);
-						if (move == Move::CHARGE)
-							drawPart(DRILL_SIDE + turn, x - 62.0f * side, y + 16.0f, QUEUE_BACK, flip, color);
-					}
-					else if (move == Move::BURST && body.mSpeed.y <= 0.0f)
-					{
-						drawPart(SHAFT_UP, x, y - 44.0f, layer(-24.0f, QUEUE_BACK), flip, color);
-						drawPart(DRILL_UP + turn, x, y - 72.0f, layer(-60.0f, QUEUE_BACK), flip, color);
-					}
-					else
-					{
-						drawPart(SHAFT_DOWN, x, y + 40.0f, layer(62.0f, QUEUE_BACK), flip, color);
-						if (move != Move::STUCK)
-							drawPart(DRILL_DOWN + turn, x, y + 68.0f, layer(84.0f, QUEUE_BACK), flip, color);
-					}
-					if (!isBuried)
+					const auto layer = [&](float bottom, uint16 queue)  { return (y + bottom > ground + 2.0f) ? (uint16)(QUEUE_BURIED + (queue - QUEUE_FLOOR)) : queue; };
+					const int which = (move == Move::FOLLOWS) ? fight.mLineType[fight.mCount] : 0;
+					const DrillLine& line = DRILL_LINES[which];
+					const Vec2f shaft(x + line.mShaft.x * side, y + line.mShaft.y);
+					const bool isDiagonal = (line.mWay.x != 0.0f);
+					drawDrill(which, shaft.x + line.mDrill.x * side, shaft.y + line.mDrill.y, turn, layer(line.mShaft.y + line.mDrill.y + 12.0f, QUEUE_BACK));
+					drawPart(isDiagonal ? SHAFT_DIAGONAL : (line.mWay.y > 0.0f) ? SHAFT_DOWN : SHAFT_UP, shaft.x, shaft.y, layer(line.mShaft.y + 20.0f, QUEUE_BACK), flip, color);
+					if (y + 26.0f < ground)
 						drawPilot(-6.0f, 4.0f);
 					drawPart(DRILLER_BODY, x, y, layer(26.0f, QUEUE_BODY), flip, color, 0.0f, Vec2f(1.0f, 1.0f), isWhite);
 					break;
 				}
 
 				case Kind::FREEZER:
-					if (move == Move::SLAM || move == Move::STANDS)
-						drawPart(PLATFORM, x, y + 45.0f, QUEUE_BACK, flip, color);
-					else
-						drawPart(NOZZLE, x, y + 28.0f, QUEUE_BACK, flip, color);
+					if (!fight.mIsBroken && move != Move::START && !fight.mIsOver)
+					{
+						drawPart(PLATFORM, x, y + PLATFORM_AT + fight.mReach, QUEUE_FLOOR + 4, flip, color);
+						drawPart(POLE, x, y + 24.0f + std::max(fight.mReach, 0.0f) * 0.5f, QUEUE_FLOOR + 5, flip, color);
+					}
+					drawPart(NOZZLE, x, y + 28.0f, QUEUE_BACK, flip, color);
 					drawPilot(0.0f, 0.0f);
 					drawPart(FREEZER_BODY, x, y, QUEUE_BODY, flip, color, 0.0f, Vec2f(1.0f, 1.0f), isWhite);
-					drawPart(TANK, x + 24.0f * side, y + 7.0f, QUEUE_FRONT, flip, color, 0.0f, Vec2f(1.0f, 1.0f), isWhite);
+					drawPart(fight.mIsBroken ? TANK_BROKEN : TANK, x + 24.0f * side, y + 7.0f, QUEUE_FRONT, flip, color);
 					break;
 
 				case Kind::GEYSER:
 				{
 					static const int TURNS[4] = { 0, 1, 2, 1 };
-					const bool turns = (move != Move::TIRED || (fight.mTicks % 40) < 6);
-					drawPart(PROPELLER + (turns ? TURNS[(fight.mAge / 2) % 4] : 2), x, y + 38.0f, QUEUE_BACK, flip, color);
-					if (move == Move::TWISTER && fight.mTicks > 50 && !fight.mIsOver)
+					const bool turns = (move == Move::DIPS || move == Move::LIFTS || move == Move::TWISTER);
+					drawPart(PROPELLER + (turns ? TURNS[(fight.mAge / 2) % 4] : 0), x, y + 38.0f, QUEUE_BACK, flip, color);
+					if ((move == Move::LIFTS || move == Move::TWISTER) && !fight.mIsOver)
 					{
 						const float ground = getGround(x);
-						drawWater(x + std::sin((float)fight.mAge * 0.3f) * 3.0f, y + 50.0f, ground, 0.85f * saturate((float)(fight.mTicks - 50) / 14.0f), 1.0f, QUEUE_FRONT);
+						drawWater(x + std::sin((float)fight.mAge * 0.3f) * 3.0f, y + 46.0f, ground, 0.85f, 1.0f, QUEUE_FRONT);
 						drawPart(FOAM + (fight.mAge / 4) % 3, x, ground - 8.0f, QUEUE_FRONT, false, Color(1.0f, 1.0f, 1.0f, 0.9f));
 					}
+					// The next bomb is already there
+					if (move == Move::PATROL && fight.mCount < 8 && !fight.mIsOver)
+						drawPart(CHARGE, x - 32.0f * side, y + 12.0f, QUEUE_BACK, flip, color);
 					drawPilot(0.0f, 12.0f);
 					drawPart(GUN, x, y, QUEUE_FRONT, flip, color, 0.0f, Vec2f(1.0f, 1.0f), isWhite);
 					break;
@@ -2310,55 +2280,56 @@ namespace n3ds
 
 				case Kind::THUNDER:
 				{
-					const bool isCharged = (move == Move::BALL || move == Move::BOLTS || move == Move::FLOOR);
-					if (!(move == Move::BALL && fight.mTicks >= 60))
-						drawPart((isCharged && (fight.mAge & 4)) ? ORB_WHITE : ORB, x, y + 20.0f, QUEUE_HEAD - 1, flip, color);
+					if (fight.mOrbState == 0)
+						drawPart(ORB, x, y + 20.0f, QUEUE_HEAD - 1, flip, color);
 					drawPilot(0.0f, -8.0f);
 					drawPart(THUNDER_BODY, x, y, QUEUE_BODY, flip, color, 0.0f, Vec2f(1.0f, 1.0f), isWhite);
-					if (move == Move::BALL && !fight.mIsOver)
+					if (fight.mIsOver)
+						break;
+					const bool turns = (move == Move::CHARGES || move == Move::BOLTS || move == Move::COOLS);
+					for (int k = 0; k < 4; ++k)
 					{
-						// Nobody touches it now
-						for (int k = 0; k < 4; ++k)
-						{
-							const float angle = (float)fight.mAge * 0.14f + (float)k * 1.5708f;
-							drawPart(BULB + (fight.mAge / 3) % 3, x + std::cos(angle) * 48.0f, y + std::sin(angle) * 20.0f, (std::sin(angle) > 0.0f) ? QUEUE_FRONT : QUEUE_BACK, false, color);
-						}
+						const Vec2f bulb = getBulb(body, k);
+						const uint16 queue = (std::sin(getBulbAngle(k)) >= 0.0f) ? (QUEUE_FRONT + 1) : (QUEUE_BACK - 2);
+						drawPart(BULB + (turns ? (fight.mAge / 3) % 3 : 0), bulb.x, bulb.y, queue, false, color);
+						if (move == Move::BOLTS)
+							drawPart(LIGHTNING + ((fight.mAge / 2 + k) & 1), bulb.x, bulb.y + 72.0f, queue, (fight.mAge & 4) != 0);
 					}
-					if (move == Move::BOLTS && !fight.mIsOver)
+					if (move == Move::BOLTS)
 					{
-						const int part = fight.mTicks % (body.mIsAngry ? 88 : 104);
-						const float ground = getGround(x);
-						if (part >= 58 && part < 82)
-							drawPart(LIGHTNING + ((fight.mAge / 2) & 1), x, ground - 60.0f, QUEUE_FRONT);
-						else if (part >= 40 && part < 58 && (part & 2))
-							drawBar(x - 1.0f, y + 34.0f, 2.0f, ground - y - 34.0f, Color(0.7f, 0.9f, 1.0f, 0.5f), QUEUE_FRONT);
+						for (int k = 0; k < 2; ++k)
+							drawPart(LIGHTNING + ((fight.mAge / 2 + k) & 1), x + ((k == 0) ? -12.0f : 12.0f), y + 72.0f, QUEUE_FRONT + 2, (fight.mAge & 2) != 0);
 					}
 					break;
 				}
 
 				case Kind::ARMS:
 				{
+					// Behind the edge of the ground, only the upper half can be seen
+					const bool isBuried = (y + 26.0f > getGround(getMiddle()));
+					const auto layer = [&](int queue)  { return (uint16)(isBuried ? (queue - QUEUE_FLOOR + QUEUE_BURIED + 16) : queue); };
 					for (int k = 1; k >= 0; --k)
 					{
 						const Fist& fist = fight.mFists[k];
-						const uint16 queue = (k == 0) ? (QUEUE_FRONT + 1) : (QUEUE_BACK - 4);
+						const int queue = (k == 0) ? (QUEUE_FRONT + 1) : (QUEUE_BACK - 4);
 						const float back = fist.mFacingRight ? -1.0f : 1.0f;
 						const Vec2f shoulder(x + ((k == 0) ? 24.0f : 14.0f) * side, y - ((k == 0) ? 6.0f : 14.0f));
 						const Vec2f elbow = fist.mArm + Vec2f(14.0f * back, -2.0f);
 						const Vec2f joint = shoulder + (elbow - shoulder) * 0.5f;
-						drawPart(JOINT, joint.x, joint.y, queue, fist.mFacingRight, color);
-						drawPart(FOREARM, fist.mArm.x, fist.mArm.y, queue + 1, fist.mFacingRight, (k == 0) ? color : Color(0.62f, 0.62f, 0.72f, alpha));
-						if (fist.mFlies && std::fabs(fist.mSpeed.x) > 3.0f)
-							madeboss::drawProp(Prop::FLAME, fist.mPosition.x + 34.0f * back, fist.mPosition.y, queue + 2, color, (fist.mSpeed.x < 0.0f) ? 1.5708f : -1.5708f, Vec2f(1.0f, 1.1f), false, fight.mAge);
-						drawPart((k == 0) ? FIST : FIST_BACK, fist.mPosition.x, fist.mPosition.y, queue + 2, fist.mFacingRight, color);
+						drawPart(JOINT, joint.x, joint.y, layer(queue), fist.mFacingRight, color);
+						drawPart(FOREARM, fist.mArm.x, fist.mArm.y, layer(queue + 1), fist.mFacingRight, (k == 0) ? color : Color(0.62f, 0.62f, 0.72f, alpha));
+						// It opens and closes
+						static const uint8 HANDS[5] = { 0, 1, 2, 1, 0 };
+						const int hand = HANDS[(fight.mAge / 8) % 5];
+						drawPart((k == 0) ? (fight.mIsHolding ? (int)FIST_HOLDS : FIST + hand) : (fight.mIsHolding ? (int)FIST_BACK_HOLDS : FIST_BACK + hand), fist.mPosition.x, fist.mPosition.y, layer(queue + 2), fist.mFacingRight, color);
 					}
 					// As in Launch Base: he sits in the Egg Mobile, and the armor goes around it
 					if ((fight.mAge & 1) != 0 && !fight.mIsOver)
-						drawPart(EXHAUST, x + 56.0f * side, y - 20.0f, QUEUE_BACK, flip, color);
-					drawPart(ARMS_INSIDE, x, y - 24.0f, QUEUE_BACK, flip, color);
-					drawHead(0.0f, -28.0f);
-					drawKey(isWhite ? gWhites[PILOT] : gKeys[PILOT][0], x, y, QUEUE_HEAD, flip, color, 0.0f, Vec2f(1.0f, 1.0f));
-					drawPart(ARMS_BODY, x + 12.0f * side, y - 20.0f, QUEUE_BODY, flip, color, 0.0f, Vec2f(1.0f, 1.0f), isWhite);
+						drawPart(EXHAUST, x + 56.0f * side, y - 20.0f, layer(QUEUE_BACK), flip, color);
+					drawPart(ARMS_INSIDE, x, y - 24.0f, layer(QUEUE_BACK), flip, color);
+					drawKey(gKeys[PILOT][1 + face], x, y - 28.0f, layer(QUEUE_HEAD - 1), flip, color, 0.0f, Vec2f(1.0f, 1.0f));
+					drawKey(isWhite ? gWhites[PILOT] : gKeys[PILOT][0], x, y, layer(QUEUE_HEAD), flip, color, 0.0f, Vec2f(1.0f, 1.0f));
+					drawPart(ARMS_BODY, x + 12.0f * side, y - 20.0f, layer(QUEUE_BODY), flip, color, 0.0f, Vec2f(1.0f, 1.0f), isWhite);
 					break;
 				}
 
@@ -2371,8 +2342,8 @@ namespace n3ds
 					break;
 			}
 
-			if (gKind == Kind::THUNDER && move == Move::BALL && fight.mOrbState != 0)
-				drawPart((fight.mAge & 4) ? ORB : ORB_WHITE, fight.mOrb.x, fight.mOrb.y, QUEUE_FRONT + 1);
+			if (gKind == Kind::THUNDER && fight.mOrbState != 0)
+				drawPart(((move == Move::CHARGES || move == Move::BOLTS || move == Move::COOLS) && (fight.mAge & 4)) ? ORB_WHITE : ORB, fight.mOrb.x, fight.mOrb.y, QUEUE_FRONT - 1);
 		}
 
 		void drawArena()
@@ -2393,10 +2364,8 @@ namespace n3ds
 			switch (gKind)
 			{
 				case Kind::DRILLER:
-					if (fight.mMove == Move::UNDERGROUND)
-						drawOwn(CRACK, fight.mAim.x + ((fight.mAge & 2) ? 1.0f : -1.0f), getGround(fight.mAim.x) + 1.0f, QUEUE_FRONT, Color::WHITE, 0.0f, Vec2f(1.0f, 0.8f + 0.25f * std::sin((float)fight.mAge * 0.5f)));
-					else if (fight.mMove == Move::STUCK)
-						drawOwn(CRACK, fight.mAim.x, getGround(fight.mAim.x) + 1.0f, QUEUE_FRONT);
+					if (fight.mFrom.y > 0.0f)
+						drawOwn(CRACK, fight.mFrom.x, getGround(fight.mFrom.x) + 1.0f, QUEUE_FRONT);
 					break;
 
 				case Kind::FREEZER:
@@ -2423,64 +2392,20 @@ namespace n3ds
 				}
 
 				case Kind::GEYSER:
-					for (const Jet& jet : fight.mJets)
+				{
+					// It's shallow, but there's enough of it for a whirlpool
+					const int count = (int)std::ceil(width / 32.0f);
+					for (int k = 0; k < count; ++k)
 					{
-						const float ground = getGround(jet.mX);
-						drawOwn(VENT, jet.mX, ground + (1.0f - there) * 10.0f, QUEUE_FLOOR + 1, Color(1.0f, 1.0f, 1.0f, there));
-						if (jet.mHeight > 10.0f)
-						{
-							drawWater(jet.mX, ground - jet.mHeight, ground, 0.8f, 1.1f, QUEUE_FLOOR + 2);
-							drawPart(FOAM + (fight.mAge / 4) % 3, jet.mX, ground - jet.mHeight - 2.0f, QUEUE_FRONT, false, Color(1.0f, 1.0f, 1.0f, 0.9f));
-						}
+						const float x = left + 16.0f + (float)k * 32.0f;
+						drawPart(SURFACE + ((fight.mAge / 5) % 3), x, getGround(x) + 3.0f + (1.0f - there) * 14.0f, QUEUE_FRONT + 3, false, Color(1.0f, 1.0f, 1.0f, 0.62f * there));
 					}
 					break;
+				}
 
 				case Kind::THUNDER:
-				{
-					const float plate = getPlateWidth();
-					const int part = fight.mTicks % (PLATE_WARNS + PLATE_LASTS + 16);
-					for (int k = 0; k < PLATES; ++k)
-					{
-						const float x = gLeft + ((float)k + 0.5f) * plate;
-						const float ground = getGround(x);
-						const bool isHot = (fight.mMove == Move::FLOOR && fight.mHot[k] && fight.mTicks > 0);
-						const bool live = isHot && part >= PLATE_WARNS && part < PLATE_WARNS + PLATE_LASTS;
-						const bool warns = isHot && part < PLATE_WARNS && ((part / ((part > 40) ? 4 : 8)) & 1) == 0;
-						drawOwn((live || warns) ? PLATE_LIT : PLATE, x, ground + (1.0f - there) * 14.0f, QUEUE_FLOOR + 1, Color(1.0f, 1.0f, 1.0f, there));
-						if (!live)
-							continue;
-						// Sparks jump from one place to another
-						for (int s = 0; s < 6; ++s)
-						{
-							const int turn = fight.mAge / 3 + s * 17 + k * 31;
-							drawSpark(x - plate * 0.5f + 6.0f + getNoise(turn, s) * (plate - 12.0f), ground, 26.0f, turn + s);
-						}
-					}
-					break;
-				}
-
 				case Kind::ARMS:
-				{
-					// The ring: two posts and three ropes behind everybody
-					const float ground = getGround(getMiddle());
-					const float down = (1.0f - there) * 70.0f;
-					static const float HEIGHTS[3] = { 18.0f, 36.0f, 54.0f };
-					for (int rope = 0; rope < 3; ++rope)
-					{
-						const float y = ground - HEIGHTS[rope] + down;
-						if (y > ground - 4.0f)
-							continue;
-						const Color color = (rope == 0) ? Color(0.3f, 0.45f, 1.0f) : (rope == 1) ? Color(1.0f, 1.0f, 1.0f) : Color(1.0f, 0.25f, 0.25f);
-						drawBar(gLeft + 8.0f, y, gRight - gLeft - 16.0f, 2.0f, color, QUEUE_FLOOR);
-						drawBar(gLeft + 8.0f, y + 2.0f, gRight - gLeft - 16.0f, 1.0f, Color(color.r * 0.5f, color.g * 0.5f, color.b * 0.5f), QUEUE_FLOOR);
-					}
-					if (down < 40.0f)
-					{
-						drawOwn(POST, gLeft + 8.0f, ground + 1.0f, QUEUE_FLOOR + 1, Color(1.0f, 1.0f, 1.0f, there), 0.0f, Vec2f(1.0f, there));
-						drawOwn(POST, gRight - 8.0f, ground + 1.0f, QUEUE_FLOOR + 1, Color(1.0f, 1.0f, 1.0f, there), 0.0f, Vec2f(1.0f, there));
-					}
 					break;
-				}
 
 				default:
 				{
@@ -2509,13 +2434,6 @@ namespace n3ds
 		{
 			if (gFrozen > 0 && (gFrozen / 6) % 2 == 0)
 				drawer.printText(global::mSonicFontC, Recti(0, height / 2 - 40, width, 18), "MASH THE BUTTONS", 5, Color(0.75f, 0.95f, 1.0f));
-			if (gKind == Kind::ARMS && gFight.mBell > 0)
-			{
-				const float alpha = saturate((float)gFight.mBell / 14.0f);
-				const bool fights = (gFight.mBell < 46);
-				const int shake = (gFight.mBell > 100) ? ((gFight.mBell & 1) ? 3 : -3) : 0;
-				drawer.printText(global::mSonicFontC, Recti(shake, height / 2 - 34, width, 18), fights ? String("FIGHT") : String(0, "ROUND %d", gFight.mRoundNumber), 5, fights ? Color(1.0f, 0.35f, 0.25f, alpha) : Color(1.0f, 0.9f, 0.3f, alpha));
-			}
 		}
 	}
 }
