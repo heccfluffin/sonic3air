@@ -3756,7 +3756,7 @@ void check(bool condition, const std::string& what)
 			const std::vector<uint8_t> bytes5 = makeNote(browsing);
 			check(readNote(bytes5.data(), bytes5.size(), received) && describePlace(received) == "Eggspionage: in the lobby", "... and in its lobby");
 			bool allFit = true;
-			for (int k = 0; k < 4 * spygame::NUM_MAPS; ++k)
+			for (int k = 0; k < 4 * n3ds::spygame::NUM_MAPS; ++k)
 			{
 				for (const Place place : { Place::SPYGAME, Place::HIDE_AND_SEEK })
 				{
