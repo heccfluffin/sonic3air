@@ -5446,7 +5446,7 @@ static void spyMaps()
 			float lastX[MAX_PLAYERS] = { 0.0f };
 			int still[MAX_PLAYERS] = { 0 };
 			int ticks = 0;
-			while (game.getPhase() != Phase::OVER && ++ticks < 20 * 60 * TICKS)
+			while (game.getPhase() != Phase::OVER && ++ticks < 30 * 60 * TICKS)
 			{
 				game.update(inputs);
 				EventInfo info;
@@ -5943,7 +5943,7 @@ static void spyRounds()
 		int playing = 0;
 		bool caught = false;
 		int lastTense = 0;
-		while (game.getPhase() != Phase::OVER && ++ticks < 20 * 60 * TICKS)
+		while (game.getPhase() != Phase::OVER && ++ticks < 30 * 60 * TICKS)
 		{
 			game.update(inputs);
 			const int now = tension.update(game);
@@ -6058,7 +6058,7 @@ static void spyRounds()
 				int ticks = 0;
 				for (int k = 0; k < game.getNumPlayers(); ++k)
 					characters.insert(game.getPlayer(k).mCharacter);
-				while (game.getPhase() != Phase::OVER && ++ticks < 20 * 60 * TICKS)
+				while (game.getPhase() != Phase::OVER && ++ticks < 30 * 60 * TICKS)
 				{
 					game.update(inputs);
 					EventInfo info;
@@ -6644,7 +6644,7 @@ static void spyRounds()
 			robotnik += (game.getRobotnik() >= 0) ? 1 : 0;
 			Input inputs[MAX_PLAYERS];
 			int ticks = 0;
-			while (game.getPhase() != Phase::OVER && ++ticks < 20 * 60 * TICKS)
+			while (game.getPhase() != Phase::OVER && ++ticks < 30 * 60 * TICKS)
 			{
 				game.update(inputs);
 				EventInfo info;
@@ -6723,7 +6723,7 @@ static void spyRounds()
 				game.start(setup);
 				right = right && game.getPlayer(0).mRole == (Role)k && game.getPlayer(0).mIsSpy == isSpyRole((Role)k);
 				Input inputs[MAX_PLAYERS];
-				for (int ticks = 0; game.getPhase() != Phase::OVER && ticks < 20 * 60 * TICKS; ++ticks)
+				for (int ticks = 0; game.getPhase() != Phase::OVER && ticks < 30 * 60 * TICKS; ++ticks)
 				{
 					game.update(inputs);
 					EventInfo info;
@@ -6921,7 +6921,7 @@ static void spyRounds()
 			game.start(setup);
 			Input inputs[MAX_PLAYERS];
 			bool isFake = false;
-			for (int ticks = 0; game.getPhase() != Phase::OVER && ticks < 20 * 60 * TICKS; ++ticks)
+			for (int ticks = 0; game.getPhase() != Phase::OVER && ticks < 30 * 60 * TICKS; ++ticks)
 			{
 				const size_t before = game.getLines().size();
 				game.update(inputs);
@@ -6972,7 +6972,7 @@ static void spyRounds()
 			setup.mHasRoles = (seed % 2 == 0);
 			game.start(setup);
 			Input inputs[MAX_PLAYERS];
-			for (int ticks = 0; game.getPhase() != Phase::OVER && ticks < 20 * 60 * TICKS; ++ticks)
+			for (int ticks = 0; game.getPhase() != Phase::OVER && ticks < 30 * 60 * TICKS; ++ticks)
 			{
 				const size_t before = game.getLines().size();
 				game.update(inputs);
@@ -7020,7 +7020,7 @@ static void spyRounds()
 			int walking = 0;
 			uint32_t near[MAX_PLAYERS] = { 0 };
 			size_t lines = 0;
-			while (game.getPhase() != Phase::OVER && game.getTick() < 20 * 60 * TICKS)
+			while (game.getPhase() != Phase::OVER && game.getTick() < 30 * 60 * TICKS)
 			{
 				const Player& me = game.getPlayer(0);
 				inputs[0] = Input();

@@ -6526,7 +6526,7 @@ namespace n3ds
 				reasons.push_back(Say::STALKS);
 			if (who == mCaller && mMeetingPlace >= 0)
 				reasons.push_back((random(2) == 0) ? Say::SELFREPORT : Say::QUICK);
-			if (mind.mSeen[who].mTogether > 9 * TICKS && mind.mBonds[who] > -0.2f)
+			if (mind.mSeen[who].mTogether > 6 * TICKS && mind.mBonds[who] > -0.2f)
 				reasons.push_back(Say::MARINATE);
 			if (isHunter(bot) ? (random(5) == 0) : (mind.mSeenWork[who] && isHunter(who) && mind.mSuspicion[who] > 0.45f && random(2) == 0))
 				reasons.push_back(Say::FAKEWORK);
@@ -7273,7 +7273,7 @@ namespace n3ds
 				}
 				case Say::ASK_ME:
 				{
-					const bool likes = isHunter(bot) ? (mind.mBonds[from] > -0.3f) : (mind.mSuspicion[from] < 0.34f);
+					const bool likes = isHunter(bot) ? (mind.mBonds[from] > -0.3f) : (mind.mSuspicion[from] < 0.27f);
 					addLine(bot, likes ? Say::YESYOU : Say::NOTYOU, from, -1);
 					break;
 				}
@@ -8172,11 +8172,13 @@ namespace n3ds
 			}
 			if ((line.mSay == Say::SAW || line.mSay == Say::HEADING || line.mSay == Say::WITNESS || line.mSay == Say::NEAR || line.mSay == Say::VENTED) && isNew && mind.mSeen[who].mTogether > 9 * TICKS && line.mPlace != player.getRoom())
 				catchLie(0.12f, Say::WASWITHME, who);			// But that one was with me!
-			if (isClaim(line.mSay) && line.mSay != Say::PASSING && mHabits[from].mAlibis[line.mPlace] >= 2 && mMinds[from].mClaim < 0 && nullptr == findNote(bot, from, line.mPlace, 20 * TICKS))
+			if (isClaim(line.mSay) && line.mSay != Say::PASSING && mHabits[from].mAlibis[line.mPlace] >= 1 && mMinds[from].mClaim < 0 && nullptr == findNote(bot, from, line.mPlace, 20 * TICKS))
 			{
 				// That one again?
-				suspect(bot, from, 0.05f * (float)std::min(mHabits[from].mAlibis[line.mPlace], 4));
-				if (random(2) == 0)
+				const bool isOften = (mHabits[from].mAlibis[line.mPlace] >= 2);
+				if (isOften)
+					suspect(bot, from, 0.05f * (float)std::min(mHabits[from].mAlibis[line.mPlace], 4));
+				if (random(isOften ? 2 : 4) == 0)
 					mind.mBored = from;
 			}
 			// What they've seen for themselves of the one it's about
