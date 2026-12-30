@@ -42,6 +42,8 @@ namespace n3ds
 			int gGateX = 0;
 			std::vector<madeact::RomPatch> gOwnRom;		// What was there before
 			std::vector<uint16> gTileWords;
+			std::vector<int> gPiecesOf[256];	// For each number: which new pieces have it, from left to right
+			int gPieceColumn = -1;				// Where the camera was the last time
 			int gArrivalHeight = 0;
 			int gGateFrames = 0;		// Since the character went through
 			bool gIsPosing = false;
@@ -431,15 +433,50 @@ namespace n3ds
 				emulatorInterface.writeMemory8(character + 0x3d, 0);
 			}
 
+			void sortPieces()
+			{
+				for (std::vector<int>& pieces : gPiecesOf)
+					pieces.clear();
+				for (size_t k = 0; k < gAct.mPieceNumbers.size(); ++k)
+					gPiecesOf[gAct.mPieceNumbers[k]].push_back((int)k);
+				gPieceColumn = -1;
+			}
+
+			// The game only has 256 different pieces, and an act is made of more than that: the ones that are in the RAM are those around the camera. The
+			// others with the same number are at least "PIECES_APART" columns away, so nobody ever sees one of them change
+			void updatePieces(int column)
+			{
+				uint8* ram = emu().getRam();
+				for (int number = 0; number < 256; ++number)
+				{
+					const std::vector<int>& pieces = gPiecesOf[number];
+					if (pieces.empty())
+						continue;
+					size_t index = pieces.size() - 1;
+					while (index > 0 && column * 2 < gAct.mPieceColumns[(size_t)pieces[index - 1]].second + gAct.mPieceColumns[(size_t)pieces[index]].first)
+						--index;
+					const uint8* data = &gAct.mPieces[(size_t)pieces[index] * 128];
+					if (memcmp(ram + number * 128, data, 128) != 0)
+						memcpy(ram + number * 128, data, 128);
+				}
+				gPieceColumn = column;
+			}
+
+			void updatePieces()
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				if (gAct.mPieceNumbers.empty() || emulatorInterface.readMemory8(0xfffff600) != 0x0c || emulatorInterface.readMemory16(0xfffffe10) != ((gAct.mZone << 8) | gAct.mAct))
+					return;
+				const int column = (emulatorInterface.readMemory16(0xffffee78) + VideoOut::instance().getScreenWidth() / 2) / madeact::PIECE;
+				if (column != gPieceColumn || (gFrames & 7) == 0)			// Now and then in any case: a loaded state or a rewound game has those of another time
+					updatePieces(column);
+			}
+
 			void addPieces()
 			{
 				// The zone's own pieces have just been unpacked to the start of the RAM: the new ones take the place of some that aren't needed
-				for (size_t k = 0; k < gAct.mPieceNumbers.size(); ++k)
-				{
-					const uint32 address = 0xffff0000 + (uint32)gAct.mPieceNumbers[k] * 128;
-					for (uint32 i = 0; i < 128; ++i)
-						emu().writeMemory8(address + i, gAct.mPieces[k * 128 + i]);
-				}
+				const int x = (emu().readMemory8(0xfffffe2a) != 0) ? emu().readMemory16(0xfffffe2e) : gAct.mStartX;
+				updatePieces(x / madeact::PIECE);
 				for (size_t k = 0; k < gAct.mBlockNumbers.size(); ++k)
 				{
 					for (uint32 i = 0; i < 8; ++i)
@@ -529,6 +566,7 @@ namespace n3ds
 				gTileWords[k] = (uint16)((gAct.mTiles[k * 2] << 8) | gAct.mTiles[k * 2 + 1]);
 			restoreLimits();
 			setLimits();
+			sortPieces();
 			std::vector<uint8> objects;
 			for (const madeact::Object& object : gAct.mObjects)
 			{
@@ -756,6 +794,7 @@ namespace n3ds
 			++gFrames;
 			if (gGateFrames > 0)
 				++gGateFrames;
+			updatePieces();
 			updateWinPose();
 			setHue(gAct.mHue);
 			if (gAct.mLoopWidth == 0)

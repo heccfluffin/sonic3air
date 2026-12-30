@@ -13,6 +13,7 @@
 
 #include <stdint.h>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -207,6 +208,9 @@ namespace n3ds
 			std::vector<uint8_t> mLayout;
 			std::vector<uint8_t> mPieces;		// New pieces, 128 bytes each...
 			std::vector<uint8_t> mPieceNumbers;	// ... and which of the zone's own ones they take the place of (not needed in this act)
+			std::vector<std::pair<int16_t, int16_t>> mPieceColumns;		// Where they are, from the first to the last one: in between others with the same number
+			static const int PIECES_APART = 16;	// So many columns are between two with the same number at least
+			int mNumbersUsed = 0;
 			std::vector<uint8_t> mBlockData;	// The same for blocks, 8 bytes each
 			std::vector<uint16_t> mBlockNumbers;
 
