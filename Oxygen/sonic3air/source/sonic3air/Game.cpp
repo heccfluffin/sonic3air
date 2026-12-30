@@ -1365,7 +1365,8 @@ void Game::updateStartingShield()
 	if (emulatorInterface.readMemory8(0xffffb000 + 0x2b) & 0x71)		// char.bonus.ALL_SHIELDS
 		return;
 	n3ds::shop::Data& shop = n3ds::shop::get();
-	giveShield(shop.mSelectedShield);
+	if (!giveShield(shop.mSelectedShield))
+		return;
 
 	// Only those that were really given count
 	shop.mShieldUses = std::max(shop.mShieldUses - 1, 0);

@@ -26,7 +26,7 @@
 - Act Machine: A loading screen while an act is being made, in co-op as well
 - Act Machine: The box with the parachute bombs sits in the ground now, not on top of it
 - Act Machine: No more gaps under the edges of cliffs in the Act Machine, and the pulley lift has the pole it climbs
-- Shop: Starting shields come in threes! 10 Play Coins for three of them, and only those you really get are used up. Bought it when it still cost 50? Then you have 15.
+- Shop: Starting shields come in threes! 10 Play Coins for three of them, and only those you really get are used up. If yours never showed up: the classic one needs Shields in the options to include it, and the menu tells you now. Bought it when it still cost 50? Then you have 15.
 - Fixed: Whoever takes over your boss throws BROWN logs now, not pistachio ones, and the falling rocks and missiles have their real colors, too
 
 ## b170 | Dec 30, 2026

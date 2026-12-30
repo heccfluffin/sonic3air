@@ -643,6 +643,9 @@ namespace
 		const char* mDescription;
 		Color mColor;
 	};
+	// The classic one only exists if the options include it
+	bool hasClassicShields()  { return Game::instance().getSetting(SharedDatabase::Setting::SETTING_SHIELD_TYPES, false) != 1; }
+
 	const ShieldInfo SHIELDS[n3ds::shop::_NUM_SHIELDS] =
 	{
 		{ "Off",			  "No starting shield.",														  rgb(90, 90, 100) },
@@ -3021,7 +3024,7 @@ void N3DSMenu::buySelected()
 				break;
 			}
 			if (!shop.mOwnsShield)
-				shop.mSelectedShield = n3ds::shop::SHIELD_CLASSIC;
+				shop.mSelectedShield = hasClassicShields() ? n3ds::shop::SHIELD_CLASSIC : n3ds::shop::SHIELD_BUBBLE;		// One that works everywhere
 			shop.mOwnsShield = true;
 			shop.mShieldUses = std::min(shop.mShieldUses + n3ds::shop::SHIELD_USES, n3ds::shop::MOST_SHIELD_USES);
 			n3ds::shop::save();
@@ -4816,7 +4819,12 @@ void N3DSMenu::render()
 					else
 					{
 						description = SHIELDS[shield].mDescription;
-						if (shop.mSelectedShield == shield && shield != n3ds::shop::SHIELD_OFF)
+						if (shop.mSelectedShield == shield && shield == n3ds::shop::SHIELD_CLASSIC && !hasClassicShields())
+						{
+							status = "OFF IN OPTIONS";
+							statusColor = Color(1.0f, 0.6f, 0.4f, tabAlpha);
+						}
+						else if (shop.mSelectedShield == shield && shield != n3ds::shop::SHIELD_OFF)
 						{
 							status = (shop.mShieldUses > 0) ? String(0, "%d LEFT", shop.mShieldUses).toStdString() : "NONE LEFT";
 							statusColor = (shop.mShieldUses > 0) ? Color(0.4f, 1.0f, 1.0f, tabAlpha) : Color(1.0f, 0.6f, 0.4f, tabAlpha);
