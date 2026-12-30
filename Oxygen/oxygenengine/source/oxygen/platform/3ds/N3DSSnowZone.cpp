@@ -287,6 +287,9 @@ namespace n3ds
 					for (int x = TEXTURE / 2; x < TEXTURE; ++x)
 						texture[(size_t)(y * TEXTURE + x)] = texture[(size_t)(y * TEXTURE + TEXTURE - 1 - x)];
 				}
+				// And even upside down
+				for (int y = TEXTURE / 2; y < TEXTURE && simple >= 3; ++y)
+					std::copy_n(texture.begin() + (TEXTURE - 1 - y) * TEXTURE, TEXTURE, texture.begin() + y * TEXTURE);
 			}
 
 			// Below a loop, the generator doesn't know where the ground is: the way through it, followed from both sides
@@ -517,6 +520,39 @@ namespace n3ds
 				blockKeys.erase(it);
 				++blockPlaces[number].mAge;
 			};
+			// When all numbers are taken, the one that hasn't been there for longest is next. Looking for it every single time takes far too long, so that's done for many at once
+			struct Oldest
+			{
+				std::vector<std::pair<int, uint16_t>> mWaiting;		// Since when, and the number: the oldest one is the last
+				uint16_t pick(const std::vector<uint16_t>& all, const std::vector<Place>& places, int now)
+				{
+					for (int tries = 0; tries < 2; ++tries)
+					{
+						while (!mWaiting.empty())
+						{
+							const std::pair<int, uint16_t> one = mWaiting.back();
+							mWaiting.pop_back();
+							if (places[one.second].mLast == one.first)
+								return one.second;
+						}
+						if (tries == 0)
+						{
+							for (size_t k = all.size(); k > 0; --k)
+							{
+								if (places[all[k - 1]].mLast + Act::PIECES_APART <= now)
+									mWaiting.push_back(std::make_pair(places[all[k - 1]].mLast, all[k - 1]));
+							}
+							std::stable_sort(mWaiting.begin(), mWaiting.end(), [](const std::pair<int, uint16_t>& a, const std::pair<int, uint16_t>& b)  { return a.first > b.first; });
+						}
+					}
+					return 0;
+				}
+			};
+			Oldest oldPatterns, oldBlocks;
+			std::vector<uint16_t> allBlocks;
+			for (int k = FIRST_BLOCK; k <= LAST_BLOCK; ++k)
+				allBlocks.push_back((uint16_t)k);
+			std::vector<std::vector<uint16_t>> patternUsers(0x800);
 			act.mTiles.clear();
 			act.mTileNumbers.clear();
 			act.mBlockData.clear();
@@ -563,25 +599,20 @@ namespace n3ds
 				}
 				else
 				{
-					for (const uint16_t other : freePatterns)
-						number = (patternPlaces[other].mLast + Act::PIECES_APART <= now && (number == 0 || patternPlaces[other].mLast < patternPlaces[number].mLast)) ? other : number;
+					number = oldPatterns.pick(freePatterns, patternPlaces, now);
 					if (number == 0)
 					{
 						isTooMuch = true;
 						return 0;
 					}
 					patterns.erase(patternKeys[number]);
-					std::vector<uint16_t> gone;
-					for (const auto& pair : blockKeys)
+					for (const uint16_t block : patternUsers[number])
 					{
-						for (int k = 0; k < 4; ++k)
-						{
-							if ((pair.second[(size_t)k] & 0x7ff) == number && (gone.empty() || gone.back() != pair.first))
-								gone.push_back(pair.first);
-						}
+						const auto user = blockKeys.find(block);
+						if (user != blockKeys.end() && std::any_of(user->second.begin(), user->second.begin() + 4, [number](uint16_t one)  { return (one & 0x7ff) == number; }))
+							forgetBlock(block);
 					}
-					for (const uint16_t block : gone)
-						forgetBlock(block);
+					patternUsers[number].clear();
 				}
 				patterns[key] = number;
 				patternKeys[number] = key;
@@ -619,8 +650,7 @@ namespace n3ds
 				}
 				else
 				{
-					for (uint16_t other = FIRST_BLOCK; other <= LAST_BLOCK; ++other)
-						number = (blockPlaces[other].mLast + Act::PIECES_APART <= now && (number == 0 || blockPlaces[other].mLast < blockPlaces[number].mLast)) ? other : number;
+					number = oldBlocks.pick(allBlocks, blockPlaces, now);
 					if (number == 0)
 					{
 						isTooMuch = true;
@@ -630,6 +660,11 @@ namespace n3ds
 				}
 				blocks[key] = number;
 				blockKeys[number] = key;
+				for (int k = 0; k < 4; ++k)
+				{
+					if ((key[(size_t)k] & 0x7ff) != 0)
+						patternUsers[key[(size_t)k] & 0x7ff].push_back(number);
+				}
 				blockPlaces[number].mPart = (int)act.mBlockNumbers.size();
 				blockPlaces[number].mLast = now;
 				act.mBlockColumns.push_back(std::make_pair((int16_t)now, (int16_t)now));
@@ -696,6 +731,8 @@ namespace n3ds
 					std::swap(strips[1], strips[2]);
 					loadStrip(strips[2], x + 1);
 				}
+				if (isTooMuch)
+					return false;
 				now = x / BLOCKS;
 				const Strip& strip = strips[1];
 				for (int y = 0; y < height; ++y)
@@ -851,7 +888,7 @@ namespace n3ds
 		{
 			// With a bit less of everything if it's too much for the Mega Drive's memory
 			const std::vector<madeact::Behind> fronts = act.mFronts;
-			for (int simple = 0; simple < 3; ++simple)
+			for (int simple = 0; simple < 4; ++simple)
 			{
 				act.mFronts = fronts;
 				if (paintLand(act, source, look, simple))

@@ -892,6 +892,8 @@ namespace n3ds
 				{
 					int16_t mStrip = 0;
 					int8_t mDown = 0;				// In blocks
+					int8_t mTilt = 0;			// Down to the right, if positive. Together with the next one, that's what "weave" looks at all the time
+					uint8_t mWayOut = 99;
 				};
 				struct Strip
 				{
@@ -1048,6 +1050,11 @@ namespace n3ds
 								mWayOut[k] = (uint8_t)n;
 						}
 					}
+					for (Strip& strip : mStrips)
+					{
+						for (Next& next : strip.mNext)
+							next.mWayOut = mWayOut[(size_t)next.mStrip];
+					}
 				}
 
 				// What's at the right end of that land, with its surface at that height
@@ -1121,16 +1128,18 @@ namespace n3ds
 								left = (direction == 0) ? random.between(1, 5) : random.between(character.mRunLeast, character.mRunMost);
 							}
 							int total = 0;
+							const int blocksLeft = std::max(most * BLOCKS - 1 - x, 0);
 							weights.assign(own->mNext.size(), 0);
 							for (size_t k = 0; k < own->mNext.size(); ++k)
 							{
 								const Next& next = own->mNext[k];
-								const Strip& other = mStrips[(size_t)next.mStrip];
-								const int tilt = other.mRight - other.mLeft;
-								if (mWayOut[(size_t)next.mStrip] > std::max(most * BLOCKS - 1 - x, 0) || std::abs(tilt) > 17 || (tilt < -9 && climb > 80) || (y + next.mDown) * BLOCK < highest || (y + next.mDown) * BLOCK > lowest)
+								const int tilt = next.mTilt;
+								if (next.mWayOut > blocksLeft || std::abs(tilt) > 17 || (tilt < -9 && climb > 80) || (y + next.mDown) * BLOCK < highest || (y + next.mDown) * BLOCK > lowest)
 									continue;
 								int weight = (direction == 0) ? ((std::abs(tilt) <= 1) ? 40 : 8) : (tilt * direction > 1) ? (40 + std::abs(tilt) * 6) : (tilt * direction < -1) ? 3 : 10;
-								weight = weight * 6 / (6 + visits[(size_t)next.mStrip] * 5);
+								const int before = visits[(size_t)next.mStrip];
+								if (before > 0)
+									weight = weight * 6 / (6 + before * 5);
 								if (!isGood(next.mStrip, x, y + next.mDown))
 									weight = (weight + 5) / 6;
 								weights[k] = std::max(weight, 1);
@@ -1237,6 +1246,9 @@ namespace n3ds
 						Next next;
 						next.mStrip = (int16_t)k;
 						next.mDown = (int8_t)down;
+						next.mTilt = (int8_t)std::max(-99, std::min(right.mRight - right.mLeft, 99));
+						if (k < mWayOut.size())
+							next.mWayOut = mWayOut[k];
 						left.mNext.push_back(next);
 					}
 				}
@@ -5079,6 +5091,33 @@ namespace n3ds
 				}
 				int mLastWays[2] = { -1, -1 };
 
+				// Most places are too narrow, and having a look first is a lot quicker than building something for nothing. Roughly the same as "fits", which knows it exactly
+				bool mayFit(int layer, int column, int to, int y, int count)
+				{
+					const int ROOM = 126, EDGE = 64;
+					if (column + count > to)
+						return false;
+					const int from = column * PIECE + EDGE, end = (column + count) * PIECE;
+					for (int x = from; x < end; x += 32)
+					{
+						const int support = getSupport(layer, x);
+						const int underside = y + ((x < from + 96) ? 112 : 80);
+						if (support < 0 || support - underside < ROOM || (mAct.mGround[(size_t)x] < 0 && nullptr == getPit(x)) || !isClear(x, x, y - 80, underside + ROOM - 20) || isInArea(x, x, y - 20, underside - 20))
+							return false;
+					}
+					for (int away = 4; away < 116; away += 8)
+					{
+						for (const int x : { from - away, end + away })
+						{
+							if (x < 0 || x >= (int)mAct.mGround.size())
+								continue;
+							if (isInTheWay(mAct.mGround[(size_t)x], y + 16, y + 100) || (layer == 1 && mAct.mSurface[0][(size_t)x] >= 0 && isInTheWay(mAct.mSurface[0][(size_t)x], y + 16, y + 100)))
+								return false;
+						}
+					}
+					return true;
+				}
+
 				// One more island behind the one that ends at "before". Moves the column to where there's room for something else again
 				bool addNext(int layer, int base, int& column, int to, int& before, int height = -1, bool isOnPillars = false)
 				{
@@ -5087,6 +5126,7 @@ namespace n3ds
 					if (!isBehindChain)
 						height = mAct.mSurface[layer][(size_t)before];
 					const int nearest = before / PIECE + 1;
+					int built = 0;
 					for (int tries = 0; tries < 30; ++tries)
 					{
 						const int one = nearest + (((tries & 1) != 0) ? 1 : 0);
@@ -5095,6 +5135,10 @@ namespace n3ds
 						Island island;
 						const int count = (tries < 10) ? mRandom.between(style.mShortest + 1, style.mLongest + 3) : (tries < 20) ? mRandom.between(3, 5) : mRandom.between(2, 3);
 						const int y = std::max(base - 112, std::min(height + mRandom.between(-3, 5) * 16, base + 112));
+						if (one * PIECE - before > 196 || !mayFit(layer, one, to, y, isOnPillars ? 3 : count))
+							continue;
+						if (++built > 10)
+							return false;
 						if (!makeIsland(island, y, isOnPillars ? 3 : count, tries < 4 && mRandom.chance(style.mThick), isOnPillars ? Shape::PLAIN : (tries < 20) ? pickShape(layer) : Shape::MIXED, isOnPillars) || !fits(island, layer, one, to))
 							continue;
 						int first = 0, last = (int)island.mSurface.size() - 1;
@@ -7873,7 +7917,7 @@ namespace n3ds
 					const int from = (int)builder.mColumns.size();
 					for (int tries = 0; tries < 24 && (int)builder.mColumns.size() - from < most; ++tries)
 					{
-						if ((int)builder.mColumns.size() > (int)partStarts.size() * 47 && (int)builder.mColumns.size() > from)
+						if ((int)builder.mColumns.size() > (int)partStarts.size() * (12 + 35 * std::min(length, 92) / 92) && (int)builder.mColumns.size() > from)
 							break;			// Long enough by now
 						const Room room = rooms[next++ % rooms.size()];
 						if (room == lastRoom)
@@ -7980,6 +8024,15 @@ namespace n3ds
 							break;
 					}
 				};
+				// The game doesn't know positions of 32768 or more. The next one is going to be shorter then
+				const auto isTooLong = [&](int more)
+				{
+					const int over = (int)builder.mColumns.size() + more - 224;
+					if (over > 0)
+						length = std::max(length - std::max(15, over), 15);
+					return (over > 0);
+				};
+				const int LEAST_AFTER = (hasArena ? 7 : 0) + 5;		// Coming after the last part in any case
 				for (int part = 0; part < NUM_PARTS; ++part)
 				{
 					partStarts.push_back((int)builder.mColumns.size());
@@ -8100,6 +8153,8 @@ namespace n3ds
 						builder.flat(5, true);
 						builder.attraction(attractions[(size_t)part], builder.getX() - 320);
 					}
+					if (isTooLong(LEAST_AFTER))
+						return Act();
 					builder.addLayer(0, from, to);
 				}
 				if (!isDuel)
@@ -8152,11 +8207,8 @@ namespace n3ds
 					builder.addCeiling(3, (int)builder.mColumns.size() - (hasArena ? 15 : 10));
 					builder.addTraps(3, (int)builder.mColumns.size() - (hasArena ? 15 : 10));
 				act.mColumns = (int)builder.mColumns.size();
-				if (act.mColumns > 224)			// The game doesn't know positions of 32768 or more. The next one is going to be shorter
-				{
-					length = std::max(length - 15, 40);
+				if (isTooLong(0))
 					return Act();
-				}
 				if (!isPlayable(act))
 					return Act();
 				builder.mend();
@@ -8547,8 +8599,9 @@ namespace n3ds
 			Weaver weaver;
 			weaver.learn(zone, theme);
 			weaver.weigh(zone, theme);
-			int newColumns = 400, length = 92;
-			for (uint32_t tries = 0; tries < 20; ++tries)
+			int newColumns = (theme.mZone == 5 || isSnow(theme)) ? 240 : (theme.mZone == 8) ? 300 : 400;		// Those have so much of their own that it hardly ever fits otherwise
+			int length = 92;
+			for (uint32_t tries = 0; tries < 40; ++tries)
 			{
 				Act act = tryBuild(theme, seed + tries * 0x9e3779b9u, seed + (tries / 6) * 0x9e3779b9u, zone, weaver, newColumns, length, wishes.mHasArena, wishes.mIsDuel);
 				clearMovingSand(act, zone);
