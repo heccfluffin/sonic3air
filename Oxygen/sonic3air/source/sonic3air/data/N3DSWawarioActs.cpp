@@ -2228,7 +2228,7 @@ namespace n3ds
 					// The last part: off with the emerald. It's heavier than he is
 					Fight& fight = gFight;
 					const Stage stage = getStage();
-					if (begins("BYE BYE! THE BIG GREEN ONE IS MINE!"))
+					if (begins("BYE BYE! THE SHINY RED ONE IS MINE!"))
 						fight.mRounds = 3;
 					fight.mToRight = true;
 					const float ahead = stage.mRight - 46.0f;
