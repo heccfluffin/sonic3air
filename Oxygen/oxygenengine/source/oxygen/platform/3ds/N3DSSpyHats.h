@@ -39,7 +39,8 @@ namespace n3ds
 				int mLevel;					// 0 for a secret
 				int mWidth;
 				int mHeight;
-				int mDepth;					// How far the head goes into it. Less than 0 for something that floats
+				int mDepth;					// How far its lower end is below the place where a hat's band sits. Less than 0 for something that floats
+				int mShift;					// And how far its middle is in front of it
 				bool mTurns;				// Whether it's the other way around for somebody who looks to the left. Not with something to read on it
 				bool mMoves;				// Has a second picture
 			};

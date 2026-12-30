@@ -941,7 +941,7 @@ namespace
 			case Activity::FRIENDS_PAGE:	 text = "Looking at the Friends page";  break;
 			case Activity::SWAPPING_GHOSTS:	 text = "Wants to swap Time Attack ghosts!";  break;
 			case Activity::FINDING_TEAM:	 text = "Looking for a team partner!";  break;
-			default:						 text = (note.mPlace == n3ds::friends::Place::NONE) ? "In the menus" : n3ds::friends::describePlace(note.mPlace);  break;
+			default:						 text = (note.mPlace == n3ds::friends::Place::NONE) ? "In the menus" : n3ds::friends::describePlace(note);  break;
 		}
 		text += ((text.back() == '!') ? "" : ".");
 		if (!nearby)
@@ -5566,7 +5566,7 @@ void N3DSMenu::renderCredits(float alpha)
 			{ "TRIP: THE SPRITES OF MANY PEOPLE", "miniluv73, sleppyspirit, guerreroend", "Selphy Geumja, zacky4209, emeraldbonus, benkoopa, sjett34,\nTarkan809, _sumgaiondicord, ritz_blitz09, kaching720, Rookie,\ndeltaconduit, A+Start, SEGA" },
 			{ "", "", "" },
 			{ "THE SONIC 1 BADNIKS WITH PARACHUTES", "T.I.S.", "Drawn as if they'd always been in Sonic 3" },
-			{ "", "", "" },
+			{ "SWEET MOUNTAIN, IN THE ACT MACHINE", "celi", "Celi's arrangement of the song from Sonic Colors (by SEGA)" },
 			{ "", "", "" },
 			{ "", "", "" }
 		}

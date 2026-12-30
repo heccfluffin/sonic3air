@@ -32,402 +32,514 @@ namespace n3ds
 		{
 			namespace
 			{
-				struct PaletteColor { char mLetter; uint32_t mRgb; };
-				const PaletteColor COLORS[] = { { 'K', 0x181020 }, { 'W', 0xf8f8f8 }, { 'w', 0xc4c8dc }, { 'g', 0x8c90a4 }, { 'd', 0x484c60 }, { 'R', 0xe82828 }, { 'r', 0x98141c }, { 'O', 0xf88418 }, { 'o', 0xb85408 }, { 'Y', 0xe8b420 }, { 'Z', 0xf8dc70 }, { 'y', 0xb88414 }, { 'n', 0x90640c }, { 'G', 0x38b838 }, { 'e', 0x1c7828 }, { 'L', 0x98e868 }, { 'B', 0x3868e8 }, { 'b', 0x283c98 }, { 'N', 0x14204c }, { 'C', 0x78d8f8 }, { 'P', 0xf890c0 }, { 'p', 0x9848d0 }, { 'v', 0x5c2890 }, { 'T', 0xe8bc80 }, { 't', 0xac7038 }, { 's', 0x683c18 } };
-
-				// Row after row, and '.' is nothing
+				// Each one has its own colors. Row after row, and '.' is nothing
+				struct Picture { const char* mPixels; const uint32_t* mColors; };
+				const uint32_t COLORS_PARTY[] = { 0x480024, 0x902448, 0x904800, 0xd8486c, 0xd86c00, 0xfc6c90, 0xfc90b4, 0xfcb400, 0xfcd848, 0xfcd8d8, 0xfcfc6c, 0xfcfcb4 };
 				const char* const PIC_PARTY =
-					"......YY......"
-					".....YWWY....."
-					"......YY......"
-					"......KK......"
-					".....KPPK....."
-					".....KPWK....."
-					"....KPPPPK...."
-					"....KCCPPK...."
-					"...KPCCPPPK..."
-					"...KPPPPYYK..."
-					"..KWPPPPYYPK.."
-					"..KPPPPPPPPK.."
-					".KPPPCCPPPPPK."
-					".KPPPCCPPWPPK."
-					"KYYYYYYYYYYYYK"
-					".KKKKKKKKKKKK.";
+					"........a........"
+					".......aha......."
+					"......allka......"
+					".....ahlicha....."
+					"......akcca......"
+					"......ajhba......"
+					"......ajjba......"
+					"......ajlfa......"
+					".....alljfca....."
+					".....aljjgca....."
+					"....ajjjjgeba...."
+					"....ajjjjihba...."
+					"...ajjjllifdba..."
+					"...ajjlljgfdba..."
+					"..aillljjgffcca.."
+					"..ajjjjjjggheba.."
+					".agjjjjjjiihdbba."
+					"..ajjjjlliifdda.."
+					"...aaaaaaaaaaa..."
+					".................";
+				const uint32_t COLORS_FLOWER[] = { 0x6c0024, 0x004800, 0x006c24, 0xb42448, 0x904800, 0x249024, 0xd86c00, 0xfc6c90, 0x48d848, 0xfc90b4, 0xfcb400, 0xfcd848, 0xb4fc90, 0xfcd8d8, 0xfcfcb4 };
 				const char* const PIC_FLOWER =
-					"......KKKK......"
-					".KKK.KRRRRK.KKK."
-					"KRRRKKRRRRKKRRRK"
-					"KRRRRKRPPRKRRRRK"
-					".KRRPRKYYKRPRRK."
-					"..KKRRYOOYRRKK.."
-					".KKKKRYOOYRKKKK."
-					"KRRPRRKYYKRRPRRK"
-					"KRRRRKRPPRKRRRRK"
-					".KRRKKRRRRKKRRK."
-					"..KKKKRRRRKKKK.."
-					"...KeKKKKKKeK..."
-					"...KGeKGeKeGK..."
-					"....KKKKKKKK....";
+					".......aaaa......"
+					"....aaannnja....."
+					"...annnnnnjnaa..."
+					"..annnjnnjnnnja.."
+					"..ajjjhjjhnnnjda."
+					".annhhooolnjjhda."
+					"annnjdooolkhhdda."
+					"ajjjhhoolkgedjha."
+					".ahhddklkgenjjhda"
+					".annnjggeeenjhda."
+					".ajjjhddehnnhda.."
+					"aamhhddnjhjjhdiaa"
+					"mmmmddjjhdhddiifb"
+					"fiiffbhdddddffcbb"
+					"aabbbbaaaaacbbbaa"
+					"..aaaa.....aaaa.."
+					".................";
+				const uint32_t COLORS_CONE[] = { 0x480000, 0x902400, 0xd84800, 0x6c6c90, 0xfc6c00, 0x9090b4, 0xfc9024, 0xb4b4d8, 0xfcd890, 0xd8d8fc, 0xfcfcfc };
 				const char* const PIC_CONE =
-					".......KK......."
-					"......KOOK......"
-					"......KOOK......"
-					".....KOOOOK....."
-					".....KWWWWK....."
-					"....KWWWWWWK...."
-					"....KWWWWWWK...."
-					"...KOOOOOOooK..."
-					"...KOOOOOOooK..."
-					"..KOOOOOOOOooK.."
-					"..KWWWWWWWWwwK.."
-					".KWWWWWWWWWWwwK."
-					".KOOOOOOOOOOooK."
-					"KKKKKKKKKKKKKKKK"
-					"KOOOOOOOOOOOOooK"
-					"KKKKKKKKKKKKKKKK";
+					"..................."
+					"..................."
+					"........aaa........"
+					".......aiiba......."
+					".......aiiea......."
+					"......aiiieba......"
+					"......akiieda......"
+					"......akkkhda......"
+					"......akkkjfa......"
+					".....aiikkjcba....."
+					".....aiiiigeba....."
+					".....aiiiigeba....."
+					"....ajkkiighdda...."
+					"....akkkkkjhfda...."
+					"....akkkkkjhfda...."
+					"...aeiiiiigecbba..."
+					"..aeeiiiiiggebeea.."
+					".aeeecccccgceceeea."
+					".accccccccccccccca."
+					"..aaaaaaaaaaaaaaa..";
+				const uint32_t COLORS_GAMER[] = { 0x000024, 0x000048, 0x00006c, 0x242490, 0x2448d8, 0x904800, 0x4890fc, 0xd89024, 0xfcb400, 0x90d8fc, 0xfcd848, 0xfcfcb4 };
 				const char* const PIC_GAMER =
-					".............KKK............."
-					".........KKKKYYYKKKK........."
-					"......KKKZZYYnYYnYYYKKK......"
-					"...KKKZZZYYYYnYYnYYYYYYKKK..."
-					"..KZZNNNNNNNNNNNNNNNNNNNYYK.."
-					".KZYNYYYYYYYYYYYYYYYYYYYNYYK."
-					"KZYNYYYYYYYYYYYYYYYYYYYYYNYyK"
-					"KYNYNNNYNNNYNYYYNYNNNYNNYYNyK"
-					"KYNYNYYYNYNYNNYNNYNYYYNYNYNyK"
-					"KYNYNYNYNNNYNYNYNYNNYYNNYYNyK"
-					"KYNYNYNYNYNYNYYYNYNYYYNYNYNyK"
-					"KYNYNNNYNYNYNYYYNYNNNYNYNYNyK"
-					"KyYNYYYYYYYYYYYYYYYYYYYYYNYyK"
-					".KyYNNNNNNNNNNNNNNNNNNNNNYyK."
-					"KKKKKKKKKKKKKKKKKKKKKKKKKKKKK"
-					"KbbbbbbbNNNNNNNNNNNNNNNNNNNNK"
-					".KNNNNNNNNNNNNNNNNNNNNNNNNNK."
-					"..KKKKKKKKKKKKKKKKKKKKKKKKK..";
+					"..............a.............."
+					"...........aaajaaa..........."
+					".........aallggckkaa........."
+					".......aalllllhlkkkkaa......."
+					"......alllllllhllkkkiia......"
+					"....aallllllllhllkkkiibaa...."
+					"...abbbbbbbbbbbbbbbbbbbbba..."
+					"..abkkkkkkkkkkkkkkkkkkkkkba.."
+					"..abccckccckckkkckccckcckba.."
+					"..abckkkckckcckcckckkkckcba.."
+					"..abckckccckckckckcckkcckba.."
+					".akbckckckckckkkckckkkckcbfa."
+					".akbccckckckckkkckccckckcbfa."
+					"ajjjjbbbbbbbbbbbbbbbbbbbddcca"
+					"ajjjjjjjjjgbbbbbbbeeddddddcca"
+					"ajjjjjjjjjgggggeeeeeddddddcca"
+					"addddjjjjjgggggeeeeedddddddda"
+					".aaadddddddddddddddddddddaaa."
+					"....aaaaaaadddddddaaaaaaa...."
+					"...........aaaaaaa...........";
+				const uint32_t COLORS_PROPELLER[] = { 0x00006c, 0x240024, 0x004800, 0x242490, 0x006c24, 0x2448d8, 0x904800, 0xd82424, 0x249024, 0xfc4848, 0xd86c00, 0x4890fc, 0x9090b4, 0x48d848, 0xfc9090, 0x90d8fc, 0xfcd848, 0xb4fc90, 0xfcfcb4 };
 				const char* const PIC_PROPELLER =
-					".KKKKKKK....KKKKKKK."
-					"KCCCWWCCKKKKCCWWCCCK"
-					".KKKKKKKKKKKKKKKKKK."
-					".........KK........."
-					".........KK........."
-					".....KKKKRRKKKK....."
-					"...KKYYRRRRBBGGKK..."
-					"..KYYYRRRRRBBBGGGK.."
-					".KYYYYRRRRRBBBBGGGK."
-					".KYYYYRRRRRBBBBGGGK."
-					"KYYYYRRRRRRRBBBBGGeK"
-					"KKKKKKKKKKKKKKKKKKKK"
-					"KrRRRRRRRRRRRRRRRRrK"
-					".KKKKKKKKKKKKKKKKKK.";
+					"....bbb.......bbb...."
+					".bbbpplbbbbbbbpplbbb."
+					"blpppplfdsskpppplfdab"
+					"bflffffaaagglflffaaab"
+					".bbbbbbbbbmbbbbbbbbb."
+					".........bmb........."
+					".......bbbmbbb......."
+					"......booooojjb......"
+					".....bsooooojjfb....."
+					"....bssooooojjffb...."
+					"...bsssooooojjffdb..."
+					"..bqsssooooojjffdab.."
+					"..bqsssoooojjjfddab.."
+					"..bqsssoooojjjfddab.."
+					".bnrrssooojjjhfdeccb."
+					".bnrrrrrrrrnnniieccb."
+					"..brrrrrrrrnnniiecb.."
+					"...bbbbbbbbbbbbbbb...";
 				const char* const PIC_PROPELLER2 =
-					"......KKKKKKKK......"
-					".....KCWCKKCWCK....."
-					"......KKKKKKKK......"
-					".........KK........."
-					".........KK........."
-					".....KKKKRRKKKK....."
-					"...KKYYRRRRBBGGKK..."
-					"..KYYYRRRRRBBBGGGK.."
-					".KYYYYRRRRRBBBBGGGK."
-					".KYYYYRRRRRBBBBGGGK."
-					"KYYYYRRRRRRRBBBBGGeK"
-					"KKKKKKKKKKKKKKKKKKKK"
-					"KrRRRRRRRRRRRRRRRRrK"
-					".KKKKKKKKKKKKKKKKKK.";
+					"........b...b........"
+					".......bpbbblb......."
+					"......bppssplfb......"
+					"......blfaggfab......"
+					".......bbbmbbb......."
+					".........bmb........."
+					".......bbbmbbb......."
+					"......booooojjb......"
+					".....bsooooojjfb....."
+					"....bssooooojjffb...."
+					"...bsssooooojjffdb..."
+					"..bqsssooooojjffdab.."
+					"..bqsssoooojjjfddab.."
+					"..bqsssoooojjjfddab.."
+					".bnrrssooojjjhfdeccb."
+					".bnrrrrrrrrnnniieccb."
+					"..brrrrrrrrnnniiecb.."
+					"...bbbbbbbbbbbbbbb...";
+				const uint32_t COLORS_CHEF[] = { 0x242448, 0x6c6c90, 0x9090b4, 0xb4b4d8, 0xd8d8fc, 0xfcfcfc };
 				const char* const PIC_CHEF =
-					".....KKKKKKKKK......"
-					"...KKWWWWWWWWWKK...."
-					"..KWWWWWWWWWWWWWKK.."
-					".KWWWWWWWWWWWWWWWWK."
-					"KWWWWwWWWWWwWWWWWWwK"
-					"KWWWWwWWWWWwWWWwWWwK"
-					"KWWWWWwWWWWwWWWwWWwK"
-					".KWWWWwWWWWwWWwWWwK."
-					"..KKWWwWWWWwWWwWKK.."
-					"...KWWwWWWWwWWwWK..."
-					"...KWWWWWWWWWWWwK..."
-					"...KKKKKKKKKKKKKK..."
-					"...KwwwwwwwwwwwgK..."
-					"...KwwwwwwwwwwwgK..."
-					"...KKKKKKKKKKKKKK...";
+					".........aaa........."
+					".......aaffeaa......."
+					"...aaaaffffedcaaa...."
+					"..affffffffedcfeea..."
+					".affffefffeedcbfeda.."
+					".affffeeeeedcbbfedba."
+					".aeffeeddddcbbfedcba."
+					".aeeeddcccbbbbeddcba."
+					".acddccbbbbbcddcbbba."
+					"..abbbbbcaaaccbbbba.."
+					"...abfffcffeedcbba..."
+					"....affffffeedcba...."
+					"...aeffffffeedcbba..."
+					"...aeffffffeedcbba..."
+					"...acccffffeedccca..."
+					"...afffffffcedcbba..."
+					"...afffffffeedcbba..."
+					"...afffffffeedccba..."
+					"....aaaaaaaaaaaaa...."
+					".....................";
+				const uint32_t COLORS_STRAW[] = { 0x6c0000, 0x482400, 0xb40024, 0x904800, 0xd82424, 0xb46c24, 0xfc4848, 0xd86c00, 0xd89024, 0xfc9090, 0xfcb400, 0xfcd848, 0xfcfcb4 };
 				const char* const PIC_STRAW =
-					".........KKKKKKKK........."
-					".......KKYYYYYYYYKK......."
-					"......KYZYYyYYyYYyYK......"
-					"......KZYYyYYyYYyYyK......"
-					".....KYYyYYyYYyYYyYyK....."
-					".....KRRRRRRRRRRRRRrK....."
-					".....KRRRRRRRRRRRRRrK....."
-					"..KKKKyyyyyyyyyyyyyyKKKK.."
-					"KKYYyYYyYYyYYyYYyYYyYYyYKK"
-					"KyYyYYyYYyYYyYYyYYyYYyYYnK"
-					".KKKKKKKKKKKKKKKKKKKKKKKK.";
+					"............bbb............"
+					"..........bbmilbb.........."
+					".........bmmmmmllb........."
+					"........bmmmmimllkb........"
+					".......bmmmmmmmllkhb......."
+					"......bmmmmmmimllkidb......"
+					"......bmmmmmmmmllkhdb......"
+					"...bbbgmimmmmilllkidabbb..."
+					".bbmmmgjjjjjjjggeecaahhhbb."
+					"bmmmmmjjjjjjjjggeecaahhhddb"
+					"bmmmmmllllljkkkkkhhhhhhdddb"
+					"bffmllllllkkkkkkhhhhhhddffb"
+					".bbffffllkkkkkkhhhhhffffbb."
+					"...bbbbfffffffffffffbbbb...";
+				const uint32_t COLORS_EGGSHELL[] = { 0x482424, 0x48906c, 0x6cb46c, 0xb49090, 0xd8b490, 0xfcd8b4, 0xfcfcd8, 0xfcfcfc };
 				const char* const PIC_EGGSHELL =
-					".......KKKKKK......."
-					".....KKWWWWWWKK....."
-					"....KWWWWWWWWWwK...."
-					"...KWWWWWCCWWWWwK..."
-					"..KWWWWWWCCWWWWwwK.."
-					"..KWCCWWWWWWWWWwwK.."
-					".KWWCCWWWWWWWCCWwwK."
-					".KWWWWWWWWWWWCCWwwK."
-					".KWWWWWCCWWWWWWWwwK."
-					"KWWWWWWCCWWWWWWWwwwK"
-					"KWWKWWWWWKWWWWKWwwwK"
-					"KWK.KWWWK.KWWK.KwKwK"
-					".K...KKK...KK...K.K.";
+					".........aaa........."
+					".......aahhhaa......."
+					".....aahhhhhhgaa....."
+					"....ahhhhhhhhcgfa...."
+					"...ahhhhhhhhcccffa..."
+					"...ahhhhhhhhcccffa..."
+					"..ahhhhhhhhhhcgffea.."
+					"..ahhhhhhhhhhggffea.."
+					".ahhhhcchhhhgggffeda."
+					".ahhhhcchhhhggccbeda."
+					".ahhhhhhhhhhggccbeda."
+					".ahhhhhhhhhgggccbeda."
+					"aghhhhhhhhhgggffeedda"
+					".agahahhahaggafaeadda"
+					"..a.a.aa.a.aa.a.a.aa."
+					".....................";
+				const uint32_t COLORS_DETECTIVE[] = { 0x240000, 0x6c0000, 0x482400, 0x482424, 0x6c4824, 0xd82424, 0x904824, 0x906c48, 0xfc4848, 0xb46c48, 0xb49048, 0xb4906c, 0xfc9090, 0xd8b46c, 0xfcd890 };
 				const char* const PIC_DETECTIVE =
-					".........KKKK........."
-					".......KKtTTtKK......."
-					".....KKTTtTTtTTKK....."
-					"....KtTTtTTTTtTTtK...."
-					"...KTTtTTTttTTTtTTK..."
-					"...KTtTTTtTTtTTTtTK..."
-					"..KTTTTttTTTTttTTTTK.."
-					"..KssssssssssssssssK.."
-					"KKKtTtTtKKKKKKtTtTtKKK"
-					"KtTtTtKK......KKtTtTtK"
-					".KKKKK..........KKKKK.";
+					"........................"
+					"..........aaaa.........."
+					".........ammiba........."
+					"........aalfbbaa........"
+					".......aloolllnna......."
+					"......alloolllnnea......"
+					".....aolloolllnnhea....."
+					"....alloollloohhnkda...."
+					"....alloollloohhnkka...."
+					"...allloollloohhnkkda..."
+					"...aooolloollhnneeeea..."
+					"...aooolloollhnneeeea..."
+					"..aennnnlnonhhjngeccja.."
+					".aeennnnnnnnnjjggeccjja."
+					"..aaaaaannnnnjjgaaaaaa.."
+					"........aaaaaaaa........";
+				const uint32_t COLORS_HEADPHONES[] = { 0x000024, 0x6c0000, 0x242448, 0xb40024, 0x48486c, 0xd82424, 0x6c6c90, 0xfc4848, 0x9090b4, 0xfc9090, 0xd8d8fc, 0xfcfcfc };
 				const char* const PIC_HEADPHONES =
-					"......KKKKKKKKKK......"
-					"....KKddddddddddKK...."
-					"...KddKKKKKKKKKKddK..."
-					"..KddK..........KddK.."
-					"..KdK............KdK.."
-					".KddK............KddK."
-					"KKKKK............KKKKK"
-					"KRRdK............KdRRK"
-					"KRPdK............KdRRK"
-					"KRPdK............KdRRK"
-					"KRRdK............KdRrK"
-					"KRRdK............KdrrK"
-					".KKKK............KKKK.";
+					"......................"
+					".......aaaaaaaa......."
+					".....aakkkkkkigaa....."
+					"....akkkkkkkkkigea...."
+					"...akkkaaaaaaaaigea..."
+					"...akka........agea..."
+					"..akka..........agea.."
+					".akka....aaaa....aeca."
+					".akka...aiieeaa..aeca."
+					".akka..aiijjecca.acca."
+					".aka...aijjjhfca..aca."
+					".aka..aeijjlhdcaa.aca."
+					"..a...aehjlkgdbaa..a.."
+					"......acfhhgdbaaa....."
+					".......acdddbbaa......"
+					".......accbbbaaa......"
+					"........aaaaaaa......."
+					".........aaaaa........";
+				const uint32_t COLORS_CAPTAIN[] = { 0x000024, 0x00006c, 0x242448, 0x242490, 0x2448d8, 0x48486c, 0x904800, 0x6c6c90, 0xd86c00, 0x4890fc, 0x9090b4, 0xb4b4d8, 0xfcb400, 0xfcd848, 0xd8d8fc, 0xfcfcb4, 0xfcfcfc };
 				const char* const PIC_CAPTAIN =
-					"......KKKKKKKKKK......"
-					"...KKKWWWWWWWWWWKKK..."
-					".KKWWWWWWWWWWWWWWWWKK."
-					"KWWWWWWWWYYWWWWWWWWwwK"
-					"KWWWWWWWYOOYWWWWWWwwwK"
-					".KWWWWWWWYYWWWWWWwwwK."
-					"..KKNNNNYYYYNNNNNNKK.."
-					"...KNNNNNYYNNNNNNNK..."
-					"...KYYYYYYYYYYYYYYK..."
-					"...KKKKKKKKKKKKKKKK..."
-					"....KdbbbbbNNNNNNK...."
-					".....KKKKKKKKKKKK.....";
+					"......................."
+					".....aaaaaaaaaaaa......"
+					"...aaqqqqqqqqqoolaa...."
+					"..aqqqqqqqqqqqooolkaa.."
+					".aqqqqqqqqqqqqoollkhha."
+					"aoqqqqqqqqqqqooollkhha."
+					"aooqqqqqqqoooollkkhhha."
+					"alloooooooopppmkkhhhha."
+					".akklllllllnpnghhhhha.."
+					"..aajjjjjjjmmigddbba..."
+					"...ajjjjjjjjggeddbba..."
+					"...ajjjjjjjjjeeddbbaaa."
+					"...appppppppnnmmigcccca"
+					"....aaaaaffpccccccccca."
+					".........aaacccccaaaa.."
+					"............aaaaa......";
+				const uint32_t COLORS_NEST[] = { 0x000000, 0x240000, 0x00006c, 0x482400, 0x242490, 0x2448d8, 0x6c4824, 0x904824, 0x6c6c90, 0xb46c48, 0x4890fc, 0x6c90b4, 0xfc9000, 0xb4b4d8, 0xd8b46c, 0x90d8d8, 0x90d8fc, 0xd8d8fc, 0xb4fcfc, 0xfcfcfc };
 				const char* const PIC_NEST =
-					".........KKKK........."
-					"........KCCCCK........"
-					".......KCKWCCCK......."
-					"......OOKKCCCCCK......"
-					".......KCCCCCCCKKK...."
-					".......KWWCCCBBBBK...."
-					"........KWWWCCCCK....."
-					".KK.KKKKKKKKKKKKKKKKK."
-					"KstKTtsTtTsTTtsTTstTK."
-					".KTtTsTTtsTtTTsTtTTtsK"
-					"KtsTTtTsTTtTsTTtsTtTK."
-					".KTtsTtTTsTtTTtTsTKK.."
-					"..KKTTsTtTTtsTtTKKK..."
-					"...KKKKKKKKKKKKK......";
+					".........b............."
+					"........bfbb..........."
+					".........bfkbb........."
+					"........bqqqkfb........"
+					".......bqqqqkfcb......."
+					".....bbbqqqqaacbbb....."
+					"....bttrkqqktemmmpb...."
+					"...btttnkkkttrmsspb...."
+					"...brtrneffrrnissplb..."
+					"..booooooeonjjjsgjggb.."
+					".bjoooojooojjohjhgggdb."
+					"bhjjoojoojjojhjhhggdddb"
+					"bghjjjjojjjhjhhgghddddb"
+					".bhhhhhhjjhhhgghdddddb."
+					"..bgggghghghgggdddddb.."
+					"...bbgggggddgdddddbb..."
+					".....bbbbbbbbbbbbb....."
+					".......................";
+				const uint32_t COLORS_TOPHAT[] = { 0x000000, 0x000024, 0x6c0000, 0x242448, 0xb40024, 0x48486c, 0xd82424, 0x6c6c90, 0xfc4848, 0x9090b4, 0xfc9090 };
 				const char* const PIC_TOPHAT =
-					"....KKKKKKKKKKKK...."
-					"...KggddddddddddK..."
-					"...KKKKKKKKKKKKKK..."
-					"...KgdddddddddddK..."
-					"...KgdddddddddddK..."
-					"...KgdddddddddddK..."
-					"...KgdddddddddddK..."
-					"...KgdddddddddddK..."
-					"...KRRRRRRRRRRrrK..."
-					"...KRRRRRRRRRRrrK..."
-					"KKKKddddddddddddKKKK"
-					"KgggdddddddddddddddK"
-					".KKKKKKKKKKKKKKKKKK.";
+					"..........aaa.........."
+					".....aaaaahhhaaaaa....."
+					"....ahhhhhhhhhhhhha...."
+					"...afjhhhhhhhhhhhbba..."
+					"....ajjjjjjjffdddba...."
+					"....ajjjjjjjffdddba...."
+					"....ajjjjjjjffdddba...."
+					"....ajjjjjjjffddbba...."
+					"....ajjjjjjjffddbba...."
+					"....ajjjjjjjffddbba...."
+					"....afjjjjjjffddbba...."
+					"....aijjjjjjffddbca...."
+					"....aakkkkkkiigecaa...."
+					"..aajjkkkkkkiigecddaa.."
+					".ajjjjkkkkkkiigecdddda."
+					"ajjjjffkkkkkiigdddddbba"
+					"abbjfffffdddddddddbbbba"
+					".aabbbbbdddddddbbbbbaa."
+					"...aaaabbbbbbbbbaaaa...";
+				const uint32_t COLORS_COWBOY[] = { 0x240000, 0x480000, 0x6c0000, 0x482400, 0x6c4824, 0xb42424, 0x904824, 0xd84848, 0xb46c48, 0xd8b46c, 0xfcd848, 0xfcfcb4 };
 				const char* const PIC_COWBOY =
-					".......KKKK.KKKK........"
-					"......KttttKttttK......."
-					".....KtTtttttttttK......"
-					".....KtTttttttttsK......"
-					"....KtTttttttttttsK....."
-					"....KtttttttttttssK....."
-					".KK.KssssssYYssssssK.KK."
-					"KttKKssssssYYssssssKKttK"
-					"KtTttKKKKKKKKKKKKKKttttK"
-					".KtTTttttttttttttttttsK."
-					"..KKtttttttttttttttsKK.."
-					"....KKKKKKKKKKKKKKKK....";
+					"..........................."
+					"..........................."
+					"........aaaa...aaaa........"
+					".......ajjjjaaaiigea......."
+					"......ajjjjjjjjiigeda......"
+					"......ajjjjjjjjiigeda......"
+					".....aijjjjjjjjiigedda....."
+					".aa..aijjjjjjjiiggedda..aa."
+					"ajja.aijjjjjjjiiggedda.agga"
+					".ajjaafhhhhhlkkffccbbaagga."
+					"..aijjfhhhhhlkkffccbbggda.."
+					"...aijfhhhhhlkkffccbbgda..."
+					"....aaggjjjjjjiiiiieeaa...."
+					"......aagggggeeeeeeaa......"
+					"........aaaaaaaaaaa........"
+					"...........................";
+				const uint32_t COLORS_MUSHROOM[] = { 0x480000, 0x6c0000, 0xb40024, 0xd82424, 0xfc4848, 0xfc9090, 0xd8d8fc, 0xfcfcfc };
 				const char* const PIC_MUSHROOM =
-					".......KKKKKKKK......."
-					".....KKRRRRRRRRKK....."
-					"...KKRRWWWRRRRRRRKK..."
-					"..KRRRWWWWWRRRRWWRRK.."
-					".KRRRRWWWWWRRRWWWWRRK."
-					".KRRRRRWWWRRRRWWWWRrK."
-					"KRWWRRRRRRRRRRRWWRRRrK"
-					"KWWWWRRRRRWWWRRRRRRRrK"
-					"KWWWWRRRRWWWWWRRRRWWrK"
-					"KrWWRRRRRWWWWWRRRWWrrK"
-					".KrrrrrrrrrrrrrrrrrrK."
-					"..KKKKKKKKKKKKKKKKKK..";
+					"..........aaa.........."
+					".......aaaeeeaaa......."
+					".....aafffffeehdaa....."
+					"....affffffffhhhdca...."
+					"...afhhhhffffhhhddca..."
+					"..affhhhhfffffheddcba.."
+					".aeffhhhhffffeeeddccba."
+					".aeffffffffffeeedggcba."
+					".aehffffffhheeeehgggba."
+					"aehhhfffffhhheeddggbbba"
+					"aeeeffffffeheedddccbbba"
+					".aaaeffeeeeeedddcccaaa."
+					"....aaaaaaaaaaaaaaa...."
+					".......................";
+				const uint32_t COLORS_SANTA[] = { 0x480000, 0x6c0000, 0xb40024, 0xd82424, 0x6c6c90, 0xfc4848, 0x9090b4, 0xfc9090, 0xb4b4d8, 0xd8d8fc, 0xfcfcfc };
 				const char* const PIC_SANTA =
-					"........KKKKKK........"
-					".....KKKRRRRRRKK......"
-					"....KRRRRRRRRRRRK....."
-					"...KRRRRRRRRRRRRRK...."
-					"...KRRRRRRRRRRRRRrK..."
-					"..KRRRRRRRRRRRKKRRrK.."
-					"..KRRRRRRRRRRRK.KRrK.."
-					".KKKKKKKKKKKKKKKKKKKK."
-					"KWWWWWWWWWWWWWWWWKWWWK"
-					"KWWwWWWwWWWwWWWwWKWWwK"
-					"KwWWWwWWWwWWWwWWwKKKK."
-					".KKKKKKKKKKKKKKKK.....";
+					".......aaaaaa..........."
+					".....aahhhhffaa........."
+					"....ahhhhhhhffda........"
+					"....ahhhhhhhfffda......."
+					"...afhhhhhhhhffdda......"
+					"..afffhhhhhhhfffda......"
+					"..afdfhhhhhhhfffdca....."
+					"..addfhhhhhhhhffddca...."
+					".afdcfhhhhhhhhhffdca...."
+					".adcbfhhhhhhhhhffdcca..."
+					".akkjbhhhhhhhhhffddca..."
+					".akkjihhhhhhhhhffddca..."
+					"ajkjighhhhhhhhhffddcba.."
+					"aiiigefhhhhhhhfffdccba.."
+					".aeeekfhhhhhhfffddcceea."
+					"..aaakkkkkkkkkjjjiigeea."
+					"....akkkkkkkkkjjjiigeea."
+					"....akkkkkkkkkjjjiigeea."
+					".....aaaaaaaaaaaaaaaaa.."
+					"........................";
+				const uint32_t COLORS_PIRATE[] = { 0x000000, 0x000024, 0x242448, 0x48486c, 0x6c6c90, 0xd86c00, 0x9090b4, 0xfcb400, 0xb4b4d8, 0xfcd848, 0xd8d8fc, 0xfcfcb4, 0xfcfcfc };
 				const char* const PIC_PIRATE =
-					"........KKKKKKKK........"
-					"......KKddddddddKK......"
-					"....KKdddKWWWWKdddKK...."
-					"...KddddKWWWWWWKddddK..."
-					"..KdddddKWKWWKWKdddddK.."
-					".KddddddKWWWWWWKddddddK."
-					"KddddddddKWKKWKddddddddK"
-					"KdKKddddddKWWKddddddKKdK"
-					"KYYYKKKddddKKddddKKKYYYK"
-					".KKYYYYKKKKKKKKKKYYYYKK."
-					"...KKKYYYYYYYYYYYYKKK..."
-					"......KKKKKKKKKKKK......";
+					"........................."
+					"..........aaaaa.........."
+					"........aajjjjjaa........"
+					".......alldddddjha......."
+					"......algdddddcccha......"
+					".....algddddddccccha....."
+					"....algdddmmmkcccccha...."
+					"...algddddkbkbecccccha..."
+					"..alggddddiiieeccccccha.."
+					".alggdddddckkkcccccccbfa."
+					".algdddddcckkkccccccbbfa."
+					".alldddddccccccccccbbhfa."
+					"..aallldcccccccccchhhaa.."
+					"....aalllljjjjjjhhhaa...."
+					"......aaaaajjjaaaaa......"
+					"...........aaa..........."
+					".........................";
+				const uint32_t COLORS_WIZARD[] = { 0x240024, 0x240048, 0x48246c, 0x6c24b4, 0x904800, 0x9048d8, 0xd86c00, 0xd890fc, 0xfcb400, 0xfcd848, 0xfcfc6c, 0xfcfcb4 };
 				const char* const PIC_WIZARD =
-					"............KKKKK....."
-					"..........KKppppK....."
-					".........KpppKKK......"
-					"........KppppK........"
-					".......KppYppK........"
-					".......KpYYYpvK......."
-					"......KpppYpppvK......"
-					"......KppppppppvK....."
-					".....KpppppppYpvK....."
-					".....KpYppppYYYpvK...."
-					"....KpYYYppppYpppvK..."
-					"....KppYpppppppppvK..."
-					"...KyyyyyyYYYYyyyyyK.."
-					"KKKKyyyyyyYKKYyyyyyKKK"
-					"KpppppppppppppppppvvvK"
-					".KKKKKKKKKKKKKKKKKKKK.";
+					"........................"
+					"........aa.............."
+					".......ahha............."
+					".......ahhfa............"
+					".......ahhfda..........."
+					".......ahhhfka.........."
+					".......afhhfdba........."
+					".......afhhhfdba........"
+					".......afhhhfdkka......."
+					".......afhhhffdba......."
+					".......afhhhhfdcba......"
+					".......ahkkhhfdcba......"
+					"......afhhkhhfddbba....."
+					"......afhhhhhfddcba....."
+					"......ahhhhhhffdcbba...."
+					"....aajlllllljjigeeaa..."
+					"..aahhjlllllljjiggeccaa."
+					".ahhhhjllllldjjiigecccba"
+					".ahhhhfffffdddddcccccbba"
+					".abbhfffffdddddccccbbbba"
+					"..aabbbbbbbbbbbbbbbbbaa."
+					"....aaaaaaabbbaaaaaaa...";
+				const uint32_t COLORS_HALO[] = { 0xb46c00, 0xd86c00, 0xfcb400, 0xfcd848, 0xfcfcb4 };
 				const char* const PIC_HALO =
-					".....KKKKKKKKKK....."
-					"...KKYYYYYYYYYYKK..."
-					".KKYYZZKKKKKKyyYYKK."
-					"KYYZKKK......KKKyyYK"
-					"KYYyKKK......KKKyyyK"
-					".KKYyyyKKKKKKyyyyKK."
-					"...KKyyyyyyyyyyKK..."
-					".....KKKKKKKKKK.....";
+					".......aaaaaaa......."
+					"...aaaaeeeeeeeaaaa..."
+					"..aeeeeeeeeeeddddda.."
+					".aeeeeaaaaaaaaaddcca."
+					".aeeaa.........aacca."
+					".aeeedaaaaaaaaacccba."
+					"..aedddddccccccbbba.."
+					"...aaaaccccccbaaaa..."
+					".......aaaaaaa.......";
+				const uint32_t COLORS_CROWN[] = { 0x00006c, 0x6c0000, 0x004800, 0x6c2400, 0x904800, 0xfc4848, 0xd86c00, 0x4890fc, 0x48d848, 0xfc9090, 0xfcb400, 0x90d8fc, 0xfcd848, 0xb4fc90, 0xfcfcb4 };
 				const char* const PIC_CROWN =
-					"KK......KK......KK"
-					"KRK....KCCK....KRK"
-					".KK....KCCK....KK."
-					"KYK...KYKKYK...KYK"
-					"KYYK..KYYYYK..KYyK"
-					"KYYYKKYYYYYYKKYYyK"
-					"KZYYYYYYYYYYYYYYyK"
-					"KZYYYYYRRRRYYYYyyK"
-					"KZYCCYYRPRRYYCCyyK"
-					"KZYCCYYRRRRYYCCyyK"
-					"KYYYYYYYYYYYYYYyyK"
-					"KKKKKKKKKKKKKKKKKK";
+					"...................."
+					"...................."
+					".dd..............dd."
+					"dlhd.dd..dd..dd.dlhd"
+					"dhaddjfddniddjfddhad"
+					".dd.dbbddicddbbd.dd."
+					"..d.dod..dd..dkd.d.."
+					".dmddooddooddkkdded."
+					".dmddooddooddkkdded."
+					".dodooodooomdkkgded."
+					".dkkmmomookmkkggeed."
+					".dooolhoojfmmlhgeed."
+					".dkooaaoofbmmkageed."
+					".dkkmmmmkkkkkgggeed."
+					"..dddddddddddddddd.."
+					"....................";
+				const uint32_t COLORS_GOGGLES[] = { 0x240000, 0x002448, 0x482400, 0x904800, 0x246c90, 0xb46c48, 0xd86c00, 0x48b4d8, 0xfcb400, 0xd8b46c, 0xfcd848, 0x90fcfc, 0xfcfcb4, 0xfcfcfc };
 				const char* const PIC_GOGGLES =
-					"...KKKKKK....KKKKKK..."
-					"..KggggggK..KggggggK.."
-					".KgCCCCCCgKKgCCCCCCgK."
-					"KKgCWWCCBgggCWWCCBBgKK"
-					"KdgCWCCCBgKKgWCCCBBgdK"
-					"KdgCCCCBBgKKgCCCBBBgdK"
-					"KKgCCCBBBgKKgCCBBBBgKK"
-					".KKgBBBBgK..KgBBBBgKK."
-					"...KggggK....KggggK..."
-					"....KKKK......KKKK....";
+					"......................"
+					"......aaaaa..aaaaa...."
+					".....ammmkiaammmkia..."
+					"....amlllhigmlllhida.."
+					".aaakmnnlhbkmnnlhbdaa."
+					"afjjkhllhebkhllhebdcca"
+					"afjjjihhebbdihhebbdcca"
+					".aaajggbbbddggbbbddaa."
+					"....aadddddaaddddda..."
+					"......aaaaa..aaaaa...."
+					"......................";
+				const uint32_t COLORS_GARLIC[] = { 0x482448, 0x906c48, 0x906c90, 0xb490b4, 0xb4b4d8, 0xd8d8d8, 0xd8d8fc, 0xfcfcd8, 0xfcfcfc };
 				const char* const PIC_GARLIC =
-					".........KK........."
-					"........KLGK........"
-					"........KLeK........"
-					".......KKGeKK......."
-					"......KWWTWWWK......"
-					"....KKWWTWWTWWKK...."
-					"...KWWWTWWWWTWWwK..."
-					"..KWWWTWWWWWWTWWwK.."
-					".KWWWTWWWWWWWWTWWwK."
-					".KWWWTWWWWWWWWTWwwK."
-					".KWWWTWWWWWWWWTWwwK."
-					"..KWWWTWWWWWWTWwwK.."
-					"...KKwwTwwwwTwwKK..."
-					".....KKKKKKKKKK.....";
+					"...........a........."
+					"..........aea........"
+					".........agea........"
+					".........agea........"
+					".......aaiggeaa......"
+					"....aaaiiigggeeaa...."
+					"...aiiiiiidihhhfda..."
+					"..aiiiiiiidihhffdca.."
+					".ahiiiiiiidhhhffdcca."
+					".ahiiiiiiidhhfffdcca."
+					".ahhiiiiihdhhffddcca."
+					".afhhhhhhhdfffddccca."
+					".affhhhhhhdffddcccca."
+					"..afffffffdfddcccca.."
+					"...afffffddddcccca..."
+					"....addddddccccca...."
+					".....aacbcbcccaa....."
+					".......aaaaaaa.......";
+				const uint32_t COLORS_SPARK[] = { 0xb85408, 0xf88418, 0xe8bc80 };
 				const char* const PIC_SPARK =
-					".......oo......."
-					".......OO......."
-					".o.....OO.....o."
-					"..OO...OO...OO.."
-					"...OO..OO..OO..."
-					"....OO.OO.OO...."
-					".....OOOOOO....."
-					"..OOOOTTTTOOOOo."
-					"oOOOOOTTTTOOOO.."
-					".....OOOOOO....."
-					"....OO.OO.OO...."
-					"...OO..OO..OO..."
-					"..OO...OO...OO.."
-					".o.....OO.....o."
-					".......OO......."
-					".......oo.......";
+					".......aa......."
+					".......bb......."
+					".a.....bb.....a."
+					"..bb...bb...bb.."
+					"...bb..bb..bb..."
+					"....bb.bb.bb...."
+					".....bbbbbb....."
+					"..bbbbccccbbbba."
+					"abbbbbccccbbbb.."
+					".....bbbbbb....."
+					"....bb.bb.bb...."
+					"...bb..bb..bb..."
+					"..bb...bb...bb.."
+					".a.....bb.....a."
+					".......bb......."
+					".......aa.......";
 				const char* const PIC_SPARK2 =
 					"................"
-					".......oo......."
-					"..o....OO....o.."
-					"...O...OO...O..."
-					"...OO..OO..OO..."
-					"....OO.OO.OO...."
-					".....OOOOOO....."
-					"...OOOTTTTOOO..."
-					".oOOOOTTTTOOOOo."
-					".....OOOOOO....."
-					"....OO.OO.OO...."
-					"...OO..OO..OO..."
-					"...O...OO...O..."
-					"..o....OO....o.."
-					".......oo......."
+					".......aa......."
+					"..a....bb....a.."
+					"...b...bb...b..."
+					"...bb..bb..bb..."
+					"....bb.bb.bb...."
+					".....bbbbbb....."
+					"...bbbccccbbb..."
+					".abbbbccccbbbba."
+					".....bbbbbb....."
+					"....bb.bb.bb...."
+					"...bb..bb..bb..."
+					"...b...bb...b..."
+					"..a....bb....a.."
+					".......aa......."
 					"................";
 
-				const char* const PICTURES[2][NUM_HATS] =
+				const Picture PICTURES[2][NUM_HATS] =
 				{
-					{ "", PIC_PARTY, PIC_FLOWER, PIC_CONE, PIC_GAMER, PIC_PROPELLER, PIC_CHEF, PIC_STRAW, PIC_EGGSHELL, PIC_DETECTIVE, PIC_HEADPHONES, PIC_CAPTAIN, PIC_NEST, PIC_TOPHAT, PIC_COWBOY, PIC_MUSHROOM, PIC_SANTA, PIC_PIRATE, PIC_WIZARD, PIC_HALO, PIC_CROWN, PIC_GOGGLES, PIC_GARLIC, PIC_SPARK },
-					{ "", PIC_PARTY, PIC_FLOWER, PIC_CONE, PIC_GAMER, PIC_PROPELLER2, PIC_CHEF, PIC_STRAW, PIC_EGGSHELL, PIC_DETECTIVE, PIC_HEADPHONES, PIC_CAPTAIN, PIC_NEST, PIC_TOPHAT, PIC_COWBOY, PIC_MUSHROOM, PIC_SANTA, PIC_PIRATE, PIC_WIZARD, PIC_HALO, PIC_CROWN, PIC_GOGGLES, PIC_GARLIC, PIC_SPARK2 }
+					{ { "", nullptr }, { PIC_PARTY, COLORS_PARTY }, { PIC_FLOWER, COLORS_FLOWER }, { PIC_CONE, COLORS_CONE }, { PIC_GAMER, COLORS_GAMER }, { PIC_PROPELLER, COLORS_PROPELLER }, { PIC_CHEF, COLORS_CHEF }, { PIC_STRAW, COLORS_STRAW }, { PIC_EGGSHELL, COLORS_EGGSHELL }, { PIC_DETECTIVE, COLORS_DETECTIVE }, { PIC_HEADPHONES, COLORS_HEADPHONES }, { PIC_CAPTAIN, COLORS_CAPTAIN }, { PIC_NEST, COLORS_NEST }, { PIC_TOPHAT, COLORS_TOPHAT }, { PIC_COWBOY, COLORS_COWBOY }, { PIC_MUSHROOM, COLORS_MUSHROOM }, { PIC_SANTA, COLORS_SANTA }, { PIC_PIRATE, COLORS_PIRATE }, { PIC_WIZARD, COLORS_WIZARD }, { PIC_HALO, COLORS_HALO }, { PIC_CROWN, COLORS_CROWN }, { PIC_GOGGLES, COLORS_GOGGLES }, { PIC_GARLIC, COLORS_GARLIC }, { PIC_SPARK, COLORS_SPARK } },
+					{ { "", nullptr }, { PIC_PARTY, COLORS_PARTY }, { PIC_FLOWER, COLORS_FLOWER }, { PIC_CONE, COLORS_CONE }, { PIC_GAMER, COLORS_GAMER }, { PIC_PROPELLER2, COLORS_PROPELLER }, { PIC_CHEF, COLORS_CHEF }, { PIC_STRAW, COLORS_STRAW }, { PIC_EGGSHELL, COLORS_EGGSHELL }, { PIC_DETECTIVE, COLORS_DETECTIVE }, { PIC_HEADPHONES, COLORS_HEADPHONES }, { PIC_CAPTAIN, COLORS_CAPTAIN }, { PIC_NEST, COLORS_NEST }, { PIC_TOPHAT, COLORS_TOPHAT }, { PIC_COWBOY, COLORS_COWBOY }, { PIC_MUSHROOM, COLORS_MUSHROOM }, { PIC_SANTA, COLORS_SANTA }, { PIC_PIRATE, COLORS_PIRATE }, { PIC_WIZARD, COLORS_WIZARD }, { PIC_HALO, COLORS_HALO }, { PIC_CROWN, COLORS_CROWN }, { PIC_GOGGLES, COLORS_GOGGLES }, { PIC_GARLIC, COLORS_GARLIC }, { PIC_SPARK2, COLORS_SPARK } }
 				};
 
 				const Info INFOS[NUM_HATS] =
 				{
-					{ "No hat", "Just as you are", 1, 0, 0, 0, false, false },
-					{ "Party hat", "Somebody has to have a birthday", 2, 14, 16, 5, false, false },
-					{ "Flower", "Smells better than the engine room", 3, 16, 14, 4, false, false },
-					{ "Traffic cone", "\"Borrowed\" from Launch Base", 4, 16, 16, 5, false, false },
-					{ "GAMER cap", "For gamers only. You know who you are", 5, 29, 18, 7, false, false },
-					{ "Propeller cap", "Tails approves. It doesn't fly, though", 6, 20, 14, 5, false, true },
-					{ "Chef's hat", "The dining hall needs you", 7, 20, 15, 5, false, false },
-					{ "Straw hat", "Angel Island is lovely this time of year", 8, 26, 11, 6, false, false },
-					{ "Eggshell", "Not quite hatched yet", 9, 20, 13, 8, false, false },
-					{ "Detective cap", "Elementary, my dear Tails", 10, 22, 11, 7, false, false },
-					{ "Headphones", "\"What? Who got captured?\"", 11, 22, 13, 15, false, false },
-					{ "Captain's cap", "Now everybody has to listen to you. Not", 12, 22, 12, 6, false, false },
-					{ "Nest", "Somebody moved in", 13, 22, 14, 6, true, false },
-					{ "Top hat", "For very fancy sabotage", 14, 20, 13, 4, false, false },
-					{ "Cowboy hat", "This ship ain't big enough for two spies", 15, 24, 12, 6, false, false },
-					{ "Mushroom", "Please don't bounce on it", 16, 22, 12, 6, false, false },
-					{ "Santa hat", "Ho ho ho! Free for everybody in December", 17, 22, 12, 6, true, false },
-					{ "Pirate hat", "The Tornado has been boarded", 18, 24, 12, 6, false, false },
-					{ "Wizard's hat", "\"I put on my robe and...\"", 20, 22, 16, 5, true, false },
-					{ "Halo", "\"Me? The spy? Never!\"", 22, 20, 8, -4, false, false },
-					{ "Crown", "King of the ship", 25, 18, 12, 4, false, false },
-					{ "Pilot's goggles", "A certain doctor misses them", 30, 22, 10, 12, false, false },
-					{ "Garlic", "A gift from a great admirer of himself", 0, 20, 14, 4, false, false },
-					{ "Little spark", "It just likes to be around", 0, 16, 16, -3, false, true },
+					{ "No hat", "Just as you are", 1, 0, 0, 0, 0, false, false },
+					{ "Party hat", "Somebody has to have a birthday", 2, 17, 20, 4, 0, true, false },
+					{ "Flower", "Smells better than the engine room", 3, 17, 17, 4, 0, true, false },
+					{ "Traffic cone", "\"Borrowed\" from Launch Base", 4, 19, 20, 4, 0, true, false },
+					{ "GAMER cap", "For gamers only. You know who you are", 5, 29, 20, 5, 0, false, false },
+					{ "Propeller cap", "Tails approves. It doesn't fly, though", 6, 21, 18, 4, 0, true, true },
+					{ "Chef's hat", "The dining hall needs you", 7, 21, 20, 4, 0, true, false },
+					{ "Straw hat", "Angel Island is lovely this time of year", 8, 27, 14, 4, 0, true, false },
+					{ "Eggshell", "Not quite hatched yet", 9, 21, 16, 6, 0, true, false },
+					{ "Detective cap", "Elementary, my dear Tails", 10, 24, 16, 4, 0, true, false },
+					{ "Headphones", "\"What? Who got captured?\"", 11, 22, 18, 11, -3, true, false },
+					{ "Captain's cap", "Now everybody has to listen to you. Not", 12, 23, 16, 4, -1, true, false },
+					{ "Nest", "Somebody moved in", 13, 23, 18, 4, 0, true, false },
+					{ "Top hat", "For very fancy sabotage", 14, 23, 19, 4, 0, true, false },
+					{ "Cowboy hat", "This ship ain't big enough for two spies", 15, 27, 16, 4, 0, true, false },
+					{ "Mushroom", "Please don't bounce on it", 16, 23, 14, 4, 0, true, false },
+					{ "Santa hat", "Ho ho ho! Free for everybody in December", 17, 24, 20, 4, 1, true, false },
+					{ "Pirate hat", "The Tornado has been boarded", 18, 25, 17, 4, 0, true, false },
+					{ "Wizard's hat", "\"I put on my robe and...\"", 20, 24, 22, 4, 0, true, false },
+					{ "Halo", "\"Me? The spy? Never!\"", 22, 21, 9, -5, 0, true, false },
+					{ "Crown", "King of the ship", 25, 20, 16, 4, 0, true, false },
+					{ "Pilot's goggles", "A certain doctor misses them", 30, 22, 11, 5, -1, true, false },
+					{ "Garlic", "A gift from a great admirer of himself", 0, 21, 18, 4, 0, true, false },
+					{ "Little spark", "It just likes to be around", 0, 16, 16, -9, 0, true, true },
 				};
 			}
 
@@ -442,15 +554,12 @@ namespace n3ds
 				const Info& info = getInfo(hat);
 				if (info.mWidth == 0)
 					return;
-				const char* const picture = PICTURES[frame & 1][hat];
+				const Picture& picture = PICTURES[frame & 1][hat];
 				for (int k = 0; k < info.mWidth * info.mHeight; ++k)
 				{
-					outPixels[k] = 0;
-					for (const PaletteColor& color : COLORS)
-					{
-						if (color.mLetter == picture[k])
-							outPixels[k] = 0xff000000 | ((color.mRgb & 0xff) << 16) | (color.mRgb & 0xff00) | (color.mRgb >> 16);
-					}
+					const char letter = picture.mPixels[k];
+					const uint32_t rgb = (letter == '.') ? 0 : picture.mColors[(letter >= 'a') ? (letter - 'a') : (letter - 'A' + 26)];
+					outPixels[k] = (letter == '.') ? 0 : (0xff000000 | ((rgb & 0xff) << 16) | (rgb & 0xff00) | (rgb >> 16));
 				}
 			}
 

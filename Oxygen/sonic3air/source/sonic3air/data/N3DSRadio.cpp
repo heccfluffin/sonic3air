@@ -73,7 +73,8 @@ namespace n3ds
 				{ "Ironkeep",			0x20, "At last, a march that's worthy of me!", 6 },
 				{ "Lucky Grove",		0x20, "The house always wins. I AM the house.", 7 },
 				{ "Skyline",			0x20, "One day, every one of these lights will be mine.", 8 },
-				{ "Nightlight",			0x20, "Who is THAT? This isn't one of my stations!", 9 }
+				{ "Sweet Mountain",		0x20, "Who put frosting on my antenna?! ...Mmh. Carry on.", 9 },
+				{ "Nightlight",			0x20, "Who is THAT? This isn't one of my stations!", 10 }
 			};
 
 			const uint32 MUSIC_TABLE = 0x005f82;		// Which music each act has, see "PlayMusicAfterLevelResults"

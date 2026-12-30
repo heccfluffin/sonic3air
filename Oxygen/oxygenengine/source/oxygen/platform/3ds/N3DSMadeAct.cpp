@@ -32,6 +32,7 @@ namespace n3ds
 			const uint8_t SPRING = 0x07;
 			const uint8_t SPIKES = 0x08;
 			const uint8_t STAR_POST = 0x34;
+			const uint8_t LAVA_REEF_CHAIN = 0x20, LAVA_REEF_NOZZLE = 0x29;		// Only there
 			const uint8_t RED_UP = 0x00, YELLOW_UP = 0x02, RED_SIDE = 0x10, YELLOW_SIDE = 0x12;
 
 			const int STEP = 64;				// Everybody can jump that high
@@ -336,7 +337,7 @@ namespace n3ds
 						{}, {},
 						true, 14,
 						{ "CRYSTAL", "BURIED", "SHINING", "COBALT", "GLOWING", "SAPPHIRE", "HOLLOW", "DEEP", "MINE", "GROTTO", "DEPTHS", "GEODE", "CHASM", "VAULT", "TUNNELS", "CORE" },
-						{ { 0x1b, 5, 0, 1, 0, 0x2c, 0x2a } }, {},
+						{ { 0x1b, 5, 0, 2, 0, 0x2c, 0x2a }, { 0x6b, 4, 0, 1, 0, 0x2c, 0x2a } }, {},
 						{ { Room::CROSSING, 0x2d, 0x04, 32, 32 }, { Room::CROSSING, 0x2d, 0x14, 32, 32 }, { Room::RUBBLE, 0x05, 0xf4, 32, 32 }, { Room::HAZARDS, 0x2b, 0x00, 16, 44 } },
 						{ { Room::CROSSING, Room::CROSSING, Room::RUBBLE, Room::HAZARDS, Room::HAZARDS, Room::SPIKES, Room::NOOK, Room::NOOK, Room::HILLS, Room::STEPS_UP, Room::STEPS_DOWN, Room::PLATFORMS, Room::CANYON, Room::BADNIKS, Room::TREASURE }, 1, 6, 12, 72, 85, 0, 30, 1, 1, 30,
 						  { 0x09, 0x43, 0x54, 0xb1, 0xaf, 0xaa, 0xb2, 0xcc, 0x40 } }
@@ -1711,7 +1712,7 @@ namespace n3ds
 				// Somewhere to land, or to run a bit; nothing's placed there that needs it to be exactly that long
 				void rest(int count = 1)
 				{
-					if (mStreak + count > 1 && addWoven(1, 2))
+					if (mStreak + count > 0 && addWoven(1, 2))
 						--count;
 					if (count > 0)
 						flat(count);
@@ -2295,9 +2296,12 @@ namespace n3ds
 						paint(column, firstRow, one.mPiece);
 						paint(column, firstRow - 1, one.mAbove);
 						const Flat* flat = chooseFlat(one.mHeight, true);
-						if (nullptr != flat)
-							addMore(column, getMore(&one, upwards), upwards, flat, firstRow, firstRow * BLOCKS + mGrid + one.mHeight / BLOCK, NUM_ROWS);
-						finish(column);
+						const int more = (nullptr != flat) ? getMore(&one, upwards) : 0;
+						addMore(column, more, upwards, flat, firstRow, firstRow * BLOCKS + mGrid + one.mHeight / BLOCK, NUM_ROWS);
+						int groundFrom[BLOCKS];
+						for (int x = 0; x < BLOCKS; ++x)
+							groundFrom[x] = ((upwards ? (BLOCKS - 1 - x) : x) < more + (upwards ? mTheme.mLeftWidth : mTheme.mRightWidth)) ? 0 : NUM_ROWS * BLOCKS;		// Only air below an overhanging edge
+						finish(column, false, groundFrom);
 					};
 					addSide(*corner, row, mTheme.mRightWall, false);
 					const int left = getX();
@@ -2822,6 +2826,7 @@ namespace n3ds
 					int mStretches = 0;
 					int mLoopFrom = -1, mLoopTo = -1;	// In pixels
 					std::vector<size_t> mFromLoom;
+					std::vector<std::pair<int, int>> mMorePillars;	// Columns, and where they begin
 				};
 
 				bool canBeTaken(uint8_t type, uint8_t subtype) const		// Out of the zone's own act: what does something on its own, wherever it is
@@ -3152,8 +3157,18 @@ namespace n3ds
 						}
 					}
 				}
+				// Lava Reef: where an underside goes down to a lower one beside it, there's a round pipe, the wall and an elbow
+				void paintBend(Column& column, int row, int lower, bool isLeft)		// The lower one is on the left
+				{
+					paint(column, row, isLeft ? 0x1a : 0x1c);
+					for (int y = row + 1; y < lower; ++y)
+						paint(column, y, isLeft ? mTheme.mRightWall : mTheme.mLeftWall, isLeft ? mTheme.mRightWidth : mTheme.mLeftWidth, !isLeft);
+					paintUnder(column, lower, mTheme.mUnders.front(), isLeft ? 1 : -1);
+				}
 				bool makeIsland(Island& island, int y, int count, bool isThick, Shape shape = Shape::MIXED, bool isOnPillars = false)
 				{
+					if (mTheme.mZone == 9 && (count < 4 || isOnPillars))		// Nothing small there has pipes all around, that's what the crystals are for
+						return false;
 					// Its surface gets built like any other ground first, somewhere else
 					Act act;
 					Builder land(act, mTheme, mZone, mRandom.next());
@@ -3387,13 +3402,13 @@ namespace n3ds
 					}
 					return true;
 				}
-				bool fits(const Island& island, int layer, int column, int to)
+				bool fits(const Island& island, int layer, int column, int to, int skip = 0)		// Without that much on the left, where it grows out of the land
 				{
 					const int ROOM = 150;		// Between the routes
 					if (column + (int)island.mColumns.size() > to)
 						return false;
 					const int left = column * PIECE;
-					if (!isEndOpen(island, layer, left, true) || !isEndOpen(island, layer, left, false))
+					if ((skip == 0 && !isEndOpen(island, layer, left, true)) || !isEndOpen(island, layer, left, false))
 						return false;
 					if (layer == 1 && island.mSupportColumn >= 0)
 					{
@@ -3412,7 +3427,7 @@ namespace n3ds
 						if (std::abs(getSupport(layer, x + 24) - getSupport(layer, x + PIECE - 24)) > 70)
 							return false;
 					}
-					for (int x = 0; x < (int)island.mSurface.size(); x += 4)
+					for (int x = skip; x < (int)island.mSurface.size(); x += 4)
 					{
 						const int surface = island.mSurface[(size_t)x];
 						if (surface < 0)
@@ -3536,6 +3551,14 @@ namespace n3ds
 							continue;
 						addPillar(island, layer, column + (int)k);
 					}
+					for (const std::pair<int, int>& one : island.mMorePillars)
+					{
+						Island pillar;
+						pillar.mSupport = island.mSupport;
+						pillar.mShift = island.mShift;
+						pillar.mPillarTop = one.second;
+						addPillar(pillar, layer, column + one.first);
+					}
 					for (size_t x = 0; x < island.mSurface.size(); ++x)
 					{
 						mAct.mSurface[layer][(size_t)left + x] = island.mSurface[x];
@@ -3594,6 +3617,46 @@ namespace n3ds
 								behind.mY = (int16_t)y;
 								behind.mBlock = part;
 								mAct.mBehind.push_back(behind);
+							}
+						}
+					}
+				}
+
+				// Mushroom Hill: the pole that the lift climbs, from the ground up to whatever is above
+				void paintPoles()
+				{
+					if (mTheme.mZone != 7)
+						return;
+					for (const Object& object : mAct.mObjects)
+					{
+						if (object.mType != 0x06)
+							continue;
+						const int middle = object.mY / BLOCK;
+						for (int side = 0; side < 2; ++side)
+						{
+							const int x = object.mX / BLOCK - 1 + side;
+							if (x < 0 || x >= (int)mColumns.size() * BLOCKS)
+								continue;
+							const uint16_t part = (side == 0) ? 0x066 : 0x466;
+							const auto paint = [&](int y)
+							{
+								uint16_t& block = at(mColumns[(size_t)(x / BLOCKS)], x % BLOCKS, y);
+								if ((block & 0x3ff) == 0)
+								{
+									block = part;
+									return true;
+								}
+								Behind behind;
+								behind.mX = (int16_t)x;
+								behind.mY = (int16_t)y;
+								behind.mBlock = part;
+								mAct.mBehind.push_back(behind);
+								return false;
+							};
+							for (int y = middle + 1; y <= middle + 9 && y < NUM_ROWS * BLOCKS; ++y)
+								paint(y);
+							for (int y = middle; y >= 0 && paint(y); --y)
+							{
 							}
 						}
 					}
@@ -3858,6 +3921,8 @@ namespace n3ds
 								isFine = isFine && !(std::abs(object.mX - (x - side * 40)) < 56 && object.mY > low - 90 && object.mY < low + 10);
 							const int left = (side > 0) ? (x / BLOCK) : (x / BLOCK - length);
 							const int floor = low / BLOCK;
+							for (const Tube& tube : mAct.mTubes)
+								isFine = isFine && ((left + length) * BLOCK + 200 < std::min(tube.mFromX, tube.mToX) || left * BLOCK - 200 > std::max(tube.mFromX, tube.mToX));
 							// The wall itself is one more block there, with nothing on top of it that counts as ground
 							if (isFine && side < 0 && (blockAt(left + length, floor - 1) & 0x3ff) != 0 && (blockAt(left + length, floor - 1) & 0xf000) != 0)
 								++length;
@@ -4110,6 +4175,8 @@ namespace n3ds
 						case VisitorKind::BOMBS:
 							if (!isLevel(x - 100, x + 100, 40) || !isLevel(x - 20, x + 20, 3) || !isHigh(90, 180))
 								return false;
+							if (one.mLayer >= 0 && (mAct.mUnderside[one.mLayer][(size_t)x] < one.mY + 44 || mAct.mUnderside[one.mLayer][(size_t)(x - 20)] < one.mY + 44 || mAct.mUnderside[one.mLayer][(size_t)(x + 20)] < one.mY + 44))
+								return false;			// The box is in the ground
 							break;
 						case VisitorKind::LIGHTNING:
 							if (!isLevel(x - 40, x + 40, 6) || !isHigh(24, 140))
@@ -4675,13 +4742,14 @@ namespace n3ds
 				// Mushroom Hill: hold on to it and pull, it goes up by 16 pixels each time
 				bool addElevator(int layer, int edge, int surface)
 				{
-					const int x = edge - 108;
+					const int x = edge - 112;		// Between two blocks, for its pole
 					const int floor = getFloor(layer, x - 66, x + 66, 20, false);
 					const int total = floor - surface;
 					if (floor < 0 || total < 170 || total > 700 || !isOpen(x - 70, x + 70, surface - 130, floor - 36))
 						return false;
 					const int y = (floor - 144) & ~15;
 					addObject(x, y, 0x06, (uint8_t)((y + 79 + 24 - surface + 15) / 16));
+					addObject(x, floor - 4, 0x2f, 0x1a);		// Some grass at the foot of the pole, see "paintPoles"
 					for (int k = floor - 190; k > surface - 10; k -= 64)
 						ring(x + 50, k);
 					keepOpen(x - 70, x + 70, surface - 130, floor - 24);
@@ -5307,6 +5375,438 @@ namespace n3ds
 					before = end;
 					return true;
 				}
+				// How far down the underside of something can go in that column, if the surface is around "y": there has to be room for whoever is below it
+				int getRoomBelow(int layer, int column, int y)
+				{
+					int lowest = 4095;
+					for (int x = column * PIECE; x < (column + 1) * PIECE; x += BLOCK)
+					{
+						const int support = getSupport(layer, x);
+						if (support < 0 || x >= (int)mAct.mGround.size() || (mAct.mGround[(size_t)x] < 0 && nullptr == getPit(x)))
+							return 0;
+						lowest = std::min(lowest, support - 154);
+						for (int to = std::max(y - 176, 0); to < lowest + 140; to += BLOCK)
+						{
+							if (isInArea(x, x + BLOCK - 1, to, to + BLOCK - 1) || !isClear(x, x, to, to))
+							{
+								lowest = std::min(lowest, to - 154);
+								break;
+							}
+						}
+					}
+					for (const Object& object : mAct.mObjects)
+					{
+						if (object.mX < column * PIECE - 40 || object.mX > (column + 1) * PIECE + 40 || object.mY < y - 60)
+							continue;
+						if (object.mType == SPRING && (object.mSubtype == RED_UP || object.mSubtype == YELLOW_UP))
+							lowest = std::min(lowest, object.mY - ((object.mSubtype == RED_UP) ? 600 : 250));
+						else
+							lowest = std::min(lowest, object.mY - 110);
+					}
+					return lowest;
+				}
+				// The land goes further down in one column than in the one beside it: a wall there
+				void carve(Column& column, int fromRow, int toRow, const Under& under, bool isLeft)
+				{
+					const int width = isLeft ? mTheme.mLeftWidth : mTheme.mRightWidth;
+					for (int row = fromRow; row < toRow; ++row)
+					{
+						Column wall = newColumn();
+						paint(wall, row, isLeft ? mTheme.mLeftWall : mTheme.mRightWall);
+						for (int y = 0; y < BLOCKS && row * BLOCKS + mGrid + y < NUM_ROWS * BLOCKS; ++y)
+						{
+							for (int x = 0; x < BLOCKS; ++x)
+							{
+								uint16_t block = at(wall, x, row * BLOCKS + mGrid + y);
+								if ((isLeft ? (BLOCKS - 1 - x) : x) >= width)
+									block = (row == fromRow && y < under.mRows) ? mZone.getBlock(under.mPiece, x, y) : (uint16_t)0;
+								else if ((block & 0x3ff) == 0)
+									block = mZone.getBlock(mTheme.mFill.front(), x, y);
+								at(column, x, row * BLOCKS + mGrid + y) = block;
+							}
+						}
+					}
+				}
+				// A whole path up there, like the zones' own acts have them: long, never the same for more than a few steps, and hanging down
+				// further here and less there. It either grows out of the land where that goes down, or it's a jump away, or it needs a way up
+				bool addRoad(int layer, int base, int& column, int to, int& before, bool isGrowing = false)
+				{
+					const bool isNext = (before >= 0);
+					const int nearest = isNext ? (before / PIECE + 1) : column;
+					int start = nearest, y = isNext ? mAct.mSurface[layer][(size_t)before] : base;
+					int inLand = 0;			// So much of the first piece is over the old land
+					if (isGrowing)			// Out of the cliff in that column, instead of its edge
+					{
+						int x = std::max(column * PIECE, 64);
+						while (x < (column + 1) * PIECE && mAct.mGround[(size_t)x] <= mAct.mGround[(size_t)x - 1] + 150)
+							++x;
+						y = mAct.mGround[(size_t)x - 1];
+						if (x >= (column + 1) * PIECE || y < 470 || mAct.mGround[(size_t)x - 32] != y)
+							return false;
+						inLand = x - column * PIECE;
+						const int grid = getGridAt((x - 1) / PIECE, y + 1);
+						if ((inLand & (BLOCK - 1)) != 0 || !canBeFlat(inPiece(y, grid)))
+							return false;
+						start = column;
+					}
+					else if (!isNext)		// The land below it isn't at the same height everywhere
+					{
+						for (int x = start * PIECE; x < std::min(start + 9, to) * PIECE; x += 32)
+							y = std::min(y, getSupport(layer, x) - 372);
+						if (y < 470)
+							return false;
+					}
+					// So far it can go
+					std::vector<int> rooms;
+					for (int one = start + (isGrowing ? 1 : 0); one < to - 1 && rooms.size() < 26; ++one)
+					{
+						const int room = getRoomBelow(layer, one, y);
+						if (room < y + (isGrowing ? 130 : 190))
+							break;
+						rooms.push_back(room);
+					}
+					if (isGrowing)
+						rooms.insert(rooms.begin(), rooms.empty() ? 0 : rooms.front());
+					int longest = (int)rooms.size() - 1;
+					if (longest < 7)
+						return false;
+					const int lowestOfAll = *std::min_element(rooms.begin(), rooms.end());
+
+					for (int tries = 0; tries < 6; ++tries)
+					{
+						Act act;
+						Builder land(act, mTheme, mZone, mRandom.next());
+						land.mHighest = std::max(y - 288, 240 + layer * 0);
+						land.mLowest = std::min(y + 144, lowestOfAll - 110);
+						land.mFirstRow = std::max(0, land.mHighest / PIECE - 2);
+						land.mLastRow = NUM_ROWS;
+						land.mWeaver = mWeaver;
+						land.mLoom = mLoom;
+						land.mCharacter = mCharacter;
+						land.mIsIsland = true;
+						const Corner* leftCorner = nullptr;
+						int first = 0x7fff;
+						if (isGrowing)
+						{
+							land.mGrid = getGridAt((start * PIECE + inLand - 1) / PIECE, y + 1);
+							first = y;
+						}
+						else
+						{
+							const int wanted = isNext ? (y + mRandom.between(-2, 3) * 16) : (y + mRandom.between(-4, 2) * 16);
+							const std::vector<int> grids = { 0, 1, 2, 3, 4, 5, 6, 7 };
+							for (int away = 0; away <= 48 && first == 0x7fff; away += 16)
+							{
+								for (int side = -1; side <= 1 && first == 0x7fff; side += 2)
+								{
+									const int one = (wanted & ~15) + away * side;
+									for (const int grid : grids)
+									{
+										if (first == 0x7fff && mTheme.mLeftCorners.empty() && canBeFlat(inPiece(one, grid)))
+										{
+											first = one;
+											land.mGrid = grid;
+										}
+										for (const Corner& corner : mTheme.mLeftCorners)
+										{
+											if (first == 0x7fff && corner.mHeight == inPiece(one, grid))
+											{
+												first = one;
+												land.mGrid = grid;
+												leftCorner = &corner;
+											}
+										}
+									}
+								}
+							}
+							if (first == 0x7fff || (isNext && (first < y - STEP + 8 || first > y + 112)))
+								continue;
+						}
+						if (first >= land.mLowest || first <= land.mHighest)
+							continue;
+						land.mGrids = { land.mGrid };
+						land.mY = first;
+						if (!isGrowing)
+							land.addPlaceholder();
+						land.flat(isGrowing ? 2 : 1);
+						const int goal = std::min(longest - 2, mRandom.between(9, 24)) - tries / 2;
+						bool hasLoop = false;
+						int last = -1;
+						for (int k = 0; k < 40 && (int)land.mColumns.size() < goal; ++k)
+						{
+							const int left = goal - (int)land.mColumns.size();
+							const int direction = (land.mY > first + 60) ? -1 : (land.mY < first - 150) ? 1 : mRandom.chance(50) ? 1 : -1;
+							const int what = (mTheme.mSlopes.size() < 12 && mRandom.chance(40)) ? 2 : mRandom.get(7);
+							if (what == last && mRandom.chance((what == 2) ? 30 : 75))
+								continue;
+							last = what;
+							switch (what)
+							{
+								case 0:			// A hill or a valley
+									land.slope(direction, mRandom.between(1, 2));
+									land.rest(1);
+									land.slope(-direction, mRandom.between(1, 2));
+									break;
+								case 1:
+									land.step(direction);
+									land.rest(mRandom.between(1, 2));
+									break;
+								case 2:
+								case 3:
+									land.addWoven(2, std::max(3, std::min(left, 7)));
+									break;
+								case 4:
+									if (left > 4 && land.addStretch(std::min(left, 8)))
+										land.makeFlat();
+									break;
+								case 5:
+									if (hasLoop || left < 5 || mTheme.mLoops.empty())
+										break;
+									hasLoop = land.addShape(Shape::LOOP, 0);
+									land.makeFlat();
+									break;
+								default:
+									land.slope(direction, mRandom.between(1, 3));
+									break;
+							}
+						}
+						const Corner* rightCorner = nullptr;
+						if ((int)land.mColumns.size() < 7 || !land.findCorner(mTheme.mRightCorners, rightCorner))
+							continue;
+						const int end = land.mY;
+						land.addPlaceholder();
+						const int size = (int)land.mColumns.size();
+						if (size > longest)
+							continue;
+
+						// Its underside
+						std::vector<const Under*> usual, supported;
+						for (const Under& under : mTheme.mUnders)
+						{
+							for (int k = 0; k < under.mWeight; ++k)
+								((under.mSupport != 0) ? supported : usual).push_back(&under);
+						}
+						const bool isPiped = (mTheme.mZone == 9);
+						const Under& under = isPiped ? *usual.front() : *mRandom.pick(usual);
+						std::vector<int> least((size_t)size), most((size_t)size), rows((size_t)size);
+						int highest = 0x7fff, before2 = first;
+						bool isFine = true;
+						for (int k = 0; k < size; ++k)
+						{
+							int lowest = std::max(before2, (k == size - 1) ? end : 0);
+							for (int x = k * PIECE; x < (k + 1) * PIECE; ++x)
+							{
+								int ground = act.mGround[(size_t)x];
+								for (int to = x; ground < 0 && to < size * PIECE; to += 16)		// In a loop: as low as the land after it
+									ground = act.mGround[(size_t)to];
+								if (ground < 0)
+									continue;
+								lowest = std::max(lowest, ground);
+								if (act.mGround[(size_t)x] < 0)
+									continue;
+								highest = std::min(highest, ground);
+								before2 = ground;
+							}
+							least[(size_t)k] = land.inGrid(lowest) / PIECE + 1;
+							most[(size_t)k] = (rooms[(size_t)k] - land.mGrid * BLOCK - under.mRows * BLOCK) / PIECE;
+							isFine = isFine && (most[(size_t)k] >= least[(size_t)k]);
+						}
+						if (!isFine)
+							continue;
+						// Whole lumps of it, at least two pieces wide
+						for (int k = 0; k < size; )
+						{
+							int count = std::min(mRandom.between(2, 4), size - k);
+							count = (size - k - count == 1) ? (count + 1) : count;
+							int low = 0, limit = NUM_ROWS;
+							for (int n = k; n < k + count; ++n)
+							{
+								low = std::max(low, least[(size_t)n]);
+								limit = std::min(limit, most[(size_t)n]);
+							}
+							if (low > limit)
+							{
+								isFine = false;
+								break;
+							}
+							const int row = std::min(limit, low + (mRandom.chance((mTheme.mZone == 9) ? 20 : 40) ? 0 : mRandom.between(1, (count < 3) ? 1 : (mTheme.mZone == 9) ? 4 : 3)));
+							for (int n = k; n < k + count; ++n)
+								rows[(size_t)n] = row;
+							k += count;
+						}
+						// Where crystals hang: only at the low parts, see "addCeiling"
+						std::vector<bool> isCrystal((size_t)size, false);
+						for (int k = 0; k < size && isPiped; )
+						{
+							int next = k;
+							while (next < size && rows[(size_t)next] == rows[(size_t)k])
+								++next;
+							const bool isLow = (k == 0 || rows[(size_t)k - 1] < rows[(size_t)k]) && (next == size || rows[(size_t)next] < rows[(size_t)k]);
+							if (isLow && mRandom.chance(45))
+								std::fill(isCrystal.begin() + k, isCrystal.begin() + next, true);
+							// The walls down to them are over the land beside them
+							isFine = isFine && (k == 0 || rows[(size_t)k] <= most[(size_t)k - 1] || rows[(size_t)k - 1] > rows[(size_t)k]) && (next == size || rows[(size_t)k] <= most[(size_t)next]);
+							k = next;
+						}
+						if (!isFine)
+							continue;
+
+						Island island;
+						island.mGrid = land.mGrid;
+						for (int x = PIECE; x < (size - 1) * PIECE; ++x)
+						{
+							if (act.mGround[(size_t)x] < 0)
+							{
+								island.mLoopFrom = (island.mLoopFrom < 0) ? x : island.mLoopFrom;
+								island.mLoopTo = x;
+							}
+						}
+						if (island.mLoopTo - island.mLoopFrom > PIECE * 5)		// More than one of them
+							continue;
+						if (!isGrowing)
+							land.mColumns.front() = land.makeEnd(first, leftCorner, rows.front(), true);
+						land.mColumns.back() = land.makeEnd(end, rightCorner, rows.back(), false);
+						std::vector<int> pillars;
+						for (int k = 0; k < size; ++k)
+						{
+							Column& own = land.mColumns[(size_t)k];
+							const int row = rows[(size_t)k];
+							const int bottomBlock = row * BLOCKS + land.mGrid;
+							for (int block = bottomBlock; block < NUM_ROWS * BLOCKS; ++block)
+							{
+								for (int x = 0; x < BLOCKS; ++x)
+									at(own, x, block) = 0;
+							}
+							const int left = (k > 0) ? rows[(size_t)k - 1] : row, right = (k < size - 1) ? rows[(size_t)k + 1] : row;
+							const int lower = std::max(row, std::max(left, right));
+							const bool isEven = (left == row && right == row && k > 1 && k < size - 2);
+							int support = -1;
+							if (isEven && !supported.empty() && (pillars.empty() || k - pillars.back() > 4) && mRandom.chance(45))
+							{
+								int high = 0x7fff, low = 0;
+								bool isBehind = true;
+								const int x0 = (start + k) * PIECE;
+								for (int x = x0; x < x0 + PIECE; x += 8)
+								{
+									const int one = getSupport(layer, x);
+									high = std::min(high, one);
+									low = std::max(low, one);
+									isBehind = isBehind && nullptr == getPit(x) && (layer == 0 || (mAct.mSurface[0][(size_t)x] >= 0) == (mAct.mSurface[0][(size_t)x0] >= 0));
+								}
+								support = (isBehind && low - high <= 70) ? 1 : -1;
+							}
+							if (support > 0)
+							{
+								const Under& one = *mRandom.pick(supported);
+								land.paintUnder(own, row, one);
+								Island stub;
+								stub.mSupport = one.mSupport;
+								stub.mShift = one.mShift;
+								stub.mPillarTop = bottomBlock + ((one.mRows < BLOCKS) ? (one.mRows - 1) : BLOCKS);
+								island.mMorePillars.push_back(std::make_pair(k, stub.mPillarTop));
+								island.mSupport = one.mSupport;
+								island.mShift = one.mShift;
+								pillars.push_back(k);
+							}
+							else if (isPiped)
+							{
+								if (lower > row)
+									land.paintBend(own, row, lower, left > row);
+								else
+									land.paintUnder(own, row, isCrystal[(size_t)k] ? *usual.back() : under, (k == 0 && !isGrowing) ? -1 : (k == size - 1) ? 1 : 0);
+							}
+							else
+							{
+								const bool isLeftEnd = (left < row || (k == 0 && !isGrowing)), isRightEnd = (right < row || k == size - 1);
+								land.paintUnder(own, row, under, isLeftEnd ? -1 : isRightEnd ? 1 : 0);
+							}
+							if (isPiped)		// (There are walls already)
+								;
+							else if (left < row)
+								land.carve(own, left, row, under, true);
+							else if (right < row)
+								land.carve(own, right, row, under, false);
+							if (k == 0 && isGrowing)
+							{
+								// The wall below it is still there
+								for (int y2 = bottomBlock; y2 < NUM_ROWS * BLOCKS; ++y2)
+								{
+									for (int x = 0; x < inLand / BLOCK; ++x)
+										at(own, x, y2) = 0;
+								}
+							}
+							for (int x = 0; x < PIECE; ++x)
+							{
+								int surface = -1, underside = -1;
+								const int lastBlock = std::min((isPiped ? (lower * BLOCKS + land.mGrid) : bottomBlock) + BLOCKS, NUM_ROWS * BLOCKS);
+								const int atX = k * PIECE + x;
+								const bool isLoop = (atX >= island.mLoopFrom && atX <= island.mLoopTo);
+								const bool isLand = (k == 0 && isGrowing && mAct.mGround[(size_t)(start * PIECE + x)] < first + 60);
+								for (int block = (isLoop ? (act.mGround[(size_t)island.mLoopFrom - 1] - 8) : highest) / BLOCK - 1; block < lastBlock && surface < 0 && !isLand; ++block)
+								{
+									const int top = mZone.getSolid(at(own, x / BLOCK, block), x % BLOCK);
+									if (top != 0)
+										surface = block * BLOCK + ((top > 0) ? (BLOCK - top) : 0);
+								}
+								for (int block = lastBlock - 1; block > 0 && surface >= 0 && underside < 0; --block)
+								{
+									const int solid = getAnySolid(at(own, x / BLOCK, block), x % BLOCK);
+									if (solid != 0)
+										underside = block * BLOCK + ((solid > 0) ? BLOCK : -solid);
+								}
+								island.mSurface.push_back((int16_t)surface);
+								island.mUnderside.push_back((int16_t)((surface < 0) ? -1 : underside));
+							}
+						}
+						island.mColumns.swap(land.mColumns);
+						island.mObjects.swap(act.mObjects);
+						island.mRings.swap(act.mRings);
+						island.mStretches = act.mStretches;
+						island.mFromLoom.swap(land.mFromLoom);
+						island.mBehind.swap(act.mBehind);
+
+						int from = 0, till = (int)island.mSurface.size() - 1;
+						while (from < till && island.mSurface[(size_t)from] < 0)
+							++from;
+						while (till > from && island.mSurface[(size_t)till] < 0)
+							--till;
+						const int edge = start * PIECE + from;
+						if (isNext && edge - before < 72)		// A bit further then
+						{
+							++start;
+							rooms.erase(rooms.begin());
+							--longest;
+							continue;
+						}
+						if (isNext && edge - before > 200)
+							continue;
+						if (!fits(island, layer, start, to, isGrowing ? PIECE : 0))
+							continue;
+						place(island, layer, start);
+						// What would be in the middle of it now
+						std::vector<Ring>& rings = mAct.mRings;
+						const std::vector<int16_t>& tops = mAct.mSurface[layer];
+						const std::vector<int16_t>& bottoms = mAct.mUnderside[layer];
+						rings.erase(std::remove_if(rings.begin(), rings.end(), [&](const Ring& one)
+						{
+							return one.mX >= start * PIECE && one.mX < (start + size) * PIECE && tops[(size_t)one.mX] >= 0 && one.mY > tops[(size_t)one.mX] - 4 && one.mY < bottoms[(size_t)one.mX] + 12;
+						}), rings.end());
+						if (!isGrowing && !isNext)
+						{
+							Way way = Way::SPRING;
+							if (addWayUp(layer, start, edge, island.mSurface[(size_t)from], way))
+								++mAct.mWaysUp[layer];
+						}
+						if (isGrowing)
+							++mAct.mForks;
+						before = start * PIECE + till;
+						furnish(layer, edge + (isGrowing ? 60 : 0), before, true);
+						++mAct.mRoads;
+						column = start + size + (mRandom.chance(40) ? 1 : 0);
+						return true;
+					}
+					return false;
+				}
 				void addLayer(int layer, int from, int to)
 				{
 					{
@@ -5325,6 +5825,16 @@ namespace n3ds
 							const int wave = (along * 2 < length) ? (along * 4 * most / length - most) : (3 * most - along * 4 * most / length);		// From -most to +most and back
 							return usual + ((layer == 0) ? wave : ((wave - most) / 2 + 16));
 						};
+						// First where the land goes down: a path goes straight on from there, and whoever wants to go down takes the next gap
+						for (int one = from + 2; one < to - 9 && layer == 0; ++one)
+						{
+							const int x = one * PIECE;
+							if (mAct.mGround[(size_t)(x + PIECE - 1)] < mAct.mGround[(size_t)x - 1] + 200 || !mRandom.chance(80))
+								continue;
+							int next = one, end = -1;
+							if (addRoad(0, 0, next, to, end, true))
+								one = next + 1;
+						}
 						int column = from + ((layer == 0) ? 1 : mRandom.between(0, 3));
 						int air = 0;
 						int before = -1;		// The right end of the island before
@@ -5332,6 +5842,19 @@ namespace n3ds
 						while (column < to - 2)
 						{
 							const int base = getBase(column);
+							// There already is something?
+							int there = column * PIECE;
+							while (there < (column + 1) * PIECE && mAct.mSurface[layer][(size_t)there] < 0)
+								++there;
+							if (there < (column + 1) * PIECE)
+							{
+								while (there < (int)mAct.mGround.size() - 1 && mAct.mSurface[layer][(size_t)there + 1] >= 0)
+									++there;
+								before = there;
+								column = there / PIECE + 1;
+								numInRow = 1;
+								continue;
+							}
 							if (air == 0 && column > from + 6 && mRandom.chance(mCharacter->mAir[layer] / 4))
 							{
 								// Nothing but sky for a while
@@ -5341,6 +5864,12 @@ namespace n3ds
 								before = -1;
 								numInRow = 0;
 								column += mRandom.between(6, 14);
+								continue;
+							}
+							// Most of the way it's a real path up there
+							if (mRandom.chance((numInRow == 0) ? 85 : 60) && addRoad(layer, base, column, to, before))
+							{
+								numInRow = 1;
 								continue;
 							}
 							// Where the ground goes down, there's also the way straight on
@@ -5428,6 +5957,338 @@ namespace n3ds
 				}
 
 				// Everything inside of the land gets the pieces that go together best, like in the zone's own acts
+				// Lava Reef's ribbed rollers: they carry whoever is on them, and it isn't the same all the way along
+				bool addRoller()
+				{
+					if (mTheme.mZone != 9)
+						return false;
+					for (int tries = 0; tries < 8 && getHeight() != 0; ++tries)
+					{
+						if (!addSlope(mRandom.chance(50) ? 1 : -1))
+							addSlope(mRandom.chance(50) ? 1 : -1);
+					}
+					if (getHeight() != 0 || !canBeFlat(0))
+						return false;
+					flat(1, true);
+					const int startX = getX(), row = getRow(), count = mRandom.between(1, 3);
+					for (int k = 0; k < count + 2; ++k)
+					{
+						Column column = newColumn();
+						paint(column, row, (k == 0) ? 0x3a : (k <= count) ? 0x3b : 0x3c);
+						paint(column, row + 1, (k == 0) ? 0x17 : (k <= count) ? 0xd4 : 0x18);
+						finish(column);
+					}
+					const int last = startX + (count + 1) * PIECE + 40;
+					uint8_t phase = 0;
+					for (int x = last; x >= startX + 88; x -= 24, phase = (uint8_t)(phase + 0x10))
+						addObject(x, mY + 40, 0x2c, phase);
+					keepOpen(startX + 40, last + 40, mY - 40, mY + 60);
+					ringsInTheAir((startX + last) / 2 + 40, mY - 60, 120);
+					flat(1, true);
+					return true;
+				}
+				// Lava Reef's tubes: in at a funnel, along the golden line through the rock and out at the other end, "rows" further down (or up).
+				// It's the game's own object. It has its ways in the ROM, five of them for this act: those get replaced, see "RomPatch"
+				bool addTube(int rows, bool isUp)
+				{
+					static const uint32_t WAYS[5] = { 0x1f6cde, 0x1f6d10, 0x1f6d92, 0x1f6dc0, 0x1f6e1a };
+					const int number = (int)mAct.mTubes.size();
+					if (mTheme.mZone != 9 || number >= 5 || rows < 3)
+						return false;
+					for (int tries = 0; tries < 8 && getHeight() != 0; ++tries)
+					{
+						if (!addSlope(mRandom.chance(50) ? 1 : -1))
+							addSlope(mRandom.chance(50) ? 1 : -1);
+					}
+					if (getHeight() != 0 || !canBeFlat(0))
+						return false;
+					const int floor = getRow();
+					const int floor2 = floor + (isUp ? -rows : rows);
+					const int roof = std::min(floor, floor2) - 2;			// That's also a way: over all of it
+					if (roof < 3 || (!isUp && mY + rows * PIECE > getLowest()))
+						return false;
+					if (mColumns.empty() || mRandom.chance(30))
+						flat(1, true);
+					const int start = getX();
+					const int before = mRandom.between(1, 3), first = mRandom.between(1, 3), second = mRandom.between(0, 2), after = mRandom.between(1, 3);
+					const int in = before + 1, bend = in + first + 1, out = bend + second + 1, count = out + after + 2;
+					const int row = floor - 1, row2 = floor2 - 1;			// Of the two funnels
+					// The way over it goes up and down
+					std::vector<int> top((size_t)count, 0x14);
+					bool isLow = false;
+					for (int k = 1; k < count - 1; )
+					{
+						const int left = count - 1 - k, what = mRandom.get(4);
+						if (!isLow && left >= 4 && what <= 1)
+						{
+							top[(size_t)k] = 0x37;
+							top[(size_t)k + 1] = 0x38;
+							isLow = true;
+							k += 2;
+						}
+						else if (!isLow && left >= 3 && what == 2)
+						{
+							top[(size_t)k++] = 0x9f;
+							isLow = true;
+						}
+						else if (isLow && left >= 2 && (what <= 1 || left == 2))
+						{
+							top[(size_t)k] = 0x48;
+							top[(size_t)k + 1] = 0x49;
+							isLow = false;
+							k += 2;
+						}
+						else if (isLow && (what == 2 || left == 1))
+						{
+							top[(size_t)k++] = 0x25;
+							isLow = false;
+						}
+						else
+							top[(size_t)k++] = isLow ? 0x11 : 0x14;
+					}
+					for (int k = 0; k < count; ++k)
+					{
+						Column column = newColumn();
+						const bool isBefore = (k < in), isAfter = (k > out);
+						const int own = isAfter ? floor2 : floor;
+						paint(column, roof, (k == 0) ? 0xa0 : (k == count - 1) ? 0xbd : top[(size_t)k]);
+						if (isBefore || isAfter)
+						{
+							// Under a roof of rock, up to the funnel
+							for (int y = roof + 1; y < own - 1; ++y)
+								paint(column, y, (k == 0) ? 0x24 : (k == count - 1) ? 0x22 : mRandom.pick(mTheme.mFill));
+							paint(column, own - 1, (k == 0) ? 0x2c : (k == count - 1) ? 0x2a : 0x1b);
+							paint(column, own, 0x14);
+							int from[BLOCKS];
+							std::fill(from, from + BLOCKS, own * BLOCKS + mGrid);
+							finish(column, false, from);
+							std::fill(mAct.mGround.end() - PIECE, mAct.mGround.end(), (int16_t)(own * PIECE + mGrid * BLOCK));		// That's the way, not the one over the roof
+							continue;
+						}
+						if (k == in)
+							paint(column, floor, 0x14);
+						if (k == out)
+							paint(column, floor2, 0x14);
+						if (k < bend)
+							paint(column, row, (k == in) ? 0x19 : 0x79);
+						else if (k > bend)
+							paint(column, row2, (k == out) ? 0x31 : 0x79);
+						else if (isUp)
+						{
+							paint(column, row, 0x7a);
+							for (int y = row - 1; y > row2 + 1; --y)
+								paint(column, y, 0x7b);
+							paint(column, row2 + 1, 0x80);
+							paint(column, row2, 0x7f);
+						}
+						else
+						{
+							paint(column, row, 0x7c);
+							paint(column, row + 1, 0x7d);
+							for (int y = row + 2; y < row2; ++y)
+								paint(column, y, 0x7b);
+							paint(column, row2, 0x7e);
+						}
+						finish(column);
+					}
+					mY = floor2 * PIECE + mGrid * BLOCK;
+
+					// From one point to the next, always eleven
+					const int fromX = start + in * PIECE + 56, toX = start + out * PIECE + 72, bendX = start + bend * PIECE;
+					const int fromY = row * PIECE + mGrid * BLOCK + 112, toY = row2 * PIECE + mGrid * BLOCK + 112, y1 = fromY - 112, y2 = toY - 112;
+					const int DOWN[11][2] = { { fromX, fromY }, { bendX - 16, fromY }, { bendX + 16, y1 + 115 }, { bendX + 33, y1 + 126 }, { bendX + 45, y1 + 144 }, { bendX + 48, y1 + 176 },
+											  { bendX + 48, y2 + 48 }, { bendX + 50, y2 + 81 }, { bendX + 63, y2 + 100 }, { bendX + 86, y2 + 112 }, { toX, toY } };
+					const int UP[11][2] = { { fromX, fromY }, { bendX - 16, fromY }, { bendX + 16, y1 + 110 }, { bendX + 35, y1 + 96 }, { bendX + 47, y1 + 74 }, { bendX + 48, y1 + 48 },
+											{ bendX + 48, y2 + 176 }, { bendX + 50, y2 + 145 }, { bendX + 60, y2 + 127 }, { bendX + 112, y2 + 112 }, { toX, toY } };
+					RomPatch patch;
+					patch.mAddress = WAYS[number] - 2;
+					const auto add = [&](int value)
+					{
+						patch.mData.push_back((uint8_t)(value >> 8));
+						patch.mData.push_back((uint8_t)value);
+					};
+					add(11 * 4);
+					for (int k = 0; k < 11; ++k)
+					{
+						add(isUp ? UP[k][0] : DOWN[k][0]);
+						add(isUp ? UP[k][1] : DOWN[k][1]);
+					}
+					mAct.mRomPatches.push_back(patch);
+					addObject(fromX, fromY, 0x24, (uint8_t)(0x55 + number));
+					addObject(toX, toY, 0x24, (uint8_t)(0xd5 + number));
+					Tube tube;
+					tube.mFromX = start + in * PIECE;
+					tube.mToX = start + (out + 1) * PIECE;
+					mAct.mTubes.push_back(tube);
+					keepOpen(start - 32, tube.mFromX, floor * PIECE + mGrid * BLOCK - 100, floor * PIECE + mGrid * BLOCK);
+					keepOpen(tube.mToX, start + count * PIECE + 32, floor2 * PIECE + mGrid * BLOCK - 100, floor2 * PIECE + mGrid * BLOCK);
+					flat(1, true);
+					return true;
+				}
+				// Windows with a grate: only where there's nothing but rock
+				void addWindows(std::vector<int8_t>& there, int width)
+				{
+					const auto isRock = [&](int column, int row)
+					{
+						return column >= 0 && column < width && row >= 0 && row < NUM_ROWS && there[(size_t)(row * width + column)] >= 0;
+					};
+					const auto put = [&](int column, int row, int piece)
+					{
+						paint(mColumns[(size_t)column], row, piece);
+						there[(size_t)(row * width + column)] = -1;
+					};
+					const int bottom = std::min(NUM_ROWS, mAct.mBottom / PIECE + 1);
+					for (int k = 0; k < width / 9; ++k)
+					{
+						const int column = mRandom.between(1, width - 2);
+						int row = mRandom.get(bottom);
+						if (isRock(column, row) && isRock(column - 1, row) && isRock(column + 1, row) && isRock(column, row - 1))
+							put(column, row, 0x44);
+					}
+				}
+				// Lava Reef: nozzles and balls on chains hang from Robotnik's pipes, where it's low under them
+				void addTraps(int from, int to)
+				{
+					if (mTheme.mZone != 9)
+						return;
+					const uint16_t PIPE = (uint16_t)(mZone.getBlock(mTheme.mUnders.front().mPiece, 4, 3) & 0x3ff);
+					int left = mRandom.between(7, 11);
+					for (int column = from; column < to && left > 0; ++column)
+					{
+						Column& own = mColumns[(size_t)column];
+						for (int y = 1; y < NUM_ROWS * BLOCKS - 16 && left > 0; ++y)
+						{
+							if ((at(own, 4, y - 1) & 0x3ff) != PIPE || (at(own, 3, y - 1) & 0x3ff) == 0)
+								continue;
+							int end = y;
+							while (end < NUM_ROWS * BLOCKS && !mZone.isGround(at(own, 4, end)))
+								++end;
+							const int x = column * PIECE + PIECE / 2 + 8, underside = y * BLOCK, floor = end * BLOCK;
+							if (floor - underside < 112 || floor - underside > 260 || x < mAct.mStartX + 400 || !mRandom.chance(60))
+								continue;
+							bool isAlone = true;
+							for (const Object& object : mAct.mObjects)
+							{
+								const int distance = (object.mType == SPRING || object.mType == STAR_POST) ? 170 : (object.mType == LAVA_REEF_NOZZLE || object.mType == LAVA_REEF_CHAIN) ? 230 : 90;
+								isAlone = isAlone && (std::abs(object.mX - x) > distance || object.mY < underside - 20 || object.mY > floor + 40);
+							}
+							for (const Ramp& ramp : mAct.mRamps)
+								isAlone = isAlone && std::abs(ramp.mX - x) > 200;
+							for (const Whirlwind& wind : mAct.mWhirlwinds)
+								isAlone = isAlone && std::abs(wind.mX - x) > 120;
+							if (!isAlone)
+								continue;
+							if (mRandom.chance(60))
+								addObject(x, underside + 8, LAVA_REEF_NOZZLE, 0x96);
+							else
+								addObject(x, floor - 72, LAVA_REEF_CHAIN, 2, mRandom.chance(50));
+							--left;
+						}
+					}
+				}
+				// Lava Reef is all caves: rock over everything as well, with high halls and low passages. It's only open where it begins and ends
+				void addCeiling(int from, int to)
+				{
+					if (mTheme.mZone != 9)
+						return;
+					const Under& under = mTheme.mUnders.front();
+					const int size = to - from;
+					// So far down it can go in each column
+					std::vector<int> lowest((size_t)size, 0);
+					const auto limit = [&](int x, int y)
+					{
+						for (int column = (x - 40) / PIECE; column <= (x + 40) / PIECE; ++column)
+						{
+							if (column >= from && column < to)
+								lowest[(size_t)(column - from)] = std::min(lowest[(size_t)(column - from)], y);
+						}
+					};
+					for (int k = 0; k < size; ++k)
+					{
+						int top = 0;
+						const Column& own = mColumns[(size_t)(from + k)];
+						while (top < NUM_ROWS * BLOCKS)
+						{
+							bool isThere = false;
+							for (int x = 0; x < BLOCKS; ++x)
+								isThere = isThere || mZone.isGround(own[(size_t)(x + top * BLOCKS)]);
+							if (isThere)
+								break;
+							++top;
+						}
+						lowest[(size_t)k] = top * BLOCK - 136;
+					}
+					for (const Object& object : mAct.mObjects)
+						limit(object.mX, object.mY - ((object.mType == SPRING) ? 170 : 64));
+					for (const Ring& ring : mAct.mRings)
+						limit(ring.mX, ring.mY - 28);
+					for (const Visitor& visitor : mAct.mVisitors)
+						limit(visitor.mX, visitor.mY - visitor.mUp - 90);
+					std::vector<int> rows((size_t)size, 0);
+					std::vector<bool> isCrystal((size_t)size, false);
+					for (int k = 0; k < size; )
+					{
+						// A hall or a passage
+						const bool isHall = mRandom.chance(40);
+						int count = std::min(isHall ? mRandom.between(3, 7) : mRandom.between(2, 5), size - k);
+						count = (size - k - count == 1) ? (count + 1) : count;
+						int most = 9999;
+						for (int n = k; n < k + count; ++n)
+							most = std::min(most, lowest[(size_t)n]);
+						const int row = (most - under.mRows * BLOCK + PIECE * 16) / PIECE - 16 - (isHall ? mRandom.between(1, 2) : 0);
+						for (int n = k; n < k + count; ++n)
+							rows[(size_t)n] = std::max(row, -1);
+						k += count;
+					}
+					// As in the zone itself, it's all pipes. Crystals only hang where it's lower than on both sides: there, the pipes go down and end in an elbow
+					for (int k = 1; k < size - 1; )
+					{
+						int end = k;
+						while (end < size && rows[(size_t)end] == rows[(size_t)k])
+							++end;
+						if (end < size && rows[(size_t)k - 1] < rows[(size_t)k] && rows[(size_t)end] < rows[(size_t)k] && mRandom.chance(60))
+							std::fill(isCrystal.begin() + k, isCrystal.begin() + end, true);
+						k = end;
+					}
+					const int grid = mGrid;
+					mGrid = 0;
+					for (int k = 0; k < size; ++k)
+					{
+						const int row = rows[(size_t)k];
+						const int left = (k > 0) ? rows[(size_t)k - 1] : 99, right = (k < size - 1) ? rows[(size_t)k + 1] : 99;
+						Column rock = newColumn();
+						for (int y = 0; y < row; ++y)
+							paint(rock, y, mRandom.pick(mTheme.mFill));
+						const bool isEdge = (k == 0 || k == size - 1);		// There, it's the end of all the rock
+						if (isEdge)
+						{
+							const int width = (k == 0) ? mTheme.mLeftWidth : mTheme.mRightWidth;
+							rock = newColumn();
+							for (int y = 0; y < row; ++y)
+								paint(rock, y, (k == 0) ? mTheme.mLeftWall : mTheme.mRightWall, width, k == 0);
+							paintUnder(rock, row, under, (k == 0) ? -1 : 1);
+						}
+						const int beside = (left < 99 && left > row) ? left : (right < 99 && right > row) ? right : row;
+						const bool isLeft = (left < 99 && left > row);
+						if (beside > row && !isEdge)
+							paintBend(rock, row, beside, isLeft);
+						else if (!isEdge && isCrystal[(size_t)k])
+							paintUnder(rock, row, mTheme.mUnders.back());
+						else if (!isEdge)
+							paint(rock, row, mRandom.chance(8) ? 0x42 : under.mPiece);
+						Column& target = mColumns[(size_t)(from + k)];
+						for (int y = 0; y < (std::max(beside, row) + 1) * BLOCKS; ++y)
+						{
+							for (int x = 0; x < BLOCKS; ++x)
+							{
+								if ((at(rock, x, y) & 0x3ff) != 0)
+									at(target, x, y) = at(rock, x, y);
+							}
+							mRowGrids[(size_t)(from + k)][(size_t)y] = 0;
+						}
+					}
+					mGrid = grid;
+				}
 				void mend()
 				{
 					uint32_t grids = 0;
@@ -5477,6 +6338,8 @@ namespace n3ds
 							}
 						}
 					}
+					if (mTheme.mZone == 9)
+						addWindows(there, width);
 					std::vector<uint8_t> beside((size_t)(count * count)), below((size_t)(count * count));
 					for (int a = 0; a < count; ++a)
 					{
@@ -6024,6 +6887,29 @@ namespace n3ds
 						}
 						case Room::HAZARDS:
 						{
+							if (mTheme.mZone == 9)
+							{
+								const int kind = mRandom.get(10);
+								if (kind < 3 && addRoller())
+									break;
+								if (kind < 8)
+								{
+									// Nozzles in the ground with fire coming out of them, or balls with spikes going round on their chains
+									const bool isFire = (kind & 1) != 0;
+									const int count = mRandom.between(2, 4), distance = mRandom.between(9, 12) * BLOCK;
+									flat((count * distance + 160) / PIECE + 1, true);
+									for (int k = 0; k < count; ++k)
+									{
+										const int x = startX + 130 + k * distance;
+										if (isFire)
+											addObject(x, mY - 8, LAVA_REEF_NOZZLE, 0x96, true);
+										else
+											addObject(x, mY - 64 - ((k & 1) ? 40 : 0), LAVA_REEF_CHAIN, (k & 1) ? 3 : 2, (k & 1) != 0);
+										ringsInTheAir(x + distance / 2, mY - 40, 60);
+									}
+									break;
+								}
+							}
 							const std::vector<const Gadget*> gadgets = getGadgets(Room::HAZARDS);
 							const int count = mRandom.between(2, 3);
 							flat(count * 2, true);
@@ -6399,6 +7285,41 @@ namespace n3ds
 							act.mBlocks[(size_t)(y * width + x)] |= 0xa000;
 					}
 				}
+			}
+
+			// A zone's pieces of ground are made for the open caves: with the wallpaper around them, it has to go on behind them, or there are holes to look through
+			void hangWallpaper(Act& act, const Theme& theme, const Zone& zone)
+			{
+				if (theme.mWallpaper < 0)
+					return;
+				const int width = act.mColumns * BLOCKS;
+				const int height = NUM_ROWS * BLOCKS;
+				const auto getPaper = [&](int x, int y) { return zone.getBlock(theme.mWallpaper, x % BLOCKS, y % BLOCKS); };
+				const auto isPaper = [&](int x, int y)
+				{
+					return x >= 0 && x < width && y >= 0 && y < height && act.mBlocks[(size_t)(y * width + x)] == getPaper(x, y);
+				};
+				std::vector<Behind> papers;
+				for (int y = 0; y < height; ++y)
+				{
+					for (int x = 0; x < width; ++x)
+					{
+						if ((act.mBlocks[(size_t)(y * width + x)] & 0x3ff) == 0 || isPaper(x, y))
+							continue;
+						// Two blocks away is enough for the biggest slopes and crystals
+						bool isNear = false;
+						for (int k = 0; k < 25 && !isNear; ++k)
+							isNear = isPaper(x + k % 5 - 2, y + k / 5 - 2);
+						if (!isNear)
+							continue;
+						Behind paper;
+						paper.mX = (int16_t)x;
+						paper.mY = (int16_t)y;
+						paper.mBlock = (uint16_t)(getPaper(x, y) & 0x0fff);
+						papers.push_back(paper);
+					}
+				}
+				act.mBehind.insert(act.mBehind.begin(), papers.begin(), papers.end());		// Ground goes over it
 			}
 
 			// Whatever stands around where the character walks is behind them. In the zones' own acts, some of it is in front: for that, there are new blocks that look
@@ -6812,7 +7733,7 @@ namespace n3ds
 					0x20, 0x21, 0x22, 0x23, 0x24		// Those of the Competition mode
 				};
 				const int NUM_LOOSE = NUM_OWN_SONGS - 1 - FIRST_LOOSE_SONG;
-				const int song = random.get((int)sizeof(SONGS) + NUM_LOOSE * 2);		// Those that can only be heard here come up more often
+				const int song = random.get((int)sizeof(SONGS) + NUM_LOOSE * 2 + 2);		// Those that can only be heard here come up more often, celi's most of all
 				if (song < (int)sizeof(SONGS))
 				{
 					act.mMusic = SONGS[song];
@@ -6820,7 +7741,7 @@ namespace n3ds
 				else
 				{
 					act.mMusic = SNOW_MUSIC;
-					act.mOwnSong = (int8_t)(FIRST_LOOSE_SONG + (song - (int)sizeof(SONGS)) / 2);
+					act.mOwnSong = (int8_t)(FIRST_LOOSE_SONG + std::min((song - (int)sizeof(SONGS)) / 2, NUM_LOOSE - 1));
 				}
 				if (random.chance(55))
 					act.mWeather = (Weather)random.between(1, (int)Weather::BUBBLES);
@@ -6833,7 +7754,7 @@ namespace n3ds
 				}
 			}
 
-			Act tryBuild(const Theme& theme, uint32_t seed, uint32_t blueprint, const Zone& zone, const Weaver& weaver, int newColumns, bool hasArena, bool isDuel = false)
+			Act tryBuild(const Theme& theme, uint32_t seed, uint32_t blueprint, const Zone& zone, const Weaver& weaver, int newColumns, int& length, bool hasArena, bool isDuel = false)
 			{
 				Act act;
 				act.mIsDuel = isDuel;
@@ -6946,10 +7867,11 @@ namespace n3ds
 				std::vector<int> partStarts;
 
 				// So many pieces of rooms, around that height
-				const auto addRooms = [&](int length, int height)
+				const auto addRooms = [&](int columns, int height)
 				{
+					const int most = std::max(3, columns * length / 100);
 					const int from = (int)builder.mColumns.size();
-					for (int tries = 0; tries < 24 && (int)builder.mColumns.size() - from < length; ++tries)
+					for (int tries = 0; tries < 24 && (int)builder.mColumns.size() - from < most; ++tries)
 					{
 						if ((int)builder.mColumns.size() > (int)partStarts.size() * 47 && (int)builder.mColumns.size() > from)
 							break;			// Long enough by now
@@ -6985,7 +7907,13 @@ namespace n3ds
 					for (int tries = 0; tries < 5 && builder.mY < height - 80; ++tries)
 					{
 						const int before = builder.mY;
-						if (theme.mZone == 8 && random.chance(65) && builder.addSandSlide(8))
+						if (tries == 0 && theme.mZone == 9 && height - builder.mY >= 3 * PIECE && random.chance(75) && builder.addTube(std::min((height - builder.mY) / PIECE, 6), false))
+							act.mRooms.push_back(Room::HAZARDS);
+						else if (tries == 0 && height - builder.mY >= 340 && random.chance(60))		// All at once: a path goes straight on from up there, see "addRoad"
+						{
+							builder.dropDown(std::min(height - builder.mY, random.between(20, 28) * BLOCK));
+						}
+						else if (theme.mZone == 8 && random.chance(65) && builder.addSandSlide(8))
 						{
 							act.mRooms.push_back(Room::SAND_SLIDE);
 						}
@@ -7034,7 +7962,9 @@ namespace n3ds
 						const int before = builder.mY;
 						const int way = random.get(10);
 						const int distance = builder.mY - height;
-						if (way < 5 && builder.goUpRamp(std::min(distance, MOST_RAMP)))
+						if (tries == 0 && distance >= 3 * PIECE && random.chance(60) && builder.addTube(std::min(distance / PIECE, 6), true))
+							act.mRooms.push_back(Room::HAZARDS);
+						else if (way < 5 && builder.goUpRamp(std::min(distance, MOST_RAMP)))
 						{
 							act.mRooms.push_back(Room::RAMP);
 						}
@@ -7057,6 +7987,12 @@ namespace n3ds
 					{
 						builder.addTrap();
 						builder.flat(1);
+					}
+					if (theme.mZone == 9 && part > 0 && random.chance(70))
+					{
+						const int rows = random.between(3, 5);
+						if (builder.addTube(rows, false) || builder.addTube(rows, true) || builder.addTube(3, false) || builder.addTube(3, true))
+							builder.rest(1);
 					}
 					const int from = (int)builder.mColumns.size();
 					const int deep = ground - theme.mStyle.mRelief * PIECE;
@@ -7212,11 +8148,20 @@ namespace n3ds
 					act.mSurface[layer].resize(act.mGround.size(), -1);
 					act.mUnderside[layer].resize(act.mGround.size(), -1);
 				}
+				if (!isDuel)
+					builder.addCeiling(3, (int)builder.mColumns.size() - (hasArena ? 15 : 10));
+					builder.addTraps(3, (int)builder.mColumns.size() - (hasArena ? 15 : 10));
 				act.mColumns = (int)builder.mColumns.size();
-				if (act.mColumns > 224 || !isPlayable(act))		// (The game doesn't know positions of 32768 or more)
+				if (act.mColumns > 224)			// The game doesn't know positions of 32768 or more. The next one is going to be shorter
+				{
+					length = std::max(length - 15, 40);
+					return Act();
+				}
+				if (!isPlayable(act))
 					return Act();
 				builder.mend();
 				builder.paintPillars();
+				builder.paintPoles();
 				int caves = 900 + random.get(1500);
 				for (int k = 0; k < 3 && !isDuel; ++k)
 				{
@@ -7227,6 +8172,7 @@ namespace n3ds
 				if (!isDuel)
 					builder.removeSomeMonitors(act.getWidth() / 2200);
 				finishAct(act, builder);
+				hangWallpaper(act, theme, zone);
 				moveBehind(act, zone);
 
 				// None of the rings inside of something
@@ -7442,6 +8388,7 @@ namespace n3ds
 				act.mStartY = builder.ground(act.mStartX);
 				act.mGateX = 0x7fff;		// There's none
 				finishAct(act, builder);
+				hangWallpaper(act, theme, zone);
 				moveBehind(act, zone);
 				if (makeLayout(act, zone))
 					return act;
@@ -7499,6 +8446,11 @@ namespace n3ds
 				{
 					if (std::abs(pool.mToX - x) < 28 && before == pool.mBottom)
 						hasSpring = true;		// Jumping works in there
+				}
+				for (const Tube& tube : act.mTubes)
+				{
+					if (std::abs(tube.mFromX - x) < 28)
+						hasSpring = true;		// Not up there, but into the funnel
 				}
 				if (!hasSpring)
 					return fail("a wall", x);
@@ -7595,10 +8547,10 @@ namespace n3ds
 			Weaver weaver;
 			weaver.learn(zone, theme);
 			weaver.weigh(zone, theme);
-			int newColumns = 400;
+			int newColumns = 400, length = 92;
 			for (uint32_t tries = 0; tries < 20; ++tries)
 			{
-				Act act = tryBuild(theme, seed + tries * 0x9e3779b9u, seed + (tries / 6) * 0x9e3779b9u, zone, weaver, newColumns, wishes.mHasArena, wishes.mIsDuel);
+				Act act = tryBuild(theme, seed + tries * 0x9e3779b9u, seed + (tries / 6) * 0x9e3779b9u, zone, weaver, newColumns, length, wishes.mHasArena, wishes.mIsDuel);
 				clearMovingSand(act, zone);
 				// Where the ground goes down and the middle route straight on, that's a way to get there as well
 				const int waysToMiddle = act.mWaysUp[0] + std::min(act.mForks, 2);

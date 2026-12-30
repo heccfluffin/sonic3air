@@ -244,7 +244,7 @@ namespace n3ds
 		int getRepairRoom(Sabotage sabotage);
 
 		// Everything that can be said, there's no other way to talk
-		enum class Say : uint8_t
+		enum class Say : uint16_t
 		{
 			NONE = 0,
 			FOUND,			// Place
@@ -524,6 +524,16 @@ namespace n3ds
 			BIGBRAIN,		// "That's what they WANT us to think!"
 			WAWARIO,		// Something for Wawario, who thinks he's part of the meeting. Extra: which one
 			OPINION,		// About what he has just rapped. Extra: which one, the first ones are for the victims (see "N3DSWawaRaps.h")
+			// Somebody can't have been in both places, so one of them was a Morphling
+			TWOPLACES,		// Who, and place. Extra: the other place
+			NOTBOTH,		// "I was here, and you saw me there!" Place, and extra: where they've been seen
+			TOLDYOU,		// Who was innocent, and gone: "They TOLD us it was a Morphling!"
+			// What a detective has found at a capsule
+			CLUEAGE,		// Extra: how many seconds before the alarm
+			CLUEWAY,		// Place: the tracks lead there
+			CLUEVENT,		// "They left through the vent!"
+			LOGGED,			// Place, extra: seconds. The machines remember who has really worked there, and that's as good as a witness
+			NOLOG,			// Who: "There's NOTHING in the log!"
 			_NUM
 		};
 		struct Line
@@ -539,6 +549,7 @@ namespace n3ds
 			static const uint32_t EVERYBODY = 0x80000000u;		// In addition to those
 			uint32_t mCompany = 0;		// Several at once, one bit for each
 			uint8_t mDepth = 0;			// And how long the two of them have been at it
+			bool mIsAnswered = false;	// Against somebody who was cornered, and had an answer to it
 			uint32_t mTick = 0;
 		};
 		static const int NUM_VARIANTS = 5;			// At most
@@ -563,6 +574,7 @@ namespace n3ds
 		bool isBetweenTwo(Say say);
 		bool canBeYesOrNo(const Line& line);	// There's a short answer to that
 		Say getMeaning(const Line& question, bool isYes);	// NONE for nothing else than that
+		bool isClosing(Say say);					// An explanation, or the last word. Nobody waits for an answer to that
 		std::vector<Say> getComebacks(const Line& line);	// What the one it's meant for could answer. After a while, only what ends it
 		bool hasVent(int room);
 		bool haveTunnel(int room, int other);			// Can one get from one to the other by vent?
@@ -650,6 +662,15 @@ namespace n3ds
 			int8_t mSample = -1;		// Whom a morphling can look like
 			int8_t mMedic = -1;			// Who protects them
 			int8_t mScene = -1;			// What a detective knows: who did it. They only find out by examining that one
+			uint8_t mLies = 0;			// Told in meetings by those who've got something to hide, and how many of them somebody has seen through
+			uint8_t mLiesCaught = 0;
+			uint32_t mCaughtTick = 0;
+			int8_t mLogRoom = -1;		// Where they've done some real work last
+			uint32_t mLogTick = 0;
+			bool mHasTrace = false;		// What there was to see at the capsule
+			int8_t mTraceWay = -1;
+			bool mTraceVent = false;
+			uint32_t mTraceTick = 0;	// When it happened
 			int8_t mFinding = 0;		// Of the last one they've examined: 1 innocent, 2 it was them
 			int8_t mFindingWho = -1;
 			bool mHypnotized = false;
@@ -696,11 +717,13 @@ namespace n3ds
 			int mBy = -1;
 			bool mMelts = false;
 			bool mIsOld = false;		// Nobody has found it before the last meeting
+			int8_t mWay = -1;			// Where whoever did it went, for the detective
+			bool mTookVent = false;
 		};
 		static const int LAUNCH_TICKS = 50;		// Wawario winds up
 		static const int BONK_TICKS = 18;		// ... not as long for a normal punch
 		static const int BURP_TICKS = 34;		// ... and takes a deep breath
-		static const int MELT_TICKS = 14 * TICKS;
+		static const int MELT_TICKS = 8 * TICKS;		// The bigger the ship, the longer it takes until somebody comes by. But they can also get there right away
 
 		struct Bomb { float mX = 0.0f; int mDeck = 0; int mTicks = 0; int mBy = -1; };
 		static const int BOMB_TICKS = 6 * TICKS;
@@ -767,6 +790,11 @@ namespace n3ds
 			uint32_t mJeers = 0;
 		};
 
+		// What the Flickies show each other. Nobody else can see them
+		static const int NUM_EMOTES = 8;
+		enum class Emote : int8_t { NONE = -1, LAUGH = 0, CRY, SHOCK, ANGRY, LOVE, POPCORN, SKULL, EYES };
+		static const int EMOTE_TICKS = 150;
+
 		struct Setup
 		{
 			bool mIsHunt = false;		// Spies are the seekers, then
@@ -792,7 +820,7 @@ namespace n3ds
 		// What humans do besides walking around. With several consoles, it has to happen in the same tick on all of them
 		struct Command
 		{
-			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, THINK, SWAP, BOO, CHEER, NUM_KINDS };	// LEAVE: a CPU takes over. THINK: is looking for the right words, so it isn't over yet. SWAP: the votes of these two (who, place). BOO, CHEER: what they think of the rapping, and enough of it if everybody boos
+			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, THINK, SWAP, BOO, CHEER, EMOTE, NUM_KINDS };	// LEAVE: a CPU takes over. THINK: is looking for the right words, so it isn't over yet. SWAP: the votes of these two (who, place). BOO, CHEER: what they think of the rapping, and enough of it if everybody boos. EMOTE: a face for the other Flickies (place)
 			uint8_t mKind = NONE;
 			Say mSay = Say::NONE;
 			int8_t mWho = -1;
@@ -878,6 +906,7 @@ namespace n3ds
 		#ifdef N3DS_HOST_TEST
 			Player& editPlayer(int index)				{ return mPlayers[index]; }
 		#endif
+			int rateReply(int of, const Line& line, Say reply) const;		// How well it answers that, from 0 on. What can be proven, and what's got to do with it, comes first
 			std::vector<Say> getReplies(int of, const Line& line) const;	// Those comebacks that make sense after what the two of them have said so far
 			std::vector<Say> getConclusions(int of, int who) const;		// What fits together
 			int getVictimOf() const;					// The one this meeting is about, or whoever's gone last. Or -1
@@ -921,6 +950,8 @@ namespace n3ds
 			inline bool hasWawarioReturned() const		{ return mIsWawarioThrown && !mIsWawarioGone; }
 			inline const std::vector<Hole>& getHoles() const	{ return mHoles; }
 			int findCapsule(int player) const;			// Which one is right there, or -1
+			std::vector<Line> getOpenAccusations(int against) const;	// What they haven't had an answer to, the latest ones first
+			uint32_t getAgainst() const					{ return mAgainst; }		// Those who accuse the one who's cornered
 			int getCornered() const						{ return mCornered; }		// Whom nearly everybody accuses, or -1
 			bool isShowdown() const						{ return mCornered >= 0 && hasBeenSaid(Say::ALLWRONG, mCornered); }
 			bool canSwap(int player) const				{ return mPhase == Phase::VOTING && mPlayers[player].mRole == Role::SWAPPER && !mPlayers[player].mIsOut && mSwap[0] < 0; }
@@ -929,6 +960,23 @@ namespace n3ds
 			int getClueAge() const						{ return mClueAge; }
 			bool canUseSkill(int player) const;
 			int getSkillTarget(int player) const;		// For those who need somebody next to them, or -1
+			// Somebody's been in two places at once
+			struct Split
+			{
+				int mStrength = 0;			// 1: it's only their word against somebody's eyes. 2: there are two who have seen them
+				int mPlaces[2] = { -1, -1 };	// The second one is where the other one was
+				int mWitness[2] = { -1, -1 };
+			};
+			enum class Lie : int8_t { NONE = -1, RISKY = 0, FAIR = 1, GOOD = 2 };
+			Lie rateLie(int of, const Line& line) const;		// How well that would hold up, from what the liar can know themself. NONE if it's no lie
+			int getGoodAlibi(int of, int room) const;		// Somewhere they could say they've been instead, as close to it as possible. Or -1
+			int countBelievedLies(int index) const		{ return std::max((int)mPlayers[index].mLies - (int)mPlayers[index].mLiesCaught, 0); }
+			bool isCloseToIt(int room) const;								// To the capsule
+			bool canHaveWalked(int from, int to, uint32_t ticks) const;		// Everybody moves around
+			int getLogged(int index, int& seconds) const;		// Where they've been at work shortly before the alarm, as the machines can tell. Or -1
+			Say getTrace(int index, int& place) const;			// What a detective can tell about the capsule: CLUEWAY, CLUEVENT, CLUEAGE or NONE
+			Split findSplit(int who, int own = -1) const;		// Own: where they'd say they were, if they haven't yet
+			Emote getEmote(int index, int& age) const;			// Or NONE. The age is in ticks
 			inline bool hasRoles() const				{ return mSetup.mHasRoles; }
 			inline bool isThrownOut(int player) const	{ return player >= 0 && mPlayers[player].mWasThrown; }
 			inline int getRobotnik() const				{ return mRobotnik; }			// One of the spies is Robotnik himself. Not to be told before the end!
@@ -949,6 +997,8 @@ namespace n3ds
 			void hesitate(int player);					// They're busy with a sentence
 			inline int getThinking() const				{ return (mThinkTicks > 0) ? mThinking : -1; }
 			const Line* getQuestion(int player) const;
+			const Line* getRemark(int player) const;	// They've said something to them, and that's it. Nobody has to answer
+			bool doesFit(int of, const Line& line, Say reply) const;	// Is it true, and does it make sense?
 			int getClaim(int player) const		{ return mMinds[player].mClaim; }		// Where they say they were, -1 if they haven't yet
 			int getContradiction(int from, int who) const;		// The room where they've been seen instead, -1 if it all fits
 			bool isAnyoneLocked() const;
@@ -985,6 +1035,7 @@ namespace n3ds
 
 			inline Ending getEnding() const				{ return mEnding; }
 			bool hasWon(int player) const;
+			int getOddness(int who) const;					// How much of what they've said in this meeting only makes sense for the Jester
 			inline bool hasCrewWon() const				{ return mEnding == Ending::WORK_DONE || mEnding == Ending::SPIES_OUT; }
 			inline bool haveSpiesWon() const			{ return mEnding == Ending::FEW_LEFT || mEnding == Ending::ENGINE || mEnding == Ending::TRICKS; }
 
@@ -1095,6 +1146,8 @@ namespace n3ds
 				float mLoiterX = 0.0f;
 				int mLoiterDeck = 0;
 				int mLoitered = 0;				// How many there were already
+				uint32_t mTailed = 0;			// Those they've been after already, a bit for each
+				uint32_t mNextOdd = 0;			// The next time the Jester does something odd. Not all the time, or everybody would know
 				bool mWantsVote = false;		// Has said whom to vote for
 				bool mSeenVent[MAX_PLAYERS] = { false };
 				int8_t mVentRoom[MAX_PLAYERS] = { 0 };
@@ -1112,6 +1165,9 @@ namespace n3ds
 				bool mStrikes = false;			// Together with the other spy
 				int mWonders = -1;				// Has asked them what they were doing
 				bool mAccused = false;
+				float mMorph = 0.0f;			// How much they think there's a Morphling around
+				int mRealizes = -1;				// "Wait a moment, that can't have been them!"
+				int mTakesBack = -1;			// Isn't so sure about them anymore
 				bool mDenied = false;
 				int mClaim = -1;				// The room they've said
 				uint32_t mPastAccused = 0;		// The same for the meetings before
@@ -1131,6 +1187,7 @@ namespace n3ds
 				Role mRoleClaim = Role::NONE;
 				int mAsksProof = -1;			// Who has to show it
 				int mToldFinding = -1;
+				bool mToldTrace = false;
 				int mChased[MAX_PLAYERS] = { 0 };			// For how long that one was right behind them
 				int8_t mChasedRoom[MAX_PLAYERS] = { 0 };
 				bool mSaidNoRole = false;
@@ -1187,7 +1244,17 @@ namespace n3ds
 			void finishVitals(int bot);
 			void giveRoles();
 			bool showdown(int bot, int place);
+			void judgeDefense(Line line);
+			void updateEmotes();
+			void updateTraces();
+			Say chooseReply(int bot, const Line& line, const std::vector<Say>& replies);
+			void examine(int index, const Capsule& capsule);
+			void show(int index, Emote emote);
+			void judgeSplit(int who, bool isPleading);
 			bool playJester(int bot, int place);
+			bool chooseRolePlan(int bot, bool hasEscorted);
+			bool goAfter(int bot, int who, int seconds);
+			int getOddness(const Line& line) const;
 			bool isTakenForJester(int index) const;		// Somebody has said so in this meeting
 			int findOdd(int bot) const;					// Whoever says one suspicious thing after another
 			void findCornered();
@@ -1204,9 +1271,7 @@ namespace n3ds
 
 			void look(int bot);
 			void takeNotes(int player);
-			bool canHaveWalked(int from, int to, uint32_t ticks) const;		// Everybody moves around
 			bool hasChangedStory(int who) const		{ return mMinds[who].mNumClaims >= 3 || (mMinds[who].mNumClaims == 2 && isCloseToIt(mMinds[who].mClaim)); }
-			bool isCloseToIt(int room) const;								// To the capsule
 			const Note* findNote(int of, int about, int room, uint32_t within) const;		// Before the meeting: they were there, or on the way
 			void witness(int spy, int ventRoom = -1);
 			int getCooldown() const;
@@ -1326,6 +1391,18 @@ namespace n3ds
 			int mClue = -1;
 			int mClueAge = 0;
 			int mCornered = -1;
+			uint32_t mAgainst = 0;			// Who's against them, a bit for each
+			int mNumTalks = 0;				// Which meeting it is
+			int8_t mSplit[MAX_PLAYERS] = { 0 };		// How sure it is that somebody was in two places at once, in this meeting
+			uint32_t mPleaded = 0;			// Those who say it was a Morphling, a bit for each
+			int8_t mFooled = -1;			// Innocent, has said so, and got thrown out all the same
+			struct Shown
+			{
+				Emote mEmote = Emote::NONE;
+				uint32_t mTick = 0;
+			};
+			Shown mEmotes[MAX_PLAYERS];
+			float mRelief = 0.0f;			// What they've achieved with their defense. There's a limit
 			int mOvertime = 0;						// A showdown takes as long as it takes
 			Rap mRap;
 			int mRapAt = 0;							// After so many lines he does it, or 0 for not at all
@@ -1409,6 +1486,7 @@ namespace n3ds
 				uint32_t mCaptures = 0;
 				uint32_t mCorrectVotes = 0;
 				uint32_t mJobs = 0;
+				uint32_t mLies = 0;			// That were believed
 				bool mIsHunt = false;		// Hide and seek: brings XP and rings as well, but is no win as crew or spy
 				uint32_t mHuntXp = 0;
 			};

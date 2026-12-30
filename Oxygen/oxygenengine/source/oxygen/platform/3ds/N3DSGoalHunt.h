@@ -52,7 +52,8 @@ namespace n3ds
 		Plan makePlan(uint32_t random);
 
 		// Where it is after it has moved that often: never the same place again before it has been everywhere. "who" are all who have to get there
-		const Spot& getSpot(int act, uint32_t seed, int moves, uint8_t who);
+		const Spot& getSpot(int act, uint32_t seed, int moves, uint8_t who, int part = -1);		// With 0 to 2, the first one is close to the start, in the middle or far away
+		int getPart(uint32_t planSeed, int round);			// One of each in the three rounds, in any order
 
 		// How close it is
 		enum class Heat : uint8_t { FREEZING = 0, COLD, WARM, HOT, BURNING };

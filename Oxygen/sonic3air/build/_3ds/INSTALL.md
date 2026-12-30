@@ -401,7 +401,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
   gaps to fall down. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
   balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Look for caves, too: a glimmer in the wall means that somebody hides in there. Each act has a name of its own, and a goal sign at the end. The game makes sure there's always a way through.
-  Any song of the game can play there, and five that were made for this port: Pressworks, Hauntville, Ironkeep, Lucky Grove and Skyline.
+  Any song of the game can play there, and six that were made for this port: Pressworks, Hauntville, Ironkeep, Lucky Grove, Skyline, and celi's arrangement of Sweet Mountain (from Sonic Colors, by SEGA).
   A big stone head with a bulging eye in a wall? Three hits, and it opens the way. And not every pit is bottomless: follow the rings.
   Each act pays rings and XP, more with a better medal (C, B, A or S: be quick, collect rings, don't get hurt). The first one of the day pays twice, and
   every tenth one brings a Bonus Box. After the goal, **A** goes on with another act and **SELECT** goes back to the menu.

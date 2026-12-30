@@ -447,6 +447,11 @@ bool MenuBackground::isInQuiz() const
 	return m3DSMenu->isInQuiz();
 }
 
+const n3ds::spygame::Show* MenuBackground::getSpyShow() const
+{
+	return m3DSMenu->getSpyShow();
+}
+
 bool MenuBackground::isAtMainMenu() const
 {
 	return (mMainMenu->getBaseState() == GameMenuBase::BaseState::SHOW);

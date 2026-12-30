@@ -184,6 +184,9 @@ target_link_libraries(oxygen s3air_3ds_modbrowser_song_data)
 # The song of the fight against Mecha Sonic
 dkp_add_embedded_binary_library(s3air_3ds_mechasonic_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/mechasonic.ogg)
 target_link_libraries(oxygen s3air_3ds_mechasonic_song_data)
+# "Sweet Mountain", for the Act Machine
+dkp_add_embedded_binary_library(s3air_3ds_sweetmountain_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/sweetmountain.ogg)
+target_link_libraries(oxygen s3air_3ds_sweetmountain_song_data)
 # And the one of Eggspionage's meetings
 dkp_add_embedded_binary_library(s3air_3ds_meeting_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/meeting.smps)
 target_link_libraries(oxygen s3air_3ds_meeting_song_data)

@@ -24,6 +24,10 @@ namespace n3ds
 		// The act makes the character wait, or takes them somewhere: pushing something, hanging on something, standing on a lift,
 		// or the sand is rising in Sandopolis
 		bool isWaiting();
+
+		// Something makes the character hop that the player didn't ask for: is there room to land? Not while rolling, crouching, charging a spin dash
+		// or pushing something, and not with spikes, badniks, a loop or a pit where the hop could end
+		bool isSafeToHop();
 	}
 }
 

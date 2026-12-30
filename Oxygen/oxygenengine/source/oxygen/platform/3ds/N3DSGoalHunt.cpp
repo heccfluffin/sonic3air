@@ -114,7 +114,13 @@ namespace n3ds
 			return plan;
 		}
 
-		const Spot& getSpot(int actIndex, uint32_t seed, int moves, uint8_t who)
+		int getPart(uint32_t planSeed, int round)
+		{
+			static const uint8_t ORDERS[6][3] = { { 0, 1, 2 }, { 0, 2, 1 }, { 1, 0, 2 }, { 1, 2, 0 }, { 2, 0, 1 }, { 2, 1, 0 } };
+			return ORDERS[mix(planSeed ^ 0x3a7d15ul) % 6][(round >= 0) ? (round % 3) : 0];
+		}
+
+		const Spot& getSpot(int actIndex, uint32_t seed, int moves, uint8_t who, int part)
 		{
 			const Act& act = getAct(actIndex);
 			int order[32];
@@ -131,6 +137,15 @@ namespace n3ds
 			{
 				state = mix(state + 0x9e3779b9ul);
 				std::swap(order[k], order[state % (uint32_t)(k + 1)]);
+			}
+			for (int k = 0; k < count && part >= 0; ++k)
+			{
+				// They're sorted from left to right
+				if (order[k] * 3 / act.mNumSpots == part)
+				{
+					std::swap(order[0], order[k]);
+					break;
+				}
 			}
 			return act.mSpots[order[moves % count]];
 		}

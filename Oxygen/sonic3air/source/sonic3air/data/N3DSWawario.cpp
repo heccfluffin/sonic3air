@@ -69,6 +69,8 @@ namespace n3ds
 			Vec2f gStarsAt;
 			int gTaken = 0;					// Rings, in his pockets
 			int gEncores = 0;
+			unsigned gGagsDone = 0;			// One bit for each
+			const int MAX_ENCORES = 9;
 
 			std::string gLine;
 			int gLineTicks = 0;
@@ -378,6 +380,7 @@ namespace n3ds
 			gGag = (gag > 0 && gag < (uint8)Gag::_NUM) ? (Gag)gag : GAGS[std::min((int)(roll() * 13.0f), 12)];
 			gClock = 0;
 			gEncores = 0;
+			gGagsDone = 0;
 			gHappened = false;
 		}
 
@@ -415,6 +418,14 @@ namespace n3ds
 
 				case Phase::COMES:
 				{
+					// Running away works, but not for long
+					const float screen = (float)VideoOut::instance().getScreenWidth();
+					if (std::fabs(character.x - gPosition.x) > screen * 0.9f)
+					{
+						gPosition.x = character.x + ((gPosition.x < character.x) ? -0.5f : 0.5f) * screen + ((gPosition.x < character.x) ? -40.0f : 40.0f);
+						gPosition.y = character.y + 19.0f;
+						gSpeed = speed.x;
+					}
 					const float distance = character.x - gPosition.x;
 					gToRight = (distance > 0.0f);
 					const float wanted = speed.x + (gToRight ? 1.0f : -1.0f) * clamp(std::fabs(distance) * 0.05f, 2.2f, 5.5f);
@@ -425,7 +436,7 @@ namespace n3ds
 						playSound(0x5f);			// Those are heavy shoes
 					if (std::fabs(distance) < 30.0f && std::fabs(gPosition.y - character.y - 19.0f) < 44.0f && isFree() && !isUntouchable() && gTicks > 40)
 						setPhase(Phase::ACTS);
-					else if (gTicks > 60 * 13 || left < 260)
+					else if (gTicks > 60 * 22 || left < 260)
 					{
 						shout("Bah! I hit you in my HEAD! It HURT!", 100);
 						setPhase(Phase::LEAVES);
@@ -437,7 +448,7 @@ namespace n3ds
 					if (!isFree())
 					{
 						giveBack(0);
-						setPhase(Phase::LEAVES);			// Something else was quicker
+						setPhase((left > 700) ? Phase::COMES : Phase::LEAVES);			// Something else was quicker
 						break;
 					}
 					if (gGag == Gag::SHOUT && gTicks > 48)
@@ -461,20 +472,31 @@ namespace n3ds
 						shoutAny(LINES, LAUGH_TICKS - 14, true);
 					}
 					findFeet(gPosition.y - 19.0f);
-					if (gTicks >= LAUGH_TICKS && gEncores == 0 && left > 700 && !gFlies && gFlat == 0 && isFree() && roll() < 0.5f)
+					// The best ones take a while until they're back on the ground. No reason to go home
+					if (gTicks >= LAUGH_TICKS && gTicks < 60 * 8 && gEncores < MAX_ENCORES && left > 700 && (gFlies || gFlat > 0 || !isFree() || isUntouchable()))
+						break;
+					if (gTicks >= LAUGH_TICKS && gEncores < MAX_ENCORES && left > 700 && !gFlies && gFlat == 0 && isFree() && (left > 1100 || roll() < 0.6f))
 					{
 						// Knowing when to stop is for other people
-						static const Gag MORE[4] = { Gag::BONK, Gag::SQUASH, Gag::SHOUT, Gag::GREED };
+						static const Gag MORE[6] = { Gag::BONK, Gag::SQUASH, Gag::SHOUT, Gag::GREED, Gag::DIZZY, Gag::STINK };
 						const Gag before = gGag;
-						for (int k = 0; k < 8 && gGag == before; ++k)
-							gGag = MORE[std::min((int)(roll() * 4.0f), 3)];
+						gGagsDone |= (1u << (unsigned)gGag);
+						for (int k = 0; k < 24; ++k)
+						{
+							const Gag next = MORE[std::min((int)(roll() * 6.0f), 5)];
+							if (next == before || (k < 18 && (gGagsDone & (1u << (unsigned)next)) != 0) || (next == Gag::STINK && gStink > 0) || (next == Gag::DIZZY && gDizzy > 0))
+								continue;
+							gGag = next;
+							break;
+						}
 						++gEncores;
 						setPhase(Phase::COMES);
-						shout("ONE MORE! ONE MORE!", 60, true);
+						static const char* const AGAIN[5] = { "ONE MORE! ONE MORE!", "I'M NOT DONE WITH YOU!", "YOU LIKED THAT? HAVE MORE!", "ENCORE! WAWA!", "OKAY, THE LAST ONE! ...MAYBE!" };
+						shout(AGAIN[(gEncores - 1) % 5], 60, true);
 					}
 					else if (gTicks >= LAUGH_TICKS)
 					{
-						gEncores = 1;
+						gEncores = MAX_ENCORES;
 						if (roll() < 0.5f)
 							shout("Same time tomorrow! WAWA!", 90);
 						gToRight = (gPosition.x > character.x);

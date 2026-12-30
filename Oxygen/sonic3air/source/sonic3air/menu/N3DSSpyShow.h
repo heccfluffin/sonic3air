@@ -17,6 +17,7 @@
 #include "sonic3air/menu/N3DSSpyBoard.h"
 #include "sonic3air/menu/N3DSSpyStage.h"
 
+#include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
 
 
@@ -33,6 +34,7 @@ namespace n3ds
 			void start(int character, bool isHunt = false);
 			void stop();
 			bool update(float timeElapsed);			// False once the player wants to go
+			void describe(friends::Note& outNote) const;		// For the friends' lists: nothing that would help anybody in the round
 			void render(float alpha);
 
 		private:
@@ -71,6 +73,8 @@ namespace n3ds
 			bool canSpeedUp() const;
 			void updateGame(float timeElapsed);
 			void updateMeeting();
+			void updateEmotes(const Board::Pick& pick);
+			void renderEmote(int player, float x, float y, float alpha);
 			void showNotes();
 			void updateBoard();
 			int getOwnRoom() const;
@@ -129,6 +133,7 @@ namespace n3ds
 			void renderStatus(int y, float alpha);
 			std::string getMapTitle() const;
 			std::string getClueText() const;
+			int getNumAgainst() const;
 			std::vector<Line> getHardOnes() const;
 			void renderMeeting(float alpha);
 			void renderReveal(float alpha);
@@ -162,7 +167,6 @@ namespace n3ds
 			float mNotYet = 0.0f;
 			uint8 mMusic = 0;
 			bool mMetWawario = false;		// In this round
-			bool mIsWawarioNear = false;
 			float mVisitTime = 99.0f;	// Since Wawario came
 			int mReturnStep = 0;			// He comes back
 			size_t mHolesMade = 0;

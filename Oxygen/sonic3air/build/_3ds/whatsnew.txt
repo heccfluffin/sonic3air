@@ -2,6 +2,36 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 30, 2026
+- A NEW SONG BY CELI: Sweet Mountain! You can hear it in the Act Machine, and on the Egg Radio
+- EGGSPIONAGE, BIGGER: new layouts for every map, more room, an Angel Island map, and a SECURITY ROOM on each of them, with live screens
+- Every machine looks like the job you do there: ship's wheel, bird box, phone booth, balloon pump, telescope... New jobs: download something in one room, and upload it in another
+- Fewer meetings: spies have to wait longer between two captures, the CPUs too. The Viper's capsules melt almost twice as fast
+- "THERE WERE TWO OF ME!" Seen in two places at once? You can prove that it was the Morphling, and the CPUs check if it adds up. If you've said you're innocent and they've thrown you out anyway, they'll remember
+- Nobody was with you? CHECK THE LOG! The machines remember who has really worked there, and that counts like a witness. Spies can claim it, too... until somebody checks
+- Cornered? What you answer matters now. A good answer or real proof turns people around
+- SMARTER ANSWERS: the best one comes first, only what fits is offered, and it's always about the latest line. If nobody's talking to you, IDEAS has what you know that would help right now. A star marks the categories that fit
+- Spies see how good a lie is: a green tick, a yellow dot, or a red "!". The ones they believe bring XP
+- Detectives can tell what they've found: how old the capsule is, where the tracks lead, and if somebody took the vent
+- "MAYBE THEY'RE A JESTER?" You can say so when everyone's after somebody. And the Jester isn't that obvious anymore
+- FLICKIES GOT EMOJIS! Press SELECT. Only other Flickies can see them
+- Every hat has been drawn again, and sits where it belongs on every head
+- The map shows where the capsule was found
+- Wawario stays until YOU vote him out, and his song keeps playing. Talking to him has its own section
+- A new title screen for Eggspionage, in the style of the character select
+- ACT MACHINE: much more different ground, so you rarely see the same thing again. Walls you can break, platforms that fall apart, fewer monitors and rings, more to find
+- REAL UPPER ROUTES in the Act Machine: long paths with hills, loops and hanging rock, instead of rows of little platforms
+- LAVA REEF IS A CAVE now: chambers and low passages, Robotnik's TUBES to ride through the rock, conveyor pipes, fire out of nozzles and spiked balls on chains
+- A loading screen while an act is being made, in co-op as well
+- HICCUPS are fair now: they announce themselves ("UH OH"), and a jump of your own swallows them. They never come while you roll, crouch, charge a spin dash or push something, nor near spikes, badniks, loops or pits. And in the middle of one, you still have your real jump.
+- FIND THE RING: one of the three rounds hides it close to the start, one in the middle and one far away, in any order. It isn't always about 40 seconds away anymore.
+- PHOTOS in the Sonic Gear: scan the code with your phone, and all your L + R screenshots are there to save and share, with new ones popping up right away. Phone and 3DS have to be in the same Wi-Fi. Photos have both screens now, too!
+- Friends see when you're in Eggspionage or Hide and Seek: in the lobby, in a round or in a meeting, and on which map
+- The box with the parachute bombs sits in the ground now, not on top of it
+- CANCEL ALL: call back the pranks that are still on their way. And somebody whose 3DS doesn't answer no longer blocks the pranks for everybody else
+- The Wawario prank lasts. He does what he came for, and then a few more things. You'll get to know him well
+- No more gaps under the edges of cliffs in the Act Machine, and the pulley lift has the pole it climbs
+
 ## b167 | Dec 30, 2026
 - WAWARIO RAPS! If he's at an Eggspionage meeting, there's a 30% chance that he grabs the microphone and performs a diss track about somebody. Nobody can say a word until he's done, and the clock waits for him, too
 - 21 different tracks, each with its own song, made for this port, and lyrics that light up on the beat: YOU STINK (OFFICIAL), LASAGNA VENDETTA, DOOM TUTU, MY HORSE IS SMARTER... He plays the ones you don't know first

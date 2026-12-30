@@ -15,6 +15,7 @@
 #include "sonic3air/menu/N3DSSpyRooms.h"
 #include "sonic3air/menu/N3DSSpyRides.h"
 #include "sonic3air/menu/N3DSSpyIcons.h"
+#include "sonic3air/menu/N3DSSpyMachines.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/data/N3DSNorbert.h"
 #include "oxygen/platform/3ds/N3DSSpyHats.h"
@@ -70,6 +71,15 @@ namespace n3ds
 				{ "MONTY",	  0, rgb(0x30b8b0) },
 				{ "DORIS",	  2, rgb(0xb058c0) }
 			};
+			// Where the band of a hat sits in each of their pictures, counted from the middle, for somebody who looks to the right
+			struct Head { uint8 mFrame; int8 mX, mY; };
+			const Head HEADS[3][11] =
+			{
+				{ { 0xba, 0, -13 }, { 0x01, 3, -14 }, { 0x02, 3, -13 }, { 0x03, 3, -12 }, { 0x04, 2, -14 }, { 0x05, 2, -14 }, { 0x06, 2, -13 }, { 0x07, 3, -13 }, { 0x08, 3, -14 }, { 0x9c, 5, -3 }, { 0x8d, -5, -18 } },
+				{ { 0xad, 3, -10 }, { 0x01, 4, -10 }, { 0x02, 3, -9 }, { 0x03, 8, -10 }, { 0x04, 5, -11 }, { 0x05, 4, -10 }, { 0x06, 5, -9 }, { 0x07, 6, -10 }, { 0x08, 5, -11 }, { 0x99, 3, 0 }, { 0x8a, -3, -10 } },
+				{ { 0x56, -1, -16 }, { 0x01, 3, -14 }, { 0x02, 2, -14 }, { 0x03, 1, -13 }, { 0x04, 1, -14 }, { 0x05, 1, -15 }, { 0x06, 1, -14 }, { 0x07, 2, -12 }, { 0x08, 3, -13 }, { 0x9c, -1, -3 }, { 0x8d, 0, -15 } }
+			};
+
 			const Member MILTON = { "MILTON", 0, rgb(0xe07020) };		// As long as Norbert is a secret
 
 			const int BADNIKS[MAX_PLAYERS] = { 1, 17, 12, 18, 21, 22, 26, 27, 29, 36, 30, 5, 15, 16, 37, 0, 2, 3, 25, 28 };
@@ -334,26 +344,14 @@ namespace n3ds
 				}
 				if (getLookout().mCamsRoom == room)
 				{
-					// Four small screens on a desk
+					// The desk with all the screens. What's on them gets drawn later, it's live
 					const int x = getLookout().mCamsX - left;
-					const int floor = getGround(x);
-					paint.box(x - 21, floor - 15, 42, 4, rgb(0x9090b4));
-					paint.box(x - 18, floor - 11, 5, 11, rgb(0x48486c));
-					paint.box(x + 13, floor - 11, 5, 11, rgb(0x48486c));
-					paint.box(x - 19, floor - 47, 38, 32, rgb(0x505878));
-					static const uint32 SCREENS[4] = { 0x2fb898, 0x3888d8, 0x58a8e8, 0x38c070 };
-					for (int k = 0; k < 4; ++k)
-					{
-						const int screenX = x - 16 + (k & 1) * 17;
-						const int screenY = floor - 44 + (k >> 1) * 14;
-						paint.rect(screenX - 1, screenY - 1, 17, 13, rgb(0x100818));
-						paint.rect(screenX, screenY, 15, 11, rgb(0x0a2838));
-						paint.rect(screenX, screenY + 8, 15, 3, rgb(SCREENS[k]));
-						paint.rect(screenX + 3 + k * 2, screenY + 4, 3, 4, rgb(0xd8f8f8));
-						paint.rect(screenX, screenY, 15, 1, mix(rgb(SCREENS[k]), rgb(0xffffff), 90));
-					}
-					paint.rect(x - 6, floor - 17, 12, 2, rgb(0xd8d8fc));
-					paint.rect(x + 14, floor - 18, 3, 3, rgb(0xfc2424));
+					int base = getGround(x);
+					for (int k = -44; k <= 44; k += 4)
+						base = std::min(base, getGround(x + k));
+					for (const int foot : { x - 41, x + 41 })
+						paint.box(foot - 3, base - 1, 6, std::max(getGround(foot) - base + 1, 1), rgb(0x904824));
+					machines::paintSecurity(paint.mBitmap, paint.mX + x, paint.mY + base);
 				}
 				if (getLookout().mScopeRoom == room)
 				{
@@ -382,8 +380,24 @@ namespace n3ds
 				}
 				for (int k = 0; k < getMap().mStations.mCount; ++k)
 				{
-					if (getMap().mStations[k].mRoom == room)
-						icons::paintMonitor(paint.mBitmap, paint.mX + getMap().mStations[k].mX - left, paint.mY + getStationY(getMap().mStations[k]) - deck * H, (int)getMap().mStations[k].mWork);
+					const Station& station = getMap().mStations[k];
+					if (station.mRoom != room)
+						continue;
+					int base = getStationY(station) - deck * H;
+					if (station.mY == FLOOR_Y)
+					{
+						// On a slope, it stands on something that's level
+						const int REACH = 24;
+						for (int x = -REACH; x <= REACH; x += 4)
+							base = std::min(base, getFloor(deck, (float)(station.mX + x)) - deck * H);
+						for (int x = -REACH; x <= REACH; ++x)
+						{
+							const int ground = getFloor(deck, (float)(station.mX + x)) - deck * H;
+							for (int y = base; y < ground; ++y)
+								paint.rect(station.mX - left + x, y, 1, 1, (y == base) ? rgb(0xb4b4d8) : (x == -REACH || x == REACH) ? rgb(0x240024) : (((x + REACH) / 6 + (y - base) / 4) & 1) ? rgb(0x48486c) : rgb(0x6c6c90));
+						}
+					}
+					machines::paint(paint.mBitmap, paint.mX + station.mX - left, paint.mY + base, station);
 				}
 				for (const Lever& lever : getMap().mLevers)
 				{
@@ -1039,7 +1053,7 @@ namespace n3ds
 			if (!column)
 				return;
 			const int place = job.mX % ROOM_WIDTH;			// Without the machine itself, that would only be in the way
-			const int x = clamp((place > W / 2) ? (place - 182) : (place + 22), 8, W - 168);
+			const int x = clamp((place > W / 2) ? (place - 196) : (place + 36), 8, W - 168);
 			const int y = clamp(job.mY - 74, 0, H - 88);
 			LittleGame::setBackdrop(column->accessBitmap(), Vec2i(x, job.mRoom / ATLAS_COLUMNS * H + y));
 		}
@@ -1120,7 +1134,16 @@ namespace n3ds
 				default:			break;
 			}
 			outBottom = actor.getBottom((pose == Pose::BALL) ? frame : moves.mStand);
-			return (member.mBody == 3) ? getNorbertPicture(frame, flip) : getActorPicture(character, actor.getFrame(frame), flip);
+			Picture* const picture = (member.mBody == 3) ? getNorbertPicture(frame, flip) : getActorPicture(character, actor.getFrame(frame), flip);
+			if (nullptr != picture && picture->mHead.x < 0)
+			{
+				for (const Head& head : HEADS[body])
+				{
+					if (head.mFrame == frame)
+						picture->mHead = picture->mOrigin + Vec2i(flip ? (-1 - head.mX) : head.mX, head.mY);
+				}
+			}
+			return picture;
 		}
 
 		void Art::drawCharacter(bool badniks, int character, Pose pose, float ticks, float x, float y, bool toRight, const Color& color, float scale, const Vec2f& stretch)
@@ -1157,7 +1180,10 @@ namespace n3ds
 			}
 			draw(*picture, x, centerY, scale, color);
 			if (pose != Pose::BALL)
-				drawHatOn(false, character, *picture, ticks, x, centerY, toRight, scale, color);
+			{
+				const float lift = (pose == Pose::HURT) ? (4.0f + std::fabs(std::sin(ticks * 0.2f)) * 5.0f) : 0.0f;		// Nearly loses it
+				drawHatOn(false, character, *picture, ticks, x, centerY - lift * scale, toRight, scale, color);
+			}
 		}
 
 		void Art::setHat(bool badniks, int character, int hat)
@@ -1199,28 +1225,30 @@ namespace n3ds
 				return;
 			if (picture.mHead.x < 0)
 			{
-				// Where's the head? The first few rows that aren't empty
+				// Where's the head? The first row with more than just the tip of a spike or an ear, and then the middle of what's a bit below that
 				const Bitmap& bitmap = picture.mTexture.accessBitmap();
-				int top = -1;
-				int sum = 0;
-				int count = 0;
-				for (int row = 0; row < picture.mSize.y && (top < 0 || row < top + 10); ++row)
+				const auto getWidest = [&](int row)
 				{
-					for (int column = 0; column < picture.mSize.x; ++column)
+					Vec2i best;			// Where it begins, and how long it is
+					for (int column = 0, length = 0; column < picture.mSize.x; ++column)
 					{
-						if ((bitmap.getPixel(column, row) >> 24) < 0x80)
-							continue;
-						if (top < 0)
-							top = row;
-						sum += column;
-						++count;
+						length = ((bitmap.getPixel(column, row) >> 24) >= 0x80) ? (length + 1) : 0;
+						if (length > best.y)
+							best = Vec2i(column - length + 1, length);
 					}
-				}
-				picture.mHead = (count > 0) ? Vec2i(sum / count, top) : Vec2i(picture.mSize.x / 2, 0);
+					return best;
+				};
+				int top = 0;
+				while (top < picture.mSize.y - 6 && getWidest(top).y < 9)
+					++top;
+				if (top >= picture.mSize.y / 2)
+					top = 0;
+				const Vec2i part = getWidest(std::min(top + 5, picture.mSize.y - 1));
+				picture.mHead = Vec2i((part.y > 0) ? (part.x + part.y / 2) : (picture.mSize.x / 2), top + 3);
 			}
 			const hats::Info& info = hats::getInfo(it->second);
 			const float bob = (info.mDepth < 0) ? std::sin(ticks * 0.07f) * 1.5f : 0.0f;		// Some of them float
-			drawHat(it->second, (int)(ticks / 6.0f), x + (float)(picture.mHead.x - picture.mOrigin.x) * size * gStretch.x, y + ((float)(picture.mHead.y - picture.mOrigin.y + info.mDepth) + bob) * size * gStretch.y, !toRight, color, size);
+			drawHat(it->second, (int)(ticks / 6.0f), x + (float)(picture.mHead.x - picture.mOrigin.x + (toRight ? info.mShift : -info.mShift)) * size * gStretch.x, y + ((float)(picture.mHead.y - picture.mOrigin.y + info.mDepth + 1) + bob) * size * gStretch.y, !toRight, color, size);
 		}
 
 		Rectf Art::getBounds(bool badniks, int character)
@@ -1356,7 +1384,7 @@ namespace n3ds
 					// With a hat, it needs a bit more room above the head
 					const auto it = mHats.find(character * 2);
 					const hats::Info& hat = hats::getInfo((it != mHats.end()) ? it->second : 0);
-					const int down = clamp(hat.mHeight - hat.mDepth, 0, (int)((float)rect.height / zoom) / 3);
+					const int down = clamp(hat.mHeight - hat.mDepth - 5, 0, (int)((float)rect.height / zoom) / 3);
 					const float x = (float)(rect.x + rect.width / 2) - 1.0f;
 					const float y = (float)rect.y + (float)(picture->mOrigin.y + down) * zoom;
 					draw(*picture, x, y, zoom, color);

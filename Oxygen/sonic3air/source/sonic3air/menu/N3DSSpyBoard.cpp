@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyBoard.h"
+#include "sonic3air/menu/N3DSSpyEmotes.h"
 #include "sonic3air/menu/N3DSSpyProps.h"
 #include "sonic3air/menu/SharedResources.h"
 
@@ -76,6 +77,27 @@ namespace n3ds
 			}
 		}
 
+		void Board::drawMark(int x, int y, int mark)
+		{
+			// Only liars get to see it: a green tick, a yellow dot, or a red "!"
+			static const char* const SHAPES[3][7] =
+			{
+				{ "..###..", "..###..", "..###..", "...#...", ".......", "..###..", "..###.." },
+				{ ".......", "..###..", ".#####.", ".#####.", ".#####.", "..###..", "......." },
+				{ "......#", ".....##", "....##.", "#..##..", "####...", ".##....", "......." }
+			};
+			const uint32 color = (mark <= 0) ? rgb(0xff4838) : (mark == 1) ? rgb(0xffc828) : rgb(0x38d850);
+			mCanvas.fill(Recti(x - 1, y - 1, 9, 9), rgb(0x080a1c));
+			for (int row = 0; row < 7; ++row)
+			{
+				for (int column = 0; column < 7; ++column)
+				{
+					if (SHAPES[std::min(std::max(mark, 0), 2)][row][column] == '#')
+						mCanvas.fill(Recti(x + column, y + row, 1, 1), color);
+				}
+			}
+		}
+
 		void Board::drawReporter(int x, int y)
 		{
 			for (int k = 0; k < ICON_SIZE * ICON_SIZE; ++k)
@@ -132,6 +154,7 @@ namespace n3ds
 			const Player& player = mGame->getPlayer(mMe);
 			add((int64)rmx::getMurmur2_64(mTitle));
 			add((int64)rmx::getMurmur2_64(mOtherLabel));
+			add(canEmote() ? 1 : 0);
 			add(mMe);
 			add(player.mIsSpy);
 			add(player.mIsOut);
@@ -261,6 +284,9 @@ namespace n3ds
 			const auto add = [&](int64 value)  { state = state * 1099511628211ull + (uint64)(value + 77); };
 			const auto addText = [&](const std::string& text)  { add((int64)rmx::getMurmur2_64(text)); };
 			addText(mTitle);
+			add((canEmote() ? 1 : 0) + (isEmoting() ? 2 : 0));
+			if (isEmoting())
+				return state;
 			if (mMode == Mode::JOB)
 				add(mTicks / 2);
 			else if (mMode == Mode::SELECT)
@@ -291,6 +317,7 @@ namespace n3ds
 				add(mIsReady);
 				add(mCanVote);
 				add(mTab);
+				add((int)mHotTabs);
 				add(mPhrase);
 				add(mWho);
 				add(mPlace);
@@ -299,6 +326,10 @@ namespace n3ds
 					addText(text);
 				for (const std::string& text : mPhrases)
 					addText(text);
+				for (const int8 mark : mMarks)
+					add(mark);
+				for (const int8 mark : mRoomMarks)
+					add(mark);
 				for (const std::string& text : mQuick)
 					addText(text);
 			}
@@ -534,6 +565,24 @@ namespace n3ds
 
 		void Board::choose(int x, int y)
 		{
+			if (canEmote() && y < 30 && x >= ((hasSabotage() && !mShowsEmotes) ? 140 : 228) && (x < 228 || !hasSabotage() || mShowsEmotes))
+			{
+				mShowsEmotes = !mShowsEmotes;
+				mShowsRole = false;
+				mPick.mKind = Pick::SWITCH;
+				return;
+			}
+			if (isEmoting())
+			{
+				for (int k = 0; k < NUM_EMOTES; ++k)
+				{
+					if (!getEmoteRect(k).contains(Vec2i(x, y)))
+						continue;
+					mPick.mKind = Pick::EMOTE;
+					mPick.mIndex = k;
+				}
+				return;
+			}
 			if (mMode == Mode::RAP)
 			{
 				mPick.mKind = (y < 60) ? Pick::NONE : (mIsVerdict && x < 160) ? Pick::CHEER : Pick::BOO;
@@ -734,11 +783,11 @@ namespace n3ds
 				mCanvas.fill(Recti((k * 83) % 320, (k * 47) % 240, 1, 1), rgb(0x484878));
 			const bool hasButton = mCanTalk && (mMode == Mode::NOTES || mMode == Mode::TALK);
 			const bool isPlaying = (mMode == Mode::MAP && nullptr != mGame && mGame->getNumPlayers() > 0 && !mGame->getPlayer(mMe).mChecks);
-			const bool hasOther = isPlaying && !mOtherLabel.empty();
+			const bool hasOther = canEmote() || (isPlaying && !mOtherLabel.empty());
 			const bool canSwap = (mMode == Mode::VOTE && nullptr != mGame && mGame->canSwap(mMe));
-			const bool hasRole = isPlaying && !mRole.empty();
+			const bool hasRole = isPlaying && !mRole.empty() && !isEmoting();
 			const int titleX = hasRole ? 52 : 6;
-			const Recti title(titleX, 5, canSwap ? 228 : isPlaying ? (308 - (hasSabotage() ? 88 : 0) - (hasOther ? 88 : 0) + 6 - titleX) : !hasButton ? 308 : (mMode == Mode::TALK) ? 164 : 228, 22);
+			const Recti title(titleX, 5, canSwap ? 228 : (canEmote() && (!isPlaying || isEmoting())) ? 220 : isPlaying ? (308 - (hasSabotage() ? 88 : 0) - (hasOther ? 88 : 0) + 6 - titleX) : !hasButton ? 308 : (mMode == Mode::TALK) ? 164 : 228, 22);
 			if (hasRole)
 			{
 				const Recti role(6, 5, 42, 22);
@@ -754,7 +803,7 @@ namespace n3ds
 				mCanvas.drawText(global::mOxyfontTiny, Recti(title.x + 5, title.y + 10, title.width - 10, 9), shorten(global::mOxyfontTiny, mSentence, title.width - 12), 5, rgb(0xffffff));
 			}
 			else
-				mCanvas.drawLabel(title, mChoosesDoor ? std::string("TAP A ROOM TO SHUT IT") : mChoosesSwap ? ((mSwapWho >= 0) ? ("SWAP " + mNames[mSwapWho] + " WITH...") : std::string("SWAP WHOSE VOTES?")) : mTitle, rgb(0xffffff));
+				mCanvas.drawLabel(title, isEmoting() ? std::string("ONLY FLICKIES CAN SEE IT") : mChoosesDoor ? std::string("TAP A ROOM TO SHUT IT") : mChoosesSwap ? ((mSwapWho >= 0) ? ("SWAP " + mNames[mSwapWho] + " WITH...") : std::string("SWAP WHOSE VOTES?")) : mTitle, rgb(0xffffff));
 			if (canSwap)
 			{
 				const Recti swap(238, 5, 76, 22);
@@ -771,10 +820,10 @@ namespace n3ds
 			}
 			if (hasOther)
 			{
-				const Recti other(hasSabotage() ? 142 : 230, 5, 84, 22);
-				const bool isReady = mGame->canUseOther(mMe);
+				const Recti other((hasSabotage() && !isEmoting()) ? 142 : 230, 5, 84, 22);
+				const bool isReady = canEmote() || mGame->canUseOther(mMe);
 				mCanvas.drawPanel(other, isReady ? rgb(0x60ff78) : rgb(0x405048), isReady ? 120 : 30);
-				mCanvas.drawLabel(other, mOtherLabel, isReady ? rgb(0xffffff) : rgb(0x88a090));
+				mCanvas.drawLabel(other, isEmoting() ? std::string("BACK") : canEmote() ? std::string("EMOJI") : mOtherLabel, isReady ? rgb(0xffffff) : rgb(0x88a090));
 			}
 			if (hasButton && mMode == Mode::TALK)
 			{
@@ -786,6 +835,11 @@ namespace n3ds
 			{
 				mCanvas.drawPanel(Recti(238, 5, 76, 22), rgb(0x60ff78), 120);
 				mCanvas.drawLabel(Recti(238, 5, 76, 22), (mMode == Mode::TALK) ? "VIEW MAP" : "TALK", rgb(0xffffff));
+			}
+			if (isEmoting())
+			{
+				drawEmotes();
+				return;
 			}
 			if (mMode == Mode::SELECT)
 			{
@@ -1090,6 +1144,25 @@ namespace n3ds
 			}
 			if (isMeeting)
 				drawVents();
+			const Capsule* const reported = (isMeeting && mGame->isAboutCapsule()) ? mGame->getReported() : nullptr;
+			int markX = 0, markY = 0;
+			if (nullptr != reported)
+			{
+				// Right there! If heads are in the way, it's a flag over them
+				markX = toMapX(reported->mX);
+				const int floor = toMapY(reported->mX, (float)getFloor(reported->mDeck, reported->mX));
+				markY = floor - 7;
+				for (int tries = 0; tries < 3; ++tries)
+				{
+					for (const Face& face : mShownFaces)
+					{
+						if (std::abs(face.mX + FACE_SIZE / 2 - markX) < FACE_SIZE / 2 + 11 && markY + 11 > face.mY && markY - 11 < face.mY + FACE_SIZE)
+							markY = face.mY - 12;
+					}
+				}
+				markY = std::max(markY, 44);
+				mCanvas.fill(Recti(markX - 1, markY, 3, std::max(floor - markY, 1)), rgb(0xff3020));
+			}
 			for (const Face& face : mShownFaces)
 			{
 				const bool chosen = isMeeting && (mWho == face.mWho);
@@ -1106,6 +1179,13 @@ namespace n3ds
 					else
 						mCanvas.fill(Recti((face.mArrow > 0) ? (face.mX + FACE_SIZE + 3 - k) : (face.mX - 4 + k), face.mY + 8 - k, 1, k * 2 + 1), rgb(0xffffff));
 				}
+			}
+			if (nullptr != reported)
+			{
+				mCanvas.drawDisc((float)markX, (float)markY, blink ? 12.0f : 10.0f, rgb(0xff3020));
+				mCanvas.drawDisc((float)markX, (float)markY, blink ? 10.0f : 8.5f, rgb(0xffffff));
+				mCanvas.drawDisc((float)markX, (float)markY, 7.5f, rgb(0x681828));
+				drawReporter(markX - ICON_SIZE / 2, markY - ICON_SIZE / 2);
 			}
 			if (isMeeting)
 				return;
@@ -1467,6 +1547,24 @@ namespace n3ds
 			mCanvas.drawText(global::mOxyfontTiny, Recti(0, 222, 320, 12), "B: Back      He has to rap one in a meeting before it's on here", 5, rgb(0x8090c8));
 		}
 
+		void Board::drawEmotes()
+		{
+			static const uint32 COLORS[NUM_EMOTES] = { 0xffcc33, 0x48d8fc, 0xd880ff, 0xff5548, 0xff70a8, 0xffe8a0, 0xb0b8d8, 0x6080ff };
+			for (int k = 0; k < NUM_EMOTES; ++k)
+			{
+				const Recti rect = getEmoteRect(k);
+				mCanvas.drawPanel(rect, rgb(COLORS[k]), 60);
+				const int left = rect.x + (rect.width - emotes::SIZE * 3) / 2;
+				const int top = rect.y + (rect.height - emotes::SIZE * 3) / 2;
+				for (int i = 0; i < emotes::SIZE * emotes::SIZE; ++i)
+				{
+					const uint32 color = emotes::getPixel(k, i % emotes::SIZE, i / emotes::SIZE);
+					if (color != (uint32)-1)
+						mCanvas.fill(Recti(left + i % emotes::SIZE * 3, top + i / emotes::SIZE * 3, 3, 3), rgb(color));
+				}
+			}
+		}
+
 		void Board::drawVote()
 		{
 			// Everybody who's still there, big enough for a thumb, and what's known about them
@@ -1580,6 +1678,21 @@ namespace n3ds
 				const uint32 color = isAnswer ? rgb(0xff5548) : (k >= 8) ? rgb(0xc060ff) : rgb(0x6080ff);		// The last one is Wawario's
 				mCanvas.drawPanel(rect, mTabs[k].empty() ? rgb(0x303858) : color, isOpen ? 200 : mTabs[k].empty() ? 0 : 50, 5);
 				mCanvas.drawText(global::mOxyfontTiny, rect, mTabs[k].empty() ? std::string("ANSWER") : mTabs[k], 5, mTabs[k].empty() ? rgb(0x404868) : rgb(0xffffff));
+				if (((mHotTabs >> k) & 1) != 0 && !mTabs[k].empty())
+				{
+					// There's something in it that fits right now
+					static const char* const STAR[9] = { "....#....", "....#....", "...###...", "#########", ".#######.", "..#####..", "..#####..", ".##...##.", ".#.....#." };
+					for (int row = -1; row <= 9; ++row)
+					{
+						for (int column = -1; column <= 9; ++column)
+						{
+							const auto isSet = [&](int x, int y)  { return x >= 0 && y >= 0 && x < 9 && y < 9 && STAR[y][x] == '#'; };
+							const bool isInside = isSet(column, row);
+							if (isInside || isSet(column - 1, row) || isSet(column + 1, row) || isSet(column, row - 1) || isSet(column, row + 1))
+								mCanvas.fill(Recti(rect.x + rect.width - 8 + column, rect.y - 2 + row, 1, 1), !isInside ? rgb(0x3c2400) : (row < 4) ? rgb(0xffec80) : rgb(0xffbc20));
+						}
+					}
+				}
 			}
 			const int pages = getNumPages();
 			const size_t first = (pages == 1) ? 0 : (size_t)(mPhrase / 8 * 8);
@@ -1615,6 +1728,8 @@ namespace n3ds
 					}
 					else
 						mCanvas.drawText((rect.height < 20) ? global::mOxyfontTiny : global::mOxyfontSmall, Recti(rect.x, rect.y, rect.width, rect.height - 1), getRoomName(index), 5, rgb(0xffffff));
+					if (mWho < 0 && index < (int)mRoomMarks.size() && mRoomMarks[index] >= 0)
+						drawMark(rect.x + rect.width - 10, rect.y + 2, mRoomMarks[index]);
 				}
 				return;
 			}
@@ -1628,13 +1743,15 @@ namespace n3ds
 				const bool fits = (font.getWidth(mPhrases[k]) <= 232);
 				const uint32 color = isChosen ? rgb(0x181848) : rgb(0xffffff);
 				Font& tiny = isChosen ? global::mOxyfontTinySimple : global::mOxyfontTiny;
+				if (k < mMarks.size() && mMarks[k] >= 0)
+					drawMark(rect.x + rect.width - 12, rect.y + 5, mMarks[k]);
 				const size_t split = fits ? std::string::npos : findSplit(tiny, mPhrases[k], 232);
 				if (split == std::string::npos)
 					mCanvas.drawText(fits ? font : tiny, Recti(rect.x + 6, rect.y, 234, 17), mPhrases[k], 4, color);
 				else
 				{
-					mCanvas.drawText(tiny, Recti(rect.x + 6, rect.y, 234, 9), mPhrases[k].substr(0, split), 4, color);
-					mCanvas.drawText(tiny, Recti(rect.x + 6, rect.y + 8, 234, 9), shorten(tiny, mPhrases[k].substr(split + 1), 234), 4, color);
+					mCanvas.drawText(tiny, Recti(rect.x + 6, rect.y + 1, 234, 9), mPhrases[k].substr(0, split), 4, color);
+					mCanvas.drawText(tiny, Recti(rect.x + 6, rect.y + 9, 234, 9), shorten(tiny, mPhrases[k].substr(split + 1), 234), 4, color);
 				}
 			}
 		}

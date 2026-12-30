@@ -1833,6 +1833,9 @@ namespace n3ds
 					const int left = part->mX * madeact::BLOCK - backing.mX;
 					const int top = part->mY * madeact::BLOCK - backing.mY;
 					const uint32 address = 0xffff9000 + (uint32)(part->mBlock & 0x3ff) * 8;
+					uint16 patterns[4];
+					for (int k = 0; k < 4; ++k)
+						patterns[k] = emu().readMemory16(address + (uint32)(k * 2));
 					for (int y = 0; y < madeact::BLOCK; ++y)
 					{
 						const int fromY = (part->mBlock & 0x800) ? (15 - y) : y;
@@ -1847,7 +1850,7 @@ namespace n3ds
 									continue;
 							}
 							const int fromX = (part->mBlock & 0x400) ? (15 - x) : x;
-							const uint16 pattern = emu().readMemory16(address + (uint32)((fromY / 8) * 4 + (fromX / 8) * 2));
+							const uint16 pattern = patterns[(fromY / 8) * 2 + fromX / 8];
 							const int column = (pattern & 0x0800) ? (7 - fromX % 8) : (fromX % 8);
 							const int row = (pattern & 0x1000) ? (7 - fromY % 8) : (fromY % 8);
 							const uint8 both = vram[(size_t)((pattern & 0x07ff) * 32 + row * 4 + column / 2) ^ 1];

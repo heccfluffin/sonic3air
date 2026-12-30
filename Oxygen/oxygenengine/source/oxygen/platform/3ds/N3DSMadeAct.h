@@ -108,6 +108,11 @@ namespace n3ds
 		};
 		static const int NUM_WAYS = (int)Way::_NUM;
 
+		struct Tube						// Through the rock, see "addTube"
+		{
+			int mFromX = 0;				// Where the rock with the two funnels in it begins and ends
+			int mToX = 0;
+		};
 		struct Whirlwind			// Carries the character up; not one of the game's own objects, see "N3DSMadeZone"
 		{
 			int mX = 0;
@@ -195,6 +200,7 @@ namespace n3ds
 			static const int NUM_VISITOR_KINDS = 5;
 			VisitorKind mVisitorKinds[NUM_VISITOR_KINDS] = { VisitorKind::VINE, VisitorKind::VINE, VisitorKind::VINE, VisitorKind::VINE, VisitorKind::VINE };
 			int mForks = 0;						// Where the ground goes down, but the way on at the same height is there, too
+			int mRoads = 0;				// Whole paths up there
 			int mStretches = 0;					// Parts of the zone's own act
 			int mHue = 0;						// How far its colors are turned, in degrees; 0 for the zone's own ones
 			uint8_t mMusic = 0;					// The game's number of a song, or 0 for the act's own
@@ -223,6 +229,7 @@ namespace n3ds
 			std::vector<uint16_t> mTileNumbers;	// ... and where they go
 			std::vector<std::pair<int16_t, int16_t>> mTileColumns;
 			std::vector<uint16_t> mBlockShapes;	// The number of each new block's shape: one byte for each way through a loop
+			std::vector<Tube> mTubes;
 			std::vector<RomPatch> mRomPatches;	// Shapes and colors
 			std::vector<Decor> mDecors;			// From left to right
 
@@ -261,7 +268,7 @@ namespace n3ds
 		static const int ROBOTNIKLAND = 7;			// Carnival Night, under new management
 		static const uint8_t SNOW_MUSIC = 0x20;		// It gets the number of a song that only the Competition mode has, and that one is replaced while the act is there
 		static const int FIRST_LOOSE_SONG = 4;		// Of the ones made for this port: up to there, each belongs to an act of the zones below
-		static const int NUM_OWN_SONGS = 10;		// The last one is only for the radio
+		static const int NUM_OWN_SONGS = 11;		// The last one is only for the radio
 		static const int SNOW_ZONE = 8;				// Frostpine: IceCap's hills, but everything on them is new. A forest, then a cave
 		static const int TUNE_ZONE = 9;				// Chimewood: the same with Marble Garden's hills. A garden made of instruments, then the inside of a music box
 		// Other places that borrow one of the game's acts, for the notes to friends as well

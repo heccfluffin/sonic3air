@@ -30,6 +30,7 @@
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/N3DSChaosIcons.h"
+#include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/SharedResources.h"
 
 #include "oxygen/application/Application.h"
@@ -73,6 +74,7 @@ namespace n3ds
 			const uint8 SFX_ROULETTE = 0x63;
 			const int ROULETTE_FRAMES = 15 * 60;
 			const int FLAP_FORCE = 0x440;			// A jump is 0x680
+			const int HICCUP_WARNING = 42;		// In frames
 			const uint8 SFX_FLAP = 0x62;
 			const int CANNONBALL_SPEED = 0xb00;
 			const float CLOSE_UP = 1.5f;
@@ -86,7 +88,19 @@ namespace n3ds
 			bool gNewTry = true;			// False when coming back from a bonus stage
 			int gNoRings = 0;
 			int gRingTimer = 0;
-			int gHiccup = 0;				// Until the next one; negative while the button is held for him
+			struct Hiccup
+			{
+				int mNext = 120;			// Until the next one
+				int mWarning = 0;			// Something's coming up: a jump of one's own gets rid of it
+				int mHold = 0;				// The button is held for him
+				int mCalm = 0;				// Not right after a roll, a spin dash or a landing
+				bool mIsHop = false;		// In the air because of one: there's still a proper jump left
+				bool mIsKick = false;		// That was it
+				bool mWasPressed = false;
+				const char* mText = "";
+				int mTextTicks = 0;
+			};
+			Hiccup gHiccup;
 			int gWind = 0;					// -1 to the left, 1 to the right
 			bool gBossFight = false;
 			int gOfferFrames = 0;			// After beating it: the way back to the challenges is open for this long
@@ -260,7 +274,7 @@ namespace n3ds
 				gFrames = 0;
 				gNoRings = 0;
 				gRingTimer = 0;
-				gHiccup = 120;
+				gHiccup = Hiccup();
 				gWind = 0;
 				gLight = 400.0f;
 				gRoulette = Modifier::_NUM;
@@ -312,7 +326,8 @@ namespace n3ds
 				}
 				gRoulette = next;
 				gRouletteTime = 0;
-				gHiccup = 30;
+				gHiccup = Hiccup();
+				gHiccup.mNext = 60;
 				gLight = 400.0f;
 				gWind = 0;
 				AudioOut::instance().playAudioDirect(SFX_ROULETTE, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
@@ -380,6 +395,114 @@ namespace n3ds
 					if ((int16)emulatorInterface.readMemory16(0xffffb01a) > -force)
 						emulatorInterface.writeMemory16(0xffffb01a, (uint16)(int16)-force);
 					AudioOut::instance().playAudioDirect(SFX_FLAP, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+				}
+			}
+
+			// Hops out of nowhere, but never into something: they announce themselves, and only come where there's room for it
+			void updateHiccups(uint8 baseState, bool isFree, bool inAir)
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				const uint16 JUMP = (uint16)ControlsIn::Button::A | (uint16)ControlsIn::Button::B | (uint16)ControlsIn::Button::C;
+				const uint16 input = ControlsIn::instance().getGamepad(0).mCurrentInput;
+				const bool pressed = (input & JUMP) != 0;
+				const bool newPress = pressed && !gHiccup.mWasPressed;
+				gHiccup.mWasPressed = pressed;
+				gHiccup.mTextTicks = std::max(gHiccup.mTextTicks - 1, 0);
+				const auto say = [](const char* text, int ticks) { gHiccup.mText = text;  gHiccup.mTextTicks = ticks; };
+				const auto next = [&]()
+				{
+					// Fewer of them on ice, where it takes a while to get going again
+					const bool icy = has(Modifier::ICE) || emulatorInterface.readMemory8(0xfffffe10) == 5;		// Ice Cap
+					gHiccup.mNext = icy ? (240 + (int)random(260)) : (130 + (int)random(170));
+				};
+
+				if (gHiccup.mHold > 0)
+				{
+					// Holding the button for a moment, for a proper jump
+					--gHiccup.mHold;
+					gHiccup.mWasPressed = false;		// Whoever wants to jump right now can still do it
+					ControlsIn::instance().addInputFlags(0, (uint16)ControlsIn::Button::A);
+					return;
+				}
+				if (gHiccup.mIsKick)
+				{
+					gHiccup.mIsKick = false;
+					if (inAir)
+						emulatorInterface.writeMemory8(0xffffb040, 1);		// char.jumping: from now on, it's one like all others
+				}
+				if (gHiccup.mIsHop)
+				{
+					const int velocity = (int16)emulatorInterface.readMemory16(0xffffb01a);
+					if (!inAir || baseState != 0x02 || !isFree || has(Modifier::FLAPPY))
+					{
+						gHiccup.mIsHop = false;
+					}
+					else if (newPress)
+					{
+						// The hop didn't use up the jump
+						const bool underwater = (emulatorInterface.readMemory8(0xffffb02a) & 0x40) != 0;
+						const int force = underwater ? 0x380 : (emulatorInterface.readMemory8(0xffffb038) == 2) ? 0x600 : 0x680;
+						if (velocity > -force)
+							emulatorInterface.writeMemory16(0xffffb01a, (uint16)(int16)-force);
+						emulatorInterface.writeMemory8(0xffffb040, 0);
+						AudioOut::instance().playAudioDirect(SFX_FLAP, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+						gHiccup.mIsHop = false;
+						gHiccup.mIsKick = true;
+					}
+					else if (velocity > -0x400)
+					{
+						emulatorInterface.writeMemory8(0xffffb040, 0);		// So the next press isn't an insta-shield, a flight or a glide
+					}
+				}
+
+				const uint8 flags = emulatorInterface.readMemory8(0xffffb02a);
+				if ((flags & 0x24) != 0 || emulatorInterface.readMemory8(0xffffb03d) != 0 || (input & (uint16)ControlsIn::Button::DOWN) != 0)
+					gHiccup.mCalm = 45;
+				else if (inAir)
+					gHiccup.mCalm = std::max(gHiccup.mCalm, 20);
+				else
+					gHiccup.mCalm = std::max(gHiccup.mCalm - 1, 0);
+
+				if (gHiccup.mWarning > 0)
+				{
+					if (newPress || inAir)
+					{
+						gHiccup.mWarning = 0;
+						say("GULP", 40);
+						next();
+					}
+					else if (gHiccup.mCalm > 0 || baseState != 0x02 || !isFree)
+					{
+						gHiccup.mWarning = 0;
+						gHiccup.mTextTicks = 0;
+						gHiccup.mNext = 40;
+					}
+					else if (--gHiccup.mWarning == 0)
+					{
+						if (fairplay::isSafeToHop())
+						{
+							gHiccup.mHold = 4 + (int)random(10);
+							gHiccup.mIsHop = true;
+							say("HIC!", 36);
+							gearsounds::play(gearsounds::Sound::SQUEAK);
+							next();
+						}
+						else
+						{
+							gHiccup.mNext = 20;
+						}
+					}
+					return;
+				}
+				if (gHiccup.mNext > 0)
+				{
+					--gHiccup.mNext;
+				}
+				else if (gFrames >= INTRO_FRAMES && gHiccup.mCalm == 0 && baseState == 0x02 && isFree && !inAir && (gFrames % 8) == 0 && fairplay::isSafeToHop())
+				{
+					gHiccup.mWarning = HICCUP_WARNING;
+					say("UH OH", HICCUP_WARNING);
+					gearsounds::play(gearsounds::Sound::SQUEAK_STEP);
 				}
 			}
 
@@ -472,31 +595,7 @@ namespace n3ds
 					updateCannonball(baseState, isFree, flags);
 
 				if (has(Modifier::HICCUPS))
-				{
-					if (gHiccup < 0)
-					{
-						// Holding the button for a moment, for a proper jump
-						++gHiccup;
-						ControlsIn::instance().addInputFlags(0, (uint16)ControlsIn::Button::A);
-					}
-					else if (gHiccup == 0)
-					{
-						if (gFrames < INTRO_FRAMES)
-							gHiccup = 60;
-						else if (baseState == 0x02 && isFree && !inAir && emulatorInterface.readMemory8(0xffffb03d) == 0)		// Not in a spindash
-							gHiccup = -(4 + (int)random(14));
-					}
-					else
-					{
-						--gHiccup;
-					}
-					if (gHiccup == -1)
-					{
-						// Fewer of them on ice, where it takes a while to get going again
-						const bool icy = has(Modifier::ICE) || emulatorInterface.readMemory8(0xfffffe10) == 5;		// Ice Cap
-						gHiccup = icy ? (220 + (int)random(260)) : (100 + (int)random(160));
-					}
-				}
+					updateHiccups(baseState, isFree, inAir);
 			}
 
 			void updateRingTimer(uint8 baseState)
@@ -1288,6 +1387,15 @@ namespace n3ds
 				festival::render(width, height, pictureTop, gFrames);
 				if (gWind != 0 && isWindy())
 					drawWind(width, height);
+				if (has(Modifier::HICCUPS) && gHiccup.mTextTicks > 0)
+				{
+					const int x = (int16)(emu().readMemory16(0xffffb010) - emu().readMemory16(0xffffee80));
+					const int y = (int16)(emu().readMemory16(0xffffb014) - emu().readMemory16(0xffffee84)) + pictureTop;
+					const bool isComing = (gHiccup.mWarning > 0);
+					const int shake = isComing ? (((gHiccup.mTextTicks / 3) & 1) ? 1 : -1) : 0;
+					const Color color = isComing ? Color(1.0f, 1.0f, 1.0f) : Color(1.0f, 0.85f, 0.25f, saturate((float)gHiccup.mTextTicks / 10.0f));
+					drawer.printText(global::mSonicFontC, Recti(x - 60 + shake, clamp(y - 48, 30, height - 30), 120, 18), gHiccup.mText, 5, color);
+				}
 				if (has(Modifier::BUMPERS) || has(Modifier::HOT_FLOOR))
 					chaostoys::render(pictureTop);
 				if (has(Modifier::FACE_CAM) && gFrames >= INTRO_FRAMES)

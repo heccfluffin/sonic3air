@@ -26,7 +26,7 @@ namespace n3ds
 			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE, SELECT, RAP, TRACKS };
 			struct Pick
 			{
-				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WAWARIO, MIX, WRONG, BOO, CHEER };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
+				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WAWARIO, MIX, WRONG, BOO, CHEER, EMOTE };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
 				Kind mKind = NONE;
 				int mIndex = 0;
 			};
@@ -57,12 +57,17 @@ namespace n3ds
 
 			// In a meeting
 			bool mCanTalk = false;
+			bool mCanEmote = false;						// For a Flicky: there's a button for the faces, no matter what else is there
+			bool mShowsEmotes = false;
 			bool mIsReady = false;						// For the vote
 			bool mCanVote = true;
 			std::string mSentence;						// What's being put together, while choosing who or where
 			std::vector<std::string> mTabs;				// Empty ones have nothing in them
 			int getTabHeight() const	{ return (mTabs.size() > 8) ? 19 : 22; }
 			std::vector<std::string> mPhrases;
+			uint32 mHotTabs = 0;					// Those that fit best right now get a star
+			std::vector<int8> mMarks;				// How good a lie each of them is, for spies: 0 is risky, 2 is good, -1 is no lie
+			std::vector<int8> mRoomMarks;			// The same for the places to choose from
 			std::vector<std::string> mQuick;			// Four short questions to everybody, always at the bottom
 			int mTab = 0;
 			int mPhrase = 0;
@@ -108,7 +113,7 @@ namespace n3ds
 			uint64 getState();
 			uint64 getBaseState() const;
 			Area updateMap(uint32* canvas, bool everything);
-			bool isMoving() const						{ return mMode == Mode::MAP && !mShowsRole && nullptr != mGame && mGame->getNumPlayers() > 0 && !mGame->getPlayer(mMe).mChecks && !isWithoutRadio(); }
+			bool isMoving() const						{ return mMode == Mode::MAP && !mShowsRole && !isEmoting() && nullptr != mGame && mGame->getNumPlayers() > 0 && !mGame->getPlayer(mMe).mChecks && !isWithoutRadio(); }
 			void drawAll();
 			void drawMap();
 			void drawVents();
@@ -121,6 +126,10 @@ namespace n3ds
 			Recti getChoiceRect(int index, int count) const;
 			int getNumPages() const						{ return ((int)mPhrases.size() <= 9) ? 1 : (((int)mPhrases.size() + 7) / 8); }
 			void drawVote();
+			void drawEmotes();
+			bool canEmote() const						{ return mCanEmote && (mMode == Mode::MAP || mMode == Mode::NOTES || mMode == Mode::VOTE); }
+			bool isEmoting() const						{ return mShowsEmotes && canEmote(); }
+			Recti getEmoteRect(int index) const			{ return Recti(6 + (index % 4) * 78, 36 + (index / 4) * 100, 74, 94); }
 			void drawRap();
 			void drawVerdict();
 			void drawTracks();
@@ -137,6 +146,7 @@ namespace n3ds
 			bool hasSabotage() const					{ return nullptr != mGame && mMode == Mode::MAP && mGame->getNumPlayers() > 0 && mGame->getPlayer(mMe).mIsSpy; }
 			Recti getSabotageRect(int index) const		{ return Recti(4 + index * 78, 174, 76, 62); }
 			void drawReporter(int x, int y);
+			void drawMark(int x, int y, int mark);
 			bool isCrowded() const						{ return nullptr != mGame && mGame->getNumPlayers() > 10; }		// Everything's a bit smaller then
 			bool isPacked() const						{ return nullptr != mGame && mGame->getNumPlayers() > 15; }
 			int getDeckHeight() const					{ return (((mMode != Mode::NOTES) ? 138 : isCrowded() ? 96 : 124) - getShift()) / getMap().mDecks; }

@@ -295,8 +295,8 @@ void AudioOut::setOwnSong(int number)
 {
 #if defined(PLATFORM_3DS)
 	// The first four belong to the zones Frostpine and Chimewood, two acts each; the others can come up in any act. See build/_3ds/music
-	static const int NUM_SONGS = 10;
-	static const wchar_t* const FILES[NUM_SONGS] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox", L"n3ds:pressworks", L"n3ds:hauntville", L"n3ds:ironkeep", L"n3ds:luckygrove", L"n3ds:skyline", L"n3ds:nightlight" };
+	static const int NUM_SONGS = 11;
+	static const wchar_t* const FILES[NUM_SONGS] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox", L"n3ds:pressworks", L"n3ds:hauntville", L"n3ds:ironkeep", L"n3ds:luckygrove", L"n3ds:skyline", L"n3ds:sweetmountain", L"n3ds:nightlight" };
 	static_assert(n3ds::madeact::NUM_OWN_SONGS == NUM_SONGS, "A song is missing here");
 	static uint64 keys[NUM_SONGS] = {};
 	if (number < 0 || number >= NUM_SONGS)
@@ -308,7 +308,10 @@ void AudioOut::setOwnSong(int number)
 	{
 		const std::string name = *String(0, "n3ds_own_song_%d", number);
 		keys[number] = rmx::getMurmur2_64(name);
-		mAudioCollection.addEmulatedMusicFile(name, FILES[number], 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		if (number == 9)		// This one is a recording: "Sweet Mountain" from Sonic Colors, arranged by celi. The loop starts after not quite eight seconds
+			mAudioCollection.addMusicFile(name, FILES[number], 0.7f, AudioCollection::Package::ORIGINAL, 343636);
+		else
+			mAudioCollection.addEmulatedMusicFile(name, FILES[number], 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
 		determineActiveSourceRegistrations();
 	}
 	setReplacement(n3ds::madeact::SNOW_MUSIC, keys[number]);

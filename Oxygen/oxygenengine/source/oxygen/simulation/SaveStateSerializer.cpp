@@ -12,6 +12,7 @@
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/Simulation.h"
 #include "oxygen/simulation/SimulationState.h"
+#include "oxygen/simulation/bindings/RendererBindings.h"
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/rendering/parts/palette/PaletteManager.h"
 #include "oxygen/rendering/parts/RenderParts.h"
@@ -44,6 +45,7 @@ bool SaveStateSerializer::loadState(const std::vector<uint8>& input, StateType* 
 	StateType stateType = StateType::INVALID;
 	if (!serializeState(serializer, stateType))
 		return false;
+	RendererBindings::resetWriteIncrement();
 
 	// Success
 	if (nullptr != outStateType)

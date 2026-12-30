@@ -18,6 +18,7 @@ class TimeAttackMenu;
 class OptionsMenu;
 class ExtrasMenu;
 class N3DSMenu;
+namespace n3ds  { namespace spygame { class Show; } }
 class ModsMenu;
 
 
@@ -59,6 +60,7 @@ public:
 	bool isModsMenuOpen() const;
 	bool isAtMainMenu() const;		// Its first page, and not any of the others
 	bool isInQuiz() const;
+	const n3ds::spygame::Show* getSpyShow() const;		// Null if it isn't open
 	inline const ModsMenu& getModsMenu() const  { return *mModsMenu; }
 #endif
 	void openMods();

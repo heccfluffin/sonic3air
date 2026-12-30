@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSFriends.h"
+#include "oxygen/platform/3ds/N3DSSpyGame.h"
 #include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSInternet.h"
@@ -438,13 +439,27 @@ namespace n3ds
 				mOutbox.insert(mOutbox.begin(), outgoing);
 				return true;
 			}
-			const size_t numForOne = (size_t)std::count_if(mOutbox.begin(), mOutbox.end(), [](const Outgoing& other) { return other.mMessage.mKind != Message::Kind::EMOTE; });
-			if (kind == Message::Kind::NONE || to == 0 || numForOne >= MAX_FOR_ONE || getWait(kind, to, now, value) > 0)
+			const size_t numForOne = (size_t)std::count_if(mOutbox.begin(), mOutbox.end(), [to](const Outgoing& other) { return other.mMessage.mKind != Message::Kind::EMOTE && other.mMessage.mTo == to; });
+			if (kind == Message::Kind::NONE || to == 0 || numForOne >= MAX_FOR_ONE || mOutbox.size() >= MAX_ON_THEIR_WAY || getWait(kind, to, now, value) > 0)
 				return false;
 			mOutbox.push_back(outgoing);
 			if (getPause(kind, value, value) > 0)
 				mLastSent.push_back(LastSent { kind, value, to, now });
 			return true;
+		}
+
+		std::vector<Message> Mailbox::cancelPranks()
+		{
+			std::vector<Message> canceled;
+			for (const Outgoing& outgoing : mOutbox)
+			{
+				if (outgoing.mMessage.mKind != Message::Kind::PRANK)
+					continue;
+				canceled.push_back(outgoing.mMessage);
+				mLastSent.erase(std::remove_if(mLastSent.begin(), mLastSent.end(), [&outgoing](const LastSent& sent) { return sent.mKind == Message::Kind::PRANK && sent.mTo == outgoing.mMessage.mTo && sent.mValue == outgoing.mMessage.mValue; }), mLastSent.end());
+			}
+			mOutbox.erase(std::remove_if(mOutbox.begin(), mOutbox.end(), [](const Outgoing& outgoing) { return outgoing.mMessage.mKind == Message::Kind::PRANK; }), mOutbox.end());
+			return canceled;
 		}
 
 		uint64_t Mailbox::getPause(Message::Kind kind, uint8_t sent, uint8_t next)
@@ -595,8 +610,28 @@ namespace n3ds
 				case Place::UPDATE:			return "Getting an update";
 				case Place::QUIZ:			return "In Robotnik's Quiz";
 				case Place::VAULT_DEFENSE:	return "Defending their vault";
+				case Place::SPYGAME:		return "In Eggspionage";
+				case Place::HIDE_AND_SEEK:	return "Playing hide and seek";
 				default:					return "";
 			}
+		}
+
+		uint8_t packRound(Round round, int map)
+		{
+			return (uint8_t)((int)round << 4 | ((map < 0 || map > 14) ? 0 : (map + 1)));
+		}
+
+		std::string describePlace(const Note& note)
+		{
+			if (note.mPlace != Place::SPYGAME && note.mPlace != Place::HIDE_AND_SEEK)
+				return describePlace(note.mPlace);
+			const bool isHunt = (note.mPlace == Place::HIDE_AND_SEEK);
+			const int map = (note.mAct & 15) - 1;
+			const std::string where = (map >= 0 && map < spygame::NUM_MAPS) ? (std::string(": ") + spygame::getMap(map).mName) : std::string();
+			static const char* const TEXTS[2][4] = { { "Eggspionage: in the lobby", "Eggspionage", "Eggspionage: in a MEETING", "Eggspionage: round over" },
+													 { "Hide and seek: in the lobby", "Hide and seek", "Hide and seek", "Hide and seek: round over" } };
+			const int round = (note.mAct >> 4) & 3;
+			return TEXTS[isHunt ? 1 : 0][round] + ((round == 1 || (isHunt && round == 2)) ? where : std::string());
 		}
 
 #if !defined(N3DS_HOST_TEST)
@@ -1303,6 +1338,12 @@ namespace n3ds
 			Locked lock;
 			gTalkingUntil = getTime() + 60 * 1000;
 			return gMailbox.send(Message::Kind::GIFT, gift, to, makeNumber(), getTime());
+		}
+
+		std::vector<Message> cancelPranks()
+		{
+			Locked lock;
+			return gMailbox.cancelPranks();
 		}
 
 		bool sendPrank(uint8_t prank, uint64_t to, uint8_t job)

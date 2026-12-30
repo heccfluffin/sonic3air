@@ -115,7 +115,7 @@ namespace n3ds
 				{ "LIGHTS OUT",		"somebody's at the switch",				"turned the lights off. Find the switch!",	1500 },
 				{ "BEE SWARM",		"they sting whoever stands around",		"kicked a beehive. RUN!",					1320 },
 				{ "SCRIBBLES",		"a marker, all over the screen",		"found a marker. Hold still!",				1080 },
-				{ "WAWARIO",		"nobody knows what he'll do. Nobody",	"sent you... wait. Who is THAT?!",			1500 }		// Usually over sooner
+				{ "WAWARIO",		"nobody knows what he'll do. Nobody",	"sent you... wait. Who is THAT?!",			3300 }		// Usually over sooner
 			};
 			float gGameSpeed = 1.0f;			// Robotnik's remote control
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture

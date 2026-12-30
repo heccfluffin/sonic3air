@@ -47,6 +47,8 @@ namespace n3ds
 			bool mLastSuccess = false;
 			std::string mLastMessage;		// What happened with the latest upload
 			std::vector<std::string> mLastWarnings;
+
+			int mPhotosSent = 0;			// While sharing screenshots
 		};
 
 		struct InstallResult
@@ -74,6 +76,18 @@ namespace n3ds
 		bool start(const std::string& modsDirectory, const std::string& workDirectory, uint32_t ipAddress);
 		void stop();
 		bool isRunning();
+
+		// The same server with another page: only the screenshots in that folder to look at and save, and nothing else. Closed with "stop" as well
+		bool startPhotos(const std::string& folder, uint32_t ipAddress);
+		bool isSharingPhotos();
+
+		// Newest first, by the names they get (see screenshot). "mBoth" is empty for one without the bottom screen
+		struct Photo
+		{
+			std::string mName;
+			std::string mBoth;
+		};
+		std::vector<Photo> sortPhotos(const std::vector<std::string>& fileNames);
 
 		Status getStatus();
 

@@ -483,8 +483,8 @@ namespace n3ds
 								state.mTicks = 60;
 								state.mPhase = 1;
 								state.mShotTicks = 0;
-								state.mShot = Vec2f(x, y - 20.0f);
-								state.mShotSpeed = Vec2f(0.0f, -5.2f);
+								state.mShot = Vec2f(x, y - 6.0f);
+								state.mShotSpeed = Vec2f(0.0f, -5.5f);
 								playSound(SFX_SHOT);
 							}
 						}
@@ -672,12 +672,16 @@ namespace n3ds
 						break;
 
 					case Kind::BOMBS:
+					{
 						if (state.mPhase == 1)
 							addSprite(Kind::BOMBS, (state.mShotSpeed.y > 0.0f) ? 3 : 2, state.mShot.x + std::sin((float)gTicks * 0.08f) * 2.0f, state.mShot.y, 0x9d00, cameraX, cameraY);
 						else if (state.mPhase == 2)
 							drawExplosion(state.mShot.x, state.mShot.y, state.mShotTicks, cameraX, cameraY);
-						addSprite(Kind::BOMBS, ((state.mPhase == 0 && state.mTicks > BOMB_PERIOD - BOMB_OPEN) || (state.mPhase == 1 && state.mShotTicks < 24)) ? 1 : 0, x, y - 16.0f, 0x9b00, cameraX, cameraY);
+						const int lid = ((state.mPhase == 0 && state.mTicks > BOMB_PERIOD - BOMB_OPEN) || (state.mPhase == 1 && state.mShotTicks < 24)) ? 1 : 0;
+						if (gKeys[(int)Kind::BOMBS][lid] != 0)		// In the ground, just like in the ship's hull. With priority: some of the floors have that, too
+							RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[(int)Kind::BOMBS][lid], Vec2i(roundToInt(x) - cameraX, roundToInt(y) + 19 - cameraY), 0, 0x40, 0x9b00, Color::WHITE);
 						break;
+					}
 
 					case Kind::LIGHTNING:
 					{

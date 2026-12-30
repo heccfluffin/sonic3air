@@ -359,7 +359,7 @@ namespace n3ds
 
 			void placeGoal()
 			{
-				gSpot = getSpot(gAct, gSeed, gMoves, gWho);
+				gSpot = getSpot(gAct, gSeed, gMoves, gWho, gTogether ? -1 : getPart(gPlan.mSeed, gRound));
 				gShownFrames = 0;
 				gClue = 0;
 				gExtraClues = 0;

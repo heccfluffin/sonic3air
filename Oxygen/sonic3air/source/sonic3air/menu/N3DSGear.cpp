@@ -10,6 +10,9 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "oxygen/platform/3ds/N3DSQRCode.h"
+#include "oxygen/platform/3ds/N3DSScreenshot.h"
+#include "sonic3air/data/N3DSPhotoShare.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearBank.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
@@ -83,15 +86,17 @@ namespace n3ds
 			// Main screen
 			const Recti FIELD_RECT(0, 46, 320, 128);
 			const Recti THEME_RECT(6, 204, 62, 30);
-			const Recti RADAR_BUTTON_RECT(6, 176, 100, 24);
-			const Recti RADIO_BUTTON_RECT(110, 176, 100, 24);
-			const Recti BANK_RECT(214, 176, 100, 24);
+			const Recti RADAR_BUTTON_RECT(6, 176, 74, 24);
+			const Recti RADIO_BUTTON_RECT(84, 176, 74, 24);
+			const Recti PHOTOS_BUTTON_RECT(162, 176, 74, 24);
+			const Recti BANK_RECT(240, 176, 74, 24);
 			// Friends
 			const Recti RADAR_RECT(6, 30, 118, 118);
 			const Recti LIST_RECT(128, 30, 186, 118);
 			const Recti SURPRISE_SWAP_RECT(134, 121, 72, 24);
 			const Recti GOLDEN_SWAP_RECT(210, 121, 98, 24);
 			const Recti CLOSE_SWAP_RECT(292, 34, 16, 14);
+			const Recti CANCEL_RECT(RADAR_RECT.x + 6, RADAR_RECT.y + 93, RADAR_RECT.width - 12, 20);		// Below the pranks on their way
 			const Recti REFRESH_RECT(RADAR_RECT.x + RADAR_RECT.width - 25, RADAR_RECT.y + RADAR_RECT.height - 25, 24, 24);		// In the corner of the radar
 			const Recti PAGE_RECT(276, 33, 34, 13);
 			const Recti RACE_THEM_RECT(238, 170, 76, 28);
@@ -140,6 +145,9 @@ namespace n3ds
 			// The pet
 			const Recti ROOM_RECT(6, 28, 308, 120);			// In half the resolution
 			const Recti PET_INFO_RECT(6, 151, 308, 27);
+			// Photos
+			const Recti CODE_RECT(6, 30, 146, 146);
+			const Recti PHOTO_RECT(158, 30, 156, 146);
 			// Egg Radio
 			const Recti DIAL_RECT(6, 30, 308, 72);
 			const Recti PREVIOUS_STATION_RECT(6, 30, 44, 72);
@@ -150,6 +158,7 @@ namespace n3ds
 			const uint32 GOLD_COLOR = rgb(0xffc828);
 			const uint32 RADAR_COLOR = rgb(0x38e078);
 			const uint32 RADIO_COLOR = rgb(0xff6838);
+			const uint32 PHOTOS_COLOR = rgb(0x30d0c8);
 			const uint32 RAID_COLOR = rgb(0xff5030);
 			const uint32 PET_COLOR = rgb(0xff68a8);
 			// Raids
@@ -530,7 +539,7 @@ namespace n3ds
 					case Activity::SWAPPING_GHOSTS:	 text = "Wants to swap ghosts!";  break;
 					case Activity::FINDING_TEAM:	 text = "Wants to team up!";  break;
 					case Activity::RACING:			 text = "Racing or in co-op";  break;
-					default:						 text = (note.mPlace == friends::Place::NONE) ? "In the menus" : friends::describePlace(note.mPlace);  break;
+					default:						 text = (note.mPlace == friends::Place::NONE) ? "In the menus" : friends::describePlace(note);  break;
 				}
 				if (!note.mLook.mName.empty() && (note.mActivity == Activity::PLAYING || note.mActivity == Activity::SPECIAL_STAGE || note.mActivity == Activity::BONUS_STAGE))
 					return text + " as " + note.mLook.mName;
@@ -576,6 +585,7 @@ namespace n3ds
 
 				void release()
 				{
+					photoshare::close();
 					mDraw.freeBackground();
 					mDefense.stop();
 					mRadar = std::vector<uint32>();
@@ -737,6 +747,7 @@ namespace n3ds
 						case View::PET:		 drawPet(animate);  break;
 						case View::CODES:	 drawCodes();  break;
 						case View::KEYPAD:	 drawKeypad();  break;
+						case View::PHOTOS:	 drawPhotos(animate);  break;
 					}
 					if (animate)
 						mAnimationTime = mTime;
@@ -744,12 +755,12 @@ namespace n3ds
 				}
 
 			private:
-				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS, HEISTS, RAID, PET, CODES, KEYPAD, CREW };
+				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS, HEISTS, RAID, PET, CODES, KEYPAD, CREW, PHOTOS };
 
 				enum class Action
 				{
 					NONE, BACK, VIEW, THEME, POWER, VAULT_PAGE,											// Home
-					ROW, NEXT_PAGE, RADAR, REFRESH, EMOTE, GIFT, PRANKS, PRANK, PRANK_GROUP, RACE_THEM,			// Friends
+					ROW, NEXT_PAGE, RADAR, REFRESH, EMOTE, GIFT, PRANKS, PRANK, PRANK_GROUP, CANCEL_PRANKS, RACE_THEM,			// Friends
 					PREVIOUS_ACT, NEXT_ACT, CHARACTER, RIVAL, INVITE, ACCEPT, DECLINE, CANCEL, GIVE_UP,		// Race
 					COOP_MODE, JUMP, NEXT_TOGETHER,											// Co-op
 					PERSON, PREVIOUS_PEOPLE, NEXT_PEOPLE,									// Log
@@ -830,7 +841,7 @@ namespace n3ds
 				inline int getNumPeoplePages() const { return std::max(((int)passersby::get().getPeople().size() + NUM_PEOPLE_ROWS - 1) / NUM_PEOPLE_ROWS, 1); }
 				inline bool isPressed(Action action, int index = 0) const  { return mPressed.mAction == action && mPressed.mIndex == index; }
 				inline const Theme& theme() const	 { return getTheme(mTheme); }
-				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS || view == View::CODES || view == View::KEYPAD) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS || view == View::HEISTS) ? GOLD_COLOR : (view == View::RAID || view == View::CREW) ? RAID_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::PET) ? PET_COLOR : (view == View::RADIO) ? RADIO_COLOR : theme().mLine; }
+				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS || view == View::CODES || view == View::KEYPAD) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS || view == View::HEISTS) ? GOLD_COLOR : (view == View::RAID || view == View::CREW) ? RAID_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::PET) ? PET_COLOR : (view == View::RADIO) ? RADIO_COLOR : (view == View::PHOTOS) ? PHOTOS_COLOR : theme().mLine; }
 
 				// The chosen friend, or the only one there is; 0 if it isn't clear who
 				// Whose vault can get some visitors
@@ -1077,6 +1088,7 @@ namespace n3ds
 								addButton(Action::VIEW, k, Recti(k * 108 - 2, 46, 108, 128));
 							addButton(Action::VIEW, (int)View::RADAR - 1, Recti(RADAR_BUTTON_RECT.x, RADAR_BUTTON_RECT.y - 1, RADAR_BUTTON_RECT.width, RADAR_BUTTON_RECT.height + 3));
 							addButton(Action::VIEW, (int)View::RADIO - 1, Recti(RADIO_BUTTON_RECT.x, RADIO_BUTTON_RECT.y - 1, RADIO_BUTTON_RECT.width, RADIO_BUTTON_RECT.height + 3));
+							addButton(Action::VIEW, (int)View::PHOTOS - 1, Recti(PHOTOS_BUTTON_RECT.x, PHOTOS_BUTTON_RECT.y - 1, PHOTOS_BUTTON_RECT.width, PHOTOS_BUTTON_RECT.height + 3));
 							addButton(Action::VIEW, (int)View::BANK - 1, Recti(BANK_RECT.x, BANK_RECT.y - 1, WIDTH - BANK_RECT.x, BANK_RECT.height + 3));
 							addButton(Action::THEME, 0, THEME_RECT);
 							for (int k = 0; k < NUM_POWERS; ++k)
@@ -1090,6 +1102,10 @@ namespace n3ds
 							{
 								addButton(Action::REFRESH, 0, Recti(REFRESH_RECT.x - 5, REFRESH_RECT.y - 5, REFRESH_RECT.width + 7, REFRESH_RECT.height + 7));
 								addButton(Action::RADAR, 0, RADAR_RECT);
+							}
+							else
+							{
+								addButton(Action::CANCEL_PRANKS, 0, Recti(CANCEL_RECT.x - 3, CANCEL_RECT.y - 3, CANCEL_RECT.width + 6, CANCEL_RECT.height + 6));
 							}
 							if (getNumPages() > 1)
 								addButton(Action::NEXT_PAGE, 0, Recti(PAGE_RECT.x - 8, PAGE_RECT.y - 4, PAGE_RECT.width + 12, PAGE_RECT.height + 8));
@@ -1388,6 +1404,10 @@ namespace n3ds
 					mCall = Call();
 					mSwap = Swap();
 					mView = view;
+					if (view == View::PHOTOS)
+						photoshare::open();
+					else
+						photoshare::close();
 					mEverything = true;
 					mStatusTime = 0.0f;
 					mPrankRow = 0;
@@ -1831,6 +1851,24 @@ namespace n3ds
 							addSentPrank((uint8)index, target);
 							gearsounds::play(Sound::SEND);
 							setStatus("Hehe... that's on its way to " + getNameOf(target) + ".", rgb(0xffe060));
+							break;
+						}
+
+						case Action::CANCEL_PRANKS:
+						{
+							// Those that got there already can't be called back. They only leave the list
+							int numFree = 0;
+							const std::vector<friends::Message> canceled = friends::cancelPranks();
+							for (const friends::Message& message : canceled)
+							{
+								if (friends::isGolden(message.mValue, friends::getJob(message)))
+									++numFree;
+							}
+							if (numFree > 0)
+								changePaidSwaps(numFree);
+							gSentPranks.clear();
+							gearsounds::play(Sound::TAP);
+							setStatus(canceled.empty() ? std::string("The list is clear again.") : ((canceled.size() == 1) ? std::string("Called it back.") : ("Called " + std::to_string(canceled.size()) + " pranks back.")) + ((numFree > 0) ? " The golden one stays paid!" : " Phew, nobody noticed."), rgb(0xffe060));
 							break;
 						}
 
@@ -2668,7 +2706,7 @@ namespace n3ds
 					if (!begin(TITLE, TITLE_RECT, (uint64)mView * 1000000000 + (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
 						return;
 
-					static const char* const NAMES[18] = { "SONIC GEAR", "FRIENDS", "RACE & CO-OP", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND", "MY PET", "FRIEND CODES", "ADD A FRIEND", "MY CREW" };
+					static const char* const NAMES[19] = { "SONIC GEAR", "FRIENDS", "RACE & CO-OP", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND", "MY PET", "FRIEND CODES", "ADD A FRIEND", "MY CREW", "PHOTOS" };
 					const uint32 neon = getNeon(mView);
 					// The bar in the middle, with a line to each side
 					mDraw.fill(Recti(0, 23, WIDTH, 1), mix(rgb(0x000000), neon, 150));
@@ -2882,6 +2920,7 @@ namespace n3ds
 					drawStatus(Recti(6, 29, 308, 15), (mRace.mState == racetalk::State::INVITED) ? (mRace.mPartnerName + ((mRace.mAct & coop::INVITE_FLAG) ? " wants to play together! Tap RACE." : " wants to race! Tap RACE.")) :
 												  ((friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : describeNearby(nearby)) + (here.empty() ? std::string() : ("  -  You're in " + here)));
 					drawFeatureButtons();
+					drawPhotosButton();
 					drawBankButton();
 
 					const Visibility visibility = friends::getVisibility();
@@ -2929,30 +2968,132 @@ namespace n3ds
 						drawFeature(RADAR_BUTTON_RECT, "RADAR", Icon::UPGRADE_RADAR, RADAR_COLOR, hasRadar, pressed, blink ? 180 : 50);
 						if (signals > 0)
 						{
-							mDraw.drawDisc((float)(RADAR_BUTTON_RECT.x + 90), (float)(RADAR_BUTTON_RECT.y + 12), 5.4f, rgb(0x04060c));
-							mDraw.drawDisc((float)(RADAR_BUTTON_RECT.x + 90), (float)(RADAR_BUTTON_RECT.y + 12), 4.2f, blink ? rgb(0xffffff) : rgb(0xffc828));
+							mDraw.drawDisc((float)(RADAR_BUTTON_RECT.x + 67), (float)(RADAR_BUTTON_RECT.y + 7), 4.6f, rgb(0x04060c));
+							mDraw.drawDisc((float)(RADAR_BUTTON_RECT.x + 67), (float)(RADAR_BUTTON_RECT.y + 7), 3.4f, blink ? rgb(0xffffff) : rgb(0xffc828));
 						}
 					}
 					if (begin(MIDDLE, RADIO_BUTTON_RECT, (uint64)note + (hasRadio ? 4 : 0) + (playing ? 8 : 0) + getPressedHash(Action::VIEW, Action::VIEW)))
 					{
 						const bool pressed = isPressed(Action::VIEW, (int)View::RADIO - 1);
-						drawFeature(RADIO_BUTTON_RECT, "RADIO", Icon::UPGRADE_RADIO, RADIO_COLOR, hasRadio, pressed, 50);
+						drawFeature(RADIO_BUTTON_RECT, "RADIO", playing ? Icon::_NUM : Icon::UPGRADE_RADIO, RADIO_COLOR, hasRadio, pressed, 50);
 						if (playing)
 						{
+							// Instead of the picture
 							static const int HEIGHTS[4][3] = { { 3, 8, 5 }, { 7, 4, 9 }, { 5, 9, 3 }, { 9, 6, 7 } };
 							for (int k = 0; k < 3; ++k)
-								mDraw.fill(Recti(RADIO_BUTTON_RECT.x + 83 + k * 4, RADIO_BUTTON_RECT.y + 17 - HEIGHTS[note][k], 3, HEIGHTS[note][k]), rgb(0xffe060));
+								mDraw.fill(Recti(RADIO_BUTTON_RECT.x + 10 + k * 4, RADIO_BUTTON_RECT.y + 17 - HEIGHTS[note][k], 3, HEIGHTS[note][k]), rgb(0xffe060));
 						}
 					}
+				}
+
+				// Of the size of the icons
+				void drawCamera(int x, int y, bool flash)
+				{
+					const uint32 dark = rgb(0x182030);
+					const uint32 body = rgb(0xd8e0ec);
+					mDraw.fill(Recti(x + 4, y + 2, 8, 3), dark);
+					mDraw.fill(Recti(x, y + 4, 16, 11), dark);
+					mDraw.fill(Recti(x + 5, y + 3, 6, 2), body);
+					mDraw.fill(Recti(x + 1, y + 5, 14, 9), body);
+					mDraw.fill(Recti(x + 1, y + 11, 14, 3), rgb(0x98a4b8));
+					mDraw.drawDisc((float)x + 7.5f, (float)y + 9.0f, 4.4f, dark);
+					mDraw.drawDisc((float)x + 7.5f, (float)y + 9.0f, 3.2f, PHOTOS_COLOR);
+					mDraw.fill(Recti(x + 6, y + 7, 2, 2), rgb(0xffffff));
+					mDraw.fill(Recti(x + 12, y + 6, 2, 2), flash ? rgb(0xffffff) : rgb(0xffc828));
+				}
+
+				void drawPhotosButton()
+				{
+					if (!begin(LOWER, PHOTOS_BUTTON_RECT, 1 + getPressedHash(Action::VIEW, Action::VIEW)))
+						return;
+					const bool pressed = isPressed(Action::VIEW, (int)View::PHOTOS - 1);
+					drawFeature(PHOTOS_BUTTON_RECT, "PHOTOS", Icon::_NUM, PHOTOS_COLOR, true, pressed, 50);
+					drawCamera(PHOTOS_BUTTON_RECT.x + 7, PHOTOS_BUTTON_RECT.y + (pressed ? 5 : 4), pressed);
+				}
+
+				// ----- Photos -----
+
+				void drawPhotos(bool animate)
+				{
+					const photoshare::State state = photoshare::getState();
+					const std::string address = photoshare::getAddress();
+					const int dots = (state == photoshare::State::CONNECTING) ? (1 + (int)(mTime * 2.0f) % 3) : 0;
+					if (begin(LIST, CODE_RECT, (uint64)state * 10 + (uint64)dots + rmx::getMurmur2_64(address)))
+					{
+						if (address.empty())
+						{
+							mDraw.drawPanel(CODE_RECT, PHOTOS_COLOR, 24, 8);
+							drawCamera(CODE_RECT.x + 65, CODE_RECT.y + 44, false);
+							const std::string text = (state == photoshare::State::IN_USE) ? std::string("Not now") : ("Connecting" + std::string((size_t)std::max(dots, 1), '.'));
+							mDraw.drawText(global::mOxyfontSmall, Recti(CODE_RECT.x, CODE_RECT.y + 72, CODE_RECT.width, 12), text, 5, rgb(0xffffff));
+							mDraw.drawText(global::mOxyfontTiny, Recti(CODE_RECT.x, CODE_RECT.y + 88, CODE_RECT.width, 10), (state == photoshare::State::IN_USE) ? "The wireless is busy" : "The 3DS needs Wi-Fi", 5, rgb(0xa8b4c8));
+						}
+						else
+						{
+							// Squares as large as they get, with the white edge that phones need
+							const qrcode::Code code = qrcode::encode(address);
+							const int scale = std::max((CODE_RECT.width - 2) / (std::max(code.mSize, 1) + 8), 1);
+							const int size = (code.mSize + 8) * scale;
+							const int left = CODE_RECT.x + (CODE_RECT.width - size) / 2;
+							const int top = CODE_RECT.y + (CODE_RECT.height - size) / 2;
+							mDraw.fill(Recti(left, top, size, size), rgb(0xffffff));
+							for (int y = 0; y < code.mSize; ++y)
+							{
+								for (int x = 0; x < code.mSize; ++x)
+								{
+									if (code.get(x, y))
+										mDraw.fill(Recti(left + (x + 4) * scale, top + (y + 4) * scale, scale, scale), rgb(0x000000));
+								}
+							}
+						}
+					}
+
+					const screenshot::Small& small = screenshot::getLatest();
+					if (begin(SIDE, PHOTO_RECT, (uint64)small.mNumber + 1))
+					{
+						mDraw.drawPanel(PHOTO_RECT, PHOTOS_COLOR, 24, 8);
+						if (small.mNumber == 0)
+						{
+							drawCamera(PHOTO_RECT.x + 70, PHOTO_RECT.y + 26, true);
+							static const char* const LINES[5] = { "Press L + R anywhere in", "the game to take a photo", "of both screens!", "They're here afterwards,", "with all the older ones." };
+							for (int k = 0; k < 5; ++k)
+								mDraw.drawText(global::mOxyfontTiny, Recti(PHOTO_RECT.x, PHOTO_RECT.y + 56 + k * 12 + ((k >= 3) ? 6 : 0), PHOTO_RECT.width, 10), LINES[k], 5, (k >= 3) ? rgb(0xa8b4c8) : rgb(0xffffff));
+						}
+						else
+						{
+							const int left = PHOTO_RECT.x + (PHOTO_RECT.width - small.mWidth) / 2;
+							const int top = PHOTO_RECT.y + 6;
+							mDraw.fill(Recti(left - 2, top - 2, small.mWidth + 4, small.mHeight + 4), rgb(0xffffff));
+							for (int y = 0; y < small.mHeight; ++y)
+							{
+								for (int x = 0; x < small.mWidth; ++x)
+									mDraw.fill(Recti(left + x, top + y, 1, 1), rgb(small.mPixels[(size_t)(y * small.mWidth + x)]));
+							}
+							mDraw.drawText(global::mOxyfontTiny, Recti(PHOTO_RECT.x, PHOTO_RECT.y + PHOTO_RECT.height - 13, PHOTO_RECT.width, 10), "The newest one", 5, rgb(0xffffff));
+						}
+					}
+
+					const int sent = photoshare::getNumSent();
+					const bool canTake = features::isOn(features::Feature::SCREENSHOTS);
+					drawStatus(RACE_STATUS_RECT, (state == photoshare::State::IN_USE) ? std::string("Local wireless and Wi-Fi don't go together. Come back after the round!") :
+												 address.empty() ? std::string("Getting into the Wi-Fi. It can take a few seconds.") :
+												 (sent > 0) ? std::string("Your phone has them! New ones appear there by themselves.") : std::string("Scan the code with a phone in the same Wi-Fi"));
+					if (begin(BOTTOM, INVITE_RECT, rmx::getMurmur2_64(address) + (canTake ? 1 : 0)))
+					{
+						mDraw.drawText(global::mOxyfontSmall, Recti(INVITE_RECT.x, INVITE_RECT.y + 2, INVITE_RECT.width, 12), address.empty() ? std::string("...") : address, 5, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontTiny, Recti(INVITE_RECT.x, INVITE_RECT.y + 17, INVITE_RECT.width, 10), canTake ? "Only your photos, and only while this is open" : "L + R photos are turned off in the 3DS menu", 5, canTake ? rgb(0xa8b4c8) : rgb(0xffb0a0));
+					}
+					drawBack();
 				}
 
 				void drawFeature(const Recti& rect, const char* name, Icon icon, uint32 neon, bool available, bool pressed, int lit)
 				{
 					mDraw.drawPanel(rect, available ? neon : mix(neon, rgb(0x505868), 190), pressed ? 256 : available ? lit : 20, 6);
-					mDraw.drawIcon(icon, rect.x + 8, rect.y + (pressed ? 5 : 4), available ? 256 : 120);
-					mDraw.drawLabel(Recti(rect.x + 27, rect.y + (pressed ? 1 : 0), 50, rect.height), name, available ? rgb(0xffffff) : rgb(0x98a0b4));
 					if (!available)
-						mDraw.drawIcon(Icon::LOCK, rect.x + rect.width - 21, rect.y + (pressed ? 5 : 4), 220);
+						icon = Icon::LOCK;
+					if (icon != Icon::_NUM)
+						mDraw.drawIcon(icon, rect.x + 7, rect.y + (pressed ? 5 : 4), available ? 256 : 200);
+					mDraw.drawLabel(Recti(rect.x + 25, rect.y + (pressed ? 1 : 0), rect.width - 30, rect.height), name, available ? rgb(0xffffff) : rgb(0x98a0b4));
 				}
 
 				// In the corner of a button, when there's something to get
@@ -3122,7 +3263,7 @@ namespace n3ds
 				void drawQueue()
 				{
 					typedef SentPrank::State State;
-					const int MAX_SHOWN = 4;
+					const int MAX_SHOWN = 3;
 					const int dots = (int)(mTime * 2.0f) % 4;
 					uint64 hash = gSentPranks.size();
 					bool flying = false;
@@ -3131,7 +3272,8 @@ namespace n3ds
 						hash = hash * 31 + rmx::getMurmur2_64(sent.mName) + (uint64)sent.mPrank * 101 + (uint64)sent.mJob * 503 + (uint64)sent.mState * 1009;
 						flying = flying || (sent.mState == State::FLYING);
 					}
-					if (!begin(UPPER, RADAR_RECT, hash * 31 + (flying ? dots : 0)))
+					const bool pressed = isPressed(Action::CANCEL_PRANKS, 0);
+					if (!begin(UPPER, RADAR_RECT, hash * 62 + (flying ? dots * 2 : 0) + (pressed ? 1 : 0)))
 						return;
 					const uint32 neon = rgb(0xf04838);
 					mDraw.drawPanel(RADAR_RECT, neon, 24, 8);
@@ -3156,6 +3298,8 @@ namespace n3ds
 						mDraw.drawText(global::mOxyfontTiny, Recti(textX, y + 3, width, 10), fitText(global::mOxyfontTiny, "To " + sent.mName, width), 1, golden ? rgb(0xffd860) : rgb(0xffffff));
 						mDraw.drawText(global::mOxyfontTiny, Recti(textX, y + 13, width, 10), fitText(global::mOxyfontTiny, text, width), 1, COLORS[(int)sent.mState]);
 					}
+					mDraw.drawPanel(CANCEL_RECT, pressed ? rgb(0xffffff) : neon, pressed ? 120 : 60, 6);
+					mDraw.drawText(global::mOxyfontTiny, CANCEL_RECT, flying ? "CANCEL ALL" : "CLEAR LIST", 5, rgb(0xffffff));
 				}
 
 				// ----- Robotnik's phone -----

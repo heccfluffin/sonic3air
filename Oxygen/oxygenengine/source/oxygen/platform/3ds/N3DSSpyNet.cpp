@@ -157,7 +157,8 @@ namespace n3ds
 				if (frame.mCommand.mKind != Command::NONE)
 				{
 					data.push_back(frame.mCommand.mKind);
-					data.push_back((uint8_t)frame.mCommand.mSay);
+					data.push_back((uint8_t)((int)frame.mCommand.mSay & 0xff));
+					data.push_back((uint8_t)((int)frame.mCommand.mSay >> 8));
 					data.push_back((uint8_t)frame.mCommand.mWho);
 					data.push_back((uint8_t)frame.mCommand.mPlace);
 				}
@@ -191,13 +192,14 @@ namespace n3ds
 				if ((second & 0x20) != 0)
 				{
 					const uint8_t kind = (uint8_t)reader.get(1);
-					const uint8_t say = (uint8_t)reader.get(1);
+					const int low = (int)(uint8_t)reader.get(1);
+					const int say = low + (int)(uint8_t)reader.get(1) * 256;
 					frame.mCommand.mWho = (int8_t)reader.get(1);
 					frame.mCommand.mPlace = (int8_t)reader.get(1);
-					if (kind != Command::NONE && kind < Command::NUM_KINDS && (kind != Command::SAY || (say > (uint8_t)Say::CALLED && say < (uint8_t)Say::_NUM)))
+					if (kind != Command::NONE && kind < Command::NUM_KINDS && (kind != Command::SAY || (say > (int)Say::CALLED && say < (int)Say::_NUM)))
 					{
 						frame.mCommand.mKind = kind;
-						frame.mCommand.mSay = (Say)((say < (uint8_t)Say::_NUM) ? say : 0);
+						frame.mCommand.mSay = (Say)((say < (int)Say::_NUM) ? say : 0);
 					}
 				}
 				return frame;

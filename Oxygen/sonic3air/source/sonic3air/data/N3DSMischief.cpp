@@ -14,6 +14,7 @@
 #include "sonic3air/data/N3DSPrankTools.h"
 #include "sonic3air/data/N3DSVisitJobs.h"
 #include "sonic3air/audio/AudioOut.h"
+#include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/SharedResources.h"
 
@@ -348,6 +349,11 @@ namespace n3ds
 				}
 				if (--gNext > 0 || left < 200 || !isFree() || isRolling() || !isOnGround())
 					return;
+				if (!fairplay::isSafeToHop())		// It's embarrassing, not deadly
+				{
+					gNext = 8;
+					return;
+				}
 				++gCount;
 				const bool isBig = (gCount % 5 == 0);
 				shout(isBig ? "HIIIIC" : (gCount % 3 == 1) ? "HIC!" : (gCount % 3 == 2) ? "*hic*" : "HICCUP!", isBig ? 55 : 38, isBig ? 1 : 0);

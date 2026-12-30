@@ -19,18 +19,41 @@ namespace lemon
 {
 	namespace
 	{
+	#if defined(PLATFORM_3DS)
+		// Mods replace functions and call the original with "base.X": then the same signature is there twice in a row on the call stack, and the second one is not the mod's function
+		bool isInBaseCall(const ScriptFunction& parent, size_t programCounter, uint64 nameAndSignatureHash)
+		{
+			if (parent.getNameAndSignatureHash() != nameAndSignatureHash)
+				return false;
+			const std::vector<Opcode>& opcodes = parent.mOpcodes;
+			if (programCounter > 0 && programCounter <= opcodes.size() && opcodes[programCounter - 1].mType == Opcode::Type::CALL && (uint64)opcodes[programCounter - 1].mParameter == nameAndSignatureHash)
+				return (opcodes[programCounter - 1].mDataType != BaseType::VOID);
+			for (const Opcode& opcode : opcodes)
+			{
+				if (opcode.mType == Opcode::Type::CALL && (uint64)opcode.mParameter == nameAndSignatureHash && opcode.mDataType != BaseType::VOID)
+					return true;
+			}
+			return false;
+		}
+	#endif
+
 		int matchCallerProgramCounter(const Program& program, const ControlFlow::State& parentState, const ControlFlow::State& childLocation)
 		{
 			const std::vector<Opcode>& opcodes = parentState.mRuntimeFunction->mFunction->mOpcodes;
 			const int oldPC = (int)parentState.mRuntimeFunction->translateFromRuntimeProgramCounter(parentState.mProgramCounter);
 			int newPC = -1;
+		#if defined(PLATFORM_3DS)
+			const bool isBaseCall = (childLocation.mBaseCallIndex != 0);
+		#else
+			const bool isBaseCall = false;
+		#endif
 
 			// Pass 1: Search normal function calls
 			{
 				const uint64 nameAndSignatureHash = childLocation.mRuntimeFunction->mFunction->getNameAndSignatureHash();
 				for (size_t k = 0; k < opcodes.size(); ++k)
 				{
-					if (opcodes[k].mType == Opcode::Type::CALL && (uint64)opcodes[k].mParameter == nameAndSignatureHash && opcodes[k].mDataType == BaseType::VOID)
+					if (opcodes[k].mType == Opcode::Type::CALL && (uint64)opcodes[k].mParameter == nameAndSignatureHash && (opcodes[k].mDataType != BaseType::VOID) == isBaseCall)
 					{
 						const int programCounter = (int)(k + 1);
 						if (newPC == -1 || std::abs(programCounter - oldPC) < std::abs(newPC - oldPC))
@@ -813,6 +836,9 @@ namespace lemon
 					return false;
 				}
 				controlFlow.mCallStack.resize(controlFlow.mCallStack.count);
+			#if defined(PLATFORM_3DS)
+				size_t lastProgramCounter = 0;
+			#endif
 				for (uint16 i = 0; i < controlFlow.mCallStack.count; ++i)
 				{
 					const std::string_view functionName = serializer.readStringView();
@@ -838,8 +864,33 @@ namespace lemon
 					}
 
 					RuntimeFunction* runtimeFunction = getRuntimeFunction(function->as<ScriptFunction>());
+				#if defined(PLATFORM_3DS)
+					// With character mods, almost every state is saved inside of a function that got replaced by one or more of them: go on in the right one, and not always in the mod's
+					size_t baseCallIndex = 0;
+					if (i > 0 && isInBaseCall(*controlFlow.mCallStack[i - 1].mRuntimeFunction->mFunction, lastProgramCounter, nameHash + signatureHash))
+					{
+						RuntimeFunction* baseFunction = getRuntimeFunctionBySignature(nameHash + signatureHash, controlFlow.mCallStack[i - 1].mBaseCallIndex + 1);
+						if (nullptr != baseFunction)
+						{
+							runtimeFunction = baseFunction;
+							baseCallIndex = controlFlow.mCallStack[i - 1].mBaseCallIndex + 1;
+						}
+					}
+					if (nullptr == runtimeFunction)
+					{
+						if (nullptr != outError)
+							*outError = "Could not build script function of name '" + std::string(functionName) + "'";
+						controlFlow.mCallStack.clear();
+						return false;
+					}
+					lastProgramCounter = serializer.read<uint32>();
+					controlFlow.mCallStack[i].mRuntimeFunction = runtimeFunction;
+					controlFlow.mCallStack[i].mBaseCallIndex = baseCallIndex;
+					controlFlow.mCallStack[i].mProgramCounter = runtimeFunction->translateToRuntimeProgramCounter(lastProgramCounter);
+				#else
 					controlFlow.mCallStack[i].mRuntimeFunction = runtimeFunction;
 					controlFlow.mCallStack[i].mProgramCounter = runtimeFunction->translateToRuntimeProgramCounter(serializer.read<uint32>());
+				#endif
 
 					controlFlow.mCallStack[i].mLocalVariablesStart = controlFlow.mLocalVariablesSize;
 					const size_t numLocalVars = serializer.read<uint32>();

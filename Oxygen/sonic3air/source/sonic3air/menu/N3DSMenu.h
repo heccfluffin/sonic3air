@@ -44,7 +44,8 @@ public:
 	void preload();
 
 	bool coversEverything() const  { return (mState == State::QUIZ || mState == State::SPYGAME || mState == State::CAPSULES) && mQuizFade >= 1.0f; }		// Nothing of the menu's background can be seen
-	inline bool isInQuiz() const  { return mState == State::QUIZ || mState == State::SPYGAME; }		// For the friends' lists
+	inline bool isInQuiz() const  { return mState == State::QUIZ; }		// For the friends' lists
+	const n3ds::spygame::Show* getSpyShow() const  { return (mState == State::SPYGAME) ? mSpyShow.get() : nullptr; }
 
 private:
 	enum class State
