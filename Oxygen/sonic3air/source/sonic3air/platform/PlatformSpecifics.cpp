@@ -70,12 +70,14 @@
 				svcBreak(USERBREAK_PANIC);
 
 			__ctru_linear_heap_size -= poolSize;		// It's at the end
-			n3ds::memorypool::startup((void*)(__ctru_linear_heap + __ctru_linear_heap_size), poolSize);
+			const u32 secondPoolSize = (heapSize / 12 * 5) & ~0xFFFu;		// The end of the heap (its size stays, all of it gets freed at the end)
+			const u32 mallocSize = heapSize - secondPoolSize;
+			n3ds::memorypool::startup((void*)(__ctru_linear_heap + __ctru_linear_heap_size), poolSize, (void*)(__ctru_heap + mallocSize), secondPoolSize);
 
 			mappableInit(OS_MAP_AREA_BEGIN, OS_MAP_AREA_END);
 
 			fake_heap_start = (char*)__ctru_heap;
-			fake_heap_end = fake_heap_start + __ctru_heap_size;
+			fake_heap_end = fake_heap_start + mallocSize;
 		}
 	}
 #endif

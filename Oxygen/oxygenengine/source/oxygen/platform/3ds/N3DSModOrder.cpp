@@ -46,11 +46,6 @@ namespace n3ds
 				{ "all-3d2d-shadow", "MISC-Ultimatemechasonic" },
 				{ "all-3d2d-shadow", "FabChaotix Fang - MISCfit" },
 				{ "all-3d2d-shadow", "Misc-cream" },
-
-				// Above the Extra Character Framework, these two use parts of an older version of it that don't exist any more, and don't compile. Below it
-				// everything runs, only that Act Select shows just the framework's characters then
-				{ "extra-character-framework", "MISC-Ultimatemechasonic" },
-				{ "extra-character-framework", "Misc-cream" },
 			};
 
 			bool isMod(const Mod& mod, const char* name)

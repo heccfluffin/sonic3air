@@ -44,7 +44,7 @@ namespace n3ds
 			bool isInAct()				{ return emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0; }
 
 			enum class Phase { AWAY, COMES, ACTS, LAUGHS, LEAVES };
-			enum class Gag { ANY, BONK, SQUASH, STINK, DIZZY, SHOUT, GREED, LAUNCH, _NUM };
+			enum class Gag { ANY, BONK, SQUASH, STINK, DIZZY, SHOUT, GREED, LAUNCH, _NUM, KICK };		// The last one is a prank of its own
 			const int WINDUP = 34;			// Before the big punch
 			const int FLAT_TICKS = 110;
 			const int STINK_TICKS = 480;
@@ -209,6 +209,168 @@ namespace n3ds
 					gPosition.y = std::max(gPosition.y - 11.0f, to);
 				else
 					gPosition.y = std::min(gPosition.y + gFall, to);
+			}
+
+			// ----- The kick -----
+
+			struct Kick
+			{
+				bool mHolds = false;		// Nobody moves
+				Vec2f mFrom;				// Where they stood
+				Vec2f mRing;
+				int mRingAge = 0;
+				int mFlies = 0;
+				int mGone = 0;				// Since they went in
+				bool mWantsTrip = false;
+			};
+			Kick gKick;
+			const int KICK_TALKS = 92;
+			const int KICK_POINTS = 100;
+			const int KICK_WINDUP = 58;
+			const int KICK_FLIES = 24;
+
+			void place(const Vec2f& position)
+			{
+				emu().writeMemory16(0xffffb010, (uint16)roundToInt(position.x));
+				emu().writeMemory16(0xffffb014, (uint16)roundToInt(position.y));
+				emu().writeMemory32(0xffffb018, 0);
+				emu().writeMemory16(0xffffb01c, 0);
+			}
+
+			void letGo()
+			{
+				if (!gKick.mHolds)
+					return;
+				gKick.mHolds = false;
+				place(gKick.mFrom);
+				emu().writeMemory8(0xffffb02e, 0);
+				emu().writeMemory8(0xffffb020, 0x05);			// Just standing there
+			}
+
+			bool updateKick(int left)
+			{
+				Kick& kick = gKick;
+				kick.mRingAge += (kick.mRingAge > 0) ? 1 : 0;
+				if (kick.mHolds)
+				{
+					ControlsIn::instance().removeInputFlags(0, 0x007f);
+					emu().writeMemory8(0xffffb02e, 0x81);
+				}
+				const Vec2f character = getCharacter();
+				switch (gPhase)
+				{
+					case Phase::AWAY:
+					{
+						// Standing somewhere, and not in the water: he can't swim, and it might take too long for them, too
+						const bool isGood = isFree() && isOnGround() && !isUntouchable() && !isRolling() && (emu().readMemory8(0xffffb02a) & 0x48) == 0;
+						if (left < 700)
+							return false;
+						if (!isGood)
+						{
+							gTicks = 0;
+							break;
+						}
+						if (gTicks < 12)
+							break;
+						kick.mHolds = true;
+						kick.mFrom = character;
+						place(character);
+						emu().writeMemory8(0xffffb02e, 0x81);
+						emu().writeMemory8(0xffffb020, 0x05);
+						gToRight = (emu().readMemory8(0xffffb02a) & 0x01) == 0;
+						gPosition = Vec2f(character.x + (gToRight ? -1.0f : 1.0f) * ((float)VideoOut::instance().getScreenWidth() * 0.5f + 44.0f), character.y + 19.0f);
+						gSpeed = 0.0f;
+						gearsounds::play(Sound::PRANK);
+						startSong();
+						setPhase(Phase::COMES);
+						break;
+					}
+
+					case Phase::COMES:
+					{
+						// He takes his time. They aren't going anywhere
+						if (gTicks == 14)
+						{
+							static const char* const LINES[4] = { "NOBODY MOVE! ...GOOD! WAHAHA!", "FREEZE! ...HEY, THAT WORKED!", "STAY! GOOD! WHO'S A GOOD ONE?!", "DON'T MOVE! I'VE GOT A SURPRISE!" };
+							shoutAny(LINES, 100, true);
+						}
+						const float distance = character.x - gPosition.x;
+						gPosition.x += (gToRight ? 1.0f : -1.0f) * std::min(3.0f, std::max(std::fabs(distance) - 60.0f, 0.0f));
+						findFeet(character.y);
+						if (gTicks % 11 == 0)
+							playSound(0x5f);
+						if (std::fabs(distance) < 62.0f && gTicks > 60)
+							setPhase(Phase::ACTS);
+						break;
+					}
+
+					case Phase::ACTS:
+					{
+						findFeet(character.y);
+						if (gTicks == 6)
+						{
+							static const char* const LINES[5] = { "YOU LOOK BORED! WAWA FIX THAT!", "YOU NEED A VACATION! RIGHT NOW!", "I WON A TRIP! YOU'RE GOING!", "EVER BEEN A FOOTBALL? NO?", "YOU LIKE SPECIAL STAGES? WHO CARES!" };
+							shoutAny(LINES, KICK_TALKS - 10);
+						}
+						if (gTicks == KICK_TALKS)
+						{
+							kick.mRing = Vec2f(kick.mFrom.x + (gToRight ? 112.0f : -112.0f), kick.mFrom.y - 34.0f);
+							kick.mRingAge = 1;
+							gearsounds::play(Sound::ARRIVED);
+							static const char* const LINES[5] = { "SEE THAT DONUT? FETCH!", "LOOK! A HOLE! IN YOU GO!", "THAT'S THE GOAL! YOU'RE THE BALL!", "SO SHINY! AND SO FAR AWAY!", "MIND THE EDGES! HEHEHE!" };
+							shoutAny(LINES, KICK_POINTS - 8);
+						}
+						if (gTicks == KICK_TALKS + KICK_POINTS)
+						{
+							gearsounds::play(Sound::PRANK);
+							static const char* const LINES[3] = { "AAAAND...", "ONE... TWO... WHAT'S NEXT?!", "HOLD STILL... OH, RIGHT! HAHA!" };
+							shoutAny(LINES, KICK_WINDUP - 4, true);
+						}
+						if (gTicks == KICK_TALKS + KICK_POINTS + KICK_WINDUP)
+						{
+							static const char* const LINES[4] = { "GOOOOOAL!!", "SHOO! WAHAHAHA!", "WAWA KICK!!", "BON VOYAAAGE!!" };
+							shoutAny(LINES, 80, true);
+							playSound(0x5d);
+							gearsounds::play(Sound::KICK);
+							gStars = 1;
+							gStarsAt = character;
+							kick.mFlies = 1;
+							emu().writeMemory8(0xffffb020, 0x02);		// Like a ball
+							setPhase(Phase::LAUGHS);
+						}
+						break;
+					}
+
+					case Phase::LAUGHS:
+						findFeet(kick.mFrom.y);
+						if (kick.mFlies > 0 && ++kick.mFlies <= KICK_FLIES)
+						{
+							const float share = (float)kick.mFlies / (float)KICK_FLIES;
+							place(kick.mFrom + (kick.mRing - kick.mFrom) * share + Vec2f(0.0f, -std::sin(share * PI_FLOAT) * 30.0f));
+							emu().writeMemory8(0xffffb020, 0x02);
+						}
+						else if (++kick.mGone == 1)
+						{
+							gHappened = true;
+							playSound(0xb3);
+							emu().writeMemory8(0xffffb020, 0x1c);		// Not there anymore
+						}
+						else if (kick.mGone == 44)
+						{
+							letGo();
+							kick.mRingAge = 0;
+							gHasSong = false;
+							AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);
+							musiclock::onStop(0);
+							emu().writeMemory8(0xffffff91, gActSong);
+							kick.mWantsTrip = true;
+						}
+						break;
+
+					default:
+						break;
+				}
+				return true;
 			}
 
 			void act(const Vec2f& character)
@@ -384,6 +546,22 @@ namespace n3ds
 			gHappened = false;
 		}
 
+		void startKick()
+		{
+			start((uint8)Gag::BONK);
+			gGag = Gag::KICK;
+		}
+
+		bool wantsTrip()  { return gKick.mWantsTrip; }
+
+		int getRing(Vec2f& outPosition, float& outScale)
+		{
+			outPosition = gKick.mRing;
+			const float gone = saturate((float)(gKick.mGone - 2) / 26.0f);
+			outScale = (gKick.mGone == 0) ? 1.0f : (1.0f + 0.35f * std::sin(gone * PI_FLOAT)) * (1.0f - gone * gone);
+			return (outScale > 0.02f) ? gKick.mRingAge : 0;
+		}
+
 		bool hasHappened()  { return gHappened; }
 
 		bool update(int left)
@@ -396,6 +574,8 @@ namespace n3ds
 			gStars = (gStars > 0 && gStars < 40) ? gStars + 1 : 0;
 			if (gHasSong)
 				keepSong();
+			if (gGag == Gag::KICK)
+				return updateKick(left);
 
 			switch (gPhase)
 			{
@@ -620,6 +800,33 @@ namespace n3ds
 				static const props::Prop STEPS[4] = { props::WAWARIO_RUN0, props::WAWARIO_RUN1, props::WAWARIO_RUN2, props::WAWARIO_RUN1 };
 				picture = STEPS[(gClock / 5) & 3];
 			}
+			else if (gGag == Gag::KICK)
+			{
+				isTurned = true;
+				if (gPhase == Phase::ACTS && gTicks < KICK_TALKS)
+				{
+					picture = ((gTicks / 9) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
+				}
+				else if (gPhase == Phase::ACTS && gTicks < KICK_TALKS + KICK_POINTS)
+				{
+					picture = props::WAWARIO_POINT;
+					y -= std::fabs(std::sin((float)gTicks * 0.16f)) * 3.0f;
+				}
+				else if (gPhase == Phase::ACTS)
+				{
+					// Hopping back on one leg, and then...
+					picture = props::WAWARIO_BOOT0;
+					const float back = saturate((float)(gTicks - KICK_TALKS - KICK_POINTS) / (float)(KICK_WINDUP - 6));
+					const float rush = saturate((float)(gTicks - KICK_TALKS - KICK_POINTS - KICK_WINDUP + 6) / 6.0f);
+					x += (gToRight ? -1.0f : 1.0f) * (back * (1.0f - rush) * 22.0f - rush * 24.0f);
+					y -= (rush == 0.0f) ? std::fabs(std::sin(back * PI_FLOAT * 3.0f)) * 5.0f : 0.0f;
+				}
+				else
+				{
+					picture = (gTicks < 30) ? props::WAWARIO_BOOT1 : ((gTicks / 7) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
+					x += (gTicks < 34) ? (gToRight ? 24.0f : -24.0f) * saturate((float)(34 - gTicks) / 8.0f) : 0.0f;
+				}
+			}
 			else if (gPhase == Phase::LAUGHS && gFlat > 0 && gGag == Gag::SQUASH)
 			{
 				// Comfortable! With somebody flat below him
@@ -693,7 +900,8 @@ namespace n3ds
 				return;
 			}
 			const int shake = ((gLineTicks / 2) & 1) ? 2 : -2;
-			const Recti rect(clamp(mouth.x, 90, width - 90) - 100 + shake, clamp(mouth.y - 38 - ((gPhase == Phase::ACTS && gGag == Gag::SQUASH) ? 20 : 0), 44, height - 40), 200, 18);
+			const int side = global::mOxyfontRegular.getWidth(gLine) / 2 + 6;
+			const Recti rect(clamp(mouth.x, side, std::max(width - side, side)) - 110 + shake, clamp(mouth.y - 38 - ((gPhase == Phase::ACTS && gGag == Gag::SQUASH) ? 20 : 0), 44, height - 40), 220, 18);
 			const float alpha = saturate((float)gLineTicks / 10.0f);
 			for (int k = 0; k < 4; ++k)
 				drawer.printText(global::mOxyfontRegular, rect + Vec2i((k & 1) ? 1 : -1, (k & 2) ? 1 : -1), gLine, 5, Color(0.25f, 0.05f, 0.0f, alpha));
@@ -714,7 +922,11 @@ namespace n3ds
 		void stop()
 		{
 			if (isInAct())
+			{
 				giveBack(0);
+				letGo();
+			}
+			gKick = Kick();
 			gTaken = 0;
 			stopSong();
 			setPhase(Phase::AWAY);

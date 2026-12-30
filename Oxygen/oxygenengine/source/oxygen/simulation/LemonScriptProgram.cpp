@@ -570,6 +570,24 @@ LemonScriptProgram::LoadingResult LemonScriptProgram::loadScriptModule(lemon::Mo
 			}
 		};
 	}
+	else
+	{
+		const std::string modID(module.getModuleName());
+		const bool hasNewFramework = (nullptr != globalsLookup.resolveIdentifierByHash(rmx::getMurmur2_64(std::string_view("ECF_NoSave_num"))) &&
+									  nullptr == globalsLookup.resolveIdentifierByHash(rmx::getMurmur2_64(std::string_view("noSave_ExChar_P1_id"))));
+		if (modID == "AmyGalorePlus" || modID.find("Metal Sonic Race") != std::string::npos || hasNewFramework)
+		{
+			options.mFileFilter = [modID, hasNewFramework](const std::wstring& localPath, String& content)
+			{
+				std::string text(content.toStdString());
+				if (n3ds::modbridge::fixSource(modID, hasNewFramework, text))
+				{
+					content = text;
+					RMX_LOG_INFO("Mods: changed " << WString(localPath).toStdString() << " of " << modID << " so it fits to the others");
+				}
+			};
+		}
+	}
 #endif
 	lemon::Compiler compiler(module, globalsLookup, options);
 

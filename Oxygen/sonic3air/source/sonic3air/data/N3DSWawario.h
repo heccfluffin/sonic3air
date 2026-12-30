@@ -27,6 +27,11 @@ namespace n3ds
 		void render(Drawer& drawer, int width, int height);		// On top of everything
 		void stop();
 
+		// The other one: they can't move, he comes, and kicks them into a special stage's ring
+		void startKick();
+		bool wantsTrip();				// They're in there. Everything's back in its place then, as if he had never been here
+		int getRing(Vec2f& outPosition, float& outScale);		// How long it's been there, 0 if it isn't
+
 		uint64 getPicture(int prop);	// One of the "spygame::props", for his other appearances
 		void prepareSong();				// It plays instead of the act's song from now on...
 		void holdSong();				// ... as long as this gets called before each frame

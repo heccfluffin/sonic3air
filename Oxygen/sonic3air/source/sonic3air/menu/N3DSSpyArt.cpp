@@ -513,6 +513,7 @@ namespace n3ds
 			mStep = 0;
 			mMapStep = 0;
 			mFailed = false;
+			rides::release();
 			for (auto& column : mColumns)
 				column.reset();
 			mSky.reset();
@@ -716,6 +717,7 @@ namespace n3ds
 			if (mMapStep > (int)art.mNumBatches)
 			{
 				// What's in the gaps
+				rides::prepare();
 				mGapsWithRide = 0;
 				for (int room = 0; room < getMap().getNumRooms(); ++room)
 				{

@@ -109,6 +109,7 @@ namespace n3ds
 			PRANK_BEES,
 			PRANK_SCRIBBLES,	// A marker on the screen
 			PRANK_WAWARIO,		// He comes himself. Only for those who've met him in Eggspionage, and only known since b162
+			PRANK_KICK,			// He kicks them into a special stage, and from there into Wawario Land. Only known since b169. The news have no room for more than that
 			NUM_PRANKS
 		};
 
@@ -164,6 +165,7 @@ namespace n3ds
 			bool mKnowsBossPranks = false;	// Builds before b139 don't: PRANK_TIMBER and what comes after it
 			bool mKnowsPartners = false;	// Builds before b142 don't: PRANK_SWAP and what comes after it, and GIFT_PARTNER
 			bool mKnowsWawario = false;		// Builds before b162 don't
+			bool mKnowsKick = false;		// Builds before b169 don't
 			bool mKnowsMischief = false;	// Builds before b160 don't: PRANK_BUTTONS and what comes after it, and Robotnik's jobs after the stand-in
 			bool mKnowsGolden = false;		// Builds before b159 don't: a Switcheroo with a choice
 			bool mKnowsMoreJobs = false;	// Builds before b149 don't: PRANK_BANANA and what comes after it, and Robotnik's jobs from the sixth one on

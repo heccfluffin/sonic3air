@@ -3,6 +3,16 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 30, 2026
+- Mods: "Not enough memory" is fixed! There was plenty left, just in too many small pieces. Big mods like Rouge turn on again, also after switching mods a few times.
+- Mods: No more scrambled Rouge! Amy Galore Plus took the other characters' pictures away. Both work together now.
+- Mods: Your order stays your order. Character mods don't get moved to the bottom anymore.
+- Mods: Marble Garden's mud is mud again! With Metal Sonic Race on, it was made of numbers.
+- Eggspionage: Straight ground, real slopes! Nothing gets bent anymore, on all of the bigger maps. The ground and the ceilings are made of proper tiles.
+- Eggspionage: Hydrocity without all those walls! You can walk right through most of the city now.
+- Eggspionage: The rides are the real ones! Hydrocity's geyser and fans, Launch Base's lift, capsules and grapple, and Carnival Night's cannon.
+- Pranks: Somebody has new boots... Whoever has met him before finds something new in the WA?! group. Better don't stand still.
+
+## b168 | Dec 30, 2026
 - Pranks: CANCEL ALL! Calls back every prank that's still on its way.
 - Pranks: Nobody blocks the line anymore! If one friend's 3DS doesn't answer, the pranks for everybody else still go out.
 - Pranks: Wawario takes his time now. He does what he came for, and then a few more things. You'll get to know him well...

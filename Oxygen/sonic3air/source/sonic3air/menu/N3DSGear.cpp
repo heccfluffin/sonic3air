@@ -1044,9 +1044,9 @@ namespace n3ds
 						{ "TRAPS",	  "Traps! Best for people in a hurry.",				rgb(0xf04838), { PRANK_BANANA, PRANK_VINES, PRANK_SPRINGS, PRANK_WEIGHT, PRANK_HAND, PRANK_STRIKE } },
 						{ "VISITS",	  "Somebody comes by. Or many somebodies.",			rgb(0x40d070), { PRANK_VISIT, PRANK_BOUNCE, PRANK_KNUCKLES, PRANK_TIMBER, PRANK_BADNIKS, PRANK_BEES } },
 						{ "MAGIC",	  "Changes them, or where they are.",				rgb(0xb060f0), { PRANK_SHRINK, PRANK_SWAP, PRANK_BUTTONS, PRANK_RAIN, PRANK_WARP, PRANK_BANISH } },
-						{ "WA?!",	  "You've met him. Now it's their turn.",			rgb(0xe0d020), { PRANK_WAWARIO, -1, -1, -1, -1, -1 } }
+						{ "WA?!",	  "You've met him. Now it's their turn.",			rgb(0xe0d020), { PRANK_WAWARIO, PRANK_KICK, -1, -1, -1, -1 } }
 					};
-					static_assert(NUM_PRANKS == 31, "Each prank needs a group");
+					static_assert(NUM_PRANKS == 32, "Each prank needs a group");
 					return GROUPS[index];
 				}
 				static bool knowsWawario()					{ return spygame::getRecord().mVisits > 0; }		// Whoever hasn't met him has no idea what's missing
@@ -1830,7 +1830,7 @@ namespace n3ds
 								refuse(other->mNote.mName + ((other->mNote.mCanRace || other->mNote.mHasBank) ? " doesn't want any pranks." : " needs a newer build for pranks."));
 								break;
 							}
-							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks) || (index >= friends::PRANK_TIMBER && !other->mNote.mKnowsBossPranks) || (index >= friends::PRANK_SWAP && !other->mNote.mKnowsPartners) || (index >= friends::PRANK_BANANA && !other->mNote.mKnowsMoreJobs) || (index >= friends::PRANK_BUTTONS && !other->mNote.mKnowsMischief) || (index == friends::PRANK_WAWARIO && !other->mNote.mKnowsWawario)))
+							if (nullptr != other && ((index >= friends::PRANK_RAIN && !other->mNote.mHasBank) || (index == friends::PRANK_WARP && !other->mNote.mTakesWarps) || (index >= friends::PRANK_BANISH && !other->mNote.mKnowsMorePranks) || (index >= friends::PRANK_TIMBER && !other->mNote.mKnowsBossPranks) || (index >= friends::PRANK_SWAP && !other->mNote.mKnowsPartners) || (index >= friends::PRANK_BANANA && !other->mNote.mKnowsMoreJobs) || (index >= friends::PRANK_BUTTONS && !other->mNote.mKnowsMischief) || (index == friends::PRANK_WAWARIO && !other->mNote.mKnowsWawario) || (index == friends::PRANK_KICK && !other->mNote.mKnowsKick)))
 							{
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;

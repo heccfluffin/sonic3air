@@ -3611,7 +3611,7 @@ void check(bool condition, const std::string& what)
 				full.mKnowsMischief = false;
 				check(readNote(plainData.data(), plainData.size(), mischief) && !mischief.mKnowsMischief && readNote(mischiefData.data(), mischiefData.size(), mischief) && mischief.mKnowsMischief && mischief.mKnowsPartners && mischief.mBuild == 1234,
 					  "a note says whether the fifth page of pranks is known");
-				check(PRANK_WAWARIO == NUM_PRANKS - 1 && readPrankNews(makePrankNews(PRANK_WAWARIO, PrankResult::WENT_OFF), prankOfNews, resultOfNews) && prankOfNews == PRANK_WAWARIO && resultOfNews == PrankResult::WENT_OFF, "news about Wawario arrive");
+				check(PRANK_KICK == NUM_PRANKS - 1 && readPrankNews(makePrankNews(PRANK_KICK, PrankResult::CAUGHT), prankOfNews, resultOfNews) && prankOfNews == PRANK_KICK && resultOfNews == PrankResult::CAUGHT && readPrankNews(makePrankNews(PRANK_WAWARIO, PrankResult::WENT_OFF), prankOfNews, resultOfNews) && prankOfNews == PRANK_WAWARIO && resultOfNews == PrankResult::WENT_OFF, "news about Wawario arrive");
 				{
 					Note visitor;
 					const std::vector<uint8_t> without = makeNote(full);
@@ -3619,6 +3619,10 @@ void check(bool condition, const std::string& what)
 					const std::vector<uint8_t> with = makeNote(full);
 					full.mKnowsWawario = false;
 					check(readNote(without.data(), without.size(), visitor) && !visitor.mKnowsWawario && readNote(with.data(), with.size(), visitor) && visitor.mKnowsWawario && !visitor.mKnowsMischief, "a note says whether Wawario can come");
+					full.mKnowsKick = true;
+					const std::vector<uint8_t> withKick = makeNote(full);
+					full.mKnowsKick = false;
+					check(!visitor.mKnowsKick && readNote(withKick.data(), withKick.size(), visitor) && visitor.mKnowsKick && !visitor.mKnowsWawario, "and whether he can kick them somewhere else");
 				}
 				check(readPrankNews(makePrankNews(PRANK_SCRIBBLES, PrankResult::CAUGHT), prankOfNews, resultOfNews) && prankOfNews == PRANK_SCRIBBLES && resultOfNews == PrankResult::CAUGHT, "news about the scribbles arrive");
 				full.mKnowsMoreJobs = true;

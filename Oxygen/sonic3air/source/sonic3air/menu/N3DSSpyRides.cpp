@@ -11,10 +11,12 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyRides.h"
+#include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
 
 #include "oxygen/application/EngineMain.h"
 #include "oxygen/drawing/Drawer.h"
+#include "oxygen/drawing/DrawerTexture.h"
 
 
 namespace n3ds
@@ -38,6 +40,45 @@ namespace n3ds
 				{
 					return Color((float)((color >> 16) & 0xff) / 255.0f, (float)((color >> 8) & 0xff) / 255.0f, (float)(color & 0xff) / 255.0f, alpha);
 				}
+
+				// ----- The zones' own things -----
+
+				enum Thing { GEYSER = 0, SPRAY, FAN = SPRAY + 3, CANNON = FAN + 5, FOOT = CANNON + 3, CUP, MOTOR, POLE, CAPSULE, TROLLEY, LINK, GRIP, NUM_THINGS };
+				struct Picture
+				{
+					DrawerTexture mTexture;
+					Vec2i mSize;
+					Vec2i mOrigin;
+				};
+				std::unique_ptr<Picture> gThings[NUM_THINGS];
+
+				void load(int thing, const romsprites::RomSprite& sprite, const uint8* frames, int count)
+				{
+					if (gThings[thing])
+						return;
+					romsprites::drawFrames(sprite, frames, count, [&](int k, Bitmap& bitmap, const Vec2i& origin)
+					{
+						std::unique_ptr<Picture> picture(new Picture());
+						picture->mSize = bitmap.getSize();
+						picture->mOrigin = origin;
+						picture->mTexture.accessBitmap().swap(bitmap);
+						picture->mTexture.bitmapUpdated();
+						gThings[thing + k] = std::move(picture);
+					});
+				}
+
+				void draw(int thing, int x, int y, float alpha, int from = 0, int height = 10000)
+				{
+					if (thing < 0 || thing >= NUM_THINGS || !gThings[thing] || x < -80 || x > 480)
+						return;
+					Picture& picture = *gThings[thing];
+					height = std::min(height, picture.mSize.y - from);
+					if (height > 0)
+						EngineMain::instance().getDrawer().drawRect(Recti(x - picture.mOrigin.x, y - picture.mOrigin.y + from, picture.mSize.x, height), picture.mTexture, Recti(0, from, picture.mSize.x, height), Color(1.0f, 1.0f, 1.0f, alpha));
+				}
+
+				const int DOME = 44;				// The top of the geyser. What's below looks the same again after each WAVE lines
+				const int WAVE = 32;
 
 				struct Near
 				{
@@ -141,64 +182,23 @@ namespace n3ds
 					const bool begins = (!back ? ride.mBothWays : true);
 					switch (ride.mKind)
 					{
-						case RideKind::TUBE:
-						{
-							paint.box(x - 24, floor - 9, 48, 9, rgb(0xb4b4d8));
-							for (int k = 0; k < 11; ++k)
-								paint.rect(x - 22 + k * 4, floor - 5, 2, 3, (k & 1) ? rgb(0xfcd800) : rgb(0x181828));
-							break;
-						}
-						case RideKind::LIFT:
-						{
-							paint.box(x - 25, floor - 62, 50, 7, rgb(0xfcb424));
-							paint.arrow(x, floor - 70, ride.getEnd(!back).mY < end.mY);
-							for (int k = 0; k < 12; ++k)
-								paint.rect(x - 24 + k * 4, floor, 4, 4, (k & 1) ? rgb(0xfcd800) : rgb(0x181828));
-							break;
-						}
 						case RideKind::CANNON:
 						{
-							if (!begins)
-								break;
-							// A thick barrel with golden rings
-							for (int y = 0; y < 38; ++y)
-							{
-								const int half = (y < 7) ? 19 : (y > 30) ? 17 : 15;
-								const uint32 color = (y < 7 || (y > 18 && y < 23)) ? rgb(0xfcb424) : rgb(0xc83028);
-								for (int i = -half; i <= half; ++i)
-									paint.set(x + i, floor - 38 + y, (std::abs(i) == half || y == 0 || y == 6 || y == 37) ? rgb(0x100818) : getMetal((float)i, (float)half, color));
-							}
-							for (int i = -13; i <= 13; ++i)
-							{
-								for (int y = 0; y < 3; ++y)
-									paint.set(x + i, floor - 36 + y, rgb(0x100818));
-							}
-							for (int k = 0; k < 2; ++k)
-							{
-								for (int y = -7; y <= 7; ++y)
-								{
-									for (int i = -7; i <= 7; ++i)
-									{
-										const int square = i * i + y * y;
-										if (square <= 52)
-											paint.set(x + (k ? 15 : -15) + i, floor - 7 + y, (square > 34) ? rgb(0x100818) : (square > 18) ? rgb(0x585878) : (square > 5) ? rgb(0xb4b4d8) : rgb(0x303048));
-									}
-								}
-							}
-							paint.arrow(x, floor - 52, true);
+							if (begins)
+								paint.arrow(x, floor - 84, true);
 							break;
 						}
 						case RideKind::ZIPLINE:
 						{
 							const Point& high = ride.mPath[back ? 1 : (ride.mCount - 2)];
 							const int rope = high.mY - paint.mUp - ROPE;
-							for (int y = rope - 5; y < floor; ++y)
+							for (int y = rope + 6; y < floor; ++y)
 							{
-								paint.rect(x - 3, y, 6, 1, rgb(0x100818));
-								paint.rect(x - 2, y, 4, 1, ((y / 6) & 1) ? rgb(0xb06828) : rgb(0x985018));
-								paint.rect(x - 2, y, 1, 1, rgb(0xe0a058));
+								// A steel pole with a base
+								const int half = (y >= floor - 3) ? 9 : (y >= floor - 7) ? 6 : 4;
+								for (int i = -half; i < half; ++i)
+									paint.set(x + i, y, (i == -half || i == half - 1 || y == floor - 1) ? rgb(0x100818) : getMetal((float)i + 0.5f, (float)half, ((y / 16) & 1) && half == 4 ? rgb(0xfcb424) : rgb(0xb4b4d8)));
 							}
-							paint.box(x - 6, rope - 8, 12, 6, rgb(0xfcb424));
 							if (begins)
 								paint.arrow(x + 14, floor - 44, true);
 							break;
@@ -213,10 +213,6 @@ namespace n3ds
 						{
 							if (!begins)
 								break;
-							// A grate with a fan below
-							paint.box(x - 26, floor - 5, 52, 9, rgb(0x707898));
-							for (int k = 0; k < 8; ++k)
-								paint.rect(x - 22 + k * 6, floor - 3, 3, 5, rgb(0x181828));
 							paint.arrow(x, floor - 62, true);
 							break;
 						}
@@ -278,7 +274,7 @@ namespace n3ds
 							{
 								// A way through the floor, the wall or the rock. Not where it begins, though
 								const Near body = findNearest(ride, placeX, placeY + (float)BODY, 0, last);
-								const int space = (ride.mKind == RideKind::LIFT) ? 24 : (ride.mKind == RideKind::SLIDE) ? 26 : 22;
+								const int space = (ride.mKind == RideKind::LIFT || (ride.mKind == RideKind::DRAFT && getMapIndex() == 6)) ? 33 : (ride.mKind == RideKind::SLIDE) ? 26 : 22;
 								if (body.mDistance < (float)space && body.mAlong > 26.0f && body.mAlong < length - 26.0f)
 									paint.tint(x, y, (body.mDistance > (float)(space - 2)) ? rgb(0x100818) : rgb(0x181028), (body.mDistance > (float)(space - 2)) ? 255 : 215);
 							}
@@ -307,14 +303,10 @@ namespace n3ds
 									const float side = std::fabs(placeX - (float)ride.mPath[0].mX);
 									if (near.mDistance > side + 0.5f && placeY > (float)ride.mPath[0].mY)
 										break;
-									if (side > 24.0f || placeY >= (float)std::max(ride.mPath[0].mY, ride.mPath[last].mY) || placeY < (float)std::min(ride.mPath[0].mY, ride.mPath[last].mY) - 56.0f)
+									// Only the way through the floors. The pole is drawn later
+									if (side > 34.0f || !isSolid || y >= FLOOR_Y + 40 || near.mAlong < 26.0f || near.mAlong > length - 26.0f)
 										break;
-									if (side >= 19.0f)
-										paint.set(x, y, (side >= 23.0f || side < 20.0f) ? rgb(0x100818) : ((int)placeY % 12 < 2) ? rgb(0x585878) : rgb(0xa8b0d0));
-									else if (side < 2.0f)
-										paint.set(x, y, ((int)placeY % 6 < 4) ? rgb(0x888cb0) : rgb(0x202038));
-									else
-										paint.tint(x, y, rgb(0x181830), 120);
+									paint.set(x, y, (side > 32.0f) ? rgb(0x100818) : rgb(0x181028));
 									break;
 								}
 								case RideKind::CANNON:
@@ -341,7 +333,7 @@ namespace n3ds
 										break;
 									static const uint32 SURFACES[3] = { 0xfcb424, 0x58c828, 0x38a0f8 };
 									static const uint32 BELOW[3] = { 0x8848c0, 0xb08050, 0x2058b8 };
-									const int style = (map.mWalls.mCount == 0) ? 0 : (getMapIndex() >= 4) ? (getMapIndex() - 4) % 3 : 0;
+									const int style = (getMapIndex() >= 4) ? (getMapIndex() - 4) % 3 : 0;
 									const float depth = near.mDistance;
 									if (depth > 11.5f)
 										paint.set(x, y, rgb(0x100818));
@@ -382,49 +374,178 @@ namespace n3ds
 				return std::string(isUp ? "Up" : "Down") + ":  " + ((ride.mKind == RideKind::DRAFT && getMapIndex() == 6) ? "Geyser" : NAMES[(int)ride.mKind]) + " to the " + place;
 			}
 
-			void drawAir(const Ride& ride, int left, int top, float clock, float alpha)
+			void prepare()
 			{
-				if (ride.mKind != RideKind::DRAFT)
-					return;
-				const int x = ride.mPath[0].mX - left;
-				if (x < -20 || x > 420)
-					return;
-				const int bottom = ride.mPath[0].mY;
-				const int height = bottom - ride.mPath[1].mY + 16;
-				const bool isWater = (getMapIndex() == 6);
-				Drawer& drawer = EngineMain::instance().getDrawer();
-				for (int k = 0; k < height / 14; ++k)
+				using namespace romsprites;
+				bool isThere[(int)RideKind::_NUM] = {};
+				for (const Ride& ride : getMap().mRides)
+					isThere[(int)ride.mKind] = true;
+				static const uint8 FRAMES[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+				if (isThere[(int)RideKind::DRAFT] && getMapIndex() == 6)
 				{
-					const float way = std::fmod((float)(k * 53 % 97) / 97.0f + clock * (isWater ? 0.9f : 0.6f), 1.0f);
-					const int y = bottom - 6 - roundToInt(way * (float)height) - top;
-					if (y < -12 || y > 240)
-						continue;
-					const int offset = (k * 29) % 27 - 13;
-					drawer.drawRect(Recti(x + offset, y, isWater ? 3 : 2, isWater ? 8 : 12), toColor(isWater ? ((k & 1) ? 0xffffff : 0x90e0ff) : 0xf0ffff, alpha * (isWater ? 0.75f : 0.45f) * (1.0f - way * 0.6f)));
+					// Hydrocity's own geyser
+					const RomSprite sprite { { { ArtLoad::Type::KOSINSKI_MODULED, 0x391394, 0xa000 } }, 0x0a8d9c, { { 0x22ee10, 0x4500, 0, 0, 0, 0x100 } }, 0, 0, 0x0a8dbc };
+					load(GEYSER, sprite, &FRAMES[1], 1);
+					load(SPRAY, sprite, &FRAMES[5], 3);
 				}
-				if (isWater)
+				else if (isThere[(int)RideKind::DRAFT])
 				{
-					// Foam at the top
-					for (int k = 0; k < 6; ++k)
-						drawer.drawRect(Recti(x - 20 + k * 7, bottom - height - top + roundToInt(std::sin(clock * 9.0f + (float)k * 1.7f) * 3.0f), 6, 5), toColor((k & 1) ? 0xffffff : 0xb0ecff, alpha * 0.9f));
+					// And its fans
+					load(FAN, RomSprite { { { ArtLoad::Type::NEMESIS, 0x38fd88, 0x7940 } }, 0x0a8d9c, { { 0x22f3aa, 0x240b, 0, 0, 0, 0x100 } } }, FRAMES, 5);
+				}
+				if (isThere[(int)RideKind::CANNON])
+				{
+					// Carnival Night's
+					static const uint8 FOOT_FRAME = 9;
+					RomSprite sprite { { { ArtLoad::Type::NEMESIS, 0x394ab6, 0x6a20 } }, 0x0a8fbc, { { 0x230a32, 0x4374, 0, 0, 0, 0x100 } }, 0, 0, 0x0a8fdc };
+					load(FOOT, sprite, &FOOT_FRAME, 1);
+					sprite.mLoads[1] = sprite.mLoads[0];
+					sprite.mLoads[0] = { ArtLoad::Type::CHARACTER_FRAME, 0x031b72, 0, 0x28ce74, 0x8900 };
+					load(CANNON, sprite, &FRAMES[3], 3);
+				}
+				if (isThere[(int)RideKind::LIFT])
+				{
+					// Launch Base's: a cup on a turning pole
+					const RomSprite sprite { { { ArtLoad::Type::NEMESIS, 0x3959de, 0x7860 } }, 0x0a929c, { { 0x22619a, 0x440d, 0, 0, 0, 0x100 } }, 0, 0, 0x0a92bc };
+					load(CUP, sprite, &FRAMES[0], 1);
+					load(MOTOR, sprite, &FRAMES[2], 2);
+				}
+				if (isThere[(int)RideKind::TUBE])
+					load(CAPSULE, RomSprite { { { ArtLoad::Type::NEMESIS, 0x3964fc, 0x8aa0 } }, 0x0a929c, { { 0x2291a4, 0x2455, 0, 0, 0, 0x100 } } }, &FRAMES[0], 1);
+				if (isThere[(int)RideKind::ZIPLINE])
+					load(TROLLEY, RomSprite { { { ArtLoad::Type::NEMESIS, 0x3959de, 0x7860 } }, 0x0a929c, { { 0x026930, 0x2433, 0, 0, 0, 0x100 } } }, FRAMES, 3);
+			}
+
+			void release()
+			{
+				for (std::unique_ptr<Picture>& thing : gThings)
+					thing.reset();
+			}
+
+			void drawAir(const Ride& ride, int left, int top, float clock, float alpha, int riders, int loading)
+			{
+				const Point& start = ride.mPath[0];
+				const int x = start.mX - left;
+				const int floor = start.mY - top;
+				Drawer& drawer = EngineMain::instance().getDrawer();
+				switch (ride.mKind)
+				{
+					case RideKind::DRAFT:
+					{
+						if (x < -50 || x > 450)
+							break;
+						const int highest = ride.mPath[1].mY - top - 34;
+						if (gThings[GEYSER])
+						{
+							// It never quite stands still
+							const int from = highest + roundToInt(std::sin(clock * 5.0f) * 4.0f + std::sin(clock * 8.3f) * 2.0f);
+							const int center = x - gThings[GEYSER]->mSize.x / 2 + gThings[GEYSER]->mOrigin.x;
+							const int up = gThings[GEYSER]->mOrigin.y;
+							int phase = (int)(clock * 260.0f) % WAVE;
+							for (int y = from + DOME; y < floor + 4; )
+							{
+								const int height = std::min(floor + 4 - y, WAVE * 3 - phase);
+								if (y + height > -4 && y < 244)
+									draw(GEYSER, center, y - (DOME + WAVE + phase) + up, alpha, DOME + WAVE + phase, height);
+								y += height;
+								phase = 0;
+							}
+							draw(GEYSER, center, from + up, alpha, 0, DOME);
+							for (int k = 0; k < 12; ++k)
+							{
+								// What comes down again, and what splashes at the bottom
+								const float age = std::fmod(clock * 1.5f + (float)(k * 37 % 100) / 100.0f, 1.0f);
+								const float side = ((k & 1) ? 1.0f : -1.0f) * (14.0f + (float)(k * 23 % 17));
+								const bool isLow = (k >= 8);
+								const float y = isLow ? ((float)floor - 6.0f - age * 34.0f + age * age * 40.0f) : ((float)from + 14.0f - age * 40.0f + age * age * 96.0f);
+								draw(SPRAY + k % 3, x + roundToInt(side * (0.7f + age * (isLow ? 1.2f : 1.0f))), roundToInt(y), alpha * std::min((1.0f - age) * 3.0f, 1.0f));
+							}
+							break;
+						}
+						for (int k = 0; k < 12; ++k)
+						{
+							// It's the air that does it: thin streaks, faster in the middle
+							const int offset = (k * 29) % 45 - 22;
+							const float way = std::fmod((float)(k * 53 % 97) / 97.0f + clock * (1.1f - std::fabs((float)offset) * 0.02f), 1.0f);
+							const int y = floor - 20 - roundToInt(way * (float)(floor - 20 - highest));
+							if (y > -20 && y < 244)
+								drawer.drawRect(Recti(x + offset, y, 1, 10 + (k % 3) * 4), Color(0.9f, 1.0f, 1.0f, alpha * 0.5f * std::sin(way * 3.1416f)));
+						}
+						for (int k = -1; k <= 1; ++k)
+							draw(FAN + (int)(clock * 24.0f + (float)k + 5.0f) % 5, x + k * 26, floor - 12, alpha);
+						break;
+					}
+
+					case RideKind::CANNON:
+					{
+						const int aim = (loading < 12) ? 0 : (ride.mPath[ride.mCount - 1].mX > start.mX) ? 1 : -1;
+						const int shake = (loading > 18 && (loading & 2)) ? 1 : 0;
+						draw(CANNON + 1 + aim, x + shake, floor - 24, alpha);
+						draw(FOOT, x, floor - 24, alpha);
+						break;
+					}
+
+					case RideKind::LIFT:
+					{
+						const int end = ride.mPath[ride.mCount - 1].mY - top;
+						const int low = std::max(floor, end);
+						const int high = std::min(floor, end) - 66;
+						// Its stripes turn
+						const int phase = (riders > 0) ? 47 - (int)(clock * 60.0f) % 48 : 0;
+						for (int y = high + 12 - phase; y < low - 12; y += 48)
+						{
+							const int from = std::max(high + 12 - y, 0);
+							const int height = std::min(low - 12 - y, 48) - from;
+							if (gThings[POLE] && height > 0 && y + from < 244 && y + from + height > -4)
+								draw(POLE, x, y + gThings[POLE]->mOrigin.y, alpha, from, height);
+						}
+						draw(MOTOR, x, high + 12, alpha);
+						draw(MOTOR, x, low - 12, alpha);
+						if (riders == 0)
+							draw(CUP, x, floor - 13, alpha);
+						break;
+					}
+
+					case RideKind::TUBE:
+					{
+						// What the pipes stand on: the lower part of Launch Base's capsules
+						for (int k = 0; k < 2; ++k)
+						{
+							const Point end = ride.getEnd(k != 0);
+							if (gThings[CAPSULE])
+								draw(CAPSULE, end.mX - left, end.mY - top - 48, alpha, 68);
+						}
+						break;
+					}
+
+					case RideKind::ZIPLINE:
+					{
+						if (riders == 0 && gThings[TROLLEY])
+						{
+							const Point& high = ride.mPath[1];
+							drawHandle(high.mX - left + ((ride.mPath[2].mX > high.mX) ? 12 : -12), high.mY - top + 1, alpha);
+						}
+						break;
+					}
+
+					default:
+						break;
 				}
 			}
 
 			void drawLift(int x, int floor, float alpha)
 			{
-				Drawer& drawer = EngineMain::instance().getDrawer();
-				drawer.drawRect(Recti(x - 19, floor, 38, 7), toColor(0x100818, alpha));
-				drawer.drawRect(Recti(x - 18, floor + 1, 36, 5), toColor(0xfcb424, alpha));
-				drawer.drawRect(Recti(x - 18, floor + 1, 36, 1), toColor(0xfff0b0, alpha));
+				// They stand in it: that's its front
+				draw(CUP, x, floor - 13, alpha);
 			}
 
 			void drawHandle(int x, int floor, float alpha)
 			{
-				Drawer& drawer = EngineMain::instance().getDrawer();
-				drawer.drawRect(Recti(x - 5, floor - ROPE - 3, 10, 6), toColor(0x100818, alpha));
-				drawer.drawRect(Recti(x - 4, floor - ROPE - 2, 8, 4), toColor(0xd0d0e8, alpha));
-				drawer.drawRect(Recti(x - 1, floor - ROPE + 3, 2, 8), toColor(0x100818, alpha));
-				drawer.drawRect(Recti(x - 7, floor - ROPE + 10, 14, 3), toColor(0xe03028, alpha));
+				const int rope = floor - ROPE;
+				draw(TROLLEY, x, rope + 8, alpha);
+				draw(LINK, x, rope + 10, alpha);
+				draw(LINK, x, rope + 14, alpha);
+				draw(GRIP, x, rope + 14, alpha);
 			}
 
 			void drawGlass(int x, int floor, float alpha)

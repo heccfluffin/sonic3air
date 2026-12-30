@@ -57,7 +57,8 @@ namespace n3ds
 			void drawLoud(Drawer& drawer, int width, int height, const std::string& text, int left, const Vec2i& mouth)
 			{
 				const int shake = ((left / 2) & 1) ? 1 : -1;
-				const Recti rect(clamp(mouth.x, 96, width - 96) - 110 + shake, clamp(mouth.y, 44, height - 46), 220, 18);
+				const int side = global::mOxyfontRegular.getWidth(text) / 2 + 6;
+				const Recti rect(clamp(mouth.x, side, std::max(width - side, side)) - 110 + shake, clamp(mouth.y, 44, height - 46), 220, 18);
 				const float alpha = saturate((float)left / 10.0f);
 				for (int k = 0; k < 4; ++k)
 					drawer.printText(global::mOxyfontRegular, rect + Vec2i((k & 1) ? 1 : -1, (k & 2) ? 1 : -1), text, 5, Color(0.25f, 0.05f, 0.0f, alpha));
@@ -88,6 +89,8 @@ namespace n3ds
 			const int CAUGHT_TICKS = 84;
 			const int MAX_MISSES = 4;
 			const float LEAP_TICKS = 34.0f;
+			const int PUNCH_AT = 26;				// After the kick: he winds up first
+			const int PUNCH_TICKS = 120;
 
 			struct Hunter
 			{
@@ -106,6 +109,15 @@ namespace n3ds
 				uint64 mSongBefore = 0;
 				Line mLine;
 				Vec2i mMouth;				// On the screen
+
+				// Whoever got kicked in here
+				bool mIsKick = false;
+				int mPaints = 0;			// Everything blue
+				bool mPainted = false;
+				bool mAttacks = false;
+				bool mTouchedRed = false;
+				int mCell = -1;				// Where they are, and whether that one was red already when they got there: collected ones turn red, too
+				bool mCellIsRed = false;
 			};
 			Hunter gHunter;
 
@@ -190,6 +202,103 @@ namespace n3ds
 				}
 			}
 
+			// ----- After the kick -----
+
+			const uint32 SPHERES = 0xfffff100;		// 32 x 32 of them
+			const int PAINT_FROM = 74;
+			const int PAINT_TICKS = 64;
+			const int PAINTS_UNTIL = 230;			// Then he's gone again. For a while
+			const int ATTACKS_AT = PAINTS_UNTIL + 60 * 7;
+
+			void paintBlue()
+			{
+				// All around them first, and then further and further away
+				const Vec2f cell = getCell();
+				const float reach = (float)(gHunter.mPaints - PAINT_FROM) / (float)PAINT_TICKS * 23.0f;
+				int painted = 0;
+				for (int k = 0; k < 32 * 32; ++k)
+				{
+					if (emu().readMemory8(SPHERES + (uint32)k) != 1 || Vec2f(wrap((float)(k & 31) - cell.x), wrap((float)(k >> 5) - cell.y)).length() > reach)
+						continue;
+					emu().writeMemory8(SPHERES + (uint32)k, 2);
+					++painted;
+				}
+				if (painted > 0)
+				{
+					emu().writeMemory16(0xffffe438, (uint16)std::min(emu().readMemory16(0xffffe438) + painted, 999));
+					emu().writeMemory8(0xffffe43c, 0xff);
+					if (gHunter.mPaints % 4 == 0)
+						playSound(0x65);
+				}
+			}
+
+			bool touchesRed()
+			{
+				// Just before the game would notice
+				const int x = emu().readMemory16(0xffffe422);
+				const int y = emu().readMemory16(0xffffe424);
+				const int cell = (((y + 0x80) >> 8) & 31) * 32 + (((x + 0x80) >> 8) & 31);
+				if (cell != gHunter.mCell)
+				{
+					gHunter.mCell = cell;
+					gHunter.mCellIsRed = (emu().readMemory8(SPHERES + (uint32)cell) == 1);
+				}
+				if ((emu().readMemory8(0xffffe432) & 0x80) != 0)
+					return false;
+				const auto isClose = [](int position) { return ((position + 0x38) & 0xff) < 0x70; };
+				return gHunter.mCellIsRed && isClose(x) && isClose(y) && emu().readMemory8(SPHERES + (uint32)gHunter.mCell) == 1;
+			}
+
+			void updateKicked()
+			{
+				Hunter& hunter = gHunter;
+				if (touchesRed() || emu().readMemory8(0xffffe44c) != 0)
+				{
+					// Red, or none left at all. He's got rules
+					hunter.mTouchedRed = true;
+					emu().writeMemory8(SPHERES + (uint32)std::max(hunter.mCell, 0), 0);		// He keeps that one. The game would end the stage otherwise
+					hunter.mPaints = std::max(hunter.mPaints, PAINTS_UNTIL);
+					hunter.mAway = 0;
+					hunter.mLeap = 0;
+					appearAhead(1.15f);
+					hunter.mCaught = 1;
+					return;
+				}
+				++hunter.mPaints;
+				if (hunter.mPaints >= PAINT_FROM && hunter.mPaints < PAINT_FROM + PAINT_TICKS)
+					paintBlue();
+				if (hunter.mPaints == PAINT_FROM + 30)
+				{
+					static const char* const LINES[4] = { "MUCH BETTER! BLUE FOR EVERYONE!", "TA-DAAA! ALL BLUE! I'M AN ARTIST!", "NO MORE RED! YOU'RE WELCOME!", "NOW IT'S EASY! NO TRICKS! HEHEHE!" };
+					hunter.mLine.say(LINES[pickOne(4)], 110);
+				}
+				if (hunter.mPaints < ATTACKS_AT)
+					return;
+				if (!hunter.mAttacks)
+				{
+					hunter.mAttacks = true;
+					static const char* const LINES[5] = { "HEY! THOSE ARE MY BLUE ONES!", "THIEF! PUT THEM BACK! ALL OF THEM!", "SURPRISE! IT WAS A TRICK! WAHAHA!", "WHO SAID YOU COULD TOUCH THOSE?!", "TIME'S UP! I MADE THAT UP!" };
+					hunter.mLine.say(LINES[pickOne(5)], 110);
+					gearsounds::play(Sound::PRANK);
+					appearAhead(9.0f);
+				}
+				// He comes right at them, however they turn. And who jumps gets hit in the air
+				const Vec2f cell = getCell();
+				const Vec2f way(wrap(cell.x - hunter.mPosition.x), wrap(cell.y - hunter.mPosition.y));
+				const float distance = way.length();
+				if (distance > 10.5f)
+					appearAhead(7.5f);
+				else if (distance > 0.01f)
+					hunter.mPosition += way * (std::min(0.035f, distance) / distance);
+				if (hunter.mTicks % 9 == 0 && distance < 8.0f)
+					playSound(0x5f);
+				if (distance < 1.3f)
+				{
+					appearAhead(1.15f);
+					hunter.mCaught = 1;
+				}
+			}
+
 			void updateInBonusStage()
 			{
 				Hunter& hunter = gHunter;
@@ -215,10 +324,11 @@ namespace n3ds
 		}
 
 
-		void startChase(bool isBlueSpheres)
+		void startChase(bool isBlueSpheres, bool isKick)
 		{
 			gHunter = Hunter();
 			gHunter.mIsBlueSpheres = isBlueSpheres;
+			gHunter.mIsKick = isKick && isBlueSpheres;
 		}
 
 		Chase updateChase()
@@ -231,21 +341,26 @@ namespace n3ds
 				hunter.mAway = 1000;
 				return (hunter.mLine.mTicks > 0) ? Chase::GOES_ON : Chase::GAVE_UP;
 			}
-			if (hunter.mIsBlueSpheres && emu().readMemory8(0xffffe44c) != 0)
+			if (hunter.mIsBlueSpheres && !hunter.mIsKick && emu().readMemory8(0xffffe44c) != 0)
 				return Chase::GAVE_UP;					// It's over, one way or the other
 			if (!hunter.mIsHere)
 			{
 				const bool isReady = !hunter.mIsBlueSpheres || (emu().readMemory8(0xffffe450) != 0 && emu().readMemory16(0xffffe428) != 0);
 				if (!isReady)
 					hunter.mTicks = 0;
-				if (hunter.mTicks < COMES_AFTER)
+				if (hunter.mTicks < COMES_AFTER && !(hunter.mIsKick && isReady && touchesRed()))
 					return Chase::GOES_ON;
 				hunter.mIsHere = true;
 				hunter.mSongBefore = musiclock::gLast;
 				playSong(AudioOut::instance().prepareWawarioMusic());
 				static const char* const LINES[4] = { "YOU CAN'T HIDE IN HERE!!", "OHO! SO THAT'S WHERE YOU ARE!", "NICE PLACE! IT'S MINE NOW!", "FOUND YA! WAHAHA!" };
 				hunter.mLine.say(LINES[pickOne(4)], 100);
-				if (hunter.mIsBlueSpheres)
+				if (hunter.mIsKick)
+				{
+					static const char* const YUCK[4] = { "RED ONES?! YUCK! WAIT...", "WHO PAINTED THIS?! TERRIBLE!", "TOO MUCH RED! WAWA FIX!", "I HATE RED! IT TASTES RED!" };
+					hunter.mLine.say(YUCK[pickOne(4)], PAINT_FROM + 6);
+				}
+				else if (hunter.mIsBlueSpheres)
 				{
 					appearAhead(8.5f);
 				}
@@ -257,11 +372,13 @@ namespace n3ds
 				}
 				return Chase::GOES_ON;
 			}
-			if (hunter.mIsBlueSpheres)
+			if (hunter.mIsKick)
+				updateKicked();
+			else if (hunter.mIsBlueSpheres)
 				updateOnSpheres();
 			else
 				updateInBonusStage();
-			if (!hunter.mGaveUp && hunter.mTicks > GIVES_UP_AFTER && hunter.mCaught == 0)
+			if (!hunter.mGaveUp && !hunter.mIsKick && hunter.mTicks > GIVES_UP_AFTER && hunter.mCaught == 0)
 				hunter.mGaveUp = true;
 			if (hunter.mGaveUp)
 				hunter.mLine.say("BAH! I DIDN'T EVEN WANT YA!", 110);
@@ -272,6 +389,35 @@ namespace n3ds
 		{
 			Hunter& hunter = gHunter;
 			hunter.mLine.mTicks = std::max(hunter.mLine.mTicks - 1, 0);
+			if (hunter.mIsKick)
+			{
+				if (hunter.mCaught == 1 && hunter.mTouchedRed)
+				{
+					gearsounds::play(Sound::CATCH);
+					static const char* const LINES[4] = { "YOU TOUCHED RED! COME WITH ME!", "NO RED ONES! HOUSE RULES!", "GOTCHA! RED MEANS WAWARIO LAND!", "BAD! NOW YOU HAVE TO SEE MY PARK!" };
+					hunter.mLine.say(LINES[pickOne(4)], PUNCH_TICKS);
+				}
+				else if (hunter.mCaught == 1)
+				{
+					static const char* const LINES[4] = { "SAY HELLO TO MY FIST!", "NEXT STOP: WAWARIO LAND!!", "OUT YOU GO! BY AIR MAIL!", "THIS IS GONNA BE GREAT!" };
+					hunter.mLine.say(LINES[pickOne(4)], PUNCH_TICKS);
+				}
+				if (hunter.mCaught == PUNCH_AT && !hunter.mTouchedRed)
+				{
+					playSound(0x5d);
+					gearsounds::play(Sound::KICK);
+				}
+				++hunter.mCaught;
+				ControlsIn::instance().removeInputFlags(0, 0xffff);
+				emu().writeMemory16(0xffffe428, 0);
+				if (hunter.mCaught >= PUNCH_AT && !hunter.mTouchedRed)
+				{
+					// Up, and away. Nothing pulls them back down
+					emu().writeMemory8(0xffffe432, 0x80);
+					emu().writeMemory32(0xffffb040, 0xffe80000);
+				}
+				return hunter.mCaught < PUNCH_TICKS;
+			}
 			if (hunter.mCaught == 1)
 			{
 				playSound(0x5d);
@@ -300,6 +446,18 @@ namespace n3ds
 				return;
 			if (hunter.mIsBlueSpheres)
 			{
+				if (hunter.mIsKick && !hunter.mAttacks && hunter.mCaught == 0)
+				{
+					// First he only looks in from the side
+					const float in = saturate((float)hunter.mPaints / 14.0f) * saturate((float)(PAINTS_UNTIL - hunter.mPaints) / 14.0f);
+					const int x = (int)VideoOut::instance().getScreenWidth() - 46 + roundToInt((1.0f - in) * 130.0f);
+					const bool paints = (hunter.mPaints >= PAINT_FROM - 8 && hunter.mPaints < PAINT_FROM + PAINT_TICKS);
+					const int prop = paints ? props::WAWARIO_POINT : (hunter.mPaints < PAINT_FROM) ? props::WAWARIO_SHOUT0 : ((hunter.mPaints / 7) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
+					if (in > 0.0f)
+						drawWawario(prop, x, 214, true, 0x9e40);
+					hunter.mMouth = Vec2i(x - 50, 122);
+					return;
+				}
 				if (hunter.mAway > 0)
 				{
 					hunter.mMouth = Vec2i(VideoOut::instance().getScreenWidth() / 2, 90);
@@ -316,7 +474,9 @@ namespace n3ds
 				const float up = (hunter.mLeap > 0) ? std::sin((float)hunter.mLeap / LEAP_TICKS * PI_FLOAT) * 58.0f * scale : 0.0f;
 				const int x = roundToInt(place.x) + ((int)VideoOut::instance().getScreenWidth() - 400) / 2, y = roundToInt(place.y - up) + 1;
 				const uint16 queue = (uint16)(((size < (float)0x1b00) ? 0x2000 : 0x9000) + roundToInt(size) / 0x100 + 1);
-				const int prop = (hunter.mCaught > 0) ? (((hunter.mCaught / 6) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1) : (hunter.mLeap > 0) ? props::WAWARIO_JUMP : getStep(hunter.mTicks / 5);
+				const int grabs = ((hunter.mCaught / 6) & 1) ? props::WAWARIO_GRAB0 : props::WAWARIO_GRAB1;
+				const int prop = (hunter.mCaught > 0 && hunter.mTouchedRed) ? grabs : (hunter.mCaught > 0 && hunter.mIsKick && hunter.mCaught < PUNCH_AT + 22) ? ((hunter.mCaught < PUNCH_AT) ? props::WAWARIO_UPPER0 : props::WAWARIO_UPPER1) :
+								 (hunter.mCaught > 0) ? (((hunter.mCaught / 6) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1) : (hunter.mLeap > 0) ? props::WAWARIO_JUMP : getStep(hunter.mTicks / 5);
 				const float light = saturate(0.45f + size / (float)0x4000);
 				drawWawario(prop, x, y, false, queue, scale, Color(light, light, std::min(light + 0.08f, 1.0f), 1.0f));
 				hunter.mMouth = Vec2i(x, y - roundToInt(76.0f * scale));
@@ -337,7 +497,7 @@ namespace n3ds
 			if (hunter.mCaught > 1)
 			{
 				// Yellow and purple from both sides, tasteful as always
-				const float shut = saturate((float)(hunter.mCaught - CAUGHT_TICKS + 40) / 32.0f);
+				const float shut = saturate((float)(hunter.mCaught - (hunter.mIsKick ? PUNCH_TICKS : CAUGHT_TICKS) + 40) / 32.0f);
 				if (shut > 0.0f)
 				{
 					const int ROWS = 10;
