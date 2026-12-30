@@ -4239,8 +4239,37 @@ namespace n3ds
 			const int mouthX = mouth.x;
 			const int mouthY = mouth.y;
 			const bool toTheRight = (mouthX + 40 + boxWidth < width - 4);
-			const Recti box(beside ? (toTheRight ? (mouthX + 40) : std::max(mouthX - 40 - boxWidth, 4)) : clamp(mouthX - boxWidth / 2, 4, std::max(width - boxWidth - 4, 4)),
+			Recti box(beside ? (toTheRight ? (mouthX + 40) : std::max(mouthX - 40 - boxWidth, 4)) : clamp(mouthX - boxWidth / 2, 4, std::max(width - boxWidth - 4, 4)),
 							beside ? clamp(mouthY + 30, 44, height - 40) : clamp(mouthY - 20, 44, height - 40), boxWidth, 17);
+
+			// When two are talking at once, the second one's words go below the first one's
+			struct Said { std::string mText; Recti mBox; uint32 mFrame = 0; };
+			static Said said[4];
+			static int next = 0;
+			const uint32 now = Application::instance().getSimulation().getFrameNumber();
+			for (int tries = 0; tries < 3; ++tries)
+			{
+				for (const Said& other : said)
+				{
+					if (other.mFrame == now && other.mText != text && box.x < other.mBox.x + other.mBox.width + 2 && other.mBox.x < box.x + box.width + 2 && std::abs(box.y - other.mBox.y) < box.height + 5)
+						box.y = (other.mBox.y + box.height + 5 <= height - 24) ? (other.mBox.y + box.height + 5) : (other.mBox.y - box.height - 5);
+				}
+			}
+			Said* mine = nullptr;
+			for (Said& other : said)
+			{
+				if (other.mText == text)
+					mine = &other;
+			}
+			if (nullptr == mine)
+			{
+				mine = &said[next];
+				next = (next + 1) % 4;
+				mine->mText = text;
+			}
+			mine->mBox = box;
+			mine->mFrame = now;
+
 			const Color edge(1.0f, 0.82f, 0.2f, alpha);
 			const Color inside(0.10f, 0.05f, 0.16f, alpha * 0.92f);
 			drawer.drawRect(Recti(box.x + 1, box.y, box.width - 2, box.height), edge);

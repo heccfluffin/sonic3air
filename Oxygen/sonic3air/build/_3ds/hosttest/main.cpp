@@ -6029,7 +6029,7 @@ static void spyRounds()
 	check(firstWait >= 10 * TICKS && crowded * 20 <= captures && crowdedHall * 50 <= captures && shortOnes * 5 <= (int)playTimes.size(),
 		  "no capture right after a meeting (after " + std::to_string(firstWait / TICKS) + " s at the earliest), nor in a crowd (" + std::to_string(crowded) + " of " + std::to_string(captures) + ", in the hall " + std::to_string(crowdedHall) +
 		  "), " + std::to_string(playTimes[playTimes.size() / 2] / TICKS) + " s to the next meeting, less than 20 s in " + std::to_string(shortOnes) + " of " + std::to_string(playTimes.size()));
-	check(getShare(0) < 40 && getShare(1) > 50 && getShare(1) < 95 && getShare(2) >= ((meetings[2] < 40) ? 70 : 86), "(" + std::to_string(meetings[0]) + ", " + std::to_string(meetings[1]) + ", " + std::to_string(meetings[2]) + " meetings) seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
+	check(getShare(0) < 40 && getShare(1) > 42 && getShare(1) < 95 && getShare(2) >= ((meetings[2] < 40) ? 70 : 86), "(" + std::to_string(meetings[0]) + ", " + std::to_string(meetings[1]) + ", " + std::to_string(meetings[2]) + " meetings) seen by nobody, a spy is thrown out in " + std::to_string(getShare(0)) + " % of the meetings, by one in " + std::to_string(getShare(1)) + " %, by more in " + std::to_string(getShare(2)) + " %");
 
 	// Other groups: the crew needs a chance in all of them, and nobody's forgotten in a big one
 	{

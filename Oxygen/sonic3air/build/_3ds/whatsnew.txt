@@ -22,11 +22,12 @@
 - Act Machine: much more different ground, so you rarely see the same thing again. Walls you can break, platforms that fall apart, fewer monitors and rings, more to find
 - Act Machine: REAL UPPER ROUTES in the Act Machine: long paths with hills, loops and hanging rock, instead of rows of little platforms
 - Act Machine: LAVA REEF IS A CAVE now: chambers and low passages, Robotnik's TUBES to ride through the rock, conveyor pipes, fire out of nozzles and spiked balls on chains
-- Act Machine: ROBOTNIK FIGHTS LIKE THE REAL THING! The drills, the freezing fog, the whirlpool, the magnet and Big Arms' grip: all as in their own zones. The tricks he'd made up are gone.
+- Act Machine: ROBOTNIK FIGHTS LIKE THE REAL THING! The drills, the freezing fog, the whirlpool, the magnet, Big Arms' grip... Hey Ho fells a tree log by log, the Death Ball rolls out of its tower, and the Heat Arms' hand comes looking for you. Robotnik's homemade machine only turns up now and then
 - Act Machine: A loading screen while an act is being made, in co-op as well
 - Act Machine: The box with the parachute bombs sits in the ground now, not on top of it
 - Act Machine: No more gaps under the edges of cliffs in the Act Machine, and the pulley lift has the pole it climbs
 - Shop: Starting shields come in threes! 10 Play Coins for three of them, and only those you really get are used up. Bought it when it still cost 50? Then you have 15.
+- Fixed: Whoever takes over your boss throws BROWN logs now, not pistachio ones, and the falling rocks and missiles have their real colors, too
 
 ## b170 | Dec 30, 2026
 - Pranks: Wawario wants to be the boss! It's in the WA?! group, for whoever has met him: he beats up a friend's boss and takes its place. A different fight in every zone, with moves he stole.

@@ -38,6 +38,8 @@ namespace n3ds
 		// For Robotnik's bigger machines, see N3DSBossMachines
 		enum class Prop : uint8 { BOMB, FLAME, WAVE };
 		void hurtBy(float fromX);
+		bool isCharacterAttacking();
+		void bounceCharacter(const Vec2f& from);		// It has hit something there
 		void comment(const char* text, int frames);		// Unless he's already talking
 		void drawProp(Prop prop, float x, float y, uint16 queue, const Color& color, float angle, const Vec2f& scale, bool flip, int age);
 	}

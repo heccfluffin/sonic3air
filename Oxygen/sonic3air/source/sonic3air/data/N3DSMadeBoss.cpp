@@ -11,7 +11,6 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSMadeBoss.h"
-#include "sonic3air/data/N3DSBossGuests.h"
 #include "sonic3air/data/N3DSBossMachines.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeZone.h"
@@ -103,10 +102,8 @@ namespace n3ds
 			uint32 gState = 1;
 			int gLevel = 0;
 			Weapon gWeapons[2] = { Weapon::BOMBS, Weapon::DIVE };
-			int gGuestKind = -1;				// See N3DSBossGuests
 			int gMachine = -1;					// See N3DSBossMachines
 			Color gTint = Color::WHITE;
-			bossguests::Guest gGuest;
 			Boss gBoss;
 			Speech gBossSpeech;
 			std::vector<Thing> gThings;
@@ -704,17 +701,17 @@ namespace n3ds
 				gThings.erase(std::remove_if(gThings.begin(), gThings.end(), [](const Thing& thing) { return thing.mGone; }), gThings.end());
 			}
 
-			void bounceOff()
+			void bounceOff(const Vec2f& from)
 			{
 				EmulatorInterface& emulatorInterface = emu();
 				const float speedX = std::max(std::fabs((float)(int16)emulatorInterface.readMemory16(0xffffb018) / 256.0f), 2.0f);
 				const float speedY = std::fabs((float)(int16)emulatorInterface.readMemory16(0xffffb01a) / 256.0f);
-				const bool below = (getCharacter().y > gBoss.mPosition.y + 10.0f);
-				emulatorInterface.writeMemory16(0xffffb018, (uint16)(int16)(((getCharacter().x < gBoss.mPosition.x) ? -speedX : speedX) * 256.0f));
+				const bool below = (getCharacter().y > from.y + 10.0f);
+				emulatorInterface.writeMemory16(0xffffb018, (uint16)(int16)(((getCharacter().x < from.x) ? -speedX : speedX) * 256.0f));
 				if (!isOnGround())
 					emulatorInterface.writeMemory16(0xffffb01a, (uint16)(int16)((below ? std::max(speedY, 1.0f) : -std::max(speedY, 3.5f)) * 256.0f));
 				else
-					emulatorInterface.writeMemory16(0xffffb01c, (uint16)(int16)(((getCharacter().x < gBoss.mPosition.x) ? -speedX : speedX) * 256.0f));
+					emulatorInterface.writeMemory16(0xffffb01c, (uint16)(int16)(((getCharacter().x < from.x) ? -speedX : speedX) * 256.0f));
 			}
 
 			void changeTheMusic(bool toBoss)
@@ -733,6 +730,10 @@ namespace n3ds
 
 			// The machines have their own idea of what the boss is; hits, ways in and out are the same for all of them
 			bossmachines::Body gBody;
+
+			// Nobody in it who could talk, or fly away
+			bool isAlone()  { return gMachine >= 0 && !bossmachines::hasPilot((bossmachines::Kind)gMachine); }
+			bool hasOwnEntrance()  { return gMachine >= (int)bossmachines::Kind::LUMBERJACK; }
 
 			void onBeaten()
 			{
@@ -756,7 +757,7 @@ namespace n3ds
 					gBoss.mTicks = std::max(gBoss.mTicks, getRest() - 16);		// He doesn't wait for the next one
 				playSound(SFX_HIT);
 				if (!isFromAfar)
-					bounceOff();
+					bounceOff(gBoss.mPosition);
 				static const char* const LINES[6] = { "OUCH! That was FRESHLY PAINTED!", "Not the FACE!", "Do you know what this COSTS?!", "Stop that! STOP it!", "Hey! No touching!", "I'll send you the BILL!" };
 				if (gBoss.mHits <= 0)
 				{
@@ -796,7 +797,12 @@ namespace n3ds
 							gBody.mPosition = boss.mPosition;
 							gBody.mFacingRight = boss.mFacingRight;
 							bossmachines::updateEntrance(gBody);
-							if (boss.mTicks > 170)
+							if (hasOwnEntrance())
+							{
+								boss.mPosition = gBody.mPosition;
+								boss.mFacingRight = gBody.mFacingRight;
+							}
+							if (boss.mTicks > 170 || (boss.mTicks > 130 && hasOwnEntrance()))
 								enter(Phase::ATTACKS);
 						}
 						else if (boss.mTicks > 170)
@@ -848,7 +854,7 @@ namespace n3ds
 									robotnikraid::spawnExplosion(roundToInt(boss.mPosition.x) + (k % 4) * 22 - 33, roundToInt(boss.mPosition.y) + (k / 4) * 28 - 10 - (k & 1) * 12);
 								playSound(SFX_EXPLOSION);
 							}
-							enter(Phase::FLEES);
+							enter(isAlone() ? Phase::GONE : Phase::FLEES);
 							boss.mSpeed = Vec2f(0.0f, 2.0f);
 							boss.mFacingRight = true;
 							tell("Back to the DRAWING BOARD!", 120);
@@ -896,49 +902,6 @@ namespace n3ds
 				else if (boss.mPhase != Phase::ENTERS)
 					hurt(boss.mPosition.x);
 			}
-
-			// ----- Somebody else -----
-
-			const char* const GUEST_NAMES[3] = { "HEY HO, THE LUMBERJACK", "THE DEATH BALL MACHINE", "THE HEAT ARMS" };
-			const int GUEST_ROUNDS = 2;
-
-			void updateGuest()
-			{
-				Boss& boss = gBoss;
-				++boss.mTicks;
-				++boss.mAge;
-				if (boss.mPhase == Phase::EXPLODES)
-				{
-					gGuest.update();
-					if (!gGuest.isActive() && boss.mTicks > 60)
-						enter(Phase::GONE);
-					return;
-				}
-				if (!gGuest.isActive())
-				{
-					if (++boss.mWait > 60 && isAlive())
-					{
-						boss.mWait = 0;
-						gGuest.start((bossguests::Kind)gGuestKind, bossguests::Mode::DANGER);
-					}
-					return;
-				}
-				gGuest.update();
-				const bossguests::News news = gGuest.takeNews();
-				if (news != bossguests::News::HURT && news != bossguests::News::BEATEN)
-					return;
-				--boss.mHits;
-				boss.mFlash = 30;
-				if (news == bossguests::News::BEATEN)
-					boss.mHits = (boss.mHits + 2) / 3 * 3;
-				else
-					boss.mHits = std::max(boss.mHits, 1);		// It left and came back: only the last hit ends it
-				if (boss.mHits <= 0)
-				{
-					onBeaten();
-					enter(Phase::EXPLODES);
-				}
-			}
 		}
 
 
@@ -956,20 +919,17 @@ namespace n3ds
 			for (int k = 0; k < 5; ++k)
 				dice(2);
 			gLevel = std::max(level, 0);
-			gGuestKind = (dice(100) < 25) ? dice((int)bossguests::Kind::_NUM) : -1;
-			if (who == Who::ROBOTNIK)
-				gGuestKind = -1;
 			gWeapons[0] = (Weapon)dice(NUM_WEAPONS);
 			gWeapons[1] = (Weapon)(((int)gWeapons[0] + 1 + dice(NUM_WEAPONS - 1)) % NUM_WEAPONS);
 			static const char* const FIRST[NUM_WEAPONS] = { "BLAST", "SWING", "TOAST", "ZAP", "SPIKE", "SWARM", "CRASH", "STOMP" };
 			static const char* const SECOND[NUM_WEAPONS] = { "BOMBER", "WRECKER", "GRILL", "BLASTER", "BOUNCER", "HATCHER", "DIVER", "SQUASHER" };
 			static const Color TINTS[6] = { Color(1.0f, 1.0f, 1.0f), Color(1.0f, 0.75f, 0.7f), Color(0.75f, 0.95f, 1.0f), Color(0.8f, 1.0f, 0.75f), Color(1.0f, 0.95f, 0.6f), Color(0.9f, 0.75f, 1.0f) };
 			gTint = TINTS[dice(6)];
-			gMachine = (gGuestKind < 0 && dice(100) < 66) ? dice((int)bossmachines::Kind::_NUM) : -1;
-			gName = (gMachine >= 0) ? std::string(bossmachines::getName((bossmachines::Kind)gMachine)) : (gGuestKind >= 0) ? std::string(GUEST_NAMES[gGuestKind]) : String(0, "EGG %s %s %d", FIRST[(int)gWeapons[0]], SECOND[(int)gWeapons[1]], 2 + dice(98)).toStdString();
+			gMachine = (dice(100) < 85) ? dice((int)bossmachines::Kind::_NUM) : -1;
+			while (who == Who::ROBOTNIK && gMachine >= 0 && !bossmachines::hasPilot((bossmachines::Kind)gMachine))
+				gMachine = dice((int)bossmachines::Kind::_NUM);
+			gName = (gMachine >= 0) ? std::string(bossmachines::getName((bossmachines::Kind)gMachine)) : String(0, "EGG %s %s %d", FIRST[(int)gWeapons[0]], SECOND[(int)gWeapons[1]], 2 + dice(98)).toStdString();
 			preparePictures();
-			if (gGuestKind >= 0)
-				bossguests::prepare((bossguests::Kind)gGuestKind);
 			if (gMachine >= 0)
 				bossmachines::prepare((bossmachines::Kind)gMachine);
 			robotnikraid::prepareRobotnik();
@@ -995,22 +955,24 @@ namespace n3ds
 			gBody.mPosition = gBoss.mPosition;
 			if (gMachine >= 0)
 				bossmachines::begin((bossmachines::Kind)gMachine, gLeft, gRight);
-			enter((gGuestKind >= 0) ? Phase::ATTACKS : Phase::ENTERS);
+			enter(Phase::ENTERS);
 			changeTheMusic(true);
 			RMX_LOG_INFO("Act Machine: boss " << gName << ", " << gBoss.mHits << " hits");
 		}
 
-		int getMostHits()			{ return (gGuestKind >= 0) ? (3 * GUEST_ROUNDS) : std::min(8 + gLevel, 12); }
+		int getMostHits()			{ return (gMachine >= 0) ? bossmachines::getMostHits((bossmachines::Kind)gMachine, gLevel) : std::min(8 + gLevel, 12); }
 		int getHitsLeft()			{ return gBoss.mHits; }
 		void setHitsLeft(int hits)	{ gBoss.mHits = clamp(hits, 1, gBoss.mMost); }
 
 		void hitFromAfar()
 		{
-			if (!gIsMecha && gGuestKind < 0 && (gBoss.mPhase == Phase::ENTERS || gBoss.mPhase == Phase::HOVERS || gBoss.mPhase == Phase::ATTACKS))
+			if (!gIsMecha && (gBoss.mPhase == Phase::ENTERS || gBoss.mPhase == Phase::HOVERS || gBoss.mPhase == Phase::ATTACKS))
 				takeHit(true);
 		}
 
 		void hurtBy(float fromX)  { hurt(fromX); }
+		bool isCharacterAttacking()  { return isAttacking(); }
+		void bounceCharacter(const Vec2f& from)  { bounceOff(from); }
 
 		void comment(const char* text, int frames)
 		{
@@ -1034,7 +996,6 @@ namespace n3ds
 			gBoss = Boss();
 			gBossSpeech = Speech();
 			gThings.clear();
-			gGuest.clear();
 			gMusic = -1;		// The act gets loaded again, and has its own one then
 		}
 
@@ -1056,10 +1017,7 @@ namespace n3ds
 				++gBossSpeech.mAge;
 			}
 			robotnikraid::prepareRobotnik();
-			if (gGuestKind >= 0)
-				updateGuest();
-			else
-				updateMobile();
+			updateMobile();
 			updateThings();
 		}
 
@@ -1102,11 +1060,6 @@ namespace n3ds
 						break;
 					}
 				}
-			}
-			if (gGuestKind >= 0)
-			{
-				gGuest.draw();
-				return;
 			}
 			if (gBoss.mPhase == Phase::NONE)
 				return;
@@ -1178,11 +1131,13 @@ namespace n3ds
 			const float shown = saturate((float)(gBoss.mAge - 20) / 20.0f);
 			if (gBoss.mPhase != Phase::FLEES && shown > 0.0f)
 			{
-				const int right = width - 8 + roundToInt((1.0f - shown) * 160.0f);
-				const int y = pictureTop + 8;
 				const int barWidth = gBoss.mMost * 13 + 1;
 				const int nameWidth = global::mOxyfontTiny.getWidth(gName);
 				const int boxWidth = std::max(barWidth, nameWidth) + 10;
+				// Some never leave their place on the right
+				const bool isInTheMiddle = (gMachine == (int)bossmachines::Kind::LUMBERJACK || gMachine == (int)bossmachines::Kind::BALLS);
+				const int right = isInTheMiddle ? (width / 2 + boxWidth / 2) : (width - 8 + roundToInt((1.0f - shown) * 160.0f));
+				const int y = pictureTop + 8 - (isInTheMiddle ? roundToInt((1.0f - shown) * 60.0f) : 0);
 				drawer.drawRect(Recti(right - boxWidth, y, boxWidth, 25), Color(0.0f, 0.0f, 0.0f, 0.55f));
 				drawer.drawRect(Recti(right - boxWidth, y, boxWidth, 1), Color(1.0f, 0.75f, 0.2f, 0.9f));
 				drawer.printText(global::mOxyfontTiny, Recti(right - 5, y + 2, 0, 10), gName, 3, Color(1.0f, 0.85f, 0.45f));
@@ -1197,7 +1152,7 @@ namespace n3ds
 						drawer.drawRect(Recti(rect.x + 1, rect.y + 1, 12, 2), Color(1.0f, 1.0f, 1.0f, 0.35f));
 				}
 			}
-			if (gBossSpeech.mFrames > 0 && gGuestKind < 0)
+			if (gBossSpeech.mFrames > 0 && !isAlone())
 			{
 				const Vec2i place = toScreen(gBoss.mPosition.x, gBoss.mPosition.y);
 				drawSpeech(drawer, width, height, gBossSpeech.mText, gBossSpeech.mAge, gBossSpeech.mFrames, Vec2i(place.x, place.y + pictureTop - 40));

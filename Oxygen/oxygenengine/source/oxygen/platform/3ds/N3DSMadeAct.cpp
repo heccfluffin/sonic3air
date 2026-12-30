@@ -193,10 +193,10 @@ namespace n3ds
 				int8_t mFalling;
 				uint8_t mHalfWidth;
 			};
-			const Breakable BREAKABLES[10] =
+			const Breakable BREAKABLES[] =
 			{
 				{ 0x00, -1, 0 }, { 0x04, 0x02, 32 }, { -1, -1, 0 }, { 0x02, -1, 0 }, { 0x00, 0x02, 64 },
-				{ 0x00, 0x00, 32 }, { -1, -1, 0 }, { 0x02, -1, 0 }, { -1, -1, 0 }, { -1, -1, 0 }
+				{ 0x00, 0x00, 32 }, { -1, -1, 0 }, { 0x02, -1, 0 }, { -1, -1, 0 }, { -1, -1, 0 }, { -1, -1, 0 }
 			};
 
 			// Robotnik's own park. Everything is borrowed from Carnival Night, but he put his name on it
