@@ -919,6 +919,12 @@ namespace n3ds
 
 		void holdSong()  { keepSong(); }
 
+		void refusePause()
+		{
+			static const char* const LINES[5] = { "NO PAUSE! WAWARIO IS NOT DONE!", "WHERE YOU GOING?! SIT DOWN!", "PAUSE? WAWARIO ATE THE PAUSE!", "THAT BUTTON IS MINE NOW!", "NO BREAKS! ONLY WAWARIO!" };
+			shoutAny(LINES, 80, true);
+		}
+
 		void stop()
 		{
 			if (isInAct())

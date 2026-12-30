@@ -2842,8 +2842,13 @@ namespace n3ds
 						kept.push_back(emu().readMemory8(range.mAddress + k));
 				}
 
-				if (gAway.mKind == WAWARIO_LAND)
+				if (gAway.mKind == WAWARIO_LAND || gAway.mKind == KICKED)
+				{
+					// His song was kept until the last frame there. It would come back instead of the act's otherwise
 					AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);
+					musiclock::nextFrame();
+					musiclock::onStop(0);
+				}
 
 				const Away away = std::move(gAway);
 				gAway = Away();
@@ -2892,10 +2897,28 @@ namespace n3ds
 				RMX_LOG_INFO("Pranks: back at " << emu().readMemory16(0xffffb010) << "," << emu().readMemory16(0xffffb014) << (away.mWasInAir ? " (was in the air)" : ""));
 			}
 
+			// While Wawario is at it, there's no way to pause, and none out of here. The HOME button always works
+			bool isPauseRefused()
+			{
+				static int ticks = 0;
+				ticks = std::max(ticks - 1, 0);
+				ControlsIn& controls = ControlsIn::instance();
+				if (!controls.getGamepad(0).isPressed(ControlsIn::Button::START))
+					return false;
+				controls.removeInputFlags(0, (uint16)ControlsIn::Button::START);
+				if (ticks > 0)
+					return false;
+				ticks = 80;
+				gearsounds::play(Sound::REFUSED);
+				return true;
+			}
+
 			void updateBanishment()
 			{
 				madezone::update();
 				madezone::holdInPrison();
+				if (gAway.mKind == WAWARIO_LAND && isPauseRefused())
+					wawarioland::refusePause(true);
 				ControlsIn& controls = ControlsIn::instance();
 				if (controls.getGamepad(0).isPressed(ControlsIn::Button::START))
 				{
@@ -3093,6 +3116,8 @@ namespace n3ds
 					wawarioland::startChase(inSpheres, gExtra.mPrank == friends::PRANK_KICK);
 					RMX_LOG_INFO("Pranks: Wawario follows into " << (inSpheres ? "the Blue Spheres" : "a bonus stage"));
 				}
+				if (isPauseRefused())
+					wawarioland::refusePause(false);
 				switch (wawarioland::updateChase())
 				{
 					case wawarioland::Chase::GOES_ON:
@@ -3711,6 +3736,8 @@ namespace n3ds
 			}
 			else if (gCurrent == friends::PRANK_WAWARIO)
 			{
+				if (gFrames >= WARNING_FRAMES && isPauseRefused())
+					wawarioprank::refusePause();
 				if (gFrames >= WARNING_FRAMES && !wawarioprank::update(getLength() - gFrames))
 					end();
 				else if (wawarioprank::hasHappened())
@@ -3718,6 +3745,8 @@ namespace n3ds
 			}
 			else if (gCurrent == friends::PRANK_KICK)
 			{
+				if (gFrames >= WARNING_FRAMES && isPauseRefused())
+					wawarioprank::refusePause();
 				if (gFrames >= WARNING_FRAMES && !wawarioprank::update(getLength() - gFrames))
 				{
 					end();

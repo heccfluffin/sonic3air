@@ -989,6 +989,18 @@ namespace n3ds
 			gLand.mLine.say("WELCOME TO WAWARIO LAND!!", 150);
 		}
 
+		void refusePause(bool inLand)
+		{
+			static const char* const LINES[4] = { "NO PAUSE! WAWARIO IS COMING!", "PAUSE IS CLOSED TODAY!", "YOU PRESS THAT AGAIN, I EAT IT!", "NO, NO, NO! YOU STAY!" };
+			static const char* const LAND_LINES[5] = { "THE EXIT? WAWARIO ATE IT!", "YOU PAID FOR THE WHOLE DAY!", "NOBODY LEAVES! CLEAN PLATES FIRST!", "NO PAUSE IN WAWARIO LAND! READ THE SIGN!", "TAKE THE GARLIC, THEN GO!" };
+			static int number = 0;
+			++number;
+			if (inLand)
+				gLand.mLine.say(LAND_LINES[number % 5], 110);
+			else
+				gHunter.mLine.say(LINES[number % 4], 90);
+		}
+
 		bool updateLand()
 		{
 			Land& land = gLand;

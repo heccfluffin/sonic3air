@@ -29,6 +29,7 @@ namespace n3ds
 		bool updateCaught();			// After he's got them, false once it's time to go
 		void renderChase(Drawer& drawer, int width, int height);		// On top of everything
 		void stopChase(bool withMusic);
+		void refusePause(bool inLand);	// START was pressed
 		uint64 getSongBefore();			// The one he interrupted
 
 		// ----- And his land, in a hallway without an end -----
