@@ -66,7 +66,7 @@ namespace n3ds
 			bool isBossCode(uint32 address)		{ return (address >= 0x068000 && address < 0x083c00) || (address >= 0x0884d0 && address < 0x088b00) || (address >= 0x08cf80 && address < 0x08d0c0); }		// Marble Garden's driller and Launch Base's first are further back
 
 			// The last ones are different: they don't count hits like the others, or it's somebody else who does it for them
-			const uint32 ROBOT = 0x07fd68, GETAWAY = 0x080160, DOOMSDAY = 0x0817da, RED_EYE = 0x07e0a6, UPSIDE_DOWN = 0x07f0da, HEAT_ARMS = 0x078538;
+			const uint32 ROBOT = 0x07fd68, GETAWAY = 0x080160, DOOMSDAY = 0x0817da, RED_EYE = 0x07e0a6, UPSIDE_DOWN = 0x07f0da, STONE_GOLEM = 0x07764e, HEAT_ARMS = 0x078538;
 
 			bool isOnScreen(uint32 slot)
 			{
@@ -106,13 +106,15 @@ namespace n3ds
 						continue;
 					const uint8 hits = emu().readMemory8(slot + 0x29);
 					const uint8 collision = emu().readMemory8(slot + 0x28);
-					// Death Egg's second machine can't be touched by anybody but its own ball
-					const bool hurtsItself = (zoneAct == 0x0b01 && emu().readMemory32(slot) == UPSIDE_DOWN && emu().readMemory8(slot + 0x05) >= 0x04);
-					if (hits < 1 || hits > 14 || (collision == 0 && !hurtsItself) || (collision & 0xc0) != 0)
+					// Death Egg's second machine can't be touched by anybody but its own ball, and Sandopolis' only while it's open
+					const uint32 code = emu().readMemory32(slot);
+					const uint8 state = emu().readMemory8(slot + 0x05);
+					const bool isClosed = (zoneAct == 0x0b01 && code == UPSIDE_DOWN && state >= 0x04) || (zoneAct == 0x0801 && code == STONE_GOLEM && state >= 0x06);
+					if (hits < 1 || hits > 14 || (collision == 0 && !isClosed) || (collision & 0xc0) != 0)
 						continue;
 					const float x = (float)emu().readMemory16(slot + 0x10) - getCamera().x;
 					const float y = (float)emu().readMemory16(slot + 0x14) - getCamera().y;
-					if (zoneAct == 0x0401 && emu().readMemory32(slot) == 0x06fd16 && emu().readMemory8(slot + 0x05) < 0x06)
+					if (zoneAct == 0x0401 && code == 0x06fd16 && state < 0x06)
 						continue;			// The laser is still folding itself out, and nothing counts until it's done
 					if (x > 0.0f && x < getScreenWidth() && y > -10.0f && y < getScreenHeight())
 						return slot;
@@ -339,12 +341,37 @@ namespace n3ds
 						if ((emu().readMemory8(slot + 0x38) & 0x80) == 0)
 							callGameScript("fn0760c4", slot);
 						emu().writeMemory8(slot + 0x38, emu().readMemory8(slot + 0x38) | 0x80);
+
+						// The dish that makes the weather goes down with it, and takes the storm's colors along
+						bool hadDish = false;
+						for (const uint32 part : twins)
+						{
+							const uint32 partCode = emu().readMemory32(part);
+							if (partCode != 0x07654a && partCode != 0x07662a && partCode != 0x076652)
+								continue;
+							hadDish |= (partCode == 0x07654a);
+							for (uint32 i = 0; i < SLOT_SIZE; ++i)
+								emu().writeMemory8(part + i, 0);
+						}
+						if (hadDish)
+						{
+							emu().writeMemory8(slot + 0x38, emu().readMemory8(slot + 0x38) | 0x04);
+							emu().writeMemory8(0xfffff7c1, 0);
+							for (uint32 i = 0; i < 0x60; i += 2)
+							{
+								const uint16 color = emu().readMemory16((i < 0x20) ? (0x0769d4 + i) : (0x0a945c + i - 0x20));
+								emu().writeMemory16(0xfffffc20 + i, color);
+								emu().writeMemory16(0xfffffca0 + i, color);
+							}
+						}
 					}
 					emu().writeMemory8(slot + 0x25, emu().readMemory8(slot + 0x28));
 					emu().writeMemory8(slot + 0x28, 0);
 					emu().writeMemory8(slot + 0x29, (zoneAct == 0x0701) ? 1 : 0);
 					if (zoneAct != 0x0300)
 						emu().writeMemory8(slot + 0x2a, emu().readMemory8(slot + 0x2a) | 0x80);
+					if (code == STONE_GOLEM)
+						callGameScript("fn0781e4", slot);			// Closed, it wouldn't notice
 				}
 				RMX_LOG_INFO("Wawario: crashed into " << rmx::hexString(emu().readMemory32(slot), 6));
 				gParts.clear();

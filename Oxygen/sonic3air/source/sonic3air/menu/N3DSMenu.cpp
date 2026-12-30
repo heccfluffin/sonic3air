@@ -42,6 +42,7 @@
 #include "oxygen/application/input/InputManager.h"
 #include "oxygen/helper/FileHelper.h"
 #include "oxygen/helper/Utils.h"
+#include "oxygen/platform/3ds/N3DSCastleZone.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
@@ -894,6 +895,35 @@ namespace
 				return key;
 		}
 		return 0;
+	}
+
+	uint64 getCastlePictureKey(bool isTower)
+	{
+		const uint64 key = rmx::getMurmur2_64(String(0, "n3ds_menu_castle_%d", isTower ? 1 : 0));
+		if (!SpriteCollection::instance().hasSprite(key))
+		{
+			using namespace n3ds;
+			SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+			Bitmap& bitmap = static_cast<ComponentSprite*>(item.mSprite)->accessBitmap();
+			bitmap.create(360, 176, 0xff301030);
+			for (int k = 0; k < snowzone::NUM_LAYERS; ++k)
+			{
+				const snowzone::Layer layer = castlezone::paintLayer(k, isTower);
+				const snowzone::Picture& picture = layer.mPicture;
+				for (int y = 0; y < picture.mHeight && picture.mWidth > 0; ++y)
+				{
+					const int targetY = y + layer.mY - 40;
+					for (int x = 0; x < bitmap.getWidth() && targetY >= 0 && targetY < bitmap.getHeight(); ++x)
+					{
+						const uint32 color = picture.mPixels[(size_t)(y * picture.mWidth + x % picture.mWidth)];
+						if ((color >> 24) != 0)
+							*bitmap.getPixelPointer(x, targetY) = color | 0xff000000;
+					}
+				}
+			}
+			++item.mChangeCounter;
+		}
+		return key;
 	}
 
 	const char* getHolidayLine()
@@ -4095,7 +4125,9 @@ void N3DSMenu::render()
 					n3ds::spygame::props::Prop pose = n3ds::spygame::props::WAWARIO_CROSS;
 					if (on)
 						pose = (std::fmod(FTX::getTime(), 0.4) < 0.2) ? n3ds::spygame::props::WAWARIO_LAUGH0 : n3ds::spygame::props::WAWARIO_LAUGH1;
-					drawWawario(drawer, pose, Vec2i(imageRect.x + imageRect.width / 2, imageRect.y + imageRect.height - 1), on ? tabAlpha : tabAlpha * 0.5f);
+					drawer.pushScissor(imageRect);		// Just his face: there's too much of him for all of it
+					drawWawario(drawer, pose, Vec2i(imageRect.x + imageRect.width / 2, imageRect.y + imageRect.height + 26), on ? tabAlpha : tabAlpha * 0.5f);
+					drawer.popScissor();
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_AMBUSH)
 				{
@@ -4395,7 +4427,7 @@ void N3DSMenu::render()
 							uint8 zone = 0;
 							uint8 act = 0;
 							n3ds::madeact::getTheme((choice > 0) ? ((int)choice - 1) : (number * 3 + k * 2) % numThemes, zone, act);
-							const uint64 spriteKey = getZonePictureKey(zone, act);
+							const uint64 spriteKey = ((int)choice - 1 == n3ds::madeact::CASTLE_ZONE) ? getCastlePictureKey(k == 1) : getZonePictureKey(zone, act);
 							const int y = imageRect.y + roundToInt(((float)i - (position - std::floor(position))) * (float)imageRect.height);
 							if (spriteKey != 0)
 								drawer.drawSprite(Vec2i(imageRect.x - 60 - (number * 83 + k * 60) % 200, y - 28), spriteKey, spriteKey, isGauntlet ? Color(1.0f, 0.62f, 0.55f, tabAlpha) : Color(1.0f, 1.0f, 1.0f, tabAlpha));

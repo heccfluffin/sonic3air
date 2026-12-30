@@ -2769,7 +2769,9 @@ namespace n3ds
 				const bool isMode = features::isOn(features::Feature::WAWARIO_MODE);
 				if ((!gBossVisit.mActive && !isMode) || !inLevel)
 					return false;
-				const bool free = (emu().readMemory8(0xffffb005) == 0x02 && emu().readMemory8(0xffffb02e) == 0 && emu().readMemory16(0xfffff63a) == 0);
+				// (In the Doomsday Zone, it's always the zone itself that does the flying)
+				const uint8 locks = emu().readMemory8(0xffffb02e) & ((emu().readMemory8(0xfffffe10) == 0x0c) ? 0x80 : 0xff);
+				const bool free = (emu().readMemory8(0xffffb005) == 0x02 && locks == 0 && emu().readMemory16(0xfffff63a) == 0);
 				gBossVisit.mSeen = (free && isBossFight() && wawarioboss::isBossThere()) ? gBossVisit.mSeen + 1 : 0;
 				if (gBossVisit.mSeen < 60)
 					return false;
@@ -3659,7 +3661,7 @@ namespace n3ds
 			return gCurrent == friends::PRANK_ALARM && emu().readMemory8(0xffffff91) == 0x2e && gMusicBefore != 0x2e;
 		}
 
-		void onControls(bool allowed, bool allowedInExtras)
+		void onControls(bool allowed, bool allowedInExtras, bool onlyBosses)
 		{
 			gPlaying = false;
 			characterswap::onControls(gCurrent == friends::PRANK_SWAP || norbert::isTakingOver());
@@ -3693,8 +3695,9 @@ namespace n3ds
 			}
 			if (emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && emu().readMemory16(0xfffff63a) == 0 && emu().readMemory8(0xffffb005) == 0x02)
 				countForRobotnik(allowed);
-			const bool inLevel = allowed && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0;		// global.level_started
-			if (updateBossVisit(inLevel))
+			const bool isStarted = (emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0);		// global.level_started
+			const bool inLevel = allowed && isStarted;
+			if (updateBossVisit((allowed || onlyBosses) && isStarted))
 			{
 				gPlaying = true;
 				return;
