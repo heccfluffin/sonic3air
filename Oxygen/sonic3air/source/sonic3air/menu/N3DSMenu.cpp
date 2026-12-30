@@ -15,6 +15,7 @@
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
 #include "sonic3air/menu/N3DSQuizShow.h"
 #include "sonic3air/menu/N3DSSpyShow.h"
+#include "sonic3air/menu/N3DSSpyProps.h"
 #include "sonic3air/menu/N3DSCapsuleShow.h"
 #include "sonic3air/menu/N3DSSpark.h"
 #include "sonic3air/menu/N3DSUpdateScreen.h"
@@ -41,6 +42,7 @@
 #include "oxygen/application/input/InputManager.h"
 #include "oxygen/helper/FileHelper.h"
 #include "oxygen/helper/Utils.h"
+#include "oxygen/platform/3ds/N3DSCastleZone.h"
 #include "oxygen/platform/3ds/N3DSBottomScreen.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
@@ -57,6 +59,7 @@
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSQuiz.h"
 #include "oxygen/platform/3ds/N3DSShop.h"
+#include "oxygen/platform/3ds/N3DSSpyGame.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
 #include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSWhatsNew.h"
@@ -129,6 +132,7 @@ namespace
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
 	static constexpr uint32 CHALLENGE_SWAP = 0x70c;			// A new challenge for one not beaten yet; the options are which one
 	static constexpr uint32 CHALLENGE_EGGROBOS = 0x70d;		// Egg Robo patrols, changed with left / right
+	static constexpr uint32 CHALLENGE_WAWARIO = 0x73e;		// Wawario Mode, changed with left / right
 	static constexpr uint32 CHALLENGE_AMBUSH = 0x70e;		// The shadow ambush's chance, changed with left / right
 	static constexpr uint32 CHALLENGE_LOCKED = 0x70f;		// The next challenge slot, unlocked by a higher medal level
 
@@ -154,7 +158,7 @@ namespace
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_UPDATE, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_GOAL, CHALLENGE_SPY, CHALLENGE_HUNT, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_GOAL, CHALLENGE_SPY, CHALLENGE_HUNT, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_WAWARIO, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -893,6 +897,35 @@ namespace
 		return 0;
 	}
 
+	uint64 getCastlePictureKey(bool isTower)
+	{
+		const uint64 key = rmx::getMurmur2_64(String(0, "n3ds_menu_castle_%d", isTower ? 1 : 0));
+		if (!SpriteCollection::instance().hasSprite(key))
+		{
+			using namespace n3ds;
+			SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+			Bitmap& bitmap = static_cast<ComponentSprite*>(item.mSprite)->accessBitmap();
+			bitmap.create(360, 176, 0xff301030);
+			for (int k = 0; k < snowzone::NUM_LAYERS; ++k)
+			{
+				const snowzone::Layer layer = castlezone::paintLayer(k, isTower);
+				const snowzone::Picture& picture = layer.mPicture;
+				for (int y = 0; y < picture.mHeight && picture.mWidth > 0; ++y)
+				{
+					const int targetY = y + layer.mY - 40;
+					for (int x = 0; x < bitmap.getWidth() && targetY >= 0 && targetY < bitmap.getHeight(); ++x)
+					{
+						const uint32 color = picture.mPixels[(size_t)(y * picture.mWidth + x % picture.mWidth)];
+						if ((color >> 24) != 0)
+							*bitmap.getPixelPointer(x, targetY) = color | 0xff000000;
+					}
+				}
+			}
+			++item.mChangeCounter;
+		}
+		return key;
+	}
+
 	const char* getHolidayLine()
 	{
 		// Robotnik's own way to celebrate
@@ -964,6 +997,27 @@ namespace
 	}
 }
 
+
+namespace
+{
+	// Wawario himself, standing at that position, for the entry of his own mode
+	void drawWawario(Drawer& drawer, n3ds::spygame::props::Prop pose, const Vec2i& feet, float alpha)
+	{
+		const uint64 key = rmx::getMurmur2_64(String(0, "n3ds_menu_wawario_%d", (int)pose));
+		if (!SpriteCollection::instance().hasSprite(key))
+		{
+			SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+			ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+			const Vec2i size = n3ds::spygame::props::getSize(pose);
+			const Vec2i origin = n3ds::spygame::props::getOrigin(pose);
+			sprite.accessBitmap().create(size.x, size.y, 0);
+			n3ds::spygame::props::paint(sprite.accessBitmap(), origin.x, origin.y, pose);
+			sprite.mOffset = Vec2i(-origin.x, -origin.y);
+			++item.mChangeCounter;
+		}
+		drawer.drawSprite(feet, key, key, Color(1.0f, 1.0f, 1.0f, alpha));
+	}
+}
 
 N3DSMenu::N3DSMenu(MenuBackground& menuBackground) :
 	mMenuBackground(&menuBackground)
@@ -1679,7 +1733,7 @@ void N3DSMenu::rebuildTabs()
 				uint8 zone = 0;
 				uint8 act = 0;
 				n3ds::madeact::getTheme(k, zone, act);
-				String text(0, "%s", (k == n3ds::madeact::ROBOTNIKLAND) ? "Robotnikland" : (k == n3ds::madeact::SNOW_ZONE) ? "Frostpine" : (k == n3ds::madeact::TUNE_ZONE) ? "Chimewood" : n3ds::challenges::getZoneName(zone));
+				String text(0, "%s", (k == n3ds::madeact::ROBOTNIKLAND) ? "Robotnikland" : (k == n3ds::madeact::SNOW_ZONE) ? "Frostpine" : (k == n3ds::madeact::TUNE_ZONE) ? "Chimewood" : (k == n3ds::madeact::CASTLE_ZONE) ? ((n3ds::spygame::getRecord().mVisits > 0) ? "Wawario Castle" : "?????") : n3ds::challenges::getZoneName(zone));
 				text.upperCase();
 				entry.addOption(text.toStdString(), (uint32)(k + 1));
 			}
@@ -1769,6 +1823,13 @@ void N3DSMenu::rebuildTabs()
 			for (uint32 k = 0; k < 4; ++k)
 				entry.addOption(NAMES[k], k);
 			entry.setSelectedIndexByValue((uint32)n3ds::challenges::getEggRoboSetting());
+		}
+		if (n3ds::spygame::getRecord().mVisits > 0)
+		{
+			GameMenuEntry& entry = entries.addEntry("Wawario Mode", CHALLENGE_WAWARIO);
+			entry.addOption("OFF", 0);
+			entry.addOption("EVERY BOSS", 1);
+			entry.setSelectedIndexByValue(n3ds::features::getSwitch(n3ds::features::Feature::WAWARIO_MODE) ? 1 : 0);
 		}
 		entries.addEntry("Back", BACK);
 		entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
@@ -2230,6 +2291,13 @@ void N3DSMenu::update(float timeElapsed)
 				mActiveTab = mTabMenuEntries[0].mSelectedIndex;
 				playMenuSound(0xb7);
 			}
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_WAWARIO)
+			{
+				const bool on = (mActiveMenu->selected().selected().mValue != 0);
+				n3ds::features::getSwitch(n3ds::features::Feature::WAWARIO_MODE) = on;
+				n3ds::features::save();
+				playMenuSound(on ? 0xb4 : 0x5b);
+			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_EGGROBOS)
 			{
 				n3ds::challenges::setEggRoboSetting((int)mActiveMenu->selected().selected().mValue);
@@ -2495,6 +2563,12 @@ void N3DSMenu::onAccept()
 	if (mActiveTab == Tab::Id::CHALLENGE)
 	{
 		const n3ds::challenges::Data& challenges = n3ds::challenges::get();
+		if (data == CHALLENGE_WAWARIO)
+		{
+			playMenuSound(0x5b);
+			showMessage("Switch him on and off with Left and Right", false);
+			return;
+		}
 		if (data == CHALLENGE_AMBUSH || data == CHALLENGE_EGGROBOS)
 		{
 			playMenuSound(0x5b);
@@ -4040,6 +4114,21 @@ void N3DSMenu::render()
 						drawer.drawRect(Recti(beamX + 1, imageRect.y + 43, 14, 1), Color(1.0f, 1.0f, 1.0f, tabAlpha));
 					}
 				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_WAWARIO)
+				{
+					// Him, and he's very pleased with himself
+					const bool on = entry.hasSelected() ? (entry.selected().mValue != 0) : n3ds::features::getSwitch(n3ds::features::Feature::WAWARIO_MODE);
+					status = isSelected ? ("< " + entry.selected().mText + " >") : entry.selected().mText;
+					statusColor = on ? Color(1.0f, 0.86f, 0.15f, tabAlpha) : Color(0.6f, 0.6f, 0.7f, tabAlpha);
+					description = "Wawario storms into every boss fight, beats up the boss and takes its place - with moves he's stolen from it, only faster, louder and sillier.";
+					drawer.drawRect(imageRect, on ? Color(0.29f, 0.10f, 0.42f, tabAlpha) : Color(0.10f, 0.05f, 0.14f, tabAlpha));
+					n3ds::spygame::props::Prop pose = n3ds::spygame::props::WAWARIO_CROSS;
+					if (on)
+						pose = (std::fmod(FTX::getTime(), 0.4) < 0.2) ? n3ds::spygame::props::WAWARIO_LAUGH0 : n3ds::spygame::props::WAWARIO_LAUGH1;
+					drawer.pushScissor(imageRect);		// Just his face: there's too much of him for all of it
+					drawWawario(drawer, pose, Vec2i(imageRect.x + imageRect.width / 2, imageRect.y + imageRect.height + 26), on ? tabAlpha : tabAlpha * 0.5f);
+					drawer.popScissor();
+				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_AMBUSH)
 				{
 					// The shadow ambush: a red warning sign, his chance to turn up
@@ -4338,7 +4427,7 @@ void N3DSMenu::render()
 							uint8 zone = 0;
 							uint8 act = 0;
 							n3ds::madeact::getTheme((choice > 0) ? ((int)choice - 1) : (number * 3 + k * 2) % numThemes, zone, act);
-							const uint64 spriteKey = getZonePictureKey(zone, act);
+							const uint64 spriteKey = ((int)choice - 1 == n3ds::madeact::CASTLE_ZONE) ? getCastlePictureKey(k == 1) : getZonePictureKey(zone, act);
 							const int y = imageRect.y + roundToInt(((float)i - (position - std::floor(position))) * (float)imageRect.height);
 							if (spriteKey != 0)
 								drawer.drawSprite(Vec2i(imageRect.x - 60 - (number * 83 + k * 60) % 200, y - 28), spriteKey, spriteKey, isGauntlet ? Color(1.0f, 0.62f, 0.55f, tabAlpha) : Color(1.0f, 1.0f, 1.0f, tabAlpha));

@@ -13,6 +13,7 @@
 #include "oxygen/platform/3ds/N3DSMadeAct.h"
 #include "oxygen/platform/3ds/N3DSSnowZone.h"
 #include "oxygen/platform/3ds/N3DSTuneZone.h"
+#include "oxygen/platform/3ds/N3DSCastleZone.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -217,6 +218,7 @@ namespace n3ds
 				themes.push_back(themes[MARBLE_GARDEN]);
 				static const char* const TUNE_NAMES[16] = { "SINGING", "CHIMING", "HUMMING", "GOLDEN", "MELODIC", "SINGING", "CHIMING", "GOLDEN", "GARDEN", "ORCHARD", "BELLS", "KEYS", "HORNS", "STRINGS", "WALTZ", "CHORDS" };
 				std::copy(std::begin(TUNE_NAMES), std::end(TUNE_NAMES), std::begin(themes.back().mNames));
+				themes.push_back(themes[MARBLE_GARDEN]);			// The castle only has got one name, see below
 				return themes;
 			}
 
@@ -379,8 +381,9 @@ namespace n3ds
 			inline bool isPark(const Theme& theme)  { return &theme == &getThemes()[ROBOTNIKLAND]; }
 			inline bool isSnow(const Theme& theme)  { return &theme == &getThemes()[SNOW_ZONE]; }
 			inline bool isTune(const Theme& theme)  { return &theme == &getThemes()[TUNE_ZONE]; }
-			inline bool isPainted(const Theme& theme)  { return isSnow(theme) || isTune(theme); }
-			inline size_t getHome(const Theme& theme)  { return isPark(theme) ? (size_t)CARNIVAL_NIGHT : isSnow(theme) ? (size_t)ICE_CAP : isTune(theme) ? (size_t)MARBLE_GARDEN : (size_t)(&theme - getThemes().data()); }		// Whose pieces it's made of
+			inline bool isCastle(const Theme& theme)  { return &theme == &getThemes()[CASTLE_ZONE]; }
+			inline bool isPainted(const Theme& theme)  { return isSnow(theme) || isTune(theme) || isCastle(theme); }
+			inline size_t getHome(const Theme& theme)  { return isPark(theme) ? (size_t)CARNIVAL_NIGHT : isSnow(theme) ? (size_t)ICE_CAP : (isTune(theme) || isCastle(theme)) ? (size_t)MARBLE_GARDEN : (size_t)(&theme - getThemes().data()); }		// Whose pieces it's made of
 
 			const std::vector<Stretch>& getStretches(const Theme& theme)
 			{
@@ -7190,6 +7193,8 @@ namespace n3ds
 				int second = random.get(8);
 				if (isPark(theme))
 					return "ROBOTNIKLAND";
+				if (isCastle(theme))
+					return "WAWARIO CASTLE";
 				if (std::strcmp(theme.mNames[first], theme.mNames[8 + second]) == 0)
 					second = (second + 1) % 8;
 				return std::string(theme.mNames[first]) + " " + theme.mNames[8 + second];
@@ -7686,7 +7691,7 @@ namespace n3ds
 				}
 				// Not where the game keeps changing the patterns, for the background it had
 				std::vector<bool> usedPatterns(0x800, false);
-				if (isTune(theme))
+				if (isTune(theme) || isCastle(theme))
 				{
 					std::fill(usedPatterns.begin() + 0x222, usedPatterns.begin() + 0x253, true);
 					std::fill(usedPatterns.begin() + tunezone::FIRST_DRUM_PATTERN, usedPatterns.begin() + tunezone::FIRST_DRUM_PATTERN + tunezone::NUM_DRUM_PATTERNS, true);
@@ -7702,10 +7707,10 @@ namespace n3ds
 				if (!snowzone::paintLand(act, source, act.mSnow))
 					return false;
 				snowzone::addDecors(act, seed, act.mSnow);
-				if (isTune(theme))
+				if (isTune(theme) || isCastle(theme))
 				{
-					// The platforms are made of the zone's patterns: now they're drums. And no ruins
-					const std::vector<uint8_t> drum = tunezone::paintDrumPatterns(act.mSnow == Act::Snow::BOX);
+					// The platforms are made of the zone's patterns: now they're drums, or barrels. And no ruins
+					const std::vector<uint8_t> drum = isCastle(theme) ? castlezone::paintBarrelPatterns(act.mSnow == Act::Snow::TOWER) : tunezone::paintDrumPatterns(act.mSnow == Act::Snow::BOX);
 					act.mTiles.insert(act.mTiles.end(), drum.begin(), drum.end());
 					for (int k = 0; k < tunezone::NUM_DRUM_PATTERNS; ++k)
 						act.mTileNumbers.push_back((uint16_t)(tunezone::FIRST_DRUM_PATTERN + k));
@@ -7795,7 +7800,7 @@ namespace n3ds
 					0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
 					0x20, 0x21, 0x22, 0x23, 0x24		// Those of the Competition mode
 				};
-				const int NUM_LOOSE = NUM_OWN_SONGS - 1 - FIRST_LOOSE_SONG;
+				const int NUM_LOOSE = NUM_LOOSE_SONGS;
 				const int song = random.get((int)sizeof(SONGS) + NUM_LOOSE * 2 + 2);		// Those that can only be heard here come up more often, celi's most of all
 				if (song < (int)sizeof(SONGS))
 				{
@@ -7848,8 +7853,16 @@ namespace n3ds
 					act.mBackdrop = Backdrop::OWN;
 					act.mHue = 0;
 				}
+				if (isCastle(theme))
+				{
+					act.mSnow = hasArena ? Act::Snow::TOWER : Act::Snow::COURTYARD;
+					act.mMusic = SNOW_MUSIC;
+					act.mWeather = hasArena ? Weather::STARDUST : Weather::EMBERS;
+					act.mBackdrop = Backdrop::OWN;
+					act.mHue = 0;
+				}
 				if (act.mSnow != Act::Snow::NONE)
-					act.mOwnSong = (int8_t)((int)act.mSnow - 1);
+					act.mOwnSong = (int8_t)(isCastle(theme) ? (CASTLE_SONG + (hasArena ? 1 : 0)) : ((int)act.mSnow - 1));
 				act.mBottom = std::min((theme.mLowestRow + 2) * PIECE, NUM_ROWS * PIECE);
 				Builder builder(act, theme, zone, seed);
 				Builder::Loom loom;
@@ -8359,8 +8372,10 @@ namespace n3ds
 			{
 				if (theme.mZone != zone)
 					continue;
-				if (isPark(theme) && isRobotnikland(name))
+				if ((isPark(theme) && isRobotnikland(name)) || (isCastle(theme) && isCastle(name)))
 					return PARK_CODE;
+				if (isCastle(theme))
+					continue;
 				if (isPainted(theme))
 				{
 					for (int k = 0; k < NUM_SNOW_NAMES; ++k)
@@ -8389,8 +8404,12 @@ namespace n3ds
 			}
 			if (code == PARK_CODE && zone == getThemes()[ROBOTNIKLAND].mZone)
 				return "Robotnikland";
+			if (code == PARK_CODE && zone == getThemes()[CASTLE_ZONE].mZone)
+				return "Wawario Castle";
 			for (const Theme& theme : getThemes())
 			{
+				if (isCastle(theme))
+					continue;
 				const int number = isPainted(theme) ? (code - SNOW_CODE) : (code >= 0xc0) ? -1 : (code - 0x80);
 				if (theme.mZone != zone || number < 0 || !name.empty())
 					continue;

@@ -33,6 +33,7 @@ namespace n3ds
 
 		void onLoading(uint16 zoneAndAct);		// The level is about to get loaded (from its start, or from a star post)
 		void update();							// Before each frame of the game: the act's borders
+		void swapPatches();						// To see the game's own colors for a moment. Call it again right after that
 		bool isAtGate(int x);
 		int getWidth();							// Up to the gate
 		int getStartX();

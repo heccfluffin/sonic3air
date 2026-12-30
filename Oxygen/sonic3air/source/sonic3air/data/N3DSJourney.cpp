@@ -16,6 +16,7 @@
 #include "sonic3air/data/N3DSMechaBoss.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSPrankTools.h"
+#include "sonic3air/data/N3DSWawarioBoss.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/SharedResources.h"
@@ -611,6 +612,8 @@ namespace n3ds
 				}
 			}
 
+			bool isCastle()  { return gTrip.mTheme == madeact::CASTLE_ZONE && gTrip.mKind != Journey::DUEL; }
+
 			void updateBoss()
 			{
 				if (!gTrip.mHasArena)
@@ -621,7 +624,18 @@ namespace n3ds
 						return;
 					gBossBegun = true;
 					gBossBeaten = 0;
-					madeboss::begin(madezone::getArenaFrom(), madezone::getArenaTo());
+					if (isCastle())
+						wawarioboss::start(false);			// It's his home. From here on, the pranks keep him going
+					else
+						madeboss::begin(madezone::getArenaFrom(), madezone::getArenaTo());
+				}
+				if (isCastle())
+				{
+					if (gBossBeaten > 0 || !wawarioboss::isRunning())
+						++gBossBeaten;
+					if (gBossBeaten == 1)
+						madezone::openArena();
+					return;
 				}
 				madeboss::update();
 				if (madeboss::isBeaten() && ++gBossBeaten == 190)
@@ -691,12 +705,14 @@ namespace n3ds
 			if (!gNext && gTrip.mBeaten > 0)
 				payForGauntlet();			// Whoever leaves in the middle of it still gets what's been earned
 			gRunning = false;
+			if (gBossBegun)
+				wawarioboss::stop();
 			madeboss::clear();
 			transit::clear();
 		}
 
 		bool isRunning()	{ return gRunning; }
-		bool isBusy()		{ return gRunning && (gPhase != Phase::PLAYING || transit::isRunning() || gToArrive || gTrip.mKind == Journey::DUEL || (gBossBegun && gBossBeaten == 0)); }
+		bool isBusy()		{ return gRunning && (gPhase != Phase::PLAYING || transit::isRunning() || gToArrive || gTrip.mKind == Journey::DUEL || (gBossBegun && gBossBeaten == 0 && !isCastle())); }
 		bool isDone()		{ return gRunning && gPhase != Phase::PLAYING; }
 		bool isArriving()	{ return gRunning && gPhase == Phase::PLAYING && (transit::isRunning() || gToArrive); }
 
@@ -706,6 +722,7 @@ namespace n3ds
 				return;
 			if (gBossBegun)
 			{
+				wawarioboss::stop();
 				madeboss::clear();
 				gBossBegun = false;
 				gBossBeaten = 0;
@@ -897,7 +914,7 @@ namespace n3ds
 
 		std::string getSubtitle(const char* zoneName)
 		{
-			const bool isPainted = (gTrip.mTheme == madeact::SNOW_ZONE || gTrip.mTheme == madeact::TUNE_ZONE);
+			const bool isPainted = (gTrip.mTheme == madeact::SNOW_ZONE || gTrip.mTheme == madeact::TUNE_ZONE || gTrip.mTheme == madeact::CASTLE_ZONE);
 			if (gTrip.mKind == Journey::SINGLE)
 				return isPainted ? std::string("Brand-new, and painted by the machine itself") : String(0, "Brand-new, built from %s", zoneName).toStdString();
 			if (gTrip.mKind == Journey::DUEL)

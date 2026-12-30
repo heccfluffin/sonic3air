@@ -137,6 +137,10 @@ void OptionsConfig::buildSystem()
 			.addOption("25% of acts", 25)
 			.addOption("Every act", 100);
 
+		configBuilder.addSetting("Wawario Mode", option::N3DS_WAWARIO_MODE)
+			.addOption("Off", 0)
+			.addOption("Every boss is him", 1);
+
 		configBuilder.addSetting("Egg Robo Patrols", option::N3DS_EGG_ROBOS)
 			.addOption("Off", 0)
 			.addOption("Rare", 1)

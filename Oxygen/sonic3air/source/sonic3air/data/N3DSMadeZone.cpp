@@ -554,6 +554,12 @@ namespace n3ds
 			}
 		}
 
+		void swapOwnRom()
+		{
+			for (madeact::RomPatch& patch : gOwnRom)
+				std::swap_ranges(patch.mData.begin(), patch.mData.end(), emu().getRom() + patch.mAddress);
+		}
+
 		void restoreLimits()
 		{
 			if (gLimitsAddress != 0)
@@ -889,6 +895,7 @@ namespace n3ds
 				emulatorInterface.writeMemory8(0xffffeed2, 0xff);	// Mushroom Hill's own events, like the boss: they're at places that are something else here
 		}
 
+		void swapPatches()		{ swapOwnRom(); }
 		bool isAtGate(int x)	{ return gAct.isValid() && x >= gAct.mGateX && (gArena == Arena::NONE || gArena == Arena::OPEN); }
 		int getWidth()			{ return gAct.mGateX - gAct.mStartX; }
 		int getStartX()			{ return gAct.mStartX; }

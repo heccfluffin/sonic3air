@@ -735,7 +735,10 @@ void Game::onUpdateControls()
 		// The Act Machine isn't as serious as the other challenges: pranks are fine there, unless the player doesn't want that
 		const bool pranksAllowed = visitorsAllowed || (isChallengeModeActive() && n3ds::chaosmode::allowsPranks() && !racing && !rushing && (banished || n3ds::features::isOn(n3ds::features::Feature::MADE_ACT_PRANKS)));
 		const bool pranksInExtras = isChallengeModeActive() && !racing && !rushing && (!n3ds::chaosmode::isRunning() || (n3ds::chaosmode::allowsPranks() && n3ds::features::isOn(n3ds::features::Feature::MADE_ACT_PRANKS)));
-		n3ds::pranks::onControls(pranksAllowed, pranksInExtras);
+		// Wawario takes the last bosses' places as well: Hidden Palace, Lava Reef's boss act, Death Egg's finale and the Doomsday Zone
+		const uint8 zone = (uint8)(zoneAct >> 8);
+		const bool bossesInLastZones = isChallengeModeActive() && (zone == 0x0c || zone == 0x16 || zone == 0x17) && !n3ds::chaosmode::isRunning() && !racing && !rushing;
+		n3ds::pranks::onControls(pranksAllowed, pranksInExtras, bossesInLastZones);
 		n3ds::norbert::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !rushing && !banished, isChallengeModeActive() && !racing && !rushing, banished);
 		n3ds::partner::onControls(visitorsAllowed && !banished);
 		n3ds::petfollower::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !banished, visitorsAllowed);		// It comes along in challenges, but doesn't help

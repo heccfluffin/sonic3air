@@ -1044,7 +1044,7 @@ namespace n3ds
 						{ "TRAPS",	  "Traps! Best for people in a hurry.",				rgb(0xf04838), { PRANK_BANANA, PRANK_VINES, PRANK_SPRINGS, PRANK_WEIGHT, PRANK_HAND, PRANK_STRIKE } },
 						{ "VISITS",	  "Somebody comes by. Or many somebodies.",			rgb(0x40d070), { PRANK_VISIT, PRANK_BOUNCE, PRANK_KNUCKLES, PRANK_TIMBER, PRANK_BADNIKS, PRANK_BEES } },
 						{ "MAGIC",	  "Changes them, or where they are.",				rgb(0xb060f0), { PRANK_SHRINK, PRANK_SWAP, PRANK_BUTTONS, PRANK_RAIN, PRANK_WARP, PRANK_BANISH } },
-						{ "WA?!",	  "You've met him. Now it's their turn.",			rgb(0xe0d020), { PRANK_WAWARIO, PRANK_KICK, -1, -1, -1, -1 } }
+						{ "WA?!",	  "You've met him. Now it's their turn.",			rgb(0xe0d020), { PRANK_WAWARIO, PRANK_KICK, SHOWN_WAWARIO_BOSS, -1, -1, -1 } }
 					};
 					static_assert(NUM_PRANKS == 32, "Each prank needs a group");
 					return GROUPS[index];
@@ -1618,7 +1618,7 @@ namespace n3ds
 
 				void onTapped(const Button& button, const Vec2i& position)
 				{
-					const int index = button.mIndex;
+					int index = button.mIndex;
 					const int armed = mArmed;
 					mArmed = -1;
 					if (button.mAction == Action::PRANKS || button.mAction == Action::PRANK_GROUP || button.mAction == Action::EMOTE || button.mAction == Action::GIFT || button.mAction == Action::PRANK || button.mAction == Action::NEXT_PAGE)
@@ -1835,9 +1835,17 @@ namespace n3ds
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
 							}
+							if (index == friends::SHOWN_WAWARIO_BOSS && nullptr != other && !other->mNote.mKnowsWawarioBoss)
+							{
+								refuse(other->mNote.mName + " needs a newer build for that one.");
+								break;
+							}
+							const uint8 job = (index == friends::SHOWN_WAWARIO_BOSS) ? friends::WAWARIO_BOSS_JOB : 0;
+							if (index == friends::SHOWN_WAWARIO_BOSS)
+								index = friends::PRANK_WAWARIO;
 							const uint64 wait = friends::getPrankWait(target, (uint8)index);
 							const bool withCall = (index == friends::PRANK_VISIT || index == friends::PRANK_BOUNCE);		// Then it goes out during that
-							if (wait > 0 || (!withCall && !friends::sendPrank((uint8)index, target)))
+							if (wait > 0 || (!withCall && !friends::sendPrank((uint8)index, target, job)))
 							{
 								refuse((wait > 0) ? String(0, (index == friends::PRANK_BANISH) ? "The hole needs a break. Next banishment in %d:%02d." : "Let them calm down first. Next prank in %d:%02d.", (int)(wait / 60000), (int)(wait / 1000 % 60)).toStdString() : std::string("Too much is on its way already."));
 								break;
@@ -1848,7 +1856,7 @@ namespace n3ds
 								setStatus("Calling Robotnik... tap the phone to hang up.", rgb(0xffe060), 7.0f);
 								break;
 							}
-							addSentPrank((uint8)index, target);
+							addSentPrank((uint8)index, target, job);
 							gearsounds::play(Sound::SEND);
 							setStatus("Hehe... that's on its way to " + getNameOf(target) + ".", rgb(0xffe060));
 							break;
@@ -3287,7 +3295,7 @@ namespace n3ds
 						const bool golden = friends::isGolden(sent.mPrank, sent.mJob);
 						if (golden)
 							mDraw.drawPanel(Recti(RADAR_RECT.x + 4, y + 3, 20, 20), rgb(0xffc820), 120, 5);
-						mDraw.drawIcon((Icon)((int)Icon::PRANK_BOX + sent.mPrank), RADAR_RECT.x + 6, y + 5, (sent.mState == State::DODGED || sent.mState == State::LOST) ? 110 : 256);
+						mDraw.drawIcon((sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_BOSS_JOB) ? Icon::PRANK_WAWARIO_BOSS : (Icon)((int)Icon::PRANK_BOX + sent.mPrank), RADAR_RECT.x + 6, y + 5, (sent.mState == State::DODGED || sent.mState == State::LOST) ? 110 : 256);
 						static const char* const TEXTS[] = { "flying", "there! Any second...", "waits for a level", "GOT THEM! Hehe", "they dodged it!", "got lost", "arrived!" };
 						const uint32 COLORS[] = { rgb(0xffe060), rgb(0x60e0ff), rgb(0xffa040), rgb(0x60ff90), rgb(0xa0a8b8), rgb(0xff6050), rgb(0x60ff90) };
 						std::string text = TEXTS[(int)sent.mState];

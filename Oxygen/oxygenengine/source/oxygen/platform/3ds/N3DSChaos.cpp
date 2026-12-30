@@ -207,7 +207,7 @@ namespace n3ds
 					if (daily.mTheme == 2 && (daily.mSeed >> 20) % 2 == 0)
 						daily.mTheme = madeact::SNOW_ZONE;
 					if (daily.mTheme == 4 && (daily.mSeed >> 20) % 2 == 0)
-						daily.mTheme = madeact::TUNE_ZONE;
+						daily.mTheme = ((daily.mSeed >> 21) % 3 == 0) ? madeact::CASTLE_ZONE : madeact::TUNE_ZONE;
 					madeact::getTheme(daily.mTheme, daily.mZone, daily.mAct);
 				}
 				if (daily.mIsDoom)

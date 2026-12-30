@@ -27,7 +27,15 @@
 - Act Machine: The box with the parachute bombs sits in the ground now, not on top of it
 - Act Machine: No more gaps under the edges of cliffs in the Act Machine, and the pulley lift has the pole it climbs
 - Shop: Starting shields come in threes! 10 Play Coins for three of them, and only those you really get are used up. Bought it when it still cost 50? Then you have 15.
-- Pranks: Taking a break? Not while somebody's visiting. That START button looks tasty, too.
+
+## b170 | Dec 30, 2026
+- Pranks: Wawario wants to be the boss! It's in the WA?! group, for whoever has met him: he beats up a friend's boss and takes its place. A different fight in every zone, with moves he stole.
+- Pranks: He's in the finales, too! Death Egg in several rounds, and a race through space.
+- 3DS menu: Wawario Mode! Whoever has met him can switch it on in CHALLENGE: he beats up every boss, so you always fight HIM.
+- Act Machine: There's a castle now! Whoever has met its owner finds it in the list: a courtyard at night, a great hall with a giant clock, and HIM at the end.
+- Music: Six new songs! Themes for his small, big and last fights and for his race through space, and two for his castle, all of them on the Mega Drive's own sound chip.
+- Fixed: Wawario's song stops now! It went on for the rest of the level after his visit.
+- Pranks: No running away from Wawario. While he's there, the game can't be paused or left.
 
 ## b169 | Dec 30, 2026
 - Mods: "Not enough memory" is fixed! There was plenty left, just in too many small pieces. Big mods like Rouge turn on again, also after switching mods a few times.

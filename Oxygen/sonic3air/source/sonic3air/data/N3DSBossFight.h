@@ -14,6 +14,7 @@
 #include "sonic3air/data/N3DSDoom.h"
 #include "sonic3air/data/N3DSKnucklesShow.h"
 #include "sonic3air/data/N3DSPranks.h"
+#include "sonic3air/data/N3DSWawarioBoss.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 
 
@@ -23,7 +24,7 @@ namespace n3ds
 	// more don't), so a boss theme playing counts too
 	inline bool isBossFight()
 	{
-		if (EmulatorInterface::instance().readMemory8(0xfffff7aa) != 0)		// level.boss_encounter
+		if (EmulatorInterface::instance().readMemory8(0xfffff7aa) != 0 || wawarioboss::isRunning())		// level.boss_encounter
 			return true;
 		if (pranks::isFalseAlarm())		// Plays one of these themes itself, in any version
 			return false;

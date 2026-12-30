@@ -136,6 +136,21 @@ namespace n3ds
 			const size_t MAX_WAITING = 16;
 			const int MAX_TRIES = 6;
 			std::vector<Waiting> gWaiting;
+
+			// Wawario waits for a boss. That can take a while, and nothing else has to wait for it
+			struct BossVisit
+			{
+				bool mActive = false;
+				std::string mFrom;
+				uint64 mFromId = 0;
+				int mSeen = 0;			// How long the boss has been there
+				uint32 mKind = 0;
+				int mTries = 0;
+				bool mWasTold = false;
+			};
+			BossVisit gBossVisit;
+			uint32 gBossDone = 0;		// In this act, the one he's done with
+			uint16 gBossDoneIn = 0xffff;
 			int gWait = 0;				// Frames until the next one may start
 			int gCurrent = -1;			// The prank that's going on
 			int gFrames = 0;
@@ -2715,6 +2730,74 @@ namespace n3ds
 				RMX_LOG_INFO("Pranks: " << INFOS[gCurrent].mName << " has to wait");
 			}
 
+			void end();
+
+			// Returns whether he's at it
+			bool updateBossVisit(bool inLevel)
+			{
+				if (wawarioboss::isRunning())
+				{
+					const uint8 state = emu().readMemory8(0xffffb005);
+					if (!inLevel || (state != 0x02 && state != 0x04 && state != 0x06))
+					{
+						// Left, or lost. He's still there next time, for a while
+						wawarioboss::stop();
+						gBossVisit.mSeen = 0;
+						if (gBossVisit.mActive && ++gBossVisit.mTries >= 4)
+						{
+							gear::showNotice("Wawario", "got bored of winning. He went home!");
+							gBossVisit = BossVisit();
+						}
+						return false;
+					}
+					const bool wasBeaten = wawarioboss::isBeaten();
+					const bool goesOn = wawarioboss::update();
+					if (!wasBeaten && wawarioboss::isBeaten() && gBossVisit.mActive)
+						tell(friends::PRANK_WAWARIO, friends::PrankResult::DODGED, gBossVisit.mFromId);
+					if (!goesOn)
+					{
+						gBossDone = gBossVisit.mKind;
+						gBossDoneIn = emu().readMemory16(0xfffffe10);
+						gBossVisit = BossVisit();
+					}
+					return goesOn;
+				}
+				if (!inLevel || emu().readMemory16(0xfffffe10) != gBossDoneIn)
+					gBossDone = 0;
+				gBossDoneIn = emu().readMemory16(0xfffffe10);
+				// With his own mode on, nobody has to send him
+				const bool isMode = features::isOn(features::Feature::WAWARIO_MODE);
+				if ((!gBossVisit.mActive && !isMode) || !inLevel)
+					return false;
+				// (In the Doomsday Zone, it's always the zone itself that does the flying)
+				const uint8 locks = emu().readMemory8(0xffffb02e) & ((emu().readMemory8(0xfffffe10) == 0x0c) ? 0x80 : 0xff);
+				const bool free = (emu().readMemory8(0xffffb005) == 0x02 && locks == 0 && emu().readMemory16(0xfffff63a) == 0);
+				gBossVisit.mSeen = (free && isBossFight() && wawarioboss::isBossThere()) ? gBossVisit.mSeen + 1 : 0;
+				if (gBossVisit.mSeen < 60)
+					return false;
+				gBossVisit.mSeen = 0;
+				const uint32 kind = wawarioboss::getBossKind();
+				if (kind == gBossDone)
+					return false;
+				gBossVisit.mKind = kind;
+				if (gCurrent >= 0)
+				{
+					if (!gHappened && gFrames < 100000)
+						putBack();
+					end();
+				}
+				wawarioboss::start(true);
+				if (!wawarioboss::isRunning())
+					return false;
+				if (gBossVisit.mActive)
+					gear::showNotice(gBossVisit.mFrom, "sent you a NEW BOSS! Wawa.");
+				if (gBossVisit.mActive && !gBossVisit.mWasTold)
+					tell(friends::PRANK_WAWARIO, friends::PrankResult::WENT_OFF, gBossVisit.mFromId);
+				gBossVisit.mWasTold = true;
+				RMX_LOG_INFO("Pranks: Wawario takes over the boss, sent by " << (gBossVisit.mActive ? gBossVisit.mFrom : std::string("his own mode")));
+				return true;
+			}
+
 			void onHappened()
 			{
 				if (gHappened)
@@ -3433,11 +3516,15 @@ namespace n3ds
 
 		const char* getName(uint8 prank)
 		{
+			if (prank == friends::SHOWN_WAWARIO_BOSS)
+				return "Wawario, the boss";
 			return INFOS[std::min<size_t>(prank, friends::NUM_PRANKS - 1)].mName;
 		}
 
 		const char* getDescription(uint8 prank)
 		{
+			if (prank == friends::SHOWN_WAWARIO_BOSS)
+				return "He beats up their next boss. Then they have to fight HIM";
 			return INFOS[std::min<size_t>(prank, friends::NUM_PRANKS - 1)].mDescription;
 		}
 
@@ -3448,6 +3535,16 @@ namespace n3ds
 			if (prank == friends::PRANK_BOX)
 			{
 				giftdrop::add(giftdrop::SURPRISE, from);
+				return;
+			}
+			if (prank == friends::PRANK_WAWARIO && job == friends::WAWARIO_BOSS_JOB)
+			{
+				if (gBossVisit.mActive)
+					return;				// There's only one of him. Thankfully
+				gBossVisit = BossVisit();
+				gBossVisit.mActive = true;
+				gBossVisit.mFrom = from;
+				gBossVisit.mFromId = fromId;
 				return;
 			}
 			if (gWaiting.size() >= MAX_WAITING)
@@ -3478,7 +3575,10 @@ namespace n3ds
 				pranktools::setGameSpeed(1.0f);
 			}
 			if (!inGame)
+			{
 				gExtra = Extra();
+				wawarioboss::stop();
+			}
 
 			if (gAway.mActive && gAway.mComeBack && inGame)
 			{
@@ -3561,7 +3661,7 @@ namespace n3ds
 			return gCurrent == friends::PRANK_ALARM && emu().readMemory8(0xffffff91) == 0x2e && gMusicBefore != 0x2e;
 		}
 
-		void onControls(bool allowed, bool allowedInExtras)
+		void onControls(bool allowed, bool allowedInExtras, bool onlyBosses)
 		{
 			gPlaying = false;
 			characterswap::onControls(gCurrent == friends::PRANK_SWAP || norbert::isTakingOver());
@@ -3595,10 +3695,16 @@ namespace n3ds
 			}
 			if (emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && emu().readMemory16(0xfffff63a) == 0 && emu().readMemory8(0xffffb005) == 0x02)
 				countForRobotnik(allowed);
+			const bool isStarted = (emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0);		// global.level_started
+			const bool inLevel = allowed && isStarted;
+			if (updateBossVisit((allowed || onlyBosses) && isStarted))
+			{
+				gPlaying = true;
+				return;
+			}
 			if (gWaiting.empty() && gCurrent < 0 && !gMoved.mActive)
 				return;
 
-			const bool inLevel = allowed && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0;		// global.level_started
 			const uint8 state = emu().readMemory8(0xffffb005);
 			if (!inLevel || (state != 0x02 && state != 0x04))		// Normal or hurt
 			{
@@ -3844,6 +3950,11 @@ namespace n3ds
 
 		void onPostFrame()
 		{
+			if (wawarioboss::isRunning())
+			{
+				wawarioboss::draw();
+				return;
+			}
 			if (gExtra.mActive)
 			{
 				if (gExtra.mStarted)
@@ -3977,6 +4088,11 @@ namespace n3ds
 
 		void render(Drawer& drawer, int width, int height, bool playing)
 		{
+			if (playing && wawarioboss::isRunning())
+			{
+				wawarioboss::render(drawer, width, height);
+				return;
+			}
 			if (playing && gExtra.mActive && gExtra.mStarted)
 			{
 				wawarioland::renderChase(drawer, width, height);

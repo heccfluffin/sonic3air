@@ -223,7 +223,7 @@ namespace n3ds
 			std::vector<std::pair<int16_t, int16_t>> mBlockColumns;		// As with the pieces; those without any are always there
 
 			// The snow zone paints everything on its own, see "N3DSSnowZone"
-			enum class Snow : uint8_t { NONE = 0, FOREST, CAVE, GARDEN, BOX };		// The last two are the zone made of music
+			enum class Snow : uint8_t { NONE = 0, FOREST, CAVE, GARDEN, BOX, COURTYARD, TOWER };		// Two of them are the zone made of music, and the last two are the castle
 			Snow mSnow = Snow::NONE;
 			std::vector<uint8_t> mTiles;		// Patterns, 32 bytes each...
 			std::vector<uint16_t> mTileNumbers;	// ... and where they go
@@ -268,15 +268,19 @@ namespace n3ds
 		static const int ROBOTNIKLAND = 7;			// Carnival Night, under new management
 		static const uint8_t SNOW_MUSIC = 0x20;		// It gets the number of a song that only the Competition mode has, and that one is replaced while the act is there
 		static const int FIRST_LOOSE_SONG = 4;		// Of the ones made for this port: up to there, each belongs to an act of the zones below
-		static const int NUM_OWN_SONGS = 11;		// The last one is only for the radio
+		static const int NUM_OWN_SONGS = 13;		// After the loose ones, there's one that's only for the radio, and the last two belong to the castle
+		static const int NUM_LOOSE_SONGS = 6;
+		static const int CASTLE_SONG = 11;
 		static const int SNOW_ZONE = 8;				// Frostpine: IceCap's hills, but everything on them is new. A forest, then a cave
 		static const int TUNE_ZONE = 9;				// Chimewood: the same with Marble Garden's hills. A garden made of instruments, then the inside of a music box
+		static const int CASTLE_ZONE = 10;			// Wawario's: once more on Marble Garden's hills. A courtyard by night, then his clock tower, and he's waiting at the top
 		// Other places that borrow one of the game's acts, for the notes to friends as well
 		static const uint8_t CODE_GOLDEN_VAULT = 0xd0;
 		static const uint8_t CODE_ESCAPE_ZONE = 0xd1;
 		static const uint8_t CODE_NOWHERE = 0xd2;		// Prisons, see below
 		static const uint8_t CODE_TIME_OUT = 0xd3;
 		inline bool isMadeActCode(uint8_t code)  { return (code >= 0x80 && code <= 0xc0) || code >= 0xd8; }
+		inline bool isCastle(const std::string& name)  { return name == "WAWARIO CASTLE"; }
 		inline bool isRobotnikland(const std::string& name)  { return name == "ROBOTNIKLAND"; }
 		void getTheme(int index, uint8_t& zone, uint8_t& act);
 

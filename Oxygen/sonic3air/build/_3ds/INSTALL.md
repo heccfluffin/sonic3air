@@ -398,7 +398,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
   20,000 rings. Saved in `savedata/3ds_capsules.txt`.
 - **Act Machine:** builds a new act each time, from the pieces of a real one: Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden,
   Lava Reef, Death Egg, Robotnikland, his own theme park, or one of two zones that are made just for this port: Frostpine, a snowy forest and an ice cave, and Chimewood, a garden
-  made of instruments with piano keys as its ground, and the inside of a giant music box. The ground and the instruments there can be played. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
+  made of instruments with piano keys as its ground, and the inside of a giant music box. The ground and the instruments there can be played.
+  One more zone shows up in the list as "?????" until you've met its owner. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
   gaps to fall down. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
   balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Look for caves, too: a glimmer in the wall means that somebody hides in there. Each act has a name of its own, and a goal sign at the end. The game makes sure there's always a way through.
@@ -717,12 +718,14 @@ For the Standalone Characters Framework, press SELECT in an act to choose the ch
   - "Final Answer": the quiz song of Deltarune's chapter 3 (Toby Fox), the boss theme of Sonic 3, "2 Player vs." from Dr. Robotnik's Mean Bean Machine
     (David Javelosa), and the melody of "Ode to Shattered Illusions" from Sonic Before the Sequel (Falk)
   - Wawario's theme: the tune of "Mario, Luigi, Wario, Waluigi, Wawario and Wawaluigi", and the style of Knuckles' theme from Sonic & Knuckles
+  - His mini boss, boss and final boss themes: motifs of the mini-boss, act 2 boss and final boss themes of Sonic 3 & Knuckles, reworked. His race through space: those of the Doomsday Zone.
+    The two songs of his castle are new, apart from the knocks of his own theme
 - **Espio's sprites:** Geo the Fox, Deebs, Tanuke, Radth, Silverbolt, Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash, Cylent Nite, Sparks, Darkshrine,
   T0ms0nic, Fox Omega, Bonzai, Damien, Zach "Zin" Furr, Tails Fox, MKAmeX, Motoroach, Dolphman. Thank you!
 - **Trip's sprites:** "Trip, S3&K Style" by miniluv73, with credit to sleppyspirit, guerreroend, Selphy Geumja, zacky4209, emeraldbonus, benkoopa, sjett34, Tarkan809,
   \_sumgaiondicord, ritz_blitz09, kaching720, Rookie, deltaconduit, A+Start and SEGA. Thank you!
 - **The Sonic 1 badniks** of the badnik prank, in the style of Sonic 3: made by T.I.S. Thank you!
-- **Wawario** is a fan character, let in by heccfluffin. His sprites were made for this port, and his theme borrows melodies from a MIDI by
+- **Wawario** is a fan character, let in by heccfluffin. His sprites were made for this port (what he takes away from the bosses comes from your ROM), and his theme borrows melodies from a MIDI by
   [MrCheese_-](https://onlinesequencer.net/members/131317). Thank you!
 
 ## Troubleshooting

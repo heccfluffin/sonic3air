@@ -21,7 +21,7 @@ namespace n3ds
 		{
 			const char* FILE_PATH = "sdmc:/3ds/sonic3air/savedata/3ds_features.txt";
 			const int NUM = (int)Feature::_NUM;
-			const char* const KEYS[NUM] = { "extras", "sonic_gear", "challenges", "bank_alarm", "raids", "robotnik_pranks", "made_act_pranks", "update_notice", "save_buttons", "screenshots", "update_check" };
+			const char* const KEYS[NUM] = { "extras", "sonic_gear", "challenges", "bank_alarm", "raids", "robotnik_pranks", "made_act_pranks", "wawario_mode", "update_notice", "save_buttons", "screenshots", "update_check" };
 			bool gSwitches[NUM];
 			bool gSaved[NUM];			// As last loaded / saved
 			bool gLoaded = false;
@@ -31,6 +31,7 @@ namespace n3ds
 				gLoaded = true;
 				for (bool& on : gSwitches)
 					on = true;
+				gSwitches[(int)Feature::WAWARIO_MODE] = false;
 				FILE* file = fopen(FILE_PATH, "r");
 				if (nullptr != file)
 				{

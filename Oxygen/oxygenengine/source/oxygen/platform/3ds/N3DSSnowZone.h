@@ -22,6 +22,7 @@ namespace n3ds
 	{
 		// The zone made of music gets built in here as well, but with the looks from "N3DSTuneZone"
 		inline bool isTune(madeact::Act::Snow look)  { return look == madeact::Act::Snow::GARDEN || look == madeact::Act::Snow::BOX; }
+		inline bool isCastle(madeact::Act::Snow look)  { return look == madeact::Act::Snow::COURTYARD || look == madeact::Act::Snow::TOWER; }
 
 		static const int FIRST_BLOCK = 1;
 		static const int LAST_BLOCK = 0x2ff;
@@ -45,7 +46,8 @@ namespace n3ds
 			int mWidth = 0, mHeight = 0;
 			std::vector<uint32_t> mPixels;			// 0xaabbggrr
 		};
-		static const int NUM_DECORS = 9;			// For each of the two acts
+		static const int NUM_DECORS = 12;		// For each of the two acts. The last three are only in the castle
+		static const int NUM_USUAL_DECORS = 9;
 		static const int SNOWMAN = 8;				// Only in the forest
 		Picture paintDecor(int kind, madeact::Act::Snow look);	// Stands on the middle of its lower edge
 
