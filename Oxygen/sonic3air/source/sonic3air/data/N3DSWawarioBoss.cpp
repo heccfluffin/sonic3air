@@ -66,7 +66,7 @@ namespace n3ds
 			bool isBossCode(uint32 address)		{ return (address >= 0x068000 && address < 0x083c00) || (address >= 0x0884d0 && address < 0x088b00) || (address >= 0x08cf80 && address < 0x08d0c0); }		// Marble Garden's driller and Launch Base's first are further back
 
 			// The last ones are different: they don't count hits like the others, or it's somebody else who does it for them
-			const uint32 ROBOT = 0x07fd68, GETAWAY = 0x080160, DOOMSDAY = 0x0817da, RED_EYE = 0x07e0a6;
+			const uint32 ROBOT = 0x07fd68, GETAWAY = 0x080160, DOOMSDAY = 0x0817da, RED_EYE = 0x07e0a6, UPSIDE_DOWN = 0x07f0da, HEAT_ARMS = 0x078538;
 
 			bool isOnScreen(uint32 slot)
 			{
@@ -106,7 +106,9 @@ namespace n3ds
 						continue;
 					const uint8 hits = emu().readMemory8(slot + 0x29);
 					const uint8 collision = emu().readMemory8(slot + 0x28);
-					if (hits < 1 || hits > 14 || collision == 0 || (collision & 0xc0) != 0)
+					// Death Egg's second machine can't be touched by anybody but its own ball
+					const bool hurtsItself = (zoneAct == 0x0b01 && emu().readMemory32(slot) == UPSIDE_DOWN && emu().readMemory8(slot + 0x05) >= 0x04);
+					if (hits < 1 || hits > 14 || (collision == 0 && !hurtsItself) || (collision & 0xc0) != 0)
 						continue;
 					const float x = (float)emu().readMemory16(slot + 0x10) - getCamera().x;
 					const float y = (float)emu().readMemory16(slot + 0x14) - getCamera().y;
@@ -282,6 +284,23 @@ namespace n3ds
 					gParts.clear();
 					return;
 				}
+				if (zoneAct == 0x0900)
+				{
+					// Lava Reef's first has two arms, and they belong to what's in the lava below
+					uint32 owner = slot;
+					if (code != HEAT_ARMS)
+						owner = 0xffff0000 | emu().readMemory16(slot + 0x44);
+					if (emu().readMemory32(owner) == HEAT_ARMS)
+					{
+						emu().writeMemory8(owner + 0x20, 0);
+						emu().writeMemory8(owner + 0x28, 0);
+						emu().writeMemory8(owner + 0x29, 0);
+						callGameScript("fn078c60", owner);
+						RMX_LOG_INFO("Wawario: crashed into 078538");
+						gParts.clear();
+						return;
+					}
+				}
 				if (zoneAct == 0x0600)
 				{
 					for (const uint32 twin : twins)
@@ -301,7 +320,12 @@ namespace n3ds
 					emu().writeMemory8(slot + 0x44, 1);
 					emu().writeMemory8(slot + 0x45, 1);
 				}
-				if (zoneAct == 0x0901 || zoneAct == 0x1600)
+				if (code == UPSIDE_DOWN)
+				{
+					emu().writeMemory8(slot + 0x29, 1);
+					emu().writeMemory8(slot + 0x42, 1);				// That's what its ball does to it
+				}
+				else if (zoneAct == 0x0901 || zoneAct == 0x1600)
 				{
 					// Lava Reef's last machine only counts what its own spikes do to it
 					emu().writeMemory8(slot + 0x29, 1);
@@ -310,7 +334,12 @@ namespace n3ds
 				else
 				{
 					if (zoneAct == 0x0701)
-						emu().writeMemory8(slot + 0x38, emu().readMemory8(slot + 0x38) | 0x80);		// It wouldn't give up before the end of the forest
+					{
+						// It wouldn't give up before the end of the forest. If it never got to flee, the way there is still closed
+						if ((emu().readMemory8(slot + 0x38) & 0x80) == 0)
+							callGameScript("fn0760c4", slot);
+						emu().writeMemory8(slot + 0x38, emu().readMemory8(slot + 0x38) | 0x80);
+					}
 					emu().writeMemory8(slot + 0x25, emu().readMemory8(slot + 0x28));
 					emu().writeMemory8(slot + 0x28, 0);
 					emu().writeMemory8(slot + 0x29, (zoneAct == 0x0701) ? 1 : 0);
@@ -455,8 +484,8 @@ namespace n3ds
 			void getArena(float& outLeft, float& outRight)
 			{
 				const Vec2f camera = getCamera();
-				outLeft = std::max((float)emu().readMemory16(0xffffee14), camera.x - 60.0f) + 14.0f;
-				outRight = std::min((float)emu().readMemory16(0xffffee16) + getScreenWidth(), camera.x + getScreenWidth() + 60.0f) - 14.0f;
+				outLeft = std::max((float)emu().readMemory16(0xffffee14), camera.x - 6.0f) + 14.0f;
+				outRight = std::min((float)emu().readMemory16(0xffffee16) + getScreenWidth(), camera.x + getScreenWidth() + 6.0f) - 14.0f;
 				if (outRight - outLeft < 200.0f)
 				{
 					outLeft = camera.x + 14.0f;

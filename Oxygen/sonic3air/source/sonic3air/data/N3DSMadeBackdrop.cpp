@@ -13,6 +13,7 @@
 #include "sonic3air/data/N3DSMadeBackdrop.h"
 #include "sonic3air/data/N3DSCastleArt.h"
 #include "sonic3air/data/N3DSMadeMusic.h"
+#include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 
 #include "oxygen/application/video/VideoOut.h"
@@ -164,6 +165,8 @@ namespace n3ds
 
 			void prepareSnow(const Act& act)
 			{
+				// The castle's colors are in the place of Marble Garden's, and its columns should look like themselves
+				madezone::swapPatches();
 				castleart::connect();
 				for (int k = 0; k < snowzone::NUM_LAYERS; ++k)
 				{
@@ -182,6 +185,7 @@ namespace n3ds
 					setPicture(gDecorKeys[k], picture, Vec2i(picture.mWidth / 2, picture.mHeight));
 				}
 				castleart::release();
+				madezone::swapPatches();
 				gIsSnow = true;
 			}
 
