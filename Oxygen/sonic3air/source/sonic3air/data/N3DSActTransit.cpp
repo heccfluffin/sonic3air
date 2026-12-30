@@ -1324,7 +1324,7 @@ namespace n3ds
 						const Vec2f middle(gPlace.x + 64.0f, gGround - 24.0f + sinks);
 						const int turn = (t < 68) ? 4 : TURNS[std::min((t - 68) / 4, 19)];
 						drawIt(CANNON + turn, middle, IN_FRONT + 1);
-						drawIt(CANNON_FOOT, middle, IN_FRONT);
+						drawIt(CANNON_FOOT, middle, IN_FRONT + 2);		// The ball swings around the lamp on top of it, behind it
 					}
 					break;
 

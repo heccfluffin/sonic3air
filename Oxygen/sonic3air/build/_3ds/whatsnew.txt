@@ -4,35 +4,41 @@
 
 ## next | Dec 30, 2026
 - A NEW SONG BY CELI: Sweet Mountain! You can hear it in the Act Machine, and on the Egg Radio
-- EGGSPIONAGE, BIGGER: new layouts for every map, more room, an Angel Island map, and a SECURITY ROOM on each of them, with live screens
-- Every machine looks like the job you do there: ship's wheel, bird box, phone booth, balloon pump, telescope... New jobs: download something in one room, and upload it in another
-- Fewer meetings: spies have to wait longer between two captures, the CPUs too. The Viper's capsules melt almost twice as fast
-- "THERE WERE TWO OF ME!" Seen in two places at once? You can prove that it was the Morphling, and the CPUs check if it adds up. If you've said you're innocent and they've thrown you out anyway, they'll remember
-- Nobody was with you? CHECK THE LOG! The machines remember who has really worked there, and that counts like a witness. Spies can claim it, too... until somebody checks
-- Cornered? What you answer matters now. A good answer or real proof turns people around
-- SMARTER ANSWERS: the best one comes first, only what fits is offered, and it's always about the latest line. If nobody's talking to you, IDEAS has what you know that would help right now. A star marks the categories that fit
-- Spies see how good a lie is: a green tick, a yellow dot, or a red "!". The ones they believe bring XP
-- Detectives can tell what they've found: how old the capsule is, where the tracks lead, and if somebody took the vent
-- "MAYBE THEY'RE A JESTER?" You can say so when everyone's after somebody. And the Jester isn't that obvious anymore
-- FLICKIES GOT EMOJIS! Press SELECT. Only other Flickies can see them
-- Every hat has been drawn again, and sits where it belongs on every head
-- The map shows where the capsule was found
-- Wawario stays until YOU vote him out, and his song keeps playing. Talking to him has its own section
-- A new title screen for Eggspionage, in the style of the character select
-- ACT MACHINE: much more different ground, so you rarely see the same thing again. Walls you can break, platforms that fall apart, fewer monitors and rings, more to find
-- REAL UPPER ROUTES in the Act Machine: long paths with hills, loops and hanging rock, instead of rows of little platforms
-- LAVA REEF IS A CAVE now: chambers and low passages, Robotnik's TUBES to ride through the rock, conveyor pipes, fire out of nozzles and spiked balls on chains
-- A loading screen while an act is being made, in co-op as well
-- HICCUPS are fair now: they announce themselves ("UH OH"), and a jump of your own swallows them. They never come while you roll, crouch, charge a spin dash or push something, nor near spikes, badniks, loops or pits. And in the middle of one, you still have your real jump.
-- FIND THE RING: one of the three rounds hides it close to the start, one in the middle and one far away, in any order. It isn't always about 40 seconds away anymore.
-- PHOTOS in the Sonic Gear: scan the code with your phone, and all your L + R screenshots are there to save and share, with new ones popping up right away. Phone and 3DS have to be in the same Wi-Fi. Photos have both screens now, too!
-- Friends see when you're in Eggspionage or Hide and Seek: in the lobby, in a round or in a meeting, and on which map
-- The box with the parachute bombs sits in the ground now, not on top of it
-- CANCEL ALL: call back the pranks that are still on their way. And somebody whose 3DS doesn't answer no longer blocks the pranks for everybody else
-- The Wawario prank lasts. He does what he came for, and then a few more things. You'll get to know him well
-- No more gaps under the edges of cliffs in the Act Machine, and the pulley lift has the pole it climbs
-- MOD CHARACTERS: after a special stage, Wawario Land or LOAD STATE, the game goes on exactly where it was, even with several character mods on. And if a mod's script ever fails, it doesn't scramble the pictures anymore
-- The cannon at the end of an act stands in the middle of the picture, not at its edge
+- Eggspionage: new layouts for every map, more room, an Angel Island map, and a SECURITY ROOM on each of them, with live screens
+- Eggspionage: Every machine looks like the job you do there: ship's wheel, bird box, phone booth, balloon pump, telescope... New jobs: download something in one room, and upload it in another
+- Eggspionage: Fewer meetings: spies have to wait longer between two captures, the CPUs too. The Viper's capsules melt almost twice as fast
+- Eggspionage: "THERE WERE TWO OF ME!" Seen in two places at once? You can prove that it was the Morphling, and the CPUs check if it adds up. If you've said you're innocent and they've thrown you out anyway, they'll remember
+- Eggspionage: Nobody was with you? CHECK THE LOG! The machines remember who has really worked there, and that counts like a witness. Spies can claim it, too... until somebody checks
+- Eggspionage: Cornered? What you answer matters now. A good answer or real proof turns people around
+- Eggspionage: SMARTER ANSWERS: the best one comes first, only what fits is offered, and it's always about the latest line. If nobody's talking to you, IDEAS has what you know that would help right now. A star marks the categories that fit
+- Eggspionage: Spies see how good a lie is: a green tick, a yellow dot, or a red "!". The ones they believe bring XP
+- Eggspionage: Detectives can tell what they've found: how old the capsule is, where the tracks lead, and if somebody took the vent
+- Eggspionage: "MAYBE THEY'RE A JESTER?" You can say so when everyone's after somebody. And the Jester isn't that obvious anymore
+- Eggspionage: FLICKIES GOT EMOJIS! Press SELECT. Only other Flickies can see them
+- Eggspionage: Every hat has been drawn again, and sits where it belongs on every head
+- Eggspionage: The map shows where the capsule was found
+- Eggspionage: Wawario stays until YOU vote him out, and his song keeps playing. Talking to him has its own section
+- Eggspionage: A new title screen for Eggspionage, in the style of the character select
+- Act Machine: much more different ground, so you rarely see the same thing again. Walls you can break, platforms that fall apart, fewer monitors and rings, more to find
+- Act Machine: REAL UPPER ROUTES in the Act Machine: long paths with hills, loops and hanging rock, instead of rows of little platforms
+- Act Machine: LAVA REEF IS A CAVE now: chambers and low passages, Robotnik's TUBES to ride through the rock, conveyor pipes, fire out of nozzles and spiked balls on chains
+- Act Machine: A loading screen while an act is being made, in co-op as well
+- Act Machine: The box with the parachute bombs sits in the ground now, not on top of it
+- Act Machine: No more gaps under the edges of cliffs in the Act Machine, and the pulley lift has the pole it climbs
+
+## b168 | Dec 30, 2026
+- Pranks: CANCEL ALL! Calls back every prank that's still on its way.
+- Pranks: Nobody blocks the line anymore! If one friend's 3DS doesn't answer, the pranks for everybody else still go out.
+- Pranks: Wawario takes his time now. He does what he came for, and then a few more things. You'll get to know him well...
+- Mod characters: The game goes on right where it was. After a special stage, Wawario Land or LOAD STATE, even with several character mods on.
+- Mod characters: No more scrambled pictures after a script error in a mod.
+- Challenges: HICCUPS are fair now! You hear them coming ("UH OH"), and a jump of your own swallows them. They leave you alone while you roll or charge, and near spikes, badniks, loops and pits.
+- Challenges: Find the Ring hides it all over the act. One round close to the start, one in the middle and one far away, in any order.
+- PHOTOS ON YOUR PHONE! Open PHOTOS in the Sonic Gear and scan the code: all your L + R screenshots are there to save and share. The phone has to be in the same Wi-Fi. New photos have both screens!
+- Friends see what you're playing. In Eggspionage and Hide and Seek too: in the lobby, in a round or in a meeting, and on which map.
+- The cannon between two acts stands in the middle of the picture now, and its lamp is in front, as in Carnival Night.
+- Marble Garden in the Act Machine: the ground doesn't fall away at the end of some acts anymore.
+- What's New is easier to read! Headlines, colors for each topic, and Left / Right for the next build.
 
 ## b167 | Dec 30, 2026
 - WAWARIO RAPS! If he's at an Eggspionage meeting, there's a 30% chance that he grabs the microphone and performs a diss track about somebody. Nobody can say a word until he's done, and the clock waits for him, too

@@ -2068,18 +2068,26 @@ void N3DSMenu::update(float timeElapsed)
 	}
 	else if (mState == State::WHATSNEW)
 	{
-		// Up / Down a line, L / R (or Left / Right) a page; any other button back to the journal
+		// Up / Down a line, L / R a page, Left / Right a build; any other button back to the journal
 		const int pageLines = 14;
 		int scroll = mWhatsNewScroll;
 		if (keys.Down.justPressedOrRepeat())
 			++scroll;
 		if (keys.Up.justPressedOrRepeat())
 			--scroll;
-		if (keys.R.justPressedOrRepeat() || keys.Right.justPressedOrRepeat())
+		if (keys.R.justPressedOrRepeat())
 			scroll += pageLines;
-		if (keys.L.justPressedOrRepeat() || keys.Left.justPressedOrRepeat())
+		if (keys.L.justPressedOrRepeat())
 			scroll -= pageLines;
-		scroll = clamp(scroll, 0, std::max((int)mWhatsNewLines.size() - pageLines - 2, 0));
+		const bool next = keys.Right.justPressedOrRepeat();
+		if (next || keys.Left.justPressedOrRepeat())
+		{
+			// To the start of the next one, or back to the start of this one, and then of the one before it
+			do
+				scroll += next ? 1 : -1;
+			while (scroll > 0 && scroll < (int)mWhatsNewLines.size() && mWhatsNewLines[(size_t)scroll].mKind != WhatsNewLine::Kind::BUILD);
+		}
+		scroll = clamp(scroll, 0, getWhatsNewMaxScroll());
 		if (scroll != mWhatsNewScroll)
 		{
 			mWhatsNewScroll = scroll;
@@ -5385,27 +5393,92 @@ void N3DSMenu::renderStats(float alpha)
 
 void N3DSMenu::openWhatsNew()
 {
-	// Lay out the text once: a line per build (with its date), and its points wrapped to the page's width
+	typedef WhatsNewLine::Kind Kind;
+	// Lay out the text once: a line per build (with its date), and its points wrapped to the page's width. Several points about the same thing go together below a heading
 	mWhatsNewLines.clear();
-	const int textWidth = 352;
+	const int textWidth = 342;
+	const auto addText = [&](const std::string& text, Kind first, Kind others, int indent)
+	{
+		std::vector<std::string_view> lines;
+		utils::splitTextIntoLines(lines, text, (first == Kind::HEADLINE) ? global::mOxyfontSmall : global::mOxyfontTiny, textWidth - indent);
+		for (size_t k = 0; k < lines.size(); ++k)
+			mWhatsNewLines.push_back({ std::string(lines[k]), "", (k == 0) ? first : others, indent });
+	};
+	const auto addPoint = [&](const n3ds::whatsnew::Point& point, const std::string& headline, int indent)
+	{
+		if (headline.empty())
+		{
+			addText(point.mText, Kind::POINT, Kind::POINT_CONTINUED, indent);
+		}
+		else
+		{
+			addText(headline, Kind::HEADLINE, Kind::HEADLINE, indent);
+			addText(point.mText, Kind::POINT_CONTINUED, Kind::POINT_CONTINUED, indent);
+		}
+		mWhatsNewLines.push_back({ "", "", Kind::SMALL_GAP });
+	};
 	for (const n3ds::whatsnew::Entry& entry : n3ds::whatsnew::getEntries())
 	{
 		if (!mWhatsNewLines.empty())
-			mWhatsNewLines.push_back({ "", "", WhatsNewLine::Kind::GAP });
+			mWhatsNewLines.push_back({ "", "", Kind::GAP });
 		String build(entry.mBuild);
 		build.upperCase();
-		mWhatsNewLines.push_back({ build.toStdString(), entry.mDate, WhatsNewLine::Kind::BUILD });
+		mWhatsNewLines.push_back({ build.toStdString(), entry.mDate, Kind::BUILD });
+		std::vector<n3ds::whatsnew::Point> points;
 		for (const std::string& point : entry.mPoints)
+			points.push_back(n3ds::whatsnew::splitPoint(point));
+		for (size_t k = 0; k < points.size(); ++k)
 		{
-			std::vector<std::string_view> lines;
-			utils::splitTextIntoLines(lines, point, global::mOxyfontTiny, textWidth - 10);
-			for (size_t k = 0; k < lines.size(); ++k)
-				mWhatsNewLines.push_back({ std::string(lines[k]), "", (k == 0) ? WhatsNewLine::Kind::POINT : WhatsNewLine::Kind::POINT_CONTINUED });
+			const n3ds::whatsnew::Point& point = points[k];
+			const auto isSame = [&](const n3ds::whatsnew::Point& other) { return other.mTopic == point.mTopic; };
+			if (point.mTopic.empty() || std::count_if(points.begin(), points.end(), isSame) < 2)
+			{
+				// "CANCEL ALL: ..." makes a fine headline
+				if (point.mTopic.empty() || point.mHeadline.empty())
+					addPoint(point, point.mTopic.empty() ? point.mHeadline : point.mTopic, 0);
+				else
+					addPoint(point, point.mTopic + ": " + point.mHeadline, 0);
+				continue;
+			}
+			if (std::any_of(points.begin(), points.begin() + (ptrdiff_t)k, isSame))
+				continue;			// It's there already, with the first one
+			mWhatsNewLines.push_back({ point.mTopic, "", Kind::TOPIC });
+			for (size_t i = k; i < points.size(); ++i)
+			{
+				if (isSame(points[i]))
+					addPoint(points[i], points[i].mHeadline, 8);
+			}
 		}
 	}
 	mWhatsNewScroll = 0;
 	n3ds::whatsnew::dismissUpdateNotice();
 	mState = State::WHATSNEW;
+}
+
+int N3DSMenu::getWhatsNewHeight(size_t line) const
+{
+	switch (mWhatsNewLines[line].mKind)
+	{
+		case WhatsNewLine::Kind::BUILD:		 return 18;
+		case WhatsNewLine::Kind::TOPIC:		 return 17;
+		case WhatsNewLine::Kind::HEADLINE:	 return 12;
+		case WhatsNewLine::Kind::SMALL_GAP:	 return 5;
+		case WhatsNewLine::Kind::GAP:		 return 8;
+		default:							 return 11;
+	}
+}
+
+int N3DSMenu::getWhatsNewMaxScroll() const
+{
+	// So the last line ends at the bottom of the page
+	int height = 0;
+	for (int k = (int)mWhatsNewLines.size() - 1; k >= 0; --k)
+	{
+		height += getWhatsNewHeight((size_t)k);
+		if (height > 196)
+			return k + 1;
+	}
+	return 0;
 }
 
 void N3DSMenu::renderWhatsNew(float alpha)
@@ -5416,47 +5489,74 @@ void N3DSMenu::renderWhatsNew(float alpha)
 	drawer.drawRect(Recti(0, 0, (int)mRect.width, (int)mRect.height), Color(0.0f, 0.0f, 0.0f, 0.6f * alpha));
 	const Recti box(8, 6, 384, 228);
 	drawer.drawRect(Recti(box.x - 2, box.y - 2, box.width + 4, box.height + 4), Color(0.6f, 0.8f, 1.0f, alpha));
-	drawer.drawRect(box, Color(0.02f, 0.1f, 0.35f, alpha));
-	drawer.printText(global::mSonicFontB, Recti(200, box.y + 8, 0, 10), "WHAT'S NEW", 5, Color(1.0f, 1.0f, 1.0f, alpha));
-	drawer.printText(global::mOxyfontSmall, Recti(box.x + box.width - 10, box.y + 8, 0, 10), "B: Back", 3, Color(1.0f, 1.0f, 1.0f, alpha));
+	drawer.drawRect(box, Color(0.02f, 0.07f, 0.25f, alpha));
+	drawer.drawRect(Recti(box.x, box.y, box.width, 22), Color(0.05f, 0.18f, 0.5f, alpha));
+	drawer.printText(global::mSonicFontB, Recti(200, box.y + 7, 0, 10), "WHAT'S NEW", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+	drawer.printText(global::mOxyfontSmall, Recti(box.x + box.width - 10, box.y + 6, 0, 10), "B: Back", 3, Color(1.0f, 1.0f, 1.0f, alpha));
 
-	const Recti textArea(box.x + 12, box.y + 26, box.width - 24, box.height - 32);
+	// Which build this is, also when its heading is far above. Left and right go to the ones next to it
+	for (int k = std::min(mWhatsNewScroll, (int)mWhatsNewLines.size() - 1); k >= 0; --k)
+	{
+		if (mWhatsNewLines[(size_t)k].mKind == WhatsNewLine::Kind::BUILD)
+		{
+			drawer.printText(global::mOxyfontSmall, Recti(box.x + 10, box.y + 6, 0, 10), "< " + mWhatsNewLines[(size_t)k].mText + " >", 1, Color(1.0f, 0.85f, 0.2f, alpha));
+			break;
+		}
+	}
+
+	const Recti textArea(box.x + 12, box.y + 27, box.width - 24, box.height - 32);
 	drawer.pushScissor(textArea);
 	int py = textArea.y;
 	for (size_t k = (size_t)std::max(mWhatsNewScroll, 0); k < mWhatsNewLines.size() && py < textArea.y + textArea.height; ++k)
 	{
 		const WhatsNewLine& line = mWhatsNewLines[k];
+		const int px = textArea.x + 10 + line.mIndent;
 		switch (line.mKind)
 		{
 			case WhatsNewLine::Kind::BUILD:
-				drawer.drawRect(Recti(textArea.x, py + 12, textArea.width - 8, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
+				drawer.drawRect(Recti(textArea.x, py + 13, textArea.width - 8, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
 				drawer.printText(global::mOxyfontSmall, Recti(textArea.x, py + 1, 0, 10), line.mText, 1, Color(1.0f, 0.85f, 0.2f, alpha));
 				drawer.printText(global::mOxyfontTiny, Recti(textArea.x + textArea.width - 8, py + 2, 0, 10), line.mRightText, 3, Color(0.7f, 0.75f, 0.85f, alpha));
-				py += 15;
+				break;
+			case WhatsNewLine::Kind::TOPIC:
+			{
+				// Each has a color of its own, always the same one
+				static const uint32 COLORS[8] = { 0x8a4fe0, 0x2f9e4a, 0xd0443c, 0x2f7fe0, 0xd07a1c, 0x1c9c9c, 0xc84a9a, 0x6a7a2c };
+				uint32 sum = 0;
+				for (const char letter : line.mText)
+					sum = sum * 7 + (uint8)letter;
+				const uint32 rgb = COLORS[sum % 8];
+				const Color color((float)((rgb >> 16) & 0xff) / 255.0f, (float)((rgb >> 8) & 0xff) / 255.0f, (float)(rgb & 0xff) / 255.0f, alpha);
+				drawer.drawRect(Recti(textArea.x, py, textArea.width - 8, 13), Color(color.r, color.g, color.b, alpha * 0.45f));
+				drawer.drawRect(Recti(textArea.x, py, 4, 13), color);
+				drawer.printText(global::mOxyfontSmall, Recti(textArea.x + 10, py + 1, 0, 10), line.mText, 1, Color(1.0f, 1.0f, 1.0f, alpha));
+				break;
+			}
+			case WhatsNewLine::Kind::HEADLINE:
+				if (k == 0 || mWhatsNewLines[k - 1].mKind != WhatsNewLine::Kind::HEADLINE)
+					drawSparkle(drawer, px - 7, py + 5, 1, Color(0.6f, 0.9f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontSmall, Recti(px, py, 0, 10), line.mText, 1, Color(1.0f, 0.92f, 0.55f, alpha));
 				break;
 			case WhatsNewLine::Kind::POINT:
-				drawSparkle(drawer, textArea.x + 3, py + 5, 1, Color(0.6f, 0.9f, 1.0f, alpha));
-				drawer.printText(global::mOxyfontTiny, Recti(textArea.x + 10, py, 0, 10), line.mText, 1, Color(1.0f, 1.0f, 1.0f, alpha));
-				py += 11;
+				drawSparkle(drawer, px - 7, py + 5, 1, Color(0.6f, 0.9f, 1.0f, alpha));
+				drawer.printText(global::mOxyfontTiny, Recti(px, py, 0, 10), line.mText, 1, Color(0.88f, 0.93f, 1.0f, alpha));
 				break;
 			case WhatsNewLine::Kind::POINT_CONTINUED:
-				drawer.printText(global::mOxyfontTiny, Recti(textArea.x + 10, py, 0, 10), line.mText, 1, Color(1.0f, 1.0f, 1.0f, alpha));
-				py += 11;
+				drawer.printText(global::mOxyfontTiny, Recti(px, py, 0, 10), line.mText, 1, Color(0.88f, 0.93f, 1.0f, alpha));
 				break;
-			case WhatsNewLine::Kind::GAP:
-				py += 6;
+			default:
 				break;
 		}
+		py += getWhatsNewHeight(k);
 	}
 	drawer.popScissor();
 
 	// Scroll bar on the right, when there's more than fits
-	const int lines = (int)mWhatsNewLines.size();
-	if (lines > 16)
+	const int maxScroll = getWhatsNewMaxScroll();
+	if (maxScroll > 0)
 	{
 		const int barHeight = textArea.height;
-		const int thumbHeight = std::max(12, barHeight * 16 / lines);
-		const int maxScroll = std::max(lines - 16, 1);
+		const int thumbHeight = std::max(12, barHeight * 16 / (maxScroll + 16));
 		const int thumbY = textArea.y + (barHeight - thumbHeight) * std::min(mWhatsNewScroll, maxScroll) / maxScroll;
 		drawer.drawRect(Recti(textArea.x + textArea.width - 3, textArea.y, 3, barHeight), Color(0.2f, 0.3f, 0.5f, alpha));
 		drawer.drawRect(Recti(textArea.x + textArea.width - 3, thumbY, 3, thumbHeight), Color(0.6f, 0.9f, 1.0f, alpha));

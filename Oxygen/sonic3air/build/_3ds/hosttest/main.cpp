@@ -3067,6 +3067,14 @@ void check(bool condition, const std::string& what)
 		check(parseInfo(content, info) && info.mBuild == 9000 && info.mLabel == "b9000-1234567" && info.mCia.mSize == 3 && info.m3dsx.mSize == 5, "CI's update.txt can be read " + made);
 		check(info.mCia.mHash.length() == 64 && info.mCia.mHash != info.m3dsx.mHash && info.mNews.size() == 6 && !info.mNews[0].mPoints.empty(), "... with the hashes, and what's new in " + std::to_string(info.mNews.size()) + " builds");
 		check(content.size() < 40 * 1024, "... it's small: " + std::to_string(content.size()) + " bytes");
+		{
+			using n3ds::whatsnew::splitPoint;
+			const n3ds::whatsnew::Point one = splitPoint("Eggspionage: levels and hats! Every round brings XP.");
+			const n3ds::whatsnew::Point two = splitPoint("Friends see it. All of them");
+			const n3ds::whatsnew::Point three = splitPoint("Say \"No! Never!\" to them, and it's over: really");
+			check(one.mTopic == "Eggspionage" && one.mHeadline == "Levels and hats!" && one.mText == "Every round brings XP." && two.mTopic.empty() && two.mHeadline == "Friends see it" && two.mText == "All of them" &&
+				  three.mTopic.empty() && three.mHeadline.empty() && three.mText.length() == 47, "What's New: points with topics and headlines");
+		}
 		const std::vector<n3ds::whatsnew::Entry> all = getNewsSince(info, 1);
 		check(all.size() == info.mNews.size() && getNewsSince(info, 9000).empty(), "all of the news for an old build, none for the same one");
 

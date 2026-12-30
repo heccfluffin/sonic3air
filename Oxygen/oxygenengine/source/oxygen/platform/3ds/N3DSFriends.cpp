@@ -629,7 +629,7 @@ namespace n3ds
 			const int map = (note.mAct & 15) - 1;
 			const std::string where = (map >= 0 && map < spygame::NUM_MAPS) ? (std::string(": ") + spygame::getMap(map).mName) : std::string();
 			static const char* const TEXTS[2][4] = { { "Eggspionage: in the lobby", "Eggspionage", "Eggspionage: in a MEETING", "Eggspionage: round over" },
-													 { "Hide and seek: in the lobby", "Hide and seek", "Hide and seek", "Hide and seek: round over" } };
+													 { "Hide & seek: in the lobby", "Hide & seek", "Hide & seek", "Hide & seek: round over" } };
 			const int round = (note.mAct >> 4) & 3;
 			return TEXTS[isHunt ? 1 : 0][round] + ((round == 1 || (isHunt && round == 2)) ? where : std::string());
 		}

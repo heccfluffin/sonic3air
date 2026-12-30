@@ -204,10 +204,13 @@ private:
 	{
 		std::string mText;
 		std::string mRightText;		// The date, next to a build
-		enum class Kind { BUILD, POINT, POINT_CONTINUED, GAP } mKind = Kind::POINT;
+		enum class Kind { BUILD, TOPIC, HEADLINE, POINT, POINT_CONTINUED, SMALL_GAP, GAP } mKind = Kind::POINT;
+		int mIndent = 0;
 	};
 	std::vector<WhatsNewLine> mWhatsNewLines;
 	int mWhatsNewScroll = 0;
+	int getWhatsNewHeight(size_t line) const;
+	int getWhatsNewMaxScroll() const;
 
 	DrawerTexture mSparkTextures[3];
 	bool mHasSparkTextures = false;

@@ -290,7 +290,7 @@ namespace n3ds
 			void addTo(Note& mine) const;
 			bool isBusy() const  { return !mOutbox.empty(); }
 			bool isWaitingForReceipt() const;		// For something that's only for one friend
-			void nextTurn()  { ++mTurn; }			// Before each time on the air
+			void nextTurn()  { mTurn += MAX_MESSAGES - 1; }			// Before each time on the air
 			bool takeReceived(Received& outReceived);
 			size_t getNumReceived() const  { return mReceived.size(); }
 			bool takeDelivery(Delivery& outDelivery);
