@@ -25,6 +25,7 @@ namespace n3ds
 		bool update();						// Before each frame of the game. False once it's all over
 		bool isRunning();
 		bool isBeaten();
+		bool isMoreToCome();		// He runs from this one, only to be back for the next part (Death Egg's last boss)
 		void draw();						// After it, in the level
 		void render(Drawer& drawer, int width, int height);		// On top of everything
 		void stop();						// Everything's back in its place

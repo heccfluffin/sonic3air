@@ -2752,13 +2752,16 @@ namespace n3ds
 					}
 					const bool wasBeaten = wawarioboss::isBeaten();
 					const bool goesOn = wawarioboss::update();
-					if (!wasBeaten && wawarioboss::isBeaten() && gBossVisit.mActive)
+					if (!wasBeaten && wawarioboss::isBeaten() && gBossVisit.mActive && !wawarioboss::isMoreToCome())
 						tell(friends::PRANK_WAWARIO, friends::PrankResult::DODGED, gBossVisit.mFromId);
 					if (!goesOn)
 					{
 						gBossDone = gBossVisit.mKind;
 						gBossDoneIn = emu().readMemory16(0xfffffe10);
-						gBossVisit = BossVisit();
+						gBossVisit.mSeen = 0;
+						gBossVisit.mTries = 0;
+						if (!wawarioboss::isMoreToCome())
+							gBossVisit = BossVisit();
 					}
 					return goesOn;
 				}
@@ -2769,10 +2772,11 @@ namespace n3ds
 				const bool isMode = features::isOn(features::Feature::WAWARIO_MODE);
 				if ((!gBossVisit.mActive && !isMode) || !inLevel)
 					return false;
-				// (In the Doomsday Zone, it's always the zone itself that does the flying)
-				const uint8 locks = emu().readMemory8(0xffffb02e) & ((emu().readMemory8(0xfffffe10) == 0x0c) ? 0x80 : 0xff);
+				// (In the Doomsday Zone, it's always the zone itself that does the flying, and at the end of Marble Garden, Tails does)
+				const bool getsCarried = (emu().readMemory8(0xfffffe10) == 0x0c || emu().readMemory16(0xfffffe10) == 0x0201);
+				const uint8 locks = emu().readMemory8(0xffffb02e) & (getsCarried ? 0x80 : 0xff);
 				const bool free = (emu().readMemory8(0xffffb005) == 0x02 && locks == 0 && emu().readMemory16(0xfffff63a) == 0);
-				gBossVisit.mSeen = (free && isBossFight() && wawarioboss::isBossThere()) ? gBossVisit.mSeen + 1 : 0;
+				gBossVisit.mSeen = (free && (isBossFight() || emu().readMemory16(0xfffffe10) == 0x1700) && wawarioboss::isBossThere()) ? gBossVisit.mSeen + 1 : 0;
 				if (gBossVisit.mSeen < 60)
 					return false;
 				gBossVisit.mSeen = 0;
@@ -2789,7 +2793,7 @@ namespace n3ds
 				wawarioboss::start(true);
 				if (!wawarioboss::isRunning())
 					return false;
-				if (gBossVisit.mActive)
+				if (gBossVisit.mActive && gBossDone == 0)
 					gear::showNotice(gBossVisit.mFrom, "sent you a NEW BOSS! Wawa.");
 				if (gBossVisit.mActive && !gBossVisit.mWasTold)
 					tell(friends::PRANK_WAWARIO, friends::PrankResult::WENT_OFF, gBossVisit.mFromId);
