@@ -724,6 +724,24 @@ namespace n3ds
 					"................",
 					"................"
 				},
+				{	// PRANK_WAWARIO_BOSS: him, with a crown he's made himself
+					"..Y...Y...Y.....",
+					"..YY.YYY.YY.....",
+					"..YYYYYYYYY.....",
+					"..YRYYBYYRY.....",
+					".KKKKKKKKKKK....",
+					".KSKKKSKKKSK.KKK",
+					"..KSSSSSSSK.KWWW",
+					".KKKSSSSKKK.KWWW",
+					"KKKKKSSKKKKKKWWW",
+					".KKSSKKKSKKKSWWW",
+					"..KSRRRRRSKSSKWW",
+					"..KSRWWWRSKSK.KK",
+					"...KSRRRSKKK....",
+					"....KKKKK.......",
+					"................",
+					"................"
+				},
 				{	// PARTNER: two are more fun
 					"................",
 					"...KKKK.........",

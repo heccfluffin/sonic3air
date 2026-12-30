@@ -275,6 +275,54 @@ uint64 AudioOut::prepareWawarioMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareWawarioBossMusic()
+{
+	static const std::string SONG_KEY = "n3ds_wawaboss_music";
+#if defined(PLATFORM_3DS)
+	// And when he's the boss. See build/_3ds/music/wawaboss.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:wawaboss", 0x19, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
+uint64 AudioOut::prepareWawarioFinalMusic()
+{
+	static const std::string SONG_KEY = "n3ds_wawafinal_music";
+#if defined(PLATFORM_3DS)
+	// And when he's the very last boss. See build/_3ds/music/wawafinal.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:wawafinal", 0x30, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
+uint64 AudioOut::prepareWawarioDoomsdayMusic()
+{
+	static const std::string SONG_KEY = "n3ds_wawadoom_music";
+#if defined(PLATFORM_3DS)
+	// And up in space. See build/_3ds/music/wawadoom.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:wawadoom", 0x31, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
 uint64 AudioOut::prepareWawaRap(int track)
 {
 	// His diss tracks, see build/_3ds/music/wawaraps.py

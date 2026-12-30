@@ -115,7 +115,7 @@ namespace n3ds
 			data[73] = note.mTeamDay;
 			for (int k = 0; k < 3; ++k)
 				put(&data[172 + k * 2], note.mTeamProgress[k], 2);
-			data[193] = (note.mKnowsPartners ? 1 : 0) | (note.mKnowsPrankNews ? 2 : 0) | (note.mKnowsMoreJobs ? 4 : 0) | (note.mKnowsGolden ? 8 : 0) | (note.mKnowsMischief ? 16 : 0) | (note.mKnowsWawario ? 32 : 0) | (note.mKnowsKick ? 64 : 0);
+			data[193] = (note.mKnowsPartners ? 1 : 0) | (note.mKnowsPrankNews ? 2 : 0) | (note.mKnowsMoreJobs ? 4 : 0) | (note.mKnowsGolden ? 8 : 0) | (note.mKnowsMischief ? 16 : 0) | (note.mKnowsWawario ? 32 : 0) | (note.mKnowsKick ? 64 : 0) | (note.mKnowsWawarioBoss ? 128 : 0);
 			put(&data[194], note.mBuild, 2);
 			if (note.mLook.isSet())
 			{
@@ -196,6 +196,7 @@ namespace n3ds
 					note.mKnowsMischief = (data[193] & 16) != 0;
 					note.mKnowsWawario = (data[193] & 32) != 0;
 					note.mKnowsKick = (data[193] & 64) != 0;
+					note.mKnowsWawarioBoss = (data[193] & 128) != 0;
 					note.mKnowsPrankNews = (data[193] & 2) != 0;
 				}
 				if (size >= B141_NOTE_SIZE)
@@ -340,6 +341,7 @@ namespace n3ds
 					other.mNote.mKnowsMischief = before.mKnowsMischief;
 					other.mNote.mKnowsWawario = before.mKnowsWawario;
 					other.mNote.mKnowsKick = before.mKnowsKick;
+					other.mNote.mKnowsWawarioBoss = before.mKnowsWawarioBoss;
 					other.mNote.mKnowsPrankNews = before.mKnowsPrankNews;
 					other.mNote.mBuild = before.mBuild;
 					other.mNote.mTakesRaids = before.mTakesRaids;
@@ -1172,6 +1174,7 @@ namespace n3ds
 				gMine.mKnowsMischief = true;
 				gMine.mKnowsWawario = true;
 				gMine.mKnowsKick = true;
+				gMine.mKnowsWawarioBoss = true;
 				gMine.mKnowsPrankNews = true;
 				gMine.mBuild = (uint16_t)updater::getOwnBuild();
 				gMine.mTakesRaids = gear && features::isOn(features::Feature::RAIDS);

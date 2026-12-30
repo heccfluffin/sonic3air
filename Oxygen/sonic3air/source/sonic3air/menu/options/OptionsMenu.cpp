@@ -21,6 +21,7 @@
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
+	#include "oxygen/platform/3ds/N3DSSpyGame.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #endif
@@ -161,6 +162,7 @@ OptionsMenu::OptionsMenu(MenuBackground& menuBackground) :
 		setupOptionEntryBool(option::N3DS_ROBOTNIK_PRANKS,		&n3ds::features::getSwitch(Feature::ROBOTNIK_PRANKS));
 		setupOptionEntryBool(option::N3DS_MADE_ACT_PRANKS,		&n3ds::features::getSwitch(Feature::MADE_ACT_PRANKS));
 		setupOptionEntryBool(option::N3DS_RAIDS,				&n3ds::features::getSwitch(Feature::RAIDS));
+		setupOptionEntryBool(option::N3DS_WAWARIO_MODE,			&n3ds::features::getSwitch(Feature::WAWARIO_MODE));
 		setupOptionEntryBool(option::N3DS_UPDATE_NOTICE,		&n3ds::features::getSwitch(Feature::UPDATE_NOTICE));
 		setupOptionEntryBool(option::N3DS_SAVE_BUTTONS,			&n3ds::features::getSwitch(Feature::SAVE_BUTTONS));
 		setupOptionEntryBool(option::N3DS_SCREENSHOTS,			&n3ds::features::getSwitch(Feature::SCREENSHOTS));
@@ -1070,6 +1072,7 @@ void OptionsMenu::refresh3DSOptions()
 	{
 		mOptionEntries[extra].mGameMenuEntry->setVisible(extras);
 	}
+	mOptionEntries[option::N3DS_WAWARIO_MODE].mGameMenuEntry->setVisible(extras && n3ds::spygame::getRecord().mVisits > 0);		// Nobody has to know before they've met him
 }
 #endif
 
