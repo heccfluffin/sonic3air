@@ -344,13 +344,7 @@ namespace n3ds
 									break;
 								}
 								default:
-								{
-									// It's the air that does it. A bit of light in it
-									const Near near = findNearest(ride, placeX, placeY + (float)BODY, 0, 1);
-									if (near.mDistance < 17.0f && near.mPart == 0 && placeY < (float)ride.mPath[0].mY)
-										paint.tint(x, y, (getMapIndex() == 6) ? rgb(0x58c0ff) : rgb(0xd8f8ff), (near.mDistance > 14.0f) ? 40 : (getMapIndex() == 6) ? 130 : 60);
-									break;
-								}
+									break;		// It's the air (or the water) that does it
 							}
 						}
 					}
