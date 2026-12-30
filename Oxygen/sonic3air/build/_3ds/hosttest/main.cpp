@@ -7018,7 +7018,7 @@ static void spyRounds()
 						for (const Job& job : me.mJobs)
 						{
 							if (!job.mDone && station < 0)
-								station = job.mStation;
+								station = (job.mIsLoaded && job.mNext >= 0) ? job.mNext : job.mStation;
 						}
 						if (station >= 0)
 						{
