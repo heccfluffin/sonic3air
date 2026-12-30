@@ -29,6 +29,11 @@ namespace n3ds
 		// What these mods need, empty if it's nothing. That's known from the names of their functions
 		std::string getScript(const std::vector<lemon::Module*>& modules);
 
+		// Before a mod's file gets compiled, so its place among the others doesn't matter as much. True if there was something to change:
+		//  - Amy Galore: lets other mods' characters through where that got forgotten
+		//  - With the Extra Character Framework below ("hasNewFramework"): MISC mods made for an older version of it get today's names of what they use
+		bool fixSource(const std::string& modID, bool hasNewFramework, std::string& content);
+
 		// The compiler reads it from the SD card. Returns the file name, or nothing if that didn't work
 		std::wstring writeScript(const std::string& script);
 	}

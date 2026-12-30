@@ -706,6 +706,24 @@ namespace n3ds
 					"....KKKKKKK.....",
 					"................"
 				},
+				{	// PRANK_KICK: a boot, and where it leads to
+					"................",
+					"..........KKKK..",
+					".........KYYYYK.",
+					"........KYWKKYYK",
+					"KKKK....KYK..KYK",
+					"KBBK....KYK..KYK",
+					"KBBK..R.KYK..KYK",
+					"KBBK....KYK..KYK",
+					"KBBK.RR.KYK..KYK",
+					"KBBKK...KYYKKYYK",
+					"KOOOOKK..KYYYYK.",
+					"KOOOOOOK..KKKK..",
+					"KOOOOOOK........",
+					"KKKKKKKK........",
+					"................",
+					"................"
+				},
 				{	// PARTNER: two are more fun
 					"................",
 					"...KKKK.........",

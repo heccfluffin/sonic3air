@@ -23,7 +23,7 @@ namespace n3ds
 		// ----- In a bonus stage or the Blue Spheres -----
 
 		enum class Chase { GOES_ON, CAUGHT, GAVE_UP };
-		void startChase(bool isBlueSpheres);
+		void startChase(bool isBlueSpheres, bool isKick = false);		// The second one: he makes everything blue, and there's no way to dodge him
 		Chase updateChase();			// Before each frame of the game
 		void drawChase();				// After it
 		bool updateCaught();			// After he's got them, false once it's time to go

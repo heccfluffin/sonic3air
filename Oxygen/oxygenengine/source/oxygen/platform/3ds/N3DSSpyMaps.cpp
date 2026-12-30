@@ -728,12 +728,6 @@ namespace n3ds
 				{ 15, at(0, 104), 11 },
 				{ 18, at(3, 192), 9 }
 			};
-			const Wall HYDRO_WALLS[] =
-			{
-				{ 1, 3 },
-				{ 3, 2 },
-				{ 2, 2 }
-			};
 			const Ride HYDRO_RIDES[] =
 			{
 				{ RideKind::SLIDE, false, 4, { { at(3, 44), down(0, FLOOR_Y) }, { at(2, 386), down(0, FLOOR_Y) }, { at(2, 130), down(1, FLOOR_Y) }, { at(2, 104), down(1, FLOOR_Y) } } },
@@ -1238,7 +1232,7 @@ namespace n3ds
 				{
 					"Hydrocity",
 					"A geyser up the middle, and slides down",
-					4, 5, HYDRO_ROOMS, LIST(HYDRO_PLATFORMS), LIST(HYDRO_SHAFTS), LIST(HYDRO_STATIONS), LIST(HYDRO_VENTS), { nullptr, 0 }, LIST(HYDRO_WALLS), LIST(HYDRO_RIDES), LIST(HYDRO_HILLS), LIST(HYDRO_ROOFS), LIST(HYDRO_LIFTS), 0xfffff,
+					4, 5, HYDRO_ROOMS, LIST(HYDRO_PLATFORMS), LIST(HYDRO_SHAFTS), LIST(HYDRO_STATIONS), LIST(HYDRO_VENTS), { nullptr, 0 }, { nullptr, 0 }, LIST(HYDRO_RIDES), LIST(HYDRO_HILLS), LIST(HYDRO_ROOFS), LIST(HYDRO_LIFTS), 0xfffff,
 					7, at(2, 208),
 					{ 5, 8, 3 }, { at(0, 220), at(3, 200), at(3, 208) }, 11, at(1, 230),
 					1.0f, 3,
@@ -1282,19 +1276,141 @@ namespace n3ds
 			int16_t mLiftedBy[1][MOST_WIDTH] = { { 0 } };
 			int mMostLift = 0;
 
-			template<typename T, int DECKS> void raise(const List<Hill>& hills, T (&heights)[DECKS][MOST_WIDTH])
+			// Everything's built from tiles, as in the game's own acts: flat ground and ceilings, steps of whole tiles, and only one kind of slope between them.
+			// The lists above only tell where it's supposed to be high or low
+			const int TILE = 16;
+			const int MOST_TILES = MOST_WIDTH / TILE;
+
+			int getWanted(const List<Hill>& hills, int deck, int x)
 			{
-				memset(heights, 0, sizeof(heights));
-				for (int k = 0; k < hills.mCount; ++k)
+				for (int k = 0; k + 1 < hills.mCount; ++k)
 				{
 					const Hill& from = hills[k];
-					const bool goesOn = (k + 1 < hills.mCount && hills[k + 1].mDeck == from.mDeck);
-					const int end = goesOn ? hills[k + 1].mX : MOST_WIDTH;
-					for (int x = std::max(from.mX, 0); x < std::min(end, MOST_WIDTH); ++x)
+					const Hill& to = hills[k + 1];
+					if (from.mDeck == deck && to.mDeck == deck && x >= from.mX && x < to.mX)
+						return from.mRise + (to.mRise - from.mRise) * (x - from.mX) / (to.mX - from.mX);
+				}
+				return 0;
+			}
+
+			// Whatever stands on the ground needs some tiles of it for itself
+			void findUsed(const Map& map, int deck, bool (&used)[MOST_TILES])
+			{
+				memset(used, 0, sizeof(used));
+				const auto use = [&](int onDeck, int x, int reach)
+				{
+					for (int tile = std::max((x - reach) / TILE, 0); onDeck == deck && tile <= std::min((x + reach - 1) / TILE, MOST_TILES - 1); ++tile)
+						used[tile] = true;
+				};
+				for (const Station& station : map.mStations)
+					use(station.mRoom / map.mPerDeck, station.mX, 26);
+				for (const Vent& vent : map.mVents)
+					use(vent.mRoom / map.mPerDeck, vent.mX, 18);
+				for (const Shaft& shaft : map.mShafts)
+				{
+					use(shaft.mDeck, shaft.mSpringX, 18);
+					use(shaft.mDeck - 1, shaft.mTrapX, 24);
+				}
+				for (const Lever& lever : map.mLevers)
+					use(lever.mRoom / map.mPerDeck, lever.mX, 14);
+				for (int k = 0; k < 3; ++k)
+					use(map.mRepairRoom[k] / map.mPerDeck, map.mRepairX[k], 26);
+				use(map.mVitalsRoom / map.mPerDeck, map.mVitalsX, 22);
+				use(map.mHall / map.mPerDeck, map.mButtonX, 56);
+				const Lookout& lookout = LOOKOUTS[&map - MAPS];
+				use(lookout.mCamsRoom / map.mPerDeck, lookout.mCamsX, 24);
+				use(lookout.mScopeRoom / map.mPerDeck, lookout.mScopeX, 16);
+				for (const Ride& ride : map.mRides)
+				{
+					for (const auto* point : { &ride.mPath[0], &ride.mPath[ride.mCount - 1] })
+						use((point->mY - 1) / DECK_HEIGHT, point->mX, 26);
+				}
+			}
+
+			void build(const Map& map, const List<Hill>& hills, int8_t (&heights)[MOST_DECKS][MOST_WIDTH], bool isCeiling)
+			{
+				memset(heights, 0, sizeof(heights));
+				const int numTiles = map.getWidth() / TILE;
+				for (int deck = 0; deck < map.mDecks; ++deck)
+				{
+					bool used[MOST_TILES];
+					findUsed(map, deck, used);
+					int levels[MOST_TILES + 1] = { 0 };
+					for (int tile = 0; tile < numTiles; ++tile)
 					{
-						const int t = goesOn ? ((x - from.mX) * 256 / (end - from.mX)) : 0;
-						const int smooth = t * t * (768 - 2 * t) / 65536;
-						heights[from.mDeck][x] = (T)(from.mRise + (goesOn ? ((hills[k + 1].mRise - from.mRise) * smooth / 256) : 0));
+						const int wanted = getWanted(hills, deck, tile * TILE + TILE / 2);
+						levels[tile] = (wanted >= 24) ? 2 : (wanted >= (isCeiling ? 8 : 10)) ? 1 : 0;
+					}
+					if (isCeiling)
+					{
+						// Nobody on a platform should have to duck
+						for (const Platform& platform : map.mPlatforms)
+						{
+							const int left = platform.mRoom % map.mPerDeck * ROOM_WIDTH + platform.mX;
+							for (int tile = left / TILE; platform.mRoom / map.mPerDeck == deck && tile <= (left + platform.mWidth) / TILE; ++tile)
+								levels[tile] = std::min(levels[tile], (platform.mY >= 96) ? 1 : 0);
+						}
+					}
+					else
+					{
+						// One height for each thing
+						for (int from = 0; from < numTiles; ++from)
+						{
+							int to = from;
+							while (to < numTiles && used[to])
+								++to;
+							const int level = levels[(from + to) / 2];
+							for (int tile = from; tile < to; ++tile)
+								levels[tile] = level;
+							from = std::max(from, to);
+						}
+					}
+					// Nothing narrow: what's too short gets as high or low as what's next to it
+					const int SHORTEST = isCeiling ? 4 : 6;
+					for (int pass = 0; pass < 6; ++pass)
+					{
+						for (int from = 0; from < numTiles; )
+						{
+							int to = from;
+							while (to < numTiles && levels[to] == levels[from])
+								++to;
+							if (to - from < SHORTEST && (from > 0 || to < numTiles))
+							{
+								const int before = (from > 0) ? levels[from - 1] : levels[to];
+								const int after = (to < numTiles) ? levels[to] : before;
+								const int level = (std::abs(before - levels[from]) <= std::abs(after - levels[from])) ? before : after;
+								for (int tile = from; tile < to; ++tile)
+									levels[tile] = level;
+							}
+							from = to;
+						}
+					}
+					for (int x = 0; x < numTiles * TILE; ++x)
+						heights[deck][x] = (int8_t)(levels[x / TILE] * TILE);
+					if (isCeiling)
+						continue;
+					// Two tiles of slope for each one of height, where there's space for it
+					for (int tile = 1; tile < numTiles; ++tile)
+					{
+						const int difference = levels[tile] - levels[tile - 1];
+						if (difference == 0)
+							continue;
+						const int length = std::abs(difference) * 2;
+						int best = tile - length / 2;
+						int least = 1000;
+						for (int start = tile - length; start <= tile; ++start)
+						{
+							int inTheWay = std::abs(start * 2 + length - tile * 2);
+							for (int k = start; k < start + length; ++k)
+								inTheWay += (k < 0 || k >= numTiles || used[k]) ? 20 : 0;
+							if (inTheWay < least)
+							{
+								least = inTheWay;
+								best = start;
+							}
+						}
+						for (int x = std::max(best * TILE, 0); x < std::min((best + length) * TILE, MOST_WIDTH); ++x)
+							heights[deck][x] = (int8_t)(levels[tile - 1] * TILE + (difference > 0 ? 1 : -1) * ((x - best * TILE) / 2));
 					}
 				}
 			}
@@ -1317,12 +1433,8 @@ namespace n3ds
 				return;
 			mCurrent = map;
 			mGroundOf = map;
-			raise(map->mHills, mRises);
-			raise(map->mRoofs, mDrops);
-			raise(map->mLifts, mLiftedBy);
-			mMostLift = 0;
-			for (const Hill& hill : map->mLifts)
-				mMostLift = std::max(mMostLift, hill.mRise);
+			build(*map, map->mHills, mRises, false);
+			build(*map, map->mRoofs, mDrops, true);
 		}
 
 		int getRise(int deck, float x)	{ return getHeightAt(mRises, deck, x); }

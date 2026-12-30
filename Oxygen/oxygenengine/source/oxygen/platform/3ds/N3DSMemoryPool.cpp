@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSMemoryPool.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <malloc.h>
@@ -242,6 +243,9 @@ namespace n3ds
 			// From this size on. Smaller blocks are quicker to get from the heap, and are most of them, but not most of the memory
 			const size_t LARGE = 2 * 1024;
 
+			// Pictures while they're being unpacked and the like. They come and go, so they have the second pool to themselves as long as that works
+			const size_t VERY_LARGE = 64 * 1024;
+
 			// What stays free in the heap, for sockets, threads, encryption and so on
 			const size_t KEPT_HEAP = 10 * 1024 * 1024;
 			// Something large, like a picture being unpacked, may not find a piece that's long enough, even if there's enough free in total. Then
@@ -253,6 +257,7 @@ namespace n3ds
 
 			// Set up by "startup" before any constructors run, so nothing here may have one that needs to
 			MemoryPool gPool;
+			MemoryPool gSecondPool;
 			LightLock gLock = 1;			// As after "LightLock_Init"
 			LightLock gLinearLock = 1;
 			std::atomic<uint32_t> gNumSmall(0);
@@ -262,38 +267,48 @@ namespace n3ds
 			void checkHeap()
 			{
 				const struct mallinfo info = mallinfo();
-				gHeapNearlyFull = ((size_t)info.uordblks + KEPT_HEAP > (size_t)__ctru_heap_size);
+				gHeapNearlyFull = ((size_t)info.uordblks + KEPT_HEAP > getHeapSize());
 			}
 
 			void* allocateFromPool(size_t size)
 			{
 				LightLock_Lock(&gLock);
-				void* result = gPool.allocate(size);
+				MemoryPool& first = (size >= VERY_LARGE) ? gSecondPool : gPool;
+				MemoryPool& second = (size >= VERY_LARGE) ? gPool : gSecondPool;
+				void* result = first.allocate(size);
+				if (nullptr == result)
+					result = second.allocate(size);
 				LightLock_Unlock(&gLock);
 				return result;
 			}
 		}
 
-		void startup(void* memory, size_t size)
+		void startup(void* memory, size_t size, void* secondMemory, size_t secondSize)
 		{
 			LightLock_Init(&gLock);
 			gPool.setup(memory, size);
+			gSecondPool.setup(secondMemory, secondSize);
+		}
+
+		size_t getHeapSize()
+		{
+			return (size_t)__ctru_heap_size - gSecondPool.getSize();
 		}
 
 		size_t getSize()
 		{
-			return gPool.getSize();
+			return gPool.getSize() + gSecondPool.getSize();
 		}
 
 		size_t getUsed()
 		{
-			return gPool.getUsed();
+			return gPool.getUsed() + gSecondPool.getUsed();
 		}
 
 		size_t getLargestFree()
 		{
 			LightLock_Lock(&gLock);
-			const size_t result = gPool.getLargestFree();
+			const size_t result = std::max(gPool.getLargestFree(), gSecondPool.getLargestFree());
 			LightLock_Unlock(&gLock);
 			return result;
 		}
@@ -350,6 +365,12 @@ namespace n3ds
 			{
 				LightLock_Lock(&gLock);
 				gPool.release(memory);
+				LightLock_Unlock(&gLock);
+			}
+			else if (gSecondPool.contains(memory))
+			{
+				LightLock_Lock(&gLock);
+				gSecondPool.release(memory);
 				LightLock_Unlock(&gLock);
 			}
 			else if (!releaseLinear(memory))

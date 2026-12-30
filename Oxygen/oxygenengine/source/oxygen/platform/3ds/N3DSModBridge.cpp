@@ -353,6 +353,57 @@ function u8 ExtraChar.getHighestSlot()
 			return script;
 		}
 
+		bool fixSource(const std::string& modID, bool hasNewFramework, std::string& content)
+		{
+			if (hasNewFramework && content.find("noSave_ExChar_P1_id") != std::string::npos)
+			{
+				static const char* const NAMES[][2] = { { "noSave_ExChar_P1_id", "ECF_NoSave_num" }, { "global_ExChar_P1_id", "global_ExChar_num[0]" }, { "global_ExChar_P1 ", "global_ExChar_str[0] " } };
+				for (const auto& names : NAMES)
+				{
+					const std::string oldName(names[0]);
+					const std::string newName(names[1]);
+					for (size_t position = content.find(oldName); position != std::string::npos; position = content.find(oldName, position + newName.length()))
+						content.replace(position, oldName.length(), newName);
+				}
+				// That one's part of "levelselect.characters" now, so it's always 0
+				if (content.find("global u8 levelselect_ExChar_P1_id") == std::string::npos)
+					content += "\n\nglobal u8 levelselect_ExChar_P1_id\n";
+				return true;
+			}
+
+			// It's meant for Hydrocity, but that's where Marble Garden's moving tiles are. And there's no base function with that name, so the call
+			// does nothing at all, and the mud keeps the numbers that are in its place in the ROM
+			if (modID.find("Metal Sonic Race") != std::string::npos)
+			{
+				const size_t name = content.find("function void LevelTilesAnim.HCZ()");
+				const size_t hook = (name == std::string::npos) ? name : content.rfind("//# address-hook(0x027c2c)", name);
+				if (hook == std::string::npos || name - hook > 60)
+					return false;
+				content.replace(hook, 3, "// ");
+				return true;
+			}
+
+			if (modID != "AmyGalorePlus")
+				return false;
+
+			// Asked for the pictures of anybody else (like Rouge, if she's below), it has no name for them and doesn't ask the next mod either. So
+			// those get drawn from any place in the ROM
+			size_t position = content.find("function string MISC.GetCharSpritePrefix(u8 character)");
+			if (position == std::string::npos)
+				return false;
+			const std::string CALL = "return MISC.GetCharSpritePrefix(character, ";
+			const size_t end = content.find("\nfunction ", position);
+			position = content.find(CALL, position);
+			if (position == std::string::npos || position > end)
+				return false;
+			const size_t lineEnd = content.find_first_of("\r\n", position);
+			if (lineEnd == std::string::npos || content.substr(position, lineEnd - position).find("//") != std::string::npos)
+				return false;
+			content.insert(lineEnd, " : base.MISC.GetCharSpritePrefix(character)");		// In the same line, so the numbers in error messages stay right
+			content.insert(position + 7, "(character == CHARACTER_AMY || character == CHARACTER_AMY_TAILS) ? ");
+			return true;
+		}
+
 		std::wstring writeScript(const std::string& script)
 		{
 			const std::wstring filename = Configuration::instance().mAppDataPath + L"3ds_modbridge.lemon";

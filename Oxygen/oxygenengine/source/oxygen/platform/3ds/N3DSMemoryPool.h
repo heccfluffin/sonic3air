@@ -68,7 +68,10 @@ namespace n3ds
 
 	namespace memorypool
 	{
-		void startup(void* memory, size_t size);		// Before anything else runs
+		// Before anything else runs. The second one is a part of the heap that "malloc" doesn't get: without it, large blocks end up between lots of
+		// small ones there once the first is full, and what's free is only gaps too short for anything
+		void startup(void* memory, size_t size, void* secondMemory, size_t secondSize);
+		size_t getHeapSize();							// What's left for "malloc"
 		size_t getSize();
 		size_t getUsed();
 		size_t getLargestFree();

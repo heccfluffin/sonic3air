@@ -27,8 +27,12 @@ namespace n3ds
 			std::string getHint(const Ride& ride, bool back);
 			uint32 getColor(RideKind kind);
 
+			// Pictures of what moves, from the game's own zones. Only what the map needs
+			void prepare();
+			void release();
+
 			// Behind and in front of the people. The position of the rider on the screen, and how long they've been on it
-			void drawAir(const Ride& ride, int left, int top, float clock, float alpha);
+			void drawAir(const Ride& ride, int left, int top, float clock, float alpha, int riders, int loading);		// How many are on it, and for how long somebody has been in the cannon
 			void drawLift(int x, int floor, float alpha);
 			void drawHandle(int x, int floor, float alpha);
 			void drawGlass(int x, int floor, float alpha);

@@ -115,7 +115,8 @@ namespace n3ds
 				{ "LIGHTS OUT",		"somebody's at the switch",				"turned the lights off. Find the switch!",	1500 },
 				{ "BEE SWARM",		"they sting whoever stands around",		"kicked a beehive. RUN!",					1320 },
 				{ "SCRIBBLES",		"a marker, all over the screen",		"found a marker. Hold still!",				1080 },
-				{ "WAWARIO",		"nobody knows what he'll do. Nobody",	"sent you... wait. Who is THAT?!",			3300 }		// Usually over sooner
+				{ "WAWARIO",		"nobody knows what he'll do. Nobody",	"sent you... wait. Who is THAT?!",			3300 },		// Usually over sooner
+				{ "BOOT CAMP",		"a boot, a ring, and then it gets worse",	"sent him again. And he brought boots!",	3300 }
 			};
 			float gGameSpeed = 1.0f;			// Robotnik's remote control
 			const int WARNING_FRAMES = 60;		// So the notice can be read before something happens to the picture
@@ -182,7 +183,8 @@ namespace n3ds
 				"I didn't pay the electricity bill! Hoho!",
 				"BEES! Not even a badnik! Just BEES!",
 				"I'm an ARTIST! Your screen is my CANVAS!",
-				nullptr				// Even Robotnik won't have anything to do with him
+				nullptr,			// Even Robotnik won't have anything to do with him
+				nullptr
 			};
 			int gRobotnikFrames = -1;		// Not loaded yet
 			int gRobotniksLast = -1;		// Never the same one twice in a row
@@ -246,7 +248,7 @@ namespace n3ds
 			Away gAway;
 			Vec2i gSafePlace;
 			const int BANISH_FRAMES = 120 * 60;
-			enum Banishment { HALLWAY = 0, CELL, COMPANY, ROBOTNIKLAND, NUM_BANISHMENTS, WAWARIO_LAND = NUM_BANISHMENTS };		// The last one isn't a banishment. It's an attraction
+			enum Banishment { HALLWAY = 0, CELL, COMPANY, ROBOTNIKLAND, NUM_BANISHMENTS, WAWARIO_LAND = NUM_BANISHMENTS, KICKED };		// The last one isn't a banishment. It's an attraction
 
 			// Somebody ran away from Wawario, into a bonus or special stage
 			struct Extra
@@ -254,6 +256,7 @@ namespace n3ds
 				bool mActive = false;
 				bool mStarted = false;
 				bool mCaught = false;
+				uint8 mPrank = friends::PRANK_WAWARIO;
 				std::string mFrom;
 				uint64 mFromId = 0;
 				bool mIsRobotniks = false;
@@ -1425,6 +1428,8 @@ namespace n3ds
 				if (isMischief(gCurrent))
 					mischief::stop();
 				if (gCurrent == friends::PRANK_WAWARIO)
+					wawarioprank::stop();
+				if (gCurrent == friends::PRANK_KICK)
 					wawarioprank::stop();
 				gPoof = 0;
 				if (gGuest.holdsCharacter() && emu().readMemory8(0xffffb020) == 0x0e)
@@ -2665,6 +2670,8 @@ namespace n3ds
 					mischief::start((mischief::Kind)(gCurrent - friends::PRANK_BUTTONS + 1), next.mFrom);
 				else if (gCurrent == friends::PRANK_WAWARIO)
 					wawarioprank::start(next.mJob);
+				else if (gCurrent == friends::PRANK_KICK)
+					wawarioprank::startKick();
 				if (next.mIsBack && isHunt(gCurrent))
 					gear::showNotice(next.mFrom, (gCurrent == friends::PRANK_BANISH) ? "didn't forget: the hole is back!" : "still has that trip for you!");
 				else if (gIsRobotniks)
@@ -2717,7 +2724,7 @@ namespace n3ds
 					tell((uint8)gCurrent, friends::PrankResult::WENT_OFF, gFromId);
 			}
 
-			bool hasToBeHit(int prank)  { return prank == friends::PRANK_VINES || prank == friends::PRANK_SPRINGS || prank == friends::PRANK_WEIGHT || prank == friends::PRANK_BANANA || prank == friends::PRANK_WAWARIO || isHunt(prank); }
+			bool hasToBeHit(int prank)  { return prank == friends::PRANK_VINES || prank == friends::PRANK_SPRINGS || prank == friends::PRANK_WEIGHT || prank == friends::PRANK_BANANA || prank == friends::PRANK_WAWARIO || prank == friends::PRANK_KICK || isHunt(prank); }
 
 			uint8 gMusicBefore = 0;
 
@@ -2880,7 +2887,7 @@ namespace n3ds
 				if (shields != 0 && (emu().readMemory8(0xffffb02b) & 0x01) == 0)
 					Game::instance().giveShield((shields & 0x10) ? 2 : (shields & 0x20) ? 3 : (shields & 0x40) ? 4 : 1);
 				runForCharacter("chooseFittingMusic");
-				gear::showNotice(gFrom, away.mBanished ? "let you out. Until next time!" : "hopes you had a nice trip!");
+				gear::showNotice(gFrom, (away.mKind == KICKED || away.mKind == WAWARIO_LAND) ? "hopes you liked the trip! Watch out for boots." : away.mBanished ? "let you out. Until next time!" : "hopes you had a nice trip!");
 				gWait = 600;
 				RMX_LOG_INFO("Pranks: back at " << emu().readMemory16(0xffffb010) << "," << emu().readMemory16(0xffffb014) << (away.mWasInAir ? " (was in the air)" : ""));
 			}
@@ -2939,7 +2946,7 @@ namespace n3ds
 
 			// ----- Wawario Land -----
 
-			bool startWawarioLand()
+			bool startWawarioLand(bool wasKicked)
 			{
 				const uint32 dice = (uint32)(friends::getTime() / 7);
 				if (gAway.mState.empty() || !madezone::installPrison(0, dice, 0, 78))
@@ -2949,7 +2956,7 @@ namespace n3ds
 				}
 				gAway.mKind = WAWARIO_LAND;
 				titlecard::setName("WAWARIO LAND", (uint8)(madezone::getZoneAct() >> 8));
-				gAway.mFromExtra = true;
+				gAway.mFromExtra = !wasKicked;
 				gAway.mSong = gExtra.mSong;
 				const uint16 zoneAct = madezone::getZoneAct();
 				emu().writeMemory32(0xffffe660, 0);				// As above
@@ -2973,6 +2980,38 @@ namespace n3ds
 				gExtra = Extra();
 			}
 
+			// Wawario's boot leads to a special stage, no matter how many emeralds they've got. And nothing of what happens there counts
+			bool startKickTrip()
+			{
+				if (!leave(true))
+				{
+					gAway = Away();
+					return false;
+				}
+				gAway.mKind = KICKED;
+				gAway.mWasInAir = false;
+				runForCharacter("fn01bb7e");							// As for the surprise trip
+				runForCharacter("fn02d1cc");
+				fixSeconds(0xfffffe54);
+				emu().writeMemory32(0xffffe660, 0);						// global.active_saveslot
+				if (emu().readMemory8(0xffffffb0) >= 7)
+				{
+					for (uint32 k = 0; k < 9; ++k)
+						emu().writeMemory8(0xffffffb0 + k, 0);			// global.chaos_emeralds, and which ones. All of that comes back later
+				}
+				emu().writeMemory8(0xffffffbb, 0);
+				emu().writeMemory8(0xfffffe48, 1);
+				emu().writeMemory8(0xffffff97, 1);
+				emu().writeMemory8(0xfffff600, 0x34);
+				gExtra = Extra();
+				gExtra.mActive = true;
+				gExtra.mPrank = friends::PRANK_KICK;
+				gExtra.mFrom = gFrom;
+				gExtra.mFromId = gFromId;
+				RMX_LOG_INFO("Pranks: kicked into a special stage");
+				return true;
+			}
+
 			// True if there's nothing else to do
 			bool updateExtra(bool allowed)
 			{
@@ -2980,7 +3019,17 @@ namespace n3ds
 				const bool inSpheres = (gameMode == 0x34);
 				const bool inBonusStage = (gameMode == 0x0c && emu().readMemory8(0xfffffe10) >= 0x13);
 				gExtraTicks = (inSpheres || inBonusStage) ? gExtraTicks + 1 : 0;
-				if (!allowed || (gAway.mActive && !gExtra.mActive))
+				const bool wasKicked = (gAway.mActive && gAway.mKind == KICKED);
+				if (wasKicked && !gExtra.mCaught && !inSpheres)
+				{
+					// The stage is over, and he didn't do anything? It's never happened
+					RMX_LOG_INFO("Pranks: the special stage ended without him");
+					tell(friends::PRANK_KICK, friends::PrankResult::DODGED, gExtra.mFromId);
+					endExtra(false);
+					gAway.mComeBack = true;
+					return true;
+				}
+				if ((!allowed && !wasKicked) || (gAway.mActive && !gExtra.mActive))
 				{
 					endExtra(false);
 					return false;
@@ -2988,10 +3037,11 @@ namespace n3ds
 				if (!gExtra.mActive)
 				{
 					// Those that didn't get a chance yet aren't picky about the place either
-					const auto it = (gExtraTicks == 100) ? std::find_if(gWaiting.begin(), gWaiting.end(), [](const Waiting& waiting) { return waiting.mPrank == friends::PRANK_WAWARIO; }) : gWaiting.end();
+					const auto it = (gExtraTicks == 100) ? std::find_if(gWaiting.begin(), gWaiting.end(), [inSpheres](const Waiting& waiting) { return waiting.mPrank == friends::PRANK_WAWARIO || (waiting.mPrank == friends::PRANK_KICK && inSpheres); }) : gWaiting.end();
 					if (it == gWaiting.end())
 						return false;
 					gExtra.mActive = true;
+					gExtra.mPrank = it->mPrank;
 					gExtra.mFrom = it->mFrom;
 					gExtra.mFromId = it->mFromId;
 					gExtra.mIsRobotniks = it->mIsRobotniks;
@@ -3005,7 +3055,7 @@ namespace n3ds
 					const uint64 fromId = gExtra.mFromId;
 					gFrom = from;
 					gFromId = fromId;
-					if (!startWawarioLand())
+					if (!startWawarioLand(gAway.mKind == KICKED))
 						gAway.mComeBack = !gAway.mState.empty();		// Closed today
 					gExtra = Extra();
 					return true;
@@ -3014,14 +3064,14 @@ namespace n3ds
 				{
 					if (gExtra.mStarted)
 					{
-						tell(friends::PRANK_WAWARIO, friends::PrankResult::DODGED, gExtra.mFromId);
+						tell(gExtra.mPrank, friends::PrankResult::DODGED, gExtra.mFromId);
 						endExtra(false);
 					}
 					else if (gameMode == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && ++gExtra.mTicks > 200)
 					{
 						// They didn't go there after all
 						Waiting waiting;
-						waiting.mPrank = friends::PRANK_WAWARIO;
+						waiting.mPrank = gExtra.mPrank;
 						waiting.mFrom = gExtra.mFrom;
 						waiting.mFromId = gExtra.mFromId;
 						waiting.mIsRobotniks = gExtra.mIsRobotniks;
@@ -3030,7 +3080,7 @@ namespace n3ds
 						if (waiting.mTries <= MAX_TRIES)
 							gWaiting.insert(gWaiting.begin(), waiting);
 						else
-							tell(friends::PRANK_WAWARIO, friends::PrankResult::LOST, gExtra.mFromId);
+							tell(gExtra.mPrank, friends::PrankResult::LOST, gExtra.mFromId);
 						endExtra(false);
 					}
 					return false;
@@ -3040,7 +3090,7 @@ namespace n3ds
 				if (!gExtra.mStarted)
 				{
 					gExtra.mStarted = true;
-					wawarioland::startChase(inSpheres);
+					wawarioland::startChase(inSpheres, gExtra.mPrank == friends::PRANK_KICK);
 					RMX_LOG_INFO("Pranks: Wawario follows into " << (inSpheres ? "the Blue Spheres" : "a bonus stage"));
 				}
 				switch (wawarioland::updateChase())
@@ -3048,15 +3098,15 @@ namespace n3ds
 					case wawarioland::Chase::GOES_ON:
 						break;
 					case wawarioland::Chase::GAVE_UP:
-						tell(friends::PRANK_WAWARIO, friends::PrankResult::DODGED, gExtra.mFromId);
+						tell(gExtra.mPrank, friends::PrankResult::DODGED, gExtra.mFromId);
 						endExtra(true);
 						break;
 					case wawarioland::Chase::CAUGHT:
 						gExtra.mSong = wawarioland::getSongBefore();
-						if (leave(true))
+						if (wasKicked || leave(true))		// Those who got kicked come back to where that was
 						{
 							gExtra.mCaught = true;
-							tell(friends::PRANK_WAWARIO, friends::PrankResult::CAUGHT, gExtra.mFromId);
+							tell(gExtra.mPrank, friends::PrankResult::CAUGHT, gExtra.mFromId);
 						}
 						else
 						{
@@ -3666,6 +3716,21 @@ namespace n3ds
 				else if (wawarioprank::hasHappened())
 					onHappened();
 			}
+			else if (gCurrent == friends::PRANK_KICK)
+			{
+				if (gFrames >= WARNING_FRAMES && !wawarioprank::update(getLength() - gFrames))
+				{
+					end();
+				}
+				else if (wawarioprank::wantsTrip())
+				{
+					if (startKickTrip())
+						gHappened = true;
+					else
+						tell(friends::PRANK_KICK, friends::PrankResult::LOST, gFromId);
+					end();
+				}
+			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
 				if (gFrames == WARNING_FRAMES || gFrames == getLength() - 48)
@@ -3855,6 +3920,21 @@ namespace n3ds
 				if (gFrames >= WARNING_FRAMES)
 					wawarioprank::draw();
 			}
+			else if (gCurrent == friends::PRANK_KICK)
+			{
+				if (gFrames < WARNING_FRAMES)
+					return;
+				Vec2f position;
+				float scale = 1.0f;
+				const int age = wawarioprank::getRing(position, scale);
+				if (age > 0)
+				{
+					static const uint8 TURNING[8] = { 6, 7, 8, 9, 10, 11, 10, 9 };
+					const int appear = age / 5;
+					RenderParts::instance().getSpriteManager().drawCustomSprite(gKeys[GIANT_1 + ((appear < 6) ? appear : TURNING[(age / 6) & 7])], Vec2i(roundToInt(position.x) - (int)emu().readMemory16(0xffffee80), roundToInt(position.y) - (int)emu().readMemory16(0xffffee84)), 0, 0x40, 0x9e10, Color::WHITE, 0.0f, scale);
+				}
+				wawarioprank::draw();
+			}
 			else if (gCurrent == friends::PRANK_SHRINK)
 			{
 				drawShrunk();
@@ -3972,7 +4052,7 @@ namespace n3ds
 				default:
 					if (isMischief(gCurrent))
 						mischief::render(drawer, width, height, frames, left);
-					else if (gCurrent == friends::PRANK_WAWARIO)
+					else if (gCurrent == friends::PRANK_WAWARIO || gCurrent == friends::PRANK_KICK)
 						wawarioprank::render(drawer, width, height);
 					break;
 			}

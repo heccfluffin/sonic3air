@@ -24,7 +24,6 @@
 #include <unistd.h>
 #include <3ds.h>
 
-extern "C" u32 __ctru_heap_size;		// From libctru
 
 
 namespace n3ds
@@ -92,13 +91,13 @@ namespace n3ds
 		size_t getFree()
 		{
 			const struct mallinfo info = mallinfo();
-			const size_t heap = ((size_t)__ctru_heap_size > (size_t)info.uordblks) ? ((size_t)__ctru_heap_size - (size_t)info.uordblks) : 0;
+			const size_t heap = (memorypool::getHeapSize() > (size_t)info.uordblks) ? (memorypool::getHeapSize() - (size_t)info.uordblks) : 0;
 			return heap + (memorypool::getSize() - memorypool::getUsed());
 		}
 
 		size_t getTotal()
 		{
-			return (size_t)__ctru_heap_size + memorypool::getSize();
+			return memorypool::getHeapSize() + memorypool::getSize();
 		}
 
 		ModMeter::ModMeter(modprogress::Part part, uint64_t modHash) :
@@ -161,7 +160,7 @@ namespace n3ds
 		{
 			const struct mallinfo info = mallinfo();
 			char text[160];
-			snprintf(text, sizeof(text), "heap %u of %u KB used (%u KB of it in %u gaps), pool %u of %u KB used (largest gap %u KB)", (unsigned)(info.uordblks / 1024), (unsigned)(__ctru_heap_size / 1024),
+			snprintf(text, sizeof(text), "heap %u of %u KB used (%u KB of it in %u gaps), pool %u of %u KB used (largest gap %u KB)", (unsigned)(info.uordblks / 1024), (unsigned)(memorypool::getHeapSize() / 1024),
 					 (unsigned)(info.fordblks / 1024), (unsigned)info.ordblks, (unsigned)(memorypool::getUsed() / 1024), (unsigned)(memorypool::getSize() / 1024), (unsigned)(memorypool::getLargestFree() / 1024));
 			return text;
 		}

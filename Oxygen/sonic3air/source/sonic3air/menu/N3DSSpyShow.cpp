@@ -4995,8 +4995,22 @@ namespace n3ds
 						mArt.drawPart(Part::STATIC, (int)(mClock * 30.0f) * 7 + k, Recti(getMap().mStations[k].mX - left - 8, getStationY(getMap().mStations[k]) - topAt((float)getMap().mStations[k].mX) - 48, 16, 16), Color(light, light, light, alpha));
 				}
 			}
-			for (const Ride& ride : getMap().mRides)
-				rides::drawAir(ride, left, topAt((float)ride.mPath[0].mX), mClock, alpha);
+			for (int k = 0; k < getMap().mRides.mCount; ++k)
+			{
+				const Ride& ride = getMap().mRides[k];
+				int riders = 0;
+				int loading = 0;
+				for (int i = 0; i < mGame.getNumPlayers(); ++i)
+				{
+					const Player& player = mGame.getPlayer(i);
+					if (player.mRide != k || player.mIsOut)
+						continue;
+					++riders;
+					if (player.mRideTicks < LOADING_TICKS)
+						loading = std::max<int>(loading, player.mRideTicks);
+				}
+				rides::drawAir(ride, left, topAt((float)ride.mPath[0].mX), mClock, alpha, riders, loading);
+			}
 			// Who has been here?
 			for (const Game::Print& print : mGame.getPrints())
 			{
@@ -5571,9 +5585,7 @@ namespace n3ds
 						continue;				// In the barrel
 					if (nullptr != ride && pass == 0)
 					{
-						if (ride->mKind == RideKind::LIFT)
-							rides::drawLift(roundToInt(x), roundToInt(y), shown);
-						else if (ride->mKind == RideKind::ZIPLINE && player.mRideTicks > 4 && player.mRideTicks < ride->getTicks() - 4)
+						if (ride->mKind == RideKind::ZIPLINE && player.mRideTicks > 4 && player.mRideTicks < ride->getTicks() - 4)
 							rides::drawHandle(roundToInt(x), roundToInt(y), shown);
 						else if (ride->mKind == RideKind::CANNON)
 							rides::drawSmoke(ride->mPath[0].mX - left, ride->mPath[0].mY - topAt((float)ride->mPath[0].mX), player.mRideTicks - LOADING_TICKS, shown);
@@ -5621,6 +5633,8 @@ namespace n3ds
 							if (mGame.isHunt() && player.mStunTicks > 0)
 								pose = Pose::HURT;
 							mArt.drawCharacter(mIsBadnik[costume], mFigure[costume], pose, mWalked[k], x, y, player.mToRight, (k == mMe && player.mModifier == Modifier::SHY && player.mStillTicks > 2 * TICKS) ? Color(1.0f, 1.0f, 1.0f, shown * 0.45f) : isBehind ? Color(0.75f, 0.85f, 1.0f, shown * 0.6f) : color, size, stretch);
+							if (nullptr != ride && ride->mKind == RideKind::LIFT)
+								rides::drawLift(roundToInt(x), roundToInt(y), shown);
 							if (nullptr != ride && ride->mKind == RideKind::TUBE)
 								rides::drawGlass(roundToInt(x), roundToInt(y), shown);
 						}
