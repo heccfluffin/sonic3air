@@ -33,7 +33,7 @@ namespace n3ds
 			MISSILE,								// To the right
 			ASTEROID, BIG_ASTEROID, SHARD,
 			CLAW, CHAIN,							// The chain is 80 long
-			AXE,									// The blade to the left, and somebody's gloves still on it
+			AXE,									// The blade to the left
 			LOG,									// Upright
 			DISH,									// It listens to the upper left
 			BLACK_BALL,

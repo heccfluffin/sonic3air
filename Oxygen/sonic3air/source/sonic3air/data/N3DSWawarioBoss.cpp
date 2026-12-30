@@ -166,6 +166,34 @@ namespace n3ds
 				RMX_LOG_INFO("Wawario: takes over from " << rmx::hexString(emu().readMemory32(boss), 6) << " in " << rmx::hexString(emu().readMemory16(0xfffffe10), 4) << ", " << gParts.size() << " parts, " << (int)emu().readMemory8(boss + 0x29) << " hits left");
 			}
 
+			// The layer the last machines are drawn on: its tiles are kept while it's empty
+			const uint16 LAYER_SIZE = 0x1000;
+			std::vector<uint8> gLayer;
+			const uint16 LAYER = 0xc000;
+
+			void hideLayer(bool hidden)
+			{
+				uint8* layer = &emu().getVRam()[LAYER];
+				if (hidden)
+				{
+					bool isEmpty = true;
+					for (int k = 0; k < LAYER_SIZE && isEmpty; ++k)
+						isEmpty = (layer[k] == 0);
+					if (isEmpty)
+						return;
+					if (gLayer.empty())
+						gLayer.assign(layer, layer + LAYER_SIZE);
+					emu().fillVRam(LAYER, 0, LAYER_SIZE);
+				}
+				else if (!gLayer.empty())
+				{
+					memcpy(layer, &gLayer[0], LAYER_SIZE);
+					for (int k = 0; k < LAYER_SIZE; k += 0x20)
+						emu().getVRamChangeBits().setBit((LAYER + k) / 0x20);
+					gLayer.clear();
+				}
+			}
+
 			// Shown somewhere else than it was, or not at all
 			void showBoss(bool shown, const Vec2f& offset = Vec2f())
 			{
@@ -176,10 +204,12 @@ namespace n3ds
 				const uint16 zone = emu().readMemory16(0xfffffe10);
 				if (zone == 0x1700 || (zone >> 8) == 0x0c)
 				{
-					// These are too big for sprites, they're a whole layer of the picture
+					// These are too big for sprites, they're a whole layer of the picture. One that starts over at its edges, so there's no
+					// moving it out of sight: it gets emptied instead
 					const uint8* bytes = gParts[0].mBytes;
-					emu().writeMemory16(0xffffeed4, (uint16)(((bytes[0x10] << 8) | bytes[0x11]) + moveX));
-					emu().writeMemory16(0xffffeed6, (uint16)(((bytes[0x14] << 8) | bytes[0x15]) + (shown ? moveY : -0x180)));
+					hideLayer(!shown);
+					emu().writeMemory16(0xffffeed4, (uint16)(((bytes[0x10] << 8) | bytes[0x11]) + (shown ? moveX : 0)));
+					emu().writeMemory16(0xffffeed6, (uint16)(((bytes[0x14] << 8) | bytes[0x15]) + (shown ? moveY : 0)));
 				}
 				for (const Part& part : gParts)
 				{
@@ -205,6 +235,7 @@ namespace n3ds
 			{
 				if (!gIsFrozen)
 					return;
+				hideLayer(false);
 				for (const Part& part : gParts)
 				{
 					for (uint32 k = 0; k < SLOT_SIZE; ++k)
@@ -260,6 +291,10 @@ namespace n3ds
 					emu().writeMemory8(slot + 0x2a, emu().readMemory8(slot + 0x2a) | 0x80);
 					emu().writeMemory8(0xfffff7ca, 0xff);
 					emu().writeMemory16(0xfffff670, 0x7fff);
+					// It only falls once the picture has caught up with it, and it's far ahead when it never got to the second half
+					const uint16 besideThem = emu().readMemory16(0xffffee78) + 0x40;
+					if ((int16)(emu().readMemory16(slot + 0x10) - besideThem) > 0)
+						emu().writeMemory16(slot + 0x10, besideThem);
 					const uint16 cameraY = emu().readMemory16(0xffffee84);
 					emu().writeMemory16(0xffffee18, cameraY);
 					emu().writeMemory16(0xffffee1a, cameraY);
@@ -385,7 +420,8 @@ namespace n3ds
 				if (code == ROBOT)
 					return getCamera() + Vec2f(getScreenWidth() * 0.62f, 96.0f);
 				const uint8* bytes = gParts[0].mBytes;
-				return Vec2f((float)((bytes[0x10] << 8) | bytes[0x11]), (float)((bytes[0x14] << 8) | bytes[0x15]));
+				const Vec2f position((float)((bytes[0x10] << 8) | bytes[0x11]), (float)((bytes[0x14] << 8) | bytes[0x15]));
+				return (code == DOOMSDAY) ? position + Vec2f(115.0f, 95.0f) : position;		// That one's corner. It's a big one
 			}
 
 
@@ -417,6 +453,10 @@ namespace n3ds
 				gBars.push_back({ position.x, position.y, size.x, size.y, Color(0.14f, 0.0f, 0.28f), 0x9e22 });
 				for (int k = 1; k < 3; ++k)
 					gBars.push_back({ position.x + size.x * (float)k / 3.0f - 1.0f, position.y, 2.0f, size.y, Color(1.0f, 0.86f, 0.14f), 0x9e23 });
+			}
+			void drawGlow(const Vec2f& position, const Vec2f& size, const Color& color, int layer)
+			{
+				gBars.push_back({ position.x, position.y, size.x, size.y, color, (uint16)(0x9e2a + layer) });
 			}
 			void drawRain(const Vec2f& position)
 			{
@@ -451,7 +491,20 @@ namespace n3ds
 			}
 
 			bool isAlive()		{ const uint8 state = emu().readMemory8(0xffffb005); return state == 0x02 || state == 0x04; }
-			bool isAttacking()	{ return isRolling() || (emu().readMemory8(0xffffb02b) & 0x02) != 0 || emu().readMemory8(0xfffffe19) != 0; }		// Invincible, or super
+			bool isSuper()		{ return emu().readMemory8(0xfffffe19) != 0 || emu().readMemory8(0xfffff667) != 0; }
+
+			// In the Doomsday Zone, everybody is super. There, something hard sends even them spinning, and that costs time, so rings
+			bool isInSpace()	{ return emu().readMemory8(0xfffffe10) == 0x0c; }
+			void spinAway(uint8 frames)
+			{
+				emu().writeMemory8(0xffffb034, frames);
+				const uint16 mover = emu().readMemory16(0xfffffa8e);
+				if (mover != 0)
+					emu().writeMemory16((0xffff0000 | mover) + 0x18, (uint16)-0x1000);
+			}
+
+			bool isAttacking()	{ return isInSpace() ? (emu().readMemory8(0xffffb034) == 0) : isRolling() || (emu().readMemory8(0xffffb02b) & 0x02) != 0 || isSuper(); }		// Invincible, or super
+			bool isSmashing()	{ return isAttacking() && !isInSpace(); }
 			int getMood()		{ return (gFight.mHits <= 2) ? 2 : (gFight.mHits <= 5) ? 1 : 0; }
 			bool isGiant()		{ return gFight.mHasGrown && gAct != nullptr && gAct->mIsFinal && gAct->mFinale == Act::Finale::MEGA; }
 			int getTwist()		{ return (gAct != nullptr && gAct->mIsFinal) ? 4 : 2; }
@@ -536,9 +589,19 @@ namespace n3ds
 
 			void hurt(float fromX)
 			{
-				if (isUntouchable() || emu().readMemory8(0xffffb005) != 0x02 || isAttacking())
-					return;
-				robotnikraid::hurtCharacter(fromX > getCharacter().x);
+				if (isInSpace())
+				{
+					if (!isAttacking() || emu().readMemory8(0xffffb005) != 0x02)
+						return;
+					spinAway(0x3b);
+					playSound(0xb4);
+				}
+				else
+				{
+					if (isUntouchable() || emu().readMemory8(0xffffb005) != 0x02 || isAttacking())
+						return;
+					robotnikraid::hurtCharacter(fromX > getCharacter().x);
+				}
 				static const char* const LINES[6] = { "WAHAHA! RIGHT IN THE FACE!", "THAT'S WHAT YOU GET! FOR... STUFF!", "TOO SLOW! WAY TOO SLOW!", "DID THAT HURT? GOOD!", "ONE POINT FOR WAWA!", "SHOULD'VE EATEN GARLIC!" };
 				if (gLineTicks < 20)
 					shoutAny(LINES, 70);
@@ -546,6 +609,11 @@ namespace n3ds
 
 			void bounceOff(const Vec2f& from)
 			{
+				if (isInSpace())
+				{
+					spinAway(0x30);
+					return;
+				}
 				const Vec2f character = getCharacter();
 				const float speedX = std::max(std::fabs((float)(int16)emu().readMemory16(0xffffb018) / 256.0f), 2.5f) * ((character.x < from.x) ? -1.0f : 1.0f);
 				const float speedY = std::fabs((float)(int16)emu().readMemory16(0xffffb01a) / 256.0f);
@@ -652,7 +720,7 @@ namespace n3ds
 				if (fight.mMove == Move::TUNNELS || (fight.mMove == Move::BLINKS && !isBlinkShown()) || (fight.mMove == Move::ACTS && gLook.mIsSafe))
 					return;
 				const bool isDangerous = ((fight.mMove == Move::ACTS && gLook.mIsDangerous) || fight.mMove == Move::DASHES || fight.mMove == Move::SLAMS || fight.mMove == Move::TWIRLS || fight.mMove == Move::BLAZES || fight.mMove == Move::VORTEX || fight.mMove == Move::BURSTS || fight.mMove == Move::PINBALLS || fight.mMove == Move::LAPS || fight.mMove == Move::PUNCHES);
-				if (isAttacking() && (!isDangerous || character.y < middle.y - 8.0f * fight.mSize))		// From above, there's always a way
+				if (isAttacking() && (!isDangerous || (!isInSpace() && character.y < middle.y - 8.0f * fight.mSize)))		// From above, there's always a way
 					takeHit();
 				else if (isDangerous || (fight.mMove != Move::BONKS && fight.mMove != Move::SITS && fight.mMove != Move::STAGGERS))
 					hurt(fight.mPosition.x);
@@ -716,7 +784,7 @@ namespace n3ds
 				}
 				if (std::fabs(character.x - thing.mPosition.x) < radius + 7.0f && std::fabs(character.y - thing.mPosition.y) < radius + 13.0f)
 				{
-					if (isAttacking() && thing.mBreaks)
+					if (isSmashing() && thing.mBreaks)
 					{
 						thing.mIsGone = true;
 						bounceOff(thing.mPosition);
@@ -773,7 +841,7 @@ namespace n3ds
 							}
 							if (std::fabs(character.x - thing.mPosition.x) < 13.0f && std::fabs(character.y - thing.mPosition.y) < 20.0f)
 							{
-								if (isAttacking())
+								if (isSmashing())
 									thing.mIsGone = true;
 								else
 									hurt(thing.mPosition.x);
@@ -902,7 +970,7 @@ namespace n3ds
 				// What this boss was known for, over and over, and in between what he always does
 				static const Move MOVES[6] = { Move::REVS, Move::LEAPS, Move::EATS, Move::CROWD, Move::TWIRLS, Move::WINDS_UP };
 				int number = 0;
-				while (number < 4 && gAct->mMoves[number].mMove != Move::GONE)
+				while (number < Act::MOST_MOVES && gAct->mMoves[number].mMove != Move::GONE && gAct->mMoves[number].mMove != Move::BARGES_IN)
 					++number;
 				fight.mAct = fight.mTurn % std::max(number, 1);
 				Move next = isGiant() ? Move::ACTS : gAct->mMoves[fight.mAct].mMove;
@@ -941,12 +1009,36 @@ namespace n3ds
 			void updateIntro()
 			{
 				Fight& fight = gFight;
-				const Vec2f boss = getBossPosition();
 				const Vec2f camera = getCamera();
 				const float width = getScreenWidth();
+				if (fight.mMove == Move::BARGES_IN)
+				{
+					const Vec2f there = getBossPosition();
+					Vec2f seen(clamp(there.x, camera.x + 60.0f, camera.x + width - 90.0f), clamp(there.y, camera.y + 50.0f, camera.y + getScreenHeight() - 50.0f));
+					if (isInSpace())
+						seen = camera + Vec2f(width * 0.62f, 118.0f);
+					fight.mBossPull = (seen - there) * saturate((float)fight.mTicks / 50.0f);
+				}
+				const Vec2f boss = getBossPosition() + fight.mBossPull;
 				ControlsIn::instance().removeInputFlags(0, 0x007f);
 				protect(90);
-				emu().writeMemory8(0xfffffe1e, 0);				// The clock waits, too
+
+				// The clock waits, too. But a super form ends as soon as it's stopped, so then it's put back all the time instead
+				if (!isSuper())
+				{
+					emu().writeMemory8(0xfffffe1e, 0);
+				}
+				else if (!fight.mHoldsClock)
+				{
+					fight.mHoldsClock = true;
+					fight.mClock = emu().readMemory32(0xfffffe22);
+					fight.mRingWait = emu().readMemory16(0xfffff670);
+				}
+				else
+				{
+					emu().writeMemory32(0xfffffe22, fight.mClock);
+					emu().writeMemory16(0xfffff670, fight.mRingWait);
+				}
 				switch (fight.mMove)
 				{
 					case Move::BARGES_IN:
@@ -980,7 +1072,7 @@ namespace n3ds
 							playSound(0x5d);
 							enter(Move::BEATS_UP);
 						}
-						showBoss(true);
+						showBoss(true, fight.mBossPull);
 						break;
 
 					case Move::BEATS_UP:
@@ -1001,7 +1093,7 @@ namespace n3ds
 						if (fight.mTicks % 18 == 1)
 							shout(CRIES[std::min(fight.mTicks / 18, 7)], 18);
 						fight.mBossOffset = Vec2f((roll() - 0.5f) * 10.0f, (roll() - 0.5f) * 8.0f);
-						showBoss(true, fight.mBossOffset);
+						showBoss(true, fight.mBossPull + fight.mBossOffset);
 						if (fight.mTicks >= 144)
 							enter(Move::THROWS_OUT);
 						break;
@@ -1031,7 +1123,7 @@ namespace n3ds
 							fight.mBossOffset += fight.mBossSpeed;
 							fight.mPosition.y -= std::sin(std::min((float)(fight.mTicks - 36) / 34.0f, 1.0f) * 3.1416f) * 26.0f;
 						}
-						showBoss(fight.mTicks < 80, fight.mBossOffset);
+						showBoss(fight.mTicks < 80, fight.mBossPull + fight.mBossOffset);
 						if (fight.mTicks >= 86)
 							enter(Move::POSES);
 						break;
@@ -2461,7 +2553,7 @@ namespace n3ds
 			if (fight.mMove == Move::BEATS_UP)
 			{
 				const Vec2f camera = getCamera();
-				const Vec2f boss = getBossPosition();
+				const Vec2f boss = getBossPosition() + fight.mBossPull;
 				const int x = clamp(roundToInt(boss.x - camera.x) + 76, 60, width - 60);
 				printLoud(String(0, "%d HITS!", fight.mCombo).toStdString(), x, std::max(top + roundToInt(boss.y - camera.y) - 30 + ((fight.mTicks / 2) & 1) * 2, 50), Color(1.0f, 0.5f, 0.2f), 5);
 			}
@@ -2521,6 +2613,7 @@ namespace n3ds
 			if (inAct && isAlive())
 				bringBossBack();
 			gParts.clear();
+			gLayer.clear();
 			gIsFrozen = false;
 			gFight = Fight();
 			gThings.clear();

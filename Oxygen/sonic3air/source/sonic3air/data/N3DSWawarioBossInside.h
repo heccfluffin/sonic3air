@@ -89,12 +89,13 @@ namespace n3ds
 				bool mIsFinal;					// There's another song for those
 				uint8 mFalling;
 				uint8 mRolling;
+				static const int MOST_MOVES = 5;
 				struct Own						// One of these, or one that others have, too
 				{
 					void (*mUpdate)();
 					Move mMove;
 				};
-				Own mMoves[4];
+				Own mMoves[MOST_MOVES];
 			};
 			const Act& findAct(uint16 zoneAct, uint32 code);		// Also for places that have none
 			extern const Act* gAct;
@@ -106,6 +107,9 @@ namespace n3ds
 			{
 				bool mIsRunning = false;
 				bool mTakesOver = false;
+				bool mHoldsClock = false;
+				uint32 mClock = 0;				// The time and the wait for a super form's next ring, while they stand still
+				uint16 mRingWait = 0;
 				Move mMove = Move::GONE;
 				int mTicks = 0;					// In this move
 				int mAge = 0;
@@ -124,6 +128,7 @@ namespace n3ds
 				bool mIsMidAir = false;			// There isn't any ground. He hasn't noticed
 				Vec2f mCamera;
 				Vec2f mBossOffset;
+				Vec2f mBossPull;				// Into the picture, or nobody would see how it begins
 				Vec2f mBossSpeed;
 				int mCombo = 0;
 				int mWasSafe = 0;
@@ -191,6 +196,7 @@ namespace n3ds
 			void drawLight(const Vec2f& position, float size, const Color& color);
 			void drawFrame(const Vec2f& position, const Vec2f& size);
 			void drawRain(const Vec2f& position);
+			void drawGlow(const Vec2f& position, const Vec2f& size, const Color& color, int layer);
 			void drawStrip(const Vec2f& position, float width, float height);
 
 			template<size_t NUM> void shoutAny(const char* const (&texts)[NUM], int ticks)

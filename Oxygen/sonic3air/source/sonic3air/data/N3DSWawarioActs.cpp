@@ -2216,6 +2216,21 @@ namespace n3ds
 						enter(Move::RESTS);
 				}
 
+				// There's no floor in space, so he goes by the picture instead
+				void floatTo(float x, float up, float speed)
+				{
+					Fight& fight = gFight;
+					const Vec2f target(x, getCamera().y + getScreenHeight() - up + std::sin((float)fight.mTicks * 0.13f) * 3.0f);
+					fight.mPosition += Vec2f(clamp((target.x - fight.mPosition.x) * 0.2f, -speed, speed), clamp((target.y - fight.mPosition.y) * 0.2f, -speed, speed));
+				}
+
+				// Dots along the way something is about to take
+				void warn(const Vec2f& from, const Vec2f& direction, float length, const Color& color)
+				{
+					for (float way = (float)((gFight.mTicks * 3) % 16); way < length; way += 16.0f)
+						drawLight(from + direction * way, 1.5f, color);
+				}
+
 				void doMissileRodeo()
 				{
 					// Up here, everybody else needs to be super
@@ -2225,7 +2240,7 @@ namespace n3ds
 						fight.mRounds = 4 + stage.mMood * 2;
 					const float way = getWay();
 					if (fight.mPartTicks == 1 && fight.mPart > 0)
-						fight.mTarget.y = clamp(stage.mThem.y + 34.0f, stage.mTop + 80.0f, stage.mFloor - 6.0f);
+						fight.mTarget.y = clamp(stage.mThem.y + 34.0f, stage.mTop + 104.0f, stage.mTop + getScreenHeight() - 34.0f);
 					if (fight.mPart == 0)
 						fight.mTarget.y = fight.mPosition.y - 20.0f;
 					fight.mPosition.x += way * std::min(2.0f + (float)fight.mPartTicks * 0.35f, 10.5f) * stage.mHaste;
@@ -2263,7 +2278,7 @@ namespace n3ds
 					const Stage stage = getStage();
 					if (begins("GARLIC SUPERNOVA!!"))
 						fight.mWay = roll() * 6.28f;
-					fight.mPosition += Vec2f(clamp(stage.mMiddle + 70.0f - fight.mPosition.x, -5.0f, 5.0f), clamp(stage.mFloor - 50.0f - fight.mPosition.y, -4.0f, 4.0f));
+					floatTo(stage.mMiddle + 60.0f, 78.0f, 7.0f);
 					look(props::WAWARIO_SPIN0 + ((fight.mTicks / 2) & 3), 0.0f, false);
 					fight.mWay += 0.11f;
 					if (fight.mTicks > 30 && fight.mTicks % (7 - stage.mMood) == 0)
@@ -2278,6 +2293,284 @@ namespace n3ds
 					}
 					if (fight.mTicks > 220 + stage.mMood * 30)
 						finish("I'M ALL OUT. EVEN MY POCKET GARLIC.");
+				}
+
+				void doMoonPunch()
+				{
+					// Who needs a missile? There's a perfectly good moon right there
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("NICE MOON! CAN I BREAK IT?", 60))
+						fight.mRounds = 2 + ((stage.mMood > 0) ? 1 : 0);
+					faceThem();
+					const float way = getWay();
+					const float edge = (way < 0.0f) ? stage.mRight - 66.0f : stage.mLeft + 66.0f;
+					const float comes = (fight.mPart == 0) ? saturate((float)fight.mPartTicks / 32.0f) : 1.0f;
+					floatTo(edge, 76.0f, 9.0f);
+					const Vec2f moon = at(68.0f + 320.0f * (1.0f - comes) * (1.0f - comes), 34.0f);
+					if (fight.mPart == 0)
+					{
+						// He pulls it over by nothing but looking at it
+						look(((fight.mTicks / 4) & 1) ? props::WAWARIO_PUNCH0 : props::WAWARIO_GRAB1);
+						put(loot::BIG_ASTEROID, moon, (float)fight.mTicks * 0.05f, 1.9f, true);
+						if (fight.mPartTicks == 32)
+							thud(8);
+						if (fight.mPartTicks > 38)
+						{
+							shout("WAWAWAWAWAWAWA!!", 50);
+							go(1);
+						}
+						return;
+					}
+					if (fight.mPart == 1)
+					{
+						// Too fast to count, and he can't count
+						const int beat = fight.mTicks / 2;
+						look((beat & 1) ? props::WAWARIO_PUNCH1 : props::WAWARIO_UPPER1);
+						const Vec2f shaken = moon + Vec2f((roll() - 0.5f) * 7.0f, (roll() - 0.5f) * 7.0f);
+						put(loot::BIG_ASTEROID, shaken, 1.9f, 1.9f, false);
+						for (int k = 0; k < 3; ++k)
+						{
+							const float reach = 24.0f + (float)((beat * 17 + k * 13) % 34);
+							put(props::GEAR_BIGFIST, at(reach, 6.0f + (float)((beat * 29 + k * 19) % 58)), -way * PI * 0.5f, 0.65f, true, way < 0.0f, Color(1.0f, 1.0f, 1.0f, 0.7f + 0.1f * (float)k));
+						}
+						if (fight.mTicks % 4 == 0)
+						{
+							playSound(0x5d);
+							addStars(moon + Vec2f(-way * 20.0f, (roll() - 0.5f) * 50.0f), 2);
+						}
+						fight.mShake = std::max(fight.mShake, 3);
+						touches(moon, 34.0f, 34.0f);
+						if (fight.mPartTicks > 34)
+						{
+							// All of it goes at once, but nobody ever fills a fan completely
+							const int numParts = 11 + stage.mMood * 2;
+							const int gap = 2 + dice(numParts - 5);
+							for (int k = 0; k < numParts; ++k)
+							{
+								if (k == gap || k == gap + 1)
+									continue;
+								const float angle = ((float)k / (float)(numParts - 1) - 0.5f) * 1.9f;
+								const float speed = (5.6f + 0.5f * (float)(k % 3)) * stage.mHaste;
+								Thing& thing = fling((k % 4 == 1) ? loot::BIG_ASTEROID : loot::ASTEROID, moon, Vec2f(std::cos(angle) * way, std::sin(angle)) * speed, 1.0f);
+								thing.mSpin = way * 0.2f;
+								thing.mStays = 130;
+							}
+							addPuffs(moon, 9);
+							addStars(moon, 12);
+							thud(16);
+							playSound(0x6e);
+							go(2);
+						}
+						return;
+					}
+					// The follow-through is the best part
+					look((fight.mPartTicks < 26) ? props::WAWARIO_UPPER1 : props::WAWARIO_FLEX);
+					if (fight.mPartTicks == 26 && fight.mRounds > 1)
+						shout("AND THE SPARE MOON!", 45);
+					if (fight.mPartTicks > 46)
+					{
+						if (--fight.mRounds > 0)
+							go(0);
+						else
+							finish("THE TIDE IS GONNA BE SO MAD.");
+					}
+				}
+
+				void doWaveOfWawa()
+				{
+					// Everybody's seen that one on television. Only he does it with his mouth
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("WAAAAA...", 34))
+					{
+						fight.mRounds = 2 + ((stage.mMood > 0) ? 1 : 0);
+						fight.mToRight = (stage.mThem.x > stage.mMiddle);
+					}
+					const float way = getWay();
+					const float edge = (way < 0.0f) ? stage.mRight - 34.0f : stage.mLeft + 34.0f;
+					const int CHARGES = 66 - stage.mMood * 8, SHINES = 58;
+					if (fight.mPart == 0)
+					{
+						// He aims for as long as he breathes in
+						const float up = clamp(getCamera().y + getScreenHeight() - stage.mThem.y - 30.0f, 24.0f, getScreenHeight() - 78.0f);
+						if (fight.mPartTicks < CHARGES - 16)
+							fight.mWay = up;
+						gLook.mIsSafe = (fight.mPartTicks < 24 && fight.mRounds < 2 + stage.mMood);
+						floatTo(edge, fight.mWay, 10.0f);
+						look(((fight.mTicks / 3) & 1) ? props::WAWARIO_INHALE : props::WAWARIO_GRAB0);
+						const float grows = saturate((float)fight.mPartTicks / (float)CHARGES);
+						const Vec2f ball = at(30.0f, 34.0f);
+						for (int k = 0; k < 9; ++k)
+						{
+							const float far = 1.0f - (float)((fight.mTicks * 3 + k * 11) % 100) * 0.01f;
+							const float angle = (float)k * 0.7f + (float)fight.mTicks * 0.06f;
+							drawLight(ball + Vec2f(std::cos(angle), std::sin(angle)) * (far * 80.0f), 1.5f + 2.0f * (1.0f - far), Color(1.0f, 0.86f, 0.28f));
+						}
+						put(loot::ORB, ball, 0.0f, 0.3f + grows * 1.6f + (float)(fight.mTicks & 1) * 0.12f, true, false, Color(1.0f, 0.86f, 0.28f));
+						warn(ball, Vec2f(way, 0.0f), getScreenWidth(), (fight.mPartTicks > CHARGES - 16) ? Color(1.0f, 0.14f, 0.14f) : Color(1.0f, 0.86f, 0.28f));
+						if (fight.mPartTicks == 24)
+							shout("MEEEEE...", 30);
+						if (fight.mPartTicks == 44)
+							shout("WAAAAA...", 30);
+						if (fight.mPartTicks % 8 == 0)
+							playSound(0x33);
+						fight.mShake = std::max(fight.mShake, (int)(grows * 3.0f));
+						if (fight.mPartTicks >= CHARGES)
+						{
+							shout("RIOOOOOOOOOOOO!!!", 56);
+							thud(14);
+							go(1);
+						}
+						return;
+					}
+					// It's stronger than he is
+					look(((fight.mTicks / 2) & 1) ? props::WAWARIO_BREATH : props::WAWARIO_SHOUT1);
+					gLook.mHasTrail = true;
+					if (fight.mPartTicks > 8)
+						fight.mPosition.x -= way * std::min((float)(fight.mPartTicks - 8) * 0.045f, 3.0f);
+					if (fight.mPartTicks < SHINES)
+					{
+						const Vec2f mouth = at(26.0f, 34.0f);
+						const float high = 23.0f * std::min(saturate((float)fight.mPartTicks / 5.0f), saturate((float)(SHINES - fight.mPartTicks) / 9.0f));
+						const float reaches = (float)fight.mPartTicks * 60.0f;
+						const float PIECE = 10.0f;
+						for (float ahead = 0.0f; ahead < std::min(reaches, getScreenWidth() + 60.0f); ahead += PIECE)
+						{
+							const float wave = std::sin(ahead * 0.06f - (float)fight.mTicks * 0.9f);
+							const float narrow = std::min(0.35f + ahead * 0.02f, 1.0f);		// It opens up in front of his mouth
+							const float x = mouth.x + way * ahead - ((way < 0.0f) ? PIECE : 0.0f);
+							static const Color COLORS[4] = { Color(1.0f, 0.28f, 0.0f, 0.55f), Color(1.0f, 0.57f, 0.0f), Color(1.0f, 0.86f, 0.28f), Color(1.0f, 1.0f, 0.86f) };
+							static const float SHARES[4] = { 1.25f, 1.0f, 0.72f, 0.4f };
+							for (int k = 0; k < 4; ++k)
+							{
+								const float half = (high * SHARES[k] + ((k < 3) ? wave * 2.0f : 0.0f)) * narrow;
+								if (half > 0.5f)
+									drawGlow(Vec2f(x, mouth.y - half), Vec2f(PIECE, half * 2.0f), COLORS[k], k);
+							}
+						}
+						for (int k = 0; k < 3; ++k)
+						{
+							// Something goes around it, or it wouldn't be a proper one
+							const float ahead = std::fmod((float)fight.mTicks * 13.0f + (float)k * 140.0f, getScreenWidth() + 40.0f);
+							put(props::THROWN_GARLIC, mouth + Vec2f(way * ahead, std::sin(ahead * 0.05f) * (high + 8.0f)), ahead * 0.1f, 1.0f, true);
+						}
+						if (fight.mPartTicks % 5 == 0)
+							playSound(0x4e);
+						fight.mShake = std::max(fight.mShake, 6);
+						const Vec2f away = stage.mThem - mouth;
+						if (away.x * way > -6.0f && away.x * way < reaches && std::fabs(away.y) < high + 7.0f)
+							hurt(mouth.x);
+					}
+					if (fight.mPartTicks > SHINES + 14)
+					{
+						if (--fight.mRounds > 0)
+						{
+							// Far enough to one side is the other side
+							shout("I WENT ALL THE WAY AROUND! AGAIN!", 40);
+							fight.mToRight = !fight.mToRight;
+							fight.mPosition.x = fight.mToRight ? stage.mLeft - 70.0f : stage.mRight + 70.0f;
+							go(0);
+						}
+						else
+						{
+							fight.mPosition.x = clamp(fight.mPosition.x, stage.mLeft, stage.mRight);
+							finish("THAT WAS MY BREATH FOR THE WHOLE WEEK.");
+						}
+					}
+				}
+
+				void doWarpSpeed()
+				{
+					// Faster than light. It's dark where he is, mostly
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("WARP SPEED! WHICH ONE IS THE BRAKE?", 70))
+						fight.mRounds = 6 + stage.mMood * 2;
+					const int WAITS = std::max(18 - stage.mMood * 3, 12);
+					const float FAR = getScreenWidth() * 0.5f + 90.0f;
+					if (fight.mPart == 0)
+					{
+						// Off he goes, and there's nothing left of him but dust
+						look(((fight.mTicks / 2) & 1) ? props::WAWARIO_RAM0 : props::WAWARIO_RAM1);
+						gLook.mHasTrail = true;
+						fight.mPosition += Vec2f(getWay() * std::min((float)fight.mPartTicks * 0.9f, 20.0f), -(float)fight.mPartTicks * 0.1f);
+						gLook.mIsSafe = true;
+						if (fight.mPartTicks == 8)
+						{
+							playSound(0xb6);
+							addStars(getMiddle(), 10);
+						}
+						if (fight.mPartTicks > 40)
+							go(1);
+						return;
+					}
+					if (fight.mPart == 1)
+					{
+						if (fight.mPartTicks == 1)
+						{
+							// Right through them, and never from the same side twice
+							const float tilt = (roll() - 0.5f) * 1.5f + ((fight.mRounds & 1) ? PI : 0.0f);
+							fight.mWay = tilt;
+							fight.mTarget = stage.mThem;
+						}
+						const Vec2f direction(std::cos(fight.mWay), std::sin(fight.mWay));
+						fight.mToRight = (direction.x > 0.0f);
+						if (fight.mPartTicks <= WAITS)
+						{
+							gLook.mIsHidden = true;
+							gLook.mIsSafe = true;
+							look(props::WAWARIO_RAM0);
+							fight.mPosition = fight.mTarget - direction * FAR + Vec2f(0.0f, 34.0f * fight.mSize);
+							warn(fight.mTarget - direction * FAR, direction, FAR * 2.0f, Color(1.0f, 0.28f, 0.14f));
+							if (fight.mPartTicks == WAITS)
+								playSound(0xb6);
+							return;
+						}
+						look(((fight.mTicks / 2) & 1) ? props::WAWARIO_ROCKET : props::WAWARIO_RAM1, std::asin(clamp(direction.y, -1.0f, 1.0f)) * getWay());
+						gLook.mHasTrail = true;
+						gLook.mIsDangerous = true;
+						fight.mPosition += direction * 24.0f;
+						put((uint8)(loot::BURST0 + (fight.mTicks & 1)), getMiddle() - direction * 34.0f, 0.0f, 1.0f, false);
+						for (int k = 0; k < 3; ++k)
+							put((uint8)(loot::JET0 + (fight.mTicks / 2 + k) % 3), getMiddle() - direction * (44.0f + (float)k * 26.0f), fight.mWay + PI, 1.5f - (float)k * 0.3f, false);
+						if (fight.mPartTicks == WAITS + 7)
+						{
+							fight.mShake = std::max(fight.mShake, 8);
+							add(Thing::Kind::PUFF, getMiddle(), direction * 2.0f);
+						}
+						if ((float)(fight.mPartTicks - WAITS) * 24.0f > FAR * 2.0f)
+						{
+							if (--fight.mRounds > 0)
+							{
+								go(1);
+							}
+							else
+							{
+								fight.mToRight = (stage.mThem.x < stage.mMiddle);
+								fight.mPosition = Vec2f(fight.mToRight ? stage.mLeft - 60.0f : stage.mRight + 60.0f, getCamera().y + 130.0f);
+								fight.mToRight = !fight.mToRight;
+								fight.mToRight = (fight.mPosition.x < stage.mMiddle);
+								go(2);
+							}
+						}
+						return;
+					}
+					// Every road has somebody parked on it
+					const Vec2f rock(stage.mMiddle, getCamera().y + 96.0f);
+					put(loot::BIG_ASTEROID, rock, (float)fight.mTicks * 0.02f, 1.6f, false);
+					look(((fight.mTicks / 2) & 1) ? props::WAWARIO_RAM0 : props::WAWARIO_RAM1);
+					gLook.mHasTrail = true;
+					gLook.mIsDangerous = true;
+					fight.mPosition.x += getWay() * 13.0f;
+					if ((rock.x - fight.mPosition.x) * getWay() < 34.0f)
+					{
+						for (int k = 0; k < 7; ++k)
+							fling(loot::SHARD, rock, Vec2f((roll() - 0.5f) * 7.0f, -1.0f - roll() * 4.0f), 1.0f, 0.2f).mSpin = 0.3f;
+						addStars(rock, 12);
+						thud(20);
+						finish("WHO PARKED THAT THERE?!");
+					}
 				}
 
 				void doRoyalOrder()
@@ -2510,7 +2803,7 @@ namespace n3ds
 					{ 0x0b01, 0, 0, "up is down, down is lunch",					"GRAVITY? NEVER HEARD OF HIM!",			Finale::MEGA,	false,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doUpsideDown), OWN(doBlackHole), LIKE(LAPS), NONE } },
 					{ 0x1700, 0x080160, 0x0803ff, "thief of the century (the 1st one)",	"FINDERS KEEPERS! LOSERS RUN!",			Finale::POCKET,	true,	loot::BOMB,		loot::ASTEROID,		{ OWN(doGetaway), NONE, NONE, NONE } },
 					{ 0x1700, 0, 0, "emperor of everything, since today",			"THE LAST BOSS IS ME! IT WAS ALWAYS ME!",	Finale::MEGA,	true,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doGiantHands), OWN(doLaserEyes), OWN(doBlackHole), NONE } },
-					{ 0x0c00, 0, 0, "he can't breathe here either",					"I'M FLYING! WHY AM I FLYING?!",		Finale::GOLDEN,	true,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doMissileRodeo), OWN(doGarlicStars), NONE, NONE } },
+					{ 0x0c00, 0, 0, "he can't breathe here either",					"I'M FLYING! WHY AM I FLYING?!",		Finale::GOLDEN,	true,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doMoonPunch), OWN(doWarpSpeed), OWN(doWaveOfWawa), OWN(doMissileRodeo), OWN(doGarlicStars) } },
 					{ 0xffff, 0, 0, "lord of the castle, best at everything",		"WELCOME TO MY CASTLE! NOW GET OUT!",	Finale::MEGA,	false,	props::THROWN_COIN0,	loot::SPIKE_BALL,	{ OWN(doStolenShields), OWN(doRoyalOrder), OWN(doStolenShields), LIKE(CROWD) } }
 				};
 				#undef OWN

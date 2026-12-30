@@ -43,7 +43,7 @@ namespace n3ds
 				{ { { Type::KOSINSKI_MODULED, 0x365260, 0x3000 } }, 0x069e80, 0, 0x361fd6, 0xa180, FIRE0, 6, { 21, 22, 23, 15, 16, 17 } },
 				{ { { Type::KOSINSKI_MODULED, 0x365260, 0x3000 } }, 0x069e80, 0, 0x361fd6, 0xa180, CANNON, 1, { 1 } },
 				{ { { Type::KOSINSKI_MODULED, 0x181d44, 0x71e0 } }, 0x07fd08, 0, 0x187888, 0x238f, BURST0, 6, { 6, 7, 8, 9, 10, 11 } },
-				{ { { Type::KOSINSKI_MODULED, 0x391394, 0x6d60 } }, 0x06bf0a, 0x0a8dfc, 0x22ee10, 0x436b, WATER, 1, { 1 } },
+				{ { { Type::KOSINSKI_MODULED, 0x391394, 0x6d60 } }, 0x06bf0a, 0x0a8dbc, 0x22ee10, 0x436b, WATER, 1, { 1 } },
 				{ { { Type::NEMESIS, 0x36929e, 0x6400 } }, 0x06bf0a, 0, 0x3634d4, 0xa320, SPLASH0, 2, { 21, 22 } },
 				{ { { Type::KOSINSKI_MODULED, 0x36b340, 0x67e0 } }, 0x06d97c, 0, 0x362608, 0x233f, DRILL0, 3, { 15, 16, 17 } },
 				{ { { Type::KOSINSKI_MODULED, 0x36d572, 0x8bc0 } }, 0x06d97c, 0x0a8f5c, 0x3637d6, 0xc45e, ROCK, 1, { 0 } },
@@ -106,26 +106,22 @@ namespace n3ds
 						rect.y = std::max(rect.y, 0);
 						rect.width = std::min(rect.width, bitmap.getWidth() - rect.x);
 						rect.height = std::min(rect.height, bitmap.getHeight() - rect.y);
-						for (int y = 0; y < std::min(origin.y + 28, bitmap.getHeight()); ++y)
+						// Nor anybody's hands: they hide the handle, so that's drawn again from the part between them
+						const auto get = [&](int x, int y)
 						{
-							for (int x = std::max(origin.x - 31, 0); x < bitmap.getWidth(); ++x)
-								bitmap.setPixel(x, y, 0);
-						}
-						// And not with its hands still on it, either: behind the blade there's only the handle, as it looks between them
-						const int clean = origin.x - 10;
-						for (int x = std::max(origin.x - 29, 0); x < std::min(origin.x + 20, bitmap.getWidth()); ++x)
+							x += origin.x; y += origin.y;
+							return (x >= 0 && y >= 0 && x < bitmap.getWidth() && y < bitmap.getHeight()) ? bitmap.getPixel(x, y) : 0;
+						};
+						const uint32 HANDLE[3] = { get(-14, 39), get(-14, 40), get(-14, 41) };
+						for (int y = 17; y < 64; ++y)
 						{
-							for (int y = std::max(origin.y + 17, 0); y < bitmap.getHeight(); ++y)
+							for (int x = -38; x < 26; ++x)
 							{
-								const uint32 color = bitmap.getPixel(x, y);
-								const int red = (int)(color & 0xff);
-								const int blue = (int)((color >> 16) & 0xff);
-								const bool isBlade = (x < origin.x - 23) && (red > blue + 24 || y < origin.y + 20 || y > origin.y + 37);
-								const bool isHandle = (y >= origin.y + 27 && y <= origin.y + 32);
-								if (isHandle && x != clean)
-									bitmap.setPixel(x, y, (x < origin.x - 23 && isBlade) ? color : bitmap.getPixel(clean, y));
-								else if (!isBlade && x != clean)
-									bitmap.setPixel(x, y, 0);
+								const bool isBlade = (x < -30 && (y < 32 || y > 47));
+								if (isBlade || origin.x + x < 0 || origin.y + y < 0 || origin.x + x >= bitmap.getWidth() || origin.y + y >= bitmap.getHeight())
+									continue;
+								const bool isEdge = (x == -38 && y >= 36 && y <= 43);
+								bitmap.setPixel(origin.x + x, origin.y + y, isEdge ? HANDLE[2] : (y >= 39 && y <= 41) ? HANDLE[y - 39] : 0);
 							}
 						}
 					}
