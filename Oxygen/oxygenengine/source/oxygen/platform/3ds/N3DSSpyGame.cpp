@@ -3832,7 +3832,7 @@ namespace n3ds
 					return;
 				}
 			}
-			if (random(3) != 0 || mind.mStyle == Style::PATIENT)
+			if (random(5) < 2 || (mind.mStyle == Style::PATIENT && random(2) == 0))
 			{
 				// One of the secret jobs, not always the nearest
 				int best = -1;
@@ -7544,7 +7544,7 @@ namespace n3ds
 					return true;
 				}
 			}
-			if (random(3) == 0 && !hasBeenSaid(Say::DEFENDED))
+			if (random(2) == 0 && !hasBeenSaid(Say::DEFENDED))
 			{
 				// Has somebody defended a spy?
 				for (int k = 0; k < getNumPlayers(); ++k)

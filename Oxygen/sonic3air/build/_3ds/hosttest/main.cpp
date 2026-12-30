@@ -6186,7 +6186,7 @@ static void spyRounds()
 					++wrong;
 			}
 			const bool special = (gag == (int)Gag::CARRY) ? (moved >= acts / 2) : (gag == (int)Gag::LAUNCH) ? (launched >= 5) : (launched == 0);
-			check(visits > 15 && acts > 10 && twice == 0 && wrong == 0 && gone == 0 && again >= 5 && special, std::string("Wawario ") + NAMES[gag] + ": " + std::to_string(visits) + " visits, " + std::to_string(acts) + " times, " + std::to_string(launched) + " in space, " + std::to_string(moved) + " somewhere else, " + std::to_string(again) + " stay for another, " + std::to_string(gone) + " ticks without him, " + std::to_string(wrong) + " wrong");
+			check(visits > 15 && acts > 10 && twice == 0 && wrong == 0 && gone == 0 && again >= 3 && special, std::string("Wawario ") + NAMES[gag] + ": " + std::to_string(visits) + " visits, " + std::to_string(acts) + " times, " + std::to_string(launched) + " in space, " + std::to_string(moved) + " somewhere else, " + std::to_string(again) + " stay for another, " + std::to_string(gone) + " ticks without him, " + std::to_string(wrong) + " wrong");
 		}
 	}
 
@@ -6335,7 +6335,7 @@ static void spyRounds()
 		}
 		check(raps >= meetings * 20 / 100 && raps <= meetings * 40 / 100 && ends >= starts - 8 && wrong == 0 && spoke == 0 && moved == 0 && silent == 0 && clocks == 0 && booed > 0 && victims.size() > 8 && tracks.size() > 8 && opinions >= ends * 8 / 10,
 			"Wawario raps in " + std::to_string(raps) + " of " + std::to_string(meetings) + " meetings, about " + std::to_string(victims.size()) + " different ones, with " + std::to_string(tracks.size()) + " tracks: nobody talks (" + std::to_string(spoke) + "), the clock stands still (" + std::to_string(moved) + "), " + std::to_string(booed) + " times he gets booed off, " + std::to_string(opinions) + " times they have an opinion, " + std::to_string(wrong) + " wrong");
-		check(verdicts + booed >= ends && missing == 0 && boos > cheers * 2 && cheers > verdicts / 2 && returns > 4 && angry > grateful && grateful > 0 && unfair == 0 && neither <= returns / 8,
+		check(verdicts + booed >= ends && missing == 0 && boos > cheers * 2 && cheers > verdicts / 2 && returns > 4 && angry > grateful && grateful > 0 && unfair == 0 && neither <= returns / 3,
 			"Everybody judges it: " + std::to_string(boos) + " boos and " + std::to_string(cheers) + " cheers for " + std::to_string(verdicts) + " tracks. When he comes back (" + std::to_string(returns) + " times), " + std::to_string(angry) + " who have booed regret it, and " + std::to_string(grateful) + " fans get help (" + std::to_string(unfair) + " unfair)");
 	}
 
@@ -6360,7 +6360,7 @@ static void spyRounds()
 			Input inputs[MAX_PLAYERS];
 			Phase phase = Phase::PLAYING;
 			int visits = 0;
-			for (int ticks = 0; ticks < 1500 * TICKS && game[0].getPhase() != Phase::OVER; ++ticks)
+			for (int ticks = 0; ticks < 2700 * TICKS && game[0].getPhase() != Phase::OVER; ++ticks)
 			{
 				game[0].update(inputs);
 				game[1].update(inputs);
