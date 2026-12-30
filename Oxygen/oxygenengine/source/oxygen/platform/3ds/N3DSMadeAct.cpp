@@ -2745,6 +2745,25 @@ namespace n3ds
 						removeMonitor(place);
 					}
 				}
+				// Whoever comes back at a star post has no rings, so no badnik should be there already
+				void makePostsSafe()
+				{
+					std::vector<Object> posts;
+					for (const Object& object : mAct.mObjects)
+					{
+						if (object.mType == STAR_POST)
+							posts.push_back(object);
+					}
+					const auto isAtPost = [&](int x, int y)
+					{
+						return x < mAct.mStartX + 240 || std::any_of(posts.begin(), posts.end(), [&](const Object& post) { return std::abs(post.mX - x) < 240 && std::abs(post.mY - y) < 140; });
+					};
+					mAct.mGuests.erase(std::remove_if(mAct.mGuests.begin(), mAct.mGuests.end(), [&](const Guest& guest) { return isAtPost(guest.mX, guest.mY); }), mAct.mGuests.end());
+					mAct.mObjects.erase(std::remove_if(mAct.mObjects.begin(), mAct.mObjects.end(), [&](const Object& object)
+					{
+						return isAtPost(object.mX, object.mY) && std::any_of(mTheme.mBadniks.begin(), mTheme.mBadniks.end(), [&](const Badnik& badnik) { return badnik.mType == object.mType; });
+					}), mAct.mObjects.end());
+				}
 				void removeMonitor(const Ring& place)
 				{
 					for (size_t k = 0; k < mAct.mObjects.size(); ++k)
@@ -8207,8 +8226,10 @@ namespace n3ds
 					act.mUnderside[layer].resize(act.mGround.size(), -1);
 				}
 				if (!isDuel)
+				{
 					builder.addCeiling(3, (int)builder.mColumns.size() - (hasArena ? 15 : 10));
 					builder.addTraps(3, (int)builder.mColumns.size() - (hasArena ? 15 : 10));
+				}
 				act.mColumns = (int)builder.mColumns.size();
 				if (isTooLong(0))
 					return Act();
@@ -8225,7 +8246,10 @@ namespace n3ds
 				}
 				builder.removeTraps();
 				if (!isDuel)
+				{
 					builder.removeSomeMonitors(act.getWidth() / 2200);
+					builder.makePostsSafe();
+				}
 				finishAct(act, builder);
 				hangWallpaper(act, theme, zone);
 				moveBehind(act, zone);
