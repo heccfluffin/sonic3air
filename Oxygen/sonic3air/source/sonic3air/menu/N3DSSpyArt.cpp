@@ -1334,7 +1334,7 @@ namespace n3ds
 			drawCharacter(badniks, character, Pose::STAND, 0.0f, (float)rect.x + (float)rect.width * 0.5f - (bounds.x + bounds.width * 0.5f) * scale, (float)(rect.y + rect.height) - (bounds.y + bounds.height) * scale, true, color, scale);
 		}
 
-		void Art::drawPortrait(bool badniks, int character, const Recti& rect, const Color& color)
+		void Art::drawPortrait(bool badniks, int character, const Recti& rect, const Color& color, float zoom)
 		{
 			Drawer& drawer = EngineMain::instance().getDrawer();
 			drawer.pushScissor(rect);
@@ -1343,7 +1343,7 @@ namespace n3ds
 				const Picture* picture = mBadniks[character % MAX_PLAYERS][0][1].get();
 				if (nullptr != picture)
 				{
-					const float size = std::min(1.0f, std::max((float)rect.height / (float)picture->mSize.y, (float)rect.width / (float)picture->mSize.x));
+					const float size = std::min(zoom, std::max((float)rect.height / (float)picture->mSize.y, (float)rect.width / (float)picture->mSize.x));
 					draw(*picture, (float)(rect.x + rect.width / 2), (float)rect.y + std::max((float)picture->mSize.y * size, (float)rect.height), size, color);
 				}
 			}
@@ -1356,11 +1356,11 @@ namespace n3ds
 					// With a hat, it needs a bit more room above the head
 					const auto it = mHats.find(character * 2);
 					const hats::Info& hat = hats::getInfo((it != mHats.end()) ? it->second : 0);
-					const int down = clamp(hat.mHeight - hat.mDepth, 0, rect.height / 3);
+					const int down = clamp(hat.mHeight - hat.mDepth, 0, (int)((float)rect.height / zoom) / 3);
 					const float x = (float)(rect.x + rect.width / 2) - 1.0f;
-					const float y = (float)(rect.y + picture->mOrigin.y + down);
-					draw(*picture, x, y, 1.0f, color);
-					drawHatOn(false, character, *picture, 0.0f, x, y, true, 1.0f, color);
+					const float y = (float)rect.y + (float)(picture->mOrigin.y + down) * zoom;
+					draw(*picture, x, y, zoom, color);
+					drawHatOn(false, character, *picture, 0.0f, x, y, true, zoom, color);
 				}
 			}
 			drawer.popScissor();

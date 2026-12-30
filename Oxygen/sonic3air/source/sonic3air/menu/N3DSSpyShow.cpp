@@ -28,6 +28,7 @@
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSSongLayers.h"
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
+#include "oxygen/platform/3ds/N3DSWawaRaps.h"
 
 #include <3ds.h>
 
@@ -47,6 +48,8 @@ namespace n3ds
 			const uint8 MUSIC_MEETING = 0xff;		// The port's own songs
 			const uint8 MUSIC_CORNERED = 0xfe;
 			const uint8 MUSIC_WAWARIO = 0xfd;
+			const uint8 MUSIC_SILENCE = 0xfc;		// Somebody's taking the microphone
+			const uint8 MUSIC_RAPS = 0xe0;			// The first of his tracks
 			const uint8 MUSIC_WON = 0x29;
 			const uint8 MUSIC_LOST = 0x27;
 			const uint8 SFX_MOVE = 0x5b;
@@ -276,6 +279,16 @@ namespace n3ds
 			if (mMusic == music)
 				return;
 			mMusic = music;
+			if (music == MUSIC_SILENCE)
+			{
+				AudioOut::instance().stopSoundContext(AudioOut::CONTEXT_MENU + AudioOut::CONTEXT_MUSIC);
+				return;
+			}
+			if (music >= MUSIC_RAPS && music < MUSIC_RAPS + wawaraps::NUM_TRACKS)
+			{
+				AudioOut::instance().setMenuMusic(AudioOut::instance().prepareWawaRap(music - MUSIC_RAPS));
+				return;
+			}
 			AudioOut::instance().setMenuMusic((music == MUSIC_MEETING) ? AudioOut::instance().prepareMeetingMusic() : (music == MUSIC_CORNERED) ? AudioOut::instance().prepareCorneredMusic() : (music == MUSIC_WAWARIO) ? AudioOut::instance().prepareWawarioMusic() : music);
 		}
 
@@ -317,6 +330,7 @@ namespace n3ds
 				mRole = std::min((int)settings.mRole, ROLE_FRIENDS);
 				mSpecials = ((settings.mSpecials & 1) != 0);
 				setup.mIsVisitDue = ((settings.mSpecials & 2) != 0);
+				setup.mFirstRap = settings.mSpecials >> 3;
 				mIsHunt = ((settings.mSpecials & 4) != 0);
 				mLooks = session->getRoundLooks();
 				setup.mSeed = session->getSeed();
@@ -335,7 +349,10 @@ namespace n3ds
 			setup.mHasRoles = mSpecials && !mIsHunt;
 			setup.mIsHunt = mIsHunt;
 			if (mLink == Link::NONE)
+			{
 				setup.mIsVisitDue = isVisitDue();
+				setup.mFirstRap = getNextRap(mSeed >> 5);
+			}
 			setup.mWanted = (mLink == Link::NONE && setup.mHasRoles) ? mWanted : Role::NONE;
 			// Who's a badnik: in a mixed group that's up to each player, and to chance for the CPUs
 			for (int k = 0; k < MAX_PLAYERS; ++k)
@@ -354,6 +371,7 @@ namespace n3ds
 			mBeats = 0;
 			mBeatVolume = 0.0f;
 			mMetWawario = false;
+			mStage.stop();
 			mReturnStep = 0;
 			mHolesMade = 0;
 			mArt.repairHoles();
@@ -481,12 +499,19 @@ namespace n3ds
 			const uint32 pressed = hidKeysDown();
 			const bool start = keys.Start.justPressed();
 			const bool accept = (start || keys.A.justPressed());
-			const bool back = (keys.Back.justPressed() || keys.B.justPressed());
+			const bool opensMixtape = (mState == State::LOBBY && !mShowsMixtape && getRecord().mRaps != 0);		// With SELECT, which usually means "back", too
+			const bool back = ((keys.Back.justPressed() && !opensMixtape) || keys.B.justPressed());
 			updateLink(timeElapsed);
 			if (mSelection.isOpen() && mState != State::LOBBY)
 				closeSelection();				// The captain has started, or is gone
 			if (mWardrobe.isOpen() && mState != State::LOBBY)
 				mWardrobe.close();
+			if (mShowsMixtape && mState != State::LOBBY)
+			{
+				mShowsMixtape = false;
+				mStage.stop();
+				playMusic(MUSIC_LOBBY);
+			}
 			if (mLeaving)
 			{
 				// It takes a choice, not just the same button once more
@@ -524,6 +549,11 @@ namespace n3ds
 					if (mSelection.isOpen())
 					{
 						updateSelection(accept, back, timeElapsed);
+						break;
+					}
+					if (mShowsMixtape)
+					{
+						updateMixtape(back, timeElapsed);
 						break;
 					}
 					if (mWardrobe.isOpen())
@@ -666,6 +696,11 @@ namespace n3ds
 			{
 				playSound(SFX_ACCEPT);
 				openSelection();
+				return;
+			}
+			if ((hidKeysDown() & KEY_SELECT) && mTime > 0.3f && mLoaded && getRecord().mRaps != 0)
+			{
+				openMixtape();
 				return;
 			}
 			if ((hidKeysDown() & KEY_Y) && mTime > 0.3f && mLoaded)
@@ -1245,7 +1280,7 @@ namespace n3ds
 					settings.mCast = (uint8_t)mCast;
 					settings.mSize = (uint8_t)mSize;
 					settings.mRole = (uint8_t)mRole;
-					settings.mSpecials = (mSpecials ? 1 : 0) | (isVisitDue() ? 2 : 0) | (mIsHunt ? 4 : 0);		// If the host has waited long enough for Wawario, he comes to everybody
+					settings.mSpecials = (mSpecials ? 1 : 0) | (isVisitDue() ? 2 : 0) | (mIsHunt ? 4 : 0) | (getNextRap(getRecord().mPlayed * 7919u) << 3);		// If the host has waited long enough for Wawario, he comes to everybody
 					settings.mMap = (uint8_t)mMapChoice;
 					session->setSettings(settings);
 				}
@@ -1527,6 +1562,7 @@ namespace n3ds
 			}
 			if (mGame.getPhase() == Phase::PLAYING && !me.mIsOut)
 				mMap->addToTrail(Vec2f(me.mX, me.mY));
+			updateStage(timeElapsed);
 			if (isMeeting() && !mLeaving)
 				updateMeeting();
 			if (isMeeting())
@@ -1707,6 +1743,8 @@ namespace n3ds
 				playMusic((mGame.getHuntTicksLeft() < 13 * TICKS) ? MUSIC_ALARM : MUSIC_MAPS[mArt.getMapIndex()]);
 			else if (mGame.getPhase() == Phase::PLAYING)
 				playMusic((mGame.getSabotage() == Sabotage::ENGINE && mGame.getSabotageTicks() < 13 * TICKS) ? MUSIC_ALARM : MUSIC_MAPS[mArt.getMapIndex()]);
+			else if (mGame.isRapping())
+				playMusic(mStage.isPlaying() ? (uint8)(MUSIC_RAPS + mStage.getTrack()) : MUSIC_SILENCE);
 			else if (isMeeting())
 			{
 				// Nearly everybody against one: that's a song of its own, until they've been cleared or voted out
@@ -1978,6 +2016,37 @@ namespace n3ds
 							mShake = 0.5f;
 							playSound((mGame.getVisitor().mGag == Gag::HELP) ? SFX_ACCEPT : (mGame.getVisitor().mGag == Gag::BONK) ? SFX_SPRING : (mGame.getVisitor().mGag == Gag::STINK) ? SFX_VENT : SFX_BOOM);
 						}
+						break;
+					case Event::RAP:
+					{
+						Stage::Victim victim;
+						victim.mName = mNames[info.mWho];
+						victim.mIsBadnik = mIsBadnik[info.mWho];
+						victim.mFigure = mFigure[info.mWho];
+						victim.mIsMe = isMine;
+						mStage.start(mGame.getRap().mTrack, victim);
+						mHasBooed = false;
+						mTomatoes = 0;
+						mVerdict = 0;
+						mShake = 0.5f;
+						playSound(SFX_SHOUT);
+						break;
+					}
+					case Event::BOOED:
+						mStage.boo();
+						for (int k = 0; k < 6; ++k)
+							mStage.throwTomato();
+						mShake = 0.4f;
+						playSound(SFX_WRONG);
+						break;
+					case Event::VERDICT:
+						onRap(mStage.getTrack());
+						mShake = 0.3f;
+						playSound(SFX_THROWN);
+						break;
+					case Event::RAP_ENDS:
+						mStage.stop();
+						playSound(SFX_VOTE);
 						break;
 					case Event::LAUNCHED:
 					{
@@ -2315,7 +2384,38 @@ namespace n3ds
 		{
 			// The bottom screen shows either the notes, or all the sentences to tap
 			const bool isTalking = (mGame.getPhase() == Phase::TALKING) && !mGame.getPlayer(mMe).mIsOut;
-			mMap->mCanTalk = isTalking;
+			mMap->mCanTalk = isTalking && !mGame.isRapping();
+			if (mGame.isRapping())
+			{
+				// Who counts: everybody who's still there, or all the flickies if nobody is
+				int humans = 0, boos = 0, flickies = 0, flickyBoos = 0;
+				for (int k = 0; k < mGame.getNumPlayers(); ++k)
+				{
+					if (!mGame.getPlayer(k).mIsHuman)
+						continue;
+					const int booed = (mGame.getRap().mBoos >> k) & 1;
+					(mGame.getPlayer(k).mIsOut ? flickies : humans) += 1;
+					(mGame.getPlayer(k).mIsOut ? flickyBoos : boos) += booed;
+				}
+				const bool isWatching = mGame.getPlayer(mMe).mIsOut && humans > 0;
+				mMap->mMode = Board::Mode::RAP;
+				mMap->mTitle = "WAWARIO'S ON STAGE!";
+				mMap->mSentence = (mGame.getRap().mVictim == mMe) ? std::string("And this one's about YOU!") : ("This one's about " + mNames[std::max((int)mGame.getRap().mVictim, 0)] + "!");
+				mMap->mIsVerdict = mGame.isJudging() || mGame.getRap().mIsDecided;
+				mMap->mHasCheered = (mVerdict == 1);
+				if (mMap->mIsVerdict)
+				{
+					mMap->mTitle = "WAS THAT MUSIC?";
+					mMap->mSentence = std::string("\"") + wawaraps::getTrack(mGame.getRap().mTrack).mTitle + "\"";
+					mMap->mHasBooed = (mVerdict == -1);
+					return;
+				}
+				mMap->mHasBooed = mHasBooed && !isWatching;
+				mMap->mTomatoesLeft = std::max(8 - mTomatoes, 0);
+				mMap->mBoos = (humans > 0) ? boos : flickyBoos;
+				mMap->mBoosNeeded = isWatching ? 0 : (humans > 0) ? humans : flickies;
+				return;
+			}
 			if (mGame.getPhase() == Phase::VOTING)
 			{
 				const bool hasVoted = (mGame.getVote(mMe) != Game::NO_VOTE);
@@ -2816,6 +2916,19 @@ namespace n3ds
 					add(say);
 			};
 
+			const auto addOpinions = [&]()
+			{
+				// After he has rapped. Once is enough
+				const std::vector<Line>& lines = mGame.getLines();
+				if (!mGame.hasRapped() || std::any_of(lines.begin(), lines.end(), [&](const Line& line) { return line.mSay == Say::OPINION && line.mFrom == mMe; }))
+					return;
+				for (int k = (mGame.getRap().mVictim == mMe) ? 0 : 1; k < 4; ++k)
+				{
+					add(Say::OPINION);
+					phrases.mList.back().mExtra = (int8_t)((k == 0) ? (int)mGame.getRap().mTrack : (wawaraps::NUM_TRACKS + (int)((lines[0].mTick + (uint32)k * 5) % wawaraps::NUM_REVIEWS)));
+				}
+			};
+
 			// Whole sentences about those who've really been seen, the latest ones first, with the place
 			std::vector<int> seen;
 			const uint32 now = mGame.getMeetingTick();
@@ -2859,6 +2972,7 @@ namespace n3ds
 						if (!isWawarioTalking())
 							break;
 						phrases.mTitle = "WAWARIO";
+						addOpinions();
 						for (const int k : mGame.getWawarioTalks())
 						{
 							add(Say::WAWARIO);
@@ -3466,6 +3580,7 @@ namespace n3ds
 			if (group == 0 && mQuestion.mFrom >= 0 && isWawarioTalking())
 			{
 				// Or don't answer at all, and talk to him instead
+				addOpinions();
 				size_t count = 0;
 				for (const int k : mGame.getWawarioTalks())
 				{
@@ -3537,7 +3652,7 @@ namespace n3ds
 				playSound(SFX_WRONG);				// Not so fast
 				return;
 			}
-			send(Command::SAY, line.mSay, line.mWho, (line.mSay == Say::MYROLE || line.mSay == Say::CLAIM || line.mSay == Say::WAWARIO) ? line.mExtra : line.mPlace);
+			send(Command::SAY, line.mSay, line.mWho, (line.mSay == Say::MYROLE || line.mSay == Say::CLAIM || line.mSay == Say::WAWARIO || line.mSay == Say::OPINION) ? line.mExtra : line.mPlace);
 			mShowsPhrases = true;				// The map only comes when it's asked for
 			mIdleTime = 60.0f;					// Ready for the next question
 			mSayPause = 0.6f;
@@ -3583,6 +3698,34 @@ namespace n3ds
 			const uint32 pressed = hidKeysDown();
 			const Player& me = mGame.getPlayer(mMe);
 			const int count = mGame.getNumPlayers();
+			if (mGame.isRapping())
+			{
+				const Board::Pick pick = mMap->takePick();
+				if (mGame.isJudging() || mGame.getRap().mIsDecided)
+				{
+					// Those presses could still have been meant for the tomatoes, but that's the same opinion. A cheer never is
+					const bool boos = (pressed & KEY_A) || pick.mKind == Board::Pick::BOO;
+					const bool cheers = (pressed & KEY_X) || pick.mKind == Board::Pick::CHEER;
+					if (mGame.isJudging() && mVerdict == 0 && (boos || cheers))
+					{
+						mVerdict = cheers ? 1 : -1;
+						send(cheers ? Command::CHEER : Command::BOO, Say::NONE, -1, -1);
+						playSound(cheers ? SFX_ACCEPT : SFX_WRONG);
+					}
+					return;
+				}
+				if ((pressed & KEY_A) || pick.mKind == Board::Pick::BOO)
+				{
+					mStage.throwTomato();
+					playSound(SFX_THROWN);
+					if (!mHasBooed && mGame.getRap().mTicks > Rap::GRAB_TICKS && ++mTomatoes >= 8)
+					{
+						mHasBooed = true;
+						send(Command::BOO, Say::NONE, -1, -1);
+					}
+				}
+				return;
+			}
 			if (mGame.getPhase() == Phase::TALKING)
 			{
 				// Back to what's been said before. It stays there, even if somebody says something
@@ -3881,6 +4024,12 @@ namespace n3ds
 						mSelection.render(alpha);
 					else if (mWardrobe.isOpen())
 						mWardrobe.render(alpha);
+					else if (mShowsMixtape)
+					{
+						mStage.render(mArt, alpha);
+						drawer.printText(global::mOxyfontSmall, Recti(200, 200, 0, 10), "Left / Right: other tracks      A: Tomatoes!      B: Back", 5, Color(1.0f, 1.0f, 1.0f, alpha));
+						drawer.printText(global::mOxyfontTiny, Recti(200, 214, 0, 8), std::to_string(wawaraps::countTracks(getRecord().mRaps)) + " of " + std::to_string(wawaraps::NUM_TRACKS) + " tracks found", 5, withAlpha(GOLD, alpha));
+					}
 					else
 						renderLobby(alpha);
 					break;
@@ -3940,6 +4089,100 @@ namespace n3ds
 					drawBox(drawer, Recti(80, 148, 240, 20), withAlpha(GOLD, alpha), withAlpha(NAVY, alpha));
 					drawer.printText(global::mOxyfontSmall, Recti(200, 153, 0, 10), "The others go on, with a CPU for you", 5, withAlpha(BLUE, alpha));
 				}
+			}
+		}
+
+		void Show::openMixtape()
+		{
+			mShowsMixtape = true;
+			mMap->mMode = Board::Mode::TRACKS;
+			mMap->mTitle = "WAWARIO'S MIXTAPE";
+			mMap->mLines.clear();
+			for (int k = 0; k < wawaraps::NUM_TRACKS; ++k)
+				mMap->mLines.push_back((getRecord().mRaps >> k & 1) ? std::string(wawaraps::getTrack(k).mTitle) : std::string());
+			mMap->takePick();
+			for (int k = 0; k < wawaraps::NUM_TRACKS; ++k)
+			{
+				if (mMap->mLines[k].empty())
+					continue;
+				playTrack(k);
+				break;
+			}
+		}
+
+		void Show::playTrack(int track)
+		{
+			// About whoever's holding the console
+			Stage::Victim victim;
+			victim.mName = getLookName(mCharacter, mLook);
+			const int costume = mArt.getCostume(mLook);
+			victim.mIsBadnik = (costume < 0 && isBadnik(mCharacter));
+			victim.mFigure = (costume >= 0) ? costume : (mCharacter % MAX_PLAYERS);
+			mStage.start(track, victim);
+			mMap->mWho = track;
+			playMusic(MUSIC_SILENCE);
+		}
+
+		void Show::updateMixtape(bool back, float timeElapsed)
+		{
+			const InputManager::ControllerScheme& keys = InputManager::instance().getController(0);
+			const Board::Pick pick = mMap->takePick();
+			if (back || pick.mKind == Board::Pick::BACK)
+			{
+				playSound(SFX_BACK);
+				mShowsMixtape = false;
+				mStage.stop();
+				playMusic(MUSIC_LOBBY);
+				showIntro();
+				return;
+			}
+			if (pick.mKind == Board::Pick::WRONG)
+				playSound(SFX_WRONG);
+			int track = (pick.mKind == Board::Pick::WHO) ? pick.mIndex : -1;
+			const int change = (keys.Right.justPressedOrRepeat() || keys.Down.justPressedOrRepeat()) ? 1 : (keys.Left.justPressedOrRepeat() || keys.Up.justPressedOrRepeat()) ? -1 : 0;
+			if (change != 0)
+			{
+				track = mStage.getTrack();
+				do
+					track = (track + change + wawaraps::NUM_TRACKS) % wawaraps::NUM_TRACKS;
+				while (mMap->mLines[track].empty());
+			}
+			if (track >= 0)
+				playTrack(track);
+			if (keys.A.justPressed())
+			{
+				mStage.throwTomato();
+				playSound(SFX_THROWN);
+			}
+			mStage.update(timeElapsed);
+			if (mStage.getTime() > 0.8f)
+				mStage.startSong();
+			playMusic(mStage.isPlaying() ? (uint8)(MUSIC_RAPS + mStage.getTrack()) : MUSIC_SILENCE);
+		}
+
+		void Show::updateStage(float timeElapsed)
+		{
+			// The song starts for everybody once he has the microphone, and then only listens to its own clock
+			if (!mStage.isOpen())
+				return;
+			if (!mGame.isRapping())
+			{
+				mStage.stop();
+				return;
+			}
+			mStage.update(timeElapsed);
+			const Rap& rap = mGame.getRap();
+			if (rap.mTicks >= Rap::GRAB_TICKS)
+				mStage.startSong();
+			if (mGame.isJudging() || rap.mIsDecided)
+			{
+				int cheers = 0, boos = 0;
+				for (int k = 0; k < mGame.getNumPlayers(); ++k)
+				{
+					cheers += (rap.mCheers >> k) & 1;
+					boos += (rap.mJeers >> k) & 1;
+				}
+				mStage.judge(cheers, boos, rap.mIsDecided);
 			}
 		}
 
@@ -4085,7 +4328,7 @@ namespace n3ds
 				{
 					drawer.printText(global::mOxyfontTiny, Recti(124, 213, 0, 8), "Level " + std::to_string(hats::getLevel(record.mXp)), 6, withAlpha(GOLD, alpha));
 					drawLevel(drawer, Recti(130, 214, 54, 6), record.mXp, alpha);
-					drawer.printText(global::mOxyfontTiny, Recti(192, 213, 0, 8), String(0, "Won: %d as crew, %d as spy", record.mCrewWins, record.mSpyWins), 4, withAlpha(BLUE, alpha));
+					drawer.printText(global::mOxyfontTiny, Recti(192, 213, 0, 8), (record.mRaps != 0 && std::fmod(mClock, 7.0f) < 3.5f) ? String(0, "SELECT: Wawario's mixtape (%d of %d)", wawaraps::countTracks(record.mRaps), wawaraps::NUM_TRACKS) : String(0, "Won: %d as crew, %d as spy", record.mCrewWins, record.mSpyWins), 4, withAlpha(BLUE, alpha));
 				}
 			}
 		}
@@ -4721,7 +4964,12 @@ namespace n3ds
 			static const char* const LEAVES[4] = { "TEN OUT OF TEN! WAHAHA!", "I'M A GENIUS! WAHAHA!", "SAME TIME TOMORROW!", "WHO'S THE SPY? WHO CARES!" };
 			static const char* const GAGS[(int)Gag::_NUM] = { "HAVE A FIST!", "MIND THE BELLY!", "YOU'RE COMING WITH ME!", "PULL MY FINGER!", "MERRY-GO-WAWAAA!", "I CAN DO THAT, TOO!", "WAWAAAAAAAA!!!", "WAWARIOOOOO!!!" };
 			const int which = (int)(mGame.getTick() - (uint32_t)visitor.mTicks) & 3;
-			const char* line = (visitor.mStage == Visitor::COMES) ? ((visitor.mTicks < 150) ? COMES[which] : nullptr) : (visitor.mStage == Visitor::LEAVES) ? ((visitor.mTicks < 130) ? LEAVES[which] : nullptr) : GAGS[(int)visitor.mGag];
+			static const char* const MOODS[4][4] = {
+				{ "YOU BOOED ME! I NEVER FORGET A BOO!", "WHO WAS THAT WITH THE BOO?! YOU!", "YOUR NAME IS ON MY LIST! IT'S A SHORT LIST!", "SAY BOO AGAIN! I DARE YOU!" },
+				{ "BOO YOURSELF! WAHAHA!", "THAT'S FOR MY SONG!", "TWO THUMBS DOWN FOR YOU!", "NOW CLAP NEXT TIME!" },
+				{ "MY NUMBER ONE FAN! WAWARIO HELPS!", "YOU CLAPPED! NOBODY EVER CLAPPED!", "WHERE'S MY FAN?! DON'T RUN! IT'S GOOD!", "FOR YOU I EVEN WASHED ONE HAND!" },
+				{ "NOBODY TOUCHES MY FAN!", "TELL YOUR FRIENDS! IF YOU HAVE ANY!", "THAT'S THE FAN CLUB SERVICE!", "I SIGNED YOUR BACK! WAHAHA!" } };
+			const char* line = (visitor.mMood != Visitor::NORMAL && visitor.mStage != Visitor::ACTS) ? ((visitor.mTicks < ((visitor.mStage == Visitor::COMES) ? 150 : 130)) ? MOODS[(visitor.mMood == Visitor::ANGRY ? 0 : 2) + (visitor.mStage == Visitor::LEAVES ? 1 : 0)][which] : nullptr) : (visitor.mStage == Visitor::COMES) ? ((visitor.mTicks < 150) ? COMES[which] : nullptr) : (visitor.mStage == Visitor::LEAVES) ? ((visitor.mTicks < 130) ? LEAVES[which] : nullptr) : GAGS[(int)visitor.mGag];
 			const int x = roundToInt(stands);
 			if (nullptr != line && x > -20 && x < 420)
 				drawer.printText(global::mOxyfontSmall, Recti(clamp(x, 85, 315) + (((visitor.mTicks / 2) & 1) ? 1 : -1), roundToInt(y) - ((visitor.mGag == Gag::CARRY && visitor.mStage == Visitor::ACTS) ? 134 : (picture == props::WAWARIO_UPPER1) ? 122 : 88), 0, 10), line, 5, withAlpha(0xffe040, alpha));
@@ -5527,6 +5775,14 @@ namespace n3ds
 			for (int k = 0; k < (int)lines.size(); ++k)
 			{
 				chat.push_back(k);
+				if (isAround && lines[k].mSay == Say::OPINION)
+				{
+					// He only hears every second one. That's still more than usual
+					last = k;
+					if (std::count_if(lines.begin(), lines.begin() + k, [](const Line& line) { return line.mSay == Say::OPINION; }) % 2 == 0 && mGame.getTick() > lines[k].mTick + 40)
+						chat.push_back(-1 - k);
+					continue;
+				}
 				if (isAround && lines[k].mSay == Say::WAWARIO)
 				{
 					// Oh, he's got an answer to that. To everything!
@@ -5550,6 +5806,8 @@ namespace n3ds
 
 		bool Show::isWawarioTalking() const
 		{
+			if (mGame.hasRapped() && mGame.isWawarioAround())
+				return true;
 			const std::vector<int> chat = getChat();
 			return std::any_of(chat.begin(), chat.end(), [](int line) { return line < 0; });
 		}
@@ -5740,6 +5998,13 @@ namespace n3ds
 				const uint32 number = mGame.getLines()[0].mTick / 7 + (uint32)before;
 				text = (which < NUM_WAWARIO_FIRST) ? ANSWERS[which][number % 6] : MORE_ANSWERS[which - NUM_WAWARIO_FIRST][(number + (uint32)which) % 2];
 			}
+			else if (heard.mSay == Say::OPINION)
+			{
+				static const char* const PROUD[] = { "THANK YOU! THE ALBUM COSTS NINE BILLION RINGS!", "THE TRUTH HURTS! SO DO MY SHOES!", "YOU'RE JUST JEALOUS OF MY FLOW! AND MY NOSE!", "I WROTE THAT IN FOUR SECONDS! ON THE TOILET!",
+					"WANT AN AUTOGRAPH? IT'S ALREADY ON YOUR BACK!", "WAIT UNTIL YOU HEAR THE REMIX! IT'S LOUDER!", "MY MOM SAYS I'M PLATINUM!", "THE NEXT ONE'S ABOUT YOU, @!", "MIC DROP! ...OW! MY FOOT!", "THE GARLIC PLAYED THE DRUMS! GIVE IT A HAND!" };
+				static const char* const HURT[] = { "YOU BOOED ME?! THAT'S A HIT IN SEVEN COUNTRIES!", "FREE TOMATOES! WHO HAS PASTA?!", "I'M NOT CRYING! MY NOSE IS SWEATING!", "THE BEST PART WAS COMING! IT WAS ALL BURPS!", "NEXT TIME I BRING THE TUBA! ALL NINE!" };
+				text = (mGame.getRap().mBooed || roll(2) == 0) ? PICK_FROM(HURT) : PICK_FROM(PROUD);		// Most of it doesn't get through to him
+			}
 			else if (line == 1)
 				text = mGame.getHoles().empty() ? PICK_FROM(HELLOS) : PICK_FROM(RETURNS);
 			else if (roll(9) < 4)
@@ -5900,12 +6165,13 @@ namespace n3ds
 			for (int k = 0; k < count; ++k)
 			{
 				const Player& player = mGame.getPlayer(k);
+				const int nod = (mGame.isRapping() && !player.mIsOut && ((mStage.getBeats() + k) & 1)) ? 2 : 0;		// They can't help it
 				const Recti rect(200 - step * count / 2 + k * step, y, step - 1, 222 - y);
 				const bool isTalking = (!lines.empty() && lines.back().mFrom == k && mGame.getTick() - lines.back().mTick < 70);
 				const float light = player.mIsOut ? 0.3f : 1.0f;
 				drawBox(drawer, rect, (asking == k) ? withAlpha(GOLD, alpha) : isTalking ? Color(1.0f, 1.0f, 1.0f, alpha) : Color(0.24f, 0.28f, 0.5f, alpha), player.mIsOut ? Color(0.05f, 0.05f, 0.09f, alpha) : (asking == k) ? Color(0.2f, 0.26f, 0.5f, alpha) : Color(0.09f, 0.12f, 0.3f, alpha));
 				const int size = std::min(step - 5, 24);
-				mArt.drawPortrait(mIsBadnik[k], mFigure[k], Recti(rect.x + (rect.width - size) / 2, y + 2, size, 22), Color(light, light, light, alpha));
+				mArt.drawPortrait(mIsBadnik[k], mFigure[k], Recti(rect.x + (rect.width - size) / 2, y + 2 + nod, size, 22), Color(light, light, light, alpha));
 				std::string name = mNames[k];
 				while (name.length() > 3 && global::mOxyfontTiny.getWidth(name) > step - 4)
 					name.pop_back();
@@ -5924,6 +6190,13 @@ namespace n3ds
 				}
 				else if (k != mMe && !player.mIsHuman && !mGame.getPlayer(mMe).mIsOut)
 					drawHeart(drawer, rect.x + rect.width - 9, y + 2, mGame.getTrust(k, mMe), alpha);
+				if (mGame.isRapping() && ((mGame.getRap().mCheers | (mGame.getRap().mTicks >= mGame.getRap().mVerdictAt ? mGame.getRap().mJeers : 0)) >> k & 1))
+				{
+					// What they think of it
+					const bool cheers = (mGame.getRap().mCheers >> k & 1);
+					drawer.drawRect(Recti(rect.x + rect.width / 2 - 8, y - 12, 16, 12), withAlpha(cheers ? 0x188038 : 0xa82018, alpha));
+					drawArrow(drawer, rect.x + rect.width / 2, y - 6, cheers ? 0 : 2, 7, Color(1.0f, 1.0f, 1.0f, alpha));
+				}
 				if (k == mGame.getCaller())
 					renderReporter(rect.x + 1, y + 2, alpha);
 			}
@@ -6005,6 +6278,12 @@ namespace n3ds
 		{
 			// The chat is up here, and everything there is to say on the bottom screen
 			Drawer& drawer = EngineMain::instance().getDrawer();
+			if (mGame.isRapping() && mStage.isOpen())
+			{
+				mStage.render(mArt, alpha);
+				renderEverybody(186, alpha);
+				return;
+			}
 			const bool isVoting = (mGame.getPhase() == Phase::VOTING);
 			const Player& me = mGame.getPlayer(mMe);
 			const Recti chatBox(4, 18, 392, 166);

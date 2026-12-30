@@ -14,6 +14,7 @@
 	#include "quiz_smps.h"
 	#include "cornered_smps.h"
 	#include "wawario_smps.h"
+#include "wawaraps_bin.h"
 	#include "frostpine_smps.h"
 	#include "icecave_smps.h"
 	#include "chimewood_smps.h"
@@ -80,12 +81,21 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 			mCompressedContent.assign(meeting_smps, meeting_smps + meeting_smps_size);
 			mHasLayers = true;
 		}
-		else if (filename == L"n3ds:quiz" || filename == L"n3ds:cornered" || filename == L"n3ds:wawario" || filename == L"n3ds:frostpine" || filename == L"n3ds:icecave" || filename == L"n3ds:chimewood" || filename == L"n3ds:musicbox" || filename == L"n3ds:pressworks" || filename == L"n3ds:hauntville" || filename == L"n3ds:ironkeep" || filename == L"n3ds:luckygrove" || filename == L"n3ds:skyline" || filename == L"n3ds:nightlight")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
+		else if (filename == L"n3ds:quiz" || filename == L"n3ds:cornered" || filename == L"n3ds:wawario" || filename.compare(0, 8, L"n3ds:rap") == 0 || filename == L"n3ds:frostpine" || filename == L"n3ds:icecave" || filename == L"n3ds:chimewood" || filename == L"n3ds:musicbox" || filename == L"n3ds:pressworks" || filename == L"n3ds:hauntville" || filename == L"n3ds:ironkeep" || filename == L"n3ds:luckygrove" || filename == L"n3ds:skyline" || filename == L"n3ds:nightlight")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
 		{
 			if (filename == L"n3ds:quiz")
 				mCompressedContent.assign(quiz_smps, quiz_smps + quiz_smps_size);
 			else if (filename == L"n3ds:wawario")
 				mCompressedContent.assign(wawario_smps, wawario_smps + wawario_smps_size);
+			else if (filename.compare(0, 8, L"n3ds:rap") == 0)
+			{
+				// Many songs in one file, which starts with where each of them does
+				const size_t number = (size_t)std::stoi(filename.substr(8));
+				const auto getStart = [](size_t index)  { return (size_t)wawaraps_bin[index * 4] | (size_t)wawaraps_bin[index * 4 + 1] << 8 | (size_t)wawaraps_bin[index * 4 + 2] << 16; };
+				const size_t count = getStart(0) / 4;
+				if (number < count)
+					mCompressedContent.assign(wawaraps_bin + getStart(number), wawaraps_bin + ((number + 1 < count) ? getStart(number + 1) : wawaraps_bin_size));
+			}
 			else if (filename == L"n3ds:frostpine")
 				mCompressedContent.assign(frostpine_smps, frostpine_smps + frostpine_smps_size);
 			else if (filename == L"n3ds:icecave")

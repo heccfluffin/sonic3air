@@ -191,6 +191,8 @@ dkp_add_embedded_binary_library(s3air_3ds_cornered_song_data ${CMAKE_CURRENT_SOU
 target_link_libraries(oxygen s3air_3ds_cornered_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_wawario_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/wawario.smps)
 target_link_libraries(oxygen s3air_3ds_wawario_song_data)
+dkp_add_embedded_binary_library(s3air_3ds_wawaraps_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/wawaraps.bin)
+target_link_libraries(oxygen s3air_3ds_wawaraps_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_frostpine_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/frostpine.smps)
 target_link_libraries(oxygen s3air_3ds_frostpine_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_icecave_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/icecave.smps)

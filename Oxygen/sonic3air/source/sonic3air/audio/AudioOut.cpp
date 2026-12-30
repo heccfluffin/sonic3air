@@ -275,6 +275,22 @@ uint64 AudioOut::prepareWawarioMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareWawaRap(int track)
+{
+	// His diss tracks, see build/_3ds/music/wawaraps.py
+	const std::string name = *String(0, "n3ds_wawa_rap_%d", track);
+#if defined(PLATFORM_3DS)
+	static uint32 added = 0;
+	if (((added >> track) & 1) == 0)
+	{
+		added |= 1u << track;
+		mAudioCollection.addEmulatedMusicFile(name, L"n3ds:rap" + std::to_wstring(track), 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(name);
+}
+
 void AudioOut::setOwnSong(int number)
 {
 #if defined(PLATFORM_3DS)

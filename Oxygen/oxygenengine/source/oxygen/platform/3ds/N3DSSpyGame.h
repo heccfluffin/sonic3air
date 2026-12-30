@@ -519,6 +519,7 @@ namespace n3ds
 			CONFESS,		// Who they drag along: "You got me! But they're a spy, too!"
 			BIGBRAIN,		// "That's what they WANT us to think!"
 			WAWARIO,		// Something for Wawario, who thinks he's part of the meeting. Extra: which one
+			OPINION,		// About what he has just rapped. Extra: which one, the first ones are for the victims (see "N3DSWawaRaps.h")
 			_NUM
 		};
 		struct Line
@@ -710,12 +711,14 @@ namespace n3ds
 			float mY = 0.0f;
 			float mGoal = 0.0f;
 			bool mToRight = false;
+			enum Mood : uint8_t { NORMAL = 0, ANGRY, GRATEFUL };
+			Mood mMood = NORMAL;		// About what they've said about his rapping
 		};
 
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
 		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED, LEVER,
 			RIDE, RIDE_ENDS, ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED, VISIT, VISITED, VISITOR_LEAVES, LAUNCHED,
-			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS };
+			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS, RAP, BOOED, VERDICT, RAP_ENDS };
 		struct EventInfo { Event mEvent; int mWho; };
 		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS, JESTER, GLITCH, LOVERS, ALL_FOUND, STILL_HIDDEN, _NUM };
 
@@ -734,6 +737,24 @@ namespace n3ds
 		struct Thing { int mRoom = 0; int mX = 0; uint8_t mKind = 0; };
 		struct Call { float mX; int mDeck; uint32_t mTick; int mWho; };
 
+		// One of his tracks. The song starts when he has got the microphone
+		struct Rap
+		{
+			static const int GRAB_TICKS = 80;
+			static const int VERDICT_TICKS = 9 * TICKS;		// Everybody says what they think of it, the flickies as well
+			static const int END_TICKS = 160;		// And he says what he thinks of that
+			int8_t mTrack = -1;
+			int8_t mVictim = -1;
+			int mTicks = 0;
+			int mEnd = 0;
+			uint32_t mBoos = 0;						// One bit for each player
+			bool mBooed = false;					// ... off the stage, before it was over
+			int mVerdictAt = 0;						// When the song is over
+			bool mIsDecided = false;
+			uint32_t mCheers = 0;					// The verdict, one bit for each player again
+			uint32_t mJeers = 0;
+		};
+
 		struct Setup
 		{
 			bool mIsHunt = false;		// Spies are the seekers, then
@@ -749,6 +770,8 @@ namespace n3ds
 			bool mWantsVisitor = false;	// He comes for sure, and soon
 			bool mIsVisitDue = false;	// He comes for sure, but nobody knows when
 			int mWantsGag = -1;			// And does this
+			bool mWantsRap = false;		// In each meeting he's in
+			int mFirstRap = 0;			// The first track he raps, and then the ones after it
 			Role mWanted = Role::NONE;	// Of the first one, if there's only one human
 			int mMap = 0;
 			uint32_t mSeed = 1;
@@ -757,7 +780,7 @@ namespace n3ds
 		// What humans do besides walking around. With several consoles, it has to happen in the same tick on all of them
 		struct Command
 		{
-			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, THINK, SWAP, NUM_KINDS };	// LEAVE: a CPU takes over. THINK: is looking for the right words, so it isn't over yet. SWAP: the votes of these two (who, place)
+			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, THINK, SWAP, BOO, CHEER, NUM_KINDS };	// LEAVE: a CPU takes over. THINK: is looking for the right words, so it isn't over yet. SWAP: the votes of these two (who, place). BOO, CHEER: what they think of the rapping, and enough of it if everybody boos
 			uint8_t mKind = NONE;
 			Say mSay = Say::NONE;
 			int8_t mWho = -1;
@@ -875,6 +898,11 @@ namespace n3ds
 			static const int MAX_HOLES = 4;
 			static const int HOLE_REACH = 48;			// To both sides
 			inline bool isWawarioAround() const			{ return mHasVisited && !mIsWawarioGone; }
+			// In the middle of a meeting he may grab the microphone. As long as he has it nobody else can say anything, and the clock stands still
+			inline const Rap& getRap() const			{ return mRap; }
+			inline bool isRapping() const				{ return mPhase == Phase::TALKING && mRap.mTrack >= 0 && mRap.mTicks < mRap.mEnd; }
+			inline bool isJudging() const				{ return isRapping() && !mRap.mBooed && !mRap.mIsDecided && mRap.mTicks >= mRap.mVerdictAt; }
+			inline bool hasRapped() const				{ return mRap.mTrack >= 0 && mRap.mTicks >= mRap.mEnd; }		// In this meeting
 			int getWawarioStep() const;					// How far he's driven them already, from 0 to 4
 			std::vector<int> getWawarioTalks() const;	// What one could tell him now
 			inline bool isWawarioThrown() const			{ return mIsWawarioThrown; }		// In this vote
@@ -1185,6 +1213,9 @@ namespace n3ds
 			void bond(int spy, int who, float change);
 
 			void startTalking();
+			void startRap();
+			void updateRap();
+			void updateOpinions();
 			void updateTalking();
 			int getReadingTicks(const Line& line) const;
 			void await(const Line& line);				// If it's about a human, they get the time to say something
@@ -1282,6 +1313,14 @@ namespace n3ds
 			int mClueAge = 0;
 			int mCornered = -1;
 			int mOvertime = 0;						// A showdown takes as long as it takes
+			Rap mRap;
+			int mRapAt = 0;							// After so many lines he does it, or 0 for not at all
+			int mRapsDone = 0;
+			uint32_t mFans = 0;						// He remembers who has cheered, and who hasn't
+			uint32_t mBooers = 0;
+			void remember();
+			int mOpinions = 0;						// So many still have to say something about it
+			int mOpinionPause = 0;
 			std::vector<Job> mTricks;
 			Habits mHabits[MAX_PLAYERS];
 			int8_t mDefended[MAX_PLAYERS];
@@ -1340,6 +1379,7 @@ namespace n3ds
 			uint32_t mOtherWins = 0;		// As neither of the crew nor a spy; older ones are among those of the crew
 			uint32_t mXp = 0;				// For the levels, see "N3DSSpyHats.h"
 			uint32_t mHat = 0;				// What's worn
+			uint32_t mRaps = 0;				// Which of Wawario's tracks have been heard, one bit for each
 			uint32_t mLastXp = 0;			// By the last round. Not saved
 			bool mIsPaid = false;			// Whether the last round was one of those with rings. The same
 
@@ -1364,6 +1404,8 @@ namespace n3ds
 		const Record& getRecord();
 		bool isVisitDue();				// Whether Wawario comes for sure in the next round
 		void onVisit();					// He's here! After that, he can also be sent to friends
+		int getNextRap(uint32_t dice);	// One that hasn't been heard yet
+		void onRap(int track);			// Heard until the end
 		void setHat(int hat);
 		uint32_t onResult(const Record::Result& result, uint32_t extraRings);
 	#endif

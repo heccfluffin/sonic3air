@@ -23,10 +23,10 @@ namespace n3ds
 		class Board : public bottomscreen::Page
 		{
 		public:
-			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE, SELECT };
+			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE, SELECT, RAP, TRACKS };
 			struct Pick
 			{
-				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WAWARIO, MIX, WRONG };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
+				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WAWARIO, MIX, WRONG, BOO, CHEER };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
 				Kind mKind = NONE;
 				int mIndex = 0;
 			};
@@ -69,6 +69,13 @@ namespace n3ds
 			int mPlace = -1;
 			std::string mOtherLabel;					// While playing: what the player can do besides their role, on a button of its own. Empty for nothing
 			std::vector<std::string> mRole;				// Pairs: what it's called, and what it does. Empty for nothing special
+			// For RAP: who has already had enough. For TRACKS: "mLines" are the titles, empty if they haven't been heard yet, and "mWho" is the one that's playing
+			bool mHasBooed = false;
+			int mTomatoesLeft = 0;						// Until it counts as a boo
+			bool mIsVerdict = false;					// The song is over: cheer or boo
+			bool mHasCheered = false;
+			int mBoos = 0;
+			int mBoosNeeded = 0;
 			int mWawario = 0;							// For VOTE: 1 if he's there, too, 2 if he's been chosen
 			bool mHasVoted = false;						// For VOTE: "mWho" is the one that's been chosen, or -1 for nobody
 
@@ -113,6 +120,10 @@ namespace n3ds
 			Recti getChoiceRect(int index, int count) const;
 			int getNumPages() const						{ return ((int)mPhrases.size() <= 9) ? 1 : (((int)mPhrases.size() + 7) / 8); }
 			void drawVote();
+			void drawRap();
+			void drawVerdict();
+			void drawTracks();
+			Recti getTrackRect(int index) const			{ return Recti(4 + (index % 2) * 157, 31 + (index / 2) * 17, 155, 16); }
 			void drawSelection();
 			Recti getCellRect(int index) const			{ return Recti(4 + index % CELL_COLUMNS * 52, 29 + index / CELL_COLUMNS * 43, 51, 42); }
 			void drawSabotages();

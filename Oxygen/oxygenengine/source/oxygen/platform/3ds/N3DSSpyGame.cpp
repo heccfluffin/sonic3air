@@ -17,6 +17,7 @@
 
 #include "N3DSSpyGame.h"
 #include "N3DSSpyHats.h"
+#include "N3DSWawaRaps.h"
 
 #include <algorithm>
 #include <cmath>
@@ -549,7 +550,7 @@ namespace n3ds
 		bool isQuestion(Say say)		{ return say == Say::ASK || say == Say::ASK_WHO || say == Say::ASK_SEEN || say == Say::ASK_WHY || say == Say::ASK_DOING ||
 													 say == Say::ASK_WAY || say == Say::ASK_JOB || say == Say::ASK_TRUST || say == Say::ASK_THINK || say == Say::ASK_ME || say == Say::ASK_ROLE || say == Say::ASK_YOU || say == Say::ASK_SAWME || say == Say::ASK_EVIDENCE || say == Say::LASTCHANCE; }
 		bool isAskingAll(Say say)	{ return say == Say::ASK_VOTE || say == Say::ASK_PROOF || say == Say::ASK_SKIP || say == Say::ASK_ROLES || say == Say::ASK_LAST || say == Say::ASK_CAMS || say == Say::ASK_TWICE || say == Say::CLAIM; }
-		bool hasExtra(Say say)		{ return say == Say::MYJOB || say == Say::MIDJOB || say == Say::MYROLE || say == Say::CLAIM || say == Say::HARDJOB || say == Say::WAWARIO; }
+		bool hasExtra(Say say)		{ return say == Say::MYJOB || say == Say::MIDJOB || say == Say::MYROLE || say == Say::CLAIM || say == Say::HARDJOB || say == Say::WAWARIO || say == Say::OPINION; }
 		bool isHard(Say say)		{ return say == Say::HARDALIBI || say == Say::HARDJOB || say == Say::HARDSAW || say == Say::HARDVENT || say == Say::HARDROOM; }
 
 		bool needsPlace(Say say)
@@ -1288,6 +1289,7 @@ namespace n3ds
 				{ "Why is it always ME, @?", "You said that last time, too, @!", "Not this again, @!" },
 				{ "OK, you got me! But @ is a spy, too!", "Fine, it was me! And @ helped me!", "If I go, @ comes with me! We're BOTH spies!" },
 				{ "Nobody's that obvious! It's a trick!", "That's just what they WANT us to think!", "That would be a 1000 IQ move!" },
+				{ "*" },
 				{ "*" }
 			};
 			static const char* const TO_WAWARIO[NUM_WAWARIO_TALKS] =
@@ -1338,7 +1340,9 @@ namespace n3ds
 					text += getPlaceText(line.mPlace, false);
 				else if (ch == '*')
 				{
-					if (line.mSay == Say::WAWARIO)
+					if (line.mSay == Say::OPINION)
+						text += wawaraps::getOpinion(line.mExtra);
+					else if (line.mSay == Say::WAWARIO)
 						text += TO_WAWARIO[std::max((int)line.mExtra, 0) % NUM_WAWARIO_TALKS];
 					else if (line.mSay == Say::JOBSDONE)
 						text += (line.mExtra == 1) ? std::string("a job") : (std::to_string(std::max((int)line.mExtra, 2)) + " jobs");
@@ -4175,6 +4179,9 @@ namespace n3ds
 			mHoldTicks = 0;
 			mHoldBudget = 60 * TICKS;
 			mSwap[0] = mSwap[1] = -1;
+			mRap = Rap();
+			mOpinions = 0;
+			mRapAt = (isWawarioAround() && !mSetup.mIsHunt && (random(10) < 3 || mSetup.mWantsRap)) ? (3 + (int)random(4)) : 0;
 			setPhase(Phase::TALKING);
 			addLine(mCaller, (mMeetingPlace >= 0) ? Say::FOUND : Say::CALLED, -1, mMeetingPlace);
 		}
@@ -4284,6 +4291,11 @@ namespace n3ds
 					mArgument = (line.mExtra - NUM_WAWARIO_FIRST) / ARGUMENT_LENGTH;
 					mArguments |= 1u << mArgument;
 				}
+				place = -1;
+			}
+			else if (say == Say::OPINION)
+			{
+				line.mExtra = (int8_t)(std::max(place, 0) % wawaraps::NUM_OPINIONS);
 				place = -1;
 			}
 			else if (say == Say::MAYVENT)
@@ -4432,7 +4444,7 @@ namespace n3ds
 
 		bool Game::canSay(int index) const
 		{
-			return mPhase == Phase::TALKING && !mPlayers[index].mIsOut && mMinds[index].mTurn <= 0;
+			return mPhase == Phase::TALKING && !mPlayers[index].mIsOut && mMinds[index].mTurn <= 0 && !isRapping();
 		}
 
 		void Game::apply(int index, const Command& command)
@@ -4446,7 +4458,7 @@ namespace n3ds
 				case Command::SAY:
 					if ((needsWho(command.mSay) && (!hasWho || command.mWho == index || (mPlayers[command.mWho].mIsOut && !isAboutLocked(command.mSay)))) || (needsPlace(command.mSay) && (command.mPlace < 0 || !getMap().hasRoom(command.mPlace))))
 						break;
-					say(index, command.mSay, hasWho ? command.mWho : -1, (command.mPlace >= 0 && command.mPlace < ((command.mSay == Say::WAWARIO) ? NUM_WAWARIO_TALKS : getMap().getNumRooms())) ? command.mPlace : -1);  break;
+					say(index, command.mSay, hasWho ? command.mWho : -1, (command.mPlace >= 0 && command.mPlace < ((command.mSay == Say::WAWARIO) ? NUM_WAWARIO_TALKS : (command.mSay == Say::OPINION) ? (hasRapped() ? wawaraps::NUM_OPINIONS : 0) : getMap().getNumRooms())) ? command.mPlace : -1);  break;
 				case Command::SWAP:
 					if (canSwap(index) && hasWho && command.mPlace >= 0 && command.mPlace < getNumPlayers() && command.mPlace != command.mWho && !mPlayers[command.mWho].mIsOut && !mPlayers[command.mPlace].mIsOut)
 					{
@@ -4459,6 +4471,14 @@ namespace n3ds
 				case Command::FINISH:	if (mPhase == Phase::PLAYING) finishWork(index);  break;
 				case Command::CANCEL:	cancelWork(index);  break;
 				case Command::THINK:	hesitate(index);  break;
+				case Command::BOO:
+				case Command::CHEER:
+					// The first word counts
+					if (isJudging())
+						((command.mKind == Command::CHEER) ? mRap.mCheers : mRap.mJeers) |= ((mRap.mCheers | mRap.mJeers) >> index & 1) ? 0 : (1u << index);
+					else if (isRapping() && command.mKind == Command::BOO)
+						mRap.mBoos |= (1u << index);
+					break;
 				case Command::LEAVE:
 				{
 					Player& player = mPlayers[index];
@@ -4491,6 +4511,9 @@ namespace n3ds
 			add((uint32_t)mLines.size() | ((uint32_t)mCapsules.size() << 16) | ((uint32_t)mBombs.size() << 24));
 			add((uint32_t)mDoorPause | ((uint32_t)(mCornered + 1) << 16) | ((uint32_t)(mSwap[0] + 1) << 21) | ((uint32_t)(mSwap[1] + 1) << 26));
 			add((uint32_t)mVisitTicks | ((uint32_t)mVisitor.mStage << 14) | ((uint32_t)mVisitor.mGag << 17) | ((uint32_t)(mVisitor.mTarget + 1) << 21));
+			add((uint32_t)(mRap.mTrack + 1) | ((uint32_t)(mRap.mVictim + 1) << 6) | ((uint32_t)mRap.mTicks << 12) | ((uint32_t)mOpinions << 28));
+			add(mRap.mBoos ^ (mRap.mCheers << 7) ^ (mRap.mJeers << 13));
+			add(mFans ^ (mBooers << 9));
 			addFloat(mVisitor.mX);
 			for (size_t k = 0; k < mPlayers.size(); ++k)
 			{
@@ -4930,8 +4953,134 @@ namespace n3ds
 			mThinkTicks = 5 * TICKS;
 		}
 
+		void Game::startRap()
+		{
+			// Somebody has to be the victim, and nobody's safe
+			std::vector<int> players;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (!mPlayers[k].mIsOut)
+					players.push_back(k);
+			}
+			mRapAt = 0;
+			if (players.empty())
+				return;
+			mRap = Rap();
+			mRap.mVictim = (int8_t)players[random((uint32_t)players.size())];
+			mRap.mTrack = (int8_t)((mSetup.mFirstRap + mRapsDone) % wawaraps::NUM_TRACKS);
+			mRap.mVerdictAt = Rap::GRAB_TICKS + wawaraps::getTrack(mRap.mTrack).mTicks + 20;
+			mRap.mEnd = mRap.mVerdictAt + Rap::VERDICT_TICKS + Rap::END_TICKS;
+			++mRapsDone;
+			addEvent(Event::RAP, mRap.mVictim);
+		}
+
+		void Game::updateRap()
+		{
+			// Everything else has to wait, the clock as well
+			++mRap.mTicks;
+			++mOvertime;
+			if (!mRap.mBooed && mRap.mTicks > Rap::GRAB_TICKS && mRap.mTicks < mRap.mVerdictAt)
+			{
+				// Those who are still there decide. The ones who are out only do if there's nobody else
+				uint32_t humans = 0;
+				uint32_t flickies = 0;
+				for (int k = 0; k < getNumPlayers(); ++k)
+					((mPlayers[k].mIsOut) ? flickies : humans) |= mPlayers[k].mIsHuman ? (1u << k) : 0;
+				humans = (humans != 0) ? humans : flickies;
+				if (humans != 0 && (mRap.mBoos & humans) == humans)
+				{
+					mRap.mBooed = true;
+					mRap.mEnd = mRap.mTicks + Rap::END_TICKS;
+					mRap.mJeers = mRap.mBoos;
+					remember();
+					addEvent(Event::BOOED, mRap.mVictim);
+				}
+			}
+			if (isJudging())
+			{
+				// The CPUs make up their minds one after the other. Good taste is widespread, but there's always somebody
+				const int ticks = mRap.mTicks - mRap.mVerdictAt;
+				bool areAllDone = true;
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					const uint32_t bit = 1u << k;
+					const bool hasVoted = ((mRap.mCheers | mRap.mJeers) & bit) != 0;
+					if (!hasVoted && !mPlayers[k].mIsHuman && ticks >= 40 + (k * 73 + mRap.mTrack * 31) % 190)
+						((random(100) < ((k == mRap.mVictim) ? 5u : 19u)) ? mRap.mCheers : mRap.mJeers) |= bit;
+					else
+						areAllDone = areAllDone && hasVoted;
+				}
+				if (areAllDone || ticks >= Rap::VERDICT_TICKS)
+				{
+					mRap.mIsDecided = true;
+					mRap.mEnd = mRap.mTicks + Rap::END_TICKS;
+					remember();
+					addEvent(Event::VERDICT, mRap.mVictim);
+				}
+			}
+			if (mRap.mTicks < mRap.mEnd)
+				return;
+			int bots = 0;
+			for (const Player& player : mPlayers)
+				bots += (!player.mIsHuman && !player.mIsOut) ? 1 : 0;
+			mOpinions = std::min(2 + (int)random(2), bots);
+			mOpinionPause = 30;
+			mSilence = 0;
+			addEvent(Event::RAP_ENDS, mRap.mVictim);
+		}
+
+		void Game::remember()
+		{
+			// Whoever has changed their mind since the last track is forgiven. Or not
+			mFans = (mFans & ~mRap.mJeers) | mRap.mCheers;
+			mBooers = (mBooers & ~mRap.mCheers) | mRap.mJeers;
+		}
+
+		void Game::updateOpinions()
+		{
+			// The victim comes first, if that's a CPU
+			++mOvertime;
+			if (--mOpinionPause > 0)
+				return;
+			const auto hasSpoken = [&](int player)  { return std::any_of(mLines.begin(), mLines.end(), [&](const Line& line) { return line.mSay == Say::OPINION && line.mFrom == player; }); };
+			std::vector<int> bots;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (!mPlayers[k].mIsHuman && !mPlayers[k].mIsOut && !hasSpoken(k))
+					bots.push_back(k);
+			}
+			--mOpinions;
+			if (bots.empty())
+			{
+				mOpinions = 0;
+				return;
+			}
+			const bool isVictim = (std::find(bots.begin(), bots.end(), (int)mRap.mVictim) != bots.end());
+			const int bot = isVictim ? (int)mRap.mVictim : bots[random((uint32_t)bots.size())];
+			int opinion = mRap.mTrack;
+			for (int tries = 0; tries < 6 && !isVictim; ++tries)
+			{
+				opinion = wawaraps::NUM_TRACKS + (int)random(wawaraps::NUM_REVIEWS);
+				if (std::none_of(mLines.begin(), mLines.end(), [&](const Line& line) { return line.mSay == Say::OPINION && line.mExtra == opinion; }))
+					break;
+			}
+			addLine(bot, Say::OPINION, -1, opinion);
+			mOpinionPause = 110;
+			mNextLine = std::max(mNextLine, 110);
+		}
+
 		void Game::updateTalking()
 		{
+			if (isRapping())
+			{
+				updateRap();
+				return;
+			}
+			if (mOpinions > 0)
+			{
+				updateOpinions();
+				return;
+			}
 			if (mAwaited >= 0)
 			{
 				// Their answer may still come, but nobody stands around until then
@@ -4956,6 +5105,18 @@ namespace n3ds
 				--mHoldTicks;
 				--mHoldBudget;
 				++mOvertime;
+			}
+			if (mRapAt > 0 && (int)mLines.size() >= mRapAt && mAwaited < 0 && mThinkTicks <= 0 && !isHolding && mCornered < 0 && mTick > mLines.back().mTick + 70)
+			{
+				// Not while somebody's waiting for an answer
+				bool isQuiet = true;
+				for (int k = 0; k < getNumPlayers(); ++k)
+					isQuiet = isQuiet && (mPlayers[k].mIsOut || mPlayers[k].mIsHuman || mMinds[k].mAskedBy < 0);
+				if (isQuiet)
+				{
+					startRap();
+					return;
+				}
 			}
 			--mNextLine;
 			bool humansReady = true;
@@ -4998,6 +5159,11 @@ namespace n3ds
 			const bool isInTime = (mPhaseTicks < getTalkingTicks() + mOvertime || (mThinkTicks > 0 && ++mGraceTicks < 7 * TICKS));
 			if (!isInTime || (mSilence > (anyHuman ? 16 : 7) * TICKS) || (anyHuman && humansReady && mPhaseTicks > 120))
 			{
+				if (mRapAt > 0)
+				{
+					startRap();						// One moment! Nobody votes before they've heard this!
+					return;
+				}
 				for (int k = 0; k < getNumPlayers(); ++k)
 				{
 					// No answer is an answer, too
@@ -6888,6 +7054,8 @@ namespace n3ds
 				mind.mTurn = std::min(mind.mTurn, 60);
 			};
 
+			if (line.mSay == Say::OPINION)
+				return;							// They're all of the same opinion
 			if (line.mSay == Say::WAWARIO)
 			{
 				// Somebody agrees with HIM?! And whoever throws him out can't be that bad. But only once
@@ -8468,8 +8636,8 @@ namespace n3ds
 
 		std::string Record::toText() const
 		{
-			char text[256];
-			snprintf(text, sizeof(text), "eggspionage 1\ntotal=%u %u %u %u %u\npaid=%u %u\nvisits=%u\ndry=%d\nxp=%u %u %u\ndue=%u\n", (unsigned)mPlayed, (unsigned)mCrewWins, (unsigned)mSpyWins, (unsigned)mCaptures, (unsigned)mCorrectVotes, (unsigned)mPaidDate, (unsigned)mPaidWins, (unsigned)mVisits, (int)mDry, (unsigned)mXp, (unsigned)mHat, (unsigned)mOtherWins, (unsigned)mDueDate);
+			char text[320];
+			snprintf(text, sizeof(text), "eggspionage 1\ntotal=%u %u %u %u %u\npaid=%u %u\nvisits=%u\ndry=%d\nxp=%u %u %u\ndue=%u\nraps=%u\n", (unsigned)mPlayed, (unsigned)mCrewWins, (unsigned)mSpyWins, (unsigned)mCaptures, (unsigned)mCorrectVotes, (unsigned)mPaidDate, (unsigned)mPaidWins, (unsigned)mVisits, (int)mDry, (unsigned)mXp, (unsigned)mHat, (unsigned)mOtherWins, (unsigned)mDueDate, (unsigned)mRaps);
 			return text;
 		}
 
@@ -8492,6 +8660,8 @@ namespace n3ds
 			mDry = (dry != std::string::npos) ? (int32_t)strtol(text.c_str() + dry + 4, nullptr, 10) : (mVisits == 0) ? (int32_t)std::min<uint32_t>(mPlayed, (uint32_t)VISIT_DUE_AFTER) : 0;
 			const size_t due = text.find("due=");
 			mDueDate = (due == std::string::npos) ? 0 : (uint32_t)strtoul(text.c_str() + due + 4, nullptr, 10);
+			const size_t raps = text.find("raps=");
+			mRaps = (raps == std::string::npos) ? 0 : (uint32_t)strtoul(text.c_str() + raps + 5, nullptr, 10);
 			const size_t xp = text.find("xp=");
 			unsigned more[3] = { 0 };
 			if (xp != std::string::npos && sscanf(text.c_str() + xp, "xp=%u %u %u", &more[0], &more[1], &more[2]) == 3)
@@ -8579,6 +8749,20 @@ namespace n3ds
 			saveRecord();
 		}
 
+		int getNextRap(uint32_t dice)
+		{
+			return wawaraps::chooseTrack(getRecord().mRaps, dice);
+		}
+
+		void onRap(int track)
+		{
+			getRecord();
+			if (track < 0 || track >= wawaraps::NUM_TRACKS || (gRecord.mRaps >> track & 1))
+				return;
+			gRecord.mRaps |= 1u << track;
+			saveRecord();
+		}
+
 		const Record& getRecord()
 		{
 			if (!gLoaded)
@@ -8587,7 +8771,7 @@ namespace n3ds
 				FILE* file = fopen(FILE_PATH, "rb");
 				if (nullptr != file)
 				{
-					char buffer[256];
+					char buffer[512];
 					const size_t size = fread(buffer, 1, sizeof(buffer), file);
 					fclose(file);
 					gRecord.fromText(std::string(buffer, size));

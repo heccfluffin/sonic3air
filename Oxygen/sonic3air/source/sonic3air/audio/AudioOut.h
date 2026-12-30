@@ -46,6 +46,7 @@ public:
 	uint64 prepareMeetingMusic();		// For Eggspionage
 	uint64 prepareCorneredMusic();		// The same, when everybody accuses the same one
 	uint64 prepareWawarioMusic();		// Oh no
+	uint64 prepareWawaRap(int track);
 	void setOwnSong(int number);			// One of the songs made for the Act Machine takes the place of a song that only the Competition mode has. -1: not any more
 	void setReplacement(uint64 sfxId, uint64 replacement);
 	uint64 prepareQuizMusic();			// For Robotnik's Quiz

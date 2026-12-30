@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyBoard.h"
+#include "sonic3air/menu/N3DSSpyProps.h"
 #include "sonic3air/menu/SharedResources.h"
 
 #include <3ds.h>
@@ -269,10 +270,21 @@ namespace n3ds
 				for (const Cell& cell : mCells)
 					add((cell.mHasFigure ? 1 : 0) + (cell.mIsSurprise ? 2 : 0) + (cell.mIsTaken ? 4 : 0));
 			}
-			else if (mMode == Mode::TEXT)
+			else if (mMode == Mode::TEXT || mMode == Mode::TRACKS)
 			{
 				for (const std::string& line : mLines)
 					addText(line);
+				add(mWho);
+			}
+			else if (mMode == Mode::RAP)
+			{
+				add(mHasBooed);
+				add(mTomatoesLeft);
+				add(mIsVerdict);
+				add(mHasCheered);
+				add(mBoos);
+				add(mBoosNeeded);
+				addText(mSentence);
 			}
 			else if (mMode == Mode::TALK)
 			{
@@ -522,6 +534,24 @@ namespace n3ds
 
 		void Board::choose(int x, int y)
 		{
+			if (mMode == Mode::RAP)
+			{
+				mPick.mKind = (y < 60) ? Pick::NONE : (mIsVerdict && x < 160) ? Pick::CHEER : Pick::BOO;
+				return;
+			}
+			if (mMode == Mode::TRACKS)
+			{
+				for (int k = 0; k < (int)mLines.size(); ++k)
+				{
+					if (!getTrackRect(k).contains(Vec2i(x, y)))
+						continue;
+					mPick.mKind = mLines[k].empty() ? Pick::WRONG : Pick::WHO;
+					mPick.mIndex = k;
+				}
+				if (y >= 220)
+					mPick.mKind = Pick::BACK;
+				return;
+			}
 			if (mMode == Mode::SELECT)
 			{
 				if (y >= SELECT_BUTTONS_Y)
@@ -760,6 +790,19 @@ namespace n3ds
 			if (mMode == Mode::SELECT)
 			{
 				drawSelection();
+				return;
+			}
+			if (mMode == Mode::RAP)
+			{
+				if (mIsVerdict)
+					drawVerdict();
+				else
+					drawRap();
+				return;
+			}
+			if (mMode == Mode::TRACKS)
+			{
+				drawTracks();
 				return;
 			}
 			if (mMode == Mode::TEXT || (mMode != Mode::TALK && (nullptr == mGame || mGame->getNumPlayers() == 0)))
@@ -1354,6 +1397,73 @@ namespace n3ds
 			const Recti mix(108, SELECT_BUTTONS_Y, 208, 35);
 			mCanvas.drawPanel(mix, rgb(0x60ff78), 120);
 			mCanvas.drawLabel(mix, mMixText.c_str(), rgb(0xffffff));
+		}
+
+		void Board::drawRap()
+		{
+			// Nobody gets a word in as long as he has the microphone, but there's one thing they can do
+			mCanvas.drawText(global::mOxyfontSmall, Recti(0, 32, 320, 12), "He's got the mic! Nobody can talk until he's done.", 5, rgb(0xd8e0ff));
+			mCanvas.drawText(global::mOxyfontSmall, Recti(0, 45, 320, 12), mSentence, 5, rgb(0xff9ac8));
+			const bool canBoo = (mBoosNeeded > 0);
+			const Recti button(50, 66, 220, 118);
+			mCanvas.drawPanel(button, !canBoo ? rgb(0x404868) : mHasBooed ? rgb(0xffcc33) : rgb(0xff4038), !canBoo ? 40 : mHasBooed ? 150 : 200, 14);
+			// A tomato, three times as big as the ones that fly
+			const Vec2i size = props::getSize(props::TOMATO);
+			Bitmap tomato;
+			tomato.create(size.x, size.y, 0);
+			props::paint(tomato, props::getOrigin(props::TOMATO).x, props::getOrigin(props::TOMATO).y, props::TOMATO);
+			for (int y = 0; y < size.y; ++y)
+			{
+				for (int x = 0; x < size.x; ++x)
+				{
+					if (tomato.getPixel(x, y) != 0)
+						mCanvas.fill(Recti(160 - size.x * 3 / 2 + x * 3, 74 + y * 3, 3, 3), tomato.getPixel(x, y));
+				}
+			}
+			mCanvas.drawLabel(Recti(50, 118, 220, 30), mHasBooed ? "BOOOOOO!" : "A: BOOOO!", rgb(0xffffff));
+			mCanvas.drawText(global::mOxyfontSmall, Recti(50, 150, 220, 12), (!canBoo || mHasBooed) ? std::string("Tap for tomatoes") : (std::to_string(mTomatoesLeft) + ((mTomatoesLeft == 1) ? " more tomato" : " more tomatoes")), 5, rgb(0xffe8e0));
+			mCanvas.drawText(global::mOxyfontSmall, Recti(0, 194, 320, 12), !canBoo ? std::string("The flickies can only throw things") : (mBoosNeeded == 1) ? std::string("Enough tomatoes, and he's off the stage") : ("If all " + std::to_string(mBoosNeeded) + " of you BOO, he's off the stage:  " + std::to_string(mBoos) + " / " + std::to_string(mBoosNeeded)), 5, rgb(0xffcc33));
+			mCanvas.drawText(global::mOxyfontTiny, Recti(0, 212, 320, 10), "The clock stands still. You won't miss anything!", 5, rgb(0x8090c8));
+		}
+
+		void Board::drawVerdict()
+		{
+			mCanvas.drawText(global::mOxyfontSmall, Recti(0, 34, 320, 12), mSentence, 5, rgb(0xd8e0ff));
+			for (int side = 0; side < 2; ++side)
+			{
+				const bool isBoo = (side == 1);
+				const bool isChosen = isBoo ? mHasBooed : mHasCheered;
+				const bool isOther = isBoo ? mHasCheered : mHasBooed;
+				const Recti button(6 + side * 156, 56, 152, 132);
+				mCanvas.drawPanel(button, isOther ? rgb(0x404868) : isBoo ? rgb(0xff4038) : rgb(0x40d860), isOther ? 30 : isChosen ? 220 : 130, 14);
+				// A thumb, up or down
+				static const char* const THUMB[14] = { ".....##.......", "....###.......", "....###.......", "...####.......", "..#####.......", ".############.", "##############", "##############", "#############.", "##############", "#############.", "############..", ".##########...", "..............", };
+				for (int row = 0; row < 14; ++row)
+				{
+					for (int col = 0; col < 14; ++col)
+					{
+						if (THUMB[row][col] == '#')
+							mCanvas.fill(Recti(button.x + 48 + col * 4, button.y + (isBoo ? (70 - row * 4) : (14 + row * 4)), 4, 4), isOther ? rgb(0x505878) : isBoo ? rgb(0xffd0c8) : rgb(0xd8ffe0));
+					}
+				}
+				mCanvas.drawLabel(Recti(button.x, button.y + 84, button.width, 30), isBoo ? "A: BOOOO!" : "X: CHEER!", isOther ? rgb(0x606888) : rgb(0xffffff));
+			}
+			const bool hasVoted = mHasBooed || mHasCheered;
+			mCanvas.drawText(global::mOxyfontSmall, Recti(0, 200, 320, 12), !hasVoted ? "Be honest. Or be nice." : mHasCheered ? "Wawario wipes away a tear. Yours or his?" : "Wawario writes down your name...", 5, rgb(0xffcc33));
+		}
+
+		void Board::drawTracks()
+		{
+			for (int k = 0; k < (int)mLines.size(); ++k)
+			{
+				const Recti rect = getTrackRect(k);
+				const bool isHeard = !mLines[k].empty();
+				const bool isPlaying = (mWho == k);
+				mCanvas.drawPanel(rect, isPlaying ? rgb(0xffcc33) : isHeard ? rgb(0xa040d8) : rgb(0x303858), isPlaying ? 190 : isHeard ? 80 : 0, 4);
+				const std::string text = std::to_string(k + 1) + ". " + (isHeard ? mLines[k] : std::string("???"));
+				mCanvas.drawText(global::mOxyfontTiny, Recti(rect.x + 5, rect.y, rect.width - 8, rect.height), shorten(global::mOxyfontTiny, text, rect.width - 10), 4, isHeard ? rgb(0xffffff) : rgb(0x586090));
+			}
+			mCanvas.drawText(global::mOxyfontTiny, Recti(0, 222, 320, 12), "B: Back      He has to rap one in a meeting before it's on here", 5, rgb(0x8090c8));
 		}
 
 		void Board::drawVote()

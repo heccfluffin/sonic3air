@@ -15,6 +15,7 @@
 #include "sonic3air/menu/N3DSSpySelect.h"
 #include "sonic3air/menu/N3DSSpyWardrobe.h"
 #include "sonic3air/menu/N3DSSpyBoard.h"
+#include "sonic3air/menu/N3DSSpyStage.h"
 
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
 
@@ -137,6 +138,10 @@ namespace n3ds
 			std::string getNonsense(int line) const;
 			bool isWawarioTalking() const;
 			void updateReturn();
+			void updateStage(float timeElapsed);
+			void openMixtape();
+			void updateMixtape(bool back, float timeElapsed);
+			void playTrack(int track);
 			void renderReturn(float time, float alpha);
 			void renderEverybody(int y, float alpha);
 			void renderVoters(float alpha);
@@ -161,6 +166,11 @@ namespace n3ds
 			int mReturnStep = 0;			// He comes back
 			size_t mHolesMade = 0;
 			int mSpark = -1;
+			Stage mStage;					// Wawario raps
+			bool mShowsMixtape = false;		// In the lobby
+			bool mHasBooed = false;
+			int mTomatoes = 0;				// One could be a mistake, eight of them aren't
+			int mVerdict = 0;				// 1 for a cheer, -1 for a boo
 			int mCorneredTicks = 0;
 			int mLaunchWho = -1;		// Somebody on the way to space, thanks to Wawario
 			float mLaunchTime = 0.0f;

@@ -66,7 +66,7 @@ namespace n3ds
 			// The whole figure with its feet at the lower end of the rectangle, and smaller if it doesn't fit in there
 			void drawFigure(bool badniks, int character, const Recti& rect, const Color& color);
 			Rectf getBounds(bool badniks, int character);		// What there is to see of them while they stand around, seen from their feet
-			void drawPortrait(bool badniks, int character, const Recti& rect, const Color& color);		// The head
+			void drawPortrait(bool badniks, int character, const Recti& rect, const Color& color, float zoom = 1.0f);		// The head
 			void drawCapsule(float x, float y, const Color& color, float scale = 1.0f);
 			void drawDoctor(float ticks, float x, float y, const Color& color);		// Robotnik himself, in his Egg Mobile
 			void drawProp(props::Prop prop, float x, float y, bool flip, const Color& color, float scale = 1.0f);

@@ -2,6 +2,15 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Dec 30, 2026
+- WAWARIO RAPS! If he's at an Eggspionage meeting, there's a 30% chance that he grabs the microphone and performs a diss track about somebody. Nobody can say a word until he's done, and the clock waits for him, too
+- 21 different tracks, each with its own song, made for this port, and lyrics that light up on the beat: YOU STINK (OFFICIAL), LASAGNA VENDETTA, DOOM TUTU, MY HORSE IS SMARTER... He plays the ones you don't know first
+- He's got the moves, too: he raps on the beat with the microphone in his hand, points at whoever it's about, and in between he puts it back and DANCES. Disco, robot, a cabbage patch, a head spin, and something with his butt. Each track has its own three
+- Had enough? Press A and throw tomatoes. If every one of you throws eight, he's off the stage
+- CHEER OR BOO! After each track, everybody votes on it, the Flickies as well. The CPUs have good taste. Most of them do
+- He remembers who has booed. Vote him out, and if he comes back through a wall, he's looking for YOU. His fans get his help instead, and nobody can touch them for a while
+- WAWARIO'S MIXTAPE: every track you've heard is kept. Press SELECT on Eggspionage's first screen to listen to them again, and to throw tomatoes
+
 ## b166 | Dec 29, 2026
 - Eggspionage: now that nothing keeps Wawario away any more, he comes in one of eight rounds. If you haven't seen him for eight rounds, he comes for sure. After that, it takes ten rounds until the next day
 - Journal, "Who made this": the little spark on the last page gives hints about what's hidden in this port. Press A to talk to it!

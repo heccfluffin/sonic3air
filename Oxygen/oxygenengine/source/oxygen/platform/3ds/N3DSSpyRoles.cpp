@@ -858,15 +858,40 @@ namespace n3ds
 					mVisitTicks = 60;				// He just tries again
 					return;
 				}
-				const Player& target = mPlayers[targets[random((uint32_t)targets.size())]];
 				visitor = Visitor();
 				visitor.mStage = Visitor::COMES;
-				visitor.mTarget = (int)(&target - &mPlayers[0]);
+				visitor.mTarget = targets[random((uint32_t)targets.size())];
 				// The last one's for good, so that's rare even for him
 				visitor.mGag = (random(mHasVisited ? 40 : 12) == 0) ? Gag::LAUNCH : (Gag)random((uint32_t)Gag::LAUNCH);
+				if (!mHoles.empty() && !mSetup.mIsHunt)
+				{
+					// They've thrown him out, and he's back. Now for those who have booed him! But he doesn't forget his fans, either
+					std::vector<int> booers, fans;
+					for (const int k : targets)
+					{
+						if (mBooers >> k & 1)
+							booers.push_back(k);
+						else if (mFans >> k & 1)
+							fans.push_back(k);
+					}
+					if (!fans.empty() && (booers.empty() || random(100) < 35))
+					{
+						visitor.mMood = Visitor::GRATEFUL;
+						visitor.mTarget = fans[random((uint32_t)fans.size())];
+						visitor.mGag = Gag::HELP;
+					}
+					else if (!booers.empty())
+					{
+						static const Gag REVENGE[7] = { Gag::BONK, Gag::SQUASH, Gag::CARRY, Gag::STINK, Gag::DIZZY, Gag::SHOUT, Gag::LAUNCH };
+						visitor.mMood = Visitor::ANGRY;
+						visitor.mTarget = booers[random((uint32_t)booers.size())];
+						visitor.mGag = REVENGE[random(7)];
+					}
+				}
 				if (mSetup.mWantsGag >= 0)
 					visitor.mGag = (Gag)mSetup.mWantsGag;
 				// From the side where there's more room, and not out of thin air
+				const Player& target = mPlayers[visitor.mTarget];
 				const float width = (float)getMap().getWidth();
 				visitor.mToRight = (target.mX > width * 0.5f);
 				visitor.mX = target.mX + (visitor.mToRight ? -330.0f : 330.0f);
@@ -1032,7 +1057,9 @@ namespace n3ds
 					break;
 				case Gag::HELP:
 				{
-					// He's in a good mood
+					// He's in a good mood. And nobody touches his fans for a while
+					if (mVisitor.mMood == Visitor::GRATEFUL)
+						target.mShieldTicks = std::max(target.mShieldTicks, 25 * TICKS);
 					for (Job& job : target.mJobs)
 					{
 						if (job.mDone)
@@ -1074,6 +1101,7 @@ namespace n3ds
 			float chance = 0.10f + mMinds[bot].mTraits.mBold * 0.15f;
 			for (int k = 0; k < getNumPlayers(); ++k)
 				chance += (mVotes[k] == WAWARIO_VOTE) ? 0.14f : 0.0f;
+			chance += hasRapped() ? 0.10f : 0.0f;		// They've heard enough
 			for (const Line& line : mLines)
 				chance += (line.mSay != Say::WAWARIO) ? 0.0f : (line.mExtra == 1) ? -0.05f : (line.mExtra == 0 || line.mExtra == 5) ? 0.12f : 0.03f;
 			chance *= (best >= 0) ? 0.6f : 1.0f;

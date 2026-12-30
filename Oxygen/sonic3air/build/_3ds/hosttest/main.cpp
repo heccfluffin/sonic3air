@@ -33,6 +33,7 @@
 #include "oxygen/platform/3ds/N3DSQuiz.h"
 #include "oxygen/platform/3ds/N3DSSongLayers.h"
 #include "oxygen/platform/3ds/N3DSSpyGame.h"
+#include "oxygen/platform/3ds/N3DSWawaRaps.h"
 #include "oxygen/platform/3ds/N3DSSpyHats.h"
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
 #include "oxygen/platform/3ds/N3DSMachine.h"
@@ -6087,6 +6088,155 @@ static void spyRounds()
 			const bool special = (gag == (int)Gag::CARRY) ? (moved >= acts / 2) : (gag == (int)Gag::LAUNCH) ? (launched >= 5) : (launched == 0);
 			check(visits > 15 && acts > 10 && twice == 0 && wrong == 0 && special, std::string("Wawario ") + NAMES[gag] + ": " + std::to_string(visits) + " visits, " + std::to_string(acts) + " times, " + std::to_string(launched) + " in space, " + std::to_string(moved) + " somewhere else, " + std::to_string(wrong) + " wrong");
 		}
+	}
+
+	// Sometimes he grabs the microphone in a meeting, and then nobody else gets a word in
+	{
+		namespace wawaraps = n3ds::wawaraps;
+		int bad = 0;
+		std::set<std::string> titles;
+		for (int k = 0; k < wawaraps::NUM_TRACKS; ++k)
+		{
+			const wawaraps::Track& track = wawaraps::getTrack(k);
+			titles.insert(track.mTitle);
+			int last = -1, names = 0;
+			for (int line = 0; line < wawaraps::NUM_LINES; ++line)
+			{
+				const wawaraps::Line& words = track.mLines[line];
+				bad += (words.mCount == 0 || words.mStart > words.mEnd || words.mEnd > track.mTicks || wawaraps::getLineAt(track, words.mEnd - 4) != line) ? 1 : 0;
+				for (int i = 0; i < words.mCount; ++i)
+				{
+					const wawaraps::Syllable& syllable = track.mSyllables[words.mFirst + i];
+					bad += ((int)syllable.mTicks <= last || syllable.mTicks < words.mStart || syllable.mTicks >= words.mEnd) ? 1 : 0;
+					last = syllable.mTicks;
+					names += (strchr(syllable.mText, '%') != nullptr) ? 1 : 0;
+				}
+			}
+			bad += (names == 0 || wawaraps::getLineAt(track, track.mTicks) != -1) ? 1 : 0;
+		}
+		uint32_t heard = 0;
+		for (int k = 0; k < wawaraps::NUM_TRACKS; ++k)
+		{
+			const int next = wawaraps::chooseTrack(heard, (uint32_t)k * 7919u);
+			bad += (heard >> next & 1);
+			heard |= 1u << next;
+		}
+		Record record;
+		record.fromText("eggspionage 1\ntotal=10 5 2 3 4\npaid=1 1\nvisits=3\n");
+		bad += (record.mRaps != 0) ? 1 : 0;
+		record.mRaps = heard;
+		Record copy;
+		copy.fromText(record.toText());
+		check(bad == 0 && titles.size() == (size_t)wawaraps::NUM_TRACKS && copy.mRaps == heard && copy.mVisits == 3, "all of Wawario's " + std::to_string(wawaraps::NUM_TRACKS) + " tracks have a victim and their words in order, and none comes twice before all have been heard");
+
+		int verdicts = 0, cheers = 0, boos = 0, missing = 0, angry = 0, grateful = 0, unfair = 0, returns = 0, neither = 0;
+		int meetings = 0, raps = 0, starts = 0, ends = 0, wrong = 0, spoke = 0, moved = 0, opinions = 0, booed = 0, silent = 0, clocks = 0;
+		std::set<int> victims, tracks;
+		for (int seed = 1; seed <= 150; ++seed)
+		{
+			// One human now and then, who has nothing to say, but tries to
+			const bool hasHuman = (seed % 3 == 0);
+			Game game[2];
+			Setup setup;
+			setup.mAllBots = !hasHuman;
+			setup.mPlayers = (seed % 2 == 0) ? 20 : 10;
+			setup.mSpies = (seed % 2 == 0) ? 4 : 2;
+			setup.mSeed = (uint32_t)seed;
+			setup.mWantsVisitor = true;
+			setup.mWantsRap = (seed > 90);
+			setup.mFirstRap = seed % wawaraps::NUM_TRACKS;
+			for (Game& one : game)
+				one.start(setup);
+			Input inputs[MAX_PLAYERS];
+			Phase phase = Phase::PLAYING;
+			bool wasRapping = false;
+			uint32_t liked = 0, hated = 0;
+			size_t lines = 0;
+			int left = 0;
+			for (int ticks = 0; ticks < 900 * TICKS && game[0].getPhase() != Phase::OVER; ++ticks)
+			{
+				if (hasHuman && game[0].isRapping())
+				{
+					Command command;
+					command.mKind = (ticks & 1) ? Command::SAY : (seed % 2 == 0 && game[0].getRap().mTicks > 300) ? Command::BOO : Command::NONE;
+					command.mSay = Say::DENY;
+					for (Game& one : game)
+						one.apply(0, command);
+				}
+				for (Game& one : game)
+					one.update(inputs);
+				if (ticks % 30 == 0 || game[0].isRapping())
+					wrong += (game[0].getChecksum() != game[1].getChecksum()) ? 1 : 0;
+				if (game[0].getPhase() != phase)
+				{
+					phase = game[0].getPhase();
+					meetings += (phase == Phase::TALKING && game[0].isWawarioAround() && !setup.mWantsRap) ? 1 : 0;
+				}
+				EventInfo info;
+				while (game[1].takeEvent(info)) {}
+				while (game[0].takeEvent(info))
+				{
+					raps += (info.mEvent == Event::RAP && !setup.mWantsRap) ? 1 : 0;
+					starts += (info.mEvent == Event::RAP) ? 1 : 0;
+					ends += (info.mEvent == Event::RAP_ENDS) ? 1 : 0;
+					booed += (info.mEvent == Event::BOOED) ? 1 : 0;
+					if (info.mEvent == Event::VERDICT)
+					{
+						const Rap& rap = game[0].getRap();
+						++verdicts;
+						for (int k = 0; k < game[0].getNumPlayers(); ++k)
+						{
+							const int cheered = (rap.mCheers >> k) & 1;
+							const int jeered = (rap.mJeers >> k) & 1;
+							cheers += cheered;
+							boos += jeered;
+							missing += (cheered + jeered != 1 && !game[0].getPlayer(k).mIsHuman) ? 1 : 0;
+						}
+						liked = (liked & ~rap.mJeers) | rap.mCheers;
+						hated = (hated & ~rap.mCheers) | rap.mJeers;
+					}
+					else if (info.mEvent == Event::BOOED)
+					{
+						liked &= ~game[0].getRap().mJeers;
+						hated |= game[0].getRap().mJeers;
+					}
+					else if (info.mEvent == Event::VISIT && !game[0].getHoles().empty() && (liked | hated) != 0)
+					{
+						// He's back, and he hasn't forgotten anything
+						const Visitor& visitor = game[0].getVisitor();
+						++returns;
+						angry += (visitor.mMood == Visitor::ANGRY) ? 1 : 0;
+						grateful += (visitor.mMood == Visitor::GRATEFUL) ? 1 : 0;
+						unfair += (visitor.mMood == Visitor::ANGRY && ((hated >> info.mWho & 1) == 0 || visitor.mGag == Gag::HELP)) ? 1 : 0;
+						unfair += (visitor.mMood == Visitor::GRATEFUL && ((liked >> info.mWho & 1) == 0 || visitor.mGag != Gag::HELP)) ? 1 : 0;
+						neither += (visitor.mMood == Visitor::NORMAL) ? 1 : 0;		// Nobody he knows was around
+					}
+				}
+				const bool isRapping = game[0].isRapping();
+				if (isRapping && wasRapping)
+				{
+					spoke += (game[0].getLines().size() != lines) ? 1 : 0;
+					moved += (game[0].getTalkingTicksLeft() != left) ? 1 : 0;
+				}
+				if (isRapping && !wasRapping)
+				{
+					victims.insert(game[0].getRap().mVictim);
+					tracks.insert(game[0].getRap().mTrack);
+					silent += game[0].getPlayer(game[0].getRap().mVictim).mIsOut ? 1 : 0;
+				}
+				if (!isRapping && wasRapping)
+					clocks += (game[0].getPhase() != Phase::TALKING) ? 1 : 0;
+				wasRapping = isRapping;
+				lines = game[0].getLines().size();
+				left = game[0].getTalkingTicksLeft();
+				if (phase == Phase::VOTING && game[0].getPhaseTicks() == 1 && game[0].hasRapped())
+					opinions += std::any_of(game[0].getLines().begin(), game[0].getLines().end(), [](const Line& line) { return line.mSay == Say::OPINION; }) ? 1 : 0;
+			}
+		}
+		check(raps >= meetings * 20 / 100 && raps <= meetings * 40 / 100 && ends >= starts - 8 && wrong == 0 && spoke == 0 && moved == 0 && silent == 0 && clocks == 0 && booed > 0 && victims.size() > 8 && tracks.size() > 8 && opinions >= ends * 8 / 10,
+			"Wawario raps in " + std::to_string(raps) + " of " + std::to_string(meetings) + " meetings, about " + std::to_string(victims.size()) + " different ones, with " + std::to_string(tracks.size()) + " tracks: nobody talks (" + std::to_string(spoke) + "), the clock stands still (" + std::to_string(moved) + "), " + std::to_string(booed) + " times he gets booed off, " + std::to_string(opinions) + " times they have an opinion, " + std::to_string(wrong) + " wrong");
+		check(verdicts + booed >= ends && missing == 0 && boos > cheers * 2 && cheers > verdicts / 2 && returns > 4 && angry > grateful && grateful > 0 && unfair == 0 && neither <= returns / 8,
+			"Everybody judges it: " + std::to_string(boos) + " boos and " + std::to_string(cheers) + " cheers for " + std::to_string(verdicts) + " tracks. When he comes back (" + std::to_string(returns) + " times), " + std::to_string(angry) + " who have booed regret it, and " + std::to_string(grateful) + " fans get help (" + std::to_string(unfair) + " unfair)");
 	}
 
 	// He can be voted out, too. And comes back, sometimes
