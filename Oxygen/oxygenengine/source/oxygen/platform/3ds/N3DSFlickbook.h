@@ -63,7 +63,9 @@ namespace n3ds
 		const std::vector<const Template*>& getTemplates(Kind kind, int group);
 
 		// Small pictures in the text's line
-		enum Emoji : uint8_t { LAUGH = 0, SMILE, LOVE, COOL, CRY, ANGRY, SHOCK, SLEEP, HEART, STAR, FIRE, SNOW, RING, EMERALD, CHILI_DOG, GARLIC_BULB, HAMMER, EGG, MUSTACHE, SKULL, SPARK, FLICKY, BOLT, NOTE, NUM_EMOJIS };
+		enum Emoji : uint8_t { LAUGH = 0, SMILE, LOVE, COOL, CRY, ANGRY, SHOCK, SLEEP, HEART, STAR, FIRE, SNOW, RING, EMERALD, CHILI_DOG, GARLIC_BULB, HAMMER, EGG, MUSTACHE, SKULL, SPARK, FLICKY, BOLT, NOTE,
+							   WAWARIO_LAUGHS, WAWARIO_LOVES, WAWARIO_KISSES, WAWARIO_HUNGRY, WAWARIO_ANGRY, WAWARIO_BURPS, WAWARIO_DIGS, WAWARIO_SLEEPS, NUM_EMOJIS };
+		static const uint8_t NUM_FOR_ALL = WAWARIO_LAUGHS;		// The others are his. Nobody else gets them!
 
 		struct Picture
 		{
@@ -83,7 +85,9 @@ namespace n3ds
 
 		struct Comment
 		{
-			uint8_t mAuthor = 0;
+			uint8_t mAuthor = 0;		// Also a friend, see "FIRST_FRIEND"
+			uint32_t mKey = 0;			// Only of real players: the same on each of their consoles
+			uint32_t mReplyTo = 0;		// Which comment it answers, see "getCommentKey"; 0 for the post
 			Tone mTone = Tone::NICE;
 			uint8_t mEmoji = NONE;
 			bool mIsEaten = false;
@@ -109,6 +113,7 @@ namespace n3ds
 			uint64_t mTime = 0;			// Seconds
 			std::string mText;
 			std::vector<Comment> mComments;
+			uint64_t mBonds = 0;		// Of real players: how everybody likes the author, 3 bits each. So all consoles agree on that
 
 			uint32_t countLikes() const;
 			uint32_t countDislikes() const;
@@ -132,11 +137,27 @@ namespace n3ds
 		struct World
 		{
 			std::string mPlayerName = "Player";
+			uint64_t mPlayerId = 0;		// The one friends know, 0 for none
 			bool mHasNorbert = false;
 			bool mHasMetWawario = false;
 			uint32_t mVaultRings = 0;
 			std::string mPet;			// Empty without one
 		};
+
+		// Real friends with a console of their own: they're numbered after all the characters
+		struct Person
+		{
+			uint64_t mId = 0;			// 0 for an empty place
+			std::string mName;
+			uint8_t mCharacters = 0;	// Who they play, as in their notes
+			uint64_t mLastSeen = 0;
+		};
+		static const int MAX_FRIENDS = 8;
+		static const uint8_t FIRST_FRIEND = NUM_WHO;
+		static const uint8_t SOMEBODY = NUM_WHO + MAX_FRIENDS;		// A friend of a friend
+		static const uint8_t OMOCHAO = 200;							// Has no account. He just turns up and explains
+
+		uint32_t getCommentKey(const Comment& comment);				// The same on all consoles
 
 		// He's on his way to a post, or to a comment of it
 		struct Meal
@@ -145,11 +166,14 @@ namespace n3ds
 			int mComment = -1;
 		};
 
+		enum class OwnLook : uint8_t { NOTHING = 0, VIEW, SELFIE, BADNIK };		// The picture that goes with a post of theirs
+
 		class Network
 		{
 		public:
-			static const int MAX_POSTS = 40;
-			static const int MAX_COMMENTS = 12;
+			static const int MAX_POSTS = 48;
+			static const int MAX_COMMENTS = 16;		// Real players still find room after that
+			static const int MAX_ALL_COMMENTS = 24;
 			static const int MAX_MESSAGES = 14;
 
 		public:
@@ -159,6 +183,7 @@ namespace n3ds
 			inline const World& getWorld() const	{ return mWorld; }
 
 			void update(uint64_t now);				// Seconds
+			inline bool isOpen() const				{ return mIsOpen; }
 			void setOpen(bool open, uint64_t now);	// There's more going on while somebody's looking
 
 			bool isThere(uint8_t who) const;		// Some have to be met first
@@ -170,13 +195,13 @@ namespace n3ds
 			// The newest is first
 			inline const std::vector<Post>& getPosts() const	{ return mPosts; }
 			const Post* findPost(uint32_t id) const;
-			inline const Thread& getThread(uint8_t who) const	{ return mThreads[who]; }
+			inline const Thread& getThread(uint8_t who) const	{ return mThreads[(who < NUM_WHO) ? who : 0]; }
 			int countUnread() const;
 			int countNews() const;					// What happened to the player's posts since they looked
 			void clearNews()						{ if (mNews != 0) { mNews = 0; touch(); } }
 			void readThread(uint8_t who);
 			inline uint32_t getFollowers() const	{ return mFollowers; }
-			inline int getFriendship(uint8_t who) const	{ return mFriendship[who]; }		// -10 to 10
+			inline int getFriendship(uint8_t who) const	{ return (who < NUM_WHO) ? mFriendship[who] : 0; }		// -10 to 10
 			const char* getFriendshipText(uint8_t who) const;
 			inline uint32_t getNumOwnPosts() const	{ return mNumOwnPosts; }
 			inline uint32_t getNumEaten() const		{ return mNumEaten; }
@@ -184,7 +209,7 @@ namespace n3ds
 			inline uint32_t getChange() const		{ return mChange; }		// Another number whenever anything is different
 
 			uint32_t post(const Template& text, const Fill& fill, const uint8_t emojis[3], const Picture& picture, uint64_t now);
-			bool comment(uint32_t postId, const Template& text, const Fill& fill, uint8_t emoji, uint64_t now);
+			bool comment(uint32_t postId, const Template& text, const Fill& fill, uint8_t emoji, uint64_t now, uint32_t replyTo = 0);
 			void write(uint8_t who, const Template& text, const Fill& fill, uint8_t emoji, uint64_t now);
 			void react(uint32_t postId, bool like, uint64_t now);		// Again to take it back
 			void likeComment(uint32_t postId, int index);
@@ -193,11 +218,22 @@ namespace n3ds
 			inline const Meal& getMeal() const		{ return mMeal; }		// While somebody's looking, he waits until they see it
 			void eat(uint64_t now);
 
+			// Friends. The crew's posts come from the clock, so they're the same everywhere without sending anything. What real players do
+			// is sent in small pages of up to PAGE_SIZE bytes, over and over again. In the pages, there are only numbers of sentences and words
+			static const size_t PAGE_SIZE = 180;
+			std::vector<std::vector<uint8_t>> makePages(uint64_t now) const;
+			bool onPage(const Person& from, const std::vector<uint8_t>& page, uint64_t now);		// True if there's anything new
+			inline const Person& getPerson(uint8_t who) const	{ return mPeople[(who >= FIRST_FRIEND && who < SOMEBODY) ? (who - FIRST_FRIEND) : 0]; }
+			static bool isFriend(uint8_t who)		{ return who >= FIRST_FRIEND && who != OMOCHAO; }
+			std::string getHandle(uint8_t who) const;
+			bool takeFriendNews(std::string& outText);		// Like "celi liked your post!"
+			inline uint32_t getSharedChange() const	{ return mSharedChange; }
+
 			std::string toText() const;
 			void fromText(const std::string& text);
 
 		private:
-			enum class Job : uint8_t { REACT = 0, COMMENT, ANSWER, CROWD, MESSAGE, REPLY, EAT, LIKE_COMMENT };
+			enum class Job : uint8_t { REACT = 0, COMMENT, ANSWER, CROWD, MESSAGE, REPLY, EAT, LIKE_COMMENT, SCENE, SNACK };
 			struct Event
 			{
 				Job mJob = Job::REACT;
@@ -217,11 +253,19 @@ namespace n3ds
 			void plan(Job job, uint64_t time, uint32_t post, uint8_t who, int value = 0);
 			void run(const Event& event);
 			void addPost(Post&& post);
-			void makePost(uint64_t time);
-			void planReactions(const Post& post);
+			bool makeSharedPost(uint32_t slot);						// The one of this time, on every console
+			void makePersonalPost(uint64_t time);					// Only here: they know this player
+			void finishPost(Post& post, const char* line, OwnLook look, bool isPersonal);
+			void planReactions(const Post& post, int crowd = -1, int scene = -1);
+			int getRelationToAuthor(uint8_t from, const Post& post) const;
+			void maybeWrite(uint64_t time);							// A message without being asked
+			uint8_t findFriend(const Person& person, bool canAdd);
+			void forgetFriend(uint8_t who);
+			void share(uint8_t kind, uint32_t key, uint32_t other, uint64_t time, const std::vector<uint8_t>& data);
 			void doReact(Post& post, uint8_t who);
 			void doComment(Post& post, uint8_t who, uint64_t time);
 			void doAnswer(Post& post, uint8_t who, int index, uint64_t time);
+			void warnAboutVector(Post& post, uint32_t replyTo, uint64_t time);
 			void addComment(Post& post, Comment&& comment);
 			void annoy(int points, uint32_t postId, int comment, uint64_t time);
 			void finishMeal(uint64_t time);
@@ -233,8 +277,32 @@ namespace n3ds
 			Picture makePicture(uint8_t author, const Fill& fill);
 
 		private:
+			// While one of these exists, everything random is the same on all consoles
+			struct SameEverywhere
+			{
+				SameEverywhere(Network& network, uint32_t seed);
+				~SameEverywhere();
+				Network& mNetwork;
+				uint32_t mRandomBefore;
+				bool mWasShared;
+			};
+			struct Entry
+			{
+				uint8_t mKind = 0;
+				uint32_t mKey = 0;			// Of the post
+				uint32_t mOther = 0;		// Of the comment
+				uint64_t mTime = 0;
+				std::vector<uint8_t> mData;
+			};
+
+		private:
 			World mWorld;
 			uint32_t mRandom = 1;
+			bool mIsShared = false;
+			Person mPeople[MAX_FRIENDS];
+			std::vector<Entry> mEntries;		// What this player did lately, for the friends. The newest last
+			uint32_t mSharedChange = 1;
+			std::string mFriendNews;
 			uint32_t mChange = 1;
 			uint64_t mNow = 0;
 			bool mIsOpen = false;

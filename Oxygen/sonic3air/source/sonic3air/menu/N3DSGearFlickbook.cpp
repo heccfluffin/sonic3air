@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSGearFlickbook.h"
+#include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSEmotes.h"
 #include "sonic3air/menu/N3DSFlickbookArt.h"
 #include "sonic3air/menu/N3DSGearFaces.h"
@@ -22,6 +23,8 @@
 #include "oxygen/helper/FileHelper.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
+#include "oxygen/platform/3ds/N3DSFriends.h"
+#include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
@@ -55,8 +58,6 @@ namespace n3ds
 			const size_t MAX_CARDS = 12;
 			const size_t MAX_PHOTOS = 12;
 			const int PHOTO_WIDTH = 200;
-			const int HEAD_LEFT = 30;			// Wawario's, in his picture
-			const int HEAD_SIZE = 37;
 
 			const uint32 WHITE = rgb(0xffffff);
 			const uint32 GRAY = rgb(0xa0acc4);
@@ -74,6 +75,11 @@ namespace n3ds
 
 			uint32 getColor(uint8 who)
 			{
+				static const uint32 FRIEND_COLORS[4] = { rgb(0x40d8a0), rgb(0xff90c0), rgb(0xffb040), rgb(0x90a0ff) };
+				if (who == OMOCHAO)
+					return rgb(0x48b8fc);
+				if (Network::isFriend(who))
+					return (who == SOMEBODY) ? GRAY : FRIEND_COLORS[(who - FIRST_FRIEND) % 4];
 				return (who == PLAYER) ? BLUE : (who == WAWARIO) ? rgb(0xb060e0) : (who == CLAUDE) ? rgb(0xe88848) : (uint32)emotes::getMainColor(getFace(who));
 			}
 
@@ -135,12 +141,47 @@ namespace n3ds
 				canvas.drawText(font, Recti((alignment == 1) ? x : (alignment == 2) ? (x - width / 2) : (x - width), y + ((&font == &global::mOxyfontSmall) ? 3 : 0), width, 14), text, alignment, color);
 			}
 
-			int countEmojis(const Post& post)
+			// Wawario's are larger. Of course they are
+			bool isBig(uint8 emoji)			{ return (emoji >= NUM_FOR_ALL && emoji < NUM_EMOJIS); }
+			int getEmojiSize(uint8 emoji)	{ return (emoji == NONE) ? 0 : isBig(emoji) ? 24 : EMOJI; }
+
+			const Comment* findReplied(const Post& post, const Comment& comment)
 			{
-				int count = 0;
-				for (const uint8 emoji : post.mEmojis)
-					count += (emoji != NONE) ? 1 : 0;
-				return count;
+				for (const Comment& other : post.mComments)
+				{
+					if (comment.mReplyTo != 0 && &other != &comment && getCommentKey(other) == comment.mReplyTo)
+						return &other;
+				}
+				return nullptr;
+			}
+
+			// Answers come right after what they're for, everything else as it was written
+			std::vector<int> getThreadOrder(const Post& post)
+			{
+				const int count = (int)post.mComments.size();
+				std::vector<int> roots((size_t)count);
+				for (int k = 0; k < count; ++k)
+				{
+					roots[(size_t)k] = k;
+					const Comment* replied = findReplied(post, post.mComments[(size_t)k]);
+					if (nullptr != replied && replied < &post.mComments[(size_t)k])
+						roots[(size_t)k] = roots[(size_t)(replied - post.mComments.data())];
+				}
+				std::vector<int> order;
+				for (int k = 0; k < count; ++k)
+				{
+					for (int n = k; n < count && roots[(size_t)k] == k; ++n)
+					{
+						if (roots[(size_t)n] == k)
+							order.push_back(n);
+					}
+				}
+				return order;
+			}
+
+			int getCommentRoom(const Post& post, const Comment& comment)
+			{
+				return ((nullptr != findReplied(post, comment)) ? 200 : 216) - ((comment.mEmoji != NONE) ? (getEmojiSize(comment.mEmoji) + 4) : 0);
 			}
 
 			Vec2i getPictureSize(const Picture& picture)
@@ -167,15 +208,20 @@ namespace n3ds
 				}
 				size.mLines = wrap(global::mOxyfontSmall, post.mText, TEXT_WIDTH);
 				int y = 22 + (int)size.mLines.size() * LINE_HEIGHT;
-				const int emojis = countEmojis(post);
+				int emojis = 0;
+				int tallest = 0;
+				for (const uint8 emoji : post.mEmojis)
+				{
+					emojis += (emoji != NONE) ? (getEmojiSize(emoji) + 2) : 0;
+					tallest = std::max(tallest, getEmojiSize(emoji));
+				}
 				if (emojis > 0)
 				{
 					const int width = global::mOxyfontSmall.getWidth(size.mLines.back()) + 5;
-					const bool fits = (width + emojis * (EMOJI + 2) <= TEXT_WIDTH);
+					const bool fits = (width + emojis <= TEXT_WIDTH);
 					size.mEmojiX = fits ? width : 0;
 					size.mEmojiY = fits ? (y - LINE_HEIGHT - 1) : (y + 1);
-					if (!fits)
-						y += EMOJI + 3;
+					y += fits ? (tallest - EMOJI) : (tallest + 3);
 				}
 				size.mPictureY = y + 3;
 				if (post.mPicture.mKind != Picture::Kind::NONE)
@@ -219,6 +265,7 @@ namespace n3ds
 		{
 			World world;
 			world.mPlayerName = profile::getNickname().empty() ? std::string("Player") : profile::getNickname();
+			world.mPlayerId = journal::getSwapId();
 			world.mHasNorbert = norbert::get().mUnlocked;
 			world.mHasMetWawario = (spygame::getRecord().mVisits > 0);
 			world.mVaultRings = (uint32)std::min<uint64_t>(ringbank::getOwnRings(), 999999999);
@@ -226,6 +273,42 @@ namespace n3ds
 			if (kind >= 0)
 				world.mPet = badniks::getInfo(kind).mName;
 			get().setWorld(world);
+		}
+
+		void FlickbookApp::updateFriends(float timeElapsed)
+		{
+			static float wait = 3.0f;
+			static uint32 sentChange = 0;
+			static uint64 sentTime = 0;
+			wait -= timeElapsed;
+			if (wait > 0.0f)
+				return;
+			wait = 1.0f;
+			if (friends::getVisibility() == friends::Visibility::OFF)
+				return;
+			friends::Page page;
+			while (friends::takePage(page))
+			{
+				refreshWorld();
+				Network& network = get();
+				network.update(getTime());
+				Person person;
+				person.mId = page.mId;
+				person.mName = page.mName;
+				person.mCharacters = page.mCharacters;
+				person.mLastSeen = getTime();
+				network.onPage(person, page.mData, getTime());
+				std::string news;
+				if (!network.isOpen() && network.takeFriendNews(news) && news.find(" posted ") == std::string::npos)
+					showNotice("FLICKBOOK", news);
+			}
+			const uint64 now = getTime();
+			if (sentChange != get().getSharedChange() || now > sentTime + 600 || now < sentTime)
+			{
+				sentChange = get().getSharedChange();
+				sentTime = now;
+				friends::setPages(get().makePages(now));
+			}
 		}
 
 		void FlickbookApp::open(uint8 characters, const Look& look)
@@ -342,7 +425,7 @@ namespace n3ds
 					}
 				}
 			}
-			mDraft.mEmojis[0] = (uint8)(rand() % NUM_EMOJIS);
+			mDraft.mEmojis[0] = (uint8)(rand() % NUM_FOR_ALL);
 			mNeedsItems = true;
 			mIsDirty = true;
 		}
@@ -376,9 +459,10 @@ namespace n3ds
 					say("It's out there! Let's see what they say.");
 					break;
 				case flickbook::Kind::COMMENT:
-					if (!network.comment(draft.mPost, *draft.mTemplate, draft.mFill, draft.mEmojis[0], now))
+					if (!network.comment(draft.mPost, *draft.mTemplate, draft.mFill, draft.mEmojis[0], now, draft.mReplyTo))
 						say("Nobody can comment on this any more.");
-					here().mScroll = 100000.0f;
+					if (draft.mReplyTo == 0)
+						here().mScroll = 100000.0f;
 					break;
 				case flickbook::Kind::MESSAGE:
 					network.write(draft.mWho, *draft.mTemplate, draft.mFill, draft.mEmojis[0], now);
@@ -427,6 +511,12 @@ namespace n3ds
 					here().mScroll = 100000.0f;
 				mUnreadBefore = unread;
 				network.clearNews();
+				std::string news;
+				if (network.takeFriendNews(news))
+				{
+					say(news);
+					gearsounds::play(Sound::PING);
+				}
 				mNeedsItems = true;
 				mIsDirty = true;
 			}
@@ -573,6 +663,15 @@ namespace n3ds
 					}
 					return;
 				case Action::PROFILE:
+					if (hit.mIndex == (int)OMOCHAO)
+					{
+						static const char* const WORDS[4] = { "\"You're going up against VECTOR!\"", "\"Hello! I'm Omochao!\"", "\"You can't turn me off here!\"", "\"Did you know? You just tapped my face!\"" };
+						gearsounds::play(Sound::TAP);
+						say(WORDS[rand() % 4]);
+						return;
+					}
+					if (hit.mIndex >= (int)SOMEBODY)
+						return;
 					gearsounds::play(Sound::TAP);
 					if (here().mScreen != Screen::PROFILE || here().mWho != hit.mIndex)
 						go(Screen::PROFILE, 0, (uint8)hit.mIndex);
@@ -590,6 +689,24 @@ namespace n3ds
 					network.react(hit.mId, hit.mAction == Action::LIKE, now);
 					gearsounds::play((hit.mAction == Action::LIKE) ? Sound::PING : Sound::BLIP);
 					break;
+				}
+				case Action::REPLY:
+				{
+					const Post* post = network.findPost(hit.mId);
+					if (nullptr == post || hit.mIndex >= (int)post->mComments.size() || post->mComments[(size_t)hit.mIndex].mIsEaten)
+						return;
+					if (post->mComments.size() >= (size_t)Network::MAX_ALL_COMMENTS)
+					{
+						say("Everything's been said here.");
+						return;
+					}
+					gearsounds::play(Sound::TAP);
+					const Comment& comment = post->mComments[(size_t)hit.mIndex];
+					startWriting(flickbook::Kind::COMMENT);
+					mDraft.mReplyTo = getCommentKey(comment);
+					mDraft.mWho = comment.mAuthor;
+					say("Answering " + network.getName(comment.mAuthor) + "!");
+					return;
 				}
 				case Action::LIKE_COMMENT:
 					network.likeComment(hit.mId, hit.mIndex);
@@ -628,7 +745,7 @@ namespace n3ds
 					if (here().mScreen == Screen::POST)
 					{
 						const Post* post = network.findPost(here().mPost);
-						if (nullptr == post || post->mIsEaten || post->mComments.size() >= (size_t)Network::MAX_COMMENTS)
+						if (nullptr == post || post->mIsEaten || post->mComments.size() >= (size_t)Network::MAX_ALL_COMMENTS)
 						{
 							say((nullptr != post && post->mIsEaten) ? "There's nothing left of it to comment on." : "Everything's been said here.");
 							break;
@@ -650,8 +767,8 @@ namespace n3ds
 					mDraft.mFill = Fill();
 					// Who it's for is clear already
 					const Post* post = network.findPost(mDraft.mPost);
-					if (mDraft.mKind == flickbook::Kind::COMMENT && nullptr != post && post->mAuthor != PLAYER)
-						mDraft.mFill.set(Blank::WHO, post->mAuthor);
+					if (mDraft.mKind == flickbook::Kind::COMMENT && nullptr != post && (post->mAuthor != PLAYER || (mDraft.mReplyTo != 0 && mDraft.mWho != OMOCHAO)))
+						mDraft.mFill.set(Blank::WHO, (mDraft.mReplyTo != 0 && mDraft.mWho != OMOCHAO) ? mDraft.mWho : post->mAuthor);
 					go(Screen::EDIT, mDraft.mPost, mDraft.mWho);
 					break;
 				}
@@ -800,8 +917,10 @@ namespace n3ds
 					// Who likes it
 					std::string likers;
 					int count = 0;
-					for (int who = 0; who < NUM_WHO; ++who)
+					for (int k = 0; k < SOMEBODY; ++k)
 					{
+						// Real players first
+						const int who = (k == 0) ? (int)PLAYER : (k <= MAX_FRIENDS) ? (FIRST_FRIEND + k - 1) : (k - MAX_FRIENDS);
 						if ((post->mLikedBy >> who) & 1)
 						{
 							++count;
@@ -817,13 +936,13 @@ namespace n3ds
 					}
 					else if (post->mAuthor == PLAYER)
 						addItem(Kind::LIKERS, post->mId, 1, 16, 0);
-					for (size_t k = 0; k < post->mComments.size(); ++k)
+					for (const int k : getThreadOrder(*post))
 					{
-						const Comment& comment = post->mComments[k];
-						const int lines = comment.mIsEaten ? 1 : (int)wrap(global::mOxyfontSmall, comment.mText, 216 - ((comment.mEmoji != NONE) ? (EMOJI + 4) : 0)).size();
+						const Comment& comment = post->mComments[(size_t)k];
+						const int lines = comment.mIsEaten ? 1 : (int)wrap(global::mOxyfontSmall, comment.mText, getCommentRoom(*post, comment)).size();
 						uint64 key = mixHash(comment.mLikedBy, comment.mIsEaten ? 1 : 0);
 						key = mixHash(key, rmx::getMurmur2_64(getAge(comment.mTime, now)));
-						addItem(Kind::COMMENT, post->mId, (int)k, 19 + lines * LINE_HEIGHT + 5, key);
+						addItem(Kind::COMMENT, post->mId, k, 19 + lines * LINE_HEIGHT + 5 + ((!comment.mIsEaten && isBig(comment.mEmoji)) ? 6 : 0), key);
 					}
 					if (post->mComments.empty())
 						addNote("Nobody has said anything yet. Tap WRITE to be the first!");
@@ -865,7 +984,7 @@ namespace n3ds
 					{
 						const Message& message = thread.mMessages[k];
 						const int lines = (int)wrap(global::mOxyfontSmall, message.mText, 200).size();
-						addItem(Kind::MESSAGE, (uint32)k, place.mWho, lines * LINE_HEIGHT + 13, rmx::getMurmur2_64(message.mText) + message.mTime);
+						addItem(Kind::MESSAGE, (uint32)k, place.mWho, lines * LINE_HEIGHT + 13 + (isBig(message.mEmoji) ? 6 : 0), rmx::getMurmur2_64(message.mText) + message.mTime);
 					}
 					if (thread.mIsTyping)
 						addItem(Kind::TYPING, 0, place.mWho, 24, 0);
@@ -930,7 +1049,7 @@ namespace n3ds
 				}
 
 				case Screen::EMOJIS:
-					for (int row = 0; row < (NUM_EMOJIS + 1 + 5) / 6; ++row)
+					for (int row = 0; row < (NUM_FOR_ALL + 1 + 5) / 6; ++row)
 						addItem(Kind::EMOJIS, 0, row, 38, 0);
 					break;
 
@@ -1000,31 +1119,23 @@ namespace n3ds
 		{
 			const int size = isSmall ? SMALL_AVATAR : AVATAR;
 			std::vector<uint32> other;
-			std::vector<uint32>& pixels = (mood == 1) ? mFaces[who * 2 + (isSmall ? 1 : 0)] : other;
+			std::vector<uint32>& pixels = (mood == 1) ? mFaces[((who == OMOCHAO) ? (SOMEBODY + 1) : who) * 2 + (isSmall ? 1 : 0)] : other;
 			if (pixels.empty())
 			{
 				pixels.resize((size_t)(size * size), 0);
 				if (who == PLAYER)
 					extrachars::paintFace(pixels.data(), size, mCharacters, mLook, (uint8)mood);
-				else if (who == WAWARIO || who == CLAUDE)
+				else if (who == OMOCHAO)
+					flickbookart::paint(reinterpret_cast<uint32_t*>(pixels.data()), size, flickbookart::OMOCHAO_FACE);
+				else if (Network::isFriend(who))
+					extrachars::paintFace(pixels.data(), size, get().getPerson(who).mCharacters, Look(), (uint8)mood);
+				else if (who == WAWARIO)
+					flickbookart::paint(reinterpret_cast<uint32_t*>(pixels.data()), size, flickbookart::WAWARIO_FACE);
+				else if (who == CLAUDE)
 				{
-					// A round picture of their own
-					const uint32 back = (who == WAWARIO) ? rgb(0xffd838) : rgb(0x30204c);
-					Bitmap head;
-					head.create(96, 96);
-					head.clear(0);
-					if (who == WAWARIO)
-					{
-						const Vec2i spriteSize = spygame::props::getSize(spygame::props::WAWARIO_LAUGH0);
-						const Vec2i origin = spygame::props::getOrigin(spygame::props::WAWARIO_LAUGH0);
-						spygame::props::paint(head, 48 + origin.x - spriteSize.x / 2, origin.y + 1, spygame::props::WAWARIO_LAUGH0);
-					}
-					std::vector<uint32> spark;
-					if (who == CLAUDE)
-					{
-						spark.resize((size_t)(size * size));
-						flickbookart::paint(reinterpret_cast<uint32_t*>(spark.data()), size, SPARK);
-					}
+					// A small light in the dark
+					std::vector<uint32> spark((size_t)(size * size));
+					flickbookart::paint(reinterpret_cast<uint32_t*>(spark.data()), size, SPARK);
 					const float middle = (float)size * 0.5f;
 					for (int py = 0; py < size; ++py)
 					{
@@ -1034,27 +1145,11 @@ namespace n3ds
 							const float cover = clamp(middle - distance, 0.0f, 1.0f);
 							if (cover <= 0.0f)
 								continue;
-							uint32 pixel = (distance > middle - 1.6f) ? rgb(0x100818) : back;
+							uint32 pixel = (distance > middle - 1.6f) ? rgb(0x100818) : rgb(0x30204c);
 							if (distance <= middle - 1.6f)
 							{
-								if (who == WAWARIO)
-								{
-									// His head is larger than this
-									uint32 sums[3] = { 0, 0, 0 };
-									for (int k = 0; k < 9; ++k)
-									{
-										const uint32 found = head.getPixel(HEAD_LEFT + (px * 3 + k % 3) * HEAD_SIZE / (size * 3), (py * 3 + k / 3) * HEAD_SIZE / (size * 3));
-										const uint32 point = ((found >> 24) != 0) ? found : back;
-										for (int c = 0; c < 3; ++c)
-											sums[c] += (point >> (c * 8)) & 0xff;
-									}
-									pixel = 0xff000000 | ((sums[2] / 9) << 16) | ((sums[1] / 9) << 8) | (sums[0] / 9);
-								}
-								else
-								{
-									const uint32 point = spark[(size_t)(py * size + px)];
-									pixel = mix(pixel, point, (int)(point >> 24));
-								}
+								const uint32 point = spark[(size_t)(py * size + px)];
+								pixel = mix(pixel, point, (int)(point >> 24));
 							}
 							pixels[(size_t)(py * size + px)] = (pixel & 0xffffff) | ((uint32)(cover * 255.0f) << 24);
 						}
@@ -1237,24 +1332,45 @@ namespace n3ds
 						break;
 					const Comment& comment = post->mComments[(size_t)item.mIndex];
 					const uint32 color = getColor(comment.mAuthor);
-					drawAvatar(canvas, comment.mAuthor, 16, 4, (comment.mTone == Tone::RUDE) ? 4 : (comment.mTone == Tone::FUNNY) ? 2 : 1, true);
-					canvas.drawPanel(Recti(40, 1, 274, item.mHeight - 3), color, 10, 5, Canvas::ALL);
-					write(canvas, tiny, 48, 5, network.getName(comment.mAuthor), mix(color, WHITE, 150));
-					write(canvas, tiny, 52 + tiny.getWidth(network.getName(comment.mAuthor)), 5, getAge(comment.mTime, now), GRAY);
-					addHit(Action::PROFILE, 0, comment.mAuthor, Recti(8, 0, 34, item.mHeight));
+					const Comment* replied = findReplied(*post, comment);
+					const int indent = (nullptr != replied) ? 16 : 0;
+					const int left = 48 + indent;
+					if (indent != 0)
+					{
+						// A line down from what it's for
+						canvas.fill(Recti(20, 0, 2, 13), rgb(0x506898));
+						canvas.fill(Recti(20, 13, 10, 2), rgb(0x506898));
+					}
+					drawAvatar(canvas, comment.mAuthor, 16 + indent, 4, (comment.mTone == Tone::RUDE) ? 4 : (comment.mTone == Tone::FUNNY) ? 2 : 1, true);
+					canvas.drawPanel(Recti(40 + indent, 1, 274 - indent, item.mHeight - 3), color, 10, 5, Canvas::ALL);
+					int x = left;
+					const auto writeOn = [&](const std::string& text, uint32 textColor)
+					{
+						write(canvas, tiny, x, 5, text, textColor);
+						x += tiny.getWidth(text) + 4;
+					};
+					writeOn(network.getName(comment.mAuthor), mix(color, WHITE, 150));
+					if (nullptr != replied)
+					{
+						writeOn("to", GRAY);
+						writeOn(network.getName(replied->mAuthor), mix(getColor(replied->mAuthor), WHITE, 90));
+					}
+					writeOn(getAge(comment.mTime, now), GRAY);
+					addHit(Action::PROFILE, 0, comment.mAuthor, Recti(8, 0, 34 + indent, item.mHeight));
 					if (comment.mIsEaten)
 					{
-						write(canvas, small, 48, 17, "(only a few crumbs are left)", GRAY);
+						write(canvas, small, left, 17, "(only a few crumbs are left)", GRAY);
 						for (int k = 0; k < 9; ++k)
 							canvas.fill(Recti(236 + (k * 37) % 62, item.mHeight - 9 - (k * 13) % 11, 2, 2), rgb((k & 1) ? 0xd8a860 : 0xf0d098));
 						break;
 					}
-					const int room = 216 - ((comment.mEmoji != NONE) ? (EMOJI + 4) : 0);
-					const std::vector<std::string> lines = wrap(small, comment.mText, room);
+					if (comment.mAuthor != PLAYER && x < 226)
+						write(canvas, tiny, x + 4, 5, "REPLY", rgb(0x58a0f0));
+					const std::vector<std::string> lines = wrap(small, comment.mText, getCommentRoom(*post, comment));
 					for (size_t k = 0; k < lines.size(); ++k)
-						write(canvas, small, 48, 17 + (int)k * LINE_HEIGHT, lines[k], WHITE);
+						write(canvas, small, left, 17 + (int)k * LINE_HEIGHT, lines[k], WHITE);
 					if (comment.mEmoji != NONE)
-						drawArt(canvas, comment.mEmoji, EMOJI, 52 + small.getWidth(lines.back()), 16 + ((int)lines.size() - 1) * LINE_HEIGHT);
+						drawArt(canvas, comment.mEmoji, getEmojiSize(comment.mEmoji), left + 4 + small.getWidth(lines.back()), (isBig(comment.mEmoji) ? 13 : 16) + ((int)lines.size() - 1) * LINE_HEIGHT);
 					int likes = 0;
 					for (uint32 bits = comment.mLikedBy; bits != 0; bits &= bits - 1)
 						++likes;
@@ -1263,7 +1379,10 @@ namespace n3ds
 					if (likes > 0)
 						write(canvas, tiny, 296, 8, std::to_string(likes), isLiked ? BLUE : GRAY);
 					if (comment.mAuthor != PLAYER)
+					{
 						addHit(Action::LIKE_COMMENT, item.mId, item.mIndex, Recti(268, 0, 48, 26));
+						addHit(Action::REPLY, item.mId, item.mIndex, Recti(42 + indent, 0, 272 - indent, item.mHeight));
+					}
 					break;
 				}
 
@@ -1306,14 +1425,14 @@ namespace n3ds
 					int width = 0;
 					for (const std::string& line : lines)
 						width = std::max(width, small.getWidth(line));
-					const int emojiWidth = (message.mEmoji != NONE) ? (EMOJI + 5) : 0;
+					const int emojiWidth = (message.mEmoji != NONE) ? (getEmojiSize(message.mEmoji) + 5) : 0;
 					width += 16 + emojiWidth;
 					const int left = message.mIsOwn ? (314 - width) : 36;
 					canvas.drawPanel(Recti(left, 0, width, item.mHeight - 4), message.mIsOwn ? BLUE : getColor((uint8)item.mIndex), message.mIsOwn ? 110 : 30, 6, message.mIsOwn ? (Canvas::TOP_LEFT | Canvas::TOP_RIGHT | Canvas::BOTTOM_LEFT) : (Canvas::TOP_LEFT | Canvas::TOP_RIGHT | Canvas::BOTTOM_RIGHT));
 					for (size_t k = 0; k < lines.size(); ++k)
 						write(canvas, small, left + 8, 4 + (int)k * LINE_HEIGHT, lines[k], WHITE);
 					if (message.mEmoji != NONE)
-						drawArt(canvas, message.mEmoji, EMOJI, left + width - EMOJI - 6, item.mHeight - 4 - EMOJI - 3);
+						drawArt(canvas, message.mEmoji, getEmojiSize(message.mEmoji), left + width - getEmojiSize(message.mEmoji) - 6, item.mHeight - 4 - getEmojiSize(message.mEmoji) - 3);
 					if (!message.mIsOwn && (item.mId + 1 >= thread.mMessages.size() || thread.mMessages[item.mId + 1].mIsOwn))
 					{
 						drawAvatar(canvas, (uint8)item.mIndex, 10, item.mHeight - 4 - SMALL_AVATAR, 1, true);
@@ -1339,8 +1458,8 @@ namespace n3ds
 					canvas.drawDisc(37.0f, 27.0f, 18.5f, DARK);
 					drawAvatar(canvas, who, 23, 13);
 					write(canvas, small, 66, 7, network.getName(who), WHITE);
-					write(canvas, tiny, 66, 22, "@" + std::string(account.mHandle), mix(color, WHITE, 130));
-					const std::vector<std::string> bio = wrap(tiny, (who == PLAYER) ? std::string("That's you! A real person. Probably.") : std::string(account.mBio), 158);
+					write(canvas, tiny, 66, 22, "@" + network.getHandle(who), mix(color, WHITE, 130));
+					const std::vector<std::string> bio = wrap(tiny, (who == PLAYER) ? std::string("That's you! A real person. Probably.") : Network::isFriend(who) ? std::string("A real friend, writing from their own 3DS!") : std::string(account.mBio), 158);
 					for (size_t k = 0; k < bio.size() && k < 3; ++k)
 						write(canvas, tiny, 66, 35 + (int)k * 11, bio[k], rgb(0xd0d8e8));
 					if (who == PLAYER)
@@ -1352,6 +1471,11 @@ namespace n3ds
 							canvas.drawLabel(Recti(232, 6 + k * 24, 80, 10), values[k], WHITE);
 							write(canvas, tiny, 272, 16 + k * 24, NAMES[k], GRAY, 2, 80);
 						}
+						break;
+					}
+					if (Network::isFriend(who))
+					{
+						drawArt(canvas, (int)HEART, 24, 260, 26);
 						break;
 					}
 					// How they like the player
@@ -1478,7 +1602,7 @@ namespace n3ds
 					for (int k = 0; k < 6; ++k)
 					{
 						const int index = item.mIndex * 6 + k - 1;		// The first one is for none
-						if (index >= NUM_EMOJIS)
+						if (index >= NUM_FOR_ALL)
 							break;
 						const Recti rect(CARD_LEFT + 2 + k * 52, 0, 49, 35);
 						canvas.drawPanel(rect, rgb(0xffd040), 26, 6);
@@ -1591,12 +1715,12 @@ namespace n3ds
 			Font& tiny = global::mOxyfontTiny;
 			const PostSize size = measure(post);
 			const uint32 color = getColor(post.mAuthor);
-			canvas.drawPanel(Recti(CARD_LEFT, 0, CARD_WIDTH, height), color, (post.mAuthor == PLAYER) ? 46 : 16, 8);
+			canvas.drawPanel(Recti(CARD_LEFT, 0, CARD_WIDTH, height), color, (post.mAuthor == PLAYER) ? 46 : Network::isFriend(post.mAuthor) ? 40 : 16, 8);
 			const int mood = (post.mIntent == Intent::SHADE || post.mIntent == Intent::YUCK) ? 4 : (post.mIntent == Intent::COMPLAIN || post.mIntent == Intent::LOST) ? 3 : (post.mIntent == Intent::CHALLENGE || post.mIntent == Intent::INVITE) ? 5 : 1;
 			drawAvatar(canvas, post.mAuthor, 11, 6, mood);
 			const std::string name = network.getName(post.mAuthor);
 			write(canvas, small, TEXT_LEFT, 5, name, mix(color, WHITE, 170));
-			write(canvas, tiny, TEXT_LEFT + small.getWidth(name) + 6, 8, "@" + std::string(getAccount(post.mAuthor).mHandle), rgb(0x8090b0));
+			write(canvas, tiny, TEXT_LEFT + small.getWidth(name) + 6, 8, "@" + network.getHandle(post.mAuthor), Network::isFriend(post.mAuthor) ? mix(color, WHITE, 60) : rgb(0x8090b0));
 			write(canvas, tiny, 308, 8, getAge(post.mTime, getTime()), GRAY, 3, 40);
 
 			for (size_t k = 0; k < size.mLines.size(); ++k)
@@ -1606,8 +1730,8 @@ namespace n3ds
 			{
 				if (emoji == NONE)
 					continue;
-				drawArt(canvas, emoji, EMOJI, x, size.mEmojiY - 1);
-				x += EMOJI + 2;
+				drawArt(canvas, emoji, getEmojiSize(emoji), x, size.mEmojiY - 1);
+				x += getEmojiSize(emoji) + 2;
 			}
 			if (post.mPicture.mKind != Picture::Kind::NONE)
 			{
@@ -1718,6 +1842,8 @@ namespace n3ds
 					std::vector<uint32> pixels((size_t)(size * size), 0);
 					if (what == PLAYER)
 						extrachars::paintFace(pixels.data(), size, mCharacters, mLook, (uint8)mood);
+					else if (Network::isFriend((uint8)what))
+						extrachars::paintFace(pixels.data(), size, get().getPerson((uint8)what).mCharacters, Look(), (uint8)mood);
 					else if (what == CLAUDE)
 						flickbookart::paint(reinterpret_cast<uint32_t*>(pixels.data()), size, SPARK);
 					else
@@ -2086,7 +2212,7 @@ namespace n3ds
 				canvas.drawLabel(Recti(DICE_RECT.x + 27, DICE_RECT.y, 44, 30), "RANDOM", WHITE);
 				const bool sends = addHit(Action::SEND, SEND_RECT);
 				canvas.drawPanel(SEND_RECT, rgb(0x40e080), sends ? 256 : 110, 9, Canvas::ALL);
-				canvas.drawLabel(SEND_RECT, (mDraft.mKind == flickbook::Kind::POST) ? "POST IT!" : (mDraft.mKind == flickbook::Kind::COMMENT) ? "COMMENT!" : "SEND!", WHITE);
+				canvas.drawLabel(SEND_RECT, (mDraft.mKind == flickbook::Kind::POST) ? "POST IT!" : (mDraft.mReplyTo != 0) ? "REPLY!" : (mDraft.mKind == flickbook::Kind::COMMENT) ? "COMMENT!" : "SEND!", WHITE);
 				return;
 			}
 			const int unread = get().countUnread();

@@ -17,7 +17,7 @@ namespace n3ds
 	{
 		static const uint8_t ANYBODY = 254;
 
-		enum class Look : uint8_t { NOTHING = 0, VIEW, SELFIE, BADNIK };		// The picture that goes with it
+		typedef OwnLook Look;
 		struct OwnPost
 		{
 			uint8_t mWho;
@@ -37,7 +37,11 @@ namespace n3ds
 			ON_NICE, ON_FUNNY, ON_RUDE, ON_ASK,												// Comments on their own post or comment
 			DM_HELLO, DM_NICE, DM_FUNNY, DM_RUDE, DM_GOSSIP, DM_YES, DM_NO, DM_SORRY, DM_FAVORITES, DM_TIP,
 			DM_FIRST, DM_HURT, DM_FAN,														// Without being asked: just so, after something mean, after a nice post
-			DM_BURP,																		// Only he does that
+			DM_BURP,																		// Only he does these
+			DM_GARLIC, DM_NAG,																// A present, and when there's no answer
+			ON_SNACK,																		// He just ate somebody's comment
+			ON_BACK, ON_ARGUE,																// They answered, and now it goes back once more
+			ON_BUTT_IN, ON_FIGHT,															// Somebody else reads along
 			NUM_SITUATIONS
 		};
 		struct Line
@@ -49,6 +53,18 @@ namespace n3ds
 		};
 		extern const Line LINES[];
 		extern const int NUM_LINES;
+
+		// One line of a small scene in the comments; the first one is the post
+		struct SceneLine
+		{
+			uint8_t mWho;
+			bool mIsPost;
+			Intent mIntent;
+			const char* mText;
+			Look mLook;
+		};
+		extern const SceneLine SCENES[];
+		extern const int NUM_SCENE_LINES;
 
 		extern const char* const REVIEWS[];		// How a post tasted
 		extern const int NUM_REVIEWS;

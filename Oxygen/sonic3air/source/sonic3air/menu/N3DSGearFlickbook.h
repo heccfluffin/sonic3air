@@ -35,11 +35,12 @@ namespace n3ds
 			bool draw(Canvas& canvas, bool everything, Recti& outArea);
 
 			static void refreshWorld();	// What the others know about the player
+			static void updateFriends(float timeElapsed);	// Always: their posts come and the player's go by wireless, or online
 
 		private:
 			enum class Screen : uint8 { FEED, POST, INBOX, CHAT, PROFILE, TEMPLATES, EDIT, WORDS, EMOJIS, PICTURES, STICKERS };
 			enum class Kind : uint8 { POST, LIKERS, COMMENT, NOTE, THREAD, MESSAGE, TYPING, PROFILE, TEMPLATE, PREVIEW, EXTRAS, WORDS, EMOJIS, PHOTOS, PLACES, STICKERS };
-			enum class Action : uint8 { NONE, OPEN_POST, PROFILE, LIKE, DISLIKE, LIKE_COMMENT, ERASE, CHAT, MESSAGE_THEM, TEMPLATE, BLANK, EMOJI_SLOT, PICTURE_SLOT, STICKER_SLOT, WORD, EMOJI, PHOTO, PLACE, STICKER,
+			enum class Action : uint8 { NONE, OPEN_POST, PROFILE, LIKE, DISLIKE, LIKE_COMMENT, REPLY, ERASE, CHAT, MESSAGE_THEM, TEMPLATE, BLANK, EMOJI_SLOT, PICTURE_SLOT, STICKER_SLOT, WORD, EMOJI, PHOTO, PLACE, STICKER,
 										FEED, INBOX, ME, WRITE, GROUP, DICE, SEND };
 			struct Hit
 			{
@@ -87,6 +88,7 @@ namespace n3ds
 				flickbook::Kind mKind = flickbook::Kind::POST;
 				uint32 mPost = 0;
 				uint8 mWho = 0;
+				uint32 mReplyTo = 0;	// The comment it's an answer to
 				int mGroup = 0;
 				const flickbook::Template* mTemplate = nullptr;
 				flickbook::Fill mFill;
@@ -156,7 +158,7 @@ namespace n3ds
 
 			uint8 mCharacters = 0;
 			Look mLook;
-			std::vector<uint32> mFaces[flickbook::NUM_WHO * 2];		// Large and small
+			std::vector<uint32> mFaces[(flickbook::SOMEBODY + 2) * 2];		// Large and small, and the last one's Omochao
 			struct Art
 			{
 				int mWhat = 0, mSize = 0;

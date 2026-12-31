@@ -81,6 +81,7 @@
 	#include "sonic3air/data/N3DSRushMode.h"
 	#include "sonic3air/menu/N3DSPinnedChallenge.h"
 	#include "sonic3air/menu/N3DSGear.h"
+	#include "sonic3air/menu/N3DSGearFlickbook.h"
 	#include "sonic3air/menu/N3DSSpyShow.h"
 	#include "sonic3air/data/N3DSPhotoShare.h"
 	#include "sonic3air/data/N3DSLiveRace.h"
@@ -1019,6 +1020,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 		n3ds::passersby::update(timeElapsed);
 		n3ds::ringbank::update(timeElapsed);
 		n3ds::pet::update(timeElapsed);
+		n3ds::gear::FlickbookApp::updateFriends(timeElapsed);
 		n3ds::flickbook::update(timeElapsed);
 	}
 	Simulation& simulation = Application::instance().getSimulation();

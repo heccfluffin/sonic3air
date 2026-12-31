@@ -3243,6 +3243,100 @@ void check(bool condition, const std::string& what)
 		const Template* best = find(Kind::POST, "{who} is the best!");
 		check(garlic >= 0 && nullptr != yuck && nullptr != best, "there are sentences with blanks");
 
+		// Replies, Wawario's own emotes, and somebody who has to say it every single time
+		{
+			Network network;
+			network.setSeed(11);
+			World everybody = world;
+			everybody.mHasMetWawario = true;
+			network.setWorld(everybody);
+			uint64_t now = 4100000000ull;
+			network.update(now);
+			network.setOpen(true, now);
+			Fill fill;
+			fill.set(Blank::WHO, VECTOR);
+			fill.set(Blank::PLACE, 0);
+			const uint32_t id = network.post(*find(Kind::POST, "{who}! You, me, {place}"), fill, emojis, Picture(), now);
+			check(network.findPost(id)->mComments.size() == 1 && network.findPost(id)->mComments[0].mAuthor == OMOCHAO && network.findPost(id)->mComments[0].mText == "You're going up against VECTOR!", "you're going up against VECTOR");
+			network.comment(id, *getTemplates(Kind::COMMENT, 0)[0], Fill(), NONE, now + 1, getCommentKey(network.findPost(id)->mComments[0]));
+			for (int k = 0; k < 12; ++k)
+				network.update(++now);
+			int numHints = 0;
+			for (const Comment& comment : network.findPost(id)->mComments)
+				numHints += (comment.mAuthor == OMOCHAO) ? 1 : 0;
+			check(numHints == 2, "Omochao always has an answer");
+
+			std::map<int, int> replies;		// By how deep they are
+			std::set<uint32_t> seen;
+			bool isGood = true, isHisOnly = true;
+			int numHis = 0, numAnswered = 0, numAsked = 0;
+			for (int k = 0; k < 6 * 3600; ++k)
+			{
+				network.update(++now);
+				network.eat(now);
+				if (k % 30 != 0)
+					continue;
+				for (const Post& post : network.getPosts())
+				{
+					for (const Comment& comment : post.mComments)
+					{
+						if (!seen.insert(post.mId * 31u + getCommentKey(comment)).second)
+							continue;
+						int depth = 0;
+						uint32_t to = comment.mReplyTo;
+						while (to != 0 && depth < 20)
+						{
+							const auto it = std::find_if(post.mComments.begin(), post.mComments.end(), [&](const Comment& other)  { return getCommentKey(other) == to; });
+							isGood = isGood && it != post.mComments.end() && it < post.mComments.begin() + (&comment - post.mComments.data());
+							to = (it != post.mComments.end()) ? it->mReplyTo : 0;
+							++depth;
+						}
+						++replies[depth];
+						const bool isHis = (comment.mEmoji != NONE && comment.mEmoji >= NUM_FOR_ALL);
+						isHisOnly = isHisOnly && (isHis == (comment.mAuthor == WAWARIO && comment.mEmoji != NONE));
+						numHis += isHis ? 1 : 0;
+					}
+				}
+				// Answer somebody now and then
+				if (k % 600 == 0)
+				{
+					for (const Post& post : network.getPosts())
+					{
+						if (isGood && post.mComments.size() >= 2 && post.mComments.size() < 10 && !post.mIsEaten && post.mComments[0].mAuthor < NUM_WHO && post.mComments[0].mAuthor > PLAYER && post.mComments[0].mAuthor != post.mAuthor && !post.mComments[0].mIsEaten)
+						{
+							const uint8_t whom = post.mComments[0].mAuthor;
+							const uint32_t postId = post.mId;
+							network.comment(postId, *getTemplates(Kind::COMMENT, 0)[k / 600 % 5], fill, NONE, now, getCommentKey(post.mComments[0]));
+							const uint32_t mine = getCommentKey(network.findPost(postId)->mComments.back());
+							++numAsked;
+							for (int n = 0; n < 15; ++n)
+								network.update(++now);
+							for (const Comment& comment : network.findPost(postId)->mComments)
+							{
+								if (comment.mReplyTo == mine && comment.mAuthor == whom)
+								{
+									++numAnswered;
+									break;
+								}
+							}
+							break;
+						}
+					}
+				}
+			}
+			std::string text;
+			for (const auto& pair : replies)
+				text += " " + std::to_string(pair.first) + ": " + std::to_string(pair.second);
+			check(isGood && replies[1] > replies[0] / 5 && replies[2] > 10 && replies[3] > 0, "they answer each other (" + text + ")");
+			check(isHisOnly && numHis > 10, "only Wawario has Wawario's emotes (" + std::to_string(numHis) + ")");
+			check(numAsked > 10 && numAnswered * 10 >= numAsked * 9, "whoever gets an answer from the player says something back (" + std::to_string(numAnswered) + " of " + std::to_string(numAsked) + ")");
+			const std::string file = network.toText();
+			Network copy;
+			copy.setWorld(everybody);
+			copy.fromText(file);
+			check(copy.toText() == file && file.find("Omochao") == std::string::npos, "replies are still there after a restart");
+		}
+
 		// Every sentence can be filled in, whatever gets chosen
 		{
 			Network network;
@@ -3300,7 +3394,11 @@ void check(bool condition, const std::string& what)
 			}
 			numEaten += (network.getNumEaten() > 0) ? 1 : 0;
 			const std::vector<Message>& messages = network.getThread(KNUCKLES).mMessages;
-			numAnswered += (messages.size() >= 2 && messages[0].mIsOwn && !messages[1].mIsOwn) ? 1 : 0;
+			// They may have written first
+			size_t own = 0;
+			while (own < messages.size() && !messages[own].mIsOwn)
+				++own;
+			numAnswered += (own + 1 < messages.size() && !messages[own + 1].mIsOwn) ? 1 : 0;
 			const Post* post = network.findPost(nice);
 			numLiked += (nullptr != post && post->countLikes() > post->countDislikes()) ? 1 : 0;
 			for (const Post& other : network.getPosts())
@@ -3340,13 +3438,193 @@ void check(bool condition, const std::string& what)
 		check(numEaten >= 36 && numAnswered == 40 && numLiked >= 36, "he eats what's rude about garlic, friends answer, and something nice gets liked (" + std::to_string(numEaten) + ", " + std::to_string(numAnswered) + ", " + std::to_string(numLiked) + ")");
 		check(numBad == 0 && numSame == 0, "no blanks are left, and nobody says the same as somebody else (" + std::to_string(numBad) + ", " + std::to_string(numSame) + ")");
 
+		// Two friends: each on their own console, with pages in between
+		{
+			World worlds[2];
+			worlds[0].mPlayerName = "Fluffy";
+			worlds[0].mPlayerId = 0x1234567812345678ull;
+			worlds[1].mPlayerName = "Celi";
+			worlds[1].mPlayerId = 0x8765432187654321ull;
+			worlds[1].mHasMetWawario = worlds[1].mHasNorbert = true;
+			Network networks[2];
+			uint64_t now = 4000000000ull;
+			Person people[2];
+			for (int k = 0; k < 2; ++k)
+			{
+				networks[k].setSeed((uint32_t)(77 + k * 1000));
+				networks[k].setWorld(worlds[k]);
+				networks[k].update(now);
+				networks[k].setOpen(true, now);
+				now += 150;		// The other one opens it a bit later
+				people[k].mId = worlds[k].mPlayerId;
+				people[k].mName = worlds[k].mPlayerName;
+			}
+			const auto run = [&](int seconds)
+			{
+				for (int n = 0; n < seconds; ++n)
+				{
+					++now;
+					for (Network& network : networks)
+						network.update(now);
+				}
+			};
+			const auto exchange = [&]()
+			{
+				for (int k = 0; k < 2; ++k)
+				{
+					for (const std::vector<uint8_t>& page : networks[k].makePages(now))
+					{
+						check(page.size() <= Network::PAGE_SIZE, "a page isn't too big");
+						networks[1 - k].onPage(people[k], page, now);
+					}
+				}
+			};
+			run(1500);
+			int numSame = 0, numShared = 0, numSameComments = 0, numComments = 0;
+			const Post* crews = nullptr;
+			for (const Post& post : networks[0].getPosts())
+			{
+				if (post.mId >= 0x40000000 || post.mTime + 1500 < now)
+					continue;
+				const Post* other = networks[1].findPost(post.mId);
+				++numShared;
+				numSame += (nullptr != other && other->mText == post.mText && other->mAuthor == post.mAuthor) ? 1 : 0;
+				if (nullptr != other)
+					crews = other;
+				for (const Comment& comment : post.mComments)
+				{
+					if (comment.mIsEaten || comment.mAuthor == WAWARIO || nullptr == other)
+						continue;
+					++numComments;
+					for (const Comment& there : other->mComments)
+						numSameComments += (there.mAuthor == comment.mAuthor && there.mText == comment.mText) ? 1 : 0;
+				}
+			}
+			// Never on a beat
+			std::vector<uint64_t> gaps;
+			uint64_t before = 0;
+			for (const Post& post : networks[0].getPosts())
+			{
+				if (post.mId < 0x40000000 && post.mTime + 1500 > now)
+				{
+					if (before != 0)
+						gaps.push_back(before - post.mTime);
+					before = post.mTime;
+				}
+			}
+			std::sort(gaps.begin(), gaps.end());
+			check(gaps.size() >= 3 && gaps.back() >= gaps.front() * 2, "they come at odd times (" + (gaps.empty() ? std::string() : std::to_string(gaps.front()) + " to " + std::to_string(gaps.back())) + " s, " + std::to_string(gaps.size()) + ")");
+			check(numShared >= 5 && numSame == numShared, "both see the same posts (" + std::to_string(numSame) + " of " + std::to_string(numShared) + ")");
+			check(numComments >= 10 && numSameComments * 100 >= numComments * 85, "and the crew says the same there (" + std::to_string(numSameComments) + " of " + std::to_string(numComments) + ")");
+
+			// Fluffy writes about somebody, Celi likes it, answers and likes an answer. And both do something with one of the crew's posts
+			Fill fill;
+			fill.set(Blank::WHO, KNUCKLES);
+			const uint32_t id = networks[0].post(*best, fill, emojis, Picture(), now);
+			const uint32_t crewId = (nullptr != crews) ? crews->mId : 0;
+			networks[0].react(crewId, true, now);
+			networks[0].comment(crewId, *getTemplates(Kind::COMMENT, 0)[0], fill, NONE, now);
+			run(60);
+			exchange();
+			run(5);
+			const Post* there = networks[1].findPost(id);
+			check(nullptr != there && there->mText == "Knuckles is the best!" && networks[1].getName(there->mAuthor) == "Fluffy" && networks[1].getHandle(there->mAuthor) == "fluffy", "a post gets to the friend");
+			const Post* here = networks[0].findPost(id);
+			std::string mine, theirs;
+			for (const Comment& comment : here->mComments)
+				mine += networks[0].getName(comment.mAuthor) + ": " + comment.mText + "|";
+			for (size_t k = 0; nullptr != there && k < there->mComments.size(); ++k)
+				theirs += networks[1].getName(there->mComments[k].mAuthor) + ": " + there->mComments[k].mText + "|";
+			check(!mine.empty() && (theirs.find(mine) == 0 || mine.find(theirs) == 0), "with the same answers (" + mine + " / " + theirs + ")");
+			const Post* crewThere = networks[1].findPost(crewId);
+			bool hasComment = false;
+			for (size_t k = 0; nullptr != crewThere && k < crewThere->mComments.size(); ++k)
+				hasComment = hasComment || networks[1].getName(crewThere->mComments[k].mAuthor) == "Fluffy";
+			check(nullptr != crewThere && (crewThere->mLikedBy >> FIRST_FRIEND) != 0 && hasComment, "who liked and commented on what is the same there");
+			std::string news;
+			check(networks[1].takeFriendNews(news) && news == "Fluffy posted something!", "the friend hears about it (" + news + ")");
+
+			Fill about;
+			about.set(Blank::WHO, there->mAuthor);
+			networks[1].react(id, true, now);
+			networks[1].comment(id, *getTemplates(Kind::COMMENT, 0)[1], about, HEART, now);
+			networks[1].likeComment(id, 0);
+			const uint32_t aboutFriend = networks[1].post(*best, about, emojis, Picture(), now);
+			run(3);
+			exchange();
+			exchange();
+			here = networks[0].findPost(id);
+			int numFromCeli = 0;
+			for (const Comment& comment : here->mComments)
+				numFromCeli += (networks[0].getName(comment.mAuthor) == "Celi" && comment.mText == "You're the best, Fluffy!" && comment.mEmoji == HEART) ? 1 : 0;
+			check((here->mLikedBy >> FIRST_FRIEND) == 1 && numFromCeli == 1 && (here->mComments[0].mLikedBy >> FIRST_FRIEND) == 1, "an answer and likes come back, each only once");
+			check(nullptr != networks[0].findPost(aboutFriend) && networks[0].findPost(aboutFriend)->mText == "Fluffy is the best!", "friends can write about each other");
+			// An answer to a comment, and one back
+			{
+				const Comment* fromCeli = nullptr;
+				for (const Comment& comment : here->mComments)
+					fromCeli = (networks[0].getName(comment.mAuthor) == "Celi") ? &comment : fromCeli;
+				const uint32_t replyTo = (nullptr != fromCeli) ? getCommentKey(*fromCeli) : 0;
+				Fill whom;
+				whom.set(Blank::WHO, (nullptr != fromCeli) ? fromCeli->mAuthor : (uint8_t)NONE);
+				networks[0].comment(id, *getTemplates(Kind::COMMENT, 0)[1], whom, NONE, now, replyTo);
+				run(3);
+				exchange();
+				exchange();
+				const Post* post = networks[1].findPost(id);
+				int numReplies = 0;
+				for (size_t k = 0; nullptr != post && k < post->mComments.size(); ++k)
+					numReplies += (replyTo != 0 && post->mComments[k].mReplyTo == replyTo && networks[1].getName(post->mComments[k].mAuthor) == "Fluffy" && post->mComments[k].mText == "You're the best, Celi!") ? 1 : 0;
+				check(numReplies == 1, "a reply to a friend's comment gets there, with the right name");
+			}
+			networks[1].react(id, true, now);
+			networks[0].erase(id);
+			exchange();
+			check(nullptr == networks[1].findPost(id), "what's deleted is gone everywhere");
+			const std::string text = networks[1].toText();
+			Network copy;
+			copy.setWorld(worlds[1]);
+			copy.fromText(text);
+			check(copy.toText() == text && copy.makePages(now) == networks[1].makePages(now), "friends are still there after a restart");
+
+			// Anything can come out of the air
+			uint32_t random = 12345;
+			const std::vector<std::vector<uint8_t>> pages = networks[1].makePages(now);
+			for (int n = 0; n < 20000 && !pages.empty(); ++n)
+			{
+				std::vector<uint8_t> page = pages[(size_t)n % pages.size()];
+				for (int changes = 0; changes < 1 + n % 9; ++changes)
+				{
+					random = random * 1664525u + 1013904223u;
+					page[4 + (random >> 8) % (page.size() - 4)] = (uint8_t)(random >> 24);
+				}
+				if (n % 7 == 0)
+					page.resize((random >> 12) % 200);
+				Person person = people[1];
+				person.mId = 1 + (uint64_t)(n % 23);
+				person.mName = "P" + std::to_string(n % 23);
+				networks[0].onPage(person, page, now);
+				if (n % 50 == 0)
+					networks[0].update(++now);
+			}
+			int numBroken = 0;
+			for (const Post& post : networks[0].getPosts())
+				numBroken += (post.mText.find("___") != std::string::npos || post.mText.empty()) ? 1 : 0;
+			check(numBroken == 0 && networks[0].getPosts().size() <= (size_t)Network::MAX_POSTS, "broken pages do no harm");
+			uint64_t from = 0;
+			std::vector<uint8_t> data;
+			const std::vector<uint8_t> packed = n3ds::friends::makePage(42, pages[0]);
+			n3ds::friends::Note note;
+			check(packed.size() == n3ds::friends::NOTE_SIZE && n3ds::friends::readPage(packed.data(), packed.size(), from, data) && from == 42 && data == pages[0] && !n3ds::friends::readNote(packed.data(), packed.size(), note), "a page fits where a note does, and nobody takes it for one");
+		}
+
 		// The clock was set back or far ahead
 		Network network;
 		network.setWorld(world);
 		network.update(4000000000ull);
 		network.update(100);
 		network.update(4000000000ull + 86400ull * 400);
-		check(network.getPosts().size() <= 40 && !network.getPosts().empty(), "a clock that jumps does no harm");
+		check(network.getPosts().size() <= (size_t)Network::MAX_POSTS && !network.getPosts().empty(), "a clock that jumps does no harm");
 	}
 
 	void petRules()

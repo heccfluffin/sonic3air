@@ -200,6 +200,19 @@ namespace n3ds
 		static const size_t MAX_RECEIPTS = 8;
 		std::vector<uint8_t> makeNote(const Note& note);
 		bool readNote(const uint8_t* data, size_t size, Note& outNote);		// Also understands the beacons of "N3DSNearby"
+
+		// Instead of a note, there's something else in the same place now and then: a page for N3DSFlickbook. Builds before b172 ignore those
+		struct Page
+		{
+			uint64_t mId = 0;				// Whose it is
+			std::string mName;				// These two are from their last note
+			uint8_t mCharacters = 0;
+			std::vector<uint8_t> mData;
+		};
+		static const size_t MAX_PAGE_SIZE = NOTE_SIZE - 16;
+		std::vector<uint8_t> makePage(uint64_t id, const std::vector<uint8_t>& data);
+		bool readPage(const uint8_t* data, size_t size, uint64_t& outId, std::vector<uint8_t>& outData);
+
 		Note toOnlineNote(const Note& note);			// What's different over the Internet, on the way out and in
 		Note fromOnlineNote(const Note& note);
 
@@ -422,6 +435,10 @@ namespace n3ds
 		void stop();				// At exit
 
 		// For N3DSOnline, from its thread: the notes are the same
+		void setPages(const std::vector<std::vector<uint8_t>>& pages);		// They take turns, for as long as somebody's there
+		bool takePage(Page& outPage);
+		void onOnlinePage(uint64_t id, const std::vector<uint8_t>& data);
+
 		std::vector<uint8_t> makeOnlineNote();
 		void onOnlineNote(const Note& note);
 		bool isInAHurry();				// Something is on its way, or just came

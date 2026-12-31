@@ -491,6 +491,23 @@ namespace n3ds
 				const uint64_t now = friends::getTime();
 				for (const Letter& letter : letters)
 				{
+					uint64_t pageFrom = 0;
+					std::vector<uint8_t> page;
+					if (friends::readPage(letter.mNote.data(), letter.mNote.size(), pageFrom, page))
+					{
+						// Only from who it says, as with the notes
+						bool isKnown = false;
+						{
+							Locked lock;
+							for (const Contact& contact : gContacts.getAll())
+								isKnown = isKnown || (contact.mCode == letter.mFrom && contact.mId == pageFrom);
+							for (Presence& presence : gPresences)
+								presence.mTime = (isKnown && presence.mId == pageFrom) ? now : presence.mTime;
+						}
+						if (isKnown)
+							friends::onOnlinePage(pageFrom, page);
+						continue;
+					}
 					friends::Note note;
 					if (!friends::readNote(letter.mNote.data(), letter.mNote.size(), note))
 						continue;

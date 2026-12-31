@@ -46,6 +46,7 @@ namespace n3ds
 			const uint8_t MAGIC[4] = { 'S', '3', 'N', 'B' };
 			const uint8_t VERSION = 1;
 			const uint8_t KIND_NOTE = 3;
+			const uint8_t KIND_PAGE = 5;		// Only the start of the rest, then up to 180 bytes with their length in 6
 			const uint8_t KIND_RACE = 4;		// N3DSRace's: like N3DSNearby's, and 56 the race's number
 			const size_t NEARBY_SIZE = 56;		// Of N3DSNearby's
 			const size_t RACE_SIZE = 60;
@@ -127,6 +128,29 @@ namespace n3ds
 			}
 			return data;
 		}
+
+		std::vector<uint8_t> makePage(uint64_t id, const std::vector<uint8_t>& page)
+		{
+			std::vector<uint8_t> data(16, 0);
+			memcpy(&data[0], MAGIC, 4);
+			data[4] = VERSION;
+			data[5] = KIND_PAGE;
+			data[6] = (uint8_t)std::min(page.size(), MAX_PAGE_SIZE);
+			put(&data[8], id, 8);
+			data.insert(data.end(), page.begin(), page.begin() + (ptrdiff_t)data[6]);
+			data.resize(NOTE_SIZE, 0);
+			return data;
+		}
+
+		bool readPage(const uint8_t* data, size_t size, uint64_t& outId, std::vector<uint8_t>& outData)
+		{
+			if (size < 17 || memcmp(data, MAGIC, 4) != 0 || data[4] != VERSION || data[5] != KIND_PAGE || data[6] == 0 || data[6] > MAX_PAGE_SIZE || (size_t)data[6] + 16 > size)
+				return false;
+			outId = read(&data[8], 8);
+			outData.assign(&data[16], &data[16] + data[6]);
+			return (outId != 0);
+		}
+
 
 		bool readNote(const uint8_t* data, size_t size, Note& outNote)
 		{
@@ -672,6 +696,50 @@ namespace n3ds
 			std::atomic<bool> gInternetOpen(true);		// Until the main thread says something else
 			std::atomic<uint32_t> gLastResult(0);		// Of what failed last
 			std::atomic<int> gHolds(0);
+
+			// The pages of N3DSFlickbook, also with the lock
+			std::vector<std::vector<uint8_t>> gPages;
+			std::vector<Page> gReceivedPages;
+			size_t gNextPage = 0;
+			uint32_t gPageCounter = 0;
+			uint64_t gPagesFreshUntil = 0;
+
+			// With the lock. Empty if it's time for a note: whatever is on its way to somebody goes first
+			std::vector<uint8_t> pickPage()
+			{
+				if (gPages.empty() || gMine.mId == 0 || gMailbox.isBusy() || getTime() < gTalkingUntil || needsInternet(gMine.mPlace))
+					return std::vector<uint8_t>();
+				bool isAnyone = false;
+				for (const Friend& other : gList.getFriends())
+					isAnyone = isAnyone || (List::isNearby(other, getTime()) && (other.mNote.mBuild == 0 || other.mNote.mBuild >= 172));
+				if (!isAnyone)
+					return std::vector<uint8_t>();
+				// Every now and then, and more often if there's something new. Not regularly: others could always come by in between
+				gPageCounter = gPageCounter * 1103515245u + 12345u;
+				if ((gPageCounter >> 16) % ((getTime() < gPagesFreshUntil) ? 2 : 6) != 0)
+					return std::vector<uint8_t>();
+				gNextPage = (gNextPage + 1) % gPages.size();
+				return makePage(gMine.mId, gPages[gNextPage]);
+			}
+
+			void onPage(uint64_t id, const std::vector<uint8_t>& data)
+			{
+				if (id == gMine.mId || gReceivedPages.size() >= 16)
+					return;
+				for (const Friend& other : gList.getFriends())
+				{
+					if (other.mNote.mId != id)
+						continue;
+					Page page;
+					page.mId = id;
+					page.mName = other.mNote.mName;
+					page.mCharacters = other.mNote.mCharacters;
+					page.mData = data;
+					gReceivedPages.push_back(page);
+					return;
+				}
+			}
+
 			std::atomic<int> gNumCalls(0);				// For the report: how often this console told about itself, listened, and heard someone
 			std::atomic<int> gNumScans(0);
 			std::atomic<int> gNumHeard(0);
@@ -870,7 +938,18 @@ namespace n3ds
 					uint8_t data[NOTE_SIZE] = { 0 };
 					size_t size = 0;
 					Note note;
-					if (R_FAILED(udsGetNetworkStructApplicationData(&networks[k].network, data, sizeof(data), &size)) || !readNote(data, std::min(size, sizeof(data)), note))
+					if (R_FAILED(udsGetNetworkStructApplicationData(&networks[k].network, data, sizeof(data), &size)))
+						continue;
+					uint64_t pageFrom = 0;
+					std::vector<uint8_t> page;
+					if (readPage(data, std::min(size, sizeof(data)), pageFrom, page))
+					{
+						++gNumHeard;
+						Locked lock;
+						onPage(pageFrom, page);
+						continue;
+					}
+					if (!readNote(data, std::min(size, sizeof(data)), note))
 						continue;
 					Locked lock;
 					if (note.mId == gMine.mId)
@@ -888,7 +967,10 @@ namespace n3ds
 					if (note.mCanRace)
 						gTalk.onSign(gMine.mId, note.mId, note.mRace, getTime());
 					if (gList.onNote(note, getTime(), gMine.mLive))
+					{
+						gPagesFreshUntil = getTime() + 180 * 1000;
 						RMX_LOG_INFO("Friends: " << note.mName << " is nearby");
+					}
 				}
 				free(networks);
 				return true;
@@ -927,9 +1009,11 @@ namespace n3ds
 				const bool wasThere = (gLastHeard != 0 && getTime() < gLastHeard + LOST_TIME);
 				if (!gPageOpen && !gGearOpen && !wasThere && !isAnyoneNearby())
 					until += 2500;
+				std::vector<uint8_t> page;
 				{
 					Locked lock;
 					gMailbox.nextTurn();
+					page = pickPage();
 				}
 				std::vector<uint8_t> last;
 				const bool isGoodbye = needsInternet(gMine.mPlace);
@@ -942,8 +1026,10 @@ namespace n3ds
 						mine.mRhythm = gRhythm.getPosition(osGetTime());
 						gMailbox.addTo(mine);
 						mine.mRace = gTalk.getSign(getTime());
+						if (gMailbox.isBusy() || mine.mRace.mPhase != racetalk::Sign::Phase::NONE)
+							page.clear();
 					}
-					const std::vector<uint8_t> data = makeNote(mine);
+					const std::vector<uint8_t> data = page.empty() ? makeNote(mine) : page;
 					// The position in the rhythm changes all the time, that alone can wait for a moment
 					if (data != last)
 						udsSetApplicationData(data.data(), data.size());
@@ -1480,9 +1566,40 @@ namespace n3ds
 			return gExtrasOn && gVisibility == Visibility::ONLINE;
 		}
 
+		void setPages(const std::vector<std::vector<uint8_t>>& pages)
+		{
+			prepare();
+			Locked lock;
+			if (pages == gPages)
+				return;
+			gPages = pages;
+			gPagesFreshUntil = getTime() + 180 * 1000;
+			gNextPage = gPages.empty() ? 0 : (gPages.size() - 1);		// So the first one is next, with the newest things
+		}
+
+		bool takePage(Page& outPage)
+		{
+			prepare();
+			Locked lock;
+			if (gReceivedPages.empty())
+				return false;
+			outPage = gReceivedPages.front();
+			gReceivedPages.erase(gReceivedPages.begin());
+			return true;
+		}
+
+		void onOnlinePage(uint64_t id, const std::vector<uint8_t>& data)
+		{
+			Locked lock;
+			onPage(id, data);
+		}
+
 		std::vector<uint8_t> makeOnlineNote()
 		{
 			Locked lock;
+			const std::vector<uint8_t> page = pickPage();
+			if (!page.empty())
+				return page;
 			Note mine = toOnlineNote(gMine);
 			gMailbox.nextTurn();
 			gMailbox.addTo(mine);
@@ -1498,7 +1615,7 @@ namespace n3ds
 			gMailbox.onNote(gMine.mId, note, getTime());
 			if (gMailbox.getNumReceived() > before)			// The sender waits for the receipt
 				gTalkingUntil = std::max(gTalkingUntil, getTime() + 10 * 1000);
-			if (gList.onNote(fromOnlineNote(note), getTime(), true, true))
+			if (gList.onNote(fromOnlineNote(note), getTime(), true, true) && (gPagesFreshUntil = getTime() + 180 * 1000) != 0)
 				RMX_LOG_INFO("Friends: " << note.mName << " is online");
 		}
 
