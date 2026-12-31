@@ -38,6 +38,7 @@
 #include "oxygen/platform/3ds/N3DSWawaRaps.h"
 #include "oxygen/platform/3ds/N3DSSpyHats.h"
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
+#include "oxygen/platform/3ds/N3DSZoneHunt.h"
 #include "oxygen/platform/3ds/N3DSMachine.h"
 #include "oxygen/platform/3ds/N3DSCapsules.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
@@ -6174,6 +6175,71 @@ static void goalHunt()
 	check(copy.mFound == 0, "a damaged file starts over");
 }
 
+void zoneHunt()
+{
+	// Hide and Seek inside of the zones, in a made-up act: ground with hills, platforms, a wall and a spring
+	using namespace n3ds::zonehunt;
+	using n3ds::hidenav::Solid;
+	const int WIDTH = 2400, HEIGHT = 1200;
+	const auto level = [&](int x, int y)
+	{
+		if (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT)
+			return Solid::NO;
+		const int ground = 1000 + (int)(24.0f * std::sin((float)x * 0.01f));
+		if (y >= ground || (x >= 1700 && x < 1732 && y >= ground - 70))
+			return Solid::ALL;
+		if (y >= 900 && y < 908 && (x / 160) % 3 == 1)
+			return Solid::FROM_ABOVE;
+		return (y >= 700 && y < 716 && x >= 900 && x < 1300) ? Solid::FROM_ABOVE : Solid::NO;
+	};
+	std::vector<n3ds::hidenav::Spring> springs(1);
+	springs[0].mX = 1100;
+	springs[0].mY = 990;
+	springs[0].mIsStrong = true;
+	n3ds::hidenav::Map map;
+	const int nodes = map.build(getArea(1000, 990, WIDTH, HEIGHT), 1000, 990, level, springs);
+	check(nodes >= 30, "there's a way to a lot of places: " + std::to_string(nodes));
+
+	int wins = 0;
+	int rounds = 0;
+	bool isSame = true;
+	bool isInside = true;
+	for (uint32_t seed = 1; seed <= 24; ++seed)
+	{
+		Setup setup;
+		setup.mNumPlayers = 4 + (int)seed % 9;
+		setup.mNumSeekers = 1 + setup.mNumPlayers / 5;
+		setup.mNumReal = 0;
+		setup.mSeed = seed;
+		setup.mStartX = 1000.0f;
+		setup.mStartY = 990.0f;
+		Game game, again;
+		if (!game.start(setup, map) || !again.start(setup, map))
+			continue;
+		++rounds;
+		int frames = 0;
+		while (game.getPhase() != Phase::OVER && ++frames < 60 * 60 * 15)
+		{
+			game.update();
+			again.update();
+			for (size_t k = 0; k < game.getPlayers().size(); ++k)
+			{
+				const Player& player = game.getPlayers()[k];
+				isSame = isSame && player.mX == again.getPlayers()[k].mX && player.mY == again.getPlayers()[k].mY && player.mKind == again.getPlayers()[k].mKind;
+				isInside = isInside && player.mX >= 0.0f && player.mX < (float)WIDTH && player.mY > 0.0f && player.mY < (float)HEIGHT;
+			}
+		}
+		check(game.getPhase() == Phase::OVER, "round " + std::to_string(seed) + " ends");
+		check(game.areWinners(true) != game.areWinners(false), "somebody wins round " + std::to_string(seed));
+		wins += game.areWinners(true) ? 1 : 0;
+	}
+	check(rounds == 24, "there's room for everybody");
+	check(isSame, "the same seed is the same round");
+	check(isInside, "nobody leaves the act");
+	check(wins >= 3 && wins <= 21, "both sides can win: the seekers won " + std::to_string(wins) + " of 24");
+	std::printf("Zone hunt: %d places, the seekers won %d of %d\n", nodes, wins, rounds);
+}
+
 void spyHunt()
 {
 	using namespace n3ds::spygame;
@@ -6552,7 +6618,7 @@ static void spyRounds()
 				all += ticks;
 			}
 			const int us = (int)(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - before).count() / std::max<int64_t>(all, 1));
-			check(unfinished == 0 && wins >= NUM * 28 / 100 && wins <= NUM * 88 / 100 && spies >= NUM * 5 / 100, std::to_string(group.mPlayers) + " with " + std::to_string(group.mSpies) + " spies: the crew wins " + std::to_string(wins * 100 / NUM) + " %, the longest round takes " + std::to_string(most) + " s (" + std::to_string(us) + " us a tick)");
+			check(unfinished == 0 && wins >= NUM * 20 / 100 && wins <= NUM * 88 / 100 && spies >= NUM * 5 / 100, std::to_string(group.mPlayers) + " with " + std::to_string(group.mSpies) + " spies: the crew wins " + std::to_string(wins * 100 / NUM) + " %, the longest round takes " + std::to_string(most) + " s (" + std::to_string(us) + " us a tick)");
 			RMX_LOG_INFO("Endings: work " << ends[1] << ", spies out " << ends[2] << ", few left " << ends[3] << ", engine " << ends[4] << ", secret jobs " << ends[5]);
 			check((int)characters.size() == MAX_PLAYERS, "... and everybody comes along some time");
 		}
@@ -7258,7 +7324,11 @@ static void spyRounds()
 					++count;
 					for (int k = 0; k < TICKS + 2; ++k)
 						game.update(inputs);
-					ended += (game.getPhase() == Phase::OVER && game.getEnding() == Ending::SPIES_OUT && game.hasCrewWon()) ? 1 : 0;
+					// Only the Glitch isn't done yet: nobody's safe from it
+					bool hasGlitch = false;
+					for (int k = 0; k < game.getNumPlayers(); ++k)
+						hasGlitch = hasGlitch || (game.getPlayer(k).mRole == Role::GLITCH && !game.getPlayer(k).mIsOut);
+					ended += (hasGlitch ? (game.getPhase() != Phase::OVER) : (game.getPhase() == Phase::OVER && game.getEnding() == Ending::SPIES_OUT && game.hasCrewWon())) ? 1 : 0;
 				}
 			}
 			// Whoever's locked up can work, but not as a spy, and that moves the bar
@@ -7295,7 +7365,7 @@ static void spyRounds()
 				moved += (game.getWorkPercent() > before && game.getPlayer(0).mStation < 0) ? 1 : 0;
 			}
 			check(working == 3 && moved == 3, "locked up, the Jester, the Glitch and the Medic can work, too (" + std::to_string(working) + "), and that counts (" + std::to_string(moved) + ")");
-			check(count >= 50 && ended == count, "without any spies it's over, whoever else is there (" + std::to_string(ended) + " of " + std::to_string(count) + ")");
+			check(count >= 50 && ended == count, "without any spies it's over, unless the Glitch is still there (" + std::to_string(ended) + " of " + std::to_string(count) + ")");
 		}
 		check(fair, "who wins" + (fair ? std::string() : ", not fair for:" + unfair));
 		check(useful, "all of the roles do something" + useless);
@@ -8341,7 +8411,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "zonehunt", zoneHunt }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

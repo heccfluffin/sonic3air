@@ -393,6 +393,9 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Seekers look behind things with **X**, and only have to touch whoever runs around. Close to somebody hidden, they hear a heartbeat. Now and then
   everybody makes a noise, shown as rings on the seekers' map. Teasing them with **L** does that as well, for more XP. Whoever gets found seeks, too.
   Those who are still hidden at the end win, and the first seekers win if they find everybody. It brings XP for the same levels and hats.
+- **Hide and Seek: Zones** (3DS menu, CHALLENGE): alone against up to eleven CPU players, inside real zones with their real physics: 44 places in the game's
+  own acts, or any act the Act Machine builds. Those who hide turn into something that belongs there (pick it on the bottom screen, and press **Y**) and stand still.
+  Playing it with friends isn't possible yet; the other Hide and Seek is for that.
 - **Robotnik's Capsule Machine** (3DS menu, Journal): something to do with all those vouchers. One voucher turns the crank of the gumball machine
   once (**A**), ten of them do it ten times (**X**), and each capsule has a little figure in it. There are 48: all the badniks and the cast, on four
   shelves (**Y**). Some are rare, and any of them can be a golden one. Doubles are paid back in rings, there are never more than three of them in a
@@ -420,6 +423,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
     reach him), the **Egg Thunder** (the floor's lights warn of the current; spin into the green ball to send it back), the **Egg Champion**
     (Big Arms in a boxing ring, with rocket fists and ropes to bounce off) and the **Egg Fortress** (as in Lava Reef: he stands
     in the lava, everything drifts towards him, so hop from rock to rock, and his own mines are what hits him). Once they've lost a third of their health, they get faster.
+  - Two bosses get along without Robotnik: Sandopolis' **Guardian** (hit him on the head and he slides away as a rock) and Ice Cap's **Big Icedus** (stay
+    away from him while the snowballs circle around him, and hit him once he has none left). Each of them has a few silly variants. And a **circus** is on tour.
   - Every third boss of the Gauntlet is **Mecha Sonic** (see below).
   - Whoever loses against a boss starts again right in front of it. All of it is saved in `savedata/3ds_machine.txt`.
 - **Mecha Sonic:** a boss fight in two parts, with a song made by celi. First he homes in, bounces, drop dashes, spin dashes and slides: hit him

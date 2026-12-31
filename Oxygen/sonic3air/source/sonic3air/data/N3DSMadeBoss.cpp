@@ -18,6 +18,7 @@
 #include "sonic3air/data/N3DSPrankTools.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/data/N3DSVisitJobs.h"
+#include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/SharedResources.h"
 
 #include "oxygen/application/video/VideoOut.h"
@@ -145,7 +146,11 @@ namespace n3ds
 				robotnikraid::hurtCharacter(fromX > getCharacter().x);
 				static const char* const LINES[4] = { "HOHOHO! Right on target!", "And THAT'S what I call engineering!", "Write that down: 1 to 0 for ME!", "Too slow! WAY too slow!" };
 				if (gBossSpeech.mFrames < 30 && gBoss.mPhase != Phase::NONE)
-					tell(LINES[dice(4)], 90);
+				{
+					const int line = dice(4);
+					const char* text = (gMachine >= 0) ? bossmachines::getOtherLine((bossmachines::Kind)gMachine, 6) : nullptr;
+					tell((nullptr != text) ? text : LINES[line], 90);
+				}
 				return true;
 			}
 
@@ -714,15 +719,21 @@ namespace n3ds
 					emulatorInterface.writeMemory16(0xffffb01c, (uint16)(int16)(((getCharacter().x < from.x) ? -speedX : speedX) * 256.0f));
 			}
 
+			bool gHasOwnSong = false;
+
 			void changeTheMusic(bool toBoss)
 			{
 				static const uint8 SONGS[3] = { 0x18, 0x19, 0x2e };
 				if (toBoss && gMusic < 0)
 				{
 					gMusic = changeMusic(SONGS[dice(3)]);
+					gHasOwnSong = (gMachine >= 0 && bossmachines::playSong((bossmachines::Kind)gMachine));
 				}
 				else if (!toBoss && gMusic >= 0)
 				{
+					if (gHasOwnSong)
+						AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);
+					gHasOwnSong = false;
 					changeMusic((uint8)gMusic);
 					gMusic = -1;
 				}
@@ -732,6 +743,12 @@ namespace n3ds
 			bossmachines::Body gBody;
 
 			// Nobody in it who could talk, or fly away
+			const char* getLine(int line, const char* usual)
+			{
+				const char* text = (gMachine >= 0) ? bossmachines::getOtherLine((bossmachines::Kind)gMachine, line) : nullptr;
+				return (nullptr != text) ? text : usual;
+			}
+			bool isSilent()  { return gMachine >= 0 && !bossmachines::hasPilot((bossmachines::Kind)gMachine) && nullptr == bossmachines::getOtherLine((bossmachines::Kind)gMachine, 0); }
 			bool isAlone()  { return gMachine >= 0 && !bossmachines::hasPilot((bossmachines::Kind)gMachine); }
 			bool hasOwnEntrance()  { return gMachine >= (int)bossmachines::Kind::LUMBERJACK; }
 
@@ -763,7 +780,7 @@ namespace n3ds
 				{
 					onBeaten();
 					enter(Phase::EXPLODES);
-					tell("NO! It had a WARRANTY!!", 130);
+					tell(getLine(7, "NO! It had a WARRANTY!!"), 130);
 				}
 				else if (isAngry() && !wasAngry)
 				{
@@ -773,7 +790,10 @@ namespace n3ds
 				}
 				else if (gBossSpeech.mFrames < 20)
 				{
-					tell(LINES[dice(6)], 80);
+					{
+					const int line = dice(6);
+					tell(getLine(line, LINES[line]), 80);
+				}
 				}
 			}
 
@@ -857,7 +877,7 @@ namespace n3ds
 							enter(isAlone() ? Phase::GONE : Phase::FLEES);
 							boss.mSpeed = Vec2f(0.0f, 2.0f);
 							boss.mFacingRight = true;
-							tell("Back to the DRAWING BOARD!", 120);
+							tell(getLine(8, "Back to the DRAWING BOARD!"), 120);
 						}
 						break;
 
@@ -928,6 +948,7 @@ namespace n3ds
 			gMachine = (dice(100) < 85) ? dice((int)bossmachines::Kind::_NUM) : -1;
 			while (who == Who::ROBOTNIK && gMachine >= 0 && !bossmachines::hasPilot((bossmachines::Kind)gMachine))
 				gMachine = dice((int)bossmachines::Kind::_NUM);
+			bossmachines::setVariant(dice(100));
 			gName = (gMachine >= 0) ? std::string(bossmachines::getName((bossmachines::Kind)gMachine)) : String(0, "EGG %s %s %d", FIRST[(int)gWeapons[0]], SECOND[(int)gWeapons[1]], 2 + dice(98)).toStdString();
 			preparePictures();
 			if (gMachine >= 0)
@@ -1152,7 +1173,7 @@ namespace n3ds
 						drawer.drawRect(Recti(rect.x + 1, rect.y + 1, 12, 2), Color(1.0f, 1.0f, 1.0f, 0.35f));
 				}
 			}
-			if (gBossSpeech.mFrames > 0 && !isAlone())
+			if (gBossSpeech.mFrames > 0 && !isSilent())
 			{
 				const Vec2i place = toScreen(gBoss.mPosition.x, gBoss.mPosition.y);
 				drawSpeech(drawer, width, height, gBossSpeech.mText, gBossSpeech.mAge, gBossSpeech.mFrames, Vec2i(place.x, place.y + pictureTop - 40));

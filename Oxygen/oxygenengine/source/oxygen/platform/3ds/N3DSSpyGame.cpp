@@ -9607,6 +9607,8 @@ namespace n3ds
 				needed += 0.09f;			// There's still time, and so many who it could be
 			if (isHunter(bot))
 				needed = 0.48f;
+			else
+				needed -= 0.045f * (float)std::min(mQuietVotes, 3);		// It can't go on like this
 			needed += mind.mPatience;
 			if (best >= 0 && bestScore < needed && bestScore > 0.36f && !isHunter(bot))
 			{
@@ -9724,6 +9726,7 @@ namespace n3ds
 				tie = false;
 			}
 			mThrown = (best >= MAX_PLAYERS || tie) ? -1 : best;
+			mQuietVotes = (mThrown >= 0) ? 0 : (mQuietVotes + 1);
 			mIsWawarioThrown = (best == WAWARIO && !tie);
 			if (mIsWawarioThrown)
 				throwWawario();

@@ -20,7 +20,7 @@ namespace n3ds
 {
 	namespace bossmachines
 	{
-		enum class Kind : uint8 { DRILLER = 0, FREEZER, GEYSER, THUNDER, ARMS, FORTRESS, LUMBERJACK, BALLS, HEAT, _NUM };
+		enum class Kind : uint8 { DRILLER = 0, FREEZER, GEYSER, THUNDER, ARMS, FORTRESS, LUMBERJACK, BALLS, HEAT, CIRCUS, GUARDIAN, ICEDUS, _NUM };
 
 		// Shared with N3DSMadeBoss, which knows about the hits, the way in and the way out
 		struct Body
@@ -33,11 +33,14 @@ namespace n3ds
 
 		enum class Touch : uint8 { NONE, WEAK, DANGER };		// Danger: it hurts, no matter how fast the character spins
 
+		void setVariant(int roll);						// 0 to 99: some are a bit different each time
 		const char* getName(Kind kind);
 		bool hasPilot(Kind kind);						// Robotnik himself is in it, so he talks, and flies away in the end
 		int getMostHits(Kind kind, int level);
 		const char* getGreeting(Kind kind);
 		const char* getAngryLine(Kind kind);
+		const char* getOtherLine(Kind kind, int line);	// 0 to 5 when it's hit, 6 when it has hit somebody, 7 in the end, 8 when it's gone. Null for Robotnik's own ones
+		bool playSong(Kind kind);						// Instead of one of the game's; false if it hasn't got any
 		void prepare(Kind kind);						// Its pictures; that takes a moment
 
 		void begin(Kind kind, float left, float right);

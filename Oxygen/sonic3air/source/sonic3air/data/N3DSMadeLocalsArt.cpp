@@ -27,7 +27,7 @@ namespace n3ds
 				{ 0x000000, 0x242448, 0x484890, 0x6c0000, 0x904800, 0x9090d8, 0xb40000, 0xb4b4d8, 0xd89000, 0xff2424, 0xff9090, 0xffb400, 0xffff48, 0xffffff },
 				{ 0x000000, 0x242448, 0x482400, 0x484890, 0x904800, 0xb40000, 0xb4b4ff, 0xd86c24, 0xd89000, 0xff2424, 0xff9090, 0xffb400, 0xffb448, 0xffff48, 0xffffff },
 				{ 0x000000, 0x484890, 0x6c0000, 0x9090d8, 0xb40000, 0xb4b4ff, 0xd86c24, 0xd89000, 0xff2424, 0xff9090, 0xffb400, 0xffb448, 0xffff48, 0xffffb4, 0xffffff },
-				{ 0x000000, 0x002490, 0x006cd8, 0x24b4ff, 0x482400, 0x6cffff, 0x904800, 0xb4b4ff, 0xb4ffff, 0xd89000, 0xff2424, 0xff9090, 0xffb400, 0xffff48, 0xffffff },
+				{ 0x000000, 0x002490, 0x006cd8, 0x24b4ff, 0x482400, 0x6c6cb4, 0x6cffff, 0x904800, 0xb40000, 0xb4b4d8, 0xb4b4ff, 0xd89000, 0xffb400, 0xffff48, 0xffffff },
 				{ 0x000000, 0x482400, 0x48246c, 0x6c4800, 0x904800, 0x9048b4, 0xb46c00, 0xb46cff, 0xb4b4ff, 0xff2424, 0xff9000, 0xff9090, 0xffb4ff, 0xffd848, 0xffffff },
 				{ 0x000000, 0x000024, 0x482400, 0x484890, 0x6c6cb4, 0x904800, 0x9090d8, 0xb4b4ff, 0xd86c24, 0xd89000, 0xffb400, 0xffb448, 0xffffff },
 				{ 0x000000, 0x240048, 0x48246c, 0x909090, 0xb40000, 0xb49024, 0xb4b4b4, 0xd89000, 0xd8d8d8, 0xffb400, 0xffb448, 0xffd890, 0xffff48, 0xffffd8, 0xffffff },
@@ -35,9 +35,9 @@ namespace n3ds
 				{ 0x000000, 0x004824, 0x006c48, 0x24b46c, 0x482400, 0x4890ff, 0x48d890, 0x6cb4ff, 0x904800, 0xb4d8ff, 0xd86c24, 0xffb400, 0xffb448, 0xffff48, 0xffffff },
 				{ 0x000000, 0x004890, 0x006cd8, 0x2490d8, 0x24b46c, 0x48486c, 0x48b4ff, 0x48d8ff, 0x48ffb4, 0x90d8ff, 0xb424d8, 0xb4ffff, 0xd86cff, 0xffb4ff, 0xffffff },
 				{ 0x000000, 0x002490, 0x246cd8, 0x48486c, 0x486cd8, 0x48b4ff, 0x6c6c90, 0x6cb4ff, 0x90d8ff, 0xb40000, 0xb4b4d8, 0xb4d8ff, 0xff2424, 0xff9090, 0xffffff },
-				{ 0x000000, 0x24246c, 0x48486c, 0x48b4ff, 0x6c0000, 0x6c6c90, 0x9090d8, 0x90d8ff, 0xb40000, 0xb4b4d8, 0xd89000, 0xff2424, 0xff9090, 0xffb400, 0xffffff },
+				{ 0x000000, 0x242448, 0x48486c, 0x484890, 0x48b4ff, 0x6c6c90, 0x6c6cb4, 0x90d8ff, 0xb40000, 0xb4b4d8, 0xd89000, 0xff2424, 0xffb400, 0xffff48, 0xffffff },
 				{ 0x000000, 0x6c0000, 0xb40000, 0xd89000, 0xff2424, 0xff9090, 0xffb400, 0xffff48, 0xffffff },
-				{ 0x000000, 0x482400, 0x48486c, 0x6c6c90, 0x904800, 0xb4b4d8, 0xd86c24, 0xd89000, 0xffb400, 0xffb448, 0xffff48, 0xffffff },
+				{ 0x000000, 0x482400, 0x48486c, 0x6c6c90, 0x904800, 0xb40000, 0xb4b4d8, 0xd86c24, 0xd89000, 0xff2424, 0xff9090, 0xffb400, 0xffb448, 0xffff48, 0xffffff },
 				{ 0x000000, 0x482400, 0x904800, 0xd86c24, 0xd89000, 0xffb400, 0xffb448, 0xffff48, 0xffffff },
 				{ 0x000000, 0x004900, 0x009200, 0x24db24, 0x490092, 0x6d2400, 0x6d6d92, 0xb649ff, 0xb6b6db, 0xdb4900, 0xdb9249, 0xff9200, 0xffdb92, 0xffff00, 0xffffff },
 				{ 0x000000, 0x004900, 0x009200, 0x490092, 0x6d2400, 0x6d6d92, 0xb649ff, 0xb6b6db, 0xdb4900, 0xdb9249, 0xff9200, 0xffdb92, 0xffffff },
@@ -177,25 +177,30 @@ namespace n3ds
 				  "2oi3jao5ca3i2a3co4faec3oc2a.2ai2oi3jao7fai2ao7faec3oc2a.3aio2i2jao4a3fai2aoa3o3faec2o2ca.4aio2i2jao4a3fai2aoa3o2f2aec2o2ca.4ai2oi2jao4a3fai2aoa3of3aec2oc2a.4ai2o2ijao4a3fai2aoa3f4a"
 				  "eco2c2a.4ai3oijoaf6aoi2oaf6aoecoc3a.4ai3o4jaf4ajo4iaf4aeo4c3a.4ai4o2j3a4j2io2i3a4e3o2c4a.4ai4o2j9io2i4e6o2c4a.4a36.3akm16k8h11a.3ak19h15a.5a3h28a3.6ada6h18a6ba.6ad2ba26dba2.6ad2ba2"
 				  ".ad2a14ba2.abdba2.6ad2ba2.ad2ba2.8ad2ba2.ad2ba2.6ad2ba2.ad2ba2.8ad2ba2.ad2ba2.7a4.3a4.10a4.3a4.4" },
-				{ 4, 55, 33, 29, 22,
-				  ".35a.53ada3.49ad5a2.47ad7a3.44ad7c3a4.39ad7c8a2.37ad7c7b3a.35ad7c8b2a.36ad7c7b2a.32a2.3ad6c8ba.32a9d4c7b2a.10a.21a5o4ad2c8b3a.8a3.21a7o2adc7b5a.7ag2a.12a2.5a3o2a5hac7b5a2.6ag3a2.9a"
-				  "lka5lkao7hac6b5ao2a2.3ag4ea3.7alkal2kalao2a2o4h2ac5b3a2o3nma.2ag4ean2a3.4alkal2kalao2a2o3h3ac4b3a2o3nmj2a.ag4ean5a3.alkal2kalkaoa2o2h3ac5ba2.ao3mj3a2g5ean8a2lkal2kalkaoa2oh4a3c2bab"
-				  "a2o3mj3a.ag5ean9a3oa3oa2fah6ad3a3cba3omj3a.2ag5e2am8ao6adf3ah4afd4c3b2aoaj3a.3ag5e2am8ao6adf4a4fd4c3b3aoaj2a.4ag4e3am8am6ad4f3d6c4b3ama3.5ag4e3am8aj6ad3i6fdc5b4aja.7ag3e3am9aj7adi6"
-				  "f3dc3b4a3.8aeg2e3aj8a10ca14b3a.11ae5aj5a3.10ao14aba.12ae5aj2a3.13ao14a2.13ae5a3.16am14a.15ae3a2.18aj14a.15ae2a.21a14.16a3.53a.51" },
-				{ 4, 55, 24, 29, 13,
-				  ".26a2.52a9.24a.21a5o4a.22a3.21a7o2a.13a.7ag2a.12a2.5a3o2a5ha2.10aoa.6ag3a2.9alka5lkao7hada3.7ao2a2.3ag4ea3.7alkal2kalao2a2o4h2a5.5ao3nma.2ag4ean2a3.4alkal2kalao2a2o3h3ac4a.3ao3nmj2"
-				  "a.ag4ean5a3.alkal2kalkaoa2o2h3ac5ba.2ao3mj3a2g5ean8a2lkal2kalkaoa2oh4ac4b3a2o3mj3a.ag5ean9a3oa3oa2fah6ac5b4a2omj3a.2ag5e2am8ao6adf3ah4ac5b7aj3a.3ag5e2am8ao6adf4a4c6b8aja.4ag4e3am8a"
-				  "m6ad4f2ac7b10a.5ag4e3am8aj6ad3i3ac7b11a.4ag3e3am9aj7adi5ac5b8a4.5aeg2e3aj8a10ca7c4b9a.8ae5aj5a3.10ao6ac3b10a.8ae5aj2a3.13ao7ac2b4a2b4a.8ae5a3.16am7acb4a2.a2b3a.8ae3a2.18aj8ab3aja.3"
-				  "ab2a.8ae2a.21a10ba3.5a2ba.7a3.32a.10a.9a.51" },
-				{ 4, 55, 36, 29, 23,
-				  ".41a6.43a6d2c4a.41ad7c4a.41ad8c4a.41ad7c5a.41ad7c4a3.39ad7c8a2.37ad7c7b3a.35ad7c8b2a.36ad7c7b2a.9a.22a2.3ad6c8ba.9a3.20a9d4c7b2a.9ag2a.19a5o4ad2c8b3a.8ag3a.19a7o2adc7b5a.6ag4a2.19a"
-				  "o2a5hac7b5a2.5ag4ea3.17ao7hac6b5ao2a2.3ag4eao2a2.6a2.5a2o2a2o4h2ac5b3a2o3nma.2ag4ean4a2.3alka5lao2a2o3h3ac4b3a2o3nmj2a2g5ean6a2.alkal2kalkaoa2o2h3ac5ba2.ao3mj3a2g5ean8a2lkal2kalkao"
-				  "a2oh4a3c2baba2o3mj3a.ag5e2an8a3oa3oa2fah6ad3a3cba3omj3a.2ag5e2am8ao6adf3ah4afd4c3b2aoaj3a.3ag5e2am8ao6adf4a4fd4c3b3aoaj2a.4ag4e3am8am6ad4f3d6c4b3ama3.5ag4e3am8aj6ad3i6fdc5b4aja.7ag"
-				  "4e3am8aj7adi6f3dc3b4a3.8ag3e3aj8a10ca14b3a.10aege4aj6a2.10ao14aba.12ae5aj4a2.12ao14a2.13ae5aj2a2.14am14a.14ae5a3.16aj14a.14ae4a2.19a14.16ae3a.50ae2a.51a3.53a.51" },
+				{ 4, 58, 36, 29, 22,
+				  ".45a.47a.7a2da.45aga.5ad3a.44aga.2a.a2d4a.43ag2a3dad5ca.42ag2a2d2ad6ca6.36ag2ad4ad5bc6ba.31a12d6bc5ba.31ag4a2gdab2ad5bc6ba.9a.19a2ga6g2da3d5bc4bcba.8ala.17aga7g3d2cad4bc4b3a.a2.5al"
+				  "2ha.5a3.a3.a9o3ag2d2ad5bc4bcba2d2a.4al2ha.4aj2iaj2iaj2ia3o6kad3ad4bc4b5ad3a.2al3ha3.2aji2aji2aji2a2oa3o3kad3ad4bc3b2cb4ad3a.al3heana3i3ai3ai3a2oa3o2k2ad2cad3bc4bcb6ada.2al3hean4a13"
+				  "oa3o2k2ad2ad4bc3b2cb5a3.3al3hean4okfaokfaokfna5k3ad2cad3bc4bc2b4a4.3al3hean4okfnokfo2kfoa2k6adc2ad3bc3bc2b4ac4a.2al3heam9ao6aoak4afc3ad3c3b2c2b3ac6a.al2h2eam9an3m3ao2a4f2c2ad4c6b3a"
+				  "2c7a2l2h2eam9al6aj4f4c2ad3c7b2acac6a.ah4eam9al6aj2f5c4ad2c6b2ac3ac3a2.2ah3e2am5a13f4c6a2c7bac4a4.4ah3e2al4ao10a.2ac8aojac5a2c5aca.5ah2e3al2a3n10a.2a9o2j2a5c7ac2a.4ae4a4.2al10a.2ao9"
+				  "j4f3c7ac4a.4ae3a.6a10.3ajo6j5f4c7ac3a.5ae3a.19aj11f5c6ac2a2.7aea.21aj7f7c6a4.10a.23af7a2f3a2c4a.39a3f3amnacamnaca2.43a5nmacanma.49a10.48ao3a2o3a.48al3a2l3a.49a3.2a3.14" },
+				{ 4, 58, 39, 29, 21,
+				  ".35a.56aga.54aga.2a.51ag2a3da.49ag2a2d3a.48ag2ad4a3.43a13b2a.41ag4a2gdab5a.20a.12a.6a2ga6g2da2b2a.20ala.10aja.4aga7g3d2ca2.13a2.5al2ha.8aj2ia.3a6o3ag2d2ca.13ad2a.4al2ha.5a4i3a4ga2o"
+				  "6kad3c2a.10a2d4a.2al3ha3.2aj2ia2ia2j2ia2oa3o3kad3c2a2.8ad7a.al3heana3j2iaoafaj2ia2oa3o2k2ad2c3aga4.3ad7a.2al3hean3ai3aokfai3a2oa3o2k2ad2c4ag2d2a3d6a2.3al3hean4a4okfa4na5k3ad2c5a2g2"
+				  "d2cad4a4.3al3hean4okfnokfo2kfoa2k6adc4a2gda2d3ca4c4a.2al3heam9ao6aoak4afc4ag3d3a3c2ac7a.al2h2eam9an3m3ao2a4f2c3ag4d6ac2ac7a2l2h2eam9al6aj4f4c2ag4d7cacac6a.ah4eam9al6aj2f5c3ag4d6c3a"
+				  "cac3a2.2ah3e2am5a13f4c6ag2d7c4a5.4ah3e2al4ao10a.2ac8a2g2d2bd3bc5aca.5ah2e3al2a3n10a.2a9oagd3bd3b2c4baca.4ae4a4.2al10a.2ao9agd3b2dc2bc4b2aca.4ae3a.6a10.3ajo6j2agd4bdc2b2c3b3a.5ae3a."
+				  "19aj10ad4bdc3b2cb3a.7aea.21aj7f2ad5bc4bcb2a.9a.23af7a2d5bc4b3a.35a3f3amad4cb2c4ba.39a5nad3c2bc3b2a.43a3d2c3bc3b3a.42aoad2c4bc2b3a.42al2adc4bcb4a.43a4c5a3b3a.46ac4a.2a3.48ac2a.55aca"
+				  ".56a.14" },
+				{ 4, 58, 36, 29, 22,
+				  ".45a.47a.7a2da.45aga.5ad3a.44aga.2a.a2d4a.43ag2a3dad5ca.42ag2a2d2ad6ca6.36ag2ad4ad5bc6ba.7a2.22a12d6bc5ba.7al2a.20ag4a2gdab2ad5bc6ba.7al2ha.17a2ga6g2da3d5bc4bcba.7al2ha.16aga7g3d2c"
+				  "ad4bc4b3a.a2.4al3ha2.15a6o3ag2d2ad5bc4bcba2d2a.3al3hea3.6a3.3aga2o6kad3ad4bc4b5ad3a.2al3hean2a6j2ia4gaoa3o3kad3ad4bc3b2cb4ad3a.al3hean3aj2iaji2aj2ia2oa3o2k2ad2cad3bc4bcb6ada.2al3he"
+				  "an3aj2iai3aj2ia2oa3o2k2ad2ad4bc3b2cb5a3.3al3hean3ai3a5i3a6k3ad2cad3bc4bc2b4a4.3al3hean4a3nokfoa3oa2k6adc2ad3bc3bc2b4ac4a.2al3heam9ao6aoak4afc3ad3c3b2c2b3ac6a.al2h2eam9an3m3ao2a4f2c"
+				  "2ad4c6b3a2c7a2l2h2eam9al6aj4f4c2ad3c7b2acac6a.al2h2eam9al6aj2f5c4ad2c6b2ac3ac3a2.2ah3e2am5a13f4c6a2c7bac4a4.4ah3e2al4ao10a.2ac8aojac5a2c5aca.5ah3e2al4an10a.2a9o2j2a5c7ac2a.4ah3e2al"
+				  "2a3l10a.2ao9j4f3c7ac4a.3ah2e3a3.3a10.3ajo6j5f4c7ac3a.4ae4a2.18aj11f5c6ac2a2.6ae3a.20aj7f7c6a4.8ae3a.21af7a2f3a2c4a.12ae3a.22a3f3amnacamnaca2.14aea.26a5nmacanma.17a.31a10.48ao3a2o3a"
+				  ".48al3a2l3a.49a3.2a3.14" },
 				{ 4, 15, 19, 7, 10,
-				  ".9a.13aoa.11ao3a2.9ao5a.8ao6a.7ao6a.7ao5a.8ao2ao2a.8ao2a2oa.8ao2a.a.5a5o2a.6al3k2aoa.5al4k3a2.4al5k3ea.4akl3k4ea.4ak7e2a.5ak4e3a.7ae5a.9a5.7" },
+				  ".9a.13aoa.11ao3a2.9ao5a.8ao6a.7ao6a.7ao5a.8ao2ao2a.8ao2a2oa.8ao2a.a.5a5o2a.6aj3i2aoa.5aj4i3a2.4aj5i3ea.4aij3i4ea.4ai7e2a.5ai4e3a.7ae5a.9a5.7" },
 				{ 4, 15, 19, 7, 10,
-				  ".9a.13aoa.11ao3a2.9ao5a.8ao6a.7ao6a.7ao5a.8ao2ao2a.8ao2a2oa.8ao2a.a.5a5o2a.6ao3n2aoa.5ao4n2ma2.4ao5n2mja.4ano3n2m2ja.4an4m3j2a.5am4j3a.7aj5a.9a5.7" },
+				  ".9a.13aoa.11ao3a2.9ao5a.8ao6a.7ao6a.7ao5a.8ao2ao2a.8ao2a2oa.8ao2a.a.5a5o2a.6ao3n2aoa.5ao4n2ma2.4ao5n2mla.4ano3n2m2la.4an4m3l2a.5am4l3a.7al5a.9a5.7" },
 				{ 5, 78, 61, 42, 61,
 				  ".62a8.65a8e4da5.59aoa2e11d3ba2.57a2e12d5b2a.15a6.35a2e11d5b3a.14ao6a.34a2de6d7b5a.2a6.6ao6a.34a2d11b8a.ao6a.4aoa3o3ia.16a4.12ao2a2b15a3.ao6a.4aoa3o3ia.15al4a.2a4.5ao4a5b5a5da.aoa3o"
 				  "3ia.3aoa3o2i2a.9a4.2al4a.al4a.4ao5n4a5g5da.aoa3o3ia.3aoa3oi3a.8al4a.aj4a.al4a.4ao8nk5g5da.aoa3o2i2a.4ao3i3a.9al4a.aj4a.aj4a.4ao12k2g5da.aoa3oi3a.4ai6a.9aj4a.a6.aj4a.5ao15g3da.2ao3i"
@@ -429,22 +434,22 @@ namespace n3ds
 				{ 11, 32, 32, 16, 16,
 				  ".12a8.21a3o7la3.17ao11l3a.14a2o13l3a2.11ao15l4ha.9ao16l5ha.7ao17l5h2a.6ao17l5h2a.5ao18l5h3a.3ao19l5h4a.2ao5h4o9lh4lh4a.2ao5h5o8h5lh4a.ao6h5o7lh11a2o6h4o8l2h10a2o7h2o8l4h9a2o16l7h7a"
 				  "2lo14l7h8a2lo12l8h9a2l2o9l9h10a2l19h11a.al17h11a.2al13h2lh12a.2ahl11h16a.3ahl9h16a.5ah2l4h18a.6ah24a.7ah22a.9ah20a.11a2h16a2.14ah14a.17a3h8a3.21a8.12" },
-				{ 12, 53, 44, 28, 44,
-				  ".41a4.48am3la.47am3la.40a4.2am3l2ia.36a3h4a4l3ia.35a2o6h4ai4a.32a3o9h3a6.31a3o10a2h2a4.32a6o5a4h2d3a.19a2.11ao2a4o3a4h3d3fa.17adfa2.9aoao4aoao4ah2d3fa.16ad2f3a.7ahao5jao5jad4f2a.14"
-				  "ad3f2a.8ahaoa2o2jaoa2o2jad4f2a.13ahd3f2a.8ahaoa2oj2aoa2oj2ad3f3a.13ahd3fa.9ahaoa2oj2aoa2oj2ad2f4a.12ah2d3a.9a7j2a5j2a10.10ah3d3a.5a4o5aj2an3aj2an4k6a2.7ah4d2a.5am3ao5na2n5a2n5k6aia"
-				  ".6ah4d2a.5am3ao5n15k6aia.6ah4da.6am4a26i2a.6ah4da.5am9l12i13a.4aoh4da.5am9l12i13a.4aoh4da.5am4am4l12i13a.4aoh4da.5ama3oam3l12i13a.4aoh4da.3a4o4am3l12i13a.4aoh4da.a2o6j2ai13e15a.3ao"
-				  "2h4da2o5j2f2cai13e16a.2ao2h4da2oj2f2c3a2li13e16a.2ao2h4da2f2c2a4l3i13e16a.2ao2h4da2ca40.2ao2h4d2a2.2ab3g3b3g3b3g3b3g3b3g3b3g3a.2ao2h4d2a.3aba5oja9oja9oja5ga.2ao2h4d3a.2aba.ao4jfa.3"
-				  "ao4jfa.3ao4jfa.aga.2ah3d3f3a.2aba2o5j2fa.ao5j2fa.ao5j2fa2ga.ah4d3f4a.aba2o5jf2a.ao5jf2a.ao5jf2a2ga.ah4d3f4a.abajo4j2f2cajo4j2f2cajo4j2f2caga.a15baj6afc2aj3aj2f2c2aj6afc2aga5n4a4n3a"
-				  "ba2j4a3ca.aja3f2c2a.aj4a3ca2ga6n4a4n2aba2f5ac2a.af2af2c3a.af5ac2a2ga2na4n4a4naba.ac6a.3ac6a.3ac6a.aga.a15ba5c2a9c2a9c2a5ga.15ab3g3b3g3b3g3b3g3b3g3b3g3a.15ab3g3b3g3b3g3b3g3b3g3b3g3a"
-				  ".16a36." },
-				{ 12, 53, 44, 28, 44,
-				  ".41a4.48ao2n2a.47ao2n2a.40a4.2ano2n2ka.36a3h4a4n3ka.35a2o6h4ak4a.32a3o9h3a6.31a3o10a2h2a4.32a6o5a4h2d3a.19a2.11ao2a4o3a4h3d3fa.17adfa2.9aoao4aoao4ah2d3fa.16ad2f3a.7ahao5jao5jad4f2a"
-				  ".14ad3f2a.8ahaoa2o2jaoa2o2jad4f2a.13ahd3f2a.8ahaoa2oj2aoa2oj2ad3f3a.13ahd3fa.9ahaoa2oj2aoa2oj2ad2f4a.12ah2d3a.9a7j2a5j2a10.10ah3d3a.5a4o5aj2an3aj2an4k6a2.7ah4d2a.5am3ao5na2n5a2n5k6"
-				  "aia.6ah4d2a.5am3ao5n15k6aia.6ah4da.6am4a26i2a.6ah4da.5am9l12i13a.4aoh4da.5am9l12i13a.4aoh4da.5am4am4l12i13a.4aoh4da.5ama3oam3l12i13a.4aoh4da.3a4o4am3l12i13a.4aoh4da.a2o6j2ai13e15a."
-				  "3ao2h4da2o5j2f2cai13e16a.2ao2h4da2oj2f2c3a2li13e16a.2ao2h4da2f2c2a4l3i13e16a.2ao2h4da2ca40.2ao2h4d2a2.2ag3b3g3b3g3b3g3b3g3b3g3b3a.2ao2h4d2a.3aga5oja9oja9oja5ba.2ao2h4d3a.2aga.ao4jf"
-				  "a.3ao4jfa.3ao4jfa.aba.2ah3d3f3a.2aga2o2ao2j2fa.ao5ajfa.ao2ao2j2fa2ba.ah4d3f4a.aga2oa3ojf2a.ao4a3fa.aoa3ojf2a2ba.ah4d3f4a.agajo2aoj2f2cajo4jaf2cajo2aoj2f2caba.a15gaj6f2c2aj6f2c2aj6f"
-				  "2c2aba5n4a4n3aga2j4f2c2a.aj4f2c2a.aj4f2c2a2ba6n4a4n2aga2f5c3a.af5c3a.af5c3a2ba2na4n4a4naga.ac6a.3ac6a.3ac6a.aba.a15ga5c2a9c2a9c2a5ba.15ag3b3g3b3g3b3g3b3g3b3g3b3a.15ag3b3g3b3g3b3g3b"
-				  "3g3b3g3b3a.16a36." },
+				{ 12, 56, 46, 29, 46,
+				  ".39a2.53aj2a.51aj3la.49aljl2i2a.40a10i4a.40aj3l7a4ia.38aj4l7i6a.6a2.28aj5l7i7a.4ao2a.26aj6l7i8a.2ao3fa.26a21.3a2jfca.12a2.11a7o4a6he3a.2ajoa3.12ae2a2.8aoa5oao2aoa5e4ga.ajojca.11ae3"
+				  "d2a.7aoaoa4ja2oa5he3g2a.ajojca.10ae4da.8aoao5ja2o5jae3g2a.ajojca.9ahe4da.7ahoaoa2o2jaoa3o2jae3g3a2jojca.8ah2e4a.8ah2aoa2o2jaoa3oj2ae2g4a2jojca.7ah3e4a.8ah2aoa2oj2a5j3ae2g4a2jojca.7"
+				  "ah3e3a.10ahaja2j3a5j2ae2g4a.ajojca.7ah3e3a.10ah2aj4ah2aj3ae2g5a.ajojca.6aoh3e2a.9a3eh2a4h2e2a3e2g6a7.7aohohe2a.7a2j3ae13g7al5a.8aohohe2a.5a2j6a20l7a.6ao2hohe2a.4aj5l25a2lala2.5ao2h"
+				  "ohe2a.3al26i5a2iaiaia.4ao2hohe2a.3al17i14a2iaiai2a.3ao2hohea.4al8i31a.2ao3hohea.4a41.2ao3hohe2a.2a4o2ao2n11m9k10i2a.2ao3hohe2a3o6ao2n11m9k10i2a.2ao3hohe2ao6j2ao2n11m9k10i2a.2ao3hoh"
+				  "e2ao2j2f3cao2n11m9k10i2a.2ao3hohe2af3c3a37.3ao3hohe3aca4.aj2d4j3d2j3d2j3d2j3d2jd5a.4ao4hohe3a7j4a26d2b2a.3ao4hohe4ao5aj2a2o3ja6o3ja6o3ja2db3a.2ao2h3oe3d2ao5aja2o4jfa4o4jfa4o4jfa2b3"
+				  "a.2ao2h3oe3d3af4a3o5jfca2o5jfca2o5jfca2b2a.2ao2h4e3d3ac4a3o4j2fca2o4j2fca2o4j2fca2b3a.a18da2j5afca2j2aj2f2ca2j5afca2d2ba6m4a4m4ad2a2j3fa3ca2ja3f2c2a2j3fa3ca2d2a.ama4m4a4m3ad3a2f3ca"
+				  "ca4fafc3a4f3caca2bd2a.am2a4m4a4m2abd2ba2c4a6c4a6c4a2bd2ba.am3a4m4a4ma2d3ba26b4a.2am4a4m4a5.ad2b2d2b3d2b3d2b3d2b3d2b6a.4a16.3ab3d2b3d2b3d2b3d2b3d2b5a.25a30.5" },
+				{ 12, 56, 46, 29, 46,
+				  ".39a2.53aona.51ao2nma.49an3m2ka.40a10m2k2a.40aj3l7a4ia.38aj4l7i6a.6a2.28aj5l7i7a.4ao2a.26aj6l7i8a.2ao3fa.26a21.3a2jfca.12a2.11a7o4a6he3a.2ajoa3.12ae2a2.8aoa5oao2aoa5e4ga.ajojca.11a"
+				  "e3d2a.7aoaoa4ja2oa5he3g2a.ajojca.10ae4da.8aoao5ja2o5jae3g2a.ajojca.9ahe4da.7ahoaoa2o2jaoa3o2jae3g3a2jojca.8ah2e4a.8ah2aoa2o2jaoa3oj2ae2g4a2jojca.7ah3e4a.8ah2aoa2oj2a5j3ae2g4a2jojca"
+				  ".7ah3e3a.10ahaja2j3a5j2ae2g4a.ajojca.7ah3e3a.10ah2aj4ah2aj3ae2g5a.ajojca.6aoh3e2a.9a3eh2a4h2e2a3e2g6a7.7aohohe2a.7a2j3ae13g7al5a.8aohohe2a.5a2j6a20l7a.6ao2hohe2a.4aj5l25a2lala2.5ao"
+				  "2hohe2a.3al26i5a2iaiaia.4ao2hohe2a.3al17i14a2iaiai2a.3ao2hohea.4al8i31a.2ao3hohea.4a41.2ao3hohe2a.2a4o2ao2n11m9k10i2a.2ao3hohe2a3o6ao2n11m9k10i2a.2ao3hohe2ao6j2ao2n11m9k10i2a.2ao3h"
+				  "ohe2ao2j2f3cao2n11m9k10i2a.2ao3hohe2af3c3a37.3ao3hohe3aca4.ad2j5d2j3d2j3d2j3d2j3d4ba.4ao4hohe3a7d3ja26d2b2a.3ao4hohe4ao5adja2o3ja6o3ja6o3ja2d3ba.2ao2h3oe3d2ao5aja2oao2jfa4o4afa4oao"
+				  "2jfa2bd2a.2ao2h3oe3d3af4a3oa3ojfca2o4a3ca2oa3ojfca2d2a.2ao2h4e3d3ac4a3o2aoj2fca2o4jafca2o2aoj2fca2d2ba.a18da2j5f2ca2j5f2ca2j5f2ca2b3a6m4a4m4ad2a2j3f3c2a2j3f3c2a2j3f3c2a2b2a.ama4m4a"
+				  "4m3ad3a2f3c3a4f3c3a4f3c3a2b3a.am2a4m4a4m2ab4a2c4a6c4a6c4a2b4a.am3a4m4a4ma2b4a26b4a.2am4a4m4a5.ab2d3b2d2b3d2b3d2b3d2b3d5a.4a16.3abd3b2d2b3d2b3d2b3d2b3d3ba.25a30.5" },
 				{ 13, 62, 25, 31, 25,
 				  ".19a24.33a5f12ef11a5.25a3f16e2f12e4a3.19a3f19e2f10e9a3.15af22e2f7e15a.13af23a2f5e18a.11af23ah2afe20c2a.9af23ai2hgae17c6a.8af23ah2gdae15c8a.7af22e3ad2ae13c12a.6af20e6a2e12c14a.6af17"
 				  "e9c2e9c17a.6af14e12c2e6c20a.6a4f9e14c2e4c19a4.5ai2hgaf5e17c2ec20bai2hga.3ai3hgdafe20c20b3ai3hgda.2ah3gd2ag44ah3gd2a.2a5d2ag44ag2a5.2aigiga2d46a2igiga.2aigiga2e12c10b2c8b14a2igiga.2"
@@ -452,60 +457,61 @@ namespace n3ds
 				{ 13, 66, 14, 33, 14,
 				  ".15a36.24a6f17e2f13e4a6.15a3f22a4f7e15a3.11af24ai2hgafe20c3a.9af25ah2gdae15c10a.7a4f19e4ad4ae10c13a4.5ai2hgaf13e10a4e6c17ai2hga.3ai3hgdaf7e16c2e2c20bai3hgda.2ahi2g2dag48ahi2g2da.2a"
 				  "ghg2d2ag48aghg2d2a.3a4da3ed44ba3da4.3aigiga.3a7c15b2cb14a7.3aigiga.agigia.11a32.11agigia.a4.56a4." },
-				{ 14, 62, 69, 38, 5,
-				  ".3a4.57al2kia.55al3k2ia.53al4k2iha.52akl3kih2a.26a4.22ak4i2h2a.25aj2gea.21ai4h4a.25aj2gea.22ah6a.26aj2gea.23ah4a.27aj2gea.24a4.28aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea"
-				  ".56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea"
-				  ".56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.56aj2gea.52a14.46a2f3d11a2.30a2.11af5d13a.10a3.15al2a5.4a2f6d13ca2.3a5c3a.14al6fa4f8d13c3a3c7a.16al5f13d13c13a.3a6.7al5f13d13"
-				  "c13a.2al3k2ia.6al5f13d13c12a.2al5kiha.6al4f13d13c11la.2al4k2iha.6al10f13d13c5la.2akl3kih2a.6al10f13d13c4la.3ak4i2h2a.7al9f13d13c4la.3ai5h3a.7al9f13d13c3l2a.3ahih6a.7al9f13d13c3la.5"
-				  "ah6a.9al8f13d13c2l2a.6a6.11al7f13d13cl2a.25al6f13d13l2a.27al5f13d12l2a.29al4f13d11l2a.31al3f13d9l3a.33al4f11d7l4a.35al5f9d5l5a.37al9f4l9a.39a3l16a3.43a3l10a3.49a3l4a3.55a4.22" },
-				{ 14, 69, 68, 38, 5,
-				  ".3a4.64al2kia.62al3k2ia.60al4k2iha.59akl3kih2a.26a5.28ak4i2h2a.25aj2geba.27ai4h4a.25aj2geba.28ah6a.26aj2geba.29ah4a.27agjg2ba.30a4.28agj2gea.63aj2geba.62aj2geba.62aj2geba.62agjg2ba"
-				  ".62agj2gea.63aj2gea.63aj2geba.62aj2geba.62agjgeba.62agj2gea.63aj2gea.63aj2geba.62aj2geba.62aj2geba.62agj2gea.63aj2gea.63aj2geba.62aj2geba.62aj2geba.62agj2gea.63aj2gea.63aj2geba.62a"
-				  "j2geba.62aj2geba.62agj2gea.62agj2gea.63aj2geba.62aj2geba.62aj2geba.62agj2gba.19a.42agj2gea.a3.12a3ca.42aja5d3a3.7a2c4a.39a5d10ca3.a3c6a.38af2d13c4ac9a.37af3d14c12la.36af5d13c12a.36"
-				  "af6d13c11la.34a2f7d13c5d2c4la.3a6.16a9f9d20c4la.2al3k2ia.14al5f13d20c4la.al5kiha.13al5f13d3f4d13c3l2a.al4k2iha.14al4f20d13c3l2a.akl3kih2a.14al5f5lf13d13c2l3a.ak4i2h2a.15al10f13d14c"
-				  "l2a.2ai5h3a.15al10f14d13l2a.3ahih6a.16al10f13d12l2a.5ah6a.17al10f13d12la.7a6.19al9f13d11l2a.33al8f13d10l2a.34al8f14d7l3a.36a2l7f13d6l3a.39al6f13d4l5a.40a2l4f13d2l5a2.43a2l5f8l7a2.4"
-				  "7al17a2.50a2l14a.54a8l4a2.63a4.18" },
-				{ 14, 76, 65, 38, 5,
-				  ".3a4.71al2kia.69al3k2ia.67al4k2iha.29a.36akl3kih2a.27a2ea.35ak4i2h2a.26ajgeba.34ai4h4a.25aj2g2ea.35ah6a.26agj2geba.35ah4a.28aj2geba.36a4.29agj2gea.70aj2geba.69aj2g2ea.69agj2geba.69"
-				  "aj2geba.69agj2gea.70aj2geba.69aj2g2ea.69agj2geba.69aj2geba.69agj2gea.70aj2geba.69aj2g2ea.69agj2geba.69aj2geba.69agj2gea.70aj2geba.69aj2g2ea.70aj2geba.69aj2geba.69agj2gea.70aj2geba."
-				  "69aj3gea.70aj2geba.69aj2geba.20a.48agj2geba.17a2ca.48aj2geba.16ac3a.48aj3gea.14a2c4a.49aj2geba.2a5.5ac7a.48aj2geba3d4ca5c7la.48agj2a2d7c13la.49a3d10c12la.47a2d13c12la.46af2d14c5dc5"
-				  "la.45af3d14c3d4c4la.44af4d21c3l2a.43af6d20c3l2a.43af6d21c2l2a.42af8d5fd14c2la.3a6.30a4f9d2f5d14l2a.2al3k2ia.24a5f20d14la.2al5kiha.22al5f20d13l2a.2al4k2iha.21al6f21d12la.3akl3kih2a."
-				  "22al6f4l2f14d11l2a.3ak4i2h2a.23al5f2l5f14d9l2a.4ai5h3a.24al11f14d8l3a.4ahih6a.25al10f15d7l2a.6ah6a.27al10f14d5l4a.7a6.28al10f14d4l4a.43al10f14d2l4a.45al9f14l4a2.47al9f11l5a.50a3l6f"
-				  "7l8a.54a3l17a.58a3l12a2.62a12.15" },
-				{ 14, 83, 62, 38, 5,
-				  ".3a4.78al2kia.76al3k2ia.74al4k2iha.29a2.42akl3kih2a.27a2eba.41ak4i2h2a.26ajgeba.41ai4h4a.25agj2geba.41ah6a.27aj2g2ea.42ah4a.28agj2geba.42a4.30aj3geba.76aj2g2ea.76agj2geba.76aj3geba"
-				  ".76aj2g2ea.76agj2geba.76aj3geba.76aj2ge2a.76agj2geba.76aj3geba.76aj2ge2a.76agj2geba.76aj2g2eba.76aj2geba.76agj2geba.76aj2g2eba.75agj2geba.76aj3geba.22a.53aj2g2ea.21aca.52agj2geba.1"
-				  "9ac3a.52aj3geba.16a2c4a.53aj2g2ea.15ac6a.53agj2geba.13ac7a.54aj3geba.6a6c8la.54aj2g2ea.2a4dc13la.54agj2geba2d6c12la.55aj3ga2d7c7dc4l2a.55aj2ad10c5d2c4l2a.55a3d12c2d5c3l2a.55ad14cd7"
-				  "c2l2a.53a2d23c2l2a.52af3d23cl2a.52af4d23la.52af5d23la.52af6d5f2d14l2a.51af8d3f4d13l2a.51af8df7d11l2a.51af17d11l2a.49a2f19d9l3a.4a6.36a3f22d8l2a.4al3k2ia.33a2l2f23d7l3a.3al5kiha.31a"
-				  "l5f5l2f16d5l4a.3al4k2iha.30al7f3l4f16d4l3a.4akl3kih2a.31al6fl7f15d3l3a.5ak4i2h2a.32a2l12f16l4a.6ai5h3a.34al12f14l4a.7ahih6a.35al12f12l4a.9ah6a.37al11f10l5a.11a6.39a2l10f6l8a.58al20"
-				  "a3.60a4l13a3.67a7l2a4.77a2.20" },
-				{ 14, 89, 58, 38, 5,
-				  ".3a4.84al2kia.82al3k2ia.80al4k2iha.29a2.48akl3kih2a.27a2eba.47ak4i2h2a.26ajg2eba.46ai4h4a.25agj2g2eba.46ah6a.27agj2g2eba.46ah4a.29aj3g2eba.46a4.31aj3g2eba.81aj3ge2ba.81aj3ge2ba.81a"
-				  "j3ge2ba.81aj3ge2ba.81aj3ge2ba.81aj3ge2a.82aj3ge2a.82aj3ge2a.28a.53aj3geba.26aca.53aj3geba.24ac2a.54aj3geba.22ac4a.54aj3geba.21ac4a.55aj3geba.19ac5la.55aj3geba.17ac6la.55agj3geba.16"
-				  "ac7la.55agj3geba.13a2c8la.56agj2g2eba.8a4c10la.57agj2g2eba.4a3dc13l2a.57agj2g2eba.2ad5c7dc5la.58agj2g2eba2d7c5d3c4l2a.58agj2g2ead9c3d5c3l2a.59agj2gad11cd7c2l2a.60agjad21cl2a.61a2d2"
-				  "3la.62ad24la.61afd24la.60af2d24la.60af3d8fd13l2a.59af5d6f3d12l2a.59af6d3f6d11l2a.59af7df8d9l3a.59af17d8l3a.58af19d6l3a.59af20d5l3a.58af22d3l3a.57a2f24d2l2a.57af7l2f18l3a.55a2l2f5l4"
-				  "f16l3a.7a6.42al5f3l6f14l4a.6al3k2ia.40al7fl8f12l4a.6al5kiha.40al16f9l5a.7al4k2iha.41a2l15f6l5a2.8akl3kih2a.43a2l14f3l6a.10ak4i2h2a.45al20a2.11ai5h3a.46a2l16a2.13ahih6a.48a2l3a11.16"
-				  "ah6a.51a3.28a6.81" },
-				{ 14, 94, 58, 38, 5,
-				  ".3a4.89al2kia.87al3k2ia.30a.54al4k2iha.28aba.53akl3kih2a.27ageba2.51ak4i2h2a.27ag2e2ba.50ai4h4a.26aj3g2eba2.49ah6a.27agj3g2e2ba.49ah4a.29a2j4ge2ba2.48a4.32agj3g2eb2a.33a2.49a2j4ge2"
-				  "ba.31ac2a.50agj3g2eba2.29ac3a.50a2j3g2e2ba.27ac4a.52agj3g2eba2.25ac4la.52agj3g2e2ba.24ac5la.52a2j4ge2ba2.21ac7la.53agj3g2eb2a.20ac7la.54a2j4ge2ba.18ac9la.55agj3g2eba2.15a2c9l2a.55a"
-				  "2j3g2e2ba.11a3c6dc4l3a.56agj3g2eba2.7a2c8d3c4l2a.57agj3g2e2ba.5ad4c6d5c2l2a.58a2j4ge2ba2.2ad6c4d7cl2a.60agj3g2eb2a2d9cd9l2a.61a2j4ge2bad20la.63agj3g2ad21la.64a2j3ad22la.66agjad22la"
-				  ".67a2d23l2a.66ad24l2a.66ad9f2d12l3a.65af2d8f3d11l3a.65af4d5f6d9l2a.66af5d3f8d8l2a.65af19d5l3a.65af20d4l2a.66af21d2l3a.66af23l3a.66af22l3a.67af22l3a.66af22l4a.65af6l2f14l4a.65af6l4f"
-				  "12l4a.65al2f4l7f9l4a.65al4f2l9f7l3a2.65al18f3l4a.66al25a.68a2l22a.13a6.52a3l15a4.13al3k2ia.54a4l6a5.16al5kiha.57a6.21al4k2iha.84akl3kih2a.84ak4i2h2a.84ai5h3a.84ahih6a.85ah6a.87a6.8"
-				  "6" },
+				{ 14, 52, 71, 26, 5,
+				  ".24a4.47ao2nla.45ao3n2la.43ao4n2lia.42ano3nli2a.42an4l2i2a.42al4i4a.43ai6a.45ai4a.46a6.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46a"
+				  "m2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46am2hea.46a"
+				  "m2hea.24a.21am2hea.21a.aoa.20am2hea.20aca2o2a.14a16.14ac2a2o3a.12ad3a10c3a.12ac3a2o4a.10ad3ao2n2l2i3eac3a.10adc3a2o5a.8ad4ao2n2l2i3eac4a.8acdc3a2o6a8d5ao2n2l2i3eac5a8c2dc2a.2ao7g3d"
+				  "8ao2n2l2i3ac16dc2a.2ao8g2d9aon2l2i3ac16dc2a.2ao8g2d9aon2l2i3ac15d2c2a.2ao8g2d9aon2l2i3ac15d2c2a.2ao9gd10a8c16d2c2a.2ao9d16c12d2c4d3c2a.3ao7d3cd10a4c10d3c4d3ca.5ao6d2c2d9ak3jac9d2c4"
+				  "d4a.6ao7c2d9ak4jfac14d4a.7ao6g3d8ak3jf2ac8d3c2d4a.9ao5g5d6aj4fbac6d5cd4a.10ao5g6d5afjf2b2ac5d11a.11ao5g7d4afb3ac4d12a.13ao5g9d2a4c2d14a.15ao5g12d17a.17ao6g10d16a.19a2o6g8d14a2.22ao"
+				  "5g8d5g2d6a.25a2o3g15d4a2.28ao2g15d3a.31a3g14a3.35a5g4a5.43a4.24" },
+				{ 14, 52, 70, 18, 5,
+				  ".16a4.47ao2nla.45ao3n2la.43ao4n2lia.42ano3nli2a.42an4l2i2a.42al4i4a.43ai6a.45ai4a2.45a5ea.46am2heba.45am2heba.45am2heba.45ahmh2ba.45ahm2hea.46am2hea.46am2heba.45am2heba.45ahmheba.4"
+				  "5ahm2hea.46am2hea.46am2heba.45am2heba.45am2heba.45ahm2hea.46am2hea.46am2heba.45am2heba.45am2heba.45ahm2hea.46am2hea.46am2heba.45am2heba.45am2heba.45ahm2hea.45ahm2hea.46am2heba.21a."
+				  "23am2heba.20aca.22am2heba.19ac2a.22ahm2hba.18adc2a.22ahm2hea.17ad2c2a.23am2heba5.12ad2c2a.23ama5cac2a2.9ac2dc2a.20a11eac3a2.3a4c3dc2a.19ad2a3nl2i2e2ac5a3c7dc2a.18ad2ao2n2l2i3eac15d"
+				  "2c2a.a2.13ad3ao2n2l3i2eac15d2c2a2o2a2.10ad5aon3l2i2eac14d3c2a2o4a2.7ad6aon3l2i2eac14d3ca.2ao5a.a5d7ao2n2l2i2eac14d3ca.2ao6aog2d10aon2l2i2ac9d2c4d3a.3ao8g3d9aona5c10d2c3d4a.3ao9g2d1"
+				  "0a2d3c17d4a.4ao8g2d13a4c10d3cd4a.5ao9gd12ak3jac8d4cd4a.5ao10d11ak4jfac6d9a.7ao8d12ak3j2fac5d10a.7ao8c3d9aj4fbac4d11a.8ao8g3d8afjf2b2ac3d11a.10ao8g4d7afb3ac2d12a.12ao7g7d5a4cd13a.14"
+				  "ao6g15d14a.16ao6g14d7gd5a.18ao7g13d4g3d3a2.20ao9g10dg6d2a.23a3o8g15da.27a2o6g14a2.30a3o3g11a3.35a2o2g8a2.40a10.21" },
+				{ 14, 51, 68, 10, 5,
+				  ".8a4.46ao2nla.44ao3n2la.42ao4n2lia.41ano3nli2a.41an4l2i2a.41al4i4a.42ai6a2.43ai4aba.44a4hea.45am2heba.44am2h2ea.44ahm2heba.44am2heba.44ahm2hea.45am2heba.44am2h2ea.44ahm2heba.44am2h"
+				  "eba.44ahm2hea.45am2heba.44am2h2ea.44ahm2heba.44am2heba.44ahm2hea.45am2heba.44am2h2ea.45am2heba.44am2heba.44ahm2hea.45am2heba.22a2.20am3hea.21ac2a.20am2heba.20ac2a.20am2heba.19adc2a"
+				  ".20ahm2heba.18adc2a.21am2heba.17acdc3a.20am3hea.17acd2c2a.21am2heba.15ac2d2c2a.21am2heba.2a5.5a3c4d2c2a.20ahm2hea4c4a5c7d2c2a.21am2a5eac15d3ca.21a5i3eac15d3ca.19a5l3i2eac15d3ca.18a"
+				  "daon3l2i3ac15d4a.17ad2ao2n2l3i2eac9dc4d3a.17ad3ao2n3l2i2eac8d3c3d3a.17ad4ao2n2l2i3ac8d2c4d3a.16ad5ao2n2l3iac12dcd4a.2a2.11ad7aon3la2c11d3cd4a.ao2a3.6a3d8aoa3dc11d4cd3a.3ao4a3.a2gd1"
+				  "1ad3a4c8d8a.3ao7aog2d14ak2j2ac6d9a.4ao9g2d12ak3j2fac4d9a.5ao9g2d12ak3jf2ac4d8a.7ao9g2d10aj5fbac3d9a.7ao10d12aj2f2b2acd10a.9ao9d2cd9abfb3acd10a.10ao9c3gd9a2ba2d12a.11ao10g5d8ag2d6g2"
+				  "d3a.13ao9g16d5g3d2a.15a2o7g17d2g5da.18ao7g23a.20a2o8g18a2.23ao12g12a.26a2o11g9a2.29a4o7g7a2.35a5o3a6.42a3.24" },
+				{ 14, 52, 64, 5, 5,
+				  ".3a4.47ao2nla.45ao3n2la.43ao4n2lia.42ano3nli2a.42an4l2i2a.42al4i4a.43ai6a2.44ai4aeba.44a4mheba.45am2h2ea.45ahm2heba.45am3heba.45am2h2ea.45ahm2heba.45am3heba.45am2he2a.45ahm2heba.45"
+				  "am3heba.45am2he2a.45ahm2heba.45am2h2eba.45am2heba.26a.18ahm2heba.24aca.18am2h2eba.23aca.18ahm2heba.22ac3a.18am3heba.21adc2a.19am2h2ea.21adc3a.18ahm2heba.19acd2c2a.19am3heba.18ac2d2"
+				  "c2a.19am2h2ea.18ac2d2c2a.19ahm2heba.16ac4d2c2a.19am3heba.13a2c5d3ca.20am2h2ea.4a7.ac7d3ca.20ahm2heba.2ac7ac8d4a.21am3heba3c17d3a.22am2hea3eac16d3a.22ahma3i3eac15d3a.23a4l2i2eac9d3c"
+				  "3d3a.22adan2l2i3eac8d2c4d3a.20a2daon2l3i2eac11dc2d3a.19ad2ao2n3l2i3eac9d3cd3a.19ad3ao2n3l2i3ac8d8a.19ad4ao2n2l3a2c9d8a.18ad5ao2n3a2c11d7a.19ad6ao2nad2a4c6d8a.19ad7a3d2ak2jfac5d8a.1"
+				  "8ad12ak4jfac3d8a.17a2d13ak3j2fac3d8a.7a6.3ag2d12ajk2j2fbac2d8a.7ao6a3og3d12aj3fb2acd9a.8ao10g2d12af3b3ad5gd3a.9ao11g2d12ab3a2d5g3d2a.10ao12d2cd10a3g2d5g3da.12ao11d2cd11g4d3g5a.14ao"
+				  "10c3g4d2g10dg5a.16ao11g22a.17ao11g21a.19ao11g19a.21a3o11g3o3g9a.25a2o16g6a2.28a2o15g2a3.32a3o11a3.38a11.20" },
+				{ 14, 59, 59, 5, 5,
+				  ".3a4.54ao2nla.52ao3n2la.50ao4n2lia.49ano3nli2a.49an4l2i2a.49al4i4a2.49ai6aeba.49ai4ah2eba.49a4m2h2eba.51am3he2ba.51am3he2ba.51am3he2ba.51am3he2ba.51am3he2ba.30a.20am3he2a.29aca.20a"
+				  "m3he2a.27ac2a.21am3he2a.26ac3a.21am3heba.25adc3a.21am3heba.24ad2c3a.21am3heba.23acd2c3a.21am3heba.22ac2d2c3a.21am3heba.21ac3d2c2a.22am3heba.20ac3d3c2a.21ahm3heba.18ac5d3ca.22ahm3he"
+				  "ba.16ac6d4a.23ahm2h2eba.14ac7d4a.24ahm2h2eba.6a7c9d3a.25ahm2h2eba.4ac16d4a.25ahm2h2eba.2a2c12dc3d4a.26ahm2h2eba3eac10d3c3d3a.27ahm2h2ea2ieac10d2cdc2d3a.28ahm2ha2i3eac12d2cd3a.29ahm"
+				  "a2l2i3eac10d8a.29a3nl3i3ac10d7a.30a2n2l4i3ac9d7a.28a3on3l3i3ac9d7a.27ad2ao2n3l3iac9d8a.27ad3ao2n3l2ac10d7a.28ad4ao2n3adca4c5d7a.28ad5ao2nad2ak2j2ac3d8a.28ad6a3d2ak3j2fac2d8a.27ad11"
+				  "ajk3jf2acd9a.27ad11aj5fbacd4gd3a.28ad12aj2f2b2ad5g2d2a.27ad13abfb3ad5g4a.27agd14a2ba2gd4g5a.25a2g3d15adg3d3g4a.18a8o3g3d14g6dg4a.18ao13g2d11g13a.19ao14d2cd5g15a.21a2o12c3g19a.24ao1"
+				  "3g19a.26ao13g9og6a2.28ao13g4o6g4a.31ao23ga2.33a2o20a2.37a5o10a5.44a10.22" },
+				{ 14, 63, 53, 5, 5,
+				  ".3a4.58ao2nla.56ao3n2la.54ao4n2lia.53ano3nli2a.53an4l2i2a2.39a.12al4i4aba2.36aca.12ai6ahe2ba.35ac2a.12ai4am2he2ba2.33ac3a.12a4hm3h2eb2a.32ac4a.15a2m4he2ba.31ad2c3a.16ahm3h2eba2.29a"
+				  "cd2c3a2.15a2m3h2e2ba.28ac2d3c3a.16ahm3h2eba2.26ac3d3c2a.17ahm3h2e2ba.26ac3d4ca.17a2m4he2ba2.23ac5d4a.19ahm3h2eb2a.21ac6d5a.19a2m4he2ba.20ac7d4a.21ahm3h2eba2.17ac9d3a.22a2m3h2e2ba.1"
+				  "4a2c10d4a.23ahm3h2eba2.8a4c8dc3d4a.24ahm3h2e2ba.6ac11d3c3d3a.25a2m4he2ba2.3ac12d2c4d4a.26ahm3h2eb2a.2a2c14d7a.27a2m4he2ba3eac12d8a.29ahm3h2ea2i2eac12d7a.30a2m3h2a2i3ea2c10d7a.32ahm"
+				  "2a2l2i4eac9d7a.33aha2l4i4eac8d7a.34adan2l4i2ac9d7a.34a2n4l4iac9d7a.33a2o3n4l2ac2a3c4d8a.32ad2ao3n4ad2ak2jac3d8a.32ad3a2o3nad2ak3jfac2d4gd3a.32ad5a2o2adak4jfbad5g2da.33ad7a2d2ajk2jf"
+				  "2bad4g4a.33ad11aj3f2b2ad4g4a.33ad12af3b2ad4g4a.34ad13ab3ag2d3g4a.34ad14a3g9a.35ad16g10a.34ad16g11a.33ag3d13g11a.34ag4d10g12a.31a4o4g2d6g14a.28a4o10d2c2g9og5a.28ao15c2g9o3g3a.29ao18"
+				  "g5o7ga.31a2o17go9a2.34a2o23a2.38a2o18a3.42ao15a2.46a15.19" },
 				{ 14, 92, 105, 46, 6,
-				  ".36a20.71al4f7d8ca.70al4f4a4d7ca.69al5f3al2kiad6ca.69al5f2al3kihad5c2a.68al5f2al3kihad5c2a.68al5f2ak3ih2ad5c2a.68al5f2ahi2h3ad5c2a.67al6f3ah4ad6c2a.67al6f4a4d7c3a.66al6f7d8c3a.67a2"
-				  "4.73aj3gag5e2a.77aj4gag6eba.76aj4geag5e2a.76aj3ge2ag6ea.75aj4gebag6eba.74aj3g2eba2g5e2a.74aj3ge2ba2g6ea.73aj4geb2a2eg5eba.72aj3g2eba.2ag5e2a.71aj4geb2a.2ag6eba.70aj4geba.4ag5e2a.70"
-				  "aj3ge2ba.4ag6ea.69aj4geb2a.4ag6eba.68aj3g2eba.6ag5e2a.67aj4ge2ba.6ag6eba.66aj4geb2a.6ag6e2a.66aj3g2eba.8ag5e2a.65aj4geb2a.8ag6eba.64aj4geb2a.8aeg5e2a.64aj3ge2ba.10ag6ea.63aj4geb2a."
-				  "10ag6eba.62aj3g2eba.12ag5e2a.61aj4ge2ba.12ag6eba.60aj4geb2a.12ag6e2a.60aj3g2eba.14ag6ea.59aj4geb2a.14ag6eba.58aj3g2eb2a.14aeg5e2a.57aj4ge2ba.16ag6eba.56aj4geb2a.16ag6e2a.56aj3g2eba"
-				  ".18ag5e2a.55aj4ge2ba.18ag6eba.54aj4geb2a.18ag6e2a.54aj3ge2ba.20ag6ea.53aj4geb2a.20ag6eba.52aj3g2eb2a.20aeg5e2a.51aj4ge2ba.22ag6eba.50aj4geb2a.22ag6e2a.50aj3g2eba.24ag6ea.49aj4ge2ba"
-				  ".24ag6eba.48aj4geb2a.24ag6e2a.47aj4ge2ba.26ag6eba.46aj4geb2a.26ag6e2a.46aj3g2eb2a.26aeg5e2a.45aj4ge2ba.28ag6eba.44aj4geb2a.28ag6e2a.43agj3g2eba.30ag6eba.42aj4ge2ba.30ag6eba.42aj4ge"
-				  "b2a.30ag6e2a.41aj4ge2ba.32ag6eba.40aj4geb2a.32ag6e2a.40aj3g2eb2a.32aeg5e2a.39aj4ge2ba.34ag6eba.38aj4geb2a.34ag6e2a.37aj4g2eba.36ag6eba.36aj4ge2ba.36ag6e2a.36aj3g2eb2a.36ag6e2a.35aj"
-				  "4ge2ba.38ag6eba.34aj4geb2a.38ag6e2a.33aj4g2eb2a.38aeg6eba.32aj4ge2ba.40ag6eba.32aj4geb2a.40ag6e2a.31aj4g2eb2a.40aeg6eba.30aj4ge2ba.42ag6e2a.30aj3g2eb2a.42ag6e2a.29aj4ge2ba.44ag6eba"
-				  ".28aj4geb2a.44ag6e2a.27aj4g2eb2a.44ag7eba.26aj4ge2ba.46ag6e2a.26aj4geb2a.46ag6e2a.25aj4g2eb2a.46aeg6eba.24aj4ge2ba.48ag6e2a.23aj4g2eb2a.48ag7eba.22aj4ge2ba.50ag6eba.22aj4geb2a.50ag"
-				  "6e2a.21aj4g2eb2a.50ag7eba.20aj4ge2ba.52ag6e2a.20aj4geb2a.52ag6e2a.19aj4g2eb2a.52aeg6eba.18aj4ge2ba.54ag6e2a.17aj4g2eb2a.54ag7eba.16aj4ge2ba.56ag6e2a.16aj4geb2a.56ag6e2a.15aj4g2eb2a"
-				  ".56ag7eba.14aj4ge2ba.58ag6e2a.9a16.56a16.3al4f6d6a.54al4f6d6a.2al4f6d6a.54al4f6d6a.2al4f6d6a.54al4f6d6a.al5f6d6ca.52al5f6d6ca2l5f6d6ca.52al5f6d6ca2l5f6d6ca.52al5f6d6ca2l5f6d6ca.52a"
-				  "l5f6d6ca.a18.54a18." },
+				  ".36a20.71ao4g7d8ca.70ao4g4a4d7ca.69ao5g3ao2nlad6ca.69ao5g2ao3nliad5c2a.68ao5g2ao3nliad5c2a.68ao5g2an3li2ad5c2a.68ao5g2ail2i3ad5c2a.67ao6g3ai4ad6c2a.67ao6g4a4d7c3a.66ao6g7d8c3a.67a2"
+				  "4.73am3hah5e2a.77am4hah6eba.76am4heah5e2a.76am3he2ah6ea.75am4hebah6eba.74am3h2eba2h5e2a.74am3he2ba2h6ea.73am4heb2a2eh5eba.72am3h2eba.2ah5e2a.71am4heb2a.2ah6eba.70am4heba.4ah5e2a.70"
+				  "am3he2ba.4ah6ea.69am4heb2a.4ah6eba.68am3h2eba.6ah5e2a.67am4he2ba.6ah6eba.66am4heb2a.6ah6e2a.66am3h2eba.8ah5e2a.65am4heb2a.8ah6eba.64am4heb2a.8aeh5e2a.64am3he2ba.10ah6ea.63am4heb2a."
+				  "10ah6eba.62am3h2eba.12ah5e2a.61am4he2ba.12ah6eba.60am4heb2a.12ah6e2a.60am3h2eba.14ah6ea.59am4heb2a.14ah6eba.58am3h2eb2a.14aeh5e2a.57am4he2ba.16ah6eba.56am4heb2a.16ah6e2a.56am3h2eba"
+				  ".18ah5e2a.55am4he2ba.18ah6eba.54am4heb2a.18ah6e2a.54am3he2ba.20ah6ea.53am4heb2a.20ah6eba.52am3h2eb2a.20aeh5e2a.51am4he2ba.22ah6eba.50am4heb2a.22ah6e2a.50am3h2eba.24ah6ea.49am4he2ba"
+				  ".24ah6eba.48am4heb2a.24ah6e2a.47am4he2ba.26ah6eba.46am4heb2a.26ah6e2a.46am3h2eb2a.26aeh5e2a.45am4he2ba.28ah6eba.44am4heb2a.28ah6e2a.43ahm3h2eba.30ah6eba.42am4he2ba.30ah6eba.42am4he"
+				  "b2a.30ah6e2a.41am4he2ba.32ah6eba.40am4heb2a.32ah6e2a.40am3h2eb2a.32aeh5e2a.39am4he2ba.34ah6eba.38am4heb2a.34ah6e2a.37am4h2eba.36ah6eba.36am4he2ba.36ah6e2a.36am3h2eb2a.36ah6e2a.35am"
+				  "4he2ba.38ah6eba.34am4heb2a.38ah6e2a.33am4h2eb2a.38aeh6eba.32am4he2ba.40ah6eba.32am4heb2a.40ah6e2a.31am4h2eb2a.40aeh6eba.30am4he2ba.42ah6e2a.30am3h2eb2a.42ah6e2a.29am4he2ba.44ah6eba"
+				  ".28am4heb2a.44ah6e2a.27am4h2eb2a.44ah7eba.26am4he2ba.46ah6e2a.26am4heb2a.46ah6e2a.25am4h2eb2a.46aeh6eba.24am4he2ba.48ah6e2a.23am4h2eb2a.48ah7eba.22am4he2ba.50ah6eba.22am4heb2a.50ah"
+				  "6e2a.21am4h2eb2a.50ah7eba.20am4he2ba.52ah6e2a.20am4heb2a.52ah6e2a.19am4h2eb2a.52aeh6eba.18am4he2ba.54ah6e2a.17am4h2eb2a.54ah7eba.16am4he2ba.56ah6e2a.16am4heb2a.56ah6e2a.15am4h2eb2a"
+				  ".56ah7eba.14am4he2ba.58ah6e2a.9a16.56a16.3ao4g6d6a.54ao4g6d6a.2ao4g6d6a.54ao4g6d6a.2ao4g6d6a.54ao4g6d6a.ao5g6d6ca.52ao5g6d6ca2o5g6d6ca.52ao5g6d6ca2o5g6d6ca.52ao5g6d6ca2o5g6d6ca.52a"
+				  "o5g6d6ca.a18.54a18." },
 				{ 15, 42, 34, 21, 34,
 				  ".8a26.15ag6d12c8a.13a2g6d12c9a.a.8a3eag5d12c8a3ea.6aihfeag5d12c7aihfea.6aihfeag5d12c7aihfea.5a2ihfeag5d12c7aihfea2.4a2ihfeag5d12c7aihfea2.4a2ihfeag5d12c7aihfea2.4a2ihfeag5d12c7aihf"
 				  "ea2.3agaihfeag5d12c7aihfea2.3agaihfead7c12b5aihfeaba.2agaihfead7a9c3b5aihfeaba.2a15i2h3f2e2a16.ai7h7ai2h3f2e2af2e10c3a2i7h7ai2h3f2e2af2e10c3a2i7h7ai2h2a2fe2af2e10c3a.a15i2ha4e2a16."
@@ -628,10 +634,10 @@ namespace n3ds
 				{ 19, 40, 10, 20, 10,
 				  ".a38.ao4f5o5f5o5f5o5f4a2o3f5o5f5o5f5o5f5a2o2f5o5f5o5f5o5f5oa2of5o5f5o5f5o5f5o2a2f5o5f5o5f5o5f5o3a.a38.2ao9h12e11b4a.2ao9h12e11b4a.3a36.2" },
 				{ 20, 39, 38, 19, 38,
-				  ".18a2.35a2ona2.32ao3nmka.17a15no2m2ka15.2al9i5am3k3ai9f5a.al9i6a6i10f5a.al9i22f5a.al9i22f5a.al9i22f5a.2a36.3am3k2ac22anm2k2a.3ak5ac10d2c10ak5a.4a2ka2c10d4c9ba2ka2.5acac11d2nmd2c8b3"
-				  "aba.5ac12d2n2m2d2c7b5a.5ac11d2n3m3d2c6b5a.5ac10d2n4m4d2c5b5a.5ac9d2n5m5d2c4b5a.5ac8d2on2a5m3kd2c3b5a.5ac7d2o2na2n2ma2m2k2d2c2b5a.5ac6d2o3n5a2m3k3d2cb5a.5ac5d2o4n4a2m4k4d2b5a3.3ac5d"
-				  "2o4n4a2m4k4d2b4ao3a.2ac6d2o3n5m5k3d2cb4ag3a.2ac7d2o2n4a2m4k2d2c2b5a3.3ac8d2on5m5kd2c3b5a.5ac9d2n5m5d2c4b5a.5ac10d2n4m4d2c5b5a.5ac11d2n3m3d2c6b5a.5ac12d2n2m2d2c7b5a.5acac11d2nmd2c8b"
-				  "3aba.5a2na2c10d4c9ba2na2.4ao3nmac10d2c10ao3nka.3ao3nmac22ao3mka.3anonmk2ac20an4mka.3am3k2ac22am3k2a.3ak5a24k5a.4a5.24a5.3" },
+				  ".18a2.35a2ona2.32ao3nmka.17a15no2m2ka15.2al9i5am3k3ai9f5a.al9i6a6i10f5a.al9i22f5a.al9i22f5a.al9i22f5a.2a36.3am3k2ad22anm2k2a.3ak5ac9d4cb8ak5a.4a2ka2c9d6b9a2ka2.5adadc9d3nmd3b10aba."
+				  "5ad3c8d3n2m2d3b11a.5ad3c7d3n3m3d3b10a.5ad3c6d3n4m4d3b9a.5ad3c5d3n5m5d3b8a.5ad3c4d3on2a5m3kd3b7a.5ad3c3d3o2na2n2ma2m2k2d2cb6a.5ad3c2d3o3n5a2m3k3dc2b5a.5ad3cd3o4n4a2m4k4c3b4a3.3ad3cd"
+				  "3o4n4a2m4k4c3b3ao3a.2ad3c2d3o3n5m5k3dc2b4ag3a.2ad3c3d3o2n4a2m4k2d2cb6a3.3ad3c4d3on5m5kd3b7a.5ad3c5d3n5m5d3b8a.5ad3c6d3n4m4d3b9a.5ad3c7d3n3m3d3b10a.5ad3c6b2d3n2m2d3b11a.5adadc6b3d3n"
+				  "md3b10aba.5a2na2c4b5d6b9a2na2.4ao3nmac2b7d4b9ao3nka.3ao3nmab10d2b10ao3mka.3anonmk2ab20an4mka.3am3k2ab22am3k2a.3ak5a24k5a.4a5.24a5.3" },
 				{ 20, 46, 41, 23, 41,
 				  ".9a2.24a2.17al2a.22an2a.15al4a.20an4a.14al5a.18an5a.13al7a.16an7a.11al9a.14an9a.10al10a.12an10a.7a4l11a.10an11a4.3ao2nmal11a.8an11al3ia.ano2nmkal10a10n10al4i2a2no2mk2al8a2o8l2a2n8a"
 				  "l3i3a2m3k3al7ao11l3an7ai6a.ak4al7ao3ao8al3an7ai4a.3a5l6ao2a2oa2o4a2oa2l2an5a6.9a2l3ao2ao5ao2ao5alhan3a.17alao2ao7a2o6jah2ana.19a2o2ao3a3ja2oa3o2jah2a2.20ao3ao3a3ja2oa3o2jah3a.20ao3"
@@ -639,10 +645,10 @@ namespace n3ds
 				  "4a.9ah12f3a4f15a.11ah6f26a.13af12a6f12a.15a4f5a3h6a3f5a4.19a23.21a2o2n4ao10ak5a3.17ao4n5ao8ak7h2a.15ao5n6a8mk7h3a.15ao4n8m7k7h2a.17ao3n8m7k7ha.19ao2n8m7k7a.20ao2n8m7k7a.21aon5a10k6"
 				  "a.23a6.10a6.12" },
 				{ 20, 38, 32, 18, 32,
-				  ".a5.24a5.3ao3nma24o3nka.2ao3nmac22ao3nka.2anonmk2ac20ano2nmka.2am3k2ac22anm2k2a.2ak5ac10d2c10ak5a.3a2ka2c10d4c9ba2ka2.4acac11d2nmd2c8b3aba.4ac12d2n2m2d2c7b5a.4ac11d2n3m3d2c6b5a.4ac"
-				  "10d2n4m4d2c5b5a.4ac9d2n5m5d2c4b5a.4ac8d2on2a5m3kd2c3b5a.4ac7d2o2na2n2ma2m2k2d2c2b5a.4ac6d2o3n5a2m3k3d2cb5a.4ac5d2o4n4a2m4k4d2b5a3.2ac5d2o4n4a2m4k4d2b4ao3a.ac6d2o3n5m5k3d2cb4ag3a.ac"
-				  "7d2o2n4a2m4k2d2c2b5a3.2ac8d2on5m5kd2c3b5a.4ac9d2n5m5d2c4b5a.4ac10d2n4m4d2c5b5a.4ac11d2n3m3d2c6b5a.4ac12d2n2m2d2c7b5a.4acac11d2nmd2c8b3aba.4a2na2c10d4c9ba2na2.3ao3nmac10d2c10ao3nka."
-				  "2ao3nmac22ao3mka.2anonmk2ac20an4mka.2am3k2ac22am3k2a.2ak5a24k5a.3a5.24a5.3" },
+				  ".a5.24a5.3ao3nma24o3nka.2ao3nmad22ao3nka.2anonmk2ad20ano2nmka.2am3k2ad22anm2k2a.2ak5ac9d4cb8ak5a.3a2ka2c9d6b9a2ka2.4adadc9d3nmd3b10aba.4ad3c8d3n2m2d3b11a.4ad3c7d3n3m3d3b10a.4ad3c6d"
+				  "3n4m4d3b9a.4ad3c5d3n5m5d3b8a.4ad3c4d3on2a5m3kd3b7a.4ad3c3d3o2na2n2ma2m2k2d2cb6a.4ad3c2d3o3n5a2m3k3dc2b5a.4ad3cd3o4n4a2m4k4c3b4a3.2ad3cd3o4n4a2m4k4c3b3ao3a.ad3c2d3o3n5m5k3dc2b4ag3a."
+				  "ad3c3d3o2n4a2m4k2d2cb6a3.2ad3c4d3on5m5kd3b7a.4ad3c5d3n5m5d3b8a.4ad3c6d3n4m4d3b9a.4ad3c7d3n3m3d3b10a.4ad3c6b2d3n2m2d3b11a.4adadc6b3d3nmd3b10aba.4a2na2c4b5d6b9a2na2.3ao3nmac2b7d4b9ao"
+				  "3nka.2ao3nmab10d2b10ao3mka.2anonmk2ab20an4mka.2am3k2ab22am3k2a.2ak5a24k5a.3a5.24a5.3" },
 				{ 20, 16, 16, 8, 16,
 				  ".11a4.8a4o4a.3a4o7ja.a2o7j2g3a2o4j3g2ea4.aj2g3ea4o4a2gea4o7ja.a2o7j2g3a2o4j3g2ea4.aj2g3ea4o4a2gea4o7ja.a2o7j2g3a2o4j3g2e3a2.aj2g3e3a4.3age3a4.8a4.11" },
 				{ 20, 16, 26, 8, 26,

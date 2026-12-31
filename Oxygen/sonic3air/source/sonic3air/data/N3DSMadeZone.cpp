@@ -998,6 +998,48 @@ namespace n3ds
 				emulatorInterface.writeMemory8(0xffffee33, 4);		// Done with watching the camera: far into the act and at the height of its boss, it opened the boss' arena, and the ground fell down
 			if (gAct.mZone == 5)
 				emulatorInterface.writeMemory8(0xffffee33, (emulatorInterface.readMemory8(0xfffffe11) == 0) ? 4 : 2);		// IceCap watches it as well
+			{
+				// Whoever gets into solid ground (pushed or sucked in, with a spindash) is shoved through it by the game, 32 pixels per frame, until they
+				// come out somewhere else in the act. Nothing else is that fast: back to where they were a moment ago
+				static Vec2i places[2];
+				static int numPlaces = 0;
+				const bool isOwnMaster = (emulatorInterface.readMemory8(0xffffb02e) == 0 && emulatorInterface.readMemory8(0xffffb005) == 0x02 && emulatorInterface.readMemory8(0xfffff711) != 0);
+				const int speed = std::abs((int)(int16)emulatorInterface.readMemory16(0xffffb018));
+				const Vec2i place(emulatorInterface.readMemory16(0xffffb010), (int16)emulatorInterface.readMemory16(0xffffb014));
+				if (!isOwnMaster)
+				{
+					numPlaces = 0;
+				}
+				else if (speed >= 0x1c00)
+				{
+					if (numPlaces >= 2 && std::abs(places[0].x - place.x) < 400)
+					{
+						emulatorInterface.writeMemory16(0xffffb010, (uint16)places[0].x);
+						emulatorInterface.writeMemory16(0xffffb014, (uint16)places[0].y);
+						for (uint32 address = 0xffffb018; address <= 0xffffb01c; address += 2)
+							emulatorInterface.writeMemory16(address, 0);
+					}
+				}
+				else if (speed < 0x1200 && (emulatorInterface.readMemory8(0xfffffe05) & 0x07) == 0)
+				{
+					places[0] = places[1];
+					places[1] = place;
+					numPlaces = std::min(numPlaces + 1, 2);
+				}
+			}
+			if (gAct.mZone == 8)
+			{
+				// Rising sand takes whoever is on the ground next to it, and spits them out at the top. Not somebody who rolls through it that fast,
+				// it came as a surprise
+				const bool isFast = (emulatorInterface.readMemory8(0xffffb02a) & 0x06) == 0x04 && std::abs((int)(int16)emulatorInterface.readMemory16(0xffffb01c)) >= 0x500;
+				for (uint32 address = 0xffffb094; address < 0xffffcfcc; address += 0x4a)
+				{
+					if (emulatorInterface.readMemory32(address) != 0x03ff80 || (emulatorInterface.readMemory8(address + 0x04) & 0x02) == 0)
+						continue;
+					const uint8 flags = emulatorInterface.readMemory8(address + 0x2a);
+					emulatorInterface.writeMemory8(address + 0x2a, (isFast && (flags & 0x18) == 0) ? (flags & ~0x02) : (flags | 0x02));
+				}
+			}
 			if (gAct.mZone == 7)
 				emulatorInterface.writeMemory8(0xffffeed2, 0xff);	// Mushroom Hill's own events, like the boss: they're at places that are something else here
 		}

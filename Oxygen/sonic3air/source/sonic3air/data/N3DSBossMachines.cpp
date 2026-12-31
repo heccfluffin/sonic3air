@@ -11,10 +11,13 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSBossMachines.h"
+#include "sonic3air/data/N3DSBossCrew.h"
+#include "sonic3air/data/N3DSCircusBoss.h"
 #include "sonic3air/data/N3DSMadeBoss.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSPrankTools.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
+#include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/SharedResources.h"
 
@@ -22,6 +25,7 @@
 #include "oxygen/application/input/ControlsIn.h"
 #include "oxygen/application/video/VideoOut.h"
 #include "oxygen/drawing/Drawer.h"
+#include "oxygen/platform/3ds/N3DSMusicLock.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/sprite/ComponentSprite.h"
 #include "oxygen/resources/SpriteCollection.h"
@@ -40,7 +44,7 @@ namespace n3ds
 			using romsprites::ArtLoad;
 			using madeboss::Prop;
 
-			const int NUM_KINDS = (int)Kind::_NUM;
+			const int NUM_KINDS = (int)Kind::CIRCUS;		// Those whose pictures come from the game; the last one has a file of its own
 
 			// Behind each other, from the back to the front. Robotnik in his Egg Mobile is at 0x9e12
 			const uint16 QUEUE_BURIED = 0x1f00;			// Behind the ground, in front of the background
@@ -2665,13 +2669,20 @@ namespace n3ds
 		}
 
 
+		bool isOfCrew(Kind kind)  { return kind == Kind::GUARDIAN || kind == Kind::ICEDUS; }
+		void setVariant(int roll)  { bosscrew::setVariant(roll); }
+
 		const char* getName(Kind kind)
 		{
+			if (isOfCrew(kind))
+				return bosscrew::getName(kind);
+			if (kind == Kind::CIRCUS)
+				return "WAWARIO'S FLYING CIRCUS";
 			static const char* const NAMES[NUM_KINDS] = { "EGG DRILLER", "EGG FREEZER", "EGG GEYSER", "EGG THUNDER", "BIG ARMS", "EGG FORTRESS", "HEY HO, THE LUMBERJACK", "THE DEATH BALL", "THE HEAT ARMS" };
 			return NAMES[(int)kind];
 		}
 
-		bool hasPilot(Kind kind)  { return kind != Kind::LUMBERJACK && kind != Kind::HEAT; }
+		bool hasPilot(Kind kind)  { return kind != Kind::LUMBERJACK && kind < Kind::HEAT; }
 
 		int getMostHits(Kind kind, int level)
 		{
@@ -2680,25 +2691,66 @@ namespace n3ds
 			{
 				case Kind::LUMBERJACK:	return std::min(6 + level, 9);
 				case Kind::HEAT:		return std::min(6 + level / 2, 8);
+				case Kind::GUARDIAN:	return std::min(5 + level / 2, 7);
+				case Kind::ICEDUS:		return std::min(6 + level, 9);
 				default:				return std::min(8 + level, 12);
 			}
 		}
 
 		const char* getGreeting(Kind kind)
 		{
+			if (isOfCrew(kind))
+				return "";
+			if (kind == Kind::CIRCUS)
+				return "WELCOME TO MY CIRCUS! TICKETS COST ALL YOUR RINGS!";
 			static const char* const LINES[NUM_KINDS] = { "The DRILL is back! Watch your head! And your feet!", "Did you bring a SCARF, rodent?", "Can't JUMP this high, can you? HOHOHO!", "You'll find me VERY attractive! HOHOHO!", "BIG ARMS! All the better to GRAB you!", "HOP ON something! The floor is LAVA!", "", "Mind the DOOR! My DEATH BALLS need to go for a ROLL!", "" };
 			return LINES[(int)kind];
 		}
 
 		const char* getAngryLine(Kind kind)
 		{
+			if (isOfCrew(kind))
+				return "";
+			if (kind == Kind::CIRCUS)
+				return "AND NOW WITHOUT A NET! THERE NEVER WAS ONE!";
 			static const char* const LINES[NUM_KINDS] = { "I'll drill a hole right through YOU!", "ABSOLUTE ZERO! That's your SCORE!", "Turn up the PRESSURE!", "HIGH VOLTAGE! No more mister nice egg!", "Now I'm getting HANDS-ON!", "Turn up the HEAT!", "", "TWO of them! Let's see you jump THAT!", "" };
 			return LINES[(int)kind];
+		}
+
+		const char* getOtherLine(Kind kind, int line)
+		{
+			static const char* const CIRCUS[9] = { "MY SUSPENSION!", "HEY! THAT'S NOT IN THE SHOW!", "NO TOUCHING THE ACROBAT!", "I JUST WAXED THAT!", "WAAA! THE BIKE BIT ME!", "BOOING COSTS EXTRA!",
+												   "WAHAHA! AND THE CROWD GOES WILD!", "WAAA! WHO'S DRIVING?!", "THE SHOW MUST... GO... WAAAAAA!" };
+			return (kind == Kind::CIRCUS && line >= 0 && line < 9) ? CIRCUS[line] : nullptr;
+		}
+
+		bool playSong(Kind kind)
+		{
+			if (kind != Kind::CIRCUS)
+				return false;
+			const uint64 key = AudioOut::instance().prepareWawarioMiniBossMusic();
+			if (key == 0)
+				return false;
+			AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);
+			musiclock::onStop(0);
+			AudioOut::instance().playAudioDirect(key, AudioOut::SoundRegType::MUSIC, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_MUSIC);
+			musiclock::gLast = key;
+			return true;
 		}
 
 		void prepare(Kind kind)
 		{
 			gKind = kind;
+			if (kind == Kind::CIRCUS)
+			{
+				circusboss::prepare();
+				return;
+			}
+			if (isOfCrew(kind))
+			{
+				bosscrew::prepare(kind);
+				return;
+			}
 			prepareSet((int)kind);
 			prepareSet(PILOT);
 			if (kind == Kind::FORTRESS)
@@ -2726,6 +2778,10 @@ namespace n3ds
 			gKind = kind;
 			gLeft = left;
 			gRight = right;
+			if (kind == Kind::CIRCUS)
+				circusboss::begin(left, right);
+			if (isOfCrew(kind))
+				bosscrew::begin(kind, left, right);
 			gFight.mSide = (roll() < 0.5f) ? 1.0f : -1.0f;
 		}
 
@@ -2737,6 +2793,8 @@ namespace n3ds
 				emu().writeMemory8(0xffffb02e, 0);
 			}
 			letGo();
+			circusboss::clear();
+			bosscrew::clear();
 			gThings.clear();
 			removeRafts();
 			removeLinks();
@@ -2745,6 +2803,16 @@ namespace n3ds
 
 		void updateEntrance(Body& body)
 		{
+			if (gKind == Kind::CIRCUS)
+			{
+				circusboss::updateEntrance(body);
+				return;
+			}
+			if (isOfCrew(gKind))
+			{
+				bosscrew::updateEntrance(body);
+				return;
+			}
 			++gFight.mAge;
 			gFight.mArena = saturate((float)(gFight.mAge - 40) / 80.0f);
 			if (gFight.mAge == 42)
@@ -2793,6 +2861,16 @@ namespace n3ds
 
 		void update(Body& body)
 		{
+			if (gKind == Kind::CIRCUS)
+			{
+				circusboss::update(body);
+				return;
+			}
+			if (isOfCrew(gKind))
+			{
+				bosscrew::update(body);
+				return;
+			}
 			++gFight.mAge;
 			++gFight.mTicks;
 			gFight.mArena = 1.0f;
@@ -2817,6 +2895,16 @@ namespace n3ds
 
 		void updateRest()
 		{
+			if (gKind == Kind::CIRCUS)
+			{
+				circusboss::updateRest();
+				return;
+			}
+			if (isOfCrew(gKind))
+			{
+				bosscrew::updateRest();
+				return;
+			}
 			++gFight.mAge;
 			gFight.mArena = std::max(gFight.mArena - 0.012f, 0.0f);
 			gFight.mTree = std::max(gFight.mTree - 0.05f, 0.0f);
@@ -2834,6 +2922,10 @@ namespace n3ds
 
 		Touch getTouch(const Body& body)
 		{
+			if (gKind == Kind::CIRCUS)
+				return circusboss::getTouch(body);
+			if (isOfCrew(gKind))
+				return bosscrew::getTouch(body);
 			const Vec2f character = getCharacter();
 			const Vec2f way = character - body.mPosition;
 			const Move move = gFight.mMove;
@@ -2906,6 +2998,16 @@ namespace n3ds
 
 		void onHit(Body&)
 		{
+			if (gKind == Kind::CIRCUS)
+			{
+				circusboss::onHit();
+				return;
+			}
+			if (isOfCrew(gKind))
+			{
+				bosscrew::onHit();
+				return;
+			}
 			// In the middle of an attack, he flies away
 			if (gKind == Kind::ARMS && gFight.mMove == Move::SWOOPS)
 				gFight.mCount = 8;
@@ -2917,6 +3019,16 @@ namespace n3ds
 
 		void onBeaten()
 		{
+			if (gKind == Kind::CIRCUS)
+			{
+				circusboss::onBeaten();
+				return;
+			}
+			if (isOfCrew(gKind))
+			{
+				bosscrew::onBeaten();
+				return;
+			}
 			gFight.mIsOver = true;
 			thaw();
 			letGo();
@@ -2930,6 +3042,16 @@ namespace n3ds
 
 		void draw(const Body& body, int face, bool isWhite, float alpha)
 		{
+			if (gKind == Kind::CIRCUS)
+			{
+				circusboss::draw(isWhite);
+				return;
+			}
+			if (isOfCrew(gKind))
+			{
+				bosscrew::draw(isWhite);
+				return;
+			}
 			const Fight& fight = gFight;
 			const Move move = fight.mMove;
 			const float x = body.mPosition.x, y = body.mPosition.y;
@@ -3125,6 +3247,13 @@ namespace n3ds
 
 		void drawArena()
 		{
+			if (gKind == Kind::CIRCUS)
+			{
+				circusboss::drawArena();
+				return;
+			}
+			if (isOfCrew(gKind))
+				return;
 			const Fight& fight = gFight;
 			const float there = fight.mArena;
 			drawThings();

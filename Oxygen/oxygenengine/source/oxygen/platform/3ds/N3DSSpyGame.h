@@ -1464,6 +1464,7 @@ namespace n3ds
 			int mVotes[MAX_PLAYERS] = { 0 };
 			bool mReady[MAX_PLAYERS] = { false };
 			int mThrown = -1;
+			int mQuietVotes = 0;				// In a row, with nobody thrown out: they're getting impatient
 			Ending mEnding = Ending::NONE;
 		};
 

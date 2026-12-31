@@ -2,6 +2,30 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Jan 1, 2027
+- HAPPY 2027!
+- HIDE AND SEEK: ZONES! Hide in the REAL zones, with their real slopes, springs and loops: 44 places in the game's own acts, or any act the Act Machine builds. It's in CHALLENGE, for you and up to 11 CPU players
+- HIDE AND SEEK: ZONES: turn into something that belongs there, a monitor, a flower or half a pillar, and don't move while they look. Or be the one who looks. The old Hide and Seek is still there for you and your friends
+- ACT MACHINE: something with a motorbike, a burning hoop and a LASSO MADE OF FIRE is on tour. Tickets cost all your rings
+- ACT MACHINE: two bosses that don't need Robotnik: the GUARDIAN of Sandopolis (only his head feels anything) and Ice Cap's BIG ICEDUS. Sometimes one of them is a little different from what you remember
+- CHIMEWOOD: hop onto the TUBA SNAIL and ride it up the wall! PIANO KEYS that play what you walk, and a SHEET OF MUSIC to climb by bouncing from note to note
+- FROSTPINE: the penguins moved out, Ice Cap already has some. In came a SNOW GATHERER with a big snowball, and a piece of NORTHERN LIGHT whose beam slows you down
+- WAWARIO'S CASTLE: darker, older stones, closer to Sonic 3. And whatever he has been doing in his kitchen, it got out. All of it looks a bit like him
+- The older badniks that were made for this port have been painted again, to look as if they came with Sonic 3
+- Fixed: things that float next to an obstacle in the Act Machine, spikes above all
+- Fixed: rising sand in the Act Machine's Sandopolis doesn't catch you anymore when you spindash through it, and nobody gets pushed through the ground and out somewhere else
+- Somebody with a big nose has practiced: more ways to bother your friends, each sillier than the one before, and he fights differently in every single act now, with his own version of what the boss there does
+- Fixed: he forgot to come back for the boss after he'd been at the mini boss, and you could be invisible when he came for the first time
+- Fixed: half of Launch Base's rocket ship stayed and kept shooting after he'd blown it up. The spiked balls he throws are easier to read, too
+- LAUNCH BASE 2: he has an opinion about how KNUCKLES pushes
+- EGGSPIONAGE: the crew has more to do, with new jobs: weigh things, guide a marble, load a truck. And ONE OR TWO really annoying ones in each round. No, the card reader isn't broken. Swipe slower. No, faster
+- EGGSPIONAGE: with many players there can be TWO of those who play for themselves
+- EGGSPIONAGE: the crew doesn't win nearly as often anymore just because the jobs were done quickly. The CPU players have played 400 rounds for every size of group to find that out
+- EGGSPIONAGE: when two votes in a row send nobody away, the CPU players make up their minds
+- FLICKBOOK: when somebody asks you something in a chat, there's an answer that fits. Rouge really wants to know what your most expensive thing is
+- FLICKBOOK: the pictures of posts show what the post is about
+- RAIDS: every upgrade of your own vault gives you more points to spend on raids. Friends need build 175 or newer for the big ones
+
 ## b174 | Dec 31, 2026
 - CHIMEWOOD has new ground, closer to Sonic 3: big blocks of carved wood, with organ pipes and chimes let into them, under a row of colored bars. Each of the bars is a note
 - The Act Machine's made-up zones have their OWN BADNIKS and things now, all painted for this port:
