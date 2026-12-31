@@ -186,6 +186,13 @@ void SpriteManager::drawCustomSpriteWithTransform(uint64 key, const Vec2i& posit
 	sprite.mPosition = position;
 	sprite.mTransformation = transformation;
 	sprite.mTintColor = tintColor;
+#if defined(PLATFORM_3DS)
+	if (position.y > mSpriteWaterLine && sprite.getType() == RenderItem::Type::COMPONENT_SPRITE)
+	{
+		sprite.mTintColor.r *= 0.5f;
+		sprite.mTintColor.g *= 0.76f;
+	}
+#endif
 
 	sprite.mPriorityFlag = (flags & 0x40) != 0;
 	sprite.mBlendMode = (flags & 0x10) ? BlendMode::OPAQUE : BlendMode::ALPHA;

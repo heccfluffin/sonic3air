@@ -17,6 +17,7 @@
 #include "sonic3air/data/N3DSMadeMusic.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeVisitors.h"
+#include "sonic3air/data/N3DSMadeWater.h"
 #include "sonic3air/data/N3DSMadeRides.h"
 #include "sonic3air/data/N3DSRobotnikland.h"
 #include "sonic3air/data/N3DSTitleCard.h"
@@ -915,6 +916,7 @@ namespace n3ds
 			updatePieces();
 			updateWinPose();
 			setHue(gAct.mHue);
+			madewater::update(gAct);
 			if (gAct.mLoopWidth == 0)
 			{
 				madeguests::update(gAct);
@@ -1080,11 +1082,13 @@ namespace n3ds
 			if (gAct.mLoopWidth == 0)
 			{
 				madebackdrop::draw(gAct, cameraX, cameraY);
+				madewater::beginDraw(gAct, cameraY);
 				mademusic::draw(cameraX, cameraY);
 				madeguests::draw(gAct, cameraX, cameraY);
 				madevisitors::draw(gAct, cameraX, cameraY);
 				maderides::draw(gAct, cameraX, cameraY);
 				robotnikland::draw(gAct, cameraX, cameraY);
+				madewater::endDraw(gAct, cameraX, cameraY);
 				drawWind(cameraX, cameraY);
 				titlecard::draw();
 				drawSign(cameraX, cameraY);

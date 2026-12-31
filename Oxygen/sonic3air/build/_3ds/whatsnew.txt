@@ -9,10 +9,13 @@
 - ACT MACHINE: something with a motorbike, a burning hoop and a LASSO MADE OF FIRE is on tour. Tickets cost all your rings
 - ACT MACHINE: two bosses that don't need Robotnik: the GUARDIAN of Sandopolis (only his head feels anything) and Ice Cap's BIG ICEDUS. Sometimes one of them is a little different from what you remember
 - CHIMEWOOD: hop onto the TUBA SNAIL and ride it up the wall! PIANO KEYS that play what you walk, and a SHEET OF MUSIC to climb by bouncing from note to note
+- ACT MACHINE: some acts of ICE CAP and CARNIVAL NIGHT are partly UNDER WATER now, with everything that comes with it: high jumps, slow feet, and that song nobody wants to hear. Look for the bubbles in the ground, or stay on the upper routes
 - FROSTPINE: the penguins moved out, Ice Cap already has some. In came a SNOW GATHERER with a big snowball, and a piece of NORTHERN LIGHT whose beam slows you down
 - WAWARIO'S CASTLE: darker, older stones, closer to Sonic 3. And whatever he has been doing in his kitchen, it got out. All of it looks a bit like him
 - The older badniks that were made for this port have been painted again, to look as if they came with Sonic 3
 - Fixed: things that float next to an obstacle in the Act Machine, spikes above all
+- Fixed: the stone heads in Chimewood have their own colors, not Chimewood's
+- Fixed: opening the menu of a character mod in the middle of a fight against you know who doesn't break the fight, its music and its sounds anymore
 - Fixed: rising sand in the Act Machine's Sandopolis doesn't catch you anymore when you spindash through it, and nobody gets pushed through the ground and out somewhere else
 - Somebody with a big nose has practiced: more ways to bother your friends, each sillier than the one before, and he fights differently in every single act now, with his own version of what the boss there does
 - Fixed: he forgot to come back for the boss after he'd been at the mini boss, and you could be invisible when he came for the first time

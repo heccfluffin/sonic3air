@@ -7782,6 +7782,94 @@ namespace n3ds
 				}
 				return (kind == 1) || (kind == 2 && x % PIECE < PIECE / 2) || (kind == 3 && x % PIECE >= PIECE / 2);
 			}
+			// Some of the acts are partly under water, but only in the two zones that have the pictures for it anyway. The lowest route gets wet,
+			// everybody who stays up there doesn't. Air comes out of the ground often enough
+			void addWater(Act& act, const Theme& theme, uint32_t seed)
+			{
+				const int themeIndex = (int)(&theme - &getThemes()[0]);
+				if (act.mIsDuel || (themeIndex != ICE_CAP && themeIndex != CARNIVAL_NIGHT))
+					return;
+				Random random(seed ^ 0x57a7e2u);
+				if (random.get(100) >= 60)
+					return;
+				const int width = (int)act.mGround.size();
+				const int ground = theme.mLowestRow * PIECE;
+				int highest = std::max(act.mStartY, act.mGateY) + 48;		// It must not be higher than that
+				for (int x = act.mArenaFrom; x < act.mArenaTo && x < width; ++x)
+					highest = std::max(highest, act.mGround[(size_t)x] + 64);
+				for (int level = std::max(ground - 256, highest); level <= ground + 32; level += 32)
+				{
+					int wet = 0;
+					int longest = 0, run = 0, last = 0;
+					bool isFine = true;
+					for (int x = 0; x < width && isFine; ++x)
+					{
+						const int y = act.mGround[(size_t)x];
+						if (y >= 0)
+							last = y;
+						const bool isWet = (last > level + 30);
+						isFine = (y >= 0 || !isWet);			// Nobody is fast enough for a loop down there
+						wet += isWet ? 1 : 0;
+						run = isWet ? (run + 1) : 0;
+						longest = std::max(longest, run);
+					}
+					if (!isFine || longest > 4400 || wet > width * 42 / 100)
+						continue;
+					if (wet < width * 9 / 100)
+						return;
+					act.mWaterLevel = level;
+					break;
+				}
+				if (act.mWaterLevel == 0)
+					return;
+
+				act.mBackdrop = Backdrop::OWN;		// The other ones don't know about water
+				act.mHue = 0;						// Water looks best in the zone's own colors
+				const auto isTaken = [&act](int x, int y, int room)
+				{
+					const auto isClose = [x, y, room](const auto& thing)  { return std::abs(thing.mX - x) < room && std::abs(thing.mY - y) < 72; };
+					return std::any_of(act.mObjects.begin(), act.mObjects.end(), isClose) || std::any_of(act.mVisitors.begin(), act.mVisitors.end(), isClose)
+						|| std::any_of(act.mPits.begin(), act.mPits.end(), [x](const Pit& pit)  { return x > pit.mFromX - 40 && x < pit.mToX + 40; });
+				};
+				std::vector<Object> sources;
+				for (int layer = 0; layer < 2; ++layer)
+				{
+					const std::vector<int16_t>& land = (layer == 0) ? act.mGround : act.mSurface[0];
+					int next = 0;				// Where the next one should be
+					bool wasWet = false;
+					for (int x = 40; x < width - 40; x += 4)
+					{
+						const int y = land[(size_t)x];
+						if (y < act.mWaterLevel + 70)
+						{
+							if (y >= 0)
+								wasWet = false;
+							continue;
+						}
+						if (!wasWet)
+							next = x + 260;
+						wasWet = true;
+						if (x < next || std::abs(land[(size_t)(x - 16)] - y) > 3 || std::abs(land[(size_t)(x + 16)] - y) > 3 || isTaken(x, y, (x < next + 300) ? 44 : 26))
+							continue;
+						Object source;
+						source.mX = x;
+						source.mY = y + 3;		// Then a big one is fully grown right when it gets to the face of whoever stands there, small or tall
+						source.mType = AIR_BUBBLES;
+						source.mSubtype = (uint8_t)(0x80 | random.get(2));		// Every one or every second time, there's a big one
+						sources.push_back(source);
+						next = x + 620 + random.get(260);
+					}
+				}
+				act.mObjects.insert(act.mObjects.end(), sources.begin(), sources.end());
+				std::stable_sort(act.mObjects.begin(), act.mObjects.end(), [](const Object& a, const Object& b)  { return a.mX < b.mX; });
+				// Nothing burns down there
+				act.mVisitors.erase(std::remove_if(act.mVisitors.begin(), act.mVisitors.end(), [&act](const Visitor& visitor)
+				{
+					const VisitorKind kind = visitor.mKind;
+					return visitor.mY > act.mWaterLevel + 8 && (kind == VisitorKind::FLAME || kind == VisitorKind::FIREBALL || kind == VisitorKind::LIGHTNING || kind == VisitorKind::MORTAR);
+				}), act.mVisitors.end());
+			}
+
 			void clearMovingSand(Act& act, const Zone& zone)
 			{
 				if (act.mZone != 8)
@@ -9196,6 +9284,7 @@ namespace n3ds
 						return isThing && std::abs(decor.mX - visitor.mX) < ((kind == VisitorKind::AXE) ? 84 : 62) && std::abs(decor.mY - visitor.mY) < 60;
 					});
 				}), act.mDecors.end());
+				addWater(act, theme, seed);
 				act.mSeed = seed;
 				act.mName = getName(theme, (wishes.mNameSeed != 0) ? wishes.mNameSeed : seed);
 				return act;

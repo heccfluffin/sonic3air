@@ -240,6 +240,7 @@ namespace n3ds
 			int mLoopFrom = 0, mLoopWidth = 0;	// Only in a prison
 			int mArenaFrom = 0, mArenaTo = 0;	// Room for a boss, right before the goal; only if it was asked for
 			bool mIsDuel = false;
+			int mWaterLevel = 0;				// Everything below is under water; 0 if there's none
 
 			// How the game wants it
 			std::vector<uint8_t> mLayout;
@@ -293,6 +294,7 @@ namespace n3ds
 			}
 		}
 
+		static const uint8_t AIR_BUBBLES = 0x54;	// One of the game's own objects: where they come out of the ground
 		int getNumThemes();
 		static const int CARNIVAL_NIGHT = 3;
 		static const int DEATH_EGG = 6;

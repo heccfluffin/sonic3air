@@ -73,6 +73,9 @@ public:
 	// 3DS: component sprites drawn with "drawCustomSprite" end at this line of the screen (like something that comes out of the ground),
 	// and get lighter by the added color. Until it's called without parameters
 	inline void setCustomSpriteEffects(int clipBottom = 0x7fff, const Color& addedColor = Color::TRANSPARENT)  { mSpriteClipBottom = clipBottom; mSpriteAddedColor = addedColor; }
+
+	// 3DS: component sprites drawn with "drawCustomSprite" below this line of the screen get the color of water. Until it's called without parameters
+	inline void setCustomSpriteWaterLine(int line = 0x7fff)  { mSpriteWaterLine = line; }
 #endif
 
 	void addRectangle(const Recti& rect, const Color& color, uint16 renderQueue, Space space, bool useGlobalComponentTint);
@@ -129,6 +132,7 @@ private:
 #if defined(PLATFORM_3DS)
 	const PaletteBase* mPaletteOverride[2] = { nullptr, nullptr };
 	int mSpriteClipBottom = 0x7fff;
+	int mSpriteWaterLine = 0x7fff;
 	Color mSpriteAddedColor = Color::TRANSPARENT;
 #endif
 

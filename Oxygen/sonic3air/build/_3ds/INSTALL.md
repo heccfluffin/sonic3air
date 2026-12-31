@@ -406,7 +406,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   made of instruments with piano keys as its ground, and the inside of a giant music box. The ground and the instruments there can be played.
   One more zone shows up in the list as "?????" until you've met its owner. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
-  gaps to fall down. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
+  gaps to fall down. Some acts of IceCap and Carnival Night are partly under water, with air bubbles on the ground. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
   balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Look for caves, too: a glimmer in the wall means that somebody hides in there. Each act has a name of its own, and a goal sign at the end. The game makes sure there's always a way through.
   Any song of the game can play there, and six that were made for this port: Pressworks, Hauntville, Ironkeep, Lucky Grove, Skyline, and celi's arrangement of Sweet Mountain (from Sonic Colors, by SEGA).
   A big stone head with a bulging eye in a wall? Three hits, and it opens the way. And not every pit is bottomless: follow the rings.
