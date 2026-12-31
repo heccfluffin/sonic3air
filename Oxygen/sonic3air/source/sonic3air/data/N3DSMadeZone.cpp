@@ -643,9 +643,11 @@ namespace n3ds
 			setUp();
 			prepareSign();
 			prepareWind();
+			swapOwnRom();			// Those from other zones have the colors from there, and one of them may be the zone that this one is made of
 			madeguests::prepare(gAct);
 			madevisitors::prepare(gAct);
 			maderides::prepare(gAct);
+			swapOwnRom();
 			madebackdrop::prepare(gAct);
 			mademusic::prepare(gAct);
 			if (gAct.mMusic != 0)

@@ -4082,7 +4082,13 @@ namespace n3ds
 								mAct.mVisitors.push_back(head);
 								const auto isInTheWay = [&](const auto& other)  { return std::abs(other.mX - head.mX) < 72 && other.mY > low - 130 && other.mY < low + 10; };
 								mAct.mGuests.erase(std::remove_if(mAct.mGuests.begin(), mAct.mGuests.end(), isInTheWay), mAct.mGuests.end());
-								mAct.mVisitors.erase(std::remove_if(mAct.mVisitors.begin(), mAct.mVisitors.end() - 1, isInTheWay), mAct.mVisitors.end() - 1);
+								const auto isInTheWayToo = [&](const Visitor& other)
+								{
+									// Nobody could dodge its arrows on top of a row of drums
+									const bool isWide = (other.mKind == VisitorKind::NOTES || other.mKind == VisitorKind::KEYS || other.mKind == VisitorKind::STAFF || other.mKind == VisitorKind::PILE);
+									return isInTheWay(other) || (isWide && std::abs(other.mX - head.mX) < 170 && other.mY > low - 130 && other.mY < low + 40);
+								};
+								mAct.mVisitors.erase(std::remove_if(mAct.mVisitors.begin(), mAct.mVisitors.end() - 1, isInTheWayToo), mAct.mVisitors.end() - 1);
 							}
 							for (int k = 0; k < length; ++k)
 							{
