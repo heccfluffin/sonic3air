@@ -7488,6 +7488,11 @@ namespace n3ds
 				{
 					return x >= 0 && x < width && y >= 0 && y < height && act.mBlocks[(size_t)(y * width + x)] == getPaper(x, y);
 				};
+				// It doesn't start at the same place everywhere: rooms are put together at any height
+				std::vector<bool> isPart(0x400, false);
+				for (int k = 0; k < BLOCKS * BLOCKS; ++k)
+					isPart[(size_t)(getPaper(k % BLOCKS, k / BLOCKS) & 0x3ff)] = true;
+				isPart[0] = false;
 				std::vector<Behind> papers;
 				for (int y = 0; y < height; ++y)
 				{
@@ -7499,12 +7504,42 @@ namespace n3ds
 						bool isNear = false;
 						for (int k = 0; k < 25 && !isNear; ++k)
 							isNear = isPaper(x + k % 5 - 2, y + k / 5 - 2);
+						int shift = 0;
 						if (!isNear)
-							continue;
+						{
+							// The start that most of it around here fits to
+							if (isPart[(size_t)(act.mBlocks[(size_t)(y * width + x)] & 0x3ff)])
+								continue;
+							uint16_t around[25];
+							int found = 0;
+							for (int k = 0; k < 25; ++k)
+							{
+								const int otherX = x + k % 5 - 2, otherY = y + k / 5 - 2;
+								const bool isInside = (otherX >= 0 && otherX < width && otherY >= 0 && otherY < height);
+								around[k] = isInside ? act.mBlocks[(size_t)(otherY * width + otherX)] : (uint16_t)0;
+								if (!isPart[(size_t)(around[k] & 0x3ff)])
+									around[k] = 0;
+								found += (around[k] != 0) ? 1 : 0;
+							}
+							if (found == 0)
+								continue;
+							int most = -1;
+							for (int start = 0; start < BLOCKS * BLOCKS; ++start)
+							{
+								int same = 0;
+								for (int k = 0; k < 25; ++k)
+									same += (around[k] != 0 && ((around[k] ^ getPaper(x + BLOCKS + k % 5 - 2 + start % BLOCKS, y + BLOCKS + k / 5 - 2 + start / BLOCKS)) & 0x0fff) == 0) ? 1 : 0;
+								if (same > most)
+								{
+									most = same;
+									shift = start;
+								}
+							}
+						}
 						Behind paper;
 						paper.mX = (int16_t)x;
 						paper.mY = (int16_t)y;
-						paper.mBlock = (uint16_t)(getPaper(x, y) & 0x0fff);
+						paper.mBlock = (uint16_t)(getPaper(x + shift % BLOCKS, y + shift / BLOCKS) & 0x0fff);
 						papers.push_back(paper);
 					}
 				}
@@ -7946,6 +7981,46 @@ namespace n3ds
 				}
 			}
 
+			// Sandopolis: there's always something standing on some of the bricks, a pillar or a wall. Without it, they'd be cut off at the top: sand goes over them
+			void coverBricks(Act& act, const Theme& theme, const Zone& zone)
+			{
+				if (theme.mZone != 8)
+					return;
+				std::vector<bool> isBrick(0x400, false), isNew(0x400, false);
+				for (const int number : { 0x04, 0x07, 0x09, 0x0c, 0x10, 0x11, 0x12, 0x13, 0x14, 0x18, 0x23, 0x24, 0x25, 0x29, 0x2a, 0x2e, 0x2f, 0x31, 0x32 })
+					isBrick[(size_t)number] = true;
+				for (const uint16_t number : act.mBlockNumbers)
+					isNew[(size_t)(number & 0x3ff)] = true;
+				const auto isFull = [&](uint16_t block)
+				{
+					for (int x = 0; x < BLOCK; ++x)
+					{
+						if (zone.mSolid[(size_t)((block & 0x3ff) * BLOCK + x)] != 16)
+							return false;
+					}
+					return (block & 0xf000) != 0;
+				};
+				if (!isFull(0x1001) || !isFull(0x1002) || !isFull(0x1003))
+					return;
+				const int width = act.mColumns * BLOCKS;
+				const int height = NUM_ROWS * BLOCKS;
+				for (int x = 0; x < width; ++x)
+				{
+					for (int y = height - 2; y > 0; --y)
+					{
+						uint16_t& block = act.mBlocks[(size_t)(y * width + x)];
+						uint16_t& lower = act.mBlocks[(size_t)((y + 1) * width + x)];
+						const uint16_t above = act.mBlocks[(size_t)((y - 1) * width + x)];
+						const bool isOpen = ((above & 0x3ff) == 0 || ((above & 0xf000) == 0 && isNew[(size_t)(above & 0x3ff)]));
+						if (!isOpen || !isBrick[(size_t)(block & 0x3ff)] || !isFull(block))
+							continue;
+						block = (uint16_t)((block & 0xf000) | (1 + (x & 1)));
+						if (isFull(lower))
+							lower = (uint16_t)((lower & 0xf000) | (3 + (x & 1)));
+					}
+				}
+			}
+
 			// Some walls begin a block further in than their piece does, and a platform that ends right there looked as if it had been forgotten to go on
 			void closeGaps(Act& act, const Theme& theme, const Zone& zone, const Kit& kit)
 			{
@@ -8046,6 +8121,7 @@ namespace n3ds
 				}
 				if (act.mZone == 3)
 					mendCarnival(act, builder.mTheme, builder.mZone);
+				coverBricks(act, builder.mTheme, builder.mZone);
 				closeGaps(act, builder.mTheme, builder.mZone, builder.mKit);
 				closeSides(act, builder.mTheme, builder.mZone);
 				closeSlits(act, builder.mTheme, builder.mZone, builder.mGrid);

@@ -349,8 +349,13 @@ namespace n3ds
 			if (nullptr == gLook && !gIsSnow)
 				return;
 			EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
-			if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || emulatorInterface.readMemory16(0xfffffe10) != (uint16)((act.mZone << 8) | act.mAct))
+			if ((emulatorInterface.readMemory8(0xfffff600) & 0x7f) != 0x0c || emulatorInterface.readMemory16(0xfffffe10) != (uint16)((act.mZone << 8) | act.mAct))
 				return;		// Not "global.in_extra_stage": that one stays on after coming back from there
+			if (emulatorInterface.readMemory8(0xfffff600) != 0x0c)
+			{
+				setHiding(true);		// Still loading: a bonus stage's tiles may be left in there
+				return;
+			}
 			++gFrames;
 			setHiding(true);
 			if (gIsSnow)
