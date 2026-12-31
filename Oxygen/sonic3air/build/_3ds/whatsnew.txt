@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Dec 31, 2026
+## b174 | Dec 31, 2026
 - CHIMEWOOD has new ground, closer to Sonic 3: big blocks of carved wood, with organ pipes and chimes let into them, under a row of colored bars. Each of the bars is a note
 - The Act Machine's made-up zones have their OWN BADNIKS and things now, all painted for this port:
 - CHIMEWOOD: a grumpy metronome that steps to the beat, a drum bug (don't jump on its skin, it's a drum!) and a trumpet bird that shoots notes. Play all six KEYS in a row for some rings, and jump on the big CYMBAL
