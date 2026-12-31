@@ -2288,12 +2288,13 @@ namespace n3ds
 					const int row = getRow();
 					const Corner* other = nullptr;
 					int otherRow = 0;
-					for (int k = -1; k <= 1; ++k)
+					const bool isChasm = (shape == Pit::Shape::CHASM);
+					for (int k = isChasm ? 0 : -1; k <= (isChasm ? 2 : 1); ++k)
 					{
 						for (const Corner& one : mTheme.mLeftCorners)
 						{
 							const int y = (row + k) * PIECE + mGrid * BLOCK + one.mHeight;
-							if (std::abs(y - mY) <= 48 && y <= getLowest() && (nullptr == other || std::abs(y - mY) < std::abs(otherRow * PIECE + mGrid * BLOCK + other->mHeight - mY)))
+							if ((isChasm ? (y - mY >= 90 && y - mY <= 250) : (std::abs(y - mY) <= 48)) && y <= getLowest() && (nullptr == other || std::abs(y - mY) < std::abs(otherRow * PIECE + mGrid * BLOCK + other->mHeight - mY)))
 							{
 								other = &one;
 								otherRow = row + k;
@@ -2328,7 +2329,7 @@ namespace n3ds
 					if (shape == Pit::Shape::LEDGE && mY + 170 > NUM_ROWS * PIECE - 48)
 						shape = Pit::Shape::GAP;		// No room for that
 					const int steps = mRandom.between(1, 2);
-					const int more = (shape == Pit::Shape::STEPS) ? (steps * 2 + 1) : (shape == Pit::Shape::BALLOONS) ? mRandom.between(3, 4) : (shape == Pit::Shape::LEDGE) ? 2 : (gap < 150) ? 1 : 0;
+					const int more = isChasm ? mRandom.between(4, 6) : (shape == Pit::Shape::STEPS) ? (steps * 2 + 1) : (shape == Pit::Shape::BALLOONS) ? mRandom.between(3, 4) : (shape == Pit::Shape::LEDGE) ? 2 : (gap < 150) ? 1 : 0;
 					const int firstMore = (int)mColumns.size() - 1;
 					if (more > 0)
 					{
@@ -2404,6 +2405,13 @@ namespace n3ds
 						for (int k = 0; k < 3; ++k)
 							ring(ledgeX, pit.mSurface + 14 + k * 28);
 						++mAct.mTreasures;
+					}
+					else if (isChasm && pit.mSurface + 180 < NUM_ROWS * PIECE - 48)
+					{
+						// Whoever jumps past the hook gets a second chance
+						const int low = (pit.mSurface + 176) & ~15;
+						addPlatform(firstMore, 2, low);
+						addObject((firstMore + 1) * PIECE - 84, low - 8, SPRING, YELLOW_UP);
 					}
 					if (shape == Pit::Shape::GAP || shape == Pit::Shape::LEDGE)
 						ringsInTheAir(middle, pit.mSurface - 72, pit.mToX - pit.mFromX);
@@ -7822,7 +7830,7 @@ namespace n3ds
 				}
 			}
 
-			Act tryBuild(const Theme& theme, uint32_t seed, uint32_t blueprint, const Zone& zone, const Weaver& weaver, int newColumns, int& length, bool hasArena, bool isDuel = false)
+			Act tryBuild(const Theme& theme, uint32_t seed, uint32_t blueprint, const Zone& zone, const Weaver& weaver, int newColumns, int& length, bool hasArena, bool isDuel = false, bool hasChasms = false)
 			{
 				Act act;
 				act.mIsDuel = isDuel;
@@ -7937,6 +7945,7 @@ namespace n3ds
 				}
 				size_t next = 0;
 				int pitsLeft = random.between(2, 4);
+				int chasmsLeft = hasChasms ? 2 : 0;
 				int slidesLeft = random.chance(theme.mStyle.mSlide) ? 2 : 1;
 				int trapPart = random.chance(75) ? random.get(NUM_PARTS) : -1;
 				Room lastRoom = Room::_NUM;
@@ -7965,7 +7974,12 @@ namespace n3ds
 						lastRoom = room;
 						builder.build(room);
 						builder.rest(1);
-						if (pitsLeft > 0 && random.chance(40) && builder.addPit((Pit::Shape)random.get((int)Pit::Shape::_NUM)))
+						if (chasmsLeft > 0 && builder.mY < builder.getLowest() - 200 && random.chance(60) && builder.addPit(Pit::Shape::CHASM, 3))
+						{
+							--chasmsLeft;
+							builder.rest(3);			// Whoever comes flying off the zipline needs some room
+						}
+						else if (pitsLeft > 0 && random.chance(40) && builder.addPit((Pit::Shape)random.get((int)Pit::Shape::_NUM)))
 						{
 							--pitsLeft;
 							if (random.chance(35))
@@ -8649,7 +8663,7 @@ namespace n3ds
 			int length = 92;
 			for (uint32_t tries = 0; tries < 40; ++tries)
 			{
-				Act act = tryBuild(theme, seed + tries * 0x9e3779b9u, seed + (tries / 6) * 0x9e3779b9u, zone, weaver, newColumns, length, wishes.mHasArena, wishes.mIsDuel);
+				Act act = tryBuild(theme, seed + tries * 0x9e3779b9u, seed + (tries / 6) * 0x9e3779b9u, zone, weaver, newColumns, length, wishes.mHasArena, wishes.mIsDuel, isSnow(theme) && !wishes.mIsDuel && tries < 24);
 				clearMovingSand(act, zone);
 				// Where the ground goes down and the middle route straight on, that's a way to get there as well
 				const int waysToMiddle = act.mWaysUp[0] + std::min(act.mForks, 2);
@@ -8660,6 +8674,8 @@ namespace n3ds
 					newColumns = newColumns * 3 / 4;		// Too many different pieces
 					continue;
 				}
+				if (isSnow(theme) && !act.mIsDuel && !snowzone::addCables(act, seed))
+					continue;
 				act.mSeed = seed;
 				act.mName = getName(theme, (wishes.mNameSeed != 0) ? wishes.mNameSeed : seed);
 				return act;

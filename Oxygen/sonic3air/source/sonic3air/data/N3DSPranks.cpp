@@ -2733,6 +2733,7 @@ namespace n3ds
 			void end();
 
 			// Returns whether he's at it
+			bool gIsArson = false;			// He sets Angel Island on fire. That's not his fight yet, just him
 			bool updateBossVisit(bool inLevel)
 			{
 				if (wawarioboss::isRunning())
@@ -2770,8 +2771,10 @@ namespace n3ds
 				gBossDoneIn = emu().readMemory16(0xfffffe10);
 				// With his own mode on, nobody has to send him
 				const bool isMode = features::isOn(features::Feature::WAWARIO_MODE);
+				gIsArson = false;
 				if ((!gBossVisit.mActive && !isMode) || !inLevel)
 					return false;
+				gIsArson = wawarioboss::updateArson();
 				// (In the Doomsday Zone, it's always the zone itself that does the flying, and at the end of Marble Garden, Tails does)
 				const bool getsCarried = (emu().readMemory8(0xfffffe10) == 0x0c || emu().readMemory16(0xfffffe10) == 0x0201);
 				const uint8 locks = emu().readMemory8(0xffffb02e) & (getsCarried ? 0x80 : 0xff);
@@ -3959,6 +3962,8 @@ namespace n3ds
 				wawarioboss::draw();
 				return;
 			}
+			if (gIsArson)
+				wawarioboss::drawArson();
 			if (gExtra.mActive)
 			{
 				if (gExtra.mStarted)
@@ -4097,6 +4102,8 @@ namespace n3ds
 				wawarioboss::render(drawer, width, height);
 				return;
 			}
+			if (playing && gIsArson)
+				wawarioboss::renderArson(drawer, width, height);
 			if (playing && gExtra.mActive && gExtra.mStarted)
 			{
 				wawarioland::renderChase(drawer, width, height);

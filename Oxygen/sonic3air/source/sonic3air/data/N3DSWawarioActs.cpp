@@ -239,7 +239,12 @@ namespace n3ds
 					const float way = toRight ? 1.0f : -1.0f;
 					const float comes = saturate((float)(fight.mTicks - 24) / 26.0f);
 					const Vec2f cannon(fight.mWay - way * 110.0f * (1.0f - comes), stage.mFloor - 14.0f);
-					const Vec2f muzzle = cannon + Vec2f(way * 40.0f, -14.0f);
+					// Its mouth sits on the ball at the front, and turns around it: up for the garlic, almost level for him
+					const float level = (fight.mPart >= 2) ? saturate((float)((fight.mPart == 2) ? fight.mPartTicks : 60) / 24.0f) : 0.0f;
+					const float up = 0.70f - 0.52f * level;
+					const Vec2f barrel(way * std::cos(up), -std::sin(up));
+					const Vec2f ball = cannon + Vec2f(way * 23.0f, 0.0f);
+					const Vec2f muzzle = ball + barrel * 40.0f;
 					static float recoil = 0.0f;
 					recoil *= 0.85f;
 					switch (fight.mPart)
@@ -320,6 +325,9 @@ namespace n3ds
 							}
 							break;
 					}
+					// Several of them make a barrel. What's put first is in front
+					for (int k = 0; k < 3; ++k)
+						put(loot::CANNON_MOUTH, ball + barrel * (33.0f - 6.0f * (float)k) - Vec2f(way * recoil, 0.0f), -way * up, 1.4f - 0.1f * (float)k, (fight.mPart != 3), toRight);
 					put(loot::CANNON, cannon - Vec2f(way * recoil, 0.0f), 0.0f, 1.3f, (fight.mPart != 3), toRight);
 				}
 

@@ -46,6 +46,7 @@ namespace n3ds
 			SHIELD_FIRE0, SHIELD_FIRE1, SHIELD_FIRE2, SHIELD_FIRE3,		// Not from a boss, but he takes what he gets
 			SHIELD_BOLT0, SHIELD_BOLT1, SHIELD_BOLT2,
 			SHIELD_BUBBLE0, SHIELD_BUBBLE1, SHIELD_BUBBLE2,			// The last one is flat
+			CANNON_MOUTH,							// Its open side to the left
 			END
 		};
 

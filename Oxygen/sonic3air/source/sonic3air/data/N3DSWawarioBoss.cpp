@@ -1446,22 +1446,57 @@ namespace n3ds
 								playSound(0x33);
 							break;
 						}
-						const int blows = fight.mTicks - 46;
+						// Once, then he takes another breath, and blows wherever they are by then
+						const int FIRST = 104 + mood * 16, PAUSE = 30, SECOND = 84;
+						int blows = fight.mTicks - 46;
+						if (blows >= FIRST && blows < FIRST + PAUSE)
+						{
+							if (blows == FIRST)
+							{
+								shout("AND NOW WITH EXTRA CHILI!", 50);
+								faceThem();
+							}
+							if (blows % 9 == 0)
+								playSound(0x33);
+							break;
+						}
+						const bool isOver = (blows > FIRST + PAUSE + SECOND);
+						if (blows >= FIRST)
+							blows -= FIRST + PAUSE;
 						if (blows % 6 == 0)
 							playSound(0x4e);
-						// From up high down to the floor, and up again
-						const float angle = -0.95f + 1.15f * std::fabs(std::sin((float)blows * 0.026f));
-						const Vec2f direction(std::cos(angle) * (fight.mToRight ? 1.0f : -1.0f), std::sin(angle));
-						const Vec2f mouth = fight.mPosition + Vec2f(fight.mToRight ? 22.0f : -22.0f, -34.0f) * fight.mSize;
-						if (blows % 3 == 0)
-							addDanger(Thing::Kind::PUFF, bossloot::FIRE0 + dice(3), mouth, direction * (7.5f + roll() * 2.0f), 0.8f + roll() * 0.5f);
+						// From up high down to the floor, and up again, and he comes closer all the time
+						const float way = fight.mToRight ? 1.0f : -1.0f;
+						if (std::fabs(character.x - fight.mPosition.x) > 60.0f)
+							moveOnFloor(way * (0.8f + 0.35f * (float)mood));
+						const float angle = -0.95f + 1.27f * std::fabs(std::sin((float)blows * 0.030f));
+						const Vec2f direction(std::cos(angle) * way, std::sin(angle));
+						const Vec2f mouth = fight.mPosition + Vec2f(way * 22.0f, -34.0f) * fight.mSize;
+						const float reach = std::min((float)blows * 7.0f, 155.0f + 12.0f * (float)mood);
+						if (blows % 2 == 0)
+							addDanger(Thing::Kind::PUFF, bossloot::FIRE0 + dice(3), mouth, direction * (11.0f + roll() * 2.5f), 0.9f + roll() * 0.5f);
+						// Where it touches the floor, it goes on burning for a while
+						if (direction.y > 0.12f && blows % 13 == 0)
+						{
+							const float far = 34.0f * fight.mSize / direction.y;
+							const float x = mouth.x + direction.x * far;
+							if (far < reach && x > left && x < right)
+								addDanger(Thing::Kind::FIRE, bossloot::FIRE0, Vec2f(x, getFloor(x)), Vec2f(), 0.65f);
+						}
 						const Vec2f away = character - mouth;
 						const float along = away.x * direction.x + away.y * direction.y;
 						const float beside = std::fabs(away.x * direction.y - away.y * direction.x);
-						if (along > 0.0f && along < std::min((float)blows * 7.0f, 120.0f) && beside < 9.0f + along * 0.12f)
+						if (along > 0.0f && along < reach && beside < 9.0f + along * 0.13f)
 							hurt(fight.mPosition.x);
-						if (blows > 122 + mood * 30)
+						if (isOver)
 						{
+							// What was left of the chili. Slow enough to jump over
+							for (int k = 0; k <= std::min(mood, 2); ++k)
+							{
+								addDanger(Thing::Kind::FLIES, bossloot::FIREBALL, mouth, Vec2f(way * (3.4f + (float)k * 1.3f), 0.5f - (float)k * 0.9f), 1.3f);
+								if (!gThings.empty() && gThings.back().mKind == Thing::Kind::FLIES)
+									gThings.back().mPointsAhead = true;
+							}
 							shout("BUUUURP! 'SCUSE ME!", 60);
 							enter(Move::BONKS);
 						}
@@ -2163,7 +2198,7 @@ namespace n3ds
 						case Thing::Kind::FIRE:
 						{
 							const float size = thing.mSize * std::min((float)thing.mAge / 6.0f, 1.0f) * saturate((float)(96 - thing.mAge) / 12.0f);
-							const uint8 picture = bossloot::FIRE0 + (thing.mAge / 4 + roundToInt(x)) % 3;
+							const uint8 picture = bossloot::FIRE0 + (thing.mAge / 4 + std::abs(roundToInt(x))) % 3;
 							drawPicture(picture, Vec2f(x, y - (float)bossloot::getSize(picture).y * 0.5f * size), 0.0f, std::max(size, 0.1f), Color::WHITE, 0x9e27);
 							break;
 						}
@@ -2640,6 +2675,149 @@ namespace n3ds
 				const int y = (fight.mMove == Move::HOVERS || fight.mMove == Move::BARGES_IN) ? 60 : roundToInt(fight.mPosition.y - camera.y - 66.0f * fight.mSize) + top - 12;
 				printLoud(gLine, clamp(roundToInt(x), side, std::max(width - side, side)) + shake, clamp(y, 44 + top, height - 40), Color(1.0f, 0.85f, 0.25f, saturate((float)gLineTicks / 8.0f)), 5);
 			}
+		}
+
+		// ----- Angel Island burns. It was him, this time
+
+		namespace
+		{
+			// The machine that sets the jungle on fire, and flies off once it burns
+			const uint32 FIRE_STARTER = 0x0684ec, FIRE_STARTER_LEAVES = 0x068690;
+
+			struct Arson
+			{
+				bool mIsThere = false;
+				bool mBlows = false;
+				Vec2f mPosition;
+				uint8 mPicture = 0;
+				const char* mLine = nullptr;
+				int mLineTicks = 0;
+				int mTicks = 0;
+				int mLastPart = 0;
+			};
+			Arson gArson;
+
+			void sayAsArsonist(const char* text, int ticks)
+			{
+				gArson.mLine = text;
+				gArson.mLineTicks = ticks;
+			}
+		}
+
+		bool updateArson()
+		{
+			Arson& arson = gArson;
+			arson.mIsThere = arson.mBlows = false;
+			arson.mLineTicks = std::max(arson.mLineTicks - 1, 0);
+			if (emu().readMemory8(0xfffffe10) == 0x00)
+			{
+				for (int k = 0; k < NUM_SLOTS; ++k)
+				{
+					const uint32 slot = FIRST_SLOT + (uint32)k * SLOT_SIZE;
+					const uint32 code = emu().readMemory32(slot);
+					if (code != FIRE_STARTER && code != FIRE_STARTER_LEAVES)
+						continue;
+					// Everything's told by how far the machine is, so he's never out of step with it
+					const uint8 state = emu().readMemory8(slot + 0x05);
+					const int left = (int16)emu().readMemory16(slot + 0x2e);
+					const bool leaves = (code == FIRE_STARTER_LEAVES);
+					if (!leaves && state < 0x06)
+						break;
+					const bool arrives = (!leaves && state == 0x06);
+					const int part = leaves ? 3 : arrives ? 1 : 2;
+					// Down he comes, while it's still flying in
+					const int LANDS = 78;
+					if (arrives && left > LANDS + 34)
+						break;
+					const float fall = arrives ? std::max((float)(left - LANDS), 0.0f) : 0.0f;
+					arson.mIsThere = true;
+					arson.mPosition = Vec2f((float)emu().readMemory16(slot + 0x10) + 4.0f, (float)emu().readMemory16(slot + 0x14) - 18.0f - fall * (4.0f + fall * 0.16f));
+					if (part != arson.mLastPart)
+					{
+						arson.mTicks = 0;
+						arson.mLastPart = part;
+						if (part == 2)
+							sayAsArsonist("YOU CALL THAT A FIRE?", 60);
+						else if (part == 3)
+							sayAsArsonist("WAWAWA! WARM ENOUGH NOW?!", 90);
+					}
+					++arson.mTicks;
+					if (arrives)
+					{
+						arson.mPicture = (fall > 0.0f) ? props::WAWARIO_JUMP : ((left / 8) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
+						if (left == LANDS)
+						{
+							playSound(0x5d);
+							sayAsArsonist("MOVE OVER, TOASTER! MY TURN!", 76);
+						}
+					}
+					else if (part == 2 && arson.mTicks < 44)
+					{
+						arson.mPicture = ((arson.mTicks / 6) & 1) ? props::WAWARIO_INHALE : props::WAWARIO_GRAB1;
+						if (arson.mTicks % 11 == 0)
+							playSound(0x33);
+					}
+					else
+					{
+						arson.mPicture = props::WAWARIO_BREATH;
+						arson.mBlows = true;
+						if (arson.mTicks % 7 == 0)
+							playSound(0x4e);
+					}
+					return true;
+				}
+			}
+			// Not to somebody who didn't make it out of there
+			if (emu().readMemory8(0xffffb005) != 0x02)
+				arson.mLastPart = 0;
+			if (arson.mLastPart == 3 && arson.mLineTicks == 0)
+				sayAsArsonist("OOPS. WAS THAT YOUR JUNGLE?", 130);
+			arson.mLastPart = 0;
+			arson.mTicks = 0;
+			return (arson.mLineTicks > 0);
+		}
+
+		void drawArson()
+		{
+			const Arson& arson = gArson;
+			if (!arson.mIsThere)
+				return;
+			drawHim(arson.mPosition, arson.mPicture, true, 1.0f, Color::WHITE, 0x9e29);
+			if (!arson.mBlows)
+				return;
+			// Over all of the trees, up and down
+			const int NUM_FLAMES = 26, TRAVELS = 34;
+			const int blows = arson.mTicks + ((arson.mLastPart == 3) ? 200 : 0);
+			const Vec2f mouth = arson.mPosition + Vec2f(-22.0f, -34.0f);
+			for (int k = 0; k < NUM_FLAMES; ++k)
+			{
+				const int age = (blows + k * TRAVELS / NUM_FLAMES) % TRAVELS;
+				if (arson.mLastPart == 2 && age > arson.mTicks - 44)
+					continue;
+				const float angle = 0.42f + 0.32f * std::sin((float)(blows - age) * 0.045f) + (float)((k * 7) % 5 - 2) * 0.035f;
+				const float far = (float)age * (6.6f + (float)((k * 3) % 4) * 0.5f);
+				const Vec2f position = mouth + Vec2f(-std::cos(angle), std::sin(angle)) * far;
+				drawPicture(bossloot::FIRE0 + (age / 3 + k) % 3, position, std::atan2(std::sin(angle), -std::cos(angle)) + 1.5708f, 0.35f + (float)age * 0.03f, Color(1.0f, 1.0f, 1.0f, saturate((float)(TRAVELS - age) / 14.0f)), 0x9e2a);
+			}
+		}
+
+		void renderArson(Drawer& drawer, int width, int height)
+		{
+			const Arson& arson = gArson;
+			if (arson.mLineTicks <= 0 || nullptr == arson.mLine)
+				return;
+			Font& font = global::mOxyfontRegular;
+			const int top = (height - VideoOut::instance().getScreenHeight()) / 2;
+			const int side = font.getWidth(arson.mLine) / 2 + 6;
+			const int shake = ((arson.mLineTicks / 2) & 1) ? 1 : -1;
+			const Vec2f camera = getCamera();
+			const int x = arson.mIsThere ? clamp(roundToInt(arson.mPosition.x - camera.x), side, std::max(width - side, side)) : width / 2;
+			const int y = arson.mIsThere ? clamp(roundToInt(arson.mPosition.y - camera.y) - 78 + top, 44 + top, height - 40) : 70 + top;
+			const float alpha = saturate((float)arson.mLineTicks / 12.0f);
+			const Recti rect(x + shake - 150, y, 300, 14);
+			for (int k = 0; k < 4; ++k)
+				drawer.printText(font, rect + Vec2i((k & 1) ? 1 : -1, (k & 2) ? 1 : -1), arson.mLine, 5, Color(0.25f, 0.05f, 0.0f, alpha));
+			drawer.printText(font, rect, arson.mLine, 5, Color(1.0f, 0.85f, 0.25f, alpha));
 		}
 
 		void stop()

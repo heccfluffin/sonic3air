@@ -26,6 +26,9 @@
 #include "oxygen/application/EngineMain.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 
+#include <3ds.h>
+#include <atomic>
+
 
 namespace n3ds
 {
@@ -228,6 +231,14 @@ namespace n3ds
 				}
 			}
 
+			const RomSprite SPRING = { { { ArtLoad::Type::NEMESIS, 0x1927fe, 0x9280 } }, 0x0a8b7c, { { 0x02375c, 0x04a4, 0 } } };
+			struct Spring
+			{
+				Bitmap mBitmap;
+				Vec2i mOrigin;
+			};
+			Spring gSpring;
+
 			void paintProps(Painter paint, int map, int room, const Bitmap& bitmap, int bodyY)
 			{
 				const bool isShip = (map == 0);
@@ -422,10 +433,9 @@ namespace n3ds
 					{
 						const int x = shaft.mSpringX - left;
 						// One of the game's own
-						const RomSprite spring = { { { ArtLoad::Type::NEMESIS, 0x1927fe, 0x9280 } }, 0x0a8b7c, { { 0x02375c, 0x04a4, 0 } } };
-						Bitmap picture;
-						Vec2i origin;
-						if (romsprites::draw(spring, false, picture, &origin))
+						const Bitmap& picture = gSpring.mBitmap;
+						const Vec2i origin = gSpring.mOrigin;
+						if (!picture.empty())
 						{
 							for (int y = 0; y < picture.getHeight(); ++y)
 							{
@@ -526,6 +536,7 @@ namespace n3ds
 		{
 			mStep = 0;
 			mMapStep = 0;
+			mIsPainting = false;
 			mFailed = false;
 			rides::release();
 			for (auto& column : mColumns)
@@ -567,7 +578,7 @@ namespace n3ds
 			return std::min((mStep + mMapStep * 4) * 100 / ((int)getMapArt(mMap).mNumBatches * 4 + MAX_PLAYERS * 2 + 90), 100);
 		}
 
-		void Art::finishRoom(int room, const Bitmap& bitmap, int fromY, int bodyY)
+		bool Art::finishRoom(int room, const Bitmap& bitmap, int fromY, int bodyY)
 		{
 			std::unique_ptr<DrawerTexture>& column = mColumns[room % ATLAS_COLUMNS];
 			const int height = H * ((getMap().getNumRooms() + ATLAS_COLUMNS - 1) / ATLAS_COLUMNS);
@@ -578,16 +589,23 @@ namespace n3ds
 			}
 			Bitmap& target = column->accessBitmap();
 			const int top = room / ATLAS_COLUMNS * H;
-			for (int y = 0; y < H; ++y)
+			if (!mIsPainting)
 			{
-				for (int x = 0; x < W; ++x)
-					target.setPixel(x, top + y, bitmap.getPixel(x, fromY + y) | 0xff000000);
+				for (int y = 0; y < H; ++y)
+				{
+					for (int x = 0; x < W; ++x)
+						target.setPixel(x, top + y, bitmap.getPixel(x, fromY + y) | 0xff000000);
+				}
+				if (getMap().hasRoom(room))
+					paintProps(Painter { target, 0, top }, mMap, room, bitmap, bodyY);
+				mPaintProgress = rides::Progress();
+				mIsPainting = true;
 			}
-			if (getMap().hasRoom(room))
-				paintProps(Painter { target, 0, top }, mMap, room, bitmap, bodyY);
-			rides::paint(target, top, room);
-
+			if (!rides::paint(target, top, room, mPaintProgress))
+				return false;
+			mIsPainting = false;
 			column->bitmapUpdated();
+			return true;
 		}
 
 		int Art::getCostume(const guests::Look& look)
@@ -657,7 +675,77 @@ namespace n3ds
 				return;
 			mMap = map;
 			mMapStep = 0;
+			mIsPainting = false;
 			mRepairs.clear();
+		}
+
+		namespace
+		{
+			// Unpacking a zone takes a moment, so that's done on the side
+			struct Unpacking
+			{
+				int mMap = 0, mStep = 0;
+				uint8 mZone = 0, mAct = 0;
+				std::vector<romsprites::LevelPiece> mPieces;
+				Vec2i mSize;
+				uint32 mEmpty = 0;
+				Bitmap mBitmap;
+				bool mIsFine = false;
+				std::atomic<bool> mIsDone { false };
+				Thread mThread = nullptr;
+				int mNextRoom = 0;
+				uint32 mRides = 0;				// Their pictures, too
+
+				~Unpacking()
+				{
+					if (nullptr != mThread)
+					{
+						threadJoin(mThread, U64_MAX);
+						threadFree(mThread);
+					}
+				}
+			};
+			std::unique_ptr<Unpacking> gUnpacking;
+
+			void unpackFunc(void* argument)
+			{
+				Unpacking& work = *static_cast<Unpacking*>(argument);
+				work.mIsFine = romsprites::drawLevelPieces(work.mZone, work.mAct, &work.mPieces[0], work.mPieces.size(), work.mSize.x, work.mSize.y, work.mBitmap, work.mEmpty);
+				if (work.mStep == 0)
+				{
+					rides::unpack(work.mRides);
+					if (gSpring.mBitmap.empty())
+						romsprites::draw(SPRING, false, gSpring.mBitmap, &gSpring.mOrigin);
+				}
+				work.mIsDone = true;
+			}
+
+			// True as soon as it's there
+			bool unpack(int map, int step, uint8 zone, uint8 act, const std::vector<romsprites::LevelPiece>& pieces, int width, int height, uint32 empty)
+			{
+				if (gUnpacking && !gUnpacking->mIsDone)
+					return false;
+				if (gUnpacking && gUnpacking->mMap == map && gUnpacking->mStep == step)
+					return true;
+				gUnpacking.reset(new Unpacking());		// Whatever was there was for another map
+				Unpacking& work = *gUnpacking;
+				work.mMap = map;
+				work.mStep = step;
+				work.mZone = zone;
+				work.mAct = act;
+				work.mPieces = pieces;
+				work.mSize = Vec2i(width, height);
+				work.mEmpty = empty;
+				work.mRides = rides::getKinds();
+				s32 priority = 0x30;
+				svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
+				work.mThread = threadCreate(unpackFunc, &work, 0x20000, priority + 1, 2, false);
+				if (nullptr == work.mThread)
+					work.mThread = threadCreate(unpackFunc, &work, 0x20000, priority + 1, -2, false);
+				if (nullptr == work.mThread)
+					unpackFunc(&work);
+				return false;
+			}
 		}
 
 		bool Art::prepareRooms()
@@ -669,8 +757,13 @@ namespace n3ds
 			{
 				std::unique_ptr<Picture> sky(new Picture());
 				Bitmap& bitmap = sky->mTexture.accessBitmap();
-				if (!romsprites::drawLevelPieces(art.mSkyZone, art.mSkyAct, art.mSky, 1, 512, 128, bitmap))
+				if (!unpack(mMap, 0, art.mSkyZone, art.mSkyAct, std::vector<romsprites::LevelPiece>(art.mSky, art.mSky + 1), 512, 128, 0xff000000))
+					return true;
+				if (!gUnpacking->mIsFine)
 					return false;
+				bitmap = gUnpacking->mBitmap;
+				gUnpacking.reset();
+				rides::finish();
 				int width = 512;
 				if (art.mHasStars)
 				{
@@ -715,43 +808,67 @@ namespace n3ds
 				return true;
 			}
 			const MapArt::Batch& batch = art.mBatches[mMapStep - 1];
-			Bitmap bitmap;
 			// And what the hills are made of, below the rooms
 			const int bodyY = H * batch.mNumRooms;
 			std::vector<romsprites::LevelPiece> pieces(batch.mPieces, batch.mPieces + batch.mCount);
 			pieces.push_back(getBody(batch.mZone, batch.mAct));
 			pieces.back().mTarget = Recti(0, bodyY, 128, 128);
-			if (!romsprites::drawLevelPieces(batch.mZone, batch.mAct, &pieces[0], pieces.size(), W, bodyY + 128, bitmap, 0xff100818))
+			if (!unpack(mMap, mMapStep, batch.mZone, batch.mAct, pieces, W, bodyY + 128, 0xff100818))
+				return true;
+			if (!gUnpacking->mIsFine)
 				return false;
-			if (art.mHasStars && batch.mZone == art.mSkyZone && batch.mAct == art.mSkyAct)
+			Bitmap& bitmap = gUnpacking->mBitmap;
+			int& room = gUnpacking->mNextRoom;
+			if (room == 0 && art.mHasStars && batch.mZone == art.mSkyZone && batch.mAct == art.mSkyAct)
 				paintStars(bitmap, 130 * batch.mNumRooms);
-			for (int k = 0; k < batch.mNumRooms; ++k)
-				finishRoom(batch.mRooms[k], bitmap, k * H, bodyY);
-			++mMapStep;
-			if (mMapStep > (int)art.mNumBatches)
+			if (room < batch.mNumRooms)
 			{
-				// What's in the gaps
-				rides::prepare();
-				mGapsWithRide = 0;
-				for (int room = 0; room < getMap().getNumRooms(); ++room)
-				{
-					if (!getMap().isSky(room) || !rides::isCrossed(room))
-						continue;
-					mGapsWithRide |= 1u << room;
-					std::unique_ptr<DrawerTexture>& column = mColumns[room % ATLAS_COLUMNS];
-					if (!column)
-						continue;
-					Bitmap& target = column->accessBitmap();
-					for (int y = 0; y < H; ++y)
-					{
-						for (int x = 0; x < W; ++x)
-							target.setPixel(x, room / ATLAS_COLUMNS * H + y, 0);
-					}
-					rides::paint(target, room / ATLAS_COLUMNS * H, room);
-					column->bitmapUpdated();
-				}
+				if (finishRoom(batch.mRooms[room], bitmap, room * H, bodyY))		// One at a time, so that nothing stutters
+					++room;
+				return true;
 			}
+			gUnpacking.reset();
+			++mMapStep;
+			mGapStep = 0;
+			mGapsWithRide = 0;
 			return true;
+		}
+
+		void Art::prepareGaps()
+		{
+			// What's in the gaps, one at a time, too
+			while (mGapStep < getMap().getNumRooms())
+			{
+				const int room = mGapStep;
+				if (!mIsPainting && (!getMap().isSky(room) || !rides::isCrossed(room)))
+				{
+					++mGapStep;
+					continue;
+				}
+				mGapsWithRide |= 1u << room;
+				std::unique_ptr<DrawerTexture>& column = mColumns[room % ATLAS_COLUMNS];
+				if (!column)
+				{
+					++mGapStep;
+					continue;
+				}
+				Bitmap& target = column->accessBitmap();
+				const int top = room / ATLAS_COLUMNS * H;
+				if (!mIsPainting)
+				{
+					for (int y = 0; y < H; ++y)
+						memset(target.getPixelPointer(0, top + y), 0, W * sizeof(uint32));
+					mPaintProgress = rides::Progress();
+					mIsPainting = true;
+				}
+				if (!rides::paint(target, top, room, mPaintProgress))
+					return;
+				mIsPainting = false;
+				++mGapStep;
+				column->bitmapUpdated();
+				return;
+			}
+			++mMapStep;
 		}
 
 		void Art::prepareParts()
@@ -966,6 +1083,12 @@ namespace n3ds
 			{
 				mFailed = !prepareRooms();
 				return !mFailed;
+			}
+			if (mMapStep == (int)getMapArt(mMap).mNumBatches + 1)
+			{
+				useMap(mMap);
+				prepareGaps();
+				return true;
 			}
 			const int step = mStep++;
 			if (step == 0)

@@ -120,6 +120,28 @@ namespace n3ds
 			int mBottom = 0;
 		};
 
+		struct Cable				// Only in the snow zone: something to ride on, see "N3DSMadeRides"
+		{
+			enum class Kind : uint8_t { ZIPLINE = 0, CHAIRS };		// One goes down, the other one up
+			struct Post { int mX = 0, mTop = 0, mFoot = 0; };
+			Kind mKind = Kind::ZIPLINE;
+			int mFromX = 0, mFromY = 0;		// Of the cable itself; it always goes to the right
+			int mToX = 0, mToY = 0;
+			int mSag = 0;					// How far it hangs down in the middle
+			int mStart = 20;				// So far from its start is where the trolley waits
+			std::vector<Post> mPosts;		// The first and the last one are where people get on and off
+
+			float getY(float x) const
+			{
+				// The chairs go straight ahead for a bit at both ends, so there's time to get on and off
+				const float level = (mKind == Kind::CHAIRS) ? 72.0f : 0.0f;
+				const float share = std::max(0.0f, std::min((x - (float)mFromX - level) / ((float)(mToX - mFromX) - level * 1.5f), 1.0f));
+				return (float)mFromY + (float)(mToY - mFromY) * share + (float)mSag * 4.0f * share * (1.0f - share);
+			}
+		};
+		// How far below the cable: the handle to hold on to, how much its chain adds to that while somebody rides, and the seat of a chair
+		static const int CABLE_HANDLE = 25, CABLE_CHAIN = 40, CABLE_SEAT = 54;
+
 		struct Lift					// One of the game's objects that starts when stepping on it, but wouldn't stop
 		{
 			int mX = 0;
@@ -139,7 +161,7 @@ namespace n3ds
 			int mFromX = 0, mToX = 0;
 			int mSurface = 0;
 			int mSignX = 0, mSignY = 0;		// Robotnik recommends to jump in...
-			enum class Shape : uint8_t { GAP = 0, STEPS, BALLOONS, LEDGE, _NUM };
+			enum class Shape : uint8_t { GAP = 0, STEPS, BALLOONS, LEDGE, _NUM, CHASM = _NUM };		// The last one is far too wide to jump: Frostpine's ziplines go across
 			Shape mShape = Shape::GAP;		// Steps or balloons to get across, or something to find down there
 			bool mIsBottomless = true;
 			bool mIsHonest = false;			// ... and sometimes he's even right
@@ -178,6 +200,7 @@ namespace n3ds
 			int mWayKinds[NUM_WAYS] = {};
 			std::vector<Whirlwind> mWhirlwinds;
 			std::vector<Lift> mLifts;
+			std::vector<Cable> mCables;		// From left to right
 			std::vector<Ramp> mRamps;
 			std::vector<Pool> mPools;
 			std::vector<Pit> mPits;

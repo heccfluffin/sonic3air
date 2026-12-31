@@ -41,6 +41,10 @@ namespace n3ds
 		// What stands around there
 		void addDecors(madeact::Act& act, uint32_t seed, madeact::Act::Snow look);
 
+		// Ziplines and ski lifts, wherever there's a free way for them. Nobody needs them to get to the goal
+		bool addCables(madeact::Act& act, uint32_t seed);		// False if there's a chasm that nobody could get across
+		int getChainRoom(const madeact::Act& act, const madeact::Cable& cable, int x);		// How much of a zipline's chain can be out there, up to CABLE_CHAIN
+
 		struct Picture
 		{
 			int mWidth = 0, mHeight = 0;

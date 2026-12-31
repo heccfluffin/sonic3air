@@ -1,0 +1,1176 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#include "oxygen/pch.h"
+
+#if defined(PLATFORM_3DS)
+
+#include "oxygen/platform/3ds/N3DSPineZone.h"
+#include "oxygen/platform/3ds/N3DSZonePainter.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+
+namespace n3ds
+{
+	namespace pinezone
+	{
+		using snowzone::Canvas;
+		using snowzone::Dice;
+		using snowzone::Layer;
+		using snowzone::Picture;
+
+		namespace
+		{
+			// A color like the Mega Drive can show it: eight steps each
+			uint32_t md(int r, int g, int b)  { return snowzone::rgb(r * 255 / 7, g * 255 / 7, b * 255 / 7); }
+
+			// ----- The land -----
+
+			// 1 to 4 and 9: snow, from the light to the shade. 11 and 5 to 8: the rocks. The last four change all the time on their own: only for what twinkles
+			const uint16_t FOREST_COLORS[16] = { 0x000, 0xeee, 0xeec, 0xeca, 0xe86, 0x86a, 0x646, 0x424, 0x202, 0xa42, 0x824, 0xaac, 0x0e8, 0x2ea, 0xe62, 0xe40 };
+			const uint16_t CAVE_COLORS[16] =   { 0x000, 0xeee, 0xeec, 0xec8, 0xe84, 0xc62, 0xa22, 0x802, 0x400, 0xe6a, 0xa26, 0xeae, 0x0e8, 0x2ea, 0xe62, 0xe40 };
+
+			// The same deep down in the ground: that's where the light doesn't get to
+			const uint16_t DARK_FOREST_COLORS[16] = { 0x000, 0xc86, 0xc86, 0xa64, 0x842, 0x624, 0x424, 0x202, 0x200, 0x622, 0x402, 0x646, 0x446, 0x446, 0xa42, 0xa42 };
+			const uint16_t DARK_CAVE_COLORS[16] =   { 0x000, 0xe84, 0xe84, 0xc62, 0xa42, 0x822, 0x602, 0x400, 0x200, 0x602, 0x604, 0xa46, 0xa42, 0xa42, 0xa42, 0xa42 };
+
+			const int TEXTURE = 64;
+
+			// Rocks, cut like stones in a ring: a flat face in the middle, and one more towards each neighbor. Where it points to decides about its light
+			struct Rock { int mX, mY; };
+			const Rock EARTH[] = { { 10, 8 }, { 33, 5 }, { 54, 12 }, { 21, 25 }, { 43, 27 }, { 62, 32 }, { 8, 41 }, { 30, 45 }, { 52, 49 } };
+			const Rock ICE[] = { { 12, 9 }, { 45, 5 }, { 29, 29 }, { 61, 33 }, { 8, 51 }, { 41, 53 } };
+
+			// How much there's space for: less and less of the light below the snow, of the snow, and of the rocks
+			const int SMALL = 3, TINY = 5;
+
+			// If there's no space for all of them, they start over after half the way, and in the end even downwards
+			const Rock SMALL_EARTH[] = { { 6, 4 }, { 21, 11 }, { 5, 23 }, { 26, 30 }, { 12, 42 }, { 29, 53 } };
+			const Rock TINY_EARTH[] = { { 9, 8 }, { 24, 23 } };
+			const Rock SMALL_ICE[] = { { 8, 8 }, { 24, 28 }, { 7, 46 }, { 25, 60 } };
+			const Rock TINY_ICE[] = { { 8, 9 }, { 23, 24 } };
+
+			std::vector<uint8_t> paintRocks(const Rock* some, int numSome, bool isCave, int simple)
+			{
+				std::vector<Rock> all;
+				for (int k = 0; k < 4; ++k)
+				{
+					if ((k & 1) > (simple >= SMALL ? 1 : 0) || (k >> 1) > (simple >= TINY ? 1 : 0))
+						continue;
+					for (int i = 0; i < numSome; ++i)
+						all.push_back(Rock { some[i].mX + (k & 1) * 32, some[i].mY + (k >> 1) * 32 });
+				}
+				const Rock* rocks = all.data();
+				const int count = (int)all.size();
+				std::vector<uint8_t> texture((size_t)(TEXTURE * TEXTURE), 8);
+				for (int y = 0; y < TEXTURE; ++y)
+				{
+					for (int x = 0; x < TEXTURE; ++x)
+					{
+						float nearest = 1e9f;
+						int offsetX = 0, offsetY = 0, best = 0;
+						for (int k = 0; k < count; ++k)
+						{
+							const int dx = (x - rocks[k].mX + 96) % TEXTURE - 32, dy = (y - rocks[k].mY + 96) % TEXTURE - 32;
+							const float distance = (float)(dx * dx + dy * dy);
+							if (distance < nearest)
+							{
+								nearest = distance;
+								offsetX = dx;
+								offsetY = dy;
+								best = k;
+							}
+						}
+						// How far it is to the border in the direction of each neighbor
+						float edge = 1e9f, whole = 1.0f, light = 0.0f;
+						float normalX = 0.0f, normalY = 0.0f;
+						for (int k = 0; k < count; ++k)
+						{
+							for (int around = 0; around < 9; ++around)
+							{
+								const int wayX = rocks[k].mX - rocks[best].mX + (around % 3 - 1) * TEXTURE, wayY = rocks[k].mY - rocks[best].mY + (around / 3 - 1) * TEXTURE;
+								if (wayX == 0 && wayY == 0)
+									continue;
+								const float length = std::sqrt((float)(wayX * wayX + wayY * wayY));
+								const float left = length * 0.5f - ((float)(offsetX * wayX + offsetY * wayY)) / length;
+								if (left < edge)
+								{
+									edge = left;
+									whole = length * 0.5f;
+									normalX = (float)wayX / length;
+									normalY = (float)wayY / length;
+									light = -normalX * 0.55f - normalY * 0.84f;
+								}
+							}
+						}
+						const float inside = edge / whole;			// 0 at the border, 1 in the middle
+						const bool isTable = (inside > (isCave ? 0.62f : 0.55f));
+						uint8_t color;
+						if (edge < 0.9f)
+							color = 8;
+						else if (isCave)
+						{
+							// Ice: the light goes right through it, so there's a bright corner on the dark side, too
+							if (isTable)
+								color = (offsetX * 2 + offsetY < -4) ? 3 : 4;
+							else
+								color = (light > 0.75f) ? 3 : (light > 0.2f) ? 4 : (light > -0.5f) ? 5 : 6;
+							if (light > 0.35f && edge < 2.0f)
+								color = 2;
+							// A bright corner, where the light comes out again
+							if (!isTable && light <= -0.5f && inside > 0.4f && normalX > 0.3f)
+								color = 5;
+							if (color == 6 && (offsetX & 1) == 0 && inside < 0.36f)
+								color = 7;
+							if ((simple < SMALL) ? (best == 4 || best == 2) : ((best % numSome) == 0))		// Some of them are darker, that's how one can see where the next one begins
+								color = (color == 3) ? 4 : (color == 4) ? 5 : (color == 5) ? 6 : (color == 6) ? 7 : color;
+							if (((simple < SMALL) ? (best == 3) : (simple < TINY && (best % numSome) == 2)) && color >= 3 && color <= 6)
+								color = (color == 3) ? 9 : (color == 6) ? 7 : 10;
+						}
+						else
+						{
+							if (isTable)
+								color = 6;
+							else
+								color = (light > 0.45f) ? 5 : (light > -0.35f) ? 6 : 7;
+							if (light > 0.45f && edge < 2.0f)
+								color = 11;
+							if (isTable && light > 0.45f && inside < 0.68f)
+								color = 5;
+							// The shade is made of lines
+							if (color == 7 && (offsetX & 1) == 0 && inside < 0.34f)
+								color = 8;
+							else if (color == 6 && !isTable && light < 0.0f && (offsetX % 3) == 0)
+								color = 7;
+						}
+						texture[(size_t)(y * TEXTURE + x)] = color;
+					}
+				}
+				return texture;
+			}
+
+			// How deep the snow goes: it hangs over the rocks in round flaps, and the shade in it is all lines from the top down
+			struct Flap { int mX, mHalf, mDepth; };
+			int getFlaps(int x, bool isCave)
+			{
+				static const Flap FOREST[] = { { 7, 9, 22 }, { 23, 9, 17 } };
+				static const Flap CAVE[] = { { 8, 9, 13 }, { 24, 9, 10 } };
+				float deepest = isCave ? 7.0f : 12.0f;
+				const float least = deepest;
+				for (int k = 0; k < 2; ++k)
+				{
+					const Flap& flap = isCave ? CAVE[k] : FOREST[k];
+					const int distance = std::abs(((x - flap.mX + 48) & 31) - 16);
+					if (distance < flap.mHalf)
+					{
+						const float across = (float)distance / (float)flap.mHalf;
+						deepest = std::max(deepest, least + ((float)flap.mDepth - least) * std::sqrt(1.0f - across * across));
+					}
+				}
+				return (int)(deepest + 0.5f);
+			}
+			const int8_t STREAKS[32] = { 0, 2, 5, 3, 1, 0, 1, 4, 2, 0, 3, 6, 4, 1, 0, 2, 1, 5, 2, 0, 1, 3, 1, 0, 4, 6, 3, 1, 2, 0, 1, 3 };
+
+			uint8_t getSnowColor(int x, int fromTop, int depth, bool isCave)
+			{
+				const int left = depth - fromTop;
+				const int streak = STREAKS[x & 31] * (isCave ? 2 : 3) / 3;
+				if (left <= 1)
+					return isCave ? 5 : 9;
+				if (left <= 2 + streak / 3)
+					return 4;
+				if (left <= 3 + streak)
+					return 3;
+				if (left <= 5 + streak + STREAKS[(x + 7) & 31] / 2)
+					return 2;
+				// Where the wind blew over it
+				if (fromTop == 0 && STREAKS[(x >> 1) & 31] >= 2)
+					return 2;
+				return 1;
+			}
+		}
+
+		const uint16_t* getColors(bool isCave, bool isDark)
+		{
+			return isDark ? (isCave ? DARK_CAVE_COLORS : DARK_FOREST_COLORS) : (isCave ? CAVE_COLORS : FOREST_COLORS);
+		}
+
+		std::vector<uint8_t> paintTexture(bool isCave, int simple)
+		{
+			if (!isCave)
+				return (simple >= TINY) ? paintRocks(TINY_EARTH, 2, false, simple) : (simple >= SMALL) ? paintRocks(SMALL_EARTH, 6, false, simple) : paintRocks(EARTH, 9, false, simple);
+			std::vector<uint8_t> texture = (simple >= TINY) ? paintRocks(TINY_ICE, 2, true, simple) : (simple >= SMALL) ? paintRocks(SMALL_ICE, 4, true, simple) : paintRocks(ICE, 6, true, simple);
+			if (simple >= SMALL)
+				return texture;
+			// What twinkles
+			static const int GLINTS[][2] = { { 7, 4 }, { 40, 1 }, { 36, 48 } };
+			for (const auto& glint : GLINTS)
+			{
+				texture[(size_t)(glint[1] * TEXTURE + glint[0])] = 1;
+				for (int k = -1; k <= 1; k += 2)
+				{
+					texture[(size_t)(glint[1] * TEXTURE + glint[0] + k)] = 1;
+					texture[(size_t)((glint[1] + k) * TEXTURE + glint[0])] = 1;
+				}
+			}
+			return texture;
+		}
+
+		// One pixel of the land, by how far it is to the open air
+		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isCave, int simple, const std::vector<uint8_t>& texture)
+		{
+			const int place = (simple == 2 || simple >= 4) ? (x & 15) : x;
+			const int snow = getFlaps(place, isCave);
+			if (fromTop < snow)
+				return getSnowColor(place, fromTop, snow, isCave);
+			if (fromBottom == 0 || fromSide == 0)
+				return 8;
+			// Its shadow
+			const int deep = fromTop - snow;
+			if (deep <= 1)
+				return 8;
+			if (fromBottom <= 2)
+				return 7;
+			if (fromSide <= 2)
+				return isLeftSide ? (isCave ? 3 : 5) : 7;
+			const uint8_t color = texture[(size_t)((y & (TEXTURE - 1)) * TEXTURE + (x & (TEXTURE - 1)))];
+			if (deep <= 3 && simple == 0)
+				return (color == 11 || color == 1) ? 5 : (color < 7) ? (uint8_t)std::max((int)color + 1, 6) : color;
+			return color;
+		}
+
+		// The ones to jump through from below: a log with snow on it, or a sheet of ice
+		uint8_t getSlabColor(int x, int fromTop, int fromSide, bool isCave)
+		{
+			const int snow = isCave ? 5 : (6 + (getFlaps(x, false) - 12) / 4);
+			if (fromTop < snow)
+				return getSnowColor(x, fromTop + (isCave ? 0 : 2), snow + (isCave ? 0 : 2), true);
+			const int down = fromTop - snow;
+			if (isCave)
+			{
+				const int thick = 9;
+				if (down < thick)
+				{
+					if (fromSide == 0 || down == thick - 1)
+						return 8;
+					// Faces, one leaning to the left and one to the right
+					const int across = x & 15, slope = down;
+					const uint8_t color = (across < slope) ? 5 : (across < 15 - slope) ? ((down < 2) ? 2 : 3) : 4;
+					return (across == slope) ? 1 : color;
+				}
+				return getHangingColor(x, down - thick, true);
+			}
+			const int thick = 17 - snow;
+			if (down < thick)
+			{
+				if (fromSide == 0 || down == 0 || fromTop == 16)
+					return 8;
+				static const uint8_t ROUND[11] = { 7, 11, 5, 5, 6, 6, 6, 7, 7, 7, 8 };
+				const uint8_t color = ROUND[std::min(fromTop - 6, 10)];
+				// Bark: long lines, and a branch that broke off
+				const int knotX = ((x + 8) & 63) - 32, knotY = fromTop - 12;
+				if (knotX * knotX + knotY * knotY * 2 < 14)
+					return (knotX * knotX + knotY * knotY * 2 < 5) ? 8 : (knotY < 0) ? 11 : 5;
+				const int line = (x + fromTop * 23) & 31;
+				return (line < 11 && (fromTop & 1) == 0 && color < 8) ? ((color == 11) ? 5 : (uint8_t)(color + 1)) : color;
+			}
+			const int hanging = down - thick;
+			return (hanging < 4 && STREAKS[x & 31] > hanging + 3) ? ((hanging < 2) ? 2 : 3) : 0;
+		}
+
+		// Icicles: in groups, not everywhere
+		uint8_t getHangingColor(int x, int down, bool isCave)
+		{
+			struct Icicle { int mX, mHalf, mLength; };
+			static const Icicle FOREST[] = { { 9, 3, 15 }, { 15, 2, 8 }, { 41, 2, 7 }, { 46, 3, 12 }, { 51, 2, 5 } };
+			static const Icicle CAVE[] = { { 5, 2, 9 }, { 11, 4, 24 }, { 18, 2, 13 }, { 37, 3, 17 }, { 43, 2, 8 }, { 55, 2, 11 } };
+			const int position = x & 63;
+			for (int k = 0; k < (isCave ? 6 : 5); ++k)
+			{
+				const Icicle& icicle = isCave ? CAVE[k] : FOREST[k];
+				const int distance = position - icicle.mX;
+				if (std::abs(distance) > icicle.mHalf || down >= icicle.mLength)
+					continue;
+				const float wide = (float)icicle.mHalf * (1.0f - (float)down / (float)icicle.mLength) + 0.35f;
+				if (std::abs((float)distance) > wide)
+					continue;
+				// Light from the left, and a dark edge on the right
+				if ((float)distance + 1.0f > wide)
+					return 9;
+				if ((float)distance - 1.0f < -wide)
+					return 1;
+				return (distance < 0) ? 2 : (down < 3) ? 4 : 3;
+			}
+			return 0;
+		}
+
+		// ----- What stands around -----
+
+		namespace
+		{
+			struct TreeColors
+			{
+				uint32_t mLine, mDark, mMiddle, mLight, mSnow, mSnowLight, mSnowShade, mSnowDark, mTrunk, mTrunkLight;
+			};
+			const TreeColors& getNearTree()
+			{
+				static const TreeColors COLORS = { md(0, 1, 1), md(0, 2, 2), md(0, 3, 2), md(1, 5, 3), md(7, 7, 7), md(6, 7, 7), md(4, 6, 7), md(2, 4, 6), md(2, 1, 1), md(5, 3, 2) };
+				return COLORS;
+			}
+
+			// A pine tree: skirts of branches, one above the other, each of them made of tips that point down and outwards, with snow lying on it
+			void drawPine(Canvas& canvas, int middle, int bottom, int height, int halfWidth, int tiers, const TreeColors& colors, uint32_t seed, bool isFar)
+			{
+				Dice dice(seed);
+				const int trunk = std::max(height / 10, 3);
+				const int trunkWidth = std::max(halfWidth / 7, 1);
+				for (int y = bottom - trunk - 8; y < bottom; ++y)
+				{
+					for (int x = -trunkWidth; x <= trunkWidth; ++x)
+						canvas.set(middle + x, y, (x == -trunkWidth || x == trunkWidth) ? colors.mLine : (x < 0) ? colors.mTrunkLight : colors.mTrunk);
+				}
+				const int top = bottom - height;
+				const float foliage = (float)(height - trunk);
+				for (int tier = tiers - 1; tier >= 0; --tier)
+				{
+					// The lower ones are behind the upper ones, and they get wider and higher
+					const float from = std::pow((float)tier / (float)tiers, 1.15f), to = std::pow((float)(tier + 1) / (float)tiers, 1.15f);
+					const float tierTop = (float)top + foliage * std::max(from - 0.13f, 0.0f);
+					const float tierBottom = (float)top + foliage * to;
+					const float wide = (float)halfWidth * (0.24f + 0.76f * to);
+					const float tip = std::max(2.5f, std::min(wide / 2.9f, 9.5f));		// How wide a tip is
+					const float shift = (float)dice.get(100) / 100.0f;
+					const int reach = (int)(wide + 1.0f);
+					// They come out of the trunk and fan out, so a tip further out leans further
+					const auto getTip = [&](float place, int& outWhich)
+					{
+						const float number = std::abs(place + shift * tip * 0.6f) / tip;
+						outWhich = (int)number + ((place < 0.0f) ? 50 : 0);
+						return number - std::floor(number);
+					};
+					const auto getHeavy = [&](int which)  { return ((which * 13 + tier * 7 + (int)seed) % 5); };		// Not the same amount of snow on each of them
+					for (int x = -reach; x <= reach; ++x)
+					{
+						const float side = (float)x / wide;
+						const float across = std::abs(side);
+						if (across > 1.0f)
+							continue;
+						int which = 0;
+						const float inTip = getTip((float)x, which);
+						const float tooth = (inTip < 0.6f) ? (inTip / 0.6f) : (1.0f - (inTip - 0.6f) / 0.4f);		// Longest a bit outwards
+						const float sag = (1.0f - across * across) * 2.0f;
+						const float lower = tierBottom - tip * 0.8f + tooth * tip * 1.05f + sag - across * tip * 0.3f + (float)((which * 7) % 3);
+						const float upper = tierTop + std::pow(across, 1.15f) * (tierBottom - tierTop - tip * 0.95f);
+						for (int y = (int)std::ceil(upper); y < (int)std::ceil(lower); ++y)
+						{
+							const float down = (float)y - upper, up = lower - (float)y;
+							const float opened = 0.3f + 0.7f * std::min(std::max(((float)y - tierTop) / std::max(tierBottom - tierTop, 1.0f), 0.0f), 1.0f);
+							int branch = 0;
+							const float inBranch = getTip((float)x / opened, branch);
+							const float round = 1.0f - (inBranch - 0.5f) * (inBranch - 0.5f) * 4.0f;
+							const int heavy = getHeavy(branch);
+							const float snowDepth = std::max(1.5f, (lower - upper) * (0.10f + 0.11f * (float)heavy) + round * tip * 0.45f - across * 1.5f - 1.0f);
+							const bool isRight = (side > 0.16f);
+							uint32_t color;
+							if (down < snowDepth)
+							{
+								const float left = snowDepth - down;
+								color = (left <= 1.0f) ? colors.mSnowDark : (left <= 2.2f + (isRight ? 1.6f : 0.0f)) ? colors.mSnowShade : isRight ? colors.mSnowLight : colors.mSnow;
+								if (side > 0.62f && left > 1.0f)
+									color = colors.mSnowShade;
+							}
+							else if (isFar)
+								color = isRight ? colors.mDark : colors.mMiddle;
+							else
+							{
+								// Needles: light on the upper side of each branch, dark where the next one begins
+								const float under = down - snowDepth;
+								const bool isNotch = (((y * 2 + x + branch * 3) & 3) == 0);
+								if (inBranch < 0.13f || under < 1.0f)
+									color = colors.mLine;
+								else if (inBranch > (isNotch ? 0.62f : 0.76f))
+									color = colors.mDark;
+								else if (inBranch > (isNotch ? 0.42f : 0.28f) && inBranch < 0.56f && up > 2.0f && under > 2.0f)
+									color = isRight ? colors.mMiddle : colors.mLight;
+								else
+									color = isRight ? colors.mDark : colors.mMiddle;
+							}
+							canvas.set(middle + x, y, color);
+						}
+						// A line around it, and the shadow on what's below
+						if (!isFar)
+						{
+							const int end = (int)std::ceil(lower);
+							canvas.set(middle + x, end, colors.mLine);
+							for (int k = 1; k <= 2 && canvas.get(middle + x, end + k) != 0; ++k)
+								canvas.set(middle + x, end + k, (tier < tiers - 1) ? colors.mDark : colors.mLine);
+						}
+					}
+				}
+			}
+
+			// Snow that piled up: round lumps, one in front of the other
+			struct Lump { int mX, mY, mRadius; };
+			void drawLumps(Canvas& canvas, const Lump* lumps, int count, int bottom)
+			{
+				const uint32_t LINE = md(1, 2, 5);
+				for (int k = 0; k < count; ++k)
+				{
+					const Lump& lump = lumps[k];
+					for (int y = -lump.mRadius - 1; y <= lump.mRadius + 1; ++y)
+					{
+						for (int x = -lump.mRadius - 1; x <= lump.mRadius + 1; ++x)
+						{
+							const int distance = x * x + y * y;
+							const int outer = (lump.mRadius + 1) * (lump.mRadius + 1);
+							if (distance > outer || lump.mY + y >= bottom)
+								continue;
+							// The light comes from the upper left: what's outside of a circle that's moved there is in the shade
+							const int away = (x + lump.mRadius / 4) * (x + lump.mRadius / 4) + (y + lump.mRadius / 3) * (y + lump.mRadius / 3);
+							const int radius = lump.mRadius * lump.mRadius;
+							const uint32_t color = (distance > radius + lump.mRadius / 2) ? ((x + y > 0) ? LINE : md(3, 5, 7)) : (away * 100 < radius * 62) ? md(7, 7, 7) : (away * 100 < radius * 98) ? md(5, 7, 7) : (away * 100 < radius * 145) ? md(4, 5, 7) : md(2, 4, 6);
+							canvas.set(lump.mX + x, lump.mY + y, color);
+						}
+					}
+				}
+			}
+
+			// Ice: a prism with a light, a middle and a dark face, and a tip cut into triangles
+			struct IceColors { uint32_t mGlint, mLight, mMiddle, mDark, mLine; };
+			void drawCrystal(Canvas& canvas, int middle, int bottom, float lean, int height, int halfWidth, const IceColors& colors)
+			{
+				const int tip = halfWidth * 5 / 2;
+				for (int y = 0; y < height; ++y)
+				{
+					const int up = height - 1 - y;
+					const float wide = (y < tip) ? ((float)y / (float)tip) : 1.0f;
+					const float width = (float)halfWidth * wide;
+					const int center = middle + (int)std::floor(lean * (float)up);
+					for (int x = -(int)width - 1; x <= (int)width + 1; ++x)
+					{
+						const float across = (float)x / (float)halfWidth;
+						if (std::abs((float)x) > width + 0.99f)
+							continue;
+						uint32_t color;
+						if (std::abs((float)x) > width - 0.01f)
+							color = colors.mLine;
+						else if (y < tip)
+						{
+							// The edge in the tip goes from the point to the left, and the face behind it is the brightest one
+							const float edge = -0.38f * wide;
+							color = (across < edge) ? colors.mLight : (across < edge + 0.9f * wide * wide) ? colors.mMiddle : colors.mDark;
+							if (across >= edge && across < edge + 0.22f * wide + 0.08f)
+								color = colors.mGlint;
+						}
+						else
+						{
+							color = (across < -0.38f) ? colors.mLight : (across < 0.42f) ? colors.mMiddle : colors.mDark;
+							// A cut across the middle one, and the light at the upper end of the left one
+							const int slant = (y - tip) - (int)(across * (float)halfWidth);
+							if (across >= -0.38f && across < 0.42f && ((slant > height / 5 && slant < height / 5 + halfWidth) || slant == height / 5 + halfWidth + 3))
+								color = colors.mLight;
+							if (across < -0.38f && slant < height / 4 + halfWidth)
+								color = colors.mGlint;
+							if (up < height / 6 && across > -0.38f)
+								color = colors.mDark;
+						}
+						canvas.set(center + x, bottom - 1 - up, color);
+					}
+				}
+			}
+
+			void drawCluster(Canvas& canvas, int middle, int bottom, int size, const IceColors& colors, uint32_t seed)
+			{
+				Dice dice(seed);
+				struct Part { float mLean; int mX, mHeight, mWidth; };
+				const Part PARTS[] =
+				{
+					{ -0.62f, -size / 5, size * 60 / 100, size / 10 }, { 0.58f, size / 5, size * 56 / 100, size / 10 }, { 0.28f, size / 8, size * 80 / 100, size / 9 },
+					{ -0.22f, -size / 8, size * 72 / 100, size / 9 }, { 0.04f, 0, size - 3, size / 8 }, { -0.42f, -size / 4, size * 32 / 100, size / 13 }, { 0.36f, size / 4, size * 28 / 100, size / 13 }
+				};
+				for (const Part& part : PARTS)
+					drawCrystal(canvas, middle + part.mX, bottom, part.mLean, part.mHeight + dice.get(5), std::max(part.mWidth, 2), colors);
+			}
+
+			const IceColors& getIce(int which)
+			{
+				static const IceColors COLORS[3] =
+				{
+					{ md(7, 7, 7), md(4, 6, 7), md(2, 4, 7), md(1, 2, 5), md(0, 0, 3) },
+					{ md(7, 7, 7), md(6, 5, 7), md(5, 3, 7), md(3, 1, 5), md(1, 0, 3) },
+					{ md(7, 7, 7), md(4, 7, 6), md(1, 5, 5), md(0, 3, 4), md(0, 1, 2) }
+				};
+				return COLORS[which];
+			}
+		}
+
+		Picture paintDecor(int kind, bool isCave)
+		{
+			Picture picture;
+			Canvas canvas { picture, false };
+			const uint32_t line = isCave ? md(0, 0, 2) : md(0, 0, 1);
+			if (!isCave)
+			{
+				const TreeColors& tree = getNearTree();
+				switch (kind)
+				{
+					case 0:  canvas.create(104, 158);  drawPine(canvas, 52, 157, 152, 47, 6, tree, 3, false);  break;
+					case 1:  canvas.create(82, 120);   drawPine(canvas, 41, 119, 114, 36, 5, tree, 8, false);  break;
+					case 2:  canvas.create(60, 84);    drawPine(canvas, 30, 83, 78, 26, 4, tree, 5, false);  break;
+					case 3:  canvas.create(42, 52);    drawPine(canvas, 21, 51, 47, 17, 3, tree, 4, false);  break;
+					case 4:			// Slim and tall
+						canvas.create(68, 152);
+						drawPine(canvas, 34, 151, 146, 28, 7, tree, 12, false);
+						break;
+					case 5:			// Two of them, close together
+						canvas.create(116, 126);
+						drawPine(canvas, 74, 125, 119, 37, 5, tree, 21, false);
+						drawPine(canvas, 30, 125, 74, 25, 4, tree, 22, false);
+						break;
+					case 6:			// A tree stump, with roots
+					{
+						canvas.create(44, 34);
+						for (int y = 10; y < 33; ++y)
+						{
+							const int root = std::max(y - 24, 0);
+							const int wide = 11 + root * root / 9;
+							for (int x = -wide; x <= wide; ++x)
+							{
+								const float across = (float)x / (float)wide;
+								uint32_t color = (across < -0.72f) ? md(3, 2, 2) : (across < -0.3f) ? md(5, 3, 2) : (across < 0.45f) ? md(3, 2, 2) : md(2, 1, 1);
+								if (((x + 40) % 6) == (y / 7) % 3 && across > -0.8f)
+									color = (across < -0.3f) ? md(3, 2, 2) : md(1, 0, 1);
+								canvas.set(22 + x, y, color);
+							}
+						}
+						for (int y = -4; y <= 4; ++y)			// The cut, with rings
+						{
+							for (int x = -11; x <= 11; ++x)
+							{
+								const int distance = x * x + y * y * 7;
+								if (distance <= 125)
+									canvas.set(22 + x, 11 + y, (distance > 98) ? md(3, 2, 2) : (distance > 62) ? md(6, 5, 4) : (distance > 42) ? md(5, 3, 2) : (distance > 10) ? md(6, 5, 4) : md(5, 3, 2));
+							}
+						}
+						static const Lump LUMPS[] = { { 15, 8, 5 }, { 27, 9, 4 }, { 21, 7, 6 } };
+						drawLumps(canvas, LUMPS, 3, 11);
+						break;
+					}
+					case 7:
+					{
+						canvas.create(68, 26);
+						static const Lump LUMPS[] = { { 12, 24, 9 }, { 55, 23, 10 }, { 24, 18, 13 }, { 43, 19, 12 }, { 33, 25, 9 }, { 17, 27, 7 }, { 50, 28, 7 } };
+						drawLumps(canvas, LUMPS, 7, 25);
+						break;
+					}
+					default:		// Somebody was here
+					{
+						canvas.create(48, 64);
+						for (int k = 0; k < 10; ++k)			// Arms made of twigs
+						{
+							for (int thick = 0; thick < 2; ++thick)
+							{
+								canvas.set(13 - k, 28 - k / 2 + thick, thick ? md(2, 1, 1) : md(5, 3, 2));
+								canvas.set(34 + k, 28 - k + thick, thick ? md(2, 1, 1) : md(5, 3, 2));
+							}
+							if (k > 6)
+							{
+								canvas.set(13 - k, 28 - k / 2 - (k - 6), md(5, 3, 2));
+								canvas.set(34 + k, 28 - k + (k - 6) + 1, md(5, 3, 2));
+							}
+						}
+						static const Lump LUMPS[] = { { 24, 49, 13 }, { 24, 30, 9 }, { 24, 15, 8 } };
+						drawLumps(canvas, LUMPS, 3, 63);
+						for (int x = -8; x <= 8; ++x)			// A red scarf
+						{
+							for (int y = 0; y < 4; ++y)
+								canvas.set(24 + x, 21 + y + ((x * x > 30) ? -1 : 0), (y == 3) ? md(3, 0, 1) : (x < -3 && y < 2) ? md(7, 3, 2) : (x > 4) ? md(4, 0, 1) : md(6, 1, 1));
+						}
+						for (int y = 0; y < 11; ++y)
+						{
+							for (int x = 0; x < 4; ++x)
+								canvas.set(28 + x + y / 4, 24 + y, (x == 3 || y == 10) ? md(3, 0, 1) : (y == 7) ? md(7, 6, 2) : md(6, 1, 1));
+						}
+						for (int side = -1; side <= 1; side += 2)
+						{
+							for (int k = 0; k < 6; ++k)
+								canvas.set(24 + side * 3 + (k & 1), 11 + k / 2, (k == 0) ? md(5, 5, 6) : md(0, 0, 1));
+							for (int k = 0; k < 4; ++k)
+								canvas.set(24 + (k & 1), 30 + side * 4 + k / 2, md(0, 0, 1));
+						}
+						for (int k = 0; k < 7; ++k)				// The nose
+						{
+							canvas.set(24 + k, 15, (k < 5) ? md(7, 5, 1) : md(7, 3, 0));
+							if (k < 5)
+								canvas.set(24 + k, 16, md(7, 3, 0));
+							if (k < 3)
+								canvas.set(24 + k, 17, md(4, 1, 0));
+						}
+						break;
+					}
+				}
+			}
+			else
+			{
+				switch (kind)
+				{
+					case 0:  canvas.create(120, 108);  drawCluster(canvas, 60, 107, 98, getIce(0), 1);  break;
+					case 1:  canvas.create(92, 80);    drawCluster(canvas, 46, 79, 70, getIce(1), 2);  break;
+					case 2:  canvas.create(76, 62);    drawCluster(canvas, 38, 61, 52, getIce(2), 3);  break;
+					case 3:  canvas.create(52, 42);    drawCluster(canvas, 26, 41, 33, getIce(0), 4);  break;
+					case 4:  canvas.create(44, 36);    drawCluster(canvas, 22, 35, 27, getIce(1), 5);  break;
+					case 5:			// One big one on its own
+						canvas.create(58, 130);
+						drawCrystal(canvas, 18, 129, 0.15f, 122, 13, getIce(0));
+						drawCrystal(canvas, 38, 129, 0.12f, 44, 7, getIce(0));
+						drawCrystal(canvas, 9, 129, -0.04f, 30, 5, getIce(0));
+						break;
+					case 6:			// A frozen waterfall that became a pillar, thin in the middle
+						canvas.create(52, 114);
+						for (int y = 1; y < 114; ++y)
+						{
+							const float down = (float)(y - 58) / 56.0f;
+							const float wide = 7.0f + 14.0f * down * down;
+							for (int x = -(int)wide; x <= (int)wide; ++x)
+							{
+								// Strands that run from the top to the bottom, each with its own light
+								const float across = ((float)x / wide + 1.0f) * 2.5f;
+								const float inStrand = across - std::floor(across);
+								const int strand = std::min((int)across, 4);
+								const IceColors& ice = getIce(0);
+								uint32_t color = (inStrand < 0.25f) ? ice.mGlint : (inStrand < 0.6f) ? ice.mLight : (inStrand < 0.85f) ? ice.mMiddle : ice.mDark;
+								if (strand >= 3)
+									color = (inStrand < 0.3f) ? ice.mLight : (inStrand < 0.75f) ? ice.mMiddle : ice.mDark;
+								if (((y + strand * 17) % 37) < 3 && inStrand > 0.25f)
+									color = ice.mDark;
+								canvas.set(26 + x, y, color);
+							}
+						}
+						break;
+					case 7:			// From the floor up
+						canvas.create(62, 52);
+						for (int k = 0; k < 4; ++k)
+						{
+							static const int PLACES[4][3] = { { 15, 34, 6 }, { 48, 28, 6 }, { 30, 48, 9 }, { 40, 18, 5 } };
+							for (int y = 0; y < PLACES[k][1]; ++y)
+							{
+								const float wide = (float)PLACES[k][2] * (float)y / (float)PLACES[k][1] + 0.4f;
+								for (int x = -(int)wide - 1; x <= (int)wide + 1; ++x)
+								{
+									const float across = (float)x / wide;
+									const IceColors& ice = getIce(0);
+									if (std::abs((float)x) <= wide + 1.0f)
+										canvas.set(PLACES[k][0] + x, 52 - PLACES[k][1] + y, (std::abs(across) > 1.0f) ? ice.mLine : (across < -0.35f) ? ice.mGlint : (across < 0.1f) ? ice.mLight : (across < 0.55f) ? ice.mMiddle : ice.mDark);
+								}
+							}
+						}
+						break;
+					default:		// A little pine tree, all of it ice
+					{
+						const IceColors& ice = getIce(0);
+						const TreeColors iceTree = { ice.mLine, ice.mDark, ice.mMiddle, ice.mLight, md(7, 7, 7), md(6, 7, 7), md(4, 6, 7), md(2, 4, 7), ice.mDark, ice.mMiddle };
+						canvas.create(60, 84);
+						drawPine(canvas, 30, 83, 78, 26, 4, iceTree, 9, false);
+						break;
+					}
+				}
+			}
+			canvas.outline(line);
+			return picture;
+		}
+
+		// ----- The backgrounds -----
+
+		namespace
+		{
+			const int WIDTH = 512;
+
+			// From one color to the next one: a few single lines announce it, the way Sonic 3 does it
+			void paintSky(Canvas& canvas, const uint32_t* colors, const int* heights, int count)
+			{
+				int y = 0;
+				for (int k = 0; k < count; ++k)
+				{
+					for (int row = 0; row < heights[k]; ++row, ++y)
+					{
+						const int left = heights[k] - 1 - row;
+						const bool isNext = (k + 1 < count && heights[k] >= 10 && (left == 1 || left == 2 || left == 5));
+						for (int x = 0; x < WIDTH; ++x)
+							canvas.set(x, y, colors[isNext ? (k + 1) : k]);
+					}
+				}
+			}
+
+			// Straight lines between points, as mountains need them. It starts over after the width
+			struct Point { int mX, mY; };
+			float getLine(const Point* points, int count, int x)
+			{
+				for (int k = 0; k < count; ++k)
+				{
+					const Point& from = points[k];
+					Point to = points[(k + 1) % count];
+					if (k + 1 == count)
+						to.mX += WIDTH;
+					const int here = (x < from.mX && k + 1 == count) ? (x + WIDTH) : x;
+					if (here >= from.mX && here < to.mX)
+						return (float)from.mY + (float)(to.mY - from.mY) * (float)(here - from.mX) / (float)(to.mX - from.mX);
+				}
+				return (float)points[0].mY;
+			}
+
+			void paintForestSky(Canvas& canvas)
+			{
+				// Right after the sun is gone
+				const uint32_t SKY[] = { md(0, 0, 2), md(0, 1, 3), md(1, 1, 4), md(1, 2, 5), md(2, 3, 5), md(4, 4, 6), md(5, 4, 6), md(7, 5, 5), md(7, 6, 5) };
+				static const int HEIGHTS[] = { 14, 20, 24, 24, 22, 20, 18, 16, 18 };
+				canvas.create(WIDTH, 176);
+				paintSky(canvas, SKY, HEIGHTS, 9);
+				Dice dice(77);
+				for (int k = 0; k < 70; ++k)
+				{
+					const int x = dice.get(WIDTH), y = dice.get(k < 50 ? 60 : 92);
+					canvas.set(x, y, (k % 3 == 0) ? md(7, 7, 7) : md(4, 5, 7));
+					for (int i = -1; i <= 1 && k % 12 == 0; i += 2)
+					{
+						canvas.set(x + i, y, md(3, 4, 7));
+						canvas.set(x, y + i, md(3, 4, 7));
+					}
+				}
+				// Northern lights: curtains, all made of upright strips
+				for (int band = 0; band < 2; ++band)
+				{
+					for (int x = 0; x < WIDTH; ++x)
+					{
+						const float turn = 6.2831853f * (float)(x & ~1) / (float)WIDTH;
+						const int y = 38 + band * 24 + (int)(std::sin(turn * 2.0f + (float)band * 2.0f) * 11.0f + std::sin(turn * 5.0f + (float)band) * 4.0f);
+						const int strip = STREAKS[(x >> 1) & 31];
+						const int length = 13 + strip * 2 + (int)(std::sin(turn * 3.0f + (float)band * 4.0f) * 7.0f);
+						for (int k = 0; k < length; ++k)
+						{
+							const int up = length - k;			// From its lower end
+							canvas.set(x, y - up, (up <= 2) ? md(4, 7, 5) : (up <= 4 + strip / 2) ? md(2, 6, 5) : (up <= 9 + strip) ? md(1, 4, 5) : md(1, 3, 5));
+						}
+					}
+				}
+				// The moon
+				const int RADIUS = 16;
+				for (int y = -RADIUS; y <= RADIUS; ++y)
+				{
+					for (int x = -RADIUS; x <= RADIUS; ++x)
+					{
+						const int distance = x * x + y * y;
+						if (distance > RADIUS * RADIUS + 8)
+							continue;
+						uint32_t color = ((x + 5) * (x + 5) + (y + 5) * (y + 5) < 260) ? md(7, 7, 7) : ((x + 3) * (x + 3) + (y + 3) * (y + 3) < 265) ? md(7, 7, 5) : md(6, 5, 4);
+						static const int CRATERS[][3] = { { -4, -6, 4 }, { 5, 4, 5 }, { -7, 5, 3 }, { 7, -6, 2 } };
+						for (const auto& crater : CRATERS)
+						{
+							const int inside = (x - crater[0]) * (x - crater[0]) + (y - crater[1]) * (y - crater[1]);
+							if (inside <= crater[2] * crater[2])
+								color = (x - crater[0] + y - crater[1] < -crater[2] / 2) ? md(5, 5, 4) : md(6, 6, 5);
+						}
+						canvas.set(392 + x, 36 + y, color);
+					}
+				}
+			}
+
+			void paintMountains(Canvas& canvas)
+			{
+				canvas.create(WIDTH, 104);
+				struct Mountain { int mX, mTop, mLeft, mRight; };		// Where its top is, and where its foot begins and ends
+				static const Mountain MOUNTAINS[] = { { 40, 34, -40, 118 }, { 214, 26, 126, 300 }, { 470, 38, 394, 552 }, { 132, 46, 74, 196 }, { 372, 14, 270, 462 }, { 292, 52, 238, 346 }, { 440, 58, 402, 486 }, { 10, 62, -28, 52 } };
+				int number = 0;
+				for (const Mountain& mountain : MOUNTAINS)
+				{
+					++number;
+					for (int x = mountain.mLeft; x <= mountain.mRight; ++x)
+					{
+						// Both slopes are a bit crooked, and the edge in the middle runs down in a zigzag
+						const bool isLeft = (x < mountain.mX);
+						const float along = isLeft ? (float)(mountain.mX - x) / (float)(mountain.mX - mountain.mLeft) : (float)(x - mountain.mX) / (float)(mountain.mRight - mountain.mX);
+						const float bend = along + ((along > 0.28f && along < 0.5f) ? (along - 0.28f) * 0.35f : (along >= 0.5f && along < 0.72f) ? (0.72f - along) * 0.35f : 0.0f);
+						const int top = mountain.mTop + (int)(bend * (float)(104 - mountain.mTop));
+						for (int y = top; y < 104; ++y)
+						{
+							const int down = y - mountain.mTop;
+							static const int8_t ZIGZAG[8] = { 0, 3, 5, 2, -3, -6, -2, 1 };
+							const int edge = mountain.mX + ZIGZAG[(down / 7 + number) & 7] * down / 34 + (((down / 7) & 1) ? (down % 7) : (7 - down % 7)) * down / 60 + down / 7;
+							const bool isLit = (x < edge);
+							// Snow reaches down in long teeth
+							const int tooth = std::abs(((x * 2 + number * 9 + down / 3) % 22 + 22) % 22 - 11);
+							const int snow = 20 + (104 - mountain.mTop) / 6 + tooth * 5 / 3 + (((x + number * 5) / 13) & 1) * 7;
+							uint32_t color;
+							if (down < snow)
+								color = isLit ? md(7, 7, 7) : (snow - down < 4 || x > edge + down / 2 + 3) ? md(3, 3, 6) : md(4, 5, 7);
+							else
+								color = isLit ? ((((x - down / 2 + 300) / 9) & 1) ? md(4, 3, 6) : md(3, 3, 5)) : ((((x + down / 2) / 11) & 1) ? md(2, 2, 5) : md(2, 2, 4));
+							if (y > 90)			// Haze
+								color = (y > 96 || y == 92 || y == 94) ? md(4, 4, 6) : color;
+							canvas.set(x, y, color);
+						}
+					}
+				}
+			}
+
+			void paintForestRow(Canvas& canvas, bool isNear)
+			{
+				const TreeColors FAR_TREE = { md(1, 2, 4), md(2, 2, 4), md(2, 3, 5), md(3, 4, 5), md(5, 6, 7), md(5, 5, 7), md(4, 4, 6), md(3, 3, 6), md(1, 1, 3), md(2, 2, 4) };
+				const TreeColors NEAR_TREE = { md(0, 0, 2), md(0, 1, 2), md(0, 2, 3), md(1, 3, 3), md(5, 6, 7), md(4, 5, 7), md(2, 4, 6), md(1, 2, 5), md(1, 0, 1), md(2, 1, 2) };
+				const TreeColors& colors = isNear ? NEAR_TREE : FAR_TREE;
+				canvas.create(WIDTH, isNear ? 120 : 92);
+				Dice dice(isNear ? 5 : 9);
+				const int step = isNear ? 37 : 21, bottom = canvas.mPicture.mHeight;
+				for (int row = 0; row < 2; ++row)
+				{
+					for (int x = (row == 0) ? 0 : step / 2; x < WIDTH - step / 2; x += step)
+					{
+						const int height = isNear ? dice.between(62, 102) : dice.between(38, 70);
+						drawPine(canvas, x + dice.get(9) - 4, bottom - 8 + row * 4, height, height * 30 / 100, isNear ? 5 : 4, colors, (uint32_t)(x + row * 1000), !isNear);
+					}
+				}
+				// Snow on the ground, in soft hills, one behind the other
+				for (int hill = 0; hill < 2; ++hill)
+				{
+					for (int x = 0; x < WIDTH; ++x)
+					{
+						const float turn = 6.2831853f * (float)x / (float)WIDTH;
+						const int up = (hill == 0 ? 13 : 7) + (int)std::lround(std::sin(turn * (hill == 0 ? 4.0f : 3.0f) + (isNear ? 1.0f : 3.0f) + (float)hill * 2.0f) * 4.0f + std::sin(turn * 9.0f + (float)hill) * 1.4f);
+						for (int y = 0; y < up; ++y)
+						{
+							const int down = up - 1 - y;
+							canvas.set(x, bottom - 1 - y, (down < 2) ? colors.mSnow : (down < 4 + STREAKS[(x / 3) & 31] / 2) ? colors.mSnowLight : colors.mSnowShade);
+						}
+					}
+				}
+			}
+
+			void paintCaveBack(Canvas& canvas)
+			{
+				const uint32_t DEEP[] = { md(0, 0, 1), md(0, 0, 2), md(0, 1, 3), md(0, 2, 4), md(1, 3, 5), md(0, 2, 4), md(0, 1, 3), md(0, 0, 2) };
+				static const int HEIGHTS[] = { 22, 30, 32, 28, 36, 28, 32, 48 };
+				canvas.create(WIDTH, 256);
+				paintSky(canvas, DEEP, HEIGHTS, 8);
+				// Far away, there's a lake that never melts, and the light from outside lies on it
+				struct Shine { int mX, mY, mHalf; };
+				static const Shine SHINES[] = { { 60, 122, 40 }, { 86, 128, 26 }, { 44, 136, 22 }, { 180, 118, 30 }, { 200, 126, 18 }, { 268, 132, 48 }, { 300, 140, 28 }, { 252, 146, 20 }, { 372, 120, 34 }, { 396, 128, 22 }, { 460, 134, 32 }, { 440, 142, 18 } };
+				for (const Shine& shine : SHINES)
+				{
+					for (int y = -3; y <= 3; ++y)
+					{
+						const int half = shine.mHalf * (4 - std::abs(y)) / 4 - ((y & 1) ? 4 : 0);
+						for (int x = -half; x <= half; ++x)
+							canvas.set(shine.mX + x + y * 3, shine.mY + y, (std::abs(y) < 2 && std::abs(x) < half / 2) ? md(4, 6, 7) : md(2, 5, 6));
+					}
+				}
+			}
+
+			// Walls of ice with holes to look through: a floor, a roof, and pillars that grew together
+			void paintCaveWalls(Canvas& canvas, bool isNear)
+			{
+				canvas.create(WIDTH, 256);
+				const uint32_t EDGE = isNear ? md(3, 4, 7) : md(1, 4, 5);
+				const uint32_t FACES[4] = { isNear ? md(1, 1, 3) : md(0, 2, 4), isNear ? md(1, 0, 3) : md(0, 1, 4), isNear ? md(0, 0, 3) : md(0, 1, 3), isNear ? md(0, 0, 2) : md(0, 1, 3) };
+				static const Point NEAR_ROOF[] = { { 0, 60 }, { 44, 78 }, { 74, 152 }, { 96, 256 }, { 128, 256 }, { 150, 140 }, { 178, 66 }, { 226, 44 }, { 274, 54 }, { 312, 84 }, { 338, 160 }, { 352, 256 }, { 380, 256 }, { 398, 150 }, { 424, 72 }, { 470, 48 } };
+				static const Point NEAR_FLOOR[] = { { 0, 232 }, { 52, 226 }, { 78, 178 }, { 96, 100 }, { 128, 100 }, { 152, 190 }, { 190, 228 }, { 250, 236 }, { 306, 224 }, { 334, 182 }, { 352, 100 }, { 380, 100 }, { 402, 188 }, { 438, 230 } };
+				static const Point FAR_ROOF[] = { { 0, 256 }, { 26, 256 }, { 44, 128 }, { 78, 82 }, { 124, 74 }, { 158, 94 }, { 182, 160 }, { 196, 256 }, { 214, 256 }, { 232, 130 }, { 262, 80 }, { 306, 68 }, { 348, 86 }, { 374, 142 }, { 388, 256 }, { 410, 256 }, { 430, 132 }, { 458, 84 }, { 488, 104 } };
+				static const Point FAR_FLOOR[] = { { 0, 90 }, { 26, 90 }, { 50, 172 }, { 90, 196 }, { 140, 192 }, { 176, 168 }, { 196, 90 }, { 214, 90 }, { 240, 176 }, { 286, 200 }, { 338, 190 }, { 370, 164 }, { 388, 90 }, { 410, 90 }, { 436, 178 }, { 474, 194 } };
+				for (int x = 0; x < WIDTH; ++x)
+				{
+					const float roof = isNear ? getLine(NEAR_ROOF, 16, x) : getLine(FAR_ROOF, 19, x), floor = isNear ? getLine(NEAR_FLOOR, 14, x) : getLine(FAR_FLOOR, 16, x);
+					for (int y = 0; y < 256; ++y)
+					{
+						const float inside = std::max(roof - (float)y, (float)y - floor);
+						if (inside < 0.0f)
+							continue;
+						// Long faces, as if it had been split with an axe: tall diamonds, and each has a side in the light and one in the dark
+						const int first = x + y / 2, second = x - y / 2 + 2 * WIDTH;
+						const bool isLit = ((first & 31) + (second & 31) < 32);
+						const int kind = (((first >> 5) & 15) * 5 + ((second >> 5) & 15) * 3) % 7;
+						uint32_t color = (kind >= 5) ? FACES[2] : FACES[(size_t)((isLit ? 0 : 2) + ((kind < 2) ? 1 : 0))];		// And some have none
+						if (inside < 1.6f)
+							color = EDGE;
+						else if (inside < 5.0f)
+							color = FACES[0];
+						canvas.set(x, y, color);
+					}
+					// Icicles
+					if (roof < 130.0f)
+					{
+						for (int k = 0; k < 40; ++k)
+						{
+							const uint8_t hanging = getHangingColor(x, k * 4 / (isNear ? 5 : 3), true);
+							if (hanging == 0)
+								break;
+							canvas.set(x, (int)roof + k, (hanging <= 2) ? EDGE : FACES[(hanging == 9) ? 2 : 0]);
+						}
+					}
+				}
+			}
+
+			void paintCaveCrystals(Canvas& canvas)
+			{
+				// They shine by themselves
+				canvas.create(WIDTH, 92);
+				Dice dice(31);
+				const IceColors blue = { md(5, 7, 7), md(2, 4, 7), md(1, 3, 6), md(0, 1, 4), md(0, 0, 2) };
+				const IceColors violet = { md(7, 6, 7), md(5, 3, 7), md(3, 2, 6), md(2, 1, 4), md(1, 0, 2) };
+				for (int k = 0; k < 9; ++k)
+					drawCluster(canvas, k * 57 + dice.get(20), 91, dice.between(34, 78), (k % 3 == 1) ? violet : blue, (uint32_t)k + 50);
+				for (int x = 0; x < WIDTH; ++x)
+				{
+					const float turn = 6.2831853f * (float)x / (float)WIDTH;
+					const int up = 8 + (int)std::lround(std::sin(turn * 3.0f) * 3.0f + std::sin(turn * 8.0f + 1.0f) * 2.0f);
+					for (int y = 0; y < up; ++y)
+					{
+						const int down = up - 1 - y;
+						canvas.set(x, 91 - y, (down < 1) ? md(5, 7, 7) : (down < 3) ? md(3, 5, 7) : (down < 4 + STREAKS[x & 31] / 2) ? md(1, 3, 6) : md(0, 1, 4));
+					}
+				}
+			}
+		}
+
+		Layer paintLayer(int index, bool isCave)
+		{
+			static const int PLACES[2][4] = { { 0, 88, 116, 136 }, { 0, 0, 0, 164 } };
+			static const int SPEEDS[2][4] = { { 6, 20, 44, 76 }, { 8, 26, 52, 92 } };
+			Layer layer;
+			Canvas canvas { layer.mPicture, true };
+			if (index == 0)
+				isCave ? paintCaveBack(canvas) : paintForestSky(canvas);
+			else if (isCave)
+				(index == 3) ? paintCaveCrystals(canvas) : paintCaveWalls(canvas, index == 2);
+			else
+				(index == 1) ? paintMountains(canvas) : paintForestRow(canvas, index == 3);
+			layer.mY = PLACES[isCave ? 1 : 0][index];
+			layer.mSpeed = SPEEDS[isCave ? 1 : 0][index];
+			return layer;
+		}
+
+		// ----- Ziplines and ski lifts -----
+
+		Picture paintCable(int down)
+		{
+			Picture picture;
+			Canvas canvas { picture, false };
+			const int height = std::abs(down);
+			canvas.create(16, height + 3);
+			for (int x = 0; x < 16; ++x)
+			{
+				const int from = (x * height + 8) / 16, to = std::max(((x + 1) * height + 8) / 16, from + 1);
+				for (int k = from; k < to; ++k)
+				{
+					const int y = (down >= 0) ? k : (height - k);
+					// Twisted steel, so there's a pattern in it
+					canvas.set(x, y, ((x + y) & 3) == 0 ? md(7, 7, 7) : md(4, 5, 6));
+					canvas.set(x, y + 1, md(1, 1, 3));
+				}
+			}
+			return picture;
+		}
+
+		Picture paintRidePart(RidePart part, int& outX, int& outY)
+		{
+			Picture picture;
+			Canvas canvas { picture, false };
+			const uint32_t LINE = md(0, 0, 1);
+			const uint32_t STEEL[4] = { md(6, 7, 7), md(4, 5, 6), md(3, 3, 5), md(1, 1, 3) };
+			const uint32_t WOOD[4] = { md(6, 4, 3), md(5, 3, 2), md(3, 2, 2), md(2, 1, 1) };
+			const uint32_t HOLLOW[4] = { md(3, 3, 5), md(1, 1, 3), md(1, 1, 3), md(1, 1, 3) };		// The hollow in the middle of the head
+			const uint32_t RED[4] = { md(7, 4, 3), md(6, 1, 1), md(4, 0, 1), md(2, 0, 1) };
+			const auto box = [&](int fromX, int fromY, int width, int height, const uint32_t (&colors)[4])
+			{
+				for (int y = 0; y < height; ++y)
+				{
+					for (int x = 0; x < width; ++x)
+					{
+						const bool isEdge = (x == 0 || y == 0 || x == width - 1 || y == height - 1);
+						canvas.set(fromX + x, fromY + y, isEdge ? LINE : (y == 1 || x == 1) ? colors[0] : (y == height - 2 || x == width - 2) ? colors[2] : colors[1]);
+					}
+				}
+			};
+			const auto wheel = [&](int middleX, int middleY, int radius, bool isTurned)
+			{
+				for (int y = -radius; y <= radius; ++y)
+				{
+					for (int x = -radius; x <= radius; ++x)
+					{
+						const float distance = std::sqrt((float)(x * x + y * y));
+						if (distance > (float)radius + 0.4f)
+							continue;
+						const float rim = (float)radius - distance;
+						uint32_t color = 0;
+						if (rim < 1.0f)
+							color = LINE;
+						else if (rim < 3.4f)
+							color = (x + y < -radius / 2) ? RED[0] : (x + y > radius / 2) ? RED[2] : RED[1];
+						else if (rim < 4.4f)
+							color = LINE;
+						else if (distance < 3.6f)
+							color = (distance > 2.6f) ? LINE : (x + y < 0) ? STEEL[0] : STEEL[2];
+						else
+						{
+							const bool isSpoke = isTurned ? (std::abs(x - y) <= 1 || std::abs(x + y) <= 1) : (std::abs(x) <= 1 || std::abs(y) <= 1);
+							color = isSpoke ? STEEL[1] : 0;
+						}
+						if (color != 0)
+							canvas.set(middleX + x, middleY + y, color);
+					}
+				}
+			};
+			switch (part)
+			{
+				case RidePart::WOOD:
+				{
+					canvas.create(12, MAST_HEIGHT);
+					static const uint8_t ROUND[12] = { 9, 1, 0, 0, 1, 1, 1, 2, 2, 2, 3, 9 };
+					for (int y = 0; y < MAST_HEIGHT; ++y)
+					{
+						for (int x = 0; x < 12; ++x)
+						{
+							int shade = ROUND[x];
+							if (shade < 3 && ((y + x * 11) & 31) < 9 && (x % 3) == 0)		// Grain
+								++shade;
+							canvas.set(x, y, (shade > 3) ? LINE : WOOD[shade]);
+						}
+					}
+					for (int y = 13; y < 21; ++y)					// Some rope around it
+					{
+						for (int x = 0; x < 12; ++x)
+							canvas.set(x, y, (y == 13 || y == 20 || x == 0 || x == 11) ? LINE : ((x + y * 2) & 3) == 0 ? md(4, 3, 2) : (x < 5) ? md(7, 7, 5) : md(6, 5, 3));
+					}
+					outX = 6;
+					outY = 0;
+					break;
+				}
+				case RidePart::WOOD_TOP:
+				{
+					canvas.create(34, 30);
+					box(11, 9, 12, 21, WOOD);
+					box(3, 14, 28, 8, WOOD);					// A beam, and the pulley in the middle of it
+					static const Lump SNOW[] = { { 9, 13, 5 }, { 25, 13, 5 }, { 17, 10, 7 }, { 13, 11, 5 }, { 21, 11, 5 } };
+					drawLumps(canvas, SNOW, 5, 15);
+					wheel(17, 21, 6, false);
+					canvas.outline(LINE);
+					outX = 17;
+					outY = 21;
+					break;
+				}
+				case RidePart::STEEL:
+				{
+					// Girders like the ones in Launch Base: two thick bars with rivets, and a brace across all of it, with another one behind
+					canvas.create(32, MAST_HEIGHT);
+					for (int y = 0; y < MAST_HEIGHT; ++y)
+					{
+						const int behind = 30 - y;
+						for (int k = -2; k <= 2; ++k)
+						{
+							if (behind + k >= 6 && behind + k <= 25)
+								canvas.set(behind + k, y, (std::abs(k) == 2) ? LINE : (k < 0) ? STEEL[2] : STEEL[3]);
+						}
+					}
+					for (int x = 7; x < 25; ++x)
+					{
+						for (int y = 0; y < 4; ++y)
+							canvas.set(x, y, (y == 0 || y == 3) ? LINE : (y == 1) ? STEEL[1] : STEEL[2]);
+					}
+					for (int y = 0; y < MAST_HEIGHT; ++y)
+					{
+						for (int side = 0; side < 2; ++side)
+						{
+							const uint32_t COLUMNS[8] = { LINE, STEEL[0], STEEL[1], STEEL[1], STEEL[1], STEEL[2], STEEL[3], LINE };
+							for (int x = 0; x < 8; ++x)
+								canvas.set(side * 24 + x, y, COLUMNS[x]);
+						}
+					}
+					for (int k = 0; k < 6; ++k)						// Rivets
+					{
+						const int x = (k & 1) ? 27 : 3, y = 6 + (k / 2) * 10;
+						canvas.set(x, y, STEEL[0]);
+						canvas.set(x + 1, y, STEEL[3]);
+						canvas.set(x, y + 1, STEEL[3]);
+						canvas.set(x + 1, y + 1, LINE);
+					}
+					for (int y = 0; y < MAST_HEIGHT; ++y)
+					{
+						for (int k = -3; k <= 3; ++k)
+						{
+							const int x = (y + k + 32) % 32;		// It goes on in the next piece
+							canvas.set(x, y, (std::abs(k) == 3) ? LINE : (k > 0) ? RED[0] : (k > -2) ? RED[1] : RED[2]);
+						}
+					}
+					outX = 16;
+					outY = 0;
+					break;
+				}
+				case RidePart::STEEL_TOP:
+				{
+					canvas.create(46, 46);
+					box(7, 8, 32, 38, STEEL);
+					box(15, 20, 16, 13, HOLLOW);
+					box(4, 11, 38, 9, RED);
+					box(4, 33, 38, 9, RED);
+					static const Lump SNOW[] = { { 8, 10, 4 }, { 38, 10, 4 }, { 15, 9, 6 }, { 31, 9, 6 }, { 23, 8, 7 } };
+					drawLumps(canvas, SNOW, 5, 12);
+					// The cable that comes back runs over the upper ones
+					for (int k = 0; k < 4; ++k)
+						wheel((k & 1) ? 37 : 9, (k < 2) ? 20 : 42 - 3, 4, false);
+					canvas.outline(LINE);
+					outX = 23;
+					outY = 36;
+					break;
+				}
+				case RidePart::WHEEL:
+				case RidePart::WHEEL_TURNED:
+					canvas.create(29, 29);
+					wheel(14, 14, 13, part == RidePart::WHEEL_TURNED);
+					outX = 14;
+					outY = 14;
+					break;
+				default:		// A chair. The pole is at its front, so there's something to hold on to
+				{
+					canvas.create(50, 68);
+					box(31, 0, 12, 8, RED);
+					for (int y = 7; y < 58; ++y)
+					{
+						for (int x = 0; x < 6; ++x)
+							canvas.set(34 + x, y, (x == 0 || x == 5) ? LINE : (x == 1) ? STEEL[0] : (x < 4) ? STEEL[1] : STEEL[3]);
+					}
+					// The back: planks between two tubes
+					for (int y = 32; y < 56; ++y)
+					{
+						for (int x = 0; x < 5; ++x)
+							canvas.set(3 + x, y, (x == 0 || x == 4 || y == 32) ? LINE : (x == 1) ? STEEL[0] : STEEL[2]);
+					}
+					box(5, 34, 31, 7, RED);
+					box(5, 43, 31, 7, RED);
+					box(1, 55, 43, 8, RED);						// The seat
+					for (int x = 4; x < 42; x += 6)
+						canvas.set(x, 58, RED[0]);
+					for (int side = 0; side < 2; ++side)
+					{
+						for (int y = 62; y < 67; ++y)
+						{
+							for (int x = 0; x < 4; ++x)
+								canvas.set((side ? 36 : 5) + x, y, (x == 0 || x == 3 || y == 66) ? LINE : STEEL[1]);
+						}
+					}
+					static const Lump SNOW[] = { { 9, 35, 3 }, { 15, 35, 4 }, { 22, 35, 3 }, { 28, 35, 4 } };
+					drawLumps(canvas, SNOW, 4, 36);
+					outX = 37;
+					outY = 3;
+					break;
+				}
+			}
+			return picture;
+		}
+	}
+}
+
+#endif

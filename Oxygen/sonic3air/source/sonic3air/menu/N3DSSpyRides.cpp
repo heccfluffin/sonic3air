@@ -18,6 +18,8 @@
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
 
+#include <3ds.h>
+
 
 namespace n3ds
 {
@@ -51,6 +53,16 @@ namespace n3ds
 					Vec2i mOrigin;
 				};
 				std::unique_ptr<Picture> gThings[NUM_THINGS];
+				const uint32 IS_GEYSER = 0x80000000;
+
+				// Unpacked on the side, and they become textures where that's allowed
+				struct Unpacked
+				{
+					int mThing = 0;
+					Bitmap mBitmap;
+					Vec2i mOrigin;
+				};
+				std::vector<Unpacked> gUnpacked;
 
 				void load(int thing, const romsprites::RomSprite& sprite, const uint8* frames, int count)
 				{
@@ -58,12 +70,10 @@ namespace n3ds
 						return;
 					romsprites::drawFrames(sprite, frames, count, [&](int k, Bitmap& bitmap, const Vec2i& origin)
 					{
-						std::unique_ptr<Picture> picture(new Picture());
-						picture->mSize = bitmap.getSize();
-						picture->mOrigin = origin;
-						picture->mTexture.accessBitmap().swap(bitmap);
-						picture->mTexture.bitmapUpdated();
-						gThings[thing + k] = std::move(picture);
+						gUnpacked.emplace_back();
+						gUnpacked.back().mThing = thing + k;
+						gUnpacked.back().mBitmap = bitmap;
+						gUnpacked.back().mOrigin = origin;
 					});
 				}
 
@@ -237,13 +247,20 @@ namespace n3ds
 				return false;
 			}
 
-			void paint(Bitmap& target, int top, int room)
+			bool paint(Bitmap& target, int top, int room, Progress& progress)
 			{
+				// Lots of pixels. Not all of them within one frame
+				const uint64 started = svcGetSystemTick();
+				const int BLOCK = 16;
+				const float REACH = 62.0f;			// Nothing is further away from the path, and it's from the middle of a block
 				const Map& map = getMap();
 				Painter paint { target, top, room % map.mPerDeck * W, room / map.mPerDeck * H };
 				const bool isGap = !map.hasRoom(room);
+				int index = -1;
 				for (const Ride& ride : map.mRides)
 				{
+					if (++index < progress.mRide)
+						continue;
 					const int last = ride.mCount - 1;
 					float length = 0.0f;
 					Recti area(1 << 20, 1 << 20, 0, 0);
@@ -263,94 +280,111 @@ namespace n3ds
 					const int toY = std::min(corner.y - paint.mUp, H);
 					if (fromX >= toX || fromY >= toY)
 						continue;
-					for (int y = fromY; y < toY; ++y)
+					for (int blockY = std::max(progress.mY, fromY); blockY < toY; blockY += BLOCK)
 					{
-						for (int x = fromX; x < toX; ++x)
+						if (svcGetSystemTick() - started > (uint64)268111 * 8)
 						{
-							const float placeX = (float)(paint.mLeft + x);
-							const float placeY = (float)(paint.mUp + y);
-							const bool isSolid = ((paint.get(x, y) >> 24) >= 0x80) && (isGap || y >= FLOOR_Y - getRise(room / map.mPerDeck, placeX) || y < 6 + getDrop(room / map.mPerDeck, placeX) || x < 10 || x >= W - 10);
-							if (ride.mKind != RideKind::ZIPLINE && isSolid)
+							progress.mRide = index;
+							progress.mY = blockY;
+							return false;
+						}
+						for (int blockX = fromX; blockX < toX; blockX += BLOCK)
+						{
+							if (findNearest(ride, (float)(paint.mLeft + blockX + BLOCK / 2), (float)(paint.mUp + blockY + BLOCK / 2), 0, last).mDistance > REACH)
+								continue;
+							for (int y = blockY; y < std::min(blockY + BLOCK, toY); ++y)
 							{
-								// A way through the floor, the wall or the rock. Not where it begins, though
-								const Near body = findNearest(ride, placeX, placeY + (float)BODY, 0, last);
-								const int space = (ride.mKind == RideKind::LIFT || (ride.mKind == RideKind::DRAFT && getMapIndex() == 6)) ? 33 : (ride.mKind == RideKind::SLIDE) ? 26 : 22;
-								if (body.mDistance < (float)space && body.mAlong > 26.0f && body.mAlong < length - 26.0f)
-									paint.tint(x, y, (body.mDistance > (float)(space - 2)) ? rgb(0x100818) : rgb(0x181028), (body.mDistance > (float)(space - 2)) ? 255 : 215);
-							}
-							switch (ride.mKind)
-							{
-								case RideKind::TUBE:
+								for (int x = blockX; x < std::min(blockX + BLOCK, toX); ++x)
 								{
-									const Near near = findNearest(ride, placeX, placeY + (float)BODY, 0, last);
-									const float distance = near.mDistance;
-									if (distance > (float)TUBE || placeY >= (float)std::max(ride.mPath[near.mPart].mY, ride.mPath[near.mPart + 1].mY) + 2.0f)
-										break;
-									const int joint = (int)near.mAlong % 56;
-									if (joint < 6 && near.mAlong > 8.0f && near.mAlong < length - 8.0f)
-										paint.set(x, y, (distance > (float)TUBE - 1.2f || joint == 0 || joint == 5) ? rgb(0x100818) : getMetal(near.mSide, (float)TUBE, rgb(0xfcb424)));
-									else if (distance > (float)TUBE - 1.2f)
-										paint.set(x, y, rgb(0x143060));
-									else if (distance > (float)TUBE - 3.4f)
-										paint.set(x, y, (near.mSide < 0.0f) ? rgb(0xc8f8ff) : rgb(0x60b0e0));
-									else
-										paint.tint(x, y, (near.mSide > -11.0f && near.mSide < -7.5f) ? rgb(0xffffff) : rgb(0x3068c0), (near.mSide > -11.0f && near.mSide < -7.5f) ? 170 : 120);
-									break;
+									const float placeX = (float)(paint.mLeft + x);
+									const float placeY = (float)(paint.mUp + y);
+									const bool isSolid = ((paint.get(x, y) >> 24) >= 0x80) && (isGap || y >= FLOOR_Y - getRise(room / map.mPerDeck, placeX) || y < 6 + getDrop(room / map.mPerDeck, placeX) || x < 10 || x >= W - 10);
+									if (ride.mKind != RideKind::ZIPLINE && isSolid)
+									{
+										// A way through the floor, the wall or the rock. Not where it begins, though
+										const Near body = findNearest(ride, placeX, placeY + (float)BODY, 0, last);
+										const int space = (ride.mKind == RideKind::LIFT || (ride.mKind == RideKind::DRAFT && getMapIndex() == 6)) ? 33 : (ride.mKind == RideKind::SLIDE) ? 26 : 22;
+										if (body.mDistance < (float)space && body.mAlong > 26.0f && body.mAlong < length - 26.0f)
+											paint.tint(x, y, (body.mDistance > (float)(space - 2)) ? rgb(0x100818) : rgb(0x181028), (body.mDistance > (float)(space - 2)) ? 255 : 215);
+									}
+									switch (ride.mKind)
+									{
+										case RideKind::TUBE:
+										{
+											const Near near = findNearest(ride, placeX, placeY + (float)BODY, 0, last);
+											const float distance = near.mDistance;
+											if (distance > (float)TUBE || placeY >= (float)std::max(ride.mPath[near.mPart].mY, ride.mPath[near.mPart + 1].mY) + 2.0f)
+												break;
+											const int joint = (int)near.mAlong % 56;
+											if (joint < 6 && near.mAlong > 8.0f && near.mAlong < length - 8.0f)
+												paint.set(x, y, (distance > (float)TUBE - 1.2f || joint == 0 || joint == 5) ? rgb(0x100818) : getMetal(near.mSide, (float)TUBE, rgb(0xfcb424)));
+											else if (distance > (float)TUBE - 1.2f)
+												paint.set(x, y, rgb(0x143060));
+											else if (distance > (float)TUBE - 3.4f)
+												paint.set(x, y, (near.mSide < 0.0f) ? rgb(0xc8f8ff) : rgb(0x60b0e0));
+											else
+												paint.tint(x, y, (near.mSide > -11.0f && near.mSide < -7.5f) ? rgb(0xffffff) : rgb(0x3068c0), (near.mSide > -11.0f && near.mSide < -7.5f) ? 170 : 120);
+											break;
+										}
+										case RideKind::LIFT:
+										{
+											const Near near = findNearest(ride, placeX, placeY, 0, last);
+											const float side = std::fabs(placeX - (float)ride.mPath[0].mX);
+											if (near.mDistance > side + 0.5f && placeY > (float)ride.mPath[0].mY)
+												break;
+											// Only the way through the floors. The pole is drawn later
+											if (side > 34.0f || !isSolid || y >= FLOOR_Y + 40 || near.mAlong < 26.0f || near.mAlong > length - 26.0f)
+												break;
+											paint.set(x, y, (side > 32.0f) ? rgb(0x100818) : rgb(0x181028));
+											break;
+										}
+										case RideKind::CANNON:
+										{
+											// Just a hint of where they'll fly
+											const Near near = findNearest(ride, placeX, placeY + (float)BODY, 0, last);
+											if (near.mDistance < 1.6f && (int)near.mAlong % 18 < 4 && near.mAlong > 60.0f)
+												paint.tint(x, y, rgb(0xffffff), 150);
+											break;
+										}
+										case RideKind::ZIPLINE:
+										{
+											const Near near = findNearest(ride, placeX, placeY + (float)ROPE, 1, last - 1);
+											if (near.mDistance < 1.3f)
+												paint.set(x, y, (((int)near.mAlong / 4) & 1) ? rgb(0xf0d090) : rgb(0xc09048));
+											else if (near.mDistance < 2.4f)
+												paint.set(x, y, rgb(0x100818));
+											break;
+										}
+										case RideKind::SLIDE:
+										{
+											const Near near = findNearest(ride, placeX, placeY, 0, last);
+											if (near.mSide < 0.0f || near.mDistance > 13.0f || (y >= FLOOR_Y && !isGap && (near.mAlong < 26.0f || near.mAlong > length - 26.0f)))
+												break;
+											static const uint32 SURFACES[3] = { 0xfcb424, 0x58c828, 0x38a0f8 };
+											static const uint32 BELOW[3] = { 0x8848c0, 0xb08050, 0x2058b8 };
+											const int style = (getMapIndex() >= 4) ? (getMapIndex() - 4) % 3 : 0;
+											const float depth = near.mDistance;
+											if (depth > 11.5f)
+												paint.set(x, y, rgb(0x100818));
+											else if (depth < 4.0f)
+												paint.set(x, y, mix(rgb(SURFACES[style]), rgb(0xffffff), (depth < 1.5f) ? 170 : 40));
+											else
+												paint.set(x, y, mix(rgb(BELOW[style]), rgb(0x100818), (((int)near.mAlong / 14) & 1) ? 70 : 10));
+											break;
+										}
+										default:
+											break;		// It's the air (or the water) that does it
+									}
 								}
-								case RideKind::LIFT:
-								{
-									const Near near = findNearest(ride, placeX, placeY, 0, last);
-									const float side = std::fabs(placeX - (float)ride.mPath[0].mX);
-									if (near.mDistance > side + 0.5f && placeY > (float)ride.mPath[0].mY)
-										break;
-									// Only the way through the floors. The pole is drawn later
-									if (side > 34.0f || !isSolid || y >= FLOOR_Y + 40 || near.mAlong < 26.0f || near.mAlong > length - 26.0f)
-										break;
-									paint.set(x, y, (side > 32.0f) ? rgb(0x100818) : rgb(0x181028));
-									break;
-								}
-								case RideKind::CANNON:
-								{
-									// Just a hint of where they'll fly
-									const Near near = findNearest(ride, placeX, placeY + (float)BODY, 0, last);
-									if (near.mDistance < 1.6f && (int)near.mAlong % 18 < 4 && near.mAlong > 60.0f)
-										paint.tint(x, y, rgb(0xffffff), 150);
-									break;
-								}
-								case RideKind::ZIPLINE:
-								{
-									const Near near = findNearest(ride, placeX, placeY + (float)ROPE, 1, last - 1);
-									if (near.mDistance < 1.3f)
-										paint.set(x, y, (((int)near.mAlong / 4) & 1) ? rgb(0xf0d090) : rgb(0xc09048));
-									else if (near.mDistance < 2.4f)
-										paint.set(x, y, rgb(0x100818));
-									break;
-								}
-								case RideKind::SLIDE:
-								{
-									const Near near = findNearest(ride, placeX, placeY, 0, last);
-									if (near.mSide < 0.0f || near.mDistance > 13.0f || (y >= FLOOR_Y && !isGap && (near.mAlong < 26.0f || near.mAlong > length - 26.0f)))
-										break;
-									static const uint32 SURFACES[3] = { 0xfcb424, 0x58c828, 0x38a0f8 };
-									static const uint32 BELOW[3] = { 0x8848c0, 0xb08050, 0x2058b8 };
-									const int style = (getMapIndex() >= 4) ? (getMapIndex() - 4) % 3 : 0;
-									const float depth = near.mDistance;
-									if (depth > 11.5f)
-										paint.set(x, y, rgb(0x100818));
-									else if (depth < 4.0f)
-										paint.set(x, y, mix(rgb(SURFACES[style]), rgb(0xffffff), (depth < 1.5f) ? 170 : 40));
-									else
-										paint.set(x, y, mix(rgb(BELOW[style]), rgb(0x100818), (((int)near.mAlong / 14) & 1) ? 70 : 10));
-									break;
-								}
-								default:
-									break;		// It's the air (or the water) that does it
 							}
 						}
 					}
+					progress.mY = 0;
 					paintBase(paint, ride, true);
 					paintBase(paint, ride, false);
 				}
+				progress = Progress();
+				return true;
 			}
 
 			uint32 getColor(RideKind kind)
@@ -368,26 +402,34 @@ namespace n3ds
 				return std::string(isUp ? "Up" : "Down") + ":  " + ((ride.mKind == RideKind::DRAFT && getMapIndex() == 6) ? "Geyser" : NAMES[(int)ride.mKind]) + " to the " + place;
 			}
 
-			void prepare()
+			uint32 getKinds()
+			{
+				uint32 kinds = 0;
+				for (const Ride& ride : getMap().mRides)
+					kinds |= 1u << (int)ride.mKind;
+				if ((kinds >> (int)RideKind::DRAFT) & 1)
+					kinds |= (getMapIndex() == 6) ? IS_GEYSER : 0;
+				return kinds;
+			}
+
+			void unpack(uint32 kinds)
 			{
 				using namespace romsprites;
-				bool isThere[(int)RideKind::_NUM] = {};
-				for (const Ride& ride : getMap().mRides)
-					isThere[(int)ride.mKind] = true;
+				const auto isThere = [&](RideKind kind)  { return ((kinds >> (int)kind) & 1) != 0; };
 				static const uint8 FRAMES[8] = { 0, 1, 2, 3, 4, 5, 6, 7 };
-				if (isThere[(int)RideKind::DRAFT] && getMapIndex() == 6)
+				if (isThere(RideKind::DRAFT) && (kinds & IS_GEYSER))
 				{
 					// Hydrocity's own geyser
 					const RomSprite sprite { { { ArtLoad::Type::KOSINSKI_MODULED, 0x391394, 0xa000 } }, 0x0a8d9c, { { 0x22ee10, 0x4500, 0, 0, 0, 0x100 } }, 0, 0, 0x0a8dbc };
 					load(GEYSER, sprite, &FRAMES[1], 1);
 					load(SPRAY, sprite, &FRAMES[5], 3);
 				}
-				else if (isThere[(int)RideKind::DRAFT])
+				else if (isThere(RideKind::DRAFT))
 				{
 					// And its fans
 					load(FAN, RomSprite { { { ArtLoad::Type::NEMESIS, 0x38fd88, 0x7940 } }, 0x0a8d9c, { { 0x22f3aa, 0x240b, 0, 0, 0, 0x100 } } }, FRAMES, 5);
 				}
-				if (isThere[(int)RideKind::CANNON])
+				if (isThere(RideKind::CANNON))
 				{
 					// Carnival Night's
 					static const uint8 FOOT_FRAME = 9;
@@ -397,17 +439,31 @@ namespace n3ds
 					sprite.mLoads[0] = { ArtLoad::Type::CHARACTER_FRAME, 0x031b72, 0, 0x28ce74, 0x8900 };
 					load(CANNON, sprite, &FRAMES[3], 3);
 				}
-				if (isThere[(int)RideKind::LIFT])
+				if (isThere(RideKind::LIFT))
 				{
 					// Launch Base's: a cup on a turning pole
 					const RomSprite sprite { { { ArtLoad::Type::NEMESIS, 0x3959de, 0x7860 } }, 0x0a929c, { { 0x22619a, 0x440d, 0, 0, 0, 0x100 } }, 0, 0, 0x0a92bc };
 					load(CUP, sprite, &FRAMES[0], 1);
 					load(MOTOR, sprite, &FRAMES[2], 2);
 				}
-				if (isThere[(int)RideKind::TUBE])
+				if (isThere(RideKind::TUBE))
 					load(CAPSULE, RomSprite { { { ArtLoad::Type::NEMESIS, 0x3964fc, 0x8aa0 } }, 0x0a929c, { { 0x2291a4, 0x2455, 0, 0, 0, 0x100 } } }, &FRAMES[0], 1);
-				if (isThere[(int)RideKind::ZIPLINE])
+				if (isThere(RideKind::ZIPLINE))
 					load(TROLLEY, RomSprite { { { ArtLoad::Type::NEMESIS, 0x3959de, 0x7860 } }, 0x0a929c, { { 0x026930, 0x2433, 0, 0, 0, 0x100 } } }, FRAMES, 3);
+			}
+
+			void finish()
+			{
+				for (Unpacked& unpacked : gUnpacked)
+				{
+					std::unique_ptr<Picture> picture(new Picture());
+					picture->mSize = unpacked.mBitmap.getSize();
+					picture->mOrigin = unpacked.mOrigin;
+					picture->mTexture.accessBitmap() = unpacked.mBitmap;
+					picture->mTexture.bitmapUpdated();
+					gThings[unpacked.mThing] = std::move(picture);
+				}
+				gUnpacked.clear();
 			}
 
 			void release()

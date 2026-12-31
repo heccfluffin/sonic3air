@@ -20,7 +20,11 @@ namespace n3ds
 		namespace rides
 		{
 			// All parts that don't move, as far as they're in that room (or in the gap between the rooms)
-			void paint(Bitmap& target, int top, int room);
+			struct Progress
+			{
+				int mRide = 0, mY = 0;
+			};
+			bool paint(Bitmap& target, int top, int room, Progress& progress);		// Takes a few frames. False if it needs to go on
 			bool isCrossed(int room);
 
 			// Over there: "Up: into the tube to the Archive"
@@ -28,7 +32,9 @@ namespace n3ds
 			uint32 getColor(RideKind kind);
 
 			// Pictures of what moves, from the game's own zones. Only what the map needs
-			void prepare();
+			uint32 getKinds();				// The ones on this map
+			void unpack(uint32 kinds);		// Their pictures. May be done on the side
+			void finish();					// Once that's done
 			void release();
 
 			// Behind and in front of the people. The position of the rider on the screen, and how long they've been on it

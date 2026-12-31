@@ -10,6 +10,7 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "sonic3air/menu/N3DSSpyRides.h"
 #include "sonic3air/menu/N3DSSpyProps.h"
 #include "sonic3air/menu/N3DSGearActors.h"
 #include "sonic3air/menu/N3DSGearRadar.h"
@@ -92,14 +93,18 @@ namespace n3ds
 			Picture* getHatPicture(int hat, int frame, bool flip);
 			static void draw(const Picture& picture, float x, float y, float size, const Color& color);
 			bool prepareRooms();
+			void prepareGaps();
 			void prepareLogo(bool isHunt);
 			void prepareParts();
-			void finishRoom(int room, const Bitmap& bitmap, int fromY, int bodyY);
+			bool finishRoom(int room, const Bitmap& bitmap, int fromY, int bodyY);
 
 		private:
 			int mStep = 0;
 			int mMap = 0;
 			int mMapStep = 0;
+			int mGapStep = 0;
+			bool mIsPainting = false;			// One of the rooms, right now
+			rides::Progress mPaintProgress;
 			bool mFailed = false;
 			static const int ATLAS_COLUMNS = 6;			// Up to six rooms fit into one picture
 			uint32 mGapsWithRide = 0;

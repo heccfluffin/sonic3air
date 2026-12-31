@@ -28,6 +28,9 @@ namespace n3ds
 		bool isMoreToCome();		// He runs from this one, only to be back for the next part (Death Egg's last boss)
 		void draw();						// After it, in the level
 		void render(Drawer& drawer, int width, int height);		// On top of everything
+		bool updateArson();					// Instead of update(), while the jungle of Angel Island is about to burn. False if it isn't
+		void drawArson();
+		void renderArson(Drawer& drawer, int width, int height);
 		void stop();						// Everything's back in its place
 	}
 }

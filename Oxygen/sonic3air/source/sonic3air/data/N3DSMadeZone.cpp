@@ -17,6 +17,7 @@
 #include "sonic3air/data/N3DSMadeMusic.h"
 #include "sonic3air/data/N3DSMadeGuests.h"
 #include "sonic3air/data/N3DSMadeVisitors.h"
+#include "sonic3air/data/N3DSMadeRides.h"
 #include "sonic3air/data/N3DSRobotnikland.h"
 #include "sonic3air/data/N3DSTitleCard.h"
 #include "sonic3air/audio/AudioOut.h"
@@ -620,6 +621,7 @@ namespace n3ds
 			prepareWind();
 			madeguests::prepare(gAct);
 			madevisitors::prepare(gAct);
+			maderides::prepare(gAct);
 			madebackdrop::prepare(gAct);
 			mademusic::prepare(gAct);
 			if (gAct.mMusic != 0)
@@ -639,6 +641,7 @@ namespace n3ds
 			setHue(0);
 			madeguests::clear();
 			madevisitors::clear();
+			maderides::clear();
 			madebackdrop::clear();
 			mademusic::clear();
 			gAct = madeact::Act();
@@ -691,6 +694,7 @@ namespace n3ds
 			setHue(gAct.mHue);
 			madeguests::restart(gAct);
 			madevisitors::restart(gAct);
+			maderides::restart(gAct);
 		}
 
 		bool holdInPrison()
@@ -764,6 +768,7 @@ namespace n3ds
 			setHue(gAct.mHue);
 			madeguests::restart(gAct);
 			madevisitors::restart(gAct);
+			maderides::restart(gAct);
 			robotnikland::restart();
 			EmulatorInterface& emulatorInterface = emu();
 			if (emulatorInterface.readMemory8(0xfffffe2a) != 0)		// checkpoint.number
@@ -811,6 +816,7 @@ namespace n3ds
 			{
 				madeguests::update(gAct);
 				madevisitors::update(gAct);
+				maderides::update(gAct);
 				robotnikland::update(gAct);
 				mademusic::update(gAct);
 				updateWind();
@@ -932,6 +938,7 @@ namespace n3ds
 				mademusic::draw(cameraX, cameraY);
 				madeguests::draw(gAct, cameraX, cameraY);
 				madevisitors::draw(gAct, cameraX, cameraY);
+				maderides::draw(gAct, cameraX, cameraY);
 				robotnikland::draw(gAct, cameraX, cameraY);
 				drawWind(cameraX, cameraY);
 				titlecard::draw();
