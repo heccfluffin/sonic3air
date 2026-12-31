@@ -317,6 +317,21 @@ namespace n3ds
 			}
 		}
 
+		void playKey(int key, float volume, float x, float y)
+		{
+			play(KEYS + key, volume);
+			if (x >= 0.0f)
+				addNote(x, y, 0);
+		}
+		void playCrash(float x, float y)
+		{
+			play(gIsBox ? (int)PIPES : (int)BELLS, 0.5f);
+			for (int k = 0; k < 4; ++k)
+				addNote(x + (float)(k * 18 - 27), y - (float)((k * 7) % 12), k * 3);
+		}
+		void playThump(float volume)	{ play(gIsBox ? (int)KETTLE : (int)THUMP, volume); }
+		void playToot()					{ play(gIsBox ? (int)PIPES_LOW : (int)TOOT, 0.35f); }
+
 		void update(const Act& act)
 		{
 			if (!gIsActive || gPlayers.size() != act.mDecors.size())

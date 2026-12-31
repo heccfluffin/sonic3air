@@ -3,6 +3,18 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 31, 2026
+- CHIMEWOOD has new ground, closer to Sonic 3: big blocks of carved wood, with organ pipes and chimes let into them, under a row of colored bars. Each of the bars is a note
+- The Act Machine's made-up zones have their OWN BADNIKS and things now, all painted for this port:
+- CHIMEWOOD: a grumpy metronome that steps to the beat, a drum bug (don't jump on its skin, it's a drum!) and a trumpet bird that shoots notes. Play all six KEYS in a row for some rings, and jump on the big CYMBAL
+- FROSTPINE: penguins that slide at you, and a snow plough that's hard in front. Young FIR TREES throw you up, and you can roll right through piles of snow. Somebody has lost rings in some of them
+- WAWARIO'S CASTLE: knights with a shield (jump over them!), candles with bat wings, a swinging axe to roll under, a royal cushion to bounce on, and treasure chests
+- ROBOTNIKLAND: jack-in-the-boxes, clockwork mice, and a STRENGTH TESTER: the harder you land on it, the higher you go. Can you ring the bell?
+- Fixed: after a bonus or special stage, the background of an Act Machine zone could be missing until you lost a life
+- Act Machine, Ice Cap: it doesn't switch to the cave's background and colors in the middle of the snow anymore, platforms that touch are one platform, and the ice is never the color of sand
+- Act Machine, Carnival Night: no more tents, girders and squares that are cut off
+- Act Machine: no more narrow gaps between a platform and the wall next to it, and no more black holes between the hills of Chimewood and Frostpine
+
+## b173 | Dec 31, 2026
 - EGGSPIONAGE: the CPU players have played thousands of rounds against each other, and the habits that gave the spies away are gone, or a lot harder to spot
 - EGGSPIONAGE: spies do their fake jobs like everybody else: they take as long as the real thing, have breaks in between, and look at the cameras and the vitals. When somebody's watching, they even help with repairs
 - EGGSPIONAGE: everybody walks around less like a robot: little hops, short stops, and changes of mind

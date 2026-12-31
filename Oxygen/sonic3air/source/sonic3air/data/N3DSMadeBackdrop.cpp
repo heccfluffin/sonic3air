@@ -349,8 +349,8 @@ namespace n3ds
 			if (nullptr == gLook && !gIsSnow)
 				return;
 			EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
-			if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || emulatorInterface.readMemory8(0xffffff97) != 0)
-				return;
+			if (emulatorInterface.readMemory8(0xfffff600) != 0x0c || emulatorInterface.readMemory16(0xfffffe10) != (uint16)((act.mZone << 8) | act.mAct))
+				return;		// Not "global.in_extra_stage": that one stays on after coming back from there
 			++gFrames;
 			setHiding(true);
 			if (gIsSnow)

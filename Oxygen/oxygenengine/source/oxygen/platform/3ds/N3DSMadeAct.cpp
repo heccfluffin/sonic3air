@@ -382,6 +382,7 @@ namespace n3ds
 			inline bool isSnow(const Theme& theme)  { return &theme == &getThemes()[SNOW_ZONE]; }
 			inline bool isTune(const Theme& theme)  { return &theme == &getThemes()[TUNE_ZONE]; }
 			inline bool isCastle(const Theme& theme)  { return &theme == &getThemes()[CASTLE_ZONE]; }
+			inline int getLocals(const Theme& theme)  { return isTune(theme) ? 0 : isSnow(theme) ? 1 : isCastle(theme) ? 2 : isPark(theme) ? 3 : -1; }
 			inline bool isPainted(const Theme& theme)  { return isSnow(theme) || isTune(theme) || isCastle(theme); }
 			inline size_t getHome(const Theme& theme)  { return isPark(theme) ? (size_t)CARNIVAL_NIGHT : isSnow(theme) ? (size_t)ICE_CAP : (isTune(theme) || isCastle(theme)) ? (size_t)MARBLE_GARDEN : (size_t)(&theme - getThemes().data()); }		// Whose pieces it's made of
 
@@ -1926,6 +1927,13 @@ namespace n3ds
 						room = std::min(room, getEmpty(corner->mPiece, !upwards));
 						room = (corner->mAbove != 0) ? std::min(room, getEmpty(corner->mAbove, !upwards)) : room;
 					}
+					// What's in the ground has to go on behind the wall, and some zones have a pattern there
+					if (mTheme.mZone == 3 || mTheme.mZone == 11)
+						room = 0;
+					else if (mTheme.mZone == 8)
+						room = std::min(room, 1);
+					else if (mTheme.mZone == 9)
+						return (room >= 4 && mRandom.chance(50)) ? 4 : 0;
 					return mRandom.get(std::max(room, 0) + 1);
 				}
 				void addMore(Column& cliff, int more, bool upwards, const Flat* flat, int highRow, int highBlock, int endRow)
@@ -2152,47 +2160,90 @@ namespace n3ds
 						}
 						return true;
 					};
+					// The ends only belong to the ends. In between, there's one of the others; or the inner halves of both ends, if there are none
+					std::vector<const Platform*> middles;
+					for (const Platform& platform : mTheme.mPlatforms)
+					{
+						if (platform.mPiece != mKit.mLeftEnd && platform.mPiece != mKit.mRightEnd)
+							middles.push_back(&platform);
+					}
+					const bool areOnlyEnds = middles.empty();
+					const Platform& anyPlatform = mTheme.mPlatforms.front();
+					const int firstBlock = y / BLOCK - anyPlatform.mHeight / BLOCK;
+					enum class Half { MIDDLE, LEFT_END, RIGHT_END };
+					// Calls back for each of its blocks
+					const auto forEachBlock = [&](int x, Half half, const Platform& platform, const auto& function)
+					{
+						int piece = platform.mPiece, from = x;
+						uint16_t turned = 0;
+						if (half == Half::LEFT_END)
+						{
+							piece = mKit.mLeftEnd;
+							if (mKit.mLeftEnd == mKit.mRightEnd)
+							{
+								from = BLOCKS / 2 - 1 - x;
+								turned = 0x400;
+							}
+							else if (mKit.mAreHalves)
+								from = x + BLOCKS / 2;
+						}
+						else if (half == Half::RIGHT_END)
+						{
+							piece = mKit.mRightEnd;
+							from = mKit.mAreHalves ? (x - BLOCKS / 2) : x;
+						}
+						else if (areOnlyEnds)
+							piece = (x < BLOCKS / 2) ? mKit.mRightEnd : mKit.mLeftEnd;
+						const bool isEnd = (piece != platform.mPiece || areOnlyEnds);
+						const int first = firstBlock + anyPlatform.mHeight / BLOCK - platform.mHeight / BLOCK;
+						bool onTop = true;
+						for (int row = (isEnd ? 0 : platform.mFirstRow); row <= (isEnd ? (BLOCKS - 1) : platform.mLastRow); ++row)
+						{
+							const uint16_t block = mZone.getBlock(piece, from, row);
+							if ((block & 0x3ff) == 0 || first + row < 0)
+								continue;
+							const bool isTop = onTop && (isEnd || row >= platform.mHeight / BLOCK) && mZone.isGround(block);
+							onTop = onTop && !isTop;
+							function(first + row, (uint16_t)(((block & 0x0fff) ^ turned) | (isTop ? 0x5000 : 0)));		// Only from above, on both paths
+						}
+					};
+					// Right next to another one at the same height: they become one, without an end in between
+					const auto join = [&](int neighbor, Half half)
+					{
+						if (neighbor < 0 || neighbor >= (int)mColumns.size() || mKit.mLeftEnd == 0 || mKit.mRightEnd == 0)
+							return false;
+						Column& target = mColumns[(size_t)neighbor];
+						const int from = (half == Half::LEFT_END) ? 0 : (BLOCKS / 2);
+						bool isSame = true;
+						for (int x = from; x < from + BLOCKS / 2; ++x)
+							forEachBlock(x, half, anyPlatform, [&](int row, uint16_t block)  { isSame = isSame && (at(target, x, row) == block); });
+						if (!isSame)
+							return false;
+						for (int x = from; x < from + BLOCKS / 2; ++x)
+						{
+							forEachBlock(x, half, anyPlatform, [&](int row, uint16_t)  { at(target, x, row) = 0; });
+							forEachBlock(x, Half::MIDDLE, areOnlyEnds ? anyPlatform : *middles.front(), [&](int row, uint16_t block)  { at(target, x, row) = block; });
+						}
+						return true;
+					};
+					const bool isLeftJoined = join(column - 1, Half::RIGHT_END);
+					const bool isRightJoined = join(column + count, Half::LEFT_END);
 					for (int k = 0; k < count; ++k)
 					{
 						if (column + k < 0 || column + k >= (int)mColumns.size())
 							return;
-						const Platform& platform = mTheme.mPlatforms[(size_t)mRandom.get((int)mTheme.mPlatforms.size())];
-						const int firstBlock = y / BLOCK - platform.mHeight / BLOCK;
+						const Platform& platform = areOnlyEnds ? anyPlatform : *middles[(size_t)mRandom.get((int)middles.size())];
 						Column& target = mColumns[(size_t)(column + k)];
 						for (int x = 0; x < BLOCKS; ++x)
 						{
 							// Which piece this comes from: all of them have their surface at the same height
 							const bool isLeft = (x < BLOCKS / 2);
-							int piece = platform.mPiece, from = x;
-							uint16_t turned = 0;
+							Half half = Half::MIDDLE;
 							if (mKit.mLeftEnd != 0 && k == 0 && (isLeft || (count > 1 && !mKit.mAreHalves)))
-							{
-								piece = mKit.mLeftEnd;
-								if (mKit.mLeftEnd == mKit.mRightEnd)
-								{
-									from = BLOCKS / 2 - 1 - x;
-									turned = 0x400;
-								}
-								else if (mKit.mAreHalves)
-									from = x + BLOCKS / 2;
-							}
+								half = (isLeft && isLeftJoined) ? Half::MIDDLE : Half::LEFT_END;
 							else if (mKit.mRightEnd != 0 && k == count - 1 && (!isLeft || (count > 1 && !mKit.mAreHalves && (mTheme.mZone != 9 || isLevelPiece(mKit.mRightEnd, platform.mHeight / BLOCK)))))
-							{
-								piece = mKit.mRightEnd;
-								from = mKit.mAreHalves ? (x - BLOCKS / 2) : x;
-							}
-							const bool isEnd = (piece != platform.mPiece);
-							bool onTop = true;
-							for (int row = (isEnd ? 0 : platform.mFirstRow); row <= (isEnd ? (BLOCKS - 1) : platform.mLastRow); ++row)
-							{
-								uint16_t block = mZone.getBlock(piece, from, row);
-								if ((block & 0x3ff) == 0 || firstBlock + row < 0)
-									continue;
-								const bool isTop = onTop && (isEnd || row >= platform.mHeight / BLOCK) && mZone.isGround(block);
-								onTop = onTop && !isTop;
-								block = (uint16_t)(((block & 0x0fff) ^ turned) | (isTop ? 0x5000 : 0));		// Only from above, on both paths
-								at(target, x, firstBlock + row) = block;
-							}
+								half = (!isLeft && isRightJoined) ? Half::MIDDLE : Half::RIGHT_END;
+							forEachBlock(x, half, platform, [&](int row, uint16_t block)  { at(target, x, row) = block; });
 						}
 					}
 				}
@@ -2799,6 +2850,19 @@ namespace n3ds
 				{
 					if (mTheme.mBadniks.empty() || !isFree(x, 90))
 						return;
+					const int locals = getLocals(mTheme);
+					if (locals >= 0 && mRandom.chance(48))
+					{
+						// About half of them are the zone's very own ones
+						static const VisitorKind ENEMIES[4][6] = { { VisitorKind::METRONOME, VisitorKind::DRUMBUG, VisitorKind::HORN, VisitorKind::METRONOME, VisitorKind::DRUMBUG, VisitorKind::HORN },
+																   { VisitorKind::PENGUIN, VisitorKind::PLOW, VisitorKind::PENGUIN, VisitorKind::PLOW, VisitorKind::PENGUIN, VisitorKind::PLOW },
+																   { VisitorKind::KNIGHT, VisitorKind::CANDLE, VisitorKind::KNIGHT, VisitorKind::CANDLE, VisitorKind::KNIGHT, VisitorKind::CANDLE },
+																   { VisitorKind::JACK, VisitorKind::MOUSE, VisitorKind::JACK, VisitorKind::MOUSE, VisitorKind::JACK, VisitorKind::MOUSE } };
+						const VisitorKind kind = ENEMIES[locals][mRandom.get(6)];
+						const bool isTooClose = std::any_of(mAct.mVisitors.begin(), mAct.mVisitors.end(), [x, kind](const Visitor& other)  { return std::abs(other.mX - x) < ((other.mKind == kind) ? 280 : 110); });
+						if (!isTooClose && visitor(x, kind))
+							return;
+					}
 					if (mAct.mGuestKinds[0] != mAct.mGuestKinds[1] && mRandom.chance(50))
 					{
 						// One from somewhere else. All of them need some room
@@ -4241,6 +4305,55 @@ namespace n3ds
 								return false;
 							for (int k = 0; k < 4; ++k)
 								ring(x + ((k & 1) ? 10 : -10), one.mY - 90 - k * 26);
+							break;
+						case VisitorKind::NOTES:
+							// Each of the keys stands on the ground below it
+							if (!isLevel(x - 84, x + 84, 22) || !isHigh(84, 150))
+								return false;
+							for (int k = 0; k < 6; ++k)
+								ring(x - 68 + k * 27, ground(x - 68 + k * 27) - 78 - ((k == 2 || k == 3) ? 16 : (k == 1 || k == 4) ? 10 : 0));
+							break;
+						case VisitorKind::CYMBAL:
+						case VisitorKind::SAPLING:
+						case VisitorKind::CUSHION:
+							if (!isLevel(x - 36, x + 36, 5) || !isHigh(36, 210))
+								return false;
+							for (int k = 0; k < 4; ++k)
+								ring(x, one.mY - 90 - k * 24);
+							break;
+						case VisitorKind::STRIKER:
+							if (!isLevel(x - 66, x + 24, 5) || !isHigh(66, 230))
+								return false;
+							for (int k = 0; k < 4; ++k)
+								ring(x - 38, one.mY - 90 - k * 26);
+							break;
+						case VisitorKind::PILE:
+						case VisitorKind::CHEST:
+							if (!isLevel(x - 30, x + 30, (kind == VisitorKind::PILE) ? 6 : 3) || (kind == VisitorKind::CHEST && !mRandom.chance(35)))
+								return false;
+							break;
+						case VisitorKind::AXE:
+							if (!isLevel(x - 48, x + 48, 8) || !isHigh(60, 130))
+								return false;
+							break;
+						case VisitorKind::METRONOME:
+						case VisitorKind::DRUMBUG:
+						case VisitorKind::PENGUIN:
+						case VisitorKind::PLOW:
+						case VisitorKind::KNIGHT:
+						case VisitorKind::MOUSE:
+							if (!isLevel(x - 60, x + 60, 30))
+								return false;
+							break;
+						case VisitorKind::JACK:
+							if (!isLevel(x - 24, x + 24, 4) || !isHigh(24, 110))
+								return false;
+							break;
+						case VisitorKind::HORN:
+						case VisitorKind::CANDLE:
+							if (!isLevel(x - 60, x + 60, 50) || !isHigh(60, 120))
+								return false;
+							one.mUp = (kind == VisitorKind::HORN) ? 72 : 84;
 							break;
 						default:	// FLAME
 							if (!isLevel(x - 24, x + 24, 6) || !isHigh(16, 120))
@@ -7751,6 +7864,174 @@ namespace n3ds
 				return true;
 			}
 
+			// Carnival Night: the tents don't just stop at a wall that goes on down there, they end with a post and a strip of lights.
+			// And the signs in front of the walls are either there or not
+			void mendCarnival(Act& act, const Theme& theme, const Zone& zone)
+			{
+				const int width = act.mColumns * BLOCKS, height = NUM_ROWS * BLOCKS;
+				const auto cell = [&](int x, int y) -> uint16_t&  { return act.mBlocks[(size_t)(y * width + x)]; };
+				std::vector<int> pieces;
+				for (const uint8_t piece : theme.mFill)
+					pieces.push_back(piece);
+				for (const uint8_t piece : theme.mStyle.mAccents)
+					pieces.push_back(piece);
+				static const int POST = 0xac;
+				for (int side = 0; side < 2; ++side)			// The land is on the left of the wall, or on the right
+				{
+					const int wall = (side == 0) ? theme.mLeftWall : theme.mRightWall;
+					const int edge = (side == 0) ? (BLOCKS - theme.mLeftWidth) : (theme.mRightWidth - 1);
+					const int step = (side == 0) ? -1 : 1;
+					for (int y = 0; y < height; ++y)
+					{
+						for (int x = BLOCKS; x < width - BLOCKS; ++x)
+						{
+							bool isWall = false;
+							for (int row = 0; row < BLOCKS && !isWall; ++row)
+								isWall = ((zone.getBlock(wall, edge, row) ^ cell(x, y)) & 0xfff) == 0;
+							if (!isWall)
+								continue;
+							int phase = -1;
+							for (size_t k = 0; k < pieces.size() && phase < 0; ++k)
+							{
+								for (int row = 0; row < BLOCKS && phase < 0; ++row)
+								{
+									bool isSame = true;
+									for (int i = 1; i <= BLOCKS / 2 && isSame; ++i)
+									{
+										const uint16_t block = zone.getBlock(pieces[k], (side == 0) ? (BLOCKS / 2 - i) : (BLOCKS / 2 - 1 + i), row);
+										isSame = (block & 0x3ff) != 0 && ((block ^ cell(x + i * step, y)) & 0xfff) == 0;
+									}
+									phase = isSame ? row : -1;
+								}
+							}
+							for (int i = 1; i <= BLOCKS / 2 && phase >= 0; ++i)
+							{
+								uint16_t& block = cell(x + i * step, y);
+								block = (uint16_t)((block & 0xf000) | ((zone.getBlock(POST, BLOCKS - i, phase) & 0xfff) ^ ((side == 0) ? 0 : 0x400)));
+							}
+						}
+					}
+				}
+				uint16_t sign[4];
+				for (int k = 0; k < 4; ++k)
+					sign[k] = zone.getBlock(theme.mLeftWall, 1 + (k & 1), 1 + k / 2) & 0xfff;
+				for (int y = 1; y < height - 1; ++y)
+				{
+					for (int x = 1; x < width - 1; ++x)
+					{
+						for (int part = 0; part < 4; ++part)
+						{
+							if ((cell(x, y) & 0xfff) != sign[part])
+								continue;
+							const int left = x - (part & 1), top = y - part / 2;
+							bool isWhole = true, hasRoom = true;
+							for (int k = 0; k < 4; ++k)
+							{
+								const uint16_t block = cell(left + (k & 1), top + k / 2);
+								isWhole = isWhole && (block & 0xfff) == sign[k];
+								hasRoom = hasRoom && ((block & 0xfff) == sign[k] || (block & 0x3ff) == 0);
+							}
+							const uint16_t flags = cell(x, y) & 0xf000;
+							for (int k = 0; k < 4 && !isWhole; ++k)
+							{
+								uint16_t& block = cell(left + (k & 1), top + k / 2);
+								if (hasRoom)
+									block = flags | sign[k];
+								else if ((block & 0xfff) == sign[k])
+									block = 0;
+							}
+							break;
+						}
+					}
+				}
+			}
+
+			// Some walls begin a block further in than their piece does, and a platform that ends right there looked as if it had been forgotten to go on
+			void closeGaps(Act& act, const Theme& theme, const Zone& zone, const Kit& kit)
+			{
+				if (theme.mPlatforms.empty())
+					return;
+				const int width = act.mColumns * BLOCKS, height = NUM_ROWS * BLOCKS;
+				const auto cell = [&](int x, int y) -> uint16_t&  { return act.mBlocks[(size_t)(y * width + x)]; };
+				const auto isWall = [&](int x, int y)  { return (cell(x, y) & 0xa000) != 0; };
+				int middles[2] = { -1, -1 };		// The left and the right half of what's between the ends
+				for (const Platform& platform : theme.mPlatforms)
+				{
+					if (platform.mPiece != kit.mLeftEnd && platform.mPiece != kit.mRightEnd && middles[0] < 0)
+						middles[0] = middles[1] = platform.mPiece;
+				}
+				if (middles[0] < 0 && !kit.mAreHalves && kit.mLeftEnd != kit.mRightEnd)
+				{
+					middles[0] = kit.mRightEnd;
+					middles[1] = kit.mLeftEnd;
+				}
+				if (middles[0] < 0)
+					return;
+				for (int y = 4; y < height - 8; ++y)
+				{
+					for (int x = BLOCKS; x < width - BLOCKS; ++x)
+					{
+						const uint16_t end = cell(x, y);
+						if ((end & 0xf000) == 0 || (end & 0xa000) != 0)
+							continue;
+						const int step = ((x % BLOCKS) == BLOCKS - 1) ? 1 : ((x % BLOCKS) == 0) ? -1 : 0;
+						if (step == 0 || cell(x + step, y) != 0 || !isWall(x + step * 2, y) || !isWall(x + step * 2, y - 1) || (cell(x - step * 3, y) & 0xf000) != (end & 0xf000))
+							continue;
+						// Its end becomes a middle part, and that goes on for one more block
+						for (int k = -3; k <= 1; ++k)
+						{
+							const int at = x + step * k, column = (at + BLOCKS) % BLOCKS;
+							const int piece = middles[(column < BLOCKS / 2) ? 0 : 1];
+							int top = 0;
+							while (top < BLOCKS && !zone.isGround(zone.getBlock(piece, column, top)))
+								++top;
+							if (top >= BLOCKS)
+								continue;
+							if (k <= 0)
+							{
+								for (int side = -1; side <= 1; side += 2)
+								{
+									for (int row = (side < 0) ? 0 : 1; row < 4 && cell(at, y + side * row) != 0 && (cell(at, y + side * row) & 0xa000) == 0; ++row)
+										cell(at, y + side * row) = 0;
+								}
+							}
+							for (int row = std::max(top - 4, 0); row < BLOCKS; ++row)
+							{
+								const uint16_t block = zone.getBlock(piece, column, row);
+								uint16_t& target = cell(at, y + row - top);
+								if ((block & 0x3ff) != 0 && target == 0)
+									target = (uint16_t)((block & 0x0fff) | ((row == top) ? 0x5000 : 0));
+							}
+						}
+					}
+				}
+			}
+
+			// For the same reason, there was a slit where two islands meet, just as wide as a block and closed at the top
+			void closeSlits(Act& act, const Theme& theme, const Zone& zone, int grid)
+			{
+				if (theme.mFill.empty())
+					return;
+				const int width = act.mColumns * BLOCKS, height = NUM_ROWS * BLOCKS;
+				const auto cell = [&](int x, int y) -> uint16_t&  { return act.mBlocks[(size_t)(y * width + x)]; };
+				const auto isSolid = [&](int x, int y)  { return (cell(x, y) & 0xa000) != 0; };
+				const auto isOpen = [&](int x, int y)  { return (cell(x, y) & ((act.mSnow != Act::Snow::NONE) ? 0xf000 : 0xffff)) == 0; };		// Not with pictures of its own, then only what's solid counts
+				for (int x = 1; x < width - 1; ++x)
+				{
+					for (int y = 1; y < height; ++y)
+					{
+						if (!isOpen(x, y) || !isSolid(x, y - 1) || !isSolid(x - 1, y) || !isSolid(x + 1, y))
+							continue;
+						int end = y;
+						while (end < height && isOpen(x, end) && isSolid(x - 1, end) && isSolid(x + 1, end))
+							++end;
+						for (int row = y; row < end && end - y >= 2; ++row)
+							cell(x, row) = (uint16_t)((zone.getBlock(theme.mFill.front(), x % BLOCKS, (row - grid) & (BLOCKS - 1)) & 0x0fff) | 0xf000);
+						y = end;
+					}
+				}
+			}
+
 			void finishAct(Act& act, const Builder& builder)
 			{
 				act.mColumns = (int)builder.mColumns.size();
@@ -7763,7 +8044,11 @@ namespace n3ds
 							act.mBlocks[(size_t)(y * act.mColumns * BLOCKS + column * BLOCKS + x)] = builder.mColumns[(size_t)column][(size_t)(x + y * BLOCKS)];
 					}
 				}
+				if (act.mZone == 3)
+					mendCarnival(act, builder.mTheme, builder.mZone);
+				closeGaps(act, builder.mTheme, builder.mZone, builder.mKit);
 				closeSides(act, builder.mTheme, builder.mZone);
+				closeSlits(act, builder.mTheme, builder.mZone, builder.mGrid);
 			}
 
 			// Who can come along from the other zones. The same numbers as in N3DSBadniks, only those that don't need water or rails
@@ -7792,10 +8077,10 @@ namespace n3ds
 						act.mGuestKinds[k++] = traveler.mBadnik;
 				}
 				// And five kinds of things from other zones
-				static const uint8_t HOMES[(int)VisitorKind::_NUM] = { 7, 7, 3, 3, 2, 4, 4, 0, 9, 4, 11, 2, 5, 9, 1 };
+				static const uint8_t HOMES[NUM_FOREIGN_KINDS] = { 7, 7, 3, 3, 2, 4, 4, 0, 9, 4, 11, 2, 5, 9, 1 };
 				for (int k = 0; k < Act::NUM_VISITOR_KINDS; )
 				{
-					const VisitorKind kind = (VisitorKind)random.get((int)VisitorKind::_NUM);
+					const VisitorKind kind = (VisitorKind)random.get(NUM_FOREIGN_KINDS);
 					bool isNew = (HOMES[(int)kind] != act.mZone && kind != VisitorKind::ARROWS);
 					for (int i = 0; i < k; ++i)
 						isNew = isNew && (act.mVisitorKinds[i] != kind);
@@ -7805,6 +8090,8 @@ namespace n3ds
 				// Three out of four times it doesn't have the zone's own colors, and then it's easy to see
 				if (random.chance(75))
 					act.mHue = random.between(3, 33) * 10;
+				if (act.mZone == 5 && act.mHue >= 130 && act.mHue <= 250)
+					act.mHue += (act.mHue < 200) ? -100 : 70;		// Not those: from olive to rust, ice would be sand
 				static const uint8_t SONGS[] =
 				{
 					0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
@@ -7871,6 +8158,12 @@ namespace n3ds
 					act.mBackdrop = Backdrop::OWN;
 					act.mHue = 0;
 				}
+				// Things that are only there. They leave some room for those from other zones
+				static const VisitorKind LOCALS[4][3] = { { VisitorKind::NOTES, VisitorKind::CYMBAL, VisitorKind::NOTES }, { VisitorKind::SAPLING, VisitorKind::PILE, VisitorKind::SAPLING },
+														  { VisitorKind::CUSHION, VisitorKind::AXE, VisitorKind::CHEST }, { VisitorKind::STRIKER, VisitorKind::STRIKER, VisitorKind::STRIKER } };
+				const int locals = getLocals(theme);
+				for (int k = 0; k < 3 && locals >= 0; ++k)
+					act.mVisitorKinds[k] = LOCALS[locals][k];
 				if (act.mSnow != Act::Snow::NONE)
 					act.mOwnSong = (int8_t)(isCastle(theme) ? (CASTLE_SONG + (hasArena ? 1 : 0)) : ((int)act.mSnow - 1));
 				act.mBottom = std::min((theme.mLowestRow + 2) * PIECE, NUM_ROWS * PIECE);
@@ -8678,6 +8971,16 @@ namespace n3ds
 				}
 				if (isSnow(theme) && !act.mIsDuel && !snowzone::addCables(act, seed))
 					continue;
+				// Scenery isn't mixed up with the things that do something
+				act.mDecors.erase(std::remove_if(act.mDecors.begin(), act.mDecors.end(), [&act](const Decor& decor)
+				{
+					return std::any_of(act.mVisitors.begin(), act.mVisitors.end(), [&decor](const Visitor& visitor)
+					{
+						const VisitorKind kind = visitor.mKind;
+						const bool isThing = (kind == VisitorKind::CYMBAL || kind == VisitorKind::PILE || kind == VisitorKind::SAPLING || kind == VisitorKind::CUSHION || kind == VisitorKind::AXE || kind == VisitorKind::CHEST);
+						return isThing && std::abs(decor.mX - visitor.mX) < ((kind == VisitorKind::AXE) ? 84 : 62) && std::abs(decor.mY - visitor.mY) < 60;
+					});
+				}), act.mDecors.end());
 				act.mSeed = seed;
 				act.mName = getName(theme, (wishes.mNameSeed != 0) ? wishes.mNameSeed : seed);
 				return act;

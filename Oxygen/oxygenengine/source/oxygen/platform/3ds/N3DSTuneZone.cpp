@@ -43,108 +43,244 @@ namespace n3ds
 			// Seven white keys in 64 pixels: the first one is a bit wider
 			int getKeyStart(int key)  { return (key == 0) ? 0 : (key * 9 + 1); }
 
-			const int KEYS = 13;			// How high they are
-			int getGrass(int x)
-			{
-				static const int8_t GRASS[64] = { 4, 4, 5, 6, 5, 4, 4, 3, 4, 4, 5, 5, 7, 5, 4, 4, 3, 3, 4, 5, 6, 6, 5, 4, 4, 4, 5, 4, 3, 4, 4, 5,
-												  6, 7, 6, 5, 4, 4, 3, 4, 4, 5, 4, 4, 5, 6, 5, 4, 4, 3, 4, 4, 5, 7, 6, 5, 4, 4, 4, 3, 4, 5, 5, 4 };
-				return GRASS[x & 63];
-			}
 			const int CARPET = 6, PLATE = 11;
 
-			uint8_t getPianoColor(int x, int down)
+			// The ground is a glockenspiel: one bar for each note, in the colors of the rainbow
+			const int BAR = 14;				// How high they are
+			const int ROPE = 7;				// What they lie on
+			uint8_t getBarColor(int x, int down)
 			{
-				const int position = x & 63;
+				static const uint8_t COLORS[7] = { 12, 7, 11, 4, 5, 13, 14 };
+				static const uint8_t SHADES[7] = { 15, 9, 9, 5, 6, 14, 10 };
 				const int key = getKey(x);
-				const int from = getKeyStart(key), to = (key == 6) ? 64 : getKeyStart(key + 1);
-				// Black keys: none after the third and the last one
-				for (int k = 0; k < 6; ++k)
-				{
-					if (k == 2)
-						continue;
-					const int middle = getKeyStart(k + 1);
-					const int distance = position - middle;
-					if (distance >= -3 && distance <= 2 && down < 8)
-						return (down == 7) ? 8 : (distance == -2 && down > 0 && down < 6) ? 3 : 8;
-				}
-				if (position == from)
-					return 3;
-				if (down >= KEYS - 2)
-					return (down == KEYS - 1) ? 8 : 3;
-				return (position == to - 1) ? 2 : (down == 0) ? 3 : 1;
+				const int across = (x & 63) - getKeyStart(key);
+				const int width = ((key == 6) ? 64 : getKeyStart(key + 1)) - getKeyStart(key);
+				if (across == width - 1 || down == 0 || down == BAR - 1)
+					return 8;
+				const bool isRight = (across == width - 2);
+				if (down == 1)
+					return (across > 0 && !isRight) ? 1 : COLORS[key];
+				if (down == 2)
+					return isRight ? COLORS[key] : 2;
+				if (down >= BAR - 4)
+					return (down == BAR - 2) ? 15 : SHADES[key];
+				return (across == 0) ? 2 : isRight ? SHADES[key] : COLORS[key];
 			}
 
-			// Wood of the finest instruments, with a song carved into it
-			std::vector<uint8_t> paintWood()
+			uint8_t getRopeColor(int x, int down)
 			{
-				std::vector<uint8_t> texture((size_t)(TEXTURE * TEXTURE), 9);
-				const auto at = [&](int x, int y) -> uint8_t&  { return texture[(size_t)((y & 63) * TEXTURE + (x & 63))]; };
-				for (int y = 0; y < TEXTURE; ++y)
-				{
-					const int plank = y / 16, down = y % 16;
-					const int joint = (plank * 27 + 11) & 63;
-					for (int x = 0; x < TEXTURE; ++x)
-					{
-						const int along = (x - joint) & 63;
-						uint8_t color = 9;
-						const float wave = std::sin((float)(x + plank * 13) * 6.2831853f / 64.0f) * 2.0f + std::sin((float)(x * 2 + plank * 29) * 6.2831853f / 64.0f);
-						const int grain = (down * 2 + (int)std::floor(wave + 0.5f) + 40) % 7;
-						if (grain == 0)
-							color = 10;
-						if (down == 0)
-							color = 7;
-						else if (down == 14)
-							color = 10;
-						else if (down == 15 || along == 0)
-							color = 15;
-						else if (along == 1)
-							color = 7;
-						at(x, y) = color;
-					}
-				}
-				// Five lines across one of the planks, and notes on them
-				for (int k = 0; k < 5; ++k)
-				{
-					for (int x = 0; x < TEXTURE; ++x)
-						at(x, 34 + k * 3 - 1) = 15;
-				}
-				const auto carve = [&](int x, int y, bool isPair)
-				{
-					for (int part = 0; part < (isPair ? 2 : 1); ++part)
-					{
-						const int left = x + part * 8, low = y - part;
-						for (int dy = -1; dy <= 1; ++dy)
-						{
-							for (int dx = -2; dx <= 1; ++dx)
-							{
-								if (std::abs(dy) == 1 && (dx == ((dy < 0) ? -2 : 1)))
-									continue;
-								at(left + dx, low + dy) = 11;
-							}
-						}
-						for (int k = 1; k < 8; ++k)
-							at(left + 1, low - k) = 11;
-					}
-					if (isPair)
-					{
-						for (int k = 0; k <= 8; ++k)
-						{
-							at(x + 1 + k, y - 7 - k / 8) = 11;
-							at(x + 1 + k, y - 6 - k / 8) = 11;
-						}
-					}
-					else
-					{
-						at(x + 2, y - 6) = 11;
-						at(x + 3, y - 5) = 11;
-						at(x + 3, y - 4) = 11;
-					}
-				};
-				carve(9, 44, true);
-				carve(28, 42, false);
-				carve(41, 45, true);
-				carve(58, 43, false);
-				return texture;
+				const bool isRed = (((x + down * 2) >> 2) & 1) != 0;
+				if (down == ROPE - 1)
+					return 8;
+				if (down == ROPE - 2)
+					return isRed ? 15 : 9;
+				if (down == 0)
+					return isRed ? 7 : 2;
+				return isRed ? 12 : (down < 3) ? 2 : 7;
+			}
+
+			// Below that, there are big carved blocks of wood, laid like bricks. Organ pipes and chimes are let into every other row of them, violin holes
+			// into the rows between. Three pictures of 64x64 pixels: the first two take turns, and the third one is for deep down, where it's dark and quiet
+			const char* const BLOCKS_OF_WOOD =
+				"8777777777777777777777777777777777777777777777777777777777777a88"
+				"7222222222222222222222222222222222222222222222222222222222777af8"
+				"7777777777777777777777777777777777777777777777777777777777777af8"
+				"777999999999999999999999999999999999999999999999999999999999aaf8"
+				"777999999999999999999999999999999999999999999999999999999999aaf8"
+				"77799998888888888888888888888888888888888888888888888888a999aaf8"
+				"77799998ffffffffffffffffffffffffffffffffffffffffffffffff7999aaf8"
+				"77799998fffffffffffffffffffff822bbb8ffffffffffffffffffff7999aaf8"
+				"77799998ffffffffffffff822bbb89999998822bbb8fffffffffffff7999aaf8"
+				"77799998ffffffffffffff9999998a2bb7989999998fffffffffffff7999aaf8"
+				"77799998fffffff822bbb8a2bb798a2bb798a2bb798822bbb8ffffff7999aaf8"
+				"77799998fffffff9999998a2bb798a2bb798a2bb7989999998ffffff7999aaf8"
+				"77799998fffffffa2bb798a2bb798a2bb798a2bb798a2bb798ffffff7999aaf8"
+				"77799998822bbb8a2bb798a2bb798a2bb798a2bb798a2bb798822bbb8999aaf8"
+				"777999989999998a2bb798a2bb798a2bb798a2bb798a2bb7989999998999aaf8"
+				"77799998a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798999aaf8"
+				"77799998a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798999aaf8"
+				"77799998a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798999aaf8"
+				"77799998aaaaa98aaaaa98aaaaa98aaaaa98aaaaa98aaaaa98aaaaa98999aaf8"
+				"77799998a888898a888898a888898a888898a888898a888898a888898999aaf8"
+				"77799998a22bb98a22bb98a22bb98a22bb98a22bb98a22bb98a22bb98999aaf8"
+				"77799998a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798999aaf8"
+				"77799998a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798999aaf8"
+				"77799998a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798999aaf8"
+				"77799998a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798a2bb798999aaf8"
+				"7779999889bb78889bb78889bb78889bb78889bb78889bb78889bb788999aaf8"
+				"7779999a7777777777777777777777777777777777777777777777777999aaf8"
+				"777aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8"
+				"8fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff88"
+				"8888888888888888888888888888888888888888888888888888888888888888"
+				"77777777777777777777777777777a8887777777777777777777777777777777"
+				"22222222222222222222222222777af872222222222222222222222222222222"
+				"77777777777777777777777777777af877777777777777777777777777777777"
+				"9999999999999999999999999999aaf877799999999999999999999999999999"
+				"9999999999999999999999999999aaf877799999999999999999999999999999"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaa99aaf8777999aaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999988899999999999999799aaf8777999a9999999999999988899999999"
+				"9999999887889999999999999799aaf8777999a9999999999999887889999999"
+				"9999999887887999999999999799aaf8777999a9999999999999887887999999"
+				"8899999977887999999999999799aaf8777999a9999999999999887977999998"
+				"bb89999998887999999999999799aaf8777999a9999999999999888999999982"
+				"bb78999998877999999999999799aaf8777999a9999999999999988799999821"
+				"b778999888888899999999999799aaf8777999a99999999999888888899998bb"
+				"7798999978877779999999999799aaf8777999a99999999999977887779998bb"
+				"7989999988879999999999999799aaf8777999a9999999999999988899999987"
+				"8899999988779999999999999799aaf8777999a9999999999999998879999998"
+				"9999999988799999999999999799aaf8777999a9999999999999998879999999"
+				"9999999988798899999999999799aaf8777999a9999999999988998879999999"
+				"9999999998898879999999999799aaf8777999a9999999999988788779999999"
+				"9999999999888779999999999799aaf8777999a9999999999998887799999999"
+				"9999999999977799999999999799aaf8777999a9999999999999777999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaa99aaf8777999aaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"7777777777777777777777777799aaf877799977777777777777777777777777"
+				"9999999999999999999999999999aaf877799999999999999999999999999999"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8777aaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"ffffffffffffffffffffffffffffff888fffffffffffffffffffffffffffffff"
+				"8888888888888888888888888888888888888888888888888888888888888888"
+				"8777777777777777777777777777777777777777777777777777777777777a88"
+				"7222222222222222222222222222222222222222222222222222222222777af8"
+				"7777777777777777777777777777777777777777777777777777777777777af8"
+				"777999999999999999999999999999999999999999999999999999999999aaf8"
+				"777999999999999999999999999999999999999999999999999999999999aaf8"
+				"77799998888888888888888888888888888888888888888888888888a999aaf8"
+				"77799998ffffff8ffffff8ffffff8ffffff8ffffff8ffffff8ffffff8999aaf8"
+				"777999981177778112222811222281122228114444811222281133338999aaf8"
+				"7779999877cccf8227779822bbb982244458445556822ddde833eeea8999aaf8"
+				"7779999877cccf8227779822bbb982244458445556822ddde833eeea8999aaf8"
+				"7779999822bbbb822bbbb822bbbb822bbbb822bbbb822bbbb822bbbb8999aaf8"
+				"777999989999998999999899999989999998999999899999989999998999aaf8"
+				"7779999877cccf8227779822bbb982244458445556822ddde833eeea8999aaf8"
+				"7779999877cccf8227779822bbb982244458445556822ddde8aaaaaa8999aaf8"
+				"7779999877cccf8227779822bbb982244458445556822ddde88888888999aaf8"
+				"7779999877cccf8227779822bbb9822444584455568eeeeee8ffffff7999aaf8"
+				"7779999877cccf8227779822bbb98224445844555688888888ffffff7999aaf8"
+				"7779999877cccf8227779822bbb9822444586666668fffffffffffff7999aaf8"
+				"7779999877cccf8227779822bbb9822444588888888fffffffffffff7999aaf8"
+				"7779999877cccf8227779822bbb985555558ffffffffffffffffffff7999aaf8"
+				"7779999877cccf8227779822bbb988888888ffffffffffffffffffff7999aaf8"
+				"7779999877cccf822777989999998fffffffffffffffffffffffffff7999aaf8"
+				"7779999877cccf822777988888888fffffffffffffffffffffffffff7999aaf8"
+				"7779999877cccf89999998ffffffffffffffffffffffffffffffffff7999aaf8"
+				"77799998ffffff88888888ffffffffffffffffffffffffffffffffff7999aaf8"
+				"777999988888888fffffffffffffffffffffffffffffffffffffffff7999aaf8"
+				"7779999a7777777777777777777777777777777777777777777777777999aaf8"
+				"777aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8"
+				"8fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff88"
+				"8888888888888888888888888888888888888888888888888888888888888888"
+				"77777777777777777777777777777a8887777777777777777777777777777777"
+				"22222222222222222222222222777af872222222222222222222222222222222"
+				"77777777777777777777777777777af877777777777777777777777777777777"
+				"9999999999999999999999999999aaf877799999999999999999999999999999"
+				"9999999999999999999999999999aaf877799999999999999999999999999999"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaa99aaf8777999aaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999988899999999999999799aaf8777999a9999999999999988899999999"
+				"9999999887889999999999999799aaf8777999a9999999999999887889999999"
+				"9999999887887999999999999799aaf8777999a9999999999999887887999999"
+				"8899999977887999999999999799aaf8777999a9999999999999887977999998"
+				"bb89999998887999999999999799aaf8777999a9999999999999888999999982"
+				"bb78999998877999999999999799aaf8777999a9999999999999988799999821"
+				"b778999888888899999999999799aaf8777999a99999999999888888899998bb"
+				"7798999978877779999999999799aaf8777999a99999999999977887779998bb"
+				"7989999988879999999999999799aaf8777999a9999999999999988899999987"
+				"8899999988779999999999999799aaf8777999a9999999999999998879999998"
+				"9999999988799999999999999799aaf8777999a9999999999999998879999999"
+				"9999999988798899999999999799aaf8777999a9999999999988998879999999"
+				"9999999998898879999999999799aaf8777999a9999999999988788779999999"
+				"9999999999888779999999999799aaf8777999a9999999999998887799999999"
+				"9999999999977799999999999799aaf8777999a9999999999999777999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaa99aaf8777999aaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"7777777777777777777777777799aaf877799977777777777777777777777777"
+				"9999999999999999999999999999aaf877799999999999999999999999999999"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8777aaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"ffffffffffffffffffffffffffffff888fffffffffffffffffffffffffffffff"
+				"8888888888888888888888888888888888888888888888888888888888888888"
+				"8777777777777777777777777777777777777777777777777777777777777a88"
+				"7222222222222222222222222222222222222222222222222222222222777af8"
+				"7777777777777777777777777777777777777777777777777777777777777af8"
+				"777999999999999999999999999999999999999999999999999999999999aaf8"
+				"777999999999999999999999999999999999999999999999999999999999aaf8"
+				"777999aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa99aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999aaaaaaaaaaaaaaaaaaaaaaaaaaaa99999999999799aaf8"
+				"777999a99999999999777777777777777777777777777799999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999a99999999999999999999999999999999999999999999999999799aaf8"
+				"777999aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa99aaf8"
+				"777999777777777777777777777777777777777777777777777777777799aaf8"
+				"777999999999999999999999999999999999999999999999999999999999aaf8"
+				"777aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8"
+				"8fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff88"
+				"8888888888888888888888888888888888888888888888888888888888888888"
+				"77777777777777777777777777777a8887777777777777777777777777777777"
+				"22222222222222222222222222777af872222222222222222222222222222222"
+				"77777777777777777777777777777af877777777777777777777777777777777"
+				"9999999999999999999999999999aaf877799999999999999999999999999999"
+				"9999999999999999999999999999aaf877799999999999999999999999999999"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaa99aaf8777999aaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"aaaaaaaaaaaaaa99999999999799aaf8777999a99999999999aaaaaaaaaaaaaa"
+				"7777777777777799999999999799aaf8777999a9999999999977777777777777"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"9999999999999999999999999799aaf8777999a9999999999999999999999999"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaa99aaf8777999aaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"7777777777777777777777777799aaf877799977777777777777777777777777"
+				"9999999999999999999999999999aaf877799999999999999999999999999999"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8777aaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaf8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				"ffffffffffffffffffffffffffffff888fffffffffffffffffffffffffffffff"
+				"8888888888888888888888888888888888888888888888888888888888888888";
+
+			std::vector<uint8_t> paintFrames()
+			{
+				std::vector<uint8_t> textures((size_t)(TEXTURE * TEXTURE * 3));
+				for (size_t k = 0; k < textures.size(); ++k)
+					textures[k] = (uint8_t)((BLOCKS_OF_WOOD[k] <= '9') ? (BLOCKS_OF_WOOD[k] - '0') : (BLOCKS_OF_WOOD[k] - 'a' + 10));
+				return textures;
 			}
 
 			// The drum of a music box: each of its pins plucks one of the teeth
@@ -186,9 +322,9 @@ namespace n3ds
 		}
 
 		const uint16_t* getColors(bool isBox, bool isDark)  { return isDark ? (isBox ? DARK_BOX_COLORS : DARK_GARDEN_COLORS) : (isBox ? BOX_COLORS : GARDEN_COLORS); }
-		std::vector<uint8_t> paintTexture(bool isBox)  { return isBox ? paintDrum() : paintWood(); }
+		std::vector<uint8_t> paintTexture(bool isBox)  { return isBox ? paintDrum() : paintFrames(); }
 
-		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isBox, int simple, const std::vector<uint8_t>& texture)
+		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isBox, uint8_t wood, int simple, const std::vector<uint8_t>& texture)
 		{
 			if (isBox)
 			{
@@ -229,30 +365,36 @@ namespace n3ds
 				return texture[(size_t)((y & (TEXTURE - 1)) * TEXTURE + (x & (TEXTURE - 1)))];
 			}
 
-			const int grass = getGrass((simple >= 2) ? ((x & 15) + 16) : x);
-			if (fromTop < grass)
-			{
-				const int left = grass - fromTop;
-				return (left == 1) ? 6 : (fromTop == 0) ? 4 : (left == 2) ? (((x & 1) == 0) ? 5 : 6) : (fromTop == 1 && ((x * 5) & 7) < 5) ? 4 : 5;
-			}
-			// The keys all begin at the same height, below the longest grass
-			const int down = fromTop - 4;
-			if (down < KEYS + 1)
-				return (down <= 0 || fromTop == grass) ? 8 : (fromSide == 0) ? 8 : getPianoColor(x, down - 1);
-			if (fromBottom == 0 || fromSide == 0)
+			if (fromSide == 0 || fromBottom == 0)
 				return 8;
-			if (fromBottom <= 3)
-				return (fromBottom == 3) ? 15 : (fromBottom == 2) ? 11 : 10;
-			if (down == KEYS + 1)
-				return 11;
-			if (down == KEYS + 2)
-				return 10;
-			if (down <= KEYS + 4)
-				return 15;
-			if (fromSide <= 2)
-				return isLeftSide ? ((fromSide == 1) ? 7 : 9) : (fromSide == 1) ? 15 : 10;
-			return texture[(size_t)((y & (TEXTURE - 1)) * TEXTURE + (x & (TEXTURE - 1)))];
+			if (fromTop < BAR)
+				return getBarColor(x, fromTop);
+			const int down = fromTop - BAR;
+			if (down < ROPE)
+				return getRopeColor(x, down);
+			if (fromBottom <= 4)
+				return (fromBottom == 4) ? 8 : (fromBottom == 3) ? 11 : (fromBottom == 2) ? 9 : 10;
+			if (fromSide <= 6)
+			{
+				// A golden frame at the end of the land
+				static const uint8_t FRAME[2][7] = { { 8, 10, 9, 11, 11, 7, 8 }, { 8, 9, 7, 11, 11, 9, 8 } };
+				return FRAME[isLeftSide][fromSide];
+			}
+			if (down < ROPE + 2)
+				return 8;
+			if (wood & WOOD_BOARDS)		// Where no whole block has room; they're never cut off
+			{
+				if (down < ROPE + 6)
+					return 15;
+				if (((wood & WOOD_LEFT_OF_BLOCK) && (x & 31) == 31) || ((wood & WOOD_ON_BLOCK) && (y & 31) == 31))
+					return 8;
+				return ((y & 15) == 15) ? 10 : ((y & 15) == 0) ? 7 : 9;
+			}
+			const size_t other = (wood & WOOD_DEEP) ? (size_t)(TEXTURE * TEXTURE * 2) : isOtherFrame(x, y, simple) ? (size_t)(TEXTURE * TEXTURE) : 0;
+			return texture[other + (size_t)((y & (TEXTURE - 1)) * TEXTURE + (x & (TEXTURE - 1)))];
 		}
+
+		bool isOtherFrame(int x, int y, int simple)  { return simple < 2 && (((x >> 6) + (y >> 6)) & 1) != 0; }
 
 		// The ones to jump through from below: the bars of a vibraphone with their tubes, or the comb of the music box
 		uint8_t getSlabColor(int x, int fromTop, int fromSide, bool isBox)

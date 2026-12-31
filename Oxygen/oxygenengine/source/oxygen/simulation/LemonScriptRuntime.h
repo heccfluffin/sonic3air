@@ -52,6 +52,13 @@ public:
 	bool callUpdateHook(bool postUpdate);
 	bool callAddressHook(uint32 address);
 
+#if defined(PLATFORM_3DS)
+	// The scripts come from the game's own data files, so the port can't change them. Instead, the port can have other addresses called in place of a single
+	// one: "function" writes them in the order they get called and returns how many there are, or 0 to leave everything as it is
+	static const size_t MAX_REDIRECTS = 4;
+	static void setRedirect(uint32 address, size_t (*function)(uint32* outAddresses));
+#endif
+
 	void callFunction(const lemon::ScriptFunction& function);
 	bool callFunctionByName(lemon::FlyweightString functionName, bool showErrorOnFail = true);
 	bool callFunctionByNameAtLabel(lemon::FlyweightString functionName, lemon::FlyweightString labelName, bool showErrorOnFail = true);

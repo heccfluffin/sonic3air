@@ -60,7 +60,7 @@ namespace n3ds
 			const int width = act.mColumns * BLOCKS;
 			const int height = NUM_ROWS * BLOCKS;
 			Texture texture = isOld ? castlezone::paintTexture(isBox) : isMusic ? tunezone::paintTexture(isBox) : pinezone::paintTexture(isCave, simple);
-			if (simple >= 2 && (isMusic || isOld))
+			if (simple >= 2 && ((isMusic && isBox) || isOld))
 			{
 				// A quarter of it, with the seams out of sight: mirrored, the patterns can be used twice
 				for (int y = 0; y < TEXTURE; ++y)
@@ -258,7 +258,7 @@ namespace n3ds
 					freePatterns.push_back((uint16_t)k);
 			}
 			// All of that is painted from left to right. What hasn't been used for a while on the way makes room for something new: nobody sees both of them
-			// at the same time, see "Act::PIECES_APART"
+			// at the same time, see "Act::PAINTED_APART"
 			const int FOREVER = 0x7000;
 			struct Place
 			{
@@ -320,7 +320,7 @@ namespace n3ds
 						{
 							for (size_t k = all.size(); k > 0; --k)
 							{
-								if (places[all[k - 1]].mLast + Act::PIECES_APART <= now)
+								if (places[all[k - 1]].mLast + Act::PAINTED_APART <= now)
 									mWaiting.push_back(std::make_pair(places[all[k - 1]].mLast, all[k - 1]));
 							}
 							std::stable_sort(mWaiting.begin(), mWaiting.end(), [](const std::pair<int, uint16_t>& a, const std::pair<int, uint16_t>& b)  { return a.first > b.first; });
@@ -473,12 +473,110 @@ namespace n3ds
 				return (number == 0) ? 0 : (uint16_t)((old & 0xfc00) | number);
 			};
 
+			// The garden's ground is made of carved blocks, 64 pixels wide and 32 high, every other row moved by half of one. Each of them is there as a whole
+			// or not at all, and it's completely dark or not at all
+			const bool isGarden = (isMusic && !isBox);
+			const int HALF = 32, HALF_BLOCKS = HALF / BLOCK;
+			const int woodWidth = width / HALF_BLOCKS, woodHeight = height / HALF_BLOCKS;
+			std::vector<uint8_t> woods;
+			const auto woodAt = [&](int half, int row) -> uint8_t
+			{
+				return isGarden ? woods[(size_t)(std::min(std::max(row, 0), woodHeight - 1) * woodWidth + std::min(std::max(half, 0), woodWidth - 1))] : 0;
+			};
+			if (isGarden)
+			{
+				const uint8_t COVERED = 1, FULL = 2, DARK = 4;
+				std::vector<uint8_t> places((size_t)(woodWidth * woodHeight), COVERED | FULL | DARK);
+				for (int x = 0; x < woodWidth * HALF_BLOCKS; ++x)
+				{
+					loadStrip(strips[0], x);
+					int lowest = 0;
+					for (size_t column = (size_t)(x * BLOCK); column < (size_t)((x + 1) * BLOCK) && lowest >= 0; ++column)
+					{
+						const int ground = (column >= act.mGround.size()) ? -1 : (act.mGround[column] >= 0) ? act.mGround[column] : floors[column];
+						lowest = (ground < 0) ? -1 : std::max(lowest, ground);
+					}
+					const auto isFilled = [&](int y, int bits)		// Below the bars and the rope on top of the land
+					{
+						if (y < 0)
+							return false;
+						const uint8_t kind = strips[0].mKinds[(size_t)y];
+						if (kind == 1 || kind == 3)
+							return true;
+						for (int k = 0; k < BLOCK && kind == 2; ++k)
+						{
+							if ((strips[0].mCells[(size_t)y].mLand[k] & bits) != bits)
+								return false;
+						}
+						return (kind == 2);
+					};
+					for (int row = 0; row < woodHeight; ++row)
+					{
+						uint8_t& place = places[(size_t)(row * woodWidth + x / HALF_BLOCKS)];
+						const int y = row * HALF_BLOCKS;
+						if (!isFilled(y - 1, 0xffff) || !isFilled(y - 2, 0xfe00))
+							place &= ~COVERED;
+						if (strips[0].mKinds[(size_t)y] != 1 || strips[0].mKinds[(size_t)(y + 1)] != 1)
+							place &= ~FULL;
+						if (lowest < 0 || row * HALF < lowest + 110)
+							place &= ~DARK;
+					}
+				}
+				const auto isAll = [&](int half, int row, int bits)
+				{
+					return (row >= woodHeight || (places[(size_t)(row * woodWidth + std::min(std::max(half, 0), woodWidth - 1))] & bits) == bits);
+				};
+				woods.assign((size_t)(woodWidth * woodHeight), 0);
+				for (int row = 0; row < woodHeight; ++row)
+				{
+					for (int half = 0; half < woodWidth; ++half)
+					{
+						const int first = half - ((half + row) & 1);
+						uint8_t& wood = woods[(size_t)(row * woodWidth + half)];
+						if (!isAll(first, row, COVERED) || !isAll(first + 1, row, COVERED))
+						{
+							wood = tunezone::WOOD_BOARDS;
+							continue;
+						}
+						// It isn't dark next to a cave, and not right above the underside of an island
+						bool isDark = isAll(first, row, DARK) && isAll(first + 1, row, DARK);
+						for (int side = -1; side <= 2 && isDark; ++side)
+						{
+							for (int k = 0; k <= 2 && isDark; ++k)
+								isDark = isAll(first + side, row + k, FULL);
+						}
+						wood = isDark ? tunezone::WOOD_DEEP : 0;
+					}
+					// No single dark one between brighter ones
+					for (int half = (row & 1); half + 1 < woodWidth; half += 2)
+					{
+						if (woodAt(half, row) == tunezone::WOOD_DEEP && half >= 2 && half + 2 < woodWidth && woodAt(half - 1, row) != tunezone::WOOD_DEEP && woodAt(half + 2, row) != tunezone::WOOD_DEEP)
+							woods[(size_t)(row * woodWidth + half)] = woods[(size_t)(row * woodWidth + half + 1)] = 0;
+					}
+				}
+				for (int row = 0; row < woodHeight; ++row)
+				{
+					for (int half = 0; half < woodWidth; ++half)
+					{
+						uint8_t& wood = woods[(size_t)(row * woodWidth + half)];
+						if ((wood & tunezone::WOOD_DEEP) && row > 0 && (woodAt(half, row - 1) & tunezone::WOOD_DEEP) == 0)
+							wood |= tunezone::WOOD_IN_SHADOW;
+						if ((wood & tunezone::WOOD_BOARDS) && half + 1 < woodWidth && (woodAt(half + 1, row) & tunezone::WOOD_BOARDS) == 0)
+							wood |= tunezone::WOOD_LEFT_OF_BLOCK;
+						if ((wood & tunezone::WOOD_BOARDS) && row + 1 < woodHeight && (woodAt(half, row + 1) & tunezone::WOOD_BOARDS) == 0)
+							wood |= tunezone::WOOD_ON_BLOCK;
+					}
+				}
+			}
+
 			// What hides the secrets: the same rock as everywhere. It's drawn on its own, so it stays all the time
 			now = FOREVER;
 			std::map<int, uint16_t> rocks;
 			for (madeact::Behind& front : act.mFronts)
 			{
-				const int phase = (front.mX & 3) * 4 + (front.mY & 3);
+				const bool isOther = (isGarden && tunezone::isOtherFrame(front.mX * BLOCK, front.mY * BLOCK, simple));
+				const bool isDeep = ((woodAt(front.mX / HALF_BLOCKS, front.mY / HALF_BLOCKS) & tunezone::WOOD_DEEP) != 0);
+				const int phase = (front.mX & 3) * 4 + (front.mY & 3) + (isDeep ? 32 : isOther ? 16 : 0);
 				const auto it = rocks.find(phase);
 				if (it != rocks.end())
 				{
@@ -487,8 +585,8 @@ namespace n3ds
 				}
 				uint8_t pixels[BLOCK * BLOCK];
 				for (int k = 0; k < BLOCK * BLOCK; ++k)
-					pixels[k] = texture[(size_t)(((front.mY & 3) * BLOCK + k / BLOCK) * TEXTURE + (front.mX & 3) * BLOCK + k % BLOCK)];
-				front.mBlock = addBlock(pixels, 0, true, false);
+					pixels[k] = texture[(size_t)((isDeep ? (TEXTURE * TEXTURE * 2) : isOther ? (TEXTURE * TEXTURE) : 0) + ((front.mY & 3) * BLOCK + k / BLOCK) * TEXTURE + (front.mX & 3) * BLOCK + k % BLOCK)];
+				front.mBlock = addBlock(pixels, 0, true, isDeep);
 				rocks[phase] = front.mBlock;
 			}
 			for (std::pair<int16_t, int16_t>& columns : act.mTileColumns)
@@ -556,17 +654,25 @@ namespace n3ds
 						}
 					}
 					// Not if it would be a single dark block next to brighter ones
-					bool isDeep = true;
-					for (int side = 0; side < 3 && isDeep; ++side)
+					const uint8_t wood = woodAt(x / HALF_BLOCKS, y / HALF_BLOCKS);
+					bool isDeep = (!isGarden || (wood & tunezone::WOOD_DEEP) != 0);
+					for (int side = 0; side < 3 && isDeep && !isGarden; ++side)
 					{
-						for (int k = 0; k <= (isOld || isMusic ? UP : 6) && isDeep; ++k)
+						for (int k = 0; k <= ((isOld || isMusic) ? UP : 6) && isDeep; ++k)
 							isDeep = (y - k >= 0 && strips[side].mKinds[(size_t)(y - k)] == 1);
+						// And not right above the underside of an island: in a small one, it looked like a dark box stuck onto it
+						for (int k = 1; k <= 4 && isDeep; ++k)
+							isDeep = (y + k >= height || strips[side].mKinds[(size_t)(y + k)] == 1);
 					}
+					if (isGarden && tunezone::isOtherFrame(x * BLOCK, y * BLOCK, simple))
+						addToHash(77);
 					// Right below the brighter ones, it's in their shadow
 					bool isShady = false;
 					for (int side = 0; side < 3 && isDeep; ++side)
 						isShady = isShady || y < 7 || strips[side].mKinds[(size_t)(y - 7)] != 1;
-					addToHash((isDeep ? 1 : 0) + (isShady ? 2 : 0));
+					if (isGarden)
+						isShady = ((wood & tunezone::WOOD_IN_SHADOW) != 0 && (y % HALF_BLOCKS) == 0);
+					addToHash((isDeep ? 1 : 0) + (isShady ? 2 : 0) + ((wood & ~tunezone::WOOD_IN_SHADOW) << 2));
 					const auto it = known.find(hash);
 					if (it != known.end() && ((it->second.mBlock & 0x3ff) == 0 || it->second.mAge == blockPlaces[it->second.mBlock & 0x3ff].mAge))
 					{
@@ -617,17 +723,17 @@ namespace n3ds
 							if (isLand(px, py))
 							{
 								int fromBottom = 0;
-								while (fromBottom < 4 && isLand(px, py + 1 + fromBottom))
+								while (fromBottom < 5 && isLand(px, py + 1 + fromBottom))
 									++fromBottom;
 								int left = 0, right = 0;
-								while (left < 4 && isLand(px - 1 - left, py))
+								while (left < 7 && isLand(px - 1 - left, py))
 									++left;
-								while (right < 4 && isLand(px + 1 + right, py))
+								while (right < 7 && isLand(px + 1 + right, py))
 									++right;
 								pixel = isOld ? castlezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isBox, simple, texture)
-									  : isMusic ? tunezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isBox, simple, texture)
+									  : isMusic ? tunezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isBox, wood, simple, texture)
 												: pinezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isDeep, isCave, simple, texture);
-								if (isShady && !isMusic && !isOld && (py < 3 || (py < 7 && ((px + py) & 1) != 0)))
+								if (isShady && (!isMusic || isGarden) && !isOld && (py < 3 || (py < 7 && ((px + py) & 1) != 0)))
 									pixel = 8;
 								fromTop = std::min(fromTop + 1, NONE);
 								hanging = 0;
@@ -703,6 +809,13 @@ namespace n3ds
 			static const int LOWEST = 128;		// More would need a texture of twice the size
 			Layer layer = paintPlainLayer(index, look);
 			Picture& picture = layer.mPicture;
+			// Behind everything, the sky reaches down to the lower end of the screen
+			while (index == 0 && picture.mHeight < 256)
+			{
+				for (int x = 0; x < picture.mWidth; ++x)
+					picture.mPixels.push_back(picture.mPixels[(size_t)((picture.mHeight - 1) * picture.mWidth + x)]);
+				++picture.mHeight;
+			}
 			if (index >= 2 && picture.mHeight < LOWEST)
 			{
 				const size_t width = (size_t)picture.mWidth;
@@ -1143,6 +1256,8 @@ namespace n3ds
 				{ return (object.mType == 0xad || object.mType == 0xae) && isInWay(object.mX, object.mY, 110, 110); }), act.mObjects.end());
 			act.mGuests.erase(std::remove_if(act.mGuests.begin(), act.mGuests.end(), [&](const madeact::Guest& guest)
 				{ return isInWay(guest.mX, guest.mY, 50, 190); }), act.mGuests.end());
+			act.mVisitors.erase(std::remove_if(act.mVisitors.begin(), act.mVisitors.end(), [&](const madeact::Visitor& visitor)
+				{ return madeact::isEnemy(visitor.mKind) && isInWay(visitor.mX, visitor.mY, 50, 190); }), act.mVisitors.end());
 			// No tree in the middle of where people get on
 			act.mDecors.erase(std::remove_if(act.mDecors.begin(), act.mDecors.end(), [&](const madeact::Decor& decor)
 			{

@@ -27,6 +27,10 @@ namespace n3ds
 		void prepare(const madeact::Act& act);
 		void clear();
 		void update(const madeact::Act& act);		// Each frame
+		void playKey(int key, float volume, float x, float y);		// One of the ground's seven notes; there's one to see as well unless "x" is negative
+		void playCrash(float x, float y);
+		void playThump(float volume);
+		void playToot();
 		Pose getPose(size_t decor);					// By its index in the act
 		void draw(int cameraX, int cameraY);		// The notes in the air
 	}

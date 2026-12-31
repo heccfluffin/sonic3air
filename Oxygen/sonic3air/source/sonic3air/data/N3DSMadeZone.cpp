@@ -31,6 +31,7 @@
 #include "oxygen/resources/RawDataCollection.h"
 #include "oxygen/resources/SpriteCollection.h"
 #include "oxygen/simulation/EmulatorInterface.h"
+#include "oxygen/simulation/LemonScriptRuntime.h"
 
 
 namespace n3ds
@@ -49,6 +50,7 @@ namespace n3ds
 			int gPieceColumn = -1;				// Where the camera was the last time
 			int gArrivalHeight = 0;
 			int gGateFrames = 0;		// Since the character went through
+			bool gHasArrived = false;	// The act has started since it was loaded
 			bool gIsPosing = false;
 			int gNumber = -1;			// The act's, on the title card
 			enum class Arena : uint8 { NONE, WAITING, LOCKED, OPEN };
@@ -756,12 +758,34 @@ namespace n3ds
 			emu().writeMemory16(0xfffffe3e, (uint16)(gAct.mStartY - 116));
 		}
 
+		// Ice Cap 2 goes indoors and back at certain places of its own act, which are just anywhere in ours: suddenly there was the cave's background with its
+		// blue light, in the middle of the snow. So it's always outdoors here
+		static size_t redirectIceCap(uint32* outAddresses)
+		{
+			if (!gAct.isValid() || getZoneAct() != 0x0501 || emu().readMemory16(0xfffffe10) != 0x0501)
+				return 0;
+			size_t count = 0;
+			if (emu().readMemory16(0xffffeee8) != 0)
+			{
+				outAddresses[count++] = 0x053dfc;		// Switch to outdoors
+				outAddresses[count++] = 0x23e1aa;		// Its normal colors, not the ones at the start of the zone's own act
+				return count;
+			}
+			if (emu().readMemory16(0xfffffce2) == 0x0eec)
+				outAddresses[count++] = 0x23e1aa;
+			outAddresses[count++] = 0x23e0c2;			// UpdateBackgroundScrolling.ICZ2.Outdoors
+			outAddresses[count++] = 0x053dca;
+			return count;
+		}
+
 		void onLoading(uint16 zoneAndAct)
 		{
+			LemonScriptRuntime::setRedirect(0x053d60, &redirectIceCap);
 			if (!gAct.isValid() || zoneAndAct != getZoneAct())
 				return;
 			gGateFrames = 0;
 			gIsPosing = false;
+			gHasArrived = false;
 			gArena = (gAct.mArenaTo > 0) ? Arena::WAITING : Arena::NONE;
 			gArenaFrames = 0;
 			gArenaBottom = -1;
@@ -809,6 +833,12 @@ namespace n3ds
 			++gFrames;
 			if (gGateFrames > 0)
 				++gGateFrames;
+			if (!gHasArrived && emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0 && emu().readMemory16(0xfffffe10) == getZoneAct())
+			{
+				// Back from a bonus stage, "global.in_extra_stage" stays on when there was a star post. Then losing a life looked like going to one
+				gHasArrived = true;
+				emu().writeMemory8(0xffffff97, 0);
+			}
 			updatePieces();
 			updateWinPose();
 			setHue(gAct.mHue);

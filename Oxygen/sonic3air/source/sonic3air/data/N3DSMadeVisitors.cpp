@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSMadeVisitors.h"
+#include "sonic3air/data/N3DSMadeLocals.h"
 #include "sonic3air/data/N3DSEggRobos.h"
 #include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
@@ -36,7 +37,7 @@ namespace n3ds
 			using romsprites::ArtLoad;
 			using romsprites::RomSprite;
 
-			const int NUM_KINDS = (int)Kind::_NUM;
+			const int NUM_KINDS = madeact::NUM_FOREIGN_KINDS;		// The others are in "N3DSMadeLocals"
 			const int BOLT = NUM_KINDS;				// Goes with the lightning, but its pictures are from another place
 			const int NUM_PICTURES = NUM_KINDS + 1;
 
@@ -809,6 +810,7 @@ namespace n3ds
 
 		void clear()
 		{
+			madelocals::clear();
 			gStates.clear();
 			for (bool& isReady : gIsReady)
 				isReady = false;
@@ -816,6 +818,7 @@ namespace n3ds
 
 		void restart(const Act& act)
 		{
+			madelocals::restart(act);
 			gStates.assign(act.mVisitors.size(), State());
 			for (size_t k = 0; k < gStates.size(); ++k)
 			{
@@ -840,9 +843,13 @@ namespace n3ds
 		{
 			clear();
 			restart(act);
+			madelocals::prepare(act);
 			bool isNeeded[NUM_PICTURES] = {};
 			for (const Visitor& visitor : act.mVisitors)
-				isNeeded[(int)visitor.mKind] = true;
+			{
+				if ((int)visitor.mKind < NUM_KINDS)
+					isNeeded[(int)visitor.mKind] = true;
+			}
 			if (isNeeded[(int)Kind::MINE] || isNeeded[(int)Kind::BOMBS])
 				isNeeded[(int)Kind::FLAME] = true;			// For when it blows up
 			isNeeded[BOLT] = isNeeded[(int)Kind::LIGHTNING];
@@ -889,6 +896,7 @@ namespace n3ds
 
 		void update(const Act& act)
 		{
+			madelocals::update(act);
 			if ((int8)emu().readMemory8(0xfffff711) <= 0 || gStates.size() != act.mVisitors.size())
 				return;
 			++gTicks;
@@ -911,13 +919,14 @@ namespace n3ds
 					continue;
 				if (visitor.mX > cameraX + screenWidth + NEAR)
 					break;
-				if (visitor.mY > cameraY - NEAR && visitor.mY < cameraY + 224 + NEAR * 2 && gIsReady[(int)visitor.mKind])
+				if (visitor.mY > cameraY - NEAR && visitor.mY < cameraY + 224 + NEAR * 2 && (int)visitor.mKind < NUM_KINDS && gIsReady[(int)visitor.mKind])
 					updateOne(visitor, gStates[k], character);
 			}
 		}
 
 		void draw(const Act& act, int cameraX, int cameraY)
 		{
+			madelocals::draw(act, cameraX, cameraY);
 			const int screenWidth = VideoOut::instance().getScreenWidth();
 			for (size_t k = 0; k < gStates.size() && k < act.mVisitors.size(); ++k)
 			{
@@ -926,7 +935,7 @@ namespace n3ds
 					continue;
 				if (visitor.mX > cameraX + screenWidth + NEAR)
 					break;
-				if (visitor.mY > cameraY - NEAR && visitor.mY < cameraY + 224 + NEAR * 2 && gIsReady[(int)visitor.mKind])
+				if (visitor.mY > cameraY - NEAR && visitor.mY < cameraY + 224 + NEAR * 2 && (int)visitor.mKind < NUM_KINDS && gIsReady[(int)visitor.mKind])
 					drawOne(visitor, gStates[k], cameraX, cameraY);
 			}
 		}

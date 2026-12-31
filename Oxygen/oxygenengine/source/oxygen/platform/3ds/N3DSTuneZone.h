@@ -19,10 +19,13 @@ namespace n3ds
 	namespace tunezone
 	{
 		const uint16_t* getColors(bool isBox, bool isDark);
-		std::vector<uint8_t> paintTexture(bool isBox);		// 64 x 64, for the inside of the ground
+		std::vector<uint8_t> paintTexture(bool isBox);		// 64 x 64, for the inside of the ground; in the garden, there are two of them that take turns, and a third one for deep down
+		bool isOtherFrame(int x, int y, int simple);		// Which one of them
 
 		// One pixel each: by how far it is to the open air, see "N3DSSnowZone"
-		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isBox, int simple, const std::vector<uint8_t>& texture);
+		// What the garden's ground is made of in one place
+		enum Wood : uint8_t { WOOD_DEEP = 0x01, WOOD_BOARDS = 0x02, WOOD_LEFT_OF_BLOCK = 0x04, WOOD_ON_BLOCK = 0x08, WOOD_IN_SHADOW = 0x10 };
+		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isBox, uint8_t wood, int simple, const std::vector<uint8_t>& texture);
 		uint8_t getSlabColor(int x, int fromTop, int fromSide, bool isBox);
 		uint8_t getHangingColor(int x, int down, bool isBox);
 

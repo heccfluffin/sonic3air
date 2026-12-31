@@ -164,8 +164,38 @@ bool LemonScriptRuntime::callUpdateHook(bool postUpdate)
 	return false;
 }
 
+#if defined(PLATFORM_3DS)
+namespace
+{
+	uint32 gRedirectAddress = 0xffffffff;
+	size_t (*gRedirectFunction)(uint32* outAddresses) = nullptr;
+}
+
+void LemonScriptRuntime::setRedirect(uint32 address, size_t (*function)(uint32* outAddresses))
+{
+	gRedirectAddress = (nullptr == function) ? 0xffffffff : address;
+	gRedirectFunction = function;
+}
+#endif
+
 bool LemonScriptRuntime::callAddressHook(uint32 address)
 {
+#if defined(PLATFORM_3DS)
+	if (address == gRedirectAddress)
+	{
+		uint32 addresses[MAX_REDIRECTS];
+		const size_t count = gRedirectFunction(addresses);
+		// A call only goes on top of the call stack, so the last one is the first one that runs
+		for (size_t k = count; k > 0; --k)
+		{
+			if (addresses[k - 1] == gRedirectAddress || !callAddressHook(addresses[k - 1]))
+				RMX_ASSERT(false, "Invalid redirect to " << rmx::hexString(addresses[k - 1], 8));
+		}
+		if (count > 0)
+			return true;
+	}
+#endif
+
 	switch (address >> 28)
 	{
 		case 0:

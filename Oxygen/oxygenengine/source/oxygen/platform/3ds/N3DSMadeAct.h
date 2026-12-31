@@ -45,10 +45,17 @@ namespace n3ds
 			int8_t mLayer = -1;			// On the ground, or on one of the routes over it
 		};
 		// Things from other zones; not the game's own objects either, see "N3DSMadeVisitors"
-		enum class VisitorKind : uint8_t { VINE = 0, MUSHROOM, BALLOON, BUMPER, SPIKE_BALL, MINE, FLAME, LOG, MORTAR, BOMBS, LIGHTNING, ARROWS, ICE, FIREBALL, FAN, _NUM };
+		enum class VisitorKind : uint8_t { VINE = 0, MUSHROOM, BALLOON, BUMPER, SPIKE_BALL, MINE, FLAME, LOG, MORTAR, BOMBS, LIGHTNING, ARROWS, ICE, FIREBALL, FAN,
+			// Those that only live in one of the zones made up for this, see "N3DSMadeLocals"
+			NOTES, CYMBAL, METRONOME, DRUMBUG, HORN, PILE, SAPLING, PENGUIN, PLOW, CUSHION, AXE, CHEST, KNIGHT, CANDLE, STRIKER, JACK, MOUSE, _NUM };
+		static const int NUM_FOREIGN_KINDS = (int)VisitorKind::FAN + 1;
+		inline bool isEnemy(VisitorKind kind)
+		{
+			return (kind >= VisitorKind::METRONOME && kind <= VisitorKind::HORN) || kind == VisitorKind::PENGUIN || kind == VisitorKind::PLOW || kind == VisitorKind::KNIGHT || kind == VisitorKind::CANDLE || kind >= VisitorKind::JACK;
+		}
 		inline bool canHurt(VisitorKind kind)
 		{
-			return (kind >= VisitorKind::SPIKE_BALL && kind <= VisitorKind::ARROWS) || kind == VisitorKind::FIREBALL;
+			return (kind >= VisitorKind::SPIKE_BALL && kind <= VisitorKind::ARROWS) || kind == VisitorKind::FIREBALL || kind == VisitorKind::AXE || isEnemy(kind);
 		}
 		struct Visitor
 		{
@@ -240,6 +247,7 @@ namespace n3ds
 			std::vector<uint8_t> mPieceNumbers;	// ... and which of the zone's own ones they take the place of (not needed in this act)
 			std::vector<std::pair<int16_t, int16_t>> mPieceColumns;		// Where they are, from the first to the last one: in between others with the same number
 			static const int PIECES_APART = 16;	// So many columns are between two with the same number at least
+			static const int PAINTED_APART = 10;	// The same for painted patterns and blocks: they change halfway, more than a screen away
 			int mNumbersUsed = 0;
 			std::vector<uint8_t> mBlockData;	// The same for blocks, 8 bytes each
 			std::vector<uint16_t> mBlockNumbers;
