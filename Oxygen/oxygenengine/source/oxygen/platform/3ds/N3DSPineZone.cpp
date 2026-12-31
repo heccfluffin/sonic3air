@@ -34,124 +34,133 @@ namespace n3ds
 			// ----- The land -----
 
 			// 1 to 4 and 9: snow, from the light to the shade. 11 and 5 to 8: the rocks. The last four change all the time on their own: only for what twinkles
-			const uint16_t FOREST_COLORS[16] = { 0x000, 0xeee, 0xeec, 0xeca, 0xe86, 0x86a, 0x646, 0x424, 0x202, 0xa42, 0x824, 0xaac, 0x0e8, 0x2ea, 0xe62, 0xe40 };
-			const uint16_t CAVE_COLORS[16] =   { 0x000, 0xeee, 0xeec, 0xec8, 0xe84, 0xc62, 0xa22, 0x802, 0x400, 0xe6a, 0xa26, 0xeae, 0x0e8, 0x2ea, 0xe62, 0xe40 };
+			const uint16_t FOREST_COLORS[16] = { 0x000, 0xeee, 0xece, 0xe8c, 0xc6a, 0xa6c, 0x84a, 0x628, 0x204, 0xc64, 0x426, 0xe2c, 0x0e8, 0x2ea, 0xe62, 0xe40 };
+			const uint16_t CAVE_COLORS[16] =   { 0x000, 0xeee, 0xeec, 0xec8, 0xe84, 0xe86, 0xc42, 0x820, 0x400, 0xe6a, 0x620, 0xe4a, 0x0e8, 0x2ea, 0xe62, 0xe40 };
 
 			// The same deep down in the ground: that's where the light doesn't get to
-			const uint16_t DARK_FOREST_COLORS[16] = { 0x000, 0xc86, 0xc86, 0xa64, 0x842, 0x624, 0x424, 0x202, 0x200, 0x622, 0x402, 0x646, 0x446, 0x446, 0xa42, 0xa42 };
-			const uint16_t DARK_CAVE_COLORS[16] =   { 0x000, 0xe84, 0xe84, 0xc62, 0xa42, 0x822, 0x602, 0x400, 0x200, 0x602, 0x604, 0xa46, 0xa42, 0xa42, 0xa42, 0xa42 };
+			const uint16_t DARK_FOREST_COLORS[16] = { 0x000, 0xecc, 0xe8a, 0xc68, 0xa48, 0xa46, 0x824, 0x602, 0x202, 0xa44, 0x402, 0xa0a, 0x446, 0x446, 0xa42, 0xa42 };
+			const uint16_t DARK_CAVE_COLORS[16] =   { 0x000, 0xeca, 0xea6, 0xe84, 0xc62, 0xc62, 0xa20, 0x600, 0x200, 0xa26, 0x400, 0xa26, 0xa42, 0xa42, 0xa42, 0xa42 };
 
 			const int TEXTURE = 64;
 
-			// Rocks, cut like stones in a ring: a flat face in the middle, and one more towards each neighbor. Where it points to decides about its light
-			struct Rock { int mX, mY; };
-			const Rock EARTH[] = { { 10, 8 }, { 33, 5 }, { 54, 12 }, { 21, 25 }, { 43, 27 }, { 62, 32 }, { 8, 41 }, { 30, 45 }, { 52, 49 } };
-			const Rock ICE[] = { { 12, 9 }, { 45, 5 }, { 29, 29 }, { 61, 33 }, { 8, 51 }, { 41, 53 } };
+			// How much there's space for: less and less of the snow, and of the rocks
+			const int SMALL = 3;
 
-			// How much there's space for: less and less of the light below the snow, of the snow, and of the rocks
-			const int SMALL = 3, TINY = 5;
+			// Rocks as in Sonic 3's own ice: cut like gems, the same on both sides, with the light on top and checkers in the deepest gaps
+// The rocks are cut like glass: each face is a small ramp of colors along its edges, only a few of them are bright, and in the gaps it's nearly black, with a glowing rim
+			// This is one round of it, with the numbers of the colors
+			const char* const ROCKS =
+				"2777777788aa78777778aa887777777117777777787777788777787777777772"
+				"62277777788ab787778ba8877777711551177777778777788777878777777226"
+				"6622287777788bb87bb887777771115555111777787867788777787777722266"
+				"66662227777788bbbb8877777111555555551117778767788777878772226666"
+				"5566662227777788887777711155553333555511187867788777787222666655"
+				"5555666622277778877771115555333333335555111767788777822266665555"
+				"5555556666222777777111555533332233333355551117788772226666555533"
+				"8555555566662227711155553333222233333333555511188222666655553338"
+				"8885555555666622115555333322223333333333335555112266665555333888"
+				"8888855555556222111533332222333223333333333351112226555533388888"
+				"8888888555522235211113222233322222233333333111233222253338888888"
+				"8888888882225556222211123332222222222333311133353333222888888888"
+				"8888888888855556322222133222221111222223313333355333388888888888"
+				"888888888885555632222232222211111111222223333335533338888888888a"
+				"a8a88888888655563222333222111111111111222555333553335888888888a8"
+				"8a8a8888888666673233333211111111111111112555555653555888888a8a8a"
+				"a8a8a8a888266667333333311111111111111111155555565555538888a8a8aa"
+				"aaaa8a8a86266667533333322222222222222222255555566555536a8a8a8aaa"
+				"aaaaa8a8a62666675333355666666666777777666555555665555368a8aaaaaa"
+				"aaaaaaaa86276667533555566666666666666666666655566556636a8aaaaaaa"
+				"aaaaaaaaa627777a555555566666662366666666666666676666636aaaaaaaaa"
+				"aaaaaaaa7627777a655555566666622336555555566666677666636aaaaaaaaa"
+				"aaaaa7a7a627777a6555655556662223333555555666666776667367a7aaaaaa"
+				"aa7a7a7a7627777a656657755551111333355556677666677677636a7a7a7aaa"
+				"a7a7a7a7662aa77a665577775551111333355666777776677766a366a7a7a7a7"
+				"7a7a7a66622a8aaa7557877777555553333366777777877aa66a8336667a7a7a"
+				"a7a7a66228a8aaa85aa87877777555333366677778787aa86aa8a8a33667a7a7"
+				"7a76622a8a8aaa8888aa878777777553366777778787aa8888aa8a8aa3366a7a"
+				"a6622aa8a8aa88788788aa78787777556677777878aa88788788aaa8a8a32667"
+				"6222aa8a8aa8877887788aa787877777777777878aa8877887788aaa8a8a2226"
+				"22a8a8aaa88777788777788aa87877777778787aa88777788777788aa8a8aa22"
+				"aaaa8aaa8877777887777788aa878777777787aa8877777887777788aa8a8aaa"
+				"aaa8aa88777777711777777788aa78777778aa81177777788777777118aaa8aa"
+				"aa8ba8877777711551177777788ab787778ba8111177777887777711118aba8a"
+				"abb88777777111555511187777788bb87bb88211331877788778713311288bb8"
+				"bb8877777111555555551117777788bbbb8822216331177887711335122288bb"
+				"8877777111555533335555111777778888732221653311788711335512223788"
+				"8777711155553333333355551117777887333222653233188133235522233378"
+				"7771115555333322333333555511177775333222653223355332235522233357"
+				"7111555533332222333333335555111755333222653223355222235522233355"
+				"1155553333222233333333333355551155333322653223355222235522333355"
+				"1115333322223332233333333333511155533322653223355222235522333555"
+				"2111132222333222222333333331112355533332653323355222335523333555"
+				"2222111233322222222223333111333555553332655322355222355523335555"
+				"3222221332222211112222233133333565553336655322555622355553335556"
+				"3222223222221111111122222333333565555336655325555662355553355556"
+				"3222333222111111111111222555333566555333665325555662355533355566"
+				"3233333211111111111111112555555656551133665355255266355533115565"
+				"3333333111111111111111111555555665553113665552255226655531135556"
+				"5333333222222222222222222555555686655311665532266223665511355667"
+				"5333355666666666777777666555555678665531155532266223666113556678"
+				"5335555666666666666666666666555687866553115532266223561135566787"
+				"5555555666666623666666666666666778786655331553266235513355667878"
+				"6555555666666223365555555666666777878665533153266235133556678787"
+				"6555655556662223333555555666666777787866553313266231335566787877"
+				"6566577555511113333555566776666777778786655331266213355667878777"
+				"6655777755511113333556667777766777777878665533166133556678787777"
+				"7557877777555553333366777777877a77777787666553366335566687877777"
+				"5aa87877777555333366677778787aa877777778666655366355666678777777"
+				"88aa878777777553366777778787aa8877777777766665588556666787777777"
+				"8788aa78787777556677777878aa887877777777776666588566667777777777"
+				"87788aa787877777777777878aa8877877777777777666688666677777777777"
+				"8777788aa87877777778787aa887777877777777777766688666777777777777"
+				"87777788aa878777777787aa8877777877777777777776688667778777777777";
 
-			// If there's no space for all of them, they start over after half the way, and in the end even downwards
-			const Rock SMALL_EARTH[] = { { 6, 4 }, { 21, 11 }, { 5, 23 }, { 26, 30 }, { 12, 42 }, { 29, 53 } };
-			const Rock TINY_EARTH[] = { { 9, 8 }, { 24, 23 } };
-			const Rock SMALL_ICE[] = { { 8, 8 }, { 24, 28 }, { 7, 46 }, { 25, 60 } };
-			const Rock TINY_ICE[] = { { 8, 9 }, { 23, 24 } };
+			// Deep inside, there are rows of small diamonds instead, with the other colors
+			const int DEEP = 32;
+			const char* const DIAMONDS =
+				"aaaaaaa88aaaaaaaaaaaaaa887777777"
+				"aaaaaa8158aaaaaaaaaaaa8368777777"
+				"aaaaa811558aaaaaaaaaa83366877777"
+				"aaaa81135558aaaaaaaa833566687777"
+				"aaa8213355558aaaaaa8335566668777"
+				"aa811233555558aaaa83355566666877"
+				"a81133235555558aa833555566666687"
+				"81133332555555588335555566666668"
+				"85555555277777788666666677777778"
+				"78555555727777857866666677777787"
+				"77855555777778557786666677777877"
+				"77785555777785567778666677778777"
+				"77778555777855667777866677787777"
+				"77777855778556667777786677877777"
+				"77777785785566667777778678777777"
+				"77777778855666667777777887777777"
+				"aaaaaaa887777777aaaaaaa88aaaaaaa"
+				"aaaaaa8368777777aaaaaa8158aaaaaa"
+				"aaaaa83366877777aaaaa811558aaaaa"
+				"aaaa833566687777aaaa81135558aaaa"
+				"aaa8335566668777aaa8213355558aaa"
+				"aa83355566666877aa811233555558aa"
+				"a833555566666687a81133235555558a"
+				"83355555666666688113333255555558"
+				"86666666777777788555555527777778"
+				"78666666777777877855555572777785"
+				"77866666777778777785555577777855"
+				"77786666777787777778555577778556"
+				"77778666777877777777855577785566"
+				"77777866778777777777785577855666"
+				"77777786787777777777778578556666"
+				"77777778877777777777777885566666";
 
-			std::vector<uint8_t> paintRocks(const Rock* some, int numSome, bool isCave, int simple)
+			uint8_t getDigit(char digit)  { return (uint8_t)((digit >= 'a') ? (digit - 'a' + 10) : (digit - '0')); }
+
+			std::vector<uint8_t> paintRocks(int simple)
 			{
-				std::vector<Rock> all;
-				for (int k = 0; k < 4; ++k)
-				{
-					if ((k & 1) > (simple >= SMALL ? 1 : 0) || (k >> 1) > (simple >= TINY ? 1 : 0))
-						continue;
-					for (int i = 0; i < numSome; ++i)
-						all.push_back(Rock { some[i].mX + (k & 1) * 32, some[i].mY + (k >> 1) * 32 });
-				}
-				const Rock* rocks = all.data();
-				const int count = (int)all.size();
-				std::vector<uint8_t> texture((size_t)(TEXTURE * TEXTURE), 8);
+				const int scale = (simple >= SMALL) ? 2 : 1;
+				std::vector<uint8_t> texture((size_t)(TEXTURE * TEXTURE));
 				for (int y = 0; y < TEXTURE; ++y)
 				{
 					for (int x = 0; x < TEXTURE; ++x)
-					{
-						float nearest = 1e9f;
-						int offsetX = 0, offsetY = 0, best = 0;
-						for (int k = 0; k < count; ++k)
-						{
-							const int dx = (x - rocks[k].mX + 96) % TEXTURE - 32, dy = (y - rocks[k].mY + 96) % TEXTURE - 32;
-							const float distance = (float)(dx * dx + dy * dy);
-							if (distance < nearest)
-							{
-								nearest = distance;
-								offsetX = dx;
-								offsetY = dy;
-								best = k;
-							}
-						}
-						// How far it is to the border in the direction of each neighbor
-						float edge = 1e9f, whole = 1.0f, light = 0.0f;
-						float normalX = 0.0f, normalY = 0.0f;
-						for (int k = 0; k < count; ++k)
-						{
-							for (int around = 0; around < 9; ++around)
-							{
-								const int wayX = rocks[k].mX - rocks[best].mX + (around % 3 - 1) * TEXTURE, wayY = rocks[k].mY - rocks[best].mY + (around / 3 - 1) * TEXTURE;
-								if (wayX == 0 && wayY == 0)
-									continue;
-								const float length = std::sqrt((float)(wayX * wayX + wayY * wayY));
-								const float left = length * 0.5f - ((float)(offsetX * wayX + offsetY * wayY)) / length;
-								if (left < edge)
-								{
-									edge = left;
-									whole = length * 0.5f;
-									normalX = (float)wayX / length;
-									normalY = (float)wayY / length;
-									light = -normalX * 0.55f - normalY * 0.84f;
-								}
-							}
-						}
-						const float inside = edge / whole;			// 0 at the border, 1 in the middle
-						const bool isTable = (inside > (isCave ? 0.62f : 0.55f));
-						uint8_t color;
-						if (edge < 0.9f)
-							color = 8;
-						else if (isCave)
-						{
-							// Ice: the light goes right through it, so there's a bright corner on the dark side, too
-							if (isTable)
-								color = (offsetX * 2 + offsetY < -4) ? 3 : 4;
-							else
-								color = (light > 0.75f) ? 3 : (light > 0.2f) ? 4 : (light > -0.5f) ? 5 : 6;
-							if (light > 0.35f && edge < 2.0f)
-								color = 2;
-							// A bright corner, where the light comes out again
-							if (!isTable && light <= -0.5f && inside > 0.4f && normalX > 0.3f)
-								color = 5;
-							if (color == 6 && (offsetX & 1) == 0 && inside < 0.36f)
-								color = 7;
-							if ((simple < SMALL) ? (best == 4 || best == 2) : ((best % numSome) == 0))		// Some of them are darker, that's how one can see where the next one begins
-								color = (color == 3) ? 4 : (color == 4) ? 5 : (color == 5) ? 6 : (color == 6) ? 7 : color;
-							if (((simple < SMALL) ? (best == 3) : (simple < TINY && (best % numSome) == 2)) && color >= 3 && color <= 6)
-								color = (color == 3) ? 9 : (color == 6) ? 7 : 10;
-						}
-						else
-						{
-							if (isTable)
-								color = 6;
-							else
-								color = (light > 0.45f) ? 5 : (light > -0.35f) ? 6 : 7;
-							if (light > 0.45f && edge < 2.0f)
-								color = 11;
-							if (isTable && light > 0.45f && inside < 0.68f)
-								color = 5;
-							// The shade is made of lines
-							if (color == 7 && (offsetX & 1) == 0 && inside < 0.34f)
-								color = 8;
-							else if (color == 6 && !isTable && light < 0.0f && (offsetX % 3) == 0)
-								color = 7;
-						}
-						texture[(size_t)(y * TEXTURE + x)] = color;
-					}
+						texture[(size_t)(y * TEXTURE + x)] = getDigit(ROCKS[((y * scale) & (TEXTURE - 1)) * TEXTURE + ((x * scale) & (TEXTURE - 1))]);
 				}
 				return texture;
 			}
@@ -180,19 +189,15 @@ namespace n3ds
 
 			uint8_t getSnowColor(int x, int fromTop, int depth, bool isCave)
 			{
+				// Nearly all of it is plain white. Only its lower end is in the shade, in short strokes
 				const int left = depth - fromTop;
-				const int streak = STREAKS[x & 31] * (isCave ? 2 : 3) / 3;
-				if (left <= 1)
-					return isCave ? 5 : 9;
-				if (left <= 2 + streak / 3)
-					return 4;
+				const int streak = STREAKS[x & 31] * (isCave ? 1 : 2) / 3;
+				if (left <= 1 + streak / 3)
+					return (left <= 1 && (x & 3) == 1) ? 5 : 3;
 				if (left <= 3 + streak)
+					return 2;
+				if (fromTop == 0 && STREAKS[(x >> 1) & 31] >= 4)
 					return 3;
-				if (left <= 5 + streak + STREAKS[(x + 7) & 31] / 2)
-					return 2;
-				// Where the wind blew over it
-				if (fromTop == 0 && STREAKS[(x >> 1) & 31] >= 2)
-					return 2;
 				return 1;
 			}
 		}
@@ -204,46 +209,38 @@ namespace n3ds
 
 		std::vector<uint8_t> paintTexture(bool isCave, int simple)
 		{
-			if (!isCave)
-				return (simple >= TINY) ? paintRocks(TINY_EARTH, 2, false, simple) : (simple >= SMALL) ? paintRocks(SMALL_EARTH, 6, false, simple) : paintRocks(EARTH, 9, false, simple);
-			std::vector<uint8_t> texture = (simple >= TINY) ? paintRocks(TINY_ICE, 2, true, simple) : (simple >= SMALL) ? paintRocks(SMALL_ICE, 4, true, simple) : paintRocks(ICE, 6, true, simple);
-			if (simple >= SMALL)
-				return texture;
-			// What twinkles
-			static const int GLINTS[][2] = { { 7, 4 }, { 40, 1 }, { 36, 48 } };
-			for (const auto& glint : GLINTS)
-			{
-				texture[(size_t)(glint[1] * TEXTURE + glint[0])] = 1;
-				for (int k = -1; k <= 1; k += 2)
-				{
-					texture[(size_t)(glint[1] * TEXTURE + glint[0] + k)] = 1;
-					texture[(size_t)((glint[1] + k) * TEXTURE + glint[0])] = 1;
-				}
-			}
-			return texture;
+			(void)isCave;
+			return paintRocks(simple);
 		}
 
 		// One pixel of the land, by how far it is to the open air
-		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isCave, int simple, const std::vector<uint8_t>& texture)
+		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isDeep, bool isCave, int simple, const std::vector<uint8_t>& texture)
 		{
+			if (isDeep)
+				return getDigit(DIAMONDS[(y & (DEEP - 1)) * DEEP + (x & (DEEP - 1))]);
 			const int place = (simple == 2 || simple >= 4) ? (x & 15) : x;
 			const int snow = getFlaps(place, isCave);
 			if (fromTop < snow)
 				return getSnowColor(place, fromTop, snow, isCave);
-			if (fromBottom == 0 || fromSide == 0)
+			if (fromSide == 0)
 				return 8;
 			// Its shadow
 			const int deep = fromTop - snow;
-			if (deep <= 1)
-				return 8;
-			if (fromBottom <= 2)
-				return 7;
+			(void)fromBottom;
 			if (fromSide <= 2)
-				return isLeftSide ? (isCave ? 3 : 5) : 7;
+				return isLeftSide ? 3 : 7;
 			const uint8_t color = texture[(size_t)((y & (TEXTURE - 1)) * TEXTURE + (x & (TEXTURE - 1)))];
-			if (deep <= 3 && simple == 0)
-				return (color == 11 || color == 1) ? 5 : (color < 7) ? (uint8_t)std::max((int)color + 1, 6) : color;
-			return color;
+			// Under the snow, there's a fringe: small icicles with the dark between them
+			if (simple < 4)
+			{
+				static const uint8_t FRINGE[16] = { 6, 2, 5, 1, 3, 6, 4, 2, 7, 3, 1, 5, 2, 6, 4, 1 };
+				const int length = FRINGE[place & 15];
+				if (deep < length)
+					return (length - deep <= 1) ? 3 : (deep < 2) ? 2 : ((place & 1) != 0) ? 2 : 3;
+				if (deep < 8)
+					return (deep < 5) ? 7 : (color == 1) ? 3 : (color == 11 || color == 2 || color == 3 || color == 5) ? 6 : (color < 7) ? 7 : color;
+			}
+			return (deep <= 1) ? 7 : color;
 		}
 
 		// The ones to jump through from below: a log with snow on it, or a sheet of ice
@@ -253,37 +250,18 @@ namespace n3ds
 			if (fromTop < snow)
 				return getSnowColor(x, fromTop + (isCave ? 0 : 2), snow + (isCave ? 0 : 2), true);
 			const int down = fromTop - snow;
-			if (isCave)
 			{
-				const int thick = 9;
+				const int thick = isCave ? 9 : (17 - snow);
 				if (down < thick)
 				{
 					if (fromSide == 0 || down == thick - 1)
 						return 8;
 					// Faces, one leaning to the left and one to the right
-					const int across = x & 15, slope = down;
-					const uint8_t color = (across < slope) ? 5 : (across < 15 - slope) ? ((down < 2) ? 2 : 3) : 4;
-					return (across == slope) ? 1 : color;
+					const int across = std::abs(((x & 31) << 1) - 31) / 2, slope = down * 3 / 2;
+					return (across > 14) ? 8 : (across < slope - 5) ? 7 : (across < slope) ? 6 : (across == slope || down == 0) ? 1 : (across < slope + 3) ? 2 : (across < slope + 6) ? 3 : 5;
 				}
-				return getHangingColor(x, down - thick, true);
-			}
-			const int thick = 17 - snow;
-			if (down < thick)
-			{
-				if (fromSide == 0 || down == 0 || fromTop == 16)
-					return 8;
-				static const uint8_t ROUND[11] = { 7, 11, 5, 5, 6, 6, 6, 7, 7, 7, 8 };
-				const uint8_t color = ROUND[std::min(fromTop - 6, 10)];
-				// Bark: long lines, and a branch that broke off
-				const int knotX = ((x + 8) & 63) - 32, knotY = fromTop - 12;
-				if (knotX * knotX + knotY * knotY * 2 < 14)
-					return (knotX * knotX + knotY * knotY * 2 < 5) ? 8 : (knotY < 0) ? 11 : 5;
-				const int line = (x + fromTop * 23) & 31;
-				return (line < 11 && (fromTop & 1) == 0 && color < 8) ? ((color == 11) ? 5 : (uint8_t)(color + 1)) : color;
-			}
-			const int hanging = down - thick;
-			return (hanging < 4 && STREAKS[x & 31] > hanging + 3) ? ((hanging < 2) ? 2 : 3) : 0;
-		}
+				return isCave ? getHangingColor(x, down - thick, true) : 0;
+			}		}
 
 		// Icicles: in groups, not everywhere
 		uint8_t getHangingColor(int x, int down, bool isCave)
@@ -292,6 +270,13 @@ namespace n3ds
 			static const Icicle FOREST[] = { { 9, 3, 15 }, { 15, 2, 8 }, { 41, 2, 7 }, { 46, 3, 12 }, { 51, 2, 5 } };
 			static const Icicle CAVE[] = { { 5, 2, 9 }, { 11, 4, 24 }, { 18, 2, 13 }, { 37, 3, 17 }, { 43, 2, 8 }, { 55, 2, 11 } };
 			const int position = x & 63;
+			{
+				// The lower ends of the gems stick out
+				const int across = std::abs((((x + 8) & 31) << 1) - 31) / 2;
+				const int left = 8 - across * 9 / 16 - down;
+				if (left >= 0)
+					return (left == 0) ? 8 : (left == 1 && across < 5) ? 11 : (left <= 2) ? (((x + down) & 1) ? 8 : 7) : (down == 0) ? 5 : (left <= 4) ? 7 : 6;
+			}
 			for (int k = 0; k < (isCave ? 6 : 5); ++k)
 			{
 				const Icicle& icicle = isCave ? CAVE[k] : FOREST[k];
@@ -321,7 +306,7 @@ namespace n3ds
 			};
 			const TreeColors& getNearTree()
 			{
-				static const TreeColors COLORS = { md(0, 1, 1), md(0, 2, 2), md(0, 3, 2), md(1, 5, 3), md(7, 7, 7), md(6, 7, 7), md(4, 6, 7), md(2, 4, 6), md(2, 1, 1), md(5, 3, 2) };
+				static const TreeColors COLORS = { md(0, 1, 1), md(0, 2, 1), md(0, 4, 1), md(1, 6, 1), md(7, 7, 7), md(6, 7, 7), md(4, 5, 7), md(3, 3, 6), md(3, 1, 0), md(6, 3, 1) };
 				return COLORS;
 			}
 
@@ -516,6 +501,26 @@ namespace n3ds
 			Picture picture;
 			Canvas canvas { picture, false };
 			const uint32_t line = isCave ? md(0, 0, 2) : md(0, 0, 1);
+			if (kind == snowzone::DRIFT)
+			{
+				// A bit of snow, blown against something. It ends where the land's own snow begins, so there's no line around it
+				canvas.create(50, 16);
+				for (int x = 0; x < 50; ++x)
+				{
+					static const int BUMPS[4][3] = { { 38, 11, 8 }, { 26, 12, 5 }, { 13, 12, 6 }, { 22, 9, 6 } };
+					float high = 0.0f;
+					for (const int (&bump)[3] : BUMPS)
+					{
+						const float across = (float)(x - bump[0]) / (float)bump[1];
+						if (std::abs(across) < 1.0f)
+							high = std::max(high, std::sqrt(1.0f - across * across) * (float)bump[2]);
+					}
+					const int top = 11 - (int)(high + 0.5f);
+					for (int y = std::max(top, 0); y < 16 && high > 0.0f; ++y)
+						canvas.set(x, y, (y == top) ? md(4, 5, 7) : (y >= 13) ? md(6, 7, 7) : md(7, 7, 7));
+				}
+				return picture;
+			}
 			if (!isCave)
 			{
 				const TreeColors& tree = getNearTree();
@@ -728,10 +733,10 @@ namespace n3ds
 			void paintForestSky(Canvas& canvas)
 			{
 				// Right after the sun is gone
-				const uint32_t SKY[] = { md(0, 0, 2), md(0, 1, 3), md(1, 1, 4), md(1, 2, 5), md(2, 3, 5), md(4, 4, 6), md(5, 4, 6), md(7, 5, 5), md(7, 6, 5) };
-				static const int HEIGHTS[] = { 14, 20, 24, 24, 22, 20, 18, 16, 18 };
+				const uint32_t SKY[] = { md(0, 0, 2), md(1, 0, 3), md(1, 0, 4), md(2, 1, 5), md(3, 1, 6), md(4, 2, 7), md(5, 3, 7) };
+				static const int HEIGHTS[] = { 24, 26, 26, 26, 24, 24, 26 };
 				canvas.create(WIDTH, 176);
-				paintSky(canvas, SKY, HEIGHTS, 9);
+				paintSky(canvas, SKY, HEIGHTS, 7);
 				Dice dice(77);
 				for (int k = 0; k < 70; ++k)
 				{
@@ -755,7 +760,7 @@ namespace n3ds
 						for (int k = 0; k < length; ++k)
 						{
 							const int up = length - k;			// From its lower end
-							canvas.set(x, y - up, (up <= 2) ? md(4, 7, 5) : (up <= 4 + strip / 2) ? md(2, 6, 5) : (up <= 9 + strip) ? md(1, 4, 5) : md(1, 3, 5));
+							canvas.set(x, y - up, (up <= 2) ? md(4, 5, 7) : (up <= 5 + strip) ? md(2, 3, 7) : md(2, 2, 6));
 						}
 					}
 				}
@@ -768,13 +773,13 @@ namespace n3ds
 						const int distance = x * x + y * y;
 						if (distance > RADIUS * RADIUS + 8)
 							continue;
-						uint32_t color = ((x + 5) * (x + 5) + (y + 5) * (y + 5) < 260) ? md(7, 7, 7) : ((x + 3) * (x + 3) + (y + 3) * (y + 3) < 265) ? md(7, 7, 5) : md(6, 5, 4);
+						uint32_t color = ((x + 5) * (x + 5) + (y + 5) * (y + 5) < 260) ? md(7, 7, 7) : ((x + 3) * (x + 3) + (y + 3) * (y + 3) < 265) ? md(6, 6, 7) : md(4, 4, 7);
 						static const int CRATERS[][3] = { { -4, -6, 4 }, { 5, 4, 5 }, { -7, 5, 3 }, { 7, -6, 2 } };
 						for (const auto& crater : CRATERS)
 						{
 							const int inside = (x - crater[0]) * (x - crater[0]) + (y - crater[1]) * (y - crater[1]);
 							if (inside <= crater[2] * crater[2])
-								color = (x - crater[0] + y - crater[1] < -crater[2] / 2) ? md(5, 5, 4) : md(6, 6, 5);
+								color = (x - crater[0] + y - crater[1] < -crater[2] / 2) ? md(4, 4, 7) : md(6, 5, 7);
 						}
 						canvas.set(392 + x, 36 + y, color);
 					}
@@ -796,23 +801,24 @@ namespace n3ds
 						const bool isLeft = (x < mountain.mX);
 						const float along = isLeft ? (float)(mountain.mX - x) / (float)(mountain.mX - mountain.mLeft) : (float)(x - mountain.mX) / (float)(mountain.mRight - mountain.mX);
 						const float bend = along + ((along > 0.28f && along < 0.5f) ? (along - 0.28f) * 0.35f : (along >= 0.5f && along < 0.72f) ? (0.72f - along) * 0.35f : 0.0f);
-						const int top = mountain.mTop + (int)(bend * (float)(104 - mountain.mTop));
+						static const int8_t STEPS[8] = { 0, 3, 5, 1, 4, 7, 2, 5 };			// Not a pyramid, but cliffs
+						const int top = mountain.mTop + (int)(bend * (float)(104 - mountain.mTop)) + (int)((float)STEPS[(std::abs(x - mountain.mX) / 5 + number) & 7] * std::min(along * 6.0f, 1.0f)) - 2;
 						for (int y = top; y < 104; ++y)
 						{
+							// The light comes from the left, and everything's cut into upright faces, wider ones and narrow ones
+							static const int8_t CUTS[32] = { 1, 1, 0, 2, 2, 2, 0, 1, 1, 1, 1, 3, 3, 0, 1, 2, 2, 0, 0, 1, 1, 1, 3, 2, 2, 1, 1, 0, 3, 3, 2, 1 };
 							const int down = y - mountain.mTop;
-							static const int8_t ZIGZAG[8] = { 0, 3, 5, 2, -3, -6, -2, 1 };
-							const int edge = mountain.mX + ZIGZAG[(down / 7 + number) & 7] * down / 34 + (((down / 7) & 1) ? (down % 7) : (7 - down % 7)) * down / 60 + down / 7;
+							const int edge = mountain.mX + down / 6 + (((down / 9) & 1) ? 2 : -1);
 							const bool isLit = (x < edge);
-							// Snow reaches down in long teeth
-							const int tooth = std::abs(((x * 2 + number * 9 + down / 3) % 22 + 22) % 22 - 11);
-							const int snow = 20 + (104 - mountain.mTop) / 6 + tooth * 5 / 3 + (((x + number * 5) / 13) & 1) * 7;
+							const int cut = CUTS[((x + 600) / 2 + number * 11 + (((y + number * 5) / 27) & 1) * 3) & 31];
+							const int snow = 5 + (104 - mountain.mTop) / 7 + cut * 10 + (((x + number * 7) / 14) & 1) * 9 - (int)(along * 20.0f);
 							uint32_t color;
-							if (down < snow)
-								color = isLit ? md(7, 7, 7) : (snow - down < 4 || x > edge + down / 2 + 3) ? md(3, 3, 6) : md(4, 5, 7);
+							if (y - top < snow && cut != (isLit ? 3 : 0))
+								color = isLit ? ((cut == 0 && y - top > 3) ? md(6, 5, 7) : md(7, 7, 7)) : (cut == 1) ? md(5, 4, 7) : md(6, 5, 7);
 							else
-								color = isLit ? ((((x - down / 2 + 300) / 9) & 1) ? md(4, 3, 6) : md(3, 3, 5)) : ((((x + down / 2) / 11) & 1) ? md(2, 2, 5) : md(2, 2, 4));
-							if (y > 90)			// Haze
-								color = (y > 96 || y == 92 || y == 94) ? md(4, 4, 6) : color;
+								color = isLit ? ((cut <= 1) ? md(5, 2, 7) : (cut == 2) ? md(4, 1, 6) : md(3, 0, 5)) : ((cut <= 1) ? md(3, 0, 5) : md(2, 0, 4));
+							if (y > 92 && (((x + y) & 1) != 0 || y > 97))			// Haze
+								color = md(4, 2, 6);
 							canvas.set(x, y, color);
 						}
 					}
@@ -821,8 +827,8 @@ namespace n3ds
 
 			void paintForestRow(Canvas& canvas, bool isNear)
 			{
-				const TreeColors FAR_TREE = { md(1, 2, 4), md(2, 2, 4), md(2, 3, 5), md(3, 4, 5), md(5, 6, 7), md(5, 5, 7), md(4, 4, 6), md(3, 3, 6), md(1, 1, 3), md(2, 2, 4) };
-				const TreeColors NEAR_TREE = { md(0, 0, 2), md(0, 1, 2), md(0, 2, 3), md(1, 3, 3), md(5, 6, 7), md(4, 5, 7), md(2, 4, 6), md(1, 2, 5), md(1, 0, 1), md(2, 1, 2) };
+				const TreeColors FAR_TREE = { md(2, 0, 4), md(2, 1, 5), md(3, 1, 5), md(3, 2, 6), md(6, 5, 7), md(5, 4, 7), md(4, 3, 7), md(3, 2, 6), md(1, 0, 3), md(2, 1, 4) };
+				const TreeColors NEAR_TREE = { md(0, 0, 2), md(1, 0, 3), md(1, 1, 4), md(1, 2, 5), md(5, 5, 7), md(4, 4, 7), md(3, 3, 6), md(2, 1, 5), md(0, 0, 2), md(1, 0, 3) };
 				const TreeColors& colors = isNear ? NEAR_TREE : FAR_TREE;
 				canvas.create(WIDTH, isNear ? 120 : 92);
 				Dice dice(isNear ? 5 : 9);

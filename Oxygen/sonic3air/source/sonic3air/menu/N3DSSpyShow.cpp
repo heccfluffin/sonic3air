@@ -5423,7 +5423,8 @@ namespace n3ds
 			}
 			back *= std::min((float)ticks / 10.0f, 1.0f);
 			const float stands = visitor.mX - (float)left + (visitor.mToRight ? -back : back);
-			mArt.drawProp(picture, stands, y, !visitor.mToRight && isTurned, Color(1.0f, 1.0f, 1.0f, alpha));
+			static props::Smoother gSmoother;
+			mArt.drawProp(gSmoother.update(picture), stands, y, !visitor.mToRight && isTurned, Color(1.0f, 1.0f, 1.0f, alpha));
 
 			// He can't keep his mouth shut, either. Everybody sees something else, but that's all he has to say anyway
 			static const char* const COMES[4] = { "WAWARIO TIIIME!", "NOBODY INVITED ME! WAHAHA!", "DID SOMEBODY SAY GARLIC?!", "IS THIS THE BUFFET?!" };

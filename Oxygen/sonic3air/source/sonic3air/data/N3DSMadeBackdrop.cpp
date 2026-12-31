@@ -223,7 +223,7 @@ namespace n3ds
 					if (x < -half || x > screenWidth + half || y < -4 || y > 420)
 						continue;
 					const mademusic::Pose pose = mademusic::getPose(index);
-					spriteManager.drawCustomSprite(gDecorKeys[decor.mKind], Vec2i(x, y), 0, decor.mFlipped ? 0x01 : 0x00, 0x1c00, Color::WHITE, pose.mAngle, pose.mScale);
+					spriteManager.drawCustomSprite(gDecorKeys[decor.mKind], Vec2i(x, y), 0, decor.mFlipped ? 0x01 : 0x00, (decor.mKind == snowzone::DRIFT && !snowzone::isCastle(act.mSnow)) ? 0x9e10 : 0x1c00, Color::WHITE, pose.mAngle, pose.mScale);
 				}
 			}
 

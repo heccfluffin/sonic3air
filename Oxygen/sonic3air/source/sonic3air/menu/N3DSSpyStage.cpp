@@ -103,14 +103,14 @@ namespace n3ds
 
 		namespace
 		{
-			enum Dance : uint8 { DISCO, ROBOT, BUTT, KICK, EGYPT, HEAD, SPIN, RUN, JUMP, STIR, SWING };
+			enum Dance : uint8 { DISCO, ROBOT, BUTT, KICK, EGYPT, HEAD, SPIN, RUN, JUMP, STIR, SWING, SHOW };
 
 			// Three for each track: at the start, in the middle, and at the end
 			const Dance DANCES[wawaraps::NUM_TRACKS][3] =
 			{
-				{ BUTT, DISCO, SWING }, { SWING, HEAD, DISCO }, { KICK, RUN, JUMP }, { ROBOT, HEAD, BUTT }, { BUTT, KICK, BUTT }, { ROBOT, HEAD, ROBOT }, { STIR, SPIN, JUMP },
-				{ EGYPT, SWING, RUN }, { JUMP, STIR, RUN }, { SWING, BUTT, EGYPT }, { JUMP, BUTT, KICK }, { KICK, EGYPT, STIR }, { RUN, KICK, RUN }, { STIR, RUN, BUTT },
-				{ SWING, JUMP, SPIN }, { SPIN, JUMP, HEAD }, { BUTT, STIR, KICK }, { DISCO, HEAD, DISCO }, { ROBOT, HEAD, JUMP }, { RUN, STIR, KICK }, { STIR, HEAD, BUTT }
+				{ BUTT, SHOW, SWING }, { SWING, HEAD, DISCO }, { KICK, RUN, JUMP }, { ROBOT, HEAD, BUTT }, { BUTT, KICK, SHOW }, { ROBOT, HEAD, ROBOT }, { STIR, SPIN, JUMP },
+				{ EGYPT, SWING, RUN }, { JUMP, STIR, SHOW }, { SWING, BUTT, EGYPT }, { JUMP, BUTT, KICK }, { SHOW, EGYPT, STIR }, { RUN, SHOW, RUN }, { STIR, RUN, BUTT },
+				{ SWING, JUMP, SPIN }, { SPIN, JUMP, HEAD }, { BUTT, STIR, KICK }, { DISCO, HEAD, SHOW }, { ROBOT, HEAD, JUMP }, { RUN, STIR, KICK }, { STIR, HEAD, BUTT }
 			};
 
 			void dance(Dance dance, float beats, props::Prop& picture, float& x, float& y, bool& flip)
@@ -133,10 +133,17 @@ namespace n3ds
 						break;
 					case STIR:
 						// The biggest pot of the eighties
-						picture = (props::Prop)(props::WAWARIO_CAB0 + (int)(beats * 3.0f) % 6);		// One round takes two beats, and after two of them it's the other side's turn
+					{
+						// His weight is on one hip, and he stirs off to the other side, with both fists at the height of his chest.
+						// After two rounds (four beats) he sways over to the other hip. The last nine pictures are for that: five after the middle, four before it
+						static const float STEPS[25] = { 9.0f, 9.0f, 9.0f, 10.0f, 11.0f, 12.0f, 12.0f, 13.0f, 13.0f, 13.0f, 12.0f, 12.0f, 11.0f, 10.0f, 9.0f, 9.0f, 0.0f, 2.0f, 5.0f, 7.0f, 10.0f, 10.0f, 7.0f, 5.0f, 2.0f };
+						const int eighth = (int)(beats * 8.0f) & 31;
+						const int step = (eighth < 5) ? (16 + eighth) : (eighth >= 28) ? (eighth - 7) : (eighth & 15);
+						picture = (props::Prop)(props::WAWARIO_CAB0 + step);
 						flip = ((int)(beats / 4.0f) & 1) != 0;
-						x += std::cos(beats * 3.14159f) * (flip ? -4.0f : 4.0f);
+						x += flip ? -STEPS[step] : STEPS[step];
 						break;
+					}
 					case SWING:
 						// Kick, step, kick, step
 						picture = (halves & 1) ? props::WAWARIO_SWING1 : (halves & 2) ? props::WAWARIO_SWING2 : props::WAWARIO_SWING0;
@@ -176,6 +183,18 @@ namespace n3ds
 						picture = STEPS[quarters & 3];
 						x -= std::sin(beats * 0.7854f) * 16.0f;
 						y -= (quarters & 1) ? 3.0f : 0.0f;
+						break;
+					}
+					case SHOW:
+					{
+						// A kick line all on his own, four beats: kick, kick to the other side, a kick to the back, and a step. Both arms
+						// swing along like a pendulum: down in front of him, and up to the side of the leg
+						static const uint8 KICKS[4][8] = { { 0, 1, 2, 4, 3, 5, 6, 7 }, { 0, 1, 2, 4, 3, 5, 6, 7 }, { 8, 9, 10, 11, 11, 12, 13, 7 }, { 7, 14, 15, 16, 16, 15, 14, 7 } };
+						static const uint8 HOPS[4][8] = { { 0, 2, 7, 10, 8, 4, 1, 0 }, { 0, 2, 7, 10, 8, 4, 1, 0 }, { 0, 2, 6, 8, 7, 3, 1, 0 }, { 0, 3, 4, 2, 0, 2, 1, 0 } };
+						const int beat = (int)beats & 3, eighth = (int)(beats * 8.0f) & 7;
+						picture = (props::Prop)(props::WAWARIO_LINE0 + KICKS[beat][eighth]);
+						y -= (float)HOPS[beat][eighth];
+						flip = (beat & 1) == 0;
 						break;
 					}
 					default:
@@ -261,7 +280,8 @@ namespace n3ds
 			art.drawProp(isOnStand ? props::MICROPHONE : props::STAND, 84.0f, (float)FLOOR + 3.0f, true, white);
 			for (int k = 0; k < 4; ++k)				// His shadow
 				drawer.drawRect(Recti(roundToInt(x) - 30 + k * 3, FLOOR - 1 + k, 60 - k * 6, 1), Color(0.0f, 0.0f, 0.0f, alpha * 0.4f));
-			art.drawProp(picture, x, y, flip, white);
+			static props::Smoother gSmoother;
+			art.drawProp(gSmoother.update(picture), x, y, flip, white);
 			if (hasDropped)
 			{
 				// Mic drop! Poor thing

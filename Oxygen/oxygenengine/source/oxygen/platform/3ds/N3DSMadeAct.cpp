@@ -7715,6 +7715,8 @@ namespace n3ds
 				if (!snowzone::paintLand(act, source, act.mSnow))
 					return false;
 				snowzone::addDecors(act, seed, act.mSnow);
+				if (!isTune(theme) && !isCastle(theme))
+					snowzone::seatObjects(act);
 				if (isTune(theme) || isCastle(theme))
 				{
 					// The platforms are made of the zone's patterns: now they're drums, or barrels. And no ruins

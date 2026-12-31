@@ -559,10 +559,14 @@ namespace n3ds
 					bool isDeep = true;
 					for (int side = 0; side < 3 && isDeep; ++side)
 					{
-						for (int k = 0; k <= UP && isDeep; ++k)
+						for (int k = 0; k <= (isOld || isMusic ? UP : 6) && isDeep; ++k)
 							isDeep = (y - k >= 0 && strips[side].mKinds[(size_t)(y - k)] == 1);
 					}
-					addToHash(isDeep ? 1 : 0);
+					// Right below the brighter ones, it's in their shadow
+					bool isShady = false;
+					for (int side = 0; side < 3 && isDeep; ++side)
+						isShady = isShady || y < 7 || strips[side].mKinds[(size_t)(y - 7)] != 1;
+					addToHash((isDeep ? 1 : 0) + (isShady ? 2 : 0));
 					const auto it = known.find(hash);
 					if (it != known.end() && ((it->second.mBlock & 0x3ff) == 0 || it->second.mAge == blockPlaces[it->second.mBlock & 0x3ff].mAge))
 					{
@@ -622,7 +626,9 @@ namespace n3ds
 									++right;
 								pixel = isOld ? castlezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isBox, simple, texture)
 									  : isMusic ? tunezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isBox, simple, texture)
-												: pinezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isCave, simple, texture);
+												: pinezone::getLandColor(realX, realY, fromTop, fromBottom, std::min(left, right), left < right, isDeep, isCave, simple, texture);
+								if (isShady && !isMusic && !isOld && (py < 3 || (py < 7 && ((px + py) & 1) != 0)))
+									pixel = 8;
 								fromTop = std::min(fromTop + 1, NONE);
 								hanging = 0;
 								slabTop = NONE;
@@ -774,6 +780,102 @@ namespace n3ds
 					x += half + ((dice.get(6) == 0) ? dice.between(200, 420) : dice.between(kinds.mSpace[0], kinds.mSpace[1]));
 				}
 			}
+			std::stable_sort(act.mDecors.begin(), act.mDecors.end(), [](const madeact::Decor& a, const madeact::Decor& b)  { return a.mX < b.mX; });
+		}
+
+		void seatObjects(Act& act)
+		{
+			struct Foot { uint8_t mType; int mDown; int mHalf; };
+			static const Foot FEET[4] = { { 0x01, 16, 15 }, { 0x07, 8, 15 }, { 0x08, 16, 15 }, { 0x34, 24, 7 } };
+			const auto getSurface = [&](int layer, int x) -> int
+			{
+				const std::vector<int16_t>& surface = (layer < 0) ? act.mGround : act.mSurface[layer];
+				return (x >= 0 && x < (int)surface.size()) ? surface[(size_t)x] : -1;
+			};
+			// The next thing above it that somebody could bump into
+			const auto getCeiling = [&](int x, int y)
+			{
+				int ceiling = -1;
+				for (int layer = 0; layer < 2; ++layer)
+				{
+					const int underside = (x >= 0 && x < (int)act.mUnderside[layer].size()) ? act.mUnderside[layer][(size_t)x] : -1;
+					if (underside >= 0 && underside < y - 24)
+						ceiling = std::max(ceiling, underside);
+				}
+				return ceiling;
+			};
+			for (size_t index = 0; index < act.mObjects.size(); ++index)
+			{
+				auto& object = act.mObjects[index];
+				const Foot* foot = nullptr;
+				for (const Foot& one : FEET)
+				{
+					if (one.mType == object.mType)
+						foot = &one;
+				}
+				// Those that point to the side, or down, are at a wall or a ceiling
+				if (nullptr == foot || ((object.mType == 0x07 || object.mType == 0x08) && (object.mSubtype & 0x70) != 0))
+					continue;
+				const int down = object.mY + foot->mDown;
+				int layer = -2;
+				for (int k = -1; k < 2; ++k)
+				{
+					const int there = getSurface(k, object.mX);
+					if (there >= 0 && std::abs(there - down) <= 12 && (layer == -2 || std::abs(there - down) < std::abs(getSurface(layer, object.mX) - down)))
+						layer = k;
+				}
+				if (layer == -2)
+					continue;
+				bool hasNeighbors = false;
+				for (size_t k = 0; k < act.mObjects.size() && !hasNeighbors; ++k)
+					hasNeighbors = (k != index && std::abs(act.mObjects[k].mX - object.mX) < 64 && std::abs(act.mObjects[k].mY - object.mY) < 64);
+				int best = 0, bestCost = 1 << 20, highest = 0, lowest = 0;
+				const int ceiling = getCeiling(object.mX, object.mY);
+				for (int away = 0; away <= (hasNeighbors ? 0 : 24); away += 2)
+				{
+					for (int side = -1; side <= 1; side += 2)
+					{
+						const int x = object.mX + away * side;
+						int top = 1 << 20, bottom = -1;
+						bool isFine = (away == 0) || (getCeiling(x - 12, object.mY) == ceiling && getCeiling(x + 12, object.mY) == ceiling && std::abs(getSurface(layer, x) - getSurface(layer, object.mX)) <= 12);
+						for (int k = -foot->mHalf; k <= foot->mHalf && isFine; ++k)
+						{
+							const int there = getSurface(layer, x + k);
+							if (there < 0)
+							{
+								isFine = (away == 0);
+								continue;
+							}
+							top = std::min(top, there);
+							bottom = std::max(bottom, there);
+						}
+						if (!isFine || bottom < 0)
+							continue;
+						const int cost = (bottom - top) * 8 + away;
+						if (cost < bestCost)
+						{
+							bestCost = cost;
+							best = x;
+							highest = top;
+							lowest = bottom;
+						}
+					}
+				}
+				if (bestCost == 1 << 20)
+					continue;
+				object.mX = best;
+				object.mY = lowest - (lowest - highest) / 3 - foot->mDown;
+				if (lowest - highest >= 2)
+				{
+					madeact::Decor drift;
+					drift.mX = best;
+					drift.mY = lowest + 6;
+					drift.mKind = (uint8_t)DRIFT;
+					drift.mFlipped = (getSurface(layer, best + foot->mHalf) < getSurface(layer, best - foot->mHalf));		// Its higher end is where the ground is lower
+					act.mDecors.push_back(drift);
+				}
+			}
+			std::stable_sort(act.mObjects.begin(), act.mObjects.end(), [](const madeact::Object& a, const madeact::Object& b)  { return a.mX < b.mX; });
 			std::stable_sort(act.mDecors.begin(), act.mDecors.end(), [](const madeact::Decor& a, const madeact::Decor& b)  { return a.mX < b.mX; });
 		}
 

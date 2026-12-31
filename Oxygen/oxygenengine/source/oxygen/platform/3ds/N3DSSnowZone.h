@@ -41,6 +41,9 @@ namespace n3ds
 		// What stands around there
 		void addDecors(madeact::Act& act, uint32_t seed, madeact::Act::Snow look);
 
+		// Springs, monitors and the like are flat, but the hills aren't: they move to the flattest place around, and snow piles up where there's still a gap
+		void seatObjects(madeact::Act& act);
+
 		// Ziplines and ski lifts, wherever there's a free way for them. Nobody needs them to get to the goal
 		bool addCables(madeact::Act& act, uint32_t seed);		// False if there's a chasm that nobody could get across
 		int getChainRoom(const madeact::Act& act, const madeact::Cable& cable, int x);		// How much of a zipline's chain can be out there, up to CABLE_CHAIN
@@ -51,8 +54,9 @@ namespace n3ds
 			std::vector<uint32_t> mPixels;			// 0xaabbggrr
 		};
 		static const int NUM_DECORS = 12;		// For each of the two acts. The last three are only in the castle
-		static const int NUM_USUAL_DECORS = 9;
+		static const int NUM_USUAL_DECORS = 10;
 		static const int SNOWMAN = 8;				// Only in the forest
+		static const int DRIFT = 9;					// Not in the other zones made this way. It's in front of what stands in it
 		Picture paintDecor(int kind, madeact::Act::Snow look);	// Stands on the middle of its lower edge
 
 		// The background, from the back to the front

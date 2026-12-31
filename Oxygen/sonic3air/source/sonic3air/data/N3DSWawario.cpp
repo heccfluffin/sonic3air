@@ -885,7 +885,8 @@ namespace n3ds
 				picture = (gTicks < 46) ? props::WAWARIO_BURP0 : props::WAWARIO_BURP1;
 				isTurned = true;
 			}
-			drawPicture(picture, x, y, !gToRight && isTurned);
+			static props::Smoother gSmoother;
+			drawPicture(gSmoother.update(picture), x, y, !gToRight && isTurned);
 		}
 
 		void render(Drawer& drawer, int width, int height)

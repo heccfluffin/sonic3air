@@ -2510,6 +2510,8 @@ namespace n3ds
 				picture = gLook.mPicture;
 				canTurn = gLook.mTurns ? 1 : 0;
 			}
+			static props::Smoother gSmoother;
+			picture = (uint8)gSmoother.update((props::Prop)picture);
 			const bool flip = (canTurn != 0 && !fight.mToRight);
 			Vec2f position = fight.mPosition;
 			if (fight.mMove == Move::HOVERS)

@@ -493,7 +493,8 @@ namespace n3ds
 			const Vec2i place(roundToInt(hunter.mPosition.x) - getCamera().x, roundToInt(hunter.mPosition.y) - getCamera().y);
 			const int bob = roundToInt(std::sin((float)hunter.mTicks * 0.12f) * 4.0f);
 			const int prop = (hunter.mCaught > 0) ? (((hunter.mCaught / 6) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1) : getStep(hunter.mTicks / 4);
-			drawWawario(prop, place.x, place.y + 26 + bob, hunter.mCaught == 0 && (hunter.mToRight == hunter.mGaveUp), 0x9e20);
+			static props::Smoother gSmoother;
+			drawWawario(gSmoother.update((props::Prop)prop), place.x, place.y + 26 + bob, hunter.mCaught == 0 && (hunter.mToRight == hunter.mGaveUp), 0x9e20);
 			hunter.mMouth = Vec2i(place.x, place.y - 52);
 		}
 

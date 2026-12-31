@@ -21,7 +21,7 @@ namespace n3ds
 		// The same as in "N3DSTuneZone", for the forest and the cave
 		const uint16_t* getColors(bool isCave, bool isDark);
 		std::vector<uint8_t> paintTexture(bool isCave, int simple);
-		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isCave, int simple, const std::vector<uint8_t>& texture);
+		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isDeep, bool isCave, int simple, const std::vector<uint8_t>& texture);
 		uint8_t getSlabColor(int x, int fromTop, int fromSide, bool isCave);
 		uint8_t getHangingColor(int x, int down, bool isCave);
 
