@@ -529,13 +529,23 @@ namespace n3ds
 			gOwnRom.clear();
 		}
 
+		// These are indices into the act's lists: in the next act, the same ones are something else, or beyond the end. Then a pattern of the act before
+		// could end up anywhere, even in place of the empty one (celi's yellow and blue squares after a taxi ride)
+		void forgetNearest()
+		{
+			gPieceColumn = -1;
+			gNearPieces.clear();
+			gNearBlocks.clear();
+			gNearTiles.clear();
+		}
+
 		// The game loads the zone's own patterns in the course of some frames, and again after each special stage: whenever there's something else, the new ones take over
 		void updateTiles()
 		{
 			if (gAct.mTileNumbers.empty())
 				return;
 			EmulatorInterface& emulatorInterface = emu();
-			if ((emulatorInterface.readMemory8(0xfffff600) & 0x7f) != 0x0c)
+			if ((emulatorInterface.readMemory8(0xfffff600) & 0x7f) != 0x0c || emulatorInterface.readMemory16(0xfffffe10) != ((gAct.mZone << 8) | gAct.mAct))
 				return;
 			if ((int8)emulatorInterface.readMemory8(0xfffff711) > 0)
 			{
@@ -545,6 +555,15 @@ namespace n3ds
 					emulatorInterface.writeMemory16(0xfffffc40 + k, (uint16)((colors[k] << 8) | colors[k + 1]));
 			}
 			const uint8* vram = emulatorInterface.getVRam();
+			if (gAct.mSnow != madeact::Act::Snow::NONE)
+			{
+				// The empty one is wherever there's nothing at all, so the backdrop is behind it
+				for (uint16 i = 0; i < 32; i += 2)
+				{
+					if (vram[i] != 0 || vram[i + 1] != 0)
+						emulatorInterface.writeVRam16(i, 0);
+				}
+			}
 			for (const int index : gNearTiles)
 			{
 				const size_t k = (size_t)index;
@@ -579,7 +598,7 @@ namespace n3ds
 				gTileWords[k] = (uint16)((gAct.mTiles[k * 2] << 8) | gAct.mTiles[k * 2 + 1]);
 			restoreLimits();
 			setLimits();
-			gPieceColumn = -1;
+			forgetNearest();
 			std::vector<uint8> objects;
 			for (const madeact::Object& object : gAct.mObjects)
 			{
@@ -634,6 +653,7 @@ namespace n3ds
 
 		void clearAct()
 		{
+			forgetNearest();
 			RawDataCollection::instance().clearOverrides();
 			restoreLimits();
 			restorePatches();
