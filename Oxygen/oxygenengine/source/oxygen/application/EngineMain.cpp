@@ -36,6 +36,7 @@
 #include "oxygen/platform/3ds/N3DSNearby.h"
 #include "oxygen/platform/3ds/N3DSRace.h"
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
+#include "oxygen/platform/3ds/N3DSFlickbook.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
@@ -506,6 +507,7 @@ void EngineMain::saveEverything()
 	n3ds::chaos::save();		// ... and the Chaos Challenge
 	n3ds::ringbank::save();
 	n3ds::pet::save();
+	n3ds::flickbook::save();
 	n3ds::passersby::save();
 	n3ds::friends::saveSeen();
 	PersistentData::instance().updatePersistentData();		// The game's save data and unlocks: normally handed over at the end of a frame

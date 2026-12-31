@@ -16,7 +16,9 @@
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearBank.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
+#include "sonic3air/menu/N3DSFlickbookArt.h"
 #include "sonic3air/menu/N3DSGearFaces.h"
+#include "sonic3air/menu/N3DSGearFlickbook.h"
 #include "sonic3air/menu/N3DSGearDefense.h"
 #include "sonic3air/menu/N3DSGearPet.h"
 #include "sonic3air/menu/N3DSGearRadar.h"
@@ -86,10 +88,11 @@ namespace n3ds
 			// Main screen
 			const Recti FIELD_RECT(0, 46, 320, 128);
 			const Recti THEME_RECT(6, 204, 62, 30);
-			const Recti RADAR_BUTTON_RECT(6, 176, 74, 24);
-			const Recti RADIO_BUTTON_RECT(84, 176, 74, 24);
-			const Recti PHOTOS_BUTTON_RECT(162, 176, 74, 24);
-			const Recti BANK_RECT(240, 176, 74, 24);
+			const Recti RADAR_BUTTON_RECT(3, 176, 56, 24);
+			const Recti RADIO_BUTTON_RECT(61, 176, 53, 24);
+			const Recti PHOTOS_BUTTON_RECT(116, 176, 61, 24);
+			const Recti FLICKBOOK_BUTTON_RECT(179, 176, 78, 24);
+			const Recti BANK_RECT(259, 176, 58, 24);
 			// Friends
 			const Recti RADAR_RECT(6, 30, 118, 118);
 			const Recti LIST_RECT(128, 30, 186, 118);
@@ -159,6 +162,7 @@ namespace n3ds
 			const uint32 RADAR_COLOR = rgb(0x38e078);
 			const uint32 RADIO_COLOR = rgb(0xff6838);
 			const uint32 PHOTOS_COLOR = rgb(0x30d0c8);
+			const uint32 FLICKBOOK_COLOR = rgb(0x50b8ff);
 			const uint32 RAID_COLOR = rgb(0xff5030);
 			const uint32 PET_COLOR = rgb(0xff68a8);
 			// Raids
@@ -597,6 +601,7 @@ namespace n3ds
 					mBadnikRadar.release();
 					mAlbum.release();
 					mPetRoom.release();
+					mFlickbook.release();
 				}
 
 				void setStatus(const std::string& text, uint32 color, float seconds = 4.0f)
@@ -712,6 +717,15 @@ namespace n3ds
 						if (mDefense.wantsToLeave() || liverace::isActive())
 							openView(mDefense.isPractice() ? View::RAID : View::BANK, true);
 					}
+					if (mView == View::FLICKBOOK)
+						mFlickbook.handle(touch, mTime);
+					else if (mTime >= mFlickbookCheck || mTime < mFlickbookCheck - 60.0f)
+					{
+						// Life goes on there
+						mFlickbookCheck = mTime + 5.0f;
+						FlickbookApp::refreshWorld();
+						flickbook::get().update(flickbook::getTime());
+					}
 					makeButtons();			// Something may have changed
 
 					mArea = Area();
@@ -748,6 +762,7 @@ namespace n3ds
 						case View::CODES:	 drawCodes();  break;
 						case View::KEYPAD:	 drawKeypad();  break;
 						case View::PHOTOS:	 drawPhotos(animate);  break;
+						case View::FLICKBOOK: drawFlickbook();  break;
 					}
 					if (animate)
 						mAnimationTime = mTime;
@@ -755,7 +770,7 @@ namespace n3ds
 				}
 
 			private:
-				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS, HEISTS, RAID, PET, CODES, KEYPAD, CREW, PHOTOS };
+				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS, HEISTS, RAID, PET, CODES, KEYPAD, CREW, PHOTOS, FLICKBOOK };
 
 				enum class Action
 				{
@@ -816,7 +831,7 @@ namespace n3ds
 				enum class RaceStep { SETUP, INVITED, WAITING, RUNNING };
 
 				// What's drawn on its own when it changes
-				enum Part { TITLE = 0, FIELD, STATUS, BOTTOM, BACK, LIST, EMOTES, GIFTS, SIDE, UPPER, MIDDLE, LOWER, _NUM_PARTS };
+				enum Part { TITLE = 0, FIELD, STATUS, BOTTOM, BACK, LIST, EMOTES, GIFTS, SIDE, UPPER, MIDDLE, LOWER, BADGES, _NUM_PARTS };
 
 				static const int FLOWER_STEP_X = 27;
 				static const int FLOWER_STEP_Y = 31;
@@ -841,7 +856,7 @@ namespace n3ds
 				inline int getNumPeoplePages() const { return std::max(((int)passersby::get().getPeople().size() + NUM_PEOPLE_ROWS - 1) / NUM_PEOPLE_ROWS, 1); }
 				inline bool isPressed(Action action, int index = 0) const  { return mPressed.mAction == action && mPressed.mIndex == index; }
 				inline const Theme& theme() const	 { return getTheme(mTheme); }
-				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS || view == View::CODES || view == View::KEYPAD) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS || view == View::HEISTS) ? GOLD_COLOR : (view == View::RAID || view == View::CREW) ? RAID_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::PET) ? PET_COLOR : (view == View::RADIO) ? RADIO_COLOR : (view == View::PHOTOS) ? PHOTOS_COLOR : theme().mLine; }
+				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS || view == View::CODES || view == View::KEYPAD) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS || view == View::HEISTS) ? GOLD_COLOR : (view == View::RAID || view == View::CREW) ? RAID_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::PET) ? PET_COLOR : (view == View::RADIO) ? RADIO_COLOR : (view == View::PHOTOS) ? PHOTOS_COLOR : (view == View::FLICKBOOK) ? FLICKBOOK_COLOR : theme().mLine; }
 
 				// The chosen friend, or the only one there is; 0 if it isn't clear who
 				// Whose vault can get some visitors
@@ -1089,6 +1104,7 @@ namespace n3ds
 							addButton(Action::VIEW, (int)View::RADAR - 1, Recti(RADAR_BUTTON_RECT.x, RADAR_BUTTON_RECT.y - 1, RADAR_BUTTON_RECT.width, RADAR_BUTTON_RECT.height + 3));
 							addButton(Action::VIEW, (int)View::RADIO - 1, Recti(RADIO_BUTTON_RECT.x, RADIO_BUTTON_RECT.y - 1, RADIO_BUTTON_RECT.width, RADIO_BUTTON_RECT.height + 3));
 							addButton(Action::VIEW, (int)View::PHOTOS - 1, Recti(PHOTOS_BUTTON_RECT.x, PHOTOS_BUTTON_RECT.y - 1, PHOTOS_BUTTON_RECT.width, PHOTOS_BUTTON_RECT.height + 3));
+							addButton(Action::VIEW, (int)View::FLICKBOOK - 1, Recti(FLICKBOOK_BUTTON_RECT.x, FLICKBOOK_BUTTON_RECT.y - 1, FLICKBOOK_BUTTON_RECT.width, FLICKBOOK_BUTTON_RECT.height + 3));
 							addButton(Action::VIEW, (int)View::BANK - 1, Recti(BANK_RECT.x, BANK_RECT.y - 1, WIDTH - BANK_RECT.x, BANK_RECT.height + 3));
 							addButton(Action::THEME, 0, THEME_RECT);
 							for (int k = 0; k < NUM_POWERS; ++k)
@@ -1416,6 +1432,7 @@ namespace n3ds
 					mBank.release();
 					mAlbum.release();
 					mPetRoom.release();
+					mFlickbook.release();
 					for (std::vector<uint32>& card : mVaultCards)
 						card = std::vector<uint32>();
 					for (BadnikPicture& picture : mCrewPictures)
@@ -1468,6 +1485,8 @@ namespace n3ds
 						mPetRoom.open();
 						mPetPalette = Palette::NONE;
 					}
+					else if (view == View::FLICKBOOK)
+						mFlickbook.open(mCharacters, mLook);
 					else if (view == View::VAULTS)
 					{
 						mVault = ringbank::get().getCurrentVault();
@@ -1627,6 +1646,11 @@ namespace n3ds
 					{
 						case Action::BACK:
 						{
+							if (mView == View::FLICKBOOK && mFlickbook.goBack())
+							{
+								gearsounds::play(Sound::CLOSE);
+								break;
+							}
 							if (mView != View::HOME)
 							{
 								openView((mView == View::CREW || (mView == View::DEFENSE && mDefense.isPractice())) ? View::RAID : (mView == View::UPGRADES || mView == View::DEFENSE || mView == View::VAULTS || mView == View::HEISTS) ? View::BANK : (mView == View::RAID) ? View::HEISTS : (mView == View::BADNIKS || mView == View::PET) ? View::RADAR : (mView == View::GADGETS) ? View::UPGRADES : (mView == View::KEYPAD) ? View::CODES : (mView == View::CODES) ? View::FRIENDS : View::HOME, true);
@@ -2714,7 +2738,7 @@ namespace n3ds
 					if (!begin(TITLE, TITLE_RECT, (uint64)mView * 1000000000 + (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
 						return;
 
-					static const char* const NAMES[19] = { "SONIC GEAR", "FRIENDS", "RACE & CO-OP", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND", "MY PET", "FRIEND CODES", "ADD A FRIEND", "MY CREW", "PHOTOS" };
+					static const char* const NAMES[20] = { "SONIC GEAR", "FRIENDS", "RACE & CO-OP", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND", "MY PET", "FRIEND CODES", "ADD A FRIEND", "MY CREW", "PHOTOS", "FLICKBOOK" };
 					const uint32 neon = getNeon(mView);
 					// The bar in the middle, with a line to each side
 					mDraw.fill(Recti(0, 23, WIDTH, 1), mix(rgb(0x000000), neon, 150));
@@ -2929,6 +2953,7 @@ namespace n3ds
 												  ((friends::getVisibility() == Visibility::OFF) ? std::string("The Gear is off") : describeNearby(nearby)) + (here.empty() ? std::string() : ("  -  You're in " + here)));
 					drawFeatureButtons();
 					drawPhotosButton();
+					drawFlickbookButton();
 					drawBankButton();
 
 					const Visibility visibility = friends::getVisibility();
@@ -2976,8 +3001,8 @@ namespace n3ds
 						drawFeature(RADAR_BUTTON_RECT, "RADAR", Icon::UPGRADE_RADAR, RADAR_COLOR, hasRadar, pressed, blink ? 180 : 50);
 						if (signals > 0)
 						{
-							mDraw.drawDisc((float)(RADAR_BUTTON_RECT.x + 67), (float)(RADAR_BUTTON_RECT.y + 7), 4.6f, rgb(0x04060c));
-							mDraw.drawDisc((float)(RADAR_BUTTON_RECT.x + 67), (float)(RADAR_BUTTON_RECT.y + 7), 3.4f, blink ? rgb(0xffffff) : rgb(0xffc828));
+							mDraw.drawDisc((float)(RADAR_BUTTON_RECT.x + 7), (float)(RADAR_BUTTON_RECT.y + 6), 4.6f, rgb(0x04060c));
+							mDraw.drawDisc((float)(RADAR_BUTTON_RECT.x + 7), (float)(RADAR_BUTTON_RECT.y + 6), 3.4f, blink ? rgb(0xffffff) : rgb(0xffc828));
 						}
 					}
 					if (begin(MIDDLE, RADIO_BUTTON_RECT, (uint64)note + (hasRadio ? 4 : 0) + (playing ? 8 : 0) + getPressedHash(Action::VIEW, Action::VIEW)))
@@ -2989,7 +3014,7 @@ namespace n3ds
 							// Instead of the picture
 							static const int HEIGHTS[4][3] = { { 3, 8, 5 }, { 7, 4, 9 }, { 5, 9, 3 }, { 9, 6, 7 } };
 							for (int k = 0; k < 3; ++k)
-								mDraw.fill(Recti(RADIO_BUTTON_RECT.x + 10 + k * 4, RADIO_BUTTON_RECT.y + 17 - HEIGHTS[note][k], 3, HEIGHTS[note][k]), rgb(0xffe060));
+								mDraw.fill(Recti(RADIO_BUTTON_RECT.x + 6 + k * 4, RADIO_BUTTON_RECT.y + 17 - HEIGHTS[note][k], 3, HEIGHTS[note][k]), rgb(0xffe060));
 						}
 					}
 				}
@@ -3016,7 +3041,39 @@ namespace n3ds
 						return;
 					const bool pressed = isPressed(Action::VIEW, (int)View::PHOTOS - 1);
 					drawFeature(PHOTOS_BUTTON_RECT, "PHOTOS", Icon::_NUM, PHOTOS_COLOR, true, pressed, 50);
-					drawCamera(PHOTOS_BUTTON_RECT.x + 7, PHOTOS_BUTTON_RECT.y + (pressed ? 5 : 4), pressed);
+					drawCamera(PHOTOS_BUTTON_RECT.x + 4, PHOTOS_BUTTON_RECT.y + (pressed ? 5 : 4), pressed);
+				}
+
+				void drawFlickbookButton()
+				{
+					const int news = flickbook::get().countUnread() + flickbook::get().countNews();
+					const bool pressed = isPressed(Action::VIEW, (int)View::FLICKBOOK - 1);
+					if (!begin(BADGES, FLICKBOOK_BUTTON_RECT, (uint64)std::min(news, 10) * 2 + (pressed ? 1 : 0)))
+						return;
+					const Recti& rect = FLICKBOOK_BUTTON_RECT;
+					mDraw.drawPanel(rect, FLICKBOOK_COLOR, pressed ? 256 : 70, 6);
+					uint32 bird[16 * 16];
+					flickbookart::paint((uint32_t*)bird, 16, flickbook::FLICKY);
+					mDraw.drawPicture(bird, 16, rect.x + 4, rect.y + (pressed ? 5 : 4));
+					mDraw.drawLabel(Recti(rect.x + 19, rect.y + (pressed ? 1 : 0), rect.width - 20, rect.height), "FLICKBOOK", rgb(0xffffff));
+					if (news > 0)
+					{
+						mDraw.drawDisc((float)(rect.x + 16), (float)(rect.y + 6), 6.0f, rgb(0xff3050));
+						mDraw.drawLabel(Recti(rect.x + 9, rect.y, 15, 13), (news > 9) ? "!" : std::to_string(news), rgb(0xffffff));
+					}
+				}
+
+				void drawFlickbook()
+				{
+					const bool everything = (mShown[LIST] == 0);
+					mShown[LIST] = 1;
+					Recti area;
+					if (mFlickbook.draw(mDraw, everything, area))
+					{
+						mShown[BACK] = 0;
+						join(mArea, area);
+					}
+					drawBack();
 				}
 
 				// ----- Photos -----
@@ -3100,15 +3157,16 @@ namespace n3ds
 					if (!available)
 						icon = Icon::LOCK;
 					if (icon != Icon::_NUM)
-						mDraw.drawIcon(icon, rect.x + 7, rect.y + (pressed ? 5 : 4), available ? 256 : 200);
-					mDraw.drawLabel(Recti(rect.x + 25, rect.y + (pressed ? 1 : 0), rect.width - 30, rect.height), name, available ? rgb(0xffffff) : rgb(0x98a0b4));
+						mDraw.drawIcon(icon, rect.x + 4, rect.y + (pressed ? 5 : 4), available ? 256 : 200);
+					mDraw.drawLabel(Recti(rect.x + 20, rect.y + (pressed ? 1 : 0), rect.width - 22, rect.height), name, available ? rgb(0xffffff) : rgb(0x98a0b4));
 				}
 
 				// In the corner of a button, when there's something to get
-				void drawLamp(const Recti& rect, bool lit)
+				void drawLamp(const Recti& rect, bool lit, bool isLeft = false)
 				{
-					mDraw.drawDisc((float)(rect.x + rect.width - 8), (float)(rect.y + 7), 4.6f, rgb(0x04060c));
-					mDraw.drawDisc((float)(rect.x + rect.width - 8), (float)(rect.y + 7), 3.4f, lit ? rgb(0xffe060) : rgb(0x806010));
+					const float x = (float)(isLeft ? (rect.x + 7) : (rect.x + rect.width - 8));
+					mDraw.drawDisc(x, (float)(rect.y + 7), 4.6f, rgb(0x04060c));
+					mDraw.drawDisc(x, (float)(rect.y + 7), 3.4f, lit ? rgb(0xffe060) : rgb(0x806010));
 				}
 
 				void drawBankButton()
@@ -3118,7 +3176,7 @@ namespace n3ds
 					ringbank::get().getLevel(ringbank::getOwnRings(), rings, size);
 					const bool full = (rings >= size);
 					const bool pressed = isPressed(Action::VIEW, (int)View::BANK - 1);
-					const int width = BANK_RECT.width - 36;
+					const int width = BANK_RECT.width - 28;
 					const int filled = (int)(rings * (uint64)width / size);
 					const bool blink = full && std::fmod(mTime, 0.6f) < 0.3f;
 					const bool alarm = isAlarm() || isRaid();
@@ -3127,12 +3185,12 @@ namespace n3ds
 					if (!begin(SIDE, BANK_RECT, (uint64)filled + (pressed ? 1000 : 0) + (blink ? 2000 : 0) + (full ? 4000 : 0) + (heist ? 8000 : 0) + (lamp ? 16000 : 0) + (alarm ? 32000 : 0)))
 						return;
 					mDraw.drawPanel(BANK_RECT, alarm ? rgb(0xff3020) : GOLD_COLOR, (pressed || (alarm && lamp)) ? 256 : blink ? 200 : 50, 6);
-					mDraw.drawIcon(Icon::RINGS, BANK_RECT.x + 7, BANK_RECT.y + (pressed ? 5 : 4));
-					mDraw.drawLabel(Recti(BANK_RECT.x + 26, BANK_RECT.y + (pressed ? 1 : 0), width, BANK_RECT.height - 5), alarm ? "ALARM!" : full ? "FULL!" : "BANK", rgb(0xffffff));
-					mDraw.fill(Recti(BANK_RECT.x + 26, BANK_RECT.y + BANK_RECT.height - 7, width, 3), rgb(0x04060c));
-					mDraw.fill(Recti(BANK_RECT.x + 26, BANK_RECT.y + BANK_RECT.height - 7, filled, 3), GOLD_COLOR);
+					mDraw.drawIcon(Icon::RINGS, BANK_RECT.x + 4, BANK_RECT.y + (pressed ? 5 : 4));
+					mDraw.drawLabel(Recti(BANK_RECT.x + 21, BANK_RECT.y + (pressed ? 1 : 0), width, BANK_RECT.height - 5), alarm ? "HELP!" : full ? "FULL!" : "BANK", rgb(0xffffff));
+					mDraw.fill(Recti(BANK_RECT.x + 21, BANK_RECT.y + BANK_RECT.height - 7, width, 3), rgb(0x04060c));
+					mDraw.fill(Recti(BANK_RECT.x + 21, BANK_RECT.y + BANK_RECT.height - 7, filled, 3), GOLD_COLOR);
 					if (heist)
-						drawLamp(BANK_RECT, lamp);
+						drawLamp(BANK_RECT, lamp, true);
 				}
 
 				// ----- Friend codes -----
@@ -5399,6 +5457,8 @@ namespace n3ds
 				BadnikRadar mBadnikRadar;
 				BadnikAlbum mAlbum;
 				PetRoom mPetRoom;
+				FlickbookApp mFlickbook;
+				float mFlickbookCheck = 0.0f;	// Since the last look at what's new there
 				enum class Palette { NONE, COLORS, HATS };
 				Palette mPetPalette = Palette::NONE;	// Instead of its hearts
 				int mAlbumTick = 0;

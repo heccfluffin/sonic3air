@@ -27,6 +27,7 @@
 #include "oxygen/platform/3ds/N3DSRaidCrew.h"
 #include "oxygen/platform/3ds/N3DSRingRush.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
+#include "oxygen/platform/3ds/N3DSFlickbook.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
@@ -3215,6 +3216,137 @@ void check(bool condition, const std::string& what)
 		mkdir("sdmc:/3ds/sonic3air/savedata", 0777);
 		std::ofstream("sdmc:/3ds/sonic3air/savedata/3ds_badniks.txt") << "badniks 1\ncaught=20200101 1\nfriend=0\n5 3 0\n36 1 1\n";
 		check(n3ds::badniks::get().getNumKinds() == 2 && n3ds::badniks::get().hasGold(36) && n3ds::badniks::get().getCount(5) == 3, "the badniks are still there after a restart");
+	}
+
+	void flickbookRules()
+	{
+		using namespace n3ds::flickbook;
+		World world;
+		world.mPlayerName = "Fluffy";
+		const uint8_t emojis[3] = { NONE, NONE, NONE };
+		const auto find = [](Kind kind, const char* start)
+		{
+			for (int group = 0; group < getNumGroups(kind); ++group)
+			{
+				for (const Template* line : getTemplates(kind, group))
+				{
+					if (std::string(line->mText).find(start) == 0)
+						return line;
+				}
+			}
+			return (const Template*)nullptr;
+		};
+		int garlic = -1;
+		for (int k = 0; k < getNumWords(Blank::FOOD); ++k)
+			garlic = (std::string(getWord(Blank::FOOD, k)) == "garlic") ? k : garlic;
+		const Template* yuck = find(Kind::POST, "{food}? Yuck!");
+		const Template* best = find(Kind::POST, "{who} is the best!");
+		check(garlic >= 0 && nullptr != yuck && nullptr != best, "there are sentences with blanks");
+
+		// Every sentence can be filled in, whatever gets chosen
+		{
+			Network network;
+			network.setSeed(5);
+			network.setWorld(world);
+			bool good = true;
+			for (int kind = 0; kind < 3; ++kind)
+			{
+				for (int group = 0; group < getNumGroups((Kind)kind); ++group)
+				{
+					good = good && !getTemplates((Kind)kind, group).empty();
+					for (const Template* line : getTemplates((Kind)kind, group))
+					{
+						Fill fill;
+						for (int k = 0; k < NUM_BLANKS; ++k)
+							fill.mWords[k] = network.pickWord((Blank)k);
+						const std::string text = network.fillIn(line->mText, fill);
+						good = good && text.find('{') == std::string::npos && text.find("___") == std::string::npos;
+					}
+				}
+			}
+			check(good, "every sentence can be filled in");
+			bool hidden = !network.isThere(WAWARIO) && !network.isThere(NORBERT);
+			for (const uint8_t who : network.getChoices(Blank::WHO))
+				hidden = hidden && who != WAWARIO && who != NORBERT && who != PLAYER;
+			check(hidden, "who hasn't been met yet isn't there");
+		}
+
+		int numAnswered = 0;
+		int numEaten = 0;
+		int numLiked = 0;
+		int numSame = 0;
+		int numBad = 0;
+		int numKept = 0;
+		for (int seed = 1; seed <= 40; ++seed)
+		{
+			Network network;
+			network.setSeed((uint32_t)seed);
+			network.setWorld(world);
+			uint64_t now = 4000000000ull;
+			network.update(now);
+			network.setOpen(true, now);
+			Fill fill;
+			fill.set(Blank::WHO, TAILS);
+			fill.set(Blank::FOOD, (uint8_t)garlic);
+			const uint32_t nice = network.post(*best, fill, emojis, Picture(), now);
+			network.post(*yuck, fill, emojis, Picture(), now + 1);
+			network.post(*yuck, fill, emojis, Picture(), now + 2);
+			network.write(KNUCKLES, *getTemplates(Kind::MESSAGE, 0)[0], fill, NONE, now + 2);
+			for (int k = 0; k < 240; ++k)
+			{
+				network.update(++now);
+				if (network.getMeal().mPost != 0)
+					network.eat(now);
+			}
+			numEaten += (network.getNumEaten() > 0) ? 1 : 0;
+			const std::vector<Message>& messages = network.getThread(KNUCKLES).mMessages;
+			numAnswered += (messages.size() >= 2 && messages[0].mIsOwn && !messages[1].mIsOwn) ? 1 : 0;
+			const Post* post = network.findPost(nice);
+			numLiked += (nullptr != post && post->countLikes() > post->countDislikes()) ? 1 : 0;
+			for (const Post& other : network.getPosts())
+			{
+				numBad += (other.mText.find("___") != std::string::npos || other.mText.find('{') != std::string::npos) ? 1 : 0;
+				for (size_t k = 0; k < other.mComments.size(); ++k)
+				{
+					numBad += (other.mComments[k].mText.find("___") != std::string::npos || other.mComments[k].mText.find('{') != std::string::npos) ? 1 : 0;
+					for (size_t j = 0; j < k; ++j)
+						numSame += (other.mComments[k].mText == other.mComments[j].mText && other.mComments[k].mAuthor != PLAYER && other.mComments[j].mAuthor != other.mAuthor && other.mComments[k].mAuthor != other.mAuthor) ? 1 : 0;
+				}
+			}
+			const std::string text = network.toText();
+			Network copy;
+			copy.setWorld(world);
+			copy.fromText(text);
+			numKept += (copy.toText() == text) ? 1 : 0;
+			// A broken file is no reason to crash
+			for (size_t length = 0; length < text.length(); length += 97)
+			{
+				Network broken;
+				broken.setWorld(world);
+				broken.fromText(text.substr(0, length));
+				broken.update(now + 100);
+			}
+			std::string garbled = text;
+			for (size_t k = 13; k < garbled.length(); k += 31)
+				garbled[k] = (char)('0' + (k % 10));
+			Network broken;
+			broken.setWorld(world);
+			broken.fromText(garbled);
+			broken.setOpen(true, now);
+			for (int k = 0; k < 200; ++k)
+				broken.update(now + (uint64_t)k * 7);
+		}
+		check(numKept == 40, "all of it is still there after a restart");
+		check(numEaten >= 36 && numAnswered == 40 && numLiked >= 36, "he eats what's rude about garlic, friends answer, and something nice gets liked (" + std::to_string(numEaten) + ", " + std::to_string(numAnswered) + ", " + std::to_string(numLiked) + ")");
+		check(numBad == 0 && numSame == 0, "no blanks are left, and nobody says the same as somebody else (" + std::to_string(numBad) + ", " + std::to_string(numSame) + ")");
+
+		// The clock was set back or far ahead
+		Network network;
+		network.setWorld(world);
+		network.update(4000000000ull);
+		network.update(100);
+		network.update(4000000000ull + 86400ull * 400);
+		check(network.getPosts().size() <= 40 && !network.getPosts().empty(), "a clock that jumps does no harm");
 	}
 
 	void petRules()
@@ -7861,7 +7993,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

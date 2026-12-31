@@ -524,6 +524,13 @@ Internet needed).
 screen has three flowers of hexagons, with the radar, the radio and the bank below, and OFF, SAVER, LIVE and ONLINE at the bottom. The small hexagons at the bottom left switch between eight
 color themes.
 
+- **FLICKBOOK** (an idea by celi): a small social network just for you, without internet. Everybody in it lives on your 3DS: Sonic, Tails, Knuckles,
+  Robotnik and the others write posts, comment, like, dislike and argue on their own, also while you're away.
+  - **WRITE** a post, a comment or a chat message: pick a sentence, tap the colored words to fill in the blanks (or RANDOM for a surprise), and add emojis. Posts can have a picture as well,
+    of a zone or one of your own screenshots (L + R anywhere in the game), with a sticker on it.
+  - **CHAT** with everyone: say hello, ask for a tip, gossip, or say sorry. They remember how you've treated them; the hearts on their pages show it.
+  - Mind what you say about garlic.
+  - Everything is saved in `savedata/3ds_flickbook.txt`, the photos of your posts in `savedata/flickbook`. Delete them to start over. Nothing of it is sent anywhere.
 - **Friends:** the radar and the list show who's nearby and what they're playing.
   - **Emotes:** tap one of the six faces, and it pops up on your friends' top screens.
   - **Gifts:** 10 rings, a shield or a buddy, who runs along for 3 minutes and jumps at badniks (Sonic, Tails, Knuckles or a

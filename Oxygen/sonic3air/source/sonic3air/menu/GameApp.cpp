@@ -86,7 +86,8 @@
 	#include "sonic3air/data/N3DSLiveRace.h"
 	#include "sonic3air/data/N3DSPranks.h"
 	#include "oxygen/platform/3ds/N3DSPassersby.h"
-	#include "oxygen/platform/3ds/N3DSPet.h"
+	#include "oxygen/platform/3ds/N3DSFlickbook.h"
+#include "oxygen/platform/3ds/N3DSPet.h"
 	#include "oxygen/platform/3ds/N3DSRingBank.h"
 	#include "oxygen/application/modding/ModManager.h"
 	#include "sonic3air/menu/GameMenuBase.h"
@@ -1018,6 +1019,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 		n3ds::passersby::update(timeElapsed);
 		n3ds::ringbank::update(timeElapsed);
 		n3ds::pet::update(timeElapsed);
+		n3ds::flickbook::update(timeElapsed);
 	}
 	Simulation& simulation = Application::instance().getSimulation();
 	EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
