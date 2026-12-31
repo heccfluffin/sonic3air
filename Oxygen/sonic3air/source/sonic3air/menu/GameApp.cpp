@@ -74,6 +74,7 @@
 #include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSRushMode.h"
 #include "sonic3air/data/N3DSSecretGoal.h"
+#include "sonic3air/data/N3DSZoneHuntShow.h"
 	#include "sonic3air/data/N3DSChaosMode.h"
 	#include "sonic3air/data/N3DSMadeZone.h"
 	#include "sonic3air/data/N3DSRobotnikland.h"
@@ -416,6 +417,7 @@ void GameApp::render()
 		n3ds::chaosmode::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing, mCurrentState == State::INGAME && !playing);
 		n3ds::rushmode::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		n3ds::secretgoal::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
+		n3ds::zonehuntshow::render(drawer, (int)FTX::screenRect().width, (int)FTX::screenRect().height, playing);
 		drawer.performRendering();
 	}
 
@@ -709,6 +711,7 @@ void GameApp::returnToMenu()
 {
 #if defined(PLATFORM_3DS)
 	n3ds::secretgoal::onReturnToMenu();
+	n3ds::zonehuntshow::onReturnToMenu();
 #endif
 	openMainMenu();
 }
@@ -1125,7 +1128,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 	const uint8 gameMode = emulatorInterface.readMemory8(0xfffff600);
 	const Game::Mode mode = Game::instance().getMode();
 	const bool saveStatesAllowed = n3ds::features::isOn(n3ds::features::Feature::SAVE_BUTTONS) && (mCurrentState == State::INGAME) && (nullptr == mPauseMenu->getParent()) && simulation.isRunning()
-								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0 && !n3ds::chaosmode::isRunning() && !n3ds::rushmode::isRunning() && !n3ds::secretgoal::isRunning() && !n3ds::liverace::isInAct() && !n3ds::pranks::isAway()
+								&& (gameMode == 0x0c || gameMode == 0x34) && slot >= 0 && !n3ds::chaosmode::isRunning() && !n3ds::rushmode::isRunning() && !n3ds::secretgoal::isRunning() && !n3ds::zonehuntshow::isRunning() && !n3ds::liverace::isInAct() && !n3ds::pranks::isAway()
 								&& (mode == Game::Mode::NORMAL_GAME || mode == Game::Mode::ACT_SELECT || mode == Game::Mode::UNDEFINED);	// Undefined after loading a state
 
 	const n3ds::bottomscreen::Request request = n3ds::bottomscreen::update(saveStatesAllowed, slot, cachedHasState);

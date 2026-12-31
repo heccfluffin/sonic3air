@@ -25,6 +25,9 @@ namespace n3ds
 		bool holdInPrison();							// Before each frame, after "update". True if the character had to be moved
 		void leavePrison();								// Back to the act that was there before, if there was one
 		int getGround(int x);
+		// The level's own data only fits where the camera is, this also works far away. The numbers of the shapes are those for both layers
+		uint16 getBlock(int x, int y, uint8* outShapes);
+		bool isCalm(int x, int y);				// Nobody and nothing that could be in the way there
 		void moveGate(int x);							// The way out, always a bit further
 		void remove();
 		bool isInstalled();

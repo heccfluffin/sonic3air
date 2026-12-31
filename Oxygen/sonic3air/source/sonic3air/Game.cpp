@@ -44,6 +44,7 @@
 #include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSRushMode.h"
 #include "sonic3air/data/N3DSSecretGoal.h"
+#include "sonic3air/data/N3DSZoneHuntShow.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 	#include "sonic3air/data/N3DSEggRobos.h"
 	#include "sonic3air/data/N3DSGiftDrop.h"
@@ -325,7 +326,7 @@ uint32 Game::getSetting(uint32 settingId, bool ignoreGameMode) const
 
 #if defined(PLATFORM_3DS)
 	// The Chaos Challenge, and races against friends: as many tries and as much time as it takes
-	if ((settingId == SharedDatabase::Setting::SETTING_INFINITE_LIVES || settingId == SharedDatabase::Setting::SETTING_INFINITE_TIME) && !ignoreGameMode && (n3ds::chaosmode::isRunning() || n3ds::rushmode::isRunning() || n3ds::secretgoal::isRunning() || n3ds::liverace::isInAct()))
+	if ((settingId == SharedDatabase::Setting::SETTING_INFINITE_LIVES || settingId == SharedDatabase::Setting::SETTING_INFINITE_TIME) && !ignoreGameMode && (n3ds::chaosmode::isRunning() || n3ds::rushmode::isRunning() || n3ds::secretgoal::isRunning() || n3ds::zonehuntshow::isRunning() || n3ds::liverace::isInAct()))
 		return 1;
 #endif
 
@@ -652,6 +653,7 @@ void Game::onPostUpdateFrame()
 		n3ds::chaosmode::onPostFrame();
 		n3ds::rushmode::onPostFrame();
 		n3ds::secretgoal::onPostFrame();
+		n3ds::zonehuntshow::onPostFrame();
 		n3ds::petfollower::onPostFrame();
 		n3ds::bigrings::onPostFrame(isChallengeModeActive());
 		n3ds::giftdrop::onPostFrame();
@@ -717,7 +719,7 @@ void Game::onUpdateControls()
 		const bool levelRunning = (emulatorInterface.readMemory8(0xfffff600) == 0x0c) && ((int8)emulatorInterface.readMemory8(0xfffff711) > 0);	// global.level_started
 		bool deadly = false;
 		const bool racing = n3ds::liverace::isInAct();		// Just the two of them then
-		const bool rushing = n3ds::rushmode::isRunning() || n3ds::secretgoal::isRunning();
+		const bool rushing = n3ds::rushmode::isRunning() || n3ds::secretgoal::isRunning() || n3ds::zonehuntshow::isRunning();
 		const bool banished = n3ds::pranks::isBanished();		// Nobody else gets in there
 		const bool allowedHere = ((zoneAct >> 8) <= 0x0b) && !racing && !rushing && !banished && !n3ds::chaosmode::isRunning() && !n3ds::challenges::isShadowAct((uint8)(zoneAct >> 8), (uint8)(zoneAct & 0xff), deadly);
 		n3ds::ambush::onControls(isChallengeModeActive(), levelRunning, zoneAct, allowedHere);
@@ -727,6 +729,7 @@ void Game::onUpdateControls()
 		n3ds::chaosmode::onControls(mMode == Mode::ACT_SELECT);
 		n3ds::rushmode::onControls(mMode == Mode::ACT_SELECT);
 		n3ds::secretgoal::onControls(mMode == Mode::ACT_SELECT);
+		n3ds::zonehuntshow::onControls(mMode == Mode::ACT_SELECT);
 		n3ds::liverace::onControls();
 
 		// Gifts and pranks from friends nearby: not in Time Attack, a race or a Chaos Challenge, that would be too easy (or not)
@@ -741,7 +744,7 @@ void Game::onUpdateControls()
 		n3ds::pranks::onControls(pranksAllowed, pranksInExtras, bossesInLastZones);
 		n3ds::norbert::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !rushing && !banished, isChallengeModeActive() && !racing && !rushing, banished);
 		n3ds::partner::onControls(visitorsAllowed && !banished);
-		n3ds::petfollower::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !banished, visitorsAllowed);		// It comes along in challenges, but doesn't help
+		n3ds::petfollower::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !banished && !n3ds::zonehuntshow::isRunning(), visitorsAllowed);		// It comes along in challenges, but doesn't help
 
 		// Egg Robo patrols, in the zones up to the Death Egg
 		n3ds::eggrobos::onControls(isChallengeModeActive() && (zoneAct >> 8) <= 0x0b && !racing && !rushing && !banished);
@@ -1091,6 +1094,7 @@ void Game::startIntoGameInternal()
 	n3ds::chaosmode::stop();	// Anything new that starts isn't the Chaos Challenge anymore (or it's started right after this)
 	n3ds::rushmode::onGameStarts();
 	n3ds::secretgoal::onGameStarts();
+	n3ds::zonehuntshow::onGameStarts();
 
 	// The sound effects that come from files: opening one takes a few frames, so do that now instead of in the middle of the game
 	{
@@ -1237,7 +1241,7 @@ void Game::onZoneActCompleted(uint16 zoneAndAct)
 	mPlayerProgress.save();
 
 #if defined(PLATFORM_3DS)
-	if (n3ds::rushmode::onActCompleted() || n3ds::secretgoal::onActCompleted())
+	if (n3ds::rushmode::onActCompleted() || n3ds::secretgoal::onActCompleted() || n3ds::zonehuntshow::onActCompleted())
 		return;
 
 	// Doctor Robotnik's daily challenges: the act's time (the timer stops at the end), the rings, and whether there was a hit
@@ -1292,6 +1296,7 @@ uint16 Game::onFadedOutLoadingZone(uint16 zoneAndAct)
 #if defined(PLATFORM_3DS)
 	n3ds::extrachars::onLoading();
 	n3ds::madezone::onLoading(zoneAndAct);
+	n3ds::zonehuntshow::onLoading(zoneAndAct);
 #endif
 	return zoneAndAct;
 }
@@ -1378,7 +1383,7 @@ void Game::updateStartingShield()
 void Game::updateBonusGift()
 {
 	const int gift = n3ds::journal::get().mBonusReady;
-	if (gift == n3ds::journal::BONUS_NONE || n3ds::rushmode::isRunning() || n3ds::secretgoal::isRunning() || n3ds::pranks::isBanished() || !n3ds::features::isOn(n3ds::features::Feature::EXTRAS))		// It waits
+	if (gift == n3ds::journal::BONUS_NONE || n3ds::rushmode::isRunning() || n3ds::secretgoal::isRunning() || n3ds::zonehuntshow::isRunning() || n3ds::pranks::isBanished() || !n3ds::features::isOn(n3ds::features::Feature::EXTRAS))		// It waits
 		return;
 
 	// Only in a normal game or Act Select, and after the starting shield (so a shield gift on top of it turns into rings)

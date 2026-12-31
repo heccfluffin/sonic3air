@@ -38,14 +38,13 @@ namespace n3ds
 				{ 0x03, 0, 6024, 1344 }, { 0x03, 0, 1384, 1696 }, { 0x03, 0, 6544, 2880 }, { 0x03, 0, 4824, 2304 },
 				{ 0x03, 1, 4828, 2816 }, { 0x03, 1, 9776, 1600 }, { 0x03, 1, 10856, 320 }, { 0x03, 1, 5952, 2960 },
 				{ 0x04, 0, 3928, 512 }, { 0x04, 0, 3320, 1536 },
-				{ 0x05, 1, 3080, 1152 }, { 0x05, 1, 2096, 2432 }, { 0x05, 1, 9216, 2688 }, { 0x05, 1, 10024, 480 },
+				{ 0x05, 1, 3080, 1152 }, { 0x05, 1, 2096, 2432 }, { 0x05, 1, 10024, 480 },
 				{ 0x06, 0, 3464, 896 },
 				{ 0x06, 1, 2496, 1600 }, { 0x06, 1, 3392, 1600 }, { 0x06, 1, 3560, 384 },
-				{ 0x07, 0, 2456, 2368 }, { 0x07, 0, 4208, 1856 }, { 0x07, 0, 7128, 1664 }, { 0x07, 0, 4944, 896 },
-				{ 0x07, 1, 4160, 1024 }, { 0x07, 1, 920, 1408 },
-				{ 0x08, 0, 1664, 2336 }, { 0x08, 0, 5624, 1760 }, { 0x08, 0, 4808, 1728 }, { 0x08, 0, 2752, 2016 },
-				{ 0x09, 0, 1280, 1384 }, { 0x09, 0, 2576, 1760 }, { 0x09, 0, 5088, 3048 }, { 0x09, 0, 2688, 2368 },
-				{ 0x09, 1, 5416, 2432 }, { 0x09, 1, 9792, 1664 }, { 0x09, 1, 8704, 768 }, { 0x09, 1, 4496, 640 },
+				{ 0x07, 0, 2456, 2368 }, { 0x07, 0, 4208, 1856 }, { 0x07, 0, 4944, 896 },
+								{ 0x08, 0, 1664, 2336 }, { 0x08, 0, 5624, 1760 },
+				{ 0x09, 0, 2576, 1760 }, { 0x09, 0, 2688, 2368 },
+				{ 0x09, 1, 5416, 2432 }, { 0x09, 1, 8704, 768 }, { 0x09, 1, 4496, 640 },
 				{ 0x0b, 0, 4632, 2304 }, { 0x0b, 0, 1464, 2272 }, { 0x0b, 0, 4728, 1280 }
 			};
 
@@ -56,7 +55,7 @@ namespace n3ds
 			const float CHASE = 4.5f;
 			const uint32_t FORGOTTEN = 55 * SECOND;		// Then a CPU looks there again
 			const int THING_SPACE = 30;
-			const int MORE_REST = 260;
+			const int MORE_REST = 400;
 			const int REST = 300;						// Between two things a CPU looks into
 
 			float getDistance(float dx, float dy)	{ return std::sqrt(dx * dx + dy * dy); }
@@ -232,7 +231,7 @@ namespace n3ds
 			}
 			if (level.empty())
 				return;
-			const int wanted = std::max(12, std::min((int)level.size() / 3, 28));
+			const int wanted = std::max(10, std::min((int)level.size() * 2 / 7, 26));
 			// Mostly the same two kinds in one part, so one more of them doesn't look strange
 			uint8_t usual[16][2];
 			for (uint8_t (&pair)[2] : usual)
@@ -243,7 +242,7 @@ namespace n3ds
 			for (int tries = 0; tries < 400 && (int)mThings.size() < wanted; ++tries)
 			{
 				const hidenav::Node& node = nodes[(size_t)level[random((uint32_t)level.size())]];
-				const float space = (tries < 200) ? 74.0f : 40.0f;
+				const float space = (tries < 280) ? 78.0f : 58.0f;
 				if (!isFree(node.mX, node.mY, space) || (std::fabs((float)node.mX - mSetup.mStartX) < 50.0f && std::fabs((float)node.mY - mSetup.mStartY) < 60.0f))
 					continue;
 				Thing thing;
@@ -381,7 +380,7 @@ namespace n3ds
 					mMinds[(size_t)seeker].mWait = 45;
 				stop(seeker);
 			}
-			addEvent(Event::FOUND, index, seeker);
+			addEvent(Event::FOUND, seeker, index);
 			const int hidden = countHidden();
 			if (hidden == 1)
 			{

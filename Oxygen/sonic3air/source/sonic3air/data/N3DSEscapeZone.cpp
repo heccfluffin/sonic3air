@@ -27,6 +27,7 @@ namespace n3ds
 			escapemaps::Map gMap;
 			const uint8 CHUNK_AIR = 0x00;
 			std::vector<uint16> gPillarTiles;		// Only used by the pillars. The first one has a color that's gone after repainting
+			bool gIsInstalled = false;
 
 			void add16(std::vector<uint8>& data, int value)
 			{
@@ -109,6 +110,7 @@ namespace n3ds
 			rawDataCollection.setOverride(rmx::getMurmur2_64(std::string_view("dez1_layout")), layout);
 			rawDataCollection.setOverride(rmx::getMurmur2_64(std::string_view("dez1_objects")), objects);
 			rawDataCollection.setOverride(rmx::getMurmur2_64(std::string_view("dez1_rings")), rings);
+			gIsInstalled = true;
 		}
 
 		void repaintPillars()
@@ -178,6 +180,10 @@ namespace n3ds
 
 		void remove()
 		{
+			// Also gets called when anything else starts, and that may just have put its own level there
+			if (!gIsInstalled)
+				return;
+			gIsInstalled = false;
 			gPillarTiles.clear();
 			RawDataCollection::instance().clearOverrides();
 			titlecard::clear();

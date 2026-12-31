@@ -10,6 +10,7 @@
 
 #if defined(PLATFORM_3DS)
 
+#include "sonic3air/data/N3DSZoneHuntShow.h"
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSBossGuests.h"
 #include "sonic3air/data/N3DSBossFight.h"
@@ -999,7 +1000,8 @@ namespace n3ds
 			abduction::stop();
 			festival::stop();
 			journey::stop();
-			madezone::remove();
+			if (!zonehuntshow::isInMadeAct())
+				madezone::remove();
 			if (gEmeraldsTaken)
 			{
 				// For the acts after this

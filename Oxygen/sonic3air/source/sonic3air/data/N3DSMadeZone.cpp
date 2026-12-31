@@ -44,6 +44,8 @@ namespace n3ds
 			madeact::Act gBefore;		// While gAct is a prison
 			int gFrames = 0;
 			int gGateX = 0;
+			std::vector<int16> gFirstBlocks;		// See "getBlock"
+			std::vector<int16> gNextBlocks;
 			std::vector<madeact::RomPatch> gOwnRom;		// What was there before
 			std::vector<uint16> gTileWords;
 			std::vector<int> gNearPieces, gNearBlocks, gNearTiles;		// Those that have their number around the camera
@@ -533,6 +535,7 @@ namespace n3ds
 		// could end up anywhere, even in place of the empty one (celi's yellow and blue squares after a taxi ride)
 		void forgetNearest()
 		{
+			gNextBlocks.clear();
 			gPieceColumn = -1;
 			gNearPieces.clear();
 			gNearBlocks.clear();
@@ -748,6 +751,54 @@ namespace n3ds
 		int getGround(int x)
 		{
 			return (x >= 0 && x < (int)gAct.mGround.size()) ? gAct.mGround[(size_t)x] : gAct.mStartY;
+		}
+
+		uint16 getBlock(int x, int y, uint8* outShapes)
+		{
+			outShapes[0] = outShapes[1] = 0;
+			const int column = x >> 4;
+			const size_t index = (size_t)(y >> 4) * (size_t)(gAct.mColumns * 8) + (size_t)column;
+			if (x < 0 || y < 0 || column >= gAct.mColumns * 8 || index >= gAct.mBlocks.size())
+				return 0;
+			const uint16 block = gAct.mBlocks[index];
+			const uint16 number = block & 0x03ff;
+			for (int layer = 0; layer < 2; ++layer)
+				outShapes[layer] = emu().readMemory8(emu().readMemory32(0xfffff7b4 + layer * 4) + number * 2);
+			// Where there's more than one block with that number, the nearest one counts
+			int best = 0x7fffffff;
+			if (gAct.mShapeTables[0] == 0 || gAct.mBlockShapes.size() < gAct.mBlockNumbers.size())
+				return block;
+			if (gNextBlocks.size() != gAct.mBlockNumbers.size())
+			{
+				// Lists of those with the same number
+				gFirstBlocks.assign(0x400, -1);
+				gNextBlocks.assign(gAct.mBlockNumbers.size(), -1);
+				for (size_t k = 0; k < gNextBlocks.size(); ++k)
+				{
+					gNextBlocks[k] = gFirstBlocks[gAct.mBlockNumbers[k] & 0x03ff];
+					gFirstBlocks[gAct.mBlockNumbers[k] & 0x03ff] = (int16)k;
+				}
+			}
+			for (int other = gFirstBlocks[number]; other >= 0; other = gNextBlocks[(size_t)other])
+			{
+				const size_t k = (size_t)other;
+				int distance = 0;
+				if (k < gAct.mBlockColumns.size() && gAct.mBlockColumns[k].second >= 0)
+					distance = std::max(std::max(gAct.mBlockColumns[k].first - (column >> 3), (column >> 3) - gAct.mBlockColumns[k].second), 0);
+				if (distance < best)
+				{
+					best = distance;
+					outShapes[0] = (uint8)(gAct.mBlockShapes[k] >> 8);
+					outShapes[1] = (uint8)gAct.mBlockShapes[k];
+				}
+			}
+			return block;
+		}
+
+		bool isCalm(int x, int y)
+		{
+			const auto isNear = [x, y](const auto& other)  { return std::abs(other.mX - x) < 130 && std::abs(other.mY - y) < 200; };
+			return std::none_of(gAct.mObjects.begin(), gAct.mObjects.end(), isNear) && std::none_of(gAct.mGuests.begin(), gAct.mGuests.end(), isNear) && std::none_of(gAct.mVisitors.begin(), gAct.mVisitors.end(), isNear);
 		}
 
 		void moveGate(int x)
