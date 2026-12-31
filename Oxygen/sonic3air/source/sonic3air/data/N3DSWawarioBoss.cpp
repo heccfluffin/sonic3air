@@ -1046,7 +1046,6 @@ namespace n3ds
 				}
 				else
 					++fight.mTurn;
-				if (FILE* f = fopen("sdmc:/3ds/sonic3air/savedata/wmove.txt", "r")) { int a = 0; fscanf(f, "%d", &a); fclose(f); fight.mAct = a; next = gAct->mMoves[a].mMove; fight.mHits = std::max(fight.mHits, 6); }	// WMOVE
 				fight.mLast = next;
 				const int mood = getMood();
 				fight.mRounds = (next == Move::REVS) ? (1 + mood) : (next == Move::LEAPS) ? (1 + (mood + 1) / 2) : (next == Move::WINDS_UP) ? (2 + mood) : (next == Move::BLAZES) ? (2 + mood) : (next == Move::DIGS) ? (2 + mood) : 0;
@@ -2449,7 +2448,6 @@ namespace n3ds
 			gFight.mIsRunning = true;
 			gAct = &findAct(takesOver ? getZoneAct() : 0xffff, takesOver ? emu().readMemory32(boss) : 0);
 			gForm = findForm(takesOver ? getZoneAct() : 0xffff, takesOver ? emu().readMemory32(boss) : 0);
-			if (!takesOver) if (FILE* f = fopen("sdmc:/3ds/sonic3air/savedata/wact.txt", "r")) { int z = 0, c = 0; fscanf(f, "%d %d", &z, &c); fclose(f); gAct = &findAct((uint16)z, (uint32)c); gForm = findForm((uint16)z, (uint32)c); }	// WACT
 			gFight.mCamera = getCamera();
 			gFight.mStoodAt = getCharacter().y + 19.0f;
 			const uint16 zoneAct = emu().readMemory16(0xfffffe10);
