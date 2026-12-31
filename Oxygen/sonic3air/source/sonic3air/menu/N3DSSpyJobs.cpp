@@ -297,6 +297,8 @@ namespace n3ds
 			};
 
 			// As reliable as ever
+			const int NUM_EXCUSES = 12;
+			const char* const EXCUSES[NUM_EXCUSES] = { "Bad read. Please try again.", "Card? What card?", "Please wipe the card first.", "Wrong way round. Or is it?", "Reader is on its lunch break.", "Too... medium?", "Robotnik smiled better last time.", "Did you say something?", "Error 3: No error.", "So close! Try again.", "Computer says no.", "Please swipe with more feeling." };
 			const int NUM_TIMES = 10;
 			const char* const TIMES[NUM_TIMES] = { "1 minute left", "3 days left", "2 seconds left", "Almost done. Probably", "About 99 rings left", "14 years left", "Asking Tails...", "Just a moment", "Still faster than the mail", "7 minutes left, or 7 hours" };
 
@@ -414,6 +416,23 @@ namespace n3ds
 		{
 			++mStep;
 			playSound(sound);
+		}
+
+		void LittleGame::swipe()
+		{
+			// Perfectly done. But these readers never want to know anything about it the first time
+			mIsReady = false;
+			mAnimation = 0.0f;
+			if (mRefusals <= 0)
+			{
+				goOn(SFX_RING);
+				return;
+			}
+			--mRefusals;
+			mCursor = 3 + mExcuse;
+			mExcuse = (mExcuse + 1 + random(NUM_EXCUSES - 1)) % NUM_EXCUSES;
+			mPosition.x = 62.0f;
+			mistake();
 		}
 
 		bool LittleGame::isAt(float x, float y, float radius) const
@@ -573,7 +592,14 @@ namespace n3ds
 						while (mOrder[k] == ((k > 0) ? mOrder[k - 1] : 0));
 					}
 					break;
-				case Work::CARD:	mPosition.x = 62.0f;  break;
+				case Work::CARD:
+					mPosition.x = 62.0f;
+					mRefusals = 1 + random(4);
+					mExcuse = random(NUM_EXCUSES);
+					break;
+				case Work::LOAD:
+					mRefusals = (random(3) == 0) ? (1 + random(2)) : 0;		// 1: stuck at 99 percent, 2: the line breaks off
+					break;
 				case Work::WIRES:
 					mLength = 4;
 					shuffle(4);
@@ -1112,7 +1138,7 @@ namespace n3ds
 					{
 						mPosition.x = 62.0f + (1.0f - mAnimation) * 196.0f;
 						if (mAnimation < 0.05f)
-							goOn(SFX_RING);
+							swipe();
 						break;
 					}
 					mValues[0] = 0.5f + 0.5f * std::sin(mTime * 3.1f);
@@ -1146,7 +1172,7 @@ namespace n3ds
 						{
 							mIsHolding = false;
 							if (mTimer > 0.28f && mTimer < 0.95f)
-								goOn(SFX_RING);
+								swipe();
 							else
 							{
 								mCursor = (mTimer <= 0.28f) ? 1 : 2;
@@ -1380,6 +1406,25 @@ namespace n3ds
 					// Not at the same speed all the time, that wouldn't be a real progress bar
 					mTimer += timeElapsed;
 					const float speed = (mValues[0] > 0.42f && mValues[0] < 0.52f) ? 0.045f : (mValues[0] > 0.9f) ? 0.055f : 0.18f;
+					if (mRefusals == 1 && mValues[0] >= 0.99f)
+					{
+						// Everybody knows this one
+						mValues[0] = 0.99f;
+						mValues[1] += timeElapsed;
+						if (mValues[1] < 4.0f)
+							break;
+						mRefusals = 0;
+					}
+					else if (mRefusals == 2 && mValues[0] >= 0.86f)
+					{
+						if (mValues[1] == 0.0f)
+							playSound(SFX_WRONG);
+						mValues[1] += timeElapsed;
+						if (mValues[1] < 1.4f)
+							break;
+						mRefusals = 0;
+						mValues[0] = 0.52f;
+					}
 					mValues[0] = std::min(mValues[0] + timeElapsed * speed, 1.0f);
 					if ((int)(mValues[0] * 7.0f) != mCursor)
 					{
@@ -1516,7 +1561,7 @@ namespace n3ds
 				case Work::BOLTS:	hint = (mTimer - 0.4f < 0.55f * (float)mLength) ? "Watch closely..." : "And now you, in the same order!";  break;
 				case Work::OIL:		hint = "A drop as soon as the hole is at the top!   (A)";  break;
 				case Work::DIAL:	hint = "Turn it to these numbers!";  break;
-				case Work::CARD:	hint = (mFlash >= 0.0f || mTime < 0.0f) ? "" : "Swipe it, not too fast!   (A in the green part)";  break;
+				case Work::CARD:	hint = (mFlash >= 0.0f || mTime < 0.0f) ? "" : (mCursor >= 3) ? "Again!   (A in the green part)" : "Swipe it, not too fast!   (A in the green part)";  break;
 				case Work::WIRES:	hint = "Each one to its color!   (Up, Down, A)";  break;
 				case Work::SHOOT:	hint = "Pop the balloons, but not the Flicky's!";  break;
 				case Work::CODE:	hint = "From 1 to 9!";  break;
@@ -1527,7 +1572,7 @@ namespace n3ds
 				case Work::LOAD:	hint = !mIsReady ? "Press A to begin!" : mIsTrick ? "Hopefully nobody's looking..." : "It takes a while. Mind your back!";  break;
 				default:			hint = "Round and round!   (Up, Right, Down, Left)";  break;
 			}
-			canvas.drawText(global::mOxyfontRegular, Recti(8, 215, 304, 20), isDone ? "Done!" : (mFlash >= 0.0f) ? ((mWork == Work::CARD) ? ((mCursor == 1) ? "Too fast!" : "Too slow!") : "Oops!") : hint, 5, isDone ? GREEN : (mFlash >= 0.0f) ? RED : WHITE);
+			canvas.drawText(global::mOxyfontRegular, Recti(8, 215, 304, 20), isDone ? "Done!" : (mFlash >= 0.0f) ? ((mWork == Work::CARD) ? ((mCursor >= 3) ? EXCUSES[(mCursor - 3) % NUM_EXCUSES] : (mCursor == 1) ? "Too fast!" : "Too slow!") : "Oops!") : hint, 5, isDone ? GREEN : (mFlash >= 0.0f) ? RED : WHITE);
 			if (mLength > 1 && mLength < 8)
 			{
 				for (int k = 0; k < mLength; ++k)
@@ -2239,7 +2284,7 @@ namespace n3ds
 							canvas.fill(Recti(32 + from, 152, to - from, 16), tint);
 					}
 					canvas.drawText(global::mOxyfontRegular, Recti(120, 150, 80, 20), std::to_string((int)(part * 100.0f)) + " %", 5, WHITE);
-					canvas.drawText(global::mOxyfontRegular, Recti(28, 178, 264, 20), (mDone >= 0.0f) ? "" : TIMES[mOrder[0] % NUM_TIMES], 5, rgb(0xc0c8f0));
+					canvas.drawText(global::mOxyfontRegular, Recti(28, 178, 264, 20), (mDone >= 0.0f) ? "" : (mRefusals > 0 && mValues[1] > 0.0f) ? ((mRefusals == 2) ? "Connection lost! Trying again..." : (mValues[1] < 1.5f) ? "One second left" : (mValues[1] < 2.9f) ? "Still one second left" : "Any moment now. Really.") : TIMES[mOrder[0] % NUM_TIMES], 5, rgb(0xc0c8f0));
 					break;
 				}
 

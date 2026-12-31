@@ -120,6 +120,8 @@ namespace n3ds
 					const float y = (float)emu().readMemory16(slot + 0x14) - getCamera().y;
 					if (zoneAct == 0x0401 && code == 0x06fd16 && state < 0x06)
 						continue;			// The laser is still folding itself out, and nothing counts until it's done
+					if (code == 0x0738e0 && state < 0x0a)
+						continue;			// Launch Base's ball shooter can already be hit while it's waiting for the player. Then nothing would keep them in there
 					if (code == 0x06c31a && (state < 0x1a || x > getScreenWidth() - 50.0f))
 						continue;			// Marble Garden's fight only begins once the ground is gone
 					if (x > 0.0f && x < getScreenWidth() && y > -10.0f && y < getScreenHeight())
@@ -3108,7 +3110,7 @@ namespace n3ds
 						}
 						if (push.mTicks < 34 && push.mTicks % 3 == 0)
 							addPuffs(push.mPodNow + Vec2f(20.0f, 0.0f), 1);
-						push.mPodNow.x = std::max(push.mPodNow.x, getCamera().x - 260.0f);
+						push.mPodNow.x = std::max(push.mPodNow.x, getCamera().x - 100.0f);		// Just out of sight. The game throws it away if it's any further
 						push.mPodNow.y = clamp(push.mPodNow.y, getCamera().y + 30.0f, push.mPodAt.y + 20.0f);
 						if (push.mTicks > 128)
 						{

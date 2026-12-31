@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSFlickbook.h"
 #include "oxygen/platform/3ds/N3DSFlickbookTexts.h"
+#include "oxygen/platform/3ds/N3DSFlickbookItems.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 
@@ -222,6 +223,8 @@ namespace n3ds
 				{ WAWARIO,	{ "WA!", "WAAAH!", "*burp*", "Oooh!", "*scratch scratch*", "WA HA!", "Mamma WA!", "*sniff sniff*", "Hey you!" } },
 				{ CLAUDE,	{ "Hm!", "Oh!", "*waves*", "Hello.", "Ha!", "Let me think." } },
 			};
+
+			const int QUICK_REPLY = 1 << 24;
 
 			std::string speakLike(uint8_t who, std::string text)
 			{
@@ -766,6 +769,12 @@ namespace n3ds
 						break;
 					Fill fill = makeFill(event.mWho, Intent::MOOD);
 					fill.set(Blank::WHO, PLAYER);
+					for (int k = 0; k < NUM_BLANKS; ++k)
+					{
+						// "This or that?" needs two of them
+						for (int tries = 0; tries < 20 && countOf(line, BLANK_NAMES[k]) >= 2 && (tries == 0 || fill.mSecond == fill.mWords[k]); ++tries)
+							fill.mSecond = pickWord((Blank)k);
+					}
 					sendMessage(event.mWho, speakLike(event.mWho, fillIn(line, fill)), chance(45) ? pickEmoji(event.mWho, (event.mValue == DM_HURT) ? Tone::RUDE : Tone::NICE) : NONE, event.mTime);
 					break;
 				}
@@ -1142,6 +1151,82 @@ namespace n3ds
 				plan(Job::MESSAGE, time, 0, best, DM_FIRST);
 		}
 
+		void Network::finishPicture(Post& post, const std::string& text, bool hasPicture)
+		{
+			// What the text is about is what's to be seen
+			Picture& picture = post.mPicture;
+			const uint8_t author = post.mAuthor;
+			const bool hasSticker = (picture.mSticker != Picture::Sticker::NONE);
+			const Picture::Light light = hasWord(text, "moon|moonlight") ? Picture::Light::MOON : hasWord(text, "sunset|sunrise|evening") ? Picture::Light::SUNSET : hasWord(text, "rain|raining|rained|storm|thunder") ? Picture::Light::RAIN
+									   : hasWord(text, "snow|snowed|snowing|snowman|blizzard") ? Picture::Light::SNOW : hasWord(text, "night|midnight|star are|stars are|the stars|asleep|dark|fireflies") ? Picture::Light::NIGHT : Picture::Light::DAY;
+			int item = findItem(text);
+			if (author == CREAM && text.find("Cheese") != std::string::npos)
+				item = findItem("a stuffed chao");		// That's not something to eat!
+			const uint8_t who = (post.mFill.get(Blank::WHO) != post.mAuthor) ? post.mFill.get(Blank::WHO) : (uint8_t)NONE;
+			const auto addWho = [&]()
+			{
+				picture.mSticker = (who == ROBOTNIK) ? Picture::Sticker::ROBOTNIK : (who == WAWARIO) ? Picture::Sticker::WAWARIO : Picture::Sticker::FACE;
+				picture.mWhat = who;
+				picture.mMood = (uint8_t)((post.mIntent == Intent::PRAISE) ? random(3) : (post.mIntent == Intent::SHADE || post.mIntent == Intent::COMPLAIN) ? 3 + random(2) : random(6));
+				if (who == WAWARIO)
+					picture.mMood &= 3;
+			};
+
+			if (!hasPicture)
+			{
+				const bool isWorthIt = (item >= 0 && chance(60)) || (light != Picture::Light::DAY && chance(50)) || (who < NUM_WHO && who != PLAYER && chance(20));
+				if (!isWorthIt)
+					return;
+				picture = makePicture(author, post.mFill);
+			}
+			// Somewhere it's called differently
+			if (post.mFill.get(Blank::PLACE) == NONE || text.find(getWord(Blank::PLACE, post.mFill.get(Blank::PLACE))) == std::string::npos)
+			{
+				const int place = hasWord(text, "island|altar") ? 0 : hasWord(text, "water|swim|swimming|dive|diving|pool|bubbles") ? 1 : hasWord(text, "snow|ice|cold|freezing|blizzard") ? 4 : hasWord(text, "factory|dock|harbor") ? 5
+								: hasWord(text, "forest|tree|woods|leaves") ? 6 : hasWord(text, "airship|engine|flight") ? 7 : hasWord(text, "sand|desert|ghost|tomb") ? 8 : hasWord(text, "lava|volcano|cave|hot") ? 9
+								: hasWord(text, "sky|cloud|clouds|sunrise|sunset") ? 11 : hasWord(text, "fortress|egg robo|space") ? 12 : hasWord(text, "casino|balloon|balloons|party|circus") ? 3 : hasWord(text, "ruins|mud") ? 2
+								: (author == KNUCKLES && chance(60)) ? (chance(50) ? 0 : 10) : -1;
+				if (place >= 0)
+				{
+					Fill fill;
+					fill.set(Blank::PLACE, (uint8_t)place);
+					picture.mPlace = makePicture(author, fill).mPlace;
+				}
+			}
+			picture.mLight = light;
+			if (!hasSticker)
+			{
+				if (item >= 0)
+				{
+					picture.mSticker = Picture::Sticker::ITEM;
+					picture.mWhat = (uint8_t)item;
+					picture.mMood = 0;
+				}
+				else if (who < NUM_WHO && who != PLAYER && !(hasPicture && chance(60)))
+					addWho();
+			}
+			else if (picture.mSticker != Picture::Sticker::BADNIK)
+			{
+				// They look the way it sounds
+				if (picture.mSticker == Picture::Sticker::FACE)
+				{
+					static const uint8_t HAPPY[4] = { 0, 1, 2, 5 };
+					const bool isAngry = (post.mIntent == Intent::SHADE || post.mIntent == Intent::COMPLAIN || post.mIntent == Intent::YUCK);
+					picture.mMood = hasWord(text, "tired|sleepy|cold|sick|sad|lost|help|ouch|ow|lonely|scared|dizzy") ? 3 : isAngry ? 4 : (post.mIntent == Intent::LOST) ? 3 : (post.mIntent == Intent::CHALLENGE) ? 5 : HAPPY[random(4)];
+				}
+				if (who < NUM_WHO && who != ROBOTNIK && who != WAWARIO && post.mIntent != Intent::SHADE)
+					picture.mFriend = who;
+			}
+			else if (hasWord(text, "egg robo"))
+			{
+				for (int k = 0; k < badniks::NUM_BADNIKS; ++k)
+				{
+					if (std::string(badniks::getInfo(k).mName) == "Egg Robo")
+						picture.mWhat = (uint8_t)k;
+				}
+			}
+		}
+
 		void Network::finishPost(Post& post, const char* line, OwnLook look, bool isPersonal)
 		{
 			const uint8_t author = post.mAuthor;
@@ -1208,6 +1293,7 @@ namespace n3ds
 				post.mPicture.mSticker = Picture::Sticker::BADNIK;
 				post.mPicture.mWhat = (uint8_t)random(badniks::NUM_BADNIKS - 1);
 			}
+			finishPicture(post, text, look != OwnLook::NOTHING);
 			if (chance(55))
 			{
 				const Tone tone = (post.mIntent == Intent::SHADE || post.mIntent == Intent::COMPLAIN || post.mIntent == Intent::YUCK) ? Tone::RUDE : (post.mIntent == Intent::QUESTION || post.mIntent == Intent::RUMOR) ? Tone::ASK : Tone::NICE;
@@ -1726,7 +1812,7 @@ namespace n3ds
 				for (const uint8_t emoji : post.mEmojis)
 					data.push_back(emoji);
 				const bool canSend = (picture.mKind == Picture::Kind::PLACE);		// A photo is too big for that
-				data.push_back(canSend ? (uint8_t)(1 | ((int)picture.mSticker << 1) | (picture.mMood << 4)) : 0);
+				data.push_back(canSend ? (uint8_t)((picture.mSticker == Picture::Sticker::ITEM) ? 0xf1 : (1 | ((int)picture.mSticker << 1) | (picture.mMood << 4))) : 0);	// Builds that don't know items show the place alone
 				data.push_back(canSend ? picture.mPlace : 0);
 				data.push_back(canSend ? picture.mView : 0);
 				data.push_back(canSend ? picture.mWhat : 0);
@@ -2119,7 +2205,12 @@ namespace n3ds
 							picture.mMood = (uint8_t)std::min(data[22] >> 4, 5);
 							picture.mPlace = (uint8_t)std::min<int>(data[23], NUM_PLACE_PICTURES - 1);
 							picture.mView = data[24];
-							picture.mWhat = (uint8_t)std::min<int>(data[25], (picture.mSticker == Picture::Sticker::BADNIK) ? (badniks::NUM_BADNIKS - 1) : (NUM_WHO - 1));
+							if ((data[22] >> 4) == 15 && data[25] < getNumItems())
+							{
+								picture.mSticker = Picture::Sticker::ITEM;
+								picture.mMood = 0;
+							}
+							picture.mWhat = (uint8_t)std::min<int>(data[25], (picture.mSticker == Picture::Sticker::ITEM) ? (getNumItems() - 1) : (picture.mSticker == Picture::Sticker::BADNIK) ? (badniks::NUM_BADNIKS - 1) : (NUM_WHO - 1));
 							if (picture.mSticker == Picture::Sticker::FACE && picture.mWhat == PLAYER)
 								picture.mWhat = me;
 						}
@@ -2330,8 +2421,145 @@ namespace n3ds
 			touch();
 		}
 
+		namespace
+		{
+			// The numbers of the first gap and so on. What's in there is never a number itself
+			std::string fillGaps(const char* text, const std::vector<std::string>& gaps)
+			{
+				std::string result = text;
+				for (size_t k = 0; k < gaps.size(); ++k)
+					replaceAll(result, ("{" + std::to_string(k + 1) + "}").c_str(), gaps[k]);
+				return result;
+			}
+		}
+
+		int Network::findChat(uint8_t who, const std::string& text, std::vector<std::string>* outGaps) const
+		{
+			const auto isSame = [](char a, char b)  { return std::tolower((unsigned char)a) == std::tolower((unsigned char)b); };
+			for (int k = 0; k < NUM_CHATS; ++k)
+			{
+				if (CHATS[k].mWho != who && CHATS[k].mWho != ANYBODY)
+					continue;
+				// Word by word it's the same, and there may be anything in the gaps
+				const std::string ask = speakLike(who, CHATS[k].mAsk);
+				std::vector<std::string> gaps;
+				size_t at = 0;
+				bool isIt = true;
+				for (size_t n = 0; n < ask.size() && isIt; )
+				{
+					if (ask[n] != '{')
+					{
+						isIt = (at < text.size() && isSame(ask[n], text[at]));
+						++n;
+						++at;
+						continue;
+					}
+					const size_t end = ask.find('}', n);
+					if (end == std::string::npos)
+						return -1;
+					const bool isWho = (end - n == 4 && isSame(ask[n + 1], 'w'));
+					n = end + 1;
+					// Up to where it goes on
+					size_t length = 0;
+					while (n + length < ask.size() && ask[n + length] != '{')
+						++length;
+					size_t found = at;
+					const auto fits = [&](size_t from)
+					{
+						for (size_t i = 0; i < length; ++i)
+						{
+							if (from + i >= text.size() || !isSame(ask[n + i], text[from + i]))
+								return false;
+						}
+						return (n + length < ask.size() || from + length == text.size());
+					};
+					while (found < text.size() && !fits(found))
+						++found;
+					isIt = fits(found);
+					if (isIt && !isWho)
+						gaps.push_back(text.substr(at, found - at));
+					at = found;
+				}
+				if (isIt && at == text.size())
+				{
+					if (nullptr != outGaps)
+						*outGaps = gaps;
+					return k;
+				}
+			}
+			return -1;
+		}
+
+		int Network::findOpenChat(uint8_t who, std::vector<std::string>* outGaps) const
+		{
+			if (who == PLAYER || who >= NUM_WHO)
+				return -1;
+			const std::vector<Message>& messages = mThreads[who].mMessages;
+			for (size_t k = messages.size(); k > 0 && !messages[k - 1].mIsOwn; --k)
+			{
+				const int found = findChat(who, messages[k - 1].mText, outGaps);
+				if (found >= 0)
+					return found;
+			}
+			return -1;
+		}
+
+		std::vector<std::string> Network::getQuickReplies(uint8_t who) const
+		{
+			std::vector<std::string> result;
+			std::vector<std::string> gaps;
+			const int chat = findOpenChat(who, &gaps);
+			if (chat >= 0 && !mThreads[who].mIsTyping)
+			{
+				for (const Chat::Reply& reply : CHATS[chat].mReplies)
+					result.push_back(speakLike(PLAYER, fillGaps(reply.mText, gaps)));
+			}
+			return result;
+		}
+
+		void Network::writeQuickReply(uint8_t who, int index, uint64_t now)
+		{
+			std::vector<std::string> gaps;
+			const int chat = findOpenChat(who, &gaps);
+			if (chat < 0 || index < 0 || index >= 3)
+				return;
+			const Chat::Reply& reply = CHATS[chat].mReplies[index];
+			Thread& thread = mThreads[who];
+			Message message;
+			message.mIsOwn = true;
+			message.mText = speakLike(PLAYER, fillGaps(reply.mText, gaps));
+			message.mTime = now;
+			thread.mMessages.push_back(message);
+			if (thread.mMessages.size() > MAX_MESSAGES)
+				thread.mMessages.erase(thread.mMessages.begin());
+			befriend(who, reply.mPoints);
+			if (who == WAWARIO)
+				annoy((reply.mPoints < 0) ? 20 : -10 * reply.mPoints, 0, -1, now);
+			plan(Job::REPLY, now + 2 + (uint64_t)random(4), 0, who, QUICK_REPLY | (chat << 2) | index);
+			touch();
+		}
+
 		void Network::replyMessage(uint8_t who, int value, uint64_t time)
 		{
+			if ((value & QUICK_REPLY) != 0)
+			{
+				const int chat = (value & ~QUICK_REPLY) >> 2;
+				const int index = value & 3;
+				if (chat >= NUM_CHATS || index >= 3)
+					return;
+				// The gaps are still in what they've said before
+				std::vector<std::string> gaps;
+				const std::vector<Message>& messages = mThreads[who].mMessages;
+				for (size_t k = messages.size(); k > 0; --k)
+				{
+					if (!messages[k - 1].mIsOwn && findChat(who, messages[k - 1].mText, &gaps) == chat)
+						break;
+					gaps.clear();
+				}
+				const Chat::Reply& reply = CHATS[chat].mReplies[index];
+				sendMessage(who, speakLike(who, fillGaps(reply.mReaction, gaps)), chance(45) ? pickEmoji(who, (reply.mPoints < 0) ? Tone::RUDE : (reply.mPoints == 0) ? Tone::FUNNY : Tone::NICE) : (uint8_t)NONE, time);
+				return;
+			}
 			const Tone tone = (Tone)(value & 0xff);
 			const uint8_t them = (uint8_t)(((value >> 8) & 0xff) - 1);
 			int situation = DM_HELLO;
@@ -2412,11 +2640,11 @@ namespace n3ds
 			}
 			for (const Post& post : mPosts)
 			{
-				snprintf(buffer, sizeof(buffer), "post\t%u\t%d\t%d\t%d %d %d %d %d %d %d %d\t%d %d %d\t%d %d %d %d %d %d %u\t%d %d\t%u %u %u %u\t%llu\t", (unsigned)post.mId, post.mAuthor, (int)post.mIntent,
+				snprintf(buffer, sizeof(buffer), "post\t%u\t%d\t%d\t%d %d %d %d %d %d %d %d\t%d %d %d\t%d %d %d %d %d %d %u\t%d %d %d %d\t%u %u %u %u\t%llu\t", (unsigned)post.mId, post.mAuthor, (int)post.mIntent,
 						 post.mFill.mWords[0], post.mFill.mWords[1], post.mFill.mWords[2], post.mFill.mWords[3], post.mFill.mWords[4], post.mFill.mWords[5], post.mFill.mWords[6], post.mFill.mSecond,
 						 post.mEmojis[0], post.mEmojis[1], post.mEmojis[2],
 						 (int)post.mPicture.mKind, post.mPicture.mPlace, post.mPicture.mView, (int)post.mPicture.mSticker, post.mPicture.mWhat, post.mPicture.mMood, (unsigned)post.mPicture.mPhoto,
-						 post.mIsEaten ? 1 : 0, post.mReview, (unsigned)post.mLikedBy, (unsigned)post.mDislikedBy, (unsigned)post.mCrowdLikes, (unsigned)post.mCrowdDislikes, (unsigned long long)post.mTime);
+						 post.mIsEaten ? 1 : 0, post.mReview, (int)post.mPicture.mLight, post.mPicture.mFriend, (unsigned)post.mLikedBy, (unsigned)post.mDislikedBy, (unsigned)post.mCrowdLikes, (unsigned)post.mCrowdDislikes, (unsigned long long)post.mTime);
 				text += buffer + clean(post.mText) + "\t" + std::to_string((unsigned long long)post.mBonds) + "\n";
 				for (const Comment& comment : post.mComments)
 				{
@@ -2542,13 +2770,17 @@ namespace n3ds
 						post.mPicture.mKind = (Picture::Kind)clamp(v[0], 0, 2);
 						post.mPicture.mPlace = (uint8_t)clamp(v[1], 0, NUM_PLACE_PICTURES - 1);
 						post.mPicture.mView = (uint8_t)clamp(v[2], 0, 255);
-						post.mPicture.mSticker = (Picture::Sticker)clamp(v[3], 0, 4);
-						post.mPicture.mWhat = (uint8_t)clamp(v[4], 0, (post.mPicture.mSticker == Picture::Sticker::BADNIK) ? (badniks::NUM_BADNIKS - 1) : (post.mPicture.mSticker == Picture::Sticker::FACE) ? (SOMEBODY - 1) : (NUM_WHO - 1));
+						post.mPicture.mSticker = (Picture::Sticker)clamp(v[3], 0, 5);
+						post.mPicture.mWhat = (uint8_t)clamp(v[4], 0, (post.mPicture.mSticker == Picture::Sticker::BADNIK) ? (badniks::NUM_BADNIKS - 1) : (post.mPicture.mSticker == Picture::Sticker::ITEM) ? (getNumItems() - 1) : (post.mPicture.mSticker == Picture::Sticker::FACE) ? (SOMEBODY - 1) : (NUM_WHO - 1));
 						post.mPicture.mMood = (uint8_t)clamp(v[5], 0, 5);
 						post.mPicture.mPhoto = photo;
 					}
-					if (sscanf(parts[7].c_str(), "%d %d", &v[0], &v[1]) == 2)
+					v[2] = 0;
+					v[3] = NONE;		// Older ones don't have these two
+					if (sscanf(parts[7].c_str(), "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) >= 2)
 					{
+						post.mPicture.mLight = (Picture::Light)clamp(v[2], 0, 5);
+						post.mPicture.mFriend = (v[3] >= 0 && v[3] < NUM_WHO) ? (uint8_t)v[3] : (uint8_t)NONE;
 						post.mIsEaten = (v[0] != 0);
 						post.mReview = (uint8_t)clamp(v[1], 0, NUM_REVIEWS - 1);
 					}

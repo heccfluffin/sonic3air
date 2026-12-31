@@ -1491,7 +1491,7 @@ namespace n3ds
 			{ ANYBODY, DM_TIP, Tone::TIP, "In Frostpine, look for the hook at the edge of a cliff. Then hold on!" },
 			{ ANYBODY, DM_TIP, Tone::TIP, "If a post is rude, somebody might come and eat it. Just so you know." },
 			{ ANYBODY, DM_TIP, Tone::TIP, "Say sorry. It works on nearly everybody." },
-			{ ANYBODY, DM_FIRST, Tone::HELLO, "Are you awake? I can't sleep. Too much {food}." },
+			{ ANYBODY, DM_FIRST, Tone::HELLO, "Are you awake? I can't sleep. It's all the {food}." },
 			{ ANYBODY, DM_FIRST, Tone::HELLO, "I found {thing} and I have questions." },
 			{ ANYBODY, DM_FIRST, Tone::HELLO, "Quick! {food} or {food}? It's important!" },
 			{ ANYBODY, DM_FIRST, Tone::HELLO, "Your last post was still on my mind." },

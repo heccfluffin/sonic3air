@@ -97,11 +97,15 @@ namespace n3ds
 			}
 
 			// On nobody's side: not on a small ship, there wouldn't be enough left for the others
-			if (getNumPlayers() >= 7 && !isNeutralRole(wanted) && random(10) < 6)
+			// Two at most: now and then with ten, often from fifteen on
+			if (getNumPlayers() >= 7)
 			{
-				const Role role = (random(3) != 0) ? Role::JESTER : Role::GLITCH;
-				mPlayers[takeOne(crew)].mRole = role;
-				if (getNumPlayers() >= 12 && random(3) == 0)
+				const bool isBig = (getNumPlayers() >= 15);
+				const bool isFirst = isNeutralRole(wanted) || random(100) < (isBig ? 85 : 60);
+				const Role role = isNeutralRole(wanted) ? wanted : (random(2) == 0) ? Role::JESTER : Role::GLITCH;
+				if (isFirst && role != wanted)
+					mPlayers[takeOne(crew)].mRole = role;
+				if (isFirst && random(100) < (isBig ? 60 : (getNumPlayers() >= 10) ? 20 : 0))
 					mPlayers[takeOne(crew)].mRole = (role == Role::JESTER) ? Role::GLITCH : Role::JESTER;
 			}
 			give(crew, (int)Role::NOISEMAKER, NUM_CREW_ROLES, std::min((int)numCrew * 3 / 5, NUM_CREW_ROLES) - ((numSpies == 1) ? 2 : 0));

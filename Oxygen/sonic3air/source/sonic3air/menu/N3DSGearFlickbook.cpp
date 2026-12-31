@@ -20,6 +20,7 @@
 #include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSNorbert.h"
 
+#include "oxygen/platform/3ds/N3DSFlickbookItems.h"
 #include "oxygen/helper/FileHelper.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
@@ -249,6 +250,8 @@ namespace n3ds
 					stickers.push_back(getStickerCode(Picture::Sticker::WAWARIO, WAWARIO, pose));
 				for (int kind = 0; kind < badniks::NUM_BADNIKS; ++kind)
 					stickers.push_back(getStickerCode(Picture::Sticker::BADNIK, kind, 0));
+				for (int item = 0; item < getNumItems(); ++item)
+					stickers.push_back(getStickerCode(Picture::Sticker::ITEM, item, 0));
 				return stickers;
 			}
 
@@ -725,6 +728,13 @@ namespace n3ds
 					here().mScroll = 100000.0f;
 					break;
 
+				case Action::QUICK:
+					network.writeQuickReply((uint8)hit.mIndex, (int)hit.mId, now);
+					here().mScroll = 100000.0f;
+					gearsounds::play(Sound::SEND);
+					mNeedsItems = true;
+					break;
+
 				// The bar at the bottom
 				case Action::FEED:
 					gearsounds::play(Sound::PAGE);
@@ -988,6 +998,12 @@ namespace n3ds
 					}
 					if (thread.mIsTyping)
 						addItem(Kind::TYPING, 0, place.mWho, 24, 0);
+					const std::vector<std::string> replies = network.getQuickReplies(place.mWho);
+					for (size_t k = 0; k < replies.size(); ++k)
+					{
+						const int lines = (int)wrap(global::mOxyfontSmall, replies[k], 220).size();
+						addItem(Kind::QUICK, (uint32)k, place.mWho, lines * LINE_HEIGHT + 14 + ((k == 0) ? 14 : 0), rmx::getMurmur2_64(replies[k]) + k);
+					}
 					break;
 				}
 
@@ -1033,7 +1049,7 @@ namespace n3ds
 					for (const uint8 emoji : mDraft.mEmojis)
 						key = mixHash(key, emoji);
 					const Picture& picture = mDraft.mPicture;
-					key = mixHash(mixHash(key, (uint64)picture.mKind * 1000 + picture.mPlace), (uint64)picture.mSticker * 100000 + picture.mWhat * 10 + picture.mMood);
+					key = mixHash(mixHash(key, (uint64)picture.mKind * 1000 + picture.mPlace), (uint64)picture.mSticker * 100000 + picture.mWhat * 10 + picture.mMood + (uint64)picture.mLight * 10000000 + (uint64)picture.mFriend * 100000000);
 					addItem(Kind::EXTRAS, 0, (int)mDraft.mKind, (mDraft.mKind == flickbook::Kind::POST) ? 74 : 44, mixHash(mixHash(key, picture.mPhoto), picture.mView));
 					break;
 				}
@@ -1441,6 +1457,28 @@ namespace n3ds
 					break;
 				}
 
+				case Kind::QUICK:
+				{
+					// Something that fits. Or WRITE, for anything else
+					const std::vector<std::string> replies = network.getQuickReplies((uint8)item.mIndex);
+					if (item.mId >= replies.size())
+						break;
+					int top = 0;
+					if (item.mId == 0)
+					{
+						write(canvas, tiny, 60, 2, "TAP AN ANSWER, or WRITE something else:", rgb(0xa0b0d0));
+						top = 14;
+					}
+					const std::vector<std::string> lines = wrap(small, replies[item.mId], 220);
+					canvas.drawPanel(Recti(60, top, 254, item.mHeight - top - 4), BLUE, 30, 6, Canvas::ALL);
+					canvas.drawPanel(Recti(62, top + 2, 250, item.mHeight - top - 8), DARK, 40, 5, Canvas::ALL);
+					canvas.drawDisc(74.0f, (float)(top + item.mHeight - 4) * 0.5f, 3.0f, mix(BLUE, WHITE, 120));
+					for (size_t k = 0; k < lines.size(); ++k)
+						write(canvas, small, 84, top + 5 + (int)k * LINE_HEIGHT, lines[k], WHITE);
+					addHit(Action::QUICK, item.mId, (uint8)item.mIndex, Recti(60, top, 254, item.mHeight - top));
+					break;
+				}
+
 				case Kind::TYPING:
 					drawAvatar(canvas, (uint8)item.mIndex, 10, 0, 1, true);
 					canvas.drawPanel(Recti(36, 0, 44, 20), getColor((uint8)item.mIndex), 30, 6, Canvas::ALL);
@@ -1821,13 +1859,98 @@ namespace n3ds
 					}
 				}
 			}
+			if (picture.mKind == Picture::Kind::PLACE && picture.mLight != Picture::Light::DAY)
+				paintLight(picture, canvas, rect);
 			if (picture.mSticker != Picture::Sticker::NONE)
 			{
 				const int size = std::min(rect.height - 4, 64);
 				canvas.setClip(rect);
 				paintSticker(picture.mSticker, picture.mWhat, picture.mMood, canvas, Recti((picture.mView & 1) ? (rect.x + 8) : (rect.x + rect.width - size - 8), rect.y + rect.height - size - 1, size, size));
+				if (picture.mFriend < NUM_WHO)
+					paintSticker(Picture::Sticker::FACE, picture.mFriend, 1 + picture.mView % 2, canvas, Recti((picture.mView & 1) ? (rect.x + 16 + size) : (rect.x + rect.width - size * 2 - 16), rect.y + rect.height - size - 1, size, size));
 				canvas.resetClip();
 			}
+		}
+
+		void FlickbookApp::paintLight(const Picture& picture, Canvas& canvas, const Recti& rect)
+		{
+			// By night, in the evening or in bad weather
+			const Picture::Light light = picture.mLight;
+			const bool isNight = (light == Picture::Light::NIGHT || light == Picture::Light::MOON);
+			for (int y = 0; y < rect.height; ++y)
+			{
+				// Out of 256: red, green and blue, and what's added
+				const int down = y * 256 / rect.height;
+				int factors[3] = { 90, 105, 190 };
+				int added[3] = { 0, 4, 24 };
+				if (light == Picture::Light::SUNSET)
+				{
+					factors[0] = 235;  factors[1] = 130 + down / 5;  factors[2] = 110;
+					added[0] = 20 + down / 7;  added[1] = down / 6;  added[2] = 40 - down / 8;
+				}
+				else if (light == Picture::Light::RAIN)
+				{
+					factors[0] = 130;  factors[1] = 145;  factors[2] = 175;
+					added[0] = 10;  added[1] = 14;  added[2] = 24;
+				}
+				else if (light == Picture::Light::SNOW)
+				{
+					factors[0] = 185;  factors[1] = 200;  factors[2] = 215;
+					added[0] = 36;  added[1] = 40;  added[2] = 48;
+				}
+				for (int x = 0; x < rect.width; ++x)
+				{
+					uint32& pixel = canvas.access(rect.x + x, rect.y + y);
+					uint32 result = 0xff000000;
+					for (int k = 0; k < 3; ++k)
+						result |= (uint32)std::min((int)((pixel >> (k * 8)) & 0xff) * factors[k] / 256 + added[k], 255) << (k * 8);
+					pixel = result;
+				}
+			}
+
+			uint32 random = 0x1234567 + (uint32)picture.mView * 977 + picture.mPlace;
+			const auto next = [&](int limit)
+			{
+				random = random * 1664525 + 1013904223;
+				return (int)((random >> 12) % (uint32)limit);
+			};
+			const int size = std::max(rect.height / 40, 1);
+			canvas.setClip(rect);
+			if (light == Picture::Light::MOON)
+			{
+				const float x = (float)(rect.x + ((picture.mView & 1) ? rect.width * 4 / 5 : rect.width / 5));
+				const float y = (float)(rect.y + rect.height / 4);
+				const float radius = (float)rect.height * 0.14f;
+				canvas.drawDisc(x, y, radius + 3.0f, rgb(0x40508c));
+				canvas.drawDisc(x, y, radius, rgb(0xfff4c8));
+				canvas.drawDisc(x - radius * 0.3f, y - radius * 0.2f, radius * 0.22f, rgb(0xe0d0a0));
+				canvas.drawDisc(x + radius * 0.35f, y + radius * 0.3f, radius * 0.16f, rgb(0xe0d0a0));
+			}
+			const int area = rect.width * rect.height;
+			if (isNight)
+			{
+				for (int k = area / 500; k > 0; --k)
+					canvas.fill(Recti(rect.x + next(rect.width), rect.y + next(rect.height / 2), 1 + (next(5) == 0 ? 1 : 0), 1), (next(3) == 0) ? rgb(0xffffb0) : rgb(0xc0d0ff));
+			}
+			else if (light == Picture::Light::RAIN)
+			{
+				for (int k = area / 160; k > 0; --k)
+				{
+					const int x = rect.x + next(rect.width);
+					const int y = rect.y + next(rect.height);
+					for (int n = 0; n < 4 * size; ++n)
+						canvas.fill(Recti(x - n / 2, y + n, 1, 1), rgb(0xa8c4ec));
+				}
+			}
+			else if (light == Picture::Light::SNOW)
+			{
+				for (int k = area / 130; k > 0; --k)
+				{
+					const int flake = 1 + ((next(3) == 0) ? size : 0);
+					canvas.fill(Recti(rect.x + next(rect.width), rect.y + next(rect.height), flake, flake), WHITE);
+				}
+			}
+			canvas.resetClip();
 		}
 
 		void FlickbookApp::paintSticker(Picture::Sticker sticker, int what, int mood, Canvas& canvas, const Recti& rect)
@@ -1849,6 +1972,15 @@ namespace n3ds
 					else
 						emotes::paint(reinterpret_cast<uint32_t*>(pixels.data()), size, getFace((uint8)what), (uint8)mood);
 					canvas.drawPicture(pixels.data(), size, centerX - size / 2, bottom - size);
+					break;
+				}
+				case Picture::Sticker::ITEM:
+				{
+					Bitmap bitmap;
+					bitmap.create(ITEM_SIZE, ITEM_SIZE, 0);
+					paintItem(reinterpret_cast<uint32_t*>(bitmap.getData()), std::min(what, getNumItems() - 1));
+					const int size = (rect.height >= 60) ? 4 : (rect.height >= ITEM_SIZE + 12) ? 3 : 2;
+					drawSprite(canvas, bitmap, centerX - ITEM_SIZE * size / 4, std::max(bottom - ITEM_SIZE * size / 2, rect.y - 2), false, 0, size);
 					break;
 				}
 				case Picture::Sticker::BADNIK:

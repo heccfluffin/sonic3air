@@ -39,9 +39,9 @@ namespace n3ds
 
 		private:
 			enum class Screen : uint8 { FEED, POST, INBOX, CHAT, PROFILE, TEMPLATES, EDIT, WORDS, EMOJIS, PICTURES, STICKERS };
-			enum class Kind : uint8 { POST, LIKERS, COMMENT, NOTE, THREAD, MESSAGE, TYPING, PROFILE, TEMPLATE, PREVIEW, EXTRAS, WORDS, EMOJIS, PHOTOS, PLACES, STICKERS };
+			enum class Kind : uint8 { POST, LIKERS, COMMENT, NOTE, THREAD, MESSAGE, QUICK, TYPING, PROFILE, TEMPLATE, PREVIEW, EXTRAS, WORDS, EMOJIS, PHOTOS, PLACES, STICKERS };
 			enum class Action : uint8 { NONE, OPEN_POST, PROFILE, LIKE, DISLIKE, LIKE_COMMENT, REPLY, ERASE, CHAT, MESSAGE_THEM, TEMPLATE, BLANK, EMOJI_SLOT, PICTURE_SLOT, STICKER_SLOT, WORD, EMOJI, PHOTO, PLACE, STICKER,
-										FEED, INBOX, ME, WRITE, GROUP, DICE, SEND };
+										FEED, INBOX, ME, WRITE, GROUP, DICE, SEND, QUICK };
 			struct Hit
 			{
 				Action mAction = Action::NONE;
@@ -122,6 +122,7 @@ namespace n3ds
 			void paintPost(const flickbook::Post& post, Canvas& canvas, Card& card, int height);
 			void paintEaten(const flickbook::Post& post, Canvas& canvas, int height);
 			void paintPicture(const flickbook::Picture& picture, Canvas& canvas, const Recti& rect);
+			void paintLight(const flickbook::Picture& picture, Canvas& canvas, const Recti& rect);
 			void paintSticker(flickbook::Picture::Sticker sticker, int what, int mood, Canvas& canvas, const Recti& rect);
 			int layout(const char* text, const flickbook::Fill* fill, int width, std::vector<Run>& outRuns);		// Returns the number of lines
 			void paintRuns(const std::vector<Run>& runs, Canvas& canvas, int x, int y, std::vector<Hit>* hits);

@@ -800,7 +800,7 @@ namespace n3ds
 			bool mIsHunt = false;		// Spies are the seekers, then
 			int mPlayers = 10;
 			int mSpies = 2;
-			int mJobs = 5;
+			int mJobs = 0;				// For each of them. 0: as many as it takes for that many players
 			int mRole = 0;				// Of the first one: 0 random, 1 crew, 2 spy. With several humans: 0 anybody, 1 only CPUs, 2 one of the humans at least, 3 all of the humans, or as many of them as there are spies
 			int mCharacter = 0;
 			int mHumans = 1;			// The first ones
@@ -1285,6 +1285,8 @@ namespace n3ds
 			void choosePlan(int bot);
 			bool lookAround(int bot);
 			int chooseBreak();
+			int getNumJobs() const;
+			int getHurry() const;
 			int getWorkTicks(int index, int station);
 			int chooseJob(int bot);
 			void stroll(int bot, Input& way);

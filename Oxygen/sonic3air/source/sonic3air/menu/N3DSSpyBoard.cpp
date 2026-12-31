@@ -1409,9 +1409,20 @@ namespace n3ds
 				return;
 			}
 			const int step = (player.mJobs.size() > 5) ? 11 : 13;
+			const bool isLong = (player.mJobs.size() > 6);		// Side by side then
 			for (const Job& job : player.mJobs)
 			{
 				const Station& station = getMap().mStations[job.mStation];
+				if (isLong)
+				{
+					const Recti line(14 + (row & 1) * 150, 174 + row / 2 * 16, 146, 16);
+					mCanvas.fill(Recti(line.x, line.y + 1, 7, 7), rgb(0x6070b0));
+					mCanvas.fill(Recti(line.x + 1, line.y + 2, 5, 5), job.mDone ? rgb(0x60ff78) : rgb(0x080a1c));
+					mCanvas.drawText(global::mOxyfontTiny, Recti(line.x + 12, line.y, 134, 9), job.getName(), 4, job.mDone ? rgb(0x509060) : rgb(0xffffff));
+					mCanvas.drawText(global::mOxyfontTiny, Recti(line.x + 12, line.y + 7, 134, 9), getRoomName(station.mRoom), 4, job.mDone ? rgb(0x486858) : rgb(0x9098c0));
+					++row;
+					continue;
+				}
 				const std::string text = job.getName() + "  -  " + getRoomName(station.mRoom);
 				mCanvas.drawText(global::mOxyfontSmall, Recti(26, 173 + row * step, 280, 12), text, 4, job.mDone ? rgb(0x509060) : rgb(0xd8e0ff));
 				mCanvas.fill(Recti(12, 176 + row * step, 7, 7), rgb(0x6070b0));

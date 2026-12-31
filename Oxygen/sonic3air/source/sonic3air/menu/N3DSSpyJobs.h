@@ -53,6 +53,7 @@ namespace n3ds
 			int random(int range);
 			float randomFloat()					{ return (float)random(1000) * 0.001f; }
 			void mistake();
+			void swipe();
 			void goOn(uint8 sound);				// One step done
 			void playSound(uint8 sound)			{ mSound = sound; }
 			bool isAt(float x, float y, float radius) const;		// The stylus
@@ -92,6 +93,8 @@ namespace n3ds
 			float mAngle = 0.0f;
 			float mAnimation = 0.0f;
 			int mCursor = 0;
+			int mRefusals = 0;					// It works sooner or later
+			int mExcuse = 0;
 			bool mIsHolding = false;
 			bool mIsReady = false;
 		};

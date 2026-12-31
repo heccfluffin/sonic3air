@@ -1596,6 +1596,12 @@ namespace n3ds
 				--spies;
 			}
 
+			// That reader: either everybody has to go there, or nobody has to
+			int card = -1;
+			for (int i = 0; i < getMap().mStations.mCount; ++i)
+				card = (getMap().mStations[i].mWork == Work::CARD) ? i : card;
+			if (card >= 0 && random(10) >= 7)
+				card = -2;
 			for (int k = 0; k < count; ++k)
 			{
 				Player& player = mPlayers[k];
@@ -1604,9 +1610,12 @@ namespace n3ds
 				std::vector<int> stations;
 				std::vector<int> terminals;
 				for (int i = 0; i < getMap().mStations.mCount; ++i)
-					((getMap().mStations[i].mWork == Work::LOAD) ? terminals : stations).push_back(i);
+				{
+					if (card != -2 || getMap().mStations[i].mWork != Work::CARD)
+						((getMap().mStations[i].mWork == Work::LOAD) ? terminals : stations).push_back(i);
+				}
 				// Something has to be fetched on one side of the place, and brought to the other
-				const int errands = std::min((count >= 15) ? 3 : std::max(mSetup.mJobs / 2, 1), (int)terminals.size() / 2);
+				const int errands = std::min((count >= 15) ? 3 : std::max(getNumJobs() / 3, 1), (int)terminals.size() / 2);
 				for (int i = 0; i < errands; ++i)
 				{
 					Job job;
@@ -1638,8 +1647,15 @@ namespace n3ds
 					terminals.erase(terminals.begin() + best);
 					player.mJobs.push_back(job);
 				}
-				const int jobs = mSetup.mJobs + ((count >= 15 && getMap().getNumRooms() < 20) ? 1 : 0);		// It's not far there
-				for (int i = errands; i < jobs; ++i)
+				const int jobs = getNumJobs();
+				if (card >= 0 && errands < jobs)
+				{
+					Job job;
+					job.mStation = (int8_t)card;
+					stations.erase(std::find(stations.begin(), stations.end(), card));
+					player.mJobs.push_back(job);
+				}
+				while ((int)player.mJobs.size() < jobs)
 				{
 					const size_t pick = random((uint32_t)stations.size());
 					Job job;
@@ -2742,7 +2758,7 @@ namespace n3ds
 				}
 				return;
 			}
-			mPlayers[spy].mCooldown = getCooldown();
+			mPlayers[spy].mCooldown = getCooldown() * ((mPlayers[spy].mRole == Role::GLITCH && getNumPlayers() >= 10) ? 3 : 4) / 4;
 			++mMinds[spy].mCaptures;
 			++mTotalCaptures;
 			const uint32_t captureTick = mTick;
@@ -2817,7 +2833,8 @@ namespace n3ds
 			}
 			// One against many, or a lot of eyes everywhere: spies would never have a chance if nobody ever missed anything
 			const int each = (getNumPlayers() - mSetup.mSpies) * 10 / mSetup.mSpies;
-			const float blur = (each > 50) ? 0.82f : (getNumPlayers() > 15) ? 0.84f : (getNumPlayers() > 10 && mSetup.mSpies < 4) ? 0.66f : 0.0f;
+			const float blur = (mPlayers[spy].mRole == Role::GLITCH && getNumPlayers() >= 10) ? 0.88f :		// All flickering, and nobody helps this one
+							   (each > 50) ? 0.82f : (getNumPlayers() > 15) ? 0.84f : (getNumPlayers() > 10 && mSetup.mSpies < 4) ? 0.66f : 0.0f;
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				if (k == spy || mPlayers[k].mIsOut || isFriend(k, spy) || mPlayers[k].mVent >= 0 || !canSee(k, spy))
@@ -2974,13 +2991,13 @@ namespace n3ds
 				mEnding = Ending::WORK_DONE;
 			else if (lovers == 2 && spies + others <= 3)
 				mEnding = Ending::LOVERS;
-			else if (glitch >= 0 && spies + others <= ((spies == 0) ? 4 : 3))
+			else if (glitch >= 0 && spies + others <= std::max(getNumPlayers() / 3, 3))
 			{
 				mEnding = Ending::GLITCH;
 				mWinner = glitch;
 			}
-			else if (spies == 0)
-				mEnding = Ending::SPIES_OUT;			// No matter who else is still around: that's what they're all here for
+			else if (spies == 0 && glitch < 0)
+				mEnding = Ending::SPIES_OUT;			// As long as somebody still locks up others, nobody's safe
 			else if (glitch >= 0)
 			{
 				// The spies haven't won yet as long as this one's around
@@ -3488,11 +3505,35 @@ namespace n3ds
 			return (kind < 4) ? (4 + (int)random(16)) : (kind < 15) ? (20 + (int)random(80)) : (kind < 19) ? (90 + (int)random(100)) : (180 + (int)random(150));
 		}
 
+		int Game::getHurry() const
+		{
+			// The hunters can see the bar as well. Once the others have nearly made it, there's no time left for the perfect moment
+			const int percent = getWorkPercent();
+			return ((percent >= 40) ? 1 : 0) + ((percent >= 65) ? 1 : 0) + ((percent >= 85) ? 1 : 0);
+		}
+
+		int Game::getNumJobs() const
+		{
+			if (mSetup.mJobs > 0)
+				return mSetup.mJobs;
+			// The more hunters there are, the more has to be done before they have lost
+			const int count = (int)mPlayers.size();
+			return (count >= 15) ? 8 : 7;
+		}
+
 		int Game::getWorkTicks(int index, int station)
 		{
+			// It hangs or breaks off for the others, too, and nobody gets that card through the first time
 			if (getMap().mStations[station].mWork == Work::LOAD)
-				return LOAD_TICKS + (int)random(TICKS);
-			return (int)((5.0f + randomFloat() * 4.0f) * (float)TICKS / mMinds[index].mTraits.mWork * ((getNumPlayers() >= 15) ? 1.2f : 1.0f));		// That many of them get in each other's way
+				return LOAD_TICKS + (int)random(TICKS) + ((random(3) == 0) ? (4 * TICKS) : 0);
+			if (getMap().mStations[station].mWork == Work::CARD)
+			{
+				int ticks = 3 * TICKS;
+				for (int tries = 0; tries < 7 && random(10) < 7; ++tries)
+					ticks += 5 * TICKS / 2 + (int)random(TICKS);
+				return ticks;
+			}
+			return (int)((5.0f + randomFloat() * 4.0f) * (float)TICKS / mMinds[index].mTraits.mWork * ((getNumPlayers() >= 20) ? 1.8f : (getNumPlayers() >= 15) ? 1.5f : 1.2f));		// That many of them get in each other's way
 		}
 
 		int Game::chooseJob(int bot)
@@ -4040,7 +4081,7 @@ namespace n3ds
 						++others;
 						near += (std::fabs(other.mX - player.mX) < CAPTURE_REACH - 6.0f && std::fabs(other.mY - player.mY) < 40.0f && !isSpared(bot, k)) ? 1 : 0;
 					}
-					if (near == 1 && others == 1 && player.mCooldown == 0 && player.mVentTicks > 30 && (getDanger(bot, -1) <= 2 + mind.mHunger / HUNGER_TICKS || countActive(false) - 1 <= countActive(true)))
+					if (near == 1 && others == 1 && player.mCooldown == 0 && player.mVentTicks > 30 && (getDanger(bot, -1) <= 2 + mind.mHunger / HUNGER_TICKS + getHurry() || countActive(false) - 1 <= countActive(true)))
 					{
 						mind.mLurks = false;
 						mind.mAim = 12;						// Out of nowhere
@@ -4101,7 +4142,7 @@ namespace n3ds
 					mind.mStrikes = mind.mStrikes && isSudden;
 					bool strikes = mind.mStrikes || (partner >= 0 && player.getRoom() != hall);		// Never in front of the others, and least of all where they all meet
 					// A better place comes sooner or later. But nobody waits for it forever
-					const int patience = mind.mHunger / HUNGER_TICKS + ((mind.mTraits.mEyes < 0.3f) ? 1 : 0);
+					const int patience = mind.mHunger / HUNGER_TICKS + ((mind.mTraits.mEyes < 0.3f) ? 1 : 0) + getHurry();
 					const bool isSafe = last || getDanger(bot, victim) <= patience;
 					if (inHall > 0 && !last)
 						strikes = false;

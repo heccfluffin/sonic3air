@@ -66,6 +66,22 @@ namespace n3ds
 		extern const SceneLine SCENES[];
 		extern const int NUM_SCENE_LINES;
 
+		// What fits as an answer to one of their messages, and what they say to that. See "N3DSFlickbookChats.cpp"
+		struct Chat
+		{
+			struct Reply
+			{
+				const char* mText;
+				const char* mReaction;
+				int8_t mPoints;
+			};
+			uint8_t mWho;
+			const char* mAsk;		// As in LINES, or somebody's reaction in here
+			Reply mReplies[3];
+		};
+		extern const Chat CHATS[];
+		extern const int NUM_CHATS;
+
 		extern const char* const REVIEWS[];		// How a post tasted
 		extern const int NUM_REVIEWS;
 

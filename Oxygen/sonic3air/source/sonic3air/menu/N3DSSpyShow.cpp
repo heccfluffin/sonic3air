@@ -7017,6 +7017,25 @@ namespace n3ds
 				{
 					const char* const truth = isDoctor ? "IT WAS ROBOTNIK HIMSELF" : (player.mRole == Role::JESTER) ? "AND THAT WAS THE JESTER!" : (player.mRole == Role::GLITCH) ? "AND THAT WAS THE GLITCH!" : !player.mIsSpy ? "AND WAS NOT A SPY" : "AND WAS A SPY";
 					drawer.printText(global::mSonicFontB, Recti(200, 196, 0, 10), truth, 5, mGame.isNeutral(thrown) ? withAlpha(PURPLE, alpha) : player.mIsSpy ? withAlpha(GREEN, alpha) : withAlpha(RED, alpha));
+					bool isGlitchLeft = false;
+					bool isSpyLeft = false;
+					for (int k = 0; k < mGame.getNumPlayers(); ++k)
+					{
+						const Player& other = mGame.getPlayer(k);
+						if (!other.mIsOut && k != thrown)
+						{
+							isGlitchLeft = isGlitchLeft || (other.mRole == Role::GLITCH);
+							isSpyLeft = isSpyLeft || other.mIsSpy;
+						}
+					}
+					if (player.mIsSpy && !isSpyLeft && isGlitchLeft && time > 2.4f)
+					{
+						// It isn't over yet
+						const char* const text = "That was the last spy. But something still flickers... The Glitch is out there!";
+						const int width = global::mOxyfontSmall.getWidth(text) + 16;
+						drawBox(drawer, Recti(200 - width / 2, 213, width, 24), withAlpha(PURPLE, alpha), withAlpha(0x200830, alpha * 0.92f));
+						drawer.printText(global::mOxyfontSmall, Recti(200, 221, 0, 10), text, 5, withAlpha(0xf0c8ff, alpha));
+					}
 					const int misleader = mGame.getMisleader();
 					if (!player.mIsSpy && !mGame.isNeutral(thrown) && misleader >= 0 && time > 2.4f)
 					{
@@ -7154,7 +7173,7 @@ namespace n3ds
 				case Ending::FEW_LEFT:	 reason = "There's nobody left who could stop them.";  break;
 				case Ending::TRICKS:	 reason = getMap().mBroken;  break;
 				case Ending::JESTER:	 reason = "You've thrown out exactly the wrong one. Hahaha!";  break;
-				case Ending::GLITCH:	 reason = "The spies are gone, and hardly anybody else is left!";  break;
+				case Ending::GLITCH:	 reason = "Hardly anybody is left. The Glitch has got them all!";  break;
 				case Ending::LOVERS:	 reason = "The two of them made it to the end, together.";  break;
 				case Ending::ENGINE:	 reason = getMap().mExploded;  break;
 				default:				 break;

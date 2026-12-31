@@ -28,6 +28,7 @@
 #include "oxygen/platform/3ds/N3DSRingRush.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSFlickbook.h"
+#include "oxygen/platform/3ds/N3DSFlickbookTexts.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
@@ -3242,6 +3243,56 @@ void check(bool condition, const std::string& what)
 		const Template* yuck = find(Kind::POST, "{food}? Yuck!");
 		const Template* best = find(Kind::POST, "{who} is the best!");
 		check(garlic >= 0 && nullptr != yuck && nullptr != best, "there are sentences with blanks");
+
+		// What fits as an answer: for each of these messages there are three, and the reaction belongs to it
+		{
+			World everybody = world;
+			everybody.mHasMetWawario = true;
+			everybody.mHasNorbert = true;
+			std::set<std::string> asks, seen;
+			for (int k = 0; k < NUM_CHATS; ++k)
+				asks.insert(CHATS[k].mAsk);
+			int missing = 0;
+			for (int k = 0; k < NUM_LINES; ++k)
+				missing += (LINES[k].mSituation == DM_FIRST && asks.count(LINES[k].mText) == 0) ? 1 : 0;
+			check(missing == 0, "there's an answer to everything they write first");
+			int numAnswered = 0, numRight = 0, numGaps = 0;
+			for (int seed = 1; seed <= 12; ++seed)
+			{
+				Network network;
+				network.setSeed(seed * 77);
+				network.setWorld(everybody);
+				uint64_t now = 4100000000ull;
+				network.update(now);
+				for (int hour = 0; hour < 24 * 12; ++hour)
+				{
+					now += 3600;
+					network.update(now);
+					for (int who = 1; who < NUM_WHO; ++who)
+					{
+						const std::vector<std::string> replies = network.getQuickReplies((uint8_t)who);
+						if (replies.size() != 3 || network.getThread((uint8_t)who).mMessages.back().mIsOwn)
+							continue;
+						const int index = (hour + who) % 3;
+						numGaps += (replies[index].find('{') != std::string::npos) ? 1 : 0;
+						const std::string ask = network.getThread((uint8_t)who).mMessages.back().mText;
+						network.readThread((uint8_t)who);
+						network.writeQuickReply((uint8_t)who, index, now);
+						++numAnswered;
+						bool isRight = (network.getThread((uint8_t)who).mMessages.back().mText == replies[index] && network.getQuickReplies((uint8_t)who).empty());
+						for (int wait = 0; wait < 40 && network.getThread((uint8_t)who).mMessages.back().mIsOwn; ++wait)
+							network.update(now += 60);
+						const Message& last = network.getThread((uint8_t)who).mMessages.back();
+						isRight = isRight && !last.mIsOwn && last.mText.find('{') == std::string::npos;
+						numRight += isRight ? 1 : 0;
+						if (seen.insert(ask).second && seen.size() < 60)
+							std::printf("  %s\n    > %s\n    %s\n", ask.c_str(), replies[index].c_str(), last.mText.c_str());
+					}
+				}
+			}
+			check(numAnswered > 30 && numRight >= numAnswered * 95 / 100 && numGaps == 0, "they react to those answers");
+			std::printf("  (%d of %d, %d different ones)\n", numRight, numAnswered, (int)seen.size());
+		}
 
 		// Replies, Wawario's own emotes, and somebody who has to say it every single time
 		{

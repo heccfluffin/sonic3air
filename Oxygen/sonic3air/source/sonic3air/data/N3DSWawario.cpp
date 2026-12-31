@@ -13,6 +13,7 @@
 #include "sonic3air/data/N3DSWawario.h"
 #include "sonic3air/data/N3DSPrankTools.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
+#include "sonic3air/data/N3DSWawarioShowArt.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "sonic3air/menu/N3DSGearSounds.h"
 #include "sonic3air/menu/N3DSSpyProps.h"
@@ -44,7 +45,8 @@ namespace n3ds
 			bool isInAct()				{ return emu().readMemory8(0xfffff600) == 0x0c && (int8)emu().readMemory8(0xfffff711) > 0; }
 
 			enum class Phase { AWAY, COMES, ACTS, LAUGHS, LEAVES };
-			enum class Gag { ANY, BONK, SQUASH, STINK, DIZZY, SHOUT, GREED, LAUNCH, _NUM, KICK };		// The last one is a prank of its own
+			enum class Gag { ANY, BONK, SQUASH, STINK, DIZZY, SHOUT, GREED, LAUNCH,
+							 PARCEL, CREDITS, MAGIC, DUCK, NAP, TICKET, OPERA, SUMO, BOWLING, TRAPDOOR, PHOTO, _NUM, KICK };		// The last one is a prank of its own, and those before it are whole shows
 			const int WINDUP = 34;			// Before the big punch
 			const int FLAT_TICKS = 110;
 			const int STINK_TICKS = 480;
@@ -373,6 +375,8 @@ namespace n3ds
 				return true;
 			}
 
+#include "sonic3air/data/N3DSWawarioShows.h"
+
 			void act(const Vec2f& character)
 			{
 				switch (gGag)
@@ -525,6 +529,22 @@ namespace n3ds
 				}
 			}
 
+			bool gHasShown = false;
+
+			// Not the same one again until they've seen all of them
+			Gag takeShow()
+			{
+				const int NUM_SHOWS = (int)Gag::_NUM - (int)Gag::PARCEL;
+				static unsigned seen = 0;
+				if (seen == (1u << NUM_SHOWS) - 1)
+					seen = 0;
+				int next = std::min((int)(roll() * (float)NUM_SHOWS), NUM_SHOWS - 1);
+				while ((seen & (1u << next)) != 0)
+					next = (next + 1) % NUM_SHOWS;
+				seen |= (1u << next);
+				return (Gag)((int)Gag::PARCEL + next);
+			}
+
 			void drawPicture(props::Prop prop, float x, float y, bool flip)
 			{
 				const Vec2i camera = getCamera();
@@ -537,9 +557,11 @@ namespace n3ds
 		{
 			stop();
 			forgetPictures();
+			forgetThings();
 			// Mostly the smaller ones. The big punch is something to tell others about
 			static const Gag GAGS[13] = { Gag::BONK, Gag::SQUASH, Gag::STINK, Gag::DIZZY, Gag::SHOUT, Gag::GREED, Gag::BONK, Gag::SQUASH, Gag::STINK, Gag::DIZZY, Gag::SHOUT, Gag::GREED, Gag::LAUNCH };
-			gGag = (gag > 0 && gag < (uint8)Gag::_NUM) ? (Gag)gag : GAGS[std::min((int)(roll() * 13.0f), 12)];
+			gGag = (gag > 0 && gag < (uint8)Gag::_NUM) ? (Gag)gag : (roll() < 0.7f) ? takeShow() : GAGS[std::min((int)(roll() * 13.0f), 12)];
+			gHasShown = isShow(gGag);
 			gClock = 0;
 			gEncores = 0;
 			gGagsDone = 0;
@@ -614,6 +636,18 @@ namespace n3ds
 					findFeet(character.y);
 					if (gTicks % 10 == 0)
 						playSound(0x5f);			// Those are heavy shoes
+					if (isShow(gGag))
+					{
+						// That needs a stage, and an audience that stands still. Or something smaller has to do
+						if (gTicks > 60 * 9 || left < 900)
+							gGag = Gag::BONK;
+						else if (std::fabs(distance) < 90.0f && std::fabs(gPosition.y - character.y - 19.0f) < 24.0f && isStageReady() && gTicks > 40)
+						{
+							setPhase(Phase::ACTS);
+							beginShow(character);
+						}
+						break;
+					}
 					if (std::fabs(distance) < 30.0f && std::fabs(gPosition.y - character.y - 19.0f) < 44.0f && isFree() && !isUntouchable() && gTicks > 40)
 						setPhase(Phase::ACTS);
 					else if (gTicks > 60 * 22 || left < 260)
@@ -625,6 +659,11 @@ namespace n3ds
 				}
 
 				case Phase::ACTS:
+					if (gShow.mIsOn)
+					{
+						updateShow();
+						break;
+					}
 					if (!isFree())
 					{
 						giveBack(0);
@@ -661,7 +700,11 @@ namespace n3ds
 						static const Gag MORE[6] = { Gag::BONK, Gag::SQUASH, Gag::SHOUT, Gag::GREED, Gag::DIZZY, Gag::STINK };
 						const Gag before = gGag;
 						gGagsDone |= (1u << (unsigned)gGag);
-						for (int k = 0; k < 24; ++k)
+						const bool isBigOne = !isShow(before) && left > 1500 && roll() < (gHasShown ? 0.35f : 1.0f);
+						if (isBigOne)
+							gGag = takeShow();
+						gHasShown = gHasShown || isBigOne;
+						for (int k = 0; k < 24 && !isBigOne; ++k)
 						{
 							const Gag next = MORE[std::min((int)(roll() * 6.0f), 5)];
 							if (next == before || (k < 18 && (gGagsDone & (1u << (unsigned)next)) != 0) || (next == Gag::STINK && gStink > 0) || (next == Gag::DIZZY && gDizzy > 0))
@@ -731,12 +774,24 @@ namespace n3ds
 				if (++gDizzy > DIZZY_TICKS)
 					gDizzy = 0;
 			}
-			return gPhase != Phase::LEAVES || gHasSong || gFlies || gFlat > 0 || gStink > 0 || gDizzy > 0;
+			if (gTiny > 0 && ++gTiny > TINY_TICKS)
+			{
+				gTiny = 0;
+				gearsounds::play(Sound::PRANK);
+			}
+			return gPhase != Phase::LEAVES || gHasSong || gFlies || gFlat > 0 || gStink > 0 || gDizzy > 0 || gTiny > 0;
 		}
 
 		void draw()
 		{
 			const Vec2f character = getCharacter();
+			if (gTiny > 0 && !gShow.mIsOn)
+			{
+				// It wears off, with a wobble
+				const float back = saturate((float)(gTiny - TINY_TICKS + 40) / 40.0f);
+				const float size = 0.42f + 0.58f * back + ((back > 0.0f) ? std::sin(back * 18.0f) * 0.15f * (1.0f - back) : 0.0f);
+				changeCharacter(Vec2f(size, size), nullptr);
+			}
 			if (gFlat > 0)
 			{
 				const float back = saturate((float)(gFlat - FLAT_TICKS + 25) / 25.0f);
@@ -785,6 +840,11 @@ namespace n3ds
 
 			if (gPhase == Phase::AWAY)
 				return;
+			if (gShow.mIsOn)
+			{
+				drawShow();
+				return;
+			}
 			props::Prop picture = props::WAWARIO_RUN0;
 			float y = gPosition.y;
 			const bool runs = (gPhase == Phase::COMES || gPhase == Phase::LEAVES);
@@ -891,6 +951,8 @@ namespace n3ds
 
 		void render(Drawer& drawer, int width, int height)
 		{
+			if (gShow.mIsOn)
+				renderShow(drawer, width, height);
 			if (gLineTicks <= 0)
 				return;
 			const Vec2i camera = getCamera();
@@ -902,7 +964,7 @@ namespace n3ds
 			}
 			const int shake = ((gLineTicks / 2) & 1) ? 2 : -2;
 			const int side = global::mOxyfontRegular.getWidth(gLine) / 2 + 6;
-			const Recti rect(clamp(mouth.x, side, std::max(width - side, side)) - 110 + shake, clamp(mouth.y - 38 - ((gPhase == Phase::ACTS && gGag == Gag::SQUASH) ? 20 : 0), 44, height - 40), 220, 18);
+			const Recti rect(clamp(mouth.x, side, std::max(width - side, side)) - 110 + shake, clamp(mouth.y - 38 - ((gPhase == Phase::ACTS && gGag == Gag::SQUASH) ? 20 : (gGag == Gag::MAGIC && gShow.mIsOn) ? 26 : 0), 44, height - 40), 220, 18);
 			const float alpha = saturate((float)gLineTicks / 10.0f);
 			for (int k = 0; k < 4; ++k)
 				drawer.printText(global::mOxyfontRegular, rect + Vec2i((k & 1) ? 1 : -1, (k & 2) ? 1 : -1), gLine, 5, Color(0.25f, 0.05f, 0.0f, alpha));
@@ -934,6 +996,8 @@ namespace n3ds
 				letGo();
 			}
 			gKick = Kick();
+			gShow = Show();
+			gTiny = 0;
 			gTaken = 0;
 			stopSong();
 			setPhase(Phase::AWAY);

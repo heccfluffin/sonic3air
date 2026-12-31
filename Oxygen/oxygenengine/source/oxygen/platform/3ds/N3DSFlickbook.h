@@ -70,7 +70,8 @@ namespace n3ds
 		struct Picture
 		{
 			enum class Kind : uint8_t { NONE = 0, PLACE, PHOTO };
-			enum class Sticker : uint8_t { NONE = 0, FACE, BADNIK, ROBOTNIK, WAWARIO };
+			enum class Sticker : uint8_t { NONE = 0, FACE, BADNIK, ROBOTNIK, WAWARIO, ITEM };
+			enum class Light : uint8_t { DAY = 0, NIGHT, MOON, SUNSET, RAIN, SNOW };
 			Kind mKind = Kind::NONE;
 			uint8_t mPlace = 0;			// One of the zone pictures
 			uint8_t mView = 0;			// How far to the right, of 255
@@ -78,6 +79,8 @@ namespace n3ds
 			uint8_t mWhat = 0;			// Who, or which badnik
 			uint8_t mMood = 0;
 			uint32_t mPhoto = 0;		// A screenshot: the number of its small copy
+			Light mLight = Light::DAY;
+			uint8_t mFriend = NONE;		// Somebody else who's in it, too
 		};
 		static const int NUM_PLACE_PICTURES = 50;
 		const char* getReview(int index);		// How a post tasted
@@ -211,6 +214,8 @@ namespace n3ds
 			uint32_t post(const Template& text, const Fill& fill, const uint8_t emojis[3], const Picture& picture, uint64_t now);
 			bool comment(uint32_t postId, const Template& text, const Fill& fill, uint8_t emoji, uint64_t now, uint32_t replyTo = 0);
 			void write(uint8_t who, const Template& text, const Fill& fill, uint8_t emoji, uint64_t now);
+			std::vector<std::string> getQuickReplies(uint8_t who) const;			// What fits as an answer to their last message, if anything does
+			void writeQuickReply(uint8_t who, int index, uint64_t now);
 			void react(uint32_t postId, bool like, uint64_t now);		// Again to take it back
 			void likeComment(uint32_t postId, int index);
 			bool erase(uint32_t postId);			// Only an own one
@@ -270,11 +275,14 @@ namespace n3ds
 			void annoy(int points, uint32_t postId, int comment, uint64_t time);
 			void finishMeal(uint64_t time);
 			void sendMessage(uint8_t who, const std::string& text, uint8_t emoji, uint64_t time);
+			int findChat(uint8_t who, const std::string& text, std::vector<std::string>* outGaps) const;
+			int findOpenChat(uint8_t who, std::vector<std::string>* outGaps) const;
 			void replyMessage(uint8_t who, int value, uint64_t time);		// The tone, and who it's about, see "write"
 			Fill makeFill(uint8_t author, Intent intent);
 			uint8_t pickEmoji(uint8_t who, Tone tone);
 			const char* choose(const std::vector<const char*>& lines);		// Something that wasn't said lately
 			Picture makePicture(uint8_t author, const Fill& fill);
+			void finishPicture(Post& post, const std::string& text, bool hasPicture);
 
 		private:
 			// While one of these exists, everything random is the same on all consoles
