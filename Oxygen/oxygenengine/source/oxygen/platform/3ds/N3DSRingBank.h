@@ -122,6 +122,7 @@ namespace n3ds
 			uint32_t getLuckyRing() const;
 			inline int getGadgetLevel(Gadget gadget) const  { return mGadgets[(int)gadget]; }		// 0 for not bought yet
 			bool buyGadget(Gadget gadget, uint64_t own);	// Or its next level
+			uint32_t getVaultSteps() const;					// Everything that was bought for the vaults: more vaults, their levels, and gadgets
 			inline bool isLuckyRingOpen(uint32_t date) const  { return mLuckyDate != date; }
 			uint32_t payLuckyRing(uint32_t date);			// Once a day
 			inline void payBonus(uint32_t rings)			{ mInterest += rings; mChanged = true; }		// From elsewhere, like Robotnik's Quiz

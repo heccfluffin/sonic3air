@@ -147,6 +147,8 @@ namespace n3ds
 				uint32 mKind = 0;
 				int mTries = 0;
 				bool mWasTold = false;
+				bool mIsRematch = false;	// Beaten in the first act, back for the second one's boss
+				uint8 mZone = 0;
 			};
 			BossVisit gBossVisit;
 			uint32 gBossDone = 0;		// In this act, the one he's done with
@@ -1751,6 +1753,8 @@ namespace n3ds
 			// again are before the blinking starts
 			void protect(int frames)
 			{
+				// The character blinks by this counter: without this bit, it isn't drawn, and it stays like that for as long as somebody holds it
+				frames |= 0x04;
 				if (emu().readMemory8(0xffffb034) < frames)
 					emu().writeMemory8(0xffffb034, (uint8)frames);
 			}
@@ -2753,7 +2757,7 @@ namespace n3ds
 					}
 					const bool wasBeaten = wawarioboss::isBeaten();
 					const bool goesOn = wawarioboss::update();
-					if (!wasBeaten && wawarioboss::isBeaten() && gBossVisit.mActive && !wawarioboss::isMoreToCome())
+					if (!wasBeaten && wawarioboss::isBeaten() && gBossVisit.mActive && !gBossVisit.mIsRematch && !wawarioboss::isMoreToCome())
 						tell(friends::PRANK_WAWARIO, friends::PrankResult::DODGED, gBossVisit.mFromId);
 					if (!goesOn)
 					{
@@ -2762,7 +2766,17 @@ namespace n3ds
 						gBossVisit.mSeen = 0;
 						gBossVisit.mTries = 0;
 						if (!wawarioboss::isMoreToCome())
-							gBossVisit = BossVisit();
+						{
+							// He comes back for the next one, until the zone is over
+							const uint16 zoneAct = wawarioboss::getShownAct();
+							if (gBossVisit.mActive && !gBossVisit.mIsRematch && (zoneAct >> 8) <= 0x0b)
+							{
+								gBossVisit.mIsRematch = true;
+								gBossVisit.mZone = (uint8)(zoneAct >> 8);
+							}
+							else if (!gBossVisit.mIsRematch)
+								gBossVisit = BossVisit();
+						}
 					}
 					return goesOn;
 				}
@@ -2772,9 +2786,18 @@ namespace n3ds
 				// With his own mode on, nobody has to send him
 				const bool isMode = features::isOn(features::Feature::WAWARIO_MODE);
 				gIsArson = false;
-				if ((!gBossVisit.mActive && !isMode) || !inLevel)
+				if (gBossVisit.mIsRematch && inLevel)
+				{
+					const uint8 zone = emu().readMemory8(0xfffffe10);
+					if (zone != gBossVisit.mZone && !(gBossVisit.mZone == 0x09 && zone == 0x16) && !(gBossVisit.mZone == 0x0b && zone == 0x17))
+						gBossVisit = BossVisit();		// Too late, that zone is over
+				}
+				const bool wasHere = (gBossDone != 0 && gBossDoneIn == 0x0601);		// Beaten in Launch Base, but he isn't gone yet
+				if ((!gBossVisit.mActive && !isMode && !wasHere) || !inLevel)
 					return false;
 				gIsArson = wawarioboss::updateArson();
+				if (!gBossVisit.mActive && !isMode)
+					return false;
 				// (In the Doomsday Zone, it's always the zone itself that does the flying, and at the end of Marble Garden, Tails does)
 				const bool getsCarried = (emu().readMemory8(0xfffffe10) == 0x0c || emu().readMemory16(0xfffffe10) == 0x0201);
 				const uint8 locks = emu().readMemory8(0xffffb02e) & (getsCarried ? 0x80 : 0xff);
@@ -2797,7 +2820,7 @@ namespace n3ds
 				if (!wawarioboss::isRunning())
 					return false;
 				if (gBossVisit.mActive && gBossDone == 0)
-					gear::showNotice(gBossVisit.mFrom, "sent you a NEW BOSS! Wawa.");
+					gear::showNotice(gBossVisit.mIsRematch ? std::string("Wawario") : gBossVisit.mFrom, gBossVisit.mIsRematch ? "is BACK! He wants a rematch. Wawa." : "sent you a NEW BOSS! Wawa.");
 				if (gBossVisit.mActive && !gBossVisit.mWasTold)
 					tell(friends::PRANK_WAWARIO, friends::PrankResult::WENT_OFF, gBossVisit.mFromId);
 				gBossVisit.mWasTold = true;
@@ -3585,6 +3608,8 @@ namespace n3ds
 			{
 				gExtra = Extra();
 				wawarioboss::stop();
+				if (inMainMenu && gBossVisit.mIsRematch)
+					gBossVisit = BossVisit();			// Nobody's there to have a rematch with
 			}
 
 			if (gAway.mActive && gAway.mComeBack && inGame)

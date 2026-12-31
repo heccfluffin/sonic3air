@@ -47,11 +47,11 @@ namespace n3ds
 		// Things from other zones; not the game's own objects either, see "N3DSMadeVisitors"
 		enum class VisitorKind : uint8_t { VINE = 0, MUSHROOM, BALLOON, BUMPER, SPIKE_BALL, MINE, FLAME, LOG, MORTAR, BOMBS, LIGHTNING, ARROWS, ICE, FIREBALL, FAN,
 			// Those that only live in one of the zones made up for this, see "N3DSMadeLocals"
-			NOTES, CYMBAL, METRONOME, DRUMBUG, HORN, PILE, SAPLING, PENGUIN, PLOW, CUSHION, AXE, CHEST, KNIGHT, CANDLE, STRIKER, JACK, MOUSE, _NUM };
+			NOTES, CYMBAL, METRONOME, DRUMBUG, HORN, SNAIL, KEYS, STAFF, PILE, SAPLING, AURORA, GATHERER, PLOW, CUSHION, AXE, CHEST, CRAB, BAT, WORM, STRIKER, JACK, MOUSE, _NUM };
 		static const int NUM_FOREIGN_KINDS = (int)VisitorKind::FAN + 1;
 		inline bool isEnemy(VisitorKind kind)
 		{
-			return (kind >= VisitorKind::METRONOME && kind <= VisitorKind::HORN) || kind == VisitorKind::PENGUIN || kind == VisitorKind::PLOW || kind == VisitorKind::KNIGHT || kind == VisitorKind::CANDLE || kind >= VisitorKind::JACK;
+			return (kind >= VisitorKind::METRONOME && kind <= VisitorKind::HORN) || (kind >= VisitorKind::AURORA && kind <= VisitorKind::PLOW) || (kind >= VisitorKind::CRAB && kind <= VisitorKind::WORM) || kind >= VisitorKind::JACK;
 		}
 		inline bool canHurt(VisitorKind kind)
 		{

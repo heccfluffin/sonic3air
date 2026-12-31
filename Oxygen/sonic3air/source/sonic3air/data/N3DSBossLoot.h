@@ -18,7 +18,7 @@ namespace n3ds
 		// Numbered after the pictures in N3DSSpyProps.h, so that both fit in the same place
 		enum Loot : uint8
 		{
-			FIRST = 180,
+			FIRST = 193,
 			FIRE0 = FIRST, FIRE1, FIRE2,			// Upwards
 			JET0, JET1, JET2,						// To the right
 			BURST0, BURST1, BURST2, BURST3, BURST4, BURST5,
@@ -47,6 +47,7 @@ namespace n3ds
 			SHIELD_BOLT0, SHIELD_BOLT1, SHIELD_BOLT2,
 			SHIELD_BUBBLE0, SHIELD_BUBBLE1, SHIELD_BUBBLE2,			// The last one is flat
 			CANNON_MOUTH,							// Its open side to the left
+			IRON_BALL,								// What Launch Base's shooter fires
 			END
 		};
 

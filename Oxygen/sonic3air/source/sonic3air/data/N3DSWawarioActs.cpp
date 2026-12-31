@@ -1322,18 +1322,25 @@ namespace n3ds
 					const Stage stage = getStage();
 					if (begins("I CAN JUGGLE! WAIT, THEY HAVE SPIKES!"))
 						fight.mRounds = 5 + stage.mMood * 2;
-					const int number = 4;
+					const int number = 3;
 					faceThem();
 					moveOnFloor(clamp((stage.mThem.x - fight.mPosition.x) * 0.02f, -1.6f, 1.6f));
 					look(((fight.mTicks / 9) & 1) ? props::WAWARIO_JUGGLE0 : props::WAWARIO_JUGGLE1);
+					const int beat = 40 - stage.mMood * 6;
+					const float SIZE = 0.62f;
 					for (int k = 0; k < number; ++k)
 					{
-						const float phase = std::fmod((float)fight.mTicks * 0.028f * stage.mHaste + (float)k / (float)number, 1.0f);
-						const Vec2f ball = fight.mPosition + Vec2f(-44.0f + 88.0f * phase, -56.0f - std::sin(phase * PI) * 72.0f) * fight.mSize;
-						put(loot::SPIKE_BALL, ball, (float)fight.mTicks * 0.15f, 0.6f);
-						touches(ball, 9.0f, 9.0f);
+						// High over his cap from one hand to the other, and then straight back in front of the belly
+						const float phase = std::fmod((float)fight.mTicks * 0.017f * stage.mHaste + (float)k / (float)number, 1.0f);
+						const bool isUp = (phase < 0.74f);
+						const float way = isUp ? phase / 0.74f : (1.0f - phase) / 0.26f;
+						const Vec2f ball = fight.mPosition + Vec2f(-46.0f + 92.0f * way, isUp ? -48.0f - std::sin(way * PI) * 92.0f : -48.0f + std::sin(way * PI) * 10.0f) * fight.mSize;
+						const float comes = saturate((float)fight.mTicks / 20.0f);
+						put(loot::SPIKE_BALL, ball, (float)fight.mTicks * 0.15f, SIZE * comes);
+						// Only up there and at his hands: what's in front of the belly is none of anybody's business
+						if (isUp && comes >= 1.0f)
+							touches(ball, 11.0f, 11.0f);
 					}
-					const int beat = 34 - stage.mMood * 6;
 					if (fight.mTicks > 40 && fight.mTicks % beat == 0)
 					{
 						if (--fight.mRounds < 0)
@@ -1342,10 +1349,129 @@ namespace n3ds
 							return;
 						}
 						playSound(0x5f);
-						const Vec2f from = at(40.0f, 70.0f);
-						Thing& thing = fling(loot::SPIKE_BALL, from, getThrow(from, stage.mThem, 42.0f, 0.18f), 0.6f, 0.18f);
+						const Vec2f from = at(46.0f, 60.0f);
+						Thing& thing = fling(loot::SPIKE_BALL, from, getThrow(from, stage.mThem, 46.0f, 0.18f), SIZE, 0.18f);
 						thing.mBounces = 1;
 						thing.mSpin = 0.2f;
+					}
+				}
+
+				// The ship had a rack of iron balls, which fell down, rolled off and burst at the wall. He's found the rack
+				void doBowling()
+				{
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("BOWLING NIGHT! YOU'RE THE PIN!"))
+					{
+						fight.mRounds = 3 + stage.mMood;
+						fight.mWay = (stage.mThem.x > stage.mMiddle) ? stage.mLeft + 6.0f : stage.mRight - 6.0f;
+						fight.mCombo = 0;
+					}
+					const bool toRight = (fight.mWay < stage.mMiddle);
+					if (fight.mPart == 0)
+					{
+						// To his lane, and a ball falls into his hand there
+						if (!runTo(fight.mWay, 6.0f))
+						{
+							lookRunning();
+							return;
+						}
+						fight.mToRight = toRight;
+						go(1);
+						return;
+					}
+					const Vec2f hand = at(46.0f, 48.0f), low = at(48.0f, 18.0f);
+					const float angle = (float)fight.mTicks * 0.05f;
+					if (fight.mPart == 1)
+					{
+						const int WAIT = 30 - stage.mMood * 5;
+						look(props::WAWARIO_BOWL0);
+						const float falls = saturate((float)fight.mPartTicks / 14.0f);
+						put(loot::IRON_BALL, Vec2f(hand.x, hand.y - (1.0f - falls * falls) * 150.0f), 0.0f);
+						if (fight.mPartTicks == 14)
+							playSound(0x5d);
+						if (fight.mPartTicks >= WAIT)
+							go((fight.mRounds == 1) ? 4 : 2);
+						return;
+					}
+					if (fight.mPart == 2)
+					{
+						// Three steps, and off it goes
+						if (fight.mPartTicks < 14)
+						{
+							look(props::WAWARIO_BOWL0);
+							moveOnFloor(getWay() * 3.4f);
+							put(loot::IRON_BALL, hand);
+							touches(hand, 14.0f, 14.0f);
+							return;
+						}
+						look(props::WAWARIO_BOWL1);
+						if (fight.mPartTicks == 14)
+						{
+							const int kind = fight.mCombo++ % 3;
+							static const char* const LINES[3] = { "STRIIIIKE! ...NOT YET?", "THE BOUNCY ONE!", "THE SLOW ONE! IT GETS WORSE!" };
+							shout(LINES[kind], 60);
+							playSound(0x4d);
+							thud(6);
+							const float speed = ((kind == 0) ? 4.8f : (kind == 1) ? 3.9f : 0.9f) * stage.mHaste;
+							const size_t before = gThings.size();
+							addDanger(Thing::Kind::ROLLS, loot::IRON_BALL, low, Vec2f(getWay() * speed, (kind == 1) ? -5.6f : 0.0f), 1.0f);
+							if (gThings.size() != before)
+							{
+								gThings.back().mBursts = true;
+								gThings.back().mSpin = (kind == 2) ? getWay() * 0.0625f : 0.0f;		// As in the ship: faster and faster
+							}
+						}
+						if (fight.mPartTicks > 58 - stage.mMood * 8)
+						{
+							--fight.mRounds;
+							go(3);
+						}
+						return;
+					}
+					if (fight.mPart == 3)
+					{
+						runTo(fight.mWay, 5.0f);
+						lookRunning();
+						if (std::fabs(fight.mWay - fight.mPosition.x) < 6.0f)
+						{
+							fight.mToRight = toRight;
+							go(1);
+						}
+						return;
+					}
+					// The last one doesn't come off his fingers
+					if (fight.mPart == 4)
+					{
+						look(props::WAWARIO_BOWL0, std::sin((float)fight.mTicks * 1.5f) * 0.05f);
+						put(loot::IRON_BALL, hand);
+						if (fight.mPartTicks == 1)
+							shout("MY FINGERS... THEY'RE STUCK...", 60);
+						if (fight.mPartTicks > 34)
+						{
+							shout("WAWAWAWAWAAAAAA!!", 70);
+							playSound(0x4d);
+							go(5);
+						}
+						return;
+					}
+					const float speed = std::min(2.0f + (float)fight.mPartTicks * 0.16f, 7.6f) * stage.mHaste;
+					moveOnFloor(getWay() * speed);
+					gLook.mIsDangerous = true;
+					gLook.mHasTrail = true;
+					look(props::WAWARIO_CURL, getWay() * angle * 6.0f, false);
+					const float turn = getWay() * angle * 6.0f;
+					const Vec2f ball = getMiddle() + Vec2f(std::cos(turn), std::sin(turn)) * (24.0f * fight.mSize);
+					put(loot::IRON_BALL, ball, turn);
+					touches(ball, 13.0f, 13.0f);
+					if (fight.mTicks % 4 == 0)
+						addPuffs(fight.mPosition, 1);
+					if (fight.mToRight ? (fight.mPosition.x > stage.mRight - 8.0f) : (fight.mPosition.x < stage.mLeft + 8.0f))
+					{
+						thud(16);
+						playSound(0x6e);
+						addStars(ball, 8);
+						finish("STRIKE! I HIT ME!");
 					}
 				}
 
@@ -2834,47 +2960,575 @@ namespace n3ds
 				// ----- And who does what
 
 				typedef Act::Finale Finale;
+				// ----- What nobody ever taught him: his own ideas, and every boss gets others
+
+				void drag(int pull)
+				{
+					EmulatorInterface& memory = EmulatorInterface::instance();
+					if (memory.readMemory8(0xffffb005) != 0x02)
+						return;
+					const uint32 speed = isOnGround() ? 0xffffb01c : 0xffffb018;
+					memory.writeMemory16(speed, (uint16)((int16)memory.readMemory16(speed) + pull));
+				}
+
+				void doSneeze()
+				{
+					// It throws him further than anything that comes out
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("AAAH... AAAAAH... PEPPER..."))
+						fight.mRounds = 2 + stage.mMood;
+					if (fight.mPart == 0)
+					{
+						faceThem();
+						moveOnFloor(0.0f);
+						look(props::WAWARIO_SNEEZE0, std::sin((float)fight.mTicks * 1.4f) * 0.07f);
+						if (fight.mPartTicks % 5 == 0)
+							add(Thing::Kind::PUFF, at(64.0f, 42.0f + roll() * 24.0f), Vec2f(-getWay() * 5.0f, 0.0f));
+						if (fight.mPartTicks > (int)(46.0f / stage.mHaste))
+						{
+							go(1);
+							shout("...TSCHAAAAWAAA!!", 50);
+							playSound(0x82);
+							thud(12);
+							const int number = 5 + stage.mMood * 2;
+							for (int k = 0; k < number; ++k)
+							{
+								const float up = -4.4f + 5.0f * (float)k / (float)(number - 1);
+								Thing& thing = fling(props::GEAR_BUBBLE, at(36.0f, 40.0f), Vec2f(getWay() * (3.2f + roll() * 1.6f), up), 0.45f + roll() * 0.4f, 0.07f);
+								thing.mBreaks = true;
+								thing.mBounces = 1;
+							}
+						}
+						return;
+					}
+					look(props::WAWARIO_SNEEZE1);
+					const float speed = std::max(9.0f - (float)fight.mPartTicks * 0.32f, 0.0f);
+					fight.mPosition.x = clamp(fight.mPosition.x - getWay() * speed, stage.mLeft, stage.mRight);
+					moveOnFloor(0.0f);
+					if (speed > 2.0f && fight.mPartTicks % 3 == 0)
+						addPuffs(fight.mPosition, 1);
+					if (fight.mPartTicks > 40)
+					{
+						if (--fight.mRounds > 0)
+						{
+							shout("AAH... ANOTHER ONE...", 50);
+							go(0);
+						}
+						else
+							finish("BLESS ME. SOMEBODY. PLEASE.");
+					}
+				}
+
+				void doNap()
+				{
+					// Out like a light. But when he breathes in, everything comes along
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("NAP TIME! DON'T TOUCH THE BUBBLE!"))
+						fight.mRounds = 3 + stage.mMood;
+					if (fight.mPart < 100)
+					{
+						const int breath = 58 - stage.mMood * 8;
+						const bool in = (fight.mPart & 1) == 0;
+						const float way = saturate((float)fight.mPartTicks / (float)breath);
+						moveOnFloor(clamp(stage.mMiddle - fight.mPosition.x, -3.0f, 3.0f));
+						look((in == (way > 0.4f)) ? props::WAWARIO_NAP1 : props::WAWARIO_NAP0);
+						const float before = 0.30f + 0.22f * (float)(fight.mPart / 2);
+						const float size = in ? before - 0.12f * way : before - 0.12f + 0.34f * way;
+						const Vec2f bubble = at(12.0f, 46.0f) + Vec2f(getWay() * 17.0f * size, -6.0f * size) * fight.mSize;
+						put(props::GEAR_BUBBLE, bubble, 0.0f, size);
+						if (fight.mTicks > 30)
+						{
+							const float side = (stage.mThem.x < fight.mPosition.x) ? 1.0f : -1.0f;
+							drag((int)(side * (in ? 13.0f + 2.0f * (float)stage.mMood : -17.0f)));
+							if (fight.mTicks % 7 == 0)
+								add(Thing::Kind::PUFF, fight.mPosition + Vec2f(-side * (in ? 150.0f : 30.0f), -10.0f - roll() * 50.0f), Vec2f(side * (in ? 9.0f : -9.0f), 0.0f));
+						}
+						if (fight.mPartTicks == 1)
+						{
+							shout(in ? "ZZZ... HRRRNNNK..." : "...WAWAWAWAWA... ZZZ", breath);
+							playSound(in ? 0x5f : 0x43);
+							if (!in)
+							{
+								for (int k = 0; k < 2 + stage.mMood; ++k)
+								{
+									Thing& thing = fling(props::GEAR_BUBBLE, bubble, Vec2f(((k & 1) ? 1.0f : -1.0f) * (1.2f + roll() * 1.4f), -0.8f - roll()), 0.55f);
+									thing.mBreaks = true;
+									thing.mHoming = 0.03f;
+									thing.mStays = 170;
+								}
+							}
+						}
+						if (fight.mPartTicks >= breath)
+						{
+							if (!in && --fight.mRounds <= 0)
+							{
+								shout("MAMA, I'M FLYING...", 60);
+								go(100);
+								fight.mSpeed = Vec2f(0.0f, -0.4f);
+							}
+							else
+								go(fight.mPart + 1);
+						}
+						return;
+					}
+					if (fight.mPart == 100)
+					{
+						// By now, it's bigger than he is
+						look(props::WAWARIO_NAP1, std::sin((float)fight.mPartTicks * 0.08f) * 0.12f);
+						fight.mSpeed.y = std::max(fight.mSpeed.y - 0.04f, -2.2f);
+						fight.mPosition.y += fight.mSpeed.y;
+						put(props::GEAR_BUBBLE, at(6.0f, 96.0f), 0.0f, 1.9f);
+						if (fight.mPosition.y < stage.mTop + 128.0f || fight.mPartTicks > 90)
+						{
+							shout("POP!", 40);
+							playSound(0x5d);
+							addStars(at(6.0f, 96.0f), 9);
+							fight.mSpeed = Vec2f(0.0f, -1.5f);
+							go(101);
+						}
+						return;
+					}
+					look((fight.mPartTicks < 16) ? props::WAWARIO_OUCH : props::WAWARIO_BUTT0);
+					gLook.mIsDangerous = (fight.mPartTicks >= 16);
+					if (fight.mPartTicks < 16)
+						return;							// Nobody falls before he's looked down
+					fight.mSpeed.y += 0.6f;
+					fight.mPosition.y += fight.mSpeed.y;
+					if (fight.mPosition.y >= stage.mFloor)
+					{
+						fight.mPosition.y = stage.mFloor;
+						thud(16);
+						addPuffs(fight.mPosition, 6);
+						add(Thing::Kind::WAVE, fight.mPosition, Vec2f(3.6f, 0.0f));
+						add(Thing::Kind::WAVE, fight.mPosition, Vec2f(-3.6f, 0.0f));
+						finish("GOOD MORNING! WHO PUT THE FLOOR THERE?");
+					}
+				}
+
+				void doOpera()
+				{
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("MI MI MI... WA WA WA..."))
+						fight.mRounds = 2 + stage.mMood;
+					faceThem();
+					moveOnFloor(clamp(((stage.mThem.x > stage.mMiddle) ? stage.mLeft + 40.0f : stage.mRight - 40.0f) - fight.mPosition.x, -2.0f, 2.0f));
+					if (fight.mPart == 0)
+					{
+						// The high ones float, up and down
+						look(props::WAWARIO_OPERA0, std::sin((float)fight.mTicks * 0.16f) * 0.10f);
+						const int beat = 19 - stage.mMood * 3;
+						if (fight.mPartTicks > 30 && fight.mPartTicks % beat == 0)
+						{
+							static const uint8 SCALE[4] = { 0x33, 0x35, 0x34, 0x35 };
+							const int note = fight.mPartTicks / beat;
+							playSound(SCALE[note & 3]);
+							Thing& thing = fling((note & 1) ? props::GEAR_NOTE0 : props::GEAR_NOTE1, at(34.0f, 44.0f), Vec2f(getWay() * 2.4f * stage.mHaste, (note & 1) ? -1.3f : 0.1f), 1.0f);
+							thing.mHoming = 0.028f;
+							thing.mBreaks = true;
+							thing.mStays = 200;
+						}
+						if (fight.mPartTicks > beat * 6)
+						{
+							go(1);
+							shout("...FIGAROOOOOOOWAAAAAAA!!", 80);
+							playSound(0x82);
+						}
+						return;
+					}
+					// And that one breaks the ceiling
+					look(props::WAWARIO_OPERA1, std::sin((float)fight.mTicks * 2.2f) * 0.04f);
+					gFight.mShake = std::max(gFight.mShake, 3);
+					if (fight.mPartTicks % 12 == 1)
+						drop(gAct->mFalling, stage.mThem.x + ((fight.mPartTicks % 24 == 1) ? 0.0f : (roll() - 0.5f) * 240.0f));
+					if (fight.mPartTicks % 4 == 0)
+						add(Thing::Kind::PUFF, at(26.0f, 46.0f), Vec2f(getWay() * 7.0f, (roll() - 0.5f) * 4.0f));
+					if (fight.mPartTicks > 76)
+					{
+						if (--fight.mRounds > 0)
+							go(0);
+						else
+							finish("BRAVO! ENCORE! ...FLOWERS? NO?");
+					}
+				}
+
+				void doTantrum()
+				{
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("IT'S NOT FAIR! I WANT TO WIN!"))
+						fight.mRounds = 9 + stage.mMood * 3;
+					moveOnFloor(0.0f);
+					const int beat = 21 - stage.mMood * 3;
+					const bool other = ((fight.mTicks / beat) & 1) != 0;
+					look(other ? props::WAWARIO_TANTRUM0 : props::WAWARIO_TANTRUM1, 0.0f, false);
+					// Both eyes, like a fountain
+					if (fight.mTicks % 10 == 0)
+					{
+						Thing& thing = fling(props::GEAR_BUBBLE, fight.mPosition + Vec2f(((fight.mTicks / 10) & 1) ? 12.0f : -12.0f, -50.0f), Vec2f((((fight.mTicks / 10) & 1) ? 1.0f : -1.0f) * (1.0f + roll() * 2.6f), -4.2f), 0.32f, 0.16f);
+						thing.mBreaks = true;
+					}
+					if (fight.mTicks > 30 && fight.mTicks % beat == 0)
+					{
+						thud(8);
+						const float side = other ? 1.0f : -1.0f;
+						addPuffs(fight.mPosition + Vec2f(side * 34.0f, 0.0f), 2);
+						if (fight.mRounds % 2 == 0)
+							add(Thing::Kind::WAVE, fight.mPosition + Vec2f(side * 34.0f, 0.0f), Vec2f(side * (3.0f + 0.4f * (float)stage.mMood), 0.0f));
+						if (fight.mRounds % 4 == 1)
+						{
+							static const char* const LINES[4] = { "NO! NO! NO!", "I'M TELLING MY MOTHER!", "WAAAAAAAH!", "I DIDN'T EVEN WANT TO WIN!" };
+							shoutAny(LINES, 50);
+							drop(gAct->mFalling, stage.mThem.x);
+						}
+						if (--fight.mRounds <= 0)
+							finish("I'M NOT CRYING! IT'S GARLIC!");
+					}
+				}
+
+				void doSumo()
+				{
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("SUMO! I ATE FOR THIS ALL MY LIFE!"))
+						fight.mRounds = 3 + stage.mMood;
+					if (fight.mPart < 100)
+					{
+						// One leg up, as high as it goes. It doesn't go high
+						const int beat = 46 - stage.mMood * 7;
+						const bool other = (fight.mPart & 1) != 0;
+						if (fight.mPartTicks < beat - 6)
+							look(other ? props::WAWARIO_SUMO2 : props::WAWARIO_SUMO1, 0.0f, false);
+						else
+							look(props::WAWARIO_SUMO0, 0.0f, false);
+						if (fight.mPartTicks < beat - 6)
+							moveOnFloor(clamp(stage.mThem.x - fight.mPosition.x, -0.9f, 0.9f) * stage.mHaste);
+						if (fight.mPartTicks == beat - 6)
+						{
+							thud(13);
+							const float side = other ? -1.0f : 1.0f;
+							addPuffs(fight.mPosition + Vec2f(side * 30.0f, 0.0f), 4);
+							add(Thing::Kind::WAVE, fight.mPosition + Vec2f(30.0f, 0.0f), Vec2f(3.0f, 0.0f));
+							add(Thing::Kind::WAVE, fight.mPosition + Vec2f(-30.0f, 0.0f), Vec2f(-3.0f, 0.0f));
+						}
+						if (fight.mPartTicks > beat + 8)
+						{
+							if (--fight.mRounds <= 0)
+							{
+								faceThem();
+								shout("HAKKE-WAWAWA!!", 60);
+								go(100);
+							}
+							else
+								go(fight.mPart + 1);
+						}
+						return;
+					}
+					// Belly first, with both hands in front
+					if (fight.mPartTicks < 26)
+					{
+						look(props::WAWARIO_SUMO0, 0.0f, false);
+						return;
+					}
+					look(((fight.mTicks / 3) & 1) ? props::WAWARIO_ZOMBIE0 : props::WAWARIO_ZOMBIE1);
+					gLook.mIsDangerous = true;
+					gLook.mHasTrail = true;
+					moveOnFloor(getWay() * std::min(2.0f + (float)(fight.mPartTicks - 26) * 0.25f, 8.0f) * stage.mHaste);
+					if (fight.mTicks % 5 == 0)
+						addPuffs(fight.mPosition, 1);
+					if (fight.mToRight ? (fight.mPosition.x > stage.mRight - 12.0f) : (fight.mPosition.x < stage.mLeft + 12.0f))
+					{
+						thud(16);
+						finish("I PUSHED THE WALL OUT! I WIN! ...NO?");
+					}
+				}
+
+				void doButtons()
+				{
+					// Every day after lunch
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("I SHOULDN'T HAVE EATEN THE PLATE."))
+						fight.mRounds = 4 + stage.mMood;
+					faceThem();
+					moveOnFloor(0.0f);
+					const int beat = 44 - stage.mMood * 7;
+					if (fight.mTicks < 30)
+					{
+						look(props::WAWARIO_BELLY0);
+						return;
+					}
+					if (fight.mPartTicks >= beat)
+						go(0);
+					const bool popped = (fight.mPartTicks < 12 && fight.mPart == 0 && fight.mCombo == 0x77);
+					look((popped || fight.mPartTicks < 14) ? props::WAWARIO_BELLY0 : props::WAWARIO_BELLY1, (fight.mPartTicks > beat - 18) ? std::sin((float)fight.mTicks * 1.9f) * 0.05f : 0.0f);
+					if (fight.mPartTicks == beat - 1)
+					{
+						const Vec2f from = at(28.0f, 34.0f);
+						Thing& thing = fling(props::GEAR_BUTTON, from, getAim(from, stage.mThem, 5.2f * stage.mHaste), 1.0f, 0.10f);
+						thing.mBounces = 3;
+						thing.mSpin = 0.5f;
+						if (stage.mMood > 0)
+						{
+							Thing& another = fling(props::GEAR_BUTTON, from, Vec2f(getWay() * 2.4f, -5.0f), 1.0f, 0.18f);
+							another.mBounces = 3;
+							another.mSpin = -0.5f;
+						}
+						playSound(0x5d);
+						addStars(from, 4);
+						if (--fight.mRounds <= 0)
+							finish("THAT WAS THE LAST ONE. DON'T LOOK DOWN.");
+					}
+				}
+
+				void doDisco()
+				{
+					// Whoever doesn't dance has to pay
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("DISCO FLOOR! ONLY DARK TILES ARE FREE!", 90))
+						fight.mRounds = 4 + stage.mMood;
+					const int TILES = 6;
+					const float width = (stage.mRight - stage.mLeft + 48.0f) / (float)TILES;
+					moveOnFloor(clamp(stage.mMiddle - fight.mPosition.x, -3.0f, 3.0f));
+					look(((fight.mTicks / 9) & 1) ? props::WAWARIO_DISCO0 : props::WAWARIO_DISCO1, 0.0f, false);
+					const float ball = std::min((float)fight.mTicks * 1.6f, 46.0f);
+					put(loot::BLACK_BALL, Vec2f(stage.mMiddle, stage.mTop + ball - 8.0f), (float)fight.mTicks * 0.05f, 0.8f);
+					static const Color COLORS[4] = { Color(1.0f, 0.29f, 0.71f), Color(0.29f, 0.86f, 1.0f), Color(1.0f, 0.86f, 0.14f), Color(0.43f, 1.0f, 0.29f) };
+					for (int k = 0; k < 7; ++k)
+					{
+						// What the ball throws around in the room doesn't hurt
+						const float angle = (float)fight.mTicks * 0.03f + (float)k * 0.9f;
+						drawLight(Vec2f(stage.mMiddle + std::cos(angle) * 170.0f, stage.mTop + 90.0f + std::sin(angle * 1.7f) * 50.0f), 2.5f, COLORS[k & 3]);
+					}
+					const int beat = 74 - stage.mMood * 9;
+					if (fight.mTicks < 50)
+						return;
+					if (fight.mPart == 0 || fight.mPartTicks > beat)
+					{
+						if (fight.mPart != 0 && --fight.mRounds <= 0)
+						{
+							finish("I DANCED MY SHOES HOT! OW! OW!");
+							return;
+						}
+						// Some of them, never all. And never the same ones twice in a row
+						static const uint8 PATTERNS[6] = { 0x15, 0x2a, 0x33, 0x1e, 0x2d, 0x36 };
+						int next = dice(6);
+						if (PATTERNS[next] == (uint8)fight.mCombo)
+							next = (next + 1) % 6;
+						fight.mCombo = PATTERNS[next];
+						go(1 + (fight.mPart & 1));
+						return;
+					}
+					const bool isHot = (fight.mPartTicks > beat - 18);
+					const bool isShown = isHot || ((fight.mPartTicks / 6) & 1) == 0;
+					if (fight.mPartTicks == beat - 17)
+					{
+						playSound(0x79);
+						gFight.mShake = std::max(gFight.mShake, 4);
+					}
+					for (int k = 0; k < TILES; ++k)
+					{
+						if (((fight.mCombo >> k) & 1) == 0 || !isShown)
+							continue;
+						const float left = stage.mLeft - 24.0f + width * (float)k;
+						const float floor = getFloor(clamp(left + width * 0.5f, stage.mLeft, stage.mRight));
+						Color color = COLORS[(k + fight.mPart) & 3];
+						color.a = isHot ? 0.85f : 0.45f;
+						const float high = isHot ? 40.0f : 5.0f;
+						drawGlow(Vec2f(left + 2.0f, floor - high), Vec2f(width - 4.0f, high), color, 1);
+						if (isHot && stage.mThem.x > left + 4.0f && stage.mThem.x < left + width - 4.0f && stage.mThem.y + 14.0f > floor - high && fight.mPartTicks < beat - 2)
+							hurt(left + width * 0.5f);
+					}
+				}
+
+				void doChorusLine()
+				{
+					// Four of him, arm in arm. Only one of them can be hit, and it's never the one with the best kick
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					const int NUM = 4;
+					static const float APART = 84.0f;
+					if (begins("AND ONE, AND TWO, AND WAWAWA!"))
+					{
+						fight.mRounds = 2 + stage.mMood / 2;
+						fight.mCombo = dice(NUM);
+						fight.mToRight = (stage.mThem.x > stage.mMiddle);
+						fight.mWay = fight.mToRight ? stage.mLeft - 60.0f : stage.mRight + 60.0f;
+						addPuffs(fight.mPosition, 6);
+					}
+					fight.mWay += getWay() * (2.0f + 0.35f * (float)stage.mMood);
+					const int step = (fight.mTicks / 4) % 17;
+					if (fight.mTicks % 34 == 0)
+						playSound(0x33);
+					const uint8 picture = (uint8)(props::WAWARIO_LINE0 + step);
+					for (int k = 0; k < NUM; ++k)
+					{
+						Vec2f here(fight.mWay - getWay() * APART * (float)k, 0.0f);
+						here.y = getFloor(clamp(here.x, stage.mLeft, stage.mRight));
+						if (k == fight.mCombo)
+						{
+							fight.mPosition = here;
+							look(picture, 0.0f, false);
+							continue;
+						}
+						put(picture, here, 0.0f, 1.0f, false, false, Color(0.86f, 0.86f, 1.0f, 0.86f));
+						if (!isAttacking())
+							touches(here + Vec2f(0.0f, -26.0f * fight.mSize), 11.0f, 18.0f);
+					}
+					const float last = fight.mWay - getWay() * APART * (float)(NUM - 1);
+					if (fight.mToRight ? (last > stage.mRight + 60.0f) : (last < stage.mLeft - 60.0f))
+					{
+						if (--fight.mRounds > 0)
+						{
+							fight.mCombo = (fight.mCombo + 1 + dice(NUM - 1)) % NUM;
+							fight.mToRight = !fight.mToRight;
+							fight.mWay = fight.mToRight ? stage.mLeft - 60.0f : stage.mRight + 60.0f;
+							shout("OTHER LEG! NO, THE OTHER ONE!", 60);
+							return;
+						}
+						fight.mToRight = !fight.mToRight;
+						fight.mPosition = Vec2f(fight.mToRight ? stage.mLeft : stage.mRight, stage.mFloor);
+						finish("THE OTHERS WANT TO GET PAID NOW.");
+					}
+				}
+
+				void doRobot()
+				{
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("BEEP. BOOP. I AM. A TOASTER."))
+						fight.mRounds = 9 + stage.mMood * 3;
+					const int beat = 22 - stage.mMood * 3;
+					const int now = fight.mTicks % beat;
+					const int step = fight.mTicks / beat;
+					look((step & 1) ? props::WAWARIO_ROBOT0 : props::WAWARIO_ROBOT1);
+					if (now < 5 && step > 0)
+						moveOnFloor(getWay() * 6.4f * stage.mHaste);
+					if (now == 0 && fight.mTicks > 1)
+					{
+						playSound((step & 1) ? 0x33 : 0x5b);
+						if (step % 3 == 0)
+							faceThem();
+						if (step % 3 == 2)
+						{
+							static const char* const LINES[4] = { "PUNCH. EXE.", "INSERT. BREAD.", "ERROR. 404. BRAIN.", "PLEASE. RATE. MY. PUNCH." };
+							shoutAny(LINES, 46);
+							Thing& thing = fling(props::GEAR_BIGFIST, at(40.0f, 38.0f), Vec2f(getWay() * 6.6f * stage.mHaste, 0.0f), 0.8f);
+							thing.mTurnsBack = true;
+							thing.mPointsAhead = true;
+							thing.mStays = 120;
+							playSound(0x4d);
+						}
+						if (--fight.mRounds <= 0)
+							finish("BATTERY. LOW. WAWAaaaa...");
+					}
+				}
+
+				void doSneak()
+				{
+					// On his toes. They can hear those in the next zone
+					Fight& fight = gFight;
+					const Stage stage = getStage();
+					if (begins("SHHH! I'M NOT HERE! KEEP WALKING!"))
+						fight.mRounds = 2 + stage.mMood / 2;
+					if (fight.mPart == 0)
+					{
+						const float side = (EmulatorInterface::instance().readMemory8(0xffffb02a) & 0x01) ? 1.0f : -1.0f;
+						const float aim = clamp(stage.mThem.x + side * 58.0f, stage.mLeft, stage.mRight);
+						runTo(aim, ((fight.mTicks / 12) & 1) ? 3.4f * stage.mHaste : 0.6f);
+						if (std::fabs(aim - fight.mPosition.x) < 8.0f)
+							faceThem();
+						look(((fight.mTicks / 12) & 1) ? props::WAWARIO_SNEAK0 : props::WAWARIO_SNEAK1);
+						gLook.mColor = Color(1.0f, 1.0f, 1.0f, 0.42f);
+						gLook.mIsSafe = (fight.mPartTicks < 20);
+						if (fight.mTicks % 24 == 0)
+						{
+							playSound(0x5d);
+							addPuffs(fight.mPosition, 1);
+						}
+						if (fight.mPartTicks > (int)(96.0f / stage.mHaste))
+						{
+							faceThem();
+							go(1);
+						}
+						return;
+					}
+					if (fight.mPartTicks < 12)
+					{
+						look(props::WAWARIO_INHALE);
+						return;
+					}
+					look(((fight.mTicks / 3) & 1) ? props::WAWARIO_SHOUT0 : props::WAWARIO_SHOUT1);
+					if (fight.mPartTicks == 12)
+					{
+						shout("BOOOOO! WAWA!", 46);
+						playSound(0x82);
+						thud(12);
+						const int number = 7 + stage.mMood * 2;
+						for (int k = 0; k < number; ++k)
+						{
+							const float angle = -PI * (float)k / (float)(number - 1);
+							Thing& thing = fling((k & 1) ? props::GEAR_NOTE0 : props::THROWN_GARLIC, getMiddle(), Vec2f(std::cos(angle), std::sin(angle)) * 3.4f, 0.8f);
+							thing.mBreaks = true;
+						}
+					}
+					if (fight.mPartTicks > 46)
+					{
+						if (--fight.mRounds > 0)
+						{
+							shout("OKAY, NOW I'M REALLY NOT HERE!", 60);
+							go(0);
+						}
+						else
+							finish("I SCARED SOMEBODY! ...IT WAS ME.");
+					}
+				}
+
+
 				#define OWN(function)	{ &function, Move::ACTS }
 				#define LIKE(move)		{ nullptr, Move::move }
 				#define NONE			{ nullptr, Move::GONE }
 
 				const Act ACTS[] =
 				{
-					{ 0x0000, 0, 0, "the human flamethrower",						"FIRE? I EAT FIRE! AND BURP IT!",		Finale::MEGA,	false,	loot::BOMB,	loot::LOG,			{ OWN(doBurpJet), LIKE(BREATHES), LIKE(BLAZES), NONE } },
-					{ 0x0001, 0, 0, "his own cannonball",							"BOATS? BOMBS? I'M BOTH!",				Finale::MEGA,	false,	loot::BOMB,	loot::LOG,			{ OWN(doCannon), OWN(doBombRun), LIKE(BREATHES), NONE } },
-					{ 0x0100, 0, 0, "the washing machine",							"WHO NEEDS A FAN? I SPIN MYSELF!",		Finale::MEGA,	false,	props::THROWN_GARLIC,	loot::SPIKE_BALL,	{ LIKE(VORTEX), OWN(doGeysers), NONE, NONE } },
-					{ 0x0101, 0, 0, "captain of the rubber duck",					"IT'S BATH TIME! THE DUCK SAID SO!",	Finale::MEGA,	false,	props::THROWN_GARLIC,	loot::SPIKE_BALL,	{ OWN(doRubberDuck), OWN(doBigWave), OWN(doGeysers), NONE } },
-					{ 0x0200, 0, 0, "head like a brick, brain, too",				"DRILLS ARE FOR WIMPS! I USE MY FACE!",	Finale::POCKET,	false,	loot::ROCK,	loot::ROCK,		{ OWN(doHeadbutts), LIKE(DIGS), NONE, NONE } },
-					{ 0x0201, 0, 0, "wears a drill to dinner",						"NICE DRILL! IT'S MY HAT NOW!",			Finale::MEGA,	false,	loot::ROCK,	loot::ROCK,		{ OWN(doDrillHat), OWN(doHelicopter), NONE, NONE } },
-					{ 0x0300, 0, 0, "the pinball with a moustache",					"I'M THE BALL! 9000 POINTS!",			Finale::POCKET,	false,	loot::BUMPER0,	loot::BUMPER0,		{ LIKE(PINBALLS), OWN(doSlots), OWN(doSpinningTop), NONE } },
-					{ 0x0301, 0, 0, "9000 volts and no idea",						"I LICKED THE SOCKET! TWICE!",			Finale::GOLDEN,	false,	loot::BUMPER0,	loot::BUMPER0,		{ OWN(doStatic), OWN(doMagnet), LIKE(PINBALLS), NONE } },
-					{ 0x0400, 0, 0, "gravity's worst customer",						"CEILINGS ARE JUST SHY FLOORS!",		Finale::POCKET,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ LIKE(LAPS), OWN(doMissiles), NONE, NONE } },
-					{ 0x0401, 0x06fd00, 0x0705e9, "laser eyes, no glasses",			"PEW PEW! THAT'S ME DOING THAT!",		Finale::MEGA,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ OWN(doLaserEyes), OWN(doMissiles), NONE, NONE } },
-					{ 0x0401, 0, 0, "the prize in the claw machine",				"THAT CLAW NEVER LETS ME WIN!",			Finale::MEGA,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ OWN(doClaw), OWN(doMissiles), OWN(doLaserEyes), NONE } },
-					{ 0x0500, 0, 0, "the snowball's brain",							"IT'S COLD! I'LL WEAR THE SNOW!",		Finale::MEGA,	false,	loot::CRYSTAL,	loot::SNOW,		{ OWN(doSnowball), OWN(doSnowballFight), NONE, NONE } },
-					{ 0x0501, 0x071100, 0x071bcd, "the snowball's brain",			"IT'S COLD! I'LL WEAR THE SNOW!",		Finale::MEGA,	false,	loot::CRYSTAL,	loot::SNOW,		{ OWN(doSnowball), OWN(doSnowballFight), NONE, NONE } },
-					{ 0x0501, 0, 0, "world champion on ice, he says",				"FREEZE! NO, REALLY! IT'S FREEZING!",	Finale::POCKET,	false,	loot::CRYSTAL,	loot::SNOW,		{ OWN(doIceSkates), OWN(doIceBreath), LIKE(QUAKES), NONE } },
-					{ 0x0600, 0, 0, "bert, berta and wawa",							"TWO HAMMERS? I HAVE TWO HANDS!",		Finale::MEGA,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ OWN(doHammerWhirl), OWN(doHammerTime), NONE, NONE } },
-					{ 0x0601, 0x0738d0, 0x073fff, "the juggler with no fear",		"CATCH! NO? THEN I'LL CATCH!",			Finale::POCKET,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ OWN(doJuggling), LIKE(BOWLS), NONE, NONE } },
-					{ 0x0601, 0x072000, 0x0738cf, "a rocket with a belly",			"I'M A BEAM! LOOK HOW I'M BEAMING!",		Finale::GOLDEN,	false,	loot::BOMB,	loot::SPIKE_BALL,	{ OWN(doLaserEyes), OWN(doBombRun), LIKE(ORBITS), NONE } },
-					{ 0x0601, 0, 0, "arms like tree trunks, one of them",			"BIG ARMS? LOOK AT THIS ONE!",			Finale::MEGA,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ OWN(doRocketFist), OWN(doPileDriver), LIKE(WINDS_UP), NONE } },
-					{ 0x0700, 0, 0, "lumberjack of the year",						"TIMBERRRR! WHAT'S A TIMBER?",			Finale::MEGA,	false,	loot::LOG,		loot::LOG,			{ OWN(doTreeTower), OWN(doAxeThrow), LIKE(BOWLS), NONE } },
-					{ 0x0701, 0, 0, "the weatherman",								"NOW THE FORECAST: WAWA! ALL DAY!",		Finale::GOLDEN,	false,	loot::LOG,		loot::LOG,			{ OWN(doPoppins), OWN(doWindyRun), NONE, NONE } },
-					{ 0x0800, 0, 0, "the mummy's boy",								"I FOUND SAND IN PLACES!",				Finale::MEGA,	false,	loot::ROCK,	loot::ROCK,		{ OWN(doMummy), LIKE(DIGS), NONE, NONE } },
-					{ 0x0801, 0, 0, "the mummy's boy",								"I'M WRAPPED UP! IT'S 2-PLY!",			Finale::MEGA,	false,	loot::ROCK,	loot::ROCK,		{ OWN(doMummy), OWN(doGhosts), LIKE(DIGS), NONE } },
-					{ 0x0900, 0, 0, "too hot to handle",							"THE FLOOR IS LAVA! I MADE IT LAVA!",	Finale::MEGA,	false,	loot::FIREBALL,	loot::FIREBALL,		{ OWN(doHotPotato), OWN(doBigHands), LIKE(BLAZES), NONE } },
-					{ 0x1600, 0, 0, "the lava surfer",								"I'M NOT SWEATING! I'M MELTING!",		Finale::GOLDEN,	false,	loot::FIREBALL,	loot::FIREBALL,		{ OWN(doLavaSurf), OWN(doVolcano), NONE, NONE } },
-					{ 0x1601, 0, 0, "the treasure hunter",							"SHINY! MINE! ALL MINE!",				Finale::GOLDEN,	false,	props::THROWN_COIN0,	loot::SPIKE_BALL,	{ OWN(doMagnet), OWN(doRoyalOrder), OWN(doRocketFist), NONE } },
-					{ 0x0a00, 0x07a200, 0x07a6a5, "a ball on a chain",				"GREEN HILLS! I WASN'T INVITED!",		Finale::POCKET,	false,	loot::SPIKE_BALL,	loot::RED_BALL1,	{ OWN(doWreckingBall), LIKE(BOWLS), NONE, NONE } },
-					{ 0x0a00, 0x07a6a6, 0x07b287, "father of seven",				"METROPOLIS? I CAN'T EVEN SPELL IT!",	Finale::POCKET,	false,	loot::SPIKE_BALL,	loot::RED_BALL1,	{ OWN(doLittleOnes), LIKE(CROWD), NONE, NONE } },
-					{ 0x0a00, 0, 0, "wawa sonic (it's a bucket)",					"METAL SONIC? MORE LIKE MEATBALL SONIC!",	Finale::GOLDEN,	false,	props::THROWN_COIN0,	loot::SPIKE_BALL,	{ OWN(doMetalDash), OWN(doMetalSparks), LIKE(BLINKS), NONE } },
+					{ 0x0000, 0, 0, "the human flamethrower",						"FIRE? I EAT FIRE! AND BURP IT!",		Finale::MEGA,	false,	loot::BOMB,	loot::LOG,			{ OWN(doBurpJet), LIKE(BREATHES), OWN(doSneeze), LIKE(BLAZES), NONE, NONE } },
+					{ 0x0001, 0, 0, "his own cannonball",							"BOATS? BOMBS? I'M BOTH!",				Finale::MEGA,	false,	loot::BOMB,	loot::LOG,			{ OWN(doCannon), OWN(doBombRun), OWN(doButtons), LIKE(BREATHES), OWN(doChorusLine), NONE } },
+					{ 0x0100, 0, 0, "the washing machine",							"WHO NEEDS A FAN? I SPIN MYSELF!",		Finale::MEGA,	false,	props::THROWN_GARLIC,	loot::SPIKE_BALL,	{ LIKE(VORTEX), LIKE(ORBITS), OWN(doNap), NONE, NONE, NONE } },
+					{ 0x0101, 0, 0, "captain of the rubber duck",					"IT'S BATH TIME! THE DUCK SAID SO!",	Finale::MEGA,	false,	props::THROWN_GARLIC,	loot::SPIKE_BALL,	{ OWN(doRubberDuck), OWN(doBigWave), OWN(doOpera), OWN(doGeysers), LIKE(VORTEX), NONE } },
+					{ 0x0200, 0, 0, "head like a brick, brain, too",				"DRILLS ARE FOR WIMPS! I USE MY FACE!",	Finale::POCKET,	false,	loot::ROCK,	loot::ROCK,		{ OWN(doHeadbutts), LIKE(DIGS), OWN(doTantrum), LIKE(QUAKES), NONE, NONE } },
+					{ 0x0201, 0, 0, "wears a drill to dinner",						"NICE DRILL! IT'S MY HAT NOW!",			Finale::MEGA,	false,	loot::ROCK,	loot::ROCK,		{ OWN(doDrillHat), OWN(doHelicopter), OWN(doSneeze), LIKE(DIGS), NONE, NONE } },
+					{ 0x0300, 0, 0, "the pinball with a moustache",					"I'M THE BALL! 9000 POINTS!",			Finale::POCKET,	false,	loot::BUMPER0,	loot::BUMPER0,		{ LIKE(PINBALLS), OWN(doDisco), OWN(doSpinningTop), OWN(doSlots), NONE, NONE } },
+					{ 0x0301, 0, 0, "9000 volts and no idea",						"I LICKED THE SOCKET! TWICE!",			Finale::GOLDEN,	false,	loot::BUMPER0,	loot::BUMPER0,		{ OWN(doStatic), OWN(doMagnet), OWN(doChorusLine), LIKE(PINBALLS), NONE, NONE } },
+					{ 0x0400, 0, 0, "gravity's worst customer",						"CEILINGS ARE JUST SHY FLOORS!",		Finale::POCKET,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ LIKE(LAPS), OWN(doWreckingBall), OWN(doRobot), OWN(doMissiles), NONE, NONE } },
+					{ 0x0401, 0x06fd00, 0x0705e9, "laser eyes, no glasses",			"PEW PEW! THAT'S ME DOING THAT!",		Finale::MEGA,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ OWN(doLaserEyes), OWN(doMissiles), OWN(doSneak), NONE, NONE, NONE } },
+					{ 0x0401, 0, 0, "the prize in the claw machine",				"THAT CLAW NEVER LETS ME WIN!",			Finale::MEGA,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ OWN(doClaw), OWN(doMissiles), OWN(doButtons), OWN(doLaserEyes), NONE, NONE } },
+					{ 0x0500, 0, 0, "the snowball's brain",							"IT'S COLD! I'LL WEAR THE SNOW!",		Finale::MEGA,	false,	loot::CRYSTAL,	loot::SNOW,		{ OWN(doSnowball), LIKE(ORBITS), OWN(doSneeze), OWN(doSnowballFight), NONE, NONE } },
+					{ 0x0501, 0x071100, 0x071bcd, "the snowball's brain",			"IT'S COLD! I'LL WEAR THE SNOW!",		Finale::MEGA,	false,	loot::CRYSTAL,	loot::SNOW,		{ OWN(doSnowball), LIKE(ORBITS), OWN(doSneeze), OWN(doSnowballFight), NONE, NONE } },
+					{ 0x0501, 0, 0, "world champion on ice, he says",				"FREEZE! NO, REALLY! IT'S FREEZING!",	Finale::POCKET,	false,	loot::CRYSTAL,	loot::SNOW,		{ OWN(doIceSkates), OWN(doIceBreath), OWN(doOpera), LIKE(QUAKES), NONE, NONE } },
+					{ 0x0600, 0, 0, "bert, berta and wawa",							"TWO HAMMERS? I HAVE TWO HANDS!",		Finale::MEGA,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ OWN(doHammerWhirl), OWN(doHammerTime), OWN(doRobot), LIKE(WINDS_UP), NONE, NONE } },
+					{ 0x0601, 0x0738d0, 0x073fff, "the juggler with no fear",		"CATCH! NO? THEN I'LL CATCH!",			Finale::POCKET,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ OWN(doBowling), OWN(doJuggling), OWN(doTantrum), NONE, NONE, NONE } },
+					{ 0x0601, 0x072000, 0x0738cf, "a rocket with a belly",			"I'M A BEAM! LOOK HOW I'M BEAMING!",		Finale::GOLDEN,	false,	loot::BOMB,	loot::SPIKE_BALL,	{ OWN(doLaserEyes), OWN(doBombRun), OWN(doButtons), LIKE(ORBITS), NONE, NONE } },
+					{ 0x0601, 0, 0, "arms like tree trunks, one of them",			"BIG ARMS? LOOK AT THIS ONE!",			Finale::MEGA,	false,	loot::SPIKE_BALL,	loot::SPIKE_BALL,	{ OWN(doRocketFist), OWN(doPileDriver), OWN(doSumo), LIKE(WINDS_UP), NONE, NONE } },
+					{ 0x0700, 0, 0, "lumberjack of the year",						"TIMBERRRR! WHAT'S A TIMBER?",			Finale::MEGA,	false,	loot::LOG,		loot::LOG,			{ OWN(doTreeTower), OWN(doAxeThrow), OWN(doNap), LIKE(BOWLS), NONE, NONE } },
+					{ 0x0701, 0, 0, "the weatherman",								"NOW THE FORECAST: WAWA! ALL DAY!",		Finale::GOLDEN,	false,	loot::LOG,		loot::LOG,			{ OWN(doPoppins), OWN(doWindyRun), OWN(doTantrum), NONE, NONE, NONE } },
+					{ 0x0800, 0, 0, "the mummy's boy",								"I FOUND SAND IN PLACES!",				Finale::MEGA,	false,	loot::ROCK,	loot::ROCK,		{ OWN(doMummy), LIKE(DIGS), OWN(doSneak), NONE, NONE, NONE } },
+					{ 0x0801, 0, 0, "the mummy's boy",								"I'M WRAPPED UP! IT'S 2-PLY!",			Finale::MEGA,	false,	loot::ROCK,	loot::ROCK,		{ OWN(doMummy), OWN(doGhosts), OWN(doSneak), LIKE(DIGS), NONE, NONE } },
+					{ 0x0900, 0, 0, "too hot to handle",							"THE FLOOR IS LAVA! I MADE IT LAVA!",	Finale::MEGA,	false,	loot::FIREBALL,	loot::FIREBALL,		{ OWN(doHotPotato), OWN(doBigHands), OWN(doButtons), LIKE(BLAZES), NONE, NONE } },
+					{ 0x1600, 0, 0, "the lava surfer",								"I'M NOT SWEATING! I'M MELTING!",		Finale::GOLDEN,	false,	loot::FIREBALL,	loot::FIREBALL,		{ OWN(doLavaSurf), OWN(doVolcano), OWN(doSumo), OWN(doHotPotato), NONE, NONE } },
+					{ 0x1601, 0, 0, "the treasure hunter",							"SHINY! MINE! ALL MINE!",				Finale::GOLDEN,	false,	props::THROWN_COIN0,	loot::SPIKE_BALL,	{ OWN(doMagnet), OWN(doRoyalOrder), OWN(doTantrum), OWN(doRocketFist), NONE, NONE } },
+					{ 0x0a00, 0x07a200, 0x07a6a5, "a ball on a chain",				"GREEN HILLS! I WASN'T INVITED!",		Finale::POCKET,	false,	loot::SPIKE_BALL,	loot::RED_BALL1,	{ OWN(doWreckingBall), LIKE(BOWLS), OWN(doNap), NONE, NONE, NONE } },
+					{ 0x0a00, 0x07a6a6, 0x07b287, "father of seven",				"METROPOLIS? I CAN'T EVEN SPELL IT!",	Finale::POCKET,	false,	loot::SPIKE_BALL,	loot::RED_BALL1,	{ OWN(doLittleOnes), LIKE(ORBITS), OWN(doChorusLine), LIKE(CROWD), NONE, NONE } },
+					{ 0x0a00, 0, 0, "wawa sonic (it's a bucket)",					"METAL SONIC? MORE LIKE MEATBALL SONIC!",	Finale::GOLDEN,	false,	props::THROWN_COIN0,	loot::SPIKE_BALL,	{ OWN(doMetalDash), OWN(doMetalSparks), OWN(doRobot), LIKE(BLINKS), NONE, NONE } },
 					{ 0x0a01, 0, 0, "wawa sonic (it's a bucket)",					"METAL SONIC? MORE LIKE MEATBALL SONIC!",	Finale::GOLDEN,	true,	props::THROWN_COIN0,	loot::SPIKE_BALL,	{ OWN(doMetalDash), OWN(doMetalSparks), LIKE(BLINKS), NONE } },
-					{ 0x0b00, 0, 0, "the eye in the sky needs glasses",				"RED EYE? I HAVEN'T SLEPT EITHER!",		Finale::MEGA,	false,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doLaserEyes), OWN(doBlackHole), NONE, NONE } },
-					{ 0x0b01, 0, 0, "up is down, down is lunch",					"GRAVITY? NEVER HEARD OF HIM!",			Finale::MEGA,	false,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doUpsideDown), OWN(doBlackHole), LIKE(LAPS), NONE } },
+					{ 0x0b00, 0, 0, "the eye in the sky needs glasses",				"RED EYE? I HAVEN'T SLEPT EITHER!",		Finale::MEGA,	false,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doLaserEyes), OWN(doBlackHole), OWN(doDisco), LIKE(ORBITS), NONE, NONE } },
+					{ 0x0b01, 0, 0, "up is down, down is lunch",					"GRAVITY? NEVER HEARD OF HIM!",			Finale::MEGA,	false,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doUpsideDown), OWN(doBlackHole), OWN(doSneeze), LIKE(LAPS), NONE, NONE } },
 					{ 0x1700, 0x080160, 0x0803ff, "thief of the century (the 1st one)",	"FINDERS KEEPERS! LOSERS RUN!",			Finale::POCKET,	true,	loot::BOMB,		loot::ASTEROID,		{ OWN(doGetaway), NONE, NONE, NONE } },
 					{ 0x1700, 0, 0, "emperor of everything, since today",			"THE LAST BOSS IS ME! IT WAS ALWAYS ME!",	Finale::MEGA,	true,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doGiantHands), OWN(doLaserEyes), OWN(doBlackHole), NONE } },
 					{ 0x0c00, 0, 0, "he can't breathe here either",					"I'M FLYING! WHY AM I FLYING?!",		Finale::GOLDEN,	true,	loot::ASTEROID,	loot::ASTEROID,		{ OWN(doMoonPunch), OWN(doWarpSpeed), OWN(doWaveOfWawa), OWN(doMissileRodeo), OWN(doGarlicStars) } },
-					{ 0xffff, 0, 0, "lord of the castle, best at everything",		"WELCOME TO MY CASTLE! NOW GET OUT!",	Finale::MEGA,	false,	props::THROWN_COIN0,	loot::SPIKE_BALL,	{ OWN(doStolenShields), OWN(doRoyalOrder), OWN(doStolenShields), LIKE(CROWD) } }
+					{ 0xffff, 0, 0, "lord of the castle, best at everything",		"WELCOME TO MY CASTLE! NOW GET OUT!",	Finale::MEGA,	false,	props::THROWN_COIN0,	loot::SPIKE_BALL,	{ OWN(doStolenShields), OWN(doRoyalOrder), OWN(doOpera), OWN(doStolenShields), LIKE(CROWD), OWN(doDisco) } }
 				};
 				#undef OWN
 				#undef LIKE

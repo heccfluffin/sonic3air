@@ -595,6 +595,54 @@ namespace n3ds
 				columns.first = -FOREVER;
 			now = 0;
 
+			// In the castle's yard, the darkness follows the stones: each one is either bright or dark
+			std::vector<uint8_t> deepStones;
+			if (isOld && !isBox)
+			{
+				std::vector<uint8_t> isFull((size_t)(width * height), 0);
+				for (int x = 0; x < width; ++x)
+				{
+					now = x / BLOCKS;
+					loadStrip(strips[0], x);
+					for (int y = 0; y < height; ++y)
+						isFull[(size_t)(y * width + x)] = (strips[0].mKinds[(size_t)y] == 1) ? 1 : 0;
+				}
+				now = 0;
+				const auto isAllFull = [&](int x, int y)
+				{
+					for (int side = -1; side <= 1; ++side)
+					{
+						if (x + side < 0 || x + side >= width)
+							continue;
+						for (int k = -3; k <= 4; ++k)
+						{
+							if (y + k < 0 || (y + k < height && isFull[(size_t)((y + k) * width + x + side)] == 0))
+								return false;
+						}
+					}
+					return true;
+				};
+				deepStones.resize(isFull.size(), 0);
+				for (int y = 0; y < height; ++y)
+				{
+					// Blocks of two by two, then two rows of bricks, the second one moved by half a brick
+					const int row = y & 3, tall = (row < 2) ? 2 : 1;
+					if (row == 1)
+						continue;
+					for (int x = (row == 3) ? -1 : 0; x < width; x += 2)
+					{
+						bool isDeep = true;
+						for (int k = 0; k < tall * 2 && isDeep; ++k)
+							isDeep = (x + (k & 1) < 0 || x + (k & 1) >= width || y + k / 2 >= height || isAllFull(x + (k & 1), y + k / 2));
+						for (int k = 0; k < tall * 2 && isDeep; ++k)
+						{
+							if (x + (k & 1) >= 0 && x + (k & 1) < width && y + k / 2 < height)
+								deepStones[(size_t)((y + k / 2) * width + x + (k & 1))] = 1;
+						}
+					}
+				}
+			}
+
 			std::vector<uint16_t> result(act.mBlocks.size(), 0);
 			struct Known { uint16_t mBlock; int mAge; };
 			std::map<uint64_t, Known> known;		// What it looks like all around, and the block that was made from it
@@ -664,6 +712,8 @@ namespace n3ds
 						for (int k = 1; k <= 4 && isDeep; ++k)
 							isDeep = (y + k >= height || strips[side].mKinds[(size_t)(y + k)] == 1);
 					}
+					if (!deepStones.empty())
+						isDeep = (deepStones[(size_t)(y * width + x)] != 0);
 					if (isGarden && tunezone::isOtherFrame(x * BLOCK, y * BLOCK, simple))
 						addToHash(77);
 					// Right below the brighter ones, it's in their shadow

@@ -20,6 +20,7 @@ namespace n3ds
 	namespace wawarioboss
 	{
 		bool isBossThere();
+		uint16 getShownAct();							// Of the title card
 		uint32 getBossKind();							// Another number for each one there's a fight for, 0 without a boss					// One of the game's own, ready for a fight, and he can do something with it
 		void start(bool takesOver);			// Either one of these gets replaced, or it was his fight from the start
 		bool update();						// Before each frame of the game. False once it's all over

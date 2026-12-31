@@ -6039,6 +6039,7 @@ static void raidCrew()
 	check(again.mCrews[1] == Record().mCrews[1] && again.mCrews[2] == Record().mCrews[2] && again.mCurrent == 0, "Raids: a damaged file doesn't matter");
 	for (const Crew& first : Record().mCrews)
 		check(getCost(first) <= getBudget(0), "Raids: the crews at the start can be paid");
+	check(getVaultPoints(0) == 0 && getVaultPoints(1) == 1 && getVaultPoints(1000) == 8 && getBudget(100000, 1000) == 26 && getStepsToNext(4) == 2 && getStepsToNext(36) == 0, "Raids: a better vault gives more points");
 	check(getBudget(0) == 8 && getBudget(24) == 8 && getBudget(25) == 9 && getBudget(100000) == 18 && getRingsToNext(30) == 20 && getRingsToNext(100000) == 0, "Raids: more points for stolen rings");
 }
 

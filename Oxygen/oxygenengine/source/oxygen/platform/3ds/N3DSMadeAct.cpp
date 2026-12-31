@@ -2508,7 +2508,7 @@ namespace n3ds
 						if (pit.mIsHonest)
 							reward(x + 12, ground(x));
 						else
-							addObject(x + 8, ground(x) - mTheme.mSpikesUp, SPIKES, 0);
+							addObject(x + 8, getLowestGround(x - 8, x + 23) - mSpikesUp, SPIKES, 0);
 					}
 					if (pit.mToX - pit.mFromX > 230 && !isThickPlatform())
 						addPlatform((pit.mFromX + pit.mToX) / 2 / PIECE, 1, pit.mSurface);
@@ -2641,6 +2641,14 @@ namespace n3ds
 					}
 				}
 
+				const int mSpikesUp = isPainted(mTheme) ? 16 : mTheme.mSpikesUp;		// The zones' own surfaces are drawn a bit higher or lower than they are; the painted ones aren't
+				int getLowestGround(int from, int to) const		// Where something that wide doesn't float at either end
+				{
+					int y = ground(from);
+					for (int x = from + 1; x <= to; ++x)
+						y = std::max(y, ground(x));
+					return y;
+				}
 				bool isLevel(int from, int to, int tolerance = 4) const
 				{
 					const int y = ground(from);
@@ -2855,8 +2863,8 @@ namespace n3ds
 					{
 						// About half of them are the zone's very own ones
 						static const VisitorKind ENEMIES[4][6] = { { VisitorKind::METRONOME, VisitorKind::DRUMBUG, VisitorKind::HORN, VisitorKind::METRONOME, VisitorKind::DRUMBUG, VisitorKind::HORN },
-																   { VisitorKind::PENGUIN, VisitorKind::PLOW, VisitorKind::PENGUIN, VisitorKind::PLOW, VisitorKind::PENGUIN, VisitorKind::PLOW },
-																   { VisitorKind::KNIGHT, VisitorKind::CANDLE, VisitorKind::KNIGHT, VisitorKind::CANDLE, VisitorKind::KNIGHT, VisitorKind::CANDLE },
+																   { VisitorKind::AURORA, VisitorKind::PLOW, VisitorKind::GATHERER, VisitorKind::AURORA, VisitorKind::PLOW, VisitorKind::GATHERER },
+																   { VisitorKind::CRAB, VisitorKind::BAT, VisitorKind::WORM, VisitorKind::CRAB, VisitorKind::BAT, VisitorKind::WORM },
 																   { VisitorKind::JACK, VisitorKind::MOUSE, VisitorKind::JACK, VisitorKind::MOUSE, VisitorKind::JACK, VisitorKind::MOUSE } };
 						const VisitorKind kind = ENEMIES[locals][mRandom.get(6)];
 						const bool isTooClose = std::any_of(mAct.mVisitors.begin(), mAct.mVisitors.end(), [x, kind](const Visitor& other)  { return std::abs(other.mX - x) < ((other.mKind == kind) ? 280 : 110); });
@@ -2896,7 +2904,7 @@ namespace n3ds
 					if (!mTheme.mHasSpikes || !isLevel(x - 64, x + count * 32 + 48) || !isFree(x + count * 16, count * 16 + 60) || isAtSecret(x, ground(x)))
 						return false;
 					for (int k = 0; k < count; ++k)
-						addObject(x + 16 + k * 32, ground(x + 16 + k * 32) - mTheme.mSpikesUp, SPIKES, 0);
+						addObject(x + 16 + k * 32, getLowestGround(x + k * 32, x + k * 32 + 31) - mSpikesUp, SPIKES, 0);
 					return true;
 				}
 
@@ -4338,9 +4346,10 @@ namespace n3ds
 							break;
 						case VisitorKind::METRONOME:
 						case VisitorKind::DRUMBUG:
-						case VisitorKind::PENGUIN:
+						case VisitorKind::GATHERER:
 						case VisitorKind::PLOW:
-						case VisitorKind::KNIGHT:
+						case VisitorKind::CRAB:
+						case VisitorKind::WORM:
 						case VisitorKind::MOUSE:
 							if (!isLevel(x - 60, x + 60, 30))
 								return false;
@@ -4350,10 +4359,27 @@ namespace n3ds
 								return false;
 							break;
 						case VisitorKind::HORN:
-						case VisitorKind::CANDLE:
+						case VisitorKind::BAT:
 							if (!isLevel(x - 60, x + 60, 50) || !isHigh(60, 120))
 								return false;
-							one.mUp = (kind == VisitorKind::HORN) ? 72 : 84;
+							one.mUp = (kind == VisitorKind::HORN) ? 72 : 88;
+							break;
+						case VisitorKind::AURORA:
+							if (!isLevel(x - 70, x + 70, 40) || !isHigh(70, 150))
+								return false;
+							one.mUp = 94;
+							break;
+						case VisitorKind::KEYS:
+							// They're flush with the ground
+							if (!isLevel(x - 100, x + 100, 6) || !isHigh(90, 90))
+								return false;
+							break;
+						case VisitorKind::STAFF:
+							// A sheet that flies up to the right, with something at the end of it
+							if (!isLevel(x - 110, x + 20, 24) || !isHigh(120, 320))
+								return false;
+							for (int k = 0; k < 6; ++k)
+								ring(x + 58 + (k % 3) * 20, one.mY - 286 - (k / 3) * 20);
 							break;
 						default:	// FLAME
 							if (!isLevel(x - 24, x + 24, 6) || !isHigh(16, 120))
@@ -6641,6 +6667,103 @@ namespace n3ds
 					}
 					return true;
 				}
+				// The land right below there, as it's in the act now
+				int getLandBelow(int x, int y)
+				{
+					if (x < 0 || x / PIECE >= (int)mColumns.size())
+						return -1;
+					for (int row = std::max(y / BLOCK, 0); row < NUM_ROWS * BLOCKS; ++row)
+					{
+						const int height = mZone.getSolid(at(mColumns[(size_t)(x / PIECE)], (x / BLOCK) % BLOCKS, row), x % BLOCK);
+						const int top = (height > 0) ? ((row + 1) * BLOCK - height) : (row * BLOCK);
+						if (height != 0 && top + BLOCK > y)
+							return top;
+					}
+					return -1;
+				}
+				// Roofs and platforms aren't always as high as their highest place, and later things may have changed what's below. Nothing stays in the air
+				void settleMonitors()
+				{
+					std::vector<Object>& objects = mAct.mObjects;
+					for (size_t k = 0; k < objects.size(); )
+					{
+						Object& object = objects[k];
+						if (object.mType != MONITOR || object.mIsUpsideDown)
+						{
+							++k;
+							continue;
+						}
+						const int feet = object.mY + 16;
+						int land = 99999;
+						for (int side = -10; side <= 10; side += 10)
+						{
+							const int here = getLandBelow(object.mX + side, feet - 12);
+							land = (here < 0) ? land : std::min(land, here);
+						}
+						if (land > feet + 6)
+						{
+							bool isFine = (land <= feet + 200);
+							for (const Object& other : objects)
+								isFine = isFine && (&other == &object || std::abs(other.mX - object.mX) >= 36 || other.mY < feet - 20 || other.mY > land + 20);
+							if (!isFine)
+							{
+								objects.erase(objects.begin() + (std::ptrdiff_t)k);
+								continue;
+							}
+							object.mY = land - 16;
+						}
+						++k;
+					}
+				}
+				// Chimewood: instead of some of the springs in front of a wall, there's a snail that carries whoever sits on it up there
+				void addSnails()
+				{
+					std::vector<Object>& objects = mAct.mObjects;
+					const auto isEven = [this](int from, int to, int y)
+					{
+						for (int x = from; x <= to; x += 6)
+						{
+							if (x < 0 || x >= (int)mAct.mGround.size() || std::abs(mAct.mGround[(size_t)x] - y) > 7)
+								return false;
+						}
+						return true;
+					};
+					int lastX = -2000;
+					for (size_t k = 0; k < objects.size(); ++k)
+					{
+						const Object spring = objects[k];
+						const int feet = spring.mY + 8;
+						if (spring.mType != SPRING || (spring.mSubtype != YELLOW_UP && spring.mSubtype != RED_UP) || spring.mX - lastX < 900 || !isEven(spring.mX - 100, spring.mX + 12, feet))
+							continue;
+						int wall = spring.mX + 16;
+						while (wall < spring.mX + 112 && wall < (int)mAct.mGround.size() && mAct.mGround[(size_t)wall] > feet - 40)
+							++wall;
+						if (wall >= spring.mX + 112 || wall + 120 >= (int)mAct.mGround.size())
+							continue;
+						const int ledge = mAct.mGround[(size_t)(wall + 24)];
+						if (ledge <= 0 || ledge > feet - 64 || !isEven(wall + 24, wall + 110, ledge) || std::abs(getLandBelow(wall - 14, ledge - 40) - feet) > 7 || std::abs(getLandBelow(wall - 60, ledge - 40) - feet) > 7)
+							continue;
+						const auto isInTheWay = [&](int x, int y, int room)  { return (x > spring.mX - 80 && x < wall && y > ledge - 90 && y < feet + 20) || (std::abs(x - wall - 50) < 60 + room && std::abs(y - ledge + 20) < 50); };
+						bool isFine = true;
+						for (const Object& other : objects)
+							isFine = isFine && (&other == &objects[k] || !isInTheWay(other.mX, other.mY, 0) || (other.mX > wall && (other.mType == SPRING || other.mType == MONITOR)));
+						if (!isFine)
+							continue;
+						// Whoever else is there has to go
+						mAct.mVisitors.erase(std::remove_if(mAct.mVisitors.begin(), mAct.mVisitors.end(), [&](const Visitor& other)
+							{ return isInTheWay(other.mX, other.mY - 10, 40) || (std::abs(other.mX - spring.mX) <= 150 && std::abs(other.mY - feet) <= 100); }), mAct.mVisitors.end());
+						mAct.mGuests.erase(std::remove_if(mAct.mGuests.begin(), mAct.mGuests.end(), [&](const Guest& other)
+							{ return isInTheWay(other.mX, other.mY - 10, 20) || (std::abs(other.mX - spring.mX) <= 120 && std::abs(other.mY - feet) <= 100); }), mAct.mGuests.end());
+						Visitor snail;
+						snail.mX = wall - 58;
+						snail.mY = mAct.mGround[(size_t)snail.mX];
+						snail.mKind = VisitorKind::SNAIL;
+						mAct.mVisitors.push_back(snail);
+						lastX = spring.mX;
+						objects.erase(objects.begin() + (std::ptrdiff_t)k);
+						--k;
+					}
+				}
 				void removeTraps()
 				{
 					std::vector<Object>& objects = mAct.mObjects;
@@ -6664,9 +6787,9 @@ namespace n3ds
 								break;
 							}
 						}
-						const int surface = objects[k].mY + mTheme.mSpikesUp;
+						const int surface = objects[k].mY + mSpikesUp;
 						const int last = objects[row.back()].mX;
-						const bool isTrap = (next < objects.size() || row.size() > 3 || !hasRoomBeside(objects[k].mX - 16, -1, surface) || !hasRoomBeside(last + 16, 1, objects[row.back()].mY + mTheme.mSpikesUp));
+						const bool isTrap = (next < objects.size() || row.size() > 3 || !hasRoomBeside(objects[k].mX - 16, -1, surface) || !hasRoomBeside(last + 16, 1, objects[row.back()].mY + mSpikesUp));
 						if (!isTrap)
 						{
 							k = row.back();
@@ -8235,11 +8358,13 @@ namespace n3ds
 					act.mHue = 0;
 				}
 				// Things that are only there. They leave some room for those from other zones
-				static const VisitorKind LOCALS[4][3] = { { VisitorKind::NOTES, VisitorKind::CYMBAL, VisitorKind::NOTES }, { VisitorKind::SAPLING, VisitorKind::PILE, VisitorKind::SAPLING },
+				static const VisitorKind LOCALS[4][3] = { { VisitorKind::NOTES, VisitorKind::KEYS, VisitorKind::STAFF }, { VisitorKind::SAPLING, VisitorKind::PILE, VisitorKind::SAPLING },
 														  { VisitorKind::CUSHION, VisitorKind::AXE, VisitorKind::CHEST }, { VisitorKind::STRIKER, VisitorKind::STRIKER, VisitorKind::STRIKER } };
 				const int locals = getLocals(theme);
 				for (int k = 0; k < 3 && locals >= 0; ++k)
 					act.mVisitorKinds[k] = LOCALS[locals][k];
+				if (locals == 0 && ((blueprint >> 3) & 1) != 0)
+					act.mVisitorKinds[0] = VisitorKind::CYMBAL;
 				if (act.mSnow != Act::Snow::NONE)
 					act.mOwnSong = (int8_t)(isCastle(theme) ? (CASTLE_SONG + (hasArena ? 1 : 0)) : ((int)act.mSnow - 1));
 				act.mBottom = std::min((theme.mLowestRow + 2) * PIECE, NUM_ROWS * PIECE);
@@ -8642,7 +8767,10 @@ namespace n3ds
 					if (!builder.addCave(caves))
 						break;
 				}
+				builder.settleMonitors();
 				builder.removeTraps();
+				if (isTune(theme))
+					builder.addSnails();
 				if (!isDuel)
 				{
 					builder.removeSomeMonitors(act.getWidth() / 2200);
@@ -8919,6 +9047,11 @@ namespace n3ds
 						hasSpring = true;		// Stairs
 					if (object.mType == SPRING && object.mX < x && object.mX > x - 180 && std::abs(object.mY + 8 - before) < 8 && (object.mSubtype == RED_UP || (object.mSubtype == YELLOW_UP && height <= YELLOW_REACH + 24)))
 						hasSpring = true;
+				}
+				for (const Visitor& visitor : act.mVisitors)
+				{
+					if (visitor.mKind == VisitorKind::SNAIL && visitor.mX < x && visitor.mX > x - 90 && std::abs(visitor.mY - before) < 8)
+						hasSpring = true;		// Slow, but it gets there
 				}
 				for (const Ramp& ramp : act.mRamps)
 				{

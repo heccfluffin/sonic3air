@@ -356,6 +356,16 @@ namespace n3ds
 						return;
 					}
 				}
+				if (zoneAct == 0x0601 && code >= 0x072000 && code < 0x0738d0)
+				{
+					// It loses one part of itself after the other, and each of them waits for its own sign
+					emu().writeMemory8(slot + 0x38, emu().readMemory8(slot + 0x38) | 0x07);
+					for (const uint32 part : twins)
+					{
+						if (emu().readMemory32(part) == 0x0730c0)
+							emu().writeMemory32(part, emu().readMemory32(part + 0x34));		// It's done waiting
+					}
+				}
 				if (zoneAct == 0x0600)
 				{
 					for (const uint32 twin : twins)
@@ -448,6 +458,9 @@ namespace n3ds
 			const int CROWD_SIZE = 5;
 
 			const Act* gAct = nullptr;
+			const Form* gForm = nullptr;
+			Vec2f gTwin;
+			bool gHasTwin = false;
 			Look gLook;
 			std::vector<Prop> gProps;
 			struct Bar
@@ -508,6 +521,8 @@ namespace n3ds
 				gSong = key;
 			}
 
+			// Only by a mod: some of them open a menu of their own in the middle of a level
+			bool isPaused()		{ return emu().readMemory16(0xfffff63a) != 0; }
 			bool isAlive()		{ const uint8 state = emu().readMemory8(0xffffb005); return state == 0x02 || state == 0x04; }
 			bool isSuper()		{ return emu().readMemory8(0xfffffe19) != 0 || emu().readMemory8(0xfffff667) != 0; }
 
@@ -524,11 +539,11 @@ namespace n3ds
 			bool isAttacking()	{ return isInSpace() ? (emu().readMemory8(0xffffb034) == 0) : isRolling() || (emu().readMemory8(0xffffb02b) & 0x02) != 0 || isSuper(); }		// Invincible, or super
 			bool isSmashing()	{ return isAttacking() && !isInSpace(); }
 			int getMood()		{ return (gFight.mHits <= 2) ? 2 : (gFight.mHits <= 5) ? 1 : 0; }
-			bool isGiant()		{ return gFight.mHasGrown && gAct != nullptr && gAct->mIsFinal && gAct->mFinale == Act::Finale::MEGA; }
+			bool isGiant()		{ return gFight.mHasGrown && gForm == nullptr && gAct != nullptr && gAct->mIsFinal && gAct->mFinale == Act::Finale::MEGA; }
 			int getTwist()		{ return (gAct != nullptr && gAct->mIsFinal) ? 4 : 2; }
 			float getHaste()
 			{
-				const float finale = !gFight.mHasGrown ? 1.0f : (gAct->mFinale == Act::Finale::MEGA) ? 1.0f : 1.2f;
+				const float finale = !gFight.mHasGrown ? 1.0f : (gForm != nullptr) ? ((gForm->mSize < 0.8f) ? 1.2f : 1.05f) : (gAct->mFinale == Act::Finale::MEGA) ? 1.0f : 1.2f;
 				return finale + 0.13f * (float)getMood();
 			}
 
@@ -662,6 +677,13 @@ namespace n3ds
 			void takeHit()
 			{
 				Fight& fight = gFight;
+				if (isInBubble())
+				{
+					fight.mFlash = 40;
+					bounceOff(getMiddle());
+					popBubble();
+					return;
+				}
 				--fight.mHits;
 				fight.mFlash = 1;
 				bounceOff(getMiddle());
@@ -748,7 +770,9 @@ namespace n3ds
 			float getRadius(const Thing& thing)
 			{
 				const Vec2i size = bossloot::getSize(thing.mPicture);
-				return ((size.x > 0) ? (float)std::min(size.x, size.y) * 0.42f : 12.0f) * thing.mSize;
+				// (With spikes, there's less of it that's only air)
+				const bool isSpiky = (thing.mPicture == bossloot::SPIKE_BALL || thing.mPicture == bossloot::BIG_SPIKE_BALL || thing.mPicture == bossloot::SPINY_BALL);
+				return ((size.x > 0) ? (float)std::min(size.x, size.y) * (isSpiky ? 0.47f : 0.42f) : 12.0f) * thing.mSize;
 			}
 
 			void updateFlight(Thing& thing)
@@ -926,6 +950,20 @@ namespace n3ds
 							const float radius = getRadius(thing);
 							const float floor = getFloor(thing.mPosition.x) - radius;
 							thing.mSpeed.y += 0.3f;
+							thing.mSpeed.x += thing.mSpin;
+							if (thing.mBursts && thing.mAge > 10)
+							{
+								float left = 0.0f, right = 0.0f;
+								getArena(left, right);
+								if (thing.mPosition.x < left - 14.0f || thing.mPosition.x > right + 14.0f)
+								{
+									thing.mIsGone = true;
+									playSound(0x6e);
+									addPuffs(thing.mPosition, 6);
+									addStars(thing.mPosition, 5);
+									gFight.mShake = std::max(gFight.mShake, 5);
+								}
+							}
 							if (thing.mPosition.y > floor)
 							{
 								// They come rolling, and they aren't round enough
@@ -935,7 +973,7 @@ namespace n3ds
 								thing.mSpeed.y = (thing.mSpeed.y > 2.0f) ? -thing.mSpeed.y * 0.55f : 0.0f;
 							}
 							const Vec2f away = character - thing.mPosition;
-							if (std::fabs(away.x) < radius + 6.0f && std::fabs(away.y) < radius + 12.0f)
+							if (std::fabs(away.x) < radius + 7.0f && std::fabs(away.y) < radius + 13.0f)
 							{
 								if (isAttacking() && thing.mPicture == bossloot::LOG)
 								{
@@ -974,6 +1012,14 @@ namespace n3ds
 				gThings.erase(std::remove_if(gThings.begin(), gThings.end(), [](const Thing& thing) { return thing.mIsGone; }), gThings.end());
 			}
 
+			uint16 getZoneAct()
+			{
+				const uint16 zoneAct = emu().readMemory16(0xfffffe10);
+				const uint16 shown = emu().readMemory16(0xffffee4e);
+				const uint8 zone = (uint8)(zoneAct >> 8);
+				return ((zone == 0x00 || zone == 0x05) && (shown >> 8) == zone && (shown & 0xff) <= 1) ? shown : zoneAct;
+			}
+
 			void chooseNext()
 			{
 				Fight& fight = gFight;
@@ -1000,6 +1046,7 @@ namespace n3ds
 				}
 				else
 					++fight.mTurn;
+				if (FILE* f = fopen("sdmc:/3ds/sonic3air/savedata/wmove.txt", "r")) { int a = 0; fscanf(f, "%d", &a); fclose(f); fight.mAct = a; next = gAct->mMoves[a].mMove; fight.mHits = std::max(fight.mHits, 6); }	// WMOVE
 				fight.mLast = next;
 				const int mood = getMood();
 				fight.mRounds = (next == Move::REVS) ? (1 + mood) : (next == Move::LEAPS) ? (1 + (mood + 1) / 2) : (next == Move::WINDS_UP) ? (2 + mood) : (next == Move::BLAZES) ? (2 + mood) : (next == Move::DIGS) ? (2 + mood) : 0;
@@ -1020,7 +1067,7 @@ namespace n3ds
 			{
 				if (!gFight.mTakesOver || gAct->mIsFinal)
 					return false;
-				const uint16 zoneAct = emu().readMemory16(0xfffffe10);
+				const uint16 zoneAct = getZoneAct();
 				return ((zoneAct & 0xff) == 0 && (zoneAct >> 8) < 0x0a) || zoneAct == 0x0b00 || (zoneAct == 0x0501 && emu().readMemory16(0xffffb010) < 0x1000);
 			}
 
@@ -1936,7 +1983,7 @@ namespace n3ds
 							shout("...IS IT WORKING? DO I GET A MEDAL?", 70);
 						if (fight.mTicks == 204)
 						{
-							shout("JUST KIDDING! TIME FOR... BIG GARLIC!!", 90);
+							shout((gForm != nullptr) ? "JUST KIDDING! AND NOW... DESSERT!!" : "JUST KIDDING! TIME FOR... BIG GARLIC!!", 90);
 							gearsounds::play(Sound::ARRIVED);
 							enter(Move::GROWS);
 						}
@@ -1946,6 +1993,11 @@ namespace n3ds
 					{
 						moveOnFloor(0.0f);
 						fight.mHasGrown = true;
+						if (gForm != nullptr)
+						{
+							updateGrowing();
+							break;
+						}
 						static const float STEPS[8] = { 0.0f, 0.3f, 0.0f, 0.6f, 0.3f, 0.85f, 0.6f, 1.0f };
 						const float wanted = (gAct->mFinale == Act::Finale::POCKET) ? 0.5f : (gAct->mFinale == Act::Finale::GOLDEN) ? 1.15f : gAct->mIsFinal ? 2.4f : 1.6f;
 						fight.mSize = 1.0f + (wanted - 1.0f) * STEPS[std::min(fight.mTicks / 9, 7)];
@@ -1964,6 +2016,99 @@ namespace n3ds
 
 					default:
 						break;
+				}
+			}
+
+			// He threw it up into the sky, so it was only a question of time. They meet halfway, and come down together
+			const int CLANGS = 186, LANDS = 262, SLAPS = 338, EXPLODES = 386;
+			void smokeFrom(const Vec2f& boss, int number)
+			{
+				for (int k = 0; k < number; ++k)
+					add(Thing::Kind::PUFF, boss + Vec2f((roll() - 0.5f) * 56.0f, (roll() - 0.5f) * 30.0f), Vec2f((roll() - 0.5f) * 1.5f, -1.5f - roll() * 2.0f));
+			}
+			void updateLanding()
+			{
+				Fight& fight = gFight;
+				const Vec2f camera = getCamera();
+				const Vec2f there = getBossPosition();
+				const float seat = isInSpace() ? 20.0f : 4.0f;			// How deep he sits on it
+				if (fight.mTicks == CLANGS)
+				{
+					// Only the noise
+					shout("CLANG!! ...WAIT. YOU'RE STILL UP HERE?!", 76);
+					playSound(0xb4);
+					playSound(0x5d);
+					fight.mShake = 14;
+					fight.mSpeed = Vec2f();
+					for (int k = 0; k < 8; ++k)
+						add(Thing::Kind::STAR, Vec2f(there.x + (roll() - 0.5f) * 90.0f, camera.y + 8.0f), Vec2f((roll() - 0.5f) * 7.0f, 1.0f + roll() * 3.0f));
+				}
+				const float high = std::min(there.y - camera.y + 90.0f, 230.0f);
+				if (fight.mTicks < LANDS)
+				{
+					// First its shadow, then all of it
+					const float way = saturate((float)(fight.mTicks - CLANGS - 34) / (float)(LANDS - CLANGS - 34));
+					fight.mBossOffset = Vec2f(std::sin((float)fight.mTicks * 0.5f) * 3.0f * way, -high * (1.0f - way * way));
+					showBoss(way > 0.0f, fight.mBossOffset);
+					if (way == 0.0f && !isInSpace())
+					{
+						const float size = (float)(fight.mTicks - CLANGS) * 0.8f;
+						drawGlow(Vec2f(there.x - size * 0.5f, getFloor(there.x) - 2.0f), Vec2f(size, 4.0f), Color(0.0f, 0.0f, 0.0f, 0.5f), 0);
+					}
+					if (way > 0.0f && fight.mTicks % 3 == 0)
+						smokeFrom(there + fight.mBossOffset, 2);
+					if (fight.mTicks == CLANGS + 40)
+						gearsounds::play(Sound::AIM);
+					fight.mPosition = there + fight.mBossOffset + Vec2f(0.0f, -seat);
+				}
+				else if (fight.mTicks < EXPLODES)
+				{
+					const int since = fight.mTicks - LANDS;
+					if (since == 0)
+					{
+						playSound(0x5f);
+						fight.mShake = 22;
+						addPuffs(Vec2f(there.x, getFloor(there.x)), 10);
+						addStars(there, 6);
+						shout("...HA! NICE LANDING!", 44);
+					}
+					if (since == 46)
+						shout("GOOD ROBOT! SEE? STILL WORKS!", 60);
+					// It hops once, and he pats it. Harder and harder
+					const float hop = (since < 24) ? std::sin((float)since / 24.0f * 3.1416f) * 12.0f : 0.0f;
+					const bool pats = (since >= 46 && since < SLAPS - LANDS && since % 10 < 5);
+					if (since >= 46 && since < SLAPS - LANDS && since % 10 == 0)
+					{
+						playSound(0x5d);
+						addStars(there + Vec2f(0.0f, -14.0f), 2);
+					}
+					if (fight.mTicks == SLAPS)
+					{
+						playSound(0x6e);
+						shout("...WHY IS IT BEEPING?", 48);
+					}
+					const bool beeps = (fight.mTicks >= SLAPS);
+					if (beeps && (fight.mTicks - SLAPS) % std::max(12 - (fight.mTicks - SLAPS) / 5, 4) == 0)
+					{
+						gearsounds::play(Sound::BLIP);
+						addStars(there + Vec2f((roll() - 0.5f) * 40.0f, (roll() - 0.5f) * 24.0f), 2);
+					}
+					const float shiver = beeps ? (float)((fight.mTicks / 2) & 1) * 4.0f - 2.0f : 0.0f;
+					fight.mBossOffset = Vec2f(shiver, -hop + (pats ? 2.0f : 0.0f));
+					showBoss(true, fight.mBossOffset);
+					fight.mPosition = there + fight.mBossOffset + Vec2f(0.0f, -seat - (pats ? 0.0f : 2.0f));
+					if (fight.mTicks % (beeps ? 3 : 9) == 0)
+						smokeFrom(there, beeps ? 2 : 1);
+				}
+				else
+				{
+					fight.mSpeed = Vec2f(fight.mToRight ? 4.2f : -4.2f, -9.0f);
+					playSound(0xb4);
+					addStars(there, 14);
+					addPuffs(there, 10);
+					fight.mShake = 26;
+					finishBoss();
+					enter(Move::CRASHES);
 				}
 			}
 
@@ -1997,37 +2142,18 @@ namespace n3ds
 						if (!fight.mTakesOver && fight.mTicks > 120)
 							enter(Move::CRASHES);
 					}
-					else
+					else if (fight.mTicks < CLANGS)
 					{
-						// And there's somebody coming back, at the best possible moment
-						const Vec2f boss = getBossPosition();
-						const float comes = saturate((float)(fight.mTicks - 150) / 56.0f);
-						fight.mBossOffset = Vec2f(0.0f, -230.0f * (1.0f - comes) * (1.0f - comes));
-						showBoss(true, fight.mBossOffset);
-						if (fight.mTicks == 170)
-							gLineTicks = 0;
-						if (fight.mTicks < 214)
-						{
-							fight.mPosition = Vec2f(camera.x - 240.0f, boss.y + 24.0f);
-							if (fight.mTicks == 182)
-								gearsounds::play(Sound::AIM);
-						}
-						else
-						{
-							fight.mSpeed = Vec2f(22.0f, 0.0f);
-							fight.mPosition.x += fight.mSpeed.x;
-							if (fight.mTicks == 214)
-								shout("WAAAAAAAAAAAA--", 40);
-							if (fight.mPosition.x >= boss.x - 20.0f)
-							{
-								playSound(0xb4);
-								addStars(boss, 12);
-								fight.mShake = 26;
-								finishBoss();
-								enter(Move::CRASHES);
-							}
-						}
+						// Through the roof. And who's still up there, since he threw it out?
+						if (fight.mTicks == 150)
+							fight.mSpeed = Vec2f((getBossPosition().x - fight.mPosition.x) / 20.0f, -13.0f);
+						fight.mPosition += fight.mSpeed;
+						fight.mSpeed.y = std::min(fight.mSpeed.y, -9.0f);
+						if (fight.mPosition.y < camera.y - 60.0f)
+							fight.mSpeed = Vec2f(0.0f, 0.0f);
 					}
+					else
+						updateLanding();
 				}
 				else
 				{
@@ -2136,8 +2262,14 @@ namespace n3ds
 					case Move::PLAYS_DEAD:
 						return props::WAWARIO_DROP;
 					case Move::GROWS:
-						return (ticks < 80) ? props::WAWARIO_INHALE : props::WAWARIO_FLEX;
+						return (gForm != nullptr) ? ((ticks < 62) ? props::WAWARIO_INHALE : (ticks < 104) ? (((ticks / 5) & 1) ? props::WAWARIO_BELLY0 : props::WAWARIO_OUCH) : props::WAWARIO_FLEX) : (ticks < 80) ? props::WAWARIO_INHALE : props::WAWARIO_FLEX;
 					case Move::PINBALL:
+						if (fight.mTakesOver && ticks >= CLANGS)
+						{
+							outTurn = 0;
+							return (ticks < LANDS) ? (((ticks / 5) & 1) ? props::WAWARIO_FLAP0 : props::WAWARIO_FLAP1) : (ticks < LANDS + 46) ? props::WAWARIO_LAUGH1 : (ticks < SLAPS) ? (((ticks - LANDS) % 10 < 5) ? props::WAWARIO_SIT1 : props::WAWARIO_SIT0) : (ticks < SLAPS + 26) ? props::WAWARIO_SIT0 : props::WAWARIO_OUCH;
+						}
+						return ((ticks / 14) & 1) ? props::WAWARIO_OUCH : props::WAWARIO_CURL;
 					case Move::CRASHES:
 						return ((ticks / 14) & 1) ? props::WAWARIO_OUCH : props::WAWARIO_CURL;
 					default:
@@ -2294,10 +2426,12 @@ namespace n3ds
 		using namespace inside;
 
 
+		uint16 getShownAct()  { return getZoneAct(); }
+
 		uint32 getBossKind()
 		{
 			const uint32 boss = findBoss();
-			return (boss == 0) ? 0 : (uint32)(1 + (((size_t)&findAct(emu().readMemory16(0xfffffe10), emu().readMemory32(boss))) >> 3));
+			return (boss == 0) ? 0 : (uint32)(1 + (((size_t)&findAct(getZoneAct(), emu().readMemory32(boss))) >> 3));
 		}
 
 		bool isBossThere()  { return emu().readMemory16(0xfffffe10) != 0x0800 && findBoss() != 0; }		// Sandopolis' guardian only sinks
@@ -2313,7 +2447,9 @@ namespace n3ds
 			if (takesOver && boss == 0)
 				return;
 			gFight.mIsRunning = true;
-			gAct = &findAct(takesOver ? emu().readMemory16(0xfffffe10) : 0xffff, takesOver ? emu().readMemory32(boss) : 0);
+			gAct = &findAct(takesOver ? getZoneAct() : 0xffff, takesOver ? emu().readMemory32(boss) : 0);
+			gForm = findForm(takesOver ? getZoneAct() : 0xffff, takesOver ? emu().readMemory32(boss) : 0);
+			if (!takesOver) if (FILE* f = fopen("sdmc:/3ds/sonic3air/savedata/wact.txt", "r")) { int z = 0, c = 0; fscanf(f, "%d %d", &z, &c); fclose(f); gAct = &findAct((uint16)z, (uint32)c); gForm = findForm((uint16)z, (uint32)c); }	// WACT
 			gFight.mCamera = getCamera();
 			gFight.mStoodAt = getCharacter().y + 19.0f;
 			const uint16 zoneAct = emu().readMemory16(0xfffffe10);
@@ -2349,6 +2485,19 @@ namespace n3ds
 			Fight& fight = gFight;
 			if (!fight.mIsRunning)
 				return false;
+			static bool gWasPaused = false;
+			if (isPaused())
+			{
+				gWasPaused = true;
+				return true;
+			}
+			if (gWasPaused)
+			{
+				// Whatever it was, it plays the act's own song when it's done
+				gWasPaused = false;
+				if (gSong != 0 && fight.mMove != Move::CRASHES)
+					playSong(gSong);
+			}
 			if (!isAlive())
 			{
 				// He'd have liked to go on
@@ -2362,7 +2511,19 @@ namespace n3ds
 				return true;
 			}
 			if (gSong != 0 && fight.mMove != Move::CRASHES)
+			{
 				musiclock::keepSong(gSong);
+
+				// A mod's own screens can stop all sounds, or start the act's song again behind his back
+				static int gSilent = 0;
+				gSilent = AudioOut::instance().isPlayingSfxId(gSong) ? 0 : gSilent + 1;
+				if (gSilent > 45)
+				{
+					gSilent = 0;
+					RMX_LOG_INFO("Wawario: starts his song again");
+					playSong(gSong);
+				}
+			}
 
 			const uint16 zoneAct = emu().readMemory16(0xfffffe10);
 			if (gIsFrozen && zoneAct == 0x1700 && gAct->mLast != 0 && fight.mMove > Move::POSES)
@@ -2466,13 +2627,17 @@ namespace n3ds
 
 			gProps.clear();
 			gBars.clear();
+			gHasTwin = false;
 			for (int k = 5; k > 0; --k)
 				fight.mTrail[k] = fight.mTrail[k - 1];
 			fight.mTrail[0] = fight.mPosition;
 			if (fight.mMove <= Move::POSES)
 				updateIntro();
 			else if (fight.mMove < Move::PINBALL)
+			{
 				updateFight();
+				updateForm();
+			}
 			else
 				updateEnding();
 			if (gIsFrozen && fight.mMove > Move::POSES && fight.mMove < Move::PINBALL && fight.mMove != Move::LIFTS && fight.mMove != Move::THROWS)
@@ -2493,7 +2658,7 @@ namespace n3ds
 		void draw()
 		{
 			const Fight& fight = gFight;
-			if (!fight.mIsRunning || !isAlive())
+			if (!fight.mIsRunning || !isAlive() || isPaused())
 				return;
 			drawThings();
 			for (const Bar& bar : gBars)
@@ -2556,7 +2721,7 @@ namespace n3ds
 			float angle = acts ? gLook.mAngle : 0.0f;
 			switch (fight.mMove)
 			{
-				case Move::PINBALL:
+				case Move::PINBALL:		if (fight.mTakesOver && fight.mTicks >= CLANGS)  break;		// He sits. Mostly
 				case Move::CRASHES:
 				case Move::PINBALLS:	angle = (float)fight.mTicks * 0.4f * (fight.mSpeed.x < 0.0f ? -1.0f : 1.0f);  break;
 				case Move::DIGS:		angle = saturate((float)(fight.mTicks - 6) / 8.0f) * 3.1416f;  break;
@@ -2588,8 +2753,8 @@ namespace n3ds
 					drawHim(other, picture, ((fight.mTicks / 40 + k) & 1) != 0, fight.mSize, Color(1.0f, 1.0f, 1.0f, std::min((float)fight.mTicks / 30.0f, 1.0f) * 0.62f), 0x9e24);
 				}
 			}
-			const bool isGolden = (fight.mHasGrown && gAct->mFinale == Act::Finale::GOLDEN);
-			const Color color = blinks ? Color(1.0f, 0.45f, 0.4f) : acts && gLook.mColor != Color::WHITE ? gLook.mColor : isGolden ? (((fight.mAge / 5) & 1) ? Color(1.0f, 0.95f, 0.35f) : Color(1.0f, 0.78f, 0.15f)) : (fight.mHasGrown && fight.mMove >= Move::RESTS && ((fight.mAge / 4) & 3) == 0) ? Color(1.0f, 0.85f, 0.35f) : Color::WHITE;
+			const bool isGolden = (fight.mHasGrown && gForm == nullptr && gAct->mFinale == Act::Finale::GOLDEN);
+			const Color color = blinks ? Color(1.0f, 0.45f, 0.4f) : acts && gLook.mColor != Color::WHITE ? gLook.mColor : (gForm != nullptr && fight.mHasGrown && (fight.mMove != Move::GROWS || fight.mTicks > 104)) ? gForm->getTint() : isGolden ? (((fight.mAge / 5) & 1) ? Color(1.0f, 0.95f, 0.35f) : Color(1.0f, 0.78f, 0.15f)) : (fight.mHasGrown && fight.mMove >= Move::RESTS && ((fight.mAge / 4) & 3) == 0) ? Color(1.0f, 0.85f, 0.35f) : Color::WHITE;
 			if (fight.mTicks <= fight.mBlurUntil && picture >= props::WAWARIO_WHIRL0 && picture <= props::WAWARIO_WHIRL2)
 			{
 				for (int k = 0; k < 4; ++k)
@@ -2598,6 +2763,8 @@ namespace n3ds
 					drawHim(position, other, (k & 1) != 0, fight.mSize, Color(1.0f, 1.0f, 1.0f, 0.5f - (float)k * 0.07f), 0x9e24, angle);
 				}
 			}
+			if (gHasTwin)
+				drawHim(gTwin + (position - fight.mPosition), picture, !flip, fight.mSize, Color(color.r, color.g, color.b, 0.78f), 0x9e24, -angle, fight.mIsMirrored);
 			drawHim(position, picture, flip, fight.mSize, color, 0x9e26, angle, fight.mIsMirrored);
 
 			if (fight.mMove == Move::BONKS)
@@ -2616,7 +2783,7 @@ namespace n3ds
 		void render(Drawer& drawer, int width, int height)
 		{
 			const Fight& fight = gFight;
-			if (!fight.mIsRunning)
+			if (!fight.mIsRunning || isPaused())
 				return;
 			const int top = (height - VideoOut::instance().getScreenHeight()) / 2;
 			const auto printLoud = [&](const std::string& text, int x, int y, const Color& color, int alignment)
@@ -2652,7 +2819,7 @@ namespace n3ds
 				const int right = width - 8;
 				const int y = top + 8;
 				const int barWidth = MOST_HITS * 13 + 1;
-				const char* name = !fight.mHasGrown ? "WAWARIO" : (gAct->mFinale == Act::Finale::POCKET) ? "POCKET WAWARIO" : (gAct->mFinale == Act::Finale::GOLDEN) ? "SUPER WAWARIO" : gAct->mIsFinal ? "GIGA WAWARIO" : "MEGA WAWARIO";
+				const char* name = !fight.mHasGrown ? "WAWARIO" : (gForm != nullptr) ? gForm->mName : (gAct->mFinale == Act::Finale::POCKET) ? "POCKET WAWARIO" : (gAct->mFinale == Act::Finale::GOLDEN) ? "SUPER WAWARIO" : gAct->mIsFinal ? "GIGA WAWARIO" : "MEGA WAWARIO";
 				drawer.drawRect(Recti(right - barWidth - 10, y, barWidth + 10, 25), Color(0.0f, 0.0f, 0.0f, 0.55f));
 				drawer.drawRect(Recti(right - barWidth - 10, y, barWidth + 10, 1), Color(0.8f, 0.4f, 1.0f, 0.9f));
 				drawer.printText(global::mOxyfontTiny, Recti(right - 5, y + 2, 0, 10), name, 3, Color(1.0f, 0.9f, 0.3f));
@@ -2706,11 +2873,360 @@ namespace n3ds
 			}
 		}
 
+		// ----- Launch Base: Knuckles pushes the pod away. Somebody has seen that, and isn't impressed
+
+		namespace
+		{
+			const uint32 POD_WAITS = 0x08d36a, POD_THEN = 0x08d450;		// The pod's code after the push, and what it does once it has waited
+			const int POD_COUNT = 0x5f;
+
+			struct Push
+			{
+				bool mIsRunning = false;
+				bool mIsDone = false;
+				uint32 mPod = 0, mKnuckles = 0;
+				int mPart = 0, mTicks = 0;
+				Vec2f mPodAt;					// Where it has to be again in the end
+				Vec2f mPodNow, mPodSpeed;
+				Vec2f mFrom, mTo;
+				Vec2f mSpeed;
+				bool mToRight = false;
+				float mAngle = 0.0f;
+				uint16 mLimit = 0;
+				bool mHoldsCamera = false;
+				bool mHasThrown = false;
+			};
+			Push gPush;
+
+			Vec2f getObject(uint32 slot)		{ return Vec2f((float)emu().readMemory16(slot + 0x10), (float)emu().readMemory16(slot + 0x14)); }
+			void moveObject(uint32 slot, const Vec2f& position)
+			{
+				emu().writeMemory16(slot + 0x10, (uint16)roundToInt(position.x));
+				emu().writeMemory16(slot + 0x14, (uint16)roundToInt(position.y));
+				emu().writeMemory16(slot + 0x18, 0);
+				emu().writeMemory16(slot + 0x1a, 0);
+			}
+			void goPush(int part)
+			{
+				gPush.mPart = part;
+				gPush.mTicks = 0;
+			}
+			void letCameraGo()
+			{
+				if (gPush.mHoldsCamera)
+					emu().writeMemory16(0xffffee14, gPush.mLimit);
+				gPush.mHoldsCamera = false;
+			}
+		}
+
+		bool updatePush()
+		{
+			Arson& he = gArson;
+			Push& push = gPush;
+			if (!push.mIsRunning)
+			{
+				if (push.mIsDone)
+					return false;
+				for (int k = 0; k < NUM_SLOTS; ++k)
+				{
+					const uint32 slot = FIRST_SLOT + (uint32)k * SLOT_SIZE;
+					if (emu().readMemory32(slot) != POD_WAITS || emu().readMemory32(slot + 0x34) != POD_THEN || emu().readMemory16(slot + 0x18) != 0)
+						continue;
+					const uint32 knuckles = 0xffff0000 | emu().readMemory16(0xfffffaa4);
+					if (emu().readMemory8(knuckles + 0x05) != 0x06)
+						break;
+					push = Push();
+					push.mIsRunning = true;
+					push.mPod = slot;
+					push.mKnuckles = knuckles;
+					push.mPodAt = push.mPodNow = getObject(slot);
+					const Vec2f there = getObject(knuckles);
+					push.mTo = Vec2f(there.x - 46.0f, there.y + 19.0f);
+					float ground = 0.0f;
+					if (findGround((int)push.mTo.x, (int)there.y - 24, 90, ground))
+						push.mTo.y = ground;
+					push.mFrom = Vec2f(getCamera().x + getScreenWidth() + 50.0f, getCamera().y - 30.0f);
+					goPush(1);
+					break;
+				}
+				if (!push.mIsRunning)
+					return false;
+			}
+			const uint32 code = emu().readMemory32(push.mPod);
+			if ((push.mPart < 9 && code != POD_WAITS) || emu().readMemory8(0xfffff600) != 0x0c)
+			{
+				letCameraGo();
+				push.mIsRunning = false;
+				push.mIsDone = true;
+				return false;
+			}
+			++push.mTicks;
+			++he.mTicks;
+			he.mIsThere = true;
+			if (push.mPart < 9)
+				emu().writeMemory16(push.mPod + 0x2e, POD_COUNT);			// Nothing else happens until he's finished
+			const Vec2f knuckles = getObject(push.mKnuckles);
+			push.mAngle = 0.0f;
+			switch (push.mPart)
+			{
+				case 1:
+				{
+					// Out of nowhere, right between the two of them
+					const float way = saturate((float)(push.mTicks - 20) / 34.0f);
+					he.mPosition = push.mFrom + (push.mTo - push.mFrom) * way - Vec2f(0.0f, std::sin(way * 3.1416f) * 40.0f);
+					he.mPicture = props::WAWARIO_JUMP;
+					push.mToRight = false;
+					if (way >= 1.0f)
+					{
+						playSound(0xb4);
+						goPush(2);
+					}
+					break;
+				}
+				case 2:
+					he.mPosition = push.mTo;
+					push.mToRight = true;
+					he.mPicture = (push.mTicks < 14) ? props::WAWARIO_STOMP : ((push.mTicks / 7) & 1) ? props::WAWARIO_POINT : props::WAWARIO_SHOUT0;
+					if (push.mTicks == 10)
+						sayAsArsonist("YOU CALL THAT A PUSH?!", 80);
+					if (push.mTicks > 84)
+						goPush(3);
+					break;
+				case 3:
+				{
+					// Up over his head, and nobody has asked Knuckles
+					he.mPosition = push.mTo;
+					const float up = saturate((float)(push.mTicks - 10) / 12.0f);
+					he.mPicture = (push.mTicks < 10) ? props::WAWARIO_GRAB1 : (((push.mTicks / 5) & 1) ? props::WAWARIO_CARRY0 : props::WAWARIO_CARRY1);
+					if (push.mTicks == 1)
+						push.mFrom = knuckles;
+					if (push.mTicks == 10)
+					{
+						playSound(0x49);
+						sayAsArsonist("OUT OF THE WAY, REDHEAD!", 56);
+					}
+					const Vec2f held = push.mFrom + (push.mTo + Vec2f(0.0f, -84.0f) - push.mFrom) * up + Vec2f((push.mTicks > 22) ? std::sin((float)push.mTicks * 1.2f) * 2.0f : 0.0f, 0.0f);
+					moveObject(push.mKnuckles, held);
+					emu().writeMemory8(push.mKnuckles + 0x24, 0x7f);		// His laughter stops
+					if (push.mTicks >= 10)
+						emu().writeMemory8(push.mKnuckles + 0x22, 9);
+					if (push.mTicks > 56)
+						goPush(4);
+					break;
+				}
+				case 4:
+					he.mPosition = push.mTo;
+					he.mPicture = props::WAWARIO_HAY1;
+					if (push.mTicks == 1)
+					{
+						// The way he'd fall when the ground starts to shake, only earlier. And higher
+						emu().writeMemory8(push.mKnuckles + 0x05, 0x08);
+						emu().writeMemory8(push.mKnuckles + 0x38, emu().readMemory8(push.mKnuckles + 0x38) | 0x08);
+						playSound(0x4d);
+					}
+					if (push.mTicks == 2)
+					{
+						emu().writeMemory16(push.mKnuckles + 0x18, 0x0520);
+						emu().writeMemory16(push.mKnuckles + 0x1a, (uint16)-0x0580);
+					}
+					if (push.mTicks == 26)
+						sayAsArsonist("BYE BYE! WRITE ME A POSTCARD!", 70);
+					if (push.mTicks > 26)
+						he.mPicture = ((push.mTicks / 7) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
+					if (push.mTicks > 92)
+						goPush(5);
+					break;
+				case 5:
+					// A real one takes its time
+					he.mPosition = push.mTo + Vec2f((push.mTicks > 30) ? std::sin((float)push.mTicks * 1.7f) * std::min((float)push.mTicks * 0.03f, 2.4f) : 0.0f, 0.0f);
+					push.mToRight = false;
+					he.mPicture = props::WAWARIO_HAY0;
+					if (push.mTicks == 1)
+						sayAsArsonist("NOW WATCH THE MASTER...", 90);
+					if (push.mTicks % 12 == 0)
+						playSound(0x33);
+					if (push.mTicks > 112)
+					{
+						push.mFrom = push.mTo;
+						playSound(0x4d);
+						goPush(6);
+					}
+					break;
+				case 6:
+				{
+					// The pod's in the air, so he is, too, for as long as he doesn't think about it
+					const Vec2f target = push.mPodAt + Vec2f(58.0f, 24.0f);
+					const float way = saturate((float)push.mTicks / 12.0f);
+					he.mPosition = push.mFrom + (target - push.mFrom) * way;
+					he.mPicture = props::WAWARIO_HAY1;
+					if (way >= 1.0f)
+					{
+						playSound(0xb4);
+						playSound(0x82);
+						sayAsArsonist("WAAAAAWAAAAAAAA!!!", 50);
+						push.mSpeed = Vec2f(2.4f, -4.0f);
+						push.mFrom = target;
+						push.mPodSpeed = Vec2f(-13.0f, -4.6f);
+						push.mPodNow = getObject(push.mPod);
+						push.mLimit = emu().readMemory16(0xffffee14);
+						push.mHoldsCamera = true;
+						goPush(7);
+					}
+					break;
+				}
+				case 7:
+				case 8:
+				{
+					// Back on his feet, with style
+					if (push.mTicks > 8 || push.mPart == 8)
+					{
+						const Vec2f left = push.mTo - he.mPosition;
+						if (left.y > 1.0f || std::fabs(left.x) > 2.0f)
+						{
+							push.mSpeed.y += 0.34f;
+							he.mPosition += Vec2f(clamp(left.x, -4.0f, 4.0f), push.mSpeed.y);
+							he.mPosition.y = (std::fabs(left.x) > 2.0f && he.mPosition.y > push.mTo.y) ? push.mTo.y : std::min(he.mPosition.y, push.mTo.y);
+							he.mPicture = props::WAWARIO_JUMP;
+						}
+						else
+						{
+							push.mToRight = false;
+							he.mPicture = (push.mTicks < 60 && push.mPart == 7) ? props::WAWARIO_FLEX : ((he.mTicks / 7) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1;
+						}
+					}
+					if (push.mPart == 7)
+					{
+						if (push.mTicks > 5)			// It takes a moment until it notices
+						{
+							push.mPodSpeed.y += 0.09f;
+							push.mPodNow += push.mPodSpeed;
+						}
+						moveObject(push.mPod, push.mPodNow + Vec2f((push.mTicks <= 5) ? (float)((push.mTicks & 1) * 4 - 2) : 0.0f, 0.0f));
+						emu().writeMemory16(0xffffee14, (uint16)getCamera().x);
+						if (push.mTicks == 34)
+						{
+							sayAsArsonist("THAT'S A PUSH!", 90);
+							gearsounds::play(Sound::KICK);
+						}
+						if (push.mTicks < 34 && push.mTicks % 3 == 0)
+							addPuffs(push.mPodNow + Vec2f(20.0f, 0.0f), 1);
+						push.mPodNow.x = std::max(push.mPodNow.x, getCamera().x - 260.0f);
+						push.mPodNow.y = clamp(push.mPodNow.y, getCamera().y + 30.0f, push.mPodAt.y + 20.0f);
+						if (push.mTicks > 128)
+						{
+							push.mPodNow.y = push.mPodAt.y - 30.0f;
+							goPush(8);
+						}
+						break;
+					}
+					// And there it comes again, a bit offended
+					const Vec2f left = push.mPodAt - push.mPodNow;
+					push.mPodNow += Vec2f(clamp(left.x * 0.06f, 0.4f, 5.0f), left.y * 0.03f);
+					moveObject(push.mPod, push.mPodNow);
+					if (push.mTicks == 30)
+						sayAsArsonist("OH. IT CAME BACK. RUDE.", 90);
+					if (left.x < 1.5f)
+					{
+						moveObject(push.mPod, push.mPodAt);
+						letCameraGo();
+						goPush(9);
+					}
+					break;
+				}
+				case 9:
+					he.mPosition = push.mTo;
+					push.mToRight = false;
+					he.mPicture = ((push.mTicks / 9) & 1) ? props::WAWARIO_DISCO0 : props::WAWARIO_DISCO1;
+					if (emu().readMemory8(0xffffeecc) != 0)
+					{
+						sayAsArsonist("WHO'S SHAKING THE FLOOR? IS THAT ME?", 100);
+						goPush(10);
+					}
+					else if (push.mTicks > 400)
+						goPush(10);
+					break;
+				case 10:
+					he.mPosition = push.mTo + Vec2f(0.0f, (float)(int16)emu().readMemory16(0xffffeee6));
+					push.mAngle = std::sin((float)push.mTicks * 0.22f) * 0.22f;
+					he.mPicture = ((push.mTicks / 6) & 1) ? props::WAWARIO_FLAP0 : props::WAWARIO_FLAP1;
+					if (push.mTicks > 104)
+					{
+						sayAsArsonist("NOT AGAAAAAAIN!", 70);
+						playSound(0x5f);
+						push.mSpeed = Vec2f(2.4f, -4.4f);
+						goPush(11);
+					}
+					break;
+				default:
+				{
+					push.mSpeed.y += 0.2f;
+					he.mPosition += push.mSpeed;
+					push.mAngle = (float)push.mTicks * 0.16f;
+					he.mPicture = props::WAWARIO_OUCH;
+					const float water = (float)emu().readMemory16(0xfffff646);
+					if (he.mPosition.y - 20.0f > water || he.mPosition.y > getCamera().y + getScreenHeight() + 90.0f || push.mTicks > 200)
+					{
+						if (he.mPosition.y - 20.0f > water)
+							playSound(0x39);
+						push.mIsRunning = false;
+						push.mIsDone = true;
+						he.mIsThere = false;
+					}
+					break;
+				}
+			}
+			return true;
+		}
+
+		void drawPush()
+		{
+			const Push& push = gPush;
+			const Arson& he = gArson;
+			const Vec2f camera = getCamera();
+			drawHim(he.mPosition - Vec2f(0.0f, (push.mAngle != 0.0f && push.mPart > 10) ? 32.0f : 0.0f), he.mPicture, !push.mToRight, 1.0f, Color::WHITE, 0x9e29, push.mAngle);
+			if (push.mPart == 5 && push.mTicks > 20)
+			{
+				// All of it goes into that one fist
+				const Vec2f fist = he.mPosition + Vec2f(40.0f, -46.0f);
+				const float grows = saturate((float)(push.mTicks - 20) / 90.0f);
+				for (int k = 0; k < 7; ++k)
+				{
+					const int age = (push.mTicks + k * 5) % 24;
+					const float angle = (float)k * 0.9f + (float)(push.mTicks / 24) * 0.7f;
+					const Vec2f there = fist + Vec2f(std::cos(angle), std::sin(angle)) * (float)(24 - age) * 2.2f - camera;
+					drawBar(camera.x + there.x - 2.0f, camera.y + there.y - 2.0f, 4.0f, 4.0f, Color(1.0f, 0.86f, 0.14f, (float)age / 24.0f), 0x9e2b);
+				}
+				drawPicture(props::GEAR_BIGFIST, fist, std::sin((float)push.mTicks * 1.3f) * 0.12f, 0.3f + 0.7f * grows, Color::WHITE, 0x9e2a, true);
+			}
+			if (push.mPart == 6 || (push.mPart == 7 && push.mTicks < 9))
+				drawPicture(props::GEAR_BIGFIST, he.mPosition + Vec2f(-44.0f, -40.0f), 0.0f, 1.1f, Color::WHITE, 0x9e2a, true);
+			for (const Thing& thing : gThings)
+			{
+				if (thing.mKind == Thing::Kind::PUFF)
+					drawBar(thing.mPosition.x - 4.0f, thing.mPosition.y - 4.0f, 8.0f, 8.0f, Color(1.0f, 1.0f, 1.0f, 0.7f - (float)thing.mAge * 0.03f), 0x9e28);
+			}
+		}
+
 		bool updateArson()
 		{
 			Arson& arson = gArson;
 			arson.mIsThere = arson.mBlows = false;
 			arson.mLineTicks = std::max(arson.mLineTicks - 1, 0);
+			if (emu().readMemory16(0xfffffe10) == 0x0601)
+			{
+				if (updatePush())
+				{
+					for (Thing& thing : gThings)
+					{
+						++thing.mAge;
+						thing.mPosition += thing.mSpeed;
+					}
+					gThings.erase(std::remove_if(gThings.begin(), gThings.end(), [](const Thing& thing) { return thing.mAge > 20; }), gThings.end());
+					return true;
+				}
+				return (arson.mLineTicks > 0);
+			}
+			gPush = Push();
 			if (emu().readMemory8(0xfffffe10) == 0x00)
 			{
 				for (int k = 0; k < NUM_SLOTS; ++k)
@@ -2784,6 +3300,11 @@ namespace n3ds
 			const Arson& arson = gArson;
 			if (!arson.mIsThere)
 				return;
+			if (gPush.mIsRunning)
+			{
+				drawPush();
+				return;
+			}
 			drawHim(arson.mPosition, arson.mPicture, true, 1.0f, Color::WHITE, 0x9e29);
 			if (!arson.mBlows)
 				return;

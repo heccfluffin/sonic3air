@@ -113,9 +113,10 @@ namespace n3ds
 			const uint8 SFX_BALLOON = 0x77, SFX_MUSHROOM = 0x87, SFX_BUMPER = 0xaa, SFX_CHAIN = 0xc9, SFX_MINE = 0xb4, SFX_FLAME = 0xc2, SFX_VINE = 0x4a, SFX_VINE_OFF = 0x7b;
 			const uint8 FIRE_SHIELD = 0x10, LIGHTNING_SHIELD = 0x20;
 			const uint8 SFX_HEAD_HIT = 0x6e, SFX_GRIND = 0x6f;
-			const uint8 SFX_LAUNCH = 0x53, SFX_SHOT = 0x67, SFX_HATCH = 0x6e, SFX_CRACK = 0x80, SFX_BOLT = 0x79;
-			const int MORTAR_PERIOD = 190, MORTAR_WARNING = 40;
-			const float MORTAR_SPEED = 6.4f, MORTAR_GRAVITY = 0.125f;
+			const uint8 SFX_LAUNCH = 0x53, SFX_CLANK = 0x6e, SFX_SHOT = 0x67, SFX_HATCH = 0x6e, SFX_CRACK = 0x80, SFX_BOLT = 0x79;
+			// As in the game's script (0x0448a8): it waits, blinks faster and faster, and the ball goes up. It always comes back to where it was
+			const int MORTAR_WAITS = 129, MORTAR_BLINKS = 141, MORTAR_PERIOD = MORTAR_WAITS + MORTAR_BLINKS;
+			const float MORTAR_GRAVITY = 0.21875f, MORTAR_BALL = 12.0f;
 			const int BOMB_PERIOD = 200, BOMB_OPEN = 30;
 			const int BOLT_PERIOD = 150, BOLT_WARNING = 40, BOLT_FRAMES = 34;
 			const int ARROW_PERIOD = 110, ARROW_AIMING = 26;
@@ -149,6 +150,13 @@ namespace n3ds
 			void playSound(uint8 sfx)
 			{
 				AudioOut::instance().playAudioDirect(sfx, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_SOUND);
+			}
+			void playSoundAt(uint8 sfx, float x)
+			{
+				// As in the game: what isn't in the picture can't be heard
+				const float onScreen = x - (float)(int16)emu().readMemory16(0xffffee80);
+				if (onScreen > -16.0f && onScreen < (float)VideoOut::instance().getScreenWidth() + 16.0f)
+					playSound(sfx);
 			}
 
 			void throwUp(Character& character, int speed, bool isJumping)
@@ -341,7 +349,7 @@ namespace n3ds
 					state.mShotTicks = 1;
 					state.mShot = Vec2f((float)visitor.mX + out * 14.0f, (float)visitor.mY - 23.0f);
 					state.mShotSpeed = Vec2f(out * 4.0f, 0.0f);
-					playSound(SFX_SHOT);
+					playSoundAt(SFX_SHOT, (float)visitor.mX);
 				}
 			}
 
@@ -429,24 +437,30 @@ namespace n3ds
 						break;
 
 					case Kind::MORTAR:
+					{
+						const int ticks = getClock(visitor, MORTAR_PERIOD);
 						if (state.mShotTicks > 0)
 						{
 							++state.mShotTicks;
-							state.mShotSpeed.y += MORTAR_GRAVITY;
 							state.mShot.y += state.mShotSpeed.y;
-							if (std::fabs(character.mX - x) < 22.0f && std::fabs(character.mY - state.mShot.y) < 28.0f)
-								hurt(character, x);
-							if (state.mShotSpeed.y > 0.0f && state.mShot.y > y - 8.0f)
+							state.mShotSpeed.y += MORTAR_GRAVITY;
+							if (state.mShotSpeed.y > 0.0f && state.mShot.y > y - MORTAR_BALL)
 								state.mShotTicks = 0;
 						}
-						else if (getClock(visitor, MORTAR_PERIOD) == MORTAR_WARNING)
+						else if (ticks == 0)
 						{
 							state.mShotTicks = 1;
-							state.mShot = Vec2f(x, y - 10.0f);
-							state.mShotSpeed = Vec2f(0.0f, -MORTAR_SPEED);
-							playSound(SFX_LAUNCH);
+							state.mShotSpeed = Vec2f(0.0f, (visitor.mX & 0x20) ? -6.0f : -7.0f);
+							playSoundAt(SFX_CLANK, x);
 						}
+						if (state.mShotTicks == 0)
+							state.mShot = Vec2f(x, y - MORTAR_BALL);
+						if (ticks == MORTAR_WAITS)
+							playSoundAt(SFX_LAUNCH, x);
+						if (std::fabs(character.mX - x) < 19.0f && std::fabs(character.mY - state.mShot.y) < 26.0f)
+							hurt(character, x);
 						break;
+					}
 
 					case Kind::BOMBS:
 						if (state.mPhase == 1)
@@ -478,7 +492,7 @@ namespace n3ds
 						{
 							++state.mTicks;
 							if (state.mTicks == BOMB_PERIOD - BOMB_OPEN)
-								playSound(SFX_HATCH);
+								playSoundAt(SFX_HATCH, (float)visitor.mX);
 							if (state.mTicks >= BOMB_PERIOD)
 							{
 								state.mTicks = 60;
@@ -486,7 +500,7 @@ namespace n3ds
 								state.mShotTicks = 0;
 								state.mShot = Vec2f(x, y - 6.0f);
 								state.mShotSpeed = Vec2f(0.0f, -5.5f);
-								playSound(SFX_SHOT);
+								playSoundAt(SFX_SHOT, (float)visitor.mX);
 							}
 						}
 						break;
@@ -495,7 +509,7 @@ namespace n3ds
 					{
 						const int ticks = getClock(visitor, BOLT_PERIOD);
 						if (ticks == BOLT_WARNING)
-							playSound(SFX_BOLT);
+							playSoundAt(SFX_BOLT, (float)visitor.mX);
 						if (std::fabs(dx) < 24.0f && std::fabs(dy) < 32.0f)
 							hurt(character, x);
 						else if (ticks >= BOLT_WARNING && ticks < BOLT_WARNING + BOLT_FRAMES && std::fabs(dx) < 17.0f && dy > 0.0f && character.mY < (float)visitor.mY && (emu().readMemory8(0xffffb02b) & LIGHTNING_SHIELD) == 0)
@@ -549,7 +563,7 @@ namespace n3ds
 						if (!isLeaping(visitor, position, share, toRight))
 							break;
 						if (getClock(visitor, LEAP_PERIOD) == 0)
-							playSound(SFX_SHOT);
+							playSoundAt(SFX_SHOT, (float)visitor.mX);
 						if (std::fabs(character.mX - position.x) < 18.0f && std::fabs(character.mY - position.y) < 26.0f && (emu().readMemory8(0xffffb02b) & FIRE_SHIELD) == 0)
 							hurt(character, position.x);
 						break;
@@ -577,7 +591,7 @@ namespace n3ds
 						int ticks = 0;
 						const float height = getFlame(visitor, ticks);
 						if (ticks == FLAME_WARNING)
-							playSound(SFX_FLAME);
+							playSoundAt(SFX_FLAME, (float)visitor.mX);
 						if (height > 20.0f && std::fabs(dx) < 16.0f && dy > -height - 12.0f && dy < 10.0f && (emu().readMemory8(0xffffb02b) & FIRE_SHIELD) == 0)
 							hurt(character, x);
 						break;
@@ -667,10 +681,22 @@ namespace n3ds
 						break;
 
 					case Kind::MORTAR:
-						if (state.mShotTicks > 0)
-							addSprite(Kind::MORTAR, (gTicks / 4) % 3, state.mShot.x, state.mShot.y, 0x9d00, cameraX, cameraY);
-						addSprite(Kind::MORTAR, (getClock(visitor, MORTAR_PERIOD) < MORTAR_WARNING && (gTicks & 4)) ? 4 : 3, x, y - 4.0f, 0x9d01, cameraX, cameraY);
+					{
+						// Hot, cold, hot, cold, and each time shorter than the last
+						bool isHot = false;
+						int left = getClock(visitor, MORTAR_PERIOD) - MORTAR_WAITS;
+						for (int length = 14, half = 0; left >= 0; ++half)
+						{
+							isHot = ((half & 1) == 0);
+							left -= length;
+							if (half & 1)
+								length = std::max(length - 2, 1);
+						}
+						const float ballY = (state.mShotTicks > 0) ? state.mShot.y : y - MORTAR_BALL;
+						addSprite(Kind::MORTAR, (state.mShotTicks > 0) ? (state.mShotTicks / 3) % 3 : 0, x, ballY, 0x9d00, cameraX, cameraY);
+						addSprite(Kind::MORTAR, isHot ? 4 : 3, x, y - 4.0f, 0x9d01, cameraX, cameraY);
 						break;
+					}
 
 					case Kind::BOMBS:
 					{

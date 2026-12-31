@@ -848,7 +848,7 @@ namespace n3ds
 
 		void update()
 		{
-			if (!gAct.isValid())
+			if (!gAct.isValid() || emu().readMemory16(0xfffff63a) != 0)		// Some mods open a menu of their own in the middle of a level
 				return;
 			++gFrames;
 			if (gGateFrames > 0)

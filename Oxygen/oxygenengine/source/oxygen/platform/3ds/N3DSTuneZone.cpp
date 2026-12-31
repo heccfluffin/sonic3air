@@ -780,6 +780,72 @@ namespace n3ds
 				}
 			}
 
+			// Asleep. The others of its kind are awake, see "N3DSMadeLocals"
+			const int SNAIL_WIDTH = 78, SNAIL_HEIGHT = 61;
+			const uint32_t SNAIL_COLORS[15] = { rgb(0, 0, 0), rgb(72, 36, 0), rgb(72, 36, 108), rgb(108, 72, 0), rgb(144, 72, 0), rgb(144, 72, 180), rgb(180, 108, 0), rgb(180, 108, 255), rgb(180, 180, 255), rgb(255, 36, 36), rgb(255, 144, 0), rgb(255, 144, 144), rgb(255, 180, 255), rgb(255, 216, 72), rgb(255, 255, 255) };
+			const char* const SNAIL =
+				"........aaaaaaaa.............................................................."
+				"...aaaaadeeeeaaaaaaaa........................................................."
+				".aabdddeeeeeeeeeeeaaoa........................................................"
+				"abbdddddeeeeeeeeeeeeaa........................................................"
+				"abbbdddddeeeeeeeeeeeaa...................................aaaaa................"
+				"abbbbbdddddddeeeeeedaa..................................aoooooa..............."
+				"abbbbbbbbdddddddddddaa.................................aohhhhhoa......aaaaa..."
+				"aaabbbbbbbbbbbbbbbaaooa.....aaaa.......................ahhhhhhha.....aoooooa.."
+				".adaaaaabbbbbaaaaaooooa....alllla.........aaaa........aiioooooooa...aohhhhhoa."
+				".adgggggaaaaannnnoooooa....alllla..aaaa..alllla.......aiiaaaaaaoa...ahhhhhhha."
+				".adgggggkkkkknooooooooa....ajjjja.alllla.alllla........aiioooooa...aiioooooooa"
+				".adgggggkkooooooooooooa....ajjjja.alllla.ajjjja........aiiiioooa...aiiaaaaaaoa"
+				".adgggoooooooooooooooa.....aaaaaa.ajjjja.ajjjja.........aiiiiia.....aiioooooa."
+				"..aooooooooooooooooaooa....aciooaaajjjja.aaaaaa..........aaaaaa.....aiiiioooa."
+				"..aoooooooooooaknoooooa...aaciooaoaaaaaaaaciooa..........afhoma......aiiiiia.."
+				"..aooooooaaggggkknoooooaaaoaciooaoaciooaoaciooa...........ahoma.....afaaaaa..."
+				"..aoaaaaa..aggggknnoooaaoooaciooaoaciooaoaciooa...........ahooa.....ahmma....."
+				"...a.......aggggkknooanooooaciooannaaaaooaciooa...........afmoa.....ahmma....."
+				"............aggggkknannooonnaaaannnnnnnnooaaaaoa..........afmoa....afmmha....."
+				".............aggggkannnnnnnnnnnnkkkkkknnnnooooooa.........afmoa....ahmma......"
+				"..............agggannnnnnnnnnkkkkkkkkkkkknnnoooooa........afmoa....ahmma......"
+				"...............agannnnnnnnnkkkaaaaaaaaggkkknnoooooa.......afhoaaaaafmmha......"
+				"................annnnnnnnnkkaaooooooooaaggkknnoooooa......afhoammmahmma......."
+				"...............aknnnnnnnnkaaooooooooooooaagkknnoooooa.....afhomamoahmmaa......"
+				"...............aknnnnnnnnanoooooooooooooooagkknnooooa....afaaaamoooaahaoa....."
+				"..............aknnnnnnnnannnoonnnnnnnooooooagkknnooooa..affhhmmmoooooaoooa...."
+				"..............aknnnnnnnannnnnnnnnnnnnnnoooooagkknooooa..affhhmmmoooooooooa...."
+				".............akknnnnnnaknnnnnnnkkkkkkknnoooooagknnooooaafffhhhmmoooooooooma..."
+				".............akknnnnnnaknnnnnnkkkggggkkknooooagkknooooaafffhhhmmmooooooooma..."
+				".............akknnnnnaknnnnnnnkgdaaddggkknooooakknnoooaaffffhhhmmmoooooomma..."
+				"............agkknnnooaknnnnnnkgaaaaaaddgknnoooagknnooooafffffhhhmmmmmmmmmma..."
+				"............agkknnnoagknnnnnnkaknnoooadgkknooooaknnooooafffffflhhammmmmaama..."
+				"............agknnnooagknnnoonagknoooooadgknnoooakknooooaffffflllhhaahaaahha..."
+				"............agknnnooagknnnoonagknjloooadgknnoooakknnoooaafffflllfhhaaaahha...."
+				"............agknnnooagknnoooaggkjjlloonagknnoooakknnoooaaffffflfffffhhhffa...."
+				"............agkknnooagknnoooagggbjjjnnkakknnoooaknnnoooaaaffffffffffffffa....."
+				"............agkknnooagkknooooagggbbkkkagkknnoooaknnnoooaafaaffffffffffaa......"
+				"............agkknnooagkknooooaggggggkgakknnnoooaknnnoooaaffhaaffffffaa........"
+				"............aggknnooadgknnooooaggggggaknnnnnoonaknnnoooafffhhmaaaaaaha........"
+				"............adgknnoooagkknoooooaaaaaannnnnnnnnaknnnnoooaffhhhmmmmmmma........."
+				".............agkknoooadgknnooooooaaoonnnnnnnnnannnnnooaaffhhhmmmmmmma........."
+				".............aggknnoooaggknnoooooooooonnnnnnnaknnnnnooafffhhmmmmmmmma........."
+				".............adgkknoooadgkknnooooooooonnnnnnnannnnnnnnafffhhmmmmmmmha........."
+				"..............aggknnoooadgkknnnooooonnnnnnnkannnnnnnnaaffhhhmmmmmmmha........."
+				"..............adgkknooooadggkknnnnnnnnnnnkkannnnnnnnnaaffhhhmmmmmmma.........."
+				"...............aggknnooooadggkkkkknnkkkkkkannnnnnnnnaafffhhmmmmmmmma.........."
+				"...............adgkknnooooaadgggkkkkkkkgaannnnnnnnnnaaffmmmooommmmma.........."
+				".........aaaaaaaadgkknnoooooaaddggggggaaoonnnnnnnnna.ahhmmoooooommha.........."
+				".......aaooooooooadgkknnooooooaaaaaaaaoooonnnnnnnna.ahhhmmooooooomaa.........."
+				"......ammmmmmmmmmmadgkknnnoooooooooooooonnnnnnnnkaaaffhhmmooooooooama........."
+				".....ammmmmmmmmmmmmadggkknnnooooooooooonnnnnnnkkammfffhhmmoooooooomma........."
+				"....ammmmmmmmmmmmmmmadggkkknnnnnnnnnnnnnnnnnkkkammmffffhhmmoooooommmma........"
+				"....ahhhhhhhhhhhhhhhhaddggkkknnnnnnnnnnnnkkkkkahhhhfffffhhhmmmmmmmmhha........"
+				"...ahhhhhhhhhhhhhhhhhhaadgggkkkkkkkkkkkkkkkkaahhhhhffffffhhhhmmmmmhhhha......."
+				"...ahhhhhhhhhhhhhhhhhhhhaaddggggkkkkkkkkggaahhhhhhhhfffffffhhhhhhhhhhha......."
+				"..afffffffffffffffffffffffaaaddggggggggaaafffffffffffffffffffffffffffa........"
+				".afffffhhhhffffffhhhhhffffffhaaaaaaaaaahhhhfffffhhhhhffffffffffffffffa........"
+				"..afcffhhhhhhfcffhhhhhhfffffhhhhhhfcffhhhhhhfcfffhhhhhhfffffffhhhffffa........"
+				"..acccfffhhhhcccfffhhhhhccfffhhhhhcccfffhhhhfccfffhhhhhcccfffhhhhccca........."
+				"...accccfffffaccccfffffaaccccfffffaccccfffffaacccfffffaaccccfffffaaa.........."
+				"....aaaaaaaaa.aaaaaaaaa..aaaaaaaaa.aaaaaaaaa..aaaaaaaa..aaaaaaaaa.............";
+
 			Picture paintGardenDecor(int kind)
 			{
 				Picture picture;
@@ -886,25 +952,13 @@ namespace n3ds
 						break;
 					default:		// A snail that has found the best shell of them all
 					{
-						canvas.create(64, 46);
-						for (int k = 0; k < 40; ++k)				// Its foot
-							disc(canvas, 12 + k, 41, 3, 3, LILAC);
-						bend(canvas, { 50.0f, 40.0f, 58.0f, 36.0f, 55.0f, 24.0f }, 4.0f, 4.5f, LILAC);
-						line(canvas, 54, 22, 52, 12, 1, LILAC);
-						line(canvas, 57, 22, 60, 13, 1, LILAC);
-						disc(canvas, 52, 11, 2, 2, PEARL);
-						disc(canvas, 60, 12, 2, 2, PEARL);
-						canvas.set(53, 11, rgb(24, 12, 48));
-						canvas.set(61, 12, rgb(24, 12, 48));
-						for (int k = 0; k < 44; ++k)				// All of its turns are brass
+						canvas.create(SNAIL_WIDTH, SNAIL_HEIGHT);
+						for (int k = 0; k < SNAIL_WIDTH * SNAIL_HEIGHT; ++k)
 						{
-							const float turn = (float)k * 0.33f, far = 15.0f - (float)k * 0.29f;
-							disc(canvas, 29 + (int)(std::cos(turn) * far), 23 + (int)(std::sin(turn) * far), 3.2f, 3.2f, GOLD);
+							if (SNAIL[k] != '.')
+								canvas.set(k % SNAIL_WIDTH, k / SNAIL_WIDTH, SNAIL_COLORS[SNAIL[k] - 'a']);
 						}
-						drawHorn(canvas, 18, 12, -2.5f, 12, 10, GOLD, GOLD);
-						canvas.set(57, 27, rgb(96, 24, 88));
-						canvas.set(56, 28, rgb(96, 24, 88));
-						break;
+						return picture;		// With an outline of its own
 					}
 				}
 				canvas.outline(rgb(24, 20, 56));

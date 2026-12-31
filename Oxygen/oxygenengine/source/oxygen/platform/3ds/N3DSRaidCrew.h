@@ -70,7 +70,10 @@ namespace n3ds
 		int getCost(heists::Twist twist);		// Some help the other side, so they give points
 		int getCost(heists::Boss boss);
 		int getCost(const Crew& crew);
-		int getBudget(uint32_t stolen);			// All rings ever stolen
+		int getBudget(uint32_t stolen, uint32_t vaultSteps = 0);	// All rings ever stolen, and everything ever bought for the own vaults
+		int getVaultPoints(uint32_t steps);		// How many of them come from the vaults
+		int getStepsToNext(uint32_t steps);
+		static const int OLD_BUDGET = 18;		// More than that is refused by builds before b175
 		int getRingsToNext(uint32_t stolen);	// For one more point, 0 if there's no more
 
 		// Fits into a message: the value is one that builds before b165 refuse, the rest is in its number.

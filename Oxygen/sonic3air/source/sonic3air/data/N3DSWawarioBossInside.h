@@ -89,7 +89,7 @@ namespace n3ds
 				bool mIsFinal;					// There's another song for those
 				uint8 mFalling;
 				uint8 mRolling;
-				static const int MOST_MOVES = 5;
+				static const int MOST_MOVES = 6;
 				struct Own						// One of these, or one that others have, too
 				{
 					void (*mUpdate)();
@@ -97,9 +97,50 @@ namespace n3ds
 				};
 				Own mMoves[MOST_MOVES];
 			};
+			uint16 getZoneAct();						// The act it says on the title card: a burnt Angel Island 1 already is act 2 inside
 			const Act& findAct(uint16 zoneAct, uint32 code);		// Also for places that have none
 			extern const Act* gAct;
 			void updateGiant();										// Instead of an act's own moves, once he's as big as a robot
+
+			// Once he should have been beaten, he turns into something else. Next to his moves, that does two things all by itself
+			struct Habit
+			{
+				enum class Kind
+				{
+					NONE,
+					RAIN, ROLL, STRIKE, SHOT,		// Every so many frames
+					ORBIT,							// So many of them
+					WIND,							// So long to one side, then to the other
+					TRAIL,							// Every so many pixels
+					BUBBLE, TWIN
+				};
+				Kind mKind;
+				uint8 mPicture;
+				int mEvery;
+			};
+			struct Form
+			{
+				using Habit = inside::Habit;
+				uint16 mZoneAct;
+				uint32 mFirst, mLast;
+				const char* mName;
+				const char* mLine;
+				float mSize;
+				uint32 mTint;
+				Habit mHabits[2];
+
+				bool has(Habit::Kind kind) const	{ return mHabits[0].mKind == kind || mHabits[1].mKind == kind; }
+				Color getTint() const				{ return Color((float)((mTint >> 16) & 0xff) / 255.0f, (float)((mTint >> 8) & 0xff) / 255.0f, (float)(mTint & 0xff) / 255.0f); }
+			};
+			const Form* findForm(uint16 zoneAct, uint32 code);		// Not everywhere: the very last bosses just get bigger
+			extern const Form* gForm;
+			extern Vec2f gTwin;
+			extern bool gHasTwin;									// In this frame
+			void beginForm();
+			void updateForm();
+			void updateGrowing();
+			bool isInBubble();										// It takes the first hit
+			void popBubble();
 
 			const int MOST_HITS = 8;
 

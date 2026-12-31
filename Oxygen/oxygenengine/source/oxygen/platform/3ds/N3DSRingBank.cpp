@@ -253,6 +253,16 @@ namespace n3ds
 			return true;
 		}
 
+		uint32_t Bank::getVaultSteps() const
+		{
+			uint32_t steps = 0;
+			for (const Vault& vault : mVaults)
+				steps += vault.mLevel;
+			for (const int level : mGadgets)
+				steps += (uint32_t)level;
+			return (steps > 0) ? (steps - 1) : 0;			// His first one was there from the start
+		}
+
 		bool Bank::buyGadget(Gadget gadget, uint64_t own)
 		{
 			int& level = mGadgets[(int)gadget];

@@ -299,6 +299,8 @@ namespace n3ds
 				filewriter::runInBackground("reading Play Coins", [result]() { int coins = 0;  if (playcoins::read(coins, false)) *result = coins; }, [result]() { gPlayCoins = *result;  gReadingCoins = false; });
 			}
 
+			int getRaidBudget()  { return raids::getBudget(raids::get().mStolen, ringbank::get().getVaultSteps()); }
+
 			void changePaidSwaps(int change)
 			{
 				shop::get().mPaidSwaps = clamp(shop::get().mPaidSwaps + change, 0, 99);
@@ -913,6 +915,12 @@ namespace n3ds
 				}
 				static int getNumOptions(int part)  { return (part < raids::NUM_WAVES) ? raids::NUM_EXTRAS : (part == PART_TWIST) ? heists::NUM_TWISTS : (part == PART_BOSS) ? raids::NUM_BOSSES : raids::NUM_TAUNTS; }
 
+				// After something was bought for the vault
+				void tellRaidPoints(int before)
+				{
+					if (getRaidBudget() > before)
+						addPopup("Raid crew", "A better vault: " + std::to_string(getRaidBudget()) + " points for your next raid!", -1);
+				}
 				static raids::Crew& getCrew()  { return raids::get().mCrews[raids::get().mCurrent]; }
 				static bool hasLeader(int badnik)  { return raids::canLead(badnik) && (raids::isAlwaysThere(badnik) || badniks::get().getCount(badnik) > 0); }
 
@@ -920,7 +928,7 @@ namespace n3ds
 				bool isCrewReady()
 				{
 					const raids::Crew& crew = getCrew();
-					const int over = raids::getCost(crew) - raids::getBudget(raids::get().mStolen);
+					const int over = raids::getCost(crew) - getRaidBudget();
 					if (over > 0)
 					{
 						refuse("That crew is " + std::to_string(over) + ((over == 1) ? " point" : " points") + " too expensive!");
@@ -2329,6 +2337,11 @@ namespace n3ds
 							uint8_t value = 0;
 							uint32_t number = 0;
 							raids::pack(crew, record.mSalt, value, number);
+							if (raids::getCost(crew) > raids::OLD_BUDGET && target.mBuild < 175 && target.mBuild != (uint16)updater::getOwnBuild())
+							{
+								refuse("Their game is too old for more than 18 points. Pick a smaller crew!");
+								break;
+							}
 							// Older builds only know what kind of badniks they are
 							const bool knowsCrews = (target.mBuild >= 165 || target.mBuild == (uint16)updater::getOwnBuild());
 							if (!knowsCrews)
@@ -2372,11 +2385,13 @@ namespace n3ds
 								refuse("Robotnik: It can't get any better. I built it!");
 								break;
 							}
+							const int raidPoints = getRaidBudget();
 							if (!ringbank::buyGadget(gadget))
 							{
 								refuse("You need " + formatNumber(ringbank::getGadgetPrice(gadget, level) - balance) + " more rings for that.");
 								break;
 							}
+							tellRaidPoints(raidPoints);
 							RMX_LOG_INFO("Ring Bank: gadget " << mGadget << " is level " << (level + 1) << " now, " << ringbank::getBalance() << " rings left");
 							gearsounds::play(Sound::BUY);
 							notificationlight::pulse(notificationlight::Color::PINK);
@@ -2401,11 +2416,13 @@ namespace n3ds
 						{
 							const uint64 balance = ringbank::getBalance();
 							const uint32 price = ringbank::getVaultPrice(mVault);
+							const int raidPoints = getRaidBudget();
 							if (!ringbank::buyVault(mVault))
 							{
 								refuse("Robotnik: Come back with " + formatNumber(price - balance) + " more rings!");
 								break;
 							}
+							tellRaidPoints(raidPoints);
 							RMX_LOG_INFO("Ring Bank: bought vault " << mVault << ", " << ringbank::getBalance() << " rings left");
 							gearsounds::play(Sound::BUY);
 							notificationlight::pulse(notificationlight::Color::PINK);
@@ -2422,12 +2439,14 @@ namespace n3ds
 						{
 							const uint64 balance = ringbank::getBalance();
 							const uint32 price = ringbank::getLevelPrice(ringbank::get().getVault(mVault).mLevel);
+							const int raidPoints = getRaidBudget();
 							if (!ringbank::upgradeVault(mVault))
 							{
 								refuse("Robotnik: You need " + formatNumber((price > balance) ? (price - balance) : 0) + " more rings for that.");
 								break;
 							}
 							const uint32 level = ringbank::get().getVault(mVault).mLevel;
+							tellRaidPoints(raidPoints);
 							RMX_LOG_INFO("Ring Bank: vault " << mVault << " is level " << level << " now");
 							gearsounds::play(Sound::BUY);
 							setStatus("Robotnik: Say hello to the " + getLevelName(level) + "! It all makes " + formatNumber(ringbank::get().getRingsPerMinute()) + " rings a minute now.", rgb(0x80ffa0), 5.0f);
@@ -4872,7 +4891,8 @@ namespace n3ds
 					const raids::Record& record = raids::get();
 					const raids::Crew& crew = getCrew();
 					const int cost = raids::getCost(crew);
-					const int budget = raids::getBudget(record.mStolen);
+					const int budget = getRaidBudget();
+					const int fromVault = raids::getVaultPoints(ringbank::get().getVaultSteps()), nextStep = raids::getStepsToNext(ringbank::get().getVaultSteps());
 					uint64 hash = (uint64)countSquad();
 					for (int k = 0; k < raids::NUM_WAVES; ++k)
 						hash = (hash * 41 + (uint64)crew.mBadniks[k]) * 9 + (uint64)crew.mExtras[k];
@@ -4887,9 +4907,10 @@ namespace n3ds
 						}
 						// One light for each point
 						const bool over = (cost > budget);
-						const int dots = std::max(budget, std::min(cost, 18));
+						const int dots = std::max(budget, std::min(cost, 26));
+						const int step = clamp(90 / dots, 3, 5);
 						for (int k = 0; k < dots; ++k)
-							mDraw.fill(Recti(180 + k * 5, CREWS_RECT.y + 4, 4, 9), (k >= budget) ? rgb(0xff3030) : (k < cost) ? GOLD_COLOR : rgb(0x40383c));
+							mDraw.fill(Recti(180 + k * step, CREWS_RECT.y + 4, step - 1, 9), (k >= budget) ? rgb(0xff3030) : (k < cost) ? GOLD_COLOR : rgb(0x40383c));
 						mDraw.drawText(global::mOxyfontTiny, Recti(272, CREWS_RECT.y + 3, 42, 11), std::to_string(cost) + "/" + std::to_string(budget), 6, over ? rgb(0xff6050) : rgb(0xffe8a0));
 					}
 
@@ -4936,7 +4957,7 @@ namespace n3ds
 						mDraw.drawText(global::mOxyfontSmall, Recti(middle.x + 4, middle.y + 1, middle.width - 8, middle.height - 2), fitText(global::mOxyfontSmall, (nullptr != target) ? ("To " + target->mName + "'s vault") : std::string(friends::isOnline() ? "Nobody online with a vault" : "Nobody nearby with a vault"), middle.width - 8), 5, rgb(0xffffff));
 					}
 					const int next = raids::getRingsToNext(record.mStolen);
-					drawStatus(Recti(6, 185, 308, 16), (cost > budget) ? std::string("Too expensive! Tap something to change it.") : (next > 0 && (int)(mTime / 6.0f) % 2 == 1) ? ("One more point after " + std::to_string(next) + " more stolen rings.") : std::string("Tap anything to change it. TRY your crew first!"));
+					drawStatus(Recti(6, 185, 308, 16), (cost > budget) ? std::string("Too expensive! Tap something to change it.") : ((int)(mTime / 6.0f) % 3 == 2) ? ((fromVault > 0) ? ("Your vaults give you +" + std::to_string(fromVault) + ((nextStep > 0) ? (". One more after " + std::to_string(nextStep) + ((nextStep == 1) ? " upgrade." : " upgrades.")) : std::string(" points. That's all of them!"))) : std::string("Upgrade your vault to get more points here!")) : (next > 0 && (int)(mTime / 6.0f) % 3 == 1) ? ("One more point after " + std::to_string(next) + " more stolen rings.") : std::string("Tap anything to change it. TRY your crew first!"));
 					const int minutes = (int)((wait + 59999) / 60000);
 					const bool ready = (cost <= budget);
 					if (begin(BOTTOM, INVITE_RECT, (uint64)minutes * 7 + ((nullptr != target) ? 1 : 0) + (ready ? 100000 : 200000) + getPressedHash(Action::TRY_RAID, Action::SEND_RAID)))
@@ -4952,7 +4973,7 @@ namespace n3ds
 					prepareSquad();
 					const raids::Crew& crew = getCrew();
 					const int part = mCrewPart;
-					const int budget = raids::getBudget(raids::get().mStolen);
+					const int budget = getRaidBudget();
 					const int cost = raids::getCost(crew);
 					const int chosen = (part < raids::NUM_WAVES) ? (int)crew.mExtras[part] : (part == PART_TWIST) ? (int)crew.mTwist : (part == PART_BOSS) ? (int)crew.mBoss : (int)crew.mTaunt;
 					if (part < raids::NUM_WAVES)
@@ -5013,7 +5034,7 @@ namespace n3ds
 						}
 					}
 					const std::string points = std::to_string(cost) + " of " + std::to_string(budget) + " points";
-					const std::string about = (part == PART_TAUNT) ? "They read this when the alarm goes off." : (part < raids::NUM_WAVES) ? (std::string(raids::getExtraText(crew.mExtras[part]).mDescription) + ". " + points + ".") : (cost > budget) ? ("Too expensive! " + points + ".") : (points + " used. Steal more rings to get more!");
+					const std::string about = (part == PART_TAUNT) ? "They read this when the alarm goes off." : (part < raids::NUM_WAVES) ? (std::string(raids::getExtraText(crew.mExtras[part]).mDescription) + ". " + points + ".") : (cost > budget) ? ("Too expensive! " + points + ".") : (points + " used. More rings stolen or a better vault give you more!");
 					drawStatus(Recti(6, 181, 308, 16), about);
 					if (begin(BOTTOM, INVITE_RECT, 1 + getPressedHash(Action::CREW_DONE, Action::CREW_DONE)))
 						drawTextButton(INVITE_RECT, "DONE", GOLD_COLOR, isPressed(Action::CREW_DONE));
@@ -5600,11 +5621,11 @@ namespace n3ds
 				const uint32 paid = ringbank::payRaid((uint32)stolen * 2);
 				{
 					raids::Record& record = raids::get();
-					const int before = raids::getBudget(record.mStolen);
+					const int before = getRaidBudget();
 					record.mStolen += (uint32)stolen;
 					raids::save();
-					if (raids::getBudget(record.mStolen) > before)
-						addPopup("Raid crew", "One more point: " + std::to_string(raids::getBudget(record.mStolen)) + " for your next raid!", -1);
+					if (getRaidBudget() > before)
+						addPopup("Raid crew", "One more point: " + std::to_string(getRaidBudget()) + " for your next raid!", -1);
 				}
 				const std::string share = (paid > 0) ? (" +" + std::to_string(paid) + " for you!") : std::string();
 				addPopup(received.mName, (result == heists::RAID_NOBODY_CAME) ? ("wasn't home." + share) : (stolen == 0) ? std::string("kept every single ring! Grr!") : ("lost " + std::to_string(stolen) + " of 30 rings!" + share), getFaceIndex(received.mCharacters, received.mLook, (stolen == 0) ? 0 : 1));

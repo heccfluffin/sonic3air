@@ -34,7 +34,9 @@ namespace n3ds
 			const uint32_t NUM_SALTS = 7;
 			const uint32_t TAUNTS_PER_VALUE = 3;
 			const int FIRST_BUDGET = 8;
-			const int LAST_BUDGET = 18;
+			const int LAST_BUDGET = 18;			// From raids alone
+			const int MAX_VAULT_POINTS = 8;
+			const uint32_t VAULT_STEPS[MAX_VAULT_POINTS] = { 1, 3, 6, 10, 15, 21, 28, 36 };		// Vaults, their levels, gadgets
 			const uint32_t RINGS_PER_POINT = 25;
 
 			const Text EXTRAS[NUM_EXTRAS] =
@@ -141,9 +143,23 @@ namespace n3ds
 			return std::max(cost, 0);
 		}
 
-		int getBudget(uint32_t stolen)
+		int getBudget(uint32_t stolen, uint32_t vaultSteps)
 		{
-			return FIRST_BUDGET + (int)std::min(stolen / RINGS_PER_POINT, (uint32_t)(LAST_BUDGET - FIRST_BUDGET));
+			return FIRST_BUDGET + (int)std::min(stolen / RINGS_PER_POINT, (uint32_t)(LAST_BUDGET - FIRST_BUDGET)) + getVaultPoints(vaultSteps);
+		}
+
+		int getVaultPoints(uint32_t steps)
+		{
+			int points = 0;
+			while (points < MAX_VAULT_POINTS && steps >= VAULT_STEPS[points])
+				++points;
+			return points;
+		}
+
+		int getStepsToNext(uint32_t steps)
+		{
+			const int points = getVaultPoints(steps);
+			return (points >= MAX_VAULT_POINTS) ? 0 : (int)(VAULT_STEPS[points] - steps);
 		}
 
 		int getRingsToNext(uint32_t stolen)
@@ -190,7 +206,7 @@ namespace n3ds
 			number /= (uint32_t)NUM_BOSSES;
 			crew.mTaunt = (uint8_t)((high % groups) * TAUNTS_PER_VALUE + number % TAUNTS_PER_VALUE);
 			number /= TAUNTS_PER_VALUE;
-			if (number >= NUM_SALTS || getCost(crew) > LAST_BUDGET)
+			if (number >= NUM_SALTS || getCost(crew) > LAST_BUDGET + MAX_VAULT_POINTS)
 				return false;
 			for (const uint8_t badnik : crew.mBadniks)
 			{

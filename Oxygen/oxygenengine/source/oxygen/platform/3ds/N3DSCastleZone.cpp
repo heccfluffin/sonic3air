@@ -9,6 +9,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSCastleZone.h"
+#include "oxygen/platform/3ds/N3DSCastleArt.h"
 #include "oxygen/platform/3ds/N3DSZonePainter.h"
 
 #include <cmath>
@@ -40,14 +41,94 @@ namespace n3ds
 
 			int getGrass(int x)
 			{
-				static const int8_t GRASS[32] = { 3, 4, 6, 4, 3, 3, 4, 5, 3, 3, 4, 4, 7, 5, 3, 3, 4, 3, 3, 5, 6, 4, 3, 3, 3, 4, 5, 3, 4, 6, 4, 3 };
+				static const int8_t GRASS[32] = { 4, 6, 9, 6, 4, 3, 5, 7, 5, 3, 4, 6, 8, 10, 7, 4, 5, 4, 6, 8, 5, 3, 4, 5, 3, 5, 7, 9, 6, 4, 5, 3 };
 				return GRASS[x & 31];
 			}
 
 			const int TRIM = 14;			// The light stones along the edge
 			const int RAIL = 13;			// The tower's edge: a rail with teeth
 
-			// Big bricks, some of them older than the others. Every other row is moved by half a brick
+			// His moustache, carved into the stone. L is where the light falls, M the stone, D its lower side, K the cut around it
+			const char* const CARVED[12] =
+			{
+				".........KKKK.........",
+				"..K.....KLLLLK.....K..",
+				".KLK...KLMMMMLK...KLK.",
+				"KLMK..KLMMMMMMLK..KMLK",
+				"KLMMKKLMMMMMMMMLKKMMLK",
+				"KLMMMMMMMMMMMMMMMMMMDK",
+				"KMMMMMMMMMMMMMMMMMMMDK",
+				".KDMMMMMMMDDMMMMMMMDK.",
+				".KDDMMMMMDKKDMMMMMDDK.",
+				"..KDDDDDDK..KDDDDDDK..",
+				"...KKDDKK....KKDDKK...",
+				".....KK........KK.....",
+			};
+
+			// A block of 32 pixels, cut like a gem: four sides, each with a light of its own, and a flat top
+			uint8_t getCutBlock(int x, int y, bool isWorn)
+			{
+				if (x == 31 || y == 31)
+					return 8;
+				if (x == 0 || y == 0)
+					return (x + y < 26) ? 2 : 3;
+				if (x == 30 || y == 30)
+					return 6;
+				if (x <= 2 || y <= 2)
+					return 4;
+				if (x >= 28 || y >= 28)
+					return 7;
+				if (x == 3 || y == 3 || x == 27 || y == 27)
+					return 6;
+				const int dx = x - 15, dy = y - 15;
+				const int across = std::abs(dx), down = std::abs(dy);
+				if (across <= 4 && down <= 4)
+				{
+					if (across == 4 || down == 4)
+						return (dx + dy < 0) ? 2 : 5;
+					return (dx + dy < -2) ? 3 : 4;
+				}
+				if (isWorn && dx > 3 && dy > 1 && std::abs(dx - dy - 3 - ((dy >> 1) & 1)) <= 0)
+					return 8;
+				if (across == down)
+					return (dx < 0 && dy < 0) ? 1 : (dx > 0 && dy > 0) ? 8 : (dy < 0) ? 3 : 5;
+				const bool isDotted = ((x + y) & 1) != 0;
+				if (down > across)
+					return (dy < 0) ? ((down > 10) ? (isDotted ? 3 : 2) : 3) : ((down > 9) ? 6 : (down > 7) ? (isDotted ? 6 : 7) : 7);
+				return (dx < 0) ? ((across > 10 && isDotted) ? 3 : 4) : ((across > 10) ? (isDotted ? 7 : 5) : 5);
+			}
+
+			// And one with the moustache in it
+			uint8_t getCarvedBlock(int x, int y)
+			{
+				if (x == 31 || y == 31)
+					return 8;
+				if (x == 0 || y == 0)
+					return (x + y < 26) ? 2 : 3;
+				if (x == 30 || y == 30)
+					return 6;
+				if (x <= 3 || y <= 3)
+					return (x == 3 || y == 3) ? 5 : 4;
+				if (x >= 27 || y >= 27)
+					return (x == 27 || y == 27) ? 4 : 5;
+				if (x == 4 || y == 4)
+					return 8;				// The rim's shadow
+				const int across = x - 5, down = y - 10;
+				if (across >= 0 && across < 22 && down >= 0 && down < 12)
+				{
+					switch (CARVED[down][across])
+					{
+						case 'L':  return 2;
+						case 'M':  return (down < 5) ? 3 : 4;
+						case 'D':  return 5;
+						case 'K':  return 8;
+						default:  break;
+					}
+				}
+				return (y <= 6 || (y <= 8 && ((x + y) & 1) != 0)) ? 6 : 7;
+			}
+
+			// Two kinds of big blocks, and a course of flat bricks between them
 			std::vector<uint8_t> paintBricks()
 			{
 				std::vector<uint8_t> result((size_t)(TEXTURE * TEXTURE));
@@ -55,32 +136,43 @@ namespace n3ds
 				{
 					for (int x = 0; x < TEXTURE; ++x)
 					{
-						const int row = y / 16, down = y % 16;
-						const int moved = (x + ((row & 1) ? 16 : 0)) & (TEXTURE - 1);
-						const int brick = row * 2 + moved / 32, across = moved % 32;
-						const bool isLight = (brick == 2), isDeep = (brick == 1 || brick == 6);
-						const uint8_t fill = isLight ? 4 : isDeep ? 7 : 5;
-						uint8_t pixel = fill;
-						if (down == 15 || across == 31)
-							pixel = 6;
-						else if (down == 0 || across == 0)
-							pixel = isLight ? 3 : 4;
-						else if (down >= 13 || across >= 29)
-							pixel = isDeep ? 6 : 7;
-						else if (down == 1 && across < 12)
-							pixel = isLight ? 3 : 4;
-						// Cracks, and a corner that's missing
-						if (brick == 4 && ((across == 12 + down / 2 && down > 1 && down < 9) || (across == 16 + (down - 8) && down >= 8 && down < 13)))
-							pixel = 6;
-						if (brick == 7 && across + (15 - down) < 8 && down < 15)
-							pixel = 6;
-						// Some have a stud on them
-						if (brick == 2 || brick == 5)
+						uint8_t pixel;
+						if (y < 32)
 						{
-							const int side = across - 15, height = down - 7;
-							const int away = std::abs(side) + std::abs(height);
-							if (away <= 4)
-								pixel = (away == 4) ? 8 : (side + height < -1) ? 9 : (side + height > 1) ? 11 : 10;
+							pixel = (x < 32) ? getCutBlock(x, y, false) : getCarvedBlock(x - 32, y);
+						}
+						else
+						{
+							const int row = (y - 32) / 16, down = y % 16;
+							const int moved = (x + row * 16) & (TEXTURE - 1);
+							const int brick = moved / 32, width = 32;
+							const int across = moved % 32, right = width - 1 - across;
+							const bool isGold = (brick == 1 && row == 0);
+							const bool isDeep = (brick != row);
+							if (down == 15 || right == 0)
+								pixel = 8;
+							else if (down == 0 || across == 0)
+								pixel = (across < width / 2 && down < 8) ? 2 : 3;
+							else if (down == 14 || right == 1)
+								pixel = 6;
+							else if (down == 1 || across == 1)
+								pixel = 4;
+							else if (down >= 12 || right <= 3)
+								pixel = (down == 12 || right == 3) ? (((x + y) & 1) ? 5 : 7) : 7;
+							else
+								pixel = isDeep ? 5 : (down <= 4 && across < width - 7) ? ((down == 4 && ((x + y) & 1)) ? 5 : 4) : 5;
+							// Chips of the chisel
+							if (!isGold && right > 4 && across > 3 && ((down == 6 && ((across + row * 3) % 11) < 3) || (down == 10 && ((across + 5) % 9) < 2)))
+								pixel = 7;
+							if (!isGold && right > 4 && across > 3 && down == 7 && ((across + row * 3) % 11) < 2)
+								pixel = 4;
+							if (isGold)
+							{
+								const int side = across - 15, height = down - 7;
+								const int away = std::abs(side) + std::abs(height);
+								if (away <= 5)
+									pixel = (away == 5) ? 8 : (side + height < -2) ? ((away <= 3) ? 1 : 9) : (side < 0 || height < 0) ? ((side + height < 0) ? 9 : 10) : (side + height > 2) ? 11 : 10;
+							}
 						}
 						result[(size_t)(y * TEXTURE + x)] = pixel;
 					}
@@ -554,6 +646,8 @@ namespace n3ds
 			{
 				Picture picture;
 				Canvas canvas { picture, false };
+				if (kind == 6 || kind == 10)		// The hedge that's him, and one of his experiments
+					return getPainting((kind == 6) ? Painting::HEDGE : Painting::JAR);
 				static const Real REALS[8] = { Real::_NUM, Real::BIG_BUSH, Real::_NUM, Real::HEDGE, Real::_NUM, Real::MASK_PILLAR, Real::BUSH, Real::_NUM };
 				if (kind < 8 && REALS[kind] != Real::_NUM && getReal(REALS[kind], true, picture))
 					return picture;
@@ -614,40 +708,10 @@ namespace n3ds
 							box(canvas, 18 - 1 - y, 4 + y, 3 + y * 2, 1, (y < 5) ? GOLD.mBright : GOLD.mDark);
 						disc(canvas, 18, 4, 2, 2, GOLD);
 						break;
-					case 10:		// Barrels on top of each other
-						canvas.create(96, 76);
-						for (int k = 0; k < 3; ++k)
-						{
-							const int middle = (k == 0) ? 25 : (k == 1) ? 70 : 47, bottom = (k == 2) ? 40 : 75;
-							for (int y = 0; y < 34; ++y)
-							{
-								const int half = 16 + (int)(5.0f * std::sin((float)y / 34.0f * 3.14f));
-								const bool isHoop = (y >= 5 && y < 9) || (y >= 25 && y < 29);
-								const Shades& shades = isHoop ? GOLD : WOOD;
-								for (int x = -half; x <= half; ++x)
-								{
-									const float across = (float)x / (float)half;
-									canvas.set(middle + x, bottom - 34 + y, (!isHoop && (x + 40) % 9 == 0) ? shades.mDeep : (y == 0) ? shades.mLight : (across < -0.7f) ? shades.mMiddle : (across < -0.2f) ? shades.mBright : (across < 0.45f) ? shades.mMiddle : shades.mDark);
-								}
-							}
-						}
-						break;
 					case 1:
 					case 3:
 					case 5:
-					case 6:			// A hedge, cut into something that might be him
-						canvas.create(84, 96);
-						disc(canvas, 42, 68, 32, 28, LEAF);
-						disc(canvas, 42, 34, 23, 20, LEAF);
-						disc(canvas, 18, 58, 10, 12, LEAF);
-						disc(canvas, 67, 58, 10, 12, LEAF);
-						slab(canvas, 20, 24, 45, 5, LEAF);
-						disc(canvas, 42, 38, 7, 6, LEAF);
-						line(canvas, 22, 42, 38, 46, 2.6f, { LEAF.mDeep, LEAF.mDeep, LEAF.mDeep, LEAF.mDeep, LEAF.mDeep });
-						line(canvas, 62, 42, 46, 46, 2.6f, { LEAF.mDeep, LEAF.mDeep, LEAF.mDeep, LEAF.mDeep, LEAF.mDeep });
-						disc(canvas, 33, 32, 2, 3, { LINE, LINE, LINE, LINE, LINE });
-						disc(canvas, 51, 32, 2, 3, { LINE, LINE, LINE, LINE, LINE });
-						break;
+						return getPainting(Painting::HEDGE);
 					case 7:			// Flags between two posts
 						canvas.create(128, 88);
 						column(canvas, 8, 8, 88, 3, GOLD);
@@ -684,6 +748,8 @@ namespace n3ds
 			{
 				Picture picture;
 				Canvas canvas { picture, false };
+				if (kind == 5 || kind == 7)
+					return getPainting((kind == 5) ? Painting::TANK : Painting::PORTRAIT);
 				if ((kind == 6 && getReal(Real::COLUMN, false, picture)) || (kind == 10 && getReal(Real::PALM, false, picture)) || (kind == 11 && getReal(Real::MASK_PILLAR, false, picture)))
 					return picture;
 				switch (kind)
@@ -745,27 +811,6 @@ namespace n3ds
 							drawFlame(canvas, x, y - 14, 10);
 						}
 						break;
-					case 5:			// A knight, and even he has got a moustache
-						canvas.create(72, 118);
-						line(canvas, 28, 78, 26, 112, 6, STEEL);
-						line(canvas, 44, 78, 46, 112, 6, STEEL);
-						slab(canvas, 16, 110, 18, 8, STEEL);
-						slab(canvas, 39, 110, 18, 8, STEEL);
-						disc(canvas, 36, 62, 20, 22, STEEL);
-						disc(canvas, 16, 50, 8, 8, STEEL);
-						disc(canvas, 56, 50, 8, 8, STEEL);
-						line(canvas, 14, 54, 12, 76, 5, STEEL);
-						line(canvas, 58, 54, 60, 76, 5, STEEL);
-						disc(canvas, 36, 28, 15, 17, STEEL);
-						box(canvas, 25, 24, 23, 4, LINE);
-						line(canvas, 34, 36, 20, 32, 2.6f, { LINE, LINE, LINE, LINE, LINE });
-						line(canvas, 38, 36, 52, 32, 2.6f, { LINE, LINE, LINE, LINE, LINE });
-						bend(canvas, { 36.0f, 12.0f, 40.0f, 0.0f, 56.0f, 8.0f }, 3.4f, 2.0f, CLOTH);
-						drawMoustache(canvas, 36, 54, 2, GOLD.mBright);
-						column(canvas, 63, 8, 116, 1, WOOD);
-						for (int y = 0; y < 16; ++y)
-							box(canvas, 63 - y / 3, 4 + y, 1 + (y / 3) * 2, 1, (y & 1) ? STEEL.mBright : STEEL.mMiddle);
-						break;
 					case 6:
 					case 9:
 					case 10:
@@ -787,28 +832,6 @@ namespace n3ds
 								canvas.set(34 + x, y, isEdge ? STEEL.mBright : isPile ? ((x < 0) ? GOLD.mBright : GOLD.mMiddle) : (x < -half / 3) ? rgb(168, 176, 224) : rgb(112, 112, 176));
 							}
 						}
-						break;
-					case 7:			// Him, by a painter who got paid with coins from the pile
-						canvas.create(100, 120);
-						slab(canvas, 4, 4, 92, 112, GOLD);
-						box(canvas, 13, 13, 74, 94, GOLD.mDeep);
-						box(canvas, 15, 15, 70, 90, rgb(64, 24, 112));
-						disc(canvas, 50, 116, 34, 34, { rgb(96, 232, 96), rgb(32, 184, 64), rgb(0, 136, 56), rgb(0, 88, 48), rgb(0, 56, 40) });
-						disc(canvas, 50, 58, 25, 23, { rgb(255, 232, 192), rgb(255, 200, 144), rgb(240, 160, 104), rgb(184, 104, 72), rgb(120, 56, 56) });
-						for (int y = 0; y < 16; ++y)
-							box(canvas, 50 - 14 - y, 30 + y, 28 + y * 2, 1, (y < 4) ? rgb(255, 184, 64) : (y < 12) ? rgb(240, 128, 0) : rgb(168, 72, 0));
-						box(canvas, 18, 45, 64, 4, rgb(168, 72, 0));
-						disc(canvas, 40, 56, 5, 6, GARLIC);
-						disc(canvas, 60, 56, 5, 6, GARLIC);
-						box(canvas, 41, 55, 3, 5, LINE);
-						box(canvas, 57, 55, 3, 5, LINE);
-						disc(canvas, 50, 66, 10, 8, { rgb(255, 216, 192), rgb(255, 160, 144), rgb(232, 104, 104), rgb(176, 64, 80), rgb(120, 40, 56) });
-						line(canvas, 48, 76, 26, 70, 3.4f, { LINE, LINE, LINE, LINE, LINE });
-						line(canvas, 52, 76, 74, 70, 3.4f, { LINE, LINE, LINE, LINE, LINE });
-						line(canvas, 26, 70, 22, 62, 2.0f, { LINE, LINE, LINE, LINE, LINE });
-						line(canvas, 74, 70, 78, 62, 2.0f, { LINE, LINE, LINE, LINE, LINE });
-						box(canvas, 15, 105, 70, 2, GOLD.mDeep);
-						slab(canvas, 4, 107, 92, 9, GOLD);
 						break;
 					default:		// The most valuable thing in here, on a pillow
 						canvas.create(68, 92);

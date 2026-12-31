@@ -43,6 +43,7 @@ namespace n3ds
 				{ { { Type::KOSINSKI_MODULED, 0x365260, 0x3000 } }, 0x069e80, 0, 0x361fd6, 0xa180, FIRE0, 6, { 21, 22, 23, 15, 16, 17 } },
 				{ { { Type::KOSINSKI_MODULED, 0x365260, 0x3000 } }, 0x069e80, 0, 0x361fd6, 0xa180, CANNON, 1, { 1 } },
 				{ { { Type::KOSINSKI_MODULED, 0x365260, 0x3000 } }, 0x069e80, 0, 0x361fd6, 0xa180, CANNON_MOUTH, 1, { 4 } },
+				{ { { Type::KOSINSKI_MODULED, 0x376542, 0x84a0 } }, 0x0741fe, 0, 0x360896, 0x2425, IRON_BALL, 1, { 5 } },
 				{ { { Type::KOSINSKI_MODULED, 0x181d44, 0x71e0 } }, 0x07fd08, 0, 0x187888, 0x238f, BURST0, 6, { 6, 7, 8, 9, 10, 11 } },
 				{ { { Type::KOSINSKI_MODULED, 0x391394, 0x6d60 } }, 0x06bf0a, 0x0a8dbc, 0x22ee10, 0x436b, WATER, 1, { 1 } },
 				{ { { Type::NEMESIS, 0x36929e, 0x6400 } }, 0x06bf0a, 0, 0x3634d4, 0xa320, SPLASH0, 2, { 21, 22 } },
