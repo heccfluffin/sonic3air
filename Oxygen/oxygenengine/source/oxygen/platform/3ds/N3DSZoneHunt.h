@@ -31,6 +31,7 @@ namespace n3ds
 		static const int LOST_FRAMES = 6 * SECOND;			// Somewhere nobody else gets to
 		static constexpr float SEARCH_REACH = 30.0f;
 		static constexpr float HEARING = 210.0f;
+		static const int SECOND_CHANCE = 2;					// Whoever gets found still wins by finding that many of the others
 		static const int MIN_PLAYERS = 4;
 		static const int MAX_PLAYERS = 12;
 		static const int MAX_KINDS = 8;
@@ -42,13 +43,14 @@ namespace n3ds
 			uint8_t mAct = 0;
 			int16_t mX = 0, mY = 0;			// The start. That's the ground there
 		};
+		inline int getNumSeekers(int players)	{ return (players >= 10) ? 3 : (players >= 8) ? 2 : 1; }
 		static const int AREA_WIDTH = 1800;
 		static const int AREA_HEIGHT = 1040;
 		int getNumPlaces();
 		const Place& getPlace(int index);
 		hidenav::Area getArea(int startX, int startY, int levelWidth, int levelHeight);
 
-		enum class Role : uint8_t { ANY = 0, HIDE, SEEK };
+		enum class Role : uint8_t { ANY = 0, HIDE, SEEK, ALL_SEEK };
 		enum class Phase : uint8_t { HIDE = 0, SEEK, OVER };
 
 		enum class Event : uint8_t { TICK, SEEK, DISGUISED, UNDISGUISED, NO_ROOM, SEARCHES, EMPTY, FOUND, WHISTLE, CALL, LAST_ONE, HURRY, LOST, TOO_FAR, ALL_FOUND, STILL_HIDDEN };
@@ -66,6 +68,8 @@ namespace n3ds
 			bool mWhistle = false;
 			bool mLeaves = false;				// Jumped, so it's no disguise any more
 			int mKind = 0;						// What to turn into
+			int mSprite = -1;					// Only for the looks, if it comes from another console
+			uint8_t mTurn = 0;
 		};
 
 		struct Player
@@ -94,6 +98,8 @@ namespace n3ds
 			int mFoundBy = -1;
 			bool mWasFound = false;
 			bool mAttacked = false;
+			int mSprite = -1;					// See "Input"
+			uint8_t mTurn = 0;
 		};
 		struct Thing
 		{
@@ -109,7 +115,7 @@ namespace n3ds
 			int mNumSeekers = 2;
 			int mNumKinds = 5;
 			uint32_t mSeed = 1;
-			Role mRole = Role::ANY;				// Of the first player
+			Role mRole = Role::ANY;				// Of the real ones: all of them hide, or at least one of them seeks, or as many as possible
 			int mNumReal = 1;					// These are the first ones
 			float mStartX = 0.0f, mStartY = 0.0f;
 		};
@@ -125,6 +131,7 @@ namespace n3ds
 			void setInput(int player, const Input& input)	{ mInputs[(size_t)player] = input; }
 			void update();								// Once in each frame
 			void leave(int player);						// Somebody real is gone, now it's a CPU
+			uint32_t getChecksum() const;				// The same on all consoles, or something went wrong
 
 			inline int getHideFrames() const			{ return mHideFrames; }
 			inline Phase getPhase() const				{ return mPhase; }
@@ -140,7 +147,9 @@ namespace n3ds
 			int getSearchable(int player) const;		// What's close enough, or -1
 			float getThingX(int what) const				{ return (what >= PLAYER) ? mPlayers[(size_t)(what - PLAYER)].mX : mThings[(size_t)what].mX; }
 			float getThingY(int what) const				{ return (what >= PLAYER) ? mPlayers[(size_t)(what - PLAYER)].mY : mThings[(size_t)what].mY; }
-			bool areWinners(bool seekers) const			{ return mPhase == Phase::OVER && (countHidden() == 0) == seekers; }
+			int getGoal() const							{ return (mSetup.mNumPlayers - mSetup.mNumSeekers + 1) / 2; }		// Half of them have to be found
+			int countFound() const						{ return mSetup.mNumPlayers - mSetup.mNumSeekers - countHidden(); }
+			bool hasWon(int player) const;				// Never found, made up for it, or among those who sought from the start and reached the goal
 
 		private:
 			struct Mind

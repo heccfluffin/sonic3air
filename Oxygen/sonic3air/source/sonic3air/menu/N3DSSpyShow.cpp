@@ -12,6 +12,8 @@
 
 #include "sonic3air/menu/N3DSSpyEmotes.h"
 #include "sonic3air/menu/N3DSSpyShow.h"
+#include "sonic3air/data/N3DSZoneHuntShow.h"
+#include "oxygen/platform/3ds/N3DSZoneHunt.h"
 #include "sonic3air/menu/N3DSSpyMachines.h"
 #include "sonic3air/menu/N3DSSpyRides.h"
 #include "sonic3air/menu/N3DSSpySelect.h"
@@ -247,7 +249,7 @@ namespace n3ds
 			if (mIsHunt)
 			{
 				mMap->mTitle = "HIDE AND SEEK";
-				mMap->mLines = { "Seekers shut their eyes for 25 seconds while the", "others hide. Whoever gets found seeks, too!", "",
+				mMap->mLines = { "Seekers shut their eyes for 25 seconds while the", "others hide. They win by finding half of you!", "Found? Then you seek, too: find 2 others, and win!",
 								 "X: hide behind something, or look behind it", "Y: turn into something. You can even creep around!", "L: \"You'll never find me!\" Brave, and brings XP",
 								 "Seekers: do you hear a heart? They're very close!", "And now and then, everybody has to breathe:", "look at the map!" };
 				return;
@@ -260,7 +262,8 @@ namespace n3ds
 
 		void Show::stop()
 		{
-			spynet::end();
+			if (!mStartsZone || mLink == Link::NONE)
+				spynet::end();
 			mLink = Link::NONE;
 			if (mMap)
 			{
@@ -296,8 +299,25 @@ namespace n3ds
 			AudioOut::instance().setMenuMusic((music == MUSIC_MEETING) ? AudioOut::instance().prepareMeetingMusic() : (music == MUSIC_CORNERED) ? AudioOut::instance().prepareCorneredMusic() : (music == MUSIC_WAWARIO) ? AudioOut::instance().prepareWawarioMusic() : music);
 		}
 
+		bool Show::isZoneRound() const	{ return (mIsHunt && mMapChoice > OPEN_MAPS); }
+		int Show::getGroupSize() const	{ return isZoneRound() ? zonehuntshow::getGroupSize(mSize) : GROUP_SIZES[mSize]; }
+		int Show::getZoneChoice() const	{ return isZoneRound() ? zonehuntshow::getChoiceZone(mMapChoice - OPEN_MAPS - 1) : zonehuntshow::ANYWHERE; }
+
 		void Show::startLoading()
 		{
+			if (mLink != Link::NONE)
+			{
+				spynet::LockedSession session;
+				mIsHunt = ((session->getRoundSettings().mSpecials & 4) != 0);
+				mMapChoice = session->getRoundSettings().mMap;
+			}
+			if (isZoneRound())
+			{
+				mStartsZone = true;			// The menu does the rest, and the session goes along
+				if (mLink != Link::NONE)
+					zonehuntshow::prepareTogether(OPEN_MAPS + 1);
+				return;
+			}
 			// Now it's certain where they're going
 			mSeed = (uint32)svcGetSystemTick();
 			int size = mSize;
@@ -512,6 +532,8 @@ namespace n3ds
 			const bool opensMixtape = (mState == State::LOBBY && !mShowsMixtape && getRecord().mRaps != 0);		// With SELECT, which usually means "back", too
 			const bool back = ((keys.Back.justPressed() && !opensMixtape) || keys.B.justPressed());
 			updateLink(timeElapsed);
+			if (mStartsZone)
+				return false;
 			if (mSelection.isOpen() && mState != State::LOBBY)
 				closeSelection();				// The captain has started, or is gone
 			if (mWardrobe.isOpen() && mState != State::LOBBY)
@@ -580,6 +602,8 @@ namespace n3ds
 						break;
 					}
 					updateLobby(accept);
+					if (mStartsZone)
+						return false;
 					break;
 
 				case State::SHIPS:
@@ -654,8 +678,17 @@ namespace n3ds
 						mWanted = Role::NONE;
 						break;
 					case ROW_MAP:
-						mMapChoice = (mMapChoice + change + OPEN_MAPS + 1) % (OPEN_MAPS + 1);
+					{
+						// Hide and Seek also goes to the real zones
+						const int total = OPEN_MAPS + 1 + (mIsHunt ? zonehuntshow::getNumChoices() : 0);
+						do
+						{
+							mMapChoice = (mMapChoice + change + total) % total;
+						}
+						while (mMapChoice > OPEN_MAPS && !zonehuntshow::isChoiceOpen(mMapChoice - OPEN_MAPS - 1));
 						mMapChosenAt = mClock;
+						fitZone();
+					}
 						break;
 					case ROW_CAST:
 						mCast = (mCast + change + NUM_CASTS) % NUM_CASTS;
@@ -664,9 +697,9 @@ namespace n3ds
 							chooseLook(guests::Look());
 						break;
 					case ROW_SIZE:
-						mSize = (mSize + change + NUM_SIZES) % NUM_SIZES;
+						mSize = (mSize + change + getNumSizes()) % getNumSizes();
 						if (mSize == 0 && isTogether() && mRole == ROLE_FRIENDS)
-							mSize = (change > 0) ? 1 : (NUM_SIZES - 1);			// Two spies are too many for six
+							mSize = (change > 0) ? 1 : (getNumSizes() - 1);			// Two spies are too many for six
 						break;
 					case ROW_ROLE:
 					{
@@ -691,7 +724,10 @@ namespace n3ds
 						const int kind = ((mIsHunt ? 2 : mSpecials ? 0 : 1) + change + 3) % 3;
 						mIsHunt = (kind == 2);
 						if (!mIsHunt)
+						{
 							mSpecials = (kind == 0);
+							mMapChoice = std::min(mMapChoice, OPEN_MAPS);
+						}
 						mWanted = Role::NONE;
 						showIntro();
 						break;
@@ -743,6 +779,12 @@ namespace n3ds
 						starts = (session->getPeople().size() >= 2);
 						if (starts)
 						{
+							if (isZoneRound())
+							{
+								spynet::Settings settings = session->getSettings();
+								settings.mSpot = zonehuntshow::chooseSpot(mMapChoice - OPEN_MAPS - 1);
+								session->setSettings(settings);
+							}
 							session->startRound((uint32)svcGetSystemTick());
 							mRound = session->getRound();
 						}
@@ -1143,8 +1185,27 @@ namespace n3ds
 
 		bool Show::isTogether() const	{ return (mLink != Link::NONE || mPlay != PLAY_ALONE); }
 
+		int Show::getNumSizes() const	{ return isZoneRound() ? 4 : NUM_SIZES; }
+
+		void Show::fitZone()
+		{
+			if (!isZoneRound())
+				return;
+			// There, it's always the crew
+			mCast = 0;
+			mSize = std::min(mSize, getNumSizes() - 1);
+			mCharacter %= getNumCharacters();
+			if (mLook.mGuest != 0)
+				chooseLook(guests::Look());
+		}
+
 		int Show::getNumSpies(int humans) const
 		{
+			if (isZoneRound())
+			{
+				const int seekers = zonehunt::getNumSeekers(getGroupSize());
+				return (isTogether() && mRole == ROLE_FRIENDS) ? std::max(seekers, std::min(humans, getGroupSize() / 2)) : seekers;
+			}
 			const int spies = mIsHunt ? GROUP_SEEKERS[mSize] : GROUP_SPIES[mSize];
 			return (isTogether() && mRole == ROLE_FRIENDS) ? std::max(spies, std::min(humans, (GROUP_SIZES[mSize] - 1) / 3)) : spies;
 		}
@@ -1153,6 +1214,8 @@ namespace n3ds
 		{
 			if (row == ROW_CHARACTER)
 				return true;
+			if (row == ROW_CAST && isZoneRound())
+				return false;
 			if (mLink != Link::NONE)
 				return (mLink == Link::HOST && row != ROW_PLAY);
 			return (row == ROW_PLAY || mPlay != PLAY_JOIN);
@@ -1307,7 +1370,9 @@ namespace n3ds
 							mIsHunt = !mIsHunt;
 							showIntro();
 						}
-						mMapChoice = std::min((int)session->getSettings().mMap, OPEN_MAPS);
+						mMapChoice = mIsHunt ? (int)session->getSettings().mMap : std::min((int)session->getSettings().mMap, OPEN_MAPS);
+						if (isZoneRound() && mLook.mGuest != 0)
+							mLook = guests::Look();
 					}
 					// Another round
 					if (session->getRound() != mRound)
@@ -2202,7 +2267,11 @@ namespace n3ds
 				case Event::FOUND:
 				{
 					const int by = mGame.getPlayer(info.mWho).mFoundBy;
-					setNotice(isMine ? (upper(mNames[by]) + " FOUND YOU! NOW YOU SEEK, TOO") : (by == mMe) ? ("YOU FOUND " + upper(mNames[info.mWho]) + "!") : (upper(mNames[by]) + " FOUND " + upper(mNames[info.mWho])), 0.8f);
+					setNotice(isMine ? (upper(mNames[by]) + " FOUND YOU! FIND 2 OTHERS TO WIN ANYWAY") : (by == mMe) ? ("YOU FOUND " + upper(mNames[info.mWho]) + "!") : (upper(mNames[by]) + " FOUND " + upper(mNames[info.mWho])), 0.8f);
+					if (me.mSoughtFirst && mGame.countFound() == mGame.getHuntGoal() && mGame.countHidden() > 1)
+						setNotice("HALF OF THEM! THAT'S A WIN. NOW THE OTHERS!", 0.8f);
+					else if (by == mMe && !me.mSoughtFirst && me.mFinds == hunt::SECOND_CHANCE)
+						setNotice("THAT'S TWO! YOU'VE MADE UP FOR IT!", 0.8f);
 					if (isMine || by == mMe)
 					{
 						mShake = 0.3f;
@@ -4594,7 +4663,7 @@ namespace n3ds
 			look::drawCurtain(drawer, mClock, alpha);
 			mArt.drawLogo(mIsHunt, 264, 1, Color(1.0f, 1.0f, 1.0f, alpha));
 			const Record& record = getRecord();
-			const int size = GROUP_SIZES[mSize];
+			const int size = getGroupSize();
 
 			// You, on a stage
 			{
@@ -4715,7 +4784,7 @@ namespace n3ds
 			const std::string allies = (friends == 2) ? std::string("Both of us!") : (friends <= spies) ? std::string("All of us!") : (std::string(NUMBERS[spies]) + " of us");
 			const char* const LABELS[NUM_ROWS] = { "Playing", "Where", "Who's on board", "You are", "How many", !isTogether() ? "Your part" : mIsHunt ? (spies == 1 ? "The seeker" : "The seekers") : (spies == 1) ? "The spy" : "The spies", "The game" };
 			static const char* const PARTS[3] = { "Surprise me!", "Hiding", "Seeking" };
-			const std::string values[NUM_ROWS] = { (mLink != Link::NONE) ? "Together, over wireless" : PLAYS[mPlay], (mMapChoice < OPEN_MAPS) ? getMap(mMapChoice).mName : "Surprise me!", CASTS[mCast], getLookName(mCharacter, mLook),
+			const std::string values[NUM_ROWS] = { (mLink != Link::NONE) ? "Together, over wireless" : PLAYS[mPlay], (mMapChoice < OPEN_MAPS) ? std::string(getMap(mMapChoice).mName) : isZoneRound() ? (std::string("Zones: ") + zonehuntshow::getChoiceName(mMapChoice - OPEN_MAPS - 1)) : std::string("Surprise me!"), CASTS[mCast], getLookName(mCharacter, mLook),
 											std::to_string(size) + ", with " + NUMBERS[spies] + (mIsHunt ? (spies == 1 ? " seeker" : " seekers") : (spies == 1) ? " spy" : " spies"), !isTogether() ? mIsHunt ? std::string(PARTS[std::min(mRole, 2)]) : ((mWanted != Role::NONE) ? std::string(getRoleName(mWanted)) : std::string(ROLES[std::min(mRole, 2)])) : (mRole == ROLE_FRIENDS) ? allies : std::string(SPIES[mRole]),
 											mIsHunt ? "HIDE AND SEEK!" : mSpecials ? "Spies, special roles" : "Spies, all the same" };
 			for (int k = 0; k < NUM_ROWS; ++k)
@@ -4757,7 +4826,7 @@ namespace n3ds
 					drawer.printText(global::mOxyfontTiny, Recti(264, 164, 0, 8), "The same levels and hats as in Eggspionage", 5, withAlpha(BLUE, alpha));
 				}
 				else if (mRow == ROW_MAP)
-					drawer.printText(global::mOxyfontTiny, Recti(264, 164, 0, 8), (mMapChoice < OPEN_MAPS) ? getMap(mMapChoice).mHint : "Another place each time", 5, withAlpha(GREEN, alpha));
+					drawer.printText(global::mOxyfontTiny, Recti(264, 164, 0, 8), (mMapChoice < OPEN_MAPS) ? getMap(mMapChoice).mHint : isZoneRound() ? ((mPlay == PLAY_ALONE) ? "In the game's own zones, with real running and jumping" : "In the game's own zones! Everybody runs around for real") : "Another place each time", 5, withAlpha(GREEN, alpha));
 				else if (mRow == ROW_ROLE && !isTogether() && mWanted != Role::NONE)
 					drawer.printText(global::mOxyfontTiny, Recti(264, 164, 0, 8), getRoleHint(mWanted), 5, withAlpha(isSpyRole(mWanted) ? RED : isNeutralRole(mWanted) ? PURPLE : GREEN, alpha));
 				else if (mRow == ROW_SPECIALS)
@@ -5844,11 +5913,16 @@ namespace n3ds
 			drawer.printText(global::mOxyfontTiny, Recti(12, 10, 0, 8), isHiding ? "HIDING" : "TIME", 4, withAlpha(BLUE, alpha));
 			drawer.printText(global::mOxyfontRegular, Recti(118, 9, 0, 10), String(0, "%d:%02d", seconds / 60, seconds % 60), 6, isUrgent ? withAlpha(RED, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
 			drawBox(drawer, Recti(129, 5, 92, 17), Color(0.75f, 0.78f, 0.95f, alpha), Color(0.04f, 0.06f, 0.2f, alpha));
-			drawer.printText(global::mOxyfontTiny, Recti(135, 10, 0, 8), "HIDDEN", 4, withAlpha(BLUE, alpha));
-			drawer.printText(global::mOxyfontRegular, Recti(215, 9, 0, 10), String(0, "%d", mGame.countHidden()), 6, withAlpha(GOLD, alpha));
+			drawer.printText(global::mOxyfontTiny, Recti(135, 10, 0, 8), me.mSoughtFirst ? "FOUND" : "HIDDEN", 4, withAlpha(BLUE, alpha));
+			if (me.mSoughtFirst)
+				drawer.printText(global::mOxyfontRegular, Recti(215, 9, 0, 10), String(0, "%d of %d", mGame.countFound(), mGame.getHuntGoal()), 6, withAlpha((mGame.countFound() >= mGame.getHuntGoal()) ? GREEN : GOLD, alpha));
+			else
+				drawer.printText(global::mOxyfontRegular, Recti(215, 9, 0, 10), String(0, "%d", mGame.countHidden()), 6, withAlpha(GOLD, alpha));
 			drawer.printText(global::mOxyfontSmall, Recti(394, 6, 0, 10), getRoomName(me.getRoom()), 6, Color(1.0f, 1.0f, 1.0f, alpha));
 			if (!me.mSeeks && me.mSkillTicks == 0 && !isHiding)
 				drawer.printText(global::mOxyfontSmall, Recti(394, 20, 0, 10), "L: tease them!", 6, withAlpha(PURPLE, alpha));
+			else if (me.mSeeks && !me.mSoughtFirst)
+				drawer.printText(global::mOxyfontSmall, Recti(394, 20, 0, 10), String(0, (me.mFinds >= hunt::SECOND_CHANCE) ? "You found %d: that's a win!" : "Second chance: %d of 2 found", me.mFinds), 6, withAlpha((me.mFinds >= hunt::SECOND_CHANCE) ? GREEN : GOLD, alpha));
 			else if (me.mSeeks && me.mFinds > 0)
 				drawer.printText(global::mOxyfontSmall, Recti(394, 20, 0, 10), "You found " + std::to_string(me.mFinds), 6, withAlpha(GREEN, alpha));
 			if (!mNotice.empty() && mNoticeTime < 2.5f)
@@ -7267,7 +7341,7 @@ namespace n3ds
 			if (mGame.isHunt())
 			{
 				const int seconds = std::max((int)((me.mSeeks ? me.mOutTick : mGame.getTick()) / TICKS) - hunt::HIDE_TICKS / TICKS, 0);
-				line = me.mSoughtFirst ? ("You found " + std::to_string(me.mFinds) + " of them") : !me.mSeeks ? std::string("Not a trace of you! Nobody found you") : ("Found after " + std::to_string(seconds) + " seconds, and then you found " + std::to_string(me.mFinds));
+				line = me.mSoughtFirst ? ("You found " + std::to_string(me.mFinds) + " of them") : !me.mSeeks ? std::string("Not a trace of you! Nobody found you") : ("Found after " + std::to_string(seconds) + " seconds, and then you found " + std::to_string(me.mFinds) + (mWon ? ". You made up for it!" : ""));
 			}
 			else if (me.mRole == Role::JESTER)
 				line = mWon ? "They fell for it!" : "Nobody got the joke";

@@ -34,6 +34,9 @@ namespace n3ds
 			void start(int character, bool isHunt = false);
 			void stop();
 			bool update(float timeElapsed);			// False once the player wants to go
+			bool startsZone() const		{ return mStartsZone; }		// ... into one of the zones, for Hide and Seek
+			int getZoneChoice() const;
+			int getCharacter() const	{ return mCharacter; }
 			void describe(friends::Note& outNote) const;		// For the friends' lists: nothing that would help anybody in the round
 			void render(float alpha);
 
@@ -52,6 +55,10 @@ namespace n3ds
 			void updateWardrobe(bool accept, bool back, float timeElapsed);
 			void updateSelection(bool accept, bool back, float timeElapsed);
 			bool canChange(int row) const;
+			bool isZoneRound() const;
+			int getGroupSize() const;
+			int getNumSizes() const;
+			void fitZone();
 			bool isTogether() const;
 			int getNumSpies(int humans) const;
 			std::vector<uint32_t> getKnownGuests() const;
@@ -193,6 +200,7 @@ namespace n3ds
 			int mSize = 2;						// Of the group
 			int mRole = 0;
 			Role mWanted = Role::NONE;			// When playing alone, one can choose exactly what to be
+			bool mStartsZone = false;
 			bool mSpecials = true;				// Noisemakers and all of them
 			bool mIsHunt = false;				// Hide and seek instead of spies
 			struct Puff { float mX = 0.0f, mY = 0.0f, mTime = 0.0f; };

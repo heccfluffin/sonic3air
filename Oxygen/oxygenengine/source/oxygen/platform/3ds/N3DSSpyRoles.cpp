@@ -183,8 +183,8 @@ namespace n3ds
 				case Ending::NONE:		return false;
 				case Ending::JESTER:
 				case Ending::GLITCH:	return index == mWinner;
-				case Ending::ALL_FOUND:	return player.mSoughtFirst;
-				case Ending::STILL_HIDDEN: return !player.mSeeks;
+				case Ending::ALL_FOUND:
+				case Ending::STILL_HIDDEN: return !player.mSeeks || (player.mSoughtFirst ? (countFound() >= getHuntGoal()) : (player.mFinds >= hunt::SECOND_CHANCE));
 				case Ending::LOVERS:	return player.mModifier == Modifier::LOVER;
 				default:				return !isNeutral(index) && player.mIsSpy == haveSpiesWon();
 			}

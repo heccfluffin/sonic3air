@@ -35,11 +35,26 @@ namespace n3ds
 	{
 		static const int MAX_HUMANS = 6;				// As many as the smallest group has
 
+		// Where somebody is. Only for Hide and Seek inside of the zones: there, everybody's own console moves them
+		struct Place
+		{
+			enum Flag : uint8_t { ON_GROUND = 0x01, FACES_LEFT = 0x02, ATTACKS = 0x04 };
+			uint16_t mX = 0;			// The feet; all zero for not there yet
+			uint16_t mY = 0;
+			uint8_t mFlags = 0;
+			uint8_t mKind = 0;			// What to turn into, up to 7
+			uint16_t mSprite = 0;		// How it looks like right now
+			uint8_t mTurn = 0;
+			bool operator==(const Place& other) const	{ return mX == other.mX && mY == other.mY && mFlags == other.mFlags && mKind == other.mKind && mSprite == other.mSprite && mTurn == other.mTurn; }
+			bool operator!=(const Place& other) const	{ return !(*this == other); }
+		};
+
 		// What one of them does in one tick
 		struct Frame
 		{
 			spygame::Input mInput;
 			spygame::Command mCommand;
+			Place mPlace;
 
 			bool hasPresses() const;
 		};
@@ -50,8 +65,9 @@ namespace n3ds
 			uint8_t mSize = 0;
 			uint8_t mRole = 0;
 			uint8_t mSpecials = 1;		// Special roles
-			uint8_t mMap = 0;			// NUM_MAPS: any
-			bool operator==(const Settings& other) const	{ return mCast == other.mCast && mSize == other.mSize && mRole == other.mRole && mSpecials == other.mSpecials && mMap == other.mMap; }
+			uint8_t mMap = 0;			// NUM_MAPS: any. More than that: Hide and Seek inside of the zones
+			uint8_t mSpot = 0;			// Of a round in there: the host has chosen it
+			bool operator==(const Settings& other) const	{ return mSpot == other.mSpot && mCast == other.mCast && mSize == other.mSize && mRole == other.mRole && mSpecials == other.mSpecials && mMap == other.mMap; }
 		};
 
 		struct Person
@@ -134,6 +150,7 @@ namespace n3ds
 				uint8_t mLoadedRound = 0;
 				uint32_t mNextTick = 0;			// The first one it still needs
 				uint8_t mHeld = 1;
+				Place mPlace;
 				uint32_t mNextPress = 0;		// Those before have arrived
 				std::deque<Frame> mPresses;
 			};
@@ -194,6 +211,8 @@ namespace n3ds
 			uint32_t mNextTick = 0;					// The next one to receive
 			uint8_t mHeld[MAX_HUMANS] = { 0 };		// By everybody, at that one
 			uint8_t mMyHeld = 1;
+			Place mPlaces[MAX_HUMANS];				// The same for where they are
+			Place mMyPlace;
 			std::deque<Frame> mMyPresses;
 			uint32_t mFirstPress = 0;
 			Check mMyCheck;

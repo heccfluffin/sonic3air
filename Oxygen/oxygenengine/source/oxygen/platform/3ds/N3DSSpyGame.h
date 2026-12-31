@@ -773,6 +773,7 @@ namespace n3ds
 			static const int CALL_TICKS = 5 * TICKS;		// For so long the map shows where that was
 			static const int PLAYER = 100;					// For what's searched: these are players that look like a thing
 			static constexpr float HEARING = 190.0f;
+			static const int SECOND_CHANCE = 2;				// Whoever gets found still wins by finding that many of the others
 		}
 		struct Thing { int mRoom = 0; int mX = 0; uint8_t mKind = 0; };
 		struct Call { float mX; int mDeck; uint32_t mTick; int mWho; };
@@ -874,6 +875,8 @@ namespace n3ds
 			int getHuntTicksLeft() const;
 			inline int getHidingTicksLeft() const		{ return std::max(hunt::HIDE_TICKS - mPhaseTicks, 0); }
 			int countHidden() const;
+			int getHuntGoal() const;			// So many have to be found: half of them. That's a win for those who sought from the start
+			int countFound() const;
 			inline const std::vector<Thing>& getThings() const	{ return mThings; }
 			inline const std::vector<Call>& getCalls() const	{ return mCalls; }		// Of the last few seconds
 			int getThingAt(int player, float reach = 24.0f) const;

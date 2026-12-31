@@ -6230,14 +6230,274 @@ void zoneHunt()
 			}
 		}
 		check(game.getPhase() == Phase::OVER, "round " + std::to_string(seed) + " ends");
-		check(game.areWinners(true) != game.areWinners(false), "somebody wins round " + std::to_string(seed));
-		wins += game.areWinners(true) ? 1 : 0;
+		int winners = 0;
+		int goal = 0;
+		for (int k = 0; k < (int)game.getPlayers().size(); ++k)
+		{
+			winners += game.hasWon(k) ? 1 : 0;
+			goal += (game.hasWon(k) && game.getPlayers()[k].mSoughtFirst) ? 1 : 0;
+		}
+		check(winners > 0, "somebody wins round " + std::to_string(seed));
+		check((goal > 0) == (game.countFound() >= game.getGoal()), "the first seekers win with half of them, in round " + std::to_string(seed));
+		wins += (goal > 0) ? 1 : 0;
 	}
 	check(rounds == 24, "there's room for everybody");
 	check(isSame, "the same seed is the same round");
 	check(isInside, "nobody leaves the act");
-	check(wins >= 3 && wins <= 21, "both sides can win: the seekers won " + std::to_string(wins) + " of 24");
+	check(wins >= 3 && wins <= 23, "both sides can win: the seekers won " + std::to_string(wins) + " of 24");
 	std::printf("Zone hunt: %d places, the seekers won %d of %d\n", nodes, wins, rounds);
+
+	// Whose part it is, with several real ones
+	for (uint32_t seed = 1; seed <= 12; ++seed)
+	{
+		for (int role = 0; role < 4; ++role)
+		{
+			Setup setup;
+			setup.mNumPlayers = 8;
+			setup.mNumSeekers = 2;
+			setup.mNumReal = 3;
+			setup.mRole = (Role)role;
+			setup.mSeed = seed;
+			setup.mStartX = 1000.0f;
+			setup.mStartY = 990.0f;
+			Game game;
+			game.start(setup, map);
+			int real = 0;
+			int all = 0;
+			for (int k = 0; k < 8; ++k)
+			{
+				all += game.getPlayers()[k].mSeeks ? 1 : 0;
+				real += (k < 3 && game.getPlayers()[k].mSeeks) ? 1 : 0;
+			}
+			check((role == (int)Role::HIDE) ? (real == 0 && all == 2) : (role == (int)Role::SEEK) ? (real >= 1 && all == 2) : (role == (int)Role::ALL_SEEK) ? (real == 3 && all == 3) : (all == 2), "the parts are as wished: " + std::to_string(role));
+		}
+	}
+
+	// Several consoles, over wireless that loses, doubles and swaps packets. Everybody runs around in their own act
+	struct Console
+	{
+		n3ds::spynet::Session mSession;
+		Game mGame;
+		uint8_t mRound = 0;
+		uint32_t mRandom = 1;
+		float mX = 1000.0f, mSpeed = 0.0f, mUp = 0.0f, mFall = 0.0f;
+		std::map<uint32_t, uint32_t> mChecksums;
+		uint32_t mSteps = 0;
+		bool mIsOn = true;
+	};
+	struct InAir { uint64_t mTime; size_t mTo; std::vector<uint8_t> mData; };
+	for (int consoles = 2; consoles <= 6; consoles += 2)
+	{
+		const std::string who = std::to_string(consoles) + " consoles in a zone";
+		std::vector<Console> all((size_t)consoles);
+		for (int k = 0; k < consoles; ++k)
+		{
+			all[k].mSession = n3ds::spynet::Session(k == 0, 100 + k, "Console " + std::to_string(k), 9, (uint8_t)k);
+			all[k].mRandom = 500 + k * 91;
+		}
+		std::vector<InAir> air;
+		uint32_t random = 99;
+		const auto roll = [](uint32_t& state, uint32_t range) { state = state * 1103515245u + 12345u; return (state >> 8) % range; };
+		uint64_t now = 5000;
+		size_t largest = 0;
+		size_t bytes = 0;
+		int different = 0, compared = 0, stalled = 0, farAway = 0;
+		int64_t lateness = 0;
+		n3ds::spynet::Settings settings;
+		settings.mMap = 9;
+		settings.mSpot = 17;
+		settings.mSpecials = 4;
+		const auto start = [&](Console& console)
+		{
+			console.mRound = console.mSession.getRound();
+			Setup setup;
+			setup.mNumPlayers = 8;
+			setup.mNumSeekers = 2;
+			setup.mNumKinds = 5;
+			setup.mNumReal = (int)console.mSession.getRoundPeople().size();
+			setup.mSeed = console.mSession.getSeed();
+			setup.mStartX = 1000.0f;
+			setup.mStartY = 990.0f;
+			console.mGame.start(setup, map);
+			console.mSteps = 0;
+			console.mChecksums.clear();
+			console.mSession.setLoaded();
+		};
+		const auto play = [&](Console& console)
+		{
+			// Runs, jumps, presses everything
+			if (roll(console.mRandom, 50) == 0)
+				console.mSpeed = ((float)roll(console.mRandom, 13) - 6.0f);
+			if (console.mUp == 0.0f && roll(console.mRandom, 90) == 0)
+				console.mFall = -6.5f;
+			const Player& me = console.mGame.getPlayers()[console.mSession.getMyIndex()];
+			if (me.mKind < 0)
+				console.mX = std::max(100.0f, std::min(console.mX + console.mSpeed, 1650.0f));
+			console.mUp += -console.mFall;
+			console.mFall = (console.mUp <= 0.0f) ? 0.0f : (console.mFall + 0.22f);
+			console.mUp = std::max(console.mUp, 0.0f);
+			n3ds::spynet::Frame frame;
+			frame.mPlace.mX = (uint16_t)console.mX;
+			frame.mPlace.mY = (uint16_t)(1000.0f + 24.0f * std::sin(console.mX * 0.01f) - console.mUp);
+			frame.mPlace.mFlags = (console.mUp == 0.0f ? n3ds::spynet::Place::ON_GROUND : 0) | (console.mSpeed < 0.0f ? n3ds::spynet::Place::FACES_LEFT : 0);
+			frame.mPlace.mKind = (uint8_t)roll(console.mRandom, 5);
+			frame.mPlace.mSprite = (uint16_t)(0x100 + roll(console.mRandom, 4));
+			frame.mPlace.mTurn = (uint8_t)((roll(console.mRandom, 3) == 0) ? 0x20 : 0);
+			frame.mInput.mUse = (roll(console.mRandom, 100) == 0);
+			frame.mInput.mOther = (roll(console.mRandom, 700) == 0);
+			frame.mInput.mJump = (roll(console.mRandom, 400) == 0);
+			return frame;
+		};
+		const auto step = [&](Console& console, const std::vector<n3ds::spynet::Frame>& frames)
+		{
+			for (int k = 0; k < (int)frames.size(); ++k)
+			{
+				if (frames[k].mCommand.mKind == n3ds::spygame::Command::LEAVE)
+					console.mGame.leave(k);
+				const Player& player = console.mGame.getPlayers()[k];
+				if (!player.mIsReal)
+					continue;
+				const n3ds::spynet::Place& place = frames[k].mPlace;
+				Input input;
+				input.mX = (place.mX == 0) ? player.mX : (float)place.mX;
+				input.mY = (place.mX == 0) ? player.mY : (float)place.mY;
+				input.mIsOnGround = (place.mFlags & n3ds::spynet::Place::ON_GROUND) != 0;
+				input.mFacesLeft = (place.mFlags & n3ds::spynet::Place::FACES_LEFT) != 0;
+				input.mKind = place.mKind;
+				input.mSprite = place.mSprite;
+				input.mTurn = place.mTurn;
+				input.mAction = frames[k].mInput.mUse;
+				input.mWhistle = frames[k].mInput.mOther;
+				input.mLeaves = frames[k].mInput.mJump;
+				console.mGame.setInput(k, input);
+			}
+			console.mGame.update();
+			const uint32_t checksum = console.mGame.getChecksum();
+			console.mChecksums[++console.mSteps] = checksum;
+			if (console.mSteps % n3ds::spynet::Session::CHECK_EVERY == 0)
+				console.mSession.addChecksum(console.mSteps, checksum);
+			if (&console != &all[0])
+			{
+				++compared;
+				different += (all[0].mChecksums[console.mSteps] != checksum) ? 1 : 0;
+				lateness += (int64_t)all[0].mSteps - (int64_t)console.mSteps;
+			}
+		};
+		const auto run = [&](uint64_t duration)
+		{
+			const uint64_t end = now + duration;
+			for (; now < end; ++now)
+			{
+				for (size_t k = 0; k < all.size(); ++k)
+				{
+					Console& console = all[k];
+					if (!console.mIsOn)
+						continue;
+					n3ds::spynet::Session& session = console.mSession;
+					if (session.getRound() != console.mRound && session.getMyIndex() >= 0 && now % 1000 == k * 100)
+						start(console);
+					const bool isOn = (console.mRound != 0 && console.mRound == session.getRound() && session.isInRound() && console.mGame.getPhase() != Phase::OVER);
+					if (isOn && (now + k * 5) % 17 == 0 && session.isEverybodyLoaded(now))
+					{
+						if (session.isHost())
+							step(console, session.addStep(play(console), now));
+						else
+						{
+							session.setInput(play(console));
+							std::vector<n3ds::spynet::Frame> frames;
+							bool any = false;
+							for (int i = 0; i < (session.getNumWaiting() > 6 ? 2 : 1) && session.takeStep(frames); ++i)
+							{
+								step(console, frames);
+								any = true;
+							}
+							stalled += any ? 0 : 1;
+						}
+					}
+					if ((now + k * 7) % 25 == 0)
+					{
+						const std::vector<uint8_t> packet = session.makePacket(now);
+						largest = std::max(largest, packet.size());
+						bytes += packet.size();
+						for (size_t to = 0; to < all.size(); ++to)
+						{
+							if (to == k)
+								continue;
+							if (roll(random, 100) >= 15)
+								air.push_back({ now + 2 + ((roll(random, 20) == 0) ? 90 : roll(random, 12)), to, packet });
+							if (roll(random, 10) == 0)
+								air.push_back({ now + 60, to, packet });
+						}
+					}
+				}
+				for (size_t k = 0; k < air.size(); )
+				{
+					if (air[k].mTime > now)
+					{
+						++k;
+						continue;
+					}
+					if (all[air[k].mTo].mIsOn)
+						all[air[k].mTo].mSession.onPacket(air[k].mData.data(), air[k].mData.size(), now);
+					air.erase(air.begin() + k);
+				}
+			}
+		};
+		run(4000);
+		bool isAboard = true;
+		for (const Console& console : all)
+			isAboard = isAboard && console.mSession.isAboard();
+		check(isAboard, who + ": everybody comes aboard");
+		int over = 0;
+		for (int round = 1; round <= 2; ++round)
+		{
+			all[0].mSession.setSettings(settings);
+			all[0].mSession.startRound(round * 577);
+			const size_t bytesBefore = bytes;
+			const uint64_t timeBefore = now;
+			run(1500);			// Until they've all loaded
+			for (int k = 0; k < 60 * 12 && all[0].mGame.getPhase() != Phase::OVER; ++k)
+			{
+				run(1000);
+				if (k == 0)
+					continue;
+				for (const Console& console : all)
+					check(k != 2 || (console.mSession.getRoundSettings().mSpot == 17 && console.mSession.getRoundSettings().mMap == 9), who + ": all know the place");
+				if (all[0].mGame.getPhase() == Phase::OVER)
+					break;
+				// Where they are over there, seen from here
+				for (int i = 0; i < consoles && k > 3; ++i)
+				{
+					const Player& seen = all[0].mGame.getPlayers()[(size_t)all[(size_t)i].mSession.getMyIndex()];
+					farAway += (std::fabs(seen.mX - all[(size_t)i].mX) > 110.0f && seen.mKind < 0) ? 1 : 0;
+				}
+			}
+			RMX_LOG_INFO(who << ": " << (int)((bytes - bytesBefore) * 1000 / std::max<uint64_t>(now - timeBefore, 1)) << " bytes per second sent by all of them");
+			run(3000);
+			bool same = true;
+			for (const Console& console : all)
+				same = same && console.mGame.getPhase() == Phase::OVER && console.mGame.getChecksum() == all[0].mGame.getChecksum() && console.mGame.countFound() == all[0].mGame.countFound();
+			over += same ? 1 : 0;
+			all[0].mSession.endRound();
+			run(500);
+		}
+		check(over == 2, who + ": two rounds, all end the same way");
+		check(different == 0 && compared > 5000, who + ": the same in each of " + std::to_string(compared) + " steps");
+		check(largest < 1450, who + ": the packets fit in, the largest one has " + std::to_string(largest) + " bytes");
+		check(stalled * 12 < compared && lateness < (int64_t)compared * 20, who + ": hardly any waiting (" + std::to_string(stalled) + "), " + std::to_string(lateness * 17 / std::max(compared, 1)) + " ms behind");
+		check(farAway == 0, who + ": everybody's where they are on their own console");
+		if (consoles > 2)
+		{
+			all[0].mSession.startRound(4711);
+			run(9000);
+			const int gone = all[1].mSession.getMyIndex();
+			all[1].mSession.leave();
+			run(400);
+			all[1].mIsOn = false;
+			run(2000);
+			check(!all[0].mGame.getPlayers()[(size_t)gone].mIsReal && !all[2].mGame.getPlayers()[(size_t)gone].mIsReal && different == 0, who + ": somebody leaves, and becomes a CPU everywhere");
+		}
+	}
 }
 
 void spyHunt()
@@ -6285,6 +6545,7 @@ void spyHunt()
 	{
 		const int NUM = 70;
 		int allFound = 0;
+		int enough = 0;
 		int hidden = 0;
 		int finds = 0;
 		int64_t seconds = 0;
@@ -6342,6 +6603,7 @@ void spyHunt()
 			finds += game.getNumPlayers() - game.countHidden() - group.mSpies;
 			firstFind += (first > 0) ? (first - hunt::HIDE_TICKS) / 60 : 200;
 			seconds += (int64_t)game.getTick() / 60;
+			enough += (game.countFound() >= game.getHuntGoal()) ? 1 : 0;
 			for (int k = 0; k < game.getNumPlayers(); ++k)
 			{
 				if (game.getPlayer(k).mSoughtFirst && walked[k] < std::min(1500.0f, (float)(game.getTick() - hunt::HIDE_TICKS) / 60.0f * 25.0f))
@@ -6356,7 +6618,8 @@ void spyHunt()
 			<< ", searches " << events[(int)Event::SEARCHES] / NUM << ", empty " << events[(int)Event::EMPTY] / NUM << ", disguises " << events[(int)Event::DISGUISED] / NUM << ", whistles " << events[(int)Event::WHISTLE] / NUM << ", " << us << " us a tick");
 		(void)moves; (void)disguises; (void)whistles;
 		check(sane && stuck == 0, std::to_string(group.mPlayers) + " with " + std::to_string(group.mSpies) + " seekers: nobody gets lost");
-		check(allFound * 100 / NUM >= 20 && allFound * 100 / NUM <= 80, "... and both sides win now and then: all found in " + std::to_string(allFound * 100 / NUM) + " %");
+		const int stillHidden = hidden * 100 / (NUM * (group.mPlayers - group.mSpies));
+		check(enough * 100 / NUM >= 40 && enough * 100 / NUM <= 95 && stillHidden >= 15 && stillHidden <= 60, "... and both sides win often enough: the seekers in " + std::to_string(enough * 100 / NUM) + " %, whoever hides in " + std::to_string(stillHidden) + " %");
 	}
 }
 

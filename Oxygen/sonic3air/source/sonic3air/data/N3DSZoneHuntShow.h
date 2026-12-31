@@ -24,6 +24,18 @@ namespace n3ds
 		static const int MACHINE = 0x40;	// An act from the Act Machine; plus 1 and up for the zone it builds
 
 		void prepare(uint8 characters, int zone);	// A new round comes with the next act that gets started; or ANYWHERE
+
+		// With friends: everything's in the session of N3DSSpyNet, whose lobby this shares with Eggspionage
+		int getNumChoices();				// Of places
+		const char* getChoiceName(int choice);
+		bool isChoiceOpen(int choice);
+		int getChoiceZone(int choice);		// For "prepare"
+		int findChoice(int zone);
+		uint8 chooseSpot(int choice);		// The host's: exactly where the next round is
+		int getGroupSize(int size);			// Of those that the lobby has
+		bool isTogether();
+		void prepareTogether(int firstChoice);	// The session's current round, whose settings have the choice after the maps
+
 		uint16 getStartZoneAct();
 		uint8 getCharacters();				// Whoever plays, always alone: a partner would give everything away
 		void onGameStarts();

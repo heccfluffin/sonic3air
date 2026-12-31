@@ -40,7 +40,7 @@ namespace n3ds
 			// Packets: 0 magic, 4 version, 5 kind, 6 flags, 7 round, 8 sender's ID, 16 the ship's number, 20 hash of everything (with zero here),
 			// then what's in "makePacket"
 			const uint8_t MAGIC[4] = { 'S', '3', 'N', 'B' };
-			const uint8_t VERSION = 3;
+			const uint8_t VERSION = 4;
 			const uint8_t KIND_SHIP = 7;			// See the kinds in N3DSFriends and N3DSRace
 			const size_t HEADER_SIZE = 24;
 			const uint8_t FLAG_HOST = 0x01;
@@ -146,12 +146,27 @@ namespace n3ds
 			}
 
 			// Two bytes, four more with a command, and one for a door
-			void putFrame(std::vector<uint8_t>& data, const Frame& frame)
+			// ... and up to nine for the place, mostly five of them: only how far it is from the last one
+			void putPlace(std::vector<uint8_t>& data, const Place& place, const Place* last)
 			{
+				const int dx = (nullptr == last) ? 1000 : ((int)place.mX - (int)last->mX);
+				const int dy = (nullptr == last) ? 1000 : ((int)place.mY - (int)last->mY);
+				const bool isClose = (dx >= -128 && dx < 128 && dy >= -128 && dy < 128);
+				data.push_back((uint8_t)((place.mFlags & 7) | (isClose ? 0 : 0x08) | (place.mTurn != 0 ? 0x10 : 0) | (place.mKind << 5)));
+				put(data, place.mSprite, 2);
+				if (place.mTurn != 0)
+					data.push_back(place.mTurn);
+				put(data, isClose ? (uint8_t)dx : place.mX, isClose ? 1 : 2);
+				put(data, isClose ? (uint8_t)dy : place.mY, isClose ? 1 : 2);
+			}
+
+			void putFrame(std::vector<uint8_t>& data, const Frame& frame, const Place* last)
+			{
+				const bool hasPlace = (nullptr == last) ? (frame.mPlace != Place()) : (frame.mPlace != *last);
 				const Input& input = frame.mInput;
 				data.push_back(getHeld(input) | (input.mJump ? 0x20 : 0) | (input.mUse ? 0x40 : 0) | (input.mCapture ? 0x80 : 0));
 				const bool hasRoom = (input.mSabotage == Sabotage::DOORS && input.mRoom >= 0);
-				data.push_back((uint8_t)((uint8_t)input.mSabotage | (input.mSpecial ? 0x08 : 0) | (input.mOther ? 0x10 : 0) | (frame.mCommand.mKind != Command::NONE ? 0x20 : 0) | (hasRoom ? 0x40 : 0)));
+				data.push_back((uint8_t)((uint8_t)input.mSabotage | (input.mSpecial ? 0x08 : 0) | (input.mOther ? 0x10 : 0) | (frame.mCommand.mKind != Command::NONE ? 0x20 : 0) | (hasRoom ? 0x40 : 0) | (hasPlace ? 0x80 : 0)));
 				if (hasRoom)
 					data.push_back((uint8_t)input.mRoom);
 				if (frame.mCommand.mKind != Command::NONE)
@@ -162,6 +177,8 @@ namespace n3ds
 					data.push_back((uint8_t)frame.mCommand.mWho);
 					data.push_back((uint8_t)frame.mCommand.mPlace);
 				}
+				if (hasPlace)
+					putPlace(data, frame.mPlace, last);
 			}
 
 			void setHeld(Input& input, uint8_t held)
@@ -172,9 +189,47 @@ namespace n3ds
 				input.mJumpHeld = (held & 0x10) != 0;
 			}
 
-			Frame getFrame(Reader& reader)
+			// It's only known later which place was the last one
+			struct PlaceNews
+			{
+				bool mIsThere = false;
+				bool mIsClose = false;
+				Place mPlace;
+
+				void apply(Place& place) const
+				{
+					if (!mIsThere)
+						return;
+					const Place last = place;
+					place = mPlace;
+					if (mIsClose)
+					{
+						place.mX = (uint16_t)((int)last.mX + (int8_t)mPlace.mX);
+						place.mY = (uint16_t)((int)last.mY + (int8_t)mPlace.mY);
+					}
+				}
+			};
+
+			PlaceNews getPlace(Reader& reader)
+			{
+				PlaceNews news;
+				const uint8_t first = (uint8_t)reader.get(1);
+				news.mIsThere = true;
+				news.mIsClose = ((first & 0x08) == 0);
+				news.mPlace.mFlags = first & 7;
+				news.mPlace.mKind = first >> 5;
+				news.mPlace.mSprite = (uint16_t)reader.get(2);
+				if (first & 0x10)
+					news.mPlace.mTurn = (uint8_t)reader.get(1);
+				news.mPlace.mX = (uint16_t)reader.get(news.mIsClose ? 1 : 2);
+				news.mPlace.mY = (uint16_t)reader.get(news.mIsClose ? 1 : 2);
+				return news;
+			}
+
+			Frame getFrame(Reader& reader, PlaceNews& outNews)
 			{
 				Frame frame;
+				outNews = PlaceNews();
 				const uint8_t first = (uint8_t)reader.get(1);
 				const uint8_t second = (uint8_t)reader.get(1);
 				setHeld(frame.mInput, first);
@@ -202,6 +257,8 @@ namespace n3ds
 						frame.mCommand.mSay = (Say)((say < (int)Say::_NUM) ? say : 0);
 					}
 				}
+				if ((second & 0x80) != 0)
+					outNews = getPlace(reader);
 				return frame;
 			}
 		}
@@ -412,10 +469,13 @@ namespace n3ds
 			mChecks.clear();
 			for (uint8_t& held : mHeld)
 				held = NOTHING_HELD;
+			for (Place& place : mPlaces)
+				place = Place();
 			for (Guest& guest : mGuests)
 			{
 				guest.mNextTick = 0;
 				guest.mHeld = NOTHING_HELD;
+				guest.mPlace = Place();
 				guest.mNextPress = 0;
 				guest.mPresses.clear();
 			}
@@ -484,20 +544,28 @@ namespace n3ds
 				else if (nullptr != guest)
 				{
 					setHeld(frame.mInput, guest->mHeld);
+					frame.mPlace = guest->mPlace;
 					if (!guest->mPresses.empty())
 					{
 						frame = guest->mPresses.front();
 						guest->mPresses.pop_front();
+						const uint8_t kind = frame.mPlace.mKind;
+						frame.mPlace = guest->mPlace;					// That's newer
+						frame.mPlace.mKind = kind;
 						if (frame.mCommand.mKind == Command::LEAVE)
 							frame.mCommand = Command();			// That's up to the host
 					}
 				}
 				const uint8_t held = getHeld(frame.mInput);
-				if (held != mHeld[k] || frame.hasPresses())
+				// Thirty places per second are enough, unless there's something to do right there
+				if ((mGone & bit) != 0 || (((mHistoryStart + mHistory.size()) & 1) != 0 && !frame.hasPresses()))
+					frame.mPlace = mPlaces[k];
+				if (held != mHeld[k] || frame.mPlace != mPlaces[k] || frame.hasPresses())
 				{
 					step.mPresent |= bit;
-					putFrame(step.mBytes, frame);
+					putFrame(step.mBytes, frame, &mPlaces[k]);
 					mHeld[k] = held;
+					mPlaces[k] = frame.mPlace;
 				}
 			}
 			mHistory.push_back(step);
@@ -521,6 +589,7 @@ namespace n3ds
 		void Session::setInput(const Frame& own)
 		{
 			mMyHeld = getHeld(own.mInput);
+			mMyPlace = own.mPlace;
 			if (own.hasPresses())
 				mMyPresses.push_back(own);
 		}
@@ -603,13 +672,14 @@ namespace n3ds
 				data.push_back(mLoadedRound);
 				put(data, mNextTick, 4);
 				data.push_back(mMyHeld);
+				putPlace(data, mMyPlace, nullptr);
 				put(data, mMyCheck.mTick, 4);
 				put(data, mMyCheck.mChecksum, 4);
 				put(data, mFirstPress, 4);
 				const size_t count = std::min(mMyPresses.size(), MAX_PRESSES);
 				data.push_back((uint8_t)count);
 				for (size_t k = 0; k < count; ++k)
-					putFrame(data, mMyPresses[k]);
+					putFrame(data, mMyPresses[k], nullptr);
 			}
 			else
 			{
@@ -621,6 +691,7 @@ namespace n3ds
 					data.push_back(mSettings.mRole);
 					data.push_back(mSettings.mSpecials);
 					data.push_back(mSettings.mMap);
+					data.push_back(mSettings.mSpot);
 					data.push_back(mIsPlaying ? 1 : 0);
 					data.push_back((uint8_t)mPeople.size());
 					for (const Person& person : mPeople)
@@ -642,6 +713,7 @@ namespace n3ds
 						data.push_back(mRoundSettings.mRole);
 						data.push_back(mRoundSettings.mSpecials);
 						data.push_back(mRoundSettings.mMap);
+						data.push_back(mRoundSettings.mSpot);
 						data.push_back((uint8_t)mRoundPeople.size());
 						for (const Person& person : mRoundPeople)
 						{
@@ -722,6 +794,7 @@ namespace n3ds
 			const uint8_t loadedRound = (uint8_t)reader.get(1);
 			const uint32_t nextTick = (uint32_t)reader.get(4);
 			const uint8_t held = (uint8_t)reader.get(1) & HELD_BITS;
+			const PlaceNews placeNews = getPlace(reader);
 			Check check;
 			check.mTick = (uint32_t)reader.get(4);
 			check.mChecksum = (uint32_t)reader.get(4);
@@ -774,9 +847,12 @@ namespace n3ds
 
 			guest->mNextTick = std::max(guest->mNextTick, std::min(nextTick, mHistoryStart + (uint32_t)mHistory.size()));
 			guest->mHeld = held;
+			placeNews.apply(guest->mPlace);
+			PlaceNews news;
 			for (uint32_t k = 0; k < numPresses; ++k)
 			{
-				const Frame frame = getFrame(reader);
+				Frame frame = getFrame(reader, news);
+				news.apply(frame.mPlace);
 				if (reader.mFailed)
 					break;
 				if (firstPress + k == guest->mNextPress)
@@ -833,6 +909,7 @@ namespace n3ds
 				settings.mRole = (uint8_t)reader.get(1);
 				settings.mSpecials = (uint8_t)reader.get(1);
 				settings.mMap = (uint8_t)reader.get(1);
+				settings.mSpot = (uint8_t)reader.get(1);
 				const bool isPlaying = (reader.get(1) != 0);
 				std::vector<Person> people;
 				readPeople(people, true);
@@ -850,6 +927,7 @@ namespace n3ds
 					roundSettings.mRole = (uint8_t)reader.get(1);
 					roundSettings.mSpecials = (uint8_t)reader.get(1);
 					roundSettings.mMap = (uint8_t)reader.get(1);
+					roundSettings.mSpot = (uint8_t)reader.get(1);
 					readPeople(roundPeople, false);
 					roundLooks.resize(std::min((size_t)reader.get(1), (size_t)guests::MAX_SEATS));
 					for (guests::Look& look : roundLooks)
@@ -880,7 +958,10 @@ namespace n3ds
 					mNextTick = 0;
 					for (uint8_t& held : mHeld)
 						held = NOTHING_HELD;
+					for (Place& place : mPlaces)
+						place = Place();
 					mMyHeld = NOTHING_HELD;
+					mMyPlace = Place();
 					mMyPresses.clear();
 					mFirstPress = 0;
 					mMyCheck = Check();
@@ -910,11 +991,12 @@ namespace n3ds
 			{
 				const uint8_t present = (uint8_t)reader.get(1);
 				std::vector<Frame> frames(mRoundPeople.size());
+				PlaceNews places[8];
 				for (int i = 0; i < 8; ++i)
 				{
 					if ((present & (1 << i)) == 0)
 						continue;
-					const Frame frame = getFrame(reader);
+					const Frame frame = getFrame(reader, places[i]);
 					if (i < (int)frames.size())
 						frames[i] = frame;
 				}
@@ -928,6 +1010,8 @@ namespace n3ds
 						mHeld[i] = getHeld(frames[i].mInput);
 					else
 						setHeld(frames[i].mInput, mHeld[i]);
+					places[i].apply(mPlaces[i]);
+					frames[i].mPlace = mPlaces[i];
 				}
 				mSteps.push_back(std::vector<Frame>());
 				mSteps.back().swap(frames);

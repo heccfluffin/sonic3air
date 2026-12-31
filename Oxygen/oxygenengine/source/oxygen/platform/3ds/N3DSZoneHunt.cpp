@@ -55,8 +55,8 @@ namespace n3ds
 			const float CHASE = 4.5f;
 			const uint32_t FORGOTTEN = 55 * SECOND;		// Then a CPU looks there again
 			const int THING_SPACE = 30;
-			const int MORE_REST = 400;
-			const int REST = 300;						// Between two things a CPU looks into
+			const int MORE_REST = 800;
+			const int REST = 900;						// Between two things a CPU looks into
 
 			float getDistance(float dx, float dy)	{ return std::sqrt(dx * dx + dy * dy); }
 		}
@@ -135,10 +135,18 @@ namespace n3ds
 				order.push_back(k);
 			for (int k = mSetup.mNumPlayers - 1; k > 0; --k)
 				std::swap(order[(size_t)k], order[random((uint32_t)k + 1)]);
-			if (mSetup.mRole != Role::ANY)
+			if (mSetup.mRole == Role::HIDE || mSetup.mRole == Role::ALL_SEEK)
 			{
-				order.erase(std::find(order.begin(), order.end(), 0));
-				order.insert((mSetup.mRole == Role::SEEK) ? order.begin() : order.end(), 0);
+				if (mSetup.mRole == Role::ALL_SEEK)
+					mSetup.mNumSeekers = std::max(mSetup.mNumSeekers, std::min(mSetup.mNumReal, mSetup.mNumPlayers / 2));
+				const bool isFront = (mSetup.mRole == Role::ALL_SEEK);
+				std::stable_partition(order.begin(), order.end(), [&](int index) { return (index < mSetup.mNumReal) == isFront; });
+			}
+			else if (mSetup.mRole == Role::SEEK)
+			{
+				// One of the real ones, whoever comes first
+				const auto it = std::find_if(order.begin(), order.end(), [&](int index) { return index < std::max(mSetup.mNumReal, 1); });
+				std::rotate(order.begin(), it, it + 1);
 			}
 			bool isSomebodyRealHiding = (mSetup.mNumReal == 0);
 			for (int k = 0; k < mSetup.mNumPlayers; ++k)
@@ -189,7 +197,7 @@ namespace n3ds
 				mind.mKind = (int)random((uint32_t)mSetup.mNumKinds);
 			}
 			const int hiders = mSetup.mNumPlayers - mSetup.mNumSeekers;
-			mSeekFrames = (74 + 7 * hiders + (int)map.getNodes().size() / 7) * SECOND;
+			mSeekFrames = (66 + 6 * hiders + (int)map.getNodes().size() / 9) * SECOND;
 			mNextCall = CALL_EVERY;
 			setPhase(Phase::HIDE);
 			return true;
@@ -203,6 +211,12 @@ namespace n3ds
 		int Game::countHidden() const
 		{
 			return (int)std::count_if(mPlayers.begin(), mPlayers.end(), [](const Player& player) { return !player.mSeeks; });
+		}
+
+		bool Game::hasWon(int index) const
+		{
+			const Player& player = mPlayers[(size_t)index];
+			return mPhase == Phase::OVER && (!player.mSeeks || (player.mSoughtFirst ? (countFound() >= getGoal()) : (player.mFinds >= SECOND_CHANCE)));
 		}
 
 		bool Game::isFree(float x, float y, float distance) const
@@ -365,6 +379,7 @@ namespace n3ds
 			player.mKind = -1;
 			player.mSeeks = true;
 			player.mWasFound = true;
+			mMinds[(size_t)index].mRest = 12 * SECOND;			// CPUs first have to get over it
 			player.mFoundBy = seeker;
 			player.mFoundFrames = FOUND_FRAMES;
 			player.mSearch = 0;
@@ -407,7 +422,7 @@ namespace n3ds
 				player.mSearch = player.mDizzy = 0;
 				stop((int)k);
 				if (mMinds[k].mArcFrame == 0)
-					setPose(player, (allFound == player.mSoughtFirst) ? Pose::CHEER : Pose::STAND);
+					setPose(player, hasWon((int)k) ? Pose::CHEER : Pose::STAND);
 			}
 		}
 
@@ -417,6 +432,8 @@ namespace n3ds
 			if (!player.mIsReal)
 				return;
 			player.mIsReal = false;
+			player.mSprite = -1;
+			player.mTurn = 0;
 			const int node = mMap->findNearest(player.mX, player.mY, 9999.0f);
 			mMinds[(size_t)index] = Mind();
 			mMinds[(size_t)index].mSearched.assign(mThings.size() + mPlayers.size(), 0);
@@ -424,6 +441,23 @@ namespace n3ds
 			player.mKind = -1;
 			player.mX = (float)mMap->getNodes()[(size_t)std::max(node, 0)].mX;
 			player.mY = (float)mMap->getNodes()[(size_t)std::max(node, 0)].mY;
+		}
+
+		uint32_t Game::getChecksum() const
+		{
+			uint32_t hash = 2166136261u;
+			const auto add = [&hash](int value) { hash = (hash ^ (uint32_t)value) * 16777619u; };
+			add((int)mRandom);
+			add((int)mPhase * 100000 + mPhaseFrames);
+			add((int)mMap->getNodes().size());
+			add((int)mThings.size() * 16 + mSetup.mNumKinds);
+			for (const Player& player : mPlayers)
+			{
+				add((int)(player.mX * 8.0f));
+				add((int)(player.mY * 8.0f));
+				add(player.mKind * 4 + (player.mSeeks ? 2 : 0) + (player.mIsReal ? 1 : 0));
+			}
+			return hash;
 		}
 
 		void Game::moveReal(int index)
@@ -437,6 +471,8 @@ namespace n3ds
 			player.mIsOnGround = input.mIsOnGround;
 			player.mFacesLeft = input.mFacesLeft;
 			player.mAttacked = input.mAttacks;
+			player.mSprite = input.mSprite;
+			player.mTurn = input.mTurn;
 			if (mPhase == Phase::OVER)
 				return;
 			if (player.mKind >= 0)
@@ -756,7 +792,7 @@ namespace n3ds
 			{
 				const Player& other = mPlayers[(size_t)seeker];
 				const bool isBusy = (other.mSearch > 0 && other.mSearchThing != PLAYER + index) || other.mDizzy > 20;
-				leaves = isBusy && random(1000) < (uint32_t)(3.0f + mind.mNerves * 12.0f);
+				leaves = isBusy && random(1000) < (uint32_t)(1.0f + mind.mNerves * 6.0f);
 				if (!leaves && player.mWhistle == 0 && random(4000) == 0)
 				{
 					player.mWhistle = WHISTLE_PAUSE;
@@ -784,7 +820,7 @@ namespace n3ds
 			// The more of them, the longer: else it would be over in no time
 			const int seekers = (int)mPlayers.size() - countHidden();
 			const int rest = REST + seekers * MORE_REST;
-			return (isKeen ? (rest / 2) : rest) * (70 + (int)random(60)) / 100;
+			return (isKeen ? (rest / 2) : (rest * 2)) * (70 + (int)random(60)) / 100;
 		}
 
 		int Game::pickTarget(int index)
@@ -1105,7 +1141,7 @@ namespace n3ds
 		{
 			const Player& player = game.getPlayers()[(size_t)index];
 			int xp = 5 + player.mHidden / (10 * SECOND) * 2 + player.mFinds * 6 + std::min(player.mWhistles, 6) * 5;
-			if (!player.mSeeks || (player.mSoughtFirst && game.countHidden() == 0))
+			if (game.hasWon(index))
 				xp += 15;
 			return xp;
 		}
@@ -1114,7 +1150,7 @@ namespace n3ds
 		{
 			const Player& player = game.getPlayers()[(size_t)index];
 			uint32_t rings = 10 + (uint32_t)(player.mHidden / (10 * SECOND)) * 5 + (uint32_t)player.mFinds * 15;
-			if (!player.mSeeks || (player.mSoughtFirst && game.countHidden() == 0))
+			if (game.hasWon(index))
 				rings += 50;
 			return std::min<uint32_t>(rings, 200);
 		}
@@ -1169,7 +1205,7 @@ namespace n3ds
 			getRecord();
 			const Player& player = game.getPlayers()[(size_t)index];
 			++gRecord.mRounds;
-			if (!player.mSeeks || (player.mSoughtFirst && game.countHidden() == 0))
+			if (game.hasWon(index))
 				++gRecord.mWins;
 			gRecord.mFinds += (uint32_t)player.mFinds;
 			gRecord.mWhistles += (uint32_t)player.mWhistles;

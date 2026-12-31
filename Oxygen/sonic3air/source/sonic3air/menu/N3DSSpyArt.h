@@ -82,6 +82,9 @@ namespace n3ds
 			void drawPart(Part part, int index, const Recti& rect, const Color& color);
 
 			static const std::string& getName(bool badniks, int character);
+			static int getCrewBody(int character);			// 0 Sonic, 1 Tails, 2 Knuckles
+			static uint32 getCrewFur(int character);		// 0 for their own
+			static uint32 dye(uint32 pixel, int body, uint32 fur);
 			static const char* getKind(bool badniks, int character);		// Who that's supposed to be
 
 		private:

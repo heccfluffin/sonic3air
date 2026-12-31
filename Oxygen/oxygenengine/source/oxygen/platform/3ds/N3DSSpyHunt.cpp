@@ -49,6 +49,16 @@ namespace n3ds
 			return (int)std::count_if(mPlayers.begin(), mPlayers.end(), [](const Player& player) { return !player.mSeeks; });
 		}
 
+		int Game::getHuntGoal() const
+		{
+			return (getNumPlayers() - mSetup.mSpies + 1) / 2;
+		}
+
+		int Game::countFound() const
+		{
+			return getNumPlayers() - mSetup.mSpies - countHidden();
+		}
+
 		void Game::startHunt()
 		{
 			// Whoever would have been a spy starts seeking
@@ -434,13 +444,13 @@ namespace n3ds
 				// Don't move...
 				--mind.mStay;
 				const bool isClose = isOut && isSeekerNear(bot, 90.0f);
-				if (isClose && random(150) == 0 && randomFloat() < traits.mBold * 0.5f)
+				if (isClose && random(150) == 0 && randomFloat() < traits.mBold * 0.25f)
 					mind.mStay = 0;			// Now or never!
 				else if (!isClose && isOut && player.mSkillTicks == 0 && random(70 * TICKS) == 0 && traits.mTalkative > 0.5f)
 					input.mOther = true;
 				if (mind.mStay > 0)
 					return input;
-				if (!isClose && (isSeekerNear(bot, 380.0f) || randomFloat() > 0.2f + traits.mBold * 0.5f))
+				if (!isClose && (isSeekerNear(bot, 380.0f) || randomFloat() > 0.1f + traits.mBold * 0.3f))
 				{
 					mind.mStay = (12 + (int)random(20)) * TICKS;
 					return input;
@@ -623,7 +633,8 @@ namespace n3ds
 					uint32_t& last = isPlayer ? mind.mFakes[who] : mind.mSearched[k];
 					if (last != 0 && mTick - last < FORGOTTEN)
 						continue;
-					if (random(100) < (uint32_t)(64.0f - traits.mEyes * 24.0f + (player.mSoughtFirst ? 0.0f : (float)getNumPlayers())))
+					// The more of them there are, the less each one bothers: else nobody would have a chance to stay hidden
+					if (random(100) < (uint32_t)std::min(92.0f - traits.mEyes * 24.0f + (float)std::max(getNumPlayers() - 10, 0) * 2.2f, 97.0f))
 					{
 						last = mTick;			// "There's nobody there anyway"
 						continue;
@@ -652,7 +663,7 @@ namespace n3ds
 					input = Input();
 					input.mUse = true;
 					mind.mGoal = -1;
-					mind.mPause = 40 + (int)random(player.mSoughtFirst ? 70 : (170 + 40 * std::max(getNumPlayers() - 6, 0)));		// Looks around. The helpers don't try as hard
+					mind.mPause = (player.mSoughtFirst ? 200 : 400) + 25 * std::max(getNumPlayers() - 10, 0) + (int)random(player.mSoughtFirst ? 70 : (170 + 60 * std::max(getNumPlayers() - 6, 0)));		// Looks around. The helpers don't try as hard
 				}
 				if (mind.mStuck > 120)
 					mind.mGoal = -1;
@@ -674,7 +685,7 @@ namespace n3ds
 					for (const Call& call : mCalls)
 					{
 						if (getRoomAt(call.mX, (float)getFloor(call.mDeck)) == other)
-							score += 380.0f;
+							score += 150.0f;
 					}
 					for (int k = 0; k < getNumPlayers(); ++k)
 					{

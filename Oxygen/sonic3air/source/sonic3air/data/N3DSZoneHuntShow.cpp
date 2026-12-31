@@ -24,6 +24,7 @@
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSGearActors.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
+#include "sonic3air/menu/N3DSSpyArt.h"
 #include "sonic3air/menu/SharedResources.h"
 
 #include "oxygen/application/Application.h"
@@ -40,6 +41,7 @@
 #include "oxygen/platform/3ds/N3DSMadeAct.h"
 #include "oxygen/platform/3ds/N3DSSpyGame.h"
 #include "oxygen/platform/3ds/N3DSZoneHunt.h"
+#include "oxygen/platform/3ds/N3DSSpyNet.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/sprite/ComponentSprite.h"
 #include "oxygen/resources/SpriteCollection.h"
@@ -150,6 +152,8 @@ namespace n3ds
 			struct Actor
 			{
 				int mCast = 0;
+				uint32 mFur = 0;			// Of a friend: the lobby's color
+				Vec2f mShown;
 				Look mLook;
 				PaletteBase mPalettes[2];
 			};
@@ -157,7 +161,7 @@ namespace n3ds
 
 			// ----- The round -----
 
-			enum class Stage : uint8 { LOBBY = 0, PLAYING, FINISHED, RESULTS };
+			enum class Stage : uint8 { LOBBY = 0, WAITING, PLAYING, FINISHED, RESULTS };
 
 			bool gRunning = false;
 			bool gStarting = false;
@@ -170,6 +174,22 @@ namespace n3ds
 			Stage gStage = Stage::LOBBY;
 			Role gRole = Role::ANY;
 			int gNumPlayers = 8;
+
+			// With friends. Everybody runs the whole round, with the same seed and the same inputs. Only the places of the real players come from their consoles
+			bool gTogether = false;
+			bool gIsHost = false;
+			int gMe = 0;
+			uint8 gRound = 0;
+			uint32 gRoundSeed = 0;
+			uint32 gAttempt = 0;
+			int gFirstChoice = 0;
+			spynet::Settings gSettings;
+			std::vector<std::string> gNicknames;
+			std::vector<int> gSeats;
+			spynet::Frame gOwn;				// What the player does, for the next step
+			float gStepTime = 0.0f;
+			uint64 gLastStep = 0;
+			std::string gLinkNews;
 
 			Game gGame;
 			hidenav::Map gMap;
@@ -185,7 +205,7 @@ namespace n3ds
 			bool gWasDisguised = false;
 			Vec2f gHeldAt;
 			int gFrames = 0;				// Of the act
-			int gFinishedFrames = 0;
+			float gFinishedFrames = 0.0f;
 			int gHeartbeat = 0;
 			uint16 gFrameNumber = 0;
 			bool gHasFrameNumber = false;
@@ -202,9 +222,13 @@ namespace n3ds
 
 			EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
 
+			uint32 gRandom = 0;
+
 			uint32 random(uint32 range)
 			{
-				static uint32 state = (uint32)svcGetSystemTick() | 1;
+				uint32& state = gRandom;
+				if (state == 0)
+					state = (uint32)svcGetSystemTick() | 1;
 				state ^= state << 13;
 				state ^= state >> 17;
 				state ^= state << 5;
@@ -230,12 +254,14 @@ namespace n3ds
 
 			const Player* getMe()
 			{
-				return gGame.getPlayers().empty() ? nullptr : &gGame.getPlayers()[0];
+				return ((int)gGame.getPlayers().size() <= gMe) ? nullptr : &gGame.getPlayers()[(size_t)gMe];
 			}
 
 			const char* getName(int player)
 			{
-				return (player == 0) ? "YOU" : CAST[gActors[player].mCast].mName;
+				if (player == gMe)
+					return "YOU";
+				return (player < (int)gNicknames.size()) ? gNicknames[(size_t)player].c_str() : CAST[gActors[player].mCast].mName;
 			}
 
 			bool chooseMadeAct()
@@ -281,6 +307,21 @@ namespace n3ds
 				if (gTheme >= 0)
 					madezone::remove();
 				gTheme = -1;
+				if (gTogether)
+				{
+					// The same on all consoles
+					gRandom = ((gRoundSeed + gAttempt * 7919u) * 2654435761u) | 1;
+					for (int k = 0; k < 6; ++k)
+						random(1);
+					const int spot = gSettings.mSpot;
+					gWantedZone = (spot > MACHINE) ? spot : ANYWHERE;
+					if (spot >= 1 && spot <= getNumPlaces())
+					{
+						gPlace = (spot - 1 + (int)gAttempt) % getNumPlaces();
+						gSpot = getPlace(gPlace);
+						return;
+					}
+				}
 				if (gWantedZone >= MACHINE && chooseMadeAct())
 					return;
 				std::vector<int> places;
@@ -373,6 +414,16 @@ namespace n3ds
 				return false;
 			}
 
+			void addKind(const Kind& kind)
+			{
+				const bool isThere = hasArt(kind);
+				if (!isThere && !gTogether)
+					return;
+				gKinds.push_back(kind);
+				if (!isThere)
+					gKinds.back().mName = nullptr;
+			}
+
 			void collectKinds(int zone, int act)
 			{
 				gKinds.clear();
@@ -397,13 +448,25 @@ namespace n3ds
 						kind.mAttributes = emu().readMemory16(setup + 4);
 						kind.mFrame = emu().readMemory8(setup + 10);
 					}
-					if (hasArt(kind))
-						gKinds.push_back(kind);
+					addKind(kind);
 				}
 				for (const Kind& kind : GENERAL)
 				{
-					if ((int)gKinds.size() < MAX_KINDS && hasArt(kind))
-						gKinds.push_back(kind);
+					if ((int)gKinds.size() < MAX_KINDS)
+						addKind(kind);
+				}
+				// With friends, all consoles need the same number of them. Whatever isn't there on this one looks like something else
+				const Kind* good = nullptr;
+				for (const Kind& kind : gKinds)
+				{
+					if (nullptr == good && nullptr != kind.mName)
+						good = &kind;
+				}
+				const Kind instead = (nullptr != good) ? *good : GENERAL[0];
+				for (Kind& kind : gKinds)
+				{
+					if (nullptr == kind.mName)
+						kind = instead;
 				}
 				if (gKinds.empty())
 					gKinds.push_back(GENERAL[0]);
@@ -631,6 +694,15 @@ namespace n3ds
 						mLastKey = key;
 						return finish(everything);
 					}
+					if (stage == Stage::WAITING)
+					{
+						if (everything || (mFrames % 15) == 0)
+						{
+							drawWaiting();
+							everything = true;
+						}
+						return finish(everything);
+					}
 					const Player* me = getMe();
 					if (nullptr == me)
 						return finish(everything);
@@ -689,7 +761,7 @@ namespace n3ds
 
 				void onTouch(const Vec2i& at)
 				{
-					if (gStage == Stage::LOBBY)
+					if (gStage == Stage::LOBBY && !gTogether)
 					{
 						for (int k = 0; k < 3; ++k)
 						{
@@ -729,18 +801,54 @@ namespace n3ds
 					}
 				}
 
-				void drawLobby()
+				void drawBackground()
 				{
 					mCanvas.fill(Recti(0, 0, 320, 240), rgb(0x141830));
 					for (int y = 0; y < 240; y += 16)
 						mCanvas.fill(Recti(0, y, 320, 1), rgb(0x1c2244));
 					for (int x = 0; x < 320; x += 16)
 						mCanvas.fill(Recti(x, 0, 1, 240), rgb(0x1c2244));
+				}
+
+				void drawWaiting()
+				{
+					drawBackground();
+					const Recti title(20, 6, 280, 24);
+					mCanvas.drawPanel(title, rgb(0x60e0a0), 100);
+					mCanvas.drawLabel(title, "HIDE AND SEEK", rgb(0xffffff));
+					mCanvas.drawText(global::mOxyfontRegular, Recti(0, 36, 320, 14), getPlaceName(), 5, rgb(0xffe070));
+					mCanvas.drawText(global::mOxyfontSmall, Recti(0, 55, 320, 12), "It starts once everybody is here:", 5, rgb(0xb0c0e0));
+					std::vector<spynet::Person> people;
+					{
+						spynet::LockedSession session;
+						people = session->getPeople();
+					}
+					for (size_t k = 0; k < gNicknames.size(); ++k)
+					{
+						bool isHere = ((int)k == gMe && gHasMap);
+						for (const spynet::Person& person : people)
+							isHere |= (person.mName == gNicknames[k] && person.mIsLoaded);
+						const Recti row(60, 76 + (int)k * 22, 200, 19);
+						mCanvas.drawPanel(row, rgb(isHere ? 0x60e060 : 0x8090d0), isHere ? 120 : 30);
+						mCanvas.drawText(global::mOxyfontRegular, Recti(row.x + 10, row.y, 120, row.height), gNicknames[k], 4, rgb(0xffffff));
+						mCanvas.drawText(global::mOxyfontTiny, Recti(row.x, row.y, row.width - 10, row.height), isHere ? "HERE!" : "on the way", 6, rgb(isHere ? 0xffffff : 0x9098b8));
+					}
+				}
+
+				void drawLobby()
+				{
+					if (gTogether)
+					{
+						drawWaiting();
+						return;
+					}
+					drawBackground();
 					const Recti title(20, 6, 280, 24);
 					mCanvas.drawPanel(title, rgb(0x60e0a0), 100);
 					mCanvas.drawLabel(title, "HIDE AND SEEK", rgb(0xffffff));
 					mCanvas.drawText(global::mOxyfontRegular, Recti(0, 36, 320, 14), getPlaceName(), 5, rgb(0xffe070));
 					mCanvas.drawText(global::mOxyfontSmall, Recti(0, 55, 320, 12), "Have a look around first! Then:", 5, rgb(0xb0c0e0));
+					mCanvas.drawText(global::mOxyfontTiny, Recti(0, 229, 320, 9), "With friends:  Hide and Seek > Open a ship > Where: Any zone", 5, rgb(0x7080b0));
 					static const char* const NAMES[3] = { "HIDE", "SURPRISE", "SEEK" };
 					static const uint32 COLORS[3] = { 0x58c8ff, 0xffd040, 0xff6050 };
 					for (int k = 0; k < 3; ++k)
@@ -755,7 +863,7 @@ namespace n3ds
 					mCanvas.drawPanel(MORE, rgb(0x8090d0), (gNumPlayers < MAX_PLAYERS) ? 110 : 20);
 					mCanvas.drawArrow(MORE.x + MORE.width / 2, MORE.y + MORE.height / 2, true, rgb(0xffffff));
 					mCanvas.drawText(global::mOxyfontRegular, Recti(100, 141, 120, 14), std::to_string(gNumPlayers), 5, rgb(0xffffff));
-					mCanvas.drawText(global::mOxyfontTiny, Recti(100, 158, 120, 10), (gNumPlayers >= 10) ? "3 of them seek" : "2 of them seek", 5, rgb(0x90a0c8));
+					mCanvas.drawText(global::mOxyfontTiny, Recti(100, 158, 120, 10), (getNumSeekers(gNumPlayers) == 1) ? std::string("one of them seeks") : (std::to_string(getNumSeekers(gNumPlayers)) + " of them seek"), 5, rgb(0x90a0c8));
 					mCanvas.drawPanel(START, rgb(0x60e060), gHasMap ? 200 : 20);
 					mCanvas.drawLabel(START, gHasMap ? "START  (L)" : "ONE MOMENT", rgb(0xffffff));
 				}
@@ -784,7 +892,7 @@ namespace n3ds
 						const Player& player = players[k];
 						const uint32 color = player.mSeeks ? (player.mSoughtFirst ? 0xff6050 : 0xc08070) : 0x58c8ff;
 						mCanvas.drawDisc((float)SIDE.x + 6.0f, (float)y + 5.0f, 2.6f, rgb(color));
-						mCanvas.drawText(global::mOxyfontTiny, Recti(SIDE.x + 12, y, 60, 10), getName((int)k), 1, rgb((k == 0) ? 0xffffff : 0xc0c8e0));
+						mCanvas.drawText(global::mOxyfontTiny, Recti(SIDE.x + 12, y, 60, 10), getName((int)k), 1, rgb(((int)k == gMe) ? 0xffffff : (k < gNicknames.size()) ? 0xffe070 : 0xc0c8e0));
 						if (player.mFinds > 0)
 							mCanvas.drawText(global::mOxyfontTiny, Recti(SIDE.x, y, SIDE.width - 2, 10), "+" + std::to_string(player.mFinds), 3, rgb(0xff9080));
 					}
@@ -814,10 +922,10 @@ namespace n3ds
 					for (size_t k = players.size(); k-- > 0; )
 					{
 						const Player& player = players[k];
-						if (k != 0 && player.mSeeks != me.mSeeks && gGame.getPhase() != Phase::OVER)
+						if ((int)k != gMe && player.mSeeks != me.mSeeks && gGame.getPhase() != Phase::OVER)
 							continue;
 						const Vec2f at = getMapPosition(player.mX, player.mY - 16.0f);
-						if (k == 0)
+						if ((int)k == gMe)
 							mCanvas.drawDisc(at.x, at.y, ((mFrames / 12) & 1) ? 4.4f : 3.6f, rgb(0xffffff));
 						mCanvas.drawDisc(at.x, at.y, 2.4f, rgb(player.mSeeks ? 0xff6050 : 0x58c8ff));
 					}
@@ -932,21 +1040,32 @@ namespace n3ds
 
 			void chooseCast()
 			{
-				// Everybody else is somebody else
-				const int mine = (gCharacters >= 1 && gCharacters <= 3) ? (gCharacters - 1) : -1;
+				// Everybody else is somebody else. Friends are the ones from the lobby, in their colors
+				std::vector<int> taken;
+				for (int seat : gSeats)
+				{
+					if (spygame::Art::getCrewFur(seat) == 0)
+						taken.push_back(spygame::Art::getCrewBody(seat));
+				}
+				if (!gTogether && gCharacters >= 1 && gCharacters <= 3)
+					taken.push_back(gCharacters - 1);
+				if (gTogether)
+					gRandom = (gRoundSeed ^ 0x3c6ef35f) | 1;
 				std::vector<int> stars, others;
 				for (int k = 0; k < NUM_CAST; ++k)
 				{
-					if (k != mine)
+					if (std::find(taken.begin(), taken.end(), k) == taken.end())
 						((k < 3) ? stars : others).push_back(k);
 				}
 				for (size_t k = others.size() - 1; k > 0; --k)
 					std::swap(others[k], others[(size_t)random((uint32)k + 1)]);
 				stars.insert(stars.end(), others.begin(), others.end());
-				for (int k = 1; k < MAX_PLAYERS; ++k)
+				const int numReal = std::max((int)gSeats.size(), 1);
+				for (int k = 0; k < MAX_PLAYERS; ++k)
 				{
 					Actor& actor = gActors[k];
-					actor.mCast = stars[(size_t)(k - 1) % stars.size()];
+					actor.mCast = (k >= numReal) ? stars[(size_t)(k - numReal) % stars.size()] : (k < (int)gSeats.size()) ? spygame::Art::getCrewBody(gSeats[(size_t)k]) : 0;
+					actor.mFur = (k < (int)gSeats.size()) ? spygame::Art::getCrewFur(gSeats[(size_t)k]) : 0;
 					actor.mLook = Look();
 					const Cast& cast = CAST[actor.mCast];
 					if (cast.mFur != 0)
@@ -976,6 +1095,12 @@ namespace n3ds
 					letGo();
 				if (gTheme >= 0)
 					madezone::remove();
+				if (gTogether)
+					spynet::end();
+				gTogether = false;
+				gMe = 0;
+				gNicknames.clear();
+				gSeats.clear();
 				gTheme = -1;
 				gRunning = false;
 				gStage = Stage::LOBBY;
@@ -999,31 +1124,53 @@ namespace n3ds
 				GameApp::instance().getGameView().setFadedIn();
 			}
 
+			void beginRound();
+
 			void startRound()
 			{
+				gMe = gTogether ? gMe : 0;
+				if (!gTogether)
+				{
+					gNicknames.clear();
+					gSeats.clear();
+				}
 				chooseCast();
 				gShapes.assign(gKinds.size(), Shape());		// Only now, with the act's colors
 				for (size_t k = 0; k < gKinds.size(); ++k)
 					paintShape(gKinds[k], gShapes[k]);
 				Setup setup;
 				setup.mNumPlayers = gNumPlayers;
-				setup.mNumSeekers = (gNumPlayers >= 10) ? 3 : 2;
+				setup.mNumSeekers = getNumSeekers(gNumPlayers);
 				setup.mNumKinds = (int)gKinds.size();
-				setup.mNumReal = 1;
+				setup.mNumReal = std::max((int)gSeats.size(), 1);
 				setup.mRole = gRole;
-				setup.mSeed = random(0x7ffffff);
+				setup.mSeed = gTogether ? (gRoundSeed + gAttempt) : random(0x7ffffff);
 				const Place& place = gSpot;
 				setup.mStartX = place.mX;
 				setup.mStartY = place.mY;
 				if (!gGame.start(setup, gMap))
 				{
 					RMX_LOG_INFO("Zone hunt: no room for a round here");
+					++gAttempt;
 					startAct();
 					return;
 				}
+				if (gTogether)
+				{
+					gStage = Stage::WAITING;
+					gOwn = spynet::Frame();
+					spynet::LockedSession()->setLoaded();
+					return;
+				}
+				beginRound();
+			}
+
+			void beginRound()
+			{
+				const Place& place = gSpot;
 				gStage = Stage::PLAYING;
 				gKind = (int)random((uint32)gKinds.size());
-				gFinishedFrames = 0;
+				gFinishedFrames = 0.0f;
 				gWasDisguised = false;
 				// Everybody begins in the same spot
 				emu().writeMemory16(0xffffb010, (uint16)place.mX);
@@ -1032,7 +1179,7 @@ namespace n3ds
 				emu().writeMemory16(0xffffb01a, 0);
 				emu().writeMemory16(0xffffb01c, 0);
 				const bool seeks = getMe()->mSeeks;
-				showMessage(seeks ? "YOU SEEK! Count to ten..." : "HIDE! Pick a thing below, press Y", 200, seeks ? Color(1.0f, 0.5f, 0.4f) : Color(0.5f, 0.85f, 1.0f));
+				showMessage(seeks ? (String(0, "YOU SEEK! Find at least %d of them", gGame.getGoal())).toStdString() : std::string("HIDE! Pick a thing below, press Y"), 200, seeks ? Color(1.0f, 0.5f, 0.4f) : Color(0.5f, 0.85f, 1.0f));
 				playSound(seeks ? 0xae : 0x63);
 				RMX_LOG_INFO("Zone hunt: a round with " << gNumPlayers << ", " << (seeks ? "seeking" : "hiding"));
 			}
@@ -1099,6 +1246,26 @@ namespace n3ds
 				}
 			}
 
+			void sendInput(const Input& input)
+			{
+				if (!gTogether)
+				{
+					gGame.setInput(gMe, input);
+					return;
+				}
+				spynet::Place& place = gOwn.mPlace;
+				place.mX = (uint16)clamp(roundToInt(input.mX), 1, 0xffff);
+				place.mY = (uint16)clamp(roundToInt(input.mY), 1, 0xffff);
+				place.mFlags = (input.mIsOnGround ? spynet::Place::ON_GROUND : 0) | (input.mFacesLeft ? spynet::Place::FACES_LEFT : 0) | (input.mAttacks ? spynet::Place::ATTACKS : 0);
+				if (!gOwn.mInput.mUse)
+					place.mKind = (uint8)clamp(input.mKind, 0, 7);
+				place.mSprite = emu().readMemory16(0x801002);
+				place.mTurn = emu().readMemory8(0xffffb026);
+				gOwn.mInput.mUse |= input.mAction;
+				gOwn.mInput.mOther |= input.mWhistle;
+				gOwn.mInput.mJump |= input.mLeaves;
+			}
+
 			void giveInput()
 			{
 				EmulatorInterface& emulatorInterface = emu();
@@ -1141,7 +1308,7 @@ namespace n3ds
 						if (!input.mIsOnGround && !isDisguised)
 						{
 							gamepad.mCurrentInput = 0;
-							gGame.setInput(0, input);
+							sendInput(input);
 							return;
 						}
 						gIsHeld = true;
@@ -1194,7 +1361,7 @@ namespace n3ds
 				{
 					letGo();
 				}
-				gGame.setInput(0, input);
+				sendInput(input);
 			}
 
 			void handleEvents()
@@ -1205,7 +1372,7 @@ namespace n3ds
 				{
 					// How loud it is depends on how far away it is
 					float volume = 1.0f;
-					if (info.mWho > 0 && info.mWho < (int)players.size())
+					if (info.mWho >= 0 && info.mWho != gMe && info.mWho < (int)players.size())
 					{
 						const Player& other = players[(size_t)info.mWho];
 						const float distance = std::sqrt((other.mX - me.mX) * (other.mX - me.mX) + (other.mY - me.mY) * (other.mY - me.mY));
@@ -1222,10 +1389,10 @@ namespace n3ds
 							break;
 						case Event::DISGUISED:
 						case Event::UNDISGUISED:
-							playSound(0x3d, (info.mWho == 0 || !me.mSeeks) ? volume * 0.8f : volume * 0.25f);
+							playSound(0x3d, (info.mWho == gMe || !me.mSeeks) ? volume * 0.8f : volume * 0.25f);
 							break;
 						case Event::NO_ROOM:
-							if (info.mWho == 0)
+							if (info.mWho == gMe)
 							{
 								playSound(0xb2, 0.7f);
 								showMessage("Too close to another thing", 90);
@@ -1235,14 +1402,14 @@ namespace n3ds
 							playSound(0x4a, volume * 0.7f);
 							break;
 						case Event::EMPTY:
-							if (info.mWho == 0)
+							if (info.mWho == gMe)
 								showMessage("Nobody in there... dizzy!", 80, Color(0.8f, 0.8f, 1.0f));
 							playSound(0x7b, volume * 0.7f);
 							break;
 						case Event::FOUND:
 						case Event::LOST:
 						{
-							const bool isMe = (info.mWhat == 0 || (info.mEvent == Event::LOST && info.mWho == 0));
+							const bool isMe = ((info.mEvent == Event::FOUND && info.mWhat == gMe) || (info.mEvent == Event::LOST && info.mWho == gMe));
 							if (info.mEvent == Event::LOST)
 							{
 								if (isMe)
@@ -1251,16 +1418,18 @@ namespace n3ds
 							}
 							playSound(isMe ? 0x35 : 0x6e, isMe ? 1.0f : 0.8f);
 							if (isMe)
-								showMessage(std::string(getName(info.mWho)) + " FOUND YOU! Now you seek, too", 200, Color(1.0f, 0.5f, 0.4f));
-							else if (info.mWho == 0)
-								showMessage(std::string("GOT YOU, ") + getName(info.mWhat) + "!", 120, Color(0.5f, 1.0f, 0.5f));
-							else if (info.mWho > 0)
+								showMessage(std::string(getName(info.mWho)) + " FOUND YOU! Find 2 others to win anyway", 240, Color(1.0f, 0.5f, 0.4f));
+							else if (info.mWho == gMe)
+								showMessage((!me.mSoughtFirst && me.mFinds == SECOND_CHANCE) ? std::string("THAT'S TWO! You've made up for it!") : (std::string("GOT YOU, ") + getName(info.mWhat) + "!"), 120, Color(0.5f, 1.0f, 0.5f));
+							else if (info.mWho >= 0)
 								showMessage(std::string(getName(info.mWho)) + " found " + getName(info.mWhat), 110, Color(1.0f, 0.9f, 0.7f));
+							if (me.mSoughtFirst && gGame.countFound() == gGame.getGoal() && gGame.countHidden() > 1)
+								showMessage("HALF OF THEM! That's a win. Now the others!", 180, Color(0.5f, 1.0f, 0.5f));
 							break;
 						}
 						case Event::WHISTLE:
-							playSound(0x4e, (info.mWho == 0) ? 1.0f : std::max(volume, 0.35f));
-							if (info.mWho == 0)
+							playSound(0x4e, (info.mWho == gMe) ? 1.0f : std::max(volume, 0.35f));
+							if (info.mWho == gMe)
 								showMessage("\"You'll never find me!\"", 90, Color(0.6f, 0.9f, 1.0f));
 							break;
 						case Event::CALL:
@@ -1279,7 +1448,7 @@ namespace n3ds
 							playSound(0x63);
 							break;
 						case Event::TOO_FAR:
-							if (info.mWho == 0)
+							if (info.mWho == gMe)
 								showMessage("Nobody else gets there! Go back", 150, Color(1.0f, 0.6f, 0.3f));
 							break;
 						case Event::ALL_FOUND:
@@ -1296,7 +1465,7 @@ namespace n3ds
 				// A heart beats faster and faster
 				if (gGame.getPhase() == Phase::SEEK && me.mFoundFrames == 0)
 				{
-					const float distance = gGame.getClosest(0, !me.mSeeks);
+					const float distance = gGame.getClosest(gMe, !me.mSeeks);
 					if (distance < HEARING)
 					{
 						const int pause = 14 + roundToInt(distance * 0.2f);
@@ -1314,11 +1483,13 @@ namespace n3ds
 				gStage = Stage::RESULTS;
 				gResultTime = 0.0f;
 				const Player& me = *getMe();
-				gHasWon = me.mSoughtFirst ? gGame.areWinners(true) : !me.mWasFound;
-				gXp = getXp(gGame, 0);
-				gPaid = onRound(gGame, 0);
+				gHasWon = gGame.hasWon(gMe);
+				gXp = getXp(gGame, gMe);
+				gPaid = onRound(gGame, gMe);
 				if (gPaid > 0 && gXp > 0)
 					challenges::addXp((uint32)gXp);
+				if (gTogether && gIsHost)
+					spynet::LockedSession()->endRound();
 				gear::lendScreen(nullptr);
 				gpu::clearImageParts();
 				emu().writeMemory8(0xffffff91, 0x29);
@@ -1327,14 +1498,35 @@ namespace n3ds
 				RMX_LOG_INFO("Zone hunt: " << (gHasWon ? "won" : "lost") << ", " << gXp << " XP, " << gPaid << " rings");
 			}
 
+			void openNextRound();
+			uint32 gSteps = 0;
+
+			void countFinished(float frames)
+			{
+				gFinishedFrames += frames;
+				if (gFinishedFrames >= 270.0f && !gFading)
+				{
+					gFading = true;
+					GameApp::instance().getGameView().startFadingOut(0.5f);
+				}
+			}
+
 			void updateResults()
 			{
 				gResultTime += std::min(FTX::getTimeDifference(), 0.1f);
 				if (gResultTime < 0.8f)
 					return;
 				const InputManager::ControllerScheme& controller = InputManager::instance().getController(0);
-				if (controller.A.justPressed())
+				if (controller.A.justPressed() && gTogether)
 				{
+					if (gIsHost)
+						openNextRound();
+					else
+						playSound(0xb2, 0.7f);			// That's up to the captain
+				}
+				else if (controller.A.justPressed())
+				{
+					gMe = 0;
 					startAct();
 				}
 				else if (controller.B.justPressed())
@@ -1357,7 +1549,7 @@ namespace n3ds
 				drawer.drawRect(Recti(centerX - 150, 10, 300, 2), gold);
 				drawer.drawRect(Recti(centerX - 150, height - 12, 300, 2), gold);
 				const Player& me = *getMe();
-				const char* title = me.mSoughtFirst ? (gHasWon ? "ALL FOUND" : "THEY GOT AWAY") : (gHasWon ? "NEVER FOUND" : "FOUND YOU");
+				const char* title = me.mSoughtFirst ? (!gHasWon ? "THEY GOT AWAY" : (gGame.countHidden() == 0) ? "ALL FOUND" : "WELL SOUGHT") : !me.mWasFound ? "NEVER FOUND" : gHasWon ? "MADE UP FOR IT" : "FOUND YOU";
 				drawer.printText(global::mSonicFontC, Recti(centerX, 18, 0, 18), title, 5, gHasWon ? gold : Color(1.0f, 0.6f, 0.5f));
 
 				const std::vector<Player>& players = gGame.getPlayers();
@@ -1369,7 +1561,7 @@ namespace n3ds
 					const int column = (int)k % 2;
 					const int x = centerX - 138 + column * 142;
 					const int y = 46 + (int)(k / 2) * 15;
-					drawer.printText(global::mOxyfontSmall, Recti(x, y, 0, 10), getName((int)k), 1, (k == 0) ? Color(1.0f, 1.0f, 0.6f) : Color::WHITE);
+					drawer.printText(global::mOxyfontSmall, Recti(x, y, 0, 10), getName((int)k), 1, ((int)k == gMe) ? Color(1.0f, 1.0f, 0.6f) : Color::WHITE);
 					std::string text;
 					Color color(0.6f, 0.9f, 1.0f);
 					if (player.mSoughtFirst || (player.mWasFound && player.mFinds > 0))
@@ -1396,7 +1588,9 @@ namespace n3ds
 														  "Robotnik: \"Your feet were showing!\"", "Robotnik: \"I looked into every star post. Twice.\"", "Robotnik: \"That log winked at me!\"" };
 					drawer.printText(global::mOxyfontTiny, Recti(centerX, 168, 0, 10), LINES[(gPlace + (int)getRecord().mRounds) % 6], 5, Color(1.0f, 0.75f, 0.5f));
 				}
-				drawer.printText(global::mOxyfontSmall, Recti(centerX - 70, height - 30, 0, 10), "A: Another round", 5, Color::WHITE);
+				drawer.printText(global::mOxyfontSmall, Recti(centerX - 70, height - 30, 0, 10), (gTogether && !gIsHost) ? "The captain starts" : "A: Another round", 5, Color::WHITE);
+				if (!gLinkNews.empty())
+					drawer.printText(global::mOxyfontTiny, Recti(centerX, 158, 0, 10), gLinkNews, 5, Color(1.0f, 0.6f, 0.5f));
 				drawer.printText(global::mOxyfontSmall, Recti(centerX + 70, height - 30, 0, 10), "B: Back to the menu", 5, Color::WHITE);
 			}
 
@@ -1431,27 +1625,78 @@ namespace n3ds
 				}
 			}
 
+			// The colors that the game has for the character right now, with another fur
+			void updateFriendPalettes(Actor& actor, int body)
+			{
+				const int first = 0x40 + body * 0x20;
+				uint32 colors[0xa0] = { 0 };
+				for (int water = 0; water < 2; ++water)
+				{
+					const PaletteBase& above = RenderParts::instance().getPaletteManager().getMainPalette(0);
+					const PaletteBase& current = RenderParts::instance().getPaletteManager().getMainPalette(water);
+					for (int k = first; k < first + 0x20; ++k)
+					{
+						const uint32 plain = above.getEntry(k);
+						const uint32 dyed = spygame::Art::dye(plain, body, actor.mFur);
+						const uint32 now = current.getEntry(k);
+						colors[k] = now;
+						if (dyed == plain)
+							continue;
+						// Whatever the water does to a color that's as bright
+						colors[k] = now & 0xff000000;
+						const int lightBefore = std::max<int>((plain & 0xff) + (plain >> 8 & 0xff) + (plain >> 16 & 0xff), 1);
+						const int lightNow = (now & 0xff) + (now >> 8 & 0xff) + (now >> 16 & 0xff);
+						for (int shift = 0; shift < 24; shift += 8)
+							colors[k] |= std::min<uint32>((dyed >> shift & 0xff) * (uint32)((water == 0) ? lightBefore : lightNow) / (uint32)lightBefore, 0xff) << shift;
+					}
+					PaletteBase& palette = actor.mPalettes[water];
+					if (palette.getSize() != 0xa0)
+						palette.initPalette(rmx::getMurmur2_64("n3ds_hunt_friend") + water, 0xa0, BitFlagSet<PaletteBase::Properties>(), "n3ds_hunt_friend");
+					palette.writeRawColors(colors, 0xa0);
+				}
+			}
+
 			void drawPlayer(int index, const Player& player)
 			{
 				const int cameraX = emu().readMemory16(0xffffee80);
 				const int cameraY = (int16)emu().readMemory16(0xffffee84);
-				const int x = roundToInt(player.mX) - cameraX;
-				const int y = roundToInt(player.mY) - cameraY;
+				Actor& actor = gActors[index];
+				if (player.mIsReal)
+				{
+					// Their places come in steps
+					const Vec2f place(player.mX, player.mY);
+					actor.mShown = (std::abs(place.x - actor.mShown.x) + std::abs(place.y - actor.mShown.y) > 80.0f) ? place : ((actor.mShown + place) * 0.5f);
+				}
+				else
+					actor.mShown = Vec2f(player.mX, player.mY);
+				const int x = roundToInt(actor.mShown.x) - cameraX;
+				const int y = roundToInt(actor.mShown.y) - cameraY;
 				if (x < -40 || x > VideoOut::instance().getScreenWidth() + 40 || y < -20 || y > 290)
 					return;
-				Actor& actor = gActors[index];
 				const Cast& cast = CAST[actor.mCast];
 				int up = 19;
 				const uint8 sprite = getSprite(player, cast.mCharacter, up);
 				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
-				if (cast.mFur != 0 || cast.mCharacter == 0)
+				if (actor.mFur != 0)
+				{
+					updateFriendPalettes(actor, cast.mCharacter);
+					spriteManager.setCustomSpritePaletteOverride(&actor.mPalettes[0], &actor.mPalettes[1]);
+				}
+				else if (cast.mFur != 0 || cast.mCharacter == 0)
 				{
 					extrachars::updatePalettes(actor.mPalettes, -1, actor.mLook);
 					spriteManager.setCustomSpritePaletteOverride(&actor.mPalettes[0], &actor.mPalettes[1]);
 				}
+				const bool isFriend = (player.mIsReal && player.mSprite >= 0);
+				if (isFriend)
+				{
+					// Exactly as they are over there
+					s3air::drawPlayerSprite(emu(), cast.mCharacter, Vec2i(x, y - ((player.mAttacked && cast.mCharacter != 1) ? 14 : (cast.mCharacter == 1) ? (player.mAttacked ? 14 : 15) : 19)), Vec2i(player.mFacesLeft ? -4 : 4, 0), (uint16)player.mSprite, player.mFacesLeft ? 0x01 : 0x00, player.mTurn, Color::WHITE, &gFrameNumber, Color::TRANSPARENT, 0x9a200000 + (uint64)index);
+				}
+				else
 				s3air::drawPlayerSprite(emu(), cast.mCharacter, Vec2i(x, y - up), Vec2i(player.mFacesLeft ? -4 : 4, 0), sprite, player.mFacesLeft ? 0x01 : 0x00, 0, Color::WHITE, &gFrameNumber, Color::TRANSPARENT, 0x9a200000 + (uint32)index * 0x100);
 				spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
-				printInLevel(cast.mName, x, y - 50, player.mSeeks ? Color(1.0f, 0.55f, 0.45f) : Color(0.6f, 0.9f, 1.0f));
+				printInLevel(getName(index), x, y - 50, player.mSeeks ? Color(1.0f, 0.55f, 0.45f) : Color(0.6f, 0.9f, 1.0f));
 			}
 
 			void drawEverybody()
@@ -1471,7 +1716,7 @@ namespace n3ds
 					if (player.mKind >= 0)
 					{
 						drawKind(player.mKind, player.mX, player.mY, player.mWobble);
-						if (k == 0)
+						if ((int)k == gMe)
 						{
 							if ((gFrames / 16) % 2 == 0)
 								printInLevel("v", x, y - 12 - (gShapes[(size_t)player.mKind].mBottom - gShapes[(size_t)player.mKind].mTop), Color(0.5f, 1.0f, 0.6f));
@@ -1479,7 +1724,7 @@ namespace n3ds
 						else if (!me.mSeeks || isOver)
 							printInLevel(getName((int)k), x, y - 12 - (gShapes[(size_t)player.mKind].mBottom - gShapes[(size_t)player.mKind].mTop), Color(0.6f, 0.9f, 1.0f, 0.8f));
 					}
-					else if (k > 0)
+					else if ((int)k != gMe)
 						drawPlayer((int)k, player);
 					if (player.mShout > 0)
 						printInLevel("You'll never find me!", x, y - 64, Color(1.0f, 1.0f, 0.6f));
@@ -1487,10 +1732,206 @@ namespace n3ds
 				// What the player could look into
 				if (me.mSeeks && gGame.getPhase() == Phase::SEEK && me.mSearch == 0 && me.mDizzy == 0)
 				{
-					const int what = gGame.getSearchable(0);
+					const int what = gGame.getSearchable(gMe);
 					if (what >= 0)
 						printInLevel("Y", roundToInt(gGame.getThingX(what)) - cameraX, roundToInt(gGame.getThingY(what)) - cameraY - 62 + ((gFrames / 10) & 1), Color(1.0f, 0.9f, 0.4f));
 				}
+			}
+
+
+			// ----- With friends -----
+
+			// What the session says about its round
+			void loadRound()
+			{
+				spynet::LockedSession session;
+				gIsHost = session->isHost();
+				gRound = session->getRound();
+				gRoundSeed = session->getSeed();
+				gSettings = session->getRoundSettings();
+				gMe = std::max(session->getMyIndex(), 0);
+				gAttempt = 0;
+				gNicknames.clear();
+				gSeats.clear();
+				for (const spynet::Person& person : session->getRoundPeople())
+				{
+					gNicknames.push_back(person.mName);
+					gSeats.push_back(person.mCharacter % spygame::MAX_PLAYERS);
+				}
+				if (gMe < (int)gSeats.size())
+					gCharacters = (uint8)(spygame::Art::getCrewBody(gSeats[(size_t)gMe]) + 1);
+				gNumPlayers = getGroupSize(gSettings.mSize);
+				gRole = (Role)std::min((int)gSettings.mRole, 3);
+				gOwn = spynet::Frame();
+				gStepTime = 0.0f;
+				gLastStep = 0;
+				gLinkNews.clear();
+				RMX_LOG_INFO("Zone hunt: round " << (int)gRound << " together, " << (int)gSeats.size() << " consoles, number " << gMe << " here, spot " << (int)gSettings.mSpot);
+			}
+
+			void openNextRound()
+			{
+				{
+					spynet::LockedSession session;
+					spynet::Settings settings = gSettings;
+					settings.mSpot = chooseSpot((int)settings.mMap - gFirstChoice);
+					session->setSettings(settings);
+					session->startRound((uint32)svcGetSystemTick());
+				}
+				loadRound();
+				startAct();
+			}
+
+			void goOnAlone(const char* text)
+			{
+				RMX_LOG_INFO("Zone hunt: alone from now on: " << text);
+				spynet::end();
+				gTogether = false;
+				gLinkNews = text;
+				if (gStage == Stage::RESULTS)
+					return;
+				if (gStage == Stage::PLAYING || gStage == Stage::FINISHED)
+				{
+					for (int k = 0; k < (int)gSeats.size(); ++k)
+					{
+						if (k != gMe)
+							gGame.leave(k);
+					}
+				}
+				else if (gStage == Stage::WAITING)
+				{
+					for (int k = 0; k < (int)gSeats.size(); ++k)
+					{
+						if (k != gMe)
+							gGame.leave(k);
+					}
+					beginRound();
+				}
+				showMessage(text, 240, Color(1.0f, 0.6f, 0.4f));
+				playSound(0x63);
+			}
+
+			Input getInput(const spynet::Frame& frame, int index)
+			{
+				Input input;
+				const spynet::Place& place = frame.mPlace;
+				if (place == spynet::Place())
+				{
+					input.mX = gGame.getPlayers()[(size_t)index].mX;			// Not a word yet from over there
+					input.mY = gGame.getPlayers()[(size_t)index].mY;
+					return input;
+				}
+				input.mX = (float)place.mX;
+				input.mY = (float)place.mY;
+				input.mIsOnGround = (place.mFlags & spynet::Place::ON_GROUND) != 0;
+				input.mFacesLeft = (place.mFlags & spynet::Place::FACES_LEFT) != 0;
+				input.mAttacks = (place.mFlags & spynet::Place::ATTACKS) != 0;
+				input.mKind = place.mKind;
+				input.mSprite = place.mSprite;
+				input.mTurn = place.mTurn;
+				input.mAction = frame.mInput.mUse;
+				input.mWhistle = frame.mInput.mOther;
+				input.mLeaves = frame.mInput.mJump;
+				return input;
+			}
+
+			spynet::Frame takeOwn()
+			{
+				const spynet::Frame frame = gOwn;
+				gOwn.mInput = spygame::Input();
+				return frame;
+			}
+
+			void takeStep(const std::vector<spynet::Frame>& frames)
+			{
+				for (int k = 0; k < (int)frames.size() && k < (int)gGame.getPlayers().size(); ++k)
+				{
+					if (frames[(size_t)k].mCommand.mKind == spygame::Command::LEAVE)
+					{
+						gGame.leave(k);
+						showMessage(std::string(getName(k)) + " is a CPU from now on", 200, Color(1.0f, 0.6f, 0.4f));
+						playSound(0x63);
+					}
+					if (gGame.getPlayers()[(size_t)k].mIsReal)
+						gGame.setInput(k, getInput(frames[(size_t)k], k));
+				}
+				gGame.update();
+				handleEvents();
+				++gSteps;
+				if (gSteps % spynet::Session::CHECK_EVERY == 0)
+					spynet::LockedSession()->addChecksum(gSteps, gGame.getChecksum());
+				if (gStage == Stage::PLAYING && gGame.getPhase() == Phase::OVER)
+				{
+					gStage = Stage::FINISHED;
+					letGo();
+				}
+			}
+
+			// In each frame of the screen, even while the game itself is paused: the others don't wait
+			void updateTogether()
+			{
+				const spynet::LinkState link = spynet::getLinkState();
+				if (link != spynet::LinkState::CONNECTED)
+				{
+					goOnAlone(gIsHost ? "CONNECTION LOST! CPUs take over" : "THE CAPTAIN IS GONE! CPUs take over");
+					return;
+				}
+				const uint64 now = spynet::getTime();
+				const float elapsed = (gLastStep == 0) ? 0.0f : std::min((float)(now - gLastStep) / 1000.0f, 0.25f);
+				gLastStep = now;
+				bool isNext = false;
+				bool isDropped = false;
+				bool isReady = false;
+				int waiting = 0;
+				{
+					spynet::LockedSession session;
+					if (!gIsHost)
+					{
+						isNext = (session->getRound() != gRound && session->isPlaying() && session->isInRound());
+						waiting = session->getNumWaiting();
+						isDropped = (!isNext && waiting == 0 && session->getRound() == gRound && !session->isInRound());
+					}
+					isReady = session->isEverybodyLoaded(now);
+				}
+				if (isNext)
+				{
+					loadRound();
+					startAct();
+					return;
+				}
+				if (isDropped && gStage != Stage::RESULTS)
+				{
+					goOnAlone("OUT OF STEP! CPUs take over");
+					return;
+				}
+				if (gStage == Stage::WAITING && isReady)
+				{
+					gSteps = 0;
+					gStepTime = 0.0f;
+					beginRound();
+				}
+				if (gStage != Stage::PLAYING && gStage != Stage::FINISHED)
+					return;
+
+				if (!gIsHost)
+					spynet::LockedSession()->setInput(takeOwn());
+				const float speed = gIsHost ? 1.0f : (1.0f + 0.2f * (float)std::max(waiting - 4, 0));		// A guest is always a tiny bit behind, but not more
+				gStepTime = std::min(gStepTime + elapsed * 60.0f * speed, (speed > 1.0f) ? 24.0f : 15.0f);
+				while (gStepTime >= 1.0f && gTogether && (gStage == Stage::PLAYING || gStage == Stage::FINISHED))
+				{
+					std::vector<spynet::Frame> frames;
+					if (gIsHost)
+						frames = spynet::LockedSession()->addStep(takeOwn(), now);
+					else if (!spynet::LockedSession()->takeStep(frames))
+					{
+						gStepTime = 0.0f;			// Nothing yet
+						break;
+					}
+					gStepTime -= 1.0f;
+					takeStep(frames);
+				}
+				if (gStage == Stage::FINISHED)
+					countFinished(elapsed * 60.0f);
 			}
 
 
@@ -1581,8 +2022,91 @@ namespace n3ds
 		}
 
 
+		// ----- What the lobby needs to know -----
+
+		namespace
+		{
+			struct Choice { const char* mName; int mZone; };
+			const Choice CHOICES[] =
+			{
+				{ "Any zone", ANYWHERE }, { "Any new act", MACHINE }, { "Angel Island", 0 }, { "Hydrocity", 1 }, { "Marble Garden", 2 }, { "Carnival Night", 3 }, { "Flying Battery", 4 },
+				{ "IceCap", 5 }, { "Launch Base", 6 }, { "Mushroom Hill", 7 }, { "Sandopolis", 8 }, { "Lava Reef", 9 }, { "Death Egg", 0x0b },
+				{ "Robotnikland", MACHINE + 1 + madeact::ROBOTNIKLAND }, { "Frostpine", MACHINE + 1 + madeact::SNOW_ZONE }, { "Chimewood", MACHINE + 1 + madeact::TUNE_ZONE },
+				{ "Wawario's Castle", MACHINE + 1 + madeact::CASTLE_ZONE }
+			};
+			const int NUM_CHOICES = (int)(sizeof(CHOICES) / sizeof(CHOICES[0]));
+			const Choice& getChoice(int choice)  { return CHOICES[clamp(choice, 0, NUM_CHOICES - 1)]; }
+		}
+
+		int getNumChoices()						{ return NUM_CHOICES; }
+		int getChoiceZone(int choice)			{ return getChoice(choice).mZone; }
+		bool isChoiceOpen(int choice)			{ return getChoice(choice).mZone != MACHINE + 1 + madeact::CASTLE_ZONE || spygame::getRecord().mVisits > 0; }
+		const char* getChoiceName(int choice)	{ return isChoiceOpen(choice) ? getChoice(choice).mName : "?????"; }
+
+		int findChoice(int zone)
+		{
+			for (int k = 0; k < NUM_CHOICES; ++k)
+			{
+				if (CHOICES[k].mZone == zone)
+					return k;
+			}
+			return 0;
+		}
+
+		uint8 chooseSpot(int choice)
+		{
+			const int zone = getChoiceZone(choice);
+			if (zone > MACHINE)
+				return (uint8)zone;
+			if (zone == MACHINE)
+			{
+				int theme = 0;
+				do
+				{
+					theme = (int)random((uint32)madeact::getNumThemes());
+				}
+				while (theme == madeact::CASTLE_ZONE && spygame::getRecord().mVisits == 0);
+				return (uint8)(MACHINE + 1 + theme);
+			}
+			std::vector<int> places;
+			for (int k = 0; k < getNumPlaces(); ++k)
+			{
+				if (zone == ANYWHERE || getPlace(k).mZone == zone)
+					places.push_back(k);
+			}
+			int place = 0;
+			do
+			{
+				place = places[(size_t)random((uint32)places.size())];
+			}
+			while (places.size() > 1 && place == gLastPlace);
+			gLastPlace = place;
+			return (uint8)(place + 1);
+		}
+
+		int getGroupSize(int size)
+		{
+			static const int SIZES[3] = { 6, 8, 10 };
+			return (size < 3) ? SIZES[std::max(size, 0)] : MAX_PLAYERS;
+		}
+
+		bool isTogether()  { return gTogether; }
+
+		void prepareTogether(int firstChoice)
+		{
+			gFirstChoice = firstChoice;
+			gTogether = true;
+			loadRound();
+			choosePlace();
+			gStarting = true;
+		}
+
 		void prepare(uint8 characters, int zone)
 		{
+			gTogether = false;
+			gMe = 0;
+			gNicknames.clear();
+			gSeats.clear();
 			gCharacters = (characters == 0) ? 1 : (characters == 4) ? 3 : characters;
 			gWantedZone = zone;
 			choosePlace();
@@ -1666,10 +2190,25 @@ namespace n3ds
 			{
 				// Too little to stand on: another place
 				if (gFrames == 40)
+				{
+					++gAttempt;
 					startAct();
+				}
 				return;
 			}
 
+			if (gStage == Stage::LOBBY && gTogether)
+			{
+				if (gFrames >= 24)
+					startRound();
+				return;
+			}
+			if (gStage == Stage::WAITING)
+			{
+				if (gMessageFrames < 20)
+					showMessage("Waiting for the others...", 60);
+				return;
+			}
 			if (gStage == Stage::LOBBY)
 			{
 				if (gFrames == 70)
@@ -1684,6 +2223,8 @@ namespace n3ds
 			if (gStage == Stage::PLAYING)
 			{
 				giveInput();
+				if (gTogether)
+					return;
 				gGame.update();
 				handleEvents();
 				if (gGame.getPhase() == Phase::OVER)
@@ -1698,13 +2239,15 @@ namespace n3ds
 				input.mX = (float)emu().readMemory16(0xffffb010);
 				input.mY = (float)(emu().readMemory16(0xffffb014) + emu().readMemory8(0xffffb01e));
 				input.mFacesLeft = ((emu().readMemory8(0xffffb02a) & 0x01) != 0);
-				gGame.setInput(0, input);
-				gGame.update();
-				if (++gFinishedFrames == 270 && !gFading)
+				if (gTogether)
 				{
-					gFading = true;
-					GameApp::instance().getGameView().startFadingOut(0.5f);
+					input.mIsOnGround = ((emu().readMemory8(0xffffb02a) & 0x02) == 0);
+					sendInput(input);
+					return;
 				}
+				gGame.setInput(gMe, input);
+				gGame.update();
+				countFinished(1.0f);
 			}
 		}
 
@@ -1715,13 +2258,21 @@ namespace n3ds
 			if (!gRunning || gStage == Stage::RESULTS || (emu().readMemory8(0xfffff600) & 0x7f) != 0x0c || (int8)emu().readMemory8(0xfffff711) <= 0)
 				return;
 			const int width = VideoOut::instance().getScreenWidth();
-			if (gStage != Stage::LOBBY && nullptr != getMe() && gHasMap)
+			if (gStage != Stage::LOBBY && gStage != Stage::WAITING && nullptr != getMe() && gHasMap)
 			{
 				drawEverybody();
 				if (gGame.getPhase() == Phase::SEEK)
 				{
 					const int seconds = (gGame.getFramesLeft() + 59) / 60;
-					printInLevel(*String(0, "%d hidden   %d:%02d", gGame.countHidden(), seconds / 60, seconds % 60), width / 2, 4, (seconds <= 30) ? Color(1.0f, 0.6f, 0.4f) : Color::WHITE);
+					const Player& me = *getMe();
+					String text;
+					if (me.mSoughtFirst)
+						text.format("found %d of %d   %d:%02d", gGame.countFound(), gGame.getGoal(), seconds / 60, seconds % 60);
+					else if (me.mSeeks)
+						text.format("second chance: %d of %d   %d:%02d", me.mFinds, (int)SECOND_CHANCE, seconds / 60, seconds % 60);
+					else
+						text.format("%d hidden   %d:%02d", gGame.countHidden(), seconds / 60, seconds % 60);
+					printInLevel(*text, width / 2, 4, (seconds <= 30) ? Color(1.0f, 0.6f, 0.4f) : Color::WHITE);
 				}
 			}
 			if (gMessageFrames > 0)
@@ -1735,6 +2286,10 @@ namespace n3ds
 
 		void render(Drawer& drawer, int width, int height, bool playing)
 		{
+			if (!gRunning)
+				return;
+			if (gTogether && gStage != Stage::LOBBY)
+				updateTogether();
 			if (!gRunning)
 				return;
 			gpu::clearImageParts();

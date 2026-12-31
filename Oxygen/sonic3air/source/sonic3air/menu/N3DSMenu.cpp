@@ -14,6 +14,7 @@
 #include "sonic3air/menu/N3DSMenu.h"
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
 #include "sonic3air/menu/N3DSQuizShow.h"
+#include "sonic3air/menu/N3DSSpyArt.h"
 #include "sonic3air/menu/N3DSSpyShow.h"
 #include "sonic3air/menu/N3DSSpyProps.h"
 #include "sonic3air/menu/N3DSCapsuleShow.h"
@@ -2238,8 +2239,21 @@ void N3DSMenu::update(float timeElapsed)
 		mQuizFade = std::min(mQuizFade + timeElapsed * 4.0f, 1.0f);
 		if (!mSpyShow->update(timeElapsed))
 		{
+			const bool startsZone = mSpyShow->startsZone();
+			if (startsZone)
+			{
+				mZoneHuntChoice = mSpyShow->getZoneChoice();
+				mChaosCharacters = (uint8)(n3ds::spygame::Art::getCrewBody(mSpyShow->getCharacter()) + 1);
+				mZoneHuntTogether = n3ds::zonehuntshow::isTogether();
+			}
 			mSpyShow->stop();
 			mSpyShow.reset();
+			if (startsZone)
+			{
+				mStartingZoneHunt = true;
+				fadeToChallenge();
+				return;
+			}
 			AudioOut::instance().setMenuMusic(0x2f);
 			mState = State::SHOW;
 		}
@@ -2471,7 +2485,9 @@ void N3DSMenu::update(float timeElapsed)
 			}
 			else if (mStartingZoneHunt)
 			{
-				n3ds::zonehuntshow::prepare(mChaosCharacters, mZoneHuntChoice);
+				if (!mZoneHuntTogether)
+					n3ds::zonehuntshow::prepare(mChaosCharacters, mZoneHuntChoice);
+				mZoneHuntTogether = false;
 				Game::instance().startIntoLevel(Game::Mode::ACT_SELECT, 0, n3ds::zonehuntshow::getStartZoneAct(), n3ds::zonehuntshow::getCharacters());
 			}
 			else if (mStartingGoalHunt)

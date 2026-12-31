@@ -507,6 +507,10 @@ namespace n3ds
 		}
 
 
+		int Art::getCrewBody(int character)			{ return (getMember(character).mBody < 3) ? getMember(character).mBody : 0; }
+		uint32 Art::getCrewFur(int character)		{ return (getMember(character).mBody < 3) ? getMember(character).mFur : rgb(0xf08020); }
+		uint32 Art::dye(uint32 pixel, int body, uint32 fur)  { return (fur == 0) ? pixel : spygame::dye(pixel, body, fur); }
+
 		const std::string& Art::getName(bool badniks, int character)
 		{
 			static std::string names[2][MAX_PLAYERS];

@@ -162,6 +162,7 @@ private:
 	bool mStartingRush = false;		// The act that gets started is the Ring Rush's
 	bool mStartingGoalHunt = false;	// Or the Secret Goal's
 	bool mStartingZoneHunt = false;	// Or Hide and Seek's, inside of a zone
+	bool mZoneHuntTogether = false;
 	int mZoneHuntChoice = -1;		// Which zone, or any
 	uint32 mQuizChoice = 0;			// For the quiz: 0 is the show of the day, 1 the endless one
 	std::unique_ptr<n3ds::quiz::Show> mQuizShow;	// While it's on
