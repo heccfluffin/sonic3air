@@ -139,6 +139,59 @@ namespace n3ds
 					text.replace(position, what.length(), with);
 			}
 
+			// How long everybody lets others wait for an answer: seconds as a rule, and now and then it takes minutes
+			struct Patience
+			{
+				uint8_t mWho;
+				uint8_t mSeconds, mMoreSeconds;
+				uint8_t mSlow;							// Percent
+				uint8_t mMinutes, mMostMinutes;
+				const char* mExcuses[12];
+			};
+			const uint64_t IS_LATE = 110;
+			const Patience PATIENCE[] =
+			{
+				{ SONIC, 3, 5, 8, 2, 6,	{ "Sorry, took the long way round! Twice!", "Back! Was on another continent!", "Just saw this, I was asleep on a wing!" } },
+				{ TAILS, 5, 9, 12, 2, 9,	{ "Sorry! I was inside an engine!", "Oh! I forgot to press send!", "Sorry I'm late, something exploded! It's fine!" } },
+				{ KNUCKLES, 12, 28, 25, 4, 15,	{ "I was GUARDING, OK?", "Typing with fists takes time.", "Just woke up. I mean: just finished guarding!" } },
+				{ AMY, 3, 7, 6, 2, 5,	{ "Sorry, I was out shopping!", "Oh no, I'm so late! Hugs!", "My cookies were in the oven!" } },
+				{ MIGHTY, 10, 22, 25, 5, 20,	{ "Sorry, I was out for a walk.", "No signal in the mountains!", "Took my time. The view was lovely." } },
+				{ RAY, 8, 16, 18, 2, 9,	{ "S-sorry I'm late!", "I w-wrote this five times!", "M-my battery was empty!" } },
+				{ CREAM, 10, 18, 20, 4, 15,	{ "Sorry! Mother says I can only use the 3DS after lunch!", "Excuse me for being so late!", "Cheese was sitting on the 3DS!" } },
+				{ ROUGE, 10, 22, 30, 5, 25,	{ "Sorry, sugar. Busy night. Don't ask.", "A lady takes her time.", "I was... at a museum. After closing time." } },
+				{ METAL, 2, 2, 4, 3, 6,	{ "RECHARGING COMPLETE.", "DELAY CAUSED BY RAIN.", "UPDATE INSTALLED. 1 OF 214." } },
+				{ MECHA, 3, 3, 8, 3, 9,	{ "REPAIRS COMPLETE.", "I WAS LYING UNDER A TEMPLE.", "REBOOT TOOK LONGER THAN PLANNED." } },
+				{ FANG, 8, 22, 30, 5, 30,	{ "Sorry, had to run from somebody.", "Was busy. Got an alibi, too.", "Bike broke down. Again." } },
+				{ ROBOTNIK, 6, 14, 20, 3, 18,	{ "I was busy being a GENIUS!", "My chair got stuck in the door again!", "Sorry, the Death Egg fell down. AGAIN!" } },
+				{ SHADOW, 25, 45, 55, 8, 22,	{ "I saw this right away. I was thinking.", "I don't answer right away. Ever.", "...Fine." } },
+				{ SILVER, 6, 14, 22, 3, 16,	{ "Sorry! I answered in the future by mistake!", "I was fixing the timeline!", "Time works differently here!" } },
+				{ BLAZE, 14, 26, 28, 5, 20,	{ "Forgive the delay. Royal duties.", "I had to cool down first.", "My last 3DS melted." } },
+				{ ESPIO, 4, 36, 30, 3, 25,	{ "I was meditating.", "I was here the whole time. Waiting for the right moment.", "A ninja never hurries." } },
+				{ VECTOR, 6, 12, 18, 3, 12,	{ "Sorry, I was on a case! A pizza case!", "Couldn't hear the ping, headphones!", "Overtime! Unpaid!" } },
+				{ NORBERT, 2, 4, 4, 2, 5,	{ "Sorry, I was busy being Sonic!", "I was running! I mean, on the couch!", "The real Sonic is never late! Except now!" } },
+				{ WAWARIO, 60, 0, 100, 1, 30,	{ "Wawario was eating!", "Wawario was on da toilet! LONG story!", "Sorry! Garlic on da screen! Wawario had to lick it off!", "Wawario fell asleep in a bathtub! It was full of soup!", "Wawario read this right away! Then he forgot he can write!", "Da 3DS was in Wawario's pants! Took a while!", "Wawario had to finish da WHOLE pot!", "Wawario stopped to look at his belly!", "Da stylus tasted good! Wawario needed a new one!", "Wawario counted his garlic! Twice! It's ELEVEN!", "Wawario was stuck in da fridge! On purpose!", "Wawario only types with his nose!" } },
+				{ CLAUDE, 5, 9, 10, 2, 7,	{ "Sorry, I got lost in a good book.", "I wanted to find the right words first.", "Somebody left a light on, and I went to look." } },
+			};
+			const Patience& getPatience(uint8_t who)
+			{
+				for (const Patience& patience : PATIENCE)
+				{
+					if (patience.mWho == who)
+						return patience;
+				}
+				return PATIENCE[0];
+			}
+
+			// The same on all consoles, for the same comment
+			uint64_t getWait(uint8_t who, uint32_t hash)
+			{
+				const Patience& patience = getPatience(who);
+				hash = mixBits(hash * 31u + who);
+				if ((hash >> 8) % 100 >= patience.mSlow)
+					return (uint64_t)(patience.mSeconds + (hash >> 16) % (uint32_t)(patience.mMoreSeconds + 1));
+				return (uint64_t)(patience.mMinutes * 60 + (hash >> 12) % (uint32_t)((patience.mMostMinutes - patience.mMinutes) * 60 + 1));
+			}
+
 			// Everybody has their own way to write
 			// How they begin when they say what anybody could have said
 			struct Openers
@@ -203,7 +256,7 @@ namespace n3ds
 				{
 					{ "burp", WAWARIO_BURPS }, { "stink", WAWARIO_BURPS }, { "smell", WAWARIO_BURPS }, { "WAAA", WAWARIO_ANGRY }, { "HA HA", WAWARIO_LAUGHS }, { "WA HA", WAWARIO_LAUGHS },
 					{ "MWAH", WAWARIO_KISSES }, { "Mwah", WAWARIO_KISSES }, { "kiss", WAWARIO_KISSES }, { "snor", WAWARIO_SLEEPS }, { "Zzz", WAWARIO_SLEEPS }, { "sleep", WAWARIO_SLEEPS }, { " nap", WAWARIO_SLEEPS },
-					{ "scratch", WAWARIO_DIGS }, { " nose", WAWARIO_DIGS }, { "arlic", WAWARIO_LOVES }, { "LOVE", WAWARIO_LOVES }, { "hungry", WAWARIO_HUNGRY }, { " eat", WAWARIO_HUNGRY }, { "tast", WAWARIO_HUNGRY },
+					{ "scratch", WAWARIO_DIGS }, { " nose", WAWARIO_DIGS }, { "arlic", WAWARIO_LOVES }, { "GARLIC", WAWARIO_LOVES }, { "LOVE", WAWARIO_LOVES }, { "hungry", WAWARIO_HUNGRY }, { " eat", WAWARIO_HUNGRY }, { "tast", WAWARIO_HUNGRY },
 				};
 				for (const auto& word : WORDS)
 				{
@@ -1366,7 +1419,9 @@ namespace n3ds
 
 		void Network::addComment(Post& post, Comment&& comment)
 		{
-			if (post.mComments.size() >= (size_t)(isReal(comment.mAuthor) ? MAX_ALL_COMMENTS : MAX_COMMENTS))
+			// There's still room for real players, and for whoever answers them
+			const bool isForReal = std::any_of(post.mComments.begin(), post.mComments.end(), [&](const Comment& other)  { return comment.mReplyTo != 0 && isReal(other.mAuthor) && getCommentKey(other) == comment.mReplyTo; });
+			if (post.mComments.size() >= (size_t)((isReal(comment.mAuthor) || isForReal) ? MAX_ALL_COMMENTS : MAX_COMMENTS))
 				return;
 			bool isForPlayer = (post.mAuthor == PLAYER);
 			for (const Comment& other : post.mComments)
@@ -1479,7 +1534,7 @@ namespace n3ds
 
 			// The author says something, too
 			if (!isReal(post.mAuthor) && post.mAuthor != who && chance((tone == Tone::RUDE) ? 65 : 45))
-				plan(Job::ANSWER, time + 8 + (uint64_t)random(20), post.mId, post.mAuthor, index);
+				plan(Job::ANSWER, time + 4 + getWait(post.mAuthor, (uint32_t)random(0x10000)), post.mId, post.mAuthor, index);
 			if (tone == Tone::RUDE && post.mAuthor == VECTOR)
 				warnAboutVector(post, getCommentKey(post.mComments[(size_t)index]), time);
 			// Not at him, though
@@ -1550,10 +1605,25 @@ namespace n3ds
 			comment.mReplyTo = key;
 			comment.mTone = (situation == ON_RUDE || situation == ON_ARGUE) ? Tone::RUDE : Tone::NICE;
 			comment.mText = speakLike(who, fillIn(text, fill));
+			const bool isLate = (time >= to.mTime + IS_LATE);
+			if (isLate && !isReader && comment.mText.length() < 90 && chance(65))
+			{
+				std::vector<const char*> excuses;
+				for (const char* excuse : getPatience(who).mExcuses)
+				{
+					if (nullptr != excuse && !isSaid(excuse))
+						excuses.push_back(excuse);
+				}
+				const char* excuse = choose(excuses);
+				if (nullptr != excuse)
+					comment.mText = std::string(excuse) + " " + comment.mText;
+			}
+			if (isLate && to.mAuthor == PLAYER && mIsOpen)
+				mFriendNews = getName(who) + " answered you!";
 			comment.mEmoji = fitEmoji(who, chance((who == WAWARIO) ? 80 : 45) ? pickEmoji(who, comment.mTone) : (uint8_t)NONE, comment.mText);
 			const Tone tone = comment.mTone;
 			const int number = (int)post.mComments.size();
-			if (number >= MAX_COMMENTS)
+			if (number >= (isReal(to.mAuthor) ? MAX_ALL_COMMENTS : MAX_COMMENTS))
 				return;
 			addComment(post, std::move(comment));
 			if (tone == Tone::RUDE && !isReader && (who == VECTOR || to.mAuthor == VECTOR))
@@ -1561,12 +1631,12 @@ namespace n3ds
 
 			// And it goes back, a few times at most
 			if (depth < 4 && !isReal(to.mAuthor) && to.mAuthor != who && chance(isReader ? 20 : ((tone == Tone::RUDE) ? 55 : 30) - depth * 10) && isThere(to.mAuthor))
-				plan(Job::ANSWER, time + 9 + (uint64_t)random(25), post.mId, to.mAuthor, number);
+				plan(Job::ANSWER, time + 5 + getWait(to.mAuthor, (uint32_t)random(0x10000)), post.mId, to.mAuthor, number);
 			// Others read along
 			if (!isReader && chance((tone == Tone::RUDE) ? 30 : 14))
 			{
 				const uint8_t reader = chance(35) ? (uint8_t)WAWARIO : pickWord(Blank::WHO);
-				const uint64_t when = time + 14 + (uint64_t)random(40);
+				const uint64_t when = time + 10 + (uint64_t)random(20) + ((reader < NUM_WHO) ? getWait(reader, (uint32_t)random(0x10000)) : 0);
 				if (reader != PLAYER && reader != who && reader != to.mAuthor && reader < NUM_WHO && isThere(reader))
 					plan(Job::ANSWER, when, post.mId, reader, number | IS_READER);
 			}
@@ -1735,7 +1805,7 @@ namespace n3ds
 			if (!isReal(to))
 			{
 				befriend(to, (tone == Tone::RUDE) ? -2 : 1);
-				plan(Job::ANSWER, now + 5 + (uint64_t)random(7), postId, to, index);
+				plan(Job::ANSWER, now + 2 + getWait(to, seed), postId, to, index);
 				if (tone != Tone::RUDE || getRelation(to, PLAYER) > 0)
 					plan(Job::LIKE_COMMENT, now + 3 + (uint64_t)random(5), postId, to, index);
 			}
@@ -2130,7 +2200,7 @@ namespace n3ds
 						if (tone == Tone::RUDE && to == VECTOR)
 							warnAboutVector(*post, commentKey, time);
 						if (!isReal(to))
-							plan(Job::ANSWER, time + 5 + seed % 7, key, to, index);
+							plan(Job::ANSWER, time + 2 + getWait(to, seed), key, to, index);
 						for (int k = 0; k < 3; ++k)
 						{
 							SameEverywhere shared(*this, getSeed(seed, (uint32_t)k));

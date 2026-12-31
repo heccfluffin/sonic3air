@@ -3269,7 +3269,8 @@ void check(bool condition, const std::string& what)
 			std::map<int, int> replies;		// By how deep they are
 			std::set<uint32_t> seen;
 			bool isGood = true, isHisOnly = true;
-			int numHis = 0, numAnswered = 0, numAsked = 0;
+			int numHis = 0, numAnswered = 0, numAsked = 0, numQuick = 0, numLate = 0, numFromHim = 0;
+			bool isTakingTime = true;
 			for (int k = 0; k < 6 * 3600; ++k)
 			{
 				network.update(++now);
@@ -3292,6 +3293,13 @@ void check(bool condition, const std::string& what)
 							++depth;
 						}
 						++replies[depth];
+						if (comment.mAuthor == WAWARIO && comment.mReplyTo != 0)
+						{
+							// He takes his time, unless he's just eaten that comment
+							const auto it = std::find_if(post.mComments.begin(), post.mComments.end(), [&](const Comment& other)  { return getCommentKey(other) == comment.mReplyTo; });
+							isTakingTime = isTakingTime && (it == post.mComments.end() || it->mIsEaten || (comment.mTime >= it->mTime + 60 && comment.mTime <= it->mTime + 1900));
+							++numFromHim;
+						}
 						const bool isHis = (comment.mEmoji != NONE && comment.mEmoji >= NUM_FOR_ALL);
 						isHisOnly = isHisOnly && (isHis == (comment.mAuthor == WAWARIO && comment.mEmoji != NONE));
 						numHis += isHis ? 1 : 0;
@@ -3308,14 +3316,22 @@ void check(bool condition, const std::string& what)
 							const uint32_t postId = post.mId;
 							network.comment(postId, *getTemplates(Kind::COMMENT, 0)[k / 600 % 5], fill, NONE, now, getCommentKey(post.mComments[0]));
 							const uint32_t mine = getCommentKey(network.findPost(postId)->mComments.back());
+							const uint64_t asked = now;
 							++numAsked;
-							for (int n = 0; n < 15; ++n)
+							for (int n = 0; n < 2400; ++n)
+							{
 								network.update(++now);
+								network.eat(now);
+							}
+							if (nullptr == network.findPost(postId))
+								break;
 							for (const Comment& comment : network.findPost(postId)->mComments)
 							{
 								if (comment.mReplyTo == mine && comment.mAuthor == whom)
 								{
 									++numAnswered;
+									numQuick += (comment.mTime <= asked + 90) ? 1 : 0;
+									numLate += (comment.mTime > asked + 90) ? 1 : 0;
 									break;
 								}
 							}
@@ -3328,7 +3344,9 @@ void check(bool condition, const std::string& what)
 			for (const auto& pair : replies)
 				text += " " + std::to_string(pair.first) + ": " + std::to_string(pair.second);
 			check(isGood && replies[1] > replies[0] / 5 && replies[2] > 10 && replies[3] > 0, "they answer each other (" + text + ")");
+			check(isTakingTime && numFromHim > 10, "Wawario takes his time (" + std::to_string(numFromHim) + ")");
 			check(isHisOnly && numHis > 10, "only Wawario has Wawario's emotes (" + std::to_string(numHis) + ")");
+			check(numQuick > numLate && numLate > 0, "most answer soon, and some let the player wait (" + std::to_string(numQuick) + " / " + std::to_string(numLate) + ")");
 			check(numAsked > 10 && numAnswered * 10 >= numAsked * 9, "whoever gets an answer from the player says something back (" + std::to_string(numAnswered) + " of " + std::to_string(numAsked) + ")");
 			const std::string file = network.toText();
 			Network copy;
