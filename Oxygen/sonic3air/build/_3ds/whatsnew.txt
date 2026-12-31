@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Jan 1, 2027
+## b175 | Jan 1, 2027
 - HAPPY 2027!
 - HIDE AND SEEK: ZONES! Hide in the REAL zones, with their real slopes, springs and loops: 44 places in the game's own acts, or any act the Act Machine builds. It's in CHALLENGE, for you and up to 11 CPU players
 - HIDE AND SEEK: ZONES works WITH FRIENDS, too, up to six of you over local wireless: CHALLENGE, Hide and Seek, OPEN A SHIP, then change WHERE until it says ZONES. The others JOIN A SHIP, as always
