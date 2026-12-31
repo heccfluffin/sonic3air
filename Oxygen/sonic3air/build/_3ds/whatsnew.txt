@@ -5,7 +5,9 @@
 ## next | Jan 1, 2027
 - HAPPY 2027!
 - HIDE AND SEEK: ZONES! Hide in the REAL zones, with their real slopes, springs and loops: 44 places in the game's own acts, or any act the Act Machine builds. It's in CHALLENGE, for you and up to 11 CPU players
-- HIDE AND SEEK: ZONES: turn into something that belongs there, a monitor, a flower or half a pillar, and don't move while they look. Or be the one who looks. The old Hide and Seek is still there for you and your friends
+- HIDE AND SEEK: ZONES works WITH FRIENDS, too, up to six of you over local wireless: CHALLENGE, Hide and Seek, OPEN A SHIP, then change WHERE until it says ZONES. The others JOIN A SHIP, as always
+- HIDE AND SEEK is a lot fairer now, in both modes. Whoever seeks wins by finding HALF of the others, whoever stays hidden still wins, and if you get found, find two others yourself and you win ANYWAY. The CPU seekers don't look into quite everything anymore
+- HIDE AND SEEK: ZONES: turn into something that belongs there, a monitor, a flower or half a pillar, and don't move while they look. Or be the one who looks. The old Hide and Seek is still there
 - ACT MACHINE: something with a motorbike, a burning hoop and a LASSO MADE OF FIRE is on tour. Tickets cost all your rings
 - ACT MACHINE: two bosses that don't need Robotnik: the GUARDIAN of Sandopolis (only his head feels anything) and Ice Cap's BIG ICEDUS. Sometimes one of them is a little different from what you remember
 - CHIMEWOOD: hop onto the TUBA SNAIL and ride it up the wall! PIANO KEYS that play what you walk, and a SHEET OF MUSIC to climb by bouncing from note to note

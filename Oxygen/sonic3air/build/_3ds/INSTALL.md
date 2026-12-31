@@ -392,10 +392,13 @@ in zones you've already reached. They count in a normal game and in Act Select.
   With **X** you hide behind something, with **Y** you turn into something and can creep around as it. Things don't walk, so don't let anybody see that!
   Seekers look behind things with **X**, and only have to touch whoever runs around. Close to somebody hidden, they hear a heartbeat. Now and then
   everybody makes a noise, shown as rings on the seekers' map. Teasing them with **L** does that as well, for more XP. Whoever gets found seeks, too.
-  Those who are still hidden at the end win, and the first seekers win if they find everybody. It brings XP for the same levels and hats.
-- **Hide and Seek: Zones** (3DS menu, CHALLENGE): alone against up to eleven CPU players, inside real zones with their real physics: 44 places in the game's
+  Those who are still hidden at the end win. The first seekers win if they find half of the others, and whoever gets found can still win by finding two others. It brings XP for the same levels and hats.
+- **Hide and Seek: Zones** (3DS menu, CHALLENGE): against up to eleven CPU players, or with friends, inside real zones with their real physics: 44 places in the game's
   own acts, or any act the Act Machine builds. Those who hide turn into something that belongs there (pick it on the bottom screen, and press **Y**) and stand still.
-  Playing it with friends isn't possible yet; the other Hide and Seek is for that.
+  The rules for winning are the same as in the other Hide and Seek.
+  With friends, up to six of you, over local wireless: go to **Hide and Seek** (the other entry), set "Playing" to **Open a ship** and press **A**, then change "Where" until it says
+  **Zones**: any zone, a certain one, or a new act from the Act Machine. The others choose **Join a ship**. Everybody needs the same build. Pausing doesn't stop the round for the others,
+  whoever leaves becomes a CPU player, and the captain (who opened the ship) starts the next round.
 - **Robotnik's Capsule Machine** (3DS menu, Journal): something to do with all those vouchers. One voucher turns the crank of the gumball machine
   once (**A**), ten of them do it ten times (**X**), and each capsule has a little figure in it. There are 48: all the badniks and the cast, on four
   shelves (**Y**). Some are rare, and any of them can be a golden one. Doubles are paid back in rings, there are never more than three of them in a

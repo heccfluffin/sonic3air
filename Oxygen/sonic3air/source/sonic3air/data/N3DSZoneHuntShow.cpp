@@ -1696,7 +1696,8 @@ namespace n3ds
 				else
 				s3air::drawPlayerSprite(emu(), cast.mCharacter, Vec2i(x, y - up), Vec2i(player.mFacesLeft ? -4 : 4, 0), sprite, player.mFacesLeft ? 0x01 : 0x00, 0, Color::WHITE, &gFrameNumber, Color::TRANSPARENT, 0x9a200000 + (uint32)index * 0x100);
 				spriteManager.setCustomSpritePaletteOverride(nullptr, nullptr);
-				printInLevel(getName(index), x, y - 50, player.mSeeks ? Color(1.0f, 0.55f, 0.45f) : Color(0.6f, 0.9f, 1.0f));
+				if (gMessageFrames <= 0 || std::abs(y - 50 - 60) > 11)			// Not across the message
+					printInLevel(getName(index), x, y - 50, player.mSeeks ? Color(1.0f, 0.55f, 0.45f) : Color(0.6f, 0.9f, 1.0f));
 			}
 
 			void drawEverybody()

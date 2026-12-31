@@ -262,7 +262,7 @@ namespace n3ds
 
 		void Show::stop()
 		{
-			if (!mStartsZone || mLink == Link::NONE)
+			if (!mStartsZone)			// Else it goes along into the zone
 				spynet::end();
 			mLink = Link::NONE;
 			if (mMap)
