@@ -1063,46 +1063,70 @@ namespace n3ds
 			return nullptr;
 		}
 
+		static int countVariants(const char* const (&texts)[NUM_VARIANTS])
+		{
+			int count = 1;
+			while (count < NUM_VARIANTS && nullptr != texts[count])
+				++count;
+			return count;
+		}
+
+		static std::string makeText(const Line& line, const std::string* names, int* outWording);
+
 		std::string getText(const Line& line, const std::string* names)
+		{
+			return makeText(line, names, nullptr);
+		}
+
+		static int getWording(const Line& line, uint8_t variant)
+		{
+			Line copy = line;
+			copy.mVariant = variant;
+			int wording = -1;
+			makeText(copy, nullptr, &wording);
+			return wording;
+		}
+
+		static std::string makeText(const Line& line, const std::string* names, int* outWording)
 		{
 			// @ is who it's about, # is the place, and with % or ^ it's "in the ..." or "In the ..."
 			static const char* const TEXTS[(int)Say::_NUM][NUM_VARIANTS] =
 			{
 				{ "...", "...", "..." },
-				{ "I found a capsule! ^!", "Somebody's locked up! ^!", "There's a capsule %!" },
-				{ "We need to talk!", "Everybody, come here!", "I pressed it. It's important!" },
-				{ "I was %.", "Me? ^, all the time.", "I was busy %." },
-				{ "I saw @ %.", "@ was %.", "I ran into @. ^." },
-				{ "I saw @ heading for #!", "@ was on the way to #.", "@ went off to #." },
-				{ "@ is acting weird.", "I don't trust @.", "It's got to be @!" },
-				{ "I SAW it! It's @!", "It's @! I was THERE!", "@ did it! With my own eyes!" },
-				{ "@ was with me.", "@ is fine, trust me.", "It can't be @." },
-				{ "@, where were you?", "And where was @?", "What about you, @?" },
-				{ "That's a LIE, @!", "Not true, @! I saw you!", "@ is lying!" },
-				{ "@ is right! I saw it, too!", "It's true! Listen to @!", "@ isn't lying. I was there!" },
-				{ "It wasn't me!", "Me?! Never!", "You've got the wrong one!" },
-				{ "I was with @, %.", "@ and I were %.", "Ask @! We were % together.", "Together with @, %.", "@ can tell you: we were %." },
-				{ "I was all alone %.", "Nobody was with me. I was %.", "On my own, %.", "^, and nobody else was there." },
-				{ "I was doing my job %.", "Working! ^.", "I had work to do %.", "I was busy with a job %." },
+				{ "I found a capsule! ^!", "Somebody's locked up! ^!", "There's a capsule %!", "Come quick! There's a capsule %!", "Oh no, a capsule! ^!", "Look what I've found %: a capsule!" },
+				{ "We need to talk!", "Everybody, come here!", "I pressed it. It's important!", "Meeting! Now!", "Sorry to bother you, but this can't wait!", "Listen up, everybody!" },
+				{ "I was %.", "Me? ^, all the time.", "I was busy %.", "Where was I? ^!", "I was %. Same as always.", "^. You can ask anybody!", "Let me think... ^, yes." },
+				{ "I saw @ %.", "@ was %.", "I ran into @. ^.", "Look who was %: @!", "@ and I met %.", "I passed @ %.", "^? That's where @ was!" },
+				{ "I saw @ heading for #!", "@ was on the way to #.", "@ went off to #.", "@ was running towards #!", "@ looked busy, and went to #.", "I passed @ on the way to #." },
+				{ "@ is acting weird.", "I don't trust @.", "It's got to be @!", "Something's off about @.", "My nose says it's @.", "I've got my eye on @.", "@... yes, I think it's @.", "Nobody else looks as guilty as @." },
+				{ "I SAW it! It's @!", "It's @! I was THERE!", "@ did it! With my own eyes!", "It was @! I saw everything!", "I was right there! @ did it!", "These eyes don't lie: it was @!" },
+				{ "@ was with me.", "@ is fine, trust me.", "It can't be @.", "I can speak for @.", "Leave @ out of it, it wasn't them.", "If @ is a spy, I'll eat my shoes.", "@ didn't do it. I'd know!" },
+				{ "@, where were you?", "And where was @?", "What about you, @?", "@? Where have you been?", "You're so quiet, @. Where were you?", "Your turn, @! Where were you?", "Let's hear it, @: where were you?" },
+				{ "That's a LIE, @!", "Not true, @! I saw you!", "@ is lying!", "You're making that up, @!", "What a load of nonsense, @!", "Lies, @! All lies!" },
+				{ "@ is right! I saw it, too!", "It's true! Listen to @!", "@ isn't lying. I was there!", "What @ says is true!", "I can confirm that. @ is right!", "Same here! I saw what @ saw!" },
+				{ "It wasn't me!", "Me?! Never!", "You've got the wrong one!", "No! Wasn't me!", "Wrong! Try again!", "I had nothing to do with it!", "Not guilty!" },
+				{ "I was with @, %.", "@ and I were %.", "Ask @! We were % together.", "Together with @, %.", "@ can tell you: we were %.", "Me and @, side by side, %.", "Not alone: @ was % as well." },
+				{ "I was all alone %.", "Nobody was with me. I was %.", "On my own, %.", "^, and nobody else was there.", "Just me and the echo, %.", "Quiet place. I was alone %.", "I had it all to myself: I was %." },
+				{ "I was doing my job %.", "Working! ^.", "I had work to do %.", "I was busy with a job %.", "Somebody has to do the work! ^!", "I was hard at work %.", "My list is long. I was working %." },
 				{ "I was only passing through #.", "I just went through #.", "Only for a moment! On my way through #." },
 				{ "There was nobody %.", "I looked around %. Nobody!", "^? Empty!" },
-				{ "I didn't see anybody.", "Nobody. Not a soul.", "I was busy, I saw nobody." },
+				{ "I didn't see anybody.", "Nobody. Not a soul.", "I was busy, I saw nobody.", "Not a single one of you.", "It was all quiet.", "Only my own shadow." },
 				{ "@ was right next to the capsule!", "@ stood there, right beside it!", "I saw @ close to the capsule." },
 				{ "@ came out of a vent %!", "@ was in the VENTS! ^!", "Who climbs through vents? @ does! ^!" },
 				{ "I saw @ working %.", "@ was busy %. A real job!", "@ did a job %, I was there." },
 				{ "@ was following me.", "@ was after me all the time!", "Why does @ keep following me?" },
 				{ "@ found it awfully fast...", "Funny that @ was there first.", "And who found it? @. Again." },
-				{ "I think so, too: @!", "Yes, @! I agree.", "@, exactly.", "Same here. It's @." },
+				{ "I think so, too: @!", "Yes, @! I agree.", "@, exactly.", "Same here. It's @.", "That's what I'm thinking: @!", "@. No doubt about it.", "You took the words out of my mouth: @!", "Count me in: it's @." },
 				{ "@ said something else before!", "First this, then that. Right, @?", "Make up your mind, @!" },
-				{ "Let's vote for @!", "@ has to go.", "Everyone, vote for @!", "I'm voting for @." },
-				{ "@, who was with you?", "Anyone with you, @?", "Who can confirm that, @?" },
-				{ "@, have you seen anyone?", "What did you see, @?", "@, who was around?" },
+				{ "Let's vote for @!", "@ has to go.", "Everyone, vote for @!", "I'm voting for @.", "My vote goes to @.", "Out with @!", "@. Let's get this over with." },
+				{ "@, who was with you?", "Anyone with you, @?", "Who can confirm that, @?", "@, did anybody see you there?", "Alone, @? Or was somebody with you?", "Has anyone seen @ there?" },
+				{ "@, have you seen anyone?", "What did you see, @?", "@, who was around?", "@, did you meet anybody?", "Anybody around you, @?", "Think, @! Who did you see?" },
 				{ "@, how do you know?", "Why do you say that, @?", "Any proof, @?" },
 				{ "That's right. So what?", "Yes, that was me. And?", "True. Is that forbidden?" },
 				{ "Just a feeling.", "I can't prove it.", "Call it instinct." },
-				{ "I don't remember.", "No idea!", "Hmm... I don't know.", "Err... let me think..." },
+				{ "I don't remember.", "No idea!", "Hmm... I don't know.", "Err... let me think...", "Good question...", "My mind's blank!", "Uh... can I pass?" },
 				{ "Sorry, I mixed that up.", "Wait, no. I was wrong.", "Forget what I said before!" },
-				{ "Thank you, @!", "See? @ knows it.", "At least @ believes me." },
+				{ "Thank you, @!", "See? @ knows it.", "At least @ believes me.", "Finally! @ gets it!", "@, you're a true friend!", "Phew! Thanks, @!" },
 				{ "@ broke something %!", "I saw @ at the machines, %! Sparks everywhere!", "That was no work @ did %!", "@ is the one who breaks things! ^, I saw it!" },
 				{ "@, what were you doing %?", "What was that %, @?", "@, those sparks % ... what was that?" },
 				{ "I've never seen @ work.", "Does @ ever do a job?", "@ just walks around all day." },
@@ -1119,7 +1143,7 @@ namespace n3ds
 				{ "My rings are on the ghost of Sandopolis.", "Can we eat first?", "I blame the Flickies.", "Is it too late to get off?", "Whoever it was: nice shoes!" },
 				{ "Let's skip this one.", "We don't know enough.", "I'd rather wait." },
 				{ "Last time, @ got the wrong one thrown out!", "@ was SO sure last time. And wrong!", "Don't listen to @! Remember last time?", "Innocent, and gone! Thanks to @." },
-				{ "With me, @? I never saw you!", "@, you were NOT with me!", "Me? With @? Since when?" },
+				{ "With me, @? I never saw you!", "@, you were NOT with me!", "Me? With @? Since when?", "That's news to me, @!", "@, I was there, and you weren't!", "Not with me, @. Nice try!" },
 				{ "@? I saw you %!", "Funny, @. I saw you %.", "But you were %, @!", "Then who was that %, @? Your twin?" },
 				{ "It can't be @, we were together!", "@ was with me the whole time!", "No way. I had @ next to me all the time." },
 				{ "That can't be. @ was %!", "@? But I saw them %!", "No, no. @ was %." },
@@ -1128,32 +1152,32 @@ namespace n3ds
 				{ "There's no vent %, @!", "A vent %? There isn't one, @." },
 				{ "I came from #.", "I'd just been %.", "From #, why?" },
 				{ "I was on the way to #.", "I had to go to #.", "To #. There's still work to do!" },
-				{ "I had this to do %: *.", "My job %: *. Done!", "^. *. You're welcome!" },
+				{ "I had this to do %: *.", "My job %: *. Done!", "^. *. You're welcome!", "^? I did this there: *.", "One job less: *, %.", "*. That was my job %." },
 				{ "I haven't done a single job yet...", "Work? I was just about to start!", "Nothing yet. I got lost." },
 				{ "@ was % just before the alarm!", "Right before the alarm, I saw @ %.", "A moment before that, @ was %!" },
 				{ "I trust @.", "@ seems fine to me.", "@. If I had to pick one." },
-				{ "No idea. You all look so innocent.", "I really don't know yet.", "If I only knew!", "Ask me again next time." },
+				{ "No idea. You all look so innocent.", "I really don't know yet.", "If I only knew!", "Ask me again next time.", "It could be anybody.", "I've been wondering, too.", "Don't look at me, I have no clue.", "Give me a minute. Or ten." },
 				{ "Sure, @. You're fine.", "Yes, @. We're good.", "@, I'd lend you my rings." },
 				{ "You, @? Not really.", "Trust you, @? Ha!", "@... let me think. No." },
 				{ "I'm the *!", "If you must know: *.", "*, that's me." },
-				{ "Nothing special, I'm just one of the crew.", "No special role. I do my jobs.", "Just a normal passenger!" },
+				{ "Nothing special, I'm just one of the crew.", "No special role. I do my jobs.", "Just a normal passenger!", "Me? Just the usual jobs.", "I'm nobody special, promise.", "No secret powers here!" },
 				{ "I had a tracker on @: %!", "My tracker says that @ was %.", "Tracked @ the whole time. Last stop: #." },
 				{ "My scanner says somebody's gone!", "Bad news from my scanner!", "My scanner went off. We've lost someone!" },
 				{ "@, where were you going?", "Where did you want to go, @?", "And where to, @?" },
-				{ "@, which job did you do?", "What have you done so far, @?", "Any work done, @?" },
+				{ "@, which job did you do?", "What have you done so far, @?", "Any work done, @?", "@, what were you working on?", "Tell us about your jobs, @!", "So, @, what did you get done?" },
 				{ "@, whom do you trust?", "Is there anyone you trust, @?" },
 				{ "@, who do you think it is?", "Any idea who it is, @?", "What do you think, @?" },
 				{ "@, do you trust me?", "Are we good, @?", "Do you believe me, @?" },
-				{ "@, what's your role?", "Do you have a special role, @?", "What are you here for, @?" },
+				{ "@, what's your role?", "Do you have a special role, @?", "What are you here for, @?", "What can you do, @?", "@, are you anything special?", "Tell us your role, @!" },
 				{ "Who are we voting for?", "So, who are we voting out?", "Whom do we vote for?" },
 				{ "Does anybody have proof?", "Has anyone really SEEN something?", "Any proof? Anyone?" },
 				{ "Should we skip this one?", "Do we skip?", "Skip? Or is somebody sure?" },
 				{ "Who has a special role?", "What are your roles?", "Tell us your roles, everyone!" },
 				{ "No proof, sorry.", "I haven't seen anything for sure.", "Proof? I wish I had some." },
 				{ "I have PROOF: it's @!", "Yes! I can prove it was @!", "Proof? I've got some. It's @!" },
-				{ "Who saw @ last?", "Where was @ before that?", "Did anyone see @ before it happened?" },
-				{ "I last saw @ %.", "@ was % when I walked by.", "@? A while ago, %." },
-				{ "I haven't seen @ at all.", "@? No, not since the last time.", "Sorry, I never met @ this time." },
+				{ "Who saw @ last?", "Where was @ before that?", "Did anyone see @ before it happened?", "When did you last see @?", "Poor @! Who was with them?", "Does anybody know where @ went?" },
+				{ "I last saw @ %.", "@ was % when I walked by.", "@? A while ago, %.", "@ ran past me %.", "Wasn't @ %?", "The last time I saw @? ^.", "^, that's where @ was." },
+				{ "I haven't seen @ at all.", "@? No, not since the last time.", "Sorry, I never met @ this time.", "@? Hm... no.", "I didn't meet @.", "@ wasn't where I was." },
 				{ "Are you the spy, @?", "@, be honest: is it you?", "It's you, @, isn't it?" },
 				{ "@, did you see me?", "You saw me, @, didn't you?", "@, can you say where I was?" },
 				{ "Yes, @, you were %.", "I saw you %, @. That's true.", "@ was %, I can confirm that." },
@@ -1181,7 +1205,7 @@ namespace n3ds
 				{ "Why would I report my own capsule?", "If it was me, I'd have run away!", "I report it, and that's the thanks I get?", "A self report? I was just the first one there!" },
 				{ "@ only found it. That's helpful!", "A spy would've run away. @ is fine.", "Somebody had to find it, and it was @. So what?" },
 				{ "The vitals say that somebody's gone!", "I looked at the vitals. We've lost someone!", "Check the vitals! One of us is missing!" },
-				{ "You've got it ALL WRONG!", "HOLD IT! You've got it all WRONG!", "NO! That's not how it was AT ALL!", "STOP! You're making a HUGE mistake!" },
+				{ "You've got it ALL WRONG!", "HOLD IT! You've got it all WRONG!", "NO! That's not how it was AT ALL!", "STOP! You're making a HUGE mistake!", "No, no, NO! It was completely different!", "Wait! You're about to vote for the wrong one!" },
 				{ "LISTEN! I was % with @! Ask them!", "@ can PROVE it! We were %!", "My alibi is @! % the WHOLE time!" },
 				{ "I was %, doing THIS: *! Go and look!", "% there's a job I've DONE: *!", "Here's what I did %: *. THAT'S my proof!" },
 				{ "TAKE THAT! I saw EVERYTHING, @!", "It was YOU, @, and I can PROVE it!", "I was THERE, @! There's NO way out!", "Give it UP, @! I saw you DO it!" },
@@ -1192,37 +1216,37 @@ namespace n3ds
 				{ "And how would YOU know that, @?", "Then you're always there, too, @!", "Are you counting, @? Creepy!" },
 				{ "Oh yeah? WHICH job, @?", "Which one, then, @?", "What kind of job, @? Tell us!" },
 				{ "Nobody saw you do it, @!", "And who can confirm that, @? Nobody!", "Funny, @. Nobody saw you there." },
-				{ "That's what a spy would say, @!", "Of COURSE you'd say that, @!", "Everybody says that, @!", "Very convincing, @. NOT!" },
+				{ "That's what a spy would say, @!", "Of COURSE you'd say that, @!", "Everybody says that, @!", "Very convincing, @. NOT!", "Sounds rehearsed, @!", "How convenient, @!", "I've heard better ones, @!" },
 				{ "Excuses, @! Nothing but excuses!", "Did you just make that up, @?", "That's a bad excuse, @!", "Next you'll blame the Flickies, @!" },
-				{ "Prove it, @!", "Can you prove that, @?", "Big words, @! Where's the proof?" },
+				{ "Prove it, @!", "Can you prove that, @?", "Big words, @! Where's the proof?", "Says who, @?", "Show me, @!", "That's quite a story, @. Got any proof?", "And I should believe that, @?" },
 				{ "Then why accuse me, @?!", "You can't prove it, and still you blame me, @?!", "So you just made it up, @?!", "Then keep my name out of it, @!" },
 				{ "No proof, no vote!", "Without any proof, that's just talk!", "Come back when you've got proof!" },
 				{ "I'm waiting for an apology, @!", "Say sorry, @!", "You owe me an apology, @!" },
 				{ "I'm sticking with it, @!", "I know what I know, @!", "You won't change my mind, @!", "I'm not taking that back, @!" },
 				{ "Says you, @!", "Look who's talking, @!", "Right back at you, @!" },
 				{ "So what?", "And? Is that forbidden?", "What about it?" },
-				{ "Fair point, @.", "OK, @. That makes sense.", "Hm. You're right, @." },
+				{ "Fair point, @.", "OK, @. That makes sense.", "Hm. You're right, @.", "Alright, @. You've got me there.", "Hm, that's true, @.", "Can't argue with that, @.", "Well... OK, @." },
 				{ "I take it back, @.", "OK, @, maybe I was wrong.", "Forget what I said, @." },
 				{ "Whatever, @. Let's drop it.", "We're going in circles, @.", "Enough of this, @. Next!", "Fine, @. Let the others decide." },
 				{ "Leave @ alone!", "Hey! What has @ ever done to you?", "Pick on somebody else! Not @!", "Stop it! @ is one of us!" },
 				{ "Why do you protect them, @?", "Are you two in this together, @?", "Who asked YOU, @?", "And why do you care, @?" },
 				{ "Because that's not fair, @!", "Because somebody has to, @!", "Because I believe them, @!" },
 				{ "Stop fighting, you two!", "Enough! Both of you!", "Get a room, you two! No, not THAT vent!" },
-				{ "I'm staying out of this.", "Not my fight.", "I'll just watch. Got any popcorn?" },
+				{ "I'm staying out of this.", "Not my fight.", "I'll just watch. Got any popcorn?", "Leave me out of it.", "You two sort that out.", "I'm on nobody's side." },
 				{ "Nice try, @! I know what I saw!", "Don't you turn this around, @!", "Good one, @. But I was THERE!", "That won't work, @!" },
 				{ "It was YOU, @! That's why you blame me!", "You just want to blame me, @, because it was YOU!", "Look at @! Who's REALLY the spy here?" },
-				{ "I saw @ % about * seconds before the alarm!", "@, %, * seconds before the alarm. I'm sure!", "^! * seconds before the alarm! That was you, @!" },
+				{ "I saw @ % about * seconds before the alarm!", "@, %, * seconds before the alarm. I'm sure!", "^! * seconds before the alarm! That was you, @!", "* seconds before the alarm, @ was %! I remember it well!", "@ was % when it happened! * seconds before the alarm!" },
 				{ "@ came out of the vent %, * seconds before the alarm!", "The vent %! * seconds before the alarm! Explain THAT, @!", "@ popped out of the floor %! * seconds before the alarm!" },
-				{ "Ask @! They were %, too!", "I'm not the only one! @ was % and saw it!", "@ was there, %! Tell them, @!" },
+				{ "Ask @! They were %, too!", "I'm not the only one! @ was % and saw it!", "@ was there, %! Tell them, @!", "@ can confirm it! They were %!", "Don't take my word for it. Ask @, who was % as well!", "@, you were %! Say something!" },
 				{ "I was % with &!", "&: we were all %!", "There were lots of us %: & and me!", "Ask them! & were % with me!" },
-				{ "I was in the middle of a job %! *!", "The alarm came right in the middle of it! *, %!", "Half done, and then the alarm! *, %!", "I was just doing this %: *!" },
+				{ "I was in the middle of a job %! *!", "The alarm came right in the middle of it! *, %!", "Half done, and then the alarm! *, %!", "I was just doing this %: *!", "I had just started! ^: *!", "Now I can start all over again! *, %!" },
 				{ "I'm the DETECTIVE, and I examined @. It WAS @!", "My magnifying glass never lies: @ did it!", "All the clues lead to @! I checked them myself!", "Case closed! I examined @, and those are the fingerprints!" },
 				{ "I'm the detective. I examined @: it wasn't @!", "The clues don't fit @. I checked!", "@ is clean. My magnifying glass says so!" },
 				{ "YOU, a detective, @? But I'M the detective!", "There's only one detective here, @, and that's ME!", "Funny, @. Then who am I? I'm the REAL detective!" },
 				{ "Which clues, @? There wasn't even a capsule!", "A detective without a case, @? Nobody's gone yet!", "What did you examine, @? The wallpaper?" },
 				{ "Then check again, @! It wasn't me!", "Your magnifying glass is broken, @!", "Those clues are WRONG, @! Look again!", "Some detective you are, @!" },
 				{ "@, you said you were $. But I saw you %!", "That doesn't add up, @! You told us $, but you were %!", "Exhibit A: @ says $. I say %!", "Funny, @: not $ at all, but %!" },
-				{ "What's your proof, @?", "Proof, @? Then show it!", "Let's see that proof, @!", "And how can you prove that, @?" },
+				{ "What's your proof, @?", "Proof, @? Then show it!", "Let's see that proof, @!", "And how can you prove that, @?", "What makes you so sure, @?", "Did you SEE it, @? Or are you guessing?", "Talk is cheap, @. Any proof?" },
 				{ "Sorry, wrong room! I was %!", "No, wait, I meant %! They all look the same!", "I mixed up the rooms. It was %!" },
 				{ "First I was $, and then %!", "Both are true! $ first, and % after that!", "$? That was before! At the end I was %!" },
 				{ "It was an honest mistake, @! A spy would have a better story!", "Come on, @, everybody mixes things up!", "If I was lying, @, I'd be better at it!", "I got confused, @. It's a big place!" },
@@ -1231,7 +1255,7 @@ namespace n3ds
 				{ "Everybody against @? That's just what the spy wants!", "That's too easy. Somebody WANTS us to throw out @!", "Why is it only about @? The spy is laughing at us!" },
 				{ "If it's @, throw ME out next!", "I promise it isn't @. If I'm wrong, vote for me!", "I'd bet my own capsule: it's not @!" },
 				{ "That capsule was probably already there last round!", "@ has been gone for a while. That's an old capsule!", "Look at the dust on it! @ was locked up long ago!", "Who saw @ this round? Nobody! So that's an old one!" },
-				{ "@ was chasing me %! They tried to get me!", "I had to run from @! ^! I was almost next!", "@ was right behind me %, all the way! That was no accident!", "Somebody was after me %, and it was @!" },
+				{ "@ was chasing me %! They tried to get me!", "I had to run from @! ^! I was almost next!", "@ was right behind me %, all the way! That was no accident!", "Somebody was after me %, and it was @!", "Why did @ run after me %?", "@ followed me %, and not to say hello!" },
 				{ "I was just going the same way, @!", "Chasing you? There's only one hallway, @!", "Same way, same time, @. That's all!" },
 				{ "I wanted to stay with you, @! Together it's safer!", "I was protecting you, @!", "I followed you because I trust you, @!" },
 				{ "No, @, YOU were chasing ME!", "It was the other way around, @!", "I ran from YOU, @, and you know it!" },
@@ -1250,7 +1274,7 @@ namespace n3ds
 				{ "That was FAST! It has to be somebody who was close. Like @!", "Seconds, not more! And who was right there? @!", "Nobody's THAT quick, except if they were already there. @!" },
 				{ "@ was the last one I saw with ~!", "~ was with @, and then ~ was gone!", "Who was with ~ at the end? @!" },
 				{ "The lights go out, and @ is right there? Sure!", "@ was close by in the dark! That's no accident!", "Somebody used the darkness. And @ was near!" },
-				{ "Everybody helped with the repairs. Where was @?", "I was there to fix it, and @ wasn't!", "@ didn't help us! Too busy with something else?" },
+				{ "Everybody helped with the repairs. Where was @?", "I was there to fix it, and @ wasn't!", "@ didn't help us! Too busy with something else?", "@, where were you when we needed help?", "Alarm everywhere, and no @ to be seen!" },
 				{ "@ left us, and right after that, somebody's gone!", "One moment @ was with us, and the next moment: this!", "Why did you run off, @? And then THIS happens!" },
 				{ "I know where the others were. Only @ is left!", "Count them! It can't be anybody else than @!", "If it wasn't any of the others, it was @!" },
 				{ "They were fine when I left!", "We said bye, and everything was all right!", "I left before anything happened!" },
@@ -1266,12 +1290,12 @@ namespace n3ds
 				{ "You're BOTH spies, @ and ~! This is all an act!", "@ and ~ only pretend to fight! They're a TEAM!", "What if it's @ AND ~? Two spies, one show!" },
 				{ "You just want to get back at ~, @!", "Is this about ~, @, or about your bad mood?", "@ has been after ~ all day! That's revenge, not proof!" },
 				{ "Ooh, this is getting good!", "Fight! Fight! Fight!", "Don't stop now! I want to hear this!", "Somebody bring popcorn!" },
-				{ "I saw @ on the cameras, %!", "The cameras showed @ %!", "I was watching, and @ was %!" },
+				{ "I saw @ on the cameras, %!", "The cameras showed @ %!", "I was watching, and @ was %!", "On the screen, %: @!", "The camera doesn't lie: @ was %!", "Smile, @! You were on camera %!" },
 				{ "I saw it on the CAMERAS! @ did it, %!", "It's on camera, @! ^! I saw EVERYTHING!", "Smile, @! There's a camera %!", "I was watching from far away. It was @, %!" },
-				{ "I was watching all of you, %!", "I had a look at everybody, %!", "I kept an eye on all of you, %!" },
+				{ "I was watching all of you, %!", "I had a look at everybody, %!", "I kept an eye on all of you, %!", "I had my eyes on you, %!", "I was looking around, %. Somebody has to!", "I know what you all did! I was watching, %!" },
 				{ "That picture's awful! It could be anybody!", "On that tiny screen? That wasn't me!", "Clean the lens! That wasn't me!" },
 				{ "You weren't even near the cameras, @!", "How did you see that, @? You weren't watching!", "@ was somewhere else, and not at any camera!" },
-				{ "Has anybody watched the cameras?", "Who was at the cameras?", "Did anybody see it on a screen?" },
+				{ "Has anybody watched the cameras?", "Who was at the cameras?", "Did anybody see it on a screen?", "Who had an eye on the screens?", "There are cameras! Did nobody look?", "Any pictures from the cameras?" },
 				{ "That wasn't me! I wasn't even there!", "You must have seen somebody else!", "Somebody who looks like me, maybe. Not me!" },
 				{ "I know what I saw, @!", "I've got good eyes, @!", "I saw it, @, and I won't forget it!" },
 				{ "If you throw me out, you'll see that I was right!", "You'll regret this! I'm no spy!", "Go ahead, and the spies win!" },
@@ -1286,12 +1310,12 @@ namespace n3ds
 				{ "I thought it was @, but that might have been a MORPHLING!", "It LOOKED like @. But what if it was a Morphling?", "Sorry, @! A Morphling must have fooled me!" },
 				{ "That wasn't me, that was a MORPHLING!", "Somebody turned into me! I swear!", "A Morphling stole my looks!", "You saw a fake! I'm the real one!" },
 				{ "A Morphling? How convenient, @!", "Oh sure, @, it's ALWAYS a Morphling!", "And who says YOU aren't the Morphling, @?" },
-				{ "Could be, @! Never trust your eyes!", "True, @. Morphlings can look like anybody!", "Hm, @. That would explain a lot!" },
+				{ "Could be, @! Never trust your eyes!", "True, @. Morphlings can look like anybody!", "Hm, @. That would explain a lot!", "What if that wasn't @ at all?", "Somebody who looks like @? That's possible!", "Oh! So who was it REALLY, @?", "I didn't think of that, @. A Morphling!" },
 				{ "The doors % weren't even shut, @!", "Locked in, @? Those doors were OPEN!", "@, nobody shut any doors %!" },
 				{ "Just wait, I'll show you next round!", "Stay close to me next time, and you'll see it!", "You'll see it soon enough!" },
-				{ "There were TWO of @! One must be a Morphling!", "I saw @ twice, in two places!", "@ can't be in two rooms at once! That's a MORPHLING!" },
-				{ "Has anybody seen the same one TWICE?", "Is there a Morphling among us?", "Was anybody in two places at once?" },
-				{ "I was LOCKED IN %! Somebody shut the doors!", "The doors shut on me %! I couldn't get out!", "Me? I was stuck %, behind shut doors!" },
+				{ "There were TWO of @! One must be a Morphling!", "I saw @ twice, in two places!", "@ can't be in two rooms at once! That's a MORPHLING!", "One @ here, one @ there! Which one's real?", "Since when does @ have a twin?", "I counted: that makes TWO of @!" },
+				{ "Has anybody seen the same one TWICE?", "Is there a Morphling among us?", "Was anybody in two places at once?", "Did anybody see double today?", "Could one of you be a fake?", "Is everybody really who they look like?" },
+				{ "I was LOCKED IN %! Somebody shut the doors!", "The doors shut on me %! I couldn't get out!", "Me? I was stuck %, behind shut doors!", "I knocked and knocked! The doors were shut %!", "Somebody locked me in %! Very funny!", "I couldn't get out! All doors were shut %!" },
 				{ "Yes!", "Yes, @!", "Yep!" },
 				{ "No!", "No, @!", "Nope!" },
 				{ "I'm HARD CLEARING @! It can't be them!", "@ is 100% clear! I'd bet all my rings!", "It can NEVER be @! Clear them!" },
@@ -1318,7 +1342,7 @@ namespace n3ds
 				{ "Nobody's that obvious! It's a trick!", "That's just what they WANT us to think!", "That would be a 1000 IQ move!" },
 				{ "*" },
 				{ "*" },
-				{ "Wait! @ was %, but ALSO $? That doesn't add up!", "@ %, and @ $? Nobody's that fast! MORPHLING!", "Hold on! @ can't be % AND $! One's a FAKE!" },
+				{ "Wait! @ was %, but ALSO $? That doesn't add up!", "@ %, and @ $? Nobody's that fast! MORPHLING!", "Hold on! @ can't be % AND $! One's a FAKE!", "First @ was %, now $? Make up your minds!", "If @ was %, who was that $?" },
 				{ "I was %, but somebody saw me $? That can't both be ME!", "Me, % AND $ at once? That's a MORPHLING!", "Think about it! I was %. Who was that $?!" },
 				{ "@ was innocent! They TOLD us it was a Morphling!", "We should have listened to @! There IS a Morphling!", "@ said it wasn't them! So who did we really see?" },
 				{ "I examined the capsule! It happened * seconds before the alarm!", "DETECTIVE here! That capsule was only * seconds old!", "My magnifying glass says: * seconds before the alarm!" },
@@ -1355,10 +1379,13 @@ namespace n3ds
 				{ "~ and I were BOTH %! @ was NOT!", "HARD evidence: ~ and I were %, and @ wasn't!", "Two of us were %, @! ~ and me! Not YOU!" }
 			};
 			const bool isTogether = ((line.mSay == Say::NOTINTHERE || line.mSay == Say::HARDROOM) && line.mExtra >= 0);
-			int numVariants = 1;
-			while (numVariants < NUM_VARIANTS && nullptr != TEXTS[(int)line.mSay][numVariants])
-				++numVariants;
 			const char* const direct = line.mIsDirect ? getDirectText(line) : nullptr;
+			const int numVariants = countVariants(TEXTS[(int)line.mSay]);
+			if (nullptr != outWording)
+			{
+				*outWording = (isTogether || nullptr != direct) ? (line.mVariant % 3) : (line.mVariant % numVariants);
+				return std::string();
+			}
 			const std::string source = isTogether ? TOGETHER[(line.mSay == Say::HARDROOM) ? 1 : 0][line.mVariant % 3] : (nullptr != direct) ? direct : TEXTS[(int)line.mSay][line.mVariant % numVariants];
 			std::string text;
 			if (line.mSay == Say::WITHALL && (line.mCompany & Line::EVERYBODY) != 0)
@@ -1622,7 +1649,7 @@ namespace n3ds
 				}
 				for (int i = 0; i < count; ++i)
 					mMinds[k].mSuspicion[i] = 0.25f + randomFloat() * 0.1f;
-				mMinds[k].mPause = 20 + (int)random(100);
+				mMinds[k].mPause = 15 + (int)random(100) + ((random(4) == 0) ? (int)random(150) : 0);
 				// In a different mood each time
 				Personality& traits = mMinds[k].mTraits;
 				traits = PERSONALITIES[player.mCharacter];
@@ -1789,7 +1816,7 @@ namespace n3ds
 				Mind& mind = mMinds[k];
 				mind.mPlan = Plan::IDLE;
 				mind.mPlanTicks = 0;
-				mind.mPause = 15 + (int)random(80);
+				mind.mPause = 10 + (int)random(90) + ((random(3) == 0) ? (int)random(200) : 0);			// Not all of them at once
 				std::fill(mind.mChased, mind.mChased + MAX_PLAYERS, 0);
 				mind.mStuck = 0;
 				mind.mLurks = false;
@@ -2202,7 +2229,7 @@ namespace n3ds
 							placeEveryone();
 						for (int k = 0; k < getNumPlayers(); ++k)
 						{
-							mPlayers[k].mCooldown = NEXT_COOLDOWN + ((mPlayers[k].mIsHuman || !mPlayers[k].mIsSpy) ? 0 : (int)random((mSetup.mSpies >= 2) ? 40 * TICKS : 10 * TICKS));		// Not all of them at once, as soon as they can
+							mPlayers[k].mCooldown = NEXT_COOLDOWN + ((mPlayers[k].mIsHuman || !mPlayers[k].mIsSpy) ? 0 : (int)random((mSetup.mSpies < 2) ? (10 * TICKS) : (getNumPlayers() >= 18) ? (18 * TICKS) : (40 * TICKS)));		// Not all of them at once, as soon as they can
 							mMinds[k].mStrikes = false;
 							mMinds[k].mAim = 0;
 							mMinds[k].mBodyRoom = -1;
@@ -2605,7 +2632,23 @@ namespace n3ds
 					if (player.mTampers)
 						finishTrick(index);
 					else if (isHunter(index))
+					{
+						// Crosses it off the list, so it's not the same one again
+						for (Job& job : player.mJobs)
+						{
+							if (job.mStation != player.mStation || job.mDone)
+								continue;
+							job.mDone = (job.mNext < 0);
+							if (job.mNext >= 0)
+							{
+								job.mStation = job.mNext;
+								job.mNext = -1;
+								job.mIsLoaded = true;
+							}
+							break;
+						}
 						player.mStation = -1;
+					}
 					else
 						finishWork(index);
 					if (mPhase != Phase::PLAYING)
@@ -2637,9 +2680,7 @@ namespace n3ds
 					player.mStation = (int8_t)getStation(index);
 					player.mTampers = (getTrick(index) >= 0);
 					player.mSpeedX = 0.0f;
-					player.mWorkTicks = (int)((5.0f + randomFloat() * 4.0f) * (float)TICKS / mMinds[index].mTraits.mWork * ((getNumPlayers() >= 15) ? 1.2f : 1.0f));		// That many of them get in each other's way
-					if (getMap().mStations[player.mStation].mWork == Work::LOAD)
-						player.mWorkTicks = LOAD_TICKS + (int)random(TICKS);
+					player.mWorkTicks = getWorkTicks(index, player.mStation);
 					addEvent(Event::BUSY, index);
 					break;
 				case Action::VENT:
@@ -2770,7 +2811,7 @@ namespace n3ds
 				// The other spy takes care of a witness, if it's the only one
 				int count = 0;
 				const int witness = getWitness(spy, spy, count);
-				const int partner = (count == 1 && !mPlayers[witness].mIsHuman) ? getPartner(spy, witness) : -1;
+				const int partner = (count == 1 && witness >= 0 && !mPlayers[witness].mIsHuman) ? getPartner(spy, witness) : -1;
 				if (partner >= 0)
 					mMinds[partner].mStrikes = true;
 			}
@@ -3356,8 +3397,8 @@ namespace n3ds
 			{
 				// Straight up and down through a shaft
 				input.mJumpHeld = true;
-				if (std::fabs(player.mSpeedX) > 0.1f && !player.mRolling)
-					input.mMove = 0;
+				if (player.mRolling && !player.mSprung && std::fabs(player.mSpeedX) > 0.8f)
+					input.mMove = (player.mSpeedX > 0.0f) ? 1 : -1;			// ... unless it's just a hop
 				return input;
 			}
 			const int here = player.getDeck();
@@ -3411,6 +3452,132 @@ namespace n3ds
 			return input;
 		}
 
+		bool Game::lookAround(int bot)
+		{
+			Mind& mind = mMinds[bot];
+			if (random((mind.mStyle == Style::WATCHER) ? 7 : 16) == 0)
+			{
+				// What are the others doing?
+				int watching = 0;
+				for (const Player& other : mPlayers)
+					watching += (other.mWatch != 0) ? 1 : 0;
+				const bool atCams = (mSabotage != Sabotage::COMMS && random(5) < 3);
+				if (watching < 2)
+				{
+					mind.mPlan = Plan::WATCH;
+					mind.mGoalX = (float)(atCams ? getLookout().mCamsX : getLookout().mScopeX);
+					mind.mGoalDeck = (atCams ? getLookout().mCamsRoom : getLookout().mScopeRoom) / getMap().mPerDeck;
+					return true;
+				}
+			}
+			if (mSabotage != Sabotage::COMMS && random(15) == 0)
+			{
+				// Is everybody still there?
+				mind.mPlan = Plan::VITALS;
+				mind.mGoalX = (float)getMap().mVitalsX;
+				mind.mGoalDeck = getMap().mVitalsRoom / getMap().mPerDeck;
+				return true;
+			}
+			return false;
+		}
+
+		int Game::chooseBreak()
+		{
+			// After something's done: off right away, a short moment, or a longer look around. The same for everybody, spies as well
+			const int kind = (int)random(20);
+			return (kind < 4) ? (4 + (int)random(16)) : (kind < 15) ? (20 + (int)random(80)) : (kind < 19) ? (90 + (int)random(100)) : (180 + (int)random(150));
+		}
+
+		int Game::getWorkTicks(int index, int station)
+		{
+			if (getMap().mStations[station].mWork == Work::LOAD)
+				return LOAD_TICKS + (int)random(TICKS);
+			return (int)((5.0f + randomFloat() * 4.0f) * (float)TICKS / mMinds[index].mTraits.mWork * ((getNumPlayers() >= 15) ? 1.2f : 1.0f));		// That many of them get in each other's way
+		}
+
+		int Game::chooseJob(int bot)
+		{
+			const Player& player = mPlayers[bot];
+			const Mind& mind = mMinds[bot];
+			// The nearest job, but not always; the others would know where to wait
+			int best = -1;
+			float bestWay = 0.0f;
+			for (size_t k = 0; k < player.mJobs.size(); ++k)
+			{
+				if (player.mJobs[k].mDone)
+					continue;
+				const Station& station = getMap().mStations[player.mJobs[k].mStation];
+				float way = getWayLength(player.mX, player.getDeck(), (float)station.mX, station.mRoom / getMap().mPerDeck) + (float)random(500);
+				if (mind.mStyle == Style::FRIEND && mind.mFriend >= 0 && mind.mSeen[mind.mFriend].mRoom == station.mRoom)
+					way -= 500.0f;
+				if (best < 0 || way < bestWay)
+				{
+					best = (int)k;
+					bestWay = way;
+				}
+			}
+			return best;
+		}
+
+		void Game::stroll(int bot, Input& way)
+		{
+			// Nobody walks in a straight line all the time
+			const Player& player = mPlayers[bot];
+			Mind& mind = mMinds[bot];
+			if (player.mIsOut || !player.mOnGround || way.mMove == 0 || way.mJump || way.mUp || way.mDown || player.mHackTicks > 0 || std::fabs(player.mSpeedX) < 1.0f)
+				return;
+			if (mind.mHops == 0)
+				mind.mHops = 500 + (int)random(1600);
+			if (random((uint32_t)mind.mHops) == 0)
+			{
+				// Not onto a spring by accident
+				bool isFree = ((int)player.mY == getFloor(player.getDeck(), player.mX));
+				for (const Shaft& shaft : getMap().mShafts)
+					isFree = isFree && (std::abs(shaft.mDeck - player.getDeck()) > 1 || (std::fabs((float)shaft.mSpringX - player.mX) > 110.0f && std::fabs((float)shaft.mTrapX - player.mX) > 110.0f));
+				if (isFree)
+					way.mJump = way.mJumpHeld = true;
+				return;
+			}
+			if (mind.mPlan != Plan::WORK && mind.mPlan != Plan::WANDER && mind.mPlan != Plan::TRICK && mind.mPlan != Plan::WATCH && mind.mPlan != Plan::VITALS)
+				return;
+			if (random(1100) == 0)
+				mind.mPause = 12 + (int)random(60);				// Was there something?
+			else if (random(2200) == 0)
+				mind.mPlan = Plan::IDLE;						// Oh, something else first
+		}
+
+		bool Game::joinsRepair(int spy) const
+		{
+			// Whoever only stands next to it doesn't look good. But why help if nobody would know?
+			int watching = 0;
+			bool isAtIt = false;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k == spy || mPlayers[k].mIsOut || isFriend(spy, k) || isAbsorbed(k) || !canSee(spy, k))
+					continue;
+				++watching;
+				isAtIt = isAtIt || mPlayers[k].mRepairs;
+			}
+			const uint32_t mood = (mSetup.mSeed + (uint32_t)spy * 7919u + (uint32_t)mTotalCaptures * 104729u + mTick / (20 * TICKS) * 31337u) * 2654435761u >> 16;
+			return isAtIt ? (mood % 10 < 9) : (watching > 0) ? (mood % 10 < ((mSabotage == Sabotage::ENGINE) ? 4u : 7u)) : (mood % 10 < 3);
+		}
+
+		bool Game::hasChance(int spy) const
+		{
+			// Exactly one of the others is around, and nobody else would see it
+			if (mPlayers[spy].mCooldown > 0 || mMinds[spy].mCareful != 0)
+				return false;
+			int count = 0;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (k == spy || mPlayers[k].mIsOut || isFriend(spy, k) || !canSee(spy, k))
+					continue;
+				if (++count > 1 || isSpared(spy, k))
+					return false;
+			}
+			return count == 1;
+		}
+
 		void Game::choosePlan(int bot)
 		{
 			Player& player = mPlayers[bot];
@@ -3433,29 +3600,8 @@ namespace n3ds
 						return;
 					}
 				}
-				if (random((mind.mStyle == Style::WATCHER) ? 7 : 16) == 0)
-				{
-					// What are the others doing?
-					int watching = 0;
-					for (const Player& other : mPlayers)
-						watching += (other.mWatch != 0) ? 1 : 0;
-					const bool atCams = (mSabotage != Sabotage::COMMS && random(5) < 3);
-					if (watching < 2)
-					{
-						mind.mPlan = Plan::WATCH;
-						mind.mGoalX = (float)(atCams ? getLookout().mCamsX : getLookout().mScopeX);
-						mind.mGoalDeck = (atCams ? getLookout().mCamsRoom : getLookout().mScopeRoom) / getMap().mPerDeck;
-						return;
-					}
-				}
-				if (mSabotage != Sabotage::COMMS && random(15) == 0)
-				{
-					// Is everybody still there?
-					mind.mPlan = Plan::VITALS;
-					mind.mGoalX = (float)getMap().mVitalsX;
-					mind.mGoalDeck = getMap().mVitalsRoom / getMap().mPerDeck;
+				if (lookAround(bot))
 					return;
-				}
 				if (mSabotage != Sabotage::NONE)
 				{
 					// The nearest ones go there, and more of them if it's urgent
@@ -3507,6 +3653,7 @@ namespace n3ds
 				if (other >= 0 && !(mMinds[other].mPlan == Plan::ESCORT && !mPlayers[other].mIsHuman) && mind.mSeen[other].mTick != 0 && mTick - mind.mSeen[other].mTick < 6 * TICKS)
 				{
 					mind.mPlan = Plan::ESCORT;
+					mind.mGap = 34.0f + (float)random(70);
 					mind.mTarget = other;
 					mind.mPlanTicks = (7 + (int)random(9)) * TICKS;
 					return;
@@ -3530,23 +3677,7 @@ namespace n3ds
 				return;
 			}
 
-			// The nearest job, but not always; the others would know where to wait
-			int best = -1;
-			float bestWay = 0.0f;
-			for (size_t k = 0; k < player.mJobs.size(); ++k)
-			{
-				if (player.mJobs[k].mDone)
-					continue;
-				const Station& station = getMap().mStations[player.mJobs[k].mStation];
-				float way = getWayLength(player.mX, player.getDeck(), (float)station.mX, station.mRoom / getMap().mPerDeck) + (float)random(500);
-				if (mind.mStyle == Style::FRIEND && mind.mFriend >= 0 && mind.mSeen[mind.mFriend].mRoom == station.mRoom)
-					way -= 500.0f;
-				if (best < 0 || way < bestWay)
-				{
-					best = (int)k;
-					bestWay = way;
-				}
-			}
+			int best = chooseJob(bot);
 			if (mind.mEager > 0)
 				--mind.mEager;
 			else if (best >= 0 && !player.mIsOut && randomFloat() >= 0.55f + personality.mWork * 0.12f)
@@ -3570,6 +3701,7 @@ namespace n3ds
 			if (who < 0 || mPlayers[who].mIsOut || mind.mSeen[who].mTick == 0 || mTick - mind.mSeen[who].mTick >= 6 * TICKS || (mMinds[who].mPlan == Plan::ESCORT && !mPlayers[who].mIsHuman))
 				return false;
 			mind.mPlan = Plan::ESCORT;
+			mind.mGap = 34.0f + (float)random(70);
 			mind.mTarget = who;
 			mind.mPlanTicks = seconds * TICKS;
 			mind.mTailed |= 1u << who;
@@ -3698,7 +3830,7 @@ namespace n3ds
 			int count = 0;
 			for (int k = 0; k < getMap().mStations.mCount; ++k)
 			{
-				if (getMap().mStations[k].mRoom == room && random(++count) == 0)
+				if (getMap().mStations[k].mRoom == room && k != mind.mLastStation && random(++count) == 0)
 					station = k;
 			}
 			mind.mPlanTicks = 14 * TICKS;
@@ -3722,6 +3854,17 @@ namespace n3ds
 			mind.mJob = -1;
 			if (player.mRole != Role::NONE && chooseRolePlan(bot, false))
 				return;
+			if (player.mIsSpy && player.mCalls > 0 && player.mCooldown > 6 * TICKS && mPhaseTicks > 45 * TICKS && mSabotage == Sabotage::NONE && random(45) == 0)
+			{
+				// Whoever calls a meeting must be one of the good ones, mustn't they?
+				mind.mPlan = Plan::BUTTON;
+				mind.mPlanTicks = 30 * TICKS;
+				mind.mGoalX = (float)getMap().mButtonX;
+				mind.mGoalDeck = getMap().mHall / getMap().mPerDeck;
+				return;
+			}
+			if (player.mCooldown > 4 * TICKS && lookAround(bot))
+				return;				// Nothing to do yet, so why not
 			if (mind.mStyle == Style::FRIEND || mind.mStyle == Style::WATCHER)
 			{
 				// Most of the time they're somebody's shadow, and look like a good friend
@@ -3730,6 +3873,7 @@ namespace n3ds
 				if (other >= 0 && mind.mSeen[other].mTick != 0 && mTick - mind.mSeen[other].mTick < 8 * TICKS)
 				{
 					mind.mPlan = Plan::ESCORT;
+					mind.mGap = 34.0f + (float)random(70);
 					mind.mTarget = other;
 					mind.mPlanTicks = (5 + (int)random(6)) * TICKS;
 					mind.mNextOdd = mTick + mind.mPlanTicks + (16 + random(16)) * TICKS;
@@ -3832,7 +3976,7 @@ namespace n3ds
 					return;
 				}
 			}
-			if (random(5) < 2 || (mind.mStyle == Style::PATIENT && random(2) == 0))
+			if (random(20) < ((getNumPlayers() >= 15) ? 14 : 10) || (mind.mStyle == Style::PATIENT && random(2) == 0))
 			{
 				// One of the secret jobs, not always the nearest
 				int best = -1;
@@ -3841,7 +3985,7 @@ namespace n3ds
 				{
 					const Station& station = getMap().mStations[trick.mStation];
 					const float way = getWayLength(player.mX, player.getDeck(), (float)station.mX, station.mRoom / getMap().mPerDeck) + (float)random(500);
-					if (!trick.mDone && (best < 0 || way < bestWay))
+					if (!trick.mDone && trick.mStation != mind.mLastStation && (best < 0 || way < bestWay))
 					{
 						best = trick.mStation;
 						bestWay = way;
@@ -3855,10 +3999,22 @@ namespace n3ds
 					return;
 				}
 			}
-			// Pretends to work, anywhere
-			mind.mPlan = Plan::WORK;
+			// Does what the others do as well: a look at the cameras, or the work on the list. It's all for show
+			if (lookAround(bot))
+				return;
+			const int job = chooseJob(bot);
+			if (job >= 0 && randomFloat() < 0.55f + mind.mTraits.mWork * 0.12f)
+			{
+				mind.mPlan = Plan::WORK;
+				mind.mPlanTicks = std::min(40 * TICKS, std::max((int)player.mCooldown, 0) + 10 * TICKS);
+				goToStation(bot, player.mJobs[job].mStation);
+				return;
+			}
+			mind.mPlan = Plan::WANDER;
 			mind.mPlanTicks = 25 * TICKS;
-			goToStation(bot, (int)random((uint32_t)getMap().mStations.mCount));
+			const int room = randomRoom();
+			mind.mGoalX = (float)at(room % getMap().mPerDeck, 60 + (int)random(ROOM_WIDTH - 120));
+			mind.mGoalDeck = room / getMap().mPerDeck;
 		}
 
 		Input Game::think(int bot)
@@ -3941,7 +4097,7 @@ namespace n3ds
 						inHall += (k != bot && k != victim && !mPlayers[k].mIsOut && !isFriend(bot, k) && mPlayers[k].getRoom() == hall) ? 1 : 0;
 					// Two of them against two others: both at the same moment
 					const bool isSudden = !mPlayers[victim].mIsHuman && (witness < 0 || !mPlayers[witness].mIsHuman);		// Humans should have a chance
-					const int partner = (witnesses == 1 && isSudden) ? getPartner(bot, witness) : -1;
+					const int partner = (witnesses == 1 && witness >= 0 && isSudden) ? getPartner(bot, witness) : -1;
 					mind.mStrikes = mind.mStrikes && isSudden;
 					bool strikes = mind.mStrikes || (partner >= 0 && player.getRoom() != hall);		// Never in front of the others, and least of all where they all meet
 					// A better place comes sooner or later. But nobody waits for it forever
@@ -4071,6 +4227,15 @@ namespace n3ds
 					mind.mPause = 20 + (int)random(60);
 					return input;
 				}
+				if (player.mIsSpy && !player.mTampers && !player.mRepairs && player.mStation >= 0 && random(24) == 0 && hasChance(bot))
+				{
+					cancelWork(bot);		// It's only for show, after all
+					mind.mPlan = Plan::IDLE;
+					mind.mPause = (int)random(20);
+					return input;
+				}
+				if (player.mRepairs && player.mIsSpy && random(45) == 0 && !joinsRepair(bot))
+					cancelWork(bot);			// They're gone
 				// Something's wrong with the ship: the work can wait
 				if (player.mStation >= 0 && mSabotage == Sabotage::ENGINE && !player.mIsOut && !isHunter(bot) && random(60) == 0)
 					cancelWork(bot);
@@ -4079,6 +4244,8 @@ namespace n3ds
 			if (mind.mPause > 0)
 			{
 				--mind.mPause;
+				if (mind.mPause > 20 && player.mIsSpy && !player.mIsOut && random(30) == 0 && hasChance(bot))
+					mind.mPause = (int)random(20);
 				return input;
 			}
 			if (getMap().mLevers.mCount != 0 && !player.mIsOut && player.mOnGround && mLightTicks < LIGHT_TICKS / 2 && mSabotage != Sabotage::LIGHTS && player.mStation < 0 && !player.mRepairs)
@@ -4199,17 +4366,19 @@ namespace n3ds
 					if (other.mVent < 0 && other.getDeck() == player.getDeck() && isBusy(other) && std::fabs(other.mX - player.mX) < 90.0f)
 					{
 						// Nobody just stands there for as long as that takes. From one side to the other, now and then
-						const bool side = ((((int)mTick + bot * 97) / (7 * TICKS)) & 1) != 0;
-						return walkTo(bot, other.mX + (side ? 34.0f : -34.0f), other.getDeck(), there);
+						const bool side = ((((int)mTick + bot * 97) / (5 * TICKS + (int)mind.mGap * 5)) & 1) != 0;
+						return walkTo(bot, other.mX + (side ? 1.0f : -1.0f) * (18.0f + mind.mGap * 0.4f), other.getDeck(), there);
 					}
-					if (other.mVent >= 0 || (other.getDeck() == player.getDeck() && std::fabs(other.mX - player.mX) < 46.0f + (float)(bot * 5)))
+					if (other.mVent >= 0 || (other.getDeck() == player.getDeck() && std::fabs(other.mX - player.mX) < mind.mGap))
 					{
 						// No use in standing around, except next to somebody who's busy
 						if (!isBusy(other) && std::fabs(other.mSpeedX) < 0.5f)
 							mind.mPlanTicks -= 4;
 						return input;
 					}
-					return walkTo(bot, other.mX + ((other.mX > player.mX) ? -30.0f : 30.0f), other.getDeck(), there);
+					Input way = walkTo(bot, other.mX + ((other.mX > player.mX) ? (12.0f - mind.mGap) : (mind.mGap - 12.0f)), other.getDeck(), there);
+					stroll(bot, way);
+					return way;
 				}
 				default:
 					break;
@@ -4226,7 +4395,10 @@ namespace n3ds
 				return way;
 			}
 			if (!there)
+			{
+				stroll(bot, way);
 				return way;
+			}
 			switch (mind.mPlan)
 			{
 				case Plan::TRICK:
@@ -4237,7 +4409,9 @@ namespace n3ds
 						break;
 					player.mStation = (int8_t)trick;
 					player.mTampers = !isWatched(bot);		// With somebody around, it's just for show
-					player.mWorkTicks = TRICK_TICKS + (int)random(2 * TICKS);
+					player.mWorkTicks = player.mTampers ? (TRICK_TICKS + (int)random(2 * TICKS)) : getWorkTicks(bot, trick);
+					mind.mLastStation = trick;
+					mind.mPause = chooseBreak();
 					break;
 				}
 				case Plan::WATCH:
@@ -4253,23 +4427,25 @@ namespace n3ds
 					{
 						// Stands there and looks busy
 						player.mStation = (int8_t)mind.mGoalStation;
-						player.mWorkTicks = 3 * TICKS + (int)random(3 * TICKS);
+						player.mWorkTicks = getWorkTicks(bot, mind.mGoalStation);
+						mind.mLastStation = mind.mGoalStation;
 						mind.mPlan = Plan::IDLE;
+						mind.mPause = chooseBreak();
 					}
 					else if (getAction(bot) == Action::WORK)
 					{
 						way.mUse = true;
 						mind.mPlan = Plan::IDLE;
-						mind.mPause = 30 + (int)random(150);
+						mind.mPause = chooseBreak();
 					}
 					else
 						mind.mPlan = Plan::IDLE;
 					break;
 				case Plan::REPAIR:
-					if (getAction(bot) == Action::REPAIR && !player.mIsSpy)
+					if (getAction(bot) == Action::REPAIR && (!player.mIsSpy || joinsRepair(bot)))
 						way.mUse = true;
 					else
-						mind.mPause = 30;			// A spy just stands around
+						mind.mPause = 20 + (int)random(60);			// A spy just stands around
 					mind.mPlan = Plan::IDLE;
 					break;
 				case Plan::LEVER:
@@ -4773,6 +4949,59 @@ namespace n3ds
 		static bool isClaim(Say say)		{ return say == Say::LOGGED || say == Say::LOCKEDIN || say == Say::WATCHING || say == Say::WHERE || say == Say::WITH || say == Say::HARDALIBI || say == Say::ALONE || say == Say::WORKING || say == Say::MIDJOB || say == Say::WITHALL || say == Say::PASSING; }
 		static bool isExposing(Say say)		{ return say == Say::NOLOG || say == Say::VENTJUMP || say == Say::NOTINTHERE || say == Say::NOTSHUT || say == Say::NOTATCAMS || say == Say::EXHIBIT || say == Say::REALDET || say == Say::NOCLUES || say == Say::NOTWITHME || say == Say::SAWYOU || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::LIAR; }
 
+		uint8_t Game::chooseVariant(const Line& line)
+		{
+			// Not in the same words as somebody a moment ago, if there are any others
+			uint8_t best = 0;
+			int bestValue = 1000;
+			for (int tries = 0; tries < 6; ++tries)
+			{
+				const uint8_t variant = (uint8_t)random(240);
+				const int which = getWording(line, variant);
+				int value = 0;
+				int age = 0;
+				for (size_t k = mLines.size(); k > 0 && age < 40; --k, ++age)
+				{
+					const Line& other = mLines[k - 1];
+					if (other.mSay == line.mSay && other.mIsDirect == line.mIsDirect && getWording(other, other.mVariant) == which)
+						value += 40 - age;
+				}
+				if (value >= bestValue)
+					continue;
+				best = variant;
+				bestValue = value;
+				if (value == 0)
+					break;
+			}
+			return best;
+		}
+
+		void Game::shrug(int bot, bool isAsked)
+		{
+			// The third one who doesn't know anything either doesn't have to say so
+			int count = 0;
+			for (size_t k = mLines.size(); k > 0 && k + 9 > mLines.size(); --k)
+				count += (mLines[k - 1].mSay == Say::NOIDEA) ? 1 : 0;
+			if (count == 0 || (count == 1 && random(3) == 0))
+				addLine(bot, Say::NOIDEA, -1, -1);
+			else if (isAsked)
+				addLine(bot, Say::DUNNO, -1, -1);
+			else
+				mNextLine = 5;
+		}
+
+		void Game::defend(int bot, int who)
+		{
+			const Mind& mind = mMinds[bot];
+			const bool isFar = (mMeetingPlace >= 0 && hasRecentlySeen(bot, who, 9 * TICKS) && !areNeighbors(mind.mSeen[who].mRoom, mMeetingPlace));
+			if (random(3) == 0 && !hasBeenSaid(Say::LEAVEALONE, bot))
+				addLine(bot, Say::LEAVEALONE, who, -1);
+			else if (random(3) == 0 && !hasBeenSaid(Say::WRONGONE) && !hasBeenSaid(Say::ALLONONE))
+				addLine(bot, (random(2) == 0) ? Say::WRONGONE : Say::ALLONONE, who, -1);
+			else
+				addLine(bot, (who == mCaller && mMeetingPlace >= 0 && random(2) == 0 && !hasBeenSaid(Say::FINDER, bot)) ? Say::FINDER : isFar ? Say::TOOFAR : (random(3) == 0) ? Say::HEAROUT : Say::DOUBT, who, -1);
+		}
+
 		void Game::addLine(int from, Say say, int who, int place)
 		{
 			Line line;
@@ -5001,7 +5230,7 @@ namespace n3ds
 				}
 			}
 			line.mPlace = (int8_t)place;
-			line.mVariant = (uint8_t)random(60);
+			line.mVariant = chooseVariant(line);
 			line.mTick = mTick;
 			if (isHunter(from) && rateLie(from, line) != Lie::NONE && mPlayers[from].mLies < 250)
 				++mPlayers[from].mLies;
@@ -5965,7 +6194,7 @@ namespace n3ds
 				addLine(bot, (player.mFinding == 2) ? Say::CULPRIT : Say::CLEARED, who, -1);
 				return;
 			}
-			if (isHunter(bot) && mSetup.mHasRoles && top >= 0 && mMeetingPlace >= 0 && mPhaseTicks > 6 * TICKS && (mind.mRoleClaim == Role::NONE || mind.mRoleClaim == Role::DETECTIVE) && !hasBeenSaid(Say::CULPRIT) && !hasBeenSaid(Say::CLEARED) && random(mind.mAccused ? 16 : 70) == 0)
+			if (isHunter(bot) && mSetup.mHasRoles && top >= 0 && mMeetingPlace >= 0 && mPhaseTicks > 6 * TICKS && (mind.mRoleClaim == Role::NONE || mind.mRoleClaim == Role::DETECTIVE) && !hasBeenSaid(Say::CULPRIT) && !hasBeenSaid(Say::CLEARED) && random(mind.mAccused ? 24 : 130) == 0)
 			{
 				// Nobody knows who's really the detective. Except for the detective
 				int partner = -1;
@@ -5999,12 +6228,12 @@ namespace n3ds
 					int count = 0;
 					for (const Line& line : mLines)
 						count += (line.mWho == k && isAccusation(line.mSay)) ? 1 : 0;
-					if (count == 0 || random(7) != 0)
+					if (count == 0 || random(12) != 0)
 						continue;
-					const Say say = (count >= 2 && random(4) == 0) ? Say::VOTEME : (count >= 2 && random(2) == 0) ? Say::ALLONONE : Say::WRONGONE;
-					if (hasBeenSaid(say))
-						continue;
-					addLine(bot, say, k, -1);
+					if (count >= 2 && random(12) == 0 && !hasBeenSaid(Say::VOTEME))
+						addLine(bot, Say::VOTEME, k, -1);
+					else
+						defend(bot, k);			// In the same words as anybody else
 					return;
 				}
 			}
@@ -6063,7 +6292,8 @@ namespace n3ds
 				{
 					mind.mAccuses = accuser;
 					mind.mAccused = false;
-					addLine(bot, (random(2) == 0) ? Say::WITNESS : Say::LIAR, accuser, -1);
+					const uint32_t which = random(5);
+					addLine(bot, (which == 0) ? Say::WITNESS : (which == 1) ? Say::ASK_EVIDENCE : (which == 2 && !hasBeenSaid(Say::PROVEIT, bot)) ? Say::PROVEIT : Say::LIAR, accuser, -1);
 					return;
 				}
 			}
@@ -6122,7 +6352,7 @@ namespace n3ds
 			if (asked < 0 && mPhaseTicks > 5 * TICKS)
 			{
 				const bool isHere = hasBeenSaid(Say::ROBOTNIK) && !hasBeenSaid(Say::ROBOTNIK, bot);
-				if ((bot == mRobotnik) ? (!mind.mSlipped && random(isHere ? 3 : 14) == 0) : (mLines.back().mSay == Say::ROBOTNIK && mLines.back().mFrom != bot && random(9) == 0))
+				if ((bot == mRobotnik) ? (!mind.mSlipped && random(isHere ? 5 : 30) == 0) : (mLines.back().mSay == Say::ROBOTNIK && mLines.back().mFrom != bot && random(4) == 0))
 				{
 					mind.mSlipped = true;			// He just can't help it. And some think that's funny
 					addLine(bot, Say::HOHO, -1, -1);
@@ -6153,12 +6383,7 @@ namespace n3ds
 				mind.mDoubts = -1;
 				if (!mPlayers[who].mIsOut && mind.mSuspicion[who] < 0.42f)
 				{
-					const bool isFar = (mMeetingPlace >= 0 && hasRecentlySeen(bot, who, 9 * TICKS) && !areNeighbors(mind.mSeen[who].mRoom, mMeetingPlace));
-					if (random(3) == 0 && !hasBeenSaid(Say::LEAVEALONE, bot))
-						addLine(bot, Say::LEAVEALONE, who, -1);
-					else if (random(3) == 0 && !hasBeenSaid(Say::WRONGONE) && !hasBeenSaid(Say::ALLONONE))
-						addLine(bot, (random(2) == 0) ? Say::WRONGONE : Say::ALLONONE, who, -1);
-					else addLine(bot, (who == mCaller && mMeetingPlace >= 0 && random(2) == 0 && !hasBeenSaid(Say::FINDER, bot)) ? Say::FINDER : isFar ? Say::TOOFAR : (random(3) == 0) ? Say::HEAROUT : Say::DOUBT, who, -1);
+					defend(bot, who);
 					return;
 				}
 			}
@@ -6257,7 +6482,7 @@ namespace n3ds
 				addLine(bot, Say::ASK_LAST, mCapsules.back().mWho, -1);
 				return;
 			}
-			if (hasWatched(bot) && mind.mClaim < 0 && !isHunter(bot) && random(2) == 0)
+			if (hasWatched(bot) && mind.mClaim < 0 && random(2) == 0)
 			{
 				const int room = player.getRoom();
 				if (room == getLookout().mCamsRoom || room == getLookout().mScopeRoom)
@@ -6381,16 +6606,34 @@ namespace n3ds
 					return;
 				}
 			}
-			if (top >= 0 && isHunter(bot) && mMeetingPlace >= 0 && mind.mAccuses < 0 && random(12) == 0)
+			if (top >= 0 && isHunter(bot) && mMeetingPlace >= 0 && mind.mAccuses < 0 && random(20) == 0)
 			{
 				mind.mAccuses = top;					// The big lie
-				if (random(2) == 0)
+				if (random(3) != 0)
 					addLine(bot, Say::VENTED, top, (random(3) == 0) ? randomRoom() : getMap().mVents[random((uint32_t)getMap().mVents.mCount)].mRoom);		// Is there really one?
 				else
 					addLine(bot, Say::WITNESS, top, -1);
 				return;
 			}
-			if (top >= 0 && mind.mAccuses != top && mind.mSuspicion[top] > (isHunter(bot) ? 0.38f : 0.62f) - personality.mBold * 0.15f)
+			if (top >= 0 && isHunter(bot) && mind.mAccuses != top && mind.mSuspicion[top] < 0.70f && random(5) < 2 && mind.mSpoken < 5)
+			{
+				// Asks the others questions, like everybody who doesn't know anything
+				std::vector<int> others;
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					int questions = 0;
+					for (const Line& line : mLines)
+						questions += (isQuestion(line.mSay) && line.mWho == k) ? 1 : 0;
+					if (k != bot && !mPlayers[k].mIsOut && k != mCaller && questions < 2)
+						others.push_back(k);
+				}
+				if (!others.empty())
+				{
+					askSomething(bot, others[random((uint32_t)others.size())]);
+					return;
+				}
+			}
+			if (top >= 0 && mind.mAccuses != top && mind.mSuspicion[top] > (isHunter(bot) ? 0.44f : 0.62f) - personality.mBold * 0.15f)
 			{
 				mind.mAccuses = top;
 				if (hasChangedStory(top) && random(2) == 0)
@@ -6428,7 +6671,7 @@ namespace n3ds
 			{
 				if (k == bot || mPlayers[k].mIsOut)
 					continue;
-				if ((mind.mSeen[k].mTogether > 7 * TICKS || (player.mIsSpy && mPlayers[k].mIsSpy && random(5) == 0)) && (mind.mHeard[k] & (1u << bot)) == 0)
+				if ((mind.mSeen[k].mTogether > 7 * TICKS || (player.mIsSpy && mPlayers[k].mIsSpy && random(14) == 0)) && (mind.mHeard[k] & (1u << bot)) == 0)
 					friends.push_back(k);
 				// Asking twice is enough
 				int questions = 0;
@@ -6918,7 +7161,8 @@ namespace n3ds
 			if (wasRecent(mDarkTick) || (isHunter(bot) && random(8) == 0))
 				add(Say::DARK);
 			if (wasRecent(mBrokenTick) && (isHunter(bot) || nullptr != findNote(bot, bot, mBrokenRoom, 25 * TICKS)))
-				add(Say::REPAIR);
+				if (!isHunter(bot) || random(4) == 0)
+					add(Say::REPAIR);
 			if (random(4) == 0)
 				add(Say::LOST);
 			if (random(4) == 0)
@@ -7130,7 +7374,7 @@ namespace n3ds
 			{
 				// Sticks to the story, and doesn't take what somebody else has already claimed
 				role = mind.mRoleClaim;
-				if (role == Role::NONE && !mind.mSaidNoRole && random(3) == 0)
+				if (role == Role::NONE && !mind.mSaidNoRole && random(8) < 5)
 				{
 					role = (Role)(1 + random(NUM_CREW_ROLES));
 					for (int k = 0; k < getNumPlayers(); ++k)
@@ -7268,7 +7512,7 @@ namespace n3ds
 					if (best >= 0 && mind.mSuspicion[best] < 0.36f)
 						addLine(bot, Say::ITRUST, best, -1);
 					else
-						addLine(bot, Say::NOIDEA, -1, -1);
+						shrug(bot, from >= 0);
 					break;
 				}
 				case Say::ASK_ME:
@@ -7289,7 +7533,26 @@ namespace n3ds
 					const std::vector<Note>& notes = mind.mNotes[who];
 					const bool knows = (!notes.empty() && notes.back().mTick + 45 * TICKS > mMeetingTick);
 					// A spy who's just been with them won't say so
-					if (knows && !(isHunter(bot) && notes.back().mRoom == mMeetingPlace))
+					const auto count = [&](Say say)  { return (int)std::count_if(mLines.begin(), mLines.end(), [&](const Line& line) { return line.mSay == say; }); };
+					const int limit = 1 + (int)((mSetup.mSeed + mMeetingTick) % 3);
+					const bool isInARow = (mLines.size() >= 2 && std::all_of(mLines.end() - 2, mLines.end(), [](const Line& line) { return line.mSay == Say::LASTSEEN || line.mSay == Say::NEVERSAW; }));
+					if (from < 0 && (isInARow || count(Say::LASTSEEN) + count(Say::NEVERSAW) >= limit || (!knows && count(Say::NEVERSAW) > 0)))
+						mNextLine = 5;				// They've heard enough
+					else if (knows && isHunter(bot) && notes.back().mRoom == mMeetingPlace)
+					{
+						// Somewhere else, a bit earlier
+						int room = -1;
+						for (const Note& note : notes)
+							room = (note.mRoom != mMeetingPlace) ? note.mRoom : room;
+						if (room < 0 || random(4) == 0)
+						{
+							room = randomRoom();
+							while (room == mMeetingPlace)
+								room = randomRoom();
+						}
+						addLine(bot, Say::LASTSEEN, who, room);
+					}
+					else if (knows)
 						addLine(bot, Say::LASTSEEN, who, notes.back().mRoom);
 					else
 						addLine(bot, Say::NEVERSAW, who, -1);
@@ -7373,7 +7636,7 @@ namespace n3ds
 					if (best >= 0)
 						addLine(bot, Say::TWICE, best, -1);
 					else
-						addLine(bot, Say::NOIDEA, -1, -1);
+						shrug(bot, from >= 0);
 					break;
 				}
 				case Say::ASK_THINK:
@@ -7399,7 +7662,7 @@ namespace n3ds
 						addLine(bot, (mind.mSuspicion[top] > 0.65f) ? Say::BET : Say::SUSPECT, top, -1);
 					}
 					else
-						addLine(bot, Say::NOIDEA, -1, -1);
+						shrug(bot, from >= 0);
 					break;
 				}
 				case Say::ASK_VOTE:
@@ -7709,7 +7972,7 @@ namespace n3ds
 				if (isHunter(bot) && place != player.getRoom())
 				{
 					// They cover for each other. Or somebody is said to have been there who doesn't know about it
-					if ((mPlayers[k].mIsSpy && random(4) == 0) || random(60) == 0)
+					if ((mPlayers[k].mIsSpy && random(14) == 0) || random(200) == 0)
 						friendly = k;
 				}
 				else if (mind.mSeen[k].mTogether > 5 * TICKS && hasRecentlySeen(bot, k, 8 * TICKS) && (friendly < 0 || mind.mSeen[k].mTogether > mind.mSeen[friendly].mTogether))
@@ -7729,21 +7992,26 @@ namespace n3ds
 				for (int k = 0; k < getNumPlayers(); ++k)
 					alone = alone && (k == bot || !hasRecentlySeen(bot, k, 10 * TICKS));
 			}
-			if (wasLockedIn(bot) && player.mLockedRoom != mMeetingPlace && (player.mLockedRoom == place || player.mLockedTick + 25 * TICKS > mMeetingTick) && random(4) != 0)
+			if (wasLockedIn(bot) && player.mLockedRoom != mMeetingPlace && (player.mLockedRoom == place || player.mLockedTick + 25 * TICKS > mMeetingTick) && (isHunter(bot) ? (random(4) == 0) : (random(4) != 0)))		// (Who has shut them?)
 				addLine(bot, Say::LOCKEDIN, -1, player.mLockedRoom);
-			else if (isHunter(bot) && random(wasShut(place) ? 3 : 25) == 0)
+			else if (isHunter(bot) && random(wasShut(place) ? 8 : 40) == 0)
 				addLine(bot, Say::LOCKEDIN, -1, place);						// It can be made up, too
 			else if (player.mInterrupted >= 0 && getMap().mStations[player.mInterrupted].mRoom == place && random(3) != 0)
 				addLine(bot, Say::MIDJOB, -1, place);
 			else if (friendly >= 0 && random(3) != 0)
 			{
-				const uint32_t company = (isHunter(bot) && place != player.getRoom()) ? 0 : getCompany(bot, place);
-				if ((company & (company - 1)) != 0 && random(4) != 0)
+				int company = 0;		// Only those who were really there
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					const Note* note = (k != bot && !mPlayers[k].mIsOut) ? findNote(bot, k, place, 12 * TICKS) : nullptr;
+					company += (nullptr != note && !note->mByCam) ? 1 : 0;
+				}
+				if (company >= 2 && random(4) != 0)
 					addLine(bot, Say::WITHALL, -1, place);
 				else
 					addLine(bot, Say::WITH, friendly, place);
 			}
-			else if (isHunter(bot) && random(25) == 0)
+			else if (isHunter(bot) && random(110) == 0)
 				addLine(bot, Say::WITHALL, -1, place);						// How brave
 			else if (worked && random(2) == 0)
 				addLine(bot, (isHunter(bot) && random(2) == 0) ? Say::MIDJOB : Say::WORKING, -1, place);
@@ -7806,6 +8074,18 @@ namespace n3ds
 							return true;
 						}
 					}
+				}
+				if (nullptr == note && isHunter(bot) && mind.mSeen[who].mRoom >= 0 && random(7) == 0)
+				{
+					// Made up. If only those who tell the truth ever said that, it would be proof
+					const int room = mind.mSeen[who].mRoom;
+					if (mMinds[who].mClaim >= 0 && mMinds[who].mClaim != room && random(2) == 0)
+						addLine(bot, Say::NOTTHERE, who, room);
+					else if (random(2) == 0 && !hasBeenSaid(Say::TAMPER))
+						addLine(bot, Say::TAMPER, who, room);
+					else
+						addLine(bot, Say::ASK_DOING, who, room);
+					return true;
 				}
 				if (nullptr == note)
 					return false;

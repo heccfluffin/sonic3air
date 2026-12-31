@@ -365,6 +365,8 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Escapist, Hypnotist, Janitor, Viper. On nobody's side: the Jester (wants to be thrown out) and the Glitch (wants to be the last one). On top of that, somebody
   can be a Lover, Bait, Giant, Mini, Shy, a Tiebreaker, have a sixth sense, or call a meeting from anywhere (Button Barry).
   Rarely, a visitor drops in whom nobody has invited. His name is Wawario. He chooses somebody, and then he does something to them.
+  CPU spies pretend to work like everybody else, take breaks, look at the cameras, and help with repairs when somebody's watching.
+  A single sentence hardly ever gives them away: look at who was where, and who really got caught lying.
   In about one of five rounds, one of the CPU spies is Robotnik himself.
   Report a capsule with **X**, or press the red button in the Dining Hall, and everybody meets. The bottom screen then has your notes (who you saw, where
   and when) and the page with things to say: tap one, or use the D-Pad and **A**. The four questions at the bottom of it are for everybody. **SELECT** goes from one page to the other. If somebody asks you

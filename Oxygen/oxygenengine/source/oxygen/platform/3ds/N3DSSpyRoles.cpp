@@ -1548,7 +1548,7 @@ namespace n3ds
 					return true;
 				}
 			}
-			if (player.mIsSpy && mSetup.mHasRoles && mind.mAccused && random(16) == 0 && !hasBeenSaid(Say::VOTEDARE))
+			if (player.mRole != Role::JESTER && mSetup.mHasRoles && mind.mAccused && mind.mTraits.mBold > 0.45f && random(player.mIsSpy ? 45 : 60) == 0 && !hasBeenSaid(Say::VOTEDARE))
 			{
 				// Maybe they'll think it's the Jester
 				mind.mAccused = false;

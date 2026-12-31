@@ -552,7 +552,7 @@ namespace n3ds
 			bool mIsAnswered = false;	// Against somebody who was cornered, and had an answer to it
 			uint32_t mTick = 0;
 		};
-		static const int NUM_VARIANTS = 5;			// At most
+		static const int NUM_VARIANTS = 8;			// At most
 		static const int NUM_WAWARIO_FIRST = 12;	// What one could tell him
 		static const int NUM_ARGUMENTS = 13;		// Then they're arguing with him, about something different each time. It doesn't get any better
 		static const int ARGUMENT_LENGTH = 5;
@@ -1125,6 +1125,9 @@ namespace n3ds
 				int mPlaceAsked = -1;
 				int mPlanTicks = 0;				// Until it's given up
 				int mPause = 0;
+				float mGap = 40.0f;				// How close they walk behind somebody
+				int mLastStation = -1;
+				int mHops = 0;					// The most ticks between two hops, everybody has their own way to walk
 				int mJob = -1;
 				int mTarget = -1;
 				int mStuck = 0;
@@ -1280,6 +1283,13 @@ namespace n3ds
 			void suspect(int bot, int who, float change);
 			Input think(int bot);
 			void choosePlan(int bot);
+			bool lookAround(int bot);
+			int chooseBreak();
+			int getWorkTicks(int index, int station);
+			int chooseJob(int bot);
+			void stroll(int bot, Input& way);
+			bool joinsRepair(int spy) const;
+			bool hasChance(int spy) const;
 			void chooseSpyPlan(int bot);
 			void blendIn(int bot, int room);
 			Input walkTo(int bot, float x, int deck, bool& outThere, int height = FLOOR_Y) const;
@@ -1335,6 +1345,9 @@ namespace n3ds
 			void blameForMistake();
 			int chooseVote(int bot);
 			void addLine(int from, Say say, int who, int place);
+			uint8_t chooseVariant(const Line& line);
+			void shrug(int bot, bool isAsked);
+			void defend(int bot, int who);
 			void countVotes();
 
 		private:

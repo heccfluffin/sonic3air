@@ -3,6 +3,15 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Dec 31, 2026
+- EGGSPIONAGE: the CPU players have played thousands of rounds against each other, and the habits that gave the spies away are gone, or a lot harder to spot
+- EGGSPIONAGE: spies do their fake jobs like everybody else: they take as long as the real thing, have breaks in between, and look at the cameras and the vitals. When somebody's watching, they even help with repairs
+- EGGSPIONAGE: everybody walks around less like a robot: little hops, short stops, and changes of mind
+- EGGSPIONAGE: in meetings, spies ask questions, defend others and say they've seen something, just like the crew. No sentence is proof on its own anymore, unless somebody has REALLY been caught lying
+- EGGSPIONAGE: more than 150 new sentences, and nobody repeats what somebody else has just said
+- EGGSPIONAGE: "Who saw them last?" gets a few answers now, not one from everybody in a row
+- EGGSPIONAGE: fixed a mistake that could make two 3DSes disagree about the round when a spy was near a camera
+
+## b172 | Dec 31, 2026
 - FLICKBOOK! A little social network just for you and the whole crew, an idea by CELI. It's in the Sonic Gear, and works without internet: everyone in it lives on your 3DS
 - FLICKBOOK: write posts and comments by picking a sentence and filling in the blanks, add emojis, a picture of a zone or one of YOUR screenshots, and put a sticker on it
 - FLICKBOOK: Sonic, Tails, Knuckles, Robotnik and all the others post, comment, like, dislike and argue on their own. They remember who's nice to them
