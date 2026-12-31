@@ -19,6 +19,7 @@
 - Fixed: half of Launch Base's rocket ship stayed and kept shooting after he'd blown it up. The spiked balls he throws are easier to read, too
 - LAUNCH BASE 2: he has an opinion about how KNUCKLES pushes
 - EGGSPIONAGE: the crew has more to do, with new jobs: weigh things, guide a marble, load a truck. And ONE OR TWO really annoying ones in each round. No, the card reader isn't broken. Swipe slower. No, faster
+- EGGSPIONAGE: two crew roles that can fight back. The HUNTER keeps an eye on somebody, and may arrest them if they do anything a spy would. The VIGILANTE has one guess during a vote: right, and the spy is out. Wrong, and it's the Vigilante who goes
 - EGGSPIONAGE: with many players there can be TWO of those who play for themselves
 - EGGSPIONAGE: the crew doesn't win nearly as often anymore just because the jobs were done quickly. The CPU players have played 400 rounds for every size of group to find that out
 - EGGSPIONAGE: when two votes in a row send nobody away, the CPU players make up their minds

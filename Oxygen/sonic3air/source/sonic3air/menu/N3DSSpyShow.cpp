@@ -104,6 +104,8 @@ namespace n3ds
 					case Role::VETERAN:		 return "Y: on alert. Whoever tries something then is locked up";
 					case Role::SWAPPER:		 return "In a vote, you can swap the votes of two of them";
 					case Role::DETECTIVE:	 return "Y at a capsule, then next to somebody: was it them?";
+					case Role::HUNTSMAN:	 return "Y next to somebody: if they do anything evil, arrest them!";
+					case Role::VIGILANTE:	 return "In a vote, guess who's a spy. Right: they go. Wrong: YOU go";
 					case Role::JESTER:		 return "You win if they throw you out. So act suspicious!";
 					case Role::GLITCH:		 return "Y: lock up    SELECT: hack somebody    L: a disguise";
 					case Role::MORPHLING:	 return "SELECT next to somebody, and later on you look like them";
@@ -2093,6 +2095,15 @@ namespace n3ds
 						break;
 					}
 					case Event::VISITOR_LEAVES:	break;
+					case Event::GUESSED:	break;
+					case Event::PREY:
+						if (isMine)
+						{
+							mNotice = "CAUGHT RED-HANDED! " + mNames[std::max((int)me.mPrey, 0)] + " IS NO FRIEND. ARREST THEM!";
+							mNoticeTime = -1.5f;
+							playSound(SFX_CALLED);
+						}
+						break;
 					case Event::SWAPPED:	break;				// It comes to light with the votes
 					case Event::LINE:
 						if (!mGame.getLines().empty() && (mGame.getLines().back().mSay == Say::ALLWRONG || isHard(mGame.getLines().back().mSay)))
@@ -3006,6 +3017,8 @@ namespace n3ds
 					add(Say::CLUEWAY, -1, mMyRoom);
 					add(Say::CLUEVENT);
 				}
+				if (me.mRole == Role::HUNTSMAN && me.mHasProof && !mGame.getPlayer(me.mPrey).mIsOut)
+					add(Say::PROOF, me.mPrey);
 				if (me.mRole == Role::DETECTIVE && me.mFindingWho >= 0 && !mGame.getPlayer(me.mFindingWho).mIsOut)
 					add((me.mFinding == 2) ? Say::CULPRIT : Say::CLEARED, me.mFindingWho);
 				else if (lies && mGame.hasRoles())
@@ -4093,6 +4106,12 @@ namespace n3ds
 				if (pick.mKind == Board::Pick::SWAP)
 				{
 					send(Command::SWAP, Say::NONE, pick.mIndex % 100, pick.mIndex / 100);
+					playSound(SFX_ACCEPT);
+					return;
+				}
+				if (pick.mKind == Board::Pick::GUESS)
+				{
+					send(Command::GUESS, Say::NONE, pick.mIndex % 100, pick.mIndex / 100);
 					playSound(SFX_ACCEPT);
 					return;
 				}
@@ -6023,6 +6042,7 @@ namespace n3ds
 					case Role::GUARDIAN:	hints.emplace_back("Y: Look after " + name, GREEN);  break;
 					case Role::MEDIC:		hints.emplace_back("Y: Shield " + name, GREEN);  break;
 					case Role::SHERIFF:		hints.emplace_back("Y: Arrest " + name + "?", RED);  break;
+					case Role::HUNTSMAN:	hints.emplace_back(me.mHasProof ? ("Y: Got you, " + name + "!") : ("Y: Keep an eye on " + name), me.mHasProof ? RED : GREEN);  break;
 					case Role::DETECTIVE:	hints.emplace_back((mGame.findCapsule(mMe) >= 0) ? std::string("Y: Look for clues") : ("Y: Was it " + name + "?"), GREEN);  break;
 					case Role::ENGINEER:	hints.emplace_back("Y: Fix it from here!", GREEN);  break;
 					case Role::GLITCH:		hints.emplace_back("SELECT: Hack " + name, PURPLE);  break;
@@ -6117,7 +6137,7 @@ namespace n3ds
 					const std::string left = getSeconds(me.mActiveTicks);
 					print((me.mLooksLike >= 0) ? ("You look like " + mNames[me.mLooksLike] + ": " + left) : (me.mRole == Role::PHANTOM || me.mRole == Role::SWOOPER) ? ("Invisible: " + left) : (me.mRole == Role::VETERAN) ? ("ON ALERT: " + left) : ("Too hot in here: " + left), GREEN);
 				}
-				else if (mGame.isBlocked(mMe) && me.mRole != Role::ENGINEER && me.mRole != Role::NOISEMAKER && me.mRole != Role::SWAPPER)
+				else if (mGame.isBlocked(mMe) && me.mRole != Role::ENGINEER && me.mRole != Role::NOISEMAKER && me.mRole != Role::SWAPPER && me.mRole != Role::VIGILANTE)
 					print(name + ": no radio", GRAY);
 				else
 				{
@@ -6134,6 +6154,11 @@ namespace n3ds
 						case Role::ENGINEER:	isUsed = (me.mUses <= 0);  what = isUsed ? "vents only" : "vents, repairs";  break;
 						case Role::VETERAN:		isUsed = (me.mUses <= 0);  what = isUsed ? std::string("too tired") : ("Y (" + std::to_string(me.mUses) + "x)");  break;
 						case Role::SHERIFF:		what = "Y next to one";  break;
+						case Role::VIGILANTE:	isUsed = (me.mUses <= 0);  what = isUsed ? "no more guesses" : "one guess";  break;
+						case Role::HUNTSMAN:
+							isUsed = (me.mPrey >= 0);
+							what = (me.mPrey < 0) ? std::string("Y next to one") : me.mHasProof ? ("ARREST " + mNames[me.mPrey] + "!") : (mNames[me.mPrey] + ", " + getSeconds(me.mPreyTicks));
+							break;
 						case Role::DETECTIVE:	what = (me.mFindingWho >= 0) ? ((me.mFinding == 2) ? ("it was " + mNames[me.mFindingWho] + "!") : ("not " + mNames[me.mFindingWho])) : (me.mScene >= 0) ? std::string("Y next to one") : std::string("find a capsule");  break;
 						case Role::GUARDIAN:	what = me.mIsOut ? "Y next to one" : "later on";  break;
 						case Role::GLITCH:		what = "SELECT, hack";  break;
@@ -6743,7 +6768,7 @@ namespace n3ds
 				text = (mCursor == mMe) ? std::string("That's you!") : ("Throw out " + mNames[mCursor] + "?");
 			drawer.printText(global::mOxyfontRegular, Recti(200, 194, 0, 10), text, 5, (me.mIsOut || hasVoted) ? withAlpha(BLUE, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
 			if (!me.mIsOut && !hasVoted)
-				drawer.printText(global::mOxyfontTiny, Recti(200, 209, 0, 8), mGame.canSwap(mMe) ? "YOU'RE THE SWAPPER: THE SWAP BUTTON IS DOWN THERE" : "TAP SOMEBODY BELOW, OR D-PAD AND A", 5, withAlpha(BLUE, alpha));
+				drawer.printText(global::mOxyfontTiny, Recti(200, 209, 0, 8), (mGame.getGuesser() == mMe) ? ("YOU SAY: " + mNames[mGame.getGuessed()] + " IS " + ((mGame.getGuess() == Game::Guess::SPY) ? "A SPY" : (mGame.getGuess() == Game::Guess::GLITCH) ? "THE GLITCH" : "THE JESTER")) : std::string(mGame.canSwap(mMe) ? "YOU'RE THE SWAPPER: THE SWAP BUTTON IS DOWN THERE" : mGame.canGuess(mMe) ? "YOU'RE THE VIGILANTE: GUESS SOMEBODY'S ROLE DOWN THERE" : "TAP SOMEBODY BELOW, OR D-PAD AND A"), 5, withAlpha(BLUE, alpha));
 		}
 
 		void Show::renderMeeting(float alpha)
@@ -6968,6 +6993,24 @@ namespace n3ds
 
 			if (mGame.getSwap(0) >= 0 && mGame.getSwap(1) >= 0 && mPhaseTime > 0.8f)
 				drawer.printText(global::mOxyfontTiny, Recti(200, 53, 0, 8), "A SWAPPER! THE VOTES FOR " + mNames[mGame.getSwap(0)] + " AND " + mNames[mGame.getSwap(1)] + " TRADE PLACES", 5, withAlpha(PURPLE, alpha));
+
+			if (mGame.getGuesser() >= 0 && mPhaseTime > 3.6f)
+			{
+				// Somebody has said what they are
+				const bool isRight = mGame.isGuessRight();
+				const int who = mGame.getGuessed();
+				const char* const what = (mGame.getGuess() == Game::Guess::SPY) ? "A SPY" : (mGame.getGuess() == Game::Guess::GLITCH) ? "THE GLITCH" : "THE JESTER";
+				const std::string text = isRight ? ("A VIGILANTE SAW THROUGH " + ((who == mMe) ? std::string("YOU") : mNames[who]) + ": " + what + "! OUT!") :
+												   (((mGame.getGuesser() == mMe) ? std::string("YOU") : mNames[mGame.getGuesser()]) + " GUESSED WRONG: " + mNames[who] + " IS NOT " + what + "!");
+				const float shown = std::min((mPhaseTime - 3.6f) * 4.0f, 1.0f) * alpha;
+				Font& font = (global::mOxyfontSmall.getWidth(text) > 340) ? global::mOxyfontTiny : global::mOxyfontSmall;
+				const int width = std::min(font.getWidth(text), 356);
+				const int left = 200 - (width + 34) / 2;
+				const int face = isRight ? who : mGame.getGuesser();
+				drawBox(drawer, Recti(left, 64, width + 34, 26), withAlpha(isRight ? GREEN : RED, shown), withAlpha(isRight ? 0x082810 : 0x300810, shown * 0.92f));
+				mArt.drawPortrait(mIsBadnik[face], mFigure[face], Recti(left + 2, 66, 22, 22), Color(1.0f, 1.0f, 1.0f, shown));
+				drawer.printText(font, Recti(left + 28, 73, 0, 10), text, 4, withAlpha(0xffffff, shown));
+			}
 
 			const float time = mPhaseTime - 1.6f;
 			if (mGame.isWawarioThrown())

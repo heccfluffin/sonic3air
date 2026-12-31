@@ -26,7 +26,7 @@ namespace n3ds
 			enum class Mode : uint8 { TEXT, MAP, NOTES, TALK, JOB, VOTE, SELECT, RAP, TRACKS };
 			struct Pick
 			{
-				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WAWARIO, MIX, WRONG, BOO, CHEER, EMOTE };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
+				enum Kind : uint8 { NONE, SWITCH, TAB, PHRASE, WHO, PLACE, BACK, SKIP, VOTE, QUICK, READY, SABOTAGE, DOOR, OTHER, SWAP, WAWARIO, MIX, WRONG, BOO, CHEER, EMOTE, GUESS };		// SABOTAGE: which one, DOOR: the room, SWAP: two of them, the first one + 100 * the second one
 				Kind mKind = NONE;
 				int mIndex = 0;
 			};
@@ -172,6 +172,8 @@ namespace n3ds
 			bool mChoosesSabotage = false;
 			bool mChoosesDoor = false;
 			bool mChoosesSwap = false;
+			int mGuess = 0;					// A "Game::Guess" that a vigilante is about to make
+			int getNumGuesses() const;
 			int mSwapWho = -1;
 			LittleGame::Controls mControls;
 			uint64 mLastState = 0;

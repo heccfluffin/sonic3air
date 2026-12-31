@@ -2251,6 +2251,8 @@ namespace n3ds
 							mMinds[k].mBodyRoom = -1;
 							if (mPlayers[k].mRole == Role::SHERIFF)
 								mPlayers[k].mSkillTicks = std::max(mPlayers[k].mSkillTicks, NEXT_COOLDOWN);
+							else if (mPlayers[k].mRole == Role::HUNTSMAN)
+								mPlayers[k].mSkillTicks = std::max(mPlayers[k].mSkillTicks, 14 * TICKS);		// Everybody's still in the hall, a head start is only fair
 						}
 						if (isWawarioAround() && mPhase == Phase::PLAYING && !mSetup.mIsHunt)
 							settleVisitor((float)getMap().mButtonX + 90.0f, getMap().mHall / getMap().mPerDeck);		// He's not done yet, until somebody votes him out
@@ -2763,6 +2765,8 @@ namespace n3ds
 			++mTotalCaptures;
 			const uint32_t captureTick = mTick;
 			lockUp(victim, spy, true);
+			if (mPhase == Phase::PLAYING)
+				expose(spy);
 			if (mPhase == Phase::PLAYING && !mCapsules.empty() && mCapsules.back().mTick == captureTick)
 			{
 				witness(spy);
@@ -2874,6 +2878,8 @@ namespace n3ds
 			player.mVent = (int8_t)vent;
 			player.mVentTicks = 0;
 			player.mSpeedX = 0.0f;
+			if (isHunter(spy))
+				expose(spy);
 			if (!player.mIsSpy)
 				player.mActiveTicks = 10 * TICKS;
 			addEvent(Event::VENT, spy);
@@ -3821,6 +3827,11 @@ namespace n3ds
 				case Role::SHERIFF:
 					// Not out of sight anymore, until it's clear
 					return !hasEscorted && isReady && goAfter(bot, find([&](int k) { return mind.mCertain[k] ? 2.0f : mind.mSuspicion[k]; }, 0.45f), 8 + (int)random(6));
+				case Role::HUNTSMAN:
+					// With proof, nothing else matters anymore. Without it, somebody who's a bit suspicious
+					if (player.mHasProof)
+						return goAfter(bot, find([&](int k) { return (k == player.mPrey) ? 2.0f : 0.0f; }, 0.45f), 14 + (int)random(6));
+					return !hasEscorted && isReady && player.mPrey < 0 && goAfter(bot, find([&](int k) { return mind.mSuspicion[k]; }, 0.25f), 6 + (int)random(6));
 				case Role::TRACKER:
 					return !hasEscorted && player.mTracks < 0 && goAfter(bot, find([&](int k) { return mind.mSuspicion[k]; }, 0.25f), 6 + (int)random(5));
 				case Role::DETECTIVE:
@@ -4980,6 +4991,9 @@ namespace n3ds
 			mHoldTicks = 0;
 			mHoldBudget = 60 * TICKS;
 			mSwap[0] = mSwap[1] = -1;
+			mGuessBy = mGuessWho = -1;
+			mGuess = Guess::NONE;
+			mIsGuessRight = false;
 			mRap = Rap();
 			mOpinions = 0;
 			mRapAt = (isWawarioAround() && !mSetup.mIsHunt && (random(10) < 3 || mSetup.mWantsRap)) ? (3 + (int)random(4)) : 0;
@@ -5353,6 +5367,14 @@ namespace n3ds
 						mSwap[1] = command.mPlace;
 					}
 					break;
+				case Command::GUESS:
+					if (canGuess(index) && hasWho && command.mWho != index && !mPlayers[command.mWho].mIsOut && command.mPlace > (int)Guess::NONE && command.mPlace < (int)Guess::NUM)
+					{
+						mGuessBy = index;
+						mGuessWho = command.mWho;
+						mGuess = (Guess)command.mPlace;
+					}
+					break;
 				case Command::VOTE:		vote(index, hasWho ? command.mWho : (command.mPlace == 1 && isWawarioAround()) ? WAWARIO_VOTE : SKIP_VOTE);  break;
 				case Command::READY:	if (mPhase == Phase::TALKING) setReady(index);  break;
 				case Command::FINISH:	if (mPhase == Phase::PLAYING) finishWork(index);  break;
@@ -5401,6 +5423,7 @@ namespace n3ds
 			add((uint32_t)mSabotage | ((uint32_t)mSabotageTicks << 4));
 			add((uint32_t)mLines.size() | ((uint32_t)mCapsules.size() << 16) | ((uint32_t)mBombs.size() << 24));
 			add((uint32_t)mDoorPause | ((uint32_t)(mCornered + 1) << 16) | ((uint32_t)(mSwap[0] + 1) << 21) | ((uint32_t)(mSwap[1] + 1) << 26));
+			add((uint32_t)(mGuessBy + 1) | ((uint32_t)(mGuessWho + 1) << 8) | ((uint32_t)mGuess << 16));
 			add((uint32_t)mVisitTicks | ((uint32_t)mVisitor.mStage << 14) | ((uint32_t)mVisitor.mGag << 17) | ((uint32_t)(mVisitor.mTarget + 1) << 21));
 			add((uint32_t)(mRap.mTrack + 1) | ((uint32_t)(mRap.mVictim + 1) << 6) | ((uint32_t)mRap.mTicks << 12) | ((uint32_t)mOpinions << 28));
 			add(mRap.mBoos ^ (mRap.mCheers << 7) ^ (mRap.mJeers << 13));
@@ -5423,6 +5446,7 @@ namespace n3ds
 					add((uint32_t)(mHoles[k].mRoom * 1000 + mHoles[k].mX));
 				add((uint32_t)player.mSkillTicks | ((uint32_t)player.mHackTicks << 14) | (player.mChecks ? 0x40000000u : 0) | (player.mHypnotized ? 0x80000000u : 0));
 				add((uint32_t)player.mHypnoTicks | ((uint32_t)(player.mMedic + 1) << 12) | ((uint32_t)(player.mSample + 1) << 17) | ((uint32_t)(player.mScene + 1) << 22));
+				add((uint32_t)player.mPreyTicks | ((uint32_t)(player.mPrey + 1) << 14) | (player.mHasProof ? 0x80000000u : 0));
 				for (size_t i = 0; i < mPlayers.size(); ++i)
 					addFloat(mMinds[k].mSuspicion[i]);
 			}
@@ -6222,6 +6246,14 @@ namespace n3ds
 					addLine(bot, trace, -1, way);
 					return;
 				}
+			}
+			if (player.mRole == Role::HUNTSMAN && player.mHasProof && !mPlayers[player.mPrey].mIsOut && !hasBeenSaid(Say::PROOF, bot))
+			{
+				// Caught red-handed, and everybody should know
+				mind.mAccuses = player.mPrey;
+				mind.mHeard[player.mPrey] |= (1u << bot);
+				addLine(bot, Say::PROOF, player.mPrey, -1);
+				return;
 			}
 			if (player.mRole == Role::DETECTIVE && player.mFindingWho >= 0 && player.mFindingWho != mind.mToldFinding && !mPlayers[player.mFindingWho].mIsOut)
 			{
@@ -9740,10 +9772,14 @@ namespace n3ds
 				if (!mPlayers[k].mIsOut && !mMinds[k].mHasNewStyle && (random(3) == 0 || mPlayers[k].mRole == Role::JESTER))
 					chooseStyle(k);					// Now for something else
 			}
+			chooseGuess();
 			setPhase(Phase::REVEAL);
 			addEvent(Event::THROWN, mThrown);
 			if (mThrown < 0)
+			{
+				resolveGuess();
 				return;
+			}
 			Player& thrown = mPlayers[mThrown];
 			thrown.mIsOut = true;
 			thrown.mOutTick = mTick;
@@ -9761,6 +9797,7 @@ namespace n3ds
 				lover.mWasThrown = isHunter(thrown.mLover) || isNeutral(thrown.mLover);
 				addEvent(Event::HEARTBREAK, thrown.mLover);
 			}
+			resolveGuess();
 
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{

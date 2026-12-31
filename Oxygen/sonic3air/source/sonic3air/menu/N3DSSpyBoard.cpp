@@ -77,6 +77,11 @@ namespace n3ds
 			}
 		}
 
+		int Board::getNumGuesses() const
+		{
+			return (nullptr != mGame && mGame->getNumPlayers() >= 7) ? (int)Game::Guess::NUM : 2;		// There's nobody else on a small ship
+		}
+
 		void Board::drawMark(int x, int y, int mark)
 		{
 			// Only liars get to see it: a green tick, a yellow dot, or a red "!"
@@ -121,6 +126,7 @@ namespace n3ds
 				mChoosesSabotage = mChoosesDoor = mShowsRole = false;
 			if (mMode != Mode::VOTE)
 			{
+				mGuess = 0;
 				mChoosesSwap = false;
 				mSwapWho = -1;
 			}
@@ -339,6 +345,8 @@ namespace n3ds
 				add(mHasVoted);
 				add(mWawario);
 				add(mChoosesSwap);
+				add(mGuess);
+				add(nullptr != mGame && mGame->canGuess(mMe));
 				add(mSwapWho);
 				add(nullptr != mGame && mGame->canSwap(mMe));
 				for (int k = 0; nullptr != mGame && k < mGame->getNumPlayers(); ++k)
@@ -629,6 +637,37 @@ namespace n3ds
 				chooseOnMap(x, y);
 				return;
 			}
+			if (mMode == Mode::VOTE && nullptr != mGame && mGame->canGuess(mMe))
+			{
+				// One tap after another: a spy, the Glitch, the Jester, and back again
+				if (y < 30)
+				{
+					if (x >= 238)
+					{
+						mGuess = (mGuess + 1) % getNumGuesses();
+						mPick.mKind = Pick::SWITCH;
+					}
+					return;
+				}
+				if (mGuess != 0)
+				{
+					for (int k = 0; k < mGame->getNumPlayers(); ++k)
+					{
+						if (!getVoteRect(k).contains(Vec2i(x, y)))
+							continue;
+						if (mGame->getPlayer(k).mIsOut || k == mMe)
+						{
+							mPick.mKind = Pick::WRONG;
+							continue;
+						}
+						mPick.mKind = Pick::GUESS;
+						mPick.mIndex = k + 100 * mGuess;
+						mGuess = 0;
+						break;
+					}
+					return;
+				}
+			}
 			if (mMode == Mode::VOTE && nullptr != mGame && mGame->canSwap(mMe))
 			{
 				// Whoever can swap two of them may do that before or after their own vote
@@ -785,9 +824,10 @@ namespace n3ds
 			const bool isPlaying = (mMode == Mode::MAP && nullptr != mGame && mGame->getNumPlayers() > 0 && !mGame->getPlayer(mMe).mChecks);
 			const bool hasOther = canEmote() || (isPlaying && !mOtherLabel.empty());
 			const bool canSwap = (mMode == Mode::VOTE && nullptr != mGame && mGame->canSwap(mMe));
+			const bool canGuess = (mMode == Mode::VOTE && nullptr != mGame && mGame->canGuess(mMe));
 			const bool hasRole = isPlaying && !mRole.empty() && !isEmoting();
 			const int titleX = hasRole ? 52 : 6;
-			const Recti title(titleX, 5, canSwap ? 228 : (canEmote() && (!isPlaying || isEmoting())) ? 220 : isPlaying ? (308 - (hasSabotage() ? 88 : 0) - (hasOther ? 88 : 0) + 6 - titleX) : !hasButton ? 308 : (mMode == Mode::TALK) ? 164 : 228, 22);
+			const Recti title(titleX, 5, (canSwap || canGuess) ? 228 : (canEmote() && (!isPlaying || isEmoting())) ? 220 : isPlaying ? (308 - (hasSabotage() ? 88 : 0) - (hasOther ? 88 : 0) + 6 - titleX) : !hasButton ? 308 : (mMode == Mode::TALK) ? 164 : 228, 22);
 			if (hasRole)
 			{
 				const Recti role(6, 5, 42, 22);
@@ -803,7 +843,14 @@ namespace n3ds
 				mCanvas.drawText(global::mOxyfontTiny, Recti(title.x + 5, title.y + 10, title.width - 10, 9), shorten(global::mOxyfontTiny, mSentence, title.width - 12), 5, rgb(0xffffff));
 			}
 			else
-				mCanvas.drawLabel(title, isEmoting() ? std::string("ONLY FLICKIES CAN SEE IT") : mChoosesDoor ? std::string("TAP A ROOM TO SHUT IT") : mChoosesSwap ? ((mSwapWho >= 0) ? ("SWAP " + mNames[mSwapWho] + " WITH...") : std::string("SWAP WHOSE VOTES?")) : mTitle, rgb(0xffffff));
+				mCanvas.drawLabel(title, isEmoting() ? std::string("ONLY FLICKIES CAN SEE IT") : mChoosesDoor ? std::string("TAP A ROOM TO SHUT IT") : mChoosesSwap ? ((mSwapWho >= 0) ? ("SWAP " + mNames[mSwapWho] + " WITH...") : std::string("SWAP WHOSE VOTES?")) :
+								  (canGuess && mGuess != 0) ? std::string((mGuess == 1) ? "WHO IS A SPY?  WRONG: YOU GO" : (mGuess == 2) ? "WHO IS THE GLITCH?" : "WHO IS THE JESTER?") : mTitle, rgb(0xffffff));
+			if (canGuess)
+			{
+				const Recti guess(238, 5, 76, 22);
+				mCanvas.drawPanel(guess, (mGuess != 0) ? rgb(0xff6050) : rgb(0xd880ff), 120);
+				mCanvas.drawLabel(guess, (mGuess == 0) ? "GUESS" : (mGuess + 1 < getNumGuesses()) ? ((mGuess == 1) ? "GLITCH?" : "JESTER?") : "BACK", rgb(0xffffff));
+			}
 			if (canSwap)
 			{
 				const Recti swap(238, 5, 76, 22);

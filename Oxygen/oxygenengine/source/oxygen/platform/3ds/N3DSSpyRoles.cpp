@@ -27,6 +27,7 @@ namespace n3ds
 			const int HACK_TICKS = 12 * TICKS;
 			const int HYPNO_TICKS = 22 * TICKS;
 			const int ALERT_TICKS = 8 * TICKS;
+			const int PREY_TICKS = 30 * TICKS;
 
 			bool isAccusing(Say say)
 			{
@@ -39,7 +40,7 @@ namespace n3ds
 		{
 			static const char* const NAMES[(int)Role::_NUM] =
 			{
-				"Crew Member", "Noisemaker", "Engineer", "Tracker", "Scientist", "Guardian", "Medic", "Sheriff", "Veteran", "Swapper", "Detective",
+				"Crew Member", "Noisemaker", "Engineer", "Tracker", "Scientist", "Guardian", "Medic", "Sheriff", "Veteran", "Swapper", "Detective", "Hunter", "Vigilante",
 				"Jester", "Glitch",
 				"Shapeshifter", "Phantom", "Morphling", "Swooper", "Bomber", "Escapist", "Hypnotist", "Janitor", "Viper"
 			};
@@ -153,7 +154,7 @@ namespace n3ds
 
 			for (Player& player : mPlayers)
 			{
-				player.mSkillTicks = isSpyRole(player.mRole) ? (14 * TICKS) : (player.mRole == Role::SHERIFF) ? (20 * TICKS) : (4 * TICKS);
+				player.mSkillTicks = isSpyRole(player.mRole) ? (14 * TICKS) : (player.mRole == Role::SHERIFF || player.mRole == Role::HUNTSMAN) ? (20 * TICKS) : (4 * TICKS);
 				player.mOtherTicks = 12 * TICKS;
 				player.mUses = (player.mRole == Role::VETERAN) ? 3 : 1;
 			}
@@ -258,7 +259,7 @@ namespace n3ds
 				if (distance > bestDistance)
 					continue;
 				if ((player.mRole == Role::GUARDIAN && other.mShieldTicks > 0) || (player.mRole == Role::HYPNOTIST && (other.mIsSpy || other.mHypnotized)) || (player.mRole == Role::GLITCH && other.mHackTicks > 0) ||
-					(player.mRole == Role::MEDIC && other.mMedic >= 0) || !canSee(index, k))
+					(player.mRole == Role::MEDIC && other.mMedic >= 0) || (player.mRole == Role::HUNTSMAN && player.mHasProof && k != player.mPrey) || !canSee(index, k))
 					continue;
 				best = k;
 				bestDistance = distance;
@@ -285,6 +286,7 @@ namespace n3ds
 				case Role::SCIENTIST:		return true;
 				case Role::MEDIC:			return player.mUses > 0 && getSkillTarget(index) >= 0;
 				case Role::VETERAN:			return player.mUses > 0;
+				case Role::HUNTSMAN:		return (player.mPreyTicks == 0 || player.mHasProof) && getSkillTarget(index) >= 0;
 				case Role::SHERIFF:
 				case Role::GLITCH:			return getSkillTarget(index) >= 0;
 				case Role::DETECTIVE:		return findCapsule(index) >= 0 || (player.mScene >= 0 && getSkillTarget(index) >= 0);
@@ -329,6 +331,83 @@ namespace n3ds
 			mPlayers[index].mActiveTicks = ticks;
 		}
 
+		void Game::expose(int index)
+		{
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				Player& player = mPlayers[k];
+				if (player.mRole != Role::HUNTSMAN || player.mIsOut || player.mPrey != index || player.mHasProof || player.mPreyTicks == 0)
+					continue;
+				player.mHasProof = true;
+				player.mSkillTicks = std::max(TICKS, 14 * TICKS - mPhaseTicks);		// Not while everybody's still leaving the hall
+				addEvent(Event::PREY, k);
+				if (!player.mIsHuman)
+				{
+					mMinds[k].mCertain[index] = true;
+					suspect(k, index, 1.0f);
+				}
+			}
+		}
+
+		bool Game::isGuess(int player, Guess guess) const
+		{
+			const Role role = mPlayers[player].mRole;
+			return (role == Role::JESTER) ? (guess == Guess::JESTER) : (role == Role::GLITCH) ? (guess == Guess::GLITCH) : (mPlayers[player].mIsSpy && guess == Guess::SPY);
+		}
+
+		void Game::chooseGuess()
+		{
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				if (mPlayers[k].mIsHuman || !canGuess(k))
+					continue;
+				// Only somebody who won't go anyway, and only if there's hardly any doubt left
+				const Mind& mind = mMinds[k];
+				int best = -1;
+				for (int i = 0; i < getNumPlayers(); ++i)
+				{
+					if (i == k || i == mThrown || mPlayers[i].mIsOut || mPlayers[k].mLover == i)
+						continue;
+					const float value = mind.mSuspicion[i] + (mind.mCertain[i] ? 1.0f : 0.0f);
+					if (value > ((best < 0) ? 0.82f : (mind.mSuspicion[best] + (mind.mCertain[best] ? 1.0f : 0.0f))))
+						best = i;
+				}
+				if (best < 0)
+					continue;
+				int spies = 0;
+				for (int i = 0; i < getNumPlayers(); ++i)
+					spies += (mPlayers[i].mIsSpy && !isNeutral(i) && !mPlayers[i].mIsOut && i != mThrown) ? 1 : 0;
+				mGuessBy = k;
+				mGuessWho = best;
+				mGuess = (spies == 0) ? Guess::GLITCH : Guess::SPY;			// Everybody knows how many there were
+			}
+		}
+
+		void Game::resolveGuess()
+		{
+			if (mGuessBy < 0)
+				return;
+			mIsGuessRight = isGuess(mGuessWho, mGuess);
+			if (mPlayers[mGuessWho].mIsOut || (mPlayers[mGuessBy].mIsOut && !mIsGuessRight))
+			{
+				mGuessBy = -1;				// That one has to go anyway. Those who are thrown out in the same vote may still be right, as the last thing they do
+				return;
+			}
+			--mPlayers[mGuessBy].mUses;
+			int who = mIsGuessRight ? mGuessWho : mGuessBy;
+			addEvent(Event::GUESSED, who);
+			while (who >= 0 && !mPlayers[who].mIsOut)
+			{
+				Player& player = mPlayers[who];
+				player.mIsOut = true;
+				player.mOutTick = mTick;
+				player.mWasThrown = isHunter(who) || isNeutral(who);
+				who = player.mLover;
+				if (who >= 0 && !mPlayers[who].mIsOut)
+					addEvent(Event::HEARTBREAK, who);
+			}
+		}
+
 		bool Game::meetsVeteran(int index, int target)
 		{
 			if (mPlayers[target].mRole != Role::VETERAN || mPlayers[target].mActiveTicks == 0)
@@ -363,6 +442,8 @@ namespace n3ds
 				}
 				return others.empty() ? -1 : others[random((uint32_t)others.size())];
 			};
+			if (isHunter(index) && player.mRole != Role::MORPHLING)
+				expose(index);
 			switch (player.mRole)
 			{
 				case Role::ENGINEER:
@@ -413,6 +494,25 @@ namespace n3ds
 					lockUp(isRight ? target : index, isRight ? index : -1, !isRight);
 					return;
 				}
+				case Role::HUNTSMAN:
+					touch();
+					if (player.mHasProof)
+					{
+						// No doubt about it
+						if (meetsVeteran(index, target))
+							return;
+						player.mHasProof = false;
+						player.mPrey = -1;
+						player.mPreyTicks = 0;
+						player.mSkillTicks = 25 * TICKS;
+						addEvent(Event::ARREST, target);
+						lockUp(target, index, false);
+						return;
+					}
+					player.mPrey = (int8_t)target;
+					player.mPreyTicks = PREY_TICKS;
+					player.mSkillTicks = PREY_TICKS + 6 * TICKS;
+					break;
 				case Role::DETECTIVE:
 				{
 					const int capsule = findCapsule(index);
@@ -590,6 +690,14 @@ namespace n3ds
 			player.mShieldTicks = std::max(player.mShieldTicks - 1, 0);
 			player.mHackTicks = std::max(player.mHackTicks - 1, 0);
 			player.mHypnoTicks = std::max(player.mHypnoTicks - 1, 0);
+			player.mPreyTicks = std::max(player.mPreyTicks - 1, 0);
+			if (player.mPrey >= 0 && ((player.mPreyTicks == 0 && !player.mHasProof) || mPlayers[player.mPrey].mIsOut))
+			{
+				player.mPrey = -1;
+				player.mPreyTicks = 0;
+				player.mHasProof = false;
+				player.mSkillTicks = std::min(player.mSkillTicks, 6 * TICKS);
+			}
 			if (player.mActiveTicks > 0 && --player.mActiveTicks == 0)
 			{
 				player.mLooksLike = -1;
@@ -668,6 +776,7 @@ namespace n3ds
 				case Role::MEDIC:			uses = (suspicion < 0.30f && random(isKnown ? 2 : (suspicion < 0.12f) ? 6 : 14) == 0);  break;
 				case Role::VETERAN:			uses = (seenBy == 1 && random((worst > 0.3f) ? 3 : 16) == 0);  break;
 				case Role::SHERIFF:			uses = (player.mLover != target && (suspicion > ((countActive(false) <= 5) ? 0.48f : 0.54f) || (target >= 0 && mind.mCertain[getLook(index, target)])));  break;
+				case Role::HUNTSMAN:		uses = player.mHasProof || (suspicion > 0.33f) || (target >= 0 && isLater && random(14) == 0);  break;
 				case Role::DETECTIVE:		uses = (findCapsule(index) >= 0 || random((suspicion > 0.25f) ? 2 : 9) == 0);  break;
 				case Role::GLITCH:			uses = (random((player.mCooldown < 3 * TICKS && seenBy <= 1) ? 2 : isKnown ? 3 : 10) == 0);  break;		// Best right before it happens, or somebody who knows too much
 				case Role::SHAPESHIFTER:	uses = (seenBy == 0 && (mind.mPlan == Plan::FLEE || (player.mCooldown < 6 * TICKS && random(5) == 0)));  break;

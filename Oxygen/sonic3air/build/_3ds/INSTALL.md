@@ -361,7 +361,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   only see the job, so somebody may well sneak up on you. The panel on the wall (vitals) tells who's still free.
   With **special roles** (can be turned off in the lobby), some of you can do more, with **Y** or **SELECT**; the game tells you how when the round starts. Lots of them
   are inspired by [Town of Us](https://github.com/eDonnes124/Town-Of-Us-R), a mod for Among Us.
-  The crew: Engineer, Medic, Noisemaker, Sheriff, Veteran, Tracker, Swapper, Detective, Scientist, Guardian. The spies: Morphling, Shapeshifter, Swooper, Phantom, Bomber,
+  The crew: Engineer, Medic, Noisemaker, Sheriff, Veteran, Tracker, Swapper, Detective, Scientist, Guardian, Hunter, Vigilante. The spies: Morphling, Shapeshifter, Swooper, Phantom, Bomber,
   Escapist, Hypnotist, Janitor, Viper. On nobody's side: the Jester (wants to be thrown out) and the Glitch (wants to be the last one). On top of that, somebody
   can be a Lover, Bait, Giant, Mini, Shy, a Tiebreaker, have a sixth sense, or call a meeting from anywhere (Button Barry).
   Rarely, a visitor drops in whom nobody has invited. His name is Wawario. He chooses somebody, and then he does something to them.

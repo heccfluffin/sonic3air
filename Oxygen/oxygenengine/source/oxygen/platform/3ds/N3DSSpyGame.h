@@ -202,6 +202,8 @@ namespace n3ds
 			VETERAN,			// On alert, nobody should come too close
 			SWAPPER,			// Swaps the votes of two of them
 			DETECTIVE,			// Inspects a capsule, and then finds out if somebody did it
+			HUNTSMAN,			// "Hunter": follows the tracks of somebody for a while. If they do anything a spy would, the hunter may arrest them
+			VIGILANTE,			// Once, in a vote: says what somebody really is. If it's wrong, they're the one who has to go
 			// On nobody's side
 			JESTER,				// Wins if they get thrown out
 			GLITCH,				// Wants to be the last one. Locks up everybody, hacks them, and looks like somebody else
@@ -217,7 +219,7 @@ namespace n3ds
 			VIPER,				// Their capsules melt after a while
 			_NUM
 		};
-		static const int NUM_CREW_ROLES = 10;
+		static const int NUM_CREW_ROLES = 12;
 		static const int NUM_SPY_ROLES = 9;
 
 		// On top of it, whatever somebody's role is. From Town of Us, too
@@ -673,6 +675,9 @@ namespace n3ds
 			uint32_t mTraceTick = 0;	// When it happened
 			int8_t mFinding = 0;		// Of the last one they've examined: 1 innocent, 2 it was them
 			int8_t mFindingWho = -1;
+			int8_t mPrey = -1;			// Of a hunter
+			int mPreyTicks = 0;
+			bool mHasProof = false;		// Has seen them do it
 			bool mHypnotized = false;
 			int mHypnoTicks = 0;		// Can't tell who's who
 			int mHackTicks = 0;			// Can't do anything but walk
@@ -753,7 +758,7 @@ namespace n3ds
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
 		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED, LEVER,
 			RIDE, RIDE_ENDS, ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED, VISIT, VISITED, VISITOR_LEAVES, LAUNCHED,
-			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS, RAP, BOOED, VERDICT, RAP_ENDS, JOB_HALF };
+			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS, RAP, BOOED, VERDICT, RAP_ENDS, JOB_HALF, PREY, GUESSED };
 		struct EventInfo { Event mEvent; int mWho; };
 		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS, JESTER, GLITCH, LOVERS, ALL_FOUND, STILL_HIDDEN, _NUM };
 
@@ -820,7 +825,7 @@ namespace n3ds
 		// What humans do besides walking around. With several consoles, it has to happen in the same tick on all of them
 		struct Command
 		{
-			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, THINK, SWAP, BOO, CHEER, EMOTE, NUM_KINDS };	// LEAVE: a CPU takes over. THINK: is looking for the right words, so it isn't over yet. SWAP: the votes of these two (who, place). BOO, CHEER: what they think of the rapping, and enough of it if everybody boos. EMOTE: a face for the other Flickies (place)
+			enum Kind : uint8_t { NONE = 0, SAY, VOTE, READY, FINISH, CANCEL, LEAVE, THINK, SWAP, BOO, CHEER, EMOTE, GUESS, NUM_KINDS };	// LEAVE: a CPU takes over. THINK: is looking for the right words, so it isn't over yet. SWAP: the votes of these two (who, place). BOO, CHEER: what they think of the rapping, and enough of it if everybody boos. EMOTE: a face for the other Flickies (place). GUESS: what somebody (who) really is (place: a "Guess")
 			uint8_t mKind = NONE;
 			Say mSay = Say::NONE;
 			int8_t mWho = -1;
@@ -956,6 +961,15 @@ namespace n3ds
 			bool isShowdown() const						{ return mCornered >= 0 && hasBeenSaid(Say::ALLWRONG, mCornered); }
 			bool canSwap(int player) const				{ return mPhase == Phase::VOTING && mPlayers[player].mRole == Role::SWAPPER && !mPlayers[player].mIsOut && mSwap[0] < 0; }
 			int getSwap(int index) const				{ return mSwap[index]; }
+
+			// What a vigilante says. It comes to light with the votes
+			enum class Guess : uint8_t { NONE = 0, SPY, GLITCH, JESTER, NUM };
+			bool canGuess(int player) const				{ return mPhase == Phase::VOTING && mPlayers[player].mRole == Role::VIGILANTE && !mPlayers[player].mIsOut && mPlayers[player].mUses > 0 && mGuessBy < 0; }
+			int getGuesser() const						{ return mGuessBy; }
+			int getGuessed() const						{ return mGuessWho; }
+			Guess getGuess() const						{ return mGuess; }
+			bool isGuessRight() const					{ return mIsGuessRight; }
+			bool isGuess(int player, Guess guess) const;
 			int getClue() const							{ return mClue; }			// Who did it, if a medic has reported a capsule that isn't old
 			int getClueAge() const						{ return mClueAge; }
 			bool canUseSkill(int player) const;
@@ -1402,6 +1416,13 @@ namespace n3ds
 			int chooseOther(int bot, int best, float certainty);
 			int mDoorPause = 0;
 			int mSwap[2] = { -1, -1 };
+			int mGuessBy = -1;
+			int mGuessWho = -1;
+			Guess mGuess = Guess::NONE;
+			bool mIsGuessRight = false;
+			void chooseGuess();						// Those of the CPUs
+			void resolveGuess();
+			void expose(int index);					// Did something that only a spy does
 			int mWinner = -1;						// If it's nobody's side
 			int mClue = -1;
 			int mClueAge = 0;

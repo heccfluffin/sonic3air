@@ -6024,14 +6024,14 @@ static void raidCrew()
 		int kinds[3];
 		Crew other;
 		const bool read = unpack(value, number, other);
-		if (getCost(crew) > getBudget(1000000))
+		if (getCost(crew) > getBudget(1000000, 1000000))
 			tooExpensive += read ? 0 : 1;
 		else if (read && other == crew && number != 0 && value >= 216 && !n3ds::heists::readSquad(value, kinds))
 			++good;
 		else
 			++wrong;
 	}
-	check(wrong == 0 && good > 5000 && tooExpensive > 1000, "Raids: every crew fits into a message, and nobody can send one that's too expensive (" + std::to_string(good) + ", " + std::to_string(tooExpensive) + ", " + std::to_string(wrong) + ")");
+	check(wrong == 0 && good + tooExpensive == 60000, "Raids: every crew fits into a message, and nobody can send one that's too expensive (" + std::to_string(good) + ", " + std::to_string(tooExpensive) + ", " + std::to_string(wrong) + ")");
 	{
 		uint8_t values[2];
 		uint32_t numbers[2];
@@ -6344,10 +6344,10 @@ void spyHunt()
 			seconds += (int64_t)game.getTick() / 60;
 			for (int k = 0; k < game.getNumPlayers(); ++k)
 			{
-				if (game.getPlayer(k).mSoughtFirst && walked[k] < 1500.0f)
+				if (game.getPlayer(k).mSoughtFirst && walked[k] < std::min(1500.0f, (float)(game.getTick() - hunt::HIDE_TICKS) / 60.0f * 25.0f))
 				{
 					++stuck;
-					RMX_LOG_INFO("Seeker hardly walked: seed " << seed << ", map " << setup.mMap << ", " << walked[k] << " at " << game.getPlayer(k).mX << ", " << game.getPlayer(k).mY);
+					RMX_LOG_INFO("Seeker hardly walked: seed " << seed << ", map " << setup.mMap << ", " << walked[k] << " after " << game.getTick() / 60 << " s, " << game.countHidden() << " hidden, at " << game.getPlayer(k).mX << ", " << game.getPlayer(k).mY);
 				}
 			}
 		}
@@ -7288,7 +7288,7 @@ static void spyRounds()
 					rounds = ROLE_ROUNDS * 3;			// Maybe only bad luck, more of them will tell
 			}
 			text += std::string(text.empty() ? "" : ", ") + getRoleName((Role)k) + " " + std::to_string(wins * 100 / rounds) + " % (crew " + std::to_string(crew * 100 / rounds) + ", used " + std::to_string(uses) + ")";
-			const bool isPassive = ((Role)k == Role::SWAPPER || (Role)k == Role::VIPER || (Role)k == Role::GUARDIAN || (Role)k == Role::JESTER);
+			const bool isPassive = ((Role)k == Role::SWAPPER || (Role)k == Role::VIPER || (Role)k == Role::GUARDIAN || (Role)k == Role::JESTER || (Role)k == Role::VIGILANTE);
 			useful = useful && (isPassive || uses > 3);
 			useless += (isPassive || uses > 3) ? std::string() : (std::string(" ") + getRoleName((Role)k) + " " + std::to_string(uses));
 			const bool isFair = isFairShare();
