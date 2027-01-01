@@ -6127,7 +6127,8 @@ static void taxDay()
 
 	// Somebody good at it, with the reactions of a human; somebody who only presses everything; and somebody who does nothing
 	int solved[3] = { 0, 0, 0 }, forms[3] = { 0, 0, 0 }, failedKind[(int)Kind::_NUM] = { 0 }, seen[(int)Kind::_NUM] = { 0 };
-	bool endsInTime = true, sameTwice = false, sumsRight = true, goldIsSafe = true;
+	bool endsInTime = true, sameTwice = false, sumsRight = true, goldIsSafe = true, endsRight = true;
+	int endings[3][3] = {};
 	const int ROUNDS = 60;
 	for (int who = 0; who < 3; ++who)
 	{
@@ -6201,6 +6202,8 @@ static void taxDay()
 			endsInTime = endsInTime && ticks == OFFICE_TICKS + TALLY_TICKS;
 			solved[who] += office.mSolved;
 			forms[who] += office.mForm;
+			++endings[who][(int)office.mEnding];
+			endsRight = endsRight && (office.mEnding == Office::Ending::LAZY) == (office.mSolved < ENOUGH_FORMS);
 			check(office.getRings() <= MAX_RINGS, "not too many rings");
 		}
 	}
@@ -6208,6 +6211,10 @@ static void taxDay()
 	for (int count : failedKind)
 		std::cout << " " << count;
 	std::cout << std::endl;
+	std::cout << "      good: through the door " << endings[0][(int)Office::Ending::DOOR] << ", window because he feels like it " << endings[0][(int)Office::Ending::MOOD] << ", because of too few " << endings[0][(int)Office::Ending::LAZY] << std::endl;
+	check(endsRight, "whoever does too few forms leaves through the window, and nobody else for that reason");
+	check(endings[2][(int)Office::Ending::LAZY] == ROUNDS, "above all whoever does nothing");
+	check(endings[0][(int)Office::Ending::MOOD] > ROUNDS / 4 && endings[0][(int)Office::Ending::DOOR] > ROUNDS / 4, "and about half of the good ones, because he feels like it");
 	check(endsInTime, "two minutes of taxes are two minutes, then he counts");
 	check(!sameTwice, "never the same kind twice in a row");
 	check(*std::min_element(std::begin(seen), std::end(seen)) > ROUNDS * 2, "every kind of form gets its turn");

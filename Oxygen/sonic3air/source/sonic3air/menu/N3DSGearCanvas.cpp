@@ -760,6 +760,24 @@ namespace n3ds
 					"................",
 					"................"
 				},
+				{	// PRANK_WAWARIO_WINDOW: it was closed
+					"................",
+					".YYYYYYYYYYYYY..",
+					".YKKKKKKKKKKKY..",
+					".YKWBBBKBBBWKY..",
+					".YKBBBBBBBWWKY..",
+					".YKBBKBBBBKBKY..",
+					".YKBWKBBKBBBKY..",
+					".YKKBBBBBBKKKY..",
+					".YKBBKBBBBBBKY..",
+					".YKBWWKBBKWBKY..",
+					".YKWWBBKBBWWKY..",
+					".YKKKKKKKKKKKY..",
+					".YYYYYYYYYYYYY.K",
+					"..WK...KW...KWK.",
+					".KWWK..WWK...K..",
+					"................"
+				},
 				{	// PARTNER: two are more fun
 					"................",
 					"...KKKK.........",

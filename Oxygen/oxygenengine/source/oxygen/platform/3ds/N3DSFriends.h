@@ -112,11 +112,13 @@ namespace n3ds
 			PRANK_KICK,			// He kicks them into a special stage, and from there into Wawario Land. Only known since b169. The news have no room for more than that
 			NUM_PRANKS,
 			SHOWN_WAWARIO_BOSS = NUM_PRANKS,	// Only on the prank page: it's sent as PRANK_WAWARIO with a job of its own, WAWARIO_BOSS_JOB
-			SHOWN_WAWARIO_TAXES					// The same, with WAWARIO_TAXES_JOB
+			SHOWN_WAWARIO_TAXES,				// The same, with WAWARIO_TAXES_JOB
+			SHOWN_WAWARIO_WINDOW				// And with WAWARIO_WINDOW_JOB
 		};
 		static const uint8_t WAWARIO_BOSS_JOB = 20;		// He waits for the boss, and takes over
 		static const uint8_t WAWARIO_TAXES_JOB = 21;	// Somebody has to do them. Builds from before that take it for one of his usual visits
-		static const uint16_t WAWARIO_TAXES_BUILD = 177;
+		static const uint8_t WAWARIO_WINDOW_JOB = 22;	// He's brought one along
+		static const uint16_t WAWARIO_TAXES_BUILD = 177;	// Both of them
 
 		// How a prank went, for whoever sent it
 		enum class PrankResult : uint8_t

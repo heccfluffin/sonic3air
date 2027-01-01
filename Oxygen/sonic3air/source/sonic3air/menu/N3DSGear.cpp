@@ -1067,7 +1067,7 @@ namespace n3ds
 						{ "TRAPS",	  "Traps! Best for people in a hurry.",				rgb(0xf04838), { PRANK_BANANA, PRANK_VINES, PRANK_SPRINGS, PRANK_WEIGHT, PRANK_HAND, PRANK_STRIKE } },
 						{ "VISITS",	  "Somebody comes by. Or many somebodies.",			rgb(0x40d070), { PRANK_VISIT, PRANK_BOUNCE, PRANK_KNUCKLES, PRANK_TIMBER, PRANK_BADNIKS, PRANK_BEES } },
 						{ "MAGIC",	  "Changes them, or where they are.",				rgb(0xb060f0), { PRANK_SHRINK, PRANK_SWAP, PRANK_BUTTONS, PRANK_RAIN, PRANK_WARP, PRANK_BANISH } },
-						{ "WA?!",	  "You've met him. Now it's their turn.",			rgb(0xe0d020), { PRANK_WAWARIO, PRANK_KICK, SHOWN_WAWARIO_BOSS, SHOWN_WAWARIO_TAXES, -1, -1 } }
+						{ "WA?!",	  "You've met him. Now it's their turn.",			rgb(0xe0d020), { PRANK_WAWARIO, PRANK_KICK, SHOWN_WAWARIO_BOSS, SHOWN_WAWARIO_TAXES, SHOWN_WAWARIO_WINDOW, -1 } }
 					};
 					static_assert(NUM_PRANKS == 32, "Each prank needs a group");
 					return GROUPS[index];
@@ -1872,12 +1872,12 @@ namespace n3ds
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
 							}
-							if (index == friends::SHOWN_WAWARIO_TAXES && nullptr != other && other->mNote.mBuild < friends::WAWARIO_TAXES_BUILD && other->mNote.mBuild != (uint16)updater::getOwnBuild())
+							if ((index == friends::SHOWN_WAWARIO_TAXES || index == friends::SHOWN_WAWARIO_WINDOW) && nullptr != other && other->mNote.mBuild < friends::WAWARIO_TAXES_BUILD && other->mNote.mBuild != (uint16)updater::getOwnBuild())
 							{
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
 							}
-							const uint8 job = (index == friends::SHOWN_WAWARIO_BOSS) ? friends::WAWARIO_BOSS_JOB : (index == friends::SHOWN_WAWARIO_TAXES) ? friends::WAWARIO_TAXES_JOB : 0;
+							const uint8 job = (index == friends::SHOWN_WAWARIO_BOSS) ? friends::WAWARIO_BOSS_JOB : (index == friends::SHOWN_WAWARIO_TAXES) ? friends::WAWARIO_TAXES_JOB : (index == friends::SHOWN_WAWARIO_WINDOW) ? friends::WAWARIO_WINDOW_JOB : 0;
 							if (job != 0)
 								index = friends::PRANK_WAWARIO;
 							const uint64 wait = friends::getPrankWait(target, (uint8)index);
@@ -3377,7 +3377,7 @@ namespace n3ds
 						const bool golden = friends::isGolden(sent.mPrank, sent.mJob);
 						if (golden)
 							mDraw.drawPanel(Recti(RADAR_RECT.x + 4, y + 3, 20, 20), rgb(0xffc820), 120, 5);
-						mDraw.drawIcon((sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_BOSS_JOB) ? Icon::PRANK_WAWARIO_BOSS : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_TAXES_JOB) ? Icon::PRANK_WAWARIO_TAXES : (Icon)((int)Icon::PRANK_BOX + sent.mPrank), RADAR_RECT.x + 6, y + 5, (sent.mState == State::DODGED || sent.mState == State::LOST) ? 110 : 256);
+						mDraw.drawIcon((sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_BOSS_JOB) ? Icon::PRANK_WAWARIO_BOSS : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_TAXES_JOB) ? Icon::PRANK_WAWARIO_TAXES : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_WINDOW_JOB) ? Icon::PRANK_WAWARIO_WINDOW : (Icon)((int)Icon::PRANK_BOX + sent.mPrank), RADAR_RECT.x + 6, y + 5, (sent.mState == State::DODGED || sent.mState == State::LOST) ? 110 : 256);
 						static const char* const TEXTS[] = { "flying", "there! Any second...", "waits for a level", "GOT THEM! Hehe", "they dodged it!", "got lost", "arrived!" };
 						const uint32 COLORS[] = { rgb(0xffe060), rgb(0x60e0ff), rgb(0xffa040), rgb(0x60ff90), rgb(0xa0a8b8), rgb(0xff6050), rgb(0x60ff90) };
 						std::string text = TEXTS[(int)sent.mState];

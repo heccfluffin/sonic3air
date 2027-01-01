@@ -25,6 +25,7 @@ namespace n3ds
 		static const int TALLY_TICKS = 400;
 		static const int RINGS_PER_FORM = 10;			// What's in it for whoever did the work
 		static const int MAX_RINGS = 100;
+		static const int ENOUGH_FORMS = 10;			// Everything below that is an insult
 
 		enum class Kind : uint8_t
 		{
@@ -88,6 +89,10 @@ namespace n3ds
 			int mLimit = 0;						// For this form
 			uint32_t mEvents = 0;				// Of the last update
 			uint32_t mRandom = 1;
+
+			// How they leave: through the door, or through the window. That's for not enough forms, or just because he feels like it
+			enum class Ending : uint8_t { DOOR, LAZY, MOOD };
+			Ending mEnding = Ending::DOOR;		// Known once it's over
 
 			Kind mKind = Kind::STAMP;
 			int mForm = 0;						// Number of the form, from 1 on
@@ -161,7 +166,7 @@ namespace n3ds
 		const char* getTitle(Kind kind, int index);
 
 		// What he has to say about it
-		enum class Talk : uint8_t { HELLO, SOLVED, FAILED, WORK, INSPECTOR, CAUGHT, PAUSE, CLOSING, _NUM };
+		enum class Talk : uint8_t { HELLO, SOLVED, FAILED, WORK, INSPECTOR, CAUGHT, PAUSE, CLOSING, MOOD, _NUM };
 		int getNumLines(Talk talk);
 		const char* getLine(Talk talk, int index);
 	}

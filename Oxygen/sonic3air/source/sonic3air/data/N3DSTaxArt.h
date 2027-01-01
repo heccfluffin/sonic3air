@@ -19,18 +19,21 @@ namespace n3ds
 	{
 		enum Picture
 		{
-			WALL,
 			DESK,
 			FILES,
 			PILE, PILE_LAST = PILE + 3,
 			WINDOW,
+			WINDOW_BROKEN,
+			SHARD, SHARD_LAST = SHARD + 3,
 			PORTRAIT,
 			LAMP,
 			STAMP,
 			SHREDDER,
 			BOOKS,
+			GOLD,
 			PAPER,
 			PORTAL, PORTAL_LAST = PORTAL + 5,
+			TRAY, TRAY_LAST = TRAY + 1,
 			OUTFIT, OUTFIT_LAST = OUTFIT + 3,
 			NUM_PICTURES
 		};

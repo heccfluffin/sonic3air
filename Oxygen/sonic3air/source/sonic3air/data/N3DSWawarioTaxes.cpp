@@ -54,9 +54,14 @@ namespace n3ds
 			const int BOSS_X = 131;
 			const uint16 ROOM_QUEUE = 0xf000;		// Above the HUD, and everything else of the game
 
+			// These come out of the ROM: Launch Base has just the right walls for him, and what a view
+			enum { WALL = taxart::NUM_PICTURES, VIEW, OUTSIDE, NUM_OFFICE_PICTURES };
+
 			struct Pictures
 			{
 				DrawerTexture mPaper;
+				DrawerTexture mTrays[2];
+				DrawerTexture mGold;
 				DrawerTexture mStamp;
 				DrawerTexture mShredder;
 				DrawerTexture mInspector[4];
@@ -86,10 +91,14 @@ namespace n3ds
 				int mPile = 7;					// Papers
 				int mMore = 0;					// He's found some
 				uint8 mTurnedTo = 0;
+
+				std::string mDestination;
+				int mThrow = 0;					// Ticks since he decided that they won't need the door
+				int mPick = 0;
 			};
 			Show gShow;
 
-			uint64 gKeys[taxart::NUM_PICTURES] = { 0 };
+			uint64 gKeys[NUM_OFFICE_PICTURES] = { 0 };
 
 			void say(const char* text, int ticks, props::Prop pose)
 			{
@@ -197,10 +206,48 @@ namespace n3ds
 
 			// ----- Painting -----
 
+			Vec2i getPictureSize(int picture)
+			{
+				return (picture == WALL) ? Vec2i(400, 148) : (picture == VIEW) ? Vec2i(72, 70) : (picture == OUTSIDE) ? Vec2i(400, 240) : taxart::getSize(picture);
+			}
+
+			void paintFromRom(int picture, Bitmap& bitmap)
+			{
+				static const uint8 LAUNCH_BASE = 6;
+				using Piece = romsprites::LevelPiece;
+				bool isGood = false;
+				if (picture == WALL)
+				{
+					std::vector<Piece> pieces;
+					for (int x = 0; x < 400; x += 128)
+					{
+						pieces.push_back(Piece { false, 16640, 0, Recti(x, 0, std::min(128, 400 - x), 128) });
+						pieces.push_back(Piece { false, 16640, 256, Recti(x, 128, std::min(128, 400 - x), 20) });
+					}
+					isGood = romsprites::drawLevelPieces(LAUNCH_BASE, 0, &pieces[0], pieces.size(), 400, 148, bitmap);
+				}
+				else if (picture == VIEW)
+				{
+					const Piece piece { true, 292, 26, Recti(0, 0, 72, 70) };
+					isGood = romsprites::drawLevelPieces(LAUNCH_BASE, 0, &piece, 1, 72, 70, bitmap);
+				}
+				else
+				{
+					// The animated lights of the tower are only numbers in the level's own tiles, so it gets more of its bricks there
+					const Piece pieces[3] = { { true, 232, 0, Recti(0, 0, 400, 240) }, { true, 240, 144, Recti(24, 144, 16, 48) }, { true, 240, 144, Recti(392, 144, 8, 48) } };
+					isGood = romsprites::drawLevelPieces(LAUNCH_BASE, 0, pieces, 3, 400, 240, bitmap);
+				}
+				if (!isGood)
+				{
+					const Vec2i size = getPictureSize(picture);
+					bitmap.create(size.x, size.y, (picture == WALL) ? 0xff482448 : 0xffd89048);
+				}
+			}
+
 			void drawPicture(int picture, int x, int y, uint16 queue, bool flip = false, const Color& color = Color::WHITE)
 			{
 				// "x" is the middle, "y" the lower end
-				RenderParts::instance().getSpriteManager().drawCustomSprite(getPicture(picture), Vec2i(x, y - taxart::getSize(picture).y / 2), 0, 0x40 | (flip ? 0x01 : 0x00), queue, color);
+				RenderParts::instance().getSpriteManager().drawCustomSprite(getPicture(picture), Vec2i(x, y - getPictureSize(picture).y / 2), 0, 0x40 | (flip ? 0x01 : 0x00), queue, color);
 			}
 
 			void setTexture(DrawerTexture& texture, int picture)
@@ -263,6 +310,9 @@ namespace n3ds
 					gShow.mPictures = std::make_unique<Pictures>();
 					Pictures& pictures = *gShow.mPictures;
 					setTexture(pictures.mPaper, taxart::PAPER);
+					for (int k = 0; k < 2; ++k)
+						setTexture(pictures.mTrays[k], taxart::TRAY + k);
+					setTexture(pictures.mGold, taxart::GOLD);
 					setTexture(pictures.mStamp, taxart::STAMP);
 					setTexture(pictures.mShredder, taxart::SHREDDER);
 					// A complete stranger. Two frames calm, two with his mustache flaring
@@ -293,6 +343,8 @@ namespace n3ds
 				}
 			}
 
+#include "sonic3air/data/N3DSWawarioTaxThrow.h"
+
 			void drawPictureAt(Drawer& drawer, DrawerTexture& texture, float x, float y, float scale = 1.0f, const Color& color = Color::WHITE)
 			{
 				const Vec2i size = texture.getSize();
@@ -301,8 +353,18 @@ namespace n3ds
 
 			void drawBox(Drawer& drawer, const Recti& rect, const Color& edge, const Color& inside, int thickness = 1)
 			{
-				drawer.drawRect(rect, edge);
-				drawer.drawRect(Recti(rect.x + thickness, rect.y + thickness, rect.width - thickness * 2, rect.height - thickness * 2), inside);
+				// A button with cut corners: light from above, dark below, striped where that begins
+				const int width = rect.width - thickness * 2, height = rect.height - thickness * 2, x = rect.x + thickness, y = rect.y + thickness;
+				const Color light(std::min(inside.r * 1.15f + 0.12f, 1.0f), std::min(inside.g * 1.15f + 0.12f, 1.0f), std::min(inside.b * 1.15f + 0.12f, 1.0f), inside.a), shade(inside.r * 0.66f, inside.g * 0.64f, inside.b * 0.74f, inside.a);
+				drawer.drawRect(Recti(rect.x + 1, rect.y, rect.width - 2, rect.height), edge);
+				drawer.drawRect(Recti(rect.x, rect.y + 1, rect.width, rect.height - 2), edge);
+				drawer.drawRect(Recti(x, y, width, height), inside);
+				drawer.drawRect(Recti(x, y, width, 1), light);
+				drawer.drawRect(Recti(x, y, 1, height), light);
+				drawer.drawRect(Recti(x, y + height - 2, width, 2), shade);
+				drawer.drawRect(Recti(x + width - 1, y + 1, 1, height - 1), shade);
+				for (int k = x + 1; k < x + width - 1; k += 2)
+					drawer.drawRect(Recti(k, y + height - 3, 1, 1), shade);
 			}
 
 			void printLoud(Drawer& drawer, Font& font, const Recti& rect, const std::string& text, const Color& color, const Color& edge)
@@ -323,12 +385,17 @@ namespace n3ds
 						// The tip first, then the shaft
 						const int half = (k * 2 <= reach + 1) ? k : reach / 3;
 						const int at = k - reach / 2 - ((pass == 0) ? 0 : 0);
-						switch (direction)
+						const bool lies = (direction == LEFT || direction == RIGHT);
+						const int along = (direction == UP || direction == LEFT) ? at : -at;
+						const Recti rect = lies ? Recti(middleX + along, middleY - half, 1, half * 2 + 1) : Recti(middleX - half, middleY + along, half * 2 + 1, 1);
+						drawer.drawRect(rect, now);
+						if (pass == 1 && half > 0)
 						{
-							case UP:	drawer.drawRect(Recti(middleX - half, middleY + at, half * 2 + 1, 1), now);		break;
-							case DOWN:	drawer.drawRect(Recti(middleX - half, middleY - at, half * 2 + 1, 1), now);		break;
-							case LEFT:	drawer.drawRect(Recti(middleX + at, middleY - half, 1, half * 2 + 1), now);		break;
-							default:	drawer.drawRect(Recti(middleX - at, middleY - half, 1, half * 2 + 1), now);		break;
+							// Two sides, like something cut out of metal
+							const Color light(std::min(now.r + 0.3f, 1.0f), std::min(now.g + 0.3f, 1.0f), std::min(now.b + 0.3f, 1.0f), now.a), shade(now.r * 0.6f, now.g * 0.55f, now.b * 0.7f, now.a);
+							drawer.drawRect(Recti(rect.x, rect.y, 1, 1), light);
+							if (half > 1)
+								drawer.drawRect(lies ? Recti(rect.x, middleY + 1, 1, half) : Recti(middleX + 1, rect.y, half, 1), shade);
 						}
 					}
 				}
@@ -372,22 +439,26 @@ namespace n3ds
 				if (office.mPhase != Phase::WORK && !office.mWasSolved && office.mPhase != Phase::INTRO)
 					return;
 				const float down = (office.mStampTicks < 5) ? 1.0f : saturate(1.0f - (float)(office.mStampTicks - 8) / 8.0f);
-				drawPictureAt(drawer, gShow.mPictures->mStamp, (float)x + 10.0f + office.mMarker * 180.0f - 17.0f, (float)line - 38.0f + down * 20.0f);
+				drawPictureAt(drawer, gShow.mPictures->mStamp, (float)x + 10.0f + office.mMarker * 180.0f - 18.0f, (float)line - 40.0f + down * 20.0f);
 			}
 
 			void renderThings(Drawer& drawer, const Office& office, int x, int y)
 			{
 				drawer.printText(getInkFont(), Recti(x, y + 21, 200, 10), getRule(office.mRule).mText, 5, RED_INK);
 				const int ticks = office.mThingTicks;
-				const Recti bin(x + 8, y + 84, 46, 24), box(x + 146, y + 84, 46, 24);
+				const Recti bin(x + 7, y + 82, 50, 28), box(x + 140, y + 82, 50, 28);
 				const bool justDone = (ticks < 14 && office.mFlies != 0);
 				const Color flash = office.mFlewRight ? Color(0.75f, 1.0f, 0.75f) : Color(1.0f, 0.72f, 0.72f);
-				drawBox(drawer, bin, INK, (justDone && office.mFlies < 0) ? flash : Color(0.80f, 0.80f, 0.90f), 2);
-				drawBox(drawer, box, INK, (justDone && office.mFlies > 0) ? flash : Color(1.0f, 0.90f, 0.55f), 2);
-				drawer.printText(getInkFont(), bin, "BIN", 5, INK);
-				drawer.printText(getInkFont(), box, "DEDUCT", 5, INK);
-				drawArrow(drawer, LEFT, x + 31, y + 72, 11, Color(0.45f, 0.45f, 0.70f), Color::WHITE);
-				drawArrow(drawer, RIGHT, x + 169, y + 72, 11, Color(0.90f, 0.65f, 0.10f), Color::WHITE);
+				for (int k = 0; k < 2; ++k)
+				{
+					const Recti& rect = (k == 0) ? bin : box;
+					drawPictureAt(drawer, gShow.mPictures->mTrays[k], (float)rect.x, (float)rect.y);
+					if (justDone && (office.mFlies > 0) == (k == 1))
+						drawer.drawRect(Recti(rect.x + 4, rect.y + 12, 42, 7), flash);
+					drawer.printText(getInkFont(), rect + Vec2i(0, 2), (k == 0) ? "BIN" : "DEDUCT", 5, INK);
+				}
+				drawArrow(drawer, LEFT, x + 32, y + 70, 11, Color(0.72f, 0.10f, 0.12f), INK);
+				drawArrow(drawer, RIGHT, x + 165, y + 70, 11, Color(0.86f, 0.72f, 0.14f), INK);
 				if (justDone && office.mDone > 0)
 				{
 					const float way = (float)ticks / 14.0f;
@@ -453,7 +524,7 @@ namespace n3ds
 					for (int k = 0; k < 4 && top + 8 + k * 9 < y + 66; ++k)
 						drawer.printText(getInkFont(), Recti(x + 72 + shake, top + 4 + k * 9, 56, 9), (k == 0) ? "SECRET" : (k == 1) ? "GOLD: YES" : (k == 2) ? "LOTS" : "OOPS", 5, RED_INK);
 				}
-				drawPictureAt(drawer, gShow.mPictures->mShredder, (float)(x + 40 + shake), (float)(y + 64));
+				drawPictureAt(drawer, gShow.mPictures->mShredder, (float)(x + 40 + shake), (float)(y + 62));
 				// What's left of the truth
 				for (int k = 0; k < 11; ++k)
 				{
@@ -506,20 +577,18 @@ namespace n3ds
 				}
 
 				// Ten bars, the top one goes first
-				static const int8 BARS[10][2] = { { 0, 3 }, { -9, 2 }, { 9, 2 }, { -18, 1 }, { 0, 1 }, { 18, 1 }, { -27, 0 }, { -9, 0 }, { 9, 0 }, { 27, 0 } };
+				static const int8 BARS[10][2] = { { 0, 3 }, { -10, 2 }, { 10, 2 }, { -20, 1 }, { 0, 1 }, { 20, 1 }, { -30, 0 }, { -10, 0 }, { 10, 0 }, { 30, 0 } };
 				const auto drawBarOfGold = [&](int atX, int atY)
 				{
-					drawBox(drawer, Recti(atX - 9, atY - 10, 18, 11), Color(0.30f, 0.12f, 0.0f), Color(0.98f, 0.72f, 0.08f));
-					drawer.drawRect(Recti(atX - 8, atY - 9, 16, 3), Color(1.0f, 0.95f, 0.55f));
-					drawer.drawRect(Recti(atX - 8, atY - 2, 16, 2), Color(0.80f, 0.42f, 0.0f));
+					drawPictureAt(drawer, gShow.mPictures->mGold, (float)(atX - 11), (float)(atY - 12));
 				};
 				for (int k = 9; k >= office.mDone; --k)
-					drawBarOfGold(middle - 40 + BARS[k][0], down + DESK_Y - 1 - BARS[k][1] * 10);
+					drawBarOfGold(middle - 40 + BARS[k][0], down + DESK_Y - 1 - BARS[k][1] * 11);
 				if (gShow.mHop > 0 && office.mDone > 0 && office.mDone <= 10 && !wasCaught)
 				{
 					const float way = 1.0f - (float)gShow.mHop / 8.0f;
 					const int8* bar = BARS[office.mDone - 1];
-					drawBarOfGold(middle - 40 + roundToInt((float)bar[0] * (1.0f - way) - way * 50.0f), down + DESK_Y - 1 - roundToInt((float)bar[1] * 10.0f * (1.0f - way) + std::sin(way * PI_FLOAT) * 18.0f));
+					drawBarOfGold(middle - 40 + roundToInt((float)bar[0] * (1.0f - way) - way * 50.0f), down + DESK_Y - 1 - roundToInt((float)bar[1] * 11.0f * (1.0f - way) + std::sin(way * PI_FLOAT) * 18.0f));
 				}
 			}
 
@@ -549,7 +618,7 @@ namespace n3ds
 				if (office.mKind != Kind::HIDE)
 				{
 					drawPictureAt(drawer, gShow.mPictures->mPaper, (float)x, (float)y);
-					drawer.printText(getInkFont(), Recti(x + 2, y + 3, 196, 12), getTitle(office.mKind, office.mTitle), 5, INK);
+					drawer.printText(global::mOxyfontTiny, Recti(x + 2, y + 2, 196, 12), getTitle(office.mKind, office.mTitle), 5, Color(1.0f, 0.97f, 0.72f));
 				}
 				switch (office.mKind)
 				{
@@ -613,7 +682,7 @@ namespace n3ds
 					drawer.drawRect(Recti(x + width - 12, y + k * 21 + ((ticks / 6) & 1) * 8, 12, 11), Color(0.28f, 0.13f, 0.42f));		// Bites
 				if (eaten > 0.0f)
 					return;
-				drawer.printText(getInkFont(), Recti(x + 2, y + 3, 196, 12), "TAX RETURN OF WAWARIO, ALL OF IT", 5, INK);
+				drawer.printText(global::mOxyfontTiny, Recti(x + 2, y + 2, 196, 12), "TAX RETURN OF WAWARIO, ALL OF IT", 5, Color(1.0f, 0.97f, 0.72f));
 				const auto line = [&](int from, int top, const char* text, const std::string& value, const Color& color)
 				{
 					if (ticks < from)
@@ -621,7 +690,7 @@ namespace n3ds
 					drawer.printText(getInkFont(), Recti(x + 16, y + top, 120, 12), text, 1, INK);
 					drawer.printText(getInkFont(), Recti(x + 130, y + top, 54, 12), value, 3, color);
 				};
-				line(80, 28, "FORMS DONE", std::to_string(office.mSolved), GREEN_INK);
+				line(80, 28, "FORMS DONE", std::to_string(office.mSolved) + " OF " + std::to_string(ENOUGH_FORMS), (office.mSolved >= ENOUGH_FORMS) ? GREEN_INK : RED_INK);
 				line(96, 42, "FORMS RUINED", std::to_string(std::max(office.mForm - office.mSolved, 0)), RED_INK);
 				line(112, 56, "WAWARIO'S REFUND", "9,999,999", GREEN_INK);
 				line(128, 70, "WAWARIO'S THANKS", "NONE", RED_INK);
@@ -638,17 +707,40 @@ namespace n3ds
 			key = rmx::getMurmur2_64(String(0, "n3ds_wawario_tax_%d", picture));
 			SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
 			ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
-			taxart::paint(picture, sprite.accessBitmap());
+			if (picture < taxart::NUM_PICTURES)
+				taxart::paint(picture, sprite.accessBitmap());
+			else
+				paintFromRom(picture, sprite.accessBitmap());
 			sprite.mOffset = Vec2i(-sprite.accessBitmap().getWidth() / 2, -sprite.accessBitmap().getHeight() / 2);
 			++item.mChangeCounter;
 			return key;
 		}
 
-		void openOffice()
+		void drawGlass(const Vec2i& window, int age, float toSide, uint16 queue)
+		{
+			if (age < 0 || age > 90)
+				return;
+			for (int k = 0; k < 26; ++k)
+			{
+				// From all over it, and the nearer to the middle the faster
+				const float startX = (float)((k * 37) % 72) - 36.0f, startY = (float)((k * 53) % 70) - 35.0f;
+				const float speedX = startX * 0.045f + toSide * (1.1f + (float)((k * 29) % 17) * 0.14f), speedY = startY * 0.04f - 1.3f - (float)((k * 13) % 11) * 0.17f;
+				const float time = (float)age;
+				const Vec2i at(window.x + roundToInt(startX + speedX * time), window.y + roundToInt(startY + speedY * time + 0.075f * time * time));
+				if (at.y > 260 || at.y < -20)
+					continue;
+				const float turn = ((k & 1) ? 0.16f : -0.13f) * time + (float)k;
+				RenderParts::instance().getSpriteManager().drawCustomSprite(getPicture(taxart::SHARD + ((k % 9 == 8) ? 3 : k % 3)), at, 0, 0x40, queue, Color(1.0f, 1.0f, 1.0f, saturate((90.0f - time) / 20.0f)), turn);
+			}
+		}
+
+		void openOffice(const std::string& destination)
 		{
 			gShow = Show();
 			gShow.mIsOpen = true;
 			gShow.mOffice.start((uint32_t)(roll() * 1000000.0f));
+			gShow.mDestination = destination;
+			gShow.mPick = (int)(roll() * 64.0f);
 		}
 
 		bool updateOffice()
@@ -667,6 +759,8 @@ namespace n3ds
 				preparePictures();
 				show.mInputBefore = 0xffff;			// Whatever is held down since before doesn't count
 			}
+			if (office.isOver() && office.mEnding != Office::Ending::DOOR)
+				updateThrow();
 			office.update(readInput());
 			ControlsIn::instance().removeInputFlags(0, 0x007f);
 			show.mLineTicks = std::max(show.mLineTicks - 1, 0);
@@ -693,24 +787,30 @@ namespace n3ds
 					say(getLine(Talk::CLOSING, 1), 90, props::WAWARIO_CLERK4);
 				else if (ticks == 196)
 					say(getLine(Talk::CLOSING, 2), 92, props::WAWARIO_CLERK1);
-				else if (ticks == 296)
+				else if (ticks == 296 && office.mEnding == Office::Ending::DOOR)
 					say(getLine(Talk::CLOSING, 3), 100, props::WAWARIO_CLERK3);
 				if (ticks > 196 && ticks < 236 && ticks % 9 == 0)
 					playSound(0x5f);
 				if (ticks == 146)
 					gearsounds::play(Sound::BUY);
 			}
-			else if (show.mLineTicks == 0 && ++show.mQuietTicks > 150)
+			else if (show.mThrow == 0 && show.mLineTicks == 0 && ++show.mQuietTicks > 150)
 				sayAny(Talk::WORK, 120, (roll() < 0.5f) ? props::WAWARIO_CLERK1 : props::WAWARIO_CLERK4);
 
 			// The one who does all the work
 			emu().writeMemory8(0xffffb02e, 0x81);
 			emu().writeMemory32(0xffffb018, 0);
 			emu().writeMemory16(0xffffb01c, 0);
-			emu().writeMemory8(0xffffb020, (show.mJoy > 0) ? 0x13 : (show.mJoy < 0) ? 0x08 : 0x05);
+			const int out = show.mThrow - THROW_OUTSIDE;
+			uint8 animation = (show.mJoy > 0) ? 0x13 : (show.mJoy < 0) ? 0x08 : 0x05;
+			if (show.mThrow >= THROW_GRAB)
+				animation = (show.mThrow < THROW_TOSS || (out >= OUT_STOPS && out < OUT_KICK)) ? 0x0e : 0x02;
+			emu().writeMemory8(0xffffb020, animation);
 			emu().writeMemory8(0xffffb02a, emu().readMemory8(0xffffb02a) & 0xfe);		// To the right, where the paper is
-			return !office.isOver();
+			return !office.isOver() || (office.mEnding != Office::Ending::DOOR && show.mThrow < THROW_END);
 		}
+
+		bool wasThrownOut()  { return gShow.mIsOpen && gShow.mThrow >= THROW_END; }
 
 		void drawOffice()
 		{
@@ -725,16 +825,62 @@ namespace n3ds
 			// The room, from back to front
 			for (int k = -1; k <= 0; ++k)		// There's nothing above and below it
 				drawBar((float)emu().readMemory16(0xffffee80), (float)emu().readMemory16(0xffffee84) + (k ? 0.0f : 150.0f), 400.0f, k ? 20.0f : 90.0f, Color(0.08f, 0.03f, 0.10f), ROOM_QUEUE);
-			drawPicture(taxart::WALL, middle, 168 + shake, ROOM_QUEUE + 1);
-			drawPicture(taxart::WINDOW, middle - (isWide ? 150 : 128), 104 + shake, ROOM_QUEUE + 2);
-			drawPicture(taxart::PORTRAIT, middle + (isWide ? 150 : 128), 102 + shake, ROOM_QUEUE + 2);
+			const int thrown = show.mThrow;
+			const auto drawDarkness = [&](float dark)
+			{
+				if (dark > 0.0f)
+					drawBar((float)emu().readMemory16(0xffffee80), (float)emu().readMemory16(0xffffee84), 400.0f, 240.0f, Color(0.0f, 0.0f, 0.0f, saturate(dark)), ROOM_QUEUE + 0x80);
+			};
+			if (thrown >= THROW_OUTSIDE)
+			{
+				drawOutside(thrown - THROW_OUTSIDE);
+				drawDarkness(saturate((float)(thrown - THROW_END + 22) / 20.0f));
+				return;
+			}
+			const Vec2i window(middle + getWindowX(), 86 + shake);
+			const bool isBroken = (thrown >= THROW_CRASH);
+			drawPicture(WALL, middle, 169 + shake, ROOM_QUEUE + 1);
+			drawPicture(VIEW, window.x, window.y + 35, ROOM_QUEUE + 2);
+			drawPicture(isBroken ? taxart::WINDOW_BROKEN : taxart::WINDOW, window.x, window.y + 43, ROOM_QUEUE + 6);
+			drawPicture(taxart::PORTRAIT, middle + (isWide ? 150 : 128), 106 + shake, ROOM_QUEUE + 6);
 			if (isWide)
-				drawPicture(taxart::FILES, middle - 176, 172 + shake, ROOM_QUEUE + 3);
+				drawPicture(taxart::FILES, middle - 171, 196 + shake, ROOM_QUEUE + 7);
 
 			// Behind the desk: whoever it is, standing on a few books
 			const float busy = (office.mPhase == Phase::WORK) ? std::fabs(std::sin((float)office.mTicks * 0.16f)) * 1.5f : 0.0f;
 			const float hop = (show.mHop > 0) ? std::sin((float)show.mHop / 8.0f * PI_FLOAT) * 5.0f : 0.0f;
-			moveCharacter(Vec2i(middle + PLAYER_X, 146 + shake - roundToInt(busy + hop)), ROOM_QUEUE + 0x10);
+			Vec2f player((float)(middle + PLAYER_X), 146.0f + (float)shake - busy - hop);
+			const Vec2i lifter(middle - 62, 182 + shake);
+			const Vec2f lifted((float)lifter.x + ((thrown > THROW_GRAB + 20) ? std::sin((float)thrown * 1.3f) * 2.0f : 0.0f), (float)lifter.y - 74.0f);
+			uint16 playerQueue = ROOM_QUEUE + 0x10;
+			bool isThere = true;
+			if (thrown >= THROW_GRAB && thrown < THROW_TOSS)
+			{
+				player += (lifted - player) * saturate((float)(thrown - THROW_GRAB) / 14.0f);
+				playerQueue = ROOM_QUEUE + 0x1c;
+			}
+			else if (thrown >= THROW_TOSS && thrown < THROW_CRASH)
+			{
+				const float way = (float)(thrown - THROW_TOSS) / (float)(THROW_CRASH - THROW_TOSS);
+				player = lifted + (Vec2f(window) - lifted) * way;
+				playerQueue = ROOM_QUEUE + 0x1c;
+			}
+			else if (thrown >= THROW_CRASH)
+			{
+				// On the other side now, and getting smaller. Then it goes down
+				const float way = (float)(thrown - THROW_CRASH) / 30.0f;
+				player = Vec2f(window) + Vec2f(-10.0f * way, -18.0f * std::sin(way * PI_FLOAT) + 26.0f * way * way);
+				playerQueue = ROOM_QUEUE + 3;
+				isThere = (way < 1.0f);
+				if (isThere)
+					changeCharacter(Vec2f(1.0f, 1.0f) * (0.85f - 0.6f * way), nullptr);
+			}
+			if (isThere)
+				moveCharacter(Vec2i(roundToInt(player.x), roundToInt(player.y)), playerQueue);
+			else
+				moveCharacter(Vec2i(-200, -200), ROOM_QUEUE);
+			if (isBroken)
+				drawGlass(window, thrown - THROW_CRASH, 0.6f, ROOM_QUEUE + 0x1d);
 
 			const bool talks = (show.mLineTicks > 0 && show.mPoseTicks > 0);
 			props::Prop pose = talks ? show.mPose : props::WAWARIO_CLERK0;
@@ -742,9 +888,28 @@ namespace n3ds
 				pose = (pose == props::WAWARIO_CLERK1) ? props::WAWARIO_CLERK0 : props::WAWARIO_CLERK1;		// Talking with his hands
 			const int jump = (show.mJoy > 0) ? roundToInt(std::fabs(std::sin((float)show.mJoy * 0.22f)) * 9.0f) : 0;
 			const int tremble = (show.mJoy < 0) ? (((office.mTicks / 2) & 1) ? 1 : -1) : 0;
-			RenderParts::instance().getSpriteManager().drawCustomSprite(wawarioprank::getPicture(pose), Vec2i(middle + BOSS_X + tremble, 182 + shake - jump), 0, 0x41, ROOM_QUEUE + 0x18);
+			const Vec2i atDesk(middle + BOSS_X + tremble, 182 + shake - jump);
+			if (thrown < THROW_WARP)
+				drawHim(pose, atDesk, false, ROOM_QUEUE + 0x18);
+			else
+			{
+				// Why walk?
+				if (thrown < THROW_WARP + 14)
+					drawAppearing(props::WAWARIO_WARP, atDesk, false, thrown - THROW_WARP, true, ROOM_QUEUE + 0x18);
+				if (thrown < THROW_WARP + 10)
+					drawAppearing(props::WAWARIO_WARP, lifter, false, thrown - THROW_WARP, false, ROOM_QUEUE + 0x1a);
+				else if (thrown >= THROW_FOLLOW)
+					drawAppearing(props::WAWARIO_WARP, lifter, false, thrown - THROW_FOLLOW, true, ROOM_QUEUE + 0x1a);
+				else
+				{
+					const bool laughs = (thrown > THROW_CRASH + 30);
+					drawHim((thrown < THROW_GRAB) ? props::WAWARIO_GRIP : (thrown < THROW_TOSS + 10) ? props::WAWARIO_HEAVE : !laughs ? props::WAWARIO_WARP : ((thrown / 8) & 1) ? props::WAWARIO_LAUGH0 : props::WAWARIO_LAUGH1, lifter, false, ROOM_QUEUE + 0x1a);
+				}
+			}
 
 			drawPicture(taxart::DESK, middle, 224 + shake, ROOM_QUEUE + 0x20);
+			for (int k = 0; k < 3 && show.mOffice.mKind != Kind::HIDE; ++k)		// There it's part of the pile
+				drawPicture(taxart::GOLD, middle - 69 + ((k == 2) ? 10 : k * 21), 173 - ((k == 2) ? 11 : 0) + shake, ROOM_QUEUE + 0x21);
 			drawPicture(taxart::BOOKS, middle + 84, 171 + shake, ROOM_QUEUE + 0x21);
 			if (isWide)
 			{
@@ -755,9 +920,7 @@ namespace n3ds
 					drawPicture(taxart::PILE + (k * 5 + 3) % 4, middle - 178 + ((k * 7) % 5) - 2, 173 - k * 5 - falls + shake, (uint16)(ROOM_QUEUE + 0x22 + k));
 				}
 			}
-			const float dark = 1.0f - saturate((float)office.mTicks / 24.0f) + ((office.mPhase == Phase::TALLY) ? saturate((float)(office.mPhaseTicks - TALLY_TICKS + 22) / 20.0f) : 0.0f);
-			if (dark > 0.0f)
-				drawBar((float)emu().readMemory16(0xffffee80), (float)emu().readMemory16(0xffffee84), 400.0f, 240.0f, Color(0.0f, 0.0f, 0.0f, saturate(dark)), ROOM_QUEUE + 0x80);
+			drawDarkness(1.0f - saturate((float)office.mTicks / 24.0f) + ((office.mPhase == Phase::TALLY && office.mEnding == Office::Ending::DOOR) ? saturate((float)(office.mPhaseTicks - TALLY_TICKS + 22) / 20.0f) : 0.0f));
 		}
 
 		void renderOffice(Drawer& drawer, int width, int height, const std::string& from)
@@ -776,14 +939,17 @@ namespace n3ds
 
 			// Above it all: how much longer
 			const float in = saturate((float)office.mTicks / 24.0f);
-			const int top = roundToInt((in - 1.0f) * 30.0f);
-			drawer.drawRect(Recti(0, top, width, down + 20), Color(0.20f, 0.05f, 0.32f));
-			drawer.drawRect(Recti(0, top + down + 20, width, 2), Color(0.98f, 0.82f, 0.12f));
-			const int seconds = office.getSecondsLeft();
-			const bool isLate = (seconds <= 10 && seconds > 0 && ((office.mTicks / 10) & 1));
-			drawer.printText(global::mOxyfontRegular, Recti(10, top + down + 3, 0, 14), "FORMS " + std::to_string(office.mSolved), 4, Color(1.0f, 0.88f, 0.30f));
-			drawer.printText(global::mSonicFontC, Recti(middle - 40, top + down + 1, 80, 18), String(0, "%d:%02d", seconds / 60, seconds % 60).toStdString(), 5, isLate ? Color(1.0f, 0.3f, 0.2f) : Color(1.0f, 0.95f, 0.5f));
-			drawer.printText(global::mOxyfontTiny, Recti(width - 10, top + down + 3, 0, 14), "Thanks to " + from, 6, Color::WHITE);
+			if (show.mThrow < THROW_OUTSIDE)
+			{
+				const int top = roundToInt((in - 1.0f) * 30.0f);
+				drawer.drawRect(Recti(0, top, width, down + 20), Color(0.20f, 0.05f, 0.32f));
+				drawer.drawRect(Recti(0, top + down + 20, width, 2), Color(0.98f, 0.82f, 0.12f));
+				const int seconds = office.getSecondsLeft();
+				const bool isLate = (seconds <= 10 && seconds > 0 && ((office.mTicks / 10) & 1));
+				drawer.printText(global::mOxyfontRegular, Recti(10, top + down + 3, 0, 14), "FORMS " + std::to_string(office.mSolved) + "/" + std::to_string(ENOUGH_FORMS), 4, Color(1.0f, 0.88f, 0.30f));
+				drawer.printText(global::mSonicFontC, Recti(middle - 40, top + down + 1, 80, 18), String(0, "%d:%02d", seconds / 60, seconds % 60).toStdString(), 5, isLate ? Color(1.0f, 0.3f, 0.2f) : Color(1.0f, 0.95f, 0.5f));
+				drawer.printText(global::mOxyfontTiny, Recti(width - 10, top + down + 3, 0, 14), "Thanks to " + from, 6, Color::WHITE);
+			}
 
 			// What he says goes below, so it's never in the way. And what to press, unless he's talking
 			const int bottom = height - down;
@@ -791,9 +957,10 @@ namespace n3ds
 			{
 				const int shake = ((show.mLineTicks / 2) & 1) ? 1 : -1;
 				const int half = global::mOxyfontRegular.getWidth(show.mLine) / 2 + 12;
+				const int talkerX = (show.mThrow >= THROW_WARP) ? -62 : BOSS_X;
 				drawBox(drawer, Recti(middle - half, bottom - 26, half * 2, 21), Color(0.98f, 0.82f, 0.12f), Color(0.20f, 0.05f, 0.32f, 0.95f));
 				for (int k = 0; k < 6; ++k)
-					drawer.drawRect(Recti(std::min(middle + BOSS_X - 14, middle + half - 12) + k, bottom - 26 - 6 + k, 12 - k * 2 + 4, 1), Color(0.98f, 0.82f, 0.12f));
+					drawer.drawRect(Recti(std::min(middle + talkerX - 14, middle + half - 12) + k, bottom - 26 - 6 + k, 12 - k * 2 + 4, 1), Color(0.98f, 0.82f, 0.12f));
 				printLoud(drawer, global::mOxyfontRegular, Recti(middle - half + shake, bottom - 26, half * 2, 21), show.mLine, Color(1.0f, 0.85f, 0.25f), Color(0.25f, 0.05f, 0.0f));
 			}
 			if (office.mPhase == Phase::INTRO || office.mPhase == Phase::WORK)

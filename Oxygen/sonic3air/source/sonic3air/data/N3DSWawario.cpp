@@ -48,7 +48,7 @@ namespace n3ds
 
 			enum class Phase { AWAY, COMES, ACTS, LAUGHS, LEAVES };
 			enum class Gag { ANY, BONK, SQUASH, STINK, DIZZY, SHOUT, GREED, LAUNCH,
-							 PARCEL, CREDITS, MAGIC, DUCK, NAP, TICKET, OPERA, SUMO, BOWLING, TRAPDOOR, PHOTO, _NUM, KICK, TAXES };		// The last two are pranks of their own, and those before them are whole shows
+							 PARCEL, CREDITS, MAGIC, DUCK, NAP, TICKET, OPERA, SUMO, BOWLING, TRAPDOOR, PHOTO, _NUM, KICK, TAXES, WINDOW };		// The last three are pranks of their own, and those before them are whole shows
 			const int WINDUP = 34;			// Before the big punch
 			const int FLAT_TICKS = 110;
 			const int STINK_TICKS = 480;
@@ -553,6 +553,7 @@ namespace n3ds
 				RenderParts::instance().getSpriteManager().drawCustomSprite(getPicture(prop), Vec2i(roundToInt(x) - camera.x, roundToInt(y) - camera.y), 0, 0x40 | (flip ? 0x01 : 0x00), 0x9e20, Color::WHITE);
 			}
 #include "sonic3air/data/N3DSWawarioTaxTrip.h"
+#include "sonic3air/data/N3DSWawarioWindow.h"
 
 		}
 
@@ -586,7 +587,16 @@ namespace n3ds
 			gGag = Gag::TAXES;
 		}
 
-		bool wantsTaxes()  { return gTaxTrip.mWantsTrip; }
+		bool wantsTaxes()  { return gGag == Gag::TAXES && gTaxTrip.mWantsTrip; }
+
+		void startWindow(const std::string& place)
+		{
+			start((uint8)Gag::BONK);
+			gGag = Gag::WINDOW;
+			gWindowPlace = place;
+		}
+
+		bool wantsWindow()  { return gGag == Gag::WINDOW && gTaxTrip.mWantsTrip; }
 
 		int getRing(Vec2f& outPosition, float& outScale)
 		{
@@ -612,6 +622,8 @@ namespace n3ds
 				return updateKick(left);
 			if (gGag == Gag::TAXES)
 				return updateTaxTrip(left);
+			if (gGag == Gag::WINDOW)
+				return updateWindowTrip(left);
 
 			switch (gPhase)
 			{
@@ -855,6 +867,11 @@ namespace n3ds
 			if (gGag == Gag::TAXES)
 			{
 				drawTaxTrip();
+				return;
+			}
+			if (gGag == Gag::WINDOW)
+			{
+				drawWindowTrip();
 				return;
 			}
 			if (gPhase == Phase::AWAY)

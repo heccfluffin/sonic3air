@@ -66,7 +66,7 @@ namespace n3ds
 				{ "FORM 77: FORWARD TO ANOTHER DESK", "FORM 78: FORWARD IT BACK", "FORM 79: NOT MY DEPARTMENT" }
 			};
 
-			const char* const HELLO_LINES[] = { "WELCOME TO WAWA'S OFFICE!", "IT'S TAX DAY! MY TAXES! YOUR JOB!", "TWO MINUTES! WAWA WATCHES YOU!" };
+			const char* const HELLO_LINES[] = { "WELCOME TO WAWA'S OFFICE!", "IT'S TAX DAY! MY TAXES! YOUR JOB!", "10 FORMS IN 2 MINUTES! OR ELSE...!" };
 			const char* const SOLVED_LINES[] =
 			{
 				"BEAUTIFUL! LIKE MY MUSTACHE!", "YOU'RE HIRED! FOR NOTHING!", "ONE DOWN! 4,000 TO GO!", "PERFECT CRIME! I MEAN FORM!", "WAHAHA! MONEY! MY MONEY!", "FASTER THAN MY LAWYER!",
@@ -90,10 +90,11 @@ namespace n3ds
 				"PAUSE? FILL IN FORM P-1 FIRST!", "BREAKS ARE TAXED, TOO!", "YOU CAN'T PAUSE THE GOVERNMENT!", "NOBODY LEAVES BEFORE THE STAMP!", "PAUSE REQUEST: DENIED! STAMP!", "I DEDUCTED THE EXIT! IT'S GONE!"
 			};
 			const char* const CLOSING_LINES[] = { "TIME'S UP! PENS DOWN! HANDS UP!", "LET'S SEE... MH-HM... OH! OH!!", "*CHOMP* ...NEEDS SALT.", "SAME TIME NEXT YEAR! NOW SHOO!" };
+			const char* const MOOD_LINES[] = { "GREAT WORK! ...I JUST FEEL LIKE IT!", "PERFECT! SO PERFECT IT'S BORING!", "WELL DONE! HERE'S YOUR BONUS!", "TEN OUT OF TEN! NOW FLY!", "NICE! BUT I LIKE THROWING THINGS!", "YOU EARNED A HOLIDAY! RIGHT NOW!" };
 
 			#define LINES(list)  { list, (int)(sizeof(list) / sizeof(list[0])) }
 			struct Lines { const char* const* mList; int mCount; };
-			const Lines TALKS[(int)Talk::_NUM] = { LINES(HELLO_LINES), LINES(SOLVED_LINES), LINES(FAILED_LINES), LINES(WORK_LINES), LINES(INSPECTOR_LINES), LINES(CAUGHT_LINES), LINES(PAUSE_LINES), LINES(CLOSING_LINES) };
+			const Lines TALKS[(int)Talk::_NUM] = { LINES(HELLO_LINES), LINES(SOLVED_LINES), LINES(FAILED_LINES), LINES(WORK_LINES), LINES(INSPECTOR_LINES), LINES(CAUGHT_LINES), LINES(PAUSE_LINES), LINES(CLOSING_LINES), LINES(MOOD_LINES) };
 			#undef LINES
 
 			std::vector<std::string> split(const char* words)
@@ -424,6 +425,7 @@ namespace n3ds
 			if (mTicks >= OFFICE_TICKS && mPhase != Phase::TALLY)
 			{
 				mEvents |= EVENT_CLOSING;
+				mEnding = (mSolved < ENOUGH_FORMS) ? Ending::LAZY : (roll(2) == 0) ? Ending::MOOD : Ending::DOOR;
 				setPhase(Phase::TALLY);
 				return;
 			}

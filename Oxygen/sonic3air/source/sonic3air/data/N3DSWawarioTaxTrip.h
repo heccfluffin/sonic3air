@@ -16,6 +16,7 @@
 				float mSide = 1.0f;			// Where the portal is
 				Vec2f mPortal;
 				int mSpot = -1;				// See below
+				int mWarped = 0;			// Since when he's there. Only with the window
 				Vec2f mBefore;				// Where he was before that
 				Vec2f mFlight;				// Where they got kicked
 			};

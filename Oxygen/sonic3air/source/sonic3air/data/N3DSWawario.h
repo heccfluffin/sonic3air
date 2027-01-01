@@ -37,6 +37,10 @@ namespace n3ds
 		void startTaxes();
 		bool wantsTaxes();
 
+		// He's brought a window, and throws them through it. Then he kicks them to that place. See "N3DSWawarioWindow.h"
+		void startWindow(const std::string& place);
+		bool wantsWindow();
+
 		uint64 getPicture(int prop);	// One of the "spygame::props", for his other appearances
 		void prepareSong();				// It plays instead of the act's song from now on...
 		void holdSong();				// ... as long as this gets called before each frame
