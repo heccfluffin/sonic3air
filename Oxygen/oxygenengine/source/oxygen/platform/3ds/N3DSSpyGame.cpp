@@ -1599,10 +1599,14 @@ namespace n3ds
 				--spies;
 			}
 
-			// That reader: either everybody has to go there, or nobody has to
-			int card = -1;
+			// That reader, and the others that nobody likes: either everybody has to go to one of them, or nobody has to
+			std::vector<int> annoying;
 			for (int i = 0; i < getMap().mStations.mCount; ++i)
-				card = (getMap().mStations[i].mWork == Work::CARD) ? i : card;
+			{
+				if (isAnnoying(getMap().mStations[i].mWork))
+					annoying.push_back(i);
+			}
+			int card = annoying.empty() ? -1 : annoying[random((uint32_t)annoying.size())];
 			if (card >= 0 && random(10) >= 7)
 				card = -2;
 			for (int k = 0; k < count; ++k)
@@ -1614,7 +1618,7 @@ namespace n3ds
 				std::vector<int> terminals;
 				for (int i = 0; i < getMap().mStations.mCount; ++i)
 				{
-					if (card != -2 || getMap().mStations[i].mWork != Work::CARD)
+					if (card != -2 || !isAnnoying(getMap().mStations[i].mWork))
 						((getMap().mStations[i].mWork == Work::LOAD) ? terminals : stations).push_back(i);
 				}
 				// Something has to be fetched on one side of the place, and brought to the other
@@ -3627,6 +3631,11 @@ namespace n3ds
 			return ((percent >= 40) ? 1 : 0) + ((percent >= 65) ? 1 : 0) + ((percent >= 85) ? 1 : 0);
 		}
 
+		bool Game::isAnnoying(Work work)
+		{
+			return (work == Work::CARD || work == Work::FISH || work == Work::DIG || work == Work::UPDATE || work == Work::CRANE || work == Work::SCAN);
+		}
+
 		int Game::getNumJobs() const
 		{
 			if (mSetup.mJobs > 0)
@@ -3641,7 +3650,7 @@ namespace n3ds
 			// It hangs or breaks off for the others, too, and nobody gets that card through the first time
 			if (getMap().mStations[station].mWork == Work::LOAD)
 				return LOAD_TICKS + (int)random(TICKS) + ((random(3) == 0) ? (4 * TICKS) : 0);
-			if (getMap().mStations[station].mWork == Work::CARD)
+			if (isAnnoying(getMap().mStations[station].mWork))
 			{
 				int ticks = 3 * TICKS;
 				for (int tries = 0; tries < 7 && random(10) < 7; ++tries)

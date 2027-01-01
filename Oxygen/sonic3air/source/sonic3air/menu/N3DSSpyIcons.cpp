@@ -230,7 +230,79 @@ namespace n3ds
 					"GKKKEEEEEEKKKG" "GKKKKEEEEKKKKG"
 					"GKKKKKEEKKKKKG" "GKKKKKKKKKKKKG"
 					"GKEEEEEEEDDDKG" "GGGGGGGGGGGGGG"
-					"....DDDDDD...." "..GGGGGGGGGG.."
+					"....DDDDDD...." "..GGGGGGGGGG..",
+					// Keep the ship level
+					"....yyyyyy...." "..yyBBBBBByy.."
+					".yBBBBBBBBBBy." ".yBCCBBBBBBBy."
+					"yBBBBBBBBCCBBy" "yWWWBBBBBBBBBy"
+					"yBbWWWWBBBBBBy" "ybbbbbWWWWBBBy"
+					"ybbbbbbbbWWWWy" "ybbbbbbbbbbbby"
+					".ybbNNbbbbbby." ".ybbbbbbNNbby."
+					"..yybbbbbbyy.." "....yyyyyy....",
+					// Catch a fish
+					".........WW..." "........W..W.."
+					"...........W.." "......BB...W.."
+					".BB..BBBBB.W.." ".BBBBBBBBBBW.."
+					"..BBCCCCBWKBR." "..BBCCCCBBBBR."
+					".BBBBBBBBBBB.." ".BB..BBBBB...."
+					"......bb......" ".LLLLLLLLLLLL."
+					"LbbbbbbbbbbbbL" ".LLLLLLLLLLLL.",
+					// Dig up the fossil
+					"..........rr.." ".........rRr.."
+					"...WWWW.rRr..." "..WWWWWWor...."
+					".WWWWWWWoSS..." ".WKKWWKKWSS..."
+					".WKKWWKKWS...." ".WWWKKWWL....."
+					"..WWWWWL......" "..WLWLWL......"
+					"SS......SSSSS." "SSSSSSSSSSSoSS"
+					"SoSSSSoSSSSSSS" "SSSSSSSSSSoSSS",
+					// Install the update
+					"GGGGGGGGGGGGGG" "GNNNNNNNNNNNNG"
+					"GNNNNYYYYNNNNG" "GNNNYNNNNYNNNG"
+					"GNNNYNNNNNNNNG" "GNNNYNNNYYYNNG"
+					"GNNNYNNNNYNNNG" "GNNNNYYYYNNNNG"
+					"GNNNNNNNNNNNNG" "GNEEEEEEEEEDNG"
+					"GNNNNNNNNNNNNG" "GGGGGGGGGGGGGG"
+					".....DGGD....." "...DDDDDDDD...",
+					// Load the crates
+					"YYKKYYKKYYKKYY" "yyKKyyKKyyKKyy"
+					"......LG......" "......GL......"
+					".....RRRR....." "....RRRRRR...."
+					"...GG....GG..." "..GG......GG.."
+					"..G.oooooo.G.." "..GGoMooMoGG.."
+					"...GooMMooG..." "....ooMMoo...."
+					"....oMooMo...." "....oooooo....",
+					// Find the jewel
+					"....oSSSSo...." "....SSSSSS...."
+					".....SSSo....." "...SSSSSSSo..."
+					"..SSWSSSSSSo.." "..SWSSSSSSSo.."
+					"..RRRRRRRRRr.." "..SSSSSSSSSo.."
+					"...SSSSSSSo..." "....oooooo...."
+					".............." "....EEWWEE...."
+					".....EEEe....." "......Ee......",
+					// Connect the pipes
+					".......LLLLLL." ".......BBBBBB."
+					".......CCCCCC." "LLLLL..BBBBBB."
+					"BBBBBb.bbbbbb." "BCCCCB.LLLLLL."
+					"BBBBCB........" "bbbBCB....C..."
+					"LLLLLLL..CBC.." "BBCCBBb..BBB.."
+					"BBCCBBb...B..." "BBCCBBb......."
+					"BBCCBBb..C...." "BBCCBBb.CBC...",
+					// Scan the specimen
+					"WW..........WW" "W............W"
+					"...E......E..." "....E....E...."
+					"....EEEEEE...." "...EEEEEEEE..."
+					"..EEEWWWWEEE.." "..EEWWRRWWEE.."
+					"..EEWWRRWWEe.." "..eEEWWWWEEe.."
+					"...eEEEEEEe..." "....e.ee.e...."
+					"W..e......e..W" "WW..........WW",
+					// Turn the mirrors
+					"..yyyyyy......" ".yBBBBBBy...Y."
+					"yBBBCCBBBy.Y.." "yBBCCBBBBYY..."
+					"yBCCBBBYYy...." "yBCBBBYBBy...."
+					"yBBBBBBBBy...." "yBBBBBBCBy...."
+					".yBBBBCBy....." "..yyyyyy......"
+					"....yy........" "....yy........"
+					"..yyyyyy......" "..oooooo......"
 				};
 
 				uint32 getColor(char letter)

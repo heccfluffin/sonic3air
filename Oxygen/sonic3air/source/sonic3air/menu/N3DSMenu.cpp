@@ -5862,18 +5862,18 @@ void N3DSMenu::renderCredits(float alpha)
 		{
 			{ "WHO'S THE SPY?, CORNERED!, FINAL ANSWER, WAWARIO, FROSTPINE", "Claude", "Songs for this port, played by the instruments of the game itself" },
 			{ "MELODIES THEY BORROW FROM, WITH LOVE", "Falk, Toby Fox, D. Javelosa, D. Wise, E. Fischer, SEGA", "Ode to Shattered Illusions, Deltarune, Mean Bean Machine, Chaotix,\nand the snow levels of Donkey Kong Country 1 and 2" },
+			{ "", "", "" },
 			{ "WAWARIO", "A fan character, let in by heccfluffin", "Nobody else would have! The MIDI behind his theme is by MrCheese_-" },
-			{ "ROLES IN EGGSPIONAGE", "Town of Us (eDonnes124)", "Many of them are inspired by that mod for Among Us" },
 			{ "ESPIO: THE SPRITES OF MANY PEOPLE", "Geo the Fox, Deebs, Tanuke, Radth, Silverbolt", "Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash,\nCylent Nite, Sparks, Darkshrine, T0ms0nic, Fox Omega, Bonzai,\nDamien, Zach \"Zin\" Furr, Tails Fox, MKAmeX, Motoroach,\nDolphman" },
-			{ "CHIMEWOOD, HAUNTVILLE, IRONKEEP, LUCKY GROVE, SKYLINE...", "Claude", "More songs for this port. They're in the Act Machine, and on the Egg Radio" }
+			{ "", "", "" }
 		},
 		{
 			{ "BIG ARMS, THE LONG VERSION", "VetoedCarotene, Cash Cash, Jun Senoue, SEGA", "VetoedCarotene's MIDI of the one in Sonic Generations (3DS), by Cash Cash\nand Jun Senoue. The theme itself is by the sound team of Sonic 3.\nPlanned by heccfluffin and celi, written for this sound chip by Claude" },
 			{ "", "", "" },
 			{ "DEEP SEA ZONE 2, FOR THE ACTS UNDER WATER", "Arrow, Shane Strife, CobaltBW", "From Sonic Robo Blast 2 by Sonic Team Junior, arranged by Claude" },
 			{ "SWEET MOUNTAIN, IN THE ACT MACHINE", "celi", "Celi's arrangement of the song from Sonic Colors (by SEGA)" },
-			{ "", "", "" },
-			{ "", "", "" }
+			{ "CHIMEWOOD, HAUNTVILLE, IRONKEEP, LUCKY GROVE, SKYLINE...", "Claude", "More songs for this port, in the Act Machine and on the Egg Radio" },
+			{ "ROLES IN EGGSPIONAGE", "Town of Us (eDonnes124)", "Many of them are inspired by that mod for Among Us" }
 		},
 		{
 			{ "TRIP: THE SPRITES OF MANY PEOPLE", "miniluv73, sleppyspirit, guerreroend", "Selphy Geumja, zacky4209, emeraldbonus, benkoopa, sjett34,\nTarkan809, _sumgaiondicord, ritz_blitz09, kaching720, Rookie,\ndeltaconduit, A+Start, SEGA" },

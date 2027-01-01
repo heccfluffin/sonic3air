@@ -59,6 +59,16 @@ namespace n3ds
 			WEIGH,			// Until both sides are level
 			MARBLE,			// Tilt the board
 			LOAD,			// Takes its time. And then the same again, at another terminal far away
+			// Each of these is on one map only. And some of them don't want to get done at all
+			BALANCE,		// Keep the airship level
+			FISH,			// They get away. A lot
+			DIG,			// Gently, or it breaks
+			UPDATE,			// Hangs at 99 percent
+			CRANE,			// Drops things
+			JEWEL,			// Under which pot?
+			PIPES,			// Turn them until the water gets through
+			SCAN,			// It won't hold still
+			MIRROR,			// Light from one to the next
 			_NUM
 		};
 		struct Station { int mRoom, mX, mY; Work mWork; const char* mName; };		// In the ship, but the height is in the room
@@ -1385,6 +1395,7 @@ namespace n3ds
 			void choosePlan(int bot);
 			bool lookAround(int bot);
 			int chooseBreak();
+			static bool isAnnoying(Work work);		// It fails again and again before it works
 			int getNumJobs() const;
 			int getHurry() const;
 			int getWorkTicks(int index, int station);

@@ -302,6 +302,51 @@ namespace n3ds
 			const int NUM_TIMES = 10;
 			const char* const TIMES[NUM_TIMES] = { "1 minute left", "3 days left", "2 seconds left", "Almost done. Probably", "About 99 rings left", "14 years left", "Asking Tails...", "Just a moment", "Still faster than the mail", "7 minutes left, or 7 hours" };
 
+			const int NUM_UPDATES = 10;
+			const char* const UPDATES[NUM_UPDATES] = { "Removing Sonic from the list of friends...", "Making the lava hotter...", "Polishing the mustache...", "Teaching the Egg Robos to knock...", "Installing 1 of 1. Then 1 of 9...", "Adding more spikes...", "Looking for the other sock...", "Turning it off and on again...", "Hiding the plans. Again...", "Counting to infinity..." };
+
+			// Where a pipe goes to: up 1, right 2, down 4, left 8. Three by three of them
+			const int PIPE_SHAPES[3] = { 5, 3, 7 };
+			int turnPipe(int shape, int turns)
+			{
+				for (int k = 0; k < turns; ++k)
+					shape = ((shape << 1) | (shape >> 3)) & 15;
+				return shape;
+			}
+			const Vec2f getPipeSpot(int index)	{ return Vec2f(112.0f + (float)(index % 3) * 48.0f, 74.0f + (float)(index / 3) * 48.0f); }
+
+			// How far the water gets, a bit for each pipe
+			int getWet(const int* order)
+			{
+				int wet = (order[3] & 8) ? (1 << 3) : 0;
+				for (int again = 0; again < 9; ++again)
+				{
+					for (int k = 0; k < 9; ++k)
+					{
+						if (!(wet & (1 << k)))
+							continue;
+						if ((order[k] & 1) && k >= 3 && (order[k - 3] & 4))			wet |= 1 << (k - 3);
+						if ((order[k] & 2) && k % 3 < 2 && (order[k + 1] & 8))		wet |= 1 << (k + 1);
+						if ((order[k] & 4) && k < 6 && (order[k + 3] & 1))			wet |= 1 << (k + 3);
+						if ((order[k] & 8) && k % 3 > 0 && (order[k - 1] & 2))		wet |= 1 << (k - 1);
+					}
+				}
+				return wet;
+			}
+
+			// The mirrors stand in these places, and the last one is the emerald
+			const Vec2f MIRROR_SPOTS[5] = { Vec2f(40, 62), Vec2f(112, 180), Vec2f(150, 66), Vec2f(214, 180), Vec2f(276, 84) };
+			float getMirrorAim(int index)
+			{
+				// Exactly between where the light comes from and where it has to go
+				const auto normal = [](Vec2f v) { const float length = std::sqrt(v.x * v.x + v.y * v.y);  return Vec2f(v.x / length, v.y / length); };
+				const Vec2f back = normal(Vec2f(MIRROR_SPOTS[index].x - MIRROR_SPOTS[index + 1].x, MIRROR_SPOTS[index].y - MIRROR_SPOTS[index + 1].y));
+				const Vec2f ahead = normal(Vec2f(MIRROR_SPOTS[index + 2].x - MIRROR_SPOTS[index + 1].x, MIRROR_SPOTS[index + 2].y - MIRROR_SPOTS[index + 1].y));
+				return std::atan2(back.y + ahead.y, back.x + ahead.x);
+			}
+
+			const Vec2f BONE_SPOTS[6] = { Vec2f(96, 96), Vec2f(128, 84), Vec2f(164, 92), Vec2f(198, 104), Vec2f(232, 116), Vec2f(146, 126) };
+
 			void drawBox(Pixels& canvas, int x, int y, int width, int height, uint32 color)
 			{
 				// As thick as one of the big pixels
@@ -653,6 +698,77 @@ namespace n3ds
 						mSpots[k] = Vec2f(66.0f + (float)k * 46.0f, ((k & 1) ? 72.0f : 134.0f) + randomFloat() * 44.0f);
 					break;
 				}
+				case Work::BALANCE:
+					mAngle = (random(2) == 0) ? 0.25f : -0.25f;
+					mLast.x = 1.0f;
+					break;
+				case Work::FISH:
+					mRefusals = random(4);			// So many of them get away, no matter what
+					mTimer = 1.5f + randomFloat() * 2.5f;
+					mCursor = 0;					// 0: waiting, 1: nibbling, 2: pull, 3: it's gone
+					mExcuse = random(4);
+					break;
+				case Work::DIG:
+					mLength = 6;
+					shuffle(6);
+					mCursor = mOrder[0];
+					break;
+				case Work::UPDATE:
+					mLength = 2 + random(2);		// It has to start all over again that often
+					mOrder[0] = random(NUM_UPDATES);
+					break;
+				case Work::CRANE:
+					mLength = 3;
+					mRefusals = 1 + random(2);		// It lets go of that many
+					mPosition = Vec2f(60.0f, 74.0f);
+					for (int k = 0; k < 3; ++k)
+						mSpots[k] = Vec2f(44.0f + (float)k * 44.0f + randomFloat() * 14.0f, 184.0f);
+					mOrder[0] = -1;
+					break;
+				case Work::JEWEL:
+					mLength = 2;
+					shuffle(3);
+					mCursor = 0;
+					mStep = 0;
+					for (int k = 0; k < 3; ++k)
+						mValues[k] = (float)k;
+					mOrder[3] = random(3);			// The pot with the jewel
+					break;
+				case Work::PIPES:
+				{
+					// One way from the left to the right, and the other pipes are only there to confuse
+					static const int WAYS[4][9] =
+					{
+						{ 1, 0, 1, 1, 2, 1, 0, 2, 0 }, { 1, 2, 1, 1, 0, 1, 0, 1, 0 },
+						{ 0, 1, 1, 1, 0, 1, 1, 1, 2 }, { 1, 1, 0, 1, 1, 1, 2, 1, 1 },
+					};
+					// The pipes that are left over get any shape, the others the one they need
+					static const int NEEDED[4][9] =
+					{
+						{ 6, 10, 12, 9, 0, 3, 0, 0, 0 }, { 0, 0, 0, 12, 0, 6, 3, 10, 9 },
+						{ 6, 12, 0, 9, 5, 6, 0, 3, 9 }, { 0, 6, 12, 12, 5, 3, 3, 9, 0 },
+					};
+					const int which = random(4);
+					do
+					{
+						for (int k = 0; k < 9; ++k)
+							mOrder[k] = turnPipe((NEEDED[which][k] != 0) ? NEEDED[which][k] : PIPE_SHAPES[WAYS[which][k]], random(4));
+					}
+					while ((getWet(mOrder) & (1 << 5)) && (mOrder[5] & 2));
+					mCursor = 4;
+					break;
+				}
+				case Work::SCAN:
+					mPosition = Vec2f(160.0f, 122.0f);
+					mSpots[0] = Vec2f(90.0f, 90.0f);
+					mSpots[1] = Vec2f(220.0f, 150.0f);
+					mTimer = 1.0f;
+					break;
+				case Work::MIRROR:
+					mLength = 3;
+					for (int k = 0; k < 3; ++k)
+						mValues[k] = wrap(getMirrorAim(k) + ((random(2) == 0) ? 1.0f : -1.0f) * (0.7f + randomFloat() * 0.6f));
+					break;
 				default:			break;
 			}
 			if (mWork == Work::LOAD)
@@ -1481,6 +1597,430 @@ namespace n3ds
 					break;
 				}
 
+				case Work::BALANCE:
+				{
+					// It leans over on its own, and the wind blows from somewhere else every moment. Five seconds have to be enough
+					mTimer -= timeElapsed;
+					if (mTimer <= 0.0f)
+					{
+						mTimer = 0.7f + randomFloat() * 0.8f;
+						mLast.x = (random(2) == 0) ? 1.0f : -1.0f;
+						playSound(SFX_MOVE);
+					}
+					float push = direction.x;
+					if (controls.mHeld)
+						push = clamp((controls.mX - 160.0f) / 60.0f, -1.0f, 1.0f);
+					mLast.y += (mAngle * 2.4f + mLast.x * 0.8f + push * 2.6f) * timeElapsed;
+					mLast.y *= 1.0f - std::min(timeElapsed * 1.6f, 1.0f);
+					mAngle += mLast.y * timeElapsed;
+					if (std::fabs(mAngle) > 0.62f)
+					{
+						mAngle = (mAngle > 0.0f) ? 0.3f : -0.3f;
+						mLast.y = 0.0f;
+						mValues[0] = std::max(mValues[0] - 0.3f, 0.0f);
+						mistake();
+					}
+					const int before = (int)(mValues[0] * 5.0f);
+					if (std::fabs(mAngle) < 0.2f)
+						mValues[0] += timeElapsed * 0.2f;
+					if (mValues[0] >= 1.0f)
+						goOn(SFX_RING);
+					else if ((int)(mValues[0] * 5.0f) > before)
+						playSound(SFX_STEP);
+					break;
+				}
+
+				case Work::FISH:
+				{
+					const bool pull = pressed || controls.mDown;
+					mTimer -= timeElapsed;
+					switch (mCursor)
+					{
+						case 0:
+						case 1:
+							if (pull)
+							{
+								// Way too early
+								mistake();
+								mCursor = 3;
+								mValues[0] = -1.0f;
+								mTimer = 1.2f;
+							}
+							else if (mTimer <= 0.0f)
+							{
+								// It tries the bait a few times first
+								mAnimation = 1.0f;
+								if (mCursor == 0 || random(3) == 0)
+								{
+									mCursor = 1;
+									mTimer = 0.45f + randomFloat() * 0.7f;
+									playSound(SFX_STEP);
+								}
+								else
+								{
+									mCursor = 2;
+									mTimer = 0.55f;
+									playSound(SFX_SPLASH);
+								}
+							}
+							break;
+						case 2:
+							if (pull)
+							{
+								if (mRefusals <= 0)
+									goOn(SFX_RING);
+								else
+								{
+									--mRefusals;
+									mValues[0] = (float)((mExcuse + mRefusals) % 4);
+									mCursor = 3;
+									mTimer = 1.7f;
+									playSound(SFX_PUMP);
+								}
+							}
+							else if (mTimer <= 0.0f)
+							{
+								mCursor = 3;
+								mValues[0] = -2.0f;
+								mTimer = 1.2f;
+								mistake();
+							}
+							break;
+						default:
+							if (mTimer <= 0.0f)
+							{
+								mCursor = 0;
+								mTimer = 0.9f + randomFloat() * 1.8f;
+							}
+							break;
+					}
+					break;
+				}
+
+				case Work::DIG:
+				{
+					// The brush only takes the sand away as long as it's slow. Too fast, and another crack is there
+					const int bone = mOrder[std::min(mStep, 5)];
+					mCursor = bone;
+					float amount = 0.0f;
+					if (controls.mHeld)
+					{
+						const float dx = controls.mX - mLast.x;
+						const float dy = controls.mY - mLast.y;
+						const float way = std::sqrt(dx * dx + dy * dy);
+						if (!controls.mDown && mIsHolding)
+						{
+							mValues[1] += (way / std::max(timeElapsed, 0.001f) - mValues[1]) * std::min(timeElapsed * 9.0f, 1.0f);
+							if (isAt(BONE_SPOTS[bone].x, BONE_SPOTS[bone].y, 34.0f))
+								amount = std::min(way, 8.0f) * 0.0075f;
+						}
+						mLast = Vec2f(controls.mX, controls.mY);
+						mPosition = mLast;
+						mIsHolding = true;
+					}
+					else
+					{
+						mIsHolding = false;
+						mValues[1] = std::max(mValues[1] - timeElapsed * 700.0f, 0.0f);
+						mPosition.x += (BONE_SPOTS[bone].x + std::sin(mTime * 3.0f) * 8.0f - mPosition.x) * std::min(timeElapsed * 8.0f, 1.0f);
+						mPosition.y += (BONE_SPOTS[bone].y - mPosition.y) * std::min(timeElapsed * 8.0f, 1.0f);
+						if (controls.mPressed & (KEY_A | KEY_LEFT | KEY_RIGHT))
+						{
+							// Every stroke makes it warmer
+							mAnimation = 1.0f;
+							mValues[1] += 190.0f;
+							amount = 0.2f;
+						}
+					}
+					if (mValues[1] > 520.0f)
+					{
+						mValues[1] = 0.0f;
+						mValues[0] = 0.0f;
+						mStep = std::max(mStep - 1, 0);
+						mValues[2] += 1.0f;
+						mIsHolding = false;
+						mistake();
+						break;
+					}
+					mValues[0] += amount;
+					if (mValues[0] >= 1.0f)
+					{
+						mValues[0] = 0.0f;
+						goOn(SFX_NOTES[mStep & 3]);
+					}
+					break;
+				}
+
+				case Work::UPDATE:
+				{
+					// "Restart now?" And then it begins again
+					if (!mIsReady)
+					{
+						mIsReady = pressed || (controls.mDown && isAt(160.0f, 168.0f, 60.0f));
+						if (mIsReady)
+						{
+							mValues[0] = mValues[1] = 0.0f;
+							playSound(SFX_SWITCH);
+						}
+						break;
+					}
+					const int before = (int)(mValues[0] * 5.0f);
+					if (mValues[0] >= 0.99f)
+					{
+						// It only goes on if somebody pokes it
+						mValues[0] = 0.99f;
+						if (pressed || controls.mDown)
+						{
+							mAnimation = 1.0f;
+							mValues[1] += 1.0f;
+							playSound(SFX_MOVE);
+						}
+						if (mValues[1] >= 6.0f)
+						{
+							mIsReady = false;
+							goOn((mStep + 1 >= mLength) ? SFX_RING : SFX_WRONG);
+						}
+						break;
+					}
+					mValues[0] = std::min(mValues[0] + timeElapsed * ((mValues[0] > 0.8f) ? 0.16f : 0.34f), 0.99f);
+					if ((int)(mValues[0] * 5.0f) != before)
+					{
+						mOrder[0] = (mOrder[0] + 1 + random(NUM_UPDATES - 1)) % NUM_UPDATES;
+						playSound(SFX_STEP);
+					}
+					break;
+				}
+
+				case Work::CRANE:
+				{
+					// mOrder[0] is the crate it holds, mValues[0..2] tell which ones are in the truck. The claw: mCursor 0 waits, 1 down, 2 up
+					const float FLOOR = 168.0f;
+					if (mCursor == 0)
+					{
+						float way = direction.x;
+						if (controls.mHeld && controls.mY < 180.0f)
+							way = clamp((controls.mX - mPosition.x) / 12.0f, -1.0f, 1.0f);
+						mPosition.x = clamp(mPosition.x + way * timeElapsed * 105.0f, 40.0f, 280.0f);
+						if (mOrder[0] >= 0 && std::fabs(way) > 0.2f && mRefusals > 0 && mPosition.x > 150.0f + (float)mRefusals * 25.0f)
+						{
+							// Whoops
+							--mRefusals;
+							mSpots[mOrder[0]].x = clamp(mPosition.x - 110.0f, 44.0f, 150.0f);
+							mOrder[0] = -1;
+							mistake();
+							break;
+						}
+						if (pressed || (controls.mReleased && controls.mY < 196.0f))
+						{
+							mCursor = 1;
+							playSound(SFX_MOVE);
+						}
+						break;
+					}
+					mPosition.y += timeElapsed * 130.0f * ((mCursor == 1) ? 1.0f : -1.0f);
+					const float deepest = (mOrder[0] >= 0) ? FLOOR - 26.0f : FLOOR;
+					if (mCursor == 1 && mPosition.y >= deepest)
+					{
+						mCursor = 2;
+						if (mOrder[0] >= 0)
+						{
+							// Into the truck, or back on the ground
+							const int crate = mOrder[0];
+							mOrder[0] = -1;
+							mSpots[crate].x = mPosition.x;
+							if (mPosition.x > 214.0f)
+							{
+								mValues[crate] = 1.0f;
+								goOn(SFX_RING);
+							}
+							else
+								playSound(SFX_STEP);
+							break;
+						}
+						for (int k = 0; k < 3; ++k)
+						{
+							if (mValues[k] == 0.0f && std::fabs(mSpots[k].x - mPosition.x) < 12.0f && mOrder[0] < 0)
+							{
+								mOrder[0] = k;
+								playSound(SFX_SWITCH);
+							}
+						}
+						if (mOrder[0] < 0)
+							mistake();
+					}
+					else if (mCursor == 2 && mPosition.y <= 74.0f)
+					{
+						mPosition.y = 74.0f;
+						mCursor = 0;
+					}
+					break;
+				}
+
+				case Work::JEWEL:
+				{
+					// mValues: the place of each pot. First a look at it, then they move, then a guess
+					const int swaps = 4 + mStep * 2;
+					const float EACH = 0.46f - (float)mStep * 0.1f;
+					const float SHOWS = 1.3f;
+					mTimer += timeElapsed;
+					if (mExcuse == 1)
+					{
+						// The guess has been made
+						if (mTimer < 1.1f)
+							break;
+						const bool isRight = mIsReady;
+						mExcuse = 0;
+						mIsReady = false;
+						mTimer = 0.0f;
+						mCursor = 0;
+						if (isRight)
+							++mStep;
+						break;
+					}
+					if (mTimer < SHOWS)
+						break;
+					if (mCursor < swaps)
+					{
+						if (mAnimation <= 0.0f && !mIsHolding)
+						{
+							// Two places change their pots
+							const int left = random(2);
+							const int right = (left == 0) ? (1 + random(2)) : 2;
+							for (int k = 0; k < 3; ++k)
+							{
+								if ((int)(mValues[k] + 0.5f) == left)			mOrder[4] = k;
+								else if ((int)(mValues[k] + 0.5f) == right)		mOrder[5] = k;
+							}
+							mSpots[0] = Vec2f((float)left, (float)right);
+							mIsHolding = true;
+							mPosition.x = 0.0f;
+							playSound(SFX_MOVE);
+						}
+						mPosition.x = std::min(mPosition.x + timeElapsed / EACH, 1.0f);
+						const float part = 0.5f - 0.5f * std::cos(mPosition.x * PI);
+						mValues[mOrder[4]] = mSpots[0].x + (mSpots[0].y - mSpots[0].x) * part;
+						mValues[mOrder[5]] = mSpots[0].y + (mSpots[0].x - mSpots[0].y) * part;
+						if (mPosition.x >= 1.0f)
+						{
+							mIsHolding = false;
+							++mCursor;
+						}
+						break;
+					}
+					int choice = (controls.mPressed & KEY_LEFT) ? 0 : (controls.mPressed & (KEY_UP | KEY_DOWN | KEY_A)) ? 1 : (controls.mPressed & KEY_RIGHT) ? 2 : -1;
+					for (int k = 0; k < 3; ++k)
+					{
+						if (isTapped(70.0f + (float)k * 90.0f, 140.0f, 42.0f))
+							choice = k;
+					}
+					if (choice >= 0)
+					{
+						mIsReady = ((int)(mValues[mOrder[3]] + 0.5f) == choice);
+						mOrder[6] = choice;
+						mExcuse = 1;
+						mTimer = 0.0f;
+						if (mIsReady)
+							playSound(SFX_RING);
+						else
+							mistake();
+					}
+					break;
+				}
+
+				case Work::PIPES:
+				{
+					if (mAnimation > 0.0f)
+						break;
+					if (controls.mPressed & KEY_LEFT)	mCursor = (mCursor % 3 > 0) ? (mCursor - 1) : mCursor;
+					if (controls.mPressed & KEY_RIGHT)	mCursor = (mCursor % 3 < 2) ? (mCursor + 1) : mCursor;
+					if (controls.mPressed & KEY_UP)		mCursor = (mCursor >= 3) ? (mCursor - 3) : mCursor;
+					if (controls.mPressed & KEY_DOWN)	mCursor = (mCursor < 6) ? (mCursor + 3) : mCursor;
+					bool turns = pressed;
+					for (int k = 0; k < 9; ++k)
+					{
+						if (isTapped(getPipeSpot(k).x, getPipeSpot(k).y, 24.0f))
+						{
+							mCursor = k;
+							turns = true;
+						}
+					}
+					if (turns)
+					{
+						mOrder[mCursor] = turnPipe(mOrder[mCursor], 1);
+						mExcuse = mCursor;
+						mAnimation = 0.6f;
+						const int wet = getWet(mOrder);
+						if ((wet & (1 << 5)) && (mOrder[5] & 2))
+							goOn(SFX_SPLASH);
+						else
+							playSound(SFX_SWITCH);
+					}
+					break;
+				}
+
+				case Work::SCAN:
+				{
+					// It swims around, and as soon as it has noticed the light, it's somewhere else
+					mTimer -= timeElapsed;
+					if (mTimer <= 0.0f)
+					{
+						mSpots[1] = Vec2f(60.0f + randomFloat() * 200.0f, 74.0f + randomFloat() * 96.0f);
+						mTimer = 0.9f + randomFloat() * 1.3f;
+						if (mValues[0] > 0.25f)
+							playSound(SFX_MOVE);
+					}
+					const float speed = std::min(timeElapsed * 2.2f, 1.0f);
+					mSpots[0].x += (mSpots[1].x - mSpots[0].x) * speed;
+					mSpots[0].y += (mSpots[1].y - mSpots[0].y) * speed;
+					if (controls.mHeld)
+						mPosition = Vec2f(controls.mX, controls.mY);
+					else
+					{
+						mPosition.x += direction.x * timeElapsed * 190.0f;
+						mPosition.y += direction.y * timeElapsed * 190.0f;
+					}
+					mPosition.x = clamp(mPosition.x, 48.0f, 272.0f);
+					mPosition.y = clamp(mPosition.y, 62.0f, 182.0f);
+					const float dx = mPosition.x - mSpots[0].x;
+					const float dy = mPosition.y - mSpots[0].y;
+					mIsReady = (dx * dx + dy * dy < 30.0f * 30.0f);
+					const int before = (int)(mValues[0] * 6.0f);
+					mValues[0] = std::max(mValues[0] + timeElapsed * (mIsReady ? 0.28f : -0.07f), 0.0f);
+					if (mValues[0] >= 1.0f)
+						goOn(SFX_RING);
+					else if ((int)(mValues[0] * 6.0f) > before)
+						playSound(SFX_STEP);
+					break;
+				}
+
+				case Work::MIRROR:
+				{
+					const int index = std::min(mStep, 2);
+					const Vec2f& spot = MIRROR_SPOTS[index + 1];
+					if (controls.mHeld && !isAt(spot.x, spot.y, 8.0f))
+					{
+						const float angle = std::atan2(controls.mY - spot.y, controls.mX - spot.x);
+						if (!controls.mDown && mIsHolding)
+							mValues[index] = wrap(mValues[index] + clamp(wrap(angle - mAngle), -0.5f, 0.5f) * 0.6f);
+						mAngle = angle;
+						mIsHolding = true;
+					}
+					else
+						mIsHolding = false;
+					const float turn = (direction.x != 0.0f) ? direction.x : direction.y;
+					mValues[index] = wrap(mValues[index] + turn * timeElapsed * 0.9f);
+					// It has to stay there for a moment
+					mTimer = (std::fabs(wrap(mValues[index] - getMirrorAim(index))) < 0.06f) ? (mTimer + timeElapsed) : 0.0f;
+					if (mTimer > 0.3f)
+					{
+						mValues[index] = getMirrorAim(index);
+						mTimer = 0.0f;
+						mIsHolding = false;
+						goOn((index == 2) ? SFX_RING : SFX_NOTES[index]);
+					}
+					break;
+				}
+
 				default:
 				{
 					// The spoon goes round and round, no matter which way. A quarter at a time with the buttons
@@ -1570,9 +2110,23 @@ namespace n3ds
 				case Work::WEIGH:	hint = "Until both sides are level!";  break;
 				case Work::MARBLE:	hint = "Tilt it into the green hole!";  break;
 				case Work::LOAD:	hint = !mIsReady ? "Press A to begin!" : mIsTrick ? "Hopefully nobody's looking..." : "It takes a while. Mind your back!";  break;
+				case Work::BALANCE:	hint = "Keep it level, against the wind!";  break;
+				case Work::FISH:
+				{
+					static const char* const GONE[4] = { "It was an old boot.", "It took the bait and left.", "Too slippery!", "An Egg Robo. Throw it back!" };
+					hint = (mCursor == 0) ? "Wait for it..." : (mCursor == 1) ? "Not yet..." : (mCursor == 2) ? "NOW!   (A)" : (mValues[0] == -1.0f) ? "Too early! It's scared now." : (mValues[0] < 0.0f) ? "Too late!" : GONE[(int)mValues[0] & 3];
+					break;
+				}
+				case Work::DIG:		hint = (mValues[1] > 380.0f) ? "Slower!!" : "Brush off the sand, but gently!   (A)";  break;
+				case Work::UPDATE:	hint = !mIsReady ? ((mStep == 0) ? "Press A to begin!" : "Restart it to finish the update!   (A)") : (mValues[0] >= 0.99f) ? "It hangs. Poke it!   (A)" : UPDATES[mOrder[0]];  break;
+				case Work::CRANE:	hint = (mOrder[0] >= 0) ? "Carefully into the truck!   (A)" : "Grab a crate!   (A)";  break;
+				case Work::JEWEL:	hint = (mExcuse == 1) ? (mIsReady ? "There it is!" : "Nothing in there. Once more!") : (mTimer < 1.3f) ? "It's in this one..." : (mCursor < 4 + mStep * 2) ? "Watch closely..." : "Where is it?   (Left, Up, Right)";  break;
+				case Work::PIPES:	hint = "Turn the pipes until the water gets through!   (A)";  break;
+				case Work::SCAN:	hint = mIsReady ? "Hold still, little one..." : "Keep the light on it!";  break;
+				case Work::MIRROR:	hint = "Turn the mirror, up to the emerald!";  break;
 				default:			hint = "Round and round!   (Up, Right, Down, Left)";  break;
 			}
-			canvas.drawText(global::mOxyfontRegular, Recti(8, 215, 304, 20), isDone ? "Done!" : (mFlash >= 0.0f) ? ((mWork == Work::CARD) ? ((mCursor >= 3) ? EXCUSES[(mCursor - 3) % NUM_EXCUSES] : (mCursor == 1) ? "Too fast!" : "Too slow!") : "Oops!") : hint, 5, isDone ? GREEN : (mFlash >= 0.0f) ? RED : WHITE);
+			canvas.drawText(global::mOxyfontRegular, Recti(8, 215, 304, 20), isDone ? "Done!" : (mFlash >= 0.0f) ? ((mWork == Work::CARD) ? ((mCursor >= 3) ? EXCUSES[(mCursor - 3) % NUM_EXCUSES] : (mCursor == 1) ? "Too fast!" : "Too slow!") : (mWork == Work::DIG) ? "Crack! Too fast!" : (mWork == Work::CRANE && mCursor == 0) ? "It slipped out!" : (mWork == Work::FISH) ? hint : "Oops!") : hint, 5, isDone ? GREEN : (mFlash >= 0.0f) ? RED : WHITE);
 			if (mLength > 1 && mLength < 8)
 			{
 				for (int k = 0; k < mLength; ++k)
@@ -2313,6 +2867,375 @@ namespace n3ds
 					}
 					canvas.drawDisc(mPosition.x + 3.0f - (float)leanX, mPosition.y + 5.0f - (float)leanY, 9.0f, rgb(0x7c4418));
 					drawBall(canvas, mPosition.x, mPosition.y, 8.0f, rgb(0x3890f8));
+					break;
+				}
+
+				case Work::BALANCE:
+				{
+					// Out of the front window: the sky leans over
+					drawBox(canvas, 34, 40, 252, 150, rgb(0xb87818));
+					const float slope = std::tan(clamp(mAngle, -0.9f, 0.9f));
+					for (int x = 42; x < 278; x += 4)
+					{
+						const int horizon = clamp(roundToInt(112.0f + (float)(x - 160) * slope), 50, 180) & ~1;
+						canvas.fill(Recti(x, 48, 4, horizon - 48), rgb(0x48b0f8));
+						canvas.fill(Recti(x, std::max(horizon - 14, 48), 4, std::min(14, horizon - 48)), rgb(0xa8e0ff));
+						canvas.fill(Recti(x, horizon, 4, 182 - horizon), rgb(0x2050c8));
+						canvas.fill(Recti(x, horizon, 4, 2), WHITE);
+						if (horizon + 22 < 180)
+							canvas.fill(Recti(x, horizon + 22, 4, 180 - horizon - 20), rgb(0x183090));
+					}
+					// The wind
+					for (int k = 0; k < 6; ++k)
+					{
+						const float way = std::fmod(mTime * 220.0f + (float)k * 57.0f, 236.0f);
+						const int x = (int)((mLast.x > 0.0f) ? (42.0f + way) : (278.0f - way));
+						canvas.fill(Recti(clamp(x, 42, 250), 58 + k * 19, 26, 2), WHITE);
+					}
+					for (int k = -1; k <= 1; k += 2)
+						drawBox(canvas, 160 + k * 74 - 20, 110, 40, 6, (std::fabs(mAngle) < 0.2f) ? GREEN : GOLD);
+					drawBall(canvas, 160.0f, 113.0f, 5.0f, RED);
+					drawBox(canvas, 60, 194, 200, 12, rgb(0x20284c));
+					canvas.fill(Recti(64, 198, (int)(192.0f * std::min(mValues[0], 1.0f)) & ~1, 4), GREEN);
+					break;
+				}
+
+				case Work::FISH:
+				{
+					canvas.fill(Recti(0, 128, 320, 82), rgb(0xc8e8ff));
+					canvas.fill(Recti(0, 128, 320, 4), WHITE);
+					for (int k = 0; k < 9; ++k)
+						canvas.fill(Recti(((k * 83) % 300) & ~1, 140 + (k * 29) % 62, 18, 2), rgb(0x90c0f0));
+					for (int k = 0; k < 2; ++k)
+					{
+						for (int row = -26 + k * 6; row < 26 - k * 6; row += 2)
+						{
+							const float part = (float)row / (float)(26 - k * 6);
+							const int half = (int)((float)(92 - k * 10) * std::sqrt(std::max(1.0f - part * part, 0.0f))) & ~1;
+							canvas.fill(Recti(160 - half, 170 + row, half * 2, 2), (k == 0) ? rgb(0x78a8e0) : (row < -8) ? rgb(0x081848) : rgb(0x103078));
+						}
+					}
+					// Something is down there
+					const bool isThere = (mCursor == 1 || mCursor == 2);
+					const float away = isThere ? 0.0f : (40.0f + std::sin(mTime * 0.9f) * 14.0f);
+					canvas.drawDisc(160.0f + away, 180.0f, 13.0f, rgb(0x1c4ca0), (mCursor == 2) ? 255 : 120);
+					canvas.drawDisc(178.0f + away, 180.0f, 7.0f, rgb(0x1c4ca0), (mCursor == 2) ? 255 : 120);
+					const float dip = (mCursor == 2) ? 12.0f : (mCursor == 1) ? (mAnimation * 6.0f) : std::sin(mTime * 2.0f) * 1.5f;
+					const bool isOut = (mCursor == 3 || mDone >= 0.0f);
+					const Vec2f hook = isOut ? Vec2f(150.0f, 104.0f) : Vec2f(150.0f, 164.0f + dip);
+					canvas.drawLine(Vec2f(300.0f, 150.0f), Vec2f(154.0f, 52.0f), 3.0f, rgb(0x9c5820));
+					canvas.drawLine(Vec2f(300.0f, 150.0f), Vec2f(272.0f, 131.0f), 5.0f, rgb(0xd03028));
+					canvas.drawLine(Vec2f(153.0f, 52.0f), hook, 1.0f, WHITE);
+					if (!isOut)
+					{
+						drawBall(canvas, hook.x, hook.y, 7.0f, rgb(0xf04038));
+						for (int k = 0; k < 2 && mCursor > 0; ++k)
+							canvas.fill(Recti(118 + k * 50, 166, 16, 2), rgb(0x90d0ff));
+					}
+					else if (mDone >= 0.0f || mValues[0] == 2.0f)
+					{
+						const uint32 color = (mDone >= 0.0f) ? rgb(0xf8c030) : rgb(0x3890f8);
+						const float y = hook.y + ((mDone >= 0.0f) ? 16.0f : 16.0f + std::max(1.2f - mTimer, 0.0f) * 60.0f);
+						drawBall(canvas, hook.x, y, 15.0f, color);
+						for (int k = 0; k < 14; k += 2)
+							canvas.fill(Recti(hook.x - k / 2, roundToInt(y) + 13 + k, k + 2, 2), mix(color, BLACK, 60));
+						canvas.fill(Recti((int)hook.x - 8, (int)y - 4, 4, 6), BLACK);
+					}
+					else if (mValues[0] == 0.0f)
+					{
+						drawBox(canvas, 142, 104, 18, 28, rgb(0x8c5020));
+						drawBox(canvas, 142, 122, 36, 14, rgb(0x8c5020));
+						canvas.fill(Recti(144, 134, 32, 2), rgb(0x302018));
+					}
+					else if (mValues[0] == 3.0f)
+					{
+						drawBall(canvas, 150.0f, 120.0f, 14.0f, rgb(0xd03028));
+						canvas.fill(Recti(140, 114, 20, 8), BLACK);
+						canvas.fill(Recti(142 + ((int)(mTime * 6.0f) & 3) * 4, 116, 4, 4), RED);
+						for (int k = -1; k <= 1; k += 2)
+							canvas.drawLine(Vec2f(150.0f + (float)k * 6.0f, 134.0f), Vec2f(150.0f + (float)k * 9.0f, 146.0f), 2.5f, rgb(0x707890));
+					}
+					if (mCursor == 2)
+						canvas.drawText(global::mOxyfontRegular, Recti(120, 124, 60, 20), "!!", 5, RED);
+					break;
+				}
+
+				case Work::DIG:
+				{
+					// An Egg Robo, or what's left of one after all of these years
+					canvas.fill(Recti(20, 46, 280, 156), rgb(0x7c4418));
+					canvas.fill(Recti(26, 52, 268, 144), rgb(0xd8a858));
+					const uint32 bone = rgb(0xf0e8d0);
+					const uint32 shade = rgb(0xa89878);
+					for (int k = 0; k < 5; ++k)
+						canvas.drawLine(Vec2f(146.0f + (float)k * 20.0f, 92.0f + (float)k * 5.0f), Vec2f(150.0f + (float)k * 20.0f, 142.0f - (float)k * 2.0f), 4.0f, (k & 1) ? shade : bone);
+					canvas.drawLine(Vec2f(120.0f, 92.0f), Vec2f(244.0f, 120.0f), 6.0f, BLACK);
+					canvas.drawLine(Vec2f(120.0f, 90.0f), Vec2f(244.0f, 118.0f), 5.0f, bone);
+					canvas.drawDisc(98.0f, 94.0f, 31.0f, BLACK);
+					canvas.drawDisc(98.0f, 94.0f, 29.0f, shade);
+					canvas.drawDisc(96.0f, 91.0f, 26.0f, bone);
+					canvas.fill(Recti(72, 112, 44, 14), BLACK);
+					for (int k = 0; k < 5; ++k)
+						canvas.fill(Recti(74 + k * 8, 112, 6, 10), bone);
+					canvas.drawDisc(88.0f, 92.0f, 9.0f, BLACK);
+					canvas.drawDisc(88.0f, 92.0f, 3.0f, RED);
+					canvas.drawDisc(110.0f, 92.0f, 7.0f, BLACK);
+					for (int k = 0; k < 3 && k < (int)mValues[2]; ++k)
+					{
+						canvas.drawLine(Vec2f(100.0f + (float)k * 52.0f, 74.0f + (float)k * 16.0f), Vec2f(108.0f + (float)k * 52.0f, 88.0f + (float)k * 16.0f), 1.0f, BLACK);
+						canvas.drawLine(Vec2f(108.0f + (float)k * 52.0f, 88.0f + (float)k * 16.0f), Vec2f(102.0f + (float)k * 52.0f, 100.0f + (float)k * 16.0f), 1.0f, BLACK);
+					}
+					// Sand on everything that isn't done yet
+					for (int k = mStep; k < 6; ++k)
+					{
+						const Vec2f& spot = BONE_SPOTS[mOrder[k]];
+						const float left = (k == mStep) ? (1.0f - mValues[0] * 0.75f) : 1.0f;
+						canvas.drawDisc(spot.x, spot.y + 4.0f, 30.0f * left, rgb(0xa87830));
+						canvas.drawDisc(spot.x, spot.y, 28.0f * left, rgb(0xe8c070));
+						canvas.drawDisc(spot.x - 6.0f, spot.y - 6.0f, 15.0f * left, rgb(0xf8dc98), 120);
+					}
+					if (mStep < 6)
+					{
+						const Vec2f at(mPosition.x + std::sin(mAnimation * 6.0f) * 10.0f, mPosition.y);
+						canvas.drawLine(Vec2f(at.x + 10.0f, at.y - 12.0f), Vec2f(at.x + 42.0f, at.y - 46.0f), 5.5f, BLACK);
+						canvas.drawLine(Vec2f(at.x + 10.0f, at.y - 12.0f), Vec2f(at.x + 42.0f, at.y - 46.0f), 4.0f, rgb(0xd03028));
+						drawBox(canvas, (int)at.x - 6, (int)at.y - 14, 20, 16, rgb(0xf8d878));
+					}
+					// How warm the brush is
+					const int heat = clamp((int)(mValues[1] / 520.0f * 120.0f), 0, 120) & ~1;
+					drawBox(canvas, 100, 184, 128, 14, rgb(0x20284c));
+					canvas.fill(Recti(104, 188, heat, 6), (heat > 88) ? RED : (heat > 56) ? GOLD : GREEN);
+					break;
+				}
+
+				case Work::UPDATE:
+				{
+					drawBox(canvas, 30, 42, 260, 156, rgb(0x503088));
+					drawBox(canvas, 40, 50, 240, 92, rgb(0x101848));
+					const bool hangs = (mIsReady && mValues[0] >= 0.99f);
+					canvas.drawPicture(ROBOTNIK + ((!hangs && mIsReady && ((int)(mTime * 7.0f) & 1)) ? 1 : 0), 82.0f + mAnimation * 3.0f, 134.0f, 2.0f);
+					canvas.drawText(global::mOxyfontRegular, Recti(122, 56, 152, 20), (mDone >= 0.0f) ? "Up to date!" : (mStep > 0) ? ("Update " + std::to_string(mStep + 1) + " of " + std::to_string(mStep + 1)) : std::string("EGG SYSTEM 3"), 5, WHITE);
+					if (hangs)
+					{
+						// Round and round, and nothing happens
+						const int lit = (int)(mTime * 9.0f) % 8;
+						for (int k = 0; k < 8; ++k)
+							canvas.drawDisc(198.0f + std::cos((float)k * PI * 0.25f) * 14.0f, 98.0f + std::sin((float)k * PI * 0.25f) * 14.0f, 3.5f, (k == lit) ? WHITE : rgb(0x5060a0));
+					}
+					drawBox(canvas, 126, 120, 148, 16, rgb(0x20284c));
+					const int width = (int)(140.0f * ((mDone >= 0.0f) ? 1.0f : mIsReady ? mValues[0] : 0.0f)) & ~1;
+					canvas.fill(Recti(130, 124, width, 8), hangs ? GOLD : GREEN);
+					if (mIsReady)
+						canvas.drawText(global::mOxyfontSmall, Recti(150, 120, 100, 16), std::to_string((int)(mValues[0] * 100.0f)) + " %", 5, WHITE);
+					if (hangs)
+					{
+						drawBall(canvas, 160.0f, 168.0f + mAnimation * 4.0f, 18.0f - mAnimation * 3.0f, rgb(0xf04038));
+						canvas.drawLabel(Recti(130, 158 + roundToInt(mAnimation * 4.0f), 60, 20), "A", WHITE);
+					}
+					else if (!mIsReady && mDone < 0.0f)
+					{
+						drawBox(canvas, 92, 152, 136, 32, rgb(0x209848));
+						canvas.drawLabel(Recti(92, 152, 136, 32), (mStep == 0) ? "A:  UPDATE" : "A:  RESTART", WHITE);
+					}
+					break;
+				}
+
+				case Work::CRANE:
+				{
+					canvas.fill(Recti(0, 196, 320, 14), rgb(0x485070));
+					canvas.fill(Recti(0, 196, 320, 2), rgb(0x9098b8));
+					for (int k = 0; k < 20; ++k)
+						canvas.fill(Recti(k * 16, 44, 16, 12), (k & 1) ? BLACK : rgb(0xf8b820));
+					canvas.fill(Recti(0, 56, 320, 2), rgb(0x905010));
+					// The truck
+					drawBox(canvas, 216, 168, 84, 10, rgb(0x707890));
+					drawBox(canvas, 216, 140, 6, 30, rgb(0x707890));
+					drawBox(canvas, 294, 140, 6, 30, rgb(0x707890));
+					drawBall(canvas, 234.0f, 190.0f, 9.0f, rgb(0x404860));
+					drawBall(canvas, 284.0f, 190.0f, 9.0f, rgb(0x404860));
+					const auto crate = [&](int x, int y)
+					{
+						drawBox(canvas, x - 13, y - 13, 26, 26, rgb(0xb06820));
+						canvas.fill(Recti(x - 8, y - 2, 16, 4), rgb(0x6c3808));
+						canvas.fill(Recti(x - 2, y - 8, 4, 16), rgb(0x6c3808));
+					};
+					int loaded = 0;
+					for (int k = 0; k < 3; ++k)
+					{
+						if (mValues[k] > 0.0f)
+							crate(236 + (loaded++) * 22, 154);
+						else if (k != mOrder[0])
+							crate(roundToInt(mSpots[k].x), 182);
+					}
+					const int x = roundToInt(mPosition.x);
+					const int y = roundToInt(mPosition.y);
+					drawBox(canvas, x - 14, 54, 28, 10, rgb(0x707890));
+					canvas.fill(Recti(x - 2, 62, 4, y - 62), rgb(0xb0b8d0));
+					if (mOrder[0] >= 0)
+						crate(x, y + 24 + (((mRefusals > 0) && ((int)(mTime * 9.0f) & 1)) ? 2 : 0));
+					drawBox(canvas, x - 10, y - 4, 20, 10, rgb(0xd03028));
+					const float open = (mOrder[0] >= 0) ? 13.0f : 17.0f;
+					for (int k = -1; k <= 1; k += 2)
+					{
+						canvas.drawLine(Vec2f(mPosition.x + (float)k * 7.0f, mPosition.y + 6.0f), Vec2f(mPosition.x + (float)k * open, mPosition.y + 14.0f), 2.5f, rgb(0xb0b8d0));
+						canvas.drawLine(Vec2f(mPosition.x + (float)k * open, mPosition.y + 14.0f), Vec2f(mPosition.x + (float)k * (open - 3.0f), mPosition.y + 27.0f), 2.5f, rgb(0xb0b8d0));
+					}
+					break;
+				}
+
+				case Work::JEWEL:
+				{
+					drawBox(canvas, 14, 180, 292, 22, rgb(0xb0a890));
+					const bool shows = (mExcuse == 0 && mTimer < 1.3f);
+					const auto jewel = [&](float x)
+					{
+						for (int row = 0; row < 16; row += 2)
+						{
+							const int half = (row < 6) ? (8 + row) : (26 - row) & ~1;
+							canvas.fill(Recti(roundToInt(x) - half, 162 + row, half * 2, 2), (row < 4) ? rgb(0xb0ffc0) : (row < 10) ? rgb(0x30d858) : rgb(0x108838));
+						}
+					};
+					if (shows || mExcuse == 1)
+						jewel(70.0f + mValues[mOrder[3]] * 90.0f);
+					for (int k = 0; k < 3; ++k)
+					{
+						const float x = 70.0f + mValues[k] * 90.0f;
+						const int place = (int)(mValues[k] + 0.5f);
+						const bool up = (shows && k == mOrder[3]) || (mExcuse == 1 && (place == mOrder[6] || (!mIsReady && k == mOrder[3] && mTimer > 0.5f)));
+						const float moves = (mIsHolding && (k == mOrder[4] || k == mOrder[5])) ? std::sin(mPosition.x * PI) * ((k == mOrder[4]) ? 14.0f : -8.0f) : 0.0f;
+						const float y = 150.0f + moves - (up ? 44.0f : 0.0f);
+						const uint32 clay = rgb(0xd89850);
+						canvas.drawDisc(x, y, 31.0f, BLACK);
+						canvas.drawDisc(x, y, 29.0f, mix(clay, BLACK, 90));
+						canvas.drawDisc(x - 3.0f, y - 3.0f, 25.0f, clay);
+						canvas.drawDisc(x - 10.0f, y - 10.0f, 7.0f, mix(clay, WHITE, 130));
+						drawBox(canvas, roundToInt(x) - 14, roundToInt(y) - 42, 28, 16, clay);
+						drawBox(canvas, roundToInt(x) - 20, roundToInt(y) - 48, 40, 8, mix(clay, WHITE, 60));
+						for (int i = -3; i <= 3; ++i)
+							canvas.fill(Recti(roundToInt(x) + i * 7 - 2, roundToInt(y) + ((i & 1) ? 2 : 6), 6, 4), rgb(0xb02818));
+					}
+					break;
+				}
+
+				case Work::PIPES:
+				{
+					const int wet = getWet(mOrder);
+					const uint32 dry = rgb(0x8890a8);
+					const uint32 blue = rgb(0x30a0f8);
+					drawBox(canvas, 82, 44, 156, 156, rgb(0x203058));
+					const auto pipe = [&](const Vec2f& from, const Vec2f& to, uint32 color)
+					{
+						canvas.drawLine(from, to, 8.0f, BLACK);
+						canvas.drawLine(from, to, 6.0f, color);
+						const bool lies = (from.y == to.y);
+						canvas.drawLine(Vec2f(from.x - (lies ? 0.0f : 2.0f), from.y - (lies ? 2.0f : 0.0f)), Vec2f(to.x - (lies ? 0.0f : 2.0f), to.y - (lies ? 2.0f : 0.0f)), 2.0f, mix(color, WHITE, 130));
+					};
+					pipe(Vec2f(10.0f, 122.0f), Vec2f(86.0f, 122.0f), blue);
+					pipe(Vec2f(234.0f, 122.0f), Vec2f(310.0f, 122.0f), (mDone >= 0.0f) ? blue : dry);
+					for (int k = 0; k < 9; ++k)
+					{
+						const Vec2f spot = getPipeSpot(k);
+						drawBox(canvas, (int)spot.x - 24, (int)spot.y - 24, 48, 48, (k == mCursor) ? rgb(0x586cb0) : rgb(0x344878));
+						const uint32 color = (wet & (1 << k)) ? blue : dry;
+						static const Vec2f WAYS[4] = { Vec2f(0, -1), Vec2f(1, 0), Vec2f(0, 1), Vec2f(-1, 0) };
+						for (int i = 0; i < 4; ++i)
+						{
+							if (mOrder[k] & (1 << i))
+								pipe(spot, Vec2f(spot.x + WAYS[i].x * 16.0f, spot.y + WAYS[i].y * 16.0f), color);
+						}
+						canvas.drawDisc(spot.x, spot.y, 6.0f, color);
+						if (k == mCursor && mDone < 0.0f)
+						{
+							for (int i = 0; i < 4; ++i)
+								canvas.fill(Recti((int)spot.x - 22 + (i & 1) * 38, (int)spot.y - 22 + (i >> 1) * 38, 6, 6), GOLD);
+						}
+					}
+					break;
+				}
+
+				case Work::SCAN:
+				{
+					drawBox(canvas, 24, 42, 272, 162, rgb(0x607088));
+					canvas.fill(Recti(32, 50, 256, 146), rgb(0x0c5868));
+					for (int k = 0; k < 10; ++k)
+					{
+						const int y = 190 - (int)std::fmod(mTime * (18.0f + (float)(k % 4) * 7.0f) + (float)k * 37.0f, 134.0f);
+						canvas.fill(Recti(44 + (k * 71) % 232, y, 4 + (k & 1) * 2, 4 + (k & 1) * 2), rgb(0x50b8c8));
+					}
+					// The light first, then whoever doesn't like it
+					canvas.drawDisc(mPosition.x, mPosition.y, 32.0f, mIsReady ? rgb(0x48d8a0) : rgb(0x2898a8), 120);
+					const float x = mSpots[0].x;
+					const float y = mSpots[0].y + std::sin(mTime * 5.0f) * 3.0f;
+					const float back = (mSpots[1].x > x) ? -1.0f : 1.0f;
+					for (int k = 0; k < 4; ++k)
+					{
+						const float wave = std::sin(mTime * 9.0f + (float)k * 1.3f) * 7.0f;
+						canvas.drawLine(Vec2f(x + back * 8.0f, y - 9.0f + (float)k * 6.0f), Vec2f(x + back * 28.0f, y - 12.0f + (float)k * 8.0f + wave), 3.0f, rgb(0x209038));
+					}
+					drawBall(canvas, x, y, 15.0f, rgb(0x48d050));
+					canvas.drawDisc(x - back * 4.0f, y - 1.0f, 8.0f, WHITE);
+					canvas.drawDisc(x - back * 6.0f, y - 1.0f, 4.0f, mIsReady ? RED : rgb(0xc05010));
+					canvas.fill(Recti(roundToInt(x - back * 7.0f) - 1, roundToInt(y) - 3, 2, 4), BLACK);
+					for (int i = 0; i < 4; ++i)
+					{
+						const int px = (int)mPosition.x + ((i & 1) ? 22 : -32);
+						const int py = (int)mPosition.y + ((i >> 1) ? 30 : -32);
+						canvas.fill(Recti(px, py, 10, 2), mIsReady ? GREEN : WHITE);
+						canvas.fill(Recti((int)mPosition.x + ((i & 1) ? 30 : -32), (int)mPosition.y + ((i >> 1) ? 22 : -32), 2, 10), mIsReady ? GREEN : WHITE);
+					}
+					drawBox(canvas, 60, 186, 200, 14, rgb(0x20284c));
+					canvas.fill(Recti(64, 190, (int)(192.0f * std::min(mValues[0], 1.0f)) & ~1, 6), GREEN);
+					break;
+				}
+
+				case Work::MIRROR:
+				{
+					// The sun on the left, the emerald on the right, and three mirrors between them
+					const uint32 light = ((int)(mTime * 12.0f) & 1) ? rgb(0xfff8a0) : rgb(0xffe050);
+					const int index = std::min(mStep, 2);
+					for (int k = 0; k <= index; ++k)
+						canvas.drawLine(MIRROR_SPOTS[k], MIRROR_SPOTS[k + 1], 3.0f, light);
+					const Vec2f& spot = MIRROR_SPOTS[index + 1];
+					if (mStep < 3)
+					{
+						// Where it goes from here
+						const Vec2f& from = MIRROR_SPOTS[index];
+						const float angle = 2.0f * mValues[index] - std::atan2(from.y - spot.y, from.x - spot.x);
+						float length = 0.0f;
+						while (length < 300.0f)
+						{
+							const float x = spot.x + std::cos(angle) * length;
+							const float y = spot.y + std::sin(angle) * length;
+							if (x < 4.0f || x > 316.0f || y < 38.0f || y > 206.0f)
+								break;
+							length += 6.0f;
+						}
+						canvas.drawLine(spot, Vec2f(spot.x + std::cos(angle) * length, spot.y + std::sin(angle) * length), 3.0f, light);
+					}
+					else
+						canvas.drawLine(spot, MIRROR_SPOTS[4], 3.0f, light);
+					drawBall(canvas, MIRROR_SPOTS[0].x, MIRROR_SPOTS[0].y, 18.0f, rgb(0xffc020));
+					for (int k = 0; k < 3; ++k)
+					{
+						const Vec2f& at = MIRROR_SPOTS[k + 1];
+						const float across = mValues[k] + PI * 0.5f;
+						const Vec2f half(std::cos(across) * 24.0f, std::sin(across) * 24.0f);
+						const Vec2f behind(-std::cos(mValues[k]) * 4.0f, -std::sin(mValues[k]) * 4.0f);
+						canvas.drawLine(Vec2f(at.x - half.x + behind.x, at.y - half.y + behind.y), Vec2f(at.x + half.x + behind.x, at.y + half.y + behind.y), 7.0f, BLACK);
+						canvas.drawLine(Vec2f(at.x - half.x + behind.x, at.y - half.y + behind.y), Vec2f(at.x + half.x + behind.x, at.y + half.y + behind.y), 5.0f, (k == mStep) ? GOLD : rgb(0xa86818));
+						canvas.drawLine(Vec2f(at.x - half.x, at.y - half.y), Vec2f(at.x + half.x, at.y + half.y), 2.0f, rgb(0xc0f0ff));
+					}
+					const Vec2f& jewel = MIRROR_SPOTS[4];
+					for (int row = -26; row < 28; row += 2)
+					{
+						const int half = ((row < -10) ? (36 + row) : (26 - (row + 10) * 26 / 38)) & ~1;
+						canvas.fill(Recti((int)jewel.x - half - 2, (int)jewel.y + row, half * 2 + 4, 2), BLACK);
+						if (half > 0)
+						{
+							canvas.fill(Recti((int)jewel.x - half, (int)jewel.y + row, half * 2, 2), (row < -18) ? rgb(0xa0ffb0) : (mDone >= 0.0f) ? rgb(0x60f880) : rgb(0x20b848));
+							canvas.fill(Recti((int)jewel.x + half / 3, (int)jewel.y + row, half - half / 3, 2), (mDone >= 0.0f) ? rgb(0x30d858) : rgb(0x107830));
+						}
+					}
 					break;
 				}
 
