@@ -95,6 +95,11 @@ namespace n3ds
 			struct Hunter
 			{
 				bool mIsBlueSpheres = false;
+				int mRedecorated = 0;		// From 0 to 40: completely his
+				uint32 mColorsBefore = 0;	// Of the floor
+				bool mKnowsSky = false;
+				uint16 mSkyBefore[3] = {};
+				uint16 mSkyNow[3] = {};
 				bool mIsHere = false;
 				bool mGaveUp = false;
 				int mTicks = 0;
@@ -201,6 +206,91 @@ namespace n3ds
 					hunter.mMisses = std::max(hunter.mMisses, 1);
 				}
 			}
+
+			// ----- Redecorated: his colors on the floor, his things in the sky, and his moustache on whatever doesn't roll away in time -----
+
+			const uint32 STAGE_COLORS = 0xffffe446;		// Where the two colors of the floor are, normally in the ROM
+			const uint32 OWN_COLORS = 0x803f00;			// His are in the memory that the game's scripts share
+			const uint32 SKY_COLORS = 0xfffffc50;		// Three of them: the sky itself, and the stars
+
+			uint16 mixColors(uint16 from, uint16 to, float part)
+			{
+				uint16 result = 0;
+				for (int shift = 0; shift < 12; shift += 4)
+				{
+					const float a = (float)((from >> shift) & 0x0e), b = (float)((to >> shift) & 0x0e);
+					result |= (uint16)((roundToInt((a + (b - a) * part) * 0.5f) * 2) << shift);
+				}
+				return result;
+			}
+
+			void paintSky(float part)
+			{
+				static const uint16 SKY[3] = { 0x0804, 0x00ae, 0x08ee };
+				Hunter& hunter = gHunter;
+				if (!hunter.mKnowsSky)
+				{
+					// Not before the picture has faded in
+					if (emu().readMemory32(SKY_COLORS) != emu().readMemory32(SKY_COLORS + 0x80) || emu().readMemory16(SKY_COLORS + 4) != emu().readMemory16(SKY_COLORS + 0x84))
+						return;
+					for (uint32 k = 0; k < 3; ++k)
+						hunter.mSkyBefore[k] = hunter.mSkyNow[k] = emu().readMemory16(SKY_COLORS + k * 2);
+					hunter.mKnowsSky = true;
+				}
+				for (uint32 k = 0; k < 3; ++k)
+				{
+					if (emu().readMemory16(SKY_COLORS + k * 2) != hunter.mSkyNow[k])
+						return;			// The game fades it out
+				}
+				for (uint32 k = 0; k < 3; ++k)
+				{
+					hunter.mSkyNow[k] = mixColors(hunter.mSkyBefore[k], SKY[k], part);
+					emu().writeMemory16(SKY_COLORS + k * 2, hunter.mSkyNow[k]);
+				}
+			}
+
+			void paintFloor(float part)
+			{
+				Hunter& hunter = gHunter;
+				if (hunter.mColorsBefore == 0)
+				{
+					hunter.mColorsBefore = emu().readMemory32(STAGE_COLORS);
+					if (hunter.mColorsBefore == OWN_COLORS || hunter.mColorsBefore == 0)		// From a save state
+					{
+						hunter.mColorsBefore = 0;
+						return;
+					}
+				}
+				for (uint32 k = 0; k < 0x26; k += 2)
+				{
+					// Purple and gold by turns, four entries each. What comes after them isn't the floor's
+					const uint16 before = emu().readMemory16(hunter.mColorsBefore + k);
+					emu().writeMemory16(OWN_COLORS + k, (k < 0x20) ? mixColors(before, (k & 8) ? 0x00ae : 0x0a06, part) : before);
+				}
+				emu().writeMemory32(STAGE_COLORS, OWN_COLORS);
+			}
+
+			void redecorate()
+			{
+				Hunter& hunter = gHunter;
+				const bool isHis = hunter.mIsHere && !hunter.mGaveUp;
+				hunter.mRedecorated = clamp(hunter.mRedecorated + (isHis ? 1 : -1), 0, 40);
+				if (hunter.mRedecorated == 0 && !isHis)
+					return;
+				paintFloor((float)hunter.mRedecorated / 40.0f);
+				paintSky((float)hunter.mRedecorated / 40.0f);
+			}
+
+			void cleanUp()
+			{
+				// As it was before, if it's still there
+				if (gHunter.mColorsBefore == 0 || emu().readMemory32(STAGE_COLORS) != OWN_COLORS)
+					return;
+				paintSky(0.0f);
+				emu().writeMemory32(STAGE_COLORS, gHunter.mColorsBefore);
+			}
+
+			void decorateSpheres();
 
 			// ----- After the kick -----
 
@@ -326,6 +416,8 @@ namespace n3ds
 
 		void startChase(bool isBlueSpheres, bool isKick)
 		{
+			if (gHunter.mIsBlueSpheres)
+				cleanUp();
 			gHunter = Hunter();
 			gHunter.mIsBlueSpheres = isBlueSpheres;
 			gHunter.mIsKick = isKick && isBlueSpheres;
@@ -335,6 +427,8 @@ namespace n3ds
 		{
 			Hunter& hunter = gHunter;
 			++hunter.mTicks;
+			if (hunter.mIsBlueSpheres)
+				redecorate();
 			hunter.mLine.mTicks = std::max(hunter.mLine.mTicks - 1, 0);
 			if (hunter.mGaveUp)
 			{
@@ -353,7 +447,7 @@ namespace n3ds
 					return Chase::GOES_ON;
 				hunter.mIsHere = true;
 				hunter.mSongBefore = musiclock::gLast;
-				playSong(AudioOut::instance().prepareWawarioMusic());
+				playSong(hunter.mIsBlueSpheres ? AudioOut::instance().prepareWawarioSpecialMusic() : AudioOut::instance().prepareWawarioMusic());
 				static const char* const LINES[4] = { "YOU CAN'T HIDE IN HERE!!", "OHO! SO THAT'S WHERE YOU ARE!", "NICE PLACE! IT'S MINE NOW!", "FOUND YA! WAHAHA!" };
 				hunter.mLine.say(LINES[pickOne(4)], 100);
 				if (hunter.mIsKick)
@@ -452,6 +546,7 @@ namespace n3ds
 				return;
 			if (hunter.mIsBlueSpheres)
 			{
+				decorateSpheres();
 				if (hunter.mIsKick && !hunter.mAttacks && hunter.mCaught == 0)
 				{
 					// First he only looks in from the side
@@ -526,6 +621,8 @@ namespace n3ds
 		{
 			if (withMusic && gHunter.mIsHere && gHunter.mSongBefore != 0)
 				playSong(gHunter.mSongBefore);
+			if (gHunter.mIsBlueSpheres)
+				cleanUp();
 			gHunter = Hunter();
 		}
 
@@ -536,7 +633,7 @@ namespace n3ds
 
 		namespace
 		{
-			enum Picture { GATE = 0, GARLIC, BIG_GARLIC, PEDESTAL, STATUE, MUSTACHE, SIGN_0, NUM_PICTURES = SIGN_0 + 8 };
+			enum Picture { GATE = 0, GARLIC, BIG_GARLIC, PEDESTAL, STATUE, MUSTACHE, FACE, SIGN_0, NUM_PICTURES = SIGN_0 + 8 };
 			uint64 gKeys[NUM_PICTURES] = { 0 };
 			const char* const SIGNS[8] = { "BUY GARLIC!", "THE SEA IS A SOUP", "NO REFUNDS", "PARKING: 900 RINGS", "SMELLS GREAT!", "BEWARE OF ME", "EXIT: NO", "I PAID FOR THIS SIGN" };
 
@@ -671,6 +768,38 @@ namespace n3ds
 						}
 					}
 				}
+				else if (picture == FACE)
+				{
+					// All of it that matters
+					static const char* const ROWS[14] =
+					{
+						"..........OOOOO............",
+						".........OsssssO...........",
+						"........OsWWsssnO..........",
+						"........OsWssssnO..........",
+						"........OssssssnO..........",
+						"........OnsssnnnO..........",
+						".OO.....OOnnnnnOO.....OO...",
+						"OKKO..OOKKOOOOOKKOO..OKKO..",
+						"OKvKOOKvvKKKKKKKvvKOOKvKO..",
+						"OKvvKKvvvvKKKKKvvvvKKvvKO..",
+						".OKvvvvvvKKKOKKKvvvvvvKO...",
+						".OKKKvvKKKOO.OOKKKvvKKKO...",
+						"..OOKKKKOO.....OOKKKKOO....",
+						"....OOOO.........OOOO......"
+					};
+					bitmap.create(27, 14, 0);
+					for (int y = 0; y < 14; ++y)
+					{
+						for (int x = 0; x < 27; ++x)
+						{
+							const char c = ROWS[y][x];
+							if (c != '.')
+								bitmap.setPixel(x, y, rgb((c == 'O') ? 0x240024 : (c == 'K') ? 0x482424 : (c == 'v') ? 0x904824 : (c == 's') ? 0xfcb46c : (c == 'n') ? 0xd86c48 : 0xffffff));
+						}
+					}
+					origin = Vec2i(13, 7);
+				}
 				else if (picture == MUSTACHE)
 				{
 					// Clouds, but better
@@ -715,6 +844,58 @@ namespace n3ds
 					++item.mChangeCounter;
 				}
 				RenderParts::instance().getSpriteManager().drawCustomSprite(key, Vec2i(x, y), 0, 0x40, queue, color, angle, scale);
+			}
+
+			void decorateSpheres()
+			{
+				const float in = (float)gHunter.mRedecorated / 40.0f;
+				if (in <= 0.0f)
+					return;
+				const int width = (int)VideoOut::instance().getScreenWidth();
+				const int turned = emu().readMemory8(0xffffe426);
+
+				// The sky turns with whoever is running
+				static const struct { int mPicture; int mPlace; int mHeight; float mScale; } THINGS[9] =
+				{
+					{ MUSTACHE, 40, 30, 1.0f }, { BIG_GARLIC, 180, 44, 0.5f }, { MUSTACHE, 330, 40, 0.6f }, { GARLIC, 430, 30, 1.0f }, { MUSTACHE, 560, 32, 1.2f },
+					{ BIG_GARLIC, 700, 46, 0.6f }, { MUSTACHE, 810, 24, 0.7f }, { BIG_GARLIC, 940, 42, 0.5f }, { MUSTACHE, 1130, 38, 0.9f }
+				};
+				for (int k = 0; k < 9; ++k)
+				{
+					const int x = ((THINGS[k].mPlace + turned * 5) % 1280 + 1280) % 1280 - 160;
+					if (x < -60 || x > width + 60)
+						continue;
+					const float time = (float)gHunter.mTicks * 0.03f + (float)k * 1.9f;
+					drawPicture(THINGS[k].mPicture, x, THINGS[k].mHeight + roundToInt(std::sin(time) * 5.0f - (1.0f - in) * 90.0f), 0x1fe0, Color::WHITE, std::sin(time * 0.7f) * 0.25f, THINGS[k].mScale);
+				}
+
+				// The nearest ones first, that's as many as anybody can count while running
+				struct Near { float mSize; Vec2f mPlace; };
+				static std::vector<Near> gNear;
+				gNear.clear();
+				const int px = emu().readMemory16(0xffffe422), py = emu().readMemory16(0xffffe424);
+				for (int dy = -5; dy <= 5; ++dy)
+				{
+					for (int dx = -5; dx <= 5; ++dx)
+					{
+						const int cx = ((px + 0x80) >> 8) + dx, cy = ((py + 0x80) >> 8) + dy;
+						if (emu().readMemory8(SPHERES + (uint32)((cy & 31) * 32 + (cx & 31))) != 2)
+							continue;
+						Near near;
+						if (BlueSpheresRendering::project(Vec2f((float)cx, (float)cy), (uint16)px, (uint16)py, (uint8)turned, near.mPlace, near.mSize) && near.mSize >= (float)0x2400 && near.mPlace.y < 240.0f)
+							gNear.push_back(near);
+					}
+				}
+				std::sort(gNear.begin(), gNear.end(), [](const Near& a, const Near& b)  { return a.mSize > b.mSize; });
+				if (gNear.size() > 14)
+					gNear.resize(14);
+				const int lifted = (int)emu().readMemory16(0xffffe44a);		// When all of them are found
+				for (const Near& near : gNear)
+				{
+					const float scale = std::min(near.mSize / (float)0x4500, 1.0f);
+					const float light = saturate(0.45f + near.mSize / (float)0x4000);
+					drawPicture(FACE, roundToInt(near.mPlace.x) + (width - 400) / 2, roundToInt(near.mPlace.y - 13.0f * scale) - lifted, (uint16)(0x9001 + roundToInt(near.mSize) / 0x100), Color(light, light, light, 1.0f), 0.0f, scale * in);
+				}
 			}
 
 			// ----- Everybody there -----
@@ -1005,11 +1186,13 @@ namespace n3ds
 		bool updateLand()
 		{
 			Land& land = gLand;
-			wawarioprank::holdSong();
+			musiclock::keepSong(AudioOut::instance().prepareWawarioLandMusic());
 			const Vec2f character = getCharacter();
 			if (land.mTicks == 0)
 			{
-				wawarioprank::prepareSong();
+				AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);
+				musiclock::onStop(0);
+				musiclock::keepSong(AudioOut::instance().prepareWawarioLandMusic());
 				changeMusic(emu().readMemory8(0xffffff91));
 				for (Resident& resident : land.mResidents)
 					resident.mPosition = Vec2f(character.x + resident.mGoal, character.y);

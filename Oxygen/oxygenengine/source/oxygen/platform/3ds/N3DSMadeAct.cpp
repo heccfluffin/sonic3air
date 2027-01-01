@@ -7832,6 +7832,11 @@ namespace n3ds
 					return;
 
 				act.mBackdrop = Backdrop::OWN;		// The other ones don't know about water
+				if (random.chance(75))
+				{
+					act.mMusic = SNOW_MUSIC;
+					act.mOwnSong = (int8_t)DEEP_SEA_SONG;
+				}
 				act.mHue = 0;						// Water looks best in the zone's own colors
 				const auto isTaken = [&act](int x, int y, int room)
 				{

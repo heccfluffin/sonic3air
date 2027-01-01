@@ -16,7 +16,7 @@ namespace band
 	enum Doing { MARCHING = 0, BATON_UP, COMMANDING, DESPAIR, ALONE };
 
 	const int MEMBERS = 3;
-	const int GAP = 34;						// From one to the next
+	const int GAP = 42;						// From one to the next
 	const int REACH = 110;
 	enum Pose { STANDS = 3, PLAYS = 4, BATON = 4, POINTS = 5, DISMAYED = 6 };		// The pictures before that are the four steps of the march
 	const int PLAYING = 44;					// Before it's the next one's turn

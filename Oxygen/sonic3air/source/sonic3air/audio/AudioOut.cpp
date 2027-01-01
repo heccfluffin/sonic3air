@@ -354,6 +354,38 @@ uint64 AudioOut::prepareWawarioFinalMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareWawarioLandMusic()
+{
+	static const std::string SONG_KEY = "n3ds_wawaland_music";
+#if defined(PLATFORM_3DS)
+	// Where he takes those he catches. See build/_3ds/music/wawaland.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:wawaland", 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
+uint64 AudioOut::prepareWawarioSpecialMusic()
+{
+	static const std::string SONG_KEY = "n3ds_wawaspecial_music";
+#if defined(PLATFORM_3DS)
+	// The special stage's own theme, with his band. See build/_3ds/music/wawaspecial.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:wawaspecial", 0x1c, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
 uint64 AudioOut::prepareWawarioDoomsdayMusic()
 {
 	static const std::string SONG_KEY = "n3ds_wawadoom_music";
@@ -389,9 +421,9 @@ uint64 AudioOut::prepareWawaRap(int track)
 void AudioOut::setOwnSong(int number)
 {
 #if defined(PLATFORM_3DS)
-	// The first four belong to the zones Frostpine and Chimewood, two acts each, and the last two to the castle; the others can come up in any act. See build/_3ds/music
-	static const int NUM_SONGS = 13;
-	static const wchar_t* const FILES[NUM_SONGS] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox", L"n3ds:pressworks", L"n3ds:hauntville", L"n3ds:ironkeep", L"n3ds:luckygrove", L"n3ds:skyline", L"n3ds:sweetmountain", L"n3ds:nightlight", L"n3ds:courtyard", L"n3ds:clocktower" };
+	// The first four belong to the zones Frostpine and Chimewood, two acts each, two to the castle, and the last one to the acts under water; the others can come up in any act. See build/_3ds/music
+	static const int NUM_SONGS = 14;
+	static const wchar_t* const FILES[NUM_SONGS] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox", L"n3ds:pressworks", L"n3ds:hauntville", L"n3ds:ironkeep", L"n3ds:luckygrove", L"n3ds:skyline", L"n3ds:sweetmountain", L"n3ds:nightlight", L"n3ds:courtyard", L"n3ds:clocktower", L"n3ds:deepsea" };
 	static_assert(n3ds::madeact::NUM_OWN_SONGS == NUM_SONGS, "A song is missing here");
 	static uint64 keys[NUM_SONGS] = {};
 	if (number == n3ds::madeact::BIG_ARMS_SONG)

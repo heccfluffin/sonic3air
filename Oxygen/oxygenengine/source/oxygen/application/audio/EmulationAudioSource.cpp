@@ -17,6 +17,9 @@
 	#include "wawaboss_smps.h"
 	#include "wawafinal_smps.h"
 	#include "wawadoom_smps.h"
+	#include "wawaland_smps.h"
+	#include "deepsea_smps.h"
+	#include "wawaspecial_smps.h"
 #include "wawaraps_bin.h"
 	#include "frostpine_smps.h"
 	#include "icecave_smps.h"
@@ -87,7 +90,7 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 			mCompressedContent.assign(meeting_smps, meeting_smps + meeting_smps_size);
 			mHasLayers = true;
 		}
-		else if (filename == L"n3ds:quiz" || filename == L"n3ds:courtyard" || filename == L"n3ds:clocktower" || filename == L"n3ds:wawamini" || filename == L"n3ds:cornered" || filename == L"n3ds:wawafinal" || filename == L"n3ds:bigarms" || filename == L"n3ds:wawadoom" || filename == L"n3ds:wawario" || filename == L"n3ds:wawaboss" || filename.compare(0, 8, L"n3ds:rap") == 0 || filename == L"n3ds:frostpine" || filename == L"n3ds:icecave" || filename == L"n3ds:chimewood" || filename == L"n3ds:musicbox" || filename == L"n3ds:pressworks" || filename == L"n3ds:hauntville" || filename == L"n3ds:ironkeep" || filename == L"n3ds:luckygrove" || filename == L"n3ds:skyline" || filename == L"n3ds:nightlight")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
+		else if (filename == L"n3ds:quiz" || filename == L"n3ds:courtyard" || filename == L"n3ds:clocktower" || filename == L"n3ds:wawamini" || filename == L"n3ds:cornered" || filename == L"n3ds:wawafinal" || filename == L"n3ds:bigarms" || filename == L"n3ds:wawadoom" || filename == L"n3ds:wawaland" || filename == L"n3ds:deepsea" || filename == L"n3ds:wawaspecial" || filename == L"n3ds:wawario" || filename == L"n3ds:wawaboss" || filename.compare(0, 8, L"n3ds:rap") == 0 || filename == L"n3ds:frostpine" || filename == L"n3ds:icecave" || filename == L"n3ds:chimewood" || filename == L"n3ds:musicbox" || filename == L"n3ds:pressworks" || filename == L"n3ds:hauntville" || filename == L"n3ds:ironkeep" || filename == L"n3ds:luckygrove" || filename == L"n3ds:skyline" || filename == L"n3ds:nightlight")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
 		{
 			if (filename == L"n3ds:quiz")
 				mCompressedContent.assign(quiz_smps, quiz_smps + quiz_smps_size);
@@ -105,6 +108,12 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 				mCompressedContent.assign(wawafinal_smps, wawafinal_smps + wawafinal_smps_size);
 			else if (filename == L"n3ds:wawadoom")
 				mCompressedContent.assign(wawadoom_smps, wawadoom_smps + wawadoom_smps_size);
+			else if (filename == L"n3ds:deepsea")
+				mCompressedContent.assign(deepsea_smps, deepsea_smps + deepsea_smps_size);
+			else if (filename == L"n3ds:wawaland")
+				mCompressedContent.assign(wawaland_smps, wawaland_smps + wawaland_smps_size);
+			else if (filename == L"n3ds:wawaspecial")
+				mCompressedContent.assign(wawaspecial_smps, wawaspecial_smps + wawaspecial_smps_size);
 			else if (filename.compare(0, 8, L"n3ds:rap") == 0)
 			{
 				// Many songs in one file, which starts with where each of them does
@@ -153,9 +162,9 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 					memcpy(voice, EmulatorInterface::instance().getRom() + address, VOICE_SIZE);
 				k += VOICE_SIZE - 1;
 			}
-			if (filename == L"n3ds:bigarms")
+			if (filename == L"n3ds:bigarms" || filename == L"n3ds:wawaspecial")
 			{
-				// This one continues a song of the game: "JOIN", where that is in the ROM, where it belongs and its size, then the number of joins. Each of them: the place in there,
+				// These continue a song of the game: "JOIN", where that is in the ROM, where it belongs and its size, then the number of joins. Each of them: the place in there,
 				// where it jumps to from there, and where what was there before goes, with the number of bytes
 				static const char JOIN[] = { 'J', 'O', 'I', 'N' };
 				const auto it = std::find_end(mCompressedContent.begin(), mCompressedContent.end(), JOIN, JOIN + 4);

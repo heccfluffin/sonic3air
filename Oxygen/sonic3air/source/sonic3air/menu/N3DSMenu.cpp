@@ -5872,7 +5872,7 @@ void N3DSMenu::renderCredits(float alpha)
 			{ "", "", "" },
 			{ "THE SONIC 1 BADNIKS WITH PARACHUTES", "T.I.S.", "Drawn as if they'd always been in Sonic 3" },
 			{ "SWEET MOUNTAIN, IN THE ACT MACHINE", "celi", "Celi's arrangement of the song from Sonic Colors (by SEGA)" },
-			{ "", "", "" },
+			{ "DEEP SEA ZONE 2, FOR THE ACTS UNDER WATER", "Arrow, Shane Strife, CobaltBW", "From Sonic Robo Blast 2 by Sonic Team Junior, arranged by Claude" },
 			{ "", "", "" }
 		}
 	};
@@ -5885,6 +5885,8 @@ void N3DSMenu::renderCredits(float alpha)
 		const Credit& credit = CREDITS[mCreditsPage][k];
 		if (credit.mWho[0] == 0)
 			continue;			// There are a lot of names above
+		if (mCreditsPage == 2 && k == 4 && mSparkHintTime > 0.0f)
+			continue;			// Somebody is talking there
 		drawer.printText(global::mOxyfontTiny, Recti(x, y, 0, 10), credit.mWhat, 1, Color(0.6f, 0.9f, 1.0f, alpha * in));
 		drawer.printText(global::mOxyfontRegular, Recti(x, y + 8, 0, 10), credit.mWho, 1, Color(1.0f, 0.85f, 0.2f, alpha * in));
 		int lineY = y + 20;

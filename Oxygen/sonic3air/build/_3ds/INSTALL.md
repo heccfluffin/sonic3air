@@ -418,6 +418,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   gaps to fall down. Some acts of IceCap and Carnival Night are partly under water, with air bubbles on the ground. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
   balls, mines, flames, logs, mortars, parachute bombs, lightning, arrows, ice, fireballs, fans), sometimes with the background of another zone, and some walls hide a hall with monitors. Look for caves, too: a glimmer in the wall means that somebody hides in there. Each act has a name of its own, and a goal sign at the end. The game makes sure there's always a way through.
   Any song of the game can play there, and six that were made for this port: Pressworks, Hauntville, Ironkeep, Lucky Grove, Skyline, and celi's arrangement of Sweet Mountain (from Sonic Colors, by SEGA).
+  The acts under water usually play an arrangement of Deep Sea Zone, Act 2 from Sonic Robo Blast 2 (Sonic Team Junior).
   A big stone head with a bulging eye in a wall? Three hits, and it opens the way. And not every pit is bottomless: follow the rings.
   Each act pays rings and XP, more with a better medal (C, B, A or S: be quick, collect rings, don't get hurt). The first one of the day pays twice, and
   every tenth one brings a Bonus Box. After the goal, **A** goes on with another act and **SELECT** goes back to the menu.
@@ -675,7 +676,7 @@ color themes.
     all pets, and friendship grows twice as fast with five of them and three times with fifteen. It never
     gets sad or runs away, and you can change pets at any time: each one remembers its friend. In Time Attack and races it stays at home, and in the
     Chaos Challenge and Ring Rush it's only there to look cute. With a friend nearby, their pet comes to visit.
-- **Radio:** plays any zone's music in every act, or one of nine songs made for this port, instead of the act's own. Boss fights, invincibility and the like keep theirs, and so does the
+- **Radio:** plays any zone's music in every act, or one of ten songs made for this port, instead of the act's own. Boss fights, invincibility and the like keep theirs, and so does the
   Chaos Challenge.
 - **Log:** who you've met, how often, and how your races went, along with all rings you've collected.
 - **With mods:** friends with mods show up as "with mods". A character or zone that only exists in a mod shows a stand-in face
@@ -748,7 +749,9 @@ For the Standalone Characters Framework, press SELECT in an act to choose the ch
     (David Javelosa), and the melody of "Ode to Shattered Illusions" from Sonic Before the Sequel (Falk)
   - Wawario's theme: the tune of "Mario, Luigi, Wario, Waluigi, Wawario and Wawaluigi", and the style of Knuckles' theme from Sonic & Knuckles
   - His mini boss, boss and final boss themes: motifs of the mini-boss, act 2 boss and final boss themes of Sonic 3 & Knuckles, reworked. His race through space: those of the Doomsday Zone.
-    The two songs of his castle are new, apart from the knocks of his own theme
+    The two songs of his castle are new, apart from the knocks of his own theme, and so is the one of the place he takes people to. Special stages that he gets into play
+    their real theme from your ROM, with ten bars of his own after it
+- **"Deep Sea Zone, Act 2"** is from Sonic Robo Blast 2 by Sonic Team Junior: music by Arrow and Shane Strife, mixed by CobaltBW. Arranged for the instruments of Sonic 3 by Claude. Thank you!
 - **Espio's sprites:** Geo the Fox, Deebs, Tanuke, Radth, Silverbolt, Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash, Cylent Nite, Sparks, Darkshrine,
   T0ms0nic, Fox Omega, Bonzai, Damien, Zach "Zin" Furr, Tails Fox, MKAmeX, Motoroach, Dolphman. Thank you!
 - **Trip's sprites:** "Trip, S3&K Style" by miniluv73, with credit to sleppyspirit, guerreroend, Selphy Geumja, zacky4209, emeraldbonus, benkoopa, sjett34, Tarkan809,

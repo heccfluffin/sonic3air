@@ -301,10 +301,11 @@ namespace n3ds
 		static const int ROBOTNIKLAND = 7;			// Carnival Night, under new management
 		static const uint8_t SNOW_MUSIC = 0x20;		// It gets the number of a song that only the Competition mode has, and that one is replaced while the act is there
 		static const int FIRST_LOOSE_SONG = 4;		// Of the ones made for this port: up to there, each belongs to an act of the zones below
-		static const int NUM_OWN_SONGS = 13;		// After the loose ones, there's one that's only for the radio, and the last two belong to the castle
+		static const int NUM_OWN_SONGS = 14;		// After the loose ones, there's one that's only for the radio, two that belong to the castle, and one for the acts under water
 		static const int BIG_ARMS_SONG = 100;		// Not in any act either, but the radio has it
 		static const int NUM_LOOSE_SONGS = 6;
 		static const int CASTLE_SONG = 11;
+		static const int DEEP_SEA_SONG = 13;
 		static const int SNOW_ZONE = 8;				// Frostpine: IceCap's hills, but everything on them is new. A forest, then a cave
 		static const int TUNE_ZONE = 9;				// Chimewood: the same with Marble Garden's hills. A garden made of instruments, then the inside of a music box
 		static const int CASTLE_ZONE = 10;			// Wawario's: once more on Marble Garden's hills. A courtyard by night, then his clock tower, and he's waiting at the top
