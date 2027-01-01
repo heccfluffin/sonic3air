@@ -33,6 +33,9 @@
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSQuiz.h"
+#include "oxygen/platform/3ds/N3DSTaxForms.h"
+#include <sstream>
+#include "oxygen/platform/3ds/N3DSFlickbookItems.h"
 #include "oxygen/platform/3ds/N3DSSongLayers.h"
 #include "oxygen/platform/3ds/N3DSSpyGame.h"
 #include "oxygen/platform/3ds/N3DSWawaRaps.h"
@@ -6095,6 +6098,127 @@ static void raidCrew()
 	check(getBudget(0) == 8 && getBudget(24) == 8 && getBudget(25) == 9 && getBudget(100000) == 18 && getRingsToNext(30) == 20 && getRingsToNext(100000) == 0, "Raids: more points for stolen rings");
 }
 
+static void taxDay()
+{
+	using namespace n3ds::taxforms;
+	for (int k = 0; k < getNumRules(); ++k)
+	{
+		for (const char* words : { getRule(k).mGood, getRule(k).mBad })
+		{
+			std::stringstream stream(words);
+			std::string word;
+			while (std::getline(stream, word, '|'))
+			{
+				if (n3ds::flickbook::findItem(word) < 0)
+					check(false, "there's a picture of \"" + word + "\"");
+			}
+		}
+	}
+	for (int talk = 0; talk < (int)Talk::_NUM; ++talk)
+	{
+		for (int k = 0; k < getNumLines((Talk)talk); ++k)
+		{
+			if (strlen(getLine((Talk)talk, k)) > 42)
+				check(false, std::string("fits on the screen: ") + getLine((Talk)talk, k));
+		}
+	}
+	for (int k = 0; k < getNumQuestions(); ++k)
+		check(getQuestion(k).mRight >= 0 && getQuestion(k).mRight < 3 && getQuestion(k).mText.size() <= 34, "question " + std::to_string(k) + " is fine");
+
+	// Somebody good at it, with the reactions of a human; somebody who only presses everything; and somebody who does nothing
+	int solved[3] = { 0, 0, 0 }, forms[3] = { 0, 0, 0 }, failedKind[(int)Kind::_NUM] = { 0 }, seen[(int)Kind::_NUM] = { 0 };
+	bool endsInTime = true, sameTwice = false, sumsRight = true, goldIsSafe = true;
+	const int ROUNDS = 60;
+	for (int who = 0; who < 3; ++who)
+	{
+		for (int round = 0; round < ROUNDS; ++round)
+		{
+			Office office;
+			office.start((uint32_t)(round * 7919 + 13));
+			int ticks = 0, wait = 0, lastForm = 0, sinceTurn = 1000;
+			Kind last = Kind::_NUM;
+			uint32_t dice = (uint32_t)round + 5;
+			while (!office.isOver() && ticks < 20000)
+			{
+				Input input;
+				++ticks;
+				--wait;
+				if (office.mPhase == Phase::WORK && who == 0)
+				{
+					switch (office.mKind)
+					{
+						case Kind::STAMP:
+							for (const Office::Box& box : office.mBoxes)
+								input.mButton = input.mButton || (!box.mIsStamped && std::fabs(box.mX - office.mMarker) < 0.03f && office.mStampTicks > 17);
+							break;
+						case Kind::SORT:		if (wait <= 0) { input.mDirections[office.mThings[(size_t)office.mDone].mIsGood ? RIGHT : LEFT] = true; wait = 45; }	break;
+						case Kind::QUESTION:
+							if (office.mPhaseTicks > 150 && wait <= 0)
+							{
+								input.mDirections[DOWN] = (office.mChoice != office.mQuestion.mRight);
+								input.mButton = !input.mDirections[DOWN];
+								wait = 15;
+							}
+							break;
+						case Kind::SIGN:		if (wait <= 0) { input.mDirections[office.mPenIsLeft ? LEFT : RIGHT] = true; wait = 11; }	break;
+						case Kind::SHRED:		if (wait <= 0) { input.mButton = true; wait = 10; }	break;
+						case Kind::HIDE:
+							sinceTurn = (office.mLook == Office::Look::AWAY) ? 0 : sinceTurn + 1;
+							if (wait <= 0 && sinceTurn < 18) { input.mButton = true; wait = 14; }
+							break;
+						case Kind::ROUTE:		if (wait <= 0) { input.mDirections[office.mRoute[(size_t)office.mDone]] = true; wait = 22; }	break;
+						default:				break;
+					}
+				}
+				else if (who == 1 && ticks % 6 == 0)
+				{
+					dice = dice * 1103515245u + 12345u;
+					input.mButton = ((dice >> 16) & 1) != 0;
+					input.mDirections[(dice >> 18) & 3] = true;
+				}
+				const int goldBefore = (office.mKind == Kind::HIDE && office.mPhase == Phase::WORK && office.mLook == Office::Look::LOOKS) ? office.mDone : -1;
+				office.update(input);
+				if (goldBefore >= 0 && office.mPhase == Phase::WORK && office.mDone != goldBefore)
+					goldIsSafe = false;
+				if (office.mEvents & EVENT_NEW_FORM)
+				{
+					sameTwice = sameTwice || office.mKind == last || office.mForm != lastForm + 1;
+					last = office.mKind;
+					lastForm = office.mForm;
+					++seen[(int)office.mKind];
+					if (office.mKind == Kind::QUESTION && office.mQuestion.mIsSum)
+					{
+						int a = 0, b = 0;
+						char sign = 0;
+						sscanf(office.mQuestion.mText.c_str(), "%d %c %d", &a, &sign, &b);
+						sumsRight = sumsRight && std::stoi(office.mQuestion.mAnswers[office.mQuestion.mRight]) == ((sign == '+') ? (a + b) : (a - b)) && office.mQuestion.mAnswers[0] != office.mQuestion.mAnswers[1]
+									&& office.mQuestion.mAnswers[1] != office.mQuestion.mAnswers[2] && office.mQuestion.mAnswers[0] != office.mQuestion.mAnswers[2];
+					}
+				}
+				if ((office.mEvents & EVENT_FAILED) && who == 0)
+					++failedKind[(int)office.mKind];
+			}
+			endsInTime = endsInTime && ticks == OFFICE_TICKS + TALLY_TICKS;
+			solved[who] += office.mSolved;
+			forms[who] += office.mForm;
+			check(office.getRings() <= MAX_RINGS, "not too many rings");
+		}
+	}
+	std::cout << "      forms per visit: good " << (float)solved[0] / ROUNDS << " of " << (float)forms[0] / ROUNDS << ", mashing " << (float)solved[1] / ROUNDS << " of " << (float)forms[1] / ROUNDS << ", nothing " << (float)solved[2] / ROUNDS << " of " << (float)forms[2] / ROUNDS << "; failed by the good one:";
+	for (int count : failedKind)
+		std::cout << " " << count;
+	std::cout << std::endl;
+	check(endsInTime, "two minutes of taxes are two minutes, then he counts");
+	check(!sameTwice, "never the same kind twice in a row");
+	check(*std::min_element(std::begin(seen), std::end(seen)) > ROUNDS * 2, "every kind of form gets its turn");
+	check(sumsRight, "the sums are right, with three different answers");
+	check(goldIsSafe, "no gold moves while the inspector is looking");
+	check(solved[0] >= forms[0] * 9 / 10 - ROUNDS, "whoever knows how can do nearly all of them");
+	check(solved[0] >= ROUNDS * 9, "and there are quite a few in two minutes");
+	check(solved[1] * 2 < forms[1], "pressing everything isn't enough");
+	check(solved[2] == 0, "and nothing gets done by itself");
+}
+
 static void goalHunt()
 {
 	using namespace n3ds::goalhunt;
@@ -8899,7 +9023,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "zonehunt", zoneHunt }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "taxes", taxDay }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "zonehunt", zoneHunt }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

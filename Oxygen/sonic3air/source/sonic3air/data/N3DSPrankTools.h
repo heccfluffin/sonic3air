@@ -30,6 +30,7 @@ namespace n3ds
 		void protect(int frames);
 		void changeRings(int difference);
 		void changeCharacter(const Vec2f& scale, const Color* tint);		// After a frame of the game: only how it looks
+		void moveCharacter(const Vec2i& place, uint16 queue);			// Only the picture, to somewhere else on the screen
 		void drawBar(float left, float top, float width, float height, const Color& color, uint16 queue);		// In the level
 		bool blowUp();									// Up into the air, and covered in soot
 		void push(float speedX, float speedY, bool tumbles);				// Off the ground

@@ -742,6 +742,24 @@ namespace n3ds
 					"................",
 					"................"
 				},
+				{	// PRANK_WAWARIO_TAXES: a form, and his stamp on it
+					"................",
+					"..KKKKKKKKKKK...",
+					"..KWWWWWWWWWK...",
+					"..KBBBBBBBBWK...",
+					"..KWWWWWWWWWK...",
+					"..KWBBBBWBBWK...",
+					"..KWWWWWWWWWK...",
+					"..KWBBWBBKKKK...",
+					"..KWWWWWKOOOOK..",
+					"..KWRWRWKKOOKK..",
+					"..KRRRRRWKOOK...",
+					"..KRRWRRKOOOOK..",
+					"..KWWWWKRRRRRRK.",
+					"..KKKKKKKKKKKKK.",
+					"................",
+					"................"
+				},
 				{	// PARTNER: two are more fun
 					"................",
 					"...KKKK.........",

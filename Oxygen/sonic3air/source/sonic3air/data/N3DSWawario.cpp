@@ -11,6 +11,8 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSWawario.h"
+#include "sonic3air/data/N3DSWawarioTaxes.h"
+#include "sonic3air/data/N3DSTaxArt.h"
 #include "sonic3air/data/N3DSPrankTools.h"
 #include "sonic3air/data/N3DSRobotnikRaid.h"
 #include "sonic3air/data/N3DSWawarioShowArt.h"
@@ -46,7 +48,7 @@ namespace n3ds
 
 			enum class Phase { AWAY, COMES, ACTS, LAUGHS, LEAVES };
 			enum class Gag { ANY, BONK, SQUASH, STINK, DIZZY, SHOUT, GREED, LAUNCH,
-							 PARCEL, CREDITS, MAGIC, DUCK, NAP, TICKET, OPERA, SUMO, BOWLING, TRAPDOOR, PHOTO, _NUM, KICK };		// The last one is a prank of its own, and those before it are whole shows
+							 PARCEL, CREDITS, MAGIC, DUCK, NAP, TICKET, OPERA, SUMO, BOWLING, TRAPDOOR, PHOTO, _NUM, KICK, TAXES };		// The last two are pranks of their own, and those before them are whole shows
 			const int WINDUP = 34;			// Before the big punch
 			const int FLAT_TICKS = 110;
 			const int STINK_TICKS = 480;
@@ -550,6 +552,8 @@ namespace n3ds
 				const Vec2i camera = getCamera();
 				RenderParts::instance().getSpriteManager().drawCustomSprite(getPicture(prop), Vec2i(roundToInt(x) - camera.x, roundToInt(y) - camera.y), 0, 0x40 | (flip ? 0x01 : 0x00), 0x9e20, Color::WHITE);
 			}
+#include "sonic3air/data/N3DSWawarioTaxTrip.h"
+
 		}
 
 
@@ -576,6 +580,14 @@ namespace n3ds
 
 		bool wantsTrip()  { return gKick.mWantsTrip; }
 
+		void startTaxes()
+		{
+			start((uint8)Gag::BONK);
+			gGag = Gag::TAXES;
+		}
+
+		bool wantsTaxes()  { return gTaxTrip.mWantsTrip; }
+
 		int getRing(Vec2f& outPosition, float& outScale)
 		{
 			outPosition = gKick.mRing;
@@ -598,6 +610,8 @@ namespace n3ds
 				keepSong();
 			if (gGag == Gag::KICK)
 				return updateKick(left);
+			if (gGag == Gag::TAXES)
+				return updateTaxTrip(left);
 
 			switch (gPhase)
 			{
@@ -838,6 +852,11 @@ namespace n3ds
 				}
 			}
 
+			if (gGag == Gag::TAXES)
+			{
+				drawTaxTrip();
+				return;
+			}
 			if (gPhase == Phase::AWAY)
 				return;
 			if (gShow.mIsOn)
@@ -996,6 +1015,7 @@ namespace n3ds
 				letGo();
 			}
 			gKick = Kick();
+			gTaxTrip = TaxTrip();
 			gShow = Show();
 			gTiny = 0;
 			gTaken = 0;

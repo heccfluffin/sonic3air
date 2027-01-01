@@ -367,6 +367,22 @@ uint64 AudioOut::prepareWawarioLandMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareWawarioTaxMusic()
+{
+	static const std::string SONG_KEY = "n3ds_wawatax_music";
+#if defined(PLATFORM_3DS)
+	// Somebody has to do his taxes. See build/_3ds/music/wawatax.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:wawatax", 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
 uint64 AudioOut::prepareWawarioSpecialMusic()
 {
 	static const std::string SONG_KEY = "n3ds_wawaspecial_music";

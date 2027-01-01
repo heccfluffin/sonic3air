@@ -2,6 +2,11 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Jan 1, 2027
+- PRANKS, for those who know him: there's a new one under WA?! on the prank page. It's called TAX DAY. Your friend freezes, he's suddenly BEHIND them, and then it goes downhill through a portal. Two minutes of paperwork on the other side, with its own song
+- TAX DAY: stamps, receipts, questions, signatures, a shredder... seven kinds of forms, and he gets impatient. Your friend gets a few rings for every form they finish. No breaks, no pausing
+- TAX DAY: there's a TAX COLLECTOR around as well. He looks familiar. Don't let him see the gold!
+
 ## b176 | Jan 1, 2027
 - EGGSPIONAGE: the EGG CARRIER is a real AIRSHIP now: one big ship instead of a mix of rooms, with a cockpit, a galley, a brig, a vault, an archive, a sick bay and a windy deck on top. Cross the gap on the propeller platform or hand over hand, climb the shafts, or jump and trust the parachute
 - EGGSPIONAGE: before a round on the Egg Carrier, and after each meeting, CHOOSE WHERE TO START
