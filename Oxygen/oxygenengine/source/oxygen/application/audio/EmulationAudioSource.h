@@ -19,6 +19,10 @@
 class EmulationAudioSource : public AudioSourceBase, public rmx::JobBase
 {
 public:
+#if defined(PLATFORM_3DS)
+	static constexpr const wchar_t* BIG_ARMS_FILE = L"sdmc:/3ds/sonic3air/music/bigarms.smps";		// The long final boss theme, for who has it
+#endif
+
 	EmulationAudioSource(CachingType cachingType);
 	~EmulationAudioSource();
 

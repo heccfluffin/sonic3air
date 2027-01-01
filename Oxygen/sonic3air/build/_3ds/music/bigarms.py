@@ -1,111 +1,245 @@
-# Big Arms, longer. The game plays its own final boss theme from the player's ROM; there's not a note of that in here. Only its last two bars, where it climbs up and stops dead before it
-# starts over, have to wait: it climbs on instead, into what's below, still with the same instruments and the same long, long, short. Then the lead takes over, and new melodies follow, at
-# the theme's own pace and with somebody running right behind. At the end comes the same way of stopping dead, and the theme takes over again. Wish by heccfluffin, and "base it strongly on
-# the original, the new parts as an extension of it" is how celi wanted it. E minor, 198 beats per minute.
-# Writes a file for the game's own sound driver: python3 bigarms.py bigarms.smps
-# What the file has: a header, the new parts, where the instruments are, and "JOIN": what to take from the ROM, and from where in there it goes on here instead.
-import sys
-from songkit import p, notes, N
-ROM, BANK, SONG, END = 0x0e774c, 0x0e0000, 0x774c, 0x7c61
-E8, BAR = 6, 48
-# Each track of the theme: where it starts, its volume; where it leaves for here; where it goes on afterwards; and how it has to be left there: instrument, volume, side
-TRACKS = {'dac': (0x7a8a, 0, 0x7b19, 0x7ab0), 1: (0x777c, 14, 0x783b, 0x77cd, 3, 14, 0), 2: (0x7842, 12, 0x7901, 0x7856, 1, 12, 0), 3: (0x790b, 14, 0x795b, 0x7921, 4, 14, 1), 4: (0x7965, 14, 0x79b6, 0x797b, 4, 14, -1),
-          5: (0x79c0, 18, 0x7a83, 0x7a13, 3, 18, 0), 'a': (0x7b25, 2, 0x7b78, 0x7b37, 0, 2), 'b': (0x7b83, 3, 0x7c58, 0x7b93, 0, 3)}
-EARLY = {'a': 192}                      # Four bars of silence in a loop: this one leaves before them
-FIRST, LOOP = 2208, 2208 - 636           # How long the theme is, and the part of it that comes back
+# Big Arms, the long version: puts the additional parts of a MIDI file of the Sonic Generations (3DS) arrangement in between the game's own final boss theme, for the game's own sound driver:
+#     python3 bigarms.py "Big Arm.mid" <ROM> bigarms.smps
+# There are no notes in this script: the theme itself comes from the player's ROM, and everything else is read from the MIDI file. Everybody has to bring along both.
+# The plan of it all (by heccfluffin and celi): the theme stays what it is, from beginning to end. A channel that it never uses gets the other one's countermelodies. The second time around,
+# its climb doesn't stop but goes on into all the sections that only the long arrangement has, note by note; then the theme's own climb comes back, with its stop, and the last sections follow.
+import sys, struct
+SONG, ROM, BANK, END = 0x774c, 0x0e774c, 0x0e0000, 0x7c61
+BAR = 48
+# Each track of the theme: where it starts, its volume; what has to move to make room for the way out, right before the climb's second half, and when that's over; where the climb starts;
+# its last jump, and where that goes; and how it has to be left: instrument, volume, side
+TRACKS = {'dac': (0x7a8a, 0, 0x7afe, 0x7b01, 1812, 0x7b03, 0x7b21, 0x7ab0), 1: (0x777c, 14, 0x7824, 0x7828, 2016, 0x7813, 0x783e, 0x77cd, 3, 14, 0), 2: (0x7842, 12, 0x78de, 0x78e1, 2016, 0x78c0, 0x7907, 0x7856, 1, 12, 0),
+          3: (0x790b, 14, 0x7954, 0x7957, 2016, 0x7950, 0x7961, 0x7921, 4, 14, 1), 4: (0x7965, 14, 0x79af, 0x79b2, 2016, 0x79ab, 0x79bc, 0x797b, 4, 14, -1), 5: (0x79c0, 18, 0x7a6c, 0x7a70, 2016, 0x7a5b, 0x7a86, 0x7a13, 3, 18, 0),
+          'a': (0x7b25, 2, 0x7b74, 0x7b78, 2016, 0x7b4e, 0x7b7f, 0x7b37, 0, 2), 'b': (0x7b83, 3, 0x7c14, 0x7c17, 2016, 0x7bf5, 0x7c5b, 0x7b93, 0, 3)}
+LATE = 10                               # So many ticks the theme's fifth track is behind: it's the echo
+BLADE, HAMMER, CREEP, SCREAM, TOWER = range(5)
+KICK, SNARE = 0x86, 0x81
+
+
+PSG3 = {'a': 2, 'b': 3, 'c': 4}
+
+# ----- The MIDI file: (start, length, note, velocity) for each track, in the driver's steps
+def read(name):
+    d = open(name, 'rb').read(); count, div = struct.unpack('>HH', d[10:14]); pos = 14; out = {}
+    for _ in range(count):
+        size = struct.unpack('>I', d[pos + 4:pos + 8])[0]; b = d[pos + 8:pos + 8 + size]; pos += 8 + size
+        i = tick = status = 0; title = ''; on = {}; found = []
+        def number():
+            nonlocal i; x = 0
+            while True:
+                c = b[i]; i += 1; x = x << 7 | c & 127
+                if c < 128: return x
+        while i < len(b):
+            tick += number(); c = b[i]
+            if c == 255:
+                kind = b[i + 1]; i += 2; n = number()
+                if kind == 3: title = b[i:i + n].decode('latin1')
+                i += n; continue
+            if c in (0xf0, 0xf7): i += 1; n = number(); i += n; continue
+            if c & 128: status = c; i += 1
+            what = status >> 4; a = b[i]; i += 1; v = 0
+            if what not in (12, 13): v = b[i]; i += 1
+            if what == 9 and v: on.setdefault(a, []).append((tick, v))
+            elif what in (8, 9) and on.get(a): s, w = on[a].pop(0); found.append((s, tick - s, a, w))
+        if found: out[title] = sorted(found)
+    step = div * 4 / BAR; first = 8.5 * BAR                  # Its intro is slower, and the theme has one of its own
+    return {k: [(round(s / step - first), max(round(l / step), 1), n, v) for s, l, n, v in t] for k, t in out.items()}
+M = {}
+def cut(track, a, b): return [x for x in M[track] if a * BAR <= x[0] < b * BAR]
+def voices(track, a, b):
+    # Who starts together, from high to low
+    at = {}
+    for s, l, n, v in cut(track, a, b): at.setdefault(s, {})[n] = (l, v)
+    return [(s, sorted(((n,) + at[s][n] for n in at[s]), reverse=True)) for s in sorted(at)]
+def voice(track, a, b, which=0, up=0):
+    # One of them: the highest, the next one...
+    return [(s, x[which][1], x[which][0] + up, x[which][2]) for s, x in voices(track, a, b) if len(x) > which]
+def two(track, a, b):
+    # A track that answers itself: what overlaps goes to a second channel
+    first, second = [], []; end = [0, 0]
+    for s, l, n, v in sorted(cut(track, a, b), key=lambda x: (x[0], -x[2])):
+        k = 0 if end[0] <= s else 1 if end[1] <= s else 0 if end[0] < end[1] else 1
+        out = (first, second)[k]
+        if out and out[-1][0] + out[-1][1] > s: out[-1] = (out[-1][0], s - out[-1][0]) + out[-1][2:]
+        if out and out[-1][1] <= 0: out.pop()
+        out.append((s, l, n, v)); end[k] = s + l
+    return first, second
+def join(*tracks):
+    # Both guitars together
+    at = {}
+    for t, a, b in tracks:
+        for s, l, n, v in cut(t, a, b): at.setdefault(s, {})[n] = max((l, v), at.get(s, {}).get(n, (0, 0)))
+    return [(s, sorted(((n,) + at[s][n] for n in at[s]), reverse=True)) for s in sorted(at)]
+
 BLADE, HAMMER, CREEP, SCREAM, TOWER = range(5)
 KICK, SNARE, TOM1, TOM2, TOM3 = 0x86, 0x81, 0x82, 0x83, 0x84
+FM = [{k: [] for k in range(1, 6)} for _ in range(2)]; PSG = [{'a': [], 'b': []} for _ in range(2)]; DAC = [[], []]; EXTRA = []
+LENGTH = [44 * BAR, 36 * BAR + 12]
+START = [64, 118]                       # Where in the MIDI file the two new stretches begin
+def quiet(v, soft=100): return max(0, min(2, round((soft - v) / 10)))
+def fm(ch, line, ins, vol, pan=0, late=0):
+    for s, l, n, v in line: part = s >= START[1] * BAR; FM[part][ch].append((s - START[part] * BAR + late, l, n, ins, vol + (quiet(v) if ch in (1, 5) else 0), pan))
+def psg(ch, line, vol):
+    for s, l, n, v in line:
+        while n > 93: n -= 12
+        while n < 46: n += 12
+        part = s >= START[1] * BAR; PSG[part][ch].append((s - START[part] * BAR, l, n, 0, vol, 0))
+def echo(line, vol=18): fm(5, line, CUR, vol)
+def extra(line, move, vol, up=0):
+    # The theme's spare channel. "move" gets from the MIDI file's time to its own
+    for s, l, n, v in line:
+        n += up
+        while n < 46: n += 12
+        while n > 93: n -= 12
+        EXTRA.append((s + move, l, n, 0, vol, 0))
+def guitars(a, b):
+    # A root and a fifth; the lowest ones are with the bass already
+    for s, x in join(('Overdriven Guitar', a, b), ('Distorted Guitar', a, b)):
+        x = sorted(((y[0] if y[0] >= 40 else y[0] + 12,) + y[1:] for y in x), reverse=True); top = x[0]; other = next((y for y in x[1:] if y[0] % 12 != top[0] % 12), top)
+        fm(3, [(s, top[1], top[0], top[2])], CREEP, 14, 1); fm(4, [(s, other[1], other[0], other[2])], CREEP, 14, -1)
+# ----- The theme itself, as far as it's needed: what its own channels play, read from the ROM: (start, length, note)
+SIZES = {0xe0: 1, 0xe1: 1, 0xe2: 1, 0xe3: 0, 0xe4: 1, 0xe5: 2, 0xe6: 1, 0xe7: 0, 0xe8: 1, 0xe9: 0, 0xec: 1, 0xed: 1, 0xef: 1, 0xf0: 4, 0xf2: 0, 0xf3: 1, 0xf4: 1, 0xf5: 1, 0xfa: 0, 0xfb: 1}
+OWN = {}
+def follow(rom, key):
+    d = rom[BANK:BANK + 0x8000]; place = TRACKS[key][0]; t = length = note = 0; loops = {}; back = []; out = []
+    up = 12 - 0x81 if key != 'dac' else 0
+    word = lambda k: (d[k] | d[k + 1] << 8) & 0x7fff
+    while t < 48 * BAR:
+        c = d[place]; place += 1
+        if c == 0xf6: place = word(place); continue
+        if c == 0xf7:
+            n = d[place]; loops[n] = (loops.get(n) or d[place + 1]) - 1; place = word(place + 2) if loops[n] else place + 4; continue
+        if c == 0xf8: back.append(place + 2); place = word(place); continue
+        if c == 0xf9: place = back.pop(); continue
+        if c == 0xfb: up += (d[place] ^ 128) - 128
+        if c >= 0xe0: place += SIZES[c]; continue
+        if c >= 0x80:
+            note = c
+            if d[place] < 0x80: length = d[place]; place += 1
+        else: length = c
+        if note != 0x80: out.append((t, length, note + up))
+        t += length
+    return out
+def own(key, a, count, to, late=0):
+    # Some ticks of it from "a" on, at another place. What's still sounding there is cut off
+    return [(s - a + to, min(l, a + count - s), n, 100) for s, l, n in OWN[key] if a <= s < a + count]
+BEAT = [[], []]
+def beat(a, count, to, only=None):
+    part = to >= START[1] * BAR
+    BEAT[part].extend((s - START[part] * BAR, n) for s, l, n, v in own('dac', a, count, to) if not only or n in only)
 
-# ----- The chords: the low note, then three in the middle, where the theme has them, too
-CH = {'Em': 'E2 G4 D4 B3', 'E': 'E2 G4 E4 B3', 'D': 'D2 F#4 D4 A3', 'C': 'C2 G4 E4 C4', 'C2': 'C2 G4 D4 C4', 'Am': 'A2 E4 C4 A3', 'F': 'F2 A4 F4 C4', 'G': 'G2 G4 D4 B3', 'F#m': 'F#2 A4 F#4 C#4', 'A': 'A2 A4 E4 C#4',
-      'Bb': 'A#2 A#4 F4 D4', 'B': 'B2 F#4 D#4 B3', 'B7': 'B2 A4 F#4 D#4', 'Bm': 'B2 F#4 D4 B3', 'G/B': 'B2 G4 D4 B3'}
-LIFT   = 'Bb B7'
-RISE   = 'Em D C D G D C B7 Em D C D Am Bm C D'
-RUNS   = 'Am Em F C Am Em F B'
-ANSWER = 'Em D C D Em D C B7'
-CHORUS = 'Em Em D D C C D B7'
-STAIRS = 'Em F#m G A Bb B B B'
-PROG = ' '.join((LIFT, RISE, RUNS, ANSWER, CHORUS, STAIRS)).split(); BARS = len(PROG)
-R0, U0, A0, C0, S0 = 2, 18, 26, 34, 42
-def at(b): n = [p(x) for x in CH[PROG[b]].split()]; return n[0], n[1:]
-FM = {k: [] for k in range(1, 6)}; PSG = {'a': [], 'b': [], 'c': []}; DAC = []
-def fm(ch, b, a, l, n, ins, vol, pan=0): FM[ch].append((b * BAR + round(a * E8), max(round(l * E8), 1), n, ins, vol, pan))
-def psg(ch, b, a, l, n, vol, env=0): PSG[ch].append((b * BAR + round(a * E8), max(round(l * E8), 1), n, env, vol, 0))
-def lead(b, text, ins=BLADE, vol=14, echo=True):
-    for a, n, l in notes(text):
-        fm(1, b, a, l, n, ins, vol)
-        if echo: fm(5, b, a, l, n, ins, 18)
-def three(b, hits, vol=14, ins=CREEP):
-    c = at(b)[1]
-    if ins == TOWER: c = [c[0], c[2] + 12, c[1]]
-    for a, l in hits: fm(3, b, a, l, c[0], ins, vol, 1); fm(4, b, a, l, c[1], ins, vol, -1); psg('a', b, a, l, c[2] + 12, 3)
-def bass(b, steps):
-    # Eighths, as in the theme: the root, and what's above it on the way
-    low, c = at(b); up = sorted(x - 12 * k for x in c for k in (1, 2) if low + 3 < x - 12 * k < low + 13)
-    for k, x in enumerate(steps): 
-        if x != '.': fm(2, b, k, .92, low + (12 if x == '8' else 0) if x in '18' else up[min('357'.index(x), len(up) - 1)], HAMMER, 12)
-def bells(b, order, vol=4):
-    c = sorted(at(b)[1]); c = c + [c[0] + 12]
-    for k, x in enumerate(order): 
-        if x != '.': psg('b', b, k, .9, c[int(x)] + 12, vol)
-def run(b, a, text, ins=BLADE, vol=14):
-    # Three notes in an eighth, a run up as the theme likes them
-    for k, x in enumerate(text.split()): fm(1, b, a + k / 3, 1 / 3, p(x), ins, vol); fm(5, b, a + k / 3, 1 / 3, p(x), ins, 18)
-
-# ----- The lift (0-1): the theme's stairs have two more steps. Every track goes on from the very note it has there, and the last step leads into the first note of what follows
-def step(b, low, high, bells):
-    fm(3, b, 0, 7.9, p(low), TOWER, 14, 1); fm(4, b, 0, 7.9, p(high), TOWER, 14, -1); bass(b, '11815181')
-    for a, n in zip((0, 1, 2, 3, 5, 7), bells.split()): psg('b', b, a, .5, p(n), 3)
-lead(0, '0D6,2.9 3A#5,2.9 6D6,1.9', SCREAM); step(0, 'F5', 'A#5', 'A#5 D5 F5 A#5 D6 A#5')
-lead(1, '0D#6,2.9 3B5,1.9', SCREAM); step(1, 'F#5', 'B5', 'B5 D#5 F#5 B5 D#6 B5')
-for k, n in enumerate('F#5 G5 A5 B5 C#6 D#6'.split()): fm(1, 1, 5 + k / 2, .5, p(n), BLADE, 12 + k // 3)
-for k, n in enumerate('F#5 A5 B5'.split()): fm(5, 1, 5 + k, 1, p(n), BLADE, 18)
-
-# ----- And there it is (2-17): the theme's own lead, and long, long, short, as before
-CLIMB = ['0E6,2.9 3B5,2.9 6A5,1.9', '0F#5,2.9 3A5,2.9 6D6,1.9', '0E6,2.9 3C6,2.9 6G5,1.9', '0A5,3.9 4F#5,.9 5G5,.9 6A5,1.9', '0B5,2.9 3D6,2.9 6B5,1.9', '0A5,2.9 3D6,2.9 6C6,1.9', '0G5,2.9 3C6,2.9 6E6,1.9', '0D#6,3.9 4B5,.9 5A5,.9 6F#5,1.9',
-         '0E5,2.9 3B5,2.9 6E6,1.9', '0D6,2.9 3A5,2.9 6B5,1.9', '0C6,2.9 3G5,2.9 6C6,1.9', '0A5,2.9 3F#5,2.9 6A5,1.9', '0C6,2.9 3A5,2.9 6C6,1.9', '0D6,2.9 3B5,2.9 6D6,1.9', '0E6,2.9 3C6,2.9 6E6,1.9', '0F#6,2.9 3D6,1.9 5A5,.9 6F#5,.9 7D5,.9']
-for k in range(16):
-    b = R0 + k; lead(b, CLIMB[k]); bass(b, '11815181' if k < 4 else '11518158' if k < 8 else '11818158')
-    three(b, [(0, 7.8)] if k < 4 else [(0, 2.8), (3, 2.8), (6, 1.8)], 14, TOWER); bells(b, '0213.213' if k < 8 else '01230123', 4 if k < 8 else 3)
-
-# ----- Somebody is in a hurry (18-25): runs up into a note that stays, and each time from somewhere else
-UPS = [('A3 B3 C4 D4 E4 G4', 'A4'), ('E4 F#4 G4 A4 B4 D5', 'E5'), ('F4 G4 A4 B4 C5 E5', 'F5'), ('G4 A4 B4 C5 D5 E5', 'G5'), ('A4 B4 C5 D5 E5 G5', 'A5'), ('B4 D5 E5 F#5 G5 A5', 'B5'), ('A5 G5 F5 E5 D5 C5', 'A4'), ('B4 C#5 D#5 E5 F#5 A5', 'B5')]
-TAILS = ['4.5C5,.9 5.5B4,.45 6A4,1.8', '4.5G5,.9 5.5F#5,.45 6E5,1.8', '4.5A5,.9 5.5G5,.45 6F5,1.8', '4.5E5,.9 5.5D5,.45 6C5,1.8', '4.5E5,.9 5.5D5,.45 6C5,1.8', '4.5G5,.9 5.5F#5,.45 6E5,1.8', '4C5,.9 5F5,.9 6C5,1.8', '4.5F#5,.9 5.5D#5,.45 6B4,1.8']
-for k in range(8):
-    b = U0 + k; run(b, 0, UPS[k][0]); lead(b, '2%s,%s ' % (UPS[k][1], 1.8 if k == 6 else 2.3) + TAILS[k])
-    bass(b, '18118118' if k % 2 == 0 else '18118181'); three(b, [(0, 1.8), (3, 1.8), (6, 1.8)]); bells(b, '31203120', 4)
-
-# ----- The answer (26-33): a moment to breathe, and up again at its end
-LINE = ['0B4,1.9 2E5,3.9 6D5,1.9', '0A4,1.9 2F#5,2.9 5E5,.9 6D5,1.9', '0E5,1.9 2C5,1.9 4G5,2.9 7F#5,.9', '0F#5,2.9 3E5,.9 4D5,1.9 6A4,1.9', '0B4,1.9 2E5,1.9 4B5,2.9 7A5,.9', '0A5,1.9 2F#5,1.9 4D5,1.9 6F#5,1.9', '0G5,2.9 3E5,.9 4C5,1.9 6E5,1.9']
-for k in range(8):
-    b = A0 + k; bass(b, '11518158' if k % 2 == 0 else '11518537'); three(b, [(0, 2.8), (3, 2.8), (6, 1.8)] if k >= 4 else [(0, 7.8)], 14, TOWER if k < 4 else CREEP); bells(b, '0213.213', 5 if k < 4 else 4)
-    if k < 7: lead(b, LINE[k])
-lead(A0 + 7, '0D#5,1.9 2F#5,1.9 4A5,1.9'); run(A0 + 7, 6, 'B4 C#5 D#5 F#5 A5 D#6')
-
-# ----- And the big one (34-41): long steps with everything it has
-BIG = ['0E6,2.8 3B5,.9 4G5,1.8 6B5,1.8', '0D6,.9 1B5,.9 2G5,.9 3E5,1.8 5G5,.9 6B5,1.8', '0A5,2.8 3F#5,.9 4D6,3.7', '0C6,.9 1A5,.9 2F#5,1.8 4A5,1.8 6D5,1.8',
-       '0E5,2.8 3G5,.9 4C6,1.8 6G5,1.8', '0B5,.9 1C6,.9 2G5,1.8 4E5,1.8 6G5,1.8', '0A5,2.8 3F#5,.9 4D6,1.8 6A5,1.8', '0B5,.9 1B5,.9 2D#6,.9 3B5,1.8 5A5,.9 6F#5,1.8']
-for k in range(8): b = C0 + k; lead(b, BIG[k], BLADE, 13); bass(b, '18118518' if k % 2 == 0 else '18118537'); three(b, [(0, 1.8), (2, .9), (3, 1.8), (5, .9), (6, 1.8)]); bells(b, '32103210', 3)
-
-# ----- The stairs (42-49), one more than in the theme, and there it stops as well
-UPSTAIRS = ['0E5,1.8 2B4,1.8 4G5,1.8 6B5,1.8', '0A5,1.8 2F#5,1.8 4C#5,1.8 6F#5,1.8', '0G5,1.8 2D5,1.8 4B5,1.8 6D6,1.8', '0C#6,1.8 2A5,1.8 4E5,1.8 6A5,1.8', '0D6,1.8 2A#5,1.8 4F5,1.8 6D6,1.8']
-for k in range(5): b = S0 + k; lead(b, UPSTAIRS[k], BLADE, 13); bass(b, '11818518' if k % 2 == 0 else '11818187'); three(b, [(0, 1.8), (2, 1.8), (4, 1.8), (6, 1.8)]); bells(b, '01230123', 3)
-b = S0 + 5; lead(b, '0D#6,.9 1D#6,.9 2B5,.9 3D#6,.9 4F#5,.9 5D#6,2.7', BLADE, 13); bass(b, '11111118'); three(b, [(0, .9), (1, .9), (2, .9), (3, .9), (4, .9), (5, 2.7)])
-b = S0 + 6; lead(b, '0B5,1.4', BLADE, 13); fm(2, b, 0, 1.4, p('B1'), HAMMER, 12); three(b, [(0, 1.4)]); psg('b', b, 0, 1.4, p('B5'), 3)
-
-# ----- Drums: the theme's own beat goes right on, with a little more going on later
-A, B2, C, D = 'K...S...K.K.S...', 'K...S.K...K.S...', 'K.K.S...K.K.S.K.', 'K...S.K.K.S.SSSS'
-SPECIAL = {1: 'K...S.K...K.S.SS', R0 + 7: D, U0 - 1: 'K.S.K.S.K.S.SSSS', A0 - 1: D, C0 - 1: 'K...S.K.S.S.SSSS', S0 - 1: D, S0 + 4: 'K.S.K.S.K.S.K.SS', S0 + 5: 'S.S.S.S.S.S.SSSS', S0 + 6: 'X...............', S0 + 7: '............S...'}
-for b in range(BARS):
-    line = SPECIAL.get(b) or ((C if b % 2 == 0 else 'K...S.K.K.K.S...') if b >= C0 or R0 + 8 <= b < U0 else A if b % 2 == 0 else B2)
-    for i, c in enumerate(line):
-        if c in 'KSX': DAC.append((b * BAR + i * 3, SNARE if c == 'S' else KICK))
+CLIMB = lambda bar: 38 * BAR + bar % 4 * BAR
+RIFF = lambda bar: 13 * BAR + 12 + bar % 16 * BAR
+def climb_backing(a, b, pads=(3, 4)):
+    # The chords of everything up to the climb's return are those of the climb itself, so all that's behind it there just goes on
+    for bar in range(a, b):
+        t = bar * BAR; c = CLIMB(bar); fm(2, own(2, c, BAR, t), HAMMER, 12); psg('b', own('b', c, BAR, t), 3)
+        # Where the tune stays on the fourth, the chord leaves out its third, like the guitars do
+        fm(pads[0], [(x[0], x[1], x[2] - 4 if bar >= 72 and bar % 2 else x[2], 100) for x in own(3, c, BAR, t)], TOWER, 14, 1)
+        if pads[1] == 'a': psg('a', own(4, c, BAR, t), 6)
+        else: fm(4, own(4, c, BAR, t), TOWER, 14, -1); psg('a', own('a', c, BAR, t), 2)
+HOLD = {'C': (64, 67), 'D': (66, 69), 'B': (66, 71), 'F': (66, 70)}
+def riff_backing(bar, chords):
+    # And here it's those of the riff. Some bars have others, half a bar each
+    t = bar * BAR; n = bar - START[1]
+    if chords == 'riff':
+        for k, v, p in ((3, CREEP, 1), (4, CREEP, -1)): fm(k, [(t + 24 if s == t + 18 else s, min(l, 18) if s == t + 18 else 24 if n % 2 and s == t else l, x, v2) for s, l, x, v2 in own(k, RIFF(n % 2 + 2), BAR, t)], v, 14, p)
+        psg('a', [(t + 24 if s == t + 18 else s, min(l, 18) if s == t + 18 else 24 if n % 2 and s == t else l, x, v2) for s, l, x, v2 in own('a', RIFF(n % 2 + 2), BAR, t)], 4)
+        fm(2, own(2, RIFF(n % 8), BAR, t), HAMMER, 12); psg('b', own('b', RIFF(12 + n % 2), BAR, t), 5)
+    elif chords == 'E':
+        fm(3, own(3, RIFF(2), BAR, t), CREEP, 14, 1); fm(4, own(4, RIFF(2), BAR, t), CREEP, 14, -1); psg('a', own('a', RIFF(2), BAR, t), 4)
+        fm(2, own(2, RIFF(n * 2 % 8), BAR, t), HAMMER, 12); psg('b', own('b', RIFF(12), BAR, t), 5)
+    else:
+        for h, x in enumerate(chords):
+            fm(3, [(t + h * 24, 24, HOLD[x][0], 100)], CREEP, 14, 1); fm(4, [(t + h * 24, 24, HOLD[x][1], 100)], CREEP, 14, -1)
+            if x in 'CD': psg('b', own('b', (40 if x == 'C' else 39) * BAR + h * 24, 24, t + h * 24), 5)
+        fm(2, voice('Bass Lead', bar, bar + 1, 0), HAMMER, 12)
+def guitar(ch, a, b, ins, vol, pan=0, which=0):
+    # Both guitars are one channel here: their lowest note that isn't down where the bass is, or the one above it
+    late = -LATE if ch == 5 else 0
+    for s, x in join(('Overdriven Guitar', a, b), ('Distorted Guitar', a, b)):
+        x = sorted(y if y[0] >= 50 else (y[0] + 12,) + y[1:] if y[0] >= 38 else (y[0] + 24,) + y[1:] for y in x); y = next((z for z in x if z[0] % 12 != x[0][0] % 12), x[0]) if which else x[0]
+        fm(ch, [(s, y[1], y[0], 100)], ins, vol, pan, late)
+def theme_tracks():
+    # The climb goes on: the same backing, and an octave above its tune somebody joins in. Then the run, and the tune after the beat with another one an octave below
+    climb_backing(64, 80); climb_backing(80, 88, (3, 'a'))
+    fm(1, voice('Sawtooth', 64, 68, 0, -12), SCREAM, 14); fm(5, voice('Sawtooth', 64, 68), BLADE, 19, 0, -LATE)
+    fm(1, voice('Sawtooth', 68, 88, 0, -12), BLADE, 12); fm(5, voice('Charang', 68, 80), SCREAM, 21, 0, -LATE)
+    # The second time, another one sings against it, and the guitars come in
+    fm(5, voice('Distortion Lead', 80, 88), SCREAM, 17, 0, -LATE); guitar(4, 80, 88, CREEP, 19, -1)
+    # The guitars alone, then with an answer, and then that one for two
+    climb_backing(88, 100); climb_backing(100, 108, (3, 'a'))
+    guitar(1, 88, 91, CREEP, 17); guitar(5, 88, 91, CREEP, 20, 0, 1); guitar(5, 91, 100, CREEP, 23, 0, 1)
+    fm(1, voice('Distortion Lead', 91, 92) + voice('Overdrive Lead', 91, 100), SCREAM, 12)
+    fm(1, voice('Distortion Lead', 100, 108), BLADE, 11); fm(5, voice('Overdrive Lead', 100, 108), SCREAM, 17, 0, -LATE); guitar(4, 100, 108, CREEP, 19, -1)
+    # The riff. Here the guitars and the theme's own chords are one: its notes, their rhythm. The bass is with them, and the lead has its echo, as always
+    for bar in range(118, 134):
+        t = bar * BAR; psg('b', own('b', RIFF(12 + bar % 2), BAR, t), 5)
+    for s, x in join(('Overdriven Guitar', 118, 134), ('Distorted Guitar', 118, 134)):
+        root = min(x)[0] % 12; chord = {4: (62, 67, 59), 2: (62, 69, 57), 6: (66, 70, 61), 5: (65, 69, 60)}.get(root)
+        if not chord: continue
+        fm(3, [(s, x[0][1], chord[1], 100)], CREEP, 14, 1); fm(4, [(s, x[0][1], chord[0], 100)], CREEP, 14, -1); psg('a', [(s, x[0][1], chord[2], 100)], 5)
+    fm(2, voice('Bass Lead', 118, 134, 0), HAMMER, 12)
+    x = voice('Sawtooth', 118, 134); fm(1, x, BLADE, 12); fm(5, x, BLADE, 18)
+    # A break, and nobody but the guitars
+    fm(1, voice('Sawtooth', 134, 136), SCREAM, 14); fm(5, voice('Sawtooth', 134, 136, 1), BLADE, 18, 0, -LATE); fm(2, voice('Sawtooth', 134, 136, 1, -12), HAMMER, 12)
+    # ...but the theme's own chords hit with them, so that the sound stays full
+    for s, l, n, v in voice('Sawtooth', 134, 136):
+        chord = {0: (64, 67, 60), 2: (62, 69, 57), 5: (65, 69, 60)}[n % 12]
+        fm(3, [(s, l, chord[1], 100)], CREEP, 14, 1); fm(4, [(s, l, chord[0], 100)], CREEP, 14, -1); psg('a', [(s, l, chord[2], 100)], 4)
+    guitar(1, 136, 144, CREEP, 17); guitar(5, 136, 144, CREEP, 20, 0, 1)
+    # The finale
+    for bar, chords in zip(range(136, 154), ('E', 'E', 'E', 'CB', 'E', 'E', 'E', 'CD', 'E', 'E', 'E', 'CF', 'E', 'E', 'E', 'CD', 'CD', 'CD')): riff_backing(bar, chords)
+    fm(1, voice('Sawtooth', 144, 155), BLADE, 11); guitar(5, 144, 152, CREEP, 22); fm(5, voice('Charang', 152, 154), SCREAM, 15, 0, -LATE)
+    guitars(154, 155); fm(2, voice('Bass Lead', 154, 155, 0), HAMMER, 12)
+    for a, b in ((64, 88), (126, 134), (144, 155)): extra([(s, l, n - 12 if n > 93 else n, v) for s, l, n, v in voice('Square', a, b)], WHERE[a >= 118], 7, -12)
+    # A soft echo where there's nothing else for it to do
+    for track, a, b in (('Overdrive Lead', 91, 100),): extra([(s + LATE, l, n, v) for s, l, n, v in voice(track, a, b)], WHERE[a >= 118], 7)
+def spare():
+    # What the long arrangement adds to the theme itself: an octave above the riff, its answers between the theme's own bells, and the guitar that plays along under the fast part
+    FIRST = 13 * BAR - 12                                    # Its first bar is there in the theme
+    AGAIN = LOOP - 22 * BAR                                  # And its second time around
+    def answers(a, b, move): extra(two('Square', a, b)[1], move, 5)
+    answers(8, 16, FIRST); extra(voice('Overdrive Lead', 16, 24), FIRST, 5); answers(24, 34, FIRST)
+    extra(voice('Strings', 35, 43), AGAIN, 5, -12); answers(43, 52, AGAIN); extra(voice('Overdrive Lead', 52, 60), AGAIN, 4); answers(60, 64, AGAIN)
+    answers(108, 117, WHERE[0])
+    # The cymbals that swell in the quiet part are what the console's noise is for
+    at = {}
+    for s, l, n, v in cut('Electronic', 88, 92):
+        if n in (49, 52, 55, 57): at[s] = max(v, at.get(s, 0))
+    for k, s in enumerate(sorted(at)):
+        if k == 0: EXTRA.extend((s + WHERE[0] + q * 6, 6, 93, NOISE, 3 + q * 2, 0) for q in range(5))
+        elif s >= 89 * BAR: EXTRA.append((s + WHERE[0], 2, 93, NOISE, max(4, 12 - (s - 89 * BAR) * 8 // (3 * BAR)), 0))
+NOISE = -1
+LOOP = 48 * BAR - 13 * BAR - 12
+WHERE = [LOOP + 42 * BAR - 64 * BAR, 0]
+WHERE[1] = 48 * BAR + (LOOP + 42 * BAR + LENGTH[0] - 38 * BAR) - 118 * BAR
+def drums():
+    # The theme's own beat goes on and on. Only the snare rolls and tom fills are the other one's, and the half-time bars
+    other = [[], []]
+    for track in ('Electronic', 'Synth Drum'):
+        for s, l, n, v in M[track]:
+            what = {35: KICK, 36: KICK, 28: SNARE, 38: SNARE, 40: SNARE, 57: TOM3, 62: TOM2, 63: TOM2, 66: TOM1, 68: TOM1}.get(n)
+            if what is None or n == 57 and track == 'Electronic': continue
+            for part in (0, 1):
+                t = s - START[part] * BAR
+                if (0 if part else -4 * BAR) <= t < LENGTH[part]: other[part].append((t, what))
+    for bar in range(60, 108): beat(CLIMB(bar), BAR, bar * BAR, (KICK,) if 88 <= bar < 90 else None)
+    for bar in range(118, 154): beat(RIFF(2 + (bar - 118) % 8), BAR, bar * BAR)
+    for part in (0, 1):
+        at = dict(BEAT[part]); order = [SNARE, TOM1, TOM2, TOM3, KICK]
+        for first, last in (((79, 80), (96, 100), (103, 104), (107, 108)), ((134, 135), (136, 140), (152, 155)))[part]:
+            a, b = ((x - START[part]) * BAR for x in (first, last))
+            for t in [t for t in at if a <= t < b and (first, last) not in ((79, 80), (134, 135))]: del at[t]
+            for t, what in other[part]:
+                if a <= t < b and (t not in at or order.index(what) < order.index(at[t])): at[t] = what
+        DAC[part][:] = sorted(at.items())
 
 # ----- And all of it as bytes
 def word(v): v += 0x8000; return bytes((v & 0xff, v >> 8))
 def rest(out, n):
     while n > 0: out.extend((0x80, min(n, 0x7f))); n -= min(n, 0x7f)
-def part(kind, events, total, leave=None, to=None):
+def part(kind, events, total, leave):
     out = bytearray(); state = {}; now = 0
     def flag(name, value, *data):
         if state.get(name) != value: state[name] = value; out.extend(data)
@@ -113,34 +247,56 @@ def part(kind, events, total, leave=None, to=None):
     events = sorted(events)
     for k, (start, length, n, ins, vol, pan) in enumerate(events):
         end = min(start + length, events[k + 1][0] if k + 1 < len(events) else total)
+        start = max(start, now)
         if end <= start: continue
+        while end - start > 0x7f: end -= 1
         rest(out, start - now)
         if kind == 'fm': flag('ins', ins, 0xef, ins); flag('vol', vol, 0xe4, 0x7f - vol); flag('pan', pan, 0xe0, {-1: 0x80, 0: 0xc0, 1: 0x40}[pan]); note = 0x81 - 12 + n
-        else: flag('ins', ins, 0xf5, ins); flag('vol', vol, 0xe4, (15 - vol) << 3); note = 0x81 - 36 + n
+        else:
+            if ins == NOISE: flag('ins', ins, 0xf3, 0xe7)
+            elif state.get('ins') == NOISE: flag('ins', ins, 0xf3, 0, 0xf5, ins)
+            else: flag('ins', ins, 0xf5, ins)
+            flag('vol', vol, 0xe4, (15 - vol) << 3); note = 0x81 - 36 + n
         assert 0x81 <= note < 0xe0, (kind, n)
         out.extend((note, end - start)); now = end
     rest(out, total - now)
-    if leave:
-        ins, vol, *pan = leave
-        if kind == 'fm': out.extend((0xef, ins, 0xe4, 0x7f - vol, 0xe0, {-1: 0x80, 0: 0xc0, 1: 0x40}[pan[0]]))
-        else: out.extend((0xf5, ins, 0xe4, (15 - vol) << 3, 0xfb, 0x100 - 24))
-    if to: out.extend(b'\xf6' + word(to))
+    ins, vol, *pan = leave
+    if kind == 'fm': out.extend((0xef, ins, 0xe4, 0x7f - vol, 0xe0, {-1: 0x80, 0: 0xc0, 1: 0x40}[pan[0]]))
+    else: out.extend((0xf5, ins, 0xe4, (15 - vol) << 3, 0xfb, 0x100 - 24))
+    return bytes(out)
+def drumming(hits, start, total):
+    out = bytearray(); hits = sorted(hits) + [(total, None)]; rest(out, hits[0][0] - start)
+    for (s, n), (e, _) in zip(hits, hits[1:]): out.extend((n, min(e - s, 0x7f))); rest(out, e - s - 0x7f)
     return bytes(out)
 def build():
-    total = BARS * BAR; data = bytearray(6 + 6 * 4 + 3 * 6); joins = []
-    drums = bytearray(); hits = sorted(DAC) + [(total, None)]; rest(drums, hits[0][0])
-    for (s, n), (e, _) in zip(hits, hits[1:]): drums.extend((n, e - s))
-    joins.append((TRACKS['dac'][2], len(data))); data += bytes(drums) + b'\xf6' + word(TRACKS['dac'][3])
-    for k in range(1, 6):
-        t = TRACKS[k]; joins.append((t[2], len(data))); data += part('fm', FM[k], total - (k == 5), t[4:], t[3])        # The one who runs behind comes back one step earlier, or it would fall behind more each time
-    for k in 'ab': t = TRACKS[k]; joins.append((t[2], len(data))); data += part('psg', [(e[0] + EARLY.get(k, 0),) + e[1:] for e in PSG[k]], total + EARLY.get(k, 0), t[4:], t[3])
-    silent = len(data); data += b'\xf2'
+    # Every second time the theme gets to the climb's second half, and to its end, it goes on here instead. The driver counts for us: "on the first time jump there, on the second don't"
+    data = bytearray(6 + 6 * 4 + 3 * 6); joins = []
+    def every_second_time(counter, otherwise): return bytes((0xf7, counter, 2)) + word(otherwise)
+    for key, t in TRACKS.items():
+        start, vol, place, after, tick, climb, jump, again = t[:8]; kind = 'dac' if key == 'dac' else 'psg' if key in ('a', 'b') else 'fm'
+        # The fifth track loses a tick each time around; here it gets it back
+        first, second = LENGTH[0] - (key == 5), LENGTH[1] - (key == 5)
+        joins.append((place, len(data), len(data), after - place)); data += bytes(after - place) + every_second_time(1, after)
+        if kind == 'dac': data += bytes((SNARE, 12)) + drumming(DAC[0], -4 * BAR, first)      # Its part of the climb is a loop that can't be left halfway: four bars more
+        else: data += part(kind, (FM if kind == 'fm' else PSG)[0][key], first, t[8:])
+        data += b'\xf6' + word(climb)
+        joins.append((jump, len(data), 0, 0)); data += every_second_time(2, again)
+        if kind == 'dac': data += drumming(DAC[1], 0, second)
+        else: data += part(kind, (FM if kind == 'fm' else PSG)[1][key], second, t[8:])
+        if kind != 'dac': data += every_second_time(1, 0); data[-2:] = word(len(data))          # They have been by there three times now. One more, so that it's even again
+        data += b'\xf6' + word(again)
+    # The spare one has nothing in the ROM: silence, and then around and around like everybody else
+    silent = len(data); line = sorted(EXTRA); intro = 48 * BAR - LOOP
+    data += part('psg', [x for x in line if x[0] < intro], intro, (0, 4)); again = len(data)
+    whole = WHERE[1] + 154 * BAR + 12
+    data += part('psg', [(x[0] - intro,) + x[1:] for x in line if intro <= x[0] < whole], whole - intro, (0, 4)) + b'\xf6' + word(again)
     voices = len(data)
     for k in range(5): data += b'FROM' + (BANK + END + k * 25).to_bytes(3, 'big') + bytes(18)
-    head = word(voices) + bytes((6, 3, 1, 0x57)) + word(TRACKS['dac'][0]) + bytes(2) + b''.join(word(TRACKS[k][0]) + bytes((0, TRACKS[k][1])) for k in range(1, 6)) + b''.join(word(TRACKS[k][0]) + bytes((0xe8, TRACKS[k][1], 0, 0)) for k in 'ab') + word(silent) + bytes((0xe8, 2, 0, 0))
+    head = word(voices) + bytes((6, 3, 1, 0x57)) + word(TRACKS['dac'][0]) + bytes(2) + b''.join(word(TRACKS[k][0]) + bytes((0, TRACKS[k][1])) for k in range(1, 6)) + b''.join(word(TRACKS[k][0]) + bytes((0xe8, TRACKS[k][1], 0, 0)) for k in 'ab') + word(silent) + bytes((0xe8, 4, 0, 0))
     data[:len(head)] = head
-    data += b'JOIN' + ROM.to_bytes(3, 'big') + SONG.to_bytes(2, 'big') + (END - SONG).to_bytes(2, 'big') + bytes((len(joins),)) + b''.join(a.to_bytes(2, 'big') + word(v) for a, v in joins)
+    data += b'JOIN' + ROM.to_bytes(3, 'big') + SONG.to_bytes(2, 'big') + (END - SONG).to_bytes(2, 'big') + bytes((len(joins),)) + b''.join(a.to_bytes(2, 'big') + word(v) + k.to_bytes(2, 'big') + bytes((n,)) for a, v, k, n in joins)
     assert len(data) < SONG
     return bytes(data)
 if __name__ == '__main__':
-    data = build(); open(sys.argv[1], 'wb').write(data); print(len(data), 'bytes,', round(BARS * BAR * 1.5147 / 60, 1), 'seconds of new parts')
+    if len(sys.argv) != 4 or not sys.argv[3].endswith('.smps'): sys.exit('bigarms.py <MIDI file> <ROM> <new file>.smps')
+    M.update(read(sys.argv[1])); rom = open(sys.argv[2], 'rb').read(); OWN.update((k, follow(rom, k)) for k in TRACKS); theme_tracks(); spare(); drums(); data = build(); open(sys.argv[3], 'wb').write(data); print(len(data), 'bytes,', round(sum(LENGTH) * 1.5147 / 60, 1), 'seconds of new parts')

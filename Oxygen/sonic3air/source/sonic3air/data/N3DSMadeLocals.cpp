@@ -12,6 +12,7 @@
 
 #include "sonic3air/data/N3DSMadeLocals.h"
 #include "sonic3air/data/N3DSMadeLocalsArt.h"
+#include "sonic3air/data/N3DSMadeBandArt.h"
 #include "sonic3air/data/N3DSEggRobos.h"
 #include "sonic3air/data/N3DSFairPlay.h"
 #include "sonic3air/data/N3DSMadeMusic.h"
@@ -490,6 +491,8 @@ namespace n3ds
 				}
 			}
 
+			#include "sonic3air/data/N3DSMadeBand.inc"
+
 			void updateOne(const Act& act, const Visitor& visitor, State& state, Character& character)
 			{
 				++state.mTicks;
@@ -509,6 +512,10 @@ namespace n3ds
 
 					case Kind::KEYS:
 						updateKeys(visitor, state, character);
+						break;
+
+					case Kind::BAND:
+						band::update(act, visitor, state, character);
 						break;
 
 					case Kind::STAFF:
@@ -933,6 +940,10 @@ namespace n3ds
 				const auto addStill = [&](int frame, float px, float py, uint16 queue = NORMAL)  { addPicture(kind, frame, px, py, queue, cameraX, cameraY); };
 				switch (kind)
 				{
+					case Kind::BAND:
+						band::draw(visitor, state, cameraX, cameraY);
+						break;
+
 					case Kind::NOTES:
 						for (int k = 0; k < NUM_NOTES; ++k)
 						{
@@ -1177,6 +1188,7 @@ namespace n3ds
 			gStates.clear();
 			gRider = -1;
 			gSlow = 0;
+			band::clear();
 		}
 
 		void restart(const Act& act)
@@ -1184,6 +1196,7 @@ namespace n3ds
 			gStates.assign(act.mVisitors.size(), State());
 			gRider = -1;
 			gSlow = 0;
+			band::clear();
 			for (size_t k = 0; k < gStates.size(); ++k)
 				goHome(act.mVisitors[k], gStates[k]);
 		}
@@ -1213,6 +1226,8 @@ namespace n3ds
 			}
 			if (std::any_of(act.mVisitors.begin(), act.mVisitors.end(), [](const Visitor& visitor)  { return visitor.mKind == Kind::STAFF; }))
 				paintSheet();
+			if (std::any_of(act.mVisitors.begin(), act.mVisitors.end(), [](const Visitor& visitor)  { return visitor.mKind == Kind::BAND; }))
+				band::prepare();
 			if (count > 0)
 				RMX_LOG_INFO("Act Machine: " << count << " kinds that only live here");
 		}
@@ -1246,6 +1261,7 @@ namespace n3ds
 				gLost = 0;
 				dropRider(0, 0, false);
 			}
+			band::updateStunned(character);
 			if (gSlow > 0)
 			{
 				// Like running through syrup. Very pretty syrup
@@ -1270,11 +1286,17 @@ namespace n3ds
 					continue;
 				const int distance = std::max(std::max(cameraX - visitor.mX, visitor.mX - cameraX - screenWidth), std::max(cameraY - visitor.mY, visitor.mY - cameraY - 224) - 60);
 				if (state.mAwake && distance > FAR && gRider != (int)k)
+				{
 					goHome(visitor, state);
+					if (visitor.mKind == Kind::BAND)
+						band::lineUp(act, visitor, state);
+				}
 				else if (!state.mAwake && distance < NEAR)
 				{
 					state.mAwake = true;
 					state.mToRight = (character.mX > (float)visitor.mX) && visitor.mKind != Kind::PLOW;
+					if (visitor.mKind == Kind::BAND)
+						band::lineUp(act, visitor, state);
 				}
 				if (state.mAwake && character.mIsAlive)
 					updateOne(act, visitor, state, character);
@@ -1291,6 +1313,7 @@ namespace n3ds
 				for (int k = -1; k <= 1; ++k)
 					addPicture(Kind::AURORA, 4 + ((gTicks / 4 + k + 1) & 3), x, y + (float)(k * 16) - 8.0f, FRONT, cameraX, cameraY, false, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
+			band::drawStunned(cameraX, cameraY);
 			for (size_t k = 0; k < gStates.size() && k < act.mVisitors.size(); ++k)
 			{
 				const Visitor& visitor = act.mVisitors[k];

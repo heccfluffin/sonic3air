@@ -64,7 +64,7 @@ namespace n3ds
 				{ "Endless Mine",		0x24, "The way out? What way out?" },
 				{ "Special Stage",		0x1c, "Get blue spheres. Leave me the emerald." },
 				{ "Data Select",		0x2f, "You've heard it. Longer than you'd admit." },
-				{ "Big Arms",			0x30, "And now: ME!" },
+				{ "Big Arms",			0x20, "And now: ME!", madeact::BIG_ARMS_SONG },		// The long version if there is one
 				{ "Frostpine 1",		0x20, "A forest without a single badnik in it. Outrageous!", 0 },
 				{ "Frostpine 2",		0x20, "This cave has a wonderful echo. ROBOTNIK! ...Nik! ...Nik!", 1 },
 				{ "Chimewood 1",		0x20, "A flower played this one. I've had it arrested.", 2 },
@@ -75,7 +75,6 @@ namespace n3ds
 				{ "Lucky Grove",		0x20, "The house always wins. I AM the house.", 7 },
 				{ "Skyline",			0x20, "One day, every one of these lights will be mine.", 8 },
 				{ "Sweet Mountain",		0x20, "Who put frosting on my antenna?! ...Mmh. Carry on.", 9 },
-				{ "Big Arms, longer",	0x20, "The same song, but it doesn't stop. Neither do I!", madeact::BIG_ARMS_SONG },
 				{ "Nightlight",			0x20, "Who is THAT? This isn't one of my stations!", 10 }
 			};
 

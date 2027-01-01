@@ -2866,8 +2866,11 @@ namespace n3ds
 																   { VisitorKind::AURORA, VisitorKind::PLOW, VisitorKind::GATHERER, VisitorKind::AURORA, VisitorKind::PLOW, VisitorKind::GATHERER },
 																   { VisitorKind::CRAB, VisitorKind::BAT, VisitorKind::WORM, VisitorKind::CRAB, VisitorKind::BAT, VisitorKind::WORM },
 																   { VisitorKind::JACK, VisitorKind::MOUSE, VisitorKind::JACK, VisitorKind::MOUSE, VisitorKind::JACK, VisitorKind::MOUSE } };
+						// Chimewood's marching band is something special: there aren't many of them
+						if (locals == 0 && mRandom.chance(40) && !std::any_of(mAct.mVisitors.begin(), mAct.mVisitors.end(), [x](const Visitor& other)  { return std::abs(other.mX - x) < ((other.mKind == VisitorKind::BAND) ? 4500 : 200); }) && visitor(x, VisitorKind::BAND))
+							return;
 						const VisitorKind kind = ENEMIES[locals][mRandom.get(6)];
-						const bool isTooClose = std::any_of(mAct.mVisitors.begin(), mAct.mVisitors.end(), [x, kind](const Visitor& other)  { return std::abs(other.mX - x) < ((other.mKind == kind) ? 280 : 110); });
+						const bool isTooClose = std::any_of(mAct.mVisitors.begin(), mAct.mVisitors.end(), [x, kind](const Visitor& other)  { return std::abs(other.mX - x) < ((other.mKind == VisitorKind::BAND) ? 240 : (other.mKind == kind) ? 280 : 110); });
 						if (!isTooClose && visitor(x, kind))
 							return;
 					}
@@ -4358,6 +4361,11 @@ namespace n3ds
 						case VisitorKind::WORM:
 						case VisitorKind::MOUSE:
 							if (!isLevel(x - 60, x + 60, 30))
+								return false;
+							break;
+						case VisitorKind::BAND:
+							// Room to march, with three of them behind
+							if (!isLevel(x - 120, x + 120, 30) || !isHigh(110, 80))
 								return false;
 							break;
 						case VisitorKind::JACK:

@@ -16,7 +16,6 @@
 	#include "wawario_smps.h"
 	#include "wawaboss_smps.h"
 	#include "wawafinal_smps.h"
-	#include "bigarms_smps.h"
 	#include "wawadoom_smps.h"
 #include "wawaraps_bin.h"
 	#include "frostpine_smps.h"
@@ -97,7 +96,11 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 			else if (filename == L"n3ds:wawaboss")
 				mCompressedContent.assign(wawaboss_smps, wawaboss_smps + wawaboss_smps_size);
 			else if (filename == L"n3ds:bigarms")
-				mCompressedContent.assign(bigarms_smps, bigarms_smps + bigarms_smps_size);
+			{
+				// The only one that isn't built in, because it's made from a MIDI file somebody else arranged: see build/_3ds/music/bigarms.py
+				if (!FTX::FileSystem->readFile(BIG_ARMS_FILE, mCompressedContent) || mCompressedContent.size() > 0x7000)
+					return false;
+			}
 			else if (filename == L"n3ds:wawafinal")
 				mCompressedContent.assign(wawafinal_smps, wawafinal_smps + wawafinal_smps_size);
 			else if (filename == L"n3ds:wawadoom")
@@ -152,7 +155,8 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 			}
 			if (filename == L"n3ds:bigarms")
 			{
-				// This one continues a song of the game: "JOIN", where that is in the ROM, where it belongs and its size, then from where in there each track jumps to where
+				// This one continues a song of the game: "JOIN", where that is in the ROM, where it belongs and its size, then the number of joins. Each of them: the place in there,
+				// where it jumps to from there, and where what was there before goes, with the number of bytes
 				static const char JOIN[] = { 'J', 'O', 'I', 'N' };
 				const auto it = std::find_end(mCompressedContent.begin(), mCompressedContent.end(), JOIN, JOIN + 4);
 				const size_t position = (size_t)(it - mCompressedContent.begin());
@@ -167,15 +171,18 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 						mCompressedContent.resize(position);
 						mCompressedContent.resize(0x8000, 0);
 						memcpy(&mCompressedContent[target], EmulatorInterface::instance().getRom() + address, size);
-						for (size_t k = 8; k + 4 <= join.size() && k < 8 + (size_t)join[7] * 4; k += 4)
+						const auto getWord = [&join](size_t index)  { return (size_t)join[index] << 8 | join[index + 1]; };
+						for (size_t k = 8; k + 7 <= join.size() && k < 8 + (size_t)join[7] * 7; k += 7)
 						{
-							const size_t jump = (size_t)join[k] << 8 | join[k + 1];
-							if (jump + 3 <= mCompressedContent.size())
-							{
-								mCompressedContent[jump] = 0xf6;
-								mCompressedContent[jump + 1] = join[k + 2];
-								mCompressedContent[jump + 2] = join[k + 3];
-							}
+							const size_t jump = getWord(k);
+							const size_t keepAt = getWord(k + 4);
+							const size_t count = join[k + 6];
+							if (jump + std::max<size_t>(count, 3) > mCompressedContent.size() || keepAt + count > position)
+								continue;
+							memmove(&mCompressedContent[keepAt], &mCompressedContent[jump], count);
+							mCompressedContent[jump] = 0xf6;
+							mCompressedContent[jump + 1] = join[k + 2];
+							mCompressedContent[jump + 2] = join[k + 3];
 						}
 					}
 				}

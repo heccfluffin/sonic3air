@@ -196,8 +196,6 @@ dkp_add_embedded_binary_library(s3air_3ds_wawario_song_data ${CMAKE_CURRENT_SOUR
 target_link_libraries(oxygen s3air_3ds_wawario_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_wawaboss_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/wawaboss.smps)
 target_link_libraries(oxygen s3air_3ds_wawaboss_song_data)
-dkp_add_embedded_binary_library(s3air_3ds_bigarms_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/bigarms.smps)
-target_link_libraries(oxygen s3air_3ds_bigarms_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_wawafinal_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/wawafinal.smps)
 target_link_libraries(oxygen s3air_3ds_wawafinal_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_wawadoom_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/wawadoom.smps)

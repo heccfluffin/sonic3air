@@ -6827,7 +6827,10 @@ static void spyRounds()
 	check(percent >= 45 && percent <= 80, "the crew wins " + std::to_string(percent) + " % of them");
 	check(endings[(int)Ending::WORK_DONE] > 0 && endings[(int)Ending::SPIES_OUT] > 0 && endings[(int)Ending::FEW_LEFT] > 0, "... in different ways");
 	check(stuck <= 2 && outside == 0, "nobody gets stuck (" + std::to_string(stuck) + ") or leaves the ship");
-	check(rooms.size() == (size_t)getMap().getNumRooms(), "all rooms are used");
+	std::string unused;
+	for (int k = 0; k < getMap().getNumRooms(); ++k)
+		unused += (rooms.count(k) || !getMap().hasRoom(k)) ? std::string() : (std::string(", nobody was in: ") + getRoomName(k) + " " + std::to_string(k));
+	check(unused.empty(), "all rooms are used" + unused);
 	RMX_LOG_INFO("Endings: work " << endings[1] << ", spies out " << endings[2] << ", few left " << endings[3] << ", engine " << endings[4] << ", secret jobs " << endings[5]);
 	check(tricks > ROUNDS / 2, "the spies do " + std::to_string(tricks) + " of their secret jobs");
 	const int talking = tense[0] + tense[1] + tense[2];
@@ -7539,6 +7542,8 @@ static void spyRounds()
 					while (game.takeEvent(info))
 						uses += (info.mWho == 0 && (info.mEvent == Event::SKILL || info.mEvent == Event::VENT || info.mEvent == Event::ARREST || info.mEvent == Event::NOISE)) ? 1 : 0;
 				}
+				if ((Role)k == Role::SHERIFF && game.getPlayer(0).mArrested >= 0)		// The event is about who gets arrested
+					++uses;
 				right = right && (game.getPhase() == Phase::OVER);
 				++endings[(int)game.getEnding()];
 				int winners = 0;

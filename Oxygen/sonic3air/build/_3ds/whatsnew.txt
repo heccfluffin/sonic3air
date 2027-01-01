@@ -2,6 +2,15 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Jan 1, 2027
+- EGGSPIONAGE: the EGG CARRIER is a real AIRSHIP now: one big ship instead of a mix of rooms, with a cockpit, a galley, a brig, a vault, an archive, a sick bay and a windy deck on top. Cross the gap on the propeller platform or hand over hand, climb the shafts, or jump and trust the parachute
+- EGGSPIONAGE: before a round on the Egg Carrier, and after each meeting, CHOOSE WHERE TO START
+- EGGSPIONAGE: shelves, beds, desks, lockers and the other furniture have been repainted to look like Sonic 3's own objects, and the pictures on the walls are from the game itself
+- EGGSPIONAGE: the game doesn't freeze anymore when somebody runs out of things to say in a meeting
+- CHIMEWOOD: a MARCHING BAND is in town! Somebody with a baton and a very tall hat leads three little badniks that look SUSPICIOUSLY like your friends. Trumpet, tuba, trombone, sax, flute, clarinet, drum, cymbals, triangle: every one of them plays (and attacks) in its own way. Pop the one with the baton first and watch the others. Idea by celi
+- BIG ARMS: the final boss theme can go on and on, with the parts of the long arrangement in between. It needs a song file on your SD card, see INSTALL.md
+- EGG RADIO: the station "Big Arms" plays the long version if you have it
+
 ## b175 | Jan 1, 2027
 - HAPPY 2027!
 - HIDE AND SEEK: ZONES! Hide in the REAL zones, with their real slopes, springs and loops: 44 places in the game's own acts, or any act the Act Machine builds. It's in CHALLENGE, for you and up to 11 CPU players

@@ -224,6 +224,11 @@ The main menu has a **3DS** entry (it can be hidden in Options → System). Ther
   The `README.txt` and `template.png` there show where the buttons and panels go.
 - **Your own mod browser music**, for free: put a song as `menu.ogg` (Ogg Vorbis) into `sdmc:/3ds/sonic3air/music/`, a folder you
   create yourself. It plays while you browse mods on GameBanana, instead of the song that comes with the port (made by celi).
+- **The long final boss theme**, for free: the song of the Big Arms fight, but it doesn't start over after a minute. The Mega Drive's own sound goes on with the additional parts
+  of the long arrangement from Sonic Generations (3DS), three minutes in all. Those notes aren't ours, so they don't come with the port: you make the file yourself, on a computer with Python, from your own ROM and the MIDI file
+  "Big Arm ~ Sonic Generations (Nintendo 3DS)" (Cash Cash & Jun Senoue, arranged by VetoedCarotene): `python3 bigarms.py "Big Arm.mid" Sonic_Knuckles_wSonic3.bin bigarms.smps`
+  ([bigarms.py](music/bigarms.py)). Put `bigarms.smps` into `sdmc:/3ds/sonic3air/music/`, and the Doom Challenge, the Act Machine's Big Arms and the Egg Radio play it.
+  Without it they play the theme as it is in the game. (Plan of the song: heccfluffin and celi.)
 - **Secrets** that you'd otherwise unlock by playing.
 - **Starting shields** (10 Play Coins for three): you get one when an act or a new life starts and you have none. Only those you
   really get are used up, and you can choose the kind any time. Bought it when it still lasted forever? Then you have 15.
@@ -407,6 +412,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
 - **Act Machine:** builds a new act each time, from the pieces of a real one: Mushroom Hill, Sandopolis, IceCap, Carnival Night, Marble Garden,
   Lava Reef, Death Egg, Robotnikland, his own theme park, or one of two zones that are made just for this port: Frostpine, a snowy forest and an ice cave, and Chimewood, a garden
   made of instruments with piano keys as its ground, and the inside of a giant music box. The ground and the instruments there can be played.
+  Watch out for the **marching band** there (an idea by celi): whoever carries the baton tells three small badnik copies of the crew when to play, and each instrument attacks in its own way.
   One more zone shows up in the list as "?????" until you've met its owner. Left / Right picks the zone, or leaves it to the machine. Each zone has its own way of building: rolling hills with mushrooms,
   steep ice with towers, a carnival on several floors... There are up to three routes above each other, with springs, stairs and bridges to get up and
   gaps to fall down. Some acts of IceCap and Carnival Night are partly under water, with air bubbles on the ground. Routes split and meet, a few things from other zones turn up in each act (vines, bouncy mushrooms, balloons, bumpers, spiked
