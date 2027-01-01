@@ -64,7 +64,7 @@ namespace n3ds
 				{ "Endless Mine",		0x24, "The way out? What way out?" },
 				{ "Special Stage",		0x1c, "Get blue spheres. Leave me the emerald." },
 				{ "Data Select",		0x2f, "You've heard it. Longer than you'd admit." },
-				{ "Big Arms",			0x20, "And now: ME!", madeact::BIG_ARMS_SONG },		// The long version if there is one
+				{ "Big Arms",			0x20, "And now: ME!", madeact::BIG_ARMS_SONG },		// The long version
 				{ "Frostpine 1",		0x20, "A forest without a single badnik in it. Outrageous!", 0 },
 				{ "Frostpine 2",		0x20, "This cave has a wonderful echo. ROBOTNIK! ...Nik! ...Nik!", 1 },
 				{ "Chimewood 1",		0x20, "A flower played this one. I've had it arrested.", 2 },

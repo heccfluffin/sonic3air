@@ -18,7 +18,9 @@
 	#include "wawafinal_smps.h"
 	#include "wawadoom_smps.h"
 	#include "wawaland_smps.h"
+	#include "bigarms_smps.h"
 	#include "deepsea_smps.h"
+	#include "oxygen/platform/3ds/N3DSSongTake.h"
 	#include "wawaspecial_smps.h"
 #include "wawaraps_bin.h"
 	#include "frostpine_smps.h"
@@ -99,11 +101,7 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 			else if (filename == L"n3ds:wawaboss")
 				mCompressedContent.assign(wawaboss_smps, wawaboss_smps + wawaboss_smps_size);
 			else if (filename == L"n3ds:bigarms")
-			{
-				// The only one that isn't built in, because it's made from a MIDI file somebody else arranged: see build/_3ds/music/bigarms.py
-				if (!FTX::FileSystem->readFile(BIG_ARMS_FILE, mCompressedContent) || mCompressedContent.size() > 0x7000)
-					return false;
-			}
+				mCompressedContent.assign(bigarms_smps, bigarms_smps + bigarms_smps_size);
 			else if (filename == L"n3ds:wawafinal")
 				mCompressedContent.assign(wawafinal_smps, wawafinal_smps + wawafinal_smps_size);
 			else if (filename == L"n3ds:wawadoom")
@@ -180,6 +178,10 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 						mCompressedContent.resize(position);
 						mCompressedContent.resize(0x8000, 0);
 						memcpy(&mCompressedContent[target], EmulatorInterface::instance().getRom() + address, size);
+						// "TAKE": notes of that song that go on behind the new parts
+						const size_t take = 8 + (size_t)join[7] * 7;
+						if (take + 4 < join.size() && memcmp(&join[take], "TAKE", 4) == 0)
+							n3ds::takeNotes(mCompressedContent, &join[take + 4], join.size() - take - 4, position);
 						const auto getWord = [&join](size_t index)  { return (size_t)join[index] << 8 | join[index + 1]; };
 						for (size_t k = 8; k + 7 <= join.size() && k < 8 + (size_t)join[7] * 7; k += 7)
 						{

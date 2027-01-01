@@ -224,11 +224,6 @@ The main menu has a **3DS** entry (it can be hidden in Options → System). Ther
   The `README.txt` and `template.png` there show where the buttons and panels go.
 - **Your own mod browser music**, for free: put a song as `menu.ogg` (Ogg Vorbis) into `sdmc:/3ds/sonic3air/music/`, a folder you
   create yourself. It plays while you browse mods on GameBanana, instead of the song that comes with the port (made by celi).
-- **The long final boss theme**, for free: the song of the Big Arms fight, but it doesn't start over after a minute. The Mega Drive's own sound goes on with the additional parts
-  of the long arrangement from Sonic Generations (3DS), three minutes in all. Those notes aren't ours, so they don't come with the port: you make the file yourself, on a computer with Python, from your own ROM and the MIDI file
-  "Big Arm ~ Sonic Generations (Nintendo 3DS)" (Cash Cash & Jun Senoue, arranged by VetoedCarotene): `python3 bigarms.py "Big Arm.mid" Sonic_Knuckles_wSonic3.bin bigarms.smps`
-  ([bigarms.py](music/bigarms.py)). Put `bigarms.smps` into `sdmc:/3ds/sonic3air/music/`, and the Doom Challenge, the Act Machine's Big Arms and the Egg Radio play it.
-  Without it they play the theme as it is in the game. (Plan of the song: heccfluffin and celi.)
 - **Secrets** that you'd otherwise unlock by playing.
 - **Starting shields** (10 Play Coins for three): you get one when an act or a new life starts and you have none. Only those you
   really get are used up, and you can choose the kind any time. Bought it when it still lasted forever? Then you have 15.
@@ -751,6 +746,9 @@ For the Standalone Characters Framework, press SELECT in an act to choose the ch
   - His mini boss, boss and final boss themes: motifs of the mini-boss, act 2 boss and final boss themes of Sonic 3 & Knuckles, reworked. His race through space: those of the Doomsday Zone.
     The two songs of his castle are new, apart from the knocks of his own theme, and so is the one of the place he takes people to. Special stages that he gets into play
     their real theme from your ROM, with ten bars of his own after it
+- **The long Big Arms theme** (Doom Challenge, the Act Machine's Big Arms, Egg Radio) goes on where the final boss theme of Sonic 3 would start over. The new parts are from VetoedCarotene's MIDI arrangement of
+  "Big Arm" from Sonic Generations (Nintendo 3DS), which names Cash Cash and Jun Senoue. The theme itself is by SEGA's sound team of Sonic 3; who of them wrote it isn't certain, Tatsuyuki Maeda and Sachio Ogawa
+  are named most often. Its own notes and instruments are read from your ROM. Planned by heccfluffin and celi, written for the Mega Drive's sound by Claude ([bigarms.py](music/bigarms.py)). Thank you, all of you!
 - **"Deep Sea Zone, Act 2"** is from Sonic Robo Blast 2 by Sonic Team Junior: music by Arrow and Shane Strife, mixed by CobaltBW. Arranged for the instruments of Sonic 3 by Claude. Thank you!
 - **Espio's sprites:** Geo the Fox, Deebs, Tanuke, Radth, Silverbolt, Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash, Cylent Nite, Sparks, Darkshrine,
   T0ms0nic, Fox Omega, Bonzai, Damien, Zach "Zin" Furr, Tails Fox, MKAmeX, Motoroach, Dolphman. Thank you!

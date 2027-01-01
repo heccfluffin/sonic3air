@@ -312,12 +312,9 @@ uint64 AudioOut::prepareBigArmsMusic()
 {
 	static const std::string SONG_KEY = "n3ds_bigarms_music";
 #if defined(PLATFORM_3DS)
-	// The final boss theme from the ROM, which goes on with more parts where it would start over. Those are in a file on the SD card that not everybody has, see build/_3ds/music/bigarms.py
+	// The final boss theme from the ROM, which goes on with more parts where it would start over. See build/_3ds/music/bigarms.py
 	const AudioCollection::SourceRegistration* source = mAudioCollection.getSourceRegistration(0x30);
 	if (source != nullptr && source->mPackage != AudioCollection::Package::ORIGINAL)
-		return 0;
-	static const bool hasFile = FTX::FileSystem->exists(EmulationAudioSource::BIG_ARMS_FILE);
-	if (!hasFile)
 		return 0;
 	static bool isAdded = false;
 	if (!isAdded)

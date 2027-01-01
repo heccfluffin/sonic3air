@@ -1,6 +1,7 @@
 # Big Arms, the long version: puts the additional parts of a MIDI file of the Sonic Generations (3DS) arrangement in between the game's own final boss theme, for the game's own sound driver:
 #     python3 bigarms.py "Big Arm.mid" <ROM> bigarms.smps
-# There are no notes in this script: the theme itself comes from the player's ROM, and everything else is read from the MIDI file. Everybody has to bring along both.
+# The MIDI file is "Big Arm ~ Sonic Generations (Nintendo 3DS)" (Cash Cash & Jun Senoue), arranged by VetoedCarotene. It isn't here, and neither are any notes of the game's: the theme comes from
+# the player's ROM while the game is running, and wherever its own notes go on behind the new parts, bigarms.smps only knows which ones of them it takes ("TAKE").
 # The plan of it all (by heccfluffin and celi): the theme stays what it is, from beginning to end. A channel that it never uses gets the other one's countermelodies. The second time around,
 # its climb doesn't stop but goes on into all the sections that only the long arrangement has, note by note; then the theme's own climb comes back, with its stop, and the last sections follow.
 import sys, struct
@@ -268,7 +269,54 @@ def drumming(hits, start, total):
     out = bytearray(); hits = sorted(hits) + [(total, None)]; rest(out, hits[0][0] - start)
     for (s, n), (e, _) in zip(hits, hits[1:]): out.extend((n, min(e - s, 0x7f))); rest(out, e - s - 0x7f)
     return bytes(out)
-def build():
+def notes(rom, key):
+    # Every note and rest of one of the theme's tracks, the way the driver gets to them
+    d = rom[BANK:BANK + 0x8000]; place = TRACKS[key][0]; t = length = note = 0; loops = {}; back = []; out = []
+    word = lambda k: (d[k] | d[k + 1] << 8) & 0x7fff
+    while t < 48 * BAR:
+        c = d[place]; place += 1
+        if c == 0xf6: place = word(place)
+        elif c == 0xf7: n = d[place]; loops[n] = (loops.get(n) or d[place + 1]) - 1; place = word(place + 2) if loops[n] else place + 4
+        elif c == 0xf8: back.append(place + 2); place = word(place)
+        elif c == 0xf9: place = back.pop()
+        elif c >= 0xe0: place += SIZES[c]
+        else:
+            if c >= 0x80:
+                note = c
+                if d[place] < 0x80: length = d[place]; place += 1
+            else: length = c
+            out.append((note, length)); t += length
+    return out
+def take(data, pairs, rom):
+    # What the theme has already is taken from there: where it goes, which note of it is the first, and how many. The file keeps how far up or down they move, if they do
+    theme = []; ends = []
+    for key in TRACKS: theme += notes(rom, key); ends.append(len(theme))
+    def run(n, e, end):
+        count = 0; move = None
+        while n + count < len(pairs) and e + count < end and count < 255 and pairs[n + count] == pairs[n] + 2 * count:
+            (a, l), (x, y) = data[pairs[n + count]:pairs[n + count] + 2], theme[e + count]
+            if l != y or (a == 0x80) != (x == 0x80) or a != 0x80 and move not in (None, a - x): break
+            if a != 0x80: move = a - x
+            count += 1
+        return count
+    runs = []; n = 0
+    while n < len(pairs):
+        count, e = max((run(n, e, next(x for x in ends if x > e)), -e) for e in range(len(theme)))
+        if count < 3: n += 1; continue
+        runs.append((pairs[n], -e, count))
+        for k in range(count):
+            for j in (0, 1): data[pairs[n + k] + j] = (data[pairs[n + k] + j] - theme[k - e][j]) & 0xff
+        n += count
+    return b'TAKE' + bytes((len(TRACKS),)) + (48 * BAR).to_bytes(2, 'big') + b''.join(word(t[0]) for t in TRACKS.values()) + len(runs).to_bytes(2, 'big') + b''.join(a.to_bytes(2, 'big') + e.to_bytes(2, 'big') + bytes((n,)) for a, e, n in runs)
+def find_pairs(data, joins, end):
+    sizes = {0xef: 1, 0xe4: 1, 0xe0: 1, 0xf5: 1, 0xf3: 1, 0xfb: 1, 0xf6: 2, 0xf7: 4}; moved = {k: n for _, _, k, n in joins if n}; out = []; i = 6 + 6 * 4 + 3 * 6
+    while i < end:
+        if i in moved: i += moved.pop(i)
+        elif data[i] >= 0xe0: i += 1 + sizes[data[i]]
+        else: out.append(i); i += 2
+    return out
+TAKE = True
+def build(rom):
     # Every second time the theme gets to the climb's second half, and to its end, it goes on here instead. The driver counts for us: "on the first time jump there, on the second don't"
     data = bytearray(6 + 6 * 4 + 3 * 6); joins = []
     def every_second_time(counter, otherwise): return bytes((0xf7, counter, 2)) + word(otherwise)
@@ -293,10 +341,11 @@ def build():
     voices = len(data)
     for k in range(5): data += b'FROM' + (BANK + END + k * 25).to_bytes(3, 'big') + bytes(18)
     head = word(voices) + bytes((6, 3, 1, 0x57)) + word(TRACKS['dac'][0]) + bytes(2) + b''.join(word(TRACKS[k][0]) + bytes((0, TRACKS[k][1])) for k in range(1, 6)) + b''.join(word(TRACKS[k][0]) + bytes((0xe8, TRACKS[k][1], 0, 0)) for k in 'ab') + word(silent) + bytes((0xe8, 4, 0, 0))
-    data[:len(head)] = head
+    data[:len(head)] = head; taken = take(data, find_pairs(data, joins, voices), rom) if TAKE else b''
     data += b'JOIN' + ROM.to_bytes(3, 'big') + SONG.to_bytes(2, 'big') + (END - SONG).to_bytes(2, 'big') + bytes((len(joins),)) + b''.join(a.to_bytes(2, 'big') + word(v) + k.to_bytes(2, 'big') + bytes((n,)) for a, v, k, n in joins)
+    data += taken
     assert len(data) < SONG
     return bytes(data)
 if __name__ == '__main__':
     if len(sys.argv) != 4 or not sys.argv[3].endswith('.smps'): sys.exit('bigarms.py <MIDI file> <ROM> <new file>.smps')
-    M.update(read(sys.argv[1])); rom = open(sys.argv[2], 'rb').read(); OWN.update((k, follow(rom, k)) for k in TRACKS); theme_tracks(); spare(); drums(); data = build(); open(sys.argv[3], 'wb').write(data); print(len(data), 'bytes,', round(sum(LENGTH) * 1.5147 / 60, 1), 'seconds of new parts')
+    M.update(read(sys.argv[1])); rom = open(sys.argv[2], 'rb').read(); OWN.update((k, follow(rom, k)) for k in TRACKS); theme_tracks(); spare(); drums(); data = build(rom); open(sys.argv[3], 'wb').write(data); print(len(data), 'bytes,', round(sum(LENGTH) * 1.5147 / 60, 1), 'seconds of new parts')

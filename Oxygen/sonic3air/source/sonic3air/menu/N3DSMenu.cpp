@@ -2184,7 +2184,7 @@ void N3DSMenu::update(float timeElapsed)
 	}
 	else if (mState == State::CREDITS)
 	{
-		const int page = clamp(mCreditsPage + ((keys.Right.justPressed() || keys.R.justPressed()) ? 1 : (keys.Left.justPressed() || keys.L.justPressed()) ? -1 : 0), 0, 2);
+		const int page = clamp(mCreditsPage + ((keys.Right.justPressed() || keys.R.justPressed()) ? 1 : (keys.Left.justPressed() || keys.L.justPressed()) ? -1 : 0), 0, 3);
 		if (page != mCreditsPage)
 		{
 			mCreditsPage = page;
@@ -5824,12 +5824,12 @@ void N3DSMenu::updateCredits(float timeElapsed, bool accept, bool back)
 	{
 		mSparkJump = 0.6f;
 		++mSparkJumps;
-		if (mCreditsPage == 2)
+		if (mCreditsPage == 3)
 		{
 			mSparkHint = (mSparkHint + 1) % NUM_SPARK_HINTS;
 			mSparkHintTime = 0.0f;
 		}
-		playMenuSound((mSparkJumps == 5 && mCreditsPage != 2) ? 0x63 : 0x62);
+		playMenuSound((mSparkJumps == 5 && mCreditsPage != 3) ? 0x63 : 0x62);
 	}
 }
 
@@ -5849,7 +5849,7 @@ void N3DSMenu::renderCredits(float alpha)
 		const char* mWho;
 		const char* mNote;
 	};
-	static const Credit CREDITS[3][6] =
+	static const Credit CREDITS[4][6] =
 	{
 		{
 		{ "SONIC 3 & KNUCKLES", "SEGA and Sonic Team", "The game itself. This is a fan project, not one of theirs" },
@@ -5868,11 +5868,19 @@ void N3DSMenu::renderCredits(float alpha)
 			{ "CHIMEWOOD, HAUNTVILLE, IRONKEEP, LUCKY GROVE, SKYLINE...", "Claude", "More songs for this port. They're in the Act Machine, and on the Egg Radio" }
 		},
 		{
+			{ "BIG ARMS, THE LONG VERSION", "VetoedCarotene, Cash Cash, Jun Senoue, SEGA", "VetoedCarotene's MIDI of the one in Sonic Generations (3DS), by Cash Cash\nand Jun Senoue. The theme itself is by the sound team of Sonic 3.\nPlanned by heccfluffin and celi, written for this sound chip by Claude" },
+			{ "", "", "" },
+			{ "DEEP SEA ZONE 2, FOR THE ACTS UNDER WATER", "Arrow, Shane Strife, CobaltBW", "From Sonic Robo Blast 2 by Sonic Team Junior, arranged by Claude" },
+			{ "SWEET MOUNTAIN, IN THE ACT MACHINE", "celi", "Celi's arrangement of the song from Sonic Colors (by SEGA)" },
+			{ "", "", "" },
+			{ "", "", "" }
+		},
+		{
 			{ "TRIP: THE SPRITES OF MANY PEOPLE", "miniluv73, sleppyspirit, guerreroend", "Selphy Geumja, zacky4209, emeraldbonus, benkoopa, sjett34,\nTarkan809, _sumgaiondicord, ritz_blitz09, kaching720, Rookie,\ndeltaconduit, A+Start, SEGA" },
 			{ "", "", "" },
 			{ "THE SONIC 1 BADNIKS WITH PARACHUTES", "T.I.S.", "Drawn as if they'd always been in Sonic 3" },
-			{ "SWEET MOUNTAIN, IN THE ACT MACHINE", "celi", "Celi's arrangement of the song from Sonic Colors (by SEGA)" },
-			{ "DEEP SEA ZONE 2, FOR THE ACTS UNDER WATER", "Arrow, Shane Strife, CobaltBW", "From Sonic Robo Blast 2 by Sonic Team Junior, arranged by Claude" },
+			{ "", "", "" },
+			{ "", "", "" },
 			{ "", "", "" }
 		}
 	};
@@ -5885,7 +5893,7 @@ void N3DSMenu::renderCredits(float alpha)
 		const Credit& credit = CREDITS[mCreditsPage][k];
 		if (credit.mWho[0] == 0)
 			continue;			// There are a lot of names above
-		if (mCreditsPage == 2 && k == 4 && mSparkHintTime > 0.0f)
+		if (mCreditsPage == 3 && k == 4 && mSparkHintTime > 0.0f)
 			continue;			// Somebody is talking there
 		drawer.printText(global::mOxyfontTiny, Recti(x, y, 0, 10), credit.mWhat, 1, Color(0.6f, 0.9f, 1.0f, alpha * in));
 		drawer.printText(global::mOxyfontRegular, Recti(x, y + 8, 0, 10), credit.mWho, 1, Color(1.0f, 0.85f, 0.2f, alpha * in));
@@ -5899,7 +5907,7 @@ void N3DSMenu::renderCredits(float alpha)
 	}
 	drawer.drawRect(Recti(box.x + 12, box.y + 204, box.width - 24, 1), Color(0.6f, 0.8f, 1.0f, alpha * 0.5f));
 	drawer.printText(global::mOxyfontSmall, Recti(200, box.y + 209, 0, 10), "And you, for playing it. Thank you!", 5, Color(1.0f, 1.0f, 1.0f, alpha));
-	drawer.printText(global::mOxyfontTiny, Recti(box.x + 12, box.y + 210, 0, 10), (mCreditsPage < 2) ? "Right: more" : "Left: back", 1, Color(1.0f, 0.85f, 0.2f, alpha));
+	drawer.printText(global::mOxyfontTiny, Recti(box.x + 12, box.y + 210, 0, 10), (mCreditsPage < 3) ? "Right: more" : "Left: back", 1, Color(1.0f, 0.85f, 0.2f, alpha));
 
 	// The spark runs in, and then waits for somebody to press A
 	const float run = saturate(mCreditsTime / 1.1f);
@@ -5908,7 +5916,7 @@ void N3DSMenu::renderCredits(float alpha)
 	const int y = box.y + 149 - roundToInt(jump * 34.0f);
 	const int frame = (run < 1.0f) ? (1 + ((int)(mCreditsTime * 12.0f) & 1)) : (jump > 0.0f) ? n3dsspark::RUNNING_1 : n3dsspark::STANDING;
 	drawer.drawRect(Recti(x, y, 42, 48), *const_cast<DrawerTexture*>(&getSparkTexture(frame)), Color(1.0f, 1.0f, 1.0f, alpha * std::min(run * 3.0f, 1.0f)));
-	if (mCreditsPage == 2)
+	if (mCreditsPage == 3)
 	{
 		// Here's enough room to talk
 		if (mSparkHintTime > 0.0f)
