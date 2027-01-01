@@ -1,105 +1,125 @@
-# "Deep Sea Zone, Act 2" from Sonic Robo Blast 2 (Sonic Team Junior; music by Arrow and Shane Strife, mixed by CobaltBW), arranged the way Sonic 3 would have played it, and calmly: a round, soft lead
-# (the one of Mushroom Hill), an electric piano that answers it, Hydrocity's bass and bells, and soft chords above it, where they don't get in its way. Wish by heccfluffin, for the Act Machine's acts under water. E minor.
+# "Deep Sea Zone, Act 2" from Sonic Robo Blast 2 (Sonic Team Junior; music by Arrow and Shane Strife, mixed by CobaltBW), arranged the way Sonic 3 would have played it. Wish by heccfluffin, for the Act Machine's acts
+# that are partly under water. The tune, its chords and the call in the middle are theirs. The third version, after celi's notes: there's always a melody, the bass has a groove with room to breathe that the kick goes along with,
+# and where the original only has chords at the end, its tune's own figure climbs over them.
 # Writes a file for the game's own sound driver: python3 deepsea.py deepsea.smps
 import sys
 from songkit import *
 import songkit
-s = Song(15.625, 56); s.BAR = 125		# 115 beats per minute
+s = Song(15.625, 52); s.BAR = 125		# 115 beats per minute
 BASS, BELLS = s.voice(SHARED, 0x15), s.voice(SHARED, 0x10)
 LEAD, KEYS, SOFT = s.voice(0xe90a2, 2, True), s.voice(0xee1bf, 1), s.voice(0x2de0c7, 3)
-PAD, ROUND = s.voice(SHARED, 1), s.voice(0x2de0c7, 3, True)
 SNARE2 = 0x93
-A0, B0, A1, C0 = 8, 20, 28, 40
+A0, B0, A1, C0, END = 4, 16, 24, 36, 52
 
-# ----- Bass: a slow question at first, straight eighths for the tune, and long steps down into the dark
-Q = '0E2,.5 .5B1,.5 1D2,.5 1.5E2,.5 2A2,.5 2.5G2,1 3.5E2,1 4.5B1,.5 5D2,.5 5.5E2,.5 6B1,.5 6.5A1,.5 7G1,.5 7.5D1,.5'
-def bass(b, line, short=.9): s.play(1, b, {0: line}, BASS, 3, 0, 0, short)
-def steps(b, n, last=None):
-    # Two bars of it, high and low by turns
-    for k in range(10):
-        s.fm(1, b + k * 3 // 16, (k * 1.5) % 8, 1.4, p(n) + (0 if k % 2 else 12), BASS, 3)
-    s.fm(1, b + 1, 7, .9, p(last) if last else p(n) + 12, BASS, 3)
-def eighths(b, n):
-    for k in range(31 if n != 'A1' else 31):
-        low = p(n) + (12 if k < 4 and n != 'A1' else 0) - (0 if n != 'A1' or k < 4 else 0)
-        s.fm(1, b + k // 16, (k % 16) / 2, .42, low, BASS, 3 if k % 4 == 0 else 6)
-for b in (0, 1, 2, 3, 4, 5, 20, 21, 22, 23, 24, 25): bass(b, Q)
-for b in (6, 26, 40): steps(b, 'C1', 'D2' if b != 40 else 'C2')
-for b, n in ((8, 'E1'), (10, 'C1'), (12, 'E1'), (14, 'C1'), (16, 'A1'), (18, 'D1'), (28, 'E1'), (30, 'C1'), (32, 'E1'), (34, 'C1'), (36, 'A1'), (38, 'D1')): eighths(b, n)
-def halves(b, n, end=None):
-    # Here it stays low
-    for k in range(5): s.fm(1, b + k * 3 // 8, (k * 3) % 8, 1.4, p(n), BASS, 3); s.fm(1, b + k * 3 // 8, (k * 3) % 8 + 1.5, .7, p(n) + 12, BASS, 8)
-    for a, n in end or [(7, n)]: s.fm(1, b + 1, a, .9, p(n), BASS, 3)
-halves(42, 'B1'); halves(44, 'Bb1', [(5.5, 'D2'), (7, 'F2')])
-for b, n in ((46, 'A1'), (48, 'Ab1'), (50, 'G1'), (52, 'A1'), (54, 'D1')): steps(b, n)
+# ----- What's played where: two bars each, with the root of the bass, its seventh, and two notes for the keys
+EM, C7, AM, D7 = ('E1', 10, 'E4', 'B4'), ('C1', 11, 'E4', 'B4'), ('A1', 10, 'G4', 'C5'), ('D1', 10, 'F#4', 'C5')
+PLAN = {4: EM, 6: C7, 8: EM, 10: C7, 12: AM, 14: D7}
+PLAN.update({b + 20: c for b, c in list(PLAN.items())})
+PLAN.update({36: ('C2', 11, 'E4', 'B4'), 38: ('B1', 10, 'F#4', 'A4'), 40: ('Bb1', 11, 'F4', 'A4'), 42: ('A1', 10, 'E4', 'G4'), 44: ('Ab1', 11, 'Eb4', 'G4'), 46: ('G1', 10, 'F4', 'Bb4'), 48: ('A1', 10, 'G4', 'D5'), 50: ('D2', 10, 'G4', 'C5')})
 
-# ----- The tune
-T1 = {0: '1.5B3,.5 2E4,.5 2.5G4,1 3.5A4,1 4.5G4,1 5.5F#4,1 6.5G4,1 7.5D4,.5', 1: '0B4,1 1A4,.5 1.5B4,1 2.5D5,1 3.5A4,1 4.5G4,1 5.5F#4,1 6.5D4,1 7.5D4,1.5', 2: '1E4,6.5'}
-T2 = {0: '1.5B3,.5 2E4,.5 2.5G4,1 3.5A4,1 4.5G4,1 5.5F#4,1 6.5G4,1 7.5A4,.5', 1: '0B4,1 1A4,.5 1.5B4,1 2.5D5,1 3.5G5,1 4.5F#5,1 5.5D5,1 6.5B4,1 7.5D5,1.5', 2: '1E5,6.5'}
-T3 = {0: '1.5C4,.5 2E4,.5 2.5G4,1 3.5A4,1 4.5G4,1 5.5F#4,1 6.5G4,1.5', 1: '0C4,1 1E4,.5 1.5G4,1 2.5B4,1 3.5A4,1 4.5G4,1 5.5F#4,1 6.5D4,1 7.5F#4,1.5', 2: '1D4,6.5'}
-for start, echoes in ((A0, True), (A1, False)):
-    for k, t in ((0, T1), (4, T2), (8, T3)):
-        s.play(2, start + k, t, LEAD, 3, 0, 0, .97)
-        if echoes or k == 0:
-            # Like under water, everything comes back a little later
-            s.play(5, start + k, {b: ' '.join('%g%s' % (float(re.match(r'[\d.]+', n).group()) + .75, n[re.match(r'[\d.]+', n).end():]) for n in l.split()) for b, l in t.items()}, KEYS, 15, 1, 0, .9)
-# Somebody else joins in the second time
-DUET = {0: '2G4,.5 2.5F#4,.5 3E4,.5 3.5F#4,1 4.5B3,.5 5D4,.5 5.5E4,.5 6F#4,.5 6.5A4,.5 7F#4,.5 7.5D4,.5', 1: '0E4,.5 .5F#4,.5 1G4,.5 1.5B4,.5 2A4,.5 2.5F#4,.5 3D4,.5 3.5E4,1 4.5D4,.5 5E4,.5 5.5G4,.5 6A4,.5 6.5G4,.5 7F#4,.5 7.5E4,.5',
-        2: '0G4,.5 .5F#4,.5 1E4,.5 1.5B3,.5 2D4,.5 2.5E4,.5 3A4,.5 3.5G4,1 4.5B4,.5 5G4,.5 5.5E4,1 6.5B3,.5 7D4,.5 7.5E4,.5', 3: '0C4,.5 .5D4,.5 1E4,.5 1.5C4,.5 2G4,.5 2.5F#4,.5 3E4,.5 3.5D4,.5 4F#4,.5 4.5B3,.5 5D4,.5 5.5E4,.5 6F#4,.5 6.5A4,.5 7F#4,.5 7.5D4,.5',
-        4: '1A3,1.5 2.5B3,1.5 4C4,1.5 5.5D4,1.5 7E4,1.5', 5: '.5G4,1.5 2B4,1.5 3.5A4,1.5 5F#4,1.5 6.5D4,1.5', 6: '0A3,1.5 1.5D4,1.5 3F#4,1.5 4.5D4,1.5 6F#4,1.5 7.5D4,1.5', 7: '1F#4,1.5 2.5D4,1.5 4F#4,1.5 5.5A4,1.5 7F#4,1'}
-s.play(5, 32, DUET, KEYS, 8, 1)
+# ----- Bass: the original's own figure under the call, and for the tune a groove made of it
+RIFF = '0E2,.9 1D2,.5 1.5E2,.5 2A2,.5 2.5G2,.9 3.5E2,1.2 5D2,.5 5.5E2,.5 6B1,.9 7G1,.5 7.5D2,.5'
+TAIL = '0E2,.9 1D2,.5 1.5E2,.5 2A2,.5 2.5G2,.9 3.5E2,1.2 5B1,.5 5.5D2,.5 6E2,1.4'
+def groove(b, root, seventh, then, wide):
+    low = p(root)
+    one = [(0, 0, 1.3), (1.5, 0, .45), (2.5, 12, .45), (3.5, 0, .9), (4.5, 7, .45), (5, seventh, .45), (5.5, 12, .9), (7, 7, .45), (7.5, seventh, .45)]
+    two = [(0, 0, 1.3), (1.5, 0, .45), (2.5, 12, .9), (3.5, 7, .9), (5, 0, .9)]
+    if wide:
+        one = [(0, 0, 1.4), (1.5, 7, .9), (2.5, 12, 1.4), (4, 0, 1.4), (5.5, 7, .9), (6.5, 12, 1.4)]
+        two = [(0, 0, 1.4), (1.5, 7, .9), (2.5, 12, 1.4), (4, 0, 1.4), (5.5, 7, .45)]
+    for bar, part in ((b, one), (b + 1, two)):
+        for a, n, l in part: s.fm(1, bar, a, l, low + n, BASS, 3 if n == 0 else 6)
+    # And it walks over to the next one
+    goal = p(then)
+    way = [goal + (3 if goal < low else -5), goal + (2 if goal < low else -3), goal + (1 if goal < low else -2)]
+    for a, n in zip((6, 6.5, 7), way): s.fm(1, b + 1, a, .9 if a == 7 else .45, n, BASS, 5)
+for b in (0, 2, 16, 18, 20, 22): s.play(1, b, {0: RIFF, 1: TAIL if b != 2 else RIFF}, BASS, 3, 0, 0, .9)
+for b, (root, seventh, _, _) in PLAN.items(): groove(b, root, seventh, PLAN[b + 2][0] if b + 2 in PLAN else 'E2', b >= C0)
 
-# ----- Bells: four beats between them, always off the bar's own ones
-B1 = '2D6,4 6B6,4|2A6,4 6G6,4|2F#6,4 6E6,4|2B5,4 6A6,4|2D6,4 6B6,4|2A6,4 6G6,4|2F#6,4 6E6,4|2B5,4 6A6,2'.split('|')
-B2 = '2D6,4 6B6,4|2A6,4 6G6,4|2F#6,4 6E6,4|2D6,4 6A6,4|2D6,4 6A6,4|2G6,4 6F6,4|2E6,4 6D6,4|2C6,4 6G6,4|2C6,4 6Ab6,4|2G6,4 6F6,4|2Eb6,4 6D6,4|2C6,4 6Bb5,4|2A5,4 6A6,4|2G6,4 6A6,4|2F#6,4 6E6,4|2D6,4 6A6,2'.split('|')
-def ring(ch, start, lines, vol, pan, late=0):
-    for b, l in enumerate(lines):
-        for a, n, d in notes(l): s.fm(ch, start + b, a + late, d * .95, n - 12, BELLS, vol, pan)
-ring(2, 0, B1, 11, 0); ring(5, 0, B1, 22, 1, 1.5)
-ring(5, B0, B1, 13, 1)
-ring(2, C0, B2, 11, 0)
+# ----- The tune. Long notes sing, short ones only lead there
+def sing(ch, start, part, ins, vol, pan=0, up=0):
+    for k, line in part.items():
+        for a, n, l in notes(line): s.fm(ch, start + k, a, l * (.98 if l >= 1.5 else .86 if l >= 1 else .8), n + up, ins, vol + (0 if l >= 1.5 else 2 if l >= 1 else 4), pan)
+TUNE = {
+    0: '1.5B3,.5 2E4,.5 2.5G4,1 3.5A4,1 4.5G4,1 5.5F#4,1 6.5G4,1 7.5D4,.5', 1: '0B4,1 1A4,.5 1.5B4,1 2.5D5,1 3.5A4,1 4.5G4,1 5.5F#4,1 6.5D4,1 7.5D4,.5', 2: '0E4,5.5 6D4,.5 6.5E4,.5 7G4,1', 3: '0A4,1.5 1.5G4,.5 2E4,4',
+    4: '1.5B3,.5 2E4,.5 2.5G4,1 3.5A4,1 4.5G4,1 5.5F#4,1 6.5G4,1 7.5A4,.5', 5: '0B4,1 1A4,.5 1.5B4,1 2.5D5,1 3.5G5,1 4.5F#5,1 5.5D5,1 6.5B4,1 7.5D5,.5', 6: '0E5,5.5 6D5,.5 6.5E5,.5 7G5,1', 7: '0F#5,1.5 1.5D5,.5 2B4,4',
+    8: '1.5C4,.5 2E4,.5 2.5G4,1 3.5A4,1 4.5G4,1 5.5F#4,1 6.5G4,1.5', 9: '0C5,1 1B4,.5 1.5G4,1 2.5B4,1 3.5A4,1 4.5G4,1 5.5F#4,1 6.5D4,1 7.5F#4,.5', 10: '0D4,2.5 2.5F#4,.5 3A4,1 4C5,2 6B4,.5 6.5A4,.5 7F#4,1'}
+LAST = {0: {11: '0A4,4 5B4,.5 5.5C5,.5 6D5,1.8'}, 1: {11: '0D5,2.5 2.5C5,.5 3A4,1 4F#4,1 5A4,1 6B4,1 7D5,1'}}
+# What answers it, where it holds a note
+ANSWER = {2: '2.5B4,.5 3D5,.5 3.5E5,1.5 5D5,.9', 3: '3D5,.5 3.5B4,.5 4A4,.5 4.5B4,1 5.5G4,1 6.5B4,1', 6: '2.5G4,.5 3B4,.5 3.5D5,1.5 5B4,.9', 7: '3G4,.5 3.5A4,.5 4B4,.5 4.5D5,1 5.5E5,1 6.5B4,1'}
+SCALE = [n for n in range(36, 96) if n % 12 in (4, 6, 7, 9, 11, 0, 2)]
+def below(n, steps=2): return SCALE[SCALE.index(n) - steps]
+for k, start in enumerate((A0, A1)):
+    sing(2, start, TUNE, LEAD, 1); sing(2, start, LAST[k], LEAD, 1)
+    sing(5, start, ANSWER, KEYS, 7, 1)
+    if k == 1:
+        # Two of them the second time
+        for b in (0, 1, 4, 5, 8, 9, 10, 11):
+            for a, n, l in notes((TUNE.get(b) or LAST[1][b])): s.fm(5, start + b, a, l * .86, below(n), SOFT, 9, -1)
+    else:
+        for b, line in ((8, '0C6,2 4G5,2'), (10, '0A5,2 4F#5,2')): s.play(5, start + b, {0: line}, BELLS, 15, -1)
 
-# The call in the middle
-HOOK = {0: '0F#3,2 2G3,1 3B3,9', 1: '4F#3,2 6G3,1 7E3,13', 3: '4F#3,2 6G3,1 7D4,5', 4: '4F#3,2 6G3,1 7C4,5', 5: '4F#3,2 6G3,1 7B3,8', 6: '0F#3,2 2G3,1 3B3,9', 7: '4B2,2 6D3,1 7E3,1'}
-s.play(2, B0, HOOK, ROUND, 7, 0, 12)
+# ----- The call in the middle, three notes that always end up somewhere else. And what's said in between
+CALL = {0: '0F#4,2 2G4,1 3B4,2.5 5.5A4,.5 6G4,1 7A4,1', 1: '0B4,1.5 1.5G4,.5 2E4,1.8 4F#4,2 6G4,1 7E4,3.8', 2: '3D4,.5 3.5E4,.5 4G4,1 5A4,.5 5.5B4,1.5 7D5,1', 3: '0B4,2 2A4,1 3G4,.8 4F#4,2 6G4,1 7D5,3.8',
+    4: '3C5,.5 3.5B4,.5 4F#4,2 6G4,1 7C5,3.8', 5: '3B4,.5 3.5A4,.5 4F#4,2 6G4,1 7B4,3.8', 6: '3D5,.5 3.5E5,.5 4G5,1.5 5.5F#5,.5 6D5,1 7E5,1', 7: '0B4,1.5 1.5A4,.5 2G4,1.8 4B4,2 6D5,1 7E5,1'}
+sing(2, B0, CALL, LEAD, 1)
+s.play(5, B0, {0: '3.5D5,.5 4E5,.5 4.5B4,.5', 2: '0B5,.5 .5G5,.5 1E5,1.5', 4: '0G5,.5 .5E5,.5 1B4,1.5', 5: '0G5,.5 .5E5,.5 1A4,1.5', 6: '0F#5,.5 .5D5,.5 1B4,1.5'}, KEYS, 8, 1)
+# It's also how everything begins
+sing(2, 0, {1: '4F#4,2 6G4,1 7B4,3.8', 3: '4F#4,2 6G4,1 7D5,.9'}, LEAD, 3)
+s.play(5, 0, {0: '0B5,2 3D6,2 6A5,2', 1: '0G5,3', 2: '4B5,1 5D6,1 6E6,2'}, BELLS, 13, 1)
 
-# ----- Chords, wide as the sea
-INTRO = (('F#4', 'C5', 0, 0, 3), ('G4', 'D5', 0, 3, 1), ('E4', 'B4', 0, 4, 12), ('E4', 'A4', 2, 0, 16))
-for b in (0, 4, 20, 24):
-    for low, high, k, a, l in INTRO:
-        s.fm(3, b + k, a, l * .97, p(low) + 12, PAD, 28, 1); s.fm(4, b + k, a, l * .97, p(high) + 12, PAD, 28, -1)
-LONG = [(8, 'E4', 'B4', 'A4'), (10, 'E4', 'A4', 'G4'), (12, 'E4', 'B4', 'A4'), (14, 'E4', 'G4', 'B4'), (16, 'E4', 'G4', 'C5'), (18, 'F#4', 'A4', 'D5')]
-LONG += [(b + 20, x, y, z) for b, x, y, z in LONG] + [(40, 'E4', 'G4', 'C5'), (42, 'D4', 'F#4', 'B4'), (44, 'D4', 'F4', 'Bb4'), (46, 'E4', 'G4', 'C5'), (48, 'Eb4', 'G4', 'C5'), (50, 'D4', 'F4', 'Bb4'), (52, 'E4', 'G4', 'C5'), (54, 'F#4', 'A4', 'D5')]
-for b, x, y, z in LONG:
-    s.fm(3, b, 0, 15.6, p(x) + 12, PAD, 23, 1); s.fm(4, b, 0, 15.6, p(y) + 12, PAD, 23, -1)
+# ----- The chords go down step by step, and the figure climbs up against them
+CLIMB = {0: '0G4,1.5 1.5E4,.5 2G4,1 3B4,2 5A4,.5 5.5G4,.5 6A4,1 7B4,1', 1: '0G4,3 3.5E4,.5 4G4,1 5A4,1 6B4,1 7D5,1', 2: '0D5,1.5 1.5B4,.5 2D5,1 3F#5,2 5E5,.5 5.5D5,.5 6E5,1 7F#5,1', 3: '0D5,3 3.5B4,.5 4A4,1 5B4,1 6D5,1 7E5,1',
+    4: '0F5,1.5 1.5D5,.5 2F5,1 3A5,2 5G5,.5 5.5F5,.5 6G5,1 7F5,1', 5: '0D5,3 3.5C5,.5 4D5,1 5F5,1 6E5,1 7D5,1', 6: '0E5,1.5 1.5C5,.5 2E5,1 3G5,2 5E5,.5 5.5D5,.5 6E5,1 7G5,1', 7: '0E5,4.5 5.5D5,.5 6C5,1 7D5,1',
+    8: '0Eb5,1.5 1.5C5,.5 2Eb5,1 3G5,2 5F5,.5 5.5Eb5,.5 6F5,1 7G5,1', 9: '0C5,3 3.5Bb4,.5 4C5,1 5Eb5,1 6D5,1 7C5,1', 10: '0D5,1.5 1.5Bb4,.5 2D5,1 3F5,2 5Eb5,.5 5.5D5,.5 6Eb5,1 7F5,1', 11: '0D5,3.5 4D5,1 5E5,1 6F5,1 7G5,1',
+    12: '0A5,3 3G5,1.5 4.5E5,1.5 6G5,2', 13: '0E5,2.5 2.5D5,.5 3E5,1 4G5,1.5 5.5A5,2.4', 14: '0A5,1.5 1.5G5,.5 2A5,1 3C6,2 5A5,1 6G5,2', 15: '0F#5,4 5D5,1 6E5,1 7F#5,1'}
+sing(2, C0, CLIMB, LEAD, 1)
+# The original's own broken chords below it
+ARPS = ('C3 G3 G4 E4', 'B2 A3 A4 F#4', 'D3 A3 A4 F4', 'C3 G3 G4 E4', 'C3 G3 G4 Eb4', 'D3 Bb3 Bb4 F4', 'D3 A3 A4 E4', 'D3 A3 A4 G4')
+for k, line in enumerate(ARPS):
+    r, f, o, t = line.split()
+    for c in (0, 1):
+        if k == 7 and c == 1: t = 'F#4'
+        for j, n in enumerate((r, f, o, r, f, t, r, f, o, r, f, t, r, f, o, t)):
+            if j % 3 == 2 or j > 12 or j % 6 == 0: s.fm(5, C0 + 2 * k + c, j / 2, .46, p(n) + 12, SOFT, 11 if j % 3 == 2 else 14, 1)
 
-# ----- A pulse that fades, later the currents
-for b, n in ((4, 'E3'), (6, 'C3'), (8, 'E3'), (10, 'C3'), (12, 'E3'), (14, 'C3'), (16, 'A2'), (18, 'D3'), (28, 'E3'), (30, 'C3'), (32, 'E3'), (34, 'C3'), (36, 'A2'), (38, 'D3')):
+# ----- The keys push: on the first beat, and then always a little early
+for b, (_, _, low, high) in PLAN.items():
     for c in (b, b + 1):
-        for k, a in enumerate((0, .5, 1.5, 2.5, 3.5, 4.5, 5.5)): s.psg(1, c, a, .4, p(n) + 12, 0, min(8 + k, 14)); s.psg(2, c, a + .25, .25, p(n) + 24, 0, min(11 + k, 15))
-ARPS = [('E3', 'B3', 'B4', 'G4', 'E4')] * 2 + [('D3', 'A3', 'A4', 'F#4', 'D4')] * 2 + [('D3', 'A3', 'A4', 'F4', 'D4')] * 2 + [('C3', 'G3', 'G4', 'E4', 'C4')] * 2 + [('C3', 'G3', 'G4', 'Eb4', 'C4')] * 2 + [('Eb3', 'Bb3', 'Bb4', 'F4', 'D4')] * 2 + [('D3', 'A3', 'A4', 'E4', 'D4')] * 2 + [('D3', 'A3', 'A4', 'G4', 'D4'), ('D3', 'A3', 'A4', 'F#4', 'D4')]
-for k, (r, f, o, t, u) in enumerate(ARPS):
-    for j, n in enumerate((r, f, o, r, f, t, r, f, o, r, f, t, r, f, u, t)):
-        # Round ones here, and the squares are only what comes back from far away
-        s.fm(5, C0 + k, j / 2, .46, p(n) + 12, SOFT, 11 if j % 3 == 0 and j < 12 else 14, 1)
-        s.psg(1, C0 + k, j / 2 + .75, .3, p(n) + 12, 0, 10); s.psg(2, C0 + k, j / 2 + 1.5, .3, p(n) + 12, 0, 12)
+        hits = ((0, 1.2), (3.5, .8), (5.5, 1.6)) if b < C0 else ((0, 2.6), (3.5, 1.6), (5.5, 2.2))
+        for a, l in hits:
+            lo, hi = (('F#4', 'A4') if b == 50 and c == 51 else (low, high))
+            s.fm(3, c, a, l, p(lo), KEYS, 14 if a else 11, 1); s.fm(4, c, a, l, p(hi), KEYS, 14 if a else 11, -1)
+CHORDS = (('F#4', 'C5', 0, 0, 2.9), ('G4', 'D5', 0, 3, 1), ('E4', 'B4', 0, 4, 11.5), ('E4', 'A4', 2, 0, 3.4), ('E4', 'A4', 2, 3.5, 2), ('G4', 'B4', 2, 5.5, 4), ('G4', 'D5', 3, 3.5, 4))
+for b in (0, 16, 20):
+    for low, high, k, a, l in CHORDS: s.fm(3, b + k, a, l, p(low), KEYS, 13, 1); s.fm(4, b + k, a, l, p(high), KEYS, 13, -1)
 
-# ----- Drums: one hit that rolls away through the water at first, then the beat
+# ----- As in Sonic 3, a quiet square repeats the tune a moment later
+for start, l, n, ins, vol, pan, x in sorted(s.FM[2]):
+    late = start + round(1.5 * s.E8)
+    if late + l < END * s.BAR: s.PSG[1].append((late, l, n, 0, 8 + (vol > 7), 0, 0))
+# And another one fills the gaps with sixteenths, never on the beat
+for b, (_, _, low, high) in PLAN.items():
+    for c in (b, b + 1):
+        for a, n in ((1, high), (2.5, low), (3, high), (4.5, high), (5, low), (7, high)): s.psg(2, c, a, .4, p(n) + 12, 0, 11)
+
+# ----- Drums: the kick and the bass belong together
 def beat(b, line):
     for k, c in enumerate(line.replace(' ', '')):
         if c != '.': s.drum(b, k / 2, {'K': KICK, 'S': SNARE2, 's': SNARE, 'B': BOOM, '1': TOM1, '2': TOM2, '3': TOM3, '4': TOM4, 'C': CRASH}[c])
-DEEP = ('S... K... .... ..K.', '.... .... ...1 .2.3')
-HALF = ('K... ..K. S... .K..', 'K..K ..K. S... ..K.')
-FULL = ('K... S.K. ..K. S...', 'K..K S... .K.. S..s')
-WIDE = ('K... S.K. ..K. S..K', '..K. S... K..K S...')
-for b in range(0, A0): beat(b, DEEP[b % 2] if b < 7 else 'K... 1.1. 2.2. 3.34')
-for b in range(A0, B0): beat(b, HALF[b % 2] if b < 19 else 'K..K ..K. S.1. 2.3.')
-for b in range(B0, A1): beat(b, DEEP[b % 2] if b < 27 else 'K... 1.1. 2.2. sSsS')
-for b in range(A1, C0): beat(b, FULL[b % 2] if b not in (31, 39) else 'K..K S... .K.. S1.2' if b == 31 else 'K..K S.1. 1.2. 3.4S')
-for b in range(C0, 56): beat(b, WIDE[b % 2] if b not in (47, 55) else '..K. S... K..K S.ss' if b == 47 else 'K..K S... 1.1. 2.34')
-for b in (A0, A1, C0, 48): s.DAC = [d for d in s.DAC if d[0] != b * s.BAR]; s.drum(b, 0, CRASH)
-HATS = ('o...xxxo.xo.xxxx', 'o.o.xxxo.xo.xxxx')
-for b in range(56):
+MAIN = ('K..K S..K .K.K S...', 'K..K S..K ..K. S..s')
+CALLS = ('K... S..K ..K. S...', 'K... S..K ..K. S.K.')
+OPEN = ('K..K .K.. K..K .K..', 'K..K .K.. K..K S...')
+FILLS = {1: 'K... S... K..K S.ss', 3: 'K.ss S... 1.12 2.34', 7: 'K..K S... K.ss S...', 11: 'K..K S..K ..K. S.ss', 15: 'K..K S... 1.12 2.34', 19: 'K... S..K ..ss S...', 23: 'K... S.ss 1.12 2.34', 31: 'K..K S..K ..ss S.1.', 35: 'K..K S.ss 1.12 2.34',
+    39: 'K..K S... K.ss S...', 43: 'K..K S..K ..K. S.ss', 47: 'K..K S.ss 1.12 2.34', 51: 'K... S.ss S.12 3344'}
+for b in range(END):
+    part = CALLS if b < A0 or B0 <= b < A1 else MAIN
+    if b < 1: line = 'K... .... .... ..K.'
+    else: line = FILLS.get(b, part[b % 2])
+    beat(b, line)
+for b in (0, A0, B0, A1, C0, 44, 48): s.DAC = [d for d in s.DAC if d[0] != b * s.BAR]; s.drum(b, 0, CRASH)
+HATS = ('x.x.o.x.x.x.o.xx', 'x.x.o.x.x.xxo.x.')
+for b in range(1, END):
     for k, c in enumerate(HATS[b % 2]):
-        if c != '.': s.psg(3, b, k / 2, .9 if c == 'o' else .4, p('B5'), 1 if c == 'o' else 2, 7 if c == 'o' else 8 - (k % 4 == 0))
+        if c != '.': s.psg(3, b, k / 2, .9 if c == 'o' else .4, p('B5'), 1 if c == 'o' else 2, 7 if c == 'o' else 9 - 2 * (k % 4 == 0))
 s.finish(sys.argv[1])
