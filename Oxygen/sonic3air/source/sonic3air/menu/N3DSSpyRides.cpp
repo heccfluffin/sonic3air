@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyRides.h"
+#include "sonic3air/menu/N3DSSpyDepths.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/N3DSGearCanvas.h"
 
@@ -263,6 +264,7 @@ namespace n3ds
 				const Map& map = getMap();
 				Painter paint { target, top, room % map.mPerDeck * W, room / map.mPerDeck * H };
 				const bool isGap = !map.hasRoom(room);
+				const bool isShaft = (getMapIndex() == DEPTHS_MAP && (room == 9 || room == 21));		// Nothing but air in there
 				int index = -1;
 				for (const Ride& ride : map.mRides)
 				{
@@ -305,7 +307,7 @@ namespace n3ds
 								{
 									const float placeX = (float)(paint.mLeft + x);
 									const float placeY = (float)(paint.mUp + y);
-									const bool isSolid = ((paint.get(x, y) >> 24) >= 0x80) && (isGap || y >= FLOOR_Y - getRise(room / map.mPerDeck, placeX) || y < 6 + getDrop(room / map.mPerDeck, placeX) || x < 10 || x >= W - 10);
+									const bool isSolid = !isShaft && ((paint.get(x, y) >> 24) >= 0x80) && (isGap || y >= FLOOR_Y - getRise(room / map.mPerDeck, placeX) || y < 6 + getDrop(room / map.mPerDeck, placeX) || x < 10 || x >= W - 10);
 									const bool isFree = (ride.mKind == RideKind::ZIPLINE || ride.mKind == RideKind::BARS || ride.mKind == RideKind::PARACHUTE || (ride.mKind == RideKind::LIFT && isLevel(ride)));
 									if (!isFree && isSolid)
 									{
@@ -372,7 +374,7 @@ namespace n3ds
 												break;
 											static const uint32 SURFACES[3] = { 0xfcb424, 0x58c828, 0x38a0f8 };
 											static const uint32 BELOW[3] = { 0x8848c0, 0xb08050, 0x2058b8 };
-											const int style = (getMapIndex() >= 4) ? (getMapIndex() - 4) % 3 : 0;
+											const int style = (getMapIndex() == 5 || getMapIndex() == 6) ? (getMapIndex() - 4) : 0;
 											const float depth = near.mDistance;
 											if (depth > 11.5f)
 												paint.set(x, y, rgb(0x100818));

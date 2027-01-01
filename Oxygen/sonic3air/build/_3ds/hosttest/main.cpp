@@ -7296,7 +7296,7 @@ static void spyRounds()
 			setup.mPlayers = (seed % 3 == 0) ? 20 : 10;
 			setup.mSpies = (seed % 3 == 0) ? 4 : 2;
 			setup.mSeed = (uint32_t)seed;
-			setup.mMap = seed % NUM_MAPS;
+			setup.mMap = (seed + seed / 3) % NUM_MAPS;			// Each with both sizes
 			setup.mWantsVisitor = true;
 			for (Game& one : game)
 				one.start(setup);
@@ -7342,6 +7342,8 @@ static void spyRounds()
 				}
 			}
 			again += (visits > 1) ? 1 : 0;
+			if (game[0].getPhase() != Phase::OVER)
+				printf("        not over on map %d: seed %d, phase %d\n", setup.mMap, seed, (int)game[0].getPhase());
 			wrong += (game[0].getPhase() != Phase::OVER) ? 1 : 0;
 			for (const Game::Hole& hole : game[0].getHoles())
 			{
@@ -7800,9 +7802,9 @@ static void spyRounds()
 				if ((seed & 1) && k > 30 && game.getIllusions()[0].isThere() && game.getPlayer(0).mSkillTicks > 0)
 				{
 					// Somebody reaches for it. It's gone, and everybody who saw that knows
-					int finder = -1;
+					int finder = -1;							// (Not the one who's in love with the spy, they'd never tell)
 					for (int i = 1; i < game.getNumPlayers(); ++i)
-						finder = (finder < 0 && i != as && !game.getPlayer(i).mIsSpy && !game.getPlayer(i).mIsOut && game.getPlayer(i).mVent < 0) ? i : finder;
+						finder = (finder < 0 && i != as && game.getPlayer(i).mLover != 0 && !game.getPlayer(i).mIsSpy && !game.getPlayer(i).mIsOut && game.getPlayer(i).mVent < 0) ? i : finder;
 					if (finder >= 0)
 					{
 						Player& detective = game.editPlayer(finder);
@@ -7822,6 +7824,8 @@ static void spyRounds()
 							inputs[finder].mSpecial = true;
 							game.update(inputs);
 							int room = -1;
+							if (!game.knowsFake(finder, as, room) || room != illusion.mBody.getRoom())
+								printf("        not learned on %s: seed %d, room %d, %d at %d, finder at %d, ride %d, vent %d, phase %d\n", getMap().mName, seed, room, illusion.mBody.getRoom(), (int)illusion.mBody.mX, (int)detective.mX, detective.mRide, detective.mVent, (int)game.getPhase());
 							learned += (game.knowsFake(finder, as, room) && room == illusion.mBody.getRoom() && (game.getIllusions().empty() || !game.getIllusions()[0].isThere())) ? 1 : 0;
 						}
 						break;

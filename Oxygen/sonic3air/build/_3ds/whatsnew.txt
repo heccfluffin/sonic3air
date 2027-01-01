@@ -2,6 +2,12 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Jan 1, 2027
+- EGGSPIONAGE: a new map, the GLOWMOSS DEPTHS! Mossy ruins with an old stone face, caves full of dripstones and little lakes, and labs somebody has built in between. Where things sleep in glass tanks. Please don't knock
+- GLOWMOSS DEPTHS: the moss GLOWS for a while where somebody has just walked. Good for finding friends. Or spies. Or for being found
+- GLOWMOSS DEPTHS: five floors around one tall shaft, with two lifts, a tube, a slide right through the rock, and a jet of water that takes you up. For 6 to 20 players, also in Hide and Seek
+- All of its pictures are new pixel art made for this port. Its mood is inspired by Sector 6 of Metroid Fusion (by Nintendo). An idea by heccfluffin
+
 ## b177 | Jan 1, 2027
 - PRANKS, for those who know him: there's a new one under WA?! on the prank page. It's called TAX DAY. Your friend freezes, he's suddenly BEHIND them, and then it goes downhill through a portal. Two minutes of paperwork on the other side, with its own song
 - TAX DAY: stamps, receipts, questions, signatures, a shredder... seven kinds of forms, and he gets impatient. Your friend gets a few rings for every form they finish. No breaks, no pausing

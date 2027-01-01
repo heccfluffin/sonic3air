@@ -18,6 +18,7 @@
 #include "sonic3air/menu/N3DSSpyRides.h"
 #include "sonic3air/menu/N3DSSpySelect.h"
 #include "sonic3air/menu/N3DSSpyRooms.h"
+#include "sonic3air/menu/N3DSSpyDepths.h"
 #include "sonic3air/menu/N3DSSpyIcons.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/audio/AudioOut.h"
@@ -48,7 +49,7 @@ namespace n3ds
 			using gear::mix;
 
 			const uint8 MUSIC_LOBBY = 0x1d;
-			const uint8 MUSIC_MAPS[NUM_MAPS] = { 0x0a, 0x0b, 0x12, 0x16, 0x0d, 0x05, 0x03, 0x01 };		// Their zone's one: Flying Battery, Ice Cap, Sandopolis, Death Egg, Launch Base, Marble Garden, Hydrocity, Angel Island
+			const uint8 MUSIC_MAPS[NUM_MAPS] = { 0x0a, 0x0b, 0x12, 0x16, 0x0d, 0x05, 0x03, 0x14, 0x01 };		// Their zone's one: Flying Battery, Ice Cap, Sandopolis, Death Egg, Launch Base, Marble Garden, Hydrocity, Lava Reef 2 for the depths, Angel Island
 			const uint8 MUSIC_ALARM = 0x31;
 			const uint8 MUSIC_MEETING = 0xff;		// The port's own songs
 			const uint8 MUSIC_CORNERED = 0xfe;
@@ -5173,6 +5174,22 @@ namespace n3ds
 				if (x < -8 || x > 408 || floor < 0 || floor > 240 || !mGame.canSeePlace(mMe, (float)print.mX, print.mDeck))
 					continue;
 				const float age = (float)(mGame.getTick() - print.mTick) / (float)Game::PRINT_TICKS;
+				if (mArt.getMapIndex() == DEPTHS_MAP)
+				{
+					// The moss lights up where somebody has stepped on it, and some of its stalks stay bright the longest
+					const float glow = alpha * clamp(1.1f - age, 0.0f, 1.0f) * (0.85f + 0.15f * std::sin(mClock * 3.0f + (float)print.mX));
+					drawer.drawRect(Recti(x - 9, floor - 11, 18, 13), withAlpha(0x00b478, glow * 0.14f));
+					drawer.drawRect(Recti(x - 8, floor - 5, 16, 7), withAlpha(0x00b478, glow * 0.3f));
+					drawer.drawRect(Recti(x - 6, floor - 2, 12, 3), withAlpha(0x24fcb4, glow * 0.45f));
+					for (int k = 0; k < 4; ++k)
+					{
+						const int height = 4 + (print.mX * 7 + k * 5) % 6;
+						const int at = x - 7 + k * 4 + (print.mX + k) % 2;
+						drawer.drawRect(Recti(at, floor - height, 1, height), withAlpha(0x24b490, glow * 0.8f));
+						drawer.drawRect(Recti(at - 1, floor - height - 1, 3, 2), withAlpha((k & 1) ? 0xb4fcd8 : 0x48fcc0, glow));
+					}
+					continue;
+				}
 				const Color color = withAlpha(0x3858b0, alpha * clamp(1.1f - age, 0.0f, 0.75f));
 				// Left and right foot: the sole with a round toe, and the heel
 				const int y = floor + (((print.mX / Game::PRINT_STEP) & 1) ? 4 : 9);
@@ -5180,6 +5197,26 @@ namespace n3ds
 				drawer.drawRect(Recti(print.mToRight ? (x - 1) : (x - 4), y, 6, 4), color);
 				drawer.drawRect(Recti((forward > 0) ? (x + 5) : (x - 5), y + 1, 1, 2), color);
 				drawer.drawRect(Recti((forward > 0) ? (x - 5) : (x + 3), y + 1, 3, 2), color);
+			}
+			for (int room = 0; room < getMap().getNumRooms() && mArt.getMapIndex() == DEPTHS_MAP; ++room)
+			{
+				// Spores drift through the moss. They don't care about anything that's going on
+				const int fromX = room % getMap().mPerDeck * ROOM_WIDTH - left;
+				if (!getMap().hasRoom(room) || getMap().mRooms[room].mGround != Ground::SNOW || fromX > 400 || fromX < -ROOM_WIDTH)
+					continue;
+				const float light = (0.3f + 0.7f * mRoomLight[room]) * alpha;
+				for (int k = 0; k < 14; ++k)
+				{
+					const float speed = 3.0f + (float)(k * 5 % 7);
+					const int across = (int)(std::fmod((float)(k * 131 + room * 57) + mClock * speed, (float)ROOM_WIDTH));
+					const int x = fromX + across;
+					const int y = getFloor(room / getMap().mPerDeck, (float)(x + left)) - topAt((float)(x + left)) - 14 - (k * 47 + room * 13) % 76 + roundToInt(std::sin(mClock * 0.8f + (float)k * 2.1f) * 6.0f);
+					if (x < 0 || x > 399 || y < 0 || y > 239)
+						continue;
+					const float shine = light * (0.55f + 0.45f * std::sin(mClock * 1.7f + (float)k * 1.3f));
+					drawer.drawRect(Recti(x - 1, y - 1, 4, 4), withAlpha(0x00b478, shine * 0.3f));
+					drawer.drawRect(Recti(x, y, (k % 3 == 0) ? 2 : 1, (k % 3 == 0) ? 2 : 1), withAlpha(0x90fcd8, shine));
+				}
 			}
 			if (mGame.getSabotage() != Sabotage::LIGHTS && mGame.getLight(getMap().mDecks - 1) < 0.75f && !me.mIsOut)
 			{

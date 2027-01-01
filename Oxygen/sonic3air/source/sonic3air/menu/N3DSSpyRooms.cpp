@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyRooms.h"
+#include "sonic3air/menu/N3DSSpyDepths.h"
 
 
 namespace n3ds
@@ -1176,6 +1177,16 @@ namespace n3ds
 				{ 9, 1, PIECES(ISLAND_13), { 27 }, 1 }
 			};
 
+			// All of it has been painted for this port, see "N3DSSpyDepths"
+			const Batch DEPTHS_BATCHES[] =
+			{
+				{ OWN_ART, 0, nullptr, 0, { 0, 1, 2, 3, 4, 5 }, 6 },
+				{ OWN_ART, 0, nullptr, 0, { 6, 7, 8, 9, 10, 11 }, 6 },
+				{ OWN_ART, 0, nullptr, 0, { 12, 13, 14, 15, 16, 17 }, 6 },
+				{ OWN_ART, 0, nullptr, 0, { 18, 19, 20, 21, 22, 23 }, 6 },
+				{ OWN_ART, 0, nullptr, 0, { 24, 25, 26, 27, 28, 29 }, 6 }
+			};
+
 			#define SKY_SIZE 512, 128
 			const LevelPiece SHIP_SKY[] =		{ { true, 0x0200, 0x0060, Recti(0, 0, SKY_SIZE), 0, 0 } };
 			const LevelPiece ICE_SKY[] =		{ { true, 0x0000, 0x0018, Recti(0, 0, SKY_SIZE), 0, 0 } };
@@ -1194,6 +1205,7 @@ namespace n3ds
 				{ LAUNCH_BATCHES,	 sizeof(LAUNCH_BATCHES) / sizeof(Batch),	6, 1, LAUNCH_SKY,	 0x8058b8, false },
 				{ GARDEN_BATCHES,	 sizeof(GARDEN_BATCHES) / sizeof(Batch),	2, 1, GARDEN_SKY,	 0x988868, false },
 				{ HYDRO_BATCHES,	 sizeof(HYDRO_BATCHES) / sizeof(Batch),		1, 1, HYDRO_SKY,	 0xb08030, false },
+				{ DEPTHS_BATCHES,	 sizeof(DEPTHS_BATCHES) / sizeof(Batch),	OWN_ART, 0, nullptr, 0x483088, false },
 				{ ISLAND_BATCHES,	 sizeof(ISLAND_BATCHES) / sizeof(Batch),	2, 1, GARDEN_SKY,	 0x988868, false }
 			};
 		}

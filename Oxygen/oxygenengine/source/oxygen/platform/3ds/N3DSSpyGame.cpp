@@ -2577,7 +2577,9 @@ namespace n3ds
 					{
 						if (shaft.mDeck == deck && std::fabs(player.mX - (float)shaft.mSpringX) < 18.0f)
 						{
-							player.mSpeedY = -SPRING_SPEED * std::sqrt(getMap().mGravity);
+							// The ground up there may be higher than the one down here
+							const int higher = std::max(getRise(deck - 1, player.mX) - getRise(deck, player.mX), 0);
+							player.mSpeedY = -SPRING_SPEED * std::sqrt(getMap().mGravity * (1.0f + (float)higher / (float)DECK_HEIGHT));
 							player.mOnGround = false;
 							player.mRolling = true;
 							player.mSprung = true;

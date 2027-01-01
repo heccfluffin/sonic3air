@@ -1155,6 +1155,158 @@ namespace n3ds
 				{ 0, 2180, 84 }, { 0, 2560, 84 }, { 0, 2700, 30 }, { 0, 3327, 30 }
 			};
 
+			// Mossy ruins, caves with dripstones, and labs somebody has built in between, around one tall shaft. Inspired by Sector 6 of Metroid Fusion, with a layout and art of its own.
+			// The moss glows for a while where somebody has walked. Idea by heccfluffin
+			const Room DEPTHS_ROOMS[] =
+			{
+				{ "Docking Bay", "in", true, Ground::PLAIN },
+				{ "Moss Gallery", "in", true, Ground::SNOW },
+				{ "Spore Garden", "in", true, Ground::SNOW },
+				{ "Shaft Head", "at", true, Ground::SNOW },
+				{ "Night Grove", "in", true, Ground::SNOW },
+				{ "Watch Post", "at", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Pod Room", "in", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Greenhouse", "in", true, Ground::SNOW },
+				{ "Test Chamber", "in", true, Ground::PLAIN },
+				{ "Drip Cave", "in", true, Ground::PLAIN },
+				{ "Crystal Cave", "in", true, Ground::PLAIN },
+				{ "Old Temple", "in", true, Ground::SNOW },
+				{ "Relic Room", "in", true, Ground::SNOW },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Control Room", "in", true, Ground::PLAIN },
+				{ "Deep Hollow", "in", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Slime Lab", "in", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Serum Lab", "in", true, Ground::PLAIN },
+				{ "Old Tunnel", "in", true, Ground::PLAIN },
+				{ "Storage Room", "in", true, Ground::PLAIN },
+				{ "Echo Tunnel", "in", true, Ground::PLAIN },
+				{ "Reactor Room", "in", true, Ground::PLAIN },
+				{ "Shaft Floor", "at", true, Ground::PLAIN },
+				{ "Still Lake", "at", true, Ground::PLAIN },
+				{ "Stone Chamber", "in", true, Ground::PLAIN }
+			};
+			const Platform DEPTHS_PLATFORMS[] =
+			{
+				{ 1, 242, 96, 84, true },
+				{ 5, 242, 96, 84, true },
+				{ 11, 190, 96, 84, true },
+				{ 17, 182, 96, 84, true }
+			};
+			const Shaft DEPTHS_SHAFTS[] =
+			{
+				{ 1, at(1, 60), at(1, 110) },
+				{ 2, at(1, 60), at(1, 110) },
+				{ 1, at(4, 356), at(4, 300) },
+				{ 1, at(5, 60), at(5, 110) },
+				{ 2, at(5, 356), at(5, 300) },
+				{ 3, at(0, 60), at(0, 110) },
+				{ 4, at(0, 356), at(0, 300) },
+				{ 3, at(2, 60), at(2, 110) },
+				{ 4, at(2, 356), at(2, 300) },
+				{ 4, at(4, 60), at(4, 110) },
+				{ 4, at(5, 356), at(5, 300) },
+				{ 3, at(5, 60), at(5, 110) }
+			};
+			const Station DEPTHS_STATIONS[] =
+			{
+				{ 28, at(4, 378), FLOOR_Y, Work::PUMP, "Pump out the lake" },
+				{ 10, at(4, 46), FLOOR_Y, Work::FEED, "Feed the Flickies" },
+				{ 0, at(0, 54), FLOOR_Y, Work::STEER, "Set the drone's course" },
+				{ 17, at(5, 308), FLOOR_Y, Work::PHONE, "Answer the phone" },
+				{ 15, at(3, 224), FLOOR_Y, Work::REELS, "Try the old machine" },
+				{ 1, at(1, 290), 84, Work::BULBS, "Change the light bulbs" },
+				{ 2, at(2, 368), FLOOR_Y, Work::WATER, "Water the giant fern" },
+				{ 4, at(4, 214), FLOOR_Y, Work::CUT, "Cut the mushrooms" },
+				{ 25, at(1, 162), FLOOR_Y, Work::BELLOWS, "Air out the tunnel" },
+				{ 14, at(2, 380), FLOOR_Y, Work::WIPE, "Polish Robotnik's picture" },
+				{ 24, at(0, 198), FLOOR_Y, Work::SORT, "Sort the samples" },
+				{ 22, at(4, 242), FLOOR_Y, Work::MIX, "Mix the serum" },
+				{ 3, at(3, 380), FLOOR_Y, Work::BOLTS, "Tighten the lift's bolts" },
+				{ 27, at(3, 36), FLOOR_Y, Work::OIL, "Oil the lift" },
+				{ 29, at(5, 202), FLOOR_Y, Work::DIAL, "Open the stone door" },
+				{ 20, at(2, 238), FLOOR_Y, Work::STIR, "Stir the slime" },
+				{ 11, at(5, 176), FLOOR_Y, Work::CARD, "Show the pass" },
+				{ 26, at(2, 200), FLOOR_Y, Work::WIRES, "Connect the cables" },
+				{ 5, at(5, 290), 84, Work::SHOOT, "Test the cannons" },
+				{ 11, at(5, 238), 84, Work::CODE, "Enter the code" },
+				{ 5, at(5, 372), FLOOR_Y, Work::ANTENNA, "Point the antenna" },
+				{ 13, at(1, 178), FLOOR_Y, Work::TUNE, "Repeat the crystals' tune" },
+				{ 18, at(0, 138), FLOOR_Y, Work::WEIGH, "Weigh the stones" },
+				{ 23, at(5, 138), FLOOR_Y, Work::MARBLE, "Guide the marble" },
+				{ 7, at(1, 240), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 2, at(2, 38), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 17, at(5, 230), 84, Work::LOAD, "Load the data" },
+				{ 20, at(2, 176), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 12, at(0, 380), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 29, at(5, 48), FLOOR_Y, Work::LOAD, "Load the data" }
+			};
+			const Vent DEPTHS_VENTS[] =
+			{
+				{ 0, at(0, 216), 1 },
+				{ 18, at(0, 218), 2 },
+				{ 25, at(1, 38), 0 },
+				{ 4, at(4, 122), 4 },
+				{ 17, at(5, 258), 5 },
+				{ 23, at(5, 218), 3 },
+				{ 10, at(4, 202), 7 },
+				{ 15, at(3, 36), 8 },
+				{ 22, at(4, 376), 6 },
+				{ 1, at(1, 380), 10 },
+				{ 20, at(2, 116), 11 },
+				{ 28, at(4, 212), 9 }
+			};
+			const Ride DEPTHS_RIDES[] =
+			{
+				{ RideKind::LIFT, true, 2, { { at(3, 110), down(2, FLOOR_Y) }, { at(3, 110), down(0, FLOOR_Y) } } },
+				{ RideKind::LIFT, true, 2, { { at(3, 300), down(4, FLOOR_Y) }, { at(3, 300), down(2, FLOOR_Y) } } },
+				{ RideKind::TUBE, true, 4, { { at(3, 384), down(2, FLOOR_Y) }, { at(3, 384), down(2, 56) }, { at(5, 40), down(2, 56) }, { at(5, 40), down(2, FLOOR_Y) } } },
+				{ RideKind::SLIDE, false, 4, { { at(0, 380), down(0, FLOOR_Y) }, { at(0, 330), down(0, FLOOR_Y) }, { at(0, 130), down(2, FLOOR_Y - 32) }, { at(0, 84), down(2, FLOOR_Y) } } },
+				{ RideKind::DRAFT, false, 4, { { at(1, 300), down(4, FLOOR_Y) }, { at(1, 300), down(2, 80) }, { at(1, 330), down(2, 60) }, { at(1, 340), down(2, FLOOR_Y) } } }
+			};
+			const Hill DEPTHS_HILLS[] =
+			{
+				{ 0, 0, 0 }, { 0, 4, 0 }, { 0, 412, 0 }, { 0, 456, 16 }, { 0, 626, 16 }, { 0, 654, 14 }, { 0, 774, 14 }, { 0, 872, 16 },
+				{ 0, 992, 16 }, { 0, 1020, 0 }, { 0, 1190, 0 }, { 0, 1288, 0 }, { 0, 1384, 0 }, { 0, 1412, 14 }, { 0, 1582, 14 }, { 0, 1610, 28 },
+				{ 0, 1633, 28 }, { 0, 1704, 0 }, { 0, 1800, 0 }, { 0, 1828, 14 }, { 0, 1948, 14 }, { 0, 1976, 0 }, { 0, 2049, 0 }, { 0, 2084, 0 },
+				{ 0, 2492, 0 }, { 0, 2495, 0 }, { 1, 0, 0 }, { 1, 4, 0 }, { 1, 412, 0 }, { 1, 420, 0 }, { 1, 828, 0 }, { 1, 836, 0 },
+				{ 1, 1244, 0 }, { 1, 1252, 0 }, { 1, 1660, 0 }, { 1, 1704, 16 }, { 1, 1874, 16 }, { 1, 1902, 28 }, { 1, 2022, 28 }, { 1, 2084, 0 },
+				{ 1, 2492, 0 }, { 1, 2495, 0 }, { 2, 0, 0 }, { 2, 40, 28 }, { 2, 190, 28 }, { 2, 218, 14 }, { 2, 314, 14 }, { 2, 342, 0 },
+				{ 2, 385, 0 }, { 2, 456, 16 }, { 2, 552, 16 }, { 2, 580, 28 }, { 2, 730, 28 }, { 2, 758, 14 }, { 2, 801, 14 }, { 2, 872, 0 },
+				{ 2, 968, 0 }, { 2, 996, 14 }, { 2, 1166, 14 }, { 2, 1194, 0 }, { 2, 1217, 0 }, { 2, 1288, 0 }, { 2, 1384, 0 }, { 2, 1412, 14 },
+				{ 2, 1532, 14 }, { 2, 1560, 0 }, { 2, 1633, 0 }, { 2, 1668, 0 }, { 2, 2076, 0 }, { 2, 2084, 0 }, { 2, 2492, 0 }, { 2, 2495, 0 },
+				{ 3, 0, 0 }, { 3, 40, 16 }, { 3, 210, 16 }, { 3, 238, 14 }, { 3, 334, 14 }, { 3, 362, 0 }, { 3, 385, 0 }, { 3, 420, 0 },
+				{ 3, 828, 0 }, { 3, 836, 0 }, { 3, 1244, 0 }, { 3, 1252, 0 }, { 3, 1660, 0 }, { 3, 1668, 0 }, { 3, 2076, 0 }, { 3, 2120, 0 },
+				{ 3, 2270, 0 }, { 3, 2298, 28 }, { 3, 2394, 28 }, { 3, 2422, 14 }, { 3, 2465, 14 }, { 3, 2495, 0 }, { 4, 0, 0 }, { 4, 4, 0 },
+				{ 4, 412, 0 }, { 4, 456, 0 }, { 4, 552, 0 }, { 4, 580, 14 }, { 4, 676, 14 }, { 4, 704, 28 }, { 4, 801, 28 }, { 4, 836, 0 },
+				{ 4, 1244, 0 }, { 4, 1288, 28 }, { 4, 1408, 28 }, { 4, 1436, 14 }, { 4, 1556, 14 }, { 4, 1584, 0 }, { 4, 1633, 0 }, { 4, 1704, 0 },
+				{ 4, 1874, 0 }, { 4, 1902, 28 }, { 4, 2022, 28 }, { 4, 2120, 16 }, { 4, 2270, 16 }, { 4, 2298, 0 }, { 4, 2418, 0 }, { 4, 2446, 14 },
+				{ 4, 2465, 14 }, { 4, 2495, 0 }
+			};
+			const Hill DEPTHS_ROOFS[] =
+			{
+				{ 0, 0, 0 }, { 0, 4, 0 }, { 0, 412, 0 }, { 0, 456, 0 }, { 0, 576, 0 }, { 0, 604, 14 }, { 0, 774, 14 }, { 0, 872, 0 },
+				{ 0, 1022, 0 }, { 0, 1050, 14 }, { 0, 1217, 14 }, { 0, 1288, 0 }, { 0, 1384, 0 }, { 0, 1412, 14 }, { 0, 1532, 14 }, { 0, 1560, 0 },
+				{ 0, 1633, 0 }, { 0, 1704, 16 }, { 0, 1824, 16 }, { 0, 1852, 14 }, { 0, 2022, 14 }, { 0, 2084, 0 }, { 0, 2492, 0 }, { 0, 2495, 0 },
+				{ 1, 0, 0 }, { 1, 4, 0 }, { 1, 412, 0 }, { 1, 420, 0 }, { 1, 828, 0 }, { 1, 836, 0 }, { 1, 1244, 0 }, { 1, 1252, 0 },
+				{ 1, 1660, 0 }, { 1, 1704, 16 }, { 1, 1824, 16 }, { 1, 1852, 14 }, { 1, 1972, 14 }, { 1, 2000, 0 }, { 1, 2049, 0 }, { 1, 2084, 0 },
+				{ 1, 2492, 0 }, { 1, 2495, 0 }, { 2, 0, 0 }, { 2, 40, 28 }, { 2, 160, 28 }, { 2, 188, 0 }, { 2, 308, 0 }, { 2, 336, 28 },
+				{ 2, 385, 28 }, { 2, 456, 16 }, { 2, 552, 16 }, { 2, 580, 0 }, { 2, 676, 0 }, { 2, 704, 14 }, { 2, 801, 14 }, { 2, 872, 16 },
+				{ 2, 1022, 16 }, { 2, 1050, 0 }, { 2, 1217, 0 }, { 2, 1288, 0 }, { 2, 1384, 0 }, { 2, 1412, 14 }, { 2, 1532, 14 }, { 2, 1560, 0 },
+				{ 2, 1633, 0 }, { 2, 1668, 0 }, { 2, 2076, 0 }, { 2, 2084, 0 }, { 2, 2492, 0 }, { 2, 2495, 0 }, { 3, 0, 0 }, { 3, 40, 0 },
+				{ 3, 160, 0 }, { 3, 188, 14 }, { 3, 284, 14 }, { 3, 312, 28 }, { 3, 385, 28 }, { 3, 420, 0 }, { 3, 828, 0 }, { 3, 836, 0 },
+				{ 3, 1244, 0 }, { 3, 1252, 0 }, { 3, 1660, 0 }, { 3, 1668, 0 }, { 3, 2076, 0 }, { 3, 2120, 0 }, { 3, 2216, 0 }, { 3, 2244, 14 },
+				{ 3, 2364, 14 }, { 3, 2392, 28 }, { 3, 2465, 28 }, { 3, 2495, 0 }, { 4, 0, 0 }, { 4, 4, 0 }, { 4, 412, 0 }, { 4, 456, 0 },
+				{ 4, 606, 0 }, { 4, 634, 14 }, { 4, 801, 14 }, { 4, 836, 0 }, { 4, 1244, 0 }, { 4, 1288, 28 }, { 4, 1408, 28 }, { 4, 1436, 0 },
+				{ 4, 1532, 0 }, { 4, 1560, 28 }, { 4, 1633, 28 }, { 4, 1704, 0 }, { 4, 1800, 0 }, { 4, 1828, 14 }, { 4, 1998, 14 }, { 4, 2026, 0 },
+				{ 4, 2049, 0 }, { 4, 2120, 0 }, { 4, 2216, 0 }, { 4, 2244, 14 }, { 4, 2414, 14 }, { 4, 2442, 28 }, { 4, 2465, 28 }, { 4, 2495, 0 }
+			};
+			const Hill DEPTHS_LIFTS[] =	{ { 0, 0, 0 } };
+
 			const Map MAPS[NUM_MAPS] =
 			{
 				{
@@ -1242,6 +1394,18 @@ namespace n3ds
 					"The pump! Everyone out! EVERYONE OUT!"
 				},
 				{
+					"Glowmoss Depths",
+					"The moss glows where somebody has just walked!",
+					5, 6, DEPTHS_ROOMS, LIST(DEPTHS_PLATFORMS), LIST(DEPTHS_SHAFTS), LIST(DEPTHS_STATIONS), LIST(DEPTHS_VENTS), { nullptr, 0 }, { nullptr, 0 }, LIST(DEPTHS_RIDES), LIST(DEPTHS_HILLS), LIST(DEPTHS_ROOFS), LIST(DEPTHS_LIFTS), 0x3fffffff,
+					14, at(2, 208),
+					{ 24, 26, 5 }, { at(0, 42), at(2, 38), at(5, 242) }, 7, at(1, 370),
+					1.0f, 3,
+					"depths", "reactor",
+					"All the work is done, and the moss glows brighter than ever!",
+					"Everything's broken! The depths are going dark...",
+					"The reactor! Everyone out! EVERYONE OUT!"
+				},
+				{
 					"Angel Island",
 					"The whole island at once. Best with 10 or more!",
 					4, 8, ISLAND_ROOMS, LIST(ISLAND_PLATFORMS), LIST(ISLAND_SHAFTS), LIST(ISLAND_STATIONS), LIST(ISLAND_VENTS), { nullptr, 0 }, LIST(ISLAND_WALLS), LIST(ISLAND_RIDES), LIST(ISLAND_HILLS), LIST(ISLAND_ROOFS), LIST(ISLAND_LIFTS), 0x7fff0820,
@@ -1263,6 +1427,7 @@ namespace n3ds
 				{ 15, at(3, 100),	1, at(1, 44),	{ 6, 8, 12, 19 } },
 				{ 14, at(2, 64),	4, at(4, 88),	{ 8, 12, 17, 20 } },
 				{ 9, at(4, 200),	1, at(1, 96),	{ 5, 7, 12, 15 } },
+				{ 17, at(5, 200),	4, at(4, 36),	{ 2, 13, 14, 27 } },
 				{ 12, at(4, 260),	5, at(5, 310),	{ 3, 9, 18, 30 } }
 			};
 			const Map* mCurrent = &MAPS[0];

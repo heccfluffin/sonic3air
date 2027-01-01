@@ -13,6 +13,7 @@
 #include "sonic3air/menu/N3DSSpyArt.h"
 #include "sonic3air/menu/N3DSSpyThings.h"
 #include "sonic3air/menu/N3DSSpyRooms.h"
+#include "sonic3air/menu/N3DSSpyDepths.h"
 #include "sonic3air/menu/N3DSSpyRides.h"
 #include "sonic3air/menu/N3DSSpyIcons.h"
 #include "sonic3air/menu/N3DSSpyMachines.h"
@@ -243,6 +244,7 @@ namespace n3ds
 			void paintProps(Painter paint, int map, int room, const Bitmap& bitmap, int bodyY)
 			{
 				const bool isShip = (map == 0);
+				const bool isDepths = (map == DEPTHS_MAP);
 				const int column = room % getMap().mPerDeck;
 				const int deck = room / getMap().mPerDeck;
 				const int left = column * ROOM_WIDTH;
@@ -266,9 +268,10 @@ namespace n3ds
 				for (int y = FLOOR_Y; y < H; ++y)
 				{
 					for (int x = 0; x < W; ++x)
-						floor.setPixel(x, y - FLOOR_Y, paint.mBitmap.getPixel(paint.mX + x, paint.mY + y));
+						floor.setPixel(x, y - FLOOR_Y, paint.mBitmap.getPixel(paint.mX + x, paint.mY + y - (isDepths ? getRise(deck, (float)(left + x)) : 0)));
 				}
-				paintGround(paint, deck, left, bitmap, bodyY);
+				if (!isDepths)				// There it's been painted that way
+					paintGround(paint, deck, left, bitmap, bodyY);
 				const auto getGround = [&](int x)  { return FLOOR_Y - getRise(deck, (float)(left + x)); };
 
 				if (isShip)
@@ -456,7 +459,7 @@ namespace n3ds
 
 				// The walls end above the doorways. There's nothing beyond the ship's own
 				const uint32 steel = rgb(getMapArt(map).mWalls);
-				for (int side = 0; side < 2; ++side)
+				for (int side = 0; side < 2 && !isDepths; ++side)
 				{
 					const bool isHull = (side == 0) ? getMap().isWall(deck, column) : getMap().isWall(deck, column + 1);
 					const int x = (side == 0) ? 0 : (ROOM_WIDTH - 8);
@@ -688,6 +691,8 @@ namespace n3ds
 				Thread mThread = nullptr;
 				int mNextRoom = 0;
 				uint32 mRides = 0;				// Their pictures, too
+				std::vector<int> mRooms;		// Only for a map with art of its own
+				std::vector<int8> mRises, mDrops;
 
 				~Unpacking()
 				{
@@ -703,7 +708,13 @@ namespace n3ds
 			void unpackFunc(void* argument)
 			{
 				Unpacking& work = *static_cast<Unpacking*>(argument);
-				work.mIsFine = romsprites::drawLevelPieces(work.mZone, work.mAct, &work.mPieces[0], work.mPieces.size(), work.mSize.x, work.mSize.y, work.mBitmap, work.mEmpty);
+				if (work.mZone == OWN_ART)
+				{
+					paintDepths((int)work.mRooms.size(), work.mRooms.empty() ? nullptr : &work.mRooms[0], work.mRooms.empty() ? nullptr : &work.mRises[0], work.mRooms.empty() ? nullptr : &work.mDrops[0], work.mBitmap);
+					work.mIsFine = true;
+				}
+				else
+					work.mIsFine = romsprites::drawLevelPieces(work.mZone, work.mAct, &work.mPieces[0], work.mPieces.size(), work.mSize.x, work.mSize.y, work.mBitmap, work.mEmpty);
 				if (work.mStep == 0)
 				{
 					rides::unpack(work.mRides);
@@ -716,7 +727,7 @@ namespace n3ds
 			}
 
 			// True as soon as it's there
-			bool unpack(int map, int step, uint8 zone, uint8 act, const std::vector<romsprites::LevelPiece>& pieces, int width, int height, uint32 empty)
+			bool unpack(int map, int step, uint8 zone, uint8 act, const std::vector<romsprites::LevelPiece>& pieces, int width, int height, uint32 empty, const MapArt::Batch* ownRooms = nullptr)
 			{
 				if (gUnpacking && !gUnpacking->mIsDone)
 					return false;
@@ -732,6 +743,18 @@ namespace n3ds
 				work.mSize = Vec2i(width, height);
 				work.mEmpty = empty;
 				work.mRides = rides::getKinds();
+				for (int k = 0; nullptr != ownRooms && k < ownRooms->mNumRooms; ++k)
+				{
+					// The thread can't ask for the ground, somebody might change the map in the meantime
+					const int room = ownRooms->mRooms[k];
+					const int left = room % getMap().mPerDeck * W;
+					work.mRooms.push_back(room);
+					for (int x = 0; x < W; ++x)
+					{
+						work.mRises.push_back((int8)getRise(room / getMap().mPerDeck, (float)(left + x)));
+						work.mDrops.push_back((int8)getDrop(room / getMap().mPerDeck, (float)(left + x)));
+					}
+				}
 				s32 priority = 0x30;
 				svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
 				work.mThread = threadCreate(unpackFunc, &work, 0x20000, priority + 1, 2, false);
@@ -752,7 +775,7 @@ namespace n3ds
 			{
 				std::unique_ptr<Picture> sky(new Picture());
 				Bitmap& bitmap = sky->mTexture.accessBitmap();
-				if (!unpack(mMap, 0, art.mSkyZone, art.mSkyAct, std::vector<romsprites::LevelPiece>(art.mSky, art.mSky + 1), 512, 128, 0xff000000))
+				if (!unpack(mMap, 0, art.mSkyZone, art.mSkyAct, (art.mSkyZone == OWN_ART) ? std::vector<romsprites::LevelPiece>() : std::vector<romsprites::LevelPiece>(art.mSky, art.mSky + 1), 512, 128, 0xff000000))
 					return true;
 				if (!gUnpacking->mIsFine)
 					return false;
@@ -805,10 +828,14 @@ namespace n3ds
 			const MapArt::Batch& batch = art.mBatches[mMapStep - 1];
 			// And what the hills are made of, below the rooms
 			const int bodyY = H * batch.mNumRooms;
+			const bool isOwn = (batch.mZone == OWN_ART);
 			std::vector<romsprites::LevelPiece> pieces(batch.mPieces, batch.mPieces + batch.mCount);
-			pieces.push_back(getBody(batch.mZone, batch.mAct));
-			pieces.back().mTarget = Recti(0, bodyY, 128, 128);
-			if (!unpack(mMap, mMapStep, batch.mZone, batch.mAct, pieces, W, bodyY + 128, 0xff100818))
+			if (!isOwn)
+			{
+				pieces.push_back(getBody(batch.mZone, batch.mAct));
+				pieces.back().mTarget = Recti(0, bodyY, 128, 128);
+			}
+			if (!unpack(mMap, mMapStep, batch.mZone, batch.mAct, pieces, W, bodyY + 128, 0xff100818, isOwn ? &batch : nullptr))
 				return true;
 			if (!gUnpacking->mIsFine)
 				return false;

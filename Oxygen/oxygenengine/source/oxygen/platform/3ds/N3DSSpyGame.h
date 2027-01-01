@@ -164,13 +164,13 @@ namespace n3ds
 		static const int NUM_CAMS = 4;
 		static const int SCOPE_X = 150;			// How far one can see around the middle
 		static const int SCOPE_Y = 84;
-		static const int NUM_MAPS = 8;
+		static const int NUM_MAPS = 9;
 		static const int FIRST_BIG_MAP = 4;
-		static const int HUGE_MAP = 7;
+		static const int HUGE_MAP = 8;
 		static const int NUM_STARTS = 6;
 		static const int START_TICKS = 8 * TICKS;		// To choose where
 		int getStart(int which);				// On some maps, everybody chooses one of three of these rooms to start in. -1: not on this one
-		static const int OPEN_MAPS = 8;			// The ones after that aren't finished yet
+		static const int OPEN_MAPS = 9;			// The ones after that aren't finished yet
 		const Map& getMap(int index);
 		const Map& getMap();					// Of the round that's being played
 		void useMap(int index);

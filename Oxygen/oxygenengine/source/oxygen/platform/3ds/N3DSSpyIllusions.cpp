@@ -432,6 +432,8 @@ namespace n3ds
 						illusion.mIsAway = !illusion.mIsAway;
 						illusion.mPause = illusion.mIsAway ? (45 + (int)random(50)) : ((illusion.mStation >= 0) ? (4 * TICKS + (int)random(4 * TICKS)) : (TICKS + (int)random(3 * TICKS)));
 						illusion.mSide = (float)(20 + (int)random((illusion.mStation >= 0) ? 24 : 60)) * ((random(2) == 0) ? 1.0f : -1.0f);
+						if ((int)(illusion.mGoalX + illusion.mSide) / ROOM_WIDTH != (int)illusion.mGoalX / ROOM_WIDTH || illusion.mGoalX + illusion.mSide < 0.0f)
+							illusion.mSide = -illusion.mSide;			// An alibi has to stay in the same room
 					}
 					const float goal = illusion.mGoalX + (illusion.mIsAway ? illusion.mSide : 0.0f);
 					if (illusion.mIsAway)

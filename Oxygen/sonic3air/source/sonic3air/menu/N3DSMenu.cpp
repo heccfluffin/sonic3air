@@ -5879,7 +5879,7 @@ void N3DSMenu::renderCredits(float alpha)
 			{ "TRIP: THE SPRITES OF MANY PEOPLE", "miniluv73, sleppyspirit, guerreroend", "Selphy Geumja, zacky4209, emeraldbonus, benkoopa, sjett34,\nTarkan809, _sumgaiondicord, ritz_blitz09, kaching720, Rookie,\ndeltaconduit, A+Start, SEGA" },
 			{ "", "", "" },
 			{ "THE SONIC 1 BADNIKS WITH PARACHUTES", "T.I.S.", "Drawn as if they'd always been in Sonic 3" },
-			{ "", "", "" },
+			{ "GLOWMOSS DEPTHS, INSPIRED BY", "Sector 6 (NOC) of Metroid Fusion", "By Nintendo. The layout and art here are the port's own" },
 			{ "", "", "" },
 			{ "", "", "" }
 		}

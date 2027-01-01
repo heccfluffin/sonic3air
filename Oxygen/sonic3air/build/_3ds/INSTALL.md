@@ -752,6 +752,7 @@ For the Standalone Characters Framework, press SELECT in an act to choose the ch
 - **The long Big Arms theme** (Doom Challenge, the Act Machine's Big Arms, Egg Radio) goes on where the final boss theme of Sonic 3 would start over. The new parts are from VetoedCarotene's MIDI arrangement of
   "Big Arm" from Sonic Generations (Nintendo 3DS), which names Cash Cash and Jun Senoue. The theme itself is by SEGA's sound team of Sonic 3; who of them wrote it isn't certain, Tatsuyuki Maeda and Sachio Ogawa
   are named most often. Its own notes and instruments are read from your ROM. Planned by heccfluffin and celi, written for the Mega Drive's sound by Claude ([bigarms.py](music/bigarms.py)). Thank you, all of you!
+- **The Glowmoss Depths**, a map of Eggspionage, are inspired by the mood of Sector 6 (NOC) of Metroid Fusion, by Nintendo. The layout and all of the art are this port's own, nothing has been copied. Idea by heccfluffin.
 - **"Deep Sea Zone, Act 2"** is from Sonic Robo Blast 2 by Sonic Team Junior: music by Arrow and Shane Strife, mixed by CobaltBW. Arranged for the instruments of Sonic 3 by Claude. Thank you!
 - **Espio's sprites:** Geo the Fox, Deebs, Tanuke, Radth, Silverbolt, Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash, Cylent Nite, Sparks, Darkshrine,
   T0ms0nic, Fox Omega, Bonzai, Damien, Zach "Zin" Furr, Tails Fox, MKAmeX, Motoroach, Dolphman. Thank you!
