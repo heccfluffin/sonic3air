@@ -761,6 +761,17 @@ namespace n3ds
 						const float d = std::min(circle(x, y, 0.0f, -0.42f, 0.42f), (y > 0.12f) ? std::max(ellipse(x, y, 0.0f, 0.9f, 0.8f, 0.76f), y - 0.88f) : 1.0f);
 						return (d > 0.1f) ? NOTHING : (d > 0.0f) ? OUTLINE : (y < 0.02f) ? white : color;
 					}
+					case BELL:
+					{
+						// The dome gets wider towards the rim
+						const float half = (y < -0.2f) ? 0.5f : (0.5f + (y + 0.2f) * (y + 0.2f) * 0.55f);
+						const float dome = std::max(std::min(circle(x, y, 0.0f, -0.3f, 0.5f), std::max(std::abs(x) - half, -0.3f - y)), y - 0.42f);
+						const float rim = box(x, y, 0.0f, 0.45f, 0.82f, 0.13f, 0.1f);
+						const float clapper = circle(x, y, 0.0f, 0.72f, 0.2f);
+						const float knob = circle(x, y, 0.0f, -0.84f, 0.12f);
+						const float d = std::min(std::min(dome, rim), std::min(clapper, knob));
+						return (d > 0.12f) ? NOTHING : (d > 0.0f) ? OUTLINE : (clapper <= 0.0f && y > 0.58f) ? 0xe8a020 : (x < -0.12f && x > -0.36f && y < 0.3f) ? white : color;
+					}
 					case DICE:
 					{
 						const float d = box(x, y, 0.0f, 0.0f, 0.8f, 0.8f, 0.22f);

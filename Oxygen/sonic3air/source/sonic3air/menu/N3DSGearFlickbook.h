@@ -38,10 +38,10 @@ namespace n3ds
 			static void updateFriends(float timeElapsed);	// Always: their posts come and the player's go by wireless, or online
 
 		private:
-			enum class Screen : uint8 { FEED, POST, INBOX, CHAT, PROFILE, TEMPLATES, EDIT, WORDS, EMOJIS, PICTURES, STICKERS };
-			enum class Kind : uint8 { POST, LIKERS, COMMENT, NOTE, THREAD, MESSAGE, QUICK, TYPING, PROFILE, TEMPLATE, PREVIEW, EXTRAS, WORDS, EMOJIS, PHOTOS, PLACES, STICKERS };
+			enum class Screen : uint8 { FEED, POST, INBOX, CHAT, PROFILE, TEMPLATES, EDIT, WORDS, EMOJIS, PICTURES, STICKERS, NOTICES };
+			enum class Kind : uint8 { POST, LIKERS, COMMENT, NOTE, THREAD, MESSAGE, QUICK, TYPING, PROFILE, TEMPLATE, PREVIEW, EXTRAS, WORDS, EMOJIS, PHOTOS, PLACES, STICKERS, NOTICE };
 			enum class Action : uint8 { NONE, OPEN_POST, PROFILE, LIKE, DISLIKE, LIKE_COMMENT, REPLY, ERASE, CHAT, MESSAGE_THEM, TEMPLATE, BLANK, EMOJI_SLOT, PICTURE_SLOT, STICKER_SLOT, WORD, EMOJI, PHOTO, PLACE, STICKER,
-										FEED, INBOX, ME, WRITE, GROUP, DICE, SEND, QUICK };
+										FEED, INBOX, ME, WRITE, GROUP, DICE, SEND, QUICK, NOTICES, OPEN_NOTICE };
 			struct Hit
 			{
 				Action mAction = Action::NONE;
@@ -90,6 +90,7 @@ namespace n3ds
 				uint8 mWho = 0;
 				uint32 mReplyTo = 0;	// The comment it's an answer to
 				int mGroup = 0;
+				int mFitting = -1;		// The group with what fits here
 				const flickbook::Template* mTemplate = nullptr;
 				flickbook::Fill mFill;
 				uint8 mEmojis[3] = { flickbook::NONE, flickbook::NONE, flickbook::NONE };
@@ -128,6 +129,8 @@ namespace n3ds
 			void paintRuns(const std::vector<Run>& runs, Canvas& canvas, int x, int y, std::vector<Hit>* hits);
 
 			void drawAvatar(Canvas& canvas, uint8 who, int x, int y, int mood = 1, bool isSmall = false);
+			bool getSprite(uint8 who, Bitmap& outBitmap);			// From head to toe, out of the game or a mod. False if there's none
+			void openNotice(int index);
 			void drawArt(Canvas& canvas, int what, int size, int x, int y, uint32 color = 0, int strength = 256);
 			void drawBottom(Canvas& canvas);
 			void drawToast(Canvas& canvas);
@@ -154,6 +157,7 @@ namespace n3ds
 			uint64 mSeenMinute = 0;
 			bool mIsDirty = true;
 			bool mNeedsItems = true;
+			bool mShowsNotices = false;
 			Canvas mPaper;
 			std::vector<uint32> mPaperPixels;
 
