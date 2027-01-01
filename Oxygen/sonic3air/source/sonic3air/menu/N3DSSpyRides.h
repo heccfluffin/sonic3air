@@ -40,6 +40,8 @@ namespace n3ds
 			// Behind and in front of the people. The position of the rider on the screen, and how long they've been on it
 			void drawAir(const Ride& ride, int left, int top, float clock, float alpha, int riders, int loading);		// How many are on it, and for how long somebody has been in the cannon
 			void drawLift(int x, int floor, float alpha);
+			bool drawPlatformOf(const Ride& ride, int left, int top, int x, int y, float clock, float alpha);		// Propellers instead of a lift. False if there are none here
+			void drawChute(int x, int floor, float alpha);
 			void drawHandle(int x, int floor, float alpha);
 			void drawGlass(int x, int floor, float alpha);
 			void drawSmoke(int x, int floor, int ticks, float alpha);

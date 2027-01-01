@@ -307,6 +307,33 @@ uint64 AudioOut::prepareWawarioMiniBossMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareBigArmsMusic()
+{
+	static const std::string SONG_KEY = "n3ds_bigarms_music";
+#if defined(PLATFORM_3DS)
+	// The final boss theme from the ROM, which goes on with new parts where it would start over. See build/_3ds/music/bigarms.py
+	const AudioCollection::SourceRegistration* source = mAudioCollection.getSourceRegistration(0x30);
+	if (source != nullptr && source->mPackage != AudioCollection::Package::ORIGINAL)
+		return 0;
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:bigarms", 0x30, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
+void AudioOut::setLongBigArms(bool enable)
+{
+#if defined(PLATFORM_3DS)
+	const uint64 key = enable ? prepareBigArmsMusic() : 0;
+	mAudioPlayer.setLongerVersion((key != 0) ? 0x30 : 0, key);
+#endif
+}
+
 uint64 AudioOut::prepareWawarioFinalMusic()
 {
 	static const std::string SONG_KEY = "n3ds_wawafinal_music";
@@ -363,6 +390,12 @@ void AudioOut::setOwnSong(int number)
 	static const wchar_t* const FILES[NUM_SONGS] = { L"n3ds:frostpine", L"n3ds:icecave", L"n3ds:chimewood", L"n3ds:musicbox", L"n3ds:pressworks", L"n3ds:hauntville", L"n3ds:ironkeep", L"n3ds:luckygrove", L"n3ds:skyline", L"n3ds:sweetmountain", L"n3ds:nightlight", L"n3ds:courtyard", L"n3ds:clocktower" };
 	static_assert(n3ds::madeact::NUM_OWN_SONGS == NUM_SONGS, "A song is missing here");
 	static uint64 keys[NUM_SONGS] = {};
+	if (number == n3ds::madeact::BIG_ARMS_SONG)
+	{
+		const uint64 key = prepareBigArmsMusic();
+		setReplacement(n3ds::madeact::SNOW_MUSIC, (key != 0) ? key : 0x30);
+		return;
+	}
 	if (number < 0 || number >= NUM_SONGS)
 	{
 		setReplacement(0, 0);

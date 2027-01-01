@@ -7987,7 +7987,7 @@ static void spyRounds()
 	line.mSay = Say::HEADING;
 	line.mWho = 1;
 	line.mPlace = 9;
-	check(getText(line, names) == "I saw TAILS heading for the Ice Box!", "a sentence: " + getText(line, names));
+	check(getText(line, names) == "I saw TAILS heading for the Armory!", "a sentence: " + getText(line, names));
 	{
 		Line all;
 		all.mSay = Say::WITHALL;

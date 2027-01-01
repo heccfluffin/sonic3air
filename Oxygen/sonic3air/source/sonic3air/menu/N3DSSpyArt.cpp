@@ -17,6 +17,7 @@
 #include "sonic3air/menu/N3DSSpyIcons.h"
 #include "sonic3air/menu/N3DSSpyMachines.h"
 #include "sonic3air/menu/N3DSRomSprites.h"
+#include "sonic3air/menu/N3DSSpyFurniture.h"
 #include "sonic3air/data/N3DSNorbert.h"
 #include "oxygen/platform/3ds/N3DSSpyHats.h"
 #include "sonic3air/data/N3DSNorbertArt.h"
@@ -270,30 +271,17 @@ namespace n3ds
 				paintGround(paint, deck, left, bitmap, bodyY);
 				const auto getGround = [&](int x)  { return FLOOR_Y - getRise(deck, (float)(left + x)); };
 
-				if (isShip && room == 5)
-				{
-					// The big windows' frames, and a rail in front of them
-					const uint32 steel = rgb(0xb4b4d8);
-					for (int k = 0; k < 5; ++k)
-						paint.box(18 + k * 94, 70, 5, 65, steel);
-					paint.box(8, 119, 400, 4, steel);
-				}
-				if (isShip && room == 8)
-				{
-					// The cargo. Two of them on the ground, and one on top
-					static const int CRATES[3][2] = { { 242, 103 }, { 276, 103 }, { 259, 71 } };
-					for (const auto& crate : CRATES)
-						props::paint(paint.mBitmap, paint.mX + crate[0], paint.mY + crate[1], props::CRATE);
-				}
+				if (isShip)
+					furniture::paint(paint.mBitmap, paint.mX, paint.mY, room);
 				if (room == getMap().mHall)
 				{
 					// The long table, with the button in the middle
 					props::paint(paint.mBitmap, paint.mX + getMap().mButtonX - left, paint.mY + getGround(getMap().mButtonX - left) - 1, props::TABLE);
 				}
-				if ((isShip || map == 2) && room == 11)
+				if (map == 2 && room == 11)
 				{
 					// Robotnik's rings
-					const int pileX = isShip ? 84 : 96;
+					const int pileX = 96;
 					for (int k = 0; k < 46; ++k)
 					{
 						const int row = (k < 16) ? 0 : (k < 29) ? 1 : (k < 39) ? 2 : 3;
@@ -543,6 +531,7 @@ namespace n3ds
 			mIsPainting = false;
 			mFailed = false;
 			rides::release();
+			furniture::release();
 			for (auto& column : mColumns)
 				column.reset();
 			mSky.reset();
@@ -718,6 +707,8 @@ namespace n3ds
 				if (work.mStep == 0)
 				{
 					rides::unpack(work.mRides);
+					if (work.mMap == 0)
+						furniture::unpack();
 					if (gSpring.mBitmap.empty())
 						romsprites::draw(SPRING, false, gSpring.mBitmap, &gSpring.mOrigin);
 				}

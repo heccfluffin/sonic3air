@@ -138,6 +138,7 @@ namespace n3ds
 			void renderCover(float alpha);
 			void renderShout(float alpha);
 			void renderStatus(int y, float alpha);
+			void renderStarts(float alpha);
 			std::string getMapTitle() const;
 			std::string getClueText() const;
 			int getNumAgainst() const;
@@ -268,6 +269,7 @@ namespace n3ds
 			static constexpr float CLIMB_TIME = 0.5f;
 			Climb mClimbs[MAX_PLAYERS];
 			float mCover = 0.0f;				// How much of the surroundings is hidden behind the work
+			int mStartSeen = -1;				// Room that's shown while choosing where to start
 			int mWatched = -1;					// Room of the camera, 100 for the binoculars, -1 for neither
 			float mCamNoise = 0.0f;
 			uint32 mStageLook = 0;				// Who's on the lobby's stage

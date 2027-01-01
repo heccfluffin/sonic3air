@@ -378,6 +378,7 @@ namespace n3ds
 			setup.mRole = mRole;
 			setup.mHasRoles = mSpecials && !mIsHunt;
 			setup.mIsHunt = mIsHunt;
+			setup.mChoosesStart = true;
 			if (mLink == Link::NONE)
 			{
 				setup.mIsVisitDue = isVisitDue();
@@ -1666,6 +1667,14 @@ namespace n3ds
 			const float goalY = clamp(me.mY - 160.0f, -26.0f, (float)(getMap().getHeight() - 206)) - (float)getLift(me.mX);
 			const int watched = (me.mWatch == 1) ? getLookout().mCams[me.mCam] : (me.mWatch == 2) ? 100 : -1;
 			mCamNoise = std::max(mCamNoise - timeElapsed, 0.0f);
+			const int startSeen = (mGame.getStartTicks() > 0 && !me.mIsOut) ? me.mStarts[me.mStart] : -1;
+			if (startSeen != mStartSeen && startSeen >= 0)
+			{
+				if (mStartSeen >= 0)
+					playSound(SFX_MOVE);
+				mCamera.set(goalX, goalY);
+			}
+			mStartSeen = startSeen;
 			if (watched >= 0 && watched < 100)
 			{
 				// Right there, from one picture to the next. It looks around a bit
@@ -1701,7 +1710,7 @@ namespace n3ds
 			}
 			for (int k = 0; k < mGame.getNumPlayers(); ++k)
 			{
-				const float goal = mGame.canSee(mMe, k) ? 1.0f : 0.0f;
+				const float goal = (mGame.canSee(mMe, k) && (k == mMe || mGame.getStartTicks() <= 0)) ? 1.0f : 0.0f;		// Where the others start is their own business
 				mShown[k] += clamp(goal - mShown[k], -timeElapsed * 5.0f, timeElapsed * 8.0f);
 			}
 			const int room = me.getRoom();
@@ -2161,6 +2170,9 @@ namespace n3ds
 					}
 					case Event::VISITOR_LEAVES:	break;
 					case Event::GUESSED:	break;
+					case Event::STARTED:
+						playSound(SFX_ACCEPT);
+						break;
 					case Event::PREY:
 						if (isMine)
 						{
@@ -4530,6 +4542,8 @@ namespace n3ds
 								renderEyesShut(alpha);
 							if (mGame.isHunt())
 								renderHuntHud(alpha);
+							else if (mGame.getStartTicks() > 0)
+								renderStarts(alpha);
 							else
 								renderHud(alpha);
 						}
@@ -5712,7 +5726,7 @@ namespace n3ds
 							if (isWhirled)
 								pose = Pose::HURT;
 							else if (nullptr != ride)
-								pose = (ride->mKind == RideKind::LIFT || ride->mKind == RideKind::ZIPLINE) ? Pose::STAND : (ride->mKind == RideKind::SLIDE) ? Pose::HURT : Pose::BALL;
+								pose = (ride->mKind == RideKind::LIFT && ride->mCount > 2 && (x + (float)left < (float)ride->mPath[1].mX || x + (float)left > (float)ride->mPath[2].mX)) ? Pose::BALL : (ride->mKind == RideKind::LIFT || ride->mKind == RideKind::ZIPLINE || ride->mKind == RideKind::BARS || ride->mKind == RideKind::PARACHUTE) ? Pose::STAND : (ride->mKind == RideKind::SLIDE) ? Pose::HURT : Pose::BALL;
 							else if (!player.mOnGround && player.mRolling)
 								pose = Pose::BALL;
 							else if (std::fabs(player.mSpeedX) > 0.3f || !player.mOnGround)
@@ -5722,8 +5736,10 @@ namespace n3ds
 							if (mGame.isHunt() && player.mStunTicks > 0)
 								pose = Pose::HURT;
 							mArt.drawCharacter(mIsBadnik[costume], mFigure[costume], pose, mWalked[k], x, y, player.mToRight, (k == mMe && player.mModifier == Modifier::SHY && player.mStillTicks > 2 * TICKS) ? Color(1.0f, 1.0f, 1.0f, shown * 0.45f) : isBehind ? Color(0.75f, 0.85f, 1.0f, shown * 0.6f) : color, size, stretch);
-							if (nullptr != ride && ride->mKind == RideKind::LIFT)
+							if (nullptr != ride && ride->mKind == RideKind::LIFT && !rides::drawPlatformOf(*ride, left, topAt(player.mX), roundToInt(x), roundToInt(y), mClock, shown))
 								rides::drawLift(roundToInt(x), roundToInt(y), shown);
+							if (nullptr != ride && ride->mKind == RideKind::PARACHUTE && player.mRideTicks > 14 && player.mRideTicks < ride->getTicks() - 4)
+								rides::drawChute(roundToInt(x), roundToInt(y), shown);
 							if (nullptr != ride && ride->mKind == RideKind::TUBE)
 								rides::drawGlass(roundToInt(x), roundToInt(y), shown);
 						}
@@ -6171,6 +6187,31 @@ namespace n3ds
 				drawer.printText(global::mOxyfontSmall, Recti(200, 196, 0, 10), "Circle Pad or D-Pad: walk      A: jump, also up to the ledges", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 				drawer.printText(global::mOxyfontSmall, Recti(200, 210, 0, 10), "The map shows who you saw where. The colored hatches are VENTS", 5, Color(1.0f, 1.0f, 1.0f, alpha));
 			}
+		}
+
+		void Show::renderStarts(float alpha)
+		{
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const Player& me = mGame.getPlayer(mMe);
+			const int seconds = (mGame.getStartTicks() + TICKS - 1) / TICKS;
+			drawBox(drawer, Recti(76, 6, 248, 46), withAlpha(GOLD, alpha), withAlpha(NAVY, alpha));
+			if (me.mIsOut || me.mHasStart)
+			{
+				drawer.printText(global::mOxyfontSmall, Recti(200, 14, 0, 10), me.mIsOut ? "THE OTHERS CHOOSE WHERE TO START" : (upper(getRoomName(me.mStarts[me.mStart])) + "!"), 5, withAlpha(GOLD, alpha));
+				drawer.printText(global::mOxyfontTiny, Recti(200, 35, 0, 8), String(0, me.mIsOut ? "%d" : "WAITING FOR THE OTHERS: %d", seconds), 5, Color(1.0f, 1.0f, 1.0f, alpha));
+				return;
+			}
+			drawer.printText(global::mOxyfontTiny, Recti(200, 11, 0, 8), String(0, "WHERE DO YOU WANT TO START? %d", seconds), 5, (seconds <= 3) ? withAlpha(RED, alpha) : Color(1.0f, 1.0f, 1.0f, alpha));
+			drawer.printText(global::mOxyfontSmall, Recti(200, 23, 0, 10), upper(getRoomName(me.mStarts[me.mStart])), 5, withAlpha(GOLD, alpha));
+			const int sway = (std::fmod(mClock, 0.6f) < 0.3f) ? 0 : 2;
+			for (int side = -1; side <= 1; side += 2)
+			{
+				for (int i = 0; i < 6; ++i)
+					drawer.drawRect(Recti(200 + side * (108 + sway - i) - (side < 0 ? 1 : 0), 28 - i, 1, 1 + i * 2), withAlpha(GOLD, alpha));
+			}
+			for (int k = 0; k < 3; ++k)
+				drawer.drawRect(Recti(189 + k * 9, 36, 5, 3), withAlpha((k == me.mStart) ? GOLD : BLUE, alpha));
+			drawer.printText(global::mOxyfontTiny, Recti(200, 42, 0, 8), "A: START HERE", 5, Color(0.75f, 0.85f, 1.0f, alpha));
 		}
 
 		void Show::renderStatus(int y, float alpha)

@@ -45,7 +45,7 @@ namespace n3ds
 
 				// ----- The zones' own things -----
 
-				enum Thing { GEYSER = 0, SPRAY, FAN = SPRAY + 3, CANNON = FAN + 5, FOOT = CANNON + 3, CUP, MOTOR, POLE, CAPSULE, TROLLEY, LINK, GRIP, NUM_THINGS };
+				enum Thing { GEYSER = 0, SPRAY, FAN = SPRAY + 3, CANNON = FAN + 5, FOOT = CANNON + 3, CUP, MOTOR, POLE, CAPSULE, TROLLEY, LINK, GRIP, PLATFORM, BAR = PLATFORM + 3, CHUTE, NUM_THINGS };
 				struct Picture
 				{
 					DrawerTexture mTexture;
@@ -54,6 +54,13 @@ namespace n3ds
 				};
 				std::unique_ptr<Picture> gThings[NUM_THINGS];
 				const uint32 IS_GEYSER = 0x80000000;
+				const uint32 HAS_PROPELLERS = 0x40000000;
+				const int CHUTE_HEIGHT = 32;		// Below that, there's a bomb on it
+
+				bool isLevel(const Ride& ride)		// From one side of a gap to the other
+				{
+					return std::abs(ride.mPath[ride.mCount - 1].mX - ride.mPath[0].mX) > W / 2;
+				}
 
 				// Unpacked on the side, and they become textures where that's allowed
 				struct Unpacked
@@ -299,7 +306,8 @@ namespace n3ds
 									const float placeX = (float)(paint.mLeft + x);
 									const float placeY = (float)(paint.mUp + y);
 									const bool isSolid = ((paint.get(x, y) >> 24) >= 0x80) && (isGap || y >= FLOOR_Y - getRise(room / map.mPerDeck, placeX) || y < 6 + getDrop(room / map.mPerDeck, placeX) || x < 10 || x >= W - 10);
-									if (ride.mKind != RideKind::ZIPLINE && isSolid)
+									const bool isFree = (ride.mKind == RideKind::ZIPLINE || ride.mKind == RideKind::BARS || ride.mKind == RideKind::PARACHUTE || (ride.mKind == RideKind::LIFT && isLevel(ride)));
+									if (!isFree && isSolid)
 									{
 										// A way through the floor, the wall or the rock. Not where it begins, though
 										const Near body = findNearest(ride, placeX, placeY + (float)BODY, 0, last);
@@ -328,6 +336,8 @@ namespace n3ds
 										}
 										case RideKind::LIFT:
 										{
+											if (isLevel(ride))
+												break;
 											const Near near = findNearest(ride, placeX, placeY, 0, last);
 											const float side = std::fabs(placeX - (float)ride.mPath[0].mX);
 											if (near.mDistance > side + 0.5f && placeY > (float)ride.mPath[0].mY)
@@ -389,7 +399,7 @@ namespace n3ds
 
 			uint32 getColor(RideKind kind)
 			{
-				static const uint32 COLORS[(int)RideKind::_NUM] = { 0x50e0ff, 0xd0d0e8, 0xff7050, 0xffa0e0, 0xf0e060, 0xa0ffd0 };
+				static const uint32 COLORS[(int)RideKind::_NUM] = { 0x50e0ff, 0xd0d0e8, 0xff7050, 0xffa0e0, 0xf0e060, 0xa0ffd0, 0xc8b0ff, 0xffffff };
 				return COLORS[(int)kind % (int)RideKind::_NUM];
 			}
 
@@ -398,7 +408,7 @@ namespace n3ds
 				const Point to = ride.getEnd(back);
 				const bool isUp = (to.mY <= ride.getEnd(!back).mY);
 				const std::string place = getRoomName(to.mY / H * getMap().mPerDeck + to.mX / W);
-				static const char* const NAMES[(int)RideKind::_NUM] = { "Tube", "Lift", "Cannon", "Zip line", "Slide", "Updraft" };
+				static const char* const NAMES[(int)RideKind::_NUM] = { "Tube", "Lift", "Cannon", "Zip line", "Slide", "Updraft", "Monkey bars", "Parachute" };
 				return std::string(isUp ? "Up" : "Down") + ":  " + ((ride.mKind == RideKind::DRAFT && getMapIndex() == 6) ? "Geyser" : NAMES[(int)ride.mKind]) + " to the " + place;
 			}
 
@@ -409,6 +419,8 @@ namespace n3ds
 					kinds |= 1u << (int)ride.mKind;
 				if ((kinds >> (int)RideKind::DRAFT) & 1)
 					kinds |= (getMapIndex() == 6) ? IS_GEYSER : 0;
+				if (((kinds >> (int)RideKind::LIFT) & 1) && getMapIndex() == 0)
+					kinds |= HAS_PROPELLERS;
 				return kinds;
 			}
 
@@ -439,7 +451,12 @@ namespace n3ds
 					sprite.mLoads[0] = { ArtLoad::Type::CHARACTER_FRAME, 0x031b72, 0, 0x28ce74, 0x8900 };
 					load(CANNON, sprite, &FRAMES[3], 3);
 				}
-				if (isThere(RideKind::LIFT))
+				if (isThere(RideKind::LIFT) && (kinds & HAS_PROPELLERS))
+				{
+					// The Flying Battery's own platform, with the propeller below
+					load(PLATFORM, RomSprite { { { ArtLoad::Type::NEMESIS, 0x14c926, 0x6f20 } }, 0x0a909c, { { 0x03a742, 0x2383, 0, 0, 0, 0x100 } } }, FRAMES, 3);
+				}
+				else if (isThere(RideKind::LIFT))
 				{
 					// Launch Base's: a cup on a turning pole
 					const RomSprite sprite { { { ArtLoad::Type::NEMESIS, 0x3959de, 0x7860 } }, 0x0a929c, { { 0x22619a, 0x440d, 0, 0, 0, 0x100 } }, 0, 0, 0x0a92bc };
@@ -448,6 +465,10 @@ namespace n3ds
 				}
 				if (isThere(RideKind::TUBE))
 					load(CAPSULE, RomSprite { { { ArtLoad::Type::NEMESIS, 0x3964fc, 0x8aa0 } }, 0x0a929c, { { 0x2291a4, 0x2455, 0, 0, 0, 0x100 } } }, &FRAMES[0], 1);
+				if (isThere(RideKind::BARS))
+					load(BAR, RomSprite { { { ArtLoad::Type::NEMESIS, 0x14c926, 0x6f20 } }, 0x0a909c, { { 0x03ad8a, 0x4379, 0, 0, 0, 0x100 } }, 0, 0, 0x0a90bc }, FRAMES, 1);
+				if (isThere(RideKind::PARACHUTE))
+					load(CHUTE, RomSprite { { { ArtLoad::Type::NEMESIS, 0x14dbc0, 0x5ca0 } }, 0x0a909c, { { 0x03c78e, 0x232b, 0, 0, 0, 0x100 } } }, &FRAMES[3], 1);
 				if (isThere(RideKind::ZIPLINE))
 					load(TROLLEY, RomSprite { { { ArtLoad::Type::NEMESIS, 0x3959de, 0x7860 } }, 0x0a929c, { { 0x026930, 0x2433, 0, 0, 0, 0x100 } } }, FRAMES, 3);
 			}
@@ -471,6 +492,8 @@ namespace n3ds
 				for (std::unique_ptr<Picture>& thing : gThings)
 					thing.reset();
 			}
+
+			void drawPlatform(int x, int y, float clock, float alpha, bool flies);
 
 			void drawAir(const Ride& ride, int left, int top, float clock, float alpha, int riders, int loading)
 			{
@@ -535,8 +558,30 @@ namespace n3ds
 						break;
 					}
 
+					case RideKind::BARS:
+					{
+						// They hang from the hull above
+						const int from = ride.mPath[1].mX;
+						const int to = ride.mPath[ride.mCount - 2].mX;
+						const int ceiling = ride.mPath[1].mY / H * H - top;
+						if (gThings[BAR])
+						{
+							for (int at = from + (to - from) % 32 / 2; at <= to; at += 32)
+								draw(BAR, at - left, ceiling + gThings[BAR]->mOrigin.y - 6, alpha);
+						}
+						break;
+					}
+
 					case RideKind::LIFT:
 					{
+						if (gThings[PLATFORM])
+						{
+							if (riders == 0 && isLevel(ride))
+								drawPlatform(ride.mPath[1].mX - left, ride.mPath[1].mY - top, clock, alpha, true);
+							else if (riders == 0)
+								drawPlatform(x, floor, clock, alpha, false);
+							break;
+						}
 						const int end = ride.mPath[ride.mCount - 1].mY - top;
 						const int low = std::max(floor, end);
 						const int high = std::min(floor, end) - 66;
@@ -581,6 +626,35 @@ namespace n3ds
 					default:
 						break;
 				}
+			}
+
+			void drawPlatform(int x, int y, float clock, float alpha, bool flies)
+			{
+				const int frame = PLATFORM + (int)(clock * 30.0f) % 3;
+				if (gThings[frame])
+					draw(frame, x, y + gThings[frame]->mOrigin.y, alpha, 0, flies ? 1000 : 11);
+			}
+
+			bool drawPlatformOf(const Ride& ride, int left, int top, int x, int y, float clock, float alpha)
+			{
+				if (!gThings[PLATFORM])
+					return false;
+				if (isLevel(ride))
+				{
+					// They get on and off with a jump, so it stays next to the deck
+					const int a = std::min(ride.mPath[1].mX, ride.mPath[2].mX) - left;
+					const int b = std::max(ride.mPath[1].mX, ride.mPath[2].mX) - left;
+					drawPlatform(clamp(x, a, b), ride.mPath[1].mY - top, clock, alpha, true);
+				}
+				else
+					drawPlatform(x, y, clock, alpha, true);
+				return true;
+			}
+
+			void drawChute(int x, int floor, float alpha)
+			{
+				if (gThings[CHUTE])
+					draw(CHUTE, x, floor - 40 - CHUTE_HEIGHT + gThings[CHUTE]->mOrigin.y, alpha, 0, CHUTE_HEIGHT);
 			}
 
 			void drawLift(int x, int floor, float alpha)

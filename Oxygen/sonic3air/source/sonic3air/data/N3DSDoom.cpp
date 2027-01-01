@@ -1122,6 +1122,7 @@ namespace n3ds
 					return;
 				gOriginalMusic = current;
 				gMusicChanged = true;
+				AudioOut::instance().setLongBigArms(music == MUSIC_BIG_ARMS);
 				emulatorInterface.writeMemory8(0xffffff91, music);
 				callGameScript("chooseFittingMusic");
 				RMX_LOG_INFO("Doom: music " << rmx::hexString(music, 2) << " (instead of " << rmx::hexString(current, 2) << ")");
@@ -1133,6 +1134,8 @@ namespace n3ds
 				const uint8 current = emu().readMemory8(0xffffff91);
 				if (gMusicChanged && (current == MUSIC_BIG_ARMS || current == MUSIC_DOOMSDAY))
 					emu().writeMemory8(0xffffff91, gOriginalMusic);
+				if (gMusicChanged)
+					AudioOut::instance().setLongBigArms(false);
 				gMusicChanged = false;
 			}
 

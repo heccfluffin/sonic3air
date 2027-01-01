@@ -16,6 +16,7 @@
 	#include "wawario_smps.h"
 	#include "wawaboss_smps.h"
 	#include "wawafinal_smps.h"
+	#include "bigarms_smps.h"
 	#include "wawadoom_smps.h"
 #include "wawaraps_bin.h"
 	#include "frostpine_smps.h"
@@ -87,7 +88,7 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 			mCompressedContent.assign(meeting_smps, meeting_smps + meeting_smps_size);
 			mHasLayers = true;
 		}
-		else if (filename == L"n3ds:quiz" || filename == L"n3ds:courtyard" || filename == L"n3ds:clocktower" || filename == L"n3ds:wawamini" || filename == L"n3ds:cornered" || filename == L"n3ds:wawafinal" || filename == L"n3ds:wawadoom" || filename == L"n3ds:wawario" || filename == L"n3ds:wawaboss" || filename.compare(0, 8, L"n3ds:rap") == 0 || filename == L"n3ds:frostpine" || filename == L"n3ds:icecave" || filename == L"n3ds:chimewood" || filename == L"n3ds:musicbox" || filename == L"n3ds:pressworks" || filename == L"n3ds:hauntville" || filename == L"n3ds:ironkeep" || filename == L"n3ds:luckygrove" || filename == L"n3ds:skyline" || filename == L"n3ds:nightlight")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
+		else if (filename == L"n3ds:quiz" || filename == L"n3ds:courtyard" || filename == L"n3ds:clocktower" || filename == L"n3ds:wawamini" || filename == L"n3ds:cornered" || filename == L"n3ds:wawafinal" || filename == L"n3ds:bigarms" || filename == L"n3ds:wawadoom" || filename == L"n3ds:wawario" || filename == L"n3ds:wawaboss" || filename.compare(0, 8, L"n3ds:rap") == 0 || filename == L"n3ds:frostpine" || filename == L"n3ds:icecave" || filename == L"n3ds:chimewood" || filename == L"n3ds:musicbox" || filename == L"n3ds:pressworks" || filename == L"n3ds:hauntville" || filename == L"n3ds:ironkeep" || filename == L"n3ds:luckygrove" || filename == L"n3ds:skyline" || filename == L"n3ds:nightlight")		// The same, but they only have the addresses of their instruments, which are in the player's ROM
 		{
 			if (filename == L"n3ds:quiz")
 				mCompressedContent.assign(quiz_smps, quiz_smps + quiz_smps_size);
@@ -95,6 +96,8 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 				mCompressedContent.assign(wawario_smps, wawario_smps + wawario_smps_size);
 			else if (filename == L"n3ds:wawaboss")
 				mCompressedContent.assign(wawaboss_smps, wawaboss_smps + wawaboss_smps_size);
+			else if (filename == L"n3ds:bigarms")
+				mCompressedContent.assign(bigarms_smps, bigarms_smps + bigarms_smps_size);
 			else if (filename == L"n3ds:wawafinal")
 				mCompressedContent.assign(wawafinal_smps, wawafinal_smps + wawafinal_smps_size);
 			else if (filename == L"n3ds:wawadoom")
@@ -146,6 +149,36 @@ bool EmulationAudioSource::initWithCustomContent(uint8 soundId, const std::wstri
 				if (address + VOICE_SIZE <= 0x400000)
 					memcpy(voice, EmulatorInterface::instance().getRom() + address, VOICE_SIZE);
 				k += VOICE_SIZE - 1;
+			}
+			if (filename == L"n3ds:bigarms")
+			{
+				// This one continues a song of the game: "JOIN", where that is in the ROM, where it belongs and its size, then from where in there each track jumps to where
+				static const char JOIN[] = { 'J', 'O', 'I', 'N' };
+				const auto it = std::find_end(mCompressedContent.begin(), mCompressedContent.end(), JOIN, JOIN + 4);
+				const size_t position = (size_t)(it - mCompressedContent.begin());
+				if (position + 12 <= mCompressedContent.size())
+				{
+					const std::vector<uint8> join(it + 4, mCompressedContent.end());
+					const uint32 address = (uint32)join[0] << 16 | (uint32)join[1] << 8 | join[2];
+					const size_t target = (size_t)join[3] << 8 | join[4];
+					const size_t size = (size_t)join[5] << 8 | join[6];
+					if (position <= target && target + size <= 0x8000 && address + size <= 0x400000)
+					{
+						mCompressedContent.resize(position);
+						mCompressedContent.resize(0x8000, 0);
+						memcpy(&mCompressedContent[target], EmulatorInterface::instance().getRom() + address, size);
+						for (size_t k = 8; k + 4 <= join.size() && k < 8 + (size_t)join[7] * 4; k += 4)
+						{
+							const size_t jump = (size_t)join[k] << 8 | join[k + 1];
+							if (jump + 3 <= mCompressedContent.size())
+							{
+								mCompressedContent[jump] = 0xf6;
+								mCompressedContent[jump + 1] = join[k + 2];
+								mCompressedContent[jump + 2] = join[k + 3];
+							}
+						}
+					}
+				}
 			}
 		}
 		else

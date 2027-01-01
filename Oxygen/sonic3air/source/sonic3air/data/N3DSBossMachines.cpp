@@ -2726,9 +2726,9 @@ namespace n3ds
 
 		bool playSong(Kind kind)
 		{
-			if (kind != Kind::CIRCUS)
+			if (kind != Kind::CIRCUS && kind != Kind::ARMS)
 				return false;
-			const uint64 key = AudioOut::instance().prepareWawarioMiniBossMusic();
+			const uint64 key = (kind == Kind::ARMS) ? AudioOut::instance().prepareBigArmsMusic() : AudioOut::instance().prepareWawarioMiniBossMusic();
 			if (key == 0)
 				return false;
 			AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);

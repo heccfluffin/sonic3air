@@ -109,6 +109,8 @@ bool AudioPlayer::playAudio(uint64 sfxId, int contextId)
 #if defined(PLATFORM_3DS)
 	if (mReplacementSfxId != 0 && sfxId == mReplacedSfxId)
 		sfxId = mReplacementSfxId;
+	if (mLongerSfxId != 0 && sfxId == mExtendedSfxId)
+		sfxId = mLongerSfxId;
 #endif
 	PlayingSound* playingSound = playAudioInternal(mAudioCollection.getSourceRegistration(sfxId), contextId);
 	return (nullptr != playingSound);
@@ -119,6 +121,8 @@ bool AudioPlayer::playAudio(uint64 sfxId, int contextId, int channelId)
 #if defined(PLATFORM_3DS)
 	if (mReplacementSfxId != 0 && sfxId == mReplacedSfxId)
 		sfxId = mReplacementSfxId;
+	if (mLongerSfxId != 0 && sfxId == mExtendedSfxId)
+		sfxId = mLongerSfxId;
 #endif
 	PlayingSound* playingSound = playAudioInternal(mAudioCollection.getSourceRegistration(sfxId), channelId, contextId);
 	return (nullptr != playingSound);
@@ -293,6 +297,8 @@ bool AudioPlayer::isPlayingSfxId(uint64 sfxId, AudioReference* outAudioRef) cons
 #if defined(PLATFORM_3DS)
 	if (mReplacementSfxId != 0 && sfxId == mReplacedSfxId)
 		sfxId = mReplacementSfxId;
+	if (mLongerSfxId != 0 && sfxId == mExtendedSfxId)
+		sfxId = mLongerSfxId;
 #endif
 	for (const PlayingSound& playingSound : mPlayingSounds)
 	{

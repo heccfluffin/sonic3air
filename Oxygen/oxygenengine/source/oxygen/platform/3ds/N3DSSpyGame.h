@@ -82,6 +82,8 @@ namespace n3ds
 			ZIPLINE,
 			SLIDE,				// Down, and never back
 			DRAFT,				// A fan below, or a geyser
+			BARS,				// Hand over hand below the airship
+			PARACHUTE,			// Down, and never back
 			_NUM
 		};
 		struct Point { int mX, mY; };				// In the whole place, where the feet are
@@ -165,6 +167,9 @@ namespace n3ds
 		static const int NUM_MAPS = 8;
 		static const int FIRST_BIG_MAP = 4;
 		static const int HUGE_MAP = 7;
+		static const int NUM_STARTS = 6;
+		static const int START_TICKS = 8 * TICKS;		// To choose where
+		int getStart(int which);				// On some maps, everybody chooses one of three of these rooms to start in. -1: not on this one
 		static const int OPEN_MAPS = 8;			// The ones after that aren't finished yet
 		const Map& getMap(int index);
 		const Map& getMap();					// Of the round that's being played
@@ -627,6 +632,10 @@ namespace n3ds
 			bool mIsSpy = false;
 			bool mIsOut = false;		// Locked in a capsule, or thrown off the ship: goes on as a Flicky
 			bool mWasThrown = false;
+			int8_t mStarts[3] = { 0, 0, 0 };	// Rooms to choose from at the start
+			int8_t mStart = 0;			// Which one of those
+			bool mHasStart = true;		// It's decided
+			int8_t mStartMove = 0;
 			float mX = 0.0f;
 			float mY = 0.0f;			// The feet
 			float mSpeedX = 0.0f;
@@ -758,7 +767,7 @@ namespace n3ds
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
 		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED, LEVER,
 			RIDE, RIDE_ENDS, ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED, VISIT, VISITED, VISITOR_LEAVES, LAUNCHED,
-			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS, RAP, BOOED, VERDICT, RAP_ENDS, JOB_HALF, PREY, GUESSED };
+			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS, RAP, BOOED, VERDICT, RAP_ENDS, JOB_HALF, PREY, GUESSED, STARTED };
 		struct EventInfo { Event mEvent; int mWho; };
 		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS, JESTER, GLITCH, LOVERS, ALL_FOUND, STILL_HIDDEN, _NUM };
 
@@ -821,6 +830,7 @@ namespace n3ds
 			Role mWanted = Role::NONE;	// Of the first one, if there's only one human
 			int mMap = 0;
 			uint32_t mSeed = 1;
+			bool mChoosesStart = false;	// Humans, too, if the map has several places to start from
 		};
 
 		// What humans do besides walking around. With several consoles, it has to happen in the same tick on all of them
@@ -914,6 +924,7 @@ namespace n3ds
 		#ifdef N3DS_HOST_TEST
 			Player& editPlayer(int index)				{ return mPlayers[index]; }
 		#endif
+			int getStartTicks() const	{ return mStartTicks; }
 			int rateReply(int of, const Line& line, Say reply) const;		// How well it answers that, from 0 on. What can be proven, and what's got to do with it, comes first
 			std::vector<Say> getReplies(int of, const Line& line) const;	// Those comebacks that make sense after what the two of them have said so far
 			std::vector<Say> getConclusions(int of, int who) const;		// What fits together
@@ -1233,6 +1244,9 @@ namespace n3ds
 			void setPhase(Phase phase);
 			void addEvent(Event event, int who = -1);
 			void placeEveryone();
+			void offerStarts();
+			void placeAtStart(int index);
+			void updateStarts(const Input* inputs);
 
 			void updatePlaying(const Input* inputs);
 			void startHunt();
@@ -1481,6 +1495,7 @@ namespace n3ds
 			int mCaller = -1;
 			int mMeetingPlace = -1;
 			uint32_t mMeetingTick = 0;
+			int mStartTicks = 0;			// As long as that, everybody chooses where to start
 			uint32_t mWorkTick = 0;			// When everybody went back to work
 			std::vector<Line> mLines;
 			int mSilence = 0;

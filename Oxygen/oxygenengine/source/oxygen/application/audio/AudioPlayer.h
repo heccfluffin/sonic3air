@@ -53,6 +53,7 @@ public:
 
 	// Whenever the first one is meant to be played, it's the second one instead. Zero ends that
 	void setReplacement(uint64 sfxId, uint64 replacement)  { mReplacedSfxId = sfxId; mReplacementSfxId = replacement; }
+	void setLongerVersion(uint64 sfxId, uint64 longer)	  { mExtendedSfxId = sfxId; mLongerSfxId = longer; }		// The same, next to the other one
 #endif
 	bool getAudioRefByChannel(int channelId, AudioReference& outAudioRef) const;
 	bool getAudioRefByContext(int contextId, AudioReference& outAudioRef) const;
@@ -202,6 +203,8 @@ private:
 	bool mKeepingSounds = false;
 	uint64 mReplacedSfxId = 0;
 	uint64 mReplacementSfxId = 0;
+	uint64 mExtendedSfxId = 0;
+	uint64 mLongerSfxId = 0;
 	size_t mMemoryLimit = 5 * 1024 * 1024;
 	int mMemoryCheck = 0;
 	int mKeptSoundsCount = 0;

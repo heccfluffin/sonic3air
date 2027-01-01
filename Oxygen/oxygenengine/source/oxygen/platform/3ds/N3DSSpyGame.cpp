@@ -197,7 +197,7 @@ namespace n3ds
 		{
 			float getRideSpeed(RideKind kind)
 			{
-				static const float SPEEDS[(int)RideKind::_NUM] = { 7.5f, 1.8f, 7.0f, 4.2f, 5.0f, 2.8f };
+				static const float SPEEDS[(int)RideKind::_NUM] = { 7.5f, 1.8f, 7.0f, 4.2f, 5.0f, 2.8f, 2.8f, 2.2f };
 				return SPEEDS[(int)kind % (int)RideKind::_NUM];
 			}
 			float getPart(const Ride& ride, int k)
@@ -1849,6 +1849,78 @@ namespace n3ds
 				player.mToRight = (offset < 0);
 				++place;
 			}
+			offerStarts();
+		}
+
+		// ----- Where to start, idea by heccfluffin: as on a big airship, everybody comes aboard somewhere else -----
+
+		void Game::offerStarts()
+		{
+			mStartTicks = 0;
+			if (mSetup.mIsHunt || getStart(0) < 0 || !(mSetup.mChoosesStart || mSetup.mAllBots))
+				return;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				Player& player = mPlayers[k];
+				if (player.mIsOut)
+					continue;
+				int8_t rooms[NUM_STARTS];
+				for (int i = 0; i < NUM_STARTS; ++i)
+					rooms[i] = (int8_t)getStart(i);
+				for (int i = 0; i < 3; ++i)
+				{
+					std::swap(rooms[i], rooms[i + (int)random((uint32_t)(NUM_STARTS - i))]);
+					player.mStarts[i] = rooms[i];
+				}
+				std::sort(player.mStarts, player.mStarts + 3, [](int a, int b)  { return a % getMap().mPerDeck < b % getMap().mPerDeck; });		// As they are on the map
+				player.mStart = (int8_t)random(3);
+				player.mStartMove = 0;
+				player.mHasStart = !player.mIsHuman;
+				placeAtStart(k);
+				if (player.mIsHuman)
+					mStartTicks = START_TICKS;
+			}
+		}
+
+		void Game::placeAtStart(int index)
+		{
+			Player& player = mPlayers[index];
+			const int room = player.mStarts[player.mStart];
+			player.mX = (float)(room % getMap().mPerDeck * ROOM_WIDTH + ROOM_WIDTH / 2 + ((index * 7) % 9 - 4) * 15);
+			player.mY = (float)getFloor(room / getMap().mPerDeck, player.mX);
+			player.mToRight = (index & 1) != 0;
+		}
+
+		void Game::updateStarts(const Input* inputs)
+		{
+			bool all = true;
+			for (int k = 0; k < getNumPlayers(); ++k)
+			{
+				Player& player = mPlayers[k];
+				if (player.mIsOut || !player.mIsHuman || player.mHasStart)
+					continue;
+				const Input& input = inputs[k];
+				const int8_t move = (int8_t)((input.mMove > 0) ? 1 : (input.mMove < 0) ? -1 : 0);
+				if (move != 0 && move != player.mStartMove)
+				{
+					player.mStart = (int8_t)((player.mStart + 3 + move) % 3);
+					placeAtStart(k);
+				}
+				player.mStartMove = move;
+				if ((input.mJump || input.mUse) && mStartTicks < START_TICKS - 20)
+					player.mHasStart = true;
+				else
+					all = false;
+			}
+			mStartTicks = all ? std::min(mStartTicks - 1, 24) : (mStartTicks - 1);
+			if (mStartTicks <= 0)
+			{
+				mStartTicks = 0;
+				for (Player& player : mPlayers)
+					player.mHasStart = true;
+				mWorkTick = mTick;
+				addEvent(Event::STARTED);
+			}
 		}
 
 		int Game::countActive(bool spies) const
@@ -2270,6 +2342,11 @@ namespace n3ds
 
 		void Game::updatePlaying(const Input* inputs)
 		{
+			if (mStartTicks > 0)
+			{
+				updateStarts(inputs);
+				return;
+			}
 			if (mPhaseTicks % TICKS == 0)
 			{
 				checkEnding();
@@ -5353,6 +5430,8 @@ namespace n3ds
 			// They could come from another console, so anything's possible
 			if (index < 0 || index >= getNumPlayers() || !mPlayers[index].mIsHuman)
 				return;
+			if (mStartTicks > 0 && command.mKind != Command::LEAVE)
+				return;
 			const bool hasWho = (command.mWho >= 0 && command.mWho < getNumPlayers());
 			switch (command.mKind)
 			{
@@ -6211,7 +6290,7 @@ namespace n3ds
 				const int neighbor = (place % getMap().mPerDeck == 0) ? (place + 1) : (place % getMap().mPerDeck == getMap().mPerDeck - 1) ? (place - 1) : (place + ((random(2) == 0) ? 1 : -1));
 				place = (random(3) == 0 || !getMap().hasRoom(neighbor)) ? randomRoom() : neighbor;
 				while (place == mMeetingPlace || !getMap().hasRoom(place))
-					place = (place + getMap().mPerDeck) % getMap().getNumRooms();
+					place = (place + 1) % getMap().getNumRooms();		// Not by decks: on some maps there's just one room in a column
 			}
 
 			// Whom they'd accuse. A spy goes along with the others, and never accuses their own kind

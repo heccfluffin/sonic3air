@@ -302,6 +302,7 @@ namespace n3ds
 		static const uint8_t SNOW_MUSIC = 0x20;		// It gets the number of a song that only the Competition mode has, and that one is replaced while the act is there
 		static const int FIRST_LOOSE_SONG = 4;		// Of the ones made for this port: up to there, each belongs to an act of the zones below
 		static const int NUM_OWN_SONGS = 13;		// After the loose ones, there's one that's only for the radio, and the last two belong to the castle
+		static const int BIG_ARMS_SONG = 100;		// Not in any act either, but the radio has it
 		static const int NUM_LOOSE_SONGS = 6;
 		static const int CASTLE_SONG = 11;
 		static const int SNOW_ZONE = 8;				// Frostpine: IceCap's hills, but everything on them is new. A forest, then a cave

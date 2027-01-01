@@ -30,85 +30,108 @@ namespace n3ds
 			constexpr int down(int deck, int y)  { return deck * DECK_HEIGHT + y; }
 			#define LIST(array) { array, (int)(sizeof(array) / sizeof(array[0])) }
 
-			// The one it began with: Robotnik's airship, with two long decks
+			// Robotnik's airship: a long hull, two towers on top with nothing but air in between, and two gondolas below. Idea by heccfluffin
 
 			const Room SHIP_ROOMS[] =
 			{
-				{ "Sun Garden", "in", true, Ground::PLAIN },
-				{ "Las Eggas", "in", false, Ground::PLAIN },
-				{ "Dining Hall", "in", true, Ground::PLAIN },
-				{ "Sky Deck", "on", true, Ground::PLAIN },
-				{ "Palace Pool", "at", true, Ground::PLAIN },
-				{ "Bridge", "on", true, Ground::PLAIN },
-				{ "Boiler Room", "in", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Radio Room", "in", true, Ground::PLAIN },
+				{ "Egg Vault", "in", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Meeting Room", "in", true, Ground::PLAIN },
+				{ "Archive", "in", true, Ground::PLAIN },
+				{ "Sun Deck", "on", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Cockpit", "in", true, Ground::PLAIN },
+				{ "Armory", "in", true, Ground::PLAIN },
 				{ "Engine Room", "in", true, Ground::PLAIN },
-				{ "Cargo Hold", "in", true, Ground::PLAIN },
-				{ "Ice Box", "in", true, Ground::ICE },
-				{ "Mushroom Cellar", "in", true, Ground::PLAIN },
-				{ "Security Room", "in", true, Ground::PLAIN }
+				{ "Grand Hall", "in", true, Ground::PLAIN },
+				{ "Steam Room", "in", true, Ground::PLAIN },
+				{ "Lounge", "in", true, Ground::PLAIN },
+				{ "Cargo Bay", "in", true, Ground::PLAIN },
+				{ "Tail Deck", "on", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Viewing Deck", "on", true, Ground::PLAIN },
+				{ "Galley", "in", true, Ground::PLAIN },
+				{ "Brig", "in", true, Ground::PLAIN },
+				{ nullptr, nullptr, false, Ground::PLAIN },
+				{ "Security Room", "in", true, Ground::PLAIN },
+				{ "Fuse Room", "in", true, Ground::PLAIN },
+				{ "Sick Bay", "in", true, Ground::PLAIN }
 			};
 			const Platform SHIP_PLATFORMS[] =
 			{
-				{ 0, 56, 96, 84, true },
-				{ 0, 250, 112, 80, true },
-				{ 1, 92, 84, 52, true },
-				{ 1, 190, 84, 84, true },
-				{ 1, 270, 84, 60, true },
-				{ 2, 18, 104, 80, true },
-				{ 2, 296, 104, 80, true },
-				{ 3, 236, 128, 78, false },
-				{ 4, 38, 28, 39, false },
-				{ 4, 118, 28, 71, false },
-				{ 4, 220, 128, 84, true },
-				{ 5, 46, 136, 80, true },
-				{ 6, 84, 96, 80, true },
-				{ 6, 240, 128, 84, true },
-				{ 7, 240, 128, 82, false },
-				{ 8, 104, 128, 88, false },
-				{ 8, 242, 67, 103, false },
-				{ 8, 259, 33, 71, false },
-				{ 9, 34, 128, 86, true },
-				{ 9, 177, 56, 70, true },
-				{ 10, 287, 84, 90, true },
-				{ 11, 178, 112, 80, true },
-				{ 11, 41, 56, 76, true }
+				{ 11, 302, 96, 84, true },
+				{ 12, 178, 96, 84, true },
+				{ 10, 226, 96, 84, true },
+				{ 18, 38, 96, 84, true },
+				{ 9, 118, 96, 84, true },
+				{ 1, 242, 96, 84, true }
 			};
 			const Shaft SHIP_SHAFTS[] =
 			{
-				{ 1, at(0, 40),	 at(0, 90) },		// Boiler Room to the Sun Garden
-				{ 1, at(2, 40),	 at(2, 90) },		// Cargo Hold to the Dining Hall
-				{ 1, at(3, 380), at(3, 330) },		// Ice Box to the Sky Deck
-				{ 1, at(5, 376), at(5, 326) }		// Vault to the Bridge
+				{ 1, at(1, 60), at(1, 110) },
+				{ 1, at(4, 356), at(4, 300) },
+				{ 2, at(1, 356), at(1, 300) },
+				{ 2, at(3, 60), at(3, 110) },
+				{ 2, at(5, 200), at(5, 250) },
+				{ 1, at(5, 356), at(5, 300) },
+				{ 2, at(7, 346), at(7, 390) }
 			};
 			const Station SHIP_STATIONS[] =
 			{
-				{ 3, at(3, 150),  FLOOR_Y, Work::PUMP,	  "Pump up the balloon" },
-				{ 3, at(3, 300),  78,	   Work::FEED,	  "Feed the Flickies" },
-				{ 5, at(5, 114),  80,	   Work::STEER,	  "Set the course" },
-				{ 5, at(5, 212),  FLOOR_Y, Work::PHONE,	  "Answer the phone" },
-				{ 1, at(1, 130),  FLOOR_Y, Work::REELS,	  "Try the slot machine" },
-				{ 1, at(1, 312),  60,	   Work::BULBS,	  "Change the light bulbs" },
-				{ 0, at(0, 200),  FLOOR_Y, Work::WATER,	  "Water the palm trees" },
-				{ 9, at(3, 118),  86,	   Work::CUT,	  "Cut the ice cream" },
-				{ 10, at(4, 240), FLOOR_Y, Work::BELLOWS, "Air the cellar" },
-				{ 2, at(2, 352),  FLOOR_Y, Work::WIPE,	  "Do the dishes" },
-				{ 8, at(2, 220),  FLOOR_Y, Work::SORT,	  "Sort the parcels" },
-				{ 4, at(4, 190),  FLOOR_Y, Work::MIX,	  "Test the water" },
-				{ 7, at(1, 200),  FLOOR_Y, Work::BOLTS,	  "Tighten the bolts" },
-				{ 7, at(1, 310),  82,	   Work::OIL,	  "Oil the engine" },
-				{ 11, at(5, 242), 80,	   Work::DIAL,	  "Open the safe" },
-				{ 6, at(0, 210),  FLOOR_Y, Work::STIR,	  "Stir the lava" },
-				{ 0, at(0, 290), FLOOR_Y, Work::LOAD, "Load the data" },
-				{ 5, at(5, 274), FLOOR_Y, Work::LOAD, "Load the data" },
-				{ 8, at(2, 120), FLOOR_Y, Work::LOAD, "Load the data" },
-				{ 10, at(4, 130), FLOOR_Y, Work::LOAD, "Load the data" }
+				{ 6, at(6, 294), FLOOR_Y, Work::PUMP, "Pump up the balloon" },
+				{ 17, at(1, 250), FLOOR_Y, Work::FEED, "Feed the Flickies" },
+				{ 8, at(0, 44), FLOOR_Y, Work::STEER, "Set the course" },
+				{ 1, at(1, 244), FLOOR_Y, Work::PHONE, "Answer the phone" },
+				{ 13, at(5, 36), FLOOR_Y, Work::REELS, "Try the slot machine" },
+				{ 11, at(3, 350), 84, Work::BULBS, "Change the light bulbs" },
+				{ 15, at(7, 212), FLOOR_Y, Work::WATER, "Water the palm tree" },
+				{ 18, at(2, 58), FLOOR_Y, Work::CUT, "Cut the ice cream" },
+				{ 12, at(4, 268), FLOOR_Y, Work::BELLOWS, "Let the steam out" },
+				{ 11, at(3, 186), FLOOR_Y, Work::WIPE, "Polish Robotnik's picture" },
+				{ 14, at(6, 268), FLOOR_Y, Work::SORT, "Sort the parcels" },
+				{ 12, at(4, 226), 84, Work::MIX, "Get the water right" },
+				{ 15, at(7, 36), FLOOR_Y, Work::BOLTS, "Tighten the propeller" },
+				{ 10, at(2, 274), 84, Work::OIL, "Oil the engine" },
+				{ 2, at(2, 54), FLOOR_Y, Work::DIAL, "Open the vault" },
+				{ 18, at(2, 86), 84, Work::STIR, "Stir the soup" },
+				{ 19, at(3, 118), FLOOR_Y, Work::CARD, "Show the pass" },
+				{ 22, at(6, 40), FLOOR_Y, Work::WIRES, "Connect the cables" },
+				{ 9, at(1, 166), 84, Work::SHOOT, "Test the cannons" },
+				{ 5, at(5, 156), FLOOR_Y, Work::CODE, "Enter the code" },
+				{ 1, at(1, 290), 84, Work::ANTENNA, "Point the antenna" },
+				{ 13, at(5, 304), FLOOR_Y, Work::TUNE, "Repeat the tune" },
+				{ 14, at(6, 136), FLOOR_Y, Work::WEIGH, "Weigh the cargo" },
+				{ 23, at(7, 272), FLOOR_Y, Work::MARBLE, "Guide the marble" },
+				{ 9, at(1, 168), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 8, at(0, 206), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 5, at(5, 248), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 21, at(5, 124), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 10, at(2, 234), FLOOR_Y, Work::LOAD, "Load the data" },
+				{ 17, at(1, 42), FLOOR_Y, Work::LOAD, "Load the data" }
 			};
 			const Vent SHIP_VENTS[] =
 			{
-				// Three ways through the ship, with three rooms each
-				{ 1, at(1, 380), 1 },  { 8, at(2, 330), 2 }, { 4, at(4, 330), 0 },
-				{ 7, at(1, 60), 4 },   { 3, at(3, 60), 5 },	 { 11, at(5, 60), 3 },
-				{ 0, at(0, 370), 7 },  { 10, at(4, 340), 8 }, { 9, at(3, 262), 6 }
+				{ 8, at(0, 374), 1 },
+				{ 17, at(1, 146), 2 },
+				{ 10, at(2, 36), 0 },
+				{ 2, at(2, 300), 4 },
+				{ 11, at(3, 312), 5 },
+				{ 18, at(2, 380), 3 },
+				{ 12, at(4, 178), 7 },
+				{ 21, at(5, 260), 8 },
+				{ 5, at(5, 202), 6 },
+				{ 14, at(6, 330), 10 },
+				{ 22, at(6, 380), 11 },
+				{ 15, at(7, 272), 9 }
+			};
+			const Ride SHIP_RIDES[] =
+			{
+				{ RideKind::LIFT, true, 4, { { at(2, 390), down(0, FLOOR_Y) }, { at(3, 36), down(0, 100) }, { at(3, 380), down(0, 100) }, { at(4, 26), down(0, FLOOR_Y) } } },
+				{ RideKind::BARS, true, 4, { { at(3, 388), down(2, FLOOR_Y) }, { at(4, 22), down(2, 92) }, { at(4, 394), down(2, 92) }, { at(5, 28), down(2, FLOOR_Y) } } },
+				{ RideKind::LIFT, true, 2, { { at(6, 200), down(2, FLOOR_Y) }, { at(6, 200), down(0, FLOOR_Y) } } },
+				{ RideKind::PARACHUTE, false, 4, { { at(6, 386), down(0, FLOOR_Y) }, { at(7, 14), down(0, 60) }, { at(7, 60), down(0, 30) }, { at(7, 150), down(1, FLOOR_Y) } } }
 			};
 
 			// Three decks in the snow, with tracks to read and floors to slide on
@@ -739,33 +762,10 @@ namespace n3ds
 			};
 
 			// The ground's height, where it isn't flat, and the ceiling's. It's flat wherever something stands, and low where a ride ends
-			const Hill SHIP_HILLS[] =
-			{
-				{ 0, 0, 0 }, { 0, 120, 0 }, { 0, 176, 24 }, { 0, 224, 24 }, { 0, 283, 4 }, { 0, 344, 20 }, { 0, 396, 20 }, { 0, 441, 0 },
-				{ 0, 522, 24 }, { 0, 570, 24 }, { 0, 621, 0 }, { 0, 706, 24 }, { 0, 770, 0 }, { 0, 1122, 0 }, { 0, 1160, 12 }, { 0, 1208, 12 },
-				{ 0, 1282, 0 }, { 0, 1334, 0 }, { 0, 1374, 16 }, { 0, 1422, 16 }, { 0, 1469, 0 }, { 0, 1658, 0 }, { 0, 1700, 4 }, { 0, 1748, 4 },
-				{ 0, 1830, 20 }, { 0, 1878, 20 }, { 0, 1968, 0 }, { 0, 2495, 0 }, { 1, 0, 0 }, { 1, 70, 0 }, { 1, 101, 16 }, { 1, 186, 0 },
-				{ 1, 234, 0 }, { 1, 306, 24 }, { 1, 354, 24 }, { 1, 387, 4 }, { 1, 450, 16 }, { 1, 502, 16 }, { 1, 592, 0 }, { 1, 640, 0 },
-				{ 1, 753, 20 }, { 1, 842, 0 }, { 1, 902, 0 }, { 1, 938, 20 }, { 1, 954, 20 }, { 1, 1028, 0 }, { 1, 1188, 0 }, { 1, 1254, 20 },
-				{ 1, 1261, 20 }, { 1, 1330, 4 }, { 1, 1387, 20 }, { 1, 1419, 20 }, { 1, 1484, 24 }, { 1, 1536, 24 }, { 1, 1598, 0 }, { 1, 1658, 0 },
-				{ 1, 1700, 20 }, { 1, 1748, 20 }, { 1, 1802, 0 }, { 1, 1880, 20 }, { 1, 1928, 20 }, { 1, 1978, 0 }, { 1, 2292, 0 }, { 1, 2341, 24 },
-				{ 1, 2426, 0 }, { 1, 2495, 0 }
-			};
-			const Hill SHIP_ROOFS[] =
-			{
-				{ 0, 0, 0 }, { 0, 50, 0 }, { 0, 156, 12 }, { 0, 214, 0 }, { 0, 272, 0 }, { 0, 361, 12 }, { 0, 433, 0 }, { 0, 778, 0 },
-				{ 0, 856, 4 }, { 0, 913, 12 }, { 0, 1017, 4 }, { 0, 1128, 8 }, { 0, 1138, 8 }, { 0, 1216, 12 }, { 0, 1291, 4 }, { 0, 1345, 4 },
-				{ 0, 1464, 12 }, { 0, 1543, 4 }, { 0, 1578, 4 }, { 0, 1671, 0 }, { 0, 1707, 0 }, { 0, 1824, 4 }, { 0, 1928, 12 }, { 0, 2009, 0 },
-				{ 0, 2021, 0 }, { 0, 2091, 12 }, { 0, 2127, 12 }, { 0, 2175, 0 }, { 0, 2229, 12 }, { 0, 2349, 0 }, { 0, 2495, 0 }, { 1, 0, 0 },
-				{ 1, 214, 0 }, { 1, 287, 12 }, { 1, 384, 4 }, { 1, 493, 8 }, { 1, 601, 12 }, { 1, 652, 0 }, { 1, 942, 0 }, { 1, 1020, 8 },
-				{ 1, 1093, 4 }, { 1, 1199, 0 }, { 1, 1299, 8 }, { 1, 1353, 8 }, { 1, 1414, 0 }, { 1, 1689, 0 }, { 1, 1772, 12 }, { 1, 1833, 0 },
-				{ 1, 1900, 0 }, { 1, 1955, 12 }, { 1, 2064, 0 }, { 1, 2141, 12 }, { 1, 2151, 12 }, { 1, 2268, 0 }, { 1, 2495, 0 }
-			};
-			const Hill SHIP_LIFTS[] =
-			{
-				{ 0, 0, 40 }, { 0, 392, 40 }, { 0, 454, 12 }, { 0, 1236, 12 }, { 0, 1286, 0 }, { 0, 1650, 0 }, { 0, 1698, 26 }, { 0, 2026, 26 },
-				{ 0, 2118, 70 }
-			};
+			// It's a ship: every deck is as flat as Robotnik's jokes
+			const Hill SHIP_HILLS[] =	{ { 0, 0, 0 } };
+			const Hill SHIP_ROOFS[] =	{ { 0, 0, 0 } };
+			const Hill SHIP_LIFTS[] =	{ { 0, 0, 0 } };
 			const Hill ICE_HILLS[] =
 			{
 				{ 0, 0, 0 }, { 0, 120, 0 }, { 0, 174, 16 }, { 0, 226, 16 }, { 0, 295, 0 }, { 0, 357, 12 }, { 0, 452, 4 }, { 0, 500, 4 },
@@ -1159,11 +1159,11 @@ namespace n3ds
 			{
 				{
 					"Egg Carrier",
-					"Two long decks above the clouds",
-					2, 6, SHIP_ROOMS, LIST(SHIP_PLATFORMS), LIST(SHIP_SHAFTS), LIST(SHIP_STATIONS), LIST(SHIP_VENTS), { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, LIST(SHIP_HILLS), LIST(SHIP_ROOFS), LIST(SHIP_LIFTS), 0xfc6,
-					2, at(2, 208),
-					{ 5, 6, 10 }, { at(5, 60), at(0, 330), at(4, 60) }, 4, at(4, 60),
-					1.0f, 2,
+					"One huge airship. Choose where you start!",
+					3, 8, SHIP_ROOMS, LIST(SHIP_PLATFORMS), LIST(SHIP_SHAFTS), LIST(SHIP_STATIONS), LIST(SHIP_VENTS), { nullptr, 0 }, { nullptr, 0 }, LIST(SHIP_RIDES), LIST(SHIP_HILLS), LIST(SHIP_ROOFS), LIST(SHIP_LIFTS), 0xec7f36,
+					4, at(4, 208),
+					{ 22, 10, 1 }, { at(6, 292), at(2, 370), at(1, 380) }, 23, at(7, 36),
+					1.0f, 3,
 					"ship", "engine",
 					"All the work is done, and the ship arrives in one piece!",
 					"Everything's broken! The ship turns around, to the Death Egg...",
@@ -1256,7 +1256,7 @@ namespace n3ds
 			};
 			const Lookout LOOKOUTS[NUM_MAPS] =
 			{
-				{ 11, at(5, 150),	5, at(5, 345),	{ 0, 2, 7, 8 } },
+				{ 21, at(5, 330),	6, at(6, 52),	{ 4, 9, 11, 14 } },
 				{ 11, at(3, 64),	1, at(1, 304),	{ 2, 5, 8, 10 } },
 				{ 7, at(1, 352),	0, at(0, 80),	{ 3, 4, 6, 10 } },
 				{ 1, at(1, 132),	0, at(0, 80),	{ 3, 4, 5, 7 } },
@@ -1421,6 +1421,12 @@ namespace n3ds
 					useMap((int)(mCurrent - MAPS));
 				return heights[std::max(0, std::min(deck, DECKS - 1))][std::max(0, std::min((int)x, MOST_WIDTH - 1))];
 			}
+		}
+
+		int getStart(int which)
+		{
+			static const int8_t SHIP_STARTS[NUM_STARTS] = { 1, 5, 9, 10, 13, 18 };
+			return (mCurrent == &MAPS[0] && which >= 0 && which < NUM_STARTS) ? SHIP_STARTS[which] : -1;
 		}
 
 		const Map& getMap(int index)	{ return MAPS[(unsigned)index % NUM_MAPS]; }

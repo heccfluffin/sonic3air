@@ -47,6 +47,8 @@ public:
 	uint64 prepareCorneredMusic();		// The same, when everybody accuses the same one
 	uint64 prepareWawarioMusic();		// Oh no
 	uint64 prepareWawarioBossMusic();		// He's the boss now
+	uint64 prepareBigArmsMusic();		// 0 if the player has another song in that place, from a mod or the remastered ones
+	void setLongBigArms(bool enable);
 	uint64 prepareWawarioFinalMusic();
 	uint64 prepareWawarioMiniBossMusic();		// Even the last one
 	uint64 prepareWawarioDoomsdayMusic();	// And up in space

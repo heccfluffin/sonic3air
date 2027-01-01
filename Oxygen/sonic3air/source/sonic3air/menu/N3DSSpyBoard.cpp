@@ -443,7 +443,7 @@ namespace n3ds
 					continue;						// It's only a thing!
 				if (k == mMe || look == mMe || player.mIsOut || isShown[look])
 					continue;
-				if (mGame->canSee(mMe, k) || mGame->getPlayer(mMe).mTracks == k)
+				if ((mGame->canSee(mMe, k) && mGame->getStartTicks() <= 0) || mGame->getPlayer(mMe).mTracks == k)
 				{
 					Face face;
 					face.mWho = look;
@@ -1064,7 +1064,7 @@ namespace n3ds
 			for (const Ride& ride : getMap().mRides)
 			{
 				// A line in its own color, with an arrow if there's no way back
-				static const uint32 COLORS[(int)RideKind::_NUM] = { 0x50e0ff, 0xd0d0e8, 0xff7050, 0xffa0e0, 0xf0e060, 0xa0ffd0 };
+				static const uint32 COLORS[(int)RideKind::_NUM] = { 0x50e0ff, 0xd0d0e8, 0xff7050, 0xffa0e0, 0xf0e060, 0xa0ffd0, 0xc8b0ff, 0xffffff };
 				const uint32 color = rgb(COLORS[(int)ride.mKind]);
 				const auto place = [&](const Point& point)  { return Vec2i(toMapX((float)point.mX), toMapY((float)point.mX, (float)point.mY)); };
 				for (int k = 0; k + 1 < ride.mCount; ++k)

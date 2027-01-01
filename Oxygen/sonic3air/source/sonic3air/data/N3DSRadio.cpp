@@ -17,6 +17,7 @@
 #include "oxygen/application/Application.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
+#include "oxygen/platform/3ds/N3DSMadeAct.h"
 #include "oxygen/simulation/CodeExec.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 #include "oxygen/simulation/Simulation.h"
@@ -74,6 +75,7 @@ namespace n3ds
 				{ "Lucky Grove",		0x20, "The house always wins. I AM the house.", 7 },
 				{ "Skyline",			0x20, "One day, every one of these lights will be mine.", 8 },
 				{ "Sweet Mountain",		0x20, "Who put frosting on my antenna?! ...Mmh. Carry on.", 9 },
+				{ "Big Arms, longer",	0x20, "The same song, but it doesn't stop. Neither do I!", madeact::BIG_ARMS_SONG },
 				{ "Nightlight",			0x20, "Who is THAT? This isn't one of my stations!", 10 }
 			};
 
