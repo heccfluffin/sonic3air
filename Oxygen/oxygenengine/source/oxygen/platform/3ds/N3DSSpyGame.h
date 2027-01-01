@@ -178,6 +178,7 @@ namespace n3ds
 		int getMapIndex();
 
 		const char* getRoomName(int room);
+		float getDistance(float x, int deck, float toX, int toDeck);		// On foot, with all the ways up and down
 		inline int getFloor(int deck)				{ return deck * DECK_HEIGHT + FLOOR_Y; }
 		int getRise(int deck, float x);				// Of the ground, 0 where it's flat
 		int getDrop(int deck, float x);				// Of the ceiling
@@ -222,10 +223,11 @@ namespace n3ds
 			HYPNOTIST,			// Those who are hypnotized can't tell anymore who's who
 			JANITOR,			// Makes capsules disappear
 			VIPER,				// Their capsules melt after a while
+			ILLUSIONER,			// Makes the others see somebody who isn't there. An idea by celi, see "N3DSSpyIllusions.cpp"
 			_NUM
 		};
 		static const int NUM_CREW_ROLES = 12;
-		static const int NUM_SPY_ROLES = 9;
+		static const int NUM_SPY_ROLES = 10;
 
 		// On top of it, whatever somebody's role is. From Town of Us, too
 		enum class Modifier : uint8_t
@@ -541,6 +543,7 @@ namespace n3ds
 			CLUEVENT,		// "They left through the vent!"
 			LOGGED,			// Place, extra: seconds. The machines remember who has really worked there, and that's as good as a witness
 			NOLOG,			// Who: "There's NOTHING in the log!"
+			ILLUSION,		// Who, and place: that wasn't them, it was nothing but an illusion
 			_NUM
 		};
 		struct Line
@@ -703,8 +706,16 @@ namespace n3ds
 			int mBaitTicks = 0;			// Until they have to report it
 			uint32_t mOutTick = 0;		// Since when they're gone
 			int mStunTicks = 0;			// Wawario was here
+			int mDazeTicks = 0;			// Somebody ran into them. Unlike then, they can be locked up
 			int mDizzyTicks = 0;
 			int mStinkTicks = 0;
+			// Of an illusioner
+			enum class Trick : uint8_t { CHASING = 0, GUARDING, FLEEING, _NUM };
+			Trick mTrick = Trick::CHASING;		// What's next
+			int8_t mSampleBefore = -1;
+			int8_t mMarkStation = -1;
+			int8_t mAlibiRoom = -1;		// Where they were "seen", and until when
+			uint32_t mAlibiTick = 0;
 			std::vector<Job> mJobs;
 			// Hide and seek
 			bool mSeeks = false;
@@ -721,6 +732,34 @@ namespace n3ds
 			int getDeck() const			{ return getRoom() / getMap().mPerDeck; }
 			int getJobsDone() const;
 		};
+
+		struct Illusion
+		{
+			using Kind = Player::Trick;
+			Kind mKind = Kind::CHASING;
+			int8_t mBy = -1;
+			int8_t mAs = -1;			// Whom it looks like
+			int8_t mTarget = -1;		// Whom it's after
+			int8_t mVent = -1;			// Where it goes
+			int8_t mStation = -1;		// Where it pretends to work
+			Player mBody;
+			int mTicks = 0;
+			int mEnds = 0;				// Goes away after that, as soon as nobody sees it
+			int mWaits = 0;				// Until nobody's looking
+			int mPause = 0;
+			bool mIsAway = false;		// From its station, for a moment
+			float mSide = 0.0f;
+			float mGoalX = 0.0f;
+			int mGoalDeck = 0;
+			float mLastX = 0.0f;
+			int mStuck = 0;
+			int mGone = 0;				// Only for the eyes: how it disappears
+			bool mClimbs = false;		// ... into a vent, or into thin air
+
+			inline bool isThere() const		{ return mWaits == 0 && mGone == 0; }
+		};
+		static const int DAZE_TICKS = 3 * TICKS / 2;
+		const char* getTrickName(Illusion::Kind kind);
 
 		struct Capsule
 		{
@@ -767,7 +806,7 @@ namespace n3ds
 		enum class Phase : uint8_t { PLAYING = 0, ALARM, TALKING, VOTING, REVEAL, OVER };
 		enum class Event : uint8_t { CAPTURE, SPRING, JUMP, JOB_DONE, VENT, ALARM, SABOTAGE, REPAIRED, TRICK, LINE, VOTE, VOTED, THROWN, OVER, BUSY, NOISE, SCAN, SKILL, SHIELD, SHIELDED, LEVER,
 			RIDE, RIDE_ENDS, ARREST, ALERT, HEARTBREAK, DOORS, BOMB, BOOM, TELEPORT, HYPNOTIZED, HYSTERIA, CLEANED, HACKED, SENSE, EXAMINED, SWAPPED, VISIT, VISITED, VISITOR_LEAVES, LAUNCHED,
-			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS, RAP, BOOED, VERDICT, RAP_ENDS, JOB_HALF, PREY, GUESSED, STARTED };
+			SEEK, HIDES, OCCUPIED, DISGUISED, WHISTLE, SEARCHES, EMPTY, FOUND, LAST_ONE, CALLS, RAP, BOOED, VERDICT, RAP_ENDS, JOB_HALF, PREY, GUESSED, STARTED, BUMPED, BURST, TRICK_CHOSEN };
 		struct EventInfo { Event mEvent; int mWho; };
 		enum class Ending : uint8_t { NONE = 0, WORK_DONE, SPIES_OUT, FEW_LEFT, ENGINE, TRICKS, JESTER, GLITCH, LOVERS, ALL_FOUND, STILL_HIDDEN, _NUM };
 
@@ -868,6 +907,7 @@ namespace n3ds
 			int8_t mHeading = -1;		// Out of sight, and on the way to there. -1 for not known
 			bool mWorked = false;		// They were busy with a job
 			bool mByCam = false;		// From far away
+			bool mIsFake = false;		// It was an illusion. They don't know that
 		};
 		static const size_t MAX_NOTES = 8;		// About each one, the oldest ones get lost
 
@@ -950,6 +990,16 @@ namespace n3ds
 			int getDoorTicks(int room) const			{ return mDoorTicks[room]; }
 			int getDoorPause() const					{ return mDoorPause; }
 			inline const std::vector<Bomb>& getBombs() const  { return mBombs; }
+			// Illusions, see "N3DSSpyIllusions.cpp"
+			inline const std::vector<Illusion>& getIllusions() const  { return mIllusions; }
+			bool canSeeIllusion(int viewer, const Illusion& illusion) const;
+			bool hasIllusion(int player) const;
+			int getIllusionInReach(int player) const;	// One that somebody would take for the real one, and do something to. Or -1
+			int getFakeVictim(int player) const;		// The same, to lock them up
+			int getTrickFace(int player) const;			// Who'd be seen running away, or -1
+			int getTrickVictim(int player, int as) const;	// Who'd be chased, or -1
+			int getFreshAlibi(int player) const			{ return (mPlayers[player].mAlibiRoom >= 0 && mPlayers[player].mAlibiTick + 30 * TICKS > mMeetingTick) ? mPlayers[player].mAlibiRoom : -1; }		// Where an illusion of them has been seen
+			bool knowsFake(int of, int about, int& outRoom) const	{ outRoom = mMinds[of].mFakeRoom[about]; return ((mMinds[of].mKnowsFake >> about) & 1) != 0; }
 			bool canUseOther(int player) const;
 			inline const Visitor& getVisitor() const	{ return mVisitor; }
 			inline bool hasVisited() const				{ return mHasVisited; }
@@ -1197,6 +1247,10 @@ namespace n3ds
 				int mWonders = -1;				// Has asked them what they were doing
 				bool mAccused = false;
 				float mMorph = 0.0f;			// How much they think there's a Morphling around
+				uint32_t mFooled = 0;			// By an illusion of those ones, a bit for each
+				uint32_t mKnowsFake = 0;		// They've found out, since the last meeting
+				uint32_t mToldFake = 0;
+				int8_t mFakeRoom[MAX_PLAYERS] = { 0 };
 				int mRealizes = -1;				// "Wait a moment, that can't have been them!"
 				int mTakesBack = -1;			// Isn't so sure about them anymore
 				bool mDenied = false;
@@ -1266,6 +1320,21 @@ namespace n3ds
 			void useSkillOfBot(int index);
 			void disguise(int index, int as, int ticks);
 			bool isFriend(int a, int b) const			{ return (mPlayers[a].mIsSpy && mPlayers[b].mIsSpy) || mPlayers[a].mLover == b; }
+			const Player* findSeen(int viewer, int as, bool& outFake) const;		// Whoever seems to be that one, real or not
+			bool isIllusionWatched(const Illusion& illusion) const;
+			int getNearIllusion(int index, float reach) const;
+			bool canTrick(int index) const;
+			int getEscapeVent(int index, bool& outWatched) const;	// For somebody who isn't there, and wants to be seen
+			void startIllusion(int index);
+			void updateIllusions();
+			bool updateIllusion(Illusion& illusion);		// False if it's over
+			Input stepIllusion(Illusion& illusion, float x, int deck, bool stands, bool& outThere);
+			void fakeVent(Illusion& illusion);
+			void realize(int who, int as, int room);
+			void burst(Illusion& illusion);
+			bool touchIllusion(int index, int which);
+			bool considerIllusion(int bot);
+			void planTrick(int bot, int seenBy);
 			bool meetsVeteran(int index, int target);	// Then it goes wrong
 			void notice(int index, float change);		// Those who see it think about it
 			void lockUp(int victim, int by, bool leavesCapsule);
@@ -1393,6 +1462,7 @@ namespace n3ds
 			std::vector<Mind> mMinds;
 			std::vector<Capsule> mCapsules;
 			std::vector<Bomb> mBombs;
+			std::vector<Illusion> mIllusions;
 			struct HuntMind
 			{
 				int mGoal = -1;				// A thing, or a player + hunt::PLAYER

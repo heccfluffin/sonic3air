@@ -117,6 +117,7 @@ namespace n3ds
 					case Role::HYPNOTIST:	 return "SELECT next to somebody. Later on, they mix everybody up";
 					case Role::JANITOR:		 return "SELECT at a capsule, and nobody will ever find it";
 					case Role::VIPER:		 return "Your capsules melt away after a while";
+					case Role::ILLUSIONER:	 return "SELECT: an illusion    L: which one (chaser, alibi, runaway)";
 					case Role::SHAPESHIFTER: return "SELECT: look like somebody else for a while";
 					case Role::PHANTOM:		 return "SELECT: nobody can see you for a few seconds";
 					default:				 return "";
@@ -480,7 +481,7 @@ namespace n3ds
 			if (mGame.isHunt())
 				return mGame.getPlayer(mMe).mSeeks ? "FIND THEM ALL" : "HIDE!";
 			if (mGame.getPlayer(mMe).mIsSpy)
-				return "YOUR SECRET JOBS";
+				return (mGame.getPlayer(mMe).mRole == Role::ILLUSIONER) ? "YOUR JOBS" : "YOUR SECRET JOBS";
 			return (mGame.getPlayer(mMe).mModifier == Modifier::BARRY || mGame.getPlayer(mMe).mRole == Role::GLITCH) ? std::string("YOUR JOBS") : ("THE " + upper(getMap().mPlace) + "  -  AND YOUR JOBS");
 		}
 
@@ -1474,15 +1475,15 @@ namespace n3ds
 					mPending.mUse |= (pressed & KEY_X) != 0;
 					mPending.mCapture |= (pressed & KEY_Y) != 0;
 					mPending.mSpecial |= (pressed & (me.mIsOut ? KEY_Y : mGame.isHunter(mMe) ? KEY_SELECT : (KEY_SELECT | KEY_Y))) != 0;
-					mPending.mOther |= !me.mIsSpy && (pressed & KEY_L) != 0;
-					if (me.mIsSpy && (pressed & KEY_L))
+					mPending.mOther |= (!me.mIsSpy || me.mRole == Role::ILLUSIONER) && (pressed & KEY_L) != 0;
+					if (me.mIsSpy && (pressed & KEY_L) && (me.mRole != Role::ILLUSIONER || me.mIsOut))
 						mPending.mSabotage = Sabotage::LIGHTS;
 					else if (me.mIsSpy && (pressed & KEY_R))
 						mPending.mSabotage = Sabotage::ENGINE;
 					}
 
 					// And the buttons down there
-					mMap->mOtherLabel = mGame.isHunt() ? (me.mSeeks ? "" : "TEASE THEM!") : (me.mIsOut || me.mIsSpy) ? "" : (me.mRole == Role::GLITCH) ? "DISGUISE" : (me.mModifier == Modifier::BARRY && me.mCalls > 0) ? "MEETING!" : "";
+					mMap->mOtherLabel = mGame.isHunt() ? (me.mSeeks ? "" : "TEASE THEM!") : (!me.mIsOut && me.mRole == Role::ILLUSIONER) ? "NEXT TRICK" : (me.mIsOut || me.mIsSpy) ? "" : (me.mRole == Role::GLITCH) ? "DISGUISE" : (me.mModifier == Modifier::BARRY && me.mCalls > 0) ? "MEETING!" : "";
 					mMap->mRole.clear();
 					if (mGame.isHunt())
 					{
@@ -1596,6 +1597,8 @@ namespace n3ds
 					spynet::LockedSession()->addChecksum(mGame.getTick(), mGame.getChecksum());
 				for (int k = 0; k < mGame.getNumPlayers(); ++k)
 					mWalked[k] += (mGame.getPlayer(k).mSpeedX == 0.0f) ? 1.0f : (0.4f + std::fabs(mGame.getPlayer(k).mSpeedX) * 0.35f);
+				for (const Illusion& illusion : mGame.getIllusions())
+					mTrickWalked[illusion.mBy] += (illusion.mBody.mSpeedX == 0.0f) ? 1.0f : (0.4f + std::fabs(illusion.mBody.mSpeedX) * 0.35f);
 				takeEvents();
 			}
 
@@ -1712,6 +1715,19 @@ namespace n3ds
 			{
 				const float goal = (mGame.canSee(mMe, k) && (k == mMe || mGame.getStartTicks() <= 0)) ? 1.0f : 0.0f;		// Where the others start is their own business
 				mShown[k] += clamp(goal - mShown[k], -timeElapsed * 5.0f, timeElapsed * 8.0f);
+			}
+			for (int k = 0; k < mGame.getNumPlayers(); ++k)
+			{
+				float goal = 0.0f;
+				bool isGone = true;
+				for (const Illusion& illusion : mGame.getIllusions())
+				{
+					if (illusion.mBy != k)
+						continue;
+					isGone = (illusion.mWaits > 0);
+					goal = (mGame.canSeeIllusion(mMe, illusion) || (illusion.mGone > 0 && mTrickShown[k] > 0.0f)) ? 1.0f : 0.0f;
+				}
+				mTrickShown[k] = isGone ? 0.0f : (mTrickShown[k] + clamp(goal - mTrickShown[k], -timeElapsed * 5.0f, timeElapsed * 8.0f));
 			}
 			const int room = me.getRoom();
 			for (int k = 0; k < getMap().getNumRooms(); ++k)
@@ -2083,6 +2099,35 @@ namespace n3ds
 							mShake = 0.3f;
 							playSound(SFX_ALARM);
 						}
+						break;
+					case Event::BUMPED:
+						if (isMine)
+						{
+							closeJob();
+							mNotice = "HEY!  SOMEBODY RAN RIGHT INTO YOU!";
+							mNoticeTime = 0.0f;
+							mShake = 0.3f;
+							playSound(SFX_ALARM);
+						}
+						break;
+					case Event::BURST:
+						for (const Illusion& illusion : mGame.getIllusions())
+						{
+							if (illusion.mGone == 0 || illusion.mAs != info.mWho)
+								continue;
+							if (illusion.mBy == mMe)
+								mNotice = "SOMEBODY SAW THROUGH YOUR ILLUSION!";
+							else if (mTrickShown[illusion.mBy] > 0.0f)
+								mNotice = (info.mWho == mMe) ? std::string("THAT WASN'T YOU!  AN ILLUSION!") : ("THAT " + mNames[info.mWho] + " WAS ONLY AN ILLUSION!");
+							else
+								continue;
+							mNoticeTime = -1.0f;
+							playSound((illusion.mBy == mMe) ? SFX_ALARM : SFX_ACCEPT);
+						}
+						break;
+					case Event::TRICK_CHOSEN:
+						if (isMine)
+							playSound(SFX_MOVE);
 						break;
 					case Event::SENSE:
 						if (isMine)
@@ -2598,7 +2643,7 @@ namespace n3ds
 							tab = 1;  break;
 						case Say::CLUEAGE: case Say::CLUEWAY: case Say::CLUEVENT: case Say::CULPRIT: case Say::CLEARED: case Say::ARRESTED: case Say::CAMKILL: case Say::ONCAMS: case Say::SAW: case Say::HEADING: case Say::SEENWORK: case Say::EXHIBIT:
 							tab = 2;  break;
-						case Say::LEAVEALONE: case Say::TWOPLACES:
+						case Say::LEAVEALONE: case Say::TWOPLACES: case Say::ILLUSION:
 							tab = 4;  break;
 						case Say::SKIP: case Say::AGREE:
 							tab = 7;  break;
@@ -3100,12 +3145,19 @@ namespace n3ds
 				}
 				if (me.mRole == Role::HUNTSMAN && me.mHasProof && !mGame.getPlayer(me.mPrey).mIsOut)
 					add(Say::PROOF, me.mPrey);
+				for (int k = 0; k < mGame.getNumPlayers(); ++k)
+				{
+					int room = -1;
+					if (k != mMe && !mGame.getPlayer(k).mIsOut && mGame.knowsFake(mMe, k, room) && getMap().hasRoom(room))
+						add(Say::ILLUSION, k, room);
+				}
 				if (me.mRole == Role::DETECTIVE && me.mFindingWho >= 0 && !mGame.getPlayer(me.mFindingWho).mIsOut)
 					add((me.mFinding == 2) ? Say::CULPRIT : Say::CLEARED, me.mFindingWho);
 				else if (lies && mGame.hasRoles())
 				{
 					add(Say::CULPRIT);
 					add(Say::CLEARED);
+					add(Say::ILLUSION, -1, mMyRoom);
 				}
 			};
 			const auto addVentTrips = [&](int about, size_t most)
@@ -5545,11 +5597,10 @@ namespace n3ds
 				drawer.printText(global::mOxyfontSmall, Recti(clamp(x, 85, 315) + (((visitor.mTicks / 2) & 1) ? 1 : -1), roundToInt(y) - ((visitor.mGag == Gag::CARRY && visitor.mStage == Visitor::ACTS) ? 134 : (picture == props::WAWARIO_UPPER1) ? 122 : 88), 0, 10), line, 5, withAlpha(0xffe040, alpha));
 		}
 
-		void Show::renderClimb(int player, int figure, float x, float floor, float size, float alpha)
+		void Show::renderClimb(const Climb& climb, bool toRight, int figure, float x, float floor, float size, float alpha)
 		{
 			// The shutter goes up, they jump into it as a ball that gets smaller (or out of it), and it falls down again
 			Drawer& drawer = EngineMain::instance().getDrawer();
-			const Climb& climb = mClimbs[player];
 			const float time = clamp(climb.mTime / CLIMB_TIME, 0.0f, 1.0f);
 			const float way = climb.mIn ? time : (1.0f - time);		// 0 is outside
 			const float open = std::min(clamp(way * 6.0f, 0.0f, 1.0f), clamp((1.0f - way) * 5.0f, 0.0f, 1.0f));
@@ -5561,7 +5612,7 @@ namespace n3ds
 			const float scale = size * (1.0f - 0.6f * inside);
 			const float light = 1.0f - 0.5f * inside;
 			if (way < 0.8f)
-				mArt.drawCharacter(mIsBadnik[figure], mFigure[figure], (inside > 0.0f) ? Pose::BALL : Pose::STAND, mClock * 60.0f, outsideX + (ventX - outsideX) * inside, floor - 2.0f * inside - 16.0f * std::sin(inside * PI_FLOAT), mGame.getPlayer(player).mToRight, Color(light, light, light, alpha), scale);
+				mArt.drawCharacter(mIsBadnik[figure], mFigure[figure], (inside > 0.0f) ? Pose::BALL : Pose::STAND, mClock * 60.0f, outsideX + (ventX - outsideX) * inside, floor - 2.0f * inside - 16.0f * std::sin(inside * PI_FLOAT), toRight, Color(light, light, light, alpha), scale);
 			const int shutter = roundToInt((1.0f - open) * (float)hole.height);
 			for (int y = 0; y < shutter; ++y)
 			{
@@ -5680,7 +5731,7 @@ namespace n3ds
 					const Color color(1.0f, 1.0f, 1.0f, shown);
 					if (climbs && pass == 0)
 					{
-						renderClimb(k, costume, x, y, size, shown);
+						renderClimb(mClimbs[k], player.mToRight, costume, x, y, size, shown);
 						continue;
 					}
 					const Ride* ride = (player.mRide >= 0 && !player.mIsOut) ? &getMap().mRides[player.mRide] : nullptr;
@@ -5816,6 +5867,7 @@ namespace n3ds
 					if (k != mMe && !player.mIsHuman && !player.mIsOut && !mGame.getPlayer(mMe).mIsOut && !mGame.isHunt())
 						drawHeart(drawer, roundToInt(x) - 3, nameY + 9, mGame.getTrust((look == mMe) ? k : look, mMe), shown);
 				}
+				renderIllusions(pass, names, alpha);
 			}
 			if (mDarkness > 0.0f)
 			{
@@ -5828,6 +5880,79 @@ namespace n3ds
 					if (dark > 0.0f)
 						drawer.drawRect(Recti(k * 8, 0, 8, 240), Color(0.0f, 0.0f, 0.03f, dark * alpha));
 				}
+			}
+		}
+
+		void Show::renderIllusions(int pass, std::vector<Recti>& names, float alpha)
+		{
+			// They look just like the real ones. Almost: for the blink of an eye, now and then, there's something wrong with them
+			Drawer& drawer = EngineMain::instance().getDrawer();
+			const Player& me = mGame.getPlayer(mMe);
+			const bool knows = (me.mIsSpy || me.mIsOut);
+			for (const Illusion& illusion : mGame.getIllusions())
+			{
+				const float shown = mTrickShown[illusion.mBy] * alpha;
+				const Player& body = illusion.mBody;
+				const float x = body.mX - (float)roundToInt(mCamera.x);
+				const float y = body.mY - (float)(roundToInt(mCamera.y) + getLift(body.mX));
+				if (shown <= 0.0f || illusion.mWaits > 0 || x < -40.0f || x > 440.0f || y < -10.0f || y > 290.0f)
+					continue;
+				const int as = illusion.mAs;
+				const float size = getSize(mGame.getPlayer(as).mModifier);
+				if (illusion.mGone > 0)
+				{
+					if (pass == 1)
+						continue;
+					const float way = 1.0f - (float)illusion.mGone / 30.0f;
+					if (illusion.mClimbs)
+					{
+						Climb climb;
+						climb.mTime = way * CLIMB_TIME;
+						climb.mIn = true;
+						climb.mX = illusion.mGoalX;
+						climb.mFromX = body.mX;
+						renderClimb(climb, body.mToRight, as, x, y, size, shown);
+						continue;
+					}
+					// Poof!
+					for (int i = 0; i < 18; ++i)
+					{
+						const float angle = (float)i * 0.349f + (float)(i & 3) * 0.2f;
+						const float reach = (10.0f + (float)((i * 7) % 5) * 5.0f) * std::sqrt(way) * size;
+						const int dot = (way < 0.5f) ? 4 : 2;
+						drawer.drawRect(Recti(roundToInt(x + std::cos(angle) * reach) - dot / 2, roundToInt(y - 20.0f * size + std::sin(angle) * reach * 1.2f - way * 8.0f) - dot / 2, dot, dot), withAlpha((i % 3 == 0) ? 0xffffff : (i % 3 == 1) ? 0xfcb4fc : 0xb46cfc, shown * (1.0f - way)));
+					}
+					if (way < 0.35f)
+						mArt.drawCharacter(mIsBadnik[as], mFigure[as], Pose::STAND, mTrickWalked[illusion.mBy], x, y, body.mToRight, Color(0.8f, 0.5f, 1.0f, shown * (0.35f - way) * 2.0f), size);
+					continue;
+				}
+				const int every = (me.mRole == Role::DETECTIVE) ? (2 * TICKS) : (5 * TICKS);
+				const bool flickers = (illusion.mTicks % every) < ((me.mRole == Role::DETECTIVE) ? 9 : 5) && illusion.mTicks > TICKS && (illusion.mTicks & 2) != 0;
+				if (pass == 0)
+				{
+					const Pose pose = (!body.mOnGround && body.mRolling) ? Pose::BALL : (std::fabs(body.mSpeedX) > 0.3f || !body.mOnGround) ? Pose::WALK : (body.mStation >= 0) ? Pose::WORK : Pose::STAND;
+					const Color color = knows ? Color(0.85f, 0.55f, 1.0f, shown * 0.6f) : flickers ? Color(0.9f, 0.75f, 1.0f, shown * 0.45f) : Color(1.0f, 1.0f, 1.0f, shown);
+					mArt.drawCharacter(mIsBadnik[as], mFigure[as], pose, mTrickWalked[illusion.mBy], x, y, body.mToRight, color, size);
+					continue;
+				}
+				int nameY = roundToInt(y) - ((size > 1.0f) ? 70 : (size < 1.0f) ? 42 : 54);
+				const int nameWidth = global::mOxyfontTiny.getWidth(mNames[as]);
+				for (bool isFree = false; !isFree && nameY > 30; )
+				{
+					isFree = true;
+					for (const Recti& other : names)
+					{
+						if (std::abs(other.x - roundToInt(x)) < (other.width + nameWidth) / 2 + 3 && std::abs(other.y - nameY) < 17)
+						{
+							nameY = other.y - 17;
+							isFree = false;
+						}
+					}
+				}
+				names.emplace_back(roundToInt(x), nameY, nameWidth, 8);
+				drawer.printText(global::mOxyfontTiny, Recti(roundToInt(x), nameY, 0, 8), mNames[as], 5, knows ? withAlpha(PURPLE, shown) : (as == mMe) ? Color(1.0f, 1.0f, 1.0f, shown * 0.9f) : getNameColor(as, shown * 0.9f));
+				if (!knows && as != mMe && !mGame.getPlayer(as).mIsHuman)
+					drawHeart(drawer, roundToInt(x) - 3, nameY + 9, mGame.getTrust(as, mMe), shown);
 			}
 		}
 
@@ -6122,10 +6247,13 @@ namespace n3ds
 			const int victim = mGame.getVictim(mMe);
 			if (victim >= 0)
 				hints.emplace_back("Y: Lock up " + mNames[victim], RED);
+			else if (mGame.getFakeVictim(mMe) >= 0)
+				hints.emplace_back("Y: Lock up " + mNames[mGame.getIllusions()[mGame.getFakeVictim(mMe)].mAs], RED);
 			if (mGame.canUseSkill(mMe))
 			{
-				const int target = mGame.getSkillTarget(mMe);
-				const std::string name = (target >= 0) ? mNames[mGame.getLook(mMe, target)] : std::string();
+				const int fake = (me.mRole == Role::DETECTIVE && mGame.findCapsule(mMe) >= 0) ? -1 : mGame.getIllusionInReach(mMe);
+				const int target = (fake >= 0) ? mGame.getIllusions()[fake].mAs : mGame.getSkillTarget(mMe);
+				const std::string name = (fake >= 0) ? mNames[target] : (target >= 0) ? mNames[mGame.getLook(mMe, target)] : std::string();
 				switch (me.mRole)
 				{
 					case Role::TRACKER:		hints.emplace_back("Y: Put a tracker on " + name, GREEN);  break;
@@ -6133,12 +6261,21 @@ namespace n3ds
 					case Role::MEDIC:		hints.emplace_back("Y: Shield " + name, GREEN);  break;
 					case Role::SHERIFF:		hints.emplace_back("Y: Arrest " + name + "?", RED);  break;
 					case Role::HUNTSMAN:	hints.emplace_back(me.mHasProof ? ("Y: Got you, " + name + "!") : ("Y: Keep an eye on " + name), me.mHasProof ? RED : GREEN);  break;
-					case Role::DETECTIVE:	hints.emplace_back((mGame.findCapsule(mMe) >= 0) ? std::string("Y: Look for clues") : ("Y: Was it " + name + "?"), GREEN);  break;
+					case Role::DETECTIVE:	hints.emplace_back((fake >= 0) ? ("Y: Something's odd about " + name + "...") : (mGame.findCapsule(mMe) >= 0) ? std::string("Y: Look for clues") : ("Y: Was it " + name + "?"), GREEN);  break;
 					case Role::ENGINEER:	hints.emplace_back("Y: Fix it from here!", GREEN);  break;
 					case Role::GLITCH:		hints.emplace_back("SELECT: Hack " + name, PURPLE);  break;
 					case Role::MORPHLING:	if (me.mSample < 0) hints.emplace_back("SELECT: Take a sample of " + name, PURPLE);  break;
 					case Role::HYPNOTIST:	if (target >= 0) hints.emplace_back("SELECT: Hypnotize " + name, PURPLE);  break;
 					case Role::JANITOR:		hints.emplace_back("SELECT: Make it disappear", PURPLE);  break;
+					case Role::ILLUSIONER:
+					{
+						const int as = (me.mTrick == Illusion::Kind::FLEEING) ? mGame.getTrickFace(mMe) : target;
+						if (me.mTrick == Illusion::Kind::GUARDING)
+							hints.emplace_back(me.mMarked ? "SELECT: Be seen at the mark" : "SELECT: Mark a place for your alibi", PURPLE);
+						else if (as >= 0)
+							hints.emplace_back((me.mTrick == Illusion::Kind::FLEEING) ? ("SELECT: " + mNames[as] + " runs to a vent") : ("SELECT: " + mNames[as] + " chases " + mNames[std::max(mGame.getTrickVictim(mMe, as), 0)]), PURPLE);
+						break;
+					}
 					default:				break;
 				}
 			}
@@ -6280,6 +6417,10 @@ namespace n3ds
 						case Role::MORPHLING:	what = (me.mSample >= 0) ? ("SELECT, " + mNames[me.mSample]) : std::string("get a sample");  break;
 						case Role::ESCAPIST:	what = me.mMarked ? "SELECT, back!" : "SELECT, mark";  break;
 						case Role::JANITOR:		what = "at a capsule";  break;
+						case Role::ILLUSIONER:
+							what = mGame.hasIllusion(mMe) ? std::string("at work...") : (std::string("SELECT, ") + getTrickName(me.mTrick));
+							isUsed = mGame.hasIllusion(mMe);
+							break;
 						default:				break;
 					}
 					if (what.empty())
@@ -6289,6 +6430,8 @@ namespace n3ds
 					else
 						print(name + ": " + what, isUsed ? BLUE : ready);
 				}
+				if (me.mRole == Role::ILLUSIONER && !me.mIsOut)
+					print(std::string("L: ") + getTrickName(me.mTrick) + ((me.mTrick == Illusion::Kind::GUARDING) ? (me.mMarked ? " (marked)" : " (mark it)") : ""), PURPLE);
 				if (me.mRole == Role::GLITCH && !me.mIsOut && me.mActiveTicks == 0)
 					print((me.mOtherTicks > 0) ? ("Disguise: " + getSeconds(me.mOtherTicks)) : std::string("L: disguise"), (me.mOtherTicks > 0) ? GRAY : PURPLE);
 			}

@@ -42,7 +42,7 @@ namespace n3ds
 			{
 				"Crew Member", "Noisemaker", "Engineer", "Tracker", "Scientist", "Guardian", "Medic", "Sheriff", "Veteran", "Swapper", "Detective", "Hunter", "Vigilante",
 				"Jester", "Glitch",
-				"Shapeshifter", "Phantom", "Morphling", "Swooper", "Bomber", "Escapist", "Hypnotist", "Janitor", "Viper"
+				"Shapeshifter", "Phantom", "Morphling", "Swooper", "Bomber", "Escapist", "Hypnotist", "Janitor", "Viper", "Illusioner"
 			};
 			return NAMES[(int)role % (int)Role::_NUM];
 		}
@@ -258,7 +258,7 @@ namespace n3ds
 				const float distance = std::fabs(other.mX - player.mX);
 				if (distance > bestDistance)
 					continue;
-				if ((player.mRole == Role::GUARDIAN && other.mShieldTicks > 0) || (player.mRole == Role::HYPNOTIST && (other.mIsSpy || other.mHypnotized)) || (player.mRole == Role::GLITCH && other.mHackTicks > 0) ||
+				if ((player.mRole == Role::GUARDIAN && other.mShieldTicks > 0) || (player.mRole == Role::HYPNOTIST && (other.mIsSpy || other.mHypnotized)) || (player.mRole == Role::ILLUSIONER && isFriend(index, k)) || (player.mRole == Role::GLITCH && other.mHackTicks > 0) ||
 					(player.mRole == Role::MEDIC && other.mMedic >= 0) || (player.mRole == Role::HUNTSMAN && player.mHasProof && k != player.mPrey) || !canSee(index, k))
 					continue;
 				best = k;
@@ -280,6 +280,8 @@ namespace n3ds
 				return player.mUses > 0 && (mSabotage == Sabotage::LIGHTS || mSabotage == Sabotage::ENGINE || mSabotage == Sabotage::COMMS);		// Even without the radio, that's their job
 			if (isBlocked(index))
 				return false;
+			if (getIllusionInReach(index) >= 0)
+				return true;						// Looks just like the real one
 			switch (player.mRole)
 			{
 				case Role::TRACKER:			return player.mTracks < 0 && getSkillTarget(index) >= 0;
@@ -308,6 +310,7 @@ namespace n3ds
 					return false;
 				}
 				case Role::JANITOR:			return findCapsule(index) >= 0;
+				case Role::ILLUSIONER:		return canTrick(index);
 				default:					return false;
 			}
 		}
@@ -422,6 +425,8 @@ namespace n3ds
 			if (!canUseSkill(index))
 				return;
 			Player& player = mPlayers[index];
+			if (touchIllusion(index, (player.mRole == Role::DETECTIVE && findCapsule(index) >= 0) ? -1 : getIllusionInReach(index)))
+				return;
 			const int target = getSkillTarget(index);
 			const auto touch = [&]()
 			{
@@ -639,6 +644,9 @@ namespace n3ds
 					player.mCooldown = std::max(player.mCooldown, 5 * TICKS);
 					addEvent(Event::CLEANED, index);
 					break;
+				case Role::ILLUSIONER:
+					startIllusion(index);
+					break;
 				default:
 					break;
 			}
@@ -652,6 +660,8 @@ namespace n3ds
 				return mPhase == Phase::PLAYING && !player.mSeeks && player.mSkillTicks == 0 && getHidingTicksLeft() == 0;
 			if (mPhase != Phase::PLAYING || player.mIsOut || player.mVent >= 0 || player.mRide >= 0 || player.mHackTicks > 0 || isBusy(player))
 				return false;
+			if (player.mRole == Role::ILLUSIONER)
+				return true;						// Chooses the next trick
 			if (player.mRole == Role::GLITCH)
 				return player.mOtherTicks == 0 && player.mActiveTicks == 0 && countActive(false) + countActive(true) > 2;
 			return player.mModifier == Modifier::BARRY && player.mCalls > 0 && mSabotage == Sabotage::NONE && player.mOtherTicks == 0;
@@ -662,6 +672,12 @@ namespace n3ds
 			if (!canUseOther(index))
 				return;
 			Player& player = mPlayers[index];
+			if (player.mRole == Role::ILLUSIONER)
+			{
+				player.mTrick = (Player::Trick)(((int)player.mTrick + 1) % (int)Player::Trick::_NUM);
+				addEvent(Event::TRICK_CHOSEN, index);
+				return;
+			}
 			if (player.mRole != Role::GLITCH)
 			{
 				--player.mCalls;
@@ -691,6 +707,16 @@ namespace n3ds
 			player.mHackTicks = std::max(player.mHackTicks - 1, 0);
 			player.mHypnoTicks = std::max(player.mHypnoTicks - 1, 0);
 			player.mPreyTicks = std::max(player.mPreyTicks - 1, 0);
+			if (player.mRole == Role::ILLUSIONER && !player.mIsOut && player.mVent < 0)
+			{
+				// They remember the last two faces they've been close to
+				const int near = getSkillTarget(index);
+				if (near >= 0 && near != player.mSample)
+				{
+					player.mSampleBefore = player.mSample;
+					player.mSample = (int8_t)near;
+				}
+			}
 			if (player.mPrey >= 0 && ((player.mPreyTicks == 0 && !player.mHasProof) || mPlayers[player.mPrey].mIsOut))
 			{
 				player.mPrey = -1;
@@ -746,7 +772,7 @@ namespace n3ds
 				addEvent(Event::SHIELD, target);
 				return;
 			}
-			if (!canUseSkill(index))
+			if (considerIllusion(index) || !(canUseSkill(index) || (player.mRole == Role::ILLUSIONER && player.mSkillTicks == 0 && !player.mIsOut && player.mVent < 0 && player.mRide < 0 && player.mHackTicks == 0 && !isBusy(player))))
 				return;
 
 			const int target = getSkillTarget(index);
@@ -794,9 +820,10 @@ namespace n3ds
 					break;
 				}
 				case Role::JANITOR:			uses = (seenBy == 0 && random(2) == 0);  break;
+				case Role::ILLUSIONER:		planTrick(index, seenBy);  return;
 				default:					break;
 			}
-			if (uses)
+			if (uses && getIllusionInReach(index) < 0)		// (That's been decided already)
 				useSkill(index);
 		}
 

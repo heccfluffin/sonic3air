@@ -6769,7 +6769,7 @@ static void spyRounds()
 			{
 				if (info.mEvent == Event::CAPTURE)
 				{
-					if (!caught)
+					if (!caught && !game.getPlayer(info.mWho).mIsSpy)		// (A sheriff may have known right away)
 						firstWait = std::min(firstWait, playing);
 					caught = true;
 					++captures;
@@ -7381,7 +7381,7 @@ static void spyRounds()
 	{
 		int confirmed[2] = { 0, 0 };
 		int denied[2] = { 0, 0 };
-		for (int seed = 1; seed <= 200; ++seed)
+		for (int seed = 1; seed <= 320; ++seed)
 		{
 			const bool isTrue = (seed & 1) != 0;
 			Game game;
@@ -7502,6 +7502,226 @@ static void spyRounds()
 			each = each && (events[(int)other.mEvent] > 0);
 		}
 		check(each, text);
+	}
+
+	// The illusioner (celi's idea): what the others see isn't there
+	{
+		const auto find = [&](Game& game, int seed, int map)
+		{
+			Setup setup;
+			setup.mPlayers = 10;
+			setup.mSpies = 2;
+			setup.mRole = 2;
+			setup.mWanted = Role::ILLUSIONER;
+			setup.mMap = map;
+			setup.mSeed = (uint32_t)seed;
+			game.start(setup);
+			const Input inputs[MAX_PLAYERS];
+			for (int k = 0; k < 40 * TICKS && (game.getPhase() != Phase::PLAYING || game.getStartTicks() > 0 || game.getPlayer(0).mSkillTicks > 0); ++k)
+				game.update(inputs);
+			return game.getPhase() == Phase::PLAYING && game.getPlayer(0).mRole == Role::ILLUSIONER && !game.getPlayer(0).mIsOut;
+		};
+		const auto press = [&](Game& game, bool special, bool other)
+		{
+			Input inputs[MAX_PLAYERS];
+			inputs[0].mSpecial = special;
+			inputs[0].mOther = other;
+			game.update(inputs);
+		};
+		const auto goTo = [&](Game& game, float x, int deck)
+		{
+			Player& me = game.editPlayer(0);
+			me.mX = x;
+			me.mY = (float)getFloor(deck, x);
+			me.mSpeedX = 0.0f;
+			me.mOnGround = true;
+		};
+		const Input none[MAX_PLAYERS];
+		int tried = 0, chases = 0, bumps = 0, dazed = 0, locked = 0;
+		int guards = 0, worked = 0, seenThere = 0, alibis = 0, onCams = 0, prints = 0;
+		int runs = 0, vents = 0, witnesses = 0, friends = 0;
+		int touches = 0, learned = 0, left = 0;
+		size_t most = 0;
+		for (int seed = 1; seed <= 48; ++seed)
+		{
+			const int map = seed % NUM_MAPS;
+			Game game;
+			if (!find(game, seed, map))
+				continue;
+			++tried;
+			// 1. Somebody chases somebody
+			for (int k = 0; k < 25 * TICKS && chases < seed && game.getPhase() == Phase::PLAYING && game.getIllusions().empty(); ++k)
+			{
+				for (int i = 1; i < game.getNumPlayers(); ++i)
+				{
+					const Player& other = game.getPlayer(i);
+					if (other.mIsOut || other.mIsSpy || other.mRide >= 0 || !other.mOnGround)
+						continue;
+					goTo(game, other.mX + 20.0f, other.getDeck());
+					if (game.canUseSkill(0))
+						break;
+				}
+				press(game, game.canUseSkill(0), false);
+			}
+			if (!game.getIllusions().empty())
+			{
+				++chases;
+				const int target = game.getIllusions()[0].mTarget;
+				friends += (target >= 0 && game.getPlayer(target).mIsSpy) ? 1 : 0;
+				EventInfo info;
+				while (game.takeEvent(info)) {}
+				bool bumped = false;
+				int ticks = 0;
+				for (; ticks < 30 * TICKS && !game.getIllusions().empty() && game.getPhase() == Phase::PLAYING; ++ticks)
+				{
+					game.update(none);
+					most = std::max(most, game.getIllusions().size());
+					while (game.takeEvent(info))
+					{
+						if (info.mEvent != Event::BUMPED)
+							continue;
+						bumped = true;
+						dazed += (info.mWho == target && game.getPlayer(target).mDazeTicks > 0) ? 1 : 0;
+					}
+					locked = std::max(locked, (target >= 0) ? game.getPlayer(target).mDazeTicks : 0);
+				}
+				bumps += bumped ? 1 : 0;
+				left += (ticks >= 30 * TICKS) ? 1 : 0;
+			}
+		}
+		for (int seed = 1; seed <= 48; ++seed)
+		{
+			// 2. Somebody works. In front of a machine, while the illusioner is somewhere else
+			const int map = seed % NUM_MAPS;
+			Game game;
+			if (!find(game, seed, map))
+				continue;
+			press(game, false, true);
+			int which = -1;
+			for (int k = 0; k < getMap().mStations.mCount && which < 0; ++k)
+				which = (getMap().mStations[(k + seed) % getMap().mStations.mCount].mY == FLOOR_Y) ? (k + seed) % getMap().mStations.mCount : -1;
+			if (which < 0)
+				continue;
+			const Station& station = getMap().mStations[which];
+			goTo(game, (float)station.mX + 25.0f, station.mRoom / getMap().mPerDeck);
+			press(game, true, false);
+			const int far = getMap().mVents[0].mRoom;
+			for (int k = 0; k < 3 * TICKS; ++k)
+			{
+				goTo(game, (float)getMap().mVents[0].mX, far / getMap().mPerDeck);
+				press(game, game.getIllusions().empty() && game.canUseSkill(0), false);
+			}
+			if (game.getIllusions().empty() || game.getPhase() != Phase::PLAYING)
+				continue;
+			++guards;
+			bool works = false, isSeen = false;
+			for (int k = 0; k < 24 * TICKS && !game.getIllusions().empty() && game.getPhase() == Phase::PLAYING; ++k)
+			{
+				const Illusion& illusion = game.getIllusions()[0];
+				if (illusion.isThere())
+				{
+					works = works || (illusion.mBody.mStation == which);
+					onCams += (illusion.mAs != 0 || illusion.mBody.getRoom() != station.mRoom) ? 1 : 0;
+					for (int i = 1; i < game.getNumPlayers(); ++i)
+					{
+						if (game.getPlayer(i).mWatch == 1)
+							onCams += game.canSeeIllusion(i, illusion) ? 1 : 0;
+						const std::vector<Note>& notes = game.getNotes(i, 0);
+						isSeen = isSeen || (!notes.empty() && notes.back().mIsFake && notes.back().mRoom == station.mRoom);
+					}
+				}
+				goTo(game, (float)getMap().mVents[0].mX, far / getMap().mPerDeck);
+				game.update(none);
+			}
+			worked += works ? 1 : 0;
+			seenThere += isSeen ? 1 : 0;
+			alibis += (isSeen && game.getFreshAlibi(0) == station.mRoom) ? 1 : 0;
+		}
+		for (int seed = 1; seed <= 48; ++seed)
+		{
+			// 3. Somebody runs away
+			const int map = seed % NUM_MAPS;
+			Game game;
+			if (!find(game, seed, map))
+				continue;
+			press(game, false, true);
+			press(game, false, true);
+			int as = -1;
+			for (int k = 0; k < 12 * TICKS && game.getIllusions().empty() && game.getPhase() == Phase::PLAYING; ++k)
+			{
+				int next = 1 + (k / 40) % 9;
+				const Player& other = game.getPlayer(next);
+				if (other.mIsOut || other.mIsSpy || other.mRide >= 0)
+					continue;
+				goTo(game, other.mX - 30.0f, other.getDeck());
+				press(game, (k / 40) >= 3, false);
+			}
+			if (game.getIllusions().empty() || game.getPhase() != Phase::PLAYING)
+				continue;
+			++runs;
+			as = game.getIllusions()[0].mAs;
+			friends += (as < 0 || game.getPlayer(as).mIsSpy) ? 1 : 0;
+			bool climbs = false;
+			const size_t before = game.getPrints().size();
+			prints += (before > 400) ? 1 : 0;
+			for (int k = 0; k < 25 * TICKS && !game.getIllusions().empty() && game.getPhase() == Phase::PLAYING; ++k)
+			{
+				if ((seed & 1) && k > 30 && game.getIllusions()[0].isThere() && game.getPlayer(0).mSkillTicks > 0)
+				{
+					// Somebody reaches for it. It's gone, and everybody who saw that knows
+					int finder = -1;
+					for (int i = 1; i < game.getNumPlayers(); ++i)
+						finder = (finder < 0 && i != as && !game.getPlayer(i).mIsSpy && !game.getPlayer(i).mIsOut && game.getPlayer(i).mVent < 0) ? i : finder;
+					if (finder >= 0)
+					{
+						Player& detective = game.editPlayer(finder);
+						const Illusion illusion = game.getIllusions()[0];
+						detective.mRole = Role::DETECTIVE;
+						detective.mStation = -1;
+						detective.mRepairs = detective.mChecks = false;
+						detective.mWatch = 0;
+						detective.mSkillTicks = detective.mHackTicks = detective.mHypnoTicks = 0;
+						detective.mX = illusion.mBody.mX - 20.0f;
+						detective.mY = illusion.mBody.mY;
+						detective.mIsHuman = true;
+						if (game.canUseSkill(finder) && game.getIllusionInReach(finder) >= 0)
+						{
+							++touches;
+							Input inputs[MAX_PLAYERS];
+							inputs[finder].mSpecial = true;
+							game.update(inputs);
+							int room = -1;
+							learned += (game.knowsFake(finder, as, room) && room == illusion.mBody.getRoom() && (game.getIllusions().empty() || !game.getIllusions()[0].isThere())) ? 1 : 0;
+						}
+						break;
+					}
+				}
+				climbs = climbs || game.getIllusions()[0].mClimbs;
+				const Illusion& now = game.getIllusions()[0];
+				if (!(seed & 1) && now.isThere() && now.mBody.getDeck() == now.mGoalDeck && std::fabs(now.mBody.mX - now.mGoalX) < 60.0f)
+				{
+					// And somebody comes along at the right moment
+					for (int i = 1; i < game.getNumPlayers(); ++i)
+					{
+						if (i == as || game.getPlayer(i).mIsSpy || game.getPlayer(i).mIsOut || game.getPlayer(i).mVent >= 0 || game.getPlayer(i).mRide >= 0)
+							continue;
+						game.editPlayer(i).mX = now.mGoalX + ((now.mGoalX > 200.0f) ? -40.0f : 40.0f);
+						game.editPlayer(i).mY = (float)getFloor(now.mGoalDeck, game.getPlayer(i).mX);
+						break;
+					}
+				}
+				game.update(none);
+			}
+			vents += climbs ? 1 : 0;
+			for (int i = 1; i < game.getNumPlayers(); ++i)
+				witnesses += (climbs && game.hasWitnessed(i, as)) ? 1 : 0;
+		}
+		check(tried > 30 && chases > 25 && bumps * 3 > chases && dazed == bumps && locked <= DAZE_TICKS && most == 1 && left == 0 && friends == 0,
+			  "a chaser catches somebody in " + std::to_string(bumps) + " of " + std::to_string(chases) + " tries, and nobody's dazed for long (" + std::to_string(dazed) + ", " + std::to_string(locked) + " ticks, " + std::to_string(most) + ", " + std::to_string(left) + ", " + std::to_string(friends) + ")");
+		check(guards > 25 && worked * 10 > guards * 8 && seenThere > 3 && alibis == seenThere && onCams == 0,
+			  "an alibi works at the machine in " + std::to_string(worked) + " of " + std::to_string(guards) + " tries, seen in " + std::to_string(seenThere) + ", and no camera shows it (" + std::to_string(onCams) + ")");
+		check(runs > 20 && vents * 3 > runs && witnesses > 5, "a runaway gets to the vent in " + std::to_string(vents) + " of " + std::to_string(runs) + " tries (some of them are stopped), and " + std::to_string(witnesses) + " have seen it");
+		check(touches > 5 && learned == touches, "detectives who look closely find out (" + std::to_string(learned) + " of " + std::to_string(touches) + ")");
 	}
 
 	// Each role on its own: it's the one that was wished for, and nobody's hopeless or always wins

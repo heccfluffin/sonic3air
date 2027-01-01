@@ -5,6 +5,8 @@
 ## next | Jan 1, 2027
 - EGGSPIONAGE: the EGG CARRIER is a real AIRSHIP now: one big ship instead of a mix of rooms, with a cockpit, a galley, a brig, a vault, an archive, a sick bay and a windy deck on top. Cross the gap on the propeller platform or hand over hand, climb the shafts, or jump and trust the parachute
 - EGGSPIONAGE: before a round on the Egg Carrier, and after each meeting, CHOOSE WHERE TO START
+- EGGSPIONAGE: a new spy, the ILLUSIONER! They make everybody see somebody who isn't there: one who CHASES people and bumps into them, one who's hard at work while the real one is far away (what an ALIBI!), and one who RUNS AWAY into a vent and looks just like you. L chooses, SELECT does it. Idea by celi
+- EGGSPIONAGE: illusions can be found out. They don't show up on the cameras, leave no tracks in the snow, and the machines don't count their work. Detectives can look closely (Y), and then you can tell everybody: THAT WASN'T REAL!
 - EGGSPIONAGE: shelves, beds, desks, lockers and the other furniture have been repainted to look like Sonic 3's own objects, and the pictures on the walls are from the game itself
 - EGGSPIONAGE: the job machines have been repainted in that style, too: phone booth, card reader, slot machine, piano, safe, treasure chest, the big pot, the security desk and all the others
 - EGGSPIONAGE: the game doesn't freeze anymore when somebody runs out of things to say in a meeting

@@ -117,7 +117,7 @@ namespace n3ds
 			void renderRole(float alpha);
 			void renderShip(float alpha);
 			void renderPeople(float alpha);
-			void renderClimb(int player, int figure, float x, float floor, float size, float alpha);
+			void renderIllusions(int pass, std::vector<Recti>& names, float alpha);
 			void renderCatch(float alpha);
 			bool isCatching() const						{ return mHasCatch && mCaught >= 0.0f && mCaught < CATCH_TIME; }
 			void renderVisitor(float alpha);
@@ -268,6 +268,9 @@ namespace n3ds
 			};
 			static constexpr float CLIMB_TIME = 0.5f;
 			Climb mClimbs[MAX_PLAYERS];
+			void renderClimb(const Climb& climb, bool toRight, int figure, float x, float floor, float size, float alpha);
+			float mTrickShown[MAX_PLAYERS] = { 0.0f };	// Illusions, for whoever has made them
+			float mTrickWalked[MAX_PLAYERS] = { 0.0f };
 			float mCover = 0.0f;				// How much of the surroundings is hidden behind the work
 			int mStartSeen = -1;				// Room that's shown while choosing where to start
 			int mWatched = -1;					// Room of the camera, 100 for the binoculars, -1 for neither

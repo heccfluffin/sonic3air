@@ -391,6 +391,7 @@ namespace n3ds
 			}
 		}
 
+		float getDistance(float x, int deck, float toX, int toDeck)	{ return getWayLength(x, deck, toX, toDeck); }
 		int getRepairRoom(Sabotage sabotage)	{ return getMap().mRepairRoom[(sabotage == Sabotage::LIGHTS) ? 0 : (sabotage == Sabotage::COMMS) ? 2 : 1]; }
 		int getRepairX(Sabotage sabotage)		{ return getMap().mRepairX[(sabotage == Sabotage::LIGHTS) ? 0 : (sabotage == Sabotage::COMMS) ? 2 : 1]; }
 
@@ -542,7 +543,7 @@ namespace n3ds
 				case Say::ISAWIT: case Say::GOODIDEA: case Say::BADIDEA: case Say::GLADROLE: case Say::ROLEDOUBT: case Say::THATSME:
 				case Say::INROOM: case Say::MIXEDUP: case Say::WASMORPH: case Say::CONVENIENT: case Say::MAYBEMORPH: case Say::TWICE: case Say::NOTSHUT: case Say::YES: case Say::NO:
 				case Say::JUSTMISSED: case Say::DUMBSPY: case Say::LASTSPY: case Say::WHYME: case Say::CONFESS:
-				case Say::VENTJUMP: case Say::NOTINTHERE: case Say::HARDROOM: case Say::ARRESTED: case Say::HARDCLEAR: case Say::MARINATE: case Say::THIRDSPY: case Say::FAKEWORK: case Say::NERVOUS: case Say::TWOPLACES: case Say::NOLOG:
+				case Say::VENTJUMP: case Say::NOTINTHERE: case Say::HARDROOM: case Say::ARRESTED: case Say::HARDCLEAR: case Say::MARINATE: case Say::THIRDSPY: case Say::FAKEWORK: case Say::NERVOUS: case Say::TWOPLACES: case Say::NOLOG: case Say::ILLUSION:
 					return true;
 				default:
 					return false;
@@ -560,7 +561,7 @@ namespace n3ds
 
 		bool needsPlace(Say say)
 		{
-			return say == Say::TWOPLACES || say == Say::NOTBOTH || say == Say::CLUEWAY || say == Say::LOGGED || say == Say::LOCKEDIN || say == Say::VENTJUMP || say == Say::NOTINTHERE || say == Say::HARDROOM || say == Say::NOTSHUT || say == Say::NOBODYTHERE || say == Say::ONCAMS || say == Say::CAMKILL || say == Say::WATCHING || say == Say::CHASED || say == Say::EXHIBIT || say == Say::CORRECT || say == Say::EARLIER || say == Say::WITHALL || say == Say::MIDJOB || say == Say::DETAILSAW || say == Say::DETAILVENT || say == Say::CALLWITNESS || say == Say::HABITJOB || say == Say::HABITWAY || say == Say::HABITLIKE || say == Say::HARDALIBI || say == Say::HARDVENT || say == Say::MEETAT || say == Say::LASTSEEN || say == Say::SAWME || say == Say::SAWYOU || say == Say::NOTTHERE || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::CAMEFROM || say == Say::GOINGTO || say == Say::JUSTBEFORE || say == Say::TRACKED ||
+			return say == Say::ILLUSION || say == Say::TWOPLACES || say == Say::NOTBOTH || say == Say::CLUEWAY || say == Say::LOGGED || say == Say::LOCKEDIN || say == Say::VENTJUMP || say == Say::NOTINTHERE || say == Say::HARDROOM || say == Say::NOTSHUT || say == Say::NOBODYTHERE || say == Say::ONCAMS || say == Say::CAMKILL || say == Say::WATCHING || say == Say::CHASED || say == Say::EXHIBIT || say == Say::CORRECT || say == Say::EARLIER || say == Say::WITHALL || say == Say::MIDJOB || say == Say::DETAILSAW || say == Say::DETAILVENT || say == Say::CALLWITNESS || say == Say::HABITJOB || say == Say::HABITWAY || say == Say::HABITLIKE || say == Say::HARDALIBI || say == Say::HARDVENT || say == Say::MEETAT || say == Say::LASTSEEN || say == Say::SAWME || say == Say::SAWYOU || say == Say::NOTTHERE || say == Say::BEFORE || say == Say::METHERE || say == Say::NOVENT || say == Say::CAMEFROM || say == Say::GOINGTO || say == Say::JUSTBEFORE || say == Say::TRACKED ||
 				   say == Say::FOUND || say == Say::WHERE || say == Say::SAW || say == Say::HEADING || say == Say::WITH || say == Say::ALONE || say == Say::WORKING ||
 				   say == Say::PASSING || say == Say::NOBODY || say == Say::VENTED || say == Say::SEENWORK || say == Say::TAMPER || say == Say::ASK_DOING || say == Say::ALWAYS || say == Say::ASK_PLACE;
 		}
@@ -586,7 +587,7 @@ namespace n3ds
 			{
 				case Say::HARDCLEAR: case Say::VOUCH: case Say::BACK: case Say::DOUBT: case Say::SEENWORK: case Say::WASWITHME: case Say::ITRUST: case Say::YESYOU: case Say::SAWME: case Say::TOOFAR: case Say::CONVINCED:
 				case Say::CLEARED: case Say::WRONGONE: case Say::ALLONONE: case Say::VOTEME: case Say::FINDER: case Say::HEAROUT: case Say::LEAVEALONE: case Say::JESTERTRAP: case Say::FAIRPOINT: case Say::TAKEBACK:
-				case Say::GRATEFUL: case Say::GOODIDEA: case Say::GLADROLE: case Say::MIXEDUP: case Say::WASMORPH: case Say::MAYBEMORPH: case Say::TWICE:
+				case Say::GRATEFUL: case Say::GOODIDEA: case Say::GLADROLE: case Say::MIXEDUP: case Say::WASMORPH: case Say::MAYBEMORPH: case Say::TWICE: case Say::ILLUSION:
 					return true;
 				default:
 					return false;
@@ -714,6 +715,7 @@ namespace n3ds
 					return { Say::FAIRPOINT, Say::WHATEVER };
 				case Say::WASMORPH:
 				case Say::TWICE:
+				case Say::ILLUSION:
 					return { Say::MAYBEMORPH, Say::CONVENIENT, Say::FAIRPOINT, Say::WHATEVER };
 				case Say::WASNTME:
 					return { Say::ISAWIT, Say::STANDBY, Say::NICETRY, Say::MAYBEMORPH, Say::WASMORPH, Say::MIXEDUP, Say::FAIRPOINT, Say::TAKEBACK };
@@ -1308,9 +1310,9 @@ namespace n3ds
 				{ "I was just being bold!", "It was worth a try!", "I wanted to see what happens!", "Somebody had to say SOMETHING!" },
 				{ "Sorry, @! I mixed you up with somebody!", "My mistake, @! That was somebody else!", "Oops. It wasn't you, @. Sorry!" },
 				{ "I thought it was @, but that might have been a MORPHLING!", "It LOOKED like @. But what if it was a Morphling?", "Sorry, @! A Morphling must have fooled me!" },
-				{ "That wasn't me, that was a MORPHLING!", "Somebody turned into me! I swear!", "A Morphling stole my looks!", "You saw a fake! I'm the real one!" },
+				{ "That wasn't me, that was a MORPHLING!", "Somebody turned into me! I swear!", "A Morphling stole my looks!", "You saw a fake! I'm the real one!", "You saw an ILLUSION! I wasn't even there!" },
 				{ "A Morphling? How convenient, @!", "Oh sure, @, it's ALWAYS a Morphling!", "And who says YOU aren't the Morphling, @?" },
-				{ "Could be, @! Never trust your eyes!", "True, @. Morphlings can look like anybody!", "Hm, @. That would explain a lot!", "What if that wasn't @ at all?", "Somebody who looks like @? That's possible!", "Oh! So who was it REALLY, @?", "I didn't think of that, @. A Morphling!" },
+				{ "Could be, @! Never trust your eyes!", "True, @. Morphlings can look like anybody!", "Hm, @. That would explain a lot!", "What if that wasn't @ at all?", "Somebody who looks like @? That's possible!", "Oh! So who was it REALLY, @?", "I didn't think of that, @. A Morphling!", "Or somebody makes us see things, @!" },
 				{ "The doors % weren't even shut, @!", "Locked in, @? Those doors were OPEN!", "@, nobody shut any doors %!" },
 				{ "Just wait, I'll show you next round!", "Stay close to me next time, and you'll see it!", "You'll see it soon enough!" },
 				{ "There were TWO of @! One must be a Morphling!", "I saw @ twice, in two places!", "@ can't be in two rooms at once! That's a MORPHLING!", "One @ here, one @ there! Which one's real?", "Since when does @ have a twin?", "I counted: that makes TWO of @!" },
@@ -1349,7 +1351,8 @@ namespace n3ds
 				{ "DETECTIVE here! The tracks at the capsule lead to #!", "I followed the footprints! They went to #!", "Whoever did it ran to #! The tracks are clear!" },
 				{ "DETECTIVE here! The scratches say they left by VENT!", "The tracks end at a vent! That's how they got away!", "I found clues: the spy took the VENT!" },
 				{ "Check the log! I was at work % * seconds before the alarm!", "Nobody saw me? The MACHINE did, %, * seconds before the alarm!", "The log says it: * seconds before the alarm, I was %!" },
-				{ "I've checked the log, @! There's NOTHING in it!", "The log's EMPTY, @! You never worked there!", "That machine has never heard of you, @!" }
+				{ "I've checked the log, @! There's NOTHING in it!", "The log's EMPTY, @! You never worked there!", "That machine has never heard of you, @!" },
+				{ "That @ % wasn't real! It was an ILLUSION!", "I looked closely! @ % was only an ILLUSION!", "Don't blame @! What we saw % was made of thin air!", "There's an ILLUSIONER! The @ I saw % just went POOF!", "@ %? I could see right through that one!" }
 			};
 			static const char* const TO_WAWARIO[NUM_WAWARIO_TALKS] =
 			{
@@ -1819,7 +1822,9 @@ namespace n3ds
 				player.mLooksLike = -1;
 				player.mTracks = -1;
 				player.mShieldTicks = 0;
-				player.mSample = -1;
+				player.mSample = player.mSampleBefore = -1;
+				player.mAlibiRoom = -1;
+				player.mDazeTicks = 0;
 				player.mHypnoTicks = 0;
 				player.mHackTicks = 0;
 				player.mStunTicks = player.mDizzyTicks = player.mStinkTicks = 0;
@@ -1836,6 +1841,7 @@ namespace n3ds
 				std::fill(mind.mChased, mind.mChased + MAX_PLAYERS, 0);
 				mind.mStuck = 0;
 				mind.mLurks = false;
+				mind.mKnowsFake = mind.mToldFake = 0;
 				if (player.mIsOut)
 					continue;
 				// Around the table
@@ -2380,6 +2386,11 @@ namespace n3ds
 					--player.mStunTicks;
 					input = Input();
 				}
+				else if (player.mDazeTicks > 0)
+				{
+					--player.mDazeTicks;
+					input = Input();
+				}
 				else if (player.mDizzyTicks > 0)
 				{
 					--player.mDizzyTicks;
@@ -2398,6 +2409,7 @@ namespace n3ds
 			updateBombs();
 			if (mPhase != Phase::PLAYING)
 				return;
+			updateIllusions();
 			updateVisitor();
 			if (mPhase != Phase::PLAYING)
 				return;
@@ -2705,6 +2717,11 @@ namespace n3ds
 				if (victim >= 0)
 				{
 					capture(index, victim);
+					return;
+				}
+				if (touchIllusion(index, getFakeVictim(index)))
+				{
+					player.mCooldown = 6 * TICKS;		// Hey!
 					return;
 				}
 			}
@@ -3025,6 +3042,7 @@ namespace n3ds
 				player.mWatch = 0;
 			}
 			mBombs.clear();
+			mIllusions.clear();
 			for (int& ticks : mDoorTicks)
 				ticks = 0;
 			mDoorPause = 10 * TICKS;
@@ -3136,8 +3154,18 @@ namespace n3ds
 				if (k == index || (other.mIsOut && !mind.mInSight[k]))
 					continue;
 				std::vector<Note>& notes = mind.mNotes[k];
-				const int there = other.mIsOut ? -1 : (mPlayers[index].mTracks == k) ? k : findLook(index, k);
-				if (there < 0)
+				bool isFake = false;
+				const Player* const seen = other.mIsOut ? nullptr : (mPlayers[index].mTracks == k) ? &other : findSeen(index, k, isFake);
+				if (!mIllusions.empty() && nullptr != seen && !isFake && !mPlayers[index].mIsSpy)
+				{
+					// Two of them at once? So one of them can't be real
+					for (const Illusion& illusion : mIllusions)
+					{
+						if (illusion.mAs == k && ((mind.mKnowsFake >> k) & 1) == 0 && canSeeIllusion(index, illusion) && (mPlayers[index].mIsHuman || random(6) == 0))
+							realize(index, k, illusion.mBody.getRoom());
+					}
+				}
+				if (nullptr == seen)
 				{
 					if (mind.mInSight[k] && !notes.empty() && !other.mIsOut && other.mVent < 0 && randomFloat() < eyes)
 					{
@@ -3158,24 +3186,25 @@ namespace n3ds
 				if (!mind.mInSight[k] && randomFloat() > eyes)
 					continue;						// Hasn't noticed yet
 				mind.mInSight[k] = true;
-				const int room = mPlayers[there].getRoom();
+				const int room = seen->getRoom();
 				const bool byCam = (mPlayers[index].mWatch != 0);
-				if (notes.empty() || notes.back().mRoom != room || notes.back().mHeading >= 0 || notes.back().mByCam != byCam)
+				if (notes.empty() || notes.back().mRoom != room || notes.back().mHeading >= 0 || notes.back().mByCam != byCam || notes.back().mIsFake != isFake)
 				{
 					if (notes.size() >= MAX_NOTES)
 						notes.erase(notes.begin());
 					Note note;
 					note.mRoom = (int8_t)room;
 					note.mByCam = byCam;
+					note.mIsFake = isFake;
 					note.mSince = mTick;
 					notes.push_back(note);
 				}
 				notes.back().mTick = mTick;
-				notes.back().mWorked = notes.back().mWorked || (mPlayers[there].mStation >= 0);
+				notes.back().mWorked = notes.back().mWorked || (seen->mStation >= 0);
 				// Right behind them, and just as fast? Once is nothing, but if it goes on...
 				const Player& me = mPlayers[index];
-				const float way = me.mX - mPlayers[there].mX;
-				const bool isBehind = (!byCam && me.getDeck() == mPlayers[there].getDeck() && std::fabs(way) > 10.0f && std::fabs(way) < 130.0f && me.mSpeedX * way > 0.0f && std::fabs(me.mSpeedX) > 0.7f && mPlayers[there].mSpeedX * way > 0.0f && std::fabs(mPlayers[there].mSpeedX) > 0.7f);
+				const float way = me.mX - seen->mX;
+				const bool isBehind = (!byCam && me.getDeck() == seen->getDeck() && std::fabs(way) > 10.0f && std::fabs(way) < 130.0f && me.mSpeedX * way > 0.0f && std::fabs(me.mSpeedX) > 0.7f && seen->mSpeedX * way > 0.0f && std::fabs((*seen).mSpeedX) > 0.7f);
 				if (isBehind)
 				{
 					mind.mChased[k] += 8;
@@ -3225,13 +3254,14 @@ namespace n3ds
 			for (int k = 0; k < getNumPlayers(); ++k)
 			{
 				Sighting& sighting = mind.mSeen[k];
-				const int there = (k == bot || mPlayers[k].mIsOut) ? -1 : findLook(bot, k);
-				if (there < 0 || randomFloat() > eyes)
+				bool isFake = false;
+				const Player* const seen = (k == bot || mPlayers[k].mIsOut) ? nullptr : findSeen(bot, k, isFake);
+				if (nullptr == seen || randomFloat() > eyes)
 				{
 					sighting.mTogether = std::max(sighting.mTogether - 2, 0);
 					continue;
 				}
-				const Player& other = mPlayers[there];
+				const Player& other = *seen;
 				if (other.mTampers && !player.mIsSpy)		// (A glitch notices that, too)
 				{
 					// What are they doing there? The more somebody is trusted, the longer it takes to believe it
@@ -4735,6 +4765,8 @@ namespace n3ds
 			{
 				if (room < 0)
 					return Lie::NONE;
+				if (room == getFreshAlibi(of) && line.mSay != Say::WITH && line.mSay != Say::WITHALL)
+					return Lie::GOOD;						// That's what the illusion was for
 				if (line.mSay == Say::WITH && who >= 0 && !isPartner(who) && !mPlayers[who].mIsOut)
 				{
 					// They'd know. Unless it's true
@@ -4785,6 +4817,8 @@ namespace n3ds
 
 		int Game::getGoodAlibi(int of, int room) const
 		{
+			if (getFreshAlibi(of) >= 0 && getFreshAlibi(of) != room)
+				return getFreshAlibi(of);
 			int best = -1;
 			float bestWay = 0.0f;
 			for (int k = 0; k < getMap().getNumRooms(); ++k)
@@ -5508,9 +5542,15 @@ namespace n3ds
 			add(mRap.mBoos ^ (mRap.mCheers << 7) ^ (mRap.mJeers << 13));
 			add(mFans ^ (mBooers << 9));
 			addFloat(mVisitor.mX);
+			for (const Illusion& illusion : mIllusions)
+			{
+				add((uint32_t)illusion.mKind | ((uint32_t)illusion.mBy << 2) | ((uint32_t)illusion.mAs << 8) | ((uint32_t)illusion.mTicks << 14) | ((uint32_t)illusion.mGone << 26));
+				addFloat(illusion.mBody.mX + illusion.mBody.mY * 4096.0f);
+			}
 			for (size_t k = 0; k < mPlayers.size(); ++k)
 			{
 				const Player& player = mPlayers[k];
+				add((uint32_t)player.mDazeTicks | ((uint32_t)player.mTrick << 10) | ((uint32_t)(player.mSampleBefore + 1) << 12));
 				add((uint32_t)player.mStunTicks | ((uint32_t)player.mDizzyTicks << 10) | ((uint32_t)player.mStinkTicks << 20));
 				addFloat(player.mX);
 				addFloat(player.mY);
@@ -6492,6 +6532,21 @@ namespace n3ds
 				if (mMeetingPlace < 0 && !hasBeenSaid(Say::SCAN) && !hasBeenSaid(Say::VITALS))
 				{
 					addLine(bot, (player.mRole == Role::SCIENTIST) ? Say::SCAN : Say::VITALS, -1, -1);			// That's why we're here
+					return;
+				}
+			}
+			if (mind.mKnowsFake != mind.mToldFake && asked < 0 && !isHunter(bot) && random(2) == 0)
+			{
+				// "That wasn't them!" Once is enough, the others have ears
+				for (int k = 0; k < getNumPlayers(); ++k)
+				{
+					if (((mind.mKnowsFake & ~mind.mToldFake) >> k & 1) == 0)
+						continue;
+					mind.mToldFake |= (1u << k);
+					const bool isOld = std::any_of(mLines.begin(), mLines.end(), [&](const Line& line) { return line.mSay == Say::ILLUSION && line.mWho == k; });
+					if (k == bot || mPlayers[k].mIsOut || isOld || !getMap().hasRoom(mind.mFakeRoom[k]))
+						continue;
+					addLine(bot, Say::ILLUSION, k, mind.mFakeRoom[k]);
 					return;
 				}
 			}
@@ -8115,6 +8170,12 @@ namespace n3ds
 		{
 			const Mind& mind = mMinds[bot];
 			const Player& player = mPlayers[bot];
+			if (isHunter(bot) && getFreshAlibi(bot) >= 0 && getFreshAlibi(bot) != mMeetingPlace && random(8) != 0)
+			{
+				// "I was doing this job!" And somebody may even have seen it
+				addLine(bot, (random(3) != 0) ? Say::WORKING : Say::WHERE, -1, getFreshAlibi(bot));
+				return;
+			}
 			// Who was with them?
 			int friendly = -1;
 			for (int k = 0; k < getNumPlayers(); ++k)
@@ -8402,6 +8463,26 @@ namespace n3ds
 						}
 						break;
 					}
+					case Say::ILLUSION:
+						if (who == bot)
+						{
+							bond(bot, from, 0.25f);
+							mind.mThanks = from;
+							mind.mTurn = std::min(mind.mTurn, 80);
+							break;
+						}
+						if (randomFloat() < 0.25f + faith * 0.5f)
+						{
+							// That would explain what they've seen. If it's true
+							if (((mind.mFooled >> who) & 1) != 0 && !isHunter(bot))
+								realize(bot, who, line.mPlace);
+							mind.mToldFake |= (1u << who);
+							mind.mMorph = std::min(mind.mMorph + 0.15f, 1.0f);
+							suspect(bot, who, -0.16f);
+						}
+						else if (mind.mCertain[who])
+							suspect(bot, from, 0.06f);			// "I know what I saw!"
+						break;
 					case Say::MIXEDUP:
 					case Say::WASMORPH:
 					case Say::MAYBEMORPH:
@@ -9911,7 +9992,7 @@ namespace n3ds
 				if (change >= 0.30f)
 					mFooled = (int8_t)mThrown;
 			}
-			else if (mPlayers[mThrown].mRole == Role::MORPHLING || mPlayers[mThrown].mRole == Role::SHAPESHIFTER)
+			else if (mPlayers[mThrown].mRole == Role::MORPHLING || mPlayers[mThrown].mRole == Role::SHAPESHIFTER || mPlayers[mThrown].mRole == Role::ILLUSIONER)
 			{
 				for (Mind& mind : mMinds)
 					mind.mMorph *= 0.25f;

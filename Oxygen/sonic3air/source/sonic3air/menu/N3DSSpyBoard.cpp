@@ -453,6 +453,18 @@ namespace n3ds
 					mShownFaces.push_back(face);
 				}
 			}
+			for (const Illusion& illusion : mGame->getIllusions())
+			{
+				// Seems to be there. But it's the real one that counts, if that one's in sight
+				if (isMeeting || illusion.mAs == mMe || isShown[illusion.mAs] || mGame->getPlayer(mMe).mIsSpy || !mGame->canSeeIllusion(mMe, illusion))
+					continue;
+				Face face;
+				face.mWho = illusion.mAs;
+				isShown[illusion.mAs] = true;
+				face.mX = toMapX(illusion.mBody.mX) / 2 * 2 - FACE_SIZE / 2;
+				face.mY = std::max(toMapY(illusion.mBody.mX, illusion.mBody.mY) / 2 * 2 - FACE_SIZE, 32);
+				mShownFaces.push_back(face);
+			}
 			for (int k = 0; k < mGame->getNumPlayers(); ++k)
 			{
 				if (k == mMe || mGame->getPlayer(k).mIsOut)

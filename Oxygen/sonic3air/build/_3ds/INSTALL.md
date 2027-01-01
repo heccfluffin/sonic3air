@@ -362,8 +362,11 @@ in zones you've already reached. They count in a normal game and in Act Select.
   With **special roles** (can be turned off in the lobby), some of you can do more, with **Y** or **SELECT**; the game tells you how when the round starts. Lots of them
   are inspired by [Town of Us](https://github.com/eDonnes124/Town-Of-Us-R), a mod for Among Us.
   The crew: Engineer, Medic, Noisemaker, Sheriff, Veteran, Tracker, Swapper, Detective, Scientist, Guardian, Hunter, Vigilante. The spies: Morphling, Shapeshifter, Swooper, Phantom, Bomber,
-  Escapist, Hypnotist, Janitor, Viper. On nobody's side: the Jester (wants to be thrown out) and the Glitch (wants to be the last one). On top of that, somebody
+  Escapist, Hypnotist, Janitor, Viper, Illusioner. On nobody's side: the Jester (wants to be thrown out) and the Glitch (wants to be the last one). On top of that, somebody
   can be a Lover, Bait, Giant, Mini, Shy, a Tiebreaker, have a sixth sense, or call a meeting from anywhere (Button Barry).
+  The **Illusioner** (an idea by celi) makes you see somebody who isn't there. **L** chooses what, **SELECT** does it: a *chaser* looks like somebody close by, runs after somebody else and dazes them
+  for a moment; an *alibi* looks like the Illusioner and "works" at a place marked before, while the real one is far away; a *runaway* looks like somebody they've met and flees into a vent.
+  Illusions can be found out: they don't show up on the cameras, leave no tracks in the snow, aren't in the machines' log, and sometimes flicker. Reach for one and it's gone. Detectives see it best.
   Rarely, a visitor drops in whom nobody has invited. His name is Wawario. He chooses somebody, and then he does something to them.
   CPU spies pretend to work like everybody else, take breaks, look at the cameras, and help with repairs when somebody's watching.
   A single sentence hardly ever gives them away: look at who was where, and who really got caught lying.
