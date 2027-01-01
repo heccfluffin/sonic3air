@@ -34,6 +34,9 @@ namespace rmx
 			float mVolume = 1.0f;					// Volume in range [0.0f, 1.0f]
 			float mVolumeChange = 0.0f;				// Volume change rate per second, usually 0.0f
 			float mSpeed = 1.0f;					// Playback speed, usually 1.0f
+			float mTempo = 1.0f;					// Like the speed, but without changing the pitch; only for values above 1.0f
+			std::vector<short> mTempoData[2];		// What to play next with that tempo, already put together (empty if not used)
+			int mTempoDataPosition = 0;
 			float mPanning = 0.0f;					// Left/right panning value in range [-1.0f, +1.0f], usually 0.0f
 			bool mLoop = false;						// Set if sound playback should be looped
 			bool mPaused = false;					// Set when sound playback is paused

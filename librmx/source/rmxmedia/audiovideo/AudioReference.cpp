@@ -109,6 +109,12 @@ void AudioReference::setSpeed(float speed)
 		mInstance->mSpeed = speed;
 }
 
+void AudioReference::setTempo(float tempo)
+{
+	if (valid())
+		mInstance->mTempo = tempo;
+}
+
 void AudioReference::setLoop(bool loop)
 {
 	if (valid())

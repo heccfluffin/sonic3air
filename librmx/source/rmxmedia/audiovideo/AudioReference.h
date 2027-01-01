@@ -35,6 +35,7 @@ public:
 	void setVolume(float volume);
 	void setVolumeChange(float volumeChange);
 	void setSpeed(float speed);
+	void setTempo(float tempo);
 	void setLoop(bool loop);
 	void setPause(bool pause);
 	void setStreaming(bool strm);

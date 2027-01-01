@@ -11,6 +11,7 @@
 
 			struct TaxTrip
 			{
+				bool mIsSaid = false;
 				int mTicks = 0;				// Since nobody moves
 				bool mWantsTrip = false;
 				float mSide = 1.0f;			// Where the portal is
@@ -21,6 +22,7 @@
 				Vec2f mFlight;				// Where they got kicked
 			};
 			TaxTrip gTaxTrip;
+			bool gIsForRing = false;			// He wants a fight today, not an accountant
 
 			// He isn't walking today. Where he is, seen from them (x to where they're looking), and from when on
 			struct TaxSpot { int mFrom; float mX, mY; };
@@ -100,7 +102,33 @@
 				static const char* const KICKS[4] = { "WAWA DROP KIIICK!!", "YOU'RE HIRED!!", "CLOCK IIIIN!!", "BUSINESS CLAAASS!!" };
 				static const char* const SITS[3] = { "OW! MY BUTT! ...WORTH IT!", "OOF! THAT'S TAX DEDUCTIBLE!", "OWWW! ...SEND THEM THE BILL!" };
 				static const char* const RECEIPTS[3] = { "WAIT! YOU FORGOT THE RECEIPTS!", "HEY! WAIT! I HAVE THE PEN!", "NO PEEKING AT MY INCOME! WAIT!" };
-				switch (ticks)
+				static const char* const RING_HELLOS[4] = { "PSSST! BEHIND YOU!", "DING DING DING!", "FLOAT LIKE A BRICK, STING LIKE ME!", "ARE YOU READY TO WAWAAA?!" };
+				static const char* const RING_BUSY[3] = { "YOU! ME! RING! NOW!", "I NEED SOMEBODY TO HIT! GUESS WHO?", "SO SMALL! PERFECT FOR THE CHAMP!" };
+				static const char* const RING_LIFTS[3] = { "LET ME WEIGH YOU! ...FEATHERWEIGHT!", "AND IN THE OTHER CORNER: THIS!", "NICE ARMS! WHERE ARE THEY?" };
+				static const char* const RING_PORTALS[4] = { "SEE THAT? THAT'S MY RING!", "ALL THE TICKETS ARE SOLD! TO ME!", "NINETY SECONDS! YOU WON'T NEED THEM!", "THE CROWD WANTS A FIGHT! I AM THE CROWD!" };
+				static const char* const RING_KICKS[4] = { "WAWA DROP KIIICK!!", "ROUND ZEROOO!!", "SECONDS OUUUT!!", "TO YOUR CORNERRR!!" };
+				static const char* const RING_SITS[3] = { "OW! MY BUTT! ...WORTH IT!", "OOF! THAT ROUND GOES TO THE FLOOR!", "OWWW! ...THAT WAS MY WARM-UP!" };
+				static const char* const RING_LAST[3] = { "WAIT! YOU FORGOT YOUR TOOTHGUARD!", "HEY! WAIT FOR THE CHAMP!", "DON'T START WITHOUT ME!" };
+				if (gIsForRing)
+				{
+					// The same trip, but with other things on his mind
+					bool isHis = true;
+					switch (ticks)
+					{
+						case 52:			shoutAny(RING_HELLOS, 72, true);				break;
+						case 282:			shoutAny(RING_BUSY, 62);						break;
+						case TAX_LIFT + 4:	shoutAny(RING_LIFTS, 64, true);	playSound(0x59);	break;
+						case TAX_PORTAL:	shoutAny(RING_PORTALS, 92);		gearsounds::play(Sound::ARRIVED);	playSound(0xaf);	break;
+						case TAX_KICK:		shoutAny(RING_KICKS, TAX_FREEZE + TAX_FLIGHT + 24, true); playSound(0x5d); gearsounds::play(Sound::KICK);	break;
+						case TAX_GONE + 20:	shoutAny(RING_SITS, 52);		break;
+						case TAX_UP:		shoutAny(RING_LAST, 60, true);	break;
+						default:			isHis = false;					break;
+					}
+					trip.mIsSaid = isHis;
+				}
+				else
+					trip.mIsSaid = false;
+				switch (trip.mIsSaid ? -1 : ticks)
 				{
 					case 10:			shoutAny(QUIET, 32);					break;
 					case 52:			shoutAny(HELLOS, 72, true);						break;

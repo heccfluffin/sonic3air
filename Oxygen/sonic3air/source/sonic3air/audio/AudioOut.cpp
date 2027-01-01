@@ -383,6 +383,22 @@ uint64 AudioOut::prepareWawarioTaxMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareKnockoutMusic()
+{
+	static const std::string SONG_KEY = "n3ds_knockout_music";
+#if defined(PLATFORM_3DS)
+	// Seconds out! See build/_3ds/music/knockout.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:knockout", 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
 uint64 AudioOut::prepareWawarioSpecialMusic()
 {
 	static const std::string SONG_KEY = "n3ds_wawaspecial_music";

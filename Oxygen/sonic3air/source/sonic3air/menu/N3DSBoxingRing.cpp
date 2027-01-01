@@ -1,0 +1,1745 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: Wawario's title match, the picture (see header)
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#include "sonic3air/pch.h"
+
+#if defined(PLATFORM_3DS)
+
+#include "sonic3air/menu/N3DSBoxingRing.h"
+
+#include "oxygen/platform/3ds/N3DSPixelFont.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <zlib.h>
+
+
+namespace n3ds
+{
+	namespace boxing
+	{
+		namespace
+		{
+			const int STAGE_HEIGHT = 176;			// The ring covers everything below
+			const float BALL_X = 200.0f, BALL_Y = 372.0f, BALL_RADIUS = 340.0f;		// What's rolling by down there
+			const float FIELD = 0.13f;				// One of its squares, as an angle
+			const int RING_MARGIN = 24;				// The ring's picture is a bit higher than the screen, for when it shakes
+			const float FLOOR_Y = 204.0f;			// His feet
+			const float PLAYER_Y = 234.0f;
+			const uint16_t STAGE_SKY = 0x8000;
+			const float PI = 3.14159265f;
+
+			struct StageColors { uint32_t mLight, mDark; };
+			const StageColors STAGES[4] =
+			{
+				{ 0xcc77ff, 0x7722bb },
+				{ 0x44ddcc, 0x117788 },
+				{ 0xff6688, 0xaa1144 },
+				{ 0xffbb44, 0xbb5511 }				// Only visiting
+			};
+			const uint32_t SKY[5] = { 0x000033, 0x000055, 0x110077, 0x331199, 0x5533bb };
+
+			const uint32_t BLUE_SPHERE[4] = { 0x000088, 0x2244ee, 0x6699ff, 0xffffff };
+			const uint32_t RED_SPHERE[4] = { 0x770011, 0xee0022, 0xff6666, 0xffffff };
+			const uint32_t PLAYER_GLOVE[4] = { 0x660011, 0xdd1122, 0xff5555, 0xffcccc };
+			const uint32_t GAS[7] = { 0x113300, 0x336600, 0x558800, 0x88bb00, 0xbbdd22, 0xeeff66, 0xffffcc };		// From its edge to where it's thickest
+			const uint32_t DUST[7] = { 0x443355, 0x776688, 0x9988aa, 0xbbaacc, 0xddccdd, 0xeeeeff, 0xffffff };
+
+			inline uint32_t toPixel(uint32_t rgb)	{ return 0xff000000u | ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff); }
+			inline float limit(float value, float low, float high)  { return std::max(low, std::min(value, high)); }
+			inline float ease(float t)				{ t = limit(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
+			inline float mix(float a, float b, float t)  { return a + (b - a) * limit(t, 0.0f, 1.0f); }
+			inline int toInt(float value)			{ return (int)std::floor(value + 0.5f); }
+
+			// "amount" from 0 to 256
+			inline uint32_t mixPixel(uint32_t pixel, uint32_t other, int amount)
+			{
+				const uint32_t rb = (((pixel & 0xff00ff) * (256 - amount) + (other & 0xff00ff) * amount) >> 8) & 0xff00ff;
+				const uint32_t g = (((pixel & 0xff00) * (256 - amount) + (other & 0xff00) * amount) >> 8) & 0xff00;
+				return 0xff000000u | rb | g;
+			}
+
+			std::vector<uint8_t> decode(const char* text)
+			{
+				std::vector<uint8_t> result;
+				result.reserve(strlen(text) * 3 / 4);
+				uint32_t bits = 0;
+				int count = 0;
+				for (; *text != 0 && *text != '='; ++text)
+				{
+					const char c = *text;
+					const int value = (c >= 'A' && c <= 'Z') ? (c - 'A') : (c >= 'a' && c <= 'z') ? (c - 'a' + 26) : (c >= '0' && c <= '9') ? (c - '0' + 52) : (c == '+') ? 62 : 63;
+					bits = (bits << 6) | (uint32_t)value;
+					count += 6;
+					if (count >= 8)
+					{
+						count -= 8;
+						result.push_back((uint8_t)(bits >> count));
+					}
+				}
+				return result;
+			}
+
+			// The special stage's players, as they are in the ROM
+			struct PlayerArt { uint32_t mMappings, mLoads, mArt; int mPaletteLine; };
+			const PlayerArt PLAYERS[3] =
+			{
+				{ 0x0abdfc, 0x0abe14, 0x0aaa7c, 0 },
+				{ 0x2908ba, 0x2908d2, 0x28f95a, 1 },
+				{ 0x0ad302, 0x0ad31a, 0x0abf22, 0 }
+			};
+			const uint32_t PLAYER_PALETTE = 0x00896e;
+			const uint32_t KNUCKLES_PALETTE = 0x0089ee;
+		}
+
+
+		uint32_t Ring::random(uint32_t range)
+		{
+			mRandom ^= mRandom << 13;
+			mRandom ^= mRandom >> 17;
+			mRandom ^= mRandom << 5;
+			return (range == 0) ? 0 : ((mRandom >> 4) % range);
+		}
+
+		void Ring::start(ReadRom readRom, int character, const uint32_t* colors)
+		{
+			mReadRom = readRom;
+			mCharacter = std::max(0, std::min(character, 2));
+			mHasColors = (nullptr != colors);
+			if (mHasColors)
+				memcpy(mPlayerColors, colors, sizeof(mPlayerColors));
+			mPrepared = 0;
+			mIsReady = false;
+			mPics.clear();
+			mPics.resize(NUM_PICS);
+			mParticles.clear();
+			mParticles.reserve(160);
+			for (int set = 0; set < 2; ++set)
+			{
+				for (int k = 0; k < 256; ++k)
+					mColors[set][k] = (k < NUM_PIC_COLORS[set]) ? toPixel(PIC_COLORS[set][k]) : 0xff000000u;
+			}
+			mStageRound = -1;
+			mShownHis = 0.0f;
+			mShownHealth = 0.0f;
+		}
+
+		bool Ring::prepare()
+		{
+			if (mIsReady)
+				return false;
+			if (mPrepared == 0)
+			{
+				makeStage();
+				makePlayer();
+			}
+			if (mPrepared < NUM_PICS)
+			{
+				unpack(mPrepared);
+				++mPrepared;
+				return true;
+			}
+			mIsReady = true;
+			return false;
+		}
+
+		bool Ring::paintPortrait(uint32_t* pixels, int width, int height, bool isDark)
+		{
+			const PackedPic& source = PICS[GUARD0];
+			std::vector<uint8_t> indices((size_t)source.mWidth * source.mHeight);
+			uLongf length = (uLongf)indices.size();
+			const std::vector<uint8_t> packed = decode(source.mData);
+			if (uncompress(&indices[0], &length, &packed[0], (uLong)packed.size()) != Z_OK)
+				return false;
+			const int left = source.mOriginX - width;
+			for (int y = 0; y < height; ++y)
+			{
+				for (int x = 0; x < width; ++x)
+				{
+					// The stage behind him, and the average of four of his pixels
+					const int square = (((x + y / 3) / 8 + y / 8) & 1);
+					const uint32_t back = isDark ? (square ? 0x54407a : 0x443068) : (square ? 0x5c2878 : 0x401c60);
+					int sum[3] = { 0, 0, 0 };
+					for (int k = 0; k < 4; ++k)
+					{
+						const int px = left + x * 2 + (k & 1), py = y * 2 + (k >> 1) - 4;
+						const uint8_t index = (px >= 0 && px < source.mWidth && py >= 0 && py < source.mHeight) ? indices[(size_t)(py * source.mWidth + px)] : 0;
+						const uint32_t color = (index == 0) ? back : isDark ? 0x0c0814 : PIC_COLORS[source.mColors][index - 1];
+						for (int c = 0; c < 3; ++c)
+							sum[c] += (int)((color >> (16 - c * 8)) & 0xff);
+					}
+					pixels[y * width + x] = 0xff000000u | (uint32_t)(sum[2] / 4) << 16 | (uint32_t)(sum[1] / 4) << 8 | (uint32_t)(sum[0] / 4);
+				}
+			}
+			return true;
+		}
+
+		void Ring::unpack(int index)
+		{
+			const PackedPic& source = PICS[index];
+			Picture& pic = mPics[index];
+			const size_t size = (size_t)source.mWidth * (size_t)source.mHeight;
+			pic.mPixels.assign(size, 0);
+			const std::vector<uint8_t> packed = decode(source.mData);
+			uLongf length = (uLongf)size;
+			if (uncompress(&pic.mPixels[0], &length, &packed[0], (uLong)packed.size()) != Z_OK)
+				return;
+			pic.mWidth = source.mWidth;
+			pic.mHeight = source.mHeight;
+			pic.mOriginX = source.mOriginX;
+			pic.mOriginY = source.mOriginY;
+			pic.mLeft.assign((size_t)pic.mHeight, 0);
+			pic.mRight.assign((size_t)pic.mHeight, 0);
+			for (int y = 0; y < pic.mHeight; ++y)
+			{
+				const uint8_t* line = &pic.mPixels[(size_t)(y * pic.mWidth)];
+				int left = 0, right = pic.mWidth;
+				while (left < right && line[left] == 0)
+					++left;
+				while (right > left && line[right - 1] == 0)
+					--right;
+				pic.mLeft[y] = (int16_t)left;
+				pic.mRight[y] = (int16_t)right;
+			}
+		}
+
+		void Ring::makeStage()
+		{
+			// For the sky, which of its colors; for the ball, where on it: it only has to be turned then
+			mStage.assign((size_t)(WIDTH * STAGE_HEIGHT), 0);
+			for (int y = 0; y < STAGE_HEIGHT; ++y)
+			{
+				for (int x = 0; x < WIDTH; ++x)
+				{
+					uint16_t& place = mStage[(size_t)(y * WIDTH + x)];
+					const float nx = ((float)x + 0.5f - BALL_X) / BALL_RADIUS;
+					const float ny = ((float)y + 0.5f - BALL_Y) / BALL_RADIUS;
+					const float distance = nx * nx + ny * ny;
+					if (distance >= 1.0f)
+					{
+						place = (uint16_t)(STAGE_SKY | std::min(y / 26, 4));
+						continue;
+					}
+					const float nz = std::sqrt(1.0f - distance);
+					const float across = std::atan2(nx, std::sqrt(1.0f - nx * nx)) / FIELD;
+					const float along = std::atan2(nz, -ny) / FIELD;
+					const int light = (distance > 0.985f) ? 3 : (nz < 0.16f) ? 2 : (nz < 0.3f) ? 1 : 0;
+					place = (uint16_t)((((int)std::floor(across) & 1) << 7) | ((int)(along * 64.0f) & 0x7f) | (light << 8));
+				}
+			}
+		}
+
+		void Ring::makePlayer()
+		{
+			const PlayerArt& art = PLAYERS[mCharacter];
+			const auto read16 = [&](uint32_t address)
+			{
+				uint8_t data[2] = { 0, 0 };
+				if (nullptr != mReadRom)
+					mReadRom(address, data, 2);
+				return (int)data[0] << 8 | data[1];
+			};
+			uint32_t colors[64];
+			for (int k = 0; k < 64; ++k)
+			{
+				const int value = read16((mCharacter == 2 && k >= 8 && k < 16) ? (KNUCKLES_PALETTE + (k - 8) * 2) : (PLAYER_PALETTE + k * 2));
+				colors[k] = toPixel((uint32_t)((value & 14) * 18) << 16 | (uint32_t)(((value >> 4) & 14) * 18) << 8 | (uint32_t)(((value >> 8) & 14) * 18));
+			}
+			if (mHasColors)
+			{
+				for (int k = 0; k < 16; ++k)
+					colors[art.mPaletteLine * 16 + k] = toPixel(mPlayerColors[k]);
+			}
+			for (int index = 1; index < 12; ++index)
+			{
+				Small& frame = mFrames[index];
+				frame.mWidth = 80;
+				frame.mHeight = 80;
+				frame.mOriginX = 40;
+				frame.mOriginY = 53;				// Where the feet are, 5 below their middle
+				frame.mPixels.assign(80 * 80, 0);
+				const uint32_t loads = art.mLoads + (uint32_t)(int16_t)read16(art.mLoads + index * 2);
+				const uint32_t mapping = art.mMappings + (uint32_t)(int16_t)read16(art.mMappings + index * 2);
+				std::vector<uint8_t> tiles;
+				const int numLoads = read16(loads);
+				if (numLoads > 16)
+					continue;
+				for (int k = 0; k < numLoads; ++k)
+				{
+					const int load = read16(loads + 2 + k * 2);
+					const size_t size = (size_t)((load >> 12) + 1) * 32;
+					tiles.resize(tiles.size() + size);
+					if (nullptr == mReadRom || !mReadRom(art.mArt + (uint32_t)(load & 0xfff) * 32, &tiles[tiles.size() - size], size))
+						break;
+				}
+				const int numParts = read16(mapping);
+				if (numParts > 16)
+					continue;
+				for (int k = numParts - 1; k >= 0; --k)
+				{
+					const uint32_t part = mapping + 2 + k * 6;
+					const int first = read16(part);
+					const int top = (int)(int8_t)(first >> 8) + 48;
+					const int width = ((first >> 2) & 3) + 1, height = (first & 3) + 1;
+					const int attributes = read16(part + 2);
+					const int left = (int)(int16_t)read16(part + 4) + 40;
+					for (int y = 0; y < height * 8; ++y)
+					{
+						for (int x = 0; x < width * 8; ++x)
+						{
+							const size_t address = (size_t)((attributes & 0x7ff) + (x / 8) * height + y / 8) * 32 + (size_t)((y & 7) * 4 + (x & 7) / 2);
+							if (address >= tiles.size())
+								continue;
+							const int color = ((x & 1) == 0) ? (tiles[address] >> 4) : (tiles[address] & 15);
+							const int px = left + ((attributes & 0x0800) ? (width * 8 - 1 - x) : x);
+							const int py = top + ((attributes & 0x1000) ? (height * 8 - 1 - y) : y);
+							if (color != 0 && px >= 0 && px < 80 && py >= 0 && py < 80)
+								frame.mPixels[(size_t)(py * 80 + px)] = colors[((art.mPaletteLine + (attributes >> 13)) & 3) * 16 + color];
+						}
+					}
+				}
+			}
+		}
+
+
+		void Ring::addSpark(Spark kind, float x, float y, float speedX, float speedY, float fall, int life, float size, uint32_t color)
+		{
+			if (mParticles.size() >= 150)
+				return;
+			Particle particle;
+			particle.mKind = kind;
+			particle.mX = x;
+			particle.mY = y;
+			particle.mSpeedX = speedX;
+			particle.mSpeedY = speedY;
+			particle.mFall = fall;
+			particle.mAge = 0;
+			particle.mLife = life;
+			particle.mSize = size;
+			particle.mColor = color;
+			mParticles.push_back(particle);
+		}
+
+		void Ring::shake(float strength)
+		{
+			mShake = std::max(mShake, strength);
+		}
+
+		void Ring::showWord(int pic, int ticks, int x, int y)
+		{
+			mWord = pic;
+			mWordTicks = ticks;
+			mWordX = x;
+			mWordY = y;
+		}
+
+		void Ring::onEvent(const Event& event, const Match& match)
+		{
+			const auto burst = [&](float x, float y, int count, float speed, Spark kind, float fall, int life, float size)
+			{
+				for (int k = 0; k < count; ++k)
+				{
+					const float angle = ((float)k + (float)random(100) * 0.01f) * 2.0f * PI / (float)count;
+					const float way = speed * (0.5f + (float)random(100) * 0.007f);
+					addSpark(kind, x, y, std::cos(angle) * way, std::sin(angle) * way, fall, life + (int)random(10), size, random(6));
+				}
+			};
+			const float hitX = mLook.mX + (float)event.mSide * 16.0f;
+			switch (event.mType)
+			{
+				case Event::Type::BELL:
+					showWord(W_FIGHT, 50, 200, 150);
+					break;
+				case Event::Type::GLINT:
+				{
+					// On his glove: now would be a really good moment
+					const bool isHook = (match.getStrike().mHit == Hit::HOOK);
+					addSpark(Spark::GLINT, mLook.mX + (float)event.mSide * (isHook ? 138.0f : 98.0f), isHook ? 104.0f : 58.0f, 0.0f, 0.0f, 0.0f, 15, 17.0f);
+					break;
+				}
+				case Event::Type::HIT:
+				{
+					const bool isHard = match.isHurtHard();
+					const float y = match.isHurtHigh() ? 84.0f : 140.0f;
+					addSpark(Spark::STAR, hitX, y, 0.0f, 0.0f, 0.0f, isHard ? 14 : 8, isHard ? 42.0f : 24.0f);
+					burst(hitX, y, isHard ? 9 : 4, isHard ? 4.0f : 2.6f, Spark::SWEAT, 0.16f, 26, isHard ? 3.0f : 2.0f);
+					shake(isHard ? 6.0f : 2.5f);
+					mStop = isHard ? 7 : 2;
+					mHitClock = 0;
+					break;
+				}
+				case Event::Type::COUNTER:
+					showWord(W_COUNTER, 40, 200, 46);
+					mFlash = 0.5f;
+					break;
+				case Event::Type::RING:
+					addSpark(Spark::RING, mLook.mX, 90.0f, -3.0f, -3.4f, 0.14f, 40, 9.0f);
+					break;
+				case Event::Type::GUARDED:
+					addSpark(Spark::SHOCK, hitX, match.isPunchHigh() ? 92.0f : 142.0f, 0.0f, 0.0f, 0.0f, 9, 18.0f);
+					burst(hitX, match.isPunchHigh() ? 92.0f : 142.0f, 4, 2.0f, Spark::DUST, 0.05f, 12, 3.0f);
+					break;
+				case Event::Type::LAND:
+					shake(11.0f);
+					mStop = 3;
+					for (int k = -7; k <= 7; ++k)
+						addSpark(Spark::DUST, 200.0f + (float)k * 12.0f, 222.0f + (float)random(8), (float)k * 0.6f, -0.9f - (float)random(100) * 0.012f, 0.02f, 24 + (int)random(12), 7.0f + (float)random(5));
+					break;
+				case Event::Type::PLAYER_HIT:
+					shake(9.0f);
+					mFlash = 0.75f;
+					mStop = 6;
+					addSpark(Spark::STAR, mPlayerX, 204.0f, 0.0f, 0.0f, 0.0f, 13, 38.0f);
+					burst(mPlayerX, 204.0f, 8, 4.0f, Spark::RING, 0.16f, 34, 6.0f);
+					break;
+				case Event::Type::PLAYER_BLOCKED:
+					shake(4.0f);
+					mStop = 3;
+					addSpark(Spark::SHOCK, mPlayerX, 196.0f, 0.0f, 0.0f, 0.0f, 10, 26.0f);
+					burst(mPlayerX, 200.0f, 6, 2.5f, Spark::DUST, 0.05f, 16, 4.0f);
+					break;
+				case Event::Type::BALL_BACK:
+					showWord(W_BACK, 40, 200, 46);
+					shake(4.0f);
+					mStop = 4;
+					addSpark(Spark::STAR, mPlayerX, 176.0f, 0.0f, 0.0f, 0.0f, 10, 30.0f);
+					break;
+				case Event::Type::RING_PUNCH:
+					burst(mPlayerX, 212.0f, 10, -2.6f, Spark::GLINT, 0.0f, 10, 5.0f);
+					break;
+				case Event::Type::HEALED:
+					mGreen = 40;
+					burst(200.0f, 120.0f, 10, 2.2f, Spark::PUFF, -0.03f, 22, 8.0f);
+					break;
+				case Event::Type::DOWN:
+					shake(8.0f);
+					mStop = 18;
+					mFlash = 0.8f;
+					mZoom = 40;
+					break;
+				case Event::Type::COUNT:
+					showWord(D0 + std::min(event.mValue % 10, 9), 40, 200, 74);
+					break;
+				case Event::Type::LAST_PUNCH:
+					mStop = 24;
+					mFlash = 1.0f;
+					shake(10.0f);
+					break;
+				case Event::Type::PUSH:
+					shake(1.5f);
+					if (match.getPhase() == Phase::LAST_PUNCH)
+						burst(200.0f + (float)random(30) - 15.0f, 150.0f, 3, 3.5f, Spark::SWEAT, 0.14f, 18, 2.0f);
+					break;
+				case Event::Type::KNOCKOUT:
+					mStop = 34;
+					mFlash = 1.0f;
+					mZoom = 60;
+					shake(16.0f);
+					addSpark(Spark::STAR, 200.0f, 92.0f, 0.0f, 0.0f, 0.0f, 20, 90.0f);
+					burst(200.0f, 92.0f, 16, 6.0f, Spark::SWEAT, 0.12f, 40, 3.0f);
+					showWord(W_KO, 150, 200, 168);
+					break;
+				case Event::Type::PLAYER_DOWN:
+					mStop = 16;
+					shake(6.0f);
+					break;
+				case Event::Type::SAVED:
+					showWord(W_BELL, 120, 200, 104);
+					break;
+				default:
+					break;
+			}
+		}
+
+		void Ring::step(const Match& match)
+		{
+			++mClock;
+			mStop = std::max(mStop - 1, 0);
+			mZoom = std::max(mZoom - 1, 0);
+			mGreen = std::max(mGreen - 1, 0);
+			mFlash = std::max(mFlash - 0.07f, 0.0f);
+			mShake = (mShake < 0.4f) ? 0.0f : (mShake * 0.88f);
+			if (mWordTicks > 0)
+				--mWordTicks;
+			const Phase phase = match.getPhase();
+			const float speed = (phase == Phase::LAST_PUNCH) ? 2.4f : (phase == Phase::FIGHT) ? (0.9f + (float)match.getRound() * 0.35f) : 0.6f;
+			mRoll += speed;
+			if (mStop > 0)
+				return;								// Everybody holds their breath, only the picture goes on shaking
+			++mHitClock;
+			mSway += 0.045f;
+			const float shownHis = 100.0f * (float)match.getHisHealth() / (float)match.getHisMaxHealth();
+			mShownHis += limit(shownHis - mShownHis, -0.7f, 1.6f);
+			mShownHealth += limit((float)match.getHealth() - mShownHealth, -0.9f, 1.6f);
+
+			for (Particle& particle : mParticles)
+			{
+				++particle.mAge;
+				particle.mX += particle.mSpeedX;
+				particle.mY += particle.mSpeedY;
+				particle.mSpeedY += particle.mFall;
+				if (particle.mKind == Spark::PUFF && particle.mY > 214.0f)
+				{
+					particle.mY = 214.0f;
+					particle.mSpeedY = -0.35f - (float)random(100) * 0.004f;
+					particle.mSpeedX *= 0.75f;
+				}
+				else if (particle.mKind == Spark::PUFF && particle.mSpeedY < 0.0f)
+					particle.mSpeedX *= 0.95f;
+			}
+			mParticles.erase(std::remove_if(mParticles.begin(), mParticles.end(), [](const Particle& particle)  { return particle.mAge >= particle.mLife; }), mParticles.end());
+			if (phase == Phase::WON && mClock % 5 == 0)
+				addSpark(Spark::CONFETTI, (float)random(WIDTH), -6.0f, (float)random(100) * 0.01f - 0.5f, 1.0f + (float)random(100) * 0.01f, 0.0f, 160, 3.0f, random(6));
+			// Steam, when he's about to lose it
+			if ((phase == Phase::LAST_PUNCH || (phase == Phase::FIGHT && match.getRound() == NUM_ROUNDS - 1 && !match.isShort() && match.getHisHealth() * 2 < match.getHisMaxHealth())) && mClock % 9 == 0 && mLook.mIsShown)
+			{
+				const float side = (random(2) != 0) ? 1.0f : -1.0f;
+				addSpark(Spark::DUST, mLook.mX + side * 34.0f, mLook.mY - 138.0f, side * 1.6f, -1.1f, -0.02f, 24, 5.0f);
+			}
+			if (phase == Phase::FIGHT && match.getStrike().mHit == Hit::BREATH && match.getNumStrikes() > 0
+				&& match.getBoxer() == Boxer::WIND && mClock % 7 == 0 && match.getBoxerTicks() > 12 && match.getBoxerLength() - match.getBoxerTicks() > 8)
+				addSpark(Spark::PUFF, mLook.mX + (float)match.getStrike().mSide * 26.0f, 92.0f, (float)match.getStrike().mSide * 0.8f + (float)random(100) * 0.01f - 0.5f, -0.9f, -0.01f, 26, 7.0f + (float)random(3));
+			if (phase == Phase::FIGHT && match.getStrike().mHit == Hit::BREATH && match.getNumStrikes() > 0
+				&& ((match.getBoxer() == Boxer::WIND && match.getBoxerLength() - match.getBoxerTicks() <= 8) || (match.getBoxer() == Boxer::SWING && match.getBoxerTicks() < 12)))
+			{
+				// It comes out fast, hits the floor and rolls over half of the ring
+				const float side = (float)match.getStrike().mSide;
+				for (int k = 0; k < 3; ++k)
+					addSpark(Spark::PUFF, mLook.mX + side * 22.0f, 98.0f + (float)random(6), side * (1.2f + (float)random(100) * 0.066f), 5.6f + (float)random(100) * 0.03f, 0.0f, 38 + (int)random(22), 9.0f + (float)random(14), random(60));
+				shake(4.0f);
+			}
+			makeLook(match);
+		}
+
+
+		void Ring::makeLook(const Match& match)
+		{
+			Look look;
+			const int t = match.getBoxerTicks();
+			const int length = match.getBoxerLength();
+			const int left = length - t;
+			const int beat = mClock / 9;
+			const Phase phase = match.getPhase();
+			const int pt = match.getPhaseTicks();
+			const float sway = std::sin(mSway) * 15.0f;
+			mBallSize = 0.0f;
+
+			const auto stand = [&](int first, int second, int ticks)  { look.mPic = ((mClock / ticks) & 1) ? second : first; };
+			switch (phase)
+			{
+				case Phase::ENTRANCE:
+				{
+					// From above, and hard
+					if (pt < 50)
+					{
+						look.mPic = AIR;
+						look.mY = FLOOR_Y - 300.0f + 300.0f * (float)(pt * pt) / 2500.0f;
+						look.mShadow = 0.3f + 0.7f * (float)pt / 50.0f;
+					}
+					else if (pt < 74)
+					{
+						look.mPic = CROUCH;
+						look.mScaleY = mix(0.82f, 1.0f, (float)(pt - 50) / 16.0f);
+						look.mScaleX = mix(1.12f, 1.0f, (float)(pt - 50) / 16.0f);
+						if (pt == 51)
+						{
+							shake(12.0f);
+							for (int k = -8; k <= 8; ++k)
+								addSpark(Spark::DUST, 200.0f + (float)k * 11.0f, 206.0f, (float)k * 0.5f, -0.8f - (float)random(100) * 0.01f, 0.02f, 28, 8.0f + (float)random(4));
+						}
+					}
+					else if (pt < 140)
+					{
+						stand(CHAMP, TAUNT, 16);
+						look.mFlip = ((mClock / 32) & 1) != 0;
+						look.mY -= std::fabs(std::sin((float)pt * 0.2f)) * 6.0f;
+					}
+					else
+						stand(LAUGH0, LAUGH1, 7);
+					break;
+				}
+
+				case Phase::ROUND:
+					if (pt < 62)
+						stand(TAUNT, LAUGH1, 11);
+					else
+						stand(GUARD0, GUARD1, 9);
+					look.mY -= std::fabs(std::sin((float)pt * 0.17f)) * 3.0f;
+					break;
+
+				case Phase::HE_IS_DOWN:
+				{
+					const int up = 70 + (7 + match.getRound()) * COUNT_TICKS;
+					if (pt < 26)
+					{
+						look.mPic = FALL;
+						look.mY -= std::sin((float)pt / 26.0f * PI) * 30.0f;
+						look.mScaleX = look.mScaleY = mix(1.0f, 0.95f, (float)pt / 26.0f);
+					}
+					else if (pt < up)
+					{
+						look.mPic = DOWN;
+						const float since = (float)(pt - 26);
+						if (pt == 27)
+						{
+							shake(13.0f);
+							for (int k = -8; k <= 8; ++k)
+								addSpark(Spark::DUST, 200.0f + (float)k * 13.0f, 200.0f, (float)k * 0.5f, -1.0f, 0.02f, 30, 9.0f);
+						}
+						look.mY -= std::max(0.0f, std::sin(since * 0.16f) * 14.0f * std::exp(-since * 0.07f));
+						look.mScaleX = look.mScaleY = 0.95f;
+						// He's trying
+						if (match.getCount() >= 4)
+							look.mX += std::sin((float)pt * 0.9f) * (float)(match.getCount() - 3) * 0.7f;
+					}
+					else if (pt < up + 42)
+					{
+						look.mPic = RISE;
+						look.mX += std::sin((float)pt * 1.3f) * 2.0f;
+						look.mScaleY = mix(0.86f, 1.0f, (float)(pt - up) / 42.0f);
+					}
+					else
+					{
+						stand(CHAMP, LAUGH1, 8);
+						if (pt == up + 43)
+							shake(6.0f);
+					}
+					break;
+				}
+
+				case Phase::PLAYER_DOWN:
+				case Phase::LOST:
+					if ((pt / 90) & 1)
+						stand(LAUGH0, LAUGH1, 7);
+					else
+					{
+						stand(CHAMP, TAUNT, 14);
+						look.mY -= std::fabs(std::sin((float)pt * 0.16f)) * 10.0f;
+					}
+					break;
+
+				case Phase::LAST_PUNCH:
+				{
+					look.mPic = (pt < 46) ? ((mClock / 4) & 1 ? LAUGH1 : DIZZY1) : MEGA;
+					look.mX += std::sin((float)pt * 1.7f) * ((pt < 46) ? 3.0f : 2.0f);
+					look.mY -= 2.0f;
+					if (pt > 46)
+						look.mScaleX = look.mScaleY = 1.0f + 0.05f * std::sin((float)pt * 0.3f);
+					break;
+				}
+
+				case Phase::KNOCKOUT:
+				{
+					// Up, up, and away: over the horizon
+					look.mPic = KO;
+					const float way = ease((float)pt / 110.0f);
+					look.mX = 200.0f + 74.0f * way;
+					look.mY = FLOOR_Y - 134.0f * way - 26.0f * std::sin(way * PI);
+					look.mScaleX = look.mScaleY = std::max(1.0f - way * 0.96f, 0.0f);
+					look.mFlip = ((pt / 7) & 1) != 0 && pt > 12;
+					look.mShadow = 0.0f;
+					look.mIsShown = (pt < 104);
+					if (pt == 106)
+						addSpark(Spark::GLINT, look.mX, 62.0f, 0.0f, 0.0f, 0.0f, 34, 22.0f);
+					break;
+				}
+
+				case Phase::WON:
+					look.mIsShown = false;
+					break;
+
+				case Phase::BELL:
+					stand(CHAMP, LAUGH1, 12);
+					break;
+
+				case Phase::FIGHT:
+				{
+					const Strike& strike = match.getStrike();
+					const float side = (float)strike.mSide;
+					look.mX += sway;
+					switch (match.getBoxer())
+					{
+						case Boxer::GUARD:
+							stand(match.isGuardLow() ? LOW0 : GUARD0, match.isGuardLow() ? LOW1 : GUARD1, 9);
+							look.mFlip = ((beat / 4) & 1) != 0;
+							look.mY -= std::fabs(std::sin((float)mClock * 0.17f)) * 4.0f;
+							if (match.getPlayer() == Player::HURT)
+								stand(LAUGH0, LAUGH1, 6);
+							break;
+
+						case Boxer::WIND:
+							look.mFlip = (strike.mSide < 0);
+							look.mX = mix(look.mX, 200.0f, (float)t / 16.0f);
+							switch (strike.mHit)
+							{
+								case Hit::STRAIGHT:
+									look.mPic = (left <= 4) ? PUNCH0 : (t < 4) ? GUARD1 : WIND;
+									look.mX += (left > 4) ? side * ease((float)t / 14.0f) * 10.0f : 0.0f;
+									// Pretends. Twice, if he feels like it
+									if (match.getMove() == Move::FEINT && left > 30 && t > 16 && ((t / 9) % 3) == 1)
+										look.mPic = PUNCH0;
+									break;
+								case Hit::HOOK:
+									look.mPic = (left <= 3) ? HOOK1 : (t < 4) ? GUARD1 : HOOK0;
+									look.mX += (left > 3) ? side * ease((float)t / 14.0f) * 7.0f : 0.0f;
+									break;
+								case Hit::BUMP:
+								{
+									const float grow = ease((float)t / (float)(length - 10));
+									look.mPic = (left <= 9) ? BUMP : PUFF;
+									look.mScaleX = look.mScaleY = (left <= 9) ? mix(1.36f, 1.08f, (float)left / 9.0f) : 1.0f + 0.10f * grow;
+									look.mY += (left <= 9) ? mix(24.0f, -16.0f, (float)left / 9.0f) : 0.0f;
+									if (left > 9)
+										look.mScaleX += std::sin((float)t * 0.7f) * 0.025f * grow;
+									break;
+								}
+								case Hit::POUND:
+								{
+									const int jump = length * 30 / 100;
+									if (t < jump)
+									{
+										look.mPic = CROUCH;
+										look.mScaleY = 1.0f - 0.10f * ease((float)t / (float)jump);
+									}
+									else
+									{
+										look.mPic = (left < 14) ? SIT : AIR;
+										const float up = (float)(t - jump);
+										look.mY = (left < 14) ? mix(222.0f, -40.0f, (float)left / 14.0f) : (FLOOR_Y - up * 15.0f);
+										look.mScaleX = look.mScaleY = (left < 14) ? 1.25f : 1.0f;
+										look.mIsShown = (look.mY > -30.0f);
+										look.mShadow = mix(0.25f, 1.25f, 1.0f - (float)left / (float)(length - jump));
+										look.mX = 200.0f;
+									}
+									break;
+								}
+								case Hit::BREATH:
+									look.mPic = (left <= 8) ? BREATH1 : BREATH0;
+									if (left == 8)
+										showWord(W_BURP, 46, 200 - strike.mSide * 104, 74);
+									// He swells and swells
+									look.mScaleX = (left <= 8) ? 1.06f : 1.0f + 0.16f * ease((float)t / (float)length) + std::sin((float)t * 0.55f) * 0.03f;
+									look.mScaleY = (left <= 8) ? 1.0f : 1.0f + 0.05f * ease((float)t / (float)length) - std::sin((float)t * 0.55f) * 0.02f;
+									look.mX += std::sin((float)t * 1.1f) * 1.5f;
+									break;
+								case Hit::BALL:
+								{
+									const int flight = 34;
+									look.mPic = (left <= flight) ? THROW1 : THROW0;
+									if (left <= flight)
+									{
+										const float way = 1.0f - (float)left / (float)flight;
+										mBallX = mix(200.0f + side * 46.0f, 200.0f, way);
+										mBallY = mix(128.0f, 196.0f, way * way) - std::sin(way * PI) * 34.0f;
+										mBallSize = mix(0.35f, 1.15f, way * way);
+									}
+									else
+									{
+										mBallX = look.mX + side * 78.0f;
+										mBallY = 40.0f + std::sin((float)t * 0.4f) * 2.0f;
+										mBallSize = 0.5f;
+									}
+									break;
+								}
+								case Hit::SPIN:
+								{
+									static const int TURN[8] = { SPIN0, SPIN1, SPIN2, SPIN3, SPIN4, SPIN3, SPIN2, SPIN1 };
+									const int step = (t / ((t < length / 2) ? 3 : 2)) & 7;
+									look.mPic = TURN[step];
+									look.mFlip = (step > 4);
+									look.mX = 200.0f + side * 96.0f * std::sin(ease((float)t / (float)length) * PI * 0.94f);
+									look.mY += 10.0f * ease((float)t / (float)length);
+									look.mScaleX = look.mScaleY = mix(1.0f, 1.14f, (float)t / (float)length);
+									break;
+								}
+								default:
+									look.mPic = (left <= 4) ? PUNCH0 : (t < 12) ? GUARD0 : WIND;
+									look.mX = 200.0f + side * 112.0f * ease((float)t / 12.0f);
+									if (strike.mSide == 0)
+										look.mFlip = ((match.getTicks() / 128) & 1) != 0;
+									if (left <= 4)
+										look.mX = mix(200.0f + side * 50.0f, look.mX, (float)left / 4.0f);
+									break;
+							}
+							break;
+
+						case Boxer::SWING:
+							look.mFlip = (strike.mSide < 0);
+							look.mX = 200.0f;
+							switch (strike.mHit)
+							{
+								case Hit::STRAIGHT:
+									look.mPic = (t < 11) ? PUNCH1 : PUNCH0;
+									look.mScaleX = look.mScaleY = (t < 11) ? 1.07f : 1.0f;
+									look.mX += side * 22.0f;
+									break;
+								case Hit::HOOK:
+									look.mPic = (t < 3) ? HOOK1 : HOOK2;
+									look.mScaleX = look.mScaleY = 1.05f;
+									look.mX -= side * ease((float)t / 12.0f) * 14.0f;
+									break;
+								case Hit::BUMP:
+									look.mPic = BUMP;
+									look.mScaleX = look.mScaleY = mix(1.36f, 1.0f, (float)(t - 4) / 12.0f);
+									look.mY += mix(24.0f, 0.0f, (float)(t - 4) / 12.0f);
+									break;
+								case Hit::POUND:
+									look.mPic = SIT;
+									look.mScaleX = mix(1.38f, 1.12f, (float)t / 10.0f);
+									look.mScaleY = mix(0.98f, 1.12f, (float)t / 10.0f);
+									look.mY = mix(222.0f, 212.0f, (float)t / 16.0f);
+									break;
+								case Hit::BREATH:
+									look.mPic = BREATH1;
+									look.mScaleX = 1.06f + ((t & 2) ? 0.02f : 0.0f);
+									look.mY += (t & 2) ? 1.0f : 0.0f;
+									break;
+								case Hit::BALL:
+									look.mPic = THROW1;
+									if (match.isBallReturned())
+									{
+										const float way = (float)t / (float)length;
+										mBallX = mix(mPlayerX, 200.0f, way);
+										mBallY = mix(176.0f, 84.0f, way);
+										mBallSize = mix(1.0f, 0.5f, way);
+									}
+									else if (match.getPlayer() != Player::HURT && t < 10)
+									{
+										mBallX = 200.0f;
+										mBallY = 196.0f + (float)t * 9.0f;
+										mBallSize = 1.15f + (float)t * 0.09f;
+									}
+									break;
+								case Hit::SPIN:
+								{
+									static const int TURN[8] = { SPIN0, SPIN1, SPIN2, SPIN3, SPIN4, SPIN3, SPIN2, SPIN1 };
+									look.mPic = TURN[(t / 2) & 7];
+									look.mFlip = (((t / 2) & 7) > 4);
+									look.mX = 200.0f - side * ease((float)t / 16.0f) * 40.0f;
+									look.mScaleX = look.mScaleY = mix(1.16f, 1.02f, (float)t / 16.0f);
+									look.mY += 10.0f * (1.0f - (float)t / 16.0f);
+									break;
+								}
+								default:
+									look.mPic = PUNCH1;
+									look.mX = 200.0f + side * 46.0f;
+									look.mScaleX = look.mScaleY = 1.06f;
+									if (strike.mSide == 0)
+										look.mFlip = ((match.getTicks() / 128) & 1) != 0;
+									break;
+							}
+							break;
+
+						case Boxer::OPEN:
+							if (strike.mHit == Hit::POUND && t < 40 && match.getNumStrikes() > 0)
+								look.mPic = SIT;
+							else
+							{
+								look.mPic = ((t / 12) & 1) ? DIZZY1 : DIZZY0;
+								look.mFlip = ((t / 24) & 1) != 0;
+							}
+							look.mX = 200.0f + std::sin((float)t * 0.13f) * 7.0f;
+							if (t % 10 == 1)
+							{
+								const float angle = (float)t * 0.31f;
+								addSpark(Spark::BIRD, look.mX + std::cos(angle) * 38.0f, 40.0f + std::sin(angle) * 8.0f, 0.0f, 0.0f, 0.0f, 24, 0.0f, (uint32_t)(t / 10));
+							}
+							break;
+
+						case Boxer::HURT:
+						{
+							const float back = std::exp(-(float)t * 0.16f);
+							look.mFlip = (match.getHurtSide() < 0);
+							if (match.isHurtHard())
+							{
+								look.mPic = (t < 26) ? FACE1 : DIZZY0;
+								look.mX = 200.0f - (float)match.getHurtSide() * 30.0f * back;
+								look.mY -= 10.0f * std::sin(std::min((float)t / 20.0f, 1.0f) * PI);
+							}
+							else if (match.isHurtHigh())
+							{
+								look.mPic = (t < 9) ? FACE0 : DIZZY1;
+								look.mX = 200.0f - (float)match.getHurtSide() * 18.0f * back;
+							}
+							else
+							{
+								look.mPic = (t < 9) ? BELLY0 : DIZZY1;
+								look.mX = 200.0f - (float)match.getHurtSide() * 6.0f * back;
+								look.mY -= 8.0f * back;
+							}
+							if (t < 5)
+								look.mX += ((t & 1) ? 3.0f : -3.0f);
+							break;
+						}
+
+						case Boxer::BLOCKED:
+							look.mPic = match.isGuardLow() ? LOW1 : GUARD1;
+							look.mY -= 3.0f * std::exp(-(float)t * 0.2f);
+							look.mScaleX = 1.0f + 0.04f * std::exp(-(float)t * 0.25f);
+							break;
+
+						case Boxer::LAUGH:
+							stand(LAUGH0, LAUGH1, 6);
+							look.mX = mix(200.0f, look.mX, (float)t / 30.0f);
+							look.mY -= ((t / 6) & 1) ? 4.0f : 0.0f;
+							break;
+
+						case Boxer::GARLIC:
+							look.mX = mix(look.mX, 200.0f, (float)t / 16.0f);
+							look.mPic = (t < 44) ? EAT : ((t / 7) & 1) ? CHEW : LAUGH0;
+							look.mY -= (t >= 44 && ((t / 7) & 1)) ? 2.0f : 0.0f;
+							break;
+
+						case Boxer::STAGGER:
+							// Shakes it off
+							look.mPic = ((t / 4) & 1) ? FACE0 : GUARD1;
+							look.mFlip = ((t / 8) & 1) != 0;
+							break;
+					}
+					break;
+				}
+			}
+			if (phase != Phase::FIGHT || (match.getBoxer() != Boxer::WIND || match.getStrike().mHit != Hit::POUND))
+				look.mShadowX = look.mX;
+			mLook = look;
+
+			// And the one who's a lot smaller
+			float targetX = 200.0f, targetY = PLAYER_Y;
+			if (phase == Phase::FIGHT)
+			{
+				if (match.getPlayer() == Player::LEFT)
+					targetX = 112.0f;
+				else if (match.getPlayer() == Player::RIGHT)
+					targetX = 288.0f;
+			}
+			mPlayerX += (targetX - mPlayerX) * ((targetX == 200.0f) ? 0.26f : 0.42f);
+			mPlayerY = targetY;
+		}
+
+
+		void Ring::paintStage(uint32_t* pixels)
+		{
+			const bool isDark = mStageRound >= 8;
+			const StageColors& colors = STAGES[mStageRound & 3];
+			static const int LIGHT[4] = { 256, 205, 158, 256 };
+			uint32_t fields[8];
+			for (int light = 0; light < 4; ++light)
+			{
+				for (int k = 0; k < 2; ++k)
+				{
+					uint32_t pixel = toPixel(k ? colors.mDark : colors.mLight);
+					pixel = (light == 3) ? 0xffffeeff : mixPixel(0xff000000u, pixel, LIGHT[light]);
+					fields[light * 2 + k] = isDark ? mixPixel(pixel, 0xff180008, 150) : pixel;
+				}
+			}
+			uint32_t sky[5];
+			for (int k = 0; k < 5; ++k)
+				sky[k] = isDark ? mixPixel(toPixel(SKY[k]), 0xff100010, 170) : toPixel(SKY[k]);
+			const int turn = (int)mRoll;
+			const uint16_t* place = &mStage[0];
+			for (int k = 0; k < WIDTH * STAGE_HEIGHT; ++k, ++place, ++pixels)
+			{
+				const int value = *place;
+				if (value & STAGE_SKY)
+					*pixels = sky[value & 7];
+				else
+					*pixels = fields[((value >> 7) & 6) | ((((value + turn) >> 6) ^ (value >> 7)) & 1)];
+			}
+			pixels -= WIDTH * STAGE_HEIGHT;
+
+			// Stars
+			uint32_t seed = 77;
+			for (int k = 0; k < 70; ++k)
+			{
+				seed = seed * 1103515245u + 12345u;
+				const int speed = (k % 3 == 0) ? 3 : 1;
+				const int x = (int)(((seed >> 8) % WIDTH) + (uint32_t)(mClock * speed / 8)) % WIDTH;
+				const int y = (int)((seed >> 18) % 96);
+				if (mStage[(size_t)(y * WIDTH + x)] & STAGE_SKY)
+					pixels[y * WIDTH + x] = (k % 5 == 0) ? 0xffffffff : (k & 1) ? 0xffeeaaaa : 0xffcc6666;
+			}
+
+			// What's lying around on the ball
+			const float turned = mRoll / 64.0f;
+			const int whole = (int)std::floor(turned);
+			for (int j = 15; j >= 0; --j)
+			{
+				const float along = ((float)j - (turned - (float)whole)) * FIELD;
+				const int n = whole + j;
+				for (int i = -9; i <= 9; ++i)
+				{
+					const int u = (i + 16) & 7, v = n & 7;
+					int kind = -1;
+					if (u < 3 && v < 3)
+						kind = (u == 1 && v == 1) ? 2 : 0;
+					else if ((u == 5 && v >= 4 && v <= 6) || (v == 5 && u >= 4 && u <= 6))
+						kind = 1;
+					if (kind < 0)
+						continue;
+					const float across = (float)i * FIELD;
+					const float depth = std::cos(across) * std::sin(along);
+					if (depth < 0.02f)
+						continue;
+					const float x = BALL_X + std::sin(across) * BALL_RADIUS * 1.02f;
+					const float y = BALL_Y - std::cos(across) * std::cos(along) * BALL_RADIUS * 1.02f - 2.0f;
+					const float radius = 3.0f + 9.0f * depth;
+					if (y > (float)(STAGE_HEIGHT - 14) || x < -12.0f || x > 412.0f)
+						continue;
+					if (kind == 2)
+					{
+						const float wide = std::fabs(std::cos((float)mClock * 0.09f)) * radius;
+						for (int a = 0; a < 20; ++a)
+						{
+							const float angle = (float)a * PI / 10.0f;
+							fill(pixels, toInt(x + std::cos(angle) * wide), toInt(y - radius + std::sin(angle) * radius), 2, 2, toPixel((a > 10 && a < 17) ? 0xffffaa : 0xffcc00));
+						}
+					}
+					else
+						drawDisc(pixels, x, y - radius, radius, (kind == 0) ? BLUE_SPHERE : RED_SPHERE, 4);
+				}
+			}
+		}
+
+		void Ring::paintRing(uint32_t* pixels, int shakeX, int shakeY)
+		{
+			const Picture& pic = mPics[RING];
+			if (pic.mWidth == 0)
+				return;
+			const bool isDark = mStageRound >= 8;
+			uint32_t colors[256];
+			for (int k = 0; k < 256; ++k)
+				colors[k] = isDark ? mixPixel(mColors[1][k], 0xff200010, 120) : mColors[1][k];
+			for (int y = 0; y < HEIGHT; ++y)
+			{
+				const int line = y - shakeY + pic.mOriginY;
+				if (line < 0 || line >= pic.mHeight)
+					continue;
+				const uint8_t* source = &pic.mPixels[(size_t)(line * pic.mWidth)];
+				uint32_t* target = pixels + y * WIDTH;
+				for (int x = std::max(shakeX, 0); x < WIDTH + std::min(shakeX, 0); ++x)
+				{
+					const int index = source[x - shakeX + pic.mOriginX];
+					if (index != 0)
+						target[x] = colors[index];
+				}
+				// No gap at the sides
+				for (int x = 0; x < shakeX; ++x)
+				{
+					if (source[0] != 0)
+						target[x] = colors[source[0]];
+				}
+				for (int x = WIDTH + shakeX; x < WIDTH; ++x)
+				{
+					if (source[pic.mWidth - 1] != 0)
+						target[x] = colors[source[pic.mWidth - 1]];
+				}
+			}
+		}
+
+
+		void Ring::drawPic(uint32_t* pixels, int index, float x, float y, float scaleX, float scaleY, bool flip, uint32_t tint, int amount, bool half)
+		{
+			const Picture& pic = mPics[index];
+			if (pic.mWidth == 0 || scaleX < 0.03f || scaleY < 0.03f)
+				return;
+			const uint32_t* colors = mColors[PICS[index].mColors];
+			uint32_t tinted[256];
+			if (amount > 0)
+			{
+				const uint32_t other = toPixel(tint);
+				for (int k = 0; k < NUM_PIC_COLORS[PICS[index].mColors]; ++k)
+					tinted[k] = mixPixel(colors[k], other, amount);
+				colors = tinted;
+			}
+			const int width = std::max(toInt((float)pic.mWidth * scaleX), 1);
+			const int height = std::max(toInt((float)pic.mHeight * scaleY), 1);
+			const int originX = flip ? (pic.mWidth - pic.mOriginX) : pic.mOriginX;
+			const int left = toInt(x - (float)originX * scaleX);
+			const int top = toInt(y - (float)pic.mOriginY * scaleY);
+			const int stepX = (pic.mWidth << 16) / width;
+			const int stepY = (pic.mHeight << 16) / height;
+			for (int row = std::max(-top, 0); row < height && top + row < HEIGHT; ++row)
+			{
+				const int line = std::min((row * stepY + stepY / 2) >> 16, pic.mHeight - 1);
+				const uint8_t* source = &pic.mPixels[(size_t)(line * pic.mWidth)];
+				uint32_t* target = pixels + (top + row) * WIDTH + left;
+				// Only where there's something in this line
+				int first = flip ? (pic.mWidth - pic.mRight[line]) : pic.mLeft[line];
+				int last = flip ? (pic.mWidth - pic.mLeft[line]) : pic.mRight[line];
+				first = std::max((int)(((int64_t)first << 16) / stepX) - 1, std::max(-left, 0));
+				last = std::min((int)(((int64_t)last << 16) / stepX) + 2, std::min(width, WIDTH - left));
+				int position = first * stepX + stepX / 2;
+				for (int column = first; column < last; ++column, position += stepX)
+				{
+					const int place = position >> 16;
+					if (place >= pic.mWidth)
+						break;
+					const int value = source[flip ? (pic.mWidth - 1 - place) : place];
+					if (value == 0)
+						continue;
+					target[column] = half ? mixPixel(target[column], colors[value], 176) : colors[value];
+				}
+			}
+		}
+
+		void Ring::drawSmall(uint32_t* pixels, const Small& small, float x, float y, float scaleX, float scaleY, float angle, bool flip, uint32_t tint, int amount)
+		{
+			if (small.mPixels.empty() || scaleX < 0.03f || scaleY < 0.03f)
+				return;
+			const float c = std::cos(angle), s = std::sin(angle);
+			const float reach = (float)std::max(small.mWidth, small.mHeight) * std::max(scaleX, scaleY);
+			const uint32_t other = toPixel(tint);
+			const int top = std::max(toInt(y - reach), 0), bottom = std::min(toInt(y + reach), HEIGHT);
+			const int left = std::max(toInt(x - reach), 0), right = std::min(toInt(x + reach), WIDTH);
+			const int stepU = (int)(c / scaleX * 65536.0f) * (flip ? -1 : 1);
+			const int stepV = (int)(-s / scaleY * 65536.0f);
+			for (int py = top; py < bottom; ++py)
+			{
+				const float dx = (float)left + 0.5f - x, dy = (float)py + 0.5f - y;
+				const float u = (dx * c + dy * s) / scaleX, v = (-dx * s + dy * c) / scaleY;
+				int sourceX = (int)((flip ? ((float)small.mOriginX - u) : ((float)small.mOriginX + u)) * 65536.0f);
+				int sourceY = (int)(((float)small.mOriginY + v) * 65536.0f);
+				uint32_t* target = pixels + py * WIDTH;
+				for (int px = left; px < right; ++px, sourceX += stepU, sourceY += stepV)
+				{
+					const int sx = sourceX >> 16, sy = sourceY >> 16;
+					if (sx < 0 || sy < 0 || sx >= small.mWidth || sy >= small.mHeight)
+						continue;
+					const uint32_t pixel = small.mPixels[(size_t)(sy * small.mWidth + sx)];
+					if (pixel != 0)
+						target[px] = (amount > 0) ? mixPixel(pixel, other, amount) : pixel;
+				}
+			}
+		}
+
+		void Ring::drawShade(uint32_t* pixels, float x, float y, float radiusX, float radiusY)
+		{
+			for (int py = std::max(toInt(y - radiusY), 0); py < std::min(toInt(y + radiusY), HEIGHT); ++py)
+			{
+				const float dy = ((float)py + 0.5f - y) / radiusY;
+				const float half = (std::fabs(dy) < 1.0f) ? std::sqrt(1.0f - dy * dy) * radiusX : 0.0f;
+				for (int px = std::max(toInt(x - half), 0); px < std::min(toInt(x + half), WIDTH); ++px)
+					pixels[py * WIDTH + px] = ((pixels[py * WIDTH + px] >> 1) & 0x7f7f7f) | 0xff000000u;
+			}
+		}
+
+		void Ring::drawDisc(uint32_t* pixels, float x, float y, float radius, const uint32_t* colors, int count)
+		{
+			// Dark edge, and the light comes from the top left, like on every sphere in the game
+			for (int k = 0; k < count; ++k)
+			{
+				static const float SIZE[4] = { 1.0f, 0.84f, 0.48f, 0.22f };
+				static const float PLACE[4] = { 0.0f, 0.12f, 0.30f, 0.42f };
+				const float size = radius * SIZE[k];
+				if (k > 0 && size < 0.8f)
+					break;
+				const float cx = x - radius * PLACE[k], cy = y - radius * PLACE[k];
+				const uint32_t pixel = toPixel(colors[k]);
+				for (int py = std::max(toInt(cy - size), 0); py < std::min(toInt(cy + size), HEIGHT); ++py)
+				{
+					const float dy = (float)py + 0.5f - cy;
+					const float half = std::sqrt(std::max(size * size - dy * dy, 0.0f));
+					for (int px = std::max(toInt(cx - half), 0); px < std::min(toInt(cx + half), WIDTH); ++px)
+						pixels[py * WIDTH + px] = pixel;
+				}
+			}
+		}
+
+		void Ring::drawBurst(uint32_t* pixels, float x, float y, float radius, int spikes, float angle)
+		{
+			// Red, yellow, white: as loud as it gets
+			static const uint32_t COLORS[3] = { 0xff0044ee, 0xff22ddff, 0xffffffff };
+			const int top = std::max(toInt(y - radius), 0), bottom = std::min(toInt(y + radius), HEIGHT);
+			const int left = std::max(toInt(x - radius), 0), right = std::min(toInt(x + radius), WIDTH);
+			for (int py = top; py < bottom; ++py)
+			{
+				for (int px = left; px < right; ++px)
+				{
+					const float dx = (float)px + 0.5f - x, dy = (float)py + 0.5f - y;
+					const float distance = std::sqrt(dx * dx + dy * dy);
+					if (distance >= radius)
+						continue;
+					float part = (std::atan2(dy, dx) + angle) * (float)spikes / (2.0f * PI);
+					part -= std::floor(part);
+					const float edge = radius * (0.48f + 0.52f * std::fabs(part * 2.0f - 1.0f));
+					if (distance < edge)
+						pixels[py * WIDTH + px] = COLORS[(distance < edge * 0.52f) ? 2 : (distance < edge * 0.8f) ? 1 : 0];
+				}
+			}
+		}
+
+		void Ring::drawLine(uint32_t* pixels, float x0, float y0, float x1, float y1, int width, uint32_t color, uint32_t edge)
+		{
+			const int steps = std::max(toInt(std::max(std::fabs(x1 - x0), std::fabs(y1 - y0))), 1);
+			for (int pass = 0; pass < 2; ++pass)
+			{
+				const int size = (pass == 0) ? (width + 2) : width;
+				for (int k = 0; k <= steps; ++k)
+				{
+					const float t = (float)k / (float)steps;
+					fill(pixels, toInt(mix(x0, x1, t)) - size / 2, toInt(mix(y0, y1, t)) - size / 2, size, size, toPixel((pass == 0) ? edge : color));
+				}
+			}
+		}
+
+		void Ring::fill(uint32_t* pixels, int x, int y, int width, int height, uint32_t color)
+		{
+			const int right = std::min(x + width, WIDTH), bottom = std::min(y + height, HEIGHT);
+			x = std::max(x, 0);
+			for (int py = std::max(y, 0); py < bottom; ++py)
+			{
+				for (int px = x; px < right; ++px)
+					pixels[py * WIDTH + px] = color;
+			}
+		}
+
+
+		void Ring::paintBoxer(const Match& match, uint32_t* pixels)
+		{
+			const Look& look = mLook;
+			if (look.mShadow > 0.0f && match.getPhase() != Phase::WON)
+			{
+				const bool isDown = (look.mPic == DOWN);
+				drawShade(pixels, look.mShadowX + 4.0f, FLOOR_Y - (isDown ? 2.0f : 5.0f), (isDown ? 120.0f : 84.0f) * look.mShadow * (0.5f + 0.5f * look.mScaleX), 11.0f * std::min(look.mShadow, 1.2f));
+			}
+			uint32_t tint = 0;
+			int amount = 0;
+			const Phase phase = match.getPhase();
+			if (phase == Phase::FIGHT && match.getBoxer() == Boxer::HURT && mHitClock < 2)
+			{
+				tint = 0xffffff;
+				amount = 130;
+			}
+			else if (phase == Phase::FIGHT && match.getBoxer() == Boxer::WIND && match.getStrike().mHit == Hit::BREATH && match.getNumStrikes() > 0)
+			{
+				tint = 0x66cc00;
+				amount = 8 + 62 * match.getBoxerTicks() / std::max(match.getBoxerLength(), 1);
+			}
+			else if (match.isGreen() || mGreen > 0)
+			{
+				tint = 0x66dd00;
+				amount = match.isGreen() ? (70 + (int)(std::sin((float)mClock * 0.4f) * 26.0f)) : mGreen;
+			}
+			else if (phase == Phase::LAST_PUNCH || (phase == Phase::FIGHT && match.getRound() == NUM_ROUNDS - 1 && !match.isShort()))
+			{
+				// Red in the face
+				tint = 0xff1100;
+				amount = 26 + (int)(std::sin((float)mClock * 0.2f) * 18.0f) + ((phase == Phase::LAST_PUNCH) ? 30 : 0);
+			}
+
+			if (phase == Phase::FIGHT && match.getStrike().mHit == Hit::PHANTOM && (match.getBoxer() == Boxer::WIND || match.getBoxer() == Boxer::SWING) && match.getNumStrikes() > 0)
+			{
+				// The other two aren't there. No shadow, and no glint either
+				const int t = match.getBoxerTicks();
+				const int left = match.getBoxerLength() - t;
+				const float out = ease((float)t / 12.0f);
+				for (int place = -1; place <= 1; ++place)
+				{
+					if (place == match.getStrike().mSide || match.getBoxer() == Boxer::SWING || left < 6)
+						continue;
+					const float wobble = std::sin((float)(mClock + place * 20) * 0.23f) * 3.0f;
+					drawPic(pixels, (t < 12) ? GUARD0 : ((t / 11) & 1) ? LAUGH0 : LAUGH1, 200.0f + (float)place * 112.0f * out + wobble, FLOOR_Y, 1.0f, 1.0f, place < 0, 0x5566ff, 70, true);
+				}
+			}
+			if (look.mIsShown)
+				drawPic(pixels, look.mPic, look.mX, look.mY, look.mScaleX, look.mScaleY, look.mFlip, tint, amount);
+
+			if (mBallSize > 0.0f)
+			{
+				const Strike& strike = match.getStrike();
+				const bool isGlowing = strike.mIsRed && ((mClock / 3) & 1) != 0;
+				drawPic(pixels, strike.mIsRed ? BALLRED : BALL, mBallX, mBallY, mBallSize, mBallSize, false, 0xffffff, isGlowing ? 90 : 0);
+			}
+			if (phase == Phase::LAST_PUNCH && match.getPhaseTicks() > 78)
+			{
+				// It fills everything, and there's only one way: back
+				const float in = ease((float)(match.getPhaseTicks() - 78) / 52.0f);
+				const float effort = (float)match.getEffort() / 100.0f;
+				const float size = mix(0.3f, mix(2.15f, 0.95f, effort), in);
+				const float wobble = (match.getPhaseTicks() > 130) ? std::sin((float)mClock * 1.9f) * 2.5f : 0.0f;
+				drawPic(pixels, GLOVE, mix(300.0f, 200.0f, in) + wobble, mix(50.0f, mix(150.0f, 104.0f, effort), in), size, size, false, 0xff8800, ((mClock / 4) & 1) ? 30 : 0);
+			}
+		}
+
+		void Ring::paintPlayer(const Match& match, uint32_t* pixels)
+		{
+			const Phase phase = match.getPhase();
+			const int t = match.getPlayerTicks();
+			const int pt = match.getPhaseTicks();
+			float x = mPlayerX, y = mPlayerY, scaleX = 1.0f, scaleY = 1.0f, angle = 0.0f;
+			int frame = ((mClock / 14) & 1) ? 2 : 1;
+			bool flip = false, showsGloves = true, isUp = false;
+			float gloves = 24.0f;					// How high he holds them
+			uint32_t tint = 0;
+			int amount = 0;
+			float armX = 0.0f, armY = 0.0f;			// An arm that's a lot longer than it should be
+			int armSide = 0;
+			if (frame == 1)
+				y += 1.0f;
+
+			const auto lie = [&](float amountUp)
+			{
+				frame = 2;
+				showsGloves = false;
+				angle = PI * 0.5f * (1.0f - amountUp);
+				y = PLAYER_Y - 10.0f * (1.0f - amountUp);
+				x -= 18.0f * (1.0f - amountUp);
+			};
+			if (phase == Phase::PLAYER_DOWN)
+			{
+				const float effort = (float)match.getEffort() / 100.0f;
+				lie((pt < 16) ? (1.0f - ease((float)pt / 16.0f)) : effort * 0.7f);
+			}
+			else if (phase == Phase::LOST)
+				lie(0.0f);
+			else if (phase == Phase::WON || (phase == Phase::KNOCKOUT && pt > 30))
+			{
+				const float jump = std::fabs(std::sin((float)pt * 0.11f));
+				y -= jump * 22.0f;
+				frame = 2;
+				isUp = true;
+			}
+			else if (phase == Phase::LAST_PUNCH && pt > 100)
+			{
+				// Everything they've got
+				frame = ((mClock / 3) & 1) ? 5 : 8;
+				y -= 4.0f;
+				armSide = match.getPunchSide();
+				armX = 200.0f + (float)armSide * 20.0f + (float)((mClock * 7) % 9) - 4.0f;
+				armY = 178.0f - (float)match.getEffort() * 0.3f;
+			}
+			else if (phase == Phase::FIGHT)
+			{
+				switch (match.getPlayer())
+				{
+					case Player::LEFT:
+					case Player::RIGHT:
+						frame = (match.getPlayer() == Player::LEFT) ? 8 : 5;
+						angle = ((match.getPlayer() == Player::LEFT) ? -0.32f : 0.32f) * std::exp(-(float)t * 0.05f);
+						y -= 10.0f * std::sin(std::min((float)t / 12.0f, 1.0f) * PI);
+						break;
+					case Player::DUCK:
+						frame = 1;
+						scaleY = mix(1.0f, 0.62f, (float)t / 4.0f);
+						scaleX = 1.12f;
+						gloves = 16.0f;
+						break;
+					case Player::BLOCK:
+						frame = 1;
+						gloves = 34.0f;
+						break;
+					case Player::PUNCH:
+					{
+						const float out = (t < 5) ? ease((float)t / 5.0f) : (t < 8) ? 1.0f : 1.0f - ease((float)(t - 8) / 7.0f);
+						armSide = match.getPunchSide();
+						frame = (armSide > 0) ? 5 : 8;
+						y -= out * 34.0f;
+						x += (float)armSide * out * 6.0f;
+						armX = mix(x + (float)armSide * 10.0f, 200.0f + (float)armSide * 15.0f, out);
+						armY = mix(y - 24.0f, match.isPunchHigh() ? 92.0f : 146.0f, out);
+						angle = (float)armSide * -0.10f * out;
+						break;
+					}
+					case Player::RING_PUNCH:
+					{
+						// The ring goes off, and up they go
+						showsGloves = false;
+						if (t < 8)
+						{
+							frame = 1;
+							scaleY = 0.8f;
+							tint = 0xffee44;
+							amount = (t & 2) ? 160 : 60;
+						}
+						else
+						{
+							const float up = (t < 16) ? ease((float)(t - 7) / 9.0f) : (t < 20) ? 1.0f : 1.0f - ease((float)(t - 20) / 12.0f);
+							frame = 9 + (mClock / 2) % 3;
+							y = PLAYER_Y - up * 128.0f;
+							tint = 0xffee44;
+							amount = (t < 20 && (mClock & 2)) ? 140 : 30;
+							if (t < 20)
+							{
+								static const uint32_t TRAIL[4] = { 0xcc6600, 0xffaa00, 0xffee66, 0xffffff };
+								for (int k = 3; k > 0; --k)
+									drawDisc(pixels, x, std::min(y + 12.0f * (float)k - 16.0f, PLAYER_Y - 12.0f), 15.0f - (float)k * 3.0f, TRAIL, 3);
+							}
+						}
+						break;
+					}
+					case Player::HURT:
+					{
+						const float way = std::min((float)t / 24.0f, 1.0f);
+						frame = 2;
+						angle = 0.9f * std::sin(way * PI);
+						y -= 16.0f * std::sin(way * PI);
+						x += 26.0f * std::sin(way * PI);
+						if (t < 5)
+						{
+							tint = 0xffffff;
+							amount = 190;
+						}
+						break;
+					}
+					default:
+						break;
+				}
+			}
+			if (phase == Phase::FIGHT || phase == Phase::ROUND || phase == Phase::ENTRANCE || phase == Phase::BELL)
+				drawShade(pixels, x, PLAYER_Y - 1.0f, 19.0f, 4.0f);
+
+			const auto drawGlove = [&](float gx, float gy, float radius)
+			{
+				fill(pixels, toInt(gx) - 3, toInt(gy + radius) - 1, 6, 3, 0xffffffff);
+				drawDisc(pixels, gx, gy, radius, PLAYER_GLOVE, 4);
+			};
+			if (showsGloves && !isUp)
+			{
+				for (int side = -1; side <= 1; side += 2)
+				{
+					if (side != armSide)
+						drawGlove(x + (float)side * ((gloves > 30.0f) ? 7.0f : 14.0f) * scaleX, y - gloves * scaleY - (float)(((mClock / 14) + (side > 0 ? 1 : 0)) & 1), 5.5f);
+				}
+			}
+			if (isUp)
+			{
+				const uint32_t skin = (mCharacter == 1) ? 0xffaa00 : (mCharacter == 2) ? 0xdd2222 : 0xffbb88;
+				drawLine(pixels, x + 8.0f, y - 24.0f, x + 15.0f, y - 50.0f, 3, skin, 0x442211);
+			}
+			if (armSide != 0)
+			{
+				const uint32_t skin = (mCharacter == 1) ? 0xffaa00 : (mCharacter == 2) ? 0xdd2222 : 0xffbb88;
+				drawLine(pixels, x + (float)armSide * 8.0f, y - 22.0f, armX, armY + 6.0f, 3, skin, 0x442211);
+			}
+			drawSmall(pixels, mFrames[frame], x, y, scaleX, scaleY, angle, flip, tint, amount);
+			if (armSide != 0)
+				drawGlove(armX, armY, 8.0f);
+			if (isUp)
+				drawGlove(x + 15.0f, y - 54.0f, 6.5f);
+		}
+
+		void Ring::paintCloud(uint32_t* pixels, Spark kind, const uint32_t* colors)
+		{
+			// Every puff is a round hill, and the highest one counts at each place: that gives one cloud full of bulges, with dark creases in between
+			if (mGas.empty())
+				mGas.assign((size_t)(WIDTH * HEIGHT), 0);
+			int left = WIDTH, top = HEIGHT, right = 0, bottom = 0;
+			for (const Particle& particle : mParticles)
+			{
+				if (particle.mKind != kind)
+					continue;
+				const float t = (float)particle.mAge / (float)particle.mLife;
+				const float grown = particle.mSize * ((kind == Spark::PUFF) ? (0.45f + 0.75f * std::min(t * 3.0f, 1.0f)) : (0.8f + 0.5f * std::min(t * 3.0f, 1.0f))) * (1.0f - std::max(t - 0.5f, 0.0f) * 1.9f);
+
+				// A big one, and two small ones that wander around its edge
+				for (int part = 0; part < 3; ++part)
+				{
+					const float angle = (float)particle.mColor + (float)part * 2.6f + (float)particle.mAge * 0.045f;
+					const float radius = (part == 0) ? grown : (grown * 0.55f);
+					const float cx = particle.mX + ((part == 0) ? 0.0f : std::cos(angle) * grown * 0.78f);
+					const float cy = particle.mY + ((part == 0) ? 0.0f : std::sin(angle) * grown * 0.62f);
+					if (radius < 1.5f)
+						continue;
+					const int x0 = std::max(toInt(cx - radius), 0), x1 = std::min(toInt(cx + radius) + 1, WIDTH);
+					const int y0 = std::max(toInt(cy - radius), 0), y1 = std::min(toInt(cy + radius) + 1, HEIGHT);
+					if (x0 >= x1 || y0 >= y1)
+						continue;
+					left = std::min(left, x0);
+					right = std::max(right, x1);
+					top = std::min(top, y0);
+					bottom = std::max(bottom, y1);
+					const int size = std::max(toInt(radius * radius), 1);
+					const int scale = 65536 / size;
+					const int height = 40 + toInt(radius * 6.0f);
+					const int middleX = toInt(cx), middleY = toInt(cy);
+					for (int py = y0; py < y1; ++py)
+					{
+						uint16_t* line = &mGas[(size_t)(py * WIDTH)];
+						const int dy = (py - middleY) * (py - middleY);
+						for (int px = x0; px < x1; ++px)
+						{
+							const int inside = size - dy - (px - middleX) * (px - middleX);
+							if (inside > 0)
+							{
+								const int value = 8 + (((inside * scale) >> 8) * height >> 8);
+								if (value > line[px])
+									line[px] = (uint16_t)value;
+							}
+						}
+					}
+				}
+			}
+			if (left >= right)
+				return;
+			uint32_t palette[7];
+			for (int k = 0; k < 7; ++k)
+				palette[k] = toPixel(colors[k]);
+			const auto get = [&](int px, int py)
+			{
+				return (px < left || px >= right || py < top || py >= bottom) ? 0 : (int)mGas[(size_t)(py * WIDTH + px)];
+			};
+			const int span = std::max(bottom - top, 1);
+			for (int py = top; py < bottom; ++py)
+			{
+				const int level = 20 - 46 * (py - top) / span;		// Brighter on top of the whole cloud
+				for (int px = left; px < right; ++px)
+				{
+					const int value = mGas[(size_t)(py * WIDTH + px)];
+					if (value == 0)
+						continue;
+					if (get(px - 1, py) == 0 || get(px + 1, py) == 0 || get(px, py - 1) == 0 || get(px, py + 1) == 0)
+					{
+						pixels[py * WIDTH + px] = palette[0];
+						continue;
+					}
+					// Lit from the top left
+					const int slope = get(px + 2, py + 2) - get(px - 2, py - 2);
+					const int light = slope * 2 + level;
+					const int tone = (light > 92) ? 6 : (light > 58) ? 5 : (light > 20) ? 4 : (light > -18) ? 3 : (light > -56) ? 2 : 1;
+					pixels[py * WIDTH + px] = palette[tone];
+				}
+			}
+			for (int py = top; py < bottom; ++py)
+				std::fill(&mGas[(size_t)(py * WIDTH + left)], &mGas[(size_t)(py * WIDTH + left)] + (right - left), (uint16_t)0);
+		}
+
+		void Ring::paintParticles(uint32_t* pixels)
+		{
+			static const uint32_t CONFETTI[6] = { 0xffdd00, 0xee2244, 0x22aaff, 0x44dd44, 0xff66cc, 0xffffff };
+			paintCloud(pixels, Spark::DUST, DUST);
+			paintCloud(pixels, Spark::PUFF, GAS);
+			for (const Particle& particle : mParticles)
+			{
+				const float t = (float)particle.mAge / (float)particle.mLife;
+				const int x = toInt(particle.mX), y = toInt(particle.mY);
+				switch (particle.mKind)
+				{
+					case Spark::STAR:
+						drawBurst(pixels, particle.mX, particle.mY, particle.mSize * (0.55f + 0.45f * ease(t * 3.0f)) * (1.0f - std::max(t - 0.6f, 0.0f) * 1.8f), (particle.mSize > 30.0f) ? 11 : 8, (float)(particle.mAge / 3) * 0.7f);
+						break;
+					case Spark::DUST:
+					case Spark::PUFF:
+						break;						// Already there, as a cloud
+					case Spark::SWEAT:
+					{
+						const int size = toInt(particle.mSize);
+						fill(pixels, x - 1, y - 1, size + 2, size + 3, 0xffcc6622);
+						fill(pixels, x, y, size, size + 1, 0xffffeecc);
+						break;
+					}
+					case Spark::RING:
+					{
+						const float radius = particle.mSize * 0.8f;
+						const float wide = std::fabs(std::cos((float)particle.mAge * 0.24f)) * radius;
+						for (int a = 0; a < 18; ++a)
+						{
+							const float angle = (float)a * PI / 9.0f;
+							fill(pixels, toInt(particle.mX + std::cos(angle) * wide), toInt(particle.mY + std::sin(angle) * radius), 2, 2, toPixel((a > 9 && a < 15) ? 0xffffaa : (a < 4) ? 0xbb6600 : 0xffcc00));
+						}
+						break;
+					}
+					case Spark::GLINT:
+					{
+						// Long and thin, in all four directions
+						const float size = particle.mSize * std::sin(std::min(t * 1.1f, 1.0f) * PI);
+						for (int k = 0; k < 4; ++k)
+						{
+							const int reach = toInt(size) - k * toInt(size * 0.28f);
+							if (reach <= 0)
+								break;
+							const uint32_t color = (k == 0) ? 0xff88eeff : 0xffffffff;
+							fill(pixels, x - reach, y - k / 2, reach * 2 + 1, 1 + (k & ~1) / 2 + (k > 0), color);
+							fill(pixels, x - k / 2, y - reach, 1 + (k & ~1) / 2 + (k > 0), reach * 2 + 1, color);
+						}
+						break;
+					}
+					case Spark::CONFETTI:
+						fill(pixels, x + toInt(std::sin((float)particle.mAge * 0.1f) * 5.0f), y, ((particle.mAge / 6) & 1) ? 4 : 2, 3, toPixel(CONFETTI[particle.mColor % 6]));
+						break;
+					case Spark::SHOCK:
+					{
+						const float radius = particle.mSize * (0.4f + 0.6f * ease(t * 1.5f));
+						for (int a = 0; a < 28; ++a)
+						{
+							const float angle = (float)a * PI / 14.0f;
+							fill(pixels, toInt(particle.mX + std::cos(angle) * radius), toInt(particle.mY + std::sin(angle) * radius), 3, 3, (a & 1) ? 0xffffffff : 0xffffcc88);
+						}
+						break;
+					}
+					case Spark::BIRD:
+						// Stars around his head, that's how it's done
+						drawBurst(pixels, particle.mX, particle.mY, 8.0f - t * 3.0f, 5, (float)particle.mAge * 0.1f);
+						break;
+				}
+			}
+		}
+
+		void Ring::paintHud(const Match& match, uint32_t* pixels)
+		{
+			static const char* const NAMES[3] = { "SONIC", "TAILS", "KNUCKLES" };
+			const auto drawBar = [&](int x, bool isRight, float value, const uint32_t* colors, bool isBlinking)
+			{
+				fill(pixels, x, 8, 160, 13, 0xff000000);
+				fill(pixels, x + 1, 9, 158, 11, 0xffffffff);
+				fill(pixels, x + 2, 10, 156, 9, 0xff110044);
+				const int width = toInt(1.56f * limit(value, 0.0f, 100.0f));
+				const int left = isRight ? (x + 158 - width) : (x + 2);
+				for (int k = 0; k < 9; ++k)
+				{
+					const uint32_t color = toPixel(colors[(k < 2) ? 2 : (k < 6) ? 1 : 0]);
+					fill(pixels, left, 10 + k, width, 1, isBlinking ? mixPixel(color, 0xffffffff, 130) : color);
+				}
+				// Notches, every quarter
+				for (int k = 1; k < 4; ++k)
+					fill(pixels, x + 2 + k * 39, 10, 1, 9, 0xff220022);
+			};
+			static const uint32_t BLUE[3] = { 0x0033aa, 0x2288ff, 0x99ddff };
+			static const uint32_t RED[3] = { 0x880011, 0xee2233, 0xff9999 };
+			static const uint32_t GOLD[3] = { 0xcc5500, 0xffaa00, 0xffee77 };
+			const bool isLow = (match.getHealth() <= 30);
+			drawBar(8, false, mShownHealth, isLow ? RED : BLUE, isLow && ((mClock / 8) & 1));
+			drawBar(232, true, mShownHis, GOLD, false);
+			pixelfont::draw(pixels, WIDTH, HEIGHT, 10, 24, NAMES[mCharacter], 0xffffffff, 0xff000000);
+			pixelfont::draw(pixels, WIDTH, HEIGHT, 390 - pixelfont::getWidth("WAWARIO"), 24, "WAWARIO", 0xffffffff, 0xff000000);
+
+			// Which round, or how long he's going to stay
+			fill(pixels, 172, 6, 56, 17, 0xff000000);
+			fill(pixels, 173, 7, 54, 15, 0xff2299ff);
+			fill(pixels, 174, 8, 52, 13, 0xff330011);
+			char text[16];
+			if (match.isShort())
+			{
+				const int seconds = std::max(SHORT_MATCH_TICKS - match.getTicks(), 0) / 60;
+				snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
+			}
+			else
+				snprintf(text, sizeof(text), "ROUND %d", match.getRound() + 1);
+			pixelfont::draw(pixels, WIDTH, HEIGHT, 200 - pixelfont::getWidth(text) / 2, 11, text, 0xff66eeff, 0);
+
+			for (int k = 0; k < match.getRings(); ++k)
+			{
+				const float wide = std::fabs(std::cos((float)mClock * 0.1f + (float)k)) * 5.0f;
+				for (int a = 0; a < 16; ++a)
+				{
+					const float angle = (float)a * PI / 8.0f;
+					fill(pixels, toInt(16.0f + (float)k * 15.0f + std::cos(angle) * wide), toInt(41.0f + std::sin(angle) * 5.0f), 2, 2, toPixel((a > 8 && a < 13) ? 0xffffaa : (a < 4) ? 0xbb6600 : 0xffcc00));
+				}
+			}
+		}
+
+		void Ring::paintWords(const Match& match, uint32_t* pixels)
+		{
+			const int pt = match.getPhaseTicks();
+			const auto slam = [&](int pic, int t, int x, int y)
+			{
+				// Comes from the front, stays, and is gone
+				const float size = (t < 7) ? mix(2.6f, 1.0f, ease((float)t / 7.0f)) : 1.0f;
+				if (pic == W_BURP)
+				{
+					const float wobble = std::sin((float)mClock * 1.7f) * 2.0f;
+					drawPic(pixels, pic, (float)x + wobble, (float)y, std::min(size, 1.5f), std::min(size, 1.5f), false, 0x66dd00, 110);
+				}
+				else
+					drawPic(pixels, pic, (float)x, (float)y, size, size, false, 0xffffff, (t < 9) ? 120 : 0);
+			};
+			switch (match.getPhase())
+			{
+				case Phase::ENTRANCE:
+					if (pt > 74)
+						slam(W_MATCH, pt - 74, 200, 152);
+					break;
+				case Phase::ROUND:
+					if (pt > 6 && pt < 100)
+					{
+						if (match.isShort())
+							slam(W_MATCH, pt - 6, 200, 150);
+						else if (match.getRound() == NUM_ROUNDS - 1)
+						{
+							slam(W_FINAL, pt - 6, 200, 134);
+							if (pt > 14)
+								slam(W_ROUND, pt - 14, 200, 174);
+						}
+						else
+						{
+							slam(W_ROUND, pt - 6, 176, 150);
+							if (pt > 18)
+								slam(D1 + match.getRound(), pt - 18, 278, 149);
+						}
+					}
+					break;
+				case Phase::PLAYER_DOWN:
+				case Phase::LAST_PUNCH:
+				{
+					const bool isDown = (match.getPhase() == Phase::PLAYER_DOWN);
+					if (pt < (isDown ? 60 : 120))
+						break;
+					if (mClock % 20 < 14 || isDown)
+						drawPic(pixels, isDown ? W_UP : W_MASH, 200.0f, isDown ? 128.0f : 52.0f, 1.0f, 1.0f, false);
+					const int top = isDown ? 146 : 66;
+					fill(pixels, 129, top, 142, 11, 0xff000000);
+					fill(pixels, 130, top + 1, 140, 9, 0xff440022);
+					fill(pixels, 130, top + 1, 140 * match.getEffort() / 100, 9, ((mClock / 3) & 1) ? 0xff22ddff : 0xff00aaff);
+					fill(pixels, 130, top + 1, 140 * match.getEffort() / 100, 2, 0xffccffff);
+					break;
+				}
+				case Phase::WON:
+					slam(W_WIN, pt, 200, 78);
+					break;
+				case Phase::LOST:
+					slam(W_LOSE, pt, 200, 70);
+					break;
+				default:
+					break;
+			}
+			if (mWordTicks > 0 && mWord >= 0)
+			{
+				const int age = std::max(0, ((mWord == W_KO) ? 150 : (mWord == W_BELL) ? 120 : (mWord == W_FIGHT) ? 50 : 40) - mWordTicks);
+				slam(mWord, age, mWordX, mWordY);
+			}
+		}
+
+		void Ring::paint(const Match& match, uint32_t* pixels)
+		{
+			mStageRound = match.isShort() ? 3 : match.getRound();
+			if (match.getPhase() == Phase::LAST_PUNCH)
+				mStageRound |= 8;
+			if (!mIsReady)
+			{
+				for (int k = 0; k < WIDTH * HEIGHT; ++k)
+					pixels[k] = 0xff000000u;
+				return;
+			}
+			const int shakeX = toInt(std::sin((float)mClock * 2.3f) * mShake);
+			const int shakeY = toInt(std::cos((float)mClock * 1.9f) * mShake * 0.8f);
+			fill(pixels, 0, STAGE_HEIGHT, WIDTH, HEIGHT - STAGE_HEIGHT, 0xff220011);
+			paintStage(pixels);
+			paintRing(pixels, shakeX, shakeY);
+
+			// In front of them for a punch that flies over somebody's head, behind them otherwise
+			const bool isPlayerBehind = (match.getPhase() == Phase::LAST_PUNCH || (match.getPhase() == Phase::FIGHT && match.getBoxer() == Boxer::SWING && match.getPlayer() == Player::DUCK));
+			if (isPlayerBehind)
+				paintPlayer(match, pixels);
+			paintBoxer(match, pixels);
+			if (!isPlayerBehind || match.getPhase() == Phase::LAST_PUNCH)
+				paintPlayer(match, pixels);
+			paintParticles(pixels);
+			paintHud(match, pixels);
+			paintWords(match, pixels);
+
+			if (mFlash > 0.05f)
+			{
+				const int amount = (int)(mFlash * 200.0f);
+				for (int k = 0; k < WIDTH * HEIGHT; ++k)
+					pixels[k] = mixPixel(pixels[k], 0xffffffff, amount);
+			}
+		}
+	}
+}
+
+#endif

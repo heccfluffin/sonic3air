@@ -36,6 +36,8 @@ class Song:
     def fm(self, ch, b, a, l, n, ins, vol, pan=0):
         a, l = self.at(a), self.at(a + l) - self.at(a)
         self.FM[ch].append((b * self.BAR + round(a * self.E8), max(round(l * self.E8), 2), n + UP.get(ins, 0), ins, vol + 4, pan, 0))
+    def bend(self, ch, b, a, l, n, ins, vol, pan=0, by=2):
+        self.fm(ch, b, a, l, n, ins, vol, pan); self.FM[ch][-1] = self.FM[ch][-1][:6] + (by,)
     def psg(self, ch, b, a, l, n, env, vol):
         a, l = self.at(a), self.at(a + l) - self.at(a)
         self.PSG[ch].append((b * self.BAR + round(a * self.E8), max(round(l * self.E8), 2), n, env, vol, 0, 0))
@@ -88,6 +90,7 @@ def track(events, kind, at):
         left = end - start
         note = 0xc6 if kind == 'psg3' else base + n
         assert 0x81 <= note < 0xe0, (kind, n)
+        for k in range(slide if left > 2 * slide + 2 else 0, 0, -1): out.extend((note - k, 2, 0xe7)); left -= 2       # A guitar bends its way up into a note
         out.extend((note, min(left, 0x7f))); left -= min(left, 0x7f)
         while left > 0:
             out.extend((0xe7, min(left, 0x7f))); left -= min(left, 0x7f)

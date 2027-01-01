@@ -231,8 +231,30 @@ namespace rmx
 		#if !defined(PLATFORM_VITA)
 			RMX_ASSERT(audioInstance.mPosition <= audioBuffer.getLength(), "Audio instance position " << audioInstance.mPosition << " exceeding audio buffer length " << audioBuffer.getLength());
 		#endif
+			// With a changed tempo, play what was put together for that, as long as there's enough of the source available
+			if (audioInstance.mTempoDataPosition >= (int)audioInstance.mTempoData[0].size())
+			{
+				audioInstance.mTempoDataPosition = 0;
+				if (audioInstance.mTempo <= 1.01f || audioInstance.mTimeout > 0 || !buildTempoData(audioInstance))
+				{
+					audioInstance.mTempoData[0].clear();
+					audioInstance.mTempoData[1].clear();
+				}
+			}
+			const bool usesTempoData = !audioInstance.mTempoData[0].empty();
+
 			short* instanceData[2];
-			int numAvailableInputSamples = audioBuffer.getData(instanceData, audioInstance.mPosition);
+			int numAvailableInputSamples;
+			if (usesTempoData)
+			{
+				instanceData[0] = &audioInstance.mTempoData[0][audioInstance.mTempoDataPosition];
+				instanceData[1] = &audioInstance.mTempoData[1][audioInstance.mTempoDataPosition];
+				numAvailableInputSamples = (int)audioInstance.mTempoData[0].size() - audioInstance.mTempoDataPosition;
+			}
+			else
+			{
+				numAvailableInputSamples = audioBuffer.getData(instanceData, audioInstance.mPosition);
+			}
 			if (numAvailableInputSamples <= 0)
 			{
 				// Reached the end of available data
@@ -335,7 +357,10 @@ namespace rmx
 
 			// Advance in input
 			sourceSamplePositionFraction += sourceIndexAdvance * numBlockSamples;
-			audioInstance.mPosition += sourceSamplePositionFraction >> 16;
+			if (usesTempoData)
+				audioInstance.mTempoDataPosition += sourceSamplePositionFraction >> 16;
+			else
+				audioInstance.mPosition += sourceSamplePositionFraction >> 16;
 			sourceSamplePositionFraction &= 0xffff;
 
 			if (audioInstance.mTimeout > 0)
@@ -367,6 +392,92 @@ namespace rmx
 		}
 
 		// Done
+		return true;
+	}
+
+	bool AudioMixer::buildTempoData(AudioManager::AudioInstance& audioInstance)
+	{
+		// Play faster without changing the pitch: Every now and then, a short part of the source gets left out, with a cross fade to where
+		// the sound continues after that. That place is searched for, so that it's as similar as possible to what would have come next
+		const AudioBuffer& audioBuffer = *audioInstance.mAudioBuffer;
+		const int frequency = audioBuffer.getFrequency();
+		const int jump = frequency * 24 / 1000;
+		const int search = frequency * 8 / 1000;
+		const int fade = frequency * 10 / 1000;
+
+		const auto readSamples = [&](int position, int count, short* output0, short* output1)
+		{
+			while (count > 0)
+			{
+				short* data[2];
+				const int available = std::min(audioBuffer.getData(data, position), count);
+				if (available <= 0)
+					return false;
+				memcpy(output0, data[0], available * sizeof(short));
+				memcpy(output1, (audioBuffer.getChannels() == 1) ? data[0] : data[1], available * sizeof(short));
+				output0 += available;
+				output1 += available;
+				position += available;
+				count -= available;
+			}
+			return true;
+		};
+
+		// Get everything that might be needed
+		const float tempo = std::min(audioInstance.mTempo, 3.0f);
+		const int maxLength = std::max((int)((float)(jump + search) / (tempo - 1.0f)), fade * 2);
+		const int numSamples = jump + search + maxLength;
+		if (audioInstance.mPosition + numSamples > audioBuffer.getLength())
+			return false;
+		static std::vector<short> source[2];		// Audio mixing is done by one thread only
+		source[0].resize(numSamples);
+		source[1].resize(numSamples);
+		if (!readSamples(audioInstance.mPosition, numSamples, &source[0][0], &source[1][0]))
+			return false;
+
+		// Search for the best offset, first roughly, then exactly
+		const auto getDifference = [&](int offset, int step)
+		{
+			int64 sum = 0;
+			for (int k = 0; k < fade; k += step)
+			{
+				const int a = (int)source[0][k] + source[1][k];
+				const int b = (int)source[0][offset + k] + source[1][offset + k];
+				sum += std::abs(a - b);
+			}
+			return sum;
+		};
+		int bestOffset = jump;
+		for (int step : { 8, 1 })
+		{
+			const int center = (step == 1) ? bestOffset : jump;
+			const int range = (step == 1) ? 7 : search;
+			int64 bestDifference = -1;
+			for (int offset = std::max(center - range, jump - search); offset <= std::min(center + range, jump + search); offset += step)
+			{
+				const int64 difference = getDifference(offset, (step == 1) ? 4 : 8);
+				if (bestDifference < 0 || difference < bestDifference)
+				{
+					bestDifference = difference;
+					bestOffset = offset;
+				}
+			}
+		}
+
+		// Leaving out more means that it takes longer until the next time
+		const int length = clamp((int)((float)bestOffset / (tempo - 1.0f)), fade, maxLength);
+		for (int channel = 0; channel < 2; ++channel)
+		{
+			const std::vector<short>& input = source[channel];
+			std::vector<short>& output = audioInstance.mTempoData[channel];
+			output.resize(length);
+			for (int k = 0; k < fade; ++k)
+			{
+				output[k] = (short)(((int)input[k] * (fade - k) + (int)input[bestOffset + k] * k) / fade);
+			}
+			memcpy(&output[fade], &input[bestOffset + fade], (length - fade) * sizeof(short));
+		}
+		audioInstance.mPosition += bestOffset + length;
 		return true;
 	}
 

@@ -814,6 +814,24 @@ namespace n3ds
 					".KBBK..KBBK..KK.",
 					"..KK....KK......"
 				},
+				{	// PRANK_WAWARIO_RING: a glove
+					"................",
+					"....KKKKKK......",
+					"..KKRRRRRRKK....",
+					".KRRWWRRRRRRK...",
+					".KRWWRRRRRRRRK..",
+					"KRRWRRRRRRRRRK..",
+					"KRRRRRRRRRRRRK..",
+					"KRRRKKRRRRRRRK..",
+					"KRRKRRKRRRRRRK..",
+					".KRRRRKRRRRRK...",
+					".KKRRRRRRRRRK...",
+					"..KKKKKKKKKK....",
+					"..KWWWWWWWWK....",
+					"..KWWYYYYWWK....",
+					"..KWWWWWWWWK....",
+					"...KKKKKKKK....."
+				},
 				{	// PARTNER: two are more fun
 					"................",
 					"...KKKK.........",

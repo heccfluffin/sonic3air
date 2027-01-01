@@ -1067,7 +1067,7 @@ namespace n3ds
 						{ "TRAPS",	  "Traps! Best for people in a hurry.",				rgb(0xf04838), { PRANK_BANANA, PRANK_VINES, PRANK_SPRINGS, PRANK_WEIGHT, PRANK_HAND, PRANK_STRIKE, -1 } },
 						{ "VISITS",	  "Somebody comes by. Or many somebodies.",			rgb(0x40d070), { PRANK_VISIT, PRANK_BOUNCE, PRANK_KNUCKLES, PRANK_TIMBER, PRANK_BADNIKS, PRANK_BEES, -1 } },
 						{ "MAGIC",	  "Changes them, or where they are.",				rgb(0xb060f0), { PRANK_SHRINK, PRANK_SWAP, PRANK_BUTTONS, PRANK_RAIN, PRANK_WARP, PRANK_BANISH, -1 } },
-						{ "WA?!",	  "You've met him. Now it's their turn.",			rgb(0xe0d020), { PRANK_WAWARIO, PRANK_KICK, SHOWN_WAWARIO_BOSS, SHOWN_WAWARIO_TAXES, SHOWN_WAWARIO_WINDOW, SHOWN_WAWARIO_PIN, -1 } }
+						{ "WA?!",	  "You've met him. Now it's their turn.",			rgb(0xe0d020), { PRANK_WAWARIO, PRANK_KICK, SHOWN_WAWARIO_BOSS, SHOWN_WAWARIO_TAXES, SHOWN_WAWARIO_WINDOW, SHOWN_WAWARIO_PIN, SHOWN_WAWARIO_RING } }
 					};
 					static_assert(NUM_PRANKS == 32, "Each prank needs a group");
 					return GROUPS[index];
@@ -1523,6 +1523,8 @@ namespace n3ds
 
 				static std::string getLockedText(int prank)
 				{
+					if (prank == friends::SHOWN_WAWARIO_RING)
+						return "Locked: win the TITLE MATCH against Wawario, in the 3DS menu's CHALLENGE tab.";
 					if (!unlocks::hasPrank(prank))
 						return std::string("Locked: win it from Wawario! Beat him as the boss of ") + unlocks::getPrankPlace(prank) + ".";
 					return "Locked: a prize of the Ring Bank, at " + formatNumber(ringbank::getPrize((uint32)ringbank::findPrize(ringbank::Prize::Kind::PRANK, prank)).mRings) + " rings.";
@@ -1887,7 +1889,12 @@ namespace n3ds
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
 							}
-							const uint8 job = (index == friends::SHOWN_WAWARIO_PIN) ? friends::WAWARIO_PIN_JOB : (index == friends::SHOWN_NO_AIR) ? friends::NO_AIR_JOB : (index == friends::SHOWN_WAWARIO_BOSS) ? friends::WAWARIO_BOSS_JOB : (index == friends::SHOWN_WAWARIO_TAXES) ? friends::WAWARIO_TAXES_JOB : (index == friends::SHOWN_WAWARIO_WINDOW) ? friends::WAWARIO_WINDOW_JOB : 0;
+							if (index == friends::SHOWN_WAWARIO_RING && nullptr != other && other->mNote.mBuild < friends::WAWARIO_RING_BUILD && other->mNote.mBuild != (uint16)updater::getOwnBuild())
+							{
+								refuse(other->mNote.mName + " needs a newer build for that one.");
+								break;
+							}
+							const uint8 job = (index == friends::SHOWN_WAWARIO_RING) ? friends::WAWARIO_RING_JOB : (index == friends::SHOWN_WAWARIO_PIN) ? friends::WAWARIO_PIN_JOB : (index == friends::SHOWN_NO_AIR) ? friends::NO_AIR_JOB : (index == friends::SHOWN_WAWARIO_BOSS) ? friends::WAWARIO_BOSS_JOB : (index == friends::SHOWN_WAWARIO_TAXES) ? friends::WAWARIO_TAXES_JOB : (index == friends::SHOWN_WAWARIO_WINDOW) ? friends::WAWARIO_WINDOW_JOB : 0;
 							if (job != 0)
 								index = (index == friends::SHOWN_NO_AIR) ? friends::PRANK_ALARM : friends::PRANK_WAWARIO;
 							const uint64 wait = friends::getPrankWait(target, (uint8)index);
@@ -3387,7 +3394,7 @@ namespace n3ds
 						const bool golden = friends::isGolden(sent.mPrank, sent.mJob);
 						if (golden)
 							mDraw.drawPanel(Recti(RADAR_RECT.x + 4, y + 3, 20, 20), rgb(0xffc820), 120, 5);
-						mDraw.drawIcon((sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_BOSS_JOB) ? Icon::PRANK_WAWARIO_BOSS : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_TAXES_JOB) ? Icon::PRANK_WAWARIO_TAXES : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_WINDOW_JOB) ? Icon::PRANK_WAWARIO_WINDOW : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_PIN_JOB) ? Icon::PRANK_WAWARIO_PIN : (sent.mPrank == friends::PRANK_ALARM && sent.mJob == friends::NO_AIR_JOB) ? Icon::PRANK_NO_AIR : (Icon)((int)Icon::PRANK_BOX + sent.mPrank), RADAR_RECT.x + 6, y + 5, (sent.mState == State::DODGED || sent.mState == State::LOST) ? 110 : 256);
+						mDraw.drawIcon((sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_BOSS_JOB) ? Icon::PRANK_WAWARIO_BOSS : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_TAXES_JOB) ? Icon::PRANK_WAWARIO_TAXES : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_WINDOW_JOB) ? Icon::PRANK_WAWARIO_WINDOW : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_PIN_JOB) ? Icon::PRANK_WAWARIO_PIN : (sent.mPrank == friends::PRANK_ALARM && sent.mJob == friends::NO_AIR_JOB) ? Icon::PRANK_NO_AIR : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_RING_JOB) ? Icon::PRANK_WAWARIO_RING : (Icon)((int)Icon::PRANK_BOX + sent.mPrank), RADAR_RECT.x + 6, y + 5, (sent.mState == State::DODGED || sent.mState == State::LOST) ? 110 : 256);
 						static const char* const TEXTS[] = { "flying", "there! Any second...", "waits for a level", "GOT THEM! Hehe", "they dodged it!", "got lost", "arrived!" };
 						const uint32 COLORS[] = { rgb(0xffe060), rgb(0x60e0ff), rgb(0xffa040), rgb(0x60ff90), rgb(0xa0a8b8), rgb(0xff6050), rgb(0x60ff90) };
 						std::string text = TEXTS[(int)sent.mState];

@@ -36,6 +36,7 @@
 #include "sonic3air/data/N3DSWawarioRoad.h"
 #include "sonic3air/data/N3DSTaxArt.h"
 #include "sonic3air/data/N3DSWawarioTaxes.h"
+#include "sonic3air/menu/N3DSBoxingShow.h"
 #include "sonic3air/data/N3DSMadeZone.h"
 #include "sonic3air/data/N3DSNorbert.h"
 #include "sonic3air/data/N3DSPrankTools.h"
@@ -280,7 +281,8 @@ namespace n3ds
 			int gPlace = 0;
 			void pickPlace();
 			const int BANISH_FRAMES = 60 * 60;
-			enum Banishment { HALLWAY = 0, CELL, COMPANY, ROBOTNIKLAND, NUM_BANISHMENTS, WAWARIO_LAND = NUM_BANISHMENTS, KICKED, TAXES, ELSEWHERE };		// The last one isn't a banishment. It's an attraction
+			enum Banishment { HALLWAY = 0, CELL, COMPANY, ROBOTNIKLAND, NUM_BANISHMENTS, WAWARIO_LAND = NUM_BANISHMENTS, KICKED, TAXES, RING, ELSEWHERE };		// The last one isn't a banishment. It's an attraction
+			std::unique_ptr<boxing::Show> gFight;			// RING
 
 			// Somebody ran away from Wawario, into a bonus or special stage
 			struct Extra
@@ -2736,6 +2738,8 @@ namespace n3ds
 						wawarioprank::startTaxes();
 					else if (next.mJob == friends::WAWARIO_WINDOW_JOB)
 						wawarioprank::startWindow(PLACES[gPlace].mName);
+					else if (next.mJob == friends::WAWARIO_RING_JOB)
+						wawarioprank::startRing();
 					else if (next.mJob == friends::WAWARIO_PIN_JOB)
 						wawarioprank::startPin();
 					else
@@ -3024,8 +3028,14 @@ namespace n3ds
 						kept.push_back(emu().readMemory8(range.mAddress + k));
 				}
 
-				const int refund = (gAway.mKind == TAXES || gAway.mKind == ELSEWHERE) ? gAway.mRefund + wawariotaxes::closeOffice() : 0;		// And its pictures
-				if (gAway.mKind == WAWARIO_LAND || gAway.mKind == KICKED || gAway.mKind == TAXES || gAway.mKind == ELSEWHERE)
+				const bool hasWonFight = (gAway.mKind == RING && nullptr != gFight && gFight->getMatch().getPhase() == boxing::Phase::WON);
+				const int refund = (gAway.mKind == RING) ? ((nullptr == gFight) ? 0 : gFight->getPrize()) : (gAway.mKind == TAXES || gAway.mKind == ELSEWHERE) ? gAway.mRefund + wawariotaxes::closeOffice() : 0;		// And its pictures
+				if (nullptr != gFight)
+				{
+					gFight->stop();
+					gFight.reset();
+				}
+				if (gAway.mKind == WAWARIO_LAND || gAway.mKind == KICKED || gAway.mKind == TAXES || gAway.mKind == RING || gAway.mKind == ELSEWHERE)
 				{
 					// His song was kept until the last frame there. It would come back instead of the act's otherwise
 					AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);
@@ -3082,6 +3092,8 @@ namespace n3ds
 					wawarioroad::startLanding();
 				if (away.mKind == ELSEWHERE && !away.mWasWorking)
 					gear::showNotice(gFrom, "hopes you liked the fresh air! Mind the glass.");
+				else if (away.mKind == RING)
+					gear::showNotice(gFrom, hasWonFight ? *String(0, "can't believe it: you BEAT the champ! %d rings!", refund) : (refund > 0) ? *String(0, "saw you last ninety seconds with the champ! %d rings.", refund) : "watched all of it. Twice. In slow motion.");
 				else if (away.mKind == TAXES || away.mKind == ELSEWHERE)
 					gear::showNotice(gFrom, (refund > 0) ? *String(0, "says thanks for the taxes! Your share: %d rings.", refund) : "got a letter: Wawario owes them even more now!");
 				else
@@ -3179,6 +3191,8 @@ namespace n3ds
 					wawarioland::refusePause(true);
 				if (gAway.mKind == TAXES && isPauseRefused())
 					wawariotaxes::refusePause();
+				if (gAway.mKind == RING && isPauseRefused() && nullptr != gFight)
+					gFight->refusePause();
 				ControlsIn& controls = ControlsIn::instance();
 				if (controls.getGamepad(0).isPressed(ControlsIn::Button::START))
 				{
@@ -3202,6 +3216,17 @@ namespace n3ds
 				{
 					++gAway.mFrames;
 					if (!wawarioland::updateLand())
+						gAway.mComeBack = true;
+					return;
+				}
+				if (gAway.mKind == RING)
+				{
+					++gAway.mFrames;
+					ControlsIn::instance().removeInputFlags(0, 0x007f);
+					emu().writeMemory8(0xffffb02e, 0x81);
+					emu().writeMemory32(0xffffb018, 0);
+					emu().writeMemory16(0xffffb01c, 0);
+					if (nullptr == gFight || !gFight->updateFrame())
 						gAway.mComeBack = true;
 					return;
 				}
@@ -3294,6 +3319,32 @@ namespace n3ds
 				emu().writeMemory16(0xfffffe02, 0x0100);		// level.restart
 				wawariotaxes::openOffice(PLACES[gPlace].mName);
 				RMX_LOG_INFO("Pranks: off to Wawario's tax office");
+				return true;
+			}
+
+			// The same portal, but this time there's a ring behind it
+			bool startRingTrip()
+			{
+				if (!leave(true) || !madezone::installPrison(0, (uint32)(friends::getTime() / 7), 0, 78))
+				{
+					madezone::leavePrison();
+					gAway = Away();
+					return false;
+				}
+				gAway.mKind = RING;
+				gAway.mWasInAir = false;
+				const uint16 zoneAct = madezone::getZoneAct();
+				titlecard::setName("TITLE MATCH", (uint8)(zoneAct >> 8));
+				emu().writeMemory32(0xffffe660, 0);				// As above
+				emu().writeMemory16(0xfffffe10, zoneAct);
+				emu().writeMemory16(0xffffee4e, zoneAct);
+				emu().writeMemory8(0xfffffe2a, 0);
+				emu().writeMemory16(0xfffffe20, 0);
+				emu().writeMemory16(0xfffffe02, 0x0100);		// level.restart
+				const uint8 character = emu().readMemory8(0xffffb038);
+				gFight.reset(new boxing::Show());
+				gFight->startPrank((character < 3) ? character : 0, nullptr, gFrom);
+				RMX_LOG_INFO("Pranks: off to Wawario's title match");
 				return true;
 			}
 
@@ -3742,6 +3793,8 @@ namespace n3ds
 				return "Fresh air";
 			if (prank == friends::SHOWN_WAWARIO_PIN)
 				return "Human pin";
+			if (prank == friends::SHOWN_WAWARIO_RING)
+				return "Title match";
 			if (prank == friends::SHOWN_NO_AIR)
 				return "Out of air";
 			return INFOS[std::min<size_t>(prank, friends::NUM_PRANKS - 1)].mName;
@@ -3757,6 +3810,8 @@ namespace n3ds
 				return "Through a window he's brought, then kicked to another zone";
 			if (prank == friends::SHOWN_WAWARIO_PIN)
 				return "He makes them a bowling pin with a head, and then he bowls";
+			if (prank == friends::SHOWN_WAWARIO_RING)
+				return "A drop kick, a portal, and 90 seconds of boxing with the champ";
 			if (prank == friends::SHOWN_NO_AIR)
 				return "The drowning countdown, music and all. Anywhere. Then: HONK!";
 			return INFOS[std::min<size_t>(prank, friends::NUM_PRANKS - 1)].mDescription;
@@ -4092,6 +4147,14 @@ namespace n3ds
 						tell(friends::PRANK_WAWARIO, friends::PrankResult::LOST, gFromId);
 					end();
 				}
+				else if (wawarioprank::wantsRing())
+				{
+					if (startRingTrip())
+						onHappened();
+					else
+						tell(friends::PRANK_WAWARIO, friends::PrankResult::LOST, gFromId);
+					end();
+				}
 				else if (wawarioprank::wantsWindow())
 				{
 					if (startElsewhere())
@@ -4227,6 +4290,8 @@ namespace n3ds
 					wawarioland::drawLand();
 					return;
 				}
+				if (gAway.mKind == RING)
+					return;							// The picture covers all of it
 				if (gAway.mKind == TAXES)
 				{
 					wawariotaxes::drawOffice();
@@ -4371,6 +4436,15 @@ namespace n3ds
 			{
 				if (gAway.mLeft && gAway.mFrames > 0)
 					wawarioland::renderLand(drawer, width, height, gFrom);
+				return;
+			}
+			if (playing && gAway.mActive && gAway.mKind == RING)
+			{
+				if (gAway.mLeft && gAway.mFrames > 0 && nullptr != gFight)
+				{
+					drawer.drawRect(Recti(0, 0, width, height), Color(0.0f, 0.0f, 0.0f));
+					gFight->render(drawer, Recti((width - boxing::Ring::WIDTH) / 2, (height - boxing::Ring::HEIGHT) / 2, boxing::Ring::WIDTH, boxing::Ring::HEIGHT), 1.0f);
+				}
 				return;
 			}
 			if (playing && gAway.mActive && gAway.mKind == TAXES)

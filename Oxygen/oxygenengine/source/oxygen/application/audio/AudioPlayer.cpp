@@ -996,15 +996,25 @@ void AudioPlayer::applyAudioModifierSingle(SoundIterator& iterator, std::string_
 		// Get new source
 		SourceRegistration* newSourceReg = getModifiedSourceRegistration(*oldSound.mBaseSourceReg, postfix);
 		if (nullptr == newSourceReg)
+		{
+			// There's no such version of it, so play this one faster
+			oldSound.mAudioRef.setTempo(relativeSpeed);
 			return;
+		}
 
 		// Check if the postfix version is already playing
 		if (oldSound.mSourceReg == newSourceReg)
+		{
+			oldSound.mAudioRef.setTempo(1.0f);
 			return;
+		}
 
 		// If original sound is modded, we require the modified sound to be modded as well
 		if (oldSound.mSourceReg->mPackage == AudioCollection::Package::MODDED && newSourceReg->mPackage != AudioCollection::Package::MODDED)
+		{
+			oldSound.mAudioRef.setTempo(relativeSpeed);
 			return;
+		}
 
 		if (oldSound.mState == PlayingSound::State::NONE)
 			return;

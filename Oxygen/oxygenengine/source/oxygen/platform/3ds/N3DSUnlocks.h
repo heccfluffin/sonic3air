@@ -77,6 +77,7 @@ namespace n3ds
 
 		bool onWawarioBeaten(uint16_t zoneAct);
 		bool knowsWawario();				// Whoever hasn't met him has no idea that he exists
+		int getNumWawarioWins();			// In how many zones he's been beaten
 		bool hasPrank(int prank);
 		const char* getPrankPlace(int prank);	// Where he has to be beaten for it, or a null pointer
 	}

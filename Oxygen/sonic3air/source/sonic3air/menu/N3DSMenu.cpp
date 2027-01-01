@@ -14,6 +14,7 @@
 #include "sonic3air/menu/N3DSMenu.h"
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
 #include "sonic3air/menu/N3DSMelonShow.h"
+#include "sonic3air/menu/N3DSBoxingShow.h"
 #include "sonic3air/menu/N3DSQuizShow.h"
 #include "sonic3air/menu/N3DSSpyArt.h"
 #include "sonic3air/menu/N3DSSpyShow.h"
@@ -65,6 +66,7 @@
 #include "oxygen/platform/3ds/N3DSShop.h"
 #include "oxygen/platform/3ds/N3DSSpyGame.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
+#include "oxygen/platform/3ds/N3DSUnlocks.h"
 #include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSWhatsNew.h"
 #include "oxygen/resources/SpriteCollection.h"
@@ -134,6 +136,7 @@ namespace
 	static constexpr uint32 CHALLENGE_ZONE_HUNT = 0x71a;	// Hide and seek inside of the zones; the options are which one
 	static constexpr uint32 CHALLENGE_QUIZ = 0x711;			// Robotnik's Quiz; the options are the two kinds of show
 	static constexpr uint32 CHALLENGE_MELON = 0x71b;		// The Mean Melon Machine
+	static constexpr uint32 CHALLENGE_BOXING = 0x71c;		// Wawario's title match; the options are who fights
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
 	static constexpr uint32 CHALLENGE_SWAP = 0x70c;			// A new challenge for one not beaten yet; the options are which one
@@ -164,7 +167,7 @@ namespace
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_UPDATE, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_GOAL, CHALLENGE_SPY, CHALLENGE_HUNT, CHALLENGE_ZONE_HUNT, CHALLENGE_QUIZ, CHALLENGE_MELON, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_WAWARIO, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_GOAL, CHALLENGE_SPY, CHALLENGE_HUNT, CHALLENGE_ZONE_HUNT, CHALLENGE_QUIZ, CHALLENGE_MELON, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_BOXING, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_WAWARIO, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -875,6 +878,26 @@ namespace
 		return keys[golden];
 	}
 
+	bool isBoxingOpen()
+	{
+		// He only fights somebody who has beaten him in three zones
+		return n3ds::unlocks::getNumWawarioWins() >= 3 || n3ds::boxing::getRecord().mWins > 0;
+	}
+
+	uint64 getBoxingPictureKey(bool isDark)
+	{
+		const uint64 key = rmx::getMurmur2_64(String(0, "n3ds_menu_boxing_%d", isDark ? 1 : 0));
+		if (!SpriteCollection::instance().hasSprite(key))
+		{
+			SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+			Bitmap& bitmap = static_cast<ComponentSprite*>(item.mSprite)->accessBitmap();
+			bitmap.create(64, 48, 0xff401c60);
+			n3ds::boxing::Ring::paintPortrait(reinterpret_cast<uint32_t*>(bitmap.getData()), 64, 48, isDark);
+			++item.mChangeCounter;
+		}
+		return key;
+	}
+
 	uint64 getNorbertPictureKey(uint8 frame)
 	{
 		const uint64 key = rmx::getMurmur2_64(String(0, "n3ds_menu_norbert_%d", (int)frame));
@@ -1069,6 +1092,7 @@ GameMenuBase::BaseState N3DSMenu::getBaseState() const
 		case State::SPYGAME:	  return BaseState::SHOW;
 		case State::CAPSULES:	  return BaseState::SHOW;
 		case State::MELON:		  return BaseState::SHOW;
+		case State::BOXING:		  return BaseState::SHOW;
 		case State::SWAP:		  return BaseState::SHOW;
 		case State::TEAM:		  return BaseState::SHOW;
 		case State::FADE_TO_MENU: return BaseState::FADE_OUT;
@@ -1770,6 +1794,17 @@ void N3DSMenu::rebuildTabs()
 		}
 		entries.addEntry("The Gauntlet", CHALLENGE_GAUNTLET);
 		entries.addEntry("Mecha Sonic", CHALLENGE_MECHA);
+		if (n3ds::unlocks::knowsWawario())
+		{
+			GameMenuEntry& entry = entries.addEntry("Title Match", CHALLENGE_BOXING);
+			if (isBoxingOpen())
+			{
+				entry.addOption("SONIC", 0);
+				entry.addOption("TAILS", 1);
+				entry.addOption("KNUCKLES", 2);
+				entry.setSelectedIndexByValue(mBoxingChoice);
+			}
+		}
 		if (n3ds::norbert::get().mMet)
 		{
 			GameMenuEntry& entry = entries.addEntry(n3ds::norbert::get().mUnlocked ? "Norbert" : "???", CHALLENGE_NORBERT);
@@ -2273,6 +2308,17 @@ void N3DSMenu::update(float timeElapsed)
 			mState = State::SHOW;
 		}
 	}
+	else if (mState == State::BOXING)
+	{
+		mQuizFade = std::min(mQuizFade + timeElapsed * 4.0f, 1.0f);
+		if (!mBoxingShow->update(timeElapsed))
+		{
+			mBoxingShow->stop();
+			mBoxingShow.reset();
+			AudioOut::instance().setMenuMusic(0x2f);
+			mState = State::SHOW;
+		}
+	}
 	else if (mState == State::MELON)
 	{
 		mQuizFade = std::min(mQuizFade + timeElapsed * 4.0f, 1.0f);
@@ -2392,6 +2438,11 @@ void N3DSMenu::update(float timeElapsed)
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_QUIZ)
 			{
 				mQuizChoice = mActiveMenu->selected().selected().mValue;
+				playMenuSound(0x5b);
+			}
+			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_BOXING)
+			{
+				mBoxingChoice = mActiveMenu->selected().selected().mValue;
 				playMenuSound(0x5b);
 			}
 			else if (result == GameMenuEntries::UpdateResult::OPTION_CHANGED && mActiveMenu->selected().mData == CHALLENGE_PRACTICE)
@@ -2679,6 +2730,14 @@ void N3DSMenu::onAccept()
 		if (data == CHALLENGE_QUIZ)
 		{
 			startQuiz();
+			return;
+		}
+		if (data == CHALLENGE_BOXING)
+		{
+			if (isBoxingOpen())
+				startBoxing();
+			else
+				playMenuSound(0xb2);
 			return;
 		}
 		if (data == CHALLENGE_MELON)
@@ -3152,6 +3211,11 @@ void N3DSMenu::render()
 		drawer.performRendering();
 		return;
 	}
+	if (mState == State::BOXING && mQuizFade >= 1.0f)
+	{
+		mBoxingShow->render(EngineMain::instance().getDrawer(), Recti(0, ((int)mRect.height - 240) / 2, 400, 240), 1.0f);
+		return;
+	}
 	if (mState == State::MELON && mQuizFade >= 1.0f)
 	{
 		mMelonShow->render(1.0f);
@@ -3161,7 +3225,7 @@ void N3DSMenu::render()
 
 	int anchorX = 200;
 	float alpha = 1.0f;
-	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS && mState != State::CALENDAR && mState != State::QUIZ && mState != State::CAPSULES && mState != State::MELON)
+	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS && mState != State::CALENDAR && mState != State::QUIZ && mState != State::CAPSULES && mState != State::MELON && mState != State::BOXING)
 	{
 		anchorX += roundToInt((1.0f - mVisibility) * 300.0f);
 		alpha = mVisibility;
@@ -3819,6 +3883,8 @@ void N3DSMenu::render()
 						line = "Who gave you MY schedule?! Those are TOP SECRET evil plans!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_MECHA)
 						line = (n3ds::machine::get().mDuels > 0) ? "He's been REBUILT, hedgehog! And he remembers EVERYTHING. Hohoho!" : "Meet the BETTER Sonic! Faster, stronger, and he does what I say! Hohoho!";
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_BOXING)
+						line = isBoxingOpen() ? "You want to BOX with HIM?! I'll call an ambulance. For MY ears, he shouts so much!" : "He only fights CHAMPIONS, he says. So not you! Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_NORBERT)
 						line = n3ds::norbert::get().mUnlocked ? "Not HIM! He AUDITED my Death Egg! I'm STILL paying for the parking!" : "Him? NOBODY. Forget it! Don't invite him back, whatever you do!";
 					else if (n3ds::chaos::get().isHoliday())
@@ -4664,6 +4730,25 @@ void N3DSMenu::render()
 					status = (records.mDuels == 0) ? String("BOSS FIGHT") : String(0, "BEST TIME: %d:%02d", (int)records.mDuelBest / 60, (int)records.mDuelBest % 60);
 					description = "The robot that wants to be the only Sonic, in two parts, with a song by celi. Get him once he's on his feet, or once his power is used up!";
 				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_BOXING)
+				{
+					const bool isOpen = isBoxingOpen();
+					const uint64 pictureKey = getBoxingPictureKey(!isOpen);
+					drawer.drawSprite(Vec2i(imageRect.x, imageRect.y), pictureKey, pictureKey, Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					const n3ds::boxing::Record& record = n3ds::boxing::getRecord();
+					if (!isOpen)
+					{
+						status = String(0, "LOCKED  %d / 3 ZONES", n3ds::unlocks::getNumWawarioWins());
+						statusColor = Color(0.7f, 0.5f, 0.5f, tabAlpha);
+						description = "Wawario, in a boxing ring, for real. But he only fights champions: beat him as the act 2 boss of three different zones first!";
+					}
+					else
+					{
+						status = (record.mWins == 0) ? String("NOT WON YET") : (record.mBestTicks == 0) ? String("CHAMPION") : String(0, "BEST TIME: %d:%02d", (int)record.mBestTicks / 3600, (int)record.mBestTicks / 60 % 60);
+						statusColor = (record.mWins == 0) ? Color(1.0f, 0.85f, 0.3f, tabAlpha) : Color(0.5f, 1.0f, 0.5f, tabAlpha);
+						description = "You against Wawario, three rounds! Watch how he moves, dodge, and hit him when it goes PING. The day's first win pays a voucher!";
+					}
+				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_NORBERT)
 				{
 					// In his office, between running and lying down
@@ -5146,6 +5231,8 @@ void N3DSMenu::render()
 		mSpyShow->render(mQuizFade);
 	else if (mState == State::CAPSULES)
 		mCapsuleShow->render(mQuizFade);
+	else if (mState == State::BOXING)
+		mBoxingShow->render(drawer, Recti(0, ((int)mRect.height - 240) / 2, 400, 240), mQuizFade);
 	else if (mState == State::MELON)
 		mMelonShow->render(mQuizFade);
 	else if (mState == State::SWAP)
@@ -5443,6 +5530,15 @@ void N3DSMenu::startMelon()
 	mMelonShow->start();
 	mQuizFade = 0.0f;
 	mState = State::MELON;
+}
+
+void N3DSMenu::startBoxing()
+{
+	playMenuSound(0x63);
+	mBoxingShow.reset(new n3ds::boxing::Show());
+	mBoxingShow->startMenu((int)mBoxingChoice);
+	mQuizFade = 0.0f;
+	mState = State::BOXING;
 }
 
 void N3DSMenu::startCapsules()
@@ -5961,7 +6057,7 @@ void N3DSMenu::renderCredits(float alpha)
 			{ "THE SONIC 1 BADNIKS WITH PARACHUTES", "T.I.S.", "Drawn as if they'd always been in Sonic 3" },
 			{ "MEAN MELON MACHINE, INSPIRED BY", "Suika Game", "By Aladdin X. An idea of celi and heccfluffin for the port" },
 			{ "GLOWMOSS DEPTHS, INSPIRED BY", "Sector 6 (NOC) of Metroid Fusion", "By Nintendo. The layout and art here are the port's own" },
-			{ "", "", "" }
+			{ "THE TITLE MATCH'S SONG, AFTER \"KNOCK YOU DOWN !!\"", "Toby Fox (Deltarune)", "Wawario's theme in it: MIDI by MrCheese_-. Arranged by Claude" }
 		}
 	};
 	for (int k = 0; k < 6; ++k)

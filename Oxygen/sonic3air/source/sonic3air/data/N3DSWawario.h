@@ -37,6 +37,10 @@ namespace n3ds
 		void startTaxes();
 		bool wantsTaxes();
 
+		// The same portal, but there's a ring behind it. See "N3DSBoxing"
+		void startRing();
+		bool wantsRing();
+
 		// He's brought a window, and throws them through it. Then he kicks them to that place. See "N3DSWawarioWindow.h"
 		void startWindow(const std::string& place);
 		bool wantsWindow();

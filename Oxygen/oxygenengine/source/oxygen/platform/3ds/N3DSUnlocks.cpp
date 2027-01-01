@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSUnlocks.h"
+#include "oxygen/platform/3ds/N3DSBoxing.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSChallenges.h"
 #include "oxygen/platform/3ds/N3DSChaos.h"
@@ -329,8 +330,19 @@ namespace n3ds
 			return spygame::getRecord().mVisits > 0 || gLog.getWawarioWins() != 0;
 		}
 
+		int getNumWawarioWins()
+		{
+			load();
+			int count = 0;
+			for (uint32_t bits = gLog.getWawarioWins(); bits != 0; bits &= bits - 1)
+				++count;
+			return count;
+		}
+
 		bool hasPrank(int prank)
 		{
+			if (prank == friends::SHOWN_WAWARIO_RING)
+				return boxing::getRecord().mWins > 0;		// Only the champion may send somebody in there
 			load();
 			return gLog.hasPrank(prank);
 		}

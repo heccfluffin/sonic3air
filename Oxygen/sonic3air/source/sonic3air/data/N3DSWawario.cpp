@@ -562,6 +562,7 @@ namespace n3ds
 		void start(uint8 gag)
 		{
 			stop();
+			gIsForRing = false;
 			forgetPictures();
 			forgetThings();
 			// Mostly the smaller ones. The big punch is something to tell others about
@@ -588,7 +589,15 @@ namespace n3ds
 			gGag = Gag::TAXES;
 		}
 
-		bool wantsTaxes()  { return gGag == Gag::TAXES && gTaxTrip.mWantsTrip; }
+		bool wantsTaxes()  { return gGag == Gag::TAXES && !gIsForRing && gTaxTrip.mWantsTrip; }
+
+		void startRing()
+		{
+			startTaxes();
+			gIsForRing = true;
+		}
+
+		bool wantsRing()  { return gGag == Gag::TAXES && gIsForRing && gTaxTrip.mWantsTrip; }
 
 		void startWindow(const std::string& place)
 		{

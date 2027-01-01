@@ -60,6 +60,7 @@ namespace rmx
 	private:
 		bool mixAudioBufferInner(AudioManager::AudioInstance& audioInstance, int32** output, size_t numOutputSamplesNeeded, const SDL_AudioSpec& outputFormat, int sourceIndexAdvance);
 		void removeChildInternal(AudioMixer& child);
+		static bool buildTempoData(AudioManager::AudioInstance& audioInstance);
 
 	private:
 		int mMixerId = 0;

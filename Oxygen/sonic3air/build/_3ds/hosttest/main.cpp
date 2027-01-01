@@ -33,6 +33,7 @@
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSMelon.h"
+#include "oxygen/platform/3ds/N3DSBoxing.h"
 #include "oxygen/platform/3ds/N3DSQuiz.h"
 #include "oxygen/platform/3ds/N3DSTaxForms.h"
 #include <sstream>
@@ -8972,6 +8973,88 @@ static void unlockNews()
 	check(!copy.take(state, news) && !copy.take(state, news), "an empty file is a new start");
 }
 
+static void boxingMatch()
+{
+	using namespace n3ds;
+	// Many fights, by somebody who's good at it, by somebody who's learning, and by somebody who does nothing at all
+	const int SKILLS[3] = { 95, 40, -1 };
+	int wins[3] = { 0, 0, 0 }, most = 0;
+	bool fair = true, over = true;
+	const int FIGHTS = 120;
+	for (int kind = 0; kind < 3; ++kind)
+	{
+		for (int seed = 1; seed <= FIGHTS; ++seed)
+		{
+			boxing::Match match;
+			match.start((uint32_t)(seed * 77 + kind), false);
+			boxing::Bot bot;
+			bot.start((uint32_t)seed, std::max(SKILLS[kind], 0));
+			std::vector<boxing::Event> events;
+			int ticks = 0, lastWind = 0;
+			while (match.getPhase() != boxing::Phase::WON && match.getPhase() != boxing::Phase::LOST && ++ticks < 60 * 60 * 20)
+			{
+				events.clear();
+				match.step((SKILLS[kind] < 0) ? boxing::Buttons() : bot.think(match), events);
+				for (const boxing::Event& event : events)
+				{
+					if (event.mType == boxing::Event::Type::WIND)
+						lastWind = ticks;
+					else if (event.mType == boxing::Event::Type::SWING)
+						fair = fair && (ticks - lastWind >= 14);		// There has to be something to see first
+				}
+				fair = fair && match.getHealth() >= 0 && match.getHealth() <= boxing::MAX_HEALTH && match.getRings() >= 0 && match.getRings() <= boxing::MAX_RINGS && match.getHisHealth() <= match.getHisMaxHealth();
+			}
+			over = over && ticks < 60 * 60 * 20;
+			most = std::max(most, ticks);
+			wins[kind] += (match.getPhase() == boxing::Phase::WON) ? 1 : 0;
+		}
+	}
+	printf("boxing: won %d, %d and %d of %d, the longest took %d s\n", wins[0], wins[1], wins[2], FIGHTS, most / 60);
+	check(over, "every match is over at some point");
+	check(fair, "every punch can be seen coming, and all the numbers stay where they belong");
+	check(wins[0] >= FIGHTS * 9 / 10 && wins[1] > FIGHTS / 10 && wins[1] < FIGHTS * 9 / 10 && wins[2] == 0, "who knows how it's done wins, who doesn't do anything loses");
+
+	int bells = 0;
+	for (int seed = 1; seed <= 40; ++seed)
+	{
+		boxing::Match match;
+		match.start((uint32_t)seed, true);
+		std::vector<boxing::Event> events;
+		int ticks = 0;
+		boxing::Buttons buttons;
+		buttons.mBlock = true;
+		const auto isOver = [&]()  { return match.getPhase() == boxing::Phase::WON || match.getPhase() == boxing::Phase::LOST || match.getPhase() == boxing::Phase::BELL; };
+		while (!isOver() && ++ticks < 60 * 60 * 5)
+			match.step(buttons, events);
+		over = over && isOver() && ticks < 60 * 130;
+		bells += (match.getPhase() == boxing::Phase::BELL) ? 1 : 0;
+	}
+	printf("boxing: %d of 40 short ones made it to the bell by only blocking\n", bells);
+	check(over, "a short match really is short");
+
+	// The record, the voucher, and the prank that comes with it
+	check(!unlocks::hasPrank(friends::SHOWN_WAWARIO_RING) && unlocks::getNumWawarioWins() == 0, "nobody may be sent into the ring by somebody who hasn't won there");
+	boxing::Match match;
+	boxing::Bot bot;
+	for (int seed = 1; match.getPhase() != boxing::Phase::WON && seed < 20; ++seed)
+	{
+		match.start((uint32_t)seed, false);
+		bot.start((uint32_t)seed, 100);
+		std::vector<boxing::Event> events;
+		for (int ticks = 0; match.getPhase() != boxing::Phase::WON && match.getPhase() != boxing::Phase::LOST && ticks < 60 * 60 * 20; ++ticks)
+			match.step(bot.think(match), events);
+	}
+	bool isBest = false;
+	check(boxing::onOver(match, isBest) && isBest && !boxing::onOver(match, isBest) && !isBest && boxing::getRecord().mWins == 2, "one voucher a day for winning");
+	check(unlocks::hasPrank(friends::SHOWN_WAWARIO_RING), "and the prank is theirs");
+	boxing::Record record;
+	check(record.fromText(boxing::getRecord().toText()) && record.mWins == 2 && record.mBestTicks == match.getTicks() && record.mPaidOn == boxing::getRecord().mPaidOn, "all of it gets saved");
+	unlocks::onWawarioBeaten(0x0001);
+	unlocks::onWawarioBeaten(0x0001);
+	unlocks::onWawarioBeaten(0x0301);
+	check(unlocks::getNumWawarioWins() == 2, "two fights in the same zone are one zone");
+}
+
 static void melonMachine()
 {
 	using namespace n3ds;
@@ -9267,7 +9350,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "taxes", taxDay }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "melon", melonMachine }, { "capsulesreload", capsulesReload }, { "zonehunt", zoneHunt }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "boxing", boxingMatch }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "taxes", taxDay }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "melon", melonMachine }, { "capsulesreload", capsulesReload }, { "zonehunt", zoneHunt }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

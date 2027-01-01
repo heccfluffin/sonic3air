@@ -1,0 +1,141 @@
+/*
+*	Part of the Oxygen Engine / Sonic 3 A.I.R. software distribution.
+*	Nintendo 3DS port: Wawario's title match, the picture. Puts together each frame by itself, pixel by pixel: a special stage rolls by far
+*	below, the ring floats above it, and he fills most of what's left. No graphics calls in here, so it can be looked at on a PC
+*
+*	Published under the GNU GPLv3 open source software license, see license.txt
+*	or https://www.gnu.org/licenses/gpl-3.0.en.html
+*/
+
+#pragma once
+
+#if defined(PLATFORM_3DS)
+
+#include "oxygen/platform/3ds/N3DSBoxing.h"
+#include "sonic3air/menu/N3DSBoxingArt.h"
+
+#include <cstdint>
+#include <vector>
+
+
+namespace n3ds
+{
+	namespace boxing
+	{
+		class Ring
+		{
+		public:
+			static const int WIDTH = 400;
+			static const int HEIGHT = 240;
+
+			typedef bool (*ReadRom)(uint32_t address, uint8_t* outData, size_t size);
+
+			// Who's fighting: 0 Sonic, 1 Tails, 2 Knuckles. Their colors can be changed, 0xRRGGBB for each of the palette's 16, or null
+			void start(ReadRom readRom, int character, const uint32_t* colors);
+			bool prepare();										// A bit each time, false once everything's there
+			inline float getProgress() const					{ return (float)mPrepared / (float)NUM_PICS; }
+
+			void onEvent(const Event& event, const Match& match);
+			void step(const Match& match);						// 60 times a second, after the match did
+			void paint(const Match& match, uint32_t* pixels);	// WIDTH x HEIGHT, as 0xAABBGGRR
+
+			bool wantsStop() const								{ return mStop > 0 || (mZoom > 0 && (mClock & 1) != 0); }	// A hard hit: everything stands still for a moment, or takes longer
+			inline float getFlash() const						{ return mFlash; }
+
+			static bool paintPortrait(uint32_t* pixels, int width, int height, bool isDark);	// For the menu, half as large
+
+		private:
+			struct Picture
+			{
+				int mWidth = 0, mHeight = 0, mOriginX = 0, mOriginY = 0;
+				std::vector<uint8_t> mPixels;
+				std::vector<int16_t> mLeft, mRight;				// What there is in each line
+			};
+			struct Small										// Somebody from the ROM, or something painted here
+			{
+				int mWidth = 0, mHeight = 0, mOriginX = 0, mOriginY = 0;
+				std::vector<uint32_t> mPixels;
+			};
+			enum class Spark : uint8_t { STAR, DUST, SWEAT, RING, PUFF, GLINT, CONFETTI, SHOCK, BIRD };
+			struct Particle
+			{
+				Spark mKind;
+				float mX, mY, mSpeedX, mSpeedY, mFall;
+				int mAge, mLife;
+				float mSize;
+				uint32_t mColor;
+			};
+			struct Look											// Of him, right now
+			{
+				int mPic = GUARD0;
+				bool mFlip = false;
+				float mX = 200.0f, mY = 204.0f, mScaleX = 1.0f, mScaleY = 1.0f;
+				bool mIsShown = true;
+				float mShadow = 1.0f;
+				float mShadowX = 200.0f;
+			};
+
+			void unpack(int index);
+			void makeStage();
+			void makePlayer();
+			void makeLook(const Match& match);
+			void showWord(int pic, int ticks, int x, int y);
+
+			void paintStage(uint32_t* pixels);
+			void paintRing(uint32_t* pixels, int shakeX, int shakeY);
+			void paintBoxer(const Match& match, uint32_t* pixels);
+			void paintPlayer(const Match& match, uint32_t* pixels);
+			void paintParticles(uint32_t* pixels);
+			void paintHud(const Match& match, uint32_t* pixels);
+			void paintWords(const Match& match, uint32_t* pixels);
+
+			void drawPic(uint32_t* pixels, int index, float x, float y, float scaleX, float scaleY, bool flip, uint32_t tint = 0, int amount = 0, bool half = false);
+			void drawSmall(uint32_t* pixels, const Small& small, float x, float y, float scaleX, float scaleY, float angle, bool flip, uint32_t tint = 0, int amount = 0);
+			void drawShade(uint32_t* pixels, float x, float y, float radiusX, float radiusY);
+			void paintCloud(uint32_t* pixels, Spark kind, const uint32_t* colors);
+			void drawDisc(uint32_t* pixels, float x, float y, float radius, const uint32_t* colors, int count);
+			void drawBurst(uint32_t* pixels, float x, float y, float radius, int spikes, float angle);
+			void drawLine(uint32_t* pixels, float x0, float y0, float x1, float y1, int width, uint32_t color, uint32_t edge);
+			void fill(uint32_t* pixels, int x, int y, int width, int height, uint32_t color);
+			void addSpark(Spark kind, float x, float y, float speedX, float speedY, float fall, int life, float size, uint32_t color = 0);
+			void shake(float strength);
+			uint32_t random(uint32_t range);
+
+		private:
+			ReadRom mReadRom = nullptr;
+			int mCharacter = 0;
+			uint32_t mPlayerColors[16] = { 0 };
+			bool mHasColors = false;
+			int mPrepared = 0;
+			bool mIsReady = false;
+			uint32_t mRandom = 12345;
+
+			std::vector<Picture> mPics;
+			Small mFrames[12];									// The player, from behind
+			std::vector<uint16_t> mStage;
+			std::vector<uint16_t> mGas;							// How thick the clouds are
+			uint32_t mColors[2][256];
+
+			int mClock = 0;
+			float mRoll = 0.0f;									// The special stage
+			int mStageRound = -1;
+			float mShake = 0.0f;
+			float mFlash = 0.0f;
+			int mStop = 0;
+			int mZoom = 0;
+			Look mLook;
+			float mSway = 0.0f;
+			float mPlayerX = 200.0f, mPlayerY = 234.0f;
+			float mShownHealth = 100.0f, mShownHis = 100.0f;
+			int mHitClock = 0;									// Since he got one
+			int mGreen = 0;
+			int mWord = -1;										// Shown in the middle for a while
+			int mWordTicks = 0;
+			int mWordX = 200, mWordY = 100;
+			float mBallX = 0.0f, mBallY = 0.0f, mBallSize = 0.0f;
+			std::vector<Particle> mParticles;
+		};
+	}
+}
+
+#endif
