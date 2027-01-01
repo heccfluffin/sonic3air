@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Jan 1, 2027
+## b178 | Jan 1, 2027
 - FIXED: colors that went pink or green in Hydrocity, and worse and worse. It was Mecha Sonic's double jump (and that of some other mod characters): it left something behind in the game's memory each time, until that grew into the colors. Found with the help of celi and heccfluffin
 - NEW MODE: the MEAN MELON MACHINE, in the CHALLENGE tab! Robotnik drops badniks in glass balls into a tank. Two of a kind become the next larger one, and the largest of them all is Robotnik himself. The day's first one pays a voucher. Kick the machine if you must, and a tank that isn't full waits for you
 - EGGSPIONAGE: a new map, the GLOWMOSS DEPTHS! Mossy ruins with an old stone face, caves full of dripstones and little lakes, and labs somebody has built in between. Where things sleep in glass tanks. Please don't knock
