@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Jan 1, 2027
+## b176 | Jan 1, 2027
 - EGGSPIONAGE: the EGG CARRIER is a real AIRSHIP now: one big ship instead of a mix of rooms, with a cockpit, a galley, a brig, a vault, an archive, a sick bay and a windy deck on top. Cross the gap on the propeller platform or hand over hand, climb the shafts, or jump and trust the parachute
 - EGGSPIONAGE: before a round on the Egg Carrier, and after each meeting, CHOOSE WHERE TO START
 - EGGSPIONAGE: a new spy, the ILLUSIONER! They make everybody see somebody who isn't there: one who CHASES people and bumps into them, one who's hard at work while the real one is far away (what an ALIBI!), and one who RUNS AWAY into a vent and looks just like you. L chooses, SELECT does it. Idea by celi
