@@ -6856,7 +6856,7 @@ namespace n3ds
 					bool isKnown = false;
 					for (const Line& line : mLines)
 						isKnown = isKnown || (line.mWho == top && line.mFrom != bot && (line.mSay == Say::SUSPECT || line.mSay == Say::NEAR || line.mSay == Say::SAW));
-					addLine(bot, (isKnown && random(3) != 0) ? Say::AGREE : (mind.mSeen[top].mTogether > 4 * TICKS && random(3) == 0) ? Say::STALKS : Say::SUSPECT, top, -1);
+					addLine(bot, (isKnown && random(3) != 0) ? Say::AGREE : (mind.mSeen[top].mTogether > 4 * TICKS && random(3) == 0) ? ((random(3) == 0) ? Say::MARINATE : Say::STALKS) : Say::SUSPECT, top, -1);
 				}
 				return;
 			}
@@ -6973,11 +6973,9 @@ namespace n3ds
 			if (!mind.mSeenWork[who] && mind.mIdleTicks[who] > 9 * TICKS)
 				reasons.push_back(Say::LAZY);
 			if (mind.mSeen[who].mTogether > 4 * TICKS)
-				reasons.push_back(Say::STALKS);
+				reasons.push_back((mind.mBonds[who] > -0.2f && random(3) == 0) ? Say::MARINATE : Say::STALKS);		// Alone with them for a while, and still here?
 			if (who == mCaller && mMeetingPlace >= 0)
 				reasons.push_back((random(2) == 0) ? Say::SELFREPORT : Say::QUICK);
-			if (mind.mSeen[who].mTogether > 6 * TICKS && mind.mBonds[who] > -0.2f)
-				reasons.push_back(Say::MARINATE);
 			if (isHunter(bot) ? (random(5) == 0) : (mind.mSeenWork[who] && isHunter(who) && mind.mSuspicion[who] > 0.45f && random(2) == 0))
 				reasons.push_back(Say::FAKEWORK);
 			int said = 0;
