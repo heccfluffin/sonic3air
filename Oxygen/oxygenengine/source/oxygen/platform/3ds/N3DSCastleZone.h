@@ -20,7 +20,13 @@ namespace n3ds
 	{
 		// The same as in "N3DSTuneZone", for the courtyard and the tower
 		const uint16_t* getColors(bool isTower, bool isDark);
-		std::vector<uint8_t> paintTexture(bool isTower);
+		std::vector<uint8_t> paintTexture(bool isTower, int simple);		// Two of them, the second one is for where "isOther" says so
+		bool isOther(int x, int y, bool isTower, int simple);
+
+		// The yard's stones or the tower's plates, in blocks of 16 pixels. They repeat after "outSize" pixels (but with "simple" 2 only from left to right)
+		struct Stone { int8_t mX, mY, mWidth, mHeight; };
+		const Stone* getStones(bool isTower, int simple, int& outNumber, int& outSize);
+
 		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isTower, int simple, const std::vector<uint8_t>& texture);
 		uint8_t getSlabColor(int x, int fromTop, int fromSide, bool isTower);
 		uint8_t getHangingColor(int x, int down, bool isTower);

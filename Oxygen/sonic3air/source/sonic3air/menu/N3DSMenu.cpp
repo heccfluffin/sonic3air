@@ -13,6 +13,7 @@
 
 #include "sonic3air/menu/N3DSMenu.h"
 #include "sonic3air/menu/N3DSNearbyOverlay.h"
+#include "sonic3air/menu/N3DSMelonShow.h"
 #include "sonic3air/menu/N3DSQuizShow.h"
 #include "sonic3air/menu/N3DSSpyArt.h"
 #include "sonic3air/menu/N3DSSpyShow.h"
@@ -132,6 +133,7 @@ namespace
 	static constexpr uint32 CHALLENGE_GOAL = 0x719;			// The Secret Goal; the options are who looks for it
 	static constexpr uint32 CHALLENGE_ZONE_HUNT = 0x71a;	// Hide and seek inside of the zones; the options are which one
 	static constexpr uint32 CHALLENGE_QUIZ = 0x711;			// Robotnik's Quiz; the options are the two kinds of show
+	static constexpr uint32 CHALLENGE_MELON = 0x71b;		// The Mean Melon Machine
 	static constexpr uint32 CHALLENGE_CHAOS = 0x70a;		// The Chaos Challenge; the options are who plays it
 	static constexpr uint32 CHALLENGE_TEAM = 0x70b;			// The Team Challenge, together with a friend
 	static constexpr uint32 CHALLENGE_SWAP = 0x70c;			// A new challenge for one not beaten yet; the options are which one
@@ -162,7 +164,7 @@ namespace
 	static_assert(areAllDifferent({ SHIELD_BUY, BONUS_BUY, CUSTOM_INFO, AUTO_THEME, NIGHT_MODE, NIGHT_START, NIGHT_END,
 									JOURNAL_STAMPS, JOURNAL_POSTCARDS, JOURNAL_STATS, JOURNAL_WHATSNEW, JOURNAL_UPDATE, JOURNAL_CREDITS, JOURNAL_BONUS, JOURNAL_VOUCHERS, JOURNAL_SWAP,
 									CHALLENGE_MEDAL, CHALLENGE_FIRST, CHALLENGE_FIRST + 1, CHALLENGE_FIRST + 2, CHALLENGE_FIRST + 3, CHALLENGE_FIRST + 4,
-									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_GOAL, CHALLENGE_SPY, CHALLENGE_HUNT, CHALLENGE_ZONE_HUNT, CHALLENGE_QUIZ, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_WAWARIO, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
+									CHALLENGE_EMERALDS, CHALLENGE_SUPER_EMERALD, CHALLENGE_RUSH, CHALLENGE_GOAL, CHALLENGE_SPY, CHALLENGE_HUNT, CHALLENGE_ZONE_HUNT, CHALLENGE_QUIZ, CHALLENGE_MELON, CHALLENGE_MACHINE, CHALLENGE_ZONE, CHALLENGE_GAUNTLET, CHALLENGE_MECHA, CHALLENGE_NORBERT, CHALLENGE_CALENDAR, CHALLENGE_PRACTICE, CHALLENGE_CHAOS, CHALLENGE_TEAM, CHALLENGE_SWAP, CHALLENGE_EGGROBOS, CHALLENGE_WAWARIO, CHALLENGE_AMBUSH, CHALLENGE_LOCKED,
 									FRIENDS_FIRST, FRIENDS_PRANKS, FRIENDS_NICKNAME, FRIENDS_NONE, FRIENDS_VISIBLE, BACK }), "Menu cards need different numbers");
 	static_assert(n3ds::challenges::MAX_PER_DAY == 5, "Then the cards' numbers above need a look");
 
@@ -1066,6 +1068,7 @@ GameMenuBase::BaseState N3DSMenu::getBaseState() const
 		case State::QUIZ:		  return BaseState::SHOW;
 		case State::SPYGAME:	  return BaseState::SHOW;
 		case State::CAPSULES:	  return BaseState::SHOW;
+		case State::MELON:		  return BaseState::SHOW;
 		case State::SWAP:		  return BaseState::SHOW;
 		case State::TEAM:		  return BaseState::SHOW;
 		case State::FADE_TO_MENU: return BaseState::FADE_OUT;
@@ -1748,6 +1751,7 @@ void N3DSMenu::rebuildTabs()
 			entry.addOption("TODAY'S SHOW", 0);
 			entry.addOption("ENDLESS SHOW", 1);
 			entry.setSelectedIndexByValue(mQuizChoice);
+			entries.addEntry("Mean Melon Machine", CHALLENGE_MELON);
 		}
 		for (int kind = 0; kind < 2; ++kind)
 		{
@@ -2269,6 +2273,17 @@ void N3DSMenu::update(float timeElapsed)
 			mState = State::SHOW;
 		}
 	}
+	else if (mState == State::MELON)
+	{
+		mQuizFade = std::min(mQuizFade + timeElapsed * 4.0f, 1.0f);
+		if (!mMelonShow->update(timeElapsed))
+		{
+			mMelonShow->stop();
+			mMelonShow.reset();
+			AudioOut::instance().setMenuMusic(0x2f);
+			mState = State::SHOW;
+		}
+	}
 	else if (mState == State::STATS)
 	{
 		if (accept || back)
@@ -2664,6 +2679,11 @@ void N3DSMenu::onAccept()
 		if (data == CHALLENGE_QUIZ)
 		{
 			startQuiz();
+			return;
+		}
+		if (data == CHALLENGE_MELON)
+		{
+			startMelon();
 			return;
 		}
 		if (data == CHALLENGE_MACHINE)
@@ -3132,10 +3152,16 @@ void N3DSMenu::render()
 		drawer.performRendering();
 		return;
 	}
+	if (mState == State::MELON && mQuizFade >= 1.0f)
+	{
+		mMelonShow->render(1.0f);
+		drawer.performRendering();
+		return;
+	}
 
 	int anchorX = 200;
 	float alpha = 1.0f;
-	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS && mState != State::CALENDAR && mState != State::QUIZ && mState != State::CAPSULES)
+	if (mState != State::SHOW && mState != State::CONFIRM && mState != State::POSTCARD && mState != State::STATS && mState != State::SWAP && mState != State::TEAM && mState != State::WHATSNEW && mState != State::CREDITS && mState != State::CALENDAR && mState != State::QUIZ && mState != State::CAPSULES && mState != State::MELON)
 	{
 		anchorX += roundToInt((1.0f - mVisibility) * 300.0f);
 		alpha = mVisibility;
@@ -3781,6 +3807,8 @@ void N3DSMenu::render()
 						line = "I hired a rock for security. It turned out to be a hedgehog! Trust NOTHING!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_QUIZ)
 						line = "Step right up to MY quiz show! Wrong answers get a pie. I baked plenty. Hohoho!";
+					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_MELON)
+						line = "My MEAN MELON MACHINE! No melons, no beans. Only badniks. And ME, if you're good!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_MACHINE)
 						line = "Behold, my ACT MACHINE! It builds zones all by itself. Even I don't know what comes out!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_ZONE)
@@ -4509,6 +4537,47 @@ void N3DSMenu::render()
 					else
 						description = "Ten questions about the game, new ones each day and the same for everyone. Right answers bring XP and rings, ten of them a voucher!";
 				}
+				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_MELON)
+				{
+					// Glass balls fall past him, and lie in a heap at the bottom
+					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
+					const n3ds::melon::Record& record = n3ds::melon::getRecord();
+					drawer.drawRect(imageRect, Color(0.05f, 0.07f, 0.3f, tabAlpha));
+					drawer.pushScissor(imageRect);
+					const auto drawGlass = [&](int x, int y, int radius, uint32 rgb)
+					{
+						const float red = (float)(rgb >> 16 & 0xff) / 255.0f, green = (float)(rgb >> 8 & 0xff) / 255.0f, blue = (float)(rgb & 0xff) / 255.0f;
+						for (int line = -radius; line < radius; ++line)
+						{
+							const int half = roundToInt(std::sqrt((float)(radius * radius) - ((float)line + 0.5f) * ((float)line + 0.5f)));
+							const float light = (line < -radius / 3) ? 1.0f : (line < radius / 3) ? 0.8f : 0.58f;
+							drawer.drawRect(Recti(x - half, y + line, half * 2, 1), Color(red * 0.25f, green * 0.25f, blue * 0.25f, tabAlpha));
+							if (half > 1 && line > -radius && line < radius - 1)
+								drawer.drawRect(Recti(x - half + 1, y + line, half * 2 - 2, 1), Color(red * light, green * light, blue * light, tabAlpha));
+						}
+						drawer.drawRect(Recti(x - radius / 2, y - radius * 2 / 3, std::max(radius / 2, 2), std::max(radius / 5, 1)), Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					};
+					if (mHasRobotnik)
+					{
+						DrawerTexture& texture = mRobotnik[((int)(time * 5.0f) & 1) ? ROBOTNIK_EGG_MOBILE_TALK2 : ROBOTNIK_EGG_MOBILE_TALK1];
+						const Vec2i size = texture.accessBitmap().getSize();
+						drawer.drawRect(Recti(imageRect.x + (imageRect.width - size.x) / 2, imageRect.y + 1 + roundToInt(std::sin(time * 2.5f) * 1.5f), size.x, size.y), texture, Color(1.0f, 1.0f, 1.0f, tabAlpha));
+					}
+					const int floorY = imageRect.y + imageRect.height;
+					const float fall = (float)std::fmod(time * 1.1f, 1.6f);
+					if (fall < 1.0f)
+						drawGlass(imageRect.x + imageRect.width / 2 + ((int)(time / 1.455f) % 3 - 1) * 16, imageRect.y + imageRect.height / 2 + roundToInt(fall * fall * (float)imageRect.height * 0.6f), 6, 0x48b4fc);
+					drawGlass(imageRect.x + 9, floorY - 9, 10, 0x48d848);
+					drawGlass(imageRect.x + 26, floorY - 7, 8, 0xfc6c24);
+					drawGlass(imageRect.x + 42, floorY - 9, 10, 0xfcd824);
+					drawGlass(imageRect.x + 60, floorY - 8, 9, 0xd82448);
+					for (int x = 76; x < imageRect.width + 8; x += 16)
+						drawGlass(imageRect.x + x, floorY - 7, 8, ((x / 16) & 1) ? 0x24d8d8 : 0xb424d8);
+					drawer.popScissor();
+					status = !record.mGame.empty() ? std::string("GO ON") : (record.mBest > 0) ? ("BEST: " + std::to_string(record.mBest)) : std::string("NEW!");
+					statusColor = Color(1.0f, 0.75f, 0.35f, tabAlpha);
+					description = "Badniks in glass balls: two of a kind become the next larger one, up to Robotnik himself! The day's first Robotnik pays a voucher.";
+				}
 				else if (tabIndex == Tab::Id::CHALLENGE && (entry.mData == CHALLENGE_MACHINE || entry.mData == CHALLENGE_ZONE || entry.mData == CHALLENGE_GAUNTLET))
 				{
 					const bool isZone = (entry.mData == CHALLENGE_ZONE);
@@ -5077,6 +5146,8 @@ void N3DSMenu::render()
 		mSpyShow->render(mQuizFade);
 	else if (mState == State::CAPSULES)
 		mCapsuleShow->render(mQuizFade);
+	else if (mState == State::MELON)
+		mMelonShow->render(mQuizFade);
 	else if (mState == State::SWAP)
 		renderSwap(alpha);
 	else if (mState == State::TEAM)
@@ -5363,6 +5434,15 @@ void N3DSMenu::startQuiz()
 	mQuizShow->start(mQuizChoice == 0, (mChaosCharacters >= 1 && mChaosCharacters <= 3) ? mChaosCharacters : 1);
 	mQuizFade = 0.0f;
 	mState = State::QUIZ;
+}
+
+void N3DSMenu::startMelon()
+{
+	playMenuSound(0x63);
+	mMelonShow.reset(new n3ds::melon::Show());
+	mMelonShow->start();
+	mQuizFade = 0.0f;
+	mState = State::MELON;
 }
 
 void N3DSMenu::startCapsules()
@@ -5879,8 +5959,8 @@ void N3DSMenu::renderCredits(float alpha)
 			{ "TRIP: THE SPRITES OF MANY PEOPLE", "miniluv73, sleppyspirit, guerreroend", "Selphy Geumja, zacky4209, emeraldbonus, benkoopa, sjett34,\nTarkan809, _sumgaiondicord, ritz_blitz09, kaching720, Rookie,\ndeltaconduit, A+Start, SEGA" },
 			{ "", "", "" },
 			{ "THE SONIC 1 BADNIKS WITH PARACHUTES", "T.I.S.", "Drawn as if they'd always been in Sonic 3" },
+			{ "MEAN MELON MACHINE, INSPIRED BY", "Suika Game", "By Aladdin X. An idea of celi and heccfluffin for the port" },
 			{ "GLOWMOSS DEPTHS, INSPIRED BY", "Sector 6 (NOC) of Metroid Fusion", "By Nintendo. The layout and art here are the port's own" },
-			{ "", "", "" },
 			{ "", "", "" }
 		}
 	};

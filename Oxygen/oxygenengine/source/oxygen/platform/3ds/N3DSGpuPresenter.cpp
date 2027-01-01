@@ -88,7 +88,7 @@ namespace n3ds
 			float gZoomX = 0.0f;
 			float gZoomY = 0.0f;
 
-			constexpr int MAX_IMAGE_PARTS = 96;
+			constexpr int MAX_IMAGE_PARTS = 240;
 			ImagePart gImageParts[MAX_IMAGE_PARTS];		// See "setImage"
 			int gNumImageParts = 0;
 			std::vector<uint32_t> gNewImage;			// Waiting for the GPU to be done with the old one

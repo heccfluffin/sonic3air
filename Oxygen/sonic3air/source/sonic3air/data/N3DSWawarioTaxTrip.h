@@ -94,7 +94,7 @@
 
 				static const char* const QUIET[3] = { "...", "...HUH?", "...WHY SO QUIET?" };
 				static const char* const HELLOS[4] = { "PSSST! BEHIND YOU!", "BOO! IT'S TAX DAY!", "NOTHING PERSONAL, KID!", "WAWA INSTANT TRANSMISSION!" };
-				static const char* const BUSY[3] = { "ARE YOU BUSY? NO? PERFECT!", "YOU LOOK LIKE YOU CAN COUNT!", "GOT TWO MINUTES? NOW YOU DO!" };
+				static const char* const BUSY[3] = { "ARE YOU BUSY? NO? PERFECT!", "YOU LOOK LIKE YOU CAN COUNT!", "GOT A MINUTE? NOW YOU DO!" };
 				static const char* const LIFTS[3] = { "UP YOU GO! MY NEW ACCOUNTANT!", "HEY! YOU'RE LIGHT! LIKE MY WALLET!", "ANY COINS IN THERE? SHAKE, SHAKE!" };
 				static const char* const PORTALS[4] = { "SEE THAT? THAT'S MY OFFICE!", "WAWARIO HAS TAXES! LOTS OF TAXES!", "400 YEARS OF TAXES! ALL YOURS!", "THE DOOR WAS TOO EXPENSIVE!" };
 				static const char* const KICKS[4] = { "WAWA DROP KIIICK!!", "YOU'RE HIRED!!", "CLOCK IIIIN!!", "BUSINESS CLAAASS!!" };

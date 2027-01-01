@@ -113,12 +113,17 @@ namespace n3ds
 			NUM_PRANKS,
 			SHOWN_WAWARIO_BOSS = NUM_PRANKS,	// Only on the prank page: it's sent as PRANK_WAWARIO with a job of its own, WAWARIO_BOSS_JOB
 			SHOWN_WAWARIO_TAXES,				// The same, with WAWARIO_TAXES_JOB
-			SHOWN_WAWARIO_WINDOW				// And with WAWARIO_WINDOW_JOB
+			SHOWN_WAWARIO_WINDOW,				// And with WAWARIO_WINDOW_JOB
+			SHOWN_WAWARIO_PIN,					// WAWARIO_PIN_JOB
+			SHOWN_NO_AIR						// PRANK_ALARM with NO_AIR_JOB
 		};
 		static const uint8_t WAWARIO_BOSS_JOB = 20;		// He waits for the boss, and takes over
 		static const uint8_t WAWARIO_TAXES_JOB = 21;	// Somebody has to do them. Builds from before that take it for one of his usual visits
 		static const uint8_t WAWARIO_WINDOW_JOB = 22;	// He's brought one along
 		static const uint16_t WAWARIO_TAXES_BUILD = 177;	// Both of them
+		static const uint8_t WAWARIO_PIN_JOB = 23;		// He goes bowling
+		static const uint8_t NO_AIR_JOB = 7;			// Of a false alarm: a countdown instead. Builds from before that just do the alarm
+		static const uint16_t WAWARIO_PIN_BUILD = 178;	// This one and the one before
 
 		// How a prank went, for whoever sent it
 		enum class PrankResult : uint8_t

@@ -20,7 +20,7 @@ namespace n3ds
 {
 	namespace mischief
 	{
-		enum class Kind { NONE, BUTTONS, CRASH, HICCUPS, DARK, BEES, SCRIBBLES };
+		enum class Kind { NONE, BUTTONS, CRASH, HICCUPS, DARK, BEES, SCRIBBLES, DROWNING };
 
 		void start(Kind kind, const std::string& from);
 		bool update(int frame, int left);		// Before each frame of the game, once it started. False when it's over early

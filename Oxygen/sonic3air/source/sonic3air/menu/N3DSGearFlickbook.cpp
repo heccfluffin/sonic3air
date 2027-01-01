@@ -19,12 +19,14 @@
 #include "sonic3air/menu/SharedResources.h"
 #include "sonic3air/data/N3DSExtraCharacters.h"
 #include "sonic3air/data/N3DSNorbert.h"
+#include "sonic3air/data/N3DSNorbertArt.h"
 
 #include "oxygen/platform/3ds/N3DSFlickbookItems.h"
 #include "oxygen/helper/FileHelper.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
+#include "oxygen/platform/3ds/N3DSGuests.h"
 #include "oxygen/platform/3ds/N3DSJournal.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSProfile.h"
@@ -68,7 +70,7 @@ namespace n3ds
 			const uint32 BLANK_COLORS[NUM_BLANKS] = { rgb(0xffc040), rgb(0x60e080), rgb(0x60c8ff), rgb(0xff9060), rgb(0xff88d0), rgb(0xc0a0ff), rgb(0xffff70) };
 			const char* const BLANK_LABELS[NUM_BLANKS] = { "WHO", "WHERE", "WHAT", "FOOD", "HOW", "DOING", "NUMBER" };
 
-			Recti getBarRect(int index)		{ return Recti(6 + index * 60, 204, 57, 30); }
+			Recti getBarRect(int index)		{ return Recti(5 + index * 48, 203, 46, 32); }
 			const Recti DICE_RECT(6, 204, 74, 30);
 			const Recti SEND_RECT(84, 204, 158, 30);
 
@@ -280,6 +282,27 @@ namespace n3ds
 
 		void FlickbookApp::updateFriends(float timeElapsed)
 		{
+			// Life goes on there while playing, and it's good to know when somebody has an answer
+			static float nextLook = 12.0f;
+			static float quiet = 0.0f;
+			nextLook -= timeElapsed;
+			quiet -= timeElapsed;
+			if (nextLook <= 0.0f)
+			{
+				nextLook = 15.0f;
+				if (!get().isOpen())
+				{
+					refreshWorld();
+					get().update(getTime());
+					std::string news;
+					if (get().takeNoticeNews(news) && quiet <= 0.0f)
+					{
+						showNotice("FLICKBOOK", news);
+						quiet = 90.0f;
+					}
+				}
+			}
+
 			static float wait = 3.0f;
 			static uint32 sentChange = 0;
 			static uint64 sentTime = 0;
@@ -340,6 +363,9 @@ namespace n3ds
 			if (!mIsOpen)
 				return;
 			mIsOpen = false;
+			if (mShowsNotices)
+				get().readNotices();
+			mShowsNotices = false;
 			get().setOpen(false, getTime());
 			mCards = std::vector<Card>();
 			mItems = std::vector<Item>();
@@ -404,6 +430,12 @@ namespace n3ds
 			mDraft.mKind = kind;
 			mDraft.mPost = here().mPost;
 			mDraft.mWho = here().mWho;
+			const Post* post = (kind == flickbook::Kind::COMMENT) ? get().findPost(mDraft.mPost) : nullptr;
+			if (nullptr != post)
+			{
+				mDraft.mFitting = getFittingGroup(post->mIntent);
+				mDraft.mGroup = mDraft.mFitting;
+			}
 			go(Screen::TEMPLATES, mDraft.mPost, mDraft.mWho);
 		}
 
@@ -515,7 +547,7 @@ namespace n3ds
 				mUnreadBefore = unread;
 				network.clearNews();
 				std::string news;
-				if (network.takeFriendNews(news))
+				if (network.takeFriendNews(news) || (network.takeNoticeNews(news) && here().mScreen != Screen::NOTICES && here().mScreen != Screen::POST))
 				{
 					say(news);
 					gearsounds::play(Sound::PING);
@@ -707,6 +739,8 @@ namespace n3ds
 					const Comment& comment = post->mComments[(size_t)hit.mIndex];
 					startWriting(flickbook::Kind::COMMENT);
 					mDraft.mReplyTo = getCommentKey(comment);
+					mDraft.mFitting = getAnswerGroup(comment.mTone);
+					mDraft.mGroup = mDraft.mFitting;
 					mDraft.mWho = comment.mAuthor;
 					say("Answering " + network.getName(comment.mAuthor) + "!");
 					return;
@@ -739,6 +773,15 @@ namespace n3ds
 				case Action::FEED:
 					gearsounds::play(Sound::PAGE);
 					go(Screen::FEED);
+					break;
+				case Action::NOTICES:
+					gearsounds::play(Sound::PAGE);
+					mPlaces.assign(1, Place());
+					go(Screen::NOTICES);
+					break;
+				case Action::OPEN_NOTICE:
+					gearsounds::play(Sound::TAP);
+					openNotice(hit.mIndex);
 					break;
 				case Action::INBOX:
 					gearsounds::play(Sound::PAGE);
@@ -891,6 +934,9 @@ namespace n3ds
 		{
 			mNeedsItems = false;
 			Network& network = get();
+			if (mShowsNotices && here().mScreen != Screen::NOTICES)
+				network.readNotices();			// Only now, so the new ones stand out until then
+			mShowsNotices = (here().mScreen == Screen::NOTICES);
 			const uint64 now = getTime();
 			mItems.clear();
 			const Place place = here();
@@ -956,6 +1002,22 @@ namespace n3ds
 					}
 					if (post->mComments.empty())
 						addNote("Nobody has said anything yet. Tap WRITE to be the first!");
+					break;
+				}
+
+				case Screen::NOTICES:
+				{
+					const std::vector<Notice>& notices = network.getNotices();
+					if (notices.empty())
+						addNote("Nothing yet! Here you'll see who answers you, likes your posts or writes about you.");
+					for (size_t k = 0; k < notices.size(); ++k)
+					{
+						const Notice& notice = notices[k];
+						const Post* post = network.findPost(notice.mPost);
+						uint64 key = mixHash((uint64)notice.mWhy * 1000 + notice.mWho + (notice.mIsNew ? 500 : 0), mixHash(notice.mPost, notice.mComment));
+						key = mixHash(key, rmx::getMurmur2_64(getAge(notice.mTime, now)));
+						addItem(Kind::NOTICE, notice.mPost, (int)k, 40, mixHash(key, (nullptr != post) ? (uint64)(post->mLikedBy | 1) : 0));
+					}
 					break;
 				}
 
@@ -1139,15 +1201,80 @@ namespace n3ds
 			if (pixels.empty())
 			{
 				pixels.resize((size_t)(size * size), 0);
-				if (who == PLAYER)
-					extrachars::paintFace(pixels.data(), size, mCharacters, mLook, (uint8)mood);
-				else if (who == OMOCHAO)
-					flickbookart::paint(reinterpret_cast<uint32_t*>(pixels.data()), size, flickbookart::OMOCHAO_FACE);
-				else if (Network::isFriend(who))
-					extrachars::paintFace(pixels.data(), size, get().getPerson(who).mCharacters, Look(), (uint8)mood);
-				else if (who == WAWARIO)
-					flickbookart::paint(reinterpret_cast<uint32_t*>(pixels.data()), size, flickbookart::WAWARIO_FACE);
-				else if (who == CLAUDE)
+				if (who != CLAUDE)
+				{
+					// A round picture of them, out of the game where it has one, in its own pixels
+					std::vector<uint32> face((size_t)(size * size), 0);
+					Bitmap sprite;
+					const bool isReal = getSprite(who, sprite);
+					if (isReal)
+					{
+						// The head is what's on top, and they all look to the right
+						int left = sprite.getWidth(), right = 0, top = sprite.getHeight();
+						for (int py = 0; py < sprite.getHeight() && py < top + 20; ++py)
+						{
+							for (int px = 0; px < sprite.getWidth(); ++px)
+							{
+								if ((sprite.getPixel(px, py) >> 24) < 0x80)
+									continue;
+								left = std::min(left, px);
+								right = std::max(right, px + 1);
+								top = std::min(top, py);
+							}
+						}
+						const int fromX = (left + right) / 2 - size / 2 + (isSmall ? 2 : 1);
+						const int fromY = top - (isSmall ? 0 : 3);
+						for (int py = 0; py < size; ++py)
+						{
+							for (int px = 0; px < size; ++px)
+							{
+								if (fromX + px >= 0 && fromX + px < sprite.getWidth() && fromY + py >= 0 && fromY + py < sprite.getHeight())
+									face[(size_t)(py * size + px)] = sprite.getPixel(fromX + px, fromY + py);
+							}
+						}
+					}
+					else
+					{
+						const int inner = size - 2;
+						std::vector<uint32> painted((size_t)(inner * inner), 0);
+						uint32_t* const target = reinterpret_cast<uint32_t*>(painted.data());
+						if (who == PLAYER)
+							extrachars::paintFace(painted.data(), inner, mCharacters, mLook, (uint8)mood);
+						else if (who == OMOCHAO)
+							flickbookart::paint(target, inner, flickbookart::OMOCHAO_FACE);
+						else if (Network::isFriend(who))
+							extrachars::paintFace(painted.data(), inner, get().getPerson(who).mCharacters, Look(), (uint8)mood);
+						else if (who == WAWARIO)
+							flickbookart::paint(target, inner, flickbookart::WAWARIO_FACE);
+						else
+							emotes::paint(target, inner, getFace(who), (uint8)mood);
+						for (int py = 0; py < inner; ++py)
+							memcpy(&face[(size_t)((py + 1) * size + 1)], &painted[(size_t)(py * inner)], (size_t)inner * sizeof(uint32));
+					}
+					const uint32 color = getColor(who);
+					const float middle = (float)size * 0.5f;
+					for (int py = 0; py < size; ++py)
+					{
+						for (int px = 0; px < size; ++px)
+						{
+							const float distance = std::sqrt(((float)px + 0.5f - middle) * ((float)px + 0.5f - middle) + ((float)py + 0.5f - middle) * ((float)py + 0.5f - middle));
+							const float cover = clamp(middle - distance, 0.0f, 1.0f);
+							if (cover <= 0.0f)
+								continue;
+							uint32 pixel = mix(color, WHITE, 110);
+							if (distance <= middle - 1.5f)
+							{
+								// Hard bands behind them, like a sky in the game
+								const int band = py * 4 / size;
+								pixel = mix(color, DARK, 190 - band * 32);
+								const uint32 point = face[(size_t)(py * size + px)];
+								pixel = mix(pixel, point, (int)(point >> 24) + (int)(point >> 31));
+							}
+							pixels[(size_t)(py * size + px)] = (pixel & 0xffffff) | ((uint32)(cover * 255.0f) << 24);
+						}
+					}
+				}
+				else
 				{
 					// A small light in the dark
 					std::vector<uint32> spark((size_t)(size * size));
@@ -1171,10 +1298,110 @@ namespace n3ds
 						}
 					}
 				}
-				else
-					emotes::paint(reinterpret_cast<uint32_t*>(pixels.data()), size, getFace(who), (uint8)mood);
 			}
 			canvas.drawPicture(pixels.data(), size, x, y);
+			// A sprite can't change its face, so how they feel goes next to it
+			if (!isSmall && mood >= 2 && mood <= 4 && who != CLAUDE && who != WAWARIO)
+				drawArt(canvas, (mood == 2) ? (int)LAUGH : (mood == 3) ? (int)CRY : (int)ANGRY, 13, x + size - 10, y + size - 10);
+		}
+
+		bool FlickbookApp::getSprite(uint8 who, Bitmap& outBitmap)
+		{
+			Vec2i origin;
+			if (who == WAWARIO || who == OMOCHAO || who == CLAUDE)
+				return false;
+			if (who == NORBERT)
+				return norbertart::drawFrame(getMoves(Character::SONIC).mStand, outBitmap, origin);
+			if (who == ROBOTNIK)
+			{
+				const SpriteFrame* frame = getRobotnik(Mood::STANDING);
+				if (nullptr != frame)
+					outBitmap = frame->mBitmap;
+				return (nullptr != frame && !outBitmap.empty());
+			}
+			if (who == MECHA)
+			{
+				BadnikPicture picture;
+				picture.set(39);
+				for (int guard = 0; guard < 8 && !picture.prepare(); ++guard) {}
+				outBitmap = picture.mFrames[0];
+				return !outBitmap.empty();
+			}
+			int body = (who == SONIC) ? 0 : (who == TAILS) ? 1 : (who == KNUCKLES) ? 2 : -1;
+			std::string key;
+			if (who == PLAYER || Network::isFriend(who))
+			{
+				const uint8 characters = (who == PLAYER) ? mCharacters : get().getPerson(who).mCharacters;
+				if (who == SOMEBODY)
+					return false;
+				body = (characters == 2) ? 1 : (characters == 3 || characters == 4) ? 2 : 0;
+				if (who == PLAYER && mLook.isSet())
+				{
+					const int extra = extrachars::find(mLook);
+					if (extra < 0)
+						return false;
+					key = extrachars::getAll()[(size_t)extra].mKey;
+				}
+			}
+			if (body >= 0)
+			{
+				Actor actor;
+				actor.set((Character)body, false, key);
+				const uint8 stand = getMoves((Character)body).mStand;
+				for (int guard = 0; guard < 60; ++guard)
+				{
+					const bool isMore = actor.prepare();
+					const SpriteFrame* frame = actor.getFrame(stand);
+					if (nullptr != frame && !frame->mBitmap.empty())
+					{
+						outBitmap = frame->mBitmap;
+						return true;
+					}
+					if (!isMore)
+						break;
+				}
+				return false;
+			}
+			// The others come with mods, or are in the game with their artist's permission
+			static const char* const NAMES[] = { "AMY", "MIGHTY", "RAY", "CREAM", "ROUGE", "METAL SONIC", nullptr, "FANG", nullptr, "SHADOW", "SILVER", "BLAZE", "ESPIO", "VECTOR" };
+			if (who < AMY || who > VECTOR)
+				return false;
+			guests::prepare(WString(Configuration::instance().mAppDataPath).toStdString() + "guests/");
+			for (const guests::Info& info : guests::getAll())
+			{
+				guests::Guest guest;
+				if (nullptr == NAMES[who - AMY] || info.mName != NAMES[who - AMY] || !guests::load(info.mId, guest))
+					continue;
+				const guests::Frame& frame = guest.mFrames[guests::STAND];
+				if (frame.mWidth == 0 || frame.mPixels.size() < (size_t)frame.mWidth * frame.mHeight)
+					continue;
+				outBitmap.create(frame.mWidth, frame.mHeight, 0);
+				for (int k = 0; k < frame.mWidth * frame.mHeight; ++k)
+				{
+					const uint8 index = frame.mPixels[(size_t)k];
+					if (index != 0 && index < guest.mPalette.size())
+						outBitmap.setPixel(k % frame.mWidth, k / frame.mWidth, guest.mPalette[index] | 0xff000000);
+				}
+				return true;
+			}
+			return false;
+		}
+
+		void FlickbookApp::openNotice(int index)
+		{
+			if (index >= (int)get().getNotices().size())
+				return;
+			const Notice notice = get().getNotices()[(size_t)index];
+			go(Screen::POST, notice.mPost);
+			makeItems();
+			const Post* post = get().findPost(notice.mPost);
+			for (const Item& item : mItems)
+			{
+				// Right to what they said
+				if (nullptr != post && item.mKind == Kind::COMMENT && item.mIndex < (int)post->mComments.size() && getCommentKey(post->mComments[(size_t)item.mIndex]) == notice.mComment)
+					here().mScroll = clamp((float)item.mY - 50.0f, 0.0f, (float)getRoom());
+			}
+			mNeedsItems = true;
 		}
 
 		void FlickbookApp::drawArt(Canvas& canvas, int what, int size, int x, int y, uint32 color, int strength)
@@ -1410,6 +1637,39 @@ namespace n3ds
 					break;
 				}
 
+				case Kind::NOTICE:
+				{
+					if (item.mIndex >= (int)network.getNotices().size())
+						break;
+					const Notice& notice = network.getNotices()[(size_t)item.mIndex];
+					const Post* post = network.findPost(notice.mPost);
+					const Comment* comment = nullptr;
+					for (size_t k = 0; nullptr != post && k < post->mComments.size() && notice.mComment != 0; ++k)
+						comment = (getCommentKey(post->mComments[k]) == notice.mComment) ? &post->mComments[k] : comment;
+					int others = 0;
+					if (nullptr != post && (notice.mWhy == Notice::Why::LIKED || notice.mWhy == Notice::Why::DISLIKED))
+					{
+						for (uint32 rest = ((notice.mWhy == Notice::Why::LIKED) ? post->mLikedBy : post->mDislikedBy) & ~1u & ~(1u << std::min<int>(notice.mWho, 31)); rest != 0; rest &= rest - 1)
+							++others;
+					}
+					static const char* const WHAT[2][(int)Notice::Why::_NUM] = { { "commented on your post", "replied to you", "likes your post", "doesn't like your post", "likes your comment", "wrote about you", "ate it!" },
+																				 { "", "", "like your post", "don't like your post", "", "", "" } };
+					const uint32 color = getColor(notice.mWho);
+					canvas.drawPanel(Recti(CARD_LEFT, 0, CARD_WIDTH, 37), color, notice.mIsNew ? 70 : 14, 7);
+					drawAvatar(canvas, notice.mWho, 11, 4);
+					const std::string name = network.getName(notice.mWho);
+					write(canvas, small, TEXT_LEFT + 2, 4, name, mix(color, WHITE, 170));
+					const std::string text = ((others > 0) ? ("and " + std::to_string(others) + ((others > 1) ? " others " : " other ")) : std::string()) + WHAT[(others > 0) ? 1 : 0][(int)notice.mWhy];
+					write(canvas, tiny, TEXT_LEFT + small.getWidth(name) + 7, 7, text, WHITE);
+					const std::string what = (nullptr == post) ? std::string("This post is gone.") : (nullptr != comment) ? comment->mText : post->mText;
+					write(canvas, tiny, TEXT_LEFT + 2, 22, cut(tiny, "\"" + what + "\"", 246), GRAY);
+					write(canvas, tiny, 308, 7, getAge(notice.mTime, now), GRAY, 3, 40);
+					if (notice.mIsNew)
+						canvas.drawDisc(303.0f, 26.0f, 4.0f, rgb(0xff3050));
+					addHit(Action::OPEN_NOTICE, 0, item.mIndex, Recti(4, 0, 312, 37));
+					break;
+				}
+
 				case Kind::THREAD:
 				{
 					const uint8 who = (uint8)item.mIndex;
@@ -1562,11 +1822,13 @@ namespace n3ds
 					if (item.mIndex >= 100)
 					{
 						// What kinds of sentences there are
-						const int count = getNumGroups(mDraft.mKind);
+						const int first = (mDraft.mFitting >= 0) ? 1 : 0;
+						const int count = getNumShownGroups(mDraft.mKind) + first;
 						const int width = CARD_WIDTH / count;
-						for (int k = 0; k < count; ++k)
+						for (int place = 0; place < count; ++place)
 						{
-							const Recti rect(CARD_LEFT + k * width, 0, width - 2, 20);
+							const int k = (place < first) ? mDraft.mFitting : (place - first);
+							const Recti rect(CARD_LEFT + place * width, 0, width - 2, 20);
 							canvas.drawPanel(rect, BLUE, (k == mDraft.mGroup) ? 200 : 20, 5);
 							canvas.drawLabel(rect, getGroupName(mDraft.mKind, k), (k == mDraft.mGroup) ? WHITE : GRAY);
 							addHit(Action::GROUP, 0, k, Recti(rect.x, 0, rect.width + 2, 22));
@@ -1961,6 +2223,20 @@ namespace n3ds
 			{
 				case Picture::Sticker::FACE:
 				{
+					Bitmap sprite;
+					if (getSprite((uint8)what, sprite))
+					{
+						const int scale = (sprite.getHeight() * 3 / 2 <= rect.height) ? 3 : (sprite.getHeight() <= rect.height + 2) ? 2 : 1;
+						const int width = sprite.getWidth() * scale / 2;
+						const int height = sprite.getHeight() * scale / 2;
+						drawSprite(canvas, sprite, centerX - width / 2, bottom - height, false, 0, scale);
+						if (mood != 1)
+						{
+							static const int MOODS[6] = { SMILE, SMILE, LAUGH, CRY, ANGRY, COOL };
+							drawArt(canvas, MOODS[clamp(mood, 0, 5)], 16, std::min(centerX + width / 2 - 6, rect.x + rect.width - 10), std::max(bottom - height - 4, rect.y - 2));
+						}
+						break;
+					}
 					const int size = std::min(rect.width, rect.height);
 					std::vector<uint32> pixels((size_t)(size * size), 0);
 					if (what == PLAYER)
@@ -2347,23 +2623,24 @@ namespace n3ds
 				canvas.drawLabel(SEND_RECT, (mDraft.mKind == flickbook::Kind::POST) ? "POST IT!" : (mDraft.mReplyTo != 0) ? "REPLY!" : (mDraft.mKind == flickbook::Kind::COMMENT) ? "COMMENT!" : "SEND!", WHITE);
 				return;
 			}
-			const int unread = get().countUnread();
-			static const char* const NAMES[4] = { "FEED", "CHAT", "ME", "WRITE" };
-			static const int SIGNS[4] = { flickbookart::FEED, flickbookart::ENVELOPE, flickbookart::PERSON, flickbookart::PEN };
-			const uint32 colors[4] = { BLUE, rgb(0x60e080), rgb(0xffc040), rgb(0xff88d0) };
-			const Action actions[4] = { Action::FEED, Action::INBOX, Action::ME, Action::WRITE };
-			for (int k = 0; k < 4; ++k)
+			static const char* const NAMES[5] = { "FEED", "NEWS", "CHAT", "ME", "WRITE" };
+			static const int SIGNS[5] = { flickbookart::FEED, flickbookart::BELL, flickbookart::ENVELOPE, flickbookart::PERSON, flickbookart::PEN };
+			const uint32 colors[5] = { BLUE, rgb(0xff7078), rgb(0x60e080), rgb(0xffc040), rgb(0xff88d0) };
+			const Action actions[5] = { Action::FEED, Action::NOTICES, Action::INBOX, Action::ME, Action::WRITE };
+			const int numbers[5] = { 0, (screen == Screen::NOTICES) ? 0 : get().countNotices(), get().countUnread(), 0, 0 };
+			for (int k = 0; k < 5; ++k)
 			{
 				const Recti rect = getBarRect(k);
-				const bool isPressed = addHit(actions[k], Recti(rect.x - 1, rect.y - 1, 60, 33));
-				const bool isHere = (k == 0 && screen == Screen::FEED) || (k == 1 && (screen == Screen::INBOX || screen == Screen::CHAT)) || (k == 2 && screen == Screen::PROFILE && here().mWho == PLAYER) || (k == 3 && (int)screen >= (int)Screen::TEMPLATES);
+				const bool isPressed = addHit(actions[k], Recti(rect.x - 1, rect.y - 1, 48, 35));
+				const bool isHere = (k == 0 && screen == Screen::FEED) || (k == 1 && screen == Screen::NOTICES) || (k == 2 && (screen == Screen::INBOX || screen == Screen::CHAT)) ||
+									(k == 3 && screen == Screen::PROFILE && here().mWho == PLAYER) || (k == 4 && screen == Screen::TEMPLATES);
 				canvas.drawPanel(rect, colors[k], isPressed ? 256 : isHere ? 130 : 30, 7);
-				drawArt(canvas, SIGNS[k], 16, rect.x + 5, rect.y + 7, colors[k]);
-				canvas.drawLabel(Recti(rect.x + 21, rect.y, rect.width - 22, rect.height), NAMES[k], WHITE);
-				if (k == 1 && unread > 0)
+				drawArt(canvas, SIGNS[k], 16, rect.x + 15, rect.y + 2, colors[k]);
+				canvas.drawLabel(Recti(rect.x, rect.y + 18, rect.width, 13), NAMES[k], WHITE);
+				if (numbers[k] > 0)
 				{
-					canvas.drawDisc((float)(rect.x + 7), (float)rect.y + 6.0f, 7.0f, rgb(0xff3050));
-					canvas.drawLabel(Recti(rect.x, rect.y, 15, 13), std::to_string(std::min(unread, 9)), WHITE);
+					canvas.drawDisc((float)(rect.x + 33), (float)rect.y + 7.0f, 7.0f, rgb(0xff3050));
+					canvas.drawLabel(Recti(rect.x + 26, rect.y + 1, 15, 13), std::to_string(std::min(numbers[k], 9)), WHITE);
 				}
 			}
 		}

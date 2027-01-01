@@ -616,7 +616,7 @@ namespace n3ds
 				case Modifier::RING_TAX:		return "Robotnik takes your rings. Hit him!";
 				case Modifier::BAD_COMPANY:		return "Three old bosses, all after you";
 				case Modifier::SANTA:			return "Presents! And coal. Mind the coal";
-				case Modifier::FIREWORKS:		return "Ride the rockets, dodge the sparks";
+				case Modifier::FIREWORKS:		return "Ride the rockets, jump on the duds";
 				case Modifier::HEARTS:			return "Catch hearts, not the broken ones";
 				case Modifier::EGG_HUNT:		return "Catch them before they roll away";
 				case Modifier::BIRTHDAY:		return "Chili dogs for all! The cakes tick...";

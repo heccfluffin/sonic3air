@@ -42,6 +42,7 @@
 	#include "sonic3air/data/N3DSAmbush.h"
 #include "sonic3air/data/N3DSChaosMode.h"
 #include "sonic3air/data/N3DSNorbert.h"
+#include "sonic3air/data/N3DSPaletteGuard.h"
 #include "sonic3air/data/N3DSRushMode.h"
 #include "sonic3air/data/N3DSSecretGoal.h"
 #include "sonic3air/data/N3DSZoneHuntShow.h"
@@ -659,6 +660,7 @@ void Game::onPostUpdateFrame()
 		n3ds::giftdrop::onPostFrame();
 		n3ds::norbert::onPostFrame();		// Before the pranks: some of them change how the character looks
 		n3ds::pranks::onPostFrame();
+		n3ds::paletteguard::onPostFrame();
 		n3ds::partner::onPostFrame();
 		n3ds::liverace::onPostFrame();
 		n3ds::radio::onPostFrame(!racing && !n3ds::chaosmode::isRunning() && !n3ds::rushmode::isRunning() && !n3ds::ambush::isChasing());

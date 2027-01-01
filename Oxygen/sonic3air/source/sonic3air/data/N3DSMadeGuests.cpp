@@ -17,6 +17,7 @@
 #include "sonic3air/data/N3DSPrankTools.h"
 #include "sonic3air/menu/N3DSGear.h"
 #include "sonic3air/menu/N3DSPetArt.h"
+#include "sonic3air/menu/N3DSRomSprites.h"
 #include "sonic3air/menu/N3DSSpark.h"
 
 #include "sonic3air/audio/AudioOut.h"
@@ -188,77 +189,58 @@ namespace n3ds
 			}
 
 			// Monkey Dude never leaves its tree
-			const int TRUNK = 16;
+			const int SEGMENT = 24;				// Three rings of it
 			uint64 gTreeKeys[2] = { 0, 0 };		// A part of the trunk, the leaves
 			void prepareTree()
 			{
-				static const char* const PARTS[2][20] =
-				{
-					{ ".#bbccba#.", ".#abbbba#.", "#aabccbaa#", "#abbccbba#", ".#abbbba#.", ".#bbccba#.", ".#abccba#.", "#aabbbbaa#", "#abbccbba#", ".#abbbba#." },
-					{ "..........#####....####.........", ".......###eefe##.##efee###......", ".....##eeffeedd###deeffeee##....", "...##eefeeedddd#e#dddeeefeee#...", "..#eefeeddd###dee##dddddeeffe#..", ".#efeedd###..#deed#.##dddeeffe#.",
-					  "#efeed##....#ddeed#...###ddeefe#", "#feed#.....#ddeeed#......#ddeef#", "#eed#......#deeed#........#ddee#", "#ed#......#deeed#..........#dee#", "#e#.......#deed#............#de#", ".#........#ded#..............#d#", "...........#d#................#.", "............#..................." }
-				};
-				static const uint32 COLORS[7] = { 0xff182840, 0xff284878, 0xff3870a8, 0xff58a0d8, 0xff186028, 0xff30a040, 0xff70e080 };
-				const Vec2i sizes[2] = { Vec2i(10, 10), Vec2i(32, 14) };
+				// One of Angel Island's palms: a part of its trunk, and its top with as much of the trunk below it
+				const romsprites::LevelPiece pieces[2] = { { false, 6208, 1032, Recti(0, 0, 16, SEGMENT) }, { false, 6160, 942, Recti(0, 0, 105, 90 + SEGMENT) } };
 				for (int k = 0; k < 2; ++k)
 				{
 					Bitmap bitmap;
-					bitmap.create(sizes[k].x * (k + 1), sizes[k].y * (k + 1), 0);
-					for (int y = 0; y < bitmap.getHeight(); ++y)
-					{
-						for (int x = 0; x < bitmap.getWidth(); ++x)
-						{
-							// The leaves are twice the size, with the edges smoothed a bit
-							const char* row = PARTS[k][y / (k + 1)];
-							const char c = row[x / (k + 1)];
-							if (c != '.')
-								bitmap.setPixel(x, y, COLORS[(c == '#') ? 0 : (c - 'a' + 1)]);
-						}
-					}
+					if (!romsprites::drawLevelPieces(0, 0, &pieces[k], 1, pieces[k].mTarget.width, pieces[k].mTarget.height, bitmap, 0))
+						return;
 					gTreeKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_madeguests_tree_%d", k));
-					setSprite(gTreeKeys[k], bitmap, (k == 0) ? Vec2i(5, 10) : Vec2i(32, 18));
+					setSprite(gTreeKeys[k], bitmap, (k == 0) ? Vec2i(8, SEGMENT) : Vec2i(56, 90));
 				}
 			}
 
-			// Rock'n's rock. The game takes that one from the zone's own blocks
+			// Rock'n's rock is one of Sandopolis' own big rocks
 			uint64 gRockKeys[2] = { 0, 0 };		// The whole one, and a piece of it
 			void prepareRock()
 			{
-				static const uint32 COLORS[5] = { 0xff182838, 0xff305880, 0xff4888b8, 0xff70b8e0, 0xffa8e0f8 };
+				const Recti PIECE(-22, -2, 11, 8);		// Seen from the middle of the picture
 				for (int k = 0; k < 2; ++k)
 				{
-					const int width = (k == 0) ? 40 : 10;
-					const int height = (k == 0) ? 28 : 9;
-					// Cut off at the bottom, with a few flat sides
-					const auto isInside = [&](int x, int y)
-					{
-						const float fx = ((float)x + 0.5f) / (float)width * 2.0f - 1.0f;
-						const float fy = ((float)y + 0.5f) / (float)height;
-						const float side = std::fabs(fx + 0.06f);
-						return x >= 0 && x < width && y >= 0 && y < height && side < 0.62f + fy * 0.9f && side + (1.0f - fy) * 0.42f < 1.08f && side < 0.98f;
-					};
+					romsprites::RomSprite sprite;
+					sprite.mLoads[0] = { romsprites::ArtLoad::Type::NEMESIS, 0x14f9fe, 0x7920 };
+					sprite.mPaletteLine2 = 0x0a951c;
+					sprite.mParts[0] = { 0x04182e, 0x43d9, (uint8)(k * 2) };		// It falls apart in the third picture
 					Bitmap bitmap;
-					bitmap.create(width, height, 0);
-					for (int y = 0; y < height; ++y)
+					Vec2i origin;
+					if (!romsprites::draw(sprite, false, bitmap, &origin) || bitmap.getWidth() < 46 || bitmap.getHeight() < 16)
+						return;
+					if (k == 1)
 					{
-						for (int x = 0; x < width; ++x)
+						// Just one of the pieces
+						Bitmap piece;
+						piece.create(PIECE.width, PIECE.height, 0);
+						for (int y = 0; y < PIECE.height; ++y)
 						{
-							if (!isInside(x, y))
-								continue;
-							const bool isEdge = !isInside(x - 1, y) || !isInside(x + 1, y) || !isInside(x, y - 1) || !isInside(x, y + 1);
-							// Three faces, lit from the left, with a crack and some grains
-							const int face = (y * 3 < x - width / 4) ? 1 : (x * 2 < width - y) ? 3 : 2;
-							const uint32 dice = (uint32)((x / 2) * 7919 + (y / 2) * 104729) * 2654435761u;
-							int color = clamp(face + (((dice >> 27) < 5) ? -1 : ((dice >> 27) > 28) ? 1 : 0), 1, 4);
-							if (y < 3 || !isInside(x - 2, y - 2))
-								color = std::min(color + 1, 4);
-							if (k == 0 && (x == 22 + (y * 5 % 7) / 2 - y / 6) && y > 6 && y < 20)
-								color = 0;
-							bitmap.setPixel(x, y, COLORS[isEdge ? 0 : color]);
+							for (int x = 0; x < PIECE.width; ++x)
+							{
+								const int fromX = origin.x + PIECE.x + x, fromY = origin.y + PIECE.y + y;
+								if (fromX >= 0 && fromY >= 0 && fromX < bitmap.getWidth() && fromY < bitmap.getHeight())
+									piece.setPixel(x, y, bitmap.getPixel(fromX, fromY));
+							}
 						}
+						bitmap = piece;
+						origin = Vec2i(PIECE.width / 2, PIECE.height / 2);
 					}
+					else
+						origin.y += 16;
 					gRockKeys[k] = rmx::getMurmur2_64(String(0, "n3ds_madeguests_rock_%d", k));
-					setSprite(gRockKeys[k], bitmap, Vec2i(width / 2, (k == 0) ? height : (height / 2)));
+					setSprite(gRockKeys[k], bitmap, origin);
 				}
 			}
 
@@ -383,7 +365,7 @@ namespace n3ds
 			void growTree(const madeact::Guest& home, Guest& guest)
 			{
 				guest.mTall = 56;
-				while (guest.mTall < 136 && !robotnikraid::isSolid(home.mX, home.mY - guest.mTall - 34) && !robotnikraid::isSolid(home.mX, home.mY - guest.mTall - 42))
+				while (guest.mTall < 136 && !robotnikraid::isSolid(home.mX, home.mY - guest.mTall - 34) && !robotnikraid::isSolid(home.mX, home.mY - guest.mTall - 42) && !robotnikraid::isSolid(home.mX, home.mY - guest.mTall - 82))
 					guest.mTall += 8;
 			}
 
@@ -1433,7 +1415,7 @@ namespace n3ds
 					{
 						const int treeX = home.mX - cameraX;
 						const int treeY = home.mY - cameraY;
-						for (int up = 0; up < guest.mTall; up += 10)
+						for (int up = 0; up + SEGMENT <= guest.mTall; up += SEGMENT)
 							spriteManager.drawCustomSprite(gTreeKeys[0], Vec2i(treeX, treeY - up), 0, 0, 0x9c00, Color::WHITE);
 						spriteManager.drawCustomSprite(gTreeKeys[1], Vec2i(treeX, treeY - guest.mTall), 0, 0, 0x9c02, Color::WHITE);
 						body = kind.mKeys[(guest.mState == 0) ? ((guest.mWait / 8) % 2) : (guest.mWait > 30 && guest.mWait < 48) ? 1 : 0];
@@ -1574,7 +1556,7 @@ namespace n3ds
 					{
 						const int treeX = home.mX - cameraX;
 						const int treeY = home.mY - cameraY;
-						for (int up = 0; up < guest.mTall; up += 10)
+						for (int up = 0; up + SEGMENT <= guest.mTall; up += SEGMENT)
 							spriteManager.drawCustomSprite(gTreeKeys[0], Vec2i(treeX, treeY - up), 0, 0, 0x9c00, Color::WHITE);
 						spriteManager.drawCustomSprite(gTreeKeys[1], Vec2i(treeX, treeY - guest.mTall), 0, 0, 0x9c02, Color::WHITE);
 						// 0 inside of its house, 4 all the way out
@@ -2283,7 +2265,7 @@ namespace n3ds
 				if (kind.mWho == ROCKN)
 				{
 					// The rock doesn't hurt. Whoever lands on it jumps off again
-					const float top = guest.mPosition.y - guest.mAngle - 28.0f;
+					const float top = guest.mPosition.y - guest.mAngle - 32.0f;
 					if (std::fabs(character.x - guest.mPosition.x) < 26.0f && isFalling && character.y > top - 20.0f && character.y < top + 6.0f)
 					{
 						robotnikraid::bounceCharacter();

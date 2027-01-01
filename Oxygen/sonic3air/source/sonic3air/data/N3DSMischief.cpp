@@ -23,6 +23,8 @@
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
+#include "oxygen/rendering/parts/RenderParts.h"
+#include "oxygen/resources/SpriteCollection.h"
 #include "oxygen/simulation/EmulatorInterface.h"
 
 
@@ -780,6 +782,143 @@ namespace n3ds
 		}
 
 
+		// ----- Out of air. Not really -----
+
+		namespace
+		{
+			const int AIR_STEP = 112;					// Between two numbers, as when it's serious
+			const int AIR_FIRST = 24;
+			const int AIR_OUT = AIR_FIRST + AIR_STEP * 5 + 76;
+			const int AIR_HONK = AIR_OUT + 52;
+			const int AIR_OVER = AIR_HONK + 210;
+			bool gHasJingle = false;
+
+			uint64 getDigit(int index, bool isPale)
+			{
+				// The game's own numbers: first as thin bubbles, then in their colors. They aren't in the order of a countdown
+				static const uint8 PALE[6] = { 1, 2, 2, 1, 3, 0 };
+				const int frame = isPale ? PALE[index] : (index == 5) ? 4 : (5 + index);
+				const uint64 key = rmx::getMurmur2_64(String(0, "n3ds_mischief_digit_%d", frame));
+				if (SpriteCollection::instance().hasSprite(key))
+					return key;
+				SpriteCollection::Item& item = SpriteCollection::instance().getOrCreateComponentSprite(key);
+				ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
+				Bitmap& bitmap = sprite.accessBitmap();
+				bitmap.create(16, 24, 0);
+				const uint32 art = 0x0a9dfc + frame * 0xc0, colors = 0x0a8a3c;
+				for (int y = 0; y < 24; ++y)
+				{
+					for (int x = 0; x < 16; ++x)
+					{
+						const uint8 pair = emu().readMemory8(art + ((x / 8) * 3 + y / 8) * 32 + (y & 7) * 4 + (x & 7) / 2);
+						const int color = (x & 1) ? (pair & 0x0f) : (pair >> 4);
+						if (color == 0)
+							continue;
+						const uint16 packed = emu().readMemory16(colors + color * 2);
+						bitmap.setPixel(x, y, 0xff000000 | ((uint32)((packed & 0x0e) * 18)) | ((uint32)(((packed >> 4) & 0x0e) * 18) << 8) | ((uint32)(((packed >> 8) & 0x0e) * 18) << 16));
+					}
+				}
+				sprite.mOffset = Vec2i(-8, -12);
+				++item.mChangeCounter;
+				return key;
+			}
+
+			void endJingle()
+			{
+				if (!gHasJingle)
+					return;
+				gHasJingle = false;
+				if (emu().readMemory8(0xfffff600) == 0x0c)
+					changeMusic(emu().readMemory8(0xffffff91));
+			}
+
+			bool updateDrowning(int frame)
+			{
+				if (frame <= 1)
+				{
+					gHasJingle = true;
+					AudioOut::instance().playAudioDirect(0x31, AudioOut::SoundRegType::SOUND, AudioOut::CONTEXT_INGAME + AudioOut::CONTEXT_MUSIC);
+				}
+				// Whatever it looks like: nobody drowns while this goes on
+				if (isInWater())
+				{
+					if (frame >= AIR_HONK)
+						emu().writeMemory8(0xffffb02c, 30);
+					else if (emu().readMemory8(0xffffb02c) < 13)
+						emu().writeMemory8(0xffffb02c, 13);
+				}
+				if (frame >= AIR_OUT && frame < AIR_HONK && isFree() && isOnGround() && !isRolling())
+				{
+					// That's it. Farewell...
+					ControlsIn::instance().removeInputFlags(0, 0x007f);
+					emu().writeMemory16(0xffffb018, 0);
+					emu().writeMemory16(0xffffb01c, 0);
+					emu().writeMemory8(0xffffb020, 0x17);
+				}
+				if (frame == AIR_OUT)
+				{
+					AudioOut::instance().getAudioPlayer().stopAllSoundsByChannel(0);
+					playSound(0x3b);
+				}
+				if (frame == AIR_HONK)
+				{
+					gearsounds::play(Sound::HONK);
+					shout("HONK HONK!", 62, 1);
+					protect(60);
+				}
+				if (frame == AIR_HONK + 66)
+				{
+					static const char* const LINES[4] = { "Phew! ...Wait. WHAT?!", "I can BREATHE?! Who did that?!", "That wasn't funny! ...Okay, a little.", "Since when do I drown on LAND?!" };
+					shout(isInWater() ? "Fresh air! ...Under water?!" : LINES[rollInt(4)], 110);
+					endJingle();
+				}
+				return frame < AIR_OVER;
+			}
+
+			void drawDigits(int frame)
+			{
+				for (int k = 0; k < 6; ++k)
+				{
+					const int age = frame - AIR_FIRST - k * AIR_STEP;
+					if (age < 0 || age >= 92 || frame >= AIR_HONK)
+						continue;
+					// Out of the mouth and upwards, until it stops and blinks
+					const Vec2f character = getCharacter();
+					const Vec2i camera = getCamera();
+					const float way = std::min((float)age, 36.0f);
+					const float x = character.x - (float)camera.x + (isFacingLeft() ? -8.0f : 8.0f) + std::sin(way * 0.22f) * 4.0f;
+					const float y = character.y - (float)camera.y - 8.0f - way * 1.05f;
+					if (age > 68 && ((age / 4) & 1))
+						continue;
+					const bool isPale = (age < 16) || (age > 40 && age < 68 && ((age / 5) & 1));
+					const float size = std::min(0.35f + (float)age * 0.05f, 1.0f);
+					RenderParts::instance().getSpriteManager().drawCustomSprite(getDigit(k, isPale), Vec2i(roundToInt(x), roundToInt(y)), 0, 0x40, 0x9e30, Color::WHITE, 0.0f, Vec2f(size, size));
+				}
+			}
+
+			void renderConfetti(Drawer& drawer, int width, int height, int age)
+			{
+				if (age < 0 || age > 170)
+					return;
+				static const Color COLORS[6] = { Color(1.0f, 0.25f, 0.2f), Color(1.0f, 0.85f, 0.1f), Color(0.2f, 0.85f, 0.35f), Color(0.25f, 0.55f, 1.0f), Color(0.95f, 0.4f, 0.9f), Color(1.0f, 1.0f, 1.0f) };
+				for (int k = 0; k < 64; ++k)
+				{
+					// From both lower corners, up and then slowly down
+					const float side = (k & 1) ? 1.0f : -1.0f;
+					const float speed = 1.6f + (float)((k * 37) % 29) * 0.11f, lift = 5.2f + (float)((k * 53) % 31) * 0.09f;
+					const float time = (float)age;
+					const float drag = (1.0f - std::pow(0.97f, time)) / 0.03f;
+					const float x = (float)width * 0.5f - side * ((float)width * 0.5f + 4.0f - speed * drag);
+					const float y = (float)height - lift * drag + time * 1.25f;
+					const int flat = ((age / 5 + k) % 4);
+					Color color = COLORS[k % 6];
+					color.a = saturate((float)(170 - age) / 30.0f);
+					drawer.drawRect(Recti(roundToInt(x), roundToInt(y), (flat == 1) ? 2 : 4, (flat == 3) ? 1 : 3), color);
+				}
+			}
+		}
+
+
 		void start(Kind kind, const std::string& from)
 		{
 			stop();
@@ -819,6 +958,7 @@ namespace n3ds
 				case Kind::DARK:		return updateDark(left);
 				case Kind::BEES:		updateBees(frame, left);		break;
 				case Kind::SCRIBBLES:	updateScribbles(frame, left);	break;
+				case Kind::DROWNING:	return updateDrowning(frame);
 				default:				return false;
 			}
 			return gCount >= 0 || gShoutTicks > 0;
@@ -842,6 +982,8 @@ namespace n3ds
 				drawBar(x - 3.0f, y - 3.0f, 7.0f, 7.0f, Color(0.2f, 0.45f, 0.25f), 0x9e11);
 				drawBar(x - 2.0f, y - 2.0f, 5.0f, 5.0f, Color(0.6f, 1.0f, 0.65f), 0x9e12);
 			}
+			else if (gKind == Kind::DROWNING)
+				drawDigits(frame);
 			(void)left;
 		}
 
@@ -853,6 +995,7 @@ namespace n3ds
 				case Kind::CRASH:		renderCrash(drawer, width, height);						return;
 				case Kind::DARK:		renderDark(drawer, width, height, left);				break;
 				case Kind::SCRIBBLES:	renderScribbles(drawer, width, height, frame, left);	break;
+				case Kind::DROWNING:	renderConfetti(drawer, width, height, frame - AIR_HONK);	break;
 				default:				break;
 			}
 			if (gShoutTicks <= 0)
@@ -872,6 +1015,7 @@ namespace n3ds
 		void stop()
 		{
 			mute(false);
+			endJingle();
 			gKind = Kind::NONE;
 			gBees.clear();
 			gShoutTicks = 0;

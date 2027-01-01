@@ -54,61 +54,61 @@ namespace n3ds
 				{ 0, 64, 64, Way::FIXED, false, 96 }, { 0, 128, 64, Way::FIXED, false, 96 }, { 0, 192, 64, Way::FIXED, false, 96 }, { 0, 256, 64, Way::FIXED, false, 96 },
 				{ 0, 320, 64, Way::FIXED, false, 96 }, { 0, 384, 64, Way::FIXED, false, 96 }, { 0, 0, 128, Way::FIXED, false, 96 }, { 0, 64, 128, Way::FIXED, false, 96 },
 				{ 0, 128, 128, Way::FIXED, false, 96 }, { 0, 192, 128, Way::FIXED, false, 96 }, { 0, 256, 128, Way::FIXED, false, 96 }, { 0, 320, 128, Way::FIXED, false, 96 },
-				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 2, 251, 78, Way::STANDS, false, 0 },
-				{ 3, 123, 64, Way::STANDS, false, 0 }, { 4, 0, 0, Way::ABOVE, false, 0 }, { 5, 0, 0, Way::CEILING, false, 0 }, { 5, 128, 0, Way::CEILING, false, 0 },
-				{ 5, 256, 0, Way::CEILING, false, 0 }, { 5, 384, 0, Way::CEILING, false, 0 }, { 4, 0, 0, Way::BELOW, false, 0 }, { 6, 0, 119, Way::GROUND, false, 0 },
-				{ 6, 64, 119, Way::GROUND, false, 0 }, { 6, 128, 119, Way::GROUND, false, 0 }, { 6, 192, 119, Way::GROUND, false, 0 }, { 6, 256, 119, Way::GROUND, false, 0 },
-				{ 6, 320, 119, Way::GROUND, false, 0 }, { 6, 384, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 8, 402, 0, Way::FIXED, true, 0 }
+				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 2, 310, 64, Way::STANDS, false, 0 },
+				{ 1, 217, 20, Way::FIXED, false, 0 }, { 3, 0, 0, Way::ABOVE, false, 0 }, { 4, 0, 0, Way::CEILING, false, 0 }, { 4, 128, 0, Way::CEILING, false, 0 },
+				{ 4, 256, 0, Way::CEILING, false, 0 }, { 4, 384, 0, Way::CEILING, false, 0 }, { 3, 0, 0, Way::BELOW, false, 0 }, { 5, 0, 119, Way::GROUND, false, 0 },
+				{ 5, 64, 119, Way::GROUND, false, 0 }, { 5, 128, 119, Way::GROUND, false, 0 }, { 5, 192, 119, Way::GROUND, false, 0 }, { 5, 256, 119, Way::GROUND, false, 0 },
+				{ 5, 320, 119, Way::GROUND, false, 0 }, { 5, 384, 119, Way::GROUND, false, 0 }, { 6, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_1[] =
 			{
-				{ 9, -27, 33, Way::FIXED, false, 60 }, { 10, 50, 41, Way::FIXED, true, 0 }, { 11, 127, 66, Way::FIXED, true, 60 }, { 12, 199, 44, Way::FIXED, true, 0 },
-				{ 9, 264, 38, Way::FIXED, true, 60 }, { 10, 350, 33, Way::FIXED, true, 0 }, { 13, 103, 16, Way::HANGS, false, 0 }, { 14, 308, 16, Way::HANGS, false, 0 },
-				{ 15, -10, 123, Way::GROUND, false, 0 }, { 15, 29, 123, Way::GROUND, true, 0 }, { 16, 56, 112, Way::GROUND, false, 0 }, { 16, 115, 112, Way::GROUND, true, 0 },
-				{ 17, 177, 118, Way::GROUND, true, 0 }, { 16, 222, 112, Way::GROUND, false, 0 }, { 18, 293, 127, Way::GROUND, true, 0 }, { 16, 311, 112, Way::GROUND, false, 0 },
-				{ 18, 372, 127, Way::GROUND, false, 0 }, { 15, 390, 123, Way::GROUND, true, 0 }, { 19, 173, 44, Way::STANDS, false, 30 }, { 20, 40, 90, Way::STANDS, true, 30 },
-				{ 20, 218, 91, Way::STANDS, false, 0 }, { 21, 341, 117, Way::STANDS, false, 0 }, { 21, 77, 117, Way::STANDS, false, 0 }, { 14, 341, 18, Way::HANGS, false, 0 },
-				{ 22, 0, 0, Way::ABOVE, false, 0 }, { 23, -40, 0, Way::CEILING, false, 0 }, { 23, 88, 0, Way::CEILING, false, 0 }, { 24, 216, 0, Way::CEILING, false, 0 },
-				{ 23, 344, 0, Way::CEILING, false, 0 }, { 22, 0, 0, Way::BELOW, false, 0 }, { 25, -32, 119, Way::GROUND, false, 0 }, { 26, 96, 119, Way::GROUND, false, 0 },
-				{ 25, 224, 119, Way::GROUND, false, 0 }, { 26, 352, 119, Way::GROUND, false, 0 }, { 25, 480, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 },
-				{ 8, 402, 0, Way::FIXED, true, 0 }
+				{ 8, -27, 33, Way::FIXED, false, 60 }, { 9, 50, 41, Way::FIXED, true, 0 }, { 10, 127, 66, Way::FIXED, true, 60 }, { 11, 199, 44, Way::FIXED, true, 0 },
+				{ 8, 264, 38, Way::FIXED, true, 60 }, { 9, 350, 33, Way::FIXED, true, 0 }, { 12, 103, 16, Way::HANGS, false, 0 }, { 13, 308, 16, Way::HANGS, false, 0 },
+				{ 14, -10, 123, Way::GROUND, false, 0 }, { 14, 29, 123, Way::GROUND, true, 0 }, { 15, 56, 112, Way::GROUND, false, 0 }, { 15, 115, 112, Way::GROUND, true, 0 },
+				{ 16, 177, 118, Way::GROUND, true, 0 }, { 15, 222, 112, Way::GROUND, false, 0 }, { 17, 293, 127, Way::GROUND, true, 0 }, { 15, 311, 112, Way::GROUND, false, 0 },
+				{ 17, 372, 127, Way::GROUND, false, 0 }, { 14, 390, 123, Way::GROUND, true, 0 }, { 18, 42, 44, Way::STANDS, false, 30 }, { 19, 136, 90, Way::STANDS, true, 30 },
+				{ 19, 348, 91, Way::STANDS, false, 0 }, { 20, 84, 117, Way::STANDS, false, 0 }, { 20, 173, 117, Way::STANDS, false, 0 }, { 13, 341, 18, Way::HANGS, false, 0 },
+				{ 21, 0, 0, Way::ABOVE, false, 0 }, { 22, -40, 0, Way::CEILING, false, 0 }, { 22, 88, 0, Way::CEILING, false, 0 }, { 23, 216, 0, Way::CEILING, false, 0 },
+				{ 22, 344, 0, Way::CEILING, false, 0 }, { 21, 0, 0, Way::BELOW, false, 0 }, { 24, -32, 119, Way::GROUND, false, 0 }, { 25, 96, 119, Way::GROUND, false, 0 },
+				{ 24, 224, 119, Way::GROUND, false, 0 }, { 25, 352, 119, Way::GROUND, false, 0 }, { 24, 480, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 },
+				{ 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_2[] =
 			{
-				{ 10, -32, 56, Way::FIXED, true, 60 }, { 11, 52, 35, Way::FIXED, false, 0 }, { 12, 116, 33, Way::FIXED, false, 60 }, { 9, 206, 74, Way::FIXED, true, 0 },
-				{ 10, 279, 28, Way::FIXED, false, 60 }, { 11, 332, 40, Way::FIXED, false, 0 }, { 14, 88, 16, Way::HANGS, false, 0 }, { 27, 293, 16, Way::HANGS, false, 20 },
-				{ 16, -10, 112, Way::GROUND, true, 0 }, { 17, 61, 118, Way::GROUND, true, 0 }, { 16, 117, 112, Way::GROUND, true, 0 }, { 16, 176, 112, Way::GROUND, true, 0 },
-				{ 15, 258, 123, Way::GROUND, false, 0 }, { 18, 290, 127, Way::GROUND, true, 0 }, { 15, 306, 123, Way::GROUND, true, 0 }, { 16, 334, 112, Way::GROUND, true, 0 },
-				{ 16, 410, 112, Way::GROUND, false, 0 }, { 20, 185, 90, Way::STANDS, false, 30 }, { 20, 261, 91, Way::STANDS, false, 0 }, { 14, 209, 18, Way::HANGS, false, 0 },
-				{ 22, 0, 0, Way::ABOVE, false, 0 }, { 23, -80, 0, Way::CEILING, false, 0 }, { 24, 48, 0, Way::CEILING, false, 0 }, { 23, 176, 0, Way::CEILING, false, 0 },
-				{ 23, 304, 0, Way::CEILING, false, 0 }, { 22, 0, 0, Way::BELOW, false, 0 }, { 26, -64, 119, Way::GROUND, false, 0 }, { 25, 64, 119, Way::GROUND, false, 0 },
-				{ 26, 192, 119, Way::GROUND, false, 0 }, { 25, 320, 119, Way::GROUND, false, 0 }, { 26, 448, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 },
-				{ 8, 402, 0, Way::FIXED, true, 0 }
+				{ 9, -32, 56, Way::FIXED, true, 60 }, { 10, 52, 35, Way::FIXED, false, 0 }, { 11, 116, 33, Way::FIXED, false, 60 }, { 8, 206, 74, Way::FIXED, true, 0 },
+				{ 9, 279, 28, Way::FIXED, false, 60 }, { 10, 332, 40, Way::FIXED, false, 0 }, { 13, 88, 16, Way::HANGS, false, 0 }, { 26, 293, 16, Way::HANGS, false, 20 },
+				{ 15, -10, 112, Way::GROUND, true, 0 }, { 16, 61, 118, Way::GROUND, true, 0 }, { 15, 117, 112, Way::GROUND, true, 0 }, { 15, 176, 112, Way::GROUND, true, 0 },
+				{ 14, 258, 123, Way::GROUND, false, 0 }, { 17, 290, 127, Way::GROUND, true, 0 }, { 14, 306, 123, Way::GROUND, true, 0 }, { 15, 334, 112, Way::GROUND, true, 0 },
+				{ 15, 410, 112, Way::GROUND, false, 0 }, { 19, 83, 90, Way::STANDS, false, 30 }, { 27, 283, 66, Way::STANDS, false, 30 }, { 19, 132, 91, Way::STANDS, true, 0 },
+				{ 28, 358, 105, Way::STANDS, false, 0 }, { 13, 286, 18, Way::HANGS, false, 0 }, { 21, 0, 0, Way::ABOVE, false, 0 }, { 22, -80, 0, Way::CEILING, false, 0 },
+				{ 23, 48, 0, Way::CEILING, false, 0 }, { 22, 176, 0, Way::CEILING, false, 0 }, { 22, 304, 0, Way::CEILING, false, 0 }, { 21, 0, 0, Way::BELOW, false, 0 },
+				{ 25, -64, 119, Way::GROUND, false, 0 }, { 24, 64, 119, Way::GROUND, false, 0 }, { 25, 192, 119, Way::GROUND, false, 0 }, { 24, 320, 119, Way::GROUND, false, 0 },
+				{ 25, 448, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_3[] =
 			{
-				{ 11, -19, 59, Way::FIXED, false, 60 }, { 12, 43, 37, Way::FIXED, true, 0 }, { 9, 121, 27, Way::FIXED, true, 60 }, { 10, 202, 26, Way::FIXED, true, 0 },
-				{ 11, 280, 58, Way::FIXED, false, 60 }, { 12, 337, 70, Way::FIXED, false, 0 }, { 27, 97, 16, Way::HANGS, false, 20 }, { 13, 285, 16, Way::HANGS, false, 0 },
-				{ 16, -10, 112, Way::GROUND, true, 0 }, { 16, 52, 112, Way::GROUND, false, 0 }, { 17, 108, 118, Way::GROUND, false, 0 }, { 16, 150, 112, Way::GROUND, true, 0 },
-				{ 16, 222, 112, Way::GROUND, true, 0 }, { 16, 286, 112, Way::GROUND, true, 0 }, { 15, 345, 123, Way::GROUND, true, 0 }, { 17, 373, 118, Way::GROUND, true, 0 },
-				{ 28, 211, 66, Way::STANDS, false, 30 }, { 19, 33, 44, Way::STANDS, false, 30 }, { 20, 294, 91, Way::STANDS, false, 0 }, { 29, 229, 18, Way::HANGS, false, 0 },
-				{ 22, 0, 0, Way::ABOVE, false, 0 }, { 24, -24, 0, Way::CEILING, false, 0 }, { 23, 104, 0, Way::CEILING, false, 0 }, { 23, 232, 0, Way::CEILING, false, 0 },
-				{ 24, 360, 0, Way::CEILING, false, 0 }, { 22, 0, 0, Way::BELOW, false, 0 }, { 25, -96, 119, Way::GROUND, false, 0 }, { 26, 32, 119, Way::GROUND, false, 0 },
-				{ 25, 160, 119, Way::GROUND, false, 0 }, { 26, 288, 119, Way::GROUND, false, 0 }, { 25, 416, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 },
-				{ 8, 402, 0, Way::FIXED, true, 0 }
+				{ 10, -19, 59, Way::FIXED, false, 60 }, { 11, 43, 37, Way::FIXED, true, 0 }, { 8, 121, 27, Way::FIXED, true, 60 }, { 9, 202, 26, Way::FIXED, true, 0 },
+				{ 10, 280, 58, Way::FIXED, false, 60 }, { 11, 337, 70, Way::FIXED, false, 0 }, { 26, 97, 16, Way::HANGS, false, 20 }, { 12, 285, 16, Way::HANGS, false, 0 },
+				{ 15, -10, 112, Way::GROUND, true, 0 }, { 15, 52, 112, Way::GROUND, false, 0 }, { 16, 108, 118, Way::GROUND, false, 0 }, { 15, 150, 112, Way::GROUND, true, 0 },
+				{ 15, 222, 112, Way::GROUND, true, 0 }, { 15, 286, 112, Way::GROUND, true, 0 }, { 14, 345, 123, Way::GROUND, true, 0 }, { 16, 373, 118, Way::GROUND, true, 0 },
+				{ 27, 290, 66, Way::STANDS, false, 30 }, { 18, 33, 44, Way::STANDS, false, 30 }, { 19, 147, 91, Way::STANDS, false, 0 }, { 28, 362, 105, Way::STANDS, false, 0 },
+				{ 29, 229, 18, Way::HANGS, false, 0 }, { 21, 0, 0, Way::ABOVE, false, 0 }, { 23, -24, 0, Way::CEILING, false, 0 }, { 22, 104, 0, Way::CEILING, false, 0 },
+				{ 22, 232, 0, Way::CEILING, false, 0 }, { 23, 360, 0, Way::CEILING, false, 0 }, { 21, 0, 0, Way::BELOW, false, 0 }, { 24, -96, 119, Way::GROUND, false, 0 },
+				{ 25, 32, 119, Way::GROUND, false, 0 }, { 24, 160, 119, Way::GROUND, false, 0 }, { 25, 288, 119, Way::GROUND, false, 0 }, { 24, 416, 119, Way::GROUND, false, 0 },
+				{ 7, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_4[] =
 			{
-				{ 12, -31, 49, Way::FIXED, false, 60 }, { 9, 40, 40, Way::FIXED, false, 0 }, { 10, 127, 44, Way::FIXED, false, 60 }, { 11, 197, 66, Way::FIXED, false, 0 },
-				{ 12, 268, 27, Way::FIXED, false, 60 }, { 9, 333, 59, Way::FIXED, false, 0 }, { 13, 83, 16, Way::HANGS, false, 0 }, { 14, 284, 16, Way::HANGS, false, 0 },
-				{ 16, -10, 112, Way::GROUND, false, 0 }, { 18, 62, 127, Way::GROUND, false, 0 }, { 18, 84, 127, Way::GROUND, true, 0 }, { 16, 102, 112, Way::GROUND, false, 0 },
-				{ 18, 159, 127, Way::GROUND, false, 0 }, { 15, 180, 123, Way::GROUND, false, 0 }, { 18, 210, 127, Way::GROUND, false, 0 }, { 16, 229, 112, Way::GROUND, true, 0 },
-				{ 16, 288, 112, Way::GROUND, true, 0 }, { 17, 354, 118, Way::GROUND, false, 0 }, { 16, 391, 112, Way::GROUND, true, 0 }, { 19, 335, 44, Way::STANDS, false, 30 },
-				{ 20, 61, 90, Way::STANDS, false, 30 }, { 20, 145, 91, Way::STANDS, true, 0 }, { 30, 252, 105, Way::STANDS, true, 0 }, { 21, 376, 117, Way::STANDS, true, 0 },
-				{ 29, 228, 18, Way::HANGS, false, 0 }, { 22, 0, 0, Way::ABOVE, false, 0 }, { 23, -64, 0, Way::CEILING, false, 0 }, { 23, 64, 0, Way::CEILING, false, 0 },
-				{ 24, 192, 0, Way::CEILING, false, 0 }, { 23, 320, 0, Way::CEILING, false, 0 }, { 22, 0, 0, Way::BELOW, false, 0 }, { 26, 0, 119, Way::GROUND, false, 0 },
-				{ 25, 128, 119, Way::GROUND, false, 0 }, { 26, 256, 119, Way::GROUND, false, 0 }, { 25, 384, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 },
-				{ 8, 402, 0, Way::FIXED, true, 0 }
+				{ 11, -31, 49, Way::FIXED, false, 60 }, { 8, 40, 40, Way::FIXED, false, 0 }, { 9, 127, 44, Way::FIXED, false, 60 }, { 10, 197, 66, Way::FIXED, false, 0 },
+				{ 11, 268, 27, Way::FIXED, false, 60 }, { 8, 333, 59, Way::FIXED, false, 0 }, { 12, 83, 16, Way::HANGS, false, 0 }, { 13, 284, 16, Way::HANGS, false, 0 },
+				{ 15, -10, 112, Way::GROUND, false, 0 }, { 17, 62, 127, Way::GROUND, false, 0 }, { 17, 84, 127, Way::GROUND, true, 0 }, { 15, 102, 112, Way::GROUND, false, 0 },
+				{ 17, 159, 127, Way::GROUND, false, 0 }, { 14, 180, 123, Way::GROUND, false, 0 }, { 17, 210, 127, Way::GROUND, false, 0 }, { 15, 229, 112, Way::GROUND, true, 0 },
+				{ 15, 288, 112, Way::GROUND, true, 0 }, { 16, 354, 118, Way::GROUND, false, 0 }, { 15, 391, 112, Way::GROUND, true, 0 }, { 18, 331, 44, Way::STANDS, false, 30 },
+				{ 19, 239, 90, Way::STANDS, false, 30 }, { 19, 134, 91, Way::STANDS, true, 0 }, { 20, 374, 117, Way::STANDS, true, 0 }, { 20, 275, 117, Way::STANDS, true, 0 },
+				{ 29, 228, 18, Way::HANGS, false, 0 }, { 21, 0, 0, Way::ABOVE, false, 0 }, { 22, -64, 0, Way::CEILING, false, 0 }, { 22, 64, 0, Way::CEILING, false, 0 },
+				{ 23, 192, 0, Way::CEILING, false, 0 }, { 22, 320, 0, Way::CEILING, false, 0 }, { 21, 0, 0, Way::BELOW, false, 0 }, { 25, 0, 119, Way::GROUND, false, 0 },
+				{ 24, 128, 119, Way::GROUND, false, 0 }, { 25, 256, 119, Way::GROUND, false, 0 }, { 24, 384, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 },
+				{ 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_5[] =
 			{
@@ -117,15 +117,15 @@ namespace n3ds
 				{ 0, 64, 64, Way::FIXED, false, 96 }, { 0, 128, 64, Way::FIXED, false, 96 }, { 0, 192, 64, Way::FIXED, false, 96 }, { 0, 256, 64, Way::FIXED, false, 96 },
 				{ 0, 320, 64, Way::FIXED, false, 96 }, { 0, 384, 64, Way::FIXED, false, 96 }, { 0, 0, 128, Way::FIXED, false, 96 }, { 0, 64, 128, Way::FIXED, false, 96 },
 				{ 0, 128, 128, Way::FIXED, false, 96 }, { 0, 192, 128, Way::FIXED, false, 96 }, { 0, 256, 128, Way::FIXED, false, 96 }, { 0, 320, 128, Way::FIXED, false, 96 },
-				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 3, 153, 64, Way::STANDS, false, 0 },
-				{ 4, 0, 0, Way::ABOVE, false, 0 }, { 5, 0, 0, Way::CEILING, false, 0 }, { 5, 128, 0, Way::CEILING, false, 0 }, { 5, 256, 0, Way::CEILING, false, 0 },
-				{ 5, 384, 0, Way::CEILING, false, 0 }, { 4, 0, 0, Way::BELOW, false, 0 }, { 6, 0, 119, Way::GROUND, false, 0 }, { 6, 64, 119, Way::GROUND, false, 0 },
-				{ 6, 128, 119, Way::GROUND, false, 0 }, { 6, 192, 119, Way::GROUND, false, 0 }, { 6, 256, 119, Way::GROUND, false, 0 }, { 6, 320, 119, Way::GROUND, false, 0 },
-				{ 6, 384, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
+				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 2, 45, 64, Way::STANDS, false, 0 },
+				{ 3, 0, 0, Way::ABOVE, false, 0 }, { 4, 0, 0, Way::CEILING, false, 0 }, { 4, 128, 0, Way::CEILING, false, 0 }, { 4, 256, 0, Way::CEILING, false, 0 },
+				{ 4, 384, 0, Way::CEILING, false, 0 }, { 3, 0, 0, Way::BELOW, false, 0 }, { 5, 0, 119, Way::GROUND, false, 0 }, { 5, 64, 119, Way::GROUND, false, 0 },
+				{ 5, 128, 119, Way::GROUND, false, 0 }, { 5, 192, 119, Way::GROUND, false, 0 }, { 5, 256, 119, Way::GROUND, false, 0 }, { 5, 320, 119, Way::GROUND, false, 0 },
+				{ 5, 384, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 6, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_6[] =
 			{
-				{ 22, 0, 0, Way::ALL, false, 0 }, { 31, 300, 20, Way::STANDS, true, 70 }, { 32, 40, 110, Way::STANDS, false, 70 }
+				{ 21, 0, 0, Way::ALL, false, 0 }, { 30, 300, 20, Way::STANDS, true, 70 }, { 31, 40, 110, Way::STANDS, false, 70 }
 			};
 			const Piece ROOM_7[] =
 			{
@@ -134,34 +134,34 @@ namespace n3ds
 				{ 0, 64, 64, Way::FIXED, false, 96 }, { 0, 128, 64, Way::FIXED, false, 96 }, { 0, 192, 64, Way::FIXED, false, 96 }, { 0, 256, 64, Way::FIXED, false, 96 },
 				{ 0, 320, 64, Way::FIXED, false, 96 }, { 0, 384, 64, Way::FIXED, false, 96 }, { 0, 0, 128, Way::FIXED, false, 96 }, { 0, 64, 128, Way::FIXED, false, 96 },
 				{ 0, 128, 128, Way::FIXED, false, 96 }, { 0, 192, 128, Way::FIXED, false, 96 }, { 0, 256, 128, Way::FIXED, false, 96 }, { 0, 320, 128, Way::FIXED, false, 96 },
-				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 33, 147, 52, Way::STANDS, true, 0 },
-				{ 34, 286, 52, Way::STANDS, false, 0 }, { 4, 0, 0, Way::ABOVE, false, 0 }, { 5, 0, 0, Way::CEILING, false, 0 }, { 5, 128, 0, Way::CEILING, false, 0 },
-				{ 5, 256, 0, Way::CEILING, false, 0 }, { 5, 384, 0, Way::CEILING, false, 0 }, { 4, 0, 0, Way::BELOW, false, 0 }, { 6, 0, 119, Way::GROUND, false, 0 },
-				{ 6, 64, 119, Way::GROUND, false, 0 }, { 6, 128, 119, Way::GROUND, false, 0 }, { 6, 192, 119, Way::GROUND, false, 0 }, { 6, 256, 119, Way::GROUND, false, 0 },
-				{ 6, 320, 119, Way::GROUND, false, 0 }, { 6, 384, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
+				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 32, 133, 52, Way::STANDS, true, 0 },
+				{ 33, 255, 52, Way::STANDS, false, 0 }, { 3, 0, 0, Way::ABOVE, false, 0 }, { 4, 0, 0, Way::CEILING, false, 0 }, { 4, 128, 0, Way::CEILING, false, 0 },
+				{ 4, 256, 0, Way::CEILING, false, 0 }, { 4, 384, 0, Way::CEILING, false, 0 }, { 3, 0, 0, Way::BELOW, false, 0 }, { 5, 0, 119, Way::GROUND, false, 0 },
+				{ 5, 64, 119, Way::GROUND, false, 0 }, { 5, 128, 119, Way::GROUND, false, 0 }, { 5, 192, 119, Way::GROUND, false, 0 }, { 5, 256, 119, Way::GROUND, false, 0 },
+				{ 5, 320, 119, Way::GROUND, false, 0 }, { 5, 384, 119, Way::GROUND, false, 0 }, { 6, 0, 0, Way::FIXED, false, 0 }, { 6, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_8[] =
 			{
-				{ 22, 0, 0, Way::ALL, false, 0 }, { 35, 60, 60, Way::FIXED, true, 70 }, { 31, 300, 96, Way::STANDS, true, 70 }
+				{ 21, 0, 0, Way::ALL, false, 0 }, { 34, 60, 60, Way::FIXED, true, 70 }, { 30, 300, 96, Way::STANDS, true, 70 }
 			};
 			const Piece ROOM_9[] =
 			{
-				{ 12, 150, 20, Way::FIXED, false, 40 }, { 9, 260, 84, Way::FIXED, true, 40 }, { 10, 90, 100, Way::FIXED, false, 40 }, { 11, 200, 60, Way::FIXED, true, 40 },
-				{ 9, 30, 20, Way::FIXED, false, 40 }, { 12, 300, 10, Way::FIXED, true, 40 }, { 22, 48, 0, Way::LEFT, false, 0 }, { 22, 368, 0, Way::RIGHT, false, 0 },
-				{ 36, 46, 0, Way::FIXED, false, 0 }, { 36, 344, 0, Way::FIXED, true, 0 }, { 37, 100, 0, Way::FIXED, false, 0 }, { 38, 316, 14, Way::FIXED, false, 0 },
-				{ 38, 316, 90, Way::FIXED, false, 0 }, { 13, 140, 0, Way::HANGS, false, 0 }, { 14, 230, 0, Way::HANGS, false, 0 }, { 29, 330, 0, Way::HANGS, false, 0 }
+				{ 11, 150, 20, Way::FIXED, false, 40 }, { 8, 260, 84, Way::FIXED, true, 40 }, { 9, 90, 100, Way::FIXED, false, 40 }, { 10, 200, 60, Way::FIXED, true, 40 },
+				{ 8, 30, 20, Way::FIXED, false, 40 }, { 11, 300, 10, Way::FIXED, true, 40 }, { 21, 48, 0, Way::LEFT, false, 0 }, { 21, 368, 0, Way::RIGHT, false, 0 },
+				{ 35, 46, 0, Way::FIXED, false, 0 }, { 35, 344, 0, Way::FIXED, true, 0 }, { 36, 100, 0, Way::FIXED, false, 0 }, { 37, 316, 14, Way::FIXED, false, 0 },
+				{ 37, 316, 90, Way::FIXED, false, 0 }, { 12, 140, 0, Way::HANGS, false, 0 }, { 13, 230, 0, Way::HANGS, false, 0 }, { 29, 330, 0, Way::HANGS, false, 0 }
 			};
 			const Piece ROOM_10[] =
 			{
-				{ 10, -11, 49, Way::FIXED, false, 60 }, { 11, 58, 43, Way::FIXED, true, 0 }, { 12, 134, 33, Way::FIXED, true, 60 }, { 9, 184, 63, Way::FIXED, false, 0 },
-				{ 10, 267, 66, Way::FIXED, true, 60 }, { 11, 339, 45, Way::FIXED, true, 0 }, { 13, 113, 16, Way::HANGS, false, 0 }, { 14, 314, 16, Way::HANGS, false, 0 },
-				{ 16, -10, 112, Way::GROUND, false, 0 }, { 15, 50, 123, Way::GROUND, true, 0 }, { 18, 79, 127, Way::GROUND, false, 0 }, { 16, 96, 112, Way::GROUND, false, 0 },
-				{ 16, 159, 112, Way::GROUND, true, 0 }, { 17, 236, 118, Way::GROUND, true, 0 }, { 16, 288, 112, Way::GROUND, false, 0 }, { 16, 342, 112, Way::GROUND, false, 0 },
-				{ 19, 262, 44, Way::STANDS, true, 30 }, { 20, 111, 90, Way::STANDS, true, 30 }, { 20, 304, 91, Way::STANDS, false, 0 }, { 30, 152, 105, Way::STANDS, true, 0 },
-				{ 21, 374, 117, Way::STANDS, true, 0 }, { 14, 208, 18, Way::HANGS, false, 0 }, { 22, 0, 0, Way::ABOVE, false, 0 }, { 23, -16, 0, Way::CEILING, false, 0 },
-				{ 23, 112, 0, Way::CEILING, false, 0 }, { 24, 240, 0, Way::CEILING, false, 0 }, { 23, 368, 0, Way::CEILING, false, 0 }, { 22, 0, 0, Way::BELOW, false, 0 },
-				{ 26, -64, 119, Way::GROUND, false, 0 }, { 25, 64, 119, Way::GROUND, false, 0 }, { 26, 192, 119, Way::GROUND, false, 0 }, { 25, 320, 119, Way::GROUND, false, 0 },
-				{ 26, 448, 119, Way::GROUND, false, 0 }, { 36, 0, 0, Way::FIXED, false, 0 }, { 8, 402, 0, Way::FIXED, true, 0 }
+				{ 9, -11, 49, Way::FIXED, false, 60 }, { 10, 58, 43, Way::FIXED, true, 0 }, { 11, 134, 33, Way::FIXED, true, 60 }, { 8, 184, 63, Way::FIXED, false, 0 },
+				{ 9, 267, 66, Way::FIXED, true, 60 }, { 10, 339, 45, Way::FIXED, true, 0 }, { 12, 113, 16, Way::HANGS, false, 0 }, { 13, 314, 16, Way::HANGS, false, 0 },
+				{ 15, -10, 112, Way::GROUND, false, 0 }, { 14, 50, 123, Way::GROUND, true, 0 }, { 17, 79, 127, Way::GROUND, false, 0 }, { 15, 96, 112, Way::GROUND, false, 0 },
+				{ 15, 159, 112, Way::GROUND, true, 0 }, { 16, 236, 118, Way::GROUND, true, 0 }, { 15, 288, 112, Way::GROUND, false, 0 }, { 15, 342, 112, Way::GROUND, false, 0 },
+				{ 18, 267, 44, Way::STANDS, true, 30 }, { 19, 143, 90, Way::STANDS, true, 30 }, { 19, 31, 91, Way::STANDS, false, 0 }, { 28, 311, 105, Way::STANDS, true, 0 },
+				{ 20, 375, 117, Way::STANDS, true, 0 }, { 13, 208, 18, Way::HANGS, false, 0 }, { 21, 0, 0, Way::ABOVE, false, 0 }, { 22, -16, 0, Way::CEILING, false, 0 },
+				{ 22, 112, 0, Way::CEILING, false, 0 }, { 23, 240, 0, Way::CEILING, false, 0 }, { 22, 368, 0, Way::CEILING, false, 0 }, { 21, 0, 0, Way::BELOW, false, 0 },
+				{ 25, -64, 119, Way::GROUND, false, 0 }, { 24, 64, 119, Way::GROUND, false, 0 }, { 25, 192, 119, Way::GROUND, false, 0 }, { 24, 320, 119, Way::GROUND, false, 0 },
+				{ 25, 448, 119, Way::GROUND, false, 0 }, { 35, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_11[] =
 			{
@@ -170,57 +170,57 @@ namespace n3ds
 				{ 0, 64, 64, Way::FIXED, false, 96 }, { 0, 128, 64, Way::FIXED, false, 96 }, { 0, 192, 64, Way::FIXED, false, 96 }, { 0, 256, 64, Way::FIXED, false, 96 },
 				{ 0, 320, 64, Way::FIXED, false, 96 }, { 0, 384, 64, Way::FIXED, false, 96 }, { 0, 0, 128, Way::FIXED, false, 96 }, { 0, 64, 128, Way::FIXED, false, 96 },
 				{ 0, 128, 128, Way::FIXED, false, 96 }, { 0, 192, 128, Way::FIXED, false, 96 }, { 0, 256, 128, Way::FIXED, false, 96 }, { 0, 320, 128, Way::FIXED, false, 96 },
-				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 39, 334, 52, Way::STANDS, true, 0 },
-				{ 3, 93, 64, Way::STANDS, false, 0 }, { 4, 0, 0, Way::ABOVE, false, 0 }, { 5, 0, 0, Way::CEILING, false, 0 }, { 5, 128, 0, Way::CEILING, false, 0 },
-				{ 5, 256, 0, Way::CEILING, false, 0 }, { 5, 384, 0, Way::CEILING, false, 0 }, { 4, 0, 0, Way::BELOW, false, 0 }, { 6, 0, 119, Way::GROUND, false, 0 },
-				{ 6, 64, 119, Way::GROUND, false, 0 }, { 6, 128, 119, Way::GROUND, false, 0 }, { 6, 192, 119, Way::GROUND, false, 0 }, { 6, 256, 119, Way::GROUND, false, 0 },
-				{ 6, 320, 119, Way::GROUND, false, 0 }, { 6, 384, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
+				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 38, 330, 52, Way::STANDS, true, 0 },
+				{ 2, 85, 64, Way::STANDS, false, 0 }, { 3, 0, 0, Way::ABOVE, false, 0 }, { 4, 0, 0, Way::CEILING, false, 0 }, { 4, 128, 0, Way::CEILING, false, 0 },
+				{ 4, 256, 0, Way::CEILING, false, 0 }, { 4, 384, 0, Way::CEILING, false, 0 }, { 3, 0, 0, Way::BELOW, false, 0 }, { 5, 0, 119, Way::GROUND, false, 0 },
+				{ 5, 64, 119, Way::GROUND, false, 0 }, { 5, 128, 119, Way::GROUND, false, 0 }, { 5, 192, 119, Way::GROUND, false, 0 }, { 5, 256, 119, Way::GROUND, false, 0 },
+				{ 5, 320, 119, Way::GROUND, false, 0 }, { 5, 384, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 6, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_12[] =
 			{
-				{ 40, -28, 30, Way::FIXED, true, 0 }, { 41, 71, 78, Way::FIXED, true, 0 }, { 42, 204, 24, Way::FIXED, false, 0 }, { 40, 294, 18, Way::FIXED, true, 0 },
-				{ 41, 380, 70, Way::FIXED, false, 0 }, { 43, 36, 55, Way::FIXED, true, 0 }, { 44, 250, 35, Way::FIXED, true, 30 }, { 45, 150, 12, Way::FIXED, false, 20 },
-				{ 46, 225, 91, Way::STANDS, true, 0 }, { 47, 32, 111, Way::STANDS, false, 0 }, { 48, 0, 0, Way::ABOVE, false, 0 }, { 49, -50, 0, Way::CEILING, false, 0 },
-				{ 50, 78, 0, Way::CEILING, false, 0 }, { 49, 206, 0, Way::CEILING, false, 0 }, { 50, 334, 0, Way::CEILING, false, 0 }, { 48, 0, 0, Way::BELOW, false, 0 },
-				{ 51, 0, 119, Way::GROUND, false, 0 }, { 52, 128, 119, Way::GROUND, false, 0 }, { 51, 256, 119, Way::GROUND, false, 0 }, { 52, 384, 119, Way::GROUND, false, 0 },
-				{ 53, 0, 0, Way::FIXED, false, 0 }, { 8, 402, 0, Way::FIXED, true, 0 }
+				{ 39, -28, 30, Way::FIXED, true, 0 }, { 40, 71, 78, Way::FIXED, true, 0 }, { 41, 204, 24, Way::FIXED, false, 0 }, { 39, 294, 18, Way::FIXED, true, 0 },
+				{ 40, 380, 70, Way::FIXED, false, 0 }, { 42, 36, 55, Way::FIXED, true, 0 }, { 43, 250, 35, Way::FIXED, true, 30 }, { 44, 150, 12, Way::FIXED, false, 20 },
+				{ 45, 243, 91, Way::STANDS, true, 0 }, { 46, 32, 111, Way::STANDS, false, 0 }, { 47, 0, 0, Way::ABOVE, false, 0 }, { 48, -50, 0, Way::CEILING, false, 0 },
+				{ 49, 78, 0, Way::CEILING, false, 0 }, { 48, 206, 0, Way::CEILING, false, 0 }, { 49, 334, 0, Way::CEILING, false, 0 }, { 47, 0, 0, Way::BELOW, false, 0 },
+				{ 50, 0, 119, Way::GROUND, false, 0 }, { 51, 128, 119, Way::GROUND, false, 0 }, { 50, 256, 119, Way::GROUND, false, 0 }, { 51, 384, 119, Way::GROUND, false, 0 },
+				{ 52, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_13[] =
 			{
-				{ 42, -19, 78, Way::FIXED, true, 0 }, { 40, 66, 24, Way::FIXED, true, 0 }, { 41, 178, 18, Way::FIXED, true, 0 }, { 42, 283, 70, Way::FIXED, true, 0 },
-				{ 40, 379, 30, Way::FIXED, true, 0 }, { 54, 170, 51, Way::FIXED, false, 0 }, { 43, 40, 36, Way::FIXED, false, 30 }, { 31, 241, 99, Way::STANDS, false, 0 },
-				{ 32, 99, 115, Way::STANDS, false, 0 }, { 47, 372, 111, Way::STANDS, false, 0 }, { 32, 22, 115, Way::STANDS, false, 0 }, { 48, 0, 0, Way::ABOVE, false, 0 },
-				{ 50, -100, 0, Way::CEILING, false, 0 }, { 49, 28, 0, Way::CEILING, false, 0 }, { 50, 156, 0, Way::CEILING, false, 0 }, { 49, 284, 0, Way::CEILING, false, 0 },
-				{ 48, 0, 0, Way::BELOW, false, 0 }, { 52, -32, 119, Way::GROUND, false, 0 }, { 51, 96, 119, Way::GROUND, false, 0 }, { 52, 224, 119, Way::GROUND, false, 0 },
-				{ 51, 352, 119, Way::GROUND, false, 0 }, { 52, 480, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 }, { 8, 402, 0, Way::FIXED, true, 0 }
+				{ 41, -19, 78, Way::FIXED, true, 0 }, { 39, 66, 24, Way::FIXED, true, 0 }, { 40, 178, 18, Way::FIXED, true, 0 }, { 41, 283, 70, Way::FIXED, true, 0 },
+				{ 39, 379, 30, Way::FIXED, true, 0 }, { 53, 170, 51, Way::FIXED, false, 0 }, { 42, 40, 36, Way::FIXED, false, 30 }, { 30, 106, 99, Way::STANDS, false, 0 },
+				{ 31, 261, 115, Way::STANDS, false, 0 }, { 46, 372, 111, Way::STANDS, false, 0 }, { 47, 0, 0, Way::ABOVE, false, 0 }, { 49, -100, 0, Way::CEILING, false, 0 },
+				{ 48, 28, 0, Way::CEILING, false, 0 }, { 49, 156, 0, Way::CEILING, false, 0 }, { 48, 284, 0, Way::CEILING, false, 0 }, { 47, 0, 0, Way::BELOW, false, 0 },
+				{ 51, -32, 119, Way::GROUND, false, 0 }, { 50, 96, 119, Way::GROUND, false, 0 }, { 51, 224, 119, Way::GROUND, false, 0 }, { 50, 352, 119, Way::GROUND, false, 0 },
+				{ 51, 480, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_14[] =
 			{
-				{ 10, -21, 56, Way::FIXED, false, 60 }, { 11, 44, 63, Way::FIXED, false, 0 }, { 12, 130, 61, Way::FIXED, true, 60 }, { 9, 207, 71, Way::FIXED, false, 0 },
-				{ 10, 280, 36, Way::FIXED, false, 60 }, { 11, 339, 40, Way::FIXED, false, 0 }, { 14, 75, 16, Way::HANGS, false, 0 }, { 27, 276, 16, Way::HANGS, false, 20 },
-				{ 55, 162, 47, Way::STANDS, false, 20 }, { 18, -10, 127, Way::GROUND, false, 0 }, { 16, 12, 112, Way::GROUND, false, 0 }, { 16, 66, 112, Way::GROUND, false, 0 },
-				{ 16, 135, 112, Way::GROUND, true, 0 }, { 16, 193, 112, Way::GROUND, false, 0 }, { 15, 265, 123, Way::GROUND, true, 0 }, { 16, 299, 112, Way::GROUND, true, 0 },
-				{ 18, 380, 127, Way::GROUND, false, 0 }, { 17, 402, 118, Way::GROUND, true, 0 }, { 20, 40, 90, Way::STANDS, true, 30 }, { 28, 282, 66, Way::STANDS, true, 30 },
-				{ 21, 77, 117, Way::STANDS, true, 0 }, { 14, 123, 18, Way::HANGS, false, 0 }, { 22, 0, 0, Way::ABOVE, false, 0 }, { 23, -80, 0, Way::CEILING, false, 0 },
-				{ 24, 48, 0, Way::CEILING, false, 0 }, { 23, 176, 0, Way::CEILING, false, 0 }, { 23, 304, 0, Way::CEILING, false, 0 }, { 22, 0, 0, Way::BELOW, false, 0 },
-				{ 26, -64, 119, Way::GROUND, false, 0 }, { 25, 64, 119, Way::GROUND, false, 0 }, { 26, 192, 119, Way::GROUND, false, 0 }, { 25, 320, 119, Way::GROUND, false, 0 },
-				{ 26, 448, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 }, { 8, 402, 0, Way::FIXED, true, 0 }
+				{ 9, -21, 56, Way::FIXED, false, 60 }, { 10, 44, 63, Way::FIXED, false, 0 }, { 11, 130, 61, Way::FIXED, true, 60 }, { 8, 207, 71, Way::FIXED, false, 0 },
+				{ 9, 280, 36, Way::FIXED, false, 60 }, { 10, 339, 40, Way::FIXED, false, 0 }, { 13, 75, 16, Way::HANGS, false, 0 }, { 26, 276, 16, Way::HANGS, false, 20 },
+				{ 54, 162, 47, Way::STANDS, false, 20 }, { 17, -10, 127, Way::GROUND, false, 0 }, { 15, 12, 112, Way::GROUND, false, 0 }, { 15, 66, 112, Way::GROUND, false, 0 },
+				{ 15, 135, 112, Way::GROUND, true, 0 }, { 15, 193, 112, Way::GROUND, false, 0 }, { 14, 265, 123, Way::GROUND, true, 0 }, { 15, 299, 112, Way::GROUND, true, 0 },
+				{ 17, 380, 127, Way::GROUND, false, 0 }, { 16, 402, 118, Way::GROUND, true, 0 }, { 19, 44, 90, Way::STANDS, true, 30 }, { 28, 294, 104, Way::STANDS, true, 30 },
+				{ 20, 83, 117, Way::STANDS, true, 0 }, { 20, 120, 117, Way::STANDS, true, 0 }, { 29, 226, 18, Way::HANGS, false, 0 }, { 21, 0, 0, Way::ABOVE, false, 0 },
+				{ 22, -80, 0, Way::CEILING, false, 0 }, { 23, 48, 0, Way::CEILING, false, 0 }, { 22, 176, 0, Way::CEILING, false, 0 }, { 22, 304, 0, Way::CEILING, false, 0 },
+				{ 21, 0, 0, Way::BELOW, false, 0 }, { 25, -64, 119, Way::GROUND, false, 0 }, { 24, 64, 119, Way::GROUND, false, 0 }, { 25, 192, 119, Way::GROUND, false, 0 },
+				{ 24, 320, 119, Way::GROUND, false, 0 }, { 25, 448, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_15[] =
 			{
-				{ 11, -31, 39, Way::FIXED, false, 60 }, { 12, 40, 35, Way::FIXED, false, 0 }, { 9, 120, 26, Way::FIXED, false, 60 }, { 10, 206, 36, Way::FIXED, false, 0 },
-				{ 11, 270, 43, Way::FIXED, true, 60 }, { 12, 335, 38, Way::FIXED, false, 0 }, { 27, 67, 16, Way::HANGS, false, 20 }, { 13, 279, 16, Way::HANGS, false, 0 },
-				{ 16, -10, 112, Way::GROUND, true, 0 }, { 16, 45, 112, Way::GROUND, true, 0 }, { 16, 127, 112, Way::GROUND, false, 0 }, { 15, 183, 123, Way::GROUND, false, 0 },
-				{ 15, 215, 123, Way::GROUND, false, 0 }, { 17, 246, 118, Way::GROUND, false, 0 }, { 16, 294, 112, Way::GROUND, false, 0 }, { 18, 351, 127, Way::GROUND, false, 0 },
-				{ 17, 373, 118, Way::GROUND, false, 0 }, { 19, 145, 44, Way::STANDS, false, 30 }, { 30, 330, 105, Way::STANDS, false, 0 }, { 21, 62, 117, Way::STANDS, true, 0 },
-				{ 21, 256, 117, Way::STANDS, false, 0 }, { 29, 184, 18, Way::HANGS, false, 0 }, { 22, 0, 0, Way::ABOVE, false, 0 }, { 24, -24, 0, Way::CEILING, false, 0 },
-				{ 23, 104, 0, Way::CEILING, false, 0 }, { 23, 232, 0, Way::CEILING, false, 0 }, { 24, 360, 0, Way::CEILING, false, 0 }, { 22, 0, 0, Way::BELOW, false, 0 },
-				{ 25, -96, 119, Way::GROUND, false, 0 }, { 26, 32, 119, Way::GROUND, false, 0 }, { 25, 160, 119, Way::GROUND, false, 0 }, { 26, 288, 119, Way::GROUND, false, 0 },
-				{ 25, 416, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 }, { 36, 390, 0, Way::FIXED, true, 0 }
+				{ 10, -31, 39, Way::FIXED, false, 60 }, { 11, 40, 35, Way::FIXED, false, 0 }, { 8, 120, 26, Way::FIXED, false, 60 }, { 9, 206, 36, Way::FIXED, false, 0 },
+				{ 10, 270, 43, Way::FIXED, true, 60 }, { 11, 335, 38, Way::FIXED, false, 0 }, { 26, 67, 16, Way::HANGS, false, 20 }, { 12, 279, 16, Way::HANGS, false, 0 },
+				{ 15, -10, 112, Way::GROUND, true, 0 }, { 15, 45, 112, Way::GROUND, true, 0 }, { 15, 127, 112, Way::GROUND, false, 0 }, { 14, 183, 123, Way::GROUND, false, 0 },
+				{ 14, 215, 123, Way::GROUND, false, 0 }, { 16, 246, 118, Way::GROUND, false, 0 }, { 15, 294, 112, Way::GROUND, false, 0 }, { 17, 351, 127, Way::GROUND, false, 0 },
+				{ 16, 373, 118, Way::GROUND, false, 0 }, { 18, 232, 44, Way::STANDS, false, 30 }, { 19, 137, 90, Way::STANDS, false, 30 }, { 28, 330, 105, Way::STANDS, true, 0 },
+				{ 20, 61, 117, Way::STANDS, false, 0 }, { 29, 184, 18, Way::HANGS, false, 0 }, { 21, 0, 0, Way::ABOVE, false, 0 }, { 23, -24, 0, Way::CEILING, false, 0 },
+				{ 22, 104, 0, Way::CEILING, false, 0 }, { 22, 232, 0, Way::CEILING, false, 0 }, { 23, 360, 0, Way::CEILING, false, 0 }, { 21, 0, 0, Way::BELOW, false, 0 },
+				{ 24, -96, 119, Way::GROUND, false, 0 }, { 25, 32, 119, Way::GROUND, false, 0 }, { 24, 160, 119, Way::GROUND, false, 0 }, { 25, 288, 119, Way::GROUND, false, 0 },
+				{ 24, 416, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 35, 390, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_16[] =
 			{
-				{ 22, 0, 0, Way::ALL, false, 0 }, { 28, 170, 74, Way::STANDS, true, 70 }
+				{ 21, 0, 0, Way::ALL, false, 0 }, { 27, 170, 74, Way::STANDS, true, 70 }
 			};
 			const Piece ROOM_17[] =
 			{
@@ -229,69 +229,68 @@ namespace n3ds
 				{ 0, 64, 64, Way::FIXED, false, 96 }, { 0, 128, 64, Way::FIXED, false, 96 }, { 0, 192, 64, Way::FIXED, false, 96 }, { 0, 256, 64, Way::FIXED, false, 96 },
 				{ 0, 320, 64, Way::FIXED, false, 96 }, { 0, 384, 64, Way::FIXED, false, 96 }, { 0, 0, 128, Way::FIXED, false, 96 }, { 0, 64, 128, Way::FIXED, false, 96 },
 				{ 0, 128, 128, Way::FIXED, false, 96 }, { 0, 192, 128, Way::FIXED, false, 96 }, { 0, 256, 128, Way::FIXED, false, 96 }, { 0, 320, 128, Way::FIXED, false, 96 },
-				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 4, 0, 0, Way::ABOVE, false, 0 },
-				{ 5, 0, 0, Way::CEILING, false, 0 }, { 5, 128, 0, Way::CEILING, false, 0 }, { 5, 256, 0, Way::CEILING, false, 0 }, { 5, 384, 0, Way::CEILING, false, 0 },
-				{ 4, 0, 0, Way::BELOW, false, 0 }, { 6, 0, 119, Way::GROUND, false, 0 }, { 6, 64, 119, Way::GROUND, false, 0 }, { 6, 128, 119, Way::GROUND, false, 0 },
-				{ 6, 192, 119, Way::GROUND, false, 0 }, { 6, 256, 119, Way::GROUND, false, 0 }, { 6, 320, 119, Way::GROUND, false, 0 }, { 6, 384, 119, Way::GROUND, false, 0 },
-				{ 7, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
+				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 2, 67, 64, Way::STANDS, true, 0 },
+				{ 3, 0, 0, Way::ABOVE, false, 0 }, { 4, 0, 0, Way::CEILING, false, 0 }, { 4, 128, 0, Way::CEILING, false, 0 }, { 4, 256, 0, Way::CEILING, false, 0 },
+				{ 4, 384, 0, Way::CEILING, false, 0 }, { 3, 0, 0, Way::BELOW, false, 0 }, { 5, 0, 119, Way::GROUND, false, 0 }, { 5, 64, 119, Way::GROUND, false, 0 },
+				{ 5, 128, 119, Way::GROUND, false, 0 }, { 5, 192, 119, Way::GROUND, false, 0 }, { 5, 256, 119, Way::GROUND, false, 0 }, { 5, 320, 119, Way::GROUND, false, 0 },
+				{ 5, 384, 119, Way::GROUND, false, 0 }, { 6, 0, 0, Way::FIXED, false, 0 }, { 6, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_18[] =
 			{
-				{ 40, -41, 78, Way::FIXED, true, 0 }, { 41, 88, 24, Way::FIXED, true, 0 }, { 42, 179, 18, Way::FIXED, true, 0 }, { 40, 287, 70, Way::FIXED, true, 0 },
-				{ 41, 383, 30, Way::FIXED, false, 0 }, { 43, 60, 48, Way::FIXED, true, 0 }, { 44, 300, 58, Way::FIXED, true, 30 }, { 45, 196, 12, Way::FIXED, false, 20 },
-				{ 46, 342, 91, Way::STANDS, false, 0 }, { 31, 241, 99, Way::STANDS, true, 0 }, { 47, 83, 111, Way::STANDS, false, 0 }, { 32, 171, 115, Way::STANDS, true, 0 },
-				{ 47, 26, 111, Way::STANDS, true, 0 }, { 48, 0, 0, Way::ABOVE, false, 0 }, { 49, -20, 0, Way::CEILING, false, 0 }, { 50, 108, 0, Way::CEILING, false, 0 },
-				{ 49, 236, 0, Way::CEILING, false, 0 }, { 50, 364, 0, Way::CEILING, false, 0 }, { 48, 0, 0, Way::BELOW, false, 0 }, { 51, -64, 119, Way::GROUND, false, 0 },
-				{ 52, 64, 119, Way::GROUND, false, 0 }, { 51, 192, 119, Way::GROUND, false, 0 }, { 52, 320, 119, Way::GROUND, false, 0 }, { 51, 448, 119, Way::GROUND, false, 0 },
-				{ 53, 0, 0, Way::FIXED, false, 0 }, { 53, 390, 0, Way::FIXED, true, 0 }
+				{ 39, -41, 78, Way::FIXED, true, 0 }, { 40, 88, 24, Way::FIXED, true, 0 }, { 41, 179, 18, Way::FIXED, true, 0 }, { 39, 287, 70, Way::FIXED, true, 0 },
+				{ 40, 383, 30, Way::FIXED, false, 0 }, { 42, 60, 48, Way::FIXED, true, 0 }, { 43, 300, 58, Way::FIXED, true, 30 }, { 44, 196, 12, Way::FIXED, false, 20 },
+				{ 45, 114, 91, Way::STANDS, false, 0 }, { 30, 331, 99, Way::STANDS, true, 0 }, { 46, 249, 111, Way::STANDS, false, 0 }, { 46, 25, 111, Way::STANDS, true, 0 },
+				{ 47, 0, 0, Way::ABOVE, false, 0 }, { 48, -20, 0, Way::CEILING, false, 0 }, { 49, 108, 0, Way::CEILING, false, 0 }, { 48, 236, 0, Way::CEILING, false, 0 },
+				{ 49, 364, 0, Way::CEILING, false, 0 }, { 47, 0, 0, Way::BELOW, false, 0 }, { 50, -64, 119, Way::GROUND, false, 0 }, { 51, 64, 119, Way::GROUND, false, 0 },
+				{ 50, 192, 119, Way::GROUND, false, 0 }, { 51, 320, 119, Way::GROUND, false, 0 }, { 50, 448, 119, Way::GROUND, false, 0 }, { 52, 0, 0, Way::FIXED, false, 0 },
+				{ 52, 390, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_19[] =
 			{
-				{ 48, 0, 0, Way::ALL, false, 0 }, { 35, 110, 30, Way::FIXED, false, 70 }, { 31, 40, 100, Way::STANDS, true, 70 }, { 32, 360, 24, Way::STANDS, false, 70 }
+				{ 47, 0, 0, Way::ALL, false, 0 }, { 34, 110, 30, Way::FIXED, false, 70 }, { 30, 40, 100, Way::STANDS, true, 70 }, { 31, 360, 24, Way::STANDS, false, 70 }
 			};
 			const Piece ROOM_20[] =
 			{
-				{ 56, 0, 0, Way::FIXED, false, 96 }, { 56, 64, 0, Way::FIXED, false, 96 }, { 56, 128, 0, Way::FIXED, false, 96 }, { 56, 192, 0, Way::FIXED, false, 96 },
-				{ 56, 256, 0, Way::FIXED, false, 96 }, { 56, 320, 0, Way::FIXED, false, 96 }, { 56, 384, 0, Way::FIXED, false, 96 }, { 56, 0, 64, Way::FIXED, false, 96 },
-				{ 56, 64, 64, Way::FIXED, false, 96 }, { 56, 128, 64, Way::FIXED, false, 96 }, { 56, 192, 64, Way::FIXED, false, 96 }, { 56, 256, 64, Way::FIXED, false, 96 },
-				{ 56, 320, 64, Way::FIXED, false, 96 }, { 56, 384, 64, Way::FIXED, false, 96 }, { 56, 0, 128, Way::FIXED, false, 96 }, { 56, 64, 128, Way::FIXED, false, 96 },
-				{ 56, 128, 128, Way::FIXED, false, 96 }, { 56, 192, 128, Way::FIXED, false, 96 }, { 56, 256, 128, Way::FIXED, false, 96 }, { 56, 320, 128, Way::FIXED, false, 96 },
-				{ 56, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 34, 334, 52, Way::STANDS, false, 0 },
-				{ 4, 0, 0, Way::ABOVE, false, 0 }, { 57, 0, 0, Way::CEILING, false, 0 }, { 57, 128, 0, Way::CEILING, false, 0 }, { 57, 256, 0, Way::CEILING, false, 0 },
-				{ 57, 384, 0, Way::CEILING, false, 0 }, { 4, 0, 0, Way::BELOW, false, 0 }, { 58, 0, 119, Way::GROUND, false, 0 }, { 58, 64, 119, Way::GROUND, false, 0 },
-				{ 58, 128, 119, Way::GROUND, false, 0 }, { 58, 192, 119, Way::GROUND, false, 0 }, { 58, 256, 119, Way::GROUND, false, 0 }, { 58, 320, 119, Way::GROUND, false, 0 },
-				{ 58, 384, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
+				{ 55, 0, 0, Way::FIXED, false, 96 }, { 55, 64, 0, Way::FIXED, false, 96 }, { 55, 128, 0, Way::FIXED, false, 96 }, { 55, 192, 0, Way::FIXED, false, 96 },
+				{ 55, 256, 0, Way::FIXED, false, 96 }, { 55, 320, 0, Way::FIXED, false, 96 }, { 55, 384, 0, Way::FIXED, false, 96 }, { 55, 0, 64, Way::FIXED, false, 96 },
+				{ 55, 64, 64, Way::FIXED, false, 96 }, { 55, 128, 64, Way::FIXED, false, 96 }, { 55, 192, 64, Way::FIXED, false, 96 }, { 55, 256, 64, Way::FIXED, false, 96 },
+				{ 55, 320, 64, Way::FIXED, false, 96 }, { 55, 384, 64, Way::FIXED, false, 96 }, { 55, 0, 128, Way::FIXED, false, 96 }, { 55, 64, 128, Way::FIXED, false, 96 },
+				{ 55, 128, 128, Way::FIXED, false, 96 }, { 55, 192, 128, Way::FIXED, false, 96 }, { 55, 256, 128, Way::FIXED, false, 96 }, { 55, 320, 128, Way::FIXED, false, 96 },
+				{ 55, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 33, 247, 52, Way::STANDS, false, 0 },
+				{ 2, 310, 64, Way::STANDS, true, 0 }, { 3, 0, 0, Way::ABOVE, false, 0 }, { 56, 0, 0, Way::CEILING, false, 0 }, { 56, 128, 0, Way::CEILING, false, 0 },
+				{ 56, 256, 0, Way::CEILING, false, 0 }, { 56, 384, 0, Way::CEILING, false, 0 }, { 3, 0, 0, Way::BELOW, false, 0 }, { 57, 0, 119, Way::GROUND, false, 0 },
+				{ 57, 64, 119, Way::GROUND, false, 0 }, { 57, 128, 119, Way::GROUND, false, 0 }, { 57, 192, 119, Way::GROUND, false, 0 }, { 57, 256, 119, Way::GROUND, false, 0 },
+				{ 57, 320, 119, Way::GROUND, false, 0 }, { 57, 384, 119, Way::GROUND, false, 0 }, { 6, 0, 0, Way::FIXED, false, 0 }, { 6, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_21[] =
 			{
-				{ 12, 150, 20, Way::FIXED, false, 40 }, { 9, 260, 84, Way::FIXED, true, 40 }, { 10, 90, 100, Way::FIXED, false, 40 }, { 11, 200, 60, Way::FIXED, true, 40 },
-				{ 9, 30, 20, Way::FIXED, false, 40 }, { 12, 300, 10, Way::FIXED, true, 40 }, { 48, 48, 0, Way::LEFT, false, 0 }, { 48, 368, 0, Way::RIGHT, false, 0 },
-				{ 53, 46, 0, Way::FIXED, false, 0 }, { 53, 344, 0, Way::FIXED, true, 0 }, { 37, 290, 0, Way::FIXED, false, 0 }, { 38, 80, 14, Way::FIXED, false, 0 },
-				{ 38, 80, 90, Way::FIXED, false, 0 }, { 14, 150, 0, Way::HANGS, false, 0 }, { 29, 90, 0, Way::HANGS, false, 0 }
+				{ 11, 150, 20, Way::FIXED, false, 40 }, { 8, 260, 84, Way::FIXED, true, 40 }, { 9, 90, 100, Way::FIXED, false, 40 }, { 10, 200, 60, Way::FIXED, true, 40 },
+				{ 8, 30, 20, Way::FIXED, false, 40 }, { 11, 300, 10, Way::FIXED, true, 40 }, { 47, 48, 0, Way::LEFT, false, 0 }, { 47, 368, 0, Way::RIGHT, false, 0 },
+				{ 52, 46, 0, Way::FIXED, false, 0 }, { 52, 344, 0, Way::FIXED, true, 0 }, { 36, 290, 0, Way::FIXED, false, 0 }, { 37, 80, 14, Way::FIXED, false, 0 },
+				{ 37, 80, 90, Way::FIXED, false, 0 }, { 13, 150, 0, Way::HANGS, false, 0 }, { 29, 90, 0, Way::HANGS, false, 0 }
 			};
 			const Piece ROOM_22[] =
 			{
-				{ 56, 0, 0, Way::FIXED, false, 96 }, { 56, 64, 0, Way::FIXED, false, 96 }, { 56, 128, 0, Way::FIXED, false, 96 }, { 56, 192, 0, Way::FIXED, false, 96 },
-				{ 56, 256, 0, Way::FIXED, false, 96 }, { 56, 320, 0, Way::FIXED, false, 96 }, { 56, 384, 0, Way::FIXED, false, 96 }, { 56, 0, 64, Way::FIXED, false, 96 },
-				{ 56, 64, 64, Way::FIXED, false, 96 }, { 56, 128, 64, Way::FIXED, false, 96 }, { 56, 192, 64, Way::FIXED, false, 96 }, { 56, 256, 64, Way::FIXED, false, 96 },
-				{ 56, 320, 64, Way::FIXED, false, 96 }, { 56, 384, 64, Way::FIXED, false, 96 }, { 56, 0, 128, Way::FIXED, false, 96 }, { 56, 64, 128, Way::FIXED, false, 96 },
-				{ 56, 128, 128, Way::FIXED, false, 96 }, { 56, 192, 128, Way::FIXED, false, 96 }, { 56, 256, 128, Way::FIXED, false, 96 }, { 56, 320, 128, Way::FIXED, false, 96 },
-				{ 56, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 33, 148, 52, Way::STANDS, false, 0 },
-				{ 39, 293, 52, Way::STANDS, false, 0 }, { 3, 41, 64, Way::STANDS, false, 0 }, { 4, 0, 0, Way::ABOVE, false, 0 }, { 57, 0, 0, Way::CEILING, false, 0 },
-				{ 57, 128, 0, Way::CEILING, false, 0 }, { 57, 256, 0, Way::CEILING, false, 0 }, { 57, 384, 0, Way::CEILING, false, 0 }, { 4, 0, 0, Way::BELOW, false, 0 },
-				{ 58, 0, 119, Way::GROUND, false, 0 }, { 58, 64, 119, Way::GROUND, false, 0 }, { 58, 128, 119, Way::GROUND, false, 0 }, { 58, 192, 119, Way::GROUND, false, 0 },
-				{ 58, 256, 119, Way::GROUND, false, 0 }, { 58, 320, 119, Way::GROUND, false, 0 }, { 58, 384, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 },
-				{ 8, 402, 0, Way::FIXED, true, 0 }
+				{ 55, 0, 0, Way::FIXED, false, 96 }, { 55, 64, 0, Way::FIXED, false, 96 }, { 55, 128, 0, Way::FIXED, false, 96 }, { 55, 192, 0, Way::FIXED, false, 96 },
+				{ 55, 256, 0, Way::FIXED, false, 96 }, { 55, 320, 0, Way::FIXED, false, 96 }, { 55, 384, 0, Way::FIXED, false, 96 }, { 55, 0, 64, Way::FIXED, false, 96 },
+				{ 55, 64, 64, Way::FIXED, false, 96 }, { 55, 128, 64, Way::FIXED, false, 96 }, { 55, 192, 64, Way::FIXED, false, 96 }, { 55, 256, 64, Way::FIXED, false, 96 },
+				{ 55, 320, 64, Way::FIXED, false, 96 }, { 55, 384, 64, Way::FIXED, false, 96 }, { 55, 0, 128, Way::FIXED, false, 96 }, { 55, 64, 128, Way::FIXED, false, 96 },
+				{ 55, 128, 128, Way::FIXED, false, 96 }, { 55, 192, 128, Way::FIXED, false, 96 }, { 55, 256, 128, Way::FIXED, false, 96 }, { 55, 320, 128, Way::FIXED, false, 96 },
+				{ 55, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 32, 339, 52, Way::STANDS, false, 0 },
+				{ 38, 124, 52, Way::STANDS, false, 0 }, { 2, 61, 64, Way::STANDS, false, 0 }, { 2, 232, 64, Way::STANDS, false, 0 }, { 3, 0, 0, Way::ABOVE, false, 0 },
+				{ 56, 0, 0, Way::CEILING, false, 0 }, { 56, 128, 0, Way::CEILING, false, 0 }, { 56, 256, 0, Way::CEILING, false, 0 }, { 56, 384, 0, Way::CEILING, false, 0 },
+				{ 3, 0, 0, Way::BELOW, false, 0 }, { 57, 0, 119, Way::GROUND, false, 0 }, { 57, 64, 119, Way::GROUND, false, 0 }, { 57, 128, 119, Way::GROUND, false, 0 },
+				{ 57, 192, 119, Way::GROUND, false, 0 }, { 57, 256, 119, Way::GROUND, false, 0 }, { 57, 320, 119, Way::GROUND, false, 0 }, { 57, 384, 119, Way::GROUND, false, 0 },
+				{ 6, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_23[] =
 			{
-				{ 41, -40, 78, Way::FIXED, true, 0 }, { 42, 82, 24, Way::FIXED, false, 0 }, { 40, 190, 18, Way::FIXED, true, 0 }, { 41, 301, 70, Way::FIXED, false, 0 },
-				{ 42, 365, 30, Way::FIXED, true, 0 }, { 54, 210, 47, Way::FIXED, false, 0 }, { 44, 36, 35, Way::FIXED, true, 30 }, { 46, 342, 91, Way::STANDS, true, 0 },
-				{ 31, 241, 99, Way::STANDS, false, 0 }, { 47, 83, 111, Way::STANDS, true, 0 }, { 32, 171, 115, Way::STANDS, true, 0 }, { 47, 26, 111, Way::STANDS, false, 0 },
-				{ 48, 0, 0, Way::ABOVE, false, 0 }, { 50, -50, 0, Way::CEILING, false, 0 }, { 49, 78, 0, Way::CEILING, false, 0 }, { 50, 206, 0, Way::CEILING, false, 0 },
-				{ 49, 334, 0, Way::CEILING, false, 0 }, { 48, 0, 0, Way::BELOW, false, 0 }, { 52, -96, 119, Way::GROUND, false, 0 }, { 51, 32, 119, Way::GROUND, false, 0 },
-				{ 52, 160, 119, Way::GROUND, false, 0 }, { 51, 288, 119, Way::GROUND, false, 0 }, { 52, 416, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 },
-				{ 53, 390, 0, Way::FIXED, true, 0 }
+				{ 40, -40, 78, Way::FIXED, true, 0 }, { 41, 82, 24, Way::FIXED, false, 0 }, { 39, 190, 18, Way::FIXED, true, 0 }, { 40, 301, 70, Way::FIXED, false, 0 },
+				{ 41, 365, 30, Way::FIXED, true, 0 }, { 53, 210, 47, Way::FIXED, false, 0 }, { 43, 36, 35, Way::FIXED, true, 30 }, { 45, 114, 91, Way::STANDS, true, 0 },
+				{ 30, 243, 99, Way::STANDS, false, 0 }, { 46, 325, 111, Way::STANDS, true, 0 }, { 46, 25, 111, Way::STANDS, true, 0 }, { 47, 0, 0, Way::ABOVE, false, 0 },
+				{ 49, -50, 0, Way::CEILING, false, 0 }, { 48, 78, 0, Way::CEILING, false, 0 }, { 49, 206, 0, Way::CEILING, false, 0 }, { 48, 334, 0, Way::CEILING, false, 0 },
+				{ 47, 0, 0, Way::BELOW, false, 0 }, { 51, -96, 119, Way::GROUND, false, 0 }, { 50, 32, 119, Way::GROUND, false, 0 }, { 51, 160, 119, Way::GROUND, false, 0 },
+				{ 50, 288, 119, Way::GROUND, false, 0 }, { 51, 416, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 52, 390, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_24[] =
 			{
@@ -300,20 +299,20 @@ namespace n3ds
 				{ 0, 64, 64, Way::FIXED, false, 96 }, { 0, 128, 64, Way::FIXED, false, 96 }, { 0, 192, 64, Way::FIXED, false, 96 }, { 0, 256, 64, Way::FIXED, false, 96 },
 				{ 0, 320, 64, Way::FIXED, false, 96 }, { 0, 384, 64, Way::FIXED, false, 96 }, { 0, 0, 128, Way::FIXED, false, 96 }, { 0, 64, 128, Way::FIXED, false, 96 },
 				{ 0, 128, 128, Way::FIXED, false, 96 }, { 0, 192, 128, Way::FIXED, false, 96 }, { 0, 256, 128, Way::FIXED, false, 96 }, { 0, 320, 128, Way::FIXED, false, 96 },
-				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 3, 268, 64, Way::STANDS, true, 0 },
-				{ 2, 75, 78, Way::STANDS, false, 0 }, { 4, 0, 0, Way::ABOVE, false, 0 }, { 5, 0, 0, Way::CEILING, false, 0 }, { 5, 128, 0, Way::CEILING, false, 0 },
-				{ 5, 256, 0, Way::CEILING, false, 0 }, { 5, 384, 0, Way::CEILING, false, 0 }, { 4, 0, 0, Way::BELOW, false, 0 }, { 6, 0, 119, Way::GROUND, false, 0 },
-				{ 6, 64, 119, Way::GROUND, false, 0 }, { 6, 128, 119, Way::GROUND, false, 0 }, { 6, 192, 119, Way::GROUND, false, 0 }, { 6, 256, 119, Way::GROUND, false, 0 },
-				{ 6, 320, 119, Way::GROUND, false, 0 }, { 6, 384, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 8, 402, 0, Way::FIXED, true, 0 }
+				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 2, 271, 64, Way::STANDS, true, 0 },
+				{ 2, 136, 64, Way::STANDS, false, 0 }, { 3, 0, 0, Way::ABOVE, false, 0 }, { 4, 0, 0, Way::CEILING, false, 0 }, { 4, 128, 0, Way::CEILING, false, 0 },
+				{ 4, 256, 0, Way::CEILING, false, 0 }, { 4, 384, 0, Way::CEILING, false, 0 }, { 3, 0, 0, Way::BELOW, false, 0 }, { 5, 0, 119, Way::GROUND, false, 0 },
+				{ 5, 64, 119, Way::GROUND, false, 0 }, { 5, 128, 119, Way::GROUND, false, 0 }, { 5, 192, 119, Way::GROUND, false, 0 }, { 5, 256, 119, Way::GROUND, false, 0 },
+				{ 5, 320, 119, Way::GROUND, false, 0 }, { 5, 384, 119, Way::GROUND, false, 0 }, { 6, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_25[] =
 			{
-				{ 42, -25, 18, Way::FIXED, true, 0 }, { 40, 67, 70, Way::FIXED, true, 0 }, { 41, 176, 30, Way::FIXED, true, 0 }, { 42, 292, 78, Way::FIXED, true, 0 },
-				{ 40, 384, 24, Way::FIXED, false, 0 }, { 54, 170, 58, Way::FIXED, false, 0 }, { 43, 40, 37, Way::FIXED, true, 30 }, { 46, 220, 91, Way::STANDS, false, 0 },
-				{ 31, 75, 99, Way::STANDS, true, 0 }, { 47, 352, 111, Way::STANDS, false, 0 }, { 48, 0, 0, Way::ABOVE, false, 0 }, { 50, -40, 0, Way::CEILING, false, 0 },
-				{ 49, 88, 0, Way::CEILING, false, 0 }, { 50, 216, 0, Way::CEILING, false, 0 }, { 49, 344, 0, Way::CEILING, false, 0 }, { 48, 0, 0, Way::BELOW, false, 0 },
-				{ 52, -32, 119, Way::GROUND, false, 0 }, { 51, 96, 119, Way::GROUND, false, 0 }, { 52, 224, 119, Way::GROUND, false, 0 }, { 51, 352, 119, Way::GROUND, false, 0 },
-				{ 52, 480, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 }, { 8, 402, 0, Way::FIXED, true, 0 }
+				{ 41, -25, 18, Way::FIXED, true, 0 }, { 39, 67, 70, Way::FIXED, true, 0 }, { 40, 176, 30, Way::FIXED, true, 0 }, { 41, 292, 78, Way::FIXED, true, 0 },
+				{ 39, 384, 24, Way::FIXED, false, 0 }, { 53, 170, 58, Way::FIXED, false, 0 }, { 42, 40, 37, Way::FIXED, true, 30 }, { 45, 129, 91, Way::STANDS, false, 0 },
+				{ 30, 340, 99, Way::STANDS, true, 0 }, { 46, 240, 111, Way::STANDS, false, 0 }, { 31, 24, 115, Way::STANDS, false, 0 }, { 47, 0, 0, Way::ABOVE, false, 0 },
+				{ 49, -40, 0, Way::CEILING, false, 0 }, { 48, 88, 0, Way::CEILING, false, 0 }, { 49, 216, 0, Way::CEILING, false, 0 }, { 48, 344, 0, Way::CEILING, false, 0 },
+				{ 47, 0, 0, Way::BELOW, false, 0 }, { 51, -32, 119, Way::GROUND, false, 0 }, { 50, 96, 119, Way::GROUND, false, 0 }, { 51, 224, 119, Way::GROUND, false, 0 },
+				{ 50, 352, 119, Way::GROUND, false, 0 }, { 51, 480, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_26[] =
 			{
@@ -322,39 +321,39 @@ namespace n3ds
 				{ 0, 64, 64, Way::FIXED, false, 96 }, { 0, 128, 64, Way::FIXED, false, 96 }, { 0, 192, 64, Way::FIXED, false, 96 }, { 0, 256, 64, Way::FIXED, false, 96 },
 				{ 0, 320, 64, Way::FIXED, false, 96 }, { 0, 384, 64, Way::FIXED, false, 96 }, { 0, 0, 128, Way::FIXED, false, 96 }, { 0, 64, 128, Way::FIXED, false, 96 },
 				{ 0, 128, 128, Way::FIXED, false, 96 }, { 0, 192, 128, Way::FIXED, false, 96 }, { 0, 256, 128, Way::FIXED, false, 96 }, { 0, 320, 128, Way::FIXED, false, 96 },
-				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 59, 238, 36, Way::STANDS, true, 0 },
-				{ 3, 101, 64, Way::STANDS, false, 0 }, { 4, 0, 0, Way::ABOVE, false, 0 }, { 5, 0, 0, Way::CEILING, false, 0 }, { 5, 128, 0, Way::CEILING, false, 0 },
-				{ 5, 256, 0, Way::CEILING, false, 0 }, { 5, 384, 0, Way::CEILING, false, 0 }, { 4, 0, 0, Way::BELOW, false, 0 }, { 6, 0, 119, Way::GROUND, false, 0 },
-				{ 6, 64, 119, Way::GROUND, false, 0 }, { 6, 128, 119, Way::GROUND, false, 0 }, { 6, 192, 119, Way::GROUND, false, 0 }, { 6, 256, 119, Way::GROUND, false, 0 },
-				{ 6, 320, 119, Way::GROUND, false, 0 }, { 6, 384, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 }, { 8, 402, 0, Way::FIXED, true, 0 }
+				{ 0, 384, 128, Way::FIXED, false, 96 }, { 1, 36, 20, Way::FIXED, false, 50 }, { 1, 352, 20, Way::FIXED, false, 50 }, { 58, 262, 36, Way::STANDS, false, 0 },
+				{ 2, 83, 64, Way::STANDS, true, 0 }, { 3, 0, 0, Way::ABOVE, false, 0 }, { 4, 0, 0, Way::CEILING, false, 0 }, { 4, 128, 0, Way::CEILING, false, 0 },
+				{ 4, 256, 0, Way::CEILING, false, 0 }, { 4, 384, 0, Way::CEILING, false, 0 }, { 3, 0, 0, Way::BELOW, false, 0 }, { 5, 0, 119, Way::GROUND, false, 0 },
+				{ 5, 64, 119, Way::GROUND, false, 0 }, { 5, 128, 119, Way::GROUND, false, 0 }, { 5, 192, 119, Way::GROUND, false, 0 }, { 5, 256, 119, Way::GROUND, false, 0 },
+				{ 5, 320, 119, Way::GROUND, false, 0 }, { 5, 384, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_27[] =
 			{
-				{ 40, -24, 30, Way::FIXED, true, 0 }, { 41, 93, 78, Way::FIXED, true, 0 }, { 42, 189, 24, Way::FIXED, false, 0 }, { 40, 292, 18, Way::FIXED, false, 0 },
-				{ 41, 362, 70, Way::FIXED, false, 0 }, { 54, 210, 53, Way::FIXED, true, 0 }, { 44, 36, 54, Way::FIXED, true, 30 }, { 46, 157, 91, Way::STANDS, true, 0 },
-				{ 31, 340, 99, Way::STANDS, true, 0 }, { 48, 0, 0, Way::ABOVE, false, 0 }, { 50, -30, 0, Way::CEILING, false, 0 }, { 49, 98, 0, Way::CEILING, false, 0 },
-				{ 50, 226, 0, Way::CEILING, false, 0 }, { 49, 354, 0, Way::CEILING, false, 0 }, { 48, 0, 0, Way::BELOW, false, 0 }, { 52, -96, 119, Way::GROUND, false, 0 },
-				{ 51, 32, 119, Way::GROUND, false, 0 }, { 52, 160, 119, Way::GROUND, false, 0 }, { 51, 288, 119, Way::GROUND, false, 0 }, { 52, 416, 119, Way::GROUND, false, 0 },
-				{ 8, 0, 0, Way::FIXED, false, 0 }, { 8, 402, 0, Way::FIXED, true, 0 }
+				{ 39, -24, 30, Way::FIXED, true, 0 }, { 40, 93, 78, Way::FIXED, true, 0 }, { 41, 189, 24, Way::FIXED, false, 0 }, { 39, 292, 18, Way::FIXED, false, 0 },
+				{ 40, 362, 70, Way::FIXED, false, 0 }, { 53, 210, 53, Way::FIXED, true, 0 }, { 43, 36, 54, Way::FIXED, true, 30 }, { 45, 76, 91, Way::STANDS, true, 0 },
+				{ 30, 340, 99, Way::STANDS, true, 0 }, { 46, 235, 111, Way::STANDS, true, 0 }, { 47, 0, 0, Way::ABOVE, false, 0 }, { 49, -30, 0, Way::CEILING, false, 0 },
+				{ 48, 98, 0, Way::CEILING, false, 0 }, { 49, 226, 0, Way::CEILING, false, 0 }, { 48, 354, 0, Way::CEILING, false, 0 }, { 47, 0, 0, Way::BELOW, false, 0 },
+				{ 51, -96, 119, Way::GROUND, false, 0 }, { 50, 32, 119, Way::GROUND, false, 0 }, { 51, 160, 119, Way::GROUND, false, 0 }, { 50, 288, 119, Way::GROUND, false, 0 },
+				{ 51, 416, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_28[] =
 			{
-				{ 42, -20, 78, Way::FIXED, true, 0 }, { 40, 90, 24, Way::FIXED, false, 0 }, { 41, 198, 18, Way::FIXED, true, 0 }, { 42, 277, 70, Way::FIXED, true, 0 },
-				{ 40, 362, 30, Way::FIXED, false, 0 }, { 43, 36, 44, Way::FIXED, false, 0 }, { 43, 250, 51, Way::FIXED, true, 30 }, { 45, 150, 12, Way::FIXED, false, 20 },
-				{ 46, 120, 91, Way::STANDS, true, 0 }, { 31, 270, 99, Way::STANDS, true, 0 }, { 47, 26, 111, Way::STANDS, true, 0 }, { 48, 0, 0, Way::ABOVE, false, 0 },
-				{ 49, -80, 0, Way::CEILING, false, 0 }, { 50, 48, 0, Way::CEILING, false, 0 }, { 49, 176, 0, Way::CEILING, false, 0 }, { 50, 304, 0, Way::CEILING, false, 0 },
-				{ 48, 0, 0, Way::BELOW, false, 0 }, { 51, 0, 119, Way::GROUND, false, 0 }, { 52, 128, 119, Way::GROUND, false, 0 }, { 51, 256, 119, Way::GROUND, false, 0 },
-				{ 52, 384, 119, Way::GROUND, false, 0 }, { 60, 24, 135, Way::GROUND, false, 0 }, { 60, 144, 135, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 },
-				{ 8, 402, 0, Way::FIXED, true, 0 }
+				{ 41, -20, 78, Way::FIXED, true, 0 }, { 39, 90, 24, Way::FIXED, false, 0 }, { 40, 198, 18, Way::FIXED, true, 0 }, { 41, 277, 70, Way::FIXED, true, 0 },
+				{ 39, 362, 30, Way::FIXED, false, 0 }, { 42, 36, 44, Way::FIXED, false, 0 }, { 42, 250, 51, Way::FIXED, true, 30 }, { 44, 150, 12, Way::FIXED, false, 20 },
+				{ 45, 298, 91, Way::STANDS, true, 0 }, { 30, 110, 99, Way::STANDS, true, 0 }, { 46, 25, 111, Way::STANDS, true, 0 }, { 47, 0, 0, Way::ABOVE, false, 0 },
+				{ 48, -80, 0, Way::CEILING, false, 0 }, { 49, 48, 0, Way::CEILING, false, 0 }, { 48, 176, 0, Way::CEILING, false, 0 }, { 49, 304, 0, Way::CEILING, false, 0 },
+				{ 47, 0, 0, Way::BELOW, false, 0 }, { 50, 0, 119, Way::GROUND, false, 0 }, { 51, 128, 119, Way::GROUND, false, 0 }, { 50, 256, 119, Way::GROUND, false, 0 },
+				{ 51, 384, 119, Way::GROUND, false, 0 }, { 59, 24, 135, Way::GROUND, false, 0 }, { 59, 144, 135, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 },
+				{ 7, 402, 0, Way::FIXED, true, 0 }
 			};
 			const Piece ROOM_29[] =
 			{
-				{ 41, -43, 24, Way::FIXED, true, 0 }, { 42, 76, 18, Way::FIXED, true, 0 }, { 40, 200, 70, Way::FIXED, true, 0 }, { 41, 294, 30, Way::FIXED, false, 0 },
-				{ 42, 371, 78, Way::FIXED, false, 0 }, { 54, 170, 58, Way::FIXED, true, 0 }, { 44, 40, 44, Way::FIXED, true, 30 }, { 46, 274, 91, Way::STANDS, false, 0 },
-				{ 31, 105, 99, Way::STANDS, true, 0 }, { 47, 374, 111, Way::STANDS, true, 0 }, { 48, 0, 0, Way::ABOVE, false, 0 }, { 50, -20, 0, Way::CEILING, false, 0 },
-				{ 49, 108, 0, Way::CEILING, false, 0 }, { 50, 236, 0, Way::CEILING, false, 0 }, { 49, 364, 0, Way::CEILING, false, 0 }, { 48, 0, 0, Way::BELOW, false, 0 },
-				{ 52, -32, 119, Way::GROUND, false, 0 }, { 51, 96, 119, Way::GROUND, false, 0 }, { 52, 224, 119, Way::GROUND, false, 0 }, { 51, 352, 119, Way::GROUND, false, 0 },
-				{ 52, 480, 119, Way::GROUND, false, 0 }, { 8, 0, 0, Way::FIXED, false, 0 }, { 53, 390, 0, Way::FIXED, true, 0 }
+				{ 40, -43, 24, Way::FIXED, true, 0 }, { 41, 76, 18, Way::FIXED, true, 0 }, { 39, 200, 70, Way::FIXED, true, 0 }, { 40, 294, 30, Way::FIXED, false, 0 },
+				{ 41, 371, 78, Way::FIXED, false, 0 }, { 53, 170, 58, Way::FIXED, true, 0 }, { 43, 40, 44, Way::FIXED, true, 30 }, { 45, 88, 91, Way::STANDS, false, 0 },
+				{ 30, 268, 99, Way::STANDS, true, 0 }, { 46, 375, 111, Way::STANDS, true, 0 }, { 47, 0, 0, Way::ABOVE, false, 0 }, { 49, -20, 0, Way::CEILING, false, 0 },
+				{ 48, 108, 0, Way::CEILING, false, 0 }, { 49, 236, 0, Way::CEILING, false, 0 }, { 48, 364, 0, Way::CEILING, false, 0 }, { 47, 0, 0, Way::BELOW, false, 0 },
+				{ 51, -32, 119, Way::GROUND, false, 0 }, { 50, 96, 119, Way::GROUND, false, 0 }, { 51, 224, 119, Way::GROUND, false, 0 }, { 50, 352, 119, Way::GROUND, false, 0 },
+				{ 51, 480, 119, Way::GROUND, false, 0 }, { 7, 0, 0, Way::FIXED, false, 0 }, { 52, 390, 0, Way::FIXED, true, 0 }
 			};
 
 			struct Scene { uint32 mBack; const Piece* mPieces; size_t mCount; };

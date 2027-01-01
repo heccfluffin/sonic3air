@@ -67,6 +67,7 @@ namespace n3ds
 				DrawerTexture mInspector[4];
 				DrawerTexture mOutfit[4];
 				DrawerTexture mThings[6];
+				DrawerTexture mFolders[2], mFly[3], mCoins[3], mCup, mPot;
 				bool mHasInspector = false;
 				int mThingsOfForm = -1;
 			};
@@ -170,6 +171,7 @@ namespace n3ds
 					{
 						case Kind::SHRED:	gearsounds::play(Sound::BUZZ);		break;
 						case Kind::HIDE:	gearsounds::play(Sound::BUY);		break;
+						case Kind::PAY:		gearsounds::play(Sound::BUY);		break;
 						case Kind::SIGN:	gearsounds::play(Sound::TAP);		break;
 						default:			gearsounds::play(Sound::COUNT);		break;
 					}
@@ -315,6 +317,15 @@ namespace n3ds
 					setTexture(pictures.mGold, taxart::GOLD);
 					setTexture(pictures.mStamp, taxart::STAMP);
 					setTexture(pictures.mShredder, taxart::SHREDDER);
+					for (int k = 0; k < 2; ++k)
+						setTexture(pictures.mFolders[k], taxart::FOLDER + k);
+					for (int k = 0; k < 3; ++k)
+					{
+						setTexture(pictures.mFly[k], taxart::FLY + k);
+						setTexture(pictures.mCoins[k], taxart::COIN + k);
+					}
+					setTexture(pictures.mCup, taxart::CUP);
+					setTexture(pictures.mPot, taxart::POT);
 					// A complete stranger. Two frames calm, two with his mustache flaring
 					pictures.mHasInspector = true;
 					for (int k = 0; k < 4; ++k)
@@ -328,14 +339,15 @@ namespace n3ds
 				}
 				Pictures& pictures = *gShow.mPictures;
 				const Office& office = gShow.mOffice;
-				if (office.mKind == Kind::SORT && pictures.mThingsOfForm != office.mForm)
+				if ((office.mKind == Kind::SORT || office.mKind == Kind::BALANCE) && pictures.mThingsOfForm != office.mForm)
 				{
 					pictures.mThingsOfForm = office.mForm;
-					for (size_t k = 0; k < office.mThings.size() && k < 6; ++k)
+					const bool isPile = (office.mKind == Kind::BALANCE);
+					for (size_t k = 0; k < (isPile ? office.mPile.size() : office.mThings.size()) && k < 6; ++k)
 					{
 						Bitmap& bitmap = pictures.mThings[k].accessBitmap();
 						bitmap.create(flickbook::ITEM_SIZE, flickbook::ITEM_SIZE, 0);
-						const int item = flickbook::findItem(office.mThings[k].mName);
+						const int item = flickbook::findItem(isPile ? office.mPile[k] : office.mThings[k].mName);
 						if (item >= 0)
 							flickbook::paintItem(reinterpret_cast<uint32_t*>(bitmap.getData()), item);
 						pictures.mThings[k].bitmapUpdated();
@@ -606,6 +618,137 @@ namespace n3ds
 				drawer.printText(getInkFont(), Recti(x, y + 84, 200, 12), "NEXT: " + std::string(DESKS[clamp(office.mDone, 0, 7)]), 5, INK);
 			}
 
+			void renderPile(Drawer& drawer, const Office& office, int x, int y)
+			{
+				const int down = y + 108;
+				const bool fell = (office.mPhase == Phase::RESULT && !office.mWasSolved && std::fabs(office.mTilt) >= 1.0f);
+				const float side = (office.mTilt < 0.0f) ? -1.0f : 1.0f;
+				drawBox(drawer, Recti(x + 72, down, 56, 6), Color(0.28f, 0.16f, 0.0f), Color(0.98f, 0.72f, 0.10f));
+				for (int k = 0; k < (int)office.mPile.size(); ++k)
+				{
+					const float up = (float)k * 20.0f;
+					float atX = (float)x + 100.0f + std::sin(office.mTilt * 0.85f) * (up + 8.0f) * 1.1f;
+					float atY = (float)down - 23.0f - up * std::cos(office.mTilt * 0.85f);
+					if (fell)
+					{
+						// All over the place
+						const float ticks = (float)std::min(office.mPhaseTicks, 26);
+						atX += side * ticks * (0.5f + (float)k * 0.5f);
+						atY = std::min(atY + ticks * ticks * 0.16f, (float)down - 17.0f);
+					}
+					drawPictureAt(drawer, gShow.mPictures->mThings[k], atX - 12.0f, atY, 0.72f);
+				}
+				// Which way it leans
+				const bool isClose = (std::fabs(office.mTilt) > 0.55f);
+				drawArrow(drawer, LEFT, x + 20, y + 66, 15, (office.mTilt > 0.08f) ? (isClose ? Color(1.0f, 0.25f, 0.12f) : Color(1.0f, 0.55f, 0.10f)) : Color(0.80f, 0.80f, 0.92f), INK);
+				drawArrow(drawer, RIGHT, x + 180, y + 66, 15, (office.mTilt < -0.08f) ? (isClose ? Color(1.0f, 0.25f, 0.12f) : Color(1.0f, 0.55f, 0.10f)) : Color(0.80f, 0.80f, 0.92f), INK);
+				for (int k = 0; k < office.mNeeded; ++k)
+					drawBox(drawer, Recti(x + 10 + k * 9, y + 20, 7, 7), INK, (k < office.mDone) ? Color(0.35f, 0.90f, 0.40f) : Color(0.94f, 0.94f, 1.0f));
+			}
+
+			void renderFly(Drawer& drawer, const Office& office, int x, int y)
+			{
+				static const Vec2i PLACES[4] = { Vec2i(36, 66), Vec2i(164, 66), Vec2i(100, 36), Vec2i(100, 97) };
+				const int shake = (office.mShake > 0) ? (((office.mShake / 2) & 1) ? 2 : -2) : 0;
+				for (int k = 0; k < 4; ++k)
+				{
+					const bool isMissed = (office.mHitTicks < 18 && !office.mWasHit && office.mHitAt == k);
+					drawBox(drawer, Recti(x + PLACES[k].x - 21 + (isMissed ? shake : 0), y + PLACES[k].y - 15, 42, 30), isMissed ? RED_INK : Color(0.62f, 0.62f, 0.82f), isMissed ? Color(1.0f, 0.72f, 0.72f) : Color(0.94f, 0.94f, 1.0f));
+					drawArrow(drawer, k, x + PLACES[k].x, y + PLACES[k].y, 15, Color(0.78f, 0.78f, 0.92f), NO_EDGE);
+				}
+				drawer.printText(getInkFont(), Recti(x + 70, y + 61, 60, 10), std::to_string(office.mDone) + " OF " + std::to_string(office.mNeeded), 5, INK);
+				if (office.mHitTicks < 22 && office.mWasHit)
+					drawPictureAt(drawer, gShow.mPictures->mFly[2], (float)(x + PLACES[office.mHitAt].x - 16), (float)(y + PLACES[office.mHitAt].y - 14));
+				if (office.mPhase == Phase::RESULT && office.mWasSolved)
+					return;
+				const float way = saturate((float)office.mFlyTicks / (float)FLY_TICKS);
+				const Vec2i& from = PLACES[office.mFlyBefore];
+				const Vec2i& to = PLACES[office.mFly];
+				const float atX = (float)from.x + (float)(to.x - from.x) * way + ((way < 1.0f) ? 0.0f : std::sin((float)office.mTicks * 0.9f));
+				const float atY = (float)from.y + (float)(to.y - from.y) * way - std::sin(way * PI_FLOAT) * 16.0f;
+				drawPictureAt(drawer, gShow.mPictures->mFly[(office.mTicks / 2) & 1], (float)x + atX - 16.0f, (float)y + atY - 14.0f);
+			}
+
+			void renderCoins(Drawer& drawer, const Office& office, int x, int y)
+			{
+				const int shake = (office.mShake > 0) ? (((office.mShake / 2) & 1) ? 2 : -2) : 0;
+				const auto box = [&](int left, const char* text, int value, const Color& color)
+				{
+					drawBox(drawer, Recti(left, y + 20, 84, 20), INK, Color(0.94f, 0.94f, 1.0f));
+					drawer.printText(getInkFont(), Recti(left + 7, y + 20, 50, 20), text, 4, INK);
+					drawer.printText(getInkFont(), Recti(left + 7, y + 20, 70, 20), std::to_string(value), 6, color);
+				};
+				box(x + 12, "HE OWES", office.mNeeded, RED_INK);
+				box(x + 104 + shake, "PAID", office.mDone, (office.mShake > 0) ? RED_INK : GREEN_INK);
+				static const int WIDE[3] = { 21, 27, 33 };
+				for (int k = 0; k < 3; ++k)
+				{
+					const int middle = x + 38 + k * 62;
+					const bool isPaid = (office.mLastCoin == COINS[k] && office.mCoinTicks < 12);
+					drawArrow(drawer, (k == 0) ? LEFT : (k == 1) ? UP : RIGHT, middle, y + 54, 13, isPaid ? Color(1.0f, 0.55f, 0.10f) : Color(0.80f, 0.80f, 0.92f), INK);
+					drawPictureAt(drawer, gShow.mPictures->mCoins[k], (float)middle - (float)WIDE[k] * 0.5f, (float)(y + 88 - WIDE[k] / 2));
+					drawer.printText(getInkFont(), Recti(middle - 20, y + 82, 39, 12), std::to_string(COINS[k]), 5, Color(0.28f, 0.10f, 0.0f));
+					if (isPaid)
+					{
+						const float way = (float)office.mCoinTicks / 12.0f;
+						drawPictureAt(drawer, gShow.mPictures->mCoins[k], (float)middle - (float)WIDE[k] * 0.5f + ((float)(x + 146) - (float)middle) * way, (float)(y + 88 - WIDE[k] / 2) - 58.0f * way, 1.0f - way * 0.5f);
+					}
+				}
+			}
+
+			void renderFolders(Drawer& drawer, const Office& office, int x, int y)
+			{
+				const bool isOver = (office.mPhase == Phase::RESULT);
+				const bool showsForm = (office.mSwapTicks < -10 && office.mSwaps > 0) || isOver;
+				const bool choosing = (office.mPhase == Phase::WORK && office.mSwaps == 0);
+				const float way = (office.mSwaps == 0 || office.mSwapTicks < 0) ? 1.0f : saturate((float)office.mSwapTicks / (float)SWAP_TICKS);
+				for (int pass = 0; pass < 2; ++pass)
+				{
+					for (int k = 0; k < 3; ++k)
+					{
+						const int from = office.mPlacesBefore[k], to = office.mPlaces[k];
+						const bool inFront = (to >= from);			// One passes in front, the other one behind
+						if (inFront != (pass == 1))
+							continue;
+						const float atX = (float)x + 12.0f + 63.0f * ((float)from + (float)(to - from) * way);
+						const float atY = (float)y + 52.0f + ((to == from) ? 0.0f : std::sin(way * PI_FLOAT) * (inFront ? 14.0f : -14.0f));
+						if (isOver && office.mPicked == k)
+							drawBox(drawer, Recti(roundToInt(atX) - 5, roundToInt(atY) + 5, 60, 46), office.mWasSolved ? GREEN_INK : RED_INK, office.mWasSolved ? Color(0.72f, 1.0f, 0.72f) : Color(1.0f, 0.72f, 0.72f), 2);
+						drawPictureAt(drawer, gShow.mPictures->mFolders[(showsForm && k == (int)office.mRoute[0]) ? 1 : 0], atX, atY);
+					}
+				}
+				for (int k = 0; k < 3 && choosing; ++k)
+					drawArrow(drawer, (k == 0) ? LEFT : (k == 1) ? UP : RIGHT, x + 37 + k * 63, y + 40 + ((office.mTicks / 8) & 1), 15, Color(1.0f, 0.55f, 0.10f), INK);
+			}
+
+			void renderCoffee(Drawer& drawer, const Office& office, int x, int y)
+			{
+				static const int INSIDE = 54;
+				const int cupX = x + 60, cupY = y + 54, floor = cupY + 56;
+				const int level = roundToInt(office.mLevel * (float)INSIDE), line = floor - roundToInt(office.mLine * (float)INSIDE), reach = roundToInt(LINE_REACH * (float)INSIDE);
+				drawer.drawRect(Recti(cupX + 4, cupY, 47, 56), Color(0.90f, 0.95f, 1.0f));
+				drawer.drawRect(Recti(cupX + 4, line - reach, 47, reach * 2 + 1), Color(0.72f, 1.0f, 0.72f));
+				const bool pours = (office.mPhase == Phase::WORK && office.mPourTicks == 0);
+				if (pours)
+				{
+					const int sway = (office.mTicks / 3) & 1;
+					drawer.drawRect(Recti(cupX + 33 + sway, y + 40, 5, floor - level - y - 40), Color(0.42f, 0.20f, 0.04f));
+					drawer.drawRect(Recti(cupX + 34 + sway, y + 40, 2, floor - level - y - 40), Color(0.72f, 0.42f, 0.14f));
+				}
+				if (level > 0)
+				{
+					drawer.drawRect(Recti(cupX + 4, floor - level, 47, level), Color(0.34f, 0.15f, 0.03f));
+					drawer.drawRect(Recti(cupX + 7, floor - level, 6, level), Color(0.50f, 0.25f, 0.06f));
+					drawer.drawRect(Recti(cupX + 40, floor - level, 11, level), Color(0.22f, 0.08f, 0.02f));
+					drawer.drawRect(Recti(cupX + 4, floor - level, 47, 2), Color(0.85f, 0.62f, 0.32f));
+				}
+				drawPictureAt(drawer, gShow.mPictures->mCup, (float)cupX, (float)cupY);
+				drawer.drawRect(Recti(cupX - 4, line, 59, 1), RED_INK);
+				drawArrow(drawer, RIGHT, cupX - 10, line, 9, RED_INK, NO_EDGE);
+				drawPictureAt(drawer, gShow.mPictures->mPot, (float)(cupX + 32), (float)(y + 15 - (pours ? 0 : 4)));
+				drawer.printText(getInkFont(), Recti(x + 8, y + 22, 60, 10), "CUP " + std::to_string(std::min(office.mDone + 1, office.mNeeded)) + " OF " + std::to_string(office.mNeeded), 1, INK);
+			}
+
 			void renderForm(Drawer& drawer, const Office& office, int middle, int down)
 			{
 				const float ticks = (float)office.mPhaseTicks;
@@ -629,6 +772,11 @@ namespace n3ds
 					case Kind::SHRED:		renderShredder(drawer, office, x, y);		break;
 					case Kind::HIDE:		renderInspector(drawer, office, middle, down);	break;
 					case Kind::ROUTE:		renderRoute(drawer, office, x, y);			break;
+					case Kind::BALANCE:		renderPile(drawer, office, x, y);			break;
+					case Kind::SWAT:		renderFly(drawer, office, x, y);			break;
+					case Kind::PAY:			renderCoins(drawer, office, x, y);			break;
+					case Kind::FOLLOW:		renderFolders(drawer, office, x, y);		break;
+					case Kind::POUR:		renderCoffee(drawer, office, x, y);			break;
 					default:				break;
 				}
 
@@ -773,12 +921,12 @@ namespace n3ds
 
 			if (office.mPhase == Phase::HELLO)
 			{
-				if (office.mPhaseTicks == 12)
-					say(getLine(Talk::HELLO, 0), 74, props::WAWARIO_CLERK3);
-				else if (office.mPhaseTicks == 90)
-					say(getLine(Talk::HELLO, 1), 76, props::WAWARIO_CLERK2);
-				else if (office.mPhaseTicks == 170)
-					say(getLine(Talk::HELLO, 2), 76, props::WAWARIO_CLERK1);
+				if (office.mPhaseTicks == 6)
+					say(getLine(Talk::HELLO, 0), 56, props::WAWARIO_CLERK3);
+				else if (office.mPhaseTicks == 64)
+					say(getLine(Talk::HELLO, 1), 64, props::WAWARIO_CLERK2);
+				else if (office.mPhaseTicks == 130)
+					say(getLine(Talk::HELLO, 2), 84, props::WAWARIO_CLERK1);
 			}
 			else if (office.mPhase == Phase::TALLY)
 			{

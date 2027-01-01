@@ -28,7 +28,7 @@ namespace n3ds
 			int mMedalLevel = 1;
 			int mBadniks = 0;				// Kinds that were caught
 			uint32_t mEmeralds = 0;			// Won in Chaos Challenges, for a save
-			bool mKnowsWawario = false;		// Met him in Eggspionage, and that opens a prank
+			bool mKnowsWawario = false;		// Met him in Eggspionage, or beat him, and that opens a prank
 		};
 
 		struct News
@@ -48,6 +48,11 @@ namespace n3ds
 			bool onSparkFound(uint32_t date);
 			inline uint32_t getSparks() const	{ return mSparks; }		// How often
 
+			// Wawario took over a boss, and lost. Takes zone and act, as on the title card; true if that's the first time in this zone
+			bool onWawarioBeaten(uint16_t zoneAct);
+			inline uint32_t getWawarioWins() const	{ return mWins; }	// A bit for each zone
+			bool hasPrank(int prank) const;			// Most of his pranks have to be won from him
+
 			std::string toText() const;
 			void fromText(const std::string& text);
 
@@ -62,11 +67,18 @@ namespace n3ds
 			bool mKnowsWawario = false;
 			uint32_t mSparks = 0;
 			uint32_t mSparkDate = 0;
+			uint32_t mWins = 0;				// Against Wawario, in the last fight of a zone
+			uint32_t mWinsTold = 0;
 		};
 
 		bool take(News& outNews);			// For this player; main thread only
 		bool onSparkFound();
 		uint32_t getSparks();
+
+		bool onWawarioBeaten(uint16_t zoneAct);
+		bool knowsWawario();				// Whoever hasn't met him has no idea that he exists
+		bool hasPrank(int prank);
+		const char* getPrankPlace(int prank);	// Where he has to be beaten for it, or a null pointer
 	}
 }
 

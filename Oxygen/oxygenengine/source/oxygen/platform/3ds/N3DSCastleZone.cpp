@@ -34,18 +34,15 @@ namespace n3ds
 			const uint16_t YARD_COLORS[16] = { 0x000, 0xeee, 0xecc, 0xe8a, 0xa46, 0x824, 0x402, 0x624, 0x202, 0x4ee, 0x0ae, 0x04a, 0x4ea, 0x4a4, 0x462, 0x22c };
 			const uint16_t DARK_YARD_COLORS[16] = { 0x000, 0xc88, 0xa68, 0x846, 0x624, 0x412, 0x200, 0x412, 0x202, 0x28c, 0x048, 0x024, 0x484, 0x262, 0x240, 0x206 };
 			// White, pale gold, gold, brass, dark brass, two greys of the walls, the outline, two darker ones, two reds, what glows, two steels
-			const uint16_t TOWER_COLORS[16] = { 0x000, 0xeee, 0xaee, 0x2ce, 0x06a, 0x024, 0x646, 0x424, 0x202, 0x424, 0x202, 0x22e, 0x006, 0xee6, 0xcaa, 0x866 };
-			const uint16_t DARK_TOWER_COLORS[16] = { 0x000, 0xaac, 0x48a, 0x048, 0x024, 0x002, 0x424, 0x202, 0x202, 0x202, 0x202, 0x006, 0x002, 0xa82, 0x866, 0x422 };
+			const uint16_t TOWER_COLORS[16] = { 0x000, 0xeee, 0xaee, 0x2ce, 0x06a, 0x024, 0x646, 0x424, 0x202, 0xa88, 0x202, 0x22e, 0x006, 0xee6, 0xcaa, 0x866 };
+			const uint16_t DARK_TOWER_COLORS[16] = { 0x000, 0xaac, 0x48a, 0x048, 0x024, 0x002, 0x424, 0x202, 0x202, 0x644, 0x202, 0x006, 0x002, 0xa82, 0x866, 0x422 };
 
 			const int TEXTURE = 64;
 
-			int getGrass(int x)
-			{
-				static const int8_t GRASS[32] = { 4, 6, 9, 6, 4, 3, 5, 7, 5, 3, 4, 6, 8, 10, 7, 4, 5, 4, 6, 8, 5, 3, 4, 5, 3, 5, 7, 9, 6, 4, 5, 3 };
-				return GRASS[x & 31];
-			}
-
-			const int TRIM = 14;			// The light stones along the edge
+			const int8_t GRASS[32] = { 9, 10, 10, 11, 11, 12, 12, 11, 11, 10, 10, 9, 9, 8, 9, 9, 10, 11, 11, 12, 13, 12, 12, 11, 10, 10, 9, 9, 8, 8, 8, 9 };
+			const int8_t TIPS[32] = { 1, 3, 0, 2, 4, 0, 1, 3, 1, 0, 3, 1, 0, 2, 4, 1, 0, 2, 3, 0, 1, 3, 0, 2, 4, 1, 0, 3, 1, 0, 3, 2 };
+			const int8_t BLADES[32] = { 2, 3, 0, 1, 3, 2, 0, 3, 1, 2, 0, 3, 2, 0, 1, 3, 0, 2, 3, 1, 0, 3, 2, 1, 0, 3, 0, 2, 3, 0, 1, 0 };
+			const int BAND = 24;			// So far down goes what follows the surface
 			const int RAIL = 13;			// The tower's edge: a rail with teeth
 
 			// His moustache, carved into the stone. L is where the light falls, M the stone, D its lower side, K the cut around it
@@ -65,170 +62,225 @@ namespace n3ds
 				".....KK........KK.....",
 			};
 
-			// A block of 32 pixels, cut like a gem: four sides, each with a light of its own, and a flat top
-			uint8_t getCutBlock(int x, int y, bool isWorn)
+			// How the yard's stones lie: a mosaic of several sizes, in blocks of 16 pixels. It goes on over the edges, so no seam runs through
+			const Stone STONES[7] = { { 0, 0, 2, 2 }, { 2, 1, 2, 2 }, { 2, 3, 1, 2 }, { 3, 0, 1, 1 }, { 0, 2, 2, 1 }, { 3, 3, 2, 1 }, { 1, 3, 1, 1 } };
+			const Stone FEWER_STONES[4] = { { 0, 0, 2, 2 }, { 0, 2, 2, 1 }, { 0, 3, 1, 1 }, { 1, 3, 1, 1 } };
+			const Stone FEWEST_STONES[3] = { { 0, 0, 2, 1 }, { 0, 1, 1, 1 }, { 1, 1, 1, 1 } };
+
+			const Stone PLATE = { 0, 0, 4, 4 };
+
+			float getNoise(float x, float y, int seed)
 			{
-				if (x == 31 || y == 31)
-					return 8;
-				if (x == 0 || y == 0)
-					return (x + y < 26) ? 2 : 3;
-				if (x == 30 || y == 30)
-					return 6;
-				if (x <= 2 || y <= 2)
-					return 4;
-				if (x >= 28 || y >= 28)
-					return 7;
-				if (x == 3 || y == 3 || x == 27 || y == 27)
-					return 6;
-				const int dx = x - 15, dy = y - 15;
-				const int across = std::abs(dx), down = std::abs(dy);
-				if (across <= 4 && down <= 4)
+				const auto at = [&](int px, int py)
 				{
-					if (across == 4 || down == 4)
-						return (dx + dy < 0) ? 2 : 5;
-					return (dx + dy < -2) ? 3 : 4;
-				}
-				if (isWorn && dx > 3 && dy > 1 && std::abs(dx - dy - 3 - ((dy >> 1) & 1)) <= 0)
-					return 8;
-				if (across == down)
-					return (dx < 0 && dy < 0) ? 1 : (dx > 0 && dy > 0) ? 8 : (dy < 0) ? 3 : 5;
-				const bool isDotted = ((x + y) & 1) != 0;
-				if (down > across)
-					return (dy < 0) ? ((down > 10) ? (isDotted ? 3 : 2) : 3) : ((down > 9) ? 6 : (down > 7) ? (isDotted ? 6 : 7) : 7);
-				return (dx < 0) ? ((across > 10 && isDotted) ? 3 : 4) : ((across > 10) ? (isDotted ? 7 : 5) : 5);
+					uint32_t value = (uint32_t)(px * 374761393) + (uint32_t)(py * 668265263) + (uint32_t)(seed * 974634777);
+					value = (value ^ (value >> 13)) * 1274126177u;
+					return (float)((value ^ (value >> 16)) & 255) / 255.0f;
+				};
+				const int left = (int)std::floor(x), top = (int)std::floor(y);
+				float u = x - (float)left, v = y - (float)top;
+				u = u * u * (3.0f - 2.0f * u);
+				v = v * v * (3.0f - 2.0f * v);
+				return (at(left, top) * (1.0f - u) + at(left + 1, top) * u) * (1.0f - v) + (at(left, top + 1) * (1.0f - u) + at(left + 1, top + 1) * u) * v;
 			}
 
-			// And one with the moustache in it
-			uint8_t getCarvedBlock(int x, int y)
+			// The height of roughly hewn stone: ridges that run down to the left
+			float getRough(int x, int y, int seed)
 			{
-				if (x == 31 || y == 31)
-					return 8;
-				if (x == 0 || y == 0)
-					return (x + y < 26) ? 2 : 3;
-				if (x == 30 || y == 30)
-					return 6;
-				if (x <= 3 || y <= 3)
-					return (x == 3 || y == 3) ? 5 : 4;
-				if (x >= 27 || y >= 27)
-					return (x == 27 || y == 27) ? 4 : 5;
-				if (x == 4 || y == 4)
-					return 8;				// The rim's shadow
-				const int across = x - 5, down = y - 10;
-				if (across >= 0 && across < 22 && down >= 0 && down < 12)
-				{
-					switch (CARVED[down][across])
-					{
-						case 'L':  return 2;
-						case 'M':  return (down < 5) ? 3 : 4;
-						case 'D':  return 5;
-						case 'K':  return 8;
-						default:  break;
-					}
-				}
-				return (y <= 6 || (y <= 8 && ((x + y) & 1) != 0)) ? 6 : 7;
+				const float along = (float)(x - y) * 0.7f, across = (float)(x + y) * 0.7f;
+				const float bent = along + 2.2f * getNoise(across / 6.0f + 20.0f, 4.0f, seed + 9);
+				return getNoise(bent / 3.2f + 40.0f, across / 15.0f + 40.0f, seed) + 0.5f * getNoise(bent / 7.0f + 90.0f, across / 10.0f + 90.0f, seed + 7);
 			}
 
-			// Two kinds of big blocks, and a course of flat bricks between them
-			std::vector<uint8_t> paintBricks()
+			// One stone. The corner of some has come off, there it's smooth and dark
+			uint8_t getStoneColor(int x, int y, int width, int height, int kind, int seed)
 			{
-				std::vector<uint8_t> result((size_t)(TEXTURE * TEXTURE));
+				// Light, its highlight, its shade, and a deep one: pale stone, violet stone, and the one with gold in it
+				static const uint8_t SHADES[3][4] = { { 2, 1, 3, 4 }, { 4, 3, 5, 7 }, { 11, 10, 6, 8 } };
+				const uint8_t (&shades)[4] = SHADES[kind];
+				const int right = width - 1 - x, bottom = height - 1 - y;
+				if (right == 0 || bottom == 0)
+					return 8;
+				if ((x == 0 && y == 0) || (right == 1 && bottom == 1))
+					return shades[2];
+				if (right == 1 || bottom == 1)
+					return shades[3];
+				if (x == 0 || y == 0)
+					return (getNoise((float)(x + y) * 0.35f, 3.0f, seed) < 0.28f) ? shades[0] : shades[1];
+				if (width >= 32 || height >= 32)
+				{
+					const float wobble = getNoise((float)(x - y) * 0.30f + 50.0f, 8.0f, seed + 3) * 5.0f;
+					const float cut = (float)(right * 10 + bottom * 13) * 0.1f + wobble - (float)std::min(width, height) * ((width == height) ? 0.72f : 0.95f);
+					if (cut < 0.0f)
+						return (cut > -1.3f) ? shades[1] : (cut > -2.4f) ? 8 : (kind == 0) ? ((right <= 3 || bottom <= 3) ? 4 : 5) : ((right <= 3 || bottom <= 3) ? 5 : 6);
+				}
+				const float slope = getRough(x + 1, y + 1, seed) - getRough(x - 1, y - 1, seed);
+				if (slope > 0.19f)
+					return shades[1];
+				return (slope > -0.15f) ? shades[0] : (slope > -0.28f) ? shades[2] : shades[3];
+			}
+
+			// Twice: the second time, his moustache is carved into the widest stone
+			std::vector<uint8_t> paintStones(int simple)
+			{
+				static const uint8_t KINDS[7] = { 0, 1, 2, 1, 1, 0, 0 };
+				std::vector<uint8_t> result((size_t)(TEXTURE * TEXTURE * 2));
+				int num = 0, size = 0;
+				const Stone* stones = getStones(false, simple, num, size);
 				for (int y = 0; y < TEXTURE; ++y)
 				{
 					for (int x = 0; x < TEXTURE; ++x)
 					{
-						uint8_t pixel;
-						if (y < 32)
+						for (int k = 0; k < num; ++k)
 						{
-							pixel = (x < 32) ? getCutBlock(x, y, false) : getCarvedBlock(x - 32, y);
-						}
-						else
-						{
-							const int row = (y - 32) / 16, down = y % 16;
-							const int moved = (x + row * 16) & (TEXTURE - 1);
-							const int brick = moved / 32, width = 32;
-							const int across = moved % 32, right = width - 1 - across;
-							const bool isGold = (brick == 1 && row == 0);
-							const bool isDeep = (brick != row);
-							if (down == 15 || right == 0)
-								pixel = 8;
-							else if (down == 0 || across == 0)
-								pixel = (across < width / 2 && down < 8) ? 2 : 3;
-							else if (down == 14 || right == 1)
-								pixel = 6;
-							else if (down == 1 || across == 1)
-								pixel = 4;
-							else if (down >= 12 || right <= 3)
-								pixel = (down == 12 || right == 3) ? (((x + y) & 1) ? 5 : 7) : 7;
-							else
-								pixel = isDeep ? 5 : (down <= 4 && across < width - 7) ? ((down == 4 && ((x + y) & 1)) ? 5 : 4) : 5;
-							// Chips of the chisel
-							if (!isGold && right > 4 && across > 3 && ((down == 6 && ((across + row * 3) % 11) < 3) || (down == 10 && ((across + 5) % 9) < 2)))
-								pixel = 7;
-							if (!isGold && right > 4 && across > 3 && down == 7 && ((across + row * 3) % 11) < 2)
-								pixel = 4;
-							if (isGold)
+							const int width = stones[k].mWidth * 16, height = stones[k].mHeight * 16;
+							const int across = (x - stones[k].mX * 16 + TEXTURE) % size, down = (y - stones[k].mY * 16 + TEXTURE) % ((simple == 2) ? TEXTURE : size);
+							if (across >= width || down >= height)
+								continue;
+							uint8_t pixel = getStoneColor(across, down, width, height, (simple >= 2) ? ((k == 2) ? 2 : (k & 1)) : KINDS[k], k * 5 + 11);
+							result[(size_t)(y * TEXTURE + x)] = pixel;
+							if (k == 1 && simple < 2)
 							{
-								const int side = across - 15, height = down - 7;
-								const int away = std::abs(side) + std::abs(height);
-								if (away <= 5)
-									pixel = (away == 5) ? 8 : (side + height < -2) ? ((away <= 3) ? 1 : 9) : (side < 0 || height < 0) ? ((side + height < 0) ? 9 : 10) : (side + height > 2) ? 11 : 10;
+								const int column = across - 5, row = down - 9;
+								if (across == 2 || down == 2 || across == 28 || down == 28)
+									pixel = (across >= 2 && down >= 2 && across <= 28 && down <= 28) ? ((across == 2 || down == 2) ? 8 : 3) : pixel;
+								else if (across > 2 && down > 2 && across < 28 && down < 28)
+								{
+									const char letter = (column >= 0 && column < 22 && row >= 0 && row < 12) ? CARVED[row][column] : '.';
+									pixel = (letter == 'L') ? 1 : (letter == 'M') ? ((row < 5) ? 2 : 3) : (letter == 'D') ? 4 : (letter == 'K') ? 8 : (down < 6 || across < 5) ? 6 : 7;
+								}
 							}
+							result[(size_t)((y + TEXTURE) * TEXTURE + x)] = pixel;
+							break;
 						}
-						result[(size_t)(y * TEXTURE + x)] = pixel;
 					}
 				}
 				return result;
 			}
 
-			// Dark stone, and in front of it, wheels that reach into each other
-			std::vector<uint8_t> paintClockwork()
+			// A plate of steel with rivets and a pipe of brass all around, and then the same with a window to the works behind it
+			std::vector<uint8_t> paintPlates(int simple)
 			{
-				std::vector<uint8_t> result((size_t)(TEXTURE * TEXTURE));
+				std::vector<uint8_t> result((size_t)(TEXTURE * TEXTURE * 2));
 				struct Wheel { int mX, mY; float mRadius; int mTeeth; float mTurn; bool mIsSteel; };
-				static const Wheel WHEELS[4] = { { 46, 18, 17.0f, 12, 0.0f, true }, { 15, 48, 19.5f, 14, 0.2f, false }, { 14, 14, 9.5f, 8, 0.1f, false }, { 45, 47, 10.5f, 8, 0.3f, false } };
-				for (int y = 0; y < TEXTURE; ++y)
+				static const Wheel WHEELS[3] = { { 43, 22, 9.0f, 8, 0.2f, true }, { 27, 36, 14.5f, 11, 0.12f, false }, { 47, 46, 7.5f, 7, 0.3f, true } };
+				for (int k = 0; k < TEXTURE * TEXTURE * 2; ++k)
 				{
-					for (int x = 0; x < TEXTURE; ++x)
+					const int x = k % TEXTURE, y = (k / TEXTURE) % TEXTURE;
+					const bool hasWindow = (k >= TEXTURE * TEXTURE);
+					const int right = TEXTURE - 1 - x, bottom = TEXTURE - 1 - y;
+					const int side = std::min(std::min(x, right), std::min(y, bottom));
+					const bool isLit = (std::min(x, y) < std::min(right, bottom));
+					uint8_t pixel = 9;
+					if (side <= 1)
 					{
-						const int down = y % 16, across = (x + ((y / 16) & 1) * 16) % 32;
-						uint8_t pixel = (down == 15 || across == 31) ? 8 : (down == 0 || across == 0) ? 6 : 9;
-						for (const Wheel& wheel : WHEELS)
+						// The pipe, with a joint where four of them meet
+						const bool isAcross = (std::min(y, bottom) <= 1);
+						const int along = isAcross ? std::min(x, right) : std::min(y, bottom);
+						pixel = (side == 0) ? 3 : 4;
+						if (along < 5)
+							pixel = (along == 4) ? 8 : (side == 0) ? 1 : 3;
+					}
+					else if (side == 2)
+						pixel = (std::min(x, right) < 5 && std::min(y, bottom) < 5) ? 4 : 8;
+					else if (side <= 4)
+						pixel = isLit ? ((side == 3) ? 1 : 14) : ((side == 3) ? 7 : 6);
+					else if (side >= 7 && side <= 8 && ((side == std::min(x, right)) ? (((y - 7) % 12) <= 1) : (((x - 7) % 12) <= 1)))
+						pixel = ((x + y) & 1) ? 15 : (((side == std::min(x, right)) ? ((y - 7) % 12) : ((x - 7) % 12)) == 0 && side == 7) ? 1 : 7;		// A rivet
+					else if (side >= 11)
+					{
+						const int innerSide = side - 11;
+						if (hasWindow)
 						{
-							const int dx = ((x - wheel.mX + TEXTURE / 2 + TEXTURE) % TEXTURE) - TEXTURE / 2, dy = ((y - wheel.mY + TEXTURE / 2 + TEXTURE) % TEXTURE) - TEXTURE / 2;
-							const float distance = std::sqrt((float)(dx * dx + dy * dy));
-							const float angle = std::atan2((float)dy, (float)dx) + wheel.mTurn;
-							const float edge = (std::cos(angle * (float)wheel.mTeeth) > 0.0f) ? wheel.mRadius : (wheel.mRadius - 3.5f);
-							if (distance > edge + 1.0f)
-								continue;
-							const float share = distance / wheel.mRadius;
-							if (wheel.mRadius > 12.0f && share > 0.34f && share < 0.64f && std::cos(angle * 4.0f) < 0.45f)
-							{
-								if (std::cos(angle * 4.0f) > 0.2f || share < 0.40f || share > 0.59f)
-									pixel = 8;
-								continue;
-							}
-							const float light = (float)(-dx - dy) / std::max(distance, 1.0f);
-							const uint8_t bright = wheel.mIsSteel ? 14 : 3, middle = wheel.mIsSteel ? 15 : 4, dark = wheel.mIsSteel ? 6 : 5;
-							if (distance > edge || share < 0.12f)
-								pixel = 8;
-							else if (distance > edge - 1.6f || (share < 0.36f && share > 0.27f))
-								pixel = (light > 0.3f) ? bright : dark;
+							if (innerSide == 0)
+								pixel = isLit ? 6 : 14;
+							else if (innerSide == 1)
+								pixel = isLit ? 7 : 1;
 							else
-								pixel = (light > 0.75f) ? bright : (light > -0.6f) ? middle : dark;
+							{
+								pixel = (innerSide < 4 && isLit) ? 8 : ((y % 8) == 3 && innerSide > 4) ? 7 : 10;
+								for (const Wheel& wheel : WHEELS)
+								{
+									const int dx = x - wheel.mX, dy = y - wheel.mY;
+									const float distance = std::sqrt((float)(dx * dx + dy * dy));
+									const float turn = std::atan2((float)dy, (float)dx) + wheel.mTurn;
+									const float edge = (std::cos(turn * (float)wheel.mTeeth) > 0.0f) ? wheel.mRadius : (wheel.mRadius - 3.0f);
+									if (distance > edge + 1.0f)
+										continue;
+									const float share = distance / wheel.mRadius;
+									const float light = (float)(-dx - dy) / std::max(distance, 1.0f);
+									const uint8_t glow = wheel.mIsSteel ? 1 : 2, bright = wheel.mIsSteel ? 14 : 3, middle = wheel.mIsSteel ? 15 : 4, dark = wheel.mIsSteel ? 6 : 5;
+									if (distance > edge || (share > 0.52f && share < 0.60f))
+										pixel = 8;
+									else if (share < 0.16f)
+										pixel = (light > 0.0f) ? 11 : 12;
+									else if (distance > edge - 1.5f)
+										pixel = (light > 0.9f) ? glow : (light > -0.2f) ? bright : dark;
+									else
+										pixel = (light > 1.15f) ? glow : (light > 0.55f) ? bright : (light > -0.75f) ? middle : dark;
+								}
+							}
 						}
-						result[(size_t)(y * TEXTURE + x)] = pixel;
+						else
+						{
+							// A raised plate in the middle, and two slots to let the heat out
+							if (innerSide == 0)
+								pixel = isLit ? 14 : 6;
+							else if (innerSide == 1)
+								pixel = isLit ? 1 : 7;
+							else if (innerSide == 2 && !isLit)
+								pixel = 6;
+							else
+								pixel = (x + y < 50) ? 14 : (x + y < 78) ? 9 : 15;
+							const int slot = (y < 32) ? y : (63 - y);
+							if (x >= 21 && x <= 42 && slot >= 21 && slot <= 24 && innerSide > 4)
+								pixel = (slot == 21 || x == 21) ? 7 : (slot == 24 || x == 42) ? 14 : 8;
+						}
+					}
+					result[(size_t)k] = pixel;
+				}
+				if (simple >= 2)
+					std::copy_n(result.begin(), TEXTURE * TEXTURE, result.begin() + TEXTURE * TEXTURE);
+				if (simple >= 3)
+				{
+					// The plate is nearly the same on both sides anyway
+					for (int k = 0; k < TEXTURE * TEXTURE * 2; ++k)
+					{
+						if (k % TEXTURE >= TEXTURE / 2)
+							result[(size_t)k] = result[(size_t)(k / TEXTURE * TEXTURE + TEXTURE - 1 - k % TEXTURE)];
 					}
 				}
 				return result;
 			}
 		}
 
+		const Stone* getStones(bool isTower, int simple, int& outNumber, int& outSize)
+		{
+			if (isTower)
+			{
+				outNumber = 1;
+				outSize = TEXTURE;
+				return &PLATE;
+			}
+			outNumber = (simple >= 3) ? 3 : (simple == 2) ? 4 : 7;
+			outSize = (simple >= 2) ? 32 : 64;
+			return (simple >= 3) ? FEWEST_STONES : (simple == 2) ? FEWER_STONES : STONES;
+		}
+
+		bool isOther(int x, int y, bool isTower, int simple)
+		{
+			const int column = x >> 6, row = y >> 6;
+			if (isTower)
+				return (simple < 2 && ((column + row) & 1) != 0);
+			return (simple < 1 && ((column * 5 + row * 3) % 7) == 2);
+		}
+
 		const uint16_t* getColors(bool isTower, bool isDark)  { return isDark ? (isTower ? DARK_TOWER_COLORS : DARK_YARD_COLORS) : (isTower ? TOWER_COLORS : YARD_COLORS); }
-		std::vector<uint8_t> paintTexture(bool isTower)  { return isTower ? paintClockwork() : paintBricks(); }
+		std::vector<uint8_t> paintTexture(bool isTower, int simple)  { return isTower ? paintPlates(simple) : paintStones(simple); }
 
 		uint8_t getLandColor(int x, int y, int fromTop, int fromBottom, int fromSide, bool isLeftSide, bool isTower, int simple, const std::vector<uint8_t>& texture)
 		{
-			const uint8_t inside = texture[(size_t)((y & (TEXTURE - 1)) * TEXTURE + (x & (TEXTURE - 1)))];
+			const uint8_t inside = texture[(size_t)(((y & (TEXTURE - 1)) + (isOther(x, y, isTower, simple) ? TEXTURE : 0)) * TEXTURE + (x & (TEXTURE - 1)))];
 			if (isTower)
 			{
 				if (fromTop < RAIL)
@@ -252,35 +304,40 @@ namespace n3ds
 				return (fromTop < RAIL + 3) ? 10 : inside;
 			}
 
-			const int grass = getGrass((simple >= 2) ? (x & 15) : x);
+			// Thick grass in tufts, whose dark ends hang over the stones
+			const int column = x & 31;
+			const int grass = GRASS[column], tip = grass + TIPS[column];
 			if (fromTop < grass)
 			{
-				const int left = grass - fromTop;
-				return (fromTop == 0) ? 12 : (left == 1) ? 14 : (left == 2) ? 13 : 12;
+				if (fromTop == 0)
+					return 12;
+				const int blade = BLADES[column];
+				return (blade == 0) ? 14 : (fromTop < 3) ? 12 : (fromTop < grass / 2 + blade) ? ((blade == 3) ? 12 : 13) : (blade == 3) ? 13 : 14;
 			}
-			if (fromTop < 3 + TRIM)
+			if (fromTop < tip)
+				return 8;
+			if (fromTop < BAND)
 			{
-				// Stones with round corners, and a line of gold that he insisted on
-				const int down = fromTop - 3, across = x & 15;
-				if (fromTop == grass)
-					return 14;
-				if (down >= TRIM - 4)
-					return (down == TRIM - 1) ? 8 : (down == TRIM - 4) ? 9 : (down == TRIM - 3) ? 10 : 11;
-				if (down == TRIM - 5)
+				// Below it, a row of pale stones and a golden rope that he insisted on
+				if (fromTop >= BAND - 6)
+				{
+					const int down = fromTop - (BAND - 6), twist = (x + down) & 7;
+					if (down == 0 || down == 5)
+						return 8;
+					return (twist == 0) ? 8 : (down == 4) ? 11 : (twist < 3) ? ((down == 1) ? 1 : 9) : (twist < 6) ? 10 : 11;
+				}
+				if (column == 15 || column == 31)
 					return 8;
-				if (across == 15)
-					return 8;
-				if ((across == 0 || across == 14) && (down <= 1 || down == TRIM - 6))
-					return 8;
-				return (across <= 1 || down <= 2) ? ((across <= 5) ? 1 : 2) : (across >= 13 || down >= TRIM - 7) ? 4 : (across + down < 14) ? 2 : 3;
+				const float slope = getRough((x & 31) + 1, fromTop + 1, 5) - getRough((x & 31) - 1, fromTop - 1, 5);
+				return ((column & 15) == 0) ? 1 : ((column & 15) == 14) ? 4 : (fromTop <= tip + 1) ? 5 : (slope > 0.20f) ? 1 : (slope > -0.22f) ? 2 : 3;
 			}
 			if (fromBottom == 0 || fromSide == 0)
 				return 8;
-			if (fromBottom <= 3)
-				return (fromBottom == 3) ? 3 : (fromBottom == 2) ? 4 : 5;
-			if (fromSide <= 3)
-				return isLeftSide ? ((fromSide == 1) ? 3 : (fromSide == 2) ? 4 : 6) : (fromSide == 1) ? 5 : (fromSide == 2) ? 7 : 6;
-			return (fromTop < 3 + TRIM + 3) ? 6 : inside;
+			if (fromBottom <= 2)
+				return (fromBottom == 2) ? 5 : 6;
+			if (fromSide <= 2)
+				return isLeftSide ? ((fromSide == 1) ? 2 : 3) : (fromSide == 1) ? 6 : 5;
+			return (fromTop < BAND + 2) ? 8 : inside;
 		}
 
 		// The ones to jump through from below: planks on a chain, or a clock's hand
@@ -418,14 +475,14 @@ namespace n3ds
 		{
 			struct Shades { uint32_t mLight, mBright, mMiddle, mDark, mDeep; };
 			const uint32_t LINE = rgb(32, 0, 40);
-			const Shades GOLD = { rgb(255, 255, 224), rgb(255, 224, 64), rgb(240, 160, 0), rgb(176, 88, 0), rgb(104, 40, 0) };
+			const Shades GOLD = { rgb(238, 238, 170), rgb(238, 204, 34), rgb(238, 136, 0), rgb(170, 68, 0), rgb(102, 34, 0) };
 			const Shades STONE = { rgb(240, 224, 255), rgb(200, 168, 240), rgb(152, 104, 208), rgb(96, 56, 160), rgb(56, 24, 104) };
-			const Shades WOOD = { rgb(255, 200, 128), rgb(224, 136, 64), rgb(168, 80, 32), rgb(112, 40, 32), rgb(64, 16, 32) };
-			const Shades STEEL = { rgb(255, 255, 255), rgb(200, 208, 240), rgb(136, 144, 200), rgb(80, 80, 144), rgb(40, 32, 88) };
+			const Shades WOOD = { rgb(255, 204, 136), rgb(238, 153, 85), rgb(204, 102, 34), rgb(136, 68, 0), rgb(68, 34, 0) };
+			const Shades STEEL = { rgb(255, 255, 255), rgb(204, 204, 238), rgb(136, 136, 204), rgb(68, 68, 136), rgb(34, 34, 68) };
 			const Shades LEAF = { rgb(208, 255, 96), rgb(112, 216, 64), rgb(32, 152, 72), rgb(8, 96, 80), rgb(0, 48, 64) };
 			const Shades CLOTH = { rgb(255, 176, 176), rgb(255, 80, 88), rgb(208, 24, 56), rgb(136, 0, 48), rgb(80, 0, 40) };
 			const Shades GARLIC = { rgb(255, 255, 255), rgb(248, 240, 224), rgb(224, 200, 200), rgb(176, 136, 176), rgb(112, 72, 128) };
-			const Shades BARK = { rgb(200, 136, 192), rgb(144, 88, 152), rgb(96, 48, 112), rgb(64, 24, 80), rgb(40, 8, 56) };
+			const Shades BARK = { rgb(238, 170, 238), rgb(170, 102, 204), rgb(102, 51, 153), rgb(68, 17, 102), rgb(34, 0, 51) };
 
 			// Hard edges between the shades, like in the game
 			uint32_t pick(const Shades& shades, float light)
@@ -567,6 +624,39 @@ namespace n3ds
 				}
 			}
 			// A round tower with a pointed roof, and light in its windows
+			// Along a curve: ribs that follow it, with knots between them
+			void bark(Canvas& canvas, const float (&points)[6], float from, float to)
+			{
+				for (int k = 0; k <= 120; ++k)
+				{
+					const float t = (float)k / 120.0f, s = 1.0f - t;
+					const float x = s * s * points[0] + 2.0f * s * t * points[2] + t * t * points[4], y = s * s * points[1] + 2.0f * s * t * points[3] + t * t * points[5];
+					float alongX = s * (points[2] - points[0]) + t * (points[4] - points[2]), alongY = s * (points[3] - points[1]) + t * (points[5] - points[3]);
+					const float length = std::max(std::sqrt(alongX * alongX + alongY * alongY), 0.1f);
+					alongX /= length;
+					alongY /= length;
+					const float half = from + (to - from) * t;
+					for (float side = -half; side <= half; side += 0.5f)
+					{
+						const float share = side / half;
+						// Which side the light comes from depends on the way the curve goes
+						const float light = -(-alongY * share * 0.75f + alongX * share * 0.65f);
+						uint32_t color = (light > 0.45f) ? BARK.mBright : (light > -0.25f) ? BARK.mMiddle : BARK.mDark;
+						if (half > 3.0f)
+						{
+							const float rib = share * half / 3.2f + std::sin((float)k * 0.11f) * 0.45f;
+							const float inside = rib - std::floor(rib);
+							if (inside < 0.3f)
+								color = (light > -0.25f) ? BARK.mDark : BARK.mDeep;
+							else if (inside < 0.55f && light > 0.0f)
+								color = (light > 0.45f) ? BARK.mLight : BARK.mBright;
+						}
+						else if (light > 0.6f)
+							color = BARK.mLight;
+						canvas.set((int)std::lround(x - alongY * side), (int)std::lround(y + alongX * side), color);
+					}
+				}
+			}
 			void drawTurret(Canvas& canvas, int middle, int top, int bottom, int half, int roof, const Shades& wall, const Shades& tiles, uint32_t light)
 			{
 				column(canvas, middle, top, bottom, half, wall);
@@ -659,9 +749,12 @@ namespace n3ds
 						for (int y = 0; y < 14; ++y)
 							box(canvas, 46, 12 + y, 22 - std::abs(y - 7), 1, (y < 4) ? CLOTH.mBright : (y < 10) ? CLOTH.mMiddle : CLOTH.mDark);
 						drawTurret(canvas, 36, 86, 171, 20, 50, STONE, CLOTH, rgb(255, 224, 64));
-						for (int k = 0; k < 7; ++k)			// A door, not made for tall people
-							box(canvas, 27 + k / 3, 150 - k, 18 - (k / 3) * 2, 21 + k, (k == 0) ? WOOD.mDeep : WOOD.mMiddle);
-						box(canvas, 35, 144, 2, 27, WOOD.mDark);
+						for (int k = 0; k < 8; ++k)			// A door, not made for tall people
+							box(canvas, 25 + k / 3, 150 - k, 22 - (k / 3) * 2, 21 + k, STONE.mDeep);
+						canvas.planks(27, 148, 18, 23, 6, true, WOOD, 7);
+						canvas.planks(29, 145, 14, 4, 4, false, WOOD, 7);
+						box(canvas, 27, 152, 18, 2, GOLD.mMiddle);
+						box(canvas, 27, 165, 18, 2, GOLD.mMiddle);
 						disc(canvas, 40, 158, 2, 2, GOLD);
 						break;
 					case 9:			// Garlic, in a bed of its own
@@ -673,28 +766,51 @@ namespace n3ds
 						break;
 					case 2:			// A tree that has seen things
 						canvas.create(120, 140);
-						bend(canvas, { 58.0f, 139.0f, 40.0f, 104.0f, 62.0f, 70.0f }, 10.0f, 6.0f, BARK);
-						bend(canvas, { 60.0f, 78.0f, 72.0f, 46.0f, 48.0f, 22.0f }, 5.0f, 2.0f, BARK);
-						bend(canvas, { 56.0f, 90.0f, 88.0f, 78.0f, 98.0f, 44.0f }, 4.0f, 1.4f, BARK);
-						bend(canvas, { 52.0f, 98.0f, 22.0f, 90.0f, 16.0f, 58.0f }, 4.0f, 1.4f, BARK);
-						bend(canvas, { 92.0f, 60.0f, 108.0f, 54.0f, 110.0f, 70.0f }, 2.0f, 1.0f, BARK);
-						bend(canvas, { 20.0f, 72.0f, 4.0f, 66.0f, 6.0f, 82.0f }, 2.0f, 1.0f, BARK);
-						bend(canvas, { 50.0f, 26.0f, 34.0f, 12.0f, 26.0f, 26.0f }, 2.0f, 1.0f, BARK);
-						line(canvas, 48, 138, 38, 139, 4, BARK);
-						line(canvas, 66, 138, 76, 139, 4, BARK);
+						bark(canvas, { 20.0f, 72.0f, 4.0f, 66.0f, 6.0f, 82.0f }, 2.5f, 1.0f);
+						bark(canvas, { 92.0f, 60.0f, 108.0f, 54.0f, 110.0f, 70.0f }, 2.5f, 1.0f);
+						bark(canvas, { 50.0f, 26.0f, 34.0f, 10.0f, 26.0f, 26.0f }, 2.5f, 1.0f);
+						bark(canvas, { 52.0f, 98.0f, 22.0f, 90.0f, 16.0f, 58.0f }, 6.0f, 1.8f);
+						bark(canvas, { 56.0f, 90.0f, 88.0f, 78.0f, 98.0f, 44.0f }, 6.0f, 1.8f);
+						bark(canvas, { 60.0f, 82.0f, 72.0f, 46.0f, 48.0f, 24.0f }, 7.5f, 2.2f);
+						bark(canvas, { 54.0f, 124.0f, 42.0f, 138.0f, 30.0f, 138.0f }, 6.0f, 1.5f);
+						bark(canvas, { 58.0f, 124.0f, 72.0f, 138.0f, 86.0f, 138.0f }, 6.0f, 1.5f);
+						bark(canvas, { 56.0f, 139.0f, 44.0f, 104.0f, 62.0f, 74.0f }, 14.0f, 8.0f);
 						disc(canvas, 47, 94, 4, 5, { BARK.mDeep, BARK.mDeep, LINE, LINE, LINE });		// Two holes and a crack, that's a face
 						disc(canvas, 60, 92, 4, 5, { BARK.mDeep, BARK.mDeep, LINE, LINE, LINE });
 						bend(canvas, { 43.0f, 106.0f, 54.0f, 116.0f, 63.0f, 103.0f }, 1.6f, 1.6f, { LINE, LINE, LINE, LINE, LINE });
 						break;
 					case 11:		// A cannon with coins in it, he's not wasting those
-						canvas.create(88, 58);
-						line(canvas, 28, 34, 68, 17, 10, STEEL);
-						line(canvas, 63, 19, 70, 16, 12, STEEL);
-						disc(canvas, 73, 15, 5, 9, { LINE, LINE, STEEL.mDeep, STEEL.mDeep, STEEL.mDeep });
-						drawCoin(canvas, 74, 14);
-						disc(canvas, 22, 37, 9, 9, STEEL);
-						line(canvas, 14, 48, 52, 44, 5, WOOD);
-						drawGear(canvas, 34, 43, 14, 10, 0, GOLD);
+						canvas.create(100, 66);
+						canvas.planks(8, 50, 62, 12, 6, false, WOOD, 3);
+						for (int k = 0; k < 100 * 66; ++k)			// The barrel: bands across it, like on all that's cast. And how it looks inside
+						{
+							const float fromX = (float)(k % 100) - 24.0f, fromY = (float)(k / 100) - 40.0f;
+							const float x = fromX * 0.906f - fromY * 0.423f, y = fromX * 0.423f + fromY * 0.906f;
+							const float mouthX = (x - 64.0f) / 5.0f, mouthY = y / 14.0f, mouth = mouthX * mouthX + mouthY * mouthY;
+							if (mouth <= 1.0f)
+							{
+								canvas.set(k % 100, k / 100, (mouth > 0.6f) ? ((y < 0.0f) ? GOLD.mLight : (y < 7.0f) ? GOLD.mBright : GOLD.mMiddle) : (mouthX + mouthY < -0.3f) ? LINE : STEEL.mDeep);
+								continue;
+							}
+							if (x < -9.0f || x > 64.0f || (x < 0.0f && x * x + y * y > 110.0f))
+								continue;
+							const float half = (x < 0.0f) ? std::sqrt(110.0f - x * x) : (x > 55.0f) ? 14.0f : 10.5f + x * 0.03f;
+							if (std::abs(y) > half)
+								continue;
+							const float share = y / half;
+							const bool isBand = (x > 55.0f) || (x >= 8.0f && x < 13.0f) || (x >= 34.0f && x < 39.0f);
+							const Shades& shades = isBand ? GOLD : STEEL;
+							uint32_t color = (share < -0.72f) ? shades.mMiddle : (share < -0.45f) ? shades.mBright : (share < -0.15f) ? shades.mLight : (share < 0.1f) ? shades.mBright : (share < 0.42f) ? shades.mMiddle : (share < 0.8f) ? shades.mDark : shades.mDeep;
+							for (const float edge : { 7.0f, 13.0f, 33.0f, 39.0f, 54.0f })
+							{
+								if (x >= edge && x < edge + 1.0f)
+									color = STEEL.mDeep;
+							}
+							canvas.set(k % 100, k / 100, color);
+						}
+						drawCoin(canvas, 82, 13);
+						disc(canvas, 16, 44, 4, 4, GOLD);
+						canvas.cog(40, 49, 15, 10, 0.1f, GOLD, CLOTH);
 						break;
 					case 4:			// A lamp
 						canvas.create(36, 96);
@@ -732,7 +848,9 @@ namespace n3ds
 						canvas.create(84, 104);
 						column(canvas, 24, 60, 103, 3, WOOD);
 						column(canvas, 60, 60, 103, 3, WOOD);
-						slab(canvas, 6, 14, 72, 50, WOOD);
+						canvas.planks(6, 14, 72, 50, 10, false, WOOD, 6);
+						for (int k = 0; k < 4; ++k)
+							disc(canvas, (k & 1) ? 75 : 8, (k & 2) ? 61 : 16, 2, 2, GOLD);
 						slab(canvas, 11, 19, 62, 40, { rgb(200, 128, 255), rgb(144, 72, 216), rgb(96, 32, 160), rgb(64, 8, 112), rgb(40, 0, 72) });
 						drawMoustache(canvas, 44, 31, 4, GOLD.mDeep);
 						drawMoustache(canvas, 42, 29, 4, GOLD.mBright);
@@ -740,7 +858,7 @@ namespace n3ds
 							line(canvas, 34.0f + (float)k * 8.0f, 14, 30.0f + (float)k * 12.0f, (k == 1) ? 3.0f : 6.0f, 2.4f, GOLD);
 						break;
 				}
-				canvas.outline(LINE);
+				canvas.finish();
 				return picture;
 			}
 
@@ -756,16 +874,22 @@ namespace n3ds
 				{
 					case 0:			// A clock that's as tall as a house
 						canvas.create(76, 168);
-						slab(canvas, 14, 40, 48, 118, WOOD);
-						slab(canvas, 8, 154, 60, 13, WOOD);
-						disc(canvas, 38, 36, 31, 31, WOOD);
-						disc(canvas, 38, 36, 26, 26, GOLD);
+						canvas.planks(14, 40, 48, 118, 8, true, WOOD, 1);
+						canvas.planks(8, 154, 60, 13, 6, false, WOOD, 2);
+						slab(canvas, 11, 148, 54, 7, GOLD);
+						disc(canvas, 38, 36, 32, 32, { WOOD.mBright, WOOD.mMiddle, WOOD.mDark, WOOD.mDark, WOOD.mDeep });
+						disc(canvas, 38, 36, 27, 27, GOLD);
+						disc(canvas, 38, 36, 23, 23, { GOLD.mDeep, GOLD.mDeep, GOLD.mDark, GOLD.mMiddle, GOLD.mBright });
 						disc(canvas, 38, 36, 21, 21, GARLIC);
 						for (int k = 0; k < 12; ++k)
 							box(canvas, 37 + (int)(17.0f * std::cos((float)k * 0.5236f)), 35 + (int)(17.0f * std::sin((float)k * 0.5236f)), 3, 3, LINE);
 						line(canvas, 38, 36, 38, 22, 1.4f, { LINE, LINE, LINE, LINE, LINE });
 						line(canvas, 38, 36, 48, 42, 1.4f, { LINE, LINE, LINE, LINE, LINE });
-						box(canvas, 22, 78, 32, 70, WOOD.mDeep);
+						box(canvas, 20, 74, 36, 70, GOLD.mDark);
+						box(canvas, 20, 74, 36, 2, GOLD.mLight);
+						box(canvas, 20, 74, 2, 70, GOLD.mBright);
+						box(canvas, 23, 77, 30, 64, LINE);
+						box(canvas, 23, 77, 30, 3, WOOD.mDeep);
 						line(canvas, 38, 80, 44, 126, 1.0f, GOLD);
 						disc(canvas, 44, 130, 9, 9, GOLD);
 						break;
@@ -779,21 +903,28 @@ namespace n3ds
 						slab(canvas, 28, 134, 29, 10, STEEL);
 						column(canvas, 90, 104, 143, 5, STEEL);
 						slab(canvas, 78, 134, 25, 10, STEEL);
-						drawGear(canvas, 42, 44, 40, 16, 0.0f, GOLD);
-						drawGear(canvas, 91, 92, 28, 12, 0.13f, STEEL);
+						canvas.cog(91, 92, 29, 12, 0.13f, STEEL, CLOTH);
+						canvas.cog(42, 44, 41, 16, 0.0f, GOLD, CLOTH);
 						break;
 					case 3:			// The good stuff
 						canvas.create(84, 66);
 						drawCoins(canvas, 42, 38, 28, 16, 8);
 						for (int y = 0; y < 18; ++y)		// The lid is open
-							box(canvas, 10 + y / 5, 4 + y, 64 - (y / 5) * 2, 1, (y < 3) ? WOOD.mBright : (y > 14) ? WOOD.mDeep : WOOD.mMiddle);
+							box(canvas, 10 + y / 5, 4 + y, 64 - (y / 5) * 2, 1, (y < 3) ? WOOD.mBright : (y == 9 || y > 14) ? WOOD.mDeep : (y == 10) ? WOOD.mBright : (y == 8) ? WOOD.mDark : WOOD.mMiddle);
 						box(canvas, 14, 2, 56, 3, GOLD.mBright);
 						drawCoins(canvas, 42, 40, 28, 14, 3);
-						slab(canvas, 8, 36, 68, 29, WOOD);
+						canvas.planks(8, 38, 68, 27, 9, false, WOOD, 4);
 						box(canvas, 8, 36, 68, 4, GOLD.mBright);
 						box(canvas, 8, 40, 68, 2, GOLD.mDark);
-						box(canvas, 16, 42, 5, 23, GOLD.mMiddle);
-						box(canvas, 63, 42, 5, 23, GOLD.mMiddle);
+						for (const int band : { 14, 61 })
+						{
+							slab(canvas, band, 40, 8, 25, GOLD);
+							for (int k = 0; k < 3; ++k)
+							{
+								box(canvas, band + 3, 44 + k * 7, 2, 2, GOLD.mLight);
+								box(canvas, band + 3, 46 + k * 7, 3, 1, GOLD.mDeep);
+							}
+						}
 						slab(canvas, 35, 40, 14, 14, GOLD);
 						box(canvas, 41, 45, 3, 5, LINE);
 						break;
@@ -816,10 +947,20 @@ namespace n3ds
 					case 10:
 					case 11:		// Sand's running out. Nobody knows for what
 						canvas.create(68, 100);
+						for (const int x : { 11, 57 })
+						{
+							column(canvas, x, 9, 90, 3, WOOD);
+							disc(canvas, x, 49, 5, 6, GOLD);
+							disc(canvas, x, 14, 4, 4, GOLD);
+							disc(canvas, x, 86, 4, 4, GOLD);
+						}
 						slab(canvas, 6, 1, 56, 9, GOLD);
 						slab(canvas, 6, 90, 56, 9, GOLD);
-						column(canvas, 11, 9, 90, 2, WOOD);
-						column(canvas, 57, 9, 90, 2, WOOD);
+						for (int k = 0; k < 5; ++k)
+						{
+							box(canvas, 12 + k * 11, 4, 2, 2, GOLD.mDeep);
+							box(canvas, 12 + k * 11, 93, 2, 2, GOLD.mDeep);
+						}
 						for (int y = 9; y < 90; ++y)
 						{
 							const float share = std::fabs((float)y - 49.5f) / 40.5f;
@@ -829,7 +970,7 @@ namespace n3ds
 							{
 								const bool isEdge = (std::abs(x) >= half - 1);
 								const bool isPile = isSand || (y >= 49 && std::abs(x) <= 1) || (y >= 49 && y > 60 + std::abs(x));
-								canvas.set(34 + x, y, isEdge ? STEEL.mBright : isPile ? ((x < 0) ? GOLD.mBright : GOLD.mMiddle) : (x < -half / 3) ? rgb(168, 176, 224) : rgb(112, 112, 176));
+								canvas.set(34 + x, y, isEdge ? STEEL.mBright : isPile ? ((x < 0) ? GOLD.mBright : GOLD.mMiddle) : (x < -half / 2 && x > -half * 3 / 4) ? STEEL.mLight : (x < half / 3) ? rgb(153, 187, 238) : rgb(102, 102, 187));
 							}
 						}
 						break;
@@ -845,7 +986,7 @@ namespace n3ds
 						line(canvas, 34, 18, 36, 7, 2.6f, GOLD);
 						break;
 				}
-				canvas.outline(LINE);
+				canvas.finish();
 				return picture;
 			}
 

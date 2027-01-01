@@ -26,6 +26,8 @@ namespace n3ds
 
 		// The colors to draw him with, above and below the water line; as dark as the screen right now
 		const PaletteBase* getPalettes();				// Two of them
+		bool isSonicFromBehind(uint64 key);					// In the special stages: his pictures stay, they only need the other palette
+		const PaletteBase* getStagePalette();				// For those, in the first line of colors
 		void updatePalettes();
 
 		bool drawFrame(uint8 frame, Bitmap& outBitmap, Vec2i& outOrigin);		// For menus

@@ -47,6 +47,7 @@ namespace n3ds
 			PHONE,			// Picked up or put down
 			CAMERA,			// Click!
 			BUZZ,			// Bees
+			HONK,			// A clown's horn. Twice, of course
 			DIALING,		// Robotnik's number. Not made here: it's by celi
 			_NUM
 		};

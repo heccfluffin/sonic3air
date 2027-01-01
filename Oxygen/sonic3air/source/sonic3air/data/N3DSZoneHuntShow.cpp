@@ -197,7 +197,10 @@ namespace n3ds
 			std::vector<Kind> gKinds;
 			Actor gActors[MAX_PLAYERS];
 			int gKind = 0;					// What the player wants to be
-			Vec2i gSafe;					// Where the player last stood on the ground
+			std::vector<Vec2i> gSafe;		// Where the player stood for a while and nothing happened, the latest one last
+			int gStandFrames = 0;
+			int gSinceBack = 0;				// Frames since the last way back
+			int gElsewhere = 0;
 			bool gStartAsked = false;		// From the bottom screen
 			bool gActionAsked = false;
 			bool gWhistleAsked = false;
@@ -1198,6 +1201,36 @@ namespace n3ds
 				return newFrame && emulatorInterface.readMemory8(0xffffb005) >= 0x02;
 			}
 
+			// A way back that doesn't lead into the same trap again: a spot where somebody dies right after coming back isn't a safe one
+			bool findWayBack(int x, int y, Vec2i& outPosition)
+			{
+				if (gSinceBack < 300)
+				{
+					gSafe.erase(std::remove_if(gSafe.begin(), gSafe.end(), [&](const Vec2i& spot) { return std::abs(spot.x - x) < 64 && std::abs(spot.y - y) < 96; }), gSafe.end());
+				}
+				gSinceBack = 0;
+				if (!gSafe.empty())
+				{
+					outPosition = gSafe.back();
+					return true;
+				}
+				if (!gHasMap)
+					return false;
+				// None left, so it's somewhere else, and further away each time
+				const int distance = 160 * (1 + gElsewhere % 6);
+				++gElsewhere;
+				int best = 0x7fffffff;
+				for (const hidenav::Node& node : gMap.getNodes())
+				{
+					const int away = std::abs(node.mX - gSpot.mX) + std::abs(node.mY - gSpot.mY);
+					if (!node.mIsLevel || away < distance || away >= best)
+						continue;
+					best = away;
+					outPosition = Vec2i(node.mX, node.mY - 20);
+				}
+				return (best != 0x7fffffff);
+			}
+
 			void keepSafe()
 			{
 				// Nobody gets lost in here, and nobody drowns
@@ -1227,14 +1260,29 @@ namespace n3ds
 				const int y = emulatorInterface.readMemory16(0xffffb014);
 				const uint8 flags = emulatorInterface.readMemory8(0xffffb02a);
 				if ((flags & 0x0a) == 0 && emulatorInterface.readMemory8(0xffffb005) == 0x02 && getSolid(x, y + emulatorInterface.readMemory8(0xffffb01e) + 4) != hidenav::Solid::NO && y < area.mBottom)
-					gSafe = Vec2i(x, y);
+				{
+					if (++gStandFrames >= 30 && (gSafe.empty() || std::abs(gSafe.back().x - x) >= 48 || std::abs(gSafe.back().y - y) >= 48))
+					{
+						if (gSafe.size() >= 12)
+							gSafe.erase(gSafe.begin());
+						gSafe.push_back(Vec2i(x, y));
+					}
+				}
+				else
+				{
+					gStandFrames = 0;
+				}
+				++gSinceBack;
 				const bool isLost = (y > area.mBottom + 190 && y < area.mBottom + 0x1000);
 				const bool isHurtBadly = (emulatorInterface.readMemory8(0xffffb005) >= 0x06);
-				if ((isLost || isHurtBadly) && gSafe.x > 0)
+				Vec2i back;
+				if ((isLost || isHurtBadly) && findWayBack(x, y, back))
 				{
+					RMX_LOG_INFO("Zone hunt: back from " << x << ", " << y << " to " << back.x << ", " << back.y << ", " << (int)gSafe.size() << " safe spots");
+					gStandFrames = 0;
 					emulatorInterface.writeMemory8(0xffffb005, 0x02);
-					emulatorInterface.writeMemory16(0xffffb010, (uint16)gSafe.x);
-					emulatorInterface.writeMemory16(0xffffb014, (uint16)gSafe.y);
+					emulatorInterface.writeMemory16(0xffffb010, (uint16)back.x);
+					emulatorInterface.writeMemory16(0xffffb014, (uint16)back.y);
 					emulatorInterface.writeMemory16(0xffffb018, 0);
 					emulatorInterface.writeMemory16(0xffffb01a, 0);
 					emulatorInterface.writeMemory16(0xffffb01c, 0);
@@ -2137,7 +2185,9 @@ namespace n3ds
 			gFading = false;
 			gImageMade = false;
 			gFrames = 0;
-			gSafe = Vec2i();
+			gSafe.clear();
+			gStandFrames = gElsewhere = 0;
+			gSinceBack = 300;
 			gMessageFrames = 0;
 			gStartAsked = gActionAsked = gWhistleAsked = false;
 			gear::lendScreen(&gPage);
@@ -2159,8 +2209,8 @@ namespace n3ds
 			if (zoneAndAct != getStartZoneAct())
 				return;
 			const Place& place = gSpot;
-			if (gSafe.x > 0 && gRunning)
-				writeStart(gSafe.x, gSafe.y + 20);
+			if (!gSafe.empty() && gRunning)
+				writeStart(gSafe.back().x, gSafe.back().y + 20);
 			else
 				writeStart(place.mX, place.mY);
 		}

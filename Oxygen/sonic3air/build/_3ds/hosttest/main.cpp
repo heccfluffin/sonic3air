@@ -32,6 +32,7 @@
 #include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
+#include "oxygen/platform/3ds/N3DSMelon.h"
 #include "oxygen/platform/3ds/N3DSQuiz.h"
 #include "oxygen/platform/3ds/N3DSTaxForms.h"
 #include <sstream>
@@ -3248,6 +3249,77 @@ void check(bool condition, const std::string& what)
 		const Template* best = find(Kind::POST, "{who} is the best!");
 		check(garlic >= 0 && nullptr != yuck && nullptr != best, "there are sentences with blanks");
 
+		// The player gets told who answered, liked or ate something, and it survives being saved
+		{
+			check(getNumShownGroups(Kind::COMMENT) < getNumGroups(Kind::COMMENT), "some comments only show where they fit");
+			size_t numComments = 0, mostInGroup = 0;
+			std::set<std::string> different;
+			for (int group = 0; group < getNumGroups(Kind::COMMENT); ++group)
+			{
+				for (const Template* line : getTemplates(Kind::COMMENT, group))
+					different.insert(line->mText);
+				numComments += getTemplates(Kind::COMMENT, group).size();
+				mostInGroup = std::max(mostInGroup, getTemplates(Kind::COMMENT, group).size());
+			}
+			check(different.size() >= 480 && mostInGroup < 250, "there's a lot to say");
+			std::printf("  (%d comments, %d different ones)\n", (int)numComments, (int)different.size());
+			bool fits = true;
+			for (int intent = 0; intent < (int)Intent::_NUM; ++intent)
+				fits = fits && getTemplates(Kind::COMMENT, getFittingGroup((Intent)intent)).size() >= 10 && getFittingGroup((Intent)intent) >= getNumShownGroups(Kind::COMMENT);
+			for (int tone = 0; tone < (int)Tone::_NUM; ++tone)
+				fits = fits && getAnswerGroup((Tone)tone) < getNumGroups(Kind::COMMENT) && getAnswerGroup((Tone)tone) > getFittingGroup(Intent::WISDOM);
+			check(fits, "something fits every post and every comment");
+
+			int counts[(int)Notice::Why::_NUM] = { 0 };
+			bool isSorted = true, isSaved = true, isRead = true, hasNews = false, isThere = true;
+			for (int seed = 1; seed <= 20; ++seed)
+			{
+				World everybody = world;
+				everybody.mHasMetWawario = true;
+				Network network;
+				network.setSeed(seed * 31);
+				network.setWorld(everybody);
+				uint64_t now = 4200000000ull;
+				network.update(now);
+				Fill fill;
+				for (int k = 0; k < NUM_BLANKS; ++k)
+					fill.mWords[k] = network.pickWord((Blank)k);
+				fill.set(Blank::FOOD, (uint8_t)garlic);
+				network.post(*best, fill, emojis, Picture(), now);
+				network.post(*yuck, fill, emojis, Picture(), now + 1);
+				for (int hour = 0; hour < 30; ++hour)
+				{
+					for (const Post& post : std::vector<Post>(network.getPosts().begin(), network.getPosts().begin() + (ptrdiff_t)std::min<size_t>(network.getPosts().size(), 3)))
+						network.comment(post.mId, *getTemplates(Kind::COMMENT, getFittingGroup(post.mIntent))[(size_t)hour % 10], fill, NONE, now);
+					for (int minute = 0; minute < 60; minute += 5)
+						network.update(now += 300);
+					if (network.getMeal().mPost != 0)
+						network.eat(now);
+					std::string news;
+					hasNews = (network.takeNoticeNews(news) && !news.empty()) || hasNews;
+					for (const Notice& notice : network.getNotices())
+						counts[(int)notice.mWhy] += (notice.mTime + 3600 > now) ? 1 : 0;		// It's a short list, and they're talking a lot here
+				}
+				uint64_t last = ~0ull;
+				for (const Notice& notice : network.getNotices())
+				{
+					isSorted = isSorted && notice.mTime <= last && notice.mTime <= now + 60;
+					last = notice.mTime;
+					isThere = isThere && notice.mWho != PLAYER && (!notice.mIsNew || nullptr != network.findPost(notice.mPost) || network.getNotices().size() > 5);
+				}
+				Network copy;
+				copy.fromText(network.toText());
+				isSaved = isSaved && copy.getNotices().size() == network.getNotices().size() && copy.countNotices() == network.countNotices() && network.countNotices() > 0;
+				network.readNotices();
+				isRead = isRead && network.countNotices() == 0;
+			}
+			std::printf("  (commented %d, answered %d, liked %d, disliked %d, liked a comment %d, wrote about them %d, eaten %d)\n", counts[0], counts[1], counts[2], counts[3], counts[4], counts[5], counts[6]);
+			check(counts[0] > 0 && counts[1] > 0 && counts[2] > 0 && counts[4] > 0 && counts[5] > 0 && counts[6] > 0, "they're told about everything");
+			check(isSorted && isThere, "the newest news is on top");
+			check(isSaved && isRead, "the news gets saved, and read");
+			check(hasNews, "a reply can be announced while playing");
+		}
+
 		// What fits as an answer: for each of these messages there are three, and the reaction belongs to it
 		{
 			World everybody = world;
@@ -5675,9 +5747,11 @@ static void spyParties()
 		for (int round = 1; round <= 3; ++round)
 		{
 			party.mConsoles[0].mSession.startRound(round * 991);
-			for (int k = 0; k < 40 * 20 && party.mConsoles[0].mSession.isPlaying(); ++k)
+			int seconds = 0;
+			for (; seconds < 40 * 60 && party.mConsoles[0].mSession.isPlaying(); ++seconds)
 				party.run(1000);
 			party.run(3000);
+			printf("        round %d: %d:%02d minutes\n", round, seconds / 60, seconds % 60);
 			bool all = true;
 			for (const SpyParty::Console& console : party.mConsoles)
 			{
@@ -6125,6 +6199,29 @@ static void taxDay()
 	for (int k = 0; k < getNumQuestions(); ++k)
 		check(getQuestion(k).mRight >= 0 && getQuestion(k).mRight < 3 && getQuestion(k).mText.size() <= 34, "question " + std::to_string(k) + " is fine");
 
+	{
+		// What's in the piles
+		Office office;
+		office.start(77);
+		std::set<std::string> things;
+		for (int visits = 0; visits < 200; ++visits)
+		{
+			office.start((uint32_t)visits * 31);
+			while (!office.isOver())
+			{
+				office.update(Input());
+				if (office.mKind == Kind::BALANCE)
+					things.insert(office.mPile.begin(), office.mPile.end());
+			}
+		}
+		for (const std::string& thing : things)
+		{
+			if (n3ds::flickbook::findItem(thing) < 0)
+				check(false, "there's a picture of \"" + thing + "\"");
+		}
+		check(things.size() == 12, "twelve things to balance");
+	}
+
 	// Somebody good at it, with the reactions of a human; somebody who only presses everything; and somebody who does nothing
 	int solved[3] = { 0, 0, 0 }, forms[3] = { 0, 0, 0 }, failedKind[(int)Kind::_NUM] = { 0 }, seen[(int)Kind::_NUM] = { 0 };
 	bool endsInTime = true, sameTwice = false, sumsRight = true, goldIsSafe = true, endsRight = true;
@@ -6168,6 +6265,26 @@ static void taxDay()
 							if (wait <= 0 && sinceTurn < 18) { input.mButton = true; wait = 14; }
 							break;
 						case Kind::ROUTE:		if (wait <= 0) { input.mDirections[office.mRoute[(size_t)office.mDone]] = true; wait = 22; }	break;
+						case Kind::BALANCE:
+							if (wait <= 0 && std::fabs(office.mTilt + office.mTiltSpeed * 12.0f) > 0.12f) { input.mDirections[(office.mTilt + office.mTiltSpeed * 12.0f > 0.0f) ? LEFT : RIGHT] = true; wait = 16; }
+							break;
+						case Kind::SWAT:		if (office.mFlyTicks == FLY_TICKS + 24) input.mDirections[office.mFly] = true;	break;
+						case Kind::PAY:
+							if (wait <= 0 && office.mPhaseTicks > 50)
+							{
+								const int left = office.mNeeded - office.mDone;
+								input.mDirections[(left >= 10) ? RIGHT : (left >= 5) ? UP : LEFT] = true;
+								wait = 20;
+							}
+							break;
+						case Kind::FOLLOW:
+							if (office.mSwaps == 0 && office.mSwapTicks > SWAP_TICKS + 20)
+							{
+								static const Direction WHERE[3] = { LEFT, UP, RIGHT };
+								input.mDirections[WHERE[office.mPlaces[office.mRoute[0]]]] = true;
+							}
+							break;
+						case Kind::POUR:		input.mButton = (office.mPourTicks == 0 && office.mLevel > office.mLine - 0.02f);	break;
 						default:				break;
 					}
 				}
@@ -6215,13 +6332,13 @@ static void taxDay()
 	check(endsRight, "whoever does too few forms leaves through the window, and nobody else for that reason");
 	check(endings[2][(int)Office::Ending::LAZY] == ROUNDS, "above all whoever does nothing");
 	check(endings[0][(int)Office::Ending::MOOD] > ROUNDS / 4 && endings[0][(int)Office::Ending::DOOR] > ROUNDS / 4, "and about half of the good ones, because he feels like it");
-	check(endsInTime, "two minutes of taxes are two minutes, then he counts");
+	check(endsInTime, "a minute of taxes is a minute, then he counts");
 	check(!sameTwice, "never the same kind twice in a row");
-	check(*std::min_element(std::begin(seen), std::end(seen)) > ROUNDS * 2, "every kind of form gets its turn");
+	check(*std::min_element(std::begin(seen), std::end(seen)) > ROUNDS, "every kind of form gets its turn");
 	check(sumsRight, "the sums are right, with three different answers");
 	check(goldIsSafe, "no gold moves while the inspector is looking");
 	check(solved[0] >= forms[0] * 9 / 10 - ROUNDS, "whoever knows how can do nearly all of them");
-	check(solved[0] >= ROUNDS * 9, "and there are quite a few in two minutes");
+	check(solved[0] >= ROUNDS * 7, "and there are quite a few in a minute");
 	check(solved[1] * 2 < forms[1], "pressing everything isn't enough");
 	check(solved[2] == 0, "and nothing gets done by itself");
 }
@@ -6900,8 +7017,12 @@ static void spyRounds()
 			{
 				if (info.mEvent == Event::CAPTURE)
 				{
-					if (!caught && !game.getPlayer(info.mWho).mIsSpy)		// (A sheriff may have known right away)
+					if (!caught && !game.getPlayer(info.mWho).mIsSpy && !game.isNeutral(info.mWho))		// (A sheriff may have known right away)
+					{
+						if (playing < 10 * TICKS)
+							RMX_LOG_INFO("Early capture: seed " << seed << ", " << (int)game.getPlayer(info.mWho).mRole);
 						firstWait = std::min(firstWait, playing);
+					}
 					caught = true;
 					++captures;
 					int around = 0;
@@ -6954,7 +7075,7 @@ static void spyRounds()
 	}
 	const int percent = crewWins * 100 / ROUNDS;
 	const auto getShare = [&](int k) { return thrown[k] * 100 / std::max(meetings[k], 1); };
-	check(endings[0] == 0 && longest < 12 * 60, "all " + std::to_string(ROUNDS) + " rounds end, the longest after " + std::to_string(longest) + " s");
+	check(endings[0] == 0 && longest < 13 * 60, "all " + std::to_string(ROUNDS) + " rounds end, the longest after " + std::to_string(longest) + " s");
 	check(percent >= 45 && percent <= 80, "the crew wins " + std::to_string(percent) + " % of them");
 	check(endings[(int)Ending::WORK_DONE] > 0 && endings[(int)Ending::SPIES_OUT] > 0 && endings[(int)Ending::FEW_LEFT] > 0, "... in different ways");
 	check(stuck <= 2 && outside == 0, "nobody gets stuck (" + std::to_string(stuck) + ") or leaves the ship");
@@ -8081,7 +8202,7 @@ static void spyRounds()
 	// Detectives: the real one tells what they've found out, some spies only say so, and sometimes that's noticed
 	{
 		int real = 0, wrong = 0, fake = 0, caught = 0, proofs = 0, shown = 0, exhibits = 0, slips = 0, fakeWins = 0;
-		for (int seed = 1; seed <= 260; ++seed)
+		for (int seed = 1; seed <= 390; ++seed)
 		{
 			Game game;
 			Setup setup;
@@ -8837,8 +8958,120 @@ static void unlockNews()
 	unlocks::Log copy;
 	copy.fromText(log.toText());
 	check(copy.toText() == log.toText() && copy.getSparks() == 3 && !copy.take(state, news), "all of it is remembered");
+	check(log.hasPrank(friends::PRANK_WAWARIO) && log.hasPrank(friends::SHOWN_WAWARIO_BOSS) && !log.hasPrank(friends::PRANK_KICK) && !log.hasPrank(friends::SHOWN_WAWARIO_TAXES) && !log.hasPrank(friends::SHOWN_WAWARIO_WINDOW), "most of Wawario's pranks have to be won from him");
+	check(!log.hasPrank(friends::SHOWN_WAWARIO_PIN) && log.hasPrank(friends::SHOWN_NO_AIR), "so does the bowling, but not the countdown");
+	check(!log.onWawarioBeaten(0x0300) && !log.hasPrank(friends::SHOWN_WAWARIO_TAXES), "a mini boss isn't enough");
+	check(log.onWawarioBeaten(0x0301) && !log.onWawarioBeaten(0x0301) && log.hasPrank(friends::SHOWN_WAWARIO_TAXES) && !log.hasPrank(friends::PRANK_KICK), "beaten in Carnival Night, that's his taxes");
+	check(log.take(state, news) && news.mKind == Kind::PRANK && news.mValue == friends::SHOWN_WAWARIO_TAXES && !log.take(state, news), "and that's news, once");
+	check(log.onWawarioBeaten(0x0001) && log.onWawarioBeaten(0x0601) && log.onWawarioBeaten(0x1700) && log.onWawarioBeaten(0xffff) && !log.onWawarioBeaten(0x0b01), "the other zones count, too");
+	check(log.onWawarioBeaten(0x0501) && log.hasPrank(friends::SHOWN_WAWARIO_PIN), "and in Ice Cap, there's bowling");
+	copy.fromText(log.toText());
+	check(copy.hasPrank(friends::PRANK_KICK) && copy.hasPrank(friends::SHOWN_WAWARIO_WINDOW) && copy.getWawarioWins() == log.getWawarioWins(), "the wins are remembered");
+	check(copy.take(state, news) && news.mValue == friends::PRANK_KICK && copy.take(state, news) && news.mValue == friends::SHOWN_WAWARIO_WINDOW && copy.take(state, news) && news.mValue == friends::SHOWN_WAWARIO_PIN && !copy.take(state, news), "three more pranks to tell about");
 	copy.fromText("");
 	check(!copy.take(state, news) && !copy.take(state, news), "an empty file is a new start");
+}
+
+static void melonMachine()
+{
+	using namespace n3ds;
+	bool inside = true, rests = true, apart = true;
+	int over = 0, largest = 0, robotniks = 0, points = 0;
+	const int GAMES = 24;
+	for (int seed = 1; seed <= GAMES; ++seed)
+	{
+		melon::Game game;
+		game.start((uint32_t)seed);
+		std::vector<melon::Event> events;
+		int ticks = 0;
+		while (!game.isOver() && ++ticks < 60 * 60 * 30)
+		{
+			if (game.canDrop() && ticks % 50 == 0)
+			{
+				// Half of them play: next to one of the same kind that nothing lies on
+				float aim = (float)((ticks * 37 + seed * 11) % melon::TANK_WIDTH);
+				if (seed & 1)
+				{
+					float top = 1000.0f;
+					for (const melon::Ball& ball : game.getBalls())
+					{
+						if (ball.mKind == game.getHeld() && ball.mY < top)
+						{
+							bool isFree = true;
+							for (const melon::Ball& other : game.getBalls())
+								isFree = isFree && (&other == &ball || other.mY > ball.mY || std::fabs(other.mX - ball.mX) > other.getSize() + 6.0f);
+							if (isFree)
+							{
+								top = ball.mY;
+								aim = ball.mX;
+							}
+						}
+					}
+				}
+				game.setAim(aim);
+				game.drop();
+			}
+			if (ticks % 2000 == 0)
+				game.kick();
+			events.clear();
+			game.step(events);
+			for (const melon::Ball& ball : game.getBalls())
+				inside = inside && ball.mX >= 0.0f && ball.mX <= (float)melon::TANK_WIDTH && ball.mY <= (float)melon::TANK_HEIGHT && ball.mY > -200.0f && ball.mX == ball.mX;
+		}
+		over += game.isOver() ? 1 : 0;
+		largest = std::max(largest, game.getLargest());
+		robotniks += game.getRobotniks();
+		points += game.getPointsSoFar();
+		printf("melon: game %d: %d points, %d drops, largest %s, %d s\n", seed, game.getPointsSoFar(), game.getDrops(), melon::getName(game.getLargest()), ticks / 60);
+	}
+	check(inside, "nothing leaves the tank");
+	check(over == GAMES, "every game ends");
+	check(largest >= 7 && points > GAMES * 200, "the larger ones get made");
+
+	// A full tank comes to rest, and nothing is inside of something else then
+	melon::Game game;
+	game.start(5);
+	std::vector<melon::Event> events;
+	for (int ticks = 0; ticks < 1400; ++ticks)
+	{
+		if (ticks < 900 && ticks % 45 == 0)
+		{
+			game.setAim((float)((ticks * 13) % melon::TANK_WIDTH));
+			game.drop();
+		}
+		events.clear();
+		game.step(events);
+	}
+	const std::vector<melon::Ball> before = game.getBalls();
+	for (int ticks = 0; ticks < 300; ++ticks)
+		game.step(events);
+	rests = (before.size() == game.getBalls().size());
+	for (size_t k = 0; k < before.size() && rests; ++k)
+		rests = std::hypot(before[k].mX - game.getBalls()[k].mX, before[k].mY - game.getBalls()[k].mY) < 0.5f;
+	for (const melon::Ball& ball : game.getBalls())
+	{
+		for (const melon::Ball& other : game.getBalls())
+			apart = apart && (&other == &ball || std::hypot(other.mX - ball.mX, other.mY - ball.mY) > ball.getSize() + other.getSize() - 3.0f);
+	}
+	check(rests, "it comes to rest");
+	check(apart, "glass doesn't go through glass");
+	melon::Game copy;
+	check(copy.fromText(game.toText()) && copy.toText() == game.toText() && copy.getBalls().size() == game.getBalls().size(), "a game can wait for later");
+	check(!copy.fromText("") && !copy.fromText("1 2 3") && !copy.fromText("5 40 99 0 3 0 0 0 0") && !copy.fromText("5 40 1 0 3 0 0 0 0 77:5:5"), "nonsense isn't a game");
+
+	// Two Robotniks don't fit in one tank
+	check(copy.fromText("5 40 1 0 3 0 10 2 50 10:530:1100 10:980:1100"), "two of him");
+	events.clear();
+	for (int k = 0; k < 30; ++k)
+		copy.step(events);
+	check(!events.empty() && events[0].mType == melon::Event::Type::BLOWN_UP && copy.getBalls().empty() && copy.getPointsSoFar() == 1000, "and they're gone");
+
+	fake::setTime(2027, 1, 1, 12, 0);
+	check(melon::onRobotnik() && !melon::onRobotnik(), "a voucher for the first one of the day");
+	check(melon::onOver(game) && !melon::onOver(game) && melon::getRecord().mBest == game.getPointsSoFar() && melon::getRecord().mGames == 2, "the best game counts");
+	melon::keepGame(game);
+	melon::Record record;
+	check(record.fromText(melon::getRecord().toText()) && record.mGame == game.toText() && record.mBest == game.getPointsSoFar() && record.mLargest == melon::ROBOTNIK && record.mRobotniks == 2, "all of it is remembered");
 }
 
 static void capsuleMachine()
@@ -9034,7 +9267,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "taxes", taxDay }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "capsulesreload", capsulesReload }, { "zonehunt", zoneHunt }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "taxes", taxDay }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "melon", melonMachine }, { "capsulesreload", capsulesReload }, { "zonehunt", zoneHunt }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

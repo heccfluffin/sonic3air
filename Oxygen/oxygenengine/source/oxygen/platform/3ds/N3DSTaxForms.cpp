@@ -24,8 +24,8 @@ namespace n3ds
 	{
 		namespace
 		{
-			const char* const COMMANDS[(int)Kind::_NUM] = { "STAMP IT!", "DEDUCT IT!", "ANSWER IT!", "SIGN IT!", "SHRED IT!", "HIDE IT!", "SEND IT!" };
-			const int LIMITS[(int)Kind::_NUM] = { 600, 660, 600, 480, 420, 780, 540 };
+			const char* const COMMANDS[(int)Kind::_NUM] = { "STAMP IT!", "DEDUCT IT!", "ANSWER IT!", "SIGN IT!", "SHRED IT!", "HIDE IT!", "SEND IT!", "BALANCE IT!", "SWAT IT!", "PAY IT!", "FOLLOW IT!", "POUR IT!" };
+			const int LIMITS[(int)Kind::_NUM] = { 600, 660, 600, 480, 420, 780, 540, 480, 540, 660, 520, 600 };
 
 			const Rule RULES[] =
 			{
@@ -63,10 +63,15 @@ namespace n3ds
 				{ "FORM 1: I DID ALL OF THIS MYSELF", "FORM 88: SIGN HERE, DON'T READ", "FORM 51: LAST ONE, PROMISE" },
 				{ "FORM 13: THE TRUTH. OOPS", "RECEIPT: 1 CASTLE, SLIGHTLY USED", "LETTER: FINAL WARNING NO. 62" },
 				{ "FORM 30: VALUABLES: NONE", "FORM 31: NO, REALLY, NONE", "FORM 32: STOP ASKING" },
-				{ "FORM 77: FORWARD TO ANOTHER DESK", "FORM 78: FORWARD IT BACK", "FORM 79: NOT MY DEPARTMENT" }
+				{ "FORM 77: FORWARD TO ANOTHER DESK", "FORM 78: FORWARD IT BACK", "FORM 79: NOT MY DEPARTMENT" },
+				{ "FORM 60: BALANCE OF THE YEAR", "FORM 61: PROPERTY, IN ONE PILE", "FORM 62: FRAGILE. VERY" },
+				{ "FORM 5: PEST CONTROL, BY HAND", "FORM 5-Z: BZZZ", "FORM 6: BUGS IN THE SYSTEM" },
+				{ "FORM 40: WHAT I OWE. OUCH", "FORM 41: PAID IN SMALL COINS", "FORM 42: NOT ONE COIN MORE" },
+				{ "FORM 3: FILED UNDER 'SOMEWHERE'", "FORM 3-B: NOW WHERE WAS IT", "FORM 3-C: WATCH CLOSELY" },
+				{ "FORM 15: COFFEE, MEDICAL", "FORM 15-B: MORE COFFEE", "FORM 16: WAWA'S BREAK, NOT YOURS" }
 			};
 
-			const char* const HELLO_LINES[] = { "WELCOME TO WAWA'S OFFICE!", "IT'S TAX DAY! MY TAXES! YOUR JOB!", "10 FORMS IN 2 MINUTES! OR ELSE...!" };
+			const char* const HELLO_LINES[] = { "WELCOME TO WAWA'S OFFICE!", "IT'S TAX DAY! MY TAXES! YOUR JOB!", "6 FORMS IN 1 MINUTE! OR ELSE...!" };
 			const char* const SOLVED_LINES[] =
 			{
 				"BEAUTIFUL! LIKE MY MUSTACHE!", "YOU'RE HIRED! FOR NOTHING!", "ONE DOWN! 4,000 TO GO!", "PERFECT CRIME! I MEAN FORM!", "WAHAHA! MONEY! MY MONEY!", "FASTER THAN MY LAWYER!",
@@ -81,7 +86,7 @@ namespace n3ds
 			{
 				"TICK, TOCK!", "ARE YOU DONE? ARE YOU DONE NOW?", "WHAT'S A DECIMAL?", "I'M HELPING! WITH MY PRESENCE!", "DON'T READ IT! JUST DO IT!", "MY FOOT FELL ASLEEP! LUCKY FOOT!",
 				"YOU MISSED A SPOT!", "SMELLS LIKE WORK IN HERE!", "WHO TAXES THE TAX MAN?!", "LESS BREATHING, MORE PAPER!", "I INVENTED NUMBERS, YOU KNOW!", "IS THAT MY PEN?! IT'S MINE NOW!",
-				"THE COFFEE'S FOR ME!", "WAWA BORED! ENTERTAIN ME! WITH FORMS!"
+				"THE COFFEE'S FOR ME!", "IF IT MOVES, TAX IT!", "I HAD A SYSTEM! I ATE IT!", "WAWA BORED! ENTERTAIN ME! WITH FORMS!"
 			};
 			const char* const INSPECTOR_LINES[] = { "THE TAX COLLECTOR! HIDE THE GOLD!", "HE'S HERE! ACT NORMAL! NOT LIKE THAT!", "GOLD? WHAT GOLD? HIDE THAT GOLD!" };
 			const char* const CAUGHT_LINES[] = { "I'VE NEVER SEEN THIS PERSON BEFORE!", "IT'S CHOCOLATE, OFFICER! ALL OF IT!", "THEY DID IT! THE SMALL ONE!" };
@@ -90,12 +95,14 @@ namespace n3ds
 				"PAUSE? FILL IN FORM P-1 FIRST!", "BREAKS ARE TAXED, TOO!", "YOU CAN'T PAUSE THE GOVERNMENT!", "NOBODY LEAVES BEFORE THE STAMP!", "PAUSE REQUEST: DENIED! STAMP!", "I DEDUCTED THE EXIT! IT'S GONE!"
 			};
 			const char* const CLOSING_LINES[] = { "TIME'S UP! PENS DOWN! HANDS UP!", "LET'S SEE... MH-HM... OH! OH!!", "*CHOMP* ...NEEDS SALT.", "SAME TIME NEXT YEAR! NOW SHOO!" };
-			const char* const MOOD_LINES[] = { "GREAT WORK! ...I JUST FEEL LIKE IT!", "PERFECT! SO PERFECT IT'S BORING!", "WELL DONE! HERE'S YOUR BONUS!", "TEN OUT OF TEN! NOW FLY!", "NICE! BUT I LIKE THROWING THINGS!", "YOU EARNED A HOLIDAY! RIGHT NOW!" };
+			const char* const MOOD_LINES[] = { "GREAT WORK! ...I JUST FEEL LIKE IT!", "PERFECT! SO PERFECT IT'S BORING!", "WELL DONE! HERE'S YOUR BONUS!", "SIX OUT OF SIX! NOW FLY!", "NICE! BUT I LIKE THROWING THINGS!", "YOU EARNED A HOLIDAY! RIGHT NOW!" };
 
 			#define LINES(list)  { list, (int)(sizeof(list) / sizeof(list[0])) }
 			struct Lines { const char* const* mList; int mCount; };
 			const Lines TALKS[(int)Talk::_NUM] = { LINES(HELLO_LINES), LINES(SOLVED_LINES), LINES(FAILED_LINES), LINES(WORK_LINES), LINES(INSPECTOR_LINES), LINES(CAUGHT_LINES), LINES(PAUSE_LINES), LINES(CLOSING_LINES), LINES(MOOD_LINES) };
 			#undef LINES
+
+			float clampTo(float value, float least, float most)  { return std::max(least, std::min(value, most)); }
 
 			std::vector<std::string> split(const char* words)
 			{
@@ -250,6 +257,57 @@ namespace n3ds
 							next4 = (uint8_t)((next4 + 1 + roll(3)) % 4);
 						mRoute.push_back(next4);
 					}
+					break;
+
+				case Kind::BALANCE:
+				{
+					mNeeded = 5;				// Seconds, more or less
+					mTilt = (roll(2) == 0) ? 0.10f : -0.10f;
+					mTiltSpeed = 0.0f;
+					std::vector<std::string> things = split("crate|melon|cake|trophy|television|garlic|cactus|pizza|snow globe|cheese|duck|traffic cone");
+					mPile.clear();
+					for (int k = 0; k < 4; ++k)
+					{
+						const size_t index = roll((uint32_t)things.size());
+						mPile.push_back(things[index]);
+						things.erase(things.begin() + (ptrdiff_t)index);
+					}
+					break;
+				}
+
+				case Kind::SWAT:
+					mNeeded = 4;
+					mFly = mFlyBefore = (int)roll(4);
+					mFlyTicks = FLY_TICKS;
+					mFlyStays = 80;
+					mHitTicks = 100;
+					break;
+
+				case Kind::PAY:
+				{
+					mNeeded = 10 * (int)roll(3) + 5 * (int)roll(2) + 1 + (int)roll(3);
+					if (mNeeded < 6)
+						mNeeded += 10;
+					mLastCoin = 0;
+					mCoinTicks = 100;
+					break;
+				}
+
+				case Kind::FOLLOW:
+					mNeeded = 1;
+					for (int k = 0; k < 3; ++k)
+						mPlaces[k] = mPlacesBefore[k] = k;
+					mRoute.assign(1, (uint8_t)roll(3));		// The folder it's in
+					mSwaps = 4;
+					mSwapTicks = -SHOW_TICKS;
+					mPicked = -1;
+					break;
+
+				case Kind::POUR:
+					mNeeded = 2;
+					mLevel = 0.0f;
+					mLine = 0.50f + 0.01f * (float)roll(36);
+					mPourTicks = 20;
 					break;
 
 				default:
@@ -410,6 +468,139 @@ namespace n3ds
 					break;
 				}
 
+				case Kind::BALANCE:
+				{
+					// The further it leans, the faster it falls. Now and then, he sneezes
+					mTiltSpeed += mTilt * 0.0010f;
+					if (mPhaseTicks % 70 == 40)
+						mTiltSpeed += (roll(2) == 0) ? 0.006f : -0.006f;
+					if (input.mDirections[LEFT] != input.mDirections[RIGHT])
+					{
+						mTiltSpeed = clampTo(mTiltSpeed + (input.mDirections[LEFT] ? -0.013f : 0.013f), -0.03f, 0.03f);
+						mEvents |= EVENT_MOVE;
+					}
+					mTilt += mTiltSpeed;
+					if (std::fabs(mTilt) >= 1.0f)
+						finish(false);
+					else if (mPhaseTicks % 56 == 0)
+						step(EVENT_STEP);
+					break;
+				}
+
+				case Kind::SWAT:
+				{
+					++mFlyTicks;
+					++mHitTicks;
+					const bool sits = (mFlyTicks >= FLY_TICKS);
+					for (int k = 0; k < 4 && mStun == 0; ++k)
+					{
+						if (!input.mDirections[k])
+							continue;
+						mHitAt = k;
+						mHitTicks = 0;
+						mWasHit = (sits && k == mFly);
+						if (!mWasHit)
+						{
+							mStun = 18;
+							mShake = 12;
+							mEvents |= EVENT_BLOT;
+							break;
+						}
+						step(EVENT_STAMP);
+						mFlyStays = mFlyTicks;			// The next one's already there
+						break;
+					}
+					if (mFlyTicks >= mFlyStays && mPhase == Phase::WORK)
+					{
+						mFlyBefore = mFly;
+						mFly = (mFly + 1 + (int)roll(3)) % 4;
+						mFlyTicks = 0;
+						mFlyStays = FLY_TICKS + 52 + (int)roll(20);
+					}
+					break;
+				}
+
+				case Kind::PAY:
+				{
+					++mCoinTicks;
+					const int coin = input.mDirections[LEFT] ? COINS[0] : input.mDirections[UP] ? COINS[1] : input.mDirections[RIGHT] ? COINS[2] : 0;
+					if (coin == 0 || mStun > 0)
+						break;
+					mCoinTicks = 0;
+					mLastCoin = coin;
+					if (mDone + coin > mNeeded)
+					{
+						// He takes it all back, of course
+						mDone = 0;
+						mLastCoin = 0;
+						mStun = 24;
+						mShake = 20;
+						mEvents |= EVENT_WRONG;
+						break;
+					}
+					mDone += coin - 1;
+					step(EVENT_STEP);
+					break;
+				}
+
+				case Kind::FOLLOW:
+					++mSwapTicks;
+					if (mSwaps > 0)
+					{
+						if (mSwapTicks < 0 || (mSwapTicks > 0 && mSwapTicks < SWAP_TICKS))
+							break;
+						// Two of them change places
+						for (int k = 0; k < 3; ++k)
+							mPlacesBefore[k] = mPlaces[k];
+						if (mSwapTicks >= SWAP_TICKS && --mSwaps == 0)
+							break;
+						const int stays = (int)roll(3);
+						std::swap(mPlaces[(stays + 1) % 3], mPlaces[(stays + 2) % 3]);
+						mSwapTicks = 0;
+						mEvents |= EVENT_MOVE;
+						break;
+					}
+					for (int k = 0; k < 3; ++k)
+					{
+						static const Direction WHERE[3] = { LEFT, UP, RIGHT };
+						if (!input.mDirections[WHERE[k]])
+							continue;
+						for (int folder = 0; folder < 3; ++folder)
+							mPicked = (mPlaces[folder] == k) ? folder : mPicked;
+						if (mPicked == (int)mRoute[0])
+							step(EVENT_STEP);
+						else
+							finish(false);
+						break;
+					}
+					break;
+
+				case Kind::POUR:
+					if (mPourTicks > 0)
+					{
+						if (--mPourTicks == 0 && mDone > 0)
+						{
+							mLevel = 0.0f;
+							mLine = 0.50f + 0.01f * (float)roll(36);
+						}
+						break;
+					}
+					mLevel += (mDone == 0) ? 0.0075f : 0.0105f;
+					if (mLevel >= 1.0f)
+					{
+						mLevel = 1.0f;
+						finish(false);
+					}
+					else if (input.mButton)
+					{
+						mPourTicks = 34;
+						if (std::fabs(mLevel - mLine) <= LINE_REACH)
+							step(EVENT_STEP);
+						else
+							finish(false);
+					}
+					break;
+
 				default:
 					break;
 			}
@@ -484,6 +675,11 @@ namespace n3ds
 				case Kind::SHRED:		return "Press A as fast as you can!";
 				case Kind::HIDE:		return "A hides the gold. STOP when he looks!";
 				case Kind::ROUTE:		return "Press the arrows in this order";
+				case Kind::BALANCE:		return "LEFT and RIGHT. Don't let it fall!";
+				case Kind::SWAT:		return "Press the arrow where the fly sits";
+				case Kind::PAY:			return "LEFT: 1   UP: 5   RIGHT: 10   Not too much!";
+				case Kind::FOLLOW:		return (office.mPhase == Phase::WORK && office.mSwaps == 0) ? "LEFT, UP or RIGHT: where's the form?" : "Watch the folder with the form!";
+				case Kind::POUR:		return "A stops. Right at the red line!";
 				default:				return "";
 			}
 		}

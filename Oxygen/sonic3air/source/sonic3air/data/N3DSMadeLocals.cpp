@@ -216,13 +216,24 @@ namespace n3ds
 				const float x = state.mPosition.x + speed;
 				const int ahead = roundToInt(x) + ((speed > 0.0f) ? 10 : -10);
 				const int ground = getGround(act, home, ahead);
-				const bool isFree = (std::abs(roundToInt(x) - home.mX) <= reach && ground > 0 && std::abs((float)ground - state.mPosition.y) <= 10.0f);
+				// Some of them get further away from home when they charge, so there's always a way back
+				const int away = std::abs(roundToInt(x) - home.mX);
+				const bool isFree = ((away <= reach || away < std::abs(roundToInt(state.mPosition.x) - home.mX)) && ground > 0 && std::abs((float)ground - state.mPosition.y) <= 10.0f);
 				if (isFree)
 					state.mPosition.x = x;
 				const int here = getGround(act, home, roundToInt(state.mPosition.x));
 				if (here > 0)
 					state.mPosition.y = (float)here;
 				return isFree;
+			}
+
+			// To and fro. Where there's no room at all, they stand still instead of turning around all the time
+			void patrol(const Act& act, const Visitor& home, State& state, float speed, int reach)
+			{
+				if (walk(act, home, state, state.mToRight ? speed : -speed, reach))
+					return;
+				if (walk(act, home, state, state.mToRight ? -speed : speed, reach))
+					state.mToRight = !state.mToRight;
 			}
 
 			void setState(State& state, int newState)
@@ -770,8 +781,7 @@ namespace n3ds
 						// Far too many legs for one of him. He rears up before he comes running
 						if (state.mState == 0)
 						{
-							if (!walk(act, visitor, state, forward(state, 0.7f), 90))
-								state.mToRight = !state.mToRight;
+							patrol(act, visitor, state, 0.7f, 90);
 							if (state.mSince > 50 && std::fabs(dx) < 140.0f && std::fabs(dy) < 70.0f)
 							{
 								state.mToRight = (dx > 0.0f);

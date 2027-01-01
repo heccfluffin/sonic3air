@@ -42,7 +42,7 @@ namespace n3ds
 			// (light and dark) get another color in each variant; the rest is in "getColor".
 			enum SpriteId
 			{
-				PRESENT_FIRST = 0, PRESENT_LAST = 3, COAL, SANTA_HAT, ROCKET, SPARK_FIRST, SPARK_LAST = SPARK_FIRST + 3, STAR, HEART, HEART_BROKEN,
+				PRESENT_FIRST = 0, PRESENT_LAST = 3, COAL, SANTA_HAT, ROCKET, SPARK_FIRST, SPARK_LAST = SPARK_FIRST + 3, STAR, BIG_ROCKET, DUD, FLAME_FIRST, FLAME_LAST = FLAME_FIRST + 2, HEART, HEART_BROKEN,
 				EGG_FIRST, EGG_LAST = EGG_FIRST + 3, EGG_GOLD, EGG_ROTTEN, BALLOON, CHILI_DOG, CAKE, CANDY_FIRST, CANDY_LAST = CANDY_FIRST + 1, PUMPKIN, BAT_UP, BAT_DOWN, SPIKER, SPIKER_STEP, NUM_SPRITES
 			};
 
@@ -66,6 +66,41 @@ namespace n3ds
 				".KKKKKKKKKK.", "KRRKBBbbKrrK", "KRRKKKKKKrrK", "KKK..KK..KKK", ".....KK.....", ".....KK.....", ".....KK.....", nullptr
 			};
 			const char* const ART_SPARK[] = { "...A...", "...A...", "..AWA..", "AAWWWAA", "..AWA..", "...A...", "...A...", nullptr };
+			// The fireworks (drawn for this port, with the tones and the vertical light of the game's own machines)
+			const char* const ART_BIG_ROCKET[] =
+			{
+				"........32........", ".......2431.......", ".......2431.......", "......134321......", "......134321......", ".....12443221.....",
+				".....12443221.....", "....1234332211....", "...EFHHIHHHFFEE...", "...EEFFHFFFEEEE...", "....JLMWMMLLJJ....", "....JLMWMMLLJJ....",
+				"....5678776655....", "....5678776655....", "....5678776655....", "....JLMWMMLLJJ....", "....JLMWMMLLJJ....", "...356787766551...",
+				"..43567877665521..", ".4335678776655221.", "4332JLMWMMLLJJ2211", "332.JLMWMMLLJJ..11", "...EFHHIHHHFFEE...", "...EEFFHFFFEEEE...",
+				".......UTTQ.......",
+				nullptr
+			};
+			const char* const ART_DUD[] =
+			{
+				"...........HI...........", "...........3H...........", "..........2431..........", "........12443221........", "......123343332211......", ".....12234433322211.....",
+				"...EEFFHIIIHHHHFFFEEE...", "...EEEEFHHHFFFFEEEEEE...", "...QQTTUXXXUUUUTTTQQQ...", "...QQTTUXXXUUUUTTTQQQ...", "...QQTTUXXXUUUUTTTQQQ...", "...QQQFHITTTHHHQQQEEE...",
+				"...QQFFHTTTHHHTQQFEEQ...", "...QEFFTTTIHHTTQFFEQQ...", "...EEFQTTIIHTTTFFFQQQ...", "...EEQQTIIITTTHFFQQQE...", "...EQQQHIITTTHHFQQQEE...", "..3QQTTUXXXUUUUTTTQQQ1..",
+				".43QQTTUXXXUUUUTTTQQQ21.", "432QQTTUXXXUUUUTTTQQQ221", "432EEFFHIIIHHHHFFFEEE211", "332EEEEFHHHFFFFEEEEEE211", "32....QQTTUTTTQQQQ....11", "........QQTTTQQQ........",
+				nullptr
+			};
+			const char* const ART_FLAME_1[] =
+			{
+				"..HIIH..", "..HWWH..", ".3HWWH3.", ".3HIIH3.", ".3HIIH3.", "..3HH3..",
+				"..3HH3..", "...33...", "...33...",
+				nullptr
+			};
+			const char* const ART_FLAME_2[] =
+			{
+				"..HIIH..", ".HIWWIH.", ".3HWWH3.", ".3HWWH3.", "..HIIH..", "..3IH3..",
+				"..3HH3..", "..3HH3..", "...HH...", "...33...", "....3...",
+				nullptr
+			};
+			const char* const ART_FLAME_3[] =
+			{
+				"..HIIH..", "..HWWH..", ".3HIIH3.", "..3HH3..", "..3HH3..", "...33...",
+				nullptr
+			};
 			const char* const ART_STAR[] =
 			{
 				"......KK......", ".....KYYK.....", ".....KYYK.....", "KKKKKYYYYKKKKK", "KYYYYYWYYYYYyK", ".KYYYWWYYYYyK.", "..KYYYYYYYyK..", "...KYYYYYyK...", "...KYYYYYyK...", "..KYYYyyYYyK..", "..KYyyKKyyyK..", ".KyyKK..KKyyK.", ".KKK......KKK.", nullptr
@@ -140,7 +175,8 @@ namespace n3ds
 				{ ART_PRESENT, 0xe83838, 0xa01828, 0xffe060, 0xd09818 }, { ART_PRESENT, 0x38b850, 0x187838, 0xff5050, 0xb01830 }, { ART_PRESENT, 0x4080f8, 0x2048b0, 0xf8f8ff, 0xa8b8e0 }, { ART_PRESENT, 0xb858e8, 0x7028a8, 0x70f0a0, 0x28a060 },
 				{ ART_COAL, 0, 0, 0, 0 }, { ART_SANTA_HAT, 0, 0, 0, 0 }, { ART_ROCKET, 0, 0, 0x4080f8, 0x2048b0 },
 				{ ART_SPARK, 0xff6060, 0, 0, 0 }, { ART_SPARK, 0xffd040, 0, 0, 0 }, { ART_SPARK, 0x60e8ff, 0, 0, 0 }, { ART_SPARK, 0xe080ff, 0, 0, 0 },
-				{ ART_STAR, 0, 0, 0, 0 }, { ART_HEART, 0, 0, 0, 0 }, { ART_HEART_BROKEN, 0, 0, 0, 0 },
+				{ ART_STAR, 0, 0, 0, 0 }, { ART_BIG_ROCKET, 0, 0, 0, 0 }, { ART_DUD, 0, 0, 0, 0 },
+				{ ART_FLAME_1, 0, 0, 0, 0 }, { ART_FLAME_2, 0, 0, 0, 0 }, { ART_FLAME_3, 0, 0, 0, 0 }, { ART_HEART, 0, 0, 0, 0 }, { ART_HEART_BROKEN, 0, 0, 0, 0 },
 				{ ART_EGG, 0xff80b0, 0xd04880, 0x50c8f0, 0 }, { ART_EGG, 0x60c8ff, 0x2888d0, 0xffa030, 0 }, { ART_EGG, 0xffd850, 0xd89818, 0xe050a0, 0 }, { ART_EGG, 0x88e060, 0x48a030, 0x9050e0, 0 },
 				{ ART_EGG_PLAIN, 0xffd840, 0xd08810, 0xffd840, 0 }, { ART_EGG_PLAIN, 0x98a858, 0x586830, 0x303818, 0 },
 				{ ART_BALLOON, 0, 0, 0, 0 }, { ART_CHILI_DOG, 0, 0, 0, 0 }, { ART_CAKE, 0, 0, 0, 0 }, { ART_CANDY, 0xff9020, 0xd05808, 0, 0 }, { ART_CANDY, 0x68d850, 0x309028, 0, 0 },
@@ -178,6 +214,25 @@ namespace n3ds
 					case 'g':  return 0x306820;
 					case 'N':  return 0xff9028;
 					case 'n':  return 0xc85810;
+					case '1':  return 0x680018;
+					case '2':  return 0xa80820;
+					case '3':  return 0xe82820;
+					case '4':  return 0xff8058;
+					case '5':  return 0x202078;
+					case '6':  return 0x2850c0;
+					case '7':  return 0x4898f8;
+					case '8':  return 0xa8dcff;
+					case 'E':  return 0x784000;
+					case 'F':  return 0xc07808;
+					case 'H':  return 0xf8c020;
+					case 'I':  return 0xfff0a0;
+					case 'J':  return 0x585878;
+					case 'L':  return 0x9090b0;
+					case 'M':  return 0xd0d0e8;
+					case 'Q':  return 0x202030;
+					case 'T':  return 0x383850;
+					case 'U':  return 0x606080;
+					case 'X':  return 0x9898b8;
 					default:   return 0;
 				}
 			}
@@ -222,7 +277,7 @@ namespace n3ds
 
 			// ----- State -----
 
-			enum class Kind : uint8 { PRESENT, COAL, ROCKET, SPARK, STAR, HEART, HEART_BROKEN, EGG, EGG_GOLD, EGG_ROTTEN, CHILI_DOG, CAKE, CANDY, PUMPKIN, BAT, SPIKER };
+			enum class Kind : uint8 { PRESENT, COAL, ROCKET, DUD, SPARK, STAR, HEART, HEART_BROKEN, EGG, EGG_GOLD, EGG_ROTTEN, CHILI_DOG, CAKE, CANDY, PUMPKIN, BAT, SPIKER };
 
 			struct Thing
 			{
@@ -264,6 +319,8 @@ namespace n3ds
 			};
 
 			const int MAX_THINGS = 28;
+			const int LAUNCH_AGE = 60;				// That's how long a rocket's fuse burns
+			const int DUD_FUSE = 130;				// Same, from when it landed
 			const int INTRO_FRAMES = 240;			// The rules are on the screen
 			const float GRAVITY = 0.12f;
 
@@ -383,6 +440,58 @@ namespace n3ds
 				const int velocityY = (int16)emu().readMemory16(0xffffb01a);
 				if ((emu().readMemory8(0xffffb02a) & 0x02) != 0 && velocityY > 0)
 					emu().writeMemory16(0xffffb01a, (uint16)(int16)-std::max(velocityY, 0x300));
+			}
+
+			// ----- What a rocket turns into: only light, nothing of it hurts -----
+
+			struct Glitter
+			{
+				float mX = 0.0f, mY = 0.0f;
+				float mVelocityX = 0.0f, mVelocityY = 0.0f;
+				float mWeight = 0.0f;
+				int mAge = 0;
+				int mLife = 0;					// 0: free
+				uint8 mHue = 0;					// Of GLITTER_HUES
+				uint8 mSize = 0;				// 0 is the biggest
+			};
+			const int MAX_GLITTER = 110;
+			const int NUM_HUES = 5;
+			Glitter gGlitter[MAX_GLITTER];
+			int gNextGlitter = 0;
+
+			void addGlitter(float x, float y, float velocityX, float velocityY, int life, int hue, int size, float weight = 0.022f)
+			{
+				// The oldest one goes if there are too many
+				Glitter& glitter = gGlitter[gNextGlitter];
+				gNextGlitter = (gNextGlitter + 1) % MAX_GLITTER;
+				glitter.mX = x;
+				glitter.mY = y;
+				glitter.mVelocityX = velocityX;
+				glitter.mVelocityY = velocityY;
+				glitter.mWeight = weight;
+				glitter.mAge = 0;
+				glitter.mLife = life;
+				glitter.mHue = (uint8)(hue % NUM_HUES);
+				glitter.mSize = (uint8)size;
+			}
+
+			void updateGlitter()
+			{
+				for (Glitter& glitter : gGlitter)
+				{
+					if (glitter.mLife == 0)
+						continue;
+					if (++glitter.mAge >= glitter.mLife)
+					{
+						glitter.mLife = 0;
+						continue;
+					}
+					// Out fast, then it hangs in the air and sinks
+					glitter.mX += glitter.mVelocityX;
+					glitter.mY += glitter.mVelocityY;
+					glitter.mVelocityX *= 0.945f;
+					glitter.mVelocityY = glitter.mVelocityY * 0.945f + glitter.mWeight;
+				}
 			}
 
 			// ----- Things -----
@@ -512,15 +621,68 @@ namespace n3ds
 				rocket.mActive = false;
 				const float x = rocket.mX;
 				const float y = rocket.mY;
-				const int variant = rocket.mVariant;
-				for (int k = 0; k < 10; ++k)
+				const int hue = (int)random(NUM_HUES);
+				const int other = (hue + 1 + (int)random(NUM_HUES - 1)) % NUM_HUES;
+				const auto ring = [&](int count, float speed, int color, int size, int life, float squeeze)
 				{
-					const float angle = (float)k * 0.6283185f;
-					if (Thing* spark = addThing(Kind::SPARK, x, y, std::cos(angle) * 2.6f, std::sin(angle) * 2.6f, 34))
-						spark->mVariant = (variant + k) & 3;
+					for (int k = 0; k < count; ++k)
+					{
+						const float angle = ((float)k + 0.5f) * 6.2831853f / (float)count;
+						addGlitter(x, y, std::cos(angle) * speed, std::sin(angle) * speed * squeeze, life + (int)random(12), color, size);
+					}
+				};
+				switch (rocket.mVariant & 3)
+				{
+					case 0:		// A ball in two colors
+						ring(18, 5.2f, hue, 0, 74, 1.0f);
+						ring(12, 3.4f, hue, 1, 66, 1.0f);
+						ring(7, 1.7f, other, 0, 60, 1.0f);
+						break;
+
+					case 1:		// A golden willow
+						for (int k = 0; k < 30; ++k)
+						{
+							const float angle = (float)k * 6.2831853f / 30.0f;
+							const float speed = ((k % 3) == 0) ? 5.0f : ((k % 3) == 1) ? 3.9f : 2.6f;
+							addGlitter(x, y, std::cos(angle) * speed, std::sin(angle) * speed - 0.9f, 84 + (int)random(24), 1, k & 1, 0.05f);
+						}
+						break;
+
+					case 2:		// A star with five points
+						for (int k = 0; k < 40; ++k)
+						{
+							// Along its outline: out to a point and back in
+							const float along = (float)(k % 8) / 8.0f;
+							const float from = ((float)(k / 8) * 2.0f) * 0.6283185f - 1.5707963f;
+							const bool inwards = (along < 0.5f);
+							const float part = inwards ? along * 2.0f : along * 2.0f - 1.0f;
+							const float radius0 = inwards ? 5.4f : 2.3f, radius1 = inwards ? 2.3f : 5.4f;
+							const float angle0 = from + (inwards ? 0.0f : 0.6283185f), angle1 = angle0 + 0.6283185f;
+							addGlitter(x, y, std::cos(angle0) * radius0 * (1.0f - part) + std::cos(angle1) * radius1 * part,
+								std::sin(angle0) * radius0 * (1.0f - part) + std::sin(angle1) * radius1 * part, 76, hue, (k % 4 == 0) ? 0 : 1);
+						}
+						ring(5, 1.0f, 1, 0, 60, 1.0f);
+						break;
+
+					default:	// A planet with a ring, or just a big golden ring
+						ring(26, 5.4f, 1, 0, 78, 0.45f);
+						ring(14, 2.4f, other, 0, 70, 1.0f);
+						break;
 				}
-				addThing(Kind::STAR, x - 14.0f, y, -0.5f, -1.0f, 8 * 60);
-				addThing(Kind::STAR, x + 14.0f, y, 0.5f, -1.0f, 8 * 60);
+				addThing(Kind::STAR, x - 26.0f, y + 4.0f, -0.5f, -1.0f, 8 * 60);
+				addThing(Kind::STAR, x, y - 10.0f, 0.0f, -1.4f, 8 * 60);
+				addThing(Kind::STAR, x + 26.0f, y + 4.0f, 0.5f, -1.0f, 8 * 60);
+			}
+
+			// The striped one doesn't fly anymore: it goes off on the ground, always in the same way, so it can be learned
+			void burstDud(Thing& dud)
+			{
+				playSound(SFX_BURST);
+				dud.mActive = false;
+				robotnikraid::spawnExplosion(roundToInt(dud.mX), roundToInt(dud.mY));
+				static const float SPARKS[6][2] = { { -3.1f, -2.2f }, { -2.0f, -3.4f }, { -0.8f, -4.3f }, { 0.8f, -4.3f }, { 2.0f, -3.4f }, { 3.1f, -2.2f } };
+				for (const auto& spark : SPARKS)
+					addThing(Kind::SPARK, dud.mX, dud.mY - 6.0f, spark[0], spark[1], 80);
 			}
 
 			void openPresent()
@@ -591,17 +753,49 @@ namespace n3ds
 						break;
 
 					case Kind::ROCKET:
-						if (thing.mAge == 60)
-							playSound(SFX_FIRE);
-						if (thing.mAge >= 60)
+						if (thing.mAge < LAUNCH_AGE)
 						{
-							thing.mVelocityY = std::max(thing.mVelocityY - 0.18f, -5.0f);
-							thing.mY += thing.mVelocityY;
-							if (thing.mAge > 104 || (thing.mAge > 70 && robotnikraid::isSolid(roundToInt(thing.mX), roundToInt(thing.mY) - 12)))
+							if ((thing.mAge % 5) == 0)
+								addGlitter(thing.mX, thing.mY + 13.0f, randomFloat(-1.2f, 1.2f), randomFloat(-1.4f, -0.2f), 16, 1, 2, 0.06f);
+							break;
+						}
+						if (thing.mAge == LAUNCH_AGE)
+							playSound(SFX_FIRE);
+						thing.mVelocityY = std::max(thing.mVelocityY - 0.35f, -7.0f);
+						thing.mY += thing.mVelocityY;
+						thing.mAngle = std::sin((float)thing.mAge * 0.35f) * 0.06f;
+						if ((thing.mAge & 1) == 0)
+							addGlitter(thing.mX + randomFloat(-2.0f, 2.0f), thing.mY + 18.0f, randomFloat(-0.5f, 0.5f), randomFloat(0.4f, 1.4f), 26, (thing.mAge & 2) ? 1 : 0, 1 + (int)random(2));
+						// Nobody on it: it bursts in the part of the sky that can be seen. Otherwise it takes them along, far up
+						if (thing.mAge > LAUNCH_AGE + 36 || (!thing.mUsed && thing.mAge > LAUNCH_AGE + 8 && thing.mY < (float)gWorld.mCameraY + 66.0f) || (thing.mAge > LAUNCH_AGE + 10 && robotnikraid::isSolid(roundToInt(thing.mX), roundToInt(thing.mY) - 16)))
+						{
+							burst(thing);
+							return;
+						}
+						break;
+
+					case Kind::DUD:
+						radius = 11;
+						if (!thing.mOnGround)
+						{
+							if (fall(thing, 12, GRAVITY, 3.2f))
 							{
-								burst(thing);
-								return;
+								thing.mOnGround = true;
+								thing.mAge = 10;
+								playSound(SFX_THROW);
 							}
+						}
+						else if (thing.mAge > DUD_FUSE)
+						{
+							burstDud(thing);
+							return;
+						}
+						else
+						{
+							if ((thing.mAge % ((thing.mAge < DUD_FUSE / 2) ? 30 : 12)) == 0)
+								playSound(SFX_TICK);
+							if ((thing.mAge % 4) == 0)
+								addGlitter(thing.mX, thing.mY - 13.0f, randomFloat(-1.0f, 1.0f), randomFloat(-1.8f, -0.6f), 16, thing.mAge & 1, 2, 0.08f);
 						}
 						break;
 
@@ -609,8 +803,13 @@ namespace n3ds
 						radius = 4;
 						thing.mX += thing.mVelocityX;
 						thing.mY += thing.mVelocityY;
-						thing.mVelocityX *= 0.97f;
-						thing.mVelocityY = thing.mVelocityY * 0.97f + 0.02f;
+						thing.mVelocityY += 0.11f;
+						thing.mAngle = std::atan2(-thing.mVelocityX, thing.mVelocityY) + 3.1415927f;		// The tip trails behind
+						if (thing.mAge > 12 && robotnikraid::isSolid(roundToInt(thing.mX), roundToInt(thing.mY)))
+						{
+							thing.mActive = false;
+							return;
+						}
 						break;
 
 					case Kind::HEART:
@@ -743,10 +942,23 @@ namespace n3ds
 						break;
 
 					case Kind::ROCKET:
-						if (!thing.mUsed && thing.mAge >= 60)
+						// Standing next to it (or jumping onto it) is enough: up you go, right to where it bursts
+						if (!thing.mUsed && thing.mAge >= LAUNCH_AGE && thing.mAge < LAUNCH_AGE + 30)
 						{
 							thing.mUsed = true;
 							robotnikraid::bounceCharacter();
+						}
+						break;
+
+					case Kind::DUD:
+						// Put out with a jump, before it goes off. Touching it does nothing
+						if (gWorld.mAttacking)
+						{
+							thing.mActive = false;
+							bounceOff();
+							playSound(SFX_POP);
+							robotnikraid::spawnExplosion(roundToInt(thing.mX), roundToInt(thing.mY));
+							giveRings(10);
 						}
 						break;
 
@@ -899,8 +1111,8 @@ namespace n3ds
 						const int x = roundToInt(getPlaceAhead(90));
 						int y = 0;
 						if (findGround(x, gWorld.mY - 70, y) && robotnikraid::isReachable(gWorld.mX, gWorld.mY, x, y - 20))
-							addThing(Kind::ROCKET, (float)x, (float)(y - 10), 0.0f, 0.0f, 300);
-						gNextGood = randomBetween(70, 110);
+							addThing(Kind::ROCKET, (float)x, (float)(y - 13), 0.0f, 0.0f, 300);
+						gNextGood = randomBetween(110, 170);
 						break;
 					}
 
@@ -959,6 +1171,11 @@ namespace n3ds
 						gNextBad = randomBetween(140, 210);
 						break;
 
+					case Holiday::NEW_YEAR:
+						addThing(Kind::DUD, getPlaceAhead(60), top, 0.0f, 1.0f, 999);
+						gNextBad = randomBetween(320, 460);
+						break;
+
 					default:
 						gNextBad = 600;
 						break;
@@ -976,6 +1193,9 @@ namespace n3ds
 			const Recti GLOW_RECT(248, 20, 48, 48);
 			const Recti WARM_GLOW_RECT(300, 20, 48, 48);
 			const Recti SKY_RECT(352, 20, 4, 48);
+			const Recti GLITTER_RECT(248, 72, 13, 13);		// The biggest one of the first color. The others: 16 further right for each color, 16 further down for each size
+			const int GLITTER_SIZES[3] = { 13, 9, 3 };
+			const Recti HUE_GLOW_RECT(248, 124, 24, 24);	// The light of the first color, the others 26 further right each
 
 			void addPart(const Recti& source, float x, float y, float width, float height, float alpha)
 			{
@@ -1004,8 +1224,9 @@ namespace n3ds
 				{
 					case Kind::PRESENT:			return PRESENT_FIRST + (thing.mVariant & 3);
 					case Kind::COAL:			return COAL;
-					case Kind::ROCKET:			return ROCKET;
-					case Kind::SPARK:			return SPARK_FIRST + (thing.mVariant & 3);
+					case Kind::ROCKET:			return BIG_ROCKET;
+					case Kind::DUD:				return DUD;
+					case Kind::SPARK:			return FLAME_FIRST + (thing.mAge / 3) % 3;
 					case Kind::STAR:			return STAR;
 					case Kind::HEART:			return HEART;
 					case Kind::HEART_BROKEN:	return HEART_BROKEN;
@@ -1063,6 +1284,8 @@ namespace n3ds
 		{
 			for (Thing& thing : gThings)
 				thing.mActive = false;
+			for (Glitter& glitter : gGlitter)
+				glitter.mLife = 0;
 			gSanta = Santa();
 		}
 
@@ -1078,6 +1301,7 @@ namespace n3ds
 				if (thing.mActive)
 					updateThing(thing);
 			}
+			updateGlitter();
 			const bool wait = paused || gFrames < INTRO_FRAMES;
 			if (gHoliday == Holiday::CHRISTMAS)
 			{
@@ -1108,11 +1332,22 @@ namespace n3ds
 				if (position.x < -40 || position.x > gWorld.mWidth + 40 || position.y < -40 || position.y > gWorld.mHeight + 40)
 					continue;
 				Vec2i shift;
-				if (thing.mKind == Kind::ROCKET && thing.mAge < 60)
+				if (thing.mKind == Kind::ROCKET && thing.mAge < LAUNCH_AGE && thing.mAge > LAUNCH_AGE / 2)
 					shift.x = (thing.mAge & 2) ? 1 : 0;		// About to go
 				Color tint = Color::WHITE;
 				if (thing.mKind == Kind::CAKE && thing.mOnGround && ((thing.mAge / ((thing.mAge < 60) ? 15 : 7)) & 1) != 0)
 					tint = Color(1.0f, 0.45f, 0.4f);
+				if (thing.mKind == Kind::DUD && thing.mOnGround && ((thing.mAge / ((thing.mAge < DUD_FUSE / 2) ? 15 : 6)) & 1) != 0)
+				{
+					tint = Color(1.0f, 0.5f, 0.45f);
+					if (thing.mAge > DUD_FUSE - 30)
+						shift.x = (thing.mAge & 2) ? 1 : -1;
+				}
+				if (thing.mKind == Kind::ROCKET && thing.mAge >= LAUNCH_AGE)
+				{
+					const SpriteId flame = (SpriteId)(FLAME_FIRST + (thing.mAge / 2) % 3);
+					spriteManager.drawCustomSprite(gKeys[flame], position + Vec2i(0, 13 + gSizes[flame].height / 2), 0, 0, 0x9e0f);
+				}
 				spriteManager.drawCustomSprite(gKeys[getSprite(thing)], position + shift, 0, 0, 0x9e10, tint, thing.mAngle);
 				if (thing.mKind == Kind::CHILI_DOG && !thing.mOnGround)
 					spriteManager.drawCustomSprite(gKeys[BALLOON], position + Vec2i(0, -16), 0, 0, 0x9e0f);
@@ -1169,7 +1404,7 @@ namespace n3ds
 
 				case chaos::Modifier::FIREWORKS:
 					fill(12, 10, 44, false);
-					paint(ROCKET, 10, 3);
+					paint(BIG_ROCKET, 7, -1);
 					paint(SPARK_FIRST, 1, 2);
 					paint((SpriteId)(SPARK_FIRST + 1), 23, 1);
 					paint((SpriteId)(SPARK_FIRST + 2), 2, 14);
@@ -1244,6 +1479,31 @@ namespace n3ds
 			stamp(LEAF_RECT, LEAF, 0xf08828, 0xa84010);
 			stamp(PETAL_RECT, PETAL, 0xffc0dc, 0xe888b0);
 
+			static const char* const GLITTER[3][14] =
+			{
+				{ "......a......", "......B......", "......B......", "......A......", "......A......", ".....AWA.....", "aBBAAWWWAABBa", ".....AWA.....", "......A......", "......A......", "......B......", "......B......", "......a......", nullptr },
+				{ "....a....", "....B....", "....A....", "...BWB...", "aBAWWWABa", "...BWB...", "....A....", "....B....", "....a....", nullptr },
+				{ ".B.", "BWB", ".B.", nullptr },
+			};
+			static const uint32 GLITTER_HUES[NUM_HUES][3] = { { 0xff7058, 0xf02020, 0x900818 }, { 0xffe860, 0xf8a800, 0xa85000 }, { 0x70e0ff, 0x1890f8, 0x1840b0 }, { 0x98ff78, 0x28c828, 0x107030 }, { 0xff90f8, 0xe038d0, 0x781888 } };
+			for (int hue = 0; hue < NUM_HUES; ++hue)
+			{
+				for (int size = 0; size < 3; ++size)
+				{
+					for (int y = 0; nullptr != GLITTER[size][y]; ++y)
+					{
+						for (int x = 0; GLITTER[size][y][x] != 0; ++x)
+						{
+							const char letter = GLITTER[size][y][x];
+							if (letter == '.')
+								continue;
+							const uint32 rgb = (letter == 'W') ? 0xffffff : GLITTER_HUES[hue][(letter == 'A') ? 0 : (letter == 'B') ? 1 : 2];
+							pixels[GLITTER_RECT.x + hue * 16 + x + (GLITTER_RECT.y + size * 16 + y) * width] = 0xff000000 | ((rgb & 0xff) << 16) | (rgb & 0xff00) | (rgb >> 16);
+						}
+					}
+				}
+			}
+
 			// Light: with an alpha of 0, it only adds to what's there
 			for (int y = 0; y < 48; ++y)
 			{
@@ -1254,6 +1514,21 @@ namespace n3ds
 					const float glow = saturate(1.0f - std::sqrt(dx * dx + dy * dy));
 					pixels[GLOW_RECT.x + x + (GLOW_RECT.y + y) * width] = toPixel(glow * glow * 0.8f, glow * glow * 0.8f, glow * glow * 0.75f, 1.0f) & 0xffffff;
 					pixels[WARM_GLOW_RECT.x + x + (WARM_GLOW_RECT.y + y) * width] = toPixel(glow * glow, glow * glow * 0.55f, glow * glow * 0.12f, 1.0f) & 0xffffff;
+				}
+			}
+			for (int hue = 0; hue < NUM_HUES; ++hue)
+			{
+				const uint32 rgb = GLITTER_HUES[hue][1];
+				for (int y = 0; y < HUE_GLOW_RECT.height; ++y)
+				{
+					for (int x = 0; x < HUE_GLOW_RECT.width; ++x)
+					{
+						const float dx = ((float)x - 11.5f) / 12.0f;
+						const float dy = ((float)y - 11.5f) / 12.0f;
+						const float glow = saturate(1.0f - std::sqrt(dx * dx + dy * dy));
+						pixels[HUE_GLOW_RECT.x + hue * 26 + x + (HUE_GLOW_RECT.y + y) * width] =
+							toPixel(glow * (float)((rgb >> 16) & 0xff) / 255.0f, glow * (float)((rgb >> 8) & 0xff) / 255.0f, glow * (float)(rgb & 0xff) / 255.0f, 1.0f) & 0xffffff;
+					}
 				}
 			}
 			// The cold winter air: a bit of blue and white from above
@@ -1285,11 +1560,36 @@ namespace n3ds
 				else if (thing.mKind == Kind::COAL)
 					addGlow(WARM_GLOW_RECT, x, y, 34.0f, 0.55f);
 				else if (thing.mKind == Kind::ROCKET)
-					addGlow(WARM_GLOW_RECT, x, y + 12.0f, (thing.mAge < 60) ? (14.0f + (float)(thing.mAge % 6)) : 40.0f, 1.0f);
+					addGlow(WARM_GLOW_RECT, x, y + 12.0f, (thing.mAge < LAUNCH_AGE) ? (14.0f + (float)(thing.mAge % 6)) : 44.0f, 1.0f);
+				else if (thing.mKind == Kind::DUD)
+					addGlow(WARM_GLOW_RECT, x, y - 13.0f, 16.0f + (float)(thing.mAge % 6), 1.0f);
 				else if (thing.mKind == Kind::SPARK)
-					addGlow(GLOW_RECT, x, y, 26.0f, saturate((float)(thing.mLife - thing.mAge) / 20.0f));
+					addGlow(WARM_GLOW_RECT, x, y, 24.0f, 0.9f);
 				else if (thing.mKind == Kind::EGG_GOLD)
 					addGlow(GLOW_RECT, x, y, 40.0f, 0.6f);
+			}
+
+			for (const Glitter& glitter : gGlitter)
+			{
+				if (glitter.mLife == 0)
+					continue;
+				const float x = glitter.mX - cameraX;
+				const float y = glitter.mY - cameraY + (float)pictureTop;
+				if (x < -8.0f || x > (float)(width + 8) || y < (float)pictureTop || y > (float)(height - pictureTop))
+					continue;
+				// It twinkles while it goes out
+				const int left = glitter.mLife - glitter.mAge;
+				int size = glitter.mSize;
+				if (left < 24)
+					size = std::min(size + 1 + (((glitter.mAge / 3) & 1) ? 1 : 0), 2);
+				else if (((glitter.mAge + glitter.mHue) / 4) % 3 == 2)
+					size = std::min(size + 1, 2);
+				const int pixels = GLITTER_SIZES[size];
+				addPart(Recti(GLITTER_RECT.x + glitter.mHue * 16, GLITTER_RECT.y + size * 16, pixels, pixels), x - (float)(pixels / 2), y - (float)(pixels / 2), (float)pixels, (float)pixels, saturate((float)left / 14.0f));
+				if (size == 0 || left >= 24)
+					addGlow(Recti(HUE_GLOW_RECT.x + glitter.mHue * 26, HUE_GLOW_RECT.y, HUE_GLOW_RECT.width, HUE_GLOW_RECT.height), x, y, (glitter.mSize == 0) ? 30.0f : 22.0f, 0.85f);
+				if (glitter.mAge < 5 && glitter.mSize == 0)
+					addGlow(GLOW_RECT, x, y, 46.0f, 0.5f);		// The flash at the start
 			}
 
 			if (gHoliday == Holiday::CHRISTMAS)

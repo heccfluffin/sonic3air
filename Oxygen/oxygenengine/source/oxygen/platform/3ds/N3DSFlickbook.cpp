@@ -358,6 +358,67 @@ namespace n3ds
 
 		int Network::countNews() const  { return mNews; }
 
+		int Network::countNotices() const
+		{
+			return (int)std::count_if(mNotices.begin(), mNotices.end(), [](const Notice& notice)  { return notice.mIsNew; });
+		}
+
+		void Network::readNotices()
+		{
+			if (countNotices() == 0)
+				return;
+			for (Notice& notice : mNotices)
+				notice.mIsNew = false;
+			touch();
+		}
+
+		bool Network::takeNoticeNews(std::string& outText)
+		{
+			if (mNoticeNews.empty())
+				return false;
+			outText.swap(mNoticeNews);
+			mNoticeNews.clear();
+			return true;
+		}
+
+		void Network::notify(Notice::Why why, uint8_t who, uint32_t post, uint32_t comment, uint64_t time)
+		{
+			if (who == PLAYER)
+				return;
+			// Likes of the same thing are one piece of news, no matter how many there are
+			const bool isLike = (why == Notice::Why::LIKED || why == Notice::Why::DISLIKED || why == Notice::Why::LIKED_COMMENT);
+			mNotices.erase(std::remove_if(mNotices.begin(), mNotices.end(), [&](const Notice& other)
+			{
+				if (isLike && other.mWhy == why && other.mPost == post && other.mComment == comment)
+					return true;
+				return !other.mIsNew && other.mPost != post && nullptr == findPost(other.mPost);		// Nothing left to look at
+			}), mNotices.end());
+			Notice notice;
+			notice.mWhy = why;
+			notice.mWho = who;
+			notice.mPost = post;
+			notice.mComment = comment;
+			notice.mTime = time;
+			size_t place = 0;
+			while (place < mNotices.size() && mNotices[place].mTime > time)
+				++place;
+			mNotices.insert(mNotices.begin() + (ptrdiff_t)place, notice);
+			if (mNotices.size() > MAX_NOTICES)
+				mNotices.resize(MAX_NOTICES);
+			if (who != OMOCHAO && !isFriend(who) && (!mIsOpen || why == Notice::Why::ANSWERED))
+			{
+				if (why == Notice::Why::ANSWERED)
+					mNoticeNews = getName(who) + " replied to you!";
+				else if (why == Notice::Why::EATEN)
+					mNoticeNews = getName(who) + " ate something of yours!";
+				else if (why == Notice::Why::MENTIONED)
+					mNoticeNews = getName(who) + " wrote about you!";
+				else if (why == Notice::Why::COMMENTED && mNoticeNews.empty())
+					mNoticeNews = getName(who) + " commented on your post!";
+			}
+			touch();
+		}
+
 		void Network::readThread(uint8_t who)
 		{
 			if (mThreads[who].mUnread == 0)
@@ -629,6 +690,8 @@ namespace n3ds
 					for (Comment& comment : post.mComments)
 						comment.mTime = now - std::min(now, before - std::min(before, comment.mTime));
 				}
+				for (Notice& notice : mNotices)
+					notice.mTime = now - std::min(now, before - std::min(before, notice.mTime));
 				for (Thread& thread : mThreads)
 				{
 					for (Message& message : thread.mMessages)
@@ -723,7 +786,7 @@ namespace n3ds
 						mIsShared = true;
 					}
 					if (event.mJob == Job::REACT)
-						doReact(*post, event.mWho);
+						doReact(*post, event.mWho, event.mTime);
 					else if (event.mJob == Job::COMMENT)
 						doComment(*post, event.mWho, event.mTime);
 					else
@@ -783,6 +846,8 @@ namespace n3ds
 					if (event.mValue < (int)post->mComments.size() && !post->mComments[(size_t)event.mValue].mIsEaten)
 					{
 						post->mComments[(size_t)event.mValue].mLikedBy |= (1u << event.mWho);
+						if (post->mComments[(size_t)event.mValue].mAuthor == PLAYER)
+							notify(Notice::Why::LIKED_COMMENT, event.mWho, post->mId, getCommentKey(post->mComments[(size_t)event.mValue]), event.mTime);
 						touch();
 					}
 					break;
@@ -851,6 +916,8 @@ namespace n3ds
 			const bool isWithVector = (post.mAuthor == VECTOR || post.mFill.get(Blank::WHO) == VECTOR || post.mText.find("Vector") != std::string::npos);
 			if (post.mIntent == Intent::CHALLENGE && isWithVector)
 				warnAboutVector(post, 0, post.mTime);
+			if (post.mAuthor != PLAYER && (post.mFill.get(Blank::WHO) == PLAYER || post.mFill.mSecond == PLAYER))
+				notify(Notice::Why::MENTIONED, post.mAuthor, post.mId, 0, post.mTime);
 
 			size_t place = 0;
 			while (place < mPosts.size() && mPosts[place].mTime > post.mTime)
@@ -1467,11 +1534,12 @@ namespace n3ds
 			{
 				if (!mIsOpen)
 					mNews = std::min(mNews + 1, 99);
+				notify(Notice::Why::EATEN, WAWARIO, post->mId, (index < 0) ? 0 : getCommentKey(post->mComments[(size_t)index]), time);
 				plan(Job::MESSAGE, time + 5, 0, WAWARIO, DM_BURP);
 			}
 		}
 
-		void Network::doReact(Post& post, uint8_t who)
+		void Network::doReact(Post& post, uint8_t who, uint64_t time)
 		{
 			const uint32_t bit = (1u << who);
 			if ((post.mLikedBy | post.mDislikedBy) & bit)
@@ -1498,8 +1566,12 @@ namespace n3ds
 				post.mDislikedBy |= bit;
 			else
 				return;
-			if (post.mAuthor == PLAYER && !mIsOpen)
-				mNews = std::min(mNews + 1, 99);
+			if (post.mAuthor == PLAYER)
+			{
+				if (!mIsOpen)
+					mNews = std::min(mNews + 1, 99);
+				notify(((post.mLikedBy & bit) != 0) ? Notice::Why::LIKED : Notice::Why::DISLIKED, who, post.mId, 0, time);
+			}
 			touch();
 		}
 
@@ -1509,11 +1581,15 @@ namespace n3ds
 			const bool isForReal = std::any_of(post.mComments.begin(), post.mComments.end(), [&](const Comment& other)  { return comment.mReplyTo != 0 && isReal(other.mAuthor) && getCommentKey(other) == comment.mReplyTo; });
 			if (post.mComments.size() >= (size_t)((isReal(comment.mAuthor) || isForReal) ? MAX_ALL_COMMENTS : MAX_COMMENTS))
 				return;
-			bool isForPlayer = (post.mAuthor == PLAYER);
+			bool isAnswer = false;
 			for (const Comment& other : post.mComments)
-				isForPlayer = isForPlayer || (comment.mReplyTo != 0 && other.mAuthor == PLAYER && getCommentKey(other) == comment.mReplyTo);
-			if (isForPlayer && comment.mAuthor != PLAYER && !mIsOpen)
-				mNews = std::min(mNews + 1, 99);
+				isAnswer = isAnswer || (comment.mReplyTo != 0 && other.mAuthor == PLAYER && getCommentKey(other) == comment.mReplyTo);
+			if ((isAnswer || post.mAuthor == PLAYER) && comment.mAuthor != PLAYER)
+			{
+				if (!mIsOpen)
+					mNews = std::min(mNews + 1, 99);
+				notify(isAnswer ? Notice::Why::ANSWERED : Notice::Why::COMMENTED, comment.mAuthor, post.mId, getCommentKey(comment), comment.mTime);
+			}
 			post.mComments.push_back(std::move(comment));
 			touch();
 		}
@@ -1704,8 +1780,6 @@ namespace n3ds
 				if (nullptr != excuse)
 					comment.mText = std::string(excuse) + " " + comment.mText;
 			}
-			if (isLate && to.mAuthor == PLAYER && mIsOpen)
-				mFriendNews = getName(who) + " answered you!";
 			comment.mEmoji = fitEmoji(who, chance((who == WAWARIO) ? 80 : 45) ? pickEmoji(who, comment.mTone) : (uint8_t)NONE, comment.mText);
 			const Tone tone = comment.mTone;
 			const int number = (int)post.mComments.size();
@@ -1979,6 +2053,7 @@ namespace n3ds
 				if (mMeal.mPost == postId)
 					mMeal = Meal();
 				mPosts.erase(mPosts.begin() + (ptrdiff_t)k);
+				mNotices.erase(std::remove_if(mNotices.begin(), mNotices.end(), [&](const Notice& notice)  { return notice.mPost == postId; }), mNotices.end());
 				mEntries.erase(std::remove_if(mEntries.begin(), mEntries.end(), [&](const Entry& entry)  { return entry.mKey == postId; }), mEntries.end());
 				std::vector<uint8_t> data;
 				data.push_back(ENTRY_ERASE);
@@ -2101,6 +2176,7 @@ namespace n3ds
 					}
 				}
 			}
+			mNotices.erase(std::remove_if(mNotices.begin(), mNotices.end(), [&](const Notice& notice)  { return notice.mWho == who; }), mNotices.end());
 			mPeople[who - FIRST_FRIEND] = Person();
 		}
 
@@ -2313,6 +2389,8 @@ namespace n3ds
 							break;
 						post->mLikedBy = likedBy;
 						post->mDislikedBy = dislikedBy;
+						if ((data[9] == 1 || data[9] == 2) && post->mAuthor == PLAYER)
+							notify((data[9] == 1) ? Notice::Why::LIKED : Notice::Why::DISLIKED, me, key, 0, time);
 						if (data[9] == 1 || data[9] == 2)
 							tell(*post, getName(me) + ((data[9] == 1) ? " liked your post!" : " doesn't like your post!"));
 						touch();
@@ -2331,7 +2409,10 @@ namespace n3ds
 								continue;
 							comment.mLikedBy = likedBy;
 							if (comment.mAuthor == PLAYER && data[13] == 1)
+							{
 								mFriendNews = getName(me) + " liked your comment!";
+								notify(Notice::Why::LIKED_COMMENT, me, key, commentKey, time);
+							}
 							touch();
 						}
 						break;
@@ -2664,6 +2745,11 @@ namespace n3ds
 					text += buffer + clean(message.mText) + "\n";
 				}
 			}
+			for (const Notice& notice : mNotices)
+			{
+				snprintf(buffer, sizeof(buffer), "notice\t%d %d %d\t%u\t%u\t%llu\n", (int)notice.mWhy, notice.mWho, notice.mIsNew ? 1 : 0, (unsigned)notice.mPost, (unsigned)notice.mComment, (unsigned long long)notice.mTime);
+				text += buffer;
+			}
 			for (const Event& event : mEvents)
 			{
 				snprintf(buffer, sizeof(buffer), "event\t%d %d %d\t%u\t%llu\n", (int)event.mJob, event.mWho, event.mValue, (unsigned)event.mPost, (unsigned long long)event.mTime);
@@ -2680,6 +2766,7 @@ namespace n3ds
 			mPosts.clear();
 			mEvents.clear();
 			mEntries.clear();
+			mNotices.clear();
 			for (Person& person : mPeople)
 				person = Person();
 			for (Thread& thread : mThreads)
@@ -2720,6 +2807,20 @@ namespace n3ds
 				{
 					for (size_t k = 1; k < parts.size() && k <= NUM_WHO; ++k)
 						mFriendship[k - 1] = (int8_t)clamp(atoi(parts[k].c_str()), -10, 10);
+				}
+				else if (parts[0] == "notice" && parts.size() >= 5 && mNotices.size() < MAX_NOTICES)
+				{
+					int v[3] = { 0 };
+					if (sscanf(parts[1].c_str(), "%d %d %d", &v[0], &v[1], &v[2]) != 3 || v[0] < 0 || v[0] >= (int)Notice::Why::_NUM || v[1] <= 0 || (v[1] > SOMEBODY && v[1] != OMOCHAO))
+						continue;
+					Notice notice;
+					notice.mWhy = (Notice::Why)v[0];
+					notice.mWho = (uint8_t)v[1];
+					notice.mIsNew = (v[2] != 0);
+					notice.mPost = (uint32_t)number(2);
+					notice.mComment = (uint32_t)number(3);
+					notice.mTime = number(4);
+					mNotices.push_back(notice);
 				}
 				else if (parts[0] == "person" && parts.size() >= 5)
 				{

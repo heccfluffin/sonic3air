@@ -37,6 +37,11 @@ namespace n3ds
 				{ 0x000024, 0x240048, 0x242400, 0x484800, 0x6c0090, 0xb424fc, 0xb49000, 0xb490fc, 0xd8d824, 0xfcfc90, 0xfcfcfc },		// PORTAL
 				{ 0x000024, 0x242448, 0x484800, 0x900000, 0xb49000, 0xb4b4d8, 0xd80000, 0xd8d824, 0xd8d8fc, 0xfc0000, 0xfcb448, 0xfcfc90, 0xfcfcfc },		// TRAY
 				{ 0x000000, 0x242424, 0x242448, 0x48486c, 0x6c2400, 0x6c6c90, 0x900024, 0xb44800, 0xd80024, 0xd86c24, 0xd89000, 0xfcd824 },		// OUTFIT
+				{ 0x482400, 0x6c4824, 0x6c6c90, 0x9090b4, 0xb4783c, 0xd82400, 0xd8a848, 0xfcd86c, 0xfcfcb4, 0xfcfcfc },		// FOLDER
+				{ 0x000000, 0x000024, 0x242448, 0x484890, 0x6c6cb4, 0x6c90d8, 0x904800, 0x90b4fc, 0xb4b4fc, 0xb4d8fc, 0xd8d8fc, 0xd8fcfc, 0xfc9000, 0xfcd824, 0xfcfcfc },		// FLY
+				{ 0x904800, 0xb46c00, 0xfc9000, 0xfcd824, 0xfcfcb4 },		// COIN
+				{ 0x484890, 0x6c6c90, 0x9090b4, 0xb4b4d8, 0xd8d8fc, 0xfcfcfc },		// CUP
+				{ 0x242448, 0x480000, 0x484890, 0x6c6c90, 0x6c6cb4, 0x900000, 0x9090b4, 0xb46c00, 0xb4b4d8, 0xd82400, 0xd8d8fc, 0xfc4824, 0xfc9048, 0xfcd824, 0xfcd8b4, 0xfcfcb4, 0xfcfcfc },		// POT
 			};
 
 			struct Painting
@@ -336,6 +341,43 @@ namespace n3ds
 				{ 15, 56, 76,
 				  ".696a6.48a2cf2cba2.46acdf2dc2ba.46acdfdc3b2a.45acd3c3b2a.45afd5c3a.45afd5c3a.44a14.41adf4d3c4b2a.41a8l3a3.49l.3l.51l.3l.52l3.56k.55k.55k.55k.102gig.53gig.54i.54gi2.53gi2.53gi2.53gig.54g.40a5.50aja3ja.47a11.44aj9h2a.43ajh"
 				  "l2h3l2hea.43ajhk2h3k2hea.43ah9e2a.43ah8e3a.43ae11a.44a11.1608" },
+				{ 16, 50, 46,
+				  ".504i16.33hg16b.32hg16b.32hg16b.32hg16b.30i2h13g5i28.h14g7h41g34e2b2h10g36e2b2h8g38e2b2h6g40e2b2h4g42e2b2h2g10b26g8e2b2hg11bj24bg8e2b2hg11bj24bg8e2b2hg11bj24bg8e2b2hg11bj3c18j3bg8e2b2hg11bj24bg8e2b2hg11bj24bg8e2b2hg11bj2"
+				  "4bg8e2b2hg11bj3c12j9bg8e2b2hg11bj24bg8e2b2hg11bj24bg8e2b2hg11bj24bg8e2b2hg11b26g8e2b2hg45e2b2hg45e2b2hg45e2b2hg45e2b2hg45e2b2hg45e2b2he47b2he47b2he47b2hb49.a47b." },
+				{ 16, 50, 46,
+				  ".8d34.16d2j30d2.16d2j30d2.16d2j10f2j6f2j10d2.16d2j9f4j4f4j9d2.16d2j8f14j8d2.16d2j9f12j9d2.16d2j10f4j2f4j10d2.16d2j30d2.16d2j30d2.12i16j20d2.11hg16bj19d2.11hg16bj19d2.11hg16bj19d2.11hg16bj19d2.9i2h13g5i28.h14g7h41g34e2b2h"
+				  "10g36e2b2h8g38e2b2h6g40e2b2h4g42e2b2h2g10b26g8e2b2hg11bj24bg8e2b2hg11bj24bg8e2b2hg11bj24bg8e2b2hg11bj3c18j3bg8e2b2hg11bj24bg8e2b2hg11bj24bg8e2b2hg11bj24bg8e2b2hg11bj3c12j9bg8e2b2hg11bj24bg8e2b2hg11bj24bg8e2b2hg11bj24bg8e"
+				  "2b2hg11b26g8e2b2hg45e2b2hg45e2b2hg45e2b2hg45e2b2hg45e2b2hg45e2b2he47b2he47b2he47b2hb49.a47b." },
+				{ 17, 32, 26,
+				  ".6l3j.12l3j.11lol2jd.10lol2jd.9lo2l3jd.8lo2l3jd.8o3l2j2h.8o3l2j2h.7l2ol3j2hd.6l2ol3j2hd.6l6j2hf.6l6j2hf.6l5j2h2f.6l5j2h2f.6jl2j4h2f.6jl2j4h2f.6j6h2f2.6j6h2f2.6hj4h3k3i3ek3j3h3fd.7h6k5i2k5h4f2.8dh3fo14hf3d.9df3o4a2o2a2o4f"
+				  "3d.11d3o4a2o2a2o4d3.14io4a2o2a2o4b.16i2o5i2o5db.16ei2o3i2e2o3dcb.16e2i4e5d3cb.16e10d3c2b.16de8d3c3b.17n5m6g3.18n5m6g3.19bd5c5b.21bc8b.24b6.45" },
+				{ 17, 32, 26,
+				  ".259l4j2.14l4j2.4lo3l3j2dk3i3ek3lo3l3j2d.l2ol4j3k5i2k5ol4j3hdl6j3o14l3j3h2fj8ho4a2o2a2o4j5h2f2hj5h3o4a2o2a2o4j3h3f2d.dh5fio4a2o2a2o4bh3f3d.4df4i2o5i2o5dbf4d.11ei2o3i2e2o3dcb.16e2i4e5d3cb.16e10d3c2b.16de8d3c3b.17n5m6g3.18"
+				  "n5m6g3.19bd5c5b.21bc8b.24b6.45" },
+				{ 17, 32, 26,
+				  ".427k3.4k3.21k5.2k5.19oao2ao5ao2a.11l4ji2o2a2o7a2ob2l3jd.3o3l2i2o3a2o7a2oedbl2j2h.l5i4oao2ao5ao2ad3cj3hfj4ei5o5ieo5d4cbh2f2.h3e3i4o3e4o3d4c2bhf2.3df2e12d6c4f2d.8n8m6g6.13n7m6g5.18b2c6b2.43" },
+				{ 18, 21, 22,
+				  ".9e.16e9.11e2d7ed.9e2d4bd6.7e2d2b3db3d4.5e2d2bd7bdbd2.4ed2bd6c3eb2d.4ed2bd5c4eb2a.4ed2bd4c5eb2a2.2e2dbd3c8eba2.3ed2bdc8eb2a2.3ed2bc9eb2a2.3d3bc9eb2a2.3d3bec7eb2a3.4d2b2e3ce3b2a4.4ad2b4eb4a5.5adab7a5.6a15.7a13.10a9.14a5.2"
+				  "9" },
+				{ 18, 27, 28,
+				  ".12e.22e9.16e2d9e2.13e2d5bd5ed.11ed3b4db4d4.9ed3b2d7b2d4.7e2d2bd11bd4.6ed2bd10c3eb2d.5ed2b2d9c4e2b2d.4ed2bd9c6eb2a.4ed2bd7c8eb2a2.3ed2bd6c9eb2a2.2e2dbd5c12eba2.3ed2bd3c12eb2a2.3ed2bd2c13eb2a2.3ed2bc15eb2a2.3d3b2c13e2b2a2"
+				  ".4d3bc13eb2a3.4d2b2ec11eb2a4.4adb3e2c7e2b3a4.5adb3e4ce4b3a4.6a2dab5eb5a6.7a4b9a6.9a17.11a15.14a11.18a7.37" },
+				{ 18, 33, 34,
+				  ".15e.27e11.20e3d9e3.16e3d6bd6e2d.13e2d4b4db4d6.11e2d3b2d9b2d5.9e2d3bd13bd5.8ed3bd14cbd2bd.7e2d2bd14c3b3d2.6ed2bd14c5eb2d.5e2d2bd12c7eb2d2.4ed2bd12c9eb2a.4ed2bd11c10eb2a.4ed2bd9c12eb2a2.3ed2bd8c13eb2a2.2e2dbd8c15eba2.3ed2"
+				  "bd5c16eb2a2.3ed2bd4c17eb2a2.3ed2bd3c18eb2a2.3ed2bdc20eb2a2.3d4bc19eb2a3.4d3bc19eb2a3.4d4ec17eb2a4.5d2b2ec15eb3a3.6d2b3ec13eb3a4.7d2b3e2c9e2b3a4.8ad2b4e4ce4b4a5.9ada2b6eb6a6.11a5b9a7.13a19.15a17.18a13.23a7.46" },
+				{ 19, 70, 64,
+				  "cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47ced"
+				  "ba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.46fcedbaf2.12cfec.46ecedbae2f2.10cfec.46dcedbad2e2f2.8cfec.46bcedbabd3e2f.7cfec.47cedba.b2d2e2f.6cfec.47cedba.3b2de2f.5cfec.47cedba.4b2"
+				  "def2.4cfec.47cedba.5bd2ef.4cfec.47cedba.6bde2f.3cfec.47cedba.6bd2ef.3cfec.47cedba.6b2de2.3cfec.47cedba.7bde2.3cfec.47cedba.7bde3.2cfec.47cedba.7bde2.3cfec.47cedba.6b2de2.3cfec.47cedba.6bd2e2.3cfec.47cedba.6bde3.3cfec.47c"
+				  "edba.5bd2e2.4cfec.47cedba.4b2de3.4cfec.47cedba.3b2de3.5cfec.47cedba.b2d2e3.6cfec.46bcedbabd3e3.7cfec.46dcedbad2e4.8cfec.46ecedbae4.10cfec.46ecedbae2.12cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47ce"
+				  "dba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14cfec.47cedba.14f50b6.14d4f12e14d12c8b6.14d4f12e14d12c8b6.14d4f12e14d12c8b6.14d4f12e14d12c8b6.14c4e12d14c12b8a6.15c3e12d14c12b8a5.18ce12d14c"
+				  "12b8a3.17" },
+				{ 20, 56, 46,
+				  ".33e.53e3.44p2.5e2c3a.c2.37p3h2.3e2c3a2c4.37pn2h3e2c2a3c2gd2c2.3e3.31n2e3c2a3c2g3d2c2e3cece3.28e2c3a2d3g5d3e2c2ac3e4.24e2c3a2d3i2g6d2c2a8ce2.21e2c2a3g2i6g5d3a4.a.a2cece.17e3c2a3g2k3i5g6d2ac2.6a2c2.15e2c3a2i2gk5i6g5d3cdc2"
+				  ".4a2c4.13c3a2i3qk7i5g7d3c2.6ac2.15a2diq5k6i6g6d5c2.4ac2.15d2i2q5k7i5g8d4c2.4ac2.11c3di3q5k7i7g6d6c.2a2c2.12d3i3q6k6i7g8d4c3ac3.12qd3i3q5k7i6g8d6b2ac2.11qk2d2i3q6k6i7g9d2f2ba2c2.10qki2d2i4q5k7i7g8f5a2c2.8q2kig3d2i2q6k7i8g"
+				  "4j4f3a2c2.9qki2gd3i4q5k8i7g2j6f2a2c3.7q2kig2d.2d2i3q5k8i7lj6a5c3.7k2i2gd2.d2i3q7k9i3l3j6a3c4b.5q2kig2d.3d3i3q6k9l7j5ac5dc2.4k2ig2d.4d2i3q8k6m3l6j6c3d3c2.2q2i2g2d.5d2i4q6k5m5l7j5g2cd4c2.2kig2d.6d2i4q7k2m7l7j3g5d4c2.2igd2."
+				  "7d2i3q7om10l6jg7d5c2.g2d.8d3i3q4o4m9l4i3g8d4c2.2d.9d2i4q2o6m10li5g8d2c2.14d2i4lo7m9ki7g7c2.16d2il4o8m6k4i6g4c3.17d2fl6o7m3k7i7gc3.19f4l5o8k10i5dc.23f3l6o5q2k10i3d2.25f3l6o3q5k9d3.28f3l5q8k7g3.30f3l3i3q8k4g2.34f3i5q8k2g2."
+				  "36fd2i6q6ig2.38d4i5q4i3.41d3i6qi2.44d4i4di.47d3i2d2.49d2c2d.52c.38" },
 			};
 		}
 

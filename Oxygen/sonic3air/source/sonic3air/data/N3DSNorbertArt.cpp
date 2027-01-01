@@ -26,6 +26,8 @@ namespace n3ds
 	{
 		namespace
 		{
+			const uint32 SNOWBOARD_TABLE = 0x347f8a;	// The same for him on the snowboard (Ice Cap 1)
+			const uint32 STAGE_TABLE = 0x0abe14;		// And in the special stages
 			const uint32 SONIC_TABLE = 0x148182;		// Which patterns each of his frames needs
 			const int FIRST_COLOR = 0x40;				// Of Sonic's in the main palettes
 
@@ -77,6 +79,7 @@ namespace n3ds
 			const Vec2i AROUND[8] = { Vec2i(1, 0), Vec2i(-1, 0), Vec2i(0, 1), Vec2i(0, -1), Vec2i(1, 1), Vec2i(-1, 1), Vec2i(1, -1), Vec2i(-1, -1) };		// The first four share an edge
 
 			PaletteBase gPalettes[2];
+			PaletteBase gStagePalette;
 
 			inline EmulatorInterface& emu()  { return EmulatorInterface::instance(); }
 
@@ -96,7 +99,7 @@ namespace n3ds
 				for (int k = 0; k < bitmap.getPixelCount(); ++k)
 					picture.mPixels[k] = bitmap[k] & 0x0f;
 				if (nullptr != outFrame)
-					*outFrame = (item->mSourceInfo.mType == SpriteCollection::SourceInfo::Type::ROM_DATA) ? item->mSourceInfo.mROMSpriteData.mAnimationSprite : -1;
+					*outFrame = (item->mSourceInfo.mType == SpriteCollection::SourceInfo::Type::ROM_DATA && item->mSourceInfo.mROMSpriteData.mTableAddress == SONIC_TABLE) ? item->mSourceInfo.mROMSpriteData.mAnimationSprite : -1;
 				return true;
 			}
 
@@ -342,7 +345,7 @@ namespace n3ds
 			if (nullptr == item || nullptr == item->mSprite || item->mUsesComponentSprite)
 				return false;
 			if (item->mSourceInfo.mType == SpriteCollection::SourceInfo::Type::ROM_DATA)
-				return item->mSourceInfo.mROMSpriteData.mTableAddress == SONIC_TABLE;
+				return item->mSourceInfo.mROMSpriteData.mTableAddress == SONIC_TABLE || item->mSourceInfo.mROMSpriteData.mTableAddress == SNOWBOARD_TABLE;
 
 			static std::unordered_set<uint64> keys;
 			if (keys.empty())
@@ -351,6 +354,7 @@ namespace n3ds
 					keys.insert(rmx::getMurmur2_64(String(0, "character_sonic_0x%02x", k)));
 				for (int k = 0; k < 16; ++k)
 				{
+					keys.insert(rmx::getMurmur2_64(String(0, "character_sonic_snowboarding_0x%02x", k)));
 					keys.insert(rmx::getMurmur2_64(String(0, "sonic_peelout_%d", k)));
 					keys.insert(rmx::getMurmur2_64(String(0, "sonic_dropdash_%d", k)));
 				}
@@ -380,6 +384,36 @@ namespace n3ds
 		{
 			const uint64 key = getSonicKey(frame);
 			return (key == 0) ? 0 : getKey(key);
+		}
+
+		bool isSonicFromBehind(uint64 key)
+		{
+			const SpriteCollection::Item* item = SpriteCollection::instance().hasSprite(key) ? SpriteCollection::instance().getSprite(key) : nullptr;
+			return (nullptr != item && item->mSourceInfo.mType == SpriteCollection::SourceInfo::Type::ROM_DATA && item->mSourceInfo.mROMSpriteData.mTableAddress == STAGE_TABLE);
+		}
+
+		const PaletteBase* getStagePalette()
+		{
+			// The blue is somewhere else there: 8 to 11, and the shoes are 3, 4, 7 and 12
+			static const uint32 STAGE_COLORS[0x10] = { 0, 0, 0, 0xff305284, 0xff1e3254, 0, 0, 0xff305284, 0xff84cce8, 0xff5098c0, 0xff3c6e9e, 0xff203e5c, 0xff305284, 0, 0, 0 };
+			const PaletteBase& current = RenderParts::instance().getPaletteManager().getMainPalette(0);
+			const uint32 white = current.getEntry(1);
+			uint32 colors[0x10] = { 0 };
+			for (int k = 1; k < 0x10; ++k)
+			{
+				uint32 color = current.getEntry(k);
+				if (STAGE_COLORS[k] != 0)
+				{
+					color = 0;
+					for (int channel = 0; channel < 24; channel += 8)
+						color |= std::min<uint32>(((STAGE_COLORS[k] >> channel) & 0xff) * ((white >> channel) & 0xff) / 0xfc, 0xff) << channel;
+				}
+				colors[k] = color | 0xff000000;
+			}
+			if (gStagePalette.getSize() != 0x10)
+				gStagePalette.initPalette(rmx::getMurmur2_64("n3ds_norbert_stage"), 0x10, BitFlagSet<PaletteBase::Properties>(), "n3ds_norbert_stage");
+			gStagePalette.writeRawColors(colors, 0x10);
+			return &gStagePalette;
 		}
 
 		const PaletteBase* getPalettes()

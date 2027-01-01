@@ -11,6 +11,8 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSSpyMachines.h"
+#include "sonic3air/menu/N3DSGearActors.h"
+#include "sonic3air/menu/N3DSRomSprites.h"
 
 
 namespace n3ds
@@ -29,8 +31,8 @@ namespace n3ds
 					const char* mPixels;		// A letter for each color, a dot for nothing
 				};
 
-				const uint32 PUMP_COLORS[] = { 0x000000, 0x00246c, 0x0048b4, 0x242448, 0x2490fc, 0x480000, 0x482400, 0x6c6c90, 0x900000, 0x900048, 0x904800, 0x9090b4, 0x90d8fc, 0xd80000, 0xd82490, 0xd89000, 0xd8d8fc, 0xfc48b4, 0xfc90fc, 0xfcd800, 0xfcd8fc, 0xfcfcb4 };
-				const uint32 FEED_COLORS[] = { 0x000000, 0x00246c, 0x0048b4, 0x2490fc, 0x480000, 0x482400, 0x900048, 0x904800, 0x906c24, 0x90d8fc, 0xb46c24, 0xb49048, 0xb4b4d8, 0xd8906c, 0xd8b46c, 0xd8d8fc, 0xd8fcfc, 0xfc48b4, 0xfc90fc, 0xfcd800, 0xfcd8fc, 0xfcfcfc };
+				const uint32 PUMP_COLORS[] = { 0x000000, 0x000048, 0x00246c, 0x0048b4, 0x242448, 0x2490fc, 0x480000, 0x482400, 0x6c6c90, 0x900000, 0x904800, 0x9090b4, 0x90d8fc, 0xd80000, 0xd89000, 0xd8d8fc, 0xfc6c00, 0xfcd800, 0xfcfcb4, 0xfcfcfc };
+				const uint32 FEED_COLORS[] = { 0x480000, 0x482400, 0x6c2400, 0x904800, 0x906c24, 0xb46c24, 0xb49048, 0xd8906c, 0xd8b46c, 0xfcd890 };
 				const uint32 STEER_COLORS[] = { 0x000000, 0x480000, 0x482400, 0x6c2400, 0x904800, 0xb46c24, 0xd89000, 0xd8906c, 0xfcd800, 0xfcfcb4, 0xfcfcfc };
 				const uint32 PHONE_COLORS[] = { 0x000000, 0x00246c, 0x0048b4, 0x009000, 0x242448, 0x24d848, 0x480000, 0x48486c, 0x6c6c90, 0x900000, 0x9090b4, 0xd80000, 0xd89000, 0xd8d8fc, 0xfc6c00, 0xfcfcb4, 0xfcfcfc };
 				const uint32 REELS_COLORS[] = { 0x000000, 0x00246c, 0x0048b4, 0x242448, 0x480000, 0x482400, 0x48486c, 0x6c6c90, 0x900000, 0x900048, 0x904800, 0x9090b4, 0xd80000, 0xd82490, 0xd89000, 0xd8d8fc, 0xfc6c00, 0xfc90fc, 0xfcd800, 0xfcd8fc, 0xfcfcb4, 0xfcfcfc };
@@ -47,7 +49,7 @@ namespace n3ds
 				const uint32 STIR_COLORS[] = { 0x000000, 0x242448, 0x480000, 0x48486c, 0x6c2400, 0x6c6c90, 0x904800, 0x9090b4, 0xb42400, 0xb46c24, 0xd80000, 0xd86c00, 0xd89000, 0xd8906c, 0xd8d8fc, 0xfc6c00, 0xfc9000, 0xfcb400, 0xfcd848, 0xfcfc90, 0xfcfcb4, 0xfcfcfc };
 				const uint32 CARD_COLORS[] = { 0x000000, 0x000048, 0x00246c, 0x004800, 0x0048b4, 0x242448, 0x2490fc, 0x480000, 0x48486c, 0x6c6c90, 0x6cd848, 0x900000, 0x904800, 0x9090b4, 0x90d8fc, 0xb4b4d8, 0xd80000, 0xd89000, 0xd8d8fc, 0xfc6c00, 0xfcfcb4, 0xfcfcfc };
 				const uint32 WIRES_COLORS[] = { 0x000000, 0x00246c, 0x004800, 0x0048b4, 0x006c00, 0x242448, 0x2490fc, 0x24b424, 0x482400, 0x48486c, 0x6c6c90, 0x6cd848, 0x900000, 0x904800, 0x9090b4, 0xd80000, 0xd89000, 0xd8fc90, 0xfc6c00, 0xfcd800, 0xfcfcb4, 0xfcfcfc };
-				const uint32 SHOOT_COLORS[] = { 0x000000, 0x000048, 0x00246c, 0x0048b4, 0x242448, 0x2490fc, 0x480000, 0x482400, 0x48486c, 0x6c6c90, 0x900000, 0x904800, 0x90d8fc, 0xb4b4d8, 0xd80000, 0xd89000, 0xd8d8fc, 0xfc6c00, 0xfcd800, 0xfcfcb4, 0xfcfcfc };
+				const uint32 SHOOT_COLORS[] = { 0x000000, 0x000048, 0x00246c, 0x0048b4, 0x242448, 0x2490fc, 0x482400, 0x48486c, 0x6c6c90, 0x904800, 0x90d8fc, 0xb4b4d8, 0xd89000, 0xd8d8fc, 0xfcd800, 0xfcfcb4, 0xfcfcfc };
 				const uint32 CODE_COLORS[] = { 0x000000, 0x000048, 0x00246c, 0x004800, 0x0048b4, 0x006c00, 0x242448, 0x24b424, 0x480000, 0x482400, 0x48486c, 0x6c6c90, 0x6cd848, 0x900000, 0x904800, 0x9090b4, 0xd80000, 0xd89000, 0xd8d8fc, 0xd8fc90, 0xfcfcb4, 0xfcfcfc };
 				const uint32 ANTENNA_COLORS[] = { 0x000000, 0x242448, 0x480000, 0x48486c, 0x6c6c90, 0x6cd8fc, 0x900000, 0x9090b4, 0xd80000, 0xd8d8fc, 0xfc6c00, 0xfcfcb4, 0xfcfcfc };
 				const uint32 TUNE_COLORS[] = { 0x000000, 0x480000, 0x482400, 0x6c2400, 0x6c6c90, 0x904800, 0xb46c24, 0xb4906c, 0xb4b4d8, 0xd89000, 0xd8906c, 0xfcd800, 0xfcfcb4, 0xfcfcd8, 0xfcfcfc };
@@ -70,113 +72,88 @@ namespace n3ds
 				// In the order of "Work", then the ones that only share a game with another
 				const Sprite SPRITES[] =
 				{
-					{ 59, 57, 29, 57, PUMP_COLORS,
-						"..........................................uuuusss.........."
-						"........................................uuuuuuusssr........"
-						"......................................uuuuuuuuussssrr......"
-						".....................................uuuuuuuuuussssrrr....."
-						"....................................uuuuuuuuuuussssrrro...."
-						".....ffffffffffffffffffffffff......uuuuuuuuuuusssssrrroo..."
-						"...ggggggvvvvvvvvvvvvvvvvgggggg...uuuuuuuuuuuusssssrrrooj.."
-						"...gvvvvgnnnnnnnnnnnnnnnngvvvvg...uuuuuuuuuuusssssrrrrooj.."
-						"...gpppkgnnnnnnnnnnnnnnnngpppkg..uuuuuuuuuuussssssrrrooojj."
-						"...ggggggiiiiiiiiiiiiiiiigggggg..uuuuuuuuuussssssrrrrooojj."
-						"...ggggggffffffffffffffffgggggg.suuuuuuuuussssssrrrrrooojjj"
-						".....ffffffffffffffffffffffff...suuuuuuuussssssrrrrroooojjj"
-						"..............aluqha............suuuuuusssssssrrrrroooojjjj"
-						"..............aluqha............sssssssssssssrrrrrroooojjjj"
-						"..............aluqha............ssssssssssssrrrrrroooojjjjj"
-						"..............aluqha............sssssssssssrrrrrroooojjjjjj"
-						"..............aluqha............sssssssssrrrrrrroooojjjjjjj"
-						"..............aluqha............rssssssrrrrrrroooooojjjjjjj"
-						"..............aluqha............rrrrrrrrrrrrroooooojjjjjjjj"
-						"..............aluqha............rrrrrrrrrrrroooooojjjjjjjjj"
-						"..............aluqha............rrrrrrrrrroooooojjjjjjjjjjj"
-						"..............aluqha............oorrrrroooooooojjjjjjjjjjjj"
-						"..............aluqha.............ooooooooooooojjjjjjjjjjjj."
-						"..............aluqha.............ooooooooooojjjjjjjjjjjjjj."
-						".......aqqqqqqqluqhqqqqqqqa.......ooooooojjjjjjjjjjjjjjjj.."
-						".......alllllllllllllllllla.......jjjjjjjjjjjjjjjjjjjjjjj.."
-						".......acbcceemmmmeecccbcba........jjjjjjjjjjjjjjjjjjjjj..."
-						".......acbcceemmmmeecccbcba.........jjjjjjjjjjjjjjjjjjj...."
-						".......acbcceemmmmeecccbcba..........jjjjjjjjjjjjjjjjj....."
-						".......avvvvvvvvvvvvvvvvvva...........jjjjjjjjjjjjjjj......"
-						".......atttttttttttttttttta.............jjjjjjjjjjj........"
-						".......appppppppppppppppppa...............rrrrooo.........."
-						".......akkkkkkkkkkkkkkkkkka..............rrrrroooo........."
-						".......acbcceemmmmeecccbcba..............rrrrroooo........."
-						".......acbcceemmmmeecccbcba..............rrrrroooo........."
-						".......acbcceemmmmeecccbcba.............rrrttttttoo........"
-						".......acbcceemmmmeecccbcba................tttttt.........."
-						".......acbcceemmmmeecccbcba................kkkkkk.........."
-						".......acbcceemmmmeecccbcba................pnnii..........."
-						".......acbcceemmmmeecccbcba................pnnnn..........."
-						".......acbcceemmmmeecccbcba................nnnnnn.........."
-						".......acbcceemmmmeecccbcba.................nnnni.........."
-						".......acbcceemmmmeecccbcba.................nnnni.........."
-						".......acbcceemmmmeecccbggggg................pnni.........."
-						".......acbcceemmmmeecccagvvvg...............vpnii.........."
-						".......atttttttttttttttagppkg...............vpnif.........."
-						".......apppppppppppppppagppkgn..............pnnif.........."
-						".......akkkkkkkkkkkkkkkagkkkgnn............vpnii..........."
-						".......acbcceemmmmeecccbgggggnnnp.........vpnnif..........."
-						".......acbcceemmmmeecccbgggggnnnpp......vvppnif............"
-						".......acbcceemmmmeecccbcbaiinnnnnpppvvvpppniif............"
-						"dddddddaaaaaaaaaaaaaaaaaaaaaaiinnnnpppppnnniif............."
-						"dqqqqqqqqqqqqqqqqqqqqqqqqqqqaaiiinnnnnnniiiff.............."
-						"dhhhhhhhhhhhhhhhhhhhhhhhhhhhhhaiiiiiiiiifff................"
-						"dhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhaaaffffff..................."
-						"dddddddddddddddddddddddddddddddddd........................."
-						"dddddddddddddddddddddddddddddddddd........................." },
-					{ 53, 48, 26, 48, FEED_COLORS,
-						".....................................s..............."
-						".................j..................s.s.............."
-						"................j.j...............uurrrs............."
-						"..............qqdddj............uuuuuusssr..........."
-						"............qqqqqqjjjd.........uuuuuuusssrr.........."
-						"...........qqqqqqqjjjdc.......uuuuuuusssrrrr........."
-						"..........qqqqqqqjjjdddc.....uuuuvvuusssrrrrg........"
-						".........qqqqvvqqjjjddccb....uuuuvusssvvvvrrg........"
-						".........qqqqvvvvjjdddccb...suuuuussssvvaarggtt......"
-						"........ttqqqvaavjdddccbbb..ssussssssrvvaarggtttt...."
-						"......ttttqjjvaavdddcccbbb..ssssssssrrvvaagggtttttt.."
-						"....ttttttjjjvaavddcccbbbb..rrssssrvvvvvvvgggg......."
-						".......tttjjjvvvvvpccbbbbc..rrrrrvvvvvvpppmggg......."
-						"........dtdvvvvvvpppmbbbbc..rrrrrvvvvvpppmmggg......."
-						"........cddvvvvvpppmmbbbbc..rrrrrvvvvpppmmmgg........"
-						".........ccvvvvpppmmmbbbb.c.rrrrrppppppmmmmgg........"
-						"....kkk..ccppppppmmmmbbbb.c...gggppppmmmmmmg........."
-						".......kkkbppppmmmmmmbbb.......ggmmmmmmmmmm.........."
-						"...........mmmmmmmmmmbb.........gggmmmmmmg..........."
-						"............bmmmmmmbbb............gggggg............."
-						"..............bbbbbb................................."
-						"oo..oo..oo..oo..oo..oo..oo..oo..oo..oo..oo..oo..oo..."
-						"lloolloolloolloolloolloolloolloolloolloolloolloolloo."
-						".lloollollloolloolloolloollollloolloolloollollloollo."
-						"..lloolloolloolloolloolloolloolloolloolloolloollolllo"
-						"...lillliollilllilolillliollilolillliollilllilolil.li"
-						"....loloililolollilolollllolollllololillololiliolo..."
-						".....llloloililolollilolollllolollllololillololil...."
-						"......liiiililiiiililiiiililiiiililiiiililiiiili....."
-						"......ililiiiililiiiililiiiililiiiililiiiililiii....."
-						".......iiilflfiiililfifililiifililiiiililiiiili......"
-						".......fliiiilflfiiililfifililiifililiiiililiii......"
-						"........fififfffififfffififfffififfffififfffif......."
-						".......................fhknkhhe......................"
-						".......................fhknkhhe......................"
-						".......................fhknkhhe......................"
-						".......................fhknkhhe......................"
-						".......................fhknkhhe......................"
-						".......................fhknkhhe......................"
-						".......................fhknkhhe......................"
-						".......................fhknkhhe......................"
-						".......................fhknkhhe......................"
-						".......................fhknkhhe......................"
-						".............eeeeeeeeeeeeeeeeeeeeeeeeeeee............"
-						".............ennnnnnnnnnnnnnnnnnnnnnnnnne............"
-						".............ehhhhhhhhhhhhhhhhhhhhhhhhhfe............"
-						".............eeeeeeeeeeeeeeeeeeeeeeeeeeee............"
-						".............eeeeeeeeeeeeeeeeeeeeeeeeeeee............" },
+					{ 49, 52, 24, 52, PUMP_COLORS,
+						".....gggggggggggggggggggggggg...................."
+						"...hhhhhhsssssssssssssssshhhhhh.................."
+						"...hsssshnnnnnnnnnnnnnnnnhssssh.................."
+						"...hoookhnnnnnnnnnnnnnnnnhoookh.................."
+						"...hhhhhhjjjjjjjjjjjjjjjjhhhhhh.................."
+						"...hhhhhhgggggggggggggggghhhhhh.................."
+						".....gggggggggggggggggggggggg...................."
+						"..............altpia............................."
+						"..............altpia............................."
+						"..............altpia............................."
+						"..............altpia............................."
+						"..............altpia............................."
+						"..............altpia............................."
+						"..............altpia............................."
+						"..............altpia............................."
+						"..............altpia............................."
+						"..............altpia............................."
+						"..............altpia............................."
+						"..............altpia............................."
+						".......apppppppltpipppppppa......................"
+						".......alllllllllllllllllla......................"
+						".......adcddffmmmmffdddcdba......................"
+						".......adcddffmmmmffdddcdba......................"
+						".......adcddffmmmmffdddcdba......................"
+						".......assssssssssssssssssa......................"
+						".......arrrrrrrrrrrrrrrrrra......................"
+						".......aooooooooooooooooooa......................"
+						".......akkkkkkkkkkkkkkkkkka................hhhhhh"
+						".......adcddffmmmmffdddcdba................hssssh"
+						".......adcddffmmmmffdddcdba................hrrroh"
+						".......adcddffmmmmffdddcdba................hkkkkh"
+						".......adcddffmmmmffdddcdba................hhhhhh"
+						".......adcddffmmmmffdddcdba................qnnjj."
+						".......adcddffmmmmffdddcdba................qnnjj."
+						".......adcddffmmmmffdddcdba................qnnnn."
+						".......adcddffmmmmffdddcdba................nnnnnn"
+						".......adcddffmmmmffdddcdba.................nnnnj"
+						".......adcddffmmmmffdddcdba.................nnnnj"
+						".......adcddffmmmmffdddchhhhh................qnnj"
+						".......adcddffmmmmffdddahsssh...............sqnjj"
+						".......arrrrrrrrrrrrrrrahookh...............sqnjg"
+						".......aoooooooooooooooahookhn..............qnnjg"
+						".......akkkkkkkkkkkkkkkahkkkhnn............sqnjj."
+						".......adcddffmmmmffdddchhhhhnnnq.........sqnnjg."
+						".......adcddffmmmmffdddchhhhhnnnqq......ssqqnjg.."
+						".......adcddffmmmmffdddcdbajjnnnnnqqqsssqqqnjjg.."
+						"eeeeeeeaaaaaaaaaaaaaaaaaaaaaajjnnnnqqqqqnnnjjg..."
+						"epppppppppppppppppppppppppppaajjjnnnnnnnjjjgg...."
+						"eiiiiiiiiiiiiiiiiiiiiiiiiiiiiiajjjjjjjjjggg......"
+						"eiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaaagggggg........."
+						"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..............."
+						"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee..............." },
+					{ 54, 28, 27, 28, FEED_COLORS,
+						"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						"bjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjb"
+						"biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiigb"
+						"beeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeb"
+						"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+						"...eejjiiieejjiiieejjiiieejjiiieejjiiieejjiiieejjii..."
+						"...ejjiiieejjiiieejjiiieejjiiieejjiiieejjiiieejjiii..."
+						"....jiiieejjiiieejjiiieejjiiieejjiiieejjiiieejjiii...."
+						".....iieejjiiieejjiiieejjiiieejjiiieejjiiieejjiii....."
+						"....bbbbgggbbbbgggbbbbgggbbbbgggbbbbgggbbbbgggbbbb...."
+						".....bbgggbbbbgggbbbbgggbbbbgggbbbbgggbbbbgggbbbb....."
+						"......gggbbbbgggbbbbgggbbbbgggbbbbgggbbbbgggbbbb......"
+						"......ggbbbbgggbbbbgggbbbbgggbbbbgggbbbbgggbbbbg......"
+						".......bbbbgggbbbbgggbbbbgggbbbbgggbbbbgggbbbbg......."
+						".......................cdfhfdda......................."
+						".......................cdfhfdda......................."
+						".......................cdfhfdda......................."
+						".......................cdfhfdda......................."
+						".......................cdfhfdda......................."
+						".......................cdfhfdda......................."
+						".......................cdfhfdda......................."
+						".......................cdfhfdda......................."
+						".......................cdfhfdda......................."
+						".............aaaaaaaaaaaaaaaaaaaaaaaaaaaa............."
+						".............ahhhhhhhhhhhhhhhhhhhhhhhhhha............."
+						".............adddddddddddddddddddddddddca............."
+						".............aaaaaaaaaaaaaaaaaaaaaaaaaaaa............."
+						".............aaaaaaaaaaaaaaaaaaaaaaaaaaaa............." },
 					{ 52, 64, 26, 64, STEER_COLORS,
 						"........................jjig........................"
 						".......................ijigec......................."
@@ -1110,71 +1087,66 @@ namespace n3ds
 						"itiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiitiiii"
 						"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii"
 						"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii" },
-					{ 61, 64, 30, 64, SHOOT_COLORS,
-						"................ttttsp......................................."
-						"...............tttttssp......................................"
-						"..............tttttssppl....................................."
-						".............tttuussspplh...................................."
-						"...ttttro....tttusssppllh...................................."
-						"..tttttrro...tttsssppplhh........................tttttsss...."
-						".tttttrrook..ssssspppllhh.......................tttttaaaas..."
-						"tttuurrrookg.sssppppllhhh......................ttttsaaaaaaa.."
-						"ttturrrookkg.ppppplllhhhh.....................ttttsaaaaaaaap."
-						"tttrrroookgg.pppllllhhhhh....................ttttssaaaaaaaap."
-						"rrrrroookkgg.lllllhhhhhhh...................ttttsssaaaaaaaall"
-						"rrrooookkggg..hhhhhhhhhh...................ttttssssaaaaaaaall"
-						"oooookkkgggg...hhhhhhhh...................ttttsssspaaaaaaaall"
-						"oookkkkggggg....hhhhhh....................tttssssppaaaaaaallh"
-						"kkkkkggggggg.............................ttssssssppppaaallhhh"
-						".gggggggggg.......pp.....................tsssssspppplllllhhh."
-						"..gggggggg.......pppp....................sssssppppplllllhhhh."
-						"...gggggg........q......................assssppppplllllhhhh.."
-						".................q.....................uasspppppplllllhhhh..."
-						".....oo..........n....................uuaspppppplllllhhhhh..."
-						"....oooo........qn...................uuuqappppllllllhhhhh...."
-						"................q...................aaaaaappplllllhhhhhh....."
-						"................n..................ttttssaallllllhhhhhh......"
-						".....qn........qn................tttttsssssalllhhhhhhh......."
-						"......n........q................ttttssssssppaahhhhhh........."
-						"......n........n...............ttttsssssppppaiaaaa..........."
-						"......n........n..............ttttsssssppppplaeee............"
-						"......n.......qn..............tttssssppppplllaee............."
-						"......n.......q..............ttssssspppppllllae.............."
-						"......n.......n..............tsssssppppllllllae.............."
-						"......q.......n.............assssspppplllllhha..............."
-						"......q......q...........mmmmffsppppplllllhhh................"
-						"......q......q.........mmmmmmfffdpppllllhhhh................."
-						"......q......n.......mmmmmmmmfffddcllllhhhhh................."
-						"......q......n......mmmmmmmmmfffddccllhhhhh.................."
-						"......qn....qn......mmmmmmmmfffdddcclhhhhh..................."
-						"......qn....q......mmmmuummffffdddccbhhhh...................."
-						"......qn....n......mmmmummttspdddcccbhh......................"
-						"......qn....n.....fmmmmmftttspldcccbbb......................."
-						".......n...qn.....fffffftttssplhccbbbb......................."
-						".......n...q......ffffffsssspllhccbbbb......................."
-						".......n...n......dfffffpsppllhhcbbbbb......................."
-						".......n...n......ddddddllllhhhhbbbbbb......................."
-						".......n..qn......dddddddhhhhhhbbbbbbbccc...................."
-						".......n..q........cdddccchhhhbbbbbbbdcccb..................."
-						".......n..q........ccccccccbbbbbbbbbbdcccb..................."
-						".......n..n.........ccccbbbbbbbbbbbbddcccb..................."
-						".......n..n.........bbbbbbbbbbbbbbbbddcccbb.................."
-						".......q.qn..........bbbbbbbbbbbbbbdddcccbb.................."
-						".......q.q...........ddbbbbbbbbbbffdddcccbb.................."
-						".......q.n..........bdddfbbbbbbmfffdddcccbbb................."
-						".......q.n..........bdddfffmmmmmfffdddcccbbb................."
-						".......qqn..........bdddfffmmmmmfffdddcccbbb................."
-						".......qq..........bbdddfffmmmmmfffdddcccbbbb................"
-						".......qq..........bbdddfffmmmmmfffdddcccbbbb................"
-						".......qn..........bbdddfffmmmmmfffdddcccbbbb................"
-						".......qn.........bbbdddfffmmmmmfffdddcccbbbbb..............."
-						"..bbbbbbbbbbbb.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.........."
-						"..bmmmmmmmmmmb.eqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqe.........."
-						"..bdddddddddcb.ejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjie.........."
-						"..bdddddddddcb.ejjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjie.........."
-						"..bccccccccccb.eiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiie.........."
-						"..bbbbbbbbbbbb.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.........."
-						"..bbbbbbbbbbbb.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.........." },
+					{ 59, 59, 29, 59, SHOOT_COLORS,
+						"...............................................pppppooo...."
+						"..............................................pppppaaaao..."
+						".............................................ppppoaaaaaaa.."
+						"............................................ppppoaaaaaaaam."
+						"...........................................ppppooaaaaaaaam."
+						"..........................................ppppoooaaaaaaaajj"
+						".........................................ppppooooaaaaaaaajj"
+						"........................................ppppoooomaaaaaaaajj"
+						"........................................pppoooommaaaaaaajjg"
+						".......................................ppoooooommmmaaajjggg"
+						".......................................poooooommmmjjjjjggg."
+						".......................................ooooommmmmjjjjjgggg."
+						"...............n......................aoooommmmmjjjjjgggg.."
+						"...............n.....................qaoommmmmmjjjjjgggg..."
+						"...............l....................qqaommmmmmjjjjjggggg..."
+						"..............nl...................qqqnammmmjjjjjjggggg...."
+						"..............n...................aaaaaammmjjjjjgggggg....."
+						"..............l..................ppppooaajjjjjjgggggg......"
+						"...nl........nl................pppppoooooajjjggggggg......."
+						"....l........n................ppppoooooommaagggggg........."
+						"....l........l...............ppppooooommmmahaaaa..........."
+						"....l........l..............ppppooooommmmmjaeee............"
+						"....l.......nl..............pppoooommmmmjjjaee............."
+						"....l.......n..............ppooooommmmmjjjjae.............."
+						"....l.......l..............pooooommmmjjjjjjae.............."
+						"....n.......l.............aooooommmmjjjjjgga..............."
+						"....n......n...........kkkkffommmmmjjjjjggg................"
+						"....n......n.........kkkkkkfffdmmmjjjjgggg................."
+						"....n......l.......kkkkkkkkfffddcjjjjggggg................."
+						"....n......l......kkkkkkkkkfffddccjjggggg.................."
+						"....nl....nl......kkkkkkkkfffdddccjggggg..................."
+						"....nl....n......kkkkqqkkffffdddccbgggg...................."
+						"....nl....l......kkkkqkkppomdddcccbgg......................"
+						"....nl....l.....fkkkkkfpppomjdcccbbb......................."
+						".....l...nl.....ffffffpppoomjgccbbbb......................."
+						".....l...n......ffffffoooomjjgccbbbb......................."
+						".....l...l......dfffffmommjjggcbbbbb......................."
+						".....l...l......ddddddjjjjggggbbbbbb......................."
+						".....l..nl......dddddddggggggbbbbbbbccc...................."
+						".....l..n........cdddcccggggbbbbbbbdcccb..................."
+						".....l..n........ccccccccbbbbbbbbbbdcccb..................."
+						".....l..l.........ccccbbbbbbbbbbbbddcccb..................."
+						".....l..l.........bbbbbbbbbbbbbbbbddcccbb.................."
+						".....n.nl..........bbbbbbbbbbbbbbdddcccbb.................."
+						".....n.n...........ddbbbbbbbbbbffdddcccbb.................."
+						".....n.l..........bdddfbbbbbbkfffdddcccbbb................."
+						".....n.l..........bdddfffkkkkkfffdddcccbbb................."
+						".....nnl..........bdddfffkkkkkfffdddcccbbb................."
+						".....nn..........bbdddfffkkkkkfffdddcccbbbb................"
+						".....nn..........bbdddfffkkkkkfffdddcccbbbb................"
+						".....nl..........bbdddfffkkkkkfffdddcccbbbb................"
+						".....nl.........bbbdddfffkkkkkfffdddcccbbbbb..............."
+						"bbbbbbbbbbbb.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.........."
+						"bkkkkkkkkkkb.ennnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnne.........."
+						"bdddddddddcb.eiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiihe.........."
+						"bdddddddddcb.eiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiihe.........."
+						"bccccccccccb.ehhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhe.........."
+						"bbbbbbbbbbbb.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.........."
+						"bbbbbbbbbbbb.eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.........." },
 					{ 46, 61, 23, 61, CODE_COLORS,
 						"gggggggggggggggggggggggggggggggggggggggggggggg"
 						"gssssssssssssssssssssssssssssssssssssssssssssg"
@@ -2333,6 +2305,57 @@ namespace n3ds
 					return SPRITES[(int)station.mWork];
 				}
 
+				// What the game itself has a picture of: Carnival Night's balloons, without the string, and the Flickies
+				enum Picture { BALLOON = 0, BLUE_BALLOON, FLICKY, NUM_PICTURES };
+				struct Real { Work mWork; Picture mPicture; int mX, mY; bool mFlip; };		// From the middle of the station on the floor
+				const Real REALS[] =
+				{
+					{ Work::PUMP, BALLOON, 22, -39, false },
+					{ Work::FEED, FLICKY, -11, -32, true },
+					{ Work::FEED, FLICKY, 10, -32, false },
+					{ Work::SHOOT, BALLOON, -25, -56, false },
+					{ Work::SHOOT, BLUE_BALLOON, -13, -62, false },
+				};
+				const int HALF_HEIGHT = 16;
+
+				const gear::SpriteFrame& getPicture(Picture picture)
+				{
+					static gear::SpriteFrame frames[NUM_PICTURES];
+					static bool loaded[NUM_PICTURES] = { false };
+					gear::SpriteFrame& frame = frames[picture];
+					if (!loaded[picture])
+					{
+						loaded[picture] = true;
+						if (picture == FLICKY)
+							gear::drawCritter(true, 0, frame);
+						else
+						{
+							const romsprites::RomSprite balloon = { { { romsprites::ArtLoad::Type::NEMESIS, 0x394ab6, 0x6a20 } }, 0x0a8fbc, { { 0x230502, 0x0351, (uint8)((picture == BALLOON) ? 10 : 5), 0, 0, 0x100 } }, 0, 0, 0x0a8fdc };
+							romsprites::draw(balloon, false, frame.mBitmap, &frame.mOrigin);
+						}
+					}
+					return frame;
+				}
+
+				void paintReal(Bitmap& target, int centerX, int floorY, const Real& real)
+				{
+					const gear::SpriteFrame& frame = getPicture(real.mPicture);
+					const int width = frame.mBitmap.getWidth();
+					for (int y = 0; y < frame.mBitmap.getHeight(); ++y)
+					{
+						const int py = floorY + real.mY + y - frame.mOrigin.y;
+						if (py < 0 || py >= target.getHeight() || y - frame.mOrigin.y >= HALF_HEIGHT)
+							continue;
+						for (int x = 0; x < width; ++x)
+						{
+							const uint32 pixel = frame.mBitmap.getPixel(x, y);
+							const int px = centerX + real.mX + (real.mFlip ? (frame.mOrigin.x - 1 - x) : (x - frame.mOrigin.x));
+							if ((pixel >> 24) >= 0x80 && px >= 0 && px < target.getWidth())
+								target.setPixel(px, py, pixel | 0xff000000);
+						}
+					}
+				}
+
 				void paintSprite(Bitmap& target, int centerX, int floorY, const Sprite& sprite)
 				{
 					const char* pixel = sprite.mPixels;
@@ -2355,12 +2378,26 @@ namespace n3ds
 				}
 			}
 
-			void paint(Bitmap& target, int centerX, int floorY, const Station& station)	{ paintSprite(target, centerX, floorY, getSprite(station)); }
+			void paint(Bitmap& target, int centerX, int floorY, const Station& station)
+			{
+				paintSprite(target, centerX, floorY, getSprite(station));
+				for (const Real& real : REALS)
+				{
+					if (real.mWork == station.mWork)
+						paintReal(target, centerX, floorY, real);
+				}
+			}
 			void paintSecurity(Bitmap& target, int centerX, int floorY)						{ paintSprite(target, centerX, floorY, SPRITES[SECURITY]); }
 
 			int getHeight(const Station& station)
 			{
-				return getSprite(station).mOriginY;
+				int height = getSprite(station).mOriginY;
+				for (const Real& real : REALS)
+				{
+					if (real.mWork == station.mWork)
+						height = std::max(height, HALF_HEIGHT - real.mY);
+				}
+				return height;
 			}
 		}
 	}

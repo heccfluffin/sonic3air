@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <map>
 
 
@@ -59,8 +60,8 @@ namespace n3ds
 			const bool isBox = (look == Act::Snow::BOX || look == Act::Snow::TOWER);
 			const int width = act.mColumns * BLOCKS;
 			const int height = NUM_ROWS * BLOCKS;
-			Texture texture = isOld ? castlezone::paintTexture(isBox) : isMusic ? tunezone::paintTexture(isBox) : pinezone::paintTexture(isCave, simple);
-			if (simple >= 2 && ((isMusic && isBox) || isOld))
+			Texture texture = isOld ? castlezone::paintTexture(isBox, simple) : isMusic ? tunezone::paintTexture(isBox) : pinezone::paintTexture(isCave, simple);
+			if (simple >= 2 && isMusic && isBox)
 			{
 				// A quarter of it, with the seams out of sight: mirrored, the patterns can be used twice
 				for (int y = 0; y < TEXTURE; ++y)
@@ -574,9 +575,9 @@ namespace n3ds
 			std::map<int, uint16_t> rocks;
 			for (madeact::Behind& front : act.mFronts)
 			{
-				const bool isOther = (isGarden && tunezone::isOtherFrame(front.mX * BLOCK, front.mY * BLOCK, simple));
+				const int sheet = isOld ? (castlezone::isOther(front.mX * BLOCK, front.mY * BLOCK, isBox, simple) ? 1 : 0) : isGarden ? tunezone::getSheet(front.mX * BLOCK, front.mY * BLOCK, simple) : isMusic ? tunezone::getBoxSheet(front.mX * BLOCK, front.mY * BLOCK, simple) : 0;
 				const bool isDeep = ((woodAt(front.mX / HALF_BLOCKS, front.mY / HALF_BLOCKS) & tunezone::WOOD_DEEP) != 0);
-				const int phase = (front.mX & 3) * 4 + (front.mY & 3) + (isDeep ? 32 : isOther ? 16 : 0);
+				const int phase = (front.mX & 3) * 4 + (front.mY & 3) + (isDeep ? 2 : sheet) * 16;
 				const auto it = rocks.find(phase);
 				if (it != rocks.end())
 				{
@@ -585,7 +586,7 @@ namespace n3ds
 				}
 				uint8_t pixels[BLOCK * BLOCK];
 				for (int k = 0; k < BLOCK * BLOCK; ++k)
-					pixels[k] = texture[(size_t)((isDeep ? (TEXTURE * TEXTURE * 2) : isOther ? (TEXTURE * TEXTURE) : 0) + ((front.mY & 3) * BLOCK + k / BLOCK) * TEXTURE + (front.mX & 3) * BLOCK + k % BLOCK)];
+					pixels[k] = texture[(size_t)((isDeep ? 2 : sheet) * TEXTURE * TEXTURE + ((front.mY & 3) * BLOCK + k / BLOCK) * TEXTURE + (front.mX & 3) * BLOCK + k % BLOCK)];
 				front.mBlock = addBlock(pixels, 0, true, isDeep);
 				rocks[phase] = front.mBlock;
 			}
@@ -595,9 +596,9 @@ namespace n3ds
 				columns.first = -FOREVER;
 			now = 0;
 
-			// In the castle's yard, the darkness follows the stones: each one is either bright or dark
+			// In the castle, the darkness follows the stones and the tower's plates, and in the music box its drums and plates: each one is either bright or dark
 			std::vector<uint8_t> deepStones;
-			if (isOld && !isBox)
+			if (isOld || (isMusic && isBox))
 			{
 				std::vector<uint8_t> isFull((size_t)(width * height), 0);
 				for (int x = 0; x < width; ++x)
@@ -623,21 +624,34 @@ namespace n3ds
 					return true;
 				};
 				deepStones.resize(isFull.size(), 0);
-				for (int y = 0; y < height; ++y)
+				int numStones = 0, size = 0;
+				static const castlezone::Stone DRUMS[2] = { { 0, 0, 4, 2 }, { 0, 2, 4, 2 } };
+				const castlezone::Stone* stones = isOld ? castlezone::getStones(isBox, simple, numStones, size) : DRUMS;
+				if (!isOld)
 				{
-					// Blocks of two by two, then two rows of bricks, the second one moved by half a brick
-					const int row = y & 3, tall = (row < 2) ? 2 : 1;
-					if (row == 1)
-						continue;
-					for (int x = (row == 3) ? -1 : 0; x < width; x += 2)
+					numStones = 2;
+					size = TEXTURE;
+				}
+				const int stepX = size / BLOCK, stepY = (simple == 2 && !isBox) ? (TEXTURE / BLOCK) : stepX;
+				for (int top = -stepY; top < height; top += stepY)
+				{
+					for (int left = -stepX; left < width; left += stepX)
 					{
-						bool isDeep = true;
-						for (int k = 0; k < tall * 2 && isDeep; ++k)
-							isDeep = (x + (k & 1) < 0 || x + (k & 1) >= width || y + k / 2 >= height || isAllFull(x + (k & 1), y + k / 2));
-						for (int k = 0; k < tall * 2 && isDeep; ++k)
+						for (int k = 0; k < numStones; ++k)
 						{
-							if (x + (k & 1) >= 0 && x + (k & 1) < width && y + k / 2 < height)
-								deepStones[(size_t)((y + k / 2) * width + x + (k & 1))] = 1;
+							const castlezone::Stone& stone = stones[k];
+							const auto forAll = [&](const std::function<bool(int, int)>& function)
+							{
+								for (int part = 0; part < stone.mWidth * stone.mHeight; ++part)
+								{
+									const int x = left + stone.mX + part % stone.mWidth, y = top + stone.mY + part / stone.mWidth;
+									if (x >= 0 && x < width && y >= 0 && y < height && !function(x, y))
+										return false;
+								}
+								return true;
+							};
+							if (forAll(isAllFull))
+								forAll([&](int x, int y) { deepStones[(size_t)(y * width + x)] = 1; return true; });
 						}
 					}
 				}
@@ -714,8 +728,9 @@ namespace n3ds
 					}
 					if (!deepStones.empty())
 						isDeep = (deepStones[(size_t)(y * width + x)] != 0);
-					if (isGarden && tunezone::isOtherFrame(x * BLOCK, y * BLOCK, simple))
-						addToHash(77);
+					const int sheet = isOld ? (castlezone::isOther(x * BLOCK, y * BLOCK, isBox, simple) ? 1 : 0) : isGarden ? tunezone::getSheet(x * BLOCK, y * BLOCK, simple) : isMusic ? tunezone::getBoxSheet(x * BLOCK, y * BLOCK, simple) : 0;
+					if (sheet != 0)
+						addToHash(77 + (uint64_t)sheet);
 					// Right below the brighter ones, it's in their shadow
 					bool isShady = false;
 					for (int side = 0; side < 3 && isDeep; ++side)

@@ -1047,8 +1047,8 @@ namespace n3ds
 				static Recti getRowRect(int row)			{ return Recti(LIST_RECT.x + 3, LIST_RECT.y + 1 + row * 29, LIST_RECT.width - 6, 29); }
 				static Recti getJobRect(int job)			{ return Recti(LIST_RECT.x + 6, LIST_RECT.y + 31 + job * 17, LIST_RECT.width - 12, 16); }
 				static Recti getWhoRect(int who, int count)	{ return Recti(LIST_RECT.x + 93 - count * 22 + who * 44 + 1, LIST_RECT.y + 31, 42, 45); }
-				static Recti getEmoteRect(int emote)		{ return Recti(6 + emote * 38, 170, 36, 28); }
-				static const int PRANKS_PER_ROW = 6;
+				static Recti getEmoteRect(int emote, bool isNarrow = false)	{ return isNarrow ? Recti(6 + emote * 32 + emote / 3, 170, 31, 28) : Recti(6 + emote * 38, 170, 36, 28); }
+				static const int PRANKS_PER_ROW = 7;
 				struct PrankGroup
 				{
 					const char* mName;
@@ -1062,18 +1062,19 @@ namespace n3ds
 					using namespace friends;
 					static const PrankGroup GROUPS[NUM_PRANK_GROUPS] =
 					{
-						{ "SILLY",	  "Silly ones! They're only a bit embarrassing.",	rgb(0xffa020), { PRANK_BOX, PRANK_SQUEAK, PRANK_HICCUPS, PRANK_DISGUISE, PRANK_GOLD, PRANK_ALARM } },
-						{ "SCREEN",	  "These mess with what they see.",					rgb(0x40a8ff), { PRANK_PIE, PRANK_FLIP, PRANK_WOBBLE, PRANK_DARK, PRANK_SCRIBBLES, PRANK_CRASH } },
-						{ "TRAPS",	  "Traps! Best for people in a hurry.",				rgb(0xf04838), { PRANK_BANANA, PRANK_VINES, PRANK_SPRINGS, PRANK_WEIGHT, PRANK_HAND, PRANK_STRIKE } },
-						{ "VISITS",	  "Somebody comes by. Or many somebodies.",			rgb(0x40d070), { PRANK_VISIT, PRANK_BOUNCE, PRANK_KNUCKLES, PRANK_TIMBER, PRANK_BADNIKS, PRANK_BEES } },
-						{ "MAGIC",	  "Changes them, or where they are.",				rgb(0xb060f0), { PRANK_SHRINK, PRANK_SWAP, PRANK_BUTTONS, PRANK_RAIN, PRANK_WARP, PRANK_BANISH } },
-						{ "WA?!",	  "You've met him. Now it's their turn.",			rgb(0xe0d020), { PRANK_WAWARIO, PRANK_KICK, SHOWN_WAWARIO_BOSS, SHOWN_WAWARIO_TAXES, SHOWN_WAWARIO_WINDOW, -1 } }
+						{ "SILLY",	  "Silly ones! They're only a bit embarrassing.",	rgb(0xffa020), { PRANK_BOX, PRANK_SQUEAK, PRANK_HICCUPS, PRANK_DISGUISE, PRANK_GOLD, PRANK_ALARM, SHOWN_NO_AIR } },
+						{ "SCREEN",	  "These mess with what they see.",					rgb(0x40a8ff), { PRANK_PIE, PRANK_FLIP, PRANK_WOBBLE, PRANK_DARK, PRANK_SCRIBBLES, PRANK_CRASH, -1 } },
+						{ "TRAPS",	  "Traps! Best for people in a hurry.",				rgb(0xf04838), { PRANK_BANANA, PRANK_VINES, PRANK_SPRINGS, PRANK_WEIGHT, PRANK_HAND, PRANK_STRIKE, -1 } },
+						{ "VISITS",	  "Somebody comes by. Or many somebodies.",			rgb(0x40d070), { PRANK_VISIT, PRANK_BOUNCE, PRANK_KNUCKLES, PRANK_TIMBER, PRANK_BADNIKS, PRANK_BEES, -1 } },
+						{ "MAGIC",	  "Changes them, or where they are.",				rgb(0xb060f0), { PRANK_SHRINK, PRANK_SWAP, PRANK_BUTTONS, PRANK_RAIN, PRANK_WARP, PRANK_BANISH, -1 } },
+						{ "WA?!",	  "You've met him. Now it's their turn.",			rgb(0xe0d020), { PRANK_WAWARIO, PRANK_KICK, SHOWN_WAWARIO_BOSS, SHOWN_WAWARIO_TAXES, SHOWN_WAWARIO_WINDOW, SHOWN_WAWARIO_PIN, -1 } }
 					};
 					static_assert(NUM_PRANKS == 32, "Each prank needs a group");
 					return GROUPS[index];
 				}
-				static bool knowsWawario()					{ return spygame::getRecord().mVisits > 0; }		// Whoever hasn't met him has no idea what's missing
+				static bool knowsWawario()					{ return unlocks::knowsWawario(); }		// Whoever hasn't met him has no idea what's missing
 				static int getNumPrankGroups()				{ return knowsWawario() ? NUM_PRANK_GROUPS : (NUM_PRANK_GROUPS - 1); }
+				inline bool isNarrowRow() const				{ return mPrankRow && getInRow(PRANKS_PER_ROW - 1) >= 0; }		// Seven of them
 				inline int getNumInRow() const				{ return mPrankRow ? PRANKS_PER_ROW : (int)friends::NUM_EMOTES; }
 				inline int getInRow(int index) const		{ return mPrankRow ? (int)getPrankGroup(mPrankRow - 1).mPranks[index] : index; }		// Negative for nothing
 				static Recti getGroupRect(int group)		{ return Recti(6 + (group % 3) * 57, 202 + (group / 3) * 16, 55, 16); }
@@ -1154,7 +1155,7 @@ namespace n3ds
 							for (int k = 0; k < getNumInRow(); ++k)
 							{
 								if (getInRow(k) >= 0)
-									addButton(mPrankRow ? Action::PRANK : Action::EMOTE, getInRow(k), getEmoteRect(k));
+									addButton(mPrankRow ? Action::PRANK : Action::EMOTE, getInRow(k), getEmoteRect(k, isNarrowRow()));
 							}
 							for (int k = 0; k < getNumPrankGroups() && mPrankRow; ++k)
 								addButton(Action::PRANK_GROUP, k, getGroupRect(k));
@@ -1518,8 +1519,12 @@ namespace n3ds
 					setStatus(why, WARNING_COLOR);
 				}
 
+				static bool hasPrank(int prank)		{ return ringbank::hasPrank(prank) && unlocks::hasPrank(prank); }
+
 				static std::string getLockedText(int prank)
 				{
+					if (!unlocks::hasPrank(prank))
+						return std::string("Locked: win it from Wawario! Beat him as the boss of ") + unlocks::getPrankPlace(prank) + ".";
 					return "Locked: a prize of the Ring Bank, at " + formatNumber(ringbank::getPrize((uint32)ringbank::findPrize(ringbank::Prize::Kind::PRANK, prank)).mRings) + " rings.";
 				}
 
@@ -1840,7 +1845,7 @@ namespace n3ds
 						{
 							if (index == friends::PRANK_SWAP && armed != index && openSwap())
 								break;
-							if (!ringbank::hasPrank(index))
+							if (!hasPrank(index))
 							{
 								refuse(getLockedText(index));
 								break;
@@ -1877,9 +1882,14 @@ namespace n3ds
 								refuse(other->mNote.mName + " needs a newer build for that one.");
 								break;
 							}
-							const uint8 job = (index == friends::SHOWN_WAWARIO_BOSS) ? friends::WAWARIO_BOSS_JOB : (index == friends::SHOWN_WAWARIO_TAXES) ? friends::WAWARIO_TAXES_JOB : (index == friends::SHOWN_WAWARIO_WINDOW) ? friends::WAWARIO_WINDOW_JOB : 0;
+							if ((index == friends::SHOWN_WAWARIO_PIN || index == friends::SHOWN_NO_AIR) && nullptr != other && other->mNote.mBuild < friends::WAWARIO_PIN_BUILD && other->mNote.mBuild != (uint16)updater::getOwnBuild())
+							{
+								refuse(other->mNote.mName + " needs a newer build for that one.");
+								break;
+							}
+							const uint8 job = (index == friends::SHOWN_WAWARIO_PIN) ? friends::WAWARIO_PIN_JOB : (index == friends::SHOWN_NO_AIR) ? friends::NO_AIR_JOB : (index == friends::SHOWN_WAWARIO_BOSS) ? friends::WAWARIO_BOSS_JOB : (index == friends::SHOWN_WAWARIO_TAXES) ? friends::WAWARIO_TAXES_JOB : (index == friends::SHOWN_WAWARIO_WINDOW) ? friends::WAWARIO_WINDOW_JOB : 0;
 							if (job != 0)
-								index = friends::PRANK_WAWARIO;
+								index = (index == friends::SHOWN_NO_AIR) ? friends::PRANK_ALARM : friends::PRANK_WAWARIO;
 							const uint64 wait = friends::getPrankWait(target, (uint8)index);
 							const bool withCall = (index == friends::PRANK_VISIT || index == friends::PRANK_BOUNCE);		// Then it goes out during that
 							if (wait > 0 || (!withCall && !friends::sendPrank((uint8)index, target, job)))
@@ -3377,7 +3387,7 @@ namespace n3ds
 						const bool golden = friends::isGolden(sent.mPrank, sent.mJob);
 						if (golden)
 							mDraw.drawPanel(Recti(RADAR_RECT.x + 4, y + 3, 20, 20), rgb(0xffc820), 120, 5);
-						mDraw.drawIcon((sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_BOSS_JOB) ? Icon::PRANK_WAWARIO_BOSS : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_TAXES_JOB) ? Icon::PRANK_WAWARIO_TAXES : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_WINDOW_JOB) ? Icon::PRANK_WAWARIO_WINDOW : (Icon)((int)Icon::PRANK_BOX + sent.mPrank), RADAR_RECT.x + 6, y + 5, (sent.mState == State::DODGED || sent.mState == State::LOST) ? 110 : 256);
+						mDraw.drawIcon((sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_BOSS_JOB) ? Icon::PRANK_WAWARIO_BOSS : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_TAXES_JOB) ? Icon::PRANK_WAWARIO_TAXES : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_WINDOW_JOB) ? Icon::PRANK_WAWARIO_WINDOW : (sent.mPrank == friends::PRANK_WAWARIO && sent.mJob == friends::WAWARIO_PIN_JOB) ? Icon::PRANK_WAWARIO_PIN : (sent.mPrank == friends::PRANK_ALARM && sent.mJob == friends::NO_AIR_JOB) ? Icon::PRANK_NO_AIR : (Icon)((int)Icon::PRANK_BOX + sent.mPrank), RADAR_RECT.x + 6, y + 5, (sent.mState == State::DODGED || sent.mState == State::LOST) ? 110 : 256);
 						static const char* const TEXTS[] = { "flying", "there! Any second...", "waits for a level", "GOT THEM! Hehe", "they dodged it!", "got lost", "arrived!" };
 						const uint32 COLORS[] = { rgb(0xffe060), rgb(0x60e0ff), rgb(0xffa040), rgb(0x60ff90), rgb(0xa0a8b8), rgb(0xff6050), rgb(0x60ff90) };
 						std::string text = TEXTS[(int)sent.mState];
@@ -3792,15 +3802,15 @@ namespace n3ds
 					for (int place = 0; place < getNumInRow(); ++place)
 					{
 						const int k = getInRow(place);
-						const Recti rect = getEmoteRect(place);
+						const Recti rect = getEmoteRect(place, isNarrowRow());
 						if (k < 0)
 							continue;
 						const bool pressed = isPressed(mPrankRow ? Action::PRANK : Action::EMOTE, k);
 						if (mPrankRow)
 						{
-							const bool locked = !ringbank::hasPrank(k);
+							const bool locked = !hasPrank(k);
 							mDraw.drawPanel(rect, (mArmed == k) ? rgb(0xffd020) : locked ? rgb(0x707890) : getPrankGroup(mPrankRow - 1).mColor, pressed ? 256 : (mArmed == k) ? 150 : locked ? 20 : 50, 5);
-							mDraw.drawIcon(locked ? Icon::LOCK : (Icon)((int)Icon::PRANK_BOX + k), rect.x + 10, rect.y + (pressed ? 7 : 6), locked ? 190 : 256);
+							mDraw.drawIcon(locked ? Icon::LOCK : (Icon)((int)Icon::PRANK_BOX + k), rect.x + (rect.width - 16) / 2, rect.y + (pressed ? 7 : 6), locked ? 190 : 256);
 						}
 						else
 						{

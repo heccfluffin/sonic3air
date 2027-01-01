@@ -3,10 +3,33 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Jan 1, 2027
+- FIXED: colors that went pink or green in Hydrocity, and worse and worse. It was Mecha Sonic's double jump (and that of some other mod characters): it left something behind in the game's memory each time, until that grew into the colors. Found with the help of celi and heccfluffin
+- NEW MODE: the MEAN MELON MACHINE, in the CHALLENGE tab! Robotnik drops badniks in glass balls into a tank. Two of a kind become the next larger one, and the largest of them all is Robotnik himself. The day's first one pays a voucher. Kick the machine if you must, and a tank that isn't full waits for you
 - EGGSPIONAGE: a new map, the GLOWMOSS DEPTHS! Mossy ruins with an old stone face, caves full of dripstones and little lakes, and labs somebody has built in between. Where things sleep in glass tanks. Please don't knock
 - GLOWMOSS DEPTHS: the moss GLOWS for a while where somebody has just walked. Good for finding friends. Or spies. Or for being found
 - GLOWMOSS DEPTHS: five floors around one tall shaft, with two lifts, a tube, a slide right through the rock, and a jet of water that takes you up. For 6 to 20 players, also in Hide and Seek
 - All of its pictures are new pixel art made for this port. Its mood is inspired by Sector 6 of Metroid Fusion (by Nintendo). An idea by heccfluffin
+- EGGSPIONAGE: every job has moved to a room where it makes sense, and the rooms aren't cluttered anymore. On all nine maps
+- EGGSPIONAGE: NINE NEW JOBS, and each of them exists on ONE map only: balance the airship, ice fishing, digging in the pyramid, an update that never ends, a crane, jewels, pipes, scanning what sleeps in the tanks, and mirrors that lead the light. Some of them are a little bit annoying. Sorry, crew
+- EGGSPIONAGE: all the job objects have been painted again, closer to Sonic 3. The balloons, the Flickies and some others are the game's own now, and the pump finally has a hose that goes somewhere
+- EGGSPIONAGE: Chaos and other characters from mods get their recolored versions properly now. They used to look nearly the same
+- ACT MACHINE: springs, monitors and star posts stand on the ground now, in all eleven zones. No more floating
+- WAWARIO'S CASTLE: new old walls! Stones of all sizes, grass with a golden rope, and a tower made of riveted plates with the clockwork showing. Its cannon, clock, chest, cogs and that one tree have been painted again
+- WAWARIO'S CASTLE: the long one with all those feet doesn't flip back and forth anymore after charging
+- CHIMEWOOD: the ground is real wood now, with a violin, a xylophone, organ pipes and a horn built into it. And the music box is full of shiny drums, cogs and combs
+- CHIMEWOOD, FROSTPINE, ROBOTNIKLAND and WAWARIO'S CASTLE: the enemies and objects that were made for this port have been painted again, each of them next to Sonic 3's real ones
+- ACT MACHINE: the badnik that hides in a rock hides in one of Sandopolis' real rocks now, and the palms come straight from Angel Island
+- HIDE AND SEEK: ZONES: nobody starts under Carnival Night's crushing barrel anymore. Five places to start from have been moved, and if you ever get caught again right after coming back, you come back somewhere else
+- PRANKS, for those who know him: some of his pranks have to be WON from him now. Beat him as the boss of Angel Island 2, Carnival Night 2, Launch Base 2 or Ice Cap 2, in his own mode or when somebody sends him to you. Tap a locked one to see where. Wins only count from this build on, so yes, you'll have to beat him once more
+- NEW PRANK, won in Ice Cap 2: HUMAN PIN. He needs somebody tall for his bowling evening. They may hop away. Slowly
+- NEW PRANK for everyone: OUT OF AIR. The countdown, the music, the numbers... on dry land. Wait for zero
+- PRANKS: a banishment lasts one minute instead of two, and pranks wait now until the change from act 1 to act 2 is over, so nothing stutters there anymore
+- TAX DAY: ONE minute instead of two, 6 forms are enough, and there are FIVE new things to do for him: balance his belongings, swat the fly in the paperwork, pay in small coins, keep an eye on the right folder, and pour his coffee. Twelve kinds now
+- FRESH AIR, and leaving Tax Day through the window: the zone you land in is... not quite right. Don't trust the sign. It's getting dark, too. Was that an ENGINE? At least you end up exactly where you were before, in any act
+- CHAOS CHALLENGE, New Year: the FIREWORKS are real fireworks now! Rockets take you up into the sky and burst into balls, stars, golden willows and planets, in five colors, and none of that hurts anymore. The ones with black and yellow stripes are DUDS: jump on them before they go off, for 10 rings
+- Somebody you may know keeps his own colors now when he loses a life, on the snowboard, in special stages, and wherever he gets kicked to
+- FLICKBOOK: more than 500 comments to choose from, sorted by what you'd like to be: nice, funny, rude, curious, helpful or wild. And there are always some that fit the post
+- FLICKBOOK: everybody's face comes from their real sprites now, and a new NEWS page tells you who has answered you, liked something of yours or wrote a message. With a bell on the tab
 
 ## b177 | Jan 1, 2027
 - PRANKS, for those who know him: there's a new one under WA?! on the prank page. It's called TAX DAY. Your friend freezes, he's suddenly BEHIND them, and then it goes downhill through a portal. Two minutes of paperwork on the other side, with its own song

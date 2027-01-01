@@ -59,6 +59,9 @@ namespace n3ds
 		};
 		enum class Kind : uint8_t { POST = 0, COMMENT, MESSAGE };
 		int getNumGroups(Kind kind);
+		int getNumShownGroups(Kind kind);				// The first ones. The others only fit in some places:
+		int getFittingGroup(Intent intent);				// Comments for such a post
+		int getAnswerGroup(Tone tone);					// Answers to such a comment
 		const char* getGroupName(Kind kind, int group);
 		const std::vector<const Template*>& getTemplates(Kind kind, int group);
 
@@ -169,6 +172,18 @@ namespace n3ds
 			int mComment = -1;
 		};
 
+		// What the player gets told about
+		struct Notice
+		{
+			enum class Why : uint8_t { COMMENTED = 0, ANSWERED, LIKED, DISLIKED, LIKED_COMMENT, MENTIONED, EATEN, _NUM };
+			Why mWhy = Why::COMMENTED;
+			uint8_t mWho = 0;			// The last one who did it
+			uint32_t mPost = 0;
+			uint32_t mComment = 0;		// Key of theirs, or of the player's for the last two that have one
+			uint64_t mTime = 0;
+			bool mIsNew = true;
+		};
+
 		enum class OwnLook : uint8_t { NOTHING = 0, VIEW, SELFIE, BADNIK };		// The picture that goes with a post of theirs
 
 		class Network
@@ -177,6 +192,7 @@ namespace n3ds
 			static const int MAX_POSTS = 48;
 			static const int MAX_COMMENTS = 16;		// Real players still find room after that
 			static const int MAX_ALL_COMMENTS = 24;
+			static const size_t MAX_NOTICES = 40;
 			static const int MAX_MESSAGES = 14;
 
 		public:
@@ -202,6 +218,10 @@ namespace n3ds
 			int countUnread() const;
 			int countNews() const;					// What happened to the player's posts since they looked
 			void clearNews()						{ if (mNews != 0) { mNews = 0; touch(); } }
+			inline const std::vector<Notice>& getNotices() const  { return mNotices; }	// The newest is first
+			int countNotices() const;				// The new ones
+			void readNotices();
+			bool takeNoticeNews(std::string& outText);	// Like "Rouge replied to you!", and only what's worth interrupting a game for
 			void readThread(uint8_t who);
 			inline uint32_t getFollowers() const	{ return mFollowers; }
 			inline int getFriendship(uint8_t who) const	{ return (who < NUM_WHO) ? mFriendship[who] : 0; }		// -10 to 10
@@ -267,11 +287,12 @@ namespace n3ds
 			uint8_t findFriend(const Person& person, bool canAdd);
 			void forgetFriend(uint8_t who);
 			void share(uint8_t kind, uint32_t key, uint32_t other, uint64_t time, const std::vector<uint8_t>& data);
-			void doReact(Post& post, uint8_t who);
+			void doReact(Post& post, uint8_t who, uint64_t time);
 			void doComment(Post& post, uint8_t who, uint64_t time);
 			void doAnswer(Post& post, uint8_t who, int index, uint64_t time);
 			void warnAboutVector(Post& post, uint32_t replyTo, uint64_t time);
 			void addComment(Post& post, Comment&& comment);
+			void notify(Notice::Why why, uint8_t who, uint32_t post, uint32_t comment, uint64_t time);
 			void annoy(int points, uint32_t postId, int comment, uint64_t time);
 			void finishMeal(uint64_t time);
 			void sendMessage(uint8_t who, const std::string& text, uint8_t emoji, uint64_t time);
@@ -324,6 +345,8 @@ namespace n3ds
 			uint32_t mNumOwnPosts = 0;
 			uint32_t mNumEaten = 0;
 			int mNews = 0;
+			std::vector<Notice> mNotices;
+			std::string mNoticeNews;
 			int mAnger = 0;
 			bool mKnowsWawario = false;		// He came to eat something, that counts as having met him
 			Meal mMeal;

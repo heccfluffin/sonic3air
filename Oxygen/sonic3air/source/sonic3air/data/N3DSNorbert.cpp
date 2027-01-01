@@ -62,6 +62,7 @@ namespace n3ds
 			bool gTakesOver = false;		// Because of the prank
 			bool gWaits = false;			// ... but the moment isn't right yet
 			bool gPlaying = false;
+			bool gLooksLikeHim = false;			// Longer than that: also while he loses a life, or where somebody has kicked him to
 			bool gUnlockNotice = false;
 			bool gActDone = false;
 			uint16 gZoneAct = 0xffff;
@@ -905,7 +906,36 @@ namespace n3ds
 
 		void onPostFrame()
 		{
-			if (!gPlaying || (emu().readMemory8(0xfffff600) & 0x7f) != 0x0c)
+			const uint8 gameMode = emu().readMemory8(0xfffff600) & 0x7f;
+			if (gameMode == 0x34)
+			{
+				// A special stage: seen from behind
+				if (!gRecord.mChosen || !gRecord.mUnlocked || emu().readMemory16(0xffffff08) > 1 || extrachars::getPlaying() >= 0 || characterswap::isSwapped())
+					return;
+				const PaletteBase* palette = norbertart::getStagePalette();
+				const SpriteManager& sprites = RenderParts::instance().getSpriteManager();
+				const auto paint = [&](RenderItem* item)
+				{
+					if (item->getType() != RenderItem::Type::PALETTE_SPRITE)
+						return;
+					renderitems::PaletteSpriteInfo& sprite = *static_cast<renderitems::PaletteSpriteInfo*>(item);
+					if ((sprite.mAtex & 0x1f0) == 0 && norbertart::isSonicFromBehind(sprite.mKey))
+						sprite.mPrimaryPalette = sprite.mSecondaryPalette = palette;
+				};
+				for (RenderItem* item : sprites.getAddedItems())
+					paint(item);
+				for (int context = 0; context < RenderItem::NUM_LIFETIME_CONTEXTS; ++context)
+				{
+					for (RenderItem* item : sprites.getRenderItems((RenderItem::LifetimeContext)context))
+						paint(item);
+				}
+				return;
+			}
+			if (gPlaying)
+				gLooksLikeHim = true;
+			else if (gLooksLikeHim && (gameMode != 0x0c || (emu().readMemory8(0xffffb005) < 0x06 && !isChosenHere())))
+				gLooksLikeHim = false;
+			if (!gLooksLikeHim || gameMode != 0x0c)
 				return;
 			norbertart::updatePalettes();
 
@@ -921,6 +951,7 @@ namespace n3ds
 			else if (state == 0x02 && onGround && gNow.mStitch > 0 && std::fabs(getSpeed()) < 0.5f)
 				ownFrame = FRAME_TIRED + (((gNow.mStitch / 8) & 1) ? 1 : 0);
 
+			const bool inIntro = (emu().readMemory16(0xfffffe10) == 0 && emu().readMemory16(0xffffee78) < 0x1200);		// Flying in at Angel Island, that's an object of its own
 			const SpriteManager& sprites = RenderParts::instance().getSpriteManager();
 			const auto change = [&](RenderItem* item)
 			{
@@ -938,8 +969,10 @@ namespace n3ds
 				if (item->getType() != RenderItem::Type::PALETTE_SPRITE)
 					return;
 				renderitems::PaletteSpriteInfo& sprite = *static_cast<renderitems::PaletteSpriteInfo*>(item);
-				if ((sprite.mAtex & 0x1e0) != 0x40 || std::abs(sprite.mPosition.x - position.x) > 12 || std::abs(sprite.mPosition.y - position.y) > 12 || !norbertart::isSonic(sprite.mKey))
+				if ((sprite.mAtex & 0x1e0) != 0x40 || !norbertart::isSonic(sprite.mKey))
 					return;
+				if (!inIntro && (std::abs(sprite.mPosition.x - position.x) > 16 || std::abs(((sprite.mPosition.y - position.y + 0x400) & 0x7ff) - 0x400) > 16))
+					return;			// Somebody else. (Some acts go round and round, from top to bottom)
 				const uint64 key = (ownFrame != 0) ? norbertart::getFrameKey(ownFrame) : norbertart::getKey(sprite.mKey);
 				const SpriteCollection::Item* picture = (key != 0) ? SpriteCollection::instance().getSprite(key) : nullptr;
 				if (nullptr == picture || nullptr == picture->mSprite)

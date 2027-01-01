@@ -81,6 +81,46 @@ namespace n3ds
 				return result;
 			}
 
+			// Which of Wawario's pranks is won where: each one in a place that fits
+			struct WonPrank
+			{
+				int mPrank;
+				int mZone;
+				const char* mPlace;
+			};
+			const WonPrank WON_PRANKS[] =
+			{
+				{ friends::PRANK_KICK,			 0x00, "Angel Island 2" },
+				{ friends::SHOWN_WAWARIO_TAXES,	 0x03, "Carnival Night 2" },		// That's where the money is
+				{ friends::SHOWN_WAWARIO_WINDOW, 0x06, "Launch Base 2" },			// Knuckles has already been thrown there
+				{ friends::SHOWN_WAWARIO_PIN,	 0x05, "Ice Cap 2" }				// The smoothest lane of them all
+			};
+
+			const WonPrank* findWonPrank(int prank)
+			{
+				for (const WonPrank& entry : WON_PRANKS)
+				{
+					if (entry.mPrank == prank)
+						return &entry;
+				}
+				return nullptr;
+			}
+
+			// Mini bosses don't count, so that's -1 for those
+			int getZoneWon(uint16_t zoneAct)
+			{
+				const int zone = zoneAct >> 8;
+				switch (zone)
+				{
+					case 0xff:	return 13;		// His castle
+					case 0x17:	return 0x0b;	// Death Egg's last one
+					case 0x16:	return 0x09;	// Lava Reef's last one is in an act of its own, and Hidden Palace is the other one
+					case 0x0a:
+					case 0x0c:	return zone;	// Just one act
+					default:	return (zone < 0x0b && (zoneAct & 0xff) == 1) ? zone : -1;
+				}
+			}
+
 			int getHighest(uint32_t bits)
 			{
 				int result = -1;
@@ -149,6 +189,16 @@ namespace n3ds
 				outNews.mValue = friends::PRANK_WAWARIO;
 				return true;
 			}
+			for (const WonPrank& entry : WON_PRANKS)
+			{
+				const uint32_t bit = 1u << entry.mZone;
+				if ((mWins & bit) == 0 || (mWinsTold & bit) != 0)
+					continue;
+				mWinsTold |= bit;
+				outNews.mKind = News::Kind::PRANK;
+				outNews.mValue = entry.mPrank;
+				return true;
+			}
 			// Of what's for sale, only the best: with a lot of rings at once, it would never stop otherwise
 			const uint32_t newVaults = vaults & ~(mVaults | state.mVaults);
 			mVaults |= vaults;
@@ -178,13 +228,28 @@ namespace n3ds
 			return true;
 		}
 
+		bool Log::onWawarioBeaten(uint16_t zoneAct)
+		{
+			const int zone = getZoneWon(zoneAct);
+			if (zone < 0 || (mWins & (1u << zone)) != 0)
+				return false;
+			mWins |= 1u << zone;
+			return true;
+		}
+
+		bool Log::hasPrank(int prank) const
+		{
+			const WonPrank* entry = findWonPrank(prank);
+			return nullptr == entry || (mWins & (1u << entry->mZone)) != 0;
+		}
+
 		std::string Log::toText() const
 		{
-			if (!mHasStarted && mSparks == 0)
+			if (!mHasStarted && mSparks == 0 && mWins == 0)
 				return std::string();
 			char text[256];
-			snprintf(text, sizeof(text), "started=%d\nvaults=%u\nupgrades=%u\nprizes=%u\nmedal=%d\npet=%d\nemeralds=%d\nwawario=%d\nsparks=%u\nspark=%u\n", mHasStarted ? 1 : 0, (unsigned)mVaults, (unsigned)mUpgrades,
-					 (unsigned)mPrizes, mMedalLevel, mHasPet ? 1 : 0, mHasEmeralds ? 1 : 0, mKnowsWawario ? 1 : 0, (unsigned)mSparks, (unsigned)mSparkDate);
+			snprintf(text, sizeof(text), "started=%d\nvaults=%u\nupgrades=%u\nprizes=%u\nmedal=%d\npet=%d\nemeralds=%d\nwawario=%d\nsparks=%u\nspark=%u\nwins=%u\ntold=%u\n", mHasStarted ? 1 : 0, (unsigned)mVaults, (unsigned)mUpgrades,
+					 (unsigned)mPrizes, mMedalLevel, mHasPet ? 1 : 0, mHasEmeralds ? 1 : 0, mKnowsWawario ? 1 : 0, (unsigned)mSparks, (unsigned)mSparkDate, (unsigned)mWins, (unsigned)mWinsTold);
 			return text;
 		}
 
@@ -207,6 +272,8 @@ namespace n3ds
 			mKnowsWawario = (read("wawario") != 0);
 			mSparks = read("sparks");
 			mSparkDate = read("spark");
+			mWins = read("wins");
+			mWinsTold = read("told");
 		}
 
 
@@ -224,7 +291,7 @@ namespace n3ds
 			state.mMedalLevel = challenges::getLevel(challenges::get().mXp);
 			state.mBadniks = badniks::get().getNumKinds();
 			state.mEmeralds = chaos::get().mEmeralds;
-			state.mKnowsWawario = spygame::getRecord().mVisits > 0;
+			state.mKnowsWawario = knowsWawario();
 
 			const std::string before = gLog.toText();
 			const bool result = gLog.take(state, outNews);
@@ -245,6 +312,33 @@ namespace n3ds
 		{
 			load();
 			return gLog.getSparks();
+		}
+
+		bool onWawarioBeaten(uint16_t zoneAct)
+		{
+			load();
+			if (!gLog.onWawarioBeaten(zoneAct))
+				return false;
+			save();
+			return true;
+		}
+
+		bool knowsWawario()
+		{
+			load();
+			return spygame::getRecord().mVisits > 0 || gLog.getWawarioWins() != 0;
+		}
+
+		bool hasPrank(int prank)
+		{
+			load();
+			return gLog.hasPrank(prank);
+		}
+
+		const char* getPrankPlace(int prank)
+		{
+			const WonPrank* entry = findWonPrank(prank);
+			return (nullptr == entry) ? nullptr : entry->mPlace;
 		}
 	}
 }

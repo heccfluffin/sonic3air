@@ -17,8 +17,8 @@ namespace n3ds
 {
 	namespace depthsart
 	{
-		static const int NUM_PICTURES = 62;
-		static const int SKY = 61;
+		static const int NUM_PICTURES = 61;
+		static const int SKY = 60;
 
 		Vec2i getSize(int picture);
 		void paint(int picture, Bitmap& outBitmap);

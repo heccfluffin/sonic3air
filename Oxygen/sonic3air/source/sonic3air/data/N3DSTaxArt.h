@@ -35,6 +35,11 @@ namespace n3ds
 			PORTAL, PORTAL_LAST = PORTAL + 5,
 			TRAY, TRAY_LAST = TRAY + 1,
 			OUTFIT, OUTFIT_LAST = OUTFIT + 3,
+			FOLDER, FOLDER_LAST = FOLDER + 1,
+			FLY, FLY_LAST = FLY + 2,
+			COIN, COIN_LAST = COIN + 2,
+			CUP,
+			POT,
 			NUM_PICTURES
 		};
 		static const Vec2i OUTFIT_CORNER(12, 16);		// Where the corner of the inspector himself is in his outfit

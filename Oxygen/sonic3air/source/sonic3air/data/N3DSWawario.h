@@ -41,6 +41,9 @@ namespace n3ds
 		void startWindow(const std::string& place);
 		bool wantsWindow();
 
+		// He needs a pin, and then he bowls. See "N3DSWawarioPin.h"
+		void startPin();
+
 		uint64 getPicture(int prop);	// One of the "spygame::props", for his other appearances
 		void prepareSong();				// It plays instead of the act's song from now on...
 		void holdSong();				// ... as long as this gets called before each frame

@@ -21,6 +21,8 @@
 				ComponentSprite& sprite = *static_cast<ComponentSprite*>(item.mSprite);
 				paintThing(sprite.accessBitmap(), thing);
 				sprite.mOffset = Vec2i(-sprite.accessBitmap().getWidth() / 2, -sprite.accessBitmap().getHeight() + 2);		// Its position is where it stands
+				if (thing >= Thing::PIN)
+					sprite.mOffset.y = -sprite.accessBitmap().getHeight() / 2;			// These turn around their middle
 				++item.mChangeCounter;
 				return key;
 			}

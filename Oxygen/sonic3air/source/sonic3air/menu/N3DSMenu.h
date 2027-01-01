@@ -19,7 +19,7 @@
 #include "oxygen/platform/3ds/N3DSShop.h"
 
 class MenuBackground;
-namespace n3ds  { namespace quiz { class Show; } namespace capsules { class Show; } namespace spygame { class Show; } }
+namespace n3ds  { namespace quiz { class Show; } namespace capsules { class Show; } namespace melon { class Show; } namespace spygame { class Show; } }
 
 
 class N3DSMenu : public GameMenuBase
@@ -43,7 +43,7 @@ public:
 	// takes seconds to respond, which froze the game when the menu got opened for the first time
 	void preload();
 
-	bool coversEverything() const  { return (mState == State::QUIZ || mState == State::SPYGAME || mState == State::CAPSULES) && mQuizFade >= 1.0f; }		// Nothing of the menu's background can be seen
+	bool coversEverything() const  { return (mState == State::QUIZ || mState == State::SPYGAME || mState == State::CAPSULES || mState == State::MELON) && mQuizFade >= 1.0f; }		// Nothing of the menu's background can be seen
 	inline bool isInQuiz() const  { return mState == State::QUIZ; }		// For the friends' lists
 	const n3ds::spygame::Show* getSpyShow() const  { return (mState == State::SPYGAME) ? mSpyShow.get() : nullptr; }
 
@@ -64,6 +64,7 @@ private:
 		QUIZ,			// Robotnik's Quiz
 		SPYGAME,		// Eggspionage
 		CAPSULES,		// Robotnik's capsule machine
+		MELON,			// The Mean Melon Machine
 		FADE_TO_MENU,
 		FADE_TO_GAME	// Starting the Chaos Challenge
 	};
@@ -118,6 +119,7 @@ private:
 	void openWhatsNew();
 	void renderWhatsNew(float alpha);
 	void startQuiz();
+	void startMelon();
 	void startSpyGame(bool isHunt = false);
 	void startCapsules();
 	void updateCredits(float timeElapsed, bool accept, bool back);
@@ -169,6 +171,7 @@ private:
 	std::unique_ptr<n3ds::spygame::Show> mSpyShow;
 	float mQuizFade = 0.0f;			// Also for the capsule machine
 	std::unique_ptr<n3ds::capsules::Show> mCapsuleShow;
+	std::unique_ptr<n3ds::melon::Show> mMelonShow;
 	uint32 mZoneChoice = 0;			// The same for a full zone from it
 	uint32 mMachineChoice = 0;		// For the Act Machine: 0 is any zone, then the themes of the made-up acts
 	uint32 mPracticeChoice = 0;		// For Doom practice: 0 is any act, 1 only the escape, then the acts

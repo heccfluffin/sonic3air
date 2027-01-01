@@ -13,7 +13,7 @@ namespace n3ds
 {
 	namespace wawarioprank
 	{
-		enum class Thing : uint8 { PARCEL, GIANT_DUCK, DUCKLING, CAMERA, TOPHAT, _NUM };
+		enum class Thing : uint8 { PARCEL, GIANT_DUCK, DUCKLING, CAMERA, TOPHAT, PIN, BOWLING_BALL, TROPHY, _NUM };
 		void paintThing(Bitmap& bitmap, Thing thing);
 	}
 }

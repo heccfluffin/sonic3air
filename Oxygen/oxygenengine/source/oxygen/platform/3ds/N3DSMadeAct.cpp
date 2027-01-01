@@ -6729,6 +6729,69 @@ namespace n3ds
 						++k;
 					}
 				}
+				// How they stand there in the zones' own acts: on a slope or in a dip it's the lowest place below their foot that counts, so none
+				// of it hangs in the air. Some zones have their springs a bit deeper in the ground
+				void settleFeet()
+				{
+					static const int SPRINGS_DOWN[] = { 0, 2, 3, 0, 0, 4, 2, 0, 2, 0, 0 };
+					const int index = (int)(&mTheme - &getThemes()[0]);
+					const int springsDown = (index >= 0 && index < (int)(sizeof(SPRINGS_DOWN) / sizeof(SPRINGS_DOWN[0]))) ? SPRINGS_DOWN[index] : 0;
+					std::vector<Object>& objects = mAct.mObjects;
+					for (Object& object : objects)
+					{
+						if (object.mIsUpsideDown)
+							continue;
+						const bool isSpring = (object.mType == SPRING && (object.mSubtype & 0xf0) == 0);
+						const int up = (object.mType == MONITOR) ? 16 : isSpring ? 8 : (object.mType == STAR_POST) ? 24 : 0;
+						if (up == 0)
+							continue;
+						const int half = (object.mType == MONITOR) ? 14 : isSpring ? 8 : 6;
+						const int feet = object.mY + up;
+						// The highest and the lowest ground below it
+						const auto look = [&](int x, int& high, int& low)
+						{
+							high = 99999;
+							low = -1;
+							for (int side = -half; side < half; side += 2)
+							{
+								const int here = getLandBelow(x + side, feet - 12);
+								if (here < 0)
+									return false;
+								high = std::min(high, here);
+								low = std::max(low, here);
+							}
+							return true;
+						};
+						int x = object.mX, high = 0, low = 0;
+						bool isFine = look(x, high, low);
+						if (!isFine || low - high > 6)
+						{
+							// At an edge, or too steep: there may be a better place right next to it
+							int best = isFine ? (low - high) : 99999;
+							for (int away = 4; away <= 24 && best > 4; away += 4)
+							{
+								for (int side = -1; side <= 1; side += 2)
+								{
+									const int there = object.mX + side * away;
+									int top = 0, bottom = 0;
+									if (!look(there, top, bottom) || bottom - top >= best || std::abs(top - feet) > 20)
+										continue;
+									if (std::any_of(objects.begin(), objects.end(), [&](const Object& other)  { return &other != &object && std::abs(other.mX - there) < 36 && std::abs(other.mY - object.mY) < 48; }))
+										continue;
+									best = bottom - top;
+									x = there;
+									high = top;
+									low = bottom;
+									isFine = true;
+								}
+							}
+						}
+						if (!isFine || high > feet + 24 || high < feet - 12)
+							continue;			// It's on something else
+						object.mX = x;
+						object.mY = std::min(low, high + 8) - up + (isSpring ? springsDown : 0);
+					}
+				}
 				// Chimewood: instead of some of the springs in front of a wall, there's a snail that carries whoever sits on it up there
 				void addSnails()
 				{
@@ -8886,6 +8949,7 @@ namespace n3ds
 				finishAct(act, builder);
 				hangWallpaper(act, theme, zone);
 				moveBehind(act, zone);
+				builder.settleFeet();
 
 				// None of the rings inside of something
 				const auto isInGround = [&](const Ring& ring)

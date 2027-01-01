@@ -1589,8 +1589,33 @@ namespace n3ds
 			enum { COLOR, DARK, LIGHT } part = (hue >= 0) ? COLOR : DARK;
 			if (hue >= 0 && mains * 100 < total * SHARE)
 				part = (darks * 5 > lights * 4) ? DARK : LIGHT;
-			const auto isMain = [&](const Hsl& color)
+			// Chaos goes from cyan to violet where he's in the shadow: what's darker, just as cool, and there as much when rolled up is the same skin
+			uint32_t ballTotal = 0;
+			for (const uint32_t number : balls)
+				ballTotal += number;
+			uint64_t mainLumas = 0;
+			uint32_t mainCounts = 0;
+			for (size_t k = 1; k < counts.size(); ++k)
 			{
+				const Hsl color = getHsl(guest.mPalette[k]);
+				if (hue >= 0 && color.mRange >= 32 && getHueDistance(color.mHue, hue) <= 24)
+				{
+					mainLumas += (uint64_t)color.mLuma * counts[k];
+					mainCounts += counts[k];
+				}
+			}
+			std::vector<bool> shades(counts.size(), false);
+			for (size_t k = 1; k < counts.size() && part == COLOR && hue >= 170 && hue < 230 && mainCounts > 0; ++k)
+			{
+				const Hsl color = getHsl(guest.mPalette[k]);
+				shades[k] = (color.mRange >= 32 && color.mHue > hue + 24 && color.mHue < 275 && color.mLuma <= (int)(mainLumas / mainCounts)
+							 && balls[k] * 50 >= ballTotal && (uint64_t)balls[k] * total * 2 >= (uint64_t)counts[k] * ballTotal);
+			}
+			const auto isMain = [&](size_t number)
+			{
+				if (shades[number])
+					return true;
+				const Hsl color = getHsl(guest.mPalette[number]);
 				if (part == LIGHT)
 					return (color.mRange < 56 && color.mLuma >= 100);
 				if (part == DARK)
@@ -1605,7 +1630,7 @@ namespace n3ds
 			for (size_t k = 1; k < counts.size(); ++k)
 			{
 				const Hsl color = getHsl(guest.mPalette[k]);
-				if (isMain(color))
+				if (isMain(k))
 				{
 					lumas += (uint64_t)color.mLuma * counts[k];
 					for (int i = 0; i < 3; ++i)
@@ -1647,11 +1672,11 @@ namespace n3ds
 			for (size_t k = 1; k < counts.size(); ++k)
 			{
 				const Hsl color = getHsl(guest.mPalette[k]);
-				if (!isMain(color))
+				if (!isMain(k))
 					continue;
 				// Darker towards black, brighter towards white
 				uint32_t result = guest.mPalette[k] & 0xff000000;
-				const int light = color.mLuma * 256 / middle;
+				const int light = color.mLuma * (shades[k] ? 190 : 256) / middle;		// Another hue alone doesn't make it look darker any more
 				for (int i = 0; i < 3; ++i)
 				{
 					const int target = paint[i];

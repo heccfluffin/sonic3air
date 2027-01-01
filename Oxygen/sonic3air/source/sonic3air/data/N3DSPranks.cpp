@@ -33,6 +33,7 @@
 #include "sonic3air/data/N3DSTitleCard.h"
 #include "sonic3air/data/N3DSWawario.h"
 #include "sonic3air/data/N3DSWawarioLand.h"
+#include "sonic3air/data/N3DSWawarioRoad.h"
 #include "sonic3air/data/N3DSTaxArt.h"
 #include "sonic3air/data/N3DSWawarioTaxes.h"
 #include "sonic3air/data/N3DSMadeZone.h"
@@ -54,6 +55,7 @@
 #include "oxygen/platform/3ds/N3DSMemory.h"
 #include "oxygen/platform/3ds/N3DSMusicLock.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
+#include "oxygen/platform/3ds/N3DSUnlocks.h"
 #include "oxygen/platform/3ds/N3DSGpuPresenter.h"
 #include "oxygen/rendering/parts/RenderParts.h"
 #include "oxygen/rendering/sprite/ComponentSprite.h"
@@ -96,7 +98,7 @@ namespace n3ds
 				{ "RAIN CLOUD",		"follows them, and only rains there. Then: ZAP!",	"sent you a little cloud!",			1500 },
 				{ "FOOL'S GOLD",	"it rains rings! None are real",		"sends you a ring shower!",					660 },
 				{ "SURPRISE TRIP",	"off to a special or bonus stage",		"booked you a trip! Dodge the ring!",		3600 },		// These two at most: usually it's over much sooner
-				{ "BANISHMENT",		"nowhere, for 2 minutes, if it hits",	"wants to BANISH you! Dodge the hole!",		3600 },
+				{ "BANISHMENT",		"nowhere, for a minute, if it hits",	"wants to BANISH you! Dodge the hole!",		3600 },
 				{ "DISGUISE",		"nobody will know them, for a minute",	"brought you a perfect disguise!",			3600 },
 				{ "FALSE ALARM",	"sirens, a warning... and nothing",		"",											420 },
 				{ "STICKY VINES",	"they grab whoever stands around",		"planted something. Don't stand still!",	1500 },
@@ -265,7 +267,6 @@ namespace n3ds
 				int mPlace = 0;					// ELSEWHERE: one of PLACES
 				int mRefund = 0;				// For doing his taxes
 				bool mWasWorking = false;		// And there
-				Vec2f mPortal;					// The way back from there
 				std::vector<uint8> mState;
 			};
 			Away gAway;
@@ -273,12 +274,12 @@ namespace n3ds
 
 			// Where Wawario kicks somebody when he's through with them
 			struct Place { uint16 mZoneAct; const char* mName; };
-			const Place PLACES[] = { { 0x0100, "HYDROCITY" }, { 0x0200, "MARBLE GARDEN" }, { 0x0300, "CARNIVAL NIGHT" }, { 0x0400, "FLYING BATTERY" }, { 0x0800, "SANDOPOLIS" }, { 0x0900, "LAVA REEF" } };
+			const Place PLACES[] = { { 0x0100, "HYDROCITY" }, { 0x0200, "MARBLE GARDEN" }, { 0x0300, "CARNIVAL NIGHT" }, { 0x0400, "FLYING BATTERY" }, { 0x0800, "SANDOPOLIS" }, { 0x0900, "LAVA REEF" },
+										 { 0x0501, "ICE CAP" }, { 0x0600, "LAUNCH BASE" }, { 0x0701, "MUSHROOM HILL" }, { 0x0b00, "DEATH EGG" } };
 			const int ELSEWHERE_FRAMES = 55 * 60;
-			const int ELSEWHERE_PORTAL = 14 * 60;
 			int gPlace = 0;
 			void pickPlace();
-			const int BANISH_FRAMES = 120 * 60;
+			const int BANISH_FRAMES = 60 * 60;
 			enum Banishment { HALLWAY = 0, CELL, COMPANY, ROBOTNIKLAND, NUM_BANISHMENTS, WAWARIO_LAND = NUM_BANISHMENTS, KICKED, TAXES, ELSEWHERE };		// The last one isn't a banishment. It's an attraction
 
 			// Somebody ran away from Wawario, into a bonus or special stage
@@ -362,7 +363,8 @@ namespace n3ds
 				return (!gIsRobotniks && friends::isGolden((uint8)std::max(gCurrent, 0), (uint8)gJob)) ? ((int)gJob - (int)friends::GOLDEN_SONIC) : -1;
 			}
 			const int GOLDEN_FRAMES = 90 * 60;
-			int getLength()		{ return (getGolden() >= 0) ? GOLDEN_FRAMES : INFOS[gCurrent].mFrames; }
+			bool gNoAir = false;			// The false alarm is a countdown this time
+			int getLength()		{ return (gCurrent == friends::PRANK_ALARM && gNoAir) ? 1200 : (getGolden() >= 0) ? GOLDEN_FRAMES : INFOS[gCurrent].mFrames; }
 
 			struct Poster
 			{
@@ -1444,7 +1446,7 @@ namespace n3ds
 				}
 			}
 
-			bool isMischief(int prank)  { return prank >= friends::PRANK_BUTTONS && prank <= friends::PRANK_SCRIBBLES; }
+			bool isMischief(int prank)  { return (prank >= friends::PRANK_BUTTONS && prank <= friends::PRANK_SCRIBBLES) || (prank == friends::PRANK_ALARM && gNoAir); }
 
 			void clearGuest()
 			{
@@ -2693,6 +2695,7 @@ namespace n3ds
 				const Waiting next = gWaiting.front();
 				gWaiting.erase(gWaiting.begin());
 				gCurrent = next.mPrank;
+				gNoAir = (gCurrent == friends::PRANK_ALARM && next.mJob == friends::NO_AIR_JOB);
 				if (gCurrent == friends::PRANK_KNUCKLES)
 					knucklesshow::start(next.mFrom);
 				gFrames = 0;
@@ -2725,7 +2728,7 @@ namespace n3ds
 				else if (gCurrent == friends::PRANK_BANANA || gCurrent == friends::PRANK_BADNIKS)
 					droppranks::start((gCurrent == friends::PRANK_BANANA) ? droppranks::Kind::BANANAS : droppranks::Kind::BADNIKS);
 				else if (isMischief(gCurrent))
-					mischief::start((mischief::Kind)(gCurrent - friends::PRANK_BUTTONS + 1), next.mFrom);
+					mischief::start(gNoAir ? mischief::Kind::DROWNING : (mischief::Kind)(gCurrent - friends::PRANK_BUTTONS + 1), next.mFrom);
 				else if (gCurrent == friends::PRANK_WAWARIO)
 				{
 					pickPlace();
@@ -2733,6 +2736,8 @@ namespace n3ds
 						wawarioprank::startTaxes();
 					else if (next.mJob == friends::WAWARIO_WINDOW_JOB)
 						wawarioprank::startWindow(PLACES[gPlace].mName);
+					else if (next.mJob == friends::WAWARIO_PIN_JOB)
+						wawarioprank::startPin();
 					else
 						wawarioprank::start(next.mJob);
 				}
@@ -2755,6 +2760,21 @@ namespace n3ds
 			bool tell(uint8 prank, friends::PrankResult result, uint64 to)
 			{
 				return to == 0 || friends::sendPrankNews(prank, result, to);
+			}
+
+			// From the end of the boss until the next act is all there: that's enough work for the console already
+			bool isBetweenActs()
+			{
+				static uint16 lastZoneAct = 0xffff;
+				static uint32 lastChange = 0;
+				const uint16 zoneAct = emu().readMemory16(0xfffffe10);
+				const uint32 now = SDL_GetTicks();
+				if (zoneAct != lastZoneAct)
+				{
+					lastZoneAct = zoneAct;
+					lastChange = now;
+				}
+				return now - lastChange < 6000 || emu().readMemory8(0xfffffaa8) != 0 || emu().readMemory8(0xffffff60) != 0;		// level.wait_for_results, kosinski.waiting_modules
 			}
 
 			bool isHunt(int prank)  { return prank == friends::PRANK_WARP || prank == friends::PRANK_BANISH; }
@@ -2804,6 +2824,8 @@ namespace n3ds
 					}
 					const bool wasBeaten = wawarioboss::isBeaten();
 					const bool goesOn = wawarioboss::update();
+					if (!wasBeaten && wawarioboss::isBeaten() && !wawarioboss::isMoreToCome() && unlocks::onWawarioBeaten(wawarioboss::getShownAct()))
+						RMX_LOG_INFO("Wawario: beaten for the first time in zone " << (int)(wawarioboss::getShownAct() >> 8));
 					if (!wasBeaten && wawarioboss::isBeaten() && gBossVisit.mActive && !gBossVisit.mIsRematch && !wawarioboss::isMoreToCome())
 						tell(friends::PRANK_WAWARIO, friends::PrankResult::DODGED, gBossVisit.mFromId);
 					if (!goesOn)
@@ -3025,6 +3047,7 @@ namespace n3ds
 					for (uint32 k = 0; k < range.mSize; ++k)
 						emu().writeMemory8(range.mAddress + k, kept[index++]);
 				}
+				wawarioroad::close();
 				if (away.mFromExtra)
 				{
 					// The stage goes on where it was, just a bit slower at first
@@ -3055,6 +3078,8 @@ namespace n3ds
 				runForCharacter("chooseFittingMusic");
 				if (refund > 0)
 					changeRings(refund);
+				if (away.mKind == ELSEWHERE)
+					wawarioroad::startLanding();
 				if (away.mKind == ELSEWHERE && !away.mWasWorking)
 					gear::showNotice(gFrom, "hopes you liked the fresh air! Mind the glass.");
 				else if (away.mKind == TAXES || away.mKind == ELSEWHERE)
@@ -3097,6 +3122,7 @@ namespace n3ds
 				gAway.mPlace = gPlace;
 				gAway.mFrames = 0;
 				gAway.mLeft = false;
+				wawarioroad::open(PLACES[gPlace].mName);
 				const uint16 zoneAct = PLACES[gPlace].mZoneAct;
 				titlecard::setName("ELSEWHERE", (uint8)(zoneAct >> 8));
 				emu().writeMemory32(0xffffe660, 0);				// As above
@@ -3133,34 +3159,13 @@ namespace n3ds
 
 			void updateElsewhere()
 			{
-				const Vec2f character((float)emu().readMemory16(0xffffb010), (float)emu().readMemory16(0xffffb014));
-				if (gAway.mFrames == 0)
+				if (gAway.mFrames++ == 0)
 				{
 					playSound(0x5f);
 					gearsounds::play(Sound::KICK);
 				}
-				++gAway.mFrames;
-				const int open = gAway.mFrames - ELSEWHERE_PORTAL;
-				if (open == 0)
-				{
-					const bool toLeft = (emu().readMemory8(0xffffb02a) & 0x01) != 0;
-					gAway.mPortal = character + Vec2f(toLeft ? -120.0f : 120.0f, -20.0f);
-					gearsounds::play(Sound::ARRIVED);
-					playSound(0xaf);
-				}
-				else if (open > 0)
-				{
-					// It doesn't lose sight of them, and gets less patient with time
-					const Vec2f way = character + Vec2f(0.0f, -6.0f) - gAway.mPortal;
-					const float distance = std::max(way.length(), 0.1f);
-					const float speed = std::max(0.6f + (float)open / 300.0f, (distance - 150.0f) * 0.12f);
-					gAway.mPortal += way * (std::min(speed, distance) / distance);
-					if ((open > 30 && distance < 26.0f) || gAway.mFrames >= ELSEWHERE_FRAMES)
-					{
-						playSound(0xb3);
-						gAway.mComeBack = true;
-					}
-				}
+				if (!wawarioroad::update() || gAway.mFrames >= ELSEWHERE_FRAMES)
+					gAway.mComeBack = true;
 			}
 
 			void updateBanishment()
@@ -3735,6 +3740,10 @@ namespace n3ds
 				return "Tax day";
 			if (prank == friends::SHOWN_WAWARIO_WINDOW)
 				return "Fresh air";
+			if (prank == friends::SHOWN_WAWARIO_PIN)
+				return "Human pin";
+			if (prank == friends::SHOWN_NO_AIR)
+				return "Out of air";
 			return INFOS[std::min<size_t>(prank, friends::NUM_PRANKS - 1)].mName;
 		}
 
@@ -3743,9 +3752,13 @@ namespace n3ds
 			if (prank == friends::SHOWN_WAWARIO_BOSS)
 				return "He beats up their next boss. Then they have to fight HIM";
 			if (prank == friends::SHOWN_WAWARIO_TAXES)
-				return "A drop kick, a portal, and 2 minutes of doing HIS taxes";
+				return "A drop kick, a portal, and a minute of doing HIS taxes";
 			if (prank == friends::SHOWN_WAWARIO_WINDOW)
 				return "Through a window he's brought, then kicked to another zone";
+			if (prank == friends::SHOWN_WAWARIO_PIN)
+				return "He makes them a bowling pin with a head, and then he bowls";
+			if (prank == friends::SHOWN_NO_AIR)
+				return "The drowning countdown, music and all. Anywhere. Then: HONK!";
 			return INFOS[std::min<size_t>(prank, friends::NUM_PRANKS - 1)].mDescription;
 		}
 
@@ -3881,7 +3894,7 @@ namespace n3ds
 
 		bool isFalseAlarm()
 		{
-			return gCurrent == friends::PRANK_ALARM && emu().readMemory8(0xffffff91) == 0x2e && gMusicBefore != 0x2e;
+			return gCurrent == friends::PRANK_ALARM && !gNoAir && emu().readMemory8(0xffffff91) == 0x2e && gMusicBefore != 0x2e;
 		}
 
 		void onControls(bool allowed, bool allowedInExtras, bool onlyBosses)
@@ -3889,6 +3902,8 @@ namespace n3ds
 			gPlaying = false;
 			characterswap::onControls(gCurrent == friends::PRANK_SWAP || norbert::isTakingOver());
 			if (updateExtra(allowedInExtras))
+				return;
+			if (emu().readMemory8(0xfffff600) == 0x0c && wawarioroad::updateLanding())
 				return;
 			if (gAway.mActive && (gCurrent < 0 || gGo))
 			{
@@ -3971,7 +3986,7 @@ namespace n3ds
 				const bool sandRises = (emu().readMemory16(0xfffffe10) == 0x0801 && emu().readMemory16(0xffffeeb2) == 0x10);
 				const bool standsStill = (emu().readMemory8(0xffffb02a) & 0x02) == 0 && emu().readMemory16(0xffffb01c) == 0;
 				standsAround = (free && !sandRises && (standsStill || fairplay::isWaiting())) ? standsAround + 1 : 0;
-				if (!free || ((fairplay::isInLoop() || fairplay::isWaiting()) && standsAround < 60 * 6) || bossFight || giftdrop::isWaiting())
+				if (!free || isBetweenActs() || ((fairplay::isInLoop() || fairplay::isWaiting()) && standsAround < 60 * 6) || bossFight || giftdrop::isWaiting())
 					gWait = std::max(gWait, 30);
 				else if (--gWait <= 0)
 					start();
@@ -3994,7 +4009,7 @@ namespace n3ds
 					RMX_LOG_INFO("Pranks: " << INFOS[gCurrent].mName << " didn't get them");
 					tell((uint8)gCurrent, (isHunt(gCurrent) && gHunter.mDashes == 0) ? friends::PrankResult::LOST : friends::PrankResult::DODGED, gFromId);
 				}
-				if (gCurrent == friends::PRANK_ALARM)
+				if (gCurrent == friends::PRANK_ALARM && !gNoAir)
 				{
 					if (emu().readMemory8(0xffffff91) == 0x2e)			// Otherwise it's the next act's by now
 						emu().writeMemory8(0xffffff91, gMusicBefore);
@@ -4002,7 +4017,7 @@ namespace n3ds
 				}
 				if (gCurrent == friends::PRANK_GOLD && !bossFight)
 					gear::showNotice(gFrom, "Hehe! None of those were real.");
-				else if (gCurrent == friends::PRANK_ALARM && !bossFight)
+				else if (gCurrent == friends::PRANK_ALARM && !bossFight && !gNoAir)
 					gear::showNotice(gFrom, "HAHA! You should have seen your face!");
 				else if ((gCurrent == friends::PRANK_WARP || gCurrent == friends::PRANK_BANISH) && !gotAway)
 					gear::showNotice(gFrom, "Trip canceled! Lucky you.");
@@ -4196,6 +4211,7 @@ namespace n3ds
 			}
 			if (gIsArson)
 				wawarioboss::drawArson();
+			wawarioroad::drawLanding();
 			if (gExtra.mActive)
 			{
 				if (gExtra.mStarted)
@@ -4218,12 +4234,7 @@ namespace n3ds
 				}
 				if (gAway.mKind == ELSEWHERE)
 				{
-					const int open = gAway.mFrames - ELSEWHERE_PORTAL;
-					if (open > 0)
-					{
-						const float in = saturate((float)open / 20.0f);
-						RenderParts::instance().getSpriteManager().drawCustomSprite(wawariotaxes::getPicture(taxart::PORTAL + (open / 5) % 6), Vec2i(roundToInt(gAway.mPortal.x) - (int)emu().readMemory16(0xffffee80), roundToInt(gAway.mPortal.y) - (int)(int16)emu().readMemory16(0xffffee84)), 0, 0x40, 0x9e02, Color::WHITE, 0.0f, in + std::sin(in * PI_FLOAT) * 0.3f);
-					}
+					wawarioroad::draw();
 					return;
 				}
 				if (gAway.mKind == ROBOTNIKLAND)
@@ -4377,15 +4388,7 @@ namespace n3ds
 				}
 				else if (playing && gAway.mLeft && gAway.mFrames > 0)
 				{
-					const int wait = (ELSEWHERE_PORTAL - gAway.mFrames) / 60 + 1;
-					const float in = saturate((float)gAway.mFrames / 20.0f);
-					const int y = height - roundToInt(in * 30.0f);
-					drawer.drawRect(Recti(0, y, width, 30), Color(0.20f, 0.05f, 0.32f, 0.88f));
-					drawer.drawRect(Recti(0, y, width, 1), Color(0.98f, 0.82f, 0.12f));
-					drawer.printText(global::mOxyfontRegular, Recti(10, y + 4, 0, 10), "KICKED TO " + std::string(PLACES[gAway.mPlace].mName), 1, Color(1.0f, 0.88f, 0.30f));
-					drawer.printText(global::mOxyfontTiny, Recti(10, y + 18, 0, 10), (wait > 0) ? "Wawario aims well. Look around, the way back opens soon." : "There it is! Into the portal!", 1, Color::WHITE);
-					if (wait > 0)
-						drawer.printText(global::mSonicFontC, Recti(width - 10, y + 6, 0, 18), String(0, "0:%02d", wait).toStdString(), 3, Color(1.0f, 0.9f, 0.4f));
+					wawarioroad::render(drawer, width, height);
 				}
 				return;
 			}
@@ -4404,7 +4407,7 @@ namespace n3ds
 				drawer.printText(global::mSonicFontC, Recti(width - 10, y + 6, 0, 18), String(0, "%d:%02d", left / 60, left % 60).toStdString(), 3, Color(1.0f, 0.9f, 0.4f));
 				return;
 			}
-			if (playing && gPlaying && gCurrent == friends::PRANK_ALARM)
+			if (playing && gPlaying && gCurrent == friends::PRANK_ALARM && !gNoAir)
 			{
 				// It looks as serious as it can
 				const float pulse = 0.5f - 0.5f * std::cos((float)gFrames * 0.105f);

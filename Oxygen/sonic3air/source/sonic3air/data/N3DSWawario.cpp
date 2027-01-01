@@ -48,7 +48,7 @@ namespace n3ds
 
 			enum class Phase { AWAY, COMES, ACTS, LAUGHS, LEAVES };
 			enum class Gag { ANY, BONK, SQUASH, STINK, DIZZY, SHOUT, GREED, LAUNCH,
-							 PARCEL, CREDITS, MAGIC, DUCK, NAP, TICKET, OPERA, SUMO, BOWLING, TRAPDOOR, PHOTO, _NUM, KICK, TAXES, WINDOW };		// The last three are pranks of their own, and those before them are whole shows
+							 PARCEL, CREDITS, MAGIC, DUCK, NAP, TICKET, OPERA, SUMO, BOWLING, TRAPDOOR, PHOTO, _NUM, KICK, TAXES, WINDOW, PIN };		// The last three are pranks of their own, and those before them are whole shows
 			const int WINDUP = 34;			// Before the big punch
 			const int FLAT_TICKS = 110;
 			const int STINK_TICKS = 480;
@@ -554,6 +554,7 @@ namespace n3ds
 			}
 #include "sonic3air/data/N3DSWawarioTaxTrip.h"
 #include "sonic3air/data/N3DSWawarioWindow.h"
+#include "sonic3air/data/N3DSWawarioPin.h"
 
 		}
 
@@ -598,6 +599,12 @@ namespace n3ds
 
 		bool wantsWindow()  { return gGag == Gag::WINDOW && gTaxTrip.mWantsTrip; }
 
+		void startPin()
+		{
+			start((uint8)Gag::BONK);
+			gGag = Gag::PIN;
+		}
+
 		int getRing(Vec2f& outPosition, float& outScale)
 		{
 			outPosition = gKick.mRing;
@@ -624,6 +631,8 @@ namespace n3ds
 				return updateTaxTrip(left);
 			if (gGag == Gag::WINDOW)
 				return updateWindowTrip(left);
+			if (gGag == Gag::PIN)
+				return updatePin(left);
 
 			switch (gPhase)
 			{
@@ -874,6 +883,11 @@ namespace n3ds
 				drawWindowTrip();
 				return;
 			}
+			if (gGag == Gag::PIN)
+			{
+				drawPin();
+				return;
+			}
 			if (gPhase == Phase::AWAY)
 				return;
 			if (gShow.mIsOn)
@@ -1033,6 +1047,7 @@ namespace n3ds
 			}
 			gKick = Kick();
 			gTaxTrip = TaxTrip();
+			gPin = Pin();
 			gShow = Show();
 			gTiny = 0;
 			gTaken = 0;

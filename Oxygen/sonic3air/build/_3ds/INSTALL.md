@@ -539,10 +539,15 @@ Internet needed).
 screen has three flowers of hexagons, with the radar, the radio and the bank below, and OFF, SAVER, LIVE and ONLINE at the bottom. The small hexagons at the bottom left switch between eight
 color themes.
 
+- **Mean Melon Machine** (CHALLENGE tab): Robotnik drops badniks in glass balls into a tank. Two of the same kind become the next larger one, from the Flicky up to
+  Robotnik himself. **Left / Right** to aim, **A** to drop, **X** to kick the machine (three times per tank), **B** for a break. It's over once somebody sticks out at the
+  top for three seconds. A tank you leave waits for you, and the first Robotnik of each day pays a voucher. Inspired by Suika Game (by Aladdin X), with own code,
+  and everybody in the balls comes from your ROM. Saved in `savedata/3ds_melon.txt`.
 - **FLICKBOOK** (an idea by celi): a small social network for you and the crew. It works without internet: everybody in it lives on your 3DS: Sonic, Tails, Knuckles,
   Robotnik and the others write posts, comment, like, dislike and argue on their own, also while you're away.
   - **WRITE** a post, a comment or a chat message: pick a sentence, tap the colored words to fill in the blanks (or RANDOM for a surprise), and add emojis. Posts can have a picture as well,
     of a zone or one of your own screenshots (L + R anywhere in the game), with a sticker on it.
+  - **NEWS** tells you who has answered you, liked something of yours or written a message. The bell on the tab rings until you've had a look.
   - **Replies:** tap a comment to answer it. Whoever wrote it writes back, and they answer each other as well; replies are right below what they're for. Tap a face for that
     account's page.
   - **CHAT** with everyone: say hello, ask for a tip, gossip, or say sorry. They remember how you've treated them; the hearts on their pages show it.
@@ -576,7 +581,8 @@ color themes.
     then more and more of him, and in the end the one from the Hidden Palace, who wants a fight: four hits beat him (from above while
     he glides, or right after he lands; he's ready for spin dashes), and he hands over 20 rings. Both need b142 or newer.
     Vines, springs and the 1000-ton weight only get those who stand around. The Surprise Trip's ring and the Banishment's hole can be dodged, with some luck. A
-    **Banishment** takes two minutes (and can be sent to the same friend again after ten); then they're back where they were, or at a safe place close by.
+    **Out of Air** is the drowning countdown, on dry land as well. It never ends badly: at zero there's a honk, and new air for whoever really is under water.
+    **Banishment** takes one minute (and can be sent to the same friend again after ten); then they're back where they were, or at a safe place close by.
     Robotnik has ideas of his own, too: about every 20 minutes of playing (in any mode), one of his pranks comes, and he can't help telling you it was him.
   - **ONLINE** does the same over the Internet, for friends who aren't nearby. Also when they're too far for the
     local wireless, which goes straight from one 3DS to the other: thick walls take a lot of its range. It needs a server (see below), and Wi-Fi set up in
