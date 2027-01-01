@@ -6,7 +6,7 @@
 - EGGSPIONAGE: the EGG CARRIER is a real AIRSHIP now: one big ship instead of a mix of rooms, with a cockpit, a galley, a brig, a vault, an archive, a sick bay and a windy deck on top. Cross the gap on the propeller platform or hand over hand, climb the shafts, or jump and trust the parachute
 - EGGSPIONAGE: before a round on the Egg Carrier, and after each meeting, CHOOSE WHERE TO START
 - EGGSPIONAGE: shelves, beds, desks, lockers and the other furniture have been repainted to look like Sonic 3's own objects, and the pictures on the walls are from the game itself
-- EGGSPIONAGE: nine job machines have been repainted in that style, too: the phone booth, the card reader, the sink, the ice cream stand, the keypad, the wires, the sorting belt, the mosaic and the security desk
+- EGGSPIONAGE: the job machines have been repainted in that style, too: phone booth, card reader, slot machine, piano, safe, treasure chest, the big pot, the security desk and all the others
 - EGGSPIONAGE: the game doesn't freeze anymore when somebody runs out of things to say in a meeting
 - CHIMEWOOD: a MARCHING BAND is in town! Somebody with a baton and a very tall hat leads three little badniks that look SUSPICIOUSLY like your friends. Trumpet, tuba, trombone, sax, flute, clarinet, drum, cymbals, triangle: every one of them plays (and attacks) in its own way. Pop the one with the baton first and watch the others. Idea by celi
 - ACT MACHINE: the acts UNDER WATER have their own song now: DEEP SEA ZONE 2 from Sonic Robo Blast 2, arranged the way Sonic 3 would have played it. It's on the Egg Radio, too
