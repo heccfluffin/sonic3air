@@ -183,6 +183,8 @@ void hidTouchRead(touchPosition* pos)
 void aptHook(aptHookCookie* cookie, aptHookFn callback, void* param)	{ cookie->callback = callback; cookie->param = param; }
 bool aptIsActive()		{ return true; }
 bool aptShouldClose()	{ return false; }
+Result APT_GetProgramID(u64* titleId)	{ *titleId = 0; return 0; }
+Result svcQueryMemory(MemInfo*, PageInfo*, u32)	{ return -1; }
 
 Result cfguInit()	{ return 0; }
 void cfguExit()		{}

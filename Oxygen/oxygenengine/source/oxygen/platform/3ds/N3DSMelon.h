@@ -125,6 +125,8 @@ namespace n3ds
 		bool onRobotnik();							// True if there's a voucher for it
 		bool onOver(const Game& game);				// True if it's the best one
 		void keepGame(const Game& game);			// Somebody wants to leave
+		void setRunning(const Game* game);			// The one being played right now, or none
+		void keepRunning();							// HOME, POWER or the end of the app: goes on with it next time
 	}
 }
 

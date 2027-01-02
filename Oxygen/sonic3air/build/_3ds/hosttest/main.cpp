@@ -33,6 +33,7 @@
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
 #include "oxygen/platform/3ds/N3DSBugReport.h"
+#include "oxygen/platform/3ds/N3DSCrashNote.h"
 #include "oxygen/platform/3ds/N3DSLog.h"
 #include "oxygen/platform/3ds/N3DSMelon.h"
 #include "oxygen/platform/3ds/N3DSBoxing.h"
@@ -568,6 +569,23 @@ void check(bool condition, const std::string& what)
 		const std::string log = "Application version: 26.03.28.0\r\nMods over Wi-Fi: open at http://192.168.178.34:8080/\r\nFriends: Mia is nearby\r\nOnline: code ABCD-EF1H-JKMN\r\nheap 17.3, 1.2.3, 2027-01-02 12:00:00\r\nMiami, no end";
 		const std::string cleaned = cleanLog(log, { "Mia", "", "x" });
 		check(cleaned == "Application version: 26.03.28.0\r\nMods over Wi-Fi: open at http://(address):8080/\r\nFriends: (friend) is nearby\r\nOnline: code (code)\r\nheap 17.3, 1.2.3, 2027-01-02 12:00:00\r\n(friend)mi, no end", "the log goes without friends' names, addresses and codes");
+
+		// A crash file as Luma3DS writes it: where it happened, and only those numbers on the stack that are places in the program
+		const auto makeDump = [](uint64_t titleId)
+		{
+			std::vector<uint32_t> words = { 0xdeadc0de, 0xdeadcafe, 0x10003, 11, 3, 0, 0x5c, 8, 16, 16 };
+			words[5] = (uint32_t)(40 + 0x5c + 8 + 16 + 16);
+			for (uint32_t k = 0; k < 0x5c / 4; ++k)
+				words.push_back(k == 15 ? 0x200dac : k);
+			words.insert(words.end(), { 1, 2, 0x204414, 7, 0x8fe500, 0x300000, 0x49413353, 0x52 });
+			Data dump((const uint8_t*)words.data(), (const uint8_t*)(words.data() + words.size()));
+			dump.insert(dump.end(), (const uint8_t*)&titleId, (const uint8_t*)&titleId + 8);
+			return dump;
+		};
+		const Data dump = makeDump(0x4000005a3a100ull);
+		const std::string crash = n3ds::crashnote::describe(dump, 0x4000005a3a100ull, 0x100000, 0x700000);
+		check(crash.find("data abort") == 0 && crash.find("pc=00200dac") != std::string::npos && crash.find("stack: 204414 300000\n") != std::string::npos, "a crash file turns into a few lines for the report");
+		check(n3ds::crashnote::describe(dump, 1, 0x100000, 0x700000).empty() && n3ds::crashnote::describe(Data(dump.begin(), dump.end() - 1), 0x4000005a3a100ull, 0x100000, 0x700000).empty() && n3ds::crashnote::describe(Data(), 1, 0, 1).empty(), "another program's or a damaged one doesn't");
 
 		// Recording: a moving pattern, more of it than fits
 		setDescriber([]() { return std::string("build=b179\nzone and act=0100\n"); });

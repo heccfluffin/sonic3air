@@ -8,6 +8,7 @@
 
 #include "oxygen/pch.h"
 #include "oxygen/platform/3ds/N3DSProfiler.h"
+#include "oxygen/platform/3ds/N3DSHitchLog.h"
 #include "oxygen/application/gameview/GameView.h"
 #include "oxygen/application/Application.h"
 #include "oxygen/application/Configuration.h"
@@ -90,10 +91,18 @@ GameView::~GameView()
 {
 }
 
+Recti GameView::getPictureRect() const
+{
+	Recti rect = VideoOut::instance().getScreenRect();
+	if (mFillWindowFrames > 0 && rect.width == FTX::screenRect().width)
+		rect.height = std::max(rect.height, FTX::screenRect().height);
+	return rect;
+}
+
 void GameView::updateGameViewport()
 {
 	const Configuration& config = Configuration::instance();
-	const Recti gameScreenRect = VideoOut::instance().getScreenRect();
+	const Recti gameScreenRect = getPictureRect();
 
 	switch (config.mUpscaling)
 	{
@@ -622,7 +631,10 @@ void GameView::render()
 	const Configuration& config = Configuration::instance();
 	Drawer& drawer = EngineMain::instance().getDrawer();
 	VideoOut& videoOut = VideoOut::instance();
-	const Recti gameScreenRect = VideoOut::instance().getScreenRect();
+	const Recti gameScreenRect = getPictureRect();
+	const Recti simulationRect(0, (gameScreenRect.height - videoOut.getScreenHeight()) / 2, videoOut.getScreenWidth(), videoOut.getScreenHeight());
+	if (mFillWindowFrames > 0)
+		--mFillWindowFrames;
 	mFinalGameTexture.setupAsRenderTarget(gameScreenRect.width, gameScreenRect.height);
 
 	// Refresh simulation output image
@@ -642,6 +654,7 @@ void GameView::render()
 		// Render a new game screen image if needed
 		//  -> This does some checks internally to determine if a new image is actually needed
 		//  -> E.g. only if a simulation frame was completed since last call or if frame interpolation is active
+		N3DS_HITCH_STEP("game picture");
 		videoOut.updateGameScreen();
 	}
 
@@ -673,14 +686,17 @@ void GameView::render()
 	drawer.setRenderTarget(mFinalGameTexture, gameScreenRect);
 	drawer.setBlendMode(BlendMode::OPAQUE);
 
+	if (simulationRect.height < gameScreenRect.height)
+		drawer.drawRect(gameScreenRect, Color::BLACK);
+
 	// Simple mirror mode implementation: Just mirror the whole screen
 	if (config.mMirrorMode)
 	{
-		drawer.drawRect(gameScreenRect, videoOut.getGameScreenTexture(), Vec2f(1.0f, 0.0f), Vec2f(0.0f, 1.0f), Color::WHITE);
+		drawer.drawRect(simulationRect, videoOut.getGameScreenTexture(), Vec2f(1.0f, 0.0f), Vec2f(0.0f, 1.0f), Color::WHITE);
 	}
 	else
 	{
-		drawer.drawRect(gameScreenRect, videoOut.getGameScreenTexture());
+		drawer.drawRect(simulationRect, videoOut.getGameScreenTexture());
 	}
 
 	// Enable alpha for the UI

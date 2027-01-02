@@ -33,7 +33,8 @@ void N3DS_PumpEvents(_THIS)
     hidScanInput();
     N3DS_PollTouch(_this);
 
-    if (!aptMainLoop()) {
+    /* Once the system wants the app to close, don't ask again: after the POWER button, "aptMainLoop" would jump to the HOME Menu another time */
+    if (aptShouldClose() || !aptMainLoop()) {
         SDL_Event ev;
         ev.type = SDL_QUIT;
         SDL_PushEvent(&ev);

@@ -7,6 +7,7 @@
 */
 
 #include "sonic3air/pch.h"
+#include "oxygen/platform/3ds/N3DSHitchLog.h"
 #include "sonic3air/menu/GameApp.h"
 #include "sonic3air/menu/GameMenuManager.h"
 #include "sonic3air/menu/MenuBackground.h"
@@ -628,6 +629,7 @@ void GameApp::startSurpriseTrip()
 
 void GameApp::openMainMenu()
 {
+	N3DS_HITCH_STEP("opening the menu");
 #if defined(PLATFORM_3DS)
 	n3ds::liverace::onGameLeft();
 #endif
@@ -806,6 +808,7 @@ namespace
 
 void GameApp::updateFriends()
 {
+	N3DS_HITCH_STEP("friends and network");
 	// Friends nearby: what this player is doing, for the others to see (a few times a second is plenty)
 	static int frames = 0;
 	if ((frames++ % 10) != 0 || n3ds::benchmark::isBenchmarkRun())
@@ -955,7 +958,10 @@ void GameApp::updateFriends()
 	const bool isPlaying = (mCurrentState == State::INGAME);
 	n3ds::updater::update(wantsUpdates && (mCurrentState == State::MAIN_MENU || (isPlaying && n3ds::online::isUsingNetwork())));
 	if (wantsUpdates && (mCurrentState == State::MAIN_MENU || isPlaying))
+	{
+		N3DS_HITCH_STEP("update notice");
 		n3ds::updatescreen::announce();
+	}
 
 	// Only one of the two works at a time, so the Internet goes when local wireless is wanted (what needs it opens it again)
 	if (!blocked && Sockets::isInitialized() && n3ds::friends::isWirelessWanted() && !n3ds::online::isUsingNetwork())
@@ -996,6 +1002,7 @@ std::string GameApp::describeForReport()
 
 void GameApp::updateBottomScreen(float timeElapsed)
 {
+	N3DS_HITCH_STEP("bottom screen");
 	// 3DS bottom screen: controls overview with touch buttons for a save state per save file
 	{
 		// If memory gets short, everything that's only kept to be quicker the next time goes
@@ -1054,8 +1061,12 @@ void GameApp::updateBottomScreen(float timeElapsed)
 	updateFriends();
 	if (!n3ds::benchmark::isBenchmarkRun())
 	{
-		n3ds::gear::update(timeElapsed);
+		{
+			N3DS_HITCH_STEP("gear");
+			n3ds::gear::update(timeElapsed);
+		}
 		n3ds::crushguard::update(mCurrentState == State::INGAME);
+		N3DS_HITCH_STEP("pranks and friends");
 		n3ds::pranks::update(mCurrentState == State::INGAME || mCurrentState == State::INGAME_OPTIONS, mCurrentState == State::MAIN_MENU && mMenuBackground->isAtMainMenu());
 		n3ds::liverace::update(timeElapsed);
 		n3ds::passersby::update(timeElapsed);

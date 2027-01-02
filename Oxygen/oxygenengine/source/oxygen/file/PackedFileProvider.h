@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <mutex>
 #include "oxygen/file/FilePackage.h"
 
 class PackedFileInputStream;
@@ -39,6 +40,10 @@ public:
 	void unregisterPackedFileInputStream(PackedFileInputStream& inputStream);
 	void unregisterStreamingPackedFileInputStream(StreamingPackedFileInputStream& inputStream);
 
+	// Opening the package again for each file takes long on an SD card, so open ones that aren't needed any more wait here for the next file
+	InputStream* openPackage();
+	void givePackageBack(InputStream& inputStream);
+
 	bool exists(const std::wstring& path) override;
 	bool readFile(const std::wstring& filename, std::vector<uint8>& outData) override;
 	bool listFiles(const std::wstring& path, bool recursive, std::vector<rmx::FileIO::FileEntry>& outFileEntries) override;
@@ -61,6 +66,8 @@ private:
 	std::wstring mPackageFilename;
 	std::map<std::wstring, PackedFile> mPackedFiles;
 	bool mLoaded = false;
+	std::vector<InputStream*> mIdlePackages;
+	std::mutex mIdlePackagesMutex;		// Sounds get opened and closed by other threads as well
 
 	// Managed input streams created in "createInputStream" calls
 	std::set<PackedFileInputStream*> mPackedFileInputStreams;

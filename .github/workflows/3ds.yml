@@ -85,6 +85,8 @@ jobs:
           mkdir -p build/out
           cp build/sonic3air.cia "build/out/sonic3air-$BUILD_LABEL.cia"
           cp build/sonic3air.3dsx "build/out/sonic3air-$BUILD_LABEL.3dsx"
+          # Names and addresses of this very build's functions: turns the numbers of a crash in a bug report into places in the code
+          /opt/devkitpro/devkitARM/bin/arm-none-eabi-nm -C -n build/sonic3air.elf | gzip -9 > "build/symbols-$BUILD_LABEL.txt.gz"
 
       - name: Upload build
         uses: actions/upload-artifact@v4
@@ -97,6 +99,13 @@ jobs:
             Oxygen/sonic3air/build/_3ds/modpatcher/s3air_3ds_modpatcher.py
             Oxygen/sonic3air/build/_3ds/INSTALL.md
             Oxygen/sonic3air/build/_3ds/how-to-build.md
+          if-no-files-found: error
+
+      - name: Upload the function addresses
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-${{ env.BUILD_LABEL }}
+          path: Oxygen/sonic3air/build/_3ds/build/symbols-${{ env.BUILD_LABEL }}.txt.gz
           if-no-files-found: error
 
   # The mod patcher as a Windows program, with Python built in: no need to install Python to use it

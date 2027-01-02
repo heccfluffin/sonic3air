@@ -37,6 +37,7 @@ public:
 
 	inline const Recti& getGameViewport() const  { return mGameViewport; }
 	void updateGameViewport();
+	void fillWindow()  { mFillWindowFrames = 2; }		// As long as it gets called in each frame, there are no black bars over and under the picture: who draws into it has all of the window's lines
 
 	bool translatePositionIntoGameViewport(Vec2f& outPosition, const Vec2f& inPosition) const;
 	void translateRectIntoGameViewport(Rectf& outRect, const Rectf& inRect) const;
@@ -82,6 +83,8 @@ private:
 	Simulation& mSimulation;
 
 	Recti mGameViewport;
+	int mFillWindowFrames = 0;
+	Recti getPictureRect() const;		// The game's screen, or more than that, see "fillWindow"
 
 	float mFadeValue = 1.0f;
 	float mFadeChange = 0.0f;

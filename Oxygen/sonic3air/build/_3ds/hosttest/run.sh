@@ -97,6 +97,7 @@ SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSModServer.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSQRCode.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSBugReport.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSCrashNote.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSUpdater.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSMemoryPool.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSPackedPicture.cpp"

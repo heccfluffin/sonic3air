@@ -75,7 +75,7 @@ public:
 	inline ~StreamingPackedFileInputStream()
 	{
 		mProvider.unregisterStreamingPackedFileInputStream(*this);
-		delete &mBaseInputStream;
+		mProvider.givePackageBack(mBaseInputStream);
 	}
 
 	inline bool valid() const override				{ return mIsValid && mBaseInputStream.valid(); }
@@ -158,6 +158,8 @@ PackedFileProvider::PackedFileProvider(std::wstring_view packageFilename, CacheT
 
 PackedFileProvider::~PackedFileProvider()
 {
+	for (InputStream* inputStream : mIdlePackages)
+		delete inputStream;
 	delete &mInternal;
 }
 
@@ -169,6 +171,40 @@ void PackedFileProvider::unregisterPackedFileInputStream(PackedFileInputStream& 
 void PackedFileProvider::unregisterStreamingPackedFileInputStream(StreamingPackedFileInputStream& packedFileInputStream)
 {
 	mStreamingPackedFileInputStreams.erase(&packedFileInputStream);
+}
+
+InputStream* PackedFileProvider::openPackage()
+{
+#if defined(PLATFORM_3DS)
+	{
+		std::lock_guard<std::mutex> lock(mIdlePackagesMutex);
+		while (!mIdlePackages.empty())
+		{
+			InputStream* inputStream = mIdlePackages.back();
+			mIdlePackages.pop_back();
+			if (inputStream->valid())
+				return inputStream;
+			delete inputStream;
+		}
+	}
+#endif
+	return FTX::FileSystem->createInputStream(mPackageFilename);
+}
+
+void PackedFileProvider::givePackageBack(InputStream& inputStream)
+{
+#if defined(PLATFORM_3DS)
+	if (inputStream.valid())
+	{
+		std::lock_guard<std::mutex> lock(mIdlePackagesMutex);
+		if (mIdlePackages.size() < 3)
+		{
+			mIdlePackages.push_back(&inputStream);
+			return;
+		}
+	}
+#endif
+	delete &inputStream;
 }
 
 bool PackedFileProvider::exists(const std::wstring& path)
@@ -282,7 +318,7 @@ void PackedFileProvider::loadPackedFile(PackedFile& packedFile)
 
 bool PackedFileProvider::loadPackedFile(PackedFile& packedFile, std::vector<uint8>& outData)
 {
-	InputStream* inputStream = FTX::FileSystem->createInputStream(mPackageFilename);
+	InputStream* inputStream = openPackage();
 	if (nullptr == inputStream)
 	{
 		RMX_ASSERT(false, "Input stream could not be opened");
@@ -292,7 +328,7 @@ bool PackedFileProvider::loadPackedFile(PackedFile& packedFile, std::vector<uint
 	outData.resize((size_t)packedFile.mSizeInFile);
 	inputStream->setPosition(packedFile.mPositionInFile);
 	const size_t bytesRead = inputStream->read(&outData[0], outData.size());
-	delete inputStream;
+	givePackageBack(*inputStream);
 
 	RMX_CHECK(packedFile.mSizeInFile == bytesRead, "Failed to load entry '" << WString(packedFile.mPath).toStdString() << "' from package '" << WString(mPackageFilename).toStdString() << "'", return false);
 	return true;
@@ -302,7 +338,7 @@ InputStream* PackedFileProvider::createPackedFileInputStream(PackedFile& packedF
 {
 	if (mCacheType == CacheType::NO_CACHING)
 	{
-		InputStream* baseInputStream = FTX::FileSystem->createInputStream(mPackageFilename);
+		InputStream* baseInputStream = openPackage();
 		if (nullptr == baseInputStream)
 		{
 			RMX_ASSERT(false, "Input stream could not be opened");

@@ -7,6 +7,7 @@
 */
 
 #include "sonic3air/pch.h"
+#include "oxygen/platform/3ds/N3DSHitchLog.h"
 #include "sonic3air/menu/MenuBackground.h"
 #include "sonic3air/menu/ExtrasMenu.h"
 #if defined(PLATFORM_3DS)
@@ -179,6 +180,7 @@ void MenuBackground::update(float timeElapsed)
 
 void MenuBackground::render()
 {
+	N3DS_HITCH_STEP("menu background");
 	Drawer& drawer = EngineMain::instance().getDrawer();
 
 	for (GameMenuBase* child : mAllChildren)

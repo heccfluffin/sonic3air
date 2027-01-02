@@ -7,6 +7,7 @@
 */
 
 #include "oxygen/pch.h"
+#include "oxygen/platform/3ds/N3DSHitchLog.h"
 #include "oxygen/platform/3ds/N3DSProfiler.h"
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSBenchmark.h"
@@ -152,6 +153,8 @@ void Simulation::resetState()
 
 void Simulation::resetIntoGame(const std::vector<std::pair<std::string, std::string>>* enforcedCallStack)
 {
+	N3DS_HITCH_STEP("reset into game");
+
 	// Reset randomization
 	randomize();
 
@@ -163,10 +166,14 @@ void Simulation::resetIntoGame(const std::vector<std::pair<std::string, std::str
 	EngineMain::instance().getAudioOut().resetGame();
 
 	// Reset code execution
-	mCodeExec.reset();
+	{
+		N3DS_HITCH_STEP("memory");
+		mCodeExec.reset();
+	}
 	mStateLoaded.clear();
 
 	// Reload and initialize scripts as needed
+	N3DS_HITCH_STEP2("scripts");
 	if (mCodeExec.reloadScripts(false, false))
 	{
 		mCodeExec.reinitRuntime(enforcedCallStack, CodeExec::CallStackInitPolicy::RESET);

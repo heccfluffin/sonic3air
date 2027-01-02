@@ -26,6 +26,7 @@ namespace n3ds
 		public:
 			void start();
 			void stop();
+			~Show()  { stop(); }
 			bool update(float timeElapsed);			// False once the player wants to go
 			void render(float alpha);
 

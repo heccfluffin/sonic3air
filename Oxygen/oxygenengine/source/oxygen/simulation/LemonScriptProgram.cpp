@@ -131,7 +131,9 @@ LemonScriptProgram::LoadScriptsResult LemonScriptProgram::loadScripts(std::wstri
 		{
 			// Is it a script mod?
 			const std::wstring mainScriptFilename = mod->mFullPath + L"scripts/main.lemon";
-			if (FTX::FileSystem->exists(mainScriptFilename))
+			if (mod->mHasMainScript < 0)
+				mod->mHasMainScript = FTX::FileSystem->exists(mainScriptFilename) ? 1 : 0;
+			if (mod->mHasMainScript != 0)
 			{
 				modsToLoad.push_back(mod);
 			}

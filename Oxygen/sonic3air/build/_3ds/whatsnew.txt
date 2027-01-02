@@ -2,6 +2,14 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
+## next | Jan 2, 2027
+- NEW: the 3DS menu has a MODES tab! Eggspionage, Hide and Seek, Act Machine, Ring Rush, Mean Melon Machine and all the other modes moved in there. CHALLENGE keeps the daily things. An idea by heccfluffin
+- TIDIED UP: the Sonic Gear's first page had eleven buttons squeezed together at the bottom. Now there are five. Radar, radio, photos, color themes and REPORT A BUG share the new EXTRAS page, and OFF, SAVER, LIVE and ONLINE have a page that says what they do. An idea by heccfluffin
+- FIXED: text cut off at the top and bottom of the screen in Eggspionage, Hide and Seek and behind a certain door. These modes now fill the whole top screen, without black bars. Found by heccfluffin
+- FIXED: the game could stand still for a second when it opened the main menu, for example after START in the intro. It looked through the SD card too often. From the very first bug report!
+- MEAN MELON MACHINE: HOME or POWER in the middle of a game now saves your tank first, so it's still there next time. Closing the game was made safer, too
+- REPORT A BUG: if your 3DS saved a crash file within the last days (Luma3DS does that), a report now carries the few lines of it that help to find the crash
+
 ## b180 | Jan 2, 2027
 - NEW: "???", in the CHALLENGE tab. It's a door. It's locked. There's a riddle on it, and something behind it is breathing. Haven't got a door there? Then you haven't met a certain somebody yet, so forget that you've read this. An idea by heccfluffin
 - ???: we won't say what's in there. Only this: three rounds, everything that comes at you can be seen coming, and it's never the same twice. Bring quick feet. The day's first win pays a voucher

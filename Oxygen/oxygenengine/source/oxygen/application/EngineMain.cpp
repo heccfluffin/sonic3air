@@ -29,6 +29,7 @@
 #include "oxygen/network/EngineServerClient.h"
 #include "oxygen/platform/CrashHandler.h"
 #include "oxygen/platform/PlatformFunctions.h"
+#include "oxygen/platform/3ds/N3DSHitchLog.h"
 #include "oxygen/platform/3ds/N3DSProfiler.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
 #include "oxygen/platform/3ds/N3DSBugReport.h"
@@ -39,6 +40,7 @@
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
 #include "oxygen/platform/3ds/N3DSFlickbook.h"
 #include "oxygen/platform/3ds/N3DSPet.h"
+#include "oxygen/platform/3ds/N3DSMelon.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSTeam.h"
@@ -383,6 +385,9 @@ void EngineMain::run()
 	RMX_LOG_INFO("");
 	RMX_LOG_INFO("--- MAIN LOOP ---");
 	RMX_LOG_INFO("Starting main application loop");
+#if defined(PLATFORM_3DS)
+	n3ds::hitchlog::watchFiles();
+#endif
 
 	Application application;
 #if defined(PLATFORM_3DS)
@@ -513,6 +518,7 @@ void EngineMain::saveEverything()
 	n3ds::flickbook::save();
 	n3ds::passersby::save();
 	n3ds::friends::saveSeen();
+	n3ds::melon::keepRunning();		// What's in the Mean Melon Machine's tank
 	PersistentData::instance().updatePersistentData();		// The game's save data and unlocks: normally handed over at the end of a frame
 }
 #endif

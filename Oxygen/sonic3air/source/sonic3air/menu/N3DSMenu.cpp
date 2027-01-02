@@ -1062,6 +1062,7 @@ N3DSMenu::N3DSMenu(MenuBackground& menuBackground) :
 					.addOption("SHIELD",  Tab::Id::SHIELD)
 					.addOption("JOURNAL", Tab::Id::JOURNAL)
 					.addOption("CHALLENGE", Tab::Id::CHALLENGE)
+					.addOption("MODES", Tab::Id::MODES)
 					.addOption("FRIENDS", Tab::Id::FRIENDS);
 
 	for (int i = 0; i < NUM_TABS; ++i)
@@ -1117,8 +1118,8 @@ void N3DSMenu::onFadeIn()
 	mState = State::APPEAR;
 
 	// Robotnik's challenges can be switched off
-	mTabMenuEntries[0].mOptions[Tab::Id::CHALLENGE].mVisible = n3ds::features::isOn(n3ds::features::Feature::CHALLENGES);
-	if (mActiveTab == Tab::Id::CHALLENGE && !mTabMenuEntries[0].mOptions[mActiveTab].mVisible)
+	mTabMenuEntries[0].mOptions[Tab::Id::CHALLENGE].mVisible = mTabMenuEntries[0].mOptions[Tab::Id::MODES].mVisible = n3ds::features::isOn(n3ds::features::Feature::CHALLENGES);
+	if (isChallengeTab(mActiveTab) && !mTabMenuEntries[0].mOptions[mActiveTab].mVisible)
 	{
 		mTabMenuEntries[0].mSelectedIndex = mActiveTab = Tab::Id::THEMES;
 		mActiveMenu = &mTabMenuEntries;
@@ -1199,6 +1200,13 @@ void N3DSMenu::preload()
 	// SD card when it's busy (seen taking 1.2 seconds), so also here during startup
 	n3ds::profile::getNickname();
 	n3ds::journal::get();		// The journal file, also from the SD card
+	n3ds::norbert::get();		// And these: the first three would be read when the main menu or this one opens, which then hangs for a moment
+	n3ds::unlocks::knowsWawario();
+	n3ds::spygame::getRecord();
+	n3ds::boxing::getRecord();
+	n3ds::melon::getRecord();
+	n3ds::machine::get();
+	n3ds::quiz::get();
 	n3ds::chaosicons::preload(n3ds::chaos::get());
 
 	const uint32 ms = (uint32)((svcGetSystemTick() - startTicks) * 1000 / SYSCLOCK_ARM11);
@@ -1706,6 +1714,10 @@ void N3DSMenu::rebuildTabs()
 		entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
 	}
 
+	const std::vector<n3ds::extrachars::ExtraCharacter>& extraCharacters = n3ds::extrachars::getAll();
+	if (mChaosCharacters >= n3ds::extrachars::FIRST + extraCharacters.size() || (mChaosCharacters > 3 && mChaosCharacters < n3ds::extrachars::FIRST))
+		mChaosCharacters = 1;		// The mod was turned off
+
 	// Doctor Robotnik's Daily Challenge: him with the medal, and today's three challenges
 	{
 		GameMenuEntries& entries = mTabs[Tab::Id::CHALLENGE].mMenuEntries;
@@ -1713,9 +1725,22 @@ void N3DSMenu::rebuildTabs()
 		entries.resize(1);
 		const n3ds::challenges::Data& challenges = n3ds::challenges::get(PlayerProgress::instance().mUnlocks.mFinishedZoneAct);
 		entries.addEntry("Robotnik Medal", CHALLENGE_MEDAL);
-		const std::vector<n3ds::extrachars::ExtraCharacter>& extraCharacters = n3ds::extrachars::getAll();
-		if (mChaosCharacters >= n3ds::extrachars::FIRST + extraCharacters.size() || (mChaosCharacters > 3 && mChaosCharacters < n3ds::extrachars::FIRST))
-			mChaosCharacters = 1;		// The mod was turned off
+		for (int k = 0; k < challenges.mCount; ++k)
+			entries.addEntry(n3ds::challenges::getSlotName(k), CHALLENGE_FIRST + k);
+		if (challenges.mCount < n3ds::challenges::MAX_PER_DAY)
+			entries.addEntry(n3ds::challenges::getSlotName(challenges.mCount), CHALLENGE_LOCKED);		// The next one to unlock, as a teaser
+		entries.addEntry("Team Challenge", CHALLENGE_TEAM);
+		{
+			// Swapping a challenge for a new one: the options are the ones not beaten yet
+			GameMenuEntry& entry = entries.addEntry("New Challenge", CHALLENGE_SWAP);
+			for (int k = 0; k < challenges.mCount; ++k)
+			{
+				if (!challenges.mChallenges[k].mDone)
+					entry.addOption(n3ds::challenges::getSlotName(k), (uint32)k);
+			}
+			if (mSwapChallengeSlot >= 0)
+				entry.setSelectedIndexByValue((uint32)mSwapChallengeSlot);
+		}
 		{
 			GameMenuEntry& entry = entries.addEntry("Chaos Challenge", CHALLENGE_CHAOS);
 			entry.addOption("SONIC", 1);
@@ -1727,94 +1752,6 @@ void N3DSMenu::rebuildTabs()
 			entry.setSelectedIndexByValue(mChaosCharacters);
 		}
 		entries.addEntry("Challenge Calendar", CHALLENGE_CALENDAR);
-		{
-			GameMenuEntry& entry = entries.addEntry("Ring Rush", CHALLENGE_RUSH);
-			if (n3ds::ringbank::isRushUnlocked())
-			{
-				entry.addOption("SONIC", 1);
-				entry.addOption("TAILS", 2);
-				entry.addOption("KNUCKLES", 3);
-				entry.addOption("SONIC & TAILS", 0);
-				for (size_t k = 0; k < extraCharacters.size(); ++k)
-					entry.addOption(extraCharacters[k].mName, (uint32)(n3ds::extrachars::FIRST + k));
-				entry.setSelectedIndexByValue(mChaosCharacters);
-			}
-		}
-		{
-			GameMenuEntry& entry = entries.addEntry("Secret Goal", CHALLENGE_GOAL);
-			entry.addOption("SONIC", 1);
-			entry.addOption("TAILS", 2);
-			entry.addOption("KNUCKLES", 3);
-			entry.addOption("SONIC & TAILS", 0);
-			for (size_t k = 0; k < extraCharacters.size(); ++k)
-				entry.addOption(extraCharacters[k].mName, (uint32)(n3ds::extrachars::FIRST + k));
-			entry.setSelectedIndexByValue(mChaosCharacters);
-		}
-		{
-			entries.addEntry("Eggspionage", CHALLENGE_SPY);
-			entries.addEntry("Hide and Seek", CHALLENGE_HUNT);
-			{
-				GameMenuEntry& entry = entries.addEntry("Hide and Seek: Zones", CHALLENGE_ZONE_HUNT);
-				entry.addOption("ANY ZONE", 0xff);
-				static const uint8 ZONES[] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0b };
-				for (uint8 zone : ZONES)
-				{
-					String name(n3ds::challenges::getZoneName(zone));
-					name.upperCase();
-					entry.addOption(*name, zone);
-				}
-				entry.addOption("ACT MACHINE", n3ds::zonehuntshow::MACHINE);
-				entry.addOption("ROBOTNIKLAND", n3ds::zonehuntshow::MACHINE + 1 + n3ds::madeact::ROBOTNIKLAND);
-				entry.addOption("FROSTPINE", n3ds::zonehuntshow::MACHINE + 1 + n3ds::madeact::SNOW_ZONE);
-				entry.addOption("CHIMEWOOD", n3ds::zonehuntshow::MACHINE + 1 + n3ds::madeact::TUNE_ZONE);
-				if (n3ds::spygame::getRecord().mVisits > 0)
-					entry.addOption("WAWARIO CASTLE", n3ds::zonehuntshow::MACHINE + 1 + n3ds::madeact::CASTLE_ZONE);
-				entry.setSelectedIndexByValue((uint32)(mZoneHuntChoice & 0xff));
-			}
-			GameMenuEntry& entry = entries.addEntry("Robotnik's Quiz", CHALLENGE_QUIZ);
-			entry.addOption("TODAY'S SHOW", 0);
-			entry.addOption("ENDLESS SHOW", 1);
-			entry.setSelectedIndexByValue(mQuizChoice);
-			entries.addEntry("Mean Melon Machine", CHALLENGE_MELON);
-		}
-		for (int kind = 0; kind < 2; ++kind)
-		{
-			GameMenuEntry& entry = (kind == 0) ? entries.addEntry("Act Machine", CHALLENGE_MACHINE) : entries.addEntry("Full Zone", CHALLENGE_ZONE);
-			entry.addOption("ANY ZONE", 0);
-			for (int k = 0; k < n3ds::madeact::getNumThemes(); ++k)
-			{
-				uint8 zone = 0;
-				uint8 act = 0;
-				n3ds::madeact::getTheme(k, zone, act);
-				String text(0, "%s", (k == n3ds::madeact::ROBOTNIKLAND) ? "Robotnikland" : (k == n3ds::madeact::SNOW_ZONE) ? "Frostpine" : (k == n3ds::madeact::TUNE_ZONE) ? "Chimewood" : (k == n3ds::madeact::CASTLE_ZONE) ? ((n3ds::spygame::getRecord().mVisits > 0) ? "Wawario Castle" : "?????") : n3ds::challenges::getZoneName(zone));
-				text.upperCase();
-				entry.addOption(text.toStdString(), (uint32)(k + 1));
-			}
-			entry.setSelectedIndexByValue((kind == 0) ? mMachineChoice : mZoneChoice);
-		}
-		entries.addEntry("The Gauntlet", CHALLENGE_GAUNTLET);
-		entries.addEntry("Mecha Sonic", CHALLENGE_MECHA);
-		if (n3ds::unlocks::knowsWawario())
-		{
-			GameMenuEntry& entry = entries.addEntry((n3ds::boxing::getRecord().mWins > 0) ? "Title Match" : "???", CHALLENGE_BOXING);		// Who waits in there is a surprise
-			if (isBoxingOpen())
-			{
-				entry.addOption("SONIC", 0);
-				entry.addOption("TAILS", 1);
-				entry.addOption("KNUCKLES", 2);
-				entry.setSelectedIndexByValue(mBoxingChoice);
-			}
-		}
-		if (n3ds::norbert::get().mMet)
-		{
-			GameMenuEntry& entry = entries.addEntry(n3ds::norbert::get().mUnlocked ? "Norbert" : "???", CHALLENGE_NORBERT);
-			if (n3ds::norbert::get().mUnlocked)
-			{
-				entry.addOption("STAYS AT THE OFFICE", 0);
-				entry.addOption("RUNS FOR SONIC", 1);
-				entry.setSelectedIndexByValue(n3ds::norbert::get().mChosen ? 1 : 0);
-			}
-		}
 		{
 			// Only with the full set, there's a save to choose
 			GameMenuEntry& entry = entries.addEntry("Chaos Emeralds", CHALLENGE_EMERALDS);
@@ -1859,22 +1796,6 @@ void N3DSMenu::rebuildTabs()
 			}
 			entry.setSelectedIndexByValue(mPracticeChoice);
 		}
-		for (int k = 0; k < challenges.mCount; ++k)
-			entries.addEntry(n3ds::challenges::getSlotName(k), CHALLENGE_FIRST + k);
-		if (challenges.mCount < n3ds::challenges::MAX_PER_DAY)
-			entries.addEntry(n3ds::challenges::getSlotName(challenges.mCount), CHALLENGE_LOCKED);		// The next one to unlock, as a teaser
-		entries.addEntry("Team Challenge", CHALLENGE_TEAM);
-		{
-			// Swapping a challenge for a new one: the options are the ones not beaten yet
-			GameMenuEntry& entry = entries.addEntry("New Challenge", CHALLENGE_SWAP);
-			for (int k = 0; k < challenges.mCount; ++k)
-			{
-				if (!challenges.mChallenges[k].mDone)
-					entry.addOption(n3ds::challenges::getSlotName(k), (uint32)k);
-			}
-			if (mSwapChallengeSlot >= 0)
-				entry.setSelectedIndexByValue((uint32)mSwapChallengeSlot);
-		}
 		{
 			GameMenuEntry& entry = entries.addEntry("Shadow Ambush", CHALLENGE_AMBUSH);
 			for (const int chance : n3ds::challenges::AMBUSH_CHANCES)
@@ -1894,6 +1815,105 @@ void N3DSMenu::rebuildTabs()
 			entry.addOption("OFF", 0);
 			entry.addOption("EVERY BOSS", 1);
 			entry.setSelectedIndexByValue(n3ds::features::getSwitch(n3ds::features::Feature::WAWARIO_MODE) ? 1 : 0);
+		}
+		entries.addEntry("Back", BACK);
+		entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
+	}
+
+	// The game modes, which don't depend on the day
+	{
+		GameMenuEntries& entries = mTabs[Tab::Id::MODES].mMenuEntries;
+		const int selected = entries.mSelectedEntryIndex;
+		entries.resize(1);
+		{
+			entries.addEntry("Eggspionage", CHALLENGE_SPY);
+			entries.addEntry("Hide and Seek", CHALLENGE_HUNT);
+			{
+				GameMenuEntry& entry = entries.addEntry("Hide and Seek: Zones", CHALLENGE_ZONE_HUNT);
+				entry.addOption("ANY ZONE", 0xff);
+				static const uint8 ZONES[] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0b };
+				for (uint8 zone : ZONES)
+				{
+					String name(n3ds::challenges::getZoneName(zone));
+					name.upperCase();
+					entry.addOption(*name, zone);
+				}
+				entry.addOption("ACT MACHINE", n3ds::zonehuntshow::MACHINE);
+				entry.addOption("ROBOTNIKLAND", n3ds::zonehuntshow::MACHINE + 1 + n3ds::madeact::ROBOTNIKLAND);
+				entry.addOption("FROSTPINE", n3ds::zonehuntshow::MACHINE + 1 + n3ds::madeact::SNOW_ZONE);
+				entry.addOption("CHIMEWOOD", n3ds::zonehuntshow::MACHINE + 1 + n3ds::madeact::TUNE_ZONE);
+				if (n3ds::spygame::getRecord().mVisits > 0)
+					entry.addOption("WAWARIO CASTLE", n3ds::zonehuntshow::MACHINE + 1 + n3ds::madeact::CASTLE_ZONE);
+				entry.setSelectedIndexByValue((uint32)(mZoneHuntChoice & 0xff));
+			}
+		}
+		{
+			GameMenuEntry& entry = entries.addEntry("Ring Rush", CHALLENGE_RUSH);
+			if (n3ds::ringbank::isRushUnlocked())
+			{
+				entry.addOption("SONIC", 1);
+				entry.addOption("TAILS", 2);
+				entry.addOption("KNUCKLES", 3);
+				entry.addOption("SONIC & TAILS", 0);
+				for (size_t k = 0; k < extraCharacters.size(); ++k)
+					entry.addOption(extraCharacters[k].mName, (uint32)(n3ds::extrachars::FIRST + k));
+				entry.setSelectedIndexByValue(mChaosCharacters);
+			}
+		}
+		{
+			GameMenuEntry& entry = entries.addEntry("Secret Goal", CHALLENGE_GOAL);
+			entry.addOption("SONIC", 1);
+			entry.addOption("TAILS", 2);
+			entry.addOption("KNUCKLES", 3);
+			entry.addOption("SONIC & TAILS", 0);
+			for (size_t k = 0; k < extraCharacters.size(); ++k)
+				entry.addOption(extraCharacters[k].mName, (uint32)(n3ds::extrachars::FIRST + k));
+			entry.setSelectedIndexByValue(mChaosCharacters);
+		}
+		for (int kind = 0; kind < 2; ++kind)
+		{
+			GameMenuEntry& entry = (kind == 0) ? entries.addEntry("Act Machine", CHALLENGE_MACHINE) : entries.addEntry("Full Zone", CHALLENGE_ZONE);
+			entry.addOption("ANY ZONE", 0);
+			for (int k = 0; k < n3ds::madeact::getNumThemes(); ++k)
+			{
+				uint8 zone = 0;
+				uint8 act = 0;
+				n3ds::madeact::getTheme(k, zone, act);
+				String text(0, "%s", (k == n3ds::madeact::ROBOTNIKLAND) ? "Robotnikland" : (k == n3ds::madeact::SNOW_ZONE) ? "Frostpine" : (k == n3ds::madeact::TUNE_ZONE) ? "Chimewood" : (k == n3ds::madeact::CASTLE_ZONE) ? ((n3ds::spygame::getRecord().mVisits > 0) ? "Wawario Castle" : "?????") : n3ds::challenges::getZoneName(zone));
+				text.upperCase();
+				entry.addOption(text.toStdString(), (uint32)(k + 1));
+			}
+			entry.setSelectedIndexByValue((kind == 0) ? mMachineChoice : mZoneChoice);
+		}
+		entries.addEntry("The Gauntlet", CHALLENGE_GAUNTLET);
+		{
+			GameMenuEntry& entry = entries.addEntry("Robotnik's Quiz", CHALLENGE_QUIZ);
+			entry.addOption("TODAY'S SHOW", 0);
+			entry.addOption("ENDLESS SHOW", 1);
+			entry.setSelectedIndexByValue(mQuizChoice);
+			entries.addEntry("Mean Melon Machine", CHALLENGE_MELON);
+		}
+		entries.addEntry("Mecha Sonic", CHALLENGE_MECHA);
+		if (n3ds::unlocks::knowsWawario())
+		{
+			GameMenuEntry& entry = entries.addEntry((n3ds::boxing::getRecord().mWins > 0) ? "Title Match" : "???", CHALLENGE_BOXING);		// Who waits in there is a surprise
+			if (isBoxingOpen())
+			{
+				entry.addOption("SONIC", 0);
+				entry.addOption("TAILS", 1);
+				entry.addOption("KNUCKLES", 2);
+				entry.setSelectedIndexByValue(mBoxingChoice);
+			}
+		}
+		if (n3ds::norbert::get().mMet)
+		{
+			GameMenuEntry& entry = entries.addEntry(n3ds::norbert::get().mUnlocked ? "Norbert" : "???", CHALLENGE_NORBERT);
+			if (n3ds::norbert::get().mUnlocked)
+			{
+				entry.addOption("STAYS AT THE OFFICE", 0);
+				entry.addOption("RUNS FOR SONIC", 1);
+				entry.setSelectedIndexByValue(n3ds::norbert::get().mChosen ? 1 : 0);
+			}
 		}
 		entries.addEntry("Back", BACK);
 		entries.mSelectedEntryIndex = clamp(selected, 0, (int)entries.size() - 1);
@@ -2678,7 +2698,7 @@ void N3DSMenu::onAccept()
 		return;
 	}
 
-	if (mActiveTab == Tab::Id::CHALLENGE)
+	if (isChallengeTab(mActiveTab))
 	{
 		const n3ds::challenges::Data& challenges = n3ds::challenges::get();
 		if (data == CHALLENGE_WAWARIO)
@@ -3204,6 +3224,8 @@ void N3DSMenu::render()
 		drawer.performRendering();
 		return;
 	}
+	if (mState == State::SPYGAME || mState == State::BOXING)		// Made for the whole screen, without the black bars: some of their texts were cut off there
+		GameApp::instance().getGameView().fillWindow();
 	if (mState == State::SPYGAME && mQuizFade >= 1.0f)
 	{
 		GameMenuBase::render();
@@ -3255,6 +3277,7 @@ void N3DSMenu::render()
 							   (tabIndex == Tab::Id::SECRETS) ? "Unlock secrets early with Play Coins" :
 							   (tabIndex == Tab::Id::JOURNAL) ? "Your days with Sonic 3 A.I.R. on this 3DS" :
 							   (tabIndex == Tab::Id::CHALLENGE) ? "Daily challenges from Doctor Robotnik" :
+							   (tabIndex == Tab::Id::MODES) ? "Spies, hiding places, made-up acts and more" :
 							   (tabIndex == Tab::Id::FRIENDS) ? "Friends nearby and what they play" :
 							   "Start an act or a new life with a shield";
 			py += 3;
@@ -3840,7 +3863,7 @@ void N3DSMenu::render()
 							drawSparkle(drawer, imageRect.x + 52, imageRect.y + 10, 3, Color(1.0f, 1.0f, 1.0f, tabAlpha * (0.5f + 0.5f * std::sin((float)FTX::getTime() * 6.0f))));
 					}
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_MEDAL)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_MEDAL)
 				{
 					// Doctor Robotnik hovering in his Egg Mobile, with what he thinks of today's challenges, and the Robotnik medal
 					customText = true;
@@ -4257,7 +4280,7 @@ void N3DSMenu::render()
 					drawer.printText(global::mOxyfontSmall, Recti(getCardTextRight(px - 185, 92, 74), py + 63, 0, 10), n3ds::challenges::getRank(level), 3, Color(1.0f, 0.85f, 0.2f, tabAlpha));
 					drawer.printText(global::mOxyfontTiny, Recti(getCardTextRight(px - 185, 92, 84), py + 75, 0, 10), "A voucher every level", 3, Color(0.6f, 0.9f, 1.0f, tabAlpha));
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_EGGROBOS)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_EGGROBOS)
 				{
 					// Egg Robo patrols: Robotnik's monitor with a laser shot across
 					const int setting = entry.hasSelected() ? (int)entry.selected().mValue : n3ds::challenges::getEggRoboSetting();
@@ -4273,7 +4296,7 @@ void N3DSMenu::render()
 						drawer.drawRect(Recti(beamX + 1, imageRect.y + 43, 14, 1), Color(1.0f, 1.0f, 1.0f, tabAlpha));
 					}
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_WAWARIO)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_WAWARIO)
 				{
 					// Him, and he's very pleased with himself
 					const bool on = entry.hasSelected() ? (entry.selected().mValue != 0) : n3ds::features::getSwitch(n3ds::features::Feature::WAWARIO_MODE);
@@ -4288,7 +4311,7 @@ void N3DSMenu::render()
 					drawWawario(drawer, pose, Vec2i(imageRect.x + imageRect.width / 2, imageRect.y + imageRect.height + 26), on ? tabAlpha : tabAlpha * 0.5f);
 					drawer.popScissor();
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_AMBUSH)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_AMBUSH)
 				{
 					// The shadow ambush: a red warning sign, his chance to turn up
 					const int chance = entry.hasSelected() ? (int)entry.selected().mValue : n3ds::challenges::getAmbushChance();
@@ -4317,7 +4340,7 @@ void N3DSMenu::render()
 						}
 					}
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_CHAOS)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_CHAOS)
 				{
 					// The Chaos Challenge: a picture of its act (wobbling in odd colors), and the day's modifiers
 					const n3ds::chaos::Daily& daily = n3ds::chaos::get();
@@ -4395,7 +4418,7 @@ void N3DSMenu::render()
 					else
 						drawer.printText(global::mOxyfontTiny, Recti(px - 108, py + 47, 0, 10), daily.isHoliday() ? "Only today: 5 vouchers, an emerald and a bonus box!" : daily.mEscaping ? "The act is beaten. 80 seconds to get out!" : daily.mIsDoom ? "Once a month! To win: 6 vouchers and a Super Emerald" : daily.mIsSuper ? "Rare: five wild rules at once, and three vouchers" : daily.mIsMade ? "Fresh from the Act Machine: a new act, only today!" : "Three wild rules, one act. Try as often as you like", 1, color2);
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_RUSH)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_RUSH)
 				{
 					// Ring Rush: one act after the other in gold, and rings raining down
 					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
@@ -4429,7 +4452,7 @@ void N3DSMenu::render()
 						description = "Something golden is waiting here. It opens once there are 5,000 rings in the Ring Bank. Every ring you collect in the game counts!";
 					}
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_GOAL)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_GOAL)
 				{
 					// A photo that gets clearer and blurry again
 					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
@@ -4458,7 +4481,7 @@ void N3DSMenu::render()
 					statusColor = Color(0.6f, 0.85f, 1.0f, tabAlpha);
 					description = "A goal is hidden somewhere in each of three acts. All you get is a blurry photo and a detector that gets hotter. Also in co-op with a friend: Sonic Gear, RACE!";
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_ZONE_HUNT)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_ZONE_HUNT)
 				{
 					// A zone with three rocks. One of them has feet, and now and then it takes a few steps
 					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
@@ -4504,7 +4527,7 @@ void N3DSMenu::render()
 					statusColor = Color(0.6f, 1.0f, 0.8f, tabAlpha);
 					description = "In the real zones! Turn into a rock, a barrel or a monitor and don't move a muscle. Or look for the ones that aren't what they seem.";
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_HUNT)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_HUNT)
 				{
 					// Three barrels. Now and then, somebody looks out of one of them
 					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
@@ -4538,7 +4561,7 @@ void N3DSMenu::render()
 					statusColor = Color(0.6f, 1.0f, 0.5f, tabAlpha);
 					description = "On Eggspionage's ships: hide behind something, or turn INTO something! Whoever gets found seeks, too. Alone or with friends nearby.";
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_SPY)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_SPY)
 				{
 					// A row of them in the dark, and a searchlight. One has red eyes
 					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
@@ -4567,7 +4590,7 @@ void N3DSMenu::render()
 					statusColor = Color(1.0f, 0.5f, 0.45f, tabAlpha);
 					description = "Up to twenty on board, and up to four are spies! Do your jobs, talk, vote... or lie to everyone. An idea by celi.";
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_QUIZ)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_QUIZ)
 				{
 					// The quiz: him on TV, with question marks and lights around
 					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
@@ -4608,7 +4631,7 @@ void N3DSMenu::render()
 					else
 						description = "Ten questions about the game, new ones each day and the same for everyone. Right answers bring XP and rings, ten of them a voucher!";
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_MELON)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_MELON)
 				{
 					// Glass balls fall past him, and lie in a heap at the bottom
 					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
@@ -4649,7 +4672,7 @@ void N3DSMenu::render()
 					statusColor = Color(1.0f, 0.75f, 0.35f, tabAlpha);
 					description = "Badniks in glass balls: two of a kind become the next larger one, up to Robotnik himself! The day's first Robotnik pays a voucher.";
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && (entry.mData == CHALLENGE_MACHINE || entry.mData == CHALLENGE_ZONE || entry.mData == CHALLENGE_GAUNTLET))
+				else if (isChallengeTab(tabIndex) && (entry.mData == CHALLENGE_MACHINE || entry.mData == CHALLENGE_ZONE || entry.mData == CHALLENGE_GAUNTLET))
 				{
 					const bool isZone = (entry.mData == CHALLENGE_ZONE);
 					const bool isGauntlet = (entry.mData == CHALLENGE_GAUNTLET);
@@ -4698,7 +4721,7 @@ void N3DSMenu::render()
 							description = String(0, "Two brand-new acts, and a boss the machine made up! There's a medal for each zone, you have %d of %d. Left / Right: which one.", records.getNumMedals(), numThemes).toStdString();
 					}
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_CALENDAR)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_CALENDAR)
 				{
 					// A page of a calendar, with today's date
 					const uint32 date = n3ds::chaos::get().mDate;
@@ -4716,7 +4739,7 @@ void N3DSMenu::render()
 					statusColor = (status.rfind("DOOM", 0) == 0) ? Color(1.0f, 0.35f, 0.25f, tabAlpha) : Color(1.0f, 0.85f, 0.3f, tabAlpha);
 					description = "Every day's Chaos Challenge, also the ones to come: SUPER days, holidays and DOOM. Good to know before Robotnik does it!";
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_MECHA)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_MECHA)
 				{
 					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
 					const n3ds::machine::Records& records = n3ds::machine::get();
@@ -4735,7 +4758,7 @@ void N3DSMenu::render()
 					status = (records.mDuels == 0) ? String("BOSS FIGHT") : String(0, "BEST TIME: %d:%02d", (int)records.mDuelBest / 60, (int)records.mDuelBest % 60);
 					description = "The robot that wants to be the only Sonic, in two parts, with a song by celi. Get him once he's on his feet, or once his power is used up!";
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_BOXING)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_BOXING)
 				{
 					const bool isOpen = isBoxingOpen();
 					const n3ds::boxing::Record& record = n3ds::boxing::getRecord();
@@ -4761,7 +4784,7 @@ void N3DSMenu::render()
 						description = (record.mWins == 0) ? "The door's open. It's dark in there, something heavy walks around, and it smells of garlic. Go in, if you dare!" : "You against Wawario, three rounds! Watch how he moves, dodge, and hit him when it goes PING. The day's first win pays a voucher!";
 					}
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_NORBERT)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_NORBERT)
 				{
 					// In his office, between running and lying down
 					const n3ds::norbert::Record& record = n3ds::norbert::get();
@@ -4795,7 +4818,7 @@ void N3DSMenu::render()
 						description = "He came with a Switcheroo, and he left his business card. Get a whole act done as him the next time, and he'll come whenever you like!";
 					}
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_PRACTICE)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_PRACTICE)
 				{
 					// Doom practice: the act chosen, on red alert
 					const float time = (float)std::fmod(FTX::getTime(), 1000.0);
@@ -4819,7 +4842,7 @@ void N3DSMenu::render()
 					description = (mPracticeChoice == 1) ? "Only the escape from the Death Egg: 80 seconds to get out! Nothing to win here, but you can try it at any time." :
 								  "Mecha Sonic, evil twins and four more attacks, at any time. Nothing to win here: the real one comes about once a month. Left / Right: where to.";
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_EMERALDS)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_EMERALDS)
 				{
 					// The Chaos Emeralds won: the ones still missing are only outlines
 					const uint32 count = n3ds::chaos::get().mEmeralds;
@@ -4846,7 +4869,7 @@ void N3DSMenu::render()
 									   String(0, "%d of 7 emeralds so far.", save->mEmeralds).toStdString());
 					}
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_SUPER_EMERALD)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_SUPER_EMERALD)
 				{
 					// A Super Emerald won in a Doom challenge, in the color of the next one for the chosen save
 					const n3ds::saveemeralds::Save* save = getEmeraldSave(entry.mData);
@@ -4864,7 +4887,7 @@ void N3DSMenu::render()
 								  ("Won from DOOM! Choose a save with Left / Right, then A puts it in. This one: " + save->mPlace + ", " +
 								   String(0, "%d of 7 Super Emeralds so far.", save->mSuperEmeralds).toStdString());
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_TEAM)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_TEAM)
 				{
 					// The Team Challenge: two monitors side by side; with a partner, today's goals with both players' progress
 					const n3ds::team::Data& team = n3ds::team::get();
@@ -4906,7 +4929,7 @@ void N3DSMenu::render()
 						}
 					}
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_SWAP)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_SWAP)
 				{
 					// A new challenge instead of one not beaten yet: Robotnik's monitor, with arrows going round
 					const n3ds::challenges::Data& challenges = n3ds::challenges::get();
@@ -4941,7 +4964,7 @@ void N3DSMenu::render()
 						item.mVoucher = false;		// Already said
 					}
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_LOCKED)
+				else if (isChallengeTab(tabIndex) && entry.mData == CHALLENGE_LOCKED)
 				{
 					// The next challenge slot, still locked: a dim monitor and a padlock-ish note
 					const n3ds::challenges::Data& challenges = n3ds::challenges::get();
@@ -4956,7 +4979,7 @@ void N3DSMenu::render()
 								: String(0, "Reach Robotnik medal level %d to face this one every day. %s", needed,
 										 (challenges.mCount == 3) ? "Fast and flawless, or a ring collection all the way to the end." : "Robotnik's nastiest ideas, saved for the best.").toStdString();
 				}
-				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData >= CHALLENGE_FIRST && entry.mData < CHALLENGE_FIRST + n3ds::challenges::MAX_PER_DAY)
+				else if (isChallengeTab(tabIndex) && entry.mData >= CHALLENGE_FIRST && entry.mData < CHALLENGE_FIRST + n3ds::challenges::MAX_PER_DAY)
 				{
 					// One of today's challenges: a monitor with Robotnik's face (broken once beaten), stars for how hard it is
 					const int index = (int)(entry.mData - CHALLENGE_FIRST);

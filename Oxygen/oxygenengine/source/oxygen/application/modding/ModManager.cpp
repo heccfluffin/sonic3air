@@ -388,6 +388,7 @@ bool ModManager::scanMods()
 			// It's an already known mod, mark as still present
 			Mod* mod = it->second;
 			mod->mDirty = false;
+			mod->mHasMainScript = -1;
 
 			// TODO: Check if mod got changed since last scan
 			//  -> Having a different modification date of "mod.json" should be a good enough lightweight test

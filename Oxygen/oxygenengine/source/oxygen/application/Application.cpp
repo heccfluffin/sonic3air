@@ -8,6 +8,7 @@
 
 #include "oxygen/pch.h"
 #include "oxygen/platform/3ds/N3DSProfiler.h"
+#include "oxygen/platform/3ds/N3DSHitchLog.h"
 #include "oxygen/resources/SpriteCollection.h"
 #include "oxygen/rendering/sprite/ComponentSprite.h"
 #include "oxygen/rendering/sprite/PaletteSprite.h"
@@ -562,7 +563,10 @@ void Application::update(float timeElapsed)
 	}
 
 	// Update engine server client and netplay
-	EngineServerClient::instance().updateClient(timeElapsed);
+	{
+		N3DS_HITCH_STEP("server");
+		EngineServerClient::instance().updateClient(timeElapsed);
+	}
 
 	// Update drawer
 	EngineMain::instance().getDrawer().updateDrawer(timeElapsed);
@@ -584,19 +588,28 @@ void Application::update(float timeElapsed)
 	// Update simulation
 	Profiling::pushRegion(ProfilingRegion::SIMULATION);
 	N3DS_PROFILE_BEGIN(SIMULATION);
-	mSimulation->update(timeElapsed);
+	{
+		N3DS_HITCH_STEP("simulation");
+		mSimulation->update(timeElapsed);
+	}
 	N3DS_PROFILE_END(SIMULATION);
 	Profiling::popRegion(ProfilingRegion::SIMULATION);
 
 	// Update game
 	N3DS_PROFILE_BEGIN(UI_UPDATE);
-	EngineMain::getDelegate().updateGame(timeElapsed);
+	{
+		N3DS_HITCH_STEP("game client");
+		EngineMain::getDelegate().updateGame(timeElapsed);
+	}
 	N3DS_PROFILE_END(UI_UPDATE);
 
 	// Update audio
 	Profiling::pushRegion(ProfilingRegion::AUDIO);
 	N3DS_PROFILE_BEGIN(AUDIO_MAIN);
-	EngineMain::instance().getAudioOut().realtimeUpdate(timeElapsed);
+	{
+		N3DS_HITCH_STEP("audio");
+		EngineMain::instance().getAudioOut().realtimeUpdate(timeElapsed);
+	}
 	N3DS_PROFILE_END(AUDIO_MAIN);
 	Profiling::popRegion(ProfilingRegion::AUDIO);
 
@@ -613,8 +626,11 @@ void Application::update(float timeElapsed)
 	logDisplay.mLogDisplayTimeout = std::max(logDisplay.mLogDisplayTimeout - std::min(timeElapsed, 0.1f), 0.0f);
 
 	N3DS_PROFILE_BEGIN(UI_UPDATE);
-	mGameView->earlyUpdate(timeElapsed);
-	GuiBase::update(timeElapsed);
+	{
+		N3DS_HITCH_STEP("menus");
+		mGameView->earlyUpdate(timeElapsed);
+		GuiBase::update(timeElapsed);
+	}
 	N3DS_PROFILE_END(UI_UPDATE);
 
 	if (nullptr != mRemoveChild)
@@ -636,7 +652,10 @@ void Application::update(float timeElapsed)
 	}
 
 	// Update persistent data
-	PersistentData::instance().updatePersistentData();
+	{
+		N3DS_HITCH_STEP("persistent data");
+		PersistentData::instance().updatePersistentData();
+	}
 
 	if (mIsVeryFirstFrameForLogging)
 	{
@@ -646,6 +665,10 @@ void Application::update(float timeElapsed)
 
 void Application::render()
 {
+#if defined(PLATFORM_3DS)
+	n3ds::hitchlog::onRoundDone();
+#endif
+	N3DS_HITCH_STEP("drawing");
 	Profiling::pushRegion(ProfilingRegion::RENDERING);
 	N3DS_PROFILE_BEGIN(RENDER);
 

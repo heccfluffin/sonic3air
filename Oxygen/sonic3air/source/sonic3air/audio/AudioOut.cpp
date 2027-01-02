@@ -7,6 +7,7 @@
 */
 
 #include "sonic3air/pch.h"
+#include "oxygen/platform/3ds/N3DSHitchLog.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "oxygen/platform/3ds/N3DSMadeAct.h"
 #include "sonic3air/audio/CustomAudioMixer.h"
@@ -153,6 +154,7 @@ void AudioOut::setMenuMusic(uint64 sfxId)
 {
 	if (!isPlayingSfxId(sfxId))
 	{
+		N3DS_HITCH_STEP("menu music");
 		playAudioDirect(sfxId, SoundRegType::MUSIC, CONTEXT_MENU + CONTEXT_MUSIC);
 		mMenuMusicId = sfxId;
 	}

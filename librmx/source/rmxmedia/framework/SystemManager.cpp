@@ -206,6 +206,13 @@ namespace rmx
 		mRoot.beginFrame();
 
 		checkSDLEvents();
+#if defined(PLATFORM_3DS)
+		if (!mRunning)		// The system closes the app, and both screens belong to it already: no more frame
+		{
+			mRoot.endFrame();
+			return;
+		}
+#endif
 		update();
 		render();
 

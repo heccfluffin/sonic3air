@@ -121,10 +121,12 @@ namespace n3ds
 			mLabels.clear();
 			AudioOut::instance().setMenuMusic(MUSIC_PLAY);
 			say(HELLOS, getCount(HELLOS));
+			setRunning(&mGame);
 		}
 
 		void Show::stop()
 		{
+			setRunning(nullptr);
 			mIsReady = false;
 			mBackground.reset();
 			for (auto& picture : mHost)

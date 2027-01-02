@@ -89,6 +89,8 @@ namespace n3ds
 				gRecord.fromText(text);
 			}
 
+			const Game* gRunning = nullptr;
+
 			void save()
 			{
 				const std::string text = gRecord.toText();
@@ -491,6 +493,17 @@ namespace n3ds
 			gRecord.mLargest = std::max(gRecord.mLargest, game.getLargest());
 			gRecord.mGame = (game.isOver() || game.getDrops() == 0) ? std::string() : game.toText();
 			save();
+		}
+
+		void setRunning(const Game* game)
+		{
+			gRunning = game;
+		}
+
+		void keepRunning()
+		{
+			if (nullptr != gRunning)
+				keepGame(*gRunning);
 		}
 	}
 }

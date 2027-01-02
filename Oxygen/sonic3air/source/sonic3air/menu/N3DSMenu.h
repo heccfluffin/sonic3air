@@ -79,10 +79,13 @@ private:
 			SHIELD	= 2,
 			JOURNAL	= 3,
 			CHALLENGE = 4,		// Doctor Robotnik's Daily Challenge
-			FRIENDS = 5			// Who's nearby, and what they're playing
+			MODES = 5,			// Eggspionage, the Act Machine and all the other ones
+			FRIENDS = 6			// Who's nearby, and what they're playing
 		};
 		GameMenuEntries mMenuEntries;
 	};
+
+	static bool isChallengeTab(size_t tab)	{ return (tab == Tab::CHALLENGE || tab == Tab::MODES); }		// They share what's in them
 
 	struct Item
 	{
@@ -147,7 +150,7 @@ private:
 	MenuBackground* mMenuBackground = nullptr;
 
 	GameMenuEntries mTabMenuEntries;
-	static const int NUM_TABS = 6;
+	static const int NUM_TABS = 7;
 	Tab mTabs[NUM_TABS];
 	size_t mActiveTab = 0;
 	float mActiveTabAnimated = 0.0f;

@@ -349,7 +349,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
   Tails (who isn't always right). You can leave with **B** and go on later the same day. Each right answer is worth 5 XP and
   10 rings for the Ring Bank, and all ten bring 25 XP more and a voucher. The endless show (Left / Right) goes on until the
   third mistake, just for the record. Saved in `savedata/3ds_quiz.txt`. You play as whoever is chosen for the Chaos Challenge.
-- **Eggspionage** (3DS menu, CHALLENGE; an idea by celi): six to twenty of you aboard Robotnik's airship, one to four of them spies in disguise.
+- **Eggspionage** (3DS menu, MODES; an idea by celi): six to twenty of you aboard Robotnik's airship, one to four of them spies in disguise.
   You're one of them, the others are CPUs or friends. In the lobby you choose Sonic's friends, badniks or both, who you are, how many, and your part (or a surprise).
   Walk with the Circle Pad or the D-Pad, jump with **A** (also up to the ledges), do something with **X**; Up on a red spring and Down on a trapdoor
   lead to the other deck. The bottom screen has the map with your jobs. It shows where you've been, and everybody's head where you saw them last, with
@@ -382,7 +382,7 @@ in zones you've already reached. They count in a normal game and in Act Select.
     All of you need the very same build. If somebody leaves or loses the connection, a CPU takes over, and if it's the captain, everybody goes on alone from there.
   Saved in `savedata/3ds_eggspionage.txt`.
   Every round brings XP, and new levels unlock hats for whoever you play as (**Y** in the lobby: the wardrobe). Everybody you play with sees them.
-- **Secret Goal** (3DS menu, CHALLENGE): a goal is hidden in each of three acts from three different zones. The bottom screen shows
+- **Secret Goal** (3DS menu, MODES): a goal is hidden in each of three acts from three different zones. The bottom screen shows
   a photo of the place, very blurry at first. Every 22 seconds it gets sharper, and right away with a star post or one of the act's
   giant rings. HOW HOT it is (from FREEZING to BURNING HOT) stands on the top screen, a thermometer shows it more exactly, and close
   to it a detector beeps faster and faster. The goal appears once you're nearly there: jump in! Its prize wheel brings rings, and
@@ -391,12 +391,12 @@ in zones you've already reached. They count in a normal game and in Act Select.
   All places can be reached by the character you chose. **Together**: it's also the last choice of a co-op invitation (Sonic Gear,
   one back from the first act). Both look for the same goal, a second row of dots shows how close the other one is, and it's found
   for both as soon as one of them finds it.
-- **Hide and Seek** (3DS menu, CHALLENGE, or "The game" in Eggspionage's lobby): on the same maps, for six to twenty. The seekers can't see anything for 25 seconds.
+- **Hide and Seek** (3DS menu, MODES, or "The game" in Eggspionage's lobby): on the same maps, for six to twenty. The seekers can't see anything for 25 seconds.
   With **X** you hide behind something, with **Y** you turn into something and can creep around as it. Things don't walk, so don't let anybody see that!
   Seekers look behind things with **X**, and only have to touch whoever runs around. Close to somebody hidden, they hear a heartbeat. Now and then
   everybody makes a noise, shown as rings on the seekers' map. Teasing them with **L** does that as well, for more XP. Whoever gets found seeks, too.
   Those who are still hidden at the end win. The first seekers win if they find half of the others, and whoever gets found can still win by finding two others. It brings XP for the same levels and hats.
-- **Hide and Seek: Zones** (3DS menu, CHALLENGE): against up to eleven CPU players, or with friends, inside real zones with their real physics: 44 places in the game's
+- **Hide and Seek: Zones** (3DS menu, MODES): against up to eleven CPU players, or with friends, inside real zones with their real physics: 44 places in the game's
   own acts, or any act the Act Machine builds. Those who hide turn into something that belongs there (pick it on the bottom screen, and press **Y**) and stand still.
   The rules for winning are the same as in the other Hide and Seek.
   With friends, up to six of you, over local wireless: go to **Hide and Seek** (the other entry), set "Playing" to **Open a ship** and press **A**, then change "Where" until it says
@@ -536,14 +536,14 @@ Internet needed).
   one you type in there (up to 12 letters, digits or signs). Leave it empty to go back to your 3DS's name.
 
 **The Sonic Gear** is the same on the touch screen, in the menus and while you play: tap the radar next to "CONTROLS". Its home
-screen has three flowers of hexagons, with the radar, the radio and the bank below, and OFF, SAVER, LIVE and ONLINE at the bottom. The small hexagons at the bottom left switch between eight
-color themes.
+screen has three flowers of hexagons, with FLICKBOOK, the ring bank and EXTRAS below. EXTRAS has the radar, the radio, the photos, eight color themes and REPORT A BUG.
+The button at the bottom shows how the Gear looks for friends; tap it to switch between OFF, SAVER, LIVE and ONLINE.
 
-- **Mean Melon Machine** (CHALLENGE tab): Robotnik drops badniks in glass balls into a tank. Two of the same kind become the next larger one, from the Flicky up to
+- **Mean Melon Machine** (MODES tab): Robotnik drops badniks in glass balls into a tank. Two of the same kind become the next larger one, from the Flicky up to
   Robotnik himself. **Left / Right** to aim, **A** to drop, **X** to kick the machine (three times per tank), **B** for a break. It's over once somebody sticks out at the
   top for three seconds. A tank you leave waits for you, and the first Robotnik of each day pays a voucher. Inspired by Suika Game (by Aladdin X), with own code,
   and everybody in the balls comes from your ROM. Saved in `savedata/3ds_melon.txt`.
-- **Title Match** (CHALLENGE tab, called "???" until you've won it): three rounds of boxing against Wawario. It shows up once you've met him, with a riddle on the door, and opens once you've beaten him as the boss of three
+- **Title Match** (MODES tab, called "???" until you've won it): three rounds of boxing against Wawario. It shows up once you've met him, with a riddle on the door, and opens once you've beaten him as the boss of three
   different zones (a toast counts them). It begins with an intro, which can only be skipped after you've seen it once. **Left / Right** to dodge, **Down** to duck, hold **L / R** to block, **A** and **Y** (or **B**) to punch, with **Up** for his face. Hitting him right when it goes
   "ping" gives a ring, and **X** turns that into a big punch. **START** for a break. After a knockout you can go on with the same round. The first win of each day pays a voucher, and
   from round 2 on he also leans aside (catch him with a quick punch on that side) and charges three quick punches (dodge away from the glowing glove, they can't be blocked), and after his bar is empty in the last round, he throws everything at once: dodge all nine, then bat the
@@ -779,7 +779,7 @@ For the Standalone Characters Framework, press SELECT in an act to choose the ch
 ## Report a bug
 
 1. Something odd on the screen? Press **L + R** right then. That takes a photo of both screens, and keeps the **10 seconds before it** as a clip.
-2. Now or later: **SONIC GEAR** > **PHOTOS** > **REPORT A BUG**. Left and right choose the photo. A tap on the text opens the keyboard: write
+2. Now or later: **SONIC GEAR** > **EXTRAS** > **REPORT A BUG**. Left and right choose the photo. A tap on the text opens the keyboard: write
    what went wrong, and what you did right before that.
 3. **SEND**. The 3DS needs Wi-Fi for that. Not in the middle of a round with a friend.
 

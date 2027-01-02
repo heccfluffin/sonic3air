@@ -86,6 +86,9 @@ public:
 	// Features
 	std::unordered_map<uint64, UsedFeature> mUsedFeatures;	// Using feature name string hash as key
 
+	// Whether there's a "scripts/main.lemon": -1 until somebody has looked. Each start into the game asks, and on an SD card looking takes a while
+	mutable int mHasMainScript = -1;
+
 	// Relationships with other mods
 	std::vector<OtherModInfo> mOtherModInfos;
 

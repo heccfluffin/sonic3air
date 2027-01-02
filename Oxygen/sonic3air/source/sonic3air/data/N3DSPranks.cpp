@@ -46,6 +46,7 @@
 #include "sonic3air/menu/SharedResources.h"
 
 #include "oxygen/application/Application.h"
+#include "oxygen/application/gameview/GameView.h"
 #include "oxygen/application/input/ControlsIn.h"
 #include "sonic3air/audio/AudioOut.h"
 #include "oxygen/application/video/VideoOut.h"
@@ -4442,6 +4443,7 @@ namespace n3ds
 			{
 				if (gAway.mLeft && gAway.mFrames > 0 && nullptr != gFight)
 				{
+					Application::instance().getGameView().fillWindow();
 					drawer.drawRect(Recti(0, 0, width, height), Color(0.0f, 0.0f, 0.0f));
 					gFight->render(drawer, Recti((width - boxing::Ring::WIDTH) / 2, (height - boxing::Ring::HEIGHT) / 2, boxing::Ring::WIDTH, boxing::Ring::HEIGHT), 1.0f);
 				}

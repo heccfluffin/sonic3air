@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSBugReport.h"
+#include "oxygen/platform/3ds/N3DSCrashNote.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSHttp.h"
@@ -768,7 +769,7 @@ namespace n3ds
 					addChunk(file, "INFO", info.data(), info.size());
 					if (wishes.mWithLog)
 					{
-						const std::string log = cleanLog(readEnd(n3ds::log::getFilePath(), LOG_SIZE), wishes.mNames);
+						const std::string log = cleanLog(readEnd(n3ds::log::getFilePath(), LOG_SIZE), wishes.mNames) + crashnote::getLatest();
 						addChunk(file, "LOG", log.data(), log.size());
 						const std::string before = cleanLog(readEnd(n3ds::log::getCrashedPath(), LOG_SIZE), wishes.mNames);
 						if (!before.empty())

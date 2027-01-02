@@ -75,6 +75,10 @@ struct aptHookCookie { aptHookFn callback; void* param; };
 void aptHook(aptHookCookie* cookie, aptHookFn callback, void* param);
 bool aptIsActive();
 bool aptShouldClose();
+Result APT_GetProgramID(u64* titleId);
+struct MemInfo { u32 base_addr; u32 size; u32 perm; u32 state; };
+struct PageInfo { u32 flags; };
+Result svcQueryMemory(MemInfo* info, PageInfo* page, u32 address);
 
 // System settings and power
 enum CFG_Region { CFG_REGION_JPN = 0, CFG_REGION_USA = 1, CFG_REGION_EUR = 2, CFG_REGION_AUS = 3 };

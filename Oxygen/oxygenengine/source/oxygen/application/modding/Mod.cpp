@@ -13,6 +13,8 @@
 
 void Mod::loadFromJson(const Json::Value& json)
 {
+	mHasMainScript = -1;
+
 	Json::Value metadataJson = json["Metadata"];
 	if (metadataJson.isObject())
 	{
