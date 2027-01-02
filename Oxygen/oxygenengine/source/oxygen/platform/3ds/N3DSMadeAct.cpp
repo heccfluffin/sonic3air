@@ -4280,7 +4280,7 @@ namespace n3ds
 					{
 						case VisitorKind::VINE:
 						case VisitorKind::MINE:
-							if (!isLevel(x - 20, x + 20, 6))
+							if (!isLevel(x - 20, x + 24, 4))
 								return false;
 							break;
 						case VisitorKind::MUSHROOM:
@@ -4422,7 +4422,7 @@ namespace n3ds
 								ring(x + 58 + (k % 3) * 20, one.mY - 286 - (k / 3) * 20);
 							break;
 						default:	// FLAME
-							if (!isLevel(x - 24, x + 24, 6) || !isHigh(16, 120))
+							if (!isLevel(x - 24, x + 28, 4) || !isHigh(16, 120))
 								return false;
 							break;
 					}
@@ -4656,6 +4656,15 @@ namespace n3ds
 					return floor;
 				}
 
+				bool isLevelBelow(int layer, int x, int floor) const		// For a spring: they never stand on a slope
+				{
+					for (int side = -16; side <= 16; side += 4)
+					{
+						if (std::abs(getSupport(layer, x + side) - floor) > 3)
+							return false;
+					}
+					return true;
+				}
 				// Large platforms one over the other, with a spring at the left and the right end in turns
 				bool addSpringTower(int layer, int column, int edge, int surface)
 				{
@@ -4668,7 +4677,7 @@ namespace n3ds
 						floor = getFloor(layer, x - 24, x + 24);
 						total = floor - surface;
 						count = std::max(2, (total + 171) / 172);
-						if (floor >= 0 && total >= 216 && total <= 690 && (count - 1) % 2 == start && isOpen(x - 28, x + 28, surface - 112, floor - 24))
+						if (floor >= 0 && total >= 216 && total <= 690 && (count - 1) % 2 == start && isLevelBelow(layer, x, floor) && isOpen(x - 28, x + 28, surface - 112, floor - 24))
 							break;
 						floor = -1;
 					}
@@ -4757,7 +4766,7 @@ namespace n3ds
 							if (isDone)
 								break;
 							const int floor = (support - ledge.mY <= 168) ? getFloor(layer, left - 60, left - 20) : -1;
-							if (floor > ledge.mY && floor - ledge.mY <= 168 && isOpen(left - 64, left - 8, ledge.mY - 104, floor - 24))
+							if (floor > ledge.mY && floor - ledge.mY <= 168 && this->isLevelBelow(layer, left - 36, floor) && isOpen(left - 64, left - 8, ledge.mY - 104, floor - 24))
 							{
 								springX = left - 36;
 								springY = floor;
@@ -6790,17 +6799,23 @@ namespace n3ds
 						};
 						int x = object.mX, high = 0, low = 0;
 						bool isFine = look(x, high, low);
-						if (!isFine || low - high > 6)
+						const int steep = isSpring ? 3 : 6;
+						if (!isFine || low - high > steep)
 						{
 							// At an edge, or too steep: there may be a better place right next to it
 							int best = isFine ? (low - high) : 99999;
-							for (int away = 4; away <= ((object.mType == MONITOR) ? 64 : 24) && best > 4; away += 4)
+							for (int away = 4; away <= ((object.mType == MONITOR) ? 64 : isSpring ? 48 : 24) && best > (isSpring ? 2 : 4); away += 4)
 							{
 								for (int side = -1; side <= 1; side += 2)
 								{
 									const int there = object.mX + side * away;
 									int top = 0, bottom = 0;
 									if (!look(there, top, bottom) || bottom - top >= best || std::abs(top - feet) > 20)
+										continue;
+									bool isInTheWay = false;		// Whoever it throws up there must not hit something
+									for (int above = 24; above <= 168 && isSpring && !isInTheWay; above += 12)
+										isInTheWay = (isSolidAt(there - 8, top - above) && !isSolidAt(object.mX - 8, feet - above)) || (isSolidAt(there + 8, top - above) && !isSolidAt(object.mX + 8, feet - above));
+									if (isInTheWay)
 										continue;
 									if (std::any_of(objects.begin(), objects.end(), [&](const Object& other)  { return &other != &object && std::abs(other.mX - there) < 36 && std::abs(other.mY - object.mY) < 48; }))
 										continue;
@@ -6826,6 +6841,263 @@ namespace n3ds
 					{
 						if (isEnemy(visitor.mKind) && visitor.mUp == 0)
 							stepAside(visitor.mX, visitor.mY);
+					}
+				}
+				// Is it flat there, as wide as that to both sides?
+				bool isFlatAt(int x, int y, int half)
+				{
+					for (int side = -half; side <= half; side += 4)
+					{
+						const int here = getLandBelow(x + side, y - 12);
+						if (here < 0 || std::abs(here - y) > 3)
+							return false;
+					}
+					return true;
+				}
+				// Along the ground from there, until there's a wall or an edge, or until somebody wants to stop
+				enum class Walk { FAR, WALL, EDGE, STOPPED };
+				template<typename STOP>
+				Walk walk(int& x, int& y, int direction, int most, const STOP& stop)
+				{
+					for (int away = 0; away < most; away += 4)
+					{
+						const int there = x + direction * 4;
+						if (there < mAct.mStartX - 40 || there >= (int)mAct.mGround.size() - 8 || isSolidAt(there, y - 20) || isSolidAt(there, y - 12))
+							return Walk::WALL;
+						const int land = getLandBelow(there, y - 12);
+						if (land < 0 || land > y + 16)
+							return Walk::EDGE;
+						x = there;
+						y = land;
+						if (stop(x, y))
+							return Walk::STOPPED;
+					}
+					return Walk::FAR;
+				}
+				bool isPlaceTaken(int x, int y, int room, const void* whoever)		// By something that needs it more
+				{
+					const auto isNear = [&](int otherX, int otherY, int width, int height)  { return std::abs(otherX - x) < width && std::abs(otherY - y) < height; };
+					for (const Object& other : mAct.mObjects)
+					{
+						if (&other != whoever && isNear(other.mX, other.mY, room, 72))
+							return true;
+					}
+					for (const Visitor& other : mAct.mVisitors)
+					{
+						if (&other != whoever && isNear(other.mX, other.mY, room + 20, 72))
+							return true;
+					}
+					for (const Guest& other : mAct.mGuests)
+					{
+						if (&other != whoever && isNear(other.mX, other.mY, room, 72))
+							return true;
+					}
+					for (const Whirlwind& other : mAct.mWhirlwinds)
+					{
+						if (std::abs(other.mX - x) < 64 && y > other.mTop - 40 && y < other.mBottom + 40)
+							return true;
+					}
+					for (const Lift& other : mAct.mLifts)
+					{
+						if (std::abs(other.mX - x) < 72 && y > other.mTop - 60 && y < other.mBottom + 60)
+							return true;
+					}
+					for (const Ramp& other : mAct.mRamps)
+					{
+						if (std::abs(other.mX - x) < 140 && y > other.mTop - 40 && y < other.mBottom + 40)
+							return true;
+					}
+					for (const Pool& other : mAct.mPools)
+					{
+						if (x > other.mFromX - 24 && x < other.mToX + 24 && y > other.mSurface - 40)
+							return true;
+					}
+					for (const Cable& other : mAct.mCables)
+					{
+						for (const Cable::Post& post : other.mPosts)
+						{
+							if (std::abs(post.mX - x) < 40 && y > post.mTop && y < post.mFoot + 20)
+								return true;
+						}
+					}
+					for (const LoopArea& other : mLoopAreas)
+					{
+						if (x > other.mFromX - 70 && x < other.mToX + 70)
+							return true;
+					}
+					return std::any_of(mAct.mAttractions.begin(), mAct.mAttractions.end(), [&](const Attraction& other)  { return std::abs(other.mX - x) < 210; });
+				}
+				// In the zones' own acts, about half of the monitors are right beside a wall, a quarter at an edge, and hardly any just stand in the
+				// middle of a long way. They like company, too. And it's always level below them
+				void placeMonitors()
+				{
+					std::vector<Object>& objects = mAct.mObjects;
+					const auto never = [](int, int)  { return false; };
+					std::vector<Object> left;			// There's no good place for these
+					for (size_t k = 0; k < objects.size(); )
+					{
+						if (objects[k].mType != MONITOR || objects[k].mIsUpsideDown)
+						{
+							++k;
+							continue;
+						}
+						const Object monitor = objects[k];
+						const int feet = monitor.mY + 16;
+						const bool isAtHome = std::any_of(mAct.mSecrets.begin(), mAct.mSecrets.end(), [&](const Secret& secret)
+							{ return monitor.mX > secret.mFromX - 24 && monitor.mX < secret.mToX + 24 && monitor.mY > secret.mFromY - 24 && monitor.mY < secret.mToY + 24; })
+							|| std::abs(getLandBelow(monitor.mX, feet - 12) - feet) > 12;		// Or on something else than the ground
+						bool isFine = isAtHome;
+						int bestX = -1, bestY = 0, best = 99999;
+						for (int side = -1; side <= 1 && !isFine; side += 2)
+						{
+							int x = monitor.mX, y = feet;
+							const Walk end = walk(x, y, side, 1500, never);
+							if (end == Walk::FAR)
+								continue;
+							const int away = std::abs(x - monitor.mX);
+							if (away <= 72 && isFlatAt(monitor.mX, feet, 16))
+								isFine = true;
+							// Right there, or beside the one that's there already
+							for (int step = 0; step < 6 && !isFine; ++step)
+							{
+								int there = x - side * ((end == Walk::WALL) ? 20 : 28) - side * step * 34;
+								if ((there - monitor.mX) * side < 0)
+									break;
+								const int land = getLandBelow(there, y - 28);
+								if (land < 0 || land > y + 16 || !isFlatAt(there, land, 16))
+									break;
+								if (isPlaceTaken(there, land - 16, 33, &objects[k]))
+									continue;
+								const int cost = away + ((end == Walk::WALL) ? 0 : 1000);
+								if (cost < best)
+								{
+									best = cost;
+									bestX = there;
+									bestY = land;
+								}
+								break;
+							}
+						}
+						if (isFine)
+						{
+							++k;
+							continue;
+						}
+						if (bestX < 0)
+						{
+							left.push_back(monitor);
+							objects.erase(objects.begin() + (std::ptrdiff_t)k);
+							continue;
+						}
+						objects[k].mX = bestX;
+						objects[k].mY = bestY - 16;
+						++k;
+					}
+					// Never one inside of another
+					for (size_t k = 0; k < objects.size(); )
+					{
+						const Object& object = objects[k];
+						const bool isDouble = object.mType == MONITOR && std::any_of(objects.begin(), objects.begin() + (std::ptrdiff_t)k, [&](const Object& other)
+							{ return other.mType == MONITOR && std::abs(other.mX - object.mX) < 28 && std::abs(other.mY - object.mY) < 28; });
+						if (isDouble)
+							objects.erase(objects.begin() + (std::ptrdiff_t)k);
+						else
+							++k;
+					}
+					// They keep one that's alone company
+					for (const Object& monitor : left)
+					{
+						int bestX = -1, bestY = 0, best = 1600;
+						for (const Object& other : objects)
+						{
+							if (other.mType != MONITOR || other.mIsUpsideDown || std::abs(other.mX - monitor.mX) >= best || std::any_of(objects.begin(), objects.end(), [&](const Object& third)
+								{ return &third != &other && third.mType == MONITOR && std::abs(third.mX - other.mX) < 110 && std::abs(third.mY - other.mY) < 40; }))
+								continue;
+							for (int side = -1; side <= 1; side += 2)
+							{
+								const int there = other.mX + side * 34;
+								if (!isFlatAt(there, other.mY + 16, 16) || isSolidAt(there + side * 16, other.mY) || isPlaceTaken(there, other.mY, 33, nullptr))
+									continue;
+								best = std::abs(other.mX - monitor.mX);
+								bestX = there;
+								bestY = other.mY;
+								break;
+							}
+						}
+						if (bestX < 0)
+							continue;
+						Object moved = monitor;
+						moved.mX = bestX;
+						moved.mY = bestY;
+						objects.push_back(moved);
+					}
+				}
+				// Badniks are mostly on level ground. Slopes are for running and for rings
+				void clearSlopes()
+				{
+					const auto settle = [&](int& x, int& y, const void* whoever)
+					{
+						if (isFlatAt(x, y, 24))
+							return true;
+						int bestX = -1, bestY = 0, best = 99999;
+						for (int side = -1; side <= 1; side += 2)
+						{
+							int there = x, land = y;
+							if (walk(there, land, side, 260, [&](int atX, int atY)  { return isFlatAt(atX, atY, 24) && !isPlaceTaken(atX, atY - 16, 70, whoever); }) != Walk::STOPPED || std::abs(there - x) >= best)
+								continue;
+							best = std::abs(there - x);
+							bestX = there;
+							bestY = land;
+						}
+						if (bestX < 0)
+							return false;
+						x = bestX;
+						y = bestY;
+						return true;
+					};
+					std::vector<Guest>& guests = mAct.mGuests;
+					for (size_t k = 0; k < guests.size(); )
+					{
+						if (settle(guests[k].mX, guests[k].mY, &guests[k]))
+							++k;
+						else
+							guests.erase(guests.begin() + (std::ptrdiff_t)k);
+					}
+					std::vector<Visitor>& visitors = mAct.mVisitors;
+					for (size_t k = 0; k < visitors.size(); )
+					{
+						if (!isEnemy(visitors[k].mKind) || visitors[k].mUp != 0 || settle(visitors[k].mX, visitors[k].mY, &visitors[k]))
+							++k;
+						else
+							visitors.erase(visitors.begin() + (std::ptrdiff_t)k);
+					}
+					std::vector<Object>& objects = mAct.mObjects;
+					for (size_t k = 0; k < objects.size(); )
+					{
+						const Object& object = objects[k];
+						const auto badnik = std::find_if(mTheme.mBadniks.begin(), mTheme.mBadniks.end(), [&](const Badnik& other)  { return other.mType == object.mType; });
+						if (badnik == mTheme.mBadniks.end() || badnik->mUp > 30 || object.mIsUpsideDown)
+						{
+							++k;
+							continue;
+						}
+						int x = object.mX, y = object.mY + badnik->mUp;
+						const int land = getLandBelow(x, y - 16);
+						if (std::abs(land - y) > 16)
+						{
+							++k;			// On something else
+							continue;
+						}
+						const int up = land - object.mY;
+						y = land;
+						if (!settle(x, y, &objects[k]))
+						{
+							objects.erase(objects.begin() + (std::ptrdiff_t)k);
+							continue;
+						}
+						objects[k].mX = x;
+						objects[k].mY = y - up;
+						++k;
 					}
 				}
 				// Nobody stands with one half over an edge
@@ -9014,6 +9286,11 @@ namespace n3ds
 				hangWallpaper(act, theme, zone);
 				moveBehind(act, zone);
 				builder.settleFeet();
+				if (!isDuel)
+				{
+					builder.clearSlopes();
+					builder.placeMonitors();
+				}
 
 				// None of the rings inside of something
 				const auto isInGround = [&](const Ring& ring)

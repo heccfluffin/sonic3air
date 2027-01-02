@@ -12,6 +12,7 @@
 - FIXED: somebody who isn't always who he looks like turned blue for a moment on steep slopes. Found by heccfluffin
 - FIXED, in every zone of the Act Machine: springs, star posts, monitors and badniks that hovered a little over the ground or stood halfway over an edge. All kinds of objects were compared with how they stand in the game's own acts. Found by heccfluffin
 - FIXED: a few places in Carnival Night and Robotnikland where you stood on nothing at all: there was a floor, but you couldn't see it
+- Monitors are placed the way the game's own zones do it: beside walls, at the end of ledges and often in pairs, instead of somewhere in the middle of the way, and always on level ground. Slopes are for running and for rings now: badniks stay off most of them, and springs never stand on one. Ideas by heccfluffin
 
 ## b181 | Jan 2, 2027
 - NEW: the 3DS menu has a MODES tab! Eggspionage, Hide and Seek, Act Machine, Ring Rush, Mean Melon Machine and all the other modes moved in there. CHALLENGE keeps the daily things. An idea by heccfluffin
