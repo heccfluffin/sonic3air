@@ -75,7 +75,7 @@ namespace n3ds
 				stopServer();
 				EngineServerClient::instance().renewNetwork();
 			}
-			if (!internet::isConnected())
+			if (!internet::wasConnected())
 			{
 				stopServer();
 				internet::request();

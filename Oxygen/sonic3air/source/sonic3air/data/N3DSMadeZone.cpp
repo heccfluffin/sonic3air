@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/data/N3DSMadeZone.h"
+#include "oxygen/platform/3ds/N3DSHitchLog.h"
 #include "sonic3air/data/N3DSCoop.h"
 #include "sonic3air/data/N3DSMadeBackdrop.h"
 #include "sonic3air/data/N3DSMadeLoading.h"
@@ -918,6 +919,7 @@ namespace n3ds
 
 		void update()
 		{
+			N3DS_HITCH_STEP("act machine");
 			if (!gAct.isValid() || emu().readMemory16(0xfffff63a) != 0)		// Some mods open a menu of their own in the middle of a level
 				return;
 			++gFrames;
@@ -1092,6 +1094,7 @@ namespace n3ds
 
 		void draw()
 		{
+			N3DS_HITCH_STEP("act machine pictures");
 			if (!gAct.isValid())
 				return;
 			updateTiles();

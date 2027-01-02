@@ -33,6 +33,7 @@ add_compile_options(-Wno-psabi -Wno-unused-function -Wno-stringop-overflow -ffun
 # it got destroyed, which works on PC but went wrong here once (see TokenProcessing.cpp, mods with the ?: operator)
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-lifetime-dse>)
 add_link_options(-Wl,--gc-sections)
+add_link_options(-Wl,--wrap=poll)		# No waiting inside of the system's sockets, see N3DSSocketWait.cpp
 
 add_definitions(-DENDUSER)
 

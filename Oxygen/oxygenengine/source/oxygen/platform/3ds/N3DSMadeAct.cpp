@@ -8082,6 +8082,64 @@ namespace n3ds
 				act.mBehind.insert(act.mBehind.begin(), papers.begin(), papers.end());		// Ground goes over it
 			}
 
+			// Of some decoration, only a part is left where something else took the place of the rest: half a bush, hanging in the air. In the zone's own act, these
+			// are never that narrow
+			struct Decoration
+			{
+				int mZone;
+				uint16_t mFrom, mTo;		// Blocks
+				int mLeast;					// How many of them are next to each other at least
+			};
+			const Decoration DECORATIONS[] = { { 2, 0x151, 0x156, 4 }, { 2, 0x159, 0x164, 4 }, { 2, 0x18f, 0x192, 4 }, { 7, 0x066, 0x066, 2 } };	// Marble Garden's bushes and palms, Mushroom Hill's poles
+			void clearLeftovers(Act& act)
+			{
+				if (act.mSnow != Act::Snow::NONE)
+					return;
+				const int width = act.mColumns * BLOCKS;
+				const int height = NUM_ROWS * BLOCKS;
+				for (int y = 0; y < height; ++y)
+				{
+					uint16_t* row = &act.mBlocks[(size_t)(y * width)];
+					const auto isDecoration = [row](int x)  { return (row[x] & 0x3ff) != 0 && (row[x] & 0xf000) == 0; };
+					for (int from = 0; from < width; ++from)
+					{
+						if (!isDecoration(from))
+							continue;
+						int to = from;
+						while (to + 1 < width && isDecoration(to + 1))
+							++to;
+						int least = 0;
+						for (int x = from; x <= to; ++x)
+						{
+							const uint16_t number = (uint16_t)(row[x] & 0x3ff);
+							const Decoration* one = std::find_if(std::begin(DECORATIONS), std::end(DECORATIONS), [&](const Decoration& decoration)  { return decoration.mZone == act.mZone && number >= decoration.mFrom && number <= decoration.mTo; });
+							if (one == std::end(DECORATIONS))
+							{
+								least = 0;
+								break;
+							}
+							least = one->mLeast;
+						}
+						if (to - from + 1 < least)
+						{
+							for (int x = from; x <= to; ++x)
+							{
+								row[x] = 0;
+								// The same in the grass it stood in
+								if (y + 1 < height && act.mZone == 2 && x > 0)
+								{
+									uint16_t* grass = &row[x + width];
+									const uint16_t number = (uint16_t)(grass[0] & 0x3ff);
+									if ((grass[0] & 0xf000) == 0 && (number == 0x157 || number == 0x158 || number == 0x165 || number == 0x166) && ((grass[-1] & 0xfff) == 0x07e || (grass[-1] & 0xfff) == 0x47f))
+										grass[0] = (uint16_t)((grass[-1] & 0xf000) | (((grass[-1] & 0xfff) == 0x07e) ? 0x47f : 0x07e));
+								}
+							}
+						}
+						from = to;
+					}
+				}
+			}
+
 			// Whatever stands around where the character walks is behind them. In the zones' own acts, some of it is in front: for that, there are new blocks that look
 			// the same. Only for what's more than the edge of the grass, and not in the loops
 			void moveBehind(Act& act, const Zone& zone)
@@ -9308,6 +9366,7 @@ namespace n3ds
 				}
 				finishAct(act, builder);
 				hangWallpaper(act, theme, zone);
+				clearLeftovers(act);
 				moveBehind(act, zone);
 				builder.settleFeet();
 				if (!isDuel)
@@ -9538,6 +9597,7 @@ namespace n3ds
 				act.mGateX = 0x7fff;		// There's none
 				finishAct(act, builder);
 				hangWallpaper(act, theme, zone);
+				clearLeftovers(act);
 				moveBehind(act, zone);
 				if (makeLayout(act, zone))
 					return act;

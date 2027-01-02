@@ -939,7 +939,7 @@ void GameApp::updateFriends()
 		static int checkFrames = 0;
 		if (!Sockets::isInitialized())
 			Sockets::startupSockets();
-		else if ((++checkFrames % 60) == 0 && !n3ds::internet::isConnected())
+		else if ((++checkFrames % 60) == 0 && !n3ds::internet::wasConnected())
 			n3ds::internet::request();
 	}
 	n3ds::photoshare::update(isWirelessHeld, hasModsMenu || n3ds::updater::needsInternet());

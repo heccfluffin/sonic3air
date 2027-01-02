@@ -18,6 +18,7 @@ namespace n3ds
 	namespace internet
 	{
 		bool isConnected();			// Asks the 3DS each time, so not in every frame. The sockets have to be open
+		bool wasConnected();		// For the game itself: what another thread found out in the last seconds, or else it asks
 
 		// While the sockets are open and there's no connection, about once a second: returns right away. The connection is kept
 		// until the release

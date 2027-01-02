@@ -1383,7 +1383,62 @@ namespace n3ds
 				}
 			}
 
-			void drawGuest(const madeact::Guest& home, const Kind& kind, const Guest& guest, int cameraX, int cameraY)
+			// Who comes out of the ground is usually behind the foreground. But where that has a wall behind everybody, as in Lava Reef, nobody would ever see them: there,
+			// they're in front of it, and what's in the ground is cut off
+			struct Cut
+			{
+				uint64 mKey = 0;
+				uint64 mSource = 0;
+				int mHeight = 0;
+			};
+			std::vector<Cut> gCuts;			// Used again and again
+			size_t gNumCuts = 0;			// In this frame
+
+			bool hasWall(const Act& act, const madeact::Guest& home)
+			{
+				const int width = act.mColumns * 8;
+				const int x = home.mX / 16;
+				const int y = home.mY / 16 - 2;
+				return (x >= 0 && x < width && y >= 0 && (size_t)(y * width + x) < act.mBlocks.size() && (act.mBlocks[(size_t)(y * width + x)] & 0x3ff) != 0);
+			}
+
+			void drawAboveGround(uint64 key, const Vec2i& position, int ground, uint8 flags, uint16 queue)
+			{
+				SpriteCollection::Item* item = (key != 0) ? const_cast<SpriteCollection::Item*>(SpriteCollection::instance().getSprite(key)) : nullptr;
+				if (nullptr == item || nullptr == item->mSprite)
+					return;
+				const ComponentSprite& source = *static_cast<const ComponentSprite*>(item->mSprite);
+				const Bitmap& bitmap = source.getBitmap();
+				const Vec2i offset = source.mOffset;
+				const int height = ground - (position.y + offset.y);
+				if (height <= 0 || bitmap.empty())
+					return;
+				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
+				if (height >= bitmap.getHeight())
+				{
+					spriteManager.drawCustomSprite(key, position, 0, flags, queue, Color::WHITE);
+					return;
+				}
+				if (gNumCuts == gCuts.size())
+				{
+					gCuts.push_back(Cut());
+					gCuts.back().mKey = rmx::getMurmur2_64(String(0, "n3ds_madeguests_cut_%d", (int)gNumCuts));
+				}
+				Cut& cut = gCuts[gNumCuts++];
+				if (cut.mSource != key || cut.mHeight != height)
+				{
+					Bitmap part;
+					part.create(bitmap.getWidth(), height, 0);
+					for (int y = 0; y < height; ++y)
+						memcpy(part.getPixelPointer(0, y), bitmap.getPixelPointer(0, y), (size_t)bitmap.getWidth() * 4);
+					setSprite(cut.mKey, part, Vec2i(-offset.x, -offset.y));
+					cut.mSource = key;
+					cut.mHeight = height;
+				}
+				spriteManager.drawCustomSprite(cut.mKey, position, 0, flags, queue, Color::WHITE);
+			}
+
+			void drawGuest(const madeact::Guest& home, const Kind& kind, const Guest& guest, int cameraX, int cameraY, bool hasWall)
 			{
 				SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 				const int x = roundToInt(guest.mPosition.x) - cameraX;
@@ -1391,15 +1446,22 @@ namespace n3ds
 				const int middle = y - kind.mBottom;
 				const uint8 flip = guest.mToRight ? 0x01 : 0x00;
 				const float way = guest.mToRight ? 1.0f : -1.0f;
+				const uint16 IN_GROUND = 0x1fe8;												// Behind the foreground
+				const auto place = [&](uint64 key, const Vec2i& position, uint8 flags, uint16 queue)
+				{
+					if (hasWall && queue <= IN_GROUND)
+						drawAboveGround(key, position, home.mY - cameraY, flags, (uint16)(0x9d00 - IN_GROUND + queue));
+					else
+						spriteManager.drawCustomSprite(key, position, 0, flags, queue, Color::WHITE);
+				};
 				const auto draw = [&](uint64 key, float offsetX, float offsetY, uint8 flags, uint16 queue)
 				{
 					if (key != 0)
-						spriteManager.drawCustomSprite(key, Vec2i(x + roundToInt(offsetX), middle + roundToInt(offsetY)), 0, flags, queue, Color::WHITE);
+						place(key, Vec2i(x + roundToInt(offsetX), middle + roundToInt(offsetY)), flags, queue);
 				};
 				uint64 body = kind.mKeys[(guest.mTicks / (kind.mFlies ? 4 : 7)) % 2];		// Its origin is at the feet
 				uint64 pose = 0;																// And that one's in its middle
 				uint16 queue = 0x9d00;
-				const uint16 IN_GROUND = 0x1fe8;												// Behind the foreground
 				switch (kind.mWho)
 				{
 					case BLOOMINATOR:
@@ -1515,16 +1577,16 @@ namespace n3ds
 							// There's something in the sand
 							const int up = std::min((guest.mWait - 64) / 4, 6);
 							const int bulgeX = roundToInt((float)home.mX - way * (float)guest.mCount);
-							spriteManager.drawCustomSprite(kind.mExtras[1 + (guest.mWait / 5) % 2], Vec2i(bulgeX - cameraX, home.mY + 4 - up - cameraY), 0, flip, IN_GROUND, Color::WHITE);
+							place(kind.mExtras[1 + (guest.mWait / 5) % 2], Vec2i(bulgeX - cameraX, home.mY + 4 - up - cameraY), flip, IN_GROUND);
 						}
 						for (int k = guest.mNumSegments - 1; k >= 0; --k)
 						{
 							const Vec2i there(roundToInt(guest.mSegments[k].x) - cameraX, roundToInt(guest.mSegments[k].y) - cameraY);
-							spriteManager.drawCustomSprite(kind.mExtras[(kind.mWho == CATERKILLER && k > 2) ? 1 : 0], there, 0, flip, (uint16)(queue - 1 - k), Color::WHITE);
+							place(kind.mExtras[(kind.mWho == CATERKILLER && k > 2) ? 1 : 0], there, flip, (uint16)(queue - 1 - k));
 							// Each with its own flame, now and then
 							const int flame = (guest.mTicks + k * 19) % 76;
 							if (kind.mWho == FIREWORM && flame < 32)
-								spriteManager.drawCustomSprite(kind.mExtras[1 + flame / 8], there - Vec2i(0, 13), 0, flip, (uint16)(queue - 1 - k), Color::WHITE);
+								place(kind.mExtras[1 + flame / 8], there - Vec2i(0, 13), flip, (uint16)(queue - 1 - k));
 						}
 						break;
 					case BLASTOID:
@@ -1640,7 +1702,7 @@ namespace n3ds
 				if (pose != 0)
 					draw(pose, 0.0f, 0.0f, flip, queue);
 				else if (body != 0)
-					spriteManager.drawCustomSprite(body, Vec2i(x, y), 0, flip, queue, Color::WHITE);
+					place(body, Vec2i(x, y), flip, queue);
 
 				if (kind.mWho == STAR_POINTER || kind.mWho == ORBINAUT || kind.mWho == RIBOT || kind.mWho == SPIKEBONKER)
 				{
@@ -2027,6 +2089,8 @@ namespace n3ds
 			gBackings.clear();
 			for (Kind& kind : gKinds)
 				kind = Kind();
+			for (Cut& cut : gCuts)
+				cut.mSource = 0;
 			for (Shot& shot : gShots)
 				shot.mActive = false;
 		}
@@ -2339,6 +2403,7 @@ namespace n3ds
 			drawWeather(act.mWeather, cameraX, cameraY);
 			SpriteManager& spriteManager = RenderParts::instance().getSpriteManager();
 			const int screenWidth = VideoOut::instance().getScreenWidth();
+			gNumCuts = 0;
 			for (size_t k = 0; k < gGuests.size() && k < act.mGuests.size() + gDropped.size(); ++k)
 			{
 				const Guest& guest = gGuests[k];
@@ -2349,7 +2414,7 @@ namespace n3ds
 				const int y = roundToInt(guest.mPosition.y) - cameraY;
 				if (x < -80 || x > screenWidth + 80 || y < -20 || y > 330)
 					continue;
-				drawGuest(getHome(act, k), kind, guest, cameraX, cameraY);
+				drawGuest(getHome(act, k), kind, guest, cameraX, cameraY, hasWall(act, getHome(act, k)));
 			}
 			for (const Shot& shot : gShots)
 			{

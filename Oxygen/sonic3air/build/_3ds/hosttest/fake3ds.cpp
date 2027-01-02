@@ -256,3 +256,14 @@ namespace FTX
 	FakeFileSystem gFileSystem;
 	FakeFileSystem* FileSystem = &gFileSystem;
 }
+
+
+// ----- The port's own question for the Wi-Fi (N3DSInternet.cpp isn't part of this test) -----
+
+namespace n3ds
+{
+	namespace internet
+	{
+		bool isConnected()  { return true; }
+	}
+}

@@ -12,6 +12,7 @@
 
 #include "sonic3air/menu/N3DSSpyEmotes.h"
 #include "sonic3air/menu/N3DSSpyShow.h"
+#include "sonic3air/menu/N3DSSpyNames.h"
 #include "sonic3air/data/N3DSZoneHuntShow.h"
 #include "oxygen/platform/3ds/N3DSZoneHunt.h"
 #include "sonic3air/menu/N3DSSpyMachines.h"
@@ -440,6 +441,18 @@ namespace n3ds
 				mArt.getFace(mIsBadnik[k], mFigure[k], mMap->mFaces[k]);
 				mShown[k] = 0.0f;
 				mWalked[k] = 0.0f;
+			}
+			{
+				// Nobody meets the same colleagues every time. Whoever is the only one of their kind keeps their name, and so do all players
+				std::vector<std::string> names(mNames, mNames + mGame.getNumPlayers());
+				std::vector<bool> canChange(names.size(), false);
+				for (int k = setup.mHumans; k < (int)names.size(); ++k)
+				{
+					const bool isGuest = ((size_t)k < mLooks.size() && mFigure[k] != mGame.getPlayer(k).mCharacter);
+					canChange[k] = (k != mSpark && !mIsBadnik[k] && names[k] != "FREDERICK" && (isGuest ? (mLooks[k].mDye != 0) : (mFigure[k] > 3)));
+				}
+				drawNames(setup.mSeed, canChange, names);
+				std::copy(names.begin(), names.end(), mNames);
 			}
 			for (float& light : mRoomLight)
 				light = 0.0f;

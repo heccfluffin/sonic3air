@@ -15,6 +15,7 @@
 
 #include <sys/iosupport.h>
 #include <dirent.h>
+#include <algorithm>
 #include <string.h>
 
 
@@ -113,6 +114,60 @@ namespace n3ds
 				FileStep step("list", "next");
 				return gOriginal->dirnext_r(r, state, name, info);
 			}
+
+			// Short ones are only counted, and now and then there's a line about what took long in them
+			struct Slow
+			{
+				char mName[48];
+				int mTimes = 0;
+				int mMilliseconds = 0;
+			};
+			const int MAX_SLOW = 24;
+			const uint64 TALLY_TIME = 20000;
+			Slow gSlow[MAX_SLOW];
+			int gNumSlow = 0;
+			int gRounds = 0, gSlowRounds = 0, gSlowest = 0;
+			uint64 gTallyStart = 0;
+
+			void countSlow(int milliseconds)
+			{
+				++gSlowRounds;
+				gSlowest = std::max(gSlowest, milliseconds);
+				for (int k = 0; k < gNumSteps; ++k)
+				{
+					int index = 0;
+					while (index < gNumSlow && strcmp(gSlow[index].mName, gSteps[k].mName) != 0)
+						++index;
+					if (index == gNumSlow)
+					{
+						if (gNumSlow == MAX_SLOW)
+							continue;
+						gSlow[gNumSlow] = Slow();
+						snprintf(gSlow[gNumSlow].mName, sizeof(gSlow[0].mName), "%s", gSteps[k].mName);
+						++gNumSlow;
+					}
+					++gSlow[index].mTimes;
+					gSlow[index].mMilliseconds += gSteps[k].mMilliseconds;
+				}
+			}
+
+			void tally(uint64 now)
+			{
+				static int numLogged = 0;
+				if (gTallyStart != 0 && now - gTallyStart < TALLY_TIME)
+					return;
+				if (gSlowRounds >= 3 && numLogged < 200)
+				{
+					++numLogged;
+					std::sort(gSlow, gSlow + gNumSlow, [](const Slow& a, const Slow& b)  { return a.mMilliseconds > b.mMilliseconds; });
+					std::string text;
+					for (int k = 0; k < std::min(gNumSlow, 8); ++k)
+						text += std::string((k == 0) ? ": " : ", ") + gSlow[k].mName + " " + std::to_string(gSlow[k].mTimes) + "x" + std::to_string(gSlow[k].mMilliseconds / gSlow[k].mTimes);
+					RMX_LOG_INFO("Small hitches: " << gSlowRounds << " of " << gRounds << " pictures took 50 to " << gSlowest << " ms" << text);
+				}
+				gTallyStart = now;
+				gRounds = gSlowRounds = gSlowest = gNumSlow = 0;
+			}
 		}
 
 		uint64 getTime()
@@ -169,6 +224,10 @@ namespace n3ds
 				}
 				RMX_LOG_INFO("Hitch: " << milliseconds << " ms" << text);
 			}
+			++gRounds;
+			if (milliseconds >= 50 && milliseconds < 200)
+				countSlow(milliseconds);
+			tally(now);
 			gNumSteps = 0;
 		}
 	}

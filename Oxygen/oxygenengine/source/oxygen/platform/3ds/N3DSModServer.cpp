@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSModServer.h"
+#include "oxygen/platform/3ds/N3DSInternet.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen_netcore/network/Sockets.h"
 
@@ -917,18 +918,21 @@ update();
 
 			bool sendAll(int socket, const char* data, size_t size)
 			{
+				int waited = 0;
 				while (size > 0)
 				{
 					const ssize_t sent = send(socket, data, size, 0);
 					if (sent <= 0)
 					{
-						if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+						if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && !gStopRequested && waited < 20000)
 						{
 							svcSleepThread(2 * 1000 * 1000);
+							waited += 2;
 							continue;
 						}
 						return false;
 					}
+					waited = 0;
 					data += sent;
 					size -= (size_t)sent;
 				}
@@ -1331,6 +1335,7 @@ update();
 				Sockets::Use use;			// Otherwise the service could end while this one waits for visitors, and that's a crash
 				while (!gStopRequested && use.isValid())
 				{
+					internet::isConnected();		// For the game: it doesn't have to ask by itself then
 					pollfd fd = { gListenSocket, POLLIN, 0 };
 					if (poll(&fd, 1, 200) <= 0)
 						continue;
@@ -1339,10 +1344,10 @@ update();
 					const int client = accept(gListenSocket, (sockaddr*)&clientAddress, &addressLength);
 					if (client < 0)
 						continue;
-					// Blocking for the connection itself (with "poll" for time limits)
+					// Never waiting inside of a call, that would hold up the game's own ones (see N3DSSocketWait.cpp)
 					const int flags = fcntl(client, F_GETFL, 0);
 					if (flags >= 0)
-						fcntl(client, F_SETFL, flags & ~O_NONBLOCK);
+						fcntl(client, F_SETFL, flags | O_NONBLOCK);
 					handleConnection(client);
 					shutdown(client, SHUT_RDWR);
 					close(client);

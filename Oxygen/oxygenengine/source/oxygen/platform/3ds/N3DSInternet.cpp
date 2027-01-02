@@ -27,7 +27,13 @@ namespace n3ds
 			std::atomic<bool> gWanted(false);
 			std::atomic<bool> gRunning(false);
 			std::atomic<bool> gNeedsNewSockets(false);
+			std::atomic<uint32> gLastAnswer(0);		// Seconds * 2, and 1 if it was connected
 			const int CONNECT_TIME = 20 * 1000;		// Trying all of the 3DS's three connections takes a while
+
+			uint32 getSeconds()
+			{
+				return (uint32)((osGetTime() / 1000) & 0x7fffffff);
+			}
 
 			void wait(int milliseconds)
 			{
@@ -98,7 +104,16 @@ namespace n3ds
 		bool isConnected()
 		{
 			const long address = gethostid();
-			return (address != 0 && address != -1);
+			const bool connected = (address != 0 && address != -1);
+			gLastAnswer = getSeconds() * 2 + (connected ? 1 : 0);
+			return connected;
+		}
+
+		bool wasConnected()
+		{
+			const uint32 answer = gLastAnswer;
+			const uint32 age = getSeconds() - answer / 2;
+			return (answer != 0 && age <= 3) ? ((answer & 1) != 0) : isConnected();
 		}
 
 		void request()
