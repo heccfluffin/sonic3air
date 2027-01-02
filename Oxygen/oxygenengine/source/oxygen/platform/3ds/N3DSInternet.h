@@ -26,6 +26,7 @@ namespace n3ds
 
 		// It's connected, but the sockets that were opened before that don't notice: close and open them again
 		bool needsNewSockets();
+		void askForNewSockets();	// Again, if it wasn't possible yet
 	}
 }
 

@@ -26,6 +26,23 @@ public:
 	static void shutdownSockets();
 	static bool isInitialized()  { return mIsInitialized; }
 
+#if defined(__3DS__)
+	// The 3DS crashes if a thread does anything with a socket after the service was ended (even waiting for one, or closing it).
+	// So whatever uses sockets outside of the main thread has one of these meanwhile, and the service only ends when there's none left
+	class Use
+	{
+	public:
+		explicit Use(bool evenIfClosing = false);		// The latter: only to tidy up
+		~Use();
+		bool isValid() const  { return mIsValid; }		// If not, the service isn't running, or about to end: hands off
+	private:
+		bool mIsValid = false;
+	};
+	static bool isClosingWanted();				// Whoever has one should hurry then
+	static bool waitAndShutdown(int milliseconds);		// For the exit; if it returns false, somebody's still at it, and it has to stay open
+	static uint32_t getGeneration();			// Sockets from an earlier one must not be touched any more
+#endif
+
 	static bool resolveToIP(const std::string& hostName, std::string& outIP, bool useIPv6);
 
 public:

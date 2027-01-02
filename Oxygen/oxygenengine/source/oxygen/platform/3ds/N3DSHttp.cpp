@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSHttp.h"
+#include "oxygen_netcore/network/Sockets.h"
 
 #include <curl/curl.h>
 #include <cstdio>
@@ -37,6 +38,7 @@ namespace n3ds
 			const int MAX_ATTEMPTS = 5;					// Without getting any further
 
 			thread_local CURL* gHandle = nullptr;		// Reused, so the next request to the same server can skip the TLS handshake (slow on the 3DS)
+			thread_local uint32_t gGeneration = 0;		// The sockets service may have been restarted since then
 
 			struct Transfer
 			{
@@ -88,6 +90,8 @@ namespace n3ds
 					if (transfer.mProgress->mCancel)
 						return 1;		// Aborts the transfer
 				}
+				if (Sockets::isClosingWanted())
+					return 1;
 				return 0;
 			}
 
@@ -110,6 +114,14 @@ namespace n3ds
 			{
 				return (code == CURLE_PARTIAL_FILE || code == CURLE_RECV_ERROR || code == CURLE_SEND_ERROR || code == CURLE_GOT_NOTHING || code == CURLE_OPERATION_TIMEDOUT ||
 						code == CURLE_COULDNT_CONNECT || code == CURLE_COULDNT_RESOLVE_HOST || code == CURLE_SSL_CONNECT_ERROR || code == CURLE_HTTP2 || code == CURLE_HTTP2_STREAM);
+			}
+
+			// Its connections are gone together with the service that they belonged to. Closing them in a polite way would be a crash
+			void forgetOldHandle()
+			{
+				if (gGeneration != Sockets::getGeneration())
+					gHandle = nullptr;
+				gGeneration = Sockets::getGeneration();
 			}
 
 			CURL* getHandle()
@@ -136,6 +148,13 @@ namespace n3ds
 			Result perform(const std::string& url, Transfer& transfer, CURLcode* outCode = nullptr)
 			{
 				Result result;
+				Sockets::Use use;		// Until it's done, the sockets service can't end
+				if (!use.isValid())
+				{
+					result.mError = "Not connected to the Internet.";
+					return result;
+				}
+				forgetOldHandle();
 				CURL* curl = getHandle();
 				if (nullptr == curl)
 				{
@@ -317,11 +336,14 @@ namespace n3ds
 
 		void closeConnections()
 		{
-			if (nullptr != gHandle)
-			{
+			if (nullptr == gHandle)
+				return;
+			Sockets::Use use(true);
+			if (use.isValid())
+				forgetOldHandle();
+			if (use.isValid() && nullptr != gHandle)
 				curl_easy_cleanup(gHandle);
-				gHandle = nullptr;
-			}
+			gHandle = nullptr;
 		}
 
 		std::string urlEncode(const std::string& text)

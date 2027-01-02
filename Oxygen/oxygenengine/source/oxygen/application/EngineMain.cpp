@@ -35,6 +35,7 @@
 #include "oxygen/platform/3ds/N3DSBugReport.h"
 #include "oxygen/platform/3ds/N3DSOnline.h"
 #include "oxygen/platform/3ds/N3DSUpdater.h"
+#include "oxygen/platform/3ds/N3DSModServer.h"
 #include "oxygen/platform/3ds/N3DSNearby.h"
 #include "oxygen/platform/3ds/N3DSRace.h"
 #include "oxygen/platform/3ds/N3DSSpyNet.h"
@@ -466,6 +467,7 @@ void EngineMain::run()
 	n3ds::online::stop();
 	n3ds::bugreport::stop();
 	n3ds::updater::stop();
+	n3ds::modserver::stop();				// The page for a phone or a PC, if it was open
 	n3ds::notificationlight::off();			// In case it's still glowing
 	n3ds::exitguard::step("finishing a mod's installation");
 	n3ds::gamebanana::finishUnpacking();
@@ -485,7 +487,8 @@ void EngineMain::run()
 		{
 			n3ds::exitguard::step("network");
 			mInternal.mEngineServerClient.shutdownClient();
-			Sockets::shutdownSockets();
+			if (!Sockets::waitAndShutdown(1500))		// It would crash then. The system cleans up after the game anyway
+				RMX_LOG_INFO("Network: still in use, left open");
 		}
 	#if defined(N3DS_GPU_PRESENT)
 		n3ds::exitguard::step("GPU presenter");

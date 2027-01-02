@@ -98,8 +98,10 @@ Application::~Application()
 
 #if defined(PLATFORM_3DS)
 	n3ds::exitguard::step("network service (sockets)");
-#endif
+	Sockets::waitAndShutdown(1500);
+#else
 	Sockets::shutdownSockets();
+#endif
 
 #if defined(PLATFORM_3DS)
 	n3ds::exitguard::step("application members");

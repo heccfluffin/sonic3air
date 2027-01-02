@@ -44,6 +44,10 @@
 #if defined(__3DS__)
 	#include <malloc.h>
 	#include <stdint.h>
+	#include <atomic>
+	#include <chrono>
+	#include <mutex>
+	#include <thread>
 
 	// From libctru's <3ds/services/soc.h> (not included here, to keep libctru's type names out of this file)
 	extern "C" int32_t socInit(uint32_t* context_addr, uint32_t context_size);
@@ -52,6 +56,16 @@
 	namespace
 	{
 		uint32_t* gSocBuffer = nullptr;
+
+		std::mutex gUseMutex;
+		int gNumUses = 0;
+		std::atomic<uint32_t> gGeneration(0);
+		std::atomic<uint32_t> gClosingWantedUntil(0);		// In milliseconds; 0 if nobody wants to
+
+		uint32_t getMilliseconds()
+		{
+			return (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() | 1;
+		}
 	}
 #endif
 
@@ -115,6 +129,9 @@ void Sockets::startupSockets()
 		RMX_LOG_WARNING("3DS socket service could not be started, online features are unavailable");
 		return;
 	}
+	std::lock_guard<std::mutex> lock(gUseMutex);
+	++gGeneration;
+	gClosingWantedUntil = 0;
 #endif
 	mIsInitialized = true;
 }
@@ -127,12 +144,62 @@ void Sockets::shutdownSockets()
 #ifdef _WIN32
 	::WSACleanup();
 #elif defined(__3DS__)
+	{
+		std::lock_guard<std::mutex> lock(gUseMutex);
+		if (gNumUses > 0)
+		{
+			// Not now. Whoever wants this tries again until it works, and whoever is in the way hears about it
+			gClosingWantedUntil = (getMilliseconds() + 500) | 1;
+			return;
+		}
+		mIsInitialized = false;
+		gClosingWantedUntil = 0;
+	}
 	socExit();
 	free(gSocBuffer);
 	gSocBuffer = nullptr;
 #endif
 	mIsInitialized = false;
 }
+
+#if defined(__3DS__)
+Sockets::Use::Use(bool evenIfClosing)
+{
+	std::lock_guard<std::mutex> lock(gUseMutex);
+	mIsValid = mIsInitialized && (evenIfClosing || !isClosingWanted());
+	gNumUses += mIsValid ? 1 : 0;
+}
+
+Sockets::Use::~Use()
+{
+	std::lock_guard<std::mutex> lock(gUseMutex);
+	gNumUses -= mIsValid ? 1 : 0;
+}
+
+bool Sockets::isClosingWanted()
+{
+	const uint32_t until = gClosingWantedUntil;
+	return (until != 0 && (int32_t)(until - getMilliseconds()) > 0);
+}
+
+bool Sockets::waitAndShutdown(int milliseconds)
+{
+	for (int waited = 0; mIsInitialized; waited += 10)
+	{
+		shutdownSockets();
+		if (mIsInitialized && waited >= milliseconds)
+			return false;
+		if (mIsInitialized)
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+	return true;
+}
+
+uint32_t Sockets::getGeneration()
+{
+	return gGeneration;
+}
+#endif
 
 bool Sockets::resolveToIP(const std::string& hostName, std::string& outIP, bool useIPv6)
 {

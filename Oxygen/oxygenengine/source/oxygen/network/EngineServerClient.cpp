@@ -14,6 +14,7 @@
 
 #if defined(PLATFORM_3DS)
 	#include "oxygen/platform/3ds/N3DSGameBanana.h"
+	#include "oxygen/platform/3ds/N3DSInternet.h"
 	#include "oxygen/platform/3ds/N3DSOnline.h"
 #endif
 
@@ -105,7 +106,8 @@ void EngineServerClient::releaseNetwork()
 	mUDPSocket.close();
 	Sockets::shutdownSockets();
 	mConnectionState = ConnectionState::NOT_CONNECTED;
-	RMX_LOG_INFO("Network: closed, for local wireless");
+	if (!Sockets::isInitialized())		// Else a download or so is still about to end: it's tried again in the next round
+		RMX_LOG_INFO("Network: closed, for local wireless");
 }
 
 void EngineServerClient::renewNetwork()
@@ -113,7 +115,10 @@ void EngineServerClient::renewNetwork()
 	n3ds::online::interrupt();
 	n3ds::gamebanana::setPaused(true);
 	releaseNetwork();
-	Sockets::startupSockets();
+	if (Sockets::isInitialized())
+		n3ds::internet::askForNewSockets();		// Something is still about to end
+	else
+		Sockets::startupSockets();
 	n3ds::gamebanana::setPaused(false);
 }
 #endif

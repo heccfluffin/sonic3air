@@ -123,6 +123,11 @@ namespace n3ds
 		{
 			return gNeedsNewSockets.exchange(false);
 		}
+
+		void askForNewSockets()
+		{
+			gNeedsNewSockets = true;
+		}
 	}
 }
 

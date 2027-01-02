@@ -12,6 +12,7 @@
 
 #include "oxygen/platform/3ds/N3DSModServer.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
+#include "oxygen_netcore/network/Sockets.h"
 
 #include <3ds.h>
 #include <algorithm>
@@ -1327,7 +1328,8 @@ update();
 
 			void threadFunc(void*)
 			{
-				while (!gStopRequested)
+				Sockets::Use use;			// Otherwise the service could end while this one waits for visitors, and that's a crash
+				while (!gStopRequested && use.isValid())
 				{
 					pollfd fd = { gListenSocket, POLLIN, 0 };
 					if (poll(&fd, 1, 200) <= 0)

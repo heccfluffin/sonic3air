@@ -8,6 +8,8 @@
 - FIXED: text cut off at the top and bottom of the screen in Eggspionage, Hide and Seek and behind a certain door. These modes now fill the whole top screen, without black bars. Found by heccfluffin
 - FIXED: the game could stand still for a second when it opened the main menu, for example after START in the intro. It looked through the SD card too often. From the very first bug report!
 - MEAN MELON MACHINE: HOME or POWER in the middle of a game now saves your tank first, so it's still there next time. Closing the game was made safer, too
+- FIXED: closing the game with HOME or POWER could crash it if the page for your phone or PC (photos, mods) or another download was still open. Now everything that uses the network finishes first. Found by heccfluffin
+- SMOOTHER: what the 3DS menu's tabs need is now read while the game starts, so opening CHALLENGE, MODES or the Sonic Gear for the first time stutters less
 - REPORT A BUG: if your 3DS saved a crash file within the last days (Luma3DS does that), a report now carries the few lines of it that help to find the crash
 
 ## b180 | Jan 2, 2027

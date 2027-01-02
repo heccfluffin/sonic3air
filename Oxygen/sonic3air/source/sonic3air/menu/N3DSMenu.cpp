@@ -54,6 +54,7 @@
 #include "oxygen/platform/3ds/N3DSChaos.h"
 #include "oxygen/platform/3ds/N3DSRingBank.h"
 #include "oxygen/platform/3ds/N3DSGoalHunt.h"
+#include "oxygen/platform/3ds/N3DSPassersby.h"
 #include "oxygen/platform/3ds/N3DSRingRush.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
 #include "oxygen/platform/3ds/N3DSFriends.h"
@@ -1207,7 +1208,11 @@ void N3DSMenu::preload()
 	n3ds::melon::getRecord();
 	n3ds::machine::get();
 	n3ds::quiz::get();
+	n3ds::zonehunt::getRecord();
+	n3ds::goalhunt::getRecord();
+	n3ds::passersby::get();
 	n3ds::chaosicons::preload(n3ds::chaos::get());
+	createRobotnik();			// Needs the ROM, which is loaded long before this
 
 	const uint32 ms = (uint32)((svcGetSystemTick() - startTicks) * 1000 / SYSCLOCK_ARM11);
 	if (ms >= 30)
