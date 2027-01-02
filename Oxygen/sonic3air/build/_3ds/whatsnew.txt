@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Jan 2, 2027
+## b183 | Jan 2, 2027
 - FIXED: in the Act Machine's water acts (Ice Cap and Carnival Night), jumps hardly got off the ground where the water was ankle-deep, so nobody could get over the spikes there. The water now never stands at that depth on level ground. Found by heccfluffin, with REPORT A BUG
 - FIXED: many small stutters while the PHOTOS or REPORT A BUG page was still open on the bottom screen, or while mods were downloading. The network part of the port made the game wait for it. Also from a report!
 - FIXED: some visiting badniks (Spikers above all) hid behind the rock walls of the Act Machine's Lava Reef, so they could hurt you without being seen. From a report, too
