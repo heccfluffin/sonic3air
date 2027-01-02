@@ -328,6 +328,22 @@ namespace n3ds
 				}
 			}
 
+			// Flying Battery's spinning drums take a good spin dash to get up in there. Here there may be no other way, and not everybody has got one: so whoever keeps on
+			// pressing a direction isn't slower than walking in there
+			void updateDrums()
+			{
+				EmulatorInterface& emulatorInterface = emu();
+				const uint8 angle = emulatorInterface.readMemory8(0xffffb026);
+				if ((emulatorInterface.readMemory8(0xffffb02e) & 0x42) != 0x42 || (emulatorInterface.readMemory8(0xffffb02a) & 0x08) == 0 || emulatorInterface.readMemory8(0xffffb005) != 0x02)
+					return;
+				if ((angle != 0xc0 && angle != 0x40) || (emulatorInterface.readMemory8(0xfffff604) & 0x0d) == 0)
+					return;
+				const int direction = (angle == 0xc0) ? 1 : -1;
+				const int speed = (int)(int16)emulatorInterface.readMemory16(0xffffb01c) * direction;		// Upwards
+				if (speed < 0x300)
+					emulatorInterface.writeMemory16(0xffffb01c, (uint16)(int16)(std::min(speed + 0x60, 0x300) * direction));
+			}
+
 			// Marble Garden's rising blocks: they stop next to the island, and go back down once nobody needs them up there
 			void updateLifts()
 			{
@@ -926,6 +942,8 @@ namespace n3ds
 				mademusic::update(gAct);
 				updateWind();
 				updateLifts();
+				if (gAct.mZone == 4)
+					updateDrums();
 			}
 			EmulatorInterface& emulatorInterface = emu();
 			uint16 right = (uint16)(gAct.getWidth() - VideoOut::instance().getScreenWidth());

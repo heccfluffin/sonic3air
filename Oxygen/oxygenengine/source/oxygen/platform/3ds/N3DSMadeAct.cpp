@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "oxygen/platform/3ds/N3DSMadeAct.h"
+#include "oxygen/platform/3ds/N3DSMadeRooms.h"
 #include "oxygen/platform/3ds/N3DSSnowZone.h"
 #include "oxygen/platform/3ds/N3DSTuneZone.h"
 #include "oxygen/platform/3ds/N3DSCastleZone.h"
@@ -196,7 +197,7 @@ namespace n3ds
 			const Breakable BREAKABLES[] =
 			{
 				{ 0x00, -1, 0 }, { 0x04, 0x02, 32 }, { -1, -1, 0 }, { 0x02, -1, 0 }, { 0x00, 0x02, 64 },
-				{ 0x00, 0x00, 32 }, { -1, -1, 0 }, { 0x02, -1, 0 }, { -1, -1, 0 }, { -1, -1, 0 }, { -1, -1, 0 }
+				{ 0x00, 0x00, 32 }, { -1, -1, 0 }, { 0x02, -1, 0 }, { -1, -1, 0 }, { -1, -1, 0 }, { -1, -1, 0 }, { -1, -1, 0 }
 			};
 
 			// Robotnik's own park. Everything is borrowed from Carnival Night, but he put his name on it
@@ -219,6 +220,14 @@ namespace n3ds
 				static const char* const TUNE_NAMES[16] = { "SINGING", "CHIMING", "HUMMING", "GOLDEN", "MELODIC", "SINGING", "CHIMING", "GOLDEN", "GARDEN", "ORCHARD", "BELLS", "KEYS", "HORNS", "STRINGS", "WALTZ", "CHORDS" };
 				std::copy(std::begin(TUNE_NAMES), std::end(TUNE_NAMES), std::begin(themes.back().mNames));
 				themes.push_back(themes[MARBLE_GARDEN]);			// The castle only has got one name, see below
+				themes.push_back(themes[DEATH_EGG]);				// Only for what has to be in there: it's built in a different way, see "N3DSMadeRooms"
+				themes.back().mZone = 4;
+				themes.back().mAct = 0;
+				themes.back().mFlats.clear();
+				themes.back().mSlopes.clear();
+				themes.back().mLinked.clear();
+				static const char* const SHIP_NAMES[16] = { "IRON", "STEAM", "ENGINE", "RIVET", "TURBINE", "PISTON", "ROARING", "MIDNIGHT", "BATTERY", "HANGAR", "DECK", "AIRSHIP", "BOILER", "GANGWAY", "FLEET", "ARMADA" };
+				std::copy(std::begin(SHIP_NAMES), std::end(SHIP_NAMES), std::begin(themes.back().mNames));
 				return themes;
 			}
 
@@ -382,6 +391,7 @@ namespace n3ds
 			inline bool isSnow(const Theme& theme)  { return &theme == &getThemes()[SNOW_ZONE]; }
 			inline bool isTune(const Theme& theme)  { return &theme == &getThemes()[TUNE_ZONE]; }
 			inline bool isCastle(const Theme& theme)  { return &theme == &getThemes()[CASTLE_ZONE]; }
+			inline bool isShip(const Theme& theme)  { return &theme == &getThemes()[FLYING_BATTERY]; }
 			inline int getLocals(const Theme& theme)  { return isTune(theme) ? 0 : isSnow(theme) ? 1 : isCastle(theme) ? 2 : isPark(theme) ? 3 : -1; }
 			inline bool isPainted(const Theme& theme)  { return isSnow(theme) || isTune(theme) || isCastle(theme); }
 			inline size_t getHome(const Theme& theme)  { return isPark(theme) ? (size_t)CARNIVAL_NIGHT : isSnow(theme) ? (size_t)ICE_CAP : (isTune(theme) || isCastle(theme)) ? (size_t)MARBLE_GARDEN : (size_t)(&theme - getThemes().data()); }		// Whose pieces it's made of
@@ -9109,6 +9119,8 @@ namespace n3ds
 
 		Act buildPrison(Prison prison, int themeIndex, uint32_t seed, const uint8_t* rom, size_t romSize)
 		{
+			if (themeIndex == FLYING_BATTERY)
+				themeIndex = DEATH_EGG;			// That's how halls of steel without an end look
 			const Theme& theme = getThemes()[(size_t)std::max(0, std::min(themeIndex, getNumThemes() - 1))];
 			Zone zone(rom, romSize);
 			if (!zone.load(theme))
@@ -9186,6 +9198,8 @@ namespace n3ds
 					*outProblem = std::string(text) + " at " + std::to_string(x);
 				return false;
 			};
+			if (act.mZone == 4)
+				return maderooms::isPlayable(act, outProblem);
 			if (!act.isValid() || act.mGateX < (act.mIsDuel ? 1500 : 5000) || act.mGateX > act.getWidth() - 300)
 				return fail("no gate", act.mGateX);
 			if ((int)act.mGround.size() != act.mColumns * PIECE)
@@ -9331,6 +9345,31 @@ namespace n3ds
 			Zone zone(rom, romSize);
 			if (!zone.load(theme))
 				return Act();
+			if (isShip(theme))
+			{
+				maderooms::Source source;
+				source.mRom = rom;
+				source.mRomSize = romSize;
+				source.mPieces = zone.mPieces.data();
+				source.mSolid = zone.mSolid.data();
+				for (uint32_t tries = 0; tries < 12; ++tries)
+				{
+					Act act;
+					act.mZone = theme.mZone;
+					act.mAct = theme.mAct;
+					chooseMood(act, seed);
+					act.mBackdrop = Backdrop::OWN;			// It's all inside of the ship
+					act.mWeather = Weather::NONE;
+					if ((seed >> 5) % 5 < 2)
+						act.mHue = 0;
+					if (!maderooms::build(act, seed + tries * 0x9e3779b9u, source, wishes.mHasArena) || !isPlayable(act) || !makeLayout(act, zone))
+						continue;
+					act.mSeed = seed;
+					act.mName = getName(theme, (wishes.mNameSeed != 0) ? wishes.mNameSeed : seed);
+					return act;
+				}
+				return Act();
+			}
 			Weaver weaver;
 			weaver.learn(zone, theme);
 			weaver.weigh(zone, theme);

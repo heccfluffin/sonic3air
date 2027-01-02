@@ -309,6 +309,7 @@ namespace n3ds
 		static const int SNOW_ZONE = 8;				// Frostpine: IceCap's hills, but everything on them is new. A forest, then a cave
 		static const int TUNE_ZONE = 9;				// Chimewood: the same with Marble Garden's hills. A garden made of instruments, then the inside of a music box
 		static const int CASTLE_ZONE = 10;			// Wawario's: once more on Marble Garden's hills. A courtyard by night, then his clock tower, and he's waiting at the top
+		static const int FLYING_BATTERY = 11;		// Rooms and corridors instead of hills, see "N3DSMadeRooms"
 		// Other places that borrow one of the game's acts, for the notes to friends as well
 		static const uint8_t CODE_GOLDEN_VAULT = 0xd0;
 		static const uint8_t CODE_ESCAPE_ZONE = 0xd1;

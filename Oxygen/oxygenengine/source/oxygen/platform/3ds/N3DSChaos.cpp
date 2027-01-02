@@ -208,6 +208,8 @@ namespace n3ds
 						daily.mTheme = madeact::SNOW_ZONE;
 					if (daily.mTheme == 4 && (daily.mSeed >> 20) % 2 == 0)
 						daily.mTheme = ((daily.mSeed >> 21) % 3 == 0) ? madeact::CASTLE_ZONE : madeact::TUNE_ZONE;
+					if (daily.mTheme == madeact::DEATH_EGG && (daily.mSeed >> 20) % 2 == 0)
+						daily.mTheme = madeact::FLYING_BATTERY;
 					madeact::getTheme(daily.mTheme, daily.mZone, daily.mAct);
 				}
 				if (daily.mIsDoom)

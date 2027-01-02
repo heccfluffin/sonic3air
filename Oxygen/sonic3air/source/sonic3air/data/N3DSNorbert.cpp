@@ -971,7 +971,8 @@ namespace n3ds
 				renderitems::PaletteSpriteInfo& sprite = *static_cast<renderitems::PaletteSpriteInfo*>(item);
 				if ((sprite.mAtex & 0x1e0) != 0x40 || !norbertart::isSonic(sprite.mKey))
 					return;
-				if (!inIntro && (std::abs(sprite.mPosition.x - position.x) > 16 || std::abs(((sprite.mPosition.y - position.y + 0x400) & 0x7ff) - 0x400) > 16))
+				// On steep ground, he's drawn up to 20 pixels away from his own place
+				if (!inIntro && (std::abs(sprite.mPosition.x - position.x) > 26 || std::abs(((sprite.mPosition.y - position.y + 0x400) & 0x7ff) - 0x400) > 26))
 					return;			// Somebody else. (Some acts go round and round, from top to bottom)
 				const uint64 key = (ownFrame != 0) ? norbertart::getFrameKey(ownFrame) : norbertart::getKey(sprite.mKey);
 				const SpriteCollection::Item* picture = (key != 0) ? SpriteCollection::instance().getSprite(key) : nullptr;
