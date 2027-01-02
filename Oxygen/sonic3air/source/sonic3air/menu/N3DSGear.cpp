@@ -877,7 +877,7 @@ namespace n3ds
 					OPEN_CODES, OPEN_KEYPAD, CONTACT, KEY, DELETE_KEY, ENTER,				// Friend codes
 					HANG_UP, JOB,																// Robotnik's phone
 					WHO, SURPRISE_SWAP, GOLDEN_SWAP, CLOSE_SWAP,							// The Switcheroo
-					OPEN_REPORT, PREVIOUS_PHOTO, NEXT_PHOTO, REPORT_TEXT, WITH_CLIP, WITH_LOG, SEND_REPORT, SEND_AGAIN	// Bug reports
+					OPEN_REPORT, PREVIOUS_PHOTO, NEXT_PHOTO, REPORT_TEXT, WITH_CLIP, WITH_LOG, SEND_REPORT, SEND_AGAIN, DELETE_SENT_PHOTO, KEEP_SENT_PHOTO	// Bug reports
 				};
 				// Choosing what somebody turns into
 				struct Swap
@@ -1456,6 +1456,12 @@ namespace n3ds
 						case View::REPORT:
 						{
 							const bool hasWaiting = (bugreport::getPage().mNumWaiting > 0);
+							if (bugreport::isAskingAboutPhoto())
+							{
+								addButton(Action::DELETE_SENT_PHOTO, 0, SEND_REPORT_RECT);
+								addButton(Action::KEEP_SENT_PHOTO, 0, SEND_AGAIN_RECT);
+								break;
+							}
 							addButton(Action::SEND_REPORT, 0, hasWaiting ? SEND_REPORT_RECT : REPORT_RECT);
 							if (hasWaiting)
 								addButton(Action::SEND_AGAIN, 0, SEND_AGAIN_RECT);
@@ -2290,6 +2296,13 @@ namespace n3ds
 
 						case Action::SEND_REPORT:
 							sendReport();
+							break;
+
+						case Action::DELETE_SENT_PHOTO:
+						case Action::KEEP_SENT_PHOTO:
+							bugreport::answerAboutPhoto(button.mAction == Action::DELETE_SENT_PHOTO);
+							gearsounds::play((button.mAction == Action::DELETE_SENT_PHOTO) ? Sound::POWER_OFF : Sound::TAP);
+							mEverything = true;
 							break;
 
 						case Action::SEND_AGAIN:
@@ -3732,7 +3745,9 @@ namespace n3ds
 
 					const int percent = (int)(bugreport::getProgress() * 100.0f);
 					std::string status = (state == bugreport::State::PACKING) ? std::string("Packing it up...") : (state == bugreport::State::SENDING) ? ("On its way... " + std::to_string(percent) + "%") : bugreport::getMessage();
-					if (bugreport::isKept())
+					if (bugreport::isAskingAboutPhoto())
+						status = "It's through, thank you! Delete the photo from the SD card?";
+					else if (bugreport::isKept())
 						status += " It's kept for later.";
 					else if (status.empty())
 						status = (photoshare::getState() == photoshare::State::IN_USE) ? "The wireless is busy. Come back after the round!" : (page.mNumWaiting > 0) ? "There's one that didn't get through yet." : "Nothing is sent before you press SEND.";
@@ -3741,7 +3756,18 @@ namespace n3ds
 					const bool hasWaiting = (page.mNumWaiting > 0);
 					const bool pressed = isPressed(Action::SEND_REPORT);
 					const bool isReady = !isBusy && !mReportText.empty();
-					if (begin(BOTTOM, REPORT_RECT, (uint64)percent * 100 + (uint64)page.mNumWaiting * 100000 + (isBusy ? 1 : 0) + (isReady ? 2 : 0) + (pressed ? 4 : 0) + (isPressed(Action::SEND_AGAIN) ? 8 : 0)))
+					if (bugreport::isAskingAboutPhoto())
+					{
+						const bool deletePressed = isPressed(Action::DELETE_SENT_PHOTO), keepPressed = isPressed(Action::KEEP_SENT_PHOTO);
+						if (begin(BOTTOM, REPORT_RECT, 0x5e470000 + (deletePressed ? 1 : 0) + (keepPressed ? 2 : 0)))
+						{
+							mDraw.drawPanel(SEND_REPORT_RECT, REPORT_COLOR, deletePressed ? 256 : 110, 8);
+							mDraw.drawText(global::mOxyfontRegular, Recti(SEND_REPORT_RECT.x, SEND_REPORT_RECT.y + (deletePressed ? 7 : 6), SEND_REPORT_RECT.width, 18), "DELETE PHOTO", 5, rgb(0xffffff));
+							mDraw.drawPanel(SEND_AGAIN_RECT, GOLD_COLOR, keepPressed ? 256 : 70, 8);
+							mDraw.drawText(global::mOxyfontRegular, Recti(SEND_AGAIN_RECT.x, SEND_AGAIN_RECT.y + (keepPressed ? 7 : 6), SEND_AGAIN_RECT.width, 18), "KEEP", 5, rgb(0xffffff));
+						}
+					}
+					else if (begin(BOTTOM, REPORT_RECT, (uint64)percent * 100 + (uint64)page.mNumWaiting * 100000 + (isBusy ? 1 : 0) + (isReady ? 2 : 0) + (pressed ? 4 : 0) + (isPressed(Action::SEND_AGAIN) ? 8 : 0)))
 					{
 						const Recti& rect = hasWaiting ? SEND_REPORT_RECT : REPORT_RECT;
 						mDraw.drawPanel(rect, REPORT_COLOR, pressed ? 256 : isReady ? 110 : 20, 8);

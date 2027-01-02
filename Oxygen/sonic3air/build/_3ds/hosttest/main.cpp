@@ -720,6 +720,10 @@ void check(bool condition, const std::string& what)
 			sendWaiting();
 			finish();
 			check(getState() == State::SENT && getPage().mNumWaiting == 0 && readFile(path).empty(), "the next time it gets through, and it's gone from the SD card: \"" + getMessage() + "\"");
+			check(isAskingAboutPhoto(), "... and asks whether the photo may go, too");
+			answerAboutPhoto(true);
+			finish();
+			check(!isAskingAboutPhoto() && getPage().mPhotos.size() == 4 && readFile(PHOTOS + "s3air_2027-01-05_12-00_both.png").empty() && readFile(PHOTOS + "s3air_2027-01-05_12-00.png").empty() && !readFile(PHOTOS + "s3air_2027-01-04_12-00.png").empty(), "... both of its pictures, and no others");
 		}
 		closePage();
 		check(getState() == State::IDLE, "closing the page ends it");

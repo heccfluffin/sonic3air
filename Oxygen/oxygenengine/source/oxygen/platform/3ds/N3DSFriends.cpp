@@ -800,9 +800,9 @@ namespace n3ds
 				return R_SUCCEEDED(srvIsServiceRegistered(&registered, service)) && registered;
 			}
 
-			void waitUnlessExit(int milliseconds)
+			void waitUnlessExit(int milliseconds, bool (*isStillWanted)() = nullptr)
 			{
-				for (; milliseconds > 0 && !gExit; milliseconds -= 50)
+				for (; milliseconds > 0 && !gExit && (nullptr == isStillWanted || isStillWanted()); milliseconds -= 50)
 					svcSleepThread(50 * 1000 * 1000);
 			}
 
@@ -857,7 +857,7 @@ namespace n3ds
 			}
 
 			// A few ways to get the wireless back from whoever has it, from gentle to firm
-			void freeWireless(int step)
+			void freeWireless(int step, bool (*isStillWanted)())
 			{
 				if (step == 0)
 				{
@@ -871,7 +871,7 @@ namespace n3ds
 					{
 						const Result result = NDMU_EnterExclusiveState(NDM_EXCLUSIVE_STATE_LOCAL_COMMUNICATIONS);
 						RMX_LOG_INFO("Wireless: asking for it, " << rmx::hexString((uint32_t)result, 8));
-						waitUnlessExit(4500);
+						waitUnlessExit(4500, isStillWanted);
 						if (R_SUCCEEDED(result))
 							NDMU_LeaveExclusiveState();
 						ndmuExit();
@@ -1080,7 +1080,12 @@ namespace n3ds
 						gRadioOn = false;
 						continue;
 					}
-					const Result result = (Result)startRadio(SHARED_MEMORY_SIZE);
+					const Result result = (Result)startRadio(SHARED_MEMORY_SIZE, []()  { return shouldBeOnAir(); });
+					if (R_FAILED(result) && !shouldBeOnAir())
+					{
+						gRadioOn = false;		// Something else needed the wireless in between, that's all
+						continue;
+					}
 					bool okay = R_SUCCEEDED(result);
 					if (okay)
 					{
@@ -1112,7 +1117,7 @@ namespace n3ds
 					}
 					gUnavailable = !okay;
 					if (!okay)
-						retryAt = getTime() + (isWirelessOff() ? 2 : 10) * 1000;		// Soon after it's switched on
+						retryAt = getTime() + (isWirelessOff() ? 2 : gPageOpen ? 10 : (10 << std::min(std::max((int)gNumRefusals - 1, 0), 4))) * 1000;		// Soon after it's switched on; less and less often if it's always refused
 					gRadioOn = false;
 				}
 				free(scanBuffer);
@@ -1639,7 +1644,7 @@ namespace n3ds
 			return gUnavailable || (gPageOpen && gBlocked);		// Nothing the player opened himself blocks it on that page: it's Ghost Sync or the like
 		}
 
-		uint32_t startRadio(uint32_t sharedMemorySize)
+		uint32_t startRadio(uint32_t sharedMemorySize, bool (*isStillWanted)())
 		{
 			// Asking for a service nobody has registered (yet) waits until someone does, so maybe forever
 			for (const char* name : { "ndm:u", "nwm::UDS" })
@@ -1658,11 +1663,14 @@ namespace n3ds
 			{
 				noteOwner();
 				QuietBackground quietBackground;
-				for (int step = 0; step < 3 && (uint32_t)result == ALREADY_IN_USE && !gExit; ++step)
+				// While it asks for the local wireless, the 3DS can't go online. So whoever wants to (an update, mods) doesn't have to wait until it's been
+				// through all of this: 8 seconds at "Going online..." with small freezes, that's how it was
+				const auto isDone = [&]()  { return gExit || (nullptr != isStillWanted && !isStillWanted()); };
+				for (int step = 0; step < 3 && (uint32_t)result == ALREADY_IN_USE && !isDone(); ++step)
 				{
-					freeWireless(step);
+					freeWireless(step, isStillWanted);
 					// It takes a moment until it's back after switching it off
-					for (int tries = 0; tries < ((step == 2) ? 30 : 5) && R_FAILED(result) && !gExit; ++tries)
+					for (int tries = 0; tries < ((step == 2) ? 30 : 5) && R_FAILED(result) && !isDone(); ++tries)
 					{
 						if (tries > 0)
 							waitUnlessExit(100);
@@ -1672,7 +1680,7 @@ namespace n3ds
 				}
 				if (R_SUCCEEDED(result))
 					++gNumRescues;
-				else
+				else if (!isDone())
 				{
 					++gNumRefusals;
 					noteOwner();		// What's left after all of that

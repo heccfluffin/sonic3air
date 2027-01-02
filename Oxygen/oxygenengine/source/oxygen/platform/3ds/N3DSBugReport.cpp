@@ -177,6 +177,7 @@ namespace n3ds
 			std::atomic<bool> gExit(false);
 			std::atomic<size_t> gSize(1);
 			std::string gServer;
+			std::string gSentPhoto;				// The one of the last report, until it's decided whether it stays
 			bool gIsKept = false;
 			std::string gDetail;				// For the log
 			std::string gMessage;				// Only while the thread isn't running, like the next two
@@ -701,6 +702,7 @@ namespace n3ds
 			gIsPageOpen = false;
 			gPage = Page();
 			++gLoading;
+			gSentPhoto.clear();
 			if (gState == State::SENT || gState == State::FAILED)
 				gState = State::IDLE;
 		}
@@ -741,6 +743,7 @@ namespace n3ds
 				return false;
 			gState = State::PACKING;
 			const std::string photo = (gPage.mIndex < (int)gPage.mPhotos.size()) ? gPage.mPhotos[(size_t)gPage.mIndex] : std::string();
+			gSentPhoto = photo;
 			const std::string infoNow = (nullptr != gDescriber) ? gDescriber() : std::string();
 			const n3ds::profile::LocalTime now = n3ds::profile::getLocalTime();
 			char name[64];
@@ -810,6 +813,7 @@ namespace n3ds
 						gMessage = "The SD card didn't take it. Is it full?";
 						gIsKept = false;
 						gState = State::FAILED;
+						gSentPhoto.clear();
 						return;
 					}
 					gPaths.assign(1, *path);
@@ -845,6 +849,43 @@ namespace n3ds
 						startThread();
 				});
 			return true;
+		}
+
+		bool isAskingAboutPhoto()
+		{
+			return (gState == State::SENT && gIsPageOpen && !gSentPhoto.empty());
+		}
+
+		void answerAboutPhoto(bool deleteIt)
+		{
+			if (!isAskingAboutPhoto())
+				return;
+			const std::string photo = gSentPhoto;
+			gSentPhoto.clear();
+			gState = State::IDLE;
+			if (!deleteIt)
+				return;
+			n3ds::filewriter::runInBackground("deleting a photo",
+				[photo]()
+				{
+					// Both of its pictures: the one with the two screens, and the one of the top screen
+					for (const modserver::Photo& other : modserver::sortPhotos(listFolder(screenshot::FOLDER, ".png")))
+					{
+						if (other.mName != photo && other.mBoth != photo)
+							continue;
+						for (const std::string& name : { other.mName, other.mBoth })
+						{
+							if (!name.empty())
+								unlink((screenshot::FOLDER + name).c_str());
+						}
+						unlink(getMomentPath(photo).c_str());
+					}
+				},
+				[]()
+				{
+					if (gIsPageOpen)
+						readPage();
+				});
 		}
 
 		void forgetResult()

@@ -107,6 +107,10 @@ namespace n3ds
 		bool sendWaiting();							// The ones that didn't get through
 		void forgetResult();						// Back to IDLE
 
+		// The clip is always deleted once it's in a report. The photo is the player's, so they get asked, until the page closes or the next report
+		bool isAskingAboutPhoto();
+		void answerAboutPhoto(bool deleteIt);
+
 		void update(bool canUseInternet);			// Main thread, each frame. Without it (local wireless), sending gets cancelled
 		bool isUsingNetwork();
 		void requestStop();
