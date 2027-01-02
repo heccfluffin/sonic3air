@@ -55,6 +55,7 @@ public:
 	uint64 prepareWawarioLandMusic();
 	uint64 prepareWawarioTaxMusic();
 	uint64 prepareKnockoutMusic();			// His title match
+	uint64 prepareWeighInMusic();			// And what comes before it
 	uint64 prepareWawarioSpecialMusic();	// Special stages while he's in there
 	uint64 prepareWawaRap(int track);
 	void setOwnSong(int number);			// One of the songs made for the Act Machine takes the place of a song that only the Competition mode has. -1: not any more

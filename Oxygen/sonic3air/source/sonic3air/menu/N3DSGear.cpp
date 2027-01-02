@@ -343,6 +343,8 @@ namespace n3ds
 				std::string mText;
 				int mFace = -1;			// Index in "gFaces", or -1 without
 				bool mIsUnlock = false;	// With a lock that opens, and a bit more time to read it
+				int mProgress = -1;		// That many of "mGoal", and the lock stays shut until it's all of them
+				int mGoal = 0;
 			};
 
 			const float POPUP_TIME = 4.0f;
@@ -440,6 +442,47 @@ namespace n3ds
 				return (gPopups.size() > 1) ? POPUP_TIME * 0.6f : POPUP_TIME;		// A bit shorter if there are more
 			}
 
+			// What has just been earned by playing. The menu tells about it, too, but that can be hours later
+			bool takePlayNews(Popup& popup, bool hasChallenges)
+			{
+				if (hasChallenges)
+				{
+					const int beaten = challenges::takeBeatenNews();
+					if (beaten >= 0)
+					{
+						const challenges::Data& data = challenges::get();
+						popup.mName = std::string("Daily challenge beaten: ") + challenges::getSlotName(beaten) + "!";
+						popup.mText = ((beaten < data.mCount) ? (challenges::describe(data.mChallenges[beaten]) + "  ") : std::string()) + "+" + std::to_string(challenges::getXpFor(beaten)) + " XP";
+						return true;
+					}
+					if (challenges::takeLevelUpNews())
+					{
+						popup.mName = "Robotnik medal: level " + std::to_string(challenges::getLevel(challenges::get().mXp)) + "!";
+						popup.mText = "A voucher for you: 3DS menu > SHOP";
+						return true;
+					}
+				}
+				switch (journal::takeArrival())
+				{
+					case journal::Arrival::POSTCARD:
+						popup.mName = "A postcard arrived!";
+						popup.mText = "3DS menu > JOURNAL";
+						return true;
+					case journal::Arrival::REWARD:
+						popup.mName = "Stamp card full: gifts for you!";
+						popup.mText = "3DS menu > JOURNAL";
+						return true;
+					case journal::Arrival::STAMP:
+						popup.mName = "New stamp for today!";
+						popup.mText = std::to_string(journal::get().mStamps) + " / " + std::to_string(journal::STAMPS_PER_CARD) + " on this card: 3DS menu > JOURNAL";
+						popup.mProgress = journal::get().mStamps;
+						popup.mGoal = journal::STAMPS_PER_CARD;
+						return true;
+					default:
+						return false;
+				}
+			}
+
 			// What's new to have or to buy, and where to find it
 			void updateUnlocks(float timeElapsed)
 			{
@@ -462,6 +505,9 @@ namespace n3ds
 				{
 					popup.mName = "New character: NORBERT!";
 					popup.mText = "3DS menu > CHALLENGE > Norbert";
+				}
+				else if (takePlayNews(popup, hasChallenges))
+				{
 				}
 				else if (unlocks::take(news))
 				{
@@ -495,6 +541,20 @@ namespace n3ds
 						case Kind::PRANK:
 							popup.mName = std::string("New prank: ") + pranks::getName((uint8)news.mValue) + ((pranks::getName((uint8)news.mValue)[0] != 0 && std::string(pranks::getName((uint8)news.mValue)).back() == '!') ? "" : "!");
 							popup.mText = "Sonic Gear > FRIENDS > a friend > PRANK";
+							break;
+						case Kind::TITLE_PROGRESS:
+						case Kind::TITLE_SAME_ZONE:
+						case Kind::TITLE_MINI_BOSS:
+							popup.mName = (news.mKind == Kind::TITLE_PROGRESS) ? ("Wawario beaten!  ???  " + std::to_string(news.mValue) + " / " + std::to_string(unlocks::TITLE_ZONES)) : std::string("Wawario beaten... again!");
+							popup.mText = (news.mKind == Kind::TITLE_MINI_BOSS) ? "For ???, beat him at the end of a zone" : (news.mKind == Kind::TITLE_SAME_ZONE) ? "For ???, he must lose in another zone" :
+										  (news.mValue == unlocks::TITLE_ZONES - 1) ? "One zone is left, one king to beat..." : "Where three zones end, he has to fall...";
+							popup.mProgress = news.mValue;
+							popup.mGoal = unlocks::TITLE_ZONES;
+							break;
+						case Kind::TITLE_OPEN:
+							popup.mName = "Three falls! The door stands open wide...";
+							popup.mText = "CHALLENGE > ???: dare to step inside?";
+							popup.mProgress = popup.mGoal = unlocks::TITLE_ZONES;
 							break;
 					}
 					if (!hasChallenges && (news.mKind == Kind::CHALLENGE || news.mKind == Kind::EMERALDS))
@@ -1524,7 +1584,7 @@ namespace n3ds
 				static std::string getLockedText(int prank)
 				{
 					if (prank == friends::SHOWN_WAWARIO_RING)
-						return "Locked: win the TITLE MATCH against Wawario, in the 3DS menu's CHALLENGE tab.";
+						return "Locked: find out who waits behind the ??? in the 3DS menu's CHALLENGE tab, and win.";
 					if (!unlocks::hasPrank(prank))
 						return std::string("Locked: win it from Wawario! Beat him as the boss of ") + unlocks::getPrankPlace(prank) + ".";
 					return "Locked: a prize of the Ring Bank, at " + formatNumber(ringbank::getPrize((uint32)ringbank::findPrize(ringbank::Prize::Kind::PRANK, prank)).mRings) + " rings.";
@@ -6034,7 +6094,8 @@ namespace n3ds
 			const bool isSpark = (popup.mFace < 0 && popup.mName == "Claude");
 			const int textX = (popup.mFace >= 0 || popup.mIsUnlock || isSpark) ? 34 : (nullptr != robotnik) ? 43 : 12;
 			const int cardWidth = std::max(global::mOxyfontSmall.getWidth(popup.mName), global::mOxyfontSmall.getWidth(popup.mText)) + textX + 16;
-			const int cardHeight = 30;
+			const bool hasBar = (popup.mGoal > 0);
+			const int cardHeight = hasBar ? 40 : 30;
 			const int x = width - cardWidth + roundToInt((1.0f - shown) * 40.0f);
 			const int y = 8;
 			for (int k = 0; k < cardHeight; ++k)
@@ -6056,7 +6117,8 @@ namespace n3ds
 			if (popup.mIsUnlock || isSpark)
 			{
 				static DrawerTexture pictures[3];
-				const int frame = isSpark ? 2 : (gPopupTime < 0.7f) ? 0 : 1;
+				const bool staysShut = (hasBar && popup.mProgress < popup.mGoal);
+				const int frame = isSpark ? 2 : (gPopupTime < 0.7f || staysShut) ? 0 : 1;
 				DrawerTexture& texture = pictures[frame];
 				if (texture.getWidth() == 0)
 				{
@@ -6068,10 +6130,28 @@ namespace n3ds
 					texture.bitmapUpdated();
 				}
 				// The lock rattles, then it jumps open. The spark just hops
-				const float since = isSpark ? gPopupTime : (gPopupTime - 0.7f);
+				const float since = isSpark ? gPopupTime : staysShut ? std::min(gPopupTime - 0.7f, 0.0f) : (gPopupTime - 0.7f);
 				const float hop = (since > 0.0f) ? std::fabs(std::sin(std::min(since * 7.0f, 6.2831853f))) * 5.0f : 0.0f;
 				const int rattle = (!isSpark && since < 0.0f) ? ((int)(gPopupTime * 24.0f) % 2 * 2 - 1) : 0;
 				drawer.drawRect(Recti(x + (isSpark ? 6 : 9) + rattle, y + (isSpark ? 4 : 6) - roundToInt(hop), texture.getWidth(), texture.getHeight()), texture, Color(1.0f, 1.0f, 1.0f, alpha));
+			}
+			if (hasBar)
+			{
+				// One part for each, and the last one fills up while one is looking
+				const int parts = popup.mGoal;
+				const int barWidth = cardWidth - textX - 16;
+				const float filled = (float)popup.mProgress - 1.0f + saturate((gPopupTime - 0.4f) / 0.5f);
+				for (int k = 0; k < parts; ++k)
+				{
+					const int left = x + textX + barWidth * k / parts, right = x + textX + barWidth * (k + 1) / parts - 2;
+					drawer.drawRect(Recti(left, y + 29, right - left, 6), Color(0.0f, 0.02f, 0.10f, alpha));
+					const int part = roundToInt((float)(right - left - 2) * saturate(filled - (float)k));
+					if (part <= 0)
+						continue;
+					const bool isNew = (k == popup.mProgress - 1 && gPopupTime < 1.5f && std::fmod(gPopupTime, 0.2f) < 0.1f);
+					drawer.drawRect(Recti(left + 1, y + 30, part, 4), isNew ? Color(1.0f, 1.0f, 1.0f, alpha) : Color(1.0f, 0.72f, 0.08f, alpha));
+					drawer.drawRect(Recti(left + 1, y + 30, part, 1), Color(1.0f, 0.95f, 0.55f, alpha));
+				}
 			}
 			if (popup.mFace >= 0)
 			{

@@ -108,6 +108,10 @@ namespace n3ds
 		// Whether a stamp was collected since this was last asked (for a message in the 3DS menu)
 		bool takeNewStampNotice();
 
+		// The same three for a notice while playing; whatever the menu has already told about isn't news anymore
+		enum class Arrival : uint8_t { NONE, STAMP, POSTCARD, REWARD };
+		Arrival takeArrival();
+
 		// Whether a postcard arrived since this was last asked (then the newest one in "mPostcards" is new)
 		bool takeNewPostcardNotice();
 

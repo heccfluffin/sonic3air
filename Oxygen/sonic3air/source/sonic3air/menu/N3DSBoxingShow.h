@@ -68,6 +68,7 @@ namespace n3ds
 			bool mIsBest = false;
 			bool mIsFirstWin = false;
 			bool mIsSongOn = false;
+			uint64 mSong = 0;
 			float mTicksLeft = 0.0f;
 			int mOverTicks = 0;
 			int mPauseTicks = 0;

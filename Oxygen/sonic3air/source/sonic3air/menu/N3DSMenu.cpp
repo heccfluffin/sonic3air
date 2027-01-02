@@ -881,7 +881,7 @@ namespace
 	bool isBoxingOpen()
 	{
 		// He only fights somebody who has beaten him in three zones
-		return n3ds::unlocks::getNumWawarioWins() >= 3 || n3ds::boxing::getRecord().mWins > 0;
+		return n3ds::unlocks::getNumWawarioWins() >= n3ds::unlocks::TITLE_ZONES || n3ds::boxing::getRecord().mWins > 0;
 	}
 
 	uint64 getBoxingPictureKey(bool isDark)
@@ -1796,7 +1796,7 @@ void N3DSMenu::rebuildTabs()
 		entries.addEntry("Mecha Sonic", CHALLENGE_MECHA);
 		if (n3ds::unlocks::knowsWawario())
 		{
-			GameMenuEntry& entry = entries.addEntry("Title Match", CHALLENGE_BOXING);
+			GameMenuEntry& entry = entries.addEntry((n3ds::boxing::getRecord().mWins > 0) ? "Title Match" : "???", CHALLENGE_BOXING);		// Who waits in there is a surprise
 			if (isBoxingOpen())
 			{
 				entry.addOption("SONIC", 0);
@@ -2735,9 +2735,14 @@ void N3DSMenu::onAccept()
 		if (data == CHALLENGE_BOXING)
 		{
 			if (isBoxingOpen())
+			{
 				startBoxing();
+			}
 			else
-				playMenuSound(0xb2);
+			{
+				playMenuSound(0x5f);
+				showMessage((n3ds::unlocks::getNumWawarioWins() >= 2) ? "... something knocked back." : (n3ds::unlocks::getNumWawarioWins() == 1) ? "... something heavy took a step." : "... no answer. Is that garlic?", false);
+			}
 			return;
 		}
 		if (data == CHALLENGE_MELON)
@@ -3884,7 +3889,7 @@ void N3DSMenu::render()
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_MECHA)
 						line = (n3ds::machine::get().mDuels > 0) ? "He's been REBUILT, hedgehog! And he remembers EVERYTHING. Hohoho!" : "Meet the BETTER Sonic! Faster, stronger, and he does what I say! Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_BOXING)
-						line = isBoxingOpen() ? "You want to BOX with HIM?! I'll call an ambulance. For MY ears, he shouts so much!" : "He only fights CHAMPIONS, he says. So not you! Hohoho!";
+						line = (n3ds::boxing::getRecord().mWins > 0) ? "You BEAT him! And he still says he only slipped. I'd keep that belt locked up!" : isBoxingOpen() ? "Oh no. You're not going in THERE, are you? I'll call an ambulance. For MY ears!" : "Who's in there? I won't say it. But he only sees CHAMPIONS. So not you! Hohoho!";
 					else if (mActiveMenu == &tab.mMenuEntries && tab.mMenuEntries[tab.mMenuEntries.mSelectedEntryIndex].mData == CHALLENGE_NORBERT)
 						line = n3ds::norbert::get().mUnlocked ? "Not HIM! He AUDITED my Death Egg! I'm STILL paying for the parking!" : "Him? NOBODY. Forget it! Don't invite him back, whatever you do!";
 					else if (n3ds::chaos::get().isHoliday())
@@ -4733,20 +4738,27 @@ void N3DSMenu::render()
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_BOXING)
 				{
 					const bool isOpen = isBoxingOpen();
-					const uint64 pictureKey = getBoxingPictureKey(!isOpen);
-					drawer.drawSprite(Vec2i(imageRect.x, imageRect.y), pictureKey, pictureKey, Color(1.0f, 1.0f, 1.0f, tabAlpha));
 					const n3ds::boxing::Record& record = n3ds::boxing::getRecord();
+					const uint64 pictureKey = getBoxingPictureKey(record.mWins == 0);		// Only his shadow until he was beaten
+					drawer.drawSprite(Vec2i(imageRect.x, imageRect.y), pictureKey, pictureKey, Color(1.0f, 1.0f, 1.0f, tabAlpha));
 					if (!isOpen)
 					{
 						status = String(0, "LOCKED  %d / 3 ZONES", n3ds::unlocks::getNumWawarioWins());
 						statusColor = Color(0.7f, 0.5f, 0.5f, tabAlpha);
-						description = "Wawario, in a boxing ring, for real. But he only fights champions: beat him as the act 2 boss of three different zones first!";
+						// A riddle: not who's in there, but how one gets in
+						static const char* const HINTS[3] =
+						{
+							"Where three zones end, he has to fall, the garlic king, so proud and tall. Till then this door will stay shut tight... and something breathes in there, all night.",
+							"One fall it heard, down in the gloom. Now something paces through the room. Two zones remain where he must lose, then it will knock. Who'll fill your shoes?",
+							"Two falls! The footsteps stop right here. It's at the door. It smells your fear. One zone is left, one king to beat, then you and it will finally meet."
+						};
+						description = HINTS[std::min(n3ds::unlocks::getNumWawarioWins(), 2)];
 					}
 					else
 					{
 						status = (record.mWins == 0) ? String("NOT WON YET") : (record.mBestTicks == 0) ? String("CHAMPION") : String(0, "BEST TIME: %d:%02d", (int)record.mBestTicks / 3600, (int)record.mBestTicks / 60 % 60);
 						statusColor = (record.mWins == 0) ? Color(1.0f, 0.85f, 0.3f, tabAlpha) : Color(0.5f, 1.0f, 0.5f, tabAlpha);
-						description = "You against Wawario, three rounds! Watch how he moves, dodge, and hit him when it goes PING. The day's first win pays a voucher!";
+						description = (record.mWins == 0) ? "The door's open. It's dark in there, something heavy walks around, and it smells of garlic. Go in, if you dare!" : "You against Wawario, three rounds! Watch how he moves, dodge, and hit him when it goes PING. The day's first win pays a voucher!";
 					}
 				}
 				else if (tabIndex == Tab::Id::CHALLENGE && entry.mData == CHALLENGE_NORBERT)
@@ -6057,7 +6069,7 @@ void N3DSMenu::renderCredits(float alpha)
 			{ "THE SONIC 1 BADNIKS WITH PARACHUTES", "T.I.S.", "Drawn as if they'd always been in Sonic 3" },
 			{ "MEAN MELON MACHINE, INSPIRED BY", "Suika Game", "By Aladdin X. An idea of celi and heccfluffin for the port" },
 			{ "GLOWMOSS DEPTHS, INSPIRED BY", "Sector 6 (NOC) of Metroid Fusion", "By Nintendo. The layout and art here are the port's own" },
-			{ "THE TITLE MATCH'S SONG, AFTER \"KNOCK YOU DOWN !!\"", "Toby Fox (Deltarune)", "Wawario's theme in it: MIDI by MrCheese_-. Arranged by Claude" }
+			{ "THE TITLE MATCH: \"GIGA SIZE\", \"KNOCK YOU DOWN !!\"", "Toby Fox (Deltarune)", "Wawario's theme in it: MIDI by MrCheese_-. Arranged by Claude" }
 		}
 	};
 	for (int k = 0; k < 6; ++k)

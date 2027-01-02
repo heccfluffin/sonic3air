@@ -543,8 +543,8 @@ color themes.
   Robotnik himself. **Left / Right** to aim, **A** to drop, **X** to kick the machine (three times per tank), **B** for a break. It's over once somebody sticks out at the
   top for three seconds. A tank you leave waits for you, and the first Robotnik of each day pays a voucher. Inspired by Suika Game (by Aladdin X), with own code,
   and everybody in the balls comes from your ROM. Saved in `savedata/3ds_melon.txt`.
-- **Title Match** (CHALLENGE tab): three rounds of boxing against Wawario. It shows up once you've met him, and opens once you've beaten him as the boss of three
-  different zones. **Left / Right** to dodge, **Down** to duck, hold **L / R** to block, **A** and **Y** (or **B**) to punch, with **Up** for his face. Hitting him right when it goes
+- **Title Match** (CHALLENGE tab, called "???" until you've won it): three rounds of boxing against Wawario. It shows up once you've met him, with a riddle on the door, and opens once you've beaten him as the boss of three
+  different zones (a toast counts them). It begins with an intro, which can only be skipped after you've seen it once. **Left / Right** to dodge, **Down** to duck, hold **L / R** to block, **A** and **Y** (or **B**) to punch, with **Up** for his face. Hitting him right when it goes
   "ping" gives a ring, and **X** turns that into a big punch. **START** for a break. After a knockout you can go on with the same round. The first win of each day pays a voucher, and
   from round 2 on he also leans aside (catch him with a quick punch on that side) and charges three quick punches (dodge away from the glowing glove, they can't be blocked), and after his bar is empty in the last round, he throws everything at once: dodge all nine, then bat the
   huge bowling ball back three times. Winning once unlocks a prank: 90 seconds in the ring for a friend (both need build 179 or newer). Saved in `savedata/3ds_boxing.txt`. The mood is inspired by Punch-Out!! (Nintendo)
@@ -765,7 +765,7 @@ For the Standalone Characters Framework, press SELECT in an act to choose the ch
   "Big Arm" from Sonic Generations (Nintendo 3DS), which names Cash Cash and Jun Senoue. The theme itself is by SEGA's sound team of Sonic 3; who of them wrote it isn't certain, Tatsuyuki Maeda and Sachio Ogawa
   are named most often. Its own notes and instruments are read from your ROM. Planned by heccfluffin and celi, written for the Mega Drive's sound by Claude ([bigarms.py](music/bigarms.py)). Thank you, all of you!
 - **The Glowmoss Depths**, a map of Eggspionage, are inspired by the mood of Sector 6 (NOC) of Metroid Fusion, by Nintendo. The layout and all of the art are this port's own, nothing has been copied. Idea by heccfluffin.
-- **The title match's song** is an arrangement of "Knock You Down !!" from Deltarune by Toby Fox, with Wawario's theme (MIDI by MrCheese_-) woven in. Arranged for the instruments of
+- **The title match's songs** are arrangements of "Giga Size" (intro) and "Knock You Down !!" (fight) from Deltarune by Toby Fox, with Wawario's theme (MIDI by MrCheese_-) woven in. Arranged for the instruments of
   Sonic 3 by Claude, as heccfluffin wished. Thank you!
 - **"Deep Sea Zone, Act 2"** is from Sonic Robo Blast 2 by Sonic Team Junior: music by Arrow and Shane Strife, mixed by CobaltBW. Arranged for the instruments of Sonic 3 by Claude. Thank you!
 - **Espio's sprites:** Geo the Fox, Deebs, Tanuke, Radth, Silverbolt, Skylights, Someoneo2040, Toadkarter, Yuski, Deekman, Akuma, Nash, Cylent Nite, Sparks, Darkshrine,

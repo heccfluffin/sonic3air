@@ -146,6 +146,7 @@ namespace n3ds
 				mHasPet = (state.mBadniks > 0);
 				mHasEmeralds = (state.mEmeralds >= chaos::EMERALD_SET);
 				mKnowsWawario = state.mKnowsWawario;
+				mTitleTold = getNumWawarioWins();
 				return false;
 			}
 
@@ -200,6 +201,25 @@ namespace n3ds
 				outNews.mValue = entry.mPrank;
 				return true;
 			}
+			const int again = mBeatenAgain;
+			mBeatenAgain = 0;
+			if (mTitleTold < getNumWawarioWins())
+			{
+				const bool wasOpen = (mTitleTold >= TITLE_ZONES);
+				mTitleTold = getNumWawarioWins();
+				if (!wasOpen && !state.mIsChampion)
+				{
+					outNews.mKind = (mTitleTold >= TITLE_ZONES) ? News::Kind::TITLE_OPEN : News::Kind::TITLE_PROGRESS;
+					outNews.mValue = std::min(mTitleTold, TITLE_ZONES);
+					return true;
+				}
+			}
+			else if (again != 0 && mTitleTold < TITLE_ZONES && !state.mIsChampion)
+			{
+				outNews.mKind = (again == 1) ? News::Kind::TITLE_SAME_ZONE : News::Kind::TITLE_MINI_BOSS;
+				outNews.mValue = mTitleTold;
+				return true;
+			}
 			// Of what's for sale, only the best: with a lot of rings at once, it would never stop otherwise
 			const uint32_t newVaults = vaults & ~(mVaults | state.mVaults);
 			mVaults |= vaults;
@@ -233,9 +253,20 @@ namespace n3ds
 		{
 			const int zone = getZoneWon(zoneAct);
 			if (zone < 0 || (mWins & (1u << zone)) != 0)
+			{
+				mBeatenAgain = (zone < 0) ? 2 : 1;
 				return false;
+			}
 			mWins |= 1u << zone;
 			return true;
+		}
+
+		int Log::getNumWawarioWins() const
+		{
+			int count = 0;
+			for (uint32_t bits = mWins; bits != 0; bits &= bits - 1)
+				++count;
+			return count;
 		}
 
 		bool Log::hasPrank(int prank) const
@@ -248,9 +279,9 @@ namespace n3ds
 		{
 			if (!mHasStarted && mSparks == 0 && mWins == 0)
 				return std::string();
-			char text[256];
-			snprintf(text, sizeof(text), "started=%d\nvaults=%u\nupgrades=%u\nprizes=%u\nmedal=%d\npet=%d\nemeralds=%d\nwawario=%d\nsparks=%u\nspark=%u\nwins=%u\ntold=%u\n", mHasStarted ? 1 : 0, (unsigned)mVaults, (unsigned)mUpgrades,
-					 (unsigned)mPrizes, mMedalLevel, mHasPet ? 1 : 0, mHasEmeralds ? 1 : 0, mKnowsWawario ? 1 : 0, (unsigned)mSparks, (unsigned)mSparkDate, (unsigned)mWins, (unsigned)mWinsTold);
+			char text[320];
+			snprintf(text, sizeof(text), "started=%d\nvaults=%u\nupgrades=%u\nprizes=%u\nmedal=%d\npet=%d\nemeralds=%d\nwawario=%d\nsparks=%u\nspark=%u\nwins=%u\ntold=%u\ntitle=%d\n", mHasStarted ? 1 : 0, (unsigned)mVaults, (unsigned)mUpgrades,
+					 (unsigned)mPrizes, mMedalLevel, mHasPet ? 1 : 0, mHasEmeralds ? 1 : 0, mKnowsWawario ? 1 : 0, (unsigned)mSparks, (unsigned)mSparkDate, (unsigned)mWins, (unsigned)mWinsTold, mTitleTold);
 			return text;
 		}
 
@@ -275,6 +306,7 @@ namespace n3ds
 			mSparkDate = read("spark");
 			mWins = read("wins");
 			mWinsTold = read("told");
+			mTitleTold = (int)read("title");
 		}
 
 
@@ -293,6 +325,7 @@ namespace n3ds
 			state.mBadniks = badniks::get().getNumKinds();
 			state.mEmeralds = chaos::get().mEmeralds;
 			state.mKnowsWawario = knowsWawario();
+			state.mIsChampion = (boxing::getRecord().mWins > 0);
 
 			const std::string before = gLog.toText();
 			const bool result = gLog.take(state, outNews);
@@ -333,10 +366,7 @@ namespace n3ds
 		int getNumWawarioWins()
 		{
 			load();
-			int count = 0;
-			for (uint32_t bits = gLog.getWawarioWins(); bits != 0; bits &= bits - 1)
-				++count;
-			return count;
+			return gLog.getNumWawarioWins();
 		}
 
 		bool hasPrank(int prank)

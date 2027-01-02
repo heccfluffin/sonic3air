@@ -42,6 +42,12 @@ namespace n3ds
 			bool wantsStop() const								{ return mStop > 0 || (mZoom > 0 && (mClock & 1) != 0); }	// A hard hit: everything stands still for a moment, or takes longer
 			inline float getFlash() const						{ return mFlash; }
 
+			static bool isIntro(const Match& match);			// The long way to the first bell
+			static int getIntroSound(int ticks);				// What can be heard then, 0 for nothing
+			static const int NUM_SPEECHES = 3;
+			inline void askForPatience()						{ mPatience = 100; }		// Somebody wants to skip it, but can't yet
+			inline void setSpeech(int speech)					{ mSpeech = speech % NUM_SPEECHES; }
+
 			static bool paintPortrait(uint32_t* pixels, int width, int height, bool isDark);	// For the menu, half as large
 
 		private:
@@ -90,8 +96,36 @@ namespace n3ds
 			void paintBoxer(const Match& match, uint32_t* pixels);
 			void paintPlayer(const Match& match, uint32_t* pixels);
 			void paintParticles(uint32_t* pixels);
+			void paintSweat(uint32_t* pixels);
 			void paintHud(const Match& match, uint32_t* pixels);
 			void paintWords(const Match& match, uint32_t* pixels);
+			void paintFlash(uint32_t* pixels);
+
+			// See N3DSBoxingFlair.cpp
+			void impact(float x, float y, int kind, int ticks, float punch);
+			void stepFlair(const Match& match);
+			void stepWin(const Match& match);
+			void paintFocus(uint32_t* pixels, float x, float y, float inner, int count, float width, uint32_t color, int amount);
+			void paintImpact(uint32_t* pixels);
+			void paintInk(uint32_t* pixels);
+			bool isInk() const  { return (mImpact > 0 && mImpactKind == 3 && mImpactAge < 9); }
+			void makeBall();
+			void drawBall(uint32_t* pixels, float x, float y, float radius, bool isRed, uint32_t tint, int amount);
+			void paintPunch(uint32_t* pixels);
+			void paintCracks(uint32_t* pixels, int shakeX, int shakeY);
+			void paintBanner(uint32_t* pixels, int y, int half, int ticks, const uint32_t* rgb);
+			void paintCutIn(uint32_t* pixels, int ticks);
+			void paintCombo(uint32_t* pixels);
+			void paintRays(uint32_t* pixels);
+			void paintBelt(const Match& match, uint32_t* pixels);
+
+			// See N3DSBoxingIntro.cpp
+			void makeSky();
+			void makePortraits();
+			void stepIntro(const Match& match);
+			void paintIntro(const Match& match, uint32_t* pixels);
+			void paintIntroBars(const Match& match, uint32_t* pixels);
+			void drawCaption(uint32_t* pixels, int x, int y, const char* text, uint32_t color, int letters);
 
 			void drawPic(uint32_t* pixels, int index, float x, float y, float scaleX, float scaleY, bool flip, uint32_t tint = 0, int amount = 0, bool half = false);
 			void drawSmall(uint32_t* pixels, const Small& small, float x, float y, float scaleX, float scaleY, float angle, bool flip, uint32_t tint = 0, int amount = 0);
@@ -131,6 +165,16 @@ namespace n3ds
 			bool mIsBehindHorizon = false;						// For the next sphere or ring: only what looks over the edge of the ball
 			bool mOnlyGlove = false;							// WIND: only the glove that's up
 			Small mFrames[15];									// The player, from behind; 0 and 12 are 1 and 2 without hands, 13 and 14 are 5 and 8 with all of them
+			// The sky
+			struct Star { uint16_t mX, mY; uint32_t mColor; };
+			std::vector<Star> mStars;
+			uint32_t mSkyBands[128];
+			std::vector<uint8_t> mDeathEgg;
+			uint32_t mEggColors[16];
+
+			Small mPortraits[6];								// From the front, for the intro
+			int mSpeech = 0;
+			int mPatience = 0;
 			std::vector<uint16_t> mStage;
 			std::vector<uint16_t> mGas;							// How thick the clouds are
 			uint32_t mColors[2][256];
@@ -142,6 +186,21 @@ namespace n3ds
 			float mFlash = 0.0f;
 			int mStop = 0;
 			int mZoom = 0;
+			int mImpact = 0;								// Nothing but lines around it, for that many ticks
+			int mImpactKind = 0;
+			int mImpactAge = 0;
+			float mImpactX = 200.0f, mImpactY = 120.0f;
+			float mPunch = 0.0f;							// How much closer the camera is
+			int mFocus = 0;
+			std::vector<uint32_t> mCopy;
+			std::vector<uint8_t> mBallSkin, mBallAround, mBallLight;
+			float mBallTurn = 0.0f;							// Once around is 1
+			float mBallBefore = 0.0f;
+			int mCracks = 999;								// Ticks since the floor broke
+			float mCracksX = 200.0f, mCracksY = 206.0f, mCracksSize = 100.0f;
+			int mCombo = 0, mComboTicks = 0;
+			int mEggHit = 0;								// Ticks since somebody flew into the Death Egg
+			int mClipTop = 0, mClipBottom = HEIGHT;			// For a picture in a strip
 			Look mLook;
 			float mSway = 0.0f;
 			float mPlayerX = 200.0f, mPlayerY = 234.0f;

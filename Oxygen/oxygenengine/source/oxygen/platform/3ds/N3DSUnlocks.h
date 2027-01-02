@@ -29,14 +29,17 @@ namespace n3ds
 			int mBadniks = 0;				// Kinds that were caught
 			uint32_t mEmeralds = 0;			// Won in Chaos Challenges, for a save
 			bool mKnowsWawario = false;		// Met him in Eggspionage, or beat him, and that opens a prank
+			bool mIsChampion = false;		// Won the title match
 		};
 
 		struct News
 		{
-			enum class Kind : uint8_t { VAULT, UPGRADE, CHALLENGE, PET, EMERALDS, THEME, PRANK };
+			enum class Kind : uint8_t { VAULT, UPGRADE, CHALLENGE, PET, EMERALDS, THEME, PRANK, TITLE_PROGRESS, TITLE_OPEN, TITLE_SAME_ZONE, TITLE_MINI_BOSS };
 			Kind mKind = Kind::VAULT;
-			int mValue = 0;		// Which one of them; for a challenge, its slot
+			int mValue = 0;		// Which one of them; for a challenge, its slot; on the way to the title match, in how many zones he's been beaten
 		};
+
+		static const int TITLE_ZONES = 3;	// Wawario only fights for the title against somebody who has beaten him in that many zones
 
 		class Log
 		{
@@ -51,6 +54,7 @@ namespace n3ds
 			// Wawario took over a boss, and lost. Takes zone and act, as on the title card; true if that's the first time in this zone
 			bool onWawarioBeaten(uint16_t zoneAct);
 			inline uint32_t getWawarioWins() const	{ return mWins; }	// A bit for each zone
+			int getNumWawarioWins() const;
 			bool hasPrank(int prank) const;			// Most of his pranks have to be won from him
 
 			std::string toText() const;
@@ -69,6 +73,8 @@ namespace n3ds
 			uint32_t mSparkDate = 0;
 			uint32_t mWins = 0;				// Against Wawario, in the last fight of a zone
 			uint32_t mWinsTold = 0;
+			int mTitleTold = 0;				// How many of them, on the way to the title match
+			int mBeatenAgain = 0;			// He lost, but it brings nobody closer: 1 = not in this zone again, 2 = as a mini boss. Not saved
 		};
 
 		bool take(News& outNews);			// For this player; main thread only

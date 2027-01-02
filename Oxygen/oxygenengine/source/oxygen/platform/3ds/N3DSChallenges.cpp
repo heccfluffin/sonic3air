@@ -60,6 +60,8 @@ namespace n3ds
 			uint32_t gStepDistance = 0;		// Toward the next step, in 1/256 pixels
 			int gBeatenNotice = -1;
 			bool gLevelUpNotice = false;
+			uint32_t gBeatenNews = 0;		// A bit for each slot
+			bool gLevelUpNews = false;
 			bool gDirty = false;			// Progress changed, saved now and then
 			uint64_t gNextDayCheck = 0;
 			uint64_t gNextSave = 0;
@@ -459,7 +461,7 @@ namespace n3ds
 				if (levelsGained > 0)
 				{
 					n3ds::journal::addVouchers(levelsGained);		// A Robotnik voucher for every medal level
-					gLevelUpNotice = true;
+					gLevelUpNotice = gLevelUpNews = true;
 				}
 			}
 
@@ -480,6 +482,7 @@ namespace n3ds
 					++gData.mPerfectDays;
 
 				gBeatenNotice = index;
+				gBeatenNews |= 1u << index;
 				n3ds::notificationlight::pulse(n3ds::notificationlight::Color::RED);
 				RMX_LOG_INFO("Daily challenge beaten: " << describe(challenge) << " (medal level " << getLevel(gData.mXp) << ", " << gData.mXp << " XP)");
 				save();
@@ -884,8 +887,28 @@ namespace n3ds
 		bool takeLevelUpNotice()
 		{
 			const bool notice = gLevelUpNotice;
-			gLevelUpNotice = false;
+			gLevelUpNotice = gLevelUpNews = false;
 			return notice;
+		}
+
+		int takeBeatenNews()
+		{
+			for (int k = 0; k < MAX_PER_DAY; ++k)
+			{
+				if ((gBeatenNews & (1u << k)) != 0)
+				{
+					gBeatenNews &= ~(1u << k);
+					return k;
+				}
+			}
+			return -1;
+		}
+
+		bool takeLevelUpNews()
+		{
+			const bool news = gLevelUpNews;
+			gLevelUpNews = false;
+			return news;
 		}
 
 		std::string describe(const Challenge& challenge)

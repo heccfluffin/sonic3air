@@ -139,8 +139,7 @@ namespace n3ds
 			mPressed = 0;
 			mTicksLeft = 0.0f;
 			mClock = 0;
-			startMatch(0);
-			setMusic(true);
+			startMatch(0);							// The song comes once all of the pictures are there: they go together
 		}
 
 		void Show::startMenu(int character)
@@ -159,13 +158,14 @@ namespace n3ds
 
 		void Show::startMatch(int round)
 		{
-			mMatch.start((uint32_t)svcGetSystemTick(), mIsPrank, round, !mIsPrank && getRecord().mWins == 0 && getRecord().mLosses == 0);
+			mMatch.start((uint32_t)svcGetSystemTick(), mIsPrank, round, !mIsPrank && getRecord().mWins == 0 && getRecord().mLosses == 0, mIsPrank || getRecord().mIntros > 0);
 			mIsOver = false;
 			mOverTicks = 0;
 			mLineTicks = mHintTicks = 0;
 			mLine.clear();
 			mHint = nullptr;
 			memset(mKnown, 0, sizeof(mKnown));
+			mRing->setSpeech((getRecord().mIntros == 0) ? 0 : (int)random(Ring::NUM_SPEECHES));
 		}
 
 		void Show::stop()
@@ -193,7 +193,7 @@ namespace n3ds
 			AudioOut& audioOut = AudioOut::instance();
 			if (isOn)
 			{
-				const uint64 song = audioOut.prepareKnockoutMusic();
+				const uint64 song = Ring::isIntro(mMatch) ? audioOut.prepareWeighInMusic() : audioOut.prepareKnockoutMusic();
 				if (mIsPrank)
 				{
 					if (!mIsSongOn)
@@ -206,8 +206,9 @@ namespace n3ds
 					else
 						musiclock::keepSong(song);
 				}
-				else if (!mIsSongOn)
+				else if (!mIsSongOn || mSong != song)
 					audioOut.setMenuMusic(song);
+				mSong = song;
 			}
 			else if (mIsSongOn)
 			{
@@ -464,7 +465,15 @@ namespace n3ds
 					else if (ticks == 110)
 						playSound(0x9f);
 				}
-				if (phase == Phase::ENTRANCE && mMatch.getPhaseTicks() == 78)
+				if (Ring::isIntro(mMatch))
+				{
+					const int sound = Ring::getIntroSound(mMatch.getPhaseTicks());
+					if (sound != 0)
+						playSound((uint8)sound);
+					if (mMatch.getPhaseTicks() == INTRO_TICKS - 1)
+						onIntroSeen();
+				}
+				else if (phase == Phase::ENTRANCE && mMatch.getPhaseTicks() == 78)
 				{
 					playSound(0x5f);
 					if (random(2) != 0)
@@ -472,7 +481,7 @@ namespace n3ds
 					else
 						say(HELLOS, getCount(HELLOS), 100);
 				}
-				if (phase == Phase::ENTRANCE && mMatch.getPhaseTicks() == 51)
+				else if (phase == Phase::ENTRANCE && mMatch.getPhaseTicks() == 51)
 					playSound(0x61);
 			}
 			mRing->step(mMatch);
@@ -510,6 +519,8 @@ namespace n3ds
 					if (!mRing->prepare())
 						mIsReady = true;
 				}
+				if (mIsReady)
+					setMusic(true);
 				return true;
 			}
 
@@ -559,6 +570,19 @@ namespace n3ds
 				{
 					playSound(0xad);
 					return false;
+				}
+			}
+			else if (Ring::isIntro(mMatch))
+			{
+				if (mMatch.canSkip())
+				{
+					if (pressed & (KEY_IS_START | KEY_IS_BACK | KEY_IS_B))
+						mPressed |= KEY_IS_A;			// Whatever it is, they want to get on with it
+				}
+				else if (pressed & (KEY_IS_START | KEY_IS_BACK | KEY_IS_A | KEY_IS_B | KEY_IS_X | KEY_IS_Y))
+				{
+					mRing->askForPatience();
+					playSound(0xb2);
 				}
 			}
 			else if (!mIsOver && (pressed & (KEY_IS_START | KEY_IS_BACK)))
@@ -625,7 +649,7 @@ namespace n3ds
 		{
 			const Phase phase = mMatch.getPhase();
 			const bool isNew = (mIsPrank || getRecord().mWins == 0);
-			if (isNew && !mIsPaused && ((phase == Phase::ENTRANCE && mMatch.getPhaseTicks() > 70) || (phase == Phase::ROUND && mMatch.getRound() == mMatch.getFirstRound())))
+			if (isNew && !mIsPaused && ((phase == Phase::ENTRANCE && mMatch.isShort() && mMatch.getPhaseTicks() > 70) || (phase == Phase::ROUND && mMatch.getRound() == mMatch.getFirstRound())))
 				drawControls(false);
 			if (mLineTicks > 0)
 				drawText(200 + ((mLineTicks / 3) & 1), 25, mLine.c_str(), YELLOW, 0);

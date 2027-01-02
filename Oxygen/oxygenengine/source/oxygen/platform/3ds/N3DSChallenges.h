@@ -156,6 +156,8 @@ namespace n3ds
 		// A challenge was beaten since this was last asked (for the message in the 3DS menu); -1 if not
 		int takeBeatenNotice();
 		bool takeLevelUpNotice();
+		int takeBeatenNews();				// For a notice while playing: each challenge that got beaten, one at a time, or -1
+		bool takeLevelUpNews();
 
 		// Texts
 		std::string describe(const Challenge& challenge);			// Like "Collect 50 rings in Hydrocity"

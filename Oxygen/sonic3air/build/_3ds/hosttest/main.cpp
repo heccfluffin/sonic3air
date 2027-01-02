@@ -8963,12 +8963,17 @@ static void unlockNews()
 	check(!log.hasPrank(friends::SHOWN_WAWARIO_PIN) && log.hasPrank(friends::SHOWN_NO_AIR), "so does the bowling, but not the countdown");
 	check(!log.onWawarioBeaten(0x0300) && !log.hasPrank(friends::SHOWN_WAWARIO_TAXES), "a mini boss isn't enough");
 	check(log.onWawarioBeaten(0x0301) && !log.onWawarioBeaten(0x0301) && log.hasPrank(friends::SHOWN_WAWARIO_TAXES) && !log.hasPrank(friends::PRANK_KICK), "beaten in Carnival Night, that's his taxes");
-	check(log.take(state, news) && news.mKind == Kind::PRANK && news.mValue == friends::SHOWN_WAWARIO_TAXES && !log.take(state, news), "and that's news, once");
+	check(log.take(state, news) && news.mKind == Kind::PRANK && news.mValue == friends::SHOWN_WAWARIO_TAXES, "and that's news");
+	check(log.take(state, news) && news.mKind == Kind::TITLE_PROGRESS && news.mValue == 1 && !log.take(state, news), "one of three zones on the way to the title match, told once");
+	check(!log.onWawarioBeaten(0x0301) && log.take(state, news) && news.mKind == Kind::TITLE_SAME_ZONE && news.mValue == 1 && !log.take(state, news), "the same zone again doesn't count, and that's said");
+	check(!log.onWawarioBeaten(0x0500) && log.take(state, news) && news.mKind == Kind::TITLE_MINI_BOSS && !log.take(state, news), "neither does a mini boss");
 	check(log.onWawarioBeaten(0x0001) && log.onWawarioBeaten(0x0601) && log.onWawarioBeaten(0x1700) && log.onWawarioBeaten(0xffff) && !log.onWawarioBeaten(0x0b01), "the other zones count, too");
 	check(log.onWawarioBeaten(0x0501) && log.hasPrank(friends::SHOWN_WAWARIO_PIN), "and in Ice Cap, there's bowling");
 	copy.fromText(log.toText());
 	check(copy.hasPrank(friends::PRANK_KICK) && copy.hasPrank(friends::SHOWN_WAWARIO_WINDOW) && copy.getWawarioWins() == log.getWawarioWins(), "the wins are remembered");
-	check(copy.take(state, news) && news.mValue == friends::PRANK_KICK && copy.take(state, news) && news.mValue == friends::SHOWN_WAWARIO_WINDOW && copy.take(state, news) && news.mValue == friends::SHOWN_WAWARIO_PIN && !copy.take(state, news), "three more pranks to tell about");
+	check(copy.take(state, news) && news.mValue == friends::PRANK_KICK && copy.take(state, news) && news.mValue == friends::SHOWN_WAWARIO_WINDOW && copy.take(state, news) && news.mValue == friends::SHOWN_WAWARIO_PIN, "three more pranks to tell about");
+	check(copy.take(state, news) && news.mKind == Kind::TITLE_OPEN && !copy.take(state, news), "and the title match is open");
+	check(!copy.onWawarioBeaten(0x0301) && !copy.take(state, news), "after that, nobody counts anymore");
 	copy.fromText("");
 	check(!copy.take(state, news) && !copy.take(state, news), "an empty file is a new start");
 }
@@ -9187,6 +9192,26 @@ static void boxingMatch()
 	printf("boxing: %d of 40 short ones made it to the bell by only blocking\n", bells);
 	check(over, "a short match really is short");
 
+	// What happens before the first bell: as long as its song, and the first time there's no way around it
+	for (int k = 0; k < 2; ++k)
+	{
+		boxing::Match match;
+		match.start(5, false, 0, false, k == 1);
+		std::vector<boxing::Event> events;
+		boxing::Buttons buttons;
+		int ticks = 0;
+		while (match.getPhase() == boxing::Phase::ENTRANCE && ticks < 9999)
+		{
+			buttons.mPunchLeft = (++ticks % 3 == 0);
+			match.step(buttons, events);
+		}
+		check((k == 0) ? (ticks >= boxing::INTRO_TICKS && ticks < boxing::INTRO_TICKS + 3) : (ticks > 30 && ticks < 40), "the intro takes " + std::to_string(ticks) + " ticks when somebody wants to skip it");
+	}
+	boxing::Record old;
+	check(boxing::getRecord().mIntros == 0 && old.fromText("boxing 1\nbest=3 4 5000 6 20270101\n") && old.mWins == 3 && old.mIntros == 0, "records from before the intro are still fine");
+	boxing::onIntroSeen();
+	check(boxing::getRecord().mIntros == 1, "once it's been watched it can be skipped");
+
 	// The record, the voucher, and the prank that comes with it
 	check(!unlocks::hasPrank(friends::SHOWN_WAWARIO_RING) && unlocks::getNumWawarioWins() == 0, "nobody may be sent into the ring by somebody who hasn't won there");
 	boxing::Match match;
@@ -9203,7 +9228,7 @@ static void boxingMatch()
 	check(boxing::onOver(match, isBest) && isBest && !boxing::onOver(match, isBest) && !isBest && boxing::getRecord().mWins == 2, "one voucher a day for winning");
 	check(unlocks::hasPrank(friends::SHOWN_WAWARIO_RING), "and the prank is theirs");
 	boxing::Record record;
-	check(record.fromText(boxing::getRecord().toText()) && record.mWins == 2 && record.mBestTicks == match.getTicks() && record.mPaidOn == boxing::getRecord().mPaidOn, "all of it gets saved");
+	check(record.fromText(boxing::getRecord().toText()) && record.mWins == 2 && record.mBestTicks == match.getTicks() && record.mPaidOn == boxing::getRecord().mPaidOn && record.mIntros == 1, "all of it gets saved");
 	unlocks::onWawarioBeaten(0x0001);
 	unlocks::onWawarioBeaten(0x0001);
 	unlocks::onWawarioBeaten(0x0301);

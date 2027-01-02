@@ -3,17 +3,12 @@
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
 ## next | Jan 2, 2027
-- NEW: the TITLE MATCH, in the CHALLENGE tab! Somebody with a mustache has won a belt (from himself), and he wants to box. Three rounds, and each one is faster, louder and smellier than the last. A wish by heccfluffin
-- TITLE MATCH: everything he does can be seen coming! Dodge LEFT or RIGHT, DUCK, or block with L / R. Hit him the moment it goes PING: that's a ring, and with a ring X is a really big punch
-- TITLE MATCH: never the same fight twice! Each round he's in a different mood, with one move he just can't stop doing. Listen to what he says at the start
-- TITLE MATCH: from round 2 on he leans out of the way, too. He went left? Then that's where the next punch goes, quickly
-- TITLE MATCH: from round 2 on he also charges his gloves, and then punches two or three times in a row (and in the last round a bowling ball may be next). The glove that glows is the one that comes, so dodge the other way, no blocking that one. After the last one he's wide open
-- TITLE MATCH: keep hitting his gloves, and he'll hit back. The moment he does is a good one to get out of the way
-- TITLE MATCH: bar empty? That makes him REALLY angry, and his feet pump it up again for the next round. And at the very end he throws everything he has. All of it. Dodge every single one, then look up, and send that thing back
-- TITLE MATCH: play as Sonic, Tails or Knuckles (who says he needs no boxing gloves, and who would argue). Lost? Go on with the same round. The day's first win pays a voucher
-- TITLE MATCH: he only fights champions, so beat him as the boss of three different zones first. Haven't met him yet? Then you won't see it. Forget that you've read this
-- TITLE MATCH: with its own song, a Sonic 3 style arrangement of "Knock You Down !!" from Deltarune (by Toby Fox), with his own theme (MIDI by MrCheese_-) fighting its way in
-- NEW PRANK: win the title match, and you can send a friend in there. 90 seconds in the ring, no pausing. Whoever's still standing at the bell gets rings, whoever wins gets more
+- NEW: "???", in the CHALLENGE tab. It's a door. It's locked. There's a riddle on it, and something behind it is breathing. Haven't got a door there? Then you haven't met a certain somebody yet, so forget that you've read this. An idea by heccfluffin
+- ???: we won't say what's in there. Only this: three rounds, everything that comes at you can be seen coming, and it's never the same twice. Bring quick feet. The day's first win pays a voucher
+- ???: with two songs, Sonic 3 style arrangements of "Giga Size" and "Knock You Down !!" from Deltarune (by Toby Fox), with somebody else's theme (MIDI by MrCheese_-) fighting its way in
+- NEW PRANK: get through that door, win, and then a friend can go in there too. Whether they want to or not
+- NEW TOASTS: news now pops up while you're playing a zone, not just in the menu! A beaten daily challenge with its XP, a new medal level, the day's stamp, a full stamp card, a new postcard... (they belong to the Sonic Gear, so that has to be switched on)
+- NEW TOAST: beaten Wawario? Now it says how many zones are still missing until something opens, and why it didn't count if it didn't
 - FIXED: recorded songs, like celi's or the ones from mods, now speed up with the speed shoes too. Same pitch, just faster, as the game's own songs do. Found by celi
 - CHANGED: Wawario's bowling balls are just bowling balls now
 

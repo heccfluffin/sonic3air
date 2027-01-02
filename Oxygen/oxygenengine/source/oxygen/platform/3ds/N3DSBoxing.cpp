@@ -130,9 +130,10 @@ namespace n3ds
 			mEvents->push_back(event);
 		}
 
-		void Match::start(uint32_t seed, bool isShort, int round, bool isLesson)
+		void Match::start(uint32_t seed, bool isShort, int round, bool isLesson, bool canSkip)
 		{
 			*this = Match();
+			mCanSkip = canSkip;
 			mRandom = (seed * 2654435761u) | 1;
 			mIsShort = isShort;
 			mIsLesson = isLesson;
@@ -899,7 +900,7 @@ namespace n3ds
 			switch (mPhase)
 			{
 				case Phase::ENTRANCE:
-					if (mPhaseTicks >= (mIsShort ? 100 : 210) || (isPunching && mPhaseTicks > 30))
+					if (mPhaseTicks >= (mIsShort ? 100 : INTRO_TICKS) || (isPunching && mCanSkip && mPhaseTicks > 30))
 						setPhase(Phase::ROUND);
 					break;
 
@@ -1042,7 +1043,7 @@ namespace n3ds
 					break;
 
 				case Phase::KNOCKOUT:
-					if (mPhaseTicks >= 230)
+					if (mPhaseTicks >= KNOCKOUT_TICKS)
 					{
 						add(Event::Type::WON);
 						setPhase(Phase::WON);
@@ -1167,7 +1168,7 @@ namespace n3ds
 		std::string Record::toText() const
 		{
 			char buffer[128];
-			snprintf(buffer, sizeof(buffer), "%s\nbest=%d %d %d %d %u\n", FIRST_LINE, mWins, mLosses, mBestTicks, mFewestHits, (unsigned int)mPaidOn);
+			snprintf(buffer, sizeof(buffer), "%s\nbest=%d %d %d %d %u\nintros=%d\n", FIRST_LINE, mWins, mLosses, mBestTicks, mFewestHits, (unsigned int)mPaidOn, mIntros);
 			return buffer;
 		}
 
@@ -1187,6 +1188,10 @@ namespace n3ds
 			mBestTicks = std::max(record.mBestTicks, 0);
 			mFewestHits = std::max(record.mFewestHits, -1);
 			mPaidOn = (uint32_t)paidOn;
+			const size_t intros = text.find("intros=");
+			if (intros == std::string::npos || sscanf(text.c_str() + intros, "intros=%d", &record.mIntros) != 1)
+				record.mIntros = 0;
+			mIntros = std::max(record.mIntros, 0);
 			return true;
 		}
 
@@ -1233,6 +1238,13 @@ namespace n3ds
 		{
 			load();
 			return gRecord;
+		}
+
+		void onIntroSeen()
+		{
+			load();
+			++gRecord.mIntros;
+			save();
 		}
 
 		bool onOver(const Match& match, bool& outIsBest)

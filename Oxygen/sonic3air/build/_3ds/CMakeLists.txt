@@ -206,6 +206,8 @@ dkp_add_embedded_binary_library(s3air_3ds_wawatax_song_data ${CMAKE_CURRENT_SOUR
 target_link_libraries(oxygen s3air_3ds_wawatax_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_knockout_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/knockout.smps)
 target_link_libraries(oxygen s3air_3ds_knockout_song_data)
+dkp_add_embedded_binary_library(s3air_3ds_weighin_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/weighin.smps)
+target_link_libraries(oxygen s3air_3ds_weighin_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_deepsea_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/deepsea.smps)
 target_link_libraries(oxygen s3air_3ds_deepsea_song_data)
 dkp_add_embedded_binary_library(s3air_3ds_bigarms_song_data ${CMAKE_CURRENT_SOURCE_DIR}/music/bigarms.smps)

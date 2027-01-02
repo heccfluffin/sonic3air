@@ -11,6 +11,7 @@
 #if defined(PLATFORM_3DS)
 
 #include "sonic3air/menu/N3DSBoxingRing.h"
+#include "sonic3air/menu/N3DSBoxingPaint.h"
 
 #include "oxygen/platform/3ds/N3DSPixelFont.h"
 
@@ -58,20 +59,6 @@ namespace n3ds
 			const uint32_t GAS[7] = { 0x113300, 0x336600, 0x558800, 0x88bb00, 0xbbdd22, 0xeeff66, 0xffffcc };		// From its edge to where it's thickest
 			const uint32_t STEAM[7] = { 0x6677aa, 0x99aadd, 0xbbccee, 0xddeeff, 0xeeffff, 0xffffff, 0xffffff };
 			const uint32_t DUST[7] = { 0x443355, 0x776688, 0x9988aa, 0xbbaacc, 0xddccdd, 0xeeeeff, 0xffffff };
-
-			inline uint32_t toPixel(uint32_t rgb)	{ return 0xff000000u | ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff); }
-			inline float limit(float value, float low, float high)  { return std::max(low, std::min(value, high)); }
-			inline float ease(float t)				{ t = limit(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
-			inline float mix(float a, float b, float t)  { return a + (b - a) * limit(t, 0.0f, 1.0f); }
-			inline int toInt(float value)			{ return (int)std::floor(value + 0.5f); }
-
-			// "amount" from 0 to 256
-			inline uint32_t mixPixel(uint32_t pixel, uint32_t other, int amount)
-			{
-				const uint32_t rb = (((pixel & 0xff00ff) * (256 - amount) + (other & 0xff00ff) * amount) >> 8) & 0xff00ff;
-				const uint32_t g = (((pixel & 0xff00) * (256 - amount) + (other & 0xff00) * amount) >> 8) & 0xff00;
-				return 0xff000000u | rb | g;
-			}
 
 			std::vector<uint8_t> decode(const char* text)
 			{
@@ -149,6 +136,10 @@ namespace n3ds
 			{
 				makeStage();
 				makePlayer();
+				makePortraits();
+				makeSky();
+				makeBall();
+				mCopy.assign(WIDTH * HEIGHT, 0);
 			}
 			if (mPrepared < NUM_PICS)
 			{
@@ -463,20 +454,21 @@ namespace n3ds
 			// What flies when somebody gets a glove in the face: streaks first, then drops and little stars, and most of it goes where the punch went
 			const auto smash = [&](float x, float y, float side, int strength)
 			{
-				for (int k = 0; k < 4 + strength * 3; ++k)
+				for (int k = 0; k < 4 + strength * 2; ++k)
 				{
-					const float angle = ((float)k + (float)random(100) * 0.008f) * 2.0f * PI / (float)(4 + strength * 3);
+					const float angle = ((float)k + (float)random(100) * 0.008f) * 2.0f * PI / (float)(4 + strength * 2);
 					const float way = 4.5f + 1.3f * (float)strength + (float)random(100) * 0.02f;
 					addSpark(Spark::STREAK, x + std::cos(angle) * (18.0f + 8.0f * (float)strength), y + std::sin(angle) * (16.0f + 7.0f * (float)strength), std::cos(angle) * way, std::sin(angle) * way * 0.85f, 0.0f, 7 + strength * 2, 2.0f + 0.5f * (float)strength);
 				}
-				for (int k = 0; k < 4 + strength * 3; ++k)
+				// A drop or two when it was a good one, and that's enough
+				for (int k = 0; k < strength - 1; ++k)
 				{
 					const float speedX = side * (0.8f + (float)random(100) * 0.02f * (float)(1 + strength)) + ((float)random(100) - 50.0f) * 0.045f;
-					addSpark(Spark::SWEAT, x + speedX * 3.0f, y - 8.0f - (float)random(14), speedX, -1.2f - (float)random(100) * 0.014f * (float)(2 + strength), 0.17f, 60, 3.1f + (float)random(100) * 0.014f + 0.45f * (float)strength);
+					addSpark(Spark::SWEAT, x + speedX * 3.0f, y - 8.0f - (float)random(14), speedX, -1.2f - (float)random(100) * 0.014f * (float)(2 + strength), 0.17f, 60, 3.1f + (float)random(100) * 0.010f);
 				}
-				for (int k = 0; k < 1 + strength * 2; ++k)
+				for (int k = 0; k < strength; ++k)
 				{
-					const float angle = -PI * (0.12f + 0.76f * ((float)k + (float)random(100) * 0.01f) / (float)(1 + strength * 2));
+					const float angle = -PI * (0.12f + 0.76f * ((float)k + (float)random(100) * 0.01f) / (float)strength);
 					const float way = 2.2f + 0.7f * (float)strength + (float)random(100) * 0.01f;
 					addSpark(Spark::STARLET, x, y, std::cos(angle) * way, std::sin(angle) * way, 0.11f, 26 + (int)random(12), 5.5f + (float)random(100) * 0.025f + (float)strength, random(6));
 				}
@@ -499,12 +491,16 @@ namespace n3ds
 					const bool isHard = match.isHurtHard();
 					const float y = match.isHurtHigh() ? 84.0f : 140.0f;
 					addSpark(Spark::STAR, hitX, y, 0.0f, 0.0f, 0.0f, isHard ? 14 : 8, isHard ? 42.0f : 24.0f);
-					smash(hitX, y, -(float)event.mSide, isHard ? 2 : 0);
-					if (isHard)
-						addSpark(Spark::SHOCK, hitX, y, 0.0f, 0.0f, 0.0f, 12, 62.0f);
-					shake(isHard ? 6.0f : 2.5f);
-					mStop = isHard ? 7 : 2;
+					smash(hitX, y, -(float)event.mSide, isHard ? 3 : 1);
+					addSpark(Spark::SHOCK, hitX, y, 0.0f, 0.0f, 0.0f, isHard ? 14 : 9, isHard ? 84.0f : 34.0f);
+					shake(isHard ? 11.0f : 4.0f);
+					mStop = isHard ? 11 : 4;
 					mHitClock = 0;
+					// Each one in a row is worth a bit more noise
+					mCombo = (mComboTicks > 0) ? (mCombo + 1) : 1;
+					mComboTicks = 90;
+					mFocus = 5;
+					impact(hitX, y, 0, isHard ? 8 : 0, isHard ? 0.14f : (0.035f + 0.006f * (float)std::min(mCombo, 6)));
 					break;
 				}
 				case Event::Type::COUNTER:
@@ -522,28 +518,55 @@ namespace n3ds
 					burst(hitX, match.isPunchHigh() ? 92.0f : 142.0f, 4, 2.0f, Spark::DUST, 0.05f, 12, 3.0f);
 					break;
 				case Event::Type::LAND:
-					shake(11.0f);
-					mStop = 3;
+					shake(14.0f);
+					mStop = 5;
 					addDust(200.0f, 222.0f, 80.0f, 22, 13.0f);
+					impact(200.0f, 200.0f, 1, 0, 0.07f);
+					mCracks = 0;
+					mCracksX = 200.0f;
+					mCracksY = 212.0f;
+					mCracksSize = 150.0f;
 					break;
 				case Event::Type::PLAYER_HIT:
-					shake(9.0f);
-					mFlash = 0.75f;
-					mStop = 6;
-					addSpark(Spark::STAR, mPlayerX, 204.0f, 0.0f, 0.0f, 0.0f, 13, 38.0f);
+					shake(13.0f);
+					mFlash = 0.5f;
+					mStop = 10;
+					mCombo = mComboTicks = 0;
+					impact(mPlayerX, 204.0f, 1, 7, 0.12f);
+					addSpark(Spark::SHOCK, mPlayerX, 204.0f, 0.0f, 0.0f, 0.0f, 14, 70.0f);
+					addSpark(Spark::STAR, mPlayerX, 204.0f, 0.0f, 0.0f, 0.0f, 13, 46.0f);
+					if (match.getStrike().mHit == Hit::BALL || match.getStrike().mHit == Hit::POUND)
+					{
+						mCracks = 0;
+						mCracksX = mPlayerX;
+						mCracksY = 220.0f;
+						mCracksSize = match.isLastBall() ? 190.0f : 110.0f;
+					}
 					burst(mPlayerX, 204.0f, 8, 4.0f, Spark::RING, 0.16f, 34, 6.0f);
 					break;
 				case Event::Type::PLAYER_BLOCKED:
-					shake(4.0f);
-					mStop = 3;
+					shake(6.0f);
+					mStop = 5;
+					impact(mPlayerX, 196.0f, 2, 0, 0.05f);
 					addSpark(Spark::SHOCK, mPlayerX, 196.0f, 0.0f, 0.0f, 0.0f, 10, 26.0f);
 					burst(mPlayerX, 200.0f, 6, 2.5f, Spark::DUST, 0.05f, 16, 4.0f);
 					break;
 				case Event::Type::BALL_BACK:
 					showWord(W_BACK, 40, 200, 46);
-					shake(4.0f);
-					mStop = 4;
-					addSpark(Spark::STAR, 200.0f + (float)match.getPunchSide() * 15.0f, 142.0f, 0.0f, 0.0f, 0.0f, 10, 30.0f);
+				{
+					// Right back where it came from. And the big one is really, really heavy
+					const bool isBig = match.isLastBall();
+					const float x = isBig ? mBallX : (200.0f + (float)match.getPunchSide() * 15.0f), y = isBig ? 160.0f : 142.0f;
+					shake(isBig ? 16.0f : 8.0f);
+					mStop = isBig ? 15 : 8;
+					mFlash = isBig ? 0.0f : 0.3f;
+					impact(x, y, isBig ? 3 : 2, isBig ? 15 : 6, isBig ? 0.20f : 0.10f);
+					addSpark(Spark::STAR, x, y, 0.0f, 0.0f, 0.0f, isBig ? 16 : 10, isBig ? 74.0f : 40.0f);
+					addSpark(Spark::SHOCK, x, y, 0.0f, 0.0f, 0.0f, isBig ? 20 : 12, isBig ? 150.0f : 66.0f);
+					smash(x, y, 1.0f, isBig ? 3 : 1);
+					if (isBig)
+						smash(x, y, -1.0f, 3);
+				}
 					break;
 				case Event::Type::RING_PUNCH:
 					burst(mPlayerX, 212.0f, 10, -2.6f, Spark::GLINT, 0.0f, 10, 5.0f);
@@ -553,9 +576,10 @@ namespace n3ds
 					burst(200.0f, 120.0f, 10, 2.2f, Spark::PUFF, -0.03f, 22, 8.0f);
 					break;
 				case Event::Type::DOWN:
-					shake(8.0f);
-					mStop = 18;
-					mFlash = 0.8f;
+					shake(14.0f);
+					mStop = 24;
+					mFlash = 0.0f;
+					impact(mImpactX, mImpactY, 3, 16, 0.20f);
 					mZoom = 40;
 					break;
 				case Event::Type::COUNT:
@@ -597,9 +621,13 @@ namespace n3ds
 						addSpark(Spark::GLINT, getPipX(event.mValue - 1) + (float)random(13) - 6.0f, 46.0f + (float)random(9) - 4.0f, 0.0f, 0.3f, 0.0f, 14, 5.0f);
 					break;
 				case Event::Type::VOLLEY:
-					shake(5.0f);
-					mFlash = 0.35f;
-					addSpark(Spark::STAR, 200.0f, 92.0f, 0.0f, 0.0f, 0.0f, 10, 34.0f);
+					shake(12.0f);
+					mFlash = 0.5f;
+					mStop = 9;
+					impact(200.0f, 92.0f, 0, 7, 0.12f);
+					smash(200.0f, 92.0f, 1.0f, 2);
+					addSpark(Spark::SHOCK, 200.0f, 92.0f, 0.0f, 0.0f, 0.0f, 14, 90.0f);
+					addSpark(Spark::STAR, 200.0f, 92.0f, 0.0f, 0.0f, 0.0f, 12, 54.0f);
 					break;
 				case Event::Type::PUSH:
 					shake(1.5f);
@@ -608,14 +636,14 @@ namespace n3ds
 					break;
 				case Event::Type::KNOCKOUT:
 					mStop = 34;
-					mFlash = 1.0f;
+					mFlash = 0.0f;
 					mZoom = 60;
 					shake(16.0f);
 					addSpark(Spark::STAR, 200.0f, 92.0f, 0.0f, 0.0f, 0.0f, 20, 90.0f);
 					smash(200.0f, 92.0f, 1.0f, 3);
 					smash(200.0f, 92.0f, -1.0f, 3);
 					addSpark(Spark::SHOCK, 200.0f, 92.0f, 0.0f, 0.0f, 0.0f, 18, 120.0f);
-					showWord(W_KO, 150, 200, 168);
+					impact(200.0f, 92.0f, 3, 28, 0.26f);
 					break;
 				case Event::Type::PLAYER_DOWN:
 					mStop = 16;
@@ -639,6 +667,7 @@ namespace n3ds
 			mShake = (mShake < 0.4f) ? 0.0f : (mShake * 0.88f);
 			if (mWordTicks > 0)
 				--mWordTicks;
+			stepFlair(match);
 			const Phase phase = match.getPhase();
 			const float speed = (phase == Phase::LAST_PUNCH || phase == Phase::ULTIMATE || match.isUltimate()) ? (2.4f + (float)match.getPassed() * 0.15f) : (phase == Phase::FIGHT) ? (0.9f + (float)match.getRound() * 0.35f) : 0.6f;
 			mRoll += speed;
@@ -651,6 +680,8 @@ namespace n3ds
 			}
 			mSway += 0.045f;
 			++mStomp;
+			++mCracks;
+			mComboTicks = std::max(mComboTicks - 1, 0);
 			if (match.isLastBall())
 				mSky = std::min(mSky + 0.016f, 1.0f);
 			else if (phase != Phase::KNOCKOUT)
@@ -696,8 +727,16 @@ namespace n3ds
 					particle.mSpeedX *= 0.93f;
 			}
 			mParticles.erase(std::remove_if(mParticles.begin(), mParticles.end(), [](const Particle& particle)  { return particle.mAge >= particle.mLife; }), mParticles.end());
-			if (phase == Phase::WON && mClock % 5 == 0)
-				addSpark(Spark::CONFETTI, (float)random(WIDTH), -6.0f, (float)random(100) * 0.01f - 0.5f, 1.0f + (float)random(100) * 0.01f, 0.0f, 160, 3.0f, random(6));
+			if (phase == Phase::WON)
+				stepWin(match);
+			else if (phase != Phase::KNOCKOUT)
+				mEggHit = 0;
+			if (match.isLastBall() && match.getBoxer() == Boxer::SWING && match.isBallReturned())
+			{
+				// On fire
+				for (int k = 0; k < 3; ++k)
+					addSpark((k == 0) ? Spark::STEAM : Spark::STREAK, mBallX + (float)random(60) - 30.0f, mBallY + (float)random(50) - 10.0f, (float)random(100) * 0.02f - 1.0f, 2.0f + (float)random(100) * 0.02f, 0.0f, 14, (k == 0) ? 6.0f : 2.4f);
+			}
 			if (match.getRage() > 6 && mClock % 2 == 0)
 			{
 				// Out of both ears, as from a kettle
@@ -724,6 +763,8 @@ namespace n3ds
 				shake(4.0f);
 			}
 			makeLook(match);
+			if (isIntro(match))
+				stepIntro(match);
 		}
 
 
@@ -735,7 +776,7 @@ namespace n3ds
 			const int left = length - t;
 			const int beat = mClock / 9;
 			const Phase phase = match.getPhase();
-			const int pt = match.getPhaseTicks();
+			const int pt = match.getPhaseTicks() - (isIntro(match) ? INTRO_DROP : 0);
 			const float sway = std::sin(mSway) * 15.0f;
 			mBallSize = 0.0f;
 
@@ -904,17 +945,45 @@ namespace n3ds
 
 				case Phase::KNOCKOUT:
 				{
-					// Up, up, and away: over the horizon
+					// Up, up, and away. And there's that thing that came to watch...
 					look.mPic = KO;
-					const float way = ease((float)pt / 110.0f);
-					look.mX = 200.0f + 74.0f * way;
-					look.mY = mix(FLOOR_Y, 150.0f, mSky) - mix(134.0f, 84.0f, mSky) * way - 26.0f * std::sin(way * PI);
-					look.mScaleX = look.mScaleY = std::max(1.0f - way * 0.96f, 0.0f) * mix(1.0f, 0.52f, mSky);
-					look.mFlip = ((pt / 7) & 1) != 0 && pt > 12;
+					const float way = ease((float)pt / (float)KNOCKOUT_CRASH);
+					look.mX = 200.0f + 70.0f * std::sin(way * PI);
+					look.mY = mix(mix(FLOOR_Y, 150.0f, mSky), 126.0f, way) - 30.0f * std::sin(way * PI);
+					look.mScaleX = look.mScaleY = mix(mix(1.0f, 0.52f, mSky), 0.10f, way);
+					look.mFlip = ((pt / 6) & 1) != 0 && pt > 12;
 					look.mShadow = 0.0f;
-					look.mIsShown = (pt < 104);
-					if (pt == 106)
-						addSpark(Spark::GLINT, look.mX, 62.0f, 0.0f, 0.0f, 0.0f, 34, 22.0f);
+					look.mIsShown = (pt < KNOCKOUT_CRASH);
+					if (pt > 14 && pt < KNOCKOUT_CRASH && mClock % 2 == 0)
+						addSpark(Spark::STEAM, look.mX + (float)random(20) - 10.0f, look.mY - 40.0f * look.mScaleY, 0.0f, 0.8f, 0.0f, 20, 9.0f * look.mScaleY + 2.0f);
+					if (pt >= KNOCKOUT_CRASH && mEggHit == 0)
+					{
+						// BOOM
+						mEggHit = 1;
+						mStop = 12;
+						mFlash = 1.0f;
+						mParticles.clear();
+						shake(20.0f);
+						impact(200.0f, 112.0f, 3, 0, 0.24f);
+						addSpark(Spark::STAR, 200.0f, 112.0f, 0.0f, 0.0f, 0.0f, 22, 100.0f);
+						addSpark(Spark::SHOCK, 200.0f, 112.0f, 0.0f, 0.0f, 0.0f, 26, 170.0f);
+						for (int k = 0; k < 26; ++k)
+						{
+							const float angle = (float)k * 2.0f * PI / 26.0f, speed = 2.5f + (float)random(100) * 0.03f;
+							addSpark((k % 3 == 0) ? Spark::STEAM : (k % 3 == 1) ? Spark::STREAK : Spark::STARLET, 200.0f, 112.0f, std::cos(angle) * speed, std::sin(angle) * speed, 0.04f, 34 + (int)random(20), (k % 3 == 0) ? 9.0f : 5.0f, random(6));
+						}
+						showWord(W_KO, 74, 200, 196);
+					}
+					else if (mEggHit > 0)
+					{
+						++mEggHit;
+						if (pt < 190 && mEggHit % 8 == 0)
+						{
+							const float x = 130.0f + (float)random(140), y = 50.0f + (float)random(110);
+							addSpark(Spark::STAR, x, y, 0.0f, 0.0f, 0.0f, 10, 12.0f + (float)random(14));
+							addSpark(Spark::STEAM, 200.0f, 110.0f, (float)random(100) * 0.02f - 1.0f, -1.6f, -0.02f, 40, 8.0f, random(60));
+						}
+					}
 					break;
 				}
 
@@ -1160,6 +1229,12 @@ namespace n3ds
 							}
 							if (t < 5)
 								look.mX += ((t & 1) ? 3.0f : -3.0f);
+							{
+								// There's a lot of him, and all of it wobbles
+								const float wobble = std::exp(-(float)t * 0.15f) * std::cos((float)t * 0.8f) * (match.isHurtHard() ? 1.0f : 0.55f);
+								look.mScaleX *= 1.0f + 0.15f * wobble;
+								look.mScaleY *= 1.0f - 0.12f * wobble;
+							}
 							break;
 						}
 
@@ -1204,6 +1279,8 @@ namespace n3ds
 				look.mShadowX = look.mX;
 			mPanBefore = mPan;
 			mPan = 0.0f;
+			if (phase == Phase::KNOCKOUT)
+				mPan = SKY_HEIGHT * ease((float)(pt - 18) / 80.0f) * (1.0f - ease((float)(pt - 194) / 54.0f));
 			if (mSky > 0.0f && phase != Phase::KNOCKOUT)
 			{
 				const float up = ease(mSky);
@@ -1250,7 +1327,7 @@ namespace n3ds
 					else
 					{
 						look.mPic = (left > flight - 12) ? THROW1 : ((mClock / 6) & 1) ? LAUGH1 : LAUGH0;
-						look.mY = mix(236.0f, 150.0f, fall) - 50.0f * std::sin(fall * PI);
+						look.mY = mix(302.0f, 150.0f, fall) - 50.0f * std::sin(fall * PI);
 						look.mScaleX = look.mScaleY = mix(0.80f, 0.52f, fall);
 					}
 					look.mShadow = std::max(1.0f - (float)std::max(t - 16, 0) / 24.0f, (left < 30) ? 0.45f : 0.0f);
@@ -1261,14 +1338,16 @@ namespace n3ds
 					}
 
 					const float grown = ease((float)(t - 96) / 74.0f);
-					const float headY = 236.0f - 150.0f * 0.80f;
+					const float firstBallY = 236.0f + 66.0f - 152.0f - 107.0f * 0.80f;
 					if (left > flight)
 					{
 						if (t > 96)
 						{
+							// On top of his gloves, and it only grows up from there. So all of them have to make room
+							look.mY += 66.0f * grown;
 							mBallX = 200.0f + std::sin((float)mClock * 1.7f) * 2.5f * grown;
-							mBallY = look.mY - 150.0f * look.mScaleY - 4.0f - 50.0f * grown;
-							mBallSize = 0.05f + 0.55f * grown;
+							mBallSize = 0.05f + 0.75f * grown;
+							mBallY = look.mY - 152.0f - 107.0f * mBallSize;
 							shake(3.0f * grown);
 						}
 					}
@@ -1276,15 +1355,16 @@ namespace n3ds
 					{
 						const float way = 1.0f - (float)left / (float)flight;
 						mBallX = mix(200.0f, mPlayerX, way * 0.6f);
-						mBallY = (way < 0.5f) ? mix(headY - 54.0f, 96.0f, ease(way * 2.0f)) : mix(96.0f, 150.0f, ease(way * 2.0f - 1.0f));
-						mBallSize = mix(0.60f, 1.02f, way * way);
+						mBallY = (way < 0.5f) ? mix(firstBallY, 96.0f, ease(way * 2.0f)) : mix(96.0f, 150.0f, ease(way * 2.0f - 1.0f));
+						mBallSize = mix(0.80f, 1.02f, way * way);
 					}
 				}
 				else if (match.getBoxer() == Boxer::WIND && left > flight)
 				{
 					look.mPic = CHAMP;
+					look.mY += 32.0f * ease((float)t / 10.0f);
 					mBallX = skyX;
-					mBallY = skyY - 38.0f;
+					mBallY = look.mY - 143.0f;
 					mBallSize = 0.46f;
 				}
 				else if (match.getBoxer() == Boxer::WIND)
@@ -1292,7 +1372,8 @@ namespace n3ds
 					const float way = 1.0f - (float)left / (float)flight;
 					look.mPic = (way < 0.2f) ? CHAMP : ((mClock / 6) & 1) ? LAUGH1 : LAUGH0;
 					mBallX = mix(skyX, mPlayerX, way * 0.6f);
-					mBallY = mix(skyY - 38.0f, 150.0f, way) - std::sin(way * PI) * 10.0f;
+					look.mY += 32.0f * (1.0f - ease(way * 2.0f));
+					mBallY = mix(skyY + 32.0f - 65.0f, 150.0f, way) - std::sin(way * PI) * 10.0f;
 					mBallSize = mix(0.46f, 1.02f, way * way);
 				}
 				else if (match.getBoxer() == Boxer::SWING)
@@ -1318,6 +1399,13 @@ namespace n3ds
 					look.mPic = ((mClock / 6) & 1) ? LAUGH1 : LAUGH0;
 			}
 			mLook = look;
+			if (mBallSize > 0.0f)
+			{
+				// It rolls towards whoever it gets closer to
+				const float growth = (mBallBefore > 0.0f) ? (mBallSize - mBallBefore) : 0.0f;
+				mBallTurn += (match.getBoxer() == Boxer::SWING && match.isBallReturned()) ? -0.055f : (growth > 0.0005f && !(match.isLastBall() && left > match.getFlight())) ? (match.isLastBall() ? 0.026f : 0.034f) : 0.004f;
+			}
+			mBallBefore = mBallSize;
 
 			// And the one who's a lot smaller
 			float targetX = 200.0f, targetY = PLAYER_Y;
@@ -1426,87 +1514,6 @@ namespace n3ds
 			mIsBehindHorizon = false;
 		}
 
-		void Ring::paintSky(uint32_t* pixels)
-		{
-			// Everything that was painted so far moves down, and above it there's the night, higher and higher
-			const int pan = toInt(mPan);
-			const int rows = std::min(pan, HEIGHT);
-			if (rows <= 0)
-				return;
-			if (rows < HEIGHT)
-				std::memmove(pixels + rows * WIDTH, pixels, (size_t)((HEIGHT - rows) * WIDTH) * sizeof(uint32_t));
-			static const uint32_t NIGHT[6] = { 0x0b0010, 0x120018, 0x1c0022, 0x2a002c, 0x3a0a3c, 0x0b0010 };
-			for (int y = 0; y < rows; ++y)
-			{
-				// Bands, and where two of them meet, every other line
-				const int height = pan - y;
-				const float place = (float)height / 84.0f;
-				const int band = std::min((int)place, 4);
-				const bool isNext = (place - (float)band > 0.72f) && (height & 1);
-				const int index = std::min(band + (isNext ? 1 : 0), 4);
-				fill(pixels, 0, y, WIDTH, 1, (height < 3) ? 0xff10000b : toPixel(NIGHT[index]));
-			}
-			// Three layers of stars, the nearer ones are faster
-			uint32_t seed = 4711;
-			for (int k = 0; k < 120; ++k)
-			{
-				seed = seed * 1103515245u + 12345u;
-				const int x = (int)((seed >> 8) % WIDTH);
-				const float speed = (k % 3 == 0) ? 0.9f : (k % 3 == 1) ? 0.6f : 0.4f;
-				const int y = (int)((seed >> 17) % 480) - 240 + (int)((mPan - SKY_HEIGHT) * speed) + 120;
-				if (y < 1 || y >= rows - 1)
-					continue;
-				pixels[y * WIDTH + x] = (k % 3 == 0) ? 0xffffffff : (k & 1) ? 0xffffccdd : 0xffaa77aa;
-				if (k % 15 == 0 && x > 0 && x < WIDTH - 1 && ((mClock / 9 + k) & 3) != 0)
-				{
-					// These twinkle
-					pixels[y * WIDTH + x - 1] = pixels[y * WIDTH + x + 1] = 0xffddaacc;
-					pixels[(y - 1) * WIDTH + x] = pixels[(y + 1) * WIDTH + x] = 0xffddaacc;
-				}
-			}
-
-			// A full moon, right behind him. Nobody could say that he has no sense for these things
-			const float moonX = 200.0f, moonY = 112.0f + (mPan - SKY_HEIGHT) * 0.72f;
-			const float RADIUS = 92.0f;
-			static const uint32_t MOON[6] = { 0xaa5544, 0xcc7755, 0xee9966, 0xffbb77, 0xffdd99, 0xffeebb };
-			static const float CRATERS[9][3] = { { -0.45f, -0.30f, 0.17f }, { 0.52f, -0.42f, 0.13f }, { 0.62f, 0.22f, 0.19f }, { -0.66f, 0.26f, 0.12f }, { -0.18f, -0.68f, 0.11f }, { 0.20f, -0.74f, 0.07f }, { -0.38f, 0.60f, 0.15f }, { 0.34f, 0.66f, 0.10f }, { -0.76f, -0.10f, 0.07f } };
-			for (int py = std::max(toInt(moonY - RADIUS), 0); py < std::min(toInt(moonY + RADIUS), rows); ++py)
-			{
-				const float dy = ((float)py + 0.5f - moonY) / RADIUS;
-				const float half = std::sqrt(std::max(1.0f - dy * dy, 0.0f)) * RADIUS;
-				for (int px = std::max(toInt(moonX - half), 0); px < std::min(toInt(moonX + half), WIDTH); ++px)
-				{
-					const float dx = ((float)px + 0.5f - moonX) / RADIUS;
-					float light = 5.4f - 2.6f * std::sqrt((dx + 0.35f) * (dx + 0.35f) + (dy + 0.4f) * (dy + 0.4f)) + (((px ^ py) & 1) ? 0.16f : -0.16f);
-					for (const auto& crater : CRATERS)
-					{
-						const float cx = (dx - crater[0]) / crater[2], cy = (dy - crater[1]) / (crater[2] * 0.85f);
-						const float inside = cx * cx + cy * cy;
-						if (inside < 1.0f)
-							light -= (cx + cy < -0.25f) ? 1.6f : 0.8f;
-						else if (inside < 1.5f && cx + cy > 0.6f)
-							light += 0.9f;
-					}
-					pixels[py * WIDTH + px] = toPixel(MOON[std::max(0, std::min((int)light, 5))]);
-				}
-			}
-
-			// How fast that goes
-			const float speed = mPan - mPanBefore;
-			if (std::fabs(speed) > 2.0f)
-			{
-				seed = 99 + (uint32_t)(mClock / 2) * 7919u;
-				for (int k = 0; k < 12; ++k)
-				{
-					seed = seed * 1103515245u + 12345u;
-					const int x = (int)((seed >> 8) % WIDTH), y = (int)((seed >> 18) % HEIGHT);
-					const int length = std::min((int)(std::fabs(speed) * 7.0f), HEIGHT - y);
-					for (int py = y; py < y + length; ++py)
-						pixels[py * WIDTH + x] = mixPixel(pixels[py * WIDTH + x], 0xffffffff, 110);
-				}
-			}
-		}
-
 		void Ring::paintRing(uint32_t* pixels, int shakeX, int shakeY)
 		{
 			const Picture& pic = mPics[RING];
@@ -1565,7 +1572,7 @@ namespace n3ds
 			const int top = toInt(y - (float)pic.mOriginY * scaleY);
 			const int stepX = (pic.mWidth << 16) / width;
 			const int stepY = (pic.mHeight << 16) / height;
-			for (int row = std::max(-top, 0); row < height && top + row < HEIGHT; ++row)
+			for (int row = std::max(mClipTop - top, 0); row < height && top + row < mClipBottom; ++row)
 			{
 				const int line = std::min((row * stepY + stepY / 2) >> 16, pic.mHeight - 1);
 				const uint8_t* source = &pic.mPixels[(size_t)(line * pic.mWidth)];
@@ -1887,10 +1894,10 @@ namespace n3ds
 					// Its shadow comes first
 					if (match.getBoxer() == Boxer::WIND && match.getBoxerLength() - match.getBoxerTicks() <= match.getFlight())
 						drawShade(pixels, mPlayerX, 212.0f + mPan, 110.0f * std::min(mBallSize, 1.0f), 16.0f * std::min(mBallSize, 1.0f));
-					drawPic(pixels, BALLBIG, mBallX, mBallY, mBallSize, mBallSize, false, 0xffffff, isGlowing ? 26 : 0);
+					drawBall(pixels, mBallX, mBallY, 107.0f * mBallSize, true, 0xffffff, isGlowing ? 26 : 0);
 				}
 				else
-					drawPic(pixels, strike.mIsRed ? BALLRED : BALL, mBallX, mBallY, mBallSize, mBallSize, false, 0xffffff, isGlowing ? 90 : 0);
+					drawBall(pixels, mBallX, mBallY, 38.0f * mBallSize, strike.mIsRed, 0xffffff, isGlowing ? 90 : 0);
 			}
 			if (phase == Phase::LAST_PUNCH && match.getPhaseTicks() > 78)
 			{
@@ -2206,25 +2213,14 @@ namespace n3ds
 				std::fill(&mGas[(size_t)(py * WIDTH + left)], &mGas[(size_t)(py * WIDTH + left)] + (right - left), (uint16_t)0);
 		}
 
-		void Ring::paintParticles(uint32_t* pixels)
+		void Ring::paintSweat(uint32_t* pixels)
 		{
-			static const uint32_t CONFETTI[6] = { 0xffdd00, 0xee2244, 0x22aaff, 0x44dd44, 0xff66cc, 0xffffff };
-			paintCloud(pixels, Spark::DUST, DUST);
-			paintCloud(pixels, Spark::STEAM, STEAM);
-			paintCloud(pixels, Spark::PUFF, GAS);
 			for (const Particle& particle : mParticles)
 			{
 				const float t = (float)particle.mAge / (float)particle.mLife;
-				const int x = toInt(particle.mX), y = toInt(particle.mY);
+				const int y = toInt(particle.mY);
 				switch (particle.mKind)
 				{
-					case Spark::STAR:
-						drawBurst(pixels, particle.mX, particle.mY, particle.mSize * (0.55f + 0.45f * ease(t * 3.0f)) * (1.0f - std::max(t - 0.6f, 0.0f) * 1.8f), (particle.mSize > 30.0f) ? 11 : 8, (float)(particle.mAge / 3) * 0.7f);
-						break;
-					case Spark::DUST:
-					case Spark::STEAM:
-					case Spark::PUFF:
-						break;						// Already there, as a cloud
 					case Spark::SWEAT:
 					{
 						// A drop, with its tail where it comes from
@@ -2245,6 +2241,34 @@ namespace n3ds
 						fill(pixels, toInt(particle.mX + wide) - 1, y - 1 - up, 2, 2, 0xffffe6a8);
 						break;
 					}
+					default:
+						break;
+				}
+			}
+		}
+
+		void Ring::paintParticles(uint32_t* pixels)
+		{
+			static const uint32_t CONFETTI[6] = { 0xffdd00, 0xee2244, 0x22aaff, 0x44dd44, 0xff66cc, 0xffffff };
+			paintCloud(pixels, Spark::DUST, DUST);
+			paintCloud(pixels, Spark::STEAM, STEAM);
+			paintCloud(pixels, Spark::PUFF, GAS);
+			for (const Particle& particle : mParticles)
+			{
+				const float t = (float)particle.mAge / (float)particle.mLife;
+				const int x = toInt(particle.mX), y = toInt(particle.mY);
+				switch (particle.mKind)
+				{
+					case Spark::STAR:
+						drawBurst(pixels, particle.mX, particle.mY, particle.mSize * (0.55f + 0.45f * ease(t * 3.0f)) * (1.0f - std::max(t - 0.6f, 0.0f) * 1.8f), (particle.mSize > 30.0f) ? 11 : 8, (float)(particle.mAge / 3) * 0.7f);
+						break;
+					case Spark::DUST:
+					case Spark::STEAM:
+					case Spark::PUFF:
+						break;						// Already there, as a cloud
+					case Spark::SWEAT:
+					case Spark::SPLASH:
+						break;						// That's behind everybody
 					case Spark::STREAK:
 					{
 						static const uint32_t HOT[4] = { 0xff7711, 0xffdd33, 0xffffff, 0xffffff };
@@ -2396,7 +2420,7 @@ namespace n3ds
 
 		void Ring::paintWords(const Match& match, uint32_t* pixels)
 		{
-			const int pt = match.getPhaseTicks();
+			const int pt = match.getPhaseTicks() - (isIntro(match) ? INTRO_DROP : 0);
 			const auto slam = [&](int pic, int t, int x, int y)
 			{
 				// Comes from the front, stays, and is gone
@@ -2409,15 +2433,20 @@ namespace n3ds
 				else
 					drawPic(pixels, pic, (float)x, (float)y, size, size, false, 0xffffff, (t < 9) ? 120 : 0);
 			};
+			static const uint32_t BANNERS[5][3] = { { 0x220044, 0x6611aa, 0xffcc33 }, { 0x002233, 0x008899, 0xffcc33 }, { 0x330008, 0xbb1122, 0xffcc33 }, { 0x331100, 0xcc5500, 0xffee66 }, { 0x001144, 0x1155dd, 0xffcc33 } };
+			const uint32_t* const banner = BANNERS[match.isShort() ? 3 : std::min(match.getRound(), 2)];
 			switch (match.getPhase())
 			{
 				case Phase::ENTRANCE:
-					if (pt > 74)
-						slam(W_MATCH, pt - 74, 200, 152);
+					paintBanner(pixels, 152, 25, pt - 60, BANNERS[3]);
+					if (pt > 62)
+						slam(W_MATCH, pt - 62, 200, 152);
 					break;
 				case Phase::ROUND:
 					if (pt > 6 && pt < 100)
 					{
+						const bool isFinal = (!match.isShort() && match.getRound() == NUM_ROUNDS - 1);
+						paintBanner(pixels, isFinal ? 154 : 150, isFinal ? 44 : 27, std::min(pt - 4, 99 - pt), banner);
 						if (match.isShort())
 							slam(W_MATCH, pt - 6, 200, 150);
 						else if (match.getRound() == NUM_ROUNDS - 1)
@@ -2450,14 +2479,19 @@ namespace n3ds
 					break;
 				}
 				case Phase::WON:
+					paintBanner(pixels, 78, 27, pt + 2, BANNERS[4]);
 					slam(W_WIN, pt, 200, 78);
 					break;
 				case Phase::LOST:
 					slam(W_LOSE, pt, 200, 70);
 					break;
 				case Phase::ULTIMATE:
+					paintCutIn(pixels, pt - 46);
 					if (pt > 112)
+					{
+						paintBanner(pixels, 150, 27, pt - 110, BANNERS[2]);
 						slam(W_ULTIMATE, pt - 112, 200, 150);
+					}
 					break;
 				case Phase::FIGHT:
 					// The one that wants to go home
@@ -2469,7 +2503,9 @@ namespace n3ds
 			}
 			if (mWordTicks > 0 && mWord >= 0)
 			{
-				const int age = std::max(0, ((mWord == W_KO) ? 150 : (mWord == W_BELL) ? 120 : (mWord == W_FIGHT) ? 50 : 40) - mWordTicks);
+				if (mWord == W_FIGHT || mWord == W_KO)
+					paintBanner(pixels, mWordY, (mWord == W_KO) ? 34 : 30, std::min(((mWord == W_KO) ? 74 : 50) - mWordTicks, mWordTicks), (mWord == W_KO) ? BANNERS[3] : banner);
+				const int age = std::max(0, ((mWord == W_KO) ? 74 : (mWord == W_BELL) ? 120 : (mWord == W_FIGHT) ? 50 : 40) - mWordTicks);
 				slam(mWord, age, mWordX, mWordY);
 			}
 		}
@@ -2485,13 +2521,30 @@ namespace n3ds
 					pixels[k] = 0xff000000u;
 				return;
 			}
+			const bool hasIntro = isIntro(match);
+			if (hasIntro && match.getPhaseTicks() < INTRO_TICKS - INTRO_BAR)
+			{
+				paintIntro(match, pixels);
+				paintFlash(pixels);
+				return;
+			}
 			const int shakeX = toInt(std::sin((float)mClock * 2.3f) * mShake);
 			const int shakeY = toInt(std::cos((float)mClock * 1.9f) * mShake * 0.8f);
 			if (mPan < (float)HEIGHT)
 			{
-				fill(pixels, 0, STAGE_HEIGHT, WIDTH, HEIGHT - STAGE_HEIGHT, 0xff220011);
-				paintStage(pixels);
-				paintRing(pixels, shakeX, shakeY);
+				if (mImpact > 0 && mPan < 1.0f)
+					paintImpact(pixels);
+				else
+				{
+					fill(pixels, 0, STAGE_HEIGHT, WIDTH, HEIGHT - STAGE_HEIGHT, 0xff220011);
+					paintStage(pixels);
+					paintRing(pixels, shakeX, shakeY);
+					paintCracks(pixels, shakeX, shakeY);
+					if (match.getPhase() == Phase::WON)
+						paintRays(pixels);
+					if (mFocus > 0)
+						paintFocus(pixels, mImpactX, mImpactY, 88.0f, 16, 0.045f, 0xffffffff, 40 + mFocus * 26);
+				}
 			}
 			if (mPan >= 1.0f)
 			{
@@ -2506,6 +2559,8 @@ namespace n3ds
 
 			// In front of them for a punch that flies over somebody's head, behind them otherwise
 			const bool isPlayerBehind = (match.getPhase() == Phase::LAST_PUNCH || (match.getPhase() == Phase::FIGHT && match.getBoxer() == Boxer::SWING && match.getPlayer() == Player::DUCK));
+			if (mPan < 1.0f)
+				paintSweat(pixels);
 			if (isPlayerBehind && mPan < 1.0f)
 				paintPlayer(match, pixels);
 			paintBoxer(match, pixels);
@@ -2513,11 +2568,28 @@ namespace n3ds
 			{
 				if (!isPlayerBehind || match.getPhase() == Phase::LAST_PUNCH || match.isLastBall())
 					paintPlayer(match, pixels);
-				paintParticles(pixels);
+				if (match.getPhase() == Phase::WON)
+					paintBelt(match, pixels);
+				if (isInk())
+					paintInk(pixels);
+				else
+					paintParticles(pixels);
 			}
-			paintHud(match, pixels);
+			else if (match.getPhase() == Phase::KNOCKOUT && mPan >= (float)HEIGHT)
+				paintParticles(pixels);
+			paintPunch(pixels);
+			if ((!hasIntro || match.getPhaseTicks() > INTRO_DROP + 58) && (match.getPhase() != Phase::KNOCKOUT || mPan < 1.0f))
+				paintHud(match, pixels);
+			if (match.getPhase() == Phase::FIGHT)
+				paintCombo(pixels);
+			if (hasIntro)
+				paintIntroBars(match, pixels);
 			paintWords(match, pixels);
+			paintFlash(pixels);
+		}
 
+		void Ring::paintFlash(uint32_t* pixels)
+		{
 			if (mFlash > 0.05f)
 			{
 				const int amount = (int)(mFlash * 200.0f);

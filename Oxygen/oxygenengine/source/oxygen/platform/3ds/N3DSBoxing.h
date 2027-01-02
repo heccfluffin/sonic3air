@@ -22,6 +22,11 @@ namespace n3ds
 	namespace boxing
 	{
 		static const int NUM_ROUNDS = 3;
+		static const int INTRO_BAR = 112;			// Before the first round: as long as its song, which has 24 bars, unless somebody skips it
+		static const int INTRO_TICKS = 24 * INTRO_BAR;
+		static const int INTRO_DROP = 23 * INTRO_BAR + 5;	// Then he comes down, and lands right on the beat
+		static const int KNOCKOUT_CRASH = 112;		// He flies for a while, and then there's something in the way
+		static const int KNOCKOUT_TICKS = 252;
 		static const int MAX_HEALTH = 100;
 		static const int MAX_RINGS = 3;
 		static const int COUNT_TICKS = 50;			// From one number to the next one while somebody's down
@@ -85,7 +90,7 @@ namespace n3ds
 		{
 		public:
 			// Whoever lost may go on with that round. The lesson is for the very first time: whatever's new comes one after the other then
-			void start(uint32_t seed, bool isShort, int round = 0, bool isLesson = false);
+			void start(uint32_t seed, bool isShort, int round = 0, bool isLesson = false, bool canSkip = true);
 			void step(const Buttons& buttons, std::vector<Event>& outEvents);		// 60 times a second
 
 			inline Phase getPhase() const			{ return mPhase; }
@@ -93,6 +98,7 @@ namespace n3ds
 			inline int getRound() const				{ return mRound; }				// From 0
 			inline int getFirstRound() const		{ return mFirstRound; }
 			inline bool isShort() const				{ return mIsShort; }
+			inline bool canSkip() const				{ return mCanSkip; }
 			inline int getTicks() const				{ return mTicks; }				// Of fighting
 
 			inline Boxer getBoxer() const			{ return mBoxer; }
@@ -163,6 +169,7 @@ namespace n3ds
 			int mFirstRound = 0;
 			int mTicks = 0;
 			bool mIsShort = false;
+			bool mCanSkip = true;					// What happens before the first bell
 			bool mIsLesson = false;
 
 			Boxer mBoxer = Boxer::GUARD;
@@ -245,12 +252,14 @@ namespace n3ds
 			int mLosses = 0;
 			int mBestTicks = 0;						// Of fighting, 0 for none
 			int mFewestHits = -1;
+			int mIntros = 0;						// Watched until the end
 			uint32_t mPaidOn = 0;					// YYYYMMDD of the last voucher: one a day, for a win
 
 			std::string toText() const;
 			bool fromText(const std::string& text);
 		};
 		const Record& getRecord();
+		void onIntroSeen();
 		bool onOver(const Match& match, bool& outIsBest);		// True if there's a voucher for it
 	}
 }

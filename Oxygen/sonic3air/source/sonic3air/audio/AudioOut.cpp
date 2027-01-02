@@ -399,6 +399,22 @@ uint64 AudioOut::prepareKnockoutMusic()
 	return rmx::getMurmur2_64(SONG_KEY);
 }
 
+uint64 AudioOut::prepareWeighInMusic()
+{
+	static const std::string SONG_KEY = "n3ds_weighin_music";
+#if defined(PLATFORM_3DS)
+	// Before the bell, see build/_3ds/music/weighin.py
+	static bool isAdded = false;
+	if (!isAdded)
+	{
+		isAdded = true;
+		mAudioCollection.addEmulatedMusicFile(SONG_KEY, L"n3ds:weighin", 0x2d, 1.0f, AudioCollection::Package::ORIGINAL);
+		determineActiveSourceRegistrations();
+	}
+#endif
+	return rmx::getMurmur2_64(SONG_KEY);
+}
+
 uint64 AudioOut::prepareWawarioSpecialMusic()
 {
 	static const std::string SONG_KEY = "n3ds_wawaspecial_music";

@@ -36,6 +36,7 @@ namespace n3ds
 			bool gNewPostcardNotice = false;
 			bool gNewRewardNotice = false;
 			bool gNewSwapNotice = false;
+			bool gStampArrived = false, gPostcardArrived = false, gRewardArrived = false;
 			const size_t MAX_SWAP_PARTNERS = 64;		// Remembered for the "once a day" rule
 			const size_t MAX_SWAPPED = 500;
 
@@ -171,7 +172,7 @@ namespace n3ds
 				Postcard postcard = candidates[(random >> 8) % candidates.size()];
 				postcard.mDate = today();
 				gData.mPostcards.push_back(postcard);
-				gNewPostcardNotice = true;
+				gNewPostcardNotice = gPostcardArrived = true;
 				RMX_LOG_INFO("Journal: a postcard arrived, " << postcard.getSpriteName() << " (" << gData.mPostcards.size() << " of " << getNumPossiblePostcards() << ")");
 				return true;
 			}
@@ -202,7 +203,7 @@ namespace n3ds
 				gData.mVouchers = (uint32_t)std::min<uint64_t>((uint64_t)gData.mVouchers + cards, 0xffffffffull);
 				gData.mBonusBoxes = (uint32_t)std::min<uint64_t>((uint64_t)gData.mBonusBoxes + cards, 0xffffffffull);
 				gData.mRewardedCards = gData.mCardsCompleted;
-				gNewRewardNotice = true;
+				gNewRewardNotice = gRewardArrived = true;
 				RMX_LOG_INFO("Journal: " << cards << " voucher(s) and bonus box(es) for completed cards, up to card " << gData.mRewardedCards);
 			}
 
@@ -330,7 +331,7 @@ namespace n3ds
 					catchUpPostcards();		// The card's postcard
 					giveRewards();
 				}
-				gNewStampNotice = true;
+				gNewStampNotice = gStampArrived = true;
 
 				n3ds::notificationlight::pulse(n3ds::notificationlight::Color::PINK);
 				RMX_LOG_INFO("Journal: stamp " << gData.mStamps << " of " << STAMPS_PER_CARD << " for today (" << gData.mDaysPlayed << " days played)");
@@ -534,7 +535,7 @@ namespace n3ds
 				return false;
 			gData.mWelcomePostcard = true;
 			const bool added = addPostcard();
-			gNewPostcardNotice = false;		// It's shown right away
+			gNewPostcardNotice = gPostcardArrived = false;		// It's shown right away
 
 			// Saved a bit later, not right away: the album loads the postcard's picture now, and while the SD card writes the file
 			// (about 2 seconds on a slow card), reading anything else from it waits - the menu froze for that long
@@ -545,7 +546,7 @@ namespace n3ds
 		bool takeNewRewardNotice()
 		{
 			const bool notice = gNewRewardNotice;
-			gNewRewardNotice = false;
+			gNewRewardNotice = gRewardArrived = false;
 			return notice;
 		}
 
@@ -602,15 +603,30 @@ namespace n3ds
 		bool takeNewPostcardNotice()
 		{
 			const bool notice = gNewPostcardNotice;
-			gNewPostcardNotice = false;
+			gNewPostcardNotice = gPostcardArrived = false;
 			return notice;
 		}
 
 		bool takeNewStampNotice()
 		{
 			const bool notice = gNewStampNotice;
-			gNewStampNotice = false;
+			gNewStampNotice = gStampArrived = false;
 			return notice;
+		}
+
+		Arrival takeArrival()
+		{
+			bool* const flags[3] = { &gPostcardArrived, &gRewardArrived, &gStampArrived };
+			const Arrival kinds[3] = { Arrival::POSTCARD, Arrival::REWARD, Arrival::STAMP };
+			for (int k = 0; k < 3; ++k)
+			{
+				if (*flags[k])
+				{
+					*flags[k] = false;
+					return kinds[k];
+				}
+			}
+			return Arrival::NONE;
 		}
 
 		void addPurchase(int playCoins)
