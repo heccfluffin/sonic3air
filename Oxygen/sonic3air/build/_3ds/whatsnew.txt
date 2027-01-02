@@ -2,7 +2,7 @@
 # "## <build> | <date>" starts a build, "- " a point; lines starting with "#" are comments, empty lines don't matter.
 # "## next" is the build being made: the game shows its own build number there. Once it's published, rename it to that number.
 
-## next | Jan 2, 2027
+## b182 | Jan 2, 2027
 - NEW ACT MACHINE ZONE: Flying Battery! Its acts are built in a completely different way: real rooms of the airship, joined into long routes with corridors, staircases, shafts and big halls. Doors that open with a switch, winding elevators, magnets, moving chains, spinning cylinders, flamethrowers... all work as they do there. Wished for by heccfluffin
 - Every side path in it goes somewhere: to a hidden room with a reward, or back to the main route. Some of the entrances are hard to see...
 - No act is like another: different rooms in a different order, some go up through the ship, some down, and half of them are mirrored
