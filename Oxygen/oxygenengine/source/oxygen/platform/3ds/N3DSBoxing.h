@@ -27,12 +27,16 @@ namespace n3ds
 		static const int COUNT_TICKS = 50;			// From one number to the next one while somebody's down
 		static const int SHORT_MATCH_TICKS = 90 * 60;		// Then there's the bell, when he's just visiting
 
-		enum class Phase : uint8_t { ENTRANCE, ROUND, FIGHT, HE_IS_DOWN, PLAYER_DOWN, LAST_PUNCH, KNOCKOUT, WON, LOST, BELL };
+		enum class Phase : uint8_t { ENTRANCE, ROUND, FIGHT, HE_IS_DOWN, PLAYER_DOWN, LAST_PUNCH, ULTIMATE, KNOCKOUT, WON, LOST, BELL };
 
-		enum class Move : uint8_t { STRAIGHT, FEINT, HOOK, BUMP, POUND, FLURRY, BREATH, BALL, SPIN, PHANTOMS, COMBO, GARLIC, COUNT };
+		// The very end: every move there is, one after the other, and each one has to be dodged. Then comes one that wants to go home
+		static const int NUM_ULTIMATE = 9;
+		static const int NUM_VOLLEYS = 3;
+
+		enum class Move : uint8_t { STRAIGHT, FEINT, HOOK, BUMP, POUND, FLURRY, BREATH, BALL, SPIN, PHANTOMS, COMBO, GARLIC, CHARGE, COUNT };
 
 		// One thing to get out of the way of
-		enum class Hit : uint8_t { STRAIGHT, HOOK, BUMP, POUND, BREATH, BALL, SPIN, PHANTOM };
+		enum class Hit : uint8_t { STRAIGHT, HOOK, BUMP, POUND, BREATH, BALL, SPIN, PHANTOM, CHARGE };
 
 		struct Strike
 		{
@@ -53,7 +57,8 @@ namespace n3ds
 			BLOCKED,			// Not there!
 			LAUGH,				// Got one in, and is very happy about it
 			GARLIC,				// Eats. It's good for him
-			STAGGER				// Shakes his head, and then he's back
+			STAGGER,			// Shakes his head, and then he's back
+			SWAY				// Gets out of the way himself! But whoever hits where he went...
 		};
 
 		enum class Player : uint8_t { READY, LEFT, RIGHT, DUCK, BLOCK, PUNCH, RING_PUNCH, HURT };
@@ -63,7 +68,7 @@ namespace n3ds
 			enum class Type : uint8_t
 			{
 				BELL, WIND, GLINT, SWING, MISSED, PLAYER_HIT, PLAYER_BLOCKED, HIT, COUNTER, GUARDED, RING, RING_PUNCH, NO_RING, BALL_BACK, LAND, LAUGH,
-				EAT, HEALED, DOWN, COUNT, UP, PLAYER_DOWN, PLAYER_UP, LAST_PUNCH, PUSH, KNOCKOUT, WON, LOST, DODGE, DUCK, PUNCH, SAVED
+				EAT, HEALED, DOWN, COUNT, UP, PLAYER_DOWN, PLAYER_UP, LAST_PUNCH, PUSH, KNOCKOUT, WON, LOST, DODGE, DUCK, PUNCH, SAVED, SWAY, ULTIMATE, PASSED, AGAIN, VOLLEY, RAGE, STOMP, FULL, TELL, EARLY, PUNISH
 			};
 			Type mType;
 			int mValue = 0;							// Damage, number, or which one
@@ -94,11 +99,18 @@ namespace n3ds
 			inline int getBoxerTicks() const		{ return mBoxerTicks; }			// Since that began
 			inline int getBoxerLength() const		{ return mBoxerLength; }		// How long it takes
 			inline bool isGuardLow() const			{ return mIsGuardLow; }
+			inline int getSwaySide() const			{ return mSwaySide; }		// -1 left, 1 right
 			inline int getHurtSide() const			{ return mHurtSide; }			// Which glove it was
 			inline bool isHurtHigh() const			{ return mIsHurtHigh; }
 			inline bool isHurtHard() const			{ return mIsHurtHard; }
 			inline Move getMove() const				{ return mMove; }
 			inline Move getFavorite() const			{ return mFavorite; }			// What he can't stop doing in this round
+			inline int getRage() const				{ return mRage; }				// Counts up while he stomps with rage and his bar fills up for the next round, otherwise 0
+			inline bool isUltimate() const			{ return mIsUltimate; }
+			inline int getPassed() const			{ return mPassed; }			// How many of them were dodged, NUM_ULTIMATE: it's the last one
+			inline bool isLastBall() const			{ return mIsUltimate && mPassed >= NUM_ULTIMATE && mPhase == Phase::FIGHT; }		// He's up in the sky, with a huge bowling ball
+			inline int getFlight() const			{ return (mBoxerLength > 100) ? 74 : (mBoxerLength - 12); }		// How long that one comes flying
+			inline int getVolley() const			{ return mVolley; }			// How often it went back
 			inline const Strike& getStrike() const	{ return mStrikes[mStrike]; }
 			inline int getStrikeIndex() const		{ return mStrike; }
 			inline int getNumStrikes() const		{ return mNumStrikes; }
@@ -131,6 +143,8 @@ namespace n3ds
 			void startMove(Move move);
 			void startStrike();
 			void strike();
+			void startUltimate();
+			bool punish();
 			void open(int ticks, int hits);
 			bool isEvaded(const Strike& strike) const;
 			void stepBoxer();
@@ -155,6 +169,8 @@ namespace n3ds
 			int mBoxerTicks = 0;
 			int mBoxerLength = 60;
 			bool mIsGuardLow = false;
+			int mSwaySide = 1;
+			bool mHasSwayed = false;				// Since he last did something
 			bool mIsGreen = false;
 			bool mIsBallReturned = false;
 			bool mWasHit = false;					// By the strike that's just been
@@ -170,6 +186,14 @@ namespace n3ds
 			int mTaste[(int)Move::COUNT] = { 0 };	// How much he likes each one in this round, in percent
 			int mMoves = 0;							// In this round
 			Strike mStrikes[8];
+			int mRage = 0;
+			bool mIsUltimate = false;
+			bool mWasDodged = false;
+			int mPassed = 0;
+			int mVolley = 0;
+			bool mWasInSky = false;
+			int mWasted = 0;						// Punches that only met his gloves, or air
+			uint8_t mOrder[NUM_ULTIMATE] = { 0 };
 			int mNumStrikes = 0;
 			int mStrike = 0;
 

@@ -8979,7 +8979,8 @@ static void boxingMatch()
 	// Many fights, by somebody who's good at it, by somebody who's learning, and by somebody who does nothing at all
 	const int SKILLS[3] = { 95, 40, -1 };
 	int wins[3] = { 0, 0, 0 }, most = 0;
-	bool fair = true, over = true;
+	int sways = 0, catches = 0, agains = 0, longest = 0;
+	bool fair = true, over = true, whole = true, angry = true;
 	const int FIGHTS = 120;
 	for (int kind = 0; kind < 3; ++kind)
 	{
@@ -8990,13 +8991,37 @@ static void boxingMatch()
 			boxing::Bot bot;
 			bot.start((uint32_t)seed, std::max(SKILLS[kind], 0));
 			std::vector<boxing::Event> events;
-			int ticks = 0, lastWind = 0;
+			int ticks = 0, lastWind = 0, finale = 0, volleys = 0;
+			std::set<int> passed;
 			while (match.getPhase() != boxing::Phase::WON && match.getPhase() != boxing::Phase::LOST && ++ticks < 60 * 60 * 20)
 			{
 				events.clear();
+				const bool wasAside = (match.getBoxer() == boxing::Boxer::SWAY);
+				const bool wasDown = (match.getPhase() == boxing::Phase::HE_IS_DOWN);
 				match.step((SKILLS[kind] < 0) ? boxing::Buttons() : bot.think(match), events);
+				// His bar is full again before the next round begins
+				if (wasDown && match.getPhase() == boxing::Phase::ROUND)
+					angry = angry && match.getHisHealth() == match.getHisMaxHealth();
 				for (const boxing::Event& event : events)
 				{
+					if (event.mType == boxing::Event::Type::SWAY)
+						++sways;
+					else if (event.mType == boxing::Event::Type::COUNTER && wasAside)
+						++catches;
+					else if (event.mType == boxing::Event::Type::ULTIMATE)
+						finale = ticks;
+					else if (event.mType == boxing::Event::Type::PASSED)
+						passed.insert((int)match.getMove());
+					else if (event.mType == boxing::Event::Type::AGAIN)
+						++agains;
+					else if (event.mType == boxing::Event::Type::BALL_BACK && match.isUltimate() && match.getPassed() == boxing::NUM_ULTIMATE)
+						++volleys;
+					else if (event.mType == boxing::Event::Type::KNOCKOUT)
+					{
+						// Every single one dodged, and then back into his face
+						whole = whole && finale > 0 && (int)passed.size() == boxing::NUM_ULTIMATE && volleys >= boxing::NUM_VOLLEYS;
+						longest = std::max(longest, ticks - finale);
+					}
 					if (event.mType == boxing::Event::Type::WIND)
 						lastWind = ticks;
 					else if (event.mType == boxing::Event::Type::SWING)
@@ -9010,9 +9035,107 @@ static void boxingMatch()
 		}
 	}
 	printf("boxing: won %d, %d and %d of %d, the longest took %d s\n", wins[0], wins[1], wins[2], FIGHTS, most / 60);
+	printf("boxing: swayed %d times, caught %d times; in the finale %d moves had to be dodged again, the longest finale took %d s\n", sways, catches, agains, longest / 60);
+	check(whole, "nobody beats him without dodging everything he has and sending the last one back");
+	check(angry, "his bar is full before the next round");
+	check(sways > FIGHTS && catches > FIGHTS / 4, "he sways aside, and can be caught at it");
 	check(over, "every match is over at some point");
 	check(fair, "every punch can be seen coming, and all the numbers stay where they belong");
 	check(wins[0] >= FIGHTS * 9 / 10 && wins[1] > FIGHTS / 10 && wins[1] < FIGHTS * 9 / 10 && wins[2] == 0, "who knows how it's done wins, who doesn't do anything loses");
+
+	// The huge ball at the end: who waits for the flash gets it, who just goes on punching doesn't
+	int timed = 0, mashed = 0;
+	for (int kind = 0; kind < 2; ++kind)
+	{
+		for (int seed = 1; seed <= 20; ++seed)
+		{
+			boxing::Match match;
+			match.start((uint32_t)(seed * 31), false);
+			boxing::Bot bot;
+			bot.start((uint32_t)seed, 97);
+			std::vector<boxing::Event> events;
+			int flash = -1, balls = 0;
+			for (int ticks = 0; ticks < 60 * 60 * 10 && balls < 20 && match.getPhase() != boxing::Phase::KNOCKOUT && match.getPhase() != boxing::Phase::LOST; ++ticks)
+			{
+				boxing::Buttons buttons = bot.think(match);
+				if (match.isLastBall())
+				{
+					buttons = boxing::Buttons();
+					buttons.mPunchLeft = (kind == 0) ? (flash == 14) : (ticks % 6 == 0);		// Less than a quarter of a second later
+				}
+				events.clear();
+				match.step(buttons, events);
+				flash = (flash >= 0) ? (flash + 1) : -1;
+				for (const boxing::Event& event : events)
+				{
+					if (event.mType == boxing::Event::Type::TELL)
+						flash = 0;
+					else if (event.mType == boxing::Event::Type::WIND && match.isLastBall())
+						++balls;
+				}
+			}
+			if (match.getPhase() == boxing::Phase::KNOCKOUT)
+				++(kind == 0 ? timed : mashed);
+		}
+	}
+	printf("boxing: the last ball was sent home by %d of 20 who waited for the flash, and by %d of 20 who just punched on\n", timed, mashed);
+	check(timed == 20 && mashed <= 2, "the last ball is about timing, not about buttons");
+
+	// His charged punches: two or three, never the same glove three times, and nobody has to be faster than half a second
+	int charges = 0, twice = 0, withBall = 0, notOpen = 0, shortest = 999, sameThree = 0, punished = 0, others = 0;
+	for (int seed = 1; seed <= 40; ++seed)
+	{
+		boxing::Match match;
+		match.start((uint32_t)(seed * 131), false);
+		boxing::Bot bot;
+		bot.start((uint32_t)seed, 90);
+		std::vector<boxing::Event> events;
+		int sides = 0, count = 0;
+		for (int ticks = 0; ticks < 60 * 60 * 10 && match.getPhase() != boxing::Phase::WON && match.getPhase() != boxing::Phase::LOST; ++ticks)
+		{
+			events.clear();
+			match.step(bot.think(match), events);
+			for (const boxing::Event& event : events)
+			{
+				if (event.mType == boxing::Event::Type::WIND && event.mValue == (int)boxing::Hit::BALL && match.getMove() == boxing::Move::CHARGE)
+				{
+					++withBall;
+					notOpen += (match.getRound() == 2 && count == 3) ? 0 : 1;
+				}
+				if (event.mType != boxing::Event::Type::WIND || event.mValue != (int)boxing::Hit::CHARGE)
+					continue;
+				if (match.getStrikeIndex() == 0)
+				{
+					++charges;
+					sides = count = 0;
+				}
+				sides += event.mSide;
+				if (++count == 3 && std::abs(sides) == 3)
+					++sameThree;
+				shortest = std::min(shortest, match.getBoxerLength());
+				if (count == 1)
+					twice += (match.getNumStrikes() == 2) ? 1 : 0;
+			}
+		}
+		// Somebody who only ever hits his gloves gets one back. Somebody who waits doesn't
+		for (int kind = 0; kind < 2; ++kind)
+		{
+			match.start((uint32_t)(seed * 77), false);
+			for (int ticks = 0; ticks < 60 * 60; ++ticks)
+			{
+				events.clear();
+				boxing::Buttons buttons;
+				buttons.mPunchLeft = (kind == 0 && ticks % 16 == 0);
+				match.step(buttons, events);
+				for (const boxing::Event& event : events)
+					if (event.mType == boxing::Event::Type::PUNISH)
+						++(kind == 0 ? punished : others);
+			}
+		}
+	}
+	printf("boxing: %d times charged punches, %d times only two, %d times with a ball, the shortest one takes %d ticks; he punished hammering %d times, and waiting %d times\n", charges, twice, withBall, shortest, punished, others);
+	check(charges >= 40 && twice >= 15 && twice < charges / 2 && withBall >= 10 && notOpen == 0 && sameThree == 0 && shortest >= 30, "his charged punches can be seen coming");
+	check(punished >= 40 && others == 0, "he only punishes who keeps hitting his gloves");
 
 	// Never the same fight twice: what he does first, and what he does most
 	std::set<std::string> beginnings;

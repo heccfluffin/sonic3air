@@ -343,7 +343,7 @@ namespace n3ds
 				".........abbbbbbbbbbbbbbbbbbffa........."
 				".........affffffffffffffffffffa.........";
 
-			const uint32 BOWLING_BALL_COLORS[] = { 0x000024, 0x6c2490, 0x48006c, 0x9048b4, 0xd890fc, 0xffffff, 0x240048, 0xfcfcfc, 0xb4b4d8 };
+			const uint32 BOWLING_BALL_COLORS[] = { 0x000024, 0x6c2490, 0x48006c, 0x9048b4, 0xd890fc, 0xffffff, 0x240048 };
 			const char* const BOWLING_BALL =
 				"................................................"
 				"...................aaaaaaaaaa..................."
@@ -366,17 +366,17 @@ namespace n3ds
 				"..addeeddddddeeeebbbbbdddbbbbbbbbccadaaddgggga.."
 				".aadddddddddddddbbbddddddbbbbbbbbaacddddgggggaa."
 				".addddbdddddddddddddddddbbbbbbbaaaaadccggggggga."
-				".addddbddddddddadddddddbbbbbbbbaaaaadggggggggga."
-				".adddbbbdddddddaddddddbbbbbbbbaaaaaaadgggggggga."
-				".adbbbbbbbddddahaddddbbbbbbbbbaaaaaaadgggggggga."
-				".abbbbbbbbbbddahaddddddddbbbbbbaaaaadggggggggga."
-				".abbbbbbbbbbbahhhaddddddddbbbbcddaaddggggggggga."
-				".abbbbbbbbbbahhhihaddddddddbbccccddggggggggggga."
-				".abbbbbbbbbahhihhiiaddddddddbcccccccgggggggggga."
-				".aabbbbbbbbahihhihiadddddddbbcccccccgggggggggaa."
-				"..acbbbbbbbahihhihiaddddddbbbbccccccggggggggga.."
-				"..acccbbbbbbahihiiaddddddbbbbbbccccgggggggggga.."
-				"..accccccccbbaaaaabbdddbbbbbbbbbccggggggggggga.."
+				".addddbddddddddddddddddbbbbbbbbaaaaadggggggggga."
+				".adddbbbddddddddddddddbbbbbbbbaaaaaaadgggggggga."
+				".adbbbbbbbdddddddddddbbbbbbbbbaaaaaaadgggggggga."
+				".abbbbbbbbbbdddddddddddddbbbbbbaaaaadggggggggga."
+				".abbbbbbbbbbbbbbbdddddddddbbbbcddaaddggggggggga."
+				".abbbbbbbbbbbbbbbddddddddddbbccccddggggggggggga."
+				".abbbbbbbbbbbbbbbdddddddddddbcccccccgggggggggga."
+				".aabbbbbbbbbbbbbbddddddddddbbcccccccgggggggggaa."
+				"..acbbbbbbbbbbbbbbddddddddbbbbccccccggggggggga.."
+				"..acccbbbbbbbbbbbbbddddddbbbbbbccccgggggggggga.."
+				"..accccccccbbbbbbbbbdddbbbbbbbbbccggggggggggga.."
 				"...acccggggccbbbbbbbcbbbbbbbbbbbbggggggggggga..."
 				"...accccgggggggccccccccbbbbbbbbbgggggggggggga..."
 				"....accccggggggggcccccccbbbbbbbgggggggggggga...."

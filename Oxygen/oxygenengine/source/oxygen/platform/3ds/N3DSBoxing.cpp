@@ -31,8 +31,11 @@ namespace n3ds
 			const int PUNCH_LANDS = 5;
 			const int RING_PUNCH_LANDS = 16;
 			const int SWING_TICKS = 16;
+			const int BALL_BACK_FIRST[NUM_VOLLEYS] = { 15, 13, 11 };		// That many ticks before it's there it can be hit, until the very last one
 			const int COUNTER_FIRST = 17;			// Ticks before it arrives: that's when his glove glints
 			const int COUNTER_LAST = 4;
+			const int SWAY_TICKS = 46;			// That long he stays there
+			const int SWAY_THERE = 7;
 			const int DODGE_FIRST = 2;				// Later than that and he's already there
 			const int DODGE_TICKS = 26;
 			const int DODGE_LONGEST = 46;
@@ -47,13 +50,14 @@ namespace n3ds
 				int mPauseMore;
 				int mOpenTicks;
 				int mHits;							// As long as he's open
+				int mSways;							// How often he gets out of the way, in percent
 			};
 			const RoundSettings ROUNDS[NUM_ROUNDS + 1] =
 			{
-				{ 190, 100, 62, 44, 104, 6 },
-				{ 270,  86, 42, 34,  88, 6 },
-				{ 330,  74, 26, 26,  76, 5 },
-				{ 210,  92, 46, 36,  94, 6 }		// Only visiting
+				{ 190, 100, 62, 44, 104, 6, 0 },
+				{ 270,  86, 42, 34,  88, 6, 35 },
+				{ 330,  74, 26, 26,  76, 5, 50 },
+				{ 210,  92, 46, 36,  94, 6, 30 }		// Only visiting
 			};
 
 			struct Chance
@@ -61,19 +65,19 @@ namespace n3ds
 				Move mMove;
 				int mWeight;
 			};
-			const Chance MOVES[NUM_ROUNDS + 1][10] =
+			const Chance MOVES[NUM_ROUNDS + 1][11] =
 			{
 				{ { Move::STRAIGHT, 3 }, { Move::HOOK, 3 }, { Move::BUMP, 2 }, { Move::POUND, 2 }, { Move::FLURRY, 1 }, { Move::GARLIC, 1 } },
-				{ { Move::STRAIGHT, 1 }, { Move::FEINT, 2 }, { Move::HOOK, 1 }, { Move::COMBO, 3 }, { Move::POUND, 1 }, { Move::FLURRY, 2 }, { Move::BREATH, 2 }, { Move::BALL, 3 }, { Move::GARLIC, 1 } },
-				{ { Move::COMBO, 3 }, { Move::PHANTOMS, 3 }, { Move::SPIN, 2 }, { Move::BALL, 2 }, { Move::BREATH, 1 }, { Move::POUND, 1 }, { Move::FLURRY, 2 }, { Move::FEINT, 2 }, { Move::BUMP, 1 }, { Move::GARLIC, 1 } },
-				{ { Move::STRAIGHT, 1 }, { Move::HOOK, 2 }, { Move::BUMP, 1 }, { Move::COMBO, 2 }, { Move::PHANTOMS, 2 }, { Move::SPIN, 1 }, { Move::BALL, 2 }, { Move::BREATH, 2 }, { Move::POUND, 2 }, { Move::FLURRY, 1 } }
+				{ { Move::STRAIGHT, 1 }, { Move::FEINT, 2 }, { Move::HOOK, 1 }, { Move::COMBO, 3 }, { Move::POUND, 1 }, { Move::FLURRY, 2 }, { Move::BREATH, 2 }, { Move::BALL, 3 }, { Move::GARLIC, 1 }, { Move::CHARGE, 3 } },
+				{ { Move::COMBO, 3 }, { Move::PHANTOMS, 3 }, { Move::SPIN, 2 }, { Move::BALL, 2 }, { Move::BREATH, 1 }, { Move::POUND, 1 }, { Move::FLURRY, 2 }, { Move::FEINT, 2 }, { Move::BUMP, 1 }, { Move::GARLIC, 1 }, { Move::CHARGE, 3 } },
+				{ { Move::STRAIGHT, 1 }, { Move::HOOK, 2 }, { Move::BUMP, 1 }, { Move::COMBO, 2 }, { Move::PHANTOMS, 2 }, { Move::SPIN, 1 }, { Move::BALL, 2 }, { Move::BREATH, 2 }, { Move::POUND, 2 }, { Move::FLURRY, 1 }, { Move::CHARGE, 2 } }
 			};
 
 			// What each round begins with: whatever's new in it, one after the other
 			const Move FIRST_MOVES[NUM_ROUNDS + 1][5] =
 			{
 				{ Move::STRAIGHT, Move::HOOK, Move::STRAIGHT, Move::BUMP, Move::POUND },
-				{ Move::GARLIC, Move::BALL, Move::COMBO, Move::COUNT, Move::COUNT },
+				{ Move::GARLIC, Move::BALL, Move::COMBO, Move::CHARGE, Move::COUNT },
 				{ Move::PHANTOMS, Move::SPIN, Move::COMBO, Move::COUNT, Move::COUNT },
 				{ Move::STRAIGHT, Move::HOOK, Move::COUNT, Move::COUNT, Move::COUNT }
 			};
@@ -89,13 +93,14 @@ namespace n3ds
 					case Hit::BREATH:	return 18;
 					case Hit::BALL:		return 18;
 					case Hit::SPIN:		return 13;
+					case Hit::CHARGE:	return 15;
 					default:			return 18;
 				}
 			}
 
 			bool canBeBlocked(Hit hit)
 			{
-				return (hit != Hit::BUMP && hit != Hit::POUND && hit != Hit::BREATH);
+				return (hit != Hit::BUMP && hit != Hit::POUND && hit != Hit::BREATH && hit != Hit::CHARGE);
 			}
 
 			uint32_t getNextRandom(uint32_t& state)
@@ -152,6 +157,11 @@ namespace n3ds
 			mMoves = 0;
 			mLastMove = Move::COUNT;
 			mIsGreen = false;
+			mIsUltimate = false;
+			mRage = 0;
+			mPassed = mVolley = 0;
+			mWasted = 0;
+			mWasInSky = false;
 			mPlayer = Player::READY;
 			mPlayerTicks = 0;
 			mIsGuardLow = false;
@@ -164,7 +174,7 @@ namespace n3ds
 				taste = 50 + (int)random(4) * 50;
 			do
 			{
-				mFavorite = moves[random(10)].mMove;
+				mFavorite = moves[random(11)].mMove;
 			}
 			while (mFavorite == Move::STRAIGHT || mFavorite == Move::GARLIC);		// That's what the empty places are, too
 			mTaste[(int)mFavorite] = 400;
@@ -180,6 +190,7 @@ namespace n3ds
 		void Match::guard(int ticks)
 		{
 			mPokes = 0;
+			mHasSwayed = false;
 			mHitsLeft = 0;
 			mOpenTicks = 0;
 			mNumStrikes = 0;
@@ -202,6 +213,11 @@ namespace n3ds
 
 		void Match::pickMove()
 		{
+			if (mIsUltimate)
+			{
+				startUltimate();
+				return;
+			}
 			const int set = mIsShort ? NUM_ROUNDS : mRound;
 			const int index = mMoves++;
 			if (mIsLesson && index < 5 && FIRST_MOVES[set][index] != Move::COUNT)
@@ -299,6 +315,22 @@ namespace n3ds
 						addStrike(Hit::PHANTOM, (int8_t)((int)random(3) - 1), (k == 0) ? 100 : 86);
 					break;
 				}
+				case Move::CHARGE:
+				{
+					// Three times, sometimes only twice, one right after the other, and each time the glove that glows is the one that comes. Any order, but never the same one
+					// three times. Then he's open. Unless there's a bowling ball left, in the last round
+					int8_t sides[3];
+					for (int8_t& which : sides)
+						which = (random(2) == 0) ? -1 : 1;
+					if (sides[0] == sides[1] && sides[1] == sides[2])
+						sides[1 + random(2)] *= -1;
+					const int count = (random(10) < 3) ? 2 : 3;
+					for (int k = 0; k < count; ++k)
+						addStrike(Hit::CHARGE, sides[k], (k == 0) ? 66 : 48);
+					if (count == 3 && round == 2 && random(2) == 0)
+						addStrike(Hit::BALL, side, 88, random(4) != 0);
+					break;
+				}
 				case Move::COMBO:
 				{
 					const int count = (round == 2) ? 3 : 2;
@@ -318,9 +350,69 @@ namespace n3ds
 			startStrike();
 		}
 
+		bool Match::punish()
+		{
+			// One that only hits his gloves is nothing. Who keeps doing that gets one back, and it can be seen coming like all the others.
+			// Whoever gets out of its way finds him wide open
+			if (mWasted < ((mRound == 0 && !mIsShort) ? 3 : 2))
+				return false;
+			mWasted = 0;
+			mMove = Move::STRAIGHT;
+			mNumStrikes = 1;
+			mStrike = 0;
+			mIsBallReturned = false;
+			mStrikes[0] = Strike();
+			mStrikes[0].mHit = Hit::STRAIGHT;
+			mStrikes[0].mSide = (int8_t)((random(2) == 0) ? -1 : 1);
+			mStrikes[0].mWind = 46;
+			add(Event::Type::PUNISH);
+			startStrike();
+			return true;
+		}
+
+		void Match::startUltimate()
+		{
+			struct Part { Move mMove; Hit mHit; int mWind; };
+			static const Part PARTS[NUM_ULTIMATE] =
+			{
+				{ Move::STRAIGHT, Hit::STRAIGHT, 52 }, { Move::FEINT, Hit::STRAIGHT, 86 }, { Move::HOOK, Hit::HOOK, 56 },
+				{ Move::BUMP, Hit::BUMP, 64 }, { Move::POUND, Hit::POUND, 96 }, { Move::BREATH, Hit::BREATH, 66 },
+				{ Move::BALL, Hit::BALL, 80 }, { Move::SPIN, Hit::SPIN, 66 }, { Move::PHANTOMS, Hit::PHANTOM, 92 }
+			};
+			Strike& strike = mStrikes[0];
+			mNumStrikes = 1;
+			mStrike = 0;
+			mIsBallReturned = false;
+			strike.mSide = (int8_t)((random(2) == 0) ? -1 : 1);
+			strike.mIsRed = false;
+			if (mPassed >= NUM_ULTIMATE)
+			{
+				// Out of ideas. So it's up into the sky, with the largest ball there is, and it's faster each time it comes back
+				static const int WINDS[NUM_VOLLEYS] = { 262, 58, 48 };
+				mMove = Move::BALL;
+				strike.mHit = Hit::BALL;
+				strike.mIsRed = true;
+				strike.mWind = (int16_t)((mVolley == 0 && mWasInSky) ? 84 : WINDS[std::min(mVolley, NUM_VOLLEYS - 1)]);
+				mWasInSky = true;
+			}
+			else
+			{
+				const Part& part = PARTS[mOrder[mPassed]];
+				mMove = part.mMove;
+				strike.mHit = part.mHit;
+				if (part.mHit == Hit::PHANTOM)
+					strike.mSide = (int8_t)((int)random(3) - 1);
+				// He's in a hurry, and more and more so
+				strike.mWind = (int16_t)(part.mWind * (72 - mPassed * 2) / 100);
+			}
+			mLastMove = mMove;
+			startStrike();
+		}
+
 		void Match::startStrike()
 		{
 			mWasHit = false;
+			mWasDodged = false;
 			setBoxer(Boxer::WIND, mStrikes[mStrike].mWind);
 			add(Event::Type::WIND, (int)mStrikes[mStrike].mHit, mStrikes[mStrike].mSide);
 		}
@@ -335,7 +427,8 @@ namespace n3ds
 			{
 				case Hit::HOOK:
 				case Hit::SPIN:		return duck;
-				case Hit::BREATH:	return (strike.mSide < 0) ? right : left;
+				case Hit::BREATH:
+				case Hit::CHARGE:	return (strike.mSide < 0) ? right : left;
 				case Hit::PHANTOM:	return (strike.mSide < 0) ? right : (strike.mSide > 0) ? left : duck;
 				default:			return left || right;
 			}
@@ -351,11 +444,14 @@ namespace n3ds
 			if (isEvaded(strike))
 			{
 				++mDodges;
+				mWasDodged = true;
 				add(Event::Type::MISSED, (int)strike.mHit, strike.mSide);
 				return;
 			}
 			static const int STRENGTH[NUM_ROUNDS + 1] = { 100, 118, 136, 100 };
 			int damage = getDamage(strike.mHit) * STRENGTH[mIsShort ? NUM_ROUNDS : mRound] / 100;
+			if (mIsUltimate)
+				damage = damage * 55 / 100;		// Fast, but not that hard: it has to be dodged again anyway
 			if (mPlayer == Player::BLOCK && canBeBlocked(strike.mHit))
 			{
 				damage = damage * 3 / 10;
@@ -386,6 +482,7 @@ namespace n3ds
 		void Match::hurtBoxer(int damage, bool isHard)
 		{
 			mHisHealth = std::max(mHisHealth - damage, 0);
+			mWasted = 0;
 			mHurtSide = mPunchSide;
 			mIsHurtHigh = mIsPunchHigh || isHard;
 			mIsHurtHard = isHard;
@@ -446,7 +543,20 @@ namespace n3ds
 				}
 
 				case Boxer::GUARD:
-					if (mIsPunchHigh == mIsGuardLow)
+					if (mIsUltimate)
+					{
+						onGuarded();		// Not now
+						break;
+					}
+					if (mIsPunchHigh == mIsGuardLow && !withRing && !mHasSwayed && mPokes == 0 && (int)random(100) < settings.mSways)
+					{
+						// Not today. Either side, so nobody can just keep hitting both buttons
+						mHasSwayed = true;
+						mSwaySide = (random(2) != 0) ? 1 : -1;
+						setBoxer(Boxer::SWAY, SWAY_TICKS);
+						add(Event::Type::SWAY, 0, mSwaySide);
+					}
+					else if (mIsPunchHigh == mIsGuardLow)
 					{
 						// Around his gloves. He won't let that happen all day
 						++mPokes;
@@ -459,6 +569,7 @@ namespace n3ds
 					{
 						setBoxer(Boxer::BLOCKED, 16);
 						onGuarded();
+						++mWasted;
 					}
 					break;
 
@@ -466,6 +577,13 @@ namespace n3ds
 				{
 					const Strike& strike = mStrikes[mStrike];
 					const int left = mBoxerLength - mBoxerTicks;
+					if (isLastBall() && left > BALL_BACK_FIRST[std::min(mVolley, NUM_VOLLEYS - 1)])
+					{
+						// Just punching all the time isn't how that works
+						mWasGuarded = true;
+						add(Event::Type::EARLY);
+						break;
+					}
 					if (strike.mHit == Hit::BALL && left <= 15)
 					{
 						if (!strike.mIsRed)
@@ -478,7 +596,7 @@ namespace n3ds
 						add(Event::Type::BALL_BACK, 0, strike.mSide);
 						break;
 					}
-					if ((strike.mHit == Hit::STRAIGHT || strike.mHit == Hit::HOOK) && left <= COUNTER_FIRST && left >= COUNTER_LAST)
+					if (!mIsUltimate && (strike.mHit == Hit::STRAIGHT || strike.mHit == Hit::HOOK) && left <= COUNTER_FIRST && left >= COUNTER_LAST)
 					{
 						add(Event::Type::COUNTER, 0, mPunchSide);
 						winRing();
@@ -490,6 +608,22 @@ namespace n3ds
 					onGuarded();
 					break;
 				}
+
+				case Boxer::SWAY:
+					// Only air, unless it's the glove on the side where he is now
+					if (mPunchSide != mSwaySide && !withRing)
+					{
+						++mWasted;
+						break;
+					}
+					if (mBoxerTicks < SWAY_THERE)
+						break;
+					add(Event::Type::COUNTER, 1, mSwaySide);
+					winRing();
+					open(settings.mOpenTicks * 2 / 3, 3);
+					setBoxer(Boxer::HURT, 20);
+					hurtBoxer(damage + 2, true);
+					break;
 
 				case Boxer::LAUGH:
 				case Boxer::GARLIC:
@@ -551,7 +685,7 @@ namespace n3ds
 				{
 					if (mPlayerTicks == PUNCH_LANDS)
 						land();
-					isDone = (mPlayerTicks >= (mWasGuarded ? 25 : 14));
+					isDone = (mPlayerTicks >= (mWasGuarded ? (isLastBall() ? 34 : 25) : 14));
 					break;
 				}
 				case Player::RING_PUNCH:
@@ -632,7 +766,9 @@ namespace n3ds
 					break;
 
 				case Boxer::WIND:
-					if (left == COUNTER_FIRST && (getStrike().mHit == Hit::STRAIGHT || getStrike().mHit == Hit::HOOK))
+					if (left == (isLastBall() ? 25 : 20) && mIsUltimate)
+						add(Event::Type::TELL);			// Fast, but never out of nowhere
+					if (left == COUNTER_FIRST && !mIsUltimate && (getStrike().mHit == Hit::STRAIGHT || getStrike().mHit == Hit::HOOK))
 						add(Event::Type::GLINT, 0, getStrike().mSide);
 					if (left <= 0)
 						strike();
@@ -642,6 +778,37 @@ namespace n3ds
 				{
 					if (left > 0)
 						break;
+					if (mIsUltimate)
+					{
+						if (mIsBallReturned)
+						{
+							if (++mVolley >= NUM_VOLLEYS)
+							{
+								mHurtSide = mPunchSide;
+								mIsHurtHigh = true;
+								add(Event::Type::KNOCKOUT);
+								setPhase(Phase::KNOCKOUT);
+								break;
+							}
+							add(Event::Type::VOLLEY, mVolley);
+							startUltimate();
+							break;
+						}
+						// Hiding behind the gloves doesn't count
+						if (mPassed < NUM_ULTIMATE)
+						{
+							if (mWasDodged)
+								add(Event::Type::PASSED, ++mPassed);
+							else
+								add(Event::Type::AGAIN, mPassed);
+						}
+						else
+							mVolley = std::max(mVolley - 1, 0);		// Not all of it again
+						mIsGreen = false;
+						mNumStrikes = 0;
+						setBoxer(Boxer::GUARD, mWasDodged ? 6 : 26);
+						break;
+					}
 					if (mIsBallReturned)
 					{
 						open(settings.mOpenTicks, settings.mHits);
@@ -696,8 +863,14 @@ namespace n3ds
 						guard(pause);
 					break;
 
+				case Boxer::SWAY:
+					// Back again, and it's his turn soon
+					if (left <= 0 && !punish())
+						setBoxer(Boxer::GUARD, 20);
+					break;
+
 				case Boxer::BLOCKED:
-					if (left <= 0)
+					if (left <= 0 && !punish())
 						guard(std::max(pause / 2, 16));
 					break;
 
@@ -761,7 +934,21 @@ namespace n3ds
 					}
 					if (mPhaseTicks == 70 + last * COUNT_TICKS)
 						add(Event::Type::UP);
-					if (mPhaseTicks >= 70 + last * COUNT_TICKS + 100)
+					// That does it! He stomps his feet until his bar is full again, faster and faster
+					const int RAGE_TICKS = 136, RAGE_FULL = 112;
+					mRage = std::max(mPhaseTicks - (70 + last * COUNT_TICKS + 50), 0);
+					if (mRage == 1)
+					{
+						mHisMaxHealth = ROUNDS[mRound + 1].mHealth;
+						add(Event::Type::RAGE);
+					}
+					if (mRage > 0)
+						mHisHealth = mHisMaxHealth * std::min(mRage, RAGE_FULL) / RAGE_FULL;
+					if (mRage >= 18 && mRage <= 122 && ((mRage < 62) ? ((mRage - 18) % 11 == 0) : ((mRage - 62) % 7 == 0)))
+						add(Event::Type::STOMP, mRage);
+					if (mRage == RAGE_FULL)
+						add(Event::Type::FULL);
+					if (mRage >= RAGE_TICKS)
 					{
 						++mRound;
 						mHealth = std::min(mHealth + 50, MAX_HEALTH);
@@ -821,9 +1008,19 @@ namespace n3ds
 					mEffort = std::max(std::min(mEffortParts * 100 / EFFORT, 100), 0);
 					if (mEffortParts >= EFFORT)
 					{
-						add(Event::Type::KNOCKOUT);
-						setPhase(Phase::KNOCKOUT);
-						mEffort = 100;
+						// That was all he had. Except for everything else
+						mIsUltimate = true;
+						mPassed = mVolley = 0;
+			mWasInSky = false;
+						for (int k = 0; k < NUM_ULTIMATE; ++k)
+							mOrder[k] = (uint8_t)k;
+						for (int k = NUM_ULTIMATE - 1; k > 0; --k)
+							std::swap(mOrder[k], mOrder[random((uint32_t)(k + 1))]);
+								mHealth = MAX_HEALTH;			// It's a long way to the end
+						mPlayer = Player::READY;
+						mPlayerTicks = 0;
+						add(Event::Type::ULTIMATE);
+						setPhase(Phase::ULTIMATE);
 					}
 					else if (mEffortParts <= 0)
 					{
@@ -835,6 +1032,14 @@ namespace n3ds
 					}
 					break;
 				}
+
+				case Phase::ULTIMATE:
+					if (mPhaseTicks >= 190)
+					{
+						setPhase(Phase::FIGHT);
+						guard(20);
+					}
+					break;
 
 				case Phase::KNOCKOUT:
 					if (mPhaseTicks >= 230)
@@ -911,7 +1116,7 @@ namespace n3ds
 					if (left > mPlan || left < mPlan - 14)
 						break;
 					bool ducks = (strike.mHit == Hit::HOOK || strike.mHit == Hit::SPIN || (strike.mHit == Hit::PHANTOM && strike.mSide == 0));
-					bool goesLeft = (strike.mHit == Hit::BREATH || strike.mHit == Hit::PHANTOM) ? (strike.mSide > 0) : ((match.getTicks() / 64) & 1) != 0;
+					bool goesLeft = (strike.mHit == Hit::BREATH || strike.mHit == Hit::CHARGE || strike.mHit == Hit::PHANTOM) ? (strike.mSide > 0) : ((match.getTicks() / 64) & 1) != 0;
 					if (!mGetsIt)
 					{
 						ducks = !ducks;
@@ -933,6 +1138,15 @@ namespace n3ds
 					}
 					else
 						punch((match.getTicks() / 40) & 1, 14 + (100 - mSkill) / 8);
+					break;
+				case Boxer::SWAY:
+					if (match.getBoxerTicks() > 14 + (100 - mSkill) / 5 && match.getPlayer() == Player::READY && mCooldown == 0)
+					{
+						const bool isRight = ((int)random(100) < 40 + mSkill * 60 / 100) ? (match.getSwaySide() > 0) : (match.getSwaySide() < 0);
+						buttons.mPunchLeft = !isRight;
+						buttons.mPunchRight = isRight;
+						mCooldown = 40;
+					}
 					break;
 				case Boxer::GARLIC:
 				case Boxer::LAUGH:

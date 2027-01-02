@@ -56,7 +56,7 @@ namespace n3ds
 				int mWidth = 0, mHeight = 0, mOriginX = 0, mOriginY = 0;
 				std::vector<uint32_t> mPixels;
 			};
-			enum class Spark : uint8_t { STAR, DUST, SWEAT, RING, PUFF, GLINT, CONFETTI, SHOCK, BIRD };
+			enum class Spark : uint8_t { STAR, DUST, STEAM, SWEAT, RING, PUFF, GLINT, CONFETTI, SHOCK, BIRD, STARLET, STREAK, SPLASH };
 			struct Particle
 			{
 				Spark mKind;
@@ -73,15 +73,19 @@ namespace n3ds
 				bool mIsShown = true;
 				float mShadow = 1.0f;
 				float mShadowX = 200.0f;
+				float mLean = 0.0f;								// To the side, per line above his feet
 			};
 
 			void unpack(int index);
 			void makeStage();
 			void makePlayer();
+			void removeHands(Small& frame, const std::vector<uint8_t>& glovePixels, int firstSide, int lastSide) const;
+			void removeArm(Small& frame, const std::vector<uint8_t>& glovePixels, bool isLeft) const;
 			void makeLook(const Match& match);
 			void showWord(int pic, int ticks, int x, int y);
 
 			void paintStage(uint32_t* pixels);
+			void paintSky(uint32_t* pixels);
 			void paintRing(uint32_t* pixels, int shakeX, int shakeY);
 			void paintBoxer(const Match& match, uint32_t* pixels);
 			void paintPlayer(const Match& match, uint32_t* pixels);
@@ -94,10 +98,13 @@ namespace n3ds
 			void drawShade(uint32_t* pixels, float x, float y, float radiusX, float radiusY);
 			void paintCloud(uint32_t* pixels, Spark kind, const uint32_t* colors);
 			void drawDisc(uint32_t* pixels, float x, float y, float radius, const uint32_t* colors, int count);
+			void drawDrop(uint32_t* pixels, float x, float y, float tailX, float tailY, float radius, const uint32_t* colors, bool isShiny);
+			void drawTurningRing(uint32_t* pixels, float x, float y, float radius, float angle);
 			void drawBurst(uint32_t* pixels, float x, float y, float radius, int spikes, float angle);
 			void drawLine(uint32_t* pixels, float x0, float y0, float x1, float y1, int width, uint32_t color, uint32_t edge);
 			void fill(uint32_t* pixels, int x, int y, int width, int height, uint32_t color);
 			void addSpark(Spark kind, float x, float y, float speedX, float speedY, float fall, int life, float size, uint32_t color = 0);
+			void addDust(float x, float y, float width, int count, float size);
 			void shake(float strength);
 			uint32_t random(uint32_t range);
 
@@ -111,7 +118,19 @@ namespace n3ds
 			uint32_t mRandom = 12345;
 
 			std::vector<Picture> mPics;
-			Small mFrames[12];									// The player, from behind
+			static const int NUM_TAILS = 14;
+			Small mTails[NUM_TAILS];
+			int mStomp = 100;						// Since his foot came down, and which one it was
+			int mStomps = 0;
+			float mPan = 0.0f;						// How far up the camera went with him, in pixels
+			float mPanBefore = 0.0f;
+			float mSkyFrom = 0.0f;
+			float mSky = 0.0f;						// 1: high up there
+			float mAside = 0.0f;									// How far he went out of the way, in pixels
+			float mLean = 0.0f;									// For the next picture
+			bool mIsBehindHorizon = false;						// For the next sphere or ring: only what looks over the edge of the ball
+			bool mOnlyGlove = false;							// WIND: only the glove that's up
+			Small mFrames[15];									// The player, from behind; 0 and 12 are 1 and 2 without hands, 13 and 14 are 5 and 8 with all of them
 			std::vector<uint16_t> mStage;
 			std::vector<uint16_t> mGas;							// How thick the clouds are
 			uint32_t mColors[2][256];

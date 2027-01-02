@@ -6,11 +6,16 @@
 - NEW: the TITLE MATCH, in the CHALLENGE tab! Somebody with a mustache has won a belt (from himself), and he wants to box. Three rounds, and each one is faster, louder and smellier than the last. A wish by heccfluffin
 - TITLE MATCH: everything he does can be seen coming! Dodge LEFT or RIGHT, DUCK, or block with L / R. Hit him the moment it goes PING: that's a ring, and with a ring X is a really big punch
 - TITLE MATCH: never the same fight twice! Each round he's in a different mood, with one move he just can't stop doing. Listen to what he says at the start
-- TITLE MATCH: play as Sonic, Tails or Knuckles. Lost? Go on with the same round. The day's first win pays a voucher
+- TITLE MATCH: from round 2 on he leans out of the way, too. He went left? Then that's where the next punch goes, quickly
+- TITLE MATCH: from round 2 on he also charges his gloves, and then punches two or three times in a row (and in the last round a bowling ball may be next). The glove that glows is the one that comes, so dodge the other way, no blocking that one. After the last one he's wide open
+- TITLE MATCH: keep hitting his gloves, and he'll hit back. The moment he does is a good one to get out of the way
+- TITLE MATCH: bar empty? That makes him REALLY angry, and his feet pump it up again for the next round. And at the very end he throws everything he has. All of it. Dodge every single one, then look up, and send that thing back
+- TITLE MATCH: play as Sonic, Tails or Knuckles (who says he needs no boxing gloves, and who would argue). Lost? Go on with the same round. The day's first win pays a voucher
 - TITLE MATCH: he only fights champions, so beat him as the boss of three different zones first. Haven't met him yet? Then you won't see it. Forget that you've read this
 - TITLE MATCH: with its own song, a Sonic 3 style arrangement of "Knock You Down !!" from Deltarune (by Toby Fox), with his own theme (MIDI by MrCheese_-) fighting its way in
 - NEW PRANK: win the title match, and you can send a friend in there. 90 seconds in the ring, no pausing. Whoever's still standing at the bell gets rings, whoever wins gets more
 - FIXED: recorded songs, like celi's or the ones from mods, now speed up with the speed shoes too. Same pitch, just faster, as the game's own songs do. Found by celi
+- CHANGED: Wawario's bowling balls are just bowling balls now
 
 ## b178 | Jan 1, 2027
 - FIXED: colors that went pink or green in Hydrocity, and worse and worse. It was Mecha Sonic's double jump (and that of some other mod characters): it left something behind in the game's memory each time, until that grew into the colors. Found with the help of celi and heccfluffin

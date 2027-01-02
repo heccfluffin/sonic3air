@@ -58,6 +58,7 @@ namespace n3ds
 			DrawerTexture mTexture;
 			std::vector<Event> mEvents;
 			std::string mFrom;
+			int mCharacter = 0;
 			bool mIsPrank = false;
 			bool mIsReady = false;
 			bool mIsPaused = false;
@@ -77,7 +78,7 @@ namespace n3ds
 			int mLineTicks = 0;
 			const char* mHint = nullptr;
 			int mHintTicks = 0;
-			int mKnown[8] = { 0 };					// How often they got out of the way of each kind of punch
+			int mKnown[9] = { 0 };					// How often they got out of the way of each kind of punch
 		};
 	}
 }

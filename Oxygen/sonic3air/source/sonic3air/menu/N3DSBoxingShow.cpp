@@ -36,6 +36,13 @@ namespace n3ds
 
 			// He shouts. Always
 			const char* const HELLOS[] = { "IT'S-A ME, THE CHAMP!", "THIS BELT? WON IT. FROM ME!", "WELCOME TO YOUR NAPTIME!", "UNDEFEATED! I COUNTED MYSELF!" };
+			// Half of the time there's something to say about who's in front of him
+			const char* const WHOS[3][2] =
+			{
+				{ "FAST FEET? I HAVE FAT FISTS!", "BLUE? SOON BLACK AND BLUE!" },
+				{ "TWO TAILS? SO WHAT? TWO CHINS!", "AWW! A SNACK WITH GLOVES ON!" },
+				{ "NO GLOVES?! REF! REEEF!!", "THOSE SPIKES ARE NOT LEGAL!" }
+			};
 			const char* const ROUNDS[3][3] =
 			{
 				{ "I'LL GO EASY! WAHAHA! NO!", "ONE HAND IS ENOUGH! ...OR TWO!", "FIRST I PUNCH. THEN I EAT!" },
@@ -56,8 +63,17 @@ namespace n3ds
 				{ "I FEEL LIKE DANCING! ROUND AND ROUND!", "HELICOPTER DAY! WAWAWAWA!" },
 				{ "I INVITED SOME FRIENDS! ME, ME AND ME!", "ONE OF ME IS NOT ENOUGH!" },
 				{ "MY COACH TAUGHT ME A COMBO! I'M MY COACH!", "ONE, TWO, WAWA! LISTEN TO THE BEAT!" },
-				{ nullptr, nullptr }
+				{ nullptr, nullptr },
+				{ "MY GLOVES ARE FULLY CHARGED!", "I PLUGGED MY FISTS IN OVERNIGHT!" }
 			};
+			const char* const SWAYS[] = { "TOO SLOW!", "MISSED ME!", "I TOOK DANCE LESSONS!", "SURPRISED? ME TOO!", "FLOAT LIKE A MEATBALL!", "WHOOPS! NOT HERE!" };
+			const char* const RAGES[] = { "GRRRAAAAH! MAMMA MIA!", "I'M NOT ANGRY! YOU'RE ANGRY!", "NOW YOU'VE DONE IT! NOW I'M MAD!", "MY BAR! FILL UP! FILL UP!" };
+			const char* const PUNISHES[] = { "MY TURN!", "STOP POKING MY GLOVES!", "KNOCK KNOCK! NOW ME!", "WRONG DOOR! HERE'S MINE!" };
+			const char* const EARLIES[] = { "TOO EARLY! HA!", "PATIENCE, CHAMPION!", "THAT WAS AIR!" };
+			const char* const NOES[] = { "NO! NO NO NO! THAT'S IT!", "MY GLOVE! MY BEST GLOVE!", "YOU WANT ALL OF IT? YOU GET ALL OF IT!" };
+			const char* const AGAINS[] = { "AND AGAIN! DODGE IT!", "THAT ONE DOESN'T COUNT!", "NO HIDING! ONCE MORE!" };
+			const char* const EMPTIES[] = { "THAT WAS EVERYTHING?! UP I GO!", "I CAN FLY! DON'T ASK HOW!", "LOOK UP! IT'S BOWLING NIGHT!" };
+			const char* const VOLLEYS[] = { "HA! BACK TO YOU!", "I DON'T WANT IT!", "NO, YOU HAVE IT!", "RETURN TO SENDER!" };
 			const char* const LANDED[] = { "WAHAHAHA! RIGHT IN THE FACE!", "POW! DID YOU SEE THAT?!", "THAT'S GOTTA HURT! NOT ME!", "DELIVERY FOR YOU!", "WAWA-WHAM!", "TOO SLOW, TINY... THING!" };
 			const char* const LAUGHS[] = { "WAHAHAHAHA!", "THAT WAS A LOVE TAP!", "MY GRANDMA DUCKS BETTER!", "IS IT NAPTIME ALREADY?!" };
 			const char* const SNACKS[] = { "TIME OUT! SNACK!", "MMMH! GARLIC!", "A CHAMP HAS TO EAT!" };
@@ -76,10 +92,11 @@ namespace n3ds
 			const char* const PAUSES[] = { "NO PAUSE IN THE RING!", "PAUSE? THE CHAMP NEVER PAUSES!" };
 
 			// What to do about it, for whoever doesn't know yet
-			const char* const HINTS[8] =
+			const char* const HINTS[9] =
 			{
 				"HIS GLOVE GOES BACK? DODGE! < OR >", "ARM OUT TO THE SIDE? DUCK!", "PUFFED UP LIKE THAT? DODGE! < OR >", "WATCH HIS SHADOW! DODGE AT THE LAST MOMENT!",
-				"GREEN? DODGE TO WHERE HE DOESN'T LOOK!", "DODGE THE BALL! RED ONES: PUNCH THEM BACK!", "HERE HE COMES, SPINNING: DUCK!", "ONLY THE REAL ONE HAS A SHADOW! DODGE AWAY!"
+				"GREEN? DODGE TO WHERE HE DOESN'T LOOK!", "DODGE THE BALL! RED ONES: PUNCH THEM BACK!", "HERE HE COMES, SPINNING: DUCK!", "ONLY THE REAL ONE HAS A SHADOW! DODGE AWAY!",
+				"DODGE AWAY FROM THE GLOWING GLOVE!"
 			};
 
 			template<int COUNT> constexpr int getCount(const char* const (&)[COUNT])  { return COUNT; }
@@ -112,6 +129,7 @@ namespace n3ds
 		void Show::startAny(int character, const uint32_t* colors)
 		{
 			mRing.reset(new Ring());
+			mCharacter = character;
 			mRing->start(&readRom, character, colors);
 			mTexture.accessBitmap().create(Ring::WIDTH, Ring::HEIGHT, 0xff000000);
 			mTexture.bitmapUpdated();
@@ -236,6 +254,8 @@ namespace n3ds
 						playSound(0x53);
 					else if (kind == Hit::SPIN)
 						playSound(0x60);
+					else if (kind == Hit::CHARGE)
+						playSound(0xab);			// A spin dash, in his glove
 					else if (kind == Hit::PHANTOM && event.mValue >= 0)
 						playSound(0x92);
 					if (mKnown[(int)kind] < 2 && (mIsPrank || getRecord().mWins == 0 || mKnown[(int)kind] < 0))
@@ -243,12 +263,17 @@ namespace n3ds
 						mHint = HINTS[(int)kind];
 						mHintTicks = mMatch.getBoxerLength() + 6;
 					}
+					if (mMatch.isUltimate() && mMatch.getPassed() == 0)
+					{
+						mHint = "DODGE THEM ALL! BLOCKING DOESN'T COUNT!";
+						mHintTicks = 150;
+					}
 					break;
 				}
 				case Event::Type::GLINT:			playSound(0x65);	break;
 				case Event::Type::SWING:
 				{
-					static const uint8 SOUNDS[8] = { 0x42, 0x42, 0x5f, 0x00, 0x97, 0x51, 0x42, 0x42 };
+					static const uint8 SOUNDS[9] = { 0x42, 0x42, 0x5f, 0x00, 0x97, 0x51, 0x42, 0x42, 0xb6 };
 					if (SOUNDS[hit] != 0)
 						playSound(SOUNDS[hit]);
 					break;
@@ -275,6 +300,10 @@ namespace n3ds
 						say(SPOILED, getCount(SPOILED), 80);
 					break;
 				case Event::Type::GUARDED:			playSound(0x4c);	break;
+				case Event::Type::SWAY:
+					playSound(0x62);
+					say(SWAYS, getCount(SWAYS), 60);
+					break;
 				case Event::Type::RING:				playSound(0x33);	break;
 				case Event::Type::RING_PUNCH:		playSound(0x43);	break;
 				case Event::Type::NO_RING:			playSound(0xb2);	break;
@@ -320,6 +349,45 @@ namespace n3ds
 					playSound(0x9f);
 					mHintTicks = 0;
 					say(LASTS, getCount(LASTS), 116);
+					break;
+				case Event::Type::ULTIMATE:
+					playSound(0xb4);
+					mHintTicks = 0;
+					say(NOES, getCount(NOES), 105);
+					break;
+				case Event::Type::RAGE:
+					playSound(0x53);
+					say(RAGES, getCount(RAGES), 120);
+					break;
+				case Event::Type::STOMP:
+					// His foot, and the bar that's being wound up
+					playSound(0x5f);
+					playSound(0xab);
+					break;
+				case Event::Type::TELL:				playSound(0x5b);	break;
+				case Event::Type::PUNISH:
+					playSound(0x53);
+					say(PUNISHES, getCount(PUNISHES), 44);
+					break;
+				case Event::Type::EARLY:
+					playSound(0x4c);
+					say(EARLIES, getCount(EARLIES), 40);
+					break;
+				case Event::Type::FULL:
+					playSound(0xb6);
+					break;
+				case Event::Type::PASSED:
+					playSound((event.mValue == NUM_ULTIMATE) ? 0x68 : 0x33);
+					if (event.mValue == NUM_ULTIMATE)
+						say(EMPTIES, getCount(EMPTIES), 80);
+					break;
+				case Event::Type::AGAIN:
+					playSound(0xb2);
+					say(AGAINS, getCount(AGAINS), 50);
+					break;
+				case Event::Type::VOLLEY:
+					playSound(0xb1);
+					say(VOLLEYS, getCount(VOLLEYS), 50);
 					break;
 				case Event::Type::PUSH:				playSound(0x49);	break;
 				case Event::Type::KNOCKOUT:
@@ -376,10 +444,33 @@ namespace n3ds
 					else
 						say(ROUNDS[clamp(mMatch.getRound(), 0, 2)], 3, 110);
 				}
+				if (mMatch.isLastBall() && mMatch.getBoxer() == Boxer::WIND)
+				{
+					const int ticks = mMatch.getBoxerTicks();
+					const bool isFirst = (mMatch.getBoxerLength() > 100);
+					if (isFirst && ticks == 16)
+						playSound(0xb6);			// Up he goes
+					else if (isFirst && ticks >= 98 && ticks < 170 && (ticks - 98) % 11 == 0)
+						playSound(0xab);			// It grows
+					else if (mMatch.getBoxerLength() - ticks == mMatch.getFlight())
+						playSound(0x51);			// It falls
+				}
+				if (phase == Phase::ULTIMATE)
+				{
+					// Winding himself up, and off he goes
+					const int ticks = mMatch.getPhaseTicks();
+					if (ticks >= 56 && ticks < 110 && (ticks - 56) % 9 == 0)
+						playSound(0xab);
+					else if (ticks == 110)
+						playSound(0x9f);
+				}
 				if (phase == Phase::ENTRANCE && mMatch.getPhaseTicks() == 78)
 				{
 					playSound(0x5f);
-					say(HELLOS, getCount(HELLOS), 100);
+					if (random(2) != 0)
+						say(WHOS[clamp(mCharacter, 0, 2)], 2, 110);
+					else
+						say(HELLOS, getCount(HELLOS), 100);
 				}
 				if (phase == Phase::ENTRANCE && mMatch.getPhaseTicks() == 51)
 					playSound(0x61);

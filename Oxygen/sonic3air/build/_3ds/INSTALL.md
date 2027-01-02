@@ -546,7 +546,8 @@ color themes.
 - **Title Match** (CHALLENGE tab): three rounds of boxing against Wawario. It shows up once you've met him, and opens once you've beaten him as the boss of three
   different zones. **Left / Right** to dodge, **Down** to duck, hold **L / R** to block, **A** and **Y** (or **B**) to punch, with **Up** for his face. Hitting him right when it goes
   "ping" gives a ring, and **X** turns that into a big punch. **START** for a break. After a knockout you can go on with the same round. The first win of each day pays a voucher, and
-  winning once unlocks a prank: 90 seconds in the ring for a friend (both need build 179 or newer). Saved in `savedata/3ds_boxing.txt`. The mood is inspired by Punch-Out!! (Nintendo)
+  from round 2 on he also leans aside (catch him with a quick punch on that side) and charges three quick punches (dodge away from the glowing glove, they can't be blocked), and after his bar is empty in the last round, he throws everything at once: dodge all nine, then bat the
+  huge bowling ball back three times. Winning once unlocks a prank: 90 seconds in the ring for a friend (both need build 179 or newer). Saved in `savedata/3ds_boxing.txt`. The mood is inspired by Punch-Out!! (Nintendo)
   and by a fight in Deltarune (Toby Fox); rules, pictures and lines are the port's own, and Sonic, Tails and Knuckles come from your ROM.
 - **FLICKBOOK** (an idea by celi): a small social network for you and the crew. It works without internet: everybody in it lives on your 3DS: Sonic, Tails, Knuckles,
   Robotnik and the others write posts, comment, like, dislike and argue on their own, also while you're away.
