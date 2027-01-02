@@ -125,11 +125,12 @@ namespace n3ds
 			mEvents->push_back(event);
 		}
 
-		void Match::start(uint32_t seed, bool isShort, int round)
+		void Match::start(uint32_t seed, bool isShort, int round, bool isLesson)
 		{
 			*this = Match();
 			mRandom = (seed * 2654435761u) | 1;
 			mIsShort = isShort;
+			mIsLesson = isLesson;
 			mRound = mFirstRound = std::max(0, std::min(round, NUM_ROUNDS - 1));
 			startRound();
 			setPhase((mFirstRound == 0) ? Phase::ENTRANCE : Phase::ROUND);
@@ -154,8 +155,19 @@ namespace n3ds
 			mPlayer = Player::READY;
 			mPlayerTicks = 0;
 			mIsGuardLow = false;
-			guard(70);
+			guard(50 + (int)random(50));
 			setPhase(Phase::ROUND);
+
+			// He's in a different mood each time
+			const auto& moves = MOVES[mIsShort ? NUM_ROUNDS : mRound];
+			for (int& taste : mTaste)
+				taste = 50 + (int)random(4) * 50;
+			do
+			{
+				mFavorite = moves[random(10)].mMove;
+			}
+			while (mFavorite == Move::STRAIGHT || mFavorite == Move::GARLIC);		// That's what the empty places are, too
+			mTaste[(int)mFavorite] = 400;
 		}
 
 		void Match::setBoxer(Boxer boxer, int length)
@@ -192,7 +204,7 @@ namespace n3ds
 		{
 			const int set = mIsShort ? NUM_ROUNDS : mRound;
 			const int index = mMoves++;
-			if (index < 5 && FIRST_MOVES[set][index] != Move::COUNT)
+			if (mIsLesson && index < 5 && FIRST_MOVES[set][index] != Move::COUNT)
 			{
 				startMove(FIRST_MOVES[set][index]);
 				return;
@@ -205,7 +217,7 @@ namespace n3ds
 				// Nobody eats when he's full
 				if (chance.mMove == Move::GARLIC && mHisHealth * 10 > mHisMaxHealth * 7)
 					return 0;
-				return chance.mWeight;
+				return chance.mWeight * mTaste[(int)chance.mMove];
 			};
 			for (const Chance& chance : MOVES[set])
 				total += getWeight(chance);

@@ -42,6 +42,22 @@ namespace n3ds
 				{ "THAT WAS MY WARM-UP!", "NOW WITH MORE GARLIC!", "MY COACH SAYS: BALLS! BIG ONES!" },
 				{ "NO MORE MR. NICE WAWA!", "YOU MADE MY BELLY ANGRY!", "HOW MANY OF ME DO YOU SEE?!" }
 			};
+			// What he's in the mood for, by move. Whoever listens knows what's coming
+			const char* const MOODS[(int)Move::COUNT][2] =
+			{
+				{ nullptr, nullptr },
+				{ "WATCH CLOSELY! ...OR MAYBE NOT!", "PATIENCE! I LOVE TO WAIT!" },
+				{ "MY HOOK IS HUNGRY TODAY!", "HAIRCUT? I'LL DO IT WITH MY FIST!" },
+				{ "MY BELLY WANTS TO SAY HELLO!", "I HAD A BIG BREAKFAST! FEEL IT!" },
+				{ "I CAN FLY TODAY! FOR A BIT!", "LOOK UP! IT'S RAINING ME!" },
+				{ "LEFT, RIGHT, LEFT! I PRACTICED!", "SO MANY FISTS! ALL MINE!" },
+				{ "I ATE GARLIC ALL MORNING!", "I FORGOT TO BRUSH! FOR A YEAR!" },
+				{ "WHO WANTS TO PLAY BALL?!", "I BROUGHT MY BALLS! BIG ONES!" },
+				{ "I FEEL LIKE DANCING! ROUND AND ROUND!", "HELICOPTER DAY! WAWAWAWA!" },
+				{ "I INVITED SOME FRIENDS! ME, ME AND ME!", "ONE OF ME IS NOT ENOUGH!" },
+				{ "MY COACH TAUGHT ME A COMBO! I'M MY COACH!", "ONE, TWO, WAWA! LISTEN TO THE BEAT!" },
+				{ nullptr, nullptr }
+			};
 			const char* const LANDED[] = { "WAHAHAHA! RIGHT IN THE FACE!", "POW! DID YOU SEE THAT?!", "THAT'S GOTTA HURT! NOT ME!", "DELIVERY FOR YOU!", "WAWA-WHAM!", "TOO SLOW, TINY... THING!" };
 			const char* const LAUGHS[] = { "WAHAHAHAHA!", "THAT WAS A LOVE TAP!", "MY GRANDMA DUCKS BETTER!", "IS IT NAPTIME ALREADY?!" };
 			const char* const SNACKS[] = { "TIME OUT! SNACK!", "MMMH! GARLIC!", "A CHAMP HAS TO EAT!" };
@@ -125,7 +141,7 @@ namespace n3ds
 
 		void Show::startMatch(int round)
 		{
-			mMatch.start((uint32_t)svcGetSystemTick(), mIsPrank, round);
+			mMatch.start((uint32_t)svcGetSystemTick(), mIsPrank, round, !mIsPrank && getRecord().mWins == 0 && getRecord().mLosses == 0);
 			mIsOver = false;
 			mOverTicks = 0;
 			mLineTicks = mHintTicks = 0;
@@ -353,7 +369,13 @@ namespace n3ds
 					onEvent(event);
 				const Phase phase = mMatch.getPhase();
 				if (phase != before && phase == Phase::ROUND)
-					say(ROUNDS[clamp(mMatch.getRound(), 0, 2)], 3, 110);
+				{
+					const char* const* mood = MOODS[(int)mMatch.getFavorite()];
+					if (nullptr != mood[0] && random(4) != 0)
+						say(mood, 2, 120);
+					else
+						say(ROUNDS[clamp(mMatch.getRound(), 0, 2)], 3, 110);
+				}
 				if (phase == Phase::ENTRANCE && mMatch.getPhaseTicks() == 78)
 				{
 					playSound(0x5f);
@@ -549,13 +571,15 @@ namespace n3ds
 			drawText(200, y, *String(0, (mMatch.getHitsTaken() == 0) ? "NOT HIT ONCE! HOW?!" : (mMatch.getHitsTaken() == 1) ? "HIT ONLY ONCE" : "HIT %d TIMES", mMatch.getHitsTaken()), (mMatch.getHitsTaken() == 0) ? GREEN : WHITE, 0);
 			y += 12;
 			if (mIsFirstWin)
+			{
 				drawText(200, y, "NEW PRANK IN THE SONIC GEAR: TITLE MATCH!", GREEN, 0);
-			else if (mWasPaid)
+				if (mWasPaid)
+					y += 12;
+			}
+			if (mWasPaid)
 				drawText(200, y, "+1 ROBOTNIK VOUCHER!", GREEN, 0);
 			y += 15;
 			drawText(200, y, "A: REMATCH      B: LEAVE", ((mClock / 20) & 1) ? WHITE : GREY, 0);
-			if (mIsFirstWin && mWasPaid)
-				drawText(200, y + 12, "+1 ROBOTNIK VOUCHER!", GREEN, 0);
 		}
 
 		void Show::render(Drawer& drawer, const Recti& rect, float alpha)

@@ -79,7 +79,8 @@ namespace n3ds
 		class Match
 		{
 		public:
-			void start(uint32_t seed, bool isShort, int round = 0);		// Whoever lost may go on with that round
+			// Whoever lost may go on with that round. The lesson is for the very first time: whatever's new comes one after the other then
+			void start(uint32_t seed, bool isShort, int round = 0, bool isLesson = false);
 			void step(const Buttons& buttons, std::vector<Event>& outEvents);		// 60 times a second
 
 			inline Phase getPhase() const			{ return mPhase; }
@@ -97,6 +98,7 @@ namespace n3ds
 			inline bool isHurtHigh() const			{ return mIsHurtHigh; }
 			inline bool isHurtHard() const			{ return mIsHurtHard; }
 			inline Move getMove() const				{ return mMove; }
+			inline Move getFavorite() const			{ return mFavorite; }			// What he can't stop doing in this round
 			inline const Strike& getStrike() const	{ return mStrikes[mStrike]; }
 			inline int getStrikeIndex() const		{ return mStrike; }
 			inline int getNumStrikes() const		{ return mNumStrikes; }
@@ -147,6 +149,7 @@ namespace n3ds
 			int mFirstRound = 0;
 			int mTicks = 0;
 			bool mIsShort = false;
+			bool mIsLesson = false;
 
 			Boxer mBoxer = Boxer::GUARD;
 			int mBoxerTicks = 0;
@@ -163,6 +166,8 @@ namespace n3ds
 			int mPokes = 0;							// Hits through his guard since he last did something
 			Move mMove = Move::STRAIGHT;
 			Move mLastMove = Move::COUNT;
+			Move mFavorite = Move::COUNT;
+			int mTaste[(int)Move::COUNT] = { 0 };	// How much he likes each one in this round, in percent
 			int mMoves = 0;							// In this round
 			Strike mStrikes[8];
 			int mNumStrikes = 0;

@@ -9014,6 +9014,38 @@ static void boxingMatch()
 	check(fair, "every punch can be seen coming, and all the numbers stay where they belong");
 	check(wins[0] >= FIGHTS * 9 / 10 && wins[1] > FIGHTS / 10 && wins[1] < FIGHTS * 9 / 10 && wins[2] == 0, "who knows how it's done wins, who doesn't do anything loses");
 
+	// Never the same fight twice: what he does first, and what he does most
+	std::set<std::string> beginnings;
+	std::set<int> favorites;
+	int likes = 0, all = 0;
+	for (int seed = 1; seed <= 200; ++seed)
+	{
+		boxing::Match match;
+		match.start((uint32_t)seed * 7919, false);
+		favorites.insert((int)match.getFavorite());
+		boxing::Bot bot;
+		bot.start((uint32_t)seed, 100);
+		std::vector<boxing::Event> events;
+		std::string beginning;
+		for (int ticks = 0; match.getRound() == 0 && ticks < 60 * 300; ++ticks)
+		{
+			events.clear();
+			match.step(bot.think(match), events);
+			for (const boxing::Event& event : events)
+			{
+				if (event.mType != boxing::Event::Type::WIND || match.getStrikeIndex() != 0)
+					continue;
+				if (beginning.size() < 15)
+					beginning += std::to_string((int)match.getMove()) + ((event.mSide < 0) ? "l " : "r ");
+				likes += (match.getMove() == match.getFavorite()) ? 1 : 0;
+				++all;
+			}
+		}
+		beginnings.insert(beginning);
+	}
+	printf("boxing: %d different beginnings in 200 fights, %d favorites in round 1, used for %d of %d moves\n", (int)beginnings.size(), (int)favorites.size(), likes, all);
+	check(beginnings.size() >= 150 && favorites.size() >= 4, "he doesn't fight the same way twice");
+
 	int bells = 0;
 	for (int seed = 1; seed <= 40; ++seed)
 	{

@@ -5,6 +5,7 @@
 ## next | Jan 2, 2027
 - NEW: the TITLE MATCH, in the CHALLENGE tab! Somebody with a mustache has won a belt (from himself), and he wants to box. Three rounds, and each one is faster, louder and smellier than the last. A wish by heccfluffin
 - TITLE MATCH: everything he does can be seen coming! Dodge LEFT or RIGHT, DUCK, or block with L / R. Hit him the moment it goes PING: that's a ring, and with a ring X is a really big punch
+- TITLE MATCH: never the same fight twice! Each round he's in a different mood, with one move he just can't stop doing. Listen to what he says at the start
 - TITLE MATCH: play as Sonic, Tails or Knuckles. Lost? Go on with the same round. The day's first win pays a voucher
 - TITLE MATCH: he only fights champions, so beat him as the boss of three different zones first. Haven't met him yet? Then you won't see it. Forget that you've read this
 - TITLE MATCH: with its own song, a Sonic 3 style arrangement of "Knock You Down !!" from Deltarune (by Toby Fox), with his own theme (MIDI by MrCheese_-) fighting its way in
