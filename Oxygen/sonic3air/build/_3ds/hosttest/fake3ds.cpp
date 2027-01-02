@@ -1,3 +1,4 @@
+#include <string>
 #include <atomic>
 // Host test: the fake 3DS behind fake/3ds.h
 #include "fake/3ds.h"
@@ -210,6 +211,15 @@ Result PTMU_GetBatteryChargeState(u8* out)	{ *out = gCharging ? 1 : 0; return 0;
 Result PTMU_GetTotalStepCount(u32* out)		{ *out = 1234; return 0; }
 
 // --- Engine stand-ins ---
+
+// The bug reports ask these
+namespace n3ds { namespace memory {
+	size_t getFree()  { return 80 * 1024 * 1024; }
+} }
+namespace n3ds { namespace log {
+	const std::string& getFilePath()	 { static const std::string PATH = "sdmc:/3ds/sonic3air/savedata/logfile.txt"; return PATH; }
+	const std::string& getCrashedPath()	 { static const std::string PATH = "sdmc:/3ds/sonic3air/savedata/logfile.txt.crashed.txt"; return PATH; }
+} }
 
 namespace n3ds { namespace notificationlight {
 	void pulse(Color)	{}

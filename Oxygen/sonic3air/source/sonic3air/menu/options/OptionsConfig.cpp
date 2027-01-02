@@ -187,6 +187,10 @@ void OptionsConfig::buildSystem()
 		configBuilder.addSetting("L+R Screenshots", option::N3DS_SCREENSHOTS)
 			.addOption("Off", 0)
 			.addOption("On", 1);
+
+		configBuilder.addSetting("Clips for Bug Reports", option::N3DS_CLIPS)
+			.addOption("Off", 0)
+			.addOption("On", 1);
 	}
 
 	CATEGORY("3DS Updates")

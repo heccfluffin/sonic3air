@@ -43,8 +43,8 @@ namespace n3ds
 		// Straight into a file (mod downloads); the file is removed again if it fails
 		Result download(const std::string& url, const std::string& filePath, Progress* progress = nullptr);
 
-		// Sends something and gets a short answer. Gives up after 20 seconds
-		Result post(const std::string& url, const std::vector<uint8_t>& data, std::string& outBody, Progress* progress = nullptr, size_t maxBytes = 64 * 1024);
+		// Sends something and gets a short answer. Gives up after that many seconds. The progress is how much was sent
+		Result post(const std::string& url, const std::vector<uint8_t>& data, std::string& outBody, Progress* progress = nullptr, size_t maxBytes = 64 * 1024, long seconds = 20);
 
 		// Closes the connection kept open for the next request (from the thread that made the requests)
 		void closeConnections();

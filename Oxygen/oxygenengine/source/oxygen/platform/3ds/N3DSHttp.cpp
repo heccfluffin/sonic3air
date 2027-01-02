@@ -45,6 +45,7 @@ namespace n3ds
 				size_t mMaxBytes = 0;
 				Progress* mProgress = nullptr;
 				const std::vector<uint8_t>* mPost = nullptr;
+				long mPostSeconds = 20;
 				uint64_t mOffset = 0;			// How much of the file is there already
 				bool mTooBig = false;
 				bool mWriteFailed = false;
@@ -74,13 +75,15 @@ namespace n3ds
 				return bytes;
 			}
 
-			int progressCallback(void* user, curl_off_t totalDown, curl_off_t nowDown, curl_off_t, curl_off_t)
+			int progressCallback(void* user, curl_off_t totalDown, curl_off_t nowDown, curl_off_t totalUp, curl_off_t nowUp)
 			{
 				Transfer& transfer = *(Transfer*)user;
 				if (nullptr != transfer.mProgress)
 				{
-					transfer.mProgress->mBytes = transfer.mOffset + (uint64_t)nowDown;
-					if (totalDown > 0 || transfer.mOffset == 0)
+					transfer.mProgress->mBytes = (nullptr != transfer.mPost) ? (uint64_t)nowUp : (transfer.mOffset + (uint64_t)nowDown);
+					if (nullptr != transfer.mPost)
+						transfer.mProgress->mTotalBytes = (uint64_t)totalUp;
+					else if (totalDown > 0 || transfer.mOffset == 0)
 						transfer.mProgress->mTotalBytes = transfer.mOffset + (uint64_t)totalDown;
 					if (transfer.mProgress->mCancel)
 						return 1;		// Aborts the transfer
@@ -178,12 +181,13 @@ namespace n3ds
 				if (nullptr != transfer.mPost)
 				{
 					headers = curl_slist_append(headers, "Content-Type: application/octet-stream");
+					headers = curl_slist_append(headers, "Expect:");		// With more than 1 MB, it would ask first and wait for the answer
 					curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
 					curl_easy_setopt(curl, CURLOPT_POST, 1L);
 					curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)transfer.mPost->size());
 					curl_easy_setopt(curl, CURLOPT_POSTFIELDS, (const char*)transfer.mPost->data());
 					curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);		// What's in it is only for this server
-					curl_easy_setopt(curl, CURLOPT_TIMEOUT, 20L);
+					curl_easy_setopt(curl, CURLOPT_TIMEOUT, transfer.mPostSeconds);
 				}
 
 				const CURLcode code = curl_easy_perform(curl);
@@ -299,7 +303,7 @@ namespace n3ds
 			return result;
 		}
 
-		Result post(const std::string& url, const std::vector<uint8_t>& data, std::string& outBody, Progress* progress, size_t maxBytes)
+		Result post(const std::string& url, const std::vector<uint8_t>& data, std::string& outBody, Progress* progress, size_t maxBytes, long seconds)
 		{
 			outBody.clear();
 			Transfer transfer;
@@ -307,6 +311,7 @@ namespace n3ds
 			transfer.mMaxBytes = maxBytes;
 			transfer.mProgress = progress;
 			transfer.mPost = &data;
+			transfer.mPostSeconds = seconds;
 			return perform(url, transfer);
 		}
 

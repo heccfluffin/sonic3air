@@ -23,6 +23,7 @@ namespace n3ds
 			UPDATE_NOTICE,		// The little card in the main menu
 			SAVE_BUTTONS,		// SAVE and LOAD on the bottom screen
 			SCREENSHOTS,		// L + R
+			CLIPS,				// And the 10 seconds before, for a bug report
 			UPDATE_CHECK,		// Looks for a newer build every few hours
 			_NUM
 		};

@@ -6,8 +6,8 @@
 	// Nothing about the players gets logged
 	"observability": { "enabled": false },
 	"durable_objects": {
-		"bindings": [ { "name": "LETTERBOX", "class_name": "Hub" } ]
+		"bindings": [ { "name": "LETTERBOX", "class_name": "Hub" }, { "name": "REPORTS", "class_name": "Reports" } ]
 	},
-	// The free plan only has this kind. The letter box doesn't store anything in it, though
-	"migrations": [ { "tag": "v1", "new_sqlite_classes": [ "Hub" ] } ]
+	// The free plan only has this kind. The letter box doesn't store anything in it, though: that's only for the bug reports
+	"migrations": [ { "tag": "v1", "new_sqlite_classes": [ "Hub" ] }, { "tag": "v2", "new_sqlite_classes": [ "Reports" ] } ]
 }

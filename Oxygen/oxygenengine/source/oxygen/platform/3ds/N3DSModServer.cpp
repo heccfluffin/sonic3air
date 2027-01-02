@@ -859,9 +859,21 @@ a.second { background: #5878c8; color: #fff; }
 </style></head><body><main>
 <h1>Photos from your 3DS</h1>
 <p id="hint">Hold a picture to save or share it, or use the buttons. New ones appear by themselves: press L + R on the 3DS!</p>
+<div id="reports"></div>
 <div id="list"></div>
 <script>
-const list = document.getElementById('list'), hint = document.getElementById('hint');
+const list = document.getElementById('list'), hint = document.getElementById('hint'), reports = document.getElementById('reports');
+async function showReports() {
+  const names = await (await fetch('/reports', { cache: 'no-store' })).json();
+  if (names.length === reports.childElementCount) return;
+  reports.replaceChildren(...names.map(name => {
+    const box = document.createElement('figure'), caption = document.createElement('figcaption'), text = document.createElement('span'), a = document.createElement('a');
+    text.textContent = 'A bug report that did not get through yet. Save it, and send the file to whoever fixes the bugs!';
+    a.href = '/report/' + name; a.download = name; a.textContent = 'Save the report';
+    caption.append(text, a); box.append(caption);
+    return box;
+  }));
+}
 let known = '';
 function link(name, text, second) {
   const a = document.createElement('a');
@@ -891,6 +903,7 @@ async function update() {
       else hint.textContent = 'Hold a picture to save or share it, or use the buttons. New ones appear by themselves: press L + R on the 3DS!';
       known = text;
     }
+    await showReports();
   } catch (e) { hint.textContent = 'The 3DS is not there right now. Is the PHOTOS page still open in the Sonic Gear?'; }
   setTimeout(update, 2500);
 }
@@ -1112,9 +1125,49 @@ update();
 				return sortPhotos(names);
 			}
 
+			// Bug reports that couldn't be sent. Their folder is next to that of the photos
+			std::string getReportsFolder()
+			{
+				const size_t slash = gPhotosFolder.find_last_of('/', gPhotosFolder.size() - 2);
+				return gPhotosFolder.substr(0, slash + 1) + "reports/";
+			}
+
+			std::vector<std::string> listReports()
+			{
+				std::vector<std::string> names;
+				if (DIR* directory = opendir(getReportsFolder().c_str()))
+				{
+					while (const dirent* entry = readdir(directory))
+					{
+						const std::string name = entry->d_name;
+						if (name.compare(0, 7, "report_") == 0 && endsWith(name, ".s3r") && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-.") == std::string::npos)
+							names.push_back(name);
+					}
+					closedir(directory);
+				}
+				std::sort(names.begin(), names.end());
+				return names;
+			}
+
+			bool sendFile(int socket, const std::string& path, const char* type)
+			{
+				FILE* const file = fopen(path.c_str(), "rb");
+				if (nullptr == file)
+					return false;
+				std::string content;
+				std::vector<char> buffer(32 * 1024);
+				size_t bytes = 0;
+				while (content.size() < 4 * 1024 * 1024 && (bytes = fread(buffer.data(), 1, buffer.size(), file)) > 0)
+					content.append(buffer.data(), bytes);
+				fclose(file);
+				sendResponse(socket, 200, type, content);
+				return true;
+			}
+
 			void handlePhotos(int socket, const std::string& method, const std::string& path)
 			{
 				static const char* const PREFIX = "/photo/";
+				static const char* const REPORT_PREFIX = "/report/";
 				if (method != "GET")
 				{
 					sendResponse(socket, 404, "text/plain", "Not found");
@@ -1131,6 +1184,20 @@ update();
 						json += std::string((k > 0) ? "," : "") + "{\"top\":\"" + escapeJson(photos[k].mName) + "\",\"both\":\"" + escapeJson(photos[k].mBoth) + "\"}";
 					sendJson(socket, 200, json + "]");
 				}
+				else if (path == "/reports")
+				{
+					std::string json = "[";
+					for (const std::string& name : listReports())
+						json += std::string((json.size() > 1) ? "," : "") + "\"" + escapeJson(name) + "\"";
+					sendJson(socket, 200, json + "]");
+				}
+				else if (path.compare(0, strlen(REPORT_PREFIX), REPORT_PREFIX) == 0)
+				{
+					const std::string name = path.substr(strlen(REPORT_PREFIX));
+					const std::vector<std::string> names = listReports();
+					if (std::find(names.begin(), names.end(), name) == names.end() || !sendFile(socket, getReportsFolder() + name, "application/octet-stream"))
+						sendResponse(socket, 404, "text/plain", "Not found");
+				}
 				else if (path.compare(0, strlen(PREFIX), PREFIX) == 0)
 				{
 					// Only what's in the list, so there's no way to anything else on the SD card
@@ -1138,19 +1205,11 @@ update();
 					bool isThere = false;
 					for (const Photo& photo : listPhotos())
 						isThere |= (name == photo.mName || (name == photo.mBoth && !name.empty()));
-					FILE* const file = isThere ? fopen((gPhotosFolder + name).c_str(), "rb") : nullptr;
-					if (nullptr == file)
+					if (!isThere || !sendFile(socket, gPhotosFolder + name, "image/png"))
 					{
 						sendResponse(socket, 404, "text/plain", "Not found");
 						return;
 					}
-					std::string content;
-					std::vector<char> buffer(32 * 1024);
-					size_t bytes = 0;
-					while (content.size() < 4 * 1024 * 1024 && (bytes = fread(buffer.data(), 1, buffer.size(), file)) > 0)
-						content.append(buffer.data(), bytes);
-					fclose(file);
-					sendResponse(socket, 200, "image/png", content);
 					Locked lock;
 					++gShared.mStatus.mPhotosSent;
 				}

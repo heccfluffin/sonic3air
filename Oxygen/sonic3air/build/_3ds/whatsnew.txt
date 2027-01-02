@@ -9,6 +9,10 @@
 - NEW PRANK: get through that door, win, and then a friend can go in there too. Whether they want to or not
 - NEW TOASTS: news now pops up while you're playing a zone, not just in the menu! A beaten daily challenge with its XP, a new medal level, the day's stamp, a full stamp card, a new postcard... (they belong to the Sonic Gear, so that has to be switched on)
 - NEW TOAST: beaten Wawario? Now it says how many zones are still missing until something opens, and why it didn't count if it didn't
+- NEW: REPORT A BUG! Something odd on the screen? Press L + R right then. Later, or right away: SONIC GEAR > PHOTOS > REPORT A BUG, write what went wrong, press SEND. It goes straight to those who fix the bugs, with the photo. An idea by heccfluffin and celi
+- REPORT A BUG: there's a CLIP with it, too! The game always remembers the last 10 seconds, and the photo keeps them. Once it's been sent, the clip is gone from your SD card. An idea by celi
+- REPORT A BUG: nothing is ever sent before you press SEND, and you choose what goes along. Your level and your mods are in it. Names aren't, unless they're on the photo. No Wi-Fi? It waits for SEND AGAIN, or a phone can fetch it from the PHOTOS page
+- OPTIONS, 3DS Buttons: the clips can be turned off
 - FIXED: recorded songs, like celi's or the ones from mods, now speed up with the speed shoes too. Same pitch, just faster, as the game's own songs do. Found by celi
 - CHANGED: Wawario's bowling balls are just bowling balls now
 

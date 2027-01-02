@@ -24,6 +24,10 @@ namespace n3ds
 		// Creates the log file (replacing an existing one) and adds the logger to rmx::Logging
 		void addAsyncFileLogger(const std::wstring& filename);
 
+		// As given to "addAsyncFileLogger". The other is the log of the last time, if the game didn't end properly then (a crash, or the battery)
+		const std::string& getFilePath();
+		const std::string& getCrashedPath();
+
 		// From now on write each line directly (for the exit, so its last steps are on the SD card for sure);
 		// finishes all pending background writes first
 		void setSynchronous();

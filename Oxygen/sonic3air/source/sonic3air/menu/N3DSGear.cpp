@@ -41,6 +41,8 @@
 #include "oxygen/drawing/Drawer.h"
 #include "oxygen/drawing/DrawerTexture.h"
 #include "oxygen/platform/3ds/N3DSBadniks.h"
+#include "oxygen/platform/3ds/N3DSBugReport.h"
+#include "oxygen/platform/3ds/N3DSGameBanana.h"
 #include "oxygen/platform/3ds/N3DSUpdater.h"
 #include "oxygen/platform/3ds/N3DSFeatures.h"
 #include "oxygen/platform/3ds/N3DSFileWriter.h"
@@ -151,6 +153,18 @@ namespace n3ds
 			// Photos
 			const Recti CODE_RECT(6, 30, 146, 146);
 			const Recti PHOTO_RECT(158, 30, 156, 146);
+			const Recti ADDRESS_RECT(6, 192, 308, 11);
+			const Recti REPORT_RECT(6, 204, 236, 30);		// Both pages have their big button there
+
+			const Recti REPORT_PHOTO_RECT(6, 30, 116, 146);
+			const Recti PREVIOUS_PHOTO_RECT(6, 153, 34, 23);
+			const Recti NEXT_PHOTO_RECT(88, 153, 34, 23);
+			const Recti REPORT_TEXT_RECT(126, 30, 188, 94);
+			const Recti WITH_CLIP_RECT(126, 127, 92, 24);
+			const Recti WITH_LOG_RECT(222, 127, 92, 24);
+			const Recti REPORT_NOTE_RECT(126, 153, 188, 23);
+			const Recti SEND_REPORT_RECT(6, 204, 150, 30);	// If there's one that didn't get through
+			const Recti SEND_AGAIN_RECT(160, 204, 82, 30);
 			// Egg Radio
 			const Recti DIAL_RECT(6, 30, 308, 72);
 			const Recti PREVIOUS_STATION_RECT(6, 30, 44, 72);
@@ -162,6 +176,7 @@ namespace n3ds
 			const uint32 RADAR_COLOR = rgb(0x38e078);
 			const uint32 RADIO_COLOR = rgb(0xff6838);
 			const uint32 PHOTOS_COLOR = rgb(0x30d0c8);
+			const uint32 REPORT_COLOR = rgb(0xff5068);
 			const uint32 FLICKBOOK_COLOR = rgb(0x50b8ff);
 			const uint32 RAID_COLOR = rgb(0xff5030);
 			const uint32 PET_COLOR = rgb(0xff68a8);
@@ -652,6 +667,7 @@ namespace n3ds
 				void release()
 				{
 					photoshare::close();
+					bugreport::closePage();
 					mDraw.freeBackground();
 					mDefense.stop();
 					mRadar = std::vector<uint32>();
@@ -825,6 +841,7 @@ namespace n3ds
 						case View::KEYPAD:	 drawKeypad();  break;
 						case View::PHOTOS:	 drawPhotos(animate);  break;
 						case View::FLICKBOOK: drawFlickbook();  break;
+						case View::REPORT:	 drawReport();  break;
 					}
 					if (animate)
 						mAnimationTime = mTime;
@@ -832,7 +849,7 @@ namespace n3ds
 				}
 
 			private:
-				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS, HEISTS, RAID, PET, CODES, KEYPAD, CREW, PHOTOS, FLICKBOOK };
+				enum class View { HOME, FRIENDS, RACE, LOG, BANK, UPGRADES, RADAR, BADNIKS, RADIO, DEFENSE, VAULTS, GADGETS, HEISTS, RAID, PET, CODES, KEYPAD, CREW, PHOTOS, FLICKBOOK, REPORT };
 
 				enum class Action
 				{
@@ -853,7 +870,8 @@ namespace n3ds
 					PREVIOUS_STATION, NEXT_STATION, RADIO_POWER, SURPRISE,					// Egg Radio
 					OPEN_CODES, OPEN_KEYPAD, CONTACT, KEY, DELETE_KEY, ENTER,				// Friend codes
 					HANG_UP, JOB,																// Robotnik's phone
-					WHO, SURPRISE_SWAP, GOLDEN_SWAP, CLOSE_SWAP								// The Switcheroo
+					WHO, SURPRISE_SWAP, GOLDEN_SWAP, CLOSE_SWAP,							// The Switcheroo
+					OPEN_REPORT, PREVIOUS_PHOTO, NEXT_PHOTO, REPORT_TEXT, WITH_CLIP, WITH_LOG, SEND_REPORT, SEND_AGAIN	// Bug reports
 				};
 				// Choosing what somebody turns into
 				struct Swap
@@ -918,7 +936,7 @@ namespace n3ds
 				inline int getNumPeoplePages() const { return std::max(((int)passersby::get().getPeople().size() + NUM_PEOPLE_ROWS - 1) / NUM_PEOPLE_ROWS, 1); }
 				inline bool isPressed(Action action, int index = 0) const  { return mPressed.mAction == action && mPressed.mIndex == index; }
 				inline const Theme& theme() const	 { return getTheme(mTheme); }
-				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS || view == View::CODES || view == View::KEYPAD) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS || view == View::HEISTS) ? GOLD_COLOR : (view == View::RAID || view == View::CREW) ? RAID_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::PET) ? PET_COLOR : (view == View::RADIO) ? RADIO_COLOR : (view == View::PHOTOS) ? PHOTOS_COLOR : (view == View::FLICKBOOK) ? FLICKBOOK_COLOR : theme().mLine; }
+				inline uint32 getNeon(View view) const  { return (view == View::FRIENDS || view == View::CODES || view == View::KEYPAD) ? theme().mFriends : (view == View::RACE) ? theme().mRace : (view == View::LOG) ? theme().mLog : (view == View::BANK || view == View::UPGRADES || view == View::DEFENSE || view == View::VAULTS || view == View::GADGETS || view == View::HEISTS) ? GOLD_COLOR : (view == View::RAID || view == View::CREW) ? RAID_COLOR : (view == View::RADAR || view == View::BADNIKS) ? RADAR_COLOR : (view == View::PET) ? PET_COLOR : (view == View::RADIO) ? RADIO_COLOR : (view == View::PHOTOS) ? PHOTOS_COLOR : (view == View::FLICKBOOK) ? FLICKBOOK_COLOR : (view == View::REPORT) ? REPORT_COLOR : theme().mLine; }
 
 				// The chosen friend, or the only one there is; 0 if it isn't clear who
 				// Whose vault can get some visitors
@@ -1418,6 +1436,24 @@ namespace n3ds
 							addButton(Action::OPEN_KEYPAD, 0, INVITE_RECT);
 							break;
 
+						case View::PHOTOS:
+							addButton(Action::OPEN_REPORT, 0, REPORT_RECT);
+							break;
+
+						case View::REPORT:
+						{
+							const bool hasWaiting = (bugreport::getPage().mNumWaiting > 0);
+							addButton(Action::SEND_REPORT, 0, hasWaiting ? SEND_REPORT_RECT : REPORT_RECT);
+							if (hasWaiting)
+								addButton(Action::SEND_AGAIN, 0, SEND_AGAIN_RECT);
+							addButton(Action::PREVIOUS_PHOTO, 0, Recti(REPORT_PHOTO_RECT.x, REPORT_PHOTO_RECT.y, 54, REPORT_PHOTO_RECT.height));
+							addButton(Action::NEXT_PHOTO, 0, Recti(REPORT_PHOTO_RECT.x + 62, REPORT_PHOTO_RECT.y, 54, REPORT_PHOTO_RECT.height));
+							addButton(Action::REPORT_TEXT, 0, REPORT_TEXT_RECT);
+							addButton(Action::WITH_CLIP, 0, WITH_CLIP_RECT);
+							addButton(Action::WITH_LOG, 0, WITH_LOG_RECT);
+							break;
+						}
+
 						case View::KEYPAD:
 							for (int k = 0; k < 32; ++k)
 								addButton(Action::KEY, k, getKeyRect(k));
@@ -1489,10 +1525,15 @@ namespace n3ds
 					mCall = Call();
 					mSwap = Swap();
 					mView = view;
-					if (view == View::PHOTOS)
-						photoshare::open();
-					else
+					// The report needs the Wi-Fi as well
+					if (view != View::PHOTOS && view != View::REPORT)
 						photoshare::close();
+					else if (!photoshare::isOpen())
+						photoshare::open();
+					if (view == View::REPORT)
+						bugreport::openPage();
+					else
+						bugreport::closePage();
 					mEverything = true;
 					mStatusTime = 0.0f;
 					mPrankRow = 0;
@@ -1577,6 +1618,138 @@ namespace n3ds
 				{
 					gearsounds::play(Sound::REFUSED);
 					setStatus(why, WARNING_COLOR);
+				}
+
+				// ----- Bug reports -----
+
+				bool canReport()
+				{
+					const bugreport::State state = bugreport::getState();
+					if (state == bugreport::State::PACKING || state == bugreport::State::SENDING)
+					{
+						refuse("One at a time! That one's still on its way.");
+						return false;
+					}
+					if (photoshare::getState() == photoshare::State::IN_USE || liverace::isInAct() || coop::isRunning())
+					{
+						refuse("Not in the middle of a round with a friend!");
+						return false;
+					}
+					return true;
+				}
+
+				void typeReport()
+				{
+					if (!canReport())
+						return;
+					gearsounds::play(Sound::TAP);
+					// The system keyboard (it takes over both screens until it's closed)
+					SwkbdState keyboard;
+					swkbdInit(&keyboard, SWKBD_TYPE_WESTERN, 2, (int)bugreport::MAX_TEXT);
+					swkbdSetHintText(&keyboard, "What went wrong? What did you do right before that?");
+					swkbdSetInitialText(&keyboard, mReportText.c_str());
+					swkbdSetValidation(&keyboard, SWKBD_ANYTHING, 0, 0);
+					swkbdSetFeatures(&keyboard, SWKBD_MULTILINE | SWKBD_PREDICTIVE_INPUT);
+					std::vector<char> buffer(bugreport::MAX_TEXT * 3 + 1, 0);
+					if (swkbdInputText(&keyboard, buffer.data(), buffer.size()) == SWKBD_BUTTON_CONFIRM)
+					{
+						mReportText = buffer.data();
+						bugreport::forgetResult();
+					}
+					mEverything = true;
+				}
+
+				void sendReport()
+				{
+					if (!canReport())
+						return;
+					if (mReportText.find_first_not_of(" \r\n\t") == std::string::npos)
+					{
+						refuse("Tap the text first, and write what went wrong!");
+						return;
+					}
+					bugreport::Wishes wishes;
+					wishes.mText = mReportText;
+					wishes.mWithClip = mReportWithClip;
+					wishes.mWithLog = mReportWithLog;
+					wishes.mNames.push_back(profile::getNickname());
+					for (const Friend& other : mFriends)
+						wishes.mNames.push_back(other.mNote.mName);
+					for (const online::Contact& contact : online::getContacts())
+						wishes.mNames.push_back(contact.mName);
+					for (const passersby::Person& person : passersby::get().getPeople())
+						wishes.mNames.push_back(person.mName);
+					// The characters' names say a lot about a bug, and nothing about who somebody is
+					for (std::string& name : wishes.mNames)
+					{
+						std::string upper = name;
+						for (char& c : upper)
+							c = (char)toupper((unsigned char)c);
+						if (upper == "SONIC" || upper == "TAILS" || upper == "KNUCKLES")
+							name.clear();
+					}
+					bugreport::setServer(online::getServerAddress());
+					if (bugreport::send(wishes))
+						gearsounds::play(Sound::TAKE_OFF);
+				}
+
+				// As many rows as fit, the last one with "..." if there's more
+				static std::vector<std::string> wrapText(const std::string& text, int width, size_t maxRows)
+				{
+					std::vector<std::string> rows;
+					std::string row;
+					std::string word;
+					const auto endWord = [&]()
+					{
+						// What's wider than a row gets cut
+						while (global::mOxyfontTiny.getWidth(word) > width)
+						{
+							size_t length = word.size();
+							while (length > 1 && global::mOxyfontTiny.getWidth(word.substr(0, length)) > width)
+								--length;
+							if (!row.empty())
+								rows.push_back(row);
+							rows.push_back(word.substr(0, length));
+							row.clear();
+							word.erase(0, length);
+						}
+						const std::string longer = row.empty() ? word : (row + " " + word);
+						if (global::mOxyfontTiny.getWidth(longer) > width)
+						{
+							rows.push_back(row);
+							row = word;
+						}
+						else if (!word.empty())
+						{
+							row = longer;
+						}
+						word.clear();
+					};
+					for (const char c : text)
+					{
+						if (c == '\r')
+							continue;
+						if (c == ' ' || c == '\n')
+						{
+							endWord();
+							if (c == '\n')
+							{
+								rows.push_back(row);
+								row.clear();
+							}
+							continue;
+						}
+						word += c;
+					}
+					endWord();
+					if (!row.empty())
+						rows.push_back(row);
+					if (rows.size() > maxRows)
+					{
+						rows.resize(maxRows);
+						rows.back() += "...";
+					}
+					return rows;
 				}
 
 				static bool hasPrank(int prank)		{ return ringbank::hasPrank(prank) && unlocks::hasPrank(prank); }
@@ -1728,7 +1901,7 @@ namespace n3ds
 							}
 							if (mView != View::HOME)
 							{
-								openView((mView == View::CREW || (mView == View::DEFENSE && mDefense.isPractice())) ? View::RAID : (mView == View::UPGRADES || mView == View::DEFENSE || mView == View::VAULTS || mView == View::HEISTS) ? View::BANK : (mView == View::RAID) ? View::HEISTS : (mView == View::BADNIKS || mView == View::PET) ? View::RADAR : (mView == View::GADGETS) ? View::UPGRADES : (mView == View::KEYPAD) ? View::CODES : (mView == View::CODES) ? View::FRIENDS : View::HOME, true);
+								openView((mView == View::CREW || (mView == View::DEFENSE && mDefense.isPractice())) ? View::RAID : (mView == View::UPGRADES || mView == View::DEFENSE || mView == View::VAULTS || mView == View::HEISTS) ? View::BANK : (mView == View::RAID) ? View::HEISTS : (mView == View::BADNIKS || mView == View::PET) ? View::RADAR : (mView == View::GADGETS) ? View::UPGRADES : (mView == View::KEYPAD) ? View::CODES : (mView == View::CODES) ? View::FRIENDS : (mView == View::REPORT) ? View::PHOTOS : View::HOME, true);
 								break;
 							}
 							gearsounds::play(Sound::CLOSE);
@@ -2065,6 +2238,51 @@ namespace n3ds
 
 						case Action::OPEN_CODES:
 							openView(View::CODES);
+							break;
+
+						case Action::OPEN_REPORT:
+							openView(View::REPORT);
+							break;
+
+						case Action::PREVIOUS_PHOTO:
+						case Action::NEXT_PHOTO:
+						{
+							// To the right, they get older, and after the last one there's "no photo"
+							const int before = bugreport::getPage().mIndex;
+							bugreport::choose(before + ((button.mAction == Action::NEXT_PHOTO) ? 1 : -1));
+							gearsounds::play((bugreport::getPage().mIndex != before) ? Sound::TAP : Sound::REFUSED);
+							break;
+						}
+
+						case Action::WITH_CLIP:
+							if (bugreport::getPage().mClipMilliseconds == 0)
+							{
+								refuse(features::isOn(features::Feature::CLIPS) ? "No clip with this one. The newest few photos have them." : "Clips are off. Options > 3DS Buttons");
+								break;
+							}
+							mReportWithClip = !mReportWithClip;
+							gearsounds::play(mReportWithClip ? Sound::POWER_ON : Sound::POWER_OFF);
+							break;
+
+						case Action::WITH_LOG:
+							mReportWithLog = !mReportWithLog;
+							gearsounds::play(mReportWithLog ? Sound::POWER_ON : Sound::POWER_OFF);
+							break;
+
+						case Action::REPORT_TEXT:
+							typeReport();
+							break;
+
+						case Action::SEND_REPORT:
+							sendReport();
+							break;
+
+						case Action::SEND_AGAIN:
+							if (!canReport())
+								break;
+							bugreport::setServer(online::getServerAddress());
+							if (bugreport::sendWaiting())
+								gearsounds::play(Sound::SEND);
 							break;
 
 						case Action::OPEN_KEYPAD:
@@ -2839,7 +3057,7 @@ namespace n3ds
 					if (!begin(TITLE, TITLE_RECT, (uint64)mView * 1000000000 + (uint64)local.mHour * 60 + local.mMinute + (uint64)(battery + 1) * 10000 + (charging ? 100000 : 0) + (uint64)bars * 1000000 + (broken ? 10000000 : 0) + (on ? 20000000 : 0)))
 						return;
 
-					static const char* const NAMES[20] = { "SONIC GEAR", "FRIENDS", "RACE & CO-OP", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND", "MY PET", "FRIEND CODES", "ADD A FRIEND", "MY CREW", "PHOTOS", "FLICKBOOK" };
+					static const char* const NAMES[21] = { "SONIC GEAR", "FRIENDS", "RACE & CO-OP", "LOG", "RING BANK", "UPGRADES", "BADNIK RADAR", "COLLECTION", "EGG RADIO", "VAULT DEFENSE", "VAULTS", "GADGETS", "HEISTS", "RAID A FRIEND", "MY PET", "FRIEND CODES", "ADD A FRIEND", "MY CREW", "PHOTOS", "FLICKBOOK", "REPORT A BUG" };
 					const uint32 neon = getNeon(mView);
 					// The bar in the middle, with a line to each side
 					mDraw.fill(Recti(0, 23, WIDTH, 1), mix(rgb(0x000000), neon, 150));
@@ -3244,10 +3462,193 @@ namespace n3ds
 					drawStatus(RACE_STATUS_RECT, (state == photoshare::State::IN_USE) ? std::string("Local wireless and Wi-Fi don't go together. Come back after the round!") :
 												 address.empty() ? std::string("Getting into the Wi-Fi. It can take a few seconds.") :
 												 (sent > 0) ? std::string("Your phone has them! New ones appear there by themselves.") : std::string("Scan the code with a phone in the same Wi-Fi"));
-					if (begin(BOTTOM, INVITE_RECT, rmx::getMurmur2_64(address) + (canTake ? 1 : 0)))
+					if (begin(MIDDLE, ADDRESS_RECT, rmx::getMurmur2_64(address) + (canTake ? 1 : 0)))
 					{
-						mDraw.drawText(global::mOxyfontSmall, Recti(INVITE_RECT.x, INVITE_RECT.y + 2, INVITE_RECT.width, 12), address.empty() ? std::string("...") : address, 5, rgb(0xffffff));
-						mDraw.drawText(global::mOxyfontTiny, Recti(INVITE_RECT.x, INVITE_RECT.y + 17, INVITE_RECT.width, 10), canTake ? "Only your photos, and only while this is open" : "L + R photos are turned off in the 3DS menu", 5, canTake ? rgb(0xa8b4c8) : rgb(0xffb0a0));
+						const std::string text = !canTake ? std::string("L + R photos are turned off in the 3DS menu") : address.empty() ? std::string("...") : (address + "  -  only while this is open");
+						mDraw.drawText(global::mOxyfontTiny, ADDRESS_RECT, text, 5, canTake ? rgb(0xd8e0f0) : rgb(0xffb0a0));
+					}
+					const bool pressed = isPressed(Action::OPEN_REPORT);
+					if (begin(BOTTOM, REPORT_RECT, pressed ? 2 : 1))
+					{
+						mDraw.drawPanel(REPORT_RECT, REPORT_COLOR, pressed ? 256 : 70, 8);
+						drawLadybug(REPORT_RECT.x + 12, REPORT_RECT.y + (pressed ? 8 : 7));
+						mDraw.drawText(global::mOxyfontSmall, Recti(REPORT_RECT.x + 30, REPORT_RECT.y + (pressed ? 4 : 3), REPORT_RECT.width - 36, 12), "REPORT A BUG", 5, rgb(0xffffff));
+						mDraw.drawText(global::mOxyfontTiny, Recti(REPORT_RECT.x + 30, REPORT_RECT.y + (pressed ? 18 : 17), REPORT_RECT.width - 36, 10), "Send a photo and a clip of it", 5, rgb(0xffd0d4));
+					}
+					drawBack();
+				}
+
+				void drawLadybug(int x, int y)
+				{
+					static const char* const ROWS[14] =
+					{
+						"...k......k...",
+						"....k....k....",
+						".....kkkk.....",
+						"....kkwkwk....",
+						"...kkkkkkkk...",
+						"..krrrkkrrrk..",
+						".krhrrkkrrrrk.",
+						".khrkkrrkkrrk.",
+						"krrrkkrrkkrrrk",
+						"krrrrrkkrrrrdk",
+						"krkkrrkkrrkkdk",
+						".kkkrrkkrrkkk.",
+						"..kddrkkrddk..",
+						"...kkkkkkkk..."
+					};
+					for (int row = 0; row < 14; ++row)
+					{
+						for (int k = 0; k < 14; ++k)
+						{
+							const char c = ROWS[row][k];
+							if (c != '.')
+								mDraw.fill(Recti(x + k, y + row, 1, 1), (c == 'k') ? rgb(0x181020) : (c == 'r') ? rgb(0xf02838) : (c == 'd') ? rgb(0xa81028) : (c == 'h') ? rgb(0xff9090) : rgb(0xffffff));
+						}
+					}
+				}
+
+				void drawSwitch(Part part, const Recti& rect, Action action, const std::string& name, const std::string& detail, bool isThere, bool on)
+				{
+					const bool pressed = isPressed(action);
+					if (!begin(part, rect, rmx::getMurmur2_64(detail) + (isThere ? 1 : 0) + (on ? 2 : 0) + (pressed ? 4 : 0)))
+						return;
+					const uint32 neon = isThere ? rgb(0x40e080) : rgb(0x687088);
+					mDraw.drawPanel(rect, neon, pressed ? 256 : (isThere && on) ? 80 : 12, 6);
+					mDraw.fill(Recti(rect.x + 7, rect.y + 7, 10, 10), (isThere && on) ? neon : rgb(0x283040));
+					if (isThere && on)
+					{
+						for (int k = 0; k < 7; ++k)		// A check mark
+							mDraw.fill(Recti(rect.x + 9 + k, rect.y + ((k < 2) ? (11 + k) : (14 - k)) + 1, 1, 2), rgb(0xffffff));
+					}
+					const uint32 color = isThere ? rgb(0xffffff) : rgb(0x98a0b4);
+					mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 22, rect.y + 2, rect.width - 24, 10), name, 4, color);
+					mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 22, rect.y + 12, rect.width - 24, 10), detail, 4, mix(color, rgb(0x607090), 110));
+				}
+
+				void drawReport()
+				{
+					const bugreport::Page& page = bugreport::getPage();
+					const bugreport::State state = bugreport::getState();
+					const bool isBusy = (state == bugreport::State::PACKING || state == bugreport::State::SENDING);
+
+					// Once, when it's through
+					if (state != mReportState)
+					{
+						if (state == bugreport::State::SENT)
+						{
+							mReportText.clear();
+							gearsounds::play(Sound::ARRIVED);
+						}
+						else if (state == bugreport::State::FAILED)
+						{
+							if (bugreport::isKept())
+								mReportText.clear();		// It's in there, so nobody sends it twice
+							gearsounds::play(Sound::REFUSED);
+						}
+						mReportState = state;
+						mStatusTime = 0.0f;
+					}
+
+					// The photo
+					const int numPhotos = (int)page.mPhotos.size();
+					if (begin(SIDE, REPORT_PHOTO_RECT, (uint64)(page.mSmall.mNumber * 1000 + page.mIndex) * 100000 + (uint64)numPhotos * 10 + (page.mIsReady ? 1 : 0) + getPressedHash(Action::PREVIOUS_PHOTO, Action::NEXT_PHOTO)))
+					{
+						const Recti& rect = REPORT_PHOTO_RECT;
+						mDraw.drawPanel(rect, PHOTOS_COLOR, 24, 8);
+						const screenshot::Small& small = page.mSmall;
+						const bool isNone = (page.mIsReady && page.mIndex >= numPhotos);
+						if (small.mWidth > 0 && !isNone)
+						{
+							const int left = rect.x + (rect.width - small.mWidth) / 2;
+							const int top = rect.y + 4 + (120 - small.mHeight) / 2;
+							for (int y = 0; y < small.mHeight; ++y)
+							{
+								for (int x = 0; x < small.mWidth; ++x)
+									mDraw.fill(Recti(left + x, top + y, 1, 1), rgb(small.mPixels[(size_t)(y * small.mWidth + x)]));
+							}
+						}
+						else
+						{
+							drawCamera(rect.x + 50, rect.y + 34, false);
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 60, rect.width, 10), isNone ? "No photo" : "One moment...", 5, rgb(0xffffff));
+							if (isNone)
+							{
+								mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 78, rect.width, 10), "L + R takes one, at", 5, rgb(0xa8b4c8));
+								mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 89, rect.width, 10), "the moment it happens", 5, rgb(0xa8b4c8));
+							}
+						}
+						const int centerY = PREVIOUS_PHOTO_RECT.y + 11;
+						if (page.mIndex > 0)
+							mDraw.drawArrow(rect.x + 16, centerY, false, isPressed(Action::PREVIOUS_PHOTO) ? rgb(0xffffff) : PHOTOS_COLOR);
+						if (page.mIndex < numPhotos)
+							mDraw.drawArrow(rect.x + rect.width - 17, centerY, true, isPressed(Action::NEXT_PHOTO) ? rgb(0xffffff) : PHOTOS_COLOR);
+						if (page.mIsReady && page.mIndex < numPhotos)
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 28, centerY - 5, rect.width - 56, 10), std::to_string(page.mIndex + 1) + " of " + std::to_string(numPhotos), 5, rgb(0xffffff));
+					}
+
+					// What they write
+					const bool textPressed = isPressed(Action::REPORT_TEXT);
+					if (begin(UPPER, REPORT_TEXT_RECT, rmx::getMurmur2_64(mReportText) + (textPressed ? 1 : 0)))
+					{
+						const Recti& rect = REPORT_TEXT_RECT;
+						mDraw.drawPanel(rect, REPORT_COLOR, textPressed ? 160 : 24, 8);
+						if (mReportText.empty())
+						{
+							drawLadybug(rect.x + rect.width / 2 - 7, rect.y + 12);
+							mDraw.drawText(global::mOxyfontSmall, Recti(rect.x, rect.y + 34, rect.width, 12), "What went wrong?", 5, rgb(0xffffff));
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 52, rect.width, 10), "Tap here to write it down, and", 5, rgb(0xa8b4c8));
+							mDraw.drawText(global::mOxyfontTiny, Recti(rect.x, rect.y + 63, rect.width, 10), "what you did right before that", 5, rgb(0xa8b4c8));
+						}
+						else
+						{
+							const std::vector<std::string> rows = wrapText(gamebanana::toDisplayText(mReportText), rect.width - 18, 7);
+							for (size_t k = 0; k < rows.size(); ++k)
+								mDraw.drawText(global::mOxyfontTiny, Recti(rect.x + 9, rect.y + 6 + (int)k * 12, rect.width - 18, 10), rows[k], 4, rgb(0xffffff));
+						}
+					}
+
+					const int seconds = (page.mClipMilliseconds + 500) / 1000;
+					drawSwitch(MIDDLE, WITH_CLIP_RECT, Action::WITH_CLIP, "Clip", (seconds > 0) ? (std::to_string(seconds) + " seconds") : std::string("None here"), seconds > 0, mReportWithClip);
+					drawSwitch(LOWER, WITH_LOG_RECT, Action::WITH_LOG, "Game log", "Its last steps", true, mReportWithLog);
+					if (begin(LIST, REPORT_NOTE_RECT, 1))
+					{
+						mDraw.drawText(global::mOxyfontTiny, Recti(REPORT_NOTE_RECT.x, REPORT_NOTE_RECT.y + 1, REPORT_NOTE_RECT.width, 10), "Goes to those who fix the bugs, with", 5, rgb(0xa8b4c8));
+						mDraw.drawText(global::mOxyfontTiny, Recti(REPORT_NOTE_RECT.x, REPORT_NOTE_RECT.y + 12, REPORT_NOTE_RECT.width, 10), "your level and mods. No names.", 5, rgb(0xa8b4c8));
+					}
+
+					const int percent = (int)(bugreport::getProgress() * 100.0f);
+					std::string status = (state == bugreport::State::PACKING) ? std::string("Packing it up...") : (state == bugreport::State::SENDING) ? ("On its way... " + std::to_string(percent) + "%") : bugreport::getMessage();
+					if (bugreport::isKept())
+						status += " It's kept for later.";
+					else if (status.empty())
+						status = (photoshare::getState() == photoshare::State::IN_USE) ? "The wireless is busy. Come back after the round!" : (page.mNumWaiting > 0) ? "There's one that didn't get through yet." : "Nothing is sent before you press SEND.";
+					drawStatus(RACE_STATUS_RECT, status);
+
+					const bool hasWaiting = (page.mNumWaiting > 0);
+					const bool pressed = isPressed(Action::SEND_REPORT);
+					const bool isReady = !isBusy && !mReportText.empty();
+					if (begin(BOTTOM, REPORT_RECT, (uint64)percent * 100 + (uint64)page.mNumWaiting * 100000 + (isBusy ? 1 : 0) + (isReady ? 2 : 0) + (pressed ? 4 : 0) + (isPressed(Action::SEND_AGAIN) ? 8 : 0)))
+					{
+						const Recti& rect = hasWaiting ? SEND_REPORT_RECT : REPORT_RECT;
+						mDraw.drawPanel(rect, REPORT_COLOR, pressed ? 256 : isReady ? 110 : 20, 8);
+						if (isBusy)
+						{
+							const int width = rect.width - 24;
+							mDraw.fill(Recti(rect.x + 12, rect.y + 11, width, 8), rgb(0x04060c));
+							mDraw.fill(Recti(rect.x + 12, rect.y + 11, width * percent / 100, 8), REPORT_COLOR);
+						}
+						else
+						{
+							mDraw.drawText(global::mOxyfontRegular, Recti(rect.x, rect.y + (pressed ? 7 : 6), rect.width, 18), "SEND", 5, isReady ? rgb(0xffffff) : rgb(0x98a0b4));
+						}
+						if (hasWaiting)
+						{
+							const bool againPressed = isPressed(Action::SEND_AGAIN);
+							mDraw.drawPanel(SEND_AGAIN_RECT, GOLD_COLOR, againPressed ? 256 : isBusy ? 20 : 70, 8);
+							mDraw.drawText(global::mOxyfontTiny, Recti(SEND_AGAIN_RECT.x, SEND_AGAIN_RECT.y + 5, SEND_AGAIN_RECT.width, 10), "SEND AGAIN", 5, rgb(0xffffff));
+							mDraw.drawText(global::mOxyfontTiny, Recti(SEND_AGAIN_RECT.x, SEND_AGAIN_RECT.y + 16, SEND_AGAIN_RECT.width, 10), std::to_string(page.mNumWaiting) + " waiting", 5, rgb(0xffe8b0));
+						}
 					}
 					drawBack();
 				}
@@ -5579,6 +5980,10 @@ namespace n3ds
 				std::string mStatus;
 				uint32 mStatusColor = 0;
 				float mStatusTime = 0.0f;
+				std::string mReportText;		// Of a bug report. It stays until it has arrived, also if they look something up in between
+				bool mReportWithClip = true;
+				bool mReportWithLog = true;
+				bugreport::State mReportState = bugreport::State::IDLE;
 				std::string mMovingText;		// The one that's too long
 				float mMovingSince = 0.0f;
 			};

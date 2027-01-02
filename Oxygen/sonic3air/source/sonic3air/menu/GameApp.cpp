@@ -46,6 +46,7 @@
 	#include "oxygen/network/netplay/NetplayManager.h"
 	#include "oxygen/platform/3ds/N3DSChallenges.h"
 	#include "oxygen/platform/3ds/N3DSFriends.h"
+	#include "oxygen/platform/3ds/N3DSBugReport.h"
 	#include "oxygen/platform/3ds/N3DSOnline.h"
 	#include "oxygen/platform/3ds/N3DSUpdater.h"
 	#include "oxygen/platform/3ds/N3DSInternet.h"
@@ -76,6 +77,7 @@
 #include "sonic3air/data/N3DSSecretGoal.h"
 #include "sonic3air/data/N3DSZoneHuntShow.h"
 	#include "sonic3air/data/N3DSChaosMode.h"
+	#include "sonic3air/data/N3DSCoop.h"
 	#include "sonic3air/data/N3DSMadeZone.h"
 	#include "sonic3air/data/N3DSRobotnikland.h"
 	#include "oxygen/platform/3ds/N3DSMadeAct.h"
@@ -201,6 +203,9 @@ GameApp::~GameApp()
 
 void GameApp::initialize()
 {
+#if defined(PLATFORM_3DS)
+	n3ds::bugreport::setDescriber(&describeForReport);
+#endif
 	// Init shared resources
 	global::loadSharedResources();
 
@@ -935,7 +940,8 @@ void GameApp::updateFriends()
 			n3ds::internet::request();
 	}
 	n3ds::photoshare::update(isWirelessHeld, hasModsMenu || n3ds::updater::needsInternet());
-	const bool blocked = isDownloading || n3ds::photoshare::getState() >= n3ds::photoshare::State::CONNECTING || n3ds::gamebanana::isUsingNetwork() || (hasModsMenu && mMenuBackground->getModsMenu().isUsingInternet()) || n3ds::updater::needsInternet() || ConfigurationImpl::instance().mGameServerImpl.mGhostSync.mEnabled ||
+	n3ds::bugreport::update(!isWirelessHeld);
+	const bool blocked = isDownloading || n3ds::bugreport::isUsingNetwork() || n3ds::photoshare::getState() >= n3ds::photoshare::State::CONNECTING || n3ds::gamebanana::isUsingNetwork() || (hasModsMenu && mMenuBackground->getModsMenu().isUsingInternet()) || n3ds::updater::needsInternet() || ConfigurationImpl::instance().mGameServerImpl.mGhostSync.mEnabled ||
 						 connection == EngineServerClient::ConnectionState::CONNECTING || connection == EngineServerClient::ConnectionState::WAIT_FOR_FEATURES ||
 						 (connection == EngineServerClient::ConnectionState::READY && (updateCheck == UpdateCheck::State::SEND_QUERY || updateCheck == UpdateCheck::State::WAITING_FOR_RESPONSE)) ||
 						 nullptr != netplayManager.getNetplayHost() || nullptr != netplayManager.getNetplayClient();
@@ -957,6 +963,37 @@ void GameApp::updateFriends()
 	n3ds::friends::setInternetOpen(Sockets::isInitialized());
 }
 
+// For bug reports: everything that helps to get to the same place again
+std::string GameApp::describeForReport()
+{
+	std::string text = "build=b" + std::to_string(n3ds::updater::getOwnBuild()) + "\n";
+	const GameApp& app = instance();
+	if (Game::instance().isInMainMenuMode() || app.mCurrentState < State::INGAME)
+	{
+		text += "where=in the menus\n";
+	}
+	else
+	{
+		EmulatorInterface& emulatorInterface = EmulatorInterface::instance();
+		text += "mode=" + rmx::hexString(emulatorInterface.readMemory8(0xfffff600), 2) + "\n";
+		text += "zone and act=" + rmx::hexString(emulatorInterface.readMemory16(0xfffffe10), 4) + "\n";
+		text += "camera=" + std::to_string(emulatorInterface.readMemory16(0xffffee78)) + "," + std::to_string(emulatorInterface.readMemory16(0xffffee7c)) + "\n";
+		text += "player=" + std::to_string(emulatorInterface.readMemory16(0xffffb010)) + "," + std::to_string(emulatorInterface.readMemory16(0xffffb014)) + "\n";
+		text += "characters=" + std::to_string(emulatorInterface.readMemory16(0xffffff08)) + "\n";
+		text += "time=" + rmx::hexString(emulatorInterface.readMemory32(0xfffffe22), 8) + "\n";
+		text += "rings=" + std::to_string(emulatorInterface.readMemory16(0xfffffe20)) + "\n";
+		if (n3ds::madezone::isInstalled())
+			text += "made zone=" + n3ds::madezone::getName() + "\n";
+		if (n3ds::coop::isRunning())
+			text += "co-op=yes\n";
+		if (Game::instance().isInTimeAttackMode())
+			text += "time attack=yes\n";
+	}
+	for (const Mod* mod : ModManager::instance().getActiveMods())
+		text += "mod=" + mod->mDisplayName + " " + mod->mModVersion + "\n";
+	return text;
+}
+
 void GameApp::updateBottomScreen(float timeElapsed)
 {
 	// 3DS bottom screen: controls overview with touch buttons for a save state per save file
@@ -972,6 +1009,7 @@ void GameApp::updateBottomScreen(float timeElapsed)
 			RMX_LOG_INFO("Memory: unpacked sprites take " << ((ComponentSprite::getUnpackedBytes() + PaletteSprite::getUnpackedBytes() + PaletteSprite::getUpscaledBytes()) / 1024) << " KB");
 			RMX_LOG_INFO("Memory: decoded sounds take " << (audioPlayer.getMemoryUsage() / 1024) << " KB, letting go of them");
 			audioPlayer.setMemoryLimit(0);
+			n3ds::bugreport::freeMemory();
 			shortFrames = 600;
 
 			// Mods are what makes the difference, so the player should know which one

@@ -427,13 +427,7 @@ namespace n3ds
 				gPrepared = true;
 				LightLock_Init(&gLock);
 
-				gServer = DEFAULT_SERVER;
-				std::string own = readFile(SERVER_PATH);
-				own = own.substr(0, own.find_first_of("\r\n \t"));
-				if (own.compare(0, 8, "https://") == 0 || own.compare(0, 7, "http://") == 0)
-					gServer = own;
-				while (!gServer.empty() && gServer.back() == '/')
-					gServer.pop_back();
+				gServer = getServerAddress();
 
 				const std::string text = readFile(FILE_PATH);
 				gHasKey = gContacts.load(text);
@@ -565,6 +559,18 @@ namespace n3ds
 				gUsingNetwork = false;
 				gThreadRunning = false;
 			}
+		}
+
+		std::string getServerAddress()
+		{
+			std::string server = DEFAULT_SERVER;
+			std::string own = readFile(SERVER_PATH);
+			own = own.substr(0, own.find_first_of("\r\n \t"));
+			if (own.compare(0, 8, "https://") == 0 || own.compare(0, 7, "http://") == 0)
+				server = own;
+			while (!server.empty() && server.back() == '/')
+				server.pop_back();
+			return server;
 		}
 
 		Code getMyCode()

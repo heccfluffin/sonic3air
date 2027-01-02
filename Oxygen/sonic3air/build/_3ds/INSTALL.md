@@ -776,6 +776,25 @@ For the Standalone Characters Framework, press SELECT in an act to choose the ch
 - **Wawario** is a fan character, let in by heccfluffin. His sprites were made for this port (what he takes away from the bosses comes from your ROM), and his theme borrows melodies from a MIDI by
   [MrCheese_-](https://onlinesequencer.net/members/131317). Thank you!
 
+## Report a bug
+
+1. Something odd on the screen? Press **L + R** right then. That takes a photo of both screens, and keeps the **10 seconds before it** as a clip.
+2. Now or later: **SONIC GEAR** > **PHOTOS** > **REPORT A BUG**. Left and right choose the photo. A tap on the text opens the keyboard: write
+   what went wrong, and what you did right before that.
+3. **SEND**. The 3DS needs Wi-Fi for that. Not in the middle of a round with a friend.
+
+- **Nothing is sent before you press SEND.** It goes to the same small server as the online mode, where those who fix the bugs pick it up. It's
+  deleted from there once they have, or after 30 days.
+- What's in it: your text, the photo, and where in the game it was taken, with the build, the character and the list of your mods. The **clip** and
+  the **game log** can be switched off. The names of your friends, friend codes and network addresses get taken out of the log. What's on the photo
+  stays on the photo, and that's also the bottom screen.
+- Only the newest three photos keep their clips (up to a few MB each, in `sdmc:/3ds/sonic3air/reports`), and a clip gets deleted from the SD card
+  once it's been sent.
+- It didn't get through? The report waits for **SEND AGAIN**. Or scan the code on the **PHOTOS** page with a phone: it can save the report as a file,
+  which you can send any way you like.
+- After a crash, the end of the last game's log goes along, too. A report without a photo is fine.
+- The clips can be turned off in the options: **3DS Buttons** > **Clips for Bug Reports**.
+
 ## Troubleshooting
 
 | Problem | What to do |

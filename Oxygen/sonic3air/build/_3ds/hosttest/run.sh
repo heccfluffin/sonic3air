@@ -96,6 +96,7 @@ SOURCES=(
 	"$SRC/oxygen/platform/3ds/N3DSUnlocks.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSModServer.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSQRCode.cpp"
+	"$SRC/oxygen/platform/3ds/N3DSBugReport.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSUpdater.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSMemoryPool.cpp"
 	"$SRC/oxygen/platform/3ds/N3DSPackedPicture.cpp"
@@ -116,7 +117,7 @@ g++ "$OUT"/obj/*.o "$OUT/jsoncpp.a" "$OUT/ioapi.o" "$OUT/unzip.o" "$OUT/embedded
 	-Wl,--wrap=time -Wl,--wrap=write -lcurl -lturbojpeg -larchive -lz -pthread -o "$OUT/hosttest"
 
 # Each scenario has its own folder as the SD card, so a few of them run side by side; the output comes in order afterwards
-SCENARIOS="boxing clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter shopreload shopshields postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race coop looks modfaces online passersby passersbyreload ringbank ringbankreload heists ringrush goldvaults features badniks badniksreload flickbook pets petsreload spygame spymaps spyhats spyhunt goalhunt taxes raidcrew spynet spyguests songlayers quiz quizreload machine machinereload unlocks capsules melon capsulesreload zonehunt nickname nicknamereload challengelights editedfiles modserver updater memorypool packedpictures uninstall downloads queue gamebanana"
+SCENARIOS="boxing clock24 clock12 idle timeofday nightmode taps greeting birthday unusualname filewriter bugreport shopreload shopshields postcards postcardsall rewards rewardsreload postcardswap postcardswapreload challenges challengeslots challengetypes challengetypes2 challengetypes3 challengegeneration challengeswap nearby ghostswap team teamreload chaos chaosreload friends race coop looks modfaces online passersby passersbyreload ringbank ringbankreload heists ringrush goldvaults features badniks badniksreload flickbook pets petsreload spygame spymaps spyhats spyhunt goalhunt taxes raidcrew spynet spyguests songlayers quiz quizreload machine machinereload unlocks capsules melon capsulesreload zonehunt nickname nicknamereload challengelights editedfiles modserver updater memorypool packedpictures uninstall downloads queue gamebanana"
 run_scenario() {
 	mkdir -p "$OUT/sd_$1/sdmc:"		# The SD card itself, which always exists on the 3DS
 	(cd "$OUT/sd_$1" && "$OUT/hosttest" "$1" "$OUT/shots") > "$OUT/$1.log" 2>&1 || touch "$OUT/$1.failed"

@@ -90,6 +90,7 @@ namespace n3ds
 		};
 
 		Code getMyCode();						// 0 if there's none, because the console didn't make random numbers
+		std::string getServerAddress();			// Also for the bug reports (see N3DSBugReport)
 		std::vector<Contact> getContacts();
 		Contacts::Result addContact(Code code);
 		void removeContact(Code code);

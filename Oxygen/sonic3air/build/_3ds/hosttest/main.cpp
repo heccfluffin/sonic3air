@@ -32,6 +32,8 @@
 #include "oxygen/platform/3ds/N3DSPet.h"
 #include "oxygen/platform/3ds/N3DSPostcardSwap.h"
 #include "oxygen/platform/3ds/N3DSQRCode.h"
+#include "oxygen/platform/3ds/N3DSBugReport.h"
+#include "oxygen/platform/3ds/N3DSLog.h"
 #include "oxygen/platform/3ds/N3DSMelon.h"
 #include "oxygen/platform/3ds/N3DSBoxing.h"
 #include "oxygen/platform/3ds/N3DSQuiz.h"
@@ -69,6 +71,8 @@
 #include <chrono>
 #include <cstdio>
 #include <fstream>
+#include <filesystem>
+#include <zlib.h>
 #include <sys/stat.h>
 #include <thread>
 #include <map>
@@ -492,6 +496,216 @@ void check(bool condition, const std::string& what)
 	{
 		std::ifstream file(path, std::ios::binary);
 		return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+	}
+
+	// A photo like those N3DSScreenshot.cpp saves: 400x480, RGB, no filters, in several pieces
+	std::vector<uint8_t> makePhoto(int shade)
+	{
+		std::vector<uint8_t> raw;
+		for (int y = 0; y < 480; ++y)
+		{
+			raw.push_back(0);
+			for (int x = 0; x < 400; ++x)
+				raw.insert(raw.end(), { (uint8_t)(x / 4 * 2), (uint8_t)(y / 4 * 2), (uint8_t)shade });
+		}
+		uLongf size = compressBound((uLong)raw.size());
+		std::vector<uint8_t> packed(size);
+		compress2(packed.data(), &size, raw.data(), (uLong)raw.size(), 6);
+		packed.resize(size);
+
+		std::vector<uint8_t> png = { 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a };
+		const auto add32 = [&](size_t value) { for (int k = 24; k >= 0; k -= 8) png.push_back((uint8_t)(value >> k)); };
+		const auto addChunk = [&](const char* type, const std::vector<uint8_t>& data)
+		{
+			add32(data.size());
+			const size_t start = png.size();
+			png.insert(png.end(), type, type + 4);
+			png.insert(png.end(), data.begin(), data.end());
+			add32(crc32(0, &png[start], (uInt)(png.size() - start)));
+		};
+		addChunk("IHDR", { 0, 0, 1, 0x90, 0, 0, 1, 0xe0, 8, 2, 0, 0, 0 });
+		for (size_t k = 0; k < packed.size(); k += 777)
+			addChunk("IDAT", std::vector<uint8_t>(packed.begin() + k, packed.begin() + std::min(k + 777, packed.size())));
+		addChunk("IEND", {});
+		return png;
+	}
+
+	void bugReport()
+	{
+		using namespace n3ds::bugreport;
+		const auto finish = []()
+		{
+			for (int k = 0; k < 2000 && (n3ds::filewriter::isBusy() || getState() == State::PACKING || getState() == State::SENDING); ++k)
+			{
+				n3ds::filewriter::update();
+				n3ds::bugreport::update(true);
+				svcSleepThread(5 * 1000 * 1000);
+			}
+			n3ds::filewriter::update();
+			n3ds::bugreport::update(true);
+			n3ds::filewriter::waitUntilDone();
+			n3ds::filewriter::update();
+		};
+		const auto writeFile = [](const std::string& path, const std::vector<uint8_t>& data) { n3ds::filewriter::writeFile(path, std::vector<uint8_t>(data)); };
+		const auto readFile = [](const std::string& path)
+		{
+			std::ifstream stream(path, std::ios::binary);
+			return std::vector<uint8_t>(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+		};
+		const auto toText = [](const Data& data) { return std::string(data.begin(), data.end()); };
+
+		// The file itself
+		Data file = makeFile();
+		addChunk(file, "TEXT", "Sonic fell off", 14);
+		addChunk(file, "LOG", "abc", 3);
+		addChunk(file, "CLIP", nullptr, 0);
+		Data data;
+		check(getChunk(file, "TEXT", data) && toText(data) == "Sonic fell off" && getChunk(file, "LOG", data) && toText(data) == "abc" && getChunk(file, "CLIP", data) && data.empty() && !getChunk(file, "SHOT", data), "what goes into a report's file comes out again");
+		file.resize(file.size() - 9);
+		check(!getChunk(file, "CLIP", data) && !getChunk(Data(), "TEXT", data), "a damaged one doesn't do any harm");
+
+		// Nothing about friends leaves the 3DS
+		const std::string log = "Application version: 26.03.28.0\r\nMods over Wi-Fi: open at http://192.168.178.34:8080/\r\nFriends: Mia is nearby\r\nOnline: code ABCD-EF1H-JKMN\r\nheap 17.3, 1.2.3, 2027-01-02 12:00:00\r\nMiami, no end";
+		const std::string cleaned = cleanLog(log, { "Mia", "", "x" });
+		check(cleaned == "Application version: 26.03.28.0\r\nMods over Wi-Fi: open at http://(address):8080/\r\nFriends: (friend) is nearby\r\nOnline: code (code)\r\nheap 17.3, 1.2.3, 2027-01-02 12:00:00\r\n(friend)mi, no end", "the log goes without friends' names, addresses and codes");
+
+		// Recording: a moving pattern, more of it than fits
+		setDescriber([]() { return std::string("build=b179\nzone and act=0100\n"); });
+		std::vector<uint32_t> picture(408 * 240);
+		const auto paint = [&](int time)
+		{
+			for (int y = 0; y < 240; ++y)
+			{
+				for (int x = 0; x < 408; ++x)
+					picture[(size_t)(y * 408 + x)] = 0xff000000 | (uint32_t)((x + time * 2) & 0xff) | (uint32_t)((y * 2 & 0xff) << 8) | (uint32_t)((time * 3 & 0xff) << 16);
+			}
+		};
+		const int STEPS = 130;
+		for (int time = 0; time < STEPS; ++time)
+		{
+			paint(time);
+			for (int k = 0; k < 6; ++k)
+			{
+				onPresent(picture.data(), 400, 240, 408 * 4);
+				svcSleepThread(1000 * 1000);
+			}
+		}
+		const std::string PHOTOS = n3ds::screenshot::FOLDER;
+		for (int k = 1; k <= 5; ++k)
+		{
+			writeFile(PHOTOS + "s3air_2027-01-0" + std::to_string(k) + "_12-00.png", makePhoto(0));
+			writeFile(PHOTOS + "s3air_2027-01-0" + std::to_string(k) + "_12-00_both.png", makePhoto(k * 20));
+		}
+		finish();
+		onPhotoSaved(PHOTOS + "s3air_2027-01-05_12-00.png");
+		finish();
+		const std::string MOMENT = std::string(FOLDER) + "s3air_2027-01-05_12-00.moment";
+		const Data moment = readFile(MOMENT);
+		Data clip;
+		const bool hasClip = getChunk(moment, "CLIP", clip);
+		check(getChunk(moment, "INFO", data) && toText(data) == "build=b179\nzone and act=0100\n" && hasClip, "a photo gets its moment: where it was, and the clip (" + std::to_string(clip.size() / 1024) + " KB)");
+
+		const size_t count = (clip.size() > 6) ? (size_t)(clip[4] | clip[5] << 8) : 0;
+		const size_t FRAME = 200 * 120;
+		std::vector<uint16_t> pixels(FRAME * count);
+		uLongf size = (uLongf)(pixels.size() * 2);
+		const bool unpacked = (count > 0 && uncompress((Bytef*)pixels.data(), &size, &clip[6 + count * 2], (uLong)(clip.size() - 6 - count * 2)) == Z_OK && size == pixels.size() * 2);
+		bool same = unpacked;
+		for (size_t k = 0; k < count && same; ++k)
+		{
+			const int time = STEPS - (int)count + (int)k;
+			for (size_t i = 0; i < FRAME && same; ++i)
+			{
+				if (k > 0)
+					pixels[k * FRAME + i] ^= pixels[(k - 1) * FRAME + i];
+				const int x = (int)(i % 200) * 2;
+				const int y = (int)(i / 200) * 2;
+				same = (pixels[k * FRAME + i] == ((((x + time * 2) & 0xff) >> 3) << 11 | ((y * 2 & 0xff) >> 2) << 5 | (time * 3 & 0xff) >> 3));
+			}
+		}
+		check(count == 99 && same, "the clip has the last " + std::to_string(count) + " pictures, in the right order and colors");
+		check(getClipMilliseconds(clip) >= 99 * 5 && getClipMilliseconds(clip) < 99 * 40, "... and how long each was there (" + std::to_string(getClipMilliseconds(clip)) + " ms)");
+
+		for (int k = 1; k <= 4; ++k)
+		{
+			onPhotoSaved(PHOTOS + "s3air_2027-01-0" + std::to_string(k) + "_12-00.png");
+			finish();
+		}
+		check(readFile(std::string(FOLDER) + "s3air_2027-01-01_12-00.moment").empty() && readFile(std::string(FOLDER) + "s3air_2027-01-02_12-00.moment").empty() && !readFile(MOMENT).empty(), "only the newest clips stay on the SD card");
+
+		// The page
+		openPage();
+		finish();
+		const Page& page = getPage();
+		check(page.mIsReady && page.mPhotos.size() == 5 && page.mPhotos[0] == "s3air_2027-01-05_12-00_both.png" && page.mNumWaiting == 0 && page.mClipMilliseconds == getClipMilliseconds(clip), "the page shows the newest photo first, and that it has a clip");
+		const auto isRight = [&](int shade) { return page.mSmall.mWidth == 100 && page.mSmall.mHeight == 120 && page.mSmall.mPixels[100 * 30 + 50] == (uint32_t)(100 << 16 | 60 << 8 | shade); };
+		check(isRight(100), "... small, with the right colors");
+		choose(1);
+		choose(2);
+		finish();
+		check(page.mIndex == 2 && isRight(60) && page.mClipMilliseconds == 0, "older ones can be chosen, also quickly");
+		choose(99);
+		finish();
+		check(page.mIndex == 5 && page.mSmall.mWidth == 0, "... or none at all");
+		choose(0);
+		finish();
+
+		// Sending. Nobody's at that address, so it's kept
+		writeFile(n3ds::log::getFilePath(), std::vector<uint8_t>(log.begin(), log.end()));
+		finish();
+		Wishes wishes;
+		wishes.mText = "Sonic fell through the floor";
+		wishes.mNames = { "Mia" };
+		setServer("http://127.0.0.1:9");
+		check(send(wishes) && !send(wishes), "a report gets sent, but only one at a time");
+		finish();
+		check(getState() == State::FAILED && !getMessage().empty() && getPage().mNumWaiting == 1, "without a connection it's kept: \"" + getMessage() + "\"");
+		check(readFile(MOMENT).empty() && getPage().mClipMilliseconds == 0, "... and the clip is only in there now");
+		std::string path;
+		for (const auto& entry : std::filesystem::directory_iterator(FOLDER))
+		{
+			if (entry.path().extension() == ".s3r")
+				path = entry.path().string();
+		}
+		const Data report = readFile(path);
+		const bool hasText = getChunk(report, "TEXT", data) && toText(data) == wishes.mText;
+		const bool hasInfo = getChunk(report, "INFO", data) && toText(data).find("zone and act=0100") != std::string::npos && toText(data).find("photo=s3air_2027-01-05_12-00_both.png") != std::string::npos;
+		const bool hasLog = getChunk(report, "LOG", data) && toText(data) == cleanLog(log, { "Mia" });
+		const bool hasPhoto = getChunk(report, "SHOT", data) && data == makePhoto(100);
+		check(hasText && hasInfo && hasLog && hasPhoto && getChunk(report, "CLIP", data) && data == clip, "everything is in it: text, place, log, photo and clip (" + std::to_string(report.size() / 1024) + " KB)");
+
+		// A phone can fetch it from the page with the photos, and nothing else
+		check(n3ds::modserver::startPhotos(PHOTOS, inet_addr("127.0.0.1")), "the page for the phone starts");
+		for (int k = 0; k < 200 && n3ds::modserver::getStatus().mState != n3ds::modserver::Status::State::READY; ++k)
+			svcSleepThread(10 * 1000 * 1000);
+		const std::string address = n3ds::modserver::getStatus().mAddress;
+		const std::string fileName = std::filesystem::path(path).filename().string();
+		std::string answer;
+		n3ds::http::get(address + "reports", answer, nullptr);
+		check(answer == "[\"" + fileName + "\"]", "... and lists the one that waits: " + answer);
+		answer.clear();
+		n3ds::http::get(address + "report/" + fileName, answer, nullptr, 4 * 1024 * 1024);
+		check(answer == toText(report), "... which comes out the same");
+		bool isSafe = true;
+		for (const char* name : { "", "report_x.s3r", "../savedata/logfile.txt", "%2e%2e/savedata/logfile.txt", "s3air_2027-01-05_12-00.moment" })
+		{
+			answer.clear();
+			isSafe &= (n3ds::http::get(address + "report/" + name, answer, nullptr).mStatusCode == 404);
+		}
+		check(isSafe, "... but no other files");
+		n3ds::modserver::stop();
+
+		// With a server (see online/README.md): N3DS_TEST_REPORTS is its address
+		if (const char* server = getenv("N3DS_TEST_REPORTS"))
+		{
+			setServer(server);
+			sendWaiting();
+			finish();
+			check(getState() == State::SENT && getPage().mNumWaiting == 0 && readFile(path).empty(), "the next time it gets through, and it's gone from the SD card: \"" + getMessage() + "\"");
+		}
+		closePage();
+		check(getState() == State::IDLE, "closing the page ends it");
+		stop();
 	}
 
 	void fileWriter()
@@ -9530,7 +9744,7 @@ int main(int argc, char** argv)
 	{
 		{ "clock24", clock24 }, { "clock12", clock12 }, { "idle", idleRedraws }, { "timeofday", timeOfDay }, { "nightmode", nightMode },
 		{ "taps", taps }, { "greeting", greeting }, { "birthday", greetingBirthday }, { "unusualname", greetingUnusualName },
-		{ "filewriter", fileWriter }, { "boxing", boxingMatch }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "taxes", taxDay }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "melon", melonMachine }, { "capsulesreload", capsulesReload }, { "zonehunt", zoneHunt }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
+		{ "filewriter", fileWriter }, { "bugreport", bugReport }, { "boxing", boxingMatch }, { "shopreload", shopReload }, { "shopshields", shopShields }, { "postcards", postcards }, { "postcardsall", postcardsAll }, { "rewards", rewards }, { "rewardsreload", rewardsReload }, { "postcardswap", postcardSwap }, { "postcardswapreload", postcardSwapReload }, { "challenges", challenges }, { "challengeslots", challengesSlots }, { "challengetypes", challengeTypes }, { "challengetypes2", challengeTypes2 }, { "challengetypes3", challengeTypes3 }, { "challengegeneration", challengeGeneration }, { "challengeswap", challengeSwap }, { "nearby", nearbyLink }, { "ghostswap", ghostSwap }, { "team", teamChallenge }, { "teamreload", teamReload }, { "chaos", chaosChallenge }, { "chaosreload", chaosReload }, { "friends", friendsNearby }, { "race", liveRace }, { "coop", coopEvents }, { "looks", looks }, { "modfaces", modFaces }, { "online", onlineMode }, { "passersby", passersbyLog }, { "passersbyreload", passersbyReload }, { "ringbank", ringBank }, { "ringbankreload", ringBankReload }, { "heists", heistRules }, { "ringrush", ringRushRules }, { "goldvaults", goldVaults }, { "features", featureSwitches }, { "badniks", badniksRadar }, { "badniksreload", badniksReload }, { "flickbook", flickbookRules }, { "pets", petRules }, { "petsreload", petsReload }, { "spygame", spyRounds }, { "spymaps", spyMaps }, { "spyhats", spyHats }, { "spyhunt", spyHunt }, { "goalhunt", goalHunt }, { "taxes", taxDay }, { "raidcrew", raidCrew }, { "spynet", spyParties }, { "spyguests", spyGuests }, { "songlayers", songLayers }, { "quiz", quizShow }, { "quizreload", quizReload }, { "machine", actMachine }, { "machinereload", actMachineReload }, { "unlocks", unlockNews }, { "capsules", capsuleMachine }, { "melon", melonMachine }, { "capsulesreload", capsulesReload }, { "zonehunt", zoneHunt }, { "nickname", nickname }, { "nicknamereload", nicknameReload }, { "challengelights", challengeLights }, { "editedfiles", editedFiles }, { "modserver", modServer }, { "updater", updaterInfo }, { "memorypool", memoryPool }, { "packedpictures", packedPictures }, { "uninstall", uninstallMod }, { "downloads", brokenDownloads }, { "queue", downloadQueue }, { "gamebanana", gameBanana },
 	};
 	const auto it = SCENARIOS.find(scenario);
 	if (it == SCENARIOS.end())

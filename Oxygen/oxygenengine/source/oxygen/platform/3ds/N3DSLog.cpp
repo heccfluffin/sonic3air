@@ -15,8 +15,10 @@
 #include "oxygen/platform/3ds/N3DSMemoryPool.h"
 
 #include <3ds.h>
+#include <algorithm>
 #include <malloc.h>
 #include <stdio.h>
+#include <string.h>
 
 extern "C" u32 __ctru_linear_heap_size;		// From libctru, like in rmxbase's Logging.cpp
 
@@ -39,6 +41,10 @@ namespace n3ds
 			FILE* gFile = nullptr;				// Used by the background thread, or by the main thread once synchronous
 			bool gSynchronous = false;
 			bool gFinishing = false;			// No more background jobs (guarded by gPendingLock)
+
+			const char* const END_LINE = "--- THE END ---";
+			std::string gPath;
+			std::string gCrashedPath;
 
 			LightLock gPendingLock;
 			std::string gPending;				// Lines not written yet (guarded by gPendingLock)
@@ -112,9 +118,27 @@ namespace n3ds
 			if (slashPosition != std::wstring::npos)
 				FTX::FileSystem->createDirectory(filename.substr(0, slashPosition));
 
-			gFile = fopen(rmx::convertToUTF8(filename).c_str(), "wb");
+			gPath = rmx::convertToUTF8(filename);
+			gCrashedPath = gPath + ".crashed.txt";
+
+			// The last time's gets kept if the game didn't get to its end
+			if (FILE* old = fopen(gPath.c_str(), "rb"))
+			{
+				char end[4096] = { 0 };
+				fseek(old, 0, SEEK_END);
+				fseek(old, std::max(ftell(old) - (long)sizeof(end) + 1, 0L), SEEK_SET);
+				const size_t size = fread(end, 1, sizeof(end) - 1, old);
+				fclose(old);
+				remove(gCrashedPath.c_str());
+				if (size > 0 && nullptr == strstr(end, END_LINE))
+					rename(gPath.c_str(), gCrashedPath.c_str());
+			}
+			gFile = fopen(gPath.c_str(), "wb");
 			rmx::Logging::addLogger(*new AsyncFileLogger());
 		}
+
+		const std::string& getFilePath()	 { return gPath; }
+		const std::string& getCrashedPath()	 { return gCrashedPath; }
 
 		void setSynchronous()
 		{
@@ -123,6 +147,7 @@ namespace n3ds
 			gSynchronous = true;
 			n3ds::filewriter::waitUntilDone();
 			flushPending();		// Anything still left (e.g. if the background thread could not be started)
+			writeToFile(std::string(END_LINE) + "\r\n");
 		}
 
 		void finish()
@@ -132,6 +157,7 @@ namespace n3ds
 			LightLock_Unlock(&gPendingLock);
 			n3ds::filewriter::waitUntilDone();
 			flushPending();
+			writeToFile(std::string(END_LINE) + "\r\n");
 			FILE* file = gFile;
 			gFile = nullptr;
 			if (nullptr != file)

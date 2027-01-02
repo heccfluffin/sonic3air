@@ -68,6 +68,7 @@ private:
 	void updateBottomScreen(float timeElapsed);
 	void leaveMenus();
 	void updateFriends();
+	static std::string describeForReport();
 	bool updateWebLink(float timeElapsed);
 	void renderWebLink(Drawer& drawer);
 #endif
