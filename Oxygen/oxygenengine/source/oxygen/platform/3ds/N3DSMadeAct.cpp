@@ -8204,7 +8204,27 @@ namespace n3ds
 				int highest = std::max(act.mStartY, act.mGateY) + 48;		// It must not be higher than that
 				for (int x = act.mArenaFrom; x < act.mArenaTo && x < width; ++x)
 					highest = std::max(highest, act.mGround[(size_t)x] + 64);
-				for (int level = std::max(ground - 256, highest); level <= ground + 32; level += 32)
+				// Whoever stands with the feet 13 to 22 pixels below the surface only dips in when curling up for a jump. The game takes that for a fall
+				// into the water, and hardly anything is left of the jump. So no level floor should be there
+				const auto getLongestShallow = [&act, width](int level)
+				{
+					int longest = 0;
+					for (const std::vector<int16_t>* land : { &act.mGround, &act.mSurface[0] })
+					{
+						int run = 0;
+						for (int x = 8; x < width - 8; ++x)
+						{
+							const int y = (*land)[(size_t)x];
+							const bool isShallow = (y >= level + 13 && y <= level + 22 && std::abs((*land)[(size_t)(x - 8)] - y) <= 3 && std::abs((*land)[(size_t)(x + 8)] - y) <= 3);
+							run = isShallow ? (run + 1) : 0;
+							longest = std::max(longest, run);
+						}
+					}
+					return longest;
+				};
+				int shortestShallow = 25;			// No water at all rather than more than that
+				const int firstLevel = std::max(ground - 256, highest);
+				for (int level = firstLevel; level <= ground + 32 && shortestShallow > 0; level += 4)
 				{
 					int wet = 0;
 					int longest = 0, run = 0, last = 0;
@@ -8223,9 +8243,13 @@ namespace n3ds
 					if (!isFine || longest > 4400 || wet > width * 42 / 100)
 						continue;
 					if (wet < width * 9 / 100)
-						return;
-					act.mWaterLevel = level;
-					break;
+						break;
+					const int shallow = getLongestShallow(level);
+					if (shallow < shortestShallow)
+					{
+						shortestShallow = shallow;
+						act.mWaterLevel = level;
+					}
 				}
 				if (act.mWaterLevel == 0)
 					return;
