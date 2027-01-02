@@ -10,6 +10,8 @@
 - The ship's walls are full of pipes, tanks, windows and vents, laid out the way the real airship does it, instead of the same panel over and over. Asked for by heccfluffin
 - The new zone is part of Act Machine, Full Zone, The Gauntlet, co-op, Hide and Seek: Zones and the daily challenges, with a zone medal of its own
 - FIXED: somebody who isn't always who he looks like turned blue for a moment on steep slopes. Found by heccfluffin
+- FIXED, in every zone of the Act Machine: springs, star posts, monitors and badniks that hovered a little over the ground or stood halfway over an edge. All kinds of objects were compared with how they stand in the game's own acts. Found by heccfluffin
+- FIXED: a few places in Carnival Night and Robotnikland where you stood on nothing at all: there was a floor, but you couldn't see it
 
 ## b181 | Jan 2, 2027
 - NEW: the 3DS menu has a MODES tab! Eggspionage, Hide and Seek, Act Machine, Ring Rush, Mean Melon Machine and all the other modes moved in there. CHALLENGE keeps the daily things. An idea by heccfluffin

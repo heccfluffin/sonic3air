@@ -801,6 +801,11 @@ namespace n3ds
 					const size_t offset = (size_t)(block & 0x3ff) * 8;
 					return ((mBlockData[offset] | mBlockData[offset + 2] | mBlockData[offset + 4] | mBlockData[offset + 6]) & 0x80) != 0;
 				}
+				bool isUnseen(uint16_t block) const
+				{
+					const uint8_t* data = &mBlockData[(size_t)(block & 0x3ff) * 8];
+					return std::all_of(data, data + 4, [&](const uint8_t& tile)  { return ((data[(&tile - data) * 2] & 7) | data[(&tile - data) * 2 + 1]) == 0; });
+				}
 				uint16_t getBlock(int piece, int x, int y) const
 				{
 					const size_t offset = (size_t)(piece * 128 + y * 16 + x * 2);
@@ -1317,6 +1322,8 @@ namespace n3ds
 						if ((block & 0x3ff) == 0 || isLinked(x, k))
 							return false;
 						if (k >= y && k <= y + lowest / BLOCK && ((block >> 12) & 3) != (block >> 14))		// Loops and such
+							return false;
+						if (zone.isUnseen(block))		// Carnival Night walls off an arena with something solid that can't be seen
 							return false;
 						strip.mBlocks.push_back(block);
 					}
@@ -2658,6 +2665,15 @@ namespace n3ds
 					for (int x = from + 1; x <= to; ++x)
 						y = std::max(y, ground(x));
 					return y;
+				}
+				bool isWithoutSteps(int from, int to) const		// Slopes are fine
+				{
+					for (int x = from; x < to; x += 2)
+					{
+						if (std::abs(ground(x) - ground(x + 2)) > 8)
+							return false;
+					}
+					return true;
 				}
 				bool isLevel(int from, int to, int tolerance = 4) const
 				{
@@ -4287,7 +4303,7 @@ namespace n3ds
 							break;
 						case VisitorKind::SPIKE_BALL:
 							// Room enough to run through while it's up
-							if (!isLevel(x - 90, x + 90, 40) || !isHigh(90, 190))
+							if (!isLevel(x - 90, x + 90, 40) || !isLevel(x - 16, x + 16, 5) || !isHigh(90, 190))
 								return false;
 							one.mUp = 100;
 							ring(x - 12, one.mY - 24);
@@ -4370,12 +4386,12 @@ namespace n3ds
 						case VisitorKind::CRAB:
 						case VisitorKind::WORM:
 						case VisitorKind::MOUSE:
-							if (!isLevel(x - 60, x + 60, 30))
+							if (!isLevel(x - 60, x + 60, 30) || !isWithoutSteps(x - 60, x + 60))
 								return false;
 							break;
 						case VisitorKind::BAND:
 							// Room to march, with three of them behind
-							if (!isLevel(x - 120, x + 120, 30) || !isHigh(110, 80))
+							if (!isLevel(x - 120, x + 120, 30) || !isWithoutSteps(x - 120, x + 120) || !isHigh(110, 80))
 								return false;
 							break;
 						case VisitorKind::JACK:
@@ -6778,7 +6794,7 @@ namespace n3ds
 						{
 							// At an edge, or too steep: there may be a better place right next to it
 							int best = isFine ? (low - high) : 99999;
-							for (int away = 4; away <= 24 && best > 4; away += 4)
+							for (int away = 4; away <= ((object.mType == MONITOR) ? 64 : 24) && best > 4; away += 4)
 							{
 								for (int side = -1; side <= 1; side += 2)
 								{
@@ -6800,6 +6816,47 @@ namespace n3ds
 							continue;			// It's on something else
 						object.mX = x;
 						object.mY = std::min(low, high + 8) - up + (isSpring ? springsDown : 0);
+						if (object.mType == MONITOR && low - high > 8)
+							object.mType = 0xff;		// Nowhere to stand on a slope like that
+					}
+					objects.erase(std::remove_if(objects.begin(), objects.end(), [](const Object& object)  { return object.mType == 0xff; }), objects.end());
+					for (Guest& guest : mAct.mGuests)
+						stepAside(guest.mX, guest.mY);
+					for (Visitor& visitor : mAct.mVisitors)
+					{
+						if (isEnemy(visitor.mKind) && visitor.mUp == 0)
+							stepAside(visitor.mX, visitor.mY);
+					}
+				}
+				// Nobody stands with one half over an edge
+				void stepAside(int& x, int& y)
+				{
+					const auto getFeet = [&](int there)
+					{
+						int lowest = -1, last = -1;
+						for (int side = -18; side <= 18; side += 2)
+						{
+							const int here = getLandBelow(there + side, y - 20);
+							if (here < 0 || here > y + 20 || (last >= 0 && std::abs(here - last) > 8))
+								return -1;
+							last = here;
+							lowest = (std::abs(side) <= 6) ? std::max(lowest, here) : lowest;
+						}
+						return lowest;
+					};
+					if (getFeet(x) >= 0)
+						return;
+					for (int away = 4; away <= 40; away += 4)
+					{
+						for (int side = -1; side <= 1; side += 2)
+						{
+							const int feet = getFeet(x + side * away);
+							if (feet < 0)
+								continue;
+							x += side * away;
+							y = feet;
+							return;
+						}
 					}
 				}
 				// Chimewood: instead of some of the springs in front of a wall, there's a snail that carries whoever sits on it up there
@@ -7226,7 +7283,7 @@ namespace n3ds
 						}
 						case Room::RUBBLE:
 						{
-							// Piles of something that breaks when jumping on it; low enough to just jump over it
+							// Rows of something that breaks when jumping on it; low enough to just jump over it
 							const std::vector<const Gadget*> gadgets = getGadgets(Room::RUBBLE);
 							const int count = mRandom.between(2, 3);
 							flat(count * 2, true);
@@ -7237,11 +7294,8 @@ namespace n3ds
 							{
 								const int x = startX + 100 + k * PIECE * 2;
 								const int wide = (gadget.mUp > 24) ? 1 : mRandom.between(1, 3);
-								for (int row = 0; row < ((gadget.mUp > 24) ? 1 : 2) && row < wide; ++row)
-								{
-									for (int n = 0; n < wide - row; ++n)
-										addObject(x + (n * 2 + row) * gadget.mSize, mY - gadget.mUp * (row * 2 + 1), gadget.mType, gadget.mSubtype);
-								}
+								for (int n = 0; n < wide; ++n)		// Never one on top of another: it would stay up there when those below are gone
+									addObject(x + n * 2 * gadget.mSize, mY - gadget.mUp, gadget.mType, gadget.mSubtype);
 								const int behind = x + wide * gadget.mSize * 2 + 24;
 								if (mRandom.chance(35))
 									monitor(behind, ground(behind));

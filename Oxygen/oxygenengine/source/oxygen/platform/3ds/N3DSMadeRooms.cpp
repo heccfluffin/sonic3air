@@ -33,7 +33,7 @@ namespace n3ds
 			const int MOST_COLUMNS = 150;
 
 			// Objects
-			const uint8_t MONITOR = 0x01, WAY_CHANGER = 0x02, SPRING = 0x07, BUTTON = 0x33, STAR_POST = 0x34, DOOR = 0x7a, BLASTER = 0xa8, SQUEAK = 0xa9, ELEVATOR = 0xe2;
+			const uint8_t MONITOR = 0x01, WAY_CHANGER = 0x02, SPRING = 0x07, BUTTON = 0x33, STAR_POST = 0x34, MINE = 0xe1, DOOR = 0x7a, BLASTER = 0xa8, SQUEAK = 0xa9, ELEVATOR = 0xe2;
 			const uint8_t NEVER_FLIPPED[] = { 0x01, 0x28, 0x2a, 0x33, 0x3d, 0x6f, 0x73, 0x74, 0x7d, 0x7f, 0xcf, 0xe1, 0xe3, 0xe5, 0xff };	// They look the same from both sides
 
 			// A place in one of the two acts, in pieces. There's one door on its left side and one on its right side, in blocks from its top; and that the
@@ -1467,6 +1467,8 @@ namespace n3ds
 							}
 							if (type != WAY_CHANGER && type != ELEVATOR && type != 0x28 && type != 0x6a && type != 0x6b && !isSameAsThere(room, x, y, left, top))
 								return;			// It was in a shaft next to this place
+							if (type == MINE && isInWall(left + x, top + y, 12))
+								return;
 							addObject(left + x, top + y, (uint8_t)type, (uint8_t)subtype);
 							mAct.mObjects.back().mFlipped = ((flags & 1) != 0);
 							if (mIsMirrored)
@@ -1488,14 +1490,15 @@ namespace n3ds
 						{
 							int springX = left + room.mWidth * PIECE - room.mSpring[0] * BLOCK - BLOCK / 2, springY = top + room.mSpring[1] * BLOCK - 8;
 							// It stands on even ground, not on the foot of a slope
+							straightenCorner(springX, springY);
 							bool isEven = false;
-							for (int k = 0; k < 17 && !isEven; ++k)
+							for (int k = 0; k < 33 && !isEven; ++k)
 							{
-								const int x = springX + ((k & 1) ? -1 : 1) * ((k + 1) / 2) * BLOCK;
-								for (int blockY = springY / BLOCK - 1; blockY <= springY / BLOCK + 2 && !isEven; ++blockY)
+								const int x = springX + ((k & 1) ? -1 : 1) * ((k + 1) / 2) * (BLOCK / 2);
+								for (int blockY = springY / BLOCK - 1; blockY <= springY / BLOCK + 4 && !isEven; ++blockY)
 								{
 									const int floor = getSurface(x, blockY);
-									if (floor < 0 || getSurface(x - 14, blockY) != floor || getSurface(x + 14, blockY) != floor || (getWays(mAct.mBlocks[(size_t)((blockY - 1) * mAct.mColumns * BLOCKS + x / BLOCK)]) & 2) != 0)
+									if (floor < 0 || getSurface(x - 14, blockY) != floor || getSurface(x + 14, blockY) != floor || isInWall(x, floor - 8, 16))
 										continue;
 									isEven = true;
 									springX = x;
@@ -1558,6 +1561,80 @@ namespace n3ds
 					}
 					return false;
 				}
+				// Where a curve leads from the floor up into a wall right below a shaft, a spring for it has nothing to stand on: floor and wall meet in a corner then
+				void straightenCorner(int x, int y)
+				{
+					const int width = mAct.mColumns * BLOCKS, column = x / BLOCK, top = y / BLOCK - 5;
+					const auto blockAt = [&](int atX, int atY) -> uint16_t&  { return mAct.mBlocks[(size_t)(atY * width + atX)]; };
+					for (const int side : { 1, -1 })
+					{
+						if (column < 16 || column + 16 >= width || top < 1 || top + 12 >= NUM_ROWS * BLOCKS)
+							return;
+						int wall = 0;			// The first column of the wall above the curve
+						for (int k = 1; k < 4 && wall == 0; ++k)
+							wall = ((getWays(blockAt(column + side * k, top)) & 2) != 0) ? (column + side * k) : 0;
+						if (wall == 0 || (getWays(blockAt(wall - side, top)) & 2) != 0)
+							continue;
+						// The floor before the curve
+						int floorX = 0, floorY = 0;
+						for (int k = 4; k < 13 && floorX == 0; ++k)
+						{
+							for (int atY = top + 4; atY < top + 11 && floorX == 0; ++atY)
+							{
+								const int atX = (wall - side * k) * BLOCK, floor = atY * BLOCK;
+								if (getSurface(atX, atY) == floor && getSurface(atX + 15, atY) == floor && getSurface(atX - side * 16 + 8, atY) == floor && getWays(blockAt(wall - side * k, atY - 1)) == 0)
+								{
+									floorX = wall - side * k;
+									floorY = atY;
+								}
+							}
+						}
+						bool isCurve = false;
+						for (int atX = floorX + side; floorX != 0 && atX != wall; atX += side)
+							isCurve = isCurve || getWays(blockAt(atX, floorY - 1)) != 0;
+						if (!isCurve)
+							continue;
+						const uint8_t reached = mReached[(size_t)((floorY - 1) * width + floorX)];
+						for (int atY = top + 1; atY < floorY; ++atY)
+						{
+							for (int atX = floorX + side; atX != wall; atX += side)
+							{
+								blockAt(atX, atY) = 0;
+								mReached[(size_t)(atY * width + atX)] = reached;
+							}
+							blockAt(wall, atY) = blockAt(wall, top);
+							blockAt(wall + side, atY) = blockAt(wall + side, top);
+						}
+						uint16_t plain = blockAt(floorX, floorY);		// The one that's there most often, not the end of a girder
+						int most = 0;
+						for (int k = 0; k < 6; ++k)
+						{
+							int number = 0;
+							for (int j = 0; j < 6; ++j)
+								number += (((blockAt(floorX - side * j, floorY) ^ blockAt(floorX - side * k, floorY)) & 0x3ff) == 0) ? 1 : 0;
+							if (number > most && getSurface((floorX - side * k) * BLOCK, floorY) == floorY * BLOCK)
+							{
+								most = number;
+								plain = blockAt(floorX - side * k, floorY);
+							}
+						}
+						for (int atX = floorX + side; atX != wall; atX += side)
+							blockAt(atX, floorY) = plain;
+						findGround();
+						return;
+					}
+				}
+				bool isInWall(int x, int y, int halfWidth) const
+				{
+					for (const int otherX : { x - halfWidth, x, x + halfWidth - 1 })
+					{
+						if (otherX < 0 || y < 0 || otherX >= mAct.mColumns * PIECE || y >= NUM_ROWS * PIECE)
+							return true;
+						if ((getWays(mAct.mBlocks[(size_t)((y / BLOCK) * mAct.mColumns * BLOCKS + otherX / BLOCK)]) & 2) != 0)
+							return true;
+					}
+					return false;
+				}
 				bool isFree(int x, int y, int distance) const
 				{
 					return std::none_of(mAct.mObjects.begin(), mAct.mObjects.end(), [&](const Object& object)  { return object.mType != WAY_CHANGER && std::abs(object.mX - x) < distance && std::abs(object.mY - y) < 130; });
@@ -1590,7 +1667,7 @@ namespace n3ds
 							const int place = x + (((k / 16) % 2 == 0) ? 1 : -1) * k / 2;
 							if (place < last + 500 || place > end - 100 || !isLevelGround(place, 48) || !isFree(place, mAct.mGround[(size_t)place] - 30, 80))
 								continue;
-							addObject(place, mAct.mGround[(size_t)place] - 24, STAR_POST, (uint8_t)number++);
+							addObject(place, mAct.mGround[(size_t)place] - 20, STAR_POST, (uint8_t)number++);
 							last = place;
 							break;
 						}
